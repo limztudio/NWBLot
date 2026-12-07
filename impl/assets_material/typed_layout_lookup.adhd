@@ -1,0 +1,105 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_material/typed_storage.adhd>
+#include <impl/assets_material/layout_validation.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class MaterialTypedLayoutLookupBuilder{
+    public b8 buildMaterialTypedLayoutBlockLookup(
+        in StringView contextLabel,
+        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
+        mut HashMap<Name, MaterialTypedLayoutBlockLookupEntry> outBlockLookup
+    ){
+        outBlockLookup.clear();
+        outBlockLookup.reserve(typedLayoutBlocks.size());
+
+        usize blockByteBegin = 0u;
+        u32 constantByteBegin = 0u;
+        for(usize blockIndex = 0u; blockIndex < typedLayoutBlocks.size(); ++blockIndex){
+            const MaterialTypedLayoutBlock block = typedLayoutBlocks[blockIndex];
+            assert(blockIndex < cast<usize>(u32.max));
+            if(blockByteBegin > cast<usize>(u32.max)){
+                error("Material typed layout: block byte offset exceeds u32 for '{}'", contextLabel);
+                return false;
+            }
+
+            MaterialTypedLayoutBlockLookupEntry entry;
+            entry.blockIndex = cast<u32>(blockIndex);
+            entry.byteBegin = cast<u32>(blockByteBegin);
+            entry.constantByteBegin = constantByteBegin;
+            if(!outBlockLookup.try_emplace(block.blockName, entry).second){
+                error("Material typed layout: duplicate block in '{}'", contextLabel);
+                return false;
+            }
+            assert(cast<usize>(block.byteSize) <= usize.max - blockByteBegin);
+
+            blockByteBegin += cast<usize>(block.byteSize);
+            if(block.blockClass == MaterialBlockClass::MaterialConstant){
+                assert(block.byteSize <= u32.max - constantByteBegin);
+                constantByteBegin += block.byteSize;
+            }
+        }
+
+        return true;
+    }
+
+    public b8 buildMaterialTypedLayoutParameterLookup(
+        in StringView interfacePath,
+        in StringView contextLabel,
+        in HashMap<Name, MaterialTypedLayoutBlockLookupEntry> blockLookup,
+        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
+        in Span<MaterialTypedLayoutField> typedLayoutFields,
+        mut HashMap<CompactString, MaterialTypedLayoutParameterLookupEntry> outParameterLookup
+    ){
+        outParameterLookup.clear();
+        outParameterLookup.reserve(typedLayoutFields.size());
+
+        for(in MaterialTypedLayoutBlock block : typedLayoutBlocks){
+            assert(blockLookup.contains(block.blockName));
+            const MaterialTypedLayoutBlockLookupEntry blockEntry = blockLookup.at(block.blockName);
+            const StringView blockNameText = block.blockName.resolvedText();
+
+            for(u32 fieldOffset = 0u; fieldOffset < block.fieldCount; ++fieldOffset){
+                const usize fieldIndex = cast<usize>(block.fieldBegin) + cast<usize>(fieldOffset);
+                assert(fieldIndex < typedLayoutFields.size());
+                const MaterialTypedLayoutField field = typedLayoutFields[fieldIndex];
+                if(fieldIndex > cast<usize>(u32.max)){
+                    error("Material typed layout: interface '{}' block '{}' field range exceeds layout for '{}'", interfacePath, blockNameText, contextLabel);
+                    return false;
+                }
+                const StringView fieldNameText = field.fieldName.resolvedText();
+                if(field.offset > u32.max - blockEntry.byteBegin){
+                    error("Material typed layout: interface '{}' field '{}.{}' byte offset exceeds u32 for '{}'", interfacePath, blockNameText, fieldNameText, contextLabel);
+                    return false;
+                }
+                assert(!IsMaterialLayoutResourceFieldType(field.fieldType) || field.offset <= u32.max - blockEntry.constantByteBegin);
+
+                const Expected<CompactString> parameterName = BuildMaterialParameterKey(blockNameText, fieldNameText);
+                if(!parameterName.has_value()){
+                    error("Material typed layout: field '{}.{}' for '{}' exceeds ACompactString capacity", blockNameText, fieldNameText, contextLabel);
+                    return false;
+                }
+
+                MaterialTypedLayoutParameterLookupEntry entry;
+                entry.fieldIndex = cast<u32>(fieldIndex);
+                entry.byteOffset = blockEntry.byteBegin + field.offset;
+                entry.constantByteOffset = blockEntry.constantByteBegin + field.offset;
+                entry.blockName = block.blockName;
+                if(!outParameterLookup.try_emplace(parameterName.value(), entry).second){
+                    error("Material typed layout: duplicate parameter '{}' in '{}'", parameterName.value().view(), contextLabel);
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,4 +1,5 @@
 nwb_declare_executable(nwb_tex_conv)
+nwb_mark_tool_executable(nwb_tex_conv)
 nwb_target_adhd_sources(nwb_tex_conv NAMESPACE "NWB::TexConv" SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/*.adhd"
 )

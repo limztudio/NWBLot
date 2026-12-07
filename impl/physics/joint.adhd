@@ -3,6 +3,7 @@
 
 
 #include <impl/physics/contact_solver.adhd>
+#include <impl/physics/shared/joint_solver_common.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -299,48 +300,6 @@ void ApplyLinearImpulsePair(
         wB = ApplyAngularLocks(wB, flagsB);
 }
 
-
-f32 ComputeLimitImpulseStep(
-    in f32 cErr,
-    in f32 vRel,
-    in f32 effMass,
-    in Softness soft,
-    in f32 restitution,
-    in f32 restitutionThreshold,
-    in b8 useBias,
-    in b8 isLower,
-    in f32 oldImp
-){
-    return NwbPhysicsComputeLimitImpulseStep(
-        cErr,
-        vRel,
-        effMass,
-        VectorSingle(soft.biasRate, soft.massScale, soft.impulseScale, 0.0f),
-        restitution,
-        restitutionThreshold,
-        useBias,
-        isLower,
-        oldImp
-    );
-}
-
-f32 WrapClosedPathCoord(in f32 s, in f32 minVal, in f32 maxVal, in f32 totalLen){
-    if(totalLen <= 1.0e-5f)
-        return s;
-    const f32 mid = 0.5f * (minVal + maxVal);
-    f32 delta = s - mid;
-    const f32 halfLen = 0.5f * totalLen;
-    if(Abs(VectorSingle(delta)).x > 64.0f * totalLen){
-        const isize turns = cast<isize>(delta / totalLen);
-        delta -= cast<f32>(turns) * totalLen;
-    }
-    while(delta > halfLen)
-        delta -= totalLen;
-    while(delta < -halfLen)
-        delta += totalLen;
-    return mid + delta;
-}
-
 VectorSingle ComputePathTargetRelativeRotation(in JointConstraint jc, in VectorSingle tanLocal){
     const VectorSingle qRef = SafeNormalizeQuat(VectorSingle(jc.referenceRotation));
     const VectorSingle baseB = SafeNormalizeVec3(jc.localAxisB(), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
@@ -364,11 +323,7 @@ VectorSingle ComputePathTargetRelativeRotation(in JointConstraint jc, in VectorS
 }
 
 VectorSingle ComputeWheelSteeredAxle(in JointConstraint jc, in VectorSingle qA, in VectorSingle suspAxis){
-    const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(jc.referenceRotation)));
-    VectorSingle axleA = SafeNormalizeVec3(Vector3Rotate(jc.localAxisB(), qTarget), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-    if(jc.steeringAngle != 0.0f)
-        axleA = SafeNormalizeVec3(Vector3Rotate(axleA, QuaternionRotationNormal(suspAxis, jc.steeringAngle)), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-    return axleA;
+    return NwbPhysicsComputeWheelSteeredAxle(jc.localAxisB(), VectorSingle(jc.referenceRotation), qA, suspAxis, jc.steeringAngle);
 }
 
 void ComputeSphericalConeSwingAxisAndViolation(
@@ -406,38 +361,26 @@ void EvaluatePathClosestPoint(
     if(segCount == 0u)
         return;
 
+    const VectorSingle lp3 = VectorSingle(localPt, 0.0f);
     f32 bestDistSq = s_MaxF32;
+    u32 bestSeg = 0u;
     for(usize si = 0u; si < segCount; ++si){
         const VectorSingle p0(extra.pathPoints[si], 0.0f);
         const VectorSingle segVecLen = VectorSingle(extra.pathSegVecs[si]);
-        const VectorSingle seg = VectorSingle(segVecLen, 0.0f);
-        const VectorSingle tanInv = VectorSingle(extra.pathSegTangentsInvLenSq[si]);
-        const f32 invLenSq = tanInv.w;
-        f32 t = 0.0f;
-        if(invLenSq > 0.0f)
-            t = Clamp(Vector3Dot(VectorSingle(localPt - p0, 0.0f), seg).x * invLenSq, 0.0f, 1.0f);
-        const VectorSingle cp = p0 + seg * t;
-        const f32 dSq = Vector3LengthSq(VectorSingle(localPt - cp, 0.0f)).x;
-        if(dSq < bestDistSq){
-            bestDistSq = dSq;
-            outClosest = cp;
-            if(invLenSq > 0.0f)
-                outTangent = VectorSingle(tanInv, 0.0f);
-            outArcPos = extra.pathSegCumLens[si] + t * segVecLen.w;
-        }
+        NwbPhysicsTestPathSegmentLocal(
+            p0,
+            extra.pathSegCumLens[si],
+            VectorSingle(segVecLen, 0.0f),
+            segVecLen.w,
+            lp3,
+            cast<u32>(si),
+            bestDistSq,
+            bestSeg,
+            outClosest,
+            outTangent,
+            outArcPos
+        );
     }
-}
-
-VectorSingle LengthAndNormalizeVec3(in VectorSingle v, in VectorSingle fallback, mut f32 outDist){
-    const VectorSingle zeroW = VectorSingle(v, 0.0f);
-    const f32 lenSq = Vector3LengthSq(zeroW).x;
-    if(IsFinite(VectorSingle(lenSq)) && lenSq > s_NormalizeEpsilonSq){
-        const f32 invLen = Rsqrt(VectorSingle(lenSq)).x;
-        outDist = lenSq * invLen;
-        return VectorSingle(zeroW * invLen, 0.0f);
-    }
-    outDist = 0.0f;
-    return VectorSingle(fallback, 0.0f);
 }
 
 void SolveSixDofAxisConstraint(
@@ -790,7 +733,7 @@ void ResolveGearReferenceJoint(
 }
 
 void ReadCarrierBodyState(
-    in Vector<BodyState> states,
+    in Span<BodyState> states,
     in u32 stateIdx,
     in Span<u32> movingKinSlots,
     in Span<BodyState> movingKinStates,
@@ -870,7 +813,7 @@ f32 ComputeGearOrRackStepPhaseFromRefs(
 
 f32 ComputeGearOrRackStepPhase(
     in JointConstraint jc,
-    in Vector<BodyState> states,
+    in Span<BodyState> states,
     in VectorSingle deltaPosA,
     in VectorSingle deltaRotA,
     in VectorSingle deltaPosB,
@@ -916,7 +859,7 @@ f32 ComputeGearOrRackStepPhase(
 
 void BuildGearOrRackSlotTerms(
     in JointConstraint jc,
-    in Vector<BodyState> states,
+    in Span<BodyState> states,
     in VectorSingle vA,
     in VectorSingle wA,
     in VectorSingle vB,
@@ -1267,9 +1210,9 @@ void ComputeSixDofBasis(in JointConstraint jc, in VectorSingle qA, mut VectorSin
 }
 
 void WarmStartJointConstraintWithExtra(
-    mut Vector<BodyState> states,
+    mut Span<BodyState> states,
     in JointConstraint jc,
-    in Vector<JointExtraData> jointExtraData
+    in Span<JointExtraData> jointExtraData
 ){
     const f32 invMassA = jc.invMassA();
     const f32 invMassB = jc.invMassB();
@@ -1545,7 +1488,7 @@ void WarmStartJointConstraintWithExtra(
     }
 }
 
-void ResetJointConstraintSubStepImpulsesWithExtra(mut JointConstraint jc, mut Vector<JointExtraData> jointExtraData){
+void ResetJointConstraintSubStepImpulsesWithExtra(mut JointConstraint jc, mut Span<JointExtraData> jointExtraData){
     jc.setLinearImpulse(VectorSingle(0.0f));
     jc.setAngularImpulse(VectorSingle(0.0f));
     jc.lowerLimitImpulse = 0.0f;
@@ -1572,7 +1515,7 @@ void ResetJointConstraintSubStepImpulsesWithExtra(mut JointConstraint jc, mut Ve
 
 void ComputeJointConstraintTotalImpulsesWithExtra(
     in JointConstraint jc,
-    in Vector<JointExtraData> jointExtraData,
+    in Span<JointExtraData> jointExtraData,
     mut VectorSingle outLinP,
     mut VectorSingle outAngL
 ){
@@ -1724,7 +1667,7 @@ void ComputeJointConstraintTotalImpulsesWithExtra(
 
 void ComputeJointConstraintTotalImpulsesWithExtraCached(
     in JointConstraint jc,
-    in Vector<JointExtraData> jointExtraData,
+    in Span<JointExtraData> jointExtraData,
     in JointConstraintStepCache cache,
     mut VectorSingle outLinP,
     mut VectorSingle outAngL
@@ -1786,7 +1729,7 @@ void InitJointConstraintStepCacheFromJoint(
     }
 }
 
-void BuildJointConstraintStepCache(in Vector<BodyState> states, in JointConstraint jc, mut JointConstraintStepCache outCache){
+void BuildJointConstraintStepCache(in Span<BodyState> states, in JointConstraint jc, mut JointConstraintStepCache outCache){
     outCache.hasCachedPose = false;
     outCache.cachedPointMassValid = false;
     outCache.sixDofSoftnessReady = false;
@@ -1880,12 +1823,12 @@ void Solve2DAngularPerpRows(
 }
 
 void SolveJointConstraintCachedWithExtraWithKinematics(
-    mut Vector<BodyState> states,
+    mut Span<BodyState> states,
     mut JointConstraint jc,
     mut JointConstraintStepCache cache,
     in f32 h,
     in b8 useBias,
-    mut Vector<JointExtraData> jointExtraData,
+    mut Span<JointExtraData> jointExtraData,
     in Span<u32> movingKinSlots,
     in Span<BodyState> movingKinStates,
     in u32 kinStride,
@@ -1983,78 +1926,50 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         cache.cachedPointMassValid = false;
     }
     const VectorSingle d = jc.baseCenterDelta() + deltaPosB - deltaPosA + rB - rA;
+    const VectorSingle invIA0 = SymMat3PackM0(jc.invIA);
+    const f32x2u invIA1 = SymMat3PackM1(jc.invIA);
+    const VectorSingle invIB0 = SymMat3PackM0(jc.invIB);
+    const f32x2u invIB1 = SymMat3PackM1(jc.invIB);
+    const VectorSingle linSoftVec(jc.linearSoftness.biasRate, jc.linearSoftness.massScale, jc.linearSoftness.impulseScale, 0.0f);
+    const VectorSingle limitSoftVec(jc.limitSoftness.biasRate, jc.limitSoftness.massScale, jc.limitSoftness.impulseScale, 0.0f);
 
     if(jc.type == JointType::Distance){
-        f32 dist = 0.0f;
-        const VectorSingle u = LengthAndNormalizeVec3(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), dist);
-        const VectorSingle rnA = Cross(rA, u);
-        const VectorSingle rnB = Cross(rB, u);
-        const f32 k =
-            LinearInvMassDot(u, u, invMassA, flagsA)
-            + LinearInvMassDot(u, u, invMassB, flagsB)
-            + Vector3Dot(rnA, Matrix3MulVec(invIAMat, rnA)).x
-            + Vector3Dot(rnB, Matrix3MulVec(invIBMat, rnB)).x
-        ;
-        f32 effMass = 0.0f;
-        if(k > 1.0e-12f)
-            effMass = 1.0f / k;
-
-        const b8 enableLim = jc.enableLimit();
-        const b8 isSpring = jc.isSpring();
-        if(!enableLim || isSpring){
-            if(!isSpring || useBias){
-                const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rA));
-                const f32 cDot = Vector3Dot(dv, u).x;
-                const f32 cErr = dist - jc.length();
-                f32 bias = 0.0f;
-                f32 mScale = 1.0f;
-                f32 iScale = 0.0f;
-                if(useBias){
-                    bias = Clamp(jc.linearSoftness.biasRate * cErr, -s_MaxJointBiasSpeed, s_MaxJointBiasSpeed);
-                    mScale = jc.linearSoftness.massScale;
-                    iScale = jc.linearSoftness.impulseScale;
-                }
-                const f32 dImp = -effMass * mScale * (cDot + bias) - iScale * jc.linearImpulseMax.x;
-                jc.linearImpulseMax.x += dImp;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rA, rB, u * dImp, flagsA, flagsB, vA, wA, vB, wB);
-            }
-        }
-        else if(useBias && jc.linearImpulseMax.x != 0.0f){
-            const f32 oldImp = jc.linearImpulseMax.x;
-            jc.linearImpulseMax.x = 0.0f;
-            ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rA, rB, u * (-oldImp), flagsA, flagsB, vA, wA, vB, wB);
-        }
-
-        const f32 minLen = jc.minLength();
-        const f32 maxLen = jc.maxLength();
-        if(enableLim && minLen <= maxLen){
-            if(dist < minLen){
-                const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rA));
-                const f32 cDot = Vector3Dot(dv, u).x;
-                const f32 newImp = ComputeLimitImpulseStep(dist - minLen, cDot, effMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, true, jc.lowerLimitImpulse);
-                const f32 applied = newImp - jc.lowerLimitImpulse;
-                jc.lowerLimitImpulse = newImp;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rA, rB, u * applied, flagsA, flagsB, vA, wA, vB, wB);
-            }
-            else if(useBias && jc.lowerLimitImpulse != 0.0f){
-                const f32 oldImp = jc.lowerLimitImpulse;
-                jc.lowerLimitImpulse = 0.0f;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rA, rB, u * (-oldImp), flagsA, flagsB, vA, wA, vB, wB);
-            }
-            if(dist > maxLen){
-                const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rA));
-                const f32 cDot = Vector3Dot(dv, u).x;
-                const f32 newImp = ComputeLimitImpulseStep(dist - maxLen, cDot, effMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, false, jc.upperLimitImpulse);
-                const f32 applied = newImp - jc.upperLimitImpulse;
-                jc.upperLimitImpulse = newImp;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rA, rB, u * applied, flagsA, flagsB, vA, wA, vB, wB);
-            }
-            else if(useBias && jc.upperLimitImpulse != 0.0f){
-                const f32 oldImp = jc.upperLimitImpulse;
-                jc.upperLimitImpulse = 0.0f;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rA, rB, u * (-oldImp), flagsA, flagsB, vA, wA, vB, wB);
-            }
-        }
+        f32 linImp = jc.linearImpulseMax.x;
+        f32 lowImp = jc.lowerLimitImpulse;
+        f32 highImp = jc.upperLimitImpulse;
+        NwbPhysicsSolveDistanceJointStep(
+            invMassA,
+            invMassB,
+            invIA0,
+            invIA1,
+            invIB0,
+            invIB1,
+            rA,
+            rB,
+            d,
+            jc.length(),
+            jc.minLength(),
+            jc.maxLength(),
+            jc.enableLimit(),
+            jc.isSpring(),
+            linSoftVec,
+            limitSoftVec,
+            jc.limitRestitution,
+            jc.restitutionThreshold,
+            useBias,
+            flagsA,
+            flagsB,
+            linImp,
+            lowImp,
+            highImp,
+            vA,
+            wA,
+            vB,
+            wB
+        );
+        jc.linearImpulseMax.x = linImp;
+        jc.lowerLimitImpulse = lowImp;
+        jc.upperLimitImpulse = highImp;
     }
     else if(jc.type == JointType::Spherical){
         if(!jc.isSpring() || useBias){
@@ -2064,10 +1979,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             f32 mScale = 1.0f;
             f32 iScale = 0.0f;
             if(useBias){
-                bias = d * jc.linearSoftness.biasRate;
-                const f32 bLenSq = Vector3LengthSq(bias).x;
-                if(bLenSq > s_MaxJointBiasSpeed * s_MaxJointBiasSpeed && bLenSq > s_NormalizeEpsilonSq)
-                    bias = bias * (s_MaxJointBiasSpeed * Rsqrt(VectorSingle(bLenSq)).x);
+                bias = NwbPhysicsClampVecLen(d * jc.linearSoftness.biasRate, s_MaxJointBiasSpeed);
                 mScale = jc.linearSoftness.massScale;
                 iScale = jc.linearSoftness.impulseScale;
             }
@@ -2089,111 +2001,38 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                 VectorSingle swingAxis(0.0f);
                 f32 swingViol = 0.0f;
                 ComputeSphericalConeSwingAxisAndViolation(jc, qA, axisA, axisB, swingAxis, swingViol);
-                if(swingViol > 0.0f){
-                    const f32 kSwing = Vector3Dot(swingAxis, SymMat3MulVec(cache.sumInvI, swingAxis)).x;
-                    f32 swingMass = 0.0f;
-                    if(kSwing > 1.0e-12f)
-                        swingMass = 1.0f / kSwing;
-                    const f32 wSwing = Vector3Dot(VectorSingle(wB - wA, 0.0f), swingAxis).x;
-                    const f32 newCone = ComputeLimitImpulseStep(swingViol, wSwing, swingMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, false, jc.coneOrSuspensionImpulse);
-                    const f32 appliedCone = newCone - jc.coneOrSuspensionImpulse;
-                    jc.coneOrSuspensionImpulse = newCone;
-                    const VectorSingle coneP = swingAxis * appliedCone;
-                    wA = wA - Matrix3MulVec(invIAMat, coneP);
-                    wB = wB + Matrix3MulVec(invIBMat, coneP);
-                    if((flagsA & 0x38u) != 0u)
-                        wA = ApplyAngularLocks(wA, flagsA);
-                    if((flagsB & 0x38u) != 0u)
-                        wB = ApplyAngularLocks(wB, flagsB);
-                }
-                else if(useBias && jc.coneOrSuspensionImpulse != 0.0f){
-                    const VectorSingle coneP = swingAxis * (-jc.coneOrSuspensionImpulse);
-                    jc.coneOrSuspensionImpulse = 0.0f;
-                    wA = wA - Matrix3MulVec(invIAMat, coneP);
-                    wB = wB + Matrix3MulVec(invIBMat, coneP);
-                    if((flagsA & 0x38u) != 0u)
-                        wA = ApplyAngularLocks(wA, flagsA);
-                    if((flagsB & 0x38u) != 0u)
-                        wB = ApplyAngularLocks(wB, flagsB);
-                }
+                VectorSingle iaSw(0.0f);
+                VectorSingle ibSw(0.0f);
+                const f32 swingMass = NwbPhysicsCompute1DAngularEffectiveMass(invIA0, invIA1, invIB0, invIB1, swingAxis, iaSw, ibSw);
+                f32 wSwing = 0.0f;
+                if(swingViol > 0.0f)
+                    wSwing = Vector3Dot(VectorSingle(wB - wA, 0.0f), swingAxis).x;
+                f32 coneImp = jc.coneOrSuspensionImpulse;
+                const f32 appliedCone = NwbPhysicsStepJointLimitScalar(swingViol > 0.0f, swingViol, wSwing, swingMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, false, coneImp);
+                jc.coneOrSuspensionImpulse = coneImp;
+                NwbPhysicsApply1DAngularImpulse(iaSw, ibSw, appliedCone, flagsA, flagsB, wA, wB);
             }
 
             if(wantSphericalTwistLim || wantSphericalMotor){
-                const f32 kTwist = Vector3Dot(axisB, SymMat3MulVec(cache.sumInvI, axisB)).x;
-                f32 twistMass = 0.0f;
-                if(kTwist > 1.0e-12f)
-                    twistMass = 1.0f / kTwist;
+                VectorSingle iaTw(0.0f);
+                VectorSingle ibTw(0.0f);
+                const f32 twistMass = NwbPhysicsCompute1DAngularEffectiveMass(invIA0, invIA1, invIB0, invIB1, axisB, iaTw, ibTw);
 
                 if(wantSphericalMotor && twistMass > 0.0f){
-                    const f32 wTwist = Vector3Dot(VectorSingle(wB - wA, 0.0f), axisB).x;
-                    const f32 maxMotImp = jc.maxMotorForce * h;
-                    const f32 newMot = Clamp(jc.motorImpulse - twistMass * (wTwist - jc.motorSpeed), -maxMotImp, maxMotImp);
-                    const f32 appliedMot = newMot - jc.motorImpulse;
-                    jc.motorImpulse = newMot;
-                    const VectorSingle motP = axisB * appliedMot;
-                    wA = wA - Matrix3MulVec(invIAMat, motP);
-                    wB = wB + Matrix3MulVec(invIBMat, motP);
-                    if((flagsA & 0x38u) != 0u)
-                        wA = ApplyAngularLocks(wA, flagsA);
-                    if((flagsB & 0x38u) != 0u)
-                        wB = ApplyAngularLocks(wB, flagsB);
+                    f32 motImp = jc.motorImpulse;
+                    NwbPhysicsSolve1DAngularMotorRow(iaTw, ibTw, axisB, jc.motorSpeed, twistMass, jc.maxMotorForce * h, flagsA, flagsB, motImp, wA, wB);
+                    jc.motorImpulse = motImp;
                 }
 
                 if(wantSphericalTwistLim && twistMass > 0.0f){
-                    const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(jc.referenceRotation)));
-                    const VectorSingle qErr = QuaternionMultiply(qB, QuaternionConjugate(qTarget));
                     VectorSingle qSwing(0.0f, 0.0f, 0.0f, 1.0f);
                     VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
-                    DecomposeSwingTwist(qErr, axisB, qSwing, qTwist);
-                    const f32 projSin = Vector3Dot(VectorSingle(qTwist.x, qTwist.y, qTwist.z, 0.0f), axisB).x;
-                    const f32 twistAngle = 2.0f * ATan2(VectorSingle(projSin), VectorSingle(qTwist.w)).x;
-
-                    if(twistAngle < jc.lowerLimit){
-                        const f32 wTwist = Vector3Dot(VectorSingle(wB - wA, 0.0f), axisB).x;
-                        const f32 newLow = ComputeLimitImpulseStep(twistAngle - jc.lowerLimit, wTwist, twistMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, true, jc.lowerLimitImpulse);
-                        const f32 appliedLow = newLow - jc.lowerLimitImpulse;
-                        jc.lowerLimitImpulse = newLow;
-                        const VectorSingle limP = axisB * appliedLow;
-                        wA = wA - Matrix3MulVec(invIAMat, limP);
-                        wB = wB + Matrix3MulVec(invIBMat, limP);
-                        if((flagsA & 0x38u) != 0u)
-                            wA = ApplyAngularLocks(wA, flagsA);
-                        if((flagsB & 0x38u) != 0u)
-                            wB = ApplyAngularLocks(wB, flagsB);
-                    }
-                    else if(useBias && jc.lowerLimitImpulse != 0.0f){
-                        const VectorSingle limP = axisB * (-jc.lowerLimitImpulse);
-                        jc.lowerLimitImpulse = 0.0f;
-                        wA = wA - Matrix3MulVec(invIAMat, limP);
-                        wB = wB + Matrix3MulVec(invIBMat, limP);
-                        if((flagsA & 0x38u) != 0u)
-                            wA = ApplyAngularLocks(wA, flagsA);
-                        if((flagsB & 0x38u) != 0u)
-                            wB = ApplyAngularLocks(wB, flagsB);
-                    }
-                    if(twistAngle > jc.upperLimit){
-                        const f32 wTwist = Vector3Dot(VectorSingle(wB - wA, 0.0f), axisB).x;
-                        const f32 newHigh = ComputeLimitImpulseStep(twistAngle - jc.upperLimit, wTwist, twistMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, false, jc.upperLimitImpulse);
-                        const f32 appliedHigh = newHigh - jc.upperLimitImpulse;
-                        jc.upperLimitImpulse = newHigh;
-                        const VectorSingle limP = axisB * appliedHigh;
-                        wA = wA - Matrix3MulVec(invIAMat, limP);
-                        wB = wB + Matrix3MulVec(invIBMat, limP);
-                        if((flagsA & 0x38u) != 0u)
-                            wA = ApplyAngularLocks(wA, flagsA);
-                        if((flagsB & 0x38u) != 0u)
-                            wB = ApplyAngularLocks(wB, flagsB);
-                    }
-                    else if(useBias && jc.upperLimitImpulse != 0.0f){
-                        const VectorSingle limP = axisB * (-jc.upperLimitImpulse);
-                        jc.upperLimitImpulse = 0.0f;
-                        wA = wA - Matrix3MulVec(invIAMat, limP);
-                        wB = wB + Matrix3MulVec(invIBMat, limP);
-                        if((flagsA & 0x38u) != 0u)
-                            wA = ApplyAngularLocks(wA, flagsA);
-                        if((flagsB & 0x38u) != 0u)
-                            wB = ApplyAngularLocks(wB, flagsB);
-                    }
+                    const f32 twistAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, VectorSingle(jc.referenceRotation), axisB, qSwing, qTwist);
+                    f32 lowImp = jc.lowerLimitImpulse;
+                    f32 highImp = jc.upperLimitImpulse;
+                    NwbPhysicsSolve1DAngularLimits(iaTw, ibTw, axisB, twistAngle, jc.lowerLimit, jc.upperLimit, twistMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, flagsA, flagsB, lowImp, highImp, wA, wB);
+                    jc.lowerLimitImpulse = lowImp;
+                    jc.upperLimitImpulse = highImp;
                 }
             }
 
@@ -2211,10 +2050,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             f32 mScale = 1.0f;
             f32 iScale = 0.0f;
             if(useBias){
-                bias = d * jc.linearSoftness.biasRate;
-                const f32 bLenSq = Vector3LengthSq(bias).x;
-                if(bLenSq > s_MaxJointBiasSpeed * s_MaxJointBiasSpeed && bLenSq > s_NormalizeEpsilonSq)
-                    bias = bias * (s_MaxJointBiasSpeed * Rsqrt(VectorSingle(bLenSq)).x);
+                bias = NwbPhysicsClampVecLen(d * jc.linearSoftness.biasRate, s_MaxJointBiasSpeed);
                 mScale = jc.linearSoftness.massScale;
                 iScale = jc.linearSoftness.impulseScale;
             }
@@ -2251,10 +2087,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         f32 mScale = 1.0f;
         f32 iScale = 0.0f;
         if(useBias){
-            bias = d * jc.linearSoftness.biasRate;
-            const f32 bLenSq = Vector3LengthSq(bias).x;
-            if(bLenSq > s_MaxJointBiasSpeed * s_MaxJointBiasSpeed && bLenSq > s_NormalizeEpsilonSq)
-                bias = bias * (s_MaxJointBiasSpeed * Rsqrt(VectorSingle(bLenSq)).x);
+            bias = NwbPhysicsClampVecLen(d * jc.linearSoftness.biasRate, s_MaxJointBiasSpeed);
             mScale = jc.linearSoftness.massScale;
             iScale = jc.linearSoftness.impulseScale;
         }
@@ -2275,21 +2108,16 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
 
         Solve2DAngularPerpRows(crossAB, u1, u2, useBias, cache.sumInvI, invIAMat, invIBMat, flagsA, flagsB, jc, wA, wB);
 
-        const f32 kAxis = Vector3Dot(axisA, SymMat3MulVec(cache.sumInvI, axisA)).x;
-        f32 axialMass = 0.0f;
-        if(kAxis > 1.0e-12f)
-            axialMass = 1.0f / kAxis;
+        VectorSingle iaAx(0.0f);
+        VectorSingle ibAx(0.0f);
+        const f32 axialMass = NwbPhysicsCompute1DAngularEffectiveMass(invIA0, invIA1, invIB0, invIB1, axisA, iaAx, ibAx);
 
         const b8 wantRevAngle = cache.hasRevoluteAngle || (axialMass > 0.0f && (jc.enableLimit() || (useBias && jc.isSpring() && jc.freeSpringSoftness.massScale > 0.0f)));
         f32 angle = 0.0f;
         if(wantRevAngle){
-            const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(jc.referenceRotation)));
-            const VectorSingle qErr = QuaternionMultiply(qB, QuaternionConjugate(qTarget));
             VectorSingle qSwing(0.0f, 0.0f, 0.0f, 1.0f);
             VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
-            DecomposeSwingTwist(qErr, axisA, qSwing, qTwist);
-            const f32 projSin = Vector3Dot(VectorSingle(qTwist.x, qTwist.y, qTwist.z, 0.0f), axisA).x;
-            const f32 rawAngle = 2.0f * ATan2(VectorSingle(projSin), VectorSingle(qTwist.w)).x;
+            const f32 rawAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, VectorSingle(jc.referenceRotation), axisA, qSwing, qTwist);
             if(cache.hasRevoluteAngle){
                 angle = cache.revoluteBaseAngle + WrapAnglePi(rawAngle - cache.revoluteRawAngle0);
                 cache.revoluteContinuousAngle = angle;
@@ -2300,87 +2128,27 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         }
 
         if(useBias && jc.isSpring() && jc.freeSpringSoftness.massScale > 0.0f && axialMass > 0.0f){
-            const f32 wAxis = Vector3Dot(VectorSingle(wB - wA, 0.0f), axisA).x;
-            const f32 sBias = Clamp(jc.freeSpringSoftness.biasRate * (angle - jc.springTarget), -s_MaxJointBiasSpeed, s_MaxJointBiasSpeed);
-            const f32 dSpring = -axialMass * jc.freeSpringSoftness.massScale * (wAxis + sBias) - jc.freeSpringSoftness.impulseScale * jc.coneOrSuspensionImpulse;
-            f32 newSpring = jc.coneOrSuspensionImpulse + dSpring;
-            if(jc.maxMotorForce > 0.0f){
-                const f32 maxSpr = jc.maxMotorForce * h;
-                newSpring = Clamp(newSpring, -maxSpr, maxSpr);
-            }
-            const f32 appliedSpr = newSpring - jc.coneOrSuspensionImpulse;
-            jc.coneOrSuspensionImpulse = newSpring;
-            const VectorSingle sprP = axisA * appliedSpr;
-            wA = wA - Matrix3MulVec(invIAMat, sprP);
-            wB = wB + Matrix3MulVec(invIBMat, sprP);
-            if((flagsA & 0x38u) != 0u)
-                wA = ApplyAngularLocks(wA, flagsA);
-            if((flagsB & 0x38u) != 0u)
-                wB = ApplyAngularLocks(wB, flagsB);
+            const VectorSingle freeSoftVec(jc.freeSpringSoftness.biasRate, jc.freeSpringSoftness.massScale, jc.freeSpringSoftness.impulseScale, 0.0f);
+            f32 maxSpr = 0.0f;
+            if(jc.maxMotorForce > 0.0f)
+                maxSpr = jc.maxMotorForce * h;
+            f32 sprImp = jc.coneOrSuspensionImpulse;
+            NwbPhysicsSolve1DAngularSpringRow(iaAx, ibAx, axisA, angle - jc.springTarget, axialMass, freeSoftVec, maxSpr, flagsA, flagsB, sprImp, wA, wB);
+            jc.coneOrSuspensionImpulse = sprImp;
         }
 
         if(jc.enableMotor() && jc.maxMotorForce > 0.0f && axialMass > 0.0f){
-            const f32 wAxis = Vector3Dot(VectorSingle(wB - wA, 0.0f), axisA).x;
-            const f32 maxImp = jc.maxMotorForce * h;
-            const f32 newMot = Clamp(jc.motorImpulse - axialMass * (wAxis - jc.motorSpeed), -maxImp, maxImp);
-            const f32 appliedMot = newMot - jc.motorImpulse;
-            jc.motorImpulse = newMot;
-            const VectorSingle motP = axisA * appliedMot;
-            wA = wA - Matrix3MulVec(invIAMat, motP);
-            wB = wB + Matrix3MulVec(invIBMat, motP);
-            if((flagsA & 0x38u) != 0u)
-                wA = ApplyAngularLocks(wA, flagsA);
-            if((flagsB & 0x38u) != 0u)
-                wB = ApplyAngularLocks(wB, flagsB);
+            f32 motImp = jc.motorImpulse;
+            NwbPhysicsSolve1DAngularMotorRow(iaAx, ibAx, axisA, jc.motorSpeed, axialMass, jc.maxMotorForce * h, flagsA, flagsB, motImp, wA, wB);
+            jc.motorImpulse = motImp;
         }
 
         if(jc.enableLimit() && jc.lowerLimit <= jc.upperLimit && axialMass > 0.0f){
-            if(angle < jc.lowerLimit){
-                const f32 wAxis = Vector3Dot(VectorSingle(wB - wA, 0.0f), axisA).x;
-                const f32 newLow = ComputeLimitImpulseStep(angle - jc.lowerLimit, wAxis, axialMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, true, jc.lowerLimitImpulse);
-                const f32 appliedLow = newLow - jc.lowerLimitImpulse;
-                jc.lowerLimitImpulse = newLow;
-                const VectorSingle limP = axisA * appliedLow;
-                wA = wA - Matrix3MulVec(invIAMat, limP);
-                wB = wB + Matrix3MulVec(invIBMat, limP);
-                if((flagsA & 0x38u) != 0u)
-                    wA = ApplyAngularLocks(wA, flagsA);
-                if((flagsB & 0x38u) != 0u)
-                    wB = ApplyAngularLocks(wB, flagsB);
-            }
-            else if(useBias && jc.lowerLimitImpulse != 0.0f){
-                const VectorSingle limP = axisA * (-jc.lowerLimitImpulse);
-                jc.lowerLimitImpulse = 0.0f;
-                wA = wA - Matrix3MulVec(invIAMat, limP);
-                wB = wB + Matrix3MulVec(invIBMat, limP);
-                if((flagsA & 0x38u) != 0u)
-                    wA = ApplyAngularLocks(wA, flagsA);
-                if((flagsB & 0x38u) != 0u)
-                    wB = ApplyAngularLocks(wB, flagsB);
-            }
-            if(angle > jc.upperLimit){
-                const f32 wAxis = Vector3Dot(VectorSingle(wB - wA, 0.0f), axisA).x;
-                const f32 newHigh = ComputeLimitImpulseStep(angle - jc.upperLimit, wAxis, axialMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, false, jc.upperLimitImpulse);
-                const f32 appliedHigh = newHigh - jc.upperLimitImpulse;
-                jc.upperLimitImpulse = newHigh;
-                const VectorSingle limP = axisA * appliedHigh;
-                wA = wA - Matrix3MulVec(invIAMat, limP);
-                wB = wB + Matrix3MulVec(invIBMat, limP);
-                if((flagsA & 0x38u) != 0u)
-                    wA = ApplyAngularLocks(wA, flagsA);
-                if((flagsB & 0x38u) != 0u)
-                    wB = ApplyAngularLocks(wB, flagsB);
-            }
-            else if(useBias && jc.upperLimitImpulse != 0.0f){
-                const VectorSingle limP = axisA * (-jc.upperLimitImpulse);
-                jc.upperLimitImpulse = 0.0f;
-                wA = wA - Matrix3MulVec(invIAMat, limP);
-                wB = wB + Matrix3MulVec(invIBMat, limP);
-                if((flagsA & 0x38u) != 0u)
-                    wA = ApplyAngularLocks(wA, flagsA);
-                if((flagsB & 0x38u) != 0u)
-                    wB = ApplyAngularLocks(wB, flagsB);
-            }
+            f32 lowImp = jc.lowerLimitImpulse;
+            f32 highImp = jc.upperLimitImpulse;
+            NwbPhysicsSolve1DAngularLimits(iaAx, ibAx, axisA, angle, jc.lowerLimit, jc.upperLimit, axialMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, flagsA, flagsB, lowImp, highImp, wA, wB);
+            jc.lowerLimitImpulse = lowImp;
+            jc.upperLimitImpulse = highImp;
         }
     }
     else if(jc.type == JointType::Prismatic){
@@ -2432,71 +2200,33 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         );
         jc.setAngularImpulse(angImp);
 
-        const VectorSingle rnA = Cross(rAEff, axisA);
-        const VectorSingle rnB = Cross(rB, axisA);
-        const f32 kAxis =
-            LinearInvMassDot(axisA, axisA, invMassA, flagsA)
-            + LinearInvMassDot(axisA, axisA, invMassB, flagsB)
-            + Vector3Dot(rnA, Matrix3MulVec(invIAMat, rnA)).x
-            + Vector3Dot(rnB, Matrix3MulVec(invIBMat, rnB)).x
-        ;
-        f32 axialMass = 0.0f;
-        if(kAxis > 1.0e-12f)
-            axialMass = 1.0f / kAxis;
+        VectorSingle iRnA(0.0f);
+        VectorSingle iRnB(0.0f);
+        const f32 axialMass = NwbPhysicsCompute1DLinearEffectiveMass(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rAEff, rB, axisA, flagsA, flagsB, iRnA, iRnB);
 
         const f32 trans = Vector3Dot(d, axisA).x;
         if(useBias && jc.isSpring() && jc.freeSpringSoftness.massScale > 0.0f && axialMass > 0.0f){
-            const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rAEff));
-            const f32 vAxis = Vector3Dot(dv, axisA).x;
-            const f32 sBias = Clamp(jc.freeSpringSoftness.biasRate * (trans - jc.springTarget), -s_MaxJointBiasSpeed, s_MaxJointBiasSpeed);
-            const f32 dSpring = -axialMass * jc.freeSpringSoftness.massScale * (vAxis + sBias) - jc.freeSpringSoftness.impulseScale * jc.coneOrSuspensionImpulse;
-            f32 newSpring = jc.coneOrSuspensionImpulse + dSpring;
-            if(jc.maxMotorForce > 0.0f){
-                const f32 maxSpr = jc.maxMotorForce * h;
-                newSpring = Clamp(newSpring, -maxSpr, maxSpr);
-            }
-            const f32 appliedSpr = newSpring - jc.coneOrSuspensionImpulse;
-            jc.coneOrSuspensionImpulse = newSpring;
-            ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, axisA * appliedSpr, flagsA, flagsB, vA, wA, vB, wB);
+            const VectorSingle freeSoftVec(jc.freeSpringSoftness.biasRate, jc.freeSpringSoftness.massScale, jc.freeSpringSoftness.impulseScale, 0.0f);
+            f32 maxSpr = 0.0f;
+            if(jc.maxMotorForce > 0.0f)
+                maxSpr = jc.maxMotorForce * h;
+            f32 sprImp = jc.coneOrSuspensionImpulse;
+            NwbPhysicsSolve1DLinearSoftRow(invMassA, invMassB, iRnA, iRnB, rAEff, rB, axisA, trans - jc.springTarget, axialMass, freeSoftVec, true, maxSpr, flagsA, flagsB, sprImp, vA, wA, vB, wB);
+            jc.coneOrSuspensionImpulse = sprImp;
         }
 
         if(jc.enableMotor() && jc.maxMotorForce > 0.0f && axialMass > 0.0f){
-            const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rAEff));
-            const f32 vAxis = Vector3Dot(dv, axisA).x;
-            const f32 maxImp = jc.maxMotorForce * h;
-            const f32 newMot = Clamp(jc.motorImpulse - axialMass * (vAxis - jc.motorSpeed), -maxImp, maxImp);
-            const f32 appliedMot = newMot - jc.motorImpulse;
-            jc.motorImpulse = newMot;
-            ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, axisA * appliedMot, flagsA, flagsB, vA, wA, vB, wB);
+            f32 motImp = jc.motorImpulse;
+            NwbPhysicsSolve1DLinearMotorRow(invMassA, invMassB, iRnA, iRnB, rAEff, rB, axisA, jc.motorSpeed, axialMass, jc.maxMotorForce * h, flagsA, flagsB, motImp, vA, wA, vB, wB);
+            jc.motorImpulse = motImp;
         }
 
         if(jc.enableLimit() && jc.lowerLimit <= jc.upperLimit && axialMass > 0.0f){
-            if(trans < jc.lowerLimit){
-                const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rAEff));
-                const f32 vAxis = Vector3Dot(dv, axisA).x;
-                const f32 newLow = ComputeLimitImpulseStep(trans - jc.lowerLimit, vAxis, axialMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, true, jc.lowerLimitImpulse);
-                const f32 appliedLow = newLow - jc.lowerLimitImpulse;
-                jc.lowerLimitImpulse = newLow;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, axisA * appliedLow, flagsA, flagsB, vA, wA, vB, wB);
-            }
-            else if(useBias && jc.lowerLimitImpulse != 0.0f){
-                const f32 oldLow = jc.lowerLimitImpulse;
-                jc.lowerLimitImpulse = 0.0f;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, axisA * (-oldLow), flagsA, flagsB, vA, wA, vB, wB);
-            }
-            if(trans > jc.upperLimit){
-                const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rAEff));
-                const f32 vAxis = Vector3Dot(dv, axisA).x;
-                const f32 newHigh = ComputeLimitImpulseStep(trans - jc.upperLimit, vAxis, axialMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, false, jc.upperLimitImpulse);
-                const f32 appliedHigh = newHigh - jc.upperLimitImpulse;
-                jc.upperLimitImpulse = newHigh;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, axisA * appliedHigh, flagsA, flagsB, vA, wA, vB, wB);
-            }
-            else if(useBias && jc.upperLimitImpulse != 0.0f){
-                const f32 oldHigh = jc.upperLimitImpulse;
-                jc.upperLimitImpulse = 0.0f;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, axisA * (-oldHigh), flagsA, flagsB, vA, wA, vB, wB);
-            }
+            f32 lowImp = jc.lowerLimitImpulse;
+            f32 highImp = jc.upperLimitImpulse;
+            NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, axisA, trans, jc.lowerLimit, jc.upperLimit, axialMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+            jc.lowerLimitImpulse = lowImp;
+            jc.upperLimitImpulse = highImp;
         }
     }
     else if(jc.type == JointType::Motor){
@@ -2590,56 +2320,23 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
             jc.setLinearImpulse(linImp);
         }
 
-        const VectorSingle rnA = Cross(rAEff, suspAxis);
-        const VectorSingle rnB = Cross(rB, suspAxis);
-        const f32 kSusp =
-            LinearInvMassDot(suspAxis, suspAxis, invMassA, flagsA)
-            + LinearInvMassDot(suspAxis, suspAxis, invMassB, flagsB)
-            + Vector3Dot(rnA, Matrix3MulVec(invIAMat, rnA)).x
-            + Vector3Dot(rnB, Matrix3MulVec(invIBMat, rnB)).x
-        ;
-        f32 suspMass = 0.0f;
-        if(kSusp > 1.0e-12f)
-            suspMass = 1.0f / kSusp;
+        VectorSingle iRnA(0.0f);
+        VectorSingle iRnB(0.0f);
+        const f32 suspMass = NwbPhysicsCompute1DLinearEffectiveMass(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rAEff, rB, suspAxis, flagsA, flagsB, iRnA, iRnB);
 
         if(useBias && jc.suspensionSoftness.massScale > 0.0f && suspMass > 0.0f){
-            const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rAEff));
-            const f32 vSusp = Vector3Dot(dv, suspAxis).x;
-            const f32 cSusp = Vector3Dot(d, suspAxis).x - jc.suspensionRestLength;
-            const f32 sBias = Clamp(jc.suspensionSoftness.biasRate * cSusp, -s_MaxJointBiasSpeed, s_MaxJointBiasSpeed);
-            const f32 dSusp = -suspMass * jc.suspensionSoftness.massScale * (vSusp + sBias) - jc.suspensionSoftness.impulseScale * jc.coneOrSuspensionImpulse;
-            jc.coneOrSuspensionImpulse += dSusp;
-            ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, suspAxis * dSusp, flagsA, flagsB, vA, wA, vB, wB);
+            const VectorSingle suspSoftVec(jc.suspensionSoftness.biasRate, jc.suspensionSoftness.massScale, jc.suspensionSoftness.impulseScale, 0.0f);
+            f32 suspImp = jc.coneOrSuspensionImpulse;
+            NwbPhysicsSolve1DLinearSoftRow(invMassA, invMassB, iRnA, iRnB, rAEff, rB, suspAxis, Vector3Dot(d, suspAxis).x - jc.suspensionRestLength, suspMass, suspSoftVec, true, 0.0f, flagsA, flagsB, suspImp, vA, wA, vB, wB);
+            jc.coneOrSuspensionImpulse = suspImp;
         }
 
         if(jc.enableLimit() && jc.lowerLimit <= jc.upperLimit && suspMass > 0.0f){
-            const f32 trans = Vector3Dot(d, suspAxis).x;
-            if(trans < jc.lowerLimit){
-                const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rAEff));
-                const f32 vSusp = Vector3Dot(dv, suspAxis).x;
-                const f32 newLow = ComputeLimitImpulseStep(trans - jc.lowerLimit, vSusp, suspMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, true, jc.lowerLimitImpulse);
-                const f32 appliedLow = newLow - jc.lowerLimitImpulse;
-                jc.lowerLimitImpulse = newLow;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, suspAxis * appliedLow, flagsA, flagsB, vA, wA, vB, wB);
-            }
-            else if(useBias && jc.lowerLimitImpulse != 0.0f){
-                const f32 oldLow = jc.lowerLimitImpulse;
-                jc.lowerLimitImpulse = 0.0f;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, suspAxis * (-oldLow), flagsA, flagsB, vA, wA, vB, wB);
-            }
-            if(trans > jc.upperLimit){
-                const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rAEff));
-                const f32 vSusp = Vector3Dot(dv, suspAxis).x;
-                const f32 newHigh = ComputeLimitImpulseStep(trans - jc.upperLimit, vSusp, suspMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, false, jc.upperLimitImpulse);
-                const f32 appliedHigh = newHigh - jc.upperLimitImpulse;
-                jc.upperLimitImpulse = newHigh;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, suspAxis * appliedHigh, flagsA, flagsB, vA, wA, vB, wB);
-            }
-            else if(useBias && jc.upperLimitImpulse != 0.0f){
-                const f32 oldHigh = jc.upperLimitImpulse;
-                jc.upperLimitImpulse = 0.0f;
-                ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, suspAxis * (-oldHigh), flagsA, flagsB, vA, wA, vB, wB);
-            }
+            f32 lowImp = jc.lowerLimitImpulse;
+            f32 highImp = jc.upperLimitImpulse;
+            NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, suspAxis, Vector3Dot(d, suspAxis).x, jc.lowerLimit, jc.upperLimit, suspMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+            jc.lowerLimitImpulse = lowImp;
+            jc.upperLimitImpulse = highImp;
         }
 
         const VectorSingle axleA = ComputeWheelSteeredAxle(jc, qA, suspAxis);
@@ -2654,21 +2351,13 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
 
         Solve2DAngularPerpRows(crossAB, wU1, wU2, useBias, cache.sumInvI, invIAMat, invIBMat, flagsA, flagsB, jc, wA, wB);
 
-        const f32 kAxle = Vector3Dot(axleA, SymMat3MulVec(cache.sumInvI, axleA)).x;
-        if(jc.enableMotor() && jc.maxMotorForce > 0.0f && kAxle > 1.0e-12f){
-            const f32 axleMass = 1.0f / kAxle;
-            const f32 wAxle = Vector3Dot(VectorSingle(wB - wA, 0.0f), axleA).x;
-            const f32 maxImp = jc.maxMotorForce * h;
-            const f32 newMot = Clamp(jc.motorImpulse - axleMass * (wAxle - jc.motorSpeed), -maxImp, maxImp);
-            const f32 appliedMot = newMot - jc.motorImpulse;
-            jc.motorImpulse = newMot;
-            const VectorSingle motP = axleA * appliedMot;
-            wA = wA - Matrix3MulVec(invIAMat, motP);
-            wB = wB + Matrix3MulVec(invIBMat, motP);
-            if((flagsA & 0x38u) != 0u)
-                wA = ApplyAngularLocks(wA, flagsA);
-            if((flagsB & 0x38u) != 0u)
-                wB = ApplyAngularLocks(wB, flagsB);
+        VectorSingle iaAx(0.0f);
+        VectorSingle ibAx(0.0f);
+        const f32 axleMass = NwbPhysicsCompute1DAngularEffectiveMass(invIA0, invIA1, invIB0, invIB1, axleA, iaAx, ibAx);
+        if(jc.enableMotor() && jc.maxMotorForce > 0.0f && axleMass > 0.0f){
+            f32 motImp = jc.motorImpulse;
+            NwbPhysicsSolve1DAngularMotorRow(iaAx, ibAx, axleA, jc.motorSpeed, axleMass, jc.maxMotorForce * h, flagsA, flagsB, motImp, wA, wB);
+            jc.motorImpulse = motImp;
         }
     }
     else if(jc.type == JointType::SixDof){
@@ -2707,17 +2396,9 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                     needRelVel = false;
                 }
                 const VectorSingle axis(axes[k]);
-                const VectorSingle rnA = Cross(rAEff, axis);
-                const VectorSingle rnB = Cross(rB, axis);
-                const f32 kLin =
-                    LinearInvMassDot(axis, axis, invMassA, flagsA)
-                    + LinearInvMassDot(axis, axis, invMassB, flagsB)
-                    + Vector3Dot(rnA, Matrix3MulVec(invIAMat, rnA)).x
-                    + Vector3Dot(rnB, Matrix3MulVec(invIBMat, rnB)).x
-                ;
-                f32 effM = 0.0f;
-                if(kLin > 1.0e-12f)
-                    effM = 1.0f / kLin;
+                VectorSingle dummyIRnA(0.0f);
+                VectorSingle dummyIRnB(0.0f);
+                const f32 effM = NwbPhysicsCompute1DLinearEffectiveMass(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rAEff, rB, axis, flagsA, flagsB, dummyIRnA, dummyIRnB);
                 const f32 posErr = Vector3Dot(d, axis).x;
                 const f32 vRel = Vector3Dot(relPointVel, axis).x;
                 f32 dAxisImp = 0.0f;
@@ -2766,13 +2447,9 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                 }
             }
             if(anySixDofAngActive){
-                const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(jc.referenceRotation)));
-                const VectorSingle qErr = QuaternionMultiply(qB, QuaternionConjugate(qTarget));
                 VectorSingle qSwing(0.0f, 0.0f, 0.0f, 1.0f);
                 VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
-                DecomposeSwingTwist(qErr, e0, qSwing, qTwist);
-                const f32 twistProj = Vector3Dot(VectorSingle(qTwist.x, qTwist.y, qTwist.z, 0.0f), e0).x;
-                const f32 twistAngle = 2.0f * ATan2(VectorSingle(twistProj), VectorSingle(qTwist.w)).x;
+                const f32 twistAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, VectorSingle(jc.referenceRotation), e0, qSwing, qTwist);
                 const VectorSingle swingVec = ExtractRotationAngleVec(qSwing);
                 const f32 swingY = Vector3Dot(swingVec, e1).x;
                 const f32 swingZ = Vector3Dot(swingVec, e2).x;
@@ -2799,10 +2476,9 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                     if(axisMotion == JointMotion::Free && !cfg.enableMotor && !cfg.enableSpring)
                         continue;
                     const VectorSingle axis(axes[k]);
-                    const f32 kAng = Vector3Dot(axis, SymMat3MulVec(cache.sumInvI, axis)).x;
-                    f32 effM = 0.0f;
-                    if(kAng > 1.0e-12f)
-                        effM = 1.0f / kAng;
+                    VectorSingle iaAx(0.0f);
+                    VectorSingle ibAx(0.0f);
+                    const f32 effM = NwbPhysicsCompute1DAngularEffectiveMass(invIA0, invIA1, invIB0, invIB1, axis, iaAx, ibAx);
                     const f32 posErr = angErrs[k];
                     const f32 wRel = Vector3Dot(VectorSingle(wB - wA, 0.0f), axis).x;
                     f32 dAxisImp = 0.0f;
@@ -2833,15 +2509,7 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                         extra.sixDofSpringImpulses[axIdx],
                         dAxisImp
                     );
-                    if(dAxisImp != 0.0f){
-                        const VectorSingle angP = axis * dAxisImp;
-                        wA = wA - Matrix3MulVec(invIAMat, angP);
-                        wB = wB + Matrix3MulVec(invIBMat, angP);
-                        if((flagsA & 0x38u) != 0u)
-                            wA = ApplyAngularLocks(wA, flagsA);
-                        if((flagsB & 0x38u) != 0u)
-                            wB = ApplyAngularLocks(wB, flagsB);
-                    }
+                    NwbPhysicsApply1DAngularImpulse(iaAx, ibAx, dAxisImp, flagsA, flagsB, wA, wB);
                 }
                 jc.angularImpulseMax.x = angLockImps[0u];
                 jc.angularImpulseMax.y = angLockImps[1u];
@@ -2852,23 +2520,14 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                     f32 swingViol = 0.0f;
                     const b8 coneViolated = ComputeSixDofConeSwingAxisAndViolation(e1, e2, swingVec, swingY, swingZ, extra, swingDir, swingViol);
                     if(coneViolated){
-                        const f32 kSwing = Vector3Dot(swingDir, SymMat3MulVec(cache.sumInvI, swingDir)).x;
-                        f32 swingMass = 0.0f;
-                        if(kSwing > 1.0e-12f)
-                            swingMass = 1.0f / kSwing;
+                        VectorSingle iaSw(0.0f);
+                        VectorSingle ibSw(0.0f);
+                        const f32 swingMass = NwbPhysicsCompute1DAngularEffectiveMass(invIA0, invIA1, invIB0, invIB1, swingDir, iaSw, ibSw);
                         const f32 wSwing = Vector3Dot(VectorSingle(wB - wA, 0.0f), swingDir).x;
-                        const f32 newCone = ComputeLimitImpulseStep(swingViol, wSwing, swingMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, false, extra.sixDofSwingImpulse);
-                        const f32 appliedCone = newCone - extra.sixDofSwingImpulse;
-                        extra.sixDofSwingImpulse = newCone;
-                        if(appliedCone != 0.0f){
-                            const VectorSingle coneP = swingDir * appliedCone;
-                            wA = wA - Matrix3MulVec(invIAMat, coneP);
-                            wB = wB + Matrix3MulVec(invIBMat, coneP);
-                            if((flagsA & 0x38u) != 0u)
-                                wA = ApplyAngularLocks(wA, flagsA);
-                            if((flagsB & 0x38u) != 0u)
-                                wB = ApplyAngularLocks(wB, flagsB);
-                        }
+                        f32 swingImp = extra.sixDofSwingImpulse;
+                        const f32 appliedCone = NwbPhysicsStepJointLimitScalar(true, swingViol, wSwing, swingMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, false, swingImp);
+                        extra.sixDofSwingImpulse = swingImp;
+                        NwbPhysicsApply1DAngularImpulse(iaSw, ibSw, appliedCone, flagsA, flagsB, wA, wB);
                     }
                     else if(useBias && extra.sixDofSwingImpulse != 0.0f){
                         const VectorSingle undoDir = SafeNormalizeVec3(swingVec, e1);
@@ -2984,79 +2643,36 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
     else if(jc.type == JointType::Pulley){
         const VectorSingle vecA = jc.localAxisA() + deltaPosA + rA;
         const VectorSingle vecB = jc.localAxisB() + deltaPosB + rB;
-        f32 lenA = 0.0f;
-        f32 lenB = 0.0f;
-        const VectorSingle uA = LengthAndNormalizeVec3(vecA, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), lenA);
-        const VectorSingle uB = LengthAndNormalizeVec3(vecB, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), lenB);
-        const VectorSingle rnA = Cross(rA, uA);
-        const VectorSingle rnB = Cross(rB, uB);
-        const f32 kPull =
-            LinearInvMassDot(uA, uA, invMassA, flagsA)
-            + Vector3Dot(rnA, Matrix3MulVec(invIAMat, rnA)).x
-            + jc.ratio * jc.ratio * (LinearInvMassDot(uB, uB, invMassB, flagsB) + Vector3Dot(rnB, Matrix3MulVec(invIBMat, rnB)).x)
-        ;
-        if(kPull > 1.0e-12f){
-            const f32 effM = 1.0f / kPull;
-            const f32 vRel = Vector3Dot(vA + Cross(wA, rA), uA).x + jc.ratio * Vector3Dot(vB + Cross(wB, rB), uB).x;
-            const f32 cErr = (lenA + jc.ratio * lenB) - jc.length();
-            if(!jc.enableLimit()){
-                f32 bias = 0.0f;
-                f32 mScale = 1.0f;
-                f32 iScale = 0.0f;
-                if(useBias){
-                    bias = Clamp(jc.linearSoftness.biasRate * cErr, -s_MaxJointBiasSpeed, s_MaxJointBiasSpeed);
-                    mScale = jc.linearSoftness.massScale;
-                    iScale = jc.linearSoftness.impulseScale;
-                }
-                const f32 dImp = -effM * mScale * (vRel + bias) - iScale * jc.linearImpulseMax.x;
-                jc.linearImpulseMax.x += dImp;
-                vA = vA + uA * (invMassA * dImp);
-                wA = wA + Matrix3MulVec(invIAMat, Cross(rA, uA * dImp));
-                vB = vB + uB * (invMassB * jc.ratio * dImp);
-                wB = wB + Matrix3MulVec(invIBMat, Cross(rB, uB * (jc.ratio * dImp)));
-                if((flagsA & 0x3Fu) != 0u){
-                    vA = ApplyLinearLocks(vA, flagsA);
-                    wA = ApplyAngularLocks(wA, flagsA);
-                }
-                if((flagsB & 0x3Fu) != 0u){
-                    vB = ApplyLinearLocks(vB, flagsB);
-                    wB = ApplyAngularLocks(wB, flagsB);
-                }
-            }
-            else{
-                const f32 oldImp = jc.linearImpulseMax.x;
-                f32 newImp = oldImp;
-                if(cErr >= 0.0f){
-                    newImp = ComputeLimitImpulseStep(cErr, vRel, effM, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, false, oldImp);
-                }
-                else if(useBias && h > 0.0f && cErr + vRel * h > 0.0f){
-                    const f32 specBias = cErr / Max(h, 1.0e-6f);
-                    newImp = Min(oldImp - effM * (vRel + specBias), 0.0f);
-                }
-                else if(!useBias && cErr >= -1.0e-4f && oldImp < 0.0f){
-                    newImp = ComputeLimitImpulseStep(cErr, vRel, effM, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, false, false, oldImp);
-                }
-                else if(useBias){
-                    newImp = 0.0f;
-                }
-                const f32 applied = newImp - oldImp;
-                if(applied != 0.0f){
-                    jc.linearImpulseMax.x = newImp;
-                    vA = vA + uA * (invMassA * applied);
-                    wA = wA + Matrix3MulVec(invIAMat, Cross(rA, uA * applied));
-                    vB = vB + uB * (invMassB * jc.ratio * applied);
-                    wB = wB + Matrix3MulVec(invIBMat, Cross(rB, uB * (jc.ratio * applied)));
-                    if((flagsA & 0x3Fu) != 0u){
-                        vA = ApplyLinearLocks(vA, flagsA);
-                        wA = ApplyAngularLocks(wA, flagsA);
-                    }
-                    if((flagsB & 0x3Fu) != 0u){
-                        vB = ApplyLinearLocks(vB, flagsB);
-                        wB = ApplyAngularLocks(wB, flagsB);
-                    }
-                }
-            }
-        }
+        f32 linImp = jc.linearImpulseMax.x;
+        NwbPhysicsSolvePulleyJointStep(
+            invMassA,
+            invMassB,
+            invIA0,
+            invIA1,
+            invIB0,
+            invIB1,
+            rA,
+            rB,
+            vecA,
+            vecB,
+            jc.length(),
+            jc.ratio,
+            jc.enableLimit(),
+            linSoftVec,
+            limitSoftVec,
+            jc.limitRestitution,
+            jc.restitutionThreshold,
+            h,
+            useBias,
+            flagsA,
+            flagsB,
+            linImp,
+            vA,
+            wA,
+            vB,
+            wB
+        );
+        jc.linearImpulseMax.x = linImp;
     }
     else if(jc.type == JointType::Path){
         if(jc.extraDataIndex < jointExtraData.size()){
@@ -3103,17 +2719,9 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                     jc.setLinearImpulse(linImp);
                 }
 
-                const VectorSingle rnA = Cross(rAEff, tanWorld);
-                const VectorSingle rnB = Cross(rB, tanWorld);
-                const f32 kTan =
-                    LinearInvMassDot(tanWorld, tanWorld, invMassA, flagsA)
-                    + LinearInvMassDot(tanWorld, tanWorld, invMassB, flagsB)
-                    + Vector3Dot(rnA, Matrix3MulVec(invIAMat, rnA)).x
-                    + Vector3Dot(rnB, Matrix3MulVec(invIBMat, rnB)).x
-                ;
-                f32 tanMass = 0.0f;
-                if(kTan > 1.0e-12f)
-                    tanMass = 1.0f / kTan;
+                VectorSingle iRnA(0.0f);
+                VectorSingle iRnB(0.0f);
+                const f32 tanMass = NwbPhysicsCompute1DLinearEffectiveMass(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rAEff, rB, tanWorld, flagsA, flagsB, iRnA, iRnB);
 
                 const b8 usePathLimits = (!extra.pathClosed || jc.enableLimit());
                 if(usePathLimits && tanMass > 0.0f){
@@ -3132,42 +2740,18 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
                     const f32 cAlong = Vector3Dot(errPath, tanWorld).x;
                     f32 sSigned = arcPos + cAlong;
                     if(extra.pathClosed && jc.enableLimit())
-                        sSigned = WrapClosedPathCoord(sSigned, pathMin, pathMax, totalLen);
-                    if(sSigned < pathMin){
-                        const f32 cErrLow = sSigned - pathMin;
-                        const f32 vAlong = Vector3Dot((vB + Cross(wB, rB)) - (vA + Cross(wA, rAEff)), tanWorld).x;
-                        const f32 newLow = ComputeLimitImpulseStep(cErrLow, vAlong, tanMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, true, jc.lowerLimitImpulse);
-                        const f32 appliedLow = newLow - jc.lowerLimitImpulse;
-                        jc.lowerLimitImpulse = newLow;
-                        ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, tanWorld * appliedLow, flagsA, flagsB, vA, wA, vB, wB);
-                    }
-                    else if(useBias && jc.lowerLimitImpulse != 0.0f){
-                        const f32 oldLow = jc.lowerLimitImpulse;
-                        jc.lowerLimitImpulse = 0.0f;
-                        ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, tanWorld * (-oldLow), flagsA, flagsB, vA, wA, vB, wB);
-                    }
-                    if(sSigned > pathMax){
-                        const f32 cErrHigh = sSigned - pathMax;
-                        const f32 vAlong = Vector3Dot((vB + Cross(wB, rB)) - (vA + Cross(wA, rAEff)), tanWorld).x;
-                        const f32 newHigh = ComputeLimitImpulseStep(cErrHigh, vAlong, tanMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, false, jc.upperLimitImpulse);
-                        const f32 appliedHigh = newHigh - jc.upperLimitImpulse;
-                        jc.upperLimitImpulse = newHigh;
-                        ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, tanWorld * appliedHigh, flagsA, flagsB, vA, wA, vB, wB);
-                    }
-                    else if(useBias && jc.upperLimitImpulse != 0.0f){
-                        const f32 oldHigh = jc.upperLimitImpulse;
-                        jc.upperLimitImpulse = 0.0f;
-                        ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, tanWorld * (-oldHigh), flagsA, flagsB, vA, wA, vB, wB);
-                    }
+                        sSigned = NwbPhysicsWrapClosedPathCoord(sSigned, pathMin, pathMax, totalLen);
+                    f32 lowImp = jc.lowerLimitImpulse;
+                    f32 highImp = jc.upperLimitImpulse;
+                    NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rAEff, rB, tanWorld, sSigned, pathMin, pathMax, tanMass, limitSoftVec, jc.limitRestitution, jc.restitutionThreshold, useBias, flagsA, flagsB, lowImp, highImp, vA, wA, vB, wB);
+                    jc.lowerLimitImpulse = lowImp;
+                    jc.upperLimitImpulse = highImp;
                 }
 
                 if(jc.enableMotor() && jc.maxMotorForce > 0.0f && tanMass > 0.0f){
-                    const f32 vAlong = Vector3Dot((vB + Cross(wB, rB)) - (vA + Cross(wA, rAEff)), tanWorld).x;
-                    const f32 maxImp = jc.maxMotorForce * h;
-                    const f32 newMot = Clamp(jc.motorImpulse - tanMass * (vAlong - jc.motorSpeed), -maxImp, maxImp);
-                    const f32 appliedMot = newMot - jc.motorImpulse;
-                    jc.motorImpulse = newMot;
-                    ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rAEff, rB, tanWorld * appliedMot, flagsA, flagsB, vA, wA, vB, wB);
+                    f32 motImp = jc.motorImpulse;
+                    NwbPhysicsSolve1DLinearMotorRow(invMassA, invMassB, iRnA, iRnB, rAEff, rB, tanWorld, jc.motorSpeed, tanMass, jc.maxMotorForce * h, flagsA, flagsB, motImp, vA, wA, vB, wB);
+                    jc.motorImpulse = motImp;
                 }
 
                 if(extra.pathLockRotation){
@@ -3194,42 +2778,32 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
         }
     }
     else if(jc.type == JointType::Rope){
-        f32 dist = 0.0f;
-        const VectorSingle u = LengthAndNormalizeVec3(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), dist);
-        const VectorSingle rnA = Cross(rA, u);
-        const VectorSingle rnB = Cross(rB, u);
-        const f32 k =
-            LinearInvMassDot(u, u, invMassA, flagsA)
-            + LinearInvMassDot(u, u, invMassB, flagsB)
-            + Vector3Dot(rnA, Matrix3MulVec(invIAMat, rnA)).x
-            + Vector3Dot(rnB, Matrix3MulVec(invIBMat, rnB)).x
-        ;
-        f32 effMass = 0.0f;
-        if(k > 1.0e-12f)
-            effMass = 1.0f / k;
-        const f32 maxLen = jc.maxLength();
-        const VectorSingle dv = (vB + Cross(wB, rB)) - (vA + Cross(wA, rA));
-        const f32 vRel = Vector3Dot(dv, u).x;
-        const f32 oldImp = jc.upperLimitImpulse;
-        f32 newImp = oldImp;
-        if(dist > maxLen){
-            newImp = ComputeLimitImpulseStep(dist - maxLen, vRel, effMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, useBias, false, oldImp);
-        }
-        else if(useBias && h > 0.0f && dist + vRel * h > maxLen){
-            const f32 specBias = (dist - maxLen) / Max(h, 1.0e-6f);
-            newImp = Min(oldImp - effMass * (vRel + specBias), 0.0f);
-        }
-        else if(!useBias && dist >= maxLen - 1.0e-4f && oldImp < 0.0f){
-            newImp = ComputeLimitImpulseStep(dist - maxLen, vRel, effMass, jc.limitSoftness, jc.limitRestitution, jc.restitutionThreshold, false, false, oldImp);
-        }
-        else if(useBias){
-            newImp = 0.0f;
-        }
-        const f32 applied = newImp - oldImp;
-        if(applied != 0.0f){
-            jc.upperLimitImpulse = newImp;
-            ApplyLinearImpulsePair(invMassA, invMassB, invIAMat, invIBMat, rA, rB, u * applied, flagsA, flagsB, vA, wA, vB, wB);
-        }
+        f32 upperImp = jc.upperLimitImpulse;
+        NwbPhysicsSolveRopeJointStep(
+            invMassA,
+            invMassB,
+            invIA0,
+            invIA1,
+            invIB0,
+            invIB1,
+            rA,
+            rB,
+            d,
+            jc.maxLength(),
+            limitSoftVec,
+            jc.limitRestitution,
+            jc.restitutionThreshold,
+            h,
+            useBias,
+            flagsA,
+            flagsB,
+            upperImp,
+            vA,
+            wA,
+            vB,
+            wB
+        );
+        jc.upperLimitImpulse = upperImp;
     }
 
     if(jc.breakForce > 0.0f || jc.breakTorque > 0.0f){
@@ -3267,12 +2841,12 @@ void SolveJointConstraintCachedWithExtraWithKinematics(
 }
 
 void SolveJointConstraintCachedWithExtra(
-    mut Vector<BodyState> states,
+    mut Span<BodyState> states,
     mut JointConstraint jc,
     mut JointConstraintStepCache cache,
     in f32 h,
     in b8 useBias,
-    mut Vector<JointExtraData> jointExtraData
+    mut Span<JointExtraData> jointExtraData
 ){
     SolveJointConstraintCachedWithExtraWithKinematics(states, jc, cache, h, useBias, jointExtraData, Span<u32>(), Span<BodyState>(), 0u, 0u);
 }
@@ -3332,12 +2906,12 @@ void StoreJointConstraintImpulsesWithExtraCached(
 
 b8 ProjectJointConstraintWithKinematics(
     in JointConstraint jc,
-    in Vector<JointExtraData> jointExtraData,
+    in Span<JointExtraData> jointExtraData,
     in Span<u32> movingKinSlots,
     in Span<BodyState> movingKinStates,
     in u32 kinStride,
     in u32 kinStage,
-    mut Vector<BodyState> states,
+    mut Span<BodyState> states,
     mut JointConstraintStepCache cache
 ){
     if(!jc.hasFlag(JointFlags::EnableProjection))
@@ -3396,7 +2970,7 @@ b8 ProjectJointConstraintWithKinematics(
     }
     else if(jc.type == JointType::Distance){
         f32 dist = 0.0f;
-        const VectorSingle u = LengthAndNormalizeVec3(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), dist);
+        const VectorSingle u = NwbPhysicsLengthAndNormalize(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), dist);
         if(!jc.enableLimit()){
             if(!jc.isSpring())
                 linErr = u * (dist - jc.length());
@@ -3408,7 +2982,7 @@ b8 ProjectJointConstraintWithKinematics(
     }
     else if(jc.type == JointType::Rope){
         f32 dist = 0.0f;
-        const VectorSingle u = LengthAndNormalizeVec3(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), dist);
+        const VectorSingle u = NwbPhysicsLengthAndNormalize(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), dist);
         if(dist > jc.maxLength())
             linErr = u * (dist - jc.maxLength());
     }
@@ -3444,7 +3018,7 @@ b8 ProjectJointConstraintWithKinematics(
                 }
                 f32 sSigned = arcPos + Vector3Dot(pathDiff, tanWorld).x;
                 if(extra.pathClosed && jc.enableLimit())
-                    sSigned = WrapClosedPathCoord(sSigned, pathMin, pathMax, totalLen);
+                    sSigned = NwbPhysicsWrapClosedPathCoord(sSigned, pathMin, pathMax, totalLen);
                 if(sSigned < pathMin)
                     linErr = linErr + tanWorld * (sSigned - pathMin);
                 else if(sSigned > pathMax)
@@ -3560,8 +3134,8 @@ b8 ProjectJointConstraintWithKinematics(
         const VectorSingle vecB = jc.localAxisB() + deltaPosB + rB;
         f32 lenA = 0.0f;
         f32 lenB = 0.0f;
-        const VectorSingle uA = LengthAndNormalizeVec3(vecA, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), lenA);
-        const VectorSingle uB = LengthAndNormalizeVec3(vecB, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), lenB);
+        const VectorSingle uA = NwbPhysicsLengthAndNormalize(vecA, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), lenA);
+        const VectorSingle uB = NwbPhysicsLengthAndNormalize(vecB, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), lenB);
         const f32 cErr = (lenA + jc.ratio * lenB) - jc.length();
         b8 doPullProj = (!jc.isSpring() && Abs(VectorSingle(cErr)).x > jc.projectionLinearTolerance);
         if(jc.enableLimit())
@@ -3713,12 +3287,9 @@ b8 ProjectJointConstraintWithKinematics(
         }
         const b8 wantSphTwist = jc.enableTwistLimit() && jc.lowerLimit <= jc.upperLimit;
         if(wantSphTwist){
-            const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(jc.referenceRotation)));
-            const VectorSingle qErr = QuaternionMultiply(qB, QuaternionConjugate(qTarget));
             VectorSingle qSwing(0.0f, 0.0f, 0.0f, 1.0f);
             VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
-            DecomposeSwingTwist(qErr, axisB, qSwing, qTwist);
-            const f32 twistAngle = 2.0f * ATan2(Vector3Dot(VectorSingle(qTwist.x, qTwist.y, qTwist.z, 0.0f), axisB), VectorSingle(qTwist.w)).x;
+            const f32 twistAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, VectorSingle(jc.referenceRotation), axisB, qSwing, qTwist);
             if(twistAngle < jc.lowerLimit)
                 angErr = angErr + axisB * (twistAngle - jc.lowerLimit);
             else if(twistAngle > jc.upperLimit)
@@ -3728,21 +3299,11 @@ b8 ProjectJointConstraintWithKinematics(
     else if(jc.type == JointType::Revolute){
         const VectorSingle axisA = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle axisB = SafeNormalizeVec3(Vector3Rotate(jc.localAxisB(), qB), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        const f32 ang = ACos(VectorSingle(Clamp(Vector3Dot(axisA, axisB).x, -1.0f, 1.0f))).x;
-        if(ang > 1.0e-6f){
-            VectorSingle u1(0.0f);
-            VectorSingle u2(0.0f);
-            ComputeTangentBasisFromUnitNormal(axisA, u1, u2);
-            angErr = SafeNormalizeVec3(Cross(axisA, axisB), u1) * ang;
-        }
+        angErr = NwbPhysicsComputeAxisAlignmentError(axisA, axisB);
         if(cache.hasRevoluteAngle || (jc.enableLimit() && jc.lowerLimit <= jc.upperLimit)){
-            const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(jc.referenceRotation)));
-            const VectorSingle qErr = QuaternionMultiply(qB, QuaternionConjugate(qTarget));
             VectorSingle qSwing(0.0f, 0.0f, 0.0f, 1.0f);
             VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
-            DecomposeSwingTwist(qErr, axisA, qSwing, qTwist);
-            const f32 projSin = Vector3Dot(VectorSingle(qTwist.x, qTwist.y, qTwist.z, 0.0f), axisA).x;
-            const f32 rawAngle = 2.0f * ATan2(VectorSingle(projSin), VectorSingle(qTwist.w)).x;
+            const f32 rawAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, VectorSingle(jc.referenceRotation), axisA, qSwing, qTwist);
             f32 angle = rawAngle;
             if(cache.hasRevoluteAngle){
                 angle = cache.revoluteBaseAngle + WrapAnglePi(rawAngle - cache.revoluteRawAngle0);
@@ -3775,13 +3336,7 @@ b8 ProjectJointConstraintWithKinematics(
         const VectorSingle suspAxis = SafeNormalizeVec3(Vector3Rotate(jc.localAxisA(), qA), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         const VectorSingle axleA = ComputeWheelSteeredAxle(jc, qA, suspAxis);
         const VectorSingle axleB = SafeNormalizeVec3(Vector3Rotate(jc.localAxisB(), qB), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        const f32 ang = ACos(VectorSingle(Clamp(Vector3Dot(axleA, axleB).x, -1.0f, 1.0f))).x;
-        if(ang > 1.0e-6f){
-            VectorSingle u1(0.0f);
-            VectorSingle u2(0.0f);
-            ComputeTangentBasisFromUnitNormal(axleA, u1, u2);
-            angErr = SafeNormalizeVec3(Cross(axleA, axleB), u1) * ang;
-        }
+        angErr = NwbPhysicsComputeAxisAlignmentError(axleA, axleB);
     }
     else if(jc.type == JointType::SixDof && jc.extraDataIndex < jointExtraData.size()){
         in JointExtraData extra = jointExtraData[jc.extraDataIndex];
@@ -3793,12 +3348,9 @@ b8 ProjectJointConstraintWithKinematics(
         axes[0u] = f32x4(e0);
         axes[1u] = f32x4(e1);
         axes[2u] = f32x4(e2);
-        const VectorSingle qTarget = SafeNormalizeQuat(QuaternionMultiply(qA, VectorSingle(jc.referenceRotation)));
-        const VectorSingle qErr = QuaternionMultiply(qB, QuaternionConjugate(qTarget));
         VectorSingle qSwing(0.0f, 0.0f, 0.0f, 1.0f);
         VectorSingle qTwist(0.0f, 0.0f, 0.0f, 1.0f);
-        DecomposeSwingTwist(qErr, e0, qSwing, qTwist);
-        const f32 twistAngle = 2.0f * ATan2(Vector3Dot(VectorSingle(qTwist.x, qTwist.y, qTwist.z, 0.0f), e0), VectorSingle(qTwist.w)).x;
+        const f32 twistAngle = NwbPhysicsExtractJointTwistAngle(qA, qB, VectorSingle(jc.referenceRotation), e0, qSwing, qTwist);
         const VectorSingle swingVec = ExtractRotationAngleVec(qSwing);
         const f32 swingY = Vector3Dot(swingVec, e1).x;
         const f32 swingZ = Vector3Dot(swingVec, e2).x;
@@ -3858,8 +3410,8 @@ b8 ProjectJointConstraintWithKinematics(
 
 b8 ProjectJointConstraint(
     in JointConstraint jc,
-    in Vector<JointExtraData> jointExtraData,
-    mut Vector<BodyState> states,
+    in Span<JointExtraData> jointExtraData,
+    mut Span<BodyState> states,
     mut JointConstraintStepCache cache
 ){
     return ProjectJointConstraintWithKinematics(jc, jointExtraData, Span<u32>(), Span<BodyState>(), 0u, 0u, states, cache);

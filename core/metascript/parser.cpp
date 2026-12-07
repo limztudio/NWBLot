@@ -41,7 +41,6 @@ void Document::clearParsedState()noexcept{
     m_errors.clear();
     m_variables.clear();
     m_declarations.clear();
-    m_structs.clear();
 }
 
 b8 Document::parseSourceInternal(const MStringView source, IIncludeResolver* includeResolver){
@@ -51,11 +50,11 @@ b8 Document::parseSourceInternal(const MStringView source, IIncludeResolver* inc
         MString processed(m_arena);
         if(!preprocessor.process(source, processed))
             return false;
-        StatementParser parser(MStringView(processed.data(), processed.size()), m_arena, scratchArena, m_errors, m_variables, m_declarations, m_structs);
+        StatementParser parser(MStringView(processed.data(), processed.size()), m_arena, scratchArena, m_errors, m_variables, m_declarations);
         return parser.parseInto();
     }
 
-    StatementParser parser(source, m_arena, scratchArena, m_errors, m_variables, m_declarations, m_structs);
+    StatementParser parser(source, m_arena, scratchArena, m_errors, m_variables, m_declarations);
     return parser.parseInto();
 }
 

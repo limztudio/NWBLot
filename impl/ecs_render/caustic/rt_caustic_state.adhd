@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/caustic/gpu/hw_binding_slots.adhd>
-#include <impl/ecs_render/caustic/gpu/resolve_binding_slots.adhd>
+#include <impl/ecs_render/caustic/hw_binding_slots.adhd>
+#include <impl/ecs_render/caustic/resolve_binding_slots.adhd>
 #include <impl/ecs_render/caustic/caustic_resolve_state.adhd>
 #include <impl/ecs_render/caustic/caustic_emission_target_buffer.adhd>
 
@@ -12,10 +12,8 @@
 
 
 static_assert(size_of<CausticEmissionTarget>() == size_of<f32x4>() * 2u, "CausticEmissionTarget must stay a tight 32-byte std430 record");
-static_assert(size_of<CausticPhotonPushConstants>() == size_of<u32>() * 25u, "CausticPhotonPushConstants must match the shader push-constant layout");
-static_assert(size_of<CausticResolvePushConstants>() == s_CausticResolvePushConstantsByteSize, "CausticResolvePushConstants must match the shader push-constant layout");
-static_assert(offset_of<CausticResolvePushConstants>(activityInputSlot) == s_CausticResolvePushConstantsActivityInputSlotOffset);
-static_assert(offset_of<CausticResolvePushConstants>(activityOutputSlot) == s_CausticResolvePushConstantsActivityOutputSlotOffset);
+static_assert(size_of<NwbCausticPhotonParams>() == size_of<u32>() * 16u, "NwbCausticPhotonParams must stay a tight 64-byte scalar block");
+static_assert(size_of<NwbCausticResolveParams>() == size_of<u32>() * 8u, "NwbCausticResolveParams must stay a tight 32-byte scalar block");
 static_assert(s_CausticTemporalPhaseCount == 2u);
 static_assert(s_CausticTemporalPhaseCount > s_CausticTemporalDisabledPhaseCount);
 static_assert((s_CausticHwPhotonGridSide % s_CausticTemporalPhaseCount) == 0u);
@@ -29,20 +27,6 @@ class RtCausticState{
     public f32x4 m_causticTargetBoundsMin = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 m_causticTargetBoundsMax = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
 
-    public BindingLayoutHandle m_swCausticBindingLayout;
-    public ShaderHandle m_swCausticShader;
-    public ComputePipelineHandle m_swCausticPipeline;
-    public ShaderHandle m_swCausticCsgShader;
-    public ComputePipelineHandle m_swCausticCsgPipeline;
-    public BindingLayoutHandle m_hwCausticBindingLayout;
-    public ShaderHandle m_hwCausticShader;
-    public ComputePipelineHandle m_hwCausticPipeline;
-    public ShaderHandle m_hwCausticFastShader;
-    public ComputePipelineHandle m_hwCausticFastPipeline;
-    public ShaderHandle m_hwCausticDeferredShader;
-    public ComputePipelineHandle m_hwCausticDeferredPipeline;
-    public ShaderHandle m_hwCausticCsgShader;
-    public ComputePipelineHandle m_hwCausticCsgPipeline;
     public BufferHandle m_hwCausticDeferredQueueBuffer;
     public GpuDescriptorHandle m_hwCausticDeferredQueueHeapHandle = GpuDescriptorHandleInvalid();
     public u32 m_hwCausticDeferredQueueCapacity = 0u;
@@ -55,11 +39,7 @@ class RtCausticState{
     public u32 m_causticLightCount = 0u;
 
     public b8 m_swCausticDispatchLogged = false;
-    public b8 m_swCausticPipelineFailed = false;
-    public b8 m_swCausticCsgPipelineFailed = false;
-    public b8 m_hwCausticPipelineFailed = false;
     public b8 m_hwCausticSplitPipelineFailed = false;
-    public b8 m_hwCausticCsgPipelineFailed = false;
     public b8 m_hwCausticDispatchLogged = false;
     public b8 m_causticEmissionGateLogged = false;
     public b8 m_causticAccumulatorInitialized = false;

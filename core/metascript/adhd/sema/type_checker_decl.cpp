@@ -9,6 +9,7 @@
 #include "type_comparator.h"
 #include "type_layout_analyzer.h"
 #include "type_resolver.h"
+#include "../material_metadata.h"
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
@@ -56,6 +57,34 @@ void NormalizeAdhdCppTypeName(MetaArena& arena, const MStringView raw, MString& 
             return false;
     }
     return true;
+}
+
+[[nodiscard]] b8 IsValidGloballyCoherentTarget(
+    const TypeRef& typeRef,
+    const ParamPassingMode::Enum mode,
+    const b8 isParam,
+    const SymbolTable& symbols,
+    const u32 depth = 0u
+)noexcept{
+    if(depth > 16u || typeRef.isAuto || typeRef.isFuncType)
+        return false;
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&typeRef);
+    const TypeRef& effective = unwrapped ? *unwrapped : typeRef;
+    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    if(hk != GpuHandleKind::None){
+        if(hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span)
+            return !isParam || mode == ParamPassingMode::Mut || mode == ParamPassingMode::Out;
+        return hk == GpuHandleKind::RWRawBuffer
+            || hk == GpuHandleKind::RWTexture2D
+            || hk == GpuHandleKind::RWTexture3D
+            || hk == GpuHandleKind::RWTexture2DArray;
+    }
+    if(baseName == "Array" && effective.templateArgs.size() >= 1u && effective.templateArgs[0].type)
+        return IsValidGloballyCoherentTarget(*effective.templateArgs[0].type, mode, isParam, symbols, depth + 1u);
+    if(const ClassDecl* cls = symbols.findClass(baseName); cls && !cls->isExtern && !cls->isGpuPipeline)
+        return GpuPartitionAnalyzer::ContainsGpuHandleField(effective, symbols, true, depth + 1u);
+    return false;
 }
 
 [[nodiscard]] b8 ParamMatchesExternBaseParam(
@@ -331,7 +360,7 @@ b8 TypeChecker::checkInterfaceDecl(InterfaceDecl& iface, MVector<ParseError>& er
     MVector<MethodDecl*> inheritedMethods(m_arena);
     b8 ok = checkTemplateParamBounds(iface.templateParams, nullptr, &ifaceScope, errors);
     for(usize i = 0u; i < iface.baseInterfaces.size(); ++i){
-        const TypeRef* baseType = iface.baseInterfaces[i];
+        TypeRef* baseType = iface.baseInterfaces[i];
         if(!baseType)
             continue;
         const MStringView baseName = m_symbols.resolveBaseTypeName(baseType->name);
@@ -534,13 +563,9 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
                     reportError(errors, p.span, "'[row_major]' requires a matrix type");
                     ok = false;
                 }
-                if(p.isGloballyCoherent){
-                    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(paramBase);
-                    const b8 isWritableBuf = (hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span || hk == GpuHandleKind::RWRawBuffer);
-                    if(!isWritableBuf || (p.mode != ParamPassingMode::Mut && p.mode != ParamPassingMode::Out)){
-                        reportError(errors, p.span, "'[globallycoherent]' on a parameter requires a 'mut' or 'out' writable GPU buffer handle ('GpuBuffer<T>', 'GpuSpan<T>', or 'GpuRWRawBuffer')");
-                        ok = false;
-                    }
+                if(p.isGloballyCoherent && !__hidden_adhd_type_checker_decl::IsValidGloballyCoherentTarget(*p.type, p.mode, true, m_symbols)){
+                    reportError(errors, p.span, "'[globallycoherent]' requires a writable GPU buffer/RWTexture handle ('mut'/'out' 'GpuBuffer<T>'/'GpuSpan<T>', 'GpuRWRawBuffer', 'GpuRWTexture*') or struct containing writable GPU handles");
+                    ok = false;
                 }
             }
         }
@@ -637,6 +662,8 @@ b8 TypeChecker::checkCallableSignature(const ClassDecl* enclosingClass, MethodDe
 }
 
 b8 TypeChecker::hasFieldInlineOrAutoDefault(const ClassDecl& classDecl, const FieldDecl& field)const noexcept{
+    if(classDecl.isMaterialStruct())
+        return true;
     const TypeRef* unwrappedFieldType = field.type ? m_symbols.unwrapTypeAlias(field.type) : nullptr;
     const b8 isAutoDefaultField = field.type && m_symbols.resolveRefMode(field.type) == ParamPassingMode::None && (
         field.type->isFuncType
@@ -656,14 +683,6 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             for(MethodDecl* m : classDecl.methods){
                 if(!m->isConstructor && !m->isDestructor && m->templateParams.empty() && ContractSemantics::IsAutoOverrideMethod(ClassRoleKind::System, m->name))
                     m->isOverride = true;
-            }
-        }
-        for(FieldDecl* field : classDecl.fields){
-            if(!field)
-                continue;
-            if(TypeRef* targetFuncType = TypeResolver(m_symbols).extractUnderlyingFuncType(field->type); targetFuncType && field->defaultExpr && field->defaultExpr->kind == ExprKind::Lambda){
-                if(!field->defaultExpr->lambdaCaptures.empty() && targetFuncType->inferredCaptureBytes < s_InferredLambdaCaptureBytes)
-                    targetFuncType->inferredCaptureBytes = s_InferredLambdaCaptureBytes;
             }
         }
         for(MethodDecl* m : classDecl.methods){
@@ -853,7 +872,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
 
     MVector<const MethodDecl*> matchedOverrideImpls(m_arena);
     for(usize i = 0u; i < classDecl.implementedInterfaces.size(); ++i){
-        const TypeRef* ifaceType = classDecl.implementedInterfaces[i];
+        TypeRef* ifaceType = classDecl.implementedInterfaces[i];
         if(!ifaceType)
             continue;
         if(TypeComparator(m_symbols).hasEquivalentInPrefix(Span<const TypeRef* const>(classDecl.implementedInterfaces.data(), i), ifaceType)){
@@ -1066,13 +1085,13 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     reportError(errors, field->span, "'[row_major]' requires a matrix type");
                     ok = false;
                 }
+                if(field->isGloballyCoherent && !__hidden_adhd_type_checker_decl::IsValidGloballyCoherentTarget(*field->type, ParamPassingMode::Mut, false, m_symbols)){
+                    reportError(errors, field->span, "'[globallycoherent]' on a field requires a writable GPU handle ('GpuBuffer<T>', 'GpuSpan<T>', 'GpuRWRawBuffer', 'GpuRWTexture*') or struct containing writable GPU handles");
+                    ok = false;
+                }
             }
         }
         const TypeRef* unwrappedFieldType = field->type ? m_symbols.unwrapTypeAlias(field->type) : nullptr;
-        if(TypeRef* targetFuncType = TypeResolver(m_symbols).extractUnderlyingFuncType(field->type); targetFuncType && field->defaultExpr && field->defaultExpr->kind == ExprKind::Lambda){
-            if(!field->defaultExpr->lambdaCaptures.empty() && targetFuncType->inferredCaptureBytes < s_InferredLambdaCaptureBytes)
-                targetFuncType->inferredCaptureBytes = s_InferredLambdaCaptureBytes;
-        }
         MethodDecl fieldInitDummy(m_arena);
         MVector<ScopedVarInfo> emptyScope(m_arena);
         if(field->defaultExpr || field->hasCtorInit){
@@ -1080,6 +1099,8 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
             const b8 savedClassArenaCtx = m_inClassArenaContext;
             m_inClassArenaContext = true;
             if(field->defaultExpr){
+                if(!LambdaCaptureAnalyzer(m_arena, emptyScope, m_symbols).bindFuncTarget(field->type, field->defaultExpr, errors))
+                    ok = false;
                 if(!checkExpr(&classDecl, emptyScope, fieldRefMode == ParamPassingMode::Mut, fieldInitDummy, *field->defaultExpr, errors))
                     ok = false;
                 if(fieldRefMode == ParamPassingMode::In && isRvalueTemporaryExpr(&classDecl, &fieldInitDummy, *field->defaultExpr, emptyScope)){
@@ -1140,8 +1161,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         }
         if(m->isImported || m->isExtern || classDecl.isExtern)
             continue;
-        const b8 deferMethodBody = (m_cookTimeDeferMode == CookTimeDeferMode::StandaloneShaderAll)
-            || (m_cookTimeDeferMode == CookTimeDeferMode::GpuEntrypointsOnly && classDecl.isGpuPipeline);
+        const b8 deferMethodBody = classDecl.isCookDeferred || m->isCookDeferred;
         if(!deferMethodBody){
             const b8 prevRecordHeaders = m_recordGlobalHeaders;
             m_recordGlobalHeaders = true;
@@ -1151,6 +1171,15 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                 ok = false;
             m_recordGlobalHeaders = prevRecordHeaders;
         }
+    }
+
+    if(classDecl.isMaterialBlock()){
+        if(!MaterialMetadataExtractor::ValidateMaterialBlockClass(classDecl, m_symbols, m_arena, errors))
+            ok = false;
+    }
+    if(classDecl.isMaterialInterface){
+        if(!MaterialMetadataExtractor::ValidateMaterialInterfaceClass(classDecl, m_symbols, m_arena, errors))
+            ok = false;
     }
 
     if(classDecl.isGpuPipeline){

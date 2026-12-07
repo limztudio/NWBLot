@@ -1,0 +1,230 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_record.adhd"
+#include "surfel_constants.adhd"
+#include "surfel_binding_slots.adhd"
+#include "surfel_hash.adhd"
+#include "surfel_gbuffer.adhd"
+#include "surfel_spawn_policy.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/gi/surfel/surfel_spawn_cs")]
+class SurfelSpawnPipeline{
+    private u32 findSpawnCoverage(
+        [globallycoherent] mut GpuBuffer<NwbSurfel> pool,
+        in u32 initialId,
+        in u32 poolCapacity,
+        in i32x3u cell,
+        in f32 radius,
+        in VectorSingle worldPosition,
+        in VectorSingle worldNormal,
+        in f32 normalBias,
+        mut u32 walk
+    )const{
+        u32 id = initialId;
+        walk = 0u;
+        [loop] while(id < poolCapacity && walk < s_ShaderSurfelMaxWalk){
+            ++walk;
+            const NwbSurfel surfel = pool[id];
+            const VectorSingle position = VectorSingle(surfel.position, 0.0f);
+            const VectorSingle normal = VectorSingle(surfel.normal, 0.0f);
+            const VectorSingle delta = VectorSingle(worldPosition.xyz, 0.0f) - position;
+            const f32 planeDistance = Max(Abs(Dot(delta.xyz, normal.xyz)), Abs(Dot(delta.xyz, worldNormal.xyz)));
+            if(NwbSurfelIsAlive(surfel.sampleState) && NwbSurfelSpawnCoversCandidate(NwbSurfelSameCell(surfel.cell, cell), Dot(worldNormal.xyz, normal.xyz), Dot(delta.xyz, delta.xyz), planeDistance, radius, normalBias))
+                return id;
+            id = surfel.nextInCell;
+        }
+        return s_ShaderSurfelCellInvalid;
+    }
+
+    private void publishSpawnHead([globallycoherent] mut GpuBuffer<u32> cellHead, in u32 bucket, in u32 head)const{
+        DeviceMemoryBarrier();
+        cellHead.atomicExchange(bucket, head);
+    }
+
+    [numthreads(s_ShaderSurfelGroupSize, s_ShaderSurfelGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuConstant<NwbSurfelConstants> constantsBuffer,
+        in GpuTexture2D<f32x4> worldPositionTex,
+        in GpuTexture2D<f32x4> normalTex,
+        in GpuBuffer<NwbSurfel> snapshotPool,
+        in GpuBuffer<u32> snapshotCellHead,
+        [globallycoherent] mut GpuBuffer<NwbSurfel> pool,
+        [globallycoherent] mut GpuBuffer<u32> poolWords,
+        mut GpuBuffer<f32x4> guidePool,
+        [globallycoherent] mut GpuBuffer<u32> cellHead,
+        [globallycoherent] mut GpuBuffer<u32> counter,
+        [globallycoherent] mut GpuBuffer<u32> freeList
+    ){
+        const NwbSurfelConstants constants = constantsBuffer.loadUniform();
+        const u32 screenWidth = constants.screenWidth;
+        const u32 screenHeight = constants.screenHeight;
+        const u32 spawnTile = Max(constants.spawnTile, 1u);
+
+        const u32 pixelX = dispatchThreadID.x * spawnTile + (spawnTile / 2u);
+        const u32 pixelY = dispatchThreadID.y * spawnTile + (spawnTile / 2u);
+        if(pixelX >= screenWidth || pixelY >= screenHeight)
+            return;
+
+        const i32x3u loadCoord = i32x3u(cast<i32>(pixelX), cast<i32>(pixelY), 0);
+        const VectorSingle rawNormalLoad = VectorSingle(normalTex.load(loadCoord));
+        const VectorHalf rawNormalSample = VectorHalf(cast<f16>(rawNormalLoad.x), cast<f16>(rawNormalLoad.y), cast<f16>(rawNormalLoad.z), 0.0h);
+        const VectorSingle rawNormal = VectorSingle(cast<f32>(rawNormalSample.x), cast<f32>(rawNormalSample.y), cast<f32>(rawNormalSample.z), 0.0f);
+        if(Dot(rawNormal.xyz, rawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin)
+            return;
+
+        const VectorSingle worldPositionLoad = VectorSingle(worldPositionTex.load(loadCoord));
+        const VectorHalf worldPositionSample = VectorHalf(cast<f16>(worldPositionLoad.x), cast<f16>(worldPositionLoad.y), cast<f16>(worldPositionLoad.z), 0.0h);
+        const VectorSingle worldPosition = VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
+        const VectorHalf decodedNormal = NwbSurfelDecodeGbufferNormal(rawNormalSample);
+        const VectorSingle worldNormal = VectorSingle(cast<f32>(decodedNormal.x), cast<f32>(decodedNormal.y), cast<f32>(decodedNormal.z), 0.0f);
+
+        const f32 cellSize = constants.cellSize;
+        const u32 cellCount = constants.hashCellCount;
+        const u32 poolCapacity = constants.poolCapacity;
+        const u32 frameIndex = constants.frameIndex;
+        const f32 defaultRadius = constants.defaultRadius;
+        const f32 normalBias = constants.normalBias;
+
+        const i32x3u myCell = NwbSurfelCellCoord(worldPosition, cellSize);
+        const u32 bucket = NwbSurfelHashCell(myCell, cellCount);
+        const u32 oldHead = cellHead.atomicOr(bucket, 0u);
+        if(oldHead >= poolCapacity && oldHead != s_ShaderSurfelCellInvalid)
+            return;
+
+        DeviceMemoryBarrier();
+        u32 walk = 0u;
+        u32 covered = this.findSpawnCoverage(pool, oldHead, poolCapacity, myCell, defaultRadius, worldPosition, worldNormal, normalBias, walk);
+        const u32 surfelLastSeenWordOffset = s_ShaderSurfelLastSeenFrameWordOffset;
+        const u32 surfelWordStride = s_ShaderSurfelRecordSize >> 2u;
+        if(covered != s_ShaderSurfelCellInvalid){
+            poolWords.atomicExchange(covered * surfelWordStride + surfelLastSeenWordOffset, frameIndex);
+            return;
+        }
+
+        const u32 previous = cellHead.atomicCompareExchange(bucket, oldHead, s_ShaderSurfelCellPending);
+        if(previous != oldHead)
+            return;
+        DeviceMemoryBarrier();
+        covered = this.findSpawnCoverage(pool, oldHead, poolCapacity, myCell, defaultRadius, worldPosition, worldNormal, normalBias, walk);
+        if(covered != s_ShaderSurfelCellInvalid){
+            poolWords.atomicExchange(covered * surfelWordStride + surfelLastSeenWordOffset, frameIndex);
+            this.publishSpawnHead(cellHead, bucket, oldHead);
+            return;
+        }
+        if(walk >= s_ShaderSurfelMaxWalk){
+            this.publishSpawnHead(cellHead, bucket, oldHead);
+            return;
+        }
+
+        u32 slot = 0u;
+        b8 allocated = false;
+        {
+            u32 freeTop = counter[s_ShaderSurfelCounterFreeTop];
+            [loop] while(freeTop != 0u){
+                const u32 prev = counter.atomicCompareExchange(s_ShaderSurfelCounterFreeTop, freeTop, freeTop - 1u);
+                if(prev == freeTop){
+                    slot = freeList[freeTop - 1u];
+                    allocated = true;
+                    break;
+                }
+                freeTop = prev;
+            }
+        }
+        if(!allocated){
+            u32 bumpTop = counter[s_ShaderSurfelCounterBumpTop];
+            [loop] while(bumpTop < poolCapacity){
+                const u32 prev = counter.atomicCompareExchange(s_ShaderSurfelCounterBumpTop, bumpTop, bumpTop + 1u);
+                if(prev == bumpTop){
+                    slot = bumpTop;
+                    allocated = true;
+                    break;
+                }
+                bumpTop = prev;
+            }
+        }
+        if(!allocated){
+            this.publishSpawnHead(cellHead, bucket, oldHead);
+            return;
+        }
+
+        VectorHalf seedShR = VectorHalf(0.0h);
+        VectorHalf seedShG = VectorHalf(0.0h);
+        VectorHalf seedShB = VectorHalf(0.0h);
+        f16 seedWeight = 0.0h;
+        const f32 safeRadius = Max(defaultRadius, s_ShaderSurfelRadiusMin);
+        const u32 maxAge = constants.maxAge;
+        for(i32 dz = -s_ShaderSurfelSeedCellExtent; dz <= s_ShaderSurfelSeedCellExtent; ++dz)
+        for(i32 dy = -s_ShaderSurfelSeedCellExtent; dy <= s_ShaderSurfelSeedCellExtent; ++dy)
+        for(i32 dx = -s_ShaderSurfelSeedCellExtent; dx <= s_ShaderSurfelSeedCellExtent; ++dx){
+            const i32x3u seedCell = i32x3u(myCell.x + dx, myCell.y + dy, myCell.z + dz);
+            const u32 seedBucket = NwbSurfelHashCell(seedCell, cellCount);
+            u32 seedId = snapshotCellHead[seedBucket];
+            u32 seedWalk = 0u;
+            [loop] while(seedId < poolCapacity && seedWalk < s_ShaderSurfelMaxWalk){
+                const NwbSurfel neighbour = snapshotPool[seedId];
+                const u32 nextInCell = neighbour.nextInCell;
+                const u32 neighbourState = neighbour.sampleState;
+                const u32 neighbourLastSeen = neighbour.lastSeenFrame;
+                if(
+                    NwbSurfelIsAlive(neighbourState)
+                    && NwbSurfelSampleCount(neighbourState) >= s_ShaderSurfelSeedNeighborMinSampleCount
+                    && frameIndex - neighbourLastSeen <= maxAge
+                    && NwbSurfelSameCell(neighbour.cell, seedCell)
+                ){
+                    const VectorSingle delta = worldPosition - VectorSingle(neighbour.position, 0.0f);
+                    const f32 dist = Length(delta.xyz);
+                    const f16 normalWeight = cast<f16>(Saturate(Dot(worldNormal.xyz, VectorSingle(neighbour.normal, 0.0f).xyz)));
+                    const f16 distanceWeight = cast<f16>(Saturate(1.0f - dist / safeRadius));
+                    const f16 weight = normalWeight * distanceWeight;
+                    if(weight > 0.0h){
+                        const VectorSingle shRSingle = VectorSingle(neighbour.shR);
+                        const VectorSingle shGSingle = VectorSingle(neighbour.shG);
+                        const VectorSingle shBSingle = VectorSingle(neighbour.shB);
+                        seedShR = seedShR + VectorHalf(cast<f16>(shRSingle.x), cast<f16>(shRSingle.y), cast<f16>(shRSingle.z), cast<f16>(shRSingle.w)) * weight;
+                        seedShG = seedShG + VectorHalf(cast<f16>(shGSingle.x), cast<f16>(shGSingle.y), cast<f16>(shGSingle.z), cast<f16>(shGSingle.w)) * weight;
+                        seedShB = seedShB + VectorHalf(cast<f16>(shBSingle.x), cast<f16>(shBSingle.y), cast<f16>(shBSingle.z), cast<f16>(shBSingle.w)) * weight;
+                        seedWeight = seedWeight + weight;
+                    }
+                }
+                seedId = nextInCell;
+                ++seedWalk;
+            }
+        }
+        const b8 seeded = seedWeight > cast<f16>(s_ShaderSurfelGatherWeightEpsilon);
+        f16 seedNorm = 0.0h;
+        u32 seedSampleCount = 0u;
+        if(seeded){
+            seedNorm = 1.0h / seedWeight;
+            seedSampleCount = 1u;
+        }
+
+        const VectorHalf normShR = seedShR * seedNorm;
+        const VectorHalf normShG = seedShG * seedNorm;
+        const VectorHalf normShB = seedShB * seedNorm;
+        NwbSurfel surfel;
+        surfel.position = worldPosition.xyz;
+        surfel.nextInCell = oldHead;
+        surfel.normal = worldNormal.xyz;
+        surfel.sampleState = NwbSurfelLiveSampleState(seedSampleCount);
+        surfel.shR = f32x4(cast<f32>(normShR.x), cast<f32>(normShR.y), cast<f32>(normShR.z), cast<f32>(normShR.w));
+        surfel.shG = f32x4(cast<f32>(normShG.x), cast<f32>(normShG.y), cast<f32>(normShG.z), cast<f32>(normShG.w));
+        surfel.shB = f32x4(cast<f32>(normShB.x), cast<f32>(normShB.y), cast<f32>(normShB.z), cast<f32>(normShB.w));
+        surfel.cell = myCell;
+        surfel.lastSeenFrame = frameIndex;
+        [unroll] for(u32 guideLane = 0u; guideLane < s_ShaderSurfelGuideFloat4sPerSurfel; ++guideLane)
+            guidePool[slot * s_ShaderSurfelGuideFloat4sPerSurfel + guideLane] = f32x4(s_ShaderSurfelGuideInitialWeight);
+        pool[slot] = surfel;
+        this.publishSpawnHead(cellHead, bucket, slot);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -170,7 +170,7 @@ void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const Comput
     bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline, accelStructHandle, s_OperationName);
 }
 
-void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const GraphicsPipeline& pipeline){
+void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const GraphicsPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("bind graphics descriptor-buffer heap");
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, s_OperationName))
         return;
@@ -187,10 +187,10 @@ void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const Graphi
         return;
     }
 
-    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline, GpuDescriptorHandle::Invalid(), s_OperationName);
+    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline, accelStructHandle, s_OperationName);
 }
 
-void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const MeshletPipeline& pipeline){
+void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const MeshletPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("bind meshlet descriptor-buffer heap");
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, s_OperationName))
         return;
@@ -207,7 +207,7 @@ void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const Meshle
         return;
     }
 
-    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline, GpuDescriptorHandle::Invalid(), s_OperationName);
+    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline, accelStructHandle, s_OperationName);
 }
 
 void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const RayTracingPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
@@ -312,9 +312,6 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
             || &resourceLayout->m_context != &m_context
             || &samplerLayout->m_context != &m_context
             || (accelStructLayout && &accelStructLayout->m_context != &m_context)
-            || !resourceLayout->m_descriptorBufferCompatible
-            || !samplerLayout->m_descriptorBufferCompatible
-            || (accelStructLayout && !accelStructLayout->m_descriptorBufferCompatible)
             || resourceLayout->m_descriptorBufferSegmentKind != DescriptorBufferSegmentKind::Resource
             || samplerLayout->m_descriptorBufferSegmentKind != DescriptorBufferSegmentKind::Sampler
             || (accelStructLayout && accelStructLayout->m_descriptorBufferSegmentKind != DescriptorBufferSegmentKind::Resource)

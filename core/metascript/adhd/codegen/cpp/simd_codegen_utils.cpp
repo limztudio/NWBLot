@@ -37,8 +37,18 @@ NWB_ADHD_BEGIN
         return !outInfo.canonicalRegType.empty();
     }
     if(const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(typeName)){
-        if(unalignedInfo->isHalfFloat || unalignedInfo->laneScalarType == BuiltinTypeSemantics::BoolScalarTypeName())
+        if(unalignedInfo->laneScalarType == BuiltinTypeSemantics::BoolScalarTypeName())
             return false;
+        if(unalignedInfo->isHalfFloat){
+            outInfo.lanes = unalignedInfo->lanes;
+            outInfo.isDouble = false;
+            outInfo.isInt = false;
+            outInfo.isSigned = false;
+            outInfo.loadFn = CodegenSymbols::s_SimdLoadHalf;
+            outInfo.storeFn = CodegenSymbols::s_SimdStoreHalf;
+            outInfo.canonicalRegType = FindFloatSimdRegisterTypeName(false);
+            return !outInfo.canonicalRegType.empty();
+        }
         const BuiltinScalarTypeInfo* laneInfo = BuiltinTypeSemantics::FindBuiltinScalarType(unalignedInfo->laneScalarType);
         if(!laneInfo || (laneInfo->byteSize != 4u && laneInfo->byteSize != 8u))
             return false;
@@ -130,6 +140,8 @@ void AppendIntSimdLaneExtract(MString& out, const MStringView varName, const u32
 }
 
 [[nodiscard]] MStringView SimdRegisterCppType(const MStringView simdType)noexcept{
+    if(simdType == "VectorHalf")
+        return BuiltinTypeSemantics::SpecialTypeCppName(SpecialBuiltinTypeKind::VectorSingle);
     if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(simdType); vecInfo && !vecInfo->regCppType.empty())
         return vecInfo->regCppType;
     if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(simdType))

@@ -1,0 +1,47 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "bvh_triangle_input.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/bvh/bvh_morton_cs")]
+class BvhMortonPipeline{
+    [numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuBuffer<f32x3u> positions,
+        in GpuBuffer<u32> indices,
+        out GpuBuffer<u32> keys,
+        out GpuBuffer<u32> payloads,
+        in u32 primitiveCount,
+        in f32x3u aabbMin,
+        in f32x3u aabbMax
+    ){
+        const u32 triangle = dispatchThreadID.x;
+        if(triangle >= primitiveCount)
+            return;
+
+        VectorSingle p0 = VectorSingle(0.0f);
+        VectorSingle p1 = VectorSingle(0.0f);
+        VectorSingle p2 = VectorSingle(0.0f);
+        NwbBvhLoadTrianglePositions(triangle, indices, positions, p0, p1, p2);
+
+        const VectorSingle centroid = (p0 + p1 + p2) * (1.0f / 3.0f);
+        const VectorSingle boundsMin = VectorSingle(aabbMin, 0.0f);
+        const VectorSingle boundsMax = VectorSingle(aabbMax, 0.0f);
+        const VectorSingle minExtent = VectorSingle(s_BvhMortonBoundsExtentMin, s_BvhMortonBoundsExtentMin, s_BvhMortonBoundsExtentMin, 1.0f);
+        const VectorSingle boundsExtent = Max(boundsMax - boundsMin, minExtent);
+        const VectorSingle normalized = VectorSingle(((centroid - boundsMin) / boundsExtent).xyz, 0.0f);
+
+        keys[triangle] = NwbMorton3D(normalized);
+        payloads[triangle] = triangle;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

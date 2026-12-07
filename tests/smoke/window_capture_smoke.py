@@ -11,7 +11,7 @@ import time
 _REPO_ROOT = str(Path(__file__).resolve().parents[2])
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
-from launcher.readiness import READINESS_OPTION  # noqa: E402
+from launcher.readiness import READINESS_NOTIFY_PORT_OPTION, READINESS_OPTION, ReadinessChannel  # noqa: E402
 from smoke_failure_reporting import write_failure_report
 from window_capture_arguments import WindowCaptureArguments
 from window_capture_output_reader import CaptureOutputReader
@@ -23,7 +23,7 @@ from window_capture_image import read_bmp_24  # noqa: E402
 from window_capture_scene_evidence import SurfelCoverageImageEvidence  # noqa: E402
 from window_capture_x11 import LinuxX11Capture  # noqa: E402
 from window_capture_win32 import WindowsCapture  # noqa: E402
-from window_capture_logs import ScopedLogBaseline, choose_free_port, collect_log_delta, full_log_scope, snapshot_log_files, standalone_log_pattern, wait_for_log_drain, wait_for_tcp_port  # noqa: E402
+from window_capture_logs import ScopedLogBaseline, collect_log_delta, full_log_scope, snapshot_log_files, standalone_log_pattern, wait_for_log_drain, wait_for_tcp_port  # noqa: E402
 from window_capture_environment import application_capture_partial_path, build_launch_environment, executable_sibling, prepare_application_capture_environment  # noqa: E402
 from window_capture_validation import validate_application_capture_log_text, validate_capture_for_args, validate_expected_log_messages  # noqa: E402
 
@@ -153,27 +153,33 @@ def launch_logserver(args, executable, env):
     log_directory = logserver.resolve().parent
     log_pattern = "logserver_*.log"
     log_baseline = snapshot_log_files(log_directory, log_pattern)
-    port = args.log_port if args.log_port else choose_free_port()
+    requested_port = args.log_port if args.log_port else 0
     token = secrets.token_hex(16)
-    process = CapturedProcessOutput.launch_captured_process([str(logserver), LIT_P, str(port), READINESS_OPTION, token], args.working_directory, env, LIT_LOGSERVER,)
-    try:
-        wait_for_tcp_port(port, min(args.timeout, LIT_LOGSERVER_START_TIMEOUT_SECONDS), process, token)
-    except BaseException as error:
-        capture = getattr(process, LIT_NWB_OUTPUT_CAPTURE, None)
+    with ReadinessChannel() as readiness_channel:
+        process = CapturedProcessOutput.launch_captured_process(
+            [str(logserver), LIT_P, str(requested_port), READINESS_OPTION, token, READINESS_NOTIFY_PORT_OPTION, str(readiness_channel.port)],
+            args.working_directory,
+            env,
+            LIT_LOGSERVER,
+        )
         try:
-            _, tail = CaptureProcessTermination.terminate_process(process, LIT_LOGSERVER, preserve_capture=True)
-            if capture is not None:
-                CapturedProcessOutput.report_secondary_failure(f"logger output retained at '{capture.path}'")
-        except (SmokeFailure, OSError, subprocess.SubprocessError) as cleanup_error:
+            port = wait_for_tcp_port(readiness_channel, min(args.timeout, LIT_LOGSERVER_START_TIMEOUT_SECONDS), process, token)
+        except BaseException as error:
+            capture = getattr(process, LIT_NWB_OUTPUT_CAPTURE, None)
+            try:
+                _, tail = CaptureProcessTermination.terminate_process(process, LIT_LOGSERVER, preserve_capture=True)
+                if capture is not None:
+                    CapturedProcessOutput.report_secondary_failure(f"logger output retained at '{capture.path}'")
+            except (SmokeFailure, OSError, subprocess.SubprocessError) as cleanup_error:
+                if not isinstance(error, Exception):
+                    CapturedProcessOutput.report_secondary_failure(f"logger cleanup after cancellation failed: {cleanup_error}")
+                    raise error from cleanup_error
+                raise SmokeFailure(f"{error}\nlogger cleanup: {cleanup_error}") from error
             if not isinstance(error, Exception):
-                CapturedProcessOutput.report_secondary_failure(f"logger cleanup after cancellation failed: {cleanup_error}")
-                raise error from cleanup_error
-            raise SmokeFailure(f"{error}\nlogger cleanup: {cleanup_error}") from error
-        if not isinstance(error, Exception):
+                raise
+            if tail:
+                raise SmokeFailure(f"{error}\n{tail}") from error
             raise
-        if tail:
-            raise SmokeFailure(f"{error}\n{tail}") from error
-        raise
 
     log_baseline = ScopedLogBaseline(log_baseline, log_pattern, process.pid)
     return process, port, log_directory, log_baseline, log_baseline.live_pattern

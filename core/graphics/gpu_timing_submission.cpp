@@ -4,34 +4,14 @@
 
 #include "gpu_timing.h"
 #include "gpu_timing_submission_ticket.h"
-#include "backend_selection.h"
 
-#include <global/scope_exit.h>
-#include <global/exception.h>
+#include "backend_selection.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_CORE_BEGIN
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-namespace __hidden_gpu_timing_submission{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-inline constexpr Name s_SubmissionScratchArena("graphics.gpu_timing.submission_scratch");
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -63,14 +43,6 @@ GpuTimingSubmissionTicket::~GpuTimingSubmissionTicket()noexcept{
     abandonWithoutCallbacks();
 }
 
-Expected<QueueSubmissionToken> GpuTimingSubmissionTicket::submit(Device& device, CommandList* const* commandLists, const usize commandListCount, const CommandQueue::Enum executionQueue, const QueueSubmissionDesc& submitDesc){
-    return submitToQueue(device, commandLists ? Span<CommandList* const>(commandLists, commandListCount) : Span<CommandList* const>{}, executionQueue, submitDesc);
-}
-
-Expected<QueueSubmissionToken> GpuTimingSubmissionTicket::submit(Device& device, CommandList* const* commandLists, const usize commandListCount, const GpuPhysicalQueueId& executionQueue, const QueueSubmissionDesc& submitDesc){
-    return submitToQueue(device, commandLists ? Span<CommandList* const>(commandLists, commandListCount) : Span<CommandList* const>{}, executionQueue, submitDesc);
-}
-
 void GpuTimingSubmissionTicket::discard(){
     ScopedLock lock(m_mutex);
     if(m_resolved)
@@ -90,35 +62,6 @@ void GpuTimingSubmissionTicket::discard(){
     m_scopePublications.clear();
     m_reservedScopePublicationCount = 0u;
     m_resolved = true;
-}
-
-template<class ExecutionQueue>
-FOUNDATION_INLINE Expected<QueueSubmissionToken> GpuTimingSubmissionTicket::submitToQueue(Device& device, const Span<CommandList* const> commandLists, const ExecutionQueue& executionQueue, const QueueSubmissionDesc& submitDesc){
-    Alloc::ScratchArena scratchArena(__hidden_gpu_timing_submission::s_SubmissionScratchArena);
-    Vector<QueueSubmissionToken, Alloc::ScratchArena> waitTokens(scratchArena);
-    if(!prepareSubmission(commandLists, waitTokens))
-        return MakeUnexpected(Failure{});
-    if(submitDesc.waitTokenCount > 0u && !submitDesc.waitTokens){
-        discardPreparedSubmission();
-        return MakeUnexpected(Failure{});
-    }
-    ScopeExit submissionUnwind([this]()noexcept{ abandonWithoutCallbacks(); });
-    waitTokens.reserve(waitTokens.size() + submitDesc.waitTokenCount);
-    for(usize waitTokenIndex = 0u; waitTokenIndex < submitDesc.waitTokenCount; ++waitTokenIndex)
-        waitTokens.push_back(submitDesc.waitTokens[waitTokenIndex]);
-
-    QueueSubmissionDesc mergedSubmitDesc = submitDesc;
-    if(!waitTokens.empty())
-        mergedSubmitDesc.setWaitTokens(waitTokens);
-    const auto submission = device.executeCommandLists(commandLists.data(), commandLists.size(), executionQueue, mergedSubmitDesc);
-    const QueueSubmissionToken token = submission ? submission->token : QueueSubmissionToken{};
-    const b8 resolved = resolveSubmission(token);
-    submissionUnwind.release();
-    if(!resolved)
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("GPU timing submission accepted with an invalid query ownership transition; affected queries were quarantined"));
-    if(!submission)
-        return MakeUnexpected(submission.error());
-    return token;
 }
 
 b8 GpuTimingSubmissionTicket::prepareSubmission(const Span<CommandList* const> commandLists, Vector<QueueSubmissionToken, Alloc::ScratchArena>& waitTokens){

@@ -4,12 +4,6 @@
 
 [cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::Feature::Enum")]
 extern enum Feature : u8{
-    ConservativeRasterization,
-    ConstantBufferRanges,
-    DeferredCommandLists,
-    FastGeometryShader,
-    HeapDirectlyIndexed,
-    HlslExtensionUAV,
     LinearSweptSpheres,
     Meshlets,
     RayQuery,
@@ -18,10 +12,7 @@ extern enum Feature : u8{
     RayTracingOpacityMicromap,
     RayTracingPipeline,
     ShaderExecutionReordering,
-    ShaderSpecializations,
-    SinglePassStereo,
     Spheres,
-    VariableRateShading,
     CooperativeVectorInferencing,
     CooperativeVectorTraining,
     kCount

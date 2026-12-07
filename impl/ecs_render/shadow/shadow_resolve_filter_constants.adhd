@@ -1,0 +1,44 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_resolve_binding_slots.adhd"
+#include "push_constants_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_ShadowResolveWaveletDistFrac = 0.02f;
+const f32 s_ShadowResolveVarianceMinHistory = 4.0f;
+const f32 s_ShadowResolveScalarSigmaScale = 1.0f;
+const f32 s_ShadowResolveRgbSigmaScale = 0.20f;
+const f32 s_ShadowResolveSigmaBase = 4.0f;
+const f32 s_ShadowResolveSigmaEpsBase = 0.05f;
+const f32 s_ShadowResolveSigmaDistanceMin = 1.0e-3f;
+const i32 s_ShadowResolveKernelRadius = 2;
+const i32 s_ShadowResolveKernelHalo = 2 * s_ShadowResolveKernelRadius;
+const i32 s_ShadowResolveKernelSide = s_ShadowResolveKernelHalo + 1;
+const u32 s_ShadowResolveKernelCount = cast<u32>(s_ShadowResolveKernelSide * s_ShadowResolveKernelSide);
+const f16 s_ShadowResolveKernelWeightDenominator = 16.0h;
+const f16 s_ShadowResolveKernelWeightOuter = 1.0h;
+const f16 s_ShadowResolveKernelWeightInner = 4.0h;
+const f16 s_ShadowResolveKernelWeightCenter = 6.0h;
+const f16 s_ShadowResolveBSplineCenterBase = 0.75h;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f16 NwbShadowResolveKernelWeight(in i32 offset){
+    const i32 absOffset = Abs(offset);
+    if(absOffset == 0)
+        return s_ShadowResolveKernelWeightCenter / s_ShadowResolveKernelWeightDenominator;
+    if(absOffset == 1)
+        return s_ShadowResolveKernelWeightInner / s_ShadowResolveKernelWeightDenominator;
+    return s_ShadowResolveKernelWeightOuter / s_ShadowResolveKernelWeightDenominator;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

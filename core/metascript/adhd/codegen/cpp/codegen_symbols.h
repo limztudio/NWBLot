@@ -81,6 +81,7 @@ public:
     inline static constexpr MStringView s_SimdLoadFloatInt          = "::LoadFloatInt";
     inline static constexpr MStringView s_SimdLoadHalf              = "::LoadHalf";
     inline static constexpr MStringView s_SimdStoreFloat            = "::StoreFloat";
+    inline static constexpr MStringView s_SimdStoreHalf             = "::StoreHalf";
     inline static constexpr MStringView s_SimdStoreDouble           = "::StoreDouble";
     inline static constexpr MStringView s_SimdStoreInt              = "::StoreInt";
     inline static constexpr MStringView s_SimdStoreDoubleInt        = "::StoreDoubleInt";

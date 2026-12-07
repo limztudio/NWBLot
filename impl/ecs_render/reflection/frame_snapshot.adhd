@@ -21,8 +21,10 @@ class ReflectionFrameSnapshot{
     public BufferHandle counters;
     public BufferHandle indirectArgs;
     public BufferHandle frameParameters;
-    public ComputePipelineHandle fastHardwarePipeline;
-    public ComputePipelineHandle hardwarePipeline;
+    public StringView fastHardwareVariant = "";
+    public StringView hardwareVariant = "";
+    public b8 hardwarePipelineReady = false;
+    public b8 csgHardwarePipelineReady = false;
     public ReflectionDepthPyramidSnapshot depthPyramid;
     public RayTracingSceneGraphResources scene;
     public ReflectionStatisticsReadbackSnapshot statistics = ReflectionStatisticsReadbackSnapshot();
@@ -39,7 +41,7 @@ class ReflectionFrameSnapshot{
     }
 
     public b8 usesSplitOpticalHardware()const{
-        return !this.scene.csgTraceContextBuffer.valid() && this.fastHardwarePipeline.valid() && this.buildOpticalArgsPipelineReady;
+        return !this.scene.csgTraceContextBuffer.valid() && !this.fastHardwareVariant.empty() && this.hardwarePipelineReady && this.buildOpticalArgsPipelineReady;
     }
 
     public b8 valid()const{

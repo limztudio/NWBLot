@@ -12,123 +12,47 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyGpuResourceGraphRegistry(){
-    GpuResourceGraphRegistry registry;
+void VerifyBindlessAccelStructAndSpanBindingMetadata(){
+    GpuSpan<f32> subSpan(5u, 4u, 64u);
+    EXPECT_EQ(subSpan.byteOffset, 64u);
+    EXPECT_EQ(subSpan.byteSize(), 16u);
 
-    GpuGraphResourceId bufReadId;
-    bufReadId.index = 1u;
-    bufReadId.generation = 10u;
+    GpuResourceBindings<3> bindings;
+    bindings[0u].slot = 5u;
+    bindings[0u].kind = GpuResourceKind::Buffer;
+    bindings[0u].access = GpuResourceAccess::ReadWrite;
+    bindings[0u].byteOffset = cast<u64>(subSpan.byteOffset);
+    bindings[0u].byteSize = subSpan.byteSize();
 
-    GpuGraphResourceId texRwId;
-    texRwId.index = 2u;
-    texRwId.generation = 20u;
+    bindings[1u].slot = 999u;
+    bindings[1u].kind = GpuResourceKind::Sampler;
+    bindings[1u].access = GpuResourceAccess::Read;
 
-    GpuGraphResourceId uboId;
-    uboId.index = 3u;
-    uboId.generation = 30u;
+    bindings[2u].slot = 7u;
+    bindings[2u].kind = GpuResourceKind::AccelStruct;
+    bindings[2u].access = GpuResourceAccess::Read;
 
-    GpuGraphResourceId tlasId;
-    tlasId.index = 4u;
-    tlasId.generation = 40u;
+    const GpuDescriptorHandle foundAs = FindBoundAccelStructHandle<3>(bindings);
+    EXPECT_TRUE(foundAs.valid());
+    EXPECT_EQ(foundAs.descriptorClass(), GpuDescriptorClass::AccelStruct);
+    EXPECT_EQ(foundAs.slot(), 7u);
 
-    // Deliberately reuse slot index 5 across normal resources and AccelStruct set 2 to verify separate namespaces.
-    const GpuBuffer<f32> inBuf(5u);
-    const GpuRWTexture2D<f32x4> outTex(6u);
-    const GpuConstant<u32> ubo(7u);
-    const GpuAccelStruct tlas(5u);
-
+    GpuResourceBindings<2> noAsBindings;
+    noAsBindings[0u].slot = 5u;
+    noAsBindings[0u].kind = GpuResourceKind::RawBuffer;
+    noAsBindings[0u].access = GpuResourceAccess::Read;
+    noAsBindings[1u].slot = 8u;
+    noAsBindings[1u].kind = GpuResourceKind::RWTexture2D;
+    noAsBindings[1u].access = GpuResourceAccess::Write;
+    EXPECT_FALSE(FindBoundAccelStructHandle<2>(noAsBindings).valid());
     EXPECT_TRUE(IsGpuAccelStructHandle<GpuAccelStruct>());
     EXPECT_FALSE(IsGpuAccelStructHandle<GpuBuffer<f32>>());
-
-    registry.registerHandle(inBuf, bufReadId);
-    registry.registerHandle(outTex, texRwId);
-    registry.registerHandle(ubo, uboId);
-    registry.registerHandle(tlas, tlasId);
-
-    const Optional<GpuGraphResourceId> foundBuf = registry.findResource(5u);
-    const Optional<GpuGraphResourceId> foundTlas = registry.findAccelStruct(5u);
-    ASSERT_TRUE(foundBuf.has_value());
-    ASSERT_TRUE(foundTlas.has_value());
-    EXPECT_EQ(foundBuf.value().index, 1u);
-    EXPECT_EQ(foundTlas.value().index, 4u);
-
-    GpuResourceBindings<7> bindings;
-    bindings[0u].slot = 5u;
-    bindings[0u].kind = GpuResourceKind::RawBuffer;
-    bindings[0u].access = GpuResourceAccess::Read;
-
-    // Duplicate reference to bufReadId upgraded to ReadWrite within the same kernel.
-    bindings[1u].slot = 5u;
-    bindings[1u].kind = GpuResourceKind::RWRawBuffer;
-    bindings[1u].access = GpuResourceAccess::ReadWrite;
-
-    bindings[2u].slot = 6u;
-    bindings[2u].kind = GpuResourceKind::RWTexture2D;
-    bindings[2u].access = GpuResourceAccess::Write;
-
-    bindings[3u].slot = 7u;
-    bindings[3u].kind = GpuResourceKind::ConstantBuffer;
-    bindings[3u].access = GpuResourceAccess::Read;
-
-    // Samplers do not participate in task-graph resource transitions and should be skipped.
-    bindings[4u].slot = 999u;
-    bindings[4u].kind = GpuResourceKind::Sampler;
-    bindings[4u].access = GpuResourceAccess::Read;
-
-    bindings[5u].slot = 998u;
-    bindings[5u].kind = GpuResourceKind::SamplerComparison;
-    bindings[5u].access = GpuResourceAccess::Read;
-
-    bindings[6u].slot = 5u;
-    bindings[6u].kind = GpuResourceKind::AccelStruct;
-    bindings[6u].access = GpuResourceAccess::Read;
-
-    Vector<GpuTaskResourceUse> uses;
-    ASSERT_TRUE(registry.collectTaskResourceUses(bindings, uses));
-    ASSERT_EQ(uses.size(), 4u);
-
-    EXPECT_EQ(uses[0u].resource.index, 1u);
-    EXPECT_EQ(uses[0u].requiredState, ResourceStates::UnorderedAccess);
-    EXPECT_EQ(uses[0u].access, GpuTaskResourceAccess::ReadWrite);
-
-    EXPECT_EQ(uses[1u].resource.index, 2u);
-    EXPECT_EQ(uses[1u].requiredState, ResourceStates::UnorderedAccess);
-    EXPECT_EQ(uses[1u].access, GpuTaskResourceAccess::Write);
-
-    EXPECT_EQ(uses[2u].resource.index, 3u);
-    EXPECT_EQ(uses[2u].requiredState, ResourceStates::ConstantBuffer);
-    EXPECT_EQ(uses[2u].access, GpuTaskResourceAccess::Read);
-
-    EXPECT_EQ(uses[3u].resource.index, 4u);
-    EXPECT_EQ(uses[3u].requiredState, ResourceStates::AccelStructRead);
-    EXPECT_EQ(uses[3u].access, GpuTaskResourceAccess::Read);
-
-    GpuResourceBindings<2> mergeWriteRead;
-    mergeWriteRead[0u].slot = 6u;
-    mergeWriteRead[0u].kind = GpuResourceKind::RWTexture2D;
-    mergeWriteRead[0u].access = GpuResourceAccess::Write;
-    mergeWriteRead[1u].slot = 6u;
-    mergeWriteRead[1u].kind = GpuResourceKind::Texture2D;
-    mergeWriteRead[1u].access = GpuResourceAccess::Read;
-    Vector<GpuTaskResourceUse> mergedWriteReadUses;
-    ASSERT_TRUE(registry.collectTaskResourceUses(mergeWriteRead, mergedWriteReadUses));
-    ASSERT_EQ(mergedWriteReadUses.size(), 1u);
-    EXPECT_EQ(mergedWriteReadUses[0u].requiredState, ResourceStates::UnorderedAccess);
-    EXPECT_EQ(mergedWriteReadUses[0u].access, GpuTaskResourceAccess::ReadWrite);
-
-    GpuResourceBindings<1> missingBindings;
-    missingBindings[0u].slot = 123u;
-    missingBindings[0u].kind = GpuResourceKind::TextureCube;
-    missingBindings[0u].access = GpuResourceAccess::Read;
-    Vector<GpuTaskResourceUse> missingUses;
-    EXPECT_FALSE(registry.collectTaskResourceUses(missingBindings, missingUses));
 }
 
-NWB_ADHD_GTEST(EcsGraphics, GpuResourceGraphRegistryCollectsAndMergesUses, VerifyGpuResourceGraphRegistry)
+NWB_ADHD_GTEST(EcsGraphics, BindlessAccelStructAndSpanBindingMetadata, VerifyBindlessAccelStructAndSpanBindingMetadata)
 
 Expected<GpuTaskId> TryAddWave4KernelTaskForCompilation(
     mut GpuTaskGraph graph,
-    in GpuResourceGraphRegistry registry,
     in GpuResourceBindings<1> bindings,
     mut GraphicsRuntime graphics,
     mut GpuKernelPipelineCache pipelineCache
@@ -136,86 +60,23 @@ Expected<GpuTaskId> TryAddWave4KernelTaskForCompilation(
     pipelineCache.beginFrame();
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave4.kernel");
-    return AddGpuKernelTask(graph, desc, registry, bindings, Span<GpuTaskResourceUse>(), graphics, pipelineCache, lambda(mut GpuKernelCommandContext ctx) -> void{
-        ctx.bindKernel(Name("unit.wave4.kernel"), "default");
+    GpuGraphComputePass pass(graph, desc, graphics, pipelineCache);
+    return pass.submit(bindings, "default", lambda[](mut GpuKernelCommandContext ctx, in StringView variantName) -> void{
+        ctx.bindKernel(Name("unit.wave4.kernel"), variantName);
     });
 }
 
-void VerifyGpuResourceGraphRegistrySubresourceRanges(){
-    GpuResourceGraphRegistry registry;
-
-    GpuGraphResourceId texId;
-    texId.index = 12u;
-    texId.generation = 4u;
-
-    const GpuTexture2D<f32x4> mip0Read(30u);
-    const GpuRWTexture2D<f32x4> mip1Write(31u);
-    const GpuRWTexture2D<f32x4> mip1Alias(32u);
-
-    registry.registerTextureHandle(mip0Read, texId, TextureSubresourceSet(0u, 1u, 0u, 1u));
-    registry.registerTextureHandle(mip1Write, texId, TextureSubresourceSet(1u, 1u, 0u, 1u));
-    registry.registerTextureHandle(mip1Alias, texId, TextureSubresourceSet(1u, 1u, 0u, 1u));
-
-    GpuResourceBindings<3> bindings;
-    bindings[0].slot = mip0Read.slot;
-    bindings[0].kind = GpuResourceKind::Texture2D;
-    bindings[0].access = GpuResourceAccess::Read;
-
-    bindings[1].slot = mip1Write.slot;
-    bindings[1].kind = GpuResourceKind::RWTexture2D;
-    bindings[1].access = GpuResourceAccess::ReadWrite;
-
-    bindings[2].slot = mip1Alias.slot;
-    bindings[2].kind = GpuResourceKind::RWTexture2D;
-    bindings[2].access = GpuResourceAccess::ReadWrite;
-
-    Vector<GpuTaskResourceUse> uses;
-    ASSERT_TRUE(registry.collectTaskResourceUses(bindings, uses));
-    ASSERT_EQ(uses.size(), 2u);
-
-    EXPECT_EQ(uses[0].resource.index, 12u);
-    EXPECT_EQ(uses[0].range.textureSubresources.baseMipLevel, 0u);
-    EXPECT_EQ(uses[0].range.textureSubresources.numMipLevels, 1u);
-    EXPECT_EQ(uses[0].requiredState, ResourceStates::ShaderResource);
-    EXPECT_EQ(uses[0].access, GpuTaskResourceAccess::Read);
-
-    EXPECT_EQ(uses[1].resource.index, 12u);
-    EXPECT_EQ(uses[1].range.textureSubresources.baseMipLevel, 1u);
-    EXPECT_EQ(uses[1].range.textureSubresources.numMipLevels, 1u);
-    EXPECT_EQ(uses[1].requiredState, ResourceStates::UnorderedAccess);
-    EXPECT_EQ(uses[1].access, GpuTaskResourceAccess::ReadWrite);
+b8 TryCollectBindlessResourceUsesForCompilation(
+    mut GpuTaskGraph graph,
+    in GpuDescriptorHeap heap,
+    in GpuResourceBindings<2> bindings,
+    mut Vector<GpuTaskResourceUse> outUses
+){
+    return graph.collectBindlessResourceUses(heap, bindings, outUses);
 }
-
-NWB_ADHD_GTEST(EcsGraphics, GpuResourceGraphRegistrySubresourceRanges, VerifyGpuResourceGraphRegistrySubresourceRanges)
-
-void VerifyGpuResourceGraphRegistryRwTexture2DArray(){
-    GpuResourceGraphRegistry registry;
-    GpuGraphResourceId texArrId;
-    texArrId.index = 7u;
-    texArrId.generation = 2u;
-
-    GpuRWTexture2DArray<f32x4> rwArrHandle(15u);
-    registry.registerHandle(rwArrHandle, texArrId);
-
-    GpuResourceBindings<1> bindings;
-    bindings[0].slot = rwArrHandle.slot;
-    bindings[0].kind = GpuResourceKind::RWTexture2DArray;
-    bindings[0].access = GpuResourceAccess::ReadWrite;
-
-    Vector<GpuTaskResourceUse> uses;
-    ASSERT_TRUE(registry.collectTaskResourceUses(bindings, uses));
-    ASSERT_EQ(uses.size(), 1u);
-    EXPECT_EQ(uses[0].resource.index, 7u);
-    EXPECT_EQ(uses[0].resource.generation, 2u);
-    EXPECT_EQ(uses[0].requiredState, ResourceStates::UnorderedAccess);
-    EXPECT_EQ(uses[0].access, GpuTaskResourceAccess::ReadWrite);
-}
-
-NWB_ADHD_GTEST(EcsGraphics, GpuResourceGraphRegistryRWTexture2DArrayAndTaskCompile, VerifyGpuResourceGraphRegistryRwTexture2DArray)
 
 Expected<GpuTaskId> TryAddWave5GraphicsTaskForCompilation(
     mut GpuTaskGraph graph,
-    in GpuResourceGraphRegistry registry,
     in GpuResourceBindings<1> bindings,
     mut GraphicsRuntime graphics,
     mut GpuGraphicsPipelineCache pipelineCache
@@ -223,11 +84,14 @@ Expected<GpuTaskId> TryAddWave5GraphicsTaskForCompilation(
     pipelineCache.beginFrame();
     GpuTaskDesc desc;
     desc.identity = Name("unit.wave5.graphics");
-    return AddGpuGraphicsTask(graph, desc, registry, bindings, Span<GpuTaskResourceUse>(), graphics, pipelineCache, lambda(mut GpuGraphicsCommandContext ctx) -> void{
+    GpuGraphGraphicsPass pass(graph, desc, graphics, pipelineCache);
+    return pass.submit(bindings, "default", lambda[](mut GpuGraphicsCommandContext ctx, in StringView variantName) -> void{
         ctx.setStateKey(42u);
+        ctx.setAccelStructHandle(GpuDescriptorHandleInvalid());
         ctx.clearScissorRect();
         ctx.clearVertexBuffers();
         ctx.clearIndexBuffer();
+        ctx.clearAccelStructHandle();
     });
 }
 
@@ -244,42 +108,6 @@ void VerifyGpuWave5RuntimeSurface(){
     EXPECT_FALSE(defaultOwnedBuf.valid());
     EXPECT_FALSE(defaultOwnedTex.valid());
     EXPECT_FALSE(defaultOwnedSampler.valid());
-
-    GpuResourceGraphRegistry registry;
-    GpuGraphResourceId rwTex3dId;
-    rwTex3dId.index = 9u;
-    rwTex3dId.generation = 1u;
-    GpuGraphResourceId cubeId;
-    cubeId.index = 10u;
-    cubeId.generation = 2u;
-    GpuGraphResourceId texArrU32Id;
-    texArrU32Id.index = 11u;
-    texArrU32Id.generation = 3u;
-
-    const GpuRWTexture3D<f32x4> rwTex3d(20u);
-    const GpuTextureCube<f32x4> cubeTex(21u);
-    const GpuTexture2DArray<u32> texArrU32(22u);
-    registry.registerHandle(rwTex3d, rwTex3dId);
-    registry.registerHandle(cubeTex, cubeId);
-    registry.registerHandle(texArrU32, texArrU32Id);
-
-    GpuResourceBindings<3> bindings;
-    bindings[0u].slot = rwTex3d.slot;
-    bindings[0u].kind = GpuResourceKind::RWTexture3D;
-    bindings[0u].access = GpuResourceAccess::ReadWrite;
-    bindings[1u].slot = cubeTex.slot;
-    bindings[1u].kind = GpuResourceKind::TextureCube;
-    bindings[1u].access = GpuResourceAccess::Read;
-    bindings[2u].slot = texArrU32.slot;
-    bindings[2u].kind = GpuResourceKind::Texture2DArray;
-    bindings[2u].access = GpuResourceAccess::Read;
-
-    Vector<GpuTaskResourceUse> uses;
-    ASSERT_TRUE(registry.collectTaskResourceUses(bindings, uses));
-    ASSERT_EQ(uses.size(), 3u);
-    EXPECT_EQ(uses[0u].requiredState, ResourceStates::UnorderedAccess);
-    EXPECT_EQ(uses[1u].requiredState, ResourceStates::ShaderResource);
-    EXPECT_EQ(uses[2u].requiredState, ResourceStates::ShaderResource);
 }
 
 NWB_ADHD_GTEST(EcsGraphics, GpuWave5RuntimeSurfaceAndGraphicsTaskCompile, VerifyGpuWave5RuntimeSurface)
@@ -322,18 +150,9 @@ NWB_ADHD_GTEST(EcsGraphics, GpuSpillAllocatorRingAndCapacityInvariants, VerifyGp
 Expected<b8> TryCompileUnifiedGraphImports(
     mut Device device,
     mut GpuTaskGraph graph,
-    mut GpuResourceGraphRegistry registry,
-    in BufferHandle buffer,
-    in TextureHandle texture,
-    in RayTracingAccelStructHandle accelStruct,
     in GpuGraphResourceDesc desc,
-    in RayTracingAccelStructDesc accelDesc,
-    in GpuGraphResourceId existingId
+    in RayTracingAccelStructDesc accelDesc
 ){
-    const auto bufImport = registry.importBuffer(graph, buffer, GpuSpan<f32>(30u, 4u, 0u), desc);
-    const auto texImport = registry.importTexture(graph, texture, GpuTexture2D<f32x4>(31u), desc);
-    const auto asImport = registry.importAccelStruct(graph, accelStruct, GpuAccelStruct(32u), desc);
-
     GpuOwnedBuffer<GpuRawBuffer> ownedBuf;
     GpuOwnedTexture<GpuTexture2D<f32x4>> ownedTex;
     const auto createdAs = CreateOwnedGpuAccelStruct(device, accelDesc);
@@ -341,18 +160,13 @@ Expected<b8> TryCompileUnifiedGraphImports(
         return false;
     GpuOwnedAccelStruct ownedAs = createdAs.value();
 
-    const auto bufBind = ownedBuf.bindToGraph(graph, registry, desc);
-    const auto texBind = ownedTex.bindToGraph(graph, registry, desc);
-    const auto asBind = ownedAs.bindToGraph(graph, registry, desc);
-    const auto existingAs = ownedAs.bindExistingGraphId(registry, existingId);
+    const auto bufBind = ownedBuf.importToGraph(graph, desc);
+    const auto texBind = ownedTex.importToGraph(graph, desc);
+    const auto asBind = ownedAs.importToGraph(graph, desc);
     ownedAs.clearGraphBinding();
-    return bufImport.has_value()
-        && texImport.has_value()
-        && asImport.has_value()
-        && bufBind.has_value()
+    return bufBind.has_value()
         && texBind.has_value()
-        && asBind.has_value()
-        && existingAs.valid();
+        && asBind.has_value();
 }
 
 void VerifyUnifiedGpuGraphHandles(){
@@ -376,44 +190,11 @@ void VerifyUnifiedGpuGraphHandles(){
     const GpuGraphHandle<GpuAccelStruct> unifiedTlas(GpuAccelStruct(12u), tlasId);
     EXPECT_TRUE(unifiedTlas.valid());
 
-    GpuResourceGraphRegistry registry;
-    registry.registerGraphHandle(unifiedSpan);
-    registry.registerGraphHandle(unifiedTlas);
-
-    const Optional<GpuGraphResourceId> resolvedSpan = registry.findResource(12u);
-    const Optional<GpuGraphResourceId> resolvedTlas = registry.findAccelStruct(12u);
-    ASSERT_TRUE(resolvedSpan.has_value());
-    ASSERT_TRUE(resolvedTlas.has_value());
-    EXPECT_EQ(resolvedSpan.value().index, 41u);
-    EXPECT_EQ(resolvedTlas.value().index, 42u);
-    EXPECT_FALSE(registry.findResource(999u).has_value());
-    EXPECT_FALSE(registry.findAccelStruct(999u).has_value());
-
     const GpuTaskResourceUse spanUse = MakeGraphResourceUse(unifiedSpan, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::ReadWrite);
     EXPECT_EQ(spanUse.resource.index, 41u);
     EXPECT_EQ(spanUse.resource.generation, 2u);
     EXPECT_EQ(spanUse.requiredState, ResourceStates::UnorderedAccess);
     EXPECT_EQ(spanUse.access, GpuTaskResourceAccess::ReadWrite);
-
-    GpuGraphResourceId cachedBufId;
-    const GpuGraphHandle<GpuRawBuffer> invalidOwnedBind = BindExistingGraphResource(false, GpuRawBuffer(50u), cachedBufId, registry, spanId);
-    EXPECT_FALSE(invalidOwnedBind.valid());
-    EXPECT_FALSE(cachedBufId.valid());
-    EXPECT_FALSE(registry.findResource(50u).has_value());
-
-    const GpuGraphHandle<GpuRawBuffer> validOwnedBind = BindExistingGraphResource(true, GpuRawBuffer(50u), cachedBufId, registry, spanId);
-    EXPECT_TRUE(validOwnedBind.valid());
-    EXPECT_EQ(validOwnedBind.slot(), 50u);
-    EXPECT_EQ(cachedBufId.index, 41u);
-    ASSERT_TRUE(registry.findResource(50u).has_value());
-    EXPECT_EQ(registry.findResource(50u).value().index, 41u);
-
-    GpuGraphResourceId cachedAsId;
-    const GpuGraphHandle<GpuAccelStruct> validAsBind = BindExistingGraphResource(true, GpuAccelStruct(51u), cachedAsId, registry, tlasId);
-    EXPECT_TRUE(validAsBind.valid());
-    EXPECT_EQ(cachedAsId.index, 42u);
-    ASSERT_TRUE(registry.findAccelStruct(51u).has_value());
-    EXPECT_FALSE(registry.findResource(51u).has_value());
 
     const GpuOwnedAccelStruct defaultOwnedAs = GpuOwnedAccelStruct();
     EXPECT_FALSE(defaultOwnedAs.valid());
@@ -487,54 +268,41 @@ class ParallelThresholdRunner{
 
 Expected<GpuTaskId> TryAddWave6MeshIndirectAndRayTracingTasksForCompilation(
     mut GpuTaskGraph graph,
-    in GpuResourceGraphRegistry registry,
     in GpuResourceBindings<1> bindings,
     mut GraphicsRuntime graphics,
-    mut GpuGraphicsPipelineCache gfxCache,
-    mut GpuRayTracingPipelineCache rtCache
+    mut GpuGraphicsPipelineCache gfxCache
 ){
     gfxCache.beginFrame();
-    rtCache.beginFrame();
 
     GpuTaskDesc gfxDesc;
     gfxDesc.identity = Name("unit.wave6.mesh_indirect");
-    const Expected<GpuTaskId> gfxRes = AddGpuGraphicsTask(
-        graph,
-        gfxDesc,
-        registry,
+    GpuGraphGraphicsPass pass(graph, gfxDesc, graphics, gfxCache);
+    return pass.submit(
         bindings,
-        Span<GpuTaskResourceUse>(),
-        graphics,
-        gfxCache,
-        lambda(mut GpuGraphicsCommandContext ctx) -> void{
+        "default",
+        lambda[](mut GpuGraphicsCommandContext ctx, in StringView variantName) -> void{
             BufferHandle indirectBuf;
-            ctx.bindMeshletPipeline(Name(), Name("unit.mesh"), Name("unit.frag"), "default");
+            ctx.bindMeshletPipeline(Name(), Name("unit.mesh"), Name("unit.frag"), variantName);
             ctx.dispatchMeshIndirect(indirectBuf, 0u, 1u);
         }
     );
-    if(!gfxRes.has_value())
-        return gfxRes;
+}
 
-    GpuTaskDesc rtDesc;
-    rtDesc.identity = Name("unit.wave6.raytracing");
-    return AddGpuRayTracingTask(
-        graph,
-        rtDesc,
-        registry,
-        bindings,
-        graphics,
-        rtCache,
-        lambda(mut GpuRayTracingCommandContext ctx) -> void{
-            GpuResourceBindings<1> rtBindings;
-            ctx.setStateKey(7u);
-            ctx.setAccelStructHandle(GpuDescriptorHandleInvalid());
-            ctx.bindRayTracingPipeline(Name("unit.rgen"), Name("unit.miss"), Name("unit.chit"), Name(), Name(), Name(), "default");
-            ctx.declareKernelResources(rtBindings);
-            ctx.setPushConstants(42u);
-            ctx.dispatchRays(16u, 8u, 1u);
-            ctx.clearAccelStructHandle();
-        }
-    );
+void TryRecordWave6RayTracingContextForCompilation(
+    mut GraphicsRuntime graphics,
+    mut GpuRayTracingPipelineCache rtCache,
+    mut CommandList commandList
+){
+    rtCache.beginFrame();
+    GpuRayTracingCommandContext ctx(graphics, rtCache, commandList);
+    GpuResourceBindings<1> rtBindings;
+    ctx.setStateKey(7u);
+    ctx.setAccelStructHandle(GpuDescriptorHandleInvalid());
+    ctx.bindRayTracingPipeline(Name("unit.rgen"), Name("unit.miss"), Name("unit.chit"), Name(), Name(), Name(), "default");
+    ctx.declareKernelResources(rtBindings);
+    ctx.setPushConstants(42u);
+    ctx.dispatchRays(16u, 8u, 1u);
+    ctx.clearAccelStructHandle();
 }
 
 void VerifyHighLeverageParallelCpuAndRtCache(){
@@ -988,6 +756,70 @@ void VerifyPipelineCacheTargetedInvalidation(){
 NWB_ADHD_GTEST(EcsGraphics, PipelineCacheTargetedInvalidation, VerifyPipelineCacheTargetedInvalidation)
 
 
+void VerifyGraphicsRuntimeShaderInvalidationBus(){
+    HeapStorage storage(Name("unit/ecs_graphics/runtime_shader_invalidation_bus"));
+    PipelineCacheTestContext ctx(storage.arena);
+    mut GraphicsRuntime graphics = ctx.graphics();
+
+    u32 fallbackCalls = 0u;
+    Name lastFallbackShader = s_NameNone;
+    const u64 probeId = graphics.registerShaderFallbackInvalidationListener(
+        lambda[mut fallbackCalls, mut lastFallbackShader](in Name shaderAssetId) -> void{
+            ++fallbackCalls;
+            lastFallbackShader = shaderAssetId;
+        }
+    );
+
+    const Name projectCustomCompute("my_project/shaders/custom_cs");
+    const Name projectVs("my_project/shaders/surface_vs");
+    const Name projectPs("my_project/shaders/surface_ps");
+    const Name projectRt("my_project/shaders/raytrace_rgen");
+    const Name unhandledShader("my_project/shaders/direct_pipeline_cs");
+
+    if(probeId == 0u){
+        // In NWB_FINAL builds, invalidation listener registration and dispatch are zero-overhead no-ops.
+        EXPECT_EQ(graphics.notifyShaderInvalidated(projectCustomCompute), 0u);
+        EXPECT_EQ(fallbackCalls, 0u);
+        EXPECT_EQ(lastFallbackShader, s_NameNone);
+        return;
+    }
+
+    {
+        GpuKernelPipelineCache kernelCache(graphics);
+        GpuGraphicsPipelineCache gfxCache(graphics);
+        GpuRayTracingPipelineCache rtCache(graphics);
+
+        ASSERT_TRUE(kernelCache.registerPipeline(projectCustomCompute, "default", ctx.makeComputePipelineHandle()));
+        ASSERT_TRUE(gfxCache.registerGraphics(projectVs, projectPs, "default", 1u, ctx.makeGraphicsPipelineHandle()));
+
+        // Primary listeners handle cached shaders without firing fallback listeners.
+        EXPECT_EQ(graphics.notifyShaderInvalidated(projectCustomCompute), 1u);
+        EXPECT_FALSE(kernelCache.findPipeline(projectCustomCompute, "default").has_value());
+        EXPECT_EQ(fallbackCalls, 0u);
+
+        EXPECT_EQ(graphics.notifyShaderInvalidated(projectVs), 1u);
+        EXPECT_FALSE(gfxCache.findGraphics(projectVs, projectPs, "default", 1u).has_value());
+        EXPECT_EQ(fallbackCalls, 0u);
+
+        // Unhandled shaders trigger fallback listeners once.
+        EXPECT_EQ(graphics.notifyShaderInvalidated(unhandledShader), 0u);
+        EXPECT_EQ(fallbackCalls, 1u);
+        EXPECT_EQ(lastFallbackShader, unhandledShader);
+    }
+
+    // Destroyed caches auto-unregistered: re-registering a fresh cache or firing unhandled shader still works cleanly.
+    EXPECT_EQ(graphics.notifyShaderInvalidated(projectRt), 0u);
+    EXPECT_EQ(fallbackCalls, 2u);
+    EXPECT_EQ(lastFallbackShader, projectRt);
+
+    graphics.unregisterShaderInvalidationListener(probeId);
+    EXPECT_EQ(graphics.notifyShaderInvalidated(unhandledShader), 0u);
+    EXPECT_EQ(fallbackCalls, 2u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, GraphicsRuntimeShaderInvalidationBus, VerifyGraphicsRuntimeShaderInvalidationBus)
+
+
 void VerifyAsyncReadbackAndOwnedPrimitives(){
     // 1. Dirty-range 4-byte alignment helper invariants across aligned & unaligned element strides.
     u64 byteOffset = 999u;
@@ -1129,6 +961,303 @@ void VerifyAsyncReadbackAndOwnedPrimitives(){
 }
 
 NWB_ADHD_GTEST(EcsGraphics, AsyncReadbackAndOwnedPrimitives, VerifyAsyncReadbackAndOwnedPrimitives)
+
+
+[gpu_pipeline]
+class WaveACpuRuntimePipe{
+    [numthreads(32, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u tid,
+        in GpuTexture2D<f32x4> mipTex,
+        in GpuSampler triSmp,
+        in GpuSampler ptSmp,
+        mut GpuSpan<u32> spanA,
+        mut GpuSpan<u32> spanB,
+        mut GpuSpan<f16x4> halfOut,
+        mut GpuSpan<f32x4> sampleOut,
+        mut GpuSpan<u32> waveOut
+    ){
+        GpuSpan<u32> chosen = spanA;
+        if(tid.x >= 16u){
+            chosen = spanB;
+        }
+        const u32 picked = chosen[tid.x & 15u];
+
+        const VectorHalf hv = VectorHalf(cast<f32>(tid.x), 2.5f, -1.5f, 4.0f) * 2.0f;
+        halfOut[tid.x] = f16x4(hv);
+
+        if(tid.x == 0u){
+            const u32x2u d0 = mipTex.getDimensions(0u);
+            const u32x2u d1 = mipTex.getDimensions(1u);
+            waveOut[1u] = d0.x * 100u + d0.y;
+            waveOut[2u] = d1.x * 100u + d1.y;
+            sampleOut[0u] = mipTex.load(i32x3u(0, 0, 1));
+            sampleOut[1u] = mipTex.sampleLevel(triSmp, f32x2u(0.5f, 0.5f), 0.5f);
+            sampleOut[2u] = mipTex.sampleGrad(triSmp, f32x2u(0.5f, 0.5f), f32x2u(0.5f, 0.0f), f32x2u(0.0f, 0.5f));
+            sampleOut[3u] = mipTex.sampleBias(ptSmp, f32x2u(0.5f, 0.5f), 1.0f);
+        }
+
+        u32 divLoopSum = 0u;
+        if((tid.x & 1u) == 0u){
+            for(u32 iter = 0u; iter < 2u; ++iter){
+                divLoopSum = divLoopSum + WaveActiveSum(1u);
+            }
+        }
+        const u32 reconvergedSum = WaveActiveSum(1u);
+        u32 firstFlag = 0u;
+        if(WaveIsFirstLane()){
+            firstFlag = 1000u;
+        }
+        if(tid.x == 0u || tid.x == 1u || tid.x == 16u || tid.x == 17u){
+            waveOut[tid.x + 16u] = picked * 10000u + divLoopSum * 100u + reconvergedSum + firstFlag;
+        }
+    }
+}
+
+
+[gpu_pipeline]
+class WaveAGraphDispatchPipe{
+    [numthreads(8, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u tid,
+        in GpuSpan<u32> src,
+        mut GpuSpan<u32> dst,
+        in u32 addend
+    ){
+        dst[tid.x] = src[tid.x] + addend;
+    }
+}
+
+
+class WaveAMockCmdRecorder{
+    public u32 bindCount = 0u;
+    public u32 declareCount = 0u;
+    public u32 pushCount = 0u;
+    public u32 dispatchCount = 0u;
+    public u32 lastResourceCount = 0u;
+    public u32x3u lastGroups = u32x3u(0u);
+    public b8 sawDefaultVariant = false;
+    public b8 sawCustomVariant = false;
+
+    public void bindKernel(in Name id, in StringView v){
+        ++this.bindCount;
+        if(v == "default"){ this.sawDefaultVariant = true; }
+        if(v == "CUSTOM"){ this.sawCustomVariant = true; }
+    }
+
+    public void declareKernelResources<const usize N>(in GpuResourceBindings<N> b){
+        ++this.declareCount;
+        this.lastResourceCount = cast<u32>(N);
+    }
+
+    public void setPushConstants<P>(in P p){
+        ++this.pushCount;
+    }
+
+    public void dispatch(in u32 gx, in u32 gy, in u32 gz){
+        ++this.dispatchCount;
+        this.lastGroups = u32x3u(gx, gy, gz);
+    }
+}
+
+
+class WaveAMockGraphPass : NoCopy{
+    public u32 submitCount = 0u;
+    public u32 lastBindingCount = 0u;
+    public b8 sawSrcRead = false;
+    public b8 sawDstWrite = false;
+    public b8 sawDefaultVariant = false;
+    public b8 sawCustomVariant = false;
+    public WaveAMockCmdRecorder cmd;
+
+    public Expected<GpuTaskId> submit<const usize N, LaunchFnT>(
+        in GpuResourceBindings<N> bindings,
+        in StringView variantName,
+        in LaunchFnT launchFn
+    ){
+        ++this.submitCount;
+        this.lastBindingCount = cast<u32>(N);
+        for(usize i = 0u; i < N; ++i){
+            if(bindings[i].kind == GpuResourceKind::Buffer && bindings[i].access == GpuResourceAccess::Read && bindings[i].slot == 11u){
+                this.sawSrcRead = true;
+            }
+            if(bindings[i].kind == GpuResourceKind::Buffer && bindings[i].access == GpuResourceAccess::ReadWrite && bindings[i].slot == 22u){
+                this.sawDstWrite = true;
+            }
+        }
+        if(variantName == "default"){ this.sawDefaultVariant = true; }
+        if(variantName == "CUSTOM"){ this.sawCustomVariant = true; }
+        launchFn(this.cmd, variantName);
+        GpuTaskId taskId = GpuTaskId();
+        taskId.generation = 7u;
+        taskId.index = 42u;
+        return Expected<GpuTaskId>(taskId);
+    }
+}
+
+
+void VerifyWaveARunCpuAndGraphDispatch(){
+    // 1. RunCpu: VectorHalf SIMD, local handle reassignment, multi-mip GpuCpuTexture2D, and structured CpuWaveKey
+    const TwoMipTex2DFixture texFixture = TwoMipTex2DFixture();
+    Vector<u32> spanA(16u, 0u);
+    Vector<u32> spanB(16u, 0u);
+    for(u32 i = 0u; i < 16u; ++i){
+        spanA[i] = 1u + i;
+        spanB[i] = 5u + i;
+    }
+    Vector<f16x4> halfOut(32u, f16x4(0.0h));
+    Vector<f32x4> sampleOut(4u, f32x4(0.0f));
+    Vector<u32> waveOut(48u, 0u);
+
+    GpuRunCpu(
+        WaveACpuRuntimePipe,
+        1u,
+        1u,
+        1u,
+        texFixture.texture(),
+        texFixture.trilinearSampler(),
+        texFixture.pointMipSampler(),
+        spanA,
+        spanB,
+        halfOut,
+        sampleOut,
+        waveOut
+    );
+
+    // VectorHalf results: (tid.x * 2, 5.0, -3.0, 8.0)
+    EXPECT_FLOAT_EQ(cast<f32>(halfOut[3u].x), 6.0f);
+    EXPECT_FLOAT_EQ(cast<f32>(halfOut[3u].y), 5.0f);
+    EXPECT_FLOAT_EQ(cast<f32>(halfOut[3u].z), -3.0f);
+    EXPECT_FLOAT_EQ(cast<f32>(halfOut[3u].w), 8.0f);
+    EXPECT_FLOAT_EQ(cast<f32>(halfOut[19u].x), 38.0f);
+
+    // Multi-mip GpuCpuTexture2D dimensions, load, sampleLevel, sampleGrad, sampleBias
+    EXPECT_EQ(waveOut[1u], 404u);
+    EXPECT_EQ(waveOut[2u], 202u);
+    EXPECT_FLOAT_EQ(sampleOut[0u].x, 0.0f);
+    EXPECT_FLOAT_EQ(sampleOut[0u].y, 1.0f);
+    EXPECT_NEAR(sampleOut[1u].x, 0.5f, 0.02f);
+    EXPECT_NEAR(sampleOut[1u].y, 0.5f, 0.02f);
+    EXPECT_NEAR(sampleOut[2u].x, 0.0f, 0.05f);
+    EXPECT_NEAR(sampleOut[2u].y, 1.0f, 0.05f);
+    EXPECT_FLOAT_EQ(sampleOut[3u].x, 0.0f);
+    EXPECT_FLOAT_EQ(sampleOut[3u].y, 1.0f);
+
+    // Local handle reassignment + structured CpuWaveKey reconvergence:
+    // tid=0  (even, first lane): picked=1, divLoopSum=32, reconverged=32, firstFlag=1000 => 14232
+    // tid=1  (odd):              picked=2, divLoopSum=0,  reconverged=32, firstFlag=0    => 20032
+    // tid=16 (even):             picked=5, divLoopSum=32, reconverged=32, firstFlag=0    => 53232
+    // tid=17 (odd):              picked=6, divLoopSum=0,  reconverged=32, firstFlag=0    => 60032
+    EXPECT_EQ(waveOut[16u], 14232u);
+    EXPECT_EQ(waveOut[17u], 20032u);
+    EXPECT_EQ(waveOut[32u], 53232u);
+    EXPECT_EQ(waveOut[33u], 60032u);
+
+    // 2. Direct GpuGraphDispatchGroups & GpuGraphDispatchGroupsVariant via MockGraphPass
+    WaveAMockGraphPass mockPass;
+    const GpuSpan<u32> srcHandle(11u, 16u, 0u);
+    GpuSpan<u32> dstHandle(22u, 16u, 0u);
+
+    const Expected<GpuTaskId> r0 = GpuGraphDispatchGroups(mockPass, WaveAGraphDispatchPipe, 2u, 1u, 1u, srcHandle, dstHandle, 9u);
+    ASSERT_TRUE(r0.has_value());
+    EXPECT_EQ(r0.value().generation, 7u);
+    EXPECT_EQ(r0.value().index, 42u);
+
+    const Expected<GpuTaskId> r1 = GpuGraphDispatchGroupsVariant(mockPass, WaveAGraphDispatchPipe, "CUSTOM", 3u, 1u, 1u, srcHandle, dstHandle, 12u);
+    ASSERT_TRUE(r1.has_value());
+    EXPECT_EQ(r1.value().index, 42u);
+
+    EXPECT_EQ(mockPass.submitCount, 2u);
+    EXPECT_EQ(mockPass.lastBindingCount, 2u);
+    EXPECT_TRUE(mockPass.sawSrcRead);
+    EXPECT_TRUE(mockPass.sawDstWrite);
+    EXPECT_TRUE(mockPass.sawDefaultVariant);
+    EXPECT_TRUE(mockPass.sawCustomVariant);
+    EXPECT_EQ(mockPass.cmd.bindCount, 2u);
+    EXPECT_EQ(mockPass.cmd.declareCount, 2u);
+    EXPECT_EQ(mockPass.cmd.pushCount, 2u);
+    EXPECT_EQ(mockPass.cmd.dispatchCount, 2u);
+    EXPECT_EQ(mockPass.cmd.lastGroups.x, 3u);
+    EXPECT_EQ(mockPass.cmd.lastGroups.y, 1u);
+    EXPECT_EQ(mockPass.cmd.lastGroups.z, 1u);
+    EXPECT_TRUE(mockPass.cmd.sawDefaultVariant);
+    EXPECT_TRUE(mockPass.cmd.sawCustomVariant);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, WaveARunCpuAndGraphDispatch, VerifyWaveARunCpuAndGraphDispatch)
+
+
+Expected<GpuTaskId> TryExerciseWaveE1GpuGraphComputePassHooksAndSentinelBindings(
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache kernelCache
+){
+    Array<GpuTaskResourceUse, 1u> baseUses;
+    baseUses[0u].resource.index = 3u;
+    baseUses[0u].resource.generation = 1u;
+    baseUses[0u].requiredState = ResourceStates::ShaderResource;
+    baseUses[0u].access = GpuTaskResourceAccess::Read;
+
+    GpuTaskDesc baseDesc;
+    baseDesc.setIdentity(Name("unit.wave_e1.compute_pass"));
+    baseDesc.setResourceUses(baseUses);
+
+    GpuResourceBindings<2> sentinelBindings;
+    sentinelBindings[0u].slot = u32.max;
+    sentinelBindings[0u].kind = GpuResourceKind::Buffer;
+    sentinelBindings[0u].access = GpuResourceAccess::Read;
+    sentinelBindings[1u].slot = 0u;
+    sentinelBindings[1u].kind = GpuResourceKind::Sampler;
+    sentinelBindings[1u].access = GpuResourceAccess::Read;
+
+    Vector<GpuTaskResourceUse> collectedUses;
+    if(!graph.collectBindlessResourceUses(graphics.getDevice().getDescriptorHeap(), sentinelBindings, collectedUses))
+        return MakeUnexpected(Failure());
+
+    const GpuSpan<u32> emptySrc = GpuSpan<u32>();
+    GpuSpan<u32> emptyDst = GpuSpan<u32>();
+    GpuGraphComputePass pass(graph, baseDesc, graphics, kernelCache);
+    pass.endRenderPassBeforeLaunch();
+    pass.setRequiresPrimaryGraphicsQueue(true);
+    pass.setAccelStructHandle(GpuDescriptorHandleInvalid());
+    pass.setRecordGuard(lambda[](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+        if(context.hasCommandIrCapture())
+            return GpuGraphPassGuardResult::Fail;
+        return GpuGraphPassGuardResult::Proceed;
+    });
+    pass.setBeforeLaunch(lambda[](mut GpuKernelCommandContext cmdCtx) -> void{
+        cmdCtx.clearAccelStructHandle();
+    });
+    pass.setAfterLaunch(lambda[](mut GpuKernelCommandContext cmdCtx) -> void{
+    });
+    pass.setAccepted(lambda[](in QueueSubmissionToken token) -> void{
+    });
+    pass.setDiscarded(lambda[]() -> void{
+    });
+
+    return GpuGraphDispatchGroups(pass, WaveAGraphDispatchPipe, 1u, 1u, 1u, emptySrc, emptyDst, 5u);
+}
+
+void VerifyWaveE1GpuGraphComputePassHooksAndSentinelBindings(){
+    EXPECT_TRUE(size_of<GpuGraphComputePass>() > 0u);
+    EXPECT_NE(GpuGraphPassGuardResult::Proceed, GpuGraphPassGuardResult::Skip);
+    EXPECT_NE(GpuGraphPassGuardResult::Skip, GpuGraphPassGuardResult::Fail);
+
+    Array<GpuTaskResourceUse, 1u> baseUses;
+    baseUses[0u].resource.index = 3u;
+    baseUses[0u].resource.generation = 1u;
+    baseUses[0u].requiredState = ResourceStates::ShaderResource;
+    baseUses[0u].access = GpuTaskResourceAccess::Read;
+
+    GpuTaskDesc baseDesc;
+    baseDesc.setIdentity(Name("unit.wave_e1.compute_pass"));
+    baseDesc.setResourceUses(baseUses);
+    EXPECT_EQ(baseDesc.resourceUsesSpan().size(), 1u);
+    EXPECT_EQ(baseDesc.resourceUsesSpan()[0u].resource.index, 3u);
+    EXPECT_EQ(baseDesc.resourceUsesSpan()[0u].resource.generation, 1u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, WaveE1GpuGraphComputePassHooksAndSentinelBindings, VerifyWaveE1GpuGraphComputePassHooksAndSentinelBindings)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

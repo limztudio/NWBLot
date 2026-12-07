@@ -11,17 +11,8 @@
 
 class RendererCsgState : NoCopy{
     public BindingLayoutHandle m_clipBindingLayout = BindingLayoutHandle();
-    public BindingLayoutHandle m_intervalPeelBindingLayout = BindingLayoutHandle();
-    public BindingLayoutHandle m_receiverSpanBuildBindingLayout = BindingLayoutHandle();
-    public BindingLayoutHandle m_intervalCombineBindingLayout = BindingLayoutHandle();
-    public ShaderHandle m_intervalPeelComputeShader = ShaderHandle();
-    public ShaderHandle m_receiverSpanBuildComputeShader = ShaderHandle();
-    public ShaderHandle m_intervalCombineComputeShader = ShaderHandle();
     public ShaderHandle m_intervalCapFillPixelShader = ShaderHandle();
     public ShaderHandle m_refractionCapFillPixelShader = ShaderHandle();
-    public ComputePipelineHandle m_intervalPeelPipeline = ComputePipelineHandle();
-    public ComputePipelineHandle m_receiverSpanBuildPipeline = ComputePipelineHandle();
-    public ComputePipelineHandle m_intervalCombinePipeline = ComputePipelineHandle();
     public GraphicsPipelineHandle m_intervalCapFillPipeline = GraphicsPipelineHandle();
     public GraphicsPipelineHandle m_refractionCapFillPipeline = GraphicsPipelineHandle();
     public BufferHandle m_receiverRangeBuffer = BufferHandle();
@@ -40,17 +31,8 @@ class RendererCsgState : NoCopy{
 
     public void invalidateResources(){
         this.m_clipBindingLayout.reset();
-        this.m_intervalPeelBindingLayout.reset();
-        this.m_receiverSpanBuildBindingLayout.reset();
-        this.m_intervalCombineBindingLayout.reset();
-        this.m_intervalPeelComputeShader.reset();
-        this.m_receiverSpanBuildComputeShader.reset();
-        this.m_intervalCombineComputeShader.reset();
         this.m_intervalCapFillPixelShader.reset();
         this.m_refractionCapFillPixelShader.reset();
-        this.m_intervalPeelPipeline.reset();
-        this.m_receiverSpanBuildPipeline.reset();
-        this.m_intervalCombinePipeline.reset();
         this.m_intervalCapFillPipeline.reset();
         this.m_refractionCapFillPipeline.reset();
         this.m_receiverRangeBuffer.reset();

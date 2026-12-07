@@ -12,10 +12,8 @@ const f16 s_SmokeGatherBenchmarkGlassSpecularF0 = 0.04h;
 
 
 NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
-    const NwbMeshInstanceData instance = NwbMeshLoadInstance(inputs.material);
-    const NwbSmokeSurfaceMaterial surface = NwbMaterialBindLoadSurface(inputs.material, instance);
-    const NwbSmokeRuntimeMaterial runtime = NwbMaterialBindLoadRuntime(inputs.material, instance);
-    const VectorHalf tinted = VectorHalf(surface.base_color) * VectorHalf(runtime.color_tint);
+    const NwbSmokeSurfaceInterface mat = GpuLoadMaterial<NwbSmokeSurfaceInterface>(inputs.material);
+    const VectorHalf tinted = VectorHalf(mat.surface.base_color) * VectorHalf(mat.runtime.color_tint);
     const VectorHalf tint = Clamp(VectorHalf(tinted.xyz, 0.0h), VectorHalf(s_SmokeGatherBenchmarkGlassTintMin, s_SmokeGatherBenchmarkGlassTintMin, s_SmokeGatherBenchmarkGlassTintMin, 0.0h), VectorHalf(1.0h));
     NwbMeshSurface result = NwbMakeGlassSurface(tint, VectorSingle(inputs.normal), s_SmokeGatherBenchmarkGlassIor, tint, s_SmokeGatherBenchmarkGlassCoverage);
     NwbSetMeshSurfaceReflection(result, VectorHalf(s_SmokeGatherBenchmarkGlassSpecularF0, s_SmokeGatherBenchmarkGlassSpecularF0, s_SmokeGatherBenchmarkGlassSpecularF0, 0.0h), 0.0h);

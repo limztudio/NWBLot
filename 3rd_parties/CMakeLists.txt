@@ -7,6 +7,9 @@ function(nwb_declare_vendor_headers target alias include_directory)
     add_library(${target} INTERFACE)
     add_library(${alias} ALIAS ${target})
     target_include_directories(${target} SYSTEM INTERFACE "${include_directory}")
+    get_filename_component(_inc_abs "${include_directory}" ABSOLUTE)
+    file(TO_CMAKE_PATH "${_inc_abs}" _inc_cmake)
+    set_property(GLOBAL APPEND PROPERTY _NWB_CLANG_IMPORTER_SYSTEM_INCLUDES "${_inc_cmake}")
 endfunction()
 
 function(nwb_disable_vendor_warnings target)
@@ -18,7 +21,7 @@ function(nwb_disable_vendor_warnings target)
 endfunction()
 
 # Match the engine CRT and iterator-debug level to avoid lld-link mismatches.
-# Keep vendor warning and RTTI settings; the engine uses dbg/opt/fin configurations.
+# Keep vendor warning and RTTI settings; the engine uses dbg/opt/fin/tooldbg configurations.
 function(nwb_match_engine_runtime target)
     if(NOT TARGET ${target})
         return()
@@ -140,4 +143,33 @@ add_subdirectory(radeon_gpu_detective)
 # Align every RGD-stack static lib's CRT + debug iterator level with the engine's (see nwb_match_engine_runtime).
 foreach(_nwb_rgd_target amdrdf zstd system_info isa_decoder ComgrUtils pix_events_decoder RmvParser RmvBackend rgd_backend)
     nwb_match_engine_runtime(${_nwb_rgd_target})
+endforeach()
+
+foreach(_nwb_inc_target
+    nwb_tbb_headers
+    nwb_vendor_tbb
+    nwb_vendor_volk
+    nwb_vendor_libclang
+    nwb_vendor_freetype
+    nwb_vendor_harfbuzz
+    nwb_vendor_ufbx
+    gtest
+    nwb_vendor_microhttpd
+    nwb_vendor_basis_universal
+)
+    if(TARGET ${_nwb_inc_target})
+        get_target_property(_nwb_iface_incs ${_nwb_inc_target} INTERFACE_INCLUDE_DIRECTORIES)
+        if(_nwb_iface_incs)
+            foreach(_raw_inc IN LISTS _nwb_iface_incs)
+                if(_raw_inc MATCHES "^\\$<BUILD_INTERFACE:(.+)>$")
+                    set(_raw_inc "${CMAKE_MATCH_1}")
+                endif()
+                if(NOT _raw_inc MATCHES "\\$<")
+                    get_filename_component(_abs_inc "${_raw_inc}" ABSOLUTE)
+                    file(TO_CMAKE_PATH "${_abs_inc}" _cmake_inc)
+                    set_property(GLOBAL APPEND PROPERTY _NWB_CLANG_IMPORTER_SYSTEM_INCLUDES "${_cmake_inc}")
+                endif()
+            endforeach()
+        endif()
+    endif()
 endforeach()

@@ -5,8 +5,7 @@ import sys
 from pathlib import Path
 import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from launcher.profile import ProfileSessionController  # noqa: E402
-from launcher.readiness import ReadinessError, wait_for_logserver  # noqa: E402
+from launcher.readiness import ReadinessError  # noqa: E402
 from window_capture_outcome import SmokeFailure  # noqa: E402
 
 
@@ -17,13 +16,9 @@ LIT_UTF_8 = "utf-8"
 LIT_REPLACE = "replace"
 
 
-def choose_free_port():
-    return ProfileSessionController.choose_free_tcp_port()
-
-
-def wait_for_tcp_port(port, timeout_seconds, process, token):
+def wait_for_tcp_port(channel, timeout_seconds, process, token):
     try:
-        wait_for_logserver(port, token, timeout_seconds, process)
+        return channel.wait(token, timeout_seconds, process)
     except ReadinessError as error:
         raise SmokeFailure(str(error)) from error
 

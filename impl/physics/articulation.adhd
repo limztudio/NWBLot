@@ -497,6 +497,7 @@ class ArticulationLoopConstraint{
 
 class ArticulationRigidBodyConstraint{
     public u32 linkIndex = 0u;
+    [transient]
     public BodyId bodyId;
     public f32x4 localAnchorLink(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 localAnchorBody(0.0f, 0.0f, 0.0f, 0.0f);
@@ -4077,18 +4078,17 @@ class Articulation{
                 if(actCnt >= 2u){
                     BuildFlatBvh(this.m_selfColBvhMinsScratch, this.m_selfColBvhMaxsScratch, actCnt, this.m_selfColBvhOrderScratch, this.m_selfColBvhNodesScratch);
                     if(!this.m_selfColBvhNodesScratch.empty()){
-                        Array<u32, 64u> bvhStack;
+                        BvhSpillStack<u32, 64u> bvhStack;
                         for(usize ai = 0u; ai < actCnt; ++ai){
                             const usize i = cast<usize>(this.m_selfColBvhLinksScratch[ai]);
                             in Aabb3D linkBoxA = this.m_selfColLinkAabbsScratch[i];
                             const VectorSingle qMin = VectorSingle(linkBoxA.lowerBound) - padVec;
                             const VectorSingle qMax = VectorSingle(linkBoxA.upperBound) + padVec;
-                            usize sp = 0u;
-                            bvhStack[sp] = 0u;
-                            ++sp;
-                            while(sp > 0u){
-                                --sp;
-                                in FlatBvhNode node = this.m_selfColBvhNodesScratch[bvhStack[sp]];
+                            bvhStack.clear();
+                            bvhStack.push(0u);
+                            u32 nodeIdx = 0u;
+                            while(bvhStack.pop(nodeIdx)){
+                                in FlatBvhNode node = this.m_selfColBvhNodesScratch[nodeIdx];
                                 if(!AabbOverlapsValues(qMin, qMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                                     continue;
                                 if(node.left == s_NullIndex){
@@ -4101,8 +4101,8 @@ class Articulation{
                                     }
                                 }
                                 else{
-                                    if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                                    if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                                    bvhStack.push(node.right);
+                                    bvhStack.push(node.left);
                                 }
                             }
                         }
@@ -4205,8 +4205,9 @@ class Articulation{
                     f32 maxNormalImp = s_MaxF32;
                     f32x4 effAnisoFriction = tmpContact.anisotropicFriction;
                     f32x4 effFrictionDir = tmpContact.frictionDirection;
+                    b8 effHasAniso = (tmpContact.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
                     VectorSingle effSurfVel(tmpContact.surfaceVelocity, 0.0f);
-                    if(tmpContact.surfaceVelocity.w == 0.0f)
+                    if((tmpContact.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) == 0u)
                         effSurfVel = VectorSingle(0.0f);
 
                     VectorSingle nA2B = SafeNormalizeVec3(m.normal(), VectorSingle(0.0f, -1.0f, 0.0f, 0.0f));
@@ -4222,6 +4223,8 @@ class Articulation{
                         ctx.surfaceVelocity = tmpContact.surfaceVelocity;
                         ctx.anisotropicFriction = tmpContact.anisotropicFriction;
                         ctx.frictionDirection = tmpContact.frictionDirection;
+                        ctx.hasSurfaceVelocity = (tmpContact.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
+                        ctx.hasAnisotropicFriction = effHasAniso;
                         ctx.friction = effFriction;
                         ctx.staticFriction = effStaticFriction;
                         ctx.restitution = effRestitution;
@@ -4247,7 +4250,8 @@ class Articulation{
                         maxNormalImp = Max(0.0f, ctx.maxNormalImpulse);
                         effAnisoFriction = ctx.anisotropicFriction;
                         effFrictionDir = ctx.frictionDirection;
-                        if(ctx.surfaceVelocity.w != 0.0f && IsFinite(VectorSingle(ctx.surfaceVelocity).xyz))
+                        effHasAniso = ctx.hasAnisotropicFriction && IsFinite(VectorSingle(ctx.anisotropicFriction).xyz) && IsFinite(VectorSingle(ctx.frictionDirection).xyz);
+                        if(ctx.hasSurfaceVelocity && IsFinite(VectorSingle(ctx.surfaceVelocity).xyz))
                             effSurfVel = VectorSingle(ctx.surfaceVelocity, 0.0f);
                         else
                             effSurfVel = VectorSingle(0.0f);
@@ -4260,7 +4264,8 @@ class Articulation{
 
                     const VectorSingle fDirCheck(effFrictionDir.x, effFrictionDir.y, effFrictionDir.z, 0.0f);
                     const b8 useAniso = (
-                        (effAnisoFriction.x != 1.0f || effAnisoFriction.y != 1.0f || effAnisoFriction.z != 1.0f)
+                        effHasAniso
+                        && (effAnisoFriction.x != 1.0f || effAnisoFriction.y != 1.0f || effAnisoFriction.z != 1.0f)
                         && Vector3Dot(fDirCheck, fDirCheck).x > 1.0e-8f
                     );
                     const VectorSingle nOut = -nA2B;

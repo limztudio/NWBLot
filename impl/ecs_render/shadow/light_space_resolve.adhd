@@ -1,0 +1,604 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_LIGHT_SPACE_OCCLUDER
+#define NWB_LIGHT_SPACE_OCCLUDER 0
+#endif
+#if NWB_LIGHT_SPACE_OCCLUDER != 0 && NWB_LIGHT_SPACE_OCCLUDER != 1
+#error "light-space resolve requires the opaque or transparent compile-time class"
+#endif
+
+#ifndef NWB_LIGHT_SPACE_CSG_ENABLED
+#define NWB_LIGHT_SPACE_CSG_ENABLED 0
+#endif
+
+#ifndef NWB_CSG_RAY_HARDWARE
+#define NWB_CSG_RAY_HARDWARE 0
+#endif
+
+#include "light_space_resources.adhd"
+#include "csg_shadow_resources.adhd"
+#include "shadow_heap_resources.adhd"
+#include "sw_binding_slots.adhd"
+#include "impl/ecs_render/raytrace/optical_scene_constants.adhd"
+#include "light_space_deferred.adhd"
+#include "light_space_receiver.adhd"
+
+#include "shadow_crossing.adhd"
+#include "shadow_sampling.adhd"
+#include "shadow_ray_setup.adhd"
+
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+#include "light_space_receiver_plane.adhd"
+#else
+#include "light_space_optical_integration.adhd"
+#endif
+
+
+#if NWB_LIGHT_SPACE_CSG_ENABLED
+#include "csg_shadow_diagnostics.adhd"
+#if NWB_CSG_RAY_HARDWARE
+#include "csg_shadow_fallback.adhd"
+#endif
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_LightSpaceAddressInvalid = 0u;
+const u32 s_LightSpaceAddressSample = 1u;
+const u32 s_LightSpaceAddressEmpty = 2u;
+
+const u32 s_LightSpaceFallbackMaskWordCount = 2u;
+
+static_assert(s_ShaderLightSpaceGroupSize * s_ShaderLightSpaceGroupSize == s_ShaderLightSpaceFallbackGroupSize, "Light-space fallback compaction requires a 64-lane resolve workgroup");
+
+[groupshared] Array<u32, s_LightSpaceFallbackMaskWordCount> g_NwbLightSpaceFallbackMasks;
+[groupshared] u32 g_NwbLightSpaceFallbackBase;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbLightSpaceFindView(in GpuBuffer<u32> views, in u32 viewCount, in u32 lightIndex, in VectorSingle world, mut LightSpaceViewGpu view){
+    view = LightSpaceViewGpu();
+    const VectorSingle world3 = VectorSingle(world.xyz, 0.0f);
+    for(u32 index = 0u; index < viewCount; ++index){
+        const u32 wordBase = index * s_ShaderLightSpaceViewWords;
+        const u32x4u candidateLight = NwbLightSpaceLoadUint4(views, wordBase + s_ShaderLightSpaceViewLightWordOffset);
+        if(candidateLight.x != lightIndex)
+            continue;
+        if((candidateLight.w & s_ShaderLightSpaceFlagPoint) != 0u){
+            const VectorSingle candidateOrigin = VectorSingle(VectorSingle(AsFloat(NwbLightSpaceLoadUint4(views, wordBase + s_ShaderLightSpaceViewOriginWordOffset))).xyz, 0.0f);
+            const VectorSingle direction = world3 - candidateOrigin;
+            const VectorSingle magnitude = Abs(direction);
+            u32 face = 0u;
+            if(magnitude.x >= Max(magnitude.y, magnitude.z)){
+                if(direction.x >= 0.0f)
+                    face = 0u;
+                else
+                    face = 1u;
+            }
+            else if(magnitude.y >= magnitude.z){
+                if(direction.y >= 0.0f)
+                    face = 2u;
+                else
+                    face = 3u;
+            }
+            else{
+                if(direction.z >= 0.0f)
+                    face = 4u;
+                else
+                    face = 5u;
+            }
+            if(candidateLight.z != face)
+                continue;
+        }
+        view = NwbLightSpaceLoadView(views, index);
+        return view.depthRange.w != 0.0f && (view.light.w & s_ShaderLightSpaceFlagEligible) != 0u;
+    }
+    return false;
+}
+
+u32 NwbLightSpaceAddress(in LightSpaceViewGpu view, in VectorSingle world, mut u32x2u pixel, mut f32 projectedDepth){
+    pixel = u32x2u(0u);
+    projectedDepth = 0.0f;
+    const VectorSingle clip = NwbLightSpaceProject(view, world);
+    if(!IsFinite(clip) || clip.w <= 0.0f || view.map.x == 0u || view.map.y == 0u)
+        return s_LightSpaceAddressInvalid;
+
+    const VectorSingle ndc = VectorSingle((clip / clip.w).xyz, 0.0f);
+    if(!IsFinite(ndc))
+        return s_LightSpaceAddressInvalid;
+
+    const f32x2u uv = f32x2u(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+    const b8 outsideXY = uv.x < 0.0f || uv.y < 0.0f || uv.x >= 1.0f || uv.y >= 1.0f;
+    const b8 fitted = (view.light.w & s_ShaderLightSpaceFlagFittedCoverage) != 0u;
+    const b8 point = (view.light.w & s_ShaderLightSpaceFlagPoint) != 0u;
+    if(fitted && !point && (outsideXY || ndc.z < 0.0f))
+        return s_LightSpaceAddressEmpty;
+    if(outsideXY || ndc.z < 0.0f || (!fitted && ndc.z > 1.0f))
+        return s_LightSpaceAddressInvalid;
+
+    const u32x2u clampedMax = u32x2u(view.map.x - 1u, view.map.y - 1u);
+    pixel = u32x2u(
+        Min(cast<u32>(uv.x * cast<f32>(view.map.x)), clampedMax.x),
+        Min(cast<u32>(uv.y * cast<f32>(view.map.y)), clampedMax.y)
+    );
+    projectedDepth = ndc.z;
+    return s_LightSpaceAddressSample;
+}
+
+f32 NwbLightSpaceOpaqueDepth(in GpuTexture2DArray<f32x4> depthTex, in LightSpaceViewGpu view, in u32x2u pixel){
+    const f32 depth = depthTex.load(i32x4u(cast<i32>(pixel.x), cast<i32>(pixel.y), cast<i32>(view.map.w), 0)).x;
+    if(depth >= 1.0f)
+        return AsFloat(s_FloatMaxBits);
+    if((view.light.w & s_ShaderLightSpaceFlagPoint) == 0u)
+        return depth * view.depthRange.y;
+
+    const f32 viewZ = view.depthRange.x * view.depthRange.y / (view.depthRange.y - depth * (view.depthRange.y - view.depthRange.x));
+    const VectorSingle ndc = VectorSingle(
+        (cast<f32>(pixel.x) + 0.5f) / cast<f32>(view.map.x) * 2.0f - 1.0f,
+        (cast<f32>(pixel.y) + 0.5f) / cast<f32>(view.map.y) * 2.0f - 1.0f,
+        0.0f,
+        0.0f
+    );
+    return viewZ * Sqrt(1.0f + Dot(ndc.xy, ndc.xy));
+}
+
+b8 NwbLightSpaceNearestBlocker(
+    in GpuBuffer<u32> counts,
+    in GpuBuffer<u32> events,
+    in GpuTexture2DArray<f32x4> depthTex,
+    in GpuBuffer<u32> csgContext,
+    in GpuBuffer<u32> csgOpaqueDepth,
+    in u32 csgFlags,
+    in u32 instanceCount,
+    in LightSpaceViewGpu view,
+    in u32x2u pixel,
+    in f32 receiverDepth,
+    mut f32 blocker
+){
+    blocker = AsFloat(s_FloatMaxBits);
+    const u32 pixelIndex = NwbLightSpacePixelIndex(view, pixel);
+#if NWB_LIGHT_SPACE_CSG_ENABLED
+    if(NwbCsgShadowEnabled(csgFlags) && counts[pixelIndex] == s_ShaderCsgShadowConservativeCount)
+        return false;
+#endif
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+    f32 depth = AsFloat(s_FloatMaxBits);
+    if(!NwbCsgShadowHardwareCompose(csgFlags))
+        depth = NwbLightSpaceOpaqueDepth(depthTex, view, pixel);
+    if(NwbCsgShadowEnabled(csgFlags))
+        depth = Min(depth, NwbCsgShadowOpaqueDepth(csgOpaqueDepth, pixelIndex));
+    if(depth < receiverDepth - s_ShadowRayMinDistance)
+        blocker = depth;
+#else
+    const u32 count = counts[pixelIndex];
+    if(count > s_ShaderLightSpaceEventsPerTexel)
+        return false;
+    for(u32 index = 0u; index < count; ++index){
+        const NwbLightSpaceEvent event = NwbLightSpaceLoadEvent(events, pixelIndex, index);
+        if(!IsFinite(event.depth) || (event.instanceAndFacing & s_ShaderLightSpaceEventInstanceMask) >= instanceCount)
+            return false;
+        if(event.depth < receiverDepth - s_ShadowRayMinDistance)
+            blocker = Min(blocker, event.depth);
+    }
+#endif
+    return true;
+}
+
+b8 NwbLightSpaceSample(
+    in NwbRayTraceMaterialContextSlots contextSlots,
+    in GpuBuffer<u32> counts,
+    in GpuBuffer<u32> events,
+    in GpuTexture2DArray<f32x4> depthTex,
+    in GpuBuffer<u32> csgContext,
+    in GpuBuffer<u32> csgOpaqueDepth,
+    in u32 csgFlags,
+    in u32 instanceCount,
+    in LightSpaceViewGpu view,
+    in u32x2u pixel,
+    in f32 receiverDepth,
+    in f32 projectedDepth,
+    mut VectorHalf visibility
+){
+    visibility = VectorHalf(1.0h);
+#if NWB_LIGHT_SPACE_CSG_ENABLED
+    if(NwbCsgShadowEnabled(csgFlags) && counts[NwbLightSpacePixelIndex(view, pixel)] == s_ShaderCsgShadowConservativeCount)
+        return false;
+#endif
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+    const i32x2u coord = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
+    const i32x2u maxCoord = i32x2u(cast<i32>(view.map.x) - 1, cast<i32>(view.map.y) - 1);
+    Array<i32x2u, 4u> offsets;
+    offsets[0u] = i32x2u(-1, 0);
+    offsets[1u] = i32x2u(1, 0);
+    offsets[2u] = i32x2u(0, -1);
+    offsets[3u] = i32x2u(0, 1);
+    const b8 isDirectional = (view.light.w & s_ShaderLightSpaceFlagPoint) == 0u;
+    const f32 res = cast<f32>(Max(view.map.x, view.map.y));
+    f32 depth = 1.0f;
+    if(!NwbCsgShadowHardwareCompose(csgFlags)){
+        const i32 slice = cast<i32>(view.map.w);
+        depth = depthTex.load(i32x4u(coord.x, coord.y, slice, 0)).x;
+        Array<f32, 4u> neighborDepths;
+        [unroll] for(u32 i = 0u; i < 4u; ++i){
+            const i32x2u nCoord = i32x2u(Clamp(coord.x + offsets[i].x, 0, maxCoord.x), Clamp(coord.y + offsets[i].y, 0, maxCoord.y));
+            neighborDepths[i] = depthTex.load(i32x4u(nCoord.x, nCoord.y, slice, 0)).x;
+        }
+        f32 ndcScale = 1.0f / res;
+        if(!isDirectional)
+            ndcScale = Max(1.0f - Min(depth, projectedDepth), 1.0e-4f) / res;
+        const f32 kink = Max(Abs((neighborDepths[0u] + neighborDepths[1u]) - 2.0f * depth), Abs((neighborDepths[2u] + neighborDepths[3u]) - 2.0f * depth));
+        const f32 minNeighbor = Min(Min(neighborDepths[0u], neighborDepths[1u]), Min(neighborDepths[2u], neighborDepths[3u]));
+        if(depth > projectedDepth + 8.0f * ndcScale && (depth < 1.0f || minNeighbor < 1.0f))
+            return false;
+        if(kink > 0.25f * ndcScale && (depth >= projectedDepth || projectedDepth - depth <= 12.0f * ndcScale))
+            return false;
+    }
+
+    b8 csgBlocked = false;
+    if(NwbCsgShadowEnabled(csgFlags)){
+        const f32 csgDepth = NwbCsgShadowOpaqueDepth(csgOpaqueDepth, NwbLightSpacePixelIndex(view, pixel));
+        csgBlocked = csgDepth < receiverDepth - s_ShadowRayMinDistance;
+        if(csgBlocked){
+            f32 linearScale = receiverDepth / res;
+            if(isDirectional)
+                linearScale = view.depthRange.y / res;
+            if(receiverDepth - csgDepth <= 12.0f * linearScale){
+                f32 maxDepth = 2.0f * view.depthRange.y;
+                if(isDirectional)
+                    maxDepth = view.depthRange.y;
+                Array<f32, 4u> neighborCsg;
+                b8 anyMissing = false;
+                [unroll] for(u32 i = 0u; i < 4u; ++i){
+                    const i32x2u clamped = i32x2u(Clamp(coord.x + offsets[i].x, 0, maxCoord.x), Clamp(coord.y + offsets[i].y, 0, maxCoord.y));
+                    const u32x2u nPixel = u32x2u(cast<u32>(clamped.x), cast<u32>(clamped.y));
+                    const f32 nd = NwbCsgShadowOpaqueDepth(csgOpaqueDepth, NwbLightSpacePixelIndex(view, nPixel));
+                    if(!IsFinite(nd) || nd > maxDepth)
+                        anyMissing = true;
+                    neighborCsg[i] = nd;
+                }
+                if(anyMissing)
+                    return false;
+                const f32 csgKink = Max(Abs((neighborCsg[0u] + neighborCsg[1u]) - 2.0f * csgDepth), Abs((neighborCsg[2u] + neighborCsg[3u]) - 2.0f * csgDepth));
+                if(csgKink > 0.25f * linearScale)
+                    return false;
+            }
+        }
+    }
+
+    if(depth < projectedDepth || csgBlocked)
+        visibility = VectorHalf(0.0h);
+    else
+        visibility = VectorHalf(1.0h);
+    return true;
+#else
+    return NwbLightSpaceOpticalSample(contextSlots, counts, events, csgContext, csgFlags, instanceCount, view, pixel, receiverDepth, visibility);
+#endif
+}
+
+b8 NwbLightSpaceBlockerDistance(
+    in GpuBuffer<u32> views,
+    in NwbRayTraceMaterialContextSlots contextSlots,
+    in GpuBuffer<u32> counts,
+    in GpuBuffer<u32> events,
+    in GpuTexture2DArray<f32x4> depthTex,
+    in GpuBuffer<u32> csgContext,
+    in GpuBuffer<u32> csgOpaqueDepth,
+    in u32 viewCount,
+    in u32 csgFlags,
+    in u32 instanceCount,
+    in u32 lightIndex,
+    in VectorSingle origin,
+    in VectorSingle receiverNormal,
+    in VectorSingle receiverPositionError,
+    in NwbSceneLight light,
+    in LightSpaceViewGpu centerView,
+    mut f32 distance
+){
+    distance = 0.0f;
+    const f32 receiverDepth = NwbLightSpaceLinearDepth(centerView, origin);
+    const b8 point = (centerView.light.w & s_ShaderLightSpaceFlagPoint) != 0u;
+    if((centerView.light.w & s_ShaderLightSpaceFlagCenterBlocker) != 0u){
+        u32x2u pixel = u32x2u(0u);
+        f32 depth = 0.0f;
+        const u32 address = NwbLightSpaceAddress(centerView, origin, pixel, depth);
+        if(address == s_LightSpaceAddressEmpty)
+            return true;
+        if(address != s_LightSpaceAddressSample)
+            return false;
+        f32 comparisonDepth = receiverDepth;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+        if(!NwbLightSpaceReceiverDepth(centerView, pixel, origin, receiverNormal, receiverPositionError, depth, comparisonDepth))
+            return false;
+#endif
+        f32 blocker = 0.0f;
+        if(!NwbLightSpaceNearestBlocker(counts, events, depthTex, csgContext, csgOpaqueDepth, csgFlags, instanceCount, centerView, pixel, comparisonDepth, blocker))
+            return false;
+        if(blocker < comparisonDepth){
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+            const f32 gap = comparisonDepth - blocker;
+            if(point)
+                distance = Max(gap * receiverDepth / comparisonDepth, 0.0f);
+            else
+                distance = Max(gap, 0.0f);
+#else
+            distance = Max(receiverDepth - blocker, 0.0f);
+#endif
+        }
+        return IsFinite(distance);
+    }
+
+    f32 radius = 0.0f;
+    if(point)
+        radius = light.params2.y * Max(receiverDepth - centerView.depthRange.z, 0.0f) / Max(centerView.depthRange.z, centerView.depthRange.x);
+    else
+        radius = Tan(light.params2.x) * receiverDepth;
+
+    VectorSingle axis = VectorSingle(VectorSingle(centerView.originOrDirection).xyz, 0.0f);
+    if(point)
+        axis = VectorSingle(Normalize((VectorSingle(VectorSingle(light.position).xyz, 0.0f) - VectorSingle(origin.xyz, 0.0f)).xyz).xyz, 0.0f);
+
+    VectorSingle tangent = VectorSingle(0.0f);
+    VectorSingle bitangent = VectorSingle(0.0f);
+    NwbShadowBuildBasis(axis, tangent, bitangent);
+
+    f32 sum = 0.0f;
+    u32 found = 0u;
+    const b8 compact = (centerView.light.w & s_ShaderLightSpaceFlagCompactBlockers) != 0u;
+    for(i32 y = -1; y <= 1; ++y){
+        for(i32 x = -1; x <= 1; ++x){
+            if(compact && x != 0 && y != 0)
+                continue;
+            const b8 optionalEstimate = compact && (x != 0 || y != 0);
+            const VectorSingle query = VectorSingle(origin.xyz, 0.0f) + radius * (cast<f32>(x) * tangent + cast<f32>(y) * bitangent);
+            LightSpaceViewGpu view;
+            u32x2u pixel = u32x2u(0u);
+            f32 depth = 0.0f;
+            if(!NwbLightSpaceFindView(views, viewCount, lightIndex, query, view)){
+                if(optionalEstimate)
+                    continue;
+                return false;
+            }
+            const u32 address = NwbLightSpaceAddress(view, query, pixel, depth);
+            if(address == s_LightSpaceAddressEmpty)
+                continue;
+            if(address != s_LightSpaceAddressSample){
+                if(optionalEstimate)
+                    continue;
+                return false;
+            }
+            f32 comparisonDepth = receiverDepth;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+            if(optionalEstimate){
+                if(!NwbLightSpaceReceiverEstimateDepth(view, pixel, origin, receiverNormal, comparisonDepth))
+                    continue;
+            }
+            else if(!NwbLightSpaceReceiverDepth(view, pixel, origin, receiverNormal, receiverPositionError, depth, comparisonDepth)){
+                return false;
+            }
+#endif
+            f32 blocker = 0.0f;
+            if(!NwbLightSpaceNearestBlocker(counts, events, depthTex, csgContext, csgOpaqueDepth, csgFlags, instanceCount, view, pixel, comparisonDepth, blocker)){
+                if(optionalEstimate)
+                    continue;
+                return false;
+            }
+            if(blocker < comparisonDepth){
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+                const f32 gap = comparisonDepth - blocker;
+                if(point)
+                    sum += gap * receiverDepth / comparisonDepth;
+                else
+                    sum += gap;
+#else
+                sum += blocker;
+#endif
+                ++found;
+            }
+        }
+    }
+
+    if(found == 0u){
+        distance = 0.0f;
+    }
+    else{
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+        distance = Max(sum / cast<f32>(found), 0.0f);
+#else
+        distance = Max(receiverDepth - sum / cast<f32>(found), 0.0f);
+#endif
+    }
+    return IsFinite(distance);
+}
+
+b8 NwbLightSpaceEvaluate(
+    in GpuBuffer<u32> views,
+    in NwbRayTraceMaterialContextSlots contextSlots,
+    in GpuBuffer<u32> counts,
+    in GpuBuffer<u32> events,
+    in GpuTexture2DArray<f32x4> depthTex,
+    in GpuBuffer<u32> csgContext,
+    in GpuBuffer<u32> csgOpaqueDepth,
+    in u32 viewCount,
+    in u32 csgFlags,
+    in u32 instanceCount,
+    in u32 lightIndex,
+    in VectorSingle origin,
+    in VectorSingle receiverNormal,
+    in VectorSingle receiverPositionError,
+    in VectorSingle direction,
+    in f32 blockerDistance,
+    mut VectorHalf visibility
+){
+    visibility = VectorHalf(1.0h);
+    const VectorSingle samplePosition = VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * blockerDistance;
+    LightSpaceViewGpu view;
+    u32x2u pixel = u32x2u(0u);
+    f32 projectedDepth = 0.0f;
+    if(!NwbLightSpaceFindView(views, viewCount, lightIndex, samplePosition, view))
+        return false;
+    const u32 address = NwbLightSpaceAddress(view, samplePosition, pixel, projectedDepth);
+    if(address == s_LightSpaceAddressEmpty)
+        return true;
+    if(address != s_LightSpaceAddressSample)
+        return false;
+#if NWB_LIGHT_SPACE_OCCLUDER == 0
+    f32 receiverDepth = 0.0f;
+    if(!NwbLightSpaceReceiverDepth(view, pixel, origin, receiverNormal, receiverPositionError, projectedDepth, receiverDepth))
+        return false;
+    return NwbLightSpaceSample(contextSlots, counts, events, depthTex, csgContext, csgOpaqueDepth, csgFlags, instanceCount, view, pixel, receiverDepth, projectedDepth, visibility);
+#else
+    const f32 receiverDepth = NwbLightSpaceLinearDepth(view, origin);
+    const VectorSingle receiverClip = NwbLightSpaceProject(view, origin);
+    if(!IsFinite(receiverClip) || receiverClip.w <= 0.0f)
+        return false;
+    return NwbLightSpaceSample(contextSlots, counts, events, depthTex, csgContext, csgOpaqueDepth, csgFlags, instanceCount, view, pixel, receiverDepth, receiverClip.z / receiverClip.w, visibility);
+#endif
+}
+
+void NwbLightSpaceResolveDispatch(
+    in u32x3u dispatchThreadID,
+    in u32 groupIndex,
+    in GpuBuffer<u32> views,
+    in GpuBuffer<u32> counts,
+    in GpuBuffer<u32> events,
+    in GpuTexture2DArray<f32x4> depthTex,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    mut GpuRWTexture2DArray<f32x4> outputStorage,
+    mut GpuBuffer<u32> csgContext,
+    in GpuBuffer<u32> csgOpaqueDepth,
+    in GpuConstant<NwbMeshViewBuffer> receiverView,
+    in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+    mut GpuBuffer<u32> fallbackList,
+    mut GpuBuffer<u32> fallbackArgs,
+    in NwbLightSpaceResolveParams params
+){
+    const b8 compactFallback = params.compactFallback != 0u;
+    if(compactFallback && groupIndex < s_LightSpaceFallbackMaskWordCount)
+        g_NwbLightSpaceFallbackMasks[groupIndex] = 0u;
+
+    const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+    const u32x2u fullExtent = u32x2u(params.width, params.height);
+    const u32 receiverFactor = params.receiverFactor;
+    const u32x2u halfExtent = u32x2u(
+        (fullExtent.x + receiverFactor - 1u) / receiverFactor,
+        (fullExtent.y + receiverFactor - 1u) / receiverFactor
+    );
+    b8 anyRequiresFallback = false;
+    if(pixel.x < halfExtent.x && pixel.y < halfExtent.y){
+        const DeferredBindlessResourceSlots deferred = NwbLightSpaceDeferredResources(deferredResources);
+        const NwbRayTraceMaterialContextSlots contextSlots = NwbLightSpaceMaterialContextSlots(materialContextSlots);
+        b8 background = false;
+        VectorSingle position = VectorSingle(0.0f);
+        VectorSingle normal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        VectorSingle positionError = VectorSingle(0.0f);
+        const b8 receiverValid = NwbLightSpaceLoadReceiver<true>(deferred, receiverView, receiverCsgSampleState, params.width, params.height, receiverFactor, params.csgFlags, pixel, fullExtent, background, position, normal, positionError);
+        const u32 sampleCount = Clamp(params.sampleCount, 1u, s_ShaderSwShadowTransparentSpp);
+        const u32 lightCount = Min(NwbLightSpaceSceneLightCount(deferred), s_ShaderMaxSceneLights);
+        const GpuBuffer<NwbSceneLight> lights = NwbLightSpaceSceneLights(deferred);
+
+        for(u32 index = 0u; index < lightCount; ++index){
+            const NwbSceneLight light = lights[index];
+            if(light.params.z < 0.0f)
+                continue;
+            VectorHalf result = VectorHalf(1.0h);
+            b8 requiresFallback = false;
+#if NWB_LIGHT_SPACE_CSG_ENABLED
+            if(!receiverValid){
+                result = NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureUnsupported);
+            }
+            else
+#endif
+            if(!background){
+                const VectorSingle origin = VectorSingle(position.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * s_ShadowRayMinDistance;
+                LightSpaceViewGpu centerView;
+                f32 blockerDistance = 0.0f;
+                b8 mapReady = NwbLightSpaceFindView(views, params.viewCount, index, origin, centerView);
+                b8 soft = light.params2.y > 0.0f;
+                if(light.params.y < s_SceneLightTypeDirectionalMax)
+                    soft = light.params2.x > 0.0f;
+                if(mapReady && soft)
+                    mapReady = NwbLightSpaceBlockerDistance(views, contextSlots, counts, events, depthTex, csgContext, csgOpaqueDepth, params.viewCount, params.csgFlags, params.instanceCount, index, origin, normal, positionError, light, centerView, blockerDistance);
+                result = VectorHalf(0.0h);
+                for(u32 sampleIndex = 0u; sampleIndex < sampleCount; ++sampleIndex){
+                    const f32x2u jitter = NwbLightSpaceSampleJitter(params.frameIndex, pixel, sampleIndex);
+                    VectorSingle direction = VectorSingle(0.0f);
+                    f32 minimum = 0.0f;
+                    f32 maximum = 0.0f;
+                    VectorHalf visibility = VectorHalf(1.0h);
+                    if(NwbShadowBuildLightRay(position, normal, light, jitter, direction, minimum, maximum)){
+                        if(!mapReady || !NwbLightSpaceEvaluate(views, contextSlots, counts, events, depthTex, csgContext, csgOpaqueDepth, params.viewCount, params.csgFlags, params.instanceCount, index, origin, normal, positionError, direction, blockerDistance, visibility)){
+#if NWB_LIGHT_SPACE_CSG_ENABLED && NWB_CSG_RAY_HARDWARE
+                            if(NwbCsgShadowHardwareCompose(params.csgFlags)){
+                                visibility = NwbCsgShadowRayVisibility(contextSlots, csgContext, params.csgFlags, params.instanceCount, origin, direction, minimum, maximum);
+                            }
+                            else
+#endif
+                            {
+                                requiresFallback = true;
+                                break;
+                            }
+                        }
+                    }
+                    result = result + visibility / cast<f16>(sampleCount);
+                }
+            }
+
+            const u32x3u outputPixel = u32x3u(pixel.x, pixel.y, cast<u32>(light.params.z));
+#if NWB_LIGHT_SPACE_CSG_ENABLED && NWB_CSG_RAY_HARDWARE
+            b8 compose = NwbCsgShadowHardwareCompose(params.csgFlags);
+#if NWB_LIGHT_SPACE_OCCLUDER == 1
+            compose = compose && (params.csgFlags & s_ShaderCsgShadowFlagNoOrdinaryTransparent) == 0u;
+#endif
+            if(compose){
+                const VectorSingle existing = VectorSingle(outputStorage[outputPixel]);
+                result = result * VectorHalf(cast<f16>(existing.x), cast<f16>(existing.y), cast<f16>(existing.z), 0.0h);
+            }
+#endif
+            f32 resolvedAlpha = 1.0f;
+            if(requiresFallback)
+                resolvedAlpha = 0.0f;
+            outputStorage[outputPixel] = f32x4(cast<f32>(result.x), cast<f32>(result.y), cast<f32>(result.z), resolvedAlpha);
+            if(requiresFallback)
+                anyRequiresFallback = true;
+        }
+    }
+
+    if(compactFallback){
+        GroupMemoryBarrierWithGroupSync();
+        const u32 maskIndex = groupIndex >> 5u;
+        const u32 bit = 1u << (groupIndex & 31u);
+        if(anyRequiresFallback)
+            InterlockedOr(g_NwbLightSpaceFallbackMasks[maskIndex], bit);
+        GroupMemoryBarrierWithGroupSync();
+        if(groupIndex == 0u){
+            const u32 localCount = CountSetBits(g_NwbLightSpaceFallbackMasks[0u]) + CountSetBits(g_NwbLightSpaceFallbackMasks[1u]);
+            g_NwbLightSpaceFallbackBase = 0u;
+            if(localCount != 0u){
+                const u32 baseIndex = fallbackArgs.atomicAdd(s_ShaderLightSpaceFallbackCountOffset / s_ShaderLightSpacePixelWordBytes, localCount);
+                g_NwbLightSpaceFallbackBase = baseIndex;
+                const u32 neededGroups = (baseIndex + localCount + s_ShaderLightSpaceFallbackGroupSize - 1u) / s_ShaderLightSpaceFallbackGroupSize;
+                fallbackArgs.atomicMax(0u, neededGroups);
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(anyRequiresFallback){
+            u32 prefix = CountSetBits(g_NwbLightSpaceFallbackMasks[maskIndex] & (bit - 1u));
+            if(maskIndex != 0u)
+                prefix += CountSetBits(g_NwbLightSpaceFallbackMasks[0u]);
+            const u32 listIndex = g_NwbLightSpaceFallbackBase + prefix;
+            const u32 packedPixel = (pixel.x & s_HalfBitsMask) | ((pixel.y & s_HalfBitsMask) << s_HalfBitCount);
+            fallbackList[listIndex] = packedPixel;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

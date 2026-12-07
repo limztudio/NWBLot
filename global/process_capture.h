@@ -56,8 +56,6 @@ namespace ProcessExecutionDetail{
 
 
 inline constexpr usize s_DefaultCaptureProcessOutputTimeoutMilliseconds = 3000u;
-inline constexpr u64 s_NanosecondsPerMillisecond = 1000000u;
-inline constexpr int s_ProcessPollSleepMilliseconds = 1;
 inline constexpr usize s_DefaultCaptureOutputMaxBytes = 8192u;
 inline constexpr usize s_CaptureReadBufferBytes = 256u;
 
@@ -75,85 +73,29 @@ inline void CloseFileDescriptor(int& fd)noexcept{
         return;
 }
 
-[[nodiscard]] inline Expected<u64, ErrorCondition> MonotonicMilliseconds()noexcept{
-    timespec time = {};
-    if(::clock_gettime(CLOCK_MONOTONIC, &time) != 0)
-        return MakeUnexpected(static_cast<ErrorCondition>(errno));
-
-    const u64 fractionalMilliseconds = static_cast<u64>(time.tv_nsec / s_NanosecondsPerMillisecond);
-    if(static_cast<u64>(time.tv_sec) > (Limit<u64>::s_Max - fractionalMilliseconds) / s_MillisecondsInSecond)
-        return MakeUnexpected(ErrorCondition::value_too_large);
-    return static_cast<u64>(time.tv_sec) * s_MillisecondsInSecond + fractionalMilliseconds;
-}
-
-[[nodiscard]] inline Expected<b8, ErrorCondition> TimeoutExpired(const u64 deadlineMilliseconds)noexcept{
-    if(deadlineMilliseconds == 0u)
-        return false;
-    const auto now = MonotonicMilliseconds();
-    if(!now)
-        return MakeUnexpected(now.error());
-    return *now >= deadlineMilliseconds;
-}
-
-[[nodiscard]] inline Expected<int, ErrorCondition> RemainingTimeoutMilliseconds(const u64 deadlineMilliseconds)noexcept{
-    if(deadlineMilliseconds == 0u)
-        return -1;
-
-    const auto now = MonotonicMilliseconds();
-    if(!now)
-        return MakeUnexpected(now.error());
-    if(*now >= deadlineMilliseconds)
-        return 0;
-
-    const u64 remaining = deadlineMilliseconds - *now;
-    return remaining > static_cast<u64>(INT_MAX) ? INT_MAX : static_cast<int>(remaining);
-}
-
-inline void KillAndReapProcess(const pid_t childPid)noexcept{
-    if(childPid <= 0)
-        return;
-
-    const int killResult = ::kill(childPid, SIGKILL);
-    if(killResult != 0 && errno != ESRCH)
-        return;
-
-    int status = 0;
-    while(::waitpid(childPid, &status, 0) < 0 && errno == EINTR){
-    }
-}
-
 [[nodiscard]] inline Expected<void, ProcessCaptureFailure> WaitForProcessSuccess(const pid_t childPid, const u64 deadlineMilliseconds)noexcept{
-    int status = 0;
-    for(;;){
-        const pid_t waitedPid = ::waitpid(childPid, &status, WNOHANG);
-        if(waitedPid == childPid){
-            if(WIFEXITED(status)){
-                const i32 exitCode = WEXITSTATUS(status);
-                if(exitCode == 0)
-                    return {};
-                return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::ChildExitedUnsuccessfully, .exitCode = exitCode, });
-            }
-            return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::ChildTerminated, .terminationSignal = WIFSIGNALED(status) ? WTERMSIG(status) : 0, });
+    const ChildWaitResult waitResult = WaitForChildProcessUntilDeadline(childPid, deadlineMilliseconds);
+    switch(waitResult.outcome){
+    case ChildWaitOutcome::Exited:
+        if(WIFEXITED(waitResult.status)){
+            const i32 exitCode = WEXITSTATUS(waitResult.status);
+            if(exitCode == 0)
+                return {};
+            return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::ChildExitedUnsuccessfully, .exitCode = exitCode, });
         }
-        if(waitedPid < 0 && errno != EINTR)
-            return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::ChildWaitFailed, .nativeError = static_cast<ErrorCondition>(errno), });
-        const auto expired = TimeoutExpired(deadlineMilliseconds);
-        if(!expired){
-            const ErrorCondition error = expired.error();
-            KillAndReapProcess(childPid);
-            return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::ClockFailed, .nativeError = error, });
-        }
-        if(*expired){
-            KillAndReapProcess(childPid);
-            return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::TimedOut, .nativeError = ErrorCondition::timed_out, });
-        }
-
-        const int pollResult = ::poll(nullptr, 0, s_ProcessPollSleepMilliseconds);
-        if(pollResult < 0 && errno != EINTR){
-            const ErrorCondition error = static_cast<ErrorCondition>(errno);
-            KillAndReapProcess(childPid);
-            return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::PollFailed, .nativeError = error, });
-        }
+        return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::ChildTerminated, .terminationSignal = WIFSIGNALED(waitResult.status) ? WTERMSIG(waitResult.status) : 0, });
+    case ChildWaitOutcome::TimedOut:
+        KillAndReapProcess(childPid);
+        return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::TimedOut, .nativeError = waitResult.nativeError, });
+    case ChildWaitOutcome::ClockFailed:
+        KillAndReapProcess(childPid);
+        return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::ClockFailed, .nativeError = waitResult.nativeError, });
+    case ChildWaitOutcome::PollFailed:
+        KillAndReapProcess(childPid);
+        return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::PollFailed, .nativeError = waitResult.nativeError, });
+    case ChildWaitOutcome::WaitFailed:
+    default:
+        return MakeUnexpected(ProcessCaptureFailure{ .kind = ProcessCaptureFailureKind::ChildWaitFailed, .nativeError = waitResult.nativeError, });
     }
 }
 
@@ -179,7 +121,7 @@ inline void KillAndReapProcess(const pid_t childPid)noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-template<typename ArenaT, typename StringT>
+template<ArenaLike ArenaT, typename StringT>
 [[nodiscard]] inline Expected<void, ProcessCaptureFailure> CaptureProcessOutput(
     StringT& outOutput,
     ArenaT& arena,

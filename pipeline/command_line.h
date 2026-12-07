@@ -56,6 +56,14 @@ inline constexpr AStringView s_PipelineSlangDefineOption = "--slang-define";
 inline constexpr AStringView s_PipelineEmitSlangExternsOption = "--emit-slang-externs";
 inline constexpr AStringView s_PipelineEmitShaderListOption = "--emit-shader-list";
 inline constexpr AStringView s_PipelineNoEmitSlangOption = "--no-emit-slang";
+inline constexpr AStringView s_PipelineReservedShaderDefineOption = "--reserved-shader-define";
+inline constexpr AStringView s_PipelineMeshEmulationDefineOption = "--mesh-emulation-define";
+inline constexpr AStringView s_PipelineNamespacePreambleOption = "--namespace-preamble";
+inline constexpr AStringView s_PipelineSubsystemHeaderOption = "--subsystem-header";
+inline constexpr AStringView s_PipelineSubsystemFamilyOption = "--subsystem-family";
+inline constexpr AStringView s_PipelineSubsystemDescriptorOption = "--subsystem-descriptor";
+inline constexpr AStringView s_PipelineSubsystemLoadFnOption = "--subsystem-load-fn";
+inline constexpr AStringView s_PipelineSubsystemValidateFnOption = "--subsystem-validate-fn";
 inline constexpr AStringView s_PipelineCliHelpRequestName = "CallForHelp";
 
 struct PipelineOptions{
@@ -69,6 +77,14 @@ struct PipelineOptions{
     Core::Assets::AssetVector<Core::Assets::AssetString> slangHeaders;
     Core::Assets::AssetVector<Core::Assets::AssetString> slangIncludeDirectories;
     Core::Assets::AssetVector<Core::Assets::AssetString> slangDefines;
+    Core::Assets::AssetVector<Core::Assets::AssetString> reservedShaderDefines;
+    Core::Assets::AssetVector<Core::Assets::AssetString> namespacePreambles;
+    Core::Assets::AssetString meshEmulationDefine;
+    Core::Assets::AssetString subsystemHeader;
+    Core::Assets::AssetString subsystemFamily;
+    Core::Assets::AssetString subsystemDescriptor;
+    Core::Assets::AssetString subsystemLoadFn;
+    Core::Assets::AssetString subsystemValidateFn;
     Core::Assets::AssetString outputPath;
     Core::Assets::AssetString depfilePath;
     Core::Assets::AssetString customNamespace;
@@ -91,6 +107,14 @@ public:
         , slangHeaders(arena)
         , slangIncludeDirectories(arena)
         , slangDefines(arena)
+        , reservedShaderDefines(arena)
+        , namespacePreambles(arena)
+        , meshEmulationDefine(arena)
+        , subsystemHeader(arena)
+        , subsystemFamily(arena)
+        , subsystemDescriptor(arena)
+        , subsystemLoadFn(arena)
+        , subsystemValidateFn(arena)
         , outputPath(arena)
         , depfilePath(arena)
         , customNamespace(arena)
@@ -133,6 +157,14 @@ private:
     InteropVector<AInteropString> m_slangHeaders;
     InteropVector<AInteropString> m_slangIncludeDirectories;
     InteropVector<AInteropString> m_slangDefines;
+    InteropVector<AInteropString> m_reservedShaderDefines;
+    InteropVector<AInteropString> m_namespacePreambles;
+    AInteropString m_meshEmulationDefine;
+    AInteropString m_subsystemHeader;
+    AInteropString m_subsystemFamily;
+    AInteropString m_subsystemDescriptor;
+    AInteropString m_subsystemLoadFn;
+    AInteropString m_subsystemValidateFn;
     AInteropString m_inputList;
     AInteropString m_outputPath;
     AInteropString m_depfilePath;

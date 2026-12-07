@@ -50,7 +50,7 @@ b8 BinaryExpressionChecker::applyInterfaceRefRebind(
     return true;
 }
 
-b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
+b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
     b8 ok = true;
 
     const b8 isAssign = OperatorSemantics::IsCompoundOrSimpleAssignment(expr.op);
@@ -87,7 +87,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
         }
     }
     const FieldDecl* lhsThisField = nullptr;
-    const ScopedVarInfo* lhsLocal = nullptr;
+    ScopedVarInfo* lhsLocal = nullptr;
     const TypeRef* lhsMemberOrIndexTypeRef = nullptr;
     auto isRebindableRef = [&](const ParamPassingMode::Enum refMode, const MStringView baseTypeName, const b8 allowMutRebind)noexcept -> b8{
         return refMode != ParamPassingMode::None && (
@@ -113,7 +113,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
             }
         }
         else if(expr.lhs->kind == ExprKind::Identifier){
-            lhsLocal = m_checker.FindScopedVar(scope, expr.lhs->text);
+            lhsLocal = m_checker.FindMutableScopedVar(scope, expr.lhs->text);
             if(lhsLocal && lhsLocal->type && !lhsLocal->isParam){
                 const MStringView baseLocalTypeName = m_checker.m_symbols.resolveBaseTypeName(lhsLocal->type->name);
                 const ParamPassingMode::Enum localRefMode = (lhsLocal->mode != ParamPassingMode::None) ? lhsLocal->mode : m_checker.m_symbols.resolveRefMode(lhsLocal->type);
@@ -159,11 +159,14 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
                 ok = false;
             }
         }
-        LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(lhsThisField->type, expr.rhs);
+        if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(lhsThisField->type, expr.rhs, errors))
+            ok = false;
     }
     else if(lhsLocal && lhsLocal->type){
         const MStringView baseLocalTypeName = m_checker.m_symbols.resolveBaseTypeName(lhsLocal->type->name);
         const ParamPassingMode::Enum resolvedLocalRefMode = (lhsLocal->mode != ParamPassingMode::None) ? lhsLocal->mode : m_checker.m_symbols.resolveRefMode(lhsLocal->type);
+        if(m_checker.m_symbols.isMutableGenericBorrowView(lhsLocal->type))
+            rhsNeedsMut = true;
         if(expr.lhs->derefNotNull && !lhsLocal->isParam && isRebindableRef(resolvedLocalRefMode, baseLocalTypeName, false)){
             const ParamPassingMode::Enum rebindMode = (resolvedLocalRefMode == ParamPassingMode::Mut)
                 ? ParamPassingMode::Mut
@@ -182,11 +185,12 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
                 ok = false;
             }
         }
-        LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(lhsLocal->type, expr.rhs);
+        if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(lhsLocal->type, expr.rhs, errors))
+            ok = false;
         if(expr.rhs){
             const TypeRef* const assignedType = m_checker.m_symbols.unwrapTypeAlias(lhsLocal->type);
             const b8 tracksCallable = lhsLocal->lambdaExpr || lhsLocal->callableFunction || (assignedType && assignedType->isFuncType);
-            ScopedVarInfo* mutableLocal = const_cast<ScopedVarInfo*>(lhsLocal);
+            ScopedVarInfo* mutableLocal = lhsLocal;
             if(expr.rhs->kind == ExprKind::Lambda){
                 mutableLocal->lambdaExpr = expr.rhs;
                 mutableLocal->callableFunction = nullptr;
@@ -213,7 +217,8 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
         }
     }
     else if(lhsMemberOrIndexTypeRef){
-        LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(const_cast<TypeRef*>(lhsMemberOrIndexTypeRef), expr.rhs);
+        if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(lhsMemberOrIndexTypeRef, expr.rhs, errors))
+            ok = false;
         const ParamPassingMode::Enum lhsRefMode = m_checker.m_symbols.resolveRefMode(lhsMemberOrIndexTypeRef);
         const MStringView baseLhsTypeName = m_checker.m_symbols.resolveBaseTypeName(lhsMemberOrIndexTypeRef->name);
         if(expr.lhs->derefNotNull && isRebindableRef(lhsRefMode, baseLhsTypeName, false)){
@@ -241,7 +246,7 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
         if(!m_checker.checkExpr(ownerClass, scope, rhsNeedsMut, method, *expr.rhs, errors))
             ok = false;
         m_checker.m_inClassArenaContext = savedClassArenaCtx;
-        if(expr.op == TokenType::Equal && expr.lhs && expr.lhs->kind == ExprKind::ThisMember && LambdaCaptureAnalyzer(scope, m_checker.m_symbols).isEscapingMutCaptureLambda(expr.rhs)){
+        if(expr.op == TokenType::Equal && expr.lhs && expr.lhs->kind == ExprKind::ThisMember && LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).isEscapingMutCaptureLambda(expr.rhs)){
             m_checker.reportError(errors, expr.span, "cannot store lambda with 'mut' capture into 'this.member'; mutable reference captures cannot escape their enclosing scope");
             ok = false;
         }
@@ -343,8 +348,8 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
                 if(BorrowLifetimeAnalyzer(m_checker).borrowsLocalStringOwner(ownerClass, &method, *expr.rhs, scope, &borrowedOwnerName, &borrowedOwnerIdx)){
                     const Expr* rootLhs = TypeChecker::UnwrapMemberOrIndexRoot(expr.lhs);
                     usize rootLocalIdx = 0u;
-                    const ScopedVarInfo* rootLocal = (rootLhs && rootLhs->kind == ExprKind::Identifier)
-                        ? TypeChecker::FindScopedVar(scope, rootLhs->text, &rootLocalIdx)
+                    ScopedVarInfo* rootLocal = (rootLhs && rootLhs->kind == ExprKind::Identifier)
+                        ? TypeChecker::FindMutableScopedVar(scope, rootLhs->text, &rootLocalIdx)
                         : nullptr;
                     if(!rootLocal || rootLocal->isParam || rootLocal->mode != ParamPassingMode::None || m_checker.m_symbols.resolveRefMode(rootLocal->type) != ParamPassingMode::None){
                         m_checker.reportError(errors, expr.span, "cannot store 'StringView' borrowing a stack-local string into an escaping target");
@@ -355,9 +360,8 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
                         ok = false;
                     }
                     else{
-                        ScopedVarInfo* mutableRoot = const_cast<ScopedVarInfo*>(rootLocal);
-                        mutableRoot->borrowsLocalStringOwner = true;
-                        mutableRoot->borrowedLocalOwnerName = borrowedOwnerName;
+                        rootLocal->borrowsLocalStringOwner = true;
+                        rootLocal->borrowedLocalOwnerName = borrowedOwnerName;
                     }
                 }
             }
@@ -365,13 +369,13 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
         if(expr.op == TokenType::Equal && m_checker.wrappedReferenceType(m_checker.inferExprTypeRef(ownerClass, &method, *expr.lhs, scope))){
             if(const auto* source = BorrowLifetimeAnalyzer(m_checker).localReferenceOwner(ownerClass, method, *expr.rhs, scope)){
                 const Expr* root = TypeChecker::UnwrapMemberOrIndexRoot(expr.lhs);
-                const ScopedVarInfo* target = root && root->kind == ExprKind::Identifier ? TypeChecker::FindScopedVar(scope, root->text) : nullptr;
+                ScopedVarInfo* target = root && root->kind == ExprKind::Identifier ? TypeChecker::FindMutableScopedVar(scope, root->text) : nullptr;
                 if(!target || target->isParam || target->mode != ParamPassingMode::None || target < source){
                     m_checker.reportError(errors, expr.span, "cannot assign a stored reference into a longer-lived target");
                     ok = false;
                 }
                 else
-                    const_cast<ScopedVarInfo*>(target)->referenceOwnerName = source->name;
+                    target->referenceOwnerName = source->name;
             }
         }
     }

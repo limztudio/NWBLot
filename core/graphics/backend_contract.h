@@ -70,7 +70,6 @@ concept DeviceApi = requires(
     const SamplerDesc& samplerDesc,
     const VertexAttributeDesc* vertexAttributeDescs,
     Shader* shader,
-    EventQuery& eventQuery,
     TimerQuery& timerQuery,
     const FramebufferDesc& framebufferDesc,
     const GraphicsPipelineDesc& graphicsPipelineDesc,
@@ -113,10 +112,6 @@ concept DeviceApi = requires(
     { device.createSampler(samplerDesc) }->SameAs<Expected<SamplerHandle>>;
     { device.createInputLayout(vertexAttributeDescs, u32{}, shader) }->SameAs<Expected<InputLayoutHandle>>;
 
-    { device.createEventQuery() }->SameAs<Expected<EventQueryHandle>>;
-    { device.setEventQuery(eventQuery, CommandQueue::Graphics) }->SameAs<b8>;
-    { device.pollEventQuery(eventQuery) }->SameAs<Expected<b8>>;
-    { device.waitEventQuery(eventQuery) }->SameAs<b8>;
     { device.createTimerQuery() }->SameAs<Expected<TimerQueryHandle>>;
     { device.pollTimerQuery(timerQuery) }->SameAs<Expected<b8>>;
     { device.getTimerQueryResult(timerQuery) }->SameAs<Expected<TimerQueryResult>>;
@@ -138,10 +133,8 @@ concept DeviceApi = requires(
     { device.bindAccelStructMemory(*accelStruct, heap, u64{}) }->SameAs<b8>;
 
     { device.createCommandList(commandListParams) }->SameAs<Expected<CommandListHandle>>;
-    { device.executeCommandLists(commandLists, usize{}, CommandQueue::Graphics, submissionDesc) }->SameAs<Expected<QueueSubmissionReceipt>>;
     { device.executeCommandLists(commandLists, usize{}, GpuPhysicalQueueId{}, submissionDesc) }->SameAs<Expected<QueueSubmissionReceipt>>;
     { device.getDeviceGeneration() }->SameAs<u16>;
-    { device.getPhysicalQueueIndex(CommandQueue::Graphics) }->SameAs<u16>;
     { device.getPrimaryPhysicalQueue(CommandQueue::Graphics) }->SameAs<GpuPhysicalQueueId>;
     { device.getPhysicalQueueTopology() }->SameAs<GpuPhysicalQueueTopology>;
     { device.getPhysicalQueueInfo(GpuPhysicalQueueId{}) }->SameAs<const GpuPhysicalQueueInfo*>;
@@ -161,8 +154,6 @@ concept DeviceApi = requires(
     { device.queryFormatSupport(Format::RGBA8_UNORM) }->SameAs<FormatSupport::Mask>;
     { device.queryCoopVecFeatures() }->SameAs<Expected<CooperativeVectorDeviceFeatures>>;
     { device.getCoopVecMatrixSize(CooperativeVectorDataType::Float16, CooperativeVectorMatrixLayout::RowMajor, i32{}, i32{}) }->SameAs<Expected<usize>>;
-    { device.getNativeQueue(ObjectType{}, CommandQueue::Graphics) }->SameAs<Object>;
-    { device.getNativeQueue(ObjectType{}, GpuPhysicalQueueId{}) }->SameAs<Object>;
     { device.isGpuCrashDiagnosticsEnabled() }->SameAs<b8>;
     { device.getGpuCrashTracker() }->SameAs<GpuCrashTracker&>;
 };
@@ -283,12 +274,8 @@ concept CommandListApi = requires(
     commandList.setTextureState(&texture, subresources, ResourceStates::ShaderResource);
     commandList.setBufferState(&buffer, ResourceStates::ShaderResource);
     commandList.setAccelStructState(accelStruct, ResourceStates::AccelStructRead);
-    commandList.releaseTextureOwnership(&texture, subresources, CommandQueue::Compute);
-    commandList.releaseBufferOwnership(&buffer, CommandQueue::Compute);
     commandList.releaseTextureOwnership(&texture, subresources, GpuPhysicalQueueId{});
     commandList.releaseBufferOwnership(&buffer, GpuPhysicalQueueId{});
-    commandList.releaseTextureOwnership(&texture, subresources, CommandQueue::Transfer);
-    commandList.releaseBufferOwnership(&buffer, CommandQueue::Transfer);
     commandList.setPermanentTextureState(&texture, ResourceStates::ShaderResource);
     commandList.setPermanentBufferState(&buffer, ResourceStates::ShaderResource);
     commandList.commitBarriers();

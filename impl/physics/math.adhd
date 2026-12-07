@@ -395,6 +395,12 @@ class BvhSpillStack<T, const usize FixedCap> : NoCopy{
         outItem = this.m_fixed[this.m_fixedCount];
         return true;
     }
+
+    public void clear(){
+        this.m_overflow.clear();
+        this.m_fixedCount = 0u;
+        this.m_useOverflow = false;
+    }
 }
 
 class BvhMetricSpillStack<const usize FixedCap> : NoCopy{
@@ -442,6 +448,10 @@ class BvhMetricSpillStack<const usize FixedCap> : NoCopy{
         outNodeIdx = entry.nodeIdx;
         outMetric = entry.metric;
         return true;
+    }
+
+    public void clear(){
+        this.m_stack.clear();
     }
 }
 
@@ -689,7 +699,7 @@ f32 ComputeAnisotropicFrictionScaleAlongDir(
     in VectorSingle surfNormal,
     in VectorSingle tangentDir
 ){
-    if(mat.anisotropicFriction.w == 0.0f || !IsFinite(VectorSingle(mat.anisotropicFriction).xyz) || !IsFinite(VectorSingle(mat.frictionDirection).xyz))
+    if(!mat.hasAnisotropicFriction || !IsFinite(VectorSingle(mat.anisotropicFriction).xyz) || !IsFinite(VectorSingle(mat.frictionDirection).xyz))
         return 1.0f;
     const VectorSingle tDir = SafeNormalizeVec3(tangentDir - surfNormal * Vector3Dot(tangentDir, surfNormal).x, VectorSingle(0.0f));
     if(Vector3LengthSq(tDir).x <= 1.0e-10f)

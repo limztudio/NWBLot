@@ -1,0 +1,31 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "light_space_resources.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots.adhd"
+#include "impl/ecs_render/scene/buffer.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+DeferredBindlessResourceSlots NwbLightSpaceDeferredResources(in GpuConstant<DeferredBindlessResourceSlots> deferredResources){
+    return deferredResources.loadUniform();
+}
+
+NwbRayTraceMaterialContextSlots NwbLightSpaceMaterialContextSlots(in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots){
+    return materialContextSlots.loadUniform();
+}
+
+u32 NwbLightSpaceSceneLightCount(in DeferredBindlessResourceSlots deferredResources){
+    return NwbSceneLightCount(deferredResources.sceneShading);
+}
+
+GpuBuffer<NwbSceneLight> NwbLightSpaceSceneLights(in DeferredBindlessResourceSlots deferredResources){
+    return deferredResources.lightList;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

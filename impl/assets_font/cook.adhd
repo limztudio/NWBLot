@@ -50,10 +50,11 @@ Expected<FontCookEntry> ParseFontCookMetadataValue(in Name virtualPath, in Path 
 }
 
 b8 SerializeFontAssetPayload(in Font font, mut Vector<u8> outBinary){
-    if(!font.validatePayload())
+    if(!font.validatePayload()){
+        outBinary.clear();
         return false;
-    FontBinaryCodec().serialize(font.faceIndex(), font.fontBytes(), outBinary);
-    return true;
+    }
+    return FontBinaryCodec().serialize(font.faceIndex(), font.fontBytes(), outBinary);
 }
 
 Expected<Font> BuildFontAssetFromPayload(in Name virtualPath, in Vector<u8> fontBytes, in u32 faceIndex){

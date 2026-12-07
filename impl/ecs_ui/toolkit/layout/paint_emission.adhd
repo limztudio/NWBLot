@@ -92,7 +92,7 @@ PaintClipEntry ComputeIntersectedPaintClipEntry(in PaintClipEntry parent, in Rec
         next.right = outEnd.x;
         next.bottom = outEnd.y;
     }
-    next.clipMaskOffset = parent.clipMaskOffset;
+    next.clipMaskIndex = parent.clipMaskIndex;
     next.blendMode = parent.blendMode;
     return next;
 }
@@ -209,7 +209,7 @@ usize AppendPaintCommand(
     in u32 sdfPageIndex,
     in u32 sdfChannel,
     in u32 textureImageIndex,
-    in u32 effectOffset,
+    in u32 effectIndex,
     mut Vector<DrawCommand> commands,
     mut b8 inOutCommandsOrdered,
     mut b8 inOutCommandsStrictlyDescending
@@ -235,8 +235,8 @@ usize AppendPaintCommand(
             && previous.layer == layer
             && previous.zOrder == 0u
             && sameMaterial
-            && previous.effectOffset == effectOffset
-            && previous.clipMaskOffset == clipEntry.clipMaskOffset
+            && previous.effectIndex == effectIndex
+            && previous.clipMaskIndex == clipEntry.clipMaskIndex
             && previous.blendMode == clipEntry.blendMode
             && EqualUiRect(previous.clip, clipEntry.rect)
         ){
@@ -259,8 +259,8 @@ usize AppendPaintCommand(
     command.sdfChannel = sdfChannel;
     command.layer = layer;
     command.textureImageIndex = textureImageIndex;
-    command.effectOffset = effectOffset;
-    command.clipMaskOffset = clipEntry.clipMaskOffset;
+    command.effectIndex = effectIndex;
+    command.clipMaskIndex = clipEntry.clipMaskIndex;
     command.blendMode = clipEntry.blendMode;
     const usize pushedIndex = commands.size();
     commands.push_back(command);
@@ -279,7 +279,7 @@ void EmitPaintQuadValidated(
     in u32 sdfPageIndex,
     in u32 sdfChannel,
     in u32 textureImageIndex,
-    in u32 effectOffset,
+    in u32 effectIndex,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -351,7 +351,7 @@ void EmitPaintQuadValidated(
     indices.push_back(vertexBase + 3u);
     AppendPaintCommand(
         clipEntry, firstIndex, s_PaintQuadIndexCount, layer, material,
-        glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, effectOffset,
+        glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, effectIndex,
         commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
     );
 }
@@ -2471,7 +2471,7 @@ void EmitPaintTransformedQuad(
     in u32 sdfPageIndex,
     in u32 sdfChannel,
     in u32 textureImageIndex,
-    in u32 effectOffset,
+    in u32 effectIndex,
     mut Vector<Vertex> vertices,
     mut Vector<u32> indices,
     mut Vector<DrawCommand> commands,
@@ -2521,7 +2521,7 @@ void EmitPaintTransformedQuad(
 
     AppendPaintCommand(
         clipEntry, firstIndex, s_PaintQuadIndexCount, layer, material,
-        glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, effectOffset,
+        glyphPageIndex, sdfPageIndex, sdfChannel, textureImageIndex, effectIndex,
         commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
     );
 }
@@ -2563,13 +2563,12 @@ void EmitPaintFilledConvexPolygon(
         minXY = Min(minXY, pv);
         maxXY = Max(maxXY, pv);
         signedArea2 += cast<f64>(p0.x) * cast<f64>(p1.y) - cast<f64>(p1.x) * cast<f64>(p0.y);
-        const f32 dx = p1.x - p0.x;
-        const f32 dy = p1.y - p0.y;
-        if(dx * dx + dy * dy <= 1.0e-8f)
+        const VectorSingle edgeDelta = VectorSingle(p1.x, p1.y, 0.0f, 0.0f) - pv;
+        if(LengthSq(edgeDelta.xy) <= 1.0e-8f)
             allValidEdges = false;
     }
 
-    if(Abs(signedArea2) <= 1.0e-5)
+    if(VectorDoubleAbs(VectorDouble(signedArea2, 0.0, 0.0, 0.0)).x <= 1.0e-5)
         return;
 
     f32 clampedAa = aaWidth;

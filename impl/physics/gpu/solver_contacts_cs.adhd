@@ -11,18 +11,22 @@
 [gpu_pipeline, shader_name("impl/physics/gpu/solver_contacts_cs"), shader_opt("maximal"), shader_define("NWB_PHYSICS_ENABLE_BLOCK_SOLVER", "0", "1")]
 class SolverContactsPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsPushConstants push){
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsContactSolverPush push){
         u32 itemCount = push.itemCount;
         u32 itemOffset = push.itemOffset;
-        const u32 mode = push.modeOrSecondaryCount;
+        const u32 mode = push.mode;
         const u32 flags = push.flags;
-        const u32 bodySimSlot = push.slots0.x;
-        const u32 bodyStateSlot = push.slots0.y;
-        const u32 constraintSlot = push.slots0.w;
+        const u32 bodySimSlot = push.bodySimSlot;
+        const u32 bodyStateSlot = push.bodyStateSlot;
+        const u32 constraintSlot = push.constraintSlot;
+        const u32 impulseOutSlot = push.impulseOutSlot;
+        const u32 totalImpSlot = push.totalImpulseSlot;
+        const u32 auxSlot = push.contactAuxSlot;
+        const f32 restThresh = push.restitutionThreshold;
         const f32 invH = push.invDeltaTime;
 
         if((flags & s_GpuSolverFlagFusedColors) != 0u){
-            const u32 sliceMetaSlot = push.slots1.w;
+            const u32 sliceMetaSlot = push.sliceMetaSlot;
             const u32 startColor = g_NwbPhysicsUintBuffers[sliceMetaSlot][s_ShaderPhysicsGraphColorCount * 2u + 2u];
             const u32 localTid = groupThreadID.x;
             const u32 parallelFlags = flags & ~s_GpuSolverFlagSerialLoop;
@@ -32,21 +36,21 @@ class SolverContactsPipeline{
                 if(cCnt == 0u)
                     continue;
                 for(u32 k = localTid; k < cCnt; k += s_GpuWorkgroupSize)
-                    NwbPhysicsSolveSingleContact(cOff + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, invH, parallelFlags, true, push);
+                    NwbPhysicsSolveSingleContact(cOff + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, impulseOutSlot, totalImpSlot, auxSlot, restThresh, invH, parallelFlags, true);
                 DeviceMemoryBarrierWithGroupSync();
             }
             const u32 ovOff = g_NwbPhysicsUintBuffers[sliceMetaSlot][s_ShaderPhysicsOverflowColorIndex * 2u + 0u];
             const u32 ovCnt = g_NwbPhysicsUintBuffers[sliceMetaSlot][s_ShaderPhysicsOverflowColorIndex * 2u + 1u];
             if(ovCnt > 0u && localTid == 0u){
                 for(u32 k = 0u; k < ovCnt; ++k)
-                    NwbPhysicsSolveSingleContact(ovOff + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, invH, flags | s_GpuSolverFlagSerialLoop, true, push);
+                    NwbPhysicsSolveSingleContact(ovOff + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, impulseOutSlot, totalImpSlot, auxSlot, restThresh, invH, flags | s_GpuSolverFlagSerialLoop, true);
             }
             return;
         }
 
         if((flags & s_GpuSolverFlagIndirectSlice) != 0u){
-            const u32 sliceMetaSlot = push.slots1.w;
-            const u32 colorIdx = push.itemOffset;
+            const u32 sliceMetaSlot = push.sliceMetaSlot;
+            const u32 colorIdx = push.colorSliceIndex;
             itemOffset = g_NwbPhysicsUintBuffers[sliceMetaSlot][colorIdx * 2u + 0u];
             itemCount = g_NwbPhysicsUintBuffers[sliceMetaSlot][colorIdx * 2u + 1u];
             if(itemCount == 0u)
@@ -69,7 +73,7 @@ class SolverContactsPipeline{
             endIdx = itemCount;
         }
         for(u32 k = startIdx; k < endIdx; ++k)
-            NwbPhysicsSolveSingleContact(itemOffset + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, invH, flags, true, push);
+            NwbPhysicsSolveSingleContact(itemOffset + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, impulseOutSlot, totalImpSlot, auxSlot, restThresh, invH, flags, true);
     }
 }
 

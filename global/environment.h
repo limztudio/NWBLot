@@ -25,7 +25,7 @@ namespace EnvironmentDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-template<typename ArenaT, typename OnPresent, typename OnMissing>
+template<ArenaLike ArenaT, typename OnPresent, typename OnMissing>
 [[nodiscard]] inline auto VisitEnvironmentVariable(
     ArenaT& arena,
     const AStringView name,
@@ -77,7 +77,7 @@ template<typename ArenaT>
     );
 }
 
-template<typename ArenaT, typename Predicate>
+template<ArenaLike ArenaT, typename Predicate>
 [[nodiscard]] inline Expected<b8, ErrorCode> EvaluateEnvironmentVariable(ArenaT& arena, const AStringView name, Predicate predicate){
     return EnvironmentDetail::VisitEnvironmentVariable(
         arena,
@@ -89,12 +89,12 @@ template<typename ArenaT, typename Predicate>
     );
 }
 
-template<typename ArenaT>
+template<ArenaLike ArenaT>
 [[nodiscard]] inline Expected<b8, ErrorCode> EnvironmentVariableEquals(ArenaT& arena, const AStringView name, const AStringView expectedValue){
     return EvaluateEnvironmentVariable(arena, name, [expectedValue](const AStringView value){ return value == expectedValue; });
 }
 
-template<typename ArenaT>
+template<ArenaLike ArenaT>
 [[nodiscard]] inline Expected<b8, ErrorCode> HasEnvironmentValue(ArenaT& arena, const AStringView name){
     return EvaluateEnvironmentVariable(arena, name, [](const AStringView value){ return !value.empty(); });
 }

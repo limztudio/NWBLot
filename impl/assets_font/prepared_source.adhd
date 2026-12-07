@@ -109,7 +109,10 @@ Expected<b8, StringView> WritePreparedFontSource(in BinaryByteView sfnt, in u32 
     const Expected<u64, StringView> expectedBytes = codec.validateSerializeInputs(sfnt.size(), sfnt.hasData(), faceIndex, groups);
     if(!expectedBytes.has_value())
         return MakeUnexpected(expectedBytes.error());
-    codec.appendSourceBinary(sfnt.span(), faceIndex, groups, expectedBytes.value(), outBinary);
+    if(!codec.appendSourceBinary(sfnt.span(), faceIndex, groups, expectedBytes.value(), outBinary)){
+        outBinary.clear();
+        return MakeUnexpected(s_PreparedFontInvalidSerializeInputReason);
+    }
     return true;
 }
 

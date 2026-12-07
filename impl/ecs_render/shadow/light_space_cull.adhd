@@ -1,0 +1,100 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "light_space_scene.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_LightSpaceCullPlaneLeft = 1u;
+const u32 s_LightSpaceCullPlaneRight = 2u;
+const u32 s_LightSpaceCullPlaneBottom = 4u;
+const u32 s_LightSpaceCullPlaneTop = 8u;
+const u32 s_LightSpaceCullPlaneNear = 16u;
+const u32 s_LightSpaceCullPlaneFar = 32u;
+const u32 s_LightSpaceCullAllPlanes = 0x3fu;
+const f32 s_LightSpaceCullRoundoffEpsilons = 32.0f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbLightSpaceBoundsOutside(in NwbRayTraceMaterialContextSlots contextSlots, in LightSpaceViewGpu view, in u32 instanceIndex, in VectorSingle minimum, in VectorSingle maximum){
+    if(view.depthRange.w == 0.0f)
+        return false;
+
+    const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
+    const NwbMeshInstanceData transform = NwbHeapMeshInstances(contextSlots.meshInstances)[material.meshInstanceIndex];
+    const VectorSingle min3 = VectorSingle(minimum.xyz, 0.0f);
+    const VectorSingle max3 = VectorSingle(maximum.xyz, 0.0f);
+    const VectorSingle scale3 = VectorSingle(transform.scale, 0.0f);
+    const VectorSingle rotation = VectorSingle(transform.rotation);
+    const VectorSingle translation3 = VectorSingle(transform.translation, 0.0f);
+    if(!IsFinite(min3) || !IsFinite(max3) || Any(min3.xyz > max3.xyz) || !IsFinite(scale3) || !IsFinite(rotation) || !IsFinite(translation3))
+        return false;
+
+    [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
+        const u32 minBits = AsUInt(min3[axis]) & s_FloatMagnitudeBitsMask;
+        const u32 maxBits = AsUInt(max3[axis]) & s_FloatMagnitudeBitsMask;
+        if((minBits != 0u && minBits < s_FloatMinNormalBits) || (maxBits != 0u && maxBits < s_FloatMinNormalBits))
+            return false;
+    }
+
+    u32 outside = s_LightSpaceCullAllPlanes;
+    const f32 roundoff = s_LightSpaceCullRoundoffEpsilons * s_FloatEpsilon;
+    const VectorSingle q = Abs(VectorSingle(rotation.xyz, 0.0f));
+    const f32 absRotW = Abs(rotation.w);
+    const VectorSingle absTrans = Abs(translation3);
+    for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
+        const VectorSingle local = NwbLightSpaceAabbCorner(min3, max3, corner);
+        const VectorSingle scaled = local * scale3;
+        const VectorSingle world = NwbRotateVectorByQuaternion(scaled, rotation) + translation3;
+        const VectorSingle magnitude = Abs(scaled);
+        const VectorSingle twiceCross = 2.0f * (
+            VectorSingle(q.yzx, 0.0f) * VectorSingle(magnitude.zxy, 0.0f)
+            + VectorSingle(q.zxy, 0.0f) * VectorSingle(magnitude.yzx, 0.0f)
+        );
+        const VectorSingle worldError = roundoff * (
+            magnitude
+            + absRotW * twiceCross
+            + VectorSingle(q.yzx, 0.0f) * VectorSingle(twiceCross.zxy, 0.0f)
+            + VectorSingle(q.zxy, 0.0f) * VectorSingle(twiceCross.yzx, 0.0f)
+            + absTrans
+        ) + VectorSingle(s_FloatMinNormal, s_FloatMinNormal, s_FloatMinNormal, 0.0f);
+        const VectorSingle clip = NwbLightSpaceProject(view, world);
+        const VectorSingle absWorld4 = Abs(VectorSingle(world.xyz, 1.0f));
+        Array<f32, s_ShaderLightSpaceViewRowCount> errorRows;
+        for(u32 row = 0u; row < s_ShaderLightSpaceViewRowCount; ++row){
+            const VectorSingle clipRow = VectorSingle(view.worldToClipRows[row]);
+            errorRows[row] = Dot(Abs(VectorSingle(clipRow.xyz, 0.0f)).xyz, worldError.xyz)
+                + roundoff * Dot(Abs(clipRow), absWorld4);
+        }
+        const VectorSingle error = VectorSingle(errorRows[0u], errorRows[1u], errorRows[2u], errorRows[3u]);
+        if(!IsFinite(clip) || !IsFinite(error))
+            return false;
+
+        u32 mask = 0u;
+        if(clip.x + clip.w < -(error.x + error.w))
+            mask |= s_LightSpaceCullPlaneLeft;
+        if(clip.w - clip.x < -(error.w + error.x))
+            mask |= s_LightSpaceCullPlaneRight;
+        if(clip.y + clip.w < -(error.y + error.w))
+            mask |= s_LightSpaceCullPlaneBottom;
+        if(clip.w - clip.y < -(error.w + error.y))
+            mask |= s_LightSpaceCullPlaneTop;
+        if(clip.z < -error.z)
+            mask |= s_LightSpaceCullPlaneNear;
+        if(clip.w - clip.z < -(error.w + error.z))
+            mask |= s_LightSpaceCullPlaneFar;
+        outside &= mask;
+        if(outside == 0u)
+            return false;
+    }
+    return outside != 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -314,16 +314,15 @@ static b8 TransferVolumeBytes(const AStringView volumeName, const AStringView op
 template<typename HandleVector>
 static void CloseNativeHandleVector(HandleVector& nativeHandles)noexcept{
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
-    const usize invalidValue = reinterpret_cast<usize>(INVALID_HANDLE_VALUE);
-    for(const usize raw : nativeHandles){
-        if(raw != invalidValue && raw != 0u)
-            CloseHandle(reinterpret_cast<HANDLE>(raw));
+    for(const SegmentTransferCache::NativeSegmentHandle raw : nativeHandles){
+        const HANDLE handle = static_cast<HANDLE>(raw);
+        if(handle != INVALID_HANDLE_VALUE && handle != nullptr)
+            CloseHandle(handle);
     }
 #else
-    const usize invalidValue = static_cast<usize>(~0u);
-    for(const usize raw : nativeHandles){
-        if(raw != invalidValue)
-            ::close(static_cast<int>(raw));
+    for(const SegmentTransferCache::NativeSegmentHandle fd : nativeHandles){
+        if(fd >= 0)
+            ::close(fd);
     }
 #endif
     nativeHandles.clear();
@@ -339,18 +338,17 @@ template<typename HandleVector>
     const usize segmentIndex,
     const AStringView openOperation
 ){
-    const usize invalidValue = reinterpret_cast<usize>(INVALID_HANDLE_VALUE);
     if(segmentIndex >= nativeHandles.size())
-        nativeHandles.resize(segmentIndex + 1u, invalidValue);
-    if(nativeHandles[segmentIndex] != invalidValue)
-        return reinterpret_cast<HANDLE>(nativeHandles[segmentIndex]);
+        nativeHandles.resize(segmentIndex + 1u, INVALID_HANDLE_VALUE);
+    if(nativeHandles[segmentIndex] != INVALID_HANDLE_VALUE)
+        return static_cast<HANDLE>(nativeHandles[segmentIndex]);
 
     const HANDLE opened = OpenSegmentNativeHandle(segmentPath, writable);
     if(opened == INVALID_HANDLE_VALUE){
         LogFailureWithFsError(volumeName, openOperation, segmentPath, LastSystemError());
         return nullptr;
     }
-    nativeHandles[segmentIndex] = reinterpret_cast<usize>(opened);
+    nativeHandles[segmentIndex] = opened;
     return opened;
 }
 #else
@@ -363,18 +361,17 @@ template<typename HandleVector>
     const usize segmentIndex,
     const AStringView openOperation
 ){
-    const usize invalidValue = static_cast<usize>(~0u);
     if(segmentIndex >= nativeHandles.size())
-        nativeHandles.resize(segmentIndex + 1u, invalidValue);
-    if(nativeHandles[segmentIndex] != invalidValue)
-        return static_cast<int>(nativeHandles[segmentIndex]);
+        nativeHandles.resize(segmentIndex + 1u, -1);
+    if(nativeHandles[segmentIndex] >= 0)
+        return nativeHandles[segmentIndex];
 
     const int opened = OpenSegmentPosixFd(segmentPath, writable);
     if(opened < 0){
         LogFailureWithPath(volumeName, openOperation, segmentPath, LastErrnoMessage());
         return -1;
     }
-    nativeHandles[segmentIndex] = static_cast<usize>(opened);
+    nativeHandles[segmentIndex] = opened;
     return opened;
 }
 #endif

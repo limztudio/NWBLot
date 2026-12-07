@@ -102,13 +102,22 @@ const StateTracker::BufferRangeStates* StateTracker::findBufferRangesCached(Buff
     const auto found = m_bufferStates.find(MakeNotNull(&buffer));
     if(found == m_bufferStates.end())
         return nullptr;
-    BufferRangeStates* const ranges = const_cast<BufferRangeStates*>(&found.value());
-    recordRecentBufferRanges(buffer, *ranges);
-    return ranges;
+    return &found.value();
 }
 
 StateTracker::BufferRangeStates* StateTracker::findBufferRangesCachedMutable(Buffer& buffer)noexcept{
-    return const_cast<BufferRangeStates*>(findBufferRangesCached(buffer));
+    for(const RecentBufferCacheEntry& entry : m_recentBufferCache){
+        if(entry.key == &buffer)
+            return entry.ranges;
+    }
+    if(m_bufferStates.empty())
+        return nullptr;
+    const auto found = m_bufferStates.find(MakeNotNull(&buffer));
+    if(found == m_bufferStates.end())
+        return nullptr;
+    BufferRangeStates& ranges = found.value();
+    recordRecentBufferRanges(buffer, ranges);
+    return &ranges;
 }
 
 const StateTracker::BufferRangeState* StateTracker::FindFirstPotentiallyOverlappingRange(const BufferRangeStates& ranges, const u64 byteOffset)noexcept{
@@ -618,11 +627,6 @@ void CommandList::flushPendingBufferCopies()noexcept{
     }
     if(copyCount != 0u)
         m_context.deviceDispatch.vkCmdCopyBuffer(m_currentCmdBuf->m_cmdBuf, srcBuffer, dstBuffer, copyCount, m_pendingBufferCopies.data());
-}
-
-void CommandList::releaseBufferOwnership(Buffer* bufferResource, const CommandQueue::Enum destinationQueue, const BufferRange range){
-    if(bufferResource)
-        releaseBufferOwnership(bufferResource, m_device.getPrimaryPhysicalQueue(destinationQueue), range);
 }
 
 void CommandList::releaseBufferOwnership(Buffer* bufferResource, const GpuPhysicalQueueId destinationQueue, const BufferRange range){

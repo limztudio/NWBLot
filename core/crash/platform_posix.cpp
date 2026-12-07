@@ -222,8 +222,7 @@ static void DrainPendingAcks(const int ackReadFd)noexcept{
 static void WaitForOwnedChild(const b8 terminateImmediately, pid_t& child, CrashDetail::PlatformCleanupObservations& observations)noexcept{
     if(child <= 0)
         return;
-    constexpr u32 s_WaitPollCount = 300u;
-    constexpr int s_WaitPollMilliseconds = 10;
+    constexpr u64 s_WaitPhaseTimeoutMilliseconds = 3000u;
     constexpr u32 s_WaitPhaseCount = 2u;
     b8 terminated = terminateImmediately;
     for(u32 phase = 0u; phase < s_WaitPhaseCount; ++phase){
@@ -234,32 +233,32 @@ static void WaitForOwnedChild(const b8 terminateImmediately, pid_t& child, Crash
             }
             terminated = true;
         }
-        for(u32 attempt = 0u; attempt < s_WaitPollCount; ++attempt){
-            int status = 0;
-            const pid_t waited = waitpid(child, &status, WNOHANG);
-            if(waited == child){
-                child = -1;
-                if(!terminated && WIFEXITED(status) && WEXITSTATUS(status) != 0)
-                    observations.record({ CrashDetail::PlatformOperation::WaitChild, CrashDetail::PlatformErrorDomain::ExitCode, static_cast<u64>(WEXITSTATUS(status)) });
-                else if(!terminated && WIFSIGNALED(status))
-                    observations.record({ CrashDetail::PlatformOperation::WaitChild, CrashDetail::PlatformErrorDomain::Signal, static_cast<u64>(WTERMSIG(status)) });
-                return;
-            }
-            if(waited < 0 && errno != EINTR){
-                const int error = errno;
-                if(error == ECHILD)
-                    child = -1;
-                observations.record(NativeFailure(CrashDetail::PlatformOperation::WaitChild, error));
-                return;
-            }
-            if(poll(nullptr, 0u, s_WaitPollMilliseconds) < 0 && errno != EINTR){
-                observations.record(NativeFailure(CrashDetail::PlatformOperation::WaitChild, errno));
-                break;
-            }
-        }
-        observations.record(NativeFailure(CrashDetail::PlatformOperation::WaitChild, ETIMEDOUT));
-        if(terminated)
+        const auto startMilliseconds = ProcessExecutionDetail::MonotonicMilliseconds();
+        if(!startMilliseconds){
+            observations.record(NativeFailure(CrashDetail::PlatformOperation::WaitChild, static_cast<int>(startMilliseconds.error())));
             return;
+        }
+        const u64 deadlineMilliseconds = *startMilliseconds + s_WaitPhaseTimeoutMilliseconds;
+        const ProcessExecutionDetail::ChildWaitResult waitResult = ProcessExecutionDetail::WaitForChildProcessUntilDeadline(child, deadlineMilliseconds);
+        if(waitResult.outcome == ProcessExecutionDetail::ChildWaitOutcome::Exited){
+            child = -1;
+            if(!terminated && WIFEXITED(waitResult.status) && WEXITSTATUS(waitResult.status) != 0)
+                observations.record({ CrashDetail::PlatformOperation::WaitChild, CrashDetail::PlatformErrorDomain::ExitCode, static_cast<u64>(WEXITSTATUS(waitResult.status)) });
+            else if(!terminated && WIFSIGNALED(waitResult.status))
+                observations.record({ CrashDetail::PlatformOperation::WaitChild, CrashDetail::PlatformErrorDomain::Signal, static_cast<u64>(WTERMSIG(waitResult.status)) });
+            return;
+        }
+        if(waitResult.outcome == ProcessExecutionDetail::ChildWaitOutcome::TimedOut){
+            observations.record(NativeFailure(CrashDetail::PlatformOperation::WaitChild, ETIMEDOUT));
+            if(terminated)
+                return;
+            continue;
+        }
+        const int error = static_cast<int>(waitResult.nativeError);
+        if(waitResult.outcome == ProcessExecutionDetail::ChildWaitOutcome::WaitFailed && error == ECHILD)
+            child = -1;
+        observations.record(NativeFailure(CrashDetail::PlatformOperation::WaitChild, error));
+        return;
     }
 }
 

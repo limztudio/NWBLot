@@ -7,11 +7,11 @@
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_visibility_targets_and_recorders.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_state.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_reproject_merge_combined_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_resolve_combined_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_resolve_wavelet_combined_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_shadow_opaque_prepass_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_shadow_soft_opaque_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_reproject_merge_combined_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_resolve_combined_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_resolve_wavelet_combined_cs.adhd>
+#include <impl/ecs_render/shadow/sw_shadow_opaque_prepass_cs.adhd>
+#include <impl/ecs_render/shadow/sw_shadow_soft_opaque_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -87,13 +87,6 @@ b8 CanUseCombinedSoftShadowUpsample(
     in u32 transparentPassCount
 ){
     return softTransparentFoldReady && hasCombinedUpsamplePipeline && opaquePassCount == 1u && transparentPassCount == 1u;
-}
-
-void PopulateSwShadowSoftOpaquePush(in u32 width, in u32 height, in u32 frameIndex, in u32 softSampleCount, mut SwShadowHeapPushConstants outPush){
-    outPush.width = width;
-    outPush.height = height;
-    outPush.frameIndex = frameIndex;
-    outPush.softSampleCount = softSampleCount;
 }
 
 
@@ -178,7 +171,6 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
     in ShadowVisibilityRenderOptions options
 ){
     const b8 splitSoftTransparentFold = options.splitSoftTransparentFold;
-    const b8 graphOwnsOpaqueTemporalMergeEntryStates = options.graphOwnsOpaqueTemporalMergeEntryStates;
     const b8 splitOpaqueSoftResolve = options.splitOpaqueSoftResolve;
     in Optional<in GraphOwnedAdaptiveShadowPlan> graphOwnedAdaptivePlan = options.graphOwnedAdaptivePlan;
     in Optional<in LightSpaceShadowSnapshot> lightSpace = options.lightSpace;
@@ -227,16 +219,21 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
 
     const b8 softWillRun = IsSoftShadowActive(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask);
     if(!softWillRun){
-        SwShadowHeapPushConstants opaquePush = MakeSoftwareShadowFramePush(this.m_rayTracingState, targets);
-        opaquePush.width = targets.width;
-        opaquePush.height = targets.height;
+        const NwbSwShadowOpaquePrepassParams opaqueParams = MakeSwShadowOpaquePrepassParams(
+            targets.width,
+            targets.height,
+            this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount
+        );
+        GpuConstant<DeferredBindlessResourceSlots> deferredResources = targets.bindless.slotsBufferDescriptor;
+        GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots(this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot());
+        GpuRWTexture2DArray<f32x4> visibilityStorage = targets.bindless.shadowVisibilityStorage;
         GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
         GpuResourceBindings<8u> opaqueBindings;
         usize opaqueCount = 0u;
         PopulateSwShadowCommonKernelResources(this.m_rayTracingState, targets, opaqueBindings, opaqueCount);
-        AppendShadowKernelResource(opaqueBindings, opaqueCount, targets.bindless.shadowVisibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
+        AppendShadowKernelResource(opaqueBindings, opaqueCount, visibilityStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
         ctx.declareKernelResources(opaqueBindings);
-        GpuDispatchGroups(ctx, SwShadowOpaquePrepassPipeline, fullGroupsX, fullGroupsY, 1u, opaquePush);
+        GpuDispatchGroups(ctx, SwShadowOpaquePrepassPipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, materialContextSlots, visibilityStorage, opaqueParams);
     }
 
     if(softWillRun){
@@ -252,38 +249,42 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibility(
         {
             GpuTimingMeasure opaqueTraceTiming(this.m_graphics.gpuTiming(), s_TimingScopeShadowOpaqueTrace, this.m_graphics.getDevice(), commandList);
 
-            SwShadowHeapPushConstants softTracePush = MakeSoftwareShadowFramePush(this.m_rayTracingState, targets);
-            PopulateSwShadowSoftOpaquePush(
-                targets.width,
-                targets.height,
-                frameIndex,
-                SelectSoftShadowOpaqueSampleCount(this.softShadowTemporalHistoryUsable(), s_ShaderSwShadowSoftTemporalSpp, s_ShaderSwShadowSoftSpp),
-                softTracePush
-            );
+            const u32 softSampleCount = SelectSoftShadowOpaqueSampleCount(this.softShadowTemporalHistoryUsable(), s_ShaderSwShadowSoftTemporalSpp, s_ShaderSwShadowSoftSpp);
             if(lightSpace.has_value() && lightSpace.value().ready){
                 assert(splitSoftTransparentFold);
-                if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, softTracePush.softSampleCount, targets.bindless.shadowSoftHalfAStorage.slot, false, commandList, heap, this.m_graphics.gpuTiming(), targets.shadowSoftHalfA.deref()))
+                if(!LightSpaceShadowRecorder().resolve(lightSpace.value(), frameIndex, softSampleCount, targets.bindless.shadowSoftHalfAStorage, false, this.m_graphics, this.m_kernelPipelineCache, commandList, heap, this.m_graphics.gpuTiming(), targets.shadowSoftHalfA.deref()))
                     return MakeUnexpected(Failure());
                 LightSpaceShadowLogReporter().reportCsgDispatch(
-                    (lightSpace.value().push.csgFlags & s_CsgShadowFlagEnabled) != 0u,
+                    (lightSpace.value().csgFlags & s_CsgShadowFlagEnabled) != 0u,
                     false,
-                    lightSpace.value().push.instanceCount,
+                    lightSpace.value().instanceCount,
                     this.m_lightSpaceShadow.m_csgDispatchLogged
                 );
                 LightSpaceShadowLogReporter().reportShadowMapDispatch(this.m_lightSpaceShadow.m_dispatchLogged);
             }
             else{
+                const NwbSwShadowSoftOpaqueParams softTraceParams = MakeSwShadowSoftOpaqueParams(
+                    targets.width,
+                    targets.height,
+                    this.m_rayTracingState.sceneBvh.m_sceneBvhInstanceCount,
+                    frameIndex,
+                    softSampleCount,
+                    targets.shadowReceiverFactor
+                );
+                GpuConstant<DeferredBindlessResourceSlots> deferredResources = targets.bindless.slotsBufferDescriptor;
+                GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots(this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot());
+                GpuRWTexture2DArray<f32x4> softHalfStorage = targets.bindless.shadowSoftHalfAStorage;
                 GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
                 GpuResourceBindings<8u> softBindings;
                 usize softCount = 0u;
                 PopulateSwShadowCommonKernelResources(this.m_rayTracingState, targets, softBindings, softCount);
-                AppendShadowKernelResource(softBindings, softCount, targets.bindless.shadowSoftHalfAStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
+                AppendShadowKernelResource(softBindings, softCount, softHalfStorage.slot, GpuResourceKind::RWTexture2DArray, GpuResourceAccess::Write);
                 ctx.declareKernelResources(softBindings);
-                GpuDispatchGroups(ctx, SwShadowSoftOpaquePipeline, softGroupsX, softGroupsY, 1u, softTracePush);
+                GpuDispatchGroups(ctx, SwShadowSoftOpaquePipeline, softGroupsX, softGroupsY, 1u, deferredResources, materialContextSlots, softHalfStorage, softTraceParams);
             }
         }
 
-        this.dispatchPrimarySoftShadowResolve(commandList, targets, deferredLightingResources, frameIndex, softGroupsX, softGroupsY, splitOpaqueSoftResolve, splitSoftTransparentFold, graphOwnsOpaqueTemporalMergeEntryStates);
+        this.dispatchPrimarySoftShadowResolve(commandList, targets, deferredLightingResources, frameIndex, softGroupsX, softGroupsY, splitOpaqueSoftResolve, splitSoftTransparentFold);
         if(splitSoftTransparentFold){
             this.reportSoftwareShadowTraversal(targets);
             return producedFrameIndex;
@@ -302,12 +303,11 @@ Expected<u32> RendererRayTracingSystem::renderShadowVisibilityOpaque(
     mut CommandList commandList,
     mut DeferredFrameTargets targets,
     in DeferredLightingGraphResources deferredLightingResources,
-    in b8 graphOwnsOpaqueTemporalMergeEntryStates,
     in Optional<in LightSpaceShadowSnapshot> lightSpace
 ){
     if(!CanRenderSplitSoftOpaqueShadow(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask))
         return MakeUnexpected(Failure());
-    return this.renderShadowVisibility(commandList, targets, deferredLightingResources, true, graphOwnsOpaqueTemporalMergeEntryStates, true, lightSpace);
+    return this.renderShadowVisibility(commandList, targets, deferredLightingResources, true, true, lightSpace);
 }
 
 b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolvePhase(
@@ -316,7 +316,6 @@ b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolvePhase(
     in DeferredLightingGraphResources deferredLightingResources,
     in u32 frameIndex,
     in b8 hardwareShadowSupported,
-    in b8 graphOwnsOpaqueTemporalMergeEntryStates,
     in SoftShadowOpaqueResolvePhase phase
 ){
     if(!CanRenderSoftOpaqueShadowResolvePhase(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask,
@@ -326,9 +325,6 @@ b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolvePhase(
     const ShadowDispatchGrid2D softGrid = ResolveSoftShadowDispatchGrid(targets.width, targets.height, targets.shadowReceiverFactor, groupSize);
     SoftShadowDenoiseDispatchOptions denoiseOptions;
     denoiseOptions.dispatchOpaqueResolve = true;
-    denoiseOptions.graphOwnsOpaqueGeometryToResolveBoundary = true;
-    denoiseOptions.graphOwnsOpaqueTemporalMergeEntryStates = graphOwnsOpaqueTemporalMergeEntryStates;
-    denoiseOptions.graphOwnsOpaqueTraceToFirstWaveletBoundary = true;
     denoiseOptions.opaquePhase = phase;
     this.dispatchSoftShadowDenoiseAndTransparentFold(commandList, targets, deferredLightingResources, frameIndex, softGrid.groupsX, softGrid.groupsY, denoiseOptions);
     return true;
@@ -340,7 +336,6 @@ b8 RendererRayTracingSystem::renderSoftOpaqueShadowResolveTail(mut CommandList c
     const u32 groupSize = SelectShadowTraceGroupSize(hardwareShadowSupported, cast<u32>(s_ShadowRtGroupSize), cast<u32>(s_ShaderSwShadowGroupSize));
     const ShadowDispatchGrid2D softGrid = ResolveSoftShadowDispatchGrid(targets.width, targets.height, targets.shadowReceiverFactor, groupSize);
     SoftShadowDenoiseDispatchOptions denoiseOptions;
-    denoiseOptions.graphOwnsOpaqueGeometryToResolveBoundary = true;
     denoiseOptions.dispatchOpaqueResolveTail = true;
     this.dispatchSoftShadowDenoiseAndTransparentFold(commandList, targets, deferredLightingResources, frameIndex, softGrid.groupsX, softGrid.groupsY, denoiseOptions);
     return true;
@@ -350,14 +345,12 @@ Expected<u32> RendererRayTracingSystem::renderGpuBvhShadowVisibilityOpaque(
     mut CommandList commandList,
     mut DeferredFrameTargets targets,
     in DeferredLightingGraphResources deferredLightingResources,
-    in b8 graphOwnsOpaqueTemporalMergeEntryStates,
     in Optional<in LightSpaceShadowSnapshot> lightSpace
 ){
     if(!CanRenderSplitSoftOpaqueShadow(this.m_rayTracingState.softShadow.m_softShadowReady, this.m_rayTracingState.softShadow.m_softTransparentReady, this.m_rayTracingState.softShadow.m_softShadowSlotMask))
         return MakeUnexpected(Failure());
     ShadowVisibilityRenderOptions renderOptions;
     renderOptions.splitSoftTransparentFold = true;
-    renderOptions.graphOwnsOpaqueTemporalMergeEntryStates = graphOwnsOpaqueTemporalMergeEntryStates;
     renderOptions.splitOpaqueSoftResolve = true;
     renderOptions.lightSpace = lightSpace;
     return this.renderGpuBvhShadowVisibility(commandList, targets, deferredLightingResources, renderOptions);
@@ -383,15 +376,13 @@ void RendererRayTracingSystem::dispatchPrimarySoftShadowResolve(
     in u32 softGroupsX,
     in u32 softGroupsY,
     in b8 splitOpaqueSoftResolve,
-    in b8 splitSoftTransparentFold,
-    in b8 graphOwnsOpaqueTemporalMergeEntryStates
+    in b8 splitSoftTransparentFold
 ){
     SoftShadowDenoiseDispatchOptions denoiseOptions;
     denoiseOptions.dispatchOpaqueGeometry = true;
     denoiseOptions.dispatchOpaqueResolve = !splitOpaqueSoftResolve;
     denoiseOptions.dispatchTransparentTrace = !splitSoftTransparentFold;
     denoiseOptions.dispatchTransparentResolve = !splitSoftTransparentFold;
-    denoiseOptions.graphOwnsOpaqueTemporalMergeEntryStates = graphOwnsOpaqueTemporalMergeEntryStates;
     denoiseOptions.dispatchOpaqueResolveTail = !splitOpaqueSoftResolve;
     this.dispatchSoftShadowDenoiseAndTransparentFold(commandList, targets, deferredLightingResources, frameIndex, softGroupsX, softGroupsY, denoiseOptions);
 }

@@ -1,0 +1,185 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_material/field_types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const StringView s_MaterialEngineVirtualRoot = "engine";
+const StringView s_MaterialProjectVirtualRoot = "project";
+const StringView s_MaterialInterfaceSourceExtension = ".adhd";
+const StringView s_GeneratedDefineDirective = "#define ";
+const StringView s_GeneratedUndefDirective = "#undef ";
+const StringView s_GeneratedIncludeDirective = "#include \"";
+const StringView s_GeneratedIncludeDirectiveEnd = "\"\n";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class MaterialParameterType{
+    public MaterialParameterValueType valueType = MaterialParameterValueType::None;
+    public u32 componentCount = 0u;
+}
+
+class MaterialTypedLayoutBlockLookupEntry{
+    public u32 blockIndex = 0u;
+    public u32 byteBegin = 0u;
+    public u32 constantByteBegin = 0u;
+}
+
+class MaterialTypedLayoutParameterLookupEntry{
+    public Name blockName = s_NameNone;
+    public u32 fieldIndex = 0u;
+    public u32 byteOffset = 0u;
+    public u32 constantByteOffset = 0u;
+}
+
+class AdhdExtractedMaterialField{
+    public String name;
+    public u32 fieldType = 0u;
+    public u32 offset = 0u;
+    public u32 byteSize = 0u;
+    public u32x4u defaultWords;
+}
+
+class AdhdExtractedMaterialBlock{
+    public String name;
+    public String className;
+    public u8 blockClass = 0u;
+    public u32 storageByteBegin = 0u;
+    public u32 byteSize = 0u;
+    public Vector<AdhdExtractedMaterialField> fields;
+}
+
+class AdhdExtractedMaterialInterface{
+    public String name;
+    public u32 constantByteSize = 0u;
+    public u32 mutableByteSize = 0u;
+    public b8 hasMutableBlocks = false;
+    public Vector<AdhdExtractedMaterialBlock> blocks;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 IsMaterialAssetReference(in StringView resourceName){
+    usize rootEnd = resourceName.size();
+    for(usize i = 0u; i < resourceName.size(); ++i){
+        if(resourceName[i] == '/'){
+            rootEnd = i;
+            break;
+        }
+    }
+    if(rootEnd == 0u || rootEnd + 1u >= resourceName.size())
+        return false;
+
+    const StringView virtualRoot = resourceName.substr(0u, rootEnd);
+    if(virtualRoot != s_MaterialEngineVirtualRoot && virtualRoot != s_MaterialProjectVirtualRoot)
+        return false;
+
+    usize componentBegin = rootEnd + 1u;
+    for(usize index = componentBegin; index <= resourceName.size(); ++index){
+        if(index != resourceName.size() && resourceName[index] != '/')
+            continue;
+
+        const StringView component = resourceName.substr(componentBegin, index - componentBegin);
+        if(component.empty() || component == "." || component == "..")
+            return false;
+        for(usize charIndex = 0u; charIndex < component.size(); ++charIndex){
+            if(component[charIndex] == '\\')
+                return false;
+        }
+        componentBegin = index + 1u;
+    }
+    return true;
+}
+
+b8 IsSupportedMaterialResourceReference(in MaterialResourceKind resourceKind, in StringView resourceName){
+    return IsValidMaterialResourceKind(resourceKind) && IsMaterialAssetReference(resourceName);
+}
+
+Expected<Name> TryParseMaterialName(in StringView text){
+    return ParseName(text);
+}
+
+MaterialLayoutFieldType MaterialLayoutFieldTypeFromParameterType(in MaterialParameterValueType valueType, in u32 componentCount){
+    if(componentCount == 0u || componentCount > s_MaterialLayoutFieldComponentsPerValueType)
+        return MaterialLayoutFieldType::None;
+
+    u32 firstFieldType = 0u;
+    switch(valueType){
+        case MaterialParameterValueType::b8: firstFieldType = cast<u32>(MaterialLayoutFieldType::b8); break;
+        case MaterialParameterValueType::i8: firstFieldType = cast<u32>(MaterialLayoutFieldType::i8); break;
+        case MaterialParameterValueType::u8: firstFieldType = cast<u32>(MaterialLayoutFieldType::u8); break;
+        case MaterialParameterValueType::i16: firstFieldType = cast<u32>(MaterialLayoutFieldType::i16); break;
+        case MaterialParameterValueType::u16: firstFieldType = cast<u32>(MaterialLayoutFieldType::u16); break;
+        case MaterialParameterValueType::i32: firstFieldType = cast<u32>(MaterialLayoutFieldType::i32); break;
+        case MaterialParameterValueType::u32: firstFieldType = cast<u32>(MaterialLayoutFieldType::u32); break;
+        case MaterialParameterValueType::f16: firstFieldType = cast<u32>(MaterialLayoutFieldType::f16); break;
+        case MaterialParameterValueType::f32: firstFieldType = cast<u32>(MaterialLayoutFieldType::f32); break;
+        default: return MaterialLayoutFieldType::None;
+    }
+
+    return cast<MaterialLayoutFieldType>(firstFieldType + componentCount - 1u);
+}
+
+Expected<MaterialParameterValueType> TryParseMaterialParameterBaseTypeText(in StringView baseTypeText){
+    switch(baseTypeText){
+        case "b8":
+            return MaterialParameterValueType::b8;
+        case "i8":
+            return MaterialParameterValueType::i8;
+        case "u8":
+            return MaterialParameterValueType::u8;
+        case "i16":
+            return MaterialParameterValueType::i16;
+        case "u16":
+            return MaterialParameterValueType::u16;
+        case "i32":
+            return MaterialParameterValueType::i32;
+        case "u32":
+            return MaterialParameterValueType::u32;
+        case "f16":
+            return MaterialParameterValueType::f16;
+        case "f32":
+            return MaterialParameterValueType::f32;
+        default:
+            return MakeUnexpected(Failure());
+    }
+}
+
+Expected<MaterialParameterType> TryParseMaterialParameterTypeText(in StringView typeText){
+    if(typeText.empty())
+        return MakeUnexpected(Failure());
+
+    const Expected<MaterialParameterValueType> valueType = TryParseMaterialParameterBaseTypeText(typeText);
+    if(valueType.has_value()){
+        MaterialParameterType outType;
+        outType.valueType = valueType.value();
+        outType.componentCount = 1u;
+        return outType;
+    }
+
+    if(typeText.size() > 2u && typeText[typeText.size() - 2u] == 'x'){
+        const u8 suffix = cast<u8>(typeText[typeText.size() - 1u]);
+        if(suffix >= 50u && suffix <= 52u){
+            const Expected<MaterialParameterValueType> vectorValueType = TryParseMaterialParameterBaseTypeText(typeText.substr(0u, typeText.size() - 2u));
+            if(vectorValueType.has_value()){
+                MaterialParameterType outType;
+                outType.valueType = vectorValueType.value();
+                outType.componentCount = cast<u32>(suffix - 48u);
+                return outType;
+            }
+        }
+    }
+
+    return MakeUnexpected(Failure());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

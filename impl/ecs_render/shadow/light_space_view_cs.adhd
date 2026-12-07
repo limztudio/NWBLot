@@ -1,0 +1,214 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "light_space_scene.adhd"
+#include "light_space_deferred.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_LightSpaceHelperAxisYMax = 0.9f;
+const f32 s_LightSpaceNearPlaneMinScale = 0.25f;
+const f32 s_LightSpaceFitPaddingMin = 0.001f;
+const f32 s_LightSpaceFitPaddingScale = 0.00001f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbLightSpaceStoreUint4(mut GpuBuffer<u32> words, in u32 wordOffset, in u32x4u value){
+    words[wordOffset] = value.x;
+    words[wordOffset + 1u] = value.y;
+    words[wordOffset + 2u] = value.z;
+    words[wordOffset + 3u] = value.w;
+}
+
+void NwbLightSpaceStoreFloat4(mut GpuBuffer<u32> words, in u32 wordOffset, in VectorSingle value){
+    words[wordOffset] = AsUInt(value.x);
+    words[wordOffset + 1u] = AsUInt(value.y);
+    words[wordOffset + 2u] = AsUInt(value.z);
+    words[wordOffset + 3u] = AsUInt(value.w);
+}
+
+void NwbLightSpaceStoreView(mut GpuBuffer<u32> views, in u32 index, in LightSpaceViewGpu view){
+    const u32 base = index * s_ShaderLightSpaceViewWords;
+    for(u32 row = 0u; row < s_ShaderLightSpaceViewRowCount; ++row)
+        NwbLightSpaceStoreFloat4(views, base + row * s_ShaderLightSpaceViewRowWords, VectorSingle(view.worldToClipRows[row]));
+    NwbLightSpaceStoreFloat4(views, base + s_ShaderLightSpaceViewOriginWordOffset, VectorSingle(view.originOrDirection));
+    NwbLightSpaceStoreFloat4(views, base + s_ShaderLightSpaceViewDepthRangeWordOffset, VectorSingle(view.depthRange));
+    NwbLightSpaceStoreUint4(views, base + s_ShaderLightSpaceViewMapWordOffset, u32x4u(view.map.x, view.map.y, view.map.z, view.map.w));
+    NwbLightSpaceStoreUint4(views, base + s_ShaderLightSpaceViewLightWordOffset, u32x4u(view.light.x, view.light.y, view.light.z, view.light.w));
+}
+
+VectorSingle NwbLightSpaceCubeFaceDirection(in u32 face){
+    if(face == 0u)
+        return VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
+    if(face == 1u)
+        return VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
+    if(face == 2u)
+        return VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+    if(face == 3u)
+        return VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
+    if(face == 4u)
+        return VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    return VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
+}
+
+b8 NwbLightSpaceBuildView(
+    in NwbRayTraceMaterialContextSlots contextSlots,
+    in DeferredBindlessResourceSlots deferredResources,
+    in GpuBuffer<NwbBvhNode> sceneRootBuffer,
+    in GpuBuffer<u32> csgContext,
+    in NwbLightSpaceViewParams params,
+    mut LightSpaceViewGpu view
+){
+    view.depthRange = f32x4(0.0f);
+    for(u32 row = 0u; row < s_ShaderLightSpaceViewRowCount; ++row)
+        view.worldToClipRows[row] = f32x4(0.0f);
+    if((view.light.w & s_ShaderLightSpaceFlagEligible) == 0u || view.light.x >= Min(NwbLightSpaceSceneLightCount(deferredResources), s_ShaderMaxSceneLights))
+        return false;
+
+    const NwbBvhNode root = NwbLightSpaceSceneRoot(contextSlots, sceneRootBuffer, csgContext, params.csgFlags, params.instanceCount);
+    const VectorSingle rootMin = VectorSingle(root.aabbMin, 0.0f);
+    const VectorSingle rootMax = VectorSingle(root.aabbMax, 0.0f);
+    if(!IsFinite(rootMin) || !IsFinite(rootMax) || Any(rootMin.xyz > rootMax.xyz))
+        return false;
+
+    const NwbSceneLight light = NwbLightSpaceSceneLights(deferredResources)[view.light.x];
+    const VectorSingle lightPos3 = VectorSingle(VectorSingle(light.position).xyz, 0.0f);
+    const VectorSingle lightDir3 = VectorSingle(VectorSingle(light.direction).xyz, 0.0f);
+    const b8 point = (view.light.w & s_ShaderLightSpaceFlagPoint) != 0u;
+    VectorSingle forward = VectorSingle(0.0f);
+    VectorSingle right = VectorSingle(0.0f);
+    VectorSingle up = VectorSingle(0.0f);
+    if(point){
+        if(view.light.z >= s_ShaderLightSpaceCubeFaceCount || !IsFinite(lightPos3))
+            return false;
+        forward = NwbLightSpaceCubeFaceDirection(view.light.z);
+        VectorSingle helper = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(Abs(forward.y) > s_LightSpaceHelperAxisYMax)
+            helper = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        right = VectorSingle(Normalize(Cross(helper.xyz, forward.xyz).xyz).xyz, 0.0f);
+        up = VectorSingle(Cross(forward.xyz, right.xyz).xyz, 0.0f);
+        view.originOrDirection = f32x4(lightPos3.x, lightPos3.y, lightPos3.z, 1.0f);
+
+        const f32 minimumNearPlane = s_ShadowRayMinDistance * s_LightSpaceNearPlaneMinScale;
+        f32 farPlane = minimumNearPlane;
+        for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
+            const VectorSingle cornerPos = NwbLightSpaceAabbCorner(rootMin, rootMax, corner);
+            farPlane = Max(farPlane, Length((cornerPos - lightPos3).xyz));
+        }
+        farPlane += Max(s_LightSpaceFitPaddingMin, farPlane * s_LightSpaceFitPaddingScale);
+        if(!IsFinite(farPlane) || farPlane <= minimumNearPlane)
+            return false;
+
+        f32 minimumCasterDistance = farPlane;
+        for(u32 instanceIndex = 0u; instanceIndex < params.instanceCount; ++instanceIndex){
+            if(NwbCsgShadowHardwareCompose(params.csgFlags) && !NwbCsgShadowReceiver(params.csgFlags, params.instanceCount, csgContext, instanceIndex))
+                continue;
+            const NwbSwBvhInstance instance = NwbLightSpaceInstance(contextSlots, csgContext, params.csgFlags, instanceIndex);
+            const NwbBvhNode meshRoot = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, instanceIndex);
+            const VectorSingle meshRootMin = VectorSingle(meshRoot.aabbMin, 0.0f);
+            const VectorSingle meshRootMax = VectorSingle(meshRoot.aabbMax, 0.0f);
+            const VectorSingle origin = NwbSwBvhTransformPoint(instance, lightPos3);
+            const VectorSingle row0 = VectorSingle(instance.worldToObjectRow0);
+            const VectorSingle row1 = VectorSingle(instance.worldToObjectRow1);
+            const VectorSingle row2 = VectorSingle(instance.worldToObjectRow2);
+            const f32 inverseNorm = Sqrt(Dot(row0.xyz, row0.xyz) + Dot(row1.xyz, row1.xyz) + Dot(row2.xyz, row2.xyz));
+            const VectorSingle outside = Max(Max(meshRootMin - origin, origin - meshRootMax), VectorSingle(0.0f));
+            const f32 conservativeDistance = Length(outside.xyz) / inverseNorm;
+            if(!IsFinite(origin) || !IsFinite(meshRootMin) || !IsFinite(meshRootMax) || Any(meshRootMin.xyz > meshRootMax.xyz) || !IsFinite(conservativeDistance) || conservativeDistance <= minimumNearPlane)
+                return false;
+            minimumCasterDistance = Min(minimumCasterDistance, conservativeDistance);
+        }
+
+        const f32 nearPlane = Max(minimumNearPlane, minimumCasterDistance * (0.5f / Sqrt(s_ShaderLightSpaceSpatialDimensionCount)));
+        if(!IsFinite(nearPlane) || nearPlane >= farPlane)
+            return false;
+
+        const f32 zScale = farPlane / (farPlane - nearPlane);
+        view.worldToClipRows[0u] = f32x4(right.x, right.y, right.z, -Dot(right.xyz, lightPos3.xyz));
+        view.worldToClipRows[1u] = f32x4(up.x, up.y, up.z, -Dot(up.xyz, lightPos3.xyz));
+        view.worldToClipRows[2u] = f32x4(forward.x * zScale, forward.y * zScale, forward.z * zScale, -Dot(forward.xyz, lightPos3.xyz) * zScale - nearPlane * zScale);
+        view.worldToClipRows[3u] = f32x4(forward.x, forward.y, forward.z, -Dot(forward.xyz, lightPos3.xyz));
+        view.depthRange = f32x4(nearPlane, farPlane, minimumCasterDistance, 1.0f);
+    }
+    else{
+        if(!IsFinite(lightDir3) || Dot(lightDir3.xyz, lightDir3.xyz) <= 0.0f)
+            return false;
+        forward = -VectorSingle(Normalize(lightDir3.xyz).xyz, 0.0f);
+        VectorSingle helper = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        if(Abs(forward.y) > s_LightSpaceHelperAxisYMax)
+            helper = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+        right = VectorSingle(Normalize(Cross(helper.xyz, forward.xyz).xyz).xyz, 0.0f);
+        up = VectorSingle(Cross(forward.xyz, right.xyz).xyz, 0.0f);
+
+        VectorSingle lower = VectorSingle(AsFloat(s_FloatMaxBits));
+        VectorSingle upper = -lower;
+        for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
+            const VectorSingle p = NwbLightSpaceAabbCorner(rootMin, rootMax, corner);
+            const VectorSingle projected = VectorSingle(Dot(right.xyz, p.xyz), Dot(up.xyz, p.xyz), Dot(forward.xyz, p.xyz), 0.0f);
+            lower = Min(lower, projected);
+            upper = Max(upper, projected);
+        }
+
+        const VectorSingle padding = Max(
+            VectorSingle(s_LightSpaceFitPaddingMin, s_LightSpaceFitPaddingMin, s_LightSpaceFitPaddingMin, 0.0f),
+            Max(Abs(lower), Abs(upper)) * s_LightSpaceFitPaddingScale
+        );
+        lower = VectorSingle((lower - padding).xyz, 0.0f);
+        upper = VectorSingle((upper + padding).xyz, 0.0f);
+        const VectorSingle extent = upper - lower;
+        if(!IsFinite(extent) || Any(extent.xyz <= VectorSingle(0.0f).xyz))
+            return false;
+
+        view.worldToClipRows[0u] = f32x4(right.x * (2.0f / extent.x), right.y * (2.0f / extent.x), right.z * (2.0f / extent.x), -(lower.x + upper.x) / extent.x);
+        view.worldToClipRows[1u] = f32x4(up.x * (2.0f / extent.y), up.y * (2.0f / extent.y), up.z * (2.0f / extent.y), -(lower.y + upper.y) / extent.y);
+        view.worldToClipRows[2u] = f32x4(forward.x / extent.z, forward.y / extent.z, forward.z / extent.z, -lower.z / extent.z);
+        view.worldToClipRows[3u] = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        view.originOrDirection = f32x4(-forward.x, -forward.y, -forward.z, 0.0f);
+        view.depthRange = f32x4(0.0f, extent.z, lower.z, 1.0f);
+    }
+
+    for(u32 row = 0u; row < s_ShaderLightSpaceViewRowCount; ++row){
+        if(!IsFinite(VectorSingle(view.worldToClipRows[row])))
+            return false;
+    }
+    if(NwbCsgShadowHardwareCompose(params.csgFlags))
+        view.light.w |= s_ShaderLightSpaceFlagFittedCoverage;
+    return true;
+}
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/light_space_view_cs")]
+class LightSpaceViewPipeline{
+    [numthreads(s_ShaderLightSpaceViewGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        mut GpuBuffer<u32> views,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuBuffer<NwbBvhNode> sceneRoot,
+        in GpuBuffer<u32> csgContext,
+        in NwbLightSpaceViewParams params
+    ){
+        if(dispatchThreadID.x >= params.viewCount)
+            return;
+        LightSpaceViewGpu view = NwbLightSpaceLoadView(views, dispatchThreadID.x);
+        if(!NwbLightSpaceBuildView(
+            materialContextSlots.loadUniform(),
+            deferredResources.loadUniform(),
+            sceneRoot,
+            csgContext,
+            params,
+            view
+        ))
+            view.depthRange.w = 0.0f;
+        NwbLightSpaceStoreView(views, dispatchThreadID.x, view);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

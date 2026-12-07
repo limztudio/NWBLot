@@ -86,7 +86,6 @@ Buffer::Buffer(const VulkanContext& context, VulkanAllocator& allocator, const B
     , m_bufferQueueFamilyIndices(__hidden_buffer::CopyBufferQueueFamilyIndices(context, bufferInfo))
     , m_bufferInfo(__hidden_buffer::RetainBufferCreateInfo(bufferInfo, m_bufferQueueFamilyIndices))
     , m_retainedStateKnown(creationDesc.keepInitialState && initialStateKnown)
-    , m_versionTracking(context.objectArena)
     , m_creationInitialStateKnown(initialStateKnown)
     , m_context(context)
     , m_allocator(allocator)
@@ -169,25 +168,14 @@ Expected<BufferHandle> Device::createBuffer(const BufferDesc& d){
         FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Vulkan: Failed to create buffer: byte size is zero"));
         return MakeUnexpected(Failure{});
     }
-    if(d.isVolatile && d.maxVersions == 0){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create volatile buffer: maxVersions is zero"));
-        FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Vulkan: Failed to create volatile buffer: maxVersions is zero"));
-        return MakeUnexpected(Failure{});
-    }
     if(!VulkanBufferDetail::IsBufferCreationStateMaskValid(d.initialState)){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create buffer: initial state is invalid for a buffer"));
         FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Vulkan: Failed to create buffer: invalid initial state"));
         return MakeUnexpected(Failure{});
     }
-    if(!VulkanDetail::TryResolveBufferCpuAccess(d.cpuAccess, d.isVolatile)){
-        if(d.isVolatile && d.cpuAccess == CpuAccessMode::Read){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create buffer: a volatile buffer cannot request CPU read access"));
-            FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Vulkan: Volatile buffer CPU access contradicts its write-only contract"));
-        }
-        else{
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create buffer: invalid CPU access mode"));
-            FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Vulkan: Failed to create buffer: invalid CPU access mode"));
-        }
+    if(!VulkanDetail::TryResolveBufferCpuAccess(d.cpuAccess)){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create buffer: invalid CPU access mode"));
+        FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Vulkan: Failed to create buffer: invalid CPU access mode"));
         return MakeUnexpected(Failure{});
     }
 
@@ -203,25 +191,9 @@ Expected<BufferHandle> Device::createBuffer(const BufferDesc& d){
         return MakeUnexpected(Failure{});
     }
 
-    u64 size = d.byteSize;
-
-    if(d.isVolatile){
-        const u64 alignment = Max<u64>(m_context.physicalDeviceProperties.limits.minUniformBufferOffsetAlignment, 1u);
-        const auto alignedSize = AlignUpChecked<u64>(size, alignment);
-        if(!alignedSize){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create volatile buffer: aligned size overflows"));
-            return MakeUnexpected(Failure{});
-        }
-        if(*alignedSize > Limit<u64>::s_Max / d.maxVersions){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create volatile buffer: versioned size overflows"));
-            return MakeUnexpected(Failure{});
-        }
-        size = *alignedSize * d.maxVersions;
-    }
-
     VkBufferCreateInfo bufferInfo{};
     bufferInfo.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    bufferInfo.size = size;
+    bufferInfo.size = d.byteSize;
     bufferInfo.usage = usageFlags;
     const QueueFamilySharingInfo sharingInfo = ResolveQueueFamilySharing(d.queueSharing, m_context);
     bufferInfo.sharingMode = sharingInfo.mode;
@@ -231,8 +203,6 @@ Expected<BufferHandle> Device::createBuffer(const BufferDesc& d){
     BufferHandle buffer(NewArenaObject<Buffer>(m_context.objectArena, m_context, m_allocator, d, bufferInfo, true), BufferHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
     if(!buffer)
         return MakeUnexpected(Failure{});
-    if(d.isVolatile)
-        buffer->m_versionTracking.resize(d.maxVersions);
 
     if(d.isVirtual)
         res = m_context.deviceDispatch.vkCreateBuffer(m_context.device, &bufferInfo, m_context.allocationCallbacks, &buffer->m_buffer);

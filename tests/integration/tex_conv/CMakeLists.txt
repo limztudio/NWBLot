@@ -4,6 +4,8 @@ if(Python3_Interpreter_FOUND AND TARGET nwb_assets_texture_cook)
     target_compile_definitions(nwb_tex_conv_prepared_decode PRIVATE NWB_COOK=1)
     nwb_target_console_entry(nwb_tex_conv_prepared_decode "tests/integration/tex_conv/prepared_decode.adhd.h" "NWB::Tests::TextureDecodeCases::RunConsole" "tex_conv_prepared_decode" "1")
     target_link_libraries(nwb_tex_conv_prepared_decode PRIVATE nwb_assets_texture_loader nwb_assets_texture_cook nwb_common nwb_alloc nwb_logclient nwb::basis_universal)
-    add_test(NAME nwb_tex_conv_prepared_textures COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/verify_tex_conv.py" --tex-conv "$<TARGET_FILE:nwb_tex_conv>" --prepared-decode "$<TARGET_FILE:nwb_tex_conv_prepared_decode>"
+    nwb_tool_executable_path(nwb_tex_conv _nwb_tex_conv_exe)
+    add_test(NAME nwb_tex_conv_prepared_textures COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/verify_tex_conv.py" --tex-conv "${_nwb_tex_conv_exe}" --prepared-decode "$<TARGET_FILE:nwb_tex_conv_prepared_decode>"
             --output-dir "${PROJECT_BINARY_DIR}/tests/integration/tex_conv/$<CONFIG>")
+    unset(_nwb_tex_conv_exe)
 endif()

@@ -16,7 +16,7 @@ static_assert(size_of<Vertex>() == s_ShaderUiVertexByteSize, "UI shader ABI requ
 static_assert(offset_of<Vertex>(position) == s_ShaderUiVertexPositionByteOffset, "UI shader ABI requires NWB_UI_VERTEX_POSITION_BYTE_OFFSET");
 static_assert(offset_of<Vertex>(texCoord) == s_ShaderUiVertexUvByteOffset, "UI shader ABI requires NWB_UI_VERTEX_UV_BYTE_OFFSET");
 static_assert(offset_of<Vertex>(color) == s_ShaderUiVertexColorByteOffset, "UI shader ABI requires NWB_UI_VERTEX_COLOR_BYTE_OFFSET");
-static_assert(GpuParamsByteSize(UiPaintPipeline) == s_ShaderUiPaintParamsByteSize, "UI shader ABI requires 48-byte UiPaintPipeline params");
+static_assert(GpuParamsByteSize(UiPaintPipeline) == s_ShaderUiPaintParamsByteSize, "UI shader ABI requires 60-byte UiPaintPipeline params");
 static_assert(cast<u32>(PaintMaterial::Solid) == s_ShaderUiMaterialSolid, "UI shader ABI requires NWB_UI_MATERIAL_SOLID");
 static_assert(cast<u32>(PaintMaterial::Skin) == s_ShaderUiMaterialSkin, "UI shader ABI requires NWB_UI_MATERIAL_SKIN");
 static_assert(cast<u32>(PaintMaterial::Glyph) == s_ShaderUiMaterialGlyph, "UI shader ABI requires NWB_UI_MATERIAL_GLYPH");

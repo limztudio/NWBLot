@@ -73,7 +73,7 @@ template<typename ArenaT>
     return LoadFromMemory(AStringView(text), scratchArena);
 }
 
-template<typename CharT, typename ArenaT>
+template<typename CharT, ::ArenaLike ArenaT>
 inline void AppendResolvedText(const AStringView resolvedText, ArenaT& arena, BasicString<CharT, ArenaT>& outText){
     if constexpr(IsSame_V<CharT, char>){
         outText.append(resolvedText.data(), resolvedText.size());
@@ -84,7 +84,7 @@ inline void AppendResolvedText(const AStringView resolvedText, ArenaT& arena, Ba
     }
 }
 
-template<typename CharT, typename ArenaT>
+template<typename CharT, ::ArenaLike ArenaT>
 inline void DecodeHashTokens(ArenaT& arena, BasicString<CharT, ArenaT>& inOutText){
     if(inOutText.size() < NameHashTextCodec::s_TextLength)
         return;

@@ -4,6 +4,7 @@
 
 #include <impl/assets_ui_skin/asset.adhd>
 #include <impl/ecs_ui/toolkit/global.adhd>
+#include <impl/ecs_ui/toolkit/paint_effect_records.adhd>
 #include <impl/ecs_ui/toolkit/images/image_source.adhd>
 
 
@@ -139,8 +140,8 @@ class DrawCommand{
     public u32 zOrder = 0u;
     public u32 textureImageIndex = 0xffffffffu;
     public PaintMaterial material = PaintMaterial::Solid;
-    public u32 effectOffset = 0xffffffffu;
-    public u32 clipMaskOffset = 0xffffffffu;
+    public u32 effectIndex = s_ShaderUiInvalidEffectIndex;
+    public u32 clipMaskIndex = s_ShaderUiInvalidEffectIndex;
     public PaintBlendMode blendMode = PaintBlendMode::Normal;
 }
 
@@ -220,7 +221,7 @@ class PaintClipEntry{
     public Rect rect;
     public f32 right = 0.0f;
     public f32 bottom = 0.0f;
-    public u32 clipMaskOffset = 0xffffffffu;
+    public u32 clipMaskIndex = s_ShaderUiInvalidEffectIndex;
     public PaintBlendMode blendMode = PaintBlendMode::Normal;
 }
 
@@ -267,9 +268,9 @@ class PaintEffectLayer{
     public u32 commandBegin = 0u;
     public u32 commandEnd = 0u;
     public u32 blurFirstIndex = 0u;
-    public u32 blurHorizontalOffset = 0xffffffffu;
-    public u32 blurVerticalOffset = 0xffffffffu;
-    public u32 clipMaskOffset = 0xffffffffu;
+    public u32 blurHorizontalIndex = s_ShaderUiInvalidEffectIndex;
+    public u32 blurVerticalIndex = s_ShaderUiInvalidEffectIndex;
+    public u32 clipMaskIndex = s_ShaderUiInvalidEffectIndex;
     public f32 opacity = 1.0f;
     public f32 blurRadius = 0.0f;
     public PaintBlendMode blendMode = PaintBlendMode::Normal;

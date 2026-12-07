@@ -1,0 +1,50 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/math.adhd"
+#include "impl/assets_mesh/meshlet_desc_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshPosition{
+    public f32 x = 0.0f;
+    public f32 y = 0.0f;
+    public f32 z = 0.0f;
+}
+
+class NwbMeshUv0{
+    public f32 x = 0.0f;
+    public f32 y = 0.0f;
+}
+
+class NwbMeshHalf4{
+    public u32 xy = 0u;
+    public u32 zw = 0u;
+}
+
+class NwbMeshletLocalVertexRef{
+    public u32 packed = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle NwbMeshLoadPosition(in NwbMeshPosition value){
+    return VectorSingle(value.x, value.y, value.z, 0.0f);
+}
+
+VectorSingle NwbMeshLoadUv0(in NwbMeshUv0 value){
+    return VectorSingle(value.x, value.y, 0.0f, 0.0f);
+}
+
+VectorSingle NwbMeshLoadHalf4AsVector(in NwbMeshHalf4 value){
+    return NwbUnpackHalf4(u32x2u(value.xy, value.zw));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

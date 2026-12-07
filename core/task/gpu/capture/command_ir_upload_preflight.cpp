@@ -181,17 +181,6 @@ namespace GpuCommandIrDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuCommandIrReplayError::Enum ValidateUploadOperation(const GpuCommandIrBuiltinTaskRecord& record, const BinaryByteView blobBytes, const GpuTaskGraphDeclarationReadView& graph, const GpuTaskGraphTaskView& task, const GpuPhysicalQueueInfo& queue)noexcept{
-    switch(record.opcode){
-    case GpuCommandIrOpcode::UploadBuffer:
-        return __hidden_gpu_command_ir_upload_preflight::ValidateBufferUploadImpl(record.destination, record.sourceUploadBlob, record.blobOffsetBytes, record.blobSizeBytes, record.destinationOffsetBytes, record.finalState, blobBytes, graph, task);
-    case GpuCommandIrOpcode::UploadTexture:
-        return __hidden_gpu_command_ir_upload_preflight::ValidateTextureUploadImpl(record.destination, record.sourceUploadBlob, record.blobOffsetBytes, record.blobSizeBytes, record.destinationSlice, record.rowPitch, record.depthPitch, record.finalState, record.uploadAspect, blobBytes, graph, task, queue);
-    default:
-        return GpuCommandIrReplayError::InvalidStream;
-    }
-}
-
 GpuCommandIrReplayError::Enum ValidateUploadWireOperation(
     const GpuCommandIrWireOpcode::Enum opcode,
     const u8* const recordPtr,

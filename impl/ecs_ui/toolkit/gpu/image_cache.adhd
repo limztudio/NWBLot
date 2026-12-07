@@ -8,6 +8,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void EvictOldestGpuCacheEntry<TVersion>(mut Vector<GpuVersion<TVersion>> cache){
+    if(cache.empty())
+        return;
+    usize oldest = 0u;
+    u64 oldestTick = cache[0u].deref().m_lastUsedTick;
+    for(usize index = 1u; index < cache.size(); ++index){
+        const u64 tick = cache[index].deref().m_lastUsedTick;
+        if(tick < oldestTick){
+            oldestTick = tick;
+            oldest = index;
+        }
+    }
+    const usize last = cache.size() - 1u;
+    if(oldest != last)
+        cache[oldest] = cache[last];
+    cache.pop_back();
+}
+
 class GpuImageCache : NoCopy{
     private Vector<GpuVersion<GpuGlyphVersion>> m_glyphCache;
     private Vector<GpuVersion<GpuSdfAtlasVersion>> m_sdfCache;
@@ -50,51 +68,12 @@ class GpuImageCache : NoCopy{
         RetainReferencedCacheEntries(textureImages, SameCachedGpuTexture, this.m_textureCache);
     }
     public void evict(){
-        if(!this.m_glyphCache.empty()){
-            usize oldest = 0u;
-            u64 oldestTick = this.m_glyphCache[0u].deref().m_lastUsedTick;
-            for(usize index = 1u; index < this.m_glyphCache.size(); ++index){
-                const u64 tick = this.m_glyphCache[index].deref().m_lastUsedTick;
-                if(tick < oldestTick){
-                    oldestTick = tick;
-                    oldest = index;
-                }
-            }
-            const usize last = this.m_glyphCache.size() - 1u;
-            if(oldest != last)
-                this.m_glyphCache[oldest] = this.m_glyphCache[last];
-            this.m_glyphCache.pop_back();
-        }
-        else if(!this.m_sdfCache.empty()){
-            usize oldest = 0u;
-            u64 oldestTick = this.m_sdfCache[0u].deref().m_lastUsedTick;
-            for(usize index = 1u; index < this.m_sdfCache.size(); ++index){
-                const u64 tick = this.m_sdfCache[index].deref().m_lastUsedTick;
-                if(tick < oldestTick){
-                    oldestTick = tick;
-                    oldest = index;
-                }
-            }
-            const usize last = this.m_sdfCache.size() - 1u;
-            if(oldest != last)
-                this.m_sdfCache[oldest] = this.m_sdfCache[last];
-            this.m_sdfCache.pop_back();
-        }
-        else if(!this.m_textureCache.empty()){
-            usize oldest = 0u;
-            u64 oldestTick = this.m_textureCache[0u].deref().m_lastUsedTick;
-            for(usize index = 1u; index < this.m_textureCache.size(); ++index){
-                const u64 tick = this.m_textureCache[index].deref().m_lastUsedTick;
-                if(tick < oldestTick){
-                    oldestTick = tick;
-                    oldest = index;
-                }
-            }
-            const usize last = this.m_textureCache.size() - 1u;
-            if(oldest != last)
-                this.m_textureCache[oldest] = this.m_textureCache[last];
-            this.m_textureCache.pop_back();
-        }
+        if(!this.m_glyphCache.empty())
+            EvictOldestGpuCacheEntry<GpuGlyphVersion>(this.m_glyphCache);
+        else if(!this.m_sdfCache.empty())
+            EvictOldestGpuCacheEntry<GpuSdfAtlasVersion>(this.m_sdfCache);
+        else if(!this.m_textureCache.empty())
+            EvictOldestGpuCacheEntry<GpuTextureImageVersion>(this.m_textureCache);
     }
 }
 

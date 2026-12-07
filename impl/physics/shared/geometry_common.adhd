@@ -603,6 +603,47 @@ b8 NwbPhysicsHfDihedralSmooth(in VectorSingle nA, in VectorSingle edgePt, in Vec
     return Dot(nA.xyz, nB.xyz) >= 0.999f || Dot(nA.xyz, (VectorSingle(oppPtB.xyz, 0.0f) - VectorSingle(edgePt.xyz, 0.0f)).xyz) > 1.0e-5f;
 }
 
+b8 NwbPhysicsHfPatchVertexSmooth(
+    in VectorSingle p00,
+    in VectorSingle p10,
+    in VectorSingle p20,
+    in VectorSingle p01,
+    in VectorSingle p11,
+    in VectorSingle p21,
+    in VectorSingle p02,
+    in VectorSingle p12,
+    in VectorSingle p22,
+    in b8 flipDiagonal
+){
+    if(!flipDiagonal){
+        const VectorSingle nNW1 = NwbPhysicsHfTriNormal(p10, p01, p11);
+        const VectorSingle nNE0 = NwbPhysicsHfTriNormal(p10, p11, p20);
+        const VectorSingle nNE1 = NwbPhysicsHfTriNormal(p20, p11, p21);
+        const VectorSingle nSW0 = NwbPhysicsHfTriNormal(p01, p02, p11);
+        const VectorSingle nSW1 = NwbPhysicsHfTriNormal(p11, p02, p12);
+        const VectorSingle nSE0 = NwbPhysicsHfTriNormal(p11, p12, p21);
+        return NwbPhysicsHfDihedralSmooth(nNW1, p11, p20, nNE0)
+            && NwbPhysicsHfDihedralSmooth(nNE0, p11, p21, nNE1)
+            && NwbPhysicsHfDihedralSmooth(nNE1, p11, p12, nSE0)
+            && NwbPhysicsHfDihedralSmooth(nSE0, p11, p02, nSW1)
+            && NwbPhysicsHfDihedralSmooth(nSW1, p11, p01, nSW0)
+            && NwbPhysicsHfDihedralSmooth(nSW0, p11, p10, nNW1);
+    }
+
+    const VectorSingle mNW0 = NwbPhysicsHfTriNormal(p00, p01, p11);
+    const VectorSingle mNW1 = NwbPhysicsHfTriNormal(p00, p11, p10);
+    const VectorSingle mNE0 = NwbPhysicsHfTriNormal(p10, p11, p21);
+    const VectorSingle mSE1 = NwbPhysicsHfTriNormal(p11, p22, p21);
+    const VectorSingle mSE0 = NwbPhysicsHfTriNormal(p11, p12, p22);
+    const VectorSingle mSW1 = NwbPhysicsHfTriNormal(p01, p12, p11);
+    return NwbPhysicsHfDihedralSmooth(mNW0, p11, p10, mNW1)
+        && NwbPhysicsHfDihedralSmooth(mNW1, p11, p21, mNE0)
+        && NwbPhysicsHfDihedralSmooth(mNE0, p11, p22, mSE1)
+        && NwbPhysicsHfDihedralSmooth(mSE1, p11, p12, mSE0)
+        && NwbPhysicsHfDihedralSmooth(mSE0, p11, p01, mSW1)
+        && NwbPhysicsHfDihedralSmooth(mSW1, p11, p00, mNW0);
+}
+
 b8 NwbPhysicsQueryRaySphere(
     in VectorSingle origin,
     in VectorSingle dir,
@@ -781,6 +822,14 @@ b8 NwbPhysicsRayTriangleTUV(
     outU = u;
     outV = v;
     return true;
+}
+
+VectorSingle NwbPhysicsClosedMeshVoteDir(in u32 index){
+    if(index == 0u)
+        return VectorSingle(0.918417284f, 0.341091611f, 0.200415082f, 0.0f);
+    if(index == 1u)
+        return VectorSingle(-0.251931552f, 0.859332454f, 0.445059801f, 0.0f);
+    return VectorSingle(0.344689432f, -0.494205542f, 0.798091523f, 0.0f);
 }
 
 void NwbPhysicsSdfComputeGridCell(

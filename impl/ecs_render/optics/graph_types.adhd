@@ -32,7 +32,7 @@ class RayTracingOpticalSceneSnapshot{
     public b8 unspecifiedBoundariesOnly = false;
 
     public b8 valid()const{
-        return this.buffer && this.descriptor.valid() && this.upload && this.uploadState;
+        return this.buffer.valid() && this.descriptor.valid() && this.upload.valid() && this.uploadState.valid();
     }
 }
 

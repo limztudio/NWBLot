@@ -2,10 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/scene/gpu/binding_slots.adhd>
-#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
-#include <impl/ecs_render/scene/gpu/buffer_types.adhd>
-#include <impl/ecs_render/deferred/gpu/bindless_resource_types.adhd>
+#include <impl/ecs_render/scene/binding_slots.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
+#include <impl/ecs_render/scene/buffer_types.adhd>
+#include <impl/ecs_render/deferred/bindless_resource_types.adhd>
 #include <impl/ecs_csg/shape_types.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 
@@ -115,13 +115,6 @@ class MeshFrameHeapSlots{
     public u32 materialTyped = 0u;
     public u32 view = 0u;
     public u32 generatedVertex = 0u;
-}
-
-[serialize]
-class MeshComputePushConstants{
-    public NwbMeshDrawPushConstants mesh;
-    public u32 generatedIndexByteOffset = 0u;
-    public Array<u32, 3u> reserved;
 }
 
 class RendererFrameGraphFeatures{

@@ -20,7 +20,6 @@ extern class FramebufferAttachment{
 [cpp_header("<core/graphics/rhi/framebuffer.h>"), cpp_name("::NWB::Core::FramebufferDesc")]
 extern class FramebufferDesc{
     FramebufferAttachment depthAttachment;
-    FramebufferAttachment shadingRateAttachment;
     FixedVector<FramebufferAttachment, 8> colorAttachments;
     FramebufferDesc addColorAttachment(...);
     FramebufferDesc setDepthAttachment(...);

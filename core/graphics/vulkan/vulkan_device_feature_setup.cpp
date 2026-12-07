@@ -72,8 +72,6 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
             context.extensions.amdBufferMarker = true;
         else if(ext == VK_EXT_MESH_SHADER_EXTENSION_NAME)
             context.extensions.extMeshShader = true;
-        else if(ext == VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME)
-            context.extensions.khrFragmentShadingRate = true;
         else if(ext == VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME)
             context.extensions.extRayTracingInvocationReorder = true;
         else if(ext == VK_NV_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME)

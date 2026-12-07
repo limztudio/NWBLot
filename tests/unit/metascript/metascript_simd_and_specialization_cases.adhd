@@ -550,6 +550,29 @@ void VerifyAdhdCompiler_VisitorContractsRejectMutableOrWrongCallbacks(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyAdhdCompiler_SupportsLocalMutableSpanViews(){
+    AdhdTestArena arena = AdhdTestArena();
+    const StringView src = "void WriteSlot(mut Span<u32> dst, in usize idx, in u32 val){\r\n    dst[idx] = val;\r\n}\r\nvoid Run(mut Vector<u32> items){\r\n    mut Span<u32> view(items);\r\n    mut Span<u32> view2 = items;\r\n    Span<u32> roView(items);\r\n    Vector<u32> localItems;\r\n    mut Span<u32> localView(localItems);\r\n    if(localView.size() > 0u){\r\n        localView[0u] = 1u;\r\n    }\r\n    parallel_for(usize i = 0u; i < view.size(); ++i){\r\n        WriteSlot(view, i, cast<u32>(i) + 1u);\r\n        view2[i] = view2[i] + 1u;\r\n    }\r\n    if(roView.size() > 0u){}\r\n}\r\n";
+    CompileResult okRes = CompileResult(arena.arena);
+    ASSERT_TRUE(Compile(src, "impl/sim/local_mut_span.adhd", arena.arena, okRes));
+    const StringView genHdr = GeneratedHeaderView(okRes);
+    const StringView genSrc = GeneratedSourceView(okRes);
+    EXPECT_NE(genHdr.find("Span<u32> view(items);"), usize.max);
+    EXPECT_NE(genHdr.find("Span<u32> view2 = items;"), usize.max);
+    EXPECT_NE(genHdr.find("Span<const u32> roView(items);"), usize.max);
+    EXPECT_NE(genHdr.find("Span<u32> localView(localItems);"), usize.max);
+    EXPECT_EQ(genHdr.find("NotNull<Span"), usize.max);
+    EXPECT_EQ(genSrc.find("NotNull<Span"), usize.max);
+
+    ExpectCompileFails(arena, "void Bad(in Vector<u32> constItems){\r\n    mut Span<u32> bad(constItems);\r\n}\r\n", "impl/sim/bad_mut_span_ctor.adhd");
+    ExpectCompileFails(arena, "void Bad2(in Vector<u32> constItems){\r\n    mut Span<u32> bad2 = constItems;\r\n}\r\n", "impl/sim/bad_mut_span_assign.adhd");
+    ExpectCompileFails(arena, "void BadReassign(mut Vector<u32> items, in Vector<u32> constItems){\r\n    mut Span<u32> v(items);\r\n    v = constItems;\r\n}\r\n", "impl/sim/bad_mut_span_reassign.adhd");
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 NWB_ADHD_GTEST(AdhdCompiler, VisitorContractsRejectMutableOrWrongCallbacks, VerifyAdhdCompiler_VisitorContractsRejectMutableOrWrongCallbacks)
 NWB_ADHD_GTEST(AdhdCompiler, RejectsNonPodNestedSerializeArrayAndUnknownWaitTarget, VerifyAdhdCompiler_RejectsNonPodNestedSerializeArrayAndUnknownWaitTarget)
 NWB_ADHD_GTEST(AdhdCompiler, RejectsMismatchedTemplatedInterfaceOverrideSignature, VerifyAdhdCompiler_RejectsMismatchedTemplatedInterfaceOverrideSignature)
@@ -571,6 +594,7 @@ NWB_ADHD_GTEST(AdhdCompiler, RejectsUnboundedMethodCallsCStyleArraysRawCppInclud
 NWB_ADHD_GTEST(AdhdCompiler, OmitsIncludedDeclarationsFromGeneratedOutputAndRejectsInvalidEnumOperatorsAndControlFlow, VerifyAdhdCompiler_OmitsIncludedDeclarationsFromGeneratedOutputAndRejectsInvalidEnumOperatorsAndControlFlow)
 NWB_ADHD_GTEST(AdhdCompiler, PopsIncludeScopesAndOmitsTransitiveHeaderReemission, VerifyAdhdCompiler_PopsIncludeScopesAndOmitsTransitiveHeaderReemission)
 NWB_ADHD_GTEST(AdhdCompiler, KeepsDynamicLaneIndicesDynamicWhileFoldingConstantIndices, VerifyAdhdCompiler_KeepsDynamicLaneIndicesDynamicWhileFoldingConstantIndices)
+NWB_ADHD_GTEST(AdhdCompiler, SupportsLocalMutableSpanViews, VerifyAdhdCompiler_SupportsLocalMutableSpanViews)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

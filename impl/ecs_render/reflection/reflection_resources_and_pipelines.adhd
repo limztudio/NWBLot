@@ -72,12 +72,11 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
     if((hardwareWork || csgHardwareWork) && !this.prepareCsgDispatchResources())
         return false;
     const Name buildArgsId = GpuShaderId(ReflectionBuildArgsPipeline, "compute");
-    const b8 buildOpticalArgsReady = this.m_kernelPipelineCache.findPipeline(buildArgsId, s_ReflectionOpticalBuildArgsVariant).has_value();
     const b8 csgBuildArgsReady = this.m_kernelPipelineCache.findPipeline(buildArgsId, s_ReflectionCsgBuildArgsVariant).has_value();
     if(
         this.m_resources.valid() && this.m_resources.parameters.width == width && this.m_resources.parameters.height == height
-        && (!prepareHardware || (this.m_resources.hardwarePipeline && this.m_pipelines.plainHardwarePipeline() && this.m_pipelines.unspecifiedHardwarePipeline() && this.m_pipelines.fastHardwarePipeline() && buildOpticalArgsReady))
-        && (!csgHardwareWork || (csgBuildArgsReady && this.m_pipelines.csgHardwarePipeline().valid() && this.m_pipelines.csgPlainHardwarePipeline().valid() && this.m_pipelines.csgUnspecifiedHardwarePipeline().valid()))
+        && (!prepareHardware || AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, false))
+        && (!csgHardwareWork || AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, true))
     )
         return
             this.prepareQueue(capacity) && this.prepareArguments(capacity, csgHardwareWork && csgBuildArgsReady)
@@ -257,26 +256,37 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
     )
         return ReflectionFrameSnapshot();
     ReflectionFrameSnapshot snapshot = this.m_resources;
+    snapshot.hardwareVariant = StringView();
+    snapshot.fastHardwareVariant = StringView();
+    snapshot.buildOpticalArgsPipelineReady = false;
     const b8 opticalTransport = ReflectionRequiresOpticalTransport(scene.opticalScene.boundsComplete, scene.opticalScene.transparentCount);
+    b8 selectedHardwareReady = false;
     if(scene.valid()){
         const b8 csg = scene.csgTraceContextBuffer.valid();
+        const Name resolveHwId = GpuShaderId(ReflectionResolveHwPipeline, "compute");
         if(!opticalTransport){
             if(csg)
-                snapshot.hardwarePipeline = this.m_pipelines.csgPlainHardwarePipeline();
+                snapshot.hardwareVariant = s_ReflectionHwCsgPlainVariant;
             else
-                snapshot.hardwarePipeline = this.m_pipelines.plainHardwarePipeline();
+                snapshot.hardwareVariant = s_ReflectionHwPlainVariant;
         }
         else if(scene.opticalScene.unspecifiedBoundariesOnly){
             if(csg)
-                snapshot.hardwarePipeline = this.m_pipelines.csgUnspecifiedHardwarePipeline();
+                snapshot.hardwareVariant = s_ReflectionHwCsgUnspecifiedVariant;
             else
-                snapshot.hardwarePipeline = this.m_pipelines.unspecifiedHardwarePipeline();
+                snapshot.hardwareVariant = s_ReflectionHwUnspecifiedVariant;
         }
         else if(csg)
-            snapshot.hardwarePipeline = this.m_pipelines.csgHardwarePipeline();
+            snapshot.hardwareVariant = s_ReflectionHwCsgOpticalVariant;
         else{
-            snapshot.fastHardwarePipeline = this.m_pipelines.fastHardwarePipeline();
+            snapshot.hardwareVariant = s_ReflectionHwOpticalVariant;
+            snapshot.fastHardwareVariant = s_ReflectionHwFastOpticalVariant;
             snapshot.buildOpticalArgsPipelineReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ReflectionBuildArgsPipeline, "compute"), s_ReflectionOpticalBuildArgsVariant).has_value();
+        }
+        if(!snapshot.hardwareVariant.empty()){
+            selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, snapshot.hardwareVariant).has_value();
+            if(selectedHardwareReady && !snapshot.fastHardwareVariant.empty())
+                selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, snapshot.fastHardwareVariant).has_value();
         }
     }
     const ReflectionRadianceBinding base(this.m_resources.opaqueRadiance, this.m_resources.parameters.opaqueRadianceSlot, this.m_resources.parameters.opaqueOutputSlot);
@@ -297,7 +307,7 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
         currentFeedbackSlot = snapshot.feedback.current.descriptor.slot;
     PopulateReflectionSnapshotFrameParameters(
         settings,
-        scene.valid() && snapshot.hardwarePipeline.valid(),
+        selectedHardwareReady,
         targets.bindless.gbufferSpecularRoughness.slot,
         snapshot.postprocess.history.sampleIndex,
         snapshot.postprocess.current.storageSlot,
@@ -338,7 +348,7 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
             scene.csgTraceContextBuffer.valid(),
             opticalTransport,
             hardwareRequested,
-            scene.valid() && snapshot.hardwarePipeline.valid()
+            selectedHardwareReady
         ));
     }
     return snapshot;

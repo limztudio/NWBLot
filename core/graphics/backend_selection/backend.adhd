@@ -4,7 +4,6 @@
 
 [cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::BindingLayout")]
 extern class BindingLayout{
-    b8 isDescriptorBufferCompatible(...)const;
     u32 getDescriptorBufferSetSizeBytes(...)const;
 };
 
@@ -137,10 +136,6 @@ extern class Device{
     Expected<ShaderLibraryHandle> createShaderLibrary(...);
     Expected<SamplerHandle> createSampler(...);
     Expected<InputLayoutHandle> createInputLayout(...);
-    Expected<EventQueryHandle> createEventQuery(...);
-    b8 setEventQuery(...);
-    Expected<b8> pollEventQuery(...);
-    b8 waitEventQuery(...);
     Expected<TimerQueryHandle> createTimerQuery(...);
     Expected<b8> pollTimerQuery(...);
     Expected<TimerQueryResult> getTimerQueryResult(...);
@@ -163,7 +158,6 @@ extern class Device{
     Expected<CommandListHandle> createCommandList(...);
     Expected<QueueSubmissionReceipt> executeCommandLists(...);
     u16 getDeviceGeneration(...)const;
-    u16 getPhysicalQueueIndex(...)const;
     GpuPhysicalQueueId getPrimaryPhysicalQueue(...)const;
     GpuPhysicalQueueTopology getPhysicalQueueTopology(...)const;
     b8 tryGetPhysicalQueueInfo(...)const;
@@ -195,9 +189,6 @@ extern class Device{
     Expected<u64> queueGetCompletedInstance(...);
     mut GpuDescriptorHeap getDescriptorHeap(...);
 };
-
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::EventQuery")]
-extern class EventQuery;
 
 [cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::Framebuffer")]
 extern class Framebuffer{

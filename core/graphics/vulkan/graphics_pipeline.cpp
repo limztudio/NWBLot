@@ -225,7 +225,6 @@ void CommandList::setGraphicsState(const GraphicsState& state){
         && sameActiveRenderPass
         && sameFramebuffer
         && m_graphicsBuffersValidatedInPass
-        && !state.shadingRateState.enabled
         && !indirectParamsChanged
         && (
             !pipelineChanged
@@ -465,7 +464,6 @@ void CommandList::setGraphicsState(const GraphicsState& state){
     m_currentGraphicsState.framebuffer = state.framebuffer;
     if(updateViewport || !explicitScissorsEqual || !hasPreviousGraphicsState)
         VulkanDetail::CopyViewportStateCompact(m_currentGraphicsState.viewport, state.viewport);
-    m_currentGraphicsState.shadingRateState = state.shadingRateState;
     m_currentGraphicsState.dynamicStencilRefValue = state.dynamicStencilRefValue;
     m_currentGraphicsState.blendConstantColor = state.blendConstantColor;
     if(!vertexBuffersEqual || !hasPreviousGraphicsState)

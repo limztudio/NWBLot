@@ -16,7 +16,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<const ScopedVarInfo> scope, MethodDecl& method, Stmt& stmt, MVector<ParseError>& errors){
+b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, MethodDecl& method, Stmt& stmt, MVector<ParseError>& errors){
     b8 ok = true;
     if(m_checker.m_parallelDepth > 0u && !m_checker.m_inLambda){
         m_checker.reportError(errors, stmt.span, "'return' cannot be used inside a 'parallel' or 'parallel_for' construct");
@@ -35,7 +35,8 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<const ScopedV
         ok = false;
     }
     if(activeRetType && stmt.expr){
-        LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(const_cast<TypeRef*>(activeRetType), stmt.expr);
+        if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(activeRetType, stmt.expr, errors))
+            ok = false;
         if(retRefMode != ParamPassingMode::None){
             b8 isDanglingReturn = false;
             if(stmt.expr->kind == ExprKind::Identifier){
@@ -106,7 +107,7 @@ b8 ReturnStatementChecker::check(ClassDecl* ownerClass, const Span<const ScopedV
             }
         }
     }
-    if(stmt.expr && LambdaCaptureAnalyzer(scope, m_checker.m_symbols).isEscapingMutCaptureLambda(stmt.expr)){
+    if(stmt.expr && LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).isEscapingMutCaptureLambda(stmt.expr)){
         m_checker.reportError(errors, stmt.span, "cannot return lambda with 'mut' capture; mutable reference captures cannot escape their enclosing scope");
         ok = false;
     }

@@ -118,7 +118,7 @@ extern Expected<PathScratchString> DeriveGraphicsScratchPath(in auto root, in St
 [cpp_header("<core/assets/volume/pack_manifest.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::ReserveAssetVolumePackManifest")]
 extern b8 ReserveGraphicsManifest(in usize count, mut CookPackManifest manifest);
 [cpp_header("<core/assets/volume/built_asset.h>"), cpp_name("::NWB::Core::Assets::BuiltAssetDetail::WriteBuiltAssets")]
-extern b8 WriteGraphicsBuiltAssets(in auto path, in CookPackManifest manifest, mut auto scratch);
+extern b8 WriteGraphicsBuiltAssets(in auto path, in Span<NwbFileAssetCacheRecord> records, in CookPackManifest manifest, mut auto scratch);
 
 [cpp_header("<global/filesystem/operations.h>"), cpp_name("::EnsureDirectories")]
 extern Expected<void, ErrorCode> GraphicsEnsureDirectories(in GlobalPath path);
@@ -155,8 +155,8 @@ extern const u32 s_BuiltAssetMagic;
 extern const u16 s_BuiltAssetVersion;
 [cpp_header("<core/assets/built_asset_format.h>"), cpp_name("::NWB::Core::Assets::s_BuiltAssetFlagStandalone")]
 extern const u32 s_BuiltAssetFlagStandalone;
-[cpp_header("<tests/integration/assets_graphics/step2_unwind_probe.h>"), cpp_name("::NWB::Tests::AssetsGraphicsStep2Probe::VerifyFindOrBuildMaterialBindTypedLayoutOom")]
-extern b8 VerifyFindOrBuildMaterialBindTypedLayoutOom(in auto entryA, in Name nameA, in auto entryB, in Name nameB);
+[cpp_header("<tests/integration/assets_graphics/step2_unwind_probe.h>"), cpp_name("::NWB::Tests::AssetsGraphicsStep2Probe::VerifyFindOrBuildMaterialTypedLayoutOom")]
+extern b8 VerifyFindOrBuildMaterialTypedLayoutOom(in auto entryA, in Name nameA, in auto entryB, in Name nameB);
 [cpp_header("<tests/integration/assets_graphics/step2_unwind_probe.h>"), cpp_name("::NWB::Tests::AssetsGraphicsStep2Probe::VerifyTextureUploadFailureDecodeVsSubmitAndZeroByteGuard")]
 extern b8 VerifyTextureUploadFailureDecodeVsSubmitAndZeroByteGuard(in auto textureAsset);
 

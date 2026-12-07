@@ -56,7 +56,7 @@ public:
 
 
 public:
-    template<typename ArenaT>
+    template<ArenaLike ArenaT>
     [[nodiscard]] Expected<void, SharedLibraryFailure> open(ArenaT& arena, const TStringView name){
         if(m_handle)
             return {};
@@ -96,7 +96,7 @@ public:
         m_handle = nullptr;
     }
 
-    template<typename Fn, typename ArenaT>
+    template<typename Fn, ArenaLike ArenaT>
     [[nodiscard]] Expected<Fn, SharedLibraryFailure> resolve(ArenaT& arena, const AStringView symbolName){
         const auto symbol = resolveRaw(arena, symbolName);
         if(!symbol)
@@ -106,7 +106,7 @@ public:
 
 
 private:
-    template<typename ArenaT>
+    template<ArenaLike ArenaT>
     [[nodiscard]] Expected<NotNull<void*>, SharedLibraryFailure> resolveRaw(ArenaT& arena, const AStringView symbolName)const{
         if(!m_handle)
             return MakeUnexpected(SharedLibraryFailure{ .code = MakeErrorCode(ErrorCondition::bad_file_descriptor), });

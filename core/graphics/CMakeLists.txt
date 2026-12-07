@@ -1,11 +1,3 @@
-set(NWB_GRAPHICS_BACKEND "Vulkan" CACHE STRING "Graphics backend provider.")
-set_property(CACHE NWB_GRAPHICS_BACKEND PROPERTY STRINGS Vulkan Metal)
-if(NWB_GRAPHICS_BACKEND STREQUAL "Metal")
-    message(FATAL_ERROR "The Metal graphics backend is not implemented yet.")
-elseif(NOT NWB_GRAPHICS_BACKEND STREQUAL "Vulkan")
-    message(FATAL_ERROR "Unknown graphics backend: ${NWB_GRAPHICS_BACKEND}")
-endif()
-
 nwb_declare_static_library(nwb_shader_bytecode)
 target_sources(nwb_shader_bytecode PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/spirv_entry_point.cpp"

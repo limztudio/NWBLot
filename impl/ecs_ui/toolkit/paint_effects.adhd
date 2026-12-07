@@ -14,12 +14,8 @@ u32 PackPaintGradientRecord(
     in b8 hasTransform,
     in PaintTransform2D xf,
     in f32 transformScale,
-    mut Vector<u32> outWords
+    mut Vector<UiGradientRecord> outRecords
 ){
-    while((outWords.size() & 3u) != 0u)
-        outWords.push_back(0u);
-    const u32 byteOffset = cast<u32>(outWords.size() * 4u);
-
     Array<PaintGradientStop, s_PaintMaxGradientStops> sorted;
     const u32 count = gradient.stopCount;
     for(u32 i = 0u; i < count; ++i){
@@ -54,49 +50,46 @@ u32 PackPaintGradientRecord(
         invLenSq = 1.0f / Max(lenSq, 1.0e-12f);
     }
 
-    const u32 offsetGroups = (count + 3u) >> 2u;
-    outWords.reserve(outWords.size() + 12u + cast<usize>(offsetGroups) * 4u + cast<usize>(count) * 4u);
+    UiGradientRecord record;
+    record.kind = cast<u32>(gradient.kind);
+    record.spread = cast<u32>(gradient.spread);
+    record.stopCount = count;
+    record.pad0 = 0u;
+    if(gradient.kind == PaintGradientKind::Conic)
+        record.endpoints = f32x4(p0.x, p0.y, startAngle, 0.0f);
+    else
+        record.endpoints = f32x4(p0.x, p0.y, p1.x, p1.y);
+    record.radiiAndInvLenSq = f32x4(r0, r1, invLenSq, 0.0f);
 
-    outWords.push_back(cast<u32>(gradient.kind));
-    outWords.push_back(cast<u32>(gradient.spread));
-    outWords.push_back(count);
-    outWords.push_back(0u);
-
-    outWords.push_back(bit_cast<u32>(p0.x));
-    outWords.push_back(bit_cast<u32>(p0.y));
-    if(gradient.kind == PaintGradientKind::Conic){
-        outWords.push_back(bit_cast<u32>(startAngle));
-        outWords.push_back(bit_cast<u32>(0.0f));
-    }
-    else{
-        outWords.push_back(bit_cast<u32>(p1.x));
-        outWords.push_back(bit_cast<u32>(p1.y));
-    }
-
-    outWords.push_back(bit_cast<u32>(r0));
-    outWords.push_back(bit_cast<u32>(r1));
-    outWords.push_back(bit_cast<u32>(invLenSq));
-    outWords.push_back(0u);
-
-    const u32 sentinelOffsetWord = bit_cast<u32>(2.0f);
-    for(u32 g = 0u; g < offsetGroups; ++g){
+    const f32x4 sentinelOffsets(2.0f, 2.0f, 2.0f, 2.0f);
+    for(u32 g = 0u; g < 4u; ++g){
         const u32 baseIdx = g * 4u;
-        for(u32 lane = 0u; lane < 4u; ++lane){
-            const u32 idx = baseIdx + lane;
-            if(idx < count)
-                outWords.push_back(bit_cast<u32>(sorted[cast<usize>(idx)].offset));
-            else
-                outWords.push_back(sentinelOffsetWord);
+        f32 o0 = sentinelOffsets.x;
+        f32 o1 = sentinelOffsets.y;
+        f32 o2 = sentinelOffsets.z;
+        f32 o3 = sentinelOffsets.w;
+        if(baseIdx < count)
+            o0 = sorted[cast<usize>(baseIdx)].offset;
+        if(baseIdx + 1u < count)
+            o1 = sorted[cast<usize>(baseIdx + 1u)].offset;
+        if(baseIdx + 2u < count)
+            o2 = sorted[cast<usize>(baseIdx + 2u)].offset;
+        if(baseIdx + 3u < count)
+            o3 = sorted[cast<usize>(baseIdx + 3u)].offset;
+        record.stopOffsets[cast<usize>(g)] = f32x4(o0, o1, o2, o3);
+    }
+    for(u32 i = 0u; i < s_ShaderUiMaxGradientStops; ++i){
+        if(i < count){
+            const Color premul = PremultiplyPaintColor(sorted[cast<usize>(i)].color);
+            record.stopColors[cast<usize>(i)] = f32x4(premul.r, premul.g, premul.b, premul.a);
         }
+        else
+            record.stopColors[cast<usize>(i)] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     }
-    for(u32 i = 0u; i < count; ++i){
-        const Color premul = PremultiplyPaintColor(sorted[cast<usize>(i)].color);
-        outWords.push_back(bit_cast<u32>(premul.r));
-        outWords.push_back(bit_cast<u32>(premul.g));
-        outWords.push_back(bit_cast<u32>(premul.b));
-        outWords.push_back(bit_cast<u32>(premul.a));
-    }
-    return byteOffset;
+
+    const u32 index = cast<u32>(outRecords.size());
+    outRecords.push_back(record);
+    return index;
 }
 
 u32 PackPaintDropShadowRecord(
@@ -105,11 +98,8 @@ u32 PackPaintDropShadowRecord(
     in f32 cornerRadius,
     in f32 sigma,
     in b8 inset,
-    mut Vector<u32> outWords
+    mut Vector<UiDropShadowRecord> outRecords
 ){
-    while((outWords.size() & 3u) != 0u)
-        outWords.push_back(0u);
-    const u32 byteOffset = cast<u32>(outWords.size() * 4u);
     f32 insetFloat = 0.0f;
     if(inset)
         insetFloat = 1.0f;
@@ -117,20 +107,21 @@ u32 PackPaintDropShadowRecord(
     if(sigma > 1.0e-3f)
         invSqrt2Sigma = 1.0f / (sigma * 1.41421356237f);
 
-    outWords.push_back(bit_cast<u32>(center.x));
-    outWords.push_back(bit_cast<u32>(center.y));
-    outWords.push_back(bit_cast<u32>(halfSize.x));
-    outWords.push_back(bit_cast<u32>(halfSize.y));
-    outWords.push_back(bit_cast<u32>(cornerRadius));
-    outWords.push_back(bit_cast<u32>(sigma));
-    outWords.push_back(bit_cast<u32>(insetFloat));
-    outWords.push_back(bit_cast<u32>(invSqrt2Sigma));
-    return byteOffset;
+    UiDropShadowRecord record;
+    record.box = f32x4(center.x, center.y, halfSize.x, halfSize.y);
+    record.cornerRadius = cornerRadius;
+    record.sigma = sigma;
+    record.isInset = insetFloat;
+    record.invSqrt2Sigma = invSqrt2Sigma;
+
+    const u32 index = cast<u32>(outRecords.size());
+    outRecords.push_back(record);
+    return index;
 }
 
 u32 PackPaintAnalyticClipRecord(
     in PaintClipShapeKind kind,
-    in u32 parentClipOffset,
+    in u32 parentClipIndex,
     in Point center,
     in Point halfSize,
     in f32 cornerRadius,
@@ -138,27 +129,19 @@ u32 PackPaintAnalyticClipRecord(
     in f32 invM01,
     in f32 invM10,
     in f32 invM11,
-    mut Vector<u32> outWords
+    mut Vector<UiAnalyticClipRecord> outRecords
 ){
-    while((outWords.size() & 3u) != 0u)
-        outWords.push_back(0u);
-    const u32 byteOffset = cast<u32>(outWords.size() * 4u);
+    UiAnalyticClipRecord record;
+    record.kind = cast<u32>(kind);
+    record.parentIndex = parentClipIndex;
+    record.cornerRadius = cornerRadius;
+    record.pad0 = 0u;
+    record.box = f32x4(center.x, center.y, halfSize.x, halfSize.y);
+    record.invM = f32x4(invM00, invM01, invM10, invM11);
 
-    outWords.push_back(cast<u32>(kind));
-    outWords.push_back(parentClipOffset);
-    outWords.push_back(bit_cast<u32>(cornerRadius));
-    outWords.push_back(0u);
-
-    outWords.push_back(bit_cast<u32>(center.x));
-    outWords.push_back(bit_cast<u32>(center.y));
-    outWords.push_back(bit_cast<u32>(halfSize.x));
-    outWords.push_back(bit_cast<u32>(halfSize.y));
-
-    outWords.push_back(bit_cast<u32>(invM00));
-    outWords.push_back(bit_cast<u32>(invM01));
-    outWords.push_back(bit_cast<u32>(invM10));
-    outWords.push_back(bit_cast<u32>(invM11));
-    return byteOffset;
+    const u32 index = cast<u32>(outRecords.size());
+    outRecords.push_back(record);
+    return index;
 }
 
 u32 PackPaintBlurRecord(
@@ -166,12 +149,8 @@ u32 PackPaintBlurRecord(
     in f32 texelStepY,
     in f32 sigma,
     in Rect uvBounds,
-    mut Vector<u32> outWords
+    mut Vector<UiBlurRecord> outRecords
 ){
-    while((outWords.size() & 3u) != 0u)
-        outWords.push_back(0u);
-    const u32 byteOffset = cast<u32>(outWords.size() * 4u);
-
     const f32 clampedSigma = Max(sigma, 0.25f);
     const f32 invTwoSigmaSq = 0.5f / (clampedSigma * clampedSigma);
     const VectorSingle negInvTwoSigmaSqVec(-invTwoSigmaSq);
@@ -222,33 +201,32 @@ u32 PackPaintBlurRecord(
         ++pairCount;
     }
 
-    const u32 pairGroups = (pairCount + 1u) >> 1u;
-    outWords.reserve(outWords.size() + 8u + cast<usize>(pairGroups) * 4u);
-
-    outWords.push_back(bit_cast<u32>(texelStepX));
-    outWords.push_back(bit_cast<u32>(texelStepY));
-    outWords.push_back(bit_cast<u32>(centerWeight));
-    outWords.push_back(pairCount);
-
-    outWords.push_back(bit_cast<u32>(uvBounds.x));
-    outWords.push_back(bit_cast<u32>(uvBounds.y));
-    outWords.push_back(bit_cast<u32>(uvBounds.x + uvBounds.width));
-    outWords.push_back(bit_cast<u32>(uvBounds.y + uvBounds.height));
-
-    const u32 zeroWord = bit_cast<u32>(0.0f);
-    for(u32 p = 0u; p < pairCount; p += 2u){
-        outWords.push_back(bit_cast<u32>(pairOffsets[cast<usize>(p)]));
-        outWords.push_back(bit_cast<u32>(pairWeights[cast<usize>(p)]));
-        if(p + 1u < pairCount){
-            outWords.push_back(bit_cast<u32>(pairOffsets[cast<usize>(p + 1u)]));
-            outWords.push_back(bit_cast<u32>(pairWeights[cast<usize>(p + 1u)]));
+    UiBlurRecord record;
+    record.texelStep = f32x2u(texelStepX, texelStepY);
+    record.centerWeight = centerWeight;
+    record.pairCount = pairCount;
+    record.uvClamp = f32x4(uvBounds.x, uvBounds.y, uvBounds.x + uvBounds.width, uvBounds.y + uvBounds.height);
+    for(u32 grp = 0u; grp < 6u; ++grp){
+        const u32 p0 = grp * 2u;
+        const u32 p1 = p0 + 1u;
+        f32 o0 = 0.0f;
+        f32 w0 = 0.0f;
+        f32 o1 = 0.0f;
+        f32 w1 = 0.0f;
+        if(p0 < pairCount){
+            o0 = pairOffsets[cast<usize>(p0)];
+            w0 = pairWeights[cast<usize>(p0)];
         }
-        else{
-            outWords.push_back(zeroWord);
-            outWords.push_back(zeroWord);
+        if(p1 < pairCount){
+            o1 = pairOffsets[cast<usize>(p1)];
+            w1 = pairWeights[cast<usize>(p1)];
         }
+        record.tapPairs[cast<usize>(grp)] = f32x4(o0, w0, o1, w1);
     }
-    return byteOffset;
+
+    const u32 index = cast<u32>(outRecords.size());
+    outRecords.push_back(record);
+    return index;
 }
 
 
@@ -302,7 +280,7 @@ void EmitPaintTriangulatedMesh(
     in Span<PaintPathSubpath> fringeContours,
     in Color color,
     in PaintMaterial material,
-    in u32 effectOffset,
+    in u32 effectIndex,
     in f32 aaWidth,
     in u32 layer,
     mut Vector<Vertex> vertices,
@@ -450,7 +428,7 @@ void EmitPaintTriangulatedMesh(
 
     AppendPaintCommand(
         clipEntry, firstIndex, cast<u32>(emittedIndices), layer, material,
-        u32.max, u32.max, 0u, u32.max, effectOffset,
+        u32.max, u32.max, 0u, u32.max, effectIndex,
         commands, inOutCommandsOrdered, inOutCommandsStrictlyDescending
     );
 }

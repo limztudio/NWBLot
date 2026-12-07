@@ -59,8 +59,11 @@ MStringView CppTypeEmitter::MapBuiltinCppType(const MStringView typeName)noexcep
         return unalignedInfo->cppExportName;
     if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(typeName))
         return genericInfo->cppExportName;
-    if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(typeName))
+    if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(typeName)){
+        if(typeName == "VectorHalf")
+            return "::SIMDVectorSingle";
         return vecInfo->cppExportName;
+    }
     if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(typeName))
         return matInfo->cppExportName;
     if(const BuiltinEnumInfo* enumInfo = FindBuiltinEnum(typeName))
@@ -78,82 +81,148 @@ void CppTypeEmitter::appendQualifiedName(MString& out, const MStringView declNam
     out.append(symbolName.data(), symbolName.size());
 }
 
-void CppTypeEmitter::emitConstantTextCpp(MString& out, const MStringView text)const{
-    usize i = 0u;
-    while(i < text.size()){
-        const char ch = text[i];
-        if(ch == '"' || ch == '\''){
-            const char quote = ch;
-            out.push_back(text[i++]);
-            while(i < text.size()){
-                const char sc = text[i++];
-                out.push_back(sc);
-                if(sc == '\\' && i < text.size())
-                    out.push_back(text[i++]);
-                else if(sc == quote)
-                    break;
+void CppTypeEmitter::emitConstantTokenCpp(MString& out, const MStringView token)const{
+    if(token.empty())
+        return;
+    if(const Stmt* gc = m_symbols.findGlobalConstant(token)){
+        if(!gc->cppExportName.empty())
+            out.append(gc->cppExportName.data(), gc->cppExportName.size());
+        else
+            appendQualifiedName(out, gc->cppNamespace, token);
+        return;
+    }
+    out.append(token.data(), token.size());
+}
+
+void CppTypeEmitter::emitConstantExprCpp(MString& out, const Expr& expr, const u8 parentPrecedence, const b8 isRightChild)const{
+    switch(expr.kind){
+    case ExprKind::IntegerLiteral:
+    case ExprKind::BoolLiteral:
+        out.append(expr.text.data(), expr.text.size());
+        return;
+    case ExprKind::Identifier:
+        emitConstantTokenCpp(out, expr.text);
+        return;
+    case ExprKind::ScopeAccess:{
+        if(expr.scopeChain.empty())
+            return;
+        const MStringView head = expr.scopeChain[0];
+        if(expr.scopeChain.size() >= 2u){
+            if(const EnumDecl* enumDecl = m_symbols.findEnum(head); enumDecl && !enumDecl->cppExportName.empty()){
+                MStringView scopeName = enumDecl->cppExportName;
+                if(!enumDecl->isDirectCppEnum)
+                    scopeName = ContractSemantics::StripWrappedNwbEnumSuffix(scopeName);
+                out.append(scopeName.data(), scopeName.size());
             }
-            continue;
-        }
-        if(IsAsciiDigit(ch)){
-            while(
-                i < text.size()
-                && (
-                    IsAsciiIdentifierChar(text[i])
-                    || text[i] == '.'
-                    || ((text[i] == '+' || text[i] == '-') && i > 0u && (text[i - 1u] == 'e' || text[i - 1u] == 'E' || text[i - 1u] == 'p' || text[i - 1u] == 'P'))
-                )
-            )
-                out.push_back(text[i++]);
-            continue;
-        }
-        if(IsAsciiIdentifierStart(ch)){
-            const usize start = i;
-            while(i < text.size() && IsAsciiIdentifierChar(text[i]))
-                ++i;
-            const MStringView token = text.substr(start, i - start);
-            const b8 isQualifiedRight = (start >= 2u && text[start - 1u] == ':' && text[start - 2u] == ':') || (start >= 1u && text[start - 1u] == '.');
-            if(!isQualifiedRight){
-                if(i + 1u < text.size() && text[i] == ':' && text[i + 1u] == ':'){
-                    if(const EnumDecl* enumDecl = m_symbols.findEnum(token); enumDecl && !enumDecl->cppExportName.empty()){
-                        MStringView scopeName = enumDecl->cppExportName;
-                        if(!enumDecl->isDirectCppEnum)
-                            scopeName = ContractSemantics::StripWrappedNwbEnumSuffix(scopeName);
-                        out.append(scopeName.data(), scopeName.size());
-                        continue;
-                    }
-                    if(const MStringView ns = m_symbols.findTypeNamespace(token); !ns.empty()){
-                        appendQualifiedName(out, ns, token);
-                        continue;
-                    }
-                }
-                else if(const Stmt* gc = m_symbols.findGlobalConstant(token)){
-                    if(!gc->cppExportName.empty())
-                        out.append(gc->cppExportName.data(), gc->cppExportName.size());
-                    else
-                        appendQualifiedName(out, gc->cppNamespace, token);
-                    continue;
-                }
+            else if(const MStringView ns = m_symbols.findTypeNamespace(head); !ns.empty()){
+                appendQualifiedName(out, ns, head);
             }
-            out.append(token.data(), token.size());
-            continue;
+            else{
+                out.append(head.data(), head.size());
+            }
         }
-        out.push_back(text[i++]);
+        else{
+            emitConstantTokenCpp(out, head);
+        }
+        for(usize i = 1u; i < expr.scopeChain.size(); ++i){
+            out.append("::");
+            out.append(expr.scopeChain[i].data(), expr.scopeChain[i].size());
+        }
+        return;
+    }
+    case ExprKind::MemberAccess:{
+        i64 evaluated = 0;
+        if(TryEvaluateExprConstant(&expr, m_symbols, evaluated)){
+            if(evaluated < 0){
+                out.push_back('-');
+                const u64 absVal = static_cast<u64>(-(evaluated + 1)) + 1u;
+                AppendUnsignedDecimal(out, absVal);
+            }
+            else{
+                AppendUnsignedDecimal(out, static_cast<u64>(evaluated));
+            }
+            return;
+        }
+        if(expr.lhs)
+            emitConstantExprCpp(out, *expr.lhs, 15u, false);
+        out.push_back('.');
+        out.append(expr.text.data(), expr.text.size());
+        return;
+    }
+    case ExprKind::Unary:{
+        const Expr* const operand = expr.lhs ? expr.lhs : expr.rhs;
+        const MStringView sym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
+        if(parentPrecedence > 11u)
+            out.push_back('(');
+        if(!expr.isPostfix)
+            out.append(sym.data(), sym.size());
+        if(operand){
+            if(!expr.isPostfix && !sym.empty() && sym[0] == '-' && operand->kind == ExprKind::Unary && operand->op == TokenType::Minus)
+                out.push_back(' ');
+            emitConstantExprCpp(out, *operand, 11u, false);
+        }
+        if(expr.isPostfix)
+            out.append(sym.data(), sym.size());
+        if(parentPrecedence > 11u)
+            out.push_back(')');
+        return;
+    }
+    case ExprKind::Binary:{
+        const u8 prec = OperatorSemantics::BinaryOperatorPrecedence(expr.op);
+        const b8 needParens = (parentPrecedence > 0u && (prec != parentPrecedence || (isRightChild && prec == parentPrecedence)))
+            || (parentPrecedence == 0u && (expr.op == TokenType::Greater || expr.op == TokenType::GreaterGreater || expr.op == TokenType::GreaterEqual));
+        if(needParens)
+            out.push_back('(');
+        if(expr.lhs)
+            emitConstantExprCpp(out, *expr.lhs, prec, false);
+        const MStringView sym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
+        out.push_back(' ');
+        out.append(sym.data(), sym.size());
+        out.push_back(' ');
+        if(expr.rhs)
+            emitConstantExprCpp(out, *expr.rhs, prec, true);
+        if(needParens)
+            out.push_back(')');
+        return;
+    }
+    case ExprKind::Cast:
+        out.append("static_cast<");
+        if(expr.targetType)
+            emitTypeCpp(out, *expr.targetType);
+        out.append(">(");
+        if(expr.lhs)
+            emitConstantExprCpp(out, *expr.lhs, 0u, false);
+        out.push_back(')');
+        return;
+    default:
+        out.append(expr.text.data(), expr.text.size());
+        return;
     }
 }
 
 void CppTypeEmitter::emitTypeArgCpp(MString& out, const TypeArg& arg)const{
-    if(m_canonicalTemplateArguments && !arg.constantText.empty()){
+    if(m_canonicalTemplateArguments && arg.constantExpr){
+        if(arg.constantExpr->kind == ExprKind::BoolLiteral){
+            out.append(arg.constantExpr->text.data(), arg.constantExpr->text.size());
+            return;
+        }
         i64 value = 0;
-        if(TryEvaluateTextConstant(arg.constantText, m_symbols, value)){
-            AppendUnsignedDecimal(out, static_cast<usize>(value));
+        if(TryEvaluateExprConstant(arg.constantExpr, m_symbols, value)){
+            if(value < 0){
+                out.push_back('-');
+                const u64 absVal = static_cast<u64>(-(value + 1)) + 1u;
+                AppendUnsignedDecimal(out, absVal);
+            }
+            else{
+                AppendUnsignedDecimal(out, static_cast<u64>(value));
+            }
             return;
         }
     }
     if(arg.type)
         emitTypeCpp(out, *arg.type);
-    else if(!arg.constantText.empty())
-        emitConstantTextCpp(out, arg.constantText);
+    else if(arg.constantExpr)
+        emitConstantExprCpp(out, *arg.constantExpr);
 }
 
 void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ignoreRefMode)const{
@@ -161,6 +230,19 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
         const TypeRef* const resolved = m_symbols.unwrapTypeAlias(&type);
         if(resolved && resolved->name != type.name){
             emitTypeCpp(out, *resolved, ignoreRefMode);
+            return;
+        }
+    }
+    if(!ignoreRefMode && m_symbols.isMutableGenericBorrowView(&type)){
+        const TypeRef* const unwrapped = m_symbols.unwrapTypeAlias(&type);
+        const TypeRef& target = unwrapped ? *unwrapped : type;
+        const BuiltinGenericTypeInfo* const genericInfo = FindBuiltinGenericType(target.name);
+        if(genericInfo && genericInfo->isBorrowView && target.templateArgs.size() == 1u && target.templateArgs[0].type){
+            const MStringView cppViewName = !genericInfo->cppExportName.empty() ? genericInfo->cppExportName : MStringView(target.name);
+            out.append(cppViewName.data(), cppViewName.size());
+            out.push_back('<');
+            emitTypeCpp(out, *target.templateArgs[0].type);
+            out.push_back('>');
             return;
         }
     }
@@ -183,7 +265,7 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
             && m_symbols.resolveRefMode(type.funcReturnType) == ParamPassingMode::None
             && TypeLayoutAnalyzer(m_symbols).requiresMotherArena(*type.funcReturnType);
         out.append("::InplaceFunction<");
-        AppendUnsignedDecimal(out, type.inferredCaptureBytes);
+        AppendUnsignedDecimal(out, type.funcCaptureBytes);
         out.append("u, ");
         if(type.funcReturnType)
             emitReturnTypeCpp(out, *type.funcReturnType);
@@ -280,6 +362,10 @@ void CppTypeEmitter::emitTypeCpp(MString& out, const TypeRef& type, const b8 ign
 }
 
 void CppTypeEmitter::emitReturnTypeCpp(MString& out, const TypeRef& type)const{
+    if(m_symbols.isMutableGenericBorrowView(&type)){
+        emitTypeCpp(out, type, false);
+        return;
+    }
     const ParamPassingMode::Enum refMode = m_symbols.resolveRefMode(&type);
     if(refMode != ParamPassingMode::None){
         if(refMode == ParamPassingMode::In)
@@ -550,14 +636,13 @@ void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerCla
     if(method.isConst)
         out.append("const");
     if(!method.synthesizedNoexceptClauses.empty()){
-        out.append("noexcept(");
-        for(usize i = 0u; i < method.synthesizedNoexceptClauses.size(); ++i){
-            if(i != 0u)
-                out.append(" && ");
-            const MString& clause = method.synthesizedNoexceptClauses[i];
-            out.append(clause.data(), clause.size());
-        }
-        out.push_back(')');
+        SourceEmitter exprEmitter(out.get_allocator().arena(), m_symbols);
+        exprEmitter.setCurrentNamespace(m_currentNamespace);
+        exprEmitter.setLocalNamespace(m_localNamespace);
+        exprEmitter.emitSynthesizedNoexceptClauses(
+            out,
+            Span<const NoexceptClause>(method.synthesizedNoexceptClauses.data(), method.synthesizedNoexceptClauses.size())
+        );
     }
     else if(!method.allowsCppUnwind)
         out.append(method.isConst ? " noexcept" : "noexcept");

@@ -51,6 +51,28 @@ inline Expected<GpuTaskId> AddFrameTimingBeginTask(
 }
 
 
+struct FrameTimingEndGraphTask{
+    static constexpr GpuTaskCommandRequirements s_CommandRequirements = { GpuQueueCapability::None, true };
+
+    struct Payload{
+        GpuTimingFrameTransaction& frameTimingTransaction;
+    };
+
+
+public:
+    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, [[maybe_unused]] const GpuTaskRecordContext& context){
+        return payload.frameTimingTransaction.recordEnd(commandList);
+    }
+};
+
+
+inline Expected<GpuTaskId> AddFrameTimingEndTask(
+    GpuTaskGraph& graph, const GpuTaskDesc& desc, GpuTimingFrameTransaction& transaction
+){
+    return graph.addTask<FrameTimingEndGraphTask>(desc, { transaction });
+}
+
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 

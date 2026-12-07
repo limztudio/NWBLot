@@ -1,0 +1,65 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+#include "sw_shadow_gbuffer.adhd"
+#include "sw_shadow_ray.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_opaque_prepass_cs")]
+class SwShadowOpaquePrepassPipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        mut GpuRWTexture2DArray<f32x4> visibilityStorage,
+        in NwbSwShadowOpaquePrepassParams params
+    ){
+        const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        if(pixel.x >= params.width || pixel.y >= params.height)
+            return;
+        const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+
+        if(NwbSwShadowIsBackground(deferredResources, texel)){
+            for(u32 slot = 0u; slot < s_ShaderSceneShadowSlotCount; ++slot)
+                visibilityStorage.store(u32x3u(pixel.x, pixel.y, slot), f32x4(1.0f, 1.0f, 1.0f, 1.0f));
+            return;
+        }
+
+        const VectorSingle worldPosition = NwbSwShadowLoadWorldPosition(deferredResources, texel);
+        const VectorSingle normal = NwbSwShadowLoadNormal(deferredResources, texel);
+
+        const u32 lightCount = Min(NwbSwShadowSceneLightCount(deferredResources), s_ShaderMaxSceneLights);
+        const GpuBuffer<NwbSceneLight> lights = NwbSwShadowSceneLights(deferredResources);
+        for(u32 i = 0u; i < lightCount; ++i){
+            const NwbSceneLight light = lights[i];
+            const f32 slot = light.params.z;
+            if(slot < 0.0f)
+                continue;
+            const VectorHalf transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderOpaque, false>(
+                materialContextSlots.slot,
+                params.instanceCount,
+                worldPosition,
+                normal,
+                light,
+                f32x2u(0.0f, 0.0f)
+            );
+            visibilityStorage.store(u32x3u(pixel.x, pixel.y, cast<u32>(slot)), f32x4(
+                cast<f32>(transmittance.x),
+                cast<f32>(transmittance.y),
+                cast<f32>(transmittance.z),
+                1.0f
+            ));
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

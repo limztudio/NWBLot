@@ -51,7 +51,7 @@ inline VmaAllocationCreateInfo BuildCpuAccessAllocationInfo(const CpuAccessMode:
 
 inline VmaAllocationCreateInfo BuildBufferAllocationInfo(const BufferDesc& desc, const VkDeviceSize bufferSize)noexcept{
     VmaAllocationCreateInfo allocInfo{};
-    if(desc.isVolatile || desc.cpuAccess == CpuAccessMode::Write)
+    if(desc.cpuAccess == CpuAccessMode::Write)
         allocInfo = BuildCpuAccessAllocationInfo(CpuAccessMode::Write);
     else if(desc.cpuAccess == CpuAccessMode::Read)
         allocInfo = BuildCpuAccessAllocationInfo(CpuAccessMode::Read);

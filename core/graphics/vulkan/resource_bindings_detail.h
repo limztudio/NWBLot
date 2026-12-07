@@ -70,7 +70,6 @@ struct DescriptorBufferStartupPrerequisites{
     case ResourceType::StructuredBufferSrv:
     case ResourceType::StructuredBufferUav:
     case ResourceType::ConstantBuffer:
-    case ResourceType::VolatileConstantBuffer:
     case ResourceType::Sampler:
     case ResourceType::RawBufferSrv:
     case ResourceType::RawBufferUav:

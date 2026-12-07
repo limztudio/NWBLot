@@ -3,7 +3,6 @@
 
 
 #include "suite.adhd"
-#include <impl/assets_material/bind_codegen_constants.adhd>
 #include <tests/common/gtest_macros.adhd>
 
 
@@ -72,7 +71,7 @@ void ExpectMeshCookFailure(in StringView metaText, in StringView caseName, mut T
     EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root));
 }
 
-void ExpectMaterialBindParseFailure(in StringView bindText, in StringView caseName, in StringView expectedError, mut TestArena testArena, mut GraphicsScratchArena scratch){
+void ExpectMaterialInterfaceLoadFailure(in StringView interfaceText, in StringView caseName, in StringView expectedError, mut TestArena testArena, mut GraphicsScratchArena scratch){
     const ScopedTestTrace trace(caseName);
     const Expected<GraphicsTestPath> invalidRootResult = PrepareCaseRoot(testArena, caseName);
     ASSERT_TRUE(invalidRootResult.has_value());
@@ -81,30 +80,20 @@ void ExpectMaterialBindParseFailure(in StringView bindText, in StringView caseNa
         CapturingLogger failureLogger = CapturingLogger();
         LoggerRegistrationGuard failureLoggerGuard(failureLogger, LoggerBreakPolicy::ReportOnly);
 
-        EXPECT_FALSE(ParseTestMaterialBindFromText(bindText, invalidRoot, testArena, scratch).has_value());
+        EXPECT_FALSE(LoadTestMaterialInterfaceFromText(interfaceText, invalidRoot, testArena, scratch).has_value());
         EXPECT_TRUE(SawCapturedError(failureLogger, expectedError));
     }
     EXPECT_TRUE(GraphicsRemoveAllIfExists(invalidRoot));
 }
 
-void VerifyAssetsGraphics_ResourceParameterCandidateRejectsExpressionsButPreservesBytes(){
-    EXPECT_FALSE(IsMaterialResourceParameterCandidate(""));
-    EXPECT_FALSE(IsMaterialResourceParameterCandidate("project/value("));
-    EXPECT_FALSE(IsMaterialResourceParameterCandidate("project/value)"));
-    EXPECT_TRUE(IsMaterialResourceParameterCandidate("project/value"));
-    EXPECT_TRUE(IsMaterialResourceParameterCandidate(EmbeddedNulMaterialResourceCandidate()));
-}
-
 void VerifyAssetsGraphics_MaterialCookAdmissionRejectsMissingInputsAndCountOverflow(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
-    EXPECT_FALSE(ValidateMaterialBindIncludePath("", "source.bind"));
-    EXPECT_TRUE(SawCapturedError(logger, "virtual path is empty for 'source.bind'"));
     EXPECT_FALSE(ValidateDeferredBxdfSource("project/material", ""));
     const usize maxU32 = cast<usize>(u32.max);
     EXPECT_TRUE(ValidateMaterialShaderStageCount(maxU32, "deferred bxdfs"));
     EXPECT_TRUE(ValidateMaterialShaderStageCount(maxU32, "material surfaces"));
-    u32 expectedErrors = 3u;
+    u32 expectedErrors = 2u;
     if(usize.max > maxU32){
         EXPECT_FALSE(ValidateMaterialShaderStageCount(maxU32 + 1u, "deferred bxdfs"));
         EXPECT_FALSE(ValidateMaterialShaderStageCount(maxU32 + 1u, "material surfaces"));
@@ -131,131 +120,62 @@ void VerifyAssetsGraphics_MaterialKeyHashPreservesHighBytesAndPathSeparators(){
     EXPECT_EQ(packed.w, 3u);
 }
 
-void VerifyAssetsGraphics_DuplicateMaterialBindIdentityIsRejectedBeforeMaterialMutation(){
+void VerifyAssetsGraphics_DuplicateMaterialInterfaceIdentityIsRejectedBeforeMaterialMutation(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
 
-    MaterialBindEntryVector bindEntries(testArena.arena);
+    MaterialInterfaceEntryVector interfaceEntries(testArena.arena);
     for(usize index = 0u; index < 2u; ++index)
-        AppendDuplicateBindTestEntry(testArena, s_ProjectMaterialInterfacesTestSurface, bindEntries);
+        AppendDuplicateInterfaceTestEntry(testArena, s_ProjectMaterialInterfacesTestSurface, interfaceEntries);
 
     MaterialShaderCookEntryVector materialEntries(testArena.arena);
     AppendMaterialInterfaceTestEntry(testArena, s_ProjectMaterialInterfacesTestSurface, 0xF091u, 0x2Au, materialEntries);
 
-    EXPECT_FALSE(ValidateMaterialCookInterfaces(bindEntries, materialEntries));
-    EXPECT_TRUE(SawCapturedError(logger, "Material bind interface 'project/material_interfaces/test_surface' is duplicated"));
+    EXPECT_FALSE(ValidateMaterialCookInterfaces(interfaceEntries, materialEntries));
+    EXPECT_TRUE(SawCapturedError(logger, "Material interface 'project/material_interfaces/test_surface' is duplicated"));
     EXPECT_EQ(materialEntries[0u].typedLayoutHash, 0xF091u);
     ASSERT_EQ(materialEntries[0u].typedBlockBytes.size(), 1u);
     EXPECT_EQ(materialEntries[0u].typedBlockBytes[0u], 0x2Au);
 }
 
-void VerifyAssetsGraphics_MaterialBindSchemaValidation(){
-    Array<StringView, 8u> expectedSymbols = Array<StringView, 8u>();
-    expectedSymbols[0u] = "NWB_MATERIAL_BIND_INTERFACE_HASH_0";
-    expectedSymbols[1u] = "NWB_MATERIAL_BIND_INTERFACE_HASH_1";
-    expectedSymbols[2u] = "NWB_MATERIAL_BIND_INTERFACE_HASH_2";
-    expectedSymbols[3u] = "NWB_MATERIAL_BIND_INTERFACE_HASH_3";
-    expectedSymbols[4u] = "NWB_MATERIAL_BIND_INTERFACE_HASH_4";
-    expectedSymbols[5u] = "NWB_MATERIAL_BIND_INTERFACE_HASH_5";
-    expectedSymbols[6u] = "NWB_MATERIAL_BIND_INTERFACE_HASH_6";
-    expectedSymbols[7u] = "NWB_MATERIAL_BIND_INTERFACE_HASH_7";
-    for(u32 lane = 0u; lane < s_NameHashLaneCount; ++lane)
-        EXPECT_EQ(MaterialBindInterfaceHashSymbol(lane), expectedSymbols[lane]);
+void VerifyAssetsGraphics_MaterialInterfaceSchemaValidation(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
 
-    ExpectMaterialBindParseFailure(s_UnknownBlockClassMaterialBindSource, "material_bind_unknown_block_class", "unsupported attribute 'material_project'", testArena, scratch);
-    ExpectMaterialBindParseFailure(s_UnsupportedFieldTypeMaterialBindSource, "material_bind_unsupported_field_type", "unsupported type 'double'", testArena, scratch);
-    ExpectMaterialBindParseFailure("[material_constant] struct LegacySurface { [default(\"float4(1.0, 1.0, 1.0, 1.0)\")] float4 base_color; }; LegacySurface surface;", "material_bind_legacy_hlsl_type", "unsupported type 'float4'", testArena, scratch);
-    ExpectMaterialBindParseFailure(s_InvalidDefaultMaterialBindSource, "material_bind_invalid_default", "attribute 'default' requires one non-empty string argument", testArena, scratch);
-    ExpectMaterialBindParseFailure(s_MissingDefaultMaterialBindSource, "material_bind_missing_default", "must declare a default attribute", testArena, scratch);
-    ExpectMaterialBindParseFailure(s_ResourceAttributeMaterialBindSource, "material_bind_resource_attribute", "has unsupported attribute 'texture_asset'", testArena, scratch);
-
-    Vector<StringView> resourceTypes = Vector<StringView>();
-    resourceTypes.reserve(2u);
-    resourceTypes.push_back("texture2d");
-    resourceTypes.push_back("sampler");
-    for(in StringView resourceType : resourceTypes){
-        TestAString retiredFixtureBind = TestAString();
-        retiredFixtureBind.append("[material_constant] struct NwbResourceMaterial{ [fixture(\"builtin/material_fixture/checker_rgba8\")] ");
-        retiredFixtureBind.append(resourceType);
-        retiredFixtureBind.append(" resource; }; NwbResourceMaterial surface;");
-        ExpectMaterialBindParseFailure(StringView(retiredFixtureBind), resourceType, "has unsupported attribute 'fixture'", testArena, scratch);
-    }
-
-    ExpectMaterialBindParseFailure(s_DuplicateInstanceMaterialBindSource, "material_bind_duplicate_instance", "duplicate variable declaration", testArena, scratch);
-    ExpectMaterialBindParseFailure(s_InitializedInstanceMaterialBindSource, "material_bind_initialized_instance", "instance 'surface' must not have an initializer or assignments", testArena, scratch);
-
-    const StringView validStruct = "[material_constant] struct Surface { [default(\"f32(0.5)\")] f32 roughness; };\n";
-    ExpectMaterialBindParseFailure(validStruct, "material_bind_missing_instance", "instance declarations must not be empty", testArena, scratch);
-
-    TestAString unknownInstance = TestAString();
-    unknownInstance.append(validStruct);
-    unknownInstance.append("Unknown surface;");
-    ExpectMaterialBindParseFailure(StringView(unknownInstance), "material_bind_unknown_instance_type", "instance 'surface' references unknown struct type 'Unknown'", testArena, scratch);
-
-    TestAString assignedInstance = TestAString();
-    assignedInstance.append(validStruct);
-    assignedInstance.append("Surface surface; surface.roughness = 0.5;");
-    ExpectMaterialBindParseFailure(StringView(assignedInstance), "material_bind_assigned_instance", "instance 'surface' must not have an initializer or assignments", testArena, scratch);
-
-    const Expected<GraphicsTestPath> float1DefaultRootResult = PrepareCaseRoot(testArena, "material_bind_float1_default");
-    ASSERT_TRUE(float1DefaultRootResult.has_value());
-    const GraphicsTestPath float1DefaultRoot = float1DefaultRootResult.value();
-    MaterialBindEntry float1DefaultEntry(testArena.arena);
-    {
-        Expected<MaterialBindEntry> parsedFloat1 = ParseTestMaterialBindFromText(s_Float1DefaultMaterialBindSource, float1DefaultRoot, testArena, scratch);
-        ASSERT_TRUE(parsedFloat1.has_value());
-        float1DefaultEntry = parsedFloat1.value();
-    }
-    SetMaterialBindEntryVirtualPath(float1DefaultEntry, s_ProjectMaterialInterfacesTestSurface);
-    {
-        const ScopedTestTrace trace("material_bind_float1_default_include");
-        CapturingLogger failureLogger = CapturingLogger();
-        LoggerRegistrationGuard failureLoggerGuard(failureLogger, LoggerBreakPolicy::ReportOnly);
-
-        EXPECT_FALSE(CanBuildMaterialBindIncludeSource(float1DefaultEntry, testArena, scratch));
-        EXPECT_TRUE(SawCapturedError(failureLogger, "default 'f32x1(1.0)'"));
-    }
+    ExpectMaterialInterfaceLoadFailure(s_MissingInterfaceAttrSource, "material_interface_missing_attr", "must declare one '[material_interface]' class", testArena, scratch);
+    ExpectMaterialInterfaceLoadFailure(s_MultipleInterfaceClassesSource, "material_interface_multiple", "must declare at most one '[material_interface]' class (found multiple)", testArena, scratch);
+    ExpectMaterialInterfaceLoadFailure(s_UnsupportedFieldTypeMaterialInterfaceSource, "material_interface_unsupported_field_type", "unsupported type in '[material_constant]' or '[material_mutable]' class", testArena, scratch);
+    ExpectMaterialInterfaceLoadFailure(s_DuplicateFieldMaterialInterfaceSource, "material_interface_duplicate_field", "duplicate class member field name", testArena, scratch);
+    ExpectMaterialInterfaceLoadFailure(s_NonBlockFieldMaterialInterfaceSource, "material_interface_non_block_field", "'[material_interface]' fields must reference a '[material_constant]' or '[material_mutable]' class", testArena, scratch);
+    ExpectMaterialInterfaceLoadFailure(s_ResourceWithDefaultMaterialInterfaceSource, "material_interface_resource_default", "material resource fields cannot specify default initializers", testArena, scratch);
 
     const Name cacheInterface(s_ProjectMaterialInterfacesTestSurface);
-    TestValueSlot<MaterialBindTypedLayoutCache> layoutCacheStorage;
-    mut MaterialBindTypedLayoutCache layoutCache = layoutCacheStorage.constructIn(testArena);
-    {
-        const ScopedTestTrace trace("material_bind_float1_default_cache");
-        CapturingLogger failureLogger = CapturingLogger();
-        LoggerRegistrationGuard failureLoggerGuard(failureLogger, LoggerBreakPolicy::ReportOnly);
+    TestValueSlot<MaterialTypedLayoutCache> layoutCacheStorage;
+    mut MaterialTypedLayoutCache layoutCache = layoutCacheStorage.constructIn(testArena);
 
-        EXPECT_FALSE(CanFindOrBuildMaterialBindTypedLayout(cacheInterface, float1DefaultEntry, scratch, layoutCache));
-        EXPECT_TRUE(SawCapturedError(failureLogger, "default 'f32x1(1.0)'"));
-    }
-    EXPECT_TRUE(layoutCache.entries.empty());
-    EXPECT_TRUE(layoutCache.lookup.empty());
-
-    const Expected<GraphicsTestPath> validCacheRootResult = PrepareCaseRoot(testArena, "material_bind_cache_valid_after_failed_layout");
+    const Expected<GraphicsTestPath> validCacheRootResult = PrepareCaseRoot(testArena, "material_interface_cache_valid");
     ASSERT_TRUE(validCacheRootResult.has_value());
     const GraphicsTestPath validCacheRoot = validCacheRootResult.value();
-    MaterialBindEntry validCacheEntry(testArena.arena);
+    MaterialInterfaceEntry validCacheEntry(testArena.arena);
     {
-        Expected<MaterialBindEntry> parsedValid = ParseTestMaterialBindFromText(s_MinimalMaterialBindSource, validCacheRoot, testArena, scratch);
-        ASSERT_TRUE(parsedValid.has_value());
-        validCacheEntry = parsedValid.value();
+        Expected<MaterialInterfaceEntry> loadedValid = LoadTestMaterialInterfaceFromText(s_MinimalMaterialInterfaceSource, validCacheRoot, testArena, scratch);
+        ASSERT_TRUE(loadedValid.has_value());
+        validCacheEntry = loadedValid.value();
     }
-    SetMaterialBindEntryVirtualPath(validCacheEntry, s_ProjectMaterialInterfacesTestSurface);
-    ASSERT_TRUE(CanFindOrBuildMaterialBindTypedLayout(cacheInterface, validCacheEntry, scratch, layoutCache));
+    SetMaterialInterfaceEntryVirtualPath(validCacheEntry, s_ProjectMaterialInterfacesTestSurface);
+    ASSERT_TRUE(CanFindOrBuildMaterialTypedLayout(cacheInterface, validCacheEntry, scratch, layoutCache));
     EXPECT_EQ(layoutCache.entries.size(), 1u);
     EXPECT_EQ(layoutCache.lookup.size(), 1u);
     EXPECT_EQ(logger.errorCount(), 0u);
 
-    EXPECT_TRUE(GraphicsRemoveAllIfExists(float1DefaultRoot));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(validCacheRoot));
 }
 
-void VerifyAssetsGraphics_MaterialBindEngineAndProjectResourceValidation(){
+void VerifyAssetsGraphics_MaterialInterfaceEngineAndProjectResourceValidation(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     EXPECT_FALSE(IsSupportedMaterialResourceReference(MaterialResourceKind::SampledImage2D, "builtin/textures/checker"));
@@ -266,7 +186,7 @@ void VerifyAssetsGraphics_MaterialBindEngineAndProjectResourceValidation(){
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
-void VerifyAssetsGraphics_MaterialBindCookRejectsMalformedParametersAndInterfaceMismatch(){
+void VerifyAssetsGraphics_MaterialInterfaceCookRejectsMalformedParametersAndInterfaceMismatch(){
     if(AssetsGraphicsTestConfigurationName() != "fin")
         return;
 
@@ -276,12 +196,12 @@ void VerifyAssetsGraphics_MaterialBindCookRejectsMalformedParametersAndInterface
 
     Vector<StringView> integrationCaseNames = Vector<StringView>();
     integrationCaseNames.reserve(6u);
-    integrationCaseNames.push_back("material_bind_unknown_interface_parameter");
-    integrationCaseNames.push_back("material_bind_flat_interface_parameter");
-    integrationCaseNames.push_back("material_bind_untyped_material_parameter");
-    integrationCaseNames.push_back("material_bind_vector_alias_material_parameter");
-    integrationCaseNames.push_back("material_bind_unsupported_material_field");
-    integrationCaseNames.push_back("material_bind_incomplete_block_scoped");
+    integrationCaseNames.push_back("material_interface_unknown_parameter");
+    integrationCaseNames.push_back("material_interface_flat_parameter");
+    integrationCaseNames.push_back("material_interface_untyped_parameter");
+    integrationCaseNames.push_back("material_interface_vector_alias_parameter");
+    integrationCaseNames.push_back("material_interface_unsupported_material_field");
+    integrationCaseNames.push_back("material_interface_incomplete_block_scoped");
 
     Vector<StringView> integrationDiagnostics = Vector<StringView>();
     integrationDiagnostics.reserve(6u);
@@ -297,7 +217,7 @@ void VerifyAssetsGraphics_MaterialBindCookRejectsMalformedParametersAndInterface
         ASSERT_TRUE(cookCase.has_value());
         const CookCase prepared = cookCase.value();
 
-        StringView bindSource = s_MinimalMaterialBindSource;
+        StringView interfaceSource = s_MinimalMaterialInterfaceSource;
         StringView materialMeta = s_UnknownInterfaceParameterMaterialMeta;
         switch(caseIndex){
         case 0u: materialMeta = s_UnknownInterfaceParameterMaterialMeta; break;
@@ -306,70 +226,70 @@ void VerifyAssetsGraphics_MaterialBindCookRejectsMalformedParametersAndInterface
         case 3u: materialMeta = s_VectorAliasMaterialParameterMeta; break;
         case 4u: materialMeta = s_UnsupportedMaterialFieldMeta; break;
         case 5u:
-            bindSource = s_SurfaceOnlyMaterialBindSource;
+            interfaceSource = s_SurfaceOnlyMaterialInterfaceSource;
             materialMeta = s_BlockScopedMaterialMeta;
             break;
         default: break;
         }
-        const b8 cooked = CookMaterialBindIntegration(bindSource, materialMeta, prepared, testArena);
+        const b8 cooked = CookMaterialInterfaceIntegration(interfaceSource, materialMeta, prepared, testArena);
         EXPECT_FALSE(cooked);
         EXPECT_TRUE(SawCapturedError(logger, integrationDiagnostics[caseIndex]));
         EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root));
     }
 
-    const Expected<CookCase> interfaceShaderMismatchCookCase = PrepareCookCase(testArena, "material_bind_interface_without_bind_shader");
+    const Expected<CookCase> interfaceShaderMismatchCookCase = PrepareCookCase(testArena, "material_interface_without_interface_shader");
     ASSERT_TRUE(interfaceShaderMismatchCookCase.has_value());
     const CookCase shaderMismatchCase = interfaceShaderMismatchCookCase.value();
     const GraphicsTestPath shaderMismatchAssetRoot = JoinGraphicsPath(shaderMismatchCase.root, s_AssetsDirectory);
-    const b8 wroteUnboundAssets = WriteMaterialBindIntegrationAssetsWithPixel(
+    const b8 wroteUnboundAssets = WriteMaterialInterfaceIntegrationAssetsWithPixel(
         testArena,
         shaderMismatchAssetRoot,
-        s_MinimalMaterialBindSource,
+        s_MinimalMaterialInterfaceSource,
         s_BlockScopedMaterialMeta,
         UnboundMaterialShaderProbeText()
     );
-    const b8 cookedUnbound = CookMaterialBindAssetRoot(testArena, shaderMismatchCase.root, shaderMismatchCase.outputDirectory, shaderMismatchAssetRoot);
+    const b8 cookedUnbound = CookMaterialInterfaceAssetRoot(testArena, shaderMismatchCase.root, shaderMismatchCase.outputDirectory, shaderMismatchAssetRoot);
     EXPECT_TRUE(wroteUnboundAssets);
     EXPECT_FALSE(cookedUnbound);
-    EXPECT_TRUE(SawCapturedError(logger, "does not include a generated material bind"));
+    EXPECT_TRUE(SawCapturedError(logger, "does not include a material interface"));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(shaderMismatchCase.root));
 
-    const Expected<CookCase> interfaceIdentityMismatchCookCase = PrepareCookCase(testArena, "material_bind_interface_identity_mismatch");
+    const Expected<CookCase> interfaceIdentityMismatchCookCase = PrepareCookCase(testArena, "material_interface_identity_mismatch");
     ASSERT_TRUE(interfaceIdentityMismatchCookCase.has_value());
     const CookCase identityMismatchCase = interfaceIdentityMismatchCookCase.value();
     const GraphicsTestPath identityAssetRoot = JoinGraphicsPath(identityMismatchCase.root, s_AssetsDirectory);
-    const b8 wroteIdentityAssets = WriteMaterialBindIntegrationAssetsWithPixel(
+    const b8 wroteIdentityAssets = WriteMaterialInterfaceIntegrationAssetsWithPixel(
         testArena,
         identityAssetRoot,
-        s_MinimalMaterialBindSource,
+        s_MinimalMaterialInterfaceSource,
         s_BlockScopedMaterialMeta,
-        s_OtherMaterialBindShaderProbeSource
+        s_OtherMaterialInterfaceShaderProbeSource
     );
-    const b8 wroteOtherBind = WriteGraphicsFixtureText(JoinGraphicsPath2(identityAssetRoot, s_MaterialInterfacesDirectory, "other_surface.bind"), s_MinimalMaterialBindSource);
-    const b8 cookedIdentity = CookMaterialBindAssetRoot(testArena, identityMismatchCase.root, identityMismatchCase.outputDirectory, identityAssetRoot);
+    const b8 wroteOtherInterface = WriteGraphicsFixtureText(JoinGraphicsPath2(identityAssetRoot, s_MaterialInterfacesDirectory, "other_surface.adhd"), s_MinimalMaterialInterfaceSource);
+    const b8 cookedIdentity = CookMaterialInterfaceAssetRoot(testArena, identityMismatchCase.root, identityMismatchCase.outputDirectory, identityAssetRoot);
     EXPECT_TRUE(wroteIdentityAssets);
-    EXPECT_TRUE(wroteOtherBind);
+    EXPECT_TRUE(wroteOtherInterface);
     EXPECT_FALSE(cookedIdentity);
-    EXPECT_TRUE(SawCapturedError(logger, "includes generated material bind interface 'project/material_interfaces/other_surface'"));
+    EXPECT_TRUE(SawCapturedError(logger, "includes material interface 'project/material_interfaces/other_surface'"));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(identityMismatchCase.root));
 }
 
-void VerifyAssetsGraphics_ShadowSurfaceDispatchIsolatesOverlappingBindApis(){
+void VerifyAssetsGraphics_ShadowSurfaceDispatchSupportsMultipleInterfaces(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     TestArena testArena = TestArena();
-    const Expected<CookCase> cookCase = PrepareCookCase(testArena, "shadow_transmittance_dispatch_overlapping_bind_apis");
+    const Expected<CookCase> cookCase = PrepareCookCase(testArena, "shadow_transmittance_dispatch_overlapping_interfaces");
     ASSERT_TRUE(cookCase.has_value());
     const CookCase prepared = cookCase.value();
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(prepared.root, s_AssetsDirectory);
     const b8 assetsWritten =
-        WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, "shadow_dispatch_first.bind"), s_ShadowDispatchFirstMaterialBindSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, "shadow_dispatch_second.bind"), s_ShadowDispatchSecondMaterialBindSource)
+        WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, "shadow_dispatch_first.adhd"), s_ShadowDispatchFirstMaterialInterfaceSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, "shadow_dispatch_second.adhd"), s_ShadowDispatchSecondMaterialInterfaceSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_shared_surface_helper.adhd"), s_ShadowDispatchSharedSurfaceHelperSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_first.surface"), s_ShadowDispatchFirstMaterialSurfaceSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_second.surface"), s_ShadowDispatchSecondMaterialSurfaceSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch.bxdf"), s_MaterialBindBxdfSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch.bxdf"), s_MaterialInterfaceBxdfSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialsDirectory, "shadow_dispatch_first.nwb"), s_ShadowDispatchFirstMaterialMeta)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialsDirectory, "shadow_dispatch_second.nwb"), s_ShadowDispatchSecondMaterialMeta)
     ;
@@ -399,38 +319,38 @@ void VerifyAssetsGraphics_MaterialRejectsMissingInterfaceCookIntegration(){
     const CookCase prepared = cookCase.value();
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(prepared.root, s_AssetsDirectory);
-    const b8 wroteAssets = WriteMaterialBindIntegrationAssetsWithPixel(
+    const b8 wroteAssets = WriteMaterialInterfaceIntegrationAssetsWithPixel(
         testArena,
         assetRoot,
-        s_MinimalMaterialBindSource,
+        s_MinimalMaterialInterfaceSource,
         s_MissingInterfaceMaterialMeta,
         UnboundMaterialShaderProbeText()
     );
-    const b8 cooked = CookMaterialBindAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot);
+    const b8 cooked = CookMaterialInterfaceAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot);
     EXPECT_TRUE(wroteAssets);
     EXPECT_FALSE(cooked);
     EXPECT_TRUE(SawCapturedError(logger, "interface is required"));
     EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root));
 }
 
-void VerifyAssetsGraphics_MaterialBindDependencyInvalidation(){
+void VerifyAssetsGraphics_MaterialInterfaceDependencyInvalidation(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     TestArena testArena = TestArena();
-    const Expected<CookCase> cookCase = PrepareCookCase(testArena, "material_bind_dependency_invalidation");
+    const Expected<CookCase> cookCase = PrepareCookCase(testArena, "material_interface_dependency_invalidation");
     ASSERT_TRUE(cookCase.has_value());
     const CookCase prepared = cookCase.value();
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(prepared.root, s_AssetsDirectory);
-    ASSERT_TRUE(WriteMaterialBindIntegrationAssetsWithPixel(
+    ASSERT_TRUE(WriteMaterialInterfaceIntegrationAssetsWithPixel(
         testArena,
         assetRoot,
-        s_MinimalMaterialBindSource,
+        s_MinimalMaterialInterfaceSource,
         s_BlockScopedMaterialMeta,
-        s_MaterialBindShaderProbeSource
+        s_MaterialInterfaceShaderProbeSource
     ));
 
-    EXPECT_TRUE(CookMaterialBindAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
+    EXPECT_TRUE(CookMaterialInterfaceAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
 
     TestValueSlot<MaterialAsset> initialMaterialStorage;
     mut MaterialAsset initialMaterial = initialMaterialStorage.constructIn(testArena);
@@ -451,8 +371,8 @@ void VerifyAssetsGraphics_MaterialBindDependencyInvalidation(){
     ASSERT_TRUE(initialChecksumResult.has_value());
     const u64 initialPixelSourceChecksum = initialChecksumResult.value();
 
-    EXPECT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, s_SurfaceBindFilename), s_UpdatedDefaultMaterialBindSource));
-    EXPECT_TRUE(CookMaterialBindAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
+    EXPECT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, s_SurfaceInterfaceFilename), s_UpdatedDefaultMaterialInterfaceSource));
+    EXPECT_TRUE(CookMaterialInterfaceAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
 
     TestValueSlot<MaterialAsset> updatedMaterialStorage;
     mut MaterialAsset updatedMaterial = updatedMaterialStorage.constructIn(testArena);
@@ -477,42 +397,37 @@ void VerifyAssetsGraphics_MaterialBindDependencyInvalidation(){
     EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root));
 }
 
-void VerifyAssetsGraphics_MaterialBindDiscoveryValidation(){
+void VerifyAssetsGraphics_MaterialInterfaceDiscoveryAndEngineRootValidation(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     TestArena testArena = TestArena();
-    const Expected<CookCase> cookCase = PrepareCookCase(testArena, "material_bind_valid");
+    const Expected<CookCase> cookCase = PrepareCookCase(testArena, "material_interface_valid");
     ASSERT_TRUE(cookCase.has_value());
     const CookCase prepared = cookCase.value();
-    EXPECT_TRUE(CookMinimalMeshWithMaterialBind(s_MinimalMaterialBindSource, prepared, testArena));
-
-    const GraphicsTestPath cacheSubdir = JoinGraphicsPath3(prepared.root, s_CacheDirectory, s_TestsConfiguration, s_MaterialBindIncludesDirectory);
-    const GraphicsTestPath generatedIncludePath = JoinGraphicsPath3(cacheSubdir, s_ProjectVirtualRoot, s_MaterialInterfacesDirectory, s_SurfaceBindFilename);
+    EXPECT_TRUE(CookMinimalMeshWithMaterialInterface(s_MinimalMaterialInterfaceSource, prepared, testArena));
 
     const GraphicsTestPath assetRoot = JoinGraphicsPath(prepared.root, s_AssetsDirectory);
-    const Expected<b8, ErrorCode> removedBind = GraphicsRemoveFile(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, s_SurfaceBindFilename));
-    ASSERT_TRUE(removedBind.has_value());
-    ASSERT_TRUE(removedBind.value());
+    const Expected<b8, ErrorCode> removedInterface = GraphicsRemoveFile(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, s_SurfaceInterfaceFilename));
+    ASSERT_TRUE(removedInterface.has_value());
+    ASSERT_TRUE(removedInterface.value());
     ASSERT_TRUE(CookSingleAssetRoot(testArena, prepared.root, prepared.outputDirectory, assetRoot));
-    const Expected<b8, ErrorCode> generatedIncludeExists = GraphicsFileExists(generatedIncludePath);
-    ASSERT_TRUE(generatedIncludeExists.has_value());
-    EXPECT_FALSE(generatedIncludeExists.value());
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root));
 
     if(AssetsGraphicsTestConfigurationName() == "fin"){
-        const Expected<CookCase> duplicateIncludeCookCase = PrepareCookCase(testArena, "material_bind_duplicate_include_path");
-        ASSERT_TRUE(duplicateIncludeCookCase.has_value());
-        const CookCase duplicateCase = duplicateIncludeCookCase.value();
-        EXPECT_FALSE(CanEmitDuplicateMaterialBindIncludePath(testArena, duplicateCase));
-        EXPECT_TRUE(SawCapturedError(logger, "duplicate material bind include path 'project/material_interfaces/test_surface.bind'"));
-        EXPECT_TRUE(GraphicsRemoveAllIfExists(duplicateCase.root));
-
-        const Expected<CookCase> invalidCookCase = PrepareCookCase(testArena, "material_bind_duplicate_field");
+        const Expected<CookCase> invalidCookCase = PrepareCookCase(testArena, "material_interface_duplicate_field");
         ASSERT_TRUE(invalidCookCase.has_value());
         const CookCase invalidCase = invalidCookCase.value();
-        EXPECT_FALSE(CookMinimalMeshWithMaterialBind(s_DuplicateFieldMaterialBindSource, invalidCase, testArena));
-        EXPECT_TRUE(SawCapturedError(logger, "duplicate struct field declaration"));
+        const GraphicsTestPath invalidAssetRoot = JoinGraphicsPath(invalidCase.root, s_AssetsDirectory);
+        ASSERT_TRUE(WriteMaterialInterfaceIntegrationAssetsWithPixel(
+            testArena,
+            invalidAssetRoot,
+            s_DuplicateFieldMaterialInterfaceSource,
+            s_BlockScopedMaterialMeta,
+            s_MaterialInterfaceShaderProbeSource
+        ));
+        EXPECT_FALSE(CookMaterialInterfaceAssetRoot(testArena, invalidCase.root, invalidCase.outputDirectory, invalidAssetRoot));
+        EXPECT_TRUE(SawCapturedError(logger, "duplicate class member field name"));
         EXPECT_TRUE(GraphicsRemoveAllIfExists(invalidCase.root));
     }
 }
@@ -525,8 +440,8 @@ void VerifyAssetsGraphics_MaterialCookRejectsMissingAvboitPixelShaders(){
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
-    const b8 transparentBuilt = BuildTestMaterialFromBindAndMeta(s_MinimalMaterialBindSource, s_TransparentMaterialMeta, "material_cook_missing_avboit_transparent", testArena, scratch).has_value();
-    const b8 refractiveBuilt = BuildTestMaterialFromBindAndMeta(s_MinimalMaterialBindSource, s_RefractiveMaterialMeta, "material_cook_missing_avboit_refractive", testArena, scratch).has_value();
+    const b8 transparentBuilt = BuildTestMaterialFromInterfaceAndMeta(s_MinimalMaterialInterfaceSource, s_TransparentMaterialMeta, "material_cook_missing_avboit_transparent", testArena, scratch).has_value();
+    const b8 refractiveBuilt = BuildTestMaterialFromInterfaceAndMeta(s_MinimalMaterialInterfaceSource, s_RefractiveMaterialMeta, "material_cook_missing_avboit_refractive", testArena, scratch).has_value();
     EXPECT_FALSE(transparentBuilt);
     EXPECT_FALSE(refractiveBuilt);
     EXPECT_EQ(logger.errorCount(), 2u);
@@ -539,7 +454,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsMissingShaderVariant(){
 
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-    const StringView missingShaderVariantMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.bind\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh\",\n    \"ps\": \"project/shaders/material_ps\",\n};\n";
+    const StringView missingShaderVariantMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\n";
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
     EXPECT_FALSE(CanParseMaterialMeta(missingShaderVariantMeta, testArena, scratch));
@@ -552,7 +467,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsMissingRenderProperties(){
 
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-    const StringView missingRefractiveMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.bind\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh\",\n    \"ps\": \"project/shaders/material_ps\",\n};\nasset.shader_variant = \"default\";\n";
+    const StringView missingRefractiveMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n";
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
     EXPECT_FALSE(CanParseMaterialMeta(missingRefractiveMeta, testArena, scratch));
@@ -576,7 +491,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsExplicitOpticalStages(){
     }
 }
 
-void VerifyAssetsGraphics_MaterialMetadataRejectsEngineRootedPolicySelectors(){
+void VerifyAssetsGraphics_MaterialMetadataRejectsUnreservedPolicySelectors(){
     if(AssetsGraphicsTestConfigurationName() != "fin")
         return;
 
@@ -585,22 +500,28 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsEngineRootedPolicySelectors(){
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
 
+    EXPECT_TRUE(CanParseMaterialMeta(
+        "material asset;\n\nasset.interface = \"engine/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"engine/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        testArena,
+        scratch
+    ));
+
     Vector<MaterialPolicyRejectionCase> cases = Vector<MaterialPolicyRejectionCase>();
     cases.reserve(4u);
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"engine/material_interfaces/test_surface.bind\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh\",\n    \"ps\": \"project/shaders/material_ps\",\n};\nasset.shader_variant = \"default\";\n",
-        "interface must use the project/ virtual root"
+        "material asset;\n\nasset.interface = \"builtin/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "field 'interface' must use the project/ or engine/ virtual root"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.bind\";\nasset.surface = \"engine/shaders/surface.surface\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\nasset.shader_variant = \"default\";\n",
-        "field 'surface' must use the project/ virtual root"
+        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.surface = \"builtin/shaders/surface.surface\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\nasset.shader_variant = \"default\";\n",
+        "field 'surface' must use the project/ or engine/ virtual root"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.bind\";\nasset.bxdf = \"engine/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh\",\n    \"ps\": \"project/shaders/material_ps\",\n};\nasset.shader_variant = \"default\";\n",
-        "field 'bxdf' must use the project/ virtual root"
+        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"builtin/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "field 'bxdf' must use the project/ or engine/ virtual root"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.bind\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"impl/ecs_render/mesh/gpu/shared_ms/mesh\",\n    \"ps\": \"project/shaders/material_ps\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"impl/ecs_render/mesh/shared_ms/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
         "shader stage 'mesh' must use the project/ virtual root"
     ));
 
@@ -623,7 +544,7 @@ void VerifyAssetsGraphics_MaterialCodecTypedLayoutBoundary(){
     {
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-        Expected<MaterialAsset> built = BuildTestMaterialFromBindAndMeta(s_MinimalMaterialBindSource, s_BlockScopedMaterialMeta, "material_codec_typed_layout_boundary", testArena, scratch);
+        Expected<MaterialAsset> built = BuildTestMaterialFromInterfaceAndMeta(s_MinimalMaterialInterfaceSource, s_BlockScopedMaterialMeta, "material_codec_typed_layout_boundary", testArena, scratch);
         EXPECT_TRUE(built.has_value());
         if(!built.has_value())
             return;
@@ -695,7 +616,7 @@ void VerifyAssetsGraphics_MaterialFailedReloadPreservesTypedLayoutStagesFlagsAnd
     TestValueSlot<MaterialAsset> materialStorage;
     mut MaterialAsset material = materialStorage.constructIn(testArena);
     {
-        Expected<MaterialAsset> built = BuildTestMaterialFromBindAndMeta(s_MinimalMaterialBindSource, s_BlockScopedMaterialMeta, "material_reload_admission", testArena, scratch);
+        Expected<MaterialAsset> built = BuildTestMaterialFromInterfaceAndMeta(s_MinimalMaterialInterfaceSource, s_BlockScopedMaterialMeta, "material_reload_admission", testArena, scratch);
         ASSERT_TRUE(built.has_value());
         material = built.value();
     }
@@ -1107,25 +1028,25 @@ void VerifyAssetsGraphics_ObjectGeometryMetadataRejectsRetiredVertexSourceSelect
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyAssetsGraphics_FindOrBuildMaterialBindTypedLayoutUnwindsAtomicallyOnAllocationFailure(){
+void VerifyAssetsGraphics_FindOrBuildMaterialTypedLayoutUnwindsAtomicallyOnAllocationFailure(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
 
-    const Expected<GraphicsTestPath> rootResultA = PrepareCaseRoot(testArena, "material_bind_oom_a");
+    const Expected<GraphicsTestPath> rootResultA = PrepareCaseRoot(testArena, "material_interface_oom_a");
     ASSERT_TRUE(rootResultA.has_value());
-    Expected<MaterialBindEntry> parsedA = ParseTestMaterialBindFromText(s_MinimalMaterialBindSource, rootResultA.value(), testArena, scratch);
+    Expected<MaterialInterfaceEntry> parsedA = LoadTestMaterialInterfaceFromText(s_MinimalMaterialInterfaceSource, rootResultA.value(), testArena, scratch);
     ASSERT_TRUE(parsedA.has_value());
-    SetMaterialBindEntryVirtualPath(parsedA.value(), s_ProjectMaterialInterfacesTestSurface);
+    SetMaterialInterfaceEntryVirtualPath(parsedA.value(), s_ProjectMaterialInterfacesTestSurface);
 
-    const Expected<GraphicsTestPath> rootResultB = PrepareCaseRoot(testArena, "material_bind_oom_b");
+    const Expected<GraphicsTestPath> rootResultB = PrepareCaseRoot(testArena, "material_interface_oom_b");
     ASSERT_TRUE(rootResultB.has_value());
-    Expected<MaterialBindEntry> parsedB = ParseTestMaterialBindFromText(s_UpdatedDefaultMaterialBindSource, rootResultB.value(), testArena, scratch);
+    Expected<MaterialInterfaceEntry> parsedB = LoadTestMaterialInterfaceFromText(s_UpdatedDefaultMaterialInterfaceSource, rootResultB.value(), testArena, scratch);
     ASSERT_TRUE(parsedB.has_value());
-    SetMaterialBindEntryVirtualPath(parsedB.value(), "project/material_interfaces/other_surface");
+    SetMaterialInterfaceEntryVirtualPath(parsedB.value(), "project/material_interfaces/other_surface");
 
-    EXPECT_TRUE(VerifyFindOrBuildMaterialBindTypedLayoutOom(
+    EXPECT_TRUE(VerifyFindOrBuildMaterialTypedLayoutOom(
         parsedA.value(),
         Name(s_ProjectMaterialInterfacesTestSurface),
         parsedB.value(),
@@ -1137,23 +1058,22 @@ void VerifyAssetsGraphics_FindOrBuildMaterialBindTypedLayoutUnwindsAtomicallyOnA
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(AssetsGraphics, ResourceParameterCandidateRejectsExpressionsButPreservesBytes, VerifyAssetsGraphics_ResourceParameterCandidateRejectsExpressionsButPreservesBytes)
 NWB_ADHD_GTEST(AssetsGraphics, MaterialCookAdmissionRejectsMissingInputsAndCountOverflow, VerifyAssetsGraphics_MaterialCookAdmissionRejectsMissingInputsAndCountOverflow)
 NWB_ADHD_GTEST(AssetsGraphics, MaterialKeyHashPreservesHighBytesAndPathSeparators, VerifyAssetsGraphics_MaterialKeyHashPreservesHighBytesAndPathSeparators)
-NWB_ADHD_GTEST(AssetsGraphics, DuplicateMaterialBindIdentityIsRejectedBeforeMaterialMutation, VerifyAssetsGraphics_DuplicateMaterialBindIdentityIsRejectedBeforeMaterialMutation)
-NWB_ADHD_GTEST(AssetsGraphics, FindOrBuildMaterialBindTypedLayoutUnwindsAtomicallyOnAllocationFailure, VerifyAssetsGraphics_FindOrBuildMaterialBindTypedLayoutUnwindsAtomicallyOnAllocationFailure)
-NWB_ADHD_GTEST(AssetsGraphics, MaterialBindSchemaValidation, VerifyAssetsGraphics_MaterialBindSchemaValidation)
-NWB_ADHD_GTEST(AssetsGraphics, MaterialBindEngineAndProjectResourceValidation, VerifyAssetsGraphics_MaterialBindEngineAndProjectResourceValidation)
-NWB_ADHD_GTEST(AssetsGraphics, MaterialBindCookRejectsMalformedParametersAndInterfaceMismatch, VerifyAssetsGraphics_MaterialBindCookRejectsMalformedParametersAndInterfaceMismatch)
-NWB_ADHD_GTEST(AssetsGraphics, ShadowSurfaceDispatchIsolatesOverlappingBindApis, VerifyAssetsGraphics_ShadowSurfaceDispatchIsolatesOverlappingBindApis)
+NWB_ADHD_GTEST(AssetsGraphics, DuplicateMaterialInterfaceIdentityIsRejectedBeforeMaterialMutation, VerifyAssetsGraphics_DuplicateMaterialInterfaceIdentityIsRejectedBeforeMaterialMutation)
+NWB_ADHD_GTEST(AssetsGraphics, FindOrBuildMaterialTypedLayoutUnwindsAtomicallyOnAllocationFailure, VerifyAssetsGraphics_FindOrBuildMaterialTypedLayoutUnwindsAtomicallyOnAllocationFailure)
+NWB_ADHD_GTEST(AssetsGraphics, MaterialInterfaceSchemaValidation, VerifyAssetsGraphics_MaterialInterfaceSchemaValidation)
+NWB_ADHD_GTEST(AssetsGraphics, MaterialInterfaceEngineAndProjectResourceValidation, VerifyAssetsGraphics_MaterialInterfaceEngineAndProjectResourceValidation)
+NWB_ADHD_GTEST(AssetsGraphics, MaterialInterfaceCookRejectsMalformedParametersAndInterfaceMismatch, VerifyAssetsGraphics_MaterialInterfaceCookRejectsMalformedParametersAndInterfaceMismatch)
+NWB_ADHD_GTEST(AssetsGraphics, ShadowSurfaceDispatchSupportsMultipleInterfaces, VerifyAssetsGraphics_ShadowSurfaceDispatchSupportsMultipleInterfaces)
 NWB_ADHD_GTEST(AssetsGraphics, MaterialRejectsMissingInterfaceCookIntegration, VerifyAssetsGraphics_MaterialRejectsMissingInterfaceCookIntegration)
-NWB_ADHD_GTEST(AssetsGraphics, MaterialBindDependencyInvalidation, VerifyAssetsGraphics_MaterialBindDependencyInvalidation)
-NWB_ADHD_GTEST(AssetsGraphics, MaterialBindDiscoveryValidation, VerifyAssetsGraphics_MaterialBindDiscoveryValidation)
+NWB_ADHD_GTEST(AssetsGraphics, MaterialInterfaceDependencyInvalidation, VerifyAssetsGraphics_MaterialInterfaceDependencyInvalidation)
+NWB_ADHD_GTEST(AssetsGraphics, MaterialInterfaceDiscoveryAndEngineRootValidation, VerifyAssetsGraphics_MaterialInterfaceDiscoveryAndEngineRootValidation)
 NWB_ADHD_GTEST(AssetsGraphics, MaterialCookRejectsMissingAvboitPixelShaders, VerifyAssetsGraphics_MaterialCookRejectsMissingAvboitPixelShaders)
 NWB_ADHD_GTEST(AssetsGraphics, MaterialMetadataRejectsMissingShaderVariant, VerifyAssetsGraphics_MaterialMetadataRejectsMissingShaderVariant)
 NWB_ADHD_GTEST(AssetsGraphics, MaterialMetadataRejectsMissingRenderProperties, VerifyAssetsGraphics_MaterialMetadataRejectsMissingRenderProperties)
 NWB_ADHD_GTEST(AssetsGraphics, MaterialMetadataRejectsExplicitOpticalStages, VerifyAssetsGraphics_MaterialMetadataRejectsExplicitOpticalStages)
-NWB_ADHD_GTEST(AssetsGraphics, MaterialMetadataRejectsEngineRootedPolicySelectors, VerifyAssetsGraphics_MaterialMetadataRejectsEngineRootedPolicySelectors)
+NWB_ADHD_GTEST(AssetsGraphics, MaterialMetadataRejectsUnreservedPolicySelectors, VerifyAssetsGraphics_MaterialMetadataRejectsUnreservedPolicySelectors)
 NWB_ADHD_GTEST(AssetsGraphics, MaterialCodecTypedLayoutBoundary, VerifyAssetsGraphics_MaterialCodecTypedLayoutBoundary)
 NWB_ADHD_GTEST(AssetsGraphics, MaterialFailedReloadPreservesTypedLayoutStagesFlagsAndAvboitReferences, VerifyAssetsGraphics_MaterialFailedReloadPreservesTypedLayoutStagesFlagsAndAvboitReferences)
 NWB_ADHD_GTEST(AssetsGraphics, MeshAcceptanceHardEdgeCubeZippedRefs, VerifyAssetsGraphics_MeshAcceptanceHardEdgeCubeZippedRefs)

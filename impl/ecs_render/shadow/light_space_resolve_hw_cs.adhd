@@ -1,0 +1,73 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_LIGHT_SPACE_CSG_ENABLED
+#define NWB_LIGHT_SPACE_CSG_ENABLED 1
+#endif
+#if !NWB_LIGHT_SPACE_CSG_ENABLED
+#error "hardware light-space resolve requires CSG receivers"
+#endif
+#ifndef NWB_LIGHT_SPACE_OCCLUDER
+#define NWB_LIGHT_SPACE_OCCLUDER 0
+#endif
+#if NWB_LIGHT_SPACE_OCCLUDER != 0 && NWB_LIGHT_SPACE_OCCLUDER != 1
+#error "light-space resolve requires the opaque or transparent compile-time class"
+#endif
+#define NWB_CSG_RAY_HARDWARE 1
+
+#include "light_space_resolve.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/light_space_resolve_hw_cs"), shader_define("NWB_LIGHT_SPACE_CSG_ENABLED", "1"), shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]
+class LightSpaceResolveHwPipeline{
+    [numthreads(s_ShaderLightSpaceGroupSize, s_ShaderLightSpaceGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupIndex")] in u32 groupIndex,
+        in GpuBuffer<u32> views,
+        in GpuBuffer<u32> counts,
+        in GpuBuffer<u32> events,
+        in GpuTexture2DArray<f32x4> depthTex,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        mut GpuRWTexture2DArray<f32x4> outputStorage,
+        mut GpuBuffer<u32> csgContext,
+        in GpuBuffer<u32> csgOpaqueDepth,
+        in GpuConstant<NwbMeshViewBuffer> receiverView,
+        in GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleState,
+        mut GpuBuffer<u32> fallbackList,
+        mut GpuBuffer<u32> fallbackArgs,
+        in NwbLightSpaceResolveParams params
+    ){
+        NwbLightSpaceResolveDispatch(
+            dispatchThreadID,
+            groupIndex,
+            views,
+            counts,
+            events,
+            depthTex,
+            deferredResources,
+            materialContextSlots,
+            outputStorage,
+            csgContext,
+            csgOpaqueDepth,
+            receiverView,
+            receiverCsgSampleState,
+            fallbackList,
+            fallbackArgs,
+            params
+        );
+    }
+}
+
+#undef NWB_CSG_RAY_HARDWARE
+#undef NWB_LIGHT_SPACE_OCCLUDER
+#undef NWB_LIGHT_SPACE_CSG_ENABLED
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

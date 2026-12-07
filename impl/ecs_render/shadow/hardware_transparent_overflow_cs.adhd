@@ -1,0 +1,40 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "hardware_transparent_continuation.adhd"
+#include "hardware_transparent_ray.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/hardware_transparent_overflow_cs")]
+class HardwareTransparentOverflowPipeline{
+    [numthreads(s_ShaderHwTransparentOverflowGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuBuffer<u32> overflowList,
+        in GpuBuffer<u32> overflowArgs,
+        mut GpuRWTexture2DArray<f32x4> outputStorage,
+        in NwbHardwareTransparentShadowParams params
+    ){
+        const u32 index = dispatchThreadId.x;
+        if(index >= overflowArgs[s_ShaderHwTransparentOverflowArgsCount])
+            return;
+        const u32x2u extent = NwbHwShadowTraceExtent(params);
+        const u32 pixel = overflowList[index];
+        const u32x2u halfPixel = u32x2u(pixel % extent.x, pixel / extent.x);
+        VectorHalf visibility = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
+        RayDesc ray;
+        if(NwbHwShadowBuildRay(params, deferredResources.loadUniform(), halfPixel, ray))
+            visibility = NwbHwShadowEvaluateContinuation(materialContextSlots.loadUniform(), ray);
+        NwbHwShadowStoreVisibility(params, outputStorage, halfPixel, visibility);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

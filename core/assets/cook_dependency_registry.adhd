@@ -2,11 +2,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <core/assets/cook_paths.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 [cpp_header("<core/assets/cook_dependency_registry.h>"), cpp_name("::NWB::Core::Assets::CookDependencyItemContext")]
 extern class CookDependencyItemContext{
     Path assetRoot;
     StringView virtualRoot;
     Path nwbFilePath;
+    CookResolvedPaths resolvedPaths;
     Name assetType;
     Name virtualPath;
     MetascriptValue asset;

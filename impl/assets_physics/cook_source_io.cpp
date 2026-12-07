@@ -440,17 +440,17 @@ struct EarClipPoint2D{
         return true;
     }
 
-    f32 nx = 0.0f;
-    f32 ny = 0.0f;
-    f32 nz = 0.0f;
+    SIMDVectorSingle nVec = VectorZero();
     for(usize i = 0u; i < n; ++i){
         const Float4& p0 = verts[polyIndices[i]];
         const Float4& p1 = verts[polyIndices[(i + 1u) % n]];
-        nx += (p0.y - p1.y) * (p0.z + p1.z);
-        ny += (p0.z - p1.z) * (p0.x + p1.x);
-        nz += (p0.x - p1.x) * (p0.y + p1.y);
+        const SIMDVectorSingle v0 = VectorSet(p0.x, p0.y, p0.z, 0.0f);
+        const SIMDVectorSingle v1 = VectorSet(p1.x, p1.y, p1.z, 0.0f);
+        const SIMDVectorSingle diff = VectorSubtract(v0, v1);
+        const SIMDVectorSingle sum = VectorAdd(v0, v1);
+        nVec = VectorMultiplyAdd(VectorSwizzle<1u, 2u, 0u, 3u>(diff), VectorSwizzle<2u, 0u, 1u, 3u>(sum), nVec);
     }
-    const f32 nLenSq = nx * nx + ny * ny + nz * nz;
+    const f32 nLenSq = VectorGetX(Vector3LengthSq(nVec));
     if(!(nLenSq > 1.0e-20f)){
         for(usize k = 1u; k + 1u < n; ++k){
             outIndices.push_back(polyIndices[0u]);
@@ -460,7 +460,7 @@ struct EarClipPoint2D{
         return true;
     }
 
-    const SIMDVectorSingle normal = Vector3Normalize(VectorSet(nx, ny, nz, 0.0f));
+    const SIMDVectorSingle normal = Vector3Normalize(nVec);
     const f32 absNx = Abs(VectorGetX(normal));
     const SIMDVectorSingle refAxis = (absNx > 0.9f) ? VectorSet(0.0f, 1.0f, 0.0f, 0.0f) : VectorSet(1.0f, 0.0f, 0.0f, 0.0f);
     const SIMDVectorSingle uAxis = Vector3Normalize(Vector3Cross(refAxis, normal));
@@ -572,52 +572,6 @@ void CompactReferencedVertices(
         indices[i] = remap[oldIdx];
     }
     verts = Move(compacted);
-}
-
-[[nodiscard]] b8 ApplyExternalMeshTransformAndWinding(
-    const Float4& scaleF4,
-    const Float4& rotationF4,
-    const Float4& offsetF4,
-    Vector<Float4, Core::Alloc::ScratchArena>& verts,
-    Vector<u32, Core::Alloc::ScratchArena>& indices
-)noexcept{
-    const SIMDVectorSingle scaleVec = VectorSet(scaleF4.x, scaleF4.y, scaleF4.z, 0.0f);
-    const SIMDVectorSingle rawRotVec = VectorSet(rotationF4.x, rotationF4.y, rotationF4.z, rotationF4.w);
-    const SIMDVectorSingle offsetVec = VectorSet(offsetF4.x, offsetF4.y, offsetF4.z, 0.0f);
-    if(!Vector3IsFinite(scaleVec))
-        return false;
-    if(Abs(scaleF4.x) <= 1.0e-6f || Abs(scaleF4.y) <= 1.0e-6f || Abs(scaleF4.z) <= 1.0e-6f)
-        return false;
-    if(!VectorIsFinite(rawRotVec, VectorComponentMask::s_XYZW))
-        return false;
-    if(!Vector3IsFinite(offsetVec))
-        return false;
-
-    const f32 rotLenSq = VectorGetX(Vector4LengthSq(rawRotVec));
-    SIMDVectorSingle rotVec = VectorSet(0.0f, 0.0f, 0.0f, 1.0f);
-    if(rotLenSq > 1.0e-8f)
-        rotVec = QuaternionNormalize(rawRotVec);
-
-    const b8 hasScale = Abs(scaleF4.x - 1.0f) > 1.0e-6f || Abs(scaleF4.y - 1.0f) > 1.0e-6f || Abs(scaleF4.z - 1.0f) > 1.0e-6f;
-    const b8 hasRot = rotLenSq > 1.0e-8f && (Abs(VectorGetX(rotVec)) > 1.0e-6f || Abs(VectorGetY(rotVec)) > 1.0e-6f || Abs(VectorGetZ(rotVec)) > 1.0e-6f);
-    const b8 hasOffset = Abs(offsetF4.x) > 1.0e-6f || Abs(offsetF4.y) > 1.0e-6f || Abs(offsetF4.z) > 1.0e-6f;
-    if(!hasScale && !hasRot && !hasOffset)
-        return true;
-    for(usize i = 0u; i < verts.size(); ++i){
-        const Float4& src = verts[i];
-        SIMDVectorSingle p = VectorMultiply(VectorSet(src.x, src.y, src.z, 0.0f), scaleVec);
-        p = Vector3Rotate(p, rotVec);
-        p = VectorAdd(p, offsetVec);
-        if(!VectorIsFinite(p, VectorComponentMask::s_XYZW))
-            return false;
-        verts[i] = Float4(VectorGetX(p), VectorGetY(p), VectorGetZ(p), 0.0f);
-    }
-
-    if((scaleF4.x * scaleF4.y * scaleF4.z) < 0.0f){
-        for(usize i = 0u; i + 2u < indices.size(); i += 3u)
-            Swap(indices[i + 1u], indices[i + 2u]);
-    }
-    return true;
 }
 
 void LoadObjMtlMaterials(
@@ -4658,13 +4612,67 @@ template<typename T>
     void(* const reserveFn)(void*, usize),
     T*(* const allocFn)(void*, usize)
 )noexcept{
-    reserveFn(user, src.size());
+    if(reserveFn)
+        reserveFn(user, src.size());
     T* dst = allocFn(user, src.size());
     if(!dst)
         return false;
     if(!src.empty())
         FOUNDATION_MEMCPY(dst, src.size() * sizeof(T), src.data(), src.size() * sizeof(T));
     return true;
+}
+
+b8 TransformPhysicsSourceVerticesRaw(
+    const Float4& scaleF4,
+    const Float4& rotationF4,
+    const Float4& offsetF4,
+    const Span<Float4> verts,
+    b8& outInvertedOrientation
+)noexcept{
+    outInvertedOrientation = false;
+    const SIMDVectorSingle eps = VectorReplicate(1.0e-6f);
+    const SIMDVectorSingle scaleVec = VectorSet(scaleF4.x, scaleF4.y, scaleF4.z, 0.0f);
+    const SIMDVectorSingle rawRotVec = VectorSet(rotationF4.x, rotationF4.y, rotationF4.z, rotationF4.w);
+    const SIMDVectorSingle offsetVec = VectorSet(offsetF4.x, offsetF4.y, offsetF4.z, 0.0f);
+    if(!Vector3IsFinite(scaleVec) || !Vector3Greater(VectorAbs(scaleVec), eps))
+        return false;
+    if(!VectorIsFinite(rawRotVec, VectorComponentMask::s_XYZW))
+        return false;
+    if(!Vector3IsFinite(offsetVec))
+        return false;
+
+    const f32 rotLenSq = VectorGetX(Vector4LengthSq(rawRotVec));
+    SIMDVectorSingle rotVec = VectorSet(0.0f, 0.0f, 0.0f, 1.0f);
+    if(rotLenSq > 1.0e-8f)
+        rotVec = QuaternionNormalize(rawRotVec);
+
+    outInvertedOrientation = (scaleF4.x * scaleF4.y * scaleF4.z) < 0.0f;
+    const b8 hasScale = !Vector3LessOrEqual(VectorAbs(VectorSubtract(scaleVec, VectorReplicate(1.0f))), eps);
+    const b8 hasRot = rotLenSq > 1.0e-8f && !Vector3LessOrEqual(VectorAbs(rotVec), eps);
+    const b8 hasOffset = !Vector3LessOrEqual(VectorAbs(offsetVec), eps);
+    if(!hasScale && !hasRot && !hasOffset)
+        return true;
+
+    for(usize i = 0u; i < verts.size(); ++i){
+        const Float4& src = verts[i];
+        SIMDVectorSingle p = VectorMultiply(VectorSet(src.x, src.y, src.z, 0.0f), scaleVec);
+        p = Vector3Rotate(p, rotVec);
+        p = VectorAdd(p, offsetVec);
+        if(!VectorIsFinite(p, VectorComponentMask::s_XYZW))
+            return false;
+        verts[i] = Float4(VectorGetX(p), VectorGetY(p), VectorGetZ(p), 0.0f);
+    }
+    return true;
+}
+
+void ReverseTriangleWindingRaw(const Span<u32> indices)noexcept{
+    for(usize i = 0u; i + 2u < indices.size(); i += 3u)
+        Swap(indices[i + 1u], indices[i + 2u]);
+}
+
+void ReverseTetrahedronWindingRaw(const Span<u32> tetIndices)noexcept{
+    for(usize i = 0u; i + 3u < tetIndices.size(); i += 4u)
+        Swap(tetIndices[i + 2u], tetIndices[i + 3u]);
 }
 
 b8 LoadExternalMeshFileRaw(
@@ -4706,14 +4714,17 @@ b8 LoadExternalMeshFileRaw(
         return false;
     if(!loadedTriMats.empty() && loadedTriMats.size() != (loadedIndices.size() / 3u))
         return false;
-    if(!__hidden_physics_cook_io::ApplyExternalMeshTransformAndWinding(scale, rotation, offset, loadedVerts, loadedIndices))
+    b8 invertedOrientation = false;
+    if(!TransformPhysicsSourceVerticesRaw(scale, rotation, offset, Span<Float4>(loadedVerts.data(), loadedVerts.size()), invertedOrientation))
         return false;
+    if(invertedOrientation && allocIdx)
+        ReverseTriangleWindingRaw(Span<u32>(loadedIndices.data(), loadedIndices.size()));
 
     if(!CopyCookOutputVector(loadedVerts, user, reserveVerts, allocVerts))
         return false;
-    if(!CopyCookOutputVector(loadedIndices, user, reserveIdx, allocIdx))
+    if(allocIdx && !CopyCookOutputVector(loadedIndices, user, reserveIdx, allocIdx))
         return false;
-    if(!loadedTriMats.empty() && !CopyCookOutputVector(loadedTriMats, user, reserveTriMats, allocTriMats))
+    if(allocTriMats && !loadedTriMats.empty() && !CopyCookOutputVector(loadedTriMats, user, reserveTriMats, allocTriMats))
         return false;
     return true;
 }

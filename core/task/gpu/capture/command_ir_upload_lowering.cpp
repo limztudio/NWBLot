@@ -99,14 +99,6 @@ namespace GpuCommandIrDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuCommandIrReplayError::Enum ValidateUploadBackendOperand(const GpuCommandIrBuiltinTaskRecord& record, const GpuTaskGraphDeclarationReadView& graph, const GpuPhysicalQueueInfo& queue, CommandList& commandList)noexcept{
-    if(record.opcode == GpuCommandIrOpcode::UploadBuffer)
-        return __hidden_gpu_command_ir_upload_lowering::ValidateUploadBufferBackendImpl(record.destination, record.finalState, graph, queue, commandList);
-    if(record.opcode == GpuCommandIrOpcode::UploadTexture)
-        return __hidden_gpu_command_ir_upload_lowering::ValidateUploadTextureBackendImpl(record.destination, record.finalState, graph, queue, commandList);
-    return GpuCommandIrReplayError::StreamChangedDuringReplay;
-}
-
 GpuCommandIrReplayError::Enum ValidateUploadWireBackendOperand(
     const GpuCommandIrWireOpcode::Enum opcode,
     const u8* const recordPtr,
@@ -124,14 +116,6 @@ GpuCommandIrReplayError::Enum ValidateUploadWireBackendOperand(
         return __hidden_gpu_command_ir_upload_lowering::ValidateUploadTextureBackendImpl({ .generation = graphGeneration, .index = wire.destinationResourceIndex }, static_cast<ResourceStates::Mask>(wire.finalState), graph, queue, commandList);
     }
     return GpuCommandIrReplayError::StreamChangedDuringReplay;
-}
-
-b8 LowerUploadOperation(const GpuCommandIrBuiltinTaskRecord& record, const BinaryByteView blobBytes, const GpuTaskGraphDeclarationReadView& graph, CommandList& commandList){
-    if(record.opcode == GpuCommandIrOpcode::UploadBuffer)
-        return __hidden_gpu_command_ir_upload_lowering::LowerUploadBufferImpl(record.destination, record.blobOffsetBytes, record.blobSizeBytes, record.destinationOffsetBytes, record.finalState, blobBytes, graph, commandList);
-    if(record.opcode == GpuCommandIrOpcode::UploadTexture)
-        return __hidden_gpu_command_ir_upload_lowering::LowerUploadTextureImpl(record.destination, record.blobOffsetBytes, record.blobSizeBytes, record.destinationSlice, record.rowPitch, record.depthPitch, record.uploadAspect, record.finalState, blobBytes, graph, commandList);
-    return false;
 }
 
 b8 LowerUploadWireOperation(

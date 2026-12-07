@@ -163,12 +163,14 @@
     {
       "name": "windows-clang-dbg",
       "configurePreset": "windows-clang-x64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "windows-clang-opt",
       "configurePreset": "windows-clang-x64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "windows-clang-fin",
@@ -176,14 +178,21 @@
       "configuration": "fin"
     },
     {
+      "name": "windows-clang-tooldbg",
+      "configurePreset": "windows-clang-x64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "windows-clang-engine-dbg",
       "configurePreset": "windows-clang-engine-x64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "windows-clang-engine-opt",
       "configurePreset": "windows-clang-engine-x64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "windows-clang-engine-fin",
@@ -191,14 +200,21 @@
       "configuration": "fin"
     },
     {
+      "name": "windows-clang-engine-tooldbg",
+      "configurePreset": "windows-clang-engine-x64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "windows-clang-testbed-dbg",
       "configurePreset": "windows-clang-testbed-x64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "windows-clang-testbed-opt",
       "configurePreset": "windows-clang-testbed-x64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "windows-clang-testbed-fin",
@@ -206,14 +222,21 @@
       "configuration": "fin"
     },
     {
+      "name": "windows-clang-testbed-tooldbg",
+      "configurePreset": "windows-clang-testbed-x64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "windows-clang-namesym-dbg",
       "configurePreset": "windows-clang-namesym-x64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "windows-clang-namesym-opt",
       "configurePreset": "windows-clang-namesym-x64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "windows-clang-namesym-fin",
@@ -221,14 +244,21 @@
       "configuration": "fin"
     },
     {
+      "name": "windows-clang-namesym-tooldbg",
+      "configurePreset": "windows-clang-namesym-x64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "windows-clang-arm64-dbg",
       "configurePreset": "windows-clang-arm64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "windows-clang-arm64-opt",
       "configurePreset": "windows-clang-arm64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "windows-clang-arm64-fin",
@@ -236,14 +266,21 @@
       "configuration": "fin"
     },
     {
+      "name": "windows-clang-arm64-tooldbg",
+      "configurePreset": "windows-clang-arm64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "windows-clang-engine-arm64-dbg",
       "configurePreset": "windows-clang-engine-arm64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "windows-clang-engine-arm64-opt",
       "configurePreset": "windows-clang-engine-arm64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "windows-clang-engine-arm64-fin",
@@ -251,14 +288,21 @@
       "configuration": "fin"
     },
     {
+      "name": "windows-clang-engine-arm64-tooldbg",
+      "configurePreset": "windows-clang-engine-arm64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "windows-clang-testbed-arm64-dbg",
       "configurePreset": "windows-clang-testbed-arm64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "windows-clang-testbed-arm64-opt",
       "configurePreset": "windows-clang-testbed-arm64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "windows-clang-testbed-arm64-fin",
@@ -266,14 +310,21 @@
       "configuration": "fin"
     },
     {
+      "name": "windows-clang-testbed-arm64-tooldbg",
+      "configurePreset": "windows-clang-testbed-arm64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "windows-clang-namesym-arm64-dbg",
       "configurePreset": "windows-clang-namesym-arm64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "windows-clang-namesym-arm64-opt",
       "configurePreset": "windows-clang-namesym-arm64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "windows-clang-namesym-arm64-fin",
@@ -281,14 +332,21 @@
       "configuration": "fin"
     },
     {
+      "name": "windows-clang-namesym-arm64-tooldbg",
+      "configurePreset": "windows-clang-namesym-arm64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "linux-clang-dbg",
       "configurePreset": "linux-clang-x64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "linux-clang-opt",
       "configurePreset": "linux-clang-x64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "linux-clang-fin",
@@ -296,14 +354,21 @@
       "configuration": "fin"
     },
     {
+      "name": "linux-clang-tooldbg",
+      "configurePreset": "linux-clang-x64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "linux-clang-engine-dbg",
       "configurePreset": "linux-clang-engine-x64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "linux-clang-engine-opt",
       "configurePreset": "linux-clang-engine-x64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "linux-clang-engine-fin",
@@ -311,14 +376,21 @@
       "configuration": "fin"
     },
     {
+      "name": "linux-clang-engine-tooldbg",
+      "configurePreset": "linux-clang-engine-x64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "linux-clang-testbed-dbg",
       "configurePreset": "linux-clang-testbed-x64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "linux-clang-testbed-opt",
       "configurePreset": "linux-clang-testbed-x64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "linux-clang-testbed-fin",
@@ -326,19 +398,31 @@
       "configuration": "fin"
     },
     {
+      "name": "linux-clang-testbed-tooldbg",
+      "configurePreset": "linux-clang-testbed-x64",
+      "configuration": "tooldbg"
+    },
+    {
       "name": "linux-clang-namesym-dbg",
       "configurePreset": "linux-clang-namesym-x64",
-      "configuration": "dbg"
+      "configuration": "fin",
+      "targets": ["all:dbg"]
     },
     {
       "name": "linux-clang-namesym-opt",
       "configurePreset": "linux-clang-namesym-x64",
-      "configuration": "opt"
+      "configuration": "fin",
+      "targets": ["all:opt"]
     },
     {
       "name": "linux-clang-namesym-fin",
       "configurePreset": "linux-clang-namesym-x64",
       "configuration": "fin"
+    },
+    {
+      "name": "linux-clang-namesym-tooldbg",
+      "configurePreset": "linux-clang-namesym-x64",
+      "configuration": "tooldbg"
     }
   ],
   "testPresets": [
@@ -367,6 +451,14 @@
       }
     },
     {
+      "name": "windows-clang-tooldbg",
+      "configurePreset": "windows-clang-x64",
+      "configuration": "tooldbg",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
       "name": "windows-clang-arm64-dbg",
       "configurePreset": "windows-clang-arm64",
       "configuration": "dbg",
@@ -391,6 +483,14 @@
       }
     },
     {
+      "name": "windows-clang-arm64-tooldbg",
+      "configurePreset": "windows-clang-arm64",
+      "configuration": "tooldbg",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
       "name": "linux-clang-dbg",
       "configurePreset": "linux-clang-x64",
       "configuration": "dbg",
@@ -410,6 +510,14 @@
       "name": "linux-clang-fin",
       "configurePreset": "linux-clang-x64",
       "configuration": "fin",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "linux-clang-tooldbg",
+      "configurePreset": "linux-clang-x64",
+      "configuration": "tooldbg",
       "output": {
         "outputOnFailure": true
       }

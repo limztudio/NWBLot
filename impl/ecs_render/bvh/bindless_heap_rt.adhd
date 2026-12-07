@@ -1,0 +1,30 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "instance_material.adhd"
+#include "ray_vertex_attrib.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuBuffer<NwbRtInstanceMaterial> NwbHeapRtInstanceMaterials(in u32 slot){
+    return GpuBuffer<NwbRtInstanceMaterial>(slot);
+}
+
+GpuBuffer<f32x3u> NwbHeapRtPositions(in u32 slot){
+    return GpuBuffer<f32x3u>(slot);
+}
+
+GpuBuffer<u32> NwbHeapRtIndices(in u32 slot){
+    return GpuBuffer<u32>(slot);
+}
+
+GpuBuffer<NwbRayTracePackedVertexAttrib> NwbHeapRtVertexAttribs(in u32 slot){
+    return GpuBuffer<NwbRayTracePackedVertexAttrib>(slot);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

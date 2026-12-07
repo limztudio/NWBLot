@@ -126,7 +126,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
                 out.append("none");
             }
             else if(baseType == "Array" && stmt.arguments.empty()){
-                out.append("{}");
+                m_typeEmitter.emitTypeDefaultValue(out, effOrUnwrapped);
             }
             else if(hk != GpuHandleKind::None){
                 out.append("{ ");

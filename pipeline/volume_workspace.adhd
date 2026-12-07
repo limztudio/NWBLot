@@ -61,7 +61,6 @@ extern class CookVolumeManifest{
     BuiltAssetPayload builtEntry(in usize index)const;
     Span<u8> sourceBytes(in usize offset, in usize size)const;
     Expected<CookVolumeWriteResult> writeVolume(in Path output, in StringView configuration)const;
-    b8 writeBuiltAssets(in Path output)const;
 };
 
 [cpp_header("<core/assets/volume/built_asset.h>"), cpp_name("::NWB::Core::Assets::BuiltAssetDetail::s_ManifestFilename")]
@@ -77,6 +76,7 @@ extern class CookVolumePreparation{
     b8 registerEntryTypes();
     b8 parse(mut CpuTaskScheduler scheduler);
     void setConfiguration(in StringView value);
+    void setEmitShaderDebugInfo(in b8 enabled);
     b8 registerPreparers();
     usize entryCount()const;
     u64 cachedEntryCount()const;

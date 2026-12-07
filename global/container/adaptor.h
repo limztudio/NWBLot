@@ -32,6 +32,9 @@ concept LeadingArenaConstructible = requires{
     requires IsSame_V<typename RemoveCVRef_T<T>::uses_leading_arena_t, ::ArenaBase>;
 };
 
+template<typename T>
+concept ArenaLike = IsSame_V<RemoveCVRef_T<T>, ::ArenaBase> || IsBaseOf_V<::ArenaBase, RemoveCVRef_T<T>>;
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

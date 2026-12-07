@@ -1,0 +1,39 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "meshlet_payload.adhd"
+#include "material_typed_bindings.adhd"
+#include "bindless_heap_mesh_view.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuBuffer<NwbMeshPosition> NwbHeapMeshPositions(in u32 slot){
+    return GpuBuffer<NwbMeshPosition>(slot);
+}
+
+GpuBuffer<NwbMeshHalf4> NwbHeapMeshHalf4s(in u32 slot){
+    return GpuBuffer<NwbMeshHalf4>(slot);
+}
+
+GpuBuffer<NwbMeshUv0> NwbHeapMeshUv0s(in u32 slot){
+    return GpuBuffer<NwbMeshUv0>(slot);
+}
+
+GpuBuffer<MeshletDesc> NwbHeapMeshletDescs(in u32 slot){
+    return GpuBuffer<MeshletDesc>(slot);
+}
+
+GpuBuffer<MeshletBounds> NwbHeapMeshletBounds(in u32 slot){
+    return GpuBuffer<MeshletBounds>(slot);
+}
+
+GpuBuffer<NwbMeshletLocalVertexRef> NwbHeapMeshletLocalVertexRefs(in u32 slot){
+    return GpuBuffer<NwbMeshletLocalVertexRef>(slot);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

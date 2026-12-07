@@ -37,4 +37,13 @@ extern class PipelineCacheTestContext : NoCopy{
 };
 
 
+[cpp_header("<tests/unit/ecs_graphics/hot_reload_test_helpers.h>"), cpp_name("::NWB::Tests::EcsGraphics::TwoMipTex2DFixture")]
+extern class TwoMipTex2DFixture{
+    TwoMipTex2DFixture();
+    GpuCpuTexture2D<f32x4> texture()const;
+    GpuCpuSampler trilinearSampler()const;
+    GpuCpuSampler pointMipSampler()const;
+};
+
+
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

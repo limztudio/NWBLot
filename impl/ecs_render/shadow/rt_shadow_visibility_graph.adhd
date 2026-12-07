@@ -182,7 +182,7 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
 ){
 
     const b8 hardwareTransparentTrace = rayTracingPlan.hardwareTransparentTrace;
-    const b8 csgShadow = rayTracingPlan.lightSpaceReady() && (rayTracingPlan.lightSpace.deref().snapshot.push.csgFlags & s_CsgShadowFlagEnabled) != 0u;
+    const b8 csgShadow = rayTracingPlan.lightSpaceReady() && (rayTracingPlan.lightSpace.deref().snapshot.csgFlags & s_CsgShadowFlagEnabled) != 0u;
     const b8 hardwareCsgShadow = hardwareShadowSupported && csgShadow;
 
     this.m_deferredShadowVisibilityOpaqueTask = GpuTaskId();

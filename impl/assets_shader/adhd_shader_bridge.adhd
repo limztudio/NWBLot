@@ -19,16 +19,34 @@ extern class AdhdExtractedShaderEntry{
     String name;
     String archiveStage;
     String entryPoint;
+    String meshComputeShadowEntryPoint;
     String sourcePath;
     ShaderOptimizationLevel optimizationLevel;
     Vector<AdhdExtractedShaderDefine> defines;
 };
 
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::AdhdScannedSourceDirective")]
+extern class AdhdScannedSourceDirective{
+    String name;
+    String rawLine;
+    IncludeKind kind;
+    b8 isSlangHeader;
+};
+
 [cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::AdhdShaderCompilerVersionTag")]
 extern StringView AdhdShaderCompilerVersionTag();
 
-[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ConfiguredSlangExecutable")]
-extern StringView ConfiguredSlangExecutable();
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::SlangCompilerBuildTag")]
+extern StringView SlangCompilerBuildTag();
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::Spirv15BaselineCapabilities")]
+extern Span<StringView> Spirv15BaselineCapabilities();
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ScanAdhdShaderSourceDirectives")]
+extern b8 ScanAdhdShaderSourceDirectives(
+    in StringView sourceText,
+    mut Vector<AdhdScannedSourceDirective> outDirectives
+);
 
 [cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ExtractAdhdShaderMetadataWithDefines")]
 extern b8 ExtractAdhdShaderMetadataWithDefines(
@@ -55,7 +73,22 @@ extern b8 CompileAdhdShaderToSlang(
     in Span<ShaderMacroDefinition> defines,
     mut String outSlangSource,
     mut b8 outUsesRayQuery,
+    mut b8 outHasExternalIncludes,
     mut String outErrorMessage
+);
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::CompileSlangSourceToSpirv")]
+extern b8 CompileSlangSourceToSpirv(
+    in StringView loweredSlang,
+    in Path sourcePath,
+    in StringView entryPoint,
+    in StringView slangStage,
+    in Span<StringView> compilerArguments,
+    in Span<Path> includeDirectories,
+    in Span<ShaderMacroDefinition> defines,
+    in b8 defineFinalMacro,
+    mut Vector<u8> outBytecode,
+    mut String outDiagnostics
 );
 
 [cpp_header("<core/assets/override_binary_source.h>"), cpp_name("::NWB::Core::Assets::OverrideAssetBinarySource")]

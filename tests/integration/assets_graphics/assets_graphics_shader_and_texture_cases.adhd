@@ -125,10 +125,10 @@ void VerifyAssetsGraphics_ShaderDependencyChecksumAliasesGeneratedRoot(){
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
 
-    const GraphicsTestPath firstGeneratedRoot = JoinGraphicsPath2(root, "first", s_MaterialBindIncludesDirectory);
-    const GraphicsTestPath secondGeneratedRoot = JoinGraphicsPath2(root, "second", s_MaterialBindIncludesDirectory);
-    const GraphicsTestPath firstGeneratedInclude = JoinGraphicsPath3(firstGeneratedRoot, "project", "material_interfaces", "test_surface.bind");
-    const GraphicsTestPath secondGeneratedInclude = JoinGraphicsPath3(secondGeneratedRoot, "project", "material_interfaces", "test_surface.bind");
+    const GraphicsTestPath firstGeneratedRoot = JoinGraphicsPath2(root, "first", s_GeneratedIncludesAliasDirectory);
+    const GraphicsTestPath secondGeneratedRoot = JoinGraphicsPath2(root, "second", s_GeneratedIncludesAliasDirectory);
+    const GraphicsTestPath firstGeneratedInclude = JoinGraphicsPath3(firstGeneratedRoot, "project", "material_interfaces", "test_surface.adhd");
+    const GraphicsTestPath secondGeneratedInclude = JoinGraphicsPath3(secondGeneratedRoot, "project", "material_interfaces", "test_surface.adhd");
     EXPECT_TRUE(WriteGraphicsFixtureText(firstGeneratedInclude, "generated include\n"));
     EXPECT_TRUE(WriteGraphicsFixtureText(secondGeneratedInclude, "generated include\n"));
 
@@ -138,14 +138,14 @@ void VerifyAssetsGraphics_ShaderDependencyChecksumAliasesGeneratedRoot(){
     firstDependencies.push_back(firstGeneratedInclude);
     secondDependencies.push_back(secondGeneratedInclude);
 
-    const Expected<u64> firstChecksum = ComputeSingleAliasShaderDependencyChecksum(firstDependencies, includeDirectories, firstGeneratedRoot, s_MaterialBindIncludesDirectory, scratch);
+    const Expected<u64> firstChecksum = ComputeSingleAliasShaderDependencyChecksum(firstDependencies, includeDirectories, firstGeneratedRoot, s_GeneratedIncludesAliasDirectory, scratch);
     ASSERT_TRUE(firstChecksum.has_value());
-    const Expected<u64> secondChecksum = ComputeSingleAliasShaderDependencyChecksum(secondDependencies, includeDirectories, secondGeneratedRoot, s_MaterialBindIncludesDirectory, scratch);
+    const Expected<u64> secondChecksum = ComputeSingleAliasShaderDependencyChecksum(secondDependencies, includeDirectories, secondGeneratedRoot, s_GeneratedIncludesAliasDirectory, scratch);
     ASSERT_TRUE(secondChecksum.has_value());
     EXPECT_EQ(firstChecksum.value(), secondChecksum.value());
 
     EXPECT_TRUE(WriteGraphicsFixtureText(secondGeneratedInclude, "changed generated include\n"));
-    const Expected<u64> changedChecksum = ComputeSingleAliasShaderDependencyChecksum(secondDependencies, includeDirectories, secondGeneratedRoot, s_MaterialBindIncludesDirectory, scratch);
+    const Expected<u64> changedChecksum = ComputeSingleAliasShaderDependencyChecksum(secondDependencies, includeDirectories, secondGeneratedRoot, s_GeneratedIncludesAliasDirectory, scratch);
     ASSERT_TRUE(changedChecksum.has_value());
     EXPECT_NE(firstChecksum.value(), changedChecksum.value());
 
@@ -157,7 +157,7 @@ void VerifyAssetsGraphics_ShaderDependencyChecksumAliasesGeneratedRoot(){
 
         CapturingLogger logger = CapturingLogger();
         LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-        EXPECT_FALSE(ComputeSingleAliasShaderDependencyChecksum(unaliasedDependencies, includeDirectories, firstGeneratedRoot, s_MaterialBindIncludesDirectory, scratch).has_value());
+        EXPECT_FALSE(ComputeSingleAliasShaderDependencyChecksum(unaliasedDependencies, includeDirectories, firstGeneratedRoot, s_GeneratedIncludesAliasDirectory, scratch).has_value());
         EXPECT_TRUE(SawCapturedError(logger, "outside the declared dependency root aliases"));
     }
 
@@ -405,16 +405,20 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditi
     ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\"), shader_mesh_compute_shadow(false)]\nvoid main(){}\n"));
     EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
     ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\")]\nvoid main(){}\n"));
-    ASSERT_TRUE(CanExtractTestShaderEntry(shaderPath, root, testArena));
-    Vector<Path> emptyMeshDeps;
-    emptyMeshDeps.push_back(Path(shaderPath));
-    const Expected<b8> withoutMacro = ShaderDependenciesReferenceMacro(Span<Path>(emptyMeshDeps), s_MeshComputeImplicitDefineText);
-    ASSERT_TRUE(withoutMacro.has_value());
-    EXPECT_FALSE(withoutMacro.value());
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "#ifdef NWB_MESH_SHADER_EMULATION_COMPUTE\n[shader(\"compute\"), numthreads(1, 1, 1)]\n#else\n[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\")]\n#endif\nvoid main(){}\n"));
-    const Expected<b8> withMacro = ShaderDependenciesReferenceMacro(Span<Path>(emptyMeshDeps), s_MeshComputeImplicitDefineText);
-    ASSERT_TRUE(withMacro.has_value());
-    EXPECT_TRUE(withMacro.value());
+    Vector<ShaderCookEntry> withoutShadow;
+    ASSERT_TRUE(ExtractAdhdShaderCookEntries(Path(shaderPath), Path(root), withoutShadow));
+    ASSERT_EQ(withoutShadow.size(), 1u);
+    EXPECT_TRUE(withoutShadow[0u].meshComputeShadowEntryPoint.empty());
+
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "#ifdef NWB_MESH_SHADER_EMULATION_COMPUTE\n[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/custom_mesh_path\")]\nvoid CustomComputeShadow(){}\n#else\n[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\"), shader_name(\"project/custom_mesh_path\")]\nvoid CustomMeshEntry(){}\n#endif\n"));
+    Vector<ShaderCookEntry> withShadow;
+    ASSERT_TRUE(ExtractAdhdShaderCookEntries(Path(shaderPath), Path(root), withShadow));
+    ASSERT_EQ(withShadow.size(), 1u);
+    EXPECT_EQ(StringView(withShadow[0u].meshComputeShadowEntryPoint), "CustomComputeShadow");
+    ShaderCookEntry shadowCookEntry;
+    ASSERT_TRUE(BuildMeshComputeShadowCookEntry(withShadow[0u], shadowCookEntry));
+    EXPECT_EQ(shadowCookEntry.archiveStage, s_MeshComputeArchiveStageText);
+    EXPECT_EQ(StringView(shadowCookEntry.entryPoint), "CustomComputeShadow");
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root));
 }
 

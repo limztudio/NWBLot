@@ -1,6 +1,9 @@
 if(NWB_OBFUSCATE_STRING_LITERALS)
-    add_library(nwb_string_literal_runtime OBJECT "${PROJECT_SOURCE_DIR}/global/string_literal_runtime.cpp")
-    set_target_properties(nwb_string_literal_runtime PROPERTIES CXX_COMPILER_LAUNCHER "" POSITION_INDEPENDENT_CODE ON)
+    add_library(nwb_string_literal_runtime OBJECT
+        "${PROJECT_SOURCE_DIR}/global/string_literal_runtime.cpp"
+        "${PROJECT_SOURCE_DIR}/global/string_literal_format.h"
+    )
+    set_target_properties(nwb_string_literal_runtime PROPERTIES POSITION_INDEPENDENT_CODE ON)
     target_include_directories(nwb_string_literal_runtime PRIVATE "${PROJECT_SOURCE_DIR}")
     nwb_apply_codegen(nwb_string_literal_runtime)
     if(NWB_COMPILER_FRONTEND_MSVC)

@@ -1,3 +1,7 @@
+if(TARGET nwb_impl_adhd_headers)
+    set(NWB_ADHD_HEADER_BUNDLE nwb_impl_adhd_headers)
+endif()
+
 nwb_declare_static_library(nwb_test_common_names)
 nwb_target_adhd_sources(nwb_test_common_names NAMESPACE "NWB::Tests::CommonCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/common/name_cases.adhd")
 nwb_target_adhd_sources(nwb_test_common_names NAMESPACE "NWB::Tests" SOURCES

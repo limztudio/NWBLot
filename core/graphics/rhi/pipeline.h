@@ -31,22 +31,10 @@ namespace PrimitiveType{
     };
 };
 
-struct SinglePassStereoState{
-    u8 renderTargetIndexOffset = 0;
-    b8 enabled = false;
-    b8 independentViewportMask = false;
-};
-inline b8 operator==(const SinglePassStereoState& lhs, const SinglePassStereoState& rhs)noexcept{
-    return lhs.enabled == rhs.enabled && lhs.independentViewportMask == rhs.independentViewportMask && lhs.renderTargetIndexOffset == rhs.renderTargetIndexOffset;
-}
-
-inline b8 operator!=(const SinglePassStereoState& lhs, const SinglePassStereoState& rhs)noexcept{ return !(lhs == rhs); }
-
 struct RenderState{
     RasterState rasterState;
     BlendState blendState;
     DepthStencilState depthStencilState;
-    SinglePassStereoState singlePassStereo;
 
 
 public:
@@ -56,40 +44,6 @@ public:
     constexpr RenderState& setRasterState(const RasterState& value)noexcept{ rasterState = value; return *this; }
 
 };
-
-namespace VariableShadingRate{
-    enum Enum : u8{
-        e1x1,
-        e1x2,
-        e2x1,
-        e2x2,
-        e2x4,
-        e4x2,
-        e4x4,
-    };
-};
-
-namespace ShadingRateCombiner{
-    enum Enum : u8{
-        Passthrough,
-        Override,
-        Min,
-        Max,
-        ApplyRelative,
-    };
-};
-
-struct VariableRateShadingState{
-    VariableShadingRate::Enum shadingRate = VariableShadingRate::e1x1;
-    ShadingRateCombiner::Enum pipelinePrimitiveCombiner = ShadingRateCombiner::Passthrough;
-    ShadingRateCombiner::Enum imageCombiner = ShadingRateCombiner::Passthrough;
-    b8 enabled = false;
-};
-inline b8 operator==(const VariableRateShadingState& lhs, const VariableRateShadingState& rhs)noexcept{
-    return lhs.enabled == rhs.enabled && lhs.shadingRate == rhs.shadingRate && lhs.pipelinePrimitiveCombiner == rhs.pipelinePrimitiveCombiner && lhs.imageCombiner == rhs.imageCombiner;
-}
-
-inline b8 operator!=(const VariableRateShadingState& lhs, const VariableRateShadingState& rhs)noexcept{ return !(lhs == rhs); }
 
 typedef FixedVector<BindingLayoutHandle, s_MaxBindingLayouts> BindingLayoutVector;
 
@@ -104,7 +58,6 @@ struct GraphicsPipelineDesc{
 
     RenderState renderState;
     BindingLayoutVector bindingLayouts;
-    VariableRateShadingState shadingRateState;
 
     PrimitiveType::Enum primType = PrimitiveType::TriangleList;
     u32 patchControlPoints = 0;
@@ -170,7 +123,6 @@ typedef GraphicsBackend::Handle<MeshletPipeline> MeshletPipelineHandle;
 
 struct RayTracingPipelineShaderDesc{
     ShaderHandle shader;
-    BindingLayoutHandle bindingLayout;
     AStringView exportName;
 
 
@@ -180,7 +132,6 @@ public:
 
 public:
     RayTracingPipelineShaderDesc& setShader(const ShaderHandle& value)noexcept;
-    RayTracingPipelineShaderDesc& setBindingLayout(const BindingLayoutHandle& value)noexcept;
     RayTracingPipelineShaderDesc& setExportName(AStringView value)noexcept{ exportName = value; return *this; }
 };
 
@@ -188,7 +139,6 @@ struct RayTracingPipelineHitGroupDesc{
     ShaderHandle closestHitShader;
     ShaderHandle anyHitShader;
     ShaderHandle intersectionShader;
-    BindingLayoutHandle bindingLayout;
     AStringView exportName;
     b8 isProceduralPrimitive = false;
 
@@ -199,7 +149,6 @@ public:
 
 public:
     RayTracingPipelineHitGroupDesc& setClosestHitShader(const ShaderHandle& value)noexcept;
-    RayTracingPipelineHitGroupDesc& setBindingLayout(const BindingLayoutHandle& value)noexcept;
     RayTracingPipelineHitGroupDesc& setExportName(AStringView value)noexcept{ exportName = value; return *this; }
 
 };

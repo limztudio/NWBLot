@@ -20,7 +20,7 @@ asset.start_scene = "project/scenes/main";
 
 MATERIAL = """material asset;
 
-asset.interface = "project/shaders/smoke_surface.bind";
+asset.interface = "project/shaders/smoke_surface.adhd";
 asset.surface = "project/shaders/gather_benchmark_glass.surface";
 asset.bxdf = "project/shaders/refraction_smoke.bxdf";
 asset.transparent = 1;

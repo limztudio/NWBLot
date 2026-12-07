@@ -1,0 +1,40 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(4)]
+class NwbRayTracePackedVertexAttrib{
+    public u32x2u packedNormal = u32x2u(0u, 0u);
+    public f32x2u uv0 = f32x2u(0.0f, 0.0f);
+}
+static_assert(size_of<NwbRayTracePackedVertexAttrib>() == s_RaytraceVertexAttributeStrideBytes, "Ray-trace packed vertex attribute byte size must match ABI");
+
+class NwbRayTraceVertexAttrib{
+    public f16x3 normal = f16x3(0.0h);
+    public f32x2u uv0 = f32x2u(0.0f);
+}
+
+VectorSingle NwbRayTraceDecodeVertexNormal(in u32x2u packed){
+    const f32x2u xy = NwbUnpackHalf2x16(packed.x);
+    const f32 z = F16ToF32(packed.y & s_HalfBitsMask);
+    return VectorSingle(xy.x, xy.y, z, 0.0f);
+}
+
+NwbRayTraceVertexAttrib NwbRayTraceDecodeVertexAttrib(in NwbRayTracePackedVertexAttrib packed){
+    NwbRayTraceVertexAttrib attrib;
+    const VectorSingle normal = NwbRayTraceDecodeVertexNormal(packed.packedNormal);
+    attrib.normal = f16x3(cast<f16>(normal.x), cast<f16>(normal.y), cast<f16>(normal.z));
+    attrib.uv0 = packed.uv0;
+    return attrib;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

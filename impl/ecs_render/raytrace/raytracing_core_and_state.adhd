@@ -421,72 +421,15 @@ void RendererRayTracingSystem::clearPreparedSceneBvh(){
     this.m_preparedSceneBvhInstanceEntityIds.clear();
 }
 
-void RendererRayTracingSystem::invalidateDirectShaderPipelines(){
-    this.m_rayTracingState.caustics.m_swCausticShader.reset();
-    this.m_rayTracingState.caustics.m_swCausticPipeline.reset();
-    this.m_rayTracingState.caustics.m_swCausticCsgShader.reset();
-    this.m_rayTracingState.caustics.m_swCausticCsgPipeline.reset();
-    this.m_rayTracingState.caustics.m_hwCausticShader.reset();
-    this.m_rayTracingState.caustics.m_hwCausticPipeline.reset();
-    this.m_rayTracingState.caustics.m_hwCausticFastShader.reset();
-    this.m_rayTracingState.caustics.m_hwCausticFastPipeline.reset();
-    this.m_rayTracingState.caustics.m_hwCausticDeferredShader.reset();
-    this.m_rayTracingState.caustics.m_hwCausticDeferredPipeline.reset();
-    this.m_rayTracingState.caustics.m_hwCausticCsgShader.reset();
-    this.m_rayTracingState.caustics.m_hwCausticCsgPipeline.reset();
-    this.m_rayTracingState.caustics.m_swCausticPipelineFailed = false;
-    this.m_rayTracingState.caustics.m_swCausticCsgPipelineFailed = false;
-    this.m_rayTracingState.caustics.m_hwCausticPipelineFailed = false;
-    this.m_rayTracingState.caustics.m_hwCausticSplitPipelineFailed = false;
-    this.m_rayTracingState.caustics.m_hwCausticCsgPipelineFailed = false;
-
-    this.m_rayTracingState.surfelGi.m_surfelTraceShader.reset();
-    this.m_rayTracingState.surfelGi.m_surfelTracePipeline.reset();
-    this.m_rayTracingState.surfelGi.m_surfelTraceCsgShader.reset();
-    this.m_rayTracingState.surfelGi.m_surfelTraceCsgPipeline.reset();
-    this.m_rayTracingState.surfelGi.m_surfelTraceHwShader.reset();
-    this.m_rayTracingState.surfelGi.m_surfelTraceHwPipeline.reset();
-    this.m_rayTracingState.surfelGi.m_surfelTraceCsgHwShader.reset();
-    this.m_rayTracingState.surfelGi.m_surfelTraceCsgHwPipeline.reset();
-    this.m_rayTracingState.surfelGi.m_surfelTracePipelineFailed = false;
-    this.m_rayTracingState.surfelGi.m_surfelTraceCsgPipelineFailed = false;
-    this.m_rayTracingState.surfelGi.m_surfelTraceHwPipelineFailed = false;
-    this.m_rayTracingState.surfelGi.m_surfelTraceCsgHwPipelineFailed = false;
-    this.m_rayTracingState.surfelGi.m_surfelTraceBuildArgsPipelineFailed = false;
-    this.m_rayTracingState.surfelGi.m_surfelUpsamplePipelineFailed = false;
-    this.m_rayTracingState.surfelGi.m_surfelResolvePipelineFailed = false;
-    this.m_rayTracingState.surfelGi.m_surfelHashBuildPipelineFailed = false;
-    this.m_rayTracingState.surfelGi.m_surfelAgeFreePipelineFailed = false;
-    this.m_rayTracingState.surfelGi.m_surfelSpawnPipelineFailed = false;
-
-    this.m_rayTracingState.m_hardwareTransparentShadow.m_evaluateShader.reset();
-    this.m_rayTracingState.m_hardwareTransparentShadow.m_evaluatePipeline.reset();
-    this.m_rayTracingState.m_hardwareTransparentShadow.m_overflowShader.reset();
-    this.m_rayTracingState.m_hardwareTransparentShadow.m_overflowPipeline.reset();
-    this.m_rayTracingState.m_hardwareTransparentShadow.m_ready = false;
-    this.m_rayTracingState.m_hardwareTransparentShadow.m_pipelineFailed = false;
-
-    for(usize i = 0u; i < this.m_lightSpaceShadow.m_shaders.size(); ++i)
-        this.m_lightSpaceShadow.m_shaders[i].reset();
-    this.m_lightSpaceShadow.m_snapshot.viewPipeline.reset();
-    this.m_lightSpaceShadow.m_snapshot.cullPipeline.reset();
-    this.m_lightSpaceShadow.m_snapshot.opaqueResolve.reset();
-    this.m_lightSpaceShadow.m_snapshot.transparentResolve.reset();
-    this.m_lightSpaceShadow.m_snapshot.opaqueFallback.reset();
-    this.m_lightSpaceShadow.m_snapshot.transparentFallback.reset();
-    this.m_lightSpaceShadow.m_snapshot.shadePipeline.reset();
-    this.m_lightSpaceShadow.m_snapshot.csgShadePipeline.reset();
-    this.m_lightSpaceShadow.m_snapshot.csgOpaqueResolve.reset();
-    this.m_lightSpaceShadow.m_snapshot.csgTransparentResolve.reset();
-    this.m_lightSpaceShadow.m_snapshot.csgOpaqueFallback.reset();
-    this.m_lightSpaceShadow.m_snapshot.csgTransparentFallback.reset();
-    this.m_lightSpaceShadow.m_snapshot.opaqueCapture.reset();
-    this.m_lightSpaceShadow.m_snapshot.transparentCapture.reset();
-    this.m_lightSpaceShadow.m_snapshot.ready = false;
-    this.m_lightSpaceShadow.m_frozenSnapshot.reset();
-    this.m_lightSpaceShadow.m_frozenSnapshots.clear();
-    this.m_lightSpaceShadow.m_pipelineFailed = false;
-    this.m_lightSpaceShadow.m_resourcesPrepared = false;
+u32 RendererRayTracingSystem::invalidateShaderPipelines(in Name shaderAssetId){
+    if(shaderAssetId == s_NameNone)
+        return 0u;
+    u32 removed = 0u;
+    removed += this.invalidateCausticShaderPipelines(shaderAssetId);
+    removed += this.invalidateSurfelShaderPipelines(shaderAssetId);
+    removed += this.invalidateHardwareTransparentShadowShaderPipelines(shaderAssetId);
+    removed += this.invalidateLightSpaceShaderPipelines(shaderAssetId);
+    return removed;
 }
 
 void RendererRayTracingSystem::invalidateResources(){
@@ -506,7 +449,7 @@ void RendererRayTracingSystem::invalidateResources(){
     this.releaseSurfelGiHeapHandles();
     HardwareTransparentShadowResources transparentResources(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.m_hardwareTransparentShadow);
     transparentResources.releaseHardwareTransparentShadowResources();
-    LightSpaceResourceSet resources(this.m_graphics, this.m_shaderSystem, this.m_lightSpaceShadow, this.m_shadowVisibilityHardwareSupported);
+    LightSpaceResourceSet resources(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_lightSpaceShadow, this.m_shadowVisibilityHardwareSupported);
     resources.releaseLightSpaceShadowResources();
     this.m_refraction.invalidateResources();
     this.m_kernelPipelineCache.reset();

@@ -115,6 +115,7 @@ public:
     void configure(AStringView crashUploadToken, AStringView readinessToken);
     [[nodiscard]] b8 start(u16 port);
     void stop()noexcept;
+    [[nodiscard]] u16 boundPort()const noexcept{ return m_boundPort; }
 
 
 private:
@@ -128,6 +129,7 @@ private:
     TelemetryIngestConfig m_telemetryIngestConfig;
     AString<LogArena> m_crashUploadToken;
     AString<LogArena> m_readinessToken;
+    u16 m_boundPort = 0u;
 };
 
 
@@ -152,10 +154,11 @@ public:
 
 public:
     using BaseType::enqueue;
+    [[nodiscard]] u16 boundPort()const noexcept{ return m_httpHandler.boundPort(); }
 
 
 protected:
-    b8 internalInit(u16 port, BasicStringView<tchar> logFileNameBase = {}, AStringView crashSymbolStoreDirectory = {}, CrashRetentionConfig crashRetentionConfig = CrashRetentionConfig{}, AStringView crashUploadToken = AStringView(), AStringView readinessToken = AStringView());
+    b8 internalInit(u16 port, BasicStringView<tchar> logFileNameBase = {}, AStringView crashSymbolStoreDirectory = {}, CrashRetentionConfig crashRetentionConfig = CrashRetentionConfig{}, AStringView crashUploadToken = AStringView(), AStringView readinessToken = AStringView(), u16 readinessNotifyPort = 0u);
     void internalDestroy(){ m_crashIngestWorker.stop(); }
     b8 internalUpdate();
 

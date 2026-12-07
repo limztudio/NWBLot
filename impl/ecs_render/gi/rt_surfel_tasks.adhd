@@ -2,26 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/gi/gpu/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_binding_slots.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 #include <impl/ecs_render/gi/rt_surfel_internal.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-enum<u8> SurfelGraphPhase{
-    AgeFree,
-    HashBuild,
-    Spawn,
-    TraceBuildArgs,
-    Trace,
-    Resolve,
-    Upsample,
-    kCount
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -72,12 +57,7 @@ class SurfelGiPhaseTask{
             mut GraphicsRuntime graphics = this.m_system.graphics();
             this.m_timing.value().emplace(graphics.gpuTiming(), s_TimingScopeAsyncSurfelGi, graphics.getDevice(), commandList);
         }
-        if(!this.m_system.renderSurfelGiPhases(
-            commandList, this.m_targets, this.m_lighting, this.m_phase == SurfelGraphPhase::AgeFree,
-            this.m_phase == SurfelGraphPhase::HashBuild, this.m_phase == SurfelGraphPhase::Spawn,
-            this.m_phase == SurfelGraphPhase::TraceBuildArgs, this.m_phase == SurfelGraphPhase::Trace,
-            this.m_phase == SurfelGraphPhase::Resolve, this.m_phase == SurfelGraphPhase::Upsample
-        )){
+        if(!this.m_system.renderSurfelGiPhases(commandList, this.m_targets, this.m_lighting, this.m_phase)){
             if(this.m_timing.has_value())
                 DiscardGpuTimingMeasure(this.m_timing.value());
             return false;
@@ -138,83 +118,25 @@ Expected<GpuTaskId> DeclareSurfelInitializationTask(mut RendererRayTracingSystem
     return graph.addPayloadTask(desc, SurfelGiInitializationTask(system));
 }
 
-Expected<GpuTaskId> SurfelGiTaskBuilder::declareAgeFreeTask(
+Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
     in GpuTaskDesc desc,
     in DeferredLightingGraphResources deferredLightingResources,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket,
-    mut Optional<GpuTimingMeasure> asyncTiming
+    in SurfelGraphPhase phase
 ){
-    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming), SurfelGraphPhase::AgeFree));
+    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(), phase));
 }
 
-Expected<GpuTaskId> SurfelGiTaskBuilder::declareHashBuildTask(
+Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
     in GpuTaskDesc desc,
     in DeferredLightingGraphResources deferredLightingResources,
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket,
+    in SurfelGraphPhase phase,
     mut Optional<GpuTimingMeasure> asyncTiming
 ){
-    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming), SurfelGraphPhase::HashBuild));
-}
-
-Expected<GpuTaskId> SurfelGiTaskBuilder::declareSpawnTask(
-    in GpuTaskDesc desc,
-    in DeferredLightingGraphResources deferredLightingResources,
-    mut DeferredFrameTargets targets,
-    mut GpuTimingSubmissionTicket timingTicket,
-    mut Optional<GpuTimingMeasure> asyncTiming
-){
-    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming), SurfelGraphPhase::Spawn));
-}
-
-Expected<GpuTaskId> SurfelGiTaskBuilder::declareTraceBuildArgsTask(
-    in GpuTaskDesc desc,
-    in DeferredLightingGraphResources deferredLightingResources,
-    mut DeferredFrameTargets targets,
-    mut GpuTimingSubmissionTicket timingTicket,
-    mut Optional<GpuTimingMeasure> asyncTiming
-){
-    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming), SurfelGraphPhase::TraceBuildArgs));
-}
-
-Expected<GpuTaskId> SurfelGiTaskBuilder::declareTraceTask(
-    in GpuTaskDesc desc,
-    in DeferredLightingGraphResources deferredLightingResources,
-    mut DeferredFrameTargets targets,
-    mut GpuTimingSubmissionTicket timingTicket,
-    mut Optional<GpuTimingMeasure> asyncTiming
-){
-    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming), SurfelGraphPhase::Trace));
-}
-
-Expected<GpuTaskId> SurfelGiTaskBuilder::declareResolveTask(
-    in GpuTaskDesc desc,
-    in DeferredLightingGraphResources deferredLightingResources,
-    mut DeferredFrameTargets targets,
-    mut GpuTimingSubmissionTicket timingTicket,
-    mut Optional<GpuTimingMeasure> asyncTiming
-){
-    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming), SurfelGraphPhase::Resolve));
-}
-
-Expected<GpuTaskId> SurfelGiTaskBuilder::declareTerminalTask(
-    in GpuTaskDesc desc,
-    in DeferredLightingGraphResources deferredLightingResources,
-    mut DeferredFrameTargets targets,
-    mut GpuTimingSubmissionTicket timingTicket
-){
-    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(), SurfelGraphPhase::Upsample));
-}
-
-Expected<GpuTaskId> SurfelGiTaskBuilder::declareTerminalTask(
-    in GpuTaskDesc desc,
-    in DeferredLightingGraphResources deferredLightingResources,
-    mut DeferredFrameTargets targets,
-    mut GpuTimingSubmissionTicket timingTicket,
-    mut Optional<GpuTimingMeasure> asyncTiming
-){
-    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming), SurfelGraphPhase::Upsample));
+    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming), phase));
 }
 
 

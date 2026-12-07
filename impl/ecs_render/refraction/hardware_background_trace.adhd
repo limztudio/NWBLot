@@ -1,0 +1,260 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "resolve_common.adhd"
+#include "interface_hit.adhd"
+#include "diagnostics.adhd"
+#include "impl/ecs_render/scene/lighting.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_RefractionCachedHitDepthTolerance = 0.0002f;
+const f32 s_RefractionCachedHitDistanceMin = 0.01f;
+const f32 s_RefractionCachedHitDistanceScale = 0.002f;
+const u32 s_RefractionNonOpaqueInstanceMaterialFlags = s_ShaderRtInstanceMaterialFlagTransparent | s_ShaderRtInstanceMaterialFlagRefractive;
+const u32 s_RefractionMaxBackgroundLayers = 3u;
+const f16 s_RefractionOpaqueCoverageMin = 0.999h;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorHalf NwbRefractionHardwareShadeSurfaceHit(
+    in GpuConstant<NwbSceneShadingBuffer> shading,
+    in GpuBuffer<NwbSceneLight> lightList,
+    in NwbMeshSurface surface,
+    in VectorSingle position,
+    in VectorSingle direction
+){
+    NwbRefractionCount(s_ShaderRefractionCounterMaterialShadeCalls);
+    const VectorSingle surfaceNormal = VectorSingle(VectorSingle(surface.normal).xyz, 0.0f);
+    const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
+    VectorSingle normal = surfaceNormal;
+    if(Dot(surfaceNormal.xyz, dir3.xyz) > 0.0f)
+        normal = VectorSingle((-surfaceNormal).xyz, 0.0f);
+    VectorHalf radiance = VectorHalf(0.0h);
+    const u32 lightCount = Min(NwbSceneLightCount(shading), s_ShaderMaxSceneLights);
+    for(u32 lightIndex = 0u; lightIndex < lightCount; ++lightIndex){
+        VectorSingle lightVector = VectorSingle(0.0f);
+        VectorHalf lightRadiance = VectorHalf(0.0h);
+        NwbSceneResolveLight(lightList[lightIndex], position, lightVector, lightRadiance);
+        const f32 nDotL = Max(Dot(normal.xyz, lightVector.xyz), 0.0f);
+        radiance = radiance + lightRadiance * cast<f16>(nDotL);
+    }
+    return VectorHalf((radiance * VectorHalf(surface.albedo)).xyz, 0.0h);
+}
+
+b8 NwbRefractionHardwareCachedHit(
+    in NwbMeshViewBuffer view,
+    in GpuTexture2D<f32x4> refractionDepth,
+    in GpuTexture2D<f32x4> refractionInstance,
+    in GpuTexture2D<f32x4> avboitAccumColor,
+    in GpuTexture2D<f32x4> avboitAccumExtinction,
+    in GpuTexture2D<f32x4> avboitForegroundExtinction,
+    in GpuTexture2D<f32x4> opaqueColor,
+    in GpuTexture2D<f32x4> opaqueReflection,
+    in GpuTexture2D<f32x4> gbufferDepth,
+    in GpuTexture2D<f32x4> gbufferWorldPosition,
+    in u32 width,
+    in u32 height,
+    in u32 flags,
+    in VectorSingle position,
+    in NwbRefractionEntry entry,
+    in b8 includeTransparency,
+    mut VectorHalf radiance
+){
+    radiance = VectorHalf(0.0h);
+    u32x2u pixel = u32x2u(0u, 0u);
+    f32 projectedDepth = 1.0f;
+    if(!NwbRefractionProject(view, width, height, position, pixel, projectedDepth))
+        return false;
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const f32 opaqueDepth = gbufferDepth.loadUniform(texel).x;
+    if(opaqueDepth >= 1.0f || Abs(projectedDepth - opaqueDepth) > s_RefractionCachedHitDepthTolerance)
+        return false;
+    const VectorSingle opaqueWorldSample = VectorSingle(gbufferWorldPosition.loadUniform(texel));
+    const VectorSingle opaqueWorld = VectorSingle(opaqueWorldSample.xyz, 0.0f);
+    const VectorSingle cameraPosition = VectorSingle(view.cameraPosition);
+    const VectorSingle pos3 = VectorSingle(position.xyz, 0.0f);
+    const VectorSingle cameraDelta = VectorSingle((pos3 - cameraPosition).xyz, 0.0f);
+    const VectorSingle opaqueDelta = VectorSingle((opaqueWorld - pos3).xyz, 0.0f);
+    const f32 minDistSq = s_RefractionCachedHitDistanceMin * s_RefractionCachedHitDistanceMin;
+    const f32 scaleDistSq = Dot(cameraDelta.xyz, cameraDelta.xyz) * (s_RefractionCachedHitDistanceScale * s_RefractionCachedHitDistanceScale);
+    const f32 maxDistanceSquared = Max(minDistSq, scaleDistSq);
+    if(Dot(opaqueDelta.xyz, opaqueDelta.xyz) > maxDistanceSquared)
+        return false;
+    radiance = NwbRefractionBackgroundForEntry(
+        refractionDepth,
+        refractionInstance,
+        avboitAccumColor,
+        avboitAccumExtinction,
+        avboitForegroundExtinction,
+        opaqueColor,
+        opaqueReflection,
+        flags,
+        pixel,
+        entry,
+        includeTransparency,
+        true
+    );
+    return true;
+}
+
+b8 NwbRefractionHardwareTrace(
+    in NwbMeshViewBuffer view,
+    in GpuTexture2D<f32x4> refractionDepth,
+    in GpuTexture2D<f32x4> refractionInstance,
+    in GpuTexture2D<f32x4> avboitAccumColor,
+    in GpuTexture2D<f32x4> avboitAccumExtinction,
+    in GpuTexture2D<f32x4> avboitForegroundExtinction,
+    in GpuTexture2D<f32x4> opaqueColor,
+    in GpuTexture2D<f32x4> opaqueReflection,
+    in GpuTexture2D<f32x4> gbufferDepth,
+    in GpuTexture2D<f32x4> gbufferWorldPosition,
+    in GpuConstant<NwbSceneShadingBuffer> shading,
+    in GpuBuffer<NwbSceneLight> lightList,
+    in u32 width,
+    in u32 height,
+    in u32 flags,
+    in NwbRefractionEntry entry,
+    in u32 instanceMaterialHeapSlot,
+    in u32 instanceHeapSlot,
+    in u32 materialTypedHeapSlot,
+    in u32 viewHeapSlot,
+    in u32 csgContextSlot,
+    in VectorSingle exitPosition,
+    in VectorSingle outgoingDirection,
+    in VectorHalf attenuation,
+    mut VectorHalf outRadiance
+){
+    const VectorSingle outgoingDir3 = VectorSingle(outgoingDirection.xyz, 0.0f);
+    VectorSingle origin = VectorSingle(exitPosition.xyz, 0.0f) + outgoingDir3 * entry.bias;
+    VectorHalf accumulated = VectorHalf(0.0h);
+    f16 transmittance = 1.0h;
+    for(u32 layer = 0u; layer < s_RefractionMaxBackgroundLayers; ++layer){
+        NwbRefractionCount(s_ShaderRefractionCounterBackgroundQueries);
+#if NWB_RT_CSG_ENABLED
+        const NwbRayTraceGeometryHit backgroundGeometry = NwbRayTraceClosestGeometryHit(
+            csgContextSlot,
+            instanceMaterialHeapSlot,
+            origin,
+            outgoingDir3,
+            entry.bias,
+            s_RefractionMaxDistance
+        );
+        NwbRefractionCountQueryWork(backgroundGeometry);
+        if(!backgroundGeometry.hit){
+            NwbRefractionCount(s_ShaderRefractionCounterBackgroundMisses);
+            break;
+        }
+        if(backgroundGeometry.failure != 0u){
+            NwbRefractionCount(s_ShaderRefractionCounterBackgroundFailures);
+            return true;
+        }
+        const VectorSingle backgroundPosition = origin + outgoingDir3 * backgroundGeometry.distance;
+        const NwbRtInstanceMaterial backgroundMaterial = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[backgroundGeometry.instance];
+        const u32 backgroundFlags = backgroundMaterial.flags;
+        if((backgroundFlags & s_RefractionNonOpaqueInstanceMaterialFlags) == 0u){
+            VectorHalf radiance = VectorHalf(0.0h);
+            NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
+            if(NwbRefractionHardwareCachedHit(view, refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, gbufferDepth, gbufferWorldPosition, width, height, flags, backgroundPosition, entry, layer == 0u, radiance)){
+                NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
+                const VectorHalf combined = (accumulated + radiance * transmittance) * attenuation;
+                outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
+                return true;
+            }
+            NwbRefractionCount(s_ShaderRefractionCounterCachedHitMisses);
+            NwbRefractionCount(s_ShaderRefractionCounterShadedOpaqueReturns);
+        }
+        const NwbMeshSurface backgroundSurface = NwbRefractionEvaluateGeometrySurface(
+            backgroundMaterial,
+            instanceHeapSlot,
+            materialTypedHeapSlot,
+            viewHeapSlot,
+            backgroundPosition,
+            outgoingDir3,
+            backgroundGeometry
+        );
+#else
+        RayDesc backgroundRay;
+        backgroundRay.Origin = origin.xyz;
+        backgroundRay.Direction = outgoingDir3.xyz;
+        backgroundRay.TMin = entry.bias;
+        backgroundRay.TMax = s_RefractionMaxDistance;
+        RayQuery<RAY_FLAG_FORCE_OPAQUE> backgroundQuery;
+        backgroundQuery.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, backgroundRay);
+        while(backgroundQuery.Proceed()){}
+        NwbRefractionCount(s_ShaderRefractionCounterPhysicalQueries);
+        NwbRefractionCount(s_ShaderRefractionCounterQueryBudgetUnits);
+        if(backgroundQuery.CommittedStatus() != COMMITTED_TRIANGLE_HIT){
+            NwbRefractionCount(s_ShaderRefractionCounterBackgroundMisses);
+            break;
+        }
+        const u32 backgroundInstance = backgroundQuery.CommittedInstanceID();
+        const f32 backgroundDistance = backgroundQuery.CommittedRayT();
+        const VectorSingle backgroundPosition = origin + outgoingDir3 * backgroundDistance;
+        const NwbRtInstanceMaterial backgroundMaterial = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[backgroundInstance];
+        const u32 backgroundFlags = backgroundMaterial.flags;
+        if((backgroundFlags & s_RefractionNonOpaqueInstanceMaterialFlags) == 0u){
+            VectorHalf radiance = VectorHalf(0.0h);
+            NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
+            if(NwbRefractionHardwareCachedHit(view, refractionDepth, refractionInstance, avboitAccumColor, avboitAccumExtinction, avboitForegroundExtinction, opaqueColor, opaqueReflection, gbufferDepth, gbufferWorldPosition, width, height, flags, backgroundPosition, entry, layer == 0u, radiance)){
+                NwbRefractionCount(s_ShaderRefractionCounterCachedOpaqueReturns);
+                const VectorHalf combined = (accumulated + radiance * transmittance) * attenuation;
+                outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
+                return true;
+            }
+            NwbRefractionCount(s_ShaderRefractionCounterCachedHitMisses);
+            NwbRefractionCount(s_ShaderRefractionCounterShadedOpaqueReturns);
+        }
+        const NwbMeshSurface backgroundSurface = NwbRayTraceEvaluateTriangleSurface(
+            backgroundMaterial,
+            instanceHeapSlot,
+            materialTypedHeapSlot,
+            viewHeapSlot,
+            backgroundPosition,
+            outgoingDir3,
+            backgroundQuery.CommittedPrimitiveIndex(),
+            backgroundQuery.CommittedTriangleBarycentrics(),
+            backgroundQuery.CommittedWorldToObject3x4()
+        );
+#endif
+        f16 coverage = 1.0h;
+        b8 opaqueHit = true;
+        if((backgroundFlags & s_RefractionNonOpaqueInstanceMaterialFlags) != 0u){
+            if(NwbRefractionIorEligible(cast<f32>(backgroundSurface.refractionIor))){
+                NwbRefractionCount(s_ShaderRefractionCounterSecondaryGlassPixels);
+                break;
+            }
+            coverage = Saturate(backgroundSurface.renderCoverage);
+            opaqueHit = coverage >= s_RefractionOpaqueCoverageMin;
+            if(opaqueHit){
+                NwbRefractionCount(s_ShaderRefractionCounterCachedHitAttempts);
+                NwbRefractionCount(s_ShaderRefractionCounterCachedHitMisses);
+                NwbRefractionCount(s_ShaderRefractionCounterShadedOpaqueReturns);
+            }
+            else{
+                NwbRefractionCount(s_ShaderRefractionCounterTransparentHits);
+                if(layer + 1u == s_RefractionMaxBackgroundLayers)
+                    NwbRefractionCount(s_ShaderRefractionCounterBackgroundLayerCapPixels);
+            }
+        }
+        const VectorHalf shadedRadiance = NwbRefractionHardwareShadeSurfaceHit(shading, lightList, backgroundSurface, backgroundPosition, outgoingDir3);
+        if(opaqueHit){
+            const VectorHalf combined = (accumulated + shadedRadiance * transmittance) * attenuation;
+            outRadiance = VectorHalf(combined.x, combined.y, combined.z, 1.0h);
+            return true;
+        }
+        accumulated = accumulated + shadedRadiance * (transmittance * coverage);
+        transmittance = transmittance * (1.0h - coverage);
+        origin = backgroundPosition + outgoingDir3 * entry.bias;
+    }
+    return false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -9,15 +9,15 @@
 
 
 const StringView s_AvboitAccumulateGeneratedDirLeaf = "material_avboit_accumulate_pixel_shaders";
-const StringView s_AvboitAccumulateAuthoringHeader = "impl/ecs_render/avboit/gpu/accumulate_ps_authoring.adhd";
+const StringView s_AvboitAccumulateAuthoringHeader = "impl/ecs_render/avboit/accumulate_ps_authoring.adhd";
 const StringView s_AvboitOccupancyGeneratedDirLeaf = "material_avboit_occupancy_pixel_shaders";
-const StringView s_AvboitOccupancyAuthoringHeader = "impl/ecs_render/avboit/gpu/occupancy_ps_authoring.adhd";
+const StringView s_AvboitOccupancyAuthoringHeader = "impl/ecs_render/avboit/occupancy_ps_authoring.adhd";
 const StringView s_AvboitExtinctionGeneratedDirLeaf = "material_avboit_extinction_pixel_shaders";
-const StringView s_AvboitExtinctionAuthoringHeader = "impl/ecs_render/avboit/gpu/extinction_ps_authoring.adhd";
+const StringView s_AvboitExtinctionAuthoringHeader = "impl/ecs_render/avboit/extinction_ps_authoring.adhd";
 const StringView s_AvboitGeneratedPixelShaderHeaderLine = "// Generated per-material AVBOIT pass pixel shader: engine AVBOIT pass authoring + this material's\n";
 const StringView s_MaterialGeneratedPixelShaderDirLeaf = "material_pixel_shaders";
 const StringView s_MaterialGeneratedPixelShaderHeaderLine = "// Generated per-material G-buffer pixel shader: engine pixel-shader authoring + this material's\n";
-const StringView s_MaterialGeneratedPixelShaderAuthoringHeader = "impl/ecs_render/mesh/gpu/material_ps_authoring.adhd";
+const StringView s_MaterialGeneratedPixelShaderAuthoringHeader = "impl/ecs_render/mesh/material_ps_authoring.adhd";
 const StringView s_MaterialGeneratedPixelShaderNamePrefix = "generated/material_ps/";
 
 enum<u8> MaterialPixelPass{
@@ -34,6 +34,7 @@ class MaterialPixelShaderPassSpec{
     public StringView authoring = s_MaterialGeneratedPixelShaderAuthoringHeader;
     public StringView returnType = "NwbMeshGBufferOutput";
     public StringView inputType = "NwbMeshPixelInput";
+    public StringView pushType = "NwbMeshDrawPushConstants";
     public StringView entryHelper = "NwbMeshRunGBufferPixel";
     public b8 returnsValue = true;
     public StringView prefix = s_MaterialGeneratedPixelShaderNamePrefix;
@@ -54,6 +55,7 @@ MaterialPixelShaderPassSpec MaterialShaderPassSpec(in MaterialPixelPass pass){
     if(pass == MaterialPixelPass::Surface)
         return spec;
     spec.header = s_AvboitGeneratedPixelShaderHeaderLine;
+    spec.pushType = "NwbAvboitDrawPushConstants";
     if(pass == MaterialPixelPass::Accumulate){
         spec.directory = s_AvboitAccumulateGeneratedDirLeaf;
         spec.authoring = s_AvboitAccumulateAuthoringHeader;
@@ -89,7 +91,6 @@ MaterialPixelShaderPassSpec MaterialShaderPassSpec(in MaterialPixelPass pass){
 
 Expected<Vector<GeneratedMaterialPixelShader>> EmitMaterialPassPixelShaders(
     in Path cache,
-    in StringView configuration,
     in Name sharedMesh,
     in MaterialPixelPass pass,
     mut Span<MaterialCookEntry> entries
@@ -111,7 +112,7 @@ Expected<Vector<GeneratedMaterialPixelShader>> EmitMaterialPassPixelShaders(
     }
     Vector<GeneratedMaterialPixelShader> generated;
     generated.reserve(count);
-    const Path root = cache / configuration / s_GeneratedCacheDirectory / spec.directory;
+    const Path root = cache / s_GeneratedCacheDirectory / spec.directory;
     const Expected<void, ErrorCode> cleared = RemoveAllIfExists(root);
     if(!cleared.has_value()){
         error("{}: failed to clear generated directory '{}': {}", label, root, ErrorCodeMessage(cleared.error()));
@@ -131,7 +132,7 @@ Expected<Vector<GeneratedMaterialPixelShader>> EmitMaterialPassPixelShaders(
                 return MakeUnexpected(Failure());
         }
         String source;
-        BuildGeneratedMaterialPixelShaderSource(spec.header, spec.authoring, entry.materialInterface, entry.surfaceSource, spec.returnType, spec.inputType, spec.entryHelper, spec.returnsValue, source);
+        BuildGeneratedMaterialPixelShaderSource(spec.header, spec.authoring, entry.materialInterfaceSource, entry.surfaceSource, spec.returnType, spec.inputType, spec.pushType, spec.entryHelper, spec.returnsValue, source);
         String relative(entry.virtualPath);
         relative.append(s_GeneratedShaderSourceExtension);
         const Path output = root / relative;

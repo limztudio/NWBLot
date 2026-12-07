@@ -145,6 +145,7 @@ class RendererFramePipeline : NoCopy{
     private GpuCompiledGraph m_deferredLightingCompiledGraph;
     private GpuRecordedGraph m_deferredLightingRecordedGraph;
     private GpuGraphSubmissionTransaction m_deferredLightingSubmissionTransaction;
+    private u64 m_shaderPrimaryInvalidationListenerId;
 
     public RendererFramePipeline(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, in RendererShaderPathResolveCallback shaderPathResolver){
         this.m_world = world;
@@ -179,9 +180,23 @@ class RendererFramePipeline : NoCopy{
         if(!RegisterBuiltInCsgShapeTypes(this.m_csgShapeRegistry))
             error("RendererSystem: failed to register built-in CSG shape types");
         this.m_deferredTaskTimingFeedback.activate();
+        this.m_shaderPrimaryInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
+            lambda[mut this](in Name shaderAssetId) -> u32{
+                u32 removed = 0u;
+                removed += this.m_shaderSystem.invalidateShader(shaderAssetId);
+                removed += this.m_materialSystem.invalidateShaderPipelines(shaderAssetId);
+                removed += this.m_csgSystem.invalidateShaderPipelines(shaderAssetId);
+                removed += this.m_raytracingSystem.invalidateShaderPipelines(shaderAssetId);
+                return removed;
+            }
+        );
     }
 
     public ~RendererFramePipeline(){
+        if(this.m_shaderPrimaryInvalidationListenerId != 0u){
+            this.m_graphics.unregisterShaderInvalidationListener(this.m_shaderPrimaryInvalidationListenerId);
+            this.m_shaderPrimaryInvalidationListenerId = 0u;
+        }
         this.m_deferredLightingTaskGraph.reset();
         this.m_deferredTaskTimingFeedback.deactivate();
     }
@@ -189,8 +204,6 @@ class RendererFramePipeline : NoCopy{
     public b8 validateResources(in u32 width, in u32 height, in u32 sampleCount);
 
     public void invalidateResources();
-    public b8 invalidateShader(in Name shaderAssetId);
-    public b8 invalidateAllShaders();
 
     public void update(mut World world, in f32 delta);
 

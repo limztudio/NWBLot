@@ -260,13 +260,6 @@ b8 GpuCommandIrCapture::rollback(const GpuCommandIrCaptureCheckpoint& target)noe
     return true;
 }
 
-void GpuCommandIrCapture::rollback(const usize recordCount)noexcept{
-    if(recordCount > m_recordEndOffsets.size())
-        return;
-
-    rollbackPrefix(recordCount, recordCount == 0u ? 0u : m_graphGeneration, recordCount == 0u ? 0u : m_planGeneration, recordCount == 0u ? 0u : m_recordingAttemptGeneration);
-}
-
 b8 GpuCommandIrCapture::captureCopyBuffer(
     const GpuTaskId task,
     const GpuSubmissionPacketId packet,

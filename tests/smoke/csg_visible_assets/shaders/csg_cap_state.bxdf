@@ -3,16 +3,15 @@
 
 
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-#include "impl/ecs_render/csg/gpu/removed_cap_sample.adhd"
+#include "impl/ecs_render/csg/removed_cap_sample.adhd"
 #endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
     const u32x3u dims = resources.csgRemovedIntervalDepth.getDimensions();
     if(pixel.x < 0 || pixel.y < 0 || cast<u32>(pixel.x) >= dims.x || cast<u32>(pixel.y) >= dims.y)
         return VectorHalf(0.0h);

@@ -58,6 +58,10 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     if(!preprocessor.process(options.source, outResult.preprocessedSource))
         return false;
 
+    const b8 skippedGeneratedInclude = preprocessor.skippedGeneratedInclude();
+    outResult.unit.skippedGeneratedInclude = skippedGeneratedInclude;
+    outResult.unit.mainFileSkippedGeneratedInclude = preprocessor.mainFileSkippedGeneratedInclude();
+
     const Span<const MString> incFiles = preprocessor.includedFiles();
     const Span<const MString> incResolvedKeys = preprocessor.includedFileResolvedKeys();
     for(usize i = 0u; i < incFiles.size(); ++i){
@@ -79,9 +83,14 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     outResult.unit.sourceFiles.clear();
     outResult.unit.sourceFiles.emplace_back(options.virtualFilePath.data(), options.virtualFilePath.size(), arena);
 
-    for(const MString& resInc : preprocessor.resolvedIncludedFiles()){
+    const Span<const MString> resolvedIncludes = preprocessor.resolvedIncludedFiles();
+    const Span<const u8> resolvedSkippedFlags = preprocessor.resolvedFileSkippedGeneratedIncludes();
+    for(usize i = 0u; i < resolvedIncludes.size(); ++i){
+        const MString& resInc = resolvedIncludes[i];
         outResult.unit.resolvedIncludedFiles.push_back(resInc);
         outResult.unit.sourceFiles.push_back(resInc);
+        if(i < resolvedSkippedFlags.size() && resolvedSkippedFlags[i] != 0u)
+            outResult.unit.skippedGeneratedIncludeFiles.push_back(resInc);
         const MStringView resView(resInc.data(), resInc.size());
         if(HasAdhdExtension(resView)){
             MString canonical = options.includeResolver
@@ -94,6 +103,7 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
     const MStringView activeSource(outResult.preprocessedSource.data(), outResult.preprocessedSource.size());
     ParserCursor cursor(activeSource, arena, scratchArena, outResult.errors, &preprocessor);
     DeclParser declParser(cursor, activeSource, &preprocessor);
+    declParser.setReservedShaderDefines(options.reservedShaderDefines);
 
     if(!declParser.parseTranslationUnit(outResult.unit))
         return false;
@@ -227,10 +237,9 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
         options.shaderVirtualFilePath.empty() ? options.virtualFilePath : options.shaderVirtualFilePath
     );
     outResult.unit.cppNamespace = namespacePath;
-    outResult.unit.cookTimeDeferMode = options.cookTimeDeferMode;
 
     TypeChecker typeChecker(arena, outResult.symbols);
-    typeChecker.setCookTimeDeferMode(options.cookTimeDeferMode);
+    typeChecker.setCookTimeDeferOptions(options.cookTimeDeferMode, options.deferGpuCodeOnMissingGeneratedInclude, options.isStandaloneShaderSource);
     if(!typeChecker.checkTranslationUnit(outResult.unit, outResult.errors))
         return false;
 
@@ -244,14 +253,16 @@ b8 Compiler::Compile(const CompileOptions& options, MetaArena& arena, CompileRes
             arena,
             outResult.generatedHeader,
             outResult.generatedSource,
-            outResult.errors
+            outResult.errors,
+            options.namespacePreambles,
+            options.subsystemConfig
         )){
             return false;
         }
     }
 
-    if(outResult.unit.hasGpuCode && options.cookTimeDeferMode == CookTimeDeferMode::None){
-        if(!SlangBackend::Emit(outResult.unit, outResult.symbols, namespacePath, arena, outResult.generatedSlang, outResult.errors))
+    if(outResult.unit.hasGpuCode && outResult.unit.cookTimeDeferMode == CookTimeDeferMode::None){
+        if(!SlangBackend::Emit(outResult.unit, outResult.symbols, namespacePath, arena, outResult.generatedSlang, outResult.errors, &outResult.slangMetadata))
             return false;
     }
 

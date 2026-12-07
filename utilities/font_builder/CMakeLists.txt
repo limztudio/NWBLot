@@ -10,6 +10,7 @@ target_link_libraries(nwb_font_builder_bake PUBLIC nwb_utilities_global nwb_asse
 unset(_nwb_font_builder_bake_adhd)
 
 nwb_declare_executable(nwb_font_builder)
+nwb_mark_tool_executable(nwb_font_builder)
 nwb_target_adhd_sources(nwb_font_builder NAMESPACE "NWB::FontBuilderUtility" SOURCES
     "${CMAKE_CURRENT_LIST_DIR}/main.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/command_line.adhd"

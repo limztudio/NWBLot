@@ -41,9 +41,9 @@ struct HeapBindingRange{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] Expected<CpuAccessMode::Enum> TryResolveBufferCpuAccess(CpuAccessMode::Enum declaredAccess, b8 isVolatile)noexcept;
-[[nodiscard]] b8 IsBufferHeapTypeCompatible(CpuAccessMode::Enum declaredAccess, b8 isVolatile, HeapType::Enum heapType)noexcept;
-[[nodiscard]] Expected<MemoryRequirements> TryBuildBufferHeapRequirements(const MemoryRequirements& nativeRequirements, CpuAccessMode::Enum declaredAccess, b8 isVolatile, u64 nonCoherentAtomSize)noexcept;
+[[nodiscard]] Expected<CpuAccessMode::Enum> TryResolveBufferCpuAccess(CpuAccessMode::Enum declaredAccess)noexcept;
+[[nodiscard]] b8 IsBufferHeapTypeCompatible(CpuAccessMode::Enum declaredAccess, HeapType::Enum heapType)noexcept;
+[[nodiscard]] Expected<MemoryRequirements> TryBuildBufferHeapRequirements(const MemoryRequirements& nativeRequirements, CpuAccessMode::Enum declaredAccess, u64 nonCoherentAtomSize)noexcept;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

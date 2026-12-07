@@ -12,9 +12,6 @@
 #include <core/filesystem/factory.h>
 #include <core/perf/session.h>
 #include <core/telemetry/event.h>
-#if !defined(NWB_FINAL)
-#include <core/assets/override_binary_source.h>
-#endif
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -43,7 +40,6 @@ namespace Alloc{
 
 namespace Assets{
     class AssetManager;
-    class OverrideAssetBinarySource;
 };
 
 namespace Telemetry{
@@ -106,10 +102,6 @@ public:
     TelemetryUploadFlushCallback telemetryUploadFlush;
     PerfCaptureCallback perfCapture;
     RequestQuitCallback requestQuit;
-#if !defined(NWB_FINAL)
-    Core::Assets::OverrideAssetBinarySource* assetBinaryOverrides = nullptr;
-    b8 enableShaderHotReload = false;
-#endif
 
 
 public:
@@ -125,42 +117,6 @@ public:
             perfCapture(options);
     }
     [[nodiscard]] Core::Perf::TimingView gpuTimingView()const noexcept{ return perfSession.gpuTimingView(); }
-    [[nodiscard]] b8 isShaderHotReloadEnabled()const noexcept{
-#if !defined(NWB_FINAL)
-        return enableShaderHotReload && assetBinaryOverrides != nullptr;
-#else
-        return false;
-#endif
-    }
-    [[nodiscard]] Core::Assets::OverrideAssetBinarySource* assetBinaryOverrideSource()noexcept{
-#if !defined(NWB_FINAL)
-        return assetBinaryOverrides;
-#else
-        return nullptr;
-#endif
-    }
-    b8 setAssetBinaryOverride(const Name& virtualPath, const Span<const u8> bytes){
-#if !defined(NWB_FINAL)
-        if(!assetBinaryOverrides)
-            return false;
-        assetBinaryOverrides->setOverride(virtualPath, bytes);
-        return true;
-#else
-        (void)virtualPath;
-        (void)bytes;
-        return false;
-#endif
-    }
-    b8 clearAssetBinaryOverride(const Name& virtualPath){
-#if !defined(NWB_FINAL)
-        if(!assetBinaryOverrides)
-            return false;
-        return assetBinaryOverrides->clearOverride(virtualPath);
-#else
-        (void)virtualPath;
-        return false;
-#endif
-    }
 };
 
 

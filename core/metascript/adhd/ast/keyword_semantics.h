@@ -139,6 +139,7 @@ public:
     inline static constexpr MStringView s_ReturnSemantic = "return_semantic";
     inline static constexpr MStringView s_Semantic = "semantic";
     inline static constexpr MStringView s_VkLocation = "vk_location";
+    inline static constexpr MStringView s_VkConstantId = "vk_constant_id";
     inline static constexpr MStringView s_GroupShared = "groupshared";
     inline static constexpr MStringView s_VkBinding = "vk_binding";
     inline static constexpr MStringView s_PushConstant = "push_constant";
@@ -155,6 +156,12 @@ public:
     inline static constexpr MStringView s_GpuKernel = "gpu_kernel";
     inline static constexpr MStringView s_GpuPipeline = "gpu_pipeline";
     inline static constexpr MStringView s_GpuFor = "gpu_for";
+    inline static constexpr MStringView s_MaterialConstant = "material_constant";
+    inline static constexpr MStringView s_MaterialMutable = "material_mutable";
+    inline static constexpr MStringView s_MaterialInterface = "material_interface";
+    inline static constexpr MStringView s_MaterialContext = "material_context";
+    inline static constexpr MStringView s_MaterialInstance = "material_instance";
+    inline static constexpr MStringView s_MaterialLoader = "material_loader";
 
     inline static constexpr MStringView s_Class = "class";
     inline static constexpr MStringView s_Interface = "interface";

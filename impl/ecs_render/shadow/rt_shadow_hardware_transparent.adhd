@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/gpu/hardware_transparent_binding_slots.adhd>
+#include <impl/ecs_render/shadow/hardware_transparent_binding_slots.adhd>
 #include <impl/assets_graphics/shadow_subsystem.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/shadow/hardware_transparent_shadow_resources.adhd>
@@ -10,16 +10,15 @@
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_state.adhd>
-#include <impl/ecs_render/shadow/gpu/hardware_transparent_evaluate_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/hardware_transparent_gather_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/hardware_transparent_overflow_cs.adhd>
+#include <impl/ecs_render/shadow/hardware_transparent_evaluate_cs.adhd>
+#include <impl/ecs_render/shadow/hardware_transparent_gather_cs.adhd>
+#include <impl/ecs_render/shadow/hardware_transparent_overflow_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<HardwareTransparentShadowPushConstants>() == s_ShaderHwTransparentPushConstantBytes);
-static_assert(offset_of<HardwareTransparentShadowPushConstants>(receiverFactor) == s_HwTransparentReceiverFactorByteOffset);
+static_assert(size_of<NwbHardwareTransparentShadowParams>() == 28u);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -44,42 +43,9 @@ Array<u32, 4u> MakeEmptyHardwareTransparentOverflowArgs(){
     return emptyArgs;
 }
 
-void PopulateHardwareTransparentSlotSamplePush(in u32 lightSlot, in u32 sampleIndex, mut HardwareTransparentShadowPushConstants outPush){
-    outPush.lightSlot = lightSlot;
-    outPush.sampleIndex = sampleIndex;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 EnsureHardwareTransparentPushStage(
-    mut Device device,
-    mut RendererShaderSystem shaderSystem,
-    in Name shaderId,
-    in BindingLayoutHandle bindingLayout,
-    in StringView stageLabel,
-    mut ShadowShaderHandle outShader,
-    mut ShadowComputePipelineHandle outPipeline
-){
-    if(outPipeline.valid())
-        return true;
-    if(!shaderSystem.loadShader<ComputeShader, ShadowSubsystem>(
-        AssetRef<ComputeShader>(shaderId),
-        s_ShaderArchiveDefaultVariant,
-        s_HardwareTransparentShadowDebugName,
-        outShader
-    ))
-        return false;
-    const Expected<ComputePipelineHandle> pipeline = CreateHeapComputePipeline(device, outShader, bindingLayout, true);
-    if(!pipeline.has_value()){
-        outPipeline.reset();
-        error("RendererSystem: failed to create hardware transparent-shadow {} pipeline", stageLabel);
-        return false;
-    }
-    outPipeline = pipeline.value();
-    return true;
-}
 
 b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources(mut DeferredFrameTargets targets){
     mut HardwareTransparentShadowState state = this.m_state;
@@ -103,15 +69,29 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
         state.m_pipelineFailed = true;
         return false;
     }
-    if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(HardwareTransparentGatherPipeline), ShaderTypeMask::Compute, state.m_bindingLayout)){
-        error("RendererSystem: failed to create hardware transparent-shadow binding layout");
+    if(!RegisterRendererComputePipeline<ShadowSubsystem>(
+        this.m_kernelPipelineCache,
+        device,
+        this.m_shaderSystem,
+        GpuShaderId(HardwareTransparentEvaluatePipeline, "compute"),
+        s_ShaderArchiveDefaultVariant,
+        s_HardwareTransparentShadowDebugName,
+        false
+    )){
+        error("RendererSystem: failed to create hardware transparent-shadow evaluate pipeline");
         state.m_pipelineFailed = true;
         return false;
     }
-    if(
-        !EnsureHardwareTransparentPushStage(device, this.m_shaderSystem, GpuShaderId(HardwareTransparentEvaluatePipeline, "compute"), state.m_bindingLayout, "evaluate", state.m_evaluateShader, state.m_evaluatePipeline)
-        || !EnsureHardwareTransparentPushStage(device, this.m_shaderSystem, GpuShaderId(HardwareTransparentOverflowPipeline, "compute"), state.m_bindingLayout, "overflow", state.m_overflowShader, state.m_overflowPipeline)
-    ){
+    if(!RegisterRendererComputePipeline<ShadowSubsystem>(
+        this.m_kernelPipelineCache,
+        device,
+        this.m_shaderSystem,
+        GpuShaderId(HardwareTransparentOverflowPipeline, "compute"),
+        s_ShaderArchiveDefaultVariant,
+        s_HardwareTransparentShadowDebugName,
+        true
+    )){
+        error("RendererSystem: failed to create hardware transparent-shadow overflow pipeline");
         state.m_pipelineFailed = true;
         return false;
     }
@@ -187,54 +167,10 @@ b8 RendererRayTracingSystem::hardwareTransparentShadowReady()const{
     return this.m_shadowVisibilityHardwareSupported && this.m_rayTracingState.m_hardwareTransparentShadow.m_ready;
 }
 
-void AppendHwTransparentKernelResource<const usize N>(
-    mut GpuResourceBindings<N> bindings,
-    mut usize count,
-    in u32 slot,
-    in GpuResourceKind kind,
-    in GpuResourceAccess access
-){
-    assert(count < N);
-    bindings[count].slot = slot;
-    bindings[count].kind = kind;
-    bindings[count].access = access;
-    ++count;
-}
-
-void PopulateHwTransparentCommonResources<const usize N>(
-    in RendererRayTracingState state,
-    in DeferredFrameTargets targets,
-    in HardwareTransparentShadowPushConstants push,
-    mut GpuResourceBindings<N> bindings,
-    mut usize count
-){
-    in DeferredBindlessFrameResources bindless = targets.bindless;
-    AppendHwTransparentKernelResource(bindings, count, push.deferredResourcesHeapSlot.slot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
-    AppendHwTransparentKernelResource(bindings, count, push.materialContextSlotsHeapSlot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
-    AppendHwTransparentKernelResource(bindings, count, bindless.slots.gbufferDepth.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
-    AppendHwTransparentKernelResource(bindings, count, bindless.slots.gbufferWorldPosition.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
-    AppendHwTransparentKernelResource(bindings, count, bindless.slots.gbufferNormal.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
-    AppendHwTransparentKernelResource(bindings, count, bindless.slots.sceneShading.slot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
-    AppendHwTransparentKernelResource(bindings, count, bindless.slots.lightList.slot, GpuResourceKind::Buffer, GpuResourceAccess::Read);
-    if(state.sceneBvh.m_tlasHeapHandle.valid())
-        AppendHwTransparentKernelResource(bindings, count, state.sceneBvh.m_tlasHeapHandle.slot(), GpuResourceKind::AccelStruct, GpuResourceAccess::Read);
-}
-
-void BindHardwareTransparentShadowStage(in ComputePipelineHandle pipeline, in HardwareTransparentShadowState state, in b8 indirect, in GpuDescriptorHandle tlas, in HardwareTransparentShadowPushConstants push, mut CommandList commandList, mut GpuDescriptorHeap heap){
-    ComputeState compute;
-    compute.setPipeline(pipeline.deref());
-    if(indirect)
-        compute.setIndirectParams(state.m_overflowArgsBuffer.deref());
-    commandList.setComputeState(compute);
-    heap.bindCompute(commandList, pipeline.deref(), tlas);
-    commandList.setPushConstants(push);
-}
-
 void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList commandList, mut DeferredFrameTargets targets, in u32 frameIndex){
     mut HardwareTransparentShadowState state = this.m_rayTracingState.m_hardwareTransparentShadow;
     assert(state.m_ready);
     mut Device device = this.m_graphics.getDevice();
-    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     const ShadowDispatchGrid2D dispatchGrid = ResolveSoftShadowDispatchGrid(
         targets.width,
         targets.height,
@@ -244,18 +180,8 @@ void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList
     const u32 groupsX = dispatchGrid.groupsX;
     const u32 groupsY = dispatchGrid.groupsY;
     const u32 sampleCount = this.transparentShadowSampleCount();
-    HardwareTransparentShadowPushConstants push = ResolveHardwareTransparentShadowPushConstants(
-        targets.width,
-        targets.height,
-        frameIndex,
-        sampleCount,
-        targets.bindless.slotsBufferDescriptor,
-        this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot(),
-        state.m_crossings.slot,
-        state.m_overflowList.slot,
-        state.m_overflowArgs.slot,
-        targets.bindless.transparentSoftHalfStorage.slot,
-        targets.shadowReceiverFactor
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots(
+        this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot()
     );
     commandList.setEnableUavBarriersForTexture(targets.transparentSoftHalf.deref(), true);
     commandList.setEnableUavBarriersForBuffer(state.m_crossingsBuffer.deref(), true);
@@ -265,54 +191,75 @@ void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList
         if(!IsShadowLightSlotEnabled(this.m_rayTracingState.softShadow.m_softShadowSlotMask, slot))
             continue;
         for(u32 sample = 0u; sample < sampleCount; ++sample){
-            PopulateHardwareTransparentSlotSamplePush(slot, sample, push);
+            const NwbHardwareTransparentShadowParams params = MakeHardwareTransparentShadowParams(
+                targets.width,
+                targets.height,
+                frameIndex,
+                slot,
+                sample,
+                sampleCount,
+                targets.shadowReceiverFactor
+            );
             const Array<u32, 4u> emptyArgs = MakeEmptyHardwareTransparentOverflowArgs();
             if(!commandList.tryWriteBuffer(state.m_overflowArgsBuffer.deref(), emptyArgs, 0u)){
                 error("RendererSystem: failed to reset hardware transparent-shadow continuation arguments");
                 return;
             }
-            GpuResourceAccess outputAccess = GpuResourceAccess::Write;
-            if(sample != 0u)
-                outputAccess = GpuResourceAccess::ReadWrite;
             {
                 GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentGather, device, commandList);
 
                 GpuKernelCommandContext gatherCtx(this.m_graphics, this.m_kernelPipelineCache, commandList);
                 gatherCtx.setAccelStructHandle(this.m_rayTracingState.sceneBvh.m_tlasHeapHandle);
-                GpuResourceBindings<11u> gatherBindings;
-                usize gatherCount = 0u;
-                PopulateHwTransparentCommonResources(this.m_rayTracingState, targets, push, gatherBindings, gatherCount);
-                AppendHwTransparentKernelResource(gatherBindings, gatherCount, state.m_crossings.slot, GpuResourceKind::Buffer, GpuResourceAccess::Write);
-                AppendHwTransparentKernelResource(gatherBindings, gatherCount, state.m_overflowList.slot, GpuResourceKind::Buffer, GpuResourceAccess::Write);
-                AppendHwTransparentKernelResource(gatherBindings, gatherCount, state.m_overflowArgs.slot, GpuResourceKind::Buffer, GpuResourceAccess::ReadWrite);
-                gatherCtx.declareKernelResources(gatherBindings);
-                GpuDispatchGroups(gatherCtx, HardwareTransparentGatherPipeline, groupsX, groupsY, 1u, push);
+                GpuDispatchGroups(
+                    gatherCtx,
+                    HardwareTransparentGatherPipeline,
+                    groupsX,
+                    groupsY,
+                    1u,
+                    targets.bindless.slotsBufferDescriptor,
+                    materialContextSlots,
+                    state.m_crossings,
+                    state.m_overflowList,
+                    state.m_overflowArgs,
+                    params
+                );
                 gatherCtx.clearAccelStructHandle();
             }
             {
                 GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentEvaluate, device, commandList);
 
-                GpuResourceBindings<10u> evaluateBindings;
-                usize evaluateCount = 0u;
-                PopulateHwTransparentCommonResources(this.m_rayTracingState, targets, push, evaluateBindings, evaluateCount);
-                AppendHwTransparentKernelResource(evaluateBindings, evaluateCount, state.m_crossings.slot, GpuResourceKind::Buffer, GpuResourceAccess::Read);
-                AppendHwTransparentKernelResource(evaluateBindings, evaluateCount, targets.bindless.transparentSoftHalfStorage.slot, GpuResourceKind::RWTexture2DArray, outputAccess);
-                commandList.transitionBindlessResources(heap, evaluateBindings);
-                BindHardwareTransparentShadowStage(state.m_evaluatePipeline, state, false, this.m_rayTracingState.sceneBvh.m_tlasHeapHandle, push, commandList, heap);
-                commandList.dispatch(groupsX, groupsY, 1u);
+                GpuKernelCommandContext evaluateCtx(this.m_graphics, this.m_kernelPipelineCache, commandList);
+                GpuDispatchGroups(
+                    evaluateCtx,
+                    HardwareTransparentEvaluatePipeline,
+                    groupsX,
+                    groupsY,
+                    1u,
+                    targets.bindless.slotsBufferDescriptor,
+                    materialContextSlots,
+                    state.m_crossings,
+                    targets.bindless.transparentSoftHalfStorage,
+                    params
+                );
             }
             {
                 GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentContinuation, device, commandList);
 
-                GpuResourceBindings<11u> overflowBindings;
-                usize overflowCount = 0u;
-                PopulateHwTransparentCommonResources(this.m_rayTracingState, targets, push, overflowBindings, overflowCount);
-                AppendHwTransparentKernelResource(overflowBindings, overflowCount, state.m_overflowList.slot, GpuResourceKind::Buffer, GpuResourceAccess::Read);
-                AppendHwTransparentKernelResource(overflowBindings, overflowCount, state.m_overflowArgs.slot, GpuResourceKind::Buffer, GpuResourceAccess::Read);
-                AppendHwTransparentKernelResource(overflowBindings, overflowCount, targets.bindless.transparentSoftHalfStorage.slot, GpuResourceKind::RWTexture2DArray, outputAccess);
-                commandList.transitionBindlessResources(heap, overflowBindings);
-                BindHardwareTransparentShadowStage(state.m_overflowPipeline, state, true, this.m_rayTracingState.sceneBvh.m_tlasHeapHandle, push, commandList, heap);
-                commandList.dispatchIndirect(0u);
+                GpuKernelCommandContext overflowCtx(this.m_graphics, this.m_kernelPipelineCache, commandList);
+                overflowCtx.setAccelStructHandle(this.m_rayTracingState.sceneBvh.m_tlasHeapHandle);
+                GpuDispatchIndirect(
+                    overflowCtx,
+                    HardwareTransparentOverflowPipeline,
+                    state.m_overflowArgsBuffer,
+                    0u,
+                    targets.bindless.slotsBufferDescriptor,
+                    materialContextSlots,
+                    state.m_overflowList,
+                    state.m_overflowArgs,
+                    targets.bindless.transparentSoftHalfStorage,
+                    params
+                );
+                overflowCtx.clearAccelStructHandle();
             }
         }
     }
@@ -324,6 +271,22 @@ void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList
         this.m_rayTracingState.sceneBvh.m_tlasInstanceCount,
         state.m_dispatchLogged
     );
+}
+
+u32 RendererRayTracingSystem::invalidateHardwareTransparentShadowShaderPipelines(in Name shaderAssetId){
+    mut HardwareTransparentShadowState state = this.m_rayTracingState.m_hardwareTransparentShadow;
+    if(
+        shaderAssetId == GpuShaderId(HardwareTransparentGatherPipeline, "compute")
+        || shaderAssetId == GpuShaderId(HardwareTransparentEvaluatePipeline, "compute")
+        || shaderAssetId == GpuShaderId(HardwareTransparentOverflowPipeline, "compute")
+    ){
+        if(state.m_ready || state.m_pipelineFailed){
+            state.m_ready = false;
+            state.m_pipelineFailed = false;
+            return 1u;
+        }
+    }
+    return 0u;
 }
 
 

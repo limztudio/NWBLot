@@ -1,0 +1,96 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_CAUSTIC_PHOTON_TRANSPORT
+#define NWB_CAUSTIC_PHOTON_TRANSPORT 1
+#elif NWB_CAUSTIC_PHOTON_TRANSPORT != 1
+#error "NWB_CAUSTIC_PHOTON_TRANSPORT is fixed by this photon shader source"
+#endif
+
+#include "caustic_photon_hw_fast.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[groupshared] u32 g_NwbCausticDeferMaskLow;
+[groupshared] u32 g_NwbCausticDeferMaskHigh;
+[groupshared] u32 g_NwbCausticDeferBaseIndex;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/caustic/caustic_photon_hw_fast_cs")]
+class CausticPhotonHwFastPipeline{
+    [numthreads(s_ShaderCausticHwGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        in GpuTexture2D<f32x4> depthTex,
+        in GpuTexture2D<f32x4> worldPositionTex,
+        in GpuBuffer<CausticEmissionTarget> emissionTargets,
+        in GpuConstant<NwbMeshViewBuffer> view,
+        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        in GpuBuffer<NwbSceneLight> lightList,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        mut GpuRWTexture2DArray<u32> accumulator,
+        mut GpuBuffer<u32> deferredArgsWrite,
+        mut GpuBuffer<u32> deferredQueueWrite,
+        in NwbCausticPhotonParams params
+    ){
+        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
+        const u32 photonIndex = dispatchThreadID.x;
+        b8 defer = false;
+        NwbCausticPhoton photon;
+        if(NwbCausticEmitPhoton(params, sceneShading, lightList, emissionTargets, photonIndex, photon)){
+            NwbCausticFastSplat splat;
+            NwbCausticFastTracePhoton(materialContext, params, photon, splat, defer);
+            if(!defer && splat.valid)
+                NwbCausticSplatPhoton(params, view, depthTex, worldPositionTex, accumulator, VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
+        }
+
+        if(groupThreadID.x == 0u){
+            g_NwbCausticDeferMaskLow = 0u;
+            g_NwbCausticDeferMaskHigh = 0u;
+            g_NwbCausticDeferBaseIndex = 0u;
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(defer){
+            const u32 laneBit = 1u << (groupThreadID.x & 31u);
+            u32 previousMask = 0u;
+            if(groupThreadID.x < 32u)
+                InterlockedOr(g_NwbCausticDeferMaskLow, laneBit, previousMask);
+            else
+                InterlockedOr(g_NwbCausticDeferMaskHigh, laneBit, previousMask);
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(groupThreadID.x == 0u){
+            const u32 totalDeferred = CountSetBits(g_NwbCausticDeferMaskLow) + CountSetBits(g_NwbCausticDeferMaskHigh);
+            if(totalDeferred != 0u){
+                const u32 baseIndex = deferredArgsWrite.atomicAdd(3u, totalDeferred);
+                g_NwbCausticDeferBaseIndex = baseIndex;
+                const u32 endCount = Min(baseIndex + totalDeferred, params.deferredCapacity);
+                const u32 groups = (endCount + s_ShaderCausticHwGroupSize - 1u) / s_ShaderCausticHwGroupSize;
+                const u32 ignored = deferredArgsWrite.atomicMax(0u, groups);
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+        if(defer){
+            const u32 laneBit = 1u << (groupThreadID.x & 31u);
+            const u32 belowMask = laneBit - 1u;
+            u32 localOffset = 0u;
+            if(groupThreadID.x < 32u)
+                localOffset = CountSetBits(g_NwbCausticDeferMaskLow & belowMask);
+            else
+                localOffset = CountSetBits(g_NwbCausticDeferMaskLow) + CountSetBits(g_NwbCausticDeferMaskHigh & belowMask);
+            const u32 dstIndex = g_NwbCausticDeferBaseIndex + localOffset;
+            if(dstIndex < params.deferredCapacity)
+                deferredQueueWrite[dstIndex] = photonIndex;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

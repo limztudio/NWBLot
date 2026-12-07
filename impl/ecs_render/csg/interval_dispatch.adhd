@@ -1,0 +1,32 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "context_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+u32 NwbCsgIntervalDispatchContextHeapSlot(in CsgIntervalDispatchPushConstants push){
+    return push.csgContextHeapSlot;
+}
+
+u32x2u NwbCsgIntervalDispatchWorkOffset(in CsgIntervalDispatchPushConstants push){
+    return u32x2u(
+        push.workOffsetX,
+        push.workOffsetY
+    );
+}
+
+u32x2u NwbCsgIntervalDispatchWorkExtent(in CsgIntervalDispatchPushConstants push){
+    return u32x2u(
+        push.workExtentX,
+        push.workExtentY
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

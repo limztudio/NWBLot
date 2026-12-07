@@ -2,16 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
     VectorHalf result = VectorHalf(0.0h);
     const VectorHalf baseColor = VectorHalf(surface.baseColor);
     const VectorSingle normal = VectorSingle(surface.normal);
     const VectorSingle worldPosition = VectorSingle(surface.worldPosition);
-    const u32 lightCount = NwbDeferredSceneLightCount();
+    const u32 lightCount = NwbDeferredSceneLightCount(resources);
     for(u32 index = 0u; index < lightCount; ++index){
         VectorSingle direction = VectorSingle(0.0f);
         VectorHalf radiance = VectorHalf(0.0h);
-        NwbSceneResolveLight(NwbDeferredSceneLight(index), worldPosition, direction, radiance);
+        NwbSceneResolveLight(NwbDeferredSceneLight(resources, index), worldPosition, direction, radiance);
         result = result + baseColor * radiance * cast<f16>(Abs(Dot(normal.xyz, direction.xyz)));
     }
     return VectorHalf(result.xyz, 0.0h);

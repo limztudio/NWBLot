@@ -101,8 +101,6 @@ class RayTracingSurfelPersistentResourceSnapshot{
 
 class RayTracingRefractionGraphResources{
     public RefractionStatisticsReadbackSnapshot statistics = RefractionStatisticsReadbackSnapshot();
-    public ComputePipelineHandle pipeline;
-    public ComputePipelineHandle densePipeline;
     public BufferHandle materialContextSlotsBuffer;
     public BufferHandle viewBuffer;
     public RayTracingAccelStructHandle sceneTlas;
@@ -113,6 +111,9 @@ class RayTracingRefractionGraphResources{
     public u32 certifiedInstanceIndex = u32.max;
     public b8 tilePipelinesReady = false;
     public b8 screenFallbackReady = false;
+    public b8 hardwarePipelinesReady = false;
+    public b8 diagnosticsEnabled = false;
+    public b8 csgEnabled = false;
     public b8 refractionEnabled = true;
     public b8 usesHardwareTrace = false;
 
@@ -120,7 +121,7 @@ class RayTracingRefractionGraphResources{
         return this.tilePipelinesReady
             && this.viewBuffer.valid()
             && (this.usesHardwareTrace || this.screenFallbackReady)
-            && (!this.usesHardwareTrace || (this.pipeline.valid() && this.densePipeline.valid() && this.sceneTlas.valid() && this.tlasHeapHandle.valid() && this.materialContextSlotsBuffer.valid()));
+            && (!this.usesHardwareTrace || (this.hardwarePipelinesReady && this.sceneTlas.valid() && this.tlasHeapHandle.valid() && this.materialContextSlotsBuffer.valid()));
     }
 }
 

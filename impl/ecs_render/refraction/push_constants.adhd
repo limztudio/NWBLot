@@ -1,0 +1,17 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderRefractionGroupSize = 8u;
+const u32 s_ShaderRefractionMaxGroupCountX = 65535u;
+const u32 s_ShaderRefractionTileCounterOffset = 12u;
+const u32 s_ShaderRefractionTileCounterWordIndex = 3u;
+const u32 s_ShaderRefractionDenseArgumentOffset = 16u;
+const u32 s_ShaderRefractionDenseArgumentWordOffset = 4u;
+const u32 s_ShaderRefractionTileArgumentBytes = 32u;
+const u32 s_ShaderRefractionFlagEnabled = 1u;
+const u32 s_ShaderRefractionFlagOpaqueReflection = 2u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

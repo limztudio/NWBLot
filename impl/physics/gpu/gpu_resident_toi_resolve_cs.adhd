@@ -1,0 +1,407 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "solver_body_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_PHYSICS_RES_STEP_PROFILE 1
+#include "gpu_resident_step_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/physics/gpu/gpu_resident_toi_resolve_cs"), shader_opt("maximal")]
+class GpuResidentToiResolvePipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        in GpuPhysicsResidentToiResolvePush push
+    ){
+        const u32 tid = dispatchThreadID.x;
+        const u32 mode = push.mode;
+
+        if(mode == s_GpuResidentModeReduceBulletToi){
+            const u32 bulletCount = push.bulletCount;
+            const u32 bIdx = groupID.x;
+            if(bIdx >= bulletCount)
+                return;
+
+            const u32 lane = groupThreadID.x;
+            const u32 bulletBaseOffset = push.bulletBaseOffset;
+            const u32 bodyOutSlot = push.bodyOutSlot;
+            const u32 toiManifoldSlot = push.toiManifoldSlot;
+            const u32 bulletMetaSlot = push.bulletMetaSlot;
+            const u32 shapeMatSlot = push.shapeMatSlot;
+            const u32 toiShapeSlot = push.shapeSlot;
+            const u32 prepCounterSlot = push.prepCounterSlot;
+            const u32 eventRingSlot = push.eventRingSlot;
+            const u32 maxEvents = push.maxEvents;
+            const u32 resBodyCountLimit = push.residentBodyCount;
+
+            const u32 metaIdx = bulletBaseOffset + bIdx;
+            const GpuPhysicsBulletToiMeta inMeta = g_NwbPhysicsBulletToiMetaBuffers[bulletMetaSlot][metaIdx];
+            const u32 resSlot = inMeta.residentSlot;
+            const u32 pairStart = inMeta.pairStart;
+            const u32 pairCount = inMeta.pairCount;
+            const u32 defaultShapeA = inMeta.defaultShapeId;
+            if(pairCount == 0u){
+                if(lane == 0u){
+                    RWStructuredBuffer<GpuPhysicsBulletToiMeta, Std430DataLayout> bulletMetaBuf = g_NwbPhysicsBulletToiMetaBuffers[bulletMetaSlot];
+                    bulletMetaBuf[metaIdx].winManifoldIndex = s_NullIndex;
+                    bulletMetaBuf[metaIdx].toiFraction = 1.0f;
+                    bulletMetaBuf[metaIdx].flags = 0u;
+                }
+                return;
+            }
+
+            f32 localBestT = 1.0f;
+            u32 localBestPi = s_NullIndex;
+            u32 localHasFb = 0u;
+            u32 localFbShapeA = s_NullIndex;
+            u32 localFbShapeB = s_NullIndex;
+            for(u32 pi = lane; pi < pairCount; pi += s_GpuWorkgroupSize){
+                const GpuPhysicsNarrowphaseManifold candM = g_NwbPhysicsNarrowphaseManifoldBuffers[toiManifoldSlot][pairStart + pi];
+                const u32x4 pairInfo = candM.pairInfo;
+                if(pairInfo.w == 2u || (pairInfo.w == 1u && pairInfo.z == 0u)){
+                    if(localHasFb == 0u){
+                        localHasFb = 1u;
+                        localFbShapeA = pairInfo.x;
+                        localFbShapeB = pairInfo.y;
+                    }
+                }
+                else if(Min(pairInfo.z, s_ShaderPhysicsMaxManifoldPoints) > 0u && (pairInfo.w == 0u || pairInfo.w == 1u)){
+                    f32 candT = candM.toiFraction;
+                    if(pairInfo.w == 1u)
+                        candT = 0.0f;
+                    const b8 validT = (pairInfo.w == 1u) || (candT > 1.0e-5f);
+                    if(validT && candT < localBestT){
+                        localBestT = candT;
+                        localBestPi = pi;
+                    }
+                }
+            }
+            const u32 waveCount = Min((s_GpuWorkgroupSize + WaveGetLaneCount() - 1u) / WaveGetLaneCount(), s_GpuResToiReduceSlots);
+            const u32 waveLane = WaveGetLaneIndex();
+            const u32 waveIdx = lane / WaveGetLaneCount();
+            const f32 wBestT = WaveActiveMin(localBestT);
+            u32 matchPi = s_NullIndex;
+            if(localBestPi != s_NullIndex && localBestT == wBestT)
+                matchPi = localBestPi;
+            const u32 wBestPi = WaveActiveMin(matchPi);
+            u32 wHasFb = 0u;
+            if(WaveActiveAnyTrue(localHasFb != 0u))
+                wHasFb = 1u;
+            u32 fbLaneCand = s_GpuWorkgroupSize;
+            if(localHasFb != 0u)
+                fbLaneCand = waveLane;
+            const u32 fbLane = WaveActiveMin(fbLaneCand);
+            const u32 safeFbLane = Min(fbLane, WaveGetLaneCount() - 1u);
+            const u32 wFbA = WaveReadLaneAt(localFbShapeA, safeFbLane);
+            const u32 wFbB = WaveReadLaneAt(localFbShapeB, safeFbLane);
+            if(waveLane == 0u && waveIdx < s_GpuResToiReduceSlots){
+                s_ToiRedT[waveIdx] = wBestT;
+                s_ToiRedPi[waveIdx] = wBestPi;
+                s_ToiRedFallback[waveIdx] = wHasFb;
+                s_ToiRedFbShapeA[waveIdx] = wFbA;
+                s_ToiRedFbShapeB[waveIdx] = wFbB;
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            if(lane == 0u){
+                for(u32 wi = 1u; wi < waveCount; ++wi){
+                    const f32 otherT = s_ToiRedT[wi];
+                    const u32 otherPi = s_ToiRedPi[wi];
+                    if(otherPi != s_NullIndex && (s_ToiRedPi[0u] == s_NullIndex || otherT < s_ToiRedT[0u] || (otherT == s_ToiRedT[0u] && otherPi < s_ToiRedPi[0u]))){
+                        s_ToiRedT[0u] = otherT;
+                        s_ToiRedPi[0u] = otherPi;
+                    }
+                    if(s_ToiRedFallback[0u] == 0u && s_ToiRedFallback[wi] != 0u){
+                        s_ToiRedFallback[0u] = 1u;
+                        s_ToiRedFbShapeA[0u] = s_ToiRedFbShapeA[wi];
+                        s_ToiRedFbShapeB[0u] = s_ToiRedFbShapeB[wi];
+                    }
+                }
+            }
+
+            if(lane == 0u){
+                if(s_ToiRedFallback[0u] != 0u){
+                    u32 fbSA = s_ToiRedFbShapeA[0u];
+                    u32 fbSB = s_ToiRedFbShapeB[0u];
+                    if(toiShapeSlot != s_NullIndex){
+                        if(fbSA != s_NullIndex)
+                            fbSA = g_NwbPhysicsShapeProxyBuffers[toiShapeSlot][fbSA].bodyIndexTypeShape.z;
+                        if(fbSB != s_NullIndex)
+                            fbSB = g_NwbPhysicsShapeProxyBuffers[toiShapeSlot][fbSB].bodyIndexTypeShape.z;
+                    }
+                    if(fbSA == s_NullIndex)
+                        fbSA = defaultShapeA;
+                    NwbPhysicsEmitEvent(
+                        prepCounterSlot,
+                        eventRingSlot,
+                        maxEvents,
+                        s_GpuEventCpuFallback,
+                        fbSA,
+                        fbSB,
+                        resSlot,
+                        VectorSingle(0.0f),
+                        VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
+                        resSlot,
+                        bIdx,
+                        0.0f,
+                        fbSB
+                    );
+                }
+
+                RWStructuredBuffer<GpuPhysicsBulletToiMeta, Std430DataLayout> bulletMetaBuf = g_NwbPhysicsBulletToiMetaBuffers[bulletMetaSlot];
+                const u32 winPi = s_ToiRedPi[0u];
+                if(winPi == s_NullIndex){
+                    bulletMetaBuf[metaIdx].winManifoldIndex = s_NullIndex;
+                    bulletMetaBuf[metaIdx].toiFraction = 1.0f;
+                    bulletMetaBuf[metaIdx].flags = 0u;
+                }
+                else{
+                    const u32 winManifoldIdx = pairStart + winPi;
+                    u32 bestShapeB = g_NwbPhysicsNarrowphaseManifoldBuffers[toiManifoldSlot][winManifoldIdx].pairInfo.y;
+                    if(toiShapeSlot != s_NullIndex && bestShapeB != s_NullIndex)
+                        bestShapeB = g_NwbPhysicsShapeProxyBuffers[toiShapeSlot][bestShapeB].bodyIndexTypeShape.z;
+                    b8 hasDynB = false;
+                    if(shapeMatSlot != s_NullIndex && bestShapeB != s_NullIndex){
+                        const u32 resSlotB = g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][bestShapeB].residentBodySlot;
+                        if(resSlotB != s_NullIndex && resSlotB < resBodyCountLimit && resSlotB != resSlot){
+                            const u32 flagsB = g_NwbPhysicsBodyOutBuffers[bodyOutSlot][resSlotB].flags;
+                            hasDynB = (flagsB & s_ShaderPhysicsBodyFlagDynamic) != 0u;
+                        }
+                    }
+                    u32 metaFlags = 0u;
+                    if(hasDynB){
+                        metaFlags = s_GpuToiMetaFlagDynamicPair;
+                        const u32 dynCounterSlot = push.toiCounterSlot;
+                        if(dynCounterSlot != s_NullIndex){
+                            RWStructuredBuffer<GpuPhysicsToiCounters, Std430DataLayout> dynCounterBuf = g_NwbPhysicsToiCountersBuffers[dynCounterSlot];
+                            InterlockedAdd(dynCounterBuf[0u].dynamicBulletCount, 1u);
+                        }
+                    }
+                    bulletMetaBuf[metaIdx].winManifoldIndex = winManifoldIdx;
+                    bulletMetaBuf[metaIdx].toiFraction = Max(s_ToiRedT[0u], 0.0f);
+                    bulletMetaBuf[metaIdx].flags = metaFlags;
+                }
+            }
+            return;
+        }
+
+        if(mode == s_GpuResidentModeApplyBulletToi){
+            const u32 bulletCount = push.bulletCount;
+            if(tid >= bulletCount)
+                return;
+            const u32 bulletBaseOffset = push.bulletBaseOffset;
+            const u32 bodySimSlot = push.bodySimSlot;
+            const u32 bodyStateSlot = push.bodyStateSlot;
+            const u32 bodyOutSlot = push.bodyOutSlot;
+            const u32 toiManifoldSlot = push.toiManifoldSlot;
+            const u32 bulletMetaSlot = push.bulletMetaSlot;
+            const u32 shapeMatSlot = push.shapeMatSlot;
+            const u32 toiShapeSlot = push.shapeSlot;
+            const u32 prepCounterSlot = push.prepCounterSlot;
+            const u32 eventRingSlot = push.eventRingSlot;
+            const u32 maxEvents = push.maxEvents;
+            const f32 hitThresh = push.hitEventThreshold;
+            const u32 prevPoseSlot = push.prevPoseSlot;
+            f32 restThresh = s_RestitutionThreshold;
+            if(push.restitutionThreshold >= 0.0f)
+                restThresh = push.restitutionThreshold;
+            const f32 dt = push.deltaTime;
+            const u32 resBodyCountLimit = push.residentBodyCount;
+
+            const u32 metaIdx = bulletBaseOffset + tid;
+            const GpuPhysicsBulletToiMeta meta = g_NwbPhysicsBulletToiMetaBuffers[bulletMetaSlot][metaIdx];
+            const b8 isDynPair = (meta.flags & s_GpuToiMetaFlagDynamicPair) != 0u;
+            if(meta.winManifoldIndex == s_NullIndex || isDynPair)
+                return;
+            NwbPhysicsResApplySingleBulletToi(
+                meta.residentSlot, meta.defaultShapeId, meta.winManifoldIndex, meta.toiFraction,
+                bodySimSlot, bodyStateSlot, bodyOutSlot, toiManifoldSlot, shapeMatSlot, toiShapeSlot,
+                prepCounterSlot, eventRingSlot, prevPoseSlot, maxEvents, hitThresh, restThresh, dt, resBodyCountLimit
+            );
+            return;
+        }
+
+        if(
+            mode == s_GpuResidentModeApplyBulletToiDynClear
+            || mode == s_GpuResidentModeApplyBulletToiDynClaim
+            || mode == s_GpuResidentModeApplyBulletToiDynApply
+        ){
+            const u32 bulletCount = push.bulletCount;
+            const u32 toiCounterSlot = push.toiCounterSlot;
+            if(tid >= bulletCount)
+                return;
+            if(toiCounterSlot != s_NullIndex && g_NwbPhysicsToiCountersBuffers[toiCounterSlot][0u].dynamicBulletCount == 0u)
+                return;
+
+            const u32 bulletBaseOffset = push.bulletBaseOffset;
+            const u32 toiManifoldSlot = push.toiManifoldSlot;
+            const u32 bulletMetaSlot = push.bulletMetaSlot;
+            const u32 shapeMatSlot = push.shapeMatSlot;
+            const u32 toiShapeSlot = push.shapeSlot;
+            const u32 claimSlot = push.claimSlot;
+            const u32 resBodyCountLimit = push.residentBodyCount;
+            const u32 metaIdx = bulletBaseOffset + tid;
+
+            RWStructuredBuffer<GpuPhysicsBulletToiMeta, Std430DataLayout> bulletMetaBuf = g_NwbPhysicsBulletToiMetaBuffers[bulletMetaSlot];
+            const GpuPhysicsBulletToiMeta meta = bulletMetaBuf[metaIdx];
+            if(meta.winManifoldIndex == s_NullIndex || (meta.flags & s_GpuToiMetaFlagDynamicPair) == 0u)
+                return;
+
+            const u32 resSlotA = meta.residentSlot;
+            const u32 resSlotB = NwbPhysicsResToiResolveDynSlotB(resSlotA, meta.winManifoldIndex, toiManifoldSlot, toiShapeSlot, shapeMatSlot, resBodyCountLimit);
+            RWStructuredBuffer<u32, Std430DataLayout> claimBuf = g_NwbPhysicsUintBuffers[claimSlot];
+
+            if(mode == s_GpuResidentModeApplyBulletToiDynClear){
+                if(resSlotA < resBodyCountLimit)
+                    claimBuf[resSlotA] = s_NullIndex;
+                if(resSlotB != s_NullIndex)
+                    claimBuf[resSlotB] = s_NullIndex;
+                return;
+            }
+            if(mode == s_GpuResidentModeApplyBulletToiDynClaim){
+                if(resSlotA < resBodyCountLimit)
+                    InterlockedMin(claimBuf[resSlotA], tid);
+                if(resSlotB != s_NullIndex)
+                    InterlockedMin(claimBuf[resSlotB], tid);
+                return;
+            }
+
+            const b8 wonA = (resSlotA < resBodyCountLimit) && (claimBuf[resSlotA] == tid);
+            const b8 wonB = (resSlotB == s_NullIndex) || (claimBuf[resSlotB] == tid);
+            if(!wonA || !wonB)
+                return;
+
+            const u32 bodySimSlot = push.bodySimSlot;
+            const u32 bodyStateSlot = push.bodyStateSlot;
+            const u32 bodyOutSlot = push.bodyOutSlot;
+            const u32 prepCounterSlot = push.prepCounterSlot;
+            const u32 eventRingSlot = push.eventRingSlot;
+            const u32 maxEvents = push.maxEvents;
+            const f32 hitThresh = push.hitEventThreshold;
+            const u32 prevPoseSlot = push.prevPoseSlot;
+            f32 restThresh = s_RestitutionThreshold;
+            if(push.restitutionThreshold >= 0.0f)
+                restThresh = push.restitutionThreshold;
+            const f32 dt = push.deltaTime;
+
+            NwbPhysicsResApplySingleBulletToi(
+                resSlotA, meta.defaultShapeId, meta.winManifoldIndex, meta.toiFraction,
+                bodySimSlot, bodyStateSlot, bodyOutSlot, toiManifoldSlot, shapeMatSlot, toiShapeSlot,
+                prepCounterSlot, eventRingSlot, prevPoseSlot, maxEvents, hitThresh, restThresh, dt, resBodyCountLimit
+            );
+            bulletMetaBuf[metaIdx].winManifoldIndex = s_NullIndex;
+            if(toiCounterSlot != s_NullIndex){
+                RWStructuredBuffer<GpuPhysicsToiCounters, Std430DataLayout> toiCounterBuf = g_NwbPhysicsToiCountersBuffers[toiCounterSlot];
+                InterlockedAdd(toiCounterBuf[0u].dynamicBulletCount, 0xffffffffu);
+            }
+            return;
+        }
+
+        if(mode == s_GpuResidentModeApplyBulletToiDynWorkgroup){
+            if(groupID.x != 0u)
+                return;
+            const u32 localTid = groupThreadID.x;
+            const u32 bulletCount = push.bulletCount;
+            const u32 toiCounterSlot = push.toiCounterSlot;
+            if(bulletCount == 0u)
+                return;
+            if(toiCounterSlot != s_NullIndex && g_NwbPhysicsToiCountersBuffers[toiCounterSlot][0u].dynamicBulletCount == 0u)
+                return;
+
+            const u32 bulletBaseOffset = push.bulletBaseOffset;
+            const u32 bodySimSlot = push.bodySimSlot;
+            const u32 bodyStateSlot = push.bodyStateSlot;
+            const u32 bodyOutSlot = push.bodyOutSlot;
+            const u32 toiManifoldSlot = push.toiManifoldSlot;
+            const u32 bulletMetaSlot = push.bulletMetaSlot;
+            const u32 shapeMatSlot = push.shapeMatSlot;
+            const u32 toiShapeSlot = push.shapeSlot;
+            const u32 prepCounterSlot = push.prepCounterSlot;
+            const u32 eventRingSlot = push.eventRingSlot;
+            const u32 claimSlot = push.claimSlot;
+            const u32 prevPoseSlot = push.prevPoseSlot;
+            const u32 maxEvents = push.maxEvents;
+            const f32 hitThresh = push.hitEventThreshold;
+            f32 restThresh = s_RestitutionThreshold;
+            if(push.restitutionThreshold >= 0.0f)
+                restThresh = push.restitutionThreshold;
+            const f32 dt = push.deltaTime;
+            const u32 resBodyCountLimit = push.residentBodyCount;
+
+            RWStructuredBuffer<GpuPhysicsBulletToiMeta, Std430DataLayout> bulletMetaBuf = g_NwbPhysicsBulletToiMetaBuffers[bulletMetaSlot];
+            RWStructuredBuffer<u32, Std430DataLayout> claimBuf = g_NwbPhysicsUintBuffers[claimSlot];
+
+            for(u32 round = 0u; round < bulletCount; ++round){
+                if(localTid == 0u)
+                    s_DynToiAnyActive = 0u;
+                GroupMemoryBarrierWithGroupSync();
+
+                for(u32 bi = localTid; bi < bulletCount; bi += s_GpuWorkgroupSize){
+                    const u32 metaIdx = bulletBaseOffset + bi;
+                    const GpuPhysicsBulletToiMeta meta = bulletMetaBuf[metaIdx];
+                    if(meta.winManifoldIndex == s_NullIndex || (meta.flags & s_GpuToiMetaFlagDynamicPair) == 0u)
+                        continue;
+                    const u32 resSlotA = meta.residentSlot;
+                    const u32 resSlotB = NwbPhysicsResToiResolveDynSlotB(resSlotA, meta.winManifoldIndex, toiManifoldSlot, toiShapeSlot, shapeMatSlot, resBodyCountLimit);
+                    if(resSlotA < resBodyCountLimit)
+                        claimBuf[resSlotA] = s_NullIndex;
+                    if(resSlotB != s_NullIndex)
+                        claimBuf[resSlotB] = s_NullIndex;
+                    InterlockedOr(s_DynToiAnyActive, 1u);
+                }
+                AllMemoryBarrierWithGroupSync();
+                if(s_DynToiAnyActive == 0u)
+                    break;
+
+                for(u32 bi = localTid; bi < bulletCount; bi += s_GpuWorkgroupSize){
+                    const u32 metaIdx = bulletBaseOffset + bi;
+                    const GpuPhysicsBulletToiMeta meta = bulletMetaBuf[metaIdx];
+                    if(meta.winManifoldIndex == s_NullIndex || (meta.flags & s_GpuToiMetaFlagDynamicPair) == 0u)
+                        continue;
+                    const u32 resSlotA = meta.residentSlot;
+                    const u32 resSlotB = NwbPhysicsResToiResolveDynSlotB(resSlotA, meta.winManifoldIndex, toiManifoldSlot, toiShapeSlot, shapeMatSlot, resBodyCountLimit);
+                    if(resSlotA < resBodyCountLimit)
+                        InterlockedMin(claimBuf[resSlotA], bi);
+                    if(resSlotB != s_NullIndex)
+                        InterlockedMin(claimBuf[resSlotB], bi);
+                }
+                AllMemoryBarrierWithGroupSync();
+
+                for(u32 bi = localTid; bi < bulletCount; bi += s_GpuWorkgroupSize){
+                    const u32 metaIdx = bulletBaseOffset + bi;
+                    const GpuPhysicsBulletToiMeta meta = bulletMetaBuf[metaIdx];
+                    if(meta.winManifoldIndex == s_NullIndex || (meta.flags & s_GpuToiMetaFlagDynamicPair) == 0u)
+                        continue;
+                    const u32 resSlotA = meta.residentSlot;
+                    const u32 resSlotB = NwbPhysicsResToiResolveDynSlotB(resSlotA, meta.winManifoldIndex, toiManifoldSlot, toiShapeSlot, shapeMatSlot, resBodyCountLimit);
+                    const b8 wonA = (resSlotA < resBodyCountLimit) && (claimBuf[resSlotA] == bi);
+                    const b8 wonB = (resSlotB == s_NullIndex) || (claimBuf[resSlotB] == bi);
+                    if(wonA && wonB){
+                        NwbPhysicsResApplySingleBulletToi(
+                            resSlotA, meta.defaultShapeId, meta.winManifoldIndex, meta.toiFraction,
+                            bodySimSlot, bodyStateSlot, bodyOutSlot, toiManifoldSlot, shapeMatSlot, toiShapeSlot,
+                            prepCounterSlot, eventRingSlot, prevPoseSlot, maxEvents, hitThresh, restThresh, dt, resBodyCountLimit
+                        );
+                        bulletMetaBuf[metaIdx].winManifoldIndex = s_NullIndex;
+                    }
+                }
+                AllMemoryBarrierWithGroupSync();
+            }
+            return;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -67,7 +67,7 @@ void UpdateBestMeshletCandidateFromPrecompute(
     in Span<MeshletTriangleData> triangles,
     in Span<MeshletTriangleCalculation> triangleCalculations,
     in MeshletScoreState scoreState,
-    in MeshletDesc meshlet,
+    in UnpackedMeshletDesc meshlet,
     in usize localVertexCount,
     in Span<u32> vertexMeshletStamps,
     in u32 currentMeshletStamp,
@@ -109,7 +109,7 @@ Expected<MeshletFrontierCandidate> FindBestMeshletFrontierCandidateFromPrecomput
     in Span<MeshletTriangleCalculation> triangleCalculations,
     in Span<u32> frontier,
     in MeshletScoreState scoreState,
-    in MeshletDesc meshlet,
+    in UnpackedMeshletDesc meshlet,
     in usize localVertexCount,
     in Span<u32> vertexMeshletStamps,
     in u32 currentMeshletStamp
@@ -146,7 +146,7 @@ Expected<MeshletFrontierCandidate> FindBestDisconnectedMeshletCandidateRangeFrom
     in usize searchBegin,
     in usize searchEnd,
     in MeshletScoreState scoreState,
-    in MeshletDesc meshlet,
+    in UnpackedMeshletDesc meshlet,
     in usize localVertexCount,
     in Span<u32> vertexMeshletStamps,
     in u32 currentMeshletStamp

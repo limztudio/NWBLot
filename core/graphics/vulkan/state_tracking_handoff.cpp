@@ -30,9 +30,6 @@ void CommandList::setResourceStatesForFramebuffer(Framebuffer& framebuffer){
 
     if(desc.depthAttachment.valid())
         setTextureState(desc.depthAttachment.texture, desc.depthAttachment.subresources, desc.depthAttachment.isReadOnly ? ResourceStates::DepthRead : ResourceStates::DepthWrite);
-
-    if(desc.shadingRateAttachment.valid())
-        setTextureState(desc.shadingRateAttachment.texture, desc.shadingRateAttachment.subresources, ResourceStates::ShadingRateSurface);
 }
 
 void CommandList::setResourceStatesForFramebufferValidated(Framebuffer& framebuffer){

@@ -41,7 +41,7 @@ public:
 
 
 public:
-    [[nodiscard]] TypeRef* parseType(b8 allowRefMode = false, b8 allowAuto = false);
+    [[nodiscard]] TypeRef* parseType(b8 allowRefMode = false, b8 allowAuto = false, b8 allowTemplateConstOp = false);
     [[nodiscard]] b8 parseTemplateParamList(MVector<TemplateParamDecl>& outParams);
     [[nodiscard]] b8 parseTypeArgList(MVector<TypeArg>& outArgs);
     [[nodiscard]] b8 parseParamList(MVector<ParamDecl>& outParams, b8 allowAuto = false, b8 isExtern = false, usize* outMinArgCount = nullptr, b8* outHasDefaultArgs = nullptr, b8* outIsVariadic = nullptr);

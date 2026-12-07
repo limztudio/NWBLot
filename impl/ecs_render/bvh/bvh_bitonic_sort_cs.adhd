@@ -1,0 +1,120 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+#include "constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/bvh/bvh_bitonic_sort_cs")]
+class BvhBitonicSortPipeline{
+    private b8 sortPairLess(in u32 keyA, in u32 payloadA, in u32 keyB, in u32 payloadB)const{
+        if(keyA != keyB)
+            return keyA < keyB;
+        return payloadA < payloadB;
+    }
+
+    private void swapPairIfNeeded(in b8 ascending, mut u32 keyA, mut u32 payloadA, mut u32 keyB, mut u32 payloadB)const{
+        const b8 aLessB = this.sortPairLess(keyA, payloadA, keyB, payloadB);
+        if(ascending != aLessB){
+            const u32 tmpKey = keyA;
+            const u32 tmpPayload = payloadA;
+            keyA = keyB;
+            payloadA = payloadB;
+            keyB = tmpKey;
+            payloadB = tmpPayload;
+        }
+    }
+
+    [numthreads(s_ShaderBvhSortGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        mut GpuBuffer<u32> keys,
+        mut GpuBuffer<u32> payloads,
+        in u32 compareDistance,
+        in u32 sequenceSize,
+        in u32 mode
+    ){
+        [groupshared] Array<u32, s_ShaderBvhSortGroupSize> s_TileKeys;
+        [groupshared] Array<u32, s_ShaderBvhSortGroupSize> s_TilePayload;
+
+        if(mode == s_ShaderBvhSortModeGlobal){
+            const u32 lowMask = compareDistance - 1u;
+            const u32 pairIndex = dispatchThreadID.x;
+            const u32 index = ((pairIndex & ~lowMask) << 1u) | (pairIndex & lowMask);
+            const u32 partner = index | compareDistance;
+
+            u32 keyA = keys[index];
+            u32 payloadA = payloads[index];
+            u32 keyB = keys[partner];
+            u32 payloadB = payloads[partner];
+
+            const b8 ascending = (index & sequenceSize) == 0u;
+            this.swapPairIfNeeded(ascending, keyA, payloadA, keyB, payloadB);
+            keys[index] = keyA;
+            payloads[index] = payloadA;
+            keys[partner] = keyB;
+            payloads[partner] = payloadB;
+            return;
+        }
+
+        const u32 tileBase = groupID.x * s_ShaderBvhSortGroupSize;
+        const u32 localIndex = groupThreadID.x;
+        const u32 globalIndex = tileBase + localIndex;
+
+        s_TileKeys[localIndex] = keys[globalIndex];
+        s_TilePayload[localIndex] = payloads[globalIndex];
+        GroupMemoryBarrierWithGroupSync();
+
+        if(mode == s_ShaderBvhSortModeLocalTile){
+            for(u32 tileSeqSize = 2u; tileSeqSize <= s_ShaderBvhSortGroupSize; tileSeqSize <<= 1u){
+                for(u32 tileDistance = tileSeqSize >> 1u; tileDistance > 0u; tileDistance >>= 1u){
+                    const u32 partner = localIndex ^ tileDistance;
+                    if(partner > localIndex){
+                        const b8 ascending = (globalIndex & tileSeqSize) == 0u;
+                        u32 keyA = s_TileKeys[localIndex];
+                        u32 payloadA = s_TilePayload[localIndex];
+                        u32 keyB = s_TileKeys[partner];
+                        u32 payloadB = s_TilePayload[partner];
+                        this.swapPairIfNeeded(ascending, keyA, payloadA, keyB, payloadB);
+                        s_TileKeys[localIndex] = keyA;
+                        s_TilePayload[localIndex] = payloadA;
+                        s_TileKeys[partner] = keyB;
+                        s_TilePayload[partner] = payloadB;
+                    }
+                    GroupMemoryBarrierWithGroupSync();
+                }
+            }
+        }
+        else{
+            const b8 ascending = (globalIndex & sequenceSize) == 0u;
+            for(u32 tailDistance = s_ShaderBvhSortGroupSize >> 1u; tailDistance > 0u; tailDistance >>= 1u){
+                const u32 partner = localIndex ^ tailDistance;
+                if(partner > localIndex){
+                    u32 keyA = s_TileKeys[localIndex];
+                    u32 payloadA = s_TilePayload[localIndex];
+                    u32 keyB = s_TileKeys[partner];
+                    u32 payloadB = s_TilePayload[partner];
+                    this.swapPairIfNeeded(ascending, keyA, payloadA, keyB, payloadB);
+                    s_TileKeys[localIndex] = keyA;
+                    s_TilePayload[localIndex] = payloadA;
+                    s_TileKeys[partner] = keyB;
+                    s_TilePayload[partner] = payloadB;
+                }
+                GroupMemoryBarrierWithGroupSync();
+            }
+        }
+
+        keys[globalIndex] = s_TileKeys[localIndex];
+        payloads[globalIndex] = s_TilePayload[localIndex];
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

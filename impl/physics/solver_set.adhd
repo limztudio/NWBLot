@@ -3899,7 +3899,7 @@ void CollideScaledSdfAndScaledSdfMulti(
     const VectorSingle bMaxB(sdfB.boundsMax, 0.0f);
     const VectorSingle ovMinB = Max(qUnscMinB - VectorSingle(diagB), bMinB);
     const VectorSingle ovMaxB = Min(qUnscMaxB + VectorSingle(diagB), bMaxB);
-    if(ovMinB.x <= ovMaxB.x && ovMinB.y <= ovMaxB.y && ovMinB.z <= ovMaxB.z){
+    if(Vector3LessOrEqual(ovMinB, ovMaxB)){
         const VectorSingle maxGridB(cast<f32>(sdfB.dimX - 1u), cast<f32>(sdfB.dimY - 1u), cast<f32>(sdfB.dimZ - 1u), 0.0f);
         const VectorSingle loB = Clamp(Floor(Max((ovMinB - bMinB) * VectorSingle(sdfB.invCellSize, 0.0f) - VectorSingle(1.0e-3f), VectorSingle(0.0f))), VectorSingle(0.0f), maxGridB);
         const VectorSingle hiB = Clamp(Floor(Max((ovMaxB - bMinB) * VectorSingle(sdfB.invCellSize, 0.0f), VectorSingle(0.0f))) + VectorSingle(1.0f), VectorSingle(0.0f), maxGridB);
@@ -3968,7 +3968,7 @@ void CollideScaledSdfAndScaledSdfMulti(
     const VectorSingle bMaxA(sdfA.boundsMax, 0.0f);
     const VectorSingle ovMinA = Max(qUnscMinA - VectorSingle(diagA), bMinA);
     const VectorSingle ovMaxA = Min(qUnscMaxA + VectorSingle(diagA), bMaxA);
-    if(ovMinA.x <= ovMaxA.x && ovMinA.y <= ovMaxA.y && ovMinA.z <= ovMaxA.z){
+    if(Vector3LessOrEqual(ovMinA, ovMaxA)){
         const VectorSingle maxGridA(cast<f32>(sdfA.dimX - 1u), cast<f32>(sdfA.dimY - 1u), cast<f32>(sdfA.dimZ - 1u), 0.0f);
         const VectorSingle loA = Clamp(Floor(Max((ovMinA - bMinA) * VectorSingle(sdfA.invCellSize, 0.0f) - VectorSingle(1.0e-3f), VectorSingle(0.0f))), VectorSingle(0.0f), maxGridA);
         const VectorSingle hiA = Clamp(Floor(Max((ovMaxA - bMinA) * VectorSingle(sdfA.invCellSize, 0.0f), VectorSingle(0.0f))) + VectorSingle(1.0f), VectorSingle(0.0f), maxGridA);
@@ -5774,21 +5774,21 @@ void CombineResolvedSurfaceMaterialsCore(
     outStaticFriction = Max(CombineMaterialWithMode(Max(statA, 0.0f), Max(statB, 0.0f), fricMode), outFriction);
 
     ioFlags &= ~(cast<u32>(ContactFlags::HasSurfaceVelocity) | cast<u32>(ContactFlags::HasAnisotropicFriction));
-    if(matA.surfaceVelocity.w != 0.0f || matB.surfaceVelocity.w != 0.0f){
+    if(matA.hasSurfaceVelocity || matB.hasSurfaceVelocity){
         VectorSingle sv(0.0f);
-        if(matA.surfaceVelocity.w != 0.0f)
+        if(matA.hasSurfaceVelocity)
             sv = sv + Vector3Rotate(VectorSingle(matA.surfaceVelocity, 0.0f), rotA);
-        if(matB.surfaceVelocity.w != 0.0f)
+        if(matB.hasSurfaceVelocity)
             sv = sv - Vector3Rotate(VectorSingle(matB.surfaceVelocity, 0.0f), rotB);
-        outSurfaceVelocity = VectorSingle(sv, 1.0f);
+        outSurfaceVelocity = VectorSingle(sv, 0.0f);
         ioFlags |= cast<u32>(ContactFlags::HasSurfaceVelocity);
     }
     else{
         outSurfaceVelocity = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
     }
 
-    const b8 hasAnisoA = (matA.anisotropicFriction.w != 0.0f);
-    const b8 hasAnisoB = (matB.anisotropicFriction.w != 0.0f);
+    const b8 hasAnisoA = matA.hasAnisotropicFriction;
+    const b8 hasAnisoB = matB.hasAnisotropicFriction;
     if(hasAnisoA || hasAnisoB){
         VectorSingle afA(1.0f, 1.0f, 1.0f, 0.0f);
         if(hasAnisoA)
@@ -5799,7 +5799,7 @@ void CombineResolvedSurfaceMaterialsCore(
         const f32 sx = CombineMaterialWithMode(afA.x, afB.x, fricMode);
         const f32 sy = CombineMaterialWithMode(afA.y, afB.y, fricMode);
         const f32 sz = CombineMaterialWithMode(afA.z, afB.z, fricMode);
-        outAnisotropicFriction = VectorSingle(sx, sy, sz, 1.0f);
+        outAnisotropicFriction = VectorSingle(sx, sy, sz, 0.0f);
         VectorSingle dir(1.0f, 0.0f, 0.0f, 0.0f);
         if(hasAnisoA && hasAnisoB){
             const VectorSingle dirA = SafeNormalizeVec3(Vector3Rotate(VectorSingle(matA.frictionDirection, 0.0f), rotA), dir);

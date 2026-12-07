@@ -41,13 +41,16 @@ class FontBinaryCodec{
         return true;
     }
 
-    public void serialize(in u32 faceIndex, in Span<u8> fontBytes, mut Vector<u8> outBinary)const{
+    public b8 serialize(in u32 faceIndex, in Span<u8> fontBytes, mut Vector<u8> outBinary)const{
         const FontBinaryHeader header = this.makeHeader(faceIndex, cast<u64>(fontBytes.size()));
         outBinary.clear();
         outBinary.reserve(s_FontBinaryHeaderBytes + fontBytes.size());
         AppendPOD(outBinary, header);
-        if(!AppendBinaryVectorPayload(outBinary, fontBytes).has_value())
-            return;
+        if(!AppendBinaryVectorPayload(outBinary, fontBytes).has_value()){
+            outBinary.clear();
+            return false;
+        }
+        return true;
     }
 
     public Expected<u32> deserialize(in Span<u8> binary, mut Vector<u8> outFontBytes)const{

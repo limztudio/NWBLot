@@ -14,6 +14,7 @@
 #include "type_comparator.h"
 #include "type_layout_analyzer.h"
 #include "type_resolver.h"
+#include "../material_metadata.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -25,14 +26,14 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo> scope, const b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
+b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, const b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
     b8 ok = true;
     expr.isBuiltinCall = false;
 
     if(expr.lhs && !checkExpr(ownerClass, scope, false, method, *expr.lhs, errors))
         ok = false;
 
-    const MethodDecl* targetCallable = nullptr;
+    MethodDecl* targetCallable = nullptr;
     const ClassDecl* targetOwnerCls = nullptr;
     const TypeRef* recvTypeRef = nullptr;
     const BuiltinReceiverSignatureInfo* builtinReceiverSignature = nullptr;
@@ -87,7 +88,40 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
                 ok = false;
             }
             {
-                auto classifyGpuIntrinsic = [](const MStringView fnName, Expr::GpuKernelCallKind::Enum& outKind)noexcept -> b8{
+                auto classifyGpuIntrinsic = [](const MStringView fnName, Expr::GpuKernelCallKind::Enum& outKind, b8& outIsGraph)noexcept -> b8{
+                    outIsGraph = false;
+                    MStringView effectiveName = fnName;
+                    if(fnName.starts_with("GpuGraph")){
+                        effectiveName = fnName.substr(8u);
+                        auto classifyLaunchSuffix = [](const MStringView suffix, Expr::GpuKernelCallKind::Enum& kind)noexcept -> b8{
+                            if(suffix == "Dispatch"){ kind = Expr::GpuKernelCallKind::Dispatch; return true; }
+                            if(suffix == "DispatchVariant"){ kind = Expr::GpuKernelCallKind::DispatchVariant; return true; }
+                            if(suffix == "DispatchIndirect"){ kind = Expr::GpuKernelCallKind::DispatchIndirect; return true; }
+                            if(suffix == "DispatchIndirectVariant"){ kind = Expr::GpuKernelCallKind::DispatchIndirectVariant; return true; }
+                            if(suffix == "DispatchGroups"){ kind = Expr::GpuKernelCallKind::DispatchGroups; return true; }
+                            if(suffix == "DispatchGroupsVariant"){ kind = Expr::GpuKernelCallKind::DispatchGroupsVariant; return true; }
+                            if(suffix == "Draw"){ kind = Expr::GpuKernelCallKind::Draw; return true; }
+                            if(suffix == "DrawVariant"){ kind = Expr::GpuKernelCallKind::DrawVariant; return true; }
+                            if(suffix == "DrawIndexed"){ kind = Expr::GpuKernelCallKind::DrawIndexed; return true; }
+                            if(suffix == "DrawIndexedVariant"){ kind = Expr::GpuKernelCallKind::DrawIndexedVariant; return true; }
+                            if(suffix == "DrawIndirect"){ kind = Expr::GpuKernelCallKind::DrawIndirect; return true; }
+                            if(suffix == "DrawIndirectVariant"){ kind = Expr::GpuKernelCallKind::DrawIndirectVariant; return true; }
+                            if(suffix == "DrawIndexedIndirect"){ kind = Expr::GpuKernelCallKind::DrawIndexedIndirect; return true; }
+                            if(suffix == "DrawIndexedIndirectVariant"){ kind = Expr::GpuKernelCallKind::DrawIndexedIndirectVariant; return true; }
+                            if(suffix == "DispatchMesh"){ kind = Expr::GpuKernelCallKind::DispatchMesh; return true; }
+                            if(suffix == "DispatchMeshVariant"){ kind = Expr::GpuKernelCallKind::DispatchMeshVariant; return true; }
+                            if(suffix == "DispatchMeshIndirect"){ kind = Expr::GpuKernelCallKind::DispatchMeshIndirect; return true; }
+                            if(suffix == "DispatchMeshIndirectVariant"){ kind = Expr::GpuKernelCallKind::DispatchMeshIndirectVariant; return true; }
+                            if(suffix == "DispatchRays"){ kind = Expr::GpuKernelCallKind::DispatchRays; return true; }
+                            if(suffix == "DispatchRaysVariant"){ kind = Expr::GpuKernelCallKind::DispatchRaysVariant; return true; }
+                            return false;
+                        };
+                        if(classifyLaunchSuffix(effectiveName, outKind)){
+                            outIsGraph = true;
+                            return true;
+                        }
+                        return false;
+                    }
                     if(fnName == "GpuDispatch"){ outKind = Expr::GpuKernelCallKind::Dispatch; return true; }
                     if(fnName == "GpuDispatchVariant"){ outKind = Expr::GpuKernelCallKind::DispatchVariant; return true; }
                     if(fnName == "GpuDispatchIndirect"){ outKind = Expr::GpuKernelCallKind::DispatchIndirect; return true; }
@@ -117,9 +151,12 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
                     if(fnName == "GpuRunCpuParallel"){ outKind = Expr::GpuKernelCallKind::RunCpuParallel; return true; }
                     return false;
                 };
+                if(expr.lhs->text == "GpuLoadMaterial" && !m_symbols.findFreeFunction(expr.lhs->text) && !FindScopedVar(scope, expr.lhs->text))
+                    return checkGpuLoadMaterialCall(ownerClass, scope, isMutationTarget, method, expr, errors);
                 Expr::GpuKernelCallKind::Enum callKind = Expr::GpuKernelCallKind::None;
-                if(classifyGpuIntrinsic(expr.lhs->text, callKind) && !m_symbols.findFreeFunction(expr.lhs->text) && !FindScopedVar(scope, expr.lhs->text))
-                    return checkGpuHostIntrinsicCall(ownerClass, scope, isMutationTarget, method, expr, callKind, errors);
+                b8 isGraph = false;
+                if(classifyGpuIntrinsic(expr.lhs->text, callKind, isGraph) && !m_symbols.findFreeFunction(expr.lhs->text) && !FindScopedVar(scope, expr.lhs->text))
+                    return checkGpuHostIntrinsicCall(ownerClass, scope, isMutationTarget, method, expr, callKind, isGraph, errors);
             }
             targetCallable = m_symbols.findFreeFunction(expr.lhs->text, &callArgCount, argTypeHints, argIsMutHints);
             if(targetCallable && targetCallable->isGpuKernel){
@@ -351,7 +388,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
                 for(const TypeRef* boundRef : tp->interfaceBounds){
                     if(!boundRef)
                         continue;
-                    if(const MethodDecl* boundMethod = m_symbols.findInterfaceMethod(*boundRef, mName, &callArgCount, 0u, argTypeHints, argIsMutHints)){
+                    if(MethodDecl* boundMethod = m_symbols.findInterfaceMethod(*boundRef, mName, &callArgCount, 0u, argTypeHints, argIsMutHints)){
                         targetCallable = boundMethod;
                         break;
                     }
@@ -522,7 +559,7 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
     const TypeRef* callReturnType = nullptr;
     if(targetCallable && !targetCallable->isConstructor){
         expr.resolvedCallee = targetCallable;
-        TypeRef* mutableRetType = targetCallable->returnType;
+        const TypeRef* mutableRetType = targetCallable->returnType;
         if(targetOwnerCls)
             mutableRetType = m_symbols.substituteTypeParams(mutableRetType, targetOwnerCls->templateParams, recvTypeRef);
         if(mutableRetType && !targetCallable->templateParams.empty() && !expr.callTemplateArgs.empty())
@@ -664,26 +701,131 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<const ScopedVarI
     return ok;
 }
 
+b8 TypeChecker::checkGpuLoadMaterialCall(
+    ClassDecl* ownerClass,
+    const Span<ScopedVarInfo> scope,
+    const b8 isMutationTarget,
+    MethodDecl& method,
+    Expr& expr,
+    MVector<ParseError>& errors
+){
+    expr.isBuiltinCall = true;
+    expr.gpuKernelCallKind = Expr::GpuKernelCallKind::LoadMaterial;
+    expr.isGpuGraphLaunch = false;
+    expr.resolvedGpuKernel = nullptr;
+    expr.resolvedGpuPipeline = nullptr;
+    expr.resolvedMaterialInterface = nullptr;
+
+    b8 ok = true;
+    if(isMutationTarget){
+        reportError(errors, expr.span, "cannot mutate or pass temporary rvalue return value to a 'mut' target");
+        ok = false;
+    }
+
+    if(expr.callTemplateArgs.size() != 1u || !expr.callTemplateArgs[0].type){
+        reportError(errors, expr.span, "'GpuLoadMaterial<MaterialInterface>(...)' requires exactly 1 '[material_interface]' type argument");
+        return false;
+    }
+
+    const TypeRef* unwrappedIface = m_symbols.unwrapTypeAlias(expr.callTemplateArgs[0].type);
+    const MStringView ifaceBase = m_symbols.resolveBaseTypeName(unwrappedIface ? unwrappedIface->name : expr.callTemplateArgs[0].type->name);
+    ClassDecl* ifaceClass = m_symbols.findClass(ifaceBase);
+    if(!ifaceClass || !ifaceClass->isMaterialInterface || (unwrappedIface && !unwrappedIface->templateArgs.empty())){
+        reportError(errors, expr.callTemplateArgs[0].type->span, "'GpuLoadMaterial<T>' type argument must name a non-generic '[material_interface]' class");
+        return false;
+    }
+
+    ExtractedMaterialInterface extracted(m_arena);
+    if(!MaterialMetadataExtractor::ExtractInterface(*ifaceClass, m_symbols, m_arena, extracted, errors))
+        return false;
+
+    if(expr.arguments.empty() || expr.arguments.size() > 2u){
+        reportError(errors, expr.span, "'GpuLoadMaterial' expects 1 or 2 arguments: (material) or (material, instance)");
+        return false;
+    }
+    if(expr.arguments.size() == 2u && !extracted.hasMutableBlocks){
+        reportError(errors, expr.span, "'GpuLoadMaterial<...>(material, instance)' 2-argument form requires a '[material_interface]' with at least one '[material_mutable]' block");
+        ok = false;
+    }
+
+    for(Expr* arg : expr.arguments){
+        if(!arg || !checkExpr(ownerClass, scope, false, method, *arg, errors))
+            ok = false;
+    }
+
+    MaterialMetadataExtractor::ResolvedMaterialBindings bindings;
+    MStringView bindErr;
+    if(!MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols, bindings, &bindErr)){
+        reportError(errors, expr.span, bindErr);
+        return false;
+    }
+
+    if(!expr.arguments.empty() && expr.arguments[0]){
+        const MStringView arg0Base = inferExprBaseType(ownerClass, &method, *expr.arguments[0], scope);
+        if(arg0Base != bindings.contextClass->name){
+            MString msg("'GpuLoadMaterial' first argument must have '[material_context]' type '", m_arena);
+            msg.append(bindings.contextClass->name.data(), bindings.contextClass->name.size()).push_back('\'');
+            reportError(errors, expr.arguments[0]->span, MStringView(msg.data(), msg.size()));
+            ok = false;
+        }
+    }
+    if(expr.arguments.size() == 2u && expr.arguments[1]){
+        if(!bindings.instanceClass){
+            reportError(errors, expr.span, "'GpuLoadMaterial<...>(material, instance)' requires a '[material_instance]' class declaration in scope");
+            ok = false;
+        }
+        else{
+            const MStringView arg1Base = inferExprBaseType(ownerClass, &method, *expr.arguments[1], scope);
+            if(arg1Base != bindings.instanceClass->name){
+                MString msg("'GpuLoadMaterial' second argument must have '[material_instance]' type '", m_arena);
+                msg.append(bindings.instanceClass->name.data(), bindings.instanceClass->name.size()).push_back('\'');
+                reportError(errors, expr.arguments[1]->span, MStringView(msg.data(), msg.size()));
+                ok = false;
+            }
+        }
+    }
+
+    for(const ExtractedMaterialBlock& blk : extracted.blocks){
+        for(const ExtractedMaterialField& field : blk.fields){
+            if(MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType) == nullptr){
+                reportError(errors, expr.span, "'GpuLoadMaterial' requires a matching '[material_loader]' free function for each material block field");
+                ok = false;
+                break;
+            }
+        }
+    }
+    if(extracted.hasMutableBlocks && expr.arguments.size() == 1u && !bindings.instanceLoader){
+        reportError(errors, expr.span, "'GpuLoadMaterial' 1-argument mutable load requires a '[material_loader]' free function returning '[material_instance]' from '[material_context]'");
+        ok = false;
+    }
+
+    expr.resolvedMaterialInterface = ifaceClass;
+    return ok;
+}
+
 b8 TypeChecker::checkGpuHostIntrinsicCall(
     ClassDecl* ownerClass,
-    const Span<const ScopedVarInfo> scope,
+    const Span<ScopedVarInfo> scope,
     const b8 isMutationTarget,
     MethodDecl& method,
     Expr& expr,
     const Expr::GpuKernelCallKind::Enum callKind,
+    const b8 isGraph,
     MVector<ParseError>& errors
 ){
     b8 ok = true;
     const MStringView callName = (expr.lhs && expr.lhs->kind == ExprKind::Identifier) ? expr.lhs->text : MStringView("GpuDispatch");
     expr.isBuiltinCall = true;
     expr.gpuKernelCallKind = callKind;
+    expr.isGpuGraphLaunch = isGraph;
     expr.resolvedGpuKernel = nullptr;
     expr.resolvedGpuPipeline = nullptr;
     expr.resolvedGpuResourceCount = 0u;
     expr.resolvedGpuVertexAttrCount = 0u;
 
     const b8 isValueReturning =
-        callKind == Expr::GpuKernelCallKind::PackParams
+        isGraph
+        || callKind == Expr::GpuKernelCallKind::PackParams
         || callKind == Expr::GpuKernelCallKind::ParamsByteSize
         || callKind == Expr::GpuKernelCallKind::CollectResources
         || callKind == Expr::GpuKernelCallKind::ShaderId
@@ -763,8 +905,12 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
         ok = false;
     }
 
-    if(callKind == Expr::GpuKernelCallKind::CollectResources || callKind == Expr::GpuKernelCallKind::BuildVertexAttributes)
+    if(callKind == Expr::GpuKernelCallKind::CollectResources || callKind == Expr::GpuKernelCallKind::BuildVertexAttributes || isGraph)
         recordRequiredHeader("<global/gpu_span.h>");
+    if(isGraph){
+        recordBuiltinTypeHeader("Expected");
+        recordRequiredHeader("<core/task/gpu/types.h>");
+    }
     if(callKind == Expr::GpuKernelCallKind::ShaderId)
         recordBuiltinTypeHeader(BuiltinTypeSemantics::NameTypeName());
 
@@ -777,8 +923,14 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
     }
 
     if(takesCmdArg){
-        if(!expr.arguments[0] || !checkExpr(ownerClass, scope, true, method, *expr.arguments[0], errors))
+        if(!expr.arguments[0]){
             ok = false;
+        }
+        else{
+            expr.arguments[0]->isMutArg = true;
+            if(!checkExpr(ownerClass, scope, true, method, *expr.arguments[0], errors))
+                ok = false;
+        }
     }
 
     const Expr* targetIdent = expr.arguments[targetArgIdx];
@@ -904,7 +1056,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
                 if(actBase != "Array" || !expUnwrapped || !actUnwrapped
                     || expUnwrapped->templateArgs.size() < 2u || actUnwrapped->templateArgs.size() < 2u
                     || !expUnwrapped->templateArgs[0].type || !actUnwrapped->templateArgs[0].type
-                    || !AreConstantTemplateArgsEquivalent(expUnwrapped->templateArgs[1].constantOrTypeName(), actUnwrapped->templateArgs[1].constantOrTypeName(), m_symbols))
+                    || !AreConstantTemplateArgsEquivalent(expUnwrapped->templateArgs[1], actUnwrapped->templateArgs[1], m_symbols))
                     return false;
                 return self(self, expUnwrapped->templateArgs[0].type, actUnwrapped->templateArgs[0].type, depth + 1u);
             }
@@ -961,7 +1113,7 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
             const TypeRef* expectedElem = m_symbols.unwrapTypeAlias(kpUnwrapped->templateArgs[0].type);
             return dualElem != nullptr && expectedElem != nullptr && TypeComparator(m_symbols).areEquivalentIgnoringRefMode(dualElem, expectedElem);
         }();
-        const b8 canAutoStage = !isCpuRun && takesCmdArg && kpMode == ParamPassingMode::In && argTypeRef != nullptr;
+        const b8 canAutoStage = !isCpuRun && !isGraph && takesCmdArg && kpMode == ParamPassingMode::In && argTypeRef != nullptr;
         const b8 matchesAutoStageSpanOrBuffer =
             canAutoStage
             && (kpHandleKind == GpuHandleKind::Span || kpHandleKind == GpuHandleKind::Buffer)
@@ -1146,12 +1298,12 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
     }
 
     if(callKind == Expr::GpuKernelCallKind::CollectResources){
-        MVector<ParamDecl> handleParams(m_arena);
+        MVector<const TypeRef*> handleParamTypes(m_arena);
         u32 leafCount = 0u;
         if(kernel){
             for(const ParamDecl& p : kernel->params){
                 if(p.type && GpuPartitionAnalyzer::ContainsGpuHandleField(*p.type, m_symbols, false)){
-                    handleParams.push_back(p);
+                    handleParamTypes.push_back(p.type);
                     leafCount += GpuPartitionAnalyzer::CountGpuHandleLeaves(*p.type, m_symbols);
                 }
             }
@@ -1161,23 +1313,18 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
             GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(*pipeline, m_symbols, merged);
             for(const GpuPipelineMergedParam& mp : merged){
                 if(mp.type && GpuPartitionAnalyzer::ContainsGpuHandleField(*mp.type, m_symbols, false)){
-                    ParamDecl pd;
-                    pd.mode = mp.mode;
-                    pd.type = const_cast<TypeRef*>(mp.type);
-                    pd.name = mp.name;
-                    pd.span = mp.span;
-                    handleParams.push_back(pd);
+                    handleParamTypes.push_back(mp.type);
                     leafCount += GpuPartitionAnalyzer::CountGpuHandleLeaves(*mp.type, m_symbols);
                 }
             }
         }
         expr.resolvedGpuResourceCount = leafCount;
-        if(expr.arguments.size() != argCursor + handleParams.size()){
+        if(expr.arguments.size() != argCursor + handleParamTypes.size()){
             reportError(errors, expr.span, "wrong number of resource arguments in 'GpuCollectResources'");
             ok = false;
         }
-        for(usize i = 0u; i < handleParams.size() && (argCursor + i) < expr.arguments.size(); ++i){
-            if(!checkGpuParamArg(expr.arguments[argCursor + i], ParamPassingMode::In, handleParams[i].type))
+        for(usize i = 0u; i < handleParamTypes.size() && (argCursor + i) < expr.arguments.size(); ++i){
+            if(!checkGpuParamArg(expr.arguments[argCursor + i], ParamPassingMode::In, handleParamTypes[i]))
                 ok = false;
         }
         return ok;

@@ -33,16 +33,16 @@ namespace Tests::AssetsGraphicsStep2Probe{
 
 
 
-[[nodiscard]] inline b8 VerifyFindOrBuildMaterialBindTypedLayoutOom(
-    const Impl::MaterialBindEntry& entryA,
+[[nodiscard]] inline b8 VerifyFindOrBuildMaterialTypedLayoutOom(
+    const Impl::MaterialInterfaceEntry& entryA,
     const Name nameA,
-    const Impl::MaterialBindEntry& entryB,
+    const Impl::MaterialInterfaceEntry& entryB,
     const Name nameB
 ){
     Tests::NthFailArena failArena(Name("tests/assets_graphics/nth_fail"), Name("tests/assets_graphics/nth_fail_backing"));
-    Impl::MaterialBindTypedLayoutCache cache(failArena);
+    Impl::MaterialTypedLayoutCache cache(failArena);
 
-    const auto committed = Impl::FindOrBuildMaterialBindTypedLayout(nameA, entryA, cache);
+    const auto committed = Impl::FindOrBuildMaterialTypedLayout(nameA, entryA, cache);
     if(!committed.has_value() || committed.value() != 0u || cache.entries.size() != 1u || cache.lookup.size() != 1u)
         return false;
     const u64 committedHash = cache.entries[0u].layoutHash;
@@ -53,7 +53,7 @@ namespace Tests::AssetsGraphicsStep2Probe{
         failArena.arm(failAt);
         b8 built = false;
         const b8 threw = static_cast<b8>(ThrowsException<AllocationException>([&](){
-            const auto next = Impl::FindOrBuildMaterialBindTypedLayout(nameB, entryB, cache);
+            const auto next = Impl::FindOrBuildMaterialTypedLayout(nameB, entryB, cache);
             built = next.has_value();
             return built;
         }));

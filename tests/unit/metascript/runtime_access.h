@@ -50,13 +50,6 @@ template<typename T, typename Visitor>
 
 inline void AppendMovedValue(Core::Metascript::Value& receiver, Core::Metascript::Value& source){ receiver.append(Move(source)); }
 
-[[nodiscard]] inline Optional<NotNull<const Core::Metascript::Value*>> BorrowStructMetadata(const Core::Metascript::Document& document, AStringView name){
-    const auto it = document.structs().find(name);
-    if(it == document.structs().end())
-        return {};
-    return MakeNotNull(&it.value());
-}
-
 struct DecodedCharacter{ b8 valid; i64 value; };
 [[nodiscard]] inline constexpr DecodedCharacter DecodeConstantCharacter(AStringView text, i64 initial)noexcept{
     const b8 decoded = Core::Metascript::LiteralDecoder::TryDecodeCharLiteral(text, initial);

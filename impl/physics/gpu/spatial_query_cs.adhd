@@ -12,6 +12,7 @@
 #define NWB_PHYSICS_ENABLE_GJK NWB_PHYSICS_QUERY_IS_SHAPE_OP
 #define NWB_PHYSICS_ENABLE_EPA NWB_PHYSICS_QUERY_IS_SHAPE_OP
 #include "gjk_epa_helpers.adhd"
+#include "impl/physics/shared/spatial_query_common.adhd"
 #include "spatial_query_helpers.adhd"
 
 
@@ -21,32 +22,30 @@
 [gpu_pipeline, shader_name("impl/physics/gpu/spatial_query_cs"), shader_opt("maximal"), shader_define("NWB_PHYSICS_QUERY_PROFILE", "0", "1", "2", "3")]
 class SpatialQueryPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuPhysicsPushConstants push){
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuPhysicsSpatialQueryPush push){
         const u32 tid = dispatchThreadID.x;
-        if(tid >= push.itemCount)
+        if(tid >= push.queryCount)
             return;
 
-        const u32 shapeCount = push.itemOffset;
-        const u32 modeVal = push.modeOrSecondaryCount;
-        const b8 useLbvh = ((modeVal & 1u) != 0u) && (shapeCount >= 2u);
-        const u32 queryIdx = (modeVal >> 1u) + tid;
-        const u32 bodyPoseSlot = push.slots0.x;
-        const u32 shapeAabbSlot = push.slots0.y;
-        const u32 shapeSlot = push.slots0.z;
-        const u32 lbvhNodeSlot = push.slots0.w;
-        const u32 querySlot = push.slots1.x;
-        const u32 resultSlot = push.slots1.y;
-        const u32 hullVertexSlot = push.slots1.z;
+        const u32 shapeCount = push.shapeCount;
+        const b8 useLbvh = (push.useLbvh != 0u) && (shapeCount >= 2u);
+        const u32 queryIdx = push.queryBaseOffset + tid;
+        const u32 bodyPoseSlot = push.bodyPoseSlot;
+        const u32 shapeAabbSlot = push.shapeAabbSlot;
+        const u32 shapeSlot = push.shapeSlot;
+        const u32 lbvhNodeSlot = push.lbvhNodeSlot;
+        const u32 querySlot = push.querySlot;
+        const u32 resultSlot = push.resultSlot;
+        const u32 hullVertexSlot = push.hullVertexSlot;
 #if NWB_PHYSICS_QUERY_HAS_MESH
-        const u32 meshNodeSlot = push.slots1.w;
-        const u32 meshTriSlot = push.flags;
+        const u32 meshNodeSlot = push.meshNodeSlot;
+        const u32 meshTriSlot = push.meshTriSlot;
 #endif
-        const VectorSingle gravSpec = push.gravitySpeculative;
-        const u32 auxSlot = AsUInt(gravSpec.x);
-        const u32 multiHitSlot = AsUInt(gravSpec.y);
-        const u32 maxHitsPerQuery = AsUInt(gravSpec.z);
+        const u32 auxSlot = push.auxSlot;
+        const u32 multiHitSlot = push.multiHitSlot;
+        const u32 maxHitsPerQuery = push.maxHitsPerQuery;
 #if NWB_PHYSICS_QUERY_IS_SHAPE_OP
-        const u32 queryShapeSlot = AsUInt(gravSpec.w);
+        const u32 queryShapeSlot = push.queryShapeSlot;
 #endif
 
         const GpuPhysicsSpatialQuery q = g_NwbPhysicsSpatialQueryBuffers[querySlot][queryIdx];
@@ -82,10 +81,10 @@ class SpatialQueryPipeline{
         u32 ignoreShapeId = s_NullIndex;
         i32 auxGroupIndex = 0;
         if((qFlags & s_GpuQueryFlagHasAux) != 0u && auxSlot != s_NullIndex){
-            const VectorSingle aux = g_NwbPhysicsFloat4Buffers[auxSlot][queryIdx];
-            ignoreBodyIdx = AsUInt(aux.x);
-            ignoreShapeId = AsUInt(aux.y);
-            auxGroupIndex = AsInt(aux.z);
+            const GpuPhysicsSpatialQueryAux aux = g_NwbPhysicsSpatialQueryAuxBuffers[auxSlot][queryIdx];
+            ignoreBodyIdx = aux.ignoreBodyId;
+            ignoreShapeId = aux.ignoreShapeId;
+            auxGroupIndex = aux.groupIndex;
         }
 
         b8 missingQueryShape = false;
@@ -109,12 +108,12 @@ class SpatialQueryPipeline{
             missingQueryShape = true;
         }
         else{
-            qShapeProxy = g_NwbPhysicsShapeProxyBuffers[queryShapeSlot][queryIdx];
+            const GpuPhysicsSpatialQueryShape qShape = g_NwbPhysicsSpatialQueryShapeBuffers[queryShapeSlot][queryIdx];
+            qShapeProxy = qShape.proxy;
 #if NWB_PHYSICS_QUERY_IS_ROT_SHAPE
-            qDeltaRot = NwbPhysicsQuatNormalize(qShapeProxy.localTransformPos);
+            qDeltaRot = NwbPhysicsQuatNormalize(VectorSingle(qShape.deltaRotation));
             if(qDeltaRot.w < 0.0f)
                 qDeltaRot = -qDeltaRot;
-            qShapeProxy.localTransformPos = VectorSingle(0.0f);
 #endif
             if(qShapeProxy.bodyIndexTypeShape.y > s_ShaderPhysicsShapeTypeSegment){
                 missingQueryShape = true;
@@ -237,10 +236,8 @@ class SpatialQueryPipeline{
             u32 bruteIdx = 0u;
             if(traverseLbvh){
                 const GpuPhysicsLbvhNode root = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][0u];
-                const VectorSingle rootMinRaw = root.minLeft;
-                const VectorSingle rootMaxRaw = root.maxRight;
-                const VectorSingle rootMin = VectorSingle(rootMinRaw.xyz, 0.0f);
-                const VectorSingle rootMax = VectorSingle(rootMaxRaw.xyz, 0.0f);
+                const VectorSingle rootMin = VectorSingle(root.minBounds, 0.0f);
+                const VectorSingle rootMax = VectorSingle(root.maxBounds, 0.0f);
                 b8 rootHit = false;
                 f32 rootT = 0.0f;
                 if(isRayLike){
@@ -284,18 +281,14 @@ class SpatialQueryPipeline{
                         continue;
                     const u32 nodeIdx = stack[sp];
                     const GpuPhysicsLbvhNode node = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][nodeIdx];
-                    const u32 lIdx = AsUInt(node.minLeft.w);
-                    const u32 rIdx = AsUInt(node.maxRight.w);
+                    const u32 lIdx = node.leftOrShapeIndex;
+                    const u32 rIdx = node.rightOrShapeIndex;
                     const GpuPhysicsLbvhNode lNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][lIdx];
                     const GpuPhysicsLbvhNode rNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][rIdx];
-                    const VectorSingle lMinRaw = lNode.minLeft;
-                    const VectorSingle lMaxRaw = lNode.maxRight;
-                    const VectorSingle rMinRaw = rNode.minLeft;
-                    const VectorSingle rMaxRaw = rNode.maxRight;
-                    const VectorSingle lMin = VectorSingle(lMinRaw.xyz, 0.0f);
-                    const VectorSingle lMax = VectorSingle(lMaxRaw.xyz, 0.0f);
-                    const VectorSingle rMin = VectorSingle(rMinRaw.xyz, 0.0f);
-                    const VectorSingle rMax = VectorSingle(rMaxRaw.xyz, 0.0f);
+                    const VectorSingle lMin = VectorSingle(lNode.minBounds, 0.0f);
+                    const VectorSingle lMax = VectorSingle(lNode.maxBounds, 0.0f);
+                    const VectorSingle rMin = VectorSingle(rNode.minBounds, 0.0f);
+                    const VectorSingle rMax = VectorSingle(rNode.maxBounds, 0.0f);
                     b8 hitL = false;
                     b8 hitR = false;
                     f32 tL = 0.0f;
@@ -331,10 +324,10 @@ class SpatialQueryPipeline{
                     f32 tSecond = tR;
                     VectorSingle minFirst = lMin;
                     VectorSingle maxFirst = lMax;
-                    u32 metaFirst = AsUInt(lMinRaw.w);
+                    u32 metaFirst = lNode.leftOrShapeIndex;
                     VectorSingle minSecond = rMin;
                     VectorSingle maxSecond = rMax;
-                    u32 metaSecond = AsUInt(rMinRaw.w);
+                    u32 metaSecond = rNode.leftOrShapeIndex;
                     if(swapOrder){
                         hitFirst = hitR;
                         hitSecond = hitL;
@@ -344,10 +337,10 @@ class SpatialQueryPipeline{
                         tSecond = tL;
                         minFirst = rMin;
                         maxFirst = rMax;
-                        metaFirst = AsUInt(rMinRaw.w);
+                        metaFirst = rNode.leftOrShapeIndex;
                         minSecond = lMin;
                         maxSecond = lMax;
-                        metaSecond = AsUInt(lMinRaw.w);
+                        metaSecond = lNode.leftOrShapeIndex;
                     }
                     const b8 intFirst = hitFirst && (idxFirst < leafStart);
                     const b8 intSecond = hitSecond && (idxSecond < leafStart);
@@ -395,10 +388,9 @@ class SpatialQueryPipeline{
                 }
                 else{
                     const u32 shapeIdx = bruteIdx++;
-                    const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdx * 2u + 0u];
-                    const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdx * 2u + 1u];
-                    const VectorSingle aMin = VectorSingle(aMinRaw.xyz, 0.0f);
-                    const VectorSingle aMax = VectorSingle(aMaxRaw.xyz, 0.0f);
+                    const GpuPhysicsShapeAabb shapeAabb = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][shapeIdx];
+                    const VectorSingle aMin = VectorSingle(shapeAabb.minBounds, 0.0f);
+                    const VectorSingle aMax = VectorSingle(shapeAabb.maxBounds, 0.0f);
                     f32 candAabbT = 0.0f;
                     if(isRayLike){
                         f32 evalFrac = bestMetric;
@@ -525,13 +517,15 @@ class SpatialQueryPipeline{
                 outRes.hitNormalDist = VectorSingle(bestNormal.xyz, Sqrt(Max(bestMetric, 0.0f)));
             }
             outRes.hitIds = u32x4(bestShapeId, bestBodyIdx, hitCount, s_GpuQueryResultFlagHit | fbFlag);
-            outRes.hitTriBary = VectorSingle(bestBary.xyz, AsFloat(bestTriIdx));
+            outRes.hitBary = bestBary.xyz;
+            outRes.hitTriangleIndex = bestTriIdx;
         }
         else{
             outRes.hitPointFraction = VectorSingle(0.0f);
             outRes.hitNormalDist = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
             outRes.hitIds = u32x4(s_NullIndex, s_NullIndex, 0u, fbFlag);
-            outRes.hitTriBary = VectorSingle(0.0f, 0.0f, 0.0f, AsFloat(s_NullIndex));
+            outRes.hitBary = f32x3u(0.0f, 0.0f, 0.0f);
+            outRes.hitTriangleIndex = s_NullIndex;
         }
         RWStructuredBuffer<GpuPhysicsSpatialQueryResult, Std430DataLayout> resultBuf = g_NwbPhysicsSpatialQueryResultBuffers[resultSlot];
         resultBuf[queryIdx] = outRes;

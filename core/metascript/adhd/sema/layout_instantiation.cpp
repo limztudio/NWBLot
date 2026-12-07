@@ -385,7 +385,7 @@ void TemplateInstantiationCollector::instantiateClassTemplate(const ClassDecl& t
         for(Expr* arg : origField->ctorArgs)
             clonedField->ctorArgs.push_back(arg);
 
-        TypeRef* resolvedType = m_symbols.substituteTypeParams(*origField->type, templateDecl.templateParams, templateArgs);
+        TypeRef* resolvedType = CloneTypeRef(m_arena, m_symbols.substituteTypeParams(*origField->type, templateDecl.templateParams, templateArgs));
         clonedField->type = resolvedType;
         m_optimizer.markFieldArenaUsage(*resolvedType, *clonedField, templateDecl, inst->needsClassArena);
         collectTemplateInstantiationsInType(*resolvedType, unit);

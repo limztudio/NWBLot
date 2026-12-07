@@ -35,12 +35,15 @@ public:
     void setStmtParser(StmtParser* stmtParser)noexcept{ m_stmtParser = stmtParser; }
 
     [[nodiscard]] Expr* parseExpression(){ return parseAssignment(); }
+    [[nodiscard]] Expr* parseTemplateConstantArg(){ return parseBinaryFromPrecedence(1u, true); }
+    [[nodiscard]] Expr* parseTemplateConstantArgTail(Expr* left);
     [[nodiscard]] b8 parseArgumentList(MVector<Expr*>& outArgs);
 
 
 private:
     [[nodiscard]] Expr* parseAssignment();
-    [[nodiscard]] Expr* parseBinaryFromPrecedence(u8 minPrecedence = 1u);
+    [[nodiscard]] Expr* parseBinaryFromPrecedence(u8 minPrecedence = 1u, b8 stopAtGreater = false);
+    [[nodiscard]] Expr* parseBinaryTailFromPrecedence(Expr* left, u8 minPrecedence = 1u, b8 stopAtGreater = false);
     [[nodiscard]] Expr* parseUnary();
     [[nodiscard]] Expr* parsePostfix();
     [[nodiscard]] Expr* parsePrimary();

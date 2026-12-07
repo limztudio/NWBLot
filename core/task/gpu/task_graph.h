@@ -15,9 +15,11 @@
 #include "task_graph_submission_binding.h"
 
 #include <core/alloc/scratch.h>
+#include <core/graphics/backend_selection/backend.h>
 
 #include <global/arena_object.h>
 #include <global/binary.h>
+#include <global/gpu_span.h>
 #include <global/sync.h>
 #include <global/termination.h>
 #include <global/thread.h>
@@ -443,6 +445,52 @@ public:
     [[nodiscard]] Expected<GpuGraphPipelineId> importComputePipeline(const ComputePipelineHandle& pipeline, const GpuGraphPipelineDesc& desc);
     [[nodiscard]] Expected<GpuExternalCompletionId> importExternalCompletion(const GpuExternalCompletionDesc& desc);
     [[nodiscard]] b8 declarePresentEndpoint(const GpuPresentEndpoint& endpoint);
+
+    template<typename VectorT>
+    [[nodiscard]] b8 collectBindlessResourceUses(
+        const GpuDescriptorHeap& heap,
+        const Span<const GpuResourceBinding> bindings,
+        VectorT& outUses
+    )const{
+        return collectBindlessResourceUsesImpl(
+            heap,
+            bindings,
+            [](void* const userData, const GpuTaskResourceUse& use){
+                auto& targetUses = *static_cast<VectorT*>(userData);
+                for(usize i = 0u; i < targetUses.size(); ++i){
+                    GpuTaskResourceUse& existing = targetUses[i];
+                    if(
+                        existing.resource == use.resource
+                        && existing.range.bufferRange.byteOffset == use.range.bufferRange.byteOffset
+                        && existing.range.bufferRange.byteSize == use.range.bufferRange.byteSize
+                        && existing.range.textureSubresources.baseMipLevel == use.range.textureSubresources.baseMipLevel
+                        && existing.range.textureSubresources.numMipLevels == use.range.textureSubresources.numMipLevels
+                        && existing.range.textureSubresources.baseArraySlice == use.range.textureSubresources.baseArraySlice
+                        && existing.range.textureSubresources.numArraySlices == use.range.textureSubresources.numArraySlices
+                    ){
+                        if(existing.access != use.access)
+                            existing.access = GpuTaskResourceAccess::ReadWrite;
+                        if(use.requiredState == ResourceStates::UnorderedAccess || existing.requiredState == ResourceStates::UnorderedAccess)
+                            existing.requiredState = ResourceStates::UnorderedAccess;
+                        else
+                            existing.requiredState = existing.requiredState | use.requiredState;
+                        return;
+                    }
+                }
+                targetUses.push_back(use);
+            },
+            &outUses
+        );
+    }
+
+    template<usize N, typename VectorT>
+    [[nodiscard]] b8 collectBindlessResourceUses(
+        const GpuDescriptorHeap& heap,
+        const GpuResourceBindings<N>& bindings,
+        VectorT& outUses
+    )const{
+        return collectBindlessResourceUses(heap, Span<const GpuResourceBinding>(bindings.data(), N), outUses);
+    }
 
     [[nodiscard]] b8 tryReset();
     void reset();
@@ -884,6 +932,12 @@ private:
         const DeclarationMutationScope& mutation,
         const GpuUploadBlobNode*& outSource
     )const noexcept;
+    [[nodiscard]] b8 collectBindlessResourceUsesImpl(
+        const GpuDescriptorHeap& heap,
+        Span<const GpuResourceBinding> bindings,
+        void(*mergeFn)(void* userData, const GpuTaskResourceUse& use),
+        void* userData
+    )const;
 
 
     [[nodiscard]] MarkerLabelRange appendMarkerLabel(AStringView text);

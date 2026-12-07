@@ -3,7 +3,7 @@
 
 
 #include <impl/ecs_render/optics/types.adhd>
-#include <impl/ecs_render/raytrace/gpu/optical_bounds_common.adhd>
+#include <impl/ecs_render/raytrace/optical_bounds_common.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

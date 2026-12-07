@@ -25,7 +25,7 @@ b8 GrowMeshletFromFrontier(
     mut Vector<u32> vertexMeshletStamps,
     mut Vector<u8> vertexLocalIndices,
     in u32 currentMeshletStamp,
-    mut MeshletDesc meshlet,
+    mut UnpackedMeshletDesc meshlet,
     mut Vector<u8> primitiveIndices,
     mut MeshletScoreState scoreState,
     mut Vector<MeshletCandidateSearchResult> parallelCandidates,
@@ -127,7 +127,7 @@ b8 BuildCookMeshlets(
     in Span<f32x2u> uv0,
     in Span<f16x4u> colors,
     in Span<MeshVertexRef> vertexRefs,
-    mut Vector<MeshletDesc> outMeshlets,
+    mut Vector<UnpackedMeshletDesc> outMeshlets,
     mut Vector<MeshletBounds> outMeshletBounds,
     mut Vector<MeshletPositionStreamRef> outMeshletPositionStreamRefs,
     mut Vector<MeshletAttributeStreamRef> outMeshletAttributeStreamRefs,
@@ -155,7 +155,7 @@ b8 BuildCookMeshlets(
     ))
         return false;
 
-    MeshletDesc current;
+    UnpackedMeshletDesc current;
     Vector<u32> localSourceVertexRefs;
     Vector<u32> vertexMeshletStamps(vertexRefs.size(), 0u);
     Vector<u8> vertexLocalIndices(vertexRefs.size(), 0u);
@@ -256,23 +256,6 @@ b8 BuildCookMeshlets(
     if(!ValidateBuiltMeshletsNonEmpty(outMeshlets.size(), s_MeshMetaKindText, filePathText))
         return false;
 
-    LogMeshletCookMetrics(
-        s_MeshMetaKindText,
-        filePathText,
-        indices,
-        positions,
-        normals,
-        tangents,
-        uv0,
-        colors,
-        vertexRefs,
-        outMeshlets,
-        outMeshletBounds,
-        outMeshletPositionStreamRefs,
-        outMeshletAttributeStreamRefs,
-        outMeshletLocalVertexRefs,
-        outMeshletPrimitiveIndices
-    );
     return true;
 }
 

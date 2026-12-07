@@ -1,0 +1,55 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_render/deferred/binding_slots.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(16)]
+class NwbDeferredDebugLineVertex{
+    public f32x4 positionPad = f32x4(0.0f);
+    public f32x4 color = f32x4(1.0f);
+}
+
+class NwbDeferredDebugLineVertexOutput{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [vk_location(0), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+}
+
+class NwbDeferredDebugLinePixelOutput{
+    [vk_location(s_ShaderDeferredColorTargetLocation), semantic("SV_Target0")] public f32x4 color = f32x4(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/deferred/debug_line_pipeline")]
+class DeferredDebugLinePipeline{
+    public NwbDeferredDebugLineVertexOutput vertex(
+        [semantic("SV_VertexID")] in u32 vertexIndex,
+        [row_major] in MatrixSingle viewProj,
+        in GpuBuffer<NwbDeferredDebugLineVertex> vertices,
+        in u32 startVertex
+    ){
+        const NwbDeferredDebugLineVertex v = vertices.loadUniform(vertexIndex + startVertex);
+        const VectorSingle clipPos = Mul(viewProj, VectorSingle(v.positionPad.x, v.positionPad.y, v.positionPad.z, 1.0f));
+
+        NwbDeferredDebugLineVertexOutput output;
+        output.position = f32x4(clipPos.x, clipPos.y, clipPos.z, clipPos.w);
+        output.color = v.color;
+        return output;
+    }
+
+    public NwbDeferredDebugLinePixelOutput fragment(in NwbDeferredDebugLineVertexOutput input){
+        NwbDeferredDebugLinePixelOutput output;
+        output.color = input.color;
+        return output;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

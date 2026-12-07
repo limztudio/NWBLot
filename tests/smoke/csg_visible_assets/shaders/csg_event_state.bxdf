@@ -10,13 +10,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
     u32 layers = 0u;
-    if(!NwbCsgDiagnosticEventBounds(pixel, layers))
+    if(!NwbCsgDiagnosticEventBounds(resources, pixel, layers))
         return VectorHalf(0.0h);
 
-    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
     const u32 px = cast<u32>(pixel.x);
     const u32 py = cast<u32>(pixel.y);
     const u32 eventCount = resources.csgReceiverEventCount.load(u32x3u(px, py, 0u));

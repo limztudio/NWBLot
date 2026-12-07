@@ -23,13 +23,13 @@
 [gpu_pipeline, shader_name("impl/physics/gpu/solver_islands_cs"), shader_opt("maximal"), shader_define("NWB_PHYSICS_ENABLE_BLOCK_SOLVER", "0", "1"), shader_define("NWB_PHYSICS_ISLAND_TIER", "0", "1")]
 class SolverIslandsPipeline{
     [numthreads(NWB_PHYSICS_ISLAND_ACTIVE_WG_SIZE, 1, 1)]
-    public void compute([semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsPushConstants push){
+    public void compute([semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsIslandSolverPush push){
         const u32 localIdx = groupID.x;
-        if(localIdx >= push.itemCount)
+        if(localIdx >= push.islandCount)
             return;
 
-        const u32 islandSliceSlot = push.slots1.w;
-        const GpuPhysicsIslandSlice slice = g_NwbPhysicsIslandSliceBuffers[islandSliceSlot][push.itemOffset + localIdx];
+        const u32 islandSliceSlot = push.islandSliceSlot;
+        const GpuPhysicsIslandSlice slice = g_NwbPhysicsIslandSliceBuffers[islandSliceSlot][push.islandOffset + localIdx];
 
         const u32 bodyOffset = slice.bodyContact.x;
         const u32 bodyCount = slice.bodyContact.y;
@@ -40,7 +40,7 @@ class SolverIslandsPipeline{
         const u32 overflowContactCount = (slice.jointFlags.w >> s_GpuIslandOverflowCountShift) & s_GpuIslandOverflowCountMask;
         const b8 hasRolling = (islandFlags & s_GpuIslandFlagHasRolling) != 0u;
 
-        const u32 subStepCount = push.modeOrSecondaryCount;
+        const u32 subStepCount = push.subStepCount;
         const f32 dt = push.deltaTime;
         if(bodyCount == 0u || bodyCount > NWB_PHYSICS_ISLAND_LDS_MAX_BODIES || contactCount == 0u || contactCount > NWB_PHYSICS_ISLAND_LDS_MAX_CONTACTS || subStepCount == 0u || dt <= 0.0f)
             return;
@@ -49,16 +49,19 @@ class SolverIslandsPipeline{
         const f32 invH = push.invDeltaTime;
         const f32 maxAngSpeed = s_MaxRotation * invH;
         const f32 maxLinearVelocity = push.maxLinearVelocity;
-        const VectorSingle gravitySpec = push.gravitySpeculative;
+        const f32 restThresh = push.restitutionThreshold;
+        const VectorSingle gravitySpec = push.gravity;
         const VectorSingle gravity = VectorSingle(gravitySpec.xyz, 0.0f);
         const u32 flags = push.flags;
         const b8 warmStart = (flags & s_GpuSolverFlagWarmStart) != 0u;
         const b8 hasHitEvents = (flags & s_GpuSolverFlagHasHitEvents) != 0u;
 
-        const u32 bodySimSlot = push.slots0.x;
-        const u32 bodyStateSlot = push.slots0.y;
-        const u32 bodyOutSlot = push.slots0.z;
-        const u32 constraintSlot = push.slots0.w;
+        const u32 bodySimSlot = push.bodySimSlot;
+        const u32 bodyStateSlot = push.bodyStateSlot;
+        const u32 bodyOutSlot = push.bodyOutSlot;
+        const u32 constraintSlot = push.constraintSlot;
+        const u32 totalImpSlot = push.totalImpulseSlot;
+        const u32 auxSlot = push.auxSlot;
 
         const u32 tid = groupThreadID.x;
         if(tid == 0u)
@@ -83,24 +86,24 @@ class SolverIslandsPipeline{
                 NwbPhysicsIntegrateIslandBodyVelocity(invMassPositive, dvStep, linDampScale, dwStep, angDampScale, bodySimSlot, bodyOffset + tid, tid, h, maxLinearVelocity);
             GroupMemoryBarrierWithGroupSync();
 
-            NwbPhysicsIslandWarmStartOrClearContactsPass(tid, contactOffset, contactCount, counts0, counts1, denseColorCount, overflowContactCount, bodySimSlot, bodyStateSlot, constraintSlot, invH, warmStart, subStep, hasRolling, push);
+            NwbPhysicsIslandWarmStartOrClearContactsPass(tid, contactOffset, contactCount, counts0, counts1, denseColorCount, overflowContactCount, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, restThresh, invH, warmStart, subStep, hasRolling);
 
             const u32 blockFlag = flags & s_GpuSolverFlagBlockSolver;
-            NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, constraintSlot, invH, blockFlag, hasRolling, push);
+            NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, restThresh, invH, blockFlag, hasRolling);
             if(tid < bodyCount)
                 NwbPhysicsIntegrateIslandBodyPosition(bodySimSlot, bodyOffset + tid, tid, h, maxAngSpeed);
             GroupMemoryBarrierWithGroupSync();
-            NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeRelax, bodySimSlot, bodyStateSlot, constraintSlot, invH, blockFlag, hasRolling, push);
+            NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeRelax, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, restThresh, invH, blockFlag, hasRolling);
         }
 
         if((islandFlags & s_GpuIslandFlagHasRestitution) != 0u)
-            NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeRestitution, bodySimSlot, bodyStateSlot, constraintSlot, invH, 0u, hasRolling, push);
+            NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeRestitution, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, restThresh, invH, 0u, hasRolling);
 
-        const u32 impulseOutSlot = push.slots1.y;
+        const u32 impulseOutSlot = push.contactImpulseOutSlot;
         if(hasRolling)
             AllMemoryBarrierWithGroupSync();
         for(u32 k = tid; k < contactCount; k += NWB_PHYSICS_ISLAND_ACTIVE_WG_SIZE)
-            NwbPhysicsExportContactImpulses(contactOffset + k, constraintSlot, impulseOutSlot, hasRolling, hasHitEvents, false, push);
+            NwbPhysicsExportContactImpulses(contactOffset + k, constraintSlot, impulseOutSlot, totalImpSlot, hasRolling, hasHitEvents, false);
 
         if(tid < bodyCount)
             NwbPhysicsFinalizeIslandBodyToOut(bodySimSlot, bodyOutSlot, bodyOffset + tid, tid, dt);

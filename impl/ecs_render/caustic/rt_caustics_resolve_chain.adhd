@@ -3,8 +3,8 @@
 
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
-#include <impl/ecs_render/caustic/gpu/caustic_accumulator_decay_cs.adhd>
-#include <impl/ecs_render/caustic/gpu/caustic_geometry_downsample_cs.adhd>
+#include <impl/ecs_render/caustic/caustic_accumulator_decay_cs.adhd>
+#include <impl/ecs_render/caustic/caustic_geometry_downsample_cs.adhd>
 #include <impl/ecs_render/caustic/rt_caustics_internal.adhd>
 #include <impl/ecs_render/caustic/caustics_graph_coordinator.adhd>
 #include <impl/ecs_render/caustic/caustic_activity_resources.adhd>
@@ -20,15 +20,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-const usize s_CausticStageUseCapacity = s_CausticMaxStageResourceUses + s_CausticActivityUsesPerStage;
-
-class CausticResolveStageActivityPlan{
-    public usize readBufferIndex = 0u;
-    public usize writeBufferIndex = 0u;
-    public b8 readsPreviousStage = false;
-    public b8 writesCurrentStage = false;
-}
 
 Expected<CausticsStageTargets> ImportCausticsStageTargets(
     in DeferredFrameTargets targets,
@@ -90,24 +81,6 @@ usize ComputePhotonResourceUseCapacity(
     if(!traceGeometryStatesGraphOwned)
         capacity += traceGeometryResourceCount;
     return capacity;
-}
-
-CausticResolveStageActivityPlan ResolveCausticStageActivityPlan(
-    in usize stageIndex,
-    in usize waveletPassCount,
-    in usize activityBufferCount
-){
-    assert(activityBufferCount != 0u);
-    CausticResolveStageActivityPlan plan;
-    if(stageIndex > 0u){
-        plan.readsPreviousStage = true;
-        plan.readBufferIndex = (stageIndex - 1u) % activityBufferCount;
-    }
-    if(stageIndex <= waveletPassCount){
-        plan.writesCurrentStage = true;
-        plan.writeBufferIndex = stageIndex % activityBufferCount;
-    }
-    return plan;
 }
 
 
@@ -377,10 +350,8 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
         accumulatorDecayScheduling.allowMergeAcrossConsumerFrontier = true;
         ConfigureComputeEffectRoutingHint(true, accumulatorDecayScheduling);
         const GpuRWTexture2DArray<u32> accumulatorHandle = inputs.targets.bindless.causticAccumulatorStorage;
-        GpuResourceGraphRegistry decayRegistry;
-        decayRegistry.registerTextureHandle(accumulatorHandle, inputs.causticAccumulator, s_CausticAccumulatorSubresources);
         Vector<GpuTaskResourceUse> accumulatorDecayUses;
-        if(!decayRegistry.collectTaskResourceUses(GpuCollectResources(CausticAccumulatorDecayPipeline, accumulatorHandle), accumulatorDecayUses))
+        if(!this.m_graph.collectBindlessResourceUses(this.m_raytracingSystem.graphics().getDevice().getDescriptorHeap(), GpuCollectResources(CausticAccumulatorDecayPipeline, accumulatorHandle), accumulatorDecayUses))
             return MakeUnexpected(Failure());
         GpuTaskDesc accumulatorDecayDesc;
         if(inputs.hardwareCaustics)
@@ -420,43 +391,9 @@ Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareG
     const GpuTexture2D<f32x4> worldPositionHandle = inputs.targets.bindless.slots.gbufferWorldPosition;
     const GpuTexture2D<f32x4> depthHandle = inputs.targets.bindless.slots.gbufferDepth;
     const GpuRWTexture2D<f32x4> outputHandle = inputs.targets.bindless.causticResolveGeometryStorage;
-    GpuResourceGraphRegistry geometryRegistry;
-    geometryRegistry.registerTextureHandle(worldPositionHandle, inputs.worldPosition, s_FramebufferSubresources);
-    geometryRegistry.registerTextureHandle(depthHandle, inputs.depth, s_FramebufferSubresources);
-    geometryRegistry.registerTextureHandle(outputHandle, inputs.stageTargets.causticResolveGeometry, s_FramebufferSubresources);
     Vector<GpuTaskResourceUse> geometryResourceUses;
-    if(!geometryRegistry.collectTaskResourceUses(GpuCollectResources(CausticGeometryDownsamplePipeline, worldPositionHandle, depthHandle, outputHandle), geometryResourceUses))
+    if(!this.m_graph.collectBindlessResourceUses(this.m_raytracingSystem.graphics().getDevice().getDescriptorHeap(), GpuCollectResources(CausticGeometryDownsamplePipeline, worldPositionHandle, depthHandle, outputHandle), geometryResourceUses))
         return MakeUnexpected(Failure());
-
-    const b8 prepareWritesHalf = (s_ShaderCausticResolvePassCount % 2u) == 0u;
-    GpuGraphResourceId oddWaveletSource = inputs.stageTargets.causticHistory;
-    GpuGraphResourceId oddWaveletDest = inputs.stageTargets.causticResolveHalf;
-    if(prepareWritesHalf){
-        oddWaveletSource = inputs.stageTargets.causticResolveHalf;
-        oddWaveletDest = inputs.stageTargets.causticHistory;
-    }
-    const Array<GpuTaskResourceUse, 3u> resolvePrepareResourceUses(
-        ReadTextureUse(inputs.stageTargets.causticAccumulator, s_CausticAccumulatorSubresources, ResourceStates::ShaderResource),
-        ReadTextureUse(inputs.stageTargets.causticResolveGeometry, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        WriteTextureUse(oddWaveletSource, s_FramebufferSubresources, ResourceStates::UnorderedAccess)
-    );
-    const Array<GpuTaskResourceUse, 3u> resolveOddWaveletResourceUses(
-        ReadTextureUse(inputs.stageTargets.causticResolveGeometry, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        ReadTextureUse(oddWaveletSource, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        WriteTextureUse(oddWaveletDest, s_FramebufferSubresources, ResourceStates::UnorderedAccess)
-    );
-    const Array<GpuTaskResourceUse, 3u> resolveEvenWaveletResourceUses(
-        ReadTextureUse(inputs.stageTargets.causticResolveGeometry, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        ReadTextureUse(oddWaveletDest, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        WriteTextureUse(oddWaveletSource, s_FramebufferSubresources, ResourceStates::UnorderedAccess)
-    );
-    const Array<GpuTaskResourceUse, 5u> resolveUpsampleResourceUses(
-        ReadTextureUse(inputs.worldPosition, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        ReadTextureUse(inputs.depth, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        ReadTextureUse(inputs.stageTargets.causticResolveHalf, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        ReadTextureUse(inputs.stageTargets.causticResolveGeometry, s_FramebufferSubresources, ResourceStates::ShaderResource),
-        WriteTextureUse(inputs.causticIrradiance, s_FramebufferSubresources, ResourceStates::UnorderedAccess)
-    );
 
     GpuTaskSchedulingHint geometryScheduling = inputs.baseScheduling;
     geometryScheduling.mergeWithPrevious = true;
@@ -483,14 +420,6 @@ Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareG
     CausticsResolveChainInputs resolveChainInputs(inputs.targets, inputs.producerDispatched, inputs.timingTicket, inputs.resolveTiming);
     resolveChainInputs.geometryTask = causticGeometryTaskResult.value();
     resolveChainInputs.baseScheduling = geometryScheduling;
-    resolveChainInputs.prepare = Span<GpuTaskResourceUse>(resolvePrepareResourceUses);
-    for(usize index = 0u; index < s_ShaderCausticResolvePassCount; ++index){
-        if(index % 2u == 0u)
-            resolveChainInputs.wavelets[index] = Span<GpuTaskResourceUse>(resolveOddWaveletResourceUses);
-        else
-            resolveChainInputs.wavelets[index] = Span<GpuTaskResourceUse>(resolveEvenWaveletResourceUses);
-    }
-    resolveChainInputs.upsample = Span<GpuTaskResourceUse>(resolveUpsampleResourceUses);
     resolveChainInputs.stateSources = inputs.resolveStateSources;
 
     Expected<CausticsResolveChainResult> resolveChainResult = MakeUnexpected(Failure());
@@ -521,49 +450,28 @@ Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(in Cau
         return MakeUnexpected(Failure());
 
     const CausticResolveActivitySnapshot activity = this.m_raytracingSystem.causticResolveActivitySnapshot(inputs.targets);
-    Array<GpuGraphResourceId, s_CausticResolveActivityBufferCount> activityResources;
     if(activity.valid()){
-        for(u32 index = 0u; index < activityResources.size(); ++index){
+        for(u32 index = 0u; index < s_CausticResolveActivityBufferCount; ++index){
             GpuGraphResourceDesc desc = BufferResourceDesc(CausticResolveActivityBufferName(index), "caustic resolve activity");
             desc.setInitialState(ResourceStates::Common).setExternalFinalState(ResourceStates::Common);
             const auto activityResourceResult = this.m_graph.importBuffer(activity.buffers[index], desc);
             if(!activityResourceResult.has_value())
                 return MakeUnexpected(Failure());
-            activityResources[index] = activityResourceResult.value();
         }
     }
 
-    Array<GpuTaskResourceUse, s_CausticStageUseCapacity> activityUses;
     GpuTaskSchedulingHint stageScheduling = inputs.baseScheduling;
     stageScheduling.mergeWithPrevious = true;
     GpuTaskId previousTask = inputs.geometryTask;
     const usize lastStage = s_ShaderCausticResolvePassCount + 1u;
     for(usize stageIndex = 0u; stageIndex <= lastStage; ++stageIndex){
         CausticsResolveStageNaming name = naming.prepare;
-        Span<GpuTaskResourceUse> stageUses = inputs.prepare;
-        if(stageIndex == lastStage){
+        if(stageIndex == lastStage)
             name = naming.upsample;
-            stageUses = inputs.upsample;
-        }
-        else if(stageIndex > 0u){
+        else if(stageIndex > 0u)
             name = naming.wavelets[stageIndex - 1u];
-            stageUses = inputs.wavelets[stageIndex - 1u];
-        }
         GpuTaskDesc stageDesc;
-        stageDesc.setIdentity(name.identity).setMarkerLabel(name.label).setScheduling(stageScheduling).setDependency(previousTask).setResourceUses(stageUses);
-        if(activity.valid()){
-            if(stageUses.size() > s_CausticMaxStageResourceUses)
-                return MakeUnexpected(Failure());
-            usize activityUseCount = 0u;
-            for(in GpuTaskResourceUse use : stageUses)
-                activityUses[activityUseCount++] = use;
-            const CausticResolveStageActivityPlan plan = ResolveCausticStageActivityPlan(stageIndex, s_ShaderCausticResolvePassCount, s_CausticResolveActivityBufferCount);
-            if(plan.readsPreviousStage)
-                activityUses[activityUseCount++] = ReadUse(activityResources[plan.readBufferIndex], ResourceStates::ShaderResource);
-            if(plan.writesCurrentStage)
-                activityUses[activityUseCount++] = WriteUse(activityResources[plan.writeBufferIndex], ResourceStates::UnorderedAccess);
-            stageDesc.setResourceUses(Span<GpuTaskResourceUse>(activityUses).first(activityUseCount));
-        }
+        stageDesc.setIdentity(name.identity).setMarkerLabel(name.label).setScheduling(stageScheduling).setDependency(previousTask);
         if(stageIndex <= 1u)
             stageDesc.setExternalStateSources(inputs.stateSources);
         Expected<GpuTaskId> stageTask = MakeUnexpected(Failure());

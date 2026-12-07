@@ -96,6 +96,8 @@ extern const usize s_GpuDescriptorHandleByteSize;
 extern const u32 s_Invalid;
 [cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::GpuDescriptorHandle::s_SlotMask")]
 extern const u32 s_SlotMask;
+[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::s_DefaultBindlessHeapAbi")]
+extern const GpuDescriptorHeapAbi s_DefaultBindlessHeapAbi;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

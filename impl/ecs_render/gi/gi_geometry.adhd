@@ -1,0 +1,175 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "gi_trace_common.adhd"
+#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
+#include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
+#if NWB_GI_CSG_ENABLED
+#include "impl/ecs_render/csg/ray_collect.adhd"
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbGiGeometryHit{
+    public b8 hit = false;
+    public u32 instance = 0u;
+    public u32 primitive = 0u;
+    public u32 cutter = 0u;
+    public u32 failure = 0u;
+    public f32 distance = 0.0f;
+    public f32x2u barycentrics = f32x2u(0.0f);
+    public f32x3u normal = f32x3u(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbGiGeometryHit NwbGiEmptyGeometryHit(in f32 maximum){
+    NwbGiGeometryHit hit;
+    hit.distance = maximum;
+    return hit;
+}
+
+VectorSingle NwbGiTransformNormal(in f32x3x4u worldToObject, in VectorSingle objectNormal){
+    return NwbTransformNormalTransposeRows(VectorSingle(worldToObject[0]), VectorSingle(worldToObject[1]), VectorSingle(worldToObject[2]), objectNormal);
+}
+
+#if NWB_GI_CSG_ENABLED
+void NwbGiReportGeometryFailure(mut GpuBuffer<u32> counterBuffer, in u32 failure){
+    counterBuffer.atomicOr(s_ShaderSurfelCounterTraceGeometryFailure, failure);
+}
+
+NwbGiGeometryHit NwbGiCsgGeometryHit(
+    in u32 contextSlot,
+    in u32 materialSlot,
+    mut GpuBuffer<u32> counterBuffer,
+    in u32 instanceIndex,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum
+){
+    const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
+    NwbGiGeometryHit geometry = NwbGiEmptyGeometryHit(maximum);
+    if(boundary.failure != 0u){
+        NwbGiReportGeometryFailure(counterBuffer, boundary.failure);
+        geometry.hit = true;
+        geometry.failure = boundary.failure;
+        geometry.distance = minimum;
+        return geometry;
+    }
+    if(!boundary.hit)
+        return geometry;
+    geometry.hit = true;
+    geometry.instance = instanceIndex;
+    geometry.primitive = boundary.primitive;
+    geometry.cutter = boundary.cutter;
+    geometry.distance = boundary.distance;
+    geometry.barycentrics = boundary.barycentrics;
+    if(boundary.cutter != s_ShaderCsgRayInvalidIndex){
+        VectorSingle csgNormal = VectorSingle(0.0f);
+        if(!NwbCsgRayBoundaryNormal(contextSlot, boundary, VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * boundary.distance, csgNormal)){
+            NwbGiReportGeometryFailure(counterBuffer, s_ShaderCsgRayFailureTopology);
+            geometry.failure = s_ShaderCsgRayFailureTopology;
+            geometry.distance = minimum;
+        }
+        geometry.normal = csgNormal.xyz;
+    }
+    else{
+        const NwbCsgRayInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
+        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+        geometry.normal = NwbRayTraceTriangleGeometricNormal(material, boundary.primitive, NwbCsgRayWorldToObject(instance)).xyz;
+    }
+    return geometry;
+}
+
+b8 NwbGiCsgOccluded(
+    in u32 contextSlot,
+    in u32 materialSlot,
+    mut GpuBuffer<u32> counterBuffer,
+    in u32 instanceIndex,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum
+){
+    const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
+    if(boundary.failure != 0u){
+        NwbGiReportGeometryFailure(counterBuffer, boundary.failure);
+        return true;
+    }
+    return boundary.hit;
+}
+#endif
+
+NwbGiTraceHit NwbGiReconstructHit(
+    in NwbRayTraceMaterialContextSlots slots,
+    in NwbGiGeometryHit geometry,
+    in u32 materialSlot,
+    in f32x3x4u worldToObject,
+    in VectorSingle origin,
+    in VectorSingle direction
+){
+    NwbGiTraceHit closest;
+    closest.hit = geometry.hit;
+    closest.t = geometry.distance;
+    closest.worldPos = f32x3u(0.0f);
+    closest.normal = f32x3u(0.0f, 0.0f, 1.0f);
+    closest.albedo = f16x3(NWB_GI_SW_TRACE_DEFAULT_ALBEDO);
+    if(!geometry.hit)
+        return closest;
+#if NWB_GI_CSG_ENABLED
+    if(geometry.failure != 0u){
+        closest.albedo = f16x3(0.0h);
+        return closest;
+    }
+#endif
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[geometry.instance];
+    NwbShadowHit surfaceHit;
+    surfaceHit.meshInstanceIndex = material.meshInstanceIndex;
+    surfaceHit.surfaceDispatchId = material.surfaceDispatchId;
+    surfaceHit.shadingModelId = material.shadingModelId;
+    surfaceHit.materialConstantByteOffset = material.materialConstantByteOffset;
+    surfaceHit.worldPosition = (VectorSingle(origin.xyz, 0.0f) + VectorSingle(direction.xyz, 0.0f) * geometry.distance).xyz;
+    surfaceHit.rayDirection = VectorSingle(direction.xyz, 0.0f).xyz;
+#if NWB_GI_CSG_ENABLED
+    if(geometry.primitive == s_ShaderCsgRayInvalidIndex){
+        surfaceHit.uv0 = f32x2u(0.0f);
+        surfaceHit.worldNormal = geometry.normal;
+    }
+    else
+#endif
+    {
+        const u32 triangleBase = geometry.primitive * s_RaytraceTriangleCornerCount;
+        const GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer = NwbHeapRtVertexAttribs(material.attributeSlot);
+        const NwbRayTraceVertexAttrib a0 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase]);
+        const NwbRayTraceVertexAttrib a1 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase + 1u]);
+        const NwbRayTraceVertexAttrib a2 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase + 2u]);
+        const VectorSingle weights = VectorSingle(1.0f - geometry.barycentrics.x - geometry.barycentrics.y, geometry.barycentrics.x, geometry.barycentrics.y, 0.0f);
+        const VectorSingle n0 = VectorSingle(cast<f32>(a0.normal.x), cast<f32>(a0.normal.y), cast<f32>(a0.normal.z), 0.0f);
+        const VectorSingle n1 = VectorSingle(cast<f32>(a1.normal.x), cast<f32>(a1.normal.y), cast<f32>(a1.normal.z), 0.0f);
+        const VectorSingle n2 = VectorSingle(cast<f32>(a2.normal.x), cast<f32>(a2.normal.y), cast<f32>(a2.normal.z), 0.0f);
+        const VectorSingle objectNormal = n0 * weights.x + n1 * weights.y + n2 * weights.z;
+        const VectorSingle uv0 = VectorSingle(a0.uv0.x, a0.uv0.y, 0.0f, 0.0f) * weights.x
+            + VectorSingle(a1.uv0.x, a1.uv0.y, 0.0f, 0.0f) * weights.y
+            + VectorSingle(a2.uv0.x, a2.uv0.y, 0.0f, 0.0f) * weights.z;
+        surfaceHit.uv0 = f32x2u(uv0.x, uv0.y);
+        surfaceHit.worldNormal = NwbSafeNormalize(NwbGiTransformNormal(worldToObject, objectNormal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)).xyz;
+    }
+    const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(surfaceHit, slots.meshInstances, slots.materialTyped, 0u);
+    const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(surfaceHit, materialContext);
+    const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);
+    closest.worldPos = surfaceHit.worldPosition;
+    closest.normal = geometry.normal;
+    closest.albedo = f16x3(surface.albedo.x, surface.albedo.y, surface.albedo.z);
+    return closest;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

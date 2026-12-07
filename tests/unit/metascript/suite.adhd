@@ -82,7 +82,7 @@ const StringView s_SuiteWrongParameterizedBoundSource =
 const StringView s_SuiteDoubleRefAliasSource =
     "interface IFoo {\r\n    void tick();\r\n}\r\ntype FooRef = in IFoo;\r\nvoid BadDoubleRef(in FooRef f) {\r\n    mut FooRef local = f;\r\n}\r\n";
 const StringView s_SuiteEscapingMutLambdaSource =
-    "Func<i32()> BadReturnMutLambda() {\r\n    i32 counter = 0;\r\n    return lambda[mut counter]() -> i32 {\r\n        counter += 1;\r\n        return counter;\r\n    };\r\n}\r\n";
+    "Func<64u, i32()> BadReturnMutLambda() {\r\n    i32 counter = 0;\r\n    return lambda[mut counter]() -> i32 {\r\n        counter += 1;\r\n        return counter;\r\n    };\r\n}\r\n";
 const StringView s_SuiteTopoLayoutAccessSource =
     "#define VER_GE(maj, min) (((maj) * 10 + (min)) >= 21)\r\n#if VER_GE(2, 1)\r\ntype AliasB = AliasA;\r\ntype AliasA = i32;\r\n#else\r\ntype AliasB = i64;\r\n#endif\r\n\r\ninterface IDerivedNode : IBaseNode {\r\n    i32 derivedId()const;\r\n}\r\ninterface IBaseNode {\r\n    i32 baseId()const;\r\n}\r\n\r\nclass ConcreteNode : IDerivedNode {\r\n    private i32 secret = 42;\r\n    public i32 baseId()const override { return this.secret; }\r\n    public i32 derivedId()const override { return this.secret + 1; }\r\n}\r\n\r\nclass GrandOuter {\r\n    public u8 tag = 1;\r\n    public MidOuter mid = MidOuter();\r\n}\r\nclass MidOuter {\r\n    public u8 flag = 2;\r\n    public LeafInner leaf = LeafInner();\r\n}\r\nclass LeafInner {\r\n    public u64 payload = 99;\r\n}\r\n";
 const StringView s_SuiteMutRebindConstSource =
@@ -215,12 +215,6 @@ StringView UnitIncludedAdhdFileView(in CompileResult result, in usize idx){ retu
 usize UnitResolvedIncludedFileCount(in CompileResult result){ return result.unit.resolvedIncludedFiles.size(); }
 
 StringView UnitResolvedIncludedFileView(in CompileResult result, in usize idx){ return StringView(result.unit.resolvedIncludedFiles[idx]); }
-
-CompilerTypeArg MakeTypeArgument(in StringView text){
-    CompilerTypeArg result;
-    result.constantText = text;
-    return result;
-}
 
 b8 CompileNamed(in StringView source, in StringView path, in StringView name, mut HeapStorage arena, mut CompileResult result){
     CompilerOptions options;
@@ -732,28 +726,36 @@ void VerifyAdhdCompiler_SubstitutedConstantTextSurvivesFurtherAllocations(){
         CompileResult result(arena.arena);
         CompilerTypeRef original(arena.arena);
         original.name = "Array";
-        original.templateArgs.push_back(MakeTypeArgument("N + 1"));
-        original.templateArgs.push_back(MakeTypeArgument("N + 222222222222222222222222222222"));
-        original.templateArgs.push_back(MakeTypeArgument("Namespace::N"));
-        original.templateArgs.push_back(MakeTypeArgument("N + Namespace::N + N"));
+        original.templateArgs.push_back(MakeConstantExprTypeArg("N + 1", arena.arena));
+        original.templateArgs.push_back(MakeConstantExprTypeArg("N + 222222222222222222222222222222", arena.arena));
+        original.templateArgs.push_back(MakeConstantExprTypeArg("Namespace::N", arena.arena));
+        original.templateArgs.push_back(MakeConstantExprTypeArg("N + Namespace::N + N", arena.arena));
+        original.templateArgs.push_back(MakeConstantExprTypeArg("N * 2", arena.arena));
         CompilerTypeRef constantType(arena.arena);
         CompilerTemplateParam parameter(arena.arena);
         parameter.name = "N";
         SetConstantType(parameter, constantType);
-        const CompilerTypeArg argument = MakeTypeArgument("7");
+        const CompilerTypeArg argument = MakeConstantExprTypeArg("7", arena.arena);
         const auto substituted = BorrowSubstitutedType(result.symbols, original, parameter, argument);
         ASSERT_TRUE(substituted.has_value());
         CompilerTypeRef copied(arena.arena);
         copied = substituted.value();
         for(usize index = 0u; index < 64u; ++index)
             ASSERT_TRUE(BorrowSubstitutedType(result.symbols, original, parameter, argument).has_value());
-        ASSERT_EQ(substituted.value().templateArgs.size(), 4u);
-        EXPECT_EQ(substituted.value().templateArgs[0u].constantText, "7 + 1");
-        EXPECT_EQ(substituted.value().templateArgs[1u].constantText, "7 + 222222222222222222222222222222");
-        EXPECT_EQ(substituted.value().templateArgs[2u].constantText, "Namespace::N");
-        EXPECT_EQ(substituted.value().templateArgs[3u].constantText, "7 + Namespace::N + 7");
-        EXPECT_EQ(copied.templateArgs[0u].constantText, "7 + 1");
-        EXPECT_EQ(copied.templateArgs[1u].constantText, "7 + 222222222222222222222222222222");
+        ASSERT_EQ(substituted.value().templateArgs.size(), 5u);
+        EXPECT_EQ(MStringAsView(FormatTypeArgConstant(substituted.value().templateArgs[0u], arena.arena)), "7 + 1");
+        EXPECT_EQ(MStringAsView(FormatTypeArgConstant(substituted.value().templateArgs[1u], arena.arena)), "7 + 222222222222222222222222222222");
+        EXPECT_EQ(MStringAsView(FormatTypeArgConstant(substituted.value().templateArgs[2u], arena.arena)), "Namespace::N");
+        EXPECT_EQ(MStringAsView(FormatTypeArgConstant(substituted.value().templateArgs[3u], arena.arena)), "7 + Namespace::N + 7");
+        EXPECT_EQ(MStringAsView(FormatTypeArgConstant(substituted.value().templateArgs[4u], arena.arena)), "7 * 2");
+        EXPECT_EQ(MStringAsView(FormatTypeArgConstant(copied.templateArgs[0u], arena.arena)), "7 + 1");
+        EXPECT_EQ(MStringAsView(FormatTypeArgConstant(copied.templateArgs[1u], arena.arena)), "7 + 222222222222222222222222222222");
+
+        const CompilerTypeArg exprArg = MakeConstantExprTypeArg("M + 1", arena.arena);
+        const auto precSubst = BorrowSubstitutedType(result.symbols, original, parameter, exprArg);
+        ASSERT_TRUE(precSubst.has_value());
+        ASSERT_EQ(precSubst.value().templateArgs.size(), 5u);
+        EXPECT_EQ(MStringAsView(FormatTypeArgConstant(precSubst.value().templateArgs[4u], arena.arena)), "(M + 1) * 2");
     }
 }
 
@@ -1026,8 +1028,12 @@ void VerifyAdhdCompiler_EnforcesArenaAttributeConflictsAndPropagatesMotherArenaA
     EXPECT_NE(moveOnlySlice.find("MoveOnlyChild(MoveOnlyChild&&)noexcept = default;"), usize.max);
 
     ExpectCompileFails(arena, "[arena, serialize]\r\nclass BadArenaSer {\r\n    public u32 x = 0u;\r\n}\r\n", "impl/sim/bad_arena_ser.adhd");
+    CompilerOptions autoRoleOpts;
+    autoRoleOpts.source = "[asset(\"tex\")]\r\nclass TexAsset {\r\n    public u32 w = 0u;\r\n}\r\n[subsystem(\"auto_sub\")]\r\nclass AutoArenaSub {\r\n    public AssetRef<TexAsset> tex;\r\n}\r\n[component(\"auto_comp\")]\r\nclass AutoArenaComp {\r\n    public String tag = \"ok\";\r\n}\r\n";
+    autoRoleOpts.virtualFilePath = "impl/sim/auto_arena_roles.adhd";
+    SetImplSubsystemConfig(autoRoleOpts);
     CompileResult autoRoleRes = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("[asset(\"tex\")]\r\nclass TexAsset {\r\n    public u32 w = 0u;\r\n}\r\n[subsystem(\"auto_sub\")]\r\nclass AutoArenaSub {\r\n    public AssetRef<TexAsset> tex;\r\n}\r\n[component(\"auto_comp\")]\r\nclass AutoArenaComp {\r\n    public String tag = \"ok\";\r\n}\r\n", "impl/sim/auto_arena_roles.adhd", arena.arena, autoRoleRes));
+    ASSERT_TRUE(CompileOptionsResult(autoRoleOpts, arena.arena, autoRoleRes));
     EXPECT_NE(GeneratedHeaderView(autoRoleRes).find("s_ClassArena"), usize.max);
     ExpectCompileFails(arena, "[arena, component_asset(\"retired_comp\")]\r\nclass BadRetiredCompAsset {\r\n    public u32 x = 0u;\r\n}\r\n", "impl/sim/bad_retired_comp_asset.adhd");
 }
@@ -1035,8 +1041,16 @@ void VerifyAdhdCompiler_EnforcesArenaAttributeConflictsAndPropagatesMotherArenaA
 void VerifyAdhdCompiler_ResolvesCoreAndGlobalExportsShadowingAbstractInterfacesMatrixPackingAndHeaderOrder(){
     AdhdTestArena arena = AdhdTestArena();
 
+    CompileResult noPreambleRes = CompileResult(arena.arena);
+    ASSERT_TRUE(Compile(s_SuiteCoreGlobalExportsShadowAndLayoutSource, "impl/sim/core_global_exports.adhd", arena.arena, noPreambleRes));
+    EXPECT_EQ(GeneratedHeaderView(noPreambleRes).find("#include <impl/global.adhd.h>"), usize.max);
+
+    CompilerOptions opts;
+    opts.source = s_SuiteCoreGlobalExportsShadowAndLayoutSource;
+    opts.virtualFilePath = "impl/sim/core_global_exports.adhd";
+    SetImplNamespacePreambles(opts);
     CompileResult res = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile(s_SuiteCoreGlobalExportsShadowAndLayoutSource, "impl/sim/core_global_exports.adhd", arena.arena, res));
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
 
     const StringView hdrView = GeneratedHeaderView(res);
 
@@ -1227,11 +1241,16 @@ void VerifyAdhdCompiler_CompilesExternHeaderAndDeclEdgeCases(){
 
 void VerifyAdhdCompiler_CompilesModularClassEdgeCases(){
     AdhdTestArena arena = AdhdTestArena();
-    ExpectCompileFailsWithMessage(arena, "[modular]\r\nclass BadModular {\r\n    public void step();\r\n}\r\n", "impl/bad_modular.adhd", "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
+    ExpectCompileFailsWithMessage(arena, "[modular]\r\nclass BadModular {\r\n    public void step();\r\n}\r\n", "impl/bad_modular.adhd", "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
     ExpectCompileFails(arena, "class BadTmpl<T> {\r\n    public T item;\r\n    public void act(in T val);\r\n}\r\n", "impl/bad_tmpl_bodyless.adhd");
     ExpectCompileFails(arena, "[subsystem(\"bad\")]\r\nclass BadSub {\r\n    public void act();\r\n}\r\n", "impl/bad_sub.adhd");
+    ExpectCompileFails(arena, "[subsystem(\"marker_sub\")]\r\nclass MarkerSub {\r\n}\r\n", "impl/marker_sub_missing_cfg.adhd");
+    CompilerOptions markerSubOpts;
+    markerSubOpts.source = "[subsystem(\"marker_sub\")]\r\nclass MarkerSub {\r\n}\r\n";
+    markerSubOpts.virtualFilePath = "impl/marker_sub.adhd";
+    SetImplSubsystemConfig(markerSubOpts);
     CompileResult markerSubRes(arena.arena);
-    ASSERT_TRUE(Compile("[subsystem(\"marker_sub\")]\r\nclass MarkerSub {\r\n}\r\n", "impl/marker_sub.adhd", arena.arena, markerSubRes));
+    ASSERT_TRUE(CompileOptionsResult(markerSubOpts, arena.arena, markerSubRes));
     EXPECT_NE(markerSubRes.generatedHeader.find("usize fieldCount()const noexcept override{ return 0u; }"), usize.max);
     ExpectCompileFails(arena, "class BadMethodTmpl {\r\n    public void act<T>(in T val);\r\n}\r\n", "impl/bad_method_tmpl.adhd");
     ExpectCompileFails(arena, "class BadArenaPoly {\r\n    public void act(in Vector<u32> val);\r\n}\r\n", "impl/bad_arena_poly_bodyless.adhd");
@@ -1279,6 +1298,54 @@ void RunModularClassEdgeCases(){
     EXPECT_NE(genericLambdaRes.generatedSource.find("::InplaceFunction<64u, i32(i32)>"), usize.max);
     EXPECT_EQ(genericLambdaRes.generatedSource.find("OutT"), usize.max);
     EXPECT_EQ(genericLambdaRes.generatedSource.find("InT"), usize.max);
+
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void Invoke(in Func<void()> fn){ fn(); }\r\nvoid Bad(in i32 bias){\r\n    Invoke(lambda[in bias]() -> void{});\r\n}\r\n",
+        "impl/func_zero_cap_param.adhd",
+        "capturing lambda cannot bind to 'Func' with 0-byte capture capacity; declare an explicit non-zero 'Func<Bytes, ...>' capacity"
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void Bad(in i32 bias){\r\n    Func<0u, void()> fn = lambda[in bias]() -> void{};\r\n    fn();\r\n}\r\n",
+        "impl/func_zero_cap_var.adhd",
+        "capturing lambda cannot bind to 'Func' with 0-byte capture capacity; declare an explicit non-zero 'Func<Bytes, ...>' capacity"
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "Func<void()> Bad(in i32 bias){\r\n    return lambda[in bias]() -> void{};\r\n}\r\n",
+        "impl/func_zero_cap_ret.adhd",
+        "capturing lambda cannot bind to 'Func' with 0-byte capture capacity; declare an explicit non-zero 'Func<Bytes, ...>' capacity"
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void InvokeZero(in Func<0u, void()> fn){ fn(); }\r\nvoid Bad(in Func<64u, void()> fn){\r\n    InvokeZero(fn);\r\n}\r\n",
+        "impl/func_cap_zero_mismatch.adhd",
+        "capturing 'Func' value cannot bind to 'Func' with 0-byte capture capacity"
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void InvokeSmall(in Func<16u, void()> fn){ fn(); }\r\nvoid Bad(in Func<64u, void()> fn){\r\n    InvokeSmall(fn);\r\n}\r\n",
+        "impl/func_cap_width_mismatch.adhd",
+        "'Func' capture byte capacity mismatch between source and target"
+    );
+
+    const StringView kIsolatedClassAbiSource =
+        "class CallbackHost{\r\n    private Func<void()> m_unrelated;\r\n    public CallbackHost(in Func<void()> unrelated){ this.m_unrelated = unrelated; }\r\n    public void runCustom(in Func<64u, void()> fn){ fn(); }\r\n}\r\nvoid CallHost(in i32 bias){\r\n    CallbackHost host(lambda[]() -> void{});\r\n    host.runCustom(lambda[in bias]() -> void{});\r\n}\r\n";
+    CompileResult isolatedAbiRes(arena.arena);
+    ASSERT_TRUE(Compile(kIsolatedClassAbiSource, "impl/func_isolated_abi.adhd", arena.arena, isolatedAbiRes));
+    EXPECT_NE(isolatedAbiRes.generatedHeader.find("::InplaceFunction<0u, void()> m_unrelated"), usize.max);
+    EXPECT_NE(isolatedAbiRes.generatedHeader.find("CallbackHost(const ::InplaceFunction<0u, void()>& unrelated)"), usize.max);
+    EXPECT_EQ(isolatedAbiRes.generatedHeader.find("::InplaceFunction<64u, void()> m_unrelated"), usize.max);
+    EXPECT_NE(isolatedAbiRes.generatedHeader.find("void runCustom(const ::InplaceFunction<64u, void()>& fn)"), usize.max);
+
+    const StringView kExplicitSizesSource =
+        "i32 RunExplicitSizes(in i32 bias){\r\n    Func<16u, i32(in i32)> smallFn = lambda[in bias](in i32 x) -> i32{ return x + bias; };\r\n    Func<128u, i32(in i32)> largeFn = lambda[in bias](in i32 x) -> i32{ return x + bias; };\r\n    return smallFn(1) + largeFn(2);\r\n}\r\n";
+    CompileResult explicitSizesRes(arena.arena);
+    ASSERT_TRUE(Compile(kExplicitSizesSource, "impl/func_explicit_sizes.adhd", arena.arena, explicitSizesRes));
+    EXPECT_NE(explicitSizesRes.generatedSource.find("::InplaceFunction<16u, i32(i32)>"), usize.max);
+    EXPECT_NE(explicitSizesRes.generatedSource.find("::InplaceFunction<128u, i32(i32)>"), usize.max);
+    EXPECT_EQ(explicitSizesRes.generatedSource.find("::InplaceFunction<64u, i32(i32)>"), usize.max);
 }
 
 void RunExternHeaderAndDeclEdgeCases(){
@@ -1456,18 +1523,22 @@ void RunCoreCppHeaderImportVerification(){
     EXPECT_EQ(taskGraph.value().totalSize, NativeTaskGraphSize());
     EXPECT_EQ(taskGraph.value().totalAlign, 128u);
     EXPECT_TRUE(FindAstDeclaration(unit.classes, "GpuTaskGraphPayloadLifetimeScope").has_value());
-    b8 foundAddTask = false;
+    b8 foundAddPayloadTask = false;
+    b8 foundDependentAddTask = false;
     b8 foundDefaultArgMethod = false;
     for(usize methodIndex = 0u; methodIndex < taskGraph.value().methods.size(); ++methodIndex){
         const auto m = BorrowAstNode(taskGraph.value().methods, methodIndex);
         if(!m.has_value())
             continue;
+        if(m.value().name == "addPayloadTask" && !m.value().templateParams.empty())
+            foundAddPayloadTask = true;
         if(m.value().name == "addTask" && !m.value().templateParams.empty())
-            foundAddTask = true;
+            foundDependentAddTask = true;
         if(m.value().hasDefaultArgs && m.value().minArgCount < m.value().params.size())
             foundDefaultArgMethod = true;
     }
-    EXPECT_TRUE(foundAddTask);
+    EXPECT_TRUE(foundAddPayloadTask);
+    EXPECT_FALSE(foundDependentAddTask);
     EXPECT_TRUE(foundDefaultArgMethod);
 
     const auto runtime = FindAstDeclaration(unit.classes, "GraphicsRuntime");
@@ -1573,13 +1644,13 @@ void RunCoreCppHeaderImportVerification(){
         arena,
         "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(borrow_view)]\nextern class BadFlagsCls;",
         "impl/edge_cases/bad_extern_flags.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
         "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(non_thread_safe)]\nextern class BadNtsCls;",
         "impl/edge_cases/bad_extern_nts_flags.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
@@ -1645,13 +1716,13 @@ void VerifyAdhdCompiler_ProhibitsOrderedAttributeAndAutoPreservesDependentFieldO
         arena,
         "[ordered]\r\nclass BadOrdered {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_ordered.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
         "[layout(8)]\r\nclass BadLayout {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_layout.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
 
     const StringView alignedRecordSource = "[align(16)]\r\nclass AlignedRecord {\r\n    public u8 tag = 0u;\r\n    public u32 value = 0u;\r\n}\r\n";
@@ -1730,7 +1801,7 @@ void VerifyAdhdCompiler_ProhibitsMoveOnlyAttributeAndSupportsMoveOnlyBaseClass()
         arena,
         "[move_only]\r\nclass BadAttr : MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_move_only_attr.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
@@ -1836,6 +1907,113 @@ void VerifyAdhdCompiler_InfersExceptionSpecificationsAutomatically(){
     EXPECT_NE(cpp.find("[](const u32 x)noexcept -> u32{"), usize.max);
 }
 
+void VerifyAdhdCompiler_CapturesLocalMutBorrowByNotNullValueNotStackRef(){
+    AdhdTestArena arena = AdhdTestArena();
+    const StringView mutBorrowCapSource =
+        "class Box{\r\n    public u32 value = 0u;\r\n}\r\nvoid Record(mut Box target){\r\n    mut Box ref = target;\r\n    u32 counter = 0u;\r\n    auto outer = lambda[mut ref, mut counter]() -> void{\r\n        counter += 1u;\r\n        ref.value = counter;\r\n        auto inner = lambda[mut ref]() -> void{\r\n            ref.value += 1u;\r\n        };\r\n        inner();\r\n    };\r\n    outer();\r\n}\r\n";
+    CompileResult capRes = CompileResult(arena.arena);
+    ASSERT_TRUE(Compile(mutBorrowCapSource, "impl/edge_cases/mut_borrow_lambda_capture.adhd", arena.arena, capRes));
+    const StringView cpp = GeneratedSourceView(capRes);
+    EXPECT_NE(cpp.find("[ref, &counter]"), usize.max);
+    EXPECT_NE(cpp.find("[ref]()"), usize.max);
+    EXPECT_EQ(cpp.find("[&ref"), usize.max);
+}
+
+void VerifyAdhdCompiler_ConstTemplateAstPrecedenceSignedAndStructuredNoexcept(){
+    AdhdTestArena arena = AdhdTestArena();
+
+    // 1. Precedence preservation in const-template alias substitution
+    const StringView precSource = "type ScaledBuf<const u32 N> = Array<u32, N * 2>;\r\ntype PlusOneScaled<const u32 M> = ScaledBuf<M + 1>;\r\nclass BufHolder{\r\n    public PlusOneScaled<2u> items = PlusOneScaled<2u>();\r\n}\r\n";
+    CompileResult precRes = CompileResult(arena.arena);
+    ASSERT_TRUE(Compile(precSource, "impl/edge_cases/const_prec.adhd", arena.arena, precRes));
+    ASSERT_EQ(UnitClassCount(precRes), 1u);
+    EXPECT_EQ(UnitClassTotalSize(precRes, 0u), 24u);
+    EXPECT_NE(GeneratedHeaderView(precRes).find("using ScaledBuf = Array<u32, N * 2>;"), usize.max);
+    EXPECT_NE(GeneratedHeaderView(precRes).find("using PlusOneScaled = ScaledBuf<M + 1>;"), usize.max);
+
+    // 2. Negative signed non-type template arguments
+    const StringView signedSource = "class OffsetBox<const i32 Offset>{\r\n    public i32 value = Offset;\r\n}\r\nclass OffsetHolder{\r\n    public OffsetBox<-7> a = OffsetBox<-7>();\r\n    public OffsetBox<-3 + 1> b = OffsetBox<-3 + 1>();\r\n}\r\n";
+    CompileResult signedRes = CompileResult(arena.arena);
+    ASSERT_TRUE(Compile(signedSource, "impl/edge_cases/signed_const_arg.adhd", arena.arena, signedRes));
+    const StringView signedHdr = GeneratedHeaderView(signedRes);
+    EXPECT_NE(signedHdr.find("OffsetBox<-7>"), usize.max);
+    EXPECT_TRUE(signedHdr.find("OffsetBox<-2>") != usize.max || signedHdr.find("OffsetBox<-3 + 1>") != usize.max);
+    EXPECT_EQ(signedHdr.find("18446744073709551609"), usize.max);
+
+    // 3. Slang compound constant expression array extent
+    const StringView slangSource = "const u32 kBase = 2u;\r\n[gpu_pipeline, shader_name(\"custom/compound_array_cs\")]\r\nclass CompoundArrayPipeline{\r\n    [numthreads(1, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuBuffer<f32> outBuf){\r\n        Array<f32, (kBase + 1u) * 2u> scratch;\r\n        scratch[0u] = cast<f32>(tid.x);\r\n        outBuf[0u] = scratch[0u];\r\n    }\r\n}\r\n";
+    CompileResult slangRes = CompileResult(arena.arena);
+    ASSERT_TRUE(Compile(slangSource, "impl/edge_cases/slang_compound_array_cs.adhd", arena.arena, slangRes));
+    EXPECT_NE(StringView(slangRes.generatedSlang).find("float[6u]"), usize.max);
+
+    // 4. Structured noexcept ordering with symbol dependencies and identifier/string collisions
+    const StringView noexceptSource = "void CollideParam<T>(mut T LocalThing, in T src){\r\n    const StringView marker = \"LocalThing\";\r\n    if(!marker.empty())\r\n        LocalThing = src;\r\n}\r\nclass LocalThing{\r\n    public u32 v = 0u;\r\n    public void accept<U>(mut U dst, in U src)const{ dst = src; }\r\n}\r\nconst LocalThing kDefaultThing = LocalThing();\r\nvoid ApplyWithLocal<T>(mut T dst, in T src){\r\n    kDefaultThing.accept(dst, src);\r\n}\r\n";
+    CompileResult noexceptRes = CompileResult(arena.arena);
+    ASSERT_TRUE(Compile(noexceptSource, "impl/edge_cases/structured_noexcept_order.adhd", arena.arena, noexceptRes));
+    const StringView noexceptHdr = GeneratedHeaderView(noexceptRes);
+    const usize collideFnPos = noexceptHdr.find("void CollideParam(");
+    const usize localClassPos = noexceptHdr.find("class LocalThing final{");
+    const usize constThingPos = noexceptHdr.find("inline constexpr LocalThing kDefaultThing");
+    const usize applyFnPos = noexceptHdr.find("void ApplyWithLocal(");
+    ASSERT_NE(collideFnPos, usize.max);
+    ASSERT_NE(localClassPos, usize.max);
+    ASSERT_NE(constThingPos, usize.max);
+    ASSERT_NE(applyFnPos, usize.max);
+    EXPECT_LT(collideFnPos, localClassPos);
+    EXPECT_LT(localClassPos, constThingPos);
+    EXPECT_LT(constThingPos, applyFnPos);
+    EXPECT_NE(noexceptHdr.find("void CollideParam(T& LocalThing, const T& src)noexcept("), usize.max);
+    EXPECT_NE(noexceptHdr.find("void ApplyWithLocal(T& dst, const T& src)noexcept(noexcept(kDefaultThing.accept(dst, src)))"), usize.max);
+}
+
+void VerifyAdhdCompiler_CanonicalLibclangImportAndArenaLikeTraitContract(){
+    AdhdTestArena arena = AdhdTestArena();
+
+    // 1. Canonical container mapping & constant expression capacity evaluation (no suffix-aliasing, no '1' fallback)
+    CompilerCppHeaderImportOptions importOpts;
+    HeapStorageVector<GlobalString> importDefines(arena.arena);
+    ConfigureNativeImport(importOpts, importDefines, arena.arena);
+    HeapStorageVector<CompilerImportedCppHeader> okHeaders(arena.arena);
+    CompilerImportedCppHeader okHdr;
+    okHdr.headerPath = "tests/unit/metascript/extern_trait_fixtures.h";
+    okHdr.isSystemHeader = true;
+    okHdr.span = CompilerSourceSpan(1u, 1u);
+    okHeaders.push_back(okHdr);
+    importOpts.headers = okHeaders;
+
+    CompilerTranslationUnit okUnit(arena.arena);
+    HeapStorageVector<MetascriptParseError> okErrors(arena.arena);
+    ASSERT_TRUE(ImportCompilerHeaders(importOpts, arena.arena, okUnit, okErrors));
+    const GlobalString externAdhd = FormatExternAdhd(okUnit, arena.arena);
+    const StringView externView(externAdhd);
+    EXPECT_NE(externView.find("Array<u32, 10>"), usize.max);
+    EXPECT_NE(externView.find("FixedVector<u32, 8>"), usize.max);
+    EXPECT_EQ(externView.find("Vector<f32>"), usize.max);
+
+    // 2. Non-positive capacity triggers diagnostic failure instead of fabricating '1'
+    HeapStorageVector<CompilerImportedCppHeader> badHeaders(arena.arena);
+    CompilerImportedCppHeader badHdr;
+    badHdr.headerPath = "tests/unit/metascript/cpp_importer_invalid_cap_fixture.h";
+    badHdr.isSystemHeader = true;
+    badHdr.span = CompilerSourceSpan(1u, 1u);
+    badHeaders.push_back(badHdr);
+    importOpts.headers = badHeaders;
+
+    CompilerTranslationUnit badUnit(arena.arena);
+    HeapStorageVector<MetascriptParseError> badErrors(arena.arena);
+    EXPECT_FALSE(ImportCompilerHeaders(importOpts, arena.arena, badUnit, badErrors));
+    ASSERT_FALSE(badErrors.empty());
+    EXPECT_NE(StringView(badErrors[0u].message).find("non-positive compile-time capacity"), usize.max);
+
+    // 3. Explicit ArenaLike concept injects caller arena regardless of template param name; unconstrained FakeArenaT does not
+    const StringView arenaContractSource = "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_name(\"::MyExt::ConstrainedArenaProbe\")]\r\nextern b8 ConstrainedArenaProbe(in u32 x);\r\n[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_name(\"::MyExt::UnconstrainedFakeArenaProbe\")]\r\nextern b8 UnconstrainedFakeArenaProbe(in u32 x);\r\nb8 CallArenaProbes(in u32 x){\r\n    return ConstrainedArenaProbe(x) && UnconstrainedFakeArenaProbe(x);\r\n}\r\n";
+    CompileResult contractRes = CompileResult(arena.arena);
+    ASSERT_TRUE(Compile(arenaContractSource, "impl/edge_cases/arena_like_contract.adhd", arena.arena, contractRes));
+    const StringView contractCpp = GeneratedSourceView(contractRes);
+    EXPECT_NE(contractCpp.find("::MyExt::ConstrainedArenaProbe(__adhd_scratch, x)"), usize.max);
+    EXPECT_NE(contractCpp.find("::MyExt::UnconstrainedFakeArenaProbe(x)"), usize.max);
+}
+
 NWB_ADHD_GTEST(AdhdPreprocessor, DeduplicatesRepeatedIncludes, VerifyAdhdPreprocessor_DeduplicatesRepeatedIncludes)
 
 NWB_ADHD_GTEST(AdhdPreprocessor, ExpandsMacroIncludePath, VerifyAdhdPreprocessor_ExpandsMacroIncludePath)
@@ -1923,6 +2101,12 @@ NWB_ADHD_GTEST(AdhdCompiler, ProhibitsOrderedAttributeAndAutoPreservesDependentF
 NWB_ADHD_GTEST(AdhdCompiler, ProhibitsMoveOnlyAttributeAndSupportsMoveOnlyBaseClass, VerifyAdhdCompiler_ProhibitsMoveOnlyAttributeAndSupportsMoveOnlyBaseClass)
 
 NWB_ADHD_GTEST(AdhdCompiler, InfersExceptionSpecificationsAutomatically, VerifyAdhdCompiler_InfersExceptionSpecificationsAutomatically)
+
+NWB_ADHD_GTEST(AdhdCompiler, CapturesLocalMutBorrowByNotNullValueNotStackRef, VerifyAdhdCompiler_CapturesLocalMutBorrowByNotNullValueNotStackRef)
+
+NWB_ADHD_GTEST(AdhdCompiler, ConstTemplateAstPrecedenceSignedAndStructuredNoexcept, VerifyAdhdCompiler_ConstTemplateAstPrecedenceSignedAndStructuredNoexcept)
+
+NWB_ADHD_GTEST(AdhdCompiler, CanonicalLibclangImportAndArenaLikeTraitContract, VerifyAdhdCompiler_CanonicalLibclangImportAndArenaLikeTraitContract)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

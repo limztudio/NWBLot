@@ -3,3 +3,5 @@ csg_shape asset;
 asset.shape = "engine/csg/capsule";
 asset.module = "engine/csg/built_in";
 asset.eval = "engine/csg/capsule/eval.adhd";
+asset.eval_function = "NwbEvalCsgCapsuleShape";
+asset.interval_function = "NwbCsgCapsuleInterval";

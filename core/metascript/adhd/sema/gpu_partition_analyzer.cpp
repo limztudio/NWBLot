@@ -3,8 +3,10 @@
 
 
 #include "gpu_partition_analyzer.h"
+#include "const_eval.h"
 #include "type_layout_analyzer.h"
 #include "type_utils.h"
+#include "../material_metadata.h"
 
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <global/algorithm.h>
@@ -120,18 +122,6 @@ namespace __hidden_adhd_gpu_partition{
     return KernelSemanticBit::None;
 }
 
-[[nodiscard]] b8 IsGpuHandleIndexExpr(const Expr& expr, const SymbolTable& symbols)noexcept{
-    if(expr.kind != ExprKind::Index || !expr.lhs)
-        return false;
-    const Expr* baseExpr = expr.lhs;
-    if(baseExpr->cachedTypeRef){
-        const TypeRef* unwrapped = symbols.unwrapTypeAlias(baseExpr->cachedTypeRef);
-        const MStringView baseName = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : baseExpr->cachedTypeRef->name);
-        return BuiltinTypeSemantics::IsGpuIndexableHandleKind(BuiltinTypeSemantics::ClassifyGpuHandleType(baseName));
-    }
-    return false;
-}
-
 [[nodiscard]] b8 IsValidTexturePixelElementType(const TypeRef& elemType, const SymbolTable& symbols)noexcept{
     const TypeRef* unwrapped = symbols.unwrapTypeAlias(&elemType);
     const TypeRef& effective = unwrapped ? *unwrapped : elemType;
@@ -152,23 +142,6 @@ namespace __hidden_adhd_gpu_partition{
             && (unalignedInfo->isHalfFloat || isAllowedTexScalar(unalignedInfo->laneScalarType));
     }
     return false;
-}
-
-[[nodiscard]] b8 ParseUnsignedArrayExtent(const MStringView text, usize& outCount)noexcept{
-    if(text.empty())
-        return false;
-    usize acc = 0u;
-    for(const MChar ch : text){
-        if(ch == '\'' || ch == '_')
-            continue;
-        if(ch == 'u' || ch == 'U')
-            break;
-        if(ch < '0' || ch > '9')
-            return false;
-        acc = acc * 10u + static_cast<usize>(ch - '0');
-    }
-    outCount = acc;
-    return outCount > 0u;
 }
 
 namespace DeclKind{
@@ -197,6 +170,327 @@ public:
 
 
 public:
+    [[nodiscard]] CookTimeDeferMode computeCookDeferredDeclarations(
+        const CookTimeDeferMode requestedDeferMode,
+        const b8 allowAutoDefer,
+        const b8 isStandaloneShaderSource
+    ){
+        for(ClassDecl* cls : m_unit.classes){
+            if(!cls)
+                continue;
+            cls->isCookDeferred = false;
+            for(MethodDecl* m : cls->methods){
+                if(m)
+                    m->isCookDeferred = false;
+            }
+        }
+        for(MethodDecl* fn : m_unit.freeFunctions){
+            if(fn)
+                fn->isCookDeferred = false;
+        }
+        for(MethodDecl* ool : m_unit.outOfLineMethods){
+            if(ool)
+                ool->isCookDeferred = false;
+        }
+
+        if(
+            requestedDeferMode == CookTimeDeferMode::StandaloneShaderAll
+            || (requestedDeferMode == CookTimeDeferMode::None && allowAutoDefer && isStandaloneShaderSource && m_unit.skippedGeneratedInclude)
+        ){
+            m_unit.cookTimeDeferMode = CookTimeDeferMode::StandaloneShaderAll;
+            for(ClassDecl* cls : m_unit.classes){
+                if(!cls || cls->isExtern)
+                    continue;
+                cls->isCookDeferred = true;
+                for(MethodDecl* m : cls->methods){
+                    if(m && !m->isExtern)
+                        m->isCookDeferred = true;
+                }
+            }
+            for(MethodDecl* fn : m_unit.freeFunctions){
+                if(fn && !fn->isExtern)
+                    fn->isCookDeferred = true;
+            }
+            for(MethodDecl* ool : m_unit.outOfLineMethods){
+                if(ool && !ool->isExtern)
+                    ool->isCookDeferred = true;
+            }
+            return m_unit.cookTimeDeferMode;
+        }
+
+        if(
+            requestedDeferMode == CookTimeDeferMode::GpuEntrypointsOnly
+            || (requestedDeferMode == CookTimeDeferMode::None && allowAutoDefer && !isStandaloneShaderSource && m_unit.mainFileSkippedGeneratedInclude)
+        ){
+            m_unit.cookTimeDeferMode = CookTimeDeferMode::GpuEntrypointsOnly;
+            for(ClassDecl* cls : m_unit.classes){
+                if(!cls || cls->isImported || cls->isExtern || !cls->isGpuPipeline)
+                    continue;
+                cls->isCookDeferred = true;
+                for(MethodDecl* m : cls->methods){
+                    if(m && !m->isExtern)
+                        m->isCookDeferred = true;
+                }
+            }
+            for(MethodDecl* fn : m_unit.freeFunctions){
+                if(!fn || fn->isImported || fn->isExtern)
+                    continue;
+                if(fn->isGpuKernel || SymbolTable::IsShaderEntrypoint(*fn))
+                    fn->isCookDeferred = true;
+            }
+            return m_unit.cookTimeDeferMode;
+        }
+
+        if(
+            requestedDeferMode == CookTimeDeferMode::None
+            && allowAutoDefer
+            && !isStandaloneShaderSource
+            && m_unit.skippedGeneratedInclude
+            && !m_unit.skippedGeneratedIncludeFiles.empty()
+        ){
+            MStringMap<u8> directSkippedFiles(m_arena);
+            for(const MString& file : m_unit.skippedGeneratedIncludeFiles){
+                if(!file.empty())
+                    directSkippedFiles.emplace(file, 1u);
+            }
+            const auto isFromDirectSkippedFile = [&](const MStringView srcFile)noexcept -> b8{
+                return !srcFile.empty() && directSkippedFiles.find(srcFile) != directSkippedFiles.end();
+            };
+
+            HashSet<const void*, MetaArena> tainted(m_arena);
+            for(const EnumDecl* e : m_unit.enums){
+                if(e && e->isImported && !e->isExtern && isFromDirectSkippedFile(e->importedSourceFile))
+                    tainted.insert(e);
+            }
+            for(const TypeAliasDecl* a : m_unit.typeAliases){
+                if(a && a->isImported && !a->isExtern && isFromDirectSkippedFile(a->importedSourceFile))
+                    tainted.insert(a);
+            }
+            for(const Stmt* gc : m_unit.globalConstants){
+                if(gc && gc->isImported && !gc->isExtern && isFromDirectSkippedFile(gc->importedSourceFile))
+                    tainted.insert(gc);
+            }
+            for(const InterfaceDecl* iface : m_unit.interfaces){
+                if(iface && iface->isImported && !iface->isExtern && isFromDirectSkippedFile(iface->importedSourceFile))
+                    tainted.insert(iface);
+            }
+            for(const ShaderGlobalDecl* sg : m_unit.shaderGlobals){
+                if(sg && sg->isImported && isFromDirectSkippedFile(sg->importedSourceFile))
+                    tainted.insert(sg);
+            }
+            for(const ClassDecl* cls : m_unit.classes){
+                if(!cls || !cls->isImported || cls->isExtern)
+                    continue;
+                const b8 clsSkipped = isFromDirectSkippedFile(cls->importedSourceFile);
+                if(clsSkipped)
+                    tainted.insert(cls);
+                for(const MethodDecl* m : cls->methods){
+                    if(m && !m->isExtern && (clsSkipped || (m->isImported && isFromDirectSkippedFile(m->importedSourceFile))))
+                        tainted.insert(m);
+                }
+            }
+            for(const MethodDecl* fn : m_unit.freeFunctions){
+                if(fn && fn->isImported && !fn->isExtern && isFromDirectSkippedFile(fn->importedSourceFile))
+                    tainted.insert(fn);
+            }
+
+            b8 changed = true;
+            while(changed){
+                changed = false;
+                b8 hit = false;
+                auto visitCheck = [&](const void* const ptr, const DeclKind::Enum kind){
+                    if(!ptr || hit)
+                        return;
+                    if(kind == DeclKind::Class && static_cast<const ClassDecl*>(ptr)->isGpuPipeline)
+                        return;
+                    if(tainted.find(ptr) != tainted.end())
+                        hit = true;
+                };
+                const auto checkConstIdent = [&](const MStringView name){
+                    if(name.empty() || hit)
+                        return;
+                    if(const Stmt* gc = m_symbols.findGlobalConstant(name))
+                        visitCheck(gc, DeclKind::GlobalConst);
+                };
+                const auto checkCallableAttrConsts = [&](const MethodDecl& m){
+                    if(m.hasNumThreads){
+                        for(const MStringView dimText : m.numThreads)
+                            checkConstIdent(dimText);
+                    }
+                    for(const ParamDecl& p : m.params){
+                        if(p.hasVkLocation)
+                            checkConstIdent(p.vkLocationText);
+                    }
+                };
+
+                for(const TypeAliasDecl* a : m_unit.typeAliases){
+                    if(!a || a->isExtern || tainted.find(a) != tainted.end())
+                        continue;
+                    hit = false;
+                    visitTemplateParams(a->templateParams, visitCheck);
+                    if(a->aliasedType)
+                        visitTypeRef(*a->aliasedType, visitCheck);
+                    if(hit){
+                        tainted.insert(a);
+                        changed = true;
+                    }
+                }
+                for(const Stmt* gc : m_unit.globalConstants){
+                    if(!gc || gc->isExtern || tainted.find(gc) != tainted.end())
+                        continue;
+                    hit = false;
+                    visitStmt(*gc, true, visitCheck);
+                    if(hit){
+                        tainted.insert(gc);
+                        changed = true;
+                    }
+                }
+                for(const ShaderGlobalDecl* sg : m_unit.shaderGlobals){
+                    if(!sg || tainted.find(sg) != tainted.end())
+                        continue;
+                    hit = false;
+                    if(sg->kind == ShaderGlobalKind::Binding){
+                        checkConstIdent(sg->bindingText);
+                        checkConstIdent(sg->setText);
+                    }
+                    if(sg->type)
+                        visitTypeRef(*sg->type, visitCheck);
+                    if(hit){
+                        tainted.insert(sg);
+                        changed = true;
+                    }
+                }
+                for(const InterfaceDecl* iface : m_unit.interfaces){
+                    if(!iface || iface->isExtern || tainted.find(iface) != tainted.end())
+                        continue;
+                    hit = false;
+                    visitTemplateParams(iface->templateParams, visitCheck);
+                    for(const TypeRef* base : iface->baseInterfaces){
+                        if(base)
+                            visitTypeRef(*base, visitCheck);
+                    }
+                    for(const MethodDecl* m : iface->methods){
+                        if(m){
+                            checkCallableAttrConsts(*m);
+                            visitCallableSignature(*m, visitCheck);
+                        }
+                    }
+                    if(hit){
+                        tainted.insert(iface);
+                        changed = true;
+                    }
+                }
+                for(const ClassDecl* cls : m_unit.classes){
+                    if(!cls || cls->isExtern)
+                        continue;
+                    if(!cls->isGpuPipeline && tainted.find(cls) == tainted.end()){
+                        hit = false;
+                        if(cls->concreteBase)
+                            visitCheck(cls->concreteBase, DeclKind::Class);
+                        visitTemplateParams(cls->templateParams, visitCheck);
+                        for(const TypeRef* iface : cls->implementedInterfaces){
+                            if(iface)
+                                visitTypeRef(*iface, visitCheck);
+                        }
+                        for(const FieldDecl* field : cls->fields){
+                            if(!field || field->isStatic)
+                                continue;
+                            if(field->hasVkLocation)
+                                checkConstIdent(field->vkLocationText);
+                            if(field->type)
+                                visitTypeRef(*field->type, visitCheck);
+                            if(field->defaultExpr)
+                                visitExpr(*field->defaultExpr, true, visitCheck, cls, nullptr);
+                            for(const Expr* arg : field->ctorArgs){
+                                if(arg)
+                                    visitExpr(*arg, true, visitCheck, cls, nullptr);
+                            }
+                        }
+                        if(hit){
+                            tainted.insert(cls);
+                            changed = true;
+                        }
+                    }
+                    for(const MethodDecl* m : cls->methods){
+                        if(!m || m->isExtern || tainted.find(m) != tainted.end())
+                            continue;
+                        hit = false;
+                        checkCallableAttrConsts(*m);
+                        visitCallableSignature(*m, visitCheck);
+                        if(m->hasBody){
+                            for(const Stmt* s : m->body){
+                                if(s){
+                                    visitStmt(*s, true, visitCheck, cls, m);
+                                    markClassThisCallsInStmt(*cls, *s, true, visitCheck);
+                                }
+                            }
+                        }
+                        if(hit){
+                            tainted.insert(m);
+                            if(cls->isGpuPipeline)
+                                tainted.insert(cls);
+                            changed = true;
+                        }
+                    }
+                }
+                for(const MethodDecl* fn : m_unit.freeFunctions){
+                    if(!fn || fn->isExtern || tainted.find(fn) != tainted.end())
+                        continue;
+                    hit = false;
+                    checkCallableAttrConsts(*fn);
+                    visitCallableSignature(*fn, visitCheck);
+                    if(fn->hasBody){
+                        for(const Stmt* s : fn->body){
+                            if(s)
+                                visitStmt(*s, true, visitCheck, nullptr, fn);
+                        }
+                    }
+                    if(hit){
+                        tainted.insert(fn);
+                        changed = true;
+                    }
+                }
+            }
+
+            b8 anyDeferred = false;
+            for(ClassDecl* cls : m_unit.classes){
+                if(!cls || cls->isImported || cls->isExtern || !cls->isGpuPipeline)
+                    continue;
+                b8 deferPipe = (tainted.find(cls) != tainted.end());
+                if(!deferPipe){
+                    for(const MethodDecl* m : cls->methods){
+                        if(m && tainted.find(m) != tainted.end()){
+                            deferPipe = true;
+                            break;
+                        }
+                    }
+                }
+                if(deferPipe){
+                    cls->isCookDeferred = true;
+                    for(MethodDecl* m : cls->methods){
+                        if(m && !m->isExtern)
+                            m->isCookDeferred = true;
+                    }
+                    anyDeferred = true;
+                }
+            }
+            for(MethodDecl* fn : m_unit.freeFunctions){
+                if(!fn || fn->isImported || fn->isExtern)
+                    continue;
+                if((fn->isGpuKernel || SymbolTable::IsShaderEntrypoint(*fn)) && tainted.find(fn) != tainted.end()){
+                    fn->isCookDeferred = true;
+                    anyDeferred = true;
+                }
+            }
+
+            m_unit.cookTimeDeferMode = anyDeferred ? CookTimeDeferMode::GpuEntrypointsOnly : CookTimeDeferMode::None;
+            return m_unit.cookTimeDeferMode;
+        }
+
+        m_unit.cookTimeDeferMode = CookTimeDeferMode::None;
+        return m_unit.cookTimeDeferMode;
+    }
+
     void run(){
         resetFlags();
 
@@ -335,10 +629,8 @@ private:
         for(const TypeArg& targ : typeRef.templateArgs){
             if(targ.type)
                 visitTypeRef(*targ.type, visitDecl, depth + 1u);
-            else if(!targ.constantText.empty()){
-                if(Stmt* gc = m_symbols.findGlobalConstant(targ.constantText))
-                    visitDecl(gc, DeclKind::GlobalConst);
-            }
+            else if(targ.constantExpr)
+                visitExpr(*targ.constantExpr, false, visitDecl);
         }
     }
 
@@ -366,7 +658,13 @@ private:
     }
 
     template<typename Action>
-    void visitExpr(const Expr& expr, const b8 skipCpuDispatchTarget, Action&& visitDecl)const{
+    void visitExpr(
+        const Expr& expr,
+        const b8 skipCpuDispatchTarget,
+        Action&& visitDecl,
+        const ClassDecl* const enclosingClass = nullptr,
+        const MethodDecl* const enclosingFn = nullptr
+    )const{
         if(expr.targetType)
             visitTypeRef(*expr.targetType, visitDecl);
         if(expr.cachedTypeRef)
@@ -391,9 +689,10 @@ private:
         case ExprKind::ScopeAccess:{
             if(!expr.scopeChain.empty()){
                 const MStringView head = expr.scopeChain[0];
-                if(EnumDecl* e = m_symbols.findEnum(head))
+                const MStringView resolvedHead = m_symbols.resolveBaseTypeName(head);
+                if(EnumDecl* e = m_symbols.findEnum(head) ? m_symbols.findEnum(head) : m_symbols.findEnum(resolvedHead))
                     visitDecl(e, DeclKind::EnumType);
-                else if(ClassDecl* c = m_symbols.findClass(head)){
+                else if(ClassDecl* c = m_symbols.findClass(head) ? m_symbols.findClass(head) : m_symbols.findClass(resolvedHead)){
                     visitDecl(c, DeclKind::Class);
                     if(expr.scopeChain.size() >= 2u){
                         for(MethodDecl* m : c->methods){
@@ -414,12 +713,37 @@ private:
                     if(i == targetArgIdx)
                         continue;
                     if(expr.arguments[i])
-                        visitExpr(*expr.arguments[i], skipCpuDispatchTarget, visitDecl);
+                        visitExpr(*expr.arguments[i], skipCpuDispatchTarget, visitDecl, enclosingClass, enclosingFn);
                 }
                 return;
             }
+            if(expr.isGpuLoadMaterial() && expr.resolvedMaterialInterface){
+                visitDecl(expr.resolvedMaterialInterface, DeclKind::Class);
+                MVector<ParseError> unusedErrors(m_arena);
+                ExtractedMaterialInterface extracted(m_arena);
+                if(MaterialMetadataExtractor::ExtractInterface(*expr.resolvedMaterialInterface, m_symbols, m_arena, extracted, unusedErrors)){
+                    MaterialMetadataExtractor::ResolvedMaterialBindings bindings;
+                    (void)MaterialMetadataExtractor::ResolveMaterialBindings(m_symbols, bindings);
+                    for(const ExtractedMaterialBlock& blk : extracted.blocks){
+                        if(blk.blockClassDecl)
+                            visitDecl(blk.blockClassDecl, DeclKind::Class);
+                        for(const ExtractedMaterialField& field : blk.fields){
+                            if(MethodDecl* loadFn = MaterialMetadataExtractor::FindMaterialFieldLoader(m_symbols, bindings, blk.blockClass, field.fieldType))
+                                visitDecl(loadFn, DeclKind::Method);
+                        }
+                    }
+                    if(bindings.contextClass)
+                        visitDecl(bindings.contextClass, DeclKind::Class);
+                    if(extracted.hasMutableBlocks){
+                        if(bindings.instanceClass)
+                            visitDecl(bindings.instanceClass, DeclKind::Class);
+                        if(expr.arguments.size() == 1u && bindings.instanceLoader)
+                            visitDecl(bindings.instanceLoader, DeclKind::Method);
+                    }
+                }
+            }
             if(expr.resolvedCallee)
-                visitDecl(const_cast<MethodDecl*>(expr.resolvedCallee), DeclKind::Method);
+                visitDecl(expr.resolvedCallee, DeclKind::Method);
             if(expr.lhs){
                 if(expr.lhs->kind == ExprKind::Identifier){
                     if(!expr.isBuiltinCall){
@@ -445,9 +769,15 @@ private:
                 }
                 else if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
                     const Expr& recv = *expr.lhs->lhs;
+                    MStringView recvBase;
                     if(recv.cachedTypeRef){
                         const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(recv.cachedTypeRef);
-                        const MStringView recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : recv.cachedTypeRef->name);
+                        recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : recv.cachedTypeRef->name);
+                    }
+                    else if(enclosingClass || enclosingFn){
+                        recvBase = resolveExprBaseTypeNameForShaderCheck(recv, enclosingClass, enclosingFn);
+                    }
+                    if(!recvBase.empty()){
                         if(ClassDecl* recvCls = m_symbols.findClass(recvBase)){
                             for(MethodDecl* m : recvCls->methods){
                                 if(m && !m->isConstructor && !m->isDestructor && m->name == expr.lhs->text && m->acceptsArgCount(expr.arguments.size()))
@@ -474,7 +804,7 @@ private:
                 visitTypeRef(*expr.lambdaReturnType, visitDecl);
             for(const Stmt* s : expr.lambdaBody){
                 if(s)
-                    visitStmt(*s, skipCpuDispatchTarget, visitDecl);
+                    visitStmt(*s, skipCpuDispatchTarget, visitDecl, enclosingClass, enclosingFn);
             }
             break;
         }
@@ -483,17 +813,23 @@ private:
         }
 
         if(expr.lhs)
-            visitExpr(*expr.lhs, skipCpuDispatchTarget, visitDecl);
+            visitExpr(*expr.lhs, skipCpuDispatchTarget, visitDecl, enclosingClass, enclosingFn);
         if(expr.rhs)
-            visitExpr(*expr.rhs, skipCpuDispatchTarget, visitDecl);
+            visitExpr(*expr.rhs, skipCpuDispatchTarget, visitDecl, enclosingClass, enclosingFn);
         for(const Expr* arg : expr.arguments){
             if(arg)
-                visitExpr(*arg, skipCpuDispatchTarget, visitDecl);
+                visitExpr(*arg, skipCpuDispatchTarget, visitDecl, enclosingClass, enclosingFn);
         }
     }
 
     template<typename Action>
-    void visitStmt(const Stmt& stmt, const b8 skipGpuForBody, Action&& visitDecl)const{
+    void visitStmt(
+        const Stmt& stmt,
+        const b8 skipGpuForBody,
+        Action&& visitDecl,
+        const ClassDecl* const enclosingClass = nullptr,
+        const MethodDecl* const enclosingFn = nullptr
+    )const{
         if(!stmt.loopUnrollCount.empty()){
             if(Stmt* gc = m_symbols.findGlobalConstant(stmt.loopUnrollCount))
                 visitDecl(gc, DeclKind::GlobalConst);
@@ -504,56 +840,56 @@ private:
             visitTypeRef(*stmt.inferredAutoType, visitDecl);
         if(stmt.kind == StmtKind::GpuFor){
             if(stmt.gpuCommandExpr)
-                visitExpr(*stmt.gpuCommandExpr, skipGpuForBody, visitDecl);
+                visitExpr(*stmt.gpuCommandExpr, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
             if(stmt.gpuCpuThresholdExpr)
-                visitExpr(*stmt.gpuCpuThresholdExpr, skipGpuForBody, visitDecl);
+                visitExpr(*stmt.gpuCpuThresholdExpr, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
             const u8 dim = stmt.effectiveGpuForDim();
             for(u8 axis = 0u; axis < dim; ++axis){
                 if(const Expr* start = stmt.gpuForStarts[axis])
-                    visitExpr(*start, skipGpuForBody, visitDecl);
+                    visitExpr(*start, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
                 if(const Expr* step = stmt.gpuForSteps[axis])
-                    visitExpr(*step, skipGpuForBody, visitDecl);
+                    visitExpr(*step, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
                 if(const Expr* cnt = stmt.gpuForCounts[axis])
-                    visitExpr(*cnt, skipGpuForBody, visitDecl);
+                    visitExpr(*cnt, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
             }
             for(const Expr* arg : stmt.arguments){
                 if(arg)
-                    visitExpr(*arg, skipGpuForBody, visitDecl);
+                    visitExpr(*arg, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
             }
             if(!skipGpuForBody){
                 for(const Stmt* child : stmt.statements){
                     if(child)
-                        visitStmt(*child, skipGpuForBody, visitDecl);
+                        visitStmt(*child, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
                 }
             }
             return;
         }
         if(stmt.initStmt)
-            visitStmt(*stmt.initStmt, skipGpuForBody, visitDecl);
+            visitStmt(*stmt.initStmt, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
         if(stmt.condition)
-            visitExpr(*stmt.condition, skipGpuForBody, visitDecl);
+            visitExpr(*stmt.condition, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
         if(stmt.stepExpr)
-            visitExpr(*stmt.stepExpr, skipGpuForBody, visitDecl);
+            visitExpr(*stmt.stepExpr, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
         if(stmt.expr)
-            visitExpr(*stmt.expr, skipGpuForBody, visitDecl);
+            visitExpr(*stmt.expr, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
         for(const Expr* arg : stmt.arguments){
             if(arg)
-                visitExpr(*arg, skipGpuForBody, visitDecl);
+                visitExpr(*arg, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
         }
         for(const Stmt* child : stmt.statements){
             if(child)
-                visitStmt(*child, skipGpuForBody, visitDecl);
+                visitStmt(*child, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
         }
         for(const Stmt* child : stmt.elseStatements){
             if(child)
-                visitStmt(*child, skipGpuForBody, visitDecl);
+                visitStmt(*child, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
         }
         for(const SwitchCase& sc : stmt.switchCases){
             if(sc.matchExpr)
-                visitExpr(*sc.matchExpr, skipGpuForBody, visitDecl);
+                visitExpr(*sc.matchExpr, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
             for(const Stmt* child : sc.statements){
                 if(child)
-                    visitStmt(*child, skipGpuForBody, visitDecl);
+                    visitStmt(*child, skipGpuForBody, visitDecl, enclosingClass, enclosingFn);
             }
         }
     }
@@ -621,7 +957,7 @@ private:
         }
     }
 
-    void markClassThisCallsInExpr(ClassDecl& ownerCls, const Expr& expr, const b8 skipCpuDispatchTarget, const auto& visitDecl){
+    void markClassThisCallsInExpr(const ClassDecl& ownerCls, const Expr& expr, const b8 skipCpuDispatchTarget, const auto& visitDecl)const{
         if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::ThisMember){
             for(MethodDecl* m : ownerCls.methods){
                 if(m && !m->isConstructor && !m->isDestructor && m->name == expr.lhs->text && m->acceptsArgCount(expr.arguments.size()))
@@ -642,7 +978,7 @@ private:
         }
     }
 
-    void markClassThisCallsInStmt(ClassDecl& ownerCls, const Stmt& stmt, const b8 skipGpuForBody, const auto& visitDecl){
+    void markClassThisCallsInStmt(const ClassDecl& ownerCls, const Stmt& stmt, const b8 skipGpuForBody, const auto& visitDecl)const{
         if(stmt.kind == StmtKind::GpuFor){
             if(stmt.gpuCommandExpr)
                 markClassThisCallsInExpr(ownerCls, *stmt.gpuCommandExpr, skipGpuForBody, visitDecl);
@@ -681,6 +1017,10 @@ private:
     }
 
     void computeGpuReachability(){
+        for(Stmt* gc : m_unit.globalConstants){
+            if(gc && !gc->isImported && gc->hasVkConstantId)
+                gc->isGpuReachable = true;
+        }
         for(ShaderGlobalDecl* sg : m_unit.shaderGlobals){
             if(sg && !sg->isImported)
                 sg->isGpuReachable = true;
@@ -862,13 +1202,199 @@ private:
         return false;
     }
 
-    [[nodiscard]] b8 exprDirectlyShaderOnly(const Expr& expr)const noexcept{
-        if(expr.kind == ExprKind::Identifier && expr.isBuiltinConstant){
+    [[nodiscard]] MStringView resolveBaseTypeNameFromTypeRef(const TypeRef* const typeRef)const noexcept{
+        if(!typeRef)
+            return {};
+        const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(typeRef);
+        return m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : typeRef->name);
+    }
+
+    [[nodiscard]] const Stmt* findLocalVarDeclStmtInStmts(
+        const Span<const Stmt* const> stmts,
+        const MStringView targetName
+    )const noexcept{
+        for(const Stmt* s : stmts){
+            if(!s)
+                continue;
+            if(s->kind == StmtKind::VarDecl && s->name == targetName)
+                return s;
+            if(s->initStmt){
+                const Stmt* initPtr = s->initStmt;
+                if(const Stmt* found = findLocalVarDeclStmtInStmts(Span<const Stmt* const>(&initPtr, 1u), targetName))
+                    return found;
+            }
+            if(!s->statements.empty()){
+                if(const Stmt* found = findLocalVarDeclStmtInStmts(Span<const Stmt* const>(s->statements.data(), s->statements.size()), targetName))
+                    return found;
+            }
+            if(!s->elseStatements.empty()){
+                if(const Stmt* found = findLocalVarDeclStmtInStmts(Span<const Stmt* const>(s->elseStatements.data(), s->elseStatements.size()), targetName))
+                    return found;
+            }
+            for(const SwitchCase& sc : s->switchCases){
+                if(!sc.statements.empty()){
+                    if(const Stmt* found = findLocalVarDeclStmtInStmts(Span<const Stmt* const>(sc.statements.data(), sc.statements.size()), targetName))
+                        return found;
+                }
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] b8 hasUserIdentBinding(
+        const MStringView targetName,
+        const ClassDecl* const enclosingClass,
+        const MethodDecl* const enclosingFn
+    )const noexcept{
+        if(targetName.empty())
+            return false;
+        if(enclosingFn){
+            for(const ParamDecl& p : enclosingFn->params){
+                if(p.name == targetName)
+                    return true;
+            }
+            if(findLocalVarDeclStmtInStmts(Span<const Stmt* const>(enclosingFn->body.data(), enclosingFn->body.size()), targetName) != nullptr)
+                return true;
+        }
+        if(enclosingClass){
+            for(const FieldDecl* f : enclosingClass->fields){
+                if(f && f->name == targetName)
+                    return true;
+            }
+        }
+        return m_symbols.findGlobalConstant(targetName) != nullptr;
+    }
+
+    [[nodiscard]] MStringView resolveExprBaseTypeNameForShaderCheck(
+        const Expr& expr,
+        const ClassDecl* const enclosingClass,
+        const MethodDecl* const enclosingFn,
+        const u32 depth = 0u
+    )const noexcept{
+        if(expr.cachedTypeRef)
+            return resolveBaseTypeNameFromTypeRef(expr.cachedTypeRef);
+        if(depth > 8u)
+            return {};
+        if(expr.targetType)
+            return resolveBaseTypeNameFromTypeRef(expr.targetType);
+        if(expr.kind == ExprKind::Identifier){
+            if(enclosingFn){
+                for(const ParamDecl& p : enclosingFn->params){
+                    if(p.name == expr.text && p.type)
+                        return resolveBaseTypeNameFromTypeRef(p.type);
+                }
+                if(const Stmt* localVar = findLocalVarDeclStmtInStmts(Span<const Stmt* const>(enclosingFn->body.data(), enclosingFn->body.size()), expr.text)){
+                    if(localVar->varType)
+                        return resolveBaseTypeNameFromTypeRef(localVar->varType);
+                    if(localVar->inferredAutoType)
+                        return resolveBaseTypeNameFromTypeRef(localVar->inferredAutoType);
+                    if(localVar->expr)
+                        return resolveExprBaseTypeNameForShaderCheck(*localVar->expr, enclosingClass, enclosingFn, depth + 1u);
+                }
+            }
+            if(enclosingClass){
+                for(const FieldDecl* f : enclosingClass->fields){
+                    if(f && f->name == expr.text && f->type)
+                        return resolveBaseTypeNameFromTypeRef(f->type);
+                }
+            }
+            if(const Stmt* gc = m_symbols.findGlobalConstant(expr.text)){
+                if(gc->varType)
+                    return resolveBaseTypeNameFromTypeRef(gc->varType);
+                if(gc->expr)
+                    return resolveExprBaseTypeNameForShaderCheck(*gc->expr, nullptr, nullptr, depth + 1u);
+            }
+            return {};
+        }
+        if(expr.kind == ExprKind::ThisMember && enclosingClass){
+            if(expr.text.empty())
+                return enclosingClass->name;
+            for(const FieldDecl* f : enclosingClass->fields){
+                if(f && f->name == expr.text && f->type)
+                    return resolveBaseTypeNameFromTypeRef(f->type);
+            }
+            return {};
+        }
+        if(expr.kind == ExprKind::MemberAccess && expr.lhs){
+            const MStringView ownerBase = resolveExprBaseTypeNameForShaderCheck(*expr.lhs, enclosingClass, enclosingFn, depth + 1u);
+            if(const ClassDecl* cls = ownerBase.empty() ? nullptr : m_symbols.findClass(ownerBase)){
+                for(const FieldDecl* f : cls->fields){
+                    if(f && f->name == expr.text && f->type)
+                        return resolveBaseTypeNameFromTypeRef(f->type);
+                }
+            }
+            return {};
+        }
+        if(expr.kind == ExprKind::Call && expr.lhs){
+            if(expr.lhs->kind == ExprKind::Identifier){
+                const MStringView calleeName = expr.lhs->text;
+                const usize argCount = expr.arguments.size();
+                if(const MethodDecl* callee = m_symbols.findFreeFunction(calleeName, &argCount))
+                    return resolveBaseTypeNameFromTypeRef(callee->returnType);
+                if(const TypeAliasDecl* alias = m_symbols.findTypeAlias(calleeName); alias && alias->aliasedType)
+                    return resolveBaseTypeNameFromTypeRef(alias->aliasedType);
+                const MStringView ctorBase = m_symbols.resolveBaseTypeName(calleeName);
+                if(BuiltinTypeSemantics::IsBuiltinTypeName(calleeName)
+                    || BuiltinTypeSemantics::IsBuiltinTypeName(ctorBase)
+                    || IsShaderOnlyBuiltinType(calleeName)
+                    || IsShaderOnlyBuiltinType(ctorBase)
+                    || m_symbols.findClass(ctorBase) != nullptr)
+                    return ctorBase;
+            }
+            else if(expr.lhs->kind == ExprKind::ScopeAccess && !expr.lhs->scopeChain.empty()){
+                if(expr.lhs->scopeChain.size() >= 2u){
+                    const MStringView ownerBase = m_symbols.resolveBaseTypeName(expr.lhs->scopeChain[expr.lhs->scopeChain.size() - 2u]);
+                    const MStringView memberName = expr.lhs->scopeChain.back();
+                    if(const ClassDecl* cls = m_symbols.findClass(ownerBase)){
+                        for(const MethodDecl* m : cls->methods){
+                            if(m && m->name == memberName && m->params.size() == expr.arguments.size() && m->returnType)
+                                return resolveBaseTypeNameFromTypeRef(m->returnType);
+                        }
+                    }
+                }
+                const MStringView tail = expr.lhs->scopeChain.back();
+                if(const TypeAliasDecl* alias = m_symbols.findTypeAlias(tail); alias && alias->aliasedType)
+                    return resolveBaseTypeNameFromTypeRef(alias->aliasedType);
+                const MStringView ctorBase = m_symbols.resolveBaseTypeName(tail);
+                if(BuiltinTypeSemantics::IsBuiltinTypeName(tail)
+                    || BuiltinTypeSemantics::IsBuiltinTypeName(ctorBase)
+                    || IsShaderOnlyBuiltinType(tail)
+                    || IsShaderOnlyBuiltinType(ctorBase)
+                    || m_symbols.findClass(ctorBase) != nullptr)
+                    return ctorBase;
+            }
+            else if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
+                const MStringView ownerBase = resolveExprBaseTypeNameForShaderCheck(*expr.lhs->lhs, enclosingClass, enclosingFn, depth + 1u);
+                if(const ClassDecl* cls = ownerBase.empty() ? nullptr : m_symbols.findClass(ownerBase)){
+                    for(const MethodDecl* m : cls->methods){
+                        if(m && m->name == expr.lhs->text && m->params.size() == expr.arguments.size() && m->returnType)
+                            return resolveBaseTypeNameFromTypeRef(m->returnType);
+                    }
+                }
+            }
+        }
+        return {};
+    }
+
+    [[nodiscard]] b8 exprDirectlyShaderOnly(
+        const Expr& expr,
+        const ClassDecl* const enclosingClass = nullptr,
+        const MethodDecl* const enclosingFn = nullptr
+    )const noexcept{
+        if(expr.isGpuLoadMaterial())
+            return true;
+        if(expr.kind == ExprKind::Identifier && (expr.isBuiltinConstant || (!expr.cachedTypeRef && !hasUserIdentBinding(expr.text, enclosingClass, enclosingFn)))){
             if(const BuiltinGlobalConstantInfo* c = FindBuiltinGlobalConstant(expr.text); c && c->isShaderOnly)
                 return true;
         }
-        if(expr.kind == ExprKind::Call && expr.isBuiltinCall && expr.lhs){
-            if(!expr.isGpuDispatchLike()){
+        if(expr.kind == ExprKind::Call && expr.lhs && !expr.isGpuDispatchLike()){
+            if(expr.lhs->kind == ExprKind::Identifier){
+                if(IsShaderOnlyBuiltinType(expr.lhs->text) || IsShaderOnlyBuiltinType(m_symbols.resolveBaseTypeName(expr.lhs->text)))
+                    return true;
+            }
+            const b8 allowBuiltinLookup = expr.isBuiltinCall
+                || (!expr.cachedTypeRef && (expr.lhs->kind == ExprKind::ScopeAccess || (expr.lhs->kind == ExprKind::Identifier && !m_symbols.findFreeFunction(expr.lhs->text))));
+            if(allowBuiltinLookup){
                 const BuiltinFunctionInfo* fnInfo = nullptr;
                 if(expr.lhs->kind == ExprKind::Identifier)
                     fnInfo = FindBuiltinFunction(expr.lhs->text);
@@ -878,12 +1404,14 @@ private:
                     return true;
             }
         }
-        if(__hidden_adhd_gpu_partition::IsGpuHandleIndexExpr(expr, m_symbols))
-            return true;
-        if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
-            const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
-            const MStringView recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
-            if(!m_symbols.hasTypeSymbol(recvBase)){
+        if(expr.kind == ExprKind::Index && expr.lhs){
+            const MStringView baseName = resolveExprBaseTypeNameForShaderCheck(*expr.lhs, enclosingClass, enclosingFn);
+            if(!baseName.empty() && BuiltinTypeSemantics::IsGpuIndexableHandleKind(BuiltinTypeSemantics::ClassifyGpuHandleType(baseName)))
+                return true;
+        }
+        if(expr.kind == ExprKind::Call && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
+            const MStringView recvBase = resolveExprBaseTypeNameForShaderCheck(*expr.lhs->lhs, enclosingClass, enclosingFn);
+            if(!recvBase.empty() && !m_symbols.hasTypeSymbol(recvBase)){
                 if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, expr.lhs->text); recvInfo && recvInfo->isShaderOnly)
                     return true;
             }
@@ -899,17 +1427,17 @@ private:
             for(usize i = 0u; i < expr.arguments.size(); ++i){
                 if(i == targetArgIdx)
                     continue;
-                if(expr.arguments[i] && exprDirectlyShaderOnly(*expr.arguments[i]))
+                if(expr.arguments[i] && exprDirectlyShaderOnly(*expr.arguments[i], enclosingClass, enclosingFn))
                     return true;
             }
             return false;
         }
-        if(expr.lhs && exprDirectlyShaderOnly(*expr.lhs))
+        if(expr.lhs && exprDirectlyShaderOnly(*expr.lhs, enclosingClass, enclosingFn))
             return true;
-        if(expr.rhs && exprDirectlyShaderOnly(*expr.rhs))
+        if(expr.rhs && exprDirectlyShaderOnly(*expr.rhs, enclosingClass, enclosingFn))
             return true;
         for(const Expr* arg : expr.arguments){
-            if(arg && exprDirectlyShaderOnly(*arg))
+            if(arg && exprDirectlyShaderOnly(*arg, enclosingClass, enclosingFn))
                 return true;
         }
         if(expr.kind == ExprKind::Lambda){
@@ -920,54 +1448,58 @@ private:
             if(expr.lambdaReturnType && typeRefDirectlyShaderOnly(*expr.lambdaReturnType))
                 return true;
             for(const Stmt* s : expr.lambdaBody){
-                if(s && stmtDirectlyShaderOnly(*s))
+                if(s && stmtDirectlyShaderOnly(*s, enclosingClass, enclosingFn))
                     return true;
             }
         }
         return false;
     }
 
-    [[nodiscard]] b8 stmtDirectlyShaderOnly(const Stmt& stmt)const noexcept{
-        if(stmt.isGroupShared || stmt.loopHint != LoopHintKind::None || stmt.branchHint != BranchHintKind::None || stmt.kind == StmtKind::Discard)
+    [[nodiscard]] b8 stmtDirectlyShaderOnly(
+        const Stmt& stmt,
+        const ClassDecl* const enclosingClass = nullptr,
+        const MethodDecl* const enclosingFn = nullptr
+    )const noexcept{
+        if(stmt.isGroupShared || stmt.hasVkConstantId || stmt.loopHint != LoopHintKind::None || stmt.branchHint != BranchHintKind::None || stmt.kind == StmtKind::Discard)
             return true;
         if(stmt.varType && typeRefDirectlyShaderOnly(*stmt.varType))
             return true;
         if(stmt.kind == StmtKind::GpuFor){
-            if(stmt.gpuCommandExpr && exprDirectlyShaderOnly(*stmt.gpuCommandExpr))
+            if(stmt.gpuCommandExpr && exprDirectlyShaderOnly(*stmt.gpuCommandExpr, enclosingClass, enclosingFn))
                 return true;
-            if(stmt.expr && exprDirectlyShaderOnly(*stmt.expr))
+            if(stmt.expr && exprDirectlyShaderOnly(*stmt.expr, enclosingClass, enclosingFn))
                 return true;
             for(const Expr* arg : stmt.arguments){
-                if(arg && exprDirectlyShaderOnly(*arg))
+                if(arg && exprDirectlyShaderOnly(*arg, enclosingClass, enclosingFn))
                     return true;
             }
             return false;
         }
-        if(stmt.initStmt && stmtDirectlyShaderOnly(*stmt.initStmt))
+        if(stmt.initStmt && stmtDirectlyShaderOnly(*stmt.initStmt, enclosingClass, enclosingFn))
             return true;
-        if(stmt.condition && exprDirectlyShaderOnly(*stmt.condition))
+        if(stmt.condition && exprDirectlyShaderOnly(*stmt.condition, enclosingClass, enclosingFn))
             return true;
-        if(stmt.stepExpr && exprDirectlyShaderOnly(*stmt.stepExpr))
+        if(stmt.stepExpr && exprDirectlyShaderOnly(*stmt.stepExpr, enclosingClass, enclosingFn))
             return true;
-        if(stmt.expr && exprDirectlyShaderOnly(*stmt.expr))
+        if(stmt.expr && exprDirectlyShaderOnly(*stmt.expr, enclosingClass, enclosingFn))
             return true;
         for(const Expr* arg : stmt.arguments){
-            if(arg && exprDirectlyShaderOnly(*arg))
+            if(arg && exprDirectlyShaderOnly(*arg, enclosingClass, enclosingFn))
                 return true;
         }
         for(const Stmt* s : stmt.statements){
-            if(s && stmtDirectlyShaderOnly(*s))
+            if(s && stmtDirectlyShaderOnly(*s, enclosingClass, enclosingFn))
                 return true;
         }
         for(const Stmt* s : stmt.elseStatements){
-            if(s && stmtDirectlyShaderOnly(*s))
+            if(s && stmtDirectlyShaderOnly(*s, enclosingClass, enclosingFn))
                 return true;
         }
         for(const SwitchCase& sc : stmt.switchCases){
-            if(sc.matchExpr && exprDirectlyShaderOnly(*sc.matchExpr))
+            if(sc.matchExpr && exprDirectlyShaderOnly(*sc.matchExpr, enclosingClass, enclosingFn))
                 return true;
             for(const Stmt* s : sc.statements){
-                if(s && stmtDirectlyShaderOnly(*s))
+                if(s && stmtDirectlyShaderOnly(*s, enclosingClass, enclosingFn))
                     return true;
             }
         }
@@ -1239,7 +1771,7 @@ private:
                 m_shaderOnlyDecls.insert(a);
         }
         for(Stmt* gc : m_unit.globalConstants){
-            if(gc && gc->isExtern && gc->isSlangExtern && !gc->isCppExtern())
+            if(gc && ((gc->isExtern && gc->isSlangExtern && !gc->isCppExtern()) || gc->hasVkConstantId))
                 m_shaderOnlyDecls.insert(gc);
         }
         for(InterfaceDecl* i : m_unit.interfaces){
@@ -1265,7 +1797,7 @@ private:
             if(!cls)
                 continue;
             const b8 slangOnlyExternCls = cls->isExtern && cls->isSlangExtern && !cls->isCppExtern();
-            if(slangOnlyExternCls || (!cls->isImported && !cls->isExtern && cls->isGpuPipeline)){
+            if(slangOnlyExternCls || (!cls->isExtern && cls->isMaterialStruct()) || (!cls->isImported && !cls->isExtern && cls->isGpuPipeline)){
                 m_shaderOnlyDecls.insert(cls);
                 for(MethodDecl* m : cls->methods){
                     if(m)
@@ -1383,12 +1915,12 @@ private:
                             continue;
                         if(__hidden_adhd_gpu_partition::HasShaderFieldAttrs(*field)
                             || (field->type && typeRefDirectlyShaderOnly(*field->type))
-                            || (field->defaultExpr && exprDirectlyShaderOnly(*field->defaultExpr))){
+                            || (field->defaultExpr && exprDirectlyShaderOnly(*field->defaultExpr, cls, nullptr))){
                             clsShaderOnly = true;
                             break;
                         }
                         for(const Expr* arg : field->ctorArgs){
-                            if(arg && exprDirectlyShaderOnly(*arg)){
+                            if(arg && exprDirectlyShaderOnly(*arg, cls, nullptr)){
                                 clsShaderOnly = true;
                                 break;
                             }
@@ -1422,7 +1954,7 @@ private:
                             }
                         }
                         for(const Stmt* s : m->body){
-                            if(s && stmtDirectlyShaderOnly(*s)){
+                            if(s && stmtDirectlyShaderOnly(*s, cls, m)){
                                 methodShaderOnly = true;
                                 break;
                             }
@@ -1467,7 +1999,7 @@ private:
                     }
                 }
                 for(const Stmt* s : fn->body){
-                    if(s && stmtDirectlyShaderOnly(*s)){
+                    if(s && stmtDirectlyShaderOnly(*s, nullptr, fn)){
                         fnShaderOnly = true;
                         break;
                     }
@@ -1504,7 +2036,7 @@ private:
                     recordImportedShaderOnlyFile(i->importedSourceFile, changed);
             }
             for(const ClassDecl* cls : m_unit.classes){
-                if(!cls || !cls->isImported || cls->isExtern || cls->isGpuPipeline)
+                if(!cls || !cls->isImported || cls->isExtern || cls->isGpuPipeline || cls->isMaterialStruct())
                     continue;
                 if(isShaderOnlyDeclPtr(cls))
                     recordImportedShaderOnlyFile(cls->importedSourceFile, changed);
@@ -1535,7 +2067,7 @@ private:
                     markIntrinsicShaderOnly(i, changed);
             }
             for(ClassDecl* cls : m_unit.classes){
-                if(!cls || !cls->isImported || cls->isExtern || cls->isGpuPipeline || !isFromImportedShaderOnlyFile(cls->importedSourceFile))
+                if(!cls || !cls->isImported || cls->isExtern || cls->isGpuPipeline || cls->isMaterialStruct() || !isFromImportedShaderOnlyFile(cls->importedSourceFile))
                     continue;
                 if(!isShaderOnlyDeclPtr(cls))
                     markIntrinsicShaderOnly(cls, changed);
@@ -1575,7 +2107,7 @@ private:
                 m_cpuReachableDecls.insert(a);
         }
         for(Stmt* gc : m_unit.globalConstants){
-            if(gc && !gc->isImported && !gc->isExtern && !isNonCpuRoot(gc, gc->isGpuReachable, gc->isGpuOnly))
+            if(gc && !gc->isImported && !gc->isExtern && !gc->hasVkConstantId && !isNonCpuRoot(gc, gc->isGpuReachable, gc->isGpuOnly))
                 m_cpuReachableDecls.insert(gc);
         }
         for(InterfaceDecl* i : m_unit.interfaces){
@@ -1583,7 +2115,7 @@ private:
                 m_cpuReachableDecls.insert(i);
         }
         for(ClassDecl* cls : m_unit.classes){
-            if(!cls || cls->isImported || cls->isExtern || cls->isGpuPipeline)
+            if(!cls || cls->isImported || cls->isExtern || cls->isGpuPipeline || cls->isMaterialStruct())
                 continue;
             if(!isNonCpuRoot(cls, cls->isGpuReachable, cls->isGpuOnly))
                 m_cpuReachableDecls.insert(cls);
@@ -1685,18 +2217,57 @@ private:
 
     void finalizeGpuOnly(){
         const b8 allowUnreachedShaderOnly = (m_unit.cookTimeDeferMode != CookTimeDeferMode::None);
+        const auto isImportedFromShaderOnlyFile = [&](const MStringView srcFile)noexcept -> b8{
+            return !srcFile.empty() && m_importedShaderOnlyFiles.find(srcFile) != m_importedShaderOnlyFiles.end();
+        };
+        for(EnumDecl* e : m_unit.enums){
+            if(!e || e->isExtern)
+                continue;
+            if(e->isImported && (isShaderOnlyDeclPtr(e) || isImportedFromShaderOnlyFile(e->importedSourceFile)))
+                e->isGpuOnly = true;
+        }
         for(TypeAliasDecl* a : m_unit.typeAliases){
-            if(a && !a->isImported && !a->isExtern && (a->isGpuReachable || allowUnreachedShaderOnly) && !isCpuReachable(a) && isShaderOnlyDeclPtr(a))
+            if(!a || a->isExtern)
+                continue;
+            if(a->isImported){
+                if(isShaderOnlyDeclPtr(a) || isImportedFromShaderOnlyFile(a->importedSourceFile))
+                    a->isGpuOnly = true;
+            }
+            else if((a->isGpuReachable || allowUnreachedShaderOnly) && !isCpuReachable(a) && isShaderOnlyDeclPtr(a)){
                 a->isGpuOnly = true;
+            }
         }
         for(Stmt* gc : m_unit.globalConstants){
-            if(gc && !gc->isImported && !gc->isExtern && (gc->isGpuReachable || allowUnreachedShaderOnly) && !isCpuReachable(gc) && isShaderOnlyDeclPtr(gc))
+            if(!gc || gc->isExtern)
+                continue;
+            if(gc->isImported){
+                if(gc->hasVkConstantId || isShaderOnlyDeclPtr(gc) || isImportedFromShaderOnlyFile(gc->importedSourceFile))
+                    gc->isGpuOnly = true;
+            }
+            else if(gc->hasVkConstantId || ((gc->isGpuReachable || allowUnreachedShaderOnly) && !isCpuReachable(gc) && isShaderOnlyDeclPtr(gc))){
                 gc->isGpuOnly = true;
+            }
         }
         for(ClassDecl* cls : m_unit.classes){
-            if(!cls || cls->isImported || cls->isExtern)
+            if(!cls || cls->isExtern)
                 continue;
-            if(cls->isGpuPipeline){
+            if(cls->isImported){
+                if(cls->isGpuPipeline || cls->isMaterialStruct() || isShaderOnlyDeclPtr(cls) || isImportedFromShaderOnlyFile(cls->importedSourceFile)){
+                    cls->isGpuOnly = true;
+                    for(MethodDecl* m : cls->methods){
+                        if(m)
+                            m->isGpuOnly = true;
+                    }
+                }
+                else{
+                    for(MethodDecl* m : cls->methods){
+                        if(m && !m->isExtern && isShaderOnlyDeclPtr(m))
+                            m->isGpuOnly = true;
+                    }
+                }
+                continue;
+            }
+            if(cls->isGpuPipeline || cls->isMaterialStruct()){
                 cls->isGpuOnly = true;
                 for(MethodDecl* m : cls->methods){
                     if(m)
@@ -1715,12 +2286,18 @@ private:
             }
         }
         for(MethodDecl* fn : m_unit.freeFunctions){
-            if(!fn || fn->isImported || fn->isExtern)
+            if(!fn || fn->isExtern)
                 continue;
-            if(SymbolTable::IsShaderEntrypoint(*fn) || fn->isSynthesizedGpuHelper || m_unit.cookTimeDeferMode == CookTimeDeferMode::StandaloneShaderAll)
+            if(fn->isImported){
+                if(SymbolTable::IsShaderEntrypoint(*fn) || isShaderOnlyDeclPtr(fn) || isImportedFromShaderOnlyFile(fn->importedSourceFile))
+                    fn->isGpuOnly = true;
+            }
+            else if(SymbolTable::IsShaderEntrypoint(*fn) || fn->isSynthesizedGpuHelper || m_unit.cookTimeDeferMode == CookTimeDeferMode::StandaloneShaderAll){
                 fn->isGpuOnly = true;
-            else if((fn->isGpuReachable || allowUnreachedShaderOnly) && !isCpuReachable(fn) && isShaderOnlyDeclPtr(fn))
+            }
+            else if((fn->isGpuReachable || allowUnreachedShaderOnly) && !isCpuReachable(fn) && isShaderOnlyDeclPtr(fn)){
                 fn->isGpuOnly = true;
+            }
         }
         for(MethodDecl* ool : m_unit.outOfLineMethods){
             if(!ool || ool->isImported || ool->isExtern)
@@ -2022,7 +2599,7 @@ private:
         }
         if(!pruneUnusedGpuIncludes){
             for(const ClassDecl* cls : m_unit.classes){
-                if(!cls || cls->isImported || cls->isExtern || cls->isGpuOnly || cls->isGpuPipeline)
+                if(!cls || cls->isImported || cls->isExtern || cls->isGpuOnly || cls->isGpuPipeline || cls->isMaterialStruct())
                     continue;
                 for(const MethodDecl* m : cls->methods){
                     if(!m || m->isImported || m->isExtern || m->isGpuOnly)
@@ -2086,7 +2663,7 @@ private:
                 markDeclNeeded(markDeclNeeded, iface, DeclKind::Interface);
         }
         for(ClassDecl* cls : m_unit.classes){
-            if(cls && !cls->isImported && !cls->isExtern && !cls->isGpuOnly && !cls->isGpuPipeline)
+            if(cls && !cls->isImported && !cls->isExtern && !cls->isGpuOnly && !cls->isGpuPipeline && !cls->isMaterialStruct())
                 markDeclNeeded(markDeclNeeded, cls, DeclKind::Class);
         }
         for(const Stmt* gc : m_unit.globalConstants){
@@ -2191,6 +2768,18 @@ private:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+CookTimeDeferMode GpuPartitionAnalyzer::ComputeCookDeferredDeclarations(
+    TranslationUnit& unit,
+    const SymbolTable& symbols,
+    MetaArena& arena,
+    const CookTimeDeferMode requestedDeferMode,
+    const b8 allowAutoDefer,
+    const b8 isStandaloneShaderSource
+){
+    __hidden_adhd_gpu_partition::GpuAnalyzerState state(unit, symbols, arena);
+    return state.computeCookDeferredDeclarations(requestedDeferMode, allowAutoDefer, isStandaloneShaderSource);
+}
+
 void GpuPartitionAnalyzer::Analyze(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena){
     __hidden_adhd_gpu_partition::GpuAnalyzerState state(unit, symbols, arena);
     state.run();
@@ -2236,13 +2825,16 @@ u32 GpuPartitionAnalyzer::CountGpuHandleLeaves(
         return 1u;
     if(baseName == "Array" && effective.templateArgs.size() >= 2u && effective.templateArgs[0].type){
         u64 count = 0u;
-        if(LiteralDecoder::TryParseUnsignedIntegerLiteral(effective.templateArgs[1].constantText, count) && count <= 1024u)
+        if(TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], symbols, count))
             return static_cast<u32>(count) * CountGpuHandleLeaves(*effective.templateArgs[0].type, symbols, depth + 1u);
         return 0u;
     }
     if(const ClassDecl* cls = symbols.findClass(baseName); cls && !cls->isExtern && !cls->isGpuPipeline){
+        const Span<const FieldDecl* const> fields = cls->orderedFields.empty()
+            ? Span<const FieldDecl* const>(cls->fields.data(), cls->fields.size())
+            : Span<const FieldDecl* const>(cls->orderedFields.data(), cls->orderedFields.size());
         u32 total = 0u;
-        for(const FieldDecl* f : cls->orderedFields){
+        for(const FieldDecl* f : fields){
             if(f && !f->isStatic && f->type)
                 total += CountGpuHandleLeaves(*f->type, symbols, depth + 1u);
         }
@@ -2290,9 +2882,22 @@ b8 GpuPartitionAnalyzer::IsGpuPushConstantPassableType(
     if(symbols.findEnum(baseName) != nullptr)
         return true;
     if(baseName == "Array"){
-        if(effective.templateArgs.size() < 2u || !effective.templateArgs[0].type)
+        if(effective.templateArgs.size() < 2u || !effective.templateArgs[0].type){
+            outError = "GPU parameter 'Array<T, N>' requires element type and positive constant extent";
             return false;
-        return IsGpuPushConstantPassableType(*effective.templateArgs[0].type, symbols, outError, depth + 1u);
+        }
+        u64 count = 0u;
+        if(!TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], symbols, count)){
+            outError = "GPU parameter 'Array<T, N>' extent must be a compile-time constant in [1, 1024]";
+            return false;
+        }
+        if(!IsGpuPushConstantPassableType(*effective.templateArgs[0].type, symbols, outError, depth + 1u))
+            return false;
+        if(depth == 0u && CountGpuHandleLeaves(effective, symbols, 0u) > s_MaxGpuHandleArrayExtent){
+            outError = "GPU parameter handle leaf count exceeds maximum supported limit (1024)";
+            return false;
+        }
+        return true;
     }
     if(const ClassDecl* cls = symbols.findClass(baseName)){
         if(cls->isExtern || cls->isGpuPipeline || cls->isArenaOwner || cls->needsClassArena || cls->isSerialize
@@ -2307,6 +2912,10 @@ b8 GpuPartitionAnalyzer::IsGpuPushConstantPassableType(
                 continue;
             if(!f->type || !IsGpuPushConstantPassableType(*f->type, symbols, outError, depth + 1u))
                 return false;
+        }
+        if(depth == 0u && CountGpuHandleLeaves(effective, symbols, 0u) > s_MaxGpuHandleArrayExtent){
+            outError = "GPU parameter handle leaf count exceeds maximum supported limit (1024)";
+            return false;
         }
         return true;
     }
@@ -2578,13 +3187,13 @@ b8 GpuPartitionAnalyzer::ComputeGpuTypeLayout(
         usize elemAlign = 1u;
         if(!ComputeGpuTypeLayout(*effective.templateArgs[0].type, symbols, layoutKind, elemSize, elemAlign, depth + 1u))
             return false;
-        usize count = 0u;
-        if(!__hidden_adhd_gpu_partition::ParseUnsignedArrayExtent(effective.templateArgs[1].constantText, count))
+        u64 count = 0u;
+        if(!TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], symbols, count))
             return false;
         if(layoutKind == GpuDataLayoutKind::Std140)
             elemAlign = ::AlignUp(elemAlign, static_cast<usize>(16u));
         const usize stride = ::AlignUp(elemSize, elemAlign);
-        outSize = stride * count;
+        outSize = stride * static_cast<usize>(count);
         outAlign = elemAlign;
         return true;
     }
@@ -2734,8 +3343,8 @@ b8 GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(
     if(baseName == "Array"){
         if(effective.templateArgs.size() < 2u || !effective.templateArgs[0].type)
             return false;
-        usize count = 0u;
-        if(!__hidden_adhd_gpu_partition::ParseUnsignedArrayExtent(effective.templateArgs[1].constantText, count) || count == 0u)
+        u64 count = 0u;
+        if(!TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], symbols, count))
             return false;
         return AreAllGpuHandleFieldsCpuCompatible(*effective.templateArgs[0].type, symbols, depth + 1u);
     }
@@ -2848,8 +3457,12 @@ struct CpuRunnerAnalysisState{
                 return false;
         }
         if(GpuPartitionAnalyzer::IsGpuHandleStructType(*p.type, symbols)){
-            const ClassDecl* pCls = symbols.findClass(baseName);
-            if(!pCls || pCls->isExtern || pCls->isGpuPipeline || !pCls->templateParams.empty() || !GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(effective, symbols))
+            if(baseName != "Array"){
+                const ClassDecl* pCls = symbols.findClass(baseName);
+                if(!pCls || pCls->isExtern || pCls->isGpuPipeline || !pCls->templateParams.empty())
+                    return false;
+            }
+            if(!GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(effective, symbols))
                 return false;
         }
     }
@@ -2859,6 +3472,14 @@ struct CpuRunnerAnalysisState{
 [[nodiscard]] b8 CallableNeedsWrappedCpuHelper(const MethodDecl& fn, const SymbolTable& symbols)noexcept{
     if(fn.isGpuOnly)
         return true;
+    if(fn.returnType){
+        const TypeRef* retUnw = symbols.unwrapTypeAlias(fn.returnType);
+        const TypeRef& retEff = retUnw ? *retUnw : *fn.returnType;
+        const MStringView retBase = symbols.resolveBaseTypeName(retEff.name);
+        if(BuiltinTypeSemantics::ClassifyGpuHandleType(retBase) != GpuHandleKind::None
+            || GpuPartitionAnalyzer::IsGpuHandleStructType(*fn.returnType, symbols))
+            return true;
+    }
     for(const ParamDecl& p : fn.params){
         if(!p.type)
             continue;
@@ -2869,6 +3490,28 @@ struct CpuRunnerAnalysisState{
             || GpuPartitionAnalyzer::IsGpuHandleStructType(*p.type, symbols))
             return true;
     }
+    auto stmtsHaveHandleLocal = [&](const auto& self, const Span<const Stmt* const> stmts)noexcept -> b8{
+        for(const Stmt* s : stmts){
+            if(!s)
+                continue;
+            if((s->kind == StmtKind::VarDecl || s->kind == StmtKind::ForRange) && s->varType){
+                if(BuiltinTypeSemantics::ClassifyGpuHandleType(symbols.resolveBaseTypeName(s->varType->name)) != GpuHandleKind::None
+                    || GpuPartitionAnalyzer::ContainsGpuHandleField(*s->varType, symbols, false))
+                    return true;
+            }
+            if(!s->statements.empty() && self(self, s->statements))
+                return true;
+            if(!s->elseStatements.empty() && self(self, s->elseStatements))
+                return true;
+            for(const SwitchCase& sc : s->switchCases){
+                if(!sc.statements.empty() && self(self, sc.statements))
+                    return true;
+            }
+        }
+        return false;
+    };
+    if(fn.hasBody && stmtsHaveHandleLocal(stmtsHaveHandleLocal, fn.body))
+        return true;
     return GpuPartitionAnalyzer::CpuRunnerHasGroupShared(fn, symbols)
         || GpuPartitionAnalyzer::CpuRunnerUsesGroupSync(fn, symbols)
         || GpuPartitionAnalyzer::CpuRunnerUsesWaveSync(fn, symbols)
@@ -2892,9 +3535,8 @@ struct CpuRunnerAnalysisState{
     if(!ownerPipeline && !callable.isGpuKernel && callable.returnType){
         const TypeRef* retUnw = symbols.unwrapTypeAlias(callable.returnType);
         const TypeRef& retEff = retUnw ? *retUnw : *callable.returnType;
-        const MStringView retBase = symbols.resolveBaseTypeName(retEff.name);
-        if(BuiltinTypeSemantics::ClassifyGpuHandleType(retBase) != GpuHandleKind::None
-            || GpuPartitionAnalyzer::ContainsGpuHandleField(retEff, symbols, false))
+        if(GpuPartitionAnalyzer::IsGpuHandleStructType(*callable.returnType, symbols)
+            && !GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(retEff, symbols))
             return false;
     }
     if(!state.active.insert(&callable).second)
@@ -2906,7 +3548,7 @@ struct CpuRunnerAnalysisState{
         const TypeRef* unwrapped = symbols.unwrapTypeAlias(&tr);
         const TypeRef& effective = unwrapped ? *unwrapped : tr;
         const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
-        if(IsShaderOnlyBuiltinType(effective.name) || IsShaderOnlyBuiltinType(baseName))
+        if(baseName != "VectorHalf" && (IsShaderOnlyBuiltinType(effective.name) || IsShaderOnlyBuiltinType(baseName)))
             return false;
         const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
         if(hk != GpuHandleKind::None){
@@ -2942,7 +3584,7 @@ struct CpuRunnerAnalysisState{
             }
             if(symbols.findShaderGlobal(e.text) != nullptr)
                 return false;
-            if(isSlangOnlyDecl(symbols.findGlobalConstant(e.text)))
+            if(const Stmt* gc = symbols.findGlobalConstant(e.text); isSlangOnlyDecl(gc) || (gc && gc->hasVkConstantId))
                 return false;
         }
         if(e.kind == ExprKind::ScopeAccess && !e.scopeChain.empty()){
@@ -3062,12 +3704,11 @@ struct CpuRunnerAnalysisState{
     auto stmtCpuOk = [&](const auto& self, const Stmt& s)noexcept -> b8{
         if((s.isGroupShared && (!allowGroupSync || s.kind != StmtKind::VarDecl)) || s.kind == StmtKind::Discard || s.kind == StmtKind::GpuFor)
             return false;
-        if(s.kind == StmtKind::VarDecl && s.varType){
+        if((s.kind == StmtKind::VarDecl || s.kind == StmtKind::ForRange) && s.varType){
             const TypeRef* unwrapped = symbols.unwrapTypeAlias(s.varType);
             const TypeRef& eff = unwrapped ? *unwrapped : *s.varType;
-            const MStringView baseName = symbols.resolveBaseTypeName(eff.name);
-            if(BuiltinTypeSemantics::ClassifyGpuHandleType(baseName) != GpuHandleKind::None
-                || GpuPartitionAnalyzer::ContainsGpuHandleField(eff, symbols, false))
+            if(GpuPartitionAnalyzer::IsGpuHandleStructType(*s.varType, symbols)
+                && !GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(eff, symbols))
                 return false;
         }
         if(s.varType && !typeRefCpuOk(typeRefCpuOk, *s.varType, 0u))
@@ -3125,7 +3766,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
 )noexcept{
     if(outCpuHelpers)
         outCpuHelpers->clear();
-    if(!kernel.isGpuKernel || !kernel.hasBody || symbols.translationUnit().cookTimeDeferMode != CookTimeDeferMode::None)
+    if(!kernel.isGpuKernel || !kernel.hasBody || kernel.isCookDeferred)
         return false;
     __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena());
     state.outHelpers = outCpuHelpers;
@@ -3139,7 +3780,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(
 )noexcept{
     if(outCpuHelpers)
         outCpuHelpers->clear();
-    if(!pipeline.isGpuPipeline || symbols.translationUnit().cookTimeDeferMode != CookTimeDeferMode::None)
+    if(!pipeline.isGpuPipeline || pipeline.isCookDeferred)
         return false;
     const MethodDecl* computeMethod = FindGpuPipelineStageMethod(pipeline, "compute");
     if(!computeMethod || !computeMethod->hasBody)
@@ -3251,6 +3892,127 @@ b8 GpuPartitionAnalyzer::CpuRunnerHasGroupShared(
 
 namespace __hidden_adhd_gpu_partition{
 template<typename PredT>
+[[nodiscard]] b8 ExprContainsBuiltinImpl(
+    const Expr& expr,
+    const SymbolTable& symbols,
+    const ClassDecl* const ownerPipeline,
+    const b8 recurseHelpers,
+    const PredT& pred,
+    HashSet<const MethodDecl*, MetaArena>& visitedMethods
+)noexcept;
+
+template<typename PredT>
+[[nodiscard]] b8 StmtContainsBuiltinImpl(
+    const Stmt& stmt,
+    const SymbolTable& symbols,
+    const ClassDecl* const ownerPipeline,
+    const b8 recurseHelpers,
+    const PredT& pred,
+    HashSet<const MethodDecl*, MetaArena>& visitedMethods
+)noexcept;
+
+template<typename PredT>
+[[nodiscard]] b8 MethodContainsBuiltinImpl(
+    const MethodDecl& m,
+    const SymbolTable& symbols,
+    const ClassDecl* const ownerPipeline,
+    const b8 recurseHelpers,
+    const PredT& pred,
+    HashSet<const MethodDecl*, MetaArena>& visitedMethods
+)noexcept{
+    if(!visitedMethods.insert(&m).second)
+        return false;
+    for(const Stmt* s : m.body){
+        if(s && StmtContainsBuiltinImpl(*s, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+            return true;
+    }
+    return false;
+}
+
+template<typename PredT>
+[[nodiscard]] b8 ExprContainsBuiltinImpl(
+    const Expr& expr,
+    const SymbolTable& symbols,
+    const ClassDecl* const ownerPipeline,
+    const b8 recurseHelpers,
+    const PredT& pred,
+    HashSet<const MethodDecl*, MetaArena>& visitedMethods
+)noexcept{
+    if(expr.kind == ExprKind::Call && expr.lhs){
+        if(expr.isBuiltinCall && expr.lhs->kind == ExprKind::Identifier){
+            if(pred(expr.lhs->text))
+                return true;
+        }
+        else if(recurseHelpers && expr.isUserCallableCall){
+            const usize argCount = expr.arguments.size();
+            const MethodDecl* calleeFn = nullptr;
+            if(expr.lhs->kind == ExprKind::Identifier){
+                calleeFn = symbols.findFreeFunction(expr.lhs->text, &argCount);
+                if(!calleeFn)
+                    calleeFn = symbols.findFreeFunction(expr.lhs->text);
+            }
+            else if(expr.lhs->kind == ExprKind::ThisMember && ownerPipeline){
+                calleeFn = symbols.findClassMethod(*ownerPipeline, expr.lhs->text, &argCount);
+                if(!calleeFn)
+                    calleeFn = symbols.findClassMethod(*ownerPipeline, expr.lhs->text);
+            }
+            if(calleeFn && calleeFn->hasBody && !calleeFn->isExtern && !calleeFn->isGpuKernel
+                && MethodContainsBuiltinImpl(*calleeFn, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+                return true;
+        }
+    }
+    if(expr.lhs && ExprContainsBuiltinImpl(*expr.lhs, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        return true;
+    if(expr.rhs && ExprContainsBuiltinImpl(*expr.rhs, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        return true;
+    for(const Expr* arg : expr.arguments){
+        if(arg && ExprContainsBuiltinImpl(*arg, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+            return true;
+    }
+    return false;
+}
+
+template<typename PredT>
+[[nodiscard]] b8 StmtContainsBuiltinImpl(
+    const Stmt& stmt,
+    const SymbolTable& symbols,
+    const ClassDecl* const ownerPipeline,
+    const b8 recurseHelpers,
+    const PredT& pred,
+    HashSet<const MethodDecl*, MetaArena>& visitedMethods
+)noexcept{
+    if(stmt.initStmt && StmtContainsBuiltinImpl(*stmt.initStmt, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        return true;
+    if(stmt.condition && ExprContainsBuiltinImpl(*stmt.condition, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        return true;
+    if(stmt.stepExpr && ExprContainsBuiltinImpl(*stmt.stepExpr, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        return true;
+    if(stmt.expr && ExprContainsBuiltinImpl(*stmt.expr, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+        return true;
+    for(const Expr* a : stmt.arguments){
+        if(a && ExprContainsBuiltinImpl(*a, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+            return true;
+    }
+    for(const Stmt* sub : stmt.statements){
+        if(sub && StmtContainsBuiltinImpl(*sub, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+            return true;
+    }
+    for(const Stmt* sub : stmt.elseStatements){
+        if(sub && StmtContainsBuiltinImpl(*sub, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+            return true;
+    }
+    for(const SwitchCase& sc : stmt.switchCases){
+        if(sc.matchExpr && ExprContainsBuiltinImpl(*sc.matchExpr, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+            return true;
+        for(const Stmt* sub : sc.statements){
+            if(sub && StmtContainsBuiltinImpl(*sub, symbols, ownerPipeline, recurseHelpers, pred, visitedMethods))
+                return true;
+        }
+    }
+    return false;
+}
+
+template<typename PredT>
 [[nodiscard]] b8 CpuRunnerBodyContainsBuiltin(
     const MethodDecl& callable,
     const SymbolTable& symbols,
@@ -3263,80 +4025,7 @@ template<typename PredT>
     if(!target)
         return false;
     HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
-    auto scanMethod = [&](const auto& selfMethod, const MethodDecl& m)noexcept -> b8{
-        if(!visited.insert(&m).second)
-            return false;
-        auto hasInExpr = [&](const auto& selfExpr, const Expr& e)noexcept -> b8{
-            if(e.kind == ExprKind::Call && e.lhs){
-                if(e.isBuiltinCall && e.lhs->kind == ExprKind::Identifier){
-                    if(pred(e.lhs->text))
-                        return true;
-                }
-                else if(recurseHelpers && e.isUserCallableCall){
-                    const usize argCount = e.arguments.size();
-                    const MethodDecl* calleeFn = nullptr;
-                    if(e.lhs->kind == ExprKind::Identifier){
-                        calleeFn = symbols.findFreeFunction(e.lhs->text, &argCount);
-                        if(!calleeFn)
-                            calleeFn = symbols.findFreeFunction(e.lhs->text);
-                    }
-                    else if(e.lhs->kind == ExprKind::ThisMember && ownerPipeline){
-                        calleeFn = symbols.findClassMethod(*ownerPipeline, e.lhs->text, &argCount);
-                        if(!calleeFn)
-                            calleeFn = symbols.findClassMethod(*ownerPipeline, e.lhs->text);
-                    }
-                    if(calleeFn && calleeFn->hasBody && !calleeFn->isExtern && !calleeFn->isGpuKernel && selfMethod(selfMethod, *calleeFn))
-                        return true;
-                }
-            }
-            if(e.lhs && selfExpr(selfExpr, *e.lhs))
-                return true;
-            if(e.rhs && selfExpr(selfExpr, *e.rhs))
-                return true;
-            for(const Expr* arg : e.arguments){
-                if(arg && selfExpr(selfExpr, *arg))
-                    return true;
-            }
-            return false;
-        };
-        auto hasInStmt = [&](const auto& selfStmt, const Stmt& s)noexcept -> b8{
-            if(s.initStmt && selfStmt(selfStmt, *s.initStmt))
-                return true;
-            if(s.condition && hasInExpr(hasInExpr, *s.condition))
-                return true;
-            if(s.stepExpr && hasInExpr(hasInExpr, *s.stepExpr))
-                return true;
-            if(s.expr && hasInExpr(hasInExpr, *s.expr))
-                return true;
-            for(const Expr* a : s.arguments){
-                if(a && hasInExpr(hasInExpr, *a))
-                    return true;
-            }
-            for(const Stmt* sub : s.statements){
-                if(sub && selfStmt(selfStmt, *sub))
-                    return true;
-            }
-            for(const Stmt* sub : s.elseStatements){
-                if(sub && selfStmt(selfStmt, *sub))
-                    return true;
-            }
-            for(const SwitchCase& sc : s.switchCases){
-                if(sc.matchExpr && hasInExpr(hasInExpr, *sc.matchExpr))
-                    return true;
-                for(const Stmt* sub : sc.statements){
-                    if(sub && selfStmt(selfStmt, *sub))
-                        return true;
-                }
-            }
-            return false;
-        };
-        for(const Stmt* s : m.body){
-            if(s && hasInStmt(hasInStmt, *s))
-                return true;
-        }
-        return false;
-    };
-    return scanMethod(scanMethod, *target);
+    return MethodContainsBuiltinImpl(*target, symbols, ownerPipeline, recurseHelpers, pred, visited);
 }
 }
 
@@ -3368,6 +4057,40 @@ b8 GpuPartitionAnalyzer::CpuRunnerUsesWaveSync(
         true,
         [](const MStringView name)noexcept{ return BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(name); }
     );
+}
+
+b8 GpuPartitionAnalyzer::StatementsContainWaveSync(
+    const Span<const Stmt* const> stmts,
+    const SymbolTable& symbols,
+    const ClassDecl* const ownerPipeline
+)noexcept{
+    HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
+    const auto pred = [](const MStringView name)noexcept{ return BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(name); };
+    for(const Stmt* s : stmts){
+        if(s && __hidden_adhd_gpu_partition::StmtContainsBuiltinImpl(*s, symbols, ownerPipeline, true, pred, visited))
+            return true;
+    }
+    return false;
+}
+
+b8 GpuPartitionAnalyzer::StmtContainsWaveSync(
+    const Stmt& stmt,
+    const SymbolTable& symbols,
+    const ClassDecl* const ownerPipeline
+)noexcept{
+    HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
+    const auto pred = [](const MStringView name)noexcept{ return BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(name); };
+    return __hidden_adhd_gpu_partition::StmtContainsBuiltinImpl(stmt, symbols, ownerPipeline, true, pred, visited);
+}
+
+b8 GpuPartitionAnalyzer::ExprContainsWaveSync(
+    const Expr& expr,
+    const SymbolTable& symbols,
+    const ClassDecl* const ownerPipeline
+)noexcept{
+    HashSet<const MethodDecl*, MetaArena> visited(symbols.arena());
+    const auto pred = [](const MStringView name)noexcept{ return BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(name); };
+    return __hidden_adhd_gpu_partition::ExprContainsBuiltinImpl(expr, symbols, ownerPipeline, true, pred, visited);
 }
 
 b8 GpuPartitionAnalyzer::CpuRunnerUsesWorkgroupCoords(

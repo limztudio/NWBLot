@@ -366,7 +366,7 @@ b8 ExtractSingleAssetDependencies(
     mut Vector<DependencyRequest> outRequests
 ){
     const Optional<in DependencyPathHints> hintOwner(hints);
-    return providers.access.extract(file, assetType, virtualPath, value, document, lambda[in hintOwner, mut outRequests](in Name dep, in Name expected) -> b8{
+    return providers.access.extract(providers.catalog.paths, file, assetType, virtualPath, value, document, lambda[in hintOwner, mut outRequests](in Name dep, in Name expected) -> b8{
         if(dep == s_NameNone)
             return false;
         DependencyRequest req;

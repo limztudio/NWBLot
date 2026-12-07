@@ -3,6 +3,7 @@
 
 
 #include <global/type.h>
+#include <global/string_literal_format.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -14,24 +15,10 @@ namespace __hidden_string_literal_runtime{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-constexpr usize s_RecordHeaderBytes = 24;
-struct StringLiteralRecordHeader{
-    u32 magic;
-    u32 byteCount;
-    u32 payloadOffset;
-    u32 recordStride;
-    u64 seed;
-};
+using ::StringLiteralDetail::s_RecordMagic;
+using ::StringLiteralDetail::StringLiteralRecordHeader;
+constexpr usize s_RecordAlignment = ::StringLiteralDetail::s_RecordMinAlignment;
 
-static_assert(sizeof(StringLiteralRecordHeader) == s_RecordHeaderBytes);
-static_assert(alignof(StringLiteralRecordHeader) <= 16);
-
-constexpr u32 s_RecordMagic = 0x474c4253;
-constexpr usize s_RecordAlignment = 16;
-constexpr usize s_MaskSeedByteIndexMask = 7;
-constexpr usize s_MaskSeedByteBits = 8;
-constexpr usize s_MaskIndexMultiplier = 0x9d;
-constexpr usize s_MaskIndexFoldShift = 8;
 #if !defined(__APPLE__)
 constexpr int s_InitializerPriority = 101;
 #endif
@@ -98,10 +85,8 @@ static void DecodeStringLiteralPool(const usize begin, const usize end)noexcept{
         const u32 recordStride = header.recordStride;
         const u64 seed = header.seed;
         u8* const payload = reinterpret_cast<u8*>(cursor + header.payloadOffset);
-        for(usize i = 0; i < byteCount; ++i){
-            const u8 mask = static_cast<u8>((seed >> ((i & s_MaskSeedByteIndexMask) * s_MaskSeedByteBits)) ^ (i * s_MaskIndexMultiplier + (i >> s_MaskIndexFoldShift)));
-            payload[i] ^= mask;
-        }
+        for(usize i = 0; i < byteCount; ++i)
+            payload[i] ^= ::StringLiteralDetail::ComputeMaskByte(seed, i);
         cursor += recordStride;
     }
 }

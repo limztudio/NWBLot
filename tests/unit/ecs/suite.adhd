@@ -92,21 +92,21 @@ class CountingSystem{
 
 [system("scheduled")]
 class ScheduledSystem{
-    private Func<void()> m_update;
+    private Func<64u, void()> m_update;
     private CpuTaskOptions m_options;
 
-    public ScheduledSystem(in Func<void()> update){
+    public ScheduledSystem(in Func<64u, void()> update){
         this.m_update = update;
         this.m_options = CpuTaskOptions();
     }
 
-    public ScheduledSystem(in ComponentTypeId typeId, in AccessMode mode, in Func<void()> update){
+    public ScheduledSystem(in ComponentTypeId typeId, in AccessMode mode, in Func<64u, void()> update){
         this.m_update = update;
         this.m_options = CpuTaskOptions();
         this.registerAccess(typeId, mode);
     }
 
-    public ScheduledSystem(in ComponentTypeId typeId, in AccessMode mode, in Func<void()> update, in CpuTaskOptions options){
+    public ScheduledSystem(in ComponentTypeId typeId, in AccessMode mode, in Func<64u, void()> update, in CpuTaskOptions options){
         this.m_update = update;
         this.m_options = options;
         this.registerAccess(typeId, mode);
@@ -117,7 +117,7 @@ class ScheduledSystem{
         in AccessMode firstMode,
         in ComponentTypeId secondTypeId,
         in AccessMode secondMode,
-        in Func<void()> update
+        in Func<64u, void()> update
     ){
         this.m_update = update;
         this.m_options = CpuTaskOptions();

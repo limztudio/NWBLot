@@ -25,19 +25,12 @@ const StringView s_SoftBodyMeshContextName = "runtime";
 
 
 VectorSingle ComputeSoftBodyInverseScale(in TransformComponent xf){
-    const f32 sx = xf.scale.x;
-    const f32 sy = xf.scale.y;
-    const f32 sz = xf.scale.z;
-    f32 ix = 1.0f;
-    f32 iy = 1.0f;
-    f32 iz = 1.0f;
-    if(sx >= 1.0e-6f || sx <= -1.0e-6f)
-        ix = 1.0f / sx;
-    if(sy >= 1.0e-6f || sy <= -1.0e-6f)
-        iy = 1.0f / sy;
-    if(sz >= 1.0e-6f || sz <= -1.0e-6f)
-        iz = 1.0f / sz;
-    return VectorSingle(ix, iy, iz, 0.0f);
+    const VectorSingle scale(xf.scale.x, xf.scale.y, xf.scale.z, 1.0f);
+    const VectorSingle one = VectorSingle(1.0f);
+    const VectorSingle validMask = VectorGreaterOrEqual(Abs(scale), VectorSingle(1.0e-6f));
+    const VectorSingle safeScale = VectorSelect(one, scale, validMask);
+    const VectorSingle inv = VectorSelect(one, one / safeScale, validMask);
+    return VectorSingle(inv.xyz, 0.0f);
 }
 
 f32x3u TransformWorldPointToSoftBodyLocal(
@@ -245,7 +238,7 @@ class SoftBodyRuntimeMeshCpuState{
     public u64 editRevision = 0u;
     public u64 contentRevision = 0u;
     public b8 topologyValid = false;
-    public b8 emptySurfaceSentinel = false;
+    public b8 emptySurface = false;
     private Vector<f32x4> m_accumNormals;
     private Vector<f32x4> m_accumTangents;
     private Vector<f32x4> m_accumBitangents;
@@ -317,7 +310,7 @@ class SoftBodyRuntimeMeshCpuState{
         this.editRevision = 0u;
         this.contentRevision = 0u;
         this.topologyValid = false;
-        this.emptySurfaceSentinel = false;
+        this.emptySurface = false;
         this.m_accumNormals.clear();
         this.m_accumTangents.clear();
         this.m_accumBitangents.clear();
@@ -344,6 +337,70 @@ class SoftBodyRuntimeMeshCpuState{
         this.gpuTopologyKey = 0u;
         this.gpuUseCage = false;
         this.m_gpuTopologyBuilt = false;
+    }
+
+    private b8 finalizeEmptySurface(
+        in SoftBody sb,
+        in TransformComponent xf,
+        in Name recordedSourceMeshName,
+        in b8 isMirroredWinding
+    ){
+        this.positions.clear();
+        this.normals.clear();
+        this.tangents.clear();
+        this.uv0.clear();
+        this.colors.clear();
+        this.meshlets.clear();
+        this.meshletBounds.clear();
+        this.meshletPositionRefDeltas.clear();
+        this.meshletAttributeRefDeltas.clear();
+        this.meshletLocalVertexRefs.clear();
+        this.meshletPrimitiveIndices.clear();
+        this.solidTriangleWords.clear();
+        this.triangleIndices.clear();
+        this.triangleAttributes.clear();
+        this.meshletPositionStreamRefs.clear();
+        this.meshletPositionRefElementOffsets.clear();
+        this.meshletLocalBounds.clear();
+        this.m_accumNormals.clear();
+        this.m_accumTangents.clear();
+        this.m_accumBitangents.clear();
+        this.m_localParticlePositions.clear();
+        this.m_localRenderPositions.clear();
+        this.m_cachedFaceNormals.clear();
+        this.m_solidTopologyCache.valid = false;
+        this.m_renderVertToParticle.clear();
+        this.m_renderVertToSourcePos.clear();
+        this.m_cageTearWatchEdges.clear();
+        this.gpuVertToParticle.clear();
+        this.gpuCageParticleIndices.clear();
+        this.gpuCageBaryWeights.clear();
+        this.gpuVertTriRange.clear();
+        this.gpuVertTriList.clear();
+        this.gpuUv0Padded.clear();
+        this.gpuMeshletMeta.clear();
+        this.gpuMeshletVertList.clear();
+        this.gpuMeshletTriList.clear();
+        this.gpuUseCage = false;
+        this.gpuTopologyKey = 0u;
+        this.m_gpuTopologyBuilt = false;
+        this.m_hasNonDegenerateUvs = false;
+        this.emptySurface = true;
+        this.topologyValid = true;
+        this.cachedTopologyVersion = sb.topologyVersion;
+        this.cachedParticleCount = sb.particles.size();
+        this.cachedTriangleCount = sb.surfaceTriangles.size();
+        this.cachedSourceMeshName = recordedSourceMeshName;
+        this.m_cachedMirroredWinding = isMirroredWinding;
+        this.m_cachedCageBindingCount = sb.cageBinding.bindings.size();
+        ++this.editRevision;
+        if(this.editRevision == 0u)
+            this.editRevision = 1u;
+        ++this.contentRevision;
+        if(this.contentRevision == 0u)
+            this.contentRevision = 1u;
+        this.localBounds = this.computeLocalBoundsFromParticles(sb, xf);
+        return true;
     }
 
     public b8 rebuildTopologyWithScratch(
@@ -419,7 +476,7 @@ class SoftBodyRuntimeMeshCpuState{
         this.m_renderVertToParticle.clear();
         this.m_renderVertToSourcePos.clear();
         this.m_cageTearWatchEdges.clear();
-        this.emptySurfaceSentinel = false;
+        this.emptySurface = false;
         this.m_useCageBinding = useCage;
 
         if(useCage){
@@ -556,19 +613,8 @@ class SoftBodyRuntimeMeshCpuState{
                     }
                 }
             }
-            if(scratch.renderTriangles.empty() || (scratch.renderTriangles.size() % 3u) != 0u){
-                scratch.renderTriangles.clear();
-                this.emptySurfaceSentinel = true;
-                this.m_renderVertToSourcePos.clear();
-                this.uv0.clear();
-                this.colors.clear();
-                this.m_renderVertToSourcePos.push_back(0u);
-                this.uv0.push_back(f32x2u(0.0f, 0.0f));
-                this.colors.push_back(defaultColor);
-                scratch.renderTriangles.push_back(0u);
-                scratch.renderTriangles.push_back(0u);
-                scratch.renderTriangles.push_back(0u);
-            }
+            if(scratch.renderTriangles.empty() || (scratch.renderTriangles.size() % 3u) != 0u)
+                return this.finalizeEmptySurface(sb, xf, recordedSourceMeshName, isMirroredWinding);
         }
         else{
             scratch.particleLocalPos.clear();
@@ -786,17 +832,13 @@ class SoftBodyRuntimeMeshCpuState{
                 }
             }
 
-            if(scratch.renderTriangles.empty()){
-                this.emptySurfaceSentinel = true;
-                scratch.renderTriangles.push_back(0u);
-                scratch.renderTriangles.push_back(0u);
-                scratch.renderTriangles.push_back(0u);
-            }
+            if(scratch.renderTriangles.empty())
+                return this.finalizeEmptySurface(sb, xf, recordedSourceMeshName, isMirroredWinding);
         }
 
         const usize renderVertCount = this.uv0.size();
         this.positions.resize(renderVertCount);
-        if(useCage && !this.emptySurfaceSentinel){
+        if(useCage){
             const usize srcPosCount = src.positions.size();
             const usize mapCount = Min(renderVertCount, this.m_renderVertToSourcePos.size());
             for(usize rv = 0u; rv < mapCount; ++rv){
@@ -897,6 +939,21 @@ class SoftBodyRuntimeMeshCpuState{
     }
 
     public void ensureGpuTopologyBuilt(in u64 entityKey, mut SoftBodyTopologyBuildScratch scratch){
+        if(this.emptySurface){
+            this.gpuVertToParticle.clear();
+            this.gpuCageParticleIndices.clear();
+            this.gpuCageBaryWeights.clear();
+            this.gpuVertTriRange.clear();
+            this.gpuVertTriList.clear();
+            this.gpuUv0Padded.clear();
+            this.gpuMeshletMeta.clear();
+            this.gpuMeshletVertList.clear();
+            this.gpuMeshletTriList.clear();
+            this.gpuUseCage = false;
+            this.gpuTopologyKey = 0u;
+            this.m_gpuTopologyBuilt = false;
+            return;
+        }
         if(this.m_gpuTopologyBuilt)
             return;
         const usize renderVertCount = this.positions.size();
@@ -911,7 +968,7 @@ class SoftBodyRuntimeMeshCpuState{
 
         this.gpuVertTriRange.assign(renderVertCount * 2u, 0u);
         this.gpuVertTriList.clear();
-        if(!this.emptySurfaceSentinel && triCount > 0u && renderVertCount > 0u){
+        if(triCount > 0u && renderVertCount > 0u){
             for(usize ti = 0u; ti < triCount; ++ti){
                 const usize base = ti * 3u;
                 const u32 i0 = this.triangleIndices[base];
@@ -1024,7 +1081,7 @@ class SoftBodyRuntimeMeshCpuState{
     }
 
     public b8 hasDynamicCageTearGap()const{
-        if(!this.m_useCageBinding || this.emptySurfaceSentinel || this.m_cageTearWatchEdges.empty())
+        if(!this.m_useCageBinding || this.emptySurface || this.m_cageTearWatchEdges.empty())
             return false;
         const usize posCount = this.m_localRenderPositions.size();
         for(usize ei = 0u; ei < this.m_cageTearWatchEdges.size(); ++ei){
@@ -1038,14 +1095,134 @@ class SoftBodyRuntimeMeshCpuState{
         return false;
     }
 
+    private VectorSingle evaluateCageVertexLocalPosition(
+        in usize rv,
+        in SoftBody sb,
+        in b8 worldBaked,
+        in VectorSingle col0,
+        in VectorSingle col1,
+        in VectorSingle col2,
+        in VectorSingle col3
+    )const{
+        const f32x4 bw = this.gpuCageBaryWeights[rv];
+        if(bw.x == 0.0f && bw.y == 0.0f && bw.z == 0.0f && bw.w == 0.0f){
+            VectorSingle lpKeep(this.positions[rv]);
+            if(!IsFinite(lpKeep.xyz))
+                return VectorSingle(0.0f);
+            return lpKeep;
+        }
+        const u32x4 idx = this.gpuCageParticleIndices[rv];
+        VectorSingle p0(sb.particles[cast<usize>(idx.x)].position);
+        VectorSingle p1(sb.particles[cast<usize>(idx.y)].position);
+        VectorSingle p2(sb.particles[cast<usize>(idx.z)].position);
+        VectorSingle p3(sb.particles[cast<usize>(idx.w)].position);
+        if(worldBaked){
+            p0 = TransformSoftBodyPointWithColumns(p0, col0, col1, col2, col3);
+            p1 = TransformSoftBodyPointWithColumns(p1, col0, col1, col2, col3);
+            p2 = TransformSoftBodyPointWithColumns(p2, col0, col1, col2, col3);
+            p3 = TransformSoftBodyPointWithColumns(p3, col0, col1, col2, col3);
+        }
+        const VectorSingle wv(bw);
+        VectorSingle lp = VectorMultiplyAdd(
+            p0,
+            VectorSplatX(wv),
+            VectorMultiplyAdd(
+                p1,
+                VectorSplatY(wv),
+                VectorMultiplyAdd(
+                    p2,
+                    VectorSplatZ(wv),
+                    p3 * VectorSplatW(wv)
+                )
+            )
+        );
+        if(!IsFinite(lp.xyz))
+            return VectorSingle(0.0f);
+        return lp;
+    }
+
+    public b8 hasDynamicCageTearGapFromParticles(in SoftBody sb, in TransformComponent xf)const{
+        if(!this.m_useCageBinding || this.emptySurface || this.m_cageTearWatchEdges.empty())
+            return false;
+        const usize posCount = this.positions.size();
+        if(this.gpuCageBaryWeights.size() < posCount || this.gpuCageParticleIndices.size() < posCount)
+            return false;
+
+        const b8 worldBaked = sb.isWorldSpaceBaked();
+        VectorSingle col0(1.0f, 0.0f, 0.0f, 0.0f);
+        VectorSingle col1(0.0f, 1.0f, 0.0f, 0.0f);
+        VectorSingle col2(0.0f, 0.0f, 1.0f, 0.0f);
+        VectorSingle col3(0.0f, 0.0f, 0.0f, 0.0f);
+        if(worldBaked){
+            const VectorSingle xfPos(xf.position.x, xf.position.y, xf.position.z, 0.0f);
+            const VectorSingle xfRot = SafeNormalizeQuat(VectorSingle(xf.rotation));
+            const VectorSingle invScale = ComputeSoftBodyInverseScale(xf);
+            BuildSoftBodyWorldToLocalColumns(xfPos, xfRot, invScale, col0, col1, col2, col3);
+        }
+
+        for(usize ei = 0u; ei < this.m_cageTearWatchEdges.size(); ++ei){
+            in SoftBodyCageTearWatchEdge edge = this.m_cageTearWatchEdges[ei];
+            if(cast<usize>(edge.vA) >= posCount || cast<usize>(edge.vB) >= posCount)
+                continue;
+            const VectorSingle pA = this.evaluateCageVertexLocalPosition(cast<usize>(edge.vA), sb, worldBaked, col0, col1, col2, col3);
+            const VectorSingle pB = this.evaluateCageVertexLocalPosition(cast<usize>(edge.vB), sb, worldBaked, col0, col1, col2, col3);
+            const VectorSingle diff = pA - pB;
+            if(Vector3LengthSq(diff).x > edge.maxDefLenSq)
+                return true;
+        }
+        return false;
+    }
+
+    public RuntimeMeshLocalBounds computeLocalBoundsFromParticles(in SoftBody sb, in TransformComponent xf)const{
+        const usize pCount = sb.particles.size();
+        if(pCount == 0u)
+            return RuntimeMeshLocalBounds();
+
+        const b8 worldBaked = sb.isWorldSpaceBaked();
+        VectorSingle col0(1.0f, 0.0f, 0.0f, 0.0f);
+        VectorSingle col1(0.0f, 1.0f, 0.0f, 0.0f);
+        VectorSingle col2(0.0f, 0.0f, 1.0f, 0.0f);
+        VectorSingle col3(0.0f, 0.0f, 0.0f, 0.0f);
+        if(worldBaked){
+            const VectorSingle xfPos(xf.position.x, xf.position.y, xf.position.z, 0.0f);
+            const VectorSingle xfRot = SafeNormalizeQuat(VectorSingle(xf.rotation));
+            const VectorSingle invScale = ComputeSoftBodyInverseScale(xf);
+            BuildSoftBodyWorldToLocalColumns(xfPos, xfRot, invScale, col0, col1, col2, col3);
+        }
+
+        VectorSingle minVec(3.402823466e+38f);
+        VectorSingle maxVec(-3.402823466e+38f);
+        b8 anyFinite = false;
+        for(usize pi = 0u; pi < pCount; ++pi){
+            VectorSingle lp(sb.particles[pi].position);
+            if(worldBaked)
+                lp = TransformSoftBodyPointWithColumns(lp, col0, col1, col2, col3);
+            if(!IsFinite(lp.xyz))
+                continue;
+            minVec = Min(minVec, lp);
+            maxVec = Max(maxVec, lp);
+            anyFinite = true;
+        }
+        if(!anyFinite)
+            return RuntimeMeshLocalBounds();
+        return MakeRuntimeMeshLocalBounds(minVec, maxVec);
+    }
+
     public b8 updateDeformation(in SoftBody sb, in TransformComponent xf){
         if(
             !this.topologyValid
             || sb.particles.size() != this.cachedParticleCount
             || this.m_cachedCageBindingCount != sb.cageBinding.bindings.size()
-            || this.positions.empty()
-            || this.meshlets.empty()
         )
+            return false;
+        if(this.emptySurface){
+            this.localBounds = this.computeLocalBoundsFromParticles(sb, xf);
+            ++this.contentRevision;
+            if(this.contentRevision == 0u)
+                this.contentRevision = 1u;
+            return true;
+        }
+        if(this.positions.empty() || this.meshlets.empty())
             return false;
 
         const usize renderVertCount = this.positions.size();
@@ -1166,59 +1343,54 @@ class SoftBodyRuntimeMeshCpuState{
         }
 
         const usize renderTriCount = this.triangleIndices.size() / 3u;
-        if(!this.emptySurfaceSentinel){
-            this.m_cachedFaceNormals.resize(renderTriCount);
-            for(usize ti = 0u; ti < renderTriCount; ++ti){
-                const usize tBase = ti * 3u;
-                const usize i0 = cast<usize>(this.triangleIndices[tBase]);
-                const usize i1 = cast<usize>(this.triangleIndices[tBase + 1u]);
-                const usize i2 = cast<usize>(this.triangleIndices[tBase + 2u]);
+        this.m_cachedFaceNormals.resize(renderTriCount);
+        for(usize ti = 0u; ti < renderTriCount; ++ti){
+            const usize tBase = ti * 3u;
+            const usize i0 = cast<usize>(this.triangleIndices[tBase]);
+            const usize i1 = cast<usize>(this.triangleIndices[tBase + 1u]);
+            const usize i2 = cast<usize>(this.triangleIndices[tBase + 2u]);
 
-                const VectorSingle p0(this.m_localRenderPositions[i0]);
-                const VectorSingle p1(this.m_localRenderPositions[i1]);
-                const VectorSingle p2(this.m_localRenderPositions[i2]);
-                const VectorSingle e1 = p1 - p0;
-                const VectorSingle e2 = p2 - p0;
-                const VectorSingle faceN = Cross(e1.xyz, e2.xyz);
-                const f32 faceLenSq = LengthSq(faceN.xyz);
-                if(faceLenSq > 1.0e-16f){
-                    const f32 invLen = Rsqrt(VectorSingle(faceLenSq)).x;
-                    this.m_cachedFaceNormals[ti] = f32x4(faceN.x, faceN.y, faceN.z, invLen);
-                    this.m_accumNormals[i0] = f32x4(VectorSingle(this.m_accumNormals[i0]) + faceN);
-                    this.m_accumNormals[i1] = f32x4(VectorSingle(this.m_accumNormals[i1]) + faceN);
-                    this.m_accumNormals[i2] = f32x4(VectorSingle(this.m_accumNormals[i2]) + faceN);
-                }
-                else{
-                    this.m_cachedFaceNormals[ti] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-                }
+            const VectorSingle p0(this.m_localRenderPositions[i0]);
+            const VectorSingle p1(this.m_localRenderPositions[i1]);
+            const VectorSingle p2(this.m_localRenderPositions[i2]);
+            const VectorSingle e1 = p1 - p0;
+            const VectorSingle e2 = p2 - p0;
+            const VectorSingle faceN = Cross(e1.xyz, e2.xyz);
+            const f32 faceLenSq = LengthSq(faceN.xyz);
+            if(faceLenSq > 1.0e-16f){
+                const f32 invLen = Rsqrt(VectorSingle(faceLenSq)).x;
+                this.m_cachedFaceNormals[ti] = f32x4(faceN.x, faceN.y, faceN.z, invLen);
+                this.m_accumNormals[i0] = f32x4(VectorSingle(this.m_accumNormals[i0]) + faceN);
+                this.m_accumNormals[i1] = f32x4(VectorSingle(this.m_accumNormals[i1]) + faceN);
+                this.m_accumNormals[i2] = f32x4(VectorSingle(this.m_accumNormals[i2]) + faceN);
+            }
+            else{
+                this.m_cachedFaceNormals[ti] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+            }
 
-                if(accumTangents){
-                    const f32x2u uv0v = this.uv0[i0];
-                    const f32x2u uv1v = this.uv0[i1];
-                    const f32x2u uv2v = this.uv0[i2];
-                    const f32 du1 = uv1v.x - uv0v.x;
-                    const f32 dv1 = uv1v.y - uv0v.y;
-                    const f32 du2 = uv2v.x - uv0v.x;
-                    const f32 dv2 = uv2v.y - uv0v.y;
-                    const f32 det = du1 * dv2 - du2 * dv1;
-                    f32 signDet = 1.0f;
-                    if(det < 0.0f)
-                        signDet = -1.0f;
-                    const VectorSingle tContrib = (e1 * dv2 - e2 * dv1) * signDet;
-                    const VectorSingle bContrib = (e2 * du1 - e1 * du2) * signDet;
-                    if(LengthSq(tContrib.xyz) > 1.0e-18f){
-                        this.m_accumTangents[i0] = f32x4(VectorSingle(this.m_accumTangents[i0]) + tContrib);
-                        this.m_accumTangents[i1] = f32x4(VectorSingle(this.m_accumTangents[i1]) + tContrib);
-                        this.m_accumTangents[i2] = f32x4(VectorSingle(this.m_accumTangents[i2]) + tContrib);
-                        this.m_accumBitangents[i0] = f32x4(VectorSingle(this.m_accumBitangents[i0]) + bContrib);
-                        this.m_accumBitangents[i1] = f32x4(VectorSingle(this.m_accumBitangents[i1]) + bContrib);
-                        this.m_accumBitangents[i2] = f32x4(VectorSingle(this.m_accumBitangents[i2]) + bContrib);
-                    }
+            if(accumTangents){
+                const f32x2u uv0v = this.uv0[i0];
+                const f32x2u uv1v = this.uv0[i1];
+                const f32x2u uv2v = this.uv0[i2];
+                const f32 du1 = uv1v.x - uv0v.x;
+                const f32 dv1 = uv1v.y - uv0v.y;
+                const f32 du2 = uv2v.x - uv0v.x;
+                const f32 dv2 = uv2v.y - uv0v.y;
+                const f32 det = du1 * dv2 - du2 * dv1;
+                f32 signDet = 1.0f;
+                if(det < 0.0f)
+                    signDet = -1.0f;
+                const VectorSingle tContrib = (e1 * dv2 - e2 * dv1) * signDet;
+                const VectorSingle bContrib = (e2 * du1 - e1 * du2) * signDet;
+                if(LengthSq(tContrib.xyz) > 1.0e-18f){
+                    this.m_accumTangents[i0] = f32x4(VectorSingle(this.m_accumTangents[i0]) + tContrib);
+                    this.m_accumTangents[i1] = f32x4(VectorSingle(this.m_accumTangents[i1]) + tContrib);
+                    this.m_accumTangents[i2] = f32x4(VectorSingle(this.m_accumTangents[i2]) + tContrib);
+                    this.m_accumBitangents[i0] = f32x4(VectorSingle(this.m_accumBitangents[i0]) + bContrib);
+                    this.m_accumBitangents[i1] = f32x4(VectorSingle(this.m_accumBitangents[i1]) + bContrib);
+                    this.m_accumBitangents[i2] = f32x4(VectorSingle(this.m_accumBitangents[i2]) + bContrib);
                 }
             }
-        }
-        else{
-            this.m_cachedFaceNormals.assign(renderTriCount, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
         }
 
         const VectorSingle defaultN(0.0f, 1.0f, 0.0f, 0.0f);

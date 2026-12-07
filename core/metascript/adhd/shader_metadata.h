@@ -19,6 +19,41 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+inline constexpr MStringView s_Spirv15TargetProfile = "spirv_1_5";
+inline constexpr MStringView s_SpvRayQueryCapability = "spvRayQueryKHR";
+inline constexpr MStringView s_SpvShaderNonUniformCapability = "spvShaderNonUniformEXT";
+inline constexpr Array<MStringView, 8u> s_Spirv15BaselineCapabilities = {{
+    "SPV_KHR_non_semantic_info",
+    "SPV_GOOGLE_user_type",
+    "spvDerivativeControl",
+    "spvImageQuery",
+    "spvImageGatherExtended",
+    "spvSparseResidency",
+    "spvMinLod",
+    "spvFragmentFullyCoveredEXT",
+}};
+
+enum class SourceDirectiveKind : u8{
+    Relative = 0u,
+    Standard = 1u,
+    Macro = 2u,
+    Unsupported = 3u,
+};
+
+struct ScannedSourceDirective{
+    MString name;
+    MString rawLine;
+    SourceDirectiveKind kind = SourceDirectiveKind::Relative;
+    b8 isSlangHeader = false;
+
+
+public:
+    explicit ScannedSourceDirective(MetaArena& arena)noexcept
+        : name(arena)
+        , rawLine(arena)
+    {}
+};
+
 struct ShaderStageMappingInfo{
     MStringView slangStage;
     MStringView archiveStage;
@@ -57,6 +92,7 @@ struct ExtractedShaderEntry{
     MString name;
     MString stage;
     MString entryPoint;
+    MString meshComputeShadowEntryPoint;
     MString optimizationLevel;
     MVector<ExtractedShaderDefine> defines;
     b8 isStandaloneShaderStage = false;
@@ -67,9 +103,16 @@ public:
         : name(arena)
         , stage(arena)
         , entryPoint(arena)
+        , meshComputeShadowEntryPoint(arena)
         , optimizationLevel(arena)
         , defines(arena)
     {}
+};
+
+struct ShaderMetadataOptions{
+    Span<const MString> macroDefinitions;
+    Span<const MStringView> reservedDefines;
+    MStringView meshComputeEmulationDefine;
 };
 
 class ShaderMetadataExtractor final{
@@ -77,7 +120,7 @@ public:
     [[nodiscard]] static const ShaderStageMappingInfo* LookupStageMapping(MStringView slangStage)noexcept;
     [[nodiscard]] static b8 IsValidStageName(MStringView slangStage)noexcept;
     [[nodiscard]] static b8 IsValidOptimizationLevel(MStringView optLevel)noexcept;
-    [[nodiscard]] static b8 IsReservedShaderDefineName(MStringView name)noexcept;
+    [[nodiscard]] static b8 IsReservedShaderDefineName(MStringView name, Span<const MStringView> reservedDefines = {})noexcept;
     [[nodiscard]] static b8 IsValidShaderDefineValue(MStringView value)noexcept;
     [[nodiscard]] static b8 IsShaderCookAttributeName(MStringView attrName)noexcept;
 
@@ -92,7 +135,8 @@ public:
         ShaderCookAttrs& attrs,
         MetaArena& arena,
         MString& outErrorMsg,
-        b8& outMatched
+        b8& outMatched,
+        Span<const MStringView> reservedDefines = {}
     );
 
     [[nodiscard]] static b8 ValidateCookAttributes(
@@ -117,7 +161,13 @@ public:
         MetaArena& arena,
         MVector<ExtractedShaderEntry>& outEntries,
         MVector<ParseError>& outErrors,
-        Span<const MString> macroDefinitions = {}
+        const ShaderMetadataOptions& options = {}
+    );
+
+    [[nodiscard]] static b8 ScanSourceDirectives(
+        MStringView sourceText,
+        MetaArena& arena,
+        MVector<ScannedSourceDirective>& outDirectives
     );
 
     [[nodiscard]] static MString FormatGpuForKernelName(

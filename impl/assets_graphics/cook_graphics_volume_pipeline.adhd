@@ -20,7 +20,7 @@
 const StringView s_CsgShapeOwnerKindLabel = "CSG shape";
 const StringView s_CsgShapeEvalFieldLabel = "eval";
 const StringView s_MaterialOwnerKindLabel = "material";
-const Name s_SharedMeshShaderAssetName = "impl/ecs_render/mesh/gpu/shared_ms/mesh";
+const Name s_SharedMeshShaderAssetName = "impl/ecs_render/mesh/shared_ms/mesh";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -28,17 +28,17 @@ const Name s_SharedMeshShaderAssetName = "impl/ecs_render/mesh/gpu/shared_ms/mes
 
 class GraphicsVolumeMetadata{
     public ShaderEntryVector shaderEntries;
-    public Vector<MaterialBindEntry> materialBindEntries;
+    public Vector<MaterialInterfaceEntry> materialInterfaceEntries;
     public Vector<CsgShapeCookEntry> csgShapeEntries;
     public PreparedShaderPlan preparedPlan;
     public HashSet<ShaderStageKey> seenShaderIdentityKeys;
 
-    private Expected<PreparedShaderPlan> buildPlan(in CookResolvedPaths paths, in Path bindRoot, in Path csgRoot, in Path bxdfRoot, in Path shadowRoot, in Span<MaterialCookEntry> materials){
-        return PrepareShaderEntriesForCook(paths, bindRoot, csgRoot, bxdfRoot, shadowRoot, this.materialBindEntries, materials, this.shaderEntries);
+    private Expected<PreparedShaderPlan> buildPlan(in CookResolvedPaths paths, in Path csgRoot, in Path bxdfRoot, in Path shadowRoot, in Span<MaterialCookEntry> materials){
+        return PrepareShaderEntriesForCook(paths, csgRoot, bxdfRoot, shadowRoot, this.materialInterfaceEntries, materials, this.shaderEntries);
     }
 
-    public b8 prepareShaders(in CookResolvedPaths paths, in Path bindRoot, in Path csgRoot, in Path bxdfRoot, in Path shadowRoot, in Span<MaterialCookEntry> materials){
-        Expected<PreparedShaderPlan> plan = this.buildPlan(paths, bindRoot, csgRoot, bxdfRoot, shadowRoot, materials);
+    public b8 prepareShaders(in CookResolvedPaths paths, in Path csgRoot, in Path bxdfRoot, in Path shadowRoot, in Span<MaterialCookEntry> materials){
+        Expected<PreparedShaderPlan> plan = this.buildPlan(paths, csgRoot, bxdfRoot, shadowRoot, materials);
         if(!plan.has_value())
             return false;
         this.preparedPlan.preparedEntries.swap(plan.value().preparedEntries);
@@ -48,12 +48,37 @@ class GraphicsVolumeMetadata{
     }
 }
 
+class ShaderVariantUniqueJob{
+    public usize preparedIndex = 0u;
+    public String variant;
+    public ShaderDefineCombo defines;
+    public Path cachePath;
+}
+
+class ShaderVariantCookJob{
+    public usize uniqueJobIndex = 0u;
+    public Name shaderName;
+    public Name stageName;
+    public Name virtualPath;
+    public String variant;
+    public u64 sourceChecksum = 0u;
+
+    public ShaderVariantCookJob(){
+        this.shaderName = s_NameNone;
+        this.stageName = s_NameNone;
+        this.virtualPath = s_NameNone;
+    }
+}
+
+class ShaderVariantCookResult{
+    public Vector<u8> payload;
+    public u64 bytecodeChecksum = 0u;
+    public u8 ok = 0u;
+}
+
 class GraphicsVolumeWriter{
-    private Vector<u8> m_bytecode;
-    private Vector<u8> m_payload;
     private Vector<Record> m_records;
 
-    private b8 appendVariant(in PreparedShaderEntry prepared, in Name shader, in Name stage, in ShaderDefineCombo defines, in u64 fingerprint, mut CookVolumeWriteContext context);
     public b8 write(in GraphicsVolumeMetadata metadata, mut CookVolumeWriteContext context);
 }
 
@@ -75,10 +100,6 @@ b8 ValidateCanonicalPreparedShaderIdentity(
     return false;
 }
 
-b8 IsBeforeShaderMacroDefinitionName(in StringView lhsName, in StringView rhsName){
-    return lhsName < rhsName;
-}
-
 b8 ShouldSkipGraphicsVolumePreparation(in b8 hasSelectedGraphicsMetadata, in usize materialEntryCount){
     return !hasSelectedGraphicsMetadata && materialEntryCount == 0u;
 }
@@ -91,10 +112,10 @@ b8 ValidateMaterialCookRequiresShaderEntries(in usize shaderEntryCount, in usize
     return false;
 }
 
-Path BuildShaderVariantBytecodeCachePath(in Path cacheDirectory, in StringView configurationSafeName, in StringView sourceChecksumHex){
+Path BuildShaderVariantBytecodeCachePath(in Path cacheDirectory, in StringView sourceChecksumHex){
     String bytecodeFileName(sourceChecksumHex);
     bytecodeFileName += s_ShaderVariantBytecodeExtension;
-    return cacheDirectory / configurationSafeName / bytecodeFileName;
+    return cacheDirectory / bytecodeFileName;
 }
 
 ShaderVariantCacheReadStatus ReadCachedShaderVariantBytecode(
@@ -172,7 +193,7 @@ AssetMetadataParseResult ParseGraphicsDocumentMetadata(mut AssetDocumentMetadata
     return AssetMetadataParseResult::Unsupported;
 }
 
-b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView variant, in ShaderDefineCombo defines, in Path cachePath, in b8 emitDebugInfo, mut Vector<u8> bytecode){
+b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView variant, in ShaderDefineCombo defines, in Path cachePath, in u64 compilerFingerprint, in b8 emitDebugInfo, mut Vector<u8> bytecode){
     in ShaderCookEntry entry = prepared.entry;
     bytecode.clear();
     const ShaderVariantCacheReadStatus status = ReadCachedShaderVariantBytecode(entry.name, entry.stage, entry.entryPoint, cachePath, bytecode);
@@ -182,29 +203,9 @@ b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView var
         info("GraphicsCook: shader '{}' variant '{}' is already cached at '{}'", entry.name, variant, cachePath);
         return true;
     }
-    ShaderDefineCombo merged;
-    merged.reserve(defines.size() + entry.implicitDefines.size());
-    for(in auto define : defines)
-        merged.insert_or_assign(define.first, define.second);
-    for(in auto define : entry.implicitDefines)
-        merged.insert_or_assign(StringView(define.first), StringView(define.second));
-    if(!ValidateShaderMergedDefineCount(entry.name, merged.size()))
-        return false;
     Vector<ShaderMacroDefinition> arguments;
-    arguments.reserve(merged.size());
-    for(in auto define : merged){
-        ShaderMacroDefinition macro;
-        macro.name = define.first;
-        macro.value = define.second;
-        arguments.push_back(macro);
-    }
-    SortSequence<ShaderMacroDefinition>(arguments, lambda[](in ShaderMacroDefinition lhs, in ShaderMacroDefinition rhs) -> b8{ return IsBeforeShaderMacroDefinitionName(lhs.name, rhs.name); });
-    const Path parent = cachePath.parentPath();
-    const Expected<void, ErrorCode> ensured = EnsureDirectories(parent);
-    if(!ensured.has_value()){
-        error("GraphicsCook: failed to create cache directory '{}': {}", parent, ErrorCodeMessage(ensured.error()));
+    if(!MergeAndSortShaderDefines("GraphicsCook", entry.name, defines, entry.implicitDefines, arguments))
         return false;
-    }
     ShaderCompilerRequest request;
     request.shaderName = entry.name;
     request.stage = entry.stage;
@@ -214,12 +215,26 @@ b8 ReadOrCompileShaderVariant(in PreparedShaderEntry prepared, in StringView var
     request.sourcePath = prepared.sourcePath;
     request.outputPath = cachePath;
     request.optimizationLevel = entry.optimizationLevel;
+    request.compilerFingerprint = compilerFingerprint;
     request.emitDebugInfo = emitDebugInfo;
+    request.useLoweredSlangCache = true;
     request.includeDirectories = prepared.includeDirectories;
     return CompileSlangShaderVariant(request, bytecode);
 }
 
-b8 GraphicsVolumeWriter::appendVariant(in PreparedShaderEntry prepared, in Name shader, in Name stage, in ShaderDefineCombo defines, in u64 fingerprint, mut CookVolumeWriteContext context){
+b8 PlanShaderVariantCookJob(
+    in usize preparedIndex,
+    in PreparedShaderEntry prepared,
+    in Name shader,
+    in Name stage,
+    in ShaderDefineCombo defines,
+    in u64 fingerprint,
+    in b8 emitDebugInfo,
+    mut CookVolumeWriteContext context,
+    mut HashMap<String, usize> uniqueByCacheKey,
+    mut Vector<ShaderVariantUniqueJob> uniqueJobs,
+    mut Vector<ShaderVariantCookJob> jobs
+){
     in ShaderCookEntry entry = prepared.entry;
     const Expected<String> canonicalVariant = BuildCanonicalShaderVariantName(defines);
     if(!canonicalVariant.has_value()){
@@ -227,13 +242,6 @@ b8 GraphicsVolumeWriter::appendVariant(in PreparedShaderEntry prepared, in Name 
         return false;
     }
     in String variant = canonicalVariant.value();
-    const b8 emitDebugInfo = context.preparation.configurationSafeName != "fin";
-    const u64 sourceChecksum = ComputeShaderSourceChecksum(entry, variant, prepared.dependencyChecksum, fingerprint, emitDebugInfo);
-    String hex;
-    AppendHexU64(sourceChecksum, hex);
-    const Path cache = BuildShaderVariantBytecodeCachePath(context.preparation.resolvedPaths.cacheDirectory, context.preparation.configurationSafeName, hex);
-    if(!ReadOrCompileShaderVariant(prepared, variant, defines, cache, emitDebugInfo, this.m_bytecode))
-        return false;
     const Expected<Name> path = BuildVirtualPathName(shader, variant, stage);
     if(!path.has_value()){
         error("Shader cook failed to build virtual path for '{}' stage '{}' variant '{}'", entry.name, entry.archiveStage, variant);
@@ -243,24 +251,35 @@ b8 GraphicsVolumeWriter::appendVariant(in PreparedShaderEntry prepared, in Name 
         error("Shader cook produced duplicate virtual path '{}' (entry='{}', variant='{}')", path.value().resolvedText(), entry.name, variant);
         return false;
     }
-    const u64 bytecodeChecksum = UpdateFnv64(s_Fnv64OffsetBasis, Span<u8>(this.m_bytecode));
-    const u64 cookKey = BuildShaderVariantCookKeyHash(path.value().hash(), sourceChecksum, bytecodeChecksum);
-    const AssetPayloadEncodeFailure failure = EncodeAssetPayload(entry.entryPoint, this.m_bytecode, this.m_payload);
-    if(failure != AssetPayloadEncodeFailure::None){
-        error("Failed to package shader payload '{}' (failure {})", path.value().resolvedText(), cast<u32>(failure));
-        return false;
+
+    const u64 sourceChecksum = ComputeShaderSourceChecksum(entry, variant, prepared.dependencyChecksum, fingerprint, emitDebugInfo);
+    String hex;
+    AppendHexU64(sourceChecksum, hex);
+    const Path cache = BuildShaderVariantBytecodeCachePath(context.preparation.resolvedPaths.cacheDirectory, hex);
+    const String cacheKey = NativePathComparisonKey(cache);
+    usize uniqueIndex = 0u;
+    if(uniqueByCacheKey.contains(cacheKey)){
+        uniqueIndex = uniqueByCacheKey.at(cacheKey);
     }
-    if(!context.appendPayload(path.value(), this.m_payload, cookKey)){
-        error("Failed to append shader payload '{}' to manifest", path.value().resolvedText());
-        return false;
+    else{
+        AppendArenaElement<ShaderVariantUniqueJob>(uniqueJobs);
+        uniqueIndex = uniqueJobs.size() - 1u;
+        mut ShaderVariantUniqueJob uniqueJob = uniqueJobs[uniqueIndex];
+        uniqueJob.preparedIndex = preparedIndex;
+        uniqueJob.variant.assign(StringView(variant));
+        uniqueJob.defines = defines;
+        uniqueJob.cachePath = cache;
+        uniqueByCacheKey.emplace(cacheKey, uniqueIndex);
     }
-    mut Record record = AppendCookRecord<Record>(context, this.m_records);
-    record.shaderName = shader;
-    record.variantName.assign(StringView(variant));
-    record.stage = stage;
-    record.sourceChecksum = sourceChecksum;
-    record.bytecodeChecksum = bytecodeChecksum;
-    record.virtualPathHash = path.value().hash();
+
+    AppendArenaElement<ShaderVariantCookJob>(jobs);
+    mut ShaderVariantCookJob job = jobs[jobs.size() - 1u];
+    job.uniqueJobIndex = uniqueIndex;
+    job.shaderName = shader;
+    job.stageName = stage;
+    job.virtualPath = path.value();
+    job.variant.assign(StringView(variant));
+    job.sourceChecksum = sourceChecksum;
     return true;
 }
 
@@ -275,10 +294,7 @@ void RecordCookShaderDependencyPath(
         return;
     String normalized;
     normalized.assign(rawPath);
-    for(usize i = 0u; i < normalized.size(); ++i){
-        if(normalized[i] == '\\')
-            normalized[i] = '/';
-    }
+    NormalizePathSlashes(normalized);
     if(!cachePrefix.empty()){
         if(normalized == cachePrefix || (normalized.size() >= cachePrefixSlash.size() && StringView(normalized).substr(0u, cachePrefixSlash.size()) == cachePrefixSlash))
             return;
@@ -299,12 +315,27 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
     this.m_records.reserve(capacity.value());
     u64 fingerprint = 0u;
     if(!metadata.preparedPlan.preparedEntries.empty()){
-        const Expected<u64> result = ComputeSlangCompilerFingerprint(context.preparation.resolvedPaths.cacheDirectory);
+        const Expected<void, ErrorCode> ensured = EnsureDirectories(context.preparation.resolvedPaths.cacheDirectory);
+        if(!ensured.has_value()){
+            error("GraphicsCook: failed to create cache directory '{}': {}", context.preparation.resolvedPaths.cacheDirectory, ErrorCodeMessage(ensured.error()));
+            return false;
+        }
+        const Expected<u64> result = ComputeSlangCompilerFingerprint();
         if(!result.has_value())
             return false;
         fingerprint = result.value();
     }
-    for(in PreparedShaderEntry prepared : metadata.preparedPlan.preparedEntries){
+
+    const b8 emitDebugInfo = context.preparation.emitShaderDebugInfo;
+    Vector<ShaderVariantUniqueJob> uniqueJobs;
+    Vector<ShaderVariantCookJob> jobs;
+    uniqueJobs.reserve(capacity.value());
+    jobs.reserve(capacity.value());
+    HashMap<String, usize> uniqueByCacheKey;
+    uniqueByCacheKey.reserve(capacity.value());
+
+    for(usize preparedIndex = 0u; preparedIndex < metadata.preparedPlan.preparedEntries.size(); ++preparedIndex){
+        in PreparedShaderEntry prepared = metadata.preparedPlan.preparedEntries[preparedIndex];
         const Expected<Optional<Name>, NameTextError> shader = ToName(prepared.entry.name);
         const Expected<Optional<Name>, NameTextError> stage = ToName(prepared.entry.archiveStage);
         Name shaderName = s_NameNone;
@@ -323,15 +354,76 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
         if(variants.value().empty())
             AppendArenaElement<ShaderDefineCombo>(variants.value());
         for(in ShaderDefineCombo combo : variants.value()){
-            if(!this.appendVariant(prepared, shaderName, stageName, combo, fingerprint, context))
+            if(!PlanShaderVariantCookJob(preparedIndex, prepared, shaderName, stageName, combo, fingerprint, emitDebugInfo, context, uniqueByCacheKey, uniqueJobs, jobs))
                 return false;
             if(prepared.supportsCsgClipVariant || prepared.supportsAvboitCsgClipVariant){
                 const Expected<ShaderDefineCombo> clip = BuildClipDefineCombo(prepared.entry.name, combo);
-                if(!clip.has_value() || !this.appendVariant(prepared, shaderName, stageName, clip.value(), fingerprint, context))
+                if(!clip.has_value() || !PlanShaderVariantCookJob(preparedIndex, prepared, shaderName, stageName, clip.value(), fingerprint, emitDebugInfo, context, uniqueByCacheKey, uniqueJobs, jobs))
                     return false;
             }
         }
     }
+
+    if(!uniqueJobs.empty()){
+        Vector<ShaderVariantCookResult> uniqueResults;
+        uniqueResults.reserve(uniqueJobs.size());
+        for(usize i = 0u; i < uniqueJobs.size(); ++i)
+            AppendArenaElement<ShaderVariantCookResult>(uniqueResults);
+
+        const usize uniqueCount = uniqueJobs.size();
+        Vector<usize> scheduleOrder;
+        scheduleOrder.reserve(uniqueCount);
+        for(usize i = 0u; i < uniqueCount; ++i)
+            scheduleOrder.push_back(i);
+        in Vector<ShaderVariantUniqueJob> uniqueJobsView = uniqueJobs;
+        in Vector<PreparedShaderEntry> preparedEntriesView = metadata.preparedPlan.preparedEntries;
+        SortSequence<usize>(scheduleOrder, lambda[in uniqueJobsView, in preparedEntriesView](in usize lhs, in usize rhs) -> b8{
+            const usize lhsDeps = preparedEntriesView[uniqueJobsView[lhs].preparedIndex].dependencies.size();
+            const usize rhsDeps = preparedEntriesView[uniqueJobsView[rhs].preparedIndex].dependencies.size();
+            if(lhsDeps != rhsDeps)
+                return lhsDeps > rhsDeps;
+            return lhs < rhs;
+        });
+
+        parallel_for(usize orderIdx = 0u; orderIdx < uniqueCount; ++orderIdx){
+            const usize idx = scheduleOrder[orderIdx];
+            in ShaderVariantUniqueJob uniqueJob = uniqueJobs[idx];
+            in PreparedShaderEntry prepared = metadata.preparedPlan.preparedEntries[uniqueJob.preparedIndex];
+            mut ShaderVariantCookResult result = uniqueResults[idx];
+            Vector<u8> bytecode;
+            if(ReadOrCompileShaderVariant(prepared, StringView(uniqueJob.variant), uniqueJob.defines, uniqueJob.cachePath, fingerprint, emitDebugInfo, bytecode)){
+                result.bytecodeChecksum = UpdateFnv64(s_Fnv64OffsetBasis, Span<u8>(bytecode));
+                Vector<u8> localPayload;
+                const AssetPayloadEncodeFailure failure = EncodeAssetPayload(prepared.entry.entryPoint, bytecode, localPayload);
+                if(failure == AssetPayloadEncodeFailure::None){
+                    result.payload = localPayload;
+                    result.ok = 1u;
+                }
+                else
+                    error("Failed to package shader payload '{}' variant '{}' (failure {})", prepared.entry.name, uniqueJob.variant, cast<u32>(failure));
+            }
+        }
+        for(usize i = 0u; i < uniqueResults.size(); ++i){
+            if(uniqueResults[i].ok == 0u)
+                return false;
+        }
+        for(in ShaderVariantCookJob job : jobs){
+            in ShaderVariantCookResult result = uniqueResults[job.uniqueJobIndex];
+            const u64 cookKey = BuildShaderVariantCookKeyHash(job.virtualPath.hash(), job.sourceChecksum, result.bytecodeChecksum);
+            if(!context.appendPayload(job.virtualPath, Span<u8>(result.payload), cookKey)){
+                error("Failed to append shader payload '{}' to manifest", job.virtualPath.resolvedText());
+                return false;
+            }
+            mut Record record = AppendCookRecord<Record>(context, this.m_records);
+            record.shaderName = job.shaderName;
+            record.variantName.assign(StringView(job.variant));
+            record.stage = job.stageName;
+            record.sourceChecksum = job.sourceChecksum;
+            record.bytecodeChecksum = result.bytecodeChecksum;
+            record.virtualPathHash = job.virtualPath.hash();
+        }
+    }
+
     assert(this.m_records.size() == capacity);
     if(!context.claim(s_IndexVirtualPathName)){
         error("GraphicsCook: duplicate shader archive index virtual path '{}'", s_IndexVirtualPathName.resolvedText());
@@ -349,10 +441,7 @@ b8 GraphicsVolumeWriter::write(in GraphicsVolumeMetadata metadata, mut CookVolum
     }
 
     String cachePrefix = PathToString(context.preparation.resolvedPaths.cacheDirectory);
-    for(usize i = 0u; i < cachePrefix.size(); ++i){
-        if(cachePrefix[i] == '\\')
-            cachePrefix[i] = '/';
-    }
+    NormalizePathSlashes(cachePrefix);
     while(!cachePrefix.empty() && cachePrefix.back() == '/')
         cachePrefix.pop_back();
     String cachePrefixSlash;
@@ -400,20 +489,23 @@ b8 ResolveGraphicsIncludeSource(in CookResolvedPaths paths, in StringView ownerK
         return false;
     }
     source.assign(StringView(PathToString(path.value())));
-    for(usize i = 0u; i < source.size(); ++i){
-        if(source[i] == '\\')
-            source[i] = '/';
-    }
+    NormalizePathSlashes(source);
     return true;
 }
 
-b8 AppendGeneratedShaderEntries(in Vector<GeneratedMaterialPixelShader> list, mut GraphicsVolumeMetadata metadata){
+b8 AppendGeneratedShaderEntries(in Path repoRoot, in Vector<GeneratedMaterialPixelShader> list, mut GraphicsVolumeMetadata metadata){
+    const StringView pixelStageText = ArchiveStageTextFromShaderType(ShaderType::PixelStage);
+    Vector<ShaderCookEntry> extracted;
     for(in GeneratedMaterialPixelShader shader : list){
-        ShaderCookEntry entry;
+        if(!ExtractAdhdShaderCookEntries(Path(shader.source), repoRoot, extracted))
+            return false;
+        if(extracted.size() != 1u || extracted[0u].archiveStage != pixelStageText){
+            error("GraphicsCook: generated material shader '{}' must declare a single pixel stage entrypoint", shader.source);
+            return false;
+        }
+        ShaderCookEntry entry = extracted[0u];
         entry.name.assign(StringView(shader.name));
         entry.source.assign(StringView(shader.source));
-        entry.stage = ArchiveStageTextFromShaderType(ShaderType::PixelStage);
-        entry.archiveStage = entry.stage;
         if(!AppendUniqueShaderEntry(Path(), entry, metadata))
             return false;
     }
@@ -421,16 +513,39 @@ b8 AppendGeneratedShaderEntries(in Vector<GeneratedMaterialPixelShader> list, mu
 }
 
 b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVolumeMetadata metadata, mut Span<MaterialCookEntry> materials){
-    if(!ValidateMaterialCookRequiresShaderEntries(metadata.shaderEntries.size(), materials.size()) || !ValidateMaterialCookInterfaces(metadata.materialBindEntries, materials))
+    if(!ValidateMaterialCookRequiresShaderEntries(metadata.shaderEntries.size(), materials.size()))
         return false;
-    const Expected<Path> bindRoot = EmitMaterialBindIncludes(context.resolvedPaths.cacheDirectory, context.configurationSafeName, metadata.materialBindEntries);
-    if(!bindRoot.has_value())
+    Vector<Path> materialIncludeDirs;
+    materialIncludeDirs.reserve(context.resolvedPaths.assetRoots.size() + 1u);
+    if(!context.resolvedPaths.repoRoot.empty())
+        AppendOwnedPath(materialIncludeDirs, context.resolvedPaths.repoRoot);
+    for(in ResolvedAssetRoot root : context.resolvedPaths.assetRoots)
+        AppendOwnedPath(materialIncludeDirs, root.path);
+    HashSet<String> loadedInterfaces;
+    loadedInterfaces.reserve(metadata.materialInterfaceEntries.size() + materials.size());
+    for(in MaterialInterfaceEntry existing : metadata.materialInterfaceEntries)
+        loadedInterfaces.insert(String(existing.virtualPath));
+    for(mut MaterialCookEntry material : materials){
+        if(material.materialInterface.empty())
+            continue;
+        material.materialInterfaceSource.assign(StringView(material.materialInterface));
+        material.materialInterfaceSource.append(s_MaterialInterfaceSourceExtension);
+        if(!ResolveGraphicsIncludeSource(context.resolvedPaths, s_MaterialOwnerKindLabel, material.virtualPath, s_MaterialInterfaceSourceLabel, material.materialInterfaceSource))
+            return false;
+        if(loadedInterfaces.insert(String(material.materialInterface)).second){
+            Expected<MaterialInterfaceEntry> loaded = LoadMaterialInterfaceEntry(Path(material.materialInterfaceSource), StringView(material.materialInterface), Span<Path>(materialIncludeDirs));
+            if(!loaded.has_value())
+                return false;
+            AppendOwned<MaterialInterfaceEntry>(metadata.materialInterfaceEntries, loaded.value());
+        }
+    }
+    if(!ValidateMaterialCookInterfaces(metadata.materialInterfaceEntries, materials))
         return false;
     for(mut CsgShapeCookEntry shape : metadata.csgShapeEntries){
         if(!ResolveGraphicsIncludeSource(context.resolvedPaths, s_CsgShapeOwnerKindLabel, shape.shapeName.resolvedText(), s_CsgShapeEvalFieldLabel, shape.evalInclude))
             return false;
     }
-    const Expected<Path> csgRoot = CsgShapeModuleWriter().emit(context.resolvedPaths.cacheDirectory, context.configurationSafeName, metadata.csgShapeEntries);
+    const Expected<Path> csgRoot = CsgShapeModuleWriter().emit(context.resolvedPaths.cacheDirectory, metadata.csgShapeEntries);
     if(!csgRoot.has_value())
         return false;
     for(mut MaterialCookEntry material : materials){
@@ -440,23 +555,23 @@ b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVo
     }
     if(!AssignMaterialShadingModelIds(materials))
         return false;
-    const Expected<Path> bxdfRoot = EmitDeferredBxdfDispatchModule(context.resolvedPaths.cacheDirectory, context.configurationSafeName, materials);
+    const Expected<Path> bxdfRoot = EmitDeferredBxdfDispatchModule(context.resolvedPaths.cacheDirectory, materials);
     if(!bxdfRoot.has_value())
         return false;
-    const Expected<Path> shadowRoot = EmitShadowSurfaceDispatch(context.resolvedPaths.cacheDirectory, context.configurationSafeName, metadata.materialBindEntries, materials);
+    const Expected<Path> shadowRoot = EmitShadowSurfaceDispatch(context.resolvedPaths.cacheDirectory, metadata.materialInterfaceEntries, materials);
     if(!shadowRoot.has_value())
         return false;
     const Name sharedMesh = s_SharedMeshShaderAssetName;
-    const Expected<Vector<GeneratedMaterialPixelShader>> surface = EmitMaterialPassPixelShaders(context.resolvedPaths.cacheDirectory, context.configurationSafeName, sharedMesh, MaterialPixelPass::Surface, materials);
+    const Expected<Vector<GeneratedMaterialPixelShader>> surface = EmitMaterialPassPixelShaders(context.resolvedPaths.cacheDirectory, sharedMesh, MaterialPixelPass::Surface, materials);
     if(!surface.has_value())
         return false;
-    const Expected<Vector<GeneratedMaterialPixelShader>> accumulate = EmitMaterialPassPixelShaders(context.resolvedPaths.cacheDirectory, context.configurationSafeName, s_NameNone, MaterialPixelPass::Accumulate, materials);
+    const Expected<Vector<GeneratedMaterialPixelShader>> accumulate = EmitMaterialPassPixelShaders(context.resolvedPaths.cacheDirectory, s_NameNone, MaterialPixelPass::Accumulate, materials);
     if(!accumulate.has_value())
         return false;
-    const Expected<Vector<GeneratedMaterialPixelShader>> occupancy = EmitMaterialPassPixelShaders(context.resolvedPaths.cacheDirectory, context.configurationSafeName, s_NameNone, MaterialPixelPass::Occupancy, materials);
+    const Expected<Vector<GeneratedMaterialPixelShader>> occupancy = EmitMaterialPassPixelShaders(context.resolvedPaths.cacheDirectory, s_NameNone, MaterialPixelPass::Occupancy, materials);
     if(!occupancy.has_value())
         return false;
-    const Expected<Vector<GeneratedMaterialPixelShader>> extinction = EmitMaterialPassPixelShaders(context.resolvedPaths.cacheDirectory, context.configurationSafeName, s_NameNone, MaterialPixelPass::Extinction, materials);
+    const Expected<Vector<GeneratedMaterialPixelShader>> extinction = EmitMaterialPassPixelShaders(context.resolvedPaths.cacheDirectory, s_NameNone, MaterialPixelPass::Extinction, materials);
     if(!extinction.has_value())
         return false;
     const Expected<usize> count = TryAccumulateGeneratedShaderEntryCapacity(metadata.shaderEntries.size(), surface.value().size(), accumulate.value().size(), occupancy.value().size(), extinction.value().size());
@@ -464,9 +579,14 @@ b8 PrepareGraphicsMaterials(mut CookVolumePrepareContext context, mut GraphicsVo
         return false;
     metadata.shaderEntries.reserve(count.value());
     metadata.seenShaderIdentityKeys.reserve(count.value());
-    if(!AppendGeneratedShaderEntries(surface.value(), metadata) || !AppendGeneratedShaderEntries(accumulate.value(), metadata) || !AppendGeneratedShaderEntries(occupancy.value(), metadata) || !AppendGeneratedShaderEntries(extinction.value(), metadata))
+    if(
+        !AppendGeneratedShaderEntries(context.resolvedPaths.repoRoot, surface.value(), metadata)
+        || !AppendGeneratedShaderEntries(context.resolvedPaths.repoRoot, accumulate.value(), metadata)
+        || !AppendGeneratedShaderEntries(context.resolvedPaths.repoRoot, occupancy.value(), metadata)
+        || !AppendGeneratedShaderEntries(context.resolvedPaths.repoRoot, extinction.value(), metadata)
+    )
         return false;
-    if(!metadata.prepareShaders(context.resolvedPaths, bindRoot.value(), csgRoot.value(), bxdfRoot.value(), shadowRoot.value(), materials))
+    if(!metadata.prepareShaders(context.resolvedPaths, csgRoot.value(), bxdfRoot.value(), shadowRoot.value(), materials))
         return false;
     if(!ValidateMaterials(metadata.preparedPlan.preparedEntries, materials) || !AddPlannedFileCount(metadata.preparedPlan.plannedFileCount, context.plannedFileCount))
         return false;
@@ -479,30 +599,43 @@ b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
         || !context.resolvedPaths.shaderSources.empty();
     if(ShouldSkipGraphicsVolumePreparation(hasSelectedGraphics, CookBucketSize(context.parsedMetadata, Material::AssetTypeName())))
         return true;
-    Vector<MaterialBindEntry> discoveredBinds;
-    if(!VisitCookFiles(context, s_MaterialBindSourceExtensionText, lambda[mut discoveredBinds](in DiscoveredNwbFile file) -> b8{
-        Expected<MaterialBindEntry> parsed = ParseMaterialBindSource(file.filePath);
-        if(!parsed.has_value())
-            return false;
-        const Expected<String> name = DeriveAssetVirtualPathText(file.assetRoot, file.virtualRoot.view(), file.filePath);
-        if(!name.has_value())
-            return false;
-        parsed.value().virtualPath.assign(StringView(name.value()));
-        return AppendParsedValue<MaterialBindEntry>(discoveredBinds, parsed);
-    }))
-        return false;
     mut GraphicsVolumeMetadata metadata = GetCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata);
-    metadata.materialBindEntries.reserve(metadata.materialBindEntries.size() + discoveredBinds.size());
-    for(mut MaterialBindEntry bindEntry : discoveredBinds)
-        AppendOwned<MaterialBindEntry>(metadata.materialBindEntries, bindEntry);
-    Vector<ShaderCookEntry> extractedShaders;
-    for(in auto rawShaderPath : context.resolvedPaths.shaderSources){
-        const Path shaderPath(rawShaderPath);
+    const usize sourceCount = context.resolvedPaths.shaderSources.size();
+    if(sourceCount == 1u){
+        Vector<ShaderCookEntry> extractedShaders;
+        const Path shaderPath(context.resolvedPaths.shaderSources[0u]);
         if(!ExtractAdhdShaderCookEntries(shaderPath, context.resolvedPaths.repoRoot, extractedShaders))
             return false;
         for(mut ShaderCookEntry shaderEntry : extractedShaders){
             if(!AppendUniqueShaderEntry(shaderPath, shaderEntry, metadata))
                 return false;
+        }
+    }
+    else if(sourceCount > 1u){
+        Vector<Vector<ShaderCookEntry>> perFileEntries;
+        perFileEntries.reserve(sourceCount);
+        for(usize i = 0u; i < sourceCount; ++i)
+            AppendArenaElement<Vector<ShaderCookEntry>>(perFileEntries);
+        Vector<u8> perFileOk;
+        perFileOk.resize(sourceCount, 0u);
+        parallel_for(usize fileIndex = 0u; fileIndex < sourceCount; ++fileIndex){
+            const Path shaderPath(context.resolvedPaths.shaderSources[fileIndex]);
+            Vector<ShaderCookEntry> localEntries;
+            if(ExtractAdhdShaderCookEntries(shaderPath, context.resolvedPaths.repoRoot, localEntries)){
+                perFileEntries[fileIndex] = localEntries;
+                perFileOk[fileIndex] = 1u;
+            }
+        }
+        for(usize i = 0u; i < sourceCount; ++i){
+            if(perFileOk[i] == 0u)
+                return false;
+        }
+        for(usize i = 0u; i < sourceCount; ++i){
+            const Path shaderPath(context.resolvedPaths.shaderSources[i]);
+            for(mut ShaderCookEntry shaderEntry : perFileEntries[i]){
+                if(!AppendUniqueShaderEntry(shaderPath, shaderEntry, metadata))
+                    return false;
+            }
         }
     }
     if(!AssignCsgShapeCookIds(metadata.csgShapeEntries))

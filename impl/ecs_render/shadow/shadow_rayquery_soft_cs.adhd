@@ -1,0 +1,98 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+#include "shadow_heap_resources.adhd"
+#include "sw_binding_slots.adhd"
+#include "push_constants_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_rayquery.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/shadow_rayquery_soft_cs")]
+class ShadowRayquerySoftPipeline{
+    [numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuTexture2D<f32x4> worldPositionTex,
+        in GpuTexture2D<f32x4> normalTex,
+        in GpuTexture2D<f32x4> depthTex,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHandle,
+        mut GpuRWTexture2DArray<f32x4> outputStorage,
+        in NwbShadowRqSoftParams params
+    ){
+        const u32x2u halfPixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        const u32 halfWidth = (params.width + params.receiverFactor - 1u) / params.receiverFactor;
+        const u32 halfHeight = (params.height + params.receiverFactor - 1u) / params.receiverFactor;
+        if(halfPixel.x >= halfWidth || halfPixel.y >= halfHeight)
+            return;
+
+        const u32x2u base = u32x2u(halfPixel.x * params.receiverFactor, halfPixel.y * params.receiverFactor);
+        const i32x3u texel = i32x3u(
+            cast<i32>(Min(base.x, params.width - 1u)),
+            cast<i32>(Min(base.y, params.height - 1u)),
+            0
+        );
+        const u32 sampleCount = Min(Max(params.softSampleCount, 1u), s_ShaderSwShadowSoftSpp);
+
+        const DeferredBindlessResourceSlots deferredResources = NwbLoadDeferredBindlessResources(deferredResourcesHandle);
+        const u32 lightCount = Min(NwbSceneLightCount(deferredResources.sceneShading), s_ShaderMaxSceneLights);
+        const GpuBuffer<NwbSceneLight> lights = deferredResources.lightList;
+
+        if(depthTex.load(texel).x >= s_ShaderSwShadowBackgroundDepth){
+            for(u32 i = 0u; i < lightCount; ++i){
+                const f32 slot = lights[i].params.z;
+                if(slot < 0.0f)
+                    continue;
+                outputStorage.store(u32x3u(halfPixel.x, halfPixel.y, cast<u32>(slot)), f32x4(1.0f, 1.0f, 1.0f, 1.0f));
+            }
+            return;
+        }
+
+        const VectorSingle worldPositionSample = VectorSingle(worldPositionTex.load(texel));
+        const VectorSingle normalSample = VectorSingle(normalTex.load(texel));
+        const VectorSingle worldPosition = VectorSingle(
+            cast<f32>(cast<f16>(worldPositionSample.x)),
+            cast<f32>(cast<f16>(worldPositionSample.y)),
+            cast<f32>(cast<f16>(worldPositionSample.z)),
+            0.0f
+        );
+        const VectorSingle normalRaw = VectorSingle(
+            cast<f32>(cast<f16>(normalSample.x)),
+            cast<f32>(cast<f16>(normalSample.y)),
+            cast<f32>(cast<f16>(normalSample.z)),
+            0.0f
+        ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+        const VectorSingle normal = VectorSingle(Normalize(normalRaw.xyz).xyz, 0.0f);
+        for(u32 i = 0u; i < lightCount; ++i){
+            const NwbSceneLight light = lights[i];
+            const f32 slot = light.params.z;
+            if(slot < 0.0f)
+                continue;
+            VectorHalf accum = VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
+            [loop] for(u32 s = 0u; s < sampleCount; ++s){
+                const f32x2u sampleJitter = NwbShadowLowDiscrepancy2D(halfPixel, params.frameIndex * s_ShaderSwShadowSoftSpp + s);
+                accum = accum + NwbShadowRqLightVisible(worldPosition, normal, light, sampleJitter);
+            }
+            const VectorHalf transmittance = accum * (1.0h / cast<f16>(sampleCount));
+            outputStorage.store(u32x3u(halfPixel.x, halfPixel.y, cast<u32>(slot)), f32x4(
+                cast<f32>(transmittance.x),
+                cast<f32>(transmittance.y),
+                cast<f32>(transmittance.z),
+                1.0f
+            ));
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

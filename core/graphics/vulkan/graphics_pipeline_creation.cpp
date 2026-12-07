@@ -69,14 +69,6 @@ Expected<GraphicsPipelineHandle> Device::createGraphicsPipeline(const GraphicsPi
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Graphics pipeline depthBiasClamp requires an unsupported logical-device feature."));
         return MakeUnexpected(Failure{});
     }
-    if(desc.shadingRateState.enabled){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Graphics pipeline variable-rate shading is not implemented."));
-        return MakeUnexpected(Failure{});
-    }
-    if(desc.renderState.singlePassStereo.enabled){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Graphics pipeline single-pass stereo is not implemented."));
-        return MakeUnexpected(Failure{});
-    }
     if(!desc.vertexShader){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create graphics pipeline: vertex shader is required"));
         return MakeUnexpected(Failure{});

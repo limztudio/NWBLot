@@ -90,8 +90,6 @@ private:
     Atomic<b8> m_nativeIdentityRegistered{ false };
     Atomic<b8> m_gpuReady{ false };
 
-    Vector<u64, Alloc::GlobalArena> m_versionTracking;
-
     const b8 m_creationInitialStateKnown;
     b8 m_persistentlyMapped = false;
     b8 m_requiresInvalidate = false;

@@ -251,10 +251,6 @@ b8 WriteBuiltAssets(
     return AssetFilePublisher::Write(path, manifestBytes, true, existingBytes);
 }
 
-b8 WriteBuiltAssets(const Path& outputDirectory, const AssetsVolumeCookDetail::AssetVolumePackManifest& manifest, Alloc::ScratchArena& scratchArena){
-    return WriteBuiltAssets(outputDirectory, Span<const NwbFileAssetCacheRecord>{}, manifest, scratchArena);
-}
-
 Expected<BuiltAssetPayloadVector> ReadBuiltAsset(const Path& path, AssetBytes& inOutBytes, Alloc::ScratchArena& scratchArena){
     BuiltAssetPayloadVector payloads(scratchArena);
     if(!ReadBinaryFile(path, inOutBytes)){

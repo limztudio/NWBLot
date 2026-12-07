@@ -1006,10 +1006,7 @@ b8 AppendPhysicsDebugMeshTriangleRange<TSink : IPhysicsDebugLineSink>(
                 budget.noteOverflow();
                 return false;
             }
-            if(seenEdges.isSaturated())
-                EmitDebugMeshTriangleNoDedup(mesh.triangles[ti], pos, col0, col1, col2, hasRot, color, sink, budget);
-            else
-                EmitDebugMeshTriangleDedup(mesh.triangles[ti], pos, col0, col1, col2, hasRot, color, seenEdges, sink, budget);
+            EmitDebugMeshTriangleDedup(mesh.triangles[ti], pos, col0, col1, col2, hasRot, color, seenEdges, sink, budget);
         }
     }
     else{
@@ -1076,11 +1073,10 @@ void AppendPhysicsDebugMeshLines<TSink : IPhysicsDebugLineSink>(
         }
         localPlanesSoa = BuildDebugFrustumPlanesSoa(localPlanes);
 
-        FixedVector<u32, 128u> bvhStack;
-        bvhStack.push_back(0u);
-        while(!bvhStack.empty()){
-            const u32 nodeIdx = bvhStack[bvhStack.size() - 1u];
-            bvhStack.pop_back();
+        BvhSpillStack<u32, 128u> bvhStack;
+        bvhStack.push(0u);
+        u32 nodeIdx = 0u;
+        while(bvhStack.pop(nodeIdx)){
             if(cast<usize>(nodeIdx) >= bvhNodeCount)
                 continue;
             in MeshBvhNode node = mesh.nodes[nodeIdx];
@@ -1101,10 +1097,10 @@ void AppendPhysicsDebugMeshLines<TSink : IPhysicsDebugLineSink>(
             else{
                 const u32 leftIdx = node.leftOrFirst();
                 const u32 rightIdx = node.rightOrCount();
-                if(cast<usize>(rightIdx) < bvhNodeCount && bvhStack.size() < 128u)
-                    bvhStack.push_back(rightIdx);
-                if(cast<usize>(leftIdx) < bvhNodeCount && bvhStack.size() < 128u)
-                    bvhStack.push_back(leftIdx);
+                if(cast<usize>(rightIdx) < bvhNodeCount)
+                    bvhStack.push(rightIdx);
+                if(cast<usize>(leftIdx) < bvhNodeCount)
+                    bvhStack.push(leftIdx);
             }
         }
         return;
@@ -2203,13 +2199,17 @@ void AppendPhysicsDebugShapeGeomScaled<TSink : IPhysicsDebugLineSink>(
         }
         if(!chain.isLoop && vCount >= 2u && !IsPhysicsDebugPhaseFull(sink, budget)){
             const VectorSingle ghostCol(color.x, color.y, color.z, color.w * 0.40f);
-            const VectorSingle gStartW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostStart, 0.0f));
-            if(Vector3LengthSq(firstW - gStartW).x > 1.0e-6f)
-                AppendPhysicsDebugLine(gStartW, firstW, ghostCol, sink, budget);
-            const VectorSingle gEndW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostEnd, 0.0f));
-            const VectorSingle vLastW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[vCount - 1u], 0.0f));
-            if(Vector3LengthSq(gEndW - vLastW).x > 1.0e-6f)
-                AppendPhysicsDebugLine(vLastW, gEndW, ghostCol, sink, budget);
+            if(chain.hasGhostStart){
+                const VectorSingle gStartW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostStart, 0.0f));
+                if(Vector3LengthSq(firstW - gStartW).x > 1.0e-6f)
+                    AppendPhysicsDebugLine(gStartW, firstW, ghostCol, sink, budget);
+            }
+            if(chain.hasGhostEnd){
+                const VectorSingle gEndW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.ghostEnd, 0.0f));
+                const VectorSingle vLastW = TransformEcsLinearColumns(xfPos, col0, col1, col2, VectorSingle(chain.vertices[vCount - 1u], 0.0f));
+                if(Vector3LengthSq(gEndW - vLastW).x > 1.0e-6f)
+                    AppendPhysicsDebugLine(vLastW, gEndW, ghostCol, sink, budget);
+            }
         }
         if(drawMeshBvh && !chain.nodes.empty() && !IsPhysicsDebugPhaseFull(sink, budget)){
             if(!AppendPhysicsDebugLinearBvhNodes(Span<MeshBvhNode>(chain.nodes.data(), chain.nodes.size()), xfPos, xfRot, localScale, sink, budget))
@@ -2367,11 +2367,10 @@ void AppendPhysicsDebugBroadPhaseTrees<TSink : IPhysicsDebugLineSink>(
         if(!tree.isValidNode(rootId))
             continue;
         const VectorSingle treeColor = VectorSingle(treeColors[ti % 3u]);
-        FixedVector<u32, 128u> stack;
-        stack.push_back(rootId);
-        while(!stack.empty()){
-            const u32 nid = stack[stack.size() - 1u];
-            stack.pop_back();
+        BvhSpillStack<u32, 128u> stack;
+        stack.push(rootId);
+        u32 nid = 0u;
+        while(stack.pop(nid)){
             if(!tree.isValidNode(nid))
                 continue;
             in TreeNode node = tree.node(nid);
@@ -2384,10 +2383,10 @@ void AppendPhysicsDebugBroadPhaseTrees<TSink : IPhysicsDebugLineSink>(
             }
             AppendPhysicsDebugAabbEdges(VectorSingle(box.lowerBound), VectorSingle(box.upperBound), treeColor, sink, budget);
             if(!node.isLeaf()){
-                if(tree.isValidNode(node.child1) && stack.size() < 128u)
-                    stack.push_back(node.child1);
-                if(tree.isValidNode(node.child2) && stack.size() < 128u)
-                    stack.push_back(node.child2);
+                if(tree.isValidNode(node.child1))
+                    stack.push(node.child1);
+                if(tree.isValidNode(node.child2))
+                    stack.push(node.child2);
             }
         }
     }
@@ -4035,7 +4034,7 @@ void AppendEcsFluidDebugLineItem<TSink : IPhysicsDebugLineSink>(
                     for(usize k = 0u; k < faceVerts.size() && !IsPhysicsDebugPhaseFull(sink, budget); ++k){
                         const u32 aIdx = faceVerts[k];
                         const u32 bIdx = faceVerts[(k + 1u) % faceVerts.size()];
-                        if(scratch.seenMeshEdges.isSaturated() || scratch.seenMeshEdges.tryInsertPairU32(aIdx, bIdx)){
+                        if(scratch.seenMeshEdges.tryInsertPairU32(aIdx, bIdx)){
                             const VectorSingle wA = TransformPointValues(xPos, xRot, VectorSingle(vol.hullVertices[aIdx], 0.0f));
                             const VectorSingle wB = TransformPointValues(xPos, xRot, VectorSingle(vol.hullVertices[bIdx], 0.0f));
                             AppendPhysicsDebugLine(wA, wB, fluidCol, sink, budget);

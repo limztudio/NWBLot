@@ -68,13 +68,13 @@ class GpuSkinVersion : NoCopy{
     public ~GpuSkinVersion(){ ReleaseTextureGpuResource(this.m_graphics, this.m_texture); }
 }
 
-class GpuEffectBufferVersion : NoCopy{
+class GpuTypedBufferVersion<T> : NoCopy{
     private mut GraphicsRuntime m_graphics;
-    public GpuOwnedBuffer<GpuRawBuffer> m_buffer;
-    public usize m_wordCapacity = 0u;
+    public GpuOwnedBuffer<GpuBuffer<T>> m_buffer;
+    public usize m_elementCapacity = 0u;
 
-    public GpuEffectBufferVersion(mut GraphicsRuntime graphics){ this.m_graphics = graphics; }
-    public ~GpuEffectBufferVersion(){
+    public GpuTypedBufferVersion(mut GraphicsRuntime graphics){ this.m_graphics = graphics; }
+    public ~GpuTypedBufferVersion(){
         mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
         this.m_buffer.release(heap);
     }
@@ -96,11 +96,8 @@ class GpuTargetVersion : NoCopy{
 class GpuSharedResources : NoCopy{
     private mut GraphicsRuntime m_graphics;
     public GpuGraphicsPipelineCache m_pipelineCache;
-    public ShaderHandle m_vertexShader;
-    public ShaderHandle m_pixelShader;
     public ShaderHandle m_outputVertexShader;
     public ShaderHandle m_outputPixelShader;
-    public InputLayoutHandle m_inputLayout;
     public GpuOwnedSampler<GpuSampler> m_sampler;
     public b8 m_loggedRasterReplayActive = false;
 
@@ -222,7 +219,7 @@ Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(in SharedPool versio
     if(!submitted.has_value())
         return MakeUnexpected(submitted.error());
     target.deref().m_readinessToken = submitted.value();
-    if(!submitted.value().valid() || !submitted.value().hasPhysicalQueueIdentity())
+    if(!IsValidGpuSubmissionReadinessToken(submitted.value().valid(), submitted.value().hasPhysicalQueueIdentity()))
         return MakeUnexpected(Failure());
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     const Expected<GpuOwnedTexture<GpuTexture2D<f32x4>>> wrapped = WrapOwnedGpuTexture<GpuTexture2D<f32x4>>(

@@ -3,7 +3,9 @@ import time
 
 
 READINESS_OPTION = "--readiness-token"
+READINESS_NOTIFY_PORT_OPTION = "--readiness-notify-port"
 MAX_HEADER_BYTES = 8192
+MAX_NOTIFY_BYTES = 1024
 POLL_SECONDS = 0.2
 
 
@@ -18,6 +20,65 @@ def _remaining(deadline, process):
     if remaining <= 0:
         raise ReadinessError("logserver readiness timed out")
     return remaining
+
+
+class ReadinessChannel:
+    def __init__(self):
+        self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self._socket.bind(("127.0.0.1", 0))
+        self._socket.listen(1)
+        self.port = int(self._socket.getsockname()[1])
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+
+    def close(self):
+        self._socket.close()
+
+    def wait(self, token, timeout_seconds, process):
+        deadline = time.monotonic() + timeout_seconds
+        while True:
+            self._socket.settimeout(min(POLL_SECONDS, _remaining(deadline, process)))
+            try:
+                connection, _ = self._socket.accept()
+                break
+            except socket.timeout:
+                continue
+            except OSError as exc:
+                raise ReadinessError(f"logserver readiness accept failed: {exc}") from exc
+
+        with connection:
+            received = b""
+            while b"\n" not in received:
+                connection.settimeout(min(POLL_SECONDS, _remaining(deadline, process)))
+                try:
+                    chunk = connection.recv(MAX_NOTIFY_BYTES)
+                except socket.timeout:
+                    continue
+                except OSError as exc:
+                    raise ReadinessError(f"logserver readiness notify read failed: {exc}") from exc
+                if not chunk:
+                    raise ReadinessError("logserver closed readiness channel before sending bound port")
+                received += chunk
+                if len(received) > MAX_NOTIFY_BYTES:
+                    raise ReadinessError("logserver returned an oversized readiness notification")
+
+        line = received.split(b"\n", 1)[0].decode("ascii", errors="strict")
+        parts = line.split(" ", 1)
+        if len(parts) != 2 or not parts[0].isdigit():
+            raise ReadinessError("logserver sent malformed readiness notification")
+        bound_port = int(parts[0])
+        if bound_port < 1 or bound_port > 65535:
+            raise ReadinessError(f"logserver reported invalid bound port {bound_port}")
+        if parts[1] != token:
+            raise ReadinessError("logserver readiness channel answered with a different readiness identity")
+
+        remaining = max(0.0, deadline - time.monotonic())
+        wait_for_logserver(bound_port, token, remaining, process)
+        return bound_port
 
 
 def _request_identity(port, expected, deadline, process):
@@ -61,12 +122,8 @@ def _request_identity(port, expected, deadline, process):
 def wait_for_logserver(port, token, timeout_seconds, process):
     deadline = time.monotonic() + timeout_seconds
     expected = token.encode("ascii")
-    while True:
-        _remaining(deadline, process)
-        try:
-            _request_identity(port, expected, deadline, process)
-            return
-        except OSError:
-            pass
-        remaining = _remaining(deadline, process)
-        time.sleep(min(0.05, remaining))
+    _remaining(deadline, process)
+    try:
+        _request_identity(port, expected, deadline, process)
+    except OSError as exc:
+        raise ReadinessError(f"port {port} readiness check failed: {exc}") from exc

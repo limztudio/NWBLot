@@ -112,6 +112,9 @@ GraphicsRuntime::GraphicsRuntime(GraphicsAllocator& allocator, CpuTaskScheduler&
     , m_renderPasses(m_allocator.getObjectArena())
     , m_swapChainFramebuffers(m_allocator.getObjectArena())
     , m_windowTitle(m_allocator.getObjectArena())
+#if !defined(NWB_FINAL)
+    , m_shaderInvalidationListeners(m_allocator.getObjectArena())
+#endif
 {
     m_deviceCreationParams.hardwareRayTracingPolicy = HardwareRayTracingPolicy::Automatic;
 #if defined(FOUNDATION_PLATFORM_WINDOWS) && (defined(__x86_64__) || defined(_M_X64))
@@ -381,6 +384,86 @@ void GraphicsRuntime::notifyPointerScaleChanged()const{
         return;
 
     m_pointerScaleChangedCallback(m_pointerScaleChangedUserData, m_dpiScaleFactorX, m_dpiScaleFactorY);
+}
+
+#if !defined(NWB_FINAL)
+u64 GraphicsRuntime::registerShaderInvalidationListenerImpl(ShaderInvalidationListener&& listener){
+    FutexGuard guard(m_shaderInvalidationMutex);
+    const u64 id = m_nextShaderInvalidationListenerId++;
+    ShaderInvalidationListenerEntry entry;
+    entry.id = id;
+    entry.isFallback = false;
+    entry.primary = Move(listener);
+    m_shaderInvalidationListeners.push_back(Move(entry));
+    return id;
+}
+
+u64 GraphicsRuntime::registerShaderFallbackInvalidationListenerImpl(ShaderFallbackInvalidationListener&& listener){
+    FutexGuard guard(m_shaderInvalidationMutex);
+    const u64 id = m_nextShaderInvalidationListenerId++;
+    ShaderInvalidationListenerEntry entry;
+    entry.id = id;
+    entry.isFallback = true;
+    entry.fallback = Move(listener);
+    m_shaderInvalidationListeners.push_back(Move(entry));
+    return id;
+}
+#endif
+
+void GraphicsRuntime::unregisterShaderInvalidationListener(const u64 listenerId)noexcept{
+#if !defined(NWB_FINAL)
+    if(listenerId == 0u)
+        return;
+    FutexGuard guard(m_shaderInvalidationMutex);
+    for(usize i = 0u; i < m_shaderInvalidationListeners.size(); ++i){
+        if(m_shaderInvalidationListeners[i].id == listenerId){
+            m_shaderInvalidationListeners.erase(m_shaderInvalidationListeners.begin() + static_cast<isize>(i));
+            return;
+        }
+    }
+#else
+    (void)listenerId;
+#endif
+}
+
+u32 GraphicsRuntime::notifyShaderInvalidated(const Name shaderAssetId){
+#if !defined(NWB_FINAL)
+    if(shaderAssetId == s_NameNone)
+        return 0u;
+
+    Vector<ShaderInvalidationListener, Alloc::GlobalArena> primaryListeners(m_allocator.getObjectArena());
+    {
+        FutexGuard guard(m_shaderInvalidationMutex);
+        primaryListeners.reserve(m_shaderInvalidationListeners.size());
+        for(const ShaderInvalidationListenerEntry& entry : m_shaderInvalidationListeners){
+            if(!entry.isFallback && entry.primary)
+                primaryListeners.push_back(entry.primary);
+        }
+    }
+
+    u32 totalRemoved = 0u;
+    for(ShaderInvalidationListener& listener : primaryListeners)
+        totalRemoved += listener(shaderAssetId);
+
+    if(totalRemoved == 0u){
+        Vector<ShaderFallbackInvalidationListener, Alloc::GlobalArena> fallbackListeners(m_allocator.getObjectArena());
+        {
+            FutexGuard guard(m_shaderInvalidationMutex);
+            fallbackListeners.reserve(m_shaderInvalidationListeners.size());
+            for(const ShaderInvalidationListenerEntry& entry : m_shaderInvalidationListeners){
+                if(entry.isFallback && entry.fallback)
+                    fallbackListeners.push_back(entry.fallback);
+            }
+        }
+        for(ShaderFallbackInvalidationListener& listener : fallbackListeners)
+            listener(shaderAssetId);
+    }
+
+    return totalRemoved;
+#else
+    (void)shaderAssetId;
+    return 0u;
+#endif
 }
 
 

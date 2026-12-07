@@ -1,0 +1,25 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_RuntimeMeshBoundsByteSize = 32u;
+const u32 s_RuntimeMeshBoundsFlagValid = 1u;
+const u32 s_RuntimeMeshBoundsFlagFinite = 2u;
+const u32 s_RuntimeMeshBoundsFlagValidFinite = s_RuntimeMeshBoundsFlagValid | s_RuntimeMeshBoundsFlagFinite;
+
+[align(4)]
+class NwbRuntimeMeshBounds{
+    public f32x3u minBounds = f32x3u(0.0f);
+    public u32 flags = 0u;
+    public f32x3u maxBounds = f32x3u(0.0f);
+    public u32 reserved = 0u;
+}
+static_assert(size_of<NwbRuntimeMeshBounds>() == s_RuntimeMeshBoundsByteSize, "Runtime mesh bounds byte size must match shader ABI");
+
+GpuBuffer<NwbRuntimeMeshBounds> NwbHeapRuntimeMeshBounds(in u32 slot){
+    return GpuBuffer<NwbRuntimeMeshBounds>(slot);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

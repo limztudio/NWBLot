@@ -2,14 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
 #include <impl/ecs_render/mesh/mesh_system.adhd>
 #include <impl/ecs_render/raytrace/prepared_builds.adhd>
 #include <impl/ecs_render/raytrace/renderer_raytracing_state.adhd>
 #include <impl/ecs_render/raytrace/rt_private.adhd>
 #include <impl/ecs_render/raytrace/types.adhd>
-#include <impl/ecs_render/shader/shader_system.adhd>
 #include <impl/ecs_render/shadow/prepared_shadow_material_context.adhd>
 #include <impl/ecs_scene/module.adhd>
 #include <impl/ecs_render/components.adhd>

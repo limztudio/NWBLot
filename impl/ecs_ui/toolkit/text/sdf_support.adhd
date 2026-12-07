@@ -90,22 +90,59 @@ Expected<SdfGlyphSupportOffset> TryComputeSdfGlyphSupportOffset(
     const usize stride = cast<usize>(pageWidth);
     const usize channels = cast<usize>(channelCount);
     const usize ch = cast<usize>(glyph.channel);
-    i32 gradientX = 0;
-    i32 gradientY = 0;
+    VectorSingle maxGradX(0.0f);
+    VectorSingle maxGradY(0.0f);
+    VectorSingle maxTailGrad(0.0f);
     for(u32 y = firstY; y <= lastY; ++y){
-        for(u32 x = firstX; x <= lastX; ++x){
-            const i32 value = cast<i32>(pixels[((cast<usize>(y) * stride) + cast<usize>(x)) * channels + ch]);
-            if(x != lastX){
-                const i32 rightValue = cast<i32>(pixels[((cast<usize>(y) * stride) + cast<usize>(x + 1u)) * channels + ch]);
-                gradientX = Max(gradientX, Abs(rightValue - value));
-            }
+        const usize rowOffset = cast<usize>(y) * stride;
+        const usize downRowOffset = cast<usize>(y + 1u) * stride;
+        u32 x = firstX;
+        while(x + 4u <= lastX){
+            const usize idx0 = (rowOffset + cast<usize>(x)) * channels + ch;
+            const usize idx1 = idx0 + channels;
+            const usize idx2 = idx1 + channels;
+            const usize idx3 = idx2 + channels;
+            const VectorSingle values(
+                cast<f32>(pixels[idx0]),
+                cast<f32>(pixels[idx1]),
+                cast<f32>(pixels[idx2]),
+                cast<f32>(pixels[idx3])
+            );
+            const VectorSingle rights(
+                cast<f32>(pixels[idx1]),
+                cast<f32>(pixels[idx2]),
+                cast<f32>(pixels[idx3]),
+                cast<f32>(pixels[idx3 + channels])
+            );
+            maxGradX = Max(maxGradX, Abs(rights - values));
             if(y != lastY){
-                const i32 downValue = cast<i32>(pixels[((cast<usize>(y + 1u) * stride) + cast<usize>(x)) * channels + ch]);
-                gradientY = Max(gradientY, Abs(downValue - value));
+                const usize downIdx0 = (downRowOffset + cast<usize>(x)) * channels + ch;
+                const VectorSingle downs(
+                    cast<f32>(pixels[downIdx0]),
+                    cast<f32>(pixels[downIdx0 + channels]),
+                    cast<f32>(pixels[downIdx0 + channels * 2u]),
+                    cast<f32>(pixels[downIdx0 + channels * 3u])
+                );
+                maxGradY = Max(maxGradY, Abs(downs - values));
             }
+            x += 4u;
+        }
+        while(x <= lastX){
+            const f32 value = cast<f32>(pixels[(rowOffset + cast<usize>(x)) * channels + ch]);
+            f32 rightValue = value;
+            if(x != lastX)
+                rightValue = cast<f32>(pixels[(rowOffset + cast<usize>(x + 1u)) * channels + ch]);
+            f32 downValue = value;
+            if(y != lastY)
+                downValue = cast<f32>(pixels[(downRowOffset + cast<usize>(x)) * channels + ch]);
+            maxTailGrad = Max(maxTailGrad, Abs(VectorSingle(rightValue, downValue, 0.0f, 0.0f) - VectorSingle(value)));
+            ++x;
         }
     }
-    const VectorDouble weightedGradient = VectorDouble(cast<f64>(gradientX), cast<f64>(gradientY), 0.0, 0.0) * VectorDouble(physicalStep.x, physicalStep.y, 0.0, 0.0);
+    const VectorSingle pairX = Max(maxGradX, VectorSingle(maxGradX.z, maxGradX.w, 0.0f, 0.0f));
+    const VectorSingle pairY = Max(maxGradY, VectorSingle(maxGradY.z, maxGradY.w, 0.0f, 0.0f));
+    const VectorSingle combinedGrad = Max(VectorSingle(Max(pairX.x, pairX.y), Max(pairY.x, pairY.y), 0.0f, 0.0f), maxTailGrad);
+    const VectorDouble weightedGradient = VectorDouble(cast<f64>(combinedGrad.x), cast<f64>(combinedGrad.y), 0.0, 0.0) * VectorDouble(physicalStep.x, physicalStep.y, 0.0, 0.0);
     const f64 derivative = weightedGradient.x + weightedGradient.y;
     const f64 minimumDerivative = (s_TextSdfMinimumFilterWidth * s_TextSdfEncodedHalfRange) / cast<f64>(spreadPixels);
     const f64 halfWidth = s_TextHalfPixel * Max(derivative, minimumDerivative);

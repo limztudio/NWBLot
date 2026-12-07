@@ -178,6 +178,7 @@ struct NwbFileAssetCacheRecord{
     Path cacheFilePath;
     CookString sourcePathText;
     CookVector<Name> cachedVirtualPaths;
+    CookVector<Name> cachedAssetTypes;
     Sha256Digest paramSha256 = {};
     b8 standalone = false;
     b8 loadedFromCache = false;
@@ -189,6 +190,7 @@ public:
         : cacheFilePath(arena)
         , sourcePathText(arena)
         , cachedVirtualPaths(arena)
+        , cachedAssetTypes(arena)
     {}
 };
 

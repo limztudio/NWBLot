@@ -139,13 +139,35 @@ void SimdConstructorEmitter::emit()const{
             out.push_back(')');
             return;
         }
+        if(simdType == "VectorHalf"){
+            if(arg0.resolvedSimdType == "VectorSingle"){
+                out.append("::Half4::FromFloatVec(");
+                m_emitter.emitSimdRegExpr(out, arg0, "VectorSingle");
+                out.append(").toFloatVec()");
+                return;
+            }
+            if(arg0.resolvedSimdType == "VectorDouble"){
+                out.append("::Half4::FromFloatVec(::ConvertVectorDoubleToSingle(");
+                m_emitter.emitSimdRegExpr(out, arg0, "VectorDouble");
+                out.append(")).toFloatVec()");
+                return;
+            }
+        }
         if(SymbolTable::IsSimdRegisterVectorType(arg0.resolvedSimdType) && arg0.resolvedSimdType != simdType){
+            if(!isDouble && arg0.resolvedSimdType == "VectorHalf"){
+                m_emitter.emitSimdRegExpr(out, arg0, simdType);
+                return;
+            }
             out.append(isDouble ? "::ConvertVectorSingleToDouble(" : "::ConvertVectorDoubleToSingle(");
             m_emitter.emitSimdRegExpr(out, arg0, arg0.resolvedSimdType);
             out.push_back(')');
             return;
         }
+        if(simdType == "VectorHalf")
+            out.append("::Half4::FromFloatVec(");
         m_emitter.emitSimdRegExpr(out, arg0, simdType);
+        if(simdType == "VectorHalf")
+            out.append(").toFloatVec()");
         return;
     }
     if(arguments.size() == 2u && arguments[0] && arguments[1] && GetExprVectorOrMatrixType(*arguments[1]).empty()){
@@ -354,16 +376,27 @@ void SimdConstructorEmitter::emit()const{
         return;
     }
 
+    const b8 isHalf = (simdType == "VectorHalf");
+    if(isHalf)
+        out.append("::Half4::FromFloatVec(");
     out.append(isDouble ? "::VectorDoubleSet(" : "::VectorSet(");
     for(usize i = 0u; i < 4u; ++i){
         if(i > 0u)
             out.append(", ");
-        if(i < arguments.size() && arguments[i])
+        if(i < arguments.size() && arguments[i]){
+            if(isHalf)
+                out.append("static_cast<::f32>(");
             m_emitter.emitExpr(out, *arguments[i]);
-        else
+            if(isHalf)
+                out.push_back(')');
+        }
+        else{
             out.append(isDouble ? "0.0" : "0.0f");
+        }
     }
     out.push_back(')');
+    if(isHalf)
+        out.append(").toFloatVec()");
 }
 
 

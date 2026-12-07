@@ -45,23 +45,6 @@ class PostGbufferNormalizeGraphTask{
     }
 }
 
-class FrameTimingEndGraphTask{
-    private mut GpuTimingFrameTransaction m_transaction;
-
-    public FrameTimingEndGraphTask(mut GpuTimingFrameTransaction transaction){
-        this.m_transaction = transaction;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{
-        GpuTaskCommandRequirements commands;
-        commands.requiresPrimaryGraphicsQueue = true;
-        return commands;
-    }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        return this.m_transaction.recordEnd(commandList);
-    }
-}
-
 class FrameRecoveryGraphTask{
     private mut GpuTimingFrameTransaction m_transaction;
     private mut b8 m_armed;
@@ -178,7 +161,7 @@ class DeferredAvboitResourceImports{
     public void publish(mut DeferredGraphResourceImportResult result)const;
 }
 
-static_assert(s_DeferredLightGpuByteCount == size_of<f32>() * s_ShaderSceneLightRecordFloatCount * s_ShaderMaxSceneLights, "RendererDeferredState light cache size drifted");
+static_assert(size_of<Array<NwbSceneLight, s_ShaderMaxSceneLights>>() == size_of<f32>() * s_ShaderSceneLightRecordFloatCount * s_ShaderMaxSceneLights, "RendererDeferredState light cache size drifted");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

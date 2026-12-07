@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/mesh/gpu/runtime_bounds_constants.adhd>
+#include <impl/ecs_render/mesh/runtime_bounds_constants.adhd>
 #include <impl/assets_mesh/payload_validation.adhd>
 
 
@@ -81,6 +81,7 @@ flag<u8> RuntimeMeshDirtyFlag{
 
 enum<u8> RenderableMeshResolution{
     Absent,
+    Empty,
     Unavailable
 }
 

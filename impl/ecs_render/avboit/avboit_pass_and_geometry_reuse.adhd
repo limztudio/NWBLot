@@ -186,11 +186,6 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
     commandList.endRenderPass();
 }
 
-void RendererAvboitSystem::dispatchAvboitDepthWarp(mut CommandList commandList, mut AvboitFrameTargets targets){
-    b8 timingRecorded = false;
-    this.dispatchAvboitDepthWarp(commandList, targets, s_NoGpuTimingSampleAttribution, timingRecorded);
-}
-
 void RendererAvboitSystem::dispatchAvboitDepthWarp(mut CommandList commandList, mut AvboitFrameTargets targets, in GpuTimingSampleAttribution timingAttribution, mut b8 timingRecorded){
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeAvboitDepthWarp, this.m_graphics.getDevice(), commandList, timingAttribution);
 
@@ -198,11 +193,6 @@ void RendererAvboitSystem::dispatchAvboitDepthWarp(mut CommandList commandList, 
 
     GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
     GpuDispatchGroups(ctx, AvboitDepthWarpPipeline, s_AvboitDepthWarpDispatchGroupCountX, 1u, 1u, BuildRendererAvboitPushConstants(targets));
-}
-
-void RendererAvboitSystem::dispatchAvboitIntegration(mut CommandList commandList, mut AvboitFrameTargets targets){
-    b8 timingRecorded = false;
-    this.dispatchAvboitIntegration(commandList, targets, s_NoGpuTimingSampleAttribution, timingRecorded);
 }
 
 void RendererAvboitSystem::dispatchAvboitIntegration(mut CommandList commandList, mut AvboitFrameTargets targets, in GpuTimingSampleAttribution timingAttribution, mut b8 timingRecorded){

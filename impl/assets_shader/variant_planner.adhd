@@ -150,6 +150,37 @@ Expected<Vector<ShaderDefineCombo>> ExpandShaderDefineCombinations(in ShaderDefi
     return combinations;
 }
 
+b8 MergeAndSortShaderDefines(
+    in StringView ownerLabel,
+    in StringView shaderName,
+    in ShaderDefineCombo defines,
+    in HashMap<String, String> implicitDefines,
+    mut Vector<ShaderMacroDefinition> outArguments
+){
+    ShaderDefineCombo merged;
+    merged.reserve(defines.size() + implicitDefines.size());
+    for(in auto define : defines)
+        merged.insert_or_assign(define.first, define.second);
+    for(in auto define : implicitDefines)
+        merged.insert_or_assign(StringView(define.first), StringView(define.second));
+    if(merged.size() > cast<usize>(u32.max)){
+        error("{}: entry '{}' has too many merged defines for shader compilation", ownerLabel, shaderName);
+        return false;
+    }
+    outArguments.clear();
+    outArguments.reserve(merged.size());
+    for(in auto define : merged){
+        ShaderMacroDefinition macro;
+        macro.name = define.first;
+        macro.value = define.second;
+        outArguments.push_back(macro);
+    }
+    SortSequence<ShaderMacroDefinition>(outArguments, lambda[](in ShaderMacroDefinition lhs, in ShaderMacroDefinition rhs) -> b8{
+        return lhs.name < rhs.name;
+    });
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

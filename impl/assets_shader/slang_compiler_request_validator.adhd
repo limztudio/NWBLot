@@ -26,6 +26,7 @@ class SlangCompilerRequestValidator{
         in StringView shaderName,
         in b8 sourcePathEmpty,
         in b8 outputPathEmpty,
+        in b8 requireOutputPath,
         in StringView entryPoint,
         in StringView stage,
         in u8 optimizationLevelValue,
@@ -35,7 +36,7 @@ class SlangCompilerRequestValidator{
             error("Failed to compile shader '{}' : source path is empty", shaderName);
             return MakeUnexpected(Failure());
         }
-        if(outputPathEmpty){
+        if(requireOutputPath && outputPathEmpty){
             error("Failed to compile shader '{}' : output path is empty", shaderName);
             return MakeUnexpected(Failure());
         }

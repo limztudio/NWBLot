@@ -41,7 +41,6 @@ extern flag ResourceStates : u32{
     RenderTarget,
     DepthWrite,
     DepthRead,
-    StreamOut,
     CopyDest,
     CopySource,
     ResolveDest,
@@ -51,7 +50,6 @@ extern flag ResourceStates : u32{
     AccelStructWrite,
     AccelStructBuildInput,
     AccelStructBuildBlas,
-    ShadingRateSurface,
     OpacityMicromapWrite,
     OpacityMicromapBuildInput,
     ConvertCoopVecMatrixInput,
@@ -87,7 +85,6 @@ extern class BufferDesc{
     Name debugName;
     u64 byteSize;
     u32 structStride;
-    u32 maxVersions;
     ResourceStates initialState;
     Format format;
     ResourceQueueSharing queueSharing;
@@ -102,7 +99,6 @@ extern class BufferDesc{
     b8 isAccelStructBuildInput;
     b8 isAccelStructStorage;
     b8 isShaderBindingTable;
-    b8 isVolatile;
     b8 isVirtual;
     b8 keepInitialState;
     BufferDesc enableAutomaticStateTracking(...);
@@ -213,7 +209,6 @@ extern class TextureDesc{
     b8 isRenderTarget;
     b8 isUAV;
     b8 isTypeless;
-    b8 isShadingRateSurface;
     b8 isVirtual;
     b8 useClearValue;
     b8 keepInitialState;

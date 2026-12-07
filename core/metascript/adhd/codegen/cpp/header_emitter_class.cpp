@@ -84,7 +84,7 @@ void EmitClassRoleDefineMacro(MString& out, const ClassRoleKind::Enum role, cons
 
 void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
     if(!decl.subsystemTypeName.empty()){
-        AssetClassHeaderEmitter(m_symbols, m_typeEmitter).emitSubsystem(out, decl);
+        AssetClassHeaderEmitter(m_symbols, m_typeEmitter).emitSubsystem(out, decl, m_subsystemConfig);
         return;
     }
 
@@ -300,13 +300,15 @@ void HeaderEmitter::emitClassTemplateSpecialization(MString& out, const ClassTem
             const TemplateParamDecl& param = decl.templateParams[i];
             const TypeArg& arg = inst.templateArgs[i];
             if(param.constValueType){
-                const MStringView valText = arg.constantOrTypeName();
                 out.append("    static constexpr ");
                 m_typeEmitter.emitTypeCpp(out, *param.constValueType);
                 out.push_back(' ');
                 out.append(param.name.data(), param.name.size());
                 out.append(" = ");
-                m_typeEmitter.emitConstantTextCpp(out, valText);
+                if(arg.constantExpr)
+                    m_typeEmitter.emitConstantExprCpp(out, *arg.constantExpr);
+                else if(arg.type)
+                    m_typeEmitter.emitConstantTokenCpp(out, arg.type->name);
                 out.append(";\r\n");
             }
             else if(arg.type){

@@ -353,7 +353,7 @@ b8 ReadPhysicsF32OrNaNValue(
     if(fieldVal.isString()){
         const StringView text = fieldVal.asString();
         if(text == "nan"){
-            outVal = bit_cast<f32>(0x7fc00000u);
+            outVal = bit_cast<f32>(s_F32QuietNaNBits);
             return true;
         }
         error("{} '{}': field '{}' string value must be 'nan'", prefix, PathToString(file), field);
@@ -362,7 +362,7 @@ b8 ReadPhysicsF32OrNaNValue(
     if(fieldVal.isNumeric()){
         const f64 num = fieldVal.toDouble();
         if(num != num){
-            outVal = bit_cast<f32>(0x7fc00000u);
+            outVal = bit_cast<f32>(s_F32QuietNaNBits);
             return true;
         }
     }
@@ -457,9 +457,10 @@ b8 ParseSurfaceMaterialMap(
             return true;
         }
         if(key == "anisotropic_friction"){
-            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 1.0f);
+            const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, prefix, key, 0.0f);
             if(!v.has_value()) return false;
             mat.anisotropicFriction = v.value();
+            mat.hasAnisotropicFriction = true;
             return true;
         }
         if(key == "friction_direction"){
@@ -1271,15 +1272,17 @@ b8 ApplyColliderShapeField(
     if(key == "rolling_resistance") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.rollingResistance);
     if(key == "tangent_speed") return ReadPhysicsF32Value(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, outEntry.tangentSpeed);
     if(key == "anisotropic_friction"){
-        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 1.0f);
+        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
         if(!v.has_value()) return false;
         outEntry.anisotropicFriction = v.value();
+        outEntry.hasAnisotropicFriction = true;
         return true;
     }
     if(key == "surface_velocity"){
-        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 1.0f);
+        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_ColliderComponentDiagnosticPrefix, key, 0.0f);
         if(!v.has_value()) return false;
         outEntry.surfaceVelocity = v.value();
+        outEntry.hasSurfaceVelocity = true;
         return true;
     }
     if(key == "friction_direction"){

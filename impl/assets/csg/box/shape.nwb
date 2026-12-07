@@ -3,3 +3,6 @@ csg_shape asset;
 asset.shape = "engine/csg/box";
 asset.module = "engine/csg/built_in";
 asset.eval = "engine/csg/box/eval.adhd";
+asset.eval_function = "NwbEvalCsgBoxShape";
+asset.interval_function = "NwbCsgBoxInterval";
+asset.normal_unique_function = "NwbCsgBoxNormalUnique";

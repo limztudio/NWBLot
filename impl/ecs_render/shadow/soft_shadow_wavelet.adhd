@@ -36,9 +36,9 @@ class SoftShadowResolvePassResources{
     public TexturePtr inputColorTexture = TexturePtr();
     public TexturePtr momentsTexture = TexturePtr();
     public TexturePtr outputTexture = TexturePtr();
-    public u32 inputColor = 0u;
-    public u32 moments = 0u;
-    public u32 outputStorage = 0u;
+    public GpuTexture2DArray<f32x4> inputColor;
+    public GpuTexture2DArray<f32x4> moments;
+    public GpuRWTexture2DArray<f32x4> outputStorage;
 }
 class SoftShadowResolveDispatch{
     public b8 rgb = false;
@@ -48,17 +48,10 @@ class SoftShadowResolveDispatch{
     public SoftShadowResolvePassResources outputHalfBResources;
     public SoftShadowResolvePassResources upsampleResources;
     public TexturePtr visibilityTexture = TexturePtr();
-    public u32 visibilityStorage = 0u;
-    public u32 sceneShading = 0u;
+    public GpuRWTexture2DArray<f32x4> visibilityStorage;
+    public GpuConstant<NwbSceneShadingBuffer> sceneShading;
     public u32 waveletPassCount = 1u;
     public b8 temporalMomentsValid = false;
-    public b8 graphOwnsFirstWaveletInputState = false;
-    public b8 graphOwnsWaveletMomentsEntryState = false;
-    public b8 graphOwnsFirstWaveletOutputState = false;
-    public b8 graphOwnsWaveletGeometryEntryState = false;
-    public b8 graphOwnsUpsampleStaticEntryStates = false;
-    public b8 graphOwnsUpsampleInputColorEntryState = false;
-    public b8 graphOwnsUpsampleVisibilityOutputState = false;
     public b8 firstWaveletWritesHalfA = true;
     public SoftShadowUpsampleFold fold = SoftShadowUpsampleFold::Overwrite;
 }

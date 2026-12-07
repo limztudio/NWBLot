@@ -125,12 +125,13 @@ void VerifyGpuCmdIr_RejectsNonEmptyCaptureFromDifferentRecordingAttempt(){
     const GpuGraphResourceId destination = MakeGpuResourceId(17u, 6u);
 
     ASSERT_TRUE(capture.beginRecordingAttempt(41u));
+    const GpuCommandIrCaptureCheckpoint emptyCheckpoint = capture.checkpoint();
     EXPECT_EQ(capture.recordingAttemptGeneration(), 41u);
     ASSERT_TRUE(capture.captureCopyBuffer(task, packet, queue, source, 0u, destination, 0u, 4u));
     EXPECT_FALSE(capture.beginRecordingAttempt(42u));
     EXPECT_TRUE(capture.beginRecordingAttempt(41u));
 
-    capture.rollback(0u);
+    ASSERT_TRUE(capture.rollback(emptyCheckpoint));
     EXPECT_EQ(capture.recordingAttemptGeneration(), 0u);
     EXPECT_TRUE(capture.beginRecordingAttempt(42u));
     EXPECT_EQ(capture.recordingAttemptGeneration(), 42u);
@@ -174,7 +175,33 @@ void VerifyGpuCmdIr_RollbackPreservesExactMixedRecordPrefixAtRecordBoundaries(){
     const GpuGraphResourceId source = MakeGpuResourceId(17u, 5u);
     const GpuGraphResourceId destination = MakeGpuResourceId(17u, 6u);
 
-    ASSERT_TRUE(CaptureAllBuiltinCommandIrRecords(capture, task, packet, queue, source, destination));
+    TextureSlice sourceSlice = TextureSlice();
+    sourceSlice.setOrigin(1u, 2u, 3u);
+    sourceSlice.setSize(4u, 5u, 6u);
+    sourceSlice.setMipLevel(7u);
+    sourceSlice.setArraySlice(8u);
+    TextureSlice destinationSlice = TextureSlice();
+    destinationSlice.setOrigin(9u, 10u, 11u);
+    destinationSlice.setSize(12u, 13u, 14u);
+    destinationSlice.setMipLevel(15u);
+    destinationSlice.setArraySlice(16u);
+    GpuClearTextureTaskDesc clearTexture = GpuClearTextureTaskDesc();
+    clearTexture.destination = destination;
+    clearTexture.subresources = TextureSubresourceSet(2u, 3u, 4u, 5u);
+    clearTexture.valueType = GpuClearTextureTaskValueType::DepthStencil;
+    clearTexture.floatValue = Color(0.25f, 0.5f, 0.75f, 1.0f);
+    clearTexture.uintValue = UIntColor(2u, 3u, 5u, 7u);
+    clearTexture.intValue = IntColor(-2, -3, -5, -7);
+    clearTexture.depthValue = 0.125f;
+    clearTexture.stencilValue = 19u;
+    clearTexture.clearDepth = true;
+    clearTexture.clearStencil = true;
+
+    ASSERT_TRUE(capture.captureCopyBuffer(task, packet, queue, source, 16u, destination, 32u, 64u));
+    ASSERT_TRUE(capture.captureCopyTexture(task, packet, queue, source, sourceSlice, destination, destinationSlice));
+    const GpuCommandIrCaptureCheckpoint prefixCheckpoint = capture.checkpoint();
+    ASSERT_TRUE(capture.captureClearBuffer(task, packet, queue, destination, 0xdecafbadu));
+    ASSERT_TRUE(capture.captureClearTexture(task, packet, queue, destination, clearTexture));
 
     const BinaryByteView bytes = capture.commandBytes();
     const usize copyTextureEnd = s_GpuCmdIrStreamHeaderBytes + s_GpuCmdIrCopyBufferRecordBytes + s_GpuCmdIrCopyTextureRecordBytes;
@@ -182,7 +209,7 @@ void VerifyGpuCmdIr_RollbackPreservesExactMixedRecordPrefixAtRecordBoundaries(){
 
     GraphicsBytes expectedPrefix = GraphicsBytes(testArena.arena);
     CopyCommandIrBytes(SubBinaryByteView(bytes, 0u, copyTextureEnd), expectedPrefix);
-    capture.rollback(2u);
+    ASSERT_TRUE(capture.rollback(prefixCheckpoint));
     const BinaryByteView rolledBackBytes = capture.commandBytes();
     EXPECT_EQ(capture.recordCount(), 2u);
     EXPECT_EQ(capture.graphGeneration(), task.generation);
@@ -867,12 +894,16 @@ void VerifyGpuCmdIr_MixedRecordGrowthRollbackAndRefillPreserveTheExactPrefix(){
     TestArena testArena = TestArena();
     GpuCommandIrCapture capture = GpuCommandIrCapture(testArena.arena);
     ASSERT_TRUE(capture.beginRecordingAttempt(31u));
-    ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 0u, 257u));
+    ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 0u, 129u));
+    const GpuCommandIrCaptureCheckpoint prefixCheckpoint = capture.checkpoint();
+    ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 129u, 130u));
+    const GpuCommandIrCaptureCheckpoint beyondCheckpoint = capture.checkpoint();
+    ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 130u, 257u));
     GraphicsBytes original = GraphicsBytes(testArena.arena);
     CopyCommandIrBytes(capture.commandBytes(), original);
     GpuCmdIr_VerifyMixedRecords(capture, 257u);
 
-    capture.rollback(129u);
+    ASSERT_TRUE(capture.rollback(prefixCheckpoint));
     GpuCmdIr_VerifyMixedRecords(capture, 129u);
     EXPECT_EQ(capture.recordingAttemptGeneration(), 31u);
     const BinaryByteView prefix = capture.commandBytes();
@@ -881,7 +912,7 @@ void VerifyGpuCmdIr_MixedRecordGrowthRollbackAndRefillPreserveTheExactPrefix(){
         SubBinaryByteView(MakeGraphicsByteView(original), s_GpuCmdIrStreamHeaderBytes, prefix.size() - s_GpuCmdIrStreamHeaderBytes)
     ));
     const usize prefixBytes = prefix.size();
-    capture.rollback(130u);
+    EXPECT_FALSE(capture.rollback(beyondCheckpoint));
     EXPECT_EQ(capture.commandBytes().size(), prefixBytes);
     GpuCmdIr_VerifyMixedRecords(capture, 129u);
     ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 129u, 257u));
@@ -896,10 +927,13 @@ void VerifyGpuCmdIr_ResetAndRollbackReuseCapacityAcrossRecordingAttempts(){
     {
         GpuCommandIrCapture capture = GpuCommandIrCapture(testArena.arena);
         ASSERT_TRUE(capture.beginRecordingAttempt(31u));
-        ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 0u, 512u));
+        GpuCommandIrCaptureCheckpoint emptyCheckpoint = capture.checkpoint();
+        ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 0u, 255u));
+        GpuCommandIrCaptureCheckpoint midCheckpoint = capture.checkpoint();
+        ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 255u, 512u));
         const ArenaMemoryStats warmed = testArena.arena.memoryStats();
         for(u64 attempt = 32u; attempt < 40u; ++attempt){
-            capture.rollback(255u);
+            ASSERT_TRUE(capture.rollback(midCheckpoint));
             ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 255u, 512u));
             capture.reset();
             EXPECT_EQ(capture.graphGeneration(), 0u);
@@ -907,7 +941,10 @@ void VerifyGpuCmdIr_ResetAndRollbackReuseCapacityAcrossRecordingAttempts(){
             EXPECT_EQ(capture.recordingAttemptGeneration(), 0u);
             EXPECT_EQ(capture.commandBytes().size(), s_GpuCmdIrStreamHeaderBytes);
             ASSERT_TRUE(capture.beginRecordingAttempt(attempt));
-            ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 0u, 512u));
+            emptyCheckpoint = capture.checkpoint();
+            ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 0u, 255u));
+            midCheckpoint = capture.checkpoint();
+            ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 255u, 512u));
             EXPECT_EQ(capture.recordingAttemptGeneration(), attempt);
         }
         const ArenaMemoryStats after = testArena.arena.memoryStats();
@@ -916,7 +953,7 @@ void VerifyGpuCmdIr_ResetAndRollbackReuseCapacityAcrossRecordingAttempts(){
         EXPECT_EQ(after.deallocationCount, warmed.deallocationCount);
         EXPECT_EQ(after.usedBytes, warmed.usedBytes);
         GpuCmdIr_VerifyMixedRecords(capture, 512u);
-        capture.rollback(0u);
+        ASSERT_TRUE(capture.rollback(emptyCheckpoint));
         GpuCmdIr_VerifyMixedRecords(capture, 0u);
         EXPECT_EQ(capture.recordingAttemptGeneration(), 0u);
     }
@@ -927,6 +964,7 @@ void VerifyGpuCmdIr_RejectedAppendsPreserveBytesAndGenerationUntilRollbackComple
     TestArena testArena = TestArena();
     GpuCommandIrCapture capture = GpuCommandIrCapture(testArena.arena);
     ASSERT_TRUE(capture.beginRecordingAttempt(31u));
+    const GpuCommandIrCaptureCheckpoint emptyCheckpoint = capture.checkpoint();
     ASSERT_TRUE(GpuCmdIr_AppendMixedRecords(capture, 0u, 129u));
     GraphicsBytes original = GraphicsBytes(testArena.arena);
     CopyCommandIrBytes(capture.commandBytes(), original);
@@ -939,7 +977,7 @@ void VerifyGpuCmdIr_RejectedAppendsPreserveBytesAndGenerationUntilRollbackComple
     ASSERT_EQ(capture.commandBytes().size(), original.size());
     EXPECT_TRUE(BinaryByteViewsEqual(capture.commandBytes(), MakeGraphicsByteView(original)));
     GpuCmdIr_VerifyMixedRecords(capture, 129u);
-    capture.rollback(0u);
+    ASSERT_TRUE(capture.rollback(emptyCheckpoint));
     ASSERT_TRUE(capture.beginRecordingAttempt(32u));
     const GpuTaskId otherTask = MakeGpuTaskId(s_CommandIrTask.generation + 1u, 0u);
     const GpuGraphResourceId otherResource = MakeGpuResourceId(otherTask.generation, 0u);

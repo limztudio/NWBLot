@@ -125,7 +125,7 @@ b8 CallableArgumentChecker::checkBuiltinVisitor(
 
 b8 CallableArgumentChecker::check(
     ClassDecl* ownerClass,
-    const Span<const ScopedVarInfo> scope,
+    const Span<ScopedVarInfo> scope,
     const MethodDecl* targetCallable,
     const ClassDecl* targetOwnerCls,
     const TypeRef* recvTypeRef,
@@ -164,7 +164,7 @@ b8 CallableArgumentChecker::check(
         if(!arg)
             continue;
         b8 paramIsMut = false;
-        TypeRef* expectedParamTypeRef = nullptr;
+        const TypeRef* expectedParamTypeRef = nullptr;
         MStringView expectedParamType;
         const BuiltinFunctionInfo* builtinFnInfo = (!recvTypeRef && !builtinReceiverSignature && !calledMemberName.empty())
             ? FindBuiltinFunction(calledMemberName)
@@ -193,40 +193,15 @@ b8 CallableArgumentChecker::check(
             const b8 forwardedTemporary = param.forwardsArgument && m_checker.isRvalueTemporaryExpr(ownerClass, &method, *arg, scope);
             paramIsMut = (param.mode == ParamPassingMode::Mut || param.mode == ParamPassingMode::Out) && !param.copiesArgument && !forwardedTemporary;
             if(targetCallable->params[i].type){
-                TypeRef* subParamType = targetCallable->params[i].type;
+                const TypeRef* subParamType = targetCallable->params[i].type;
                 if(targetOwnerCls)
                     subParamType = m_checker.m_symbols.substituteTypeParams(subParamType, targetOwnerCls->templateParams, recvTypeRef);
                 if(!targetCallable->templateParams.empty() && !callTemplateArgs.empty())
                     subParamType = m_checker.m_symbols.substituteTypeParams(*subParamType, targetCallable->templateParams, callTemplateArgs);
                 expectedParamTypeRef = subParamType;
                 expectedParamType = m_checker.m_symbols.resolveBaseTypeName(subParamType->name);
-                LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(targetCallable->params[i].type, arg);
-                if(arg->wrapInFuncType && subParamType != targetCallable->params[i].type){
-                    if(const TypeRef* unwrappedSubFunc = m_checker.m_symbols.unwrapTypeAlias(subParamType); unwrappedSubFunc && unwrappedSubFunc->isFuncType)
-                        LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(const_cast<TypeRef*>(unwrappedSubFunc), arg);
-                    else if(TypeRef* extractedSubFunc = TypeResolver(m_checker.m_symbols).extractUnderlyingFuncType(subParamType))
-                        LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(extractedSubFunc, arg);
-                }
-                if(targetOwnerCls){
-                    if(const TypeRef* paramFunc = TypeResolver(m_checker.m_symbols).extractUnderlyingFuncType(targetCallable->params[i].type); paramFunc && paramFunc->inferredCaptureBytes > 0u){
-                        for(FieldDecl* clsField : targetOwnerCls->fields){
-                            if(!clsField || !clsField->type)
-                                continue;
-                            if(TypeRef* fieldFunc = TypeResolver(m_checker.m_symbols).extractUnderlyingFuncType(clsField->type); fieldFunc && fieldFunc->inferredCaptureBytes < paramFunc->inferredCaptureBytes)
-                                fieldFunc->inferredCaptureBytes = paramFunc->inferredCaptureBytes;
-                        }
-                        for(MethodDecl* clsMethod : targetOwnerCls->methods){
-                            if(!clsMethod || !clsMethod->isConstructor)
-                                continue;
-                            for(ParamDecl& ctorParam : clsMethod->params){
-                                if(!ctorParam.type)
-                                    continue;
-                                if(TypeRef* ctorParamFunc = TypeResolver(m_checker.m_symbols).extractUnderlyingFuncType(ctorParam.type); ctorParamFunc && ctorParamFunc->inferredCaptureBytes < paramFunc->inferredCaptureBytes)
-                                    ctorParamFunc->inferredCaptureBytes = paramFunc->inferredCaptureBytes;
-                            }
-                        }
-                    }
-                }
+                if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(subParamType, arg, errors))
+                    ok = false;
             }
         }
         else if(invokedFuncType && invokedFuncType->isFuncType && i < invokedFuncType->funcParams.size()){
@@ -234,7 +209,8 @@ b8 CallableArgumentChecker::check(
             if(invokedFuncType->funcParams[i].type){
                 expectedParamTypeRef = invokedFuncType->funcParams[i].type;
                 expectedParamType = m_checker.m_symbols.resolveBaseTypeName(invokedFuncType->funcParams[i].type->name);
-                LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(invokedFuncType->funcParams[i].type, arg);
+                if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(invokedFuncType->funcParams[i].type, arg, errors))
+                    ok = false;
             }
         }
         else if(localCallable && localCallable->lambdaExpr && i < localCallable->lambdaExpr->lambdaParams.size()){
@@ -242,7 +218,8 @@ b8 CallableArgumentChecker::check(
             if(localCallable->lambdaExpr->lambdaParams[i].type){
                 expectedParamTypeRef = localCallable->lambdaExpr->lambdaParams[i].type;
                 expectedParamType = m_checker.m_symbols.resolveBaseTypeName(localCallable->lambdaExpr->lambdaParams[i].type->name);
-                LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(localCallable->lambdaExpr->lambdaParams[i].type, arg);
+                if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(localCallable->lambdaExpr->lambdaParams[i].type, arg, errors))
+                    ok = false;
             }
         }
         else if(recvTypeRef && !recvTypeRef->templateArgs.empty() && !m_checker.m_symbols.hasTypeSymbol(m_checker.m_symbols.resolveBaseTypeName(recvTypeRef->name))){
@@ -254,14 +231,16 @@ b8 CallableArgumentChecker::check(
                     expectedParamType = m_checker.m_symbols.resolveBaseTypeName(expectedParamTypeRef->name);
                     if(m_checker.m_symbols.resolveRefMode(expectedParamTypeRef) == ParamPassingMode::Mut)
                         paramIsMut = true;
-                    LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(expectedParamTypeRef, arg);
+                    if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(expectedParamTypeRef, arg, errors))
+                        ok = false;
                 }
                 else if(i == 1u && memberInfo->adaptsSecondArgToElement && recvTypeRef->templateArgs.size() >= 2u && recvTypeRef->templateArgs[1].type){
                     expectedParamTypeRef = recvTypeRef->templateArgs[1].type;
                     expectedParamType = m_checker.m_symbols.resolveBaseTypeName(expectedParamTypeRef->name);
                     if(m_checker.m_symbols.resolveRefMode(expectedParamTypeRef) == ParamPassingMode::Mut)
                         paramIsMut = true;
-                    LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(expectedParamTypeRef, arg);
+                    if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(expectedParamTypeRef, arg, errors))
+                        ok = false;
                 }
             }
         }
@@ -377,13 +356,14 @@ b8 CallableArgumentChecker::check(
                     const b8 alreadyByteView = lowersByteView && actualArgType == BuiltinTypeSemantics::BinaryByteViewTypeName() && !m_checker.m_symbols.hasTypeSymbol(actualArgType);
                     typeMismatch = !alreadyByteView && (!isContiguous || !elementType || m_checker.m_symbols.resolveBaseTypeName(elementType->name) != constraint->elementTypeName);
                 }
-                else if(isKnownAdhdType && !constraint->countText.empty()){
+                else if(isKnownAdhdType && constraint->expectedCount > 0u){
                     const TypeRef* arrayType = actualRef ? m_checker.m_symbols.unwrapTypeAlias(actualRef) : nullptr;
                     const TypeRef* elementType = arrayType && arrayType->templateArgs.size() == constraint->templateArgCount && arrayType->templateArgs[0].type ? m_checker.m_symbols.unwrapTypeAlias(arrayType->templateArgs[0].type) : nullptr;
-                    const MStringView countText = arrayType && arrayType->templateArgs.size() == constraint->templateArgCount ? arrayType->templateArgs[1].constantOrTypeName() : MStringView{};
-                    const b8 dependentCount = HasConstValueTemplateParam(ownerClass, &method, countText);
-                    typeMismatch = !elementType || m_checker.m_symbols.resolveBaseTypeName(elementType->name) != constraint->elementTypeName
-                        || (!dependentCount && !AreConstantTemplateArgsEquivalent(countText, constraint->countText, m_checker.m_symbols));
+                    const b8 hasExtentArg = arrayType && arrayType->templateArgs.size() == constraint->templateArgCount;
+                    const b8 dependentCount = hasExtentArg && HasDependentConstTemplateParam(arrayType->templateArgs[1].constantExpr, ownerClass, &method);
+                    u64 actualCount = 0u;
+                    const b8 validCount = dependentCount || (hasExtentArg && TryEvaluatePositiveArrayExtent(arrayType->templateArgs[1], m_checker.m_symbols, actualCount) && actualCount == constraint->expectedCount);
+                    typeMismatch = !elementType || m_checker.m_symbols.resolveBaseTypeName(elementType->name) != constraint->elementTypeName || !validCount;
                 }
             }
             if(typeMismatch){
@@ -454,7 +434,7 @@ b8 CallableArgumentChecker::check(
                     MVector<TypeArg> singleArgList(m_checker.m_arena);
                     TypeArg singleArg;
                     if(argTypeRef){
-                        singleArg.type = const_cast<TypeRef*>(argTypeRef);
+                        singleArg.type = CloneTypeRef(m_checker.m_arena, argTypeRef);
                     }
                     else if(!argBase.empty()){
                         TypeRef* synth = AllocateAstNode<TypeRef>(m_checker.m_arena);
@@ -488,7 +468,7 @@ b8 CallableArgumentChecker::check(
                     if(const TypeRef* deducedSub = TypeResolver(m_checker.m_symbols).deduceTemplateParamTypeRef(expectedParamTypeRef, argTypeRef, tp.name)){
                         MVector<TypeArg> singleArgList(m_checker.m_arena);
                         TypeArg singleArg;
-                        singleArg.type = const_cast<TypeRef*>(deducedSub);
+                        singleArg.type = CloneTypeRef(m_checker.m_arena, deducedSub);
                         singleArgList.push_back(singleArg);
                         const TemplateParamDecl singleParam = tp;
                         if(!m_checker.checkTemplateArgBounds(Span<const TemplateParamDecl>(&singleParam, 1u), singleArgList, ownerClass, &method, arg->span, errors))

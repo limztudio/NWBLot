@@ -8,34 +8,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-HardwareTransparentShadowPushConstants ResolveHardwareTransparentShadowPushConstants(
+NwbHardwareTransparentShadowParams MakeHardwareTransparentShadowParams(
     in u32 width,
     in u32 height,
     in u32 frameIndex,
+    in u32 lightSlot,
+    in u32 sampleIndex,
     in u32 sampleCount,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
-    in u32 materialContextSlotsHeapSlot,
-    in u32 crossingsHeapSlot,
-    in u32 overflowListHeapSlot,
-    in u32 overflowArgsHeapSlot,
-    in u32 outputStorageSlot,
     in u32 receiverFactor
 ){
-    HardwareTransparentShadowPushConstants push;
-    push.width = width;
-    push.height = height;
-    push.frameIndex = frameIndex;
-    push.lightSlot = 0u;
-    push.sampleIndex = 0u;
-    push.sampleCount = sampleCount;
-    push.deferredResourcesHeapSlot = deferredResourcesHeapSlot;
-    push.materialContextSlotsHeapSlot = materialContextSlotsHeapSlot;
-    push.crossingsHeapSlot = crossingsHeapSlot;
-    push.overflowListHeapSlot = overflowListHeapSlot;
-    push.overflowArgsHeapSlot = overflowArgsHeapSlot;
-    push.outputStorageSlot = outputStorageSlot;
-    push.receiverFactor = receiverFactor;
-    return push;
+    NwbHardwareTransparentShadowParams params;
+    params.width = width;
+    params.height = height;
+    params.frameIndex = frameIndex;
+    params.lightSlot = lightSlot;
+    params.sampleIndex = sampleIndex;
+    params.sampleCount = sampleCount;
+    params.receiverFactor = receiverFactor;
+    return params;
 }
 
 b8 ValidateHardwareTransparentShadowScratchExtent(
@@ -61,222 +51,169 @@ b8 ValidateHardwareTransparentShadowScratchExtent(
     return true;
 }
 
-SwShadowHeapPushConstants MakeSwShadowHeapPushConstants(
+NwbSwShadowOpaquePrepassParams MakeSwShadowOpaquePrepassParams(
+    in u32 width,
+    in u32 height,
+    in u32 instanceCount
+){
+    NwbSwShadowOpaquePrepassParams params;
+    params.width = width;
+    params.height = height;
+    params.instanceCount = instanceCount;
+    return params;
+}
+
+NwbSwShadowTransparentCoarseParams MakeSwShadowTransparentCoarseParams(
+    in u32 coarseWidth,
+    in u32 coarseHeight,
+    in u32 instanceCount
+){
+    NwbSwShadowTransparentCoarseParams params;
+    params.coarseWidth = coarseWidth;
+    params.coarseHeight = coarseHeight;
+    params.instanceCount = instanceCount;
+    return params;
+}
+
+NwbSwShadowTransparentClassifyParams MakeSwShadowTransparentClassifyParams(
+    in u32 width,
+    in u32 height,
+    in u32 coarseWidth,
+    in u32 coarseHeight,
+    in u32 edgeCapacity
+){
+    NwbSwShadowTransparentClassifyParams params;
+    params.width = width;
+    params.height = height;
+    params.coarseWidth = coarseWidth;
+    params.coarseHeight = coarseHeight;
+    params.edgeCapacity = edgeCapacity;
+    return params;
+}
+
+NwbSwShadowTransparentResolveParams MakeSwShadowTransparentResolveParams(
+    in u32 width,
+    in u32 height,
+    in u32 coarseWidth,
+    in u32 coarseHeight,
+    in u32 instanceCount
+){
+    NwbSwShadowTransparentResolveParams params;
+    params.width = width;
+    params.height = height;
+    params.coarseWidth = coarseWidth;
+    params.coarseHeight = coarseHeight;
+    params.instanceCount = instanceCount;
+    return params;
+}
+
+NwbSwShadowSoftOpaqueParams MakeSwShadowSoftOpaqueParams(
+    in u32 width,
+    in u32 height,
     in u32 instanceCount,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
-    in u32 materialContextSlotsHeapSlot,
-    in u32 visibilityStorageSlot,
-    in u32 coarseStorageSlot,
-    in u32 softHalfStorageSlot,
-    in u32 transparentSoftHalfStorageSlot,
-    in u32 edgeCounterStorageSlot,
-    in u32 edgeListStorageSlot,
-    in u32 indirectArgsStorageSlot,
-    in u32 receiverFactor
-){
-    SwShadowHeapPushConstants push;
-    push.instanceCount = instanceCount;
-    push.deferredResourcesHeapSlot = deferredResourcesHeapSlot;
-    push.materialContextSlotsHeapSlot = materialContextSlotsHeapSlot;
-    push.visibilityStorageSlot = visibilityStorageSlot;
-    push.coarseStorageSlot = coarseStorageSlot;
-    push.softHalfStorageSlot = softHalfStorageSlot;
-    push.transparentSoftHalfStorageSlot = transparentSoftHalfStorageSlot;
-    push.edgeCounterStorageSlot = edgeCounterStorageSlot;
-    push.edgeListStorageSlot = edgeListStorageSlot;
-    push.indirectArgsStorageSlot = indirectArgsStorageSlot;
-    push.receiverFactor = receiverFactor;
-    return push;
-}
-
-ShadowGeometryDownsamplePushConstants MakeShadowGeometryDownsamplePushConstants(
-    in u32 width,
-    in u32 height,
-    in u32 halfWidth,
-    in u32 halfHeight,
-    in u32 worldPositionSlot,
-    in u32 normalSlot,
-    in u32 depthSlot,
-    in u32 outputStorageSlot,
-    in u32 sceneShadingSlot,
-    in u32 receiverFactor
-){
-    ShadowGeometryDownsamplePushConstants push;
-    push.width = width;
-    push.height = height;
-    push.halfWidth = halfWidth;
-    push.halfHeight = halfHeight;
-    push.worldPositionSlot = worldPositionSlot;
-    push.normalSlot = normalSlot;
-    push.depthSlot = depthSlot;
-    push.outputStorageSlot = outputStorageSlot;
-    push.sceneShadingSlot = sceneShadingSlot;
-    push.receiverFactor = receiverFactor;
-    return push;
-}
-
-ShadowResolvePushConstants MakeShadowTerminalUpsamplePushConstants(
-    in u32 width,
-    in u32 height,
-    in u32 halfWidth,
-    in u32 halfHeight,
-    in u32 lightSlotCount,
-    in u32 geometrySlot,
-    in u32 depthSlot,
-    in u32 worldPositionSlot,
-    in u32 normalSlot,
-    in u32 inputColorSlot,
-    in u32 outputStorageSlot,
-    in u32 visibilityStorageSlot,
-    in u32 sceneShadingSlot,
-    in u32 opaqueInputColorSlot,
-    in u32 receiverFactor
-){
-    ShadowResolvePushConstants push;
-    push.width = width;
-    push.height = height;
-    push.halfWidth = halfWidth;
-    push.halfHeight = halfHeight;
-    push.stage = cast<u32>(ShadowResolveStage::Upsample);
-    push.lightSlotCount = lightSlotCount;
-    push.geometrySlot = geometrySlot;
-    push.depthSlot = depthSlot;
-    push.worldPositionSlot = worldPositionSlot;
-    push.normalSlot = normalSlot;
-    push.inputColorSlot = inputColorSlot;
-    push.momentsSlot = inputColorSlot;
-    push.outputStorageSlot = outputStorageSlot;
-    push.visibilityStorageSlot = visibilityStorageSlot;
-    push.sceneShadingSlot = sceneShadingSlot;
-    push.opaqueInputColorSlot = opaqueInputColorSlot;
-    push.receiverFactor = receiverFactor;
-    return push;
-}
-
-ShadowCombinedWaveletPushConstants MakeShadowCombinedWaveletPushConstants(
-    in u32 width,
-    in u32 height,
-    in u32 halfWidth,
-    in u32 halfHeight,
-    in u32 lightSlotCount,
-    in u32 geometrySlot,
-    in u32 inputColorSlot,
-    in u32 momentsSlot,
-    in u32 outputStorageSlot,
-    in u32 opaqueInputColorSlot,
-    in u32 opaqueMomentsSlot,
-    in u32 opaqueOutputStorageSlot,
-    in u32 receiverFactor
-){
-    ShadowCombinedWaveletPushConstants push;
-    push.resolve.width = width;
-    push.resolve.height = height;
-    push.resolve.halfWidth = halfWidth;
-    push.resolve.halfHeight = halfHeight;
-    push.resolve.stage = cast<u32>(ShadowResolveStage::Wavelet);
-    push.resolve.lightSlotCount = lightSlotCount;
-    push.resolve.momentsValid = 1u;
-    push.resolve.geometrySlot = geometrySlot;
-    push.resolve.inputColorSlot = inputColorSlot;
-    push.resolve.momentsSlot = momentsSlot;
-    push.resolve.outputStorageSlot = outputStorageSlot;
-    push.resolve.opaqueInputColorSlot = opaqueInputColorSlot;
-    push.resolve.receiverFactor = receiverFactor;
-    push.opaqueMomentsSlot = opaqueMomentsSlot;
-    push.opaqueMomentsValid = 1u;
-    push.opaqueOutputStorageSlot = opaqueOutputStorageSlot;
-    return push;
-}
-
-ShadowRqPushConstants MakeShadowRqPushConstants(
     in u32 frameIndex,
-    in u32 worldPositionSlot,
-    in u32 normalSlot,
-    in u32 depthSlot,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
-    in u32 visibilityStorageSlot
-){
-    ShadowRqPushConstants push;
-    push.frameIndex = frameIndex;
-    push.worldPositionSlot = worldPositionSlot;
-    push.normalSlot = normalSlot;
-    push.depthSlot = depthSlot;
-    push.deferredResourcesHeapSlot = deferredResourcesHeapSlot;
-    push.visibilityStorageSlot = visibilityStorageSlot;
-    return push;
-}
-
-ShadowRqSoftPushConstants MakeShadowRqSoftPushConstants(
-    in u32 width,
-    in u32 height,
-    in u32 frameIndex,
-    in u32 worldPositionSlot,
-    in u32 normalSlot,
-    in u32 depthSlot,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
-    in u32 visibilityStorageSlot,
     in u32 softSampleCount,
     in u32 receiverFactor
 ){
-    ShadowRqSoftPushConstants push;
-    push.width = width;
-    push.height = height;
-    push.frameIndex = frameIndex;
-    push.worldPositionSlot = worldPositionSlot;
-    push.normalSlot = normalSlot;
-    push.depthSlot = depthSlot;
-    push.deferredResourcesHeapSlot = deferredResourcesHeapSlot;
-    push.visibilityStorageSlot = visibilityStorageSlot;
-    push.softSampleCount = softSampleCount;
-    push.receiverFactor = receiverFactor;
-    return push;
+    NwbSwShadowSoftOpaqueParams params;
+    params.width = width;
+    params.height = height;
+    params.instanceCount = instanceCount;
+    params.frameIndex = frameIndex;
+    params.softSampleCount = softSampleCount;
+    params.receiverFactor = receiverFactor;
+    return params;
 }
 
-ShadowResolvePushConstants MakeShadowResolvePassPushConstants(
+NwbShadowGeometryDownsampleParams MakeShadowGeometryDownsampleParams(
+    in u32 width,
+    in u32 height,
+    in u32 halfWidth,
+    in u32 halfHeight,
+    in u32 receiverFactor
+){
+    NwbShadowGeometryDownsampleParams params;
+    params.width = width;
+    params.height = height;
+    params.halfWidth = halfWidth;
+    params.halfHeight = halfHeight;
+    params.receiverFactor = receiverFactor;
+    return params;
+}
+
+NwbShadowResolveParams MakeShadowTerminalUpsampleParams(
+    in u32 width,
+    in u32 height,
+    in u32 halfWidth,
+    in u32 halfHeight,
+    in u32 lightSlotCount,
+    in u32 receiverFactor
+){
+    NwbShadowResolveParams params;
+    params.width = width;
+    params.height = height;
+    params.halfWidth = halfWidth;
+    params.halfHeight = halfHeight;
+    params.lightSlotCount = lightSlotCount;
+    params.receiverFactor = receiverFactor;
+    return params;
+}
+
+NwbShadowCombinedWaveletParams MakeShadowCombinedWaveletParams(
+    in u32 halfWidth,
+    in u32 halfHeight,
+    in u32 lightSlotCount
+){
+    NwbShadowCombinedWaveletParams params;
+    params.halfWidth = halfWidth;
+    params.halfHeight = halfHeight;
+    params.lightSlotCount = lightSlotCount;
+    params.momentsValid = 1u;
+    params.opaqueMomentsValid = 1u;
+    return params;
+}
+
+NwbShadowRqSoftParams MakeShadowRqSoftParams(
+    in u32 width,
+    in u32 height,
+    in u32 frameIndex,
+    in u32 softSampleCount,
+    in u32 receiverFactor
+){
+    NwbShadowRqSoftParams params;
+    params.width = width;
+    params.height = height;
+    params.frameIndex = frameIndex;
+    params.softSampleCount = softSampleCount;
+    params.receiverFactor = receiverFactor;
+    return params;
+}
+
+NwbShadowResolveParams MakeShadowResolveParams(
     in u32 receiverFactor,
     in u32 width,
     in u32 height,
     in u32 halfWidth,
     in u32 halfHeight,
     in u32 stepWidth,
-    in ShadowResolveStage stage,
     in u32 lightSlotStart,
     in u32 lightSlotCount,
     in b8 temporalMomentsValid,
-    in SoftShadowUpsampleFold fold,
-    in u32 geometrySlot,
-    in u32 depthSlot,
-    in u32 worldPositionSlot,
-    in u32 normalSlot,
-    in u32 inputColorSlot,
-    in u32 momentsSlot,
-    in u32 outputStorageSlot,
-    in u32 visibilityStorageSlot,
-    in u32 sceneShadingSlot
+    in SoftShadowUpsampleFold fold
 ){
-    ShadowResolvePushConstants push;
-    push.receiverFactor = receiverFactor;
-    push.width = width;
-    push.height = height;
-    push.halfWidth = halfWidth;
-    push.halfHeight = halfHeight;
-    push.stepWidth = stepWidth;
-    push.stage = cast<u32>(stage);
-    push.lightSlotStart = lightSlotStart;
-    push.lightSlotCount = lightSlotCount;
+    NwbShadowResolveParams params;
+    params.receiverFactor = receiverFactor;
+    params.width = width;
+    params.height = height;
+    params.halfWidth = halfWidth;
+    params.halfHeight = halfHeight;
+    params.stepWidth = stepWidth;
+    params.lightSlotStart = lightSlotStart;
+    params.lightSlotCount = lightSlotCount;
     if(temporalMomentsValid)
-        push.momentsValid = 1u;
-    push.upsampleFold = cast<u32>(fold);
-    push.geometrySlot = geometrySlot;
-    push.depthSlot = depthSlot;
-    push.worldPositionSlot = worldPositionSlot;
-    push.normalSlot = normalSlot;
-    push.inputColorSlot = inputColorSlot;
-    push.momentsSlot = momentsSlot;
-    push.outputStorageSlot = outputStorageSlot;
-    push.visibilityStorageSlot = visibilityStorageSlot;
-    push.sceneShadingSlot = sceneShadingSlot;
-    return push;
+        params.momentsValid = 1u;
+    params.upsampleFold = cast<u32>(fold);
+    return params;
 }
 
 

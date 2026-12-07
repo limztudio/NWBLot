@@ -2,70 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#if !NWB_PHYSICS_QUERY_IS_SHAPE_OP
-b8 NwbPhysicsQueryRayAabb(
-    in VectorSingle origin,
-    in VectorSingle invDir,
-    in VectorSingle bMin,
-    in VectorSingle bMax,
-    in f32 maxFrac,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
-    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-    const VectorSingle d3 = VectorSingle(invDir.xyz, 0.0f);
-    const VectorSingle t0 = (VectorSingle(bMin.xyz, 0.0f) - o3) * d3;
-    const VectorSingle t1 = (VectorSingle(bMax.xyz, 0.0f) - o3) * d3;
-    const VectorSingle tMinVec = Min(t0, t1);
-    const VectorSingle tMaxVec = Max(t0, t1);
-
-    f32 tNear = 0.0f;
-    f32 tFar = maxFrac;
-    i32 hitAxis = -1;
-    if(tMinVec.x > tNear){
-        tNear = tMinVec.x;
-        hitAxis = 0;
-    }
-    if(tMinVec.y > tNear){
-        tNear = tMinVec.y;
-        hitAxis = 1;
-    }
-    if(tMinVec.z > tNear){
-        tNear = tMinVec.z;
-        hitAxis = 2;
-    }
-    tFar = Min(tFar, Min(tMaxVec.x, Min(tMaxVec.y, tMaxVec.z)));
-    if(tNear > tFar){
-        outT = 0.0f;
-        outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-        return false;
-    }
-    outT = tNear;
-    if(hitAxis == 0){
-        f32 nx = -1.0f;
-        if(invDir.x < 0.0f)
-            nx = 1.0f;
-        outNormal = VectorSingle(nx, 0.0f, 0.0f, 0.0f);
-    }
-    else if(hitAxis == 1){
-        f32 ny = -1.0f;
-        if(invDir.y < 0.0f)
-            ny = 1.0f;
-        outNormal = VectorSingle(0.0f, ny, 0.0f, 0.0f);
-    }
-    else if(hitAxis == 2){
-        f32 nz = -1.0f;
-        if(invDir.z < 0.0f)
-            nz = 1.0f;
-        outNormal = VectorSingle(0.0f, 0.0f, nz, 0.0f);
-    }
-    else{
-        outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    }
-    return true;
-}
-#endif
-
 b8 NwbPhysicsQueryRayAabbFast(
     in VectorSingle origin,
     in VectorSingle invDir,
@@ -88,398 +24,6 @@ b8 NwbPhysicsQueryPassesFilter(in u32 qCat, in u32 qMask, in u32 qFlags, in u32x
 }
 
 #if !NWB_PHYSICS_QUERY_IS_SHAPE_OP
-b8 NwbPhysicsQueryRayTriangleT(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in b8 cullBackfaces,
-    in f32 maxT,
-    mut f32 outT,
-    mut VectorSingle outFaceCross
-){
-    f32 unusedU = 0.0f;
-    f32 unusedV = 0.0f;
-    return NwbPhysicsRayTriangleTUV(origin, dir, v0, v1, v2, cullBackfaces, maxT, outT, unusedU, unusedV, outFaceCross);
-}
-
-b8 NwbPhysicsQueryRayTriangle(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in b8 cullBackfaces,
-    in f32 maxT,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
-    VectorSingle faceCross = VectorSingle(0.0f);
-    if(!NwbPhysicsQueryRayTriangleT(origin, dir, v0, v1, v2, cullBackfaces, maxT, outT, faceCross)){
-        outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-        return false;
-    }
-    VectorSingle n = NwbPhysicsSafeNormal(faceCross, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    if(Dot(n.xyz, dir.xyz) > 0.0f)
-        n = -n;
-    outNormal = n;
-    return true;
-}
-
-void NwbPhysicsQueryRayOpenCylinder(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in VectorSingle ea,
-    in VectorSingle eb,
-    in f32 radius,
-    mut f32 bestT,
-    mut b8 anyHit,
-    mut VectorSingle bestN
-){
-    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-    const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
-    const VectorSingle ea3 = VectorSingle(ea.xyz, 0.0f);
-    const VectorSingle d = VectorSingle(eb.xyz, 0.0f) - ea3;
-    const f32 dLenSq = Dot(d.xyz, d.xyz);
-    if(dLenSq <= 1.0e-12f)
-        return;
-
-    const f32 dLen = Sqrt(dLenSq);
-    const VectorSingle axis = d / dLen;
-    const VectorSingle m = o3 - ea3;
-    const f32 mDotA = Dot(m.xyz, axis.xyz);
-    const f32 dirDotA = Dot(dir3.xyz, axis.xyz);
-    const VectorSingle mPerp = m - axis * mDotA;
-    const VectorSingle dirPerp = dir3 - axis * dirDotA;
-    const f32 a = Dot(dirPerp.xyz, dirPerp.xyz);
-    if(a <= 1.0e-12f)
-        return;
-
-    const f32 b = Dot(mPerp.xyz, dirPerp.xyz);
-    const f32 c = Dot(mPerp.xyz, mPerp.xyz) - radius * radius;
-    const f32 disc = b * b - a * c;
-    if(disc < 0.0f)
-        return;
-
-    const f32 t = (-b - Sqrt(disc)) / a;
-    if(t < 0.0f || t > bestT)
-        return;
-
-    const f32 s = mDotA + t * dirDotA;
-    if(s < 0.0f || s > dLen)
-        return;
-
-    const VectorSingle hitP = o3 + dir3 * t;
-    const VectorSingle axisPt = ea3 + axis * s;
-    anyHit = true;
-    bestT = t;
-    bestN = NwbPhysicsSafeNormal(hitP - axisPt, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-}
-
-b8 NwbPhysicsQuerySweptSphereTriangle(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 radius,
-    in VectorSingle v0,
-    in VectorSingle v1,
-    in VectorSingle v2,
-    in b8 cullBackfaces,
-    in f32 maxT,
-    mut f32 outT,
-    mut VectorSingle outNormal,
-    mut f32 outRawDist
-){
-    outT = 0.0f;
-    outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    outRawDist = 0.0f;
-    if(radius <= 1.0e-6f)
-        return NwbPhysicsQueryRayTriangle(origin, dir, v0, v1, v2, cullBackfaces, maxT, outT, outNormal);
-
-    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-    const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
-    const VectorSingle v03 = VectorSingle(v0.xyz, 0.0f);
-    const VectorSingle v13 = VectorSingle(v1.xyz, 0.0f);
-    const VectorSingle v23 = VectorSingle(v2.xyz, 0.0f);
-    const VectorSingle e1 = v13 - v03;
-    const VectorSingle e2 = v23 - v03;
-    const VectorSingle faceCross = VectorSingle(Cross(e1.xyz, e2.xyz).xyz, 0.0f);
-    const f32 faceCrossLenSq = Dot(faceCross.xyz, faceCross.xyz);
-    if(cullBackfaces && Dot(faceCross.xyz, dir3.xyz) > 0.0f)
-        return false;
-
-    const VectorSingle cp0 = NwbPhysicsClosestPointOnTriangle(o3, v03, v13, v23);
-    const VectorSingle d0 = o3 - cp0;
-    const f32 d0Sq = Dot(d0.xyz, d0.xyz);
-    const f32 dirLenSq = Dot(dir3.xyz, dir3.xyz);
-    VectorSingle triN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    if(faceCrossLenSq > 1.0e-12f)
-        triN = faceCross * Rsqrt(faceCrossLenSq);
-    if(d0Sq <= radius * radius){
-        outT = 0.0f;
-        outRawDist = Sqrt(Max(d0Sq, 0.0f));
-        if(d0Sq > 1.0e-12f)
-            outNormal = d0 * Rsqrt(d0Sq);
-        else if(dirLenSq > 1.0e-12f)
-            outNormal = NwbPhysicsSafeNormal(-dir3, triN);
-        else
-            outNormal = triN;
-        return true;
-    }
-
-    if(dirLenSq <= 1.0e-12f)
-        return false;
-
-    if(faceCrossLenSq > 1.0e-12f){
-        const f32 signed0 = Dot(triN.xyz, (o3 - v03).xyz);
-        const f32 nDotD = Dot(triN.xyz, dir3.xyz);
-        f32 tPlane = -1.0f;
-        VectorSingle faceHitN = triN;
-        if(signed0 > radius && nDotD < -1.0e-12f){
-            tPlane = (radius - signed0) / nDotD;
-            faceHitN = triN;
-        }
-        else if(!cullBackfaces && signed0 < -radius && nDotD > 1.0e-12f){
-            tPlane = (-radius - signed0) / nDotD;
-            faceHitN = -triN;
-        }
-        if(tPlane >= 0.0f && tPlane <= maxT){
-            const VectorSingle planePt = (o3 + dir3 * tPlane) - faceHitN * radius;
-            const f32 edgeTol = -1.0e-5f * faceCrossLenSq;
-            if(
-                Dot(Cross((v13 - v03).xyz, (planePt - v03).xyz).xyz, faceCross.xyz) >= edgeTol
-                && Dot(Cross((v23 - v13).xyz, (planePt - v13).xyz).xyz, faceCross.xyz) >= edgeTol
-                && Dot(Cross((v03 - v23).xyz, (planePt - v23).xyz).xyz, faceCross.xyz) >= edgeTol
-            ){
-                outT = tPlane;
-                outNormal = faceHitN;
-                outRawDist = radius;
-                return true;
-            }
-        }
-    }
-
-    b8 anyHit = false;
-    f32 bestT = maxT;
-    VectorSingle bestN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    f32 tCand = 0.0f;
-    VectorSingle nCand = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    if(NwbPhysicsQueryRaySphere(o3, dir3, bestT, v03, radius, tCand, nCand)){
-        anyHit = true;
-        bestT = tCand;
-        bestN = nCand;
-    }
-    if(NwbPhysicsQueryRaySphere(o3, dir3, bestT, v13, radius, tCand, nCand)){
-        anyHit = true;
-        bestT = tCand;
-        bestN = nCand;
-    }
-    if(NwbPhysicsQueryRaySphere(o3, dir3, bestT, v23, radius, tCand, nCand)){
-        anyHit = true;
-        bestT = tCand;
-        bestN = nCand;
-    }
-    NwbPhysicsQueryRayOpenCylinder(o3, dir3, v03, v13, radius, bestT, anyHit, bestN);
-    NwbPhysicsQueryRayOpenCylinder(o3, dir3, v13, v23, radius, bestT, anyHit, bestN);
-    NwbPhysicsQueryRayOpenCylinder(o3, dir3, v23, v03, radius, bestT, anyHit, bestN);
-
-    if(!anyHit)
-        return false;
-    outT = bestT;
-    outNormal = bestN;
-    outRawDist = radius;
-    return true;
-}
-
-b8 NwbPhysicsQueryRaySegmentZero(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 maxFrac,
-    in VectorSingle p0,
-    in VectorSingle p1,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
-    outT = 0.0f;
-    outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-    const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
-    const VectorSingle p03 = VectorSingle(p0.xyz, 0.0f);
-    const VectorSingle u = VectorSingle(p1.xyz, 0.0f) - p03;
-    const VectorSingle w0 = o3 - p03;
-    const f32 aLenSq = Dot(dir3.xyz, dir3.xyz);
-    const f32 bDot = Dot(dir3.xyz, u.xyz);
-    const f32 cLenSq = Dot(u.xyz, u.xyz);
-    const f32 dDot = Dot(dir3.xyz, w0.xyz);
-    const f32 eDot = Dot(u.xyz, w0.xyz);
-    const f32 denom = aLenSq * cLenSq - bDot * bDot;
-    f32 sc = 0.0f;
-    f32 tc = 0.0f;
-    if(denom > 1.0e-12f){
-        sc = Clamp((bDot * eDot - cLenSq * dDot) / denom, 0.0f, maxFrac);
-        tc = Clamp((aLenSq * eDot - bDot * dDot) / denom, 0.0f, 1.0f);
-        sc = Clamp((bDot * tc - dDot) / Max(aLenSq, 1.0e-12f), 0.0f, maxFrac);
-    }
-    const VectorSingle rayPt = o3 + dir3 * sc;
-    const VectorSingle segPt = p03 + u * tc;
-    const VectorSingle diff = rayPt - segPt;
-    if(Dot(diff.xyz, diff.xyz) <= 1.0e-6f){
-        outT = sc;
-        outNormal = NwbPhysicsSafeNormal(diff, NwbPhysicsSafeNormal(-dir3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
-        return true;
-    }
-    return false;
-}
-
-b8 NwbPhysicsQueryRayPlane(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 maxFrac,
-    in VectorSingle pPlane,
-    in VectorSingle t1W,
-    in VectorSingle t2W,
-    in VectorSingle worldN,
-    in b8 isFinitePlane,
-    in f32 hx,
-    in f32 hz,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
-    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-    const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
-    const VectorSingle pPlane3 = VectorSingle(pPlane.xyz, 0.0f);
-    const VectorSingle worldN3 = VectorSingle(worldN.xyz, 0.0f);
-    outT = 0.0f;
-    outNormal = worldN3;
-    const f32 signed0 = Dot(worldN3.xyz, (o3 - pPlane3).xyz);
-    if(signed0 <= 0.0f){
-        if(isFinitePlane){
-            const VectorSingle rel0 = o3 - pPlane3;
-            if(Abs(Dot(rel0.xyz, t1W.xyz)) > hx || Abs(Dot(rel0.xyz, t2W.xyz)) > hz)
-                return false;
-        }
-        outT = 0.0f;
-        outNormal = worldN3;
-        return true;
-    }
-
-    const f32 denom = Dot(worldN3.xyz, dir3.xyz);
-    if(denom >= -1.0e-8f)
-        return false;
-    const f32 t = -signed0 / denom;
-    if(t < 0.0f || t > maxFrac)
-        return false;
-
-    if(isFinitePlane){
-        const VectorSingle rel = (o3 + dir3 * t) - pPlane3;
-        if(Abs(Dot(rel.xyz, t1W.xyz)) > hx || Abs(Dot(rel.xyz, t2W.xyz)) > hz)
-            return false;
-    }
-    outT = t;
-    outNormal = worldN3;
-    return true;
-}
-
-b8 NwbPhysicsQueryRayCylinderSharp(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 maxFrac,
-    in VectorSingle center,
-    in VectorSingle worldQ,
-    in f32 r,
-    in f32 hh,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
-    outT = 0.0f;
-    outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    const VectorSingle localOrig = NwbPhysicsQuatInvRotate(VectorSingle(origin.xyz, 0.0f) - VectorSingle(center.xyz, 0.0f), worldQ);
-    const VectorSingle localDir = NwbPhysicsQuatInvRotate(VectorSingle(dir.xyz, 0.0f), worldQ);
-    const f32 radial0Sq = localOrig.x * localOrig.x + localOrig.z * localOrig.z;
-    if(radial0Sq <= r * r && Abs(localOrig.y) <= hh){
-        const f32 radial = Sqrt(radial0Sq);
-        const f32 toSide = r - radial;
-        const f32 toCap = hh - Abs(localOrig.y);
-        VectorSingle localN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-        if(toCap <= toSide){
-            f32 ny = -1.0f;
-            if(localOrig.y >= 0.0f)
-                ny = 1.0f;
-            localN = VectorSingle(0.0f, ny, 0.0f, 0.0f);
-        }
-        else if(radial > 1.0e-12f){
-            localN = VectorSingle(localOrig.x / radial, 0.0f, localOrig.z / radial, 0.0f);
-        }
-        outT = 0.0f;
-        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(localN, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        return true;
-    }
-
-    f32 tMin = 0.0f;
-    f32 tMax = maxFrac;
-    VectorSingle enterN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    b8 hasEnter = false;
-
-    if(Abs(localDir.y) <= 1.0e-12f){
-        if(Abs(localOrig.y) > hh)
-            return false;
-    }
-    else{
-        f32 ty0 = (-hh - localOrig.y) / localDir.y;
-        f32 ty1 = (hh - localOrig.y) / localDir.y;
-        VectorSingle ny0 = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
-        if(ty0 > ty1){
-            const f32 tmp = ty0;
-            ty0 = ty1;
-            ty1 = tmp;
-            ny0 = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-        }
-        if(ty0 > tMin){
-            tMin = ty0;
-            enterN = ny0;
-            hasEnter = true;
-        }
-        if(ty1 < tMax)
-            tMax = ty1;
-        if(tMin > tMax)
-            return false;
-    }
-
-    const f32 a = localDir.x * localDir.x + localDir.z * localDir.z;
-    const f32 b = localOrig.x * localDir.x + localOrig.z * localDir.z;
-    const f32 c = radial0Sq - r * r;
-    if(a <= 1.0e-12f){
-        if(c > 0.0f)
-            return false;
-    }
-    else{
-        const f32 discr = b * b - a * c;
-        if(discr < 0.0f)
-            return false;
-        const f32 sqrtD = Sqrt(discr);
-        const f32 tr0 = (-b - sqrtD) / a;
-        const f32 tr1 = (-b + sqrtD) / a;
-        if(tr0 > tMin){
-            tMin = tr0;
-            const f32 hx = localOrig.x + localDir.x * tr0;
-            const f32 hz = localOrig.z + localDir.z * tr0;
-            enterN = NwbPhysicsSafeNormal(VectorSingle(hx, 0.0f, hz, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
-            hasEnter = true;
-        }
-        if(tr1 < tMax)
-            tMax = tr1;
-        if(tMin > tMax)
-            return false;
-    }
-
-    if(hasEnter && tMin >= 0.0f && tMin <= maxFrac){
-        outT = tMin;
-        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(enterN, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        return true;
-    }
-    return false;
-}
-
 b8 NwbPhysicsQueryRayHull(
     in u32 hullVertexSlot,
     in GpuPhysicsShapeProxy spProxy,
@@ -514,34 +58,8 @@ b8 NwbPhysicsQueryRayHull(
 
     for(u32 fi = 0u; fi < fCount; ++fi){
         const VectorSingle pl = NwbPhysicsHullLocalFacePlane(spProxy, hullVertexSlot, fi);
-        const VectorSingle pl3 = VectorSingle(pl.xyz, 0.0f);
-        const f32 effOffset = pl.w + skinR;
-        const f32 signedDist = Dot(pl3.xyz, localOrig.xyz) - effOffset;
-        if(signedDist > maxSignedDist){
-            maxSignedDist = signedDist;
-            shallowFaceN = pl3;
-        }
-        const f32 denom = Dot(pl3.xyz, localDir.xyz);
-        const f32 numer = -signedDist;
-        if(Abs(denom) <= 1.0e-12f){
-            if(numer < 0.0f)
-                return false;
-        }
-        else{
-            const f32 ratio = numer / denom;
-            if(denom < 0.0f){
-                if(ratio > tLower){
-                    tLower = ratio;
-                    hitFace = fi;
-                    hitLocalN = pl3;
-                }
-            }
-            else if(ratio < tUpper){
-                tUpper = ratio;
-            }
-            if(tLower > tUpper)
-                return false;
-        }
+        if(!NwbPhysicsRayHullClipPlaneStep(pl, pl.w + skinR, localOrig, localDir, fi, tLower, tUpper, hitFace, hitLocalN, maxSignedDist, shallowFaceN))
+            return false;
     }
 
     if(tLower < 0.0f || tLower > maxFrac)
@@ -1106,307 +624,6 @@ f32 NwbPhysicsQueryMeshPointDistSq(
     return d * d;
 }
 #endif
-
-b8 NwbPhysicsQueryRayTaperedCapsule(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 maxFrac,
-    in VectorSingle p0,
-    in VectorSingle p1,
-    in f32 r0,
-    in f32 r1,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
-    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-    const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
-    const VectorSingle p03 = VectorSingle(p0.xyz, 0.0f);
-    const VectorSingle p13 = VectorSingle(p1.xyz, 0.0f);
-    const VectorSingle seg = p13 - p03;
-    const f32 segLenSq = Dot(seg.xyz, seg.xyz);
-    if(segLenSq <= 1.0e-12f){
-        VectorSingle domC = p13;
-        if(r0 >= r1)
-            domC = p03;
-        return NwbPhysicsQueryRaySphere(o3, dir3, maxFrac, domC, Max(r0, r1), outT, outNormal);
-    }
-    const f32 L = Sqrt(segLenSq);
-    if(Abs(r0 - r1) >= L - 1.0e-6f){
-        VectorSingle domC = p13;
-        if(r0 >= r1)
-            domC = p03;
-        const f32 domR = Max(r0, r1);
-        return NwbPhysicsQueryRaySphere(o3, dir3, maxFrac, domC, domR, outT, outNormal);
-    }
-
-    const VectorSingle axis = seg / L;
-    const f32 sinA = (r0 - r1) / L;
-    const f32 cosA = Sqrt(Max(1.0f - sinA * sinA, 0.0f));
-    const VectorSingle relStart = o3 - p03;
-    const f32 mDotA = Dot(relStart.xyz, axis.xyz);
-    const VectorSingle startPerp = relStart - axis * mDotA;
-    const f32 startX = Length(startPerp.xyz);
-    const f32 sStart = -startX * sinA + mDotA * cosA;
-    const VectorSingle relEnd = o3 - p13;
-    if(Dot(relStart.xyz, relStart.xyz) <= r0 * r0 || Dot(relEnd.xyz, relEnd.xyz) <= r1 * r1 || (sStart >= 0.0f && sStart <= L * cosA && (startX * cosA + mDotA * sinA) <= r0)){
-        outT = 0.0f;
-        outNormal = NwbPhysicsSafeNormal(-dir3, axis);
-        return true;
-    }
-
-    b8 anyHit = false;
-    f32 bestT = maxFrac;
-    VectorSingle bestN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    f32 tCap = 0.0f;
-    VectorSingle nCap = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    if(NwbPhysicsQueryRaySphere(o3, dir3, bestT, p03, r0, tCap, nCap)){
-        anyHit = true;
-        bestT = tCap;
-        bestN = nCap;
-    }
-    if(NwbPhysicsQueryRaySphere(o3, dir3, bestT, p13, r1, tCap, nCap)){
-        anyHit = true;
-        bestT = tCap;
-        bestN = nCap;
-    }
-
-    const f32 dirDotA = Dot(dir3.xyz, axis.xyz);
-    const VectorSingle dirPerp = dir3 - axis * dirDotA;
-    const f32 c2 = cosA * cosA;
-    const f32 k0 = r0 - mDotA * sinA;
-    const f32 k1 = -dirDotA * sinA;
-    const f32 qa = Dot(dirPerp.xyz, dirPerp.xyz) * c2 - k1 * k1;
-    const f32 qb = 2.0f * (Dot(startPerp.xyz, dirPerp.xyz) * c2 - k0 * k1);
-    const f32 qc = Dot(startPerp.xyz, startPerp.xyz) * c2 - k0 * k0;
-    const f32 yMinMantle = r0 * sinA;
-    const f32 yMaxMantle = L + r1 * sinA;
-    if(Abs(qa) > 1.0e-10f){
-        const f32 disc = qb * qb - 4.0f * qa * qc;
-        if(disc >= 0.0f){
-            const f32 sqrtDisc = Sqrt(disc);
-            const f32 inv2A = 0.5f / qa;
-            const Array<f32, 2u> roots((-qb - sqrtDisc) * inv2A, (-qb + sqrtDisc) * inv2A);
-            for(u32 ri = 0u; ri < 2u; ++ri){
-                const f32 t = roots[ri];
-                if(t >= 0.0f && t <= bestT){
-                    const f32 yHit = mDotA + t * dirDotA;
-                    if(yHit >= yMinMantle - 1.0e-5f && yHit <= yMaxMantle + 1.0e-5f){
-                        const VectorSingle hitPerp = startPerp + dirPerp * t;
-                        const VectorSingle candN = NwbPhysicsSafeNormal(NwbPhysicsSafeNormal(hitPerp, axis) * cosA + axis * sinA, axis);
-                        if(Dot(candN.xyz, dir3.xyz) < 0.0f){
-                            anyHit = true;
-                            bestT = t;
-                            bestN = candN;
-                        }
-                    }
-                }
-            }
-        }
-    }
-    else if(Abs(qb) > 1.0e-10f){
-        const f32 t = -qc / qb;
-        if(t >= 0.0f && t <= bestT){
-            const f32 yHit = mDotA + t * dirDotA;
-            if(yHit >= yMinMantle - 1.0e-5f && yHit <= yMaxMantle + 1.0e-5f){
-                const VectorSingle hitPerp = startPerp + dirPerp * t;
-                const VectorSingle candN = NwbPhysicsSafeNormal(NwbPhysicsSafeNormal(hitPerp, axis) * cosA + axis * sinA, axis);
-                if(Dot(candN.xyz, dir3.xyz) < 0.0f){
-                    anyHit = true;
-                    bestT = t;
-                    bestN = candN;
-                }
-            }
-        }
-    }
-
-    outT = bestT;
-    outNormal = bestN;
-    return anyHit;
-}
-
-b8 NwbPhysicsQueryRayConeSharp(
-    in VectorSingle origin,
-    in VectorSingle dir,
-    in f32 maxFrac,
-    in VectorSingle center,
-    in VectorSingle worldQ,
-    in f32 rCone,
-    in f32 hhCone,
-    mut f32 outT,
-    mut VectorSingle outNormal
-){
-    outT = maxFrac;
-    outNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-    const VectorSingle dir3 = VectorSingle(dir.xyz, 0.0f);
-    const VectorSingle c3 = VectorSingle(center.xyz, 0.0f);
-    const VectorSingle ro = NwbPhysicsQuatInvRotate(o3 - c3, worldQ);
-    const VectorSingle rd = NwbPhysicsQuatInvRotate(dir3, worldQ);
-    const f32 r = Max(rCone, 0.0f);
-    const f32 hh = Max(hhCone, 0.0f);
-    f32 rAtStart = r;
-    if(hh > 1.0e-6f)
-        rAtStart = r * (hh - ro.y) / (2.0f * hh);
-    if(ro.y >= -hh && ro.y <= hh && (ro.x * ro.x + ro.z * ro.z) <= rAtStart * rAtStart){
-        outT = 0.0f;
-        outNormal = NwbPhysicsSafeNormal(-dir3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        return true;
-    }
-
-    b8 anyHit = false;
-    f32 bestT = maxFrac;
-    VectorSingle bestLocalN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-
-    if(Abs(rd.y) > 1.0e-8f){
-        const f32 tBase = (-hh - ro.y) / rd.y;
-        if(tBase >= 0.0f && tBase <= bestT && rd.y > 0.0f){
-            const f32 hx = ro.x + tBase * rd.x;
-            const f32 hz = ro.z + tBase * rd.z;
-            if((hx * hx + hz * hz) <= r * r + 1.0e-6f){
-                anyHit = true;
-                bestT = tBase;
-                bestLocalN = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
-            }
-        }
-    }
-
-    if(hh > 1.0e-6f && r > 1.0e-6f){
-        const f32 slope = r / (2.0f * hh);
-        const f32 slopeSq = slope * slope;
-        const f32 dy0 = hh - ro.y;
-        const f32 s = -rd.y;
-        const f32 qa = (rd.x * rd.x + rd.z * rd.z) - slopeSq * s * s;
-        const f32 qb = 2.0f * ((ro.x * rd.x + ro.z * rd.z) - slopeSq * dy0 * s);
-        const f32 qc = (ro.x * ro.x + ro.z * ro.z) - slopeSq * dy0 * dy0;
-        if(Abs(qa) > 1.0e-10f){
-            const f32 disc = qb * qb - 4.0f * qa * qc;
-            if(disc >= 0.0f){
-                const f32 sqrtDisc = Sqrt(disc);
-                const f32 inv2A = 0.5f / qa;
-                const Array<f32, 2u> roots((-qb - sqrtDisc) * inv2A, (-qb + sqrtDisc) * inv2A);
-                for(u32 ri = 0u; ri < 2u; ++ri){
-                    const f32 t = roots[ri];
-                    if(t >= 0.0f && t <= bestT){
-                        const f32 hy = ro.y + t * rd.y;
-                        if(hy >= -hh - 1.0e-5f && hy <= hh + 1.0e-5f){
-                            const f32 hx = ro.x + t * rd.x;
-                            const f32 hz = ro.z + t * rd.z;
-                            const VectorSingle nLoc = NwbPhysicsSafeNormal(VectorSingle(hx, slopeSq * (hh - hy), hz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                            if(Dot(nLoc.xyz, rd.xyz) < 0.0f){
-                                anyHit = true;
-                                bestT = t;
-                                bestLocalN = nLoc;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        else if(Abs(qb) > 1.0e-10f){
-            const f32 t = -qc / qb;
-            if(t >= 0.0f && t <= bestT){
-                const f32 hy = ro.y + t * rd.y;
-                if(hy >= -hh - 1.0e-5f && hy <= hh + 1.0e-5f){
-                    const f32 hx = ro.x + t * rd.x;
-                    const f32 hz = ro.z + t * rd.z;
-                    const VectorSingle nLoc = NwbPhysicsSafeNormal(VectorSingle(hx, slopeSq * (hh - hy), hz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                    if(Dot(nLoc.xyz, rd.xyz) < 0.0f){
-                        anyHit = true;
-                        bestT = t;
-                        bestLocalN = nLoc;
-                    }
-                }
-            }
-        }
-    }
-
-    if(!anyHit)
-        return false;
-    outT = bestT;
-    outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(bestLocalN, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-    return true;
-}
-
-void NwbPhysicsHfInitDda(
-    in VectorSingle localOrig,
-    in VectorSingle localDir,
-    in VectorSingle hfOrigin,
-    in f32 sx,
-    in f32 sz,
-    in i32 cx,
-    in i32 cz,
-    mut i32 outStepX,
-    mut i32 outStepZ,
-    mut f32 outTDeltaX,
-    mut f32 outTDeltaZ,
-    mut f32 outTMaxX,
-    mut f32 outTMaxZ
-){
-    outStepX = 0;
-    if(localDir.x > 1.0e-12f)
-        outStepX = 1;
-    else if(localDir.x < -1.0e-12f)
-        outStepX = -1;
-
-    outStepZ = 0;
-    if(localDir.z > 1.0e-12f)
-        outStepZ = 1;
-    else if(localDir.z < -1.0e-12f)
-        outStepZ = -1;
-
-    outTDeltaX = 1.0e30f;
-    if(outStepX != 0)
-        outTDeltaX = sx / Abs(localDir.x);
-
-    outTDeltaZ = 1.0e30f;
-    if(outStepZ != 0)
-        outTDeltaZ = sz / Abs(localDir.z);
-
-    outTMaxX = 1.0e30f;
-    if(outStepX != 0){
-        i32 offX = 0;
-        if(outStepX > 0)
-            offX = 1;
-        const f32 nextX = hfOrigin.x + cast<f32>(cx + offX) * sx;
-        outTMaxX = (nextX - localOrig.x) / localDir.x;
-    }
-    outTMaxZ = 1.0e30f;
-    if(outStepZ != 0){
-        i32 offZ = 0;
-        if(outStepZ > 0)
-            offZ = 1;
-        const f32 nextZ = hfOrigin.z + cast<f32>(cz + offZ) * sz;
-        outTMaxZ = (nextZ - localOrig.z) / localDir.z;
-    }
-}
-
-b8 NwbPhysicsHfStepDda(
-    in i32 stepX,
-    in i32 stepZ,
-    in f32 tDeltaX,
-    in f32 tDeltaZ,
-    in f32 tLimit,
-    mut i32 cx,
-    mut i32 cz,
-    mut f32 tMaxX,
-    mut f32 tMaxZ,
-    mut f32 curT
-){
-    if(tMaxX <= tMaxZ){
-        if(stepX == 0 || tMaxX > tLimit)
-            return false;
-        curT = tMaxX;
-        tMaxX += tDeltaX;
-        cx += stepX;
-        return true;
-    }
-    if(stepZ == 0 || tMaxZ > tLimit)
-        return false;
-    curT = tMaxZ;
-    tMaxZ += tDeltaZ;
-    cz += stepZ;
-    return true;
-}
 
 b8 NwbPhysicsQueryRayHeightfield(
     in u32 hullVertexSlot,
@@ -2070,32 +1287,19 @@ f32 NwbPhysicsPrimitivePointDistSq(
 
     if(shapeType == s_ShaderPhysicsShapeTypeSphere){
         const VectorSingle c = origin + NwbPhysicsQuatRotate(VectorSingle(spLocalCenter.xyz, 0.0f), q);
-        const f32 r = spLocalCenter.w;
-        const VectorSingle d = p3 - c;
-        const f32 lenSq = Dot(d.xyz, d.xyz);
-        if(lenSq <= r * r){
-            outNormal = NwbPhysicsSafeNormal(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            return 0.0f;
-        }
-        const f32 dist = Sqrt(lenSq) - r;
-        outNormal = d * Rsqrt(Max(lenSq, 1.0e-12f));
-        return dist * dist;
+        VectorSingle relC = VectorSingle(0.0f);
+        f32 distSq = 0.0f;
+        NwbPhysicsClosestPointSphereLocal(p3 - c, spLocalCenter.w, relC, outNormal, distSq);
+        return distSq;
     }
 
     if(shapeType == s_ShaderPhysicsShapeTypeCapsule || shapeType == s_ShaderPhysicsShapeTypeSegment){
         const VectorSingle p0 = origin + NwbPhysicsQuatRotate(VectorSingle(spLocalCenter.xyz, 0.0f), q);
         const VectorSingle p1 = origin + NwbPhysicsQuatRotate(VectorSingle(spLocalExtent.xyz, 0.0f), q);
-        const f32 r = spLocalCenter.w;
-        const VectorSingle closest = NwbPhysicsClosestPointOnSegment(p3, p0, p1);
-        const VectorSingle d = p3 - closest;
-        const f32 lenSq = Dot(d.xyz, d.xyz);
-        if(lenSq <= r * r){
-            outNormal = NwbPhysicsSafeNormal(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            return 0.0f;
-        }
-        const f32 dist = Sqrt(lenSq) - r;
-        outNormal = d * Rsqrt(Max(lenSq, 1.0e-12f));
-        return dist * dist;
+        VectorSingle closest = VectorSingle(0.0f);
+        f32 distSq = 0.0f;
+        NwbPhysicsClosestPointCapsuleLocal(p3, p0, p1, spLocalCenter.w, closest, outNormal, distSq);
+        return distSq;
     }
 
     if(shapeType == s_ShaderPhysicsShapeTypeTaperedCapsule){
@@ -2103,155 +1307,34 @@ f32 NwbPhysicsPrimitivePointDistSq(
         const VectorSingle p1 = origin + NwbPhysicsQuatRotate(VectorSingle(spLocalExtent.xyz, 0.0f), q);
         const f32 r0 = Max(spLocalCenter.w + spLocalRot.x, 0.0f);
         const f32 r1 = Max(spLocalCenter.w + spLocalRot.y, 0.0f);
-        const VectorSingle seg = p1 - p0;
-        const f32 segLenSq = Dot(seg.xyz, seg.xyz);
-        if(segLenSq <= 1.0e-12f || Abs(r0 - r1) >= Sqrt(segLenSq) - 1.0e-6f){
-            VectorSingle domC = p1;
-            if(r0 >= r1)
-                domC = p0;
-            const f32 domR = Max(r0, r1);
-            const VectorSingle dDom = p3 - domC;
-            const f32 lenSqDom = Dot(dDom.xyz, dDom.xyz);
-            outNormal = NwbPhysicsSafeNormal(dDom, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            if(lenSqDom <= domR * domR)
-                return 0.0f;
-            const f32 distDom = Sqrt(lenSqDom) - domR;
-            return distDom * distDom;
-        }
-        const f32 L = Sqrt(segLenSq);
-        const VectorSingle u = seg / L;
-        const f32 sinA = (r0 - r1) / L;
-        const f32 cosA = Sqrt(Max(1.0f - sinA * sinA, 0.0f));
-        const VectorSingle rel = p3 - p0;
-        const f32 y = Dot(rel.xyz, u.xyz);
-        const VectorSingle perp = rel - u * y;
-        const f32 x = Length(perp.xyz);
-        const f32 s = -x * sinA + y * cosA;
-        if(s <= 0.0f){
-            const VectorSingle d0 = p3 - p0;
-            const f32 lenSq0 = Dot(d0.xyz, d0.xyz);
-            outNormal = NwbPhysicsSafeNormal(d0, -u);
-            if(lenSq0 <= r0 * r0)
-                return 0.0f;
-            const f32 dist0 = Sqrt(lenSq0) - r0;
-            return dist0 * dist0;
-        }
-        if(s >= L * cosA){
-            const VectorSingle d1 = p3 - p1;
-            const f32 lenSq1 = Dot(d1.xyz, d1.xyz);
-            outNormal = NwbPhysicsSafeNormal(d1, u);
-            if(lenSq1 <= r1 * r1)
-                return 0.0f;
-            const f32 dist1 = Sqrt(lenSq1) - r1;
-            return dist1 * dist1;
-        }
-        VectorSingle uFallback = VectorSingle(Cross(u.xyz, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f).xyz).xyz, 0.0f);
-        if(Dot(uFallback.xyz, uFallback.xyz) < 1.0e-6f)
-            uFallback = VectorSingle(Cross(u.xyz, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f).xyz).xyz, 0.0f);
-        const VectorSingle rHat = NwbPhysicsSafeNormal(perp, NwbPhysicsSafeNormal(uFallback, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f)));
-        outNormal = NwbPhysicsSafeNormal(rHat * cosA + u * sinA, u);
-        const f32 sd = x * cosA + y * sinA - r0;
-        if(sd <= 0.0f)
-            return 0.0f;
-        return sd * sd;
+        VectorSingle closest = VectorSingle(0.0f);
+        f32 distSq = 0.0f;
+        NwbPhysicsClosestPointTaperedCapsuleLocal(p3, p0, p1, r0, r1, closest, outNormal, distSq);
+        return distSq;
     }
 
     if(shapeType == s_ShaderPhysicsShapeTypeCylinder){
         const VectorSingle worldQ = NwbPhysicsCombineOptionalLocalRot(q, spLocalRot);
         const VectorSingle c = origin + NwbPhysicsQuatRotate(VectorSingle(spLocalCenter.xyz, 0.0f), q);
-        const f32 cr = Max(spLocalCenter.w, 0.0f);
-        const f32 rCore = spLocalExtent.x;
-        const f32 hhCore = spLocalExtent.y;
         const VectorSingle localP = NwbPhysicsQuatInvRotate(p3 - c, worldQ);
-        const f32 radial = Sqrt(localP.x * localP.x + localP.z * localP.z);
-        f32 cx = localP.x;
-        f32 cz = localP.z;
-        if(radial > rCore && radial > 1.0e-12f){
-            const f32 scale = rCore / radial;
-            cx *= scale;
-            cz *= scale;
-        }
-        const f32 cy = Clamp(localP.y, -hhCore, hhCore);
-        const VectorSingle diff = localP - VectorSingle(cx, cy, cz, 0.0f);
-        const f32 diffLenSq = Dot(diff.xyz, diff.xyz);
-        if(diffLenSq > 1.0e-12f){
-            const f32 diffLen = Sqrt(diffLenSq);
-            const VectorSingle nLocal = diff / diffLen;
-            outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(nLocal, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            if(diffLen <= cr)
-                return 0.0f;
-            const f32 dist = diffLen - cr;
-            return dist * dist;
-        }
-        const f32 toSide = rCore - radial;
-        const f32 toCap = hhCore - Abs(localP.y);
+        VectorSingle relClosest = VectorSingle(0.0f);
         VectorSingle localN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-        if(toCap <= toSide){
-            f32 ny = -1.0f;
-            if(localP.y >= 0.0f)
-                ny = 1.0f;
-            localN = VectorSingle(0.0f, ny, 0.0f, 0.0f);
-        }
-        else if(radial > 1.0e-12f){
-            localN = VectorSingle(localP.x / radial, 0.0f, localP.z / radial, 0.0f);
-        }
+        f32 distSq = 0.0f;
+        NwbPhysicsClosestPointCylinderLocal(localP, spLocalExtent.x, spLocalExtent.y, Max(spLocalCenter.w, 0.0f), relClosest, localN, distSq);
         outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(localN, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        return 0.0f;
+        return distSq;
     }
 
     if(shapeType == s_ShaderPhysicsShapeTypeCone){
         const VectorSingle worldQ = NwbPhysicsCombineOptionalLocalRot(q, spLocalRot);
         const VectorSingle c = origin + NwbPhysicsQuatRotate(VectorSingle(spLocalCenter.xyz, 0.0f), q);
-        const f32 cr = Max(spLocalCenter.w, 0.0f);
-        const f32 rCore = Max(spLocalExtent.x, 0.0f);
-        const f32 hhCore = Max(spLocalExtent.y, 0.0f);
         const VectorSingle localP = NwbPhysicsQuatInvRotate(p3 - c, worldQ);
-        const f32 radial = Sqrt(localP.x * localP.x + localP.z * localP.z);
-        VectorSingle radDir = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-        if(radial > 1.0e-6f)
-            radDir = VectorSingle(localP.x / radial, localP.z / radial, 0.0f, 0.0f);
-        const VectorSingle pt2 = VectorSingle(radial, localP.y, 0.0f, 0.0f);
-
-        const VectorSingle apex2 = VectorSingle(0.0f, hhCore, 0.0f, 0.0f);
-        const VectorSingle corner2 = VectorSingle(rCore, -hhCore, 0.0f, 0.0f);
-        const VectorSingle edgeSlope = corner2 - apex2;
-        const f32 edgeSlopeSq = Dot(edgeSlope.xyz, edgeSlope.xyz);
-        f32 tSlope = 0.0f;
-        if(edgeSlopeSq > 1.0e-12f)
-            tSlope = Clamp(Dot((pt2 - apex2).xyz, edgeSlope.xyz) / edgeSlopeSq, 0.0f, 1.0f);
-        const VectorSingle diffSlope = pt2 - (apex2 + edgeSlope * tSlope);
-        const f32 dSlopeSq = Dot(diffSlope.xyz, diffSlope.xyz);
-
-        const VectorSingle diffBase = pt2 - VectorSingle(Min(radial, rCore), -hhCore, 0.0f, 0.0f);
-        const f32 dBaseSq = Dot(diffBase.xyz, diffBase.xyz);
-
-        f32 rAtY = rCore;
-        if(hhCore > 1.0e-6f)
-            rAtY = rCore * (hhCore - localP.y) / (2.0f * hhCore);
-        if(localP.y >= -hhCore && localP.y <= hhCore && radial <= rAtY){
-            VectorSingle insideN = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
-            if(dSlopeSq < dBaseSq)
-                insideN = NwbPhysicsSafeNormal(VectorSingle(radDir.x * (2.0f * hhCore), rCore, radDir.y * (2.0f * hhCore), 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(insideN, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            return 0.0f;
-        }
-
-        const b8 useSlope = dSlopeSq <= dBaseSq;
-        f32 rawDistSq = dBaseSq;
-        VectorSingle diff2 = diffBase;
-        VectorSingle fallbackConeN = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
-        if(useSlope){
-            rawDistSq = dSlopeSq;
-            diff2 = diffSlope;
-            fallbackConeN = NwbPhysicsSafeNormal(VectorSingle(radDir.x * (2.0f * hhCore), rCore, radDir.y * (2.0f * hhCore), 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        }
-        const VectorSingle diff3 = VectorSingle(radDir.x * diff2.x, diff2.y, radDir.y * diff2.x, 0.0f);
-        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(diff3, worldQ), NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(fallbackConeN, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)));
-        const f32 rawDist = Sqrt(Max(rawDistSq, 0.0f));
-        if(rawDist <= cr)
-            return 0.0f;
-        const f32 effDist = rawDist - cr;
-        return effDist * effDist;
+        VectorSingle relClosest = VectorSingle(0.0f);
+        VectorSingle localN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        f32 distSq = 0.0f;
+        NwbPhysicsClosestPointConeLocal(localP, spLocalExtent.x, spLocalExtent.y, Max(spLocalCenter.w, 0.0f), relClosest, localN, distSq);
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(localN, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        return distSq;
     }
 
     if(shapeType == s_ShaderPhysicsShapeTypePlane){
@@ -2261,66 +1344,23 @@ f32 NwbPhysicsPrimitivePointDistSq(
         VectorSingle t2W = VectorSingle(0.0f);
         VectorSingle nW = VectorSingle(0.0f);
         NwbPhysicsQuatToAxes(worldQ, t1W, t2W, nW);
-        outNormal = nW;
-        const VectorSingle rel = p3 - pPlane;
-        const f32 signedDist = Dot(nW.xyz, rel.xyz);
-        if(spLocalExtent.x > 0.0f && spLocalExtent.z > 0.0f){
-            const f32 u1 = Dot(rel.xyz, t1W.xyz);
-            const f32 u2 = Dot(rel.xyz, t2W.xyz);
-            const f32 c1 = Clamp(u1, -spLocalExtent.x, spLocalExtent.x);
-            const f32 c2 = Clamp(u2, -spLocalExtent.z, spLocalExtent.z);
-            if(signedDist <= 0.0f && Abs(u1) <= spLocalExtent.x && Abs(u2) <= spLocalExtent.z)
-                return 0.0f;
-            const VectorSingle closest = pPlane + t1W * c1 + t2W * c2 + nW * Min(0.0f, signedDist);
-            const VectorSingle d = p3 - closest;
-            return Dot(d.xyz, d.xyz);
-        }
-        if(signedDist <= 0.0f)
-            return 0.0f;
-        return signedDist * signedDist;
+        const b8 isFin = (spLocalExtent.x > 0.0f) && (spLocalExtent.z > 0.0f);
+        VectorSingle closest = VectorSingle(0.0f);
+        f32 distSq = 0.0f;
+        NwbPhysicsClosestPointPlaneLocal(p3, pPlane, t1W, t2W, nW, isFin, spLocalExtent.x, spLocalExtent.z, 0.0f, closest, outNormal, distSq);
+        return distSq;
     }
 
     if(shapeType == s_ShaderPhysicsShapeTypeHull && (shapeFlags & s_GpuShapeFlagIsBox) != 0u){
         const VectorSingle worldQ = NwbPhysicsCombineOptionalLocalRot(q, spLocalRot);
         const VectorSingle c = origin + NwbPhysicsQuatRotate(VectorSingle(spLocalCenter.xyz, 0.0f), q);
-        const f32 skinR = Max(spLocalCenter.w, 0.0f);
-        const VectorSingle h = VectorSingle(spLocalExtent.xyz, 0.0f);
         const VectorSingle localP = NwbPhysicsQuatInvRotate(p3 - c, worldQ);
-        const VectorSingle clamped = Clamp(localP, -h, h);
-        const VectorSingle dLocal = localP - clamped;
-        const f32 rawDistSq = Dot(dLocal.xyz, dLocal.xyz);
-        if(rawDistSq <= 1.0e-12f){
-            const VectorSingle faceDist = h - Abs(localP);
-            VectorSingle localFaceN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-            if(faceDist.x <= faceDist.y && faceDist.x <= faceDist.z){
-                f32 nx = -1.0f;
-                if(localP.x >= 0.0f)
-                    nx = 1.0f;
-                localFaceN = VectorSingle(nx, 0.0f, 0.0f, 0.0f);
-            }
-            else if(faceDist.y <= faceDist.z){
-                f32 ny = -1.0f;
-                if(localP.y >= 0.0f)
-                    ny = 1.0f;
-                localFaceN = VectorSingle(0.0f, ny, 0.0f, 0.0f);
-            }
-            else{
-                f32 nz = -1.0f;
-                if(localP.z >= 0.0f)
-                    nz = 1.0f;
-                localFaceN = VectorSingle(0.0f, 0.0f, nz, 0.0f);
-            }
-            outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(localFaceN, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            return 0.0f;
-        }
-        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(dLocal, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        if(skinR <= 1.0e-5f)
-            return rawDistSq;
-        const f32 rawDist = Sqrt(rawDistSq);
-        if(rawDist <= skinR)
-            return 0.0f;
-        const f32 effDist = rawDist - skinR;
-        return effDist * effDist;
+        VectorSingle relClosest = VectorSingle(0.0f);
+        VectorSingle localN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+        f32 distSq = 0.0f;
+        NwbPhysicsClosestPointBoxLocal(localP, VectorSingle(spLocalExtent.xyz, 0.0f), Max(spLocalCenter.w, 0.0f), relClosest, localN, distSq);
+        outNormal = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(localN, worldQ), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        return distSq;
     }
 
     if(shapeType == s_ShaderPhysicsShapeTypeHull){
@@ -3446,7 +2486,7 @@ void NwbPhysicsTestSpatialQueryShape(
                     VectorSingle nW = VectorSingle(0.0f);
                     NwbPhysicsQuatToAxes(worldQ, t1W, t2W, nW);
                     const b8 isFin = (spLocalExtent.x > 0.0f) && (spLocalExtent.z > 0.0f);
-                    hitShape = NwbPhysicsQueryRayPlane(rayOrig3, rayDir3, evalMaxFrac, pPlane, t1W, t2W, nW, isFin, spLocalExtent.x, spLocalExtent.z, tHit, nHit);
+                    hitShape = NwbPhysicsQueryRayPlane(rayOrig3, rayDir3, evalMaxFrac, pPlane, t1W, t2W, nW, isFin, spLocalExtent.x, spLocalExtent.z, 0.0f, false, tHit, nHit);
                 }
                 else if(shapeType == s_ShaderPhysicsShapeTypeCylinder){
                     if(skinR > 1.0e-5f){
@@ -3476,7 +2516,7 @@ void NwbPhysicsTestSpatialQueryShape(
                     const VectorSingle localInvDir = NwbPhysicsSafeInvDir(localDir);
                     const VectorSingle h = VectorSingle(spLocalExtent.xyz, 0.0f) + VectorSingle(skinR, skinR, skinR, 0.0f);
                     VectorSingle localN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                    hitShape = NwbPhysicsQueryRayAabb(localOrig, localInvDir, -h, h, evalMaxFrac, tHit, localN);
+                    hitShape = NwbPhysicsQueryRayAabbNormal(localOrig, localInvDir, -h, h, evalMaxFrac, tHit, localN);
                     if(hitShape){
                         if(skinR > 1.0e-5f){
                             useSphereMarch = true;
@@ -3715,7 +2755,8 @@ void NwbPhysicsTestSpatialQueryShape(
             mhRes.hitNormalDist = VectorSingle(candNormal.xyz, Sqrt(Max(candMetric, 0.0f)));
         }
         mhRes.hitIds = u32x4(meta.z, meta.x, 1u, s_GpuQueryResultFlagHit);
-        mhRes.hitTriBary = VectorSingle(candBary.xyz, AsFloat(candTriIdx));
+        mhRes.hitBary = candBary.xyz;
+        mhRes.hitTriangleIndex = candTriIdx;
         RWStructuredBuffer<GpuPhysicsSpatialQueryResult, Std430DataLayout> multiHitBuf = g_NwbPhysicsSpatialQueryResultBuffers[multiHitSlot];
         multiHitBuf[queryIdx * maxHitsPerQuery + writtenHits] = mhRes;
         ++writtenHits;

@@ -1,0 +1,454 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/physics/gpu/constants.adhd"
+#include "impl/physics/shared/math_common.adhd"
+#include "impl/physics/shared/geometry_common.adhd"
+#include "impl/physics/shared/solver_body_common.adhd"
+#include "impl/physics/gpu/gpu_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbPhysicsResolveShapeWorldPose(
+    in GpuPhysicsShapeProxy proxy,
+    in VectorSingle bodyOrigin,
+    in VectorSingle bodyRot,
+    mut VectorSingle outOrigin,
+    mut VectorSingle outRot
+){
+    if((proxy.bodyIndexTypeShape.w & s_GpuShapeFlagHasLocalTransform) != 0u){
+        outOrigin = VectorSingle(bodyOrigin.xyz, 0.0f) + NwbPhysicsQuatRotate(VectorSingle(proxy.localTransformPos), bodyRot);
+        outRot = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(bodyRot, VectorSingle(proxy.localTransformRot)));
+        return;
+    }
+    outOrigin = VectorSingle(bodyOrigin.xyz, 0.0f);
+    outRot = bodyRot;
+}
+
+GpuPhysicsBodyOut NwbPhysicsBuildBodyOutFields(
+    in VectorSingle pos,
+    in VectorSingle rot,
+    in f32 minExtentRaw,
+    in f32 prevSleepTime,
+    in f32 sleepThreshold,
+    in VectorSingle deltaPos,
+    in VectorSingle deltaRot,
+    in VectorSingle v,
+    in VectorSingle w,
+    in u32 bodyFlags,
+    in f32 dt
+){
+    const VectorSingle newCenter = VectorSingle(pos.xyz, 0.0f) + VectorSingle(deltaPos.xyz, 0.0f);
+    const VectorSingle newRotation = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(deltaRot, rot));
+
+    const f32 minExtent = Max(minExtentRaw, 1.0e-3f);
+    const f32 linSpeedSq = Dot(v.xyz, v.xyz);
+    const f32 angSpeedSq = Dot(w.xyz, w.xyz) * minExtent * minExtent;
+    f32 sleepTime = 0.0f;
+    if((bodyFlags & s_ShaderPhysicsBodyFlagDynamic) != 0u && linSpeedSq + angSpeedSq <= sleepThreshold * sleepThreshold)
+        sleepTime = prevSleepTime + dt;
+
+    GpuPhysicsBodyOut outBody;
+    outBody.positionSleepTime = VectorSingle(newCenter.xyz, sleepTime);
+    outBody.rotation = newRotation;
+    outBody.linearVelocity = f32x3u(v.x, v.y, v.z);
+    outBody.flags = bodyFlags;
+    outBody.angularVelocityPad = VectorSingle(w.xyz, 0.0f);
+    return outBody;
+}
+
+GpuPhysicsBodyOut NwbPhysicsBuildBodyOut(
+    in GpuPhysicsBodySim sim,
+    in VectorSingle deltaPos,
+    in VectorSingle deltaRot,
+    in VectorSingle v,
+    in VectorSingle w,
+    in u32 bodyFlags,
+    in f32 dt
+){
+    const VectorSingle posInvMass = sim.positionInvMass;
+    return NwbPhysicsBuildBodyOutFields(
+        VectorSingle(posInvMass.xyz, 0.0f),
+        VectorSingle(sim.rotation),
+        sim.localCenterMinExtent.w,
+        sim.invInertiaWorld1.w,
+        sim.invInertiaLocal1.z,
+        deltaPos,
+        deltaRot,
+        v,
+        w,
+        bodyFlags,
+        dt
+    );
+}
+
+void NwbPhysicsIntegrateBodyVelocityValues(
+    in GpuPhysicsBodySim sim,
+    in VectorSingle deltaRot,
+    in f32 h,
+    in f32 maxLinearVelocity,
+    in VectorSingle gravity,
+    mut VectorSingle v,
+    mut VectorSingle w,
+    mut u32 flags
+){
+    const f32 invMass = sim.positionInvMass.w;
+    const VectorSingle forceLinDamp = sim.forceLinearDamping;
+    const VectorSingle torqueAngDamp = sim.torqueAngularDamping;
+    const VectorSingle invIWorld1 = sim.invInertiaWorld1;
+    const VectorSingle invILocal1 = sim.invInertiaLocal1;
+    const VectorSingle force = VectorSingle(forceLinDamp.xyz, 0.0f);
+    const VectorSingle gravity3 = VectorSingle(gravity.xyz, 0.0f);
+    const VectorSingle dvStep = (h * invMass) * force + (h * invIWorld1.z) * gravity3;
+    const f32 linDampScale = 1.0f / (1.0f + h * forceLinDamp.w);
+    v = (v + dvStep) * linDampScale;
+
+    const VectorSingle torque = VectorSingle(torqueAngDamp.xyz, 0.0f);
+    const b8 hasTorque = (torque.x != 0.0f || torque.y != 0.0f || torque.z != 0.0f);
+    VectorSingle dwStep = VectorSingle(0.0f);
+    if(hasTorque)
+        dwStep = h * NwbPhysicsMulSymmetric3(VectorSingle(sim.invInertiaWorld0), f32x2u(invIWorld1.x, invIWorld1.y), torque);
+    const b8 hasGyro = (flags & s_ShaderPhysicsBodyFlagGyroscopic) != 0u;
+    const b8 hasDeltaRot = Dot(deltaRot.xyz, deltaRot.xyz) > 1.0e-12f;
+    NwbPhysicsApplyBodyTorqueAndGyroStep(VectorSingle(sim.rotation), deltaRot, hasDeltaRot, hasTorque, hasGyro, torque, dwStep, VectorSingle(sim.invInertiaLocal0), f32x2u(invILocal1.x, invILocal1.y), h, w);
+    w *= 1.0f / (1.0f + h * torqueAngDamp.w);
+
+    f32 defaultMaxAngSpeed = 0.0f;
+    if(h > 0.0f)
+        defaultMaxAngSpeed = s_MaxRotation / h;
+    const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(flags, invILocal1.w, defaultMaxAngSpeed);
+    NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, flags);
+}
+
+b8 NwbPhysicsIntegrateBodyVelocityState(
+    in GpuPhysicsBodySim sim,
+    in f32 h,
+    in f32 maxLinearVelocity,
+    in VectorSingle gravity,
+    mut GpuPhysicsBodyState state
+){
+    u32 flags = state.deltaFlags;
+    if((flags & s_ShaderPhysicsBodyFlagDynamic) == 0u || (flags & s_ShaderPhysicsBodyFlagSleeping) != 0u || sim.positionInvMass.w <= 0.0f)
+        return false;
+
+    const f32x3u linVel = state.linearVelocity;
+    const VectorSingle angVelPad = state.angularVelocityPad;
+    VectorSingle v = VectorSingle(linVel.x, linVel.y, linVel.z, 0.0f);
+    VectorSingle w = VectorSingle(angVelPad.xyz, 0.0f);
+    const u32 prevFlags = flags;
+    NwbPhysicsIntegrateBodyVelocityValues(sim, VectorSingle(state.deltaRotation), h, maxLinearVelocity, gravity, v, w, flags);
+    if(flags != prevFlags){
+        state.flags = flags;
+        state.deltaFlags = flags;
+    }
+    state.linearVelocity = f32x3u(v.x, v.y, v.z);
+    state.angularVelocityPad = VectorSingle(w.xyz, 0.0f);
+    return true;
+}
+
+void NwbPhysicsIntegrateBodyPositionFromCustomMaxAng(
+    in f32 customMaxAng,
+    in f32 h,
+    mut GpuPhysicsBodyState state
+){
+    const f32x3u linVel = state.linearVelocity;
+    const VectorSingle angVelPad = state.angularVelocityPad;
+    const f32x3u prevDelta = state.deltaPosition;
+    const VectorSingle v = VectorSingle(linVel.x, linVel.y, linVel.z, 0.0f);
+    VectorSingle w = VectorSingle(angVelPad.xyz, 0.0f);
+    const VectorSingle prevW = w;
+    u32 flags = state.deltaFlags;
+    const u32 prevFlags = flags;
+    VectorSingle deltaPos = VectorSingle(prevDelta.x, prevDelta.y, prevDelta.z, 0.0f);
+    VectorSingle deltaRot = state.deltaRotation;
+    f32 defaultMaxAng = 0.0f;
+    if(h > 0.0f)
+        defaultMaxAng = s_MaxRotation / h;
+    const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(flags, customMaxAng, defaultMaxAng);
+    NwbPhysicsIntegrateBodyPositionWithMaxAng(v, h, maxAngSpeed, w, flags, deltaPos, deltaRot);
+    if(w.x != prevW.x || w.y != prevW.y || w.z != prevW.z)
+        state.angularVelocityPad = VectorSingle(w.xyz, 0.0f);
+    if(flags != prevFlags){
+        state.flags = flags;
+        state.deltaFlags = flags;
+    }
+    state.deltaPosition = f32x3u(deltaPos.x, deltaPos.y, deltaPos.z);
+    state.deltaRotation = deltaRot;
+}
+
+void NwbPhysicsIntegrateBodyPositionValues(
+    in GpuPhysicsBodySim sim,
+    in f32 h,
+    mut GpuPhysicsBodyState state
+){
+    const u32 flags = state.deltaFlags;
+    f32 customMaxAng = 0.0f;
+    if((flags & s_ShaderPhysicsBodyFlagHasCustomMaxAngularVel) != 0u)
+        customMaxAng = sim.invInertiaLocal1.w;
+    NwbPhysicsIntegrateBodyPositionFromCustomMaxAng(customMaxAng, h, state);
+}
+
+GpuPhysicsBodyOut NwbPhysicsSolveFreeBodyValues(
+    in GpuPhysicsBodySim sim,
+    in GpuPhysicsBodyState state,
+    in f32 dt,
+    in u32 subStepCount,
+    in f32 h,
+    in f32 maxLinearVelocity,
+    in VectorSingle gravity
+){
+    const f32x3u linVel = state.linearVelocity;
+    const VectorSingle angVelPad = state.angularVelocityPad;
+    const f32x3u prevDelta = state.deltaPosition;
+    VectorSingle v = VectorSingle(linVel.x, linVel.y, linVel.z, 0.0f);
+    VectorSingle w = VectorSingle(angVelPad.xyz, 0.0f);
+    VectorSingle deltaPos = VectorSingle(prevDelta.x, prevDelta.y, prevDelta.z, 0.0f);
+    VectorSingle deltaRot = state.deltaRotation;
+    u32 outFlags = state.deltaFlags;
+
+    const f32 invMass = sim.positionInvMass.w;
+    const b8 invMassPositive = (invMass > 0.0f);
+    const VectorSingle forceLinDamp = sim.forceLinearDamping;
+    const VectorSingle torqueAngDamp = sim.torqueAngularDamping;
+    const VectorSingle invIWorld1 = sim.invInertiaWorld1;
+    const VectorSingle invILocal1 = sim.invInertiaLocal1;
+    const VectorSingle force = VectorSingle(forceLinDamp.xyz, 0.0f);
+    const VectorSingle gravity3 = VectorSingle(gravity.xyz, 0.0f);
+    const VectorSingle dvStep = (h * invMass) * force + (h * invIWorld1.z) * gravity3;
+    const f32 linDampScale = 1.0f / (1.0f + h * forceLinDamp.w);
+    const VectorSingle torque = VectorSingle(torqueAngDamp.xyz, 0.0f);
+    const b8 hasTorque = (torque.x != 0.0f || torque.y != 0.0f || torque.z != 0.0f);
+    VectorSingle dwStep = VectorSingle(0.0f);
+    if(hasTorque)
+        dwStep = h * NwbPhysicsMulSymmetric3(VectorSingle(sim.invInertiaWorld0), f32x2u(invIWorld1.x, invIWorld1.y), torque);
+    const f32 angDampScale = 1.0f / (1.0f + h * torqueAngDamp.w);
+    f32 defaultMaxAngSpeed = 0.0f;
+    if(h > 0.0f)
+        defaultMaxAngSpeed = s_MaxRotation * (cast<f32>(subStepCount) / dt);
+    const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(outFlags, invILocal1.w, defaultMaxAngSpeed);
+
+    for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
+        if((outFlags & s_ShaderPhysicsBodyFlagDynamic) != 0u && invMassPositive){
+            v = (v + dvStep) * linDampScale;
+            const b8 hasGyro = (outFlags & s_ShaderPhysicsBodyFlagGyroscopic) != 0u;
+            const b8 hasDeltaRot = Dot(deltaRot.xyz, deltaRot.xyz) > 1.0e-12f;
+            NwbPhysicsApplyBodyTorqueAndGyroStep(VectorSingle(sim.rotation), deltaRot, hasDeltaRot, hasTorque, hasGyro, torque, dwStep, VectorSingle(sim.invInertiaLocal0), f32x2u(invILocal1.x, invILocal1.y), h, w);
+            w *= angDampScale;
+            NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, maxAngSpeed, v, w, outFlags);
+        }
+        NwbPhysicsIntegrateBodyPositionWithMaxAng(v, h, maxAngSpeed, w, outFlags, deltaPos, deltaRot);
+    }
+
+    return NwbPhysicsBuildBodyOut(sim, deltaPos, deltaRot, v, w, outFlags, dt);
+}
+
+GpuPhysicsBodyOut NwbPhysicsFinalizeBodyStateToOut(
+    in GpuPhysicsBodySim sim,
+    in GpuPhysicsBodyState state,
+    in u32 subStepCount,
+    in f32 dt,
+    in f32 maxLinearVelocity,
+    in VectorSingle gravity
+){
+    if(subStepCount > 0u && dt > 0.0f){
+        const f32 h = dt / cast<f32>(subStepCount);
+        return NwbPhysicsSolveFreeBodyValues(sim, state, dt, subStepCount, h, maxLinearVelocity, gravity);
+    }
+    const f32x3u deltaPos = state.deltaPosition;
+    const f32x3u linVel = state.linearVelocity;
+    const VectorSingle angVelPad = state.angularVelocityPad;
+    return NwbPhysicsBuildBodyOut(
+        sim,
+        VectorSingle(deltaPos.x, deltaPos.y, deltaPos.z, 0.0f),
+        VectorSingle(state.deltaRotation),
+        VectorSingle(linVel.x, linVel.y, linVel.z, 0.0f),
+        VectorSingle(angVelPad.xyz, 0.0f),
+        state.deltaFlags,
+        dt
+    );
+}
+
+void NwbPhysicsComputeShapeAabbValues(
+    in GpuPhysicsShapeProxy shapeProxy,
+    in GpuPhysicsBodyPose bodyPose,
+    mut VectorSingle outMin,
+    mut VectorSingle outMax
+){
+    const u32x4 bodyMeta = shapeProxy.bodyIndexTypeShape;
+    const VectorSingle localCenterRadius = shapeProxy.localCenterRadius;
+    const VectorSingle localExtentOrP1 = shapeProxy.localExtentOrP1;
+
+    const VectorSingle bodyOriginRaw = bodyPose.originPad;
+    const VectorSingle bodyOrigin = VectorSingle(bodyOriginRaw.xyz, 0.0f);
+    const VectorSingle bodyQ = bodyPose.rotation;
+    const f32x3u sweepDispRaw = bodyPose.sweepDisp;
+    const VectorSingle sweepDisp = VectorSingle(sweepDispRaw.x, sweepDispRaw.y, sweepDispRaw.z, 0.0f);
+
+    const u32 shapeType = bodyMeta.y;
+    const f32 radius = localCenterRadius.w;
+    const f32 margin = localExtentOrP1.w;
+
+    VectorSingle minOut = VectorSingle(0.0f);
+    VectorSingle maxOut = VectorSingle(0.0f);
+
+    if(shapeType == s_ShaderPhysicsShapeTypeSphere){
+        const VectorSingle worldCenter = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), bodyQ);
+        const f32 r = radius + margin;
+        const VectorSingle rVec = VectorSingle(r, r, r, 0.0f);
+        minOut = worldCenter - rVec;
+        maxOut = worldCenter + rVec;
+    }
+    else if(shapeType == s_ShaderPhysicsShapeTypeCapsule || shapeType == s_ShaderPhysicsShapeTypeSegment){
+        const VectorSingle p0 = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), bodyQ);
+        const VectorSingle p1 = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localExtentOrP1.xyz, 0.0f), bodyQ);
+        f32 effR = radius;
+        if(shapeType == s_ShaderPhysicsShapeTypeSegment)
+            effR = Max(radius, s_LinearSlop);
+        const f32 r = effR + margin;
+        const VectorSingle rVec = VectorSingle(r, r, r, 0.0f);
+        minOut = Min(p0, p1) - rVec;
+        maxOut = Max(p0, p1) + rVec;
+    }
+    else if(shapeType == s_ShaderPhysicsShapeTypeTaperedCapsule){
+        const VectorSingle deltaRadii = shapeProxy.localRotationOrMeta;
+        const VectorSingle p0 = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), bodyQ);
+        const VectorSingle p1 = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localExtentOrP1.xyz, 0.0f), bodyQ);
+        const f32 r0 = radius + deltaRadii.x + margin;
+        const f32 r1 = radius + deltaRadii.y + margin;
+        minOut = Min(p0 - VectorSingle(r0, r0, r0, 0.0f), p1 - VectorSingle(r1, r1, r1, 0.0f));
+        maxOut = Max(p0 + VectorSingle(r0, r0, r0, 0.0f), p1 + VectorSingle(r1, r1, r1, 0.0f));
+    }
+    else if(shapeType == s_ShaderPhysicsShapeTypeCylinder || shapeType == s_ShaderPhysicsShapeTypeCone){
+        const VectorSingle localRotQ = shapeProxy.localRotationOrMeta;
+        const VectorSingle worldQ = NwbPhysicsCombineOptionalLocalRot(bodyQ, localRotQ);
+        const VectorSingle worldCenter = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), bodyQ);
+        const VectorSingle ax = NwbPhysicsQuatRotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), worldQ);
+        const VectorSingle radProj = Sqrt(Max(VectorSingle(0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f) - ax * ax)) * localExtentOrP1.x;
+        const f32 padR = radius + margin;
+        const VectorSingle padVec = VectorSingle(padR, padR, padR, 0.0f);
+        if(shapeType == s_ShaderPhysicsShapeTypeCylinder){
+            const VectorSingle ext = Abs(ax) * localExtentOrP1.y + radProj + padVec;
+            minOut = worldCenter - ext;
+            maxOut = worldCenter + ext;
+        }
+        else{
+            const VectorSingle tipOff = ax * localExtentOrP1.y;
+            minOut = worldCenter + Min(tipOff, -tipOff - radProj) - padVec;
+            maxOut = worldCenter + Max(tipOff, -tipOff + radProj) + padVec;
+        }
+    }
+    else if(shapeType == s_ShaderPhysicsShapeTypePlane){
+        const VectorSingle planeQ = shapeProxy.localRotationOrMeta;
+        const VectorSingle worldQ = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(bodyQ, planeQ));
+        const VectorSingle worldCenter = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), bodyQ);
+        VectorSingle wt1 = VectorSingle(0.0f);
+        VectorSingle wt2 = VectorSingle(0.0f);
+        VectorSingle wn = VectorSingle(0.0f);
+        NwbPhysicsQuatToAxes(worldQ, wt1, wt2, wn);
+        const b8 isFin = (localExtentOrP1.x > 0.0f) && (localExtentOrP1.z > 0.0f);
+        f32 hx = s_PlaneHalfExtentDefault;
+        f32 hz = s_PlaneHalfExtentDefault;
+        if(isFin){
+            hx = localExtentOrP1.x;
+            hz = localExtentOrP1.z;
+        }
+        const VectorSingle ext = Abs(wt1) * hx + Abs(wt2) * hz + Abs(wn) * 0.05f + VectorSingle(margin, margin, margin, 0.0f);
+        minOut = worldCenter - ext;
+        maxOut = worldCenter + ext;
+    }
+    else{
+        VectorSingle effOrigin = bodyOrigin;
+        VectorSingle effQ = bodyQ;
+        NwbPhysicsResolveShapeWorldPose(shapeProxy, bodyOrigin, bodyQ, effOrigin, effQ);
+        VectorSingle localRotQ = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+        if((bodyMeta.w & s_GpuShapeFlagIsBox) != 0u)
+            localRotQ = shapeProxy.localRotationOrMeta;
+        const VectorSingle worldQ = NwbPhysicsCombineOptionalLocalRot(effQ, localRotQ);
+        const VectorSingle worldCenter = effOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), effQ);
+        VectorSingle axisX = VectorSingle(0.0f);
+        VectorSingle axisY = VectorSingle(0.0f);
+        VectorSingle axisZ = VectorSingle(0.0f);
+        NwbPhysicsQuatToAxes(worldQ, axisX, axisY, axisZ);
+        axisX = Abs(axisX);
+        axisY = Abs(axisY);
+        axisZ = Abs(axisZ);
+        const f32 padR = radius + margin;
+        const VectorSingle extent = axisX * localExtentOrP1.x + axisY * localExtentOrP1.y + axisZ * localExtentOrP1.z + VectorSingle(padR, padR, padR, 0.0f);
+        minOut = worldCenter - extent;
+        maxOut = worldCenter + extent;
+    }
+
+    if((bodyPose.flags & s_GpuShapeFlagEnlargeAabb) != 0u){
+        minOut = minOut + Min(sweepDisp, VectorSingle(0.0f));
+        maxOut = maxOut + Max(sweepDisp, VectorSingle(0.0f));
+    }
+
+    outMin = minOut;
+    outMax = maxOut;
+}
+
+GpuPhysicsRenderTransformOut NwbPhysicsExportBuildTrs(
+    in VectorSingle rot,
+    in VectorSingle origin,
+    in VectorSingle scalePad,
+    in VectorSingle linVel,
+    in f32 sleepTime,
+    in u32x4u bodyDestFlags
+){
+    GpuPhysicsRenderTransformOut outTrs;
+    outTrs.rotation = rot;
+    outTrs.translation = f32x3u(origin.x, origin.y, origin.z);
+    outTrs.flags = bodyDestFlags.w;
+    outTrs.scale = f32x3u(scalePad.x, scalePad.y, scalePad.z);
+    outTrs.entityId = bodyDestFlags.z;
+    outTrs.linearVelSleep = VectorSingle(linVel.xyz, sleepTime);
+    return outTrs;
+}
+
+void NwbPhysicsExportComputePatchRows(
+    in u32 exportMode,
+    in VectorSingle rot,
+    in VectorSingle origin,
+    in VectorSingle scalePad,
+    in f32 prevW1,
+    in f32 prevW2,
+    mut VectorSingle outRow0,
+    mut VectorSingle outRow1,
+    mut VectorSingle outRow2
+){
+    if(exportMode == s_GpuExportModePatchInstanceBuffer){
+        outRow0 = rot;
+        outRow1 = VectorSingle(origin.xyz, prevW1);
+        outRow2 = VectorSingle(scalePad.xyz, prevW2);
+        return;
+    }
+
+    VectorSingle ax = VectorSingle(0.0f);
+    VectorSingle ay = VectorSingle(0.0f);
+    VectorSingle az = VectorSingle(0.0f);
+    NwbPhysicsQuatToAxes(rot, ax, ay, az);
+    if(exportMode == s_GpuExportModePatchAffine3x4ObjToWorld){
+        const VectorSingle s = scalePad;
+        outRow0 = VectorSingle(ax.x * s.x, ay.x * s.y, az.x * s.z, origin.x);
+        outRow1 = VectorSingle(ax.y * s.x, ay.y * s.y, az.y * s.z, origin.y);
+        outRow2 = VectorSingle(ax.z * s.x, ay.z * s.y, az.z * s.z, origin.z);
+        return;
+    }
+
+    VectorSingle invS = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+    if(Abs(scalePad.x) > 1.0e-6f)
+        invS.x = 1.0f / scalePad.x;
+    if(Abs(scalePad.y) > 1.0e-6f)
+        invS.y = 1.0f / scalePad.y;
+    if(Abs(scalePad.z) > 1.0e-6f)
+        invS.z = 1.0f / scalePad.z;
+    outRow0 = VectorSingle(ax.x * invS.x, ax.y * invS.x, ax.z * invS.x, -Dot(ax.xyz, origin.xyz) * invS.x);
+    outRow1 = VectorSingle(ay.x * invS.y, ay.y * invS.y, ay.z * invS.y, -Dot(ay.xyz, origin.xyz) * invS.y);
+    outRow2 = VectorSingle(az.x * invS.z, az.y * invS.z, az.z * invS.z, -Dot(az.xyz, origin.xyz) * invS.z);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

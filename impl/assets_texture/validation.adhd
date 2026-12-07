@@ -8,19 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class TextureMipPlaneBlockLayoutData{
-    public u32 blocksX = 0u;
-    public u32 blocksY = 0u;
-    public u64 planeByteCount = 0u;
-}
-
-
-u32 NextTextureMipExtent(in u32 extent){
-    if(extent > 1u)
-        return extent >> 1u;
-    return 1u;
-}
-
 Expected<usize> TryComputeRgba8FallbackMipBytes(in u32 width, in u32 height){
     const u64 texelCount = cast<u64>(width) * cast<u64>(height);
     if(texelCount > cast<u64>(usize.max) / cast<u64>(s_TextureRgbaBytesPerTexel)){
@@ -30,82 +17,16 @@ Expected<usize> TryComputeRgba8FallbackMipBytes(in u32 width, in u32 height){
     return cast<usize>(texelCount * cast<u64>(s_TextureRgbaBytesPerTexel));
 }
 
-b8 IsValidTexturePayloadFormatCode(in u8 payloadFormat){
-    return payloadFormat <= 1u;
-}
-
-b8 IsValidTextureDimensionCode(in u8 dimension){
-    return dimension <= 2u;
-}
-
-b8 IsValidTextureResolutionCode(in u8 dimension, in u32 width, in u32 height, in u32 depth){
-    if(!IsValidTextureDimensionCode(dimension) || width == 0u || height == 0u || depth == 0u)
-        return false;
-    if(dimension != 2u && depth != 1u)
-        return false;
-    if(dimension == 1u && width != height)
-        return false;
-    return true;
-}
-
-Expected<u32> TryComputeCompleteTextureMipCount(in u8 dimension, in u32 width, in u32 height, in u32 depth){
-    if(!IsValidTextureDimensionCode(dimension) || width == 0u || height == 0u || depth == 0u)
-        return MakeUnexpected(Failure());
-
-    u32 mipCount = 0u;
-    u32 mipWidth = width;
-    u32 mipHeight = height;
-    u32 mipDepth = depth;
-    while(true){
-        ++mipCount;
-        if(mipWidth == 1u && mipHeight == 1u && (dimension != 2u || mipDepth == 1u))
-            return mipCount;
-
-        mipWidth = NextTextureMipExtent(mipWidth);
-        mipHeight = NextTextureMipExtent(mipHeight);
-        if(dimension == 2u)
-            mipDepth = NextTextureMipExtent(mipDepth);
-    }
-}
-
-Expected<u32> TryComputeTextureMipSliceCount(in u8 dimension, in u32 mipDepth){
-    if(dimension == 0u)
-        return 1u;
-    if(dimension == 1u)
-        return 6u;
-    if(dimension == 2u && mipDepth > 0u)
-        return mipDepth;
-    return MakeUnexpected(Failure());
-}
-
-
-Expected<TextureMipPlaneBlockLayoutData> TryComputeTextureMipPlaneBlockLayout(in u8 payloadFormat, in u32 width, in u32 height){
-    if(!IsValidTexturePayloadFormatCode(payloadFormat) || width == 0u || height == 0u)
-        return MakeUnexpected(Failure());
-
-    const u64 blocksX64 = DivideUp(cast<u64>(width), cast<u64>(4u));
-    const u64 blocksY64 = DivideUp(cast<u64>(height), cast<u64>(4u));
-    const u64 blockCount = blocksX64 * blocksY64;
-    if(blockCount > u64.max / s_TextureUastcBytesPerBlock)
-        return MakeUnexpected(Failure());
-
-    TextureMipPlaneBlockLayoutData layout;
-    layout.blocksX = cast<u32>(blocksX64);
-    layout.blocksY = cast<u32>(blocksY64);
-    layout.planeByteCount = blockCount * s_TextureUastcBytesPerBlock;
-    return layout;
-}
-
 Expected<u64> ValidateTextureAssetMipLevels(
     in Span<TextureMipLevel> mipLevels,
-    in u8 payloadFormat,
-    in u8 dimension,
+    in TexturePayloadFormat payloadFormat,
+    in TexturePayloadDimension dimension,
     in u32 width,
     in u32 height,
     in u32 depth,
     in StringView failureContext
 ){
-    const Expected<u32> mipCountResult = TryComputeCompleteTextureMipCount(dimension, width, height, depth);
+    const Expected<u32> mipCountResult = ComputeCompleteMipCount(dimension, width, height, depth);
     if(!mipCountResult.has_value()){
         error("{} failed: base resolution is invalid", failureContext);
         return MakeUnexpected(Failure());
@@ -122,12 +43,12 @@ Expected<u64> ValidateTextureAssetMipLevels(
     for(usize mipIndex = 0u; mipIndex < mipLevels.size(); ++mipIndex){
         const u32 mipIndexU32 = cast<u32>(mipIndex);
         const TextureMipLevel mip = mipLevels[mipIndex];
-        const Expected<TextureMipPlaneBlockLayoutData> planeLayoutResult = TryComputeTextureMipPlaneBlockLayout(payloadFormat, expectedWidth, expectedHeight);
+        const Expected<TextureMipPlaneBlockLayout> planeLayoutResult = ComputeMipPlaneBlockLayout(payloadFormat, expectedWidth, expectedHeight);
         if(!planeLayoutResult.has_value()){
             error("{} failed: mip {} block layout exceeds runtime limits", failureContext, mipIndexU32);
             return MakeUnexpected(Failure());
         }
-        const Expected<u32> sliceCountResult = TryComputeTextureMipSliceCount(dimension, expectedDepth);
+        const Expected<u32> sliceCountResult = ComputeMipSliceCount(dimension, expectedDepth);
         if(!sliceCountResult.has_value()){
             error("{} failed: mip {} slice count is invalid", failureContext, mipIndexU32);
             return MakeUnexpected(Failure());
@@ -160,10 +81,10 @@ Expected<u64> ValidateTextureAssetMipLevels(
         }
 
         expectedOffsetBytes += expectedSizeBytes;
-        expectedWidth = NextTextureMipExtent(expectedWidth);
-        expectedHeight = NextTextureMipExtent(expectedHeight);
-        if(dimension == 2u)
-            expectedDepth = NextTextureMipExtent(expectedDepth);
+        expectedWidth = NextMipExtent(expectedWidth);
+        expectedHeight = NextMipExtent(expectedHeight);
+        if(dimension == TexturePayloadDimension::Texture3D)
+            expectedDepth = NextMipExtent(expectedDepth);
     }
 
     return expectedOffsetBytes;
@@ -171,21 +92,21 @@ Expected<u64> ValidateTextureAssetMipLevels(
 
 b8 ValidateTextureAssetPayload(
     in Name virtualPath,
-    in u8 payloadFormat,
-    in u8 dimension,
+    in TexturePayloadFormat payloadFormat,
+    in TexturePayloadDimension dimension,
     in u32 width,
     in u32 height,
     in u32 depth,
-    in u8 alphaMode,
+    in TextureAlphaMode alphaMode,
     in u8 alphaConstantUnorm8,
     in Span<TextureMipLevel> mipLevels,
     in Span<u8> payloadBytes
 ){
-    if(payloadFormat > 1u){
+    if(!IsValidTexturePayloadFormat(payloadFormat)){
         error("Texture::validatePayload failed: texture '{}' has an invalid payload format", virtualPath.resolvedText());
         return false;
     }
-    if(dimension > 2u){
+    if(!IsValidTextureDimension(dimension)){
         error("Texture::validatePayload failed: texture '{}' has an invalid dimension", virtualPath.resolvedText());
         return false;
     }
@@ -193,11 +114,11 @@ b8 ValidateTextureAssetPayload(
         error("Texture::validatePayload failed: texture '{}' has an empty resolution", virtualPath.resolvedText());
         return false;
     }
-    if(dimension != 2u && depth != 1u){
+    if(dimension != TexturePayloadDimension::Texture3D && depth != 1u){
         error("Texture::validatePayload failed: non-volume texture '{}' has an invalid depth", virtualPath.resolvedText());
         return false;
     }
-    if(dimension == 1u && width != height){
+    if(dimension == TexturePayloadDimension::TextureCube && width != height){
         error("Texture::validatePayload failed: cubemap texture '{}' must have square faces", virtualPath.resolvedText());
         return false;
     }
@@ -205,22 +126,18 @@ b8 ValidateTextureAssetPayload(
         error("Texture::validatePayload failed: texture '{}' has an incomplete payload", virtualPath.resolvedText());
         return false;
     }
-    if(alphaMode > 3u){
+    if(!IsValidTextureAlphaMode(alphaMode)){
         error("Texture::validatePayload failed: texture '{}' has an invalid alpha mode", virtualPath.resolvedText());
         return false;
     }
-    if(alphaMode == 2u && alphaConstantUnorm8 >= 255u){
-        error("Texture::validatePayload failed: texture '{}' constant alpha must be below opaque alpha", virtualPath.resolvedText());
+    if(!IsValidTextureAlphaConstant(alphaMode, alphaConstantUnorm8)){
+        if(alphaMode == TextureAlphaMode::ConstantUnorm8)
+            error("Texture::validatePayload failed: texture '{}' constant alpha must be below opaque alpha", virtualPath.resolvedText());
+        else
+            error("Texture::validatePayload failed: texture '{}' has an unexpected alpha constant", virtualPath.resolvedText());
         return false;
     }
-    if(alphaMode != 2u && alphaConstantUnorm8 != 255u){
-        error("Texture::validatePayload failed: texture '{}' has an unexpected alpha constant", virtualPath.resolvedText());
-        return false;
-    }
-    b8 validAlphaTransport = alphaMode != 1u;
-    if(payloadFormat == 0u)
-        validAlphaTransport = alphaMode == 0u || alphaMode == 1u;
-    if(!validAlphaTransport){
+    if(!IsValidTextureAlphaTransport(payloadFormat, alphaMode)){
         error("Texture::validatePayload failed: texture '{}' has an invalid alpha transport for its payload format", virtualPath.resolvedText());
         return false;
     }
@@ -236,17 +153,13 @@ b8 ValidateTextureAssetPayload(
     );
     if(!primaryPayloadByteCountResult.has_value())
         return false;
-    const u64 primaryPayloadByteCount = primaryPayloadByteCountResult.value();
 
-    u64 expectedPayloadByteCount = primaryPayloadByteCount;
-    if(alphaMode == 3u){
-        if(primaryPayloadByteCount > u64.max - primaryPayloadByteCount){
-            error("Texture::validatePayload failed: texture '{}' alpha payload size overflows", virtualPath.resolvedText());
-            return false;
-        }
-        expectedPayloadByteCount = primaryPayloadByteCount + primaryPayloadByteCount;
+    const Expected<u64> expectedPayloadByteCount = ComputeExpectedPayloadByteCount(primaryPayloadByteCountResult.value(), alphaMode);
+    if(!expectedPayloadByteCount.has_value()){
+        error("Texture::validatePayload failed: texture '{}' alpha payload size overflows", virtualPath.resolvedText());
+        return false;
     }
-    if(expectedPayloadByteCount != cast<u64>(payloadBytes.size())){
+    if(expectedPayloadByteCount.value() != cast<u64>(payloadBytes.size())){
         error("Texture::validatePayload failed: texture '{}' byte count does not match its payload transport", virtualPath.resolvedText());
         return false;
     }
@@ -254,21 +167,21 @@ b8 ValidateTextureAssetPayload(
 }
 
 b8 BuildTextureCookMipLevels(
-    in u8 payloadFormat,
-    in u8 dimension,
+    in TexturePayloadFormat payloadFormat,
+    in TexturePayloadDimension dimension,
     in u32 width,
     in u32 height,
     in u32 depth,
-    in u8 alphaMode,
+    in TextureAlphaMode alphaMode,
     in usize payloadByteSize,
     mut Vector<TextureMipLevel> outLevels
 ){
-    if(!IsValidTexturePayloadFormatCode(payloadFormat) || !IsValidTextureResolutionCode(dimension, width, height, depth)){
+    if(!IsValidTexturePayloadFormat(payloadFormat) || !IsValidTextureResolution(dimension, width, height, depth)){
         error("Texture cook: invalid texture format or resolution.");
         return false;
     }
 
-    const Expected<u32> completeMipCount = TryComputeCompleteTextureMipCount(dimension, width, height, depth);
+    const Expected<u32> completeMipCount = ComputeCompleteMipCount(dimension, width, height, depth);
     if(!completeMipCount.has_value()){
         error("Texture cook: resolution cannot describe a complete mip chain.");
         return false;
@@ -281,12 +194,12 @@ b8 BuildTextureCookMipLevels(
     u32 mipDepth = depth;
     u64 offsetBytes = 0u;
     for(u32 mipIndex = 0u; mipIndex < completeMipCount.value(); ++mipIndex){
-        const Expected<TextureMipPlaneBlockLayoutData> planeLayout = TryComputeTextureMipPlaneBlockLayout(payloadFormat, mipWidth, mipHeight);
+        const Expected<TextureMipPlaneBlockLayout> planeLayout = ComputeMipPlaneBlockLayout(payloadFormat, mipWidth, mipHeight);
         if(!planeLayout.has_value()){
             error("Texture cook: mip {} block layout exceeds supported limits.", mipIndex);
             return false;
         }
-        const Expected<u32> sliceCount = TryComputeTextureMipSliceCount(dimension, mipDepth);
+        const Expected<u32> sliceCount = ComputeMipSliceCount(dimension, mipDepth);
         if(!sliceCount.has_value()){
             error("Texture cook: mip {} block layout exceeds supported limits.", mipIndex);
             return false;
@@ -312,27 +225,20 @@ b8 BuildTextureCookMipLevels(
         outLevels.push_back(level);
 
         offsetBytes += sizeBytes;
-        mipWidth = NextTextureMipExtent(mipWidth);
-        mipHeight = NextTextureMipExtent(mipHeight);
-        if(dimension == 2u)
-            mipDepth = NextTextureMipExtent(mipDepth);
+        mipWidth = NextMipExtent(mipWidth);
+        mipHeight = NextMipExtent(mipHeight);
+        if(dimension == TexturePayloadDimension::Texture3D)
+            mipDepth = NextMipExtent(mipDepth);
     }
 
     const TextureMipLevel lastMip = outLevels.back();
     const u64 primaryByteCount = lastMip.offsetBytes + lastMip.sizeBytes;
-    u64 expectedBytes = primaryByteCount;
-    if(alphaMode > 3u){
+    const Expected<u64> expectedBytes = ComputeExpectedPayloadByteCount(primaryByteCount, alphaMode);
+    if(!expectedBytes.has_value()){
         error("Texture cook: separate alpha byte count overflows.");
         return false;
     }
-    if(alphaMode == 3u){
-        if(primaryByteCount > u64.max - primaryByteCount){
-            error("Texture cook: separate alpha byte count overflows.");
-            return false;
-        }
-        expectedBytes = primaryByteCount + primaryByteCount;
-    }
-    if(expectedBytes != cast<u64>(payloadByteSize)){
+    if(expectedBytes.value() != cast<u64>(payloadByteSize)){
         error("Texture cook: raw texture byte count does not match the declared mip and alpha layout.");
         return false;
     }

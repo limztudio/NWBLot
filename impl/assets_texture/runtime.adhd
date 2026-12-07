@@ -19,12 +19,12 @@ const StringView s_TextureValidatePayloadContext = "Texture::validatePayload";
 b8 ValidateTextureRuntimePayload(
     in b8 hasValidVirtualPath,
     in Name virtualPath,
-    in u8 payloadFormat,
-    in u8 dimension,
+    in TexturePayloadFormat payloadFormat,
+    in TexturePayloadDimension dimension,
     in u32 width,
     in u32 height,
     in u32 depth,
-    in u8 alphaMode,
+    in TextureAlphaMode alphaMode,
     in u8 alphaConstantUnorm8,
     in Span<TextureMipLevel> mipLevels,
     in Span<u8> payloadBytes
@@ -62,12 +62,12 @@ b8 Texture::validatePayload()const{
     return ValidateTextureRuntimePayload(
         this.checkVirtualPath(s_TextureValidatePayloadContext),
         this.virtualPath(),
-        cast<u8>(this.m_payloadFormat),
-        cast<u8>(this.m_dimension),
+        this.m_payloadFormat,
+        this.m_dimension,
         this.m_width,
         this.m_height,
         this.m_depth,
-        cast<u8>(this.m_alphaMode),
+        this.m_alphaMode,
         this.m_alphaConstantUnorm8,
         this.m_mipLevels,
         this.m_payloadBytes
@@ -87,10 +87,10 @@ b8 Texture::loadBinary(in Span<u8> binary){
     Texture candidate(this.virtualPath());
     candidate.m_width = metadata.value().width;
     candidate.m_height = metadata.value().height;
-    candidate.m_dimension = cast<TexturePayloadDimension>(metadata.value().flags.dimension);
+    candidate.m_dimension = metadata.value().flags.dimension;
     candidate.m_depth = metadata.value().depth;
-    candidate.m_payloadFormat = cast<TexturePayloadFormat>(metadata.value().flags.payloadFormat);
-    candidate.m_alphaMode = cast<TextureAlphaMode>(metadata.value().flags.alphaMode);
+    candidate.m_payloadFormat = metadata.value().flags.payloadFormat;
+    candidate.m_alphaMode = metadata.value().flags.alphaMode;
     candidate.m_alphaConstantUnorm8 = metadata.value().flags.alphaConstantUnorm8;
     candidate.m_mipLevels = mipLevels;
     candidate.m_payloadBytes = payloadBytes;

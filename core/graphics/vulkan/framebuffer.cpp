@@ -72,8 +72,6 @@ void Framebuffer::cacheStaticValidationState(const VulkanAllocator& allocator)no
     const VkPhysicalDeviceLimits& limits = m_context.physicalDeviceProperties.limits;
     if(m_framebufferInfo.width > limits.maxFramebufferWidth || m_framebufferInfo.height > limits.maxFramebufferHeight || m_framebufferInfo.arraySize > limits.maxFramebufferLayers)
         return;
-    if(m_desc.shadingRateAttachment.valid())
-        return;
     if(!m_desc.depthAttachment.valid() && (m_desc.depthAttachment.isReadOnly || m_desc.depthAttachment.format != Format::UNKNOWN || m_desc.depthAttachment.subresources != FramebufferAttachment{}.subresources))
         return;
     if(m_desc.colorAttachments.size() > s_MaxRenderTargets || m_desc.colorAttachments.size() > limits.maxColorAttachments)
@@ -202,10 +200,6 @@ Expected<FramebufferHandle> Device::createFramebuffer(const FramebufferDesc& des
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create framebuffer: depth attachment belongs to another device."));
         return MakeUnexpected(Failure{});
     }
-    if(desc.shadingRateAttachment.texture && &desc.shadingRateAttachment.texture->m_context != &m_context){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create framebuffer: shading-rate attachment belongs to another device."));
-        return MakeUnexpected(Failure{});
-    }
 
     FramebufferHandle fb(NewArenaObject<Framebuffer>(m_context.objectArena, m_context), FramebufferHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
     if(!fb)
@@ -217,7 +211,7 @@ Expected<FramebufferHandle> Device::createFramebuffer(const FramebufferDesc& des
     if(desc.colorAttachments.size() > s_MaxRenderTargets)
         NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Framebuffer has more than {} color attachments; truncating to {}."), s_MaxRenderTargets, s_MaxRenderTargets);
 
-    fb->m_resources.reserve(static_cast<usize>(colorAttachmentCount) + (desc.depthAttachment.texture ? 1u : 0u) + (desc.shadingRateAttachment.texture ? 1u : 0u));
+    fb->m_resources.reserve(static_cast<usize>(colorAttachmentCount) + (desc.depthAttachment.texture ? 1u : 0u));
     for(u32 i = 0u; i < colorAttachmentCount; ++i){
         if(desc.colorAttachments[i].texture)
             fb->m_resources.emplace_back(desc.colorAttachments[i].texture, TextureHandle::deleter_type(&m_context.objectArena));
@@ -225,8 +219,6 @@ Expected<FramebufferHandle> Device::createFramebuffer(const FramebufferDesc& des
 
     if(desc.depthAttachment.texture)
         fb->m_resources.emplace_back(desc.depthAttachment.texture, TextureHandle::deleter_type(&m_context.objectArena));
-    if(desc.shadingRateAttachment.texture)
-        fb->m_resources.emplace_back(desc.shadingRateAttachment.texture, TextureHandle::deleter_type(&m_context.objectArena));
 
     fb->cacheStaticValidationState(m_allocator);
     return fb;

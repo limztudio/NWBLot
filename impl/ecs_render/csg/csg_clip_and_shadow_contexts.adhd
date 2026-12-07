@@ -3,10 +3,8 @@
 
 
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
-#include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/csg/csg_system.adhd>
 #include <impl/ecs_render/csg/graph_types.adhd>
-#include <impl/ecs_render/csg/csg_snapshot_identity_builder.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

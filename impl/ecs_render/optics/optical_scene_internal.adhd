@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/raytrace/gpu/optical_scene_constants.adhd>
-#include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_constants.adhd>
-#include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_cs.adhd>
+#include <impl/ecs_render/raytrace/optical_scene_constants.adhd>
+#include <impl/ecs_render/raytrace/optical_bounds_finalize_constants.adhd>
+#include <impl/ecs_render/optics/optical_bounds_finalize.adhd>
 #include <impl/ecs_render/optics/types.adhd>
 #include <impl/ecs_render/optics/graph_types.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
@@ -64,7 +64,7 @@ class OpticalBoundsFinalizeTask{
             return false;
         GpuKernelCommandContext ctx(resources.graphics, resources.pipelineCache, commandList);
         const GpuRawBuffer sourceScene = resources.sourceDescriptor;
-        const GpuRawBuffer runtimeInputs = resources.inputDescriptor;
+        const GpuBuffer<NwbOpticalRuntimeInput> runtimeInputs = resources.inputDescriptor;
         GpuRWRawBuffer outputScene = resources.outputDescriptor;
         u32 staticComplete = 0u;
         if(resources.staticBoundsComplete)
@@ -123,16 +123,12 @@ Expected<RayTracingOpticalSceneGraphBuffer> DeclareOpticalBoundsFinalize(in RayT
     const GpuGraphResourceId inputs = inputsResult.value();
 
     const GpuRawBuffer sourceHandle = finalize.sourceDescriptor;
-    const GpuRawBuffer inputsHandle = finalize.inputDescriptor;
+    const GpuBuffer<NwbOpticalRuntimeInput> inputsHandle = finalize.inputDescriptor;
     const GpuRWRawBuffer outputHandle = finalize.outputDescriptor;
-    GpuResourceGraphRegistry registry;
-    registry.registerHandle(sourceHandle, source);
-    registry.registerHandle(inputsHandle, inputs);
-    registry.registerHandle(outputHandle, result.resource);
     Vector<GpuTaskResourceUse> uses;
     uses.reserve(finalize.boundsBuffers.size() + s_OpticalBoundsUseCapacity + 4u);
     uses.push_back(WriteUse(inputs, ResourceStates::CopyDest));
-    if(!registry.collectTaskResourceUses(GpuCollectResources(OpticalBoundsFinalizePipeline, sourceHandle, inputsHandle, outputHandle), uses))
+    if(!graph.collectBindlessResourceUses(finalize.graphics.getDevice().getDescriptorHeap(), GpuCollectResources(OpticalBoundsFinalizePipeline, sourceHandle, inputsHandle, outputHandle), uses))
         return MakeUnexpected(Failure());
     uses.push_back(ReadUse(source, ResourceStates::Common));
     uses.push_back(WriteUse(inputs, ResourceStates::Common));

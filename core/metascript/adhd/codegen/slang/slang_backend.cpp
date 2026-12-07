@@ -22,14 +22,15 @@ b8 SlangBackend::Emit(
     const MStringView namespacePath,
     MetaArena& arena,
     MString& outSlang,
-    MVector<ParseError>& errors
+    MVector<ParseError>& errors,
+    CompiledSlangMetadata* const outMetadata
 ){
     SlangPortabilityChecker portabilityChecker(arena, symbols);
     if(!portabilityChecker.checkTranslationUnit(unit, errors))
         return false;
 
     SlangDeclEmitter declEmitter(arena, symbols);
-    outSlang = declEmitter.emitSlang(unit, namespacePath);
+    outSlang = declEmitter.emitSlang(unit, namespacePath, outMetadata);
     return true;
 }
 

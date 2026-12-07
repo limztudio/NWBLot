@@ -54,6 +54,14 @@ enum<u8> ForceFieldFalloffMode{
     kCount = 5u
 }
 
+b8 FluidVec4BitEqual(in VectorSingle a, in VectorSingle b){
+    return (VectorMoveMask(VectorEqualInt(a, b)) & 0xfu) == 0xfu;
+}
+
+b8 FluidVec3BitEqual(in VectorSingle a, in VectorSingle b){
+    return (VectorMoveMask(VectorEqualInt(a, b)) & 0x7u) == 0x7u;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -154,7 +162,7 @@ u64 FluidHashU32Sig(in Vector<u32> idx){
 
 f32 FluidStepDynamicWaveVelSpan(
     in Vector<f32> waveHeights,
-    mut Vector<f32> waveVelocities,
+    mut Span<f32> waveVelocities,
     in usize row,
     in usize rowStride,
     in u32 ixStart,
@@ -198,7 +206,7 @@ f32 FluidStepDynamicWaveVelSpan(
 
 f32 FluidStepDynamicWaveRowVel(
     in Vector<f32> waveHeights,
-    mut Vector<f32> waveVelocities,
+    mut Span<f32> waveVelocities,
     in u32 iz,
     in u32 nx,
     in u32 nz,
@@ -223,7 +231,7 @@ f32 FluidStepDynamicWaveRowVel(
 }
 
 f32 FluidStepDynamicWaveRowHeights(
-    mut Vector<f32> waveHeights,
+    mut Span<f32> waveHeights,
     in Vector<f32> waveVelocities,
     in u32 iz,
     in u32 nx,
@@ -305,7 +313,9 @@ class FluidVolume{
     public f32 waveMaxAmplitude = 1.5f;
     public f32 waveImpulseScale = 0.02f;
     public f32x4 waveGridOrigin(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
     public Vector<f32> waveHeights;
+    [transient]
     public Vector<f32> waveVelocities;
     private Optional<FluidSurfaceCallback> m_surfaceCallback;
     private f32 m_waveGridPeakAbs = 0.0f;
@@ -389,10 +399,7 @@ class FluidVolume{
     public void prepareEvaluationCaches(){
         if(
             !this.m_cachedNormShapeRotValid
-            || bit_cast<u32>(this.m_cachedNormShapeRotSrc.x) != bit_cast<u32>(this.shapeTransform.rotation.x)
-            || bit_cast<u32>(this.m_cachedNormShapeRotSrc.y) != bit_cast<u32>(this.shapeTransform.rotation.y)
-            || bit_cast<u32>(this.m_cachedNormShapeRotSrc.z) != bit_cast<u32>(this.shapeTransform.rotation.z)
-            || bit_cast<u32>(this.m_cachedNormShapeRotSrc.w) != bit_cast<u32>(this.shapeTransform.rotation.w)
+            || !FluidVec4BitEqual(VectorSingle(this.m_cachedNormShapeRotSrc), VectorSingle(this.shapeTransform.rotation))
         ){
             this.m_cachedNormShapeRotSrc = this.shapeTransform.rotation;
             this.m_cachedNormShapeRot = f32x4(SafeNormalizeQuat(VectorSingle(this.shapeTransform.rotation)));
@@ -400,10 +407,7 @@ class FluidVolume{
         }
         if(
             !this.m_cachedNormObbRotValid
-            || bit_cast<u32>(this.m_cachedNormObbRotSrc.x) != bit_cast<u32>(this.obbRotation.x)
-            || bit_cast<u32>(this.m_cachedNormObbRotSrc.y) != bit_cast<u32>(this.obbRotation.y)
-            || bit_cast<u32>(this.m_cachedNormObbRotSrc.z) != bit_cast<u32>(this.obbRotation.z)
-            || bit_cast<u32>(this.m_cachedNormObbRotSrc.w) != bit_cast<u32>(this.obbRotation.w)
+            || !FluidVec4BitEqual(VectorSingle(this.m_cachedNormObbRotSrc), VectorSingle(this.obbRotation))
         ){
             this.m_cachedNormObbRotSrc = this.obbRotation;
             this.m_cachedNormObbRot = f32x4(SafeNormalizeQuat(VectorSingle(this.obbRotation)));
@@ -548,9 +552,7 @@ class FluidVolume{
                 !this.m_cachedGerstnerValid
                 || this.m_cachedGerstnerCount != this.gerstnerWaves.size()
                 || this.m_cachedGerstnerSig != waveSig
-                || bit_cast<u32>(this.m_cachedGerstnerSurfNorm.x) != bit_cast<u32>(surfN.x)
-                || bit_cast<u32>(this.m_cachedGerstnerSurfNorm.y) != bit_cast<u32>(surfN.y)
-                || bit_cast<u32>(this.m_cachedGerstnerSurfNorm.z) != bit_cast<u32>(surfN.z)
+                || !FluidVec3BitEqual(VectorSingle(this.m_cachedGerstnerSurfNorm), surfN)
             ){
                 VectorSingle t1(0.0f);
                 VectorSingle t2(0.0f);
@@ -647,10 +649,7 @@ class FluidVolume{
     public VectorSingle normalizedShapeRotation()const{
         if(
             this.m_cachedNormShapeRotValid
-            && bit_cast<u32>(this.m_cachedNormShapeRotSrc.x) == bit_cast<u32>(this.shapeTransform.rotation.x)
-            && bit_cast<u32>(this.m_cachedNormShapeRotSrc.y) == bit_cast<u32>(this.shapeTransform.rotation.y)
-            && bit_cast<u32>(this.m_cachedNormShapeRotSrc.z) == bit_cast<u32>(this.shapeTransform.rotation.z)
-            && bit_cast<u32>(this.m_cachedNormShapeRotSrc.w) == bit_cast<u32>(this.shapeTransform.rotation.w)
+            && FluidVec4BitEqual(VectorSingle(this.m_cachedNormShapeRotSrc), VectorSingle(this.shapeTransform.rotation))
         )
             return VectorSingle(this.m_cachedNormShapeRot);
         return SafeNormalizeQuat(VectorSingle(this.shapeTransform.rotation));
@@ -659,10 +658,7 @@ class FluidVolume{
     public VectorSingle normalizedObbRotation()const{
         if(
             this.m_cachedNormObbRotValid
-            && bit_cast<u32>(this.m_cachedNormObbRotSrc.x) == bit_cast<u32>(this.obbRotation.x)
-            && bit_cast<u32>(this.m_cachedNormObbRotSrc.y) == bit_cast<u32>(this.obbRotation.y)
-            && bit_cast<u32>(this.m_cachedNormObbRotSrc.z) == bit_cast<u32>(this.obbRotation.z)
-            && bit_cast<u32>(this.m_cachedNormObbRotSrc.w) == bit_cast<u32>(this.obbRotation.w)
+            && FluidVec4BitEqual(VectorSingle(this.m_cachedNormObbRotSrc), VectorSingle(this.obbRotation))
         )
             return VectorSingle(this.m_cachedNormObbRot);
         return SafeNormalizeQuat(VectorSingle(this.obbRotation));
@@ -694,9 +690,7 @@ class FluidVolume{
             return this.m_cachedGerstnerValid
                 && this.m_cachedGerstnerCount == this.gerstnerWaves.size()
                 && this.m_cachedGerstnerSig == waveSig
-                && bit_cast<u32>(this.m_cachedGerstnerSurfNorm.x) == bit_cast<u32>(surfNorm.x)
-                && bit_cast<u32>(this.m_cachedGerstnerSurfNorm.y) == bit_cast<u32>(surfNorm.y)
-                && bit_cast<u32>(this.m_cachedGerstnerSurfNorm.z) == bit_cast<u32>(surfNorm.z);
+                && FluidVec3BitEqual(VectorSingle(this.m_cachedGerstnerSurfNorm), surfNorm);
         }
         if(this.shape == FluidVolumeShape::ConvexHull && !this.hullVertices.empty()){
             const u64 hullSig = FluidHashVec4Sig(this.hullVertices);
@@ -844,9 +838,10 @@ class FluidVolume{
         }
     }
 
-    private void stepDynamicWaveGridImpl(in f32 dt, in b8 useParallel, mut CpuTaskScheduler cpuScheduler){
+    public void stepDynamicWaveGrid(in f32 dt){
         if(!this.hasDynamicWaveGrid() || dt <= 0.0f)
             return;
+        const b8 useParallel = (this.waveGridDimX * this.waveGridDimZ) >= 1024u && this.waveGridDimZ > 4u;
         this.ensureDynamicWaveGridAllocated();
         const usize cellCount = this.waveHeights.size();
         VectorSingle initPeakV(0.0f);
@@ -894,74 +889,45 @@ class FluidVolume{
         if(useParallel && this.m_waveRowPeaksScratch.size() < endRow)
             this.m_waveRowPeaksScratch.resize(endRow, 0.0f);
 
-        in Vector<f32> heightsRef = this.waveHeights;
-        mut Vector<f32> velMut = this.waveVelocities;
-        mut Vector<f32> heightsMut = this.waveHeights;
-        in Vector<f32> velRef = this.waveVelocities;
-        mut Vector<f32> rowPeaksMut = this.m_waveRowPeaksScratch;
+        mut Span<f32> velSpan(this.waveVelocities);
+        mut Span<f32> heightsSpan(this.waveHeights);
         f32 peakAbs = 0.0f;
 
         for(u32 stepIdx = 0u; stepIdx < subSteps; ++stepIdx){
-            b8 parallelVelOk = false;
             if(useParallel){
-                const auto velRes = cpuScheduler.parallelFor(
-                    1u,
-                    endRow,
-                    4u,
-                    lambda[in heightsRef, mut velMut, mut rowPeaksMut, in nx, in nz, in rowStride, in c2InvH2Dt, in dampInterior, in dampEdge, in vC2Dt, in vDampInt, in vDampEdge, in vFour](in usize rowIdx) -> void{
-                        rowPeaksMut[rowIdx] = FluidStepDynamicWaveRowVel(heightsRef, velMut, cast<u32>(rowIdx), nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour);
-                    },
-                    CpuTaskOptions()
-                );
-                parallelVelOk = velRes.has_value();
+                parallel_for(usize rowIdx = 1u; rowIdx < endRow; rowIdx += 4u){
+                    this.m_waveRowPeaksScratch[rowIdx] = FluidStepDynamicWaveRowVel(this.waveHeights, velSpan, cast<u32>(rowIdx), nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour);
+                }
             }
             f32 velPeakAbs = 0.0f;
-            if(parallelVelOk){
+            if(useParallel){
                 for(u32 iz = 1u; iz + 1u < nz; ++iz)
                     velPeakAbs = Max(velPeakAbs, this.m_waveRowPeaksScratch[iz]);
             }
             else{
                 for(u32 iz = 1u; iz + 1u < nz; ++iz)
-                    velPeakAbs = Max(velPeakAbs, FluidStepDynamicWaveRowVel(this.waveHeights, this.waveVelocities, iz, nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour));
+                    velPeakAbs = Max(velPeakAbs, FluidStepDynamicWaveRowVel(this.waveHeights, velSpan, iz, nx, nz, rowStride, c2InvH2Dt, dampInterior, dampEdge, vC2Dt, vDampInt, vDampEdge, vFour));
             }
 
-            b8 parallelHeightOk = false;
             if(useParallel){
-                const auto hRes = cpuScheduler.parallelFor(
-                    1u,
-                    endRow,
-                    4u,
-                    lambda[mut heightsMut, in velRef, mut rowPeaksMut, in nx, in rowStride, in subDt, in maxAmp, in vSubDt, in vNegMaxAmp, in vMaxAmp](in usize rowIdx) -> void{
-                        rowPeaksMut[rowIdx] = FluidStepDynamicWaveRowHeights(heightsMut, velRef, cast<u32>(rowIdx), nx, rowStride, subDt, maxAmp, vSubDt, vNegMaxAmp, vMaxAmp);
-                    },
-                    CpuTaskOptions()
-                );
-                parallelHeightOk = hRes.has_value();
+                parallel_for(usize rowIdx = 1u; rowIdx < endRow; rowIdx += 4u){
+                    this.m_waveRowPeaksScratch[rowIdx] = FluidStepDynamicWaveRowHeights(heightsSpan, this.waveVelocities, cast<u32>(rowIdx), nx, rowStride, subDt, maxAmp, vSubDt, vNegMaxAmp, vMaxAmp);
+                }
             }
             peakAbs = 0.0f;
-            if(parallelHeightOk){
+            if(useParallel){
                 for(u32 iz = 1u; iz + 1u < nz; ++iz)
                     peakAbs = Max(peakAbs, this.m_waveRowPeaksScratch[iz]);
             }
             else{
                 for(u32 iz = 1u; iz + 1u < nz; ++iz)
-                    peakAbs = Max(peakAbs, FluidStepDynamicWaveRowHeights(this.waveHeights, this.waveVelocities, iz, nx, rowStride, subDt, maxAmp, vSubDt, vNegMaxAmp, vMaxAmp));
+                    peakAbs = Max(peakAbs, FluidStepDynamicWaveRowHeights(heightsSpan, this.waveVelocities, iz, nx, rowStride, subDt, maxAmp, vSubDt, vNegMaxAmp, vMaxAmp));
             }
             this.stepDynamicWaveBoundaries(nx, nz, rowStride, effC, subDt, safeCell, dampEdge, maxAmp);
             if(!this.openWaveBoundaries && peakAbs <= 1.0e-6f && velPeakAbs <= 1.0e-6f)
                 break;
         }
         this.m_waveGridPeakAbs = peakAbs;
-    }
-
-    public void stepDynamicWaveGrid(in f32 dt){
-        CpuTaskScheduler seqScheduler(0u);
-        this.stepDynamicWaveGridImpl(dt, false, seqScheduler);
-    }
-
-    public void stepDynamicWaveGridWithScheduler(in f32 dt, mut CpuTaskScheduler cpuScheduler){
-        const b8 useParallel = cpuScheduler.isParallelEnabled() && (this.waveGridDimX * this.waveGridDimZ) >= 1024u && this.waveGridDimZ > 4u;
-        this.stepDynamicWaveGridImpl(dt, useParallel, cpuScheduler);
     }
 
     public void sampleDynamicWaveHeightAndGrad(in VectorSingle p, in VectorSingle t1, in VectorSingle t2, mut f32 outHeight, mut f32 outDhDt1, mut f32 outDhDt2)const{
@@ -997,6 +963,26 @@ class FluidVolume{
         const f32 invCell = 1.0f / safeCell;
         outDhDt1 = (omz * (h10 - h00) + tz * (h11 - h01)) * invCell;
         outDhDt2 = (omx * (h01 - h00) + tx * (h11 - h10)) * invCell;
+    }
+
+    private void accumulateDynamicWaveHeightAndSlope(
+        in b8 hasDynWave,
+        in b8 wantNormal,
+        in VectorSingle p,
+        in VectorSingle waveT1,
+        in VectorSingle waveT2,
+        mut f32 inOutHeight,
+        mut VectorSingle inOutSlope
+    )const{
+        if(!hasDynWave)
+            return;
+        f32 dynH = 0.0f;
+        f32 dh1 = 0.0f;
+        f32 dh2 = 0.0f;
+        this.sampleDynamicWaveHeightAndGrad(p, waveT1, waveT2, dynH, dh1, dh2);
+        inOutHeight += dynH;
+        if(wantNormal)
+            inOutSlope = inOutSlope + waveT1 * dh1 + waveT2 * dh2;
     }
 
     public void rebuildHullPlanesFromVertices(){
@@ -1109,15 +1095,7 @@ class FluidVolume{
         if(this.shape == FluidVolumeShape::HalfSpacePlane){
             VectorSingle slope(0.0f);
             f32 waveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, slope);
-            if(hasDynWave){
-                f32 dynH = 0.0f;
-                f32 dh1 = 0.0f;
-                f32 dh2 = 0.0f;
-                this.sampleDynamicWaveHeightAndGrad(p, waveT1, waveT2, dynH, dh1, dh2);
-                waveOff += dynH;
-                if(wantNormal)
-                    slope = slope + waveT1 * dh1 + waveT2 * dh2;
-            }
+            this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveOff, slope);
             const f32 surfaceOff = this.surfaceNormalOffset.w + waveOff;
             outDepth = surfaceOff - Vector3Dot(p, surfNorm).x;
             if(wantNormal && (this.waveAmplitude != 0.0f || hasDynWave))
@@ -1148,9 +1126,7 @@ class FluidVolume{
                 b8 useGerstnerSoa = (
                     this.m_cachedGerstnerValid
                     && this.m_cachedGerstnerCount == wCount
-                    && bit_cast<u32>(this.m_cachedGerstnerSurfNorm.x) == bit_cast<u32>(surfNorm.x)
-                    && bit_cast<u32>(this.m_cachedGerstnerSurfNorm.y) == bit_cast<u32>(surfNorm.y)
-                    && bit_cast<u32>(this.m_cachedGerstnerSurfNorm.z) == bit_cast<u32>(surfNorm.z)
+                    && FluidVec3BitEqual(VectorSingle(this.m_cachedGerstnerSurfNorm), surfNorm)
                 );
                 if(useGerstnerSoa && !trustPreparedCache)
                     useGerstnerSoa = (this.m_cachedGerstnerSig == this.computeGerstnerWaveSignature());
@@ -1245,15 +1221,7 @@ class FluidVolume{
                     }
                 }
             }
-            if(hasDynWave){
-                f32 dynH = 0.0f;
-                f32 dh1 = 0.0f;
-                f32 dh2 = 0.0f;
-                this.sampleDynamicWaveHeightAndGrad(p, waveT1, waveT2, dynH, dh1, dh2);
-                waveSum += dynH;
-                if(wantNormal)
-                    slope = slope + waveT1 * dh1 + waveT2 * dh2;
-            }
+            this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveSum, slope);
             if(wantFlowVel)
                 outFlowVel = outFlowVel + orbitalVel;
             outDepth = (this.surfaceNormalOffset.w + waveSum) - Vector3Dot(p, surfNorm).x;
@@ -1270,15 +1238,7 @@ class FluidVolume{
             const VectorSingle radialNorm = SafeNormalizeVec3(diff, surfNorm);
             VectorSingle slope(0.0f);
             f32 waveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, slope);
-            if(hasDynWave){
-                f32 dynH = 0.0f;
-                f32 dh1 = 0.0f;
-                f32 dh2 = 0.0f;
-                this.sampleDynamicWaveHeightAndGrad(p, waveT1, waveT2, dynH, dh1, dh2);
-                waveOff += dynH;
-                if(wantNormal)
-                    slope = slope + waveT1 * dh1 + waveT2 * dh2;
-            }
+            this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveOff, slope);
             const f32 surfFactor = Clamp(Vector3Dot(radialNorm, surfNorm).x, 0.0f, 1.0f);
             outDepth = (radius + waveOff * surfFactor) - len;
             if(wantNormal)
@@ -1291,7 +1251,7 @@ class FluidVolume{
             const VectorSingle r = this.normalizedObbRotation();
             const VectorSingle he = Max(VectorSingle(this.obbHalfExtents, 0.0f), VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f));
             const VectorSingle pL = Vector3InverseRotate(p - c, r);
-            if(pL.x < -he.x || pL.x > he.x || pL.y < -he.y || pL.z < -he.z || pL.z > he.z){
+            if(!Vector3LessOrEqual(-he, pL) || (VectorMoveMask(VectorGreater(pL, he)) & 0x5u) != 0u){
                 const VectorSingle q = Clamp(pL, -he, he);
                 outDepth = -Vector3Length(VectorSingle(pL - q, 0.0f)).x;
                 if(wantNormal)
@@ -1300,15 +1260,7 @@ class FluidVolume{
             }
             VectorSingle slope(0.0f);
             f32 waveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, slope);
-            if(hasDynWave){
-                f32 dynH = 0.0f;
-                f32 dh1 = 0.0f;
-                f32 dh2 = 0.0f;
-                this.sampleDynamicWaveHeightAndGrad(p, waveT1, waveT2, dynH, dh1, dh2);
-                waveOff += dynH;
-                if(wantNormal)
-                    slope = slope + waveT1 * dh1 + waveT2 * dh2;
-            }
+            this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveOff, slope);
             outDepth = (he.y + waveOff) - pL.y;
             if(wantNormal)
                 outNormal = SafeNormalizeVec3(Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), r) - slope, surfNorm);
@@ -1321,15 +1273,7 @@ class FluidVolume{
             const VectorSingle pL = InverseTransformPointValues(xPos, xRot, p);
             VectorSingle slope(0.0f);
             f32 waveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, slope);
-            if(hasDynWave){
-                f32 dynH = 0.0f;
-                f32 dh1 = 0.0f;
-                f32 dh2 = 0.0f;
-                this.sampleDynamicWaveHeightAndGrad(p, waveT1, waveT2, dynH, dh1, dh2);
-                waveOff += dynH;
-                if(wantNormal)
-                    slope = slope + waveT1 * dh1 + waveT2 * dh2;
-            }
+            this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveOff, slope);
             if(!this.hullPlanes.empty()){
                 f32 maxSigned = -1.0e30f;
                 VectorSingle bestNorm(0.0f, 1.0f, 0.0f, 0.0f);
@@ -1377,7 +1321,7 @@ class FluidVolume{
                     }
                 }
                 const VectorSingle q = Clamp(pL, hMin, hMax);
-                if(pL.x < hMin.x || pL.x > hMax.x || pL.y < hMin.y || pL.y > hMax.y || pL.z < hMin.z || pL.z > hMax.z){
+                if(!Vector3LessOrEqual(hMin, pL) || !Vector3LessOrEqual(pL, hMax)){
                     outDepth = -Vector3Length(VectorSingle(pL - q, 0.0f)).x;
                     if(wantNormal)
                         outNormal = SafeNormalizeVec3(Vector3Rotate(pL - q, xRot), surfNorm);
@@ -1426,13 +1370,11 @@ class FluidVolume{
                 useMeshBvh = (this.m_cachedBvhSig == meshSig);
             }
             if(useMeshBvh){
-                Array<u32, 64u> bvhStack;
-                usize sp = 0u;
-                bvhStack[sp] = 0u;
-                ++sp;
-                while(sp > 0u){
-                    --sp;
-                    in FlatBvhNode node = this.m_cachedBvhNodes[bvhStack[sp]];
+                BvhSpillStack<u32, 64u> bvhStack;
+                bvhStack.push(0u);
+                u32 nodeIdx = 0u;
+                while(bvhStack.pop(nodeIdx)){
+                    in FlatBvhNode node = this.m_cachedBvhNodes[nodeIdx];
                     const VectorSingle nMin(node.bMin);
                     const VectorSingle nMax(node.bMax);
                     const b8 r0 = FluidRayIntersectsPositiveAabb(pL, invD0, nMin, nMax);
@@ -1478,8 +1420,8 @@ class FluidVolume{
                         }
                     }
                     else{
-                        if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                        if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                        bvhStack.push(node.right);
+                        bvhStack.push(node.left);
                     }
                 }
             }
@@ -1518,15 +1460,7 @@ class FluidVolume{
             if(this.waveAmplitude != 0.0f || hasDynWave){
                 VectorSingle slope(0.0f);
                 f32 waveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, slope);
-                if(hasDynWave){
-                    f32 dynH = 0.0f;
-                    f32 dh1 = 0.0f;
-                    f32 dh2 = 0.0f;
-                    this.sampleDynamicWaveHeightAndGrad(p, waveT1, waveT2, dynH, dh1, dh2);
-                    waveOff += dynH;
-                    if(wantNormal)
-                        slope = slope + waveT1 * dh1 + waveT2 * dh2;
-                }
+                this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveOff, slope);
                 const f32 topWeight = Clamp(Vector3Dot(worldMeshNorm, surfNorm).x, 0.0f, 1.0f);
                 outDepth += waveOff * topWeight;
                 if(wantNormal)
@@ -1558,13 +1492,11 @@ class FluidVolume{
                 useRiverBvh = (this.m_cachedBvhSig == riverSig);
             }
             if(useRiverBvh){
-                Array<u32, 64u> bvhStack;
-                usize sp = 0u;
-                bvhStack[sp] = 0u;
-                ++sp;
-                while(sp > 0u){
-                    --sp;
-                    in FlatBvhNode node = this.m_cachedBvhNodes[bvhStack[sp]];
+                BvhSpillStack<u32, 64u> bvhStack;
+                bvhStack.push(0u);
+                u32 nodeIdx = 0u;
+                while(bvhStack.pop(nodeIdx)){
+                    in FlatBvhNode node = this.m_cachedBvhNodes[nodeIdx];
                     if(PointAabbDistSqValues(p, VectorSingle(node.bMin), VectorSingle(node.bMax)) >= bestSegDistSq)
                         continue;
                     if(node.left == s_NullIndex){
@@ -1587,12 +1519,12 @@ class FluidVolume{
                         const f32 dL = PointAabbDistSqValues(p, VectorSingle(this.m_cachedBvhNodes[node.left].bMin), VectorSingle(this.m_cachedBvhNodes[node.left].bMax));
                         const f32 dR = PointAabbDistSqValues(p, VectorSingle(this.m_cachedBvhNodes[node.right].bMin), VectorSingle(this.m_cachedBvhNodes[node.right].bMax));
                         if(dL < dR){
-                            if(dR < bestSegDistSq && sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                            if(dL < bestSegDistSq && sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                            if(dR < bestSegDistSq) bvhStack.push(node.right);
+                            if(dL < bestSegDistSq) bvhStack.push(node.left);
                         }
                         else{
-                            if(dL < bestSegDistSq && sp < 64u){ bvhStack[sp] = node.left; ++sp; }
-                            if(dR < bestSegDistSq && sp < 64u){ bvhStack[sp] = node.right; ++sp; }
+                            if(dL < bestSegDistSq) bvhStack.push(node.left);
+                            if(dR < bestSegDistSq) bvhStack.push(node.right);
                         }
                     }
                 }
@@ -1613,15 +1545,7 @@ class FluidVolume{
             }
             VectorSingle slope(0.0f);
             f32 waveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, slope);
-            if(hasDynWave){
-                f32 dynH = 0.0f;
-                f32 dh1 = 0.0f;
-                f32 dh2 = 0.0f;
-                this.sampleDynamicWaveHeightAndGrad(p, waveT1, waveT2, dynH, dh1, dh2);
-                waveOff += dynH;
-                if(wantNormal)
-                    slope = slope + waveT1 * dh1 + waveT2 * dh2;
-            }
+            this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, waveOff, slope);
             const VectorSingle delta = p - bestClosest;
             const f32 hBelow = -Vector3Dot(delta, surfNorm).x;
             const VectorSingle lat = delta + surfNorm * hBelow;
@@ -1656,7 +1580,7 @@ class FluidVolume{
 
         const VectorSingle bMin = VectorSingle(this.bounds.lowerBound);
         const VectorSingle bMax = VectorSingle(this.bounds.upperBound);
-        if(p.x < bMin.x || p.x > bMax.x || p.y < bMin.y || p.y > bMax.y || p.z < bMin.z || p.z > bMax.z){
+        if(!Vector3LessOrEqual(bMin, p) || !Vector3LessOrEqual(p, bMax)){
             if(this.waveAmplitude == 0.0f && !hasDynWave){
                 const VectorSingle q = Clamp(p, bMin, bMax);
                 outDepth = -Vector3Length(VectorSingle(p - q, 0.0f)).x;
@@ -1678,15 +1602,7 @@ class FluidVolume{
         }
         VectorSingle boxSlope(0.0f);
         f32 boxWaveOff = this.computeWaveHeightOffset(p, waveT1, waveT2, timeSec, boxSlope);
-        if(hasDynWave){
-            f32 dynH = 0.0f;
-            f32 dh1 = 0.0f;
-            f32 dh2 = 0.0f;
-            this.sampleDynamicWaveHeightAndGrad(p, waveT1, waveT2, dynH, dh1, dh2);
-            boxWaveOff += dynH;
-            if(wantNormal)
-                boxSlope = boxSlope + waveT1 * dh1 + waveT2 * dh2;
-        }
+        this.accumulateDynamicWaveHeightAndSlope(hasDynWave, wantNormal, p, waveT1, waveT2, boxWaveOff, boxSlope);
         const VectorSingle boxMid = (bMin + bMax) * 0.5f;
         const VectorSingle boxHe = (bMax - bMin) * 0.5f;
         const f32 topPlaneD = Vector3Dot(boxMid, surfNorm).x + Vector3Dot(boxHe, Abs(surfNorm)).x;
@@ -4124,35 +4040,30 @@ class FluidReconcileScratch{
     public Vector<u64> lastStaticFluidWorldGeomStamps;
     public Vector<HashMap<u64, u64>> settledSleepBodyPoses;
     public BuoyancySubmersionScratch submersionScratch;
-    public Vector<BuoyancySubmersionScratch> chunkSubmersionScratch;
 }
 
 VectorSingle ComputeClosestBoxFaceNormal(in VectorSingle pL, in VectorSingle bMin, in VectorSingle bMax){
-    const f32 dNegX = Abs(VectorSingle(pL.x - bMin.x)).x;
-    const f32 dPosX = Abs(VectorSingle(bMax.x - pL.x)).x;
-    const f32 dNegY = Abs(VectorSingle(pL.y - bMin.y)).x;
-    const f32 dPosY = Abs(VectorSingle(bMax.y - pL.y)).x;
-    const f32 dNegZ = Abs(VectorSingle(pL.z - bMin.z)).x;
-    const f32 dPosZ = Abs(VectorSingle(bMax.z - pL.z)).x;
-    f32 minD = dPosY;
+    const VectorSingle dNeg = Abs(pL - bMin);
+    const VectorSingle dPos = Abs(bMax - pL);
+    f32 minD = dPos.y;
     VectorSingle best(0.0f, 1.0f, 0.0f, 0.0f);
-    if(dNegY < minD){
-        minD = dNegY;
+    if(dNeg.y < minD){
+        minD = dNeg.y;
         best = VectorSingle(0.0f, -1.0f, 0.0f, 0.0f);
     }
-    if(dPosX < minD){
-        minD = dPosX;
+    if(dPos.x < minD){
+        minD = dPos.x;
         best = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
     }
-    if(dNegX < minD){
-        minD = dNegX;
+    if(dNeg.x < minD){
+        minD = dNeg.x;
         best = VectorSingle(-1.0f, 0.0f, 0.0f, 0.0f);
     }
-    if(dPosZ < minD){
-        minD = dPosZ;
+    if(dPos.z < minD){
+        minD = dPos.z;
         best = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     }
-    if(dNegZ < minD)
+    if(dNeg.z < minD)
         best = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
     return best;
 }
@@ -4165,7 +4076,7 @@ VectorSingle ComputeFluidSplashNormal(in FluidVolume fluid, in VectorSingle surf
     if(fluid.shape == FluidVolumeShape::BoxAabb){
         const VectorSingle bMin = VectorSingle(fluid.bounds.lowerBound);
         const VectorSingle bMax = VectorSingle(fluid.bounds.upperBound);
-        if(point.x >= bMin.x && point.x <= bMax.x && point.y >= bMin.y && point.y <= bMax.y && point.z >= bMin.z && point.z <= bMax.z)
+        if(Vector3LessOrEqual(bMin, point) && Vector3LessOrEqual(point, bMax))
             return ComputeClosestBoxFaceNormal(point, bMin, bMax);
         return SafeNormalizeVec3(point - Clamp(point, bMin, bMax), surfNorm);
     }
@@ -4175,7 +4086,7 @@ VectorSingle ComputeFluidSplashNormal(in FluidVolume fluid, in VectorSingle surf
         const VectorSingle he = Max(VectorSingle(fluid.obbHalfExtents, 0.0f), VectorSingle(1.0e-3f, 1.0e-3f, 1.0e-3f, 0.0f));
         const VectorSingle pL = Vector3InverseRotate(point - c, r);
         VectorSingle localN(0.0f, 1.0f, 0.0f, 0.0f);
-        if(pL.x >= -he.x && pL.x <= he.x && pL.y >= -he.y && pL.y <= he.y && pL.z >= -he.z && pL.z <= he.z)
+        if(Vector3LessOrEqual(-he, pL) && Vector3LessOrEqual(pL, he))
             localN = ComputeClosestBoxFaceNormal(pL, -he, he);
         else
             localN = SafeNormalizeVec3(pL - Clamp(pL, -he, he), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -4591,13 +4502,6 @@ void StepFluidDynamicWaveGridFromSamples(mut FluidVolume fluid, in Span<FluidCan
     fluid.stepDynamicWaveGrid(dt);
 }
 
-void StepFluidDynamicWaveGridFromSamplesWithScheduler(mut FluidVolume fluid, in Span<FluidCandidateSample> samples, in f32 dt, mut CpuTaskScheduler cpuScheduler){
-    if(!fluid.hasDynamicWaveGrid() || dt <= 0.0f)
-        return;
-    InjectFluidDynamicWaveDisturbancesFromSamples(fluid, samples);
-    fluid.stepDynamicWaveGridWithScheduler(dt, cpuScheduler);
-}
-
 void ReconcileFluidImmersionRecords(
     in FluidVolume fluid,
     in VectorSingle surfNorm,
@@ -4905,96 +4809,35 @@ void StepFluidVolumeWithEventsBudget(
     PrepareFluidStepCandidates(world, fluid, fluidIndex, surfNorm, timeSec, invDt, useSubBudget, prevClaimedSpan, reconcileScratch, waveT1, waveT2, grav, trustCache, useBroadphase, workCount);
 
     scratchSamples.clear();
-    if(workCount > 0u)
+    if(world.isCpuParallelEnabled() && workCount >= s_BuoyancyParallelThreshold){
+        scratchSamples.resize(workCount);
+        const usize chunkCount = (workCount + 15u) / 16u;
+        parallel_for(usize chunkIdx = 0u; chunkIdx < chunkCount; ++chunkIdx){
+            BuoyancySubmersionScratch chunkScratch;
+            const usize kStart = chunkIdx * 16u;
+            const usize kEnd = Min(workCount, kStart + 16u);
+            for(usize k = kStart; k < kEnd; ++k){
+                usize localIdx = k;
+                if(useBroadphase)
+                    localIdx = cast<usize>(world.m_cpuScratch.envCandidateBodies[k]);
+                ApplyFluidSampleForAwakeBody(world, fluid, surfNorm, waveT1, waveT2, grav, timeSec, invDt, trustCache, useSubBudget, prevClaimedSpan, world.m_solverSets[s_AwakeSetIndex].states[localIdx], world.m_solverSets[s_AwakeSetIndex].sims[localIdx], chunkScratch, scratchSamples[k]);
+            }
+        }
+    }
+    else if(workCount > 0u){
         ApplyFluidVolumeAndSampleRange(fluid, surfNorm, waveT1, waveT2, grav, timeSec, invDt, useBroadphase, trustCache, workCount, useSubBudget, prevClaimedSpan, world, reconcileScratch.submersionScratch, scratchSamples);
+    }
     FinalizeFluidStepSamplesAndEvents(fluid, surfNorm, fluidIndex, timeSec, splashThreshold, useSubBudget, ioBodyClaimedSubmersion, ioBodyClaimedDirtyIndices, scratchSamples, immersionState, outEvents, reconcileScratch);
     StepFluidDynamicWaveGridFromSamples(fluid, Span<FluidCandidateSample>(scratchSamples.data(), scratchSamples.size()), dt);
 }
 
-void StepFluidVolumeWithEventsWithSchedulerBudget(
+void StepFluidVolumeWithEvents(
     mut PhysicsWorld world,
     mut FluidVolume fluid,
     in u32 fluidIndex,
     in f32 timeSec,
     in f32 dt,
     in f32 splashThreshold,
-    mut CpuTaskScheduler cpuScheduler,
-    in b8 useSubBudget,
-    mut Vector<f32> ioBodyClaimedSubmersion,
-    mut Vector<u32> ioBodyClaimedDirtyIndices,
-    mut Vector<FluidCandidateSample> scratchSamples,
-    mut Vector<FluidImmersionRecord> immersionState,
-    mut Vector<FluidSplashEvent> outEvents,
-    mut FluidReconcileScratch reconcileScratch
-){
-    if(dt <= 0.0f)
-        return;
-    if(!cpuScheduler.isParallelEnabled() || !fluid.enabled){
-        StepFluidVolumeWithEventsBudget(world, fluid, fluidIndex, timeSec, dt, splashThreshold, useSubBudget, ioBodyClaimedSubmersion, ioBodyClaimedDirtyIndices, scratchSamples, immersionState, outEvents, reconcileScratch);
-        return;
-    }
-
-    const VectorSingle surfNorm = fluid.normalizedSurfaceNormal();
-    const f32 invDt = 1.0f / Max(dt, 1.0e-4f);
-    const Span<f32> prevClaimedSpan(ioBodyClaimedSubmersion.data(), ioBodyClaimedSubmersion.size());
-    VectorSingle waveT1(0.0f);
-    VectorSingle waveT2(0.0f);
-    VectorSingle grav(0.0f);
-    b8 trustCache = false;
-    b8 useBroadphase = false;
-    usize workCount = 0u;
-    PrepareFluidStepCandidates(world, fluid, fluidIndex, surfNorm, timeSec, invDt, useSubBudget, prevClaimedSpan, reconcileScratch, waveT1, waveT2, grav, trustCache, useBroadphase, workCount);
-
-    b8 ranParallel = false;
-    if(workCount >= s_BuoyancyParallelThreshold){
-        scratchSamples.clear();
-        scratchSamples.resize(workCount);
-        in PhysicsWorld worldRef = world;
-        in FluidVolume fluidRef = fluid;
-        in Vector<BodyState> awakeStates = world.m_solverSets[s_AwakeSetIndex].states;
-        mut Vector<BodySim> awakeSimsMut = world.m_solverSets[s_AwakeSetIndex].sims;
-        in Vector<u32> candRef = world.m_cpuScratch.envCandidateBodies;
-        mut Vector<FluidCandidateSample> samplesMut = scratchSamples;
-        const usize chunkCount = (workCount + 15u) / 16u;
-        if(reconcileScratch.chunkSubmersionScratch.size() < chunkCount)
-            reconcileScratch.chunkSubmersionScratch.resize(chunkCount);
-        mut Vector<BuoyancySubmersionScratch> chunkScratchesMut = reconcileScratch.chunkSubmersionScratch;
-        const auto res = cpuScheduler.parallelFor(
-            0u,
-            chunkCount,
-            1u,
-            lambda[in worldRef, in awakeStates, in fluidRef, in candRef, in useBroadphase, in surfNorm, in waveT1, in waveT2, in grav, in timeSec, in invDt, in trustCache, in workCount, in useSubBudget, in prevClaimedSpan, mut awakeSimsMut, mut samplesMut, mut chunkScratchesMut](in usize chunkIdx) -> void{
-                mut BuoyancySubmersionScratch chunkScratch = chunkScratchesMut[chunkIdx];
-                const usize kStart = chunkIdx * 16u;
-                const usize kEnd = Min(workCount, kStart + 16u);
-                for(usize k = kStart; k < kEnd; ++k){
-                    usize localIdx = k;
-                    if(useBroadphase)
-                        localIdx = cast<usize>(candRef[k]);
-                    ApplyFluidSampleForAwakeBody(worldRef, fluidRef, surfNorm, waveT1, waveT2, grav, timeSec, invDt, trustCache, useSubBudget, prevClaimedSpan, awakeStates[localIdx], awakeSimsMut[localIdx], chunkScratch, samplesMut[k]);
-                }
-            },
-            CpuTaskOptions()
-        );
-        ranParallel = res.has_value();
-    }
-    if(!ranParallel){
-        scratchSamples.clear();
-        if(workCount > 0u)
-            ApplyFluidVolumeAndSampleRange(fluid, surfNorm, waveT1, waveT2, grav, timeSec, invDt, useBroadphase, trustCache, workCount, useSubBudget, prevClaimedSpan, world, reconcileScratch.submersionScratch, scratchSamples);
-    }
-    FinalizeFluidStepSamplesAndEvents(fluid, surfNorm, fluidIndex, timeSec, splashThreshold, useSubBudget, ioBodyClaimedSubmersion, ioBodyClaimedDirtyIndices, scratchSamples, immersionState, outEvents, reconcileScratch);
-    StepFluidDynamicWaveGridFromSamplesWithScheduler(fluid, Span<FluidCandidateSample>(scratchSamples.data(), scratchSamples.size()), dt, cpuScheduler);
-}
-
-void StepFluidVolumeWithEventsWithScheduler(
-    mut PhysicsWorld world,
-    mut FluidVolume fluid,
-    in u32 fluidIndex,
-    in f32 timeSec,
-    in f32 dt,
-    in f32 splashThreshold,
-    mut CpuTaskScheduler cpuScheduler,
     mut Vector<FluidCandidateSample> scratchSamples,
     mut Vector<FluidImmersionRecord> immersionState,
     mut Vector<FluidSplashEvent> outEvents,
@@ -5002,7 +4845,7 @@ void StepFluidVolumeWithEventsWithScheduler(
 ){
     Vector<f32> dummyClaimed;
     Vector<u32> dummyDirty;
-    StepFluidVolumeWithEventsWithSchedulerBudget(world, fluid, fluidIndex, timeSec, dt, splashThreshold, cpuScheduler, false, dummyClaimed, dummyDirty, scratchSamples, immersionState, outEvents, reconcileScratch);
+    StepFluidVolumeWithEventsBudget(world, fluid, fluidIndex, timeSec, dt, splashThreshold, false, dummyClaimed, dummyDirty, scratchSamples, immersionState, outEvents, reconcileScratch);
 }
 
 Aabb3D ComputeForceFieldObbAabb(in ForceField field){
@@ -5152,6 +4995,28 @@ void ApplyForceFieldInternal(
     if(workCount == 0u)
         return;
 
+    if(world.isCpuParallelEnabled() && workCount >= s_BuoyancyParallelThreshold){
+        parallel_for(usize k = 0u; k < workCount; k += 16u){
+            usize localIdx = k;
+            if(useBroadphase)
+                localIdx = cast<usize>(world.m_cpuScratch.envCandidateBodies[k]);
+            mut BodySim sim = world.m_solverSets[s_AwakeSetIndex].sims[localIdx];
+            const u32 bIdx = sim.bodyId;
+            b8 subGrav = false;
+            if(field.type == ForceFieldType::LocalGravityOverride && bIdx < gravStamps.size() && gravStamps[bIdx] != gravEpoch)
+                subGrav = true;
+            VectorSingle f(0.0f);
+            VectorSingle t(0.0f);
+            if(ComputeForceFieldBodyForceDirectWithGravFlag(world, sim, world.m_solverSets[s_AwakeSetIndex].states[localIdx], field, hoistedDir, timeSec, invDt, subGrav, f, t)){
+                if(subGrav)
+                    gravStamps[bIdx] = gravEpoch;
+                sim.setForce(sim.force() + f);
+                sim.setTorque(sim.torque() + t);
+            }
+        }
+        return;
+    }
+
     ApplyForceFieldRangeWithGravStamps(field, hoistedDir, timeSec, invDt, useBroadphase, workCount, world, gravStamps, gravEpoch);
 }
 
@@ -5176,78 +5041,11 @@ void ApplyForceField(mut PhysicsWorld world, in ForceField field, in f32 timeSec
     ApplyForceFieldInternal(world, field, timeSec, dt, world.m_cpuScratch.envSingleFieldGravStamps, epoch);
 }
 
-void ApplyForceFieldWithSchedulerInternal(
-    mut PhysicsWorld world,
-    in ForceField field,
-    in f32 timeSec,
-    in f32 dt,
-    mut CpuTaskScheduler cpuScheduler,
-    mut Vector<u32> gravStamps,
-    in u32 gravEpoch
-){
-    if(!field.enabled || dt <= 0.0f)
-        return;
-    if(!cpuScheduler.isParallelEnabled()){
-        ApplyForceFieldInternal(world, field, timeSec, dt, gravStamps, gravEpoch);
-        return;
-    }
-
-    world.flushDirtyBodyMasses();
-    const f32 invDt = 1.0f / Max(dt, 1.0e-4f);
-    VectorSingle hoistedDir(0.0f);
-    Aabb3D queryBox;
-    const b8 useBroadphase = ResolveForceFieldDirectionAndQueryBox(field, hoistedDir, queryBox);
-
-    usize workCount = 0u;
-    PrepareForceFieldEnvironmentCandidatesWithGravStamps(field, hoistedDir, timeSec, invDt, queryBox, useBroadphase, world, gravStamps, gravEpoch, workCount);
-    if(workCount == 0u)
-        return;
-    if(workCount < s_BuoyancyParallelThreshold){
-        ApplyForceFieldRangeWithGravStamps(field, hoistedDir, timeSec, invDt, useBroadphase, workCount, world, gravStamps, gravEpoch);
-        return;
-    }
-
-    in PhysicsWorld worldRef = world;
-    in ForceField fieldRef = field;
-    in Vector<BodyState> awakeStates = world.m_solverSets[s_AwakeSetIndex].states;
-    mut Vector<BodySim> awakeSimsMut = world.m_solverSets[s_AwakeSetIndex].sims;
-    in Vector<u32> candRef = world.m_cpuScratch.envCandidateBodies;
-    mut Vector<u32> gravStampsMut = gravStamps;
-    const auto res = cpuScheduler.parallelFor(
-        0u,
-        workCount,
-        16u,
-        lambda[in worldRef, in awakeStates, in fieldRef, in candRef, in useBroadphase, in hoistedDir, in timeSec, in invDt, in gravEpoch, mut awakeSimsMut, mut gravStampsMut](in usize k) -> void{
-            usize localIdx = k;
-            if(useBroadphase)
-                localIdx = cast<usize>(candRef[k]);
-            mut BodySim sim = awakeSimsMut[localIdx];
-            const u32 bIdx = sim.bodyId;
-            b8 subGrav = false;
-            if(fieldRef.type == ForceFieldType::LocalGravityOverride && bIdx < gravStampsMut.size() && gravStampsMut[bIdx] != gravEpoch)
-                subGrav = true;
-            VectorSingle f(0.0f);
-            VectorSingle t(0.0f);
-            if(ComputeForceFieldBodyForceDirectWithGravFlag(worldRef, sim, awakeStates[localIdx], fieldRef, hoistedDir, timeSec, invDt, subGrav, f, t)){
-                if(subGrav)
-                    gravStampsMut[bIdx] = gravEpoch;
-                sim.setForce(sim.force() + f);
-                sim.setTorque(sim.torque() + t);
-            }
-        },
-        CpuTaskOptions()
-    );
-    if(res.has_value())
-        return;
-
-    ApplyForceFieldRangeWithGravStamps(field, hoistedDir, timeSec, invDt, useBroadphase, workCount, world, gravStamps, gravEpoch);
-}
-
-void ApplyForceFieldWithSchedulerEpoch(mut PhysicsWorld world, in ForceField field, in f32 timeSec, in f32 dt, mut CpuTaskScheduler cpuScheduler, in u32 gravEpoch){
+void ApplyForceFieldEpoch(mut PhysicsWorld world, in ForceField field, in f32 timeSec, in f32 dt, in u32 gravEpoch){
     u32 effEpoch = 0u;
     if(field.type == ForceFieldType::LocalGravityOverride)
         effEpoch = gravEpoch;
-    ApplyForceFieldWithSchedulerInternal(world, field, timeSec, dt, cpuScheduler, world.m_cpuScratch.envSingleFieldGravStamps, effEpoch);
+    ApplyForceFieldInternal(world, field, timeSec, dt, world.m_cpuScratch.envSingleFieldGravStamps, effEpoch);
 }
 
 b8 ApplyFluidVolumeToSingleBodyPrepared(
@@ -5542,43 +5340,6 @@ class PhysicsEnvironment{
         this.bumpGravOverrideEpoch();
         for(usize i = 0u; i < this.forceFields.size(); ++i)
             ApplyForceFieldInternal(world, this.forceFields[i], this.elapsedTimeSec, dt, this.m_gravOverrideStamps, this.m_gravOverrideEpoch);
-    }
-
-    public void stepWithScheduler(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler cpuScheduler){
-        this.stepSplashEvents.clear();
-        if(dt <= 0.0f)
-            return;
-        this.elapsedTimeSec += dt;
-        if(this.fluids.empty() && this.forceFields.empty()){
-            this.pruneRemovedFluidImmersions();
-            return;
-        }
-        b8 useSubBudget = false;
-        this.prepareFluidStepPriorityOrderAndBudget(world.m_bodies.size(), useSubBudget);
-        for(usize oi = 0u; oi < this.m_sortedFluidOrder.size(); ++oi){
-            const u32 fi = this.m_sortedFluidOrder[oi];
-            this.fluids[fi].prepareEvaluationCaches();
-            StepFluidVolumeWithEventsWithSchedulerBudget(
-                world,
-                this.fluids[fi],
-                fi,
-                this.elapsedTimeSec,
-                dt,
-                this.splashImpulseThreshold,
-                cpuScheduler,
-                useSubBudget,
-                this.m_bodyClaimedSubmersion,
-                this.m_bodyClaimedDirtyIndices,
-                this.m_scratchSamples,
-                this.m_immersionState,
-                this.stepSplashEvents,
-                this.m_reconcileScratch
-            );
-        }
-        this.pruneRemovedFluidImmersions();
-        this.bumpGravOverrideEpoch();
-        for(usize i = 0u; i < this.forceFields.size(); ++i)
-            ApplyForceFieldWithSchedulerInternal(world, this.forceFields[i], this.elapsedTimeSec, dt, cpuScheduler, this.m_gravOverrideStamps, this.m_gravOverrideEpoch);
     }
 }
 

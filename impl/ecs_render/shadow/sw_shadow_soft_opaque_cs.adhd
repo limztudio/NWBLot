@@ -1,0 +1,41 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+#include "sw_shadow_soft_trace.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_soft_opaque_cs")]
+class SwShadowSoftOpaquePipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        mut GpuRWTexture2DArray<f32x4> outputStorage,
+        in NwbSwShadowSoftOpaqueParams params
+    ){
+        NwbSwShadowSoftTraceConfig config;
+        config.width = params.width;
+        config.height = params.height;
+        config.instanceCount = params.instanceCount;
+        config.frameIndex = params.frameIndex;
+        config.deferredResources = deferredResources;
+        config.materialContextSlots = materialContextSlots;
+        config.outputStorage = outputStorage;
+        config.softSampleCount = params.softSampleCount;
+        config.receiverFactor = params.receiverFactor;
+        config.maxSpp = s_ShaderSwShadowSoftSpp;
+        config.jitterSalt = 0u;
+        NwbSwShadowTraceSoft<s_ShaderSwShadowOccluderOpaque, false>(dispatchThreadID, config);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

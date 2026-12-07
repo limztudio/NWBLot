@@ -44,8 +44,10 @@ public:
     void emitGpuHandleType(MString& out, GpuHandleKind::Enum kind, ParamPassingMode::Enum mode, const TypeRef* elemType, MStringView qualifyNamespace = {}, b8 isGloballyCoherent = false)const;
 
     void emitCleanNumericLiteral(MString& out, MStringView text)const;
-    void emitConstantText(MString& out, MStringView text, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
+    void emitConstantToken(MString& out, MStringView text, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
+    void emitConstantExpr(MString& out, const Expr& expr, MStringView qualifyNamespace = {}, b8 atGlobalScope = false, u8 parentPrecedence = 0u, b8 isRightChild = false)const;
     void emitType(MString& out, const TypeRef& type, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
+    void emitTypeForAccess(MString& out, const TypeRef& type, ParamPassingMode::Enum mode, b8 isGloballyCoherent, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitTypeArg(MString& out, const TypeArg& arg, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitTypeArgList(MString& out, Span<const TypeArg> args, MStringView qualifyNamespace = {}, b8 atGlobalScope = false)const;
     void emitTemplateParams(MString& out, Span<const TemplateParamDecl> params)const;

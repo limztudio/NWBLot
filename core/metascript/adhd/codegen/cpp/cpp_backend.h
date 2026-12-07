@@ -26,7 +26,9 @@ namespace CppBackend{
         MetaArena& arena,
         MString& outHeader,
         MString& outSource,
-        MVector<ParseError>& errors
+        MVector<ParseError>& errors,
+        Span<const NamespacePreambleConfig> namespacePreambles = {},
+        const SubsystemCodegenConfig& subsystemConfig = {}
     );
 };
 

@@ -1343,19 +1343,19 @@ void ConfirmSceneShadingUpload(
     in b8 lightUploaded,
     in NwbSceneShadingBuffer shading,
     in b8 shadingUploaded,
-    mut Array<u8, 5120> lightBytes,
+    mut Array<NwbSceneLight, s_ShaderMaxSceneLights> lightData,
     mut u32 lightCount,
     mut b8 lightValid,
-    mut Array<u8, 16> shadingBytes,
+    mut NwbSceneShadingBuffer shadingData,
     mut b8 shadingValid
 ){
-    tracker.confirm(lights, lightUploaded, shading, shadingUploaded, lightBytes, lightCount, lightValid, shadingBytes, shadingValid);
+    tracker.confirm(lights, lightUploaded, shading, shadingUploaded, lightData, lightCount, lightValid, shadingData, shadingValid);
 }
 
 void VerifySceneShadingUploads_EmptyLightTransitionInvalidatesThePreviousLightMirror(){
     SceneShadingUploadTracker tracker = SceneShadingUploadTracker();
-    Array<u8, 5120> lightBytes = Array<u8, 5120>();
-    Array<u8, 16> shadingBytes = Array<u8, 16>();
+    Array<NwbSceneLight, s_ShaderMaxSceneLights> lightData;
+    NwbSceneShadingBuffer shadingData = NwbSceneShadingBuffer();
     u32 lightCount = 0u;
     b8 lightValid = false;
     b8 shadingValid = false;
@@ -1364,21 +1364,21 @@ void VerifySceneShadingUploads_EmptyLightTransitionInvalidatesThePreviousLightMi
     const SceneLightSpan empty = SceneLightSpan();
     const SceneLightSpan one = SceneLightSpan(light.data(), light.size());
 
-    EXPECT_FALSE(tracker.lightUploadRequired(lightValid, lightCount, lightBytes, empty));
-    EXPECT_TRUE(tracker.shadingUploadRequired(shadingValid, shadingBytes, shading));
-    ConfirmSceneShadingUpload(tracker, empty, false, shading, true, lightBytes, lightCount, lightValid, shadingBytes, shadingValid);
+    EXPECT_FALSE(tracker.lightUploadRequired(lightValid, lightCount, Span<NwbSceneLight>(lightData), empty));
+    EXPECT_TRUE(tracker.shadingUploadRequired(shadingValid, shadingData, shading));
+    ConfirmSceneShadingUpload(tracker, empty, false, shading, true, lightData, lightCount, lightValid, shadingData, shadingValid);
     EXPECT_TRUE(lightValid);
     EXPECT_EQ(lightCount, 0u);
-    EXPECT_FALSE(tracker.shadingUploadRequired(shadingValid, shadingBytes, shading));
+    EXPECT_FALSE(tracker.shadingUploadRequired(shadingValid, shadingData, shading));
 
-    ASSERT_TRUE(tracker.lightUploadRequired(lightValid, lightCount, lightBytes, one));
-    ConfirmSceneShadingUpload(tracker, one, true, shading, false, lightBytes, lightCount, lightValid, shadingBytes, shadingValid);
-    EXPECT_FALSE(tracker.lightUploadRequired(lightValid, lightCount, lightBytes, one));
+    ASSERT_TRUE(tracker.lightUploadRequired(lightValid, lightCount, Span<NwbSceneLight>(lightData), one));
+    ConfirmSceneShadingUpload(tracker, one, true, shading, false, lightData, lightCount, lightValid, shadingData, shadingValid);
+    EXPECT_FALSE(tracker.lightUploadRequired(lightValid, lightCount, Span<NwbSceneLight>(lightData), one));
     light[0u].position.x = 1.0f;
-    EXPECT_TRUE(tracker.lightUploadRequired(lightValid, lightCount, lightBytes, one));
-    ConfirmSceneShadingUpload(tracker, empty, false, shading, false, lightBytes, lightCount, lightValid, shadingBytes, shadingValid);
+    EXPECT_TRUE(tracker.lightUploadRequired(lightValid, lightCount, Span<NwbSceneLight>(lightData), one));
+    ConfirmSceneShadingUpload(tracker, empty, false, shading, false, lightData, lightCount, lightValid, shadingData, shadingValid);
     EXPECT_EQ(lightCount, 0u);
-    EXPECT_TRUE(tracker.lightUploadRequired(lightValid, lightCount, lightBytes, one));
+    EXPECT_TRUE(tracker.lightUploadRequired(lightValid, lightCount, Span<NwbSceneLight>(lightData), one));
 }
 
 void VerifyShadowMaterialContextPolicy_RejectedAndCrossRouteUploadsDoNotAdmitStaleCache(){

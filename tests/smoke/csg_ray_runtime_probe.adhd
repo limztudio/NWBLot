@@ -9,93 +9,123 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_CsgRayProbeCaseCount = 25u;
 const u32 s_CsgRayProbeWordCount = s_CsgRayProbeCaseCount + 4u;
 const u32 s_CsgRayProbeSentinel = 0xa59137cbu;
 
-class CsgRayProbeTask{
-    public BufferHandle output = BufferHandle();
-    public BufferHandle readback = BufferHandle();
-    public mut GraphicsRuntime graphics;
-    public mut GpuKernelPipelineCache pipelineCache;
-    public u32 slot = 0u;
+class CsgRayClearTask{
+    public BufferHandle output;
 
-    public CsgRayProbeTask(mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache){
-        this.graphics = graphics;
-        this.pipelineCache = pipelineCache;
+    public CsgRayClearTask(in BufferHandle output){
+        this.output = output;
     }
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
     public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
         commands.clearBufferUInt(this.output.deref(), s_CsgRayProbeSentinel);
-        GpuKernelCommandContext ctx(this.graphics, this.pipelineCache, commands);
-        GpuRWRawBuffer outputBuffer(this.slot);
-        GpuDispatchGroups(ctx, CsgRayProbePipeline, 1u, 1u, 1u, outputBuffer);
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
-            return false;
+        return !commands.commandRecordingFailed();
+    }
+}
+
+class CsgRayReadbackCopyTask{
+    public BufferHandle output;
+    public BufferHandle readback;
+
+    public CsgRayReadbackCopyTask(in BufferHandle output, in BufferHandle readback){
+        this.output = output;
+        this.readback = readback;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
         commands.copyBuffer(this.readback.deref(), 0u, this.output.deref(), 0u, s_CsgRayProbeWordCount * size_of<u32>());
         return !commands.commandRecordingFailed();
     }
 }
 
-Expected<GpuTaskId> DeclareCsgRayProbe(in CsgRayProbeTask payload, mut GpuTaskGraph graph){
-    const Array<BufferHandle, 2u> buffers(payload.output, payload.readback);
-    Array<GpuTaskResourceUse, 2u> uses;
-    for(u32 i = 0u; i < buffers.size(); ++i){
-        const ProbeBufferImport buffer(buffers[i], "CSG ray edge probe buffer", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite);
-        const auto use = buffer.importUse(graph);
-        if(!use.has_value())
-            return MakeUnexpected(Failure());
-        uses[i] = use.value();
-    }
-    GpuTaskDesc description;
-    description.setIdentity(Name("tests/csg_ray/dispatch")).setMarkerLabel("CSG ray edge probe").setResourceUses(uses);
-    CsgRayProbeTask recorded = payload;
-    const auto task = graph.addPayloadTask(description, recorded);
-    if(!task.has_value() || !task.value().valid())
+Expected<GpuTaskId> DeclareCsgRayProbe(
+    in BufferHandle output,
+    in BufferHandle readback,
+    mut GpuBuffer<u32> outputBuffer,
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache pipelineCache,
+    mut GpuTaskGraph graph
+){
+    const Array<ProbeBufferImport, 2u> buffers(
+        ProbeBufferImport(output, "CSG ray probe output", ResourceStates::CopyDest, GpuTaskResourceAccess::ReadWrite),
+        ProbeBufferImport(readback, "CSG ray probe readback", ResourceStates::CopyDest, GpuTaskResourceAccess::Write)
+    );
+    Array<GpuTaskResourceUse, 2u> imported;
+    if(!ImportProbeBufferUses(graph, buffers, imported))
         return MakeUnexpected(Failure());
-    return task;
+    const GpuGraphResourceId outputId = imported[0u].resource;
+    const GpuGraphResourceId readbackId = imported[1u].resource;
+
+    const Array<GpuTaskResourceUse, 1u> clearUses(ProbeWriteUse(outputId, ResourceStates::CopyDest));
+    GpuTaskDesc clearDesc;
+    clearDesc.setIdentity(Name("tests/csg_ray/clear")).setMarkerLabel("CSG ray edge probe clear").setResourceUses(clearUses);
+    const auto clearTask = graph.addPayloadTask(clearDesc, CsgRayClearTask(output));
+    if(!clearTask.has_value() || !clearTask.value().valid())
+        return MakeUnexpected(Failure());
+
+    GpuTaskDesc dispatchDesc;
+    dispatchDesc.setIdentity(Name("tests/csg_ray/dispatch")).setMarkerLabel("CSG ray edge probe").setDependency(clearTask.value());
+    GpuGraphComputePass computePass(graph, dispatchDesc, graphics, pipelineCache);
+    const auto dispatchTask = GpuGraphDispatchGroups(computePass, CsgRayProbePipeline, 1u, 1u, 1u, outputBuffer);
+    if(!dispatchTask.has_value() || !dispatchTask.value().valid())
+        return MakeUnexpected(Failure());
+
+    const Array<GpuTaskResourceUse, 2u> copyUses(
+        ProbeReadUse(outputId, ResourceStates::CopySource),
+        ProbeWriteUse(readbackId, ResourceStates::CopyDest)
+    );
+    GpuTaskDesc copyDesc;
+    copyDesc.setIdentity(Name("tests/csg_ray/readback")).setMarkerLabel("CSG ray edge probe readback").setDependency(dispatchTask.value()).setResourceUses(copyUses);
+    const auto copyTask = graph.addPayloadTask(copyDesc, CsgRayReadbackCopyTask(output, readback));
+    if(!copyTask.has_value() || !copyTask.value().valid())
+        return MakeUnexpected(Failure());
+    return copyTask;
 }
 
 Expected<void> RunCsgRayRuntimeProbe(mut ProjectRuntimeContext context){
     mut GraphicsRuntime graphics = context.graphics;
     mut Device device = graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, GpuShaderId(CsgRayProbePipeline, "compute"), s_DefaultVariant, Name("tests/csg_ray/shader"), "CsgRayProbe", GpuParamsByteSize(CsgRayProbePipeline));
+    GpuKernelPipelineCache pipelineCache(graphics);
+    const auto pipelineResult = pipelineCache.acquire<ShaderArchivePathResolver>(
+        GpuShaderId(CsgRayProbePipeline, "compute"),
+        s_DefaultVariant,
+        false,
+        context.assetManager,
+        context.shaderPathResolver
+    );
     if(!pipelineResult.has_value())
         return MakeUnexpected(Failure());
-    const ComputePipelineHandle pipeline = pipelineResult.value();
-    GpuKernelPipelineCache pipelineCache(graphics);
-    if(!pipelineCache.registerPipeline(GpuShaderId(CsgRayProbePipeline, "compute"), s_DefaultVariant, pipeline))
-        return MakeUnexpected(Failure());
     pipelineCache.beginFrame();
-    BufferDesc description;
-    description.setDebugName(Name("tests/csg_ray/output")).setByteSize(s_CsgRayProbeWordCount * size_of<u32>()).setStructStride(size_of<u32>())
-        .setCanHaveUAVs(true).enableAutomaticStateTracking(ResourceStates::CopyDest);
-    const auto output = graphics.createBuffer(description);
+
+    const auto output = CreateGpuProbeWordBuffer(graphics, Name("tests/csg_ray/output"), s_CsgRayProbeWordCount, false);
     if(!output.has_value())
         return MakeUnexpected(Failure());
     GpuReadbackHandle<u32> readbackHandle;
     if(!readbackHandle.ensureStagingCapacity(device, s_CsgRayProbeWordCount, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("tests/csg_ray/readback")))
         return MakeUnexpected(Failure());
-    const auto descriptor = heap.allocate(GpuDescriptorClass::StorageBuffer);
-    if(!descriptor.has_value()){
+
+    GpuProbeDescriptors descriptors(graphics);
+    const auto outputBufferRes = descriptors.tracker.registerRWBuffer<u32>(heap, output.value());
+    if(!outputBufferRes.has_value()){
         readbackHandle.release();
         return MakeUnexpected(Failure());
     }
-    GpuProbeDescriptors cleanup(graphics);
-    cleanup.retain(descriptor.value());
-    if(!heap.write(descriptor.value(), DescriptorWriteItemStructuredBufferUav(0u, output.value().deref()))){
-        readbackHandle.release();
-        return MakeUnexpected(Failure());
-    }
-    CsgRayProbeTask payload(graphics, pipelineCache);
-    payload.output = output.value();
-    payload.readback = readbackHandle.stagingBuffer();
-    payload.slot = descriptor.value().slot();
+    const BufferHandle outputHandle = output.value();
+    const BufferHandle readbackBuffer = readbackHandle.stagingBuffer();
+    GpuBuffer<u32> outputBuffer = outputBufferRes.value();
     const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-        lambda[in payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareCsgRayProbe(payload, graph); }, GpuPhysicalQueueId());
+        lambda[in outputHandle, in readbackBuffer, mut outputBuffer, mut graphics, mut pipelineCache](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+            return DeclareCsgRayProbe(outputHandle, readbackBuffer, outputBuffer, graphics, pipelineCache, graph);
+        },
+        GpuPhysicalQueueId()
+    );
     if(!token.has_value()){
         readbackHandle.release();
         return MakeUnexpected(Failure());

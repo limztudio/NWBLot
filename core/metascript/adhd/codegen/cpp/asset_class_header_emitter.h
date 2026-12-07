@@ -23,7 +23,7 @@ public:
         : m_symbols(symbols)
         , m_typeEmitter(typeEmitter)
     {}
-    void emitSubsystem(MString& out, const ClassDecl& decl)const;
+    void emitSubsystem(MString& out, const ClassDecl& decl, const SubsystemCodegenConfig& subsystemConfig)const;
 
 
 private:

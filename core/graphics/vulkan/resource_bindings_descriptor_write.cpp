@@ -28,10 +28,6 @@ b8 DescriptorBufferManager::writeDescriptor(const DescriptorWriteItem& item, con
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Descriptor buffer write rejected: allocation is invalid."));
         return false;
     }
-    if(item.type == ResourceType::VolatileConstantBuffer){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Persistent descriptor-buffer writes reject volatile constant buffers."));
-        return false;
-    }
     if(!VulkanDetail::IsSupportedDescriptorBindingType(item.type) || VulkanDetail::ConvertDescriptorType(item.type) != descriptorType){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Descriptor buffer write rejected: resource type {} does not match descriptor type {}."), static_cast<u32>(item.type), static_cast<u32>(descriptorType));
         return false;
@@ -100,7 +96,7 @@ b8 DescriptorBufferManager::writeDescriptor(const DescriptorWriteItem& item, con
         }
         const BufferDesc& bufferDesc = buffer.getCreationDescription();
         FOUNDATION_ASSERT((buffer.m_bufferInfo.usage & requiredUsage) == requiredUsage);
-        if(isUniform && (!bufferDesc.isConstantBuffer || bufferDesc.isVolatile)){
+        if(isUniform && !bufferDesc.isConstantBuffer){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Descriptor buffer write rejected: Buffer is not a persistent constant buffer."));
             return false;
         }

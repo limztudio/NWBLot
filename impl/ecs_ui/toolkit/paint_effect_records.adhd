@@ -1,0 +1,64 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderUiGradientLinear = 0u;
+const u32 s_ShaderUiGradientConic = 2u;
+const u32 s_ShaderUiGradientSpreadRepeat = 1u;
+const u32 s_ShaderUiGradientSpreadMirror = 2u;
+const u32 s_ShaderUiClipEllipse = 2u;
+const u32 s_ShaderUiMaxGradientStops = 16u;
+const u32 s_ShaderUiMaxAnalyticClipDepth = 8u;
+const u32 s_ShaderUiMaxBlurTapPairs = 12u;
+const u32 s_ShaderUiInvalidEffectIndex = 0xffffffffu;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(16)]
+class UiAnalyticClipRecord{
+    public u32 kind = 0u;
+    public u32 parentIndex = s_ShaderUiInvalidEffectIndex;
+    public f32 cornerRadius = 0.0f;
+    public u32 pad0 = 0u;
+    public f32x4 box = f32x4(0.0f);
+    public f32x4 invM = f32x4(0.0f);
+}
+static_assert(size_of<UiAnalyticClipRecord>() == 48u, "UiAnalyticClipRecord byte size mismatch");
+
+[align(16)]
+class UiDropShadowRecord{
+    public f32x4 box = f32x4(0.0f);
+    public f32 cornerRadius = 0.0f;
+    public f32 sigma = 0.0f;
+    public f32 isInset = 0.0f;
+    public f32 invSqrt2Sigma = 0.0f;
+}
+static_assert(size_of<UiDropShadowRecord>() == 32u, "UiDropShadowRecord byte size mismatch");
+
+[align(16)]
+class UiGradientRecord{
+    public u32 kind = 0u;
+    public u32 spread = 0u;
+    public u32 stopCount = 0u;
+    public u32 pad0 = 0u;
+    public f32x4 endpoints = f32x4(0.0f);
+    public f32x4 radiiAndInvLenSq = f32x4(0.0f);
+    public Array<f32x4, 4u> stopOffsets;
+    public Array<f32x4, 16u> stopColors;
+}
+static_assert(size_of<UiGradientRecord>() == 368u, "UiGradientRecord byte size mismatch");
+
+[align(16)]
+class UiBlurRecord{
+    public f32x2u texelStep = f32x2u(0.0f);
+    public f32 centerWeight = 0.0f;
+    public u32 pairCount = 0u;
+    public f32x4 uvClamp = f32x4(0.0f);
+    public Array<f32x4, 6u> tapPairs;
+}
+static_assert(size_of<UiBlurRecord>() == 128u, "UiBlurRecord byte size mismatch");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

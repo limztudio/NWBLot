@@ -9,6 +9,8 @@
 #include "generic.h"
 #include "name.h"
 
+#include <type_traits>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -37,6 +39,7 @@ struct ArenaMemoryStats{
 };
 
 struct ArenaMemoryOwnerRecord;
+struct ArenaMemoryShardTable;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -63,22 +66,22 @@ public:
 
     void addReservedBytes(const u64 bytes)noexcept{
         if(bytes != 0u && m_reservation == ArenaMemoryReservation::Separate)
-            m_reservedBytes.fetch_add(bytes, MemoryOrder::relaxed);
+            m_storage.reservedBytes.fetch_add(bytes, MemoryOrder::relaxed);
     }
 
     void removeReservedBytes(const u64 bytes)noexcept{
         if(bytes != 0u && m_reservation == ArenaMemoryReservation::Separate)
-            m_reservedBytes.fetch_sub(bytes, MemoryOrder::relaxed);
+            m_storage.reservedBytes.fetch_sub(bytes, MemoryOrder::relaxed);
     }
 
     void addReservedBytesSingleThread(const u64 bytes)noexcept{
         if(bytes != 0u && m_reservation == ArenaMemoryReservation::Separate)
-            m_reservedBytes.store(m_reservedBytes.load(MemoryOrder::relaxed) + bytes, MemoryOrder::relaxed);
+            m_storage.reservedBytes.store(m_storage.reservedBytes.load(MemoryOrder::relaxed) + bytes, MemoryOrder::relaxed);
     }
 
     void removeReservedBytesSingleThread(const u64 bytes)noexcept{
         if(bytes != 0u && m_reservation == ArenaMemoryReservation::Separate)
-            m_reservedBytes.store(m_reservedBytes.load(MemoryOrder::relaxed) - bytes, MemoryOrder::relaxed);
+            m_storage.reservedBytes.store(m_storage.reservedBytes.load(MemoryOrder::relaxed) - bytes, MemoryOrder::relaxed);
     }
 
     FOUNDATION_INLINE void recordAllocationSingleThread(const u64 bytes)noexcept{
@@ -135,20 +138,36 @@ private:
 
 
 private:
+    union ReservationStorage{
+        Atomic<u64> reservedBytes;
+        Atomic<ArenaMemoryShardTable*> shardTable;
+
+        constexpr ReservationStorage()noexcept
+            : reservedBytes{ 0u }
+        {}
+        explicit constexpr ReservationStorage(ArenaMemoryShardTable* const table)noexcept
+            : shardTable{ table }
+        {}
+        ~ReservationStorage()noexcept = default;
+    };
+    static_assert(std::is_trivially_destructible_v<Atomic<u64>> && std::is_trivially_destructible_v<Atomic<ArenaMemoryShardTable*>>);
+
+
+private:
     ArenaMemoryOwnerRecord* m_owner = nullptr;
     ArenaMemoryTracker* m_previous = nullptr;
     ArenaMemoryTracker* m_next = nullptr;
-    Atomic<u64> m_reservedBytes{ 0u };
+    ReservationStorage m_storage;
     Atomic<u64> m_usedBytes{ 0u };
     mutable Atomic<u64> m_peakUsedBytes{ 0u };
     Atomic<u64> m_allocationCount{ 0u };
     Atomic<u64> m_reallocationCount{ 0u };
     Atomic<u64> m_deallocationCount{ 0u };
+    Atomic<u64> m_ownerThreadTag{ 0u };
     ArenaMemoryReservation::Enum m_reservation = ArenaMemoryReservation::Separate;
     b8 m_attached = false;
-    Atomic<u32> m_ownerThreadSlot{ 0u };
 };
-static_assert(sizeof(ArenaMemoryTracker) == 80u);
+static_assert(sizeof(ArenaMemoryTracker) == 88u);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

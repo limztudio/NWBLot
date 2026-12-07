@@ -243,7 +243,7 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     frameTimingEndScheduling.allowPacketMerge = false;
     GpuTaskDesc frameTimingEndDesc;
     frameTimingEndDesc.setIdentity(Name(s_RenderNameRenderFrameTimingEnd)).setMarkerLabel("Frame Timing End").setScheduling(frameTimingEndScheduling).setDependency(frameTimingEndDependency);
-    const auto frameTimingEndTaskResult = this.m_graph.addPayloadTask(frameTimingEndDesc, FrameTimingEndGraphTask(frameTimingTransaction));
+    const auto frameTimingEndTaskResult = AddFrameTimingEndTask(this.m_graph, frameTimingEndDesc, frameTimingTransaction);
     if(!frameTimingEndTaskResult.has_value()){
         result.frameTimingEndTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred frame-timing endpoint graph task");

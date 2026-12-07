@@ -786,7 +786,7 @@ void VerifyPhysicsCook_Wave4RigAssetsFractureAndSubsystemParity(){
         ASSERT_TRUE(volRes.has_value());
         ASSERT_EQ(volRes.value().component.softBody.volumeConstraints.size(), cast<usize>(1u));
         EXPECT_NEAR(volRes.value().component.softBody.volumeConstraints[0u].restVolume, 0.75f, 1.0e-5f);
-        EXPECT_NEAR(volRes.value().component.softBody.volumeConstraints[0u].restCol0.w, 1.0f, 1.0e-5f);
+        EXPECT_TRUE(volRes.value().component.softBody.volumeConstraints[0u].hasRestFrame);
 
         MetascriptDocument clothOkDoc(testArena); MetascriptValue clothOkVal(testArena);
         const StringView clothOkScript =
@@ -1055,7 +1055,7 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
         Vector<SoftBodyComponentCookEntry> softBodies;
         softBodies.push_back(sbc);
 
-        const auto validateSceneRefs = lambda[in scenes, in rigidBodies, in colliders, in parents, in vehicles, in ragdolls](in Vector<EntityCookEntry> curEntities, in Vector<JointComponentCookEntry> curJoints, in Vector<ArticulationComponentCookEntry> curArticulations, in Vector<SoftBodyComponentCookEntry> curSoftBodies, in Vector<Name> cachedPaths, in b8 allowPartial) -> b8{
+        const auto validateSceneRefs = lambda[in scenes, in rigidBodies, in colliders, in parents, in vehicles, in ragdolls](in Vector<EntityCookEntry> curEntities, in Vector<JointComponentCookEntry> curJoints, in Vector<ArticulationComponentCookEntry> curArticulations, in Vector<SoftBodyComponentCookEntry> curSoftBodies) -> b8{
             return ValidateScenePhysicsEntityReferences(
                 Span<SceneCookEntry>(scenes),
                 Span<EntityCookEntry>(curEntities),
@@ -1066,22 +1066,19 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
                 Span<VehicleComponentCookEntry>(vehicles),
                 Span<RagdollComponentCookEntry>(ragdolls),
                 Span<ArticulationComponentCookEntry>(curArticulations),
-                Span<SoftBodyComponentCookEntry>(curSoftBodies),
-                Span<Name>(cachedPaths),
-                allowPartial
+                Span<SoftBodyComponentCookEntry>(curSoftBodies)
             );
         };
 
-        Vector<Name> emptyCachedPaths;
         const u32 errValid = logger.errorCount();
-        EXPECT_TRUE(validateSceneRefs(entities, joints, articulations, softBodies, emptyCachedPaths, false));
+        EXPECT_TRUE(validateSceneRefs(entities, joints, articulations, softBodies));
         EXPECT_EQ(logger.errorCount(), errValid);
 
         joints[0u].component.primaryJoint.referenceJointEntityNameB = Name("missing_joint");
         softBodies[0u].component.attachmentBodyEntityNames[0u] = Name("missing_sb_body");
         articulations[0u].component.rigidBodyConstraintEntityNames[0u] = Name("missing_rb_constraint");
         const u32 errBroken = logger.errorCount();
-        EXPECT_FALSE(validateSceneRefs(entities, joints, articulations, softBodies, emptyCachedPaths, false));
+        EXPECT_FALSE(validateSceneRefs(entities, joints, articulations, softBodies));
         EXPECT_GE(logger.errorCount(), errBroken + 3u);
 
         joints[0u].component.primaryJoint.referenceJointEntityNameB = Name("col_tag_trailer");
@@ -1090,24 +1087,14 @@ void VerifyPhysicsCook_Wave4DependenciesAndSceneEntityValidation(){
 
         entities.pop_back();
         const u32 errMissingStrict = logger.errorCount();
-        EXPECT_FALSE(validateSceneRefs(entities, joints, articulations, softBodies, emptyCachedPaths, false));
+        EXPECT_FALSE(validateSceneRefs(entities, joints, articulations, softBodies));
         EXPECT_GT(logger.errorCount(), errMissingStrict);
-
-        const u32 errMissingPartial = logger.errorCount();
-        EXPECT_TRUE(validateSceneRefs(entities, joints, articulations, softBodies, emptyCachedPaths, true));
-        EXPECT_EQ(logger.errorCount(), errMissingPartial);
 
         entities.push_back(entC);
         joints[0u].component.primaryJoint.bodyEntityNameA = Name("tag_on_cached_rb");
-        Vector<Name> cachedPaths;
-        cachedPaths.push_back(Name("project/comp/rb_b"));
-
-        const u32 errCachedPartial = logger.errorCount();
-        EXPECT_TRUE(validateSceneRefs(entities, joints, articulations, softBodies, cachedPaths, true));
-        EXPECT_EQ(logger.errorCount(), errCachedPartial);
 
         const u32 errCachedStrict = logger.errorCount();
-        EXPECT_FALSE(validateSceneRefs(entities, joints, articulations, softBodies, cachedPaths, false));
+        EXPECT_FALSE(validateSceneRefs(entities, joints, articulations, softBodies));
         EXPECT_GT(logger.errorCount(), errCachedStrict);
     }
 }

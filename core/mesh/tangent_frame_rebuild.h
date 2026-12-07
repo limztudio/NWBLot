@@ -125,7 +125,7 @@ struct TangentFrameAccumulator{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-template<typename ScratchArenaT>
+template<::ArenaLike ScratchArenaT>
 [[nodiscard]] inline Expected<TangentFrameRebuildResult> RebuildTangentFrames(
     ScratchArenaT& scratchArena,
     const Span<const u32> indices,

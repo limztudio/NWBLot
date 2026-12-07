@@ -1,0 +1,186 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "runtime.adhd"
+#include "culling.adhd"
+#include "emulation_output.adhd"
+#include "meshlet.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#if NWB_MESH_SHADER_EMULATION_COMPUTE
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbMeshEntrypointCompute<TBuilder : INwbMeshVertexBuilder>(
+    in TBuilder builder,
+    in u32x3u groupThreadID,
+    in u32x3u groupID,
+#if NWB_MESH_EMULATION_INDEXED_OUTPUT
+    in NwbMeshIndexedPushConstants push
+#else
+    in NwbMeshDrawPushConstants push
+#endif
+){
+#if NWB_MESH_EMULATION_INDEXED_OUTPUT
+    const NwbMeshDrawPushConstants drawPush = push.draw;
+#else
+    const NwbMeshDrawPushConstants drawPush = push;
+#endif
+    const u32 meshletIndex = groupID.x;
+    if(meshletIndex >= NwbMeshletCount(drawPush))
+        return;
+
+#if NWB_MESH_EMULATION_INDEXED_OUTPUT
+    if(meshletIndex == 0u && groupThreadID.x == 0u)
+        NwbMeshInitializeCulledVertex(push);
+#endif
+
+    NwbMeshLoadGeometryHeapSlots(drawPush, groupThreadID.x);
+    const MeshletDesc meshlet = NwbHeapMeshletDescs(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletDesc))[meshletIndex];
+    const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
+    const NwbMeshInstanceData instance = NwbMeshLoadPushConstantInstance(drawPush);
+    const NwbMeshletCullContext cullContext = NwbMeshBuildMeshletCullContext(meshletIndex, instance);
+    const b8 meshletCulled = NwbMeshletCulled(drawPush, cullContext, instance);
+    const u32 primitiveCount = MeshletPrimitiveCount(meshlet);
+    if(meshletCulled){
+        for(u32 localPrimitiveIndex = groupThreadID.x; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_MeshShaderGroupSizeX)
+            NwbMeshStoreCulledEmulationPrimitive(push, NwbMeshletPrimitiveBase(meshlet, localPrimitiveIndex));
+        return;
+    }
+
+#if NWB_CSG_ENABLED
+    const u32 csgMeshletClass = NwbMeshCsgClassifyMeshlet(drawPush, cullContext, instance);
+    if(NwbMeshCsgFullyRemovedCullEnabled(drawPush) && csgMeshletClass == s_ShaderCsgMeshletClassFullyRemoved){
+        for(u32 localPrimitiveIndex = groupThreadID.x; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_MeshShaderGroupSizeX)
+            NwbMeshStoreCulledEmulationPrimitive(push, NwbMeshletPrimitiveBase(meshlet, localPrimitiveIndex));
+        return;
+    }
+    NwbMeshSetMeshletRasterFlags(NwbMeshCsgRasterFlags(csgMeshletClass), groupThreadID.x);
+#else
+    NwbMeshSetMeshletRasterFlags(0u, groupThreadID.x);
+#endif
+
+    NwbMeshBuildMeshletPositions(NwbMeshFrameViewHeapSlot(drawPush), meshlet, decodeInfo, instance, groupThreadID.x);
+
+    const u32 localVertexCount = Min(MeshletVertexCount(meshlet), s_MeshMaxMeshletVertices);
+#if NWB_MESH_EMULATION_INDEXED_OUTPUT
+    GpuBuffer<NwbMeshGeneratedVertex> generatedOutputVertices = NwbMeshGeneratedVertices(drawPush);
+#endif
+    for(u32 localVertexIndex = groupThreadID.x; localVertexIndex < localVertexCount; localVertexIndex += s_MeshShaderGroupSizeX){
+        const NwbMeshGeneratedVertex generatedVertex = NwbMeshBuildMeshletVertex<TBuilder>(builder, meshletIndex, meshlet, decodeInfo, localVertexIndex, instance);
+#if NWB_MESH_EMULATION_INDEXED_OUTPUT
+        const u32 outputVertexIndex = s_ShaderMeshEmulationFirstVertexIndex + meshlet.localVertexOffset + localVertexIndex;
+        generatedOutputVertices[outputVertexIndex] = generatedVertex;
+        g_NwbMeshletStagedClipPositions[localVertexIndex] = generatedVertex.position;
+#else
+        g_NwbMeshletStagedVertices[localVertexIndex] = generatedVertex;
+#endif
+    }
+    GroupMemoryBarrierWithGroupSync();
+
+#if !NWB_MESH_EMULATION_INDEXED_OUTPUT
+    GpuBuffer<NwbMeshGeneratedVertex> generatedOutputVertices = NwbMeshGeneratedVertices(drawPush);
+#endif
+    for(u32 localPrimitiveIndex = groupThreadID.x; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_MeshShaderGroupSizeX){
+        const u32 primitiveBase = NwbMeshletPrimitiveBase(meshlet, localPrimitiveIndex);
+        const u32x3u localVertexIndices = NwbMeshLoadMeshletPrimitive(primitiveBase);
+#if NWB_MESH_EMULATION_INDEXED_OUTPUT
+        const VectorSingle a = VectorSingle(g_NwbMeshletStagedClipPositions[localVertexIndices.x]);
+        const VectorSingle b = VectorSingle(g_NwbMeshletStagedClipPositions[localVertexIndices.y]);
+        const VectorSingle c = VectorSingle(g_NwbMeshletStagedClipPositions[localVertexIndices.z]);
+        const b8 triangleCulled = NwbMeshAllOutsideClipPlane(a, b, c) || NwbMeshAllOutsideScissor(drawPush, a, b, c);
+        const u32 baseVertex = s_ShaderMeshEmulationFirstVertexIndex + meshlet.localVertexOffset;
+        u32x3u outputIndices = u32x3u(localVertexIndices.x + baseVertex, localVertexIndices.y + baseVertex, localVertexIndices.z + baseVertex);
+        if(triangleCulled)
+            outputIndices = u32x3u(s_ShaderMeshEmulationSentinelVertexIndex);
+        NwbMeshStoreGeneratedIndices(push, primitiveBase, outputIndices);
+#else
+        Array<NwbMeshGeneratedVertex, s_MeshletTriangleIndexCount> generatedVertices;
+        for(u32 corner = 0u; corner < s_MeshletTriangleIndexCount; ++corner)
+            generatedVertices[corner] = g_NwbMeshletStagedVertices[localVertexIndices[corner]];
+
+        if(NwbMeshTriangleCulled(drawPush, generatedVertices)){
+            NwbMeshStoreCulledEmulationPrimitive(push, primitiveBase);
+            continue;
+        }
+
+        for(u32 corner = 0u; corner < s_MeshletTriangleIndexCount; ++corner)
+            generatedOutputVertices[primitiveBase + corner] = generatedVertices[corner];
+#endif
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#else
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbMeshEntrypointMesh<TBuilder : INwbMeshVertexBuilder>(
+    in TBuilder builder,
+    in u32x3u groupThreadID,
+    in u32x3u groupID,
+    out OutputVertices<NwbMeshRasterVertex, s_MeshMaxMeshletVertices> vertices,
+    out OutputIndices<u32x3u, s_MeshMaxMeshletTriangles> triangles,
+    in NwbMeshDrawPushConstants push
+){
+    const u32 meshletIndex = groupID.x;
+    if(meshletIndex >= NwbMeshletCount(push)){
+        SetMeshOutputCounts(0u, 0u);
+        return;
+    }
+
+    const u32 groupThreadIndex = groupThreadID.x;
+    NwbMeshLoadGeometryHeapSlots(push, groupThreadIndex);
+    const MeshletDesc meshlet = NwbHeapMeshletDescs(NwbMeshGeometryHeapSlot(s_ShaderMeshBindingMeshletDesc))[meshletIndex];
+    const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
+    const NwbMeshInstanceData instance = NwbMeshLoadPushConstantInstance(push);
+    const NwbMeshletCullContext cullContext = NwbMeshBuildMeshletCullContext(meshletIndex, instance);
+    if(NwbMeshletCulled(push, cullContext, instance)){
+        SetMeshOutputCounts(0u, 0u);
+        return;
+    }
+
+#if NWB_CSG_ENABLED
+    const u32 csgMeshletClass = NwbMeshCsgClassifyMeshlet(push, cullContext, instance);
+    if(NwbMeshCsgFullyRemovedCullEnabled(push) && csgMeshletClass == s_ShaderCsgMeshletClassFullyRemoved){
+        SetMeshOutputCounts(0u, 0u);
+        return;
+    }
+    NwbMeshSetMeshletRasterFlags(NwbMeshCsgRasterFlags(csgMeshletClass), groupThreadIndex);
+#else
+    NwbMeshSetMeshletRasterFlags(0u, groupThreadIndex);
+#endif
+
+    const u32 vertexCount = Min(MeshletVertexCount(meshlet), s_MeshMaxMeshletVertices);
+    const u32 primitiveCount = Min(MeshletPrimitiveCount(meshlet), s_MeshMaxMeshletTriangles);
+    NwbMeshBuildMeshletPositions(NwbMeshFrameViewHeapSlot(push), meshlet, decodeInfo, instance, groupThreadIndex);
+
+    SetMeshOutputCounts(vertexCount, primitiveCount);
+
+    for(u32 localVertexIndex = groupThreadIndex; localVertexIndex < vertexCount; localVertexIndex += s_MeshShaderGroupSizeX)
+        vertices[localVertexIndex] = NwbMeshBuildRasterVertex(NwbMeshBuildMeshletVertex<TBuilder>(builder, meshletIndex, meshlet, decodeInfo, localVertexIndex, instance));
+
+    for(u32 localPrimitiveIndex = groupThreadIndex; localPrimitiveIndex < primitiveCount; localPrimitiveIndex += s_MeshShaderGroupSizeX)
+        triangles[localPrimitiveIndex] = NwbMeshLoadMeshletPrimitive(NwbMeshletPrimitiveBase(meshlet, localPrimitiveIndex));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

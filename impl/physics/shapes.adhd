@@ -57,8 +57,11 @@ class HullShape{
     public Vector<Plane3D> facePlanes;
     public Vector<HullFaceTopology> faceTopologies;
     public Vector<HalfEdge> halfEdges;
+    [transient]
     public f32 cachedBuoyancyVolume = -1.0f;
+    [transient]
     public f32 cachedCoreVolume = -1.0f;
+    [transient]
     public b8 cachedFlipWinding = false;
 
     public VectorSingle centroid()const{
@@ -2284,6 +2287,8 @@ class ChainShape{
     public SurfaceMaterial material;
     public f32 radius = 0.0f;
     public b8 isLoop = false;
+    public b8 hasGhostStart = false;
+    public b8 hasGhostEnd = false;
 
     public usize segmentCount()const{
         if(this.vertices.size() < 2u)
@@ -2680,7 +2685,7 @@ void ComputeChainSegmentGhostVertices(
         outPrev = VectorSingle(chain.vertices[segIdx - 1u], 0.0f);
         outHasPrev = true;
     }
-    else if(chain.ghostStart.w != 0.0f){
+    else if(chain.hasGhostStart){
         outPrev = VectorSingle(chain.ghostStart, 0.0f);
         outHasPrev = true;
     }
@@ -2691,7 +2696,7 @@ void ComputeChainSegmentGhostVertices(
         outNext = VectorSingle(chain.vertices[segIdx + 2u], 0.0f);
         outHasNext = true;
     }
-    else if(chain.ghostEnd.w != 0.0f){
+    else if(chain.hasGhostEnd){
         outNext = VectorSingle(chain.ghostEnd, 0.0f);
         outHasNext = true;
     }
@@ -2707,7 +2712,9 @@ Expected<ChainShape> MakeChainShape(
     in SurfaceMaterial defaultMaterial,
     in Span<SurfaceMaterial> materials,
     in Span<u16> segmentMaterialIndices,
+    in b8 hasGhostStart,
     in VectorSingle ghostStart,
+    in b8 hasGhostEnd,
     in VectorSingle ghostEnd
 ){
     if(!IsFinite(VectorSingle(radius)) || radius < 0.0f)
@@ -2728,10 +2735,14 @@ Expected<ChainShape> MakeChainShape(
     chain.radius = radius;
     chain.isLoop = isLoop;
     chain.material = defaultMaterial;
-    if(ghostStart.w != 0.0f && IsValidPositionVec3(ghostStart))
-        chain.ghostStart = f32x4(ghostStart, 1.0f);
-    if(ghostEnd.w != 0.0f && IsValidPositionVec3(ghostEnd))
-        chain.ghostEnd = f32x4(ghostEnd, 1.0f);
+    if(hasGhostStart && IsValidPositionVec3(ghostStart)){
+        chain.ghostStart = f32x4(ghostStart, 0.0f);
+        chain.hasGhostStart = true;
+    }
+    if(hasGhostEnd && IsValidPositionVec3(ghostEnd)){
+        chain.ghostEnd = f32x4(ghostEnd, 0.0f);
+        chain.hasGhostEnd = true;
+    }
 
     const usize segCnt = chain.segmentCount();
     Vector<Aabb3D> segBoxes;

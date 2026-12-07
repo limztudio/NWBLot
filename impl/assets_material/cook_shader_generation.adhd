@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_material/bind_source_emitter.adhd>
 #include <impl/assets_material/cook_entry.adhd>
 #include <impl/assets_material/shadow_surface_source_builder.adhd>
 #include <impl/assets_material/material_shadow_dispatch.adhd>
@@ -10,28 +9,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-Expected<String> BuildMaterialBindIncludeVirtualPath(in StringView virtualPath, in StringView source){
-    if(!ValidateMaterialBindIncludePath(virtualPath, source))
-        return MakeUnexpected(Failure());
-
-    String includePath(virtualPath);
-    includePath += s_MaterialBindSourceExtensionText;
-    return includePath;
-}
-
-Expected<String> BuildMaterialBindIncludeSourceFromData(
-    in StringView source,
-    in StringView virtualPath,
-    in Span<MaterialBindStruct> structs,
-    in Span<MaterialBindInstance> instances
-){
-    String outSource;
-    MaterialBindSourceEmitter emitter;
-    if(!emitter.buildMaterialBindIncludeSourceFromData(source, virtualPath, structs, instances, outSource))
-        return MakeUnexpected(Failure());
-    return outSource;
-}
 
 b8 WriteDeferredBxdfDispatchIncludeFile(in Path includeRoot, in Span<StringView> sourceById){
     return WriteGeneratedIncludeFile(
@@ -44,33 +21,6 @@ b8 WriteDeferredBxdfDispatchIncludeFile(in Path includeRoot, in Span<StringView>
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-Expected<String> BuildMaterialBindIncludeSource(in MaterialBindEntry entry){
-    return BuildMaterialBindIncludeSourceFromData(entry.source, entry.virtualPath, entry.structs, entry.instances);
-}
-
-Expected<Path> EmitMaterialBindIncludes(in Path cache, in StringView configuration, in Span<MaterialBindEntry> entries){
-    const Path root = cache / configuration / s_MaterialBindGeneratedIncludeCacheDirectoryText;
-    if(!PrepareGeneratedIncludeRoot(root, s_MaterialBindIncludeGenerationLabel))
-        return MakeUnexpected(Failure());
-    HashSet<String> seen;
-    seen.reserve(entries.size());
-    for(in MaterialBindEntry entry : entries){
-        const Expected<String> includePath = BuildMaterialBindIncludeVirtualPath(entry.virtualPath, entry.source);
-        if(!includePath.has_value())
-            return MakeUnexpected(Failure());
-        if(!seen.insert(includePath.value()).second){
-            error("Material bind include generation: duplicate material bind include path '{}'", includePath.value());
-            return MakeUnexpected(Failure());
-        }
-        const Expected<String> source = BuildMaterialBindIncludeSource(entry);
-        if(!source.has_value())
-            return MakeUnexpected(Failure());
-        if(!WriteGeneratedIncludeFile(root / includePath.value(), source.value(), s_MaterialBindIncludeGenerationLabel))
-            return MakeUnexpected(Failure());
-    }
-    return root;
-}
 
 b8 AssignMaterialShadingModelIds(mut Span<MaterialCookEntry> entries){
     Vector<StringView> sources;
@@ -109,8 +59,8 @@ b8 AssignMaterialShadingModelIds(mut Span<MaterialCookEntry> entries){
     return true;
 }
 
-Expected<Path> EmitDeferredBxdfDispatchModule(in Path cache, in StringView configuration, in Span<MaterialCookEntry> entries){
-    const Path root = cache / configuration / s_DeferredBxdfIncludeSubDir;
+Expected<Path> EmitDeferredBxdfDispatchModule(in Path cache, in Span<MaterialCookEntry> entries){
+    const Path root = cache / s_DeferredBxdfIncludeSubDir;
     if(!PrepareGeneratedIncludeRoot(root, s_DeferredBxdfDispatchGenerationLabel))
         return MakeUnexpected(Failure());
     usize slots = 0u;
@@ -132,8 +82,8 @@ Expected<Path> EmitDeferredBxdfDispatchModule(in Path cache, in StringView confi
     return root;
 }
 
-Expected<Path> EmitShadowSurfaceDispatch(in Path cache, in StringView configuration, in Span<MaterialBindEntry> binds, in Span<MaterialCookEntry> entries){
-    const Path root = cache / configuration / s_ShadowSurfaceIncludeSubDir;
+Expected<Path> EmitShadowSurfaceDispatch(in Path cache, in Span<MaterialInterfaceEntry> interfaces, in Span<MaterialCookEntry> entries){
+    const Path root = cache / s_ShadowSurfaceIncludeSubDir;
     if(!PrepareGeneratedIncludeRoot(root, s_ShadowSurfaceDispatchGenerationLabel))
         return MakeUnexpected(Failure());
     usize slots = 0u;
@@ -142,61 +92,39 @@ Expected<Path> EmitShadowSurfaceDispatch(in Path cache, in StringView configurat
             slots = Max(slots, ResolveDispatchSlotTableCapacity(true, entry.surfaceDispatchId));
     }
     Vector<StringView> surfaces;
-    Vector<StringView> interfaces;
+    Vector<StringView> interfaceNames;
     surfaces.resize(slots);
-    interfaces.resize(slots);
+    interfaceNames.resize(slots);
     for(in MaterialCookEntry entry : entries){
         if(entry.surfaceSource.empty())
             continue;
         const u32 id = entry.surfaceDispatchId;
-        if(!ValidateUniqueShadowSurfaceDispatchSlot(id, surfaces[id], entry.surfaceSource, interfaces[id], entry.materialInterface))
+        if(!ValidateUniqueShadowSurfaceDispatchSlot(id, surfaces[id], entry.surfaceSource, interfaceNames[id], entry.materialInterface))
             return MakeUnexpected(Failure());
         surfaces[id] = entry.surfaceSource;
-        interfaces[id] = entry.materialInterface;
+        interfaceNames[id] = entry.materialInterface;
     }
-    const Expected<MaterialBindInterfaceLookup> bindLookup = BuildMaterialBindInterfaceLookup(binds);
-    if(!bindLookup.has_value())
+    const Expected<MaterialInterfaceLookup> lookup = BuildMaterialInterfaceLookup(interfaces);
+    if(!lookup.has_value())
         return MakeUnexpected(Failure());
-    Vector<usize> bindById;
-    Vector<u32> namespaceById;
-    bindById.resize(slots);
-    namespaceById.resize(slots);
-    HashMap<Name, u32> namespaces;
-    namespaces.reserve(binds.size());
-    for(usize id = 0u; id < slots; ++id){
-        if(surfaces[id].empty())
-            continue;
-        const Expected<Name> name = ReadMaterialCookName(interfaces[id]);
-        if(!name.has_value() || !bindLookup.value().contains(name.value())){
-            error("Shadow surface dispatch: model id {} references unknown material interface '{}'", id, interfaces[id]);
-            return MakeUnexpected(Failure());
-        }
-        bindById[id] = bindLookup.value().at(name.value());
-        if(namespaces.contains(name.value()))
-            namespaceById[id] = namespaces.at(name.value());
-        else{
-            namespaceById[id] = cast<u32>(id);
-            if(!namespaces.emplace(name.value(), cast<u32>(id)).second){
-                assert(false);
-                return MakeUnexpected(Failure());
-            }
-        }
-    }
+
     ShadowSurfaceSourceBuilder builder;
     String source(s_ShadowSurfaceDispatchHeader);
-    HashSet<String> symbols;
-    Vector<String> aliases;
+    HashSet<Name> includedInterfaces;
+    includedInterfaces.reserve(interfaces.size());
     for(usize id = 0u; id < slots; ++id){
         if(surfaces[id].empty())
             continue;
-        const String bindNamespace = builder.buildBindNamespace(namespaceById[id]);
-        in MaterialBindEntry bind = binds[bindById[id]];
-        if(!builder.appendBindAliases(bind.virtualPath, bind.structs, bind.instances, bindNamespace, aliases, symbols, source))
+        const Expected<Name> name = ReadMaterialCookName(interfaceNames[id]);
+        if(!name.has_value() || !lookup.value().contains(name.value())){
+            error("Shadow surface dispatch: model id {} references unknown material interface '{}'", id, interfaceNames[id]);
             return MakeUnexpected(Failure());
-        if(namespaceById[id] == cast<u32>(id))
-            builder.appendInterfaceInclude(interfaces[id], source);
+        }
+        if(includedInterfaces.insert(name.value()).second){
+            const usize interfaceIndex = lookup.value().at(name.value());
+            builder.appendInterfaceInclude(interfaces[interfaceIndex].source, source);
+        }
         builder.appendHookInclude(cast<u32>(id), surfaces[id], source);
-        builder.appendBindAliasUndefines(aliases, source);
     }
     builder.appendDispatchFunction(surfaces, source);
     if(!WriteGeneratedIncludeFile(root / s_ShadowSurfaceModuleSubPath, source, s_ShadowSurfaceDispatchGenerationLabel))
@@ -206,4 +134,3 @@ Expected<Path> EmitShadowSurfaceDispatch(in Path cache, in StringView configurat
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

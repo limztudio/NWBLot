@@ -52,7 +52,6 @@ inline constexpr ResourceStates::Mask s_ValidBufferResourceStates = static_cast<
         lhs.debugName == rhs.debugName
         && lhs.byteSize == rhs.byteSize
         && lhs.structStride == rhs.structStride
-        && lhs.maxVersions == rhs.maxVersions
         && lhs.initialState == rhs.initialState
         && lhs.format == rhs.format
         && lhs.queueSharing == rhs.queueSharing
@@ -66,7 +65,6 @@ inline constexpr ResourceStates::Mask s_ValidBufferResourceStates = static_cast<
         && lhs.isAccelStructBuildInput == rhs.isAccelStructBuildInput
         && lhs.isAccelStructStorage == rhs.isAccelStructStorage
         && lhs.isShaderBindingTable == rhs.isShaderBindingTable
-        && lhs.isVolatile == rhs.isVolatile
         && lhs.isVirtual == rhs.isVirtual
         && lhs.keepInitialState == rhs.keepInitialState
         && lhs.cpuAccess == rhs.cpuAccess

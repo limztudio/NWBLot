@@ -29,8 +29,10 @@ b8 DeclParser::parseCallableOwnerOrTemplateHeader(const b8 failOnInvalidTemplate
         for(const TypeArg& arg : ownerTypeArgs){
             if(arg.type && arg.type->refMode == ParamPassingMode::None && arg.type->templateArgs.empty() && !arg.type->isFuncType)
                 outOwnerTemplateParams.push_back(arg.type->name);
+            else if(arg.constantExpr && arg.constantExpr->kind == ExprKind::Identifier)
+                outOwnerTemplateParams.push_back(arg.constantExpr->text);
             else
-                outOwnerTemplateParams.push_back(arg.constantText);
+                outOwnerTemplateParams.push_back({});
         }
         return true;
     }
@@ -213,7 +215,7 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
         }
         if(!matchedAttr && ShaderMetadataExtractor::IsShaderCookAttributeName(attr.name)){
             MString cookErr(m_cursor.arena());
-            if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, shaderCookAttrs, m_cursor.arena(), cookErr, matchedAttr)){
+            if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, shaderCookAttrs, m_cursor.arena(), cookErr, matchedAttr, m_reservedShaderDefines)){
                 m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
                 return false;
             }
@@ -240,6 +242,18 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
                 return false;
             }
             decl.shaderStage = attr.arguments[0].text;
+            matchedAttr = true;
+        }
+        if(attr.name == KeywordSemantics::s_MaterialLoader){
+            if(!allowShaderAttributes || decl.isExtern || !attr.arguments.empty() || decl.isMaterialLoader){
+                m_cursor.error(attr.line, attr.column, "'[material_loader]' takes no arguments and may appear once on an authored free function");
+                return false;
+            }
+            if(decl.isGpuKernel || !decl.shaderStage.empty()){
+                m_cursor.error(attr.line, attr.column, "'[material_loader]' cannot be combined with '[shader(...)]' or '[gpu_kernel]'");
+                return false;
+            }
+            decl.isMaterialLoader = true;
             matchedAttr = true;
         }
         if(attr.name == KeywordSemantics::s_GpuKernel){

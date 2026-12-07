@@ -1,0 +1,43 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "resolve_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/refraction/finalize_tiles_cs")]
+class RefractionFinalizeTilesPipeline{
+    [numthreads(1, 1, 1)]
+    public void compute(mut GpuBuffer<u32> tileArguments, in u32 width, in u32 height){
+        const u32 tilesX = (width + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
+        const u32 tilesY = (height + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
+        const u32 count = tileArguments[s_ShaderRefractionTileCounterWordIndex];
+        const b8 dense = count == tilesX * tilesY && tilesX <= s_ShaderRefractionMaxGroupCountX;
+        const u32 compactY = Max(1u, (count + s_ShaderRefractionMaxGroupCountX - 1u) / s_ShaderRefractionMaxGroupCountX);
+        u32 compactX = Min(count, s_ShaderRefractionMaxGroupCountX);
+        u32 compactArgY = compactY;
+        u32 denseX = 0u;
+        u32 denseY = 1u;
+        if(dense){
+            compactX = 0u;
+            compactArgY = 1u;
+            denseX = tilesX;
+            denseY = tilesY;
+        }
+        tileArguments[0u] = compactX;
+        tileArguments[1u] = compactArgY;
+        tileArguments[2u] = 1u;
+        tileArguments[3u] = count;
+        tileArguments[s_ShaderRefractionDenseArgumentWordOffset + 0u] = denseX;
+        tileArguments[s_ShaderRefractionDenseArgumentWordOffset + 1u] = denseY;
+        tileArguments[s_ShaderRefractionDenseArgumentWordOffset + 2u] = 1u;
+        tileArguments[s_ShaderRefractionDenseArgumentWordOffset + 3u] = 0u;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

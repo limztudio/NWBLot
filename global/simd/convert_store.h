@@ -64,6 +64,32 @@ FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreFloat(SIMDVectorSingle src, Flo
 #endif
 }
 
+FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreHalf(SIMDVectorSingle src, Half2& dst)noexcept{
+    dst = Half2::FromFloatVec(src);
+}
+
+FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreHalf(SIMDVectorSingle src, Half3& dst)noexcept{
+    dst = Half3::FromFloatVec(src);
+}
+
+FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreHalf(SIMDVectorSingle src, Half4& dst)noexcept{
+    dst = Half4::FromFloatVec(src);
+}
+
+FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreHalf(SIMDVectorSingle src, Half2U& dst)noexcept{
+    const Half4 h = Half4::FromFloatVec(src);
+    dst.x = h.x;
+    dst.y = h.y;
+}
+
+FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreHalf(SIMDVectorSingle src, Half4U& dst)noexcept{
+    const Half4 h = Half4::FromFloatVec(src);
+    dst.x = h.x;
+    dst.y = h.y;
+    dst.z = h.z;
+    dst.w = h.w;
+}
+
 FOUNDATION_INLINE void FOUNDATION_SIMD_CALL StoreFloat(SIMDMatrix src, Float34& dst)noexcept{
 #if defined(FOUNDATION_HAS_SCALAR)
     SIMDConvertDetail::StoreFloat34Scalar(src, dst);

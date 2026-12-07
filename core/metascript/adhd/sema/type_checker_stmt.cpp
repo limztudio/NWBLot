@@ -38,12 +38,12 @@ struct GpuForCaptureInfo{
 };
 
 struct GpuForCapturedMethodInfo{
-    const MethodDecl* method = nullptr;
+    MethodDecl* method = nullptr;
     MStringView rewrittenName;
 };
 
 [[nodiscard]] TypeRef* CloneTypeRefAst(MetaArena& arena, const TypeRef* const src){
-    return src ? CloneTypeRefWithMode(arena, *src, src->refMode) : nullptr;
+    return CloneTypeRef(arena, src);
 }
 
 [[nodiscard]] Stmt* CloneStmtAst(MetaArena& arena, const Stmt& src);
@@ -345,7 +345,7 @@ public:
                             argTypeNames,
                             argIsMut
                         );
-                        const MethodDecl* candidate = m_symbols.findClassMethod(
+                        MethodDecl* candidate = m_symbols.findClassMethod(
                             *m_ownerClass,
                             expr.lhs->text,
                             &argCount,
@@ -428,7 +428,7 @@ private:
         m_captures.push_back(GpuForCaptureInfo{ outer, nullptr, name, mutated });
     }
 
-    void recordCapturedMethod(const MethodDecl* const candidate){
+    void recordCapturedMethod(MethodDecl* const candidate){
         if(!candidate)
             return;
         for(const GpuForCapturedMethodInfo& existing : m_capturedMethods){
@@ -481,7 +481,7 @@ private:
     Span<const ScopedVarInfo> m_outerScope;
     MVector<GpuForCaptureInfo>& m_captures;
     MVector<GpuForCapturedMethodInfo>& m_capturedMethods;
-    MVector<const MethodDecl*> m_visitingMethods;
+    MVector<MethodDecl*> m_visitingMethods;
     MVector<MStringView> m_localNames;
 };
 
@@ -902,7 +902,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         const usize saved = scope.size();
         ScopedVarInfo loopVar;
         loopVar.name = stmt.name;
-        loopVar.type = elemTypeRef ? const_cast<TypeRef*>(elemTypeRef) : stmt.varType;
+        loopVar.type = elemTypeRef ? elemTypeRef : stmt.varType;
         loopVar.inferredTypeName = resolvedElemName;
         loopVar.mode = stmt.rangeMode;
         loopVar.isConst = (stmt.rangeMode == ParamPassingMode::In);
@@ -1050,7 +1050,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             if(idxTypeRef->isAuto){
                 const TypeRef* deduced = inferExprTypeRef(ownerClass, &method, *initStmt->expr, scope);
                 if(deduced){
-                    idxTypeRef = const_cast<TypeRef*>(deduced);
+                    idxTypeRef = CloneTypeRef(m_arena, deduced);
                 }
                 else{
                     idxTypeRef = AllocateAstNode<TypeRef>(m_arena);
@@ -1229,7 +1229,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             if(!cap.outerVar && !cap.ownerField)
                 continue;
 
-            TypeRef* rawCapType = nullptr;
+            const TypeRef* rawCapType = nullptr;
             MStringView capBase;
             b8 outerReadOnly = false;
             if(cap.outerVar){
@@ -1251,9 +1251,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
 
             if(!rawCapType && !capBase.empty()){
-                rawCapType = AllocateAstNode<TypeRef>(m_arena);
-                rawCapType->name = capBase;
-                rawCapType->span = stmt.span;
+                TypeRef* synthRawCapType = AllocateAstNode<TypeRef>(m_arena);
+                synthRawCapType->name = capBase;
+                synthRawCapType->span = stmt.span;
+                rawCapType = synthRawCapType;
             }
             if(!rawCapType){
                 reportError(errors, stmt.span, "cannot deduce captured variable type in 'gpu_for'");
@@ -1271,10 +1272,12 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             const b8 isOwnedDualTex3D = BuiltinTypeSemantics::IsGpuOwnedDualTexture3DTypeName(effCapBase);
             const b8 isOwnedDualTex2DArray = BuiltinTypeSemantics::IsGpuOwnedDualTexture2DArrayTypeName(effCapBase);
             const b8 isOwnedDualTex = isOwnedDualTex2D || isOwnedDualTex3D || isOwnedDualTex2DArray;
+            const b8 hasGpuHandleCapture = capUnwrapped && GpuPartitionAnalyzer::ContainsGpuHandleField(*capUnwrapped, m_symbols, false);
             const b8 isAutoStageHostSpan = !cap.mutated
+                && !hasGpuHandleCapture
                 && (effCapBase == "Span" || effCapBase == "Vector" || effCapBase == "Array" || effCapBase == "FixedVector");
 
-            TypeRef* kernelParamType = rawCapType;
+            TypeRef* kernelParamType = nullptr;
             MStringView kernelParamBase = effCapBase;
             u8 adaptKind = GpuForArgAdaptKind::None;
             if(isDualSpan || isOwnedDualSpan){
@@ -1338,10 +1341,15 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 kernelParamBase = "GpuSpan";
                 adaptKind = GpuForArgAdaptKind::AutoStageSpan;
             }
+            else{
+                kernelParamType = CloneTypeRef(m_arena, rawCapType);
+            }
 
             ParamPassingMode::Enum capMode = ParamPassingMode::In;
             const GpuHandleKind::Enum capHandleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(kernelParamBase);
-            if(BuiltinTypeSemantics::IsGpuWritableHandleKind(capHandleKind)){
+            const b8 hasWritableHandle = BuiltinTypeSemantics::IsGpuWritableHandleKind(capHandleKind)
+                || (capHandleKind == GpuHandleKind::None && kernelParamType && GpuPartitionAnalyzer::ContainsGpuHandleField(*kernelParamType, m_symbols, true));
+            if(hasWritableHandle){
                 if(cap.mutated){
                     if(outerReadOnly){
                         reportError(errors, stmt.span, "cannot mutate read-only GPU buffer or texture inside 'gpu_for'");
@@ -1419,10 +1427,10 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             };
 
             for(usize mi = 0u; mi < capturedMethods.size(); ++mi){
-                const MethodDecl* const cm = capturedMethods[mi].method;
+                MethodDecl* const cm = capturedMethods[mi].method;
                 if(!cm)
                     continue;
-                const_cast<MethodDecl*>(cm)->isCapturedByGpuFor = true;
+                cm->isCapturedByGpuFor = true;
                 MString helperName("__adhd_gf_m_", m_arena);
                 appendDec(helperName, gpuForId);
                 helperName.push_back('_');

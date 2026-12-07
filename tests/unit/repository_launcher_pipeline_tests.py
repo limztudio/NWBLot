@@ -180,6 +180,24 @@ class LauncherExecutableMetadataTests(LauncherTestCase):
         self.write_target_metadata(launcher.FILE_API_TARGET_EXECUTABLE, [Path(LIT_ACTUAL_EXECUTABLE)])
         self.assertEqual(self.actual, BuildController.resolve_executable_path(self.settings, LIT_TESTBED, None, None, False))
 
+    def test_tool_targets_resolve_from_fin_unless_config_is_tooldbg(self):
+        for config, expected_dir in ((LIT_DBG, "fin"), (LIT_OPT, "fin"), ("fin", "fin"), ("tooldbg", "tooldbg")):
+            for target, exe_name in ((LIT_NWB_ASSET_BUILDER, LIT_ASSET_BUILDER_EXE), ("nwb_fbx_to_nwb", "fbx_to_nwb.exe")):
+                with self.subTest(config=config, target=target):
+                    settings = LaunchSettings(
+                        root=self.root,
+                        platform_name=LIT_WINDOWS,
+                        arch=LIT_ARM64,
+                        domain=LIT_FULL,
+                        config=config,
+                        configure_preset=LIT_WINDOWS_CLANG_ARM64,
+                        build_dir=self.settings.build_dir,
+                        cmake=(LIT_CMAKE_EXECUTABLE,),
+                    )
+                    resolved = BuildController.resolve_executable_path(settings, target, None, None, True)
+                    expected = self.root / LIT_EXEC_OUTPUT_ROOT / LIT_WINDOWS / LIT_ARM64 / LIT_FULL / expected_dir / exe_name
+                    self.assertEqual(expected, resolved)
+
 
 class PipelineLauncherTests(LauncherTestCase):
     def setUp(self):

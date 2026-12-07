@@ -172,8 +172,8 @@ public:
 
     void bindCompute(CommandList& commandList, const ComputePipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
 
-    void bindGraphics(CommandList& commandList, const GraphicsPipeline& pipeline);
-    void bindGraphics(CommandList& commandList, const MeshletPipeline& pipeline);
+    void bindGraphics(CommandList& commandList, const GraphicsPipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
+    void bindGraphics(CommandList& commandList, const MeshletPipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
 
     void bindRayTracing(CommandList& commandList, const RayTracingPipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
 
@@ -186,7 +186,7 @@ public:
     [[nodiscard]] u32 getRegisterSlot(GpuDescriptorClass::Enum descriptorClass)const noexcept;
 
 
-private:
+public:
     struct ResolvedBindlessResource{
         enum class Kind : u8{
             Buffer,
@@ -201,6 +201,7 @@ private:
         BufferRange bufferRange = s_EntireBuffer;
         TextureSubresourceSet textureSubresources = s_AllSubresources;
         ResourceStates::Mask targetState = ResourceStates::Unknown;
+        GpuResourceAccess::Enum access = GpuResourceAccess::Read;
         b8 isWrite = false;
     };
 

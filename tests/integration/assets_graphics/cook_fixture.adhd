@@ -81,10 +81,11 @@ type MeshAsset = Mesh;
 type TextureAsset = Texture;
 type PixelShaderAsset = PixelShader;
 type ComputeShaderAsset = ComputeShader;
-type MaterialBindEntryVector = HeapStorageVector<MaterialBindEntry>;
+type MaterialInterfaceEntryVector = HeapStorageVector<MaterialInterfaceEntry>;
 type MaterialShaderCookEntryVector = HeapStorageVector<MaterialCookEntry>;
 type MeshletPositionRefVector = HeapStorageVector<MeshletPositionStreamRef>;
 type MeshletAttributeRefVector = HeapStorageVector<MeshletAttributeStreamRef>;
+type UnpackedMeshletDescVector = HeapStorageVector<UnpackedMeshletDesc>;
 type MeshletDescVector = HeapStorageVector<MeshletDesc>;
 type ScratchU32Vector = Vector<u32>;
 type ShaderCookPathVector = HeapStorageVector<GlobalPath>;
@@ -238,7 +239,8 @@ class GatherInputs{
             ASSERT_TRUE(volume.append(name.value(), bytes));
         }
         const Path input = this.m_root / directory;
-        ASSERT_TRUE(volume.writeBuiltAssets(OwnGraphicsPath(this.m_storage, input)));
+        GraphicsScratchArena scratch = GraphicsScratchArena(s_AssetCaseTestsAssetsGraphicsBuiltInputs);
+        ASSERT_TRUE(WriteGraphicsBuiltAssets(OwnGraphicsPath(this.m_storage, input), Span<NwbFileAssetCacheRecord>(), volume.manifest, scratch.arena));
         this.m_options.inputs.emplace_back(PathToString(input));
     }
 
@@ -394,8 +396,6 @@ String UnboundMaterialShaderProbeText(){
 
 StringView EmbeddedNulInputPath(){ return StringView("nul\0byte", 8u); }
 
-StringView EmbeddedNulMaterialResourceCandidate(){ return StringView("project/\0value", 14u); }
-
 b8 HasNonZeroErrorCode(in ErrorCode code){ return code.value() != 0; }
 
 u32 MaterialParamF32ValueTypeId(){ return cast<u32>(MaterialParameterValueType::f32); }
@@ -416,7 +416,7 @@ void ExpectNoShaderCompilerWorkDirectories(in GraphicsTestPath cache){
     }
 }
 
-Expected<GraphicsTestPath> FindSingleShaderBytecodeCachePath(in GraphicsTestPath cache, mut TestArena storage){
+Expected<GraphicsTestPath> FindSingleMatchingShaderCachePath(in GraphicsTestPath cache, in b8 matchLoweredCache, mut TestArena storage){
     const Path root(cache);
     const auto entries = RecursiveDirectoryIteratorCreate(root);
     EXPECT_TRUE(entries.has_value());
@@ -429,15 +429,26 @@ Expected<GraphicsTestPath> FindSingleShaderBytecodeCachePath(in GraphicsTestPath
         EXPECT_TRUE(regular.has_value());
         if(!regular.has_value())
             return MakeUnexpected(Failure());
-        if(regular.value() && entry.path().extensionView() == PlatformTextLiteral(".spv")){
-            found = entry.path();
-            ++count;
-        }
+        if(!regular.value() || entry.path().extensionView() != PlatformTextLiteral(".spv"))
+            continue;
+        const String name = PathToString(entry.path().filenameView());
+        if(StringView(name).starts_with("slang_") != matchLoweredCache)
+            continue;
+        found = entry.path();
+        ++count;
     }
     EXPECT_EQ(count, 1u);
     if(count != 1u)
         return MakeUnexpected(Failure());
     return OwnGraphicsPath(storage, found);
+}
+
+Expected<GraphicsTestPath> FindSingleShaderBytecodeCachePath(in GraphicsTestPath cache, mut TestArena storage){
+    return FindSingleMatchingShaderCachePath(cache, false, storage);
+}
+
+Expected<GraphicsTestPath> FindSingleLoweredSlangCachePath(in GraphicsTestPath cache, mut TestArena storage){
+    return FindSingleMatchingShaderCachePath(cache, true, storage);
 }
 
 Expected<Name> GatherInputAssetName(in usize index){
@@ -564,7 +575,37 @@ b8 CookSingleShaderRoot(mut TestArena testArena, in GraphicsTestPath root, in Gr
     return CookSingleAssetRootWithShaders(testArena, root, outputDirectory, assetRoot, Span<Path>(shaders));
 }
 
-b8 CookMaterialBindAssetRoot(mut TestArena testArena, in GraphicsTestPath root, in GraphicsTestPath outputDirectory, in GraphicsTestPath assetRoot){
+b8 CookSingleShaderRootWithConfiguration(
+    mut TestArena testArena,
+    in GraphicsTestPath root,
+    in GraphicsTestPath outputDirectory,
+    in GraphicsTestPath assetRoot,
+    in GraphicsTestPath shaderPath,
+    in StringView configuration
+){
+    Vector<Path> paths;
+    paths.emplace_back(assetRoot);
+    Array<Path, 1u> shaders(Path(shaderPath));
+    return CookGraphicsRootsWithShadersAndConfiguration(Path(root), Path(outputDirectory), Span<Path>(paths), Span<Path>(shaders), 0u, configuration);
+}
+
+b8 CookTwoAssetRootsShaderWithConfiguration(
+    mut TestArena testArena,
+    in GraphicsTestPath root,
+    in GraphicsTestPath outputDirectory,
+    in GraphicsTestPath firstAssetRoot,
+    in GraphicsTestPath secondAssetRoot,
+    in GraphicsTestPath shaderPath,
+    in StringView configuration
+){
+    Vector<Path> paths;
+    paths.emplace_back(firstAssetRoot);
+    paths.emplace_back(secondAssetRoot);
+    Array<Path, 1u> shaders(Path(shaderPath));
+    return CookGraphicsRootsWithShadersAndConfiguration(Path(root), Path(outputDirectory), Span<Path>(paths), Span<Path>(shaders), 0u, configuration);
+}
+
+b8 CookMaterialInterfaceAssetRoot(mut TestArena testArena, in GraphicsTestPath root, in GraphicsTestPath outputDirectory, in GraphicsTestPath assetRoot){
     Array<Path, 2u> shaders(Path(assetRoot / s_ShadersDirectory / "material_mesh.adhd"), Path(assetRoot / s_ShadersDirectory / "material_ps.adhd"));
     return CookSingleAssetRootWithShaders(testArena, root, outputDirectory, assetRoot, Span<Path>(shaders));
 }
@@ -675,8 +716,8 @@ Expected<Name> DeriveIndexedTestName(in Name base, in u32 index){
     return DeriveName(base, suffix.view());
 }
 
-Expected<PreparedShaderPlan> PrepareEvaluatorShaderPlan(mut TestArena testArena, mut GraphicsScratchArena scratch, in ResolvedCookPaths paths, in GraphicsTestPath bindRoot, in GraphicsTestPath csgRoot, in StringView authoredDefine, in u32 mode){
-    Vector<MaterialBindEntry> binds;
+Expected<PreparedShaderPlan> PrepareEvaluatorShaderPlan(mut TestArena testArena, mut GraphicsScratchArena scratch, in ResolvedCookPaths paths, in GraphicsTestPath csgRoot, in StringView authoredDefine, in u32 mode){
+    Vector<MaterialInterfaceEntry> interfaces;
     Vector<MaterialCookEntry> materials;
     Vector<ShaderCookEntry> entries;
     ShaderCookEntry entry;
@@ -696,15 +737,31 @@ Expected<PreparedShaderPlan> PrepareEvaluatorShaderPlan(mut TestArena testArena,
     }
     entries.push_back(entry);
     const Path empty = Path();
-    return PrepareShaderEntriesForCook(paths, bindRoot, csgRoot, empty, empty, binds, materials, entries);
+    return PrepareShaderEntriesForCook(paths, csgRoot, empty, empty, interfaces, materials, entries);
 }
 
-void AddCsgShapeCookEntryWithInclude(in Name shapeName, in Name shaderModule, in StringView evalInclude, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
+void AddCsgShapeCookEntryFull(
+    in Name shapeName,
+    in Name shaderModule,
+    in StringView evalInclude,
+    in StringView evalFunction,
+    in StringView intervalFunction,
+    in StringView normalUniqueFunction,
+    mut TestArena testArena,
+    mut CsgShapeCookEntryVector outEntries
+){
     CsgShapeCookEntry entry;
     entry.shapeName = shapeName;
     entry.shaderModule = shaderModule;
     entry.evalInclude = evalInclude;
+    entry.evalFunction = evalFunction;
+    entry.intervalFunction = intervalFunction;
+    entry.normalUniqueFunction = normalUniqueFunction;
     outEntries.push_back(entry);
+}
+
+void AddCsgShapeCookEntryWithInclude(in Name shapeName, in Name shaderModule, in StringView evalInclude, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
+    AddCsgShapeCookEntryFull(shapeName, shaderModule, evalInclude, "NwbEvalCsgTestShape", "", "", testArena, outEntries);
 }
 
 void AddCsgShapeCookEntry(in Name shapeName, in Name shaderModule, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
@@ -740,9 +797,9 @@ CsgShapeTypeDesc MakeCsgCookTestShapeDesc(in Name shapeName, in Name shaderModul
     return CallGraphicsWithStorage<CsgShapeTypeDesc>(testArena, TestShapeDesc, shapeName, shaderModule, moduleInclude);
 }
 
-Expected<GraphicsTestPath> EmitTestCsgShapeModules(in GraphicsTestPath cacheDirectory, in StringView configurationSafeName, in CsgShapeCookEntryVector entries, mut GraphicsScratchArena scratch){
+Expected<GraphicsTestPath> EmitTestCsgShapeModules(in GraphicsTestPath cacheDirectory, in CsgShapeCookEntryVector entries, mut GraphicsScratchArena scratch){
     const CsgShapeModuleWriter writer = CsgShapeModuleWriter();
-    const auto root = writer.emit(cacheDirectory, configurationSafeName, entries);
+    const auto root = writer.emit(cacheDirectory, entries);
     if(!root.has_value())
         return MakeUnexpected(root.error());
     return OwnGraphicsPathLike(cacheDirectory, root.value());
@@ -788,16 +845,16 @@ Expected<u64> FindTestShaderSourceChecksum(in ShaderArchiveRecordVector records,
     return MakeUnexpected(Failure());
 }
 
-b8 EmitAvboitAccumulateShaders(in GraphicsTestPath cacheDirectory, in StringView configName, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
-    return EmitMaterialPassPixelShaders(cacheDirectory, configName, s_NameNone, MaterialPixelPass::Accumulate, entries).has_value();
+b8 EmitAvboitAccumulateShaders(in GraphicsTestPath cacheDirectory, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
+    return EmitMaterialPassPixelShaders(cacheDirectory, s_NameNone, MaterialPixelPass::Accumulate, entries).has_value();
 }
 
-b8 EmitAvboitOccupancyShaders(in GraphicsTestPath cacheDirectory, in StringView configName, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
-    return EmitMaterialPassPixelShaders(cacheDirectory, configName, s_NameNone, MaterialPixelPass::Occupancy, entries).has_value();
+b8 EmitAvboitOccupancyShaders(in GraphicsTestPath cacheDirectory, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
+    return EmitMaterialPassPixelShaders(cacheDirectory, s_NameNone, MaterialPixelPass::Occupancy, entries).has_value();
 }
 
-b8 EmitAvboitExtinctionShaders(in GraphicsTestPath cacheDirectory, in StringView configName, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
-    return EmitMaterialPassPixelShaders(cacheDirectory, configName, s_NameNone, MaterialPixelPass::Extinction, entries).has_value();
+b8 EmitAvboitExtinctionShaders(in GraphicsTestPath cacheDirectory, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
+    return EmitMaterialPassPixelShaders(cacheDirectory, s_NameNone, MaterialPixelPass::Extinction, entries).has_value();
 }
 
 b8 ParseTestSamplerCookMetadata(in GraphicsTestPath assetRoot, in StringView virtualRoot, in GraphicsTestPath metadataPath, in MetaDocument document){
@@ -891,7 +948,7 @@ b8 CanParseMaterialMeta(in StringView metaText, mut TestArena testArena, mut Gra
     return ParseMaterialEntryFromMetaText(metaText, testArena).has_value();
 }
 
-Expected<Material> BuildTestMaterialFromBindAndMeta(in StringView bindText, in StringView materialText, in StringView caseName, mut TestArena testArena, mut GraphicsScratchArena scratch){
+Expected<Material> BuildTestMaterialFromInterfaceAndMeta(in StringView interfaceText, in StringView materialText, in StringView caseName, mut TestArena testArena, mut GraphicsScratchArena scratch){
     const auto entry = ParseMaterialEntryFromMetaText(materialText, testArena);
     if(!entry.has_value())
         return MakeUnexpected(Failure());
@@ -899,14 +956,14 @@ Expected<Material> BuildTestMaterialFromBindAndMeta(in StringView bindText, in S
     if(!root.has_value())
         return MakeUnexpected(root.error());
     Expected<Material> built = MakeUnexpected(Failure());
-    auto bind = ParseTestMaterialBindFromText(bindText, root.value(), testArena, scratch);
-    if(bind.has_value()){
-        bind.value().virtualPath = s_ProjectMaterialInterfacesTestSurface;
-        Vector<MaterialBindEntry> bindings;
-        bindings.push_back(bind.value());
+    auto iface = LoadTestMaterialInterfaceFromText(interfaceText, root.value(), testArena, scratch);
+    if(iface.has_value()){
+        iface.value().virtualPath = s_ProjectMaterialInterfacesTestSurface;
+        Vector<MaterialInterfaceEntry> interfaces;
+        interfaces.push_back(iface.value());
         Vector<MaterialCookEntry> materials;
         materials.push_back(entry.value());
-        if(ValidateMaterialCookInterfaces(bindings, materials))
+        if(ValidateMaterialCookInterfaces(interfaces, materials))
             built = BuildMaterialAsset(materials[0u]);
     }
     if(!root.value().empty() && !GraphicsRemoveAllIfExists(root.value()).has_value())
@@ -938,10 +995,10 @@ void SetReloadMaterialAvboitPixelShaders(mut MaterialAsset material){
     material.setAvboitExtinctionPixelShader(AssetRef<PixelShader>(Name("project/shaders/reload_extinction")));
 }
 
-void AppendDuplicateBindTestEntry(mut TestArena testArena, in StringView virtualPath, mut MaterialBindEntryVector outEntries){
-    MaterialBindEntry bind;
-    bind.virtualPath = virtualPath;
-    outEntries.push_back(bind);
+void AppendDuplicateInterfaceTestEntry(mut TestArena testArena, in StringView virtualPath, mut MaterialInterfaceEntryVector outEntries){
+    MaterialInterfaceEntry entry;
+    entry.virtualPath = virtualPath;
+    outEntries.push_back(entry);
 }
 
 void AppendMaterialInterfaceTestEntry(mut TestArena testArena, in StringView materialInterface, in u64 layoutHash, in u8 blockByte, mut MaterialShaderCookEntryVector outEntries){
@@ -952,75 +1009,54 @@ void AppendMaterialInterfaceTestEntry(mut TestArena testArena, in StringView mat
     outEntries.push_back(entry);
 }
 
-Expected<MaterialBindEntry> ParseTestMaterialBindFromText(in StringView bindText, in GraphicsTestPath root, mut TestArena testArena, mut GraphicsScratchArena scratch){
-    const GraphicsTestPath path = root / s_AssetsDirectory / s_MaterialInterfacesDirectory / s_SurfaceBindFilename;
-    if(!WriteGraphicsFixtureText(path, bindText))
+Expected<MaterialInterfaceEntry> LoadTestMaterialInterfaceFromText(in StringView interfaceText, in GraphicsTestPath root, mut TestArena testArena, mut GraphicsScratchArena scratch){
+    const GraphicsTestPath path = root / s_AssetsDirectory / s_MaterialInterfacesDirectory / s_SurfaceInterfaceFilename;
+    if(!WriteGraphicsFixtureText(path, interfaceText))
         return MakeUnexpected(Failure());
-    return ParseMaterialBindSource(path);
+    Vector<Path> includeDirs;
+    AppendOwnedPath(includeDirs, Path(root / s_AssetsDirectory));
+    AppendOwnedPath(includeDirs, GraphicsRepoPath());
+    return LoadMaterialInterfaceEntry(Path(path), s_ProjectMaterialInterfacesTestSurface, Span<Path>(includeDirs));
 }
 
-void SetMaterialBindEntryVirtualPath(mut MaterialBindEntry entry, in StringView virtualPath){
+void SetMaterialInterfaceEntryVirtualPath(mut MaterialInterfaceEntry entry, in StringView virtualPath){
     entry.virtualPath = virtualPath;
 }
 
-b8 CanBuildMaterialBindIncludeSource(in MaterialBindEntry entry, mut TestArena testArena, mut GraphicsScratchArena scratch){
-    return BuildMaterialBindIncludeSource(entry).has_value();
+b8 CanFindOrBuildMaterialTypedLayout(in Name cacheInterface, in MaterialInterfaceEntry entry, mut GraphicsScratchArena scratch, mut MaterialTypedLayoutCache layoutCache){
+    return FindOrBuildMaterialTypedLayout(cacheInterface, entry, layoutCache).has_value();
 }
 
-b8 CanFindOrBuildMaterialBindTypedLayout(in Name cacheInterface, in MaterialBindEntry entry, mut GraphicsScratchArena scratch, mut MaterialBindTypedLayoutCache layoutCache){
-    return FindOrBuildMaterialBindTypedLayout(cacheInterface, entry, layoutCache).has_value();
-}
-
-b8 CookMaterialBindIntegration(in StringView bindText, in StringView materialText, in CookCase cookCase, mut TestArena testArena){
+b8 CookMaterialInterfaceIntegration(in StringView interfaceText, in StringView materialText, in CookCase cookCase, mut TestArena testArena){
     const GraphicsTestPath assetRoot = cookCase.root / s_AssetsDirectory;
-    if(!WriteMaterialBindIntegrationAssetsWithPixel(testArena, assetRoot, bindText, materialText, s_MaterialBindShaderProbeSource))
+    if(!WriteMaterialInterfaceIntegrationAssetsWithPixel(testArena, assetRoot, interfaceText, materialText, s_MaterialInterfaceShaderProbeSource))
         return false;
-    return CookMaterialBindAssetRoot(testArena, cookCase.root, cookCase.outputDirectory, assetRoot);
+    return CookMaterialInterfaceAssetRoot(testArena, cookCase.root, cookCase.outputDirectory, assetRoot);
 }
 
-b8 WriteMaterialBindShaderProbe(mut TestArena testArena, in GraphicsTestPath root, in StringView sourceName, in StringView source){
+b8 WriteMaterialInterfaceShaderProbe(mut TestArena testArena, in GraphicsTestPath root, in StringView sourceName, in StringView source){
     return WriteGraphicsFixtureText(root / s_ShadersDirectory / sourceName, source);
 }
 
-b8 WriteMaterialBindIntegrationAssetsWithPixel(mut TestArena testArena, in GraphicsTestPath assetRoot, in StringView bindText, in StringView materialText, in StringView pixelSourceText){
-    if(!WriteGraphicsFixtureText(assetRoot / s_MaterialInterfacesDirectory / s_SurfaceBindFilename, bindText))
+b8 WriteMaterialInterfaceIntegrationAssetsWithPixel(mut TestArena testArena, in GraphicsTestPath assetRoot, in StringView interfaceText, in StringView materialText, in StringView pixelSourceText){
+    if(!WriteGraphicsFixtureText(assetRoot / s_MaterialInterfacesDirectory / s_SurfaceInterfaceFilename, interfaceText))
         return false;
-    if(!WriteMaterialBindShaderProbe(testArena, assetRoot, "material_mesh.adhd", s_MaterialBindMeshSource))
+    if(!WriteMaterialInterfaceShaderProbe(testArena, assetRoot, "material_mesh.adhd", s_MaterialInterfaceMeshSource))
         return false;
-    if(!WriteMaterialBindShaderProbe(testArena, assetRoot, "material_ps.adhd", pixelSourceText))
+    if(!WriteMaterialInterfaceShaderProbe(testArena, assetRoot, "material_ps.adhd", pixelSourceText))
         return false;
-    if(!WriteGraphicsFixtureText(assetRoot / s_ShadersDirectory / "material_bxdf.bxdf", s_MaterialBindBxdfSource))
+    if(!WriteGraphicsFixtureText(assetRoot / s_ShadersDirectory / "material_bxdf.bxdf", s_MaterialInterfaceBxdfSource))
         return false;
     return WriteGraphicsFixtureText(assetRoot / "materials" / "test_material.nwb", materialText);
 }
 
-b8 CookMinimalMeshWithMaterialBind(in StringView bindText, in CookCase cookCase, mut TestArena testArena){
+b8 CookMinimalMeshWithMaterialInterface(in StringView interfaceText, in CookCase cookCase, mut TestArena testArena){
     const GraphicsTestPath assetRoot = cookCase.root / s_AssetsDirectory;
     if(!WriteGraphicsFixtureText(assetRoot / s_MeshesDirectory / "minimal_mesh.nwb", s_MinimalMeshMeta))
         return false;
-    if(!WriteGraphicsFixtureText(assetRoot / s_MaterialInterfacesDirectory / s_SurfaceBindFilename, bindText))
+    if(!WriteGraphicsFixtureText(assetRoot / s_MaterialInterfacesDirectory / s_SurfaceInterfaceFilename, interfaceText))
         return false;
     return CookSingleAssetRoot(testArena, cookCase.root, cookCase.outputDirectory, assetRoot);
-}
-
-b8 CanEmitDuplicateMaterialBindIncludePath(mut TestArena testArena, in CookCase cookCase){
-    Vector<MaterialBindEntry> entries;
-    const Array<StringView, 2u> directories("first", "second");
-    for(in StringView directory : directories){
-        const GraphicsTestPath root = cookCase.root / directory / s_AssetsDirectory;
-        const GraphicsTestPath path = root / s_MaterialInterfacesDirectory / s_SurfaceBindFilename;
-        if(!WriteGraphicsFixtureText(path, s_MinimalMaterialBindSource))
-            return false;
-        auto entry = ParseMaterialBindSource(path);
-        if(!entry.has_value())
-            return false;
-        const auto name = DeriveAssetVirtualPathText(Path(root), s_ProjectVirtualRoot, Path(path));
-        if(!name.has_value())
-            return false;
-        entry.value().virtualPath = name.value();
-        entries.push_back(entry.value());
-    }
-    return EmitMaterialBindIncludes(cookCase.root / s_CacheDirectory, s_TestsConfiguration, entries).has_value();
 }
 
 Expected<MaterialAsset> LoadCookedMaterialAsset(mut TestArena testArena, in GraphicsTestPath outputDirectory, in Name assetName){
@@ -1119,7 +1155,8 @@ Expected<u64> ComputeSingleAliasShaderDependencyChecksum(in ShaderCookPathVector
     ShaderChecksumRoots roots;
     if(!roots.append(aliasRoot, aliasName))
         return MakeUnexpected(Failure());
-    const auto result = ComputeShaderDependencyChecksum(dependencies, includeDirectories, roots);
+    ShaderSourceFileCache fileCache;
+    const auto result = ComputeShaderDependencyChecksumCached(dependencies, includeDirectories, roots, fileCache);
     if(!result.has_value())
         return MakeUnexpected(Failure());
     return result.value().checksum;
@@ -1224,12 +1261,12 @@ b8 CanDecodeFirstTextureMip(mut TextureMipDecoder decoder, in TextureAsset textu
     return decoder.decode(texture, texture.mipLevels().front(), 0u, format).has_value();
 }
 
-void AppendMeshletDesc(in u32 localVertOffset, in u32 primOffset, in u32 posRefByteOffset, in u32 attrRefByteOffset, in u32 counts, mut MeshletDescVector outMeshlets){
-    MeshletDesc entry;
+void AppendUnpackedMeshletDesc(in u32 localVertOffset, in u32 primOffset, in u32 posRefElementOffset, in u32 attrRefElementOffset, in u32 counts, mut UnpackedMeshletDescVector outMeshlets){
+    UnpackedMeshletDesc entry;
     entry.localVertexOffset = localVertOffset;
     entry.primitiveOffset = primOffset;
-    entry.positionRefOffset = posRefByteOffset;
-    entry.attributeRefOffset = attrRefByteOffset;
+    entry.positionRefElementOffset = posRefElementOffset;
+    entry.attributeRefElementOffset = attrRefElementOffset;
     entry.counts = counts;
     outMeshlets.push_back(entry);
 }
@@ -1250,10 +1287,11 @@ void AppendMeshletAttributeRef(in u32 normal, in u32 tangent, in u32 uv0, in u32
     outRefs.push_back(entry);
 }
 
-b8 EncodeTestMeshletRefVectors(in MeshletPositionRefVector positionRefs, in MeshletAttributeRefVector attributeRefs, in b8 skinRequired, mut MeshletDescVector meshlets, mut AssetBytes outPositionRefDeltas, mut AssetBytes outAttributeRefDeltas){
+b8 EncodeTestMeshletRefVectors(in MeshletPositionRefVector positionRefs, in MeshletAttributeRefVector attributeRefs, in b8 skinRequired, in UnpackedMeshletDescVector sourceMeshlets, mut MeshletDescVector outMeshlets, mut AssetBytes outPositionRefDeltas, mut AssetBytes outAttributeRefDeltas){
+    outMeshlets.resize(sourceMeshlets.size());
     return EncodeMeshletRefDeltas(positionRefs, attributeRefs, skinRequired, lambda[](in usize index, in PlatformStringView reason) -> b8{
         return false;
-    }, meshlets, outPositionRefDeltas, outAttributeRefDeltas);
+    }, sourceMeshlets, outMeshlets, outPositionRefDeltas, outAttributeRefDeltas);
 }
 
 b8 MatchesScalarOct16Reference(in u32 packed){

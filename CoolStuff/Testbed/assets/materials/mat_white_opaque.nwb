@@ -1,6 +1,6 @@
 material asset;
 
-asset.interface = "project/shaders/surface.bind";
+asset.interface = "project/shaders/surface.adhd";
 asset.surface = "project/shaders/surface.surface";
 asset.bxdf = "project/shaders/lambert.bxdf";
 asset.transparent = 0;

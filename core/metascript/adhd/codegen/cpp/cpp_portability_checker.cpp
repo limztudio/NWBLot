@@ -253,9 +253,15 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
         ok = false;
     }
     else if(expr.kind == ExprKind::Identifier && !expr.isBuiltinConstant){
-        if(const Stmt* gc = m_symbols.findGlobalConstant(expr.text); gc && gc->isExtern && gc->isSlangExtern && !gc->isCppExtern()){
-            ReportAdhdDiagnostic(m_arena, errors, expr.span, "Slang-only 'extern' constant cannot be used in CPU code");
-            ok = false;
+        if(const Stmt* gc = m_symbols.findGlobalConstant(expr.text)){
+            if(gc->hasVkConstantId){
+                ReportAdhdDiagnostic(m_arena, errors, expr.span, "'[vk_constant_id]' specialization constant cannot be used in CPU code");
+                ok = false;
+            }
+            else if(gc->isExtern && gc->isSlangExtern && !gc->isCppExtern()){
+                ReportAdhdDiagnostic(m_arena, errors, expr.span, "Slang-only 'extern' constant cannot be used in CPU code");
+                ok = false;
+            }
         }
     }
     else if(expr.kind == ExprKind::ScopeAccess && !expr.scopeChain.empty()){

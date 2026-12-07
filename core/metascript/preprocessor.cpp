@@ -605,20 +605,20 @@ b8 Preprocessor::handleDirective(const MStringView directiveLine, const u32 line
         return handleDefine(rest, line);
     if(kind == PreprocessorDirectiveKind::Undef)
         return handleUndef(rest, line);
-    if(kind == PreprocessorDirectiveKind::Include){
+    if(kind == PreprocessorDirectiveKind::Include || kind == PreprocessorDirectiveKind::IncludeGenerated){
         if(m_metadataScanMode)
             return true;
-        return m_includes.process(*this, rest, line, depth, currentFileKey, outProcessed);
+        return m_includes.process(*this, rest, line, depth, currentFileKey, outProcessed, kind == PreprocessorDirectiveKind::IncludeGenerated);
     }
     if(kind == PreprocessorDirectiveKind::Error){
-        if(m_metadataScanMode)
+        if(m_metadataScanMode || m_includeScanMode)
             return true;
         const MStringView message = rest.empty() ? MStringView("#error") : rest;
         m_errors.push_back(ParseError{line, 1u, MString(message.data(), message.size(), m_arena)});
         return false;
     }
 
-    if(m_metadataScanMode)
+    if(m_metadataScanMode || m_includeScanMode)
         return true;
 
     m_errors.push_back(ParseError{line, 1u, MString("unknown preprocessor directive", m_arena)});

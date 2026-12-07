@@ -7,6 +7,9 @@
 #include <impl/assets_physics/runtime_components.adhd>
 #include <impl/ecs_mesh/fracture/system.adhd>
 #include <impl/ecs_mesh/soft_body/cpu_mesh.adhd>
+#include <impl/ecs_mesh/soft_body/deform_positions_cs.adhd>
+#include <impl/ecs_mesh/soft_body/deform_normals_cs.adhd>
+#include <impl/ecs_mesh/soft_body/deform_repack_normals_cs.adhd>
 #include <impl/ecs_mesh/soft_body/factory.adhd>
 #include <impl/ecs_physics/debug_draw.adhd>
 #include <impl/ecs_physics/system.adhd>
@@ -288,7 +291,6 @@ void VerifyPhysicsEdgeCases_DegenerateAndInvalidGeometryRejection(){
 
 void VerifyPhysicsEdgeCases_BoxStackStabilityAndSleeping(){
     PhysicsWorld physWorld;
-    CpuTaskScheduler scheduler(2u);
 
     BodyDef floorDef;
     floorDef.type = BodyType::Static;
@@ -315,7 +317,7 @@ void VerifyPhysicsEdgeCases_BoxStackStabilityAndSleeping(){
 
     const f32 dt = 1.0f / 60.0f;
     for(u32 step = 0u; step < 180u; ++step)
-        StepPhysicsWorld(physWorld, dt, 4u, scheduler);
+        StepPhysicsWorld(physWorld, dt, 4u);
 
     for(u32 i = 0u; i < 5u; ++i){
         const Expected<Transform3D> xf = physWorld.tryGetBodyTransform(boxes[i]);
@@ -335,7 +337,6 @@ void VerifyPhysicsEdgeCases_BoxStackStabilityAndSleeping(){
 
 void VerifyPhysicsEdgeCases_IslandSplitOnContactBreak(){
     PhysicsWorld physWorld;
-    CpuTaskScheduler scheduler(1u);
 
     WorldDef wd = physWorld.worldDef();
     wd.enableSleep = false;
@@ -370,20 +371,19 @@ void VerifyPhysicsEdgeCases_IslandSplitOnContactBreak(){
     ASSERT_TRUE(physWorld.createHullShape(bridge, sd, bridgeHull).has_value());
 
     for(u32 i = 0u; i < 6u; ++i)
-        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
 
     EXPECT_EQ(physWorld.lastStepStats().islandCount, 1u);
 
     EXPECT_TRUE(physWorld.setBodyTransform(bridge, VectorSingle(0.0f, 12.0f, 0.0f, 0.0f), QuaternionIdentity()));
-    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
-    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
+    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
 
     EXPECT_GE(physWorld.lastStepStats().islandCount, 3u);
 }
 
 void VerifyPhysicsEdgeCases_ConstraintGraphOverflowColor23(){
     PhysicsWorld physWorld;
-    CpuTaskScheduler scheduler(2u);
 
     WorldDef wd;
     wd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -427,8 +427,8 @@ void VerifyPhysicsEdgeCases_ConstraintGraphOverflowColor23(){
         satellites.push_back(satId);
     }
 
-    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
-    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
+    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
 
     const WorldStepStats stats = physWorld.lastStepStats();
     EXPECT_GE(stats.contactCount, satCount);
@@ -442,7 +442,6 @@ void VerifyPhysicsEdgeCases_ConstraintGraphOverflowColor23(){
 
 void VerifyPhysicsEdgeCases_SpeculativeContactAndFastImpact(){
     PhysicsWorld physWorld;
-    CpuTaskScheduler scheduler(1u);
 
     BodyDef floorDef;
     floorDef.type = BodyType::Static;
@@ -466,7 +465,7 @@ void VerifyPhysicsEdgeCases_SpeculativeContactAndFastImpact(){
 
     b8 sawHitOrContact = false;
     for(u32 step = 0u; step < 15u; ++step){
-        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
         if(!physWorld.contactBeginEvents().empty() || !physWorld.contactHitEvents().empty())
             sawHitOrContact = true;
         const Transform3D xf = physWorld.tryGetBodyTransform(bulletId).value();
@@ -564,23 +563,66 @@ static_assert(size_of<TimeOfImpactOutput>() == 48u, "TimeOfImpactOutput size");
 static_assert(size_of<ClipVertex>() == 20u, "ClipVertex size");
 
 void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
-    EXPECT_EQ(size_of<GpuPhysicsPushConstants>(), 80u);
+    EXPECT_EQ(size_of<GpuPhysicsBroadphaseAabbPush>(), 80u);
+    EXPECT_EQ(size_of<GpuPhysicsLbvhBroadphasePush>(), 112u);
+    EXPECT_EQ(size_of<GpuPhysicsNarrowphasePush>(), 48u);
+    EXPECT_EQ(size_of<GpuPhysicsContactSolverPush>(), 64u);
+    EXPECT_EQ(size_of<GpuPhysicsJointSolverPush>(), 64u);
+    EXPECT_EQ(size_of<GpuPhysicsIslandSolverPush>(), 96u);
+    EXPECT_EQ(size_of<GpuPhysicsResidentContactBuildPush>(), 128u);
+    EXPECT_EQ(size_of<GpuPhysicsResidentContactFinalizePush>(), 128u);
+    EXPECT_EQ(size_of<GpuPhysicsResidentStepPush>(), 96u);
+    EXPECT_EQ(size_of<GpuPhysicsResidentToiEmitPush>(), 112u);
+    EXPECT_EQ(size_of<GpuPhysicsResidentToiResolvePush>(), 80u);
+    EXPECT_EQ(size_of<GpuPhysicsSpatialQueryPush>(), 80u);
+    EXPECT_EQ(size_of<GpuPhysicsEnvSubsystemsPush>(), 128u);
+    EXPECT_EQ(size_of<GpuPhysicsSoftGlobalPush>(), 64u);
+    EXPECT_EQ(size_of<GpuPhysicsSoftStepPush>(), 128u);
+    EXPECT_EQ(size_of<GpuPhysicsSoftCollidePush>(), 112u);
     EXPECT_EQ(size_of<GpuPhysicsBodyState>(), 64u);
     EXPECT_EQ(size_of<GpuPhysicsBodySim>(), 144u);
     EXPECT_EQ(size_of<GpuPhysicsBodyOut>(), 64u);
     EXPECT_EQ(size_of<GpuPhysicsShapeProxy>(), s_GpuShapeProxyBytes);
     EXPECT_EQ(size_of<GpuPhysicsBroadphasePair>(), 16u);
-    EXPECT_EQ(size_of<GpuPhysicsNarrowphaseManifold>(), 160u);
+    EXPECT_EQ(size_of<GpuPhysicsNarrowphaseManifold>(), s_GpuNarrowphaseManifoldBytes);
     EXPECT_EQ(size_of<GpuPhysicsContactPoint>(), 32u);
     EXPECT_EQ(size_of<GpuPhysicsContactConstraint>(), 304u);
     EXPECT_EQ(size_of<GpuPhysicsContactImpulseOut>(), 64u);
     EXPECT_EQ(size_of<GpuPhysicsJointConstraint>(), 320u);
     EXPECT_EQ(size_of<GpuPhysicsJointImpulseOut>(), 48u);
     EXPECT_EQ(size_of<GpuPhysicsIslandSlice>(), s_GpuIslandSliceBytes);
-    EXPECT_EQ(offset_of<GpuPhysicsPushConstants>(gravitySpeculative), 32u);
-    EXPECT_EQ(offset_of<GpuPhysicsPushConstants>(slots0), 48u);
+    EXPECT_EQ(offset_of<GpuPhysicsBroadphaseAabbPush>(bodyPoseSlot), 32u);
+    EXPECT_EQ(offset_of<GpuPhysicsLbvhBroadphasePush>(shapeAabbSlot), 64u);
+    EXPECT_EQ(offset_of<GpuPhysicsNarrowphasePush>(bodySimSlot), 16u);
+    EXPECT_EQ(offset_of<GpuPhysicsContactSolverPush>(bodySimSlot), 32u);
+    EXPECT_EQ(offset_of<GpuPhysicsJointSolverPush>(bodySimSlot), 32u);
+    EXPECT_EQ(offset_of<GpuPhysicsIslandSolverPush>(gravity), 32u);
+    EXPECT_EQ(offset_of<GpuPhysicsIslandSolverPush>(bodySimSlot), 48u);
+    EXPECT_EQ(offset_of<GpuPhysicsResidentContactBuildPush>(manifoldSlot), 56u);
+    EXPECT_EQ(offset_of<GpuPhysicsResidentContactFinalizePush>(prepCountersSlot), 36u);
+    EXPECT_EQ(offset_of<GpuPhysicsResidentStepPush>(gravity), 48u);
+    EXPECT_EQ(offset_of<GpuPhysicsResidentStepPush>(bodyOutSlot), 64u);
+    EXPECT_EQ(offset_of<GpuPhysicsResidentToiEmitPush>(bodySimSlot), 40u);
+    EXPECT_EQ(offset_of<GpuPhysicsResidentToiResolvePush>(bodySimSlot), 32u);
+    EXPECT_EQ(offset_of<GpuPhysicsSpatialQueryPush>(bodyPoseSlot), 20u);
+    EXPECT_EQ(offset_of<GpuPhysicsEnvSubsystemsPush>(gravity), 48u);
+    EXPECT_EQ(offset_of<GpuPhysicsEnvSubsystemsPush>(explosionOrigin), 64u);
+    EXPECT_EQ(offset_of<GpuPhysicsEnvSubsystemsPush>(bodySimSlot), 80u);
+    EXPECT_EQ(offset_of<GpuPhysicsSoftGlobalPush>(particleSlot), 36u);
+    EXPECT_EQ(offset_of<GpuPhysicsSoftStepPush>(particleSlot), 80u);
+    EXPECT_EQ(offset_of<GpuPhysicsSoftCollidePush>(particleSlot), 40u);
     EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(pairInfo), 0u);
-    EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(anchorAFeature), 32u);
+    EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(normal), 16u);
+    EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(subFeatureId), 28u);
+    EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(toiFraction), 32u);
+    EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(points), 48u);
+    EXPECT_EQ(size_of<GpuPhysicsToiBodySweep>(), s_GpuToiBodySweepBytes);
+    EXPECT_EQ(size_of<GpuPhysicsBulletToiInput>(), s_GpuBulletToiInputBytes);
+    EXPECT_EQ(size_of<GpuPhysicsBulletToiMeta>(), s_GpuBulletToiMetaBytes);
+    EXPECT_EQ(size_of<GpuPhysicsToiCounters>(), s_GpuToiCountersBytes);
+    EXPECT_EQ(size_of<GpuPhysicsSpatialQueryAux>(), 16u);
+    EXPECT_EQ(size_of<GpuPhysicsSpatialQueryShape>(), s_GpuSpatialQueryShapeBytes);
+    EXPECT_EQ(size_of<GpuPhysicsExportPose>(), s_GpuExportPoseBytes);
     EXPECT_EQ(offset_of<GpuPhysicsContactConstraint>(indicesCountFlags), 0u);
     EXPECT_EQ(offset_of<GpuPhysicsContactConstraint>(normalImpulses), 144u);
     EXPECT_EQ(offset_of<GpuPhysicsContactConstraint>(normalMasses), 160u);
@@ -593,13 +635,24 @@ void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
     EXPECT_EQ(offset_of<GpuPhysicsJointConstraint>(limitImpulses), 256u);
     EXPECT_EQ(offset_of<GpuPhysicsJointConstraint>(limitSoftnessRestitution), 272u);
     EXPECT_EQ(offset_of<GpuPhysicsJointConstraint>(inertiaScaleSwingRatio), 288u);
-    EXPECT_EQ(offset_of<GpuPhysicsJointConstraint>(projectionParams), 304u);
+    EXPECT_EQ(offset_of<GpuPhysicsJointConstraint>(projectionLinearTolerance), 304u);
+    EXPECT_EQ(offset_of<GpuPhysicsJointConstraint>(projectionAngularTolerance), 308u);
+    EXPECT_EQ(offset_of<GpuPhysicsJointConstraint>(auxOffset), 312u);
+    EXPECT_EQ(size_of<GpuPhysicsBroadphaseCounters>(), s_GpuBroadphaseCountersBytes);
+    EXPECT_EQ(size_of<GpuPhysicsPrepCounters>(), s_GpuPrepCountersBytes);
+    EXPECT_EQ(size_of<GpuPhysicsContactMetaFeat>(), s_GpuContactMetaFeatBytes);
+    EXPECT_EQ(size_of<GpuPhysicsBodyMaskWake>(), s_GpuBodyMaskWakeBytes);
+    EXPECT_EQ(size_of<GpuPhysicsJointRefreshMeta>(), s_GpuJointRefreshMetaBytes);
+    EXPECT_EQ(size_of<GpuPhysicsSoftSurfaceTri>(), s_GpuSoftSurfaceTriBytes);
+    EXPECT_EQ(size_of<GpuPhysicsSoftGoal>(), s_GpuSoftGoalBytes);
+    EXPECT_EQ(size_of<GpuPhysicsBodyFilter>(), s_GpuBodyFilterBytes);
+    EXPECT_EQ(offset_of<GpuPhysicsEvent>(impactImpulse), 56u);
+    EXPECT_EQ(offset_of<GpuPhysicsSoftBackstop>(normalRadius), 16u);
 
     {
         PhysicsWorld gpuFallbackWorld;
         gpuFallbackWorld.setBackendMode(PhysicsBackendMode::GpuPreferred);
         PhysicsGpuDispatcher emptyGpu;
-        CpuTaskScheduler scheduler(1u);
 
         BodyDef bd;
         bd.type = BodyType::Dynamic;
@@ -608,7 +661,7 @@ void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
         ShapeDef sd;
         ASSERT_TRUE(gpuFallbackWorld.createSphereShape(bId, sd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
 
-        StepWorldWithGpu(gpuFallbackWorld, emptyGpu, 1.0f / 60.0f, 2u, scheduler);
+        StepWorldWithGpu(gpuFallbackWorld, emptyGpu, 1.0f / 60.0f, 2u);
         EXPECT_EQ(gpuFallbackWorld.lastStepStats().backendUsed, ExecutionBackendUsed::Cpu);
         EXPECT_EQ(gpuFallbackWorld.lastStepStats().cpuSolvedBodyCount, 1u);
         EXPECT_EQ(gpuFallbackWorld.lastStepStats().gpuSolvedBodyCount, 0u);
@@ -678,7 +731,6 @@ void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
 
 void VerifyPhysicsEdgeCases_SphereBounceAccuracyAndNoMidAirFreeze(){
     PhysicsWorld physWorld;
-    CpuTaskScheduler scheduler(1u);
 
     WorldDef wd = physWorld.worldDef();
     wd.enableSleep = false;
@@ -712,7 +764,7 @@ void VerifyPhysicsEdgeCases_SphereBounceAccuracyAndNoMidAirFreeze(){
 
     const f32 dt = 1.0f / 60.0f;
     for(u32 step = 0u; step < 180u; ++step){
-        StepPhysicsWorld(physWorld, dt, 4u, scheduler);
+        StepPhysicsWorld(physWorld, dt, 4u);
         const Transform3D xf = physWorld.tryGetBodyTransform(ballId).value();
         const f32x4 linV = physWorld.tryGetLinearVelocity(ballId).value();
         const f32 surfaceY = xf.position.y - sphereRadius;
@@ -757,7 +809,6 @@ f32 ComputeRigidBodyMechanicalEnergy(
 
 void VerifyCoupledTowerImpactCase(in f32 floorHalfExtent, in b8 checkFloorBounds){
     PhysicsWorld physWorld;
-    CpuTaskScheduler scheduler(1u);
 
     BodyDef floorDef;
     floorDef.type = BodyType::Static;
@@ -810,7 +861,7 @@ void VerifyCoupledTowerImpactCase(in f32 floorHalfExtent, in b8 checkFloorBounds
 
     const f32 dt = 1.0f / 60.0f;
     for(u32 step = 0u; step < 180u; ++step){
-        StepPhysicsWorld(physWorld, dt, 4u, scheduler);
+        StepPhysicsWorld(physWorld, dt, 4u);
 
         f32 totalEnergy = 0.0f;
         for(u32 i = 0u; i < 4u; ++i){
@@ -854,7 +905,6 @@ void VerifyPhysicsEdgeCases_CoupledTowerImpactAndCoplanarGjk(){
 void VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents(){
     {
         PhysicsWorld physWorld;
-        CpuTaskScheduler scheduler(1u);
 
         BodyDef floorDef;
         floorDef.type = BodyType::Static;
@@ -880,7 +930,7 @@ void VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents(){
 
         const f32 dt = 1.0f / 60.0f;
         for(u32 s = 0u; s < 180u; ++s)
-            StepPhysicsWorld(physWorld, dt, 4u, scheduler);
+            StepPhysicsWorld(physWorld, dt, 4u);
         ASSERT_FALSE(physWorld.isBodyAwake(boxes[0u]));
         ASSERT_FALSE(physWorld.isBodyAwake(boxes[3u]));
 
@@ -894,7 +944,7 @@ void VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents(){
         ASSERT_TRUE(physWorld.createSphereShape(strikerId, strikerSd, MakeSphereShape(VectorSingle(0.0f), 0.35f).value()).has_value());
 
         for(u32 s = 0u; s < 60u; ++s){
-            StepPhysicsWorld(physWorld, dt, 4u, scheduler);
+            StepPhysicsWorld(physWorld, dt, 4u);
             const f32 baseY = physWorld.tryGetBodyTransform(boxes[0u]).value().position.y;
             EXPECT_GT(baseY, 0.45f);
         }
@@ -902,7 +952,6 @@ void VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents(){
 
     {
         PhysicsWorld physWorld;
-        CpuTaskScheduler scheduler(1u);
 
         BodyDef sensorBd;
         sensorBd.type = BodyType::Static;
@@ -924,7 +973,7 @@ void VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents(){
         u32 beginCount = 0u;
         u32 endCount = 0u;
         for(u32 s = 0u; s < 60u; ++s){
-            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 2u, scheduler);
+            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 2u);
             for(usize i = 0u; i < physWorld.sensorBeginEvents().size(); ++i){
                 in SensorBeginTouchEvent ev = physWorld.sensorBeginEvents()[i];
                 EXPECT_TRUE(ev.sensorShapeId == sensorShape);
@@ -942,7 +991,7 @@ void VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents(){
         EXPECT_EQ(endCount, 1u);
 
         EXPECT_TRUE(physWorld.setBodyTransform(visitorBody, VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), QuaternionIdentity()));
-        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 2u, scheduler);
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 2u);
         EXPECT_EQ(physWorld.sensorBeginEvents().size(), 1u);
         EXPECT_TRUE(physWorld.destroyBody(visitorBody));
         EXPECT_FALSE(physWorld.sensorEndEvents().empty());
@@ -951,7 +1000,6 @@ void VerifyPhysicsEdgeCases_SleepingStackWakeupAndSensorEvents(){
 
 void VerifyPhysicsEdgeCases_BodyMutatorsGyroAndRotationClamp(){
     PhysicsWorld physWorld;
-    CpuTaskScheduler scheduler(1u);
     WorldDef wd = physWorld.worldDef();
     wd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     wd.enableSleep = false;
@@ -982,7 +1030,7 @@ void VerifyPhysicsEdgeCases_BodyMutatorsGyroAndRotationClamp(){
     EXPECT_TRUE(physWorld.setAngularVelocity(bodyId, VectorSingle(2.0f, 25.0f, 1.5f, 0.0f)));
     const f32 initAngSpeedSq = 2.0f * 2.0f + 25.0f * 25.0f + 1.5f * 1.5f;
     for(u32 s = 0u; s < 120u; ++s)
-        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
     const f32x4 wAfter = physWorld.tryGetAngularVelocity(bodyId).value();
     const f32 afterSq = wAfter.x * wAfter.x + wAfter.y * wAfter.y + wAfter.z * wAfter.z;
     EXPECT_LE(afterSq, initAngSpeedSq * 1.05f);
@@ -995,7 +1043,7 @@ void VerifyPhysicsEdgeCases_BodyMutatorsGyroAndRotationClamp(){
     const BodyId clampBody = physWorld.createBody(clampDef).value();
     ShapeDef sphSd;
     ASSERT_TRUE(physWorld.createSphereShape(clampBody, sphSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
-    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 1u, scheduler);
+    StepPhysicsWorld(physWorld, 1.0f / 60.0f, 1u);
     const f32x4 qStep = physWorld.tryGetBodyTransform(clampBody).value().rotation;
     const VectorSingle absW = VectorAbs(VectorSingle(qStep.w));
     const VectorSingle zero(0.0f);
@@ -1015,7 +1063,6 @@ void VerifyPhysicsEdgeCases_BodyMutatorsGyroAndRotationClamp(){
 
 void VerifyPhysicsEdgeCases_JointConstraints3D(){
     PhysicsWorld physWorld;
-    CpuTaskScheduler scheduler(1u);
 
     const SphereShape ballShape = MakeSphereShape(VectorSingle(0.0f), 0.25f).value();
     const HullShape barHull = MakeBoxHull(0.2f, 0.5f, 0.2f, 0.0f).value();
@@ -1107,7 +1154,7 @@ void VerifyPhysicsEdgeCases_JointConstraints3D(){
     ASSERT_TRUE(physWorld.createJoint(fixDef).has_value());
 
     for(u32 s = 0u; s < 45u; ++s)
-        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
 
     const Transform3D pXf = physWorld.tryGetBodyTransform(pendBody).value();
     const VectorSingle pivotB = TransformPointValues(VectorSingle(pXf.position), VectorSingle(pXf.rotation), VectorSingle(-1.5f, 0.0f, 0.0f, 0.0f));
@@ -1140,7 +1187,6 @@ void VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks(){
         wd.maxLinearVelocity = 400.0f;
         wd.enableContinuous = true;
         PhysicsWorld physWorld(wd);
-        CpuTaskScheduler scheduler(1u);
 
         BodyDef wallBd;
         wallBd.type = BodyType::Static;
@@ -1163,7 +1209,7 @@ void VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks(){
         b8 sawToi = false;
         f32 maxCenterX = -10.0f;
         for(u32 step = 0u; step < 5u; ++step){
-            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
             if(physWorld.didBodyHaveTimeOfImpact(bulletId))
                 sawToi = true;
             const f32 x = physWorld.tryGetBodyTransform(bulletId).value().position.x;
@@ -1179,7 +1225,6 @@ void VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks(){
         wd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         wd.maxLinearVelocity = 50.0f;
         PhysicsWorld physWorld(wd);
-        CpuTaskScheduler scheduler(1u);
 
         BodyDef fastBd;
         fastBd.type = BodyType::Dynamic;
@@ -1190,14 +1235,13 @@ void VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks(){
         fastSd.density = 1.0f;
         ASSERT_TRUE(physWorld.createSphereShape(fastId, fastSd, MakeSphereShape(VectorSingle(0.0f), 0.25f).value()).has_value());
 
-        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
         EXPECT_TRUE(physWorld.isBodySpeedCapped(fastId));
         EXPECT_LE(physWorld.tryGetLinearVelocity(fastId).value().x, 50.01f);
     }
 
     {
         PhysicsWorld physWorld;
-        CpuTaskScheduler scheduler(1u);
 
         BodyDef gBd;
         gBd.type = BodyType::Static;
@@ -1232,7 +1276,7 @@ void VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks(){
         ASSERT_TRUE(physWorld.createSphereShape(passId, passSd, MakeSphereShape(VectorSingle(0.0f), 0.4f).value()).has_value());
 
         for(u32 s = 0u; s < 40u; ++s)
-            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
         EXPECT_EQ(physWorld.m_pairContactMap.size(), 0u);
         EXPECT_LT(physWorld.tryGetBodyTransform(passId).value().position.y, -0.5f);
 
@@ -1258,7 +1302,7 @@ void VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks(){
         dropSd.enablePreSolveEvents = true;
         ASSERT_TRUE(physWorld.createSphereShape(dropId, dropSd, MakeSphereShape(VectorSingle(0.0f), 0.35f).value()).has_value());
         for(u32 s = 0u; s < 45u; ++s)
-            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
         EXPECT_GT(preSolveCalls, 0u);
         EXPECT_LT(physWorld.tryGetBodyTransform(dropId).value().position.y, -0.5f);
         EXPECT_TRUE(physWorld.isValidShape(gPreShape));
@@ -1267,7 +1311,6 @@ void VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks(){
 
 void VerifyPhysicsEdgeCases_TriangleMeshBvhAndExactQueries(){
     PhysicsWorld physWorld;
-    CpuTaskScheduler scheduler(1u);
 
     const MeshShape quadMesh = BuildQuadMeshFloor(5.0f, 0.02f, false).value();
 
@@ -1303,7 +1346,7 @@ void VerifyPhysicsEdgeCases_TriangleMeshBvhAndExactQueries(){
     const ShapeId boxShape = physWorld.createHullShape(boxId, dynSd, MakeBoxHull(0.4f, 0.4f, 0.4f, 0.0f).value()).value();
 
     for(u32 s = 0u; s < 90u; ++s)
-        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
 
     EXPECT_GT(physWorld.tryGetBodyTransform(ballId).value().position.y, 0.45f);
     EXPECT_GT(physWorld.tryGetBodyTransform(boxId).value().position.y, 0.35f);
@@ -1355,7 +1398,6 @@ void VerifyPhysicsEdgeCases_TriangleMeshBvhAndExactQueries(){
 void VerifyPhysicsEdgeCases_ShapeMutatorsCustomMassAndExtendedJoints(){
     {
         PhysicsWorld physWorld;
-        CpuTaskScheduler scheduler(1u);
 
         BodyDef bd;
         bd.type = BodyType::Dynamic;
@@ -1416,7 +1458,7 @@ void VerifyPhysicsEdgeCases_ShapeMutatorsCustomMassAndExtendedJoints(){
         const JointId motorJoint = physWorld.createJoint(motorDef).value();
 
         for(u32 s = 0u; s < 60u; ++s)
-            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
         const f32x4 movedPos = physWorld.tryGetBodyTransform(bodyId).value().position;
         EXPECT_NEAR(movedPos.x, 1.0f, 0.1f);
         EXPECT_NEAR(movedPos.y, 4.0f, 0.1f);
@@ -1464,7 +1506,7 @@ void VerifyPhysicsEdgeCases_ShapeMutatorsCustomMassAndExtendedJoints(){
         const JointId breakJoint = physWorld.createJoint(breakDef).value();
 
         for(u32 s = 0u; s < 30u; ++s)
-            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+            StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
         EXPECT_GT(physWorld.tryGetAngularVelocity(wheelId).value().z, 2.0f);
         EXPECT_GE(physWorld.tryGetJointTranslation(wheelJoint).value(), -0.35f);
         EXPECT_FALSE(physWorld.isValidJoint(breakJoint));
@@ -1587,7 +1629,6 @@ void SetupEquivalenceScenarioWorld(mut PhysicsWorld w, mut Vector<BodyId> outBod
 }
 
 void VerifyPhysicsEdgeCases_HybridCpuGpuSolverPartitionAndEquivalence(){
-    CpuTaskScheduler scheduler(2u);
 
     {
         PhysicsWorld w;
@@ -1670,8 +1711,8 @@ void VerifyPhysicsEdgeCases_HybridCpuGpuSolverPartitionAndEquivalence(){
         WakeJointConnectedIslands(w);
         EnlargeFastAndBulletBroadphaseBounds(w, dt);
         u32 pairCount = 0u;
-        UpdateBroadPhasePairsCpu(w, scheduler, pairCount);
-        CollideContactsCpu(w, dt, scheduler);
+        UpdateBroadPhasePairsCpu(w, pairCount);
+        CollideContactsCpu(w, dt);
         SplitDirtyAwakeIslands(w);
 
         SolverWorkPartition part;
@@ -1749,7 +1790,7 @@ void VerifyPhysicsEdgeCases_HybridCpuGpuSolverPartitionAndEquivalence(){
         const f32 invH = 1.0f / h;
 
         for(u32 step = 0u; step < 15u; ++step){
-            SolveStepCpu(worldUnified, dt, subStepCount, scheduler);
+            SolveStepCpu(worldUnified, dt, subStepCount);
 
             worldSplit.m_bodyMoveEvents.clear();
             worldSplit.m_contactBeginEvents.clear();
@@ -1762,8 +1803,8 @@ void VerifyPhysicsEdgeCases_HybridCpuGpuSolverPartitionAndEquivalence(){
             WakeJointConnectedIslands(worldSplit);
             EnlargeFastAndBulletBroadphaseBounds(worldSplit, dt);
             u32 pairCount = 0u;
-            UpdateBroadPhasePairsCpu(worldSplit, scheduler, pairCount);
-            CollideContactsCpu(worldSplit, dt, scheduler);
+            UpdateBroadPhasePairsCpu(worldSplit, pairCount);
+            CollideContactsCpu(worldSplit, dt);
             SplitDirtyAwakeIslands(worldSplit);
 
             SolverWorkPartition part;
@@ -1781,8 +1822,8 @@ void VerifyPhysicsEdgeCases_HybridCpuGpuSolverPartitionAndEquivalence(){
 
             Array<Vector<ContactConstraint>, s_GraphColorCount> cpuCons;
             Array<Vector<ContactConstraint>, s_GraphColorCount> gpuCons;
-            ASSERT_TRUE(PrepareColorContactConstraintsWithCache(worldSplit, part.cpuColorContactIds, h, scheduler, cpuCons, worldSplit.m_cpuScratch.colorConstraintCaches));
-            ASSERT_TRUE(PrepareColorContactConstraintsWithCache(worldSplit, part.gpuColorContactIds, h, scheduler, gpuCons, worldSplit.m_cpuScratch.colorConstraintCaches));
+            ASSERT_TRUE(PrepareColorContactConstraintsWithCache(worldSplit, part.cpuColorContactIds, h, cpuCons, worldSplit.m_cpuScratch.colorConstraintCaches));
+            ASSERT_TRUE(PrepareColorContactConstraintsWithCache(worldSplit, part.gpuColorContactIds, h, gpuCons, worldSplit.m_cpuScratch.colorConstraintCaches));
 
             const VectorSingle contactHertz(worldSplit.m_def.contactHertz);
             const VectorSingle defaultHertz(30.0f);
@@ -1800,8 +1841,8 @@ void VerifyPhysicsEdgeCases_HybridCpuGpuSolverPartitionAndEquivalence(){
                 gpuJoints.push_back(jc);
             }
 
-            ASSERT_TRUE(SolvePartitionSubStepsCpu(worldSplit, part.cpuAwakeIndices, cpuCons, cpuJoints, dt, subStepCount, scheduler));
-            ASSERT_TRUE(SolvePartitionSubStepsCpu(worldSplit, gpuOwnedIndices, gpuCons, gpuJoints, dt, subStepCount, scheduler));
+            ASSERT_TRUE(SolvePartitionSubStepsCpu(worldSplit, part.cpuAwakeIndices, cpuCons, cpuJoints, dt, subStepCount));
+            ASSERT_TRUE(SolvePartitionSubStepsCpu(worldSplit, gpuOwnedIndices, gpuCons, gpuJoints, dt, subStepCount));
 
             Vector<u32> brokenJointIds;
             for(usize ji = 0u; ji < cpuJoints.size(); ++ji)
@@ -1818,8 +1859,8 @@ void VerifyPhysicsEdgeCases_HybridCpuGpuSolverPartitionAndEquivalence(){
                     StoreContactConstraintImpulsesAndHitEvents(worldSplit, gpuCons[c][idx]);
             }
 
-            SolveBulletContinuousCpuWithScheduler(worldSplit, dt, scheduler);
-            FinalizeMovedBodiesBroadphaseAndEventsWithScheduler(worldSplit, dt, scheduler, false);
+            SolveBulletContinuousCpu(worldSplit, dt);
+            FinalizeMovedBodiesBroadphaseAndEvents(worldSplit, dt, false);
             EvaluateSleepingIslands(worldSplit);
         }
 
@@ -1876,9 +1917,8 @@ void VerifyPhysicsEdgeCases_SphericalConeImpulseAndBreakTorque(){
     wd.gravity = f32x4(25.0f, 0.0f, 0.0f, 0.0f);
     physWorld.setWorldDef(wd);
 
-    CpuTaskScheduler scheduler(0u);
     for(u32 s = 0u; s < 12u; ++s)
-        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
 
     ASSERT_TRUE(physWorld.isValidJoint(jId));
     const Expected<f32x4> torqueRes = physWorld.tryGetJointConstraintTorque(jId);
@@ -1890,7 +1930,7 @@ void VerifyPhysicsEdgeCases_SphericalConeImpulseAndBreakTorque(){
     ASSERT_TRUE(physWorld.setJointBreakThresholds(jId, 0.0f, 0.05f));
     ASSERT_TRUE(physWorld.setAngularVelocity(bB, VectorSingle(0.0f, 0.0f, 35.0f, 0.0f)));
     for(u32 s = 0u; s < 4u; ++s)
-        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u, scheduler);
+        StepPhysicsWorld(physWorld, 1.0f / 60.0f, 4u);
     EXPECT_FALSE(physWorld.isValidJoint(jId));
 }
 
@@ -1920,12 +1960,11 @@ void VerifyPhysicsEdgeCases_KinematicTargetSensorToggleAndJointMutators(){
     wd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     physWorld.setWorldDef(wd);
 
-    CpuTaskScheduler scheduler(0u);
     const f32 dt = 1.0f / 60.0f;
     for(u32 s = 0u; s < 10u; ++s){
         const f32 targetX = -2.0f + cast<f32>(s + 1u) * 0.25f;
         ASSERT_TRUE(physWorld.setKinematicTarget(kinBody, Transform3D(VectorSingle(targetX, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)), dt));
-        StepPhysicsWorld(physWorld, dt, 4u, scheduler);
+        StepPhysicsWorld(physWorld, dt, 4u);
     }
 
     const Transform3D dynXf = physWorld.tryGetBodyTransform(dynBody).value();
@@ -1938,7 +1977,7 @@ void VerifyPhysicsEdgeCases_KinematicTargetSensorToggleAndJointMutators(){
     for(u32 s = 0u; s < 10u; ++s){
         const f32 targetX = -2.0f + cast<f32>(s + 1u) * 0.25f;
         ASSERT_TRUE(physWorld.setKinematicTarget(kinBody, Transform3D(VectorSingle(targetX, 1.0f, 0.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f)), dt));
-        StepPhysicsWorld(physWorld, dt, 4u, scheduler);
+        StepPhysicsWorld(physWorld, dt, 4u);
     }
     const Transform3D dynPassXf = physWorld.tryGetBodyTransform(dynBody).value();
     EXPECT_NEAR(dynPassXf.position.x, 0.0f, 1.0e-4f);
@@ -2007,10 +2046,9 @@ void VerifyPhysicsEdgeCases_ParallelComponentSolverAndEcsSystem(){
         stackTops.push_back(id1);
     }
 
-    CpuTaskScheduler mtScheduler(4u);
     islandWorld.setBackendMode(PhysicsBackendMode::CpuOnly);
     for(u32 step = 0u; step < 8u; ++step)
-        StepPhysicsWorld(islandWorld, 1.0f / 60.0f, 4u, mtScheduler);
+        StepPhysicsWorld(islandWorld, 1.0f / 60.0f, 4u);
 
     for(usize i = 0u; i < stackTops.size(); ++i){
         const Transform3D xf = islandWorld.tryGetBodyTransform(stackTops[i]).value();
@@ -2339,7 +2377,6 @@ void VerifyPhysicsEdgeCases_MeshInternalEdgesClosedVolumeAndDualMesh(){
     EXPECT_GE(dualMeshM.pointCount(), 1u);
 
     EcsTestWorld tw;
-    mut CpuTaskScheduler scheduler = tw.world.taskScheduler();
     PhysicsWorld pw;
     WorldDef wd;
     wd.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
@@ -2369,7 +2406,7 @@ void VerifyPhysicsEdgeCases_MeshInternalEdgesClosedVolumeAndDualMesh(){
     ASSERT_TRUE(pw.createSphereShape(ballBody, ballSd, slideSphere).has_value());
 
     for(u32 step = 0u; step < 25u; ++step)
-        SolveStepCpu(pw, 1.0f / 60.0f, 4u, scheduler);
+        SolveStepCpu(pw, 1.0f / 60.0f, 4u);
 
     const f32x4 endPos = pw.tryGetBodyTransform(ballBody).value().position;
     const f32x4 endVel = pw.tryGetLinearVelocity(ballBody).value();
@@ -2397,7 +2434,6 @@ void VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge(){
     EXPECT_LE(mergedHullRes.value().facePlanes.size(), cast<usize>(6u));
 
     EcsTestWorld tw;
-    mut CpuTaskScheduler scheduler = tw.world.taskScheduler();
     PhysicsWorld pw;
     WorldDef wd;
     wd.gravity = f32x4(0.0f, -10.0f, 0.0f, 0.0f);
@@ -2431,7 +2467,7 @@ void VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge(){
     const ShapeId boxShape = pw.createHullShape(boxId, boxSd, boxSmall).value();
 
     for(u32 s = 0u; s < 180u; ++s){
-        SolveStepCpu(pw, 1.0f / 60.0f, 4u, scheduler);
+        SolveStepCpu(pw, 1.0f / 60.0f, 4u);
         if(!pw.isBodyAwake(boxId))
             break;
     }
@@ -2441,7 +2477,7 @@ void VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge(){
     EXPECT_TRUE(pw.isBodyAwake(boxId));
 
     for(u32 s = 0u; s < 220u; ++s){
-        SolveStepCpu(pw, 1.0f / 60.0f, 4u, scheduler);
+        SolveStepCpu(pw, 1.0f / 60.0f, 4u);
         if(!pw.isBodyAwake(boxId))
             break;
     }
@@ -2488,7 +2524,7 @@ void VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge(){
     EXPECT_EQ(bJoints.size(), cast<usize>(1u));
 
     jointPw.applyLinearImpulse(jBodyB, VectorSingle(30.0f, 0.0f, 0.0f, 0.0f), true);
-    SolveStepCpu(jointPw, 1.0f / 60.0f, 4u, scheduler);
+    SolveStepCpu(jointPw, 1.0f / 60.0f, 4u);
     EXPECT_EQ(jointPw.jointBreakEvents().size(), cast<usize>(1u));
     if(!jointPw.jointBreakEvents().empty()){
         EXPECT_TRUE(jointPw.jointBreakEvents()[0u].jointId == jId);
@@ -2528,8 +2564,8 @@ void VerifyPhysicsEdgeCases_WakeupsEventsGettersPreSolveAndHullMerge(){
             observedSecondStepFriction = ctx.friction;
         return true;
     });
-    SolveStepCpu(psPw, 1.0f / 60.0f, 1u, scheduler);
-    SolveStepCpu(psPw, 1.0f / 60.0f, 1u, scheduler);
+    SolveStepCpu(psPw, 1.0f / 60.0f, 1u);
+    SolveStepCpu(psPw, 1.0f / 60.0f, 1u);
     EXPECT_NEAR(observedSecondStepFriction, 0.6f, 1.0e-5f);
     Vector<ContactPairInfo> cPairs;
     psPw.bodyContacts(psDyn, cPairs);
@@ -2748,7 +2784,6 @@ void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     EXPECT_NEAR(gapM.points[0u].separation(), 0.02f, 1.0e-3f);
 
     PhysicsWorld pw;
-    CpuTaskScheduler scheduler(2u);
     WorldDef wd;
     wd.gravity = f32x4(0.0f, -9.81f, 0.0f, 0.0f);
     wd.enableSleep = true;
@@ -2776,7 +2811,7 @@ void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     ASSERT_TRUE(pw.createCapsuleShape(capBodyId, groupDefB, cap).has_value());
 
     for(u32 i = 0u; i < 40u; ++i)
-        StepPhysicsWorld(pw, 1.0f / 60.0f, 4u, scheduler);
+        StepPhysicsWorld(pw, 1.0f / 60.0f, 4u);
     const Transform3D settledCapXf = pw.tryGetBodyTransform(capBodyId).value();
     EXPECT_NEAR(settledCapXf.position.y, 0.25f, 0.03f);
 
@@ -2825,9 +2860,9 @@ void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     ASSERT_TRUE(lockWorld.createHullShape(lockId, groupDefB, box).has_value());
     EXPECT_EQ(lockWorld.tryGetMotionLocks(lockId).value(), lockBd.motionLocks);
     const GpuPhysicsBodyState gpuLockState = PackGpuBodyState(lockWorld.m_solverSets[lockWorld.m_bodies[lockId.index].setIndex].states[lockWorld.m_bodies[lockId.index].localIndex]);
-    EXPECT_EQ(bit_cast<u32>(gpuLockState.deltaPositionFlags.w) & 0x3fu, lockBd.motionLocks);
+    EXPECT_EQ(gpuLockState.deltaFlags & 0x3fu, lockBd.motionLocks);
     for(u32 i = 0u; i < 15u; ++i)
-        StepPhysicsWorld(lockWorld, 1.0f / 60.0f, 2u, scheduler);
+        StepPhysicsWorld(lockWorld, 1.0f / 60.0f, 2u);
     EXPECT_NEAR(lockWorld.tryGetBodyTransform(lockId).value().position.x, 2.5f, 1.0e-5f);
     EXPECT_NEAR(lockWorld.tryGetLinearVelocity(lockId).value().x, 0.0f, 1.0e-5f);
     EXPECT_NEAR(lockWorld.tryGetAngularVelocity(lockId).value().y, 0.0f, 1.0e-5f);
@@ -2870,7 +2905,7 @@ void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     wheelDef.settings.maxMotorForce = 20.0f;
     const JointId wjId = jointWorld.createJoint(wheelDef).value();
     for(u32 i = 0u; i < 20u; ++i)
-        StepPhysicsWorld(jointWorld, 1.0f / 60.0f, 2u, scheduler);
+        StepPhysicsWorld(jointWorld, 1.0f / 60.0f, 2u);
     const Expected<f32> wheelAng = jointWorld.tryGetJointAngle(wjId);
     ASSERT_TRUE(wheelAng.has_value());
     EXPECT_TRUE(IsFinite(VectorSingle(wheelAng.value())));
@@ -2899,7 +2934,7 @@ void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     bulletBd.isBullet = true;
     const BodyId bulletId = bulletWorld.createBody(bulletBd).value();
     ASSERT_TRUE(bulletWorld.createSphereShape(bulletId, dynSphSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
-    StepPhysicsWorld(bulletWorld, 1.0f / 60.0f, 1u, scheduler);
+    StepPhysicsWorld(bulletWorld, 1.0f / 60.0f, 1u);
     EXPECT_TRUE(bulletWorld.isBodyAwake(asleepId));
     EXPECT_GT(bulletWorld.tryGetLinearVelocity(asleepId).value().x, 10.0f);
 
@@ -2916,7 +2951,7 @@ void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     const BodyId restId = kinSleepWorld.createBody(restBd).value();
     ASSERT_TRUE(kinSleepWorld.createSphereShape(restId, dynSphSd, MakeSphereShape(VectorSingle(0.0f), 0.25f).value()).has_value());
     for(u32 i = 0u; i < 120u; ++i)
-        StepPhysicsWorld(kinSleepWorld, 1.0f / 60.0f, 2u, scheduler);
+        StepPhysicsWorld(kinSleepWorld, 1.0f / 60.0f, 2u);
     EXPECT_FALSE(kinSleepWorld.isBodyAwake(restId));
 
     PhysicsWorld pairWorld;
@@ -2936,13 +2971,13 @@ void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     pB.position = f32x4(0.8f, 0.0f, 0.0f, 0.0f);
     const BodyId pbB = pairWorld.createBody(pB).value();
     ASSERT_TRUE(pairWorld.createSphereShape(pbB, evSd, MakeSphereShape(VectorSingle(0.0f), 0.6f).value()).has_value());
-    StepPhysicsWorld(pairWorld, 1.0f / 60.0f, 1u, scheduler);
+    StepPhysicsWorld(pairWorld, 1.0f / 60.0f, 1u);
     EXPECT_GE(pairWorld.contactBeginEvents().size(), cast<usize>(1u));
     EXPECT_TRUE(pairWorld.setShapeSensor(psA, true));
-    StepPhysicsWorld(pairWorld, 1.0f / 60.0f, 1u, scheduler);
+    StepPhysicsWorld(pairWorld, 1.0f / 60.0f, 1u);
     EXPECT_GE(pairWorld.sensorBeginEvents().size(), cast<usize>(1u));
     EXPECT_TRUE(pairWorld.setShapeSensor(psA, false));
-    StepPhysicsWorld(pairWorld, 1.0f / 60.0f, 1u, scheduler);
+    StepPhysicsWorld(pairWorld, 1.0f / 60.0f, 1u);
     EXPECT_GE(pairWorld.contactBeginEvents().size(), cast<usize>(1u));
     EXPECT_TRUE(pairWorld.destroyBody(pbB));
     Vector<ContactEndTouchEvent> pendingCEnds;
@@ -2962,7 +2997,7 @@ void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     insideSphBd.position = f32x4(0.0f, 0.6f, 0.0f, 0.0f);
     const BodyId insideBody = interiorWorld.createBody(insideSphBd).value();
     ASSERT_TRUE(interiorWorld.createSphereShape(insideBody, dynSphSd, MakeSphereShape(VectorSingle(0.0f), 0.25f).value()).has_value());
-    StepPhysicsWorld(interiorWorld, 1.0f / 60.0f, 2u, scheduler);
+    StepPhysicsWorld(interiorWorld, 1.0f / 60.0f, 2u);
     EXPECT_GT(interiorWorld.tryGetBodyTransform(insideBody).value().position.y, 0.65f);
 }
 
@@ -3257,7 +3292,6 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
 
     {
         PhysicsWorld sleepWorld;
-        CpuTaskScheduler scheduler(1u);
 
         BodyDef floorBd;
         floorBd.type = BodyType::Static;
@@ -3274,7 +3308,7 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
         const ShapeId boxShapeId = sleepWorld.createHullShape(boxId, boxSd, MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value()).value();
 
         for(u32 step = 0u; step < 180u; ++step)
-            StepPhysicsWorld(sleepWorld, 1.0f / 60.0f, 4u, scheduler);
+            StepPhysicsWorld(sleepWorld, 1.0f / 60.0f, 4u);
 
         ASSERT_FALSE(sleepWorld.isBodyAwake(boxId));
         u32 contactCountBefore = 0u;
@@ -3318,7 +3352,6 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
 
 void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
     PhysicsWorld lockWorld;
-    CpuTaskScheduler scheduler(1u);
     WorldDef lockWd = lockWorld.worldDef();
     lockWd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     lockWd.enableSleep = false;
@@ -3346,7 +3379,7 @@ void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
     sphJd.settings.localAnchorB = f32x4(-0.5f, 0.0f, 0.0f, 0.0f);
     ASSERT_TRUE(lockWorld.createJoint(sphJd).has_value());
     EXPECT_TRUE(lockWorld.applyAngularImpulse(lockedRotId, VectorSingle(0.5f, 0.6f, 2.0f, 0.0f), true));
-    StepPhysicsWorld(lockWorld, 1.0f / 60.0f, 2u, scheduler);
+    StepPhysicsWorld(lockWorld, 1.0f / 60.0f, 2u);
     const f32x4 rotAngVel = lockWorld.tryGetAngularVelocity(lockedRotId).value();
     EXPECT_TRUE(IsFinite(VectorSingle(rotAngVel.x, rotAngVel.y, rotAngVel.z, 0.0f).xyz));
     EXPECT_NEAR(rotAngVel.z, 0.0f, 1.0e-5f);
@@ -3379,7 +3412,7 @@ void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
     ASSERT_TRUE(rollWorld.createSphereShape(lockLinId, ballSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
 
     for(u32 s = 0u; s < 15u; ++s)
-        StepPhysicsWorld(rollWorld, 1.0f / 60.0f, 2u, scheduler);
+        StepPhysicsWorld(rollWorld, 1.0f / 60.0f, 2u);
     const f32x4 lockLinV = rollWorld.tryGetLinearVelocity(lockLinId).value();
     const f32x4 lockAngV = rollWorld.tryGetAngularVelocity(lockLinId).value();
     EXPECT_TRUE(IsFinite(VectorSingle(lockAngV.x, lockAngV.y, lockAngV.z, 0.0f).xyz));
@@ -3425,10 +3458,10 @@ void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
         visSd.enableSensorEvents = true;
         ASSERT_TRUE(qWorld.createSphereShape(sIdB, visSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
 
-        StepPhysicsWorld(qWorld, 1.0f / 60.0f, 1u, scheduler);
+        StepPhysicsWorld(qWorld, 1.0f / 60.0f, 1u);
         EXPECT_FALSE(qWorld.sensorBeginEvents().empty());
         EXPECT_TRUE(qWorld.setShapeSensor(senShape, false));
-        StepPhysicsWorld(qWorld, 1.0f / 60.0f, 1u, scheduler);
+        StepPhysicsWorld(qWorld, 1.0f / 60.0f, 1u);
         EXPECT_FALSE(qWorld.sensorEndEvents().empty());
 
         DynamicTree zeroCatTree;
@@ -3533,7 +3566,7 @@ void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
         bulletSd.enableSensorEvents = true;
         const ShapeId bulletShape = toiWorld.createSphereShape(bulletBody, bulletSd, MakeSphereShape(VectorSingle(0.0f), 0.25f).value()).value();
 
-        StepPhysicsWorld(toiWorld, 1.0f / 30.0f, 1u, scheduler);
+        StepPhysicsWorld(toiWorld, 1.0f / 30.0f, 1u);
         EXPECT_FALSE(toiWorld.sensorBeginEvents().empty());
         EXPECT_FALSE(toiWorld.sensorEndEvents().empty());
         EXPECT_FALSE(toiWorld.contactBeginEvents().empty());
@@ -3739,7 +3772,6 @@ void VerifyPhysicsEdgeCases_PostMergeEcsSyncAndLifecycle(){
 
 void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
     EcsTestWorld tw;
-    mut CpuTaskScheduler scheduler = tw.world.taskScheduler();
 
     {
         Vector<f32x4> verts;
@@ -3790,7 +3822,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         bulletSd.material.restitution = 0.0f;
         ASSERT_TRUE(toiMeshWorld.createHullShape(bulletId, bulletSd, sharpBox).has_value());
 
-        StepPhysicsWorld(toiMeshWorld, 1.0f / 30.0f, 1u, scheduler);
+        StepPhysicsWorld(toiMeshWorld, 1.0f / 30.0f, 1u);
         EXPECT_LT(toiMeshWorld.tryGetBodyTransform(bulletId).value().position.x, 1.0f);
     }
 
@@ -3820,7 +3852,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         dynSd.density = 1.0f;
         ASSERT_TRUE(sleepSpecWorld.createHullShape(dynId, dynSd, MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value()).has_value());
 
-        StepPhysicsWorld(sleepSpecWorld, 1.0f / 60.0f, 2u, scheduler);
+        StepPhysicsWorld(sleepSpecWorld, 1.0f / 60.0f, 2u);
         EXPECT_TRUE(sleepSpecWorld.isBodyAwake(dynId));
         b8 sawActiveSpec = false;
         for(usize ci = 0u; ci < sleepSpecWorld.m_contacts.size(); ++ci){
@@ -3833,7 +3865,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         EXPECT_TRUE(sawActiveSpec);
 
         for(u32 step = 0u; step < 180u && sleepSpecWorld.isBodyAwake(dynId); ++step)
-            StepPhysicsWorld(sleepSpecWorld, 1.0f / 60.0f, 2u, scheduler);
+            StepPhysicsWorld(sleepSpecWorld, 1.0f / 60.0f, 2u);
         EXPECT_FALSE(sleepSpecWorld.isBodyAwake(dynId));
         for(usize ci = 0u; ci < sleepSpecWorld.m_contacts.size(); ++ci){
             in Contact c = sleepSpecWorld.m_contacts[ci];
@@ -3867,7 +3899,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         ASSERT_TRUE(wakeWorld.createSphereShape(sleepDynId, sSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
 
         for(u32 step = 0u; step < 180u && wakeWorld.isBodyAwake(sleepDynId); ++step)
-            StepPhysicsWorld(wakeWorld, 1.0f / 60.0f, 2u, scheduler);
+            StepPhysicsWorld(wakeWorld, 1.0f / 60.0f, 2u);
         ASSERT_FALSE(wakeWorld.isBodyAwake(sleepDynId));
 
         BodyDef hitBd;
@@ -3878,7 +3910,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         const BodyId hitId = wakeWorld.createBody(hitBd).value();
         ASSERT_TRUE(wakeWorld.createSphereShape(hitId, sSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
 
-        StepPhysicsWorld(wakeWorld, 1.0f / 60.0f, 2u, scheduler);
+        StepPhysicsWorld(wakeWorld, 1.0f / 60.0f, 2u);
         EXPECT_TRUE(wakeWorld.isBodyAwake(sleepDynId));
         b8 linkedKinContact = false;
         for(usize ci = 0u; ci < wakeWorld.m_contacts.size(); ++ci){
@@ -4154,7 +4186,7 @@ void VerifyPhysicsEdgeCases_AuditFixesAndParityEdgeCases(){
         const BodyId specDyn = dbgWorld.createBody(specD).value();
         ASSERT_TRUE(dbgWorld.createSphereShape(specDyn, ShapeDef(), MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
 
-        StepPhysicsWorld(dbgWorld, 1.0f / 60.0f, 1u, scheduler);
+        StepPhysicsWorld(dbgWorld, 1.0f / 60.0f, 1u);
 
         PhysicsDebugDrawOptions opts;
         opts.drawShapes = false;
@@ -4463,7 +4495,6 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
 
 
 void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
-    CpuTaskScheduler scheduler(1u);
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -4524,7 +4555,7 @@ void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
         for(u32 i = 0u; i < 45u; ++i){
             cc.linearVelocity = f32x4(0.0f, -1.0f, 4.0f, 0.0f);
             cc.update(world, dt);
-            StepPhysicsWorld(world, dt, 2u, scheduler);
+            StepPhysicsWorld(world, dt, 2u);
         }
         EXPECT_GT(world.tryGetBodyTransform(crateId).value().position.z, 2.3f);
 
@@ -4538,7 +4569,7 @@ void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
         const f32 zBeforePlat = cc.position.z;
         for(u32 i = 0u; i < 10u; ++i){
             world.setKinematicTarget(platId, Transform3D(VectorSingle(0.0f, 0.1f, -5.0f + 0.1f * cast<f32>(i + 1u), 0.0f), QuaternionIdentity()), dt);
-            StepPhysicsWorld(world, dt, 1u, scheduler);
+            StepPhysicsWorld(world, dt, 1u);
             cc.linearVelocity = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
             cc.update(world, dt);
         }
@@ -4592,7 +4623,7 @@ void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
         vIn.throttle = 1.0f;
         for(u32 i = 0u; i < 60u; ++i){
             veh.step(world, vIn, dt);
-            StepPhysicsWorld(world, dt, 2u, scheduler);
+            StepPhysicsWorld(world, dt, 2u);
         }
         EXPECT_TRUE(veh.wheelStates[2u].isGrounded);
         EXPECT_GT(veh.currentSpeedMps, 1.5f);
@@ -4633,7 +4664,7 @@ void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
 
         for(u32 i = 0u; i < 30u; ++i){
             rag.driveToPose(world, Span<Transform3D>(targets.data(), 2u), 1.0f, dt);
-            StepPhysicsWorld(world, dt, 2u, scheduler);
+            StepPhysicsWorld(world, dt, 2u);
         }
 
         Vector<Transform3D> poseOut;
@@ -4678,7 +4709,7 @@ void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
 
         for(u32 i = 0u; i < 35u; ++i){
             env.step(world, dt);
-            StepPhysicsWorld(world, dt, 1u, scheduler);
+            StepPhysicsWorld(world, dt, 1u);
         }
         EXPECT_GT(world.tryGetBodyTransform(floatId).value().position.y, 0.9f);
         EXPECT_GT(world.tryGetBodyTransform(orbId).value().position.x, 10.2f);
@@ -4747,7 +4778,7 @@ void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
         for(u32 i = 0u; i < 40u; ++i){
             cloth.step(world, dt);
             tetBox.step(world, dt);
-            StepPhysicsWorld(world, dt, 1u, scheduler);
+            StepPhysicsWorld(world, dt, 1u);
         }
         EXPECT_LT(cloth.particles[4u].position.y, 3.95f);
         EXPECT_GT(tetBox.computeWorldAabb().lowerBound.y, 0.5f);
@@ -4786,7 +4817,7 @@ void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
         ASSERT_TRUE(world.createJoint(jd).has_value());
 
         for(u32 i = 0u; i < 20u; ++i)
-            StepPhysicsWorld(world, dt, 2u, scheduler);
+            StepPhysicsWorld(world, dt, 2u);
 
         Vector<u8> snap;
         ASSERT_TRUE(SerializePhysicsWorldSnapshot(world, snap));
@@ -4799,14 +4830,14 @@ void VerifyPhysicsEdgeCases_Wave4HighLevelSubsystemsAndSnapshot(){
         EXPECT_EQ(ComputePhysicsWorldStateHash(world), hashAtSnap);
 
         for(u32 i = 0u; i < 20u; ++i)
-            StepPhysicsWorld(world, dt, 2u, scheduler);
+            StepPhysicsWorld(world, dt, 2u);
         const u64 futureHash = ComputePhysicsWorldStateHash(world);
 
         ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(snap.data(), snap.size()), world));
         EXPECT_EQ(ComputePhysicsWorldStateHash(world), hashAtSnap);
 
         for(u32 i = 0u; i < 20u; ++i)
-            StepPhysicsWorld(world, dt, 2u, scheduler);
+            StepPhysicsWorld(world, dt, 2u);
         EXPECT_EQ(ComputePhysicsWorldStateHash(world), futureHash);
     }
 }
@@ -4824,7 +4855,7 @@ void VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases(){
         sm.restitution = 0.25f;
         sm.rollingResistance = 0.08f;
         sm.tangentSpeed = 1.5f;
-        sm.anisotropicFriction = f32x4(1.0f, 0.8f, 0.6f, 0.0f);
+        sm.setAnisotropicFriction(VectorSingle(1.0f, 0.8f, 0.6f, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
         sm.frictionCombineMode = MaterialCombineMode::Max;
         sm.restitutionCombineMode = MaterialCombineMode::Multiply;
         matAsset.setMaterial(sm);
@@ -4903,6 +4934,7 @@ void VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases(){
         colV3.component.primaryShape.cylinderHalfHeight = 0.9f;
         colV3.component.primaryShape.staticFriction = 0.75f;
         colV3.component.primaryShape.anisotropicFriction = f32x4(1.0f, 0.5f, 0.5f, 0.0f);
+        colV3.component.primaryShape.hasAnisotropicFriction = true;
         ColliderShapeEntry extraCone;
         extraCone.shapeType = ShapeType::Cone;
         extraCone.radius = 0.35f;
@@ -5131,7 +5163,6 @@ void VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases(){
         ASSERT_TRUE(finiteScreen.valid());
 
         PhysicsWorld dbg;
-        CpuTaskScheduler scheduler(1u);
         BodyDef bd;
         bd.type = BodyType::Static;
         bd.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
@@ -5183,7 +5214,7 @@ void VerifyPhysicsEdgeCases_Wave6And7EcsAssetsAndDebugDrawEdgeCases(){
         jr.settings.length = 1.5f;
         ASSERT_TRUE(dbg.createJoint(jr).has_value());
 
-        StepPhysicsWorld(dbg, 1.0f / 60.0f, 1u, scheduler);
+        StepPhysicsWorld(dbg, 1.0f / 60.0f, 1u);
 
         if(CanEnableDebugRuntime()){
             PhysicsDebugDrawOptions phaseOpts;
@@ -5254,6 +5285,7 @@ void VerifyPhysicsEdgeCases_Wave5Through8EdgeCases(){
         chainCol.primaryShape.chainClosed = true;
         chainCol.primaryShape.chainRadius = 0.05f;
         chainCol.primaryShape.surfaceVelocity = f32x4(1.0f, 0.0f, -2.0f, 0.0f);
+        chainCol.primaryShape.hasSurfaceVelocity = true;
         chainCol.primaryShape.frictionDirection = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
         chainCol.primaryShape.frictionCombineMode = MaterialCombineMode::Max;
         chainCol.primaryShape.restitutionCombineMode = MaterialCombineMode::Min;
@@ -5562,7 +5594,6 @@ void VerifyPhysicsEdgeCases_Wave5Through8EdgeCases(){
 }
 
 void VerifyPhysicsEdgeCases_Phase2ACoreFixesAndFeatures(){
-    CpuTaskScheduler scheduler(1u);
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -5654,7 +5685,7 @@ void VerifyPhysicsEdgeCases_Phase2ACoreFixesAndFeatures(){
         ASSERT_TRUE(world.createJoint(jd).has_value());
 
         world.applyAngularVelocityChange(bB, VectorSingle(0.0f, 4.0f, 0.0f, 0.0f), true);
-        StepPhysicsWorld(world, dt, 1u, scheduler);
+        StepPhysicsWorld(world, dt, 1u);
         const f32 vyAfter = world.tryGetAngularVelocity(bB).value().y;
         EXPECT_GT(vyAfter, 1.0f);
         EXPECT_LT(vyAfter, 4.0f);
@@ -5719,7 +5750,7 @@ void VerifyPhysicsEdgeCases_Phase2ACoreFixesAndFeatures(){
         ShapeDef spDef;
         spDef.material.restitution = 0.0f;
         ASSERT_TRUE(world.createSphereShape(bulletId, spDef, MakeSphereShape(VectorSingle(0.0f), 0.2f).value()).has_value());
-        StepPhysicsWorld(world, dt, 1u, scheduler);
+        StepPhysicsWorld(world, dt, 1u);
         EXPECT_GT(world.tryGetLinearVelocity(bulletId).value().y, 60.0f);
     }
 
@@ -5748,7 +5779,7 @@ void VerifyPhysicsEdgeCases_Phase2ACoreFixesAndFeatures(){
         boxDef.material.friction = 0.0f;
         ASSERT_TRUE(world.createHullShape(slideId, boxDef, MakeBoxHull(0.25f, 0.25f, 0.25f, 0.0f).value()).has_value());
         for(u32 s = 0u; s < 20u; ++s)
-            StepPhysicsWorld(world, dt, 1u, scheduler);
+            StepPhysicsWorld(world, dt, 1u);
         EXPECT_LT(Abs(VectorSingle(world.tryGetLinearVelocity(slideId).value().y)).x, 0.05f);
     }
 
@@ -5765,7 +5796,7 @@ void VerifyPhysicsEdgeCases_Phase2ACoreFixesAndFeatures(){
         jd.bodyIdB = bB;
         jd.settings.length = 2.0f;
         ASSERT_TRUE(world.createJoint(jd).has_value());
-        StepPhysicsWorld(world, dt, 1u, scheduler);
+        StepPhysicsWorld(world, dt, 1u);
         EXPECT_TRUE(world.setBodyAwake(bA, false));
         world.m_bodyWakeEvents.clear();
         EXPECT_TRUE(world.wakeBody(bA));
@@ -5799,7 +5830,7 @@ void VerifyPhysicsEdgeCases_Phase2ACoreFixesAndFeatures(){
         dyS.enablePreSolveEvents = true;
         ASSERT_TRUE(world.createHullShape(dyId, dyS, MakeBoxHull(0.45f, 0.45f, 0.45f, 0.0f).value()).has_value());
 
-        StepPhysicsWorld(world, dt, 1u, scheduler);
+        StepPhysicsWorld(world, dt, 1u);
         ASSERT_FALSE(world.m_contacts.empty());
         const u64 hBefore = ComputePhysicsWorldStateHash(world);
         Vector<u8> snap;
@@ -5850,13 +5881,13 @@ void VerifyPhysicsEdgeCases_Phase2ACoreFixesAndFeatures(){
 
         EXPECT_TRUE(world.applyAcceleration(bId, VectorSingle(0.0f, 6.0f, 0.0f, 0.0f), true));
         EXPECT_TRUE(world.applyAngularAcceleration(bId, VectorSingle(3.0f, 9.0f, 0.0f, 0.0f), true));
-        StepPhysicsWorld(world, dt, 1u, scheduler);
+        StepPhysicsWorld(world, dt, 1u);
         EXPECT_NEAR(world.tryGetLinearVelocity(bId).value().y, 6.0f * dt, 1.0e-3f);
         EXPECT_NEAR(world.tryGetAngularVelocity(bId).value().x, 3.0f * dt, 1.0e-3f);
         EXPECT_FLOAT_EQ(world.tryGetAngularVelocity(bId).value().y, 0.0f);
 
         EXPECT_TRUE(world.applyForceAtLocalPoint(bId, VectorSingle(0.0f, 0.0f, 2.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true));
-        StepPhysicsWorld(world, dt, 1u, scheduler);
+        StepPhysicsWorld(world, dt, 1u);
         EXPECT_GT(world.tryGetLinearVelocity(bId).value().z, 0.0f);
         EXPECT_GT(world.tryGetAngularVelocity(bId).value().x, 3.0f * dt + 1.0e-4f);
         EXPECT_FLOAT_EQ(world.tryGetAngularVelocity(bId).value().y, 0.0f);
@@ -6025,22 +6056,24 @@ void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
         const BodySim simRef = pw.m_solverSets[pw.m_bodies[stBody.index].setIndex].sims[pw.m_bodies[stBody.index].localIndex];
         GpuPhysicsNarrowphaseManifold gmSingle;
         gmSingle.pairInfo = u32x4(sphShape.index, meshNoLoc.index, 1u, 0u);
-        gmSingle.normalPad = f32x4(0.0f, 1.0f, 0.0f, bit_cast<f32>(42u));
-        gmSingle.anchorAFeature[0u] = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
-        gmSingle.anchorBSeparation[0u] = f32x4(0.0f, 0.0f, 0.0f, -0.01f);
+        gmSingle.normal = f32x3u(0.0f, 1.0f, 0.0f);
+        gmSingle.subFeatureId = 42u;
+        gmSingle.points[0u].anchorA = f32x3u(0.0f, 0.0f, 0.0f);
+        gmSingle.points[0u].featureId = 1u;
+        gmSingle.points[0u].anchorBSeparation = f32x4(0.0f, 0.0f, 0.0f, -0.01f);
         Manifold decSingleSwap;
         ConvertGpuManifoldToCpu(gmSingle, simRef, simRef, pw.m_shapes[sphShape.index], pw.m_shapes[meshNoLoc.index], true, decSingleSwap);
         EXPECT_EQ(decSingleSwap.materialTriangleA, s_NullIndex);
         EXPECT_EQ(decSingleSwap.materialTriangleB, 42u);
 
         GpuPhysicsNarrowphaseManifold gmSingleInv = gmSingle;
-        gmSingleInv.normalPad = f32x4(0.0f, 1.0f, 0.0f, bit_cast<f32>(s_NullIndex));
+        gmSingleInv.subFeatureId = s_NullIndex;
         Manifold decSingleInv;
         ConvertGpuManifoldToCpu(gmSingleInv, simRef, simRef, pw.m_shapes[sphShape.index], pw.m_shapes[meshNoLoc.index], false, decSingleInv);
         EXPECT_EQ(decSingleInv.materialTriangleB, s_NullIndex);
 
         GpuPhysicsNarrowphaseManifold gmMeshPair = gmSingle;
-        gmMeshPair.normalPad = f32x4(0.0f, 1.0f, 0.0f, bit_cast<f32>((0xffffu << 16u) | 7u));
+        gmMeshPair.subFeatureId = (0xffffu << 16u) | 7u;
         Manifold decPairUnswapped;
         ConvertGpuManifoldToCpu(gmMeshPair, simRef, simRef, pw.m_shapes[meshNoLoc.index], pw.m_shapes[meshNoLoc.index], false, decPairUnswapped);
         EXPECT_EQ(decPairUnswapped.materialTriangleA, 7u);
@@ -6075,7 +6108,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
         anisoC.friction = 0.8f;
         anisoC.staticFriction = 0.8f;
         anisoC.frictionDirection = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
-        anisoC.anisotropicFriction = f32x4(0.25f, 0.5f, 1.0f, 1.0f);
+        anisoC.anisotropicFriction = f32x4(0.25f, 0.5f, 1.0f, 0.0f);
         anisoC.manifold.normalTwist = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
         anisoC.manifold.rollingImpulseMeta.w = 1u;
         anisoC.manifold.points[0u].anchorANormalImpulse = f32x4(0.0f, 0.0f, 0.0f, 2.0f);
@@ -6115,8 +6148,8 @@ void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
         EXPECT_NEAR(pulGjc.inertiaScaleSwingRatio.x, 0.4f, 1.0e-5f);
         EXPECT_NEAR(pulGjc.inertiaScaleSwingRatio.y, 0.6f, 1.0e-5f);
         EXPECT_NEAR(pulGjc.inertiaScaleSwingRatio.w, 1.5f, 1.0e-5f);
-        EXPECT_NEAR(pulGjc.projectionParams.x, 0.05f, 1.0e-5f);
-        EXPECT_NEAR(pulGjc.projectionParams.y, 0.25f, 1.0e-5f);
+        EXPECT_NEAR(pulGjc.projectionLinearTolerance, 0.05f, 1.0e-5f);
+        EXPECT_NEAR(pulGjc.projectionAngularTolerance, 0.25f, 1.0e-5f);
 
         JointDef sphJd;
         sphJd.settings.type = JointType::Spherical;
@@ -6633,7 +6666,6 @@ void VerifyPhysicsEdgeCases_Phase2C1EcsAssetsAndSubsystems(){
 }
 
 void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
-    CpuTaskScheduler scheduler(1u);
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -6876,7 +6908,7 @@ void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
         vehReb.init(chRebId, VehicleEngineDef(), Span<VehicleWheelDef>(rebWheel.data(), 1u));
         vehComp.step(world, VehicleInput(), dt);
         vehReb.step(world, VehicleInput(), dt);
-        StepPhysicsWorld(world, dt, 1u, scheduler);
+        StepPhysicsWorld(world, dt, 1u);
         vehComp.step(world, VehicleInput(), dt);
         vehReb.step(world, VehicleInput(), dt);
         ASSERT_TRUE(vehComp.wheelStates[0u].isGrounded);
@@ -6929,7 +6961,7 @@ void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
         for(u32 i = 0u; i < 6u; ++i){
             vOff.step(slipWorld, launchIn, dt);
             vOn.step(slipWorld, launchIn, dt);
-            StepPhysicsWorld(slipWorld, dt, 1u, scheduler);
+            StepPhysicsWorld(slipWorld, dt, 1u);
         }
         EXPECT_LT(vOn.wheelStates[2u].angularVelocity, vOff.wheelStates[2u].angularVelocity);
 
@@ -6944,7 +6976,7 @@ void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
         for(u32 i = 0u; i < 6u; ++i){
             vOff.step(slipWorld, brakeIn, dt);
             vOn.step(slipWorld, brakeIn, dt);
-            StepPhysicsWorld(slipWorld, dt, 1u, scheduler);
+            StepPhysicsWorld(slipWorld, dt, 1u);
         }
         EXPECT_GT(vOn.wheelStates[2u].angularVelocity, vOff.wheelStates[2u].angularVelocity);
 
@@ -7083,7 +7115,7 @@ void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
         const BodyId voxId = fieldWorld.createBody(voxBd).value();
         ASSERT_TRUE(fieldWorld.createSphereShape(voxId, ShapeDef(), MakeSphereShape(VectorSingle(0.0f), 0.3f).value()).has_value());
         ApplyForceField(fieldWorld, vortex, 0.0f, dt);
-        StepPhysicsWorld(fieldWorld, dt, 1u, scheduler);
+        StepPhysicsWorld(fieldWorld, dt, 1u);
         EXPECT_GT(Abs(VectorSingle(fieldWorld.tryGetLinearVelocity(voxId).value().z)).x, 0.1f);
 
         ForceField damp;
@@ -7092,7 +7124,7 @@ void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
         damp.radius = 20.0f;
         fieldWorld.setLinearVelocity(voxId, VectorSingle(10.0f, 0.0f, 0.0f, 0.0f));
         ApplyForceField(fieldWorld, damp, 0.0f, dt);
-        StepPhysicsWorld(fieldWorld, dt, 1u, scheduler);
+        StepPhysicsWorld(fieldWorld, dt, 1u);
         EXPECT_LT(fieldWorld.tryGetLinearVelocity(voxId).value().x, 9.8f);
 
         ForceField gravOvr;
@@ -7107,7 +7139,7 @@ void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
         const BodyId ovrId = fieldWorld.createBody(ovrBd).value();
         ASSERT_TRUE(fieldWorld.createSphereShape(ovrId, ShapeDef(), MakeSphereShape(VectorSingle(0.0f), 0.3f).value()).has_value());
         ApplyForceField(fieldWorld, gravOvr, 0.0f, dt);
-        StepPhysicsWorld(fieldWorld, dt, 1u, scheduler);
+        StepPhysicsWorld(fieldWorld, dt, 1u);
         EXPECT_GT(fieldWorld.tryGetLinearVelocity(ovrId).value().y, 0.2f);
     }
 
@@ -7220,7 +7252,7 @@ void VerifyPhysicsEdgeCases_Phase2C2SubsystemFeaturesAndHeightfieldAsset(){
         drvTgt[0u] = Transform3D(VectorSingle(0.0f, 2.0f, 0.0f, 0.0f), QuaternionIdentity());
         drvTgt[1u] = Transform3D(VectorSingle(0.0f, 2.8f, 0.0f, 0.0f), QuaternionRotationNormal(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.5f));
         rag.driveToPose(world, Span<Transform3D>(drvTgt.data(), 2u), 1.0f, dt);
-        StepPhysicsWorld(world, dt, 1u, scheduler);
+        StepPhysicsWorld(world, dt, 1u);
         EXPECT_GT(world.tryGetAngularVelocity(rag.boneBodies[1u]).value().z, 0.05f);
         EXPECT_LT(world.tryGetAngularVelocity(rag.boneBodies[0u]).value().z, -0.02f);
 
@@ -7651,7 +7683,6 @@ void VerifyPhysicsEdgeCases_Phase2DDebugDrawAndSingleStep(){
     }
 
     {
-        CpuTaskScheduler scheduler(1u);
         PhysicsWorld world;
         world.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
         BodyDef floorBd;
@@ -7672,7 +7703,7 @@ void VerifyPhysicsEdgeCases_Phase2DDebugDrawAndSingleStep(){
         boxSd.material.friction = 1.0f;
         boxSd.material.setAnisotropicFriction(VectorSingle(2.0f, 0.25f, 1.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
         ASSERT_TRUE(world.createHullShape(boxId, boxSd, MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value()).has_value());
-        StepPhysicsWorld(world, dt, 4u, scheduler);
+        StepPhysicsWorld(world, dt, 4u);
 
         if(CanEnableDebugRuntime()){
             PhysicsDebugDrawOptions cOpts;
@@ -7788,17 +7819,27 @@ void VerifyPhysicsEdgeCases_Phase2DDebugDrawAndSingleStep(){
 
 void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
     {
-        const u32 packedClamp = PackGpuSoftBackstopNormalXY(-1.5f, 1.5f);
-        const f32 unpackClampX = (cast<f32>(packedClamp & 0xffffu) - 32767.0f) / 32767.0f;
-        const f32 unpackClampY = (cast<f32>((packedClamp >> 16u) & 0xffffu) - 32767.0f) / 32767.0f;
-        EXPECT_NEAR(unpackClampX, -1.0f, 1.0e-5f);
-        EXPECT_NEAR(unpackClampY, 1.0f, 1.0e-5f);
-
-        const u32 packedOblique = PackGpuSoftBackstopNormalXY(0.37139f, -0.557086f);
-        const f32 unpackOblX = (cast<f32>(packedOblique & 0xffffu) - 32767.0f) / 32767.0f;
-        const f32 unpackOblY = (cast<f32>((packedOblique >> 16u) & 0xffffu) - 32767.0f) / 32767.0f;
-        EXPECT_NEAR(unpackOblX, 0.37139f, 1.0e-4f);
-        EXPECT_NEAR(unpackOblY, -0.557086f, 1.0e-4f);
+        SoftBody sbBs;
+        SoftBodyParticle p0;
+        p0.position = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        p0.invMass = 1.0f;
+        sbBs.particles.push_back(p0);
+        SoftBodyBackstopConstraint bs;
+        bs.particleIndex = 0u;
+        bs.center = f32x4(1.0f, 2.0f, 3.0f, 0.0f);
+        bs.normal = f32x4(0.37139f, -0.557086f, 0.742781f, 0.0f);
+        bs.maxDistance = 0.2f;
+        bs.backstopRadius = 0.35f;
+        sbBs.backstopConstraints.push_back(bs);
+        Vector<u32> bsRange;
+        Vector<u32> bsCursor;
+        Vector<GpuPhysicsSoftBackstop> bsGrouped;
+        BuildSoftBodyGroupedBackstops(sbBs, 1u, bsRange, bsCursor, bsGrouped);
+        ASSERT_EQ(bsGrouped.size(), cast<usize>(1u));
+        EXPECT_NEAR(bsGrouped[0u].normalRadius.x, 0.37139f, 1.0e-5f);
+        EXPECT_NEAR(bsGrouped[0u].normalRadius.y, -0.557086f, 1.0e-5f);
+        EXPECT_NEAR(bsGrouped[0u].normalRadius.z, 0.742781f, 1.0e-5f);
+        EXPECT_NEAR(bsGrouped[0u].normalRadius.w, 0.35f, 1.0e-5f);
     }
 
     {
@@ -7808,9 +7849,9 @@ void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
         fl.waveFrequency = 3.5f;
         fl.enabled = true;
         const GpuPhysicsFluidVolume packedFl = PackGpuFluidVolume(fl, 0u, 0u, 0.0f, 0u);
-        EXPECT_FLOAT_EQ(packedFl.waveSpeedAngAddedFlags.y, 2.75f);
+        EXPECT_FLOAT_EQ(packedFl.angularDrag, 2.75f);
         EXPECT_FLOAT_EQ(packedFl.dragLiftWaveAmpFreq.z, 9.0f);
-        EXPECT_EQ(bit_cast<u32>(packedFl.waveSpeedAngAddedFlags.w), 1u);
+        EXPECT_EQ(packedFl.enabledFlag, 1u);
 
         ForceField ff;
         ff.type = ForceFieldType::BoxWind;
@@ -7818,7 +7859,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
         ff.useBounds = true;
         Vector<f32x4> vecGrid;
         const GpuPhysicsForceField packedFf = PackGpuForceField(ff, vecGrid);
-        EXPECT_EQ((bit_cast<u32>(packedFf.boundsMinMeta.w) >> 24u) & 0xffu, 2u);
+        EXPECT_EQ((packedFf.packedMeta >> 24u) & 0xffu, 2u);
     }
 
     {
@@ -7940,7 +7981,6 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsSoftBodyBuoyancyVhacdFracture(){
         WorldDef wd;
         wd.gravity = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         PhysicsWorld envW(wd);
-        CpuTaskScheduler scheduler(1u);
         const Expected<SphereShape> sph = MakeSphereShape(VectorSingle(0.0f), 0.5f);
         ASSERT_TRUE(sph.has_value());
 
@@ -7956,7 +7996,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsSoftBodyBuoyancyVhacdFracture(){
         dampF.useBounds = false;
         dampF.strength = 5000.0f;
         ApplyForceField(envW, dampF, 0.0f, 1.0f / 60.0f);
-        StepPhysicsWorld(envW, 1.0f / 60.0f, 1u, scheduler);
+        StepPhysicsWorld(envW, 1.0f / 60.0f, 1u);
         const f32 angY = envW.tryGetAngularVelocity(dampId).value().y;
         EXPECT_LT(angY, 3.0f);
         EXPECT_GE(angY, 0.0f);
@@ -7973,7 +8013,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsSoftBodyBuoyancyVhacdFracture(){
         windF.originOrDirection = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
         windF.strength = 1.0e5f;
         ApplyForceField(envW, windF, 0.0f, 1.0f / 60.0f);
-        StepPhysicsWorld(envW, 1.0f / 60.0f, 1u, scheduler);
+        StepPhysicsWorld(envW, 1.0f / 60.0f, 1u);
         const f32 windVx = envW.tryGetLinearVelocity(windId).value().x;
         EXPECT_TRUE(IsFinite(VectorSingle(windVx)));
         EXPECT_GT(windVx, 100.0f);
@@ -7995,7 +8035,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsSoftBodyBuoyancyVhacdFracture(){
         const BodyId vortId = envW.createBody(bdVort).value();
         ASSERT_TRUE(envW.createSphereShape(vortId, ShapeDef(), sph.value()).has_value());
         ApplyForceField(envW, vortSuc, 0.0f, 1.0f / 60.0f);
-        StepPhysicsWorld(envW, 1.0f / 60.0f, 1u, scheduler);
+        StepPhysicsWorld(envW, 1.0f / 60.0f, 1u);
         EXPECT_LT(envW.tryGetLinearVelocity(vortId).value().x, -0.05f);
     }
 
@@ -8341,7 +8381,6 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsSoftBodyBuoyancyVhacdFracture(){
 }
 
 void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
-    CpuTaskScheduler sched(1u);
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -8390,7 +8429,7 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         EXPECT_TRUE(jw.setJointSixDofSwingLimits(jId, SixDofSwingLimitMode::Pyramid, 0.9f, 0.9f));
 
         for(u32 st = 0u; st < 30u; ++st)
-            StepPhysicsWorld(jw, dt, 2u, sched);
+            StepPhysicsWorld(jw, dt, 2u);
         const VectorSingle curQ = SafeNormalizeQuat(VectorSingle(jw.tryGetBodyTransform(dynId).value().rotation));
         EXPECT_GT(Abs(VectorSingle(Vector4Dot(curQ, targetQ).x)).x, 0.9f);
     }
@@ -8444,16 +8483,16 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         inp.throttle = 0.9f;
         inp.requestedGear = 0;
         veh.step(vw, inp, dt);
-        StepPhysicsWorld(vw, dt, 1u, sched);
+        StepPhysicsWorld(vw, dt, 1u);
         EXPECT_GT(veh.engineRpm, eng.idleRpm);
         veh.step(vw, inp, dt);
-        StepPhysicsWorld(vw, dt, 1u, sched);
+        StepPhysicsWorld(vw, dt, 1u);
         EXPECT_EQ(veh.currentGear, 1);
 
         inp.requestedGear = 1;
         for(u32 st = 0u; st < 25u; ++st){
             veh.step(vw, inp, dt);
-            StepPhysicsWorld(vw, dt, 1u, sched);
+            StepPhysicsWorld(vw, dt, 1u);
         }
         EXPECT_GT(veh.currentSpeedMps, 0.5f);
     }
@@ -8531,9 +8570,9 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         throttleIn.requestedGear = 1;
         for(u32 st = 0u; st < 20u; ++st){
             vehOpen.step(ow, throttleIn, dt);
-            StepPhysicsWorld(ow, dt, 1u, sched);
+            StepPhysicsWorld(ow, dt, 1u);
             vehLocked.step(lw, throttleIn, dt);
-            StepPhysicsWorld(lw, dt, 1u, sched);
+            StepPhysicsWorld(lw, dt, 1u);
         }
         const f32 openSpinDiff = Abs(VectorSingle(vehOpen.wheelStates[2u].angularVelocity - vehOpen.wheelStates[3u].angularVelocity)).x;
         const f32 lockSpinDiff = Abs(VectorSingle(vehLocked.wheelStates[2u].angularVelocity - vehLocked.wheelStates[3u].angularVelocity)).x;
@@ -8571,9 +8610,9 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         VehicleInput coastIn;
         for(u32 st = 0u; st < 5u; ++st){
             vEspOff.step(wOff, coastIn, dt);
-            StepPhysicsWorld(wOff, dt, 1u, sched);
+            StepPhysicsWorld(wOff, dt, 1u);
             vEspOn.step(wOn, coastIn, dt);
-            StepPhysicsWorld(wOn, dt, 1u, sched);
+            StepPhysicsWorld(wOn, dt, 1u);
         }
         wOff.setLinearVelocity(chOff, VectorSingle(0.0f, 0.0f, 8.0f, 0.0f));
         wOff.setAngularVelocity(chOff, VectorSingle(0.0f, 2.0f, 0.0f, 0.0f));
@@ -8581,9 +8620,9 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         wOn.setAngularVelocity(chOn, VectorSingle(0.0f, 2.0f, 0.0f, 0.0f));
         for(u32 st = 0u; st < 12u; ++st){
             vEspOff.step(wOff, coastIn, dt);
-            StepPhysicsWorld(wOff, dt, 1u, sched);
+            StepPhysicsWorld(wOff, dt, 1u);
             vEspOn.step(wOn, coastIn, dt);
-            StepPhysicsWorld(wOn, dt, 1u, sched);
+            StepPhysicsWorld(wOn, dt, 1u);
         }
         const f32 yawOff = Abs(VectorSingle(wOff.tryGetAngularVelocity(chOff).value().y)).x;
         const f32 yawOn = Abs(VectorSingle(wOn.tryGetAngularVelocity(chOn).value().y)).x;
@@ -8660,7 +8699,7 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
 
         for(u32 st = 0u; st < 15u; ++st){
             rag.driveToPose(ragW, Span<Transform3D>(targetXfs.data(), 3u), 1.0f, dt);
-            StepPhysicsWorld(ragW, dt, 1u, sched);
+            StepPhysicsWorld(ragW, dt, 1u);
         }
         const f32 rotZ1 = ragW.tryGetBodyTransform(rag.boneBodies[1u]).value().rotation.z;
         EXPECT_GT(Abs(VectorSingle(rotZ1)).x, 0.05f);
@@ -8719,7 +8758,7 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
             px += 0.03f;
             const VectorSingle platRot = QuaternionRotationRollPitchYawFromVector(VectorSingle(0.01f * cast<f32>(st), 0.02f * cast<f32>(st), 0.0f, 0.0f));
             ASSERT_TRUE(platW.setKinematicTarget(platId, Transform3D(VectorSingle(px, -0.25f, 0.0f, 0.0f), platRot), dt));
-            StepPhysicsWorld(platW, dt, 1u, sched);
+            StepPhysicsWorld(platW, dt, 1u);
             ccPlat.linearVelocity = f32x4(0.0f, -0.5f, 0.0f, 0.0f);
             ccPlat.update(platW, dt);
         }
@@ -8747,7 +8786,7 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         ccSph.update(resizeW, dt);
         ccSph.linearVelocity = f32x4(0.0f, -0.2f, 0.0f, 0.0f);
         ccSph.update(resizeW, dt);
-        StepPhysicsWorld(resizeW, dt, 1u, sched);
+        StepPhysicsWorld(resizeW, dt, 1u);
         EXPECT_LT(resizeW.tryGetLinearVelocity(plankId).value().y, -0.05f);
 
         EXPECT_TRUE(ccSph.trySetShapeDimensions(resizeW, 0.4f, 0.6f));
@@ -9035,7 +9074,7 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         bundle.vehicles[0u].step(snapW, vin, dt);
         bundle.characters[0u].update(snapW, dt);
         bundle.articulations[0u].step(snapW, dt);
-        StepPhysicsWorld(snapW, dt, 1u, sched);
+        StepPhysicsWorld(snapW, dt, 1u);
 
         const u64 subHashBefore = ComputePhysicsSubsystemsStateHash(bundle);
         const u64 fullHashBefore = ComputeFullPhysicsStateHash(snapW, bundle);
@@ -9063,7 +9102,7 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
             bundle.vehicles[0u].step(snapW, vin, dt);
             bundle.characters[0u].update(snapW, dt);
             bundle.articulations[0u].step(snapW, dt);
-            StepPhysicsWorld(snapW, dt, 1u, sched);
+            StepPhysicsWorld(snapW, dt, 1u);
         }
         EXPECT_NE(ComputeFullPhysicsStateHash(snapW, bundle), fullHashBefore);
 
@@ -9080,14 +9119,14 @@ void VerifyPhysicsEdgeCases_Wave2BVehicleRagdollCharacterArticulationSnapshot(){
         bundle.vehicles[0u].step(snapW, vin, dt);
         bundle.characters[0u].update(snapW, dt);
         bundle.articulations[0u].step(snapW, dt);
-        StepPhysicsWorld(snapW, dt, 1u, sched);
+        StepPhysicsWorld(snapW, dt, 1u);
 
         bundle2.environment.step(snapW2, dt);
         bundle2.softBodies[0u].step(snapW2, dt);
         bundle2.vehicles[0u].step(snapW2, vin, dt);
         bundle2.characters[0u].update(snapW2, dt);
         bundle2.articulations[0u].step(snapW2, dt);
-        StepPhysicsWorld(snapW2, dt, 1u, sched);
+        StepPhysicsWorld(snapW2, dt, 1u);
 
         EXPECT_EQ(ComputeFullPhysicsStateHash(snapW, bundle), ComputeFullPhysicsStateHash(snapW2, bundle2));
     }
@@ -10397,7 +10436,6 @@ void VerifyPhysicsEdgeCases_Wave3BDebugDrawAndSubsystems(){
     }
 
     {
-        CpuTaskScheduler colSched(1u);
         PhysicsWorld pw;
         pw.setGravity(VectorSingle(0.0f));
         BodyDef bdA;
@@ -10417,7 +10455,7 @@ void VerifyPhysicsEdgeCases_Wave3BDebugDrawAndSubsystems(){
         sdB.filter.categoryBits = 0x00000004u;
         ASSERT_TRUE(pw.createSphereShape(bB, sdB, MakeSphereShape(VectorSingle(0.0f), 0.4f).value()).has_value());
 
-        StepPhysicsWorld(pw, dt, 1u, colSched);
+        StepPhysicsWorld(pw, dt, 1u);
         EXPECT_EQ((pw.m_bodies[bA.index].flags & cast<u32>(BodyFlags::LastStepGpuSolved)), 0u);
         pw.m_bodies[bB.index].flags |= cast<u32>(BodyFlags::LastStepGpuSolved);
 
@@ -10511,7 +10549,6 @@ void VerifyPhysicsEdgeCases_Wave3BDebugDrawAndSubsystems(){
     }
 
     if(CanEnableDebugRuntime()){
-        CpuTaskScheduler scheduler(1u);
         PhysicsWorld w;
         w.setGravity(VectorSingle(0.0f, -9.81f, 0.0f, 0.0f));
         BodyDef floorBd;
@@ -10541,7 +10578,7 @@ void VerifyPhysicsEdgeCases_Wave3BDebugDrawAndSubsystems(){
         dj.settings.length = 1.0f;
         ASSERT_TRUE(w.createJoint(dj).has_value());
 
-        StepPhysicsWorld(w, dt, 4u, scheduler);
+        StepPhysicsWorld(w, dt, 4u);
 
         PhysicsDebugDrawOptions impOnly;
         impOnly.drawShapes = false;
@@ -11704,7 +11741,7 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
     SoftBodyRuntimeMeshCpuState softCpu;
     ASSERT_TRUE(softCpu.rebuildTopologyFromCachedSourceWithScratch(sb, identityXf, cachedSource, sourceMesh.virtualPath(), topoScratch));
     EXPECT_FALSE(softCpu.needsTopologyRebuild(sb, identityXf, sourceMesh.virtualPath()));
-    EXPECT_FALSE(softCpu.emptySurfaceSentinel);
+    EXPECT_FALSE(softCpu.emptySurface);
     const u64 revAfterBuild = softCpu.editRevision;
     const u64 contentAfterBuild = softCpu.contentRevision;
     EXPECT_GE(revAfterBuild, 1u);
@@ -11803,10 +11840,11 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
         ++sb.topologyVersion;
         EXPECT_TRUE(softCpu.needsTopologyRebuild(sb, identityXf, sourceMesh.virtualPath()));
         ASSERT_TRUE(softCpu.rebuildTopologyFromCachedSourceWithScratch(sb, identityXf, cachedSource, sourceMesh.virtualPath(), topoScratch));
-        EXPECT_TRUE(softCpu.emptySurfaceSentinel);
-        EXPECT_EQ(softCpu.meshlets.size(), 1u);
-        EXPECT_EQ(softCpu.meshletPrimitiveIndices.size(), 3u);
-        EXPECT_EQ(softCpu.solidTriangleWords.size(), 1u);
+        EXPECT_TRUE(softCpu.emptySurface);
+        EXPECT_TRUE(softCpu.meshlets.empty());
+        EXPECT_TRUE(softCpu.positions.empty());
+        EXPECT_TRUE(softCpu.triangleIndices.empty());
+        EXPECT_TRUE(softCpu.solidTriangleWords.empty());
         EXPECT_TRUE(softCpu.localBounds.valid());
     }
 
@@ -11846,7 +11884,6 @@ void VerifyPhysicsEdgeCases_Wave4CGpuExportAndSoftBodyMesh(){
 
 
 void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
-    CpuTaskScheduler scheduler(2u);
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -11923,7 +11960,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
         EXPECT_EQ(scMeshHit.shapeId.index, scMeshShapeId.index);
 
         for(u32 step = 0u; step < 90u; ++step)
-            StepPhysicsWorld(world, dt, 4u, scheduler);
+            StepPhysicsWorld(world, dt, 4u);
 
         const Transform3D compXf = world.tryGetBodyTransform(compBodyId).value();
         EXPECT_NEAR(compXf.position.y, 0.35f, 0.08f);
@@ -11963,7 +12000,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
 
         f32 maxAbsVy = 0.0f;
         for(u32 step = 0u; step < 65u; ++step){
-            StepPhysicsWorld(chainWorld, dt, 4u, scheduler);
+            StepPhysicsWorld(chainWorld, dt, 4u);
             const f32 vy = Abs(chainWorld.tryGetLinearVelocity(sliderId).value().y);
             if(vy > maxAbsVy)
                 maxAbsVy = vy;
@@ -12054,7 +12091,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
         });
 
         for(u32 step = 0u; step < 30u; ++step)
-            StepPhysicsWorld(richWorld, dt, 4u, scheduler);
+            StepPhysicsWorld(richWorld, dt, 4u);
 
         EXPECT_GT(postSolveCalls, 0u);
         EXPECT_GT(maxPostImpulse, 0.0f);
@@ -12113,7 +12150,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
         EXPECT_TRUE(qSnap.rayCastClosestDouble(dRay).hit);
 
         ASSERT_TRUE(richWorld.setBodyTransformDouble(farBoxId, VectorDouble(1000030.0, -500000.0, 250000.0, 0.0), QuaternionIdentity()));
-        StepPhysicsWorld(richWorld, dt, 4u, scheduler);
+        StepPhysicsWorld(richWorld, dt, 4u);
 
         Vector<u8> baseSnap;
         ASSERT_TRUE(SerializePhysicsWorldSnapshot(richWorld, baseSnap));
@@ -12121,7 +12158,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
         EXPECT_NE(baseHash, 0u);
 
         for(u32 step = 0u; step < 5u; ++step)
-            StepPhysicsWorld(richWorld, dt, 4u, scheduler);
+            StepPhysicsWorld(richWorld, dt, 4u);
 
         const u64 targetHash = ComputePhysicsWorldStateHash(richWorld);
         EXPECT_NE(targetHash, baseHash);
@@ -12193,7 +12230,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
         ASSERT_TRUE(shockWorld.createSphereShape(bB, sDef, unitSph).has_value());
 
         for(u32 step = 0u; step < 20u; ++step)
-            StepPhysicsWorld(shockWorld, dt, 4u, scheduler);
+            StepPhysicsWorld(shockWorld, dt, 4u);
 
         const f32 vxA = shockWorld.tryGetLinearVelocity(bA).value().x;
         const f32 vxB = shockWorld.tryGetLinearVelocity(bB).value().x;
@@ -12241,7 +12278,7 @@ void VerifyPhysicsEdgeCases_Wave2CoreShapesSolverSnapshot(){
         jd.settings.length = 1.0f;
         ASSERT_TRUE(toiWorld.createJoint(jd).has_value());
 
-        StepPhysicsWorld(toiWorld, dt, 4u, scheduler);
+        StepPhysicsWorld(toiWorld, dt, 4u);
         const Transform3D bulXf = toiWorld.tryGetBodyTransform(bulletId).value();
         const Transform3D folXf = toiWorld.tryGetBodyTransform(followerId).value();
         const f32 distAB = Vector3Length(VectorSingle(bulXf.position) - VectorSingle(folXf.position)).x;
@@ -12471,7 +12508,6 @@ void VerifyPhysicsEdgeCases_Wave3SubsystemsPartAEdgeCases(){
 
 void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
     const f32 dt = 1.0f / 60.0f;
-    CpuTaskScheduler sched(2u);
 
     {
         PhysicsWorld vw;
@@ -12520,7 +12556,7 @@ void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
         steerIn.steer = 1.0f;
         for(u32 st = 0u; st < 20u; ++st){
             veh.step(vw, steerIn, dt);
-            StepPhysicsWorld(vw, dt, 2u, sched);
+            StepPhysicsWorld(vw, dt, 2u);
         }
         EXPECT_NE(Abs(VectorSingle(vw.tryGetAngularVelocity(chId).value().y)).x, 0.0f);
         veh.detachTrailer(vw);
@@ -12590,8 +12626,8 @@ void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
         env.forceFields.push_back(g1);
         env.forceFields.push_back(g2);
 
-        env.stepWithScheduler(ew, dt, sched);
-        StepPhysicsWorld(ew, dt, 1u, sched);
+        env.step(ew, dt);
+        StepPhysicsWorld(ew, dt, 1u);
         EXPECT_NEAR(ew.tryGetLinearVelocity(occBody).value().x, 0.0f, 1.0e-3f);
         EXPECT_LT(ew.tryGetLinearVelocity(openBody).value().x, -0.05f);
         EXPECT_NEAR(ew.tryGetLinearVelocity(openBody).value().y, 40.0f * dt, 1.0e-3f);
@@ -12756,19 +12792,22 @@ void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
 void VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries(){
     EXPECT_EQ(size_of<GpuPhysicsSpatialQueryResult>(), 64u);
     EXPECT_EQ(size_of<GpuPhysicsSpatialQueryResult>(), s_GpuSpatialQueryResultBytes);
-    EXPECT_EQ(offset_of<GpuPhysicsSpatialQueryResult>(hitTriBary), 48u);
+    EXPECT_EQ(offset_of<GpuPhysicsSpatialQueryResult>(hitBary), 48u);
+    EXPECT_EQ(offset_of<GpuPhysicsSpatialQueryResult>(hitTriangleIndex), 60u);
     EXPECT_NE(s_GpuManifoldFlagCpuFallback, 0u);
     EXPECT_NE(s_GpuManifoldFlagSecondary, 0u);
     EXPECT_EQ(s_GpuManifoldFlagCpuFallback & s_GpuManifoldFlagSecondary, 0u);
     EXPECT_NE(s_GpuQueryTypeShapeCast, s_GpuQueryTypeOverlapShape);
 
-    const f32x4 packedValid = PackQueryHitTriBary(9u, f32x2u(0.25f, 0.5f));
-    EXPECT_NEAR(packedValid.x, 0.25f, 1.0e-6f);
-    EXPECT_NEAR(packedValid.y, 0.5f, 1.0e-6f);
-    EXPECT_NEAR(packedValid.z, 0.25f, 1.0e-6f);
-    EXPECT_EQ(bit_cast<u32>(packedValid.w), 9u);
-    const f32x4 packedInvalid = PackQueryHitTriBary(s_NullIndex, f32x2u(0.5f, 0.5f));
-    EXPECT_EQ(bit_cast<u32>(packedInvalid.w), s_NullIndex);
+    GpuPhysicsSpatialQueryResult packedValid;
+    SetQueryHitTriBary(packedValid, 9u, f32x2u(0.25f, 0.5f));
+    EXPECT_NEAR(packedValid.hitBary.x, 0.25f, 1.0e-6f);
+    EXPECT_NEAR(packedValid.hitBary.y, 0.5f, 1.0e-6f);
+    EXPECT_NEAR(packedValid.hitBary.z, 0.25f, 1.0e-6f);
+    EXPECT_EQ(packedValid.hitTriangleIndex, 9u);
+    GpuPhysicsSpatialQueryResult packedInvalid;
+    SetQueryHitTriBary(packedInvalid, s_NullIndex, f32x2u(0.5f, 0.5f));
+    EXPECT_EQ(packedInvalid.hitTriangleIndex, s_NullIndex);
 
     {
         PhysicsWorld pw;
@@ -12875,7 +12914,6 @@ void VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries(){
 void VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints(){
     {
         PhysicsWorld pw;
-        CpuTaskScheduler scheduler(1u);
         const f32 dt = 1.0f / 60.0f;
 
         pw.setBroadPhaseLayerMask(5u, u32.max & ~(1u << 7u));
@@ -12908,7 +12946,7 @@ void VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints(){
         sdB.filter.broadPhaseLayer = 0u;
         const ShapeId sB = pw.createSphereShape(bB, sdB, unitSphere).value();
 
-        StepPhysicsWorld(pw, dt, 1u, scheduler);
+        StepPhysicsWorld(pw, dt, 1u);
         Vector<ContactPairInfo> contacts;
         pw.bodyContacts(bB, contacts);
         EXPECT_TRUE(contacts.empty());
@@ -12924,13 +12962,13 @@ void VerifyPhysicsEdgeCases_Wave4FiltersBroadPhaseLayersAndReferenceJoints(){
         EXPECT_TRUE(pw.setShapeFilter(sA, fA));
         EXPECT_TRUE(pw.setShapeFilter(sB, fB));
 
-        StepPhysicsWorld(pw, dt, 1u, scheduler);
+        StepPhysicsWorld(pw, dt, 1u);
         pw.bodyContacts(bB, contacts);
         EXPECT_TRUE(contacts.empty());
 
         pw.setBroadPhaseLayerMask(5u, u32.max);
         pw.setBroadPhaseLayerMask(7u, u32.max);
-        StepPhysicsWorld(pw, dt, 1u, scheduler);
+        StepPhysicsWorld(pw, dt, 1u);
         pw.bodyContacts(bB, contacts);
         EXPECT_FALSE(contacts.empty());
 
@@ -13368,9 +13406,10 @@ void VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent(){
         sbIn.softBody.dihedralBendingConstraints.push_back(dbc);
         SoftBodyVolumeConstraint vc;
         vc.p0 = 0u; vc.p1 = 1u; vc.p2 = 2u; vc.p3 = 3u;
-        vc.restCol0 = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
+        vc.restCol0 = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
         vc.restCol1 = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
         vc.restCol2 = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
+        vc.hasRestFrame = true;
         vc.restVolume = 0.5f;
         sbIn.softBody.volumeConstraints.push_back(vc);
         SoftBodyAnisotropicClothConstraint ac;
@@ -13496,7 +13535,6 @@ void SetupWave1DeterminismWorld(mut PhysicsWorld w, mut Vector<BodyId> outBodies
 }
 
 void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
-    CpuTaskScheduler serialScheduler(0u);
     const f32 dt = 1.0f / 60.0f;
     const MeshShape cubeMesh = BuildClosedCubeMesh(0.5f).value();
 
@@ -13520,7 +13558,7 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         ASSERT_TRUE(mirWorld.createScaledShape(dynId, scSd, mirShape).has_value());
 
         for(u32 s = 0u; s < 90u; ++s)
-            StepPhysicsWorld(mirWorld, dt, 4u, serialScheduler);
+            StepPhysicsWorld(mirWorld, dt, 4u);
         const Transform3D restXf = mirWorld.tryGetBodyTransform(dynId).value();
         EXPECT_GT(restXf.position.y, 0.25f);
         EXPECT_LT(restXf.position.y, 1.0f);
@@ -13529,7 +13567,7 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         ASSERT_TRUE(SerializePhysicsWorldSnapshot(mirWorld, snapBytes));
         PhysicsWorld restoredWorld;
         ASSERT_TRUE(RestorePhysicsWorldSnapshot(Span<u8>(snapBytes.data(), snapBytes.size()), restoredWorld));
-        StepPhysicsWorld(restoredWorld, dt, 4u, serialScheduler);
+        StepPhysicsWorld(restoredWorld, dt, 4u);
         const Transform3D postRestoreXf = restoredWorld.tryGetBodyTransform(dynId).value();
         EXPECT_GT(postRestoreXf.position.y, 0.25f);
     }
@@ -13583,7 +13621,7 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         sliderSd.material.friction = 0.9f;
         sliderSd.material.frictionCombineMode = MaterialCombineMode::Average;
         ASSERT_TRUE(compWorld.createSphereShape(sliderId, sliderSd, MakeSphereShape(VectorSingle(0.0f), 0.4f).value()).has_value());
-        StepPhysicsWorld(compWorld, dt, 1u, serialScheduler);
+        StepPhysicsWorld(compWorld, dt, 1u);
         EXPECT_NEAR(observedPreSolveFriction, 0.9f, 0.05f);
 
         RayCastInput rOnly4;
@@ -13647,7 +13685,7 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         EXPECT_GT(dynWorld.tryGetBodyMassData(chDynId).value().mass(), 0.1f);
 
         for(u32 s = 0u; s < 90u; ++s)
-            StepPhysicsWorld(dynWorld, dt, 4u, serialScheduler);
+            StepPhysicsWorld(dynWorld, dt, 4u);
         const Transform3D settledMeshXf = dynWorld.tryGetBodyTransform(meshDynId).value();
         EXPECT_GT(settledMeshXf.position.y, 0.25f);
         EXPECT_LT(settledMeshXf.position.y, 1.0f);
@@ -13676,11 +13714,12 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         PhysicsWorld wPar;
         SetupWave1DeterminismWorld(wSerial, serialBodies);
         SetupWave1DeterminismWorld(wPar, parBodies);
+        wSerial.setCpuParallelEnabled(false);
+        wPar.setCpuParallelEnabled(true);
 
-        CpuTaskScheduler parScheduler(4u);
         for(u32 s = 0u; s < 30u; ++s){
-            StepPhysicsWorld(wSerial, dt, 4u, serialScheduler);
-            StepPhysicsWorld(wPar, dt, 4u, parScheduler);
+            StepPhysicsWorld(wSerial, dt, 4u);
+            StepPhysicsWorld(wPar, dt, 4u);
         }
         for(usize i = 0u; i < serialBodies.size(); ++i){
             const Transform3D xfS = wSerial.tryGetBodyTransform(serialBodies[i]).value();
@@ -13719,7 +13758,7 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         ASSERT_TRUE(rollWorld.createSphereShape(spId, spSd, MakeSphereShape(VectorSingle(0.0f), 0.5f).value()).has_value());
 
         for(u32 s = 0u; s < 30u; ++s)
-            StepPhysicsWorld(rollWorld, dt, 4u, serialScheduler);
+            StepPhysicsWorld(rollWorld, dt, 4u);
         const f32x4 postW = rollWorld.tryGetAngularVelocity(spId).value();
         EXPECT_TRUE(IsFinite(VectorSingle(postW)));
         EXPECT_LT(Abs(postW.x), 7.5f);
@@ -13780,7 +13819,7 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         plDef.halfExtent = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         ASSERT_TRUE(qWorld.createPlaneShape(infPlId, ShapeDef(), plDef).has_value());
 
-        StepPhysicsWorld(qWorld, dt, 4u, serialScheduler);
+        StepPhysicsWorld(qWorld, dt, 4u);
         const Transform3D bulPost = qWorld.tryGetBodyTransform(bulId).value();
         EXPECT_LT(bulPost.position.x, 1.5f);
     }
@@ -13788,7 +13827,6 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
 
 void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
     const f32 dt = 1.0f / 60.0f;
-    CpuTaskScheduler serialScheduler(1u);
 
     {
         const MeshShape cubeMesh = BuildClosedCubeMesh(1.0f).value();
@@ -13943,12 +13981,12 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
         flHighAdded.waveMaxAmplitude = 1.0f;
         bEnv.fluids.push_back(flHighAdded);
         bEnv.step(sdfW, dt);
-        StepPhysicsWorld(sdfW, dt, 4u, serialScheduler);
+        StepPhysicsWorld(sdfW, dt, 4u);
 
         PhysicsEnvironment bEnvNoAdd = bEnv;
         bEnvNoAdd.fluids[0u].addedMassCoeff = 0.0f;
         bEnvNoAdd.step(noAddedW, dt);
-        StepPhysicsWorld(noAddedW, dt, 4u, serialScheduler);
+        StepPhysicsWorld(noAddedW, dt, 4u);
 
         EXPECT_GT(sdfW.tryGetLinearVelocity(sdfBody).value().y, -0.2f);
         EXPECT_LT(Abs(VectorSingle(sdfW.tryGetAngularVelocity(dampA).value().z)).x, Abs(VectorSingle(noAddedW.tryGetAngularVelocity(dampB).value().z)).x);
@@ -14179,7 +14217,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
         vIn.steer = 0.5f;
         vIn.requestedGear = 8;
         veh.engine.automaticTransmission = false;
-        veh.stepWithScheduler(vw, vIn, dt, serialScheduler);
+        veh.step(vw, vIn, dt);
         EXPECT_TRUE(veh.wheelStates[0u].isGrounded);
         EXPECT_EQ(veh.currentGear, 8);
         EXPECT_TRUE(veh.wheelStates[0u].sidewallHit);
@@ -14198,11 +14236,11 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
         stallIn.requestedGear = 2;
         vw.setLinearVelocity(chId, VectorSingle(0.0f));
         for(u32 s = 0u; s < 15u; ++s)
-            veh.stepWithScheduler(vw, stallIn, dt, serialScheduler);
+            veh.step(vw, stallIn, dt);
         EXPECT_TRUE(veh.engineStalled);
 
         stallIn.throttle = 0.8f;
-        veh.stepWithScheduler(vw, stallIn, dt, serialScheduler);
+        veh.step(vw, stallIn, dt);
         EXPECT_FALSE(veh.engineStalled);
 
         PhysicsEnvironment wEnv;
@@ -14258,7 +14296,6 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
 
 void VerifyPhysicsEdgeCases_Wave2B1FractureAndRagdollFixesAndFeatures(){
     const f32 dt = 1.0f / 60.0f;
-    CpuTaskScheduler sched(2u);
 
     {
         const HullShape rootHull = MakeBoxHull(1.0f, 1.0f, 1.0f, 0.0f).value();
@@ -15019,7 +15056,7 @@ void VerifyPhysicsEdgeCases_Wave2B2ASoftBodyFixesAndFeatures(){
 
         SoftBodyRuntimeMeshCpuState tornCageCpu;
         EXPECT_TRUE(tornCageCpu.rebuildTopologyFromCachedSourceWithScratch(tearSb, idXf, cachedCage, cageMesh.virtualPath(), cageTopoScratch));
-        EXPECT_TRUE(tornCageCpu.emptySurfaceSentinel);
+        EXPECT_TRUE(tornCageCpu.emptySurface);
     }
 
     {
@@ -16026,8 +16063,8 @@ void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
 
 void VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes(){
     {
-        EXPECT_EQ(size_of<GpuPhysicsWarmCacheEntry>(), cast<usize>(64u));
-        EXPECT_EQ(s_GpuWarmCacheEntryBytes, 64u);
+        EXPECT_EQ(size_of<GpuPhysicsWarmCacheEntry>(), cast<usize>(80u));
+        EXPECT_EQ(s_GpuWarmCacheEntryBytes, 80u);
         EXPECT_EQ(s_GpuJointFlagBroken, 0x80u);
     }
 
@@ -16071,7 +16108,6 @@ void VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes(){
 }
 
 void VerifyPhysicsEdgeCases_Wave1CorePhysicsFixesAndFeatures(){
-    CpuTaskScheduler scheduler(2u);
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -16116,7 +16152,7 @@ void VerifyPhysicsEdgeCases_Wave1CorePhysicsFixesAndFeatures(){
             return true;
         });
 
-        StepPhysicsWorld(ccdWorld, dt, 4u, scheduler);
+        StepPhysicsWorld(ccdWorld, dt, 4u);
         VectorDouble bulletPosD(0.0, 0.0, 0.0, 0.0);
         ASSERT_TRUE(ccdWorld.tryGetBodyPositionDouble(bulletId, bulletPosD));
         EXPECT_TRUE(IsFinite(bulletPosD));
@@ -16181,7 +16217,7 @@ void VerifyPhysicsEdgeCases_Wave1CorePhysicsFixesAndFeatures(){
         ASSERT_TRUE(gearWorld.createJoint(gearDef).has_value());
 
         for(u32 s = 0u; s < 15u; ++s)
-            StepPhysicsWorld(gearWorld, dt, 4u, scheduler);
+            StepPhysicsWorld(gearWorld, dt, 4u);
         const f32 angVelB = gearWorld.tryGetAngularVelocity(wheelB).value().z;
         EXPECT_GT(Abs(angVelB), 0.1f);
     }
@@ -16222,7 +16258,7 @@ void VerifyPhysicsEdgeCases_Wave1CorePhysicsFixesAndFeatures(){
         ASSERT_TRUE(meshWorld.createCapsuleShape(capBody, dynSd, MakeCapsuleShape(VectorSingle(0.0f, 0.0f, -0.4f, 0.0f), VectorSingle(0.0f, 0.0f, 0.4f, 0.0f), 0.35f).value()).has_value());
 
         for(u32 s = 0u; s < 60u; ++s)
-            StepPhysicsWorld(meshWorld, dt, 4u, scheduler);
+            StepPhysicsWorld(meshWorld, dt, 4u);
         EXPECT_GT(meshWorld.tryGetBodyTransform(sphBody).value().position.y, 0.1f);
         EXPECT_GT(meshWorld.tryGetBodyTransform(capBody).value().position.y, 0.05f);
     }
@@ -16419,7 +16455,7 @@ void VerifyPhysicsEdgeCases_Wave1CorePhysicsFixesAndFeatures(){
         });
         ASSERT_TRUE(solverFlagsWorld.setShapeEventListener(ssShape, ssListener));
 
-        StepPhysicsWorld(solverFlagsWorld, dt, 4u, scheduler);
+        StepPhysicsWorld(solverFlagsWorld, dt, 4u);
         EXPECT_GE(bodyContactBeginCount, 1u);
         EXPECT_GE(shapeContactBeginCount, 1u);
         EXPECT_GE(sensorBeginListenerCount, 1u);
@@ -16528,7 +16564,6 @@ void VerifyPhysicsEdgeCases_Wave1CorePhysicsFixesAndFeatures(){
 
 void VerifyPhysicsEdgeCases_Wave2ASubsystemsPart1(){
     const f32 dt = 1.0f / 60.0f;
-    CpuTaskScheduler sched(2u);
 
     {
         PhysicsWorld vw;
@@ -16621,7 +16656,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsPart1(){
         revIn.throttle = 1.0f;
         for(u32 rs = 0u; rs < 15u; ++rs){
             veh.step(vw, revIn, dt);
-            StepPhysicsWorld(vw, dt, 2u, sched);
+            StepPhysicsWorld(vw, dt, 2u);
         }
         EXPECT_GT(veh.engineRpm, eng.idleRpm + 200.0f);
 
@@ -16845,7 +16880,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsPart1(){
         islParams.enableHullMerging = false;
         islParams.maxConvexHulls = 4u;
         islParams.concavityThreshold = 0.001f;
-        const Expected<VhacdResult> islRes = ComputeConvexDecompositionWithScheduler(Span<f32x4>(twoBoxVerts.data(), twoBoxVerts.size()), Span<u32>(twoBoxInds.data(), twoBoxInds.size()), islParams, sched);
+        const Expected<VhacdResult> islRes = ComputeConvexDecomposition(Span<f32x4>(twoBoxVerts.data(), twoBoxVerts.size()), Span<u32>(twoBoxInds.data(), twoBoxInds.size()), islParams);
         ASSERT_TRUE(islRes.has_value());
         EXPECT_EQ(islRes.value().hulls.size(), 2u);
 
@@ -16860,7 +16895,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsPart1(){
         advParams.enableShrinkwrap = true;
         advParams.maxConvexHulls = 4u;
         advParams.concavityThreshold = 0.05f;
-        const Expected<VhacdResult> advRes = ComputeConvexDecompositionWithScheduler(Span<f32x4>(twoBoxVerts.data(), twoBoxVerts.size()), Span<u32>(twoBoxInds.data(), twoBoxInds.size()), advParams, sched);
+        const Expected<VhacdResult> advRes = ComputeConvexDecomposition(Span<f32x4>(twoBoxVerts.data(), twoBoxVerts.size()), Span<u32>(twoBoxInds.data(), twoBoxInds.size()), advParams);
         ASSERT_TRUE(advRes.has_value());
         EXPECT_GE(advRes.value().hulls.size(), 2u);
     }
@@ -16868,7 +16903,6 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsPart1(){
 
 void VerifyPhysicsEdgeCases_Wave2BSubsystemsPart2(){
     const f32 dt = 1.0f / 60.0f;
-    CpuTaskScheduler sched;
 
     {
         PhysicsWorld pw;
@@ -16972,7 +17006,7 @@ void VerifyPhysicsEdgeCases_Wave2BSubsystemsPart2(){
         jRag.applyImpulseToBone(pw, 1u, VectorSingle(0.0f, -500.0f, 0.0f, 0.0f), VectorSingle(1.0f, 3.0f, 0.0f, 0.0f), true);
         b8 sawJointBreak = false;
         for(u32 s = 0u; s < 5u && !sawJointBreak; ++s){
-            SolveStepCpu(pw, dt, 4u, sched);
+            SolveStepCpu(pw, dt, 4u);
             jRag.step(pw, dt);
             if(!jRag.stepBreakEvents.empty())
                 sawJointBreak = true;
@@ -17298,24 +17332,23 @@ void VerifyPhysicsEdgeCases_Wave3AGpuCoreAndQueries(){
         Shape sh;
         sh.setFlag(ShapeFlags::HasLocalTransform, true);
         sh.localTransform = Transform3D(VectorSingle(0.0f), QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), s_Pi * 0.5f));
-        sh.material.surfaceVelocity = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
-        sh.material.frictionDirection = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
-        sh.material.anisotropicFriction = f32x4(0.8f, 0.4f, 0.2f, 1.0f);
+        sh.material.setSurfaceVelocity(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        sh.material.setAnisotropicFriction(VectorSingle(0.8f, 0.4f, 0.2f, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
 
         const VectorSingle bodyRot = QuaternionRotationNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), s_Pi * 0.5f);
         const GpuPhysicsShapeMaterial resMat = PackGpuShapeMaterial(sh, 0u, bodyRot, false, false);
-        const u32 resFlags = bit_cast<u32>(resMat.tanFlagsThreshSlot.y);
+        const u32 resFlags = resMat.flags;
         EXPECT_EQ(resFlags & s_GpuMatFlagWorldSpaceSurface, 0u);
-        EXPECT_NEAR(resMat.surfVelBodyId.x, 0.0f, 1.0e-4f);
-        EXPECT_NEAR(resMat.surfVelBodyId.z, -1.0f, 1.0e-4f);
+        EXPECT_NEAR(resMat.surfaceVelocity.x, 0.0f, 1.0e-4f);
+        EXPECT_NEAR(resMat.surfaceVelocity.z, -1.0f, 1.0e-4f);
         EXPECT_NEAR(resMat.fricDirAniso0.x, 0.0f, 1.0e-4f);
         EXPECT_NEAR(resMat.fricDirAniso0.z, -1.0f, 1.0e-4f);
 
         const GpuPhysicsShapeMaterial staticMat = PackGpuShapeMaterial(sh, s_NullIndex, bodyRot, false, true);
-        const u32 staticFlags = bit_cast<u32>(staticMat.tanFlagsThreshSlot.y);
+        const u32 staticFlags = staticMat.flags;
         EXPECT_NE(staticFlags & s_GpuMatFlagWorldSpaceSurface, 0u);
-        EXPECT_NEAR(staticMat.surfVelBodyId.x, -1.0f, 1.0e-4f);
-        EXPECT_NEAR(staticMat.surfVelBodyId.z, 0.0f, 1.0e-4f);
+        EXPECT_NEAR(staticMat.surfaceVelocity.x, -1.0f, 1.0e-4f);
+        EXPECT_NEAR(staticMat.surfaceVelocity.z, 0.0f, 1.0e-4f);
         EXPECT_NEAR(staticMat.fricDirAniso0.x, -1.0f, 1.0e-4f);
         EXPECT_NEAR(staticMat.fricDirAniso0.z, 0.0f, 1.0e-4f);
     }
@@ -17364,8 +17397,8 @@ void VerifyPhysicsEdgeCases_Wave3BGpuSubsystems(){
         Vector<f32x4> vecGrid;
         vecGrid.push_back(f32x4(9.0f, 9.0f, 9.0f, 0.0f));
         const GpuPhysicsForceField packedVf = PackGpuForceField(vf, vecGrid);
-        EXPECT_EQ(bit_cast<u32>(packedVf.shapeHalfExtentsExtra.w), 1u);
-        EXPECT_EQ(packedVf.filterData.w, 2u | (3u << 8u) | (4u << 16u));
+        EXPECT_EQ(packedVf.vecGridOffset, 1u);
+        EXPECT_EQ(packedVf.vecGridDims, 2u | (3u << 8u) | (4u << 16u));
         EXPECT_EQ(vecGrid.size(), 1u + 2u * 3u * 4u);
     }
 
@@ -17819,7 +17852,7 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
         SoftBodyTopologyBuildScratch sbScratch;
         TransformComponent idXf;
         ASSERT_TRUE(cpu.rebuildTopologyFromCachedSourceWithScratch(sb, idXf, srcMesh, Name("unit/wave4a_cage_tear"), sbScratch));
-        EXPECT_FALSE(cpu.emptySurfaceSentinel);
+        EXPECT_FALSE(cpu.emptySurface);
         EXPECT_FALSE(cpu.hasDynamicCageTearGap());
 
         sb.particles[3u].position = f32x4(4.0f, 0.0f, 0.0f, 0.0f);
@@ -17828,7 +17861,7 @@ void VerifyPhysicsEdgeCases_Wave4AEcsDebugDrawAndSoftBodyMesh(){
         EXPECT_TRUE(cpu.hasDynamicCageTearGap());
 
         ASSERT_TRUE(cpu.rebuildTopologyFromCachedSourceWithScratch(sb, idXf, srcMesh, Name("unit/wave4a_cage_tear"), sbScratch));
-        EXPECT_TRUE(cpu.emptySurfaceSentinel);
+        EXPECT_TRUE(cpu.emptySurface);
     }
 }
 
@@ -18044,6 +18077,469 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, Wave2B2BArticulationFixesAndFeatures, VerifyPhy
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave3EcsAssetsDebugDrawAndSoftBodyMesh, VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4GpuParityAndFixes, VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes)
 NWB_ADHD_GTEST(PhysicsEdgeCases, Wave4BCodecsAndImportersRoundTrip, VerifyPhysicsEdgeCases_Wave4BCodecsAndImportersRoundTrip)
+
+
+void VerifyPhysicsGpuKernelsCpuParallelParity(){
+    const u32 count = 131u;
+    const f32 h = 1.0f / 120.0f;
+    const f32 maxLinVel = 25.0f;
+    const f32 gravX = 0.25f;
+    const f32 gravY = -9.81f;
+    const f32 gravZ = -0.5f;
+    const VectorSingle gravVec(gravX, gravY, gravZ, 0.0f);
+
+    // 1. SolverIntegrateVelocitiesKernel + SolverIntegratePositionsKernel + SolverFinalizeBodiesKernel
+    Vector<GpuPhysicsBodySim> sims(count);
+    Vector<GpuPhysicsBodyState> kernelStates(count);
+    Vector<GpuPhysicsBodyState> refStates(count);
+    for(u32 i = 0u; i < count; ++i){
+        const f32 fi = cast<f32>(i + 1u);
+        GpuPhysicsBodySim s;
+        s.positionInvMass = f32x4(fi * 0.5f, 1.0f + fi * 0.1f, -fi * 0.25f, 0.5f);
+        s.invInertiaWorld0 = f32x4(0.4f, 0.02f, -0.01f, 0.35f);
+        s.invInertiaWorld1 = f32x4(0.015f, 0.3f, 1.0f, 0.125f);
+        s.rotation = NwbPhysicsQuatNormalize(VectorSingle(0.1f * (cast<f32>(i & 3u)), 0.3f, -0.2f, 1.0f));
+        s.forceLinearDamping = f32x4(1.2f, -0.4f, 0.8f, 0.05f);
+        s.torqueAngularDamping = f32x4(0.3f, -0.6f, 0.45f, 0.08f);
+        s.localCenterMinExtent = f32x4(0.1f, -0.2f, 0.3f, 0.5f);
+        s.invInertiaLocal0 = f32x4(0.4f, 0.0f, 0.0f, 0.35f);
+        s.invInertiaLocal1 = f32x4(0.0f, 0.3f, 0.05f, 12.0f);
+
+        u32 flags = s_ShaderPhysicsBodyFlagDynamic | s_ShaderPhysicsBodyFlagGyroscopic;
+        if((i % 7u) == 0u)
+            flags |= s_ShaderPhysicsBodyFlagLockLinearY;
+        if((i % 11u) == 0u)
+            flags |= s_ShaderPhysicsBodyFlagSleeping;
+        if((i % 5u) == 0u)
+            flags |= s_ShaderPhysicsBodyFlagHasCustomMaxAngularVel;
+
+        GpuPhysicsBodyState st;
+        st.linearVelocity = f32x3u(1.0f + 0.05f * fi, -2.0f, 0.5f);
+        st.flags = flags;
+        st.angularVelocityPad = f32x4(0.4f, -0.8f, 1.1f + 0.02f * fi, 0.0f);
+        st.deltaPosition = f32x3u(0.01f, 0.02f, -0.01f);
+        st.deltaFlags = flags;
+        st.deltaRotation = NwbPhysicsQuatNormalize(VectorSingle(0.01f, -0.02f, 0.015f, 1.0f));
+
+        sims[i] = s;
+        kernelStates[i] = st;
+        refStates[i] = st;
+    }
+
+    GpuRunCpuParallel(
+        SolverIntegrateVelocitiesKernel,
+        count,
+        sims,
+        kernelStates,
+        h,
+        maxLinVel,
+        gravX,
+        gravY,
+        gravZ
+    );
+    for(u32 i = 0u; i < count; ++i){
+        GpuPhysicsBodyState expected = refStates[i];
+        NwbPhysicsIntegrateBodyVelocityState(sims[i], h, maxLinVel, gravVec, expected);
+        refStates[i] = expected;
+        EXPECT_NEAR(kernelStates[i].linearVelocity.x, expected.linearVelocity.x, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].linearVelocity.y, expected.linearVelocity.y, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].linearVelocity.z, expected.linearVelocity.z, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].angularVelocityPad.x, expected.angularVelocityPad.x, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].angularVelocityPad.y, expected.angularVelocityPad.y, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].angularVelocityPad.z, expected.angularVelocityPad.z, 1.0e-5f);
+        EXPECT_EQ(kernelStates[i].deltaFlags, expected.deltaFlags);
+    }
+
+    GpuRunCpuParallel(
+        SolverIntegratePositionsKernel,
+        count,
+        sims,
+        kernelStates,
+        h
+    );
+    for(u32 i = 0u; i < count; ++i){
+        GpuPhysicsBodyState expected = refStates[i];
+        NwbPhysicsIntegrateBodyPositionValues(sims[i], h, expected);
+        refStates[i] = expected;
+        EXPECT_NEAR(kernelStates[i].deltaPosition.x, expected.deltaPosition.x, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].deltaPosition.y, expected.deltaPosition.y, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].deltaPosition.z, expected.deltaPosition.z, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].deltaRotation.x, expected.deltaRotation.x, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].deltaRotation.y, expected.deltaRotation.y, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].deltaRotation.z, expected.deltaRotation.z, 1.0e-5f);
+        EXPECT_NEAR(kernelStates[i].deltaRotation.w, expected.deltaRotation.w, 1.0e-5f);
+    }
+
+    Vector<GpuPhysicsBodyOut> outsFinalizeOnly(count);
+    GpuRunCpuParallel(
+        SolverFinalizeBodiesKernel,
+        count,
+        sims,
+        kernelStates,
+        outsFinalizeOnly,
+        0u,
+        h,
+        maxLinVel,
+        gravX,
+        gravY,
+        gravZ
+    );
+    for(u32 i = 0u; i < count; ++i){
+        const GpuPhysicsBodyOut expected = NwbPhysicsFinalizeBodyStateToOut(sims[i], refStates[i], 0u, h, maxLinVel, gravVec);
+        EXPECT_NEAR(outsFinalizeOnly[i].positionSleepTime.x, expected.positionSleepTime.x, 1.0e-5f);
+        EXPECT_NEAR(outsFinalizeOnly[i].positionSleepTime.y, expected.positionSleepTime.y, 1.0e-5f);
+        EXPECT_NEAR(outsFinalizeOnly[i].positionSleepTime.z, expected.positionSleepTime.z, 1.0e-5f);
+        EXPECT_NEAR(outsFinalizeOnly[i].positionSleepTime.w, expected.positionSleepTime.w, 1.0e-5f);
+        EXPECT_NEAR(outsFinalizeOnly[i].rotation.w, expected.rotation.w, 1.0e-5f);
+    }
+
+    Vector<GpuPhysicsBodyOut> outsFreeSubsteps(count);
+    GpuRunCpuParallel(
+        SolverFinalizeBodiesKernel,
+        count,
+        sims,
+        kernelStates,
+        outsFreeSubsteps,
+        3u,
+        h * 3.0f,
+        maxLinVel,
+        gravX,
+        gravY,
+        gravZ
+    );
+    for(u32 i = 0u; i < count; ++i){
+        const GpuPhysicsBodyOut expected = NwbPhysicsFinalizeBodyStateToOut(sims[i], refStates[i], 3u, h * 3.0f, maxLinVel, gravVec);
+        EXPECT_NEAR(outsFreeSubsteps[i].positionSleepTime.x, expected.positionSleepTime.x, 1.0e-5f);
+        EXPECT_NEAR(outsFreeSubsteps[i].positionSleepTime.y, expected.positionSleepTime.y, 1.0e-5f);
+        EXPECT_NEAR(outsFreeSubsteps[i].positionSleepTime.z, expected.positionSleepTime.z, 1.0e-5f);
+        EXPECT_NEAR(outsFreeSubsteps[i].rotation.x, expected.rotation.x, 1.0e-5f);
+        EXPECT_NEAR(outsFreeSubsteps[i].rotation.w, expected.rotation.w, 1.0e-5f);
+    }
+
+    // 2. ExportRenderTransforms kernels (BodyOut + ExportPose, TRS + InstanceBuffer + Affine3x4)
+    Vector<GpuPhysicsRenderTransformBinding> bindings(count);
+    Vector<GpuPhysicsExportPose> exportPoses(count);
+    Vector<GpuPhysicsBodyPose> bodyPoses(count);
+    for(u32 i = 0u; i < count; ++i){
+        GpuPhysicsRenderTransformBinding b;
+        b.bodyDestFlags = u32x4(i, i, 1000u + i, s_GpuShapeFlagDynamicBody);
+        b.scalePad = f32x4(1.0f + 0.01f * cast<f32>(i), 2.0f, 0.5f, 0.0f);
+        bindings[i] = b;
+
+        GpuPhysicsExportPose ep;
+        ep.originSleepTime = f32x4(cast<f32>(i) * 0.25f, -1.0f, 3.0f, 0.15f);
+        ep.rotation = NwbPhysicsQuatNormalize(VectorSingle(0.05f, 0.2f * cast<f32>(i & 3u), -0.1f, 1.0f));
+        ep.linearVelocityPad = f32x4(0.1f, 0.2f, -0.3f, 0.0f);
+        exportPoses[i] = ep;
+
+        GpuPhysicsBodyPose p;
+        p.originPad = ep.originSleepTime;
+        p.rotation = ep.rotation;
+        p.sweepDisp = f32x3u(0.1f, 0.2f, -0.3f);
+        p.flags = s_GpuShapeFlagEnlargeAabb;
+        bodyPoses[i] = p;
+    }
+
+    Vector<GpuPhysicsRenderTransformOut> trsFromOut(count);
+    GpuRunCpuParallel(
+        ExportRenderTransformsBodyOutTrsKernel,
+        count,
+        bindings,
+        outsFinalizeOnly,
+        sims,
+        trsFromOut
+    );
+    Vector<GpuPhysicsRenderTransformOut> trsFromPose(count);
+    GpuRunCpuParallel(
+        ExportRenderTransformsBodyPoseTrsKernel,
+        count,
+        bindings,
+        exportPoses,
+        trsFromPose
+    );
+    for(u32 i = 0u; i < count; ++i){
+        const VectorSingle expectedOrigOut = VectorSingle(VectorSingle(outsFinalizeOnly[i].positionSleepTime).xyz, 0.0f) - NwbPhysicsQuatRotate(VectorSingle(sims[i].localCenterMinExtent), VectorSingle(outsFinalizeOnly[i].rotation));
+        EXPECT_NEAR(trsFromOut[i].translation.x, expectedOrigOut.x, 1.0e-5f);
+        EXPECT_NEAR(trsFromOut[i].translation.y, expectedOrigOut.y, 1.0e-5f);
+        EXPECT_EQ(trsFromOut[i].entityId, 1000u + i);
+        EXPECT_NEAR(trsFromPose[i].translation.x, exportPoses[i].originSleepTime.x, 1.0e-5f);
+        EXPECT_NEAR(trsFromPose[i].linearVelSleep.w, 0.15f, 1.0e-5f);
+    }
+
+    Vector<f32x4> patchInst(count * 4u, f32x4(0.0f));
+    for(u32 i = 0u; i < count; ++i){
+        patchInst[i * 4u + 1u].w = 77.0f + cast<f32>(i);
+        patchInst[i * 4u + 2u].w = 88.0f + cast<f32>(i);
+    }
+    GpuRunCpuParallel(
+        ExportRenderTransformsBodyPosePatchKernel,
+        count,
+        bindings,
+        exportPoses,
+        patchInst,
+        s_GpuExportModePatchInstanceBuffer,
+        4u,
+        0u
+    );
+    for(u32 i = 0u; i < count; ++i){
+        EXPECT_NEAR(patchInst[i * 4u + 1u].w, 77.0f + cast<f32>(i), 1.0e-5f);
+        EXPECT_NEAR(patchInst[i * 4u + 2u].w, 88.0f + cast<f32>(i), 1.0e-5f);
+        EXPECT_NEAR(patchInst[i * 4u + 1u].x, exportPoses[i].originSleepTime.x, 1.0e-5f);
+    }
+
+    Vector<f32x4> objToWorld(count * 3u, f32x4(0.0f));
+    Vector<f32x4> worldToObj(count * 3u, f32x4(0.0f));
+    GpuRunCpuParallel(
+        ExportRenderTransformsBodyOutPatchKernel,
+        count,
+        bindings,
+        outsFinalizeOnly,
+        sims,
+        objToWorld,
+        s_GpuExportModePatchAffine3x4ObjToWorld,
+        3u,
+        0u
+    );
+    GpuRunCpuParallel(
+        ExportRenderTransformsBodyOutPatchKernel,
+        count,
+        bindings,
+        outsFinalizeOnly,
+        sims,
+        worldToObj,
+        s_GpuExportModePatchAffine3x4WorldToObj,
+        3u,
+        0u
+    );
+    for(u32 i = 0u; i < count; ++i){
+        const u32 b = i * 3u;
+        const VectorSingle o0 = objToWorld[b + 0u];
+        const VectorSingle o1 = objToWorld[b + 1u];
+        const VectorSingle o2 = objToWorld[b + 2u];
+        const VectorSingle w0 = worldToObj[b + 0u];
+        const VectorSingle w1 = worldToObj[b + 1u];
+        const VectorSingle w2 = worldToObj[b + 2u];
+        const VectorSingle col0(o0.x, o1.x, o2.x, 0.0f);
+        const VectorSingle col1(o0.y, o1.y, o2.y, 0.0f);
+        const VectorSingle col2(o0.z, o1.z, o2.z, 0.0f);
+        const f32 m00 = Dot(col0.xyz, w0.xyz);
+        const f32 m11 = Dot(col1.xyz, w1.xyz);
+        const f32 m22 = Dot(col2.xyz, w2.xyz);
+        EXPECT_NEAR(m00, 1.0f, 1.0e-4f);
+        EXPECT_NEAR(m11, 1.0f, 1.0e-4f);
+        EXPECT_NEAR(m22, 1.0f, 1.0e-4f);
+    }
+
+    // 3. BroadphaseUpdateAabbsKernel across shape variants + sweep enlargement
+    Vector<GpuPhysicsShapeProxy> proxies(count);
+    for(u32 i = 0u; i < count; ++i){
+        GpuPhysicsShapeProxy sp;
+        const u32 shapeKindIdx = i % 8u;
+        u32 shapeType = s_ShaderPhysicsShapeTypeSphere;
+        u32 shapeFlags = 0u;
+        if(shapeKindIdx == 1u)
+            shapeType = s_ShaderPhysicsShapeTypeCapsule;
+        else if(shapeKindIdx == 2u)
+            shapeType = s_ShaderPhysicsShapeTypeSegment;
+        else if(shapeKindIdx == 3u)
+            shapeType = s_ShaderPhysicsShapeTypeTaperedCapsule;
+        else if(shapeKindIdx == 4u)
+            shapeType = s_ShaderPhysicsShapeTypeCylinder;
+        else if(shapeKindIdx == 5u)
+            shapeType = s_ShaderPhysicsShapeTypeCone;
+        else if(shapeKindIdx == 6u)
+            shapeType = s_ShaderPhysicsShapeTypePlane;
+        else if(shapeKindIdx == 7u){
+            shapeType = s_ShaderPhysicsShapeTypeHull;
+            shapeFlags = s_GpuShapeFlagIsBox | s_GpuShapeFlagHasLocalTransform;
+        }
+        sp.bodyIndexTypeShape = u32x4(i, shapeType, i, shapeFlags);
+        sp.localCenterRadius = f32x4(0.1f, -0.2f, 0.05f, 0.3f);
+        sp.localExtentOrP1 = f32x4(0.4f, 0.6f, 0.5f, 0.02f);
+        sp.localRotationOrMeta = f32x4(0.0f, 0.1f, 0.0f, 1.0f);
+        sp.localTransformPos = f32x4(0.2f, 0.0f, -0.1f, 0.0f);
+        sp.localTransformRot = NwbPhysicsQuatNormalize(VectorSingle(0.0f, 0.3f, 0.0f, 1.0f));
+        proxies[i] = sp;
+    }
+
+    Vector<GpuPhysicsShapeAabb> shapeAabbs(count);
+    GpuRunCpuParallel(
+        BroadphaseUpdateAabbsKernel,
+        count,
+        bodyPoses,
+        proxies,
+        shapeAabbs
+    );
+    for(u32 i = 0u; i < count; ++i){
+        VectorSingle refMin(0.0f);
+        VectorSingle refMax(0.0f);
+        NwbPhysicsComputeShapeAabbValues(proxies[i], bodyPoses[i], refMin, refMax);
+        EXPECT_NEAR(shapeAabbs[i].minBounds.x, refMin.x, 1.0e-5f);
+        EXPECT_NEAR(shapeAabbs[i].minBounds.y, refMin.y, 1.0e-5f);
+        EXPECT_NEAR(shapeAabbs[i].minBounds.z, refMin.z, 1.0e-5f);
+        EXPECT_NEAR(shapeAabbs[i].maxBounds.x, refMax.x, 1.0e-5f);
+        EXPECT_NEAR(shapeAabbs[i].maxBounds.y, refMax.y, 1.0e-5f);
+        EXPECT_NEAR(shapeAabbs[i].maxBounds.z, refMax.z, 1.0e-5f);
+        EXPECT_EQ(shapeAabbs[i].bodyIndex, i);
+    }
+}
+
+NWB_ADHD_GTEST(Physics, GpuKernelsCpuParallelParity, VerifyPhysicsGpuKernelsCpuParallelParity)
+
+void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
+    Vector<f32x3u> gridPos;
+    gridPos.reserve(9u);
+    for(u32 iz = 0u; iz < 3u; ++iz){
+        for(u32 ix = 0u; ix < 3u; ++ix)
+            gridPos.push_back(f32x3u(cast<f32>(ix), 0.0f, cast<f32>(iz)));
+    }
+    Vector<u32> gridIndices;
+    for(u32 iz = 0u; iz < 2u; ++iz){
+        for(u32 ix = 0u; ix < 2u; ++ix){
+            const u32 v0 = iz * 3u + ix;
+            const u32 v1 = v0 + 1u;
+            const u32 v2 = v0 + 3u;
+            const u32 v3 = v2 + 1u;
+            gridIndices.push_back(v0);
+            gridIndices.push_back(v2);
+            gridIndices.push_back(v1);
+            gridIndices.push_back(v1);
+            gridIndices.push_back(v2);
+            gridIndices.push_back(v3);
+        }
+    }
+
+    SoftBodyMeshCreateParams sbParams;
+    sbParams.weldEpsilon = 0.0f;
+    Vector<u32> srcToParticle;
+    SoftBody sb = CreateSoftBodyFromTriangles(Span<f32x3u>(gridPos), Span<u32>(gridIndices), sbParams, srcToParticle);
+    sb.setWorldSpaceBaked(true);
+
+    TransformComponent xf;
+    xf.position = f32x4(1.0f, -2.0f, 0.5f, 0.0f);
+    xf.rotation = SafeNormalizeQuat(VectorSingle(0.0f, 0.25f, 0.0f, 1.0f));
+    xf.scale = f32x4(2.0f, 0.5f, 1.5f, 0.0f);
+
+    SoftBodyRuntimeMeshCpuState cpuState;
+    SoftBodyTopologyBuildScratch scratch;
+    ASSERT_TRUE(cpuState.rebuildTopologyWithScratch(sb, xf, s_NameNone, scratch));
+    cpuState.ensureGpuTopologyBuilt(42u, scratch);
+    ASSERT_FALSE(cpuState.emptySurface);
+    ASSERT_FALSE(cpuState.gpuUseCage);
+
+    sb.particles[4u].position.y += 1.25f;
+    sb.particles[4u].position.x -= 0.3f;
+    sb.particles[1u].position.z += 0.4f;
+    ++sb.deformVersion;
+    ASSERT_TRUE(cpuState.updateDeformation(sb, xf));
+
+    const u32 vCount = cast<u32>(cpuState.positions.size());
+    const u32 cCount = cast<u32>(cpuState.triangleIndices.size());
+    Vector<f32x4> packedParticles(sb.particles.size());
+    for(usize i = 0u; i < sb.particles.size(); ++i){
+        in SoftBodyParticle p = sb.particles[i];
+        packedParticles[i] = f32x4(p.position.x, p.position.y, p.position.z, p.invMass);
+    }
+
+    SoftBodyDeformTransformParams xfParams;
+    xfParams.worldPos = f32x3u(xf.position.x, xf.position.y, xf.position.z);
+    xfParams.worldSpaceBaked = 1u;
+    xfParams.worldRot = f32x4(SafeNormalizeQuat(VectorSingle(xf.rotation)));
+    xfParams.invScalePad = f32x4(ComputeSoftBodyInverseScale(xf), 0.0f);
+
+    Vector<f32x3u> gpuPos(vCount);
+    GpuRunCpuParallel(
+        SoftBodyDeformPositionsDirectKernel,
+        vCount,
+        packedParticles,
+        cpuState.gpuVertToParticle,
+        gpuPos,
+        0u,
+        xfParams
+    );
+    for(u32 i = 0u; i < vCount; ++i){
+        EXPECT_NEAR(gpuPos[i].x, cpuState.positions[i].x, 1.0e-5f);
+        EXPECT_NEAR(gpuPos[i].y, cpuState.positions[i].y, 1.0e-5f);
+        EXPECT_NEAR(gpuPos[i].z, cpuState.positions[i].z, 1.0e-5f);
+    }
+
+    Vector<u32> triListOrZero = cpuState.gpuVertTriList;
+    if(triListOrZero.empty())
+        triListOrZero.push_back(0u);
+    Vector<f32x4> uvOrZero = cpuState.gpuUv0Padded;
+    u32 hasUv0 = 1u;
+    if(uvOrZero.size() != cast<usize>(vCount)){
+        uvOrZero.assign(1u, f32x4(0.0f));
+        hasUv0 = 0u;
+    }
+
+    Vector<u32x2u> gpuNorm(vCount);
+    Vector<u32x2u> gpuTan(vCount);
+    GpuRunCpuParallel(
+        SoftBodyDeformNormalsKernel,
+        vCount,
+        gpuPos,
+        cpuState.gpuVertTriRange,
+        triListOrZero,
+        cpuState.triangleIndices,
+        uvOrZero,
+        gpuNorm,
+        gpuTan,
+        hasUv0
+    );
+    for(u32 i = 0u; i < vCount; ++i){
+        const f16x4u refN = cpuState.normals[i];
+        const f32x2u xy = NwbUnpackHalf2x16(gpuNorm[i].x);
+        const f32x2u zw = NwbUnpackHalf2x16(gpuNorm[i].y);
+        EXPECT_NEAR(xy.x, F16ToF32(refN.x), 2.0e-3f);
+        EXPECT_NEAR(xy.y, F16ToF32(refN.y), 2.0e-3f);
+        EXPECT_NEAR(zw.x, F16ToF32(refN.z), 2.0e-3f);
+        EXPECT_NEAR(zw.y, F16ToF32(refN.w), 2.0e-3f);
+    }
+
+    Vector<NwbRayTracePackedVertexAttrib> gpuAttribs(cCount);
+    GpuRunCpuParallel(
+        SoftBodyDeformRepackNormalsKernel,
+        cCount,
+        cpuState.triangleIndices,
+        gpuNorm,
+        gpuAttribs
+    );
+    for(u32 i = 0u; i < cCount; ++i){
+        const u32 vIdx = cpuState.triangleIndices[i];
+        EXPECT_EQ(gpuAttribs[i].packedNormal.x, gpuNorm[vIdx].x);
+        EXPECT_EQ(gpuAttribs[i].packedNormal.y, gpuNorm[vIdx].y);
+    }
+
+    Vector<u32x4> cageIdx(vCount, u32x4(0u, 1u, 2u, 3u));
+    Vector<f32x4> cageWeights(vCount, f32x4(0.25f, 0.25f, 0.25f, 0.25f));
+    cageWeights[0u] = f32x4(0.0f);
+    Vector<f32x3u> gpuCagePos = gpuPos;
+    GpuRunCpuParallel(
+        SoftBodyDeformPositionsCageKernel,
+        vCount,
+        packedParticles,
+        cageIdx,
+        cageWeights,
+        gpuCagePos,
+        0u,
+        xfParams
+    );
+    EXPECT_NEAR(gpuCagePos[0u].x, gpuPos[0u].x, 1.0e-6f);
+    EXPECT_NEAR(gpuCagePos[0u].y, gpuPos[0u].y, 1.0e-6f);
+    EXPECT_NEAR(gpuCagePos[0u].z, gpuPos[0u].z, 1.0e-6f);
+    const VectorSingle avgWorld =
+        (VectorSingle(VectorSingle(packedParticles[0u]).xyz, 0.0f)
+        + VectorSingle(VectorSingle(packedParticles[1u]).xyz, 0.0f)
+        + VectorSingle(VectorSingle(packedParticles[2u]).xyz, 0.0f)
+        + VectorSingle(VectorSingle(packedParticles[3u]).xyz, 0.0f)) * 0.25f;
+    const VectorSingle expectedCageLocal = NwbSoftBodyTransformWorldToLocal(avgWorld, xfParams);
+    EXPECT_NEAR(gpuCagePos[1u].x, expectedCageLocal.x, 1.0e-5f);
+    EXPECT_NEAR(gpuCagePos[1u].y, expectedCageLocal.y, 1.0e-5f);
+    EXPECT_NEAR(gpuCagePos[1u].z, expectedCageLocal.z, 1.0e-5f);
+}
+
+NWB_ADHD_GTEST(Physics, SoftBodyGpuDeformKernelsCpuParallelParity, VerifySoftBodyGpuDeformKernelsCpuParallelParity)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

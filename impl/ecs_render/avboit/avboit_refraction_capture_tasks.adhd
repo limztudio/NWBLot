@@ -15,6 +15,7 @@
 #include <impl/ecs_render/kernel/renderer_constants_private.adhd>
 #include <impl/ecs_render/refraction/types.adhd>
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>
+#include <impl/ecs_render/kernel/task_graph_barrier_task.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 
 
@@ -146,14 +147,6 @@ class RefractionCaptureDrawTask{
     }
 }
 
-class RefractionCaptureFinalizeTask{
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(); }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        commands.endRenderPass();
-        return true;
-    }
-}
-
 class RefractionCaptureAttachments{
     public GpuGraphResourceId depth;
     public GpuGraphResourceId normalIor;
@@ -173,7 +166,7 @@ class RefractionCaptureAttachments{
         const Array<GpuTaskResourceUse, 5u> uses(ReadUse(this.depth), ReadUse(this.normalIor), ReadUse(this.tintCoverage), ReadUse(this.instance), ReadUse(this.specularRoughness));
         GpuTaskDesc desc = TaskDesc(s_RenderIdentityRenderRefractionCaptureFinalize, s_RefractionCaptureFinalizeLabel, dependency);
         desc.setResourceUses(uses);
-        return graph.addPayloadTask(desc, RefractionCaptureFinalizeTask());
+        return graph.addPayloadTask(desc, EndRenderPassGraphTask());
     }
 }
 

@@ -716,9 +716,12 @@ void VerifyGlobal_RedirectedNonzeroExitAndInvalidArgumentsPreserveCapturedStream
     const StringView cFlag = s_GlobalProcessCFlag;
     const StringView combinedFilename = s_GlobalProcessCombinedOutputFilename;
     const StringView boundedScript = StringView("printf stdout; printf stderr >&2; exit 23; printf ignored").substr(0u, 41u);
+    const StringView sleepScript = "sleep 2";
     b8 runSucceeded = false;
     i32 exitCodeValue = 0;
     b8 emptyRedirectAccepted = true;
+    b8 timeoutRejected = false;
+    ProcessExecutionFailure timeoutFailure = ProcessExecutionFailure::ExitQueryFailed;
     b8 readBackOk = false;
     String capturedCombined = "";
     b8 removedRoot = false;
@@ -737,6 +740,13 @@ void VerifyGlobal_RedirectedNonzeroExitAndInvalidArgumentsPreserveCapturedStream
             exitCodeValue = exitCode.value();
         emptyRedirectAccepted = RunProcessRedirectedToFile(Span<StringView>(), StringView(outputPathText)).has_value();
 
+        const String timeoutOutputText = PathToString(root / "timeout.txt");
+        const Array<StringView, 3u> timeoutArgs = Array<StringView, 3u>(binSh, cFlag, sleepScript);
+        const Expected<i32, ProcessExecutionFailure> timeoutResult = RunProcessRedirectedToFile(timeoutArgs, StringView(timeoutOutputText), 100u);
+        timeoutRejected = !timeoutResult.has_value();
+        if(!timeoutResult.has_value())
+            timeoutFailure = timeoutResult.error();
+
         String output;
         readBackOk = ReadTextFile(outputPath, output).has_value();
         capturedCombined.assign(StringView(output));
@@ -747,6 +757,8 @@ void VerifyGlobal_RedirectedNonzeroExitAndInvalidArgumentsPreserveCapturedStream
     ASSERT_TRUE(runSucceeded);
     EXPECT_EQ(exitCodeValue, 23);
     EXPECT_FALSE(emptyRedirectAccepted);
+    EXPECT_TRUE(timeoutRejected);
+    EXPECT_EQ(timeoutFailure, ProcessExecutionFailure::TimedOut);
     ASSERT_TRUE(readBackOk);
     EXPECT_EQ(StringView(capturedCombined), StringView("stdoutstderr"));
     EXPECT_TRUE(removedRoot);

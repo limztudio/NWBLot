@@ -258,6 +258,8 @@ void SnapWriteSurfaceMaterial<TSink : ISnapshotSink>(mut TSink w, in SurfaceMate
     w.writeF32(m.tangentSpeed);
     w.writeU8(cast<u8>(m.frictionCombineMode));
     w.writeU8(cast<u8>(m.restitutionCombineMode));
+    w.writeB8(m.hasSurfaceVelocity);
+    w.writeB8(m.hasAnisotropicFriction);
 }
 
 class SnapshotByteReader{
@@ -444,6 +446,8 @@ class SnapshotByteReader{
             || !this.readF32(data, outM.tangentSpeed)
             || !this.readU8(data, fMode)
             || !this.readU8(data, rMode)
+            || !this.readB8(data, outM.hasSurfaceVelocity)
+            || !this.readB8(data, outM.hasAnisotropicFriction)
         )
             return false;
         if(fMode >= cast<u8>(MaterialCombineMode::kCount) || rMode >= cast<u8>(MaterialCombineMode::kCount))
@@ -1432,6 +1436,8 @@ b8 SnapWriteChainPool<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSink w)
         SnapWriteSurfaceMaterial(w, ch.material);
         w.writeF32(ch.radius);
         w.writeB8(ch.isLoop);
+        w.writeB8(ch.hasGhostStart);
+        w.writeB8(ch.hasGhostEnd);
     }
     return SnapWriteShapePoolMeta(world.m_chainRefCounts, world.m_chainGenerations, world.m_chainOwnedByUser, world.m_freeChainShapeIds, w);
 }
@@ -1455,6 +1461,8 @@ b8 SnapReadChainPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWor
             || !r.readSurfaceMaterial(bytes, ch.material)
             || !r.readF32(bytes, ch.radius)
             || !r.readB8(bytes, ch.isLoop)
+            || !r.readB8(bytes, ch.hasGhostStart)
+            || !r.readB8(bytes, ch.hasGhostEnd)
         )
             return false;
     }
@@ -5054,6 +5062,10 @@ b8 SnapWriteSoftBody<TSink : ISnapshotSink>(in SoftBody sb, mut TSink w){
         SnapWriteVec4(w, VectorSingle(c.restCol0));
         SnapWriteVec4(w, VectorSingle(c.restCol1));
         SnapWriteVec4(w, VectorSingle(c.restCol2));
+        SnapWriteVec4(w, VectorSingle(c.restEdgeLen0123));
+        SnapWriteVec4(w, VectorSingle(c.restEdgeLen45));
+        w.writeB8(c.hasRestFrame);
+        w.writeB8(c.hasRestEdgeLengths);
     }
     if(!w.writeCount(sb.surfaceTriangles.size()))
         return false;
@@ -5318,6 +5330,10 @@ b8 SnapReadSoftBody(in Span<u8> bytes, mut SnapshotByteReader r, mut SoftBody ou
             || !r.readVec4F(bytes, c.restCol0.x, c.restCol0.y, c.restCol0.z, c.restCol0.w)
             || !r.readVec4F(bytes, c.restCol1.x, c.restCol1.y, c.restCol1.z, c.restCol1.w)
             || !r.readVec4F(bytes, c.restCol2.x, c.restCol2.y, c.restCol2.z, c.restCol2.w)
+            || !r.readVec4F(bytes, c.restEdgeLen0123.x, c.restEdgeLen0123.y, c.restEdgeLen0123.z, c.restEdgeLen0123.w)
+            || !r.readVec4F(bytes, c.restEdgeLen45.x, c.restEdgeLen45.y, c.restEdgeLen45.z, c.restEdgeLen45.w)
+            || !r.readB8(bytes, c.hasRestFrame)
+            || !r.readB8(bytes, c.hasRestEdgeLengths)
         )
             return false;
     }

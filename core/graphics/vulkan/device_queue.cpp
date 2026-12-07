@@ -77,34 +77,22 @@ Expected<CommandListHandle> Device::createCommandList(const CommandListParameter
     CommandListParameters resolvedParams = params;
     if(resolvedParams.recordingWorkerIndex == 0u)
         resolvedParams.recordingWorkerDomain = 0u;
-    Queue* queue = nullptr;
-    if(resolvedParams.physicalQueue.valid()){
-        queue = getQueue(resolvedParams.physicalQueue);
-        if(!queue){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create command list: requested physical queue is not available"));
-            return MakeUnexpected(Failure{});
-        }
-        resolvedParams.queueType = queue->m_queueID;
+    if(!resolvedParams.physicalQueue.valid()){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create command list: a valid physical queue is required"));
+        return MakeUnexpected(Failure{});
     }
-    else{
-        queue = getQueue(resolvedParams.queueType);
-        if(!queue){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create command list: requested queue is not available"));
-            return MakeUnexpected(Failure{});
-        }
-        resolvedParams.physicalQueue = queue->m_physicalQueue;
+    Queue* const queue = getQueue(resolvedParams.physicalQueue);
+    if(!queue){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create command list: requested physical queue is not available"));
+        return MakeUnexpected(Failure{});
     }
+    resolvedParams.queueType = queue->m_queueID;
 
     auto* cmdList = NewArenaObject<CommandList>(m_context.objectArena, *this, resolvedParams);
     if(!cmdList)
         return MakeUnexpected(Failure{});
     return CommandListHandle(cmdList, CommandListHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
 }
-
-Expected<QueueSubmissionReceipt> Device::executeCommandLists(CommandList* const* commandLists, const usize numCommandLists, const CommandQueue::Enum executionQueue, const QueueSubmissionDesc& submitDesc){
-    return executeCommandLists(commandLists, numCommandLists, getPrimaryPhysicalQueue(executionQueue), submitDesc);
-}
-
 
 Expected<QueueSubmissionReceipt> Device::executeCommandLists(CommandList* const* commandLists, const usize numCommandLists, const GpuPhysicalQueueId& executionQueue, const QueueSubmissionDesc& submitDesc){
     return executeCommandListsInternal(commandLists, numCommandLists, executionQueue, submitDesc, false);

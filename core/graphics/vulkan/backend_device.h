@@ -183,10 +183,6 @@ public:
             return MakeUnexpected(Failure{});
         return createInputLayout(attributes.data(), static_cast<u32>(attributes.size()), nullptr);
     }
-    [[nodiscard]] Expected<EventQueryHandle> createEventQuery();
-    [[nodiscard]] b8 setEventQuery(EventQuery& query, CommandQueue::Enum queue);
-    [[nodiscard]] Expected<b8> pollEventQuery(EventQuery& query);
-    [[nodiscard]] b8 waitEventQuery(EventQuery& query);
     [[nodiscard]] Expected<TimerQueryHandle> createTimerQuery();
     [[nodiscard]] Expected<b8> pollTimerQuery(TimerQuery& query);
     [[nodiscard]] Expected<TimerQueryResult> getTimerQueryResult(TimerQuery& query);
@@ -210,11 +206,6 @@ public:
         return isAccelStructReadyForGpuUse(&accelStructResource);
     }
     [[nodiscard]] Expected<CommandListHandle> createCommandList(const CommandListParameters& params = CommandListParameters());
-    [[nodiscard]] Expected<QueueSubmissionReceipt> executeCommandLists(CommandList* const* commandLists, usize numCommandLists, CommandQueue::Enum executionQueue, const QueueSubmissionDesc& submitDesc);
-    [[nodiscard]] Expected<QueueSubmissionReceipt> executeCommandLists(CommandList& commandList, CommandQueue::Enum executionQueue, const QueueSubmissionDesc& submitDesc){
-        CommandList* commandListPtr = &commandList;
-        return executeCommandLists(&commandListPtr, 1u, executionQueue, submitDesc);
-    }
     [[nodiscard]] Expected<QueueSubmissionReceipt> executeCommandLists(CommandList* const* commandLists, usize numCommandLists, const GpuPhysicalQueueId& executionQueue, const QueueSubmissionDesc& submitDesc);
     [[nodiscard]] Expected<QueueSubmissionReceipt> executeCommandLists(CommandList& commandList, const GpuPhysicalQueueId& executionQueue, const QueueSubmissionDesc& submitDesc){
         CommandList* commandListPtr = &commandList;
@@ -224,7 +215,6 @@ public:
     [[nodiscard]] u16 getDeviceGeneration()const noexcept{ return m_deviceGeneration; }
 
     [[nodiscard]] const VkPhysicalDeviceLimits& getPhysicalDeviceLimits()const noexcept{ return m_context.physicalDeviceProperties.limits; }
-    [[nodiscard]] u16 getPhysicalQueueIndex(CommandQueue::Enum queue)const noexcept;
     [[nodiscard]] GpuPhysicalQueueId getPrimaryPhysicalQueue(CommandQueue::Enum queue)const noexcept;
     [[nodiscard]] GpuPhysicalQueueTopology getPhysicalQueueTopology()const noexcept;
     [[nodiscard]] const GpuPhysicalQueueInfo* getPhysicalQueueInfo(const GpuPhysicalQueueId& queue)const noexcept;
@@ -267,8 +257,6 @@ public:
     [[nodiscard]] FormatSupport::Mask queryFormatSupport(Format::Enum format)noexcept;
     [[nodiscard]] Expected<CooperativeVectorDeviceFeatures> queryCoopVecFeatures();
     [[nodiscard]] Expected<usize> getCoopVecMatrixSize(CooperativeVectorDataType::Enum type, CooperativeVectorMatrixLayout::Enum layout, i32 rows, i32 columns);
-    [[nodiscard]] Object getNativeQueue(ObjectType objectType, CommandQueue::Enum queue)noexcept;
-    [[nodiscard]] Object getNativeQueue(ObjectType objectType, const GpuPhysicalQueueId& queue)noexcept;
     b8 isGpuCrashDiagnosticsEnabled()const noexcept{ return m_gpuCrashDiagnostics.enabled() && m_context.extensions.nvDeviceDiagnosticCheckpoints; }
 
     b8 isAmdBreadcrumbEnabled()const noexcept{ return m_gpuCrashDiagnostics.enabled() && m_context.extensions.amdBufferMarker && m_amdBreadcrumb.metadata && m_amdBreadcrumb.buffer != VK_NULL_HANDLE; }
@@ -278,7 +266,6 @@ public:
 
     [[nodiscard]] AmdBreadcrumbWrite reserveAmdBreadcrumb(const GpuPhysicalQueueId& queue, usize markerHash)noexcept;
 
-    [[nodiscard]] Expected<u64> queueGetCompletedInstance(CommandQueue::Enum queue);
     [[nodiscard]] Expected<u64> queueGetCompletedInstance(const GpuPhysicalQueueId& queue);
 
     [[nodiscard]] Queue* getQueue(CommandQueue::Enum queueType)noexcept;
@@ -318,9 +305,6 @@ private:
     void markDeviceLost()noexcept{ m_deviceLost.store(true, MemoryOrder::release); }
     [[nodiscard]] VkResult waitForNativeIdle()noexcept;
     [[nodiscard]] b8 waitForSubmissionTokenInternal(const QueueSubmissionToken& token, DeviceLossDiagnosticPolicy::Enum deviceLossDiagnosticPolicy);
-    [[nodiscard]] b8 setEventQueryInternal(EventQuery& query, CommandQueue::Enum queue, DeviceLossDiagnosticPolicy::Enum deviceLossDiagnosticPolicy);
-    [[nodiscard]] Expected<b8> pollEventQueryInternal(EventQuery& query, DeviceLossDiagnosticPolicy::Enum deviceLossDiagnosticPolicy);
-    [[nodiscard]] b8 waitEventQueryInternal(EventQuery& query, DeviceLossDiagnosticPolicy::Enum deviceLossDiagnosticPolicy);
     void prepareForDestructionAfterIdleOrLoss();
     [[nodiscard]] b8 beginSubmissionOperation()noexcept;
     void endSubmissionOperation()noexcept;

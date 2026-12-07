@@ -1,0 +1,98 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "light_space_scene.adhd"
+#include "light_space_cull.adhd"
+#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderLightSpaceDrawArgumentWords = 5u;
+const u32 s_ShaderLightSpaceDrawFirstInstanceWordOffset = 4u;
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/light_space_cull_cs")]
+class LightSpaceCullPipeline{
+    [numthreads(s_ShaderLightSpaceCullGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuBuffer<u32> views,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuBuffer<u32> csgContext,
+        in GpuBuffer<MeshletDesc> meshletDescs,
+        in GpuBuffer<NwbRuntimeMeshBounds> meshletBounds,
+        mut GpuBuffer<u32> outputDrawArgs,
+        in NwbLightSpaceCullParams params
+    ){
+        const u32 commandIndex = dispatchThreadID.x + dispatchThreadID.z * s_ShaderLightSpaceCullMaxGroupsX * s_ShaderLightSpaceCullGroupSize;
+        u32 commandCount = params.meshletCount / s_ShaderLightSpaceMeshletsPerDraw;
+        if((params.meshletCount % s_ShaderLightSpaceMeshletsPerDraw) != 0u)
+            commandCount += 1u;
+        if(commandIndex >= Max(commandCount, 1u) || dispatchThreadID.y >= params.viewCount)
+            return;
+
+        const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
+        const LightSpaceViewGpu view = NwbLightSpaceLoadView(views, dispatchThreadID.y);
+        u32 indexCount = 0u;
+        u32 firstIndex = 0u;
+        b8 outside = false;
+        if(params.meshletCount != 0u && (view.light.w & s_ShaderLightSpaceFlagPoint) != 0u){
+            const u32 firstMeshlet = commandIndex * s_ShaderLightSpaceMeshletsPerDraw;
+            const u32 endMeshlet = firstMeshlet + Min(s_ShaderLightSpaceMeshletsPerDraw, params.meshletCount - firstMeshlet);
+            const MeshletDesc first = meshletDescs[firstMeshlet];
+            const MeshletDesc last = meshletDescs[endMeshlet - 1u];
+            firstIndex = first.primitiveOffset;
+            indexCount = last.primitiveOffset + MeshletPrimitiveCount(last) * s_MeshletTriangleIndexCount - firstIndex;
+            VectorSingle minimum = VectorSingle(AsFloat(s_FloatMaxBits));
+            VectorSingle maximum = -minimum;
+            b8 boundsValid = true;
+            [loop] for(u32 meshletIndex = firstMeshlet; meshletIndex < endMeshlet; ++meshletIndex){
+                const NwbRuntimeMeshBounds mb = meshletBounds[meshletIndex];
+                if((mb.flags & s_RuntimeMeshBoundsFlagValid) == 0u){
+                    boundsValid = false;
+                    break;
+                }
+                const VectorSingle meshletMin = VectorSingle(mb.minBounds, 0.0f);
+                const VectorSingle meshletMax = VectorSingle(mb.maxBounds, 0.0f);
+                b8 subnormal = false;
+                [unroll] for(u32 axis = 0u; axis < 3u; ++axis){
+                    const u32 minBits = AsUInt(meshletMin[axis]) & s_FloatMagnitudeBitsMask;
+                    const u32 maxBits = AsUInt(meshletMax[axis]) & s_FloatMagnitudeBitsMask;
+                    if((minBits != 0u && minBits < s_FloatMinNormalBits) || (maxBits != 0u && maxBits < s_FloatMinNormalBits))
+                        subnormal = true;
+                }
+                if(!IsFinite(meshletMin) || !IsFinite(meshletMax) || Any(meshletMin.xyz > meshletMax.xyz) || subnormal){
+                    boundsValid = false;
+                    break;
+                }
+                minimum = Min(minimum, meshletMin);
+                maximum = Max(maximum, meshletMax);
+            }
+            if(boundsValid)
+                outside = NwbLightSpaceBoundsOutside(contextSlots, view, params.instanceIndex, minimum, maximum);
+        }
+        else if(commandIndex == 0u){
+            const NwbSwBvhInstance instance = NwbLightSpaceInstance(contextSlots, csgContext, params.csgFlags, params.instanceIndex);
+            const NwbBvhNode root = NwbLightSpaceMeshRoot(contextSlots, csgContext, params.csgFlags, params.instanceIndex);
+            indexCount = instance.primitiveCount * s_MeshletTriangleIndexCount;
+            outside = NwbLightSpaceBoundsOutside(contextSlots, view, params.instanceIndex, VectorSingle(root.aabbMin, 0.0f), VectorSingle(root.aabbMax, 0.0f));
+        }
+
+        const u32 drawIndex = dispatchThreadID.y * params.captureDrawCount + params.casterDrawOffset + commandIndex;
+        const u32 wordBase = drawIndex * s_ShaderLightSpaceDrawArgumentWords;
+        u32 outputIndexCount = indexCount;
+        if(outside)
+            outputIndexCount = 0u;
+        outputDrawArgs[wordBase] = outputIndexCount;
+        outputDrawArgs[wordBase + 1u] = 1u;
+        outputDrawArgs[wordBase + 2u] = firstIndex;
+        outputDrawArgs[wordBase + 3u] = 0u;
+        outputDrawArgs[wordBase + s_ShaderLightSpaceDrawFirstInstanceWordOffset] = firstIndex / s_MeshletTriangleIndexCount;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

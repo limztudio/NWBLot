@@ -36,8 +36,6 @@ class RendererSystem : IRenderPass, IFrameGraphContributor{
 
     public b8 validateResources(in u32 width, in u32 height, in u32 sampleCount)override;
     public void invalidateResources()override;
-    public b8 invalidateShader(in Name shaderAssetId);
-    public b8 invalidateAllShaders();
 
     public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override;
 

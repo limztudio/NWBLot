@@ -262,6 +262,94 @@ b8 GpuTaskGraph::declarePresentEndpoint(const GpuPresentEndpoint& endpoint){
     return true;
 }
 
+b8 GpuTaskGraph::collectBindlessResourceUsesImpl(
+    const GpuDescriptorHeap& heap,
+    const Span<const GpuResourceBinding> bindings,
+    void(*const mergeFn)(void* userData, const GpuTaskResourceUse& use),
+    void* const userData
+)const{
+    if(!mergeFn)
+        return false;
+    if(bindings.empty())
+        return true;
+
+    usize expectedResolvedCount = 0u;
+    for(const GpuResourceBinding& binding : bindings){
+        if(binding.kind == GpuResourceKind::Sampler || binding.kind == GpuResourceKind::SamplerComparison)
+            continue;
+        if(binding.slot == Limit<u32>::s_Max)
+            continue;
+        ++expectedResolvedCount;
+    }
+    if(expectedResolvedCount == 0u)
+        return true;
+
+    const GpuTaskGraphDeclarationReadView declarations(*this);
+    if(!declarations.valid())
+        return false;
+
+    Alloc::ScratchArena scratchArena(s_DeclarationScratchArena);
+    Vector<GpuDescriptorHeap::ResolvedBindlessResource, Alloc::ScratchArena> resolved(scratchArena);
+    if(!heap.resolveBindlessResources(bindings, resolved))
+        return false;
+    if(resolved.size() != expectedResolvedCount)
+        return false;
+
+    for(const GpuDescriptorHeap::ResolvedBindlessResource& entry : resolved){
+        ResourcePointerKey pointerKey{};
+        if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Buffer){
+            if(!entry.buffer)
+                return false;
+            pointerKey = ResourcePointerKey{ entry.buffer, GpuGraphResourceType::Buffer };
+        }
+        else if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Texture){
+            if(!entry.texture)
+                return false;
+            pointerKey = ResourcePointerKey{ entry.texture, GpuGraphResourceType::Texture };
+        }
+        else if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct){
+            if(!entry.accelStruct)
+                return false;
+            pointerKey = ResourcePointerKey{ entry.accelStruct, GpuGraphResourceType::AccelStruct };
+        }
+        else{
+            return false;
+        }
+
+        const ResourceImportMatch match = m_resourceImportIndexes.findResourceImportMatch(m_resources, nullptr, pointerKey);
+        if(match.index == GpuGraphResourceImportIndex::s_InvalidImportIndex)
+            return false;
+
+        GpuTaskResourceRange range{};
+        if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Buffer){
+            const BufferRange resolvedRange = entry.bufferRange.resolve(entry.buffer->getCreationDescription());
+            const u64 wholeByteSize = entry.buffer->getCreationDescription().byteSize;
+            if(resolvedRange.byteOffset != 0u || (resolvedRange.byteSize != BufferRange::s_AllBytes && resolvedRange.byteSize != wholeByteSize))
+                range.bufferRange = resolvedRange;
+        }
+        else if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Texture){
+            range.textureSubresources = entry.textureSubresources;
+        }
+
+        GpuTaskResourceAccess::Enum access = GpuTaskResourceAccess::Read;
+        if(entry.kind != GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct){
+            if(entry.access == GpuResourceAccess::Write)
+                access = GpuTaskResourceAccess::Write;
+            else if(entry.access == GpuResourceAccess::ReadWrite)
+                access = GpuTaskResourceAccess::ReadWrite;
+        }
+
+        const GpuTaskResourceUse use{
+            .resource = GpuGraphResourceId{ .generation = m_generation, .index = match.index },
+            .range = range,
+            .requiredState = entry.targetState,
+            .access = access,
+        };
+        mergeFn(userData, use);
+    }
+    return true;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

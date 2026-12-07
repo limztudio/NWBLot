@@ -4,7 +4,13 @@
 
 #define NWB_CSG_RAY_HARDWARE 0
 #define NWB_CSG_RAY_STRICT_NORMALS 1
-#include "impl/ecs_render/csg/gpu/ray_geometry.adhd"
+#include "impl/ecs_render/csg/ray_geometry.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_CsgRayProbeCaseCount = 25u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -149,8 +155,8 @@ class CsgRayProbePipeline{
     }
 
     [numthreads(1, 1, 1)]
-    public void compute(out GpuRWRawBuffer outputBuffer){
-        Array<u32, 25u> results;
+    public void compute(out GpuBuffer<u32> outputBuffer){
+        Array<u32, s_CsgRayProbeCaseCount> results;
         const VectorSingle origin = VectorSingle(0.0f, 0.0f, -1.0f, 0.0f);
         const VectorSingle direction = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
         results[0u] = this.boolToU32(this.probePair(VectorSingle(1.0f, 0.0f, -1.0f, 0.0f), origin, direction, false));
@@ -191,8 +197,8 @@ class CsgRayProbePipeline{
         results[22u] = this.boolToU32(mixed.hit && mixed.failure == 0u && mixed.distance == 1.0f);
         results[23u] = this.boolToU32(this.probeWitness(false));
         results[24u] = this.boolToU32(this.probeWitness(true));
-        for(u32 i = 0u; i < 25u; ++i)
-            outputBuffer.storeU32(i * 4u, results[i]);
+        for(u32 i = 0u; i < s_CsgRayProbeCaseCount; ++i)
+            outputBuffer[i] = results[i];
     }
 }
 

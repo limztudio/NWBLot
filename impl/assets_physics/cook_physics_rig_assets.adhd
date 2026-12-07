@@ -428,9 +428,7 @@ b8 ParseRigFractureCollectionFromMap(
 
     HullShape rootHull;
     if(srcOpts.hasSourceMesh){
-        Vector<u32> dummyIndices;
-        Vector<u16> dummyTriMats;
-        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, prefix, vertices, dummyIndices, dummyTriMats))
+        if(!LoadPhysicsSourceMeshVertices(file, srcOpts, prefix, vertices))
             return false;
     }
     if(!vertices.empty()){
@@ -516,7 +514,6 @@ Expected<FractureAsset> BuildFractureAsset(in FractureCookEntry entry){
     asset.setFractureCollection(entry.collection);
     if(!entry.validated && !asset.validatePayload())
         return MakeUnexpected(Failure());
-    asset.markPayloadValidated();
     return asset;
 }
 
@@ -529,7 +526,7 @@ b8 FinalizeSoftBodyVolumeConstraintRestState(mut SoftBody sb){
         mut SoftBodyVolumeConstraint vc = sb.volumeConstraints[vi];
         if(cast<usize>(vc.p0) >= sb.particles.size() || cast<usize>(vc.p1) >= sb.particles.size() || cast<usize>(vc.p2) >= sb.particles.size() || cast<usize>(vc.p3) >= sb.particles.size())
             return false;
-        if(vc.restCol0.w == 0.0f){
+        if(!vc.hasRestFrame){
             const VectorSingle p0(sb.particles[vc.p0].position);
             const VectorSingle p1(sb.particles[vc.p1].position);
             const VectorSingle p2(sb.particles[vc.p2].position);
@@ -558,9 +555,10 @@ b8 FinalizeSoftBodyVolumeConstraintRestState(mut SoftBody sb){
             else{
                 SetSoftBodyVolumeRestEdgeLengths(vc, d01, d02, d03);
             }
-            vc.restCol0 = f32x4(ic0, 1.0f);
+            vc.restCol0 = f32x4(ic0, 0.0f);
             vc.restCol1 = f32x4(ic1, 0.0f);
             vc.restCol2 = f32x4(ic2, 0.0f);
+            vc.hasRestFrame = true;
         }
     }
     return true;
@@ -648,9 +646,10 @@ b8 BuildSoftBodyFromExternalTetMesh(
         vc.compliance = volumeCompliance;
         vc.youngsModulus = youngsModulus;
         vc.poissonsRatio = poissonsRatio;
-        vc.restCol0 = f32x4(ic0, 1.0f);
+        vc.restCol0 = f32x4(ic0, 0.0f);
         vc.restCol1 = f32x4(ic1, 0.0f);
         vc.restCol2 = f32x4(ic2, 0.0f);
+        vc.hasRestFrame = true;
         SetSoftBodyVolumeRestEdgeLengths(vc, d01, d02, d03);
         outSb.volumeConstraints.push_back(vc);
 
@@ -1227,9 +1226,10 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
                     if(cKey == "plastic_creep") return ReadPhysicsF32Value(file, cVal, prefix, cKey, vc.plasticCreep);
                     if(cKey == "plastic_max_strain") return ReadPhysicsF32Value(file, cVal, prefix, cKey, vc.plasticMaxStrain);
                     if(cKey == "rest_col0"){
-                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, cVal, prefix, cKey, 1.0f);
+                        const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, cVal, prefix, cKey, 0.0f);
                         if(!v.has_value()) return false;
                         vc.restCol0 = v.value();
+                        vc.hasRestFrame = true;
                         return true;
                     }
                     if(cKey == "rest_col1" || cKey == "rest_col2"){
@@ -1508,8 +1508,7 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
     if(srcOpts.hasSourceMesh){
         Vector<f32x4> verts4;
         Vector<u32> indices;
-        Vector<u16> dummyTriMats;
-        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, prefix, verts4, indices, dummyTriMats))
+        if(!LoadPhysicsSourceMeshTriangles(file, srcOpts, prefix, verts4, indices))
             return false;
         Vector<f32x3u> verts3;
         verts3.reserve(verts4.size());
@@ -1552,9 +1551,13 @@ b8 ParseRigSoftBodyDataFromMapWithExtra(
             error("{} '{}': failed to load external tet mesh '{}'", prefix, PathToString(file), sourceTetMesh);
             return false;
         }
-        Vector<u32> dummyIdx;
-        if(!ApplyNwbSourceMeshTransform(file, prefix, VectorSingle(srcOpts.sourceScale), VectorSingle(srcOpts.sourceRotation), VectorSingle(srcOpts.sourceOffset), verts4, dummyIdx))
+        b8 invertedTetOrientation = false;
+        if(!TransformPhysicsSourceVertices(VectorSingle(srcOpts.sourceScale), VectorSingle(srcOpts.sourceRotation), VectorSingle(srcOpts.sourceOffset), verts4, invertedTetOrientation)){
+            error("{} '{}': invalid source mesh transform", prefix, PathToString(file));
             return false;
+        }
+        if(invertedTetOrientation)
+            ReverseTetrahedronWinding(tetIndices);
         if(!BuildSoftBodyFromExternalTetMesh(file, verts4, tetIndices, tetTotalMass, tetEdgeCompliance, tetVolumeCompliance, tetYoungsModulus, tetPoissonsRatio, prefix, generatedBody))
             return false;
     }
@@ -1675,7 +1678,6 @@ Expected<SoftBodyAsset> BuildSoftBodyAsset(in SoftBodyCookEntry entry){
     asset.setSoftBody(entry.softBody);
     if(!entry.validated && !asset.validatePayload())
         return MakeUnexpected(Failure());
-    asset.markPayloadValidated();
     return asset;
 }
 
@@ -2132,7 +2134,6 @@ Expected<RagdollAsset> BuildRagdollAsset(in RagdollCookEntry entry){
     asset.setRagdoll(entry.ragdoll);
     if(!entry.validated && !asset.validatePayload())
         return MakeUnexpected(Failure());
-    asset.markPayloadValidated();
     return asset;
 }
 
@@ -2764,7 +2765,6 @@ Expected<ArticulationAsset> BuildArticulationAsset(in ArticulationCookEntry entr
     asset.setArticulation(entry.articulation);
     if(!entry.validated && !asset.validatePayload())
         return MakeUnexpected(Failure());
-    asset.markPayloadValidated();
     return asset;
 }
 
@@ -3052,7 +3052,6 @@ Expected<VehicleAsset> BuildVehicleAsset(in VehicleCookEntry entry){
     asset.setVehicle(entry.vehicle);
     if(!entry.validated && !asset.validatePayload())
         return MakeUnexpected(Failure());
-    asset.markPayloadValidated();
     return asset;
 }
 

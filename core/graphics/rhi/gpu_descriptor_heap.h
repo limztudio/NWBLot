@@ -113,6 +113,24 @@ public:
     }
 };
 
+inline constexpr GpuDescriptorHeapAbi s_DefaultBindlessHeapAbi = {
+    .resourceSetIndex = 0u,
+    .samplerSetIndex = 1u,
+    .accelStructSetIndex = 2u,
+    .sampledImageBinding = 0u,
+    .storageImageBinding = 1u,
+    .sampledBufferBinding = 2u,
+    .storageBufferBinding = 3u,
+    .uniformBufferBinding = 4u,
+    .sampledImage2DArrayBinding = 5u,
+    .sampledImage3DBinding = 6u,
+    .sampledImage2DArrayUintBinding = 7u,
+    .sampledImageCubeBinding = 8u,
+    .samplerBinding = 0u,
+    .accelStructBinding = 0u,
+};
+static_assert(s_DefaultBindlessHeapAbi.valid(), "s_DefaultBindlessHeapAbi must be fully initialized");
+
 struct GpuDescriptorHeapDesc{
     u32 resourceCapacity = 0;
     u32 samplerCapacity = 0;

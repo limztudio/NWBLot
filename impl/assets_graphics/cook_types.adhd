@@ -9,7 +9,6 @@
 
 
 const StringView s_CsgClipImplicitDefineName = "NWB_CSG_ENABLED";
-const StringView s_EnabledImplicitDefineValue = "1";
 const usize s_CsgClipAddedDefineCount = 1u;
 const StringView s_DependencyRepoRootAlias = "repo";
 const StringView s_DependencyGeneratedCacheRootAlias = "generated_cache";
@@ -17,6 +16,7 @@ const usize s_MaxPreparedEntriesPerShaderEntry = 2u;
 const StringView s_ShaderVariantBytecodeExtension = ".spv";
 const u32 s_ShaderVariantCookKeyVersion = 2u;
 const Name s_GraphicsVolumeMetadataExtensionName = "assets_graphics/volume_metadata";
+const StringView s_MaterialInterfaceSourceLabel = "interface";
 const StringView s_MaterialBxdfSourceLabel = "bxdf";
 const StringView s_MaterialSurfaceSourceLabel = "surface";
 const StringView s_GraphicsComponentAssetField = "asset";
@@ -114,14 +114,6 @@ Expected<usize> TryComputeCsgClipDefineCapacity(in StringView entryName, in usiz
     return sourceCount + s_CsgClipAddedDefineCount;
 }
 
-b8 ValidateShaderMergedDefineCount(in StringView entryName, in usize count){
-    if(count > cast<usize>(u32.max)){
-        error("GraphicsCook: entry '{}' has too many merged defines for shader compilation", entryName);
-        return false;
-    }
-    return true;
-}
-
 Expected<usize> TryComputePreparedShaderEntryCapacity(in usize entryCount){
     if(entryCount > usize.max / s_MaxPreparedEntriesPerShaderEntry){
         error("GraphicsCook: prepared shader entry reserve count overflows");
@@ -158,7 +150,7 @@ b8 ValidateMaterialCookPixelShaderInterface(
 ){
     if(shaderMaterialInterface == s_NameNone){
         error(
-            "Material '{}' declares interface '{}' but pixel shader '{}' does not include a generated material bind"
+            "Material '{}' declares interface '{}' but pixel shader '{}' does not include a material interface"
             , materialVirtualPath
             , materialInterfaceText
             , pixelShaderName.resolvedText()
@@ -167,7 +159,7 @@ b8 ValidateMaterialCookPixelShaderInterface(
     }
     if(shaderMaterialInterface != parsedMaterialInterface){
         error(
-            "Material '{}' declares interface '{}' but pixel shader '{}' includes generated material bind interface '{}'"
+            "Material '{}' declares interface '{}' but pixel shader '{}' includes material interface '{}'"
             , materialVirtualPath
             , materialInterfaceText
             , pixelShaderName.resolvedText()
@@ -281,12 +273,8 @@ b8 TryAccumulateShaderDefineVariantCount(
 
 b8 ValidateShaderReservedImplicitDefines(
     in StringView entryName,
-    in StringView materialBindTypedBindingDefine,
-    in b8 hasMaterialBindTypedBindingDefine,
     in b8 hasCsgClipDefine
 ){
-    if(!ValidateShaderDoesNotUseImplicitDefine(entryName, materialBindTypedBindingDefine, hasMaterialBindTypedBindingDefine))
-        return false;
     return ValidateShaderDoesNotUseImplicitDefine(entryName, s_CsgClipImplicitDefineName, hasCsgClipDefine);
 }
 

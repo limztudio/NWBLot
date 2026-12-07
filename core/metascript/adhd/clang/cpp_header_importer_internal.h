@@ -42,9 +42,10 @@ struct CppDirectTypeMapEntry{
     MStringView adhdName;
 };
 
-struct CppContainerAliasEntry{
-    MStringView suffixText;
-    MStringView targetContainerName;
+struct CppCanonicalContainerMapEntry{
+    MStringView topNamespace;
+    MStringView canonicalDeclName;
+    MStringView adhdContainerName;
 };
 
 struct CppClangConfigGroupEntry{
@@ -71,8 +72,6 @@ public:
     inline static constexpr MStringView s_IncludeFlagPrefix = "-I";
     inline static constexpr MStringView s_SystemIncludeFlagPrefix = "-isystem";
     inline static constexpr MStringView s_VirtualTuFilename = "__nwb_adhd_cpp_import__.cpp";
-    inline static constexpr MStringView s_TrailingConstSuffix = " const";
-    inline static constexpr MStringView s_DefaultCapacityText = "1";
     inline static constexpr MStringView s_VariadicPackToken = "...";
     inline static constexpr MStringView s_TemplateParamFallback = "T";
     inline static constexpr MStringView s_ConflictTemplateParamFunc = "FnT";
@@ -108,14 +107,6 @@ public:
         { "Path",        "Path" },
     }};
 
-    inline static constexpr Array<MStringView, 5> s_StripPrefixes = {{
-        "const ",
-        "volatile ",
-        "class ",
-        "struct ",
-        "enum ",
-    }};
-
     inline static constexpr Array<MStringView, 3> s_InternalPrefixes = {{
         "__",
         "detail",
@@ -145,8 +136,53 @@ public:
         "delete",
     }};
 
-    inline static constexpr Array<CppContainerAliasEntry, 1> s_ContainerSuffixAliases = {{
-        { "Vector", "Vector" },
+    inline static constexpr Array<CppCanonicalContainerMapEntry, 46> s_CanonicalContainers = {{
+        { "std", "vector",                    "Vector" },
+        { "std", "array",                     "Array" },
+        { "std", "span",                      "Span" },
+        { "std", "optional",                  "Optional" },
+        { "std", "expected",                  "Expected" },
+        { "std", "atomic",                    "Atomic" },
+        { "std", "forward_list",              "ForwardList" },
+        { "std", "list",                      "List" },
+        { "std", "deque",                     "Deque" },
+        { "std", "set",                       "Set" },
+        { "std", "map",                       "Map" },
+        { "std", "queue",                     "Queue" },
+        { "std", "unique_ptr",                "UniquePtr" },
+        { "tsl", "robin_set",                 "HashSet" },
+        { "tsl", "robin_map",                 "HashMap" },
+        { "tbb", "concurrent_vector",         "ParallelVector" },
+        { "tbb", "concurrent_unordered_set",  "ParallelHashSet" },
+        { "tbb", "concurrent_unordered_map",  "ParallelHashMap" },
+        { "tbb", "concurrent_queue",          "ParallelQueue" },
+        { "",    "FixedVector",               "FixedVector" },
+        { "",    "PlanReservationBase",       "PlanReservation" },
+        { "",    "CompressedPair",            "CompressedPair" },
+        { "",    "FixedIndexMap",             "FixedIndexMap" },
+        { "",    "RefCountPtr",               "RefCountPtr" },
+        { "",    "UniquePtr",                 "UniquePtr" },
+        { "",    "NotNullUniquePtr",          "NotNullUniquePtr" },
+        { "",    "GpuSpan",                   "GpuSpan" },
+        { "",    "GpuDualSpan",               "GpuDualSpan" },
+        { "",    "GpuCpuTexture2D",           "GpuCpuTexture2D" },
+        { "",    "GpuCpuTexture3D",           "GpuCpuTexture3D" },
+        { "",    "GpuCpuTexture2DArray",      "GpuCpuTexture2DArray" },
+        { "",    "GpuCpuTextureCube",         "GpuCpuTextureCube" },
+        { "",    "GpuBuffer",                 "GpuBuffer" },
+        { "",    "GpuConstant",               "GpuConstant" },
+        { "",    "GpuTexture2D",              "GpuTexture2D" },
+        { "",    "GpuRWTexture2D",            "GpuRWTexture2D" },
+        { "",    "GpuTexture3D",              "GpuTexture3D" },
+        { "",    "GpuRWTexture3D",            "GpuRWTexture3D" },
+        { "",    "GpuTexture2DArray",         "GpuTexture2DArray" },
+        { "",    "GpuRWTexture2DArray",       "GpuRWTexture2DArray" },
+        { "",    "GpuTextureCube",            "GpuTextureCube" },
+        { "NWB", "Shared",                    "Shared" },
+        { "NWB", "AssetRef",                  "AssetRef" },
+        { "NWB", "TypedAsset",                "TypedAsset" },
+        { "NWB", "AssetCodec",                "AssetCodec" },
+        { "NWB", "ComponentPool",             "ComponentPool" },
     }};
 
     inline static constexpr Array<MStringView, 4> s_StringViewConstantTypes = {{
@@ -156,16 +192,12 @@ public:
         "StringView",
     }};
 
-    inline static constexpr Array<MStringView, 10> s_ClangDefaultArgs = {{
+    inline static constexpr Array<MStringView, 6> s_ClangDefaultArgs = {{
         "-x",
         "c++",
         "-std=c++2c",
         "-fno-rtti",
-        "-DNWB_GRAPHICS_BACKEND_VULKAN=1",
-        "-DNWB_GRAPHICS_BACKEND_METAL=0",
-        "-DNWB_COOK=1",
         "-DCINDEX_NO_EXPORTS",
-        "-Wno-everything",
         "-ferror-limit=0",
     }};
 
@@ -179,24 +211,6 @@ public:
     inline static constexpr Array<CppClangConfigGroupEntry, 2> s_ClangConfigGroups = {{
         { "-DFOUNDATION_OPTIMIZE", "FOUNDATION_DEBUG", "FOUNDATION_OPTIMIZE", "FOUNDATION_FINAL" },
         { "-DNWB_OPTIMIZE",        "NWB_DEBUG",        "NWB_OPTIMIZE",        "NWB_FINAL" },
-    }};
-
-    inline static constexpr Array<MStringView, 15> s_ThirdPartyIncludeSubdirs = {{
-        "3rd_parties/tsl",
-        "3rd_parties/oneTBB/include",
-        "3rd_parties/volk",
-        "3rd_parties/vulkan_headers",
-        "3rd_parties/VulkanMemoryAllocator/include",
-        "3rd_parties/aftermath/include",
-        "3rd_parties/libclang/include",
-        "3rd_parties/freetype/include",
-        "3rd_parties/harfbuzz/src",
-        "3rd_parties/ufbx",
-        "3rd_parties/googletest/include",
-        "3rd_parties/libmicrohttpd/include",
-        "3rd_parties/basis_universal/encoder",
-        "3rd_parties/basis_universal/transcoder",
-        "3rd_parties/CLI11",
     }};
 
 
@@ -247,10 +261,10 @@ public:
         return false;
     }
 
-    [[nodiscard]] static constexpr MStringView ResolveContainerSuffixAlias(const MStringView name)noexcept{
-        for(const CppContainerAliasEntry& alias : s_ContainerSuffixAliases){
-            if(name.size() > alias.suffixText.size() && name.ends_with(alias.suffixText))
-                return alias.targetContainerName;
+    [[nodiscard]] static constexpr MStringView FindCanonicalContainer(const MStringView topNamespace, const MStringView canonicalDeclName)noexcept{
+        for(const CppCanonicalContainerMapEntry& entry : s_CanonicalContainers){
+            if(entry.topNamespace == topNamespace && entry.canonicalDeclName == canonicalDeclName)
+                return entry.adhdContainerName;
         }
         return {};
     }
@@ -418,9 +432,12 @@ struct VoidPtrHash{
 
 class ImporterContext final{
 public:
-    ImporterContext(MetaArena& arena, TranslationUnit& unit)noexcept
+    ImporterContext(MetaArena& arena, MetaArena& errorArena, TranslationUnit& unit, MVector<ParseError>& errors, const SourceSpan importSpan)noexcept
         : m_arena(arena)
+        , m_errorArena(errorArena)
         , m_unit(unit)
+        , m_errors(errors)
+        , m_importSpan(importSpan)
         , m_includeRoots(arena)
         , m_headerByFile(arena)
         , m_headerCache(arena)
@@ -439,6 +456,7 @@ public:
 
 public:
     void run(CXTranslationUnit tu, Span<const MString> normalizedIncludeRoots);
+    [[nodiscard]] b8 hasErrors()const noexcept{ return m_hasErrors; }
 
 
 private:
@@ -483,9 +501,10 @@ private:
 
 
 private:
+    void reportImportError(MStringView message);
     [[nodiscard]] b8 formatDeclName(CXCursor declCursor, MStringView& outName, MStringView& outNamespace, MStringView& outCppExportName, b8& outIsDirectEnum, b8& outIsFlag);
     [[nodiscard]] MStringView resolveRequiredHeader(CXCursor cursor);
-    [[nodiscard]] TypeRef* mapGenericContainerType(CXType type, CXType canonical, MStringView rawSpelling, MStringView sugaredLeaf, ParamPassingMode::Enum refMode, u32 depth, b8& outWasGenericContainer);
+    [[nodiscard]] TypeRef* mapGenericContainerType(CXType type, CXType canonical, ParamPassingMode::Enum refMode, u32 depth, b8& outWasGenericContainer);
     [[nodiscard]] TypeRef* mapTypeUncached(CXType type, b8 isParamContext, u32 depth);
     [[nodiscard]] TypeRef* mapType(CXType type, b8 isParamContext, u32 depth = 0u);
     [[nodiscard]] b8 evaluateIntegralConstant(CXCursor cursor, MStringView& outText);
@@ -505,7 +524,12 @@ private:
 
 private:
     MetaArena& m_arena;
+    MetaArena& m_errorArena;
     TranslationUnit& m_unit;
+    MVector<ParseError>& m_errors;
+    SourceSpan m_importSpan;
+    b8 m_hasErrors = false;
+    u32 m_templateDeclDepth = 0u;
     MVector<MString> m_includeRoots;
     HashMap<const void*, MStringView, MetaArena, VoidPtrHash> m_headerByFile;
     MStringMap<MStringView> m_headerCache;

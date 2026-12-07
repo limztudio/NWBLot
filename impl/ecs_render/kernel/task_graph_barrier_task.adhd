@@ -11,6 +11,16 @@ class BarrierOnlyGraphTask{
     }
 }
 
+class EndRenderPassGraphTask{
+    public GpuTaskCommandRequirements commandRequirements()const{
+        return GpuTaskCommandRequirements();
+    }
+    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
+        commandList.endRenderPass();
+        return true;
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

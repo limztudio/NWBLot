@@ -304,8 +304,8 @@ def run_pipeline_tests(args: argparse.Namespace, root: pathlib.Path) -> None:
         list_path = root / f"input-{index}.txt"
         list_path.write_text(str(asset) + LIT_N, encoding=LIT_UTF_8)
         cache_hit_output = run_command([str(args.asset_builder), *build_options, LIT_INPUT_LIST, str(list_path), LIT_OUTPUT, str(directory)], root,)
-        if "[INFO]:" not in cache_hit_output or "is already cached" not in cache_hit_output:
-            raise AssertionError(f"builder did not notify cached asset via info(...):\n{cache_hit_output[-4000:]}")
+        if "[ESSENTIAL INFO]:" not in cache_hit_output or "AssetBuilder: built 1 assets (1 cached)" not in cache_hit_output:
+            raise AssertionError(f"builder did not report cached asset summary via [essential] info(...):\n{cache_hit_output[-4000:]}")
         payloads = read_artifacts(directory)
         if sampler_filters(payloads) != [1 - index]:
             raise AssertionError("explicit builder input selection included unselected assets or changed their data")

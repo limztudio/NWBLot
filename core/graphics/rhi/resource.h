@@ -141,7 +141,6 @@ namespace ResourceStates{
         RenderTarget = 1 << 7,
         DepthWrite = 1 << 8,
         DepthRead = 1 << 9,
-        StreamOut = 1 << 10,
         CopyDest = 1 << 11,
         CopySource = 1 << 12,
         ResolveDest = 1 << 13,
@@ -151,7 +150,6 @@ namespace ResourceStates{
         AccelStructWrite = 1 << 17,
         AccelStructBuildInput = 1 << 18,
         AccelStructBuildBlas = 1 << 19,
-        ShadingRateSurface = 1 << 20,
         OpacityMicromapWrite = 1 << 21,
         OpacityMicromapBuildInput = 1 << 22,
         ConvertCoopVecMatrixInput = 1 << 23,
@@ -186,7 +184,6 @@ struct TextureDesc{
     b8 isRenderTarget = false;
     b8 isUAV = false;
     b8 isTypeless = false;
-    b8 isShadingRateSurface = false;
 
     b8 isVirtual = false;
 
@@ -375,7 +372,6 @@ struct BufferDesc{
     Name debugName;
     u64 byteSize = 0;
     u32 structStride = 0;
-    u32 maxVersions = 0;
     ResourceStates::Mask initialState = ResourceStates::Common;
     Format::Enum format = Format::UNKNOWN;
     ResourceQueueSharing::Mask queueSharing = ResourceQueueSharing::Exclusive;
@@ -390,8 +386,6 @@ struct BufferDesc{
     b8 isAccelStructBuildInput = false;
     b8 isAccelStructStorage = false;
     b8 isShaderBindingTable = false;
-
-    b8 isVolatile = false;
 
     b8 isVirtual = false;
 

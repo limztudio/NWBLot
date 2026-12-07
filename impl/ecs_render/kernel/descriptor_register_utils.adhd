@@ -12,6 +12,13 @@ b8 IsDescriptorClass(in GpuDescriptorHandle handle, in GpuDescriptorClass descri
     return handle.valid() && handle.descriptorClass() == descriptorClass;
 }
 
+b8 AssignDescriptorHandle<HandleT>(in Expected<HandleT> registered, mut HandleT outHandle){
+    if(!registered.has_value())
+        return false;
+    outHandle = registered.value();
+    return true;
+}
+
 void RetireDescriptor(mut GpuDescriptorHeap heap, mut GpuDescriptorHandle inOutHandle){
     if(inOutHandle.valid() && heap.isInitialized())
         heap.free(inOutHandle);
@@ -38,13 +45,6 @@ Expected<GpuDescriptorHandle> RegisterStructuredBuffer(mut GpuDescriptorHeap hea
 
 Expected<GpuDescriptorHandle> RegisterConstantBuffer(mut GpuDescriptorHeap heap, mut Buffer buffer){
     return AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::UniformBuffer, DescriptorWriteItemConstantBuffer(0u, buffer));
-}
-
-Expected<GpuDescriptorHandle> RegisterConstantBuffer(mut GpuDescriptorHeap heap, in BufferHandle buffer){
-    if(!buffer.valid())
-        return MakeUnexpected(Failure());
-    BufferHandle localBuffer = buffer;
-    return AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::UniformBuffer, DescriptorWriteItemConstantBuffer(0u, localBuffer.deref()));
 }
 
 DescriptorWriteItem MakeHeapBufferDescriptorWriteItem(mut Buffer buffer, in GpuDescriptorClass descriptorClass, in b8 writable){

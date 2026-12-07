@@ -339,15 +339,15 @@ void SymbolTable::collectFreeFunctionOverloads(const MStringView name, MVector<M
     }
 }
 
-const MethodDecl* SymbolTable::findUniqueFreeFunction(const MStringView name, b8& outAmbiguous)const noexcept{
+MethodDecl* SymbolTable::findUniqueFreeFunction(const MStringView name, b8& outAmbiguous)const noexcept{
     outAmbiguous = false;
     const auto it = m_freeFunctionHead.find(name);
     if(it == m_freeFunctionHead.end())
         return nullptr;
-    const MethodDecl* function = nullptr;
+    MethodDecl* function = nullptr;
     const TypeComparator comparator(*this);
     for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_freeFunctionNext[idx]){
-        const MethodDecl* const candidate = m_freeFunctions[idx];
+        MethodDecl* const candidate = m_freeFunctions[idx];
         if(
             !candidate->templateParams.empty()
             || (function && (
@@ -493,7 +493,7 @@ b8 SymbolTable::hasMultipleInterfaceMethods(const TypeRef& ifaceType, const MStr
     return count >= 2u;
 }
 
-const MethodDecl* SymbolTable::findClassMethod(
+MethodDecl* SymbolTable::findClassMethod(
     const ClassDecl& classDecl,
     const MStringView name,
     const usize* preferredArgCount,
@@ -507,10 +507,10 @@ const MethodDecl* SymbolTable::findClassMethod(
         if(m_indexedClasses.find(owner) != m_indexedClasses.end()){
             const auto it = m_classMethodHead.find(ClassMethodKey{ owner, name });
             if(it != m_classMethodHead.end()){
-                const MethodDecl* bestMatch = nullptr;
+                MethodDecl* bestMatch = nullptr;
                 i32 bestScore = -1;
                 for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_classMethodNext[idx]){
-                    const MethodDecl* m = m_classMethods[idx];
+                    MethodDecl* m = m_classMethods[idx];
                     if(m->isOperator || (staticOnly && !m->isStatic))
                         continue;
                     const i32 score = CallableOverloadSelector::ScoreClassCallableCandidate(*this, *m, preferredArgCount, preferConst, requirePublic, argTypeNames, argIsMut);
@@ -529,7 +529,7 @@ const MethodDecl* SymbolTable::findClassMethod(
             }
             continue;
         }
-        if(const MethodDecl* method = CallableOverloadSelector::FindScoredClassCallable(*this, *owner, name, false, preferredArgCount, preferConst, requirePublic, argTypeNames, argIsMut, staticOnly))
+        if(MethodDecl* method = CallableOverloadSelector::FindScoredClassCallable(*this, *owner, name, false, preferredArgCount, preferConst, requirePublic, argTypeNames, argIsMut, staticOnly))
             return method;
         for(const MethodDecl* local : owner->methods){
             if(local->name == name)
@@ -539,7 +539,7 @@ const MethodDecl* SymbolTable::findClassMethod(
     return nullptr;
 }
 
-const MethodDecl* SymbolTable::findClassOperator(
+MethodDecl* SymbolTable::findClassOperator(
     const ClassDecl& classDecl,
     const MStringView opName,
     const usize* preferredArgCount,
@@ -552,10 +552,10 @@ const MethodDecl* SymbolTable::findClassOperator(
         const auto it = m_classMethodHead.find(ClassMethodKey{ &classDecl, opName });
         if(it == m_classMethodHead.end())
             return nullptr;
-        const MethodDecl* bestMatch = nullptr;
+        MethodDecl* bestMatch = nullptr;
         i32 bestScore = -1;
         for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_classMethodNext[idx]){
-            const MethodDecl* m = m_classMethods[idx];
+            MethodDecl* m = m_classMethods[idx];
             if(!m->isOperator)
                 continue;
             const i32 score = CallableOverloadSelector::ScoreClassCallableCandidate(*this, *m, preferredArgCount, preferConst, requirePublic, argTypeNames, argIsMut);
@@ -569,7 +569,7 @@ const MethodDecl* SymbolTable::findClassOperator(
     return CallableOverloadSelector::FindScoredClassCallable(*this, classDecl, opName, true, preferredArgCount, preferConst, requirePublic, argTypeNames, argIsMut);
 }
 
-const MethodDecl* SymbolTable::findClassConstructor(const ClassDecl& classDecl, const usize argCount, const b8 requirePublic, const Span<const MStringView> argTypeNames, const Span<const u8> argIsMut)const noexcept{
+MethodDecl* SymbolTable::findClassConstructor(const ClassDecl& classDecl, const usize argCount, const b8 requirePublic, const Span<const MStringView> argTypeNames, const Span<const u8> argIsMut)const noexcept{
     return CallableOverloadSelector::FindClassConstructor(*this, classDecl, argCount, requirePublic, argTypeNames, argIsMut);
 }
 
@@ -637,13 +637,13 @@ void SymbolTable::collectAllInterfaceMethods(const TypeRef& ifaceType, const u32
     }
 }
 
-TypeRef* SymbolTable::substituteTypeParams(const TypeRef& origType, const Span<const TemplateParamDecl> templateParams, const Span<const TypeArg> templateArgs)const{
-    return TypeSubstitution::SubstituteAliasType(origType, templateParams, templateArgs, m_arena, m_unit.substitutedConstantTexts);
+const TypeRef* SymbolTable::substituteTypeParams(const TypeRef& origType, const Span<const TemplateParamDecl> templateParams, const Span<const TypeArg> templateArgs)const{
+    return TypeSubstitution::SubstituteAliasType(origType, templateParams, templateArgs, m_arena);
 }
 
-TypeRef* SymbolTable::substituteTypeParams(const TypeRef* origType, const Span<const TemplateParamDecl> templateParams, const TypeRef* instanceTypeRef)const{
+const TypeRef* SymbolTable::substituteTypeParams(const TypeRef* origType, const Span<const TemplateParamDecl> templateParams, const TypeRef* instanceTypeRef)const{
     if(!origType || !instanceTypeRef || templateParams.empty() || instanceTypeRef->templateArgs.empty())
-        return const_cast<TypeRef*>(origType);
+        return origType;
     return substituteTypeParams(*origType, templateParams, instanceTypeRef->templateArgs);
 }
 
@@ -747,6 +747,20 @@ b8 SymbolTable::isBorrowViewType(const MStringView name)const noexcept{
     if(hasTypeSymbol(baseName))
         return false;
     return IsBorrowViewType(baseName);
+}
+
+b8 SymbolTable::isMutableGenericBorrowView(const TypeRef* const type)const noexcept{
+    if(!type)
+        return false;
+    const ParamPassingMode::Enum refMode = resolveRefMode(type);
+    if(refMode != ParamPassingMode::Mut && refMode != ParamPassingMode::Out)
+        return false;
+    const TypeRef* const unwrapped = unwrapTypeAlias(type);
+    const TypeRef& target = unwrapped ? *unwrapped : *type;
+    if(hasTypeSymbol(target.name) || target.templateArgs.size() != 1u || !target.templateArgs[0].type)
+        return false;
+    const BuiltinGenericTypeInfo* const genericInfo = FindBuiltinGenericType(target.name);
+    return genericInfo != nullptr && genericInfo->isBorrowView;
 }
 
 b8 SymbolTable::isNonThreadSafeContainer(const MStringView name)const noexcept{

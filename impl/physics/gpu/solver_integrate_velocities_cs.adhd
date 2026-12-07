@@ -2,33 +2,28 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "solver_body_helpers.adhd"
+#include "gpu_kernel_helpers.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/solver_integrate_velocities_cs"), shader_opt("maximal")]
-class SolverIntegrateVelocitiesPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuPhysicsPushConstants push){
-        const u32 localIdx = dispatchThreadID.x;
-        if(localIdx >= push.itemCount)
-            return;
-
-        const u32 idx = push.itemOffset + localIdx;
-        const VectorSingle gravitySpec = push.gravitySpeculative;
-        NwbPhysicsIntegrateBodyVelocity(
-            push.slots0.x,
-            push.slots0.y,
-            idx,
-            push.deltaTime,
-            push.maxLinearVelocity,
-            VectorSingle(gravitySpec.xyz, 0.0f)
-        );
-    }
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/solver_integrate_velocities_cs"), shader_opt("maximal")]
+void SolverIntegrateVelocitiesKernel(
+    in GpuSpan<GpuPhysicsBodySim> bodySims,
+    mut GpuSpan<GpuPhysicsBodyState> bodyStates,
+    in f32 deltaTime,
+    in f32 maxLinearVelocity,
+    in f32 gravityX,
+    in f32 gravityY,
+    in f32 gravityZ
+){
+    const u32 idx = GpuIndex();
+    const GpuPhysicsBodySim sim = bodySims[idx];
+    GpuPhysicsBodyState state = bodyStates[idx];
+    if(NwbPhysicsIntegrateBodyVelocityState(sim, deltaTime, maxLinearVelocity, VectorSingle(gravityX, gravityY, gravityZ, 0.0f), state))
+        bodyStates[idx] = state;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

@@ -169,7 +169,7 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     }
     public void invalidateResources()override;
 
-    public Expected<RuntimeMeshDesc> resolveRuntimeMesh(in EntityID entity)override;
+    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity)override;
     public b8 hasRuntimeMeshBinding(in EntityID entity)const override{
         return this.m_world.hasComponent<SkinnedMeshBindingComponent>(entity);
     }

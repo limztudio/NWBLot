@@ -15,6 +15,7 @@ class DepthWarpProbeProject : IProjectEntryCallbacks{
     public DepthWarpProbeProject(mut ProjectRuntimeContext context){
         this.m_sceneSubsystems = ActiveSceneSubsystems();
         this.m_context = context;
+        this.m_pipelineCache = GpuKernelPipelineCache(context.graphics);
         this.m_unfocusedPass = DepthWarpUnfocusedPass(context.graphics);
     }
 
@@ -23,15 +24,14 @@ class DepthWarpProbeProject : IProjectEntryCallbacks{
             this.m_context,
             this.m_sceneSubsystems,
             this.m_cases,
-            this.m_shader,
-            this.m_pushLayout,
-            this.m_pipeline,
+            this.m_pipelineCache,
             this.m_coverage,
             this.m_warp,
             this.m_control,
             this.m_slots,
             this.m_readback,
             this.m_descriptors,
+            this.m_slotsConst,
             this.m_unfocusedPass,
             this.m_unfocusedPassRegistered
         );
@@ -49,8 +49,8 @@ class DepthWarpProbeProject : IProjectEntryCallbacks{
             this.m_control,
             this.m_slots,
             this.m_readback,
-            this.m_pipeline,
-            this.m_descriptors,
+            this.m_pipelineCache,
+            this.m_slotsConst,
             this.m_completed
         );
     }
@@ -63,7 +63,9 @@ class DepthWarpProbeProject : IProjectEntryCallbacks{
         if(!this.m_context.graphics.waitForIdle())
             error("AvboitDepthWarpProbe: shutdown completion wait failed");
         this.m_readback.release();
-        FreeDepthWarpProbeDescriptors(this.m_context, this.m_descriptors);
+        mut GpuDescriptorHeap heap = this.m_context.graphics.getDevice().getDescriptorHeap();
+        this.m_descriptors.releaseAll(heap);
+        this.m_pipelineCache.reset();
         u32 completedVal = 0u;
         if(this.m_completed)
             completedVal = 1u;
@@ -71,15 +73,14 @@ class DepthWarpProbeProject : IProjectEntryCallbacks{
     }
 
     private ActiveSceneSubsystems m_sceneSubsystems;
-    private Array<GpuDescriptorHandle, 4u> m_descriptors = Array<GpuDescriptorHandle, 4u>();
+    private GpuDescriptorTracker m_descriptors;
     private Vector<AvboitDepthWarpCase> m_cases;
-    private ShaderHandle m_shader = ShaderHandle();
-    private BindingLayoutHandle m_pushLayout = BindingLayoutHandle();
-    private ComputePipelineHandle m_pipeline = ComputePipelineHandle();
+    private GpuKernelPipelineCache m_pipelineCache;
     private BufferHandle m_coverage = BufferHandle();
     private BufferHandle m_warp = BufferHandle();
     private BufferHandle m_control = BufferHandle();
     private BufferHandle m_slots = BufferHandle();
+    private GpuConstant<DeferredBindlessResourceSlots> m_slotsConst;
     private GpuReadbackHandle<u32> m_readback;
     private mut ProjectRuntimeContext m_context;
     private DepthWarpUnfocusedPass m_unfocusedPass;

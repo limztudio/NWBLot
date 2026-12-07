@@ -15,6 +15,28 @@ const TextureSubresourceSet s_CausticAccumulatorSubresources = TextureSubresourc
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class CausticResolveActivityIdentity{
+    public Array<usize, s_CausticResolveActivityBufferCount> bufferIdentities;
+    public Array<GpuDescriptorHandle, s_CausticResolveActivityBufferCount> descriptors;
+    public u32 halfWidth = 0u;
+    public u32 halfHeight = 0u;
+
+    public CausticResolveActivityIdentity(){
+        for(u32 index = 0u; index < s_CausticResolveActivityBufferCount; ++index)
+            this.bufferIdentities[index] = 0u;
+    }
+
+    public b8 matches(in CausticResolveActivitySnapshot other)const{
+        if(this.halfWidth != other.halfWidth || this.halfHeight != other.halfHeight)
+            return false;
+        for(u32 index = 0u; index < s_CausticResolveActivityBufferCount; ++index){
+            if(this.bufferIdentities[index] != other.buffers[index].identity() || this.descriptors[index] != other.descriptors[index])
+                return false;
+        }
+        return true;
+    }
+}
+
 class CausticResolveActivitySnapshot{
     public Array<BufferHandle, s_CausticResolveActivityBufferCount> buffers;
     public Array<GpuDescriptorHandle, s_CausticResolveActivityBufferCount> descriptors;
@@ -33,14 +55,15 @@ class CausticResolveActivitySnapshot{
         return true;
     }
 
-    public b8 matches(in CausticResolveActivitySnapshot other)const{
-        if(this.halfWidth != other.halfWidth || this.halfHeight != other.halfHeight)
-            return false;
+    public CausticResolveActivityIdentity identity()const{
+        CausticResolveActivityIdentity result;
+        result.halfWidth = this.halfWidth;
+        result.halfHeight = this.halfHeight;
         for(u32 index = 0u; index < s_CausticResolveActivityBufferCount; ++index){
-            if(this.buffers[index] != other.buffers[index] || this.descriptors[index] != other.descriptors[index])
-                return false;
+            result.bufferIdentities[index] = this.buffers[index].identity();
+            result.descriptors[index] = this.descriptors[index];
         }
-        return true;
+        return result;
     }
 }
 

@@ -74,7 +74,16 @@ NWB_ADHD_BEGIN
     }
     if(!srcExpr.resolvedUnalignedType.empty()){
         const BuiltinUnalignedVectorInfo* unalignedInfo = FindBuiltinUnalignedVectorType(srcExpr.resolvedUnalignedType);
-        if(!unalignedInfo || unalignedInfo->isHalfFloat || BuiltinTypeSemantics::IsIntegerScalarType(unalignedInfo->laneScalarType))
+        if(!unalignedInfo)
+            return false;
+        if(unalignedInfo->isHalfFloat){
+            if(targetIsDouble)
+                return false;
+            outStorageLoadFn = CodegenSymbols::s_SimdLoadHalf;
+            outEffectiveZeroedAboveLane = unalignedInfo->lanes;
+            return true;
+        }
+        if(BuiltinTypeSemantics::IsIntegerScalarType(unalignedInfo->laneScalarType))
             return false;
         const b8 srcIsDouble = (unalignedInfo->laneScalarType == BuiltinTypeSemantics::Float64ScalarTypeName());
         if(srcIsDouble != targetIsDouble)

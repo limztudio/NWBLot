@@ -1,0 +1,104 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_reproject_merge_binding_slots.adhd"
+#include "shadow_resolve_binding_slots.adhd"
+#include "sw_binding_slots.adhd"
+#include "shadow_heap_resources.adhd"
+#include "impl/ecs_render/scene/binding_slots.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "shadow_reproject_merge.adhd"
+#include "push_constants_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/shadow_reproject_merge_combined_cs")]
+class ShadowReprojectMergeCombinedPipeline{
+    [numthreads(s_ShaderShadowReprojectMergeGroupSize, s_ShaderShadowReprojectMergeGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuTexture2D<f32x4> geometryCurr,
+        in GpuTexture2D<f32x4> geometryPrev,
+        in GpuTexture2D<f32x4> worldPosition,
+        in GpuTexture2DArray<f32x4> opaqueSoftTrace,
+        in GpuTexture2DArray<f32x4> opaqueHistoryIn,
+        in GpuTexture2DArray<f32x4> opaqueMomentsIn,
+        mut GpuRWTexture2DArray<f32x4> opaqueHistoryOut,
+        mut GpuRWTexture2DArray<f32x4> opaqueMomentsOut,
+        in GpuTexture2DArray<f32x4> transparentSoftTrace,
+        in GpuTexture2DArray<f32x4> transparentHistoryIn,
+        in GpuTexture2DArray<f32x4> transparentMomentsIn,
+        mut GpuRWTexture2DArray<f32x4> transparentHistoryOut,
+        mut GpuRWTexture2DArray<f32x4> transparentMomentsOut,
+        in NwbShadowCombinedTemporalParams params
+    ){
+        const u32x2u h = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        const u32x2u halfDims = geometryCurr.getDimensions();
+        const u32 halfWidth = halfDims.x;
+        const u32 halfHeight = halfDims.y;
+        if(h.x >= halfWidth || h.y >= halfHeight)
+            return;
+
+        const i32 hw = cast<i32>(halfWidth);
+        const i32 hh = cast<i32>(halfHeight);
+        const i32x2u texel = i32x2u(cast<i32>(h.x), cast<i32>(h.y));
+
+        const u32 slotEnd = Min(params.lightSlotCount, s_ShaderSceneShadowSlotCount);
+
+        const u32x2u fullDims = worldPosition.getDimensions();
+        const u32 fullWidth = fullDims.x;
+        const u32 fullHeight = fullDims.y;
+        b8 valid = false;
+        NwbShadowMergeReprojection reprojection;
+        b8 historyAccepted = false;
+        u32 validTapMask = 0u;
+        NwbShadowMergePreparePixel(
+            h, hw, hh, halfWidth, halfHeight,
+            fullWidth, fullHeight, params.receiverFactor,
+            MatrixSingle(params.prevWorldToClip), params.historyValid,
+            geometryCurr, geometryPrev, worldPosition,
+            valid, reprojection, historyAccepted, validTapMask
+        );
+
+        for(u32 slot = 0u; slot < slotEnd; ++slot){
+            [unroll] for(u32 channel = 0u; channel < 2u; ++channel){
+                GpuTexture2DArray<f32x4> softTrace = transparentSoftTrace;
+                GpuTexture2DArray<f32x4> historyIn = transparentHistoryIn;
+                GpuTexture2DArray<f32x4> momentsIn = transparentMomentsIn;
+                if(channel == 0u){
+                    softTrace = opaqueSoftTrace;
+                    historyIn = opaqueHistoryIn;
+                    momentsIn = opaqueMomentsIn;
+                }
+                const NwbShadowMergeResult result = NwbShadowMergeChannel(
+                    texel,
+                    reprojection.texel,
+                    hw,
+                    hh,
+                    slot,
+                    valid,
+                    historyAccepted,
+                    softTrace,
+                    historyIn,
+                    momentsIn,
+                    validTapMask
+                );
+                if(channel == 0u){
+                    opaqueHistoryOut.store(u32x3u(h.x, h.y, slot), result.history);
+                    opaqueMomentsOut.store(u32x3u(h.x, h.y, slot), result.moments);
+                }
+                else{
+                    transparentHistoryOut.store(u32x3u(h.x, h.y, slot), result.history);
+                    transparentMomentsOut.store(u32x3u(h.x, h.y, slot), result.moments);
+                }
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

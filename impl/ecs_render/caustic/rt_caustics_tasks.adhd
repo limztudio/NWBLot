@@ -191,46 +191,6 @@ class CausticGeometryDownsampleGraphTask{
     }
 }
 
-class CausticResolvePhaseGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut DeferredFrameTargets m_targets;
-    private in b8 m_causticProducerDispatched;
-    private CausticResolveActivitySnapshot m_activity;
-    private CausticResolveStage m_phase;
-    private u32 m_passIndex;
-
-    public CausticResolvePhaseGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut DeferredFrameTargets targets,
-        in borrow b8 causticProducerDispatched,
-        in CausticResolveActivitySnapshot activity,
-        in CausticResolveStage phase,
-        in u32 passIndex
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_targets = targets;
-        this.m_causticProducerDispatched = causticProducerDispatched;
-        this.m_activity = activity;
-        this.m_phase = phase;
-        this.m_passIndex = passIndex;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_activity.matches(this.m_raytracingSystem.causticResolveActivitySnapshot(this.m_targets)))
-            return false;
-        if(this.m_causticProducerDispatched){
-            if(this.m_phase == CausticResolveStage::PrepareDownsample)
-                this.m_raytracingSystem.dispatchCausticResolvePrepare(commandList, this.m_targets);
-            else if(this.m_phase == CausticResolveStage::Wavelet)
-                this.m_raytracingSystem.dispatchCausticResolveWaveletPass(commandList, this.m_targets, this.m_passIndex);
-            else
-                this.m_raytracingSystem.dispatchCausticResolveUpsample(commandList, this.m_targets);
-        }
-        return true;
-    }
-}
-
 class CausticResolveGraphTask{
     private mut GpuTimingSubmissionTicket m_timingTicket;
     private in b8 m_causticProducerDispatched;
@@ -497,18 +457,6 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveTask(
     mut Optional<GpuTimingMeasure> causticResolveTiming
 ){
     return graph.addPayloadTask(desc, CausticResolveGraphTask(timingTicket, causticProducerDispatched, causticResolveTiming));
-}
-
-Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolvePrepareTask(in GpuTaskDesc desc, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets){
-    return graph.addPayloadTask(desc, CausticResolvePhaseGraphTask(this, targets, causticProducerDispatched, this.causticResolveActivitySnapshot(targets), CausticResolveStage::PrepareDownsample, 0u));
-}
-
-Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveWaveletTask(in GpuTaskDesc desc, in u32 passIndex, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets){
-    return graph.addPayloadTask(desc, CausticResolvePhaseGraphTask(this, targets, causticProducerDispatched, this.causticResolveActivitySnapshot(targets), CausticResolveStage::Wavelet, passIndex));
-}
-
-Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveUpsampleTask(in GpuTaskDesc desc, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets){
-    return graph.addPayloadTask(desc, CausticResolvePhaseGraphTask(this, targets, causticProducerDispatched, this.causticResolveActivitySnapshot(targets), CausticResolveStage::Upsample, 0u));
 }
 
 

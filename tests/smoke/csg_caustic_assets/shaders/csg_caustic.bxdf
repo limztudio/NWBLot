@@ -8,8 +8,8 @@ const f16 s_SmokeCsgCausticExposureScale = 0.1h;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
-    return NwbDeferredBxdfCausticIrradiance(pixel) * s_SmokeCsgCausticExposureScale;
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
+    return NwbDeferredBxdfCausticIrradiance(resources, pixel) * s_SmokeCsgCausticExposureScale;
 }
 
 

@@ -206,8 +206,6 @@ VkAccessFlags2 GetVkAccessFlags(ResourceStates::Mask states)noexcept{
         flags |= VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     if(states & ResourceStates::DepthRead)
         flags |= VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT;
-    if(states & ResourceStates::StreamOut)
-        flags |= VK_ACCESS_2_TRANSFORM_FEEDBACK_WRITE_BIT_EXT;
     if(states & ResourceStates::CopyDest)
         flags |= VK_ACCESS_2_TRANSFER_WRITE_BIT;
     if(states & ResourceStates::CopySource)
@@ -224,8 +222,6 @@ VkAccessFlags2 GetVkAccessFlags(ResourceStates::Mask states)noexcept{
         flags |= VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
     if(states & ResourceStates::AccelStructBuildInput)
         flags |= VK_ACCESS_2_SHADER_READ_BIT;
-    if(states & ResourceStates::ShadingRateSurface)
-        flags |= VK_ACCESS_2_FRAGMENT_SHADING_RATE_ATTACHMENT_READ_BIT_KHR;
     if(states & ResourceStates::OpacityMicromapWrite)
         flags |= VK_ACCESS_2_MICROMAP_WRITE_BIT_EXT;
     if(states & ResourceStates::OpacityMicromapBuildInput)
@@ -260,8 +256,6 @@ VkPipelineStageFlags2 GetVkPipelineStageFlags(ResourceStates::Mask states, b8 ra
         flags |= VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
     if(states & (ResourceStates::DepthWrite | ResourceStates::DepthRead))
         flags |= VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
-    if(states & ResourceStates::StreamOut)
-        flags |= VK_PIPELINE_STAGE_2_TRANSFORM_FEEDBACK_BIT_EXT;
     if(states & (ResourceStates::CopyDest | ResourceStates::CopySource | ResourceStates::ResolveDest | ResourceStates::ResolveSource))
         flags |= VK_PIPELINE_STAGE_2_TRANSFER_BIT;
     if(states & ResourceStates::AccelStructRead){
@@ -273,8 +267,6 @@ VkPipelineStageFlags2 GetVkPipelineStageFlags(ResourceStates::Mask states, b8 ra
         flags |= VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
     if(states & ResourceStates::AccelStructBuildInput)
         flags |= VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
-    if(states & ResourceStates::ShadingRateSurface)
-        flags |= VK_PIPELINE_STAGE_2_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR;
     if(states & (ResourceStates::OpacityMicromapWrite | ResourceStates::OpacityMicromapBuildInput))
         flags |= VK_PIPELINE_STAGE_2_MICROMAP_BUILD_BIT_EXT;
     if(states & (ResourceStates::ConvertCoopVecMatrixInput | ResourceStates::ConvertCoopVecMatrixOutput))
@@ -307,8 +299,6 @@ VkImageLayout GetVkImageLayout(ResourceStates::Mask states)noexcept{
         return VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
     if(states & ResourceStates::Present)
         return VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-    if(states & ResourceStates::ShadingRateSurface)
-        return VK_IMAGE_LAYOUT_FRAGMENT_SHADING_RATE_ATTACHMENT_OPTIMAL_KHR;
 
     return VK_IMAGE_LAYOUT_GENERAL;
 }

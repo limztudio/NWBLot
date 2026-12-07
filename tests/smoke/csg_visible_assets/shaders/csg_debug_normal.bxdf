@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
     const VectorHalf encoded = VectorHalf(cast<f16>(surface.normal.x), cast<f16>(surface.normal.y), cast<f16>(surface.normal.z), 0.0h) * 0.5h + VectorHalf(0.5h);
     return VectorHalf(encoded.xyz, 0.0h);
 }

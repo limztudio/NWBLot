@@ -174,7 +174,6 @@ public:
     [[nodiscard]] b8 valid()const noexcept{ return queue.valid(); }
 };
 
-typedef GraphicsBackend::Handle<EventQuery> EventQueryHandle;
 typedef GraphicsBackend::Handle<TimerQuery> TimerQueryHandle;
 
 struct TimerQueryRecordingEndpoints{
@@ -414,7 +413,6 @@ struct GraphicsState{
     GraphicsPipeline* pipeline = nullptr;
     Framebuffer* framebuffer = nullptr;
     ViewportState viewport;
-    VariableRateShadingState shadingRateState;
     u8 dynamicStencilRefValue = 0;
     Color blendConstantColor{};
     FixedVector<VertexBufferBinding, s_MaxVertexAttributes> vertexBuffers;

@@ -29,6 +29,7 @@ class SoftBodyDistanceConstraint{
     public f32 plasticYield = 0.0f;
     public f32 plasticCreep = 0.0f;
     public f32 plasticMaxStrain = 0.5f;
+    [transient]
     public f32 initialRestLength = 0.0f;
 }
 
@@ -42,6 +43,7 @@ class SoftBodyBendingConstraint{
     public f32 plasticYield = 0.0f;
     public f32 plasticCreep = 0.0f;
     public f32 plasticMaxStrain = 0.5f;
+    [transient]
     public f32 initialRestLength = 0.0f;
 }
 
@@ -49,6 +51,7 @@ class SoftBodyRodElement{
     public u32 p0 = 0u;
     public u32 p1 = 0u;
     public f32x4 orientation(0.0f, 0.0f, 0.0f, 1.0f);
+    [transient]
     public f32x4 prevOrientation(0.0f, 0.0f, 0.0f, 1.0f);
     public f32x4 angularVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     public f32 invInertia = 1.0f;
@@ -84,11 +87,20 @@ class SoftBodyVolumeConstraint{
     public f32 plasticMaxStrain = 0.5f;
     [transient]
     public f32 devLambda = 0.0f;
+    [transient]
     public f32x4 restCol0(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
     public f32x4 restCol1(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
     public f32x4 restCol2(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
     public f32x4 restEdgeLen0123(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
     public f32x4 restEdgeLen45(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
+    public b8 hasRestFrame = false;
+    [transient]
+    public b8 hasRestEdgeLengths = false;
 }
 
 class SoftBodyTriangle{
@@ -125,7 +137,9 @@ class SoftBodyDihedralBendingConstraint{
     public f32 plasticYield = 0.0f;
     public f32 plasticCreep = 0.0f;
     public f32 plasticMaxStrain = 0.5f;
+    [transient]
     public f32 initialRestAngle = 0.0f;
+    [transient]
     public b8 hasInitialRestAngle = false;
 }
 
@@ -155,6 +169,7 @@ class SoftBodyAnisotropicClothConstraint{
     public f32 plasticYield = 0.0f;
     public f32 plasticCreep = 0.0f;
     public f32 plasticMaxStrain = 0.5f;
+    [transient]
     public f32 initialRestArea = 0.0f;
 }
 
@@ -322,7 +337,7 @@ class SoftBodyCandShapeCache{
 }
 
 void StepSoftBodyParticlesPredictRange(
-    mut Vector<SoftBodyParticle> particles,
+    mut Span<SoftBodyParticle> particles,
     in usize startIdx,
     in usize endIdx,
     in VectorSingle gravityW,
@@ -344,7 +359,7 @@ void StepSoftBodyParticlesPredictRange(
 }
 
 void StepSoftBodyParticlesVelUpdateRange(
-    mut Vector<SoftBodyParticle> particles,
+    mut Span<SoftBodyParticle> particles,
     in usize startIdx,
     in usize endIdx,
     in f32 invH
@@ -617,7 +632,7 @@ void CollideSoftBodyParticlesRange(
     in VectorSingle identRot,
     in usize startIdx,
     in usize endIdx,
-    mut Vector<SoftBodyParticle> particles,
+    mut Span<SoftBodyParticle> particles,
     mut Vector<ShapeOverlapHit> ovHits,
     mut Vector<u32> ovCandIdx,
     mut Vector<SoftBodyColImpulse> outImpulses,
@@ -654,14 +669,12 @@ void CollideSoftBodyParticlesRange(
     const VectorSingle chunkMin = cMin - rVec;
     const VectorSingle chunkMax = cMax + rVec;
     const b8 useBvh = (candCount > 8u && !candBvhNodes.empty());
-    Array<u32, 64u> bvhStack;
     if(useBvh){
-        usize sp = 0u;
-        bvhStack[sp] = 0u;
-        ++sp;
-        while(sp > 0u){
-            --sp;
-            in FlatBvhNode node = candBvhNodes[bvhStack[sp]];
+        BvhSpillStack<u32, 64u> bvhStack;
+        bvhStack.push(0u);
+        u32 nodeIdx = 0u;
+        while(bvhStack.pop(nodeIdx)){
+            in FlatBvhNode node = candBvhNodes[nodeIdx];
             if(!AabbOverlapsValues(chunkMin, chunkMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                 continue;
             if(node.left == s_NullIndex){
@@ -674,8 +687,8 @@ void CollideSoftBodyParticlesRange(
                 }
             }
             else{
-                if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                bvhStack.push(node.right);
+                bvhStack.push(node.left);
             }
         }
     }
@@ -825,7 +838,7 @@ void ApplySoftBodyParticleCcdRange(
     in f32 invDtCol,
     in usize startIdx,
     in usize endIdx,
-    mut Vector<SoftBodyParticle> particles,
+    mut Span<SoftBodyParticle> particles,
     mut Vector<SoftBodyColImpulse> outCcdImpulses
 ){
     outCcdImpulses.clear();
@@ -841,7 +854,7 @@ void ApplySoftBodyParticleCcdRange(
         const f32 bPad = Sqrt(VectorSingle(candMaxBodySpeedSq)).x * hStep;
         bpVec = VectorSingle(bPad, bPad, bPad, 0.0f);
     }
-    Array<u32, 64u> bvhStack;
+    BvhSpillStack<u32, 64u> bvhStack;
     for(usize pi = startIdx; pi < endIdx; ++pi){
         mut SoftBodyParticle pt = particles[pi];
         if(pt.isFixed || pt.invMass <= 0.0f)
@@ -860,12 +873,11 @@ void ApplySoftBodyParticleCcdRange(
                 sweepMin = sweepMin - bpVec;
                 sweepMax = sweepMax + bpVec;
             }
-            usize sp = 0u;
-            bvhStack[sp] = 0u;
-            ++sp;
-            while(sp > 0u){
-                --sp;
-                in FlatBvhNode node = candBvhNodes[bvhStack[sp]];
+            bvhStack.clear();
+            bvhStack.push(0u);
+            u32 nodeIdx = 0u;
+            while(bvhStack.pop(nodeIdx)){
+                in FlatBvhNode node = candBvhNodes[nodeIdx];
                 if(!AabbOverlapsValues(sweepMin, sweepMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                     continue;
                 if(node.left == s_NullIndex){
@@ -876,8 +888,8 @@ void ApplySoftBodyParticleCcdRange(
                     }
                 }
                 else{
-                    if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                    if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                    bvhStack.push(node.right);
+                    bvhStack.push(node.left);
                 }
             }
         }
@@ -946,7 +958,7 @@ void CollideSoftBodySurfaceTriangleItem(
     in f32 hStep,
     in f32 invDtCol,
     in VectorSingle identRot,
-    mut Vector<SoftBodyParticle> particles,
+    mut Span<SoftBodyParticle> particles,
     mut Vector<ShapeOverlapHit> ovHitsScratch,
     mut Vector<u32> ovCandIdxScratch,
     mut Vector<SoftBodyColImpulse> outImpulses
@@ -985,13 +997,11 @@ void CollideSoftBodySurfaceTriangleItem(
     ovCandIdxScratch.clear();
     const usize candCount = candCache.size();
     if(useBvh){
-        Array<u32, 64u> bvhStack;
-        usize sp = 0u;
-        bvhStack[sp] = 0u;
-        ++sp;
-        while(sp > 0u){
-            --sp;
-            in FlatBvhNode node = candBvhNodes[bvhStack[sp]];
+        BvhSpillStack<u32, 64u> bvhStack;
+        bvhStack.push(0u);
+        u32 nodeIdx = 0u;
+        while(bvhStack.pop(nodeIdx)){
+            in FlatBvhNode node = candBvhNodes[nodeIdx];
             if(!AabbOverlapsValues(cMin, cMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                 continue;
             if(node.left == s_NullIndex){
@@ -1008,8 +1018,8 @@ void CollideSoftBodySurfaceTriangleItem(
                 }
             }
             else{
-                if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                bvhStack.push(node.right);
+                bvhStack.push(node.left);
             }
         }
     }
@@ -1161,7 +1171,8 @@ void SetSoftBodyVolumeRestEdgeLengths(
     const VectorSingle len0123 = Sqrt(Max(sq0123, VectorSingle(0.0f)));
     const VectorSingle len45 = Sqrt(Max(sq45, VectorSingle(0.0f)));
     vc.restEdgeLen0123 = f32x4(len0123);
-    vc.restEdgeLen45 = f32x4(len45.x, len45.y, 1.0f, 0.0f);
+    vc.restEdgeLen45 = f32x4(len45.x, len45.y, 0.0f, 0.0f);
+    vc.hasRestEdgeLengths = true;
 }
 
 void ComputeSoftBodyLameConstants(
@@ -1184,7 +1195,7 @@ void SolveSoftBodyVolumeConstraint(
     in VectorSingle precomputedLame,
     in b8 hasPrecomputedLame,
     mut SoftBodyVolumeConstraint vc,
-    mut Vector<SoftBodyParticle> particles
+    mut Span<SoftBodyParticle> particles
 ){
     const usize pCount = particles.size();
     if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
@@ -1206,7 +1217,7 @@ void SolveSoftBodyVolumeConstraint(
     VectorSingle x3 = VectorSingle(particles[vc.p3].position);
 
     if(vc.youngsModulus > 0.0f){
-        if(vc.restCol0.w == 0.0f){
+        if(!vc.hasRestFrame){
             VectorSingle ic0(0.0f);
             VectorSingle ic1(0.0f);
             VectorSingle ic2(0.0f);
@@ -1216,9 +1227,10 @@ void SolveSoftBodyVolumeConstraint(
             const VectorSingle d03 = x3 - x0;
             if(!InvertSoftBodyMat3Cols(d01, d02, d03, ic0, ic1, ic2, detDm))
                 return;
-            vc.restCol0 = f32x4(ic0, 1.0f);
+            vc.restCol0 = f32x4(ic0, 0.0f);
             vc.restCol1 = f32x4(ic1, 0.0f);
             vc.restCol2 = f32x4(ic2, 0.0f);
+            vc.hasRestFrame = true;
             if(Abs(VectorSingle(vc.restVolume)).x <= 1.0e-12f)
                 vc.restVolume = detDm * (1.0f / 6.0f);
             SetSoftBodyVolumeRestEdgeLengths(vc, d01, d02, d03);
@@ -1320,7 +1332,7 @@ void SolveSoftBodyVolumeConstraint(
 void SolveSoftBodyAnisotropicClothConstraint(
     mut SoftBodyAnisotropicClothConstraint ac,
     in f32 invDt2,
-    mut Vector<SoftBodyParticle> particles
+    mut Span<SoftBodyParticle> particles
 ){
     const usize pCount = particles.size();
     if(ac.p0 >= pCount || ac.p1 >= pCount || ac.p2 >= pCount || ac.restArea <= 1.0e-9f)
@@ -1460,7 +1472,7 @@ void SolveSoftBodyDistancePairItem(
     in f32 compliance,
     in f32 invDt2,
     mut f32 ioLambda,
-    mut Vector<SoftBodyParticle> particles
+    mut Span<SoftBodyParticle> particles
 ){
     const usize pCount = particles.size();
     if(p0 >= pCount || p1 >= pCount || p0 == p1)
@@ -1483,7 +1495,7 @@ void SolveSoftBodyDistancePairItem(
 void SolveSoftBodyDihedralBendingItem(
     in f32 invDt2,
     mut SoftBodyDihedralBendingConstraint dbc,
-    mut Vector<SoftBodyParticle> particles
+    mut Span<SoftBodyParticle> particles
 ){
     const usize pCount = particles.size();
     if(dbc.p0 >= pCount || dbc.p1 >= pCount || dbc.p2 >= pCount || dbc.p3 >= pCount)
@@ -1522,7 +1534,7 @@ void ApplySoftBodyVolumePlasticityItem(
     outYielded = false;
     outNewLame = VectorSingle(0.0f);
     const usize pCount = particles.size();
-    if(vc.youngsModulus <= 0.0f || vc.plasticYield <= 0.0f || vc.plasticCreep <= 0.0f || vc.restCol0.w == 0.0f)
+    if(vc.youngsModulus <= 0.0f || vc.plasticYield <= 0.0f || vc.plasticCreep <= 0.0f || !vc.hasRestFrame)
         return;
     if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
         return;
@@ -1589,9 +1601,10 @@ void ApplySoftBodyVolumePlasticityItem(
                 newDet = 0.0f;
         }
         if(Abs(VectorSingle(newDet)).x > 1.0e-7f){
-            vc.restCol0 = f32x4(newIc0, 1.0f);
+            vc.restCol0 = f32x4(newIc0, 0.0f);
             vc.restCol1 = f32x4(newIc1, 0.0f);
             vc.restCol2 = f32x4(newIc2, 0.0f);
+            vc.hasRestFrame = true;
             vc.restVolume = newDet * (1.0f / 6.0f);
             SetSoftBodyVolumeRestEdgeLengths(vc, m0New, m1New, m2New);
             ComputeSoftBodyLameConstants(vc.youngsModulus, vc.poissonsRatio, vc.restVolume, outNewLame);
@@ -1604,7 +1617,7 @@ void SolveSoftBodyTetherItem(
     in f32 invDt2,
     in usize pCount,
     mut SoftBodyTetherConstraint tc,
-    mut Vector<SoftBodyParticle> particles
+    mut Span<SoftBodyParticle> particles
 ){
     if(tc.anchorIndex >= pCount || tc.particleIndex >= pCount || tc.anchorIndex == tc.particleIndex)
         return;
@@ -1635,8 +1648,8 @@ void ApplySoftBodyForceFieldParticle(
     in VectorSingle hoistedDir,
     in VectorSingle normDir,
     in b8 trackLocalGravDedup,
-    mut Vector<SoftBodyParticle> partsMut,
-    mut Vector<u8> localGravApplied
+    mut Span<SoftBodyParticle> partsMut,
+    mut Span<u8> localGravApplied
 ){
     mut SoftBodyParticle pt = partsMut[i];
     if(pt.isFixed || pt.invMass <= 0.0f)
@@ -1722,7 +1735,7 @@ void ApplySoftBodyFluidParticle(
     in f32 pVol,
     in b8 needNormal,
     in b8 trustCache,
-    mut Vector<SoftBodyParticle> partsMut,
+    mut Span<SoftBodyParticle> partsMut,
     mut f32 subWTotal,
     mut VectorSingle subPosSum,
     mut VectorSingle subVelSum,
@@ -1785,7 +1798,7 @@ void SolveSoftBodyGoalItem(
     in f32 h,
     in usize pCount,
     in SoftBodyGoalConstraint g,
-    mut Vector<SoftBodyParticle> particles
+    mut Span<SoftBodyParticle> particles
 ){
     if(g.particleIndex >= pCount)
         return;
@@ -1803,7 +1816,7 @@ void SolveSoftBodyGoalItem(
 void SolveSoftBodyBackstopItem(
     in usize pCount,
     in SoftBodyBackstopConstraint bs,
-    mut Vector<SoftBodyParticle> particles
+    mut Span<SoftBodyParticle> particles
 ){
     if(bs.particleIndex >= pCount)
         return;
@@ -1842,7 +1855,7 @@ void ApplySoftBodyAeroDragTriangle(
     in b8 hasDrag,
     in b8 hasLift,
     in f32 liftC,
-    mut Vector<SoftBodyParticle> partsMut
+    mut Span<SoftBodyParticle> partsMut
 ){
     if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount)
         return;
@@ -2154,10 +2167,10 @@ b8 EvaluateSoftBodyTetBindCandidate(
     VectorSingle rc0(vc.restCol0.x, vc.restCol0.y, vc.restCol0.z, 0.0f);
     VectorSingle rc1(vc.restCol1.x, vc.restCol1.y, vc.restCol1.z, 0.0f);
     VectorSingle rc2(vc.restCol2.x, vc.restCol2.y, vc.restCol2.z, 0.0f);
-    if(useDeformedPose || vc.restCol0.w == 0.0f){
+    if(useDeformedPose || !vc.hasRestFrame){
         f32 detDm = 0.0f;
         if(!InvertSoftBodyMat3Cols(p1 - p0, p2 - p0, p3 - p0, rc0, rc1, rc2, detDm)){
-            if(vc.restCol0.w == 0.0f)
+            if(!vc.hasRestFrame)
                 return false;
             rc0 = VectorSingle(vc.restCol0.x, vc.restCol0.y, vc.restCol0.z, 0.0f);
             rc1 = VectorSingle(vc.restCol1.x, vc.restCol1.y, vc.restCol1.z, 0.0f);
@@ -2272,13 +2285,11 @@ b8 BindPointToBestSoftBodyTetBvh(
     f32 bestScore = 1.0e30f;
     VectorSingle bestW(0.25f, 0.25f, 0.25f, 0.25f);
     f32 bestBoxDistSq = 1.0e30f;
-    Array<u32, 64u> stack;
-    usize sp = 0u;
-    stack[sp] = 0u;
-    ++sp;
-    while(sp > 0u){
-        --sp;
-        in FlatBvhNode node = tetNodes[stack[sp]];
+    BvhSpillStack<u32, 64u> stack;
+    stack.push(0u);
+    u32 nodeIdx = 0u;
+    while(stack.pop(nodeIdx)){
+        in FlatBvhNode node = tetNodes[nodeIdx];
         if(PointAabbDistSqValues(vp, VectorSingle(node.bMin), VectorSingle(node.bMax)) > 1.0e-8f)
             continue;
         if(node.left == s_NullIndex){
@@ -2296,21 +2307,17 @@ b8 BindPointToBestSoftBodyTetBvh(
             }
         }
         else{
-            if(sp < 64u){ stack[sp] = node.right; ++sp; }
-            if(sp < 64u){ stack[sp] = node.left; ++sp; }
+            stack.push(node.right);
+            stack.push(node.left);
         }
     }
 
-    Array<f32, 64u> stackDistSq;
-    sp = 0u;
+    BvhMetricSpillStack<64u> metricStack;
     const f32 rootDistSq = PointAabbDistSqValues(vp, VectorSingle(tetNodes[0u].bMin), VectorSingle(tetNodes[0u].bMax));
-    stack[sp] = 0u;
-    stackDistSq[sp] = rootDistSq;
-    ++sp;
-    while(sp > 0u){
-        --sp;
-        const u32 ni = stack[sp];
-        const f32 nodeDistSq = stackDistSq[sp];
+    metricStack.push(0u, rootDistSq);
+    u32 ni = 0u;
+    f32 nodeDistSq = 0.0f;
+    while(metricStack.pop(ni, nodeDistSq)){
         if(bestTet != s_NullIndex && nodeDistSq > bestBoxDistSq * 4.0f + 1.0e-4f)
             continue;
         in FlatBvhNode node = tetNodes[ni];
@@ -2333,29 +2340,15 @@ b8 BindPointToBestSoftBodyTetBvh(
         else{
             const f32 dLeft = PointAabbDistSqValues(vp, VectorSingle(tetNodes[node.left].bMin), VectorSingle(tetNodes[node.left].bMax));
             const f32 dRight = PointAabbDistSqValues(vp, VectorSingle(tetNodes[node.right].bMin), VectorSingle(tetNodes[node.right].bMax));
+            const b8 okLeft = (bestTet == s_NullIndex || dLeft <= bestBoxDistSq * 4.0f + 1.0e-4f);
+            const b8 okRight = (bestTet == s_NullIndex || dRight <= bestBoxDistSq * 4.0f + 1.0e-4f);
             if(dLeft <= dRight){
-                if((bestTet == s_NullIndex || dRight <= bestBoxDistSq * 4.0f + 1.0e-4f) && sp < 64u){
-                    stack[sp] = node.right;
-                    stackDistSq[sp] = dRight;
-                    ++sp;
-                }
-                if((bestTet == s_NullIndex || dLeft <= bestBoxDistSq * 4.0f + 1.0e-4f) && sp < 64u){
-                    stack[sp] = node.left;
-                    stackDistSq[sp] = dLeft;
-                    ++sp;
-                }
+                if(okRight) metricStack.push(node.right, dRight);
+                if(okLeft) metricStack.push(node.left, dLeft);
             }
             else{
-                if((bestTet == s_NullIndex || dLeft <= bestBoxDistSq * 4.0f + 1.0e-4f) && sp < 64u){
-                    stack[sp] = node.left;
-                    stackDistSq[sp] = dLeft;
-                    ++sp;
-                }
-                if((bestTet == s_NullIndex || dRight <= bestBoxDistSq * 4.0f + 1.0e-4f) && sp < 64u){
-                    stack[sp] = node.right;
-                    stackDistSq[sp] = dRight;
-                    ++sp;
-                }
+                if(okLeft) metricStack.push(node.left, dLeft);
+                if(okRight) metricStack.push(node.right, dRight);
             }
         }
     }
@@ -2915,7 +2908,7 @@ class SoftBody{
         this.stepImpactEvents.clear();
         for(usize vi = 0u; vi < this.volumeConstraints.size(); ++vi){
             mut SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
-            if(vc.restCol0.w != 0.0f && vc.restEdgeLen45.z == 0.0f){
+            if(vc.hasRestFrame && !vc.hasRestEdgeLengths){
                 VectorSingle m0(0.0f);
                 VectorSingle m1(0.0f);
                 VectorSingle m2(0.0f);
@@ -2952,8 +2945,8 @@ class SoftBody{
         const usize pCount = this.particles.size();
         for(usize vi = 0u; vi < this.volumeConstraints.size(); ++vi){
             mut SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
-            if(vc.restCol0.w != 0.0f){
-                if(vc.restEdgeLen45.z == 0.0f){
+            if(vc.hasRestFrame){
+                if(!vc.hasRestEdgeLengths){
                     VectorSingle m0(0.0f);
                     VectorSingle m1(0.0f);
                     VectorSingle m2(0.0f);
@@ -2980,9 +2973,10 @@ class SoftBody{
             VectorSingle ic2(0.0f);
             f32 detDm = 0.0f;
             if(InvertSoftBodyMat3Cols(d01, d02, d03, ic0, ic1, ic2, detDm)){
-                vc.restCol0 = f32x4(ic0, 1.0f);
+                vc.restCol0 = f32x4(ic0, 0.0f);
                 vc.restCol1 = f32x4(ic1, 0.0f);
                 vc.restCol2 = f32x4(ic2, 0.0f);
+                vc.hasRestFrame = true;
                 if(Abs(VectorSingle(vc.restVolume)).x <= 1.0e-12f)
                     vc.restVolume = detDm * (1.0f / 6.0f);
                 SetSoftBodyVolumeRestEdgeLengths(vc, d01, d02, d03);
@@ -3019,6 +3013,16 @@ class SoftBody{
         const usize vCount = this.volumeConstraints.size();
         if(this.m_volLameScratch.size() != vCount)
             this.prepareVolumeStepScratch();
+        if(vCount >= s_SoftBodyParallelThreshold){
+            parallel_for(usize vi = 0u; vi < vCount; vi += 16u){
+                b8 yielded = false;
+                VectorSingle newLame(0.0f);
+                ApplySoftBodyVolumePlasticityItem(this.particles, h, this.volumeConstraints[vi], yielded, newLame);
+                if(yielded)
+                    this.m_volLameScratch[vi] = f32x4(newLame);
+            }
+            return;
+        }
         for(usize vi = 0u; vi < vCount; ++vi){
             b8 yielded = false;
             VectorSingle newLame(0.0f);
@@ -3026,36 +3030,6 @@ class SoftBody{
             if(yielded)
                 this.m_volLameScratch[vi] = f32x4(newLame);
         }
-    }
-
-    private void applyVolumeConstraintPlasticityWithScheduler(in f32 h, mut CpuTaskScheduler cpuScheduler){
-        if(!this.m_hasPlasticVolumeScratch || h <= 0.0f)
-            return;
-        const usize vCount = this.volumeConstraints.size();
-        if(vCount < s_SoftBodyParallelThreshold || !cpuScheduler.isParallelEnabled()){
-            this.applyVolumeConstraintPlasticity(h);
-            return;
-        }
-        if(this.m_volLameScratch.size() != vCount)
-            this.prepareVolumeStepScratch();
-        in Vector<SoftBodyParticle> partsRef = this.particles;
-        mut Vector<SoftBodyVolumeConstraint> volMut = this.volumeConstraints;
-        mut Vector<f32x4> lameMut = this.m_volLameScratch;
-        const auto res = cpuScheduler.parallelFor(
-            0u,
-            vCount,
-            16u,
-            lambda[in partsRef, in h, mut volMut, mut lameMut](in usize vi) -> void{
-                b8 yielded = false;
-                VectorSingle newLame(0.0f);
-                ApplySoftBodyVolumePlasticityItem(partsRef, h, volMut[vi], yielded, newLame);
-                if(yielded)
-                    lameMut[vi] = f32x4(newLame);
-            },
-            CpuTaskOptions()
-        );
-        if(!res.has_value())
-            this.applyVolumeConstraintPlasticity(h);
     }
 
     private void applySurfaceClothPlasticity(in f32 h){
@@ -3250,87 +3224,63 @@ class SoftBody{
             return;
         const f32x4 zero4(0.0f, 0.0f, 0.0f, 0.0f);
         this.m_pressureGradsScratch.resize(pCount, zero4);
-        for(usize pi = 0u; pi < pCount; ++pi)
-            this.m_pressureGradsScratch[pi] = zero4;
+        if(pCount < s_SoftBodyParallelThreshold){
+            for(usize pi = 0u; pi < pCount; ++pi)
+                this.m_pressureGradsScratch[pi] = zero4;
 
-        VectorSingle shift(0.0f);
-        for(usize pi = 0u; pi < pCount; ++pi)
-            shift = shift + VectorSingle(this.particles[pi].position);
-        shift = shift * (1.0f / cast<f32>(pCount));
+            VectorSingle shift(0.0f);
+            for(usize pi = 0u; pi < pCount; ++pi)
+                shift = shift + VectorSingle(this.particles[pi].position);
+            shift = shift * (1.0f / cast<f32>(pCount));
 
-        f32 vol6 = this.accumulateSurfaceTrianglePressureGradients(shift);
-        f32 gradSign = 1.0f;
-        if(vol6 < 0.0f){
-            vol6 = -vol6;
-            gradSign = -1.0f;
-        }
-        const f32 curVol = vol6 * (1.0f / 6.0f);
-        if(this.restSurfaceVolume <= 1.0e-7f)
-            this.restSurfaceVolume = Max(1.0e-5f, curVol);
+            f32 vol6 = this.accumulateSurfaceTrianglePressureGradients(shift);
+            f32 gradSign = 1.0f;
+            if(vol6 < 0.0f){
+                vol6 = -vol6;
+                gradSign = -1.0f;
+            }
+            const f32 curVol = vol6 * (1.0f / 6.0f);
+            if(this.restSurfaceVolume <= 1.0e-7f)
+                this.restSurfaceVolume = Max(1.0e-5f, curVol);
 
-        f32 denom = 0.0f;
-        for(usize pi = 0u; pi < pCount; ++pi){
-            in SoftBodyParticle pt = this.particles[pi];
-            if(pt.isFixed || pt.invMass <= 0.0f)
-                continue;
-            const VectorSingle g = VectorSingle(this.m_pressureGradsScratch[pi]);
-            denom += pt.invMass * Vector3LengthSq(VectorSingle(g, 0.0f)).x;
-        }
-        const f32 alphaTilde = this.pressureCompliance * invDt2;
-        if(denom + alphaTilde <= 1.0e-12f)
-            return;
+            f32 denom = 0.0f;
+            for(usize pi = 0u; pi < pCount; ++pi){
+                in SoftBodyParticle pt = this.particles[pi];
+                if(pt.isFixed || pt.invMass <= 0.0f)
+                    continue;
+                const VectorSingle g = VectorSingle(this.m_pressureGradsScratch[pi]);
+                denom += pt.invMass * Vector3LengthSq(VectorSingle(g, 0.0f)).x;
+            }
+            const f32 alphaTilde = this.pressureCompliance * invDt2;
+            if(denom + alphaTilde <= 1.0e-12f)
+                return;
 
-        const f32 cVal = curVol - this.pressureCoeff * this.restSurfaceVolume;
-        const f32 dLambda = (-cVal - alphaTilde * this.m_pressureLambda) / (denom + alphaTilde);
-        this.m_pressureLambda += dLambda;
-        const f32 signedStep = dLambda * gradSign;
-        for(usize pi = 0u; pi < pCount; ++pi){
-            mut SoftBodyParticle pt = this.particles[pi];
-            if(pt.isFixed || pt.invMass <= 0.0f)
-                continue;
-            const VectorSingle g = VectorSingle(this.m_pressureGradsScratch[pi]);
-            pt.position = f32x4(VectorSingle(pt.position) + g * (signedStep * pt.invMass), 0.0f);
-        }
-    }
-
-    private void solvePressureConstraintWithScheduler(in f32 invDt2, mut CpuTaskScheduler cpuScheduler){
-        if(this.pressureCoeff <= 0.0f || this.surfaceTriangles.empty() || this.m_pressureShellTorn)
-            return;
-        const usize pCount = this.particles.size();
-        if(pCount == 0u)
-            return;
-        if(pCount < s_SoftBodyParallelThreshold || !cpuScheduler.isParallelEnabled()){
-            this.solvePressureConstraint(invDt2);
+            const f32 cVal = curVol - this.pressureCoeff * this.restSurfaceVolume;
+            const f32 dLambda = (-cVal - alphaTilde * this.m_pressureLambda) / (denom + alphaTilde);
+            this.m_pressureLambda += dLambda;
+            const f32 signedStep = dLambda * gradSign;
+            for(usize pi = 0u; pi < pCount; ++pi){
+                mut SoftBodyParticle pt = this.particles[pi];
+                if(pt.isFixed || pt.invMass <= 0.0f)
+                    continue;
+                const VectorSingle g = VectorSingle(this.m_pressureGradsScratch[pi]);
+                pt.position = f32x4(VectorSingle(pt.position) + g * (signedStep * pt.invMass), 0.0f);
+            }
             return;
         }
 
-        const f32x4 zero4(0.0f, 0.0f, 0.0f, 0.0f);
-        this.m_pressureGradsScratch.resize(pCount, zero4);
         const usize chunks = Min(cast<usize>(16u), Max(cast<usize>(1u), (pCount + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
         const usize chunkSize = (pCount + chunks - 1u) / chunks;
         this.m_pressureChunkShiftsScratch.resize(chunks, zero4);
-        in Vector<SoftBodyParticle> partsRef = this.particles;
-        mut Vector<f32x4> gradsMut = this.m_pressureGradsScratch;
-        mut Vector<f32x4> chunkShiftsMut = this.m_pressureChunkShiftsScratch;
-        const auto shiftRes = cpuScheduler.parallelFor(
-            0u,
-            chunks,
-            1u,
-            lambda[in partsRef, in pCount, in chunkSize, in zero4, mut gradsMut, mut chunkShiftsMut](in usize ci) -> void{
-                const usize s = ci * chunkSize;
-                const usize e = Min(s + chunkSize, pCount);
-                VectorSingle acc(0.0f);
-                for(usize pi = s; pi < e; ++pi){
-                    gradsMut[pi] = zero4;
-                    acc = acc + VectorSingle(partsRef[pi].position);
-                }
-                chunkShiftsMut[ci] = f32x4(acc, 0.0f);
-            },
-            CpuTaskOptions()
-        );
-        if(!shiftRes.has_value()){
-            this.solvePressureConstraint(invDt2);
-            return;
+        parallel_for(usize ci = 0u; ci < chunks; ++ci){
+            const usize s = ci * chunkSize;
+            const usize e = Min(s + chunkSize, pCount);
+            VectorSingle acc(0.0f);
+            for(usize pi = s; pi < e; ++pi){
+                this.m_pressureGradsScratch[pi] = zero4;
+                acc = acc + VectorSingle(this.particles[pi].position);
+            }
+            this.m_pressureChunkShiftsScratch[ci] = f32x4(acc, 0.0f);
         }
 
         VectorSingle shift(0.0f);
@@ -3349,41 +3299,22 @@ class SoftBody{
             this.restSurfaceVolume = Max(1.0e-5f, curVol);
 
         this.m_pressureChunkDenomsScratch.resize(chunks, 0.0f);
-        in Vector<f32x4> gradsRef = this.m_pressureGradsScratch;
-        mut Vector<f32> chunkDenomsMut = this.m_pressureChunkDenomsScratch;
-        const auto denomRes = cpuScheduler.parallelFor(
-            0u,
-            chunks,
-            1u,
-            lambda[in partsRef, in gradsRef, in pCount, in chunkSize, mut chunkDenomsMut](in usize ci) -> void{
-                const usize s = ci * chunkSize;
-                const usize e = Min(s + chunkSize, pCount);
-                f32 acc = 0.0f;
-                for(usize pi = s; pi < e; ++pi){
-                    in SoftBodyParticle pt = partsRef[pi];
-                    if(pt.isFixed || pt.invMass <= 0.0f)
-                        continue;
-                    const VectorSingle g = VectorSingle(gradsRef[pi]);
-                    acc += pt.invMass * Vector3LengthSq(VectorSingle(g, 0.0f)).x;
-                }
-                chunkDenomsMut[ci] = acc;
-            },
-            CpuTaskOptions()
-        );
-        f32 denom = 0.0f;
-        if(denomRes.has_value()){
-            for(usize ci = 0u; ci < chunks; ++ci)
-                denom += this.m_pressureChunkDenomsScratch[ci];
-        }
-        else{
-            for(usize pi = 0u; pi < pCount; ++pi){
+        parallel_for(usize ci = 0u; ci < chunks; ++ci){
+            const usize s = ci * chunkSize;
+            const usize e = Min(s + chunkSize, pCount);
+            f32 acc = 0.0f;
+            for(usize pi = s; pi < e; ++pi){
                 in SoftBodyParticle pt = this.particles[pi];
                 if(pt.isFixed || pt.invMass <= 0.0f)
                     continue;
                 const VectorSingle g = VectorSingle(this.m_pressureGradsScratch[pi]);
-                denom += pt.invMass * Vector3LengthSq(VectorSingle(g, 0.0f)).x;
+                acc += pt.invMass * Vector3LengthSq(VectorSingle(g, 0.0f)).x;
             }
+            this.m_pressureChunkDenomsScratch[ci] = acc;
         }
+        f32 denom = 0.0f;
+        for(usize ci = 0u; ci < chunks; ++ci)
+            denom += this.m_pressureChunkDenomsScratch[ci];
 
         const f32 alphaTilde = this.pressureCompliance * invDt2;
         if(denom + alphaTilde <= 1.0e-12f)
@@ -3393,25 +3324,9 @@ class SoftBody{
         this.m_pressureLambda += dLambda;
         const f32 signedStep = dLambda * gradSign;
 
-        mut Vector<SoftBodyParticle> partsMut = this.particles;
-        const auto applyRes = cpuScheduler.parallelFor(
-            0u,
-            pCount,
-            32u,
-            lambda[in gradsRef, in signedStep, mut partsMut](in usize pi) -> void{
-                mut SoftBodyParticle pt = partsMut[pi];
-                if(pt.isFixed || pt.invMass <= 0.0f)
-                    return;
-                const VectorSingle g = VectorSingle(gradsRef[pi]);
-                pt.position = f32x4(VectorSingle(pt.position) + g * (signedStep * pt.invMass), 0.0f);
-            },
-            CpuTaskOptions()
-        );
-        if(!applyRes.has_value()){
-            for(usize pi = 0u; pi < pCount; ++pi){
-                mut SoftBodyParticle pt = this.particles[pi];
-                if(pt.isFixed || pt.invMass <= 0.0f)
-                    continue;
+        parallel_for(usize pi = 0u; pi < pCount; pi += 32u){
+            mut SoftBodyParticle pt = this.particles[pi];
+            if(!pt.isFixed && pt.invMass > 0.0f){
                 const VectorSingle g = VectorSingle(this.m_pressureGradsScratch[pi]);
                 pt.position = f32x4(VectorSingle(pt.position) + g * (signedStep * pt.invMass), 0.0f);
             }
@@ -3617,89 +3532,63 @@ class SoftBody{
     }
 
     private void solveShapeMatchClusters(in f32 h, in f32 invDt2){
-        if(this.shapeMatchClusters.empty())
-            return;
-        const usize pCount = this.particles.size();
-        const f32x4 zero4(0.0f, 0.0f, 0.0f, 0.0f);
-        this.m_shapeChunkAccumScratch.assign(pCount, zero4);
-        b8 anyApplied = false;
-
-        for(usize ci = 0u; ci < this.shapeMatchClusters.size(); ++ci){
-            mut SoftBodyShapeMatchCluster cl = this.shapeMatchClusters[ci];
-            VectorSingle curCm(0.0f);
-            VectorSingle rotC0(0.0f);
-            VectorSingle rotC1(0.0f);
-            VectorSingle rotC2(0.0f);
-            if(!ComputeSoftBodyShapeMatchClusterTransform(this.particles, pCount, cl, curCm, rotC0, rotC1, rotC2))
-                continue;
-
-            const b8 useCompliance = (cl.compliance > 0.0f);
-            const f32 compDt2 = cl.compliance * invDt2;
-            f32 fixedBlend = 0.0f;
-            if(!useCompliance)
-                fixedBlend = this.computeShapeMatchFixedBlend(cl.stiffness, h);
-            if(!useCompliance && fixedBlend <= 0.0f)
-                continue;
-            if(AccumulateSoftBodyShapeMatchClusterDeltas(cl, this.particles, curCm, rotC0, rotC1, rotC2, fixedBlend, useCompliance, compDt2, this.m_shapeChunkAccumScratch))
-                anyApplied = true;
-        }
-
-        if(!anyApplied)
-            return;
-        for(usize pi = 0u; pi < pCount; ++pi){
-            const f32x4 acc = this.m_shapeChunkAccumScratch[pi];
-            if(acc.w <= 0.0f)
-                continue;
-            const VectorSingle avgDelta = VectorSingle(acc, 0.0f) * (1.0f / acc.w);
-            this.particles[pi].position = f32x4(VectorSingle(this.particles[pi].position) + avgDelta, 0.0f);
-        }
-    }
-
-    private void solveShapeMatchClustersWithScheduler(in f32 h, in f32 invDt2, mut CpuTaskScheduler cpuScheduler){
         const usize clCount = this.shapeMatchClusters.size();
-        if(clCount < 4u || !cpuScheduler.isParallelEnabled()){
-            this.solveShapeMatchClusters(h, invDt2);
+        if(clCount == 0u)
             return;
-        }
         const usize pCount = this.particles.size();
         const f32x4 zero4(0.0f, 0.0f, 0.0f, 0.0f);
         this.m_shapeChunkAccumScratch.assign(pCount, zero4);
+        if(clCount < 4u){
+            b8 anyApplied = false;
+            for(usize ci = 0u; ci < clCount; ++ci){
+                mut SoftBodyShapeMatchCluster cl = this.shapeMatchClusters[ci];
+                VectorSingle curCm(0.0f);
+                VectorSingle rotC0(0.0f);
+                VectorSingle rotC1(0.0f);
+                VectorSingle rotC2(0.0f);
+                if(!ComputeSoftBodyShapeMatchClusterTransform(this.particles, pCount, cl, curCm, rotC0, rotC1, rotC2))
+                    continue;
+
+                const b8 useCompliance = (cl.compliance > 0.0f);
+                const f32 compDt2 = cl.compliance * invDt2;
+                f32 fixedBlend = 0.0f;
+                if(!useCompliance)
+                    fixedBlend = this.computeShapeMatchFixedBlend(cl.stiffness, h);
+                if(!useCompliance && fixedBlend <= 0.0f)
+                    continue;
+                if(AccumulateSoftBodyShapeMatchClusterDeltas(cl, this.particles, curCm, rotC0, rotC1, rotC2, fixedBlend, useCompliance, compDt2, this.m_shapeChunkAccumScratch))
+                    anyApplied = true;
+            }
+            if(!anyApplied)
+                return;
+            for(usize pi = 0u; pi < pCount; ++pi){
+                const f32x4 acc = this.m_shapeChunkAccumScratch[pi];
+                if(acc.w <= 0.0f)
+                    continue;
+                const VectorSingle avgDelta = VectorSingle(acc, 0.0f) * (1.0f / acc.w);
+                this.particles[pi].position = f32x4(VectorSingle(this.particles[pi].position) + avgDelta, 0.0f);
+            }
+            return;
+        }
+
         this.m_clusterSolveCmScratch.resize(clCount, zero4);
         this.m_clusterSolveC0Scratch.resize(clCount, zero4);
         this.m_clusterSolveC1Scratch.resize(clCount, zero4);
         this.m_clusterSolveC2Scratch.resize(clCount, zero4);
         this.m_clusterSolveValidScratch.assign(clCount, 0u);
 
-        in Vector<SoftBodyParticle> partsRef = this.particles;
-        mut Vector<SoftBodyShapeMatchCluster> clustersMut = this.shapeMatchClusters;
-        mut Vector<f32x4> cmMut = this.m_clusterSolveCmScratch;
-        mut Vector<f32x4> c0Mut = this.m_clusterSolveC0Scratch;
-        mut Vector<f32x4> c1Mut = this.m_clusterSolveC1Scratch;
-        mut Vector<f32x4> c2Mut = this.m_clusterSolveC2Scratch;
-        mut Vector<u8> validMut = this.m_clusterSolveValidScratch;
-
-        const auto clRes = cpuScheduler.parallelFor(
-            0u,
-            clCount,
-            1u,
-            lambda[in partsRef, in pCount, mut clustersMut, mut cmMut, mut c0Mut, mut c1Mut, mut c2Mut, mut validMut](in usize ci) -> void{
-                VectorSingle curCm(0.0f);
-                VectorSingle rotC0(0.0f);
-                VectorSingle rotC1(0.0f);
-                VectorSingle rotC2(0.0f);
-                if(!ComputeSoftBodyShapeMatchClusterTransform(partsRef, pCount, clustersMut[ci], curCm, rotC0, rotC1, rotC2))
-                    return;
-                cmMut[ci] = f32x4(curCm, 0.0f);
-                c0Mut[ci] = f32x4(rotC0, 0.0f);
-                c1Mut[ci] = f32x4(rotC1, 0.0f);
-                c2Mut[ci] = f32x4(rotC2, 0.0f);
-                validMut[ci] = 1u;
-            },
-            CpuTaskOptions()
-        );
-        if(!clRes.has_value()){
-            this.solveShapeMatchClusters(h, invDt2);
-            return;
+        parallel_for(usize ci = 0u; ci < clCount; ++ci){
+            VectorSingle curCm(0.0f);
+            VectorSingle rotC0(0.0f);
+            VectorSingle rotC1(0.0f);
+            VectorSingle rotC2(0.0f);
+            if(ComputeSoftBodyShapeMatchClusterTransform(this.particles, pCount, this.shapeMatchClusters[ci], curCm, rotC0, rotC1, rotC2)){
+                this.m_clusterSolveCmScratch[ci] = f32x4(curCm, 0.0f);
+                this.m_clusterSolveC0Scratch[ci] = f32x4(rotC0, 0.0f);
+                this.m_clusterSolveC1Scratch[ci] = f32x4(rotC1, 0.0f);
+                this.m_clusterSolveC2Scratch[ci] = f32x4(rotC2, 0.0f);
+                this.m_clusterSolveValidScratch[ci] = 1u;
+            }
         }
 
         b8 anyApplied = false;
@@ -3732,23 +3621,14 @@ class SoftBody{
             return;
 
         if(pCount >= s_SoftBodyParallelThreshold){
-            in Vector<f32x4> accumRef = this.m_shapeChunkAccumScratch;
-            mut Vector<SoftBodyParticle> partsMut = this.particles;
-            const auto applyRes = cpuScheduler.parallelFor(
-                0u,
-                pCount,
-                32u,
-                lambda[in accumRef, mut partsMut](in usize pi) -> void{
-                    const f32x4 acc = accumRef[pi];
-                    if(acc.w <= 0.0f)
-                        return;
+            parallel_for(usize pi = 0u; pi < pCount; pi += 32u){
+                const f32x4 acc = this.m_shapeChunkAccumScratch[pi];
+                if(acc.w > 0.0f){
                     const VectorSingle avgDelta = VectorSingle(acc, 0.0f) * (1.0f / acc.w);
-                    partsMut[pi].position = f32x4(VectorSingle(partsMut[pi].position) + avgDelta, 0.0f);
-                },
-                CpuTaskOptions()
-            );
-            if(applyRes.has_value())
-                return;
+                    this.particles[pi].position = f32x4(VectorSingle(this.particles[pi].position) + avgDelta, 0.0f);
+                }
+            }
+            return;
         }
         for(usize pi = 0u; pi < pCount; ++pi){
             const f32x4 acc = this.m_shapeChunkAccumScratch[pi];
@@ -3800,21 +3680,9 @@ class SoftBody{
 
     private void solveGoalAndShapeMatching(in f32 h, in f32 invDt2){
         const usize pCount = this.particles.size();
-        for(usize gi = 0u; gi < this.goalConstraints.size(); ++gi)
-            SolveSoftBodyGoalItem(h, pCount, this.goalConstraints[gi], this.particles);
-
-        if(this.enableShapeMatching && (this.shapeMatchingStiffness > 0.0f || this.shapeMatchingCompliance > 0.0f) && pCount >= 3u)
-            this.solveGlobalShapeMatchingSerial(pCount, h, invDt2);
-
-        if(!this.shapeMatchClusters.empty())
-            this.solveShapeMatchClusters(h, invDt2);
-    }
-
-    private void solveGoalAndShapeMatchingWithScheduler(in f32 h, in f32 invDt2, mut CpuTaskScheduler cpuScheduler){
-        const usize pCount = this.particles.size();
         const usize gCount = this.goalConstraints.size();
         b8 parallelGoals = false;
-        if(gCount >= s_SoftBodyParallelThreshold && cpuScheduler.isParallelEnabled() && pCount > 0u){
+        if(gCount >= s_SoftBodyParallelThreshold && pCount > 0u){
             if(this.m_goalsParSafeTopoVer != this.topologyVersion || this.m_goalsParSafeCount != gCount || this.m_goalsParSafePCount != pCount){
                 this.m_goalsParSafeTopoVer = this.topologyVersion;
                 this.m_goalsParSafeCount = gCount;
@@ -3833,20 +3701,9 @@ class SoftBody{
             parallelGoals = this.m_goalsParSafe;
         }
         if(parallelGoals){
-            in Vector<SoftBodyGoalConstraint> goalsRef = this.goalConstraints;
-            mut Vector<SoftBodyParticle> partsMut = this.particles;
-            const auto gRes = cpuScheduler.parallelFor(
-                0u,
-                gCount,
-                32u,
-                lambda[in h, in pCount, in goalsRef, mut partsMut](in usize gi) -> void{
-                    SolveSoftBodyGoalItem(h, pCount, goalsRef[gi], partsMut);
-                },
-                CpuTaskOptions()
-            );
-            if(!gRes.has_value()){
-                for(usize gi = 0u; gi < gCount; ++gi)
-                    SolveSoftBodyGoalItem(h, pCount, this.goalConstraints[gi], this.particles);
+            mut Span<SoftBodyParticle> partsSpan(this.particles);
+            parallel_for(usize gi = 0u; gi < gCount; gi += 32u){
+                SolveSoftBodyGoalItem(h, pCount, this.goalConstraints[gi], partsSpan);
             }
         }
         else{
@@ -3855,7 +3712,7 @@ class SoftBody{
         }
 
         if(this.enableShapeMatching && (this.shapeMatchingStiffness > 0.0f || this.shapeMatchingCompliance > 0.0f) && pCount >= 3u){
-            if(pCount < s_SoftBodyParallelThreshold || !cpuScheduler.isParallelEnabled()){
+            if(pCount < s_SoftBodyParallelThreshold){
                 this.solveGlobalShapeMatchingSerial(pCount, h, invDt2);
             }
             else{
@@ -3864,75 +3721,57 @@ class SoftBody{
                 const usize chunkSize = (pCount + chunks - 1u) / chunks;
                 this.m_shapeChunkAccumScratch.resize(chunks * 5u);
                 const VectorSingle refP = VectorSingle(this.particles[0u].position);
-                in Vector<SoftBodyParticle> partsRef = this.particles;
-                in Vector<f32x4> restRef = this.restLocalPositions;
-                mut Vector<f32x4> accumMut = this.m_shapeChunkAccumScratch;
-                const auto accumRes = cpuScheduler.parallelFor(
-                    0u,
-                    chunks,
-                    1u,
-                    lambda[in partsRef, in restRef, in refP, in pCount, in chunkSize, mut accumMut](in usize ci) -> void{
-                        const usize s = ci * chunkSize;
-                        const usize e = Min(s + chunkSize, pCount);
-                        VectorSingle sumMDp(0.0f);
-                        f32 sumM = 0.0f;
-                        VectorSingle sumMQ(0.0f);
-                        VectorSingle r0(0.0f);
-                        VectorSingle r1(0.0f);
-                        VectorSingle r2(0.0f);
-                        for(usize pi = s; pi < e; ++pi){
-                            in SoftBodyParticle pt = partsRef[pi];
-                            f32 m = 1.0f;
-                            if(pt.invMass > 0.0f)
-                                m = 1.0f / pt.invMass;
-                            const VectorSingle mDp = (VectorSingle(pt.position) - refP) * m;
-                            const VectorSingle qRel = VectorSingle(restRef[pi]);
-                            sumMDp = sumMDp + mDp;
-                            sumM += m;
-                            sumMQ = sumMQ + qRel * m;
-                            r0 = r0 + qRel * mDp.x;
-                            r1 = r1 + qRel * mDp.y;
-                            r2 = r2 + qRel * mDp.z;
-                        }
-                        const usize base = ci * 5u;
-                        accumMut[base + 0u] = f32x4(sumMDp, sumM);
-                        accumMut[base + 1u] = f32x4(sumMQ, 0.0f);
-                        accumMut[base + 2u] = f32x4(r0, 0.0f);
-                        accumMut[base + 3u] = f32x4(r1, 0.0f);
-                        accumMut[base + 4u] = f32x4(r2, 0.0f);
-                    },
-                    CpuTaskOptions()
-                );
-                VectorSingle curCm(0.0f);
-                VectorSingle aRow0(0.0f);
-                VectorSingle aRow1(0.0f);
-                VectorSingle aRow2(0.0f);
-                if(accumRes.has_value()){
+                parallel_for(usize ci = 0u; ci < chunks; ++ci){
+                    const usize s = ci * chunkSize;
+                    const usize e = Min(s + chunkSize, pCount);
                     VectorSingle sumMDp(0.0f);
                     f32 sumM = 0.0f;
                     VectorSingle sumMQ(0.0f);
-                    VectorSingle rawRow0(0.0f);
-                    VectorSingle rawRow1(0.0f);
-                    VectorSingle rawRow2(0.0f);
-                    for(usize ci = 0u; ci < chunks; ++ci){
-                        const usize base = ci * 5u;
-                        const f32x4 v0 = this.m_shapeChunkAccumScratch[base + 0u];
-                        sumMDp = sumMDp + VectorSingle(v0, 0.0f);
-                        sumM += v0.w;
-                        sumMQ = sumMQ + VectorSingle(this.m_shapeChunkAccumScratch[base + 1u]);
-                        rawRow0 = rawRow0 + VectorSingle(this.m_shapeChunkAccumScratch[base + 2u]);
-                        rawRow1 = rawRow1 + VectorSingle(this.m_shapeChunkAccumScratch[base + 3u]);
-                        rawRow2 = rawRow2 + VectorSingle(this.m_shapeChunkAccumScratch[base + 4u]);
+                    VectorSingle r0(0.0f);
+                    VectorSingle r1(0.0f);
+                    VectorSingle r2(0.0f);
+                    for(usize pi = s; pi < e; ++pi){
+                        in SoftBodyParticle pt = this.particles[pi];
+                        f32 m = 1.0f;
+                        if(pt.invMass > 0.0f)
+                            m = 1.0f / pt.invMass;
+                        const VectorSingle mDp = (VectorSingle(pt.position) - refP) * m;
+                        const VectorSingle qRel = VectorSingle(this.restLocalPositions[pi]);
+                        sumMDp = sumMDp + mDp;
+                        sumM += m;
+                        sumMQ = sumMQ + qRel * m;
+                        r0 = r0 + qRel * mDp.x;
+                        r1 = r1 + qRel * mDp.y;
+                        r2 = r2 + qRel * mDp.z;
                     }
-                    const VectorSingle cmRel = sumMDp * (1.0f / Max(1.0e-6f, sumM));
-                    curCm = refP + cmRel;
-                    aRow0 = rawRow0 - sumMQ * cmRel.x;
-                    aRow1 = rawRow1 - sumMQ * cmRel.y;
-                    aRow2 = rawRow2 - sumMQ * cmRel.z;
+                    const usize base = ci * 5u;
+                    this.m_shapeChunkAccumScratch[base + 0u] = f32x4(sumMDp, sumM);
+                    this.m_shapeChunkAccumScratch[base + 1u] = f32x4(sumMQ, 0.0f);
+                    this.m_shapeChunkAccumScratch[base + 2u] = f32x4(r0, 0.0f);
+                    this.m_shapeChunkAccumScratch[base + 3u] = f32x4(r1, 0.0f);
+                    this.m_shapeChunkAccumScratch[base + 4u] = f32x4(r2, 0.0f);
                 }
-                else{
-                    this.accumulateShapeMatchingSerial(pCount, curCm, aRow0, aRow1, aRow2);
+                VectorSingle sumMDp(0.0f);
+                f32 sumM = 0.0f;
+                VectorSingle sumMQ(0.0f);
+                VectorSingle rawRow0(0.0f);
+                VectorSingle rawRow1(0.0f);
+                VectorSingle rawRow2(0.0f);
+                for(usize ci = 0u; ci < chunks; ++ci){
+                    const usize base = ci * 5u;
+                    const f32x4 v0 = this.m_shapeChunkAccumScratch[base + 0u];
+                    sumMDp = sumMDp + VectorSingle(v0, 0.0f);
+                    sumM += v0.w;
+                    sumMQ = sumMQ + VectorSingle(this.m_shapeChunkAccumScratch[base + 1u]);
+                    rawRow0 = rawRow0 + VectorSingle(this.m_shapeChunkAccumScratch[base + 2u]);
+                    rawRow1 = rawRow1 + VectorSingle(this.m_shapeChunkAccumScratch[base + 3u]);
+                    rawRow2 = rawRow2 + VectorSingle(this.m_shapeChunkAccumScratch[base + 4u]);
                 }
+                const VectorSingle cmRel = sumMDp * (1.0f / Max(1.0e-6f, sumM));
+                const VectorSingle curCm = refP + cmRel;
+                const VectorSingle aRow0 = rawRow0 - sumMQ * cmRel.x;
+                const VectorSingle aRow1 = rawRow1 - sumMQ * cmRel.y;
+                const VectorSingle aRow2 = rawRow2 - sumMQ * cmRel.z;
                 VectorSingle rotQ = VectorSingle(this.m_shapeMatchQuat);
                 ExtractPolarRotationQuat(MatrixSingle(aRow0, aRow1, aRow2), rotQ);
                 this.m_shapeMatchQuat = f32x4(rotQ);
@@ -3947,41 +3786,18 @@ class SoftBody{
                 if(!useCompliance)
                     fixedBlend = this.computeShapeMatchFixedBlend(this.shapeMatchingStiffness, h);
                 if(useCompliance || fixedBlend > 0.0f){
-                    mut Vector<SoftBodyParticle> partsMut = this.particles;
-                    const auto applyRes = cpuScheduler.parallelFor(
-                        0u,
-                        pCount,
-                        32u,
-                        lambda[in restRef, in curCm, in rotC0, in rotC1, in rotC2, in useCompliance, in compDt2, in fixedBlend, mut partsMut](in usize pi) -> void{
-                            mut SoftBodyParticle pt = partsMut[pi];
-                            if(pt.isFixed || pt.invMass <= 0.0f)
-                                return;
+                    parallel_for(usize pi = 0u; pi < pCount; pi += 32u){
+                        mut SoftBodyParticle pt = this.particles[pi];
+                        if(!pt.isFixed && pt.invMass > 0.0f){
                             f32 shapeBlend = fixedBlend;
                             if(useCompliance)
                                 shapeBlend = pt.invMass / (pt.invMass + compDt2);
-                            if(shapeBlend <= 0.0f)
-                                return;
-                            const VectorSingle curPos = VectorSingle(pt.position);
-                            const f32x4 rLocal = restRef[pi];
-                            const VectorSingle goalPos = curCm + rotC0 * rLocal.x + rotC1 * rLocal.y + rotC2 * rLocal.z;
-                            pt.position = f32x4(curPos + (goalPos - curPos) * shapeBlend, 0.0f);
-                        },
-                        CpuTaskOptions()
-                    );
-                    if(!applyRes.has_value()){
-                        for(usize pi = 0u; pi < pCount; ++pi){
-                            mut SoftBodyParticle pt = this.particles[pi];
-                            if(pt.isFixed || pt.invMass <= 0.0f)
-                                continue;
-                            f32 shapeBlend = fixedBlend;
-                            if(useCompliance)
-                                shapeBlend = pt.invMass / (pt.invMass + compDt2);
-                            if(shapeBlend <= 0.0f)
-                                continue;
-                            const VectorSingle curPos = VectorSingle(pt.position);
-                            const f32x4 rLocal = this.restLocalPositions[pi];
-                            const VectorSingle goalPos = curCm + rotC0 * rLocal.x + rotC1 * rLocal.y + rotC2 * rLocal.z;
-                            pt.position = f32x4(curPos + (goalPos - curPos) * shapeBlend, 0.0f);
+                            if(shapeBlend > 0.0f){
+                                const VectorSingle curPos = VectorSingle(pt.position);
+                                const f32x4 rLocal = this.restLocalPositions[pi];
+                                const VectorSingle goalPos = curCm + rotC0 * rLocal.x + rotC1 * rLocal.y + rotC2 * rLocal.z;
+                                pt.position = f32x4(curPos + (goalPos - curPos) * shapeBlend, 0.0f);
+                            }
                         }
                     }
                 }
@@ -3989,7 +3805,7 @@ class SoftBody{
         }
 
         if(!this.shapeMatchClusters.empty())
-            this.solveShapeMatchClustersWithScheduler(h, invDt2, cpuScheduler);
+            this.solveShapeMatchClusters(h, invDt2);
     }
 
     private void applyAeroDragAndResetLambdas(in f32 h){
@@ -3999,8 +3815,36 @@ class SoftBody{
             const VectorSingle windW = VectorSingle(this.windVelocity);
             const b8 hasDrag = (this.aerodynamicDrag > 0.0f);
             const b8 hasLift = (this.liftCoeff != 0.0f);
-            for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti)
-                ApplySoftBodyAeroDragTriangle(this.surfaceTriangles[ti], pCount, h, dragCoeff, windW, hasDrag, hasLift, this.liftCoeff, this.particles);
+            const f32 liftC = this.liftCoeff;
+            b8 ranPar = false;
+            if(this.surfaceTriangles.size() >= s_SoftBodyParallelThreshold){
+                this.ensureSurfaceTriangleColors();
+                const usize colorBuckets = this.m_surfTriColorOffsets.size();
+                if(colorBuckets > 1u){
+                    ranPar = true;
+                    mut Span<SoftBodyParticle> partsSpan(this.particles);
+                    for(usize cb = 0u; cb + 1u < colorBuckets; ++cb){
+                        const usize bStart = cast<usize>(this.m_surfTriColorOffsets[cb]);
+                        const usize bEnd = cast<usize>(this.m_surfTriColorOffsets[cb + 1u]);
+                        if(bStart >= bEnd)
+                            continue;
+                        const usize bLen = bEnd - bStart;
+                        if(bLen >= 32u){
+                            parallel_for(usize k = bStart; k < bEnd; k += 32u){
+                                ApplySoftBodyAeroDragTriangle(this.surfaceTriangles[this.m_surfTriColorIndices[k]], pCount, h, dragCoeff, windW, hasDrag, hasLift, liftC, partsSpan);
+                            }
+                        }
+                        else{
+                            for(usize k = bStart; k < bEnd; ++k)
+                                ApplySoftBodyAeroDragTriangle(this.surfaceTriangles[this.m_surfTriColorIndices[k]], pCount, h, dragCoeff, windW, hasDrag, hasLift, liftC, partsSpan);
+                        }
+                    }
+                }
+            }
+            if(!ranPar){
+                for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti)
+                    ApplySoftBodyAeroDragTriangle(this.surfaceTriangles[ti], pCount, h, dragCoeff, windW, hasDrag, hasLift, liftC, this.particles);
+            }
         }
 
         this.resetLambdasOnly();
@@ -4032,57 +3876,6 @@ class SoftBody{
         const f32x4 zero4(0.0f, 0.0f, 0.0f, 0.0f);
         for(usize ai = 0u; ai < attCount; ++ai)
             this.m_scratchAttLambda[ai] = zero4;
-    }
-
-    private void applyAeroDragAndResetLambdasWithScheduler(in f32 h, mut CpuTaskScheduler cpuScheduler){
-        if((this.aerodynamicDrag > 0.0f || this.liftCoeff != 0.0f) && this.surfaceTriangles.size() >= s_SoftBodyParallelThreshold && cpuScheduler.isParallelEnabled()){
-            this.ensureSurfaceTriangleColors();
-            const usize pCount = this.particles.size();
-            const f32 dragCoeff = this.aerodynamicDrag * h / 6.0f;
-            const VectorSingle windW = VectorSingle(this.windVelocity);
-            const b8 hasDrag = (this.aerodynamicDrag > 0.0f);
-            const b8 hasLift = (this.liftCoeff != 0.0f);
-            const f32 liftC = this.liftCoeff;
-            in Vector<SoftBodyTriangle> trisRef = this.surfaceTriangles;
-            in Vector<u32> idxRef = this.m_surfTriColorIndices;
-            mut Vector<SoftBodyParticle> partsMut = this.particles;
-            b8 ranPar = false;
-            const usize colorBuckets = this.m_surfTriColorOffsets.size();
-            if(colorBuckets > 1u){
-                ranPar = true;
-                for(usize cb = 0u; cb + 1u < colorBuckets; ++cb){
-                    const usize bStart = cast<usize>(this.m_surfTriColorOffsets[cb]);
-                    const usize bEnd = cast<usize>(this.m_surfTriColorOffsets[cb + 1u]);
-                    if(bStart >= bEnd)
-                        continue;
-                    const usize bLen = bEnd - bStart;
-                    if(bLen >= 32u){
-                        const auto res = cpuScheduler.parallelFor(
-                            bStart,
-                            bEnd,
-                            32u,
-                            lambda[in trisRef, in idxRef, in pCount, in h, in dragCoeff, in windW, in hasDrag, in hasLift, in liftC, mut partsMut](in usize k) -> void{
-                                ApplySoftBodyAeroDragTriangle(trisRef[idxRef[k]], pCount, h, dragCoeff, windW, hasDrag, hasLift, liftC, partsMut);
-                            },
-                            CpuTaskOptions()
-                        );
-                        if(!res.has_value()){
-                            ranPar = false;
-                            break;
-                        }
-                    }
-                    else{
-                        for(usize k = bStart; k < bEnd; ++k)
-                            ApplySoftBodyAeroDragTriangle(this.surfaceTriangles[this.m_surfTriColorIndices[k]], pCount, h, dragCoeff, windW, hasDrag, hasLift, liftC, this.particles);
-                    }
-                }
-            }
-            if(ranPar){
-                this.resetLambdasOnly();
-                return;
-            }
-        }
-        this.applyAeroDragAndResetLambdas(h);
     }
 
     private void prepareAttachments(in PhysicsWorld world){
@@ -4312,62 +4105,46 @@ class SoftBody{
 
     private void solveTethers(in f32 invDt2){
         const usize pCount = this.particles.size();
-        for(usize ti = 0u; ti < this.tetherConstraints.size(); ++ti)
-            SolveSoftBodyTetherItem(invDt2, pCount, this.tetherConstraints[ti], this.particles);
-    }
-
-    private void solveTethersWithScheduler(in f32 invDt2, mut CpuTaskScheduler cpuScheduler){
-        const usize pCount = this.particles.size();
         const usize tCount = this.tetherConstraints.size();
-        if(tCount < s_SoftBodyParallelThreshold || !cpuScheduler.isParallelEnabled() || pCount == 0u){
-            this.solveTethers(invDt2);
-            return;
-        }
-        if(this.m_tethersParSafeTopoVer != this.topologyVersion || this.m_tethersParSafeCount != tCount || this.m_tethersParSafePCount != pCount){
-            this.m_tethersParSafeTopoVer = this.topologyVersion;
-            this.m_tethersParSafeCount = tCount;
-            this.m_tethersParSafePCount = pCount;
-            const u32 epoch = this.nextParSafeEpoch(pCount);
-            this.m_tethersParSafe = true;
-            for(usize ti = 0u; ti < tCount; ++ti){
-                in SoftBodyTetherConstraint tc = this.tetherConstraints[ti];
-                if(tc.anchorIndex >= pCount || tc.particleIndex >= pCount || tc.anchorIndex == tc.particleIndex)
-                    continue;
-                const b8 pMovable = !this.particles[tc.particleIndex].isFixed && this.particles[tc.particleIndex].invMass > 1.0e-12f;
-                if(!pMovable)
-                    continue;
-                if(this.m_parSafeEpochScratch[tc.particleIndex] == epoch){
-                    this.m_tethersParSafe = false;
-                    break;
-                }
-                this.m_parSafeEpochScratch[tc.particleIndex] = epoch;
-                const b8 aMovable = !this.particles[tc.anchorIndex].isFixed && this.particles[tc.anchorIndex].invMass > 0.0f;
-                if(aMovable){
-                    if(this.m_parSafeEpochScratch[tc.anchorIndex] == epoch){
+        if(tCount >= s_SoftBodyParallelThreshold && pCount > 0u){
+            if(this.m_tethersParSafeTopoVer != this.topologyVersion || this.m_tethersParSafeCount != tCount || this.m_tethersParSafePCount != pCount){
+                this.m_tethersParSafeTopoVer = this.topologyVersion;
+                this.m_tethersParSafeCount = tCount;
+                this.m_tethersParSafePCount = pCount;
+                const u32 epoch = this.nextParSafeEpoch(pCount);
+                this.m_tethersParSafe = true;
+                for(usize ti = 0u; ti < tCount; ++ti){
+                    in SoftBodyTetherConstraint tc = this.tetherConstraints[ti];
+                    if(tc.anchorIndex >= pCount || tc.particleIndex >= pCount || tc.anchorIndex == tc.particleIndex)
+                        continue;
+                    const b8 pMovable = !this.particles[tc.particleIndex].isFixed && this.particles[tc.particleIndex].invMass > 1.0e-12f;
+                    if(!pMovable)
+                        continue;
+                    if(this.m_parSafeEpochScratch[tc.particleIndex] == epoch){
                         this.m_tethersParSafe = false;
                         break;
                     }
-                    this.m_parSafeEpochScratch[tc.anchorIndex] = epoch;
+                    this.m_parSafeEpochScratch[tc.particleIndex] = epoch;
+                    const b8 aMovable = !this.particles[tc.anchorIndex].isFixed && this.particles[tc.anchorIndex].invMass > 0.0f;
+                    if(aMovable){
+                        if(this.m_parSafeEpochScratch[tc.anchorIndex] == epoch){
+                            this.m_tethersParSafe = false;
+                            break;
+                        }
+                        this.m_parSafeEpochScratch[tc.anchorIndex] = epoch;
+                    }
                 }
             }
+            if(this.m_tethersParSafe){
+                mut Span<SoftBodyParticle> partsSpan(this.particles);
+                parallel_for(usize ti = 0u; ti < tCount; ti += 32u){
+                    SolveSoftBodyTetherItem(invDt2, pCount, this.tetherConstraints[ti], partsSpan);
+                }
+                return;
+            }
         }
-        if(!this.m_tethersParSafe){
-            this.solveTethers(invDt2);
-            return;
-        }
-        mut Vector<SoftBodyTetherConstraint> tethMut = this.tetherConstraints;
-        mut Vector<SoftBodyParticle> partsMut = this.particles;
-        const auto res = cpuScheduler.parallelFor(
-            0u,
-            tCount,
-            32u,
-            lambda[in invDt2, in pCount, mut tethMut, mut partsMut](in usize ti) -> void{
-                SolveSoftBodyTetherItem(invDt2, pCount, tethMut[ti], partsMut);
-            },
-            CpuTaskOptions()
-        );
-        if(!res.has_value())
-            this.solveTethers(invDt2);
+        for(usize ti = 0u; ti < tCount; ++ti)
+            SolveSoftBodyTetherItem(invDt2, pCount, this.tetherConstraints[ti], this.particles);
     }
 
     private void finalizeConstraintColorBuckets(in u32 maxColor, in usize cCount, mut Vector<u32> outOffsets, mut Vector<u32> outIndices){
@@ -4575,41 +4352,24 @@ class SoftBody{
         this.buildFourNodeColorBuckets(this.dihedralBendingConstraints, pCount, this.m_dihedralColorOffsets, this.m_dihedralColorIndices);
     }
 
-    private void solveDistanceColorBucketsWithScheduler<TConstraint>(
+    private void solveDistanceColorBuckets<TConstraint>(
         in Vector<u32> colorOffsets,
         in Vector<u32> colorIndices,
         in f32 invDt2,
-        mut Vector<TConstraint> constraints,
-        mut CpuTaskScheduler cpuScheduler
+        mut Vector<TConstraint> constraints
     ){
         const usize colorBuckets = colorOffsets.size();
+        mut Span<SoftBodyParticle> partsSpan(this.particles);
         for(usize cb = 0u; cb + 1u < colorBuckets; ++cb){
             const usize bStart = cast<usize>(colorOffsets[cb]);
             const usize bEnd = cast<usize>(colorOffsets[cb + 1u]);
             const usize bLen = bEnd - bStart;
             if(bLen >= s_SoftBodyParallelThreshold){
-                in Vector<u32> idxRef = colorIndices;
-                mut Vector<TConstraint> cMut = constraints;
-                mut Vector<SoftBodyParticle> partsMut = this.particles;
-                const auto res = cpuScheduler.parallelFor(
-                    bStart,
-                    bEnd,
-                    16u,
-                    lambda[in idxRef, in invDt2, mut cMut, mut partsMut](in usize k) -> void{
-                        mut TConstraint item = cMut[idxRef[k]];
-                        f32 lam = item.lambda;
-                        SolveSoftBodyDistancePairItem(item.p0, item.p1, item.restLength, item.compliance, invDt2, lam, partsMut);
-                        item.lambda = lam;
-                    },
-                    CpuTaskOptions()
-                );
-                if(!res.has_value()){
-                    for(usize k = bStart; k < bEnd; ++k){
-                        mut TConstraint item = constraints[colorIndices[k]];
-                        f32 lam = item.lambda;
-                        this.solveDistancePair(item.p0, item.p1, item.restLength, item.compliance, lam, invDt2);
-                        item.lambda = lam;
-                    }
+                parallel_for(usize k = bStart; k < bEnd; k += 16u){
+                    mut TConstraint item = constraints[colorIndices[k]];
+                    f32 lam = item.lambda;
+                    SolveSoftBodyDistancePairItem(item.p0, item.p1, item.restLength, item.compliance, invDt2, lam, partsSpan);
+                    item.lambda = lam;
                 }
             }
             else{
@@ -4681,12 +4441,12 @@ class SoftBody{
         }
     }
 
-    private void solveBackstopsWithScheduler(mut CpuTaskScheduler cpuScheduler){
+    private void solveBackstops(){
         const usize pCount = this.particles.size();
         const usize bsCount = this.backstopConstraints.size();
         if(bsCount == 0u || pCount == 0u)
             return;
-        if(bsCount < s_SoftBodyParallelThreshold || !cpuScheduler.isParallelEnabled()){
+        if(bsCount < s_SoftBodyParallelThreshold){
             for(usize bsi = 0u; bsi < bsCount; ++bsi)
                 SolveSoftBodyBackstopItem(pCount, this.backstopConstraints[bsi], this.particles);
             return;
@@ -4713,20 +4473,9 @@ class SoftBody{
                 SolveSoftBodyBackstopItem(pCount, this.backstopConstraints[bsi], this.particles);
             return;
         }
-        in Vector<SoftBodyBackstopConstraint> bsRef = this.backstopConstraints;
-        mut Vector<SoftBodyParticle> partsMut = this.particles;
-        const auto res = cpuScheduler.parallelFor(
-            0u,
-            bsCount,
-            32u,
-            lambda[in pCount, in bsRef, mut partsMut](in usize bsi) -> void{
-                SolveSoftBodyBackstopItem(pCount, bsRef[bsi], partsMut);
-            },
-            CpuTaskOptions()
-        );
-        if(!res.has_value()){
-            for(usize bsi = 0u; bsi < bsCount; ++bsi)
-                SolveSoftBodyBackstopItem(pCount, this.backstopConstraints[bsi], this.particles);
+        mut Span<SoftBodyParticle> partsSpan(this.particles);
+        parallel_for(usize bsi = 0u; bsi < bsCount; bsi += 32u){
+            SolveSoftBodyBackstopItem(pCount, this.backstopConstraints[bsi], partsSpan);
         }
     }
 
@@ -4968,39 +4717,27 @@ class SoftBody{
             SolveSoftBodyBackstopItem(pCount, this.backstopConstraints[bsi], this.particles);
     }
 
-    private void solveSubstepConstraintsAndAttachmentsParallel(in f32 h, in f32 invDt2, in u32 iterCount, mut PhysicsWorld world, mut CpuTaskScheduler cpuScheduler){
+    private void solveSubstepConstraintsAndAttachmentsParallel(in f32 h, in f32 invDt2, in u32 iterCount, mut PhysicsWorld world){
         this.rebuildConstraintColorsIfNeeded();
         this.prepareVolumeStepScratch();
         const usize attCount = this.attachments.size();
+        mut Span<SoftBodyParticle> partsSpan(this.particles);
         for(u32 it = 0u; it < iterCount; ++it){
-            this.solveDistanceColorBucketsWithScheduler(this.m_distColorOffsets, this.m_distColorIndices, invDt2, this.distanceConstraints, cpuScheduler);
-            this.solveDistanceColorBucketsWithScheduler(this.m_bendColorOffsets, this.m_bendColorIndices, invDt2, this.bendingConstraints, cpuScheduler);
+            this.solveDistanceColorBuckets(this.m_distColorOffsets, this.m_distColorIndices, invDt2, this.distanceConstraints);
+            this.solveDistanceColorBuckets(this.m_bendColorOffsets, this.m_bendColorIndices, invDt2, this.bendingConstraints);
             const usize aColorBuckets = this.m_anisoColorOffsets.size();
             for(usize cb = 0u; cb + 1u < aColorBuckets; ++cb){
                 const usize bStart = cast<usize>(this.m_anisoColorOffsets[cb]);
                 const usize bEnd = cast<usize>(this.m_anisoColorOffsets[cb + 1u]);
                 const usize bLen = bEnd - bStart;
                 if(bLen >= s_SoftBodyParallelThreshold){
-                    in Vector<u32> idxRef = this.m_anisoColorIndices;
-                    mut Vector<SoftBodyAnisotropicClothConstraint> anisoMut = this.anisotropicConstraints;
-                    mut Vector<SoftBodyParticle> partsMut = this.particles;
-                    const auto aRes = cpuScheduler.parallelFor(
-                        bStart,
-                        bEnd,
-                        16u,
-                        lambda[in idxRef, in invDt2, mut anisoMut, mut partsMut](in usize k) -> void{
-                            SolveSoftBodyAnisotropicClothConstraint(anisoMut[idxRef[k]], invDt2, partsMut);
-                        },
-                        CpuTaskOptions()
-                    );
-                    if(!aRes.has_value()){
-                        for(usize k = bStart; k < bEnd; ++k)
-                            SolveSoftBodyAnisotropicClothConstraint(this.anisotropicConstraints[this.m_anisoColorIndices[k]], invDt2, this.particles);
+                    parallel_for(usize k = bStart; k < bEnd; k += 16u){
+                        SolveSoftBodyAnisotropicClothConstraint(this.anisotropicConstraints[this.m_anisoColorIndices[k]], invDt2, partsSpan);
                     }
                 }
                 else{
                     for(usize k = bStart; k < bEnd; ++k)
-                        SolveSoftBodyAnisotropicClothConstraint(this.anisotropicConstraints[this.m_anisoColorIndices[k]], invDt2, this.particles);
+                        SolveSoftBodyAnisotropicClothConstraint(this.anisotropicConstraints[this.m_anisoColorIndices[k]], invDt2, partsSpan);
                 }
             }
             const usize dbColorBuckets = this.m_dihedralColorOffsets.size();
@@ -5009,26 +4746,13 @@ class SoftBody{
                 const usize bEnd = cast<usize>(this.m_dihedralColorOffsets[cb + 1u]);
                 const usize bLen = bEnd - bStart;
                 if(bLen >= s_SoftBodyParallelThreshold){
-                    in Vector<u32> idxRef = this.m_dihedralColorIndices;
-                    mut Vector<SoftBodyDihedralBendingConstraint> dbMut = this.dihedralBendingConstraints;
-                    mut Vector<SoftBodyParticle> partsMut = this.particles;
-                    const auto dbRes = cpuScheduler.parallelFor(
-                        bStart,
-                        bEnd,
-                        16u,
-                        lambda[in idxRef, in invDt2, mut dbMut, mut partsMut](in usize k) -> void{
-                            SolveSoftBodyDihedralBendingItem(invDt2, dbMut[idxRef[k]], partsMut);
-                        },
-                        CpuTaskOptions()
-                    );
-                    if(!dbRes.has_value()){
-                        for(usize k = bStart; k < bEnd; ++k)
-                            SolveSoftBodyDihedralBendingItem(invDt2, this.dihedralBendingConstraints[this.m_dihedralColorIndices[k]], this.particles);
+                    parallel_for(usize k = bStart; k < bEnd; k += 16u){
+                        SolveSoftBodyDihedralBendingItem(invDt2, this.dihedralBendingConstraints[this.m_dihedralColorIndices[k]], partsSpan);
                     }
                 }
                 else{
                     for(usize k = bStart; k < bEnd; ++k)
-                        SolveSoftBodyDihedralBendingItem(invDt2, this.dihedralBendingConstraints[this.m_dihedralColorIndices[k]], this.particles);
+                        SolveSoftBodyDihedralBendingItem(invDt2, this.dihedralBendingConstraints[this.m_dihedralColorIndices[k]], partsSpan);
                 }
             }
             const usize vColorBuckets = this.m_volColorOffsets.size();
@@ -5037,48 +4761,31 @@ class SoftBody{
                 const usize bEnd = cast<usize>(this.m_volColorOffsets[cb + 1u]);
                 const usize bLen = bEnd - bStart;
                 if(bLen >= s_SoftBodyParallelThreshold){
-                    in Vector<u32> idxRef = this.m_volColorIndices;
-                    in Vector<f32x4> lameRef = this.m_volLameScratch;
-                    mut Vector<SoftBodyVolumeConstraint> volMut = this.volumeConstraints;
-                    mut Vector<SoftBodyParticle> partsMut = this.particles;
-                    const auto vRes = cpuScheduler.parallelFor(
-                        bStart,
-                        bEnd,
-                        16u,
-                        lambda[in idxRef, in lameRef, in invDt2, mut volMut, mut partsMut](in usize k) -> void{
-                            const u32 ci = idxRef[k];
-                            mut SoftBodyVolumeConstraint vc = volMut[ci];
-                            SolveSoftBodyVolumeConstraint(invDt2, VectorSingle(lameRef[ci]), true, vc, partsMut);
-                        },
-                        CpuTaskOptions()
-                    );
-                    if(!vRes.has_value()){
-                        for(usize k = bStart; k < bEnd; ++k){
-                            const u32 ci = this.m_volColorIndices[k];
-                            mut SoftBodyVolumeConstraint vc = this.volumeConstraints[ci];
-                            SolveSoftBodyVolumeConstraint(invDt2, VectorSingle(this.m_volLameScratch[ci]), true, vc, this.particles);
-                        }
+                    parallel_for(usize k = bStart; k < bEnd; k += 16u){
+                        const u32 ci = this.m_volColorIndices[k];
+                        mut SoftBodyVolumeConstraint vc = this.volumeConstraints[ci];
+                        SolveSoftBodyVolumeConstraint(invDt2, VectorSingle(this.m_volLameScratch[ci]), true, vc, partsSpan);
                     }
                 }
                 else{
                     for(usize k = bStart; k < bEnd; ++k){
                         const u32 ci = this.m_volColorIndices[k];
                         mut SoftBodyVolumeConstraint vc = this.volumeConstraints[ci];
-                        SolveSoftBodyVolumeConstraint(invDt2, VectorSingle(this.m_volLameScratch[ci]), true, vc, this.particles);
+                        SolveSoftBodyVolumeConstraint(invDt2, VectorSingle(this.m_volLameScratch[ci]), true, vc, partsSpan);
                     }
                 }
             }
-            this.solvePressureConstraintWithScheduler(invDt2, cpuScheduler);
-            this.solveTethersWithScheduler(invDt2, cpuScheduler);
+            this.solvePressureConstraint(invDt2);
+            this.solveTethers(invDt2);
             this.solveRodConstraints(invDt2);
             for(usize ai = 0u; ai < attCount; ++ai)
                 this.solveAttachmentConstraintItem(ai, invDt2);
         }
-        this.applyVolumeConstraintPlasticityWithScheduler(h, cpuScheduler);
+        this.applyVolumeConstraintPlasticity(h);
         this.applySurfaceClothPlasticity(h);
         this.commitAttachmentImpulses(h, world);
-        this.solveGoalAndShapeMatchingWithScheduler(h, invDt2, cpuScheduler);
-        this.solveBackstopsWithScheduler(cpuScheduler);
+        this.solveGoalAndShapeMatching(h, invDt2);
+        this.solveBackstops();
     }
 
     private void ensureSurfaceTriangleColors(){
@@ -5120,56 +4827,41 @@ class SoftBody{
         in f32 hStep,
         in f32 invDtCol,
         in VectorSingle identRot,
+        in b8 allowParallel,
         mut PhysicsWorld world
     ){
         if(!this.enableSurfaceTriangleCollision || this.m_scratchCandCache.empty() || this.surfaceTriangles.empty())
             return;
         const VectorSingle rVec(this.particleRadius, this.particleRadius, this.particleRadius, 0.0f);
-        const usize candCount = this.m_scratchCandCache.size();
-        const b8 useBvh = (candCount > 8u && !this.m_candBvhNodes.empty());
-        if(this.m_scratchWorkerImpulses.empty())
-            this.m_scratchWorkerImpulses.resize(1u);
-        this.m_scratchWorkerImpulses[0u].clear();
-        for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti){
-            CollideSoftBodySurfaceTriangleItem(
-                this.surfaceTriangles[ti],
-                world,
-                this.m_scratchCandCache,
-                this.m_candBvhOrder,
-                this.m_candBvhNodes,
-                useBvh,
-                softMaterial,
-                rVec,
-                hStep,
-                invDtCol,
-                identRot,
-                this.particles,
-                this.m_scratchOvHits,
-                this.m_scratchOvCandIdx,
-                this.m_scratchWorkerImpulses[0u]
-            );
-        }
-        if(!this.m_scratchWorkerImpulses[0u].empty())
-            this.commitWorldCollisionImpulses(world, Span<SoftBodyColImpulse>(this.m_scratchWorkerImpulses[0u]));
-    }
-
-    private void collideSurfaceTrianglesWithCandCacheWithScheduler(
-        in SurfaceMaterial softMaterial,
-        in f32 hStep,
-        in f32 invDtCol,
-        in VectorSingle identRot,
-        mut PhysicsWorld world,
-        mut CpuTaskScheduler cpuScheduler
-    ){
-        if(!this.enableSurfaceTriangleCollision || this.m_scratchCandCache.empty() || this.surfaceTriangles.empty())
-            return;
-        if(this.surfaceTriangles.size() < s_SoftBodyParallelThreshold || !cpuScheduler.isParallelEnabled()){
-            this.collideSurfaceTrianglesWithCandCache(softMaterial, hStep, invDtCol, identRot, world);
+        const b8 useBvh = (this.m_scratchCandCache.size() > 8u && !this.m_candBvhNodes.empty());
+        if(!allowParallel || this.surfaceTriangles.size() < s_SoftBodyParallelThreshold){
+            if(this.m_scratchWorkerImpulses.empty())
+                this.m_scratchWorkerImpulses.resize(1u);
+            this.m_scratchWorkerImpulses[0u].clear();
+            for(usize ti = 0u; ti < this.surfaceTriangles.size(); ++ti){
+                CollideSoftBodySurfaceTriangleItem(
+                    this.surfaceTriangles[ti],
+                    world,
+                    this.m_scratchCandCache,
+                    this.m_candBvhOrder,
+                    this.m_candBvhNodes,
+                    useBvh,
+                    softMaterial,
+                    rVec,
+                    hStep,
+                    invDtCol,
+                    identRot,
+                    this.particles,
+                    this.m_scratchOvHits,
+                    this.m_scratchOvCandIdx,
+                    this.m_scratchWorkerImpulses[0u]
+                );
+            }
+            if(!this.m_scratchWorkerImpulses[0u].empty())
+                this.commitWorldCollisionImpulses(world, Span<SoftBodyColImpulse>(this.m_scratchWorkerImpulses[0u]));
             return;
         }
         this.ensureSurfaceTriangleColors();
-        const VectorSingle rVec(this.particleRadius, this.particleRadius, this.particleRadius, 0.0f);
-        const b8 useBvh = (this.m_scratchCandCache.size() > 8u && !this.m_candBvhNodes.empty());
         if(this.m_scratchWorkerOvHits.size() < 16u)
             this.m_scratchWorkerOvHits.resize(16u);
         if(this.m_scratchWorkerOvCandIdx.size() < 16u)
@@ -5179,58 +4871,40 @@ class SoftBody{
         for(usize c = 0u; c < 16u; ++c)
             this.m_scratchWorkerImpulses[c].clear();
 
-        in PhysicsWorld worldRef = world;
-        in Vector<SoftBodyTriangle> trisRef = this.surfaceTriangles;
-        in Vector<u32> idxRef = this.m_surfTriColorIndices;
-        in Vector<SoftBodyCandShapeCache> candRef = this.m_scratchCandCache;
-        in Vector<u32> candOrderRef = this.m_candBvhOrder;
-        in Vector<FlatBvhNode> candNodesRef = this.m_candBvhNodes;
-        mut Vector<SoftBodyParticle> partsMut = this.particles;
-        mut Vector<Vector<ShapeOverlapHit>> workerHits = this.m_scratchWorkerOvHits;
-        mut Vector<Vector<u32>> workerOvCandIdx = this.m_scratchWorkerOvCandIdx;
-        mut Vector<Vector<SoftBodyColImpulse>> workerImpulses = this.m_scratchWorkerImpulses;
-
+        mut Span<SoftBodyParticle> partsSpan(this.particles);
         const usize colorBuckets = this.m_surfTriColorOffsets.size();
         for(usize cb = 0u; cb + 1u < colorBuckets; ++cb){
             const usize bStart = cast<usize>(this.m_surfTriColorOffsets[cb]);
             const usize bEnd = cast<usize>(this.m_surfTriColorOffsets[cb + 1u]);
             const usize bLen = bEnd - bStart;
-            b8 ranColorParallel = false;
             if(bLen >= s_SoftBodyParallelThreshold){
                 const usize chunks = Min(cast<usize>(16u), Max(cast<usize>(1u), (bLen + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
                 const usize chunkSize = (bLen + chunks - 1u) / chunks;
-                const auto res = cpuScheduler.parallelFor(
-                    0u,
-                    chunks,
-                    1u,
-                    lambda[in bStart, in bEnd, in chunkSize, in worldRef, in trisRef, in idxRef, in candRef, in candOrderRef, in candNodesRef, in useBvh, in softMaterial, in rVec, in hStep, in invDtCol, in identRot, mut partsMut, mut workerHits, mut workerOvCandIdx, mut workerImpulses](in usize chunkIdx) -> void{
-                        const usize kBeg = bStart + chunkIdx * chunkSize;
-                        const usize kEnd = Min(kBeg + chunkSize, bEnd);
-                        for(usize k = kBeg; k < kEnd; ++k){
-                            CollideSoftBodySurfaceTriangleItem(
-                                trisRef[idxRef[k]],
-                                worldRef,
-                                candRef,
-                                candOrderRef,
-                                candNodesRef,
-                                useBvh,
-                                softMaterial,
-                                rVec,
-                                hStep,
-                                invDtCol,
-                                identRot,
-                                partsMut,
-                                workerHits[chunkIdx],
-                                workerOvCandIdx[chunkIdx],
-                                workerImpulses[chunkIdx]
-                            );
-                        }
-                    },
-                    CpuTaskOptions()
-                );
-                ranColorParallel = res.has_value();
+                parallel_for(usize chunkIdx = 0u; chunkIdx < chunks; ++chunkIdx){
+                    const usize kBeg = bStart + chunkIdx * chunkSize;
+                    const usize kEnd = Min(kBeg + chunkSize, bEnd);
+                    for(usize k = kBeg; k < kEnd; ++k){
+                        CollideSoftBodySurfaceTriangleItem(
+                            this.surfaceTriangles[this.m_surfTriColorIndices[k]],
+                            world,
+                            this.m_scratchCandCache,
+                            this.m_candBvhOrder,
+                            this.m_candBvhNodes,
+                            useBvh,
+                            softMaterial,
+                            rVec,
+                            hStep,
+                            invDtCol,
+                            identRot,
+                            partsSpan,
+                            this.m_scratchWorkerOvHits[chunkIdx],
+                            this.m_scratchWorkerOvCandIdx[chunkIdx],
+                            this.m_scratchWorkerImpulses[chunkIdx]
+                        );
+                    }
+                }
             }
-            if(!ranColorParallel){
+            else{
                 for(usize k = bStart; k < bEnd; ++k){
                     CollideSoftBodySurfaceTriangleItem(
                         this.surfaceTriangles[this.m_surfTriColorIndices[k]],
@@ -5736,7 +5410,7 @@ class SoftBody{
             pi.position = f32x4(p0, 0.0f);
     }
 
-    private void prepareSelfTriBvhWithScheduler(in usize pCount, in b8 allowParallel, mut CpuTaskScheduler cpuScheduler){
+    private void prepareSelfTriBvh(in usize pCount, in b8 allowParallel){
         const usize triCount = this.surfaceTriangles.size();
         const b8 contSelf = this.enableContinuousSelfCollision;
         if(
@@ -5752,44 +5426,32 @@ class SoftBody{
         this.m_selfTriMaxsScratch.resize(triCount);
         const f32x4 invMin(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
         const f32x4 invMax(-1.0e30f, -1.0e30f, -1.0e30f, 0.0f);
-        b8 didPar = false;
-        if(allowParallel && triCount >= s_SoftBodyParallelThreshold && cpuScheduler.isParallelEnabled()){
-            in Vector<SoftBodyTriangle> trisRef = this.surfaceTriangles;
-            in Vector<SoftBodyParticle> partsRef = this.particles;
-            mut Vector<f32x4> minsMut = this.m_selfTriMinsScratch;
-            mut Vector<f32x4> maxsMut = this.m_selfTriMaxsScratch;
-            const auto res = cpuScheduler.parallelFor(
-                0u,
-                triCount,
-                64u,
-                lambda[in trisRef, in partsRef, in pCount, in contSelf, in invMin, in invMax, mut minsMut, mut maxsMut](in usize ti) -> void{
-                    in SoftBodyTriangle tri = trisRef[ti];
-                    if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount){
-                        minsMut[ti] = invMin;
-                        maxsMut[ti] = invMax;
-                        return;
-                    }
-                    const VectorSingle v0 = VectorSingle(partsRef[tri.p0].position);
-                    const VectorSingle v1 = VectorSingle(partsRef[tri.p1].position);
-                    const VectorSingle v2 = VectorSingle(partsRef[tri.p2].position);
+        if(allowParallel && triCount >= s_SoftBodyParallelThreshold){
+            parallel_for(usize ti = 0u; ti < triCount; ti += 64u){
+                in SoftBodyTriangle tri = this.surfaceTriangles[ti];
+                if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount){
+                    this.m_selfTriMinsScratch[ti] = invMin;
+                    this.m_selfTriMaxsScratch[ti] = invMax;
+                }
+                else{
+                    const VectorSingle v0 = VectorSingle(this.particles[tri.p0].position);
+                    const VectorSingle v1 = VectorSingle(this.particles[tri.p1].position);
+                    const VectorSingle v2 = VectorSingle(this.particles[tri.p2].position);
                     VectorSingle bMin = Min(v0, Min(v1, v2));
                     VectorSingle bMax = Max(v0, Max(v1, v2));
                     if(contSelf){
-                        const VectorSingle pv0 = VectorSingle(partsRef[tri.p0].prevPosition);
-                        const VectorSingle pv1 = VectorSingle(partsRef[tri.p1].prevPosition);
-                        const VectorSingle pv2 = VectorSingle(partsRef[tri.p2].prevPosition);
+                        const VectorSingle pv0 = VectorSingle(this.particles[tri.p0].prevPosition);
+                        const VectorSingle pv1 = VectorSingle(this.particles[tri.p1].prevPosition);
+                        const VectorSingle pv2 = VectorSingle(this.particles[tri.p2].prevPosition);
                         bMin = Min(bMin, Min(pv0, Min(pv1, pv2)));
                         bMax = Max(bMax, Max(pv0, Max(pv1, pv2)));
                     }
-                    minsMut[ti] = f32x4(bMin, 0.0f);
-                    maxsMut[ti] = f32x4(bMax, 0.0f);
-                },
-                CpuTaskOptions()
-            );
-            if(res.has_value())
-                didPar = true;
+                    this.m_selfTriMinsScratch[ti] = f32x4(bMin, 0.0f);
+                    this.m_selfTriMaxsScratch[ti] = f32x4(bMax, 0.0f);
+                }
+            }
         }
-        if(!didPar){
+        else{
             for(usize ti = 0u; ti < triCount; ++ti){
                 in SoftBodyTriangle tri = this.surfaceTriangles[ti];
                 if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount){
@@ -5833,12 +5495,7 @@ class SoftBody{
         this.m_selfTriBvhCont = contSelf;
     }
 
-    private void prepareSelfTriBvh(in usize pCount){
-        CpuTaskScheduler seqSched(0u);
-        this.prepareSelfTriBvhWithScheduler(pCount, false, seqSched);
-    }
-
-    private void prepareSelfEdgeBvhWithScheduler(in usize pCount, in b8 allowParallel, mut CpuTaskScheduler cpuScheduler){
+    private void prepareSelfEdgeBvh(in usize pCount, in b8 allowParallel){
         const usize distCount = this.distanceConstraints.size();
         const b8 contSelf = this.enableContinuousSelfCollision;
         if(
@@ -5854,51 +5511,40 @@ class SoftBody{
         this.m_selfEdgeMaxsScratch.resize(distCount);
         const f32x4 invMin(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
         const f32x4 invMax(-1.0e30f, -1.0e30f, -1.0e30f, 0.0f);
-        b8 didPar = false;
-        if(allowParallel && distCount >= s_SoftBodyParallelThreshold && cpuScheduler.isParallelEnabled()){
-            in Vector<SoftBodyDistanceConstraint> distRef = this.distanceConstraints;
-            in Vector<SoftBodyParticle> partsRef = this.particles;
-            mut Vector<f32x4> minsMut = this.m_selfEdgeMinsScratch;
-            mut Vector<f32x4> maxsMut = this.m_selfEdgeMaxsScratch;
-            const auto res = cpuScheduler.parallelFor(
-                0u,
-                distCount,
-                64u,
-                lambda[in distRef, in partsRef, in pCount, in contSelf, in invMin, in invMax, mut minsMut, mut maxsMut](in usize ei) -> void{
-                    in SoftBodyDistanceConstraint dc = distRef[ei];
-                    if(dc.p0 >= pCount || dc.p1 >= pCount){
-                        minsMut[ei] = invMin;
-                        maxsMut[ei] = invMax;
-                        return;
-                    }
-                    f32 wa = partsRef[dc.p0].invMass;
-                    f32 wb = partsRef[dc.p1].invMass;
-                    if(partsRef[dc.p0].isFixed) wa = 0.0f;
-                    if(partsRef[dc.p1].isFixed) wb = 0.0f;
+        if(allowParallel && distCount >= s_SoftBodyParallelThreshold){
+            parallel_for(usize ei = 0u; ei < distCount; ei += 64u){
+                in SoftBodyDistanceConstraint dc = this.distanceConstraints[ei];
+                if(dc.p0 >= pCount || dc.p1 >= pCount){
+                    this.m_selfEdgeMinsScratch[ei] = invMin;
+                    this.m_selfEdgeMaxsScratch[ei] = invMax;
+                }
+                else{
+                    f32 wa = this.particles[dc.p0].invMass;
+                    f32 wb = this.particles[dc.p1].invMass;
+                    if(this.particles[dc.p0].isFixed) wa = 0.0f;
+                    if(this.particles[dc.p1].isFixed) wb = 0.0f;
                     if(wa <= 0.0f && wb <= 0.0f){
-                        minsMut[ei] = invMin;
-                        maxsMut[ei] = invMax;
-                        return;
+                        this.m_selfEdgeMinsScratch[ei] = invMin;
+                        this.m_selfEdgeMaxsScratch[ei] = invMax;
                     }
-                    const VectorSingle v0 = VectorSingle(partsRef[dc.p0].position);
-                    const VectorSingle v1 = VectorSingle(partsRef[dc.p1].position);
-                    VectorSingle bMin = Min(v0, v1);
-                    VectorSingle bMax = Max(v0, v1);
-                    if(contSelf){
-                        const VectorSingle pv0 = VectorSingle(partsRef[dc.p0].prevPosition);
-                        const VectorSingle pv1 = VectorSingle(partsRef[dc.p1].prevPosition);
-                        bMin = Min(bMin, Min(pv0, pv1));
-                        bMax = Max(bMax, Max(pv0, pv1));
+                    else{
+                        const VectorSingle v0 = VectorSingle(this.particles[dc.p0].position);
+                        const VectorSingle v1 = VectorSingle(this.particles[dc.p1].position);
+                        VectorSingle bMin = Min(v0, v1);
+                        VectorSingle bMax = Max(v0, v1);
+                        if(contSelf){
+                            const VectorSingle pv0 = VectorSingle(this.particles[dc.p0].prevPosition);
+                            const VectorSingle pv1 = VectorSingle(this.particles[dc.p1].prevPosition);
+                            bMin = Min(bMin, Min(pv0, pv1));
+                            bMax = Max(bMax, Max(pv0, pv1));
+                        }
+                        this.m_selfEdgeMinsScratch[ei] = f32x4(bMin, 0.0f);
+                        this.m_selfEdgeMaxsScratch[ei] = f32x4(bMax, 0.0f);
                     }
-                    minsMut[ei] = f32x4(bMin, 0.0f);
-                    maxsMut[ei] = f32x4(bMax, 0.0f);
-                },
-                CpuTaskOptions()
-            );
-            if(res.has_value())
-                didPar = true;
+                }
+            }
         }
-        if(!didPar){
+        else{
             for(usize ei = 0u; ei < distCount; ++ei){
                 in SoftBodyDistanceConstraint dc = this.distanceConstraints[ei];
                 if(dc.p0 >= pCount || dc.p1 >= pCount){
@@ -5947,11 +5593,6 @@ class SoftBody{
         }
         this.m_selfEdgeBvhDeformVer = this.m_selfBvhDeformVersion;
         this.m_selfEdgeBvhCont = contSelf;
-    }
-
-    private void prepareSelfEdgeBvh(in usize pCount){
-        CpuTaskScheduler seqSched(0u);
-        this.prepareSelfEdgeBvhWithScheduler(pCount, false, seqSched);
     }
 
     private void solveSelfParticleHashSerial(
@@ -6017,7 +5658,7 @@ class SoftBody{
         in f32 stiff,
         in f32 selfFric
     ){
-        Array<u32, 64u> bvhStack;
+        BvhSpillStack<u32, 64u> bvhStack;
         const b8 contSelf = this.enableContinuousSelfCollision;
         for(usize pi = 0u; pi < pCount; ++pi){
             f32 wp = this.particles[pi].invMass;
@@ -6031,12 +5672,11 @@ class SoftBody{
                 qMax = Max(pCur, pPrev) + minDVec;
             }
             b8 pMoved = false;
-            usize sp = 0u;
-            bvhStack[sp] = 0u;
-            ++sp;
-            while(sp > 0u){
-                --sp;
-                in FlatBvhNode node = this.m_selfTriBvhNodes[bvhStack[sp]];
+            bvhStack.clear();
+            bvhStack.push(0u);
+            u32 nodeIdx = 0u;
+            while(bvhStack.pop(nodeIdx)){
+                in FlatBvhNode node = this.m_selfTriBvhNodes[nodeIdx];
                 if(!AabbOverlapsValues(qMin, qMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                     continue;
                 if(node.left == s_NullIndex){
@@ -6048,8 +5688,8 @@ class SoftBody{
                     }
                 }
                 else{
-                    if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                    if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                    bvhStack.push(node.right);
+                    bvhStack.push(node.left);
                 }
             }
             if(pMoved)
@@ -6066,7 +5706,7 @@ class SoftBody{
         in f32 stiff,
         in f32 selfFric
     ){
-        Array<u32, 64u> bvhStack;
+        BvhSpillStack<u32, 64u> bvhStack;
         const b8 contSelf = this.enableContinuousSelfCollision;
         for(usize e0 = 0u; e0 + 1u < distCount; ++e0){
             in SoftBodyDistanceConstraint dc0 = this.distanceConstraints[e0];
@@ -6088,12 +5728,11 @@ class SoftBody{
                 minA = Min(Min(a0, a1), Min(a0Prev, a1Prev)) - minDVec;
                 maxA = Max(Max(a0, a1), Max(a0Prev, a1Prev)) + minDVec;
             }
-            usize sp = 0u;
-            bvhStack[sp] = 0u;
-            ++sp;
-            while(sp > 0u){
-                --sp;
-                in FlatBvhNode node = this.m_selfEdgeBvhNodes[bvhStack[sp]];
+            bvhStack.clear();
+            bvhStack.push(0u);
+            u32 nodeIdx = 0u;
+            while(bvhStack.pop(nodeIdx)){
+                in FlatBvhNode node = this.m_selfEdgeBvhNodes[nodeIdx];
                 if(!AabbOverlapsValues(minA, maxA, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                     continue;
                 if(node.left == s_NullIndex){
@@ -6105,8 +5744,8 @@ class SoftBody{
                     }
                 }
                 else{
-                    if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                    if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                    bvhStack.push(node.right);
+                    bvhStack.push(node.left);
                 }
             }
         }
@@ -6164,40 +5803,40 @@ class SoftBody{
         return true;
     }
 
-    private void solveSelfCollisions(){
-        usize pCount = 0u;
-        f32 minDist = 0.0f;
-        f32 minDistSq = 0.0f;
-        f32 stiff = 0.0f;
-        f32 selfFric = 0.0f;
-        usize tableMask = 0u;
-        if(!this.prepareSelfCollisionsCommon(pCount, minDist, minDistSq, stiff, selfFric, tableMask))
-            return;
+    private void solveSelfCollisions(in b8 allowParallel){
+        if(!allowParallel){
+            usize pCount = 0u;
+            f32 minDist = 0.0f;
+            f32 minDistSq = 0.0f;
+            f32 stiff = 0.0f;
+            f32 selfFric = 0.0f;
+            usize tableMask = 0u;
+            if(!this.prepareSelfCollisionsCommon(pCount, minDist, minDistSq, stiff, selfFric, tableMask))
+                return;
 
-        this.solveSelfParticleHashSerial(pCount, tableMask, minDist, minDistSq, stiff, selfFric);
+            this.solveSelfParticleHashSerial(pCount, tableMask, minDist, minDistSq, stiff, selfFric);
 
-        if(!this.enableTriangleEdgeSelfCollision)
-            return;
+            if(!this.enableTriangleEdgeSelfCollision)
+                return;
 
-        this.invalidateSelfBvhCache();
-        const VectorSingle minDVec(minDist, minDist, minDist, 0.0f);
-        if(!this.surfaceTriangles.empty()){
-            this.prepareSelfTriBvh(pCount);
-            if(!this.m_selfTriBvhNodes.empty())
-                this.solveSelfTriBvhSerial(pCount, minDVec, minDist, minDistSq, stiff, selfFric);
             this.invalidateSelfBvhCache();
-        }
+            const VectorSingle minDVec(minDist, minDist, minDist, 0.0f);
+            if(!this.surfaceTriangles.empty()){
+                this.prepareSelfTriBvh(pCount, false);
+                if(!this.m_selfTriBvhNodes.empty())
+                    this.solveSelfTriBvhSerial(pCount, minDVec, minDist, minDistSq, stiff, selfFric);
+                this.invalidateSelfBvhCache();
+            }
 
-        const usize distCount = this.distanceConstraints.size();
-        if(distCount >= 2u){
-            this.prepareSelfEdgeBvh(pCount);
-            if(!this.m_selfEdgeBvhNodes.empty())
-                this.solveSelfEdgeBvhSerial(pCount, distCount, minDVec, minDist, minDistSq, stiff, selfFric);
-            this.invalidateSelfBvhCache();
+            const usize distCount = this.distanceConstraints.size();
+            if(distCount >= 2u){
+                this.prepareSelfEdgeBvh(pCount, false);
+                if(!this.m_selfEdgeBvhNodes.empty())
+                    this.solveSelfEdgeBvhSerial(pCount, distCount, minDVec, minDist, minDistSq, stiff, selfFric);
+                this.invalidateSelfBvhCache();
+            }
+            return;
         }
-    }
-
-    private void solveSelfCollisionsWithScheduler(mut CpuTaskScheduler cpuScheduler){
         usize pCount = 0u;
         f32 minDist = 0.0f;
         f32 minDistSq = 0.0f;
@@ -6214,94 +5853,74 @@ class SoftBody{
             const usize chunkSize = (pCount + chunks - 1u) / chunks;
             if(this.m_scratchWorkerPtPtPairs.size() < chunks)
                 this.m_scratchWorkerPtPtPairs.resize(chunks);
-            in Vector<SoftBodyParticle> partsRef = this.particles;
-            in Vector<u32> headsRef = this.m_selfHashHeads;
-            in Vector<u32> nextRef = this.m_selfHashNext;
-            in Vector<i32> cellXRef = this.m_selfCellX;
-            in Vector<i32> cellYRef = this.m_selfCellY;
-            in Vector<i32> cellZRef = this.m_selfCellZ;
-            in Vector<u32> connOffRef = this.m_selfConnOffsets;
-            in Vector<u32> connNbRef = this.m_selfConnNeighbors;
-            mut Vector<Vector<SoftBodySelfColPair>> workerPairs = this.m_scratchWorkerPtPtPairs;
-            const auto ptRes = cpuScheduler.parallelFor(
-                0u,
-                chunks,
-                1u,
-                lambda[in partsRef, in headsRef, in nextRef, in cellXRef, in cellYRef, in cellZRef, in connOffRef, in connNbRef, in pCount, in chunkSize, in tableMask, in minDistSq, in contSelf, mut workerPairs](in usize chunkIdx) -> void{
-                    mut Vector<SoftBodySelfColPair> outPairs = workerPairs[chunkIdx];
-                    outPairs.clear();
-                    const usize startI = chunkIdx * chunkSize;
-                    const usize endI = Min(startI + chunkSize, pCount);
-                    Array<u32, 27u> probedSlots;
-                    for(usize i = startI; i < endI; ++i){
-                        in SoftBodyParticle pi = partsRef[i];
-                        f32 wi = pi.invMass;
-                        if(pi.isFixed) wi = 0.0f;
-                        const i32 cx = cellXRef[i];
-                        const i32 cy = cellYRef[i];
-                        const i32 cz = cellZRef[i];
-                        const VectorSingle p0 = VectorSingle(pi.position);
-                        const VectorSingle p0Prev = VectorSingle(pi.prevPosition);
-                        usize probedCount = 0u;
-                        for(i32 dz = -1; dz <= 1; ++dz){
-                            for(i32 dy = -1; dy <= 1; ++dy){
-                                for(i32 dx = -1; dx <= 1; ++dx){
-                                    const u32 slot = (cast<u32>(HashGridCellCoord3D(cast<i64>(cx + dx), cast<i64>(cy + dy), cast<i64>(cz + dz))) & cast<u32>(tableMask));
-                                    b8 alreadyProbed = false;
-                                    for(usize sIdx = 0u; sIdx < probedCount; ++sIdx){
-                                        if(probedSlots[sIdx] == slot){
-                                            alreadyProbed = true;
-                                            break;
-                                        }
+            parallel_for(usize chunkIdx = 0u; chunkIdx < chunks; ++chunkIdx){
+                mut Vector<SoftBodySelfColPair> outPairs = this.m_scratchWorkerPtPtPairs[chunkIdx];
+                outPairs.clear();
+                const usize startI = chunkIdx * chunkSize;
+                const usize endI = Min(startI + chunkSize, pCount);
+                Array<u32, 27u> probedSlots;
+                for(usize i = startI; i < endI; ++i){
+                    in SoftBodyParticle pi = this.particles[i];
+                    f32 wi = pi.invMass;
+                    if(pi.isFixed) wi = 0.0f;
+                    const i32 cx = this.m_selfCellX[i];
+                    const i32 cy = this.m_selfCellY[i];
+                    const i32 cz = this.m_selfCellZ[i];
+                    const VectorSingle p0 = VectorSingle(pi.position);
+                    const VectorSingle p0Prev = VectorSingle(pi.prevPosition);
+                    usize probedCount = 0u;
+                    for(i32 dz = -1; dz <= 1; ++dz){
+                        for(i32 dy = -1; dy <= 1; ++dy){
+                            for(i32 dx = -1; dx <= 1; ++dx){
+                                const u32 slot = (cast<u32>(HashGridCellCoord3D(cast<i64>(cx + dx), cast<i64>(cy + dy), cast<i64>(cz + dz))) & cast<u32>(tableMask));
+                                b8 alreadyProbed = false;
+                                for(usize sIdx = 0u; sIdx < probedCount; ++sIdx){
+                                    if(probedSlots[sIdx] == slot){
+                                        alreadyProbed = true;
+                                        break;
                                     }
-                                    if(alreadyProbed)
+                                }
+                                if(alreadyProbed)
+                                    continue;
+                                probedSlots[probedCount] = slot;
+                                ++probedCount;
+                                u32 jU32 = this.m_selfHashHeads[slot];
+                                while(jU32 != s_NullIndex){
+                                    const usize j = cast<usize>(jU32);
+                                    jU32 = this.m_selfHashNext[j];
+                                    if(j <= i)
                                         continue;
-                                    probedSlots[probedCount] = slot;
-                                    ++probedCount;
-                                    u32 jU32 = headsRef[slot];
-                                    while(jU32 != s_NullIndex){
-                                        const usize j = cast<usize>(jU32);
-                                        jU32 = nextRef[j];
-                                        if(j <= i)
-                                            continue;
-                                        in SoftBodyParticle pj = partsRef[j];
-                                        f32 wj = pj.invMass;
-                                        if(pj.isFixed) wj = 0.0f;
-                                        if(wi + wj <= 1.0e-12f)
-                                            continue;
-                                        const VectorSingle p1 = VectorSingle(pj.position);
-                                        const VectorSingle diff = p0 - p1;
-                                        const f32 dSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
-                                        b8 hitPair = (dSq < minDistSq && dSq > 1.0e-12f);
-                                        if(!hitPair && contSelf){
-                                            f32 bestT = 1.0f;
-                                            hitPair = (SweepPointPairMinDistSq(p0Prev, p0, VectorSingle(pj.prevPosition), p1, bestT) < minDistSq);
-                                        }
-                                        if(!hitPair)
-                                            continue;
-                                        if(IsSoftBodyVertexConnected(connOffRef, connNbRef, cast<u32>(i), cast<u32>(j)))
-                                            continue;
-                                        SoftBodySelfColPair pr;
-                                        pr.a = cast<u32>(i);
-                                        pr.b = cast<u32>(j);
-                                        outPairs.push_back(pr);
+                                    in SoftBodyParticle pj = this.particles[j];
+                                    f32 wj = pj.invMass;
+                                    if(pj.isFixed) wj = 0.0f;
+                                    if(wi + wj <= 1.0e-12f)
+                                        continue;
+                                    const VectorSingle p1 = VectorSingle(pj.position);
+                                    const VectorSingle diff = p0 - p1;
+                                    const f32 dSq = Vector3LengthSq(VectorSingle(diff, 0.0f)).x;
+                                    b8 hitPair = (dSq < minDistSq && dSq > 1.0e-12f);
+                                    if(!hitPair && contSelf){
+                                        f32 bestT = 1.0f;
+                                        hitPair = (SweepPointPairMinDistSq(p0Prev, p0, VectorSingle(pj.prevPosition), p1, bestT) < minDistSq);
                                     }
+                                    if(!hitPair)
+                                        continue;
+                                    if(IsSoftBodyVertexConnected(this.m_selfConnOffsets, this.m_selfConnNeighbors, cast<u32>(i), cast<u32>(j)))
+                                        continue;
+                                    SoftBodySelfColPair pr;
+                                    pr.a = cast<u32>(i);
+                                    pr.b = cast<u32>(j);
+                                    outPairs.push_back(pr);
                                 }
                             }
                         }
                     }
-                },
-                CpuTaskOptions()
-            );
-            if(ptRes.has_value()){
-                for(usize c = 0u; c < chunks; ++c){
-                    in Vector<SoftBodySelfColPair> cPairs = this.m_scratchWorkerPtPtPairs[c];
-                    for(usize k = 0u; k < cPairs.size(); ++k)
-                        this.resolveSelfParticlePairContact(cast<usize>(cPairs[k].a), cast<usize>(cPairs[k].b), minDist, minDistSq, stiff, selfFric);
                 }
             }
-            else{
-                this.solveSelfParticleHashSerial(pCount, tableMask, minDist, minDistSq, stiff, selfFric);
+            for(usize c = 0u; c < chunks; ++c){
+                in Vector<SoftBodySelfColPair> cPairs = this.m_scratchWorkerPtPtPairs[c];
+                for(usize k = 0u; k < cPairs.size(); ++k)
+                    this.resolveSelfParticlePairContact(cast<usize>(cPairs[k].a), cast<usize>(cPairs[k].b), minDist, minDistSq, stiff, selfFric);
             }
         }
         else{
@@ -6315,109 +5934,88 @@ class SoftBody{
         const VectorSingle minDVec(minDist, minDist, minDist, 0.0f);
         const usize triCount = this.surfaceTriangles.size();
         if(triCount > 0u){
-            this.prepareSelfTriBvhWithScheduler(pCount, true, cpuScheduler);
+            this.prepareSelfTriBvh(pCount, true);
             if(!this.m_selfTriBvhNodes.empty()){
                 if(pCount >= s_SoftBodyParallelThreshold){
                     const usize chunks = Min(maxChunks, Max(cast<usize>(1u), (pCount + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
                     const usize chunkSize = (pCount + chunks - 1u) / chunks;
                     if(this.m_scratchWorkerPtTriPairs.size() < chunks)
                         this.m_scratchWorkerPtTriPairs.resize(chunks);
-                    in Vector<SoftBodyParticle> partsRef = this.particles;
-                    in Vector<SoftBodyTriangle> trisRef = this.surfaceTriangles;
-                    in Vector<u32> orderRef = this.m_selfTriBvhOrder;
-                    in Vector<FlatBvhNode> nodesRef = this.m_selfTriBvhNodes;
-                    in Vector<f32x4> tMinsRef = this.m_selfTriMinsScratch;
-                    in Vector<f32x4> tMaxsRef = this.m_selfTriMaxsScratch;
-                    in Vector<u32> connOffRef = this.m_selfConnOffsets;
-                    in Vector<u32> connNbRef = this.m_selfConnNeighbors;
-                    mut Vector<Vector<SoftBodySelfColPair>> workerTriPairs = this.m_scratchWorkerPtTriPairs;
-                    const auto triGatherRes = cpuScheduler.parallelFor(
-                        0u,
-                        chunks,
-                        1u,
-                        lambda[in partsRef, in trisRef, in orderRef, in nodesRef, in tMinsRef, in tMaxsRef, in connOffRef, in connNbRef, in pCount, in chunkSize, in minDVec, in contSelf, mut workerTriPairs](in usize chunkIdx) -> void{
-                            mut Vector<SoftBodySelfColPair> outPairs = workerTriPairs[chunkIdx];
-                            outPairs.clear();
-                            const usize startI = chunkIdx * chunkSize;
-                            const usize endI = Min(startI + chunkSize, pCount);
-                            Array<u32, 64u> bvhStack;
-                            for(usize pi = startI; pi < endI; ++pi){
-                                const VectorSingle pCur = VectorSingle(partsRef[pi].position);
-                                VectorSingle qMin = pCur - minDVec;
-                                VectorSingle qMax = pCur + minDVec;
-                                if(contSelf){
-                                    const VectorSingle pPrev = VectorSingle(partsRef[pi].prevPosition);
-                                    qMin = Min(pCur, pPrev) - minDVec;
-                                    qMax = Max(pCur, pPrev) + minDVec;
-                                }
-                                const u32 pu32 = cast<u32>(pi);
-                                usize sp = 0u;
-                                bvhStack[sp] = 0u;
-                                ++sp;
-                                while(sp > 0u){
-                                    --sp;
-                                    in FlatBvhNode node = nodesRef[bvhStack[sp]];
-                                    if(!AabbOverlapsValues(qMin, qMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
-                                        continue;
-                                    if(node.left == s_NullIndex){
-                                        const usize lEnd = cast<usize>(node.primStart + node.primCount);
-                                        for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
-                                            const u32 ti = orderRef[oi];
-                                            if(!AabbOverlapsValues(qMin, qMax, VectorSingle(tMinsRef[ti]), VectorSingle(tMaxsRef[ti])))
-                                                continue;
-                                            in SoftBodyTriangle tri = trisRef[ti];
-                                            if(pu32 == tri.p0 || pu32 == tri.p1 || pu32 == tri.p2)
-                                                continue;
-                                            if(
-                                                IsSoftBodyVertexConnected(connOffRef, connNbRef, pu32, tri.p0)
-                                                || IsSoftBodyVertexConnected(connOffRef, connNbRef, pu32, tri.p1)
-                                                || IsSoftBodyVertexConnected(connOffRef, connNbRef, pu32, tri.p2)
-                                            )
-                                                continue;
-                                            SoftBodySelfColPair pr;
-                                            pr.a = pu32;
-                                            pr.b = ti;
-                                            outPairs.push_back(pr);
-                                        }
-                                    }
-                                    else{
-                                        if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                                        if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
-                                    }
-                                }
+                    parallel_for(usize chunkIdx = 0u; chunkIdx < chunks; ++chunkIdx){
+                        mut Vector<SoftBodySelfColPair> outPairs = this.m_scratchWorkerPtTriPairs[chunkIdx];
+                        outPairs.clear();
+                        const usize startI = chunkIdx * chunkSize;
+                        const usize endI = Min(startI + chunkSize, pCount);
+                        BvhSpillStack<u32, 64u> bvhStack;
+                        for(usize pi = startI; pi < endI; ++pi){
+                            const VectorSingle pCur = VectorSingle(this.particles[pi].position);
+                            VectorSingle qMin = pCur - minDVec;
+                            VectorSingle qMax = pCur + minDVec;
+                            if(contSelf){
+                                const VectorSingle pPrev = VectorSingle(this.particles[pi].prevPosition);
+                                qMin = Min(pCur, pPrev) - minDVec;
+                                qMax = Max(pCur, pPrev) + minDVec;
                             }
-                        },
-                        CpuTaskOptions()
-                    );
-                    if(triGatherRes.has_value()){
-                        usize lastPi = usize.max;
-                        f32 wp = 0.0f;
-                        VectorSingle pCur(0.0f);
-                        VectorSingle pPrev(0.0f);
-                        b8 pMoved = false;
-                        for(usize c = 0u; c < chunks; ++c){
-                            in Vector<SoftBodySelfColPair> cPairs = this.m_scratchWorkerPtTriPairs[c];
-                            for(usize k = 0u; k < cPairs.size(); ++k){
-                                const usize pi = cast<usize>(cPairs[k].a);
-                                if(pi != lastPi){
-                                    if(lastPi != usize.max && pMoved)
-                                        this.particles[lastPi].position = f32x4(pCur, 0.0f);
-                                    lastPi = pi;
-                                    wp = this.particles[pi].invMass;
-                                    if(this.particles[pi].isFixed) wp = 0.0f;
-                                    pCur = VectorSingle(this.particles[pi].position);
-                                    pPrev = VectorSingle(this.particles[pi].prevPosition);
-                                    pMoved = false;
+                            const u32 pu32 = cast<u32>(pi);
+                            bvhStack.clear();
+                            bvhStack.push(0u);
+                            u32 nodeIdx = 0u;
+                            while(bvhStack.pop(nodeIdx)){
+                                in FlatBvhNode node = this.m_selfTriBvhNodes[nodeIdx];
+                                if(!AabbOverlapsValues(qMin, qMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
+                                    continue;
+                                if(node.left == s_NullIndex){
+                                    const usize lEnd = cast<usize>(node.primStart + node.primCount);
+                                    for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
+                                        const u32 ti = this.m_selfTriBvhOrder[oi];
+                                        if(!AabbOverlapsValues(qMin, qMax, VectorSingle(this.m_selfTriMinsScratch[ti]), VectorSingle(this.m_selfTriMaxsScratch[ti])))
+                                            continue;
+                                        in SoftBodyTriangle tri = this.surfaceTriangles[ti];
+                                        if(pu32 == tri.p0 || pu32 == tri.p1 || pu32 == tri.p2)
+                                            continue;
+                                        if(
+                                            IsSoftBodyVertexConnected(this.m_selfConnOffsets, this.m_selfConnNeighbors, pu32, tri.p0)
+                                            || IsSoftBodyVertexConnected(this.m_selfConnOffsets, this.m_selfConnNeighbors, pu32, tri.p1)
+                                            || IsSoftBodyVertexConnected(this.m_selfConnOffsets, this.m_selfConnNeighbors, pu32, tri.p2)
+                                        )
+                                            continue;
+                                        SoftBodySelfColPair pr;
+                                        pr.a = pu32;
+                                        pr.b = ti;
+                                        outPairs.push_back(pr);
+                                    }
                                 }
-                                this.resolveSelfTriangleContact(pi, cast<usize>(cPairs[k].b), wp, minDist, minDistSq, stiff, selfFric, pPrev, true, pCur, pMoved);
+                                else{
+                                    bvhStack.push(node.right);
+                                    bvhStack.push(node.left);
+                                }
                             }
                         }
-                        if(lastPi != usize.max && pMoved)
-                            this.particles[lastPi].position = f32x4(pCur, 0.0f);
                     }
-                    else{
-                        this.solveSelfTriBvhSerial(pCount, minDVec, minDist, minDistSq, stiff, selfFric);
+                    usize lastPi = usize.max;
+                    f32 wp = 0.0f;
+                    VectorSingle pCur(0.0f);
+                    VectorSingle pPrev(0.0f);
+                    b8 pMoved = false;
+                    for(usize c = 0u; c < chunks; ++c){
+                        in Vector<SoftBodySelfColPair> cPairs = this.m_scratchWorkerPtTriPairs[c];
+                        for(usize k = 0u; k < cPairs.size(); ++k){
+                            const usize pi = cast<usize>(cPairs[k].a);
+                            if(pi != lastPi){
+                                if(lastPi != usize.max && pMoved)
+                                    this.particles[lastPi].position = f32x4(pCur, 0.0f);
+                                lastPi = pi;
+                                wp = this.particles[pi].invMass;
+                                if(this.particles[pi].isFixed) wp = 0.0f;
+                                pCur = VectorSingle(this.particles[pi].position);
+                                pPrev = VectorSingle(this.particles[pi].prevPosition);
+                                pMoved = false;
+                            }
+                            this.resolveSelfTriangleContact(pi, cast<usize>(cPairs[k].b), wp, minDist, minDistSq, stiff, selfFric, pPrev, true, pCur, pMoved);
+                        }
                     }
+                    if(lastPi != usize.max && pMoved)
+                        this.particles[lastPi].position = f32x4(pCur, 0.0f);
                 }
                 else{
                     this.solveSelfTriBvhSerial(pCount, minDVec, minDist, minDistSq, stiff, selfFric);
@@ -6428,124 +6026,103 @@ class SoftBody{
         const usize distCount = this.distanceConstraints.size();
         if(distCount >= 2u){
             this.invalidateSelfBvhCache();
-            this.prepareSelfEdgeBvhWithScheduler(pCount, true, cpuScheduler);
+            this.prepareSelfEdgeBvh(pCount, true);
             if(!this.m_selfEdgeBvhNodes.empty()){
                 if(distCount >= s_SoftBodyParallelThreshold){
                     const usize chunks = Min(maxChunks, Max(cast<usize>(1u), (distCount + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
                     const usize chunkSize = (distCount + chunks - 1u) / chunks;
                     if(this.m_scratchWorkerEdgePairs.size() < chunks)
                         this.m_scratchWorkerEdgePairs.resize(chunks);
-                    in Vector<SoftBodyParticle> partsRef = this.particles;
-                    in Vector<SoftBodyDistanceConstraint> distRef = this.distanceConstraints;
-                    in Vector<u32> orderRef = this.m_selfEdgeBvhOrder;
-                    in Vector<FlatBvhNode> nodesRef = this.m_selfEdgeBvhNodes;
-                    in Vector<f32x4> eMinsRef = this.m_selfEdgeMinsScratch;
-                    in Vector<f32x4> eMaxsRef = this.m_selfEdgeMaxsScratch;
-                    in Vector<u32> connOffRef = this.m_selfConnOffsets;
-                    in Vector<u32> connNbRef = this.m_selfConnNeighbors;
-                    mut Vector<Vector<SoftBodySelfColPair>> workerEdgePairs = this.m_scratchWorkerEdgePairs;
-                    const auto edgeGatherRes = cpuScheduler.parallelFor(
-                        0u,
-                        chunks,
-                        1u,
-                        lambda[in partsRef, in distRef, in orderRef, in nodesRef, in eMinsRef, in eMaxsRef, in connOffRef, in connNbRef, in pCount, in distCount, in chunkSize, in minDVec, mut workerEdgePairs](in usize chunkIdx) -> void{
-                            mut Vector<SoftBodySelfColPair> outPairs = workerEdgePairs[chunkIdx];
-                            outPairs.clear();
-                            const usize startE = chunkIdx * chunkSize;
-                            const usize endE = Min(startE + chunkSize, distCount - 1u);
-                            Array<u32, 64u> bvhStack;
-                            for(usize e0 = startE; e0 < endE; ++e0){
-                                in SoftBodyDistanceConstraint dc0 = distRef[e0];
-                                if(dc0.p0 >= pCount || dc0.p1 >= pCount)
+                    parallel_for(usize chunkIdx = 0u; chunkIdx < chunks; ++chunkIdx){
+                        mut Vector<SoftBodySelfColPair> outPairs = this.m_scratchWorkerEdgePairs[chunkIdx];
+                        outPairs.clear();
+                        const usize startE = chunkIdx * chunkSize;
+                        const usize endE = Min(startE + chunkSize, distCount - 1u);
+                        BvhSpillStack<u32, 64u> bvhStack;
+                        for(usize e0 = startE; e0 < endE; ++e0){
+                            in SoftBodyDistanceConstraint dc0 = this.distanceConstraints[e0];
+                            if(dc0.p0 >= pCount || dc0.p1 >= pCount)
+                                continue;
+                            f32 w0 = this.particles[dc0.p0].invMass;
+                            f32 w1 = this.particles[dc0.p1].invMass;
+                            if(this.particles[dc0.p0].isFixed) w0 = 0.0f;
+                            if(this.particles[dc0.p1].isFixed) w1 = 0.0f;
+                            if(w0 <= 0.0f && w1 <= 0.0f)
+                                continue;
+                            const VectorSingle minA = VectorSingle(this.m_selfEdgeMinsScratch[e0]) - minDVec;
+                            const VectorSingle maxA = VectorSingle(this.m_selfEdgeMaxsScratch[e0]) + minDVec;
+                            bvhStack.clear();
+                            bvhStack.push(0u);
+                            u32 nodeIdx = 0u;
+                            while(bvhStack.pop(nodeIdx)){
+                                in FlatBvhNode node = this.m_selfEdgeBvhNodes[nodeIdx];
+                                if(!AabbOverlapsValues(minA, maxA, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                                     continue;
-                                f32 w0 = partsRef[dc0.p0].invMass;
-                                f32 w1 = partsRef[dc0.p1].invMass;
-                                if(partsRef[dc0.p0].isFixed) w0 = 0.0f;
-                                if(partsRef[dc0.p1].isFixed) w1 = 0.0f;
-                                if(w0 <= 0.0f && w1 <= 0.0f)
-                                    continue;
-                                const VectorSingle minA = VectorSingle(eMinsRef[e0]) - minDVec;
-                                const VectorSingle maxA = VectorSingle(eMaxsRef[e0]) + minDVec;
-                                usize sp = 0u;
-                                bvhStack[sp] = 0u;
-                                ++sp;
-                                while(sp > 0u){
-                                    --sp;
-                                    in FlatBvhNode node = nodesRef[bvhStack[sp]];
-                                    if(!AabbOverlapsValues(minA, maxA, VectorSingle(node.bMin), VectorSingle(node.bMax)))
-                                        continue;
-                                    if(node.left == s_NullIndex){
-                                        const usize lEnd = cast<usize>(node.primStart + node.primCount);
-                                        for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
-                                            const usize e1 = cast<usize>(orderRef[oi]);
-                                            if(e1 <= e0)
-                                                continue;
-                                            if(!AabbOverlapsValues(minA, maxA, VectorSingle(eMinsRef[e1]), VectorSingle(eMaxsRef[e1])))
-                                                continue;
-                                            in SoftBodyDistanceConstraint dc1 = distRef[e1];
-                                            if(dc1.p0 >= pCount || dc1.p1 >= pCount)
-                                                continue;
-                                            if(dc0.p0 == dc1.p0 || dc0.p0 == dc1.p1 || dc0.p1 == dc1.p0 || dc0.p1 == dc1.p1)
-                                                continue;
-                                            if(
-                                                IsSoftBodyVertexConnected(connOffRef, connNbRef, dc0.p0, dc1.p0)
-                                                || IsSoftBodyVertexConnected(connOffRef, connNbRef, dc0.p0, dc1.p1)
-                                                || IsSoftBodyVertexConnected(connOffRef, connNbRef, dc0.p1, dc1.p0)
-                                                || IsSoftBodyVertexConnected(connOffRef, connNbRef, dc0.p1, dc1.p1)
-                                            )
-                                                continue;
-                                            SoftBodySelfColPair pr;
-                                            pr.a = cast<u32>(e0);
-                                            pr.b = cast<u32>(e1);
-                                            outPairs.push_back(pr);
-                                        }
-                                    }
-                                    else{
-                                        if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                                        if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                                if(node.left == s_NullIndex){
+                                    const usize lEnd = cast<usize>(node.primStart + node.primCount);
+                                    for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
+                                        const usize e1 = cast<usize>(this.m_selfEdgeBvhOrder[oi]);
+                                        if(e1 <= e0)
+                                            continue;
+                                        if(!AabbOverlapsValues(minA, maxA, VectorSingle(this.m_selfEdgeMinsScratch[e1]), VectorSingle(this.m_selfEdgeMaxsScratch[e1])))
+                                            continue;
+                                        in SoftBodyDistanceConstraint dc1 = this.distanceConstraints[e1];
+                                        if(dc1.p0 >= pCount || dc1.p1 >= pCount)
+                                            continue;
+                                        if(dc0.p0 == dc1.p0 || dc0.p0 == dc1.p1 || dc0.p1 == dc1.p0 || dc0.p1 == dc1.p1)
+                                            continue;
+                                        if(
+                                            IsSoftBodyVertexConnected(this.m_selfConnOffsets, this.m_selfConnNeighbors, dc0.p0, dc1.p0)
+                                            || IsSoftBodyVertexConnected(this.m_selfConnOffsets, this.m_selfConnNeighbors, dc0.p0, dc1.p1)
+                                            || IsSoftBodyVertexConnected(this.m_selfConnOffsets, this.m_selfConnNeighbors, dc0.p1, dc1.p0)
+                                            || IsSoftBodyVertexConnected(this.m_selfConnOffsets, this.m_selfConnNeighbors, dc0.p1, dc1.p1)
+                                        )
+                                            continue;
+                                        SoftBodySelfColPair pr;
+                                        pr.a = cast<u32>(e0);
+                                        pr.b = cast<u32>(e1);
+                                        outPairs.push_back(pr);
                                     }
                                 }
-                            }
-                        },
-                        CpuTaskOptions()
-                    );
-                    if(edgeGatherRes.has_value()){
-                        usize lastE0 = usize.max;
-                        f32 w0 = 0.0f;
-                        f32 w1 = 0.0f;
-                        VectorSingle a0(0.0f);
-                        VectorSingle a1(0.0f);
-                        VectorSingle minA(0.0f);
-                        VectorSingle maxA(0.0f);
-                        SoftBodyDistanceConstraint dc0Cache;
-                        for(usize c = 0u; c < chunks; ++c){
-                            in Vector<SoftBodySelfColPair> cPairs = this.m_scratchWorkerEdgePairs[c];
-                            for(usize k = 0u; k < cPairs.size(); ++k){
-                                const usize e0 = cast<usize>(cPairs[k].a);
-                                if(e0 != lastE0){
-                                    lastE0 = e0;
-                                    dc0Cache = this.distanceConstraints[e0];
-                                    w0 = this.particles[dc0Cache.p0].invMass;
-                                    w1 = this.particles[dc0Cache.p1].invMass;
-                                    if(this.particles[dc0Cache.p0].isFixed) w0 = 0.0f;
-                                    if(this.particles[dc0Cache.p1].isFixed) w1 = 0.0f;
-                                    a0 = VectorSingle(this.particles[dc0Cache.p0].position);
-                                    a1 = VectorSingle(this.particles[dc0Cache.p1].position);
-                                    minA = Min(a0, a1) - minDVec;
-                                    maxA = Max(a0, a1) + minDVec;
-                                    if(contSelf){
-                                        const VectorSingle a0Prev = VectorSingle(this.particles[dc0Cache.p0].prevPosition);
-                                        const VectorSingle a1Prev = VectorSingle(this.particles[dc0Cache.p1].prevPosition);
-                                        minA = Min(Min(a0, a1), Min(a0Prev, a1Prev)) - minDVec;
-                                        maxA = Max(Max(a0, a1), Max(a0Prev, a1Prev)) + minDVec;
-                                    }
+                                else{
+                                    bvhStack.push(node.right);
+                                    bvhStack.push(node.left);
                                 }
-                                this.resolveSelfEdgePairContact(e0, cast<usize>(cPairs[k].b), dc0Cache, w0, w1, minA, maxA, minDist, minDistSq, stiff, selfFric, pCount, true, a0, a1);
                             }
                         }
                     }
-                    else{
-                        this.solveSelfEdgeBvhSerial(pCount, distCount, minDVec, minDist, minDistSq, stiff, selfFric);
+                    usize lastE0 = usize.max;
+                    f32 w0 = 0.0f;
+                    f32 w1 = 0.0f;
+                    VectorSingle a0(0.0f);
+                    VectorSingle a1(0.0f);
+                    VectorSingle minA(0.0f);
+                    VectorSingle maxA(0.0f);
+                    SoftBodyDistanceConstraint dc0Cache;
+                    for(usize c = 0u; c < chunks; ++c){
+                        in Vector<SoftBodySelfColPair> cPairs = this.m_scratchWorkerEdgePairs[c];
+                        for(usize k = 0u; k < cPairs.size(); ++k){
+                            const usize e0 = cast<usize>(cPairs[k].a);
+                            if(e0 != lastE0){
+                                lastE0 = e0;
+                                dc0Cache = this.distanceConstraints[e0];
+                                w0 = this.particles[dc0Cache.p0].invMass;
+                                w1 = this.particles[dc0Cache.p1].invMass;
+                                if(this.particles[dc0Cache.p0].isFixed) w0 = 0.0f;
+                                if(this.particles[dc0Cache.p1].isFixed) w1 = 0.0f;
+                                a0 = VectorSingle(this.particles[dc0Cache.p0].position);
+                                a1 = VectorSingle(this.particles[dc0Cache.p1].position);
+                                minA = Min(a0, a1) - minDVec;
+                                maxA = Max(a0, a1) + minDVec;
+                                if(contSelf){
+                                    const VectorSingle a0Prev = VectorSingle(this.particles[dc0Cache.p0].prevPosition);
+                                    const VectorSingle a1Prev = VectorSingle(this.particles[dc0Cache.p1].prevPosition);
+                                    minA = Min(Min(a0, a1), Min(a0Prev, a1Prev)) - minDVec;
+                                    maxA = Max(Max(a0, a1), Max(a0Prev, a1Prev)) + minDVec;
+                                }
+                            }
+                            this.resolveSelfEdgePairContact(e0, cast<usize>(cPairs[k].b), dc0Cache, w0, w1, minA, maxA, minDist, minDistSq, stiff, selfFric, pCount, true, a0, a1);
+                        }
                     }
                 }
                 else{
@@ -6664,9 +6241,9 @@ class SoftBody{
                 mut SoftBodyVolumeConstraint vc = this.volumeConstraints[vi];
                 if(vc.p0 >= pCount || vc.p1 >= pCount || vc.p2 >= pCount || vc.p3 >= pCount)
                     continue;
-                if(vc.restCol0.w == 0.0f)
+                if(!vc.hasRestFrame)
                     continue;
-                if(vc.restEdgeLen45.z == 0.0f){
+                if(!vc.hasRestEdgeLengths){
                     VectorSingle m0(0.0f);
                     VectorSingle m1(0.0f);
                     VectorSingle m2(0.0f);
@@ -7463,7 +7040,7 @@ class SoftBody{
             outNormals[i] = f32x4(SafeNormalizeVec3(VectorSingle(outNormals[i]), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)), 0.0f);
     }
 
-    private void applyForceFieldInternalWithScheduler(
+    private void applyForceFieldInternal(
         in PhysicsWorld world,
         in ForceField field,
         in VectorSingle worldGravity,
@@ -7473,8 +7050,7 @@ class SoftBody{
         in b8 hasPrecomputedAabb,
         in Aabb3D precomputedAabb,
         in b8 allowParallel,
-        mut Vector<u8> localGravApplied,
-        mut CpuTaskScheduler cpuScheduler
+        mut Vector<u8> localGravApplied
     ){
         if(!field.enabled || dt <= 0.0f || this.particles.empty())
             return;
@@ -7494,46 +7070,24 @@ class SoftBody{
         const usize pCount = this.particles.size();
         const f32 pRad = this.particleRadius;
         const f32 aeroDrag = this.aerodynamicDrag;
-        if(allowParallel && pCount >= s_SoftBodyParallelThreshold && cpuScheduler.isParallelEnabled()){
-            mut Vector<SoftBodyParticle> partsMut = this.particles;
-            mut Vector<u8> localGravMut = localGravApplied;
-            const auto res = cpuScheduler.parallelFor(
-                0u,
-                pCount,
-                32u,
-                lambda[in world, in field, in worldGravity, in timeSec, in invDt, in pRad, in aeroDrag, in hoistedDir, in normDir, in trackLocalGravDedup, mut partsMut, mut localGravMut](in usize i) -> void{
-                    ApplySoftBodyForceFieldParticle(i, world, field, worldGravity, timeSec, invDt, pRad, aeroDrag, hoistedDir, normDir, trackLocalGravDedup, partsMut, localGravMut);
-                },
-                CpuTaskOptions()
-            );
-            if(res.has_value())
-                return;
+        if(allowParallel && pCount >= s_SoftBodyParallelThreshold){
+            mut Span<SoftBodyParticle> partsSpan(this.particles);
+            mut Span<u8> localGravSpan(localGravApplied);
+            parallel_for(usize i = 0u; i < pCount; i += 32u){
+                ApplySoftBodyForceFieldParticle(i, world, field, worldGravity, timeSec, invDt, pRad, aeroDrag, hoistedDir, normDir, trackLocalGravDedup, partsSpan, localGravSpan);
+            }
+            return;
         }
 
         for(usize i = 0u; i < pCount; ++i)
             ApplySoftBodyForceFieldParticle(i, world, field, worldGravity, timeSec, invDt, pRad, aeroDrag, hoistedDir, normDir, trackLocalGravDedup, this.particles, localGravApplied);
     }
 
-    private void applyForceFieldInternal(
-        in PhysicsWorld world,
-        in ForceField field,
-        in VectorSingle worldGravity,
-        in f32 timeSec,
-        in f32 dt,
-        in b8 trackLocalGravDedup,
-        in b8 hasPrecomputedAabb,
-        in Aabb3D precomputedAabb,
-        mut Vector<u8> localGravApplied
-    ){
-        CpuTaskScheduler seqSched(0u);
-        this.applyForceFieldInternalWithScheduler(world, field, worldGravity, timeSec, dt, trackLocalGravDedup, hasPrecomputedAabb, precomputedAabb, false, localGravApplied, seqSched);
-    }
-
     public void applyForceField(in PhysicsWorld world, in ForceField field, in VectorSingle worldGravity, in f32 timeSec, in f32 dt){
-        this.applyForceFieldInternal(world, field, worldGravity, timeSec, dt, false, false, Aabb3D(), this.m_envLocalGravScratch);
+        this.applyForceFieldInternal(world, field, worldGravity, timeSec, dt, false, false, Aabb3D(), world.isCpuParallelEnabled(), this.m_envLocalGravScratch);
     }
 
-    private void applyFluidVolumeInternalWithScheduler(
+    private void applyFluidVolumeInternal(
         in FluidVolume fluid,
         in VectorSingle worldGravity,
         in f32 timeSec,
@@ -7541,7 +7095,6 @@ class SoftBody{
         in b8 hasPrecomputedAabb,
         in Aabb3D precomputedAabb,
         in b8 allowParallel,
-        mut CpuTaskScheduler cpuScheduler,
         mut VectorSingle outSubPos,
         mut VectorSingle outSubVel,
         mut f32 outSubRad,
@@ -7579,51 +7132,40 @@ class SoftBody{
         VectorSingle subMin(f32.max, f32.max, f32.max, 0.0f);
         VectorSingle subMax(-f32.max, -f32.max, -f32.max, 0.0f);
         const usize pCount = this.particles.size();
-        b8 didPar = false;
-        if(allowParallel && pCount >= s_SoftBodyParallelThreshold && cpuScheduler.isParallelEnabled()){
+        if(allowParallel && pCount >= s_SoftBodyParallelThreshold){
             const usize chunks = Min(cast<usize>(16u), Max(cast<usize>(1u), (pCount + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
             const usize chunkSize = (pCount + chunks - 1u) / chunks;
             this.m_envFluidChunkScratch.resize(chunks * 4u);
-            mut Vector<SoftBodyParticle> partsMut = this.particles;
-            mut Vector<f32x4> chunkMut = this.m_envFluidChunkScratch;
-            const auto res = cpuScheduler.parallelFor(
-                0u,
-                chunks,
-                1u,
-                lambda[in fluid, in worldGravity, in surfN, in waveT1, in waveT2, in timeSec, in invDt, in pRad, in pVol, in needNormal, in trustCache, in pCount, in chunkSize, mut partsMut, mut chunkMut](in usize ci) -> void{
-                    const usize sBeg = ci * chunkSize;
-                    const usize sEnd = Min(sBeg + chunkSize, pCount);
-                    f32 cW = 0.0f;
-                    VectorSingle cPos(0.0f);
-                    VectorSingle cVel(0.0f);
-                    VectorSingle cMin(f32.max, f32.max, f32.max, 0.0f);
-                    VectorSingle cMax(-f32.max, -f32.max, -f32.max, 0.0f);
-                    for(usize i = sBeg; i < sEnd; ++i)
-                        ApplySoftBodyFluidParticle(i, fluid, worldGravity, surfN, waveT1, waveT2, timeSec, invDt, pRad, pVol, needNormal, trustCache, partsMut, cW, cPos, cVel, cMin, cMax);
-                    const usize base = ci * 4u;
-                    chunkMut[base + 0u] = f32x4(cPos, cW);
-                    chunkMut[base + 1u] = f32x4(cVel, 0.0f);
-                    chunkMut[base + 2u] = f32x4(cMin, 0.0f);
-                    chunkMut[base + 3u] = f32x4(cMax, 0.0f);
-                },
-                CpuTaskOptions()
-            );
-            if(res.has_value()){
-                didPar = true;
-                for(usize ci = 0u; ci < chunks; ++ci){
-                    const usize base = ci * 4u;
-                    const f32x4 v0 = this.m_envFluidChunkScratch[base + 0u];
-                    if(v0.w > 0.0f){
-                        subWTotal += v0.w;
-                        subPosSum = subPosSum + VectorSingle(v0, 0.0f);
-                        subVelSum = subVelSum + VectorSingle(this.m_envFluidChunkScratch[base + 1u]);
-                        subMin = Min(subMin, VectorSingle(this.m_envFluidChunkScratch[base + 2u]));
-                        subMax = Max(subMax, VectorSingle(this.m_envFluidChunkScratch[base + 3u]));
-                    }
+            mut Span<SoftBodyParticle> partsSpan(this.particles);
+            parallel_for(usize ci = 0u; ci < chunks; ++ci){
+                const usize sBeg = ci * chunkSize;
+                const usize sEnd = Min(sBeg + chunkSize, pCount);
+                f32 cW = 0.0f;
+                VectorSingle cPos(0.0f);
+                VectorSingle cVel(0.0f);
+                VectorSingle cMin(f32.max, f32.max, f32.max, 0.0f);
+                VectorSingle cMax(-f32.max, -f32.max, -f32.max, 0.0f);
+                for(usize i = sBeg; i < sEnd; ++i)
+                    ApplySoftBodyFluidParticle(i, fluid, worldGravity, surfN, waveT1, waveT2, timeSec, invDt, pRad, pVol, needNormal, trustCache, partsSpan, cW, cPos, cVel, cMin, cMax);
+                const usize base = ci * 4u;
+                this.m_envFluidChunkScratch[base + 0u] = f32x4(cPos, cW);
+                this.m_envFluidChunkScratch[base + 1u] = f32x4(cVel, 0.0f);
+                this.m_envFluidChunkScratch[base + 2u] = f32x4(cMin, 0.0f);
+                this.m_envFluidChunkScratch[base + 3u] = f32x4(cMax, 0.0f);
+            }
+            for(usize ci = 0u; ci < chunks; ++ci){
+                const usize base = ci * 4u;
+                const f32x4 v0 = this.m_envFluidChunkScratch[base + 0u];
+                if(v0.w > 0.0f){
+                    subWTotal += v0.w;
+                    subPosSum = subPosSum + VectorSingle(v0, 0.0f);
+                    subVelSum = subVelSum + VectorSingle(this.m_envFluidChunkScratch[base + 1u]);
+                    subMin = Min(subMin, VectorSingle(this.m_envFluidChunkScratch[base + 2u]));
+                    subMax = Max(subMax, VectorSingle(this.m_envFluidChunkScratch[base + 3u]));
                 }
             }
         }
-        if(!didPar){
+        else{
             for(usize i = 0u; i < pCount; ++i)
                 ApplySoftBodyFluidParticle(i, fluid, worldGravity, surfN, waveT1, waveT2, timeSec, invDt, pRad, pVol, needNormal, trustCache, this.particles, subWTotal, subPosSum, subVelSum, subMin, subMax);
         }
@@ -7637,41 +7179,25 @@ class SoftBody{
         }
     }
 
-    private void applyFluidVolumeInternal(
-        in FluidVolume fluid,
-        in VectorSingle worldGravity,
-        in f32 timeSec,
-        in f32 dt,
-        in b8 hasPrecomputedAabb,
-        in Aabb3D precomputedAabb,
-        mut VectorSingle outSubPos,
-        mut VectorSingle outSubVel,
-        mut f32 outSubRad,
-        mut f32 outSubMass
-    ){
-        CpuTaskScheduler seqSched(0u);
-        this.applyFluidVolumeInternalWithScheduler(fluid, worldGravity, timeSec, dt, hasPrecomputedAabb, precomputedAabb, false, seqSched, outSubPos, outSubVel, outSubRad, outSubMass);
-    }
-
     public void applyFluidVolume(in FluidVolume fluid, in VectorSingle worldGravity, in f32 timeSec, in f32 dt){
         VectorSingle unusedPos(0.0f);
         VectorSingle unusedVel(0.0f);
         f32 unusedRad = 0.0f;
         f32 unusedMass = 0.0f;
-        this.applyFluidVolumeInternal(fluid, worldGravity, timeSec, dt, false, Aabb3D(), unusedPos, unusedVel, unusedRad, unusedMass);
+        this.applyFluidVolumeInternal(fluid, worldGravity, timeSec, dt, false, Aabb3D(), false, unusedPos, unusedVel, unusedRad, unusedMass);
     }
 
-    public void applyEnvironmentWithScheduler(in PhysicsWorld world, mut PhysicsEnvironment env, in VectorSingle worldGravity, in f32 dt, mut CpuTaskScheduler cpuScheduler){
+    public void applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in VectorSingle worldGravity, in f32 dt){
         if(dt <= 0.0f || this.particles.empty() || (env.fluids.empty() && env.forceFields.empty()))
             return;
-        const b8 usePar = cpuScheduler.isParallelEnabled() && this.particles.size() >= s_SoftBodyParallelThreshold;
+        const b8 usePar = world.isCpuParallelEnabled() && this.particles.size() >= s_SoftBodyParallelThreshold;
         const Aabb3D sbAabb = this.computeWorldAabb();
         for(usize fi = 0u; fi < env.fluids.size(); ++fi){
             VectorSingle subPos(0.0f);
             VectorSingle subVel(0.0f);
             f32 subRad = 0.0f;
             f32 subMass = 0.0f;
-            this.applyFluidVolumeInternalWithScheduler(env.fluids[fi], worldGravity, env.elapsedTimeSec, dt, true, sbAabb, usePar, cpuScheduler, subPos, subVel, subRad, subMass);
+            this.applyFluidVolumeInternal(env.fluids[fi], worldGravity, env.elapsedTimeSec, dt, true, sbAabb, usePar, subPos, subVel, subRad, subMass);
             if(subMass > 1.0e-5f)
                 env.disturbSingleFluidAndEmitSplash(fi, subPos, subVel, subRad, subMass, dt);
         }
@@ -7682,13 +7208,8 @@ class SoftBody{
                 this.m_envLocalGravScratch.assign(this.particles.size(), 0u);
                 localGravInitialized = true;
             }
-            this.applyForceFieldInternalWithScheduler(world, field, worldGravity, env.elapsedTimeSec, dt, true, true, sbAabb, usePar, this.m_envLocalGravScratch, cpuScheduler);
+            this.applyForceFieldInternal(world, field, worldGravity, env.elapsedTimeSec, dt, true, true, sbAabb, usePar, this.m_envLocalGravScratch);
         }
-    }
-
-    public void applyEnvironment(in PhysicsWorld world, mut PhysicsEnvironment env, in VectorSingle worldGravity, in f32 dt){
-        CpuTaskScheduler seqSched(0u);
-        this.applyEnvironmentWithScheduler(world, env, worldGravity, dt, seqSched);
     }
 
     private void commitWorldCollisionImpulses(mut PhysicsWorld world, in Span<SoftBodyColImpulse> impulses){
@@ -7979,12 +7500,7 @@ class SoftBody{
         this.commitWorldCollisionImpulses(world, Span<SoftBodyColImpulse>(this.m_scratchWorkerImpulses[0u].data(), this.m_scratchWorkerImpulses[0u].size()));
     }
 
-    public void step(mut PhysicsWorld world, in f32 dt){
-        this.stepTearEvents.clear();
-        this.stepImpactEvents.clear();
-        this.m_impactEventMapScratch.clear();
-        if(dt <= 0.0f || this.particles.empty())
-            return;
+    private void stepSerialBody(mut PhysicsWorld world, in f32 dt){
         if(this.checkAndResetWakeOrSleep(world))
             return;
 
@@ -8024,14 +7540,14 @@ class SoftBody{
             this.tearOverstretchedConstraints(true);
             const usize curPCount = this.particles.size();
             this.solveSubstepConstraintsAndAttachmentsSerial(h, invDt2, iterCount, world);
-            this.solveSelfCollisions();
+            this.solveSelfCollisions(false);
 
             if(this.collideWithWorld){
                 if(sub > 0u)
                     this.ensureCandShapeCacheForSubstep(effectiveMat, world);
                 if(!this.m_scratchCandCache.empty()){
                     this.applySweptParticleCcd(effectiveMat, h, invDtCol, world);
-                    this.collideSurfaceTrianglesWithCandCache(effectiveMat, h, invDtCol, identRot, world);
+                    this.collideSurfaceTrianglesWithCandCache(effectiveMat, h, invDtCol, identRot, false, world);
                     this.collideParticlesSerial(curPCount, effectiveMat, h, invDtCol, pView, pSphere, identRot, world);
                 }
             }
@@ -8363,11 +7879,11 @@ class SoftBody{
 
         const VectorSingle ovMin = Max(VectorSingle(ptBox.lowerBound) - padVec, selfMinPad);
         const VectorSingle ovMax = Min(VectorSingle(ptBox.upperBound) + padVec, selfMaxPad);
-        this.prepareSelfTriBvh(triPCnt);
+        this.prepareSelfTriBvh(triPCnt, SharedCpuTaskScheduler().isParallelEnabled());
         if(this.m_selfTriBvhNodes.empty())
             return;
 
-        Array<u32, 64u> bvhStack;
+        BvhSpillStack<u32, 64u> bvhStack;
         for(usize pi = 0u; pi < ptCnt; ++pi){
             f32 wp = ptBody.particles[pi].invMass;
             if(ptBody.particles[pi].isFixed) wp = 0.0f;
@@ -8378,12 +7894,11 @@ class SoftBody{
             const VectorSingle qMin = pCur - padVec;
             const VectorSingle qMax = pCur + padVec;
             b8 moved = false;
-            usize sp = 0u;
-            bvhStack[sp] = 0u;
-            ++sp;
-            while(sp > 0u){
-                --sp;
-                in FlatBvhNode node = this.m_selfTriBvhNodes[bvhStack[sp]];
+            bvhStack.clear();
+            bvhStack.push(0u);
+            u32 nodeIdx = 0u;
+            while(bvhStack.pop(nodeIdx)){
+                in FlatBvhNode node = this.m_selfTriBvhNodes[nodeIdx];
                 if(!AabbOverlapsValues(qMin, qMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                     continue;
                 if(node.left == s_NullIndex){
@@ -8395,8 +7910,8 @@ class SoftBody{
                     }
                 }
                 else{
-                    if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                    if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                    bvhStack.push(node.right);
+                    bvhStack.push(node.left);
                 }
             }
             if(moved){
@@ -8570,11 +8085,11 @@ class SoftBody{
 
         const VectorSingle ovMin = Max(VectorSingle(edgeBox.lowerBound) - padVec, selfMinPad);
         const VectorSingle ovMax = Min(VectorSingle(edgeBox.upperBound) + padVec, selfMaxPad);
-        this.prepareSelfEdgeBvh(selfPCnt);
+        this.prepareSelfEdgeBvh(selfPCnt, SharedCpuTaskScheduler().isParallelEnabled());
         if(this.m_selfEdgeBvhNodes.empty())
             return;
 
-        Array<u32, 64u> bvhStack;
+        BvhSpillStack<u32, 64u> bvhStack;
         for(usize ei = 0u; ei < edgeCnt; ++ei){
             in SoftBodyDistanceConstraint edc = edgeBody.distanceConstraints[ei];
             if(edc.p0 >= edgePCnt || edc.p1 >= edgePCnt)
@@ -8592,12 +8107,11 @@ class SoftBody{
             if(!AabbOverlapsValues(minA, maxA, ovMin, ovMax))
                 continue;
             b8 aMoved = false;
-            usize sp = 0u;
-            bvhStack[sp] = 0u;
-            ++sp;
-            while(sp > 0u){
-                --sp;
-                in FlatBvhNode node = this.m_selfEdgeBvhNodes[bvhStack[sp]];
+            bvhStack.clear();
+            bvhStack.push(0u);
+            u32 nodeIdx = 0u;
+            while(bvhStack.pop(nodeIdx)){
+                in FlatBvhNode node = this.m_selfEdgeBvhNodes[nodeIdx];
                 if(!AabbOverlapsValues(minA, maxA, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                     continue;
                 if(node.left == s_NullIndex){
@@ -8609,8 +8123,8 @@ class SoftBody{
                     }
                 }
                 else{
-                    if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                    if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                    bvhStack.push(node.right);
+                    bvhStack.push(node.left);
                 }
             }
             if(aMoved){
@@ -8621,7 +8135,7 @@ class SoftBody{
         }
     }
 
-    public void stepWithScheduler(mut PhysicsWorld world, in f32 dt, mut CpuTaskScheduler cpuScheduler){
+    public void step(mut PhysicsWorld world, in f32 dt){
         this.stepTearEvents.clear();
         this.stepImpactEvents.clear();
         this.m_impactEventMapScratch.clear();
@@ -8643,8 +8157,8 @@ class SoftBody{
             || (!this.shapeMatchClusters.empty() && pCountInit >= s_SoftBodyParallelThreshold)
             || (this.enableSelfCollision && pCountInit >= s_SoftBodyParallelThreshold)
             || (this.collideWithWorld && pCountInit >= s_SoftBodyParallelThreshold);
-        if(!cpuScheduler.isParallelEnabled() || !hasParallelWork){
-            this.step(world, dt);
+        if(!world.isCpuParallelEnabled() || !hasParallelWork){
+            this.stepSerialBody(world, dt);
             return;
         }
         if(this.checkAndResetWakeOrSleep(world))
@@ -8690,32 +8204,24 @@ class SoftBody{
             const usize preChunks = Min(maxChunks, Max(cast<usize>(1u), (prePCount + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
             const usize preChunkSize = (prePCount + preChunks - 1u) / preChunks;
             if(parallelPred){
-                mut Vector<SoftBodyParticle> partsMut = this.particles;
-                const auto predRes = cpuScheduler.parallelFor(
-                    0u,
-                    preChunks,
-                    1u,
-                    lambda[in prePCount, in preChunkSize, in gravityW, in h, in dampScale, mut partsMut](in usize chunkIdx) -> void{
-                        const usize startIdx = chunkIdx * preChunkSize;
-                        const usize endIdx = Min(startIdx + preChunkSize, prePCount);
-                        if(startIdx < endIdx)
-                            StepSoftBodyParticlesPredictRange(partsMut, startIdx, endIdx, gravityW, h, dampScale);
-                    },
-                    CpuTaskOptions()
-                );
-                if(!predRes.has_value())
-                    StepSoftBodyParticlesPredictRange(this.particles, 0u, prePCount, gravityW, h, dampScale);
+                mut Span<SoftBodyParticle> prePartsSpan(this.particles);
+                parallel_for(usize chunkIdx = 0u; chunkIdx < preChunks; ++chunkIdx){
+                    const usize startIdx = chunkIdx * preChunkSize;
+                    const usize endIdx = Min(startIdx + preChunkSize, prePCount);
+                    if(startIdx < endIdx)
+                        StepSoftBodyParticlesPredictRange(prePartsSpan, startIdx, endIdx, gravityW, h, dampScale);
+                }
             }
             else{
                 StepSoftBodyParticlesPredictRange(this.particles, 0u, prePCount, gravityW, h, dampScale);
             }
 
-            this.applyAeroDragAndResetLambdasWithScheduler(h, cpuScheduler);
+            this.applyAeroDragAndResetLambdas(h);
             this.predictRodOrientations(h);
             this.tearOverstretchedConstraints(true);
             const usize curPCount = this.particles.size();
-            this.solveSubstepConstraintsAndAttachmentsParallel(h, invDt2, iterCount, world, cpuScheduler);
-            this.solveSelfCollisionsWithScheduler(cpuScheduler);
+            this.solveSubstepConstraintsAndAttachmentsParallel(h, invDt2, iterCount, world);
+            this.solveSelfCollisions(true);
 
             const usize curChunks = Min(maxChunks, Max(cast<usize>(1u), (curPCount + s_SoftBodyParallelThreshold - 1u) / s_SoftBodyParallelThreshold));
             const usize curChunkSize = (curPCount + curChunks - 1u) / curChunks;
@@ -8724,111 +8230,73 @@ class SoftBody{
                 if(sub > 0u)
                     this.ensureCandShapeCacheForSubstep(effectiveMat, world);
                 if(!this.m_scratchCandCache.empty()){
-                    in PhysicsWorld worldRef = world;
-                    in Vector<SoftBodyCandShapeCache> candRef = this.m_scratchCandCache;
-                    in Vector<u32> candOrderRef = this.m_candBvhOrder;
-                    in Vector<FlatBvhNode> candNodesRef = this.m_candBvhNodes;
                     if(this.enableParticleCcd){
                         if(curPCount >= s_SoftBodyParallelThreshold){
                             const f32 candMaxSpeedSq = this.m_candMaxBodySpeedSq;
-                            mut Vector<SoftBodyParticle> ccdPartsMut = this.particles;
-                            mut Vector<Vector<SoftBodyColImpulse>> ccdImpulses = this.m_scratchWorkerImpulses;
-                            const auto ccdRes = cpuScheduler.parallelFor(
-                                0u,
-                                curChunks,
-                                1u,
-                                lambda[in worldRef, in candRef, in candOrderRef, in candNodesRef, in candMaxSpeedSq, in effectiveMat, in curPCount, in curChunkSize, in pRadius, in h, in invDtCol, mut ccdPartsMut, mut ccdImpulses](in usize chunkIdx) -> void{
-                                    const usize startIdx = chunkIdx * curChunkSize;
-                                    const usize endIdx = Min(startIdx + curChunkSize, curPCount);
-                                    if(startIdx < endIdx)
-                                        ApplySoftBodyParticleCcdRange(worldRef, candRef, candOrderRef, candNodesRef, candMaxSpeedSq, effectiveMat, pRadius, h, invDtCol, startIdx, endIdx, ccdPartsMut, ccdImpulses[chunkIdx]);
-                                    else
-                                        ccdImpulses[chunkIdx].clear();
-                                },
-                                CpuTaskOptions()
-                            );
-                            if(ccdRes.has_value()){
-                                for(usize c = 0u; c < curChunks; ++c){
-                                    if(!this.m_scratchWorkerImpulses[c].empty())
-                                        this.commitWorldCollisionImpulses(world, Span<SoftBodyColImpulse>(this.m_scratchWorkerImpulses[c].data(), this.m_scratchWorkerImpulses[c].size()));
-                                }
+                            mut Span<SoftBodyParticle> ccdPartsSpan(this.particles);
+                            parallel_for(usize chunkIdx = 0u; chunkIdx < curChunks; ++chunkIdx){
+                                mut Vector<SoftBodyColImpulse> localImpulses = this.m_scratchWorkerImpulses[chunkIdx];
+                                const usize startIdx = chunkIdx * curChunkSize;
+                                const usize endIdx = Min(startIdx + curChunkSize, curPCount);
+                                if(startIdx < endIdx)
+                                    ApplySoftBodyParticleCcdRange(world, this.m_scratchCandCache, this.m_candBvhOrder, this.m_candBvhNodes, candMaxSpeedSq, effectiveMat, pRadius, h, invDtCol, startIdx, endIdx, ccdPartsSpan, localImpulses);
+                                else
+                                    localImpulses.clear();
                             }
-                            else{
-                                this.applySweptParticleCcd(effectiveMat, h, invDtCol, world);
+                            for(usize c = 0u; c < curChunks; ++c){
+                                if(!this.m_scratchWorkerImpulses[c].empty())
+                                    this.commitWorldCollisionImpulses(world, Span<SoftBodyColImpulse>(this.m_scratchWorkerImpulses[c].data(), this.m_scratchWorkerImpulses[c].size()));
                             }
                         }
                         else{
                             this.applySweptParticleCcd(effectiveMat, h, invDtCol, world);
                         }
                     }
-                    this.collideSurfaceTrianglesWithCandCacheWithScheduler(effectiveMat, h, invDtCol, identRot, world, cpuScheduler);
-                    in ShapeProxyView pViewRef = pView;
-                    mut Vector<SoftBodyParticle> partsMut = this.particles;
-                    mut Vector<Vector<ShapeOverlapHit>> workerHits = this.m_scratchWorkerOvHits;
-                    mut Vector<Vector<u32>> workerOvCandIdx = this.m_scratchWorkerOvCandIdx;
-                    mut Vector<Vector<SoftBodyColImpulse>> workerImpulses = this.m_scratchWorkerImpulses;
-                    mut Vector<Vector<usize>> workerChunkCandIdx = this.m_scratchWorkerChunkCandIdx;
-                    const auto colRes = cpuScheduler.parallelFor(
-                        0u,
-                        curChunks,
-                        1u,
-                        lambda[in worldRef, in candRef, in candOrderRef, in candNodesRef, in effectiveMat, in curPCount, in curChunkSize, in pRadius, in h, in invDtCol, in pViewRef, in pSphere, in identRot, mut partsMut, mut workerHits, mut workerOvCandIdx, mut workerImpulses, mut workerChunkCandIdx](in usize chunkIdx) -> void{
-                            const usize startIdx = chunkIdx * curChunkSize;
-                            const usize endIdx = Min(startIdx + curChunkSize, curPCount);
-                            if(startIdx < endIdx){
-                                CollideSoftBodyParticlesRange(
-                                    worldRef,
-                                    candRef,
-                                    candOrderRef,
-                                    candNodesRef,
-                                    effectiveMat,
-                                    pRadius,
-                                    h,
-                                    invDtCol,
-                                    pViewRef,
-                                    pSphere,
-                                    identRot,
-                                    startIdx,
-                                    endIdx,
-                                    partsMut,
-                                    workerHits[chunkIdx],
-                                    workerOvCandIdx[chunkIdx],
-                                    workerImpulses[chunkIdx],
-                                    workerChunkCandIdx[chunkIdx]
-                                );
-                            }
-                            else{
-                                workerImpulses[chunkIdx].clear();
-                            }
-                        },
-                        CpuTaskOptions()
-                    );
-                    if(colRes.has_value()){
-                        for(usize c = 0u; c < curChunks; ++c)
-                            this.commitWorldCollisionImpulses(world, Span<SoftBodyColImpulse>(this.m_scratchWorkerImpulses[c].data(), this.m_scratchWorkerImpulses[c].size()));
+                    this.collideSurfaceTrianglesWithCandCache(effectiveMat, h, invDtCol, identRot, true, world);
+                    mut Span<SoftBodyParticle> colPartsSpan(this.particles);
+                    parallel_for(usize chunkIdx = 0u; chunkIdx < curChunks; ++chunkIdx){
+                        mut Vector<SoftBodyColImpulse> localImpulses = this.m_scratchWorkerImpulses[chunkIdx];
+                        const usize startIdx = chunkIdx * curChunkSize;
+                        const usize endIdx = Min(startIdx + curChunkSize, curPCount);
+                        if(startIdx < endIdx){
+                            CollideSoftBodyParticlesRange(
+                                world,
+                                this.m_scratchCandCache,
+                                this.m_candBvhOrder,
+                                this.m_candBvhNodes,
+                                effectiveMat,
+                                pRadius,
+                                h,
+                                invDtCol,
+                                pView,
+                                pSphere,
+                                identRot,
+                                startIdx,
+                                endIdx,
+                                colPartsSpan,
+                                this.m_scratchWorkerOvHits[chunkIdx],
+                                this.m_scratchWorkerOvCandIdx[chunkIdx],
+                                localImpulses,
+                                this.m_scratchWorkerChunkCandIdx[chunkIdx]
+                            );
+                        }
+                        else{
+                            localImpulses.clear();
+                        }
                     }
-                    else{
-                        this.collideParticlesSerial(curPCount, effectiveMat, h, invDtCol, pView, pSphere, identRot, world);
-                    }
+                    for(usize c = 0u; c < curChunks; ++c)
+                        this.commitWorldCollisionImpulses(world, Span<SoftBodyColImpulse>(this.m_scratchWorkerImpulses[c].data(), this.m_scratchWorkerImpulses[c].size()));
                 }
             }
 
             if(curPCount >= s_SoftBodyPredictVelThreshold){
-                mut Vector<SoftBodyParticle> partsMut = this.particles;
-                const auto velRes = cpuScheduler.parallelFor(
-                    0u,
-                    curChunks,
-                    1u,
-                    lambda[in curPCount, in curChunkSize, in invH, mut partsMut](in usize chunkIdx) -> void{
-                        const usize startIdx = chunkIdx * curChunkSize;
-                        const usize endIdx = Min(startIdx + curChunkSize, curPCount);
-                        if(startIdx < endIdx)
-                            StepSoftBodyParticlesVelUpdateRange(partsMut, startIdx, endIdx, invH);
-                    },
-                    CpuTaskOptions()
-                );
-                if(!velRes.has_value())
-                    StepSoftBodyParticlesVelUpdateRange(this.particles, 0u, curPCount, invH);
+                mut Span<SoftBodyParticle> velPartsSpan(this.particles);
+                parallel_for(usize chunkIdx = 0u; chunkIdx < curChunks; ++chunkIdx){
+                    const usize startIdx = chunkIdx * curChunkSize;
+                    const usize endIdx = Min(startIdx + curChunkSize, curPCount);
+                    if(startIdx < endIdx)
+                        StepSoftBodyParticlesVelUpdateRange(velPartsSpan, startIdx, endIdx, invH);
+                }
             }
             else{
                 StepSoftBodyParticlesVelUpdateRange(this.particles, 0u, curPCount, invH);
@@ -9017,9 +8485,10 @@ SoftBody CreateTetrahedralBox(
         VectorSingle ic2(0.0f);
         f32 detDm = 0.0f;
         if(InvertSoftBodyMat3Cols(d01, d02, d03, ic0, ic1, ic2, detDm)){
-            vc.restCol0 = f32x4(ic0, 1.0f);
+            vc.restCol0 = f32x4(ic0, 0.0f);
             vc.restCol1 = f32x4(ic1, 0.0f);
             vc.restCol2 = f32x4(ic2, 0.0f);
+            vc.hasRestFrame = true;
         }
         SetSoftBodyVolumeRestEdgeLengths(vc, d01, d02, d03);
         sb.volumeConstraints.push_back(vc);
@@ -9457,8 +8926,7 @@ void BuildTetherConstraintsFromFixedParticles(in f32 maxStretchScale, in f32 com
         useBvh = !bvhNodes.empty();
     }
 
-    Array<u32, 64u> bvhStack;
-    Array<f32, 64u> bvhDistStack;
+    BvhMetricSpillStack<64u> bvhStack;
     for(usize pi = 0u; pi < pCount; ++pi){
         if(sb.particles[pi].isFixed || sb.particles[pi].invMass <= 0.0f)
             continue;
@@ -9469,15 +8937,14 @@ void BuildTetherConstraintsFromFixedParticles(in f32 maxStretchScale, in f32 com
             bestFixed = u32.max;
             in FlatBvhNode root = bvhNodes[0u];
             const VectorSingle rootClamped = Max(VectorSingle(root.bMin), Min(pPos, VectorSingle(root.bMax)));
-            bvhStack[0u] = 0u;
-            bvhDistStack[0u] = Vector3LengthSq(VectorSingle(pPos - rootClamped, 0.0f)).x;
-            usize sp = 1u;
-            while(sp > 0u){
-                --sp;
-                const f32 nodeDistSq = bvhDistStack[sp];
+            bvhStack.clear();
+            bvhStack.push(0u, Vector3LengthSq(VectorSingle(pPos - rootClamped, 0.0f)).x);
+            u32 nodeIdx = 0u;
+            f32 nodeDistSq = 0.0f;
+            while(bvhStack.pop(nodeIdx, nodeDistSq)){
                 if(nodeDistSq > bestDistSq)
                     continue;
-                in FlatBvhNode node = bvhNodes[bvhStack[sp]];
+                in FlatBvhNode node = bvhNodes[nodeIdx];
                 if(node.left == s_NullIndex){
                     const usize lEnd = cast<usize>(node.primStart + node.primCount);
                     for(usize oi = cast<usize>(node.primStart); oi < lEnd; ++oi){
@@ -9497,12 +8964,12 @@ void BuildTetherConstraintsFromFixedParticles(in f32 maxStretchScale, in f32 com
                     const f32 dLeft = Vector3LengthSq(VectorSingle(pPos - lClamped, 0.0f)).x;
                     const f32 dRight = Vector3LengthSq(VectorSingle(pPos - rClamped, 0.0f)).x;
                     if(dLeft <= dRight){
-                        if(dRight <= bestDistSq && sp < 64u){ bvhStack[sp] = node.right; bvhDistStack[sp] = dRight; ++sp; }
-                        if(dLeft <= bestDistSq && sp < 64u){ bvhStack[sp] = node.left; bvhDistStack[sp] = dLeft; ++sp; }
+                        if(dRight <= bestDistSq) bvhStack.push(node.right, dRight);
+                        if(dLeft <= bestDistSq) bvhStack.push(node.left, dLeft);
                     }
                     else{
-                        if(dLeft <= bestDistSq && sp < 64u){ bvhStack[sp] = node.left; bvhDistStack[sp] = dLeft; ++sp; }
-                        if(dRight <= bestDistSq && sp < 64u){ bvhStack[sp] = node.right; bvhDistStack[sp] = dRight; ++sp; }
+                        if(dLeft <= bestDistSq) bvhStack.push(node.left, dLeft);
+                        if(dRight <= bestDistSq) bvhStack.push(node.right, dRight);
                     }
                 }
             }
@@ -9587,13 +9054,11 @@ VectorSingle ClosestPointOnTriangleMeshBvh(
     const usize vCount = vertices.size();
     f32 bestDistSq = maxDistSq;
     VectorSingle bestPt = pt;
-    Array<u32, 64u> bvhStack;
-    usize sp = 0u;
-    bvhStack[sp] = 0u;
-    ++sp;
-    while(sp > 0u){
-        --sp;
-        in FlatBvhNode node = bvhNodes[bvhStack[sp]];
+    BvhSpillStack<u32, 64u> bvhStack;
+    bvhStack.push(0u);
+    u32 nodeIdx = 0u;
+    while(bvhStack.pop(nodeIdx)){
+        in FlatBvhNode node = bvhNodes[nodeIdx];
         const VectorSingle clamped = Max(VectorSingle(node.bMin), Min(pt, VectorSingle(node.bMax)));
         const f32 boxDistSq = Vector3LengthSq(VectorSingle(pt - clamped, 0.0f)).x;
         if(boxDistSq > bestDistSq)
@@ -9627,12 +9092,12 @@ VectorSingle ClosestPointOnTriangleMeshBvh(
             const f32 lSq = Vector3LengthSq(VectorSingle(pt - lClamp, 0.0f)).x;
             const f32 rSq = Vector3LengthSq(VectorSingle(pt - rClamp, 0.0f)).x;
             if(lSq <= rSq){
-                if(rSq <= bestDistSq && sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                if(lSq <= bestDistSq && sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                if(rSq <= bestDistSq) bvhStack.push(node.right);
+                if(lSq <= bestDistSq) bvhStack.push(node.left);
             }
             else{
-                if(lSq <= bestDistSq && sp < 64u){ bvhStack[sp] = node.left; ++sp; }
-                if(rSq <= bestDistSq && sp < 64u){ bvhStack[sp] = node.right; ++sp; }
+                if(lSq <= bestDistSq) bvhStack.push(node.left);
+                if(rSq <= bestDistSq) bvhStack.push(node.right);
             }
         }
     }
@@ -9791,13 +9256,10 @@ b8 IsPointInsideTriangleMeshBvhWithDipoles(
     f32 wnSum = 0.0f;
     const b8 hasDipoles = (dipoles.size() == bvhNodes.size());
     if(hasDipoles){
-        Array<u32, 96u> bvhStack;
-        usize sp = 0u;
-        bvhStack[sp] = 0u;
-        ++sp;
-        while(sp > 0u){
-            --sp;
-            const u32 ni = bvhStack[sp];
+        BvhSpillStack<u32, 96u> bvhStack;
+        bvhStack.push(0u);
+        u32 ni = 0u;
+        while(bvhStack.pop(ni)){
             in FlatBvhNode node = bvhNodes[ni];
             in SoftBodyBvhWindingDipole dip = dipoles[ni];
             const VectorSingle dVec = VectorSingle(dip.centroidArea, 0.0f) - pt;
@@ -9824,8 +9286,8 @@ b8 IsPointInsideTriangleMeshBvhWithDipoles(
                 }
             }
             else{
-                if(sp < 96u){ bvhStack[sp] = node.right; ++sp; }
-                if(sp < 96u){ bvhStack[sp] = node.left; ++sp; }
+                bvhStack.push(node.right);
+                bvhStack.push(node.left);
             }
         }
     }
@@ -10286,9 +9748,10 @@ SoftBody CreateTetrahedralSoftBodyFromMesh(
         const VectorSingle d03 = x3 - x0;
         if(InvertSoftBodyMat3Cols(d01, d02, d03, ic0, ic1, ic2, detDm)){
             vc.restVolume = detDm * (1.0f / 6.0f);
-            vc.restCol0 = f32x4(ic0, 1.0f);
+            vc.restCol0 = f32x4(ic0, 0.0f);
             vc.restCol1 = f32x4(ic1, 0.0f);
             vc.restCol2 = f32x4(ic2, 0.0f);
+            vc.hasRestFrame = true;
             SetSoftBodyVolumeRestEdgeLengths(vc, d01, d02, d03);
         }
         AppendSoftBodyTriangleEdgeConstraint(snappedPtSpan, vc.p0, vc.p1, volComp, seenEdges, sb.distanceConstraints);

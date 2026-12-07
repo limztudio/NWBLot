@@ -426,7 +426,6 @@ void CommandList::clearDirtyPipelineStates(const u8 keepMask)noexcept{
         m_currentGraphicsState.framebuffer = nullptr;
         m_currentGraphicsState.viewport.viewports.clear();
         m_currentGraphicsState.viewport.scissorRects.clear();
-        m_currentGraphicsState.shadingRateState = {};
         m_currentGraphicsState.dynamicStencilRefValue = 0u;
         m_currentGraphicsState.blendConstantColor = {};
         m_currentGraphicsState.vertexBuffers.clear();

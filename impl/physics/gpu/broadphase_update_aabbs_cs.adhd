@@ -1,0 +1,33 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "gpu_kernel_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_update_aabbs_cs"), shader_opt("maximal")]
+void BroadphaseUpdateAabbsKernel(
+    in GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
+    in GpuSpan<GpuPhysicsShapeProxy> shapeProxies,
+    out GpuSpan<GpuPhysicsShapeAabb> shapeAabbs
+){
+    const u32 idx = GpuIndex();
+    const GpuPhysicsShapeProxy shapeProxy = shapeProxies[idx];
+    const u32 bodySlotIdx = shapeProxy.bodyIndexTypeShape.x;
+    const GpuPhysicsBodyPose bodyPose = bodyPoses[bodySlotIdx];
+    VectorSingle minOut = VectorSingle(0.0f);
+    VectorSingle maxOut = VectorSingle(0.0f);
+    NwbPhysicsComputeShapeAabbValues(shapeProxy, bodyPose, minOut, maxOut);
+    GpuPhysicsShapeAabb outAabb;
+    outAabb.minBounds = f32x3u(minOut.x, minOut.y, minOut.z);
+    outAabb.flags = 0u;
+    outAabb.maxBounds = f32x3u(maxOut.x, maxOut.y, maxOut.z);
+    outAabb.bodyIndex = bodySlotIdx;
+    shapeAabbs[idx] = outAabb;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

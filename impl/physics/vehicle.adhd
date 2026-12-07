@@ -1459,7 +1459,7 @@ class VehicleController{
                     wState.groundMaterial = world.resolveShapeContactMaterial(gShape, castRes.hitTriangleIndex, castRes.hitSubShapeIndex);
                     if(gShape.hasLocalTransform())
                         gShapeRot = SafeNormalizeQuat(QuaternionMultiply(gShapeRot, VectorSingle(gShape.localTransform.rotation)));
-                    if(wState.groundMaterial.surfaceVelocity.w != 0.0f && IsFinite(VectorSingle(wState.groundMaterial.surfaceVelocity).xyz))
+                    if(wState.groundMaterial.hasSurfaceVelocity && IsFinite(VectorSingle(wState.groundMaterial.surfaceVelocity).xyz))
                         gVel = gVel + Vector3Rotate(VectorSingle(wState.groundMaterial.surfaceVelocity, 0.0f), gShapeRot);
                 }
                 else{
@@ -2971,44 +2971,25 @@ class VehicleController{
         return true;
     }
 
-    private void castWheelsDispatch(
+    private void castWheels(
         in PhysicsWorld world,
-        in usize wheelCount,
-        in b8 allowParallel,
-        mut CpuTaskScheduler cpuScheduler
+        in usize wheelCount
     ){
-        if(allowParallel && cpuScheduler.isParallelEnabled() && wheelCount >= 4u){
-            in PhysicsWorld worldRef = world;
-            const BodyId chassisId = this.chassisBodyId;
-            const BodyId trailerId = this.trailerBodyId;
-            in Filter filterRef = this.queryFilter;
-            in Vector<VehicleWheelDef> defsRef = this.wheelDefs;
-            in Vector<f32x4> wheelRotsRef = this.m_wheelRots;
-            in Vector<f32x4> axleAxisRef = this.m_axleAxisNorm;
-            in Vector<f32x4> attachRef = this.m_attachW;
-            in Vector<f32x4> suspDirRef = this.m_suspDirW;
-            mut Vector<VehicleWheelCastResult> castOut = this.m_castResults;
-            const auto res = cpuScheduler.parallelFor(
-                0u,
-                wheelCount,
-                1u,
-                lambda[in worldRef, in chassisId, in trailerId, in filterRef, in defsRef, in wheelRotsRef, in axleAxisRef, in attachRef, in suspDirRef, mut castOut](in usize wi) -> void{
-                    castOut[wi] = CastSingleVehicleWheel(
-                        worldRef,
-                        chassisId,
-                        trailerId,
-                        filterRef,
-                        VectorSingle(wheelRotsRef[wi]),
-                        VectorSingle(axleAxisRef[wi]),
-                        defsRef[wi],
-                        VectorSingle(attachRef[wi]),
-                        VectorSingle(suspDirRef[wi])
-                    );
-                },
-                CpuTaskOptions()
-            );
-            if(res.has_value())
-                return;
+        if(world.isCpuParallelEnabled() && wheelCount >= 4u){
+            parallel_for(usize wi = 0u; wi < wheelCount; ++wi){
+                this.m_castResults[wi] = CastSingleVehicleWheel(
+                    world,
+                    this.chassisBodyId,
+                    this.trailerBodyId,
+                    this.queryFilter,
+                    VectorSingle(this.m_wheelRots[wi]),
+                    VectorSingle(this.m_axleAxisNorm[wi]),
+                    this.wheelDefs[wi],
+                    VectorSingle(this.m_attachW[wi]),
+                    VectorSingle(this.m_suspDirW[wi])
+                );
+            }
+            return;
         }
         this.castWheelsSerial(world, wheelCount);
     }
@@ -3018,8 +2999,6 @@ class VehicleController{
         in f32 dt,
         in usize wheelCount,
         in Transform3D initChassisXf,
-        in b8 allowParallel,
-        in Optional<mut CpuTaskScheduler> optScheduler,
         mut PhysicsWorld world
     ){
         const u32 steps = Clamp(this.engine.subSteps, 1u, 16u);
@@ -3127,10 +3106,7 @@ class VehicleController{
             VectorSingle chFwd(0.0f, 0.0f, 1.0f, 0.0f);
             VectorSingle chSide(1.0f, 0.0f, 0.0f, 0.0f);
             this.prepareVehicleSubstep(input, subDt, gravMag, worldUp, chPos, chRot, chLinVel, hasTrailer, trPos, trRot, wheelCount, chUp, chFwd, chSide);
-            if(allowParallel && optScheduler.has_value())
-                this.castWheelsDispatch(world, wheelCount, true, optScheduler.value());
-            else
-                this.castWheelsSerial(world, wheelCount);
+            this.castWheels(world, wheelCount);
 
             VectorSingle subImpLin(0.0f);
             VectorSingle subImpAng(0.0f);
@@ -3228,18 +3204,7 @@ class VehicleController{
         Transform3D initChassisXf;
         if(!this.beginVehicleStepFrame(world, dt, wheelCount, initChassisXf))
             return;
-        const Optional<mut CpuTaskScheduler> noScheduler = Optional<mut CpuTaskScheduler>();
-        this.stepCoreLoop(input, dt, wheelCount, initChassisXf, false, noScheduler, world);
-    }
-
-    public void stepWithScheduler(mut PhysicsWorld world, in VehicleInput input, in f32 dt, mut CpuTaskScheduler cpuScheduler){
-        usize wheelCount = 0u;
-        Transform3D initChassisXf;
-        if(!this.beginVehicleStepFrame(world, dt, wheelCount, initChassisXf))
-            return;
-        const b8 canParallel = cpuScheduler.isParallelEnabled() && wheelCount >= 4u;
-        const Optional<mut CpuTaskScheduler> optScheduler(cpuScheduler);
-        this.stepCoreLoop(input, dt, wheelCount, initChassisXf, canParallel, optScheduler, world);
+        this.stepCoreLoop(input, dt, wheelCount, initChassisXf, world);
     }
 }
 

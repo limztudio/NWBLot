@@ -224,22 +224,14 @@ b8 ReadFontAtlasSettings(in Path path, in MetascriptValue asset, mut FontAtlasPa
 b8 SerializeFontAtlasAsset(in FontAtlas atlas, mut Vector<u8> outBinary){
     if(!atlas.checkVirtualPath("FontAtlas::validatePayload"))
         return false;
-    if(atlas.isPayloadValidated())
-        return SerializeFontAtlasPayloadValidatedInto(atlas.payload(), outBinary);
     return SerializeFontAtlasPayloadInto(atlas.payload(), outBinary);
 }
 
-Expected<FontAtlas> BuildFontAtlasAssetFromPayloadWithValidation(in Name virtualPath, in FontAtlasPayload payload, in b8 validatePayloadFlag){
+Expected<FontAtlas> BuildFontAtlasAssetFromPayload(in Name virtualPath, in FontAtlasPayload payload){
     FontAtlas candidate(virtualPath);
     candidate.setPayload(payload);
-    if(validatePayloadFlag){
-        if(!candidate.validatePayload())
-            return MakeUnexpected(Failure());
-    }
-    else if(!candidate.checkVirtualPath("FontAtlas::validatePayload")){
+    if(!candidate.validatePayload())
         return MakeUnexpected(Failure());
-    }
-    candidate.markPayloadValidated();
     return candidate;
 }
 
@@ -318,7 +310,6 @@ Expected<FontAtlasCookEntry> ParseFontAtlasCookMetadataValue(in Name virtualPath
     if(!PopulateFontAtlasPayloadFromPreparedSourceConsuming(path, asset, source.value(), font, false, candidate.payload))
         return MakeUnexpected(Failure());
     candidate.virtualPath = virtualPath;
-    candidate.payloadValidated = true;
     return candidate;
 }
 
@@ -327,7 +318,7 @@ Expected<FontAtlasCookEntry> ParseFontAtlasCookMetadataValue(in Name virtualPath
 
 
 Expected<FontAtlas> BuildFontAtlasAsset(in FontAtlasCookEntry entry){
-    return BuildFontAtlasAssetFromPayloadWithValidation(entry.virtualPath, entry.payload, !entry.payloadValidated);
+    return BuildFontAtlasAssetFromPayload(entry.virtualPath, entry.payload);
 }
 
 registration AssetCodecSerialize(FontAtlasAssetCodec, FontAtlas, SerializeFontAtlasAsset);

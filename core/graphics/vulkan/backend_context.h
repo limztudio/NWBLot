@@ -104,10 +104,9 @@ private:
     static constexpr Array<ExtEntry, 1> s_EnabledDeviceExts = {{
         { VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME, DeviceExtensionFeature::DescriptorBuffer },
     }};
-    static constexpr Array<ExtEntry, 9> s_OptionalDeviceExts = {{
+    static constexpr Array<ExtEntry, 8> s_OptionalDeviceExts = {{
         { VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, DeviceExtensionFeature::None },
-        { VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME, DeviceExtensionFeature::FragmentShadingRate },
         { VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_HDR_METADATA_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_MESH_SHADER_EXTENSION_NAME, DeviceExtensionFeature::MeshShader },

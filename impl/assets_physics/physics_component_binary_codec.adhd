@@ -68,6 +68,8 @@ const u32 s_ColliderFlagSdfIsClosed = 0x00040000u;
 const u32 s_ColliderFlagSdfBuildFromMesh = 0x00080000u;
 const u32 s_ColliderFlagSyncSkinnedMesh = 0x00100000u;
 const u32 s_ColliderFlagUpdateBodyMass = 0x00200000u;
+const u32 s_ColliderFlagHasSurfaceVelocity = 0x00400000u;
+const u32 s_ColliderFlagHasAnisotropicFriction = 0x00800000u;
 
 const u16 s_JointFlagUseRefRotation = 0x0001u;
 const u16 s_JointFlagEnableLimit = 0x0002u;
@@ -1131,6 +1133,8 @@ class PhysicsComponentBinaryCodec{
         if(e.sdfBuildFromMesh) flags |= s_ColliderFlagSdfBuildFromMesh;
         if(e.syncSkinnedMesh) flags |= s_ColliderFlagSyncSkinnedMesh;
         if(e.updateBodyMass) flags |= s_ColliderFlagUpdateBodyMass;
+        if(e.hasSurfaceVelocity) flags |= s_ColliderFlagHasSurfaceVelocity;
+        if(e.hasAnisotropicFriction) flags |= s_ColliderFlagHasAnisotropicFriction;
         hdr.flags = flags;
         hdr.shapeType = cast<u8>(e.shapeType);
         hdr.scaledChildType = cast<u8>(e.scaledChildType);
@@ -1180,7 +1184,7 @@ class PhysicsComponentBinaryCodec{
             || hdr.reserved1 != 0u
             || hdr.reserved2 != 0u
             || hdr.reserved5 != 0u
-            || (hdr.flags & 0xffc00000u) != 0u
+            || (hdr.flags & 0xff000000u) != 0u
             || hdr.scaledChildType >= cast<u8>(ShapeType::kCount)
             || hdr.frictionCombineMode >= cast<u8>(MaterialCombineMode::kCount)
             || hdr.restitutionCombineMode >= cast<u8>(MaterialCombineMode::kCount)
@@ -1223,6 +1227,8 @@ class PhysicsComponentBinaryCodec{
         outEntry.sdfBuildFromMesh = (hdr.flags & s_ColliderFlagSdfBuildFromMesh) != 0u;
         outEntry.syncSkinnedMesh = (hdr.flags & s_ColliderFlagSyncSkinnedMesh) != 0u;
         outEntry.updateBodyMass = (hdr.flags & s_ColliderFlagUpdateBodyMass) != 0u;
+        outEntry.hasSurfaceVelocity = (hdr.flags & s_ColliderFlagHasSurfaceVelocity) != 0u;
+        outEntry.hasAnisotropicFriction = (hdr.flags & s_ColliderFlagHasAnisotropicFriction) != 0u;
         outEntry.groupIndex = hdr.groupIndex;
         outEntry.categoryBits = hdr.categoryBits;
         outEntry.maskBits = hdr.maskBits;
@@ -1527,24 +1533,16 @@ class PhysicsComponentBinaryCodec{
         return AppendBinaryVectorPayload(outBinary, Span<f32x4>(j.pathPoints.data(), j.pathPoints.size())).has_value();
     }
 
-    private b8 deserializeJointEntry(
+    private b8 deserializeJointEntryBody(
         in Span<u8> payload,
+        in JointComponentPayloadBinary bin,
         mut usize inOutCursor,
-        in b8 allowExtraJoints,
-        mut JointEntry outEntry,
-        mut u32 outExtraJointCount
+        mut JointEntry outEntry
     )const{
-        outEntry = JointEntry();
-        outExtraJointCount = 0u;
-        const Expected<JointComponentPayloadBinary> res = ReadPOD<JointComponentPayloadBinary>(payload, inOutCursor);
-        if(!res.has_value())
-            return false;
-        in JointComponentPayloadBinary bin = res.value();
         if(
             bin.reserved0 != 0u
             || bin.reserved1 != 0u
             || (bin.flags & 0xf800u) != 0u
-            || (!allowExtraJoints && bin.extraJointCount != 0u)
             || bin.sixDofSwingLimitMode >= cast<u8>(SixDofSwingLimitMode::kCount)
             || bin.sixDofMotions[6u] != 0u
             || bin.sixDofMotions[7u] != 0u
@@ -1621,7 +1619,6 @@ class PhysicsComponentBinaryCodec{
         outEntry.referenceJointEntityNameA = DecodeOptionalPhysicsName(bin.referenceJointEntityNameAHash);
         outEntry.referenceJointEntityNameB = DecodeOptionalPhysicsName(bin.referenceJointEntityNameBHash);
         outEntry.userData = bin.userData;
-        outExtraJointCount = bin.extraJointCount;
 
         for(usize k = 0u; k < 6u; ++k){
             if(!UnpackSixDofAxisBinary(bin.sixDofMotions[k], bin.sixDofFlags[k], bin.sixDofParams, k, s.sixDofAxes[k]))
@@ -1630,6 +1627,37 @@ class PhysicsComponentBinaryCodec{
         if(!ReadBinaryVectorPayload(payload, bin.pathPointCount, inOutCursor, outEntry.pathPoints).has_value())
             return false;
         return this.validJointEntry(outEntry);
+    }
+
+    private b8 deserializePrimaryJointEntry(
+        in Span<u8> payload,
+        mut usize inOutCursor,
+        mut JointEntry outEntry,
+        mut u32 outExtraJointCount
+    )const{
+        outEntry = JointEntry();
+        outExtraJointCount = 0u;
+        const Expected<JointComponentPayloadBinary> res = ReadPOD<JointComponentPayloadBinary>(payload, inOutCursor);
+        if(!res.has_value())
+            return false;
+        in JointComponentPayloadBinary bin = res.value();
+        outExtraJointCount = bin.extraJointCount;
+        return this.deserializeJointEntryBody(payload, bin, inOutCursor, outEntry);
+    }
+
+    private b8 deserializeExtraJointEntry(
+        in Span<u8> payload,
+        mut usize inOutCursor,
+        mut JointEntry outEntry
+    )const{
+        outEntry = JointEntry();
+        const Expected<JointComponentPayloadBinary> res = ReadPOD<JointComponentPayloadBinary>(payload, inOutCursor);
+        if(!res.has_value())
+            return false;
+        in JointComponentPayloadBinary bin = res.value();
+        if(bin.extraJointCount != 0u)
+            return false;
+        return this.deserializeJointEntryBody(payload, bin, inOutCursor, outEntry);
     }
 
     public b8 validateJoint(in JointComponent j, in Name virtualPath)const{
@@ -1676,7 +1704,7 @@ class PhysicsComponentBinaryCodec{
         usize cursor = 0u;
         JointComponent j;
         u32 extraCount = 0u;
-        if(!this.deserializeJointEntry(payload, cursor, true, j.primaryJoint, extraCount)){
+        if(!this.deserializePrimaryJointEntry(payload, cursor, j.primaryJoint, extraCount)){
             error("JointComponentAsset::loadComponentPayload failed: invalid payload header or parameters");
             return MakeUnexpected(Failure());
         }
@@ -1688,8 +1716,7 @@ class PhysicsComponentBinaryCodec{
 
         j.extraJoints.resize(extraCount);
         for(u32 i = 0u; i < extraCount; ++i){
-            u32 dummyExtra = 0u;
-            if(!this.deserializeJointEntry(payload, cursor, false, j.extraJoints[i], dummyExtra)){
+            if(!this.deserializeExtraJointEntry(payload, cursor, j.extraJoints[i])){
                 error("JointComponentAsset::loadComponentPayload failed: invalid extra joint");
                 return MakeUnexpected(Failure());
             }

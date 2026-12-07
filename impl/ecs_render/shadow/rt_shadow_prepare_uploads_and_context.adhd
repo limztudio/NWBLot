@@ -59,11 +59,7 @@ b8 CanReusePreparedShadowMaterialContext(
 ){
     if(!staticScene || !buffersReady)
         return false;
-    if(route == PreparedShadowMaterialContextRoute::Hardware)
-        return hwHashValid && hwHash == expectedHash;
-    if(route == PreparedShadowMaterialContextRoute::Software)
-        return swHashValid && swHash == expectedHash;
-    return false;
+    return MatchesPreparedShadowMaterialContextHash(route, hwHashValid, hwHash, swHashValid, swHash, expectedHash);
 }
 
 Expected<Name> FormatCsgQueueReadCompleteIdentity(in u32 physicalQueueIndex){
@@ -186,12 +182,9 @@ b8 ShadowPrepareUploadChainBuilder::declareSelectorAndContextUploads(in ShadowPr
     const usize slotsBufferIdentity = inputs.rayTracingResources.materialContextSlotsBuffer.identity();
     if(this.m_raytracingSystem.rayTraceMaterialContextSlotsUploadNeeded(
         rayTraceMaterialContextSlots.value(),
-        slotsBufferIdentity,
-        chain.rayTraceMaterialContextSlotsWord0,
-        chain.rayTraceMaterialContextSlotsWord1,
-        chain.rayTraceMaterialContextSlotsWord2,
-        chain.rayTraceMaterialContextSlotsWord3
+        slotsBufferIdentity
     )){
+        chain.rayTraceMaterialContextSlots = rayTraceMaterialContextSlots.value();
         const auto rayTraceMaterialContextSlotsBlobResult = this.m_graph.copyUploadValue(rayTraceMaterialContextSlots.value());
         if(!rayTraceMaterialContextSlotsBlobResult.has_value()){
             warning("RendererSystem: could not retain ray-trace material-context selector upload data");

@@ -6,7 +6,7 @@
 #include <impl/assets_graphics/deferred_subsystem.adhd>
 #include <impl/assets_graphics/components.adhd>
 #include <impl/assets_shader/loader.adhd>
-#include <impl/ecs_render/deferred/gpu/composite_pipeline.adhd>
+#include <impl/ecs_render/deferred/composite_pipeline.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -39,6 +39,14 @@ class RendererShaderSystem : NoCopy{
 
     public b8 hasSubsystem<SubsystemT>()const{
         return this.m_activeSceneSubsystems.has_value() && this.m_activeSceneSubsystems.value().hasSubsystem<SubsystemT>();
+    }
+
+    public u32 invalidateShader(in Name shaderAssetId){
+        if(shaderAssetId == GpuShaderId(DeferredCompositePipeline, "vertex") && this.m_deferredCompositeVertexShader.valid()){
+            this.m_deferredCompositeVertexShader.reset();
+            return 1u;
+        }
+        return 0u;
     }
 
     public void invalidateResources(){

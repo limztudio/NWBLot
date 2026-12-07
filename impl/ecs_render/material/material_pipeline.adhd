@@ -9,9 +9,10 @@
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/avboit/avboit_raster_configuration.adhd>
 #include <impl/ecs_render/material/csg_shader_variant_builder.adhd>
-#include <impl/ecs_render/csg/gpu/receiver_surface_ps.adhd>
-#include <impl/ecs_render/mesh/gpu/object_vs.adhd>
-#include <impl/ecs_render/mesh/gpu/shared_ms.adhd>
+#include <impl/ecs_render/csg/receiver_surface_ps.adhd>
+#include <impl/ecs_render/mesh/emulation_vs.adhd>
+#include <impl/ecs_render/mesh/object_vs.adhd>
+#include <impl/ecs_render/mesh/shared_ms.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -271,9 +272,44 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::findRendererPipe
 void RendererMaterialSystem::invalidateRendererPipelines(){
     this.m_materialState.clearPreparedFrameCache();
     this.m_materialState.m_pipelines.clear();
-    this.m_materialState.m_objectGeometryDecodeShader.reset();
-    this.m_materialState.m_objectGeometryDecodePipeline.reset();
+    this.m_kernelPipelineCache.invalidateAll();
     this.m_materialState.m_objectGeometryInputLayout.reset();
+}
+
+u32 RendererMaterialSystem::invalidateShaderPipelines(in Name shaderAssetId){
+    if(shaderAssetId == s_NameNone)
+        return 0u;
+
+    u32 removed = 0u;
+    if(shaderAssetId == GpuShaderId(MeshEmulationVertexPipeline, "vertex")){
+        if(this.m_materialState.m_emulationVertexShader.valid() || this.m_materialState.m_emulationInputLayout.valid()){
+            this.m_materialState.m_emulationVertexShader.reset();
+            this.m_materialState.m_emulationInputLayout.reset();
+            ++removed;
+        }
+    }
+    if(shaderAssetId == GpuShaderId(MeshObjectVertexPipeline, "vertex")){
+        if(this.m_materialState.m_objectGeometryInputLayout.valid()){
+            this.m_materialState.m_objectGeometryInputLayout.reset();
+            ++removed;
+        }
+    }
+
+    u32 removedPipelines = 0u;
+    auto it = this.m_materialState.m_pipelines.begin();
+    while(it != this.m_materialState.m_pipelines.end()){
+        if(it.value().usesShader(shaderAssetId)){
+            it = this.m_materialState.m_pipelines.erase(it);
+            ++removedPipelines;
+        }
+        else
+            ++it;
+    }
+    if(removedPipelines > 0u){
+        this.m_materialState.clearPreparedFrameCache();
+        removed += removedPipelines;
+    }
+    return removed;
 }
 
 void RendererMaterialSystem::logMaterialRenderPathDecision(in Name materialKey, in RenderPath renderPath, in b8 meshSupported){
@@ -290,19 +326,36 @@ void RendererMaterialSystem::logMaterialRenderPathDecision(in Name materialKey, 
 
 b8 MaterialPipelineBuilder::loadPassPixelShader(){
     in MaterialPipelineBuildInputs inputs = this.m_inputs;
-    if(inputs.pass == MaterialPipelinePass::Opaque)
-        return inputs.shaderSystem.loadShader<PixelShader>(inputs.materialInfo.pixelShader.name(), inputs.pixelShaderVariant, s_RendererPsDebugName, inputs.resources.pixelShader);
-    if(inputs.pass == MaterialPipelinePass::CsgReceiverSurface)
-        return inputs.shaderSystem.loadShader<PixelShader, CsgSubsystem>(AssetRef<PixelShader>(GpuShaderId(CsgReceiverSurfacePipeline, "fragment")), s_ShaderArchiveDefaultVariant, s_CsgReceiverSurfacePsDebugName, inputs.resources.pixelShader);
-    if(inputs.avboitCsgClipPipeline)
-        return inputs.shaderSystem.loadShader<PixelShader>(inputs.passPixelShaderName, StringView(inputs.avboitCsgShaderVariant), inputs.passPixelShaderDebugName, inputs.resources.pixelShader);
-    return inputs.shaderSystem.loadShader<PixelShader>(inputs.passPixelShaderName, s_ShaderArchiveDefaultVariant, inputs.passPixelShaderDebugName, inputs.resources.pixelShader);
+    if(inputs.pass == MaterialPipelinePass::Opaque){
+        if(!inputs.shaderSystem.loadShader<PixelShader>(inputs.materialInfo.pixelShader.name(), inputs.pixelShaderVariant, s_RendererPsDebugName, inputs.resources.pixelShader))
+            return false;
+        inputs.resources.pixelShaderName = inputs.materialInfo.pixelShader.name();
+        return true;
+    }
+    if(inputs.pass == MaterialPipelinePass::CsgReceiverSurface){
+        const Name receiverPsId = GpuShaderId(CsgReceiverSurfacePipeline, "fragment");
+        if(!inputs.shaderSystem.loadShader<PixelShader, CsgSubsystem>(AssetRef<PixelShader>(receiverPsId), s_ShaderArchiveDefaultVariant, s_CsgReceiverSurfacePsDebugName, inputs.resources.pixelShader))
+            return false;
+        inputs.resources.pixelShaderName = receiverPsId;
+        return true;
+    }
+    if(inputs.avboitCsgClipPipeline){
+        if(!inputs.shaderSystem.loadShader<PixelShader>(inputs.passPixelShaderName, StringView(inputs.avboitCsgShaderVariant), inputs.passPixelShaderDebugName, inputs.resources.pixelShader))
+            return false;
+        inputs.resources.pixelShaderName = inputs.passPixelShaderName;
+        return true;
+    }
+    if(!inputs.shaderSystem.loadShader<PixelShader>(inputs.passPixelShaderName, s_ShaderArchiveDefaultVariant, inputs.passPixelShaderDebugName, inputs.resources.pixelShader))
+        return false;
+    inputs.resources.pixelShaderName = inputs.passPixelShaderName;
+    return true;
 }
 
 b8 MaterialPipelineBuilder::buildMesh(){
     in MaterialPipelineBuildInputs inputs = this.m_inputs;
     if(!inputs.shaderSystem.loadShader<MeshShader>(inputs.materialInfo.meshShader.name(), inputs.meshShaderVariant, s_RendererMeshDebugName, inputs.resources.meshShader))
         return false;
+    inputs.resources.meshShaderName = inputs.materialInfo.meshShader.name();
     if(!this.loadPassPixelShader())
         return false;
 
@@ -366,6 +419,8 @@ b8 MaterialPipelineBuilder::buildCompute(){
     const Name meshComputeArchiveStageName = s_MeshComputeArchiveStageName;
     if(!inputs.shaderSystem.loadShader<ComputeShader>(inputs.materialInfo.meshShader.name(), inputs.meshShaderVariant, s_RendererCsDebugName, meshComputeArchiveStageName, inputs.resources.computeShader))
         return false;
+    inputs.resources.computeShaderName = inputs.materialInfo.meshShader.name();
+    inputs.resources.emulationVertexShaderName = GpuShaderId(MeshEmulationVertexPipeline, "vertex");
     if(!this.loadPassPixelShader())
         return false;
     const Expected<ComputePipelineHandle> computePipeline = CreateHeapComputePipeline(inputs.device, inputs.resources.computeShader, inputs.materialState.m_computeBindingLayout, false);

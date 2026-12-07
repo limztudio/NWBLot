@@ -136,20 +136,66 @@ Expr* ExprParser::parseAssignment(){
     return lhs;
 }
 
-Expr* ExprParser::parseBinaryFromPrecedence(const u8 minPrecedence){
+Expr* ExprParser::parseBinaryFromPrecedence(const u8 minPrecedence, const b8 stopAtGreater){
     Expr* left = parseUnary();
+    return parseBinaryTailFromPrecedence(left, minPrecedence, stopAtGreater);
+}
+
+Expr* ExprParser::parseBinaryTailFromPrecedence(Expr* left, const u8 minPrecedence, const b8 stopAtGreater){
     while(left){
-        const u8 prec = OperatorSemantics::BinaryOperatorPrecedence(m_cursor.current().type);
+        const TokenType::Enum curType = m_cursor.current().type;
+        if(stopAtGreater && (curType == TokenType::Greater || curType == TokenType::GreaterGreater))
+            break;
+        const u8 prec = OperatorSemantics::BinaryOperatorPrecedence(curType);
         if(prec == 0u || prec < minPrecedence)
             break;
         const Token opTok = m_cursor.current();
         m_cursor.advance();
-        Expr* right = parseBinaryFromPrecedence(static_cast<u8>(prec + 1u));
+        Expr* right = parseBinaryFromPrecedence(static_cast<u8>(prec + 1u), stopAtGreater);
         if(!right)
             return nullptr;
         left = __hidden_adhd_expr_parser::MakeBinaryExpr(m_cursor.arena(), opTok, left, right);
     }
     return left;
+}
+
+Expr* ExprParser::parseTemplateConstantArgTail(Expr* left){
+    if(!left)
+        return nullptr;
+    for(;;){
+        if(m_cursor.check(TokenType::ColonColon)){
+            if(left->kind == ExprKind::Identifier)
+                left = parseScopeAccessChain(nullptr, {}, left->text, left->span);
+            else
+                left = parseScopeAccessChain(left, {}, {}, left->span);
+            if(!left)
+                return nullptr;
+            continue;
+        }
+        if(m_cursor.match(TokenType::Dot)){
+            if(!m_cursor.check(TokenType::Identifier)){
+                m_cursor.errorExpected("expected member name after '.'");
+                return nullptr;
+            }
+            const Token memberTok = m_cursor.current();
+            m_cursor.advance();
+            if(m_cursor.check(TokenType::ColonColon)){
+                left = parseScopeAccessChain(left, {}, memberTok.text, SourceSpan{memberTok.line, memberTok.column, memberTok.fileIndex});
+                if(!left)
+                    return nullptr;
+                continue;
+            }
+            Expr* node = AllocateAstNode<Expr>(m_cursor.arena());
+            node->kind = ExprKind::MemberAccess;
+            node->lhs = left;
+            node->text = memberTok.text;
+            node->span = SourceSpan{memberTok.line, memberTok.column, memberTok.fileIndex};
+            left = node;
+            continue;
+        }
+        break;
+    }
+    return parseBinaryTailFromPrecedence(left, 1u, true);
 }
 
 Expr* ExprParser::parseUnary(){

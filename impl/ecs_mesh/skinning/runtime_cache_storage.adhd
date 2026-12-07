@@ -39,6 +39,7 @@ b8 BuildRuntimeZippedPayload(in Mesh mesh, in Span<SkinInfluence4> skinStream, m
     instance.meshletPositionRefDeltas.clear();
     instance.meshletAttributeRefDeltas.clear();
     instance.attributeSkins.clear();
+    Vector<UnpackedMeshletDesc> runtimeUnpackedMeshlets;
     if(!TryDecodeRuntimeZippedMeshletStreams(
         mesh.meshlets(),
         mesh.meshletPositionRefDeltas(),
@@ -52,14 +53,14 @@ b8 BuildRuntimeZippedPayload(in Mesh mesh, in Span<SkinInfluence4> skinStream, m
         instance.restPositions,
         instance.restNormals,
         instance.restTangents,
-        instance.meshlets,
+        runtimeUnpackedMeshlets,
         runtimePositionRefs,
         runtimeAttributeRefs
     ))
         return false;
 
     const Expected<void, MeshletAttributeSkinFailure> resolvedSkins = ResolveMeshletAttributeSkins(
-        instance.meshlets,
+        runtimeUnpackedMeshlets,
         runtimePositionRefs,
         instance.meshletLocalVertexRefs,
         runtimeAttributeRefs.size(),
@@ -74,6 +75,7 @@ b8 BuildRuntimeZippedPayload(in Mesh mesh, in Span<SkinInfluence4> skinStream, m
         return false;
     }
 
+    instance.meshlets.resize(runtimeUnpackedMeshlets.size());
     if(!EncodeMeshletRefDeltas(
         runtimePositionRefs,
         runtimeAttributeRefs,
@@ -82,6 +84,7 @@ b8 BuildRuntimeZippedPayload(in Mesh mesh, in Span<SkinInfluence4> skinStream, m
             error("MeshSkinningRuntimeCache: runtime meshlet {} {}", meshletIndex, reason);
             return false;
         },
+        runtimeUnpackedMeshlets,
         instance.meshlets,
         instance.meshletPositionRefDeltas,
         instance.meshletAttributeRefDeltas

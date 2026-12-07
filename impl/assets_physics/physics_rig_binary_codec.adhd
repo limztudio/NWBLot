@@ -157,6 +157,10 @@ class SoftBodyDihedralBendingBinary{
     public u32 reserved2 = 0u;
 }
 
+const u32 s_SoftBodyVolumeFlagHasRestFrame = 0x01u;
+const u32 s_SoftBodyVolumeFlagHasRestEdgeLengths = 0x02u;
+const u32 s_SoftBodyVolumeFlagsMask = s_SoftBodyVolumeFlagHasRestFrame | s_SoftBodyVolumeFlagHasRestEdgeLengths;
+
 [serialize]
 class SoftBodyVolumeBinary{
     public f32x4 restCol0(0.0f, 0.0f, 0.0f, 0.0f);
@@ -175,7 +179,7 @@ class SoftBodyVolumeBinary{
     public f32 plasticYield = 0.0f;
     public f32 plasticCreep = 0.0f;
     public f32 plasticMaxStrain = 0.5f;
-    public u32 reserved0 = 0u;
+    public u32 flags = 0u;
 }
 
 [serialize]
@@ -1358,6 +1362,12 @@ class PhysicsRigBinaryCodec{
             vbin.plasticYield = vc.plasticYield;
             vbin.plasticCreep = vc.plasticCreep;
             vbin.plasticMaxStrain = vc.plasticMaxStrain;
+            u32 vFlags = 0u;
+            if(vc.hasRestFrame)
+                vFlags |= s_SoftBodyVolumeFlagHasRestFrame;
+            if(vc.hasRestEdgeLengths)
+                vFlags |= s_SoftBodyVolumeFlagHasRestEdgeLengths;
+            vbin.flags = vFlags;
             AppendPOD(outBinary, vbin);
         }
         for(usize i = 0u; i < sb.anisotropicConstraints.size(); ++i){
@@ -1581,7 +1591,7 @@ class PhysicsRigBinaryCodec{
         sb.volumeConstraints.resize(hdr.volumeCount);
         for(u32 i = 0u; i < hdr.volumeCount; ++i){
             const Expected<SoftBodyVolumeBinary> vRes = ReadPOD<SoftBodyVolumeBinary>(binary, cursor);
-            if(!vRes.has_value() || vRes.value().reserved0 != 0u)
+            if(!vRes.has_value() || (vRes.value().flags & ~s_SoftBodyVolumeFlagsMask) != 0u)
                 return false;
             sb.volumeConstraints[i].p0 = vRes.value().p0;
             sb.volumeConstraints[i].p1 = vRes.value().p1;
@@ -1599,6 +1609,8 @@ class PhysicsRigBinaryCodec{
             sb.volumeConstraints[i].restCol2 = vRes.value().restCol2;
             sb.volumeConstraints[i].restEdgeLen0123 = vRes.value().restEdgeLen0123;
             sb.volumeConstraints[i].restEdgeLen45 = vRes.value().restEdgeLen45;
+            sb.volumeConstraints[i].hasRestFrame = (vRes.value().flags & s_SoftBodyVolumeFlagHasRestFrame) != 0u;
+            sb.volumeConstraints[i].hasRestEdgeLengths = (vRes.value().flags & s_SoftBodyVolumeFlagHasRestEdgeLengths) != 0u;
         }
         sb.anisotropicConstraints.resize(hdr.anisotropicCount);
         for(u32 i = 0u; i < hdr.anisotropicCount; ++i){

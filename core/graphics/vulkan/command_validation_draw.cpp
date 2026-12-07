@@ -50,10 +50,6 @@ b8 CommandList::validateGraphicsState(const GraphicsState& state, GraphicsBuffer
         rejectCommandRecording(s_SetGraphicsStateOperation, FOUNDATION_TEXT("graphics pipeline belongs to another device"));
         return false;
     }
-    if(state.shadingRateState.enabled){
-        rejectCommandRecording(s_SetGraphicsStateOperation, FOUNDATION_TEXT("variable-rate shading state is not implemented"));
-        return false;
-    }
     if(state.pipeline && !state.framebuffer){
         rejectCommandRecording(s_SetGraphicsStateOperation, FOUNDATION_TEXT("a graphics pipeline requires an explicit framebuffer"));
         return false;

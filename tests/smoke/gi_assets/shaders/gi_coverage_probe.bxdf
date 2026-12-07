@@ -8,9 +8,8 @@ const f32 s_SmokeGiCoverageProbeFaceNormalThreshold = -0.7f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
-    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
     const VectorSingle resolvedSample = VectorSingle(resources.surfelIrradiance.load(i32x3u(pixel.x, pixel.y, 0)));
     const f16 coverage = Saturate(cast<f16>(resolvedSample.w));
     if(surface.normal.z < s_SmokeGiCoverageProbeFaceNormalThreshold)

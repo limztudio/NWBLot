@@ -61,10 +61,6 @@ QueueFamilySharingInfo ResolveQueueFamilySharing(const ResourceQueueSharing::Mas
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u16 Device::getPhysicalQueueIndex(const CommandQueue::Enum queue)const noexcept{
-    return getPrimaryPhysicalQueue(queue).index;
-}
-
 GpuPhysicalQueueId Device::getPrimaryPhysicalQueue(const CommandQueue::Enum queue)const noexcept{
     const u32 queueIndex = static_cast<u32>(queue);
     if(queueIndex >= static_cast<u32>(CommandQueue::kCount))

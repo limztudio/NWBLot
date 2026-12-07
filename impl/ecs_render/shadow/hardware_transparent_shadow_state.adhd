@@ -11,11 +11,6 @@
 
 
 class HardwareTransparentShadowState{
-    public ShadowBindingLayoutHandle m_bindingLayout = ShadowBindingLayoutHandle();
-    public ShadowShaderHandle m_evaluateShader = ShadowShaderHandle();
-    public ShadowComputePipelineHandle m_evaluatePipeline = ShadowComputePipelineHandle();
-    public ShadowShaderHandle m_overflowShader = ShadowShaderHandle();
-    public ShadowComputePipelineHandle m_overflowPipeline = ShadowComputePipelineHandle();
     public ShadowBufferHandle m_crossingsBuffer = ShadowBufferHandle();
     public ShadowBufferHandle m_overflowListBuffer = ShadowBufferHandle();
     public ShadowBufferHandle m_overflowArgsBuffer = ShadowBufferHandle();

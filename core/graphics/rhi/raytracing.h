@@ -351,6 +351,18 @@ public:
 static_assert(sizeof(RayTracingInstanceDesc) == RayTracingInstanceDesc::s_ByteSize, "sizeof(InstanceDesc) is supposed to be 64 bytes");
 static_assert(sizeof(IndirectInstanceDesc) == sizeof(RayTracingInstanceDesc));
 
+struct alignas(8) RayTracingPackedInstance{
+    Array<u8, RayTracingInstanceDesc::s_ByteSize> bytes{};
+};
+static_assert(sizeof(RayTracingPackedInstance) == RayTracingInstanceDesc::s_ByteSize, "RayTracingPackedInstance must match 64-byte hardware instance layout");
+static_assert(std::is_standard_layout_v<RayTracingPackedInstance>, "RayTracingPackedInstance must be standard layout");
+static_assert(std::is_trivially_copyable_v<RayTracingPackedInstance>, "RayTracingPackedInstance must be trivially copyable");
+
+[[nodiscard]] RayTracingPackedInstance PackTopLevelAccelStructInstance(const RayTracingInstanceDesc& desc, const RayTracingAccelStruct* blas)noexcept;
+[[nodiscard]] inline RayTracingPackedInstance PackTopLevelAccelStructInstance(const RayTracingInstanceDesc& desc, const RayTracingAccelStruct& blas)noexcept{
+    return PackTopLevelAccelStructInstance(desc, &blas);
+}
+
 namespace RayTracingAccelStructBuildFlags{
     static constexpr u8 s_RayTracingAccelStructBuildFlagsNoneBase = 0;
     enum Mask : u8{

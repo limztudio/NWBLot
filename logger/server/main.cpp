@@ -21,6 +21,7 @@
 
 namespace NWB::Log{
 inline constexpr AStringView s_MainReadinessTokenOptionDescription = "Token returned by the readiness endpoint";
+inline constexpr AStringView s_MainReadinessNotifyPortOptionDescription = "Loopback TCP port to notify with bound port and readiness token";
 inline constexpr AStringView s_MainCrashSymbolStoreOptionDescription = "Directory containing crash symbol files";
 inline constexpr AStringView s_MainCrashUploadTokenOptionDescription = "Bearer token required for crash uploads; empty disables upload auth";
 inline constexpr AStringView s_MainCrashRetainPackagesOptionDescription = "Maximum extracted crash packages to keep; zero disables pruning";
@@ -44,9 +45,9 @@ inline constexpr TStringView s_LogFileNameBase = FOUNDATION_TEXT("logserver");
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static int RunLogServer(u16 logPort, AStringView crashSymbolStoreDirectory, NWB::Log::CrashRetentionConfig crashRetentionConfig, AStringView crashUploadToken, AStringView readinessToken, void* nativeInstance){
+static int RunLogServer(u16 logPort, AStringView crashSymbolStoreDirectory, NWB::Log::CrashRetentionConfig crashRetentionConfig, AStringView crashUploadToken, AStringView readinessToken, u16 readinessNotifyPort, void* nativeInstance){
     NWB::Log::Server logger;
-    if(!logger.init(logPort, s_LogFileNameBase, crashSymbolStoreDirectory, crashRetentionConfig, crashUploadToken, readinessToken))
+    if(!logger.init(logPort, s_LogFileNameBase, crashSymbolStoreDirectory, crashRetentionConfig, crashUploadToken, readinessToken, readinessNotifyPort))
         return NWB::Log::s_LogServerValueMainLoggerServerExitFailure;
 
     return ::InvokeTerminalEntry<GeneralException>([&](){
@@ -56,7 +57,7 @@ static int RunLogServer(u16 logPort, AStringView crashSymbolStoreDirectory, NWB:
             return NWB::Log::s_LogServerValueMainLoggerServerExitFailure;
         }
 
-        logger.enqueue(StringFormat(logger.arena(), FOUNDATION_TEXT("Log server: listening on port {}"), logPort), NWB::Core::Common::LogType::EssentialInfo);
+        logger.enqueue(StringFormat(logger.arena(), FOUNDATION_TEXT("Log server: listening on port {}"), logger.boundPort()), NWB::Core::Common::LogType::EssentialInfo);
         frame.showFrame();
 
         if(!frame.mainLoop()){
@@ -77,6 +78,7 @@ static int RunLogServer(u16 logPort, AStringView crashSymbolStoreDirectory, NWB:
 static int EntryPoint(isize argc, tchar** argv, void* nativeInstance){
     NWB::Core::Alloc::ScratchArena commandLineArena(NWB::Log::s_LogServerArenaNameLoggerServerCommandLine);
     u16 logPort = Get<static_cast<usize>(NWB::Log::ArgCommand::LogPort)>(NWB::Log::s_ArgDefault);
+    u16 readinessNotifyPort = 0u;
     AString<NWB::Core::Alloc::ScratchArena> crashSymbolStoreDirectory(commandLineArena);
     AString<NWB::Core::Alloc::ScratchArena> crashUploadToken(commandLineArena);
     AString<NWB::Core::Alloc::ScratchArena> readinessToken(commandLineArena);
@@ -85,6 +87,7 @@ static int EntryPoint(isize argc, tchar** argv, void* nativeInstance){
 
     NWB::Log::ArgAddOption<NWB::Log::ArgCommand::LogPort>(app, logPort);
     app.add_option(NWB::Log::s_LogServerValueMainReadinessTokenOption.data(), readinessToken, NWB::Log::s_MainReadinessTokenOptionDescription.data());
+    app.add_option(NWB::Log::s_LogServerValueMainReadinessNotifyPortOption.data(), readinessNotifyPort, NWB::Log::s_MainReadinessNotifyPortOptionDescription.data());
     app.add_option(NWB::Log::s_LogServerValueMainCrashSymbolStoreOption.data(), crashSymbolStoreDirectory, NWB::Log::s_MainCrashSymbolStoreOptionDescription.data());
     app.add_option(NWB::Log::s_CrashUploadTokenOption.data(), crashUploadToken, NWB::Log::s_MainCrashUploadTokenOptionDescription.data());
     app.add_option(NWB::Log::s_LogServerValueMainCrashRetainPackagesOption.data(), crashRetentionConfig.maxExtractedPackages, NWB::Log::s_MainCrashRetainPackagesOptionDescription.data());
@@ -94,7 +97,7 @@ static int EntryPoint(isize argc, tchar** argv, void* nativeInstance){
     return ::InvokeTerminalEntry<CLI::ParseError>([&](){
         CommandLineParseApp(app, argc, argv);
 
-        return RunLogServer(logPort, AStringView(crashSymbolStoreDirectory), crashRetentionConfig, AStringView(crashUploadToken), AStringView(readinessToken), nativeInstance);
+        return RunLogServer(logPort, AStringView(crashSymbolStoreDirectory), crashRetentionConfig, AStringView(crashUploadToken), AStringView(readinessToken), readinessNotifyPort, nativeInstance);
     }, [&](const CLI::ParseError& error){ return app.exit(error, FOUNDATION_COUT, FOUNDATION_CERR); }, []()noexcept{ return NWB::Log::s_LogServerValueMainLoggerServerExitFailure; });
 }
 

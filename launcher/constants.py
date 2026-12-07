@@ -5,7 +5,23 @@ from pathlib import Path as _Path
 
 ARCH_X64 = "x64"
 ARCH_ARM64 = "arm64"
-CONFIGURATIONS = ("dbg", "opt", "fin")
+CONFIGURATIONS = ("dbg", "opt", "fin", "tooldbg")
+TOOL_CONFIG = "fin"
+TOOLDBG_CONFIG = "tooldbg"
+CMAKE_CROSS_CONFIGS_KEY = "CMAKE_CROSS_CONFIGS"
+CROSS_CONFIG_TARGET_SEPARATOR = ":"
+TOOL_TARGETS = frozenset((
+    "nwb_pipeline",
+    "nwb_utilities",
+    "nwb_adhd_compiler",
+    "nwb_dependency_computer",
+    "nwb_asset_builder",
+    "nwb_asset_gatherer",
+    "nwb_fbx_to_nwb",
+    "nwb_font_builder",
+    "nwb_tex_conv",
+    "nwb_vendor_slangc",
+))
 SUPPORTED_ARCHITECTURES = (ARCH_X64, ARCH_ARM64)
 WINDOWS_IMAGE_FILE_MACHINE_ARM64 = 0xAA64
 WINDOWS_NATIVE_MACHINE_NAMES = { 0x8664: "AMD64", WINDOWS_IMAGE_FILE_MACHINE_ARM64: "ARM64", }
@@ -24,7 +40,6 @@ PROFILE_LOGSERVER_TIMEOUT_SECONDS = 10.0
 PROFILE_LOGSERVER_TERMINATE_TIMEOUT_SECONDS = 5.0
 APPLICATION_GRACEFUL_STOP_TIMEOUT_SECONDS = 5.0
 APPLICATION_FORCED_STOP_TIMEOUT_SECONDS = 5.0
-PROFILE_LOG_HOST = "127.0.0.1"
 PROFILE_LOG_PORT_AUTO = 0
 PROFILE_LOG_PORT_MIN = 0
 PROFILE_LOG_PORT_MAX = 65535
@@ -148,7 +163,6 @@ MSG_EXECUTABLE_METADATA_REQUIRED = "CMake File API metadata is required to launc
 MSG_EXECUTABLE_ARTIFACT_REQUIRED = "CMake target '{target}' has no executable artifact ({config}); configure this build or supply --executable"
 MSG_MISSING_EXECUTABLE = f"missing executable: {{executable}}"
 MSG_MISSING_WORKDIR = f"missing working directory: {{working_directory}}"
-MSG_PORT_BUSY = f"profile log port {{port}} is not available: {{exc}}"
 MSG_PORT_RANGE = f"--profile-log-port must be between {PROFILE_LOG_PORT_MIN} and {PROFILE_LOG_PORT_MAX}"
 MSG_POSITIVE_TIMEOUT = "--profile-logserver-timeout must be finite and positive"
 MSG_POSITIVE_RUN_SECONDS = "--run-seconds must be finite and positive"
@@ -232,7 +246,7 @@ HELP_BUILD_DRY_RUN = "Print configure/build commands without executing them."
 HELP_WORKING_DIRECTORY = "Override launch working directory."
 HELP_EXECUTABLE = "Override executable path."
 HELP_EXECUTABLE_NAME = "Override the executable base name in dry-run previews."
-HELP_GPUDBG = "Enable graphics validation in dbg/opt applications; fin applications reject --gpudbg."
+HELP_GPUDBG = "Enable graphics validation in dbg/opt/tooldbg applications; fin applications reject --gpudbg."
 HELP_KILL_EXISTING = "Stop matching images before launch; Linux checks current-user-owned /proc entries (all entries when root)."
 HELP_DETACH = "Return after launch instead of waiting for the app."
 HELP_RUN_SECONDS = "After N seconds, gracefully close the launched app with an exact-process forced fallback after a bounded wait."

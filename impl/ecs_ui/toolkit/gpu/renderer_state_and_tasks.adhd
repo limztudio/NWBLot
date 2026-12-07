@@ -51,50 +51,63 @@ b8 EnsureGpuGeometryBuffer<TElement>(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 EnsureTypedUiEffectBuffer<T>(
+    mut Device device,
+    in SharedPool versions,
+    mut GraphicsRuntime graphics,
+    in usize requiredCount,
+    in Name debugName,
+    mut GpuVersion<GpuTypedBufferVersion<T>> target
+){
+    if(requiredCount == 0u)
+        return true;
+    if(requiredCount > usize.max / size_of<T>())
+        return false;
+    if(target.valid() && target.deref().m_elementCapacity >= requiredCount)
+        return true;
+    usize prevCap = 0u;
+    if(target.valid())
+        prevCap = target.deref().m_elementCapacity;
+    const usize capacity = ComputeGpuGrowingBufferCapacity(prevCap, requiredCount, s_GpuInitialEffectRecordCapacity, size_of<T>());
+    const auto verResult = versions.make<GpuTypedBufferVersion<T>>(graphics);
+    if(!verResult.has_value())
+        return false;
+    GpuVersion<GpuTypedBufferVersion<T>> nextVer = verResult.value();
+    BufferDesc effectDesc;
+    effectDesc.setByteSize(cast<u64>(capacity * size_of<T>()))
+        .setStructStride(cast<u32>(size_of<T>()))
+        .setDebugName(debugName)
+        .enableAutomaticStateTracking(ResourceStates::Common)
+        .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+    ;
+    const auto ownedBuffer = CreateOwnedGpuBuffer<T>(device, effectDesc);
+    if(!ownedBuffer.has_value())
+        return false;
+    nextVer.deref().m_buffer = ownedBuffer.value();
+    nextVer.deref().m_elementCapacity = capacity;
+    target = nextVer;
+    return true;
+}
+
 b8 GpuRendererState::prepareBuffers(mut GpuFrameSlot slot, in DrawSnapshot snapshot){
     const usize vertexCount = snapshot.vertices().size();
     const usize indexCount = snapshot.indices().size();
-    const usize effectWordCount = snapshot.effectWords().size();
+    mut Device device = this.m_graphics.getDevice();
     if(vertexCount > 0u || indexCount > 0u){
         if(!IsValidGpuSnapshotBufferCounts(vertexCount, indexCount, size_of<Vertex>(), size_of<u32>()))
             return false;
-        mut Device device = this.m_graphics.getDevice();
         if(
             !EnsureGpuGeometryBuffer<Vertex>(device, vertexCount, s_GpuInitialVertexCapacity, s_GpuVertexBufferName, true, slot.vertices, slot.vertexCapacity)
             || !EnsureGpuGeometryBuffer<u32>(device, indexCount, s_GpuInitialIndexCapacity, s_GpuIndexBufferName, false, slot.indices, slot.indexCapacity)
         )
             return false;
     }
-    if(effectWordCount > 0u){
-        if(effectWordCount > usize.max / size_of<u32>())
-            return false;
-        if(!slot.effectBuffer.valid() || slot.effectBuffer.deref().m_wordCapacity < effectWordCount){
-            usize prevCap = 0u;
-            if(slot.effectBuffer.valid())
-                prevCap = slot.effectBuffer.deref().m_wordCapacity;
-            const usize capacity = ComputeGpuGrowingBufferCapacity(prevCap, effectWordCount, s_GpuInitialEffectWordCapacity, size_of<u32>());
-            const auto verResult = this.m_versions.make<GpuEffectBufferVersion>(this.m_graphics);
-            if(!verResult.has_value())
-                return false;
-            GpuVersion<GpuEffectBufferVersion> effectVer = verResult.value();
-            mut Device device = this.m_graphics.getDevice();
-            BufferDesc effectDesc;
-            effectDesc.setByteSize(cast<u64>(capacity * size_of<u32>()))
-                .setStructStride(cast<u32>(size_of<u32>()))
-                .setCanHaveRawViews(true)
-                .setDebugName(s_GpuEffectBufferName)
-                .enableAutomaticStateTracking(ResourceStates::Common)
-                .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
-            ;
-            const auto ownedBuffer = CreateOwnedGpuRawBuffer(device, effectDesc);
-            if(!ownedBuffer.has_value())
-                return false;
-            effectVer.deref().m_buffer = ownedBuffer.value();
-            effectVer.deref().m_wordCapacity = capacity;
-            slot.effectBuffer = effectVer;
-        }
-    }
-    return true;
+    return
+        EnsureTypedUiEffectBuffer<UiGradientRecord>(device, this.m_versions, this.m_graphics, snapshot.gradients().size(), s_GpuGradientEffectBufferName, slot.effectBuffers.gradients)
+        && EnsureTypedUiEffectBuffer<UiDropShadowRecord>(device, this.m_versions, this.m_graphics, snapshot.dropShadows().size(), s_GpuDropShadowEffectBufferName, slot.effectBuffers.dropShadows)
+        && EnsureTypedUiEffectBuffer<UiAnalyticClipRecord>(device, this.m_versions, this.m_graphics, snapshot.analyticClips().size(), s_GpuAnalyticClipEffectBufferName, slot.effectBuffers.analyticClips)
+        && EnsureTypedUiEffectBuffer<UiBlurRecord>(device, this.m_versions, this.m_graphics, snapshot.blurs().size(), s_GpuBlurEffectBufferName, slot.effectBuffers.blurs)
+    ;
 }
 
 
@@ -111,7 +124,6 @@ b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
         attachments.colorAttachments.size(),
         attachments.colorAttachments.size() == 1u && attachments.colorAttachments[0u].hasTexture(acquired.backBuffer.texture.deref()),
         attachments.depthAttachment.valid(),
-        attachments.shadingRateAttachment.valid(),
         backBuffer.width,
         this.m_width,
         backBuffer.height,
@@ -166,7 +178,7 @@ b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
             }
             this.m_pending.deref().m_scratchA = slot.scratchA;
             this.m_pending.deref().m_scratchB = slot.scratchB;
-            const usize maxCaptures = effectLayers.size() * 5u + 1u;
+            const usize maxCaptures = CountExtraUiRasterPasses(this.m_pending.deref().m_snapshot);
             while(this.m_pending.deref().m_extraCommandIrCaptures.size() < maxCaptures){
                 auto extraCap = this.m_versions.make<GpuCommandIrCapture>(this.m_graphics.allocator());
                 if(!extraCap.has_value())
@@ -174,8 +186,14 @@ b8 GpuRendererState::prepare(in AcquiredPresentationFrame acquired){
                 this.m_pending.deref().m_extraCommandIrCaptures.push_back(extraCap.value());
             }
         }
-        if(!this.m_pending.deref().m_snapshot.effectWords().empty())
-            this.m_pending.deref().m_effectBuffer = slot.effectBuffer;
+        if(!this.m_pending.deref().m_snapshot.gradients().empty())
+            this.m_pending.deref().m_effectBuffers.gradients = slot.effectBuffers.gradients;
+        if(!this.m_pending.deref().m_snapshot.dropShadows().empty())
+            this.m_pending.deref().m_effectBuffers.dropShadows = slot.effectBuffers.dropShadows;
+        if(!this.m_pending.deref().m_snapshot.analyticClips().empty())
+            this.m_pending.deref().m_effectBuffers.analyticClips = slot.effectBuffers.analyticClips;
+        if(!this.m_pending.deref().m_snapshot.blurs().empty())
+            this.m_pending.deref().m_effectBuffers.blurs = slot.effectBuffers.blurs;
         this.m_pending.deref().m_target = slot.target;
         this.m_pending.deref().m_resources = this.m_resources;
         this.m_pending.deref().m_vertices = slot.vertices;

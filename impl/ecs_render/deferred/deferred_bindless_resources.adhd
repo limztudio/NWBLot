@@ -52,24 +52,24 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerLightingTargets(){
     mut DeferredBindlessFrameResources bindless = this.m_targets.bindless;
     mut GpuDescriptorTracker descriptors = bindless.descriptors;
     if(
-        !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.albedo, this.m_targets.albedoFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.gbufferBaseColor)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.normal, this.m_targets.normalFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.gbufferNormal)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.worldPosition, this.m_targets.worldPositionFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.gbufferWorldPosition)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.specularRoughness, this.m_targets.specularRoughnessFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.gbufferSpecularRoughness)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.depth, this.m_targets.depthFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.gbufferDepth)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowVisibility, this.m_targets.shadowVisibilityFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.slots.shadowVisibility)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowVisibility, this.m_targets.shadowVisibilityFormat, TextureDimension::Texture2DArray), bindless.shadowVisibilityStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.causticIrradiance, this.m_targets.causticIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.causticIrradiance)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.causticIrradiance, this.m_targets.causticIrradianceFormat, TextureDimension::Texture2D), bindless.causticIrradianceStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.surfelIrradiance, this.m_targets.surfelIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.surfelIrradiance)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.surfelIrradiance, this.m_targets.surfelIrradianceFormat, TextureDimension::Texture2D), bindless.surfelIrradianceStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.surfelIrradianceHalf, this.m_targets.surfelIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.surfelIrradianceHalf)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.surfelIrradianceHalf, this.m_targets.surfelIrradianceFormat, TextureDimension::Texture2D), bindless.surfelIrradianceHalfStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerSampler(this.m_heap, this.m_sources.sampler), bindless.slots.sampler)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.opaqueColor, this.m_targets.opaqueColorFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.opaqueColor)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.opaqueColor, this.m_targets.opaqueColorFormat, TextureDimension::Texture2D), bindless.slots.opaqueColorStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.compositeColor, this.m_targets.compositeColorFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.compositeColor)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.compositeColor, this.m_targets.compositeColorFormat, TextureDimension::Texture2D), bindless.slots.compositeColorStorage)
+        !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.albedo, this.m_targets.albedoFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.gbufferBaseColor)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.normal, this.m_targets.normalFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.gbufferNormal)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.worldPosition, this.m_targets.worldPositionFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.gbufferWorldPosition)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.specularRoughness, this.m_targets.specularRoughnessFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.gbufferSpecularRoughness)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.depth, this.m_targets.depthFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.gbufferDepth)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowVisibility, this.m_targets.shadowVisibilityFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.slots.shadowVisibility)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowVisibility, this.m_targets.shadowVisibilityFormat, TextureDimension::Texture2DArray), bindless.shadowVisibilityStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.causticIrradiance, this.m_targets.causticIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.causticIrradiance)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.causticIrradiance, this.m_targets.causticIrradianceFormat, TextureDimension::Texture2D), bindless.causticIrradianceStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.surfelIrradiance, this.m_targets.surfelIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.surfelIrradiance)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.surfelIrradiance, this.m_targets.surfelIrradianceFormat, TextureDimension::Texture2D), bindless.surfelIrradianceStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.surfelIrradianceHalf, this.m_targets.surfelIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.surfelIrradianceHalf)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.surfelIrradianceHalf, this.m_targets.surfelIrradianceFormat, TextureDimension::Texture2D), bindless.surfelIrradianceHalfStorage)
+        || !AssignDescriptorHandle(descriptors.registerSampler(this.m_heap, this.m_sources.sampler), bindless.slots.sampler)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.opaqueColor, this.m_targets.opaqueColorFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.opaqueColor)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.opaqueColor, this.m_targets.opaqueColorFormat, TextureDimension::Texture2D), bindless.slots.opaqueColorStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.compositeColor, this.m_targets.compositeColorFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.compositeColor)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.compositeColor, this.m_targets.compositeColorFormat, TextureDimension::Texture2D), bindless.slots.compositeColorStorage)
     )
         return MakeUnexpected(Failure());
     return Expected<void>();
@@ -79,19 +79,19 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerTransparencyTargets(
     mut DeferredBindlessFrameResources bindless = this.m_targets.bindless;
     mut GpuDescriptorTracker descriptors = bindless.descriptors;
     if(
-        !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.accumColor, this.m_targets.avboit.accumColorFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.avboitAccumColor)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.accumExtinction, this.m_targets.avboit.accumExtinctionFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.avboitAccumExtinction)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionDepth, this.m_targets.depthFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.refractionDepth)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionNormalIor, Format::RGBA16_FLOAT, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.refractionNormalIor)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionTintCoverage, Format::RGBA16_FLOAT, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.refractionTintCoverage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionInstance, Format::RG32_FLOAT, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.refractionInstance)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionSpecularRoughness, Format::RGBA16_FLOAT, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.refractionSpecularRoughness)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionResolve, Format::RGBA16_FLOAT, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.refractionResolve)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.foregroundAccumColor, this.m_targets.avboit.accumColorFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.avboitForegroundColor)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.foregroundAccumExtinction, this.m_targets.avboit.accumExtinctionFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.avboitForegroundExtinction)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionResolve, Format::RGBA16_FLOAT, TextureDimension::Texture2D), bindless.slots.refractionResolveStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture3D<f32x4>(this.m_heap, this.m_targets.avboit.transmittanceTexture, this.m_targets.avboit.transmittanceFormat, s_FramebufferSubresources, TextureDimension::Texture3D), bindless.slots.avboitTransmittance)
-        || !AssignDeferredDescriptorHandle(descriptors.registerSampler(this.m_heap, this.m_sources.avboitLinearSampler), bindless.slots.avboitLinearSampler)
+        !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.accumColor, this.m_targets.avboit.accumColorFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.avboitAccumColor)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.accumExtinction, this.m_targets.avboit.accumExtinctionFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.avboitAccumExtinction)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionDepth, this.m_targets.depthFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.refractionDepth)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionNormalIor, Format::RGBA16_FLOAT, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.refractionNormalIor)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionTintCoverage, Format::RGBA16_FLOAT, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.refractionTintCoverage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionInstance, Format::RG32_FLOAT, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.refractionInstance)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionSpecularRoughness, Format::RGBA16_FLOAT, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.refractionSpecularRoughness)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionResolve, Format::RGBA16_FLOAT, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.refractionResolve)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.foregroundAccumColor, this.m_targets.avboit.accumColorFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.avboitForegroundColor)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.foregroundAccumExtinction, this.m_targets.avboit.accumExtinctionFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.slots.avboitForegroundExtinction)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.avboit.refractionResolve, Format::RGBA16_FLOAT, TextureDimension::Texture2D), bindless.slots.refractionResolveStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture3D<f32x4>(this.m_heap, this.m_targets.avboit.transmittanceTexture, this.m_targets.avboit.transmittanceFormat, s_FramebufferSubresources, TextureDimension::Texture3D), bindless.slots.avboitTransmittance)
+        || !AssignDescriptorHandle(descriptors.registerSampler(this.m_heap, this.m_sources.avboitLinearSampler), bindless.slots.avboitLinearSampler)
     )
         return MakeUnexpected(Failure());
     return Expected<void>();
@@ -101,8 +101,8 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerSceneBuffers(){
     mut DeferredBindlessFrameResources bindless = this.m_targets.bindless;
     mut GpuDescriptorTracker descriptors = bindless.descriptors;
     if(
-        !AssignDeferredDescriptorHandle(descriptors.registerConstant<NwbSceneShadingBuffer>(this.m_heap, this.m_sources.sceneShadingBuffer), bindless.slots.sceneShading)
-        || !AssignDeferredDescriptorHandle(descriptors.registerBuffer<NwbSceneLight>(this.m_heap, this.m_sources.lightBuffer), bindless.slots.lightList)
+        !AssignDescriptorHandle(descriptors.registerConstant<NwbSceneShadingBuffer>(this.m_heap, this.m_sources.sceneShadingBuffer), bindless.slots.sceneShading)
+        || !AssignDescriptorHandle(descriptors.registerBuffer<NwbSceneLight>(this.m_heap, this.m_sources.lightBuffer), bindless.slots.lightList)
     )
         return MakeUnexpected(Failure());
     return Expected<void>();
@@ -112,17 +112,17 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerCsgIntervalTargets()
     mut DeferredBindlessFrameResources bindless = this.m_targets.bindless;
     mut GpuDescriptorTracker descriptors = bindless.descriptors;
     if(
-        !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgCapBackNormal, this.m_targets.csgCapNormalFormat, TextureDimension::Texture2DArray), bindless.slots.csgCapBackNormal)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgIntervalDepth, this.m_targets.csgIntervalDepthFormat, TextureDimension::Texture2DArray), bindless.slots.csgIntervalDepth)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<u32>(this.m_heap, this.m_targets.csgIntervalId, this.m_targets.csgIntervalIdFormat, TextureDimension::Texture2DArray), bindless.slots.csgIntervalId)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<u32x4>(this.m_heap, this.m_targets.csgReceiverEventData, this.m_targets.csgReceiverEventDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverEventData)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<u32>(this.m_heap, this.m_targets.csgReceiverEventCount, this.m_targets.csgReceiverEventCountFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverEventCount)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<u32x4>(this.m_heap, this.m_targets.csgReceiverSpanData, this.m_targets.csgReceiverSpanDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverSpanData)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.csgReceiverSpanCount, this.m_targets.csgReceiverSpanCountFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverSpanCount)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgRemovedIntervalDepth, this.m_targets.csgRemovedIntervalDepthFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalDepth)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgRemovedIntervalCapNormal, this.m_targets.csgRemovedIntervalCapNormalFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalCapNormal)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<u32x4>(this.m_heap, this.m_targets.csgRemovedIntervalData, this.m_targets.csgRemovedIntervalDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalData)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.csgRemovedIntervalCount, this.m_targets.csgRemovedIntervalCountFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalCount)
+        !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgCapBackNormal, this.m_targets.csgCapNormalFormat, TextureDimension::Texture2DArray), bindless.slots.csgCapBackNormal)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgIntervalDepth, this.m_targets.csgIntervalDepthFormat, TextureDimension::Texture2DArray), bindless.slots.csgIntervalDepth)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32>(this.m_heap, this.m_targets.csgIntervalId, this.m_targets.csgIntervalIdFormat, TextureDimension::Texture2DArray), bindless.slots.csgIntervalId)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x4>(this.m_heap, this.m_targets.csgReceiverEventData, this.m_targets.csgReceiverEventDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverEventData)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32>(this.m_heap, this.m_targets.csgReceiverEventCount, this.m_targets.csgReceiverEventCountFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverEventCount)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x4>(this.m_heap, this.m_targets.csgReceiverSpanData, this.m_targets.csgReceiverSpanDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverSpanData)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.csgReceiverSpanCount, this.m_targets.csgReceiverSpanCountFormat, TextureDimension::Texture2DArray), bindless.slots.csgReceiverSpanCount)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgRemovedIntervalDepth, this.m_targets.csgRemovedIntervalDepthFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalDepth)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.csgRemovedIntervalCapNormal, this.m_targets.csgRemovedIntervalCapNormalFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalCapNormal)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x4>(this.m_heap, this.m_targets.csgRemovedIntervalData, this.m_targets.csgRemovedIntervalDataFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalData)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32x2u>(this.m_heap, this.m_targets.csgRemovedIntervalCount, this.m_targets.csgRemovedIntervalCountFormat, TextureDimension::Texture2DArray), bindless.slots.csgRemovedIntervalCount)
     )
         return MakeUnexpected(Failure());
     return Expected<void>();
@@ -132,14 +132,14 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerCausticResolveTarget
     mut DeferredBindlessFrameResources bindless = this.m_targets.bindless;
     mut GpuDescriptorTracker descriptors = bindless.descriptors;
     if(
-        !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<u32>(this.m_heap, this.m_targets.causticAccumulator, this.m_targets.causticAccumulatorFormat, s_CausticAccumulatorSubresources, TextureDimension::Texture2DArray), bindless.causticAccumulator)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<u32>(this.m_heap, this.m_targets.causticAccumulator, this.m_targets.causticAccumulatorFormat, TextureDimension::Texture2DArray), bindless.causticAccumulatorStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.causticHistory, this.m_targets.causticHistoryFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.causticHistory)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.causticHistory, this.m_targets.causticHistoryFormat, TextureDimension::Texture2D), bindless.causticHistoryStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.causticResolveHalf, this.m_targets.causticHistoryFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.causticResolveHalf)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.causticResolveHalf, this.m_targets.causticHistoryFormat, TextureDimension::Texture2D), bindless.causticResolveHalfStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.causticResolveGeometry, this.m_targets.causticHistoryFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.causticResolveGeometry)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.causticResolveGeometry, this.m_targets.causticHistoryFormat, TextureDimension::Texture2D), bindless.causticResolveGeometryStorage)
+        !AssignDescriptorHandle(descriptors.registerTexture2DArray<u32>(this.m_heap, this.m_targets.causticAccumulator, this.m_targets.causticAccumulatorFormat, s_CausticAccumulatorSubresources, TextureDimension::Texture2DArray), bindless.causticAccumulator)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<u32>(this.m_heap, this.m_targets.causticAccumulator, this.m_targets.causticAccumulatorFormat, TextureDimension::Texture2DArray), bindless.causticAccumulatorStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.causticHistory, this.m_targets.causticHistoryFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.causticHistory)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.causticHistory, this.m_targets.causticHistoryFormat, TextureDimension::Texture2D), bindless.causticHistoryStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.causticResolveHalf, this.m_targets.causticHistoryFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.causticResolveHalf)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.causticResolveHalf, this.m_targets.causticHistoryFormat, TextureDimension::Texture2D), bindless.causticResolveHalfStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.causticResolveGeometry, this.m_targets.causticHistoryFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.causticResolveGeometry)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.causticResolveGeometry, this.m_targets.causticHistoryFormat, TextureDimension::Texture2D), bindless.causticResolveGeometryStorage)
     )
         return MakeUnexpected(Failure());
     return Expected<void>();
@@ -149,33 +149,33 @@ Expected<void> DeferredBindlessDescriptorRegistrar::registerSoftShadowTargets(){
     mut DeferredBindlessFrameResources bindless = this.m_targets.bindless;
     mut GpuDescriptorTracker descriptors = bindless.descriptors;
     if(
-        !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowCoarseTransmittance, this.m_targets.shadowCoarseTransmittanceFormat, TextureDimension::Texture2DArray), bindless.shadowCoarseTransmittanceStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.shadowSoftGeometry, this.m_targets.shadowSoftGeometryFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.shadowSoftGeometry)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.shadowSoftGeometry, this.m_targets.shadowSoftGeometryFormat, TextureDimension::Texture2D), bindless.shadowSoftGeometryStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.shadowSoftGeometryPrev, this.m_targets.shadowSoftGeometryFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.shadowSoftGeometryPrev)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.shadowSoftGeometryPrev, this.m_targets.shadowSoftGeometryFormat, TextureDimension::Texture2D), bindless.shadowSoftGeometryPrevStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowSoftHalfA, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowSoftHalfA)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowSoftHalfA, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowSoftHalfAStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowSoftHalfB, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowSoftHalfB)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowSoftHalfB, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowSoftHalfBStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowHistA, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowHistA)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowHistA, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowHistAStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowHistB, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowHistB)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowHistB, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowHistBStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowMomentsA, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowMomentsA)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowMomentsA, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowMomentsAStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowMomentsB, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowMomentsB)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowMomentsB, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowMomentsBStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentSoftHalf, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.transparentSoftHalf)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentSoftHalf, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.transparentSoftHalfStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentHistA, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.transparentHistA)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentHistA, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.transparentHistAStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentHistB, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.transparentHistB)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentHistB, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.transparentHistBStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentMomentsA, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.transparentMomentsA)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentMomentsA, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.transparentMomentsAStorage)
-        || !AssignDeferredDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentMomentsB, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.transparentMomentsB)
-        || !AssignDeferredDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentMomentsB, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.transparentMomentsBStorage)
+        !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowCoarseTransmittance, this.m_targets.shadowCoarseTransmittanceFormat, TextureDimension::Texture2DArray), bindless.shadowCoarseTransmittanceStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.shadowSoftGeometry, this.m_targets.shadowSoftGeometryFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.shadowSoftGeometry)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.shadowSoftGeometry, this.m_targets.shadowSoftGeometryFormat, TextureDimension::Texture2D), bindless.shadowSoftGeometryStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2D<f32x4>(this.m_heap, this.m_targets.shadowSoftGeometryPrev, this.m_targets.shadowSoftGeometryFormat, s_FramebufferSubresources, TextureDimension::Texture2D), bindless.shadowSoftGeometryPrev)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2D<f32x4>(this.m_heap, this.m_targets.shadowSoftGeometryPrev, this.m_targets.shadowSoftGeometryFormat, TextureDimension::Texture2D), bindless.shadowSoftGeometryPrevStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowSoftHalfA, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowSoftHalfA)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowSoftHalfA, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowSoftHalfAStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowSoftHalfB, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowSoftHalfB)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowSoftHalfB, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowSoftHalfBStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowHistA, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowHistA)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowHistA, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowHistAStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowHistB, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowHistB)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowHistB, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowHistBStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowMomentsA, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowMomentsA)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowMomentsA, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowMomentsAStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowMomentsB, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.shadowMomentsB)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.shadowMomentsB, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.shadowMomentsBStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentSoftHalf, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.transparentSoftHalf)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentSoftHalf, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.transparentSoftHalfStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentHistA, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.transparentHistA)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentHistA, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.transparentHistAStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentHistB, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.transparentHistB)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentHistB, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.transparentHistBStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentMomentsA, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.transparentMomentsA)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentMomentsA, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.transparentMomentsAStorage)
+        || !AssignDescriptorHandle(descriptors.registerTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentMomentsB, this.m_targets.shadowSoftFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), bindless.transparentMomentsB)
+        || !AssignDescriptorHandle(descriptors.registerRWTexture2DArray<f32x4>(this.m_heap, this.m_targets.transparentMomentsB, this.m_targets.shadowSoftFormat, TextureDimension::Texture2DArray), bindless.transparentMomentsBStorage)
     )
         return MakeUnexpected(Failure());
     return Expected<void>();
@@ -246,7 +246,7 @@ b8 RendererDeferredSystem::createDeferredBindlessFrameResources(mut DeferredFram
     }
     bindless.slotsBuffer = slotsBufferResult.value();
 
-    if(!AssignDeferredDescriptorHandle(bindless.descriptors.registerConstant<DeferredBindlessResourceSlots>(heap, bindless.slotsBuffer), bindless.slotsBufferDescriptor)){
+    if(!AssignDescriptorHandle(bindless.descriptors.registerConstant<DeferredBindlessResourceSlots>(heap, bindless.slotsBuffer), bindless.slotsBufferDescriptor)){
         LogDeferredBindlessSlotBufferRegisterFailed();
         this.resetDeferredBindlessFrameResources(targets);
         return false;

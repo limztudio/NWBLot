@@ -87,9 +87,9 @@ class BenchmarkRuntimeMeshProvider : IRuntimeMeshProvider{
         this.m_mode = mode;
     }
 
-    public Expected<RuntimeMeshDesc> resolveRuntimeMesh(in EntityID entity)override{
+    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity)override{
         if(!this.m_meshSkinningSystem.has_value())
-            return MakeUnexpected(Failure());
+            return MakeUnexpected(RenderableMeshResolution::Absent);
         auto mesh = this.m_meshSkinningSystem.value().resolveRuntimeMesh(entity);
         if(mesh.has_value()){
             mesh.value().dynamicMeshletBoundsFresh = this.m_mode != BenchmarkMode::NoCulling;

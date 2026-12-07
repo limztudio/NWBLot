@@ -1,0 +1,116 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_material/adhd_material_bridge.adhd>
+#include <impl/assets_material/typed_parameter_application.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<u64> BuildMaterialInterfaceTypedLayoutData(
+    in StringView interfaceVirtualPath,
+    in Name contextName,
+    in AdhdExtractedMaterialInterface extracted,
+    mut Vector<MaterialTypedLayoutBlock> outBlocks,
+    mut Vector<MaterialTypedLayoutField> outFields,
+    mut Vector<u8> outBlockBytes,
+    mut HashMap<Name, MaterialTypedLayoutBlockLookupEntry> outBlockLookup,
+    mut HashMap<CompactString, MaterialTypedLayoutParameterLookupEntry> outParameterLookup
+){
+    outBlocks.clear();
+    outFields.clear();
+    outBlockBytes.clear();
+    outBlockLookup.clear();
+    outParameterLookup.clear();
+
+    if(extracted.blocks.empty()){
+        error("Material typed layout: interface '{}' declares no blocks for '{}'", interfaceVirtualPath, contextName.resolvedText());
+        return MakeUnexpected(Failure());
+    }
+
+    usize totalFieldCount = 0u;
+    usize totalByteSize = 0u;
+    for(in AdhdExtractedMaterialBlock blk : extracted.blocks){
+        totalFieldCount += blk.fields.size();
+        totalByteSize += cast<usize>(blk.byteSize);
+    }
+
+    outBlocks.reserve(extracted.blocks.size());
+    outFields.reserve(totalFieldCount);
+    outBlockBytes.reserve(totalByteSize);
+
+    MaterialTypedStorage storage = MaterialTypedStorage();
+    for(in AdhdExtractedMaterialBlock srcBlock : extracted.blocks){
+        MaterialTypedLayoutBlock block;
+        const Expected<Name> parsedBlockName = TryParseMaterialName(StringView(srcBlock.name));
+        if(!parsedBlockName.has_value() || parsedBlockName.value() == s_NameNone){
+            error("Material typed layout: interface '{}' has invalid block name '{}' for '{}'", interfaceVirtualPath, srcBlock.name, contextName.resolvedText());
+            return MakeUnexpected(Failure());
+        }
+        block.blockName = parsedBlockName.value();
+        block.blockClass = cast<MaterialBlockClass>(srcBlock.blockClass);
+        if(!IsValidMaterialBlockClass(block.blockClass)){
+            error("Material typed layout: interface '{}' block '{}' has invalid block class for '{}'", interfaceVirtualPath, srcBlock.name, contextName.resolvedText());
+            return MakeUnexpected(Failure());
+        }
+        block.fieldBegin = cast<u32>(outFields.size());
+        block.fieldCount = cast<u32>(srcBlock.fields.size());
+        block.byteSize = srcBlock.byteSize;
+
+        const usize blockByteBegin = outBlockBytes.size();
+        for(in AdhdExtractedMaterialField srcField : srcBlock.fields){
+            MaterialTypedLayoutField field;
+            const Expected<Name> parsedFieldName = TryParseMaterialName(StringView(srcField.name));
+            if(!parsedFieldName.has_value() || parsedFieldName.value() == s_NameNone){
+                error("Material typed layout: interface '{}' field '{}.{}' has invalid name for '{}'", interfaceVirtualPath, srcBlock.name, srcField.name, contextName.resolvedText());
+                return MakeUnexpected(Failure());
+            }
+            field.fieldName = parsedFieldName.value();
+            field.fieldType = cast<MaterialLayoutFieldType>(srcField.fieldType);
+            if(!IsValidMaterialLayoutFieldType(field.fieldType)){
+                error("Material typed layout: interface '{}' field '{}.{}' has invalid field type for '{}'", interfaceVirtualPath, srcBlock.name, srcField.name, contextName.resolvedText());
+                return MakeUnexpected(Failure());
+            }
+            field.offset = srcField.offset;
+            field.defaultValue = srcField.defaultWords;
+
+            storage.padMaterialTypedLayoutBytesTo(blockByteBegin + cast<usize>(field.offset), outBlockBytes);
+            storage.appendMaterialTypedLayoutFieldBytes(field.fieldType, field.defaultValue, outBlockBytes);
+            outFields.push_back(field);
+        }
+
+        storage.padMaterialTypedLayoutBytesTo(blockByteBegin + cast<usize>(block.byteSize), outBlockBytes);
+        outBlocks.push_back(block);
+    }
+
+    const u64 layoutHash = ComputeMaterialTypedLayoutHash(outBlocks, outFields);
+    if(layoutHash == 0u){
+        error("Material typed layout: interface '{}' produced an empty layout for '{}'", interfaceVirtualPath, contextName.resolvedText());
+        return MakeUnexpected(Failure());
+    }
+
+    const Expected<usize> expectedBlockByteSize = ComputeMaterialTypedBlockByteSize(outBlocks);
+    if(!expectedBlockByteSize.has_value() || expectedBlockByteSize.value() != outBlockBytes.size()){
+        error("Material typed layout: interface '{}' has inconsistent block storage for '{}'", interfaceVirtualPath, contextName.resolvedText());
+        return MakeUnexpected(Failure());
+    }
+
+    MaterialTypedLayoutLookupBuilder lookupBuilder = MaterialTypedLayoutLookupBuilder();
+    if(!lookupBuilder.buildMaterialTypedLayoutBlockLookup(contextName.resolvedText(), outBlocks, outBlockLookup))
+        return MakeUnexpected(Failure());
+    if(!lookupBuilder.buildMaterialTypedLayoutParameterLookup(
+        interfaceVirtualPath,
+        contextName.resolvedText(),
+        outBlockLookup,
+        outBlocks,
+        outFields,
+        outParameterLookup
+    ))
+        return MakeUnexpected(Failure());
+    return layoutHash;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

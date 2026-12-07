@@ -8,6 +8,7 @@ extern class CookVolumePrepareContext{
     String configurationSafeName;
     ParsedAssetMetadata parsedMetadata;
     u64 plannedFileCount;
+    b8 emitShaderDebugInfo;
 };
 
 [cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::CookVolumeWriteContext")]
@@ -42,8 +43,8 @@ extern void AddCookManifestWriter<Writer>(mut CookVolumePrepareContext context, 
 [cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::TryCookEntrySpan")]
 extern Span<T> TryCookEntrySpan<T>(in CookEntryRegistry registry, in Name assetType);
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::CollectCachedVirtualPaths")]
-extern void CollectCachedVirtualPaths(in ParsedAssetMetadata parsedMetadata, mut auto outPaths);
+[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::VisitCachedBuiltAssetEntriesOfTypes")]
+extern b8 VisitCachedBuiltAssetEntriesOfTypes(mut CookVolumePrepareContext context, in Span<Name> assetTypes, in auto visitor);
 
 [cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("NWB_REGISTER_ASSET_VOLUME_PREPARE")]
 extern registration AssetVolumePrepare(prepareFn);

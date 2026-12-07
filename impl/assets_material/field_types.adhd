@@ -8,12 +8,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const usize s_MaterialShaderEntryBytes = size_of<u8>() + size_of<NameHash>();
+const usize s_MaterialTypedLayoutBlockBytes = size_of<MaterialTypedLayoutBlockBinary>();
+const usize s_MaterialTypedLayoutFieldBytes = size_of<MaterialTypedLayoutFieldBinary>();
+const usize s_MaterialResourceReferenceBytes = size_of<MaterialResourceReferenceBinary>();
+
 b8 IsValidMaterialBlockClass(in MaterialBlockClass blockClass){
     return blockClass == MaterialBlockClass::MaterialConstant || blockClass == MaterialBlockClass::MaterialMutable;
 }
 
 b8 IsSupportedMaterialShaderStageValue(in u8 shaderTypeValue){
-    return shaderTypeValue == s_MaterialMeshShaderStageValue || shaderTypeValue == s_MaterialPixelShaderStageValue;
+    return shaderTypeValue == cast<u8>(ShaderType::MeshStage) || shaderTypeValue == cast<u8>(ShaderType::PixelStage);
 }
 
 b8 IsValidMaterialResourceKind(in MaterialResourceKind resourceKind){

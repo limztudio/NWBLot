@@ -274,7 +274,7 @@ Expected<NotNullUniquePtr<World>> CreateInitialProjectWorld(mut ProjectRuntimeCo
     mut RendererSystem rendererSystem = world.addSystem<RendererSystem>(world, context.graphics, context.assetManager, context.shaderPathResolver);
     world.addSystem<ModelSystem>(world, context.assetManager, CreateModelObjectRendererHooks());
     mut MeshSkinningSystem meshSkinningSystem = world.addSystem<MeshSkinningSystem>(world, context.graphics, context.assetManager, meshSystem, context.shaderPathResolver);
-    mut SoftBodyMeshSystem softBodyMeshSystem = world.addSystem<SoftBodyMeshSystem>(world, context.graphics, context.assetManager, meshSystem);
+    mut SoftBodyMeshSystem softBodyMeshSystem = world.addSystem<SoftBodyMeshSystem>(world, context.graphics, context.assetManager, meshSystem, context.shaderPathResolver);
     mut UiLayerSystem uiLayerSystem = world.addSystem<UiLayerSystem>(
         world,
         context.graphics,
@@ -643,23 +643,17 @@ void SetStartupGroundPlaneActive(
     in b8 active
 ){
     mut World world = worldHandle.deref();
+    const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
     for(usize i = 0u; i < startupEntities.entities.size(); ++i){
         const EntityID e = startupEntities.entities[i];
         if(!e.valid() || !world.alive(e))
             continue;
         if(!world.hasComponent<RigidBodyComponent>(e) || !world.hasComponent<ColliderComponent>(e))
             continue;
-        mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(e);
-        if(active){
-            if(world.hasComponent<TransformComponent>(e))
-                world.getComponent<TransformComponent>(e).position.y = 0.0f;
-            rb.isEnabled = true;
-            rb.dirty = true;
-        }
-        else{
-            if(world.hasComponent<TransformComponent>(e))
-                world.getComponent<TransformComponent>(e).position.y = -1000.0f;
-            rb.isEnabled = false;
+        const b8 applied = physicsSystem.has_value() && physicsSystem.value().setBodyEnabled(e, active);
+        if(!applied){
+            mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(e);
+            rb.isEnabled = active;
             rb.dirty = true;
         }
         if(world.hasComponent<RendererComponent>(e))
@@ -743,7 +737,7 @@ b8 TestbedRaySphereHit(
     const f32 disc = b * b - c;
     if(disc < 0.0f)
         return false;
-    const f32 s = Sqrt(disc);
+    const f32 s = Sqrt(VectorSingle(disc)).x;
     f32 t = -b - s;
     if(t < 0.0f)
         t = -b + s;
@@ -855,15 +849,16 @@ b8 TryGetTestbedEntityWorldPose(
 }
 
 f32 ComputeScreenPointSegmentDistSq(in f32 px, in f32 py, in VectorSingle seg){
-    const f32 abx = seg.z - seg.x;
-    const f32 aby = seg.w - seg.y;
-    const f32 lenSq = abx * abx + aby * aby;
+    const VectorSingle a(seg.x, seg.y, 0.0f, 0.0f);
+    const VectorSingle b(seg.z, seg.w, 0.0f, 0.0f);
+    const VectorSingle p(px, py, 0.0f, 0.0f);
+    const VectorSingle ab = b - a;
+    const f32 lenSq = Vector3LengthSq(ab).x;
     f32 u = 0.0f;
     if(lenSq > 1.0e-5f)
-        u = Clamp(((px - seg.x) * abx + (py - seg.y) * aby) / lenSq, 0.0f, 1.0f);
-    const f32 dx = seg.x + abx * u - px;
-    const f32 dy = seg.y + aby * u - py;
-    return dx * dx + dy * dy;
+        u = Clamp(Vector3Dot(p - a, ab).x / lenSq, 0.0f, 1.0f);
+    const VectorSingle diff = a + ab * u - p;
+    return Vector3LengthSq(diff).x;
 }
 
 VectorSingle TestbedGizmoWorldAxisDir(in u32 axisIdx){
@@ -1148,6 +1143,23 @@ b8 BeginTestbedPickOrGrab(
     return true;
 }
 
+VectorSingle ComputeTestbedSpringGrabImpulse(
+    in VectorSingle anchorW,
+    in VectorSingle anchorVel,
+    in f32 mass,
+    in VectorSingle targetWorldPoint,
+    in f32 fixedDt
+){
+    const VectorSingle err = VectorSingle(targetWorldPoint - anchorW, 0.0f);
+    const f32 safeDt = Clamp(fixedDt, 1.0e-4f, 0.05f);
+    VectorSingle impulse = (err * 140.0f - anchorVel * 16.0f) * (mass * safeDt);
+    const f32 maxImp = mass * 28.0f * safeDt;
+    const f32 impLenSq = Vector3LengthSq(VectorSingle(impulse, 0.0f)).x;
+    if(impLenSq > maxImp * maxImp && impLenSq > 1.0e-8f)
+        impulse = impulse * (maxImp * Rsqrt(VectorSingle(impLenSq)).x);
+    return impulse;
+}
+
 void ApplyTestbedBodySpringGrab(
     mut PhysicsWorld pw,
     in BodyId bodyId,
@@ -1156,41 +1168,68 @@ void ApplyTestbedBodySpringGrab(
     in f32 fixedDt,
     mut VectorSingle outGrabWorldPoint
 ){
-    if(!bodyId.valid() || bodyId.index >= pw.m_bodies.size())
+    const Expected<Transform3D> xfOpt = pw.tryGetBodyTransform(bodyId);
+    if(!xfOpt.has_value())
         return;
-    in Body b = pw.m_bodies[bodyId.index];
-    if(!b.alive || b.generation != bodyId.generation || b.setIndex >= pw.m_solverSets.size() || b.localIndex >= pw.m_solverSets[b.setIndex].sims.size())
-        return;
-    in BodySim sim = pw.m_solverSets[b.setIndex].sims[b.localIndex];
-    const VectorSingle bodyOrigin = VectorSingle(sim.transform.position);
-    const VectorSingle bodyRot = SafeNormalizeQuat(VectorSingle(sim.transform.rotation));
-    const VectorSingle comW = sim.center();
+    const VectorSingle bodyOrigin = VectorSingle(xfOpt.value().position);
+    const VectorSingle bodyRot = SafeNormalizeQuat(VectorSingle(xfOpt.value().rotation));
     const VectorSingle anchorW = TransformPointValues(bodyOrigin, bodyRot, localAnchor);
     outGrabWorldPoint = anchorW;
 
     f32 mass = 1.0f;
-    const f32 invM = sim.centerInvMass.w;
-    if(invM > 1.0e-6f)
-        mass = 1.0f / invM;
+    const Expected<f32> massOpt = pw.tryGetBodyMass(bodyId);
+    if(massOpt.has_value() && massOpt.value() > 0.0f)
+        mass = massOpt.value();
+
+    VectorSingle comW = bodyOrigin;
+    const Expected<f32x4> comOpt = pw.tryGetWorldCenterOfMass(bodyId);
+    if(comOpt.has_value())
+        comW = VectorSingle(comOpt.value());
 
     VectorSingle linVel(0.0f);
+    const Expected<f32x4> linOpt = pw.tryGetLinearVelocity(bodyId);
+    if(linOpt.has_value())
+        linVel = VectorSingle(linOpt.value());
+
     VectorSingle angVel(0.0f);
-    if(b.localIndex < pw.m_solverSets[b.setIndex].states.size()){
-        in BodyState st = pw.m_solverSets[b.setIndex].states[b.localIndex];
-        linVel = VectorSingle(st.linearVelocity);
-        angVel = VectorSingle(st.angularVelocity);
-    }
+    const Expected<f32x4> angOpt = pw.tryGetAngularVelocity(bodyId);
+    if(angOpt.has_value())
+        angVel = VectorSingle(angOpt.value());
 
     const VectorSingle leverW = VectorSingle(anchorW - comW, 0.0f);
     const VectorSingle anchorVel = linVel + Cross(angVel, leverW);
-    const VectorSingle err = VectorSingle(targetWorldPoint - anchorW, 0.0f);
-    const f32 safeDt = Clamp(fixedDt, 1.0e-4f, 0.05f);
-    VectorSingle impulse = (err * 140.0f - anchorVel * 16.0f) * (mass * safeDt);
-    const f32 maxImp = mass * 28.0f * safeDt;
-    const f32 impLenSq = Vector3LengthSq(VectorSingle(impulse, 0.0f)).x;
-    if(impLenSq > maxImp * maxImp && impLenSq > 1.0e-8f)
-        impulse = impulse * (maxImp * Rsqrt(VectorSingle(impLenSq)).x);
+    const VectorSingle impulse = ComputeTestbedSpringGrabImpulse(anchorW, anchorVel, mass, targetWorldPoint, fixedDt);
     pw.applyLinearImpulseAtPoint(bodyId, impulse, anchorW, true);
+}
+
+void ApplyTestbedEntitySpringGrab(
+    mut PhysicsSystem physicsSystem,
+    in EntityID entity,
+    in VectorSingle localAnchor,
+    in VectorSingle targetWorldPoint,
+    in f32 fixedDt,
+    mut VectorSingle outGrabWorldPoint
+){
+    const Expected<Transform3D> xfOpt = physicsSystem.tryGetBodyTransform(entity);
+    if(!xfOpt.has_value())
+        return;
+    const VectorSingle bodyOrigin = VectorSingle(xfOpt.value().position);
+    const VectorSingle bodyRot = SafeNormalizeQuat(VectorSingle(xfOpt.value().rotation));
+    const VectorSingle anchorW = TransformPointValues(bodyOrigin, bodyRot, localAnchor);
+    outGrabWorldPoint = anchorW;
+
+    f32 mass = 1.0f;
+    const Expected<f32> massOpt = physicsSystem.tryGetBodyMass(entity);
+    if(massOpt.has_value() && massOpt.value() > 0.0f)
+        mass = massOpt.value();
+
+    VectorSingle anchorVel(0.0f);
+    const Expected<f32x4> ptVelOpt = physicsSystem.tryGetPointVelocity(entity, anchorW);
+    if(ptVelOpt.has_value())
+        anchorVel = VectorSingle(ptVelOpt.value());
+
+    const VectorSingle impulse = ComputeTestbedSpringGrabImpulse(anchorW, anchorVel, mass, targetWorldPoint, fixedDt);
+    physicsSystem.applyLinearImpulseAtPoint(entity, impulse, anchorW, true);
 }
 
 void UpdateTestbedPointerDragTarget(
@@ -1279,10 +1318,12 @@ void ApplyTestbedGrabPreStep(
             ReleaseTestbedGrab(inOutGrab);
             return;
         }
-        const BodyId bodyId = world.getComponent<RigidBodyComponent>(inOutGrab.entity).runtimeBodyId;
-        VectorSingle grabW(inOutGrab.grabWorldPoint);
-        ApplyTestbedBodySpringGrab(pw, bodyId, VectorSingle(inOutGrab.localAnchor), targetW, fixedDt, grabW);
-        inOutGrab.grabWorldPoint = f32x4(grabW, 0.0f);
+        const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+        if(physicsSystem.has_value()){
+            VectorSingle grabW(inOutGrab.grabWorldPoint);
+            ApplyTestbedEntitySpringGrab(physicsSystem.value(), inOutGrab.entity, VectorSingle(inOutGrab.localAnchor), targetW, fixedDt, grabW);
+            inOutGrab.grabWorldPoint = f32x4(grabW, 0.0f);
+        }
         return;
     }
     if(inOutGrab.targetKind == TestbedGrabTargetKind::RagdollBone){
@@ -1366,18 +1407,19 @@ void StepTestbedShowcasePreStep(
 ){
     if(refs.oscKinematicEntity.valid() && world.alive(refs.oscKinematicEntity) && world.hasComponent<RigidBodyComponent>(refs.oscKinematicEntity)){
         in RigidBodyComponent kRb = world.getComponent<RigidBodyComponent>(refs.oscKinematicEntity);
-        if(kRb.type == BodyType::Kinematic && kRb.runtimeBodyId.valid() && pw.isValidBody(kRb.runtimeBodyId)){
+        const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
+        if(kRb.type == BodyType::Kinematic && physicsSystem.has_value()){
             refs.kinematicPhase += fixedDt;
             const f32 freq = 1.4f;
             const f32 amp = 1.15f;
             const f32 targetX = refs.kinematicBasePos.x + amp * Sin(VectorSingle(refs.kinematicPhase * freq)).x;
             const f32 targetVx = amp * freq * Cos(VectorSingle(refs.kinematicPhase * freq)).x;
-            const Expected<Transform3D> kXf = pw.tryGetBodyTransform(kRb.runtimeBodyId);
+            const Expected<Transform3D> kXf = physicsSystem.value().tryGetBodyTransform(refs.oscKinematicEntity);
             f32 corrVx = targetVx;
             if(kXf.has_value() && fixedDt > 1.0e-5f)
                 corrVx = (targetX - kXf.value().position.x) * 4.0f + targetVx;
-            pw.wakeBody(kRb.runtimeBodyId);
-            pw.setLinearVelocity(kRb.runtimeBodyId, VectorSingle(corrVx, 0.0f, 0.0f, 0.0f));
+            physicsSystem.value().setBodyAwake(refs.oscKinematicEntity, true);
+            physicsSystem.value().setLinearVelocity(refs.oscKinematicEntity, VectorSingle(corrVx, 0.0f, 0.0f, 0.0f));
         }
     }
 
@@ -1508,24 +1550,19 @@ void QueryTestbedSelectedEntityInfo(
         outInfo.bodyType = rb.type;
         outInfo.gravityScale = rb.gravityScale;
         outInfo.isAwake = rb.isAwake;
-        if(physicsSystem.has_value() && rb.runtimeBodyId.valid()){
-            in PhysicsWorld pw = physicsSystem.value().physicsWorld();
-            if(rb.runtimeBodyId.index < pw.m_bodies.size()){
-                in Body b = pw.m_bodies[rb.runtimeBodyId.index];
-                if(b.alive && b.generation == rb.runtimeBodyId.generation && b.setIndex < pw.m_solverSets.size()){
-                    outInfo.isAwake = (b.setIndex == s_AwakeSetIndex);
-                    if(b.localIndex < pw.m_solverSets[b.setIndex].sims.size()){
-                        in BodySim sim = pw.m_solverSets[b.setIndex].sims[b.localIndex];
-                        outInfo.position = sim.transform.position;
-                        if(sim.centerInvMass.w > 1.0e-6f)
-                            outInfo.mass = 1.0f / sim.centerInvMass.w;
-                    }
-                    if(b.localIndex < pw.m_solverSets[b.setIndex].states.size()){
-                        in BodyState st = pw.m_solverSets[b.setIndex].states[b.localIndex];
-                        outInfo.speed = Vector3Length(VectorSingle(st.linearVelocity, 0.0f)).x;
-                    }
-                }
+        if(physicsSystem.has_value()){
+            in PhysicsSystem ps = physicsSystem.value();
+            const Expected<Transform3D> bodyXf = ps.tryGetBodyTransform(entity);
+            if(bodyXf.has_value()){
+                outInfo.position = bodyXf.value().position;
+                outInfo.isAwake = ps.isBodyAwake(entity);
             }
+            const Expected<f32> massOpt = ps.tryGetBodyMass(entity);
+            if(massOpt.has_value() && massOpt.value() > 0.0f)
+                outInfo.mass = massOpt.value();
+            const Expected<f32x4> linVel = ps.tryGetLinearVelocity(entity);
+            if(linVel.has_value())
+                outInfo.speed = Vector3Length(VectorSingle(linVel.value(), 0.0f)).x;
         }
     }
 }
@@ -1545,12 +1582,8 @@ void ApplySelectedEntityToggleWake(mut NotNullUniquePtr<World> worldHandle, in E
     const Optional<mut PhysicsSystem> physicsSystem = BorrowSelectedRigidBodyPhysicsSystem(world, entity);
     if(!physicsSystem.has_value())
         return;
-    in RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
-    in PhysicsWorld pw = physicsSystem.value().physicsWorld();
-    if(rb.runtimeBodyId.valid() && rb.runtimeBodyId.index < pw.m_bodies.size() && pw.m_bodies[rb.runtimeBodyId.index].setIndex == s_AwakeSetIndex)
-        physicsSystem.value().setBodyAwake(entity, false);
-    else
-        physicsSystem.value().setBodyAwake(entity, true);
+    const b8 nextAwake = !physicsSystem.value().isBodyAwake(entity);
+    physicsSystem.value().setBodyAwake(entity, nextAwake);
 }
 
 void ApplySelectedEntityToggleEnabled(mut NotNullUniquePtr<World> worldHandle, in EntityID entity){
@@ -1559,11 +1592,12 @@ void ApplySelectedEntityToggleEnabled(mut NotNullUniquePtr<World> worldHandle, i
         return;
     const b8 nextEnabled = !world.getComponent<RigidBodyComponent>(entity).isEnabled;
     const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
-    if(physicsSystem.has_value())
-        physicsSystem.value().setBodyEnabled(entity, nextEnabled);
-    mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
-    rb.isEnabled = nextEnabled;
-    rb.dirty = true;
+    const b8 applied = physicsSystem.has_value() && physicsSystem.value().setBodyEnabled(entity, nextEnabled);
+    if(!applied){
+        mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
+        rb.isEnabled = nextEnabled;
+        rb.dirty = true;
+    }
 }
 
 void ApplySelectedEntityCycleBodyType(mut NotNullUniquePtr<World> worldHandle, in EntityID entity){
@@ -1577,11 +1611,12 @@ void ApplySelectedEntityCycleBodyType(mut NotNullUniquePtr<World> worldHandle, i
     else if(curType == BodyType::Kinematic)
         nextType = BodyType::Static;
     const Optional<mut PhysicsSystem> physicsSystem = world.borrowSystem<PhysicsSystem>();
-    if(physicsSystem.has_value())
-        physicsSystem.value().setBodyType(entity, nextType);
-    mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
-    rb.type = nextType;
-    rb.dirty = true;
+    const b8 applied = physicsSystem.has_value() && physicsSystem.value().setBodyType(entity, nextType);
+    if(!applied){
+        mut RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(entity);
+        rb.type = nextType;
+        rb.dirty = true;
+    }
 }
 
 void ApplySelectedEntityToggleBullet(mut NotNullUniquePtr<World> worldHandle, in EntityID entity){

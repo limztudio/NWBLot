@@ -3,18 +3,19 @@
 
 
 #include <impl/assets_shader/gpu_readback.adhd>
-#include <impl/ecs_render/gi/gpu/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_record.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<SurfelHeapPushConstants>() == size_of<u32>() * 15u, "SurfelHeapPushConstants must match NwbSurfelHeapPushConstants");
 static_assert(s_ShaderSurfelConvergedRaysPerSurfel >= 1u && s_ShaderSurfelConvergedRaysPerSurfel <= s_ShaderSurfelRaysPerSurfel);
 static_assert(s_ShaderSurfelConvergedUniformRaysPerSurfel >= 1u && s_ShaderSurfelConvergedUniformRaysPerSurfel <= s_ShaderSurfelConvergedRaysPerSurfel);
 static_assert(s_ShaderSurfelConvergedSampleCount >= 1u && s_ShaderSurfelConvergedSampleCount <= s_ShaderSurfelMaxAccum);
 static_assert(s_ShaderSurfelGuideBinCount == 16u && s_ShaderSurfelRecordSize == 96u);
+static_assert(size_of<NwbSurfel>() == s_ShaderSurfelRecordSize, "NwbSurfel size drifted");
+static_assert(offset_of<NwbSurfel>(lastSeenFrame) == size_of<u32>() * s_ShaderSurfelLastSeenFrameWordOffset, "NwbSurfel lastSeenFrame offset drifted");
 static_assert(size_of<f32x4>() == s_ShaderSurfelGuideFloat4Stride);
 static_assert(s_ShaderSurfelRaysPerSurfel >= s_ShaderSurfelGuideBinCount);
 
@@ -22,16 +23,22 @@ static_assert(s_ShaderSurfelRaysPerSurfel >= s_ShaderSurfelGuideBinCount);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+enum<u8> SurfelGraphPhase{
+    AgeFree,
+    HashBuild,
+    Spawn,
+    TraceBuildArgs,
+    Trace,
+    Resolve,
+    Upsample,
+    kCount
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 class RtSurfelGiState{
-    public BindingLayoutHandle m_surfelHeapBindingLayout;
-    public ShaderHandle m_surfelTraceShader;
-    public ComputePipelineHandle m_surfelTracePipeline;
-    public ShaderHandle m_surfelTraceCsgShader;
-    public ComputePipelineHandle m_surfelTraceCsgPipeline;
-    public ShaderHandle m_surfelTraceHwShader;
-    public ComputePipelineHandle m_surfelTraceHwPipeline;
-    public ShaderHandle m_surfelTraceCsgHwShader;
-    public ComputePipelineHandle m_surfelTraceCsgHwPipeline;
     public BufferHandle m_surfelPoolBuffer;
     public BufferHandle m_surfelGuidePoolBuffer;
     public BufferHandle m_surfelCellHeadBuffer;

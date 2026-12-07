@@ -8,6 +8,7 @@ target_link_libraries(nwb_pipeline_asset_gatherer PUBLIC nwb_pipeline_tools_comm
 target_compile_definitions(nwb_pipeline_asset_gatherer PRIVATE NWB_COOK=1)
 
 nwb_declare_executable(nwb_asset_gatherer)
+nwb_mark_tool_executable(nwb_asset_gatherer)
 nwb_target_adhd_sources(nwb_asset_gatherer NAMESPACE "NWB::Pipeline" SOURCES "${CMAKE_CURRENT_LIST_DIR}/module.adhd")
 nwb_target_link_libraries_whole_archive(nwb_asset_gatherer nwb_assets_graphics_gather)
 target_link_libraries(nwb_asset_gatherer PRIVATE nwb_pipeline_asset_gatherer nwb_logclient)

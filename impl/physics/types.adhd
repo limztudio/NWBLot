@@ -383,14 +383,18 @@ class SurfaceMaterial{
     public f32 tangentSpeed = 0.0f;
     public MaterialCombineMode frictionCombineMode = MaterialCombineMode::GeometricMean;
     public MaterialCombineMode restitutionCombineMode = MaterialCombineMode::Max;
+    public b8 hasSurfaceVelocity = false;
+    public b8 hasAnisotropicFriction = false;
 
     public void setSurfaceVelocity(in VectorSingle v){
-        this.surfaceVelocity = f32x4(v, 1.0f);
+        this.surfaceVelocity = f32x4(v, 0.0f);
+        this.hasSurfaceVelocity = true;
     }
 
     public void setAnisotropicFriction(in VectorSingle scales, in VectorSingle direction){
-        this.anisotropicFriction = f32x4(scales, 1.0f);
+        this.anisotropicFriction = f32x4(scales, 0.0f);
         this.frictionDirection = f32x4(direction, 0.0f);
+        this.hasAnisotropicFriction = true;
     }
 }
 
@@ -403,6 +407,8 @@ class MaterialCombineResult{
     public f32 restitution = 0.0f;
     public f32 rollingResistance = 0.0f;
     public f32 tangentSpeed = 0.0f;
+    public b8 hasSurfaceVelocity = false;
+    public b8 hasAnisotropicFriction = false;
 }
 
 class MassData{
@@ -612,6 +618,8 @@ class PreSolveContext{
     public u8 pointEnableMask = 0x0fu;
     public b8 enabled = true;
     public b8 modifyPointPositions = false;
+    public b8 hasSurfaceVelocity = false;
+    public b8 hasAnisotropicFriction = false;
 
     public f32 pointSeparation(in u32 idx)const{
         if(idx < this.pointCount && idx < cast<u32>(s_MaxManifoldPoints))

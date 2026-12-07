@@ -43,10 +43,12 @@ b8 TypeComparator::areEquivalentWithSubst(const TypeRef* actual, const TypeRef* 
     for(usize i = 0u; i < actual->templateArgs.size(); ++i){
         const TypeArg& ta = actual->templateArgs[i];
         const TypeArg& tb = pattern->templateArgs[i];
-        if(!AreConstantTemplateArgsEquivalent(ta.constantText, tb.constantText, m_symbols) || !areEquivalentWithSubst(ta.type, tb.type, ifaceParams, ifaceArgs))
+        if(!AreConstantTemplateArgsEquivalent(ta.constantExpr, tb.constantExpr, m_symbols) || !areEquivalentWithSubst(ta.type, tb.type, ifaceParams, ifaceArgs))
             return false;
     }
     if(actual->isFuncType){
+        if(actual->funcCaptureBytes != pattern->funcCaptureBytes)
+            return false;
         if(!areEquivalentWithSubst(actual->funcReturnType, pattern->funcReturnType, ifaceParams, ifaceArgs) || actual->funcParams.size() != pattern->funcParams.size())
             return false;
         for(usize i = 0u; i < actual->funcParams.size(); ++i){
@@ -74,7 +76,7 @@ b8 TypeComparator::areTemplateArgListsEqual(const Span<const TypeArg> a, const S
                 return false;
         }
         else{
-            if(!AreConstantTemplateArgsEquivalent(a[i].constantOrTypeName(), b[i].constantOrTypeName(), m_symbols))
+            if(!AreConstantTemplateArgsEquivalent(a[i], b[i], m_symbols))
                 return false;
         }
     }

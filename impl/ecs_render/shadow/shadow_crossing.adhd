@@ -1,0 +1,83 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/raytrace/optical_scene_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_ShadowCrossingMergeMinEpsilon = 1.0e-4f;
+const f32 s_ShadowCrossingMergeRelEpsilon = 1.0e-5f;
+const f32 s_ShadowInterfaceFadeDistance = 2.0e-3f;
+const u32 s_ShadowFacingEntering = 1u;
+const u32 s_ShadowFacingExiting = 2u;
+const u32 s_ShadowFacingBoth = 3u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbShadowCrossingMergeEpsilon(in f32 t){
+    return Max(s_ShadowCrossingMergeMinEpsilon, Abs(t) * s_ShadowCrossingMergeRelEpsilon);
+}
+
+b8 NwbShadowCrossingMatchesEndpoint(in f32 t, in f32 endpointT){
+    return Abs(t - endpointT) <= NwbShadowCrossingMergeEpsilon(Max(Abs(t), Abs(endpointT)));
+}
+
+u32 NwbShadowOpticalBoundaryMode(in u32 opticalSceneSlot, in u32 opticalInstanceCount, in u32 instance){
+    if(instance >= opticalInstanceCount)
+        return s_ShaderRtOpticalBoundaryUnspecified;
+    const GpuRawBuffer opticalScene(opticalSceneSlot);
+    return opticalScene.loadU32(
+        s_ShaderRtOpticalSceneHeaderBytes
+        + instance * s_ShaderRtOpticalInstanceBytes
+        + s_ShaderRtOpticalInstanceBoundaryOffset
+    );
+}
+
+b8 NwbShadowIsClosedOpticalBoundary(in u32 mode){
+    return mode == s_ShaderRtOpticalBoundaryClosedNested || mode == s_ShaderRtOpticalBoundaryClosedPriority;
+}
+
+void NwbShadowAccumulateOpticalInterval(
+    in b8 closed,
+    in b8 inside,
+    in u32 crossingCount,
+    in f32 initialChord,
+    in f32 intervalStart,
+    in f32 firstDistance,
+    in f32 lastDistance,
+    in f32 maxDistance,
+    in VectorHalf absorption,
+    in f16 instanceTransmission,
+    mut VectorHalf opticalDepth,
+    mut f16 interfaceProduct
+){
+    f32 chord = initialChord;
+    if(closed){
+        if(inside)
+            chord = chord + Max(maxDistance - intervalStart, 0.0f);
+    }
+    else if((crossingCount & 1u) != 0u){
+        if(crossingCount > 1u)
+            chord = Max(lastDistance - firstDistance, 0.0f);
+        else
+            chord = 0.0f;
+    }
+
+    const VectorSingle deltaDepth = VectorSingle(
+        cast<f32>(absorption.x),
+        cast<f32>(absorption.y),
+        cast<f32>(absorption.z),
+        0.0f
+    ) * chord;
+    opticalDepth = opticalDepth + VectorHalf(cast<f16>(deltaDepth.x), cast<f16>(deltaDepth.y), cast<f16>(deltaDepth.z), 0.0h);
+    interfaceProduct = interfaceProduct * Lerp(1.0h, instanceTransmission, cast<f16>(SmoothStep(0.0f, s_ShadowInterfaceFadeDistance, chord)));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

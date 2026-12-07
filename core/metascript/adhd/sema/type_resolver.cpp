@@ -14,16 +14,13 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-TypeRef* TypeResolver::extractUnderlyingFuncType(TypeRef* type)const noexcept{
+const TypeRef* TypeResolver::extractUnderlyingFuncType(const TypeRef* type)const noexcept{
     for(u32 depth = 0u; type && depth < 16u; ++depth){
+        type = m_symbols.unwrapTypeAlias(type);
+        if(!type)
+            return nullptr;
         if(type->isFuncType)
             return type;
-        if(const TypeAliasDecl* aliasDecl = m_symbols.findTypeAlias(type->name)){
-            if(aliasDecl->aliasedType){
-                type = aliasDecl->aliasedType;
-                continue;
-            }
-        }
         if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(type->name); genericInfo && genericInfo->paramKind != GenericParamKind::TwoType && genericInfo->paramKind != GenericParamKind::SingleConst && !type->templateArgs.empty() && type->templateArgs[0].type){
             type = type->templateArgs[0].type;
             continue;

@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/bvh/gpu/constants.adhd>
-#include <impl/ecs_render/bvh/gpu/binding_slots.adhd>
-#include <impl/ecs_render/raytrace/gpu/constants.adhd>
+#include <impl/ecs_render/bvh/constants.adhd>
+#include <impl/ecs_render/bvh/binding_slots.adhd>
+#include <impl/ecs_render/raytrace/constants.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/raytrace/scene_bvh_build.adhd>
@@ -33,7 +33,7 @@
 
 static_assert(size_of<NwbRtInstanceMaterial>() == size_of<NwbRtInstanceMaterial>(), "NwbRtInstanceMaterial must match the shader NwbRtInstanceMaterial std430 layout (9 x uint)");
 static_assert(offset_of<NwbRtInstanceMaterial>(shadingModelId) == size_of<u32>() * 2u);
-static_assert(size_of<RayTraceMaterialContextSlots>() == size_of<u32>() * 8u, "Ray-trace material-context slots must stay two uint4 lanes");
+static_assert(size_of<NwbRayTraceMaterialContextSlots>() == size_of<u32>() * 8u, "Ray-trace material-context slots must stay two uint4 lanes");
 static_assert(GpuUploadBlobId().generation == 0u && GpuUploadBlobId().index == s_PreparedGraphInvalidIndex);
 static_assert(size_of<NwbBvhNode>() == 32u, "NwbBvhNode must match the shader NwbBvhNode std430 layout");
 static_assert(size_of<NwbSwBvhInstance>() == size_of<f32x4>() * 3u + size_of<u32>() * 4u, "NwbSwBvhInstance must stay a tight 64-byte record");

@@ -115,8 +115,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         endif()
         set(_nwb_fixture_asset_stamp "${RUNTIME_ROOT}/res/.nwb_${FIXTURE_NAME}_assets_$<CONFIG>.stamp")
         add_custom_command(OUTPUT "${_nwb_fixture_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${RUNTIME_ROOT}/res"
-            COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build --tool-directory "$<TARGET_FILE_DIR:nwb_asset_builder>" --repo-root "${PROJECT_SOURCE_DIR}" ${_nwb_fixture_asset_root_args}
-                --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --shader-list "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" --output "${RUNTIME_ROOT}/res" --configuration "$<CONFIG>"
+            COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build --tool-directory "$<COMMAND_CONFIG:$<TARGET_FILE_DIR:nwb_asset_builder>>" --repo-root "${PROJECT_SOURCE_DIR}" ${_nwb_fixture_asset_root_args}
+                --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --shader-list "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" --output "${RUNTIME_ROOT}/res" --configuration "$<OUTPUT_CONFIG:$<CONFIG>>"
                 --depfile "${_nwb_fixture_asset_stamp}.d" --depfile-target "${_nwb_fixture_asset_stamp}"
             COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_fixture_asset_stamp}"
             DEPFILE "${_nwb_fixture_asset_stamp}.d"
@@ -218,6 +218,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_avboit_depth_warp_probe_smoke)
         nwb_target_adhd_sources(nwb_avboit_depth_warp_probe_smoke
+            SMOKE_SHADERS
             NAMESPACE "NWB::Tests::Smoke"
             SOURCES
                 "${CMAKE_CURRENT_LIST_DIR}/avboit_integration_and_refraction_tile_probes.adhd"
@@ -300,6 +301,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
         nwb_declare_executable(nwb_csg_visible_smoke)
         nwb_target_adhd_sources(nwb_csg_visible_smoke
+            SMOKE_SHADERS
             NAMESPACE "NWB::Tests::Smoke"
             SOURCES
                 "${CMAKE_CURRENT_LIST_DIR}/csg_visible_scene.adhd"
@@ -401,8 +403,8 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         set(_nwb_skinning_culling_asset_stamp "${_nwb_skinning_culling_runtime_root}/res/.nwb_skinning_culling_benchmark_assets_$<CONFIG>.stamp")
         add_custom_command(OUTPUT "${_nwb_skinning_culling_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${_nwb_skinning_culling_runtime_root}/res" COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/prepare_caustic_fixture_assets.py"
                 --source-root "${CMAKE_CURRENT_LIST_DIR}/assets" --output-root "${_nwb_skinning_culling_asset_root}" COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build
-                --tool-directory "$<TARGET_FILE_DIR:nwb_asset_builder>" --repo-root "${PROJECT_SOURCE_DIR}" --asset-root "impl/assets" --asset-root "tests/smoke/assets" --asset-root "${_nwb_skinning_culling_asset_root}"
-                --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --shader-list "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" --output "${_nwb_skinning_culling_runtime_root}/res" --configuration "$<CONFIG>"
+                --tool-directory "$<COMMAND_CONFIG:$<TARGET_FILE_DIR:nwb_asset_builder>>" --repo-root "${PROJECT_SOURCE_DIR}" --asset-root "impl/assets" --asset-root "tests/smoke/assets" --asset-root "${_nwb_skinning_culling_asset_root}"
+                --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --shader-list "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" --output "${_nwb_skinning_culling_runtime_root}/res" --configuration "$<OUTPUT_CONFIG:$<CONFIG>>"
                 --depfile "${_nwb_skinning_culling_asset_stamp}.d" --depfile-target "${_nwb_skinning_culling_asset_stamp}"
                 COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_skinning_culling_asset_stamp}"
                 DEPFILE "${_nwb_skinning_culling_asset_stamp}.d"

@@ -14,8 +14,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-type CausticsResolveStageUses = Span<GpuTaskResourceUse>;
-
 class CausticsResolveStageNaming{
     public Name identity;
     public StringView label;
@@ -33,9 +31,6 @@ class CausticsResolveStageNaming{
 }
 
 class CausticsResolveChainInputs{
-    public CausticsResolveStageUses prepare;
-    public Array<CausticsResolveStageUses, s_ShaderCausticResolvePassCount> wavelets;
-    public CausticsResolveStageUses upsample;
     public mut DeferredFrameTargets targets;
     public GpuTaskId geometryTask;
     public GpuTaskSchedulingHint baseScheduling;

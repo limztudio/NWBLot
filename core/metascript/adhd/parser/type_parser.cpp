@@ -3,8 +3,10 @@
 
 
 #include "type_parser.h"
+#include "expr_parser.h"
 
 #include <core/metascript/adhd/ast/keyword_semantics.h>
+#include <core/metascript/adhd/ast/operator_semantics.h>
 #include <core/metascript/attribute_parser.h>
 #include <core/metascript/literal_decoder.h>
 
@@ -24,40 +26,26 @@ namespace __hidden_adhd_type_parser{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 ConsumeBitwiseOrConstantTail(const MChar* const startPtr, const MChar* endPtr, ParserCursor& cursor, MStringView& outConstantText){
-    while(cursor.match(TokenType::Pipe)){
-        if(!cursor.check(TokenType::Identifier) && !cursor.check(TokenType::IntegerLiteral)){
-            cursor.errorExpected("expected identifier or integer literal after '|' in template constant argument");
-            return false;
-        }
-        endPtr = cursor.current().text.data() + cursor.current().text.size();
-        const b8 isIdent = cursor.check(TokenType::Identifier);
-        cursor.advance();
-        if(isIdent){
-            while(cursor.match(TokenType::ColonColon)){
-                if(!cursor.check(TokenType::Identifier)){
-                    cursor.errorExpected("expected identifier after '::' in template argument");
-                    return false;
-                }
-                endPtr = cursor.current().text.data() + cursor.current().text.size();
-                cursor.advance();
-            }
-        }
+[[nodiscard]] b8 IsTemplateConstantExprStartToken(const Token& tok)noexcept{
+    if(tok.type == TokenType::IntegerLiteral
+        || tok.type == TokenType::LeftParen
+        || tok.type == TokenType::Minus
+        || tok.type == TokenType::Plus
+        || tok.type == TokenType::Tilde
+        || tok.type == TokenType::Bang)
+        return true;
+    if(tok.type != TokenType::Identifier)
+        return false;
+    if(KeywordSemantics::IsBoolLiteralText(tok.text))
+        return true;
+    ExprKind::Enum castKind = ExprKind::Cast;
+    if(TryParseCastKeyword(tok.text, castKind))
+        return true;
+    for(const LayoutQuery& query : s_LayoutQueries){
+        if(tok.text == query.keyword)
+            return true;
     }
-    outConstantText = MStringView(startPtr, static_cast<usize>(endPtr - startPtr));
-    return true;
-}
-
-[[nodiscard]] b8 ConsumeScopedConstantTail(const MChar* const startPtr, const MChar* endPtr, ParserCursor& cursor, MStringView& outConstantText){
-    while(cursor.match(TokenType::ColonColon)){
-        if(!cursor.check(TokenType::Identifier)){
-            cursor.errorExpected("expected identifier after '::' in template argument");
-            return false;
-        }
-        endPtr = cursor.current().text.data() + cursor.current().text.size();
-        cursor.advance();
-    }
-    return ConsumeBitwiseOrConstantTail(startPtr, endPtr, cursor, outConstantText);
+    return false;
 }
 
 
@@ -149,7 +137,7 @@ b8 TryParseShaderIoAttribute(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto){
+TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto, const b8 allowTemplateConstOp){
     ParamPassingMode::Enum refMode = ParamPassingMode::None;
     const SourceSpan startSpan{m_cursor.current().line, m_cursor.current().column, m_cursor.current().fileIndex};
 
@@ -208,7 +196,7 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto){
                 m_cursor.error("invalid Func capture byte capacity literal");
                 return nullptr;
             }
-            type->inferredCaptureBytes = static_cast<u32>(capVal);
+            type->funcCaptureBytes = static_cast<u32>(capVal);
             m_cursor.advance();
             if(!m_cursor.expect(TokenType::Comma, "expected ',' after Func capture byte capacity"))
                 return nullptr;
@@ -255,13 +243,33 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto){
     }
 
     if(m_pendingRightAngles == 0u){
-        if(m_cursor.check(TokenType::Star)){
-            m_cursor.error("raw pointer types ('*') are prohibited in adhd");
-            return nullptr;
+        const b8 canBeTemplateConstInfix = allowTemplateConstOp
+            && type->refMode == ParamPassingMode::None
+            && !type->isFuncType
+            && type->templateArgs.empty()
+            && (m_cursor.check(TokenType::Star) || m_cursor.check(TokenType::Ampersand));
+        b8 suppressPointerOrRefError = false;
+        if(canBeTemplateConstInfix){
+            const TokenType::Enum afterOp = m_cursor.peekNextToken().type;
+            if(afterOp != TokenType::Comma
+                && afterOp != TokenType::Greater
+                && afterOp != TokenType::GreaterGreater
+                && afterOp != TokenType::EndOfFile
+                && afterOp != TokenType::Star
+                && afterOp != TokenType::Ampersand
+            ){
+                suppressPointerOrRefError = true;
+            }
         }
-        if(m_cursor.check(TokenType::Ampersand)){
-            m_cursor.error("C++ reference syntax ('&') is prohibited in adhd; use 'in' or 'mut'");
-            return nullptr;
+        if(!suppressPointerOrRefError){
+            if(m_cursor.check(TokenType::Star)){
+                m_cursor.error("raw pointer types ('*') are prohibited in adhd");
+                return nullptr;
+            }
+            if(m_cursor.check(TokenType::Ampersand)){
+                m_cursor.error("C++ reference syntax ('&') is prohibited in adhd; use 'in' or 'mut'");
+                return nullptr;
+            }
         }
         if(m_cursor.check(TokenType::LeftBracket)){
             m_cursor.error(s_ProhibitedCStyleArrayError);
@@ -342,58 +350,27 @@ b8 TypeParser::parseTypeArgList(MVector<TypeArg>& outArgs){
     if(!m_cursor.expect(TokenType::Less, "expected '<' before template arguments"))
         return false;
 
+    ExprParser exprParser(m_cursor, *this);
     for(;;){
         TypeArg arg;
-        if(m_cursor.check(TokenType::IntegerLiteral)){
-            const MChar* const startPtr = m_cursor.current().text.data();
-            const MChar* const endPtr = startPtr + m_cursor.current().text.size();
-            arg.constantText = m_cursor.current().text;
-            m_cursor.advance();
-            if(m_cursor.check(TokenType::Pipe) && !__hidden_adhd_type_parser::ConsumeBitwiseOrConstantTail(startPtr, endPtr, m_cursor, arg.constantText))
+        if(__hidden_adhd_type_parser::IsTemplateConstantExprStartToken(m_cursor.current())){
+            arg.constantExpr = exprParser.parseTemplateConstantArg();
+            if(!arg.constantExpr)
                 return false;
-        }
-        else if(m_cursor.check(TokenType::Minus) || m_cursor.check(TokenType::Plus)){
-            const MChar* const signStartPtr = m_cursor.current().text.data();
-            m_cursor.advance();
-            if(!m_cursor.check(TokenType::IntegerLiteral) && !m_cursor.check(TokenType::Identifier)){
-                m_cursor.errorExpected("expected integer literal or constant identifier after unary sign in template argument");
-                return false;
-            }
-            const Token& valTok = m_cursor.current();
-            const MChar* const endPtr = valTok.text.data() + valTok.text.size();
-            m_cursor.advance();
-            if(!__hidden_adhd_type_parser::ConsumeScopedConstantTail(signStartPtr, endPtr, m_cursor, arg.constantText))
-                return false;
-        }
-        else if(m_cursor.check(TokenType::LeftParen)){
-            const MChar* const parenStartPtr = m_cursor.current().text.data();
-            u32 parenDepth = 1u;
-            m_cursor.advance();
-            const MChar* parenEndPtr = parenStartPtr + 1u;
-            while(parenDepth > 0u && !m_cursor.check(TokenType::EndOfFile)){
-                if(m_cursor.check(TokenType::LeftParen))
-                    ++parenDepth;
-                else if(m_cursor.check(TokenType::RightParen))
-                    --parenDepth;
-                parenEndPtr = m_cursor.current().text.data() + m_cursor.current().text.size();
-                m_cursor.advance();
-            }
-            if(parenDepth != 0u){
-                m_cursor.errorExpected("unterminated '(' in template argument expression");
-                return false;
-            }
-            arg.constantText = MStringView(parenStartPtr, static_cast<usize>(parenEndPtr - parenStartPtr));
         }
         else{
-            arg.type = parseType(true, false);
+            arg.type = parseType(true, false, true);
             if(!arg.type)
                 return false;
-            if(m_pendingRightAngles == 0u && arg.type->refMode == ParamPassingMode::None && !arg.type->isFuncType && arg.type->templateArgs.empty() && (m_cursor.check(TokenType::ColonColon) || m_cursor.check(TokenType::Pipe))){
-                const MChar* const startPtr = arg.type->name.data();
-                const MChar* const endPtr = startPtr + arg.type->name.size();
-                if(!__hidden_adhd_type_parser::ConsumeScopedConstantTail(startPtr, endPtr, m_cursor, arg.constantText))
-                    return false;
-                arg.type = nullptr;
+            if(m_pendingRightAngles == 0u && arg.type->refMode == ParamPassingMode::None && !arg.type->isFuncType && arg.type->templateArgs.empty()){
+                const TokenType::Enum curType = m_cursor.current().type;
+                if(curType == TokenType::ColonColon || curType == TokenType::Dot || (curType != TokenType::Greater && curType != TokenType::GreaterGreater && OperatorSemantics::BinaryOperatorPrecedence(curType) > 0u)){
+                    Expr* head = MakeIdentifierExpr(m_cursor.arena(), arg.type->name, arg.type->span);
+                    arg.constantExpr = exprParser.parseTemplateConstantArgTail(head);
+                    if(!arg.constantExpr)
+                        return false;
+                    arg.type = nullptr;
+                }
             }
         }
 

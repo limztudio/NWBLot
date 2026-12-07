@@ -23,7 +23,7 @@ struct ScopedVarInfo{
     MStringView inferredTypeName;
     MStringView borrowedLocalOwnerName;
     MStringView referenceOwnerName;
-    TypeRef* type = nullptr;
+    const TypeRef* type = nullptr;
     const Expr* lambdaExpr = nullptr;
     const MethodDecl* callableFunction = nullptr;
     ParamPassingMode::Enum mode = ParamPassingMode::None;
@@ -58,6 +58,7 @@ class TypeChecker final{
 
 private:
     [[nodiscard]] static const ScopedVarInfo* FindScopedVar(Span<const ScopedVarInfo> scope, MStringView name, usize* outIndex = nullptr)noexcept;
+    [[nodiscard]] static ScopedVarInfo* FindMutableScopedVar(Span<ScopedVarInfo> scope, MStringView name, usize* outIndex = nullptr)noexcept;
     [[nodiscard]] static const TemplateParamDecl* FindTemplateParam(const ClassDecl* ownerClass, const MethodDecl* method, MStringView name)noexcept;
     [[nodiscard]] static b8 StatementsContainReturn(Span<const Stmt* const> stmts)noexcept;
     [[nodiscard]] static const Expr* UnwrapMemberOrIndexRoot(const Expr* expr)noexcept;
@@ -78,7 +79,16 @@ public:
 
 
 public:
-    void setCookTimeDeferMode(const CookTimeDeferMode mode)noexcept{ m_cookTimeDeferMode = mode; }
+    void setCookTimeDeferOptions(
+        const CookTimeDeferMode requestedMode,
+        const b8 deferGpuCodeOnMissingGeneratedInclude,
+        const b8 isStandaloneShaderSource
+    )noexcept{
+        m_requestedCookTimeDeferMode = requestedMode;
+        m_deferGpuCodeOnMissingGeneratedInclude = deferGpuCodeOnMissingGeneratedInclude;
+        m_isStandaloneShaderSource = isStandaloneShaderSource;
+        m_cookTimeDeferMode = requestedMode;
+    }
     [[nodiscard]] b8 checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>& errors);
     void buildCallArgHints(const ClassDecl* ownerClass, const MethodDecl* method, Span<const Expr* const> args, Span<const ScopedVarInfo> scope, MVector<MStringView>& outArgTypes, MVector<u8>& outArgIsMut)const;
 
@@ -134,11 +144,11 @@ private:
     [[nodiscard]] b8 checkTemplateParamBounds(Span<const TemplateParamDecl> params, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, MVector<ParseError>& errors);
     [[nodiscard]] b8 interfaceInheritsFrom(const TypeRef& ifaceRef, const TypeRef& requiredIface, u32 depth = 0u)const noexcept;
     [[nodiscard]] b8 classImplementsInterface(const ClassDecl& cls, const TypeRef* implClassRef, const TypeRef& requiredIface)const noexcept;
-    [[nodiscard]] b8 checkTemplateArgBounds(Span<const TemplateParamDecl> params, Span<const TypeArg> args, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, SourceSpan span, MVector<ParseError>& errors);
-    [[nodiscard]] b8 checkTemplateArgTypes(Span<const TypeArg> templateArgs, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, SourceSpan fallbackSpan, MVector<ParseError>& errors, b8 allowFirstVoidArg = false, b8 allowInterfaceArgs = false);
-    [[nodiscard]] b8 checkTypeRef(const TypeRef& typeRef, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, b8 allowVoid, MVector<ParseError>& errors);
-    [[nodiscard]] b8 checkTypeRef(const TypeRef& typeRef, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, MVector<ParseError>& errors){ return checkTypeRef(typeRef, enclosingClass, enclosingMethod, false, errors); }
-    [[nodiscard]] b8 checkReturnTypeRef(const TypeRef& returnType, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, SourceSpan errorSpan, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkTemplateArgBounds(Span<const TemplateParamDecl> params, Span<TypeArg> args, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, SourceSpan span, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkTemplateArgTypes(Span<TypeArg> templateArgs, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, SourceSpan fallbackSpan, MVector<ParseError>& errors, b8 allowFirstVoidArg = false, b8 allowInterfaceArgs = false);
+    [[nodiscard]] b8 checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, b8 allowVoid, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, MVector<ParseError>& errors){ return checkTypeRef(typeRef, enclosingClass, enclosingMethod, false, errors); }
+    [[nodiscard]] b8 checkReturnTypeRef(TypeRef& returnType, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, SourceSpan errorSpan, MVector<ParseError>& errors);
     void markStringToPathAdaptation(const ClassDecl* ownerClass, const MethodDecl* method, Span<const ScopedVarInfo> scope, Expr& expr)const noexcept;
     [[nodiscard]] b8 verifyConcreteClassImplementsInterface(
         const ClassDecl* ownerClass,
@@ -161,12 +171,13 @@ private:
     [[nodiscard]] b8 checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MVector<Stmt*>& statements, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& stmt, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors);
 
-    [[nodiscard]] b8 checkExpr(ClassDecl* ownerClass, Span<const ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkExpr(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& recv, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] b8 isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
 
-    [[nodiscard]] b8 checkCallExpr(ClassDecl* ownerClass, Span<const ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
-    [[nodiscard]] b8 checkGpuHostIntrinsicCall(ClassDecl* ownerClass, Span<const ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::GpuKernelCallKind::Enum callKind, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkCallExpr(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkGpuHostIntrinsicCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::GpuKernelCallKind::Enum callKind, b8 isGraph, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkGpuLoadMaterialCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 validateThreadgroupDimensions(const Array<MStringView, 3u>& dims, SourceSpan span, MVector<ParseError>& errors)const;
 
     [[nodiscard]] MStringView inferExprTypeNameFastPrefix(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
@@ -198,6 +209,9 @@ private:
     b8 m_inClassArenaContext = false;
     b8 m_activeParallelBlockUsesScratch = false;
     b8 m_recordGlobalHeaders = false;
+    CookTimeDeferMode m_requestedCookTimeDeferMode = CookTimeDeferMode::None;
+    b8 m_deferGpuCodeOnMissingGeneratedInclude = false;
+    b8 m_isStandaloneShaderSource = false;
     CookTimeDeferMode m_cookTimeDeferMode = CookTimeDeferMode::None;
 };
 

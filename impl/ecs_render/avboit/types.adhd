@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/gpu/constants.adhd>
-#include <impl/ecs_render/avboit/gpu/push_constants.adhd>
+#include <impl/ecs_render/avboit/constants.adhd>
+#include <impl/ecs_render/avboit/push_constants.adhd>
 #include <impl/ecs_render/avboit/phase_identities.adhd>
 
 

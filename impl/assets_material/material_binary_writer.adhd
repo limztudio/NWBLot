@@ -63,29 +63,29 @@ class MaterialBinaryWriter{
         in u32 stageShaderCount,
         mut Vector<u8> outBinary
     )const{
-        usize reserveBytes = 4u;
+        usize reserveBytes = size_of<u32>();
         b8 canReserve = AddBinaryStringReserveBytes(reserveBytes, shaderVariant);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 64u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 8u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<NameHash>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u64>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
         canReserve = canReserve && AddBinaryRepeatedReserveBytes(reserveBytes, typedLayoutBlocks.size(), s_MaterialTypedLayoutBlockBytes);
         canReserve = canReserve && AddBinaryRepeatedReserveBytes(reserveBytes, typedLayoutFields.size(), s_MaterialTypedLayoutFieldBytes);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
         canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, typedBlockBytes.size());
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
         canReserve = canReserve && AddBinaryRepeatedReserveBytes(reserveBytes, resourceReferences.size(), s_MaterialResourceReferenceBytes);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
         canReserve = canReserve && AddBinaryRepeatedReserveBytes(reserveBytes, cast<usize>(stageShaderCount), s_MaterialShaderEntryBytes);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 64u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 64u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 4u);
-        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, 64u);
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<NameHash>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<NameHash>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<u32>());
+        canReserve = canReserve && AddBinaryReserveBytes(reserveBytes, size_of<NameHash>());
 
         outBinary.clear();
         if(canReserve)

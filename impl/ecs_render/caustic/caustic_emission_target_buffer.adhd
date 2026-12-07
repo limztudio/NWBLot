@@ -4,7 +4,7 @@
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/caustic/graph_types.adhd>
-#include <impl/ecs_render/caustic/gpu/photon_push_constants.adhd>
+#include <impl/ecs_render/caustic/photon_push_constants.adhd>
 #include <impl/ecs_render/caustic/settings.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 

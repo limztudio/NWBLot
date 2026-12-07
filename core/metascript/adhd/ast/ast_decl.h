@@ -138,6 +138,7 @@ struct FieldDecl{
     u8 shaderInterpolationMask = 0u;
     b8 hasVkLocation = false;
     b8 isRowMajor = false;
+    b8 isGloballyCoherent = false;
     b8 hasCtorInit = false;
     b8 usesClassArena = false;
     b8 arenaFirstDefaultInit = false;
@@ -188,6 +189,45 @@ namespace KernelSemanticBit{
     inline constexpr u8 GroupIndex       = 1u << 3u;
 };
 
+namespace NoexceptClauseKind{
+    enum Enum : u8{
+        NothrowDestructible = 0u,
+        NothrowDefaultConstructible = 1u,
+        ExprNoexcept = 2u,
+    };
+};
+
+struct NoexceptLocalBinding{
+    MStringView name;
+    const TypeRef* type = nullptr;
+    b8 isConst = false;
+};
+
+struct NoexceptSubexprBinding{
+    const Expr* expr = nullptr;
+    const TypeRef* type = nullptr;
+    b8 preserveRefMode = false;
+    b8 isMutableLvalue = false;
+    b8 isConstRef = false;
+};
+
+struct NoexceptClause{
+    NoexceptClauseKind::Enum kind = NoexceptClauseKind::NothrowDestructible;
+    const TypeRef* targetType = nullptr;
+    const Expr* expr = nullptr;
+    const TypeRef* conversionTarget = nullptr;
+    b8 staticCastBool = false;
+    MVector<NoexceptLocalBinding> localBindings;
+    MVector<NoexceptSubexprBinding> subexprBindings;
+
+
+public:
+    explicit NoexceptClause(MetaArena& arena)noexcept
+        : localBindings(arena)
+        , subexprBindings(arena)
+    {}
+};
+
 struct MethodDecl{
     const ClassDecl* declaringClass = nullptr;
     AccessSpecifier::Enum access = AccessSpecifier::None;
@@ -223,7 +263,10 @@ struct MethodDecl{
         {}
     };
     MVector<DeducedCppBaseInit> deducedCppBaseInits;
-    MVector<MString> synthesizedNoexceptClauses;
+    MVector<NoexceptClause> synthesizedNoexceptClauses;
+    MVector<const ClassDecl*> noexceptClassDeps;
+    MVector<const Stmt*> noexceptConstDeps;
+    MVector<const MethodDecl*> noexceptFreeFnDeps;
     b8 isReflect = false;
     b8 usesScratchArena = false;
     b8 usesTaskScope = false;
@@ -250,11 +293,13 @@ struct MethodDecl{
     b8 hasNumThreads = false;
     b8 hasShaderOpt = false;
     b8 isGpuKernel = false;
+    b8 isMaterialLoader = false;
     b8 isSynthesizedGpuHelper = false;
     b8 isCapturedByGpuFor = false;
     u8 gpuKernelDim = 1u;
     b8 isGpuReachable = false;
     b8 isGpuOnly = false;
+    b8 isCookDeferred = false;
     b8 isEarlyDepthStencil = false;
     b8 hasDefaultArgs = false;
     b8 isStatic = false;
@@ -279,6 +324,9 @@ public:
         , body(arena)
         , deducedCppBaseInits(arena)
         , synthesizedNoexceptClauses(arena)
+        , noexceptClassDeps(arena)
+        , noexceptConstDeps(arena)
+        , noexceptFreeFnDeps(arena)
         , shaderDefines(arena)
     {}
 
@@ -389,9 +437,15 @@ struct ClassDecl{
     b8 isPolymorphicBase = false;
     b8 isEmptyBase = false;
     b8 isGpuPipeline = false;
+    b8 isMaterialConstant = false;
+    b8 isMaterialMutable = false;
+    b8 isMaterialInterface = false;
+    b8 isMaterialContext = false;
+    b8 isMaterialInstance = false;
     b8 isGpuStageIo = false;
     b8 isGpuReachable = false;
     b8 isGpuOnly = false;
+    b8 isCookDeferred = false;
     struct ExternBaseCtorParam{
         MStringView canonicalType;
         b8 isConst = false;
@@ -440,6 +494,14 @@ public:
 
     [[nodiscard]] constexpr b8 usesArenaCtor()const noexcept{
         return (isArenaOwner && arenaCtorMode != ArenaCtorMode::Omit) || arenaCtorMode == ArenaCtorMode::First;
+    }
+
+    [[nodiscard]] constexpr b8 isMaterialBlock()const noexcept{
+        return isMaterialConstant || isMaterialMutable;
+    }
+
+    [[nodiscard]] constexpr b8 isMaterialStruct()const noexcept{
+        return isMaterialConstant || isMaterialMutable || isMaterialInterface;
     }
 };
 
@@ -567,7 +629,6 @@ struct TranslationUnit{
     };
 
     AstNodePool astNodePool;
-    List<MString, MetaArena> substitutedConstantTexts;
     MStringView shaderVirtualFilePath;
     MStringView sourceVirtualFilePath;
     MStringView namespaceWrapper;
@@ -584,6 +645,7 @@ struct TranslationUnit{
     MVector<ResolvedAdhdInclude> resolvedAdhdIncludes;
     MVector<MString> cppIncludedAdhdFiles;
     MVector<MString> resolvedIncludedFiles;
+    MVector<MString> skippedGeneratedIncludeFiles;
     MVector<Stmt*> globalConstants;
     MVector<TypeAliasDecl*> typeAliases;
     MVector<EnumDecl*> enums;
@@ -596,13 +658,14 @@ struct TranslationUnit{
     MVector<ImportedCppHeader> importedCppHeaders;
     MVector<ImportedSlangHeader> importedSlangHeaders;
     b8 hasGpuCode = false;
+    b8 skippedGeneratedInclude = false;
+    b8 mainFileSkippedGeneratedInclude = false;
     CookTimeDeferMode cookTimeDeferMode = CookTimeDeferMode::None;
 
 
 public:
     explicit TranslationUnit(MetaArena& arena)noexcept
         : astNodePool(arena)
-        , substitutedConstantTexts(arena)
         , sourceFiles(arena)
         , staticAssertions(arena)
         , assetRegistrations(arena)
@@ -615,6 +678,7 @@ public:
         , resolvedAdhdIncludes(arena)
         , cppIncludedAdhdFiles(arena)
         , resolvedIncludedFiles(arena)
+        , skippedGeneratedIncludeFiles(arena)
         , globalConstants(arena)
         , typeAliases(arena)
         , enums(arena)

@@ -54,7 +54,7 @@ b8 ConstructorArgumentChecker::markRetainedParameters(const ClassDecl& owner, Me
     return ok;
 }
 
-b8 ConstructorArgumentChecker::check(ClassDecl* ownerClass, const TypeRef* targetType, const Span<const ScopedVarInfo> scope, const SourceSpan errorSpan, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors){
+b8 ConstructorArgumentChecker::check(ClassDecl* ownerClass, const TypeRef* targetType, const Span<ScopedVarInfo> scope, const SourceSpan errorSpan, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors){
     b8 ok = true;
     const TypeRef* resolvedTargetType = targetType ? m_checker.m_symbols.unwrapTypeAlias(targetType) : nullptr;
     const MStringView baseTargetName = resolvedTargetType

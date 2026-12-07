@@ -113,7 +113,7 @@ MeshletVertexCounts CountMeshletMissingVerticesStamped(
 }
 
 Expected<MeshletVertexCounts> TryMeshletCanFitTriangleStamped(
-    in MeshletDesc meshlet,
+    in UnpackedMeshletDesc meshlet,
     in usize localVertexCount,
     in Span<u32> vertexMeshletStamps,
     in u32 currentMeshletStamp,

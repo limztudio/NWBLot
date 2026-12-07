@@ -221,7 +221,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
             continue;
 
         const auto meshResult = ResolveRenderableMeshResources(meshSystem.value(), this.m_meshSystem, entity);
-        if(!meshResult.has_value() && meshResult.error() == RenderableMeshResolution::Absent)
+        if(!meshResult.has_value() && (meshResult.error() == RenderableMeshResolution::Absent || meshResult.error() == RenderableMeshResolution::Empty))
             continue;
         if(!meshResult.has_value() || !meshResult.value().meshResources.blas.valid() || !meshResult.value().meshResources.triangleIndexBuffer.valid() || !meshResult.value().meshResources.attributeBuffer.valid()
             || !meshResult.value().meshResources.positionBuffer.valid()){
@@ -438,8 +438,8 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
             const usize instanceCapacity = NextGrowingCapacity(this.m_rayTracingState.sceneBvh.m_tlasInstanceCapacity, instances.size(), s_TlasInitialInstanceCapacity);
             BufferDesc instanceBufferDesc;
             instanceBufferDesc
-                .setByteSize(cast<u64>(instanceCapacity * size_of<TlasInstanceGpuData>()))
-                .setStructStride(size_of<TlasInstanceGpuData>())
+                .setByteSize(cast<u64>(instanceCapacity * size_of<RayTracingPackedInstance>()))
+                .setStructStride(size_of<RayTracingPackedInstance>())
                 .setCanHaveUAVs(true)
                 .setIsAccelStructBuildInput(true)
                 .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute)
@@ -594,7 +594,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
             continue;
 
         const auto meshResult = ResolveRenderableMeshResources(meshSystem.value(), this.m_meshSystem, entity);
-        if(!meshResult.has_value() && meshResult.error() == RenderableMeshResolution::Absent)
+        if(!meshResult.has_value() && (meshResult.error() == RenderableMeshResolution::Absent || meshResult.error() == RenderableMeshResolution::Empty))
             continue;
         const b8 meshReady = meshResult.has_value();
         const b8 topologyReady = meshReady && readinessPolicy.isTopologyReady(meshReady, meshResult.value().meshResources.swBvhTopologyBuilt, meshResult.value().meshResources.runtimeMesh, meshResult.value().meshResources.swBvhBuildPending);

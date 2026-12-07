@@ -3,7 +3,7 @@
 
 
 #include <impl/ecs_render/kernel/renderer_format_private.adhd>
-#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

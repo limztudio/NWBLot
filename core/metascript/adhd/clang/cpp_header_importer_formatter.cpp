@@ -70,8 +70,8 @@ void AppendTypeRefExternText(MString& out, const TypeRef& type, const b8 include
             const TypeArg& targ = type.templateArgs[i];
             if(targ.type)
                 AppendTypeRefExternText(out, *targ.type, true);
-            else
-                out.append(targ.constantText.data(), targ.constantText.size());
+            else if(targ.constantExpr)
+                FormatConstantExprAdhd(out, *targ.constantExpr);
         }
         out.push_back('>');
     }

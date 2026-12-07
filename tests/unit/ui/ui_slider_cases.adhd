@@ -149,7 +149,7 @@ PointerGesture MakeUiSliderBehaviorGesture(in UiSliderBehaviorTests self, in b8 
     item.position = item.origin;
     item.control = self.m_state.controlToken();
     item.updateSequence = 12u;
-    item.value = bit_cast<u64>(self.m_state.value());
+    item.baseline = self.m_state.value();
     return item;
 }
 
@@ -486,7 +486,7 @@ void VerifyUiSliderBehaviorTests_InvalidThumbPayloadGeometryOrTokenIsRejectedAto
         PointerGesture drag = self.gesture();
         switch(field){
         case 0u:
-            drag.value = s_UiSliderQuietNaNF64Bits;
+            drag.baseline = bit_cast<f64>(s_UiSliderQuietNaNF64Bits);
             break;
         case 1u:
             ++drag.control.instanceGeneration;

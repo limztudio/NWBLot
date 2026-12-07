@@ -75,15 +75,15 @@ void NwbPhysicsEmitBroadphasePair(
     u32 base2 = 0u;
     u32 base3 = 0u;
     if(WaveIsFirstLane()){
-        RWStructuredBuffer<u32, Std430DataLayout> counters = g_NwbPhysicsUintBuffers[counterSlot];
+        RWStructuredBuffer<GpuPhysicsBroadphaseCounters, Std430DataLayout> counters = g_NwbPhysicsBroadphaseCountersBuffers[counterSlot];
         if(cnt0 > 0u)
-            InterlockedAdd(counters[0u], cnt0, base0);
+            InterlockedAdd(counters[0u].primitivePairCount, cnt0, base0);
         if(cnt1 > 0u)
-            InterlockedAdd(counters[1u], cnt1, base1);
+            InterlockedAdd(counters[0u].complexPairCount, cnt1, base1);
         if(cnt2 > 0u)
-            InterlockedAdd(counters[5u], cnt2, base2);
+            InterlockedAdd(counters[0u].meshPairCount, cnt2, base2);
         if(cnt3 > 0u)
-            InterlockedAdd(counters[6u], cnt3, base3);
+            InterlockedAdd(counters[0u].terrainPairCount, cnt3, base3);
     }
     base0 = WaveReadLaneFirst(base0);
     base1 = WaveReadLaneFirst(base1);

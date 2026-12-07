@@ -1,0 +1,58 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_CAUSTIC_PHOTON_TRANSPORT
+#define NWB_CAUSTIC_PHOTON_TRANSPORT 1
+#elif NWB_CAUSTIC_PHOTON_TRANSPORT != 1
+#error "NWB_CAUSTIC_PHOTON_TRANSPORT is fixed by this photon shader source"
+#endif
+
+#define NWB_RT_CSG_ENABLED 0
+#include "caustic_photon_hw_trace.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/caustic/caustic_photon_hw_deferred_cs")]
+class CausticPhotonHwDeferredPipeline{
+    [numthreads(s_ShaderCausticHwGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuTexture2D<f32x4> depthTex,
+        in GpuTexture2D<f32x4> worldPositionTex,
+        in GpuBuffer<CausticEmissionTarget> emissionTargets,
+        in GpuConstant<NwbMeshViewBuffer> view,
+        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        in GpuBuffer<NwbSceneLight> lightList,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuBuffer<u32> deferredArgsRead,
+        in GpuBuffer<u32> deferredQueueRead,
+        mut GpuRWTexture2DArray<u32> accumulator,
+        in NwbCausticPhotonParams params
+    ){
+        const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
+        const u32 deferredCount = Min(deferredArgsRead[3u], params.deferredCapacity);
+        if(dispatchThreadID.x >= deferredCount)
+            return;
+
+        const u32 photonIndex = deferredQueueRead[dispatchThreadID.x];
+        NwbCausticPhoton photon;
+        if(!NwbCausticEmitPhoton(params, sceneShading, lightList, emissionTargets, photonIndex, photon))
+            return;
+
+        NwbCausticHwTraceBackend backend;
+        backend.materialContext = materialContext;
+        const NwbCausticSplat splat = NwbCausticTracePhoton<NwbCausticHwTraceBackend>(backend, materialContext, params, photon);
+        if(!splat.valid)
+            return;
+
+        NwbCausticSplatPhoton(params, view, depthTex, worldPositionTex, accumulator, VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
+    }
+}
+
+#undef NWB_RT_CSG_ENABLED
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

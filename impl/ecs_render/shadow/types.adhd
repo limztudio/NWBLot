@@ -10,11 +10,7 @@
 
 type ShadowGpuTaskId = GpuTaskId;
 type ShadowGpuGraphResourceId = GpuGraphResourceId;
-type ShadowBindingLayoutHandle = BindingLayoutHandle;
-type ShadowShaderHandle = ShaderHandle;
-type ShadowComputePipelineHandle = ComputePipelineHandle;
 type ShadowBufferHandle = BufferHandle;
-type ShadowDescriptorHandle = GpuDescriptorHandle;
 const Name s_HardwareShadowCrossings = "hardware_shadow_crossings";
 const Name s_HardwareShadowOverflowList = "hardware_shadow_overflow_list";
 const Name s_HardwareShadowOverflowArgs = "hardware_shadow_overflow_args";
@@ -87,21 +83,12 @@ const StringView s_TransparentMomentsBName = "render.shadow_visibility.transpare
 const StringView s_TransparentMomentsBLabel = "Transparent Shadow Moments B";
 const StringView s_ShadowEdgeCounterName = "render.shadow_visibility.edge_counter";
 const StringView s_ShadowEdgeCounterLabel = "Shadow Edge Counter";
-const usize s_SoftwareTransparentSamplingPushPrevWorldToClipOffset = 48u;
-const usize s_ShadowRqSoftReceiverFactorOffset = 36u;
-const usize s_ShadowGeometryDownsampleReceiverFactorOffset = 36u;
-const usize s_ShadowCombinedTemporalReceiverFactorOffset = 64u;
-const usize s_SoftwareTransparentSamplingReceiverFactorOffset = 112u;
-const usize s_ShadowCombinedWaveletPushConstantsOpaqueMomentsSlotOffset = 84u;
-const usize s_ShadowCombinedWaveletPushConstantsOpaqueMomentsValidOffset = 88u;
-const usize s_ShadowCombinedWaveletPushConstantsOpaqueOutputStorageSlotOffset = 92u;
 const usize s_ShadowInstanceMaterialInitialCapacity = 128u;
 const StringView s_SwTransparentAdaptiveDisabledVariant = "NWB_SW_TRANSPARENT_ADAPTIVE=0";
 const StringView s_SwTransparentAdaptiveEnabledVariant = "NWB_SW_TRANSPARENT_ADAPTIVE=1";
 const u32 s_HwTransparentCrossingsBufferIndex = 0u;
 const u32 s_HwTransparentOverflowListBufferIndex = 1u;
 const u32 s_HwTransparentOverflowArgsBufferIndex = 2u;
-const usize s_HwTransparentReceiverFactorByteOffset = 48u;
 const u32 s_ShadowTracePositionMember = 0u;
 const u32 s_ShadowTraceIndexMember = 1u;
 const u32 s_ShadowTraceAttributeMember = 2u;
@@ -121,8 +108,8 @@ const StringView s_ShadowTraceSoftwareNodeIdentitySuffix = ":shadow_trace_sw_nod
 const StringView s_ShadowTraceSoftwarePositionIdentitySuffix = ":shadow_trace_sw_position";
 const StringView s_ShadowTraceSoftwareIndexIdentitySuffix = ":shadow_trace_sw_index";
 const StringView s_ShadowTraceSoftwareAttributeIdentitySuffix = ":shadow_trace_sw_attribute";
-const StringView s_ShadowResolveWaveletVariant = "NWB_SHADOW_RESOLVE_COMPILED_STAGE=1";
-const StringView s_ShadowResolveUpsampleVariant = "NWB_SHADOW_RESOLVE_COMPILED_STAGE=2";
+const StringView s_ShadowResolveScalarVariant = "NWB_SHADOW_RESOLVE_CHANNELS=1";
+const StringView s_ShadowResolveRgbVariant = "NWB_SHADOW_RESOLVE_CHANNELS=3";
 const usize s_ShadowPrepareResourceSetUseCapacity = 3u;
 const usize s_ShadowPrepareResourceUseCapacity = 19u;
 const usize s_ShadowVisibilityStateSourceCapacity = 2u;
@@ -210,10 +197,7 @@ class ShadowPrepareUploadChain{
     public ShadowGpuGraphResourceId sceneBvhInstances = ShadowGpuGraphResourceId();
     public ShadowGpuGraphResourceId tlasInstanceBuffer = ShadowGpuGraphResourceId();
     public Vector<GpuExternalCompletionId> pendingContextReadCompletions = Vector<GpuExternalCompletionId>();
-    public u64 rayTraceMaterialContextSlotsWord0 = 0u;
-    public u64 rayTraceMaterialContextSlotsWord1 = 0u;
-    public u64 rayTraceMaterialContextSlotsWord2 = 0u;
-    public u64 rayTraceMaterialContextSlotsWord3 = 0u;
+    public NwbRayTraceMaterialContextSlots rayTraceMaterialContextSlots;
     public usize rayTraceMaterialContextSlotsBufferIdentity = 0u;
     public b8 rayTraceMaterialContextSlotsUploadPending = false;
     public u64 csgTraceContextUploadHash = 0u;
@@ -357,8 +341,6 @@ class ShadowTraceBufferRecord{
 class OpaqueSoftShadowResolveOptions{
     public b8 frontIsA = false;
     public b8 temporalActive = false;
-    public b8 graphOwnsGeometryEntry = false;
-    public b8 graphOwnsTraceToFirstWavelet = false;
     public b8 dispatchResolve = false;
     public b8 dispatchResolveTail = false;
     public SoftShadowOpaqueResolvePhase phase = SoftShadowOpaqueResolvePhase::TemporalAndWavelet;
@@ -371,7 +353,6 @@ class TransparentSoftShadowResolveOptions{
     public b8 dispatchResolveTail = false;
     public b8 splitResolve = false;
     public b8 dispatchTemporalMerge = false;
-    public b8 graphOwnsTraceToResolve = false;
 }
 
 class SoftShadowDenoiseDispatchOptions{
@@ -379,13 +360,7 @@ class SoftShadowDenoiseDispatchOptions{
     public b8 dispatchOpaqueResolve = false;
     public b8 dispatchTransparentTrace = false;
     public b8 dispatchTransparentResolve = false;
-    public b8 graphOwnsOpaqueGeometryToResolveBoundary = false;
-    public b8 graphOwnsOpaqueToTransparentBoundary = false;
-    public b8 graphOwnsTransparentTraceToResolveBoundary = false;
-    public b8 graphOwnsOpaqueTemporalMergeEntryStates = false;
-    public b8 graphOwnsTransparentTemporalMergeEntryStates = false;
     public b8 dispatchOpaqueResolveTail = false;
-    public b8 graphOwnsOpaqueTraceToFirstWaveletBoundary = false;
     public b8 dispatchTransparentResolveTail = false;
     public b8 splitTransparentResolve = false;
     public b8 dispatchTransparentTemporalMerge = false;
@@ -397,7 +372,6 @@ class SoftwareTransparentShadowTraceInputs{
     public u32 sampleCount = 0u;
     public u32 groupsX = 0u;
     public u32 groupsY = 0u;
-    public b8 graphOwnsOpaqueToTransparentBoundary = false;
     public b8 temporalHistoryReadable = false;
     public b8 historyFrontIsA = false;
 }

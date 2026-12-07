@@ -2,12 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/reflection/gpu/depth_constants.adhd>
-#include <impl/ecs_render/reflection/gpu/frame_constants.adhd>
-#include <impl/ecs_render/reflection/gpu/frame_parameters_types.adhd>
-#include <impl/ecs_render/reflection/gpu/push_constants.adhd>
-#include <impl/ecs_render/reflection/gpu/spatial_constants.adhd>
-#include <impl/ecs_render/reflection/gpu/temporal_constants.adhd>
+#include <impl/ecs_render/reflection/depth_constants.adhd>
+#include <impl/ecs_render/reflection/frame_constants.adhd>
+#include <impl/ecs_render/reflection/frame_parameters_types.adhd>
+#include <impl/ecs_render/reflection/spatial_constants.adhd>
+#include <impl/ecs_render/reflection/temporal_constants.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 
 
@@ -23,35 +22,35 @@ ReflectionSampleBase ComputeReflectionSampleBase(in u32 sampleIndex){
 }
 
 void CopyReflectionDiagnosticCounters(in Span<u32> completedCounters, in ReflectionStatistics metadata, mut ReflectionStatistics latest){
-    latest.candidates = completedCounters[0u];
-    latest.hardwareRays = completedCounters[1u];
-    latest.exteriorEligibleRays = completedCounters[23u];
-    latest.hardwareHits = completedCounters[2u];
-    latest.opaquePixels = completedCounters[3u];
-    latest.glassPixels = completedCounters[4u];
-    latest.fallbackPixels = completedCounters[5u];
-    latest.screenAttempts = completedCounters[6u];
-    latest.screenHits = completedCounters[7u];
-    latest.queryBudgetUnits = completedCounters[8u];
+    latest.candidates = completedCounters[s_ShaderReflectionCounterCandidates / s_ShaderReflectionDiagnosticWordBytes];
+    latest.hardwareRays = completedCounters[s_ShaderReflectionCounterHardwareRays / s_ShaderReflectionDiagnosticWordBytes];
+    latest.exteriorEligibleRays = completedCounters[s_ShaderReflectionCounterExteriorEligibleRays / s_ShaderReflectionDiagnosticWordBytes];
+    latest.hardwareHits = completedCounters[s_ShaderReflectionCounterHardwareHits / s_ShaderReflectionDiagnosticWordBytes];
+    latest.opaquePixels = completedCounters[s_ShaderReflectionCounterOpaquePixels / s_ShaderReflectionDiagnosticWordBytes];
+    latest.glassPixels = completedCounters[s_ShaderReflectionCounterGlassPixels / s_ShaderReflectionDiagnosticWordBytes];
+    latest.fallbackPixels = completedCounters[s_ShaderReflectionCounterFallbackPixels / s_ShaderReflectionDiagnosticWordBytes];
+    latest.screenAttempts = completedCounters[s_ShaderReflectionCounterScreenAttempts / s_ShaderReflectionDiagnosticWordBytes];
+    latest.screenHits = completedCounters[s_ShaderReflectionCounterScreenHits / s_ShaderReflectionDiagnosticWordBytes];
+    latest.queryBudgetUnits = completedCounters[s_ShaderReflectionCounterQueryBudgetUnits / s_ShaderReflectionDiagnosticWordBytes];
     if(metadata.csgHardwareEnabled)
-        latest.physicalQueries = completedCounters[24u];
+        latest.physicalQueries = completedCounters[s_ShaderReflectionCounterPhysicalQueries / s_ShaderReflectionDiagnosticWordBytes];
     else
         latest.physicalQueries = latest.queryBudgetUnits;
-    latest.bootstrapEvents = completedCounters[9u];
-    latest.transparentPaths = completedCounters[10u];
-    latest.unsupportedPaths = completedCounters[11u];
-    latest.limitedPaths = completedCounters[12u];
-    latest.ambiguousPaths = completedCounters[13u];
-    latest.tirEvents = completedCounters[14u];
-    latest.mediumOverflowPaths = completedCounters[15u];
-    latest.potentialReceivers = completedCounters[16u];
-    latest.screenReturns = completedCounters[17u];
-    latest.feedbackBypassedPixels = completedCounters[18u];
-    latest.feedbackProbeTiles = completedCounters[19u];
-    const u64 screenIterationsLow = cast<u64>(completedCounters[20u]);
-    const u64 screenIterationsHigh = cast<u64>(completedCounters[21u]);
+    latest.bootstrapEvents = completedCounters[s_ShaderReflectionCounterBootstrapEvents / s_ShaderReflectionDiagnosticWordBytes];
+    latest.transparentPaths = completedCounters[s_ShaderReflectionCounterTransparentPaths / s_ShaderReflectionDiagnosticWordBytes];
+    latest.unsupportedPaths = completedCounters[s_ShaderReflectionCounterUnsupportedPaths / s_ShaderReflectionDiagnosticWordBytes];
+    latest.limitedPaths = completedCounters[s_ShaderReflectionCounterLimitedPaths / s_ShaderReflectionDiagnosticWordBytes];
+    latest.ambiguousPaths = completedCounters[s_ShaderReflectionCounterAmbiguousPaths / s_ShaderReflectionDiagnosticWordBytes];
+    latest.tirEvents = completedCounters[s_ShaderReflectionCounterTirEvents / s_ShaderReflectionDiagnosticWordBytes];
+    latest.mediumOverflowPaths = completedCounters[s_ShaderReflectionCounterMediumOverflowPaths / s_ShaderReflectionDiagnosticWordBytes];
+    latest.potentialReceivers = completedCounters[s_ShaderReflectionCounterPotentialReceivers / s_ShaderReflectionDiagnosticWordBytes];
+    latest.screenReturns = completedCounters[s_ShaderReflectionCounterScreenReturns / s_ShaderReflectionDiagnosticWordBytes];
+    latest.feedbackBypassedPixels = completedCounters[s_ShaderReflectionCounterFeedbackBypassedPixels / s_ShaderReflectionDiagnosticWordBytes];
+    latest.feedbackProbeTiles = completedCounters[s_ShaderReflectionCounterFeedbackProbeTiles / s_ShaderReflectionDiagnosticWordBytes];
+    const u64 screenIterationsLow = cast<u64>(completedCounters[s_ShaderReflectionCounterScreenIterationsLow / s_ShaderReflectionDiagnosticWordBytes]);
+    const u64 screenIterationsHigh = cast<u64>(completedCounters[s_ShaderReflectionCounterScreenIterationsHigh / s_ShaderReflectionDiagnosticWordBytes]);
     latest.screenIterations = screenIterationsLow | (screenIterationsHigh << s_ReflectionCounterHighWordShiftBits);
-    latest.screenLimitMisses = completedCounters[22u];
+    latest.screenLimitMisses = completedCounters[s_ShaderReflectionCounterScreenLimitMisses / s_ShaderReflectionDiagnosticWordBytes];
 }
 
 Expected<ReflectionFeedbackExtent> TryComputeReflectionFeedbackExtent(in u32 width, in u32 height){

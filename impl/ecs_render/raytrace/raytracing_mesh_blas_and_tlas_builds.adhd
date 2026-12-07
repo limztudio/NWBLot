@@ -521,7 +521,7 @@ b8 PreparedSceneTlasBuild::captureFromInstanceBuffer(
             this.clear();
             return false;
         }
-        this.m_gpuInstances.push_back(PackTlasInstanceGpuData(instances[index], blas.deref()));
+        this.m_gpuInstances.push_back(PackTopLevelAccelStructInstance(instances[index], blas.deref()));
         this.m_blases.push_back(blas);
         this.m_instanceEntityIds.push_back(instanceEntityIds[index]);
     }
@@ -545,7 +545,7 @@ Expected<Optional<GpuUploadBlobId>> PreparedSceneTlasBuild::retainUpload(in Rend
         && state.sceneBvh.m_tlasInstanceUploadPatchMembershipSig == this.m_patchMembershipSignature
     )
         return emptyBlob;
-    const auto uploadResult = graph.copyUploadElements<TlasInstanceGpuData>(Span<TlasInstanceGpuData>(this.m_gpuInstances));
+    const auto uploadResult = graph.copyUploadElements<RayTracingPackedInstance>(Span<RayTracingPackedInstance>(this.m_gpuInstances));
     if(!uploadResult.has_value())
         return MakeUnexpected(uploadResult.error());
     return Optional<GpuUploadBlobId>(uploadResult.value());

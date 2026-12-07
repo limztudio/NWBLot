@@ -106,7 +106,7 @@ b8 ValidateFontAtlasGroupGuardedOverlap(
     in u32 groupChannelCount,
     in u32 guardTexels
 ){
-    if(!TryComputeFontAtlasOccupancyWordCount(groupWidth, groupHeight, groupChannelCount).has_value())
+    if(!IsValidFontAtlasGroupDimensions(groupWidth, groupHeight, groupChannelCount))
         return false;
     Vector<FontAtlasGuardedRect> rects;
     rects.reserve(glyphs.size());

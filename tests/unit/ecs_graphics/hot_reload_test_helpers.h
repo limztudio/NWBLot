@@ -12,6 +12,7 @@
 #include <core/perf/timing.h>
 #include <core/task/cpu/scheduler.h>
 #include <core/task/gpu/scheduler.h>
+#include <global/gpu_span.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -115,6 +116,65 @@ private:
     Core::GpuTaskScheduler m_gpuTasks;
     Core::GraphicsRuntime m_graphics;
     Core::GraphicsBackend::VulkanContext m_vulkanContext;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class TwoMipTex2DFixture final{
+public:
+    TwoMipTex2DFixture()noexcept{
+        for(usize i = 0u; i < 16u; ++i)
+            m_texels[i] = Float4(1.0f, 0.0f, 0.0f, 1.0f);
+        for(usize i = 16u; i < 20u; ++i)
+            m_texels[i] = Float4(0.0f, 1.0f, 0.0f, 1.0f);
+        m_mips[0] = GpuCpuTextureMipLevel{ 0u, 4u, 4u, 1u, 4u, 16u };
+        m_mips[1] = GpuCpuTextureMipLevel{ 16u, 2u, 2u, 1u, 2u, 4u };
+    }
+
+
+public:
+    [[nodiscard]] GpuCpuTexture2D<Float4> texture()const noexcept{
+        return GpuCpuTexture2D<Float4>(
+            Span<Float4>(const_cast<Float4*>(m_texels.data()), m_texels.size()),
+            4u,
+            4u,
+            4u,
+            Span<const GpuCpuTextureMipLevel>(m_mips.data(), m_mips.size())
+        );
+    }
+
+    [[nodiscard]] GpuCpuSampler trilinearSampler()const noexcept{
+        return GpuCpuSampler(
+            GpuCpuFilterMode::Linear,
+            GpuCpuAddressMode::Clamp,
+            GpuCpuAddressMode::Clamp,
+            GpuCpuAddressMode::Clamp,
+            Float4U(0.0f, 0.0f, 0.0f, 0.0f),
+            0.0f,
+            0xffffffffu,
+            GpuCpuFilterMode::Linear
+        );
+    }
+
+    [[nodiscard]] GpuCpuSampler pointMipSampler()const noexcept{
+        return GpuCpuSampler(
+            GpuCpuFilterMode::Point,
+            GpuCpuAddressMode::Clamp,
+            GpuCpuAddressMode::Clamp,
+            GpuCpuAddressMode::Clamp,
+            Float4U(0.0f, 0.0f, 0.0f, 0.0f),
+            0.0f,
+            0xffffffffu,
+            GpuCpuFilterMode::Point
+        );
+    }
+
+
+private:
+    Array<Float4, 20u> m_texels{};
+    Array<GpuCpuTextureMipLevel, 2u> m_mips{};
 };
 
 

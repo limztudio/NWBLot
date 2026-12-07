@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/reflection/gpu/frame_constants.adhd>
+#include <impl/ecs_render/reflection/frame_constants.adhd>
 #include <impl/ecs_render/shared/statistics_readback_detail.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 #include <impl/ecs_render/reflection/history_planning.adhd>

@@ -83,6 +83,14 @@ PipelineCommandLine::PipelineCommandLine()
     m_app.add_option(s_PipelineEmitSlangExternsOption.data(), m_emitSlangExternsPath, "Output file path for generated Slang extern ADHD declarations");
     m_app.add_option(s_PipelineEmitShaderListOption.data(), m_emitShaderListPath, "Output file path for discovered newline-separated ADHD shader source paths");
     m_app.add_flag(s_PipelineNoEmitSlangOption.data(), m_noEmitSlang, "Skip writing .adhd.slangi outputs when compiling C++ targets");
+    m_app.add_option(s_PipelineReservedShaderDefineOption.data(), m_reservedShaderDefines, "Reserved shader macro names disallowed in [shader_define]");
+    m_app.add_option(s_PipelineMeshEmulationDefineOption.data(), m_meshEmulationDefine, "Preprocessor macro name used for mesh-shader compute shadow extraction");
+    m_app.add_option(s_PipelineNamespacePreambleOption.data(), m_namespacePreambles, "Namespace preamble include mapping (ns=<header> or ns*=<header>)");
+    m_app.add_option(s_PipelineSubsystemHeaderOption.data(), m_subsystemHeader, "Preamble header for [subsystem] classes");
+    m_app.add_option(s_PipelineSubsystemFamilyOption.data(), m_subsystemFamily, "C++ family base type for [subsystem] classes");
+    m_app.add_option(s_PipelineSubsystemDescriptorOption.data(), m_subsystemDescriptor, "C++ field descriptor type for [subsystem] classes");
+    m_app.add_option(s_PipelineSubsystemLoadFnOption.data(), m_subsystemLoadFn, "C++ binary load helper for [subsystem] classes");
+    m_app.add_option(s_PipelineSubsystemValidateFnOption.data(), m_subsystemValidateFn, "C++ payload validate helper for [subsystem] classes");
 }
 
 Expected<PipelineOptions> PipelineCommandLine::parse(const int argc, char** argv, Core::Assets::AssetArena& arena, Core::Alloc::ScratchArena& scratchArena){
@@ -104,6 +112,14 @@ Expected<PipelineOptions> PipelineCommandLine::parse(const int argc, char** argv
         || !__hidden_pipeline_command_line::AssignInputs(m_slangHeaders, options.slangHeaders)
         || !__hidden_pipeline_command_line::AssignInputs(m_slangIncludeDirectories, options.slangIncludeDirectories)
         || !__hidden_pipeline_command_line::AssignInputs(m_slangDefines, options.slangDefines)
+        || !__hidden_pipeline_command_line::AssignInputs(m_reservedShaderDefines, options.reservedShaderDefines)
+        || !__hidden_pipeline_command_line::AssignInputs(m_namespacePreambles, options.namespacePreambles)
+        || !__hidden_pipeline_command_line::AssignText(m_meshEmulationDefine, options.meshEmulationDefine)
+        || !__hidden_pipeline_command_line::AssignText(m_subsystemHeader, options.subsystemHeader)
+        || !__hidden_pipeline_command_line::AssignText(m_subsystemFamily, options.subsystemFamily)
+        || !__hidden_pipeline_command_line::AssignText(m_subsystemDescriptor, options.subsystemDescriptor)
+        || !__hidden_pipeline_command_line::AssignText(m_subsystemLoadFn, options.subsystemLoadFn)
+        || !__hidden_pipeline_command_line::AssignText(m_subsystemValidateFn, options.subsystemValidateFn)
         || !__hidden_pipeline_command_line::AssignText(m_outputPath, options.outputPath)
         || !__hidden_pipeline_command_line::AssignText(m_depfilePath, options.depfilePath)
         || !__hidden_pipeline_command_line::AssignText(m_customNamespace, options.customNamespace)

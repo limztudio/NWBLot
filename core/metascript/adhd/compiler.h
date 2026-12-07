@@ -19,6 +19,28 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct CompiledShaderEntrypointInfo{
+    MString entryPoint;
+    u32 capabilityMask = ShaderCapabilityBit::None;
+
+
+public:
+    explicit CompiledShaderEntrypointInfo(MetaArena& arena)noexcept
+        : entryPoint(arena)
+    {}
+};
+
+struct CompiledSlangMetadata{
+    b8 hasExternalIncludes = false;
+    MVector<CompiledShaderEntrypointInfo> entrypoints;
+
+
+public:
+    explicit CompiledSlangMetadata(MetaArena& arena)noexcept
+        : entrypoints(arena)
+    {}
+};
+
 struct CompileResult{
     TranslationUnit unit;
     SymbolTable symbols;
@@ -26,6 +48,7 @@ struct CompileResult{
     MString generatedHeader;
     MString generatedSource;
     MString generatedSlang;
+    CompiledSlangMetadata slangMetadata;
     MVector<ParseError> errors;
 
 
@@ -37,6 +60,7 @@ public:
         , generatedHeader(arena)
         , generatedSource(arena)
         , generatedSlang(arena)
+        , slangMetadata(arena)
         , errors(arena)
     {}
     CompileResult(const CompileResult&) = delete;
@@ -69,11 +93,16 @@ struct CompileOptions{
     Span<const MString> slangHeaders;
     Span<const MString> slangIncludeDirectories;
     Span<const MString> slangDefines;
+    Span<const MStringView> reservedShaderDefines;
+    Span<const NamespacePreambleConfig> namespacePreambles;
+    SubsystemCodegenConfig subsystemConfig;
     MString* outEmittedCppExterns = nullptr;
     MString* outEmittedSlangExterns = nullptr;
     b8 enableAutoProjectCppIncludes = true;
     b8 emitCpp = true;
     b8 allowShaderFragmentIncludes = false;
+    b8 deferGpuCodeOnMissingGeneratedInclude = false;
+    b8 isStandaloneShaderSource = false;
     CookTimeDeferMode cookTimeDeferMode = CookTimeDeferMode::None;
 };
 

@@ -1,0 +1,72 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+#include "sw_shadow_gbuffer.adhd"
+#include "sw_shadow_ray.adhd"
+#include "sw_shadow_coarse_samples.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_transparent_resolve_cs")]
+class SwShadowTransparentResolvePipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuRWTexture2DArray<f32x4> coarseStorage,
+        mut GpuRWTexture2DArray<f32x4> visibilityStorage,
+        in NwbSwShadowTransparentResolveParams params
+    ){
+        const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        if(pixel.x >= params.width || pixel.y >= params.height)
+            return;
+        const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+
+        if(NwbSwShadowIsBackground(deferredResources, texel))
+            return;
+
+        const VectorSingle worldPosition = NwbSwShadowLoadWorldPosition(deferredResources, texel);
+        const VectorSingle normal = NwbSwShadowLoadNormal(deferredResources, texel);
+
+        const NwbSwShadowCoarseLocation coarseLocation = NwbSwShadowLocateCoarseSample(pixel, u32x2u(params.coarseWidth, params.coarseHeight));
+        const f16 edgeThreshold = cast<f16>(params.edgeThreshold);
+
+        const u32 lightCount = Min(NwbSwShadowSceneLightCount(deferredResources), s_ShaderMaxSceneLights);
+        const GpuBuffer<NwbSceneLight> lights = NwbSwShadowSceneLights(deferredResources);
+
+        for(u32 i = 0u; i < lightCount; ++i){
+            const NwbSceneLight light = lights[i];
+            NwbSwShadowCoarseLight coarseLight;
+            if(!NwbSwShadowLoadCoarseLight(coarseStorage, coarseLocation, light, edgeThreshold, coarseLight))
+                continue;
+
+            const u32 slot = coarseLight.slot;
+            VectorHalf transmittance = VectorHalf(0.0h);
+            if(coarseLight.isEdge){
+                transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(
+                    materialContextSlots.slot,
+                    params.instanceCount,
+                    worldPosition,
+                    normal,
+                    light,
+                    f32x2u(0.0f, 0.0f)
+                );
+            }
+            else{
+                transmittance = NwbSwShadowInterpolateCoarse(coarseLight.samples, coarseLocation.weights);
+            }
+
+            NwbSwShadowStoreCombinedVisibility(visibilityStorage, pixel, slot, transmittance);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

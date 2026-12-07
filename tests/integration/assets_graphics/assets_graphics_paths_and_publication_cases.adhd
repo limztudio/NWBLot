@@ -117,7 +117,7 @@ b8 VerifyDerivedFixturePath(in PathFixture fixture, mut GraphicsScratchArena scr
 }
 
 b8 WriteBuiltManifestHelper(in GraphicsTestPath directory, in AssetVolumePackManifest manifest, mut GraphicsScratchArena scratch){
-    return WriteGraphicsBuiltAssets(directory, manifest, scratch.arena);
+    return WriteGraphicsBuiltAssets(directory, Span<NwbFileAssetCacheRecord>(), manifest, scratch.arena);
 }
 
 b8 ReadManifestArtifactPaths(in GraphicsTestPath manifestPath, mut GraphicsScratchArena scratch, mut AssetTestVector<AssetString> outPaths){

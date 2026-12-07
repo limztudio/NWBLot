@@ -172,6 +172,13 @@ b8 FormatNormalizedAdhdDeclName(MetaArena& arena, CXCursor declCursor, MStringVi
 
 
 MethodDecl* ImporterContext::buildMethodDecl(CXCursor cursor, const MStringView ownerClassName, const b8 isTemplate, const ClassDecl* ownerClass){
+    struct TemplateDepthGuard final{
+        u32& depth;
+        b8 active = false;
+        TemplateDepthGuard(u32& d, const b8 enable)noexcept : depth(d), active(enable){ if(active) ++depth; }
+        ~TemplateDepthGuard()noexcept{ if(active) --depth; }
+    } templateDepthGuard(m_templateDeclDepth, isTemplate);
+
     const CXCursorKind kind = ::clang_getCursorKind(cursor);
     if(kind == CXCursor_Destructor || kind == CXCursor_ConversionFunction)
         return nullptr;

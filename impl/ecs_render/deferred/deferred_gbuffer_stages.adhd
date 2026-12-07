@@ -3,14 +3,11 @@
 
 
 #include <impl/ecs_render/deferred/task_graph_gbuffer_task.adhd>
-#include <impl/ecs_render/deferred/opaque_compute_emulation_planner.adhd>
 #include <impl/ecs_render/deferred/format_private.adhd>
 #include <impl/ecs_render/kernel/renderer_constants_private.adhd>
 #include <impl/ecs_render/kernel/graphics_prefix_timing_ticket.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
-
-#include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

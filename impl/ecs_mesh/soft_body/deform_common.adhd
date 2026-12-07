@@ -1,0 +1,44 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/math.adhd"
+#include "impl/assets_mesh/meshlet_cone_packing.adhd"
+#include "impl/ecs_render/mesh/meshlet_constants.adhd"
+#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
+#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
+#include "impl/physics/shared/math_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_SoftBodyDeformWorkgroupSize = 64u;
+
+[align(16)]
+class SoftBodyDeformTransformParams{
+    public f32x3u worldPos = f32x3u(0.0f);
+    public u32 worldSpaceBaked = 0u;
+    public f32x4 worldRot = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 invScalePad = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+}
+static_assert(size_of<SoftBodyDeformTransformParams>() == 48u, "SoftBodyDeformTransformParams must stay 48 bytes");
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle NwbSoftBodyTransformWorldToLocal(
+    in VectorSingle worldP,
+    in SoftBodyDeformTransformParams params
+){
+    VectorSingle localP = VectorSingle(worldP.xyz, 0.0f);
+    if(params.worldSpaceBaked != 0u)
+        localP = NwbPhysicsQuatInvRotate(localP - VectorSingle(params.worldPos, 0.0f), VectorSingle(params.worldRot)) * VectorSingle(VectorSingle(params.invScalePad).xyz, 0.0f);
+    if(!NwbFiniteFloat3(localP))
+        return VectorSingle(0.0f);
+    return localP;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

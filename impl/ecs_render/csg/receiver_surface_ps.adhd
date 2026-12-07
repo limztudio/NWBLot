@@ -1,0 +1,51 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
+#include "impl/ecs_render/mesh/raster_fields.adhd"
+#include "pixel_runtime.adhd"
+
+#define NWB_CSG_RECEIVER_EVENTS_WRITABLE 1
+#include "interval_sample.adhd"
+#undef NWB_CSG_RECEIVER_EVENTS_WRITABLE
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbCsgReceiverSurfacePixelInput{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [semantic("SV_IsFrontFace")] public b8 frontFace = false;
+    [vk_location(s_ShaderMeshRasterColorLocation), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+    [vk_location(s_ShaderMeshRasterNormalLocation), semantic("NORMAL0")] public f32x3u normal = f32x3u(0.0f);
+    [vk_location(s_ShaderMeshRasterTangentLocation), semantic("TANGENT0")] public f32x4 tangent = f32x4(0.0f);
+    [vk_location(s_ShaderMeshRasterUv0Location), semantic("TEXCOORD0")] public f32x2u uv0 = f32x2u(0.0f);
+    [vk_location(s_ShaderMeshRasterWorldPositionLocation), semantic("TEXCOORD1")] public f32x4 worldPosition = f32x4(0.0f);
+}
+
+class NwbCsgReceiverSurfacePixelOutput{
+    [vk_location(0), semantic("SV_Target0")] public f32x4 color = f32x4(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/csg/receiver_surface_ps")]
+class CsgReceiverSurfacePipeline{
+    [earlydepthstencil]
+    public NwbCsgReceiverSurfacePixelOutput fragment(in NwbCsgReceiverSurfacePixelInput input, in NwbMeshDrawPushConstants push){
+        const u32 receiverIndex = push.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
+        const u32 csgContextHeapSlot = NwbHeapMeshInstances(push.frameHeapSlots[s_ShaderMeshFrameHeapSlotInstance])[receiverIndex].geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot];
+        NwbCsgMarkReceiverSurfaceEvent(csgContextHeapSlot, VectorSingle(input.position), VectorSingle(input.worldPosition), receiverIndex, input.frontFace);
+
+        NwbCsgReceiverSurfacePixelOutput output;
+        output.color = f32x4(0.0f);
+        return output;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

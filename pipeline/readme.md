@@ -25,8 +25,8 @@ for architecture, configuration, custom build directories, and dry-run previews.
 
 The root discovers `pipeline/launch.py` as a normal runnable directory. Build
 and asset options use one argument list. The pipeline launcher configures when
-needed with `NWB_BUILD_PIPELINE=ON`, builds `nwb_pipeline`, and resolves all three
-tools from the selected CMake configuration. Configure, build, and pipeline
+needed with `NWB_BUILD_PIPELINE=ON`, builds `nwb_pipeline` (`fin` under `dbg`/`opt`/`fin`, or `tooldbg` when debugging tools), and resolves all three
+tools from the matching configuration while cooking assets for the selected `--config`. Configure, build, and pipeline
 failures retain their nonzero exit status at the root launcher.
 
 `dependency_computer` computes transitive `.nwb` asset dependencies. When no explicit
@@ -62,7 +62,7 @@ Related assets required by metadata validation must be included in the inputs.
 python -m launcher run nwb_asset_builder --config dbg --working-directory . -- --input-list dependencies.list --shader-list __cmake/build/linux-clang-x64/adhd_shaders.list --repo-root . --asset-root impl/assets project/assets --output built --configuration dbg
 ```
 
-Standalone `.nwb` cooked assets are published directly under `__asset_cache/` as `<sha1(lower(absolute path))>.nwba` so projects share cached cooked assets. `assets.list` in the output directory references those shared `__asset_cache/*.nwba` paths alongside relative filenames for project-scoped `.nwba` files built in the output directory. When a standalone asset (or cached shader bytecode variant) is already cached and up to date, the cook notifies via `info(...)`.
+Standalone `.nwb` cooked assets are published directly under `__asset_cache/` as `<sha1(lower(absolute path))>.nwba` so projects share cached cooked assets. `assets.list` in the output directory references those shared `__asset_cache/*.nwba` paths alongside relative filenames for project-scoped `.nwba` files built in the output directory. `asset_builder` reports cache-hit totals via `[essential] info(...)` (`AssetBuilder: built <N> assets (<M> cached) ...`), while verbose per-asset and per-variant cache-hit notifications are emitted via `info(...)` in non-`fin` diagnostic builds (such as `tooldbg` or `dbg` library tests).
 
 Each `.nwba` file uses the unified version-2 binary format (`NWBA`): a 64-byte `BuiltAssetFileHeader` (`magic = 0x4142574e`, `version = 2`, `headerSize = 64`, flags, entry count, SHA-256 input fingerprint, payload section byte size, and 64-bit FNV payload-section checksum) followed by the source path string and `entryCount` validated asset entries. The gatherer validates the header, section checksum, per-entry payload FNV-64 checksums, and virtual identities before packaging payloads.
 

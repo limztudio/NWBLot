@@ -34,6 +34,10 @@ public:
 
 
 public:
+    void setReservedShaderDefines(const Span<const MStringView> reservedDefines)noexcept{
+        m_reservedShaderDefines = reservedDefines;
+    }
+
     [[nodiscard]] b8 parseTranslationUnit(TranslationUnit& outUnit);
 
 
@@ -110,6 +114,7 @@ private:
     StmtParser m_stmtParser;
     MStringView m_activeSource;
     const Preprocessor* m_preprocessor = nullptr;
+    Span<const MStringView> m_reservedShaderDefines;
 };
 
 

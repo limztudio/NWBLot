@@ -1386,10 +1386,9 @@ void BuildVoronoiSiteChunk(
     }
 }
 
-Expected<FractureResult> GenerateVoronoiFractureChunksWithScheduler(
+Expected<FractureResult> GenerateVoronoiFractureChunks(
     in HullShape sourceHull,
-    in FracturePatternParams params,
-    mut CpuTaskScheduler cpuScheduler
+    in FracturePatternParams params
 ){
     if(params.hullRadius < 0.0f || !IsFinite(VectorSingle(params.hullRadius, params.minChunkVolumeRatio, params.impactPointBias, 0.0f)))
         return MakeUnexpected(Failure());
@@ -1418,46 +1417,38 @@ Expected<FractureResult> GenerateVoronoiFractureChunksWithScheduler(
     Vector<FractureVoronoiSiteResult> siteResults(siteCount);
     const Span<f32x4> sitesSpan(sites.data(), sites.size());
     const f32 hullRadius = params.hullRadius;
-    b8 ranParallel = false;
-    if(siteCount >= 8u && cpuScheduler.isParallelEnabled()){
+    if(siteCount >= 8u){
         const usize sCnt = cast<usize>(siteCount);
         const usize chunks = Min(cast<usize>(32u), (sCnt + 1u) / 2u);
         const usize chunkSize = (sCnt + chunks - 1u) / chunks;
-        mut Vector<FractureVoronoiSiteResult> outMut = siteResults;
-        const auto res = cpuScheduler.parallelFor(
-            0u,
-            chunks,
-            1u,
-            lambda[in srcPool, in sitesSpan, in sCnt, in hullRadius, in minChunkVol, in chunkSize, mut outMut](in usize ci) -> void{
-                VoronoiPolyhedronPool poolA;
-                VoronoiPolyhedronPool poolB;
-                VoronoiPolyClipScratch clipScratch;
-                Vector<FractureDistSite> neighborOrder;
-                FractureChunkSpecScratch specScratch;
-                const usize sBeg = ci * chunkSize;
-                const usize sEnd = Min(sBeg + chunkSize, sCnt);
-                for(usize si = sBeg; si < sEnd; ++si){
-                    BuildVoronoiSiteChunk(
-                        srcPool,
-                        sitesSpan,
-                        cast<u32>(si),
-                        hullRadius,
-                        minChunkVol,
-                        poolA,
-                        poolB,
-                        clipScratch,
-                        neighborOrder,
-                        specScratch,
-                        outMut[si]
-                    );
-                }
-            },
-            CpuTaskOptions()
-        );
-        if(res.has_value())
-            ranParallel = true;
+        parallel_for(usize ci = 0u; ci < chunks; ++ci){
+            VoronoiPolyhedronPool poolA;
+            VoronoiPolyhedronPool poolB;
+            VoronoiPolyClipScratch clipScratch;
+            Vector<FractureDistSite> neighborOrder;
+            FractureChunkSpecScratch specScratch;
+            const usize sBeg = ci * chunkSize;
+            const usize sEnd = Min(sBeg + chunkSize, sCnt);
+            for(usize si = sBeg; si < sEnd; ++si){
+                FractureVoronoiSiteResult localResult;
+                BuildVoronoiSiteChunk(
+                    srcPool,
+                    sitesSpan,
+                    cast<u32>(si),
+                    hullRadius,
+                    minChunkVol,
+                    poolA,
+                    poolB,
+                    clipScratch,
+                    neighborOrder,
+                    specScratch,
+                    localResult
+                );
+                siteResults[si] = localResult;
+            }
+        }
     }
-    if(!ranParallel){
+    else{
         VoronoiPolyhedronPool poolA;
         VoronoiPolyhedronPool poolB;
         VoronoiPolyClipScratch clipScratch;
@@ -1526,14 +1517,6 @@ Expected<FractureResult> GenerateVoronoiFractureChunksWithScheduler(
     }
 
     return result;
-}
-
-Expected<FractureResult> GenerateVoronoiFractureChunks(
-    in HullShape sourceHull,
-    in FracturePatternParams params
-){
-    CpuTaskScheduler serialScheduler(0u);
-    return GenerateVoronoiFractureChunksWithScheduler(sourceHull, params, serialScheduler);
 }
 
 
@@ -2812,14 +2795,13 @@ void BuildFractureBaseChunkMesh(
     FinalizeFractureChunkMeshVolume(outBaseMesh);
 }
 
-b8 GenerateVoronoiFractureMeshesWithScheduler(
+b8 GenerateVoronoiFractureMeshes(
     in Span<f32x3u> positions,
     in Span<u32> indices,
     in Span<f32x2u> uv0,
     in Span<f32x3u> normals,
     in FracturePatternParams params,
     in f32 interiorUvScale,
-    mut CpuTaskScheduler cpuScheduler,
     mut Vector<FractureChunkMesh> outChunkMeshes
 ){
     outChunkMeshes.clear();
@@ -2859,53 +2841,45 @@ b8 GenerateVoronoiFractureMeshesWithScheduler(
     Vector<u8> siteValid;
     siteValid.assign(siteCount, 0u);
     const Span<f32x4> sitesSpan(sites.data(), sites.size());
-    b8 ranParallel = false;
-    if(siteCount >= 4u && cpuScheduler.isParallelEnabled()){
+    if(siteCount >= 4u){
         const usize sCnt = cast<usize>(siteCount);
         const usize chunks = Min(cast<usize>(32u), sCnt);
         const usize chunkSize = (sCnt + chunks - 1u) / chunks;
-        mut Vector<FractureChunkMesh> outMeshMut = siteMeshes;
-        mut Vector<u8> outValidMut = siteValid;
-        const auto res = cpuScheduler.parallelFor(
-            0u,
-            chunks,
-            1u,
-            lambda[in baseMesh, in normalizedBaseMesh, in hasNormalizedBase, in sitesSpan, in sCnt, in interiorUvScale, in minChunkVol, in boxMin, in boxMax, in chunkSize, mut outMeshMut, mut outValidMut](in usize ci) -> void{
-                FractureChunkMesh workA;
-                FractureChunkMesh workB;
-                FractureMeshClipScratch clipScratch;
-                Vector<FractureDistSite> neighborOrder;
-                const usize sBeg = ci * chunkSize;
-                const usize sEnd = Min(sBeg + chunkSize, sCnt);
-                for(usize si = sBeg; si < sEnd; ++si){
-                    b8 valid = false;
-                    BuildVoronoiSiteChunkMesh(
-                        baseMesh,
-                        normalizedBaseMesh,
-                        hasNormalizedBase,
-                        sitesSpan,
-                        cast<u32>(si),
-                        interiorUvScale,
-                        minChunkVol,
-                        boxMin,
-                        boxMax,
-                        workA,
-                        workB,
-                        clipScratch,
-                        neighborOrder,
-                        outMeshMut[si],
-                        valid
-                    );
-                    if(valid)
-                        outValidMut[si] = 1u;
+        parallel_for(usize ci = 0u; ci < chunks; ++ci){
+            FractureChunkMesh workA;
+            FractureChunkMesh workB;
+            FractureMeshClipScratch clipScratch;
+            Vector<FractureDistSite> neighborOrder;
+            const usize sBeg = ci * chunkSize;
+            const usize sEnd = Min(sBeg + chunkSize, sCnt);
+            for(usize si = sBeg; si < sEnd; ++si){
+                FractureChunkMesh localMesh;
+                b8 valid = false;
+                BuildVoronoiSiteChunkMesh(
+                    baseMesh,
+                    normalizedBaseMesh,
+                    hasNormalizedBase,
+                    sitesSpan,
+                    cast<u32>(si),
+                    interiorUvScale,
+                    minChunkVol,
+                    boxMin,
+                    boxMax,
+                    workA,
+                    workB,
+                    clipScratch,
+                    neighborOrder,
+                    localMesh,
+                    valid
+                );
+                if(valid){
+                    siteMeshes[si] = localMesh;
+                    siteValid[si] = 1u;
                 }
-            },
-            CpuTaskOptions()
-        );
-        if(res.has_value())
-            ranParallel = true;
+            }
+        }
     }
-    if(!ranParallel){
+    else{
         FractureChunkMesh workA;
         FractureChunkMesh workB;
         FractureMeshClipScratch clipScratch;
@@ -2948,19 +2922,6 @@ b8 GenerateVoronoiFractureMeshesWithScheduler(
     for(usize ci = 0u; ci < outChunkMeshes.size(); ++ci)
         outChunkMeshes[ci].massFraction = outChunkMeshes[ci].volume * invTotalVol;
     return true;
-}
-
-b8 GenerateVoronoiFractureMeshes(
-    in Span<f32x3u> positions,
-    in Span<u32> indices,
-    in Span<f32x2u> uv0,
-    in Span<f32x3u> normals,
-    in FracturePatternParams params,
-    in f32 interiorUvScale,
-    mut Vector<FractureChunkMesh> outChunkMeshes
-){
-    CpuTaskScheduler serialScheduler(0u);
-    return GenerateVoronoiFractureMeshesWithScheduler(positions, indices, uv0, normals, params, interiorUvScale, serialScheduler, outChunkMeshes);
 }
 
 b8 GenerateFractureMeshesFromChunks(
@@ -3199,17 +3160,16 @@ void BuildChunkCandidatePairsWithBvh(
     Vector<FlatBvhNode> bvhNodes;
     BuildFlatBvh(chunkMins, chunkMaxs, count, bvhOrder, bvhNodes);
     Vector<u32> candJs;
-    Array<u32, 128u> bvhStack;
+    BvhSpillStack<u32, 128u> bvhStack;
     for(usize i = 0u; i < count; ++i){
         const VectorSingle qMin(chunkMins[i]);
         const VectorSingle qMax(chunkMaxs[i]);
         candJs.clear();
-        usize spIdx = 0u;
-        bvhStack[spIdx] = 0u;
-        ++spIdx;
-        while(spIdx > 0u){
-            --spIdx;
-            in FlatBvhNode node = bvhNodes[bvhStack[spIdx]];
+        bvhStack.clear();
+        bvhStack.push(0u);
+        u32 nodeIdx = 0u;
+        while(bvhStack.pop(nodeIdx)){
+            in FlatBvhNode node = bvhNodes[nodeIdx];
             if(!AabbOverlapsValues(qMin, qMax, VectorSingle(node.bMin), VectorSingle(node.bMax)))
                 continue;
             if(node.left == s_NullIndex){
@@ -3221,8 +3181,8 @@ void BuildChunkCandidatePairsWithBvh(
                 }
             }
             else{
-                if(spIdx < 128u){ bvhStack[spIdx] = node.right; ++spIdx; }
-                if(spIdx < 128u){ bvhStack[spIdx] = node.left; ++spIdx; }
+                bvhStack.push(node.right);
+                bvhStack.push(node.left);
             }
         }
         SortSequence<u32>(candJs, lambda[](in u32 a, in u32 b) -> b8{ return a < b; });

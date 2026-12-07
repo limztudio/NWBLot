@@ -8,27 +8,23 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(s_BindlessResourceSetIndex == 0u);
-static_assert(s_BindlessSamplerSetIndex == s_BindlessResourceSetIndex + 1u);
-static_assert(s_BindlessAccelStructSetIndex == s_BindlessSamplerSetIndex + 1u);
+static_assert(s_BindlessResourceSetIndex == s_DefaultBindlessHeapAbi.resourceSetIndex);
+static_assert(s_BindlessSamplerSetIndex == s_DefaultBindlessHeapAbi.samplerSetIndex);
+static_assert(s_BindlessAccelStructSetIndex == s_DefaultBindlessHeapAbi.accelStructSetIndex);
+static_assert(s_BindlessSampledImageBinding == s_DefaultBindlessHeapAbi.sampledImageBinding);
+static_assert(s_BindlessStorageImageBinding == s_DefaultBindlessHeapAbi.storageImageBinding);
+static_assert(s_BindlessSampledBufferBinding == s_DefaultBindlessHeapAbi.sampledBufferBinding);
+static_assert(s_BindlessStorageBufferBinding == s_DefaultBindlessHeapAbi.storageBufferBinding);
+static_assert(s_BindlessUniformBufferBinding == s_DefaultBindlessHeapAbi.uniformBufferBinding);
+static_assert(s_BindlessSampledImage2DArrayBinding == s_DefaultBindlessHeapAbi.sampledImage2DArrayBinding);
+static_assert(s_BindlessSampledImage3DBinding == s_DefaultBindlessHeapAbi.sampledImage3DBinding);
+static_assert(s_BindlessSampledImage2DArrayUintBinding == s_DefaultBindlessHeapAbi.sampledImage2DArrayUintBinding);
+static_assert(s_BindlessSampledImageCubeBinding == s_DefaultBindlessHeapAbi.sampledImageCubeBinding);
+static_assert(s_BindlessSamplerBinding == s_DefaultBindlessHeapAbi.samplerBinding);
+static_assert(s_BindlessAccelStructBinding == s_DefaultBindlessHeapAbi.accelStructBinding);
 
 GpuDescriptorHeapAbi MakeGpuDescriptorHeapAbi(){
-    GpuDescriptorHeapAbi abi;
-    abi.resourceSetIndex = s_BindlessResourceSetIndex;
-    abi.samplerSetIndex = s_BindlessSamplerSetIndex;
-    abi.accelStructSetIndex = s_BindlessAccelStructSetIndex;
-    abi.sampledImageBinding = s_BindlessSampledImageBinding;
-    abi.storageImageBinding = s_BindlessStorageImageBinding;
-    abi.sampledBufferBinding = s_BindlessSampledBufferBinding;
-    abi.storageBufferBinding = s_BindlessStorageBufferBinding;
-    abi.uniformBufferBinding = s_BindlessUniformBufferBinding;
-    abi.sampledImage2DArrayBinding = s_BindlessSampledImage2DArrayBinding;
-    abi.sampledImage3DBinding = s_BindlessSampledImage3DBinding;
-    abi.sampledImage2DArrayUintBinding = s_BindlessSampledImage2DArrayUintBinding;
-    abi.sampledImageCubeBinding = s_BindlessSampledImageCubeBinding;
-    abi.samplerBinding = s_BindlessSamplerBinding;
-    abi.accelStructBinding = s_BindlessAccelStructBinding;
-    return abi;
+    return s_DefaultBindlessHeapAbi;
 }
 
 

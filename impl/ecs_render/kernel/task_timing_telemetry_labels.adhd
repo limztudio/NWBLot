@@ -208,7 +208,7 @@ void AppendPhysicalQueueSummaryTelemetry(
         "\nPhysical queue index={} generation={} class={} family index={} native queue index={} dedicated={}: accepted packets={} accepted tasks={} rejected packets={} rejected tasks={} native submissions={} rejected submit paths={} command lists={} planned waits={} same-queue elisions={} timeline waits={} merged timeline waits={} inherited wait elisions={} accepted frontier={} recovery submissions={} CPU={:.3f} ms\n  Compile plan: tasks={} packets={} merged tasks={} prologue barriers={} epilogue barriers={} raw ownership release barriers (subset)={} raw ownership acquire barriers (subset)={}\n  Logical ownership: incoming/outgoing records={}/{} signatures={}/{} repeated signatures={}/{} attributed advice resources={}\n  Recording: packets={} tasks={} command lists={} barriers={} worker-routed={} overlapped={} CPU summed spans: command-list acquisition={:.3f} ms graph barrier lowering={:.3f} ms task={:.3f} ms packet={:.3f} ms\n  Command arena: workers={} epochs={} pending epochs={} command buffers current/high-water={}/{} reusable={} leased={} pending={} growth={} resets={} native handle storage lower bound={} bytes",
         queueRuntimeStatistics.queue.index,
         queueRuntimeStatistics.queue.deviceGeneration,
-        ResolveTelemetryPhysicalQueueClassLabel(cast<u8>(queueInfo.queueClass)),
+        ResolveTelemetryPhysicalQueueClassLabel(queueInfo.queueClass),
         queueInfo.familyIndex,
         queueInfo.queueIndex,
         queueInfo.dedicated,
@@ -360,21 +360,20 @@ void AppendLogicalOwnershipTransferTelemetryEntry(
     mut String label
 ){
     assert(transfer.valid());
-    const u8 sharingValue = cast<u8>(transfer.declaredQueueSharing);
     StringAppendFormat(
         label,
         "\nLogical ownership transfer {}: resource identity={} route={} source physical queue index={} generation={} family={} destination physical queue index={} generation={} family={} declared sharing={} mask={} concurrent sharing could avoid={}",
         transferIndex,
         transfer.resourceIdentity.resolvedText(),
-        ResolveTelemetryOwnershipTransferRouteLabel(cast<u8>(transfer.route)),
+        ResolveTelemetryOwnershipTransferRouteLabel(transfer.route),
         transfer.sourceQueue.index,
         transfer.sourceQueue.deviceGeneration,
         transfer.sourceQueueFamilyIndex,
         transfer.destinationQueue.index,
         transfer.destinationQueue.deviceGeneration,
         transfer.destinationQueueFamilyIndex,
-        ResolveTelemetryResourceQueueSharingLabel(sharingValue),
-        cast<u32>(sharingValue),
+        ResolveTelemetryResourceQueueSharingLabel(transfer.declaredQueueSharing),
+        cast<u32>(transfer.declaredQueueSharing),
         transfer.concurrentSharingCouldAvoid
     );
 }

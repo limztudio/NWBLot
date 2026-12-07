@@ -137,9 +137,9 @@ def observe_texture_image(frame, snapshot, expected, *, extent=None, skin="defau
         bounds = rectangles[name]
         bx, by, bw, bh = bounds
         separator = SEPARATOR if alternate else ((65, 80, 99), (65, 80, 99))
-        samples = [(16.0, 16.0, LIT_PANEL, (4.0, 4.0), separator if alternate else DEFAULT), (208.0, 112.0, LIT_PANEL, (196.0, 100.0), ALTERNATE if alternate else separator),]
-        samples += ([(80.0, 16.0, LIT_PANEL, (68.0, 4.0), FILL), (240.0, 144.0, LIT_DOT, (228.0, 132.0), (MARK, MARK))] if alternate else [(112.0, 16.0, LIT_PANEL, (100.0, 4.0), ((45, 60, 80), (79, 101, 126))), (144.0, 112.0, LIT_PANEL, (132.0, 100.0), FILL),
-                (16.0, 144.0, LIT_DOT, (4.0, 132.0), (MARK, MARK))])
+        samples = [(16.0, 16.0, LIT_PANEL, (4.0, 4.0), separator if alternate else DEFAULT), (80.0, 112.0, LIT_PANEL, (68.0, 100.0), ALTERNATE if alternate else separator),]
+        samples += ([(80.0, 16.0, LIT_PANEL, (68.0, 4.0), FILL), (240.0, 112.0, LIT_DOT, (228.0, 100.0), (MARK, MARK))] if alternate else [(112.0, 16.0, LIT_PANEL, (100.0, 4.0), ((45, 60, 80), (79, 101, 126))), (16.0, 112.0, LIT_PANEL, (4.0, 100.0), FILL),
+                (144.0, 112.0, LIT_DOT, (132.0, 100.0), (MARK, MARK))])
         samples.append((1.0, 1.0, LIT_PANEL, (4.0, 4.0), DEFAULT))
         for index, (tx, ty, kind, origin, palette) in enumerate(samples):
             position = pixel((bx + tx / 256.0 * bw, by + ty / 256.0 * bh))
@@ -150,8 +150,8 @@ def observe_texture_image(frame, snapshot, expected, *, extent=None, skin="defau
 
     atlas(LIT_BUILDER_IMAGE, bool(phase or snapshot[LIT_REPLACEMENT_ALTERNATE]), (0.5, 0.75, 1.0, 0.5) if phase else WHITE, ALTERNATE[0] if skin == LIT_ALTERNATE else DEFAULT[0])
 
-    atlas_samples = { LIT_DEFAULT_ATLAS: ((16.0, 16.0, DEFAULT[0]), (112.0, 16.0, (45, 60, 80)), (144.0, 112.0, FILL[0]), (16.0, 144.0, MARK), (1.0, 1.0, SENTINEL)), LIT_ALTERNATE_ATLAS: ((208.0, 112.0, ALTERNATE[0]), (16.0, 16.0, SEPARATOR[0]),
-            (80.0, 16.0, FILL[0]), (240.0, 144.0, MARK), (1.0, 1.0, SENTINEL)), }
+    atlas_samples = { LIT_DEFAULT_ATLAS: ((16.0, 16.0, DEFAULT[0]), (112.0, 16.0, (45, 60, 80)), (16.0, 112.0, FILL[0]), (144.0, 112.0, MARK), (1.0, 1.0, SENTINEL)), LIT_ALTERNATE_ATLAS: ((80.0, 112.0, ALTERNATE[0]), (16.0, 16.0, SEPARATOR[0]),
+            (80.0, 16.0, FILL[0]), (240.0, 112.0, MARK), (1.0, 1.0, SENTINEL)), }
     for name, samples in atlas_samples.items():
         bx, by, bw, bh = rectangles[name]
         for index, (tx, ty, color) in enumerate(samples):

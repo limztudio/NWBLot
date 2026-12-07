@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/refraction/gpu/diagnostics_layout.adhd>
+#include <impl/ecs_render/refraction/diagnostics_layout.adhd>
 #include <impl/ecs_render/shared/statistics_readback_detail.adhd>
 #include <impl/ecs_render/refraction/types.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>

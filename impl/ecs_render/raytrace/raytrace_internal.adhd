@@ -3,10 +3,10 @@
 
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
-#include <impl/ecs_render/bvh/gpu/bvh_bitonic_sort_cs.adhd>
-#include <impl/ecs_render/bvh/gpu/bvh_fit_cs.adhd>
-#include <impl/ecs_render/bvh/gpu/bvh_morton_cs.adhd>
-#include <impl/ecs_render/bvh/gpu/bvh_topology_cs.adhd>
+#include <impl/ecs_render/bvh/bvh_bitonic_sort_cs.adhd>
+#include <impl/ecs_render/bvh/bvh_fit_cs.adhd>
+#include <impl/ecs_render/bvh/bvh_morton_cs.adhd>
+#include <impl/ecs_render/bvh/bvh_topology_cs.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
 #include <impl/ecs_render/raytrace/prepared_builds.adhd>

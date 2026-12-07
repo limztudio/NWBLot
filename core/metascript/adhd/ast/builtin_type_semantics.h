@@ -549,9 +549,9 @@ public:
     }
 
     [[nodiscard]] static constexpr GpuTextureElementCategory::Enum ClassifyGpuTextureElement(const MStringView baseType)noexcept{
-        if(baseType == "u32" || baseType == "u32x2" || baseType == "u32x2u" || baseType == "u32x3" || baseType == "u32x3u" || baseType == "u32x4" || baseType == "u32x4u")
+        if(baseType == "u32" || baseType == "u32x2u" || baseType == "u32x3u" || baseType == "u32x4" || baseType == "u32x4u")
             return GpuTextureElementCategory::UInt;
-        if(baseType == "i32" || baseType == "i32x2" || baseType == "i32x2u" || baseType == "i32x3" || baseType == "i32x3u" || baseType == "i32x4" || baseType == "i32x4u")
+        if(baseType == "i32" || baseType == "i32x2u" || baseType == "i32x3u" || baseType == "i32x4" || baseType == "i32x4u")
             return GpuTextureElementCategory::SInt;
         return GpuTextureElementCategory::Float;
     }
@@ -594,19 +594,19 @@ public:
 
     [[nodiscard]] static constexpr MStringView TryMapAdhdVertexTypeToRhiFormat(const MStringView baseType)noexcept{
         if(baseType == "f32") return "R32_FLOAT";
-        if(baseType == "f32x2" || baseType == "f32x2u") return "RG32_FLOAT";
-        if(baseType == "f32x3" || baseType == "f32x3u") return "RGB32_FLOAT";
+        if(baseType == "f32x2u") return "RG32_FLOAT";
+        if(baseType == "f32x3u") return "RGB32_FLOAT";
         if(baseType == "f32x4" || baseType == "f32x4u") return "RGBA32_FLOAT";
         if(baseType == "f16") return "R16_FLOAT";
         if(baseType == "f16x2" || baseType == "f16x2u") return "RG16_FLOAT";
         if(baseType == "f16x4" || baseType == "f16x4u") return "RGBA16_FLOAT";
         if(baseType == "u32") return "R32_UINT";
-        if(baseType == "u32x2" || baseType == "u32x2u") return "RG32_UINT";
-        if(baseType == "u32x3" || baseType == "u32x3u") return "RGB32_UINT";
+        if(baseType == "u32x2u") return "RG32_UINT";
+        if(baseType == "u32x3u") return "RGB32_UINT";
         if(baseType == "u32x4" || baseType == "u32x4u") return "RGBA32_UINT";
         if(baseType == "i32") return "R32_SINT";
-        if(baseType == "i32x2" || baseType == "i32x2u") return "RG32_SINT";
-        if(baseType == "i32x3" || baseType == "i32x3u") return "RGB32_SINT";
+        if(baseType == "i32x2u") return "RG32_SINT";
+        if(baseType == "i32x3u") return "RGB32_SINT";
         if(baseType == "i32x4" || baseType == "i32x4u") return "RGBA32_SINT";
         if(baseType == "u16") return "R16_UINT";
         if(baseType == "i16") return "R16_SINT";

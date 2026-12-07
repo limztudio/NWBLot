@@ -173,42 +173,48 @@ b8 IsValidCompletedRendererTaskTimingSample(
         && IsValidRendererTaskTimingSampleDuration(durationSeconds);
 }
 
-StringView ResolveTelemetryPhysicalQueueClassLabel(in u8 queueClassValue){
-    if(queueClassValue == 0u)
+StringView ResolveTelemetryPhysicalQueueClassLabel(in CommandQueue queueClass){
+    switch(queueClass){
+    case CommandQueue::Graphics:
         return s_GraphicsQueueLabel;
-    if(queueClassValue == 1u)
+    case CommandQueue::Compute:
         return s_ComputeQueueLabel;
-    if(queueClassValue == 2u)
+    case CommandQueue::Transfer:
         return s_TransferQueueLabel;
-    return s_UnknownStageLabel;
+    default:
+        return s_UnknownStageLabel;
+    }
 }
 
-StringView ResolveTelemetryOwnershipTransferRouteLabel(in u8 routeValue){
-    if(routeValue == 0u)
+StringView ResolveTelemetryOwnershipTransferRouteLabel(in GpuOwnershipTransferRoute route){
+    switch(route){
+    case GpuOwnershipTransferRoute::Internal:
         return s_InternalRouteLabel;
-    if(routeValue == 1u)
+    case GpuOwnershipTransferRoute::ExternalImport:
         return s_ExternalImportRouteLabel;
-    if(routeValue == 2u)
+    case GpuOwnershipTransferRoute::ExternalExport:
         return s_ExternalExportRouteLabel;
-    return s_UnknownStageLabel;
+    default:
+        return s_UnknownStageLabel;
+    }
 }
 
-StringView ResolveTelemetryResourceQueueSharingLabel(in u8 queueSharingValue){
-    if(queueSharingValue == 0u)
+StringView ResolveTelemetryResourceQueueSharingLabel(in ResourceQueueSharing queueSharing){
+    if(queueSharing == ResourceQueueSharing::Exclusive)
         return s_ExclusiveSharingLabel;
-    if(queueSharingValue == 1u)
+    if(queueSharing == ResourceQueueSharing::Graphics)
         return s_GraphicsQueueLabel;
-    if(queueSharingValue == 2u)
+    if(queueSharing == ResourceQueueSharing::AsyncCompute)
         return s_AsyncComputeSharingLabel;
-    if(queueSharingValue == 4u)
+    if(queueSharing == ResourceQueueSharing::Transfer)
         return s_TransferQueueLabel;
-    if(queueSharingValue == 3u)
+    if(queueSharing == ResourceQueueSharing::GraphicsAndAsyncCompute)
         return s_GraphicsAndAsyncComputeSharingLabel;
-    if(queueSharingValue == 5u)
+    if(queueSharing == ResourceQueueSharing::GraphicsAndTransfer)
         return s_GraphicsAndTransferSharingLabel;
-    if(queueSharingValue == 6u)
+    if(queueSharing == ResourceQueueSharing::AsyncComputeAndTransfer)
         return s_AsyncComputeAndTransferSharingLabel;
-    if(queueSharingValue == 7u)
+    if(queueSharing == ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
         return s_GraphicsAsyncComputeAndTransferSharingLabel;
     return s_UnknownStageLabel;
 }

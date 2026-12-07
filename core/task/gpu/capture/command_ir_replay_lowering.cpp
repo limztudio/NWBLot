@@ -113,46 +113,6 @@ GpuCommandIrReplayError::Enum ValidateReplayCommandListQueue(const CommandListPa
     return GpuCommandIrReplayError::None;
 }
 
-GpuCommandIrReplayError::Enum ValidateBuiltinBackendOperand(const GpuCommandIrBuiltinTaskRecord& record, const GpuTaskGraphDeclarationReadView& graph, const GpuPhysicalQueueInfo& commandQueue, CommandList& commandList, BuiltinBackendResourceCache& resourceCache)noexcept{
-    using namespace __hidden_gpu_command_ir_replay_lowering;
-
-    switch(record.opcode){
-    case GpuCommandIrOpcode::CopyBuffer:{
-        auto& source = *MakeNotNull(graph.bufferForResource(record.source));
-        auto& destination = *MakeNotNull(graph.bufferForResource(record.destination));
-        if(&source == &destination)
-            return ValidateCachedBuiltinResource<s_BufferResourceKind>(record.source, source, ResourceStates::CopySource | ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
-
-        const GpuCommandIrReplayError::Enum sourceError = ValidateCachedBuiltinResource<s_BufferResourceKind>(record.source, source, ResourceStates::CopySource, commandQueue, commandList, resourceCache);
-        if(sourceError != GpuCommandIrReplayError::None)
-            return sourceError;
-        return ValidateCachedBuiltinResource<s_BufferResourceKind>(record.destination, destination, ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
-    }
-    case GpuCommandIrOpcode::CopyTexture:{
-        auto& source = *MakeNotNull(graph.textureForResource(record.source));
-        auto& destination = *MakeNotNull(graph.textureForResource(record.destination));
-        const GpuCommandIrReplayError::Enum sourceError = ValidateCachedBuiltinResource<s_TextureResourceKind>(record.source, source, ResourceStates::CopySource, commandQueue, commandList, resourceCache);
-        if(sourceError != GpuCommandIrReplayError::None)
-            return sourceError;
-        return ValidateCachedBuiltinResource<s_TextureResourceKind>(record.destination, destination, ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
-    }
-    case GpuCommandIrOpcode::ClearBuffer:{
-        auto& destination = *MakeNotNull(graph.bufferForResource(record.destination));
-        return ValidateCachedBuiltinResource<s_BufferResourceKind>(record.destination, destination, ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
-    }
-    case GpuCommandIrOpcode::ClearTexture:
-    case GpuCommandIrOpcode::ClearTextureRectUInt:{
-        auto& destination = *MakeNotNull(graph.textureForResource(record.destination));
-        return ValidateCachedBuiltinResource<s_TextureResourceKind>(record.destination, destination, ResourceStates::CopyDest, commandQueue, commandList, resourceCache);
-    }
-    case GpuCommandIrOpcode::UploadBuffer:
-    case GpuCommandIrOpcode::UploadTexture:
-        return ValidateUploadBackendOperand(record, graph, commandQueue, commandList);
-    default:
-        return GpuCommandIrReplayError::StreamChangedDuringReplay;
-    }
-}
-
 GpuCommandIrReplayError::Enum ValidateBuiltinWireBackendOperand(
     const GpuCommandIrWireOpcode::Enum opcode,
     const u8* const recordPtr,

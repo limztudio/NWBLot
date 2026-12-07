@@ -25,7 +25,7 @@ class MeshCookEntry{
     public Vector<f32x2u> uv0;
     public Vector<f16x4u> colors;
     public Vector<MeshVertexRef> vertexRefs;
-    public Vector<MeshletDesc> meshlets;
+    public Vector<UnpackedMeshletDesc> unpackedMeshlets;
     public Vector<MeshletBounds> meshletBounds;
     public Vector<MeshletPositionStreamRef> meshletPositionStreamRefs;
     public Vector<MeshletAttributeStreamRef> meshletAttributeStreamRefs;
@@ -33,6 +33,8 @@ class MeshCookEntry{
     public Vector<u8> meshletAttributeRefDeltas;
     public Vector<MeshletLocalVertexRef> meshletLocalVertexRefs;
     public Vector<u8> meshletPrimitiveIndices;
+    public usize sourceIndexCount = 0u;
+    public usize sourceVertexRefCount = 0u;
 }
 
 Expected<Vector<SkeletonJointMatrix>> ParseSkinCookInverseBindMatrices(in Path nwbFilePath, in MetascriptValue asset){
@@ -177,6 +179,8 @@ b8 BuildSourceMeshStreams(in Path file, in MetascriptValue value, in b8 parallel
     MeshMetadataStreams streams;
     if(!ReadCommonSourceMeshStreams(file, value, streams))
         return false;
+    entry.sourceIndexCount = streams.indices.size();
+    entry.sourceVertexRefCount = streams.vertexRefs.size();
     CopySourceMeshStreamsToCookStreams(
         streams.positions, streams.normals, streams.tangents, streams.uv0, streams.colors, streams.vertexRefs,
         entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, entry.vertexRefs
@@ -184,7 +188,7 @@ b8 BuildSourceMeshStreams(in Path file, in MetascriptValue value, in b8 parallel
     return BuildCookMeshlets(
         file, streams.indices, parallelEnabled, workers,
         entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, entry.vertexRefs,
-        entry.meshlets, entry.meshletBounds, entry.meshletPositionStreamRefs, entry.meshletAttributeStreamRefs,
+        entry.unpackedMeshlets, entry.meshletBounds, entry.meshletPositionStreamRefs, entry.meshletAttributeStreamRefs,
         entry.meshletLocalVertexRefs, entry.meshletPrimitiveIndices
     );
 }
@@ -218,8 +222,8 @@ b8 CollectMeshletTriangleIndicesFromStreamRefs(in MeshCookEntry entry, mut Vecto
     const usize primitiveSize = entry.meshletPrimitiveIndices.size();
     const usize localVertexSize = entry.meshletLocalVertexRefs.size();
     const usize streamRefSize = entry.meshletPositionStreamRefs.size();
-    for(usize meshletIndex = 0u; meshletIndex < entry.meshlets.size(); ++meshletIndex){
-        in MeshletDesc meshlet = entry.meshlets[meshletIndex];
+    for(usize meshletIndex = 0u; meshletIndex < entry.unpackedMeshlets.size(); ++meshletIndex){
+        in UnpackedMeshletDesc meshlet = entry.unpackedMeshlets[meshletIndex];
         const u32 encodedPositionCount = MeshletPositionCount(meshlet);
         const u32 primitiveCount = MeshletPrimitiveCount(meshlet);
         for(u32 primitive = 0u; primitive < primitiveCount; ++primitive){
@@ -234,7 +238,7 @@ b8 CollectMeshletTriangleIndicesFromStreamRefs(in MeshCookEntry entry, mut Vecto
                 const u32 localPosition = cast<u32>(entry.meshletLocalVertexRefs[refIndex].localDeformedPosition);
                 if(localPosition >= encodedPositionCount || localPosition >= s_MeshMaxMeshletVertices)
                     return false;
-                const usize streamRefIndex = cast<usize>(meshlet.positionRefOffset) + cast<usize>(localPosition);
+                const usize streamRefIndex = cast<usize>(meshlet.positionRefElementOffset) + cast<usize>(localPosition);
                 if(streamRefIndex >= streamRefSize)
                     return false;
                 in MeshletPositionStreamRef posRef = entry.meshletPositionStreamRefs[streamRefIndex];
@@ -249,7 +253,7 @@ b8 CollectMeshletTriangleIndicesFromStreamRefs(in MeshCookEntry entry, mut Vecto
 
 Expected<Mesh> BuildMeshAsset(mut MeshCookEntry entry){
     if(!ReorderMeshStreamsByMeshletTraversal(
-        entry.virtualPath, entry.meshlets, entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors,
+        entry.virtualPath, entry.unpackedMeshlets, entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors,
         entry.meshletPositionStreamRefs, entry.meshletAttributeStreamRefs
     ))
         return MakeUnexpected(Failure());
@@ -257,16 +261,35 @@ Expected<Mesh> BuildMeshAsset(mut MeshCookEntry entry){
     if(!CollectMeshletTriangleIndicesFromStreamRefs(entry, triangleIndices))
         return MakeUnexpected(Failure());
     const Name path = entry.virtualPath;
+    Vector<MeshletDesc> meshlets;
+    meshlets.resize(entry.unpackedMeshlets.size());
     if(!EncodeMeshletRefDeltas(entry.meshletPositionStreamRefs, entry.meshletAttributeStreamRefs, false, lambda[in path](in usize index, in auto reason) -> b8{
         error("{} '{}': meshlet {} {}", s_MeshMetaText, path.resolvedText(), index, reason);
         return false;
-    }, entry.meshlets, entry.meshletPositionRefDeltas, entry.meshletAttributeRefDeltas))
+    }, entry.unpackedMeshlets, meshlets, entry.meshletPositionRefDeltas, entry.meshletAttributeRefDeltas))
         return MakeUnexpected(Failure());
+    LogMeshletCookMetrics(
+        s_MeshMetaKindText,
+        path.resolvedText(),
+        entry.sourceIndexCount,
+        entry.positions.size(),
+        entry.normals.size(),
+        entry.tangents.size(),
+        entry.uv0.size(),
+        entry.colors.size(),
+        entry.sourceVertexRefCount,
+        meshlets,
+        entry.meshletBounds,
+        entry.meshletPositionRefDeltas,
+        entry.meshletAttributeRefDeltas,
+        entry.meshletLocalVertexRefs,
+        entry.meshletPrimitiveIndices
+    );
     Vector<u32> solidWords;
     if(!BuildSolidTriangleWordsInto(entry.positions, triangleIndices, solidWords))
         return MakeUnexpected(Failure());
     Mesh asset(path);
-    asset.setPayload(entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, entry.meshlets, entry.meshletBounds,
+    asset.setPayload(entry.positions, entry.normals, entry.tangents, entry.uv0, entry.colors, meshlets, entry.meshletBounds,
         entry.meshletPositionRefDeltas, entry.meshletAttributeRefDeltas, entry.meshletLocalVertexRefs, entry.meshletPrimitiveIndices, solidWords);
     if(!asset.validatePayload())
         return MakeUnexpected(Failure());

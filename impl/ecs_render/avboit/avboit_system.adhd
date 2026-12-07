@@ -6,8 +6,8 @@
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_csg/frame_state.adhd>
 #include <impl/ecs_render/avboit/avboit_frame_targets.adhd>
-#include <impl/ecs_render/avboit/gpu/depth_warp_cs.adhd>
-#include <impl/ecs_render/avboit/gpu/integrate_cs.adhd>
+#include <impl/ecs_render/avboit/depth_warp_cs.adhd>
+#include <impl/ecs_render/avboit/integrate_cs.adhd>
 #include <impl/ecs_render/avboit/renderer_avboit_state.adhd>
 #include <impl/ecs_render/avboit/task_graph_stage.adhd>
 #include <impl/ecs_render/csg/csg_graph_resource_snapshot.adhd>
@@ -99,14 +99,6 @@ class RendererAvboitSystem : NoCopy{
         this.m_avboitState.invalidateResources();
     }
 
-    public u32 invalidateShader(in Name shaderAssetId){
-        return this.m_kernelPipelineCache.invalidateShader(shaderAssetId);
-    }
-
-    public void invalidateAllShaders(){
-        this.m_kernelPipelineCache.invalidateAll();
-    }
-
     public void resetTaskGraphStage(){
         this.m_taskGraphStage.reset();
     }
@@ -170,9 +162,7 @@ class RendererAvboitSystem : NoCopy{
         this.renderAvboitMaterialPass(commands, framebuffer, pass, targets.avboit, draws, csgFrame, csg, bindings,
             snapshot.instanceCount, snapshot.materialTypedByteCount, frameOwned, geometryOwned, outputOwned, csgOutputOwned, reused, timing);
     }
-    public void dispatchAvboitDepthWarp(mut CommandList commandList, mut AvboitFrameTargets targets);
     public void dispatchAvboitDepthWarp(mut CommandList commandList, mut AvboitFrameTargets targets, in GpuTimingSampleAttribution timingAttribution, mut b8 timingRecorded);
-    public void dispatchAvboitIntegration(mut CommandList commandList, mut AvboitFrameTargets targets);
     public void dispatchAvboitIntegration(mut CommandList commandList, mut AvboitFrameTargets targets, in GpuTimingSampleAttribution timingAttribution, mut b8 timingRecorded);
 
     private void renderAvboitMaterialPass(

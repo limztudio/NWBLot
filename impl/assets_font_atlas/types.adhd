@@ -123,13 +123,6 @@ b8 IsValidFontAtlasGroupDimensions(in u32 width, in u32 height, in u32 channelCo
     ;
 }
 
-Expected<usize> TryComputeFontAtlasOccupancyWordCount(in u32 width, in u32 height, in u32 channelCount){
-    if(!IsValidFontAtlasGroupDimensions(width, height, channelCount))
-        return MakeUnexpected(Failure());
-    const usize totalBits = cast<usize>(width) * cast<usize>(height) * cast<usize>(channelCount);
-    return (totalBits + s_FontAtlasOccupiedWordLastBit) / s_FontAtlasBitsPerOccupiedWord;
-}
-
 b8 IsValidFontAtlasBakeParameters(in u32 bakePpem, in u32 spreadPixels, in u32 guardTexels, in FontAtlasRasterMode rasterMode){
     return
         bakePpem >= s_FontAtlasMinBakePpem

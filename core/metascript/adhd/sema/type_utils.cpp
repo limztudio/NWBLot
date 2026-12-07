@@ -277,7 +277,7 @@ private:
     };
 
     static inline constexpr u32 s_BinaryCacheMagic = 0x4E574250u;
-    static inline constexpr u32 s_BinaryCacheVersion = 15u;
+    static inline constexpr u32 s_BinaryCacheVersion = 16u;
 
     [[nodiscard]] static u64 ComputeBinaryCacheSchemaSignature()noexcept{
         u64 sig = s_Fnv64OffsetBasis;
@@ -439,6 +439,7 @@ public:
         , m_loadError(m_arena)
         , m_ownedStrings(m_arena)
         , m_ownedTypeRefs(m_arena)
+        , m_ownedExprs(m_arena)
         , m_ownedTemplateParamLists(m_arena)
         , m_objectTypes(m_arena)
         , m_enums(m_arena)
@@ -668,6 +669,29 @@ private:
         return MStringView(stored.data(), stored.size());
     }
 
+    [[nodiscard]] Expr* cloneConstantExpr(const Expr* const src){
+        if(!src)
+            return nullptr;
+        m_ownedExprs.push_back(MakeGlobalUnique<Expr>(m_arena, m_arena));
+        Expr* const dst = m_ownedExprs.back().get();
+        dst->kind = src->kind;
+        dst->layoutQuery = src->layoutQuery;
+        dst->op = src->op;
+        dst->span = src->span;
+        dst->text = ownString(src->text);
+        dst->isPostfix = src->isPostfix;
+        dst->lhs = cloneConstantExpr(src->lhs);
+        dst->rhs = cloneConstantExpr(src->rhs);
+        dst->targetType = cloneTypeRef(src->targetType);
+        dst->scopeChain.reserve(src->scopeChain.size());
+        for(const MStringView seg : src->scopeChain)
+            dst->scopeChain.push_back(ownString(seg));
+        dst->arguments.reserve(src->arguments.size());
+        for(const Expr* const arg : src->arguments)
+            dst->arguments.push_back(cloneConstantExpr(arg));
+        return dst;
+    }
+
     [[nodiscard]] TypeRef* cloneTypeRef(const TypeRef* const src){
         if(!src)
             return nullptr;
@@ -675,13 +699,13 @@ private:
         TypeRef* const dst = m_ownedTypeRefs.back().get();
         dst->name = ownString(src->name);
         dst->refMode = src->refMode;
-        dst->inferredCaptureBytes = src->inferredCaptureBytes;
+        dst->funcCaptureBytes = src->funcCaptureBytes;
         dst->span = src->span;
         dst->isFuncType = src->isFuncType;
         dst->isAuto = src->isAuto;
         dst->templateArgs.reserve(src->templateArgs.size());
         for(const TypeArg& arg : src->templateArgs)
-            dst->templateArgs.push_back(TypeArg{ cloneTypeRef(arg.type), ownString(arg.constantText) });
+            dst->templateArgs.push_back(TypeArg{ cloneTypeRef(arg.type), cloneConstantExpr(arg.constantExpr) });
         dst->funcReturnType = cloneTypeRef(src->funcReturnType);
         dst->funcParams.reserve(src->funcParams.size());
         for(const FuncParamType& fp : src->funcParams)
@@ -816,8 +840,12 @@ private:
         }
         if(isMut && tname == "FixedVector" && type.templateArgs.size() == 2u && type.templateArgs[0].type && type.templateArgs[0].type->name == BuiltinTypeSemantics::ByteScalarTypeName())
             return BuiltinFunctionArgRule::MutByteFixedVector;
-        if(isMut && tname == "Array" && type.templateArgs.size() == 2u && type.templateArgs[0].type && type.templateArgs[0].type->name == BuiltinTypeSemantics::UInt64ScalarTypeName() && type.templateArgs[1].constantOrTypeName() == "64")
-            return BuiltinFunctionArgRule::MutableU64Array64;
+        if(isMut && tname == "Array" && type.templateArgs.size() == 2u && type.templateArgs[0].type && type.templateArgs[0].type->name == BuiltinTypeSemantics::UInt64ScalarTypeName()){
+            const Expr* countExpr = type.templateArgs[1].constantExpr;
+            u64 parsedCount = 0u;
+            if(countExpr && countExpr->kind == ExprKind::IntegerLiteral && LiteralDecoder::TryParseUnsignedIntegerLiteral(countExpr->text, parsedCount) && parsedCount == 64u)
+                return BuiltinFunctionArgRule::MutableU64Array64;
+        }
 
         MString key = buildPairKey(tname, isMut ? MStringView("1") : MStringView("0"));
         if(const auto it = m_exactRuleByKey.find(MStringView(key.data(), key.size())); it != m_exactRuleByKey.end())
@@ -988,9 +1016,10 @@ private:
                 fInfo.fieldName = ownString(field->name);
                 fInfo.fieldTypeName = ownString(field->type->name);
                 if(!field->type->templateArgs.empty()){
-                    fInfo.elemTypeName = ownString(field->type->templateArgs[0].constantOrTypeName());
+                    if(field->type->templateArgs[0].type)
+                        fInfo.elemTypeName = ownString(field->type->templateArgs[0].type->name);
                     if(field->type->templateArgs.size() >= 2u)
-                        fInfo.countText = ownString(field->type->templateArgs[1].constantOrTypeName());
+                        fInfo.countExpr = cloneConstantExpr(field->type->templateArgs[1].constantExpr);
                 }
                 if(SymbolTable::IsSimdRegisterType(fInfo.fieldTypeName) && m_simdFieldTypes.find(obj.adhdName) == m_simdFieldTypes.end())
                     m_simdFieldTypes.emplace(MString(obj.adhdName.data(), obj.adhdName.size(), m_arena), 1u);
@@ -1113,9 +1142,10 @@ private:
                 const auto resolveInner = [&](const TypeRef& innerType, const u32 innerDepth, usize& innerSize, usize& innerAlign)noexcept{
                     self(self, innerType, innerDepth, innerSize, innerAlign);
                 };
-                const auto parseCount = [](const MStringView countText)noexcept -> usize{
+                const auto parseCount = [](const TypeArg& countArg)noexcept -> usize{
+                    const Expr* countExpr = countArg.constantExpr;
                     u64 countVal = 0u;
-                    if(LiteralDecoder::TryParseUnsignedIntegerLiteral(countText, countVal) && countVal > 0u)
+                    if(countExpr && countExpr->kind == ExprKind::IntegerLiteral && LiteralDecoder::TryParseUnsignedIntegerLiteral(countExpr->text, countVal) && countVal > 0u)
                         return static_cast<usize>(countVal);
                     return 1u;
                 };
@@ -1247,6 +1277,7 @@ private:
         m_loadError.clear();
         m_ownedStrings.clear();
         m_ownedTypeRefs.clear();
+        m_ownedExprs.clear();
         m_ownedTemplateParamLists.clear();
         m_objectTypes.clear();
         m_enums.clear();
@@ -1368,14 +1399,24 @@ private:
                 return nullptr;
             return m_ownedTypeRefs[static_cast<usize>(idx)].get();
         };
+        const auto resolveExprPtr = [&](const i32 idx)noexcept -> Expr*{
+            if(idx < 0 || static_cast<usize>(idx) >= m_ownedExprs.size())
+                return nullptr;
+            return m_ownedExprs[static_cast<usize>(idx)].get();
+        };
 
         const auto readTypeRefAndPopulate = [&]() -> b8{
             u32 typeRefCount = 0u;
-            if(!reader.readValue(typeRefCount) || typeRefCount > 65536u)
+            u32 exprCount = 0u;
+            if(!reader.readValue(typeRefCount) || typeRefCount > 65536u
+                || !reader.readValue(exprCount) || exprCount > 65536u)
                 return false;
             m_ownedTypeRefs.reserve(typeRefCount);
             for(u32 i = 0u; i < typeRefCount; ++i)
                 m_ownedTypeRefs.push_back(MakeGlobalUnique<TypeRef>(m_arena, m_arena));
+            m_ownedExprs.reserve(exprCount);
+            for(u32 i = 0u; i < exprCount; ++i)
+                m_ownedExprs.push_back(MakeGlobalUnique<Expr>(m_arena, m_arena));
 
             for(u32 i = 0u; i < typeRefCount; ++i){
                 TypeRef& tr = *m_ownedTypeRefs[i];
@@ -1398,15 +1439,15 @@ private:
                 if(tplArgCount > 1024u || funcParamCount > 1024u)
                     return false;
                 tr.refMode = static_cast<ParamPassingMode::Enum>(refModeByte);
-                tr.inferredCaptureBytes = static_cast<usize>(captureBytes);
+                tr.funcCaptureBytes = static_cast<usize>(captureBytes);
                 tr.funcReturnType = resolveTypePtr(funcRetIdx);
                 tr.templateArgs.reserve(tplArgCount);
                 for(u32 a = 0u; a < tplArgCount; ++a){
                     i32 argTypeIdx = -1;
-                    MStringView constText;
-                    if(!reader.readValue(argTypeIdx) || !reader.readStringRef(m_sourceText, constText))
+                    i32 constExprIdx = -1;
+                    if(!reader.readValue(argTypeIdx) || !reader.readValue(constExprIdx))
                         return false;
-                    tr.templateArgs.push_back(TypeArg{ resolveTypePtr(argTypeIdx), constText });
+                    tr.templateArgs.push_back(TypeArg{ resolveTypePtr(argTypeIdx), resolveExprPtr(constExprIdx) });
                 }
                 tr.funcParams.reserve(funcParamCount);
                 for(u32 p = 0u; p < funcParamCount; ++p){
@@ -1415,6 +1456,55 @@ private:
                     if(!reader.readValue(pModeByte) || !reader.readValue(pTypeIdx))
                         return false;
                     tr.funcParams.push_back(FuncParamType{ static_cast<ParamPassingMode::Enum>(pModeByte), resolveTypePtr(pTypeIdx) });
+                }
+            }
+
+            for(u32 i = 0u; i < exprCount; ++i){
+                Expr& expr = *m_ownedExprs[i];
+                u8 kindByte = 0u;
+                u8 layoutByte = 0u;
+                u16 opVal = 0u;
+                b8 isPostfix = false;
+                i32 lhsIdx = -1;
+                i32 rhsIdx = -1;
+                i32 targetTypeIdx = -1;
+                u32 scopeCount = 0u;
+                u32 argCount = 0u;
+                if(!reader.readValue(kindByte)
+                    || !reader.readValue(layoutByte)
+                    || !reader.readValue(opVal)
+                    || !reader.readBool(isPostfix)
+                    || !reader.readStringRef(m_sourceText, expr.text)
+                    || !reader.readValue(expr.span)
+                    || !reader.readValue(lhsIdx)
+                    || !reader.readValue(rhsIdx)
+                    || !reader.readValue(targetTypeIdx)
+                    || !reader.readValue(scopeCount)
+                    || !reader.readValue(argCount)
+                )
+                    return false;
+                if(scopeCount > 256u || argCount > 256u)
+                    return false;
+                expr.kind = static_cast<ExprKind::Enum>(kindByte);
+                expr.layoutQuery = static_cast<LayoutQueryKind::Enum>(layoutByte);
+                expr.op = static_cast<TokenType::Enum>(opVal);
+                expr.isPostfix = isPostfix;
+                expr.lhs = resolveExprPtr(lhsIdx);
+                expr.rhs = resolveExprPtr(rhsIdx);
+                expr.targetType = resolveTypePtr(targetTypeIdx);
+                expr.scopeChain.reserve(scopeCount);
+                for(u32 s = 0u; s < scopeCount; ++s){
+                    MStringView seg;
+                    if(!reader.readStringRef(m_sourceText, seg))
+                        return false;
+                    expr.scopeChain.push_back(seg);
+                }
+                expr.arguments.reserve(argCount);
+                for(u32 a = 0u; a < argCount; ++a){
+                    i32 argIdx = -1;
+                    if(!reader.readValue(argIdx))
+                        return false;
+                    expr.arguments.push_back(resolveExprPtr(argIdx));
                 }
             }
 
@@ -1545,15 +1635,17 @@ private:
         m_fields.reserve(fieldCount);
         for(u32 i = 0u; i < fieldCount; ++i){
             BuiltinFieldInfo field{};
+            i32 countExprIdx = -1;
             if(!reader.readStringRef(m_sourceText, field.receiverTypeName)
                 || !reader.readStringRef(m_sourceText, field.fieldName)
                 || !reader.readStringRef(m_sourceText, field.fieldTypeName)
                 || !reader.readStringRef(m_sourceText, field.elemTypeName)
-                || !reader.readStringRef(m_sourceText, field.countText)
+                || !reader.readValue(countExprIdx)
             ){
                 resetRegistryState();
                 return false;
             }
+            field.countExpr = resolveExprPtr(countExprIdx);
             m_fields.push_back(field);
         }
 
@@ -1873,33 +1965,55 @@ private:
 
         MVector<const TypeRef*> flatTypeRefs(scratchArena);
         HashMap<const TypeRef*, i32, MetaArena> typeRefIndices(scratchArena);
-        const auto registerTypeRef = [&](const auto& self, const TypeRef* const tr) -> void{
-            if(!tr || typeRefIndices.find(tr) != typeRefIndices.end())
-                return;
-            const i32 idx = static_cast<i32>(flatTypeRefs.size());
-            flatTypeRefs.push_back(tr);
-            typeRefIndices.emplace(tr, idx);
-            for(const TypeArg& arg : tr->templateArgs)
-                self(self, arg.type);
-            self(self, tr->funcReturnType);
-            for(const FuncParamType& fp : tr->funcParams)
-                self(self, fp.type);
+        MVector<const Expr*> flatExprs(scratchArena);
+        HashMap<const Expr*, i32, MetaArena> exprIndices(scratchArena);
+        const auto registerExprAndType = [&](const auto& self, const TypeRef* const tr, const Expr* const expr) -> void{
+            if(tr && typeRefIndices.find(tr) == typeRefIndices.end()){
+                const i32 idx = static_cast<i32>(flatTypeRefs.size());
+                flatTypeRefs.push_back(tr);
+                typeRefIndices.emplace(tr, idx);
+                for(const TypeArg& arg : tr->templateArgs){
+                    self(self, arg.type, nullptr);
+                    self(self, nullptr, arg.constantExpr);
+                }
+                self(self, tr->funcReturnType, nullptr);
+                for(const FuncParamType& fp : tr->funcParams)
+                    self(self, fp.type, nullptr);
+            }
+            if(expr && exprIndices.find(expr) == exprIndices.end()){
+                const i32 idx = static_cast<i32>(flatExprs.size());
+                flatExprs.push_back(expr);
+                exprIndices.emplace(expr, idx);
+                self(self, nullptr, expr->lhs);
+                self(self, nullptr, expr->rhs);
+                self(self, expr->targetType, nullptr);
+                for(const Expr* const arg : expr->arguments)
+                    self(self, nullptr, arg);
+            }
+        };
+        const auto registerTypeRef = [&](const TypeRef* const tr) -> void{
+            registerExprAndType(registerExprAndType, tr, nullptr);
+        };
+        const auto registerExpr = [&](const Expr* const expr) -> void{
+            registerExprAndType(registerExprAndType, nullptr, expr);
         };
 
         for(const auto& tpListPtr : m_ownedTemplateParamLists){
             for(const TemplateParamDecl& tp : *tpListPtr){
-                registerTypeRef(registerTypeRef, tp.constValueType);
+                registerTypeRef(tp.constValueType);
                 for(const TypeRef* const bound : tp.interfaceBounds)
-                    registerTypeRef(registerTypeRef, bound);
+                    registerTypeRef(bound);
             }
         }
         for(const auto& methodPtr : m_polymorphicMethods){
             if(!methodPtr)
                 continue;
-            registerTypeRef(registerTypeRef, methodPtr->returnType);
+            registerTypeRef(methodPtr->returnType);
             for(const ParamDecl& p : methodPtr->params)
-                registerTypeRef(registerTypeRef, p.type);
+                registerTypeRef(p.type);
         }
+        for(const BuiltinFieldInfo& f : m_fields)
+            registerExpr(f.countExpr);
 
         HashMap<const TemplateParamDecl*, i32, MetaArena> tplListByFirstPtr(scratchArena);
         for(usize li = 0u; li < m_ownedTemplateParamLists.size(); ++li){
@@ -1909,10 +2023,11 @@ private:
         }
 
         writer.writeValue(static_cast<u32>(flatTypeRefs.size()));
+        writer.writeValue(static_cast<u32>(flatExprs.size()));
         for(const TypeRef* const tr : flatTypeRefs){
             writer.writeString(tr->name);
             writer.writeValue(static_cast<u8>(tr->refMode));
-            writer.writeValue(static_cast<u64>(tr->inferredCaptureBytes));
+            writer.writeValue(static_cast<u64>(tr->funcCaptureBytes));
             writer.writeValue(tr->span);
             writer.writeBool(tr->isFuncType);
             writer.writeBool(tr->isAuto);
@@ -1922,13 +2037,36 @@ private:
             writer.writeValue(static_cast<u32>(tr->funcParams.size()));
             for(const TypeArg& arg : tr->templateArgs){
                 const i32 argIdx = arg.type ? typeRefIndices.find(arg.type)->second : -1;
+                const i32 constExprIdx = arg.constantExpr ? exprIndices.find(arg.constantExpr)->second : -1;
                 writer.writeValue(argIdx);
-                writer.writeString(arg.constantText);
+                writer.writeValue(constExprIdx);
             }
             for(const FuncParamType& fp : tr->funcParams){
                 writer.writeValue(static_cast<u8>(fp.mode));
                 const i32 ptIdx = fp.type ? typeRefIndices.find(fp.type)->second : -1;
                 writer.writeValue(ptIdx);
+            }
+        }
+        for(const Expr* const expr : flatExprs){
+            writer.writeValue(static_cast<u8>(expr->kind));
+            writer.writeValue(static_cast<u8>(expr->layoutQuery));
+            writer.writeValue(static_cast<u16>(expr->op));
+            writer.writeBool(expr->isPostfix);
+            writer.writeString(expr->text);
+            writer.writeValue(expr->span);
+            const i32 lhsIdx = expr->lhs ? exprIndices.find(expr->lhs)->second : -1;
+            const i32 rhsIdx = expr->rhs ? exprIndices.find(expr->rhs)->second : -1;
+            const i32 targetTypeIdx = expr->targetType ? typeRefIndices.find(expr->targetType)->second : -1;
+            writer.writeValue(lhsIdx);
+            writer.writeValue(rhsIdx);
+            writer.writeValue(targetTypeIdx);
+            writer.writeValue(static_cast<u32>(expr->scopeChain.size()));
+            writer.writeValue(static_cast<u32>(expr->arguments.size()));
+            for(const MStringView seg : expr->scopeChain)
+                writer.writeString(seg);
+            for(const Expr* const arg : expr->arguments){
+                const i32 argIdx = arg ? exprIndices.find(arg)->second : -1;
+                writer.writeValue(argIdx);
             }
         }
 
@@ -2003,7 +2141,8 @@ private:
             writer.writeString(f.fieldName);
             writer.writeString(f.fieldTypeName);
             writer.writeString(f.elemTypeName);
-            writer.writeString(f.countText);
+            const i32 countExprIdx = f.countExpr ? exprIndices.find(f.countExpr)->second : -1;
+            writer.writeValue(countExprIdx);
         }
 
         writer.writeValue(static_cast<u32>(m_receiverMethods.size()));
@@ -2313,6 +2452,7 @@ private:
     MString m_loadError;
     MVector<GlobalUniquePtr<MString>> m_ownedStrings;
     MVector<GlobalUniquePtr<TypeRef>> m_ownedTypeRefs;
+    MVector<GlobalUniquePtr<Expr>> m_ownedExprs;
     MVector<GlobalUniquePtr<MVector<TemplateParamDecl>>> m_ownedTemplateParamLists;
     MVector<BuiltinObjectTypeInfo> m_objectTypes;
     MVector<BuiltinEnumInfo> m_enums;

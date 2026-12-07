@@ -3,6 +3,7 @@
 
 
 #include <impl/physics/manifold_hull.adhd>
+#include <impl/physics/shared/spatial_query_common.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -812,44 +813,20 @@ LocalRayHit RayCastHeightfieldDetailed(
     );
     const f32 gx = gxz.x;
     const f32 gz = gxz.y;
-    isize cx = cast<isize>(gx);
-    isize cz = cast<isize>(gz);
+    i32 cx = cast<i32>(gx);
+    i32 cz = cast<i32>(gz);
 
-    isize stepX = 0;
-    f32 tDeltaX = s_MaxF32;
-    f32 tMaxX = s_MaxF32;
-    if(localDir.x > 1.0e-8f){
-        stepX = 1;
-        tDeltaX = sx / localDir.x;
-        const f32 nextBoundX = hf.originMaxY.x + cast<f32>(cx + 1) * sx;
-        tMaxX = (nextBoundX - localOrigin.x) / localDir.x;
-    }
-    else if(localDir.x < -1.0e-8f){
-        stepX = -1;
-        tDeltaX = -sx / localDir.x;
-        const f32 nextBoundX = hf.originMaxY.x + cast<f32>(cx) * sx;
-        tMaxX = (nextBoundX - localOrigin.x) / localDir.x;
-    }
-
-    isize stepZ = 0;
-    f32 tDeltaZ = s_MaxF32;
-    f32 tMaxZ = s_MaxF32;
-    if(localDir.z > 1.0e-8f){
-        stepZ = 1;
-        tDeltaZ = sz / localDir.z;
-        const f32 nextBoundZ = hf.originMaxY.z + cast<f32>(cz + 1) * sz;
-        tMaxZ = (nextBoundZ - localOrigin.z) / localDir.z;
-    }
-    else if(localDir.z < -1.0e-8f){
-        stepZ = -1;
-        tDeltaZ = -sz / localDir.z;
-        const f32 nextBoundZ = hf.originMaxY.z + cast<f32>(cz) * sz;
-        tMaxZ = (nextBoundZ - localOrigin.z) / localDir.z;
-    }
+    i32 stepX = 0;
+    i32 stepZ = 0;
+    f32 tDeltaX = 1.0e30f;
+    f32 tDeltaZ = 1.0e30f;
+    f32 tMaxX = 1.0e30f;
+    f32 tMaxZ = 1.0e30f;
+    NwbPhysicsHfInitDda(localOrigin, localDir, VectorSingle(hf.originMaxY, 0.0f), sx, sz, cx, cz, stepX, stepZ, tDeltaX, tDeltaZ, tMaxX, tMaxZ);
 
     const usize maxSteps = cast<usize>(cellCols + cellRows + 4u);
     for(usize step = 0u; step < maxSteps; ++step){
-        if(cx < 0 || cz < 0 || cx >= cast<isize>(cellCols) || cz >= cast<isize>(cellRows))
+        if(cx < 0 || cz < 0 || cx >= cast<i32>(cellCols) || cz >= cast<i32>(cellRows))
             break;
 
         TestHeightfieldCellRay(hf, cast<u32>(cx), cast<u32>(cz), localOrigin, localDir, cullBackFaces, hfShapeId, triFilter, curMax, best, outCellIndex, outBarycentrics);
@@ -857,17 +834,9 @@ LocalRayHit RayCastHeightfieldDetailed(
         if(best.hit() && best.fraction() <= tCellExit + 1.0e-5f)
             break;
 
-        if(tCellExit > curMax)
+        f32 unusedCurT = 0.0f;
+        if(!NwbPhysicsHfStepDda(stepX, stepZ, tDeltaX, tDeltaZ, curMax, cx, cz, tMaxX, tMaxZ, unusedCurT))
             break;
-
-        if(tMaxX <= tMaxZ){
-            cx += stepX;
-            tMaxX += tDeltaX;
-        }
-        else{
-            cz += stepZ;
-            tMaxZ += tDeltaZ;
-        }
     }
 
     if(best.hit()){
@@ -1204,7 +1173,8 @@ void EvalHeightfieldShapeCastCell(
                 outCellIndex = cellIdx;
                 bestKey = candKey;
                 const VectorSingle localHit = InverseTransformPointValues(posHf, rotHf, triHit.point());
-                outBarycentrics = ComputeTriangleBarycentrics(localHit, VectorSingle(triPts[0u], 0.0f), VectorSingle(triPts[1u], 0.0f), VectorSingle(triPts[2u], 0.0f));
+                const VectorSingle hitBary = NwbPhysicsClosestPointBaryTriangle(localHit, VectorSingle(triPts[0u], 0.0f), VectorSingle(triPts[1u], 0.0f), VectorSingle(triPts[2u], 0.0f));
+                outBarycentrics = f32x2u(hitBary.y, hitBary.z);
             }
         }
     }
@@ -1539,10 +1509,10 @@ TimeOfImpactOutput ComputeHeightfieldTimeOfImpactViewsInternal(
     if(!hfB.isValid() || IsProxyViewEmpty(proxyA) || tMax <= 0.0f)
         return emptyOut;
 
-    const f32 angA = ComputeSweepAngularAngle(VectorSingle(sweepA.q0), VectorSingle(sweepA.q1));
+    const f32 angA = NwbPhysicsQuatAngle(VectorSingle(sweepA.q0), VectorSingle(sweepA.q1));
     const Aabb3D hfLocalBox = hfB.computeLocalAabb();
     const f32 hfRad = Vector3Length((VectorSingle(hfLocalBox.upperBound) - VectorSingle(hfLocalBox.lowerBound)) * 0.5f).x;
-    const f32 angB = ComputeSweepAngularAngle(VectorSingle(sweepB.q0), VectorSingle(sweepB.q1));
+    const f32 angB = NwbPhysicsQuatAngle(VectorSingle(sweepB.q0), VectorSingle(sweepB.q1));
 
     Array<f32x4, 3u> sampleRelPos;
     Array<f32x4, 3u> sampleRelRot;
@@ -1554,8 +1524,8 @@ TimeOfImpactOutput ComputeHeightfieldTimeOfImpactViewsInternal(
     VectorSingle relRot(0.0f, 0.0f, 0.0f, 1.0f);
     for(usize si = 0u; si < 3u; ++si){
         const f32 sampleT = 0.5f * cast<f32>(si) * tMax;
-        EvalSweepTransformValues(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), VectorSingle(sweepA.q0), VectorSingle(sweepA.q1), VectorSingle(sweepA.localCenter), sampleT, posA, rotA);
-        EvalSweepTransformValues(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), sampleT, posB, rotB);
+        NwbPhysicsEvalSweepPose(VectorSingle(sweepA.c0), VectorSingle(sweepA.c1), VectorSingle(sweepA.q0), VectorSingle(sweepA.q1), VectorSingle(sweepA.localCenter), sampleT, posA, rotA);
+        NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), sampleT, posB, rotB);
         RelativeTransformValues(posB, rotB, posA, rotA, relPos, relRot);
         sampleRelPos[si] = f32x4(relPos, 0.0f);
         sampleRelRot[si] = f32x4(relRot);
@@ -1606,7 +1576,7 @@ LocalRayHit ShapeCastHeightfieldViewRotatedDetailed(
     VectorSingle localEndPos(0.0f);
     VectorSingle localEndRot(0.0f, 0.0f, 0.0f, 1.0f);
     RelativeTransformValues(posHf, rotHf, VectorSingle(sweepA.c1), q1, localEndPos, localEndRot);
-    const f32 angA = ComputeSweepAngularAngle(startRot, q1);
+    const f32 angA = NwbPhysicsQuatAngle(startRot, q1);
     const f32 radA = ComputeProxyViewBoundingRadius(queryProxy, VectorSingle(0.0f));
     const f32 angSpeedBound = angA * radA;
     VectorSingle pMin(0.0f);
@@ -1699,7 +1669,8 @@ LocalRayHit ShapeCastHeightfieldViewRotatedDetailed(
                     curMax = toi.fraction();
                     outCellIndex = cellIdx;
                     const VectorSingle localHit = InverseTransformPointValues(posHf, rotHf, toi.point());
-                    outBarycentrics = ComputeTriangleBarycentrics(localHit, VectorSingle(triPts[0u], 0.0f), VectorSingle(triPts[1u], 0.0f), VectorSingle(triPts[2u], 0.0f));
+                    const VectorSingle hitBary = NwbPhysicsClosestPointBaryTriangle(localHit, VectorSingle(triPts[0u], 0.0f), VectorSingle(triPts[1u], 0.0f), VectorSingle(triPts[2u], 0.0f));
+                    outBarycentrics = f32x2u(hitBary.y, hitBary.z);
                     const VectorSingle n = toi.normal();
                     best.pointFraction = f32x4(toi.point(), curMax);
                     best.normalHit = f32x3_u32(n.x, n.y, n.z, 1u);
@@ -1790,35 +1761,7 @@ b8 IsHeightfieldGridVertexSmooth(in HeightfieldShape hf, in u32 vx, in u32 vz){
     const VectorSingle p12(x0, hP.y, zp, 0.0f);
     const VectorSingle p22(xp, hP.z, zp, 0.0f);
 
-    if(!hf.flipDiagonal){
-        const VectorSingle nNW1 = ComputeHeightfieldTriNormal(p10, p01, p11);
-        const VectorSingle nNE0 = ComputeHeightfieldTriNormal(p10, p11, p20);
-        const VectorSingle nNE1 = ComputeHeightfieldTriNormal(p20, p11, p21);
-        const VectorSingle nSW0 = ComputeHeightfieldTriNormal(p01, p02, p11);
-        const VectorSingle nSW1 = ComputeHeightfieldTriNormal(p11, p02, p12);
-        const VectorSingle nSE0 = ComputeHeightfieldTriNormal(p11, p12, p21);
-
-        return IsHeightfieldDihedralSmooth(nNW1, p11, p20, nNE0)
-            && IsHeightfieldDihedralSmooth(nNE0, p11, p21, nNE1)
-            && IsHeightfieldDihedralSmooth(nNE1, p11, p12, nSE0)
-            && IsHeightfieldDihedralSmooth(nSE0, p11, p02, nSW1)
-            && IsHeightfieldDihedralSmooth(nSW1, p11, p01, nSW0)
-            && IsHeightfieldDihedralSmooth(nSW0, p11, p10, nNW1);
-    }
-
-    const VectorSingle mNW0 = ComputeHeightfieldTriNormal(p00, p01, p11);
-    const VectorSingle mNW1 = ComputeHeightfieldTriNormal(p00, p11, p10);
-    const VectorSingle mNE0 = ComputeHeightfieldTriNormal(p10, p11, p21);
-    const VectorSingle mSE1 = ComputeHeightfieldTriNormal(p11, p22, p21);
-    const VectorSingle mSE0 = ComputeHeightfieldTriNormal(p11, p12, p22);
-    const VectorSingle mSW1 = ComputeHeightfieldTriNormal(p01, p12, p11);
-
-    return IsHeightfieldDihedralSmooth(mNW0, p11, p10, mNW1)
-        && IsHeightfieldDihedralSmooth(mNW1, p11, p21, mNE0)
-        && IsHeightfieldDihedralSmooth(mNE0, p11, p22, mSE1)
-        && IsHeightfieldDihedralSmooth(mSE1, p11, p12, mSE0)
-        && IsHeightfieldDihedralSmooth(mSE0, p11, p01, mSW1)
-        && IsHeightfieldDihedralSmooth(mSW1, p11, p00, mNW0);
+    return NwbPhysicsHfPatchVertexSmooth(p00, p10, p20, p01, p11, p21, p02, p12, p22, hf.flipDiagonal);
 }
 
 u8 ComputeHeightfieldTriangleEdgeFlags(

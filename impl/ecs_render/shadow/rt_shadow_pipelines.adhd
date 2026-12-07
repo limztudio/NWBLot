@@ -2,42 +2,43 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/gpu/sw_binding_slots.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_resolve_binding_slots.adhd>
+#include <impl/ecs_render/shadow/sw_binding_slots.adhd>
+#include <impl/ecs_render/shadow/shadow_resolve_binding_slots.adhd>
 #include <impl/assets_graphics/shadow_subsystem.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/shadow/shadow_pipeline_set.adhd>
-#include <impl/ecs_render/shadow/rt_shadow_state.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_geometry_downsample_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_rayquery_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_rayquery_soft_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_reproject_merge_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_reproject_merge_combined_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_resolve_combined_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_resolve_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_resolve_rgb_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_resolve_wavelet_combined_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_shadow_opaque_prepass_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_shadow_soft_opaque_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_buildargs_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_classify_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_coarse_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_indirect_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_resolve_cs.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_shadow_transparent_soft_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_geometry_downsample_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_rayquery_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_rayquery_soft_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_reproject_merge_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_reproject_merge_combined_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_resolve_combined_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_resolve_upsample_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_resolve_wavelet_cs.adhd>
+#include <impl/ecs_render/shadow/shadow_resolve_wavelet_combined_cs.adhd>
+#include <impl/ecs_render/shadow/sw_shadow_opaque_prepass_cs.adhd>
+#include <impl/ecs_render/shadow/sw_shadow_soft_opaque_cs.adhd>
+#include <impl/ecs_render/shadow/sw_shadow_transparent_buildargs_cs.adhd>
+#include <impl/ecs_render/shadow/sw_shadow_transparent_classify_cs.adhd>
+#include <impl/ecs_render/shadow/sw_shadow_transparent_coarse_cs.adhd>
+#include <impl/ecs_render/shadow/sw_shadow_transparent_indirect_cs.adhd>
+#include <impl/ecs_render/shadow/sw_shadow_transparent_resolve_cs.adhd>
+#include <impl/ecs_render/shadow/sw_shadow_transparent_soft_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 static_assert(s_ShaderShadowResolveStageWavelet == 1u && s_ShaderShadowResolveStageUpsample == 2u);
-static_assert(size_of<ShadowRqSoftPushConstants>() >= size_of<ShadowRqPushConstants>());
 static_assert(GpuParamsByteSize(ShadowRayqueryPipeline) <= GpuParamsByteSize(ShadowRayquerySoftPipeline));
-static_assert(GpuParamsByteSize(SwShadowTransparentClassifyPipeline) == size_of<SwShadowHeapPushConstants>());
-static_assert(GpuParamsByteSize(SwShadowTransparentBuildArgsPipeline) == size_of<SwShadowHeapPushConstants>());
-static_assert(GpuParamsByteSize(ShadowResolvePipeline) == GpuParamsByteSize(ShadowResolveRgbPipeline));
-static_assert(GpuParamsByteSize(ShadowResolvePipeline) == GpuParamsByteSize(ShadowResolveCombinedPipeline));
+static_assert(GpuParamsByteSize(ShadowReprojectMergeCombinedPipeline) <= s_MaxPushConstantSize);
+static_assert(GpuParamsByteSize(ShadowReprojectMergePipeline) <= s_MaxPushConstantSize);
+static_assert(GpuParamsByteSize(SwShadowTransparentSoftPipeline) <= s_MaxPushConstantSize);
+static_assert(GpuParamsByteSize(ShadowResolveWaveletPipeline) <= s_MaxPushConstantSize);
+static_assert(GpuParamsByteSize(ShadowResolveUpsamplePipeline) <= s_MaxPushConstantSize);
+static_assert(GpuParamsByteSize(ShadowResolveCombinedPipeline) <= s_MaxPushConstantSize);
+static_assert(GpuParamsByteSize(ShadowResolveWaveletCombinedPipeline) <= s_MaxPushConstantSize);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -73,15 +74,17 @@ b8 CanPrepareSoftCombinedResolvePipelines(in b8 softShadowReady, in b8 softTrans
 
 
 b8 EnsureResolveChannel(
-    in Name shaderId,
+    in StringView channelVariant,
     mut GpuKernelPipelineCache kernelPipelineCache,
     mut RendererShaderSystem shaders,
     mut Device device,
     mut b8 failed
 ){
+    const Name waveletShaderId = GpuShaderId(ShadowResolveWaveletPipeline, "compute");
+    const Name upsampleShaderId = GpuShaderId(ShadowResolveUpsamplePipeline, "compute");
     if(
-        kernelPipelineCache.findPipeline(shaderId, s_ShadowResolveWaveletVariant).has_value()
-        && kernelPipelineCache.findPipeline(shaderId, s_ShadowResolveUpsampleVariant).has_value()
+        kernelPipelineCache.findPipeline(waveletShaderId, channelVariant).has_value()
+        && kernelPipelineCache.findPipeline(upsampleShaderId, channelVariant).has_value()
     )
         return true;
     if(failed)
@@ -90,8 +93,8 @@ b8 EnsureResolveChannel(
         return false;
 
     if(
-        RegisterRendererComputePipeline<ShadowSubsystem>(kernelPipelineCache, device, shaders, shaderId, s_ShadowResolveWaveletVariant, s_SoftShadowResolveShaderScope, false)
-        && RegisterRendererComputePipeline<ShadowSubsystem>(kernelPipelineCache, device, shaders, shaderId, s_ShadowResolveUpsampleVariant, s_SoftShadowResolveShaderScope, false)
+        RegisterRendererComputePipeline<ShadowSubsystem>(kernelPipelineCache, device, shaders, waveletShaderId, channelVariant, s_SoftShadowResolveShaderScope, false)
+        && RegisterRendererComputePipeline<ShadowSubsystem>(kernelPipelineCache, device, shaders, upsampleShaderId, channelVariant, s_SoftShadowResolveShaderScope, false)
     )
         return true;
     error("RendererSystem: failed to create specialized shadow resolve pipeline");
@@ -285,7 +288,7 @@ b8 ShadowPipelineSet::ensureSwShadowPipeline(){
 b8 ShadowPipelineSet::ensureSoftShadowResolvePipeline(){
     mut SoftShadowResolveState resolve = this.m_shadow.m_softShadowResolve;
     return EnsureResolveChannel(
-        GpuShaderId(ShadowResolvePipeline, "compute"),
+        s_ShadowResolveScalarVariant,
         this.m_kernelPipelineCache,
         this.m_shaderSystem,
         this.m_graphics.getDevice(),
@@ -307,7 +310,7 @@ b8 ShadowPipelineSet::ensureShadowGeometryDownsamplePipeline(){
 b8 ShadowPipelineSet::ensureSoftTransparentResolvePipeline(){
     mut SoftShadowResolveState resolve = this.m_shadow.m_softShadowResolve;
     return EnsureResolveChannel(
-        GpuShaderId(ShadowResolveRgbPipeline, "compute"),
+        s_ShadowResolveRgbVariant,
         this.m_kernelPipelineCache,
         this.m_shaderSystem,
         this.m_graphics.getDevice(),

@@ -6,8 +6,9 @@
 #include "impl/physics/shared/math_common.adhd"
 #include "impl/physics/shared/geometry_common.adhd"
 #include "gpu_types.adhd"
+#include "gpu_kernel_helpers.adhd"
 #include "impl/assets_graphics/common/math.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "impl/assets_graphics/bindless/binding_slots.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -30,6 +31,9 @@ UnboundedArray<RWStructuredBuffer<GpuPhysicsBodySim, Std430DataLayout>> g_NwbPhy
 
 [vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
 UnboundedArray<RWStructuredBuffer<GpuPhysicsShapeProxy, Std430DataLayout>> g_NwbPhysicsShapeProxyBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsShapeAabb, Std430DataLayout>> g_NwbPhysicsShapeAabbBuffers;
 
 [vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
 UnboundedArray<RWStructuredBuffer<GpuPhysicsBroadphasePair, Std430DataLayout>> g_NwbPhysicsBroadphasePairBuffers;
@@ -68,12 +72,6 @@ UnboundedArray<RWStructuredBuffer<GpuPhysicsSpatialQuery, Std430DataLayout>> g_N
 UnboundedArray<RWStructuredBuffer<GpuPhysicsSpatialQueryResult, Std430DataLayout>> g_NwbPhysicsSpatialQueryResultBuffers;
 
 [vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<RWStructuredBuffer<GpuPhysicsRenderTransformBinding, Std430DataLayout>> g_NwbPhysicsRenderBindingBuffers;
-
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
-UnboundedArray<RWStructuredBuffer<GpuPhysicsRenderTransformOut, Std430DataLayout>> g_NwbPhysicsRenderTransformOutBuffers;
-
-[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
 UnboundedArray<RWStructuredBuffer<GpuPhysicsShapeMaterial, Std430DataLayout>> g_NwbPhysicsShapeMaterialBuffers;
 
 [vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
@@ -102,6 +100,48 @@ UnboundedArray<RWStructuredBuffer<GpuPhysicsFluidVolume, Std430DataLayout>> g_Nw
 
 [vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
 UnboundedArray<RWStructuredBuffer<GpuPhysicsSoftBendConstraint, Std430DataLayout>> g_NwbPhysicsSoftBendConstraintBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsToiBodySweep, Std430DataLayout>> g_NwbPhysicsToiBodySweepBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsBulletToiInput, Std430DataLayout>> g_NwbPhysicsBulletToiInputBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsBulletToiMeta, Std430DataLayout>> g_NwbPhysicsBulletToiMetaBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsToiCounters, Std430DataLayout>> g_NwbPhysicsToiCountersBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsSpatialQueryAux, Std430DataLayout>> g_NwbPhysicsSpatialQueryAuxBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsSpatialQueryShape, Std430DataLayout>> g_NwbPhysicsSpatialQueryShapeBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsBroadphaseCounters, Std430DataLayout>> g_NwbPhysicsBroadphaseCountersBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsPrepCounters, Std430DataLayout>> g_NwbPhysicsPrepCountersBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsContactMetaFeat, Std430DataLayout>> g_NwbPhysicsContactMetaFeatBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsBodyMaskWake, Std430DataLayout>> g_NwbPhysicsBodyMaskWakeBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsJointRefreshMeta, Std430DataLayout>> g_NwbPhysicsJointRefreshMetaBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsSoftSurfaceTri, Std430DataLayout>> g_NwbPhysicsSoftSurfaceTriBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsSoftGoal, Std430DataLayout>> g_NwbPhysicsSoftGoalBuffers;
+
+[vk_binding(s_BindlessStorageBufferBinding, s_BindlessResourceSetIndex)]
+UnboundedArray<RWStructuredBuffer<GpuPhysicsBodyFilter, Std430DataLayout>> g_NwbPhysicsBodyFilterBuffers;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -245,23 +285,11 @@ u32 NwbPhysicsClosedMeshRayVote(
                 const VectorSingle v0 = VectorSingle(v0Raw.xyz, 0.0f);
                 const VectorSingle v1 = VectorSingle(v1Raw.xyz, 0.0f);
                 const VectorSingle v2 = VectorSingle(v2Raw.xyz, 0.0f);
-                const VectorSingle e1 = v1 - v0;
-                const VectorSingle e2 = v2 - v0;
-                const VectorSingle pvec = Cross(dir3.xyz, e2.xyz);
-                const f32 det = Dot(e1.xyz, pvec.xyz);
-                if(Abs(det) <= 1.0e-8f)
-                    continue;
-                const f32 invDet = 1.0f / det;
-                const VectorSingle tvec = lp3 - v0;
-                const f32 u = Dot(tvec.xyz, pvec.xyz) * invDet;
-                if(u < -1.0e-5f || u > 1.0f + 1.0e-5f)
-                    continue;
-                const VectorSingle qvec = Cross(tvec.xyz, e1.xyz);
-                const f32 v = Dot(dir3.xyz, qvec.xyz) * invDet;
-                if(v < -1.0e-5f || u + v > 1.0f + 1.0e-5f)
-                    continue;
-                const f32 t = Dot(e2.xyz, qvec.xyz) * invDet;
-                if(t > 1.0e-6f)
+                f32 hitT = 0.0f;
+                f32 hitU = 0.0f;
+                f32 hitV = 0.0f;
+                VectorSingle faceCross = VectorSingle(0.0f);
+                if(NwbPhysicsRayTriangleTUV(lp3, dir3, v0, v1, v2, false, 1.0e38f, hitT, hitU, hitV, faceCross) && hitT > 1.0e-6f)
                     ++hitCount;
             }
         }
@@ -297,17 +325,9 @@ b8 NwbPhysicsIsPointInsideClosedMeshStack(
     if(Any(lp3 < rootN0) || Any(lp3 > rootN1))
         return false;
 
-    const VectorSingle dir0 = Normalize(VectorSingle(1.0f, 0.37139067f, 0.21821789f, 0.0f));
-    const VectorSingle dir1 = Normalize(VectorSingle(-0.29317123f, 1.0f, 0.51791341f, 0.0f));
-    const VectorSingle dir2 = Normalize(VectorSingle(0.43189211f, -0.61923417f, 1.0f, 0.0f));
     u32 votes = 0u;
     for(u32 d = 0u; d < 3u; ++d){
-        VectorSingle rayDir = dir2;
-        if(d == 0u)
-            rayDir = dir0;
-        else if(d == 1u)
-            rayDir = dir1;
-        const u32 vote = NwbPhysicsClosedMeshRayVote(nodeBase, triBase, meshNodeSlot, meshTriSlot, lp3, rayDir, outOverflow, stack);
+        const u32 vote = NwbPhysicsClosedMeshRayVote(nodeBase, triBase, meshNodeSlot, meshTriSlot, lp3, NwbPhysicsClosedMeshVoteDir(d), outOverflow, stack);
         if(outOverflow)
             return false;
         if(d == 1u && vote == votes)
@@ -329,22 +349,6 @@ b8 NwbPhysicsIsPointInsideClosedMesh(
     return NwbPhysicsIsPointInsideClosedMeshStack(nodeBase, triBase, meshNodeSlot, meshTriSlot, localPoint, outOverflow, stack);
 }
 
-void NwbPhysicsResolveShapeWorldPose(
-    in GpuPhysicsShapeProxy proxy,
-    in VectorSingle bodyOrigin,
-    in VectorSingle bodyRot,
-    mut VectorSingle outOrigin,
-    mut VectorSingle outRot
-){
-    if((proxy.bodyIndexTypeShape.w & s_GpuShapeFlagHasLocalTransform) != 0u){
-        outOrigin = VectorSingle(bodyOrigin.xyz, 0.0f) + NwbPhysicsQuatRotate(proxy.localTransformPos, bodyRot);
-        outRot = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(bodyRot, proxy.localTransformRot));
-        return;
-    }
-    outOrigin = VectorSingle(bodyOrigin.xyz, 0.0f);
-    outRot = bodyRot;
-}
-
 void NwbPhysicsEmitEvent(
     in u32 prepCountersSlot,
     in u32 eventRingSlot,
@@ -355,24 +359,30 @@ void NwbPhysicsEmitEvent(
     in u32 extraFlags,
     in VectorSingle pointImpulse,
     in VectorSingle normalApproach,
-    in u32x4u bodyIds
+    in u32 bodyIdA,
+    in u32 bodyIdB,
+    in f32 impactImpulse,
+    in u32 extraSlot
 ){
     if(eventRingSlot == s_NullIndex || prepCountersSlot == s_NullIndex || maxEvents == 0u)
         return;
-    RWStructuredBuffer<u32, Std430DataLayout> counters = g_NwbPhysicsUintBuffers[prepCountersSlot];
+    RWStructuredBuffer<GpuPhysicsPrepCounters, Std430DataLayout> counters = g_NwbPhysicsPrepCountersBuffers[prepCountersSlot];
     u32 evIdx = 0u;
-    InterlockedAdd(counters[1u], 1u, evIdx);
+    InterlockedAdd(counters[0u].eventCount, 1u, evIdx);
     if(evIdx < maxEvents){
         GpuPhysicsEvent ev;
         ev.header = u32x4(eventType, dataA, dataB, extraFlags);
         ev.pointImpulse = pointImpulse;
         ev.normalApproach = normalApproach;
-        ev.bodyIds = u32x4(bodyIds.x, bodyIds.y, bodyIds.z, bodyIds.w);
+        ev.bodyIdA = bodyIdA;
+        ev.bodyIdB = bodyIdB;
+        ev.impactImpulse = impactImpulse;
+        ev.extraSlot = extraSlot;
         RWStructuredBuffer<GpuPhysicsEvent, Std430DataLayout> events = g_NwbPhysicsEventBuffers[eventRingSlot];
         events[evIdx] = ev;
     }
     else{
-        InterlockedAdd(counters[5u], 1u);
+        InterlockedAdd(counters[0u].eventOverflowCount, 1u);
     }
 }
 
@@ -812,33 +822,7 @@ b8 NwbPhysicsHfGridVertexSmooth(
     const VectorSingle p12 = VectorSingle(x0, hfOrigin.y + r12 * sy, zp, 0.0f);
     const VectorSingle p22 = VectorSingle(xp, hfOrigin.y + r22 * sy, zp, 0.0f);
 
-    if((hfFlags & s_GpuHfFlagFlipDiagonal) == 0u){
-        const VectorSingle nNW1 = NwbPhysicsHfTriNormal(p10, p01, p11);
-        const VectorSingle nNE0 = NwbPhysicsHfTriNormal(p10, p11, p20);
-        const VectorSingle nNE1 = NwbPhysicsHfTriNormal(p20, p11, p21);
-        const VectorSingle nSW0 = NwbPhysicsHfTriNormal(p01, p02, p11);
-        const VectorSingle nSW1 = NwbPhysicsHfTriNormal(p11, p02, p12);
-        const VectorSingle nSE0 = NwbPhysicsHfTriNormal(p11, p12, p21);
-        return NwbPhysicsHfDihedralSmooth(nNW1, p11, p20, nNE0)
-            && NwbPhysicsHfDihedralSmooth(nNE0, p11, p21, nNE1)
-            && NwbPhysicsHfDihedralSmooth(nNE1, p11, p12, nSE0)
-            && NwbPhysicsHfDihedralSmooth(nSE0, p11, p02, nSW1)
-            && NwbPhysicsHfDihedralSmooth(nSW1, p11, p01, nSW0)
-            && NwbPhysicsHfDihedralSmooth(nSW0, p11, p10, nNW1);
-    }
-
-    const VectorSingle mNW0 = NwbPhysicsHfTriNormal(p00, p01, p11);
-    const VectorSingle mNW1 = NwbPhysicsHfTriNormal(p00, p11, p10);
-    const VectorSingle mNE0 = NwbPhysicsHfTriNormal(p10, p11, p21);
-    const VectorSingle mSE1 = NwbPhysicsHfTriNormal(p11, p22, p21);
-    const VectorSingle mSE0 = NwbPhysicsHfTriNormal(p11, p12, p22);
-    const VectorSingle mSW1 = NwbPhysicsHfTriNormal(p01, p12, p11);
-    return NwbPhysicsHfDihedralSmooth(mNW0, p11, p10, mNW1)
-        && NwbPhysicsHfDihedralSmooth(mNW1, p11, p21, mNE0)
-        && NwbPhysicsHfDihedralSmooth(mNE0, p11, p22, mSE1)
-        && NwbPhysicsHfDihedralSmooth(mSE1, p11, p12, mSE0)
-        && NwbPhysicsHfDihedralSmooth(mSE0, p11, p01, mSW1)
-        && NwbPhysicsHfDihedralSmooth(mSW1, p11, p00, mNW0);
+    return NwbPhysicsHfPatchVertexSmooth(p00, p10, p20, p01, p11, p21, p02, p12, p22, (hfFlags & s_GpuHfFlagFlipDiagonal) != 0u);
 }
 
 u32 NwbPhysicsHfComputeTriangleEdgeFlags(

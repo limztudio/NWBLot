@@ -49,7 +49,7 @@ NWB_ADHD_BEGIN
         }
         return sawZero;
     }
-    if(unwrapped.kind == ExprKind::FloatLiteral || unwrapped.kind == ExprKind::DoubleLiteral){
+    if(unwrapped.kind == ExprKind::FloatLiteral || unwrapped.kind == ExprKind::DoubleLiteral || unwrapped.kind == ExprKind::HalfLiteral){
         b8 sawZero = false;
         for(usize i = 0u; i < unwrapped.text.size(); ++i){
             const char c = unwrapped.text[i];
@@ -59,7 +59,7 @@ NWB_ADHD_BEGIN
                 sawZero = true;
                 continue;
             }
-            if(c == '.' || c == 'f' || c == 'F')
+            if(c == '.' || c == 'f' || c == 'F' || c == 'h' || c == 'H')
                 continue;
             return false;
         }

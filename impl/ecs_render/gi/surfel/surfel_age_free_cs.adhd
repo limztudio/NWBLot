@@ -1,0 +1,47 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "surfel_record.adhd"
+#include "surfel_constants.adhd"
+#include "surfel_binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/gi/surfel/surfel_age_free_cs")]
+class SurfelAgeFreePipeline{
+    [numthreads(s_ShaderSurfelLinearGroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuConstant<NwbSurfelConstants> constantsBuffer,
+        mut GpuBuffer<NwbSurfel> pool,
+        mut GpuBuffer<u32> counter,
+        mut GpuBuffer<u32> freeList
+    ){
+        const u32 surfelIndex = dispatchThreadID.x;
+        const NwbSurfelConstants constants = constantsBuffer.loadUniform();
+        const u32 poolCapacity = constants.poolCapacity;
+        if(surfelIndex >= poolCapacity)
+            return;
+
+        NwbSurfel surfel = pool[surfelIndex];
+        if(!NwbSurfelIsAlive(surfel.sampleState))
+            return;
+
+        const u32 frameIndex = constants.frameIndex;
+        const u32 maxAge = constants.maxAge;
+
+        if(frameIndex - surfel.lastSeenFrame > maxAge){
+            surfel.sampleState = 0u;
+            pool[surfelIndex] = surfel;
+            const u32 destination = counter.atomicAdd(s_ShaderSurfelCounterFreeTop, 1u);
+            freeList[destination] = surfelIndex;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

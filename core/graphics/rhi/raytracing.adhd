@@ -282,6 +282,12 @@ extern class RayTracingInstanceDesc{
     mut RayTracingInstanceDesc setTransform(...);
 };
 
+[cpp_header("<core/graphics/rhi/raytracing.h>"), cpp_name("::NWB::Core::RayTracingPackedInstance")]
+extern class RayTracingPackedInstance{};
+
+[cpp_header("<core/graphics/rhi/raytracing.h>"), cpp_name("::NWB::Core::PackTopLevelAccelStructInstance")]
+extern RayTracingPackedInstance PackTopLevelAccelStructInstance(in RayTracingInstanceDesc desc, in RayTracingAccelStruct blas);
+
 [cpp_header("<core/graphics/rhi/raytracing.h>"), cpp_name("::NWB::Core::RayTracingOpacityMicromapDesc")]
 extern class RayTracingOpacityMicromapDesc{
     Name debugName;

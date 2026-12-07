@@ -165,7 +165,6 @@ Expected<BufferSuballocation> UploadManager::suballocateBufferSlow(
 
     BufferDesc bufferDesc;
     bufferDesc.byteSize = chunkSize;
-    bufferDesc.isVolatile = false;
     switch(m_chunkKind){
     case ChunkKind::Upload:
         bufferDesc.cpuAccess = CpuAccessMode::Write;

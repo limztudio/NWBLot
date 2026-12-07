@@ -1,3 +1,8 @@
+nwb_register_adhd_reserved_shader_define("NWB_CAUSTIC_PHOTON_TRANSPORT")
+nwb_register_adhd_reserved_shader_define("NWB_CSG_ENABLED")
+nwb_register_adhd_reserved_shader_define("NWB_MESH_SHADER_EMULATION_COMPUTE")
+nwb_set_adhd_mesh_emulation_define("NWB_MESH_SHADER_EMULATION_COMPUTE")
+
 set(_nwb_assets_shader_type_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/cook_constants.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/cook_types.adhd"
@@ -61,9 +66,8 @@ if(NWB_BUILD_PIPELINE)
         "${CMAKE_CURRENT_LIST_DIR}/adhd_shader_bridge.cpp"
         "${CMAKE_CURRENT_LIST_DIR}/adhd_shader_bridge.h"
     )
-    target_link_libraries(nwb_assets_shader_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_shader nwb_assets_shader_types nwb_shader_archive nwb_metascript PRIVATE nwb_shader_bytecode)
-    target_compile_definitions(nwb_assets_shader_cook PRIVATE NWB_COOK=1 NWB_SLANGC_EXECUTABLE="$<TARGET_FILE:nwb::slangc>")
-    add_dependencies(nwb_assets_shader_cook nwb::slangc)
+    target_link_libraries(nwb_assets_shader_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_shader nwb_assets_shader_types nwb_shader_archive nwb_metascript PRIVATE nwb_shader_bytecode nwb::slang)
+    target_compile_definitions(nwb_assets_shader_cook PRIVATE NWB_COOK=1)
 endif()
 unset(_nwb_assets_shader_type_adhd_sources)
 unset(_nwb_assets_shader_runtime_only_adhd_sources)

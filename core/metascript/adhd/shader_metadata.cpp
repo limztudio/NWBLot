@@ -8,6 +8,7 @@
 #include "../preprocessor.h"
 
 #include <global/filesystem/path_identity.h>
+#include <global/source_text.h>
 #include <global/text_trim_parse.h>
 #include <global/text_utils.h>
 
@@ -46,12 +47,6 @@ inline constexpr MStringView s_OptLevels[] = {
     "default",
     "high",
     "maximal",
-};
-
-inline constexpr MStringView s_ReservedDefines[] = {
-    "NWB_CAUSTIC_PHOTON_TRANSPORT",
-    "NWB_CSG_ENABLED",
-    "NWB_MESH_SHADER_EMULATION_COMPUTE",
 };
 
 [[nodiscard]] MString NormalizeGenericSourcePath(const MStringView rawPath, MetaArena& arena){
@@ -345,200 +340,30 @@ void EmitPreparedVariantDeclsAndSelectorCpp(
 }
 
 
+struct ExtractedOwnerMeta{
+    MString ownerPipelineClass;
+    MString customName;
+
+
+public:
+    explicit ExtractedOwnerMeta(MetaArena& arena)noexcept
+        : ownerPipelineClass(arena)
+        , customName(arena)
+    {}
 };
 
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-const ShaderStageMappingInfo* ShaderMetadataExtractor::LookupStageMapping(const MStringView slangStage)noexcept{
-    for(const ShaderStageMappingInfo& entry : __hidden_adhd_shader_metadata::s_StageMappings){
-        if(entry.slangStage == slangStage)
-            return &entry;
-    }
-    return nullptr;
-}
-
-b8 ShaderMetadataExtractor::IsValidStageName(const MStringView slangStage)noexcept{
-    return LookupStageMapping(slangStage) != nullptr;
-}
-
-b8 ShaderMetadataExtractor::IsValidOptimizationLevel(const MStringView optLevel)noexcept{
-    for(const MStringView candidate : __hidden_adhd_shader_metadata::s_OptLevels){
-        if(candidate == optLevel)
-            return true;
-    }
-    return false;
-}
-
-b8 ShaderMetadataExtractor::IsReservedShaderDefineName(const MStringView name)noexcept{
-    for(const MStringView reserved : __hidden_adhd_shader_metadata::s_ReservedDefines){
-        if(reserved == name)
-            return true;
-    }
-    return false;
-}
-
-b8 ShaderMetadataExtractor::IsValidShaderDefineValue(const MStringView value)noexcept{
-    if(value.empty() || TrimView(value) != value)
-        return false;
-    for(const char ch : value){
-        if(ch == ';' || ch == '\0' || ch == '\r' || ch == '\n')
-            return false;
-    }
-    return true;
-}
-
-b8 ShaderMetadataExtractor::IsShaderCookAttributeName(const MStringView attrName)noexcept{
-    return attrName == KeywordSemantics::s_ShaderOpt
-        || attrName == KeywordSemantics::s_ShaderDefine
-        || attrName == KeywordSemantics::s_ShaderName;
-}
-
-b8 ShaderMetadataExtractor::TryParseNumThreadsAttribute(
-    const ParsedAttribute& attr,
-    Array<MStringView, 3u>& outNumThreads,
-    MStringView& outErrorMsg
-)noexcept{
-    if(attr.arguments.empty() || attr.arguments.size() > 3u){
-        outErrorMsg = "'[numthreads(...)]' expects 1 to 3 integer or identifier arguments";
-        return false;
-    }
-    outNumThreads[0] = "1";
-    outNumThreads[1] = "1";
-    outNumThreads[2] = "1";
-    for(usize i = 0u; i < attr.arguments.size(); ++i){
-        if(attr.arguments[i].kind != TokenType::IntegerLiteral && attr.arguments[i].kind != TokenType::Identifier){
-            outErrorMsg = "'[numthreads(...)]' expects integer or identifier threadgroup dimensions";
-            return false;
-        }
-        outNumThreads[i] = attr.arguments[i].text;
-    }
-    return true;
-}
-
-b8 ShaderMetadataExtractor::TryParseCookAttribute(
-    const ParsedAttribute& attr,
-    ShaderCookAttrs& attrs,
-    MetaArena& arena,
-    MString& outErrorMsg,
-    b8& outMatched
-){
-    outMatched = false;
-
-    if(attr.name == KeywordSemantics::s_ShaderOpt){
-        __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
-        if(attrs.hasOpt){
-            outErrorMsg.assign("duplicate '[shader_opt]' attribute");
-            return false;
-        }
-        if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || !IsValidOptimizationLevel(attr.arguments[0].text)){
-            outErrorMsg.assign("'[shader_opt(\"...\")]' expects one of \"none\", \"default\", \"high\", or \"maximal\"");
-            return false;
-        }
-        attrs.optLevel = attr.arguments[0].text;
-        attrs.hasOpt = true;
-        outMatched = true;
-        return true;
-    }
-
-    if(attr.name == KeywordSemantics::s_ShaderDefine){
-        __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
-        if(attr.arguments.size() < 2u){
-            outErrorMsg.assign("'[shader_define(name, v0, ...)]' expects a define name string followed by one or more value strings");
-            return false;
-        }
-        for(const ParsedAttributeArg& arg : attr.arguments){
-            if(arg.kind != TokenType::StringLiteral){
-                outErrorMsg.assign("'[shader_define(...)]' arguments must all be string literals");
-                return false;
-            }
-        }
-        const MStringView defName = attr.arguments[0].text;
-        if(IsReservedShaderDefineName(defName)){
-            outErrorMsg.assign("'[shader_define]' references a reserved engine implicit define");
-            return false;
-        }
-        if(!IsAsciiIdentifier(defName)){
-            outErrorMsg.assign("'[shader_define]' name must be a valid ASCII identifier");
-            return false;
-        }
-        for(const ShaderDefineAxis& existing : attrs.defines){
-            if(existing.name == defName){
-                outErrorMsg.assign("duplicate '[shader_define]' key on the same shader declaration");
-                return false;
-            }
-        }
-        ShaderDefineAxis axis(arena);
-        axis.name = defName;
-        axis.values.reserve(attr.arguments.size() - 1u);
-        for(usize i = 1u; i < attr.arguments.size(); ++i){
-            const MStringView valText = attr.arguments[i].text;
-            if(!IsValidShaderDefineValue(valText)){
-                outErrorMsg.assign("'[shader_define]' values must be trimmed non-empty strings without ';' or newlines");
-                return false;
-            }
-            for(const MStringView prev : axis.values){
-                if(prev == valText){
-                    outErrorMsg.assign("'[shader_define]' contains duplicate value on the same key");
-                    return false;
-                }
-            }
-            axis.values.push_back(valText);
-        }
-        attrs.defines.push_back(Move(axis));
-        outMatched = true;
-        return true;
-    }
-
-    if(attr.name == KeywordSemantics::s_ShaderName){
-        __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
-        if(!attrs.customName.empty()){
-            outErrorMsg.assign("duplicate '[shader_name]' attribute");
-            return false;
-        }
-        if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
-            outErrorMsg.assign("'[shader_name(\"...\")]' expects a single non-empty string literal argument");
-            return false;
-        }
-        const MStringView nameText = TrimView(attr.arguments[0].text);
-        if(nameText.empty() || nameText != attr.arguments[0].text || nameText.find('"') != MStringView::npos || nameText.find('\r') != MStringView::npos || nameText.find('\n') != MStringView::npos){
-            outErrorMsg.assign("'[shader_name(\"...\")]' must not contain surrounding whitespace, quotes, or newlines");
-            return false;
-        }
-        attrs.customName = nameText;
-        outMatched = true;
-        return true;
-    }
-
-    return true;
-}
-
-b8 ShaderMetadataExtractor::ValidateCookAttributes(
-    const ShaderCookAttrs& attrs,
-    const b8 isShaderEntryOwner,
-    MString& outErrorMsg,
-    u32& outLine,
-    u32& outCol
-){
-    if(attrs.hasAnyCookAttr && !isShaderEntryOwner){
-        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_define', 'shader_name') require '[shader(\"...\")]', '[gpu_kernel]', or '[gpu_pipeline]'");
-        outLine = attrs.cookAttrLine;
-        outCol = attrs.cookAttrColumn;
-        return false;
-    }
-    return true;
-}
-
-b8 ShaderMetadataExtractor::ExtractFromSource(
+[[nodiscard]] b8 ExtractFromSourceImpl(
     const MStringView sourceText,
     const MStringView sourceRelPath,
     MetaArena& arena,
+    const Span<const MString> macroDefinitions,
+    const Span<const MStringView> reservedDefines,
     MVector<ExtractedShaderEntry>& outEntries,
-    MVector<ParseError>& outErrors,
-    const Span<const MString> macroDefinitions
+    MVector<ExtractedOwnerMeta>& outOwners,
+    MVector<ParseError>& outErrors
 ){
     outEntries.clear();
+    outOwners.clear();
 
     const MString normalizedRel = __hidden_adhd_shader_metadata::NormalizeGenericSourcePath(sourceRelPath, arena);
     const MStringView defaultVirtualName = StripAdhdExtension(MStringView(normalizedRel.data(), normalizedRel.size()));
@@ -578,6 +403,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
 
     const auto appendShaderEntry = [&](
         const MStringView customName,
+        const MStringView ownerPipelineClass,
         const MStringView stageName,
         const MStringView entryPointName,
         const MStringView optLevel,
@@ -586,7 +412,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         const u32 errCol,
         const b8 isStandaloneShaderStage = false
     ) -> b8{
-        const ShaderStageMappingInfo* stageInfo = LookupStageMapping(stageName);
+        const ShaderStageMappingInfo* stageInfo = ShaderMetadataExtractor::LookupStageMapping(stageName);
         if(!stageInfo){
             cursor.error(errLine, errCol, "unsupported shader stage");
             return false;
@@ -595,7 +421,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         if(!customName.empty())
             entry.name.assign(customName.data(), customName.size());
         else
-            entry.name = ComputeDefaultVirtualShaderName(defaultVirtualName, entryPointName, arena);
+            entry.name = ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(defaultVirtualName, entryPointName, arena);
         if(!seenEntryNames.try_emplace(entry.name, 1u).second){
             cursor.error(errLine, errCol, "duplicate resolved shader virtual name in the same file");
             return false;
@@ -615,6 +441,10 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         }
         entry.isStandaloneShaderStage = isStandaloneShaderStage;
         outEntries.push_back(Move(entry));
+        ExtractedOwnerMeta ownerMeta(arena);
+        ownerMeta.ownerPipelineClass.assign(ownerPipelineClass.data(), ownerPipelineClass.size());
+        ownerMeta.customName.assign(customName.data(), customName.size());
+        outOwners.push_back(Move(ownerMeta));
         return true;
     };
 
@@ -656,7 +486,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         b8 hasShaderOrKernelOrCookAttr = false;
         b8 hasGpuPipelineAttr = false;
         for(const ParsedAttribute& attr : attrs){
-            if(attr.name == KeywordSemantics::s_Shader || attr.name == KeywordSemantics::s_GpuKernel || IsShaderCookAttributeName(attr.name))
+            if(attr.name == KeywordSemantics::s_Shader || attr.name == KeywordSemantics::s_GpuKernel || ShaderMetadataExtractor::IsShaderCookAttributeName(attr.name))
                 hasShaderOrKernelOrCookAttr = true;
             if(attr.name == KeywordSemantics::s_GpuPipeline)
                 hasGpuPipelineAttr = true;
@@ -676,7 +506,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                 for(const ParsedAttribute& attr : attrs){
                     b8 matchedCook = false;
                     MString errMsg(arena);
-                    if(!TryParseCookAttribute(attr, pipelineCookAttrs, arena, errMsg, matchedCook)){
+                    if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, pipelineCookAttrs, arena, errMsg, matchedCook, reservedDefines)){
                         cursor.error(attr.line, attr.column, MStringView(errMsg.data(), errMsg.size()));
                         return false;
                     }
@@ -684,7 +514,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                 MString validateErr(arena);
                 u32 validateLine = 1u;
                 u32 validateCol = 1u;
-                if(!ValidateCookAttributes(pipelineCookAttrs, true, validateErr, validateLine, validateCol)){
+                if(!ShaderMetadataExtractor::ValidateCookAttributes(pipelineCookAttrs, true, validateErr, validateLine, validateCol)){
                     cursor.error(validateLine, validateCol, MStringView(validateErr.data(), validateErr.size()));
                     return false;
                 }
@@ -743,7 +573,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                     if(parenDepth == 0u && cursor.check(TokenType::LeftBrace)){
                         cursor.advance();
                         if(!sawAssign && !memberName.empty()){
-                            if(hasGpuPipelineAttr && memberPublic && memberName != declName && LookupStageMapping(memberName) != nullptr){
+                            if(hasGpuPipelineAttr && memberPublic && memberName != declName && ShaderMetadataExtractor::LookupStageMapping(memberName) != nullptr){
                                 MString epName(arena);
                                 epName.append(declName.data(), declName.size());
                                 epName.push_back('_');
@@ -757,6 +587,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                                 const MStringView pipeOpt = pipelineCookAttrs.hasOpt ? pipelineCookAttrs.optLevel : MStringView("default");
                                 if(!appendShaderEntry(
                                     MStringView(stageCustomName.data(), stageCustomName.size()),
+                                    declName,
                                     memberName,
                                     MStringView(epName.data(), epName.size()),
                                     pipeOpt,
@@ -831,7 +662,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                         cursor.error(attr.line, attr.column, "duplicate '[shader(...)]' attribute");
                         return false;
                     }
-                    if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || !IsValidStageName(attr.arguments[0].text)){
+                    if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || !ShaderMetadataExtractor::IsValidStageName(attr.arguments[0].text)){
                         cursor.error(attr.line, attr.column, "'[shader(\"...\")]' expects a valid shader stage string literal");
                         return false;
                     }
@@ -863,7 +694,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                 }
                 b8 matchedCook = false;
                 MString errMsg(arena);
-                if(!TryParseCookAttribute(attr, cookAttrs, arena, errMsg, matchedCook)){
+                if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, cookAttrs, arena, errMsg, matchedCook, reservedDefines)){
                     cursor.error(attr.line, attr.column, MStringView(errMsg.data(), errMsg.size()));
                     return false;
                 }
@@ -877,7 +708,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                     }
                     Array<MStringView, 3u> parsedThreads{};
                     MStringView ntErr;
-                    if(!TryParseNumThreadsAttribute(attr, parsedThreads, ntErr)){
+                    if(!ShaderMetadataExtractor::TryParseNumThreadsAttribute(attr, parsedThreads, ntErr)){
                         cursor.error(attr.line, attr.column, ntErr);
                         return false;
                     }
@@ -920,7 +751,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
             MString validateErr(arena);
             u32 validateLine = shaderLine;
             u32 validateCol = shaderCol;
-            if(!ValidateCookAttributes(cookAttrs, hasShader || hasGpuKernel, validateErr, validateLine, validateCol)){
+            if(!ShaderMetadataExtractor::ValidateCookAttributes(cookAttrs, hasShader || hasGpuKernel, validateErr, validateLine, validateCol)){
                 cursor.error(validateLine, validateCol, MStringView(validateErr.data(), validateErr.size()));
                 return false;
             }
@@ -953,6 +784,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                     const MStringView opt = cookAttrs.hasOpt ? cookAttrs.optLevel : MStringView("default");
                     if(!appendShaderEntry(
                         cookAttrs.customName,
+                        {},
                         cookAttrs.stage,
                         callableName,
                         opt,
@@ -1043,14 +875,14 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
     u32 gpuForSeq = 0u;
     const auto emitGpuForEntries = [&](const MVector<PendingGpuForEntry>& list) -> b8{
         for(const PendingGpuForEntry& gf : list){
-            const MString epName = FormatGpuForKernelName(
+            const MString epName = ShaderMetadataExtractor::FormatGpuForKernelName(
                 arena,
                 gf.ownerClass,
                 gf.callableName,
                 SourceSpan{ gf.line, gf.column },
                 gpuForSeq++
             );
-            if(!appendShaderEntry({}, "compute", MStringView(epName.data(), epName.size()), {}, {}, gf.line, gf.column))
+            if(!appendShaderEntry({}, {}, "compute", MStringView(epName.data(), epName.size()), {}, {}, gf.line, gf.column))
                 return false;
         }
         return true;
@@ -1059,6 +891,594 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         return false;
 
     return outErrors.empty();
+}
+
+[[nodiscard]] b8 HasDefineName(const Span<const MString> macroDefinitions, const MStringView targetDefine)noexcept{
+    if(targetDefine.empty())
+        return false;
+    for(const MString& defText : macroDefinitions){
+        const MStringView defView(defText.data(), defText.size());
+        const usize eqPos = defView.find('=');
+        const MStringView defName = (eqPos == MStringView::npos) ? defView : defView.substr(0u, eqPos);
+        if(defName == targetDefine)
+            return true;
+    }
+    return false;
+}
+
+[[nodiscard]] b8 HasAsciiSuffixIgnoreCase(const MStringView text, const MStringView suffix)noexcept{
+    if(text.size() < suffix.size())
+        return false;
+    const MStringView tail = text.substr(text.size() - suffix.size());
+    for(usize i = 0u; i < suffix.size(); ++i){
+        char a = tail[i];
+        char b = suffix[i];
+        if(a >= 'A' && a <= 'Z')
+            a = static_cast<char>(a + ('a' - 'A'));
+        if(b >= 'A' && b <= 'Z')
+            b = static_cast<char>(b + ('a' - 'A'));
+        if(a != b)
+            return false;
+    }
+    return true;
+}
+
+[[nodiscard]] b8 HasSlangExternHeaderExtension(const MStringView path)noexcept{
+    return HasAsciiSuffixIgnoreCase(path, ".slang") || HasAsciiSuffixIgnoreCase(path, ".slangi");
+}
+
+void PopulateScannedDirectiveHeaderSpec(const MStringView rawPath, ScannedSourceDirective& outDirective){
+    const MStringView trimmed = TrimView(rawPath);
+    if(trimmed.size() >= 2u && trimmed.front() == '<' && trimmed.back() == '>'){
+        const MStringView inner = TrimView(trimmed.substr(1u, trimmed.size() - 2u));
+        outDirective.kind = SourceDirectiveKind::Standard;
+        outDirective.name.assign(inner.data(), inner.size());
+        return;
+    }
+    outDirective.kind = SourceDirectiveKind::Relative;
+    outDirective.name.assign(trimmed.data(), trimmed.size());
+}
+
+[[nodiscard]] b8 TryParseScanIncludeLine(const MStringView line, ScannedSourceDirective& outDirective){
+    usize cursor = 0u;
+    while(cursor < line.size() && (line[cursor] == ' ' || line[cursor] == '\t' || line[cursor] == '\r'))
+        ++cursor;
+    if(cursor >= line.size() || line[cursor] != '#')
+        return false;
+    ++cursor;
+    while(cursor < line.size() && (line[cursor] == ' ' || line[cursor] == '\t'))
+        ++cursor;
+    const usize dirBegin = cursor;
+    while(cursor < line.size() && IsAsciiIdentifierChar(line[cursor]))
+        ++cursor;
+    const MStringView directive = line.substr(dirBegin, cursor - dirBegin);
+    const MStringView trimmedLine = TrimView(line);
+    if(directive == "include_next" || directive == "import"){
+        const MStringView rest = TrimView(line.substr(cursor));
+        outDirective.kind = SourceDirectiveKind::Unsupported;
+        outDirective.name.assign(rest.data(), rest.size());
+        outDirective.rawLine.assign(trimmedLine.data(), trimmedLine.size());
+        outDirective.isSlangHeader = false;
+        return true;
+    }
+    if(directive != "include" && directive != "include_generated")
+        return false;
+
+    while(cursor < line.size() && (line[cursor] == ' ' || line[cursor] == '\t'))
+        ++cursor;
+    outDirective.rawLine.assign(trimmedLine.data(), trimmedLine.size());
+    outDirective.isSlangHeader = false;
+    if(cursor >= line.size()){
+        outDirective.kind = SourceDirectiveKind::Unsupported;
+        return true;
+    }
+
+    MChar closeDelim = '"';
+    if(line[cursor] == '"'){
+        outDirective.kind = SourceDirectiveKind::Relative;
+    }
+    else if(line[cursor] == '<'){
+        outDirective.kind = SourceDirectiveKind::Standard;
+        closeDelim = '>';
+    }
+    else{
+        const MStringView rest = TrimView(line.substr(cursor));
+        outDirective.kind = SourceDirectiveKind::Macro;
+        outDirective.name.assign(rest.data(), rest.size());
+        return true;
+    }
+    ++cursor;
+    const usize closePos = line.find(closeDelim, cursor);
+    if(closePos == MStringView::npos || closePos <= cursor){
+        outDirective.kind = SourceDirectiveKind::Unsupported;
+        return true;
+    }
+    const MStringView incName = line.substr(cursor, closePos - cursor);
+    outDirective.name.assign(incName.data(), incName.size());
+    return true;
+}
+
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const ShaderStageMappingInfo* ShaderMetadataExtractor::LookupStageMapping(const MStringView slangStage)noexcept{
+    for(const ShaderStageMappingInfo& entry : __hidden_adhd_shader_metadata::s_StageMappings){
+        if(entry.slangStage == slangStage)
+            return &entry;
+    }
+    return nullptr;
+}
+
+b8 ShaderMetadataExtractor::IsValidStageName(const MStringView slangStage)noexcept{
+    return LookupStageMapping(slangStage) != nullptr;
+}
+
+b8 ShaderMetadataExtractor::IsValidOptimizationLevel(const MStringView optLevel)noexcept{
+    for(const MStringView candidate : __hidden_adhd_shader_metadata::s_OptLevels){
+        if(candidate == optLevel)
+            return true;
+    }
+    return false;
+}
+
+b8 ShaderMetadataExtractor::IsReservedShaderDefineName(const MStringView name, const Span<const MStringView> reservedDefines)noexcept{
+    for(const MStringView reserved : reservedDefines){
+        if(reserved == name)
+            return true;
+    }
+    return false;
+}
+
+b8 ShaderMetadataExtractor::IsValidShaderDefineValue(const MStringView value)noexcept{
+    if(value.empty() || TrimView(value) != value)
+        return false;
+    for(const char ch : value){
+        if(ch == ';' || ch == '\0' || ch == '\r' || ch == '\n')
+            return false;
+    }
+    return true;
+}
+
+b8 ShaderMetadataExtractor::IsShaderCookAttributeName(const MStringView attrName)noexcept{
+    return attrName == KeywordSemantics::s_ShaderOpt
+        || attrName == KeywordSemantics::s_ShaderDefine
+        || attrName == KeywordSemantics::s_ShaderName;
+}
+
+b8 ShaderMetadataExtractor::TryParseNumThreadsAttribute(
+    const ParsedAttribute& attr,
+    Array<MStringView, 3u>& outNumThreads,
+    MStringView& outErrorMsg
+)noexcept{
+    if(attr.arguments.empty() || attr.arguments.size() > 3u){
+        outErrorMsg = "'[numthreads(...)]' expects 1 to 3 integer or identifier arguments";
+        return false;
+    }
+    outNumThreads[0] = "1";
+    outNumThreads[1] = "1";
+    outNumThreads[2] = "1";
+    for(usize i = 0u; i < attr.arguments.size(); ++i){
+        if(attr.arguments[i].kind != TokenType::IntegerLiteral && attr.arguments[i].kind != TokenType::Identifier){
+            outErrorMsg = "'[numthreads(...)]' expects integer or identifier threadgroup dimensions";
+            return false;
+        }
+        outNumThreads[i] = attr.arguments[i].text;
+    }
+    return true;
+}
+
+b8 ShaderMetadataExtractor::TryParseCookAttribute(
+    const ParsedAttribute& attr,
+    ShaderCookAttrs& attrs,
+    MetaArena& arena,
+    MString& outErrorMsg,
+    b8& outMatched,
+    const Span<const MStringView> reservedDefines
+){
+    outMatched = false;
+
+    if(attr.name == KeywordSemantics::s_ShaderOpt){
+        __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
+        if(attrs.hasOpt){
+            outErrorMsg.assign("duplicate '[shader_opt]' attribute");
+            return false;
+        }
+        if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || !IsValidOptimizationLevel(attr.arguments[0].text)){
+            outErrorMsg.assign("'[shader_opt(\"...\")]' expects one of \"none\", \"default\", \"high\", or \"maximal\"");
+            return false;
+        }
+        attrs.optLevel = attr.arguments[0].text;
+        attrs.hasOpt = true;
+        outMatched = true;
+        return true;
+    }
+
+    if(attr.name == KeywordSemantics::s_ShaderDefine){
+        __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
+        if(attr.arguments.size() < 2u){
+            outErrorMsg.assign("'[shader_define(name, v0, ...)]' expects a define name string followed by one or more value strings");
+            return false;
+        }
+        for(const ParsedAttributeArg& arg : attr.arguments){
+            if(arg.kind != TokenType::StringLiteral){
+                outErrorMsg.assign("'[shader_define(...)]' arguments must all be string literals");
+                return false;
+            }
+        }
+        const MStringView defName = attr.arguments[0].text;
+        if(IsReservedShaderDefineName(defName, reservedDefines)){
+            outErrorMsg.assign("'[shader_define]' references a reserved engine implicit define");
+            return false;
+        }
+        if(!IsAsciiIdentifier(defName)){
+            outErrorMsg.assign("'[shader_define]' name must be a valid ASCII identifier");
+            return false;
+        }
+        for(const ShaderDefineAxis& existing : attrs.defines){
+            if(existing.name == defName){
+                outErrorMsg.assign("duplicate '[shader_define]' key on the same shader declaration");
+                return false;
+            }
+        }
+        ShaderDefineAxis axis(arena);
+        axis.name = defName;
+        axis.values.reserve(attr.arguments.size() - 1u);
+        for(usize i = 1u; i < attr.arguments.size(); ++i){
+            const MStringView valText = attr.arguments[i].text;
+            if(!IsValidShaderDefineValue(valText)){
+                outErrorMsg.assign("'[shader_define]' values must be trimmed non-empty strings without ';' or newlines");
+                return false;
+            }
+            for(const MStringView prev : axis.values){
+                if(prev == valText){
+                    outErrorMsg.assign("'[shader_define]' contains duplicate value on the same key");
+                    return false;
+                }
+            }
+            axis.values.push_back(valText);
+        }
+        attrs.defines.push_back(Move(axis));
+        outMatched = true;
+        return true;
+    }
+
+    if(attr.name == KeywordSemantics::s_ShaderName){
+        __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
+        if(!attrs.customName.empty()){
+            outErrorMsg.assign("duplicate '[shader_name]' attribute");
+            return false;
+        }
+        if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
+            outErrorMsg.assign("'[shader_name(\"...\")]' expects a single non-empty string literal argument");
+            return false;
+        }
+        const MStringView nameText = TrimView(attr.arguments[0].text);
+        if(nameText.empty() || nameText != attr.arguments[0].text || nameText.find('"') != MStringView::npos || nameText.find('\r') != MStringView::npos || nameText.find('\n') != MStringView::npos){
+            outErrorMsg.assign("'[shader_name(\"...\")]' must not contain surrounding whitespace, quotes, or newlines");
+            return false;
+        }
+        attrs.customName = nameText;
+        outMatched = true;
+        return true;
+    }
+
+    return true;
+}
+
+b8 ShaderMetadataExtractor::ValidateCookAttributes(
+    const ShaderCookAttrs& attrs,
+    const b8 isShaderEntryOwner,
+    MString& outErrorMsg,
+    u32& outLine,
+    u32& outCol
+){
+    if(attrs.hasAnyCookAttr && !isShaderEntryOwner){
+        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_define', 'shader_name') require '[shader(\"...\")]', '[gpu_kernel]', or '[gpu_pipeline]'");
+        outLine = attrs.cookAttrLine;
+        outCol = attrs.cookAttrColumn;
+        return false;
+    }
+    return true;
+}
+
+b8 ShaderMetadataExtractor::ExtractFromSource(
+    const MStringView sourceText,
+    const MStringView sourceRelPath,
+    MetaArena& arena,
+    MVector<ExtractedShaderEntry>& outEntries,
+    MVector<ParseError>& outErrors,
+    const ShaderMetadataOptions& options
+){
+    MVector<__hidden_adhd_shader_metadata::ExtractedOwnerMeta> primaryOwners(arena);
+    if(!__hidden_adhd_shader_metadata::ExtractFromSourceImpl(
+        sourceText,
+        sourceRelPath,
+        arena,
+        options.macroDefinitions,
+        options.reservedDefines,
+        outEntries,
+        primaryOwners,
+        outErrors
+    ))
+        return false;
+
+    b8 hasMeshEntry = false;
+    for(const ExtractedShaderEntry& entry : outEntries){
+        if(entry.stage == "mesh"){
+            hasMeshEntry = true;
+            break;
+        }
+    }
+    if(!hasMeshEntry || options.meshComputeEmulationDefine.empty() || __hidden_adhd_shader_metadata::HasDefineName(options.macroDefinitions, options.meshComputeEmulationDefine))
+        return true;
+
+    MVector<MString> shadowMacros(arena);
+    shadowMacros.reserve(options.macroDefinitions.size() + 1u);
+    for(const MString& defText : options.macroDefinitions)
+        shadowMacros.push_back(defText);
+    {
+        MString emulDef(options.meshComputeEmulationDefine.data(), options.meshComputeEmulationDefine.size(), arena);
+        emulDef.append("=1");
+        shadowMacros.push_back(Move(emulDef));
+    }
+
+    MVector<ExtractedShaderEntry> shadowEntries(arena);
+    MVector<__hidden_adhd_shader_metadata::ExtractedOwnerMeta> shadowOwners(arena);
+    MVector<ParseError> shadowErrors(arena);
+    if(!__hidden_adhd_shader_metadata::ExtractFromSourceImpl(
+        sourceText,
+        sourceRelPath,
+        arena,
+        Span<const MString>(shadowMacros.data(), shadowMacros.size()),
+        options.reservedDefines,
+        shadowEntries,
+        shadowOwners,
+        shadowErrors
+    )){
+        for(ParseError& err : shadowErrors)
+            outErrors.push_back(Move(err));
+        return false;
+    }
+
+    for(usize meshIdx = 0u; meshIdx < outEntries.size(); ++meshIdx){
+        ExtractedShaderEntry& meshEntry = outEntries[meshIdx];
+        if(meshEntry.stage != "mesh")
+            continue;
+        const __hidden_adhd_shader_metadata::ExtractedOwnerMeta& meshOwner = primaryOwners[meshIdx];
+
+        b8 stillMesh = false;
+        for(usize sIdx = 0u; sIdx < shadowEntries.size(); ++sIdx){
+            const ExtractedShaderEntry& sEntry = shadowEntries[sIdx];
+            const __hidden_adhd_shader_metadata::ExtractedOwnerMeta& sOwner = shadowOwners[sIdx];
+            if(sEntry.stage != "mesh")
+                continue;
+            if(!meshOwner.ownerPipelineClass.empty()){
+                if(sOwner.ownerPipelineClass == meshOwner.ownerPipelineClass){
+                    stillMesh = true;
+                    break;
+                }
+            }
+            else if(sEntry.name == meshEntry.name || sEntry.entryPoint == meshEntry.entryPoint){
+                stillMesh = true;
+                break;
+            }
+        }
+        if(stillMesh)
+            continue;
+
+        const ExtractedShaderEntry* matchedCompute = nullptr;
+        for(usize sIdx = 0u; sIdx < shadowEntries.size(); ++sIdx){
+            const ExtractedShaderEntry& sEntry = shadowEntries[sIdx];
+            const __hidden_adhd_shader_metadata::ExtractedOwnerMeta& sOwner = shadowOwners[sIdx];
+            if(sEntry.stage != "cs")
+                continue;
+            if(!meshOwner.ownerPipelineClass.empty()){
+                if(sOwner.ownerPipelineClass == meshOwner.ownerPipelineClass){
+                    matchedCompute = &sEntry;
+                    break;
+                }
+            }
+            else{
+                b8 existedAsComputeInPrimary = false;
+                for(const ExtractedShaderEntry& pEntry : outEntries){
+                    if(pEntry.stage == "cs" && pEntry.name == sEntry.name && pEntry.entryPoint == sEntry.entryPoint){
+                        existedAsComputeInPrimary = true;
+                        break;
+                    }
+                }
+                if(existedAsComputeInPrimary)
+                    continue;
+                if(
+                    (!meshOwner.customName.empty() && sOwner.customName == meshOwner.customName)
+                    || sEntry.name == meshEntry.name
+                    || sEntry.entryPoint == meshEntry.entryPoint
+                ){
+                    matchedCompute = &sEntry;
+                    break;
+                }
+            }
+        }
+        if(matchedCompute)
+            meshEntry.meshComputeShadowEntryPoint.assign(matchedCompute->entryPoint.data(), matchedCompute->entryPoint.size());
+    }
+
+    return true;
+}
+
+b8 ShaderMetadataExtractor::ScanSourceDirectives(
+    const MStringView sourceText,
+    MetaArena& arena,
+    MVector<ScannedSourceDirective>& outDirectives
+){
+    outDirectives.clear();
+
+    MStringView effectiveSource = sourceText;
+    if(HasUtf8Bom(effectiveSource))
+        effectiveSource.remove_prefix(TextDetail::s_Utf8BomByteCount);
+
+    MString masked(effectiveSource.data(), effectiveSource.size(), arena);
+    SpliceSourceLines(masked);
+    MaskCStyleSourceComments(masked);
+
+    struct ScanCondFrame{
+        b8 parentActive = true;
+        b8 active = true;
+        b8 branchTaken = false;
+    };
+    MVector<ScanCondFrame> condStack(arena);
+    const auto isCurrentlyActive = [&]() -> b8{
+        return condStack.empty() || condStack.back().active;
+    };
+
+    MString codeOnly(arena);
+    codeOnly.reserve(masked.size());
+
+    usize cursor = 0u;
+    while(cursor < masked.size()){
+        const usize lineBegin = cursor;
+        usize lineEnd = cursor;
+        while(lineEnd < masked.size() && masked[lineEnd] != '\n')
+            ++lineEnd;
+        const usize nextCursor = (lineEnd < masked.size()) ? (lineEnd + 1u) : lineEnd;
+        const MStringView line(masked.data() + lineBegin, lineEnd - lineBegin);
+
+        usize pos = 0u;
+        while(pos < line.size() && (line[pos] == ' ' || line[pos] == '\t' || line[pos] == '\r'))
+            ++pos;
+
+        if(pos < line.size() && line[pos] == '#'){
+            usize dirPos = pos + 1u;
+            while(dirPos < line.size() && (line[dirPos] == ' ' || line[dirPos] == '\t'))
+                ++dirPos;
+            const usize idBegin = dirPos;
+            while(dirPos < line.size() && IsAsciiIdentifierChar(line[dirPos]))
+                ++dirPos;
+            const MStringView dirName = line.substr(idBegin, dirPos - idBegin);
+            const MStringView rest = TrimView(line.substr(dirPos));
+
+            if(dirName == "if"){
+                const b8 parentActive = isCurrentlyActive();
+                const b8 literalFalse = (rest == "0" || rest == "false");
+                const b8 literalTrue = (rest == "1" || rest == "true");
+                condStack.push_back(ScanCondFrame{ parentActive, parentActive && !literalFalse, literalTrue });
+            }
+            else if(dirName == "ifdef" || dirName == "ifndef"){
+                const b8 parentActive = isCurrentlyActive();
+                condStack.push_back(ScanCondFrame{ parentActive, parentActive, false });
+            }
+            else if(dirName == "elif"){
+                if(!condStack.empty()){
+                    ScanCondFrame& top = condStack.back();
+                    if(top.branchTaken){
+                        top.active = false;
+                    }
+                    else{
+                        const b8 literalFalse = (rest == "0" || rest == "false");
+                        const b8 literalTrue = (rest == "1" || rest == "true");
+                        top.active = top.parentActive && !literalFalse;
+                        if(literalTrue)
+                            top.branchTaken = true;
+                    }
+                }
+            }
+            else if(dirName == "else"){
+                if(!condStack.empty()){
+                    ScanCondFrame& top = condStack.back();
+                    top.active = top.branchTaken ? false : top.parentActive;
+                    top.branchTaken = true;
+                }
+            }
+            else if(dirName == "endif"){
+                if(!condStack.empty())
+                    condStack.pop_back();
+            }
+            else if(isCurrentlyActive()){
+                ScannedSourceDirective parsed(arena);
+                if(__hidden_adhd_shader_metadata::TryParseScanIncludeLine(line, parsed))
+                    outDirectives.push_back(Move(parsed));
+            }
+            codeOnly.push_back('\n');
+        }
+        else if(isCurrentlyActive()){
+            codeOnly.append(line.data(), line.size());
+            if(lineEnd < masked.size())
+                codeOnly.push_back('\n');
+        }
+        else{
+            if(lineEnd < masked.size())
+                codeOnly.push_back('\n');
+        }
+
+        cursor = nextCursor;
+    }
+
+    Lexer lexer(MStringView(codeOnly.data(), codeOnly.size()));
+    Token prev = lexer.next();
+    while(prev.type != TokenType::EndOfFile){
+        if(prev.type == TokenType::Identifier && prev.text == "extern"){
+            const Token nextTok = lexer.next();
+            if(nextTok.type == TokenType::StringLiteral && !nextTok.text.empty()){
+                ScannedSourceDirective dir(arena);
+                __hidden_adhd_shader_metadata::PopulateScannedDirectiveHeaderSpec(nextTok.text, dir);
+                if(!dir.name.empty() && __hidden_adhd_shader_metadata::HasSlangExternHeaderExtension(MStringView(dir.name.data(), dir.name.size()))){
+                    dir.isSlangHeader = true;
+                    outDirectives.push_back(Move(dir));
+                }
+            }
+            prev = nextTok;
+            continue;
+        }
+        if(prev.type == TokenType::LeftBracket){
+            u32 bracketDepth = 1u;
+            Token tok = lexer.next();
+            while(tok.type != TokenType::EndOfFile && bracketDepth > 0u){
+                if(tok.type == TokenType::LeftBracket){
+                    ++bracketDepth;
+                    tok = lexer.next();
+                    continue;
+                }
+                if(tok.type == TokenType::RightBracket){
+                    --bracketDepth;
+                    tok = lexer.next();
+                    continue;
+                }
+                if(bracketDepth == 1u && tok.type == TokenType::Identifier && tok.text == KeywordSemantics::s_ExternAttrSlangHeader){
+                    const Token lparen = lexer.next();
+                    if(lparen.type == TokenType::LeftParen){
+                        const Token strTok = lexer.next();
+                        if(strTok.type == TokenType::StringLiteral && !strTok.text.empty()){
+                            const Token rparen = lexer.next();
+                            if(rparen.type == TokenType::RightParen){
+                                ScannedSourceDirective dir(arena);
+                                __hidden_adhd_shader_metadata::PopulateScannedDirectiveHeaderSpec(strTok.text, dir);
+                                if(!dir.name.empty()){
+                                    dir.isSlangHeader = true;
+                                    outDirectives.push_back(Move(dir));
+                                }
+                                tok = lexer.next();
+                                continue;
+                            }
+                            tok = rparen;
+                            continue;
+                        }
+                        tok = strTok;
+                        continue;
+                    }
+                    tok = lparen;
+                    continue;
+                }
+                tok = lexer.next();
+            }
+            prev = tok;
+            continue;
+        }
+        prev = lexer.next();
+    }
+
+    return true;
 }
 
 MString ShaderMetadataExtractor::FormatGpuForKernelName(

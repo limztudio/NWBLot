@@ -57,7 +57,7 @@ b8 TypeChecker::checkTemplateParamBounds(const Span<const TemplateParamDecl> par
             }
         }
         for(usize bIdx = 0u; bIdx < param.interfaceBounds.size(); ++bIdx){
-            const TypeRef* boundRef = param.interfaceBounds[bIdx];
+            TypeRef* boundRef = param.interfaceBounds[bIdx];
             if(!boundRef)
                 continue;
             const TypeRef* resolvedBound = m_symbols.unwrapTypeAlias(boundRef);
@@ -139,7 +139,7 @@ b8 TypeChecker::classImplementsInterface(const ClassDecl& cls, const TypeRef* im
     return false;
 }
 
-b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> params, const Span<const TypeArg> args, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan span, MVector<ParseError>& errors){
+b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> params, const Span<TypeArg> args, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan span, MVector<ParseError>& errors){
     b8 ok = true;
     if(args.size() != params.size()){
         reportError(errors, span, "template argument count does not match template parameter list");
@@ -148,18 +148,18 @@ b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> param
     const usize count = params.size() < args.size() ? params.size() : args.size();
     for(usize i = 0u; i < count; ++i){
         const TemplateParamDecl& param = params[i];
-        const TypeArg& arg = args[i];
+        TypeArg& arg = args[i];
         if(param.constValueType){
-            if(!NormalizeConstantTemplateArg(const_cast<TypeArg&>(arg), enclosingClass, enclosingMethod, m_symbols)){
+            if(!NormalizeConstantTemplateArg(arg, m_arena, enclosingClass, enclosingMethod, m_symbols)){
                 reportError(errors, span, "expected constant value argument for template value parameter");
                 ok = false;
                 continue;
             }
-            const MStringView ctext = TrimView(arg.constantText);
+            const Expr* const cexpr = arg.constantExpr;
             const MStringView paramConstBase = m_symbols.resolveBaseTypeName(param.constValueType->name);
-            const b8 isBoolLit = KeywordSemantics::IsBoolLiteralText(ctext);
-            if(BuiltinTypeSemantics::IsBoolScalarType(paramConstBase) && !isBoolLit && !HasConstValueTemplateParam(enclosingClass, enclosingMethod, ctext)){
-                const Stmt* gc = m_symbols.findGlobalConstant(ctext);
+            const b8 isBoolLit = IsBoolConstTemplateArgExpr(cexpr);
+            if(BuiltinTypeSemantics::IsBoolScalarType(paramConstBase) && !isBoolLit && !HasDependentConstTemplateParam(cexpr, enclosingClass, enclosingMethod)){
+                const Stmt* gc = (cexpr && cexpr->kind == ExprKind::Identifier) ? m_symbols.findGlobalConstant(cexpr->text) : nullptr;
                 if(!gc || !gc->varType || !BuiltinTypeSemantics::IsBoolScalarType(m_symbols.resolveBaseTypeName(gc->varType->name))){
                     reportError(errors, span, "expected boolean constant value argument for 'const b8' template parameter");
                     ok = false;
@@ -171,7 +171,7 @@ b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> param
             }
             else if(const EnumDecl* expectedEnum = m_symbols.findEnum(paramConstBase)){
                 const EnumDecl* argEnum = nullptr;
-                if(IsValidScopedEnumTemplateArg(ctext, m_symbols, &argEnum) && argEnum != expectedEnum){
+                if(IsValidScopedEnumTemplateArg(cexpr, m_symbols, &argEnum) && argEnum != expectedEnum){
                     reportError(errors, span, "enum/flag template value argument does not match template parameter type");
                     ok = false;
                 }
@@ -227,13 +227,28 @@ b8 TypeChecker::checkTemplateArgBounds(const Span<const TemplateParamDecl> param
     return ok;
 }
 
-b8 TypeChecker::checkTemplateArgTypes(const Span<const TypeArg> templateArgs, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan fallbackSpan, MVector<ParseError>& errors, const b8 allowFirstVoidArg, const b8 allowInterfaceArgs){
+b8 TypeChecker::checkTemplateArgTypes(const Span<TypeArg> templateArgs, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan fallbackSpan, MVector<ParseError>& errors, const b8 allowFirstVoidArg, const b8 allowInterfaceArgs){
     b8 ok = true;
     for(usize i = 0u; i < templateArgs.size(); ++i){
-        const TypeArg& targ = templateArgs[i];
-        if(!targ.constantText.empty()){
-            if(const Stmt* constant = m_symbols.findGlobalConstant(TrimView(targ.constantText)))
-                recordRequiredHeader(constant->requiredHeader);
+        TypeArg& targ = templateArgs[i];
+        if(targ.constantExpr){
+            const auto recordConstExprHeaders = [&](const auto& self, const Expr* const expr) -> void{
+                if(!expr)
+                    return;
+                if(expr->kind == ExprKind::Identifier){
+                    if(const Stmt* constant = m_symbols.findGlobalConstant(expr->text))
+                        recordRequiredHeader(constant->requiredHeader);
+                }
+                else if(expr->kind == ExprKind::ScopeAccess && !expr->scopeChain.empty()){
+                    if(const EnumDecl* enumDecl = m_symbols.findEnum(m_symbols.resolveBaseTypeName(expr->scopeChain[0])))
+                        recordRequiredHeader(enumDecl->requiredHeader);
+                }
+                self(self, expr->lhs);
+                self(self, expr->rhs);
+                for(const Expr* const arg : expr->arguments)
+                    self(self, arg);
+            };
+            recordConstExprHeaders(recordConstExprHeaders, targ.constantExpr);
         }
         if(targ.type){
             if(!checkTypeRef(*targ.type, enclosingClass, enclosingMethod, allowFirstVoidArg && i == 0u, errors))
@@ -250,7 +265,7 @@ b8 TypeChecker::checkTemplateArgTypes(const Span<const TypeArg> templateArgs, co
     return ok;
 }
 
-b8 TypeChecker::checkTypeRef(const TypeRef& typeRef, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const b8 allowVoid, MVector<ParseError>& errors){
+b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const b8 allowVoid, MVector<ParseError>& errors){
     b8 ok = true;
     if(!FindTemplateParam(enclosingClass, enclosingMethod, typeRef.name))
         recordBuiltinTypeHeader(typeRef.name);
@@ -353,15 +368,19 @@ b8 TypeChecker::checkTypeRef(const TypeRef& typeRef, const ClassDecl* enclosingC
         case GenericParamKind::TypeAndCount:{
             b8 validCapacity = typeRef.templateArgs.size() == 2u
                 && typeRef.templateArgs[0].type != nullptr
-                && NormalizeConstantTemplateArg(const_cast<TypeArg&>(typeRef.templateArgs[1]), enclosingClass, enclosingMethod, m_symbols);
+                && NormalizeConstantTemplateArg(typeRef.templateArgs[1], m_arena, enclosingClass, enclosingMethod, m_symbols);
             if(validCapacity){
-                const MStringView capText = TrimView(typeRef.templateArgs[1].constantText);
-                if(KeywordSemantics::IsBoolLiteralText(capText) || (!capText.empty() && capText[0] == '-') || IsValidScopedEnumTemplateArg(capText, m_symbols)){
+                const Expr* const capExpr = typeRef.templateArgs[1].constantExpr;
+                if(!capExpr || IsBoolConstTemplateArgExpr(capExpr) || IsValidScopedEnumTemplateArg(capExpr, m_symbols)){
                     validCapacity = false;
                 }
-                else if(!HasConstValueTemplateParam(enclosingClass, enclosingMethod, capText)){
+                else if(HasDependentConstTemplateParam(capExpr, enclosingClass, enclosingMethod)){
+                    if(capExpr->kind == ExprKind::Unary && capExpr->op == TokenType::Minus)
+                        validCapacity = false;
+                }
+                else{
                     i64 capVal = 0;
-                    if(TryEvaluateTextConstant(capText, m_symbols, capVal) && capVal <= 0)
+                    if(TryEvaluateExprConstant(capExpr, m_symbols, capVal) && capVal <= 0)
                         validCapacity = false;
                 }
             }
@@ -373,7 +392,7 @@ b8 TypeChecker::checkTypeRef(const TypeRef& typeRef, const ClassDecl* enclosingC
         }
         case GenericParamKind::SingleConst:{
             const b8 validConstArg = typeRef.templateArgs.size() == 1u
-                && NormalizeConstantTemplateArg(const_cast<TypeArg&>(typeRef.templateArgs[0]), enclosingClass, enclosingMethod, m_symbols);
+                && NormalizeConstantTemplateArg(typeRef.templateArgs[0], m_arena, enclosingClass, enclosingMethod, m_symbols);
             if(!validConstArg){
                 reportError(errors, typeRef.span, "built-in shader type requires 1 compile-time constant argument");
                 ok = false;
@@ -435,7 +454,7 @@ b8 TypeChecker::checkTypeRef(const TypeRef& typeRef, const ClassDecl* enclosingC
     return ok;
 }
 
-b8 TypeChecker::checkReturnTypeRef(const TypeRef& returnType, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan errorSpan, MVector<ParseError>& errors){
+b8 TypeChecker::checkReturnTypeRef(TypeRef& returnType, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SourceSpan errorSpan, MVector<ParseError>& errors){
     b8 ok = checkTypeRef(returnType, enclosingClass, enclosingMethod, true, errors);
     const MStringView retBaseName = m_symbols.resolveBaseTypeName(returnType.name);
     if(m_symbols.resolveRefMode(&returnType) == ParamPassingMode::None && (m_symbols.findInterface(retBaseName) || m_symbols.isAbstractBuiltinType(retBaseName))){

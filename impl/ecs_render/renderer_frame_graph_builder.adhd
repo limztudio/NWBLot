@@ -284,10 +284,10 @@ void RendererFramePipeline::buildDeferredLightingTaskGraph(
             return;
         }
         mut LightSpaceShadowSnapshot lightSpaceSnapshot = rayTracingShadowVisibilityPlan.lightSpace.deref().snapshot;
-        lightSpaceSnapshot.push.csgFlags |= s_CsgShadowFlagCurrentReceiverCaps;
+        lightSpaceSnapshot.csgFlags |= s_CsgShadowFlagCurrentReceiverCaps;
         lightSpaceSnapshot.receiverView = frameBindings.meshView.buffer;
-        lightSpaceSnapshot.push.receiverViewSlot = frameBindings.meshView.heapHandle.slot();
-        lightSpaceSnapshot.push.receiverCsgSampleStateSlot = csgResources.intervalSampleStateHeapHandle.slot();
+        lightSpaceSnapshot.receiverViewDescriptor = GpuConstant<NwbMeshViewBuffer>(frameBindings.meshView.heapHandle.slot());
+        lightSpaceSnapshot.receiverCsgSampleStateDescriptor = GpuConstant<CsgIntervalSampleStateGpuData>(csgResources.intervalSampleStateHeapHandle.slot());
         lightSpaceSnapshot.receiverCsgSampleState = csgResources.intervalSampleState;
     }
     const RayTracingSceneGraphResources sceneResources = this.m_raytracingSystem.snapshotSceneGraphResources();

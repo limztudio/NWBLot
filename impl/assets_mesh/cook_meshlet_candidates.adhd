@@ -23,7 +23,7 @@ Expected<MeshletFrontierCandidate> FindBestDisconnectedMeshletCandidate(
     in Span<u8> visitedTriangles,
     in usize searchOffset,
     in MeshletScoreState scoreState,
-    in MeshletDesc meshlet,
+    in UnpackedMeshletDesc meshlet,
     in usize localVertexCount,
     in Span<u32> vertexMeshletStamps,
     in u32 currentMeshletStamp,

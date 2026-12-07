@@ -1,7 +1,7 @@
 # AVBOIT refraction
 
 Transparent materials with a finite surface IOR above 1.0 participate in camera-visible
-refraction (`NwbRefractionIorEligible` in `impl/ecs_render/refraction/gpu/ior.adhd`). `RendererSystem::setRefractionEnabled(false)` restores ordinary AVBOIT;
+refraction (`NwbRefractionIorEligible` in `impl/ecs_render/refraction/ior.adhd`). `RendererSystem::setRefractionEnabled(false)` restores ordinary AVBOIT;
 `setRefractionHardwareTracingEnabled(false)` selects the screen-space route without
 changing device capability reporting. Both settings default to enabled. `RendererSystem::setRefractionDiagnosticsEnabled(...)` and `tryGetLatestRefractionStatistics()` toggle and read completed per-frame refraction query diagnostics.
 

@@ -1,0 +1,80 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_reproject_merge_binding_slots.adhd"
+#include "shadow_resolve_binding_slots.adhd"
+#include "sw_binding_slots.adhd"
+#include "shadow_heap_resources.adhd"
+#include "impl/ecs_render/scene/binding_slots.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "shadow_reproject_merge.adhd"
+#include "push_constants_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/shadow_reproject_merge_cs")]
+class ShadowReprojectMergePipeline{
+    [numthreads(s_ShaderShadowReprojectMergeGroupSize, s_ShaderShadowReprojectMergeGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuTexture2DArray<f32x4> softTrace,
+        in GpuTexture2DArray<f32x4> historyIn,
+        in GpuTexture2DArray<f32x4> momentsIn,
+        in GpuTexture2D<f32x4> geometryCurr,
+        in GpuTexture2D<f32x4> geometryPrev,
+        in GpuTexture2D<f32x4> worldPosition,
+        mut GpuRWTexture2DArray<f32x4> historyOut,
+        mut GpuRWTexture2DArray<f32x4> momentsOut,
+        in NwbShadowReprojectMergeParams params
+    ){
+        const u32x2u h = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        const u32 halfWidth = params.halfWidth;
+        const u32 halfHeight = params.halfHeight;
+        if(h.x >= halfWidth || h.y >= halfHeight)
+            return;
+
+        const i32 hw = cast<i32>(halfWidth);
+        const i32 hh = cast<i32>(halfHeight);
+        const i32x2u texel = i32x2u(cast<i32>(h.x), cast<i32>(h.y));
+
+        const u32 slotStart = params.lightSlotStart;
+        const u32 slotEnd = Min(slotStart + params.lightSlotCount, s_ShaderSceneShadowSlotCount);
+
+        b8 valid = false;
+        NwbShadowMergeReprojection reprojection;
+        b8 historyAccepted = false;
+        u32 validTapMask = 0u;
+        NwbShadowMergePreparePixel(
+            h, hw, hh, halfWidth, halfHeight,
+            params.width, params.height, params.receiverFactor,
+            MatrixSingle(params.prevWorldToClip), params.historyValid,
+            geometryCurr, geometryPrev, worldPosition,
+            valid, reprojection, historyAccepted, validTapMask
+        );
+
+        for(u32 slot = slotStart; slot < slotEnd; ++slot){
+            const NwbShadowMergeResult result = NwbShadowMergeChannel(
+                texel,
+                reprojection.texel,
+                hw,
+                hh,
+                slot,
+                valid,
+                historyAccepted,
+                softTrace,
+                historyIn,
+                momentsIn,
+                validTapMask
+            );
+            historyOut.store(u32x3u(h.x, h.y, slot), result.history);
+            momentsOut.store(u32x3u(h.x, h.y, slot), result.moments);
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

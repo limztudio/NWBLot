@@ -4,7 +4,6 @@
 
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
-#include <impl/ecs_render/shadow/rt_shadow_state.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -22,7 +21,6 @@ class ShadowVisibilityOpaqueGraphTask{
     private mut GraphicsRuntime m_graphics;
     private SoftShadowSplitTaskContext m_context;
     private b8 m_hardwareShadowSupported;
-    private b8 m_graphOwnsOpaqueTemporalMergeEntryStates;
     private FrozenLightSpaceShadowHandle m_lightSpace;
     private in b8 m_prepared;
 
@@ -31,7 +29,6 @@ class ShadowVisibilityOpaqueGraphTask{
         mut GraphicsRuntime graphics,
         in SoftShadowSplitTaskContext context,
         in b8 hardwareShadowSupported,
-        in b8 graphOwnsOpaqueTemporalMergeEntryStates,
         in FrozenLightSpaceShadowHandle lightSpace,
         in borrow b8 prepared
     ){
@@ -39,7 +36,6 @@ class ShadowVisibilityOpaqueGraphTask{
         this.m_graphics = graphics;
         this.m_context = context;
         this.m_hardwareShadowSupported = hardwareShadowSupported;
-        this.m_graphOwnsOpaqueTemporalMergeEntryStates = graphOwnsOpaqueTemporalMergeEntryStates;
         this.m_lightSpace = lightSpace;
         this.m_prepared = prepared;
     }
@@ -71,9 +67,9 @@ class ShadowVisibilityOpaqueGraphTask{
                 lightSpaceOpt = Optional<in LightSpaceShadowSnapshot>(this.m_lightSpace.deref().snapshot);
             Expected<u32> opaqueFrame = MakeUnexpected(Failure());
             if(this.m_hardwareShadowSupported)
-                opaqueFrame = this.m_raytracingSystem.renderShadowVisibilityOpaque(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_graphOwnsOpaqueTemporalMergeEntryStates, lightSpaceOpt);
+                opaqueFrame = this.m_raytracingSystem.renderShadowVisibilityOpaque(commandList, this.m_context.targets, this.m_context.deferredLightingResources, lightSpaceOpt);
             else
-                opaqueFrame = this.m_raytracingSystem.renderGpuBvhShadowVisibilityOpaque(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_graphOwnsOpaqueTemporalMergeEntryStates, lightSpaceOpt);
+                opaqueFrame = this.m_raytracingSystem.renderGpuBvhShadowVisibilityOpaque(commandList, this.m_context.targets, this.m_context.deferredLightingResources, lightSpaceOpt);
             opaqueRecorded = opaqueFrame.has_value();
             if(opaqueFrame.has_value())
                 this.m_context.opaqueFrameIndex = opaqueFrame.value();
@@ -111,7 +107,6 @@ class ShadowVisibilityOpaqueFirstWaveletGraphTask{
     private mut GraphicsRuntime m_graphics;
     private SoftShadowSplitTaskContext m_context;
     private b8 m_hardwareShadowSupported;
-    private b8 m_graphOwnsOpaqueTemporalMergeEntryStates;
     private b8 m_deferUpsample;
     private b8 m_deferWavelet;
 
@@ -120,7 +115,6 @@ class ShadowVisibilityOpaqueFirstWaveletGraphTask{
         mut GraphicsRuntime graphics,
         in SoftShadowSplitTaskContext context,
         in b8 hardwareShadowSupported,
-        in b8 graphOwnsOpaqueTemporalMergeEntryStates,
         in b8 deferUpsample,
         in b8 deferWavelet
     ){
@@ -128,7 +122,6 @@ class ShadowVisibilityOpaqueFirstWaveletGraphTask{
         this.m_graphics = graphics;
         this.m_context = context;
         this.m_hardwareShadowSupported = hardwareShadowSupported;
-        this.m_graphOwnsOpaqueTemporalMergeEntryStates = graphOwnsOpaqueTemporalMergeEntryStates;
         this.m_deferUpsample = deferUpsample;
         this.m_deferWavelet = deferWavelet;
     }
@@ -150,7 +143,6 @@ class ShadowVisibilityOpaqueFirstWaveletGraphTask{
             this.m_context.deferredLightingResources,
             this.m_context.opaqueFrameIndex,
             this.m_hardwareShadowSupported,
-            this.m_graphOwnsOpaqueTemporalMergeEntryStates,
             ResolveSoftShadowOpaqueFirstWaveletPhase(this.m_deferWavelet)
         )){
             if(this.m_deferUpsample){
@@ -246,7 +238,7 @@ class ShadowTransparentSoftTraceGraphTask{
         Optional<in LightSpaceShadowSnapshot> lightSpaceOpt;
         if(this.m_lightSpace.valid())
             lightSpaceOpt = Optional<in LightSpaceShadowSnapshot>(this.m_lightSpace.deref().snapshot);
-        if(!this.m_raytracingSystem.renderSoftTransparentShadowTrace(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, true, lightSpaceOpt)){
+        if(!this.m_raytracingSystem.renderSoftTransparentShadowTrace(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, lightSpaceOpt)){
             warning("RendererSystem: split transparent soft-shadow trace could not record; preserving opaque visibility");
             return true;
         }
@@ -264,7 +256,6 @@ class ShadowTransparentSoftTemporalMergeGraphTask{
     private mut RendererRayTracingSystem m_raytracingSystem;
     private mut GraphicsRuntime m_graphics;
     private SoftShadowSplitTaskContext m_context;
-    private b8 m_graphOwnsTransparentTemporalMergeEntryStates;
     private b8 m_combinedTemporal;
     private b8 m_hardwareShadowSupported;
 
@@ -272,14 +263,12 @@ class ShadowTransparentSoftTemporalMergeGraphTask{
         mut RendererRayTracingSystem raytracingSystem,
         mut GraphicsRuntime graphics,
         in SoftShadowSplitTaskContext context,
-        in b8 graphOwnsTransparentTemporalMergeEntryStates,
         in b8 combinedTemporal,
         in b8 hardwareShadowSupported
     ){
         this.m_raytracingSystem = raytracingSystem;
         this.m_graphics = graphics;
         this.m_context = context;
-        this.m_graphOwnsTransparentTemporalMergeEntryStates = graphOwnsTransparentTemporalMergeEntryStates;
         this.m_combinedTemporal = combinedTemporal;
         this.m_hardwareShadowSupported = hardwareShadowSupported;
     }
@@ -289,7 +278,7 @@ class ShadowTransparentSoftTemporalMergeGraphTask{
     private b8 recoverOpaqueTemporal(mut CommandList commandList)const{
         if(!this.m_combinedTemporal)
             return true;
-        return this.m_raytracingSystem.renderSoftOpaqueShadowResolvePhase(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, this.m_hardwareShadowSupported, true, SoftShadowOpaqueResolvePhase::TemporalOnly);
+        return this.m_raytracingSystem.renderSoftOpaqueShadowResolvePhase(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, this.m_hardwareShadowSupported, SoftShadowOpaqueResolvePhase::TemporalOnly);
     }
 
     public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
@@ -307,7 +296,7 @@ class ShadowTransparentSoftTemporalMergeGraphTask{
         if(this.m_combinedTemporal)
             merged = this.m_raytracingSystem.renderSoftShadowCombinedTemporalMerge(commandList, this.m_context.targets);
         else
-            merged = this.m_raytracingSystem.renderSoftTransparentShadowTemporalMerge(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, this.m_graphOwnsTransparentTemporalMergeEntryStates);
+            merged = this.m_raytracingSystem.renderSoftTransparentShadowTemporalMerge(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex);
         if(merged)
             return FinishSplitGpuTimingMarker(this.m_context.transparentResolveTiming);
 
@@ -327,7 +316,6 @@ class ShadowTransparentSoftFirstWaveletGraphTask{
     private mut RendererRayTracingSystem m_raytracingSystem;
     private mut GraphicsRuntime m_graphics;
     private SoftShadowSplitTaskContext m_context;
-    private b8 m_graphOwnsTransparentWaveletInputBoundary;
     private b8 m_startsTransparentResolveTiming;
     private b8 m_combinedWavelet;
 
@@ -335,14 +323,12 @@ class ShadowTransparentSoftFirstWaveletGraphTask{
         mut RendererRayTracingSystem raytracingSystem,
         mut GraphicsRuntime graphics,
         in SoftShadowSplitTaskContext context,
-        in b8 graphOwnsTransparentWaveletInputBoundary,
         in b8 startsTransparentResolveTiming,
         in b8 combinedWavelet
     ){
         this.m_raytracingSystem = raytracingSystem;
         this.m_graphics = graphics;
         this.m_context = context;
-        this.m_graphOwnsTransparentWaveletInputBoundary = graphOwnsTransparentWaveletInputBoundary;
         this.m_startsTransparentResolveTiming = startsTransparentResolveTiming;
         this.m_combinedWavelet = combinedWavelet;
     }
@@ -362,7 +348,7 @@ class ShadowTransparentSoftFirstWaveletGraphTask{
             }
             this.m_context.transparentTraceProduced = false;
             DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-            return this.m_raytracingSystem.renderSoftOpaqueShadowResolvePhase(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, true, true, SoftShadowOpaqueResolvePhase::WaveletOnly);
+            return this.m_raytracingSystem.renderSoftOpaqueShadowResolvePhase(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, true, SoftShadowOpaqueResolvePhase::WaveletOnly);
         }
         if(!this.m_context.transparentTraceProduced)
             return true;
@@ -378,7 +364,7 @@ class ShadowTransparentSoftFirstWaveletGraphTask{
             return true;
         }
 
-        if(this.m_raytracingSystem.renderSoftTransparentShadowFirstWavelet(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, this.m_graphOwnsTransparentWaveletInputBoundary)){
+        if(this.m_raytracingSystem.renderSoftTransparentShadowFirstWavelet(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex)){
             if(this.m_startsTransparentResolveTiming && !FinishSplitGpuTimingMarker(this.m_context.transparentResolveTiming))
                 return false;
             return true;
@@ -522,7 +508,6 @@ class ShadowVisibilityGraphTask{
                 this.m_deferredLightingResources,
                 false,
                 false,
-                false,
                 Optional<in LightSpaceShadowSnapshot>()
             ).has_value();
             if(!shadowVisibilityWritten)
@@ -602,7 +587,6 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueTask(
     in SoftShadowSplitTaskContext context,
     in borrow b8 prepared,
     in b8 hardwareShadowSupported,
-    in b8 graphOwnsOpaqueTemporalMergeEntryStates,
     in FrozenLightSpaceShadowHandle lightSpace
 ){
     return graph.addPayloadTask(desc, ShadowVisibilityOpaqueGraphTask(
@@ -610,7 +594,6 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueTask(
         this.m_graphics,
         context,
         hardwareShadowSupported,
-        graphOwnsOpaqueTemporalMergeEntryStates,
         lightSpace,
         prepared
     ));
@@ -621,7 +604,6 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueFirst
     in GpuTaskDesc desc,
     in SoftShadowSplitTaskContext context,
     in b8 hardwareShadowSupported,
-    in b8 graphOwnsOpaqueTemporalMergeEntryStates,
     in b8 deferUpsample,
     in b8 deferWavelet
 ){
@@ -630,7 +612,6 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueFirst
         this.m_graphics,
         context,
         hardwareShadowSupported,
-        graphOwnsOpaqueTemporalMergeEntryStates,
         deferUpsample,
         deferWavelet
     ));
@@ -653,7 +634,6 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTempor
     mut GpuTaskGraph graph,
     in GpuTaskDesc desc,
     in SoftShadowSplitTaskContext context,
-    in b8 graphOwnsTransparentTemporalMergeEntryStates,
     in b8 combinedTemporal,
     in b8 hardwareShadowSupported
 ){
@@ -661,7 +641,6 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTempor
         this,
         this.m_graphics,
         context,
-        graphOwnsTransparentTemporalMergeEntryStates,
         combinedTemporal,
         hardwareShadowSupported
     ));
@@ -671,7 +650,6 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFirstW
     mut GpuTaskGraph graph,
     in GpuTaskDesc desc,
     in SoftShadowSplitTaskContext context,
-    in b8 graphOwnsTransparentWaveletInputBoundary,
     in b8 startsTransparentResolveTiming,
     in b8 combinedWavelet
 ){
@@ -679,7 +657,6 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFirstW
         this,
         this.m_graphics,
         context,
-        graphOwnsTransparentWaveletInputBoundary,
         startsTransparentResolveTiming,
         combinedWavelet
     ));

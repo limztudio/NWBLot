@@ -2,14 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 ValidateTemporarySequenceNotOverflowed(in u64 sequence){
-    if(sequence != u64.max)
-        return true;
-
-    error("ShaderCook: compiler temporary sequence overflow");
-    return false;
-}
-
 b8 ValidateNonEmptyCompilerVersionText(in StringView compilerPathText, in StringView versionText){
     if(!TrimView(versionText).empty())
         return true;

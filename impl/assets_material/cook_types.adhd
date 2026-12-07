@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_material/bind_typed_layout.adhd>
+#include <impl/assets_material/typed_parameter_application.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -31,11 +31,8 @@ const StringView s_GeneratedSwitchCaseLabel = "    case ";
 const StringView s_GeneratedSwitchCaseReturn = "u: return ";
 const StringView s_GeneratedSwitchEnd = "    }\n";
 const StringView s_GeneratedDispatchEnd = "}\n\n#endif\n";
-const usize s_ShadowSurfaceBindLayoutAliasCount = 7u;
-const usize s_ShadowSurfaceBindInstanceAliasReserveCount = 4u;
 const StringView s_GeneratedMaterialSurfaceMacro = "NWB_MATERIAL_SURFACE_FUNCTION";
 const StringView s_ShadowSurfaceModelPrefix = "NwbShadowSurfaceModel";
-const StringView s_ShadowSurfaceBindNamespacePrefix = "NwbShadowBindModel";
 const StringView s_ShadowSurfaceIncludeSubDir = "shadow_modules";
 const StringView s_ShadowSurfaceModuleSubPath = "shadow/generated/surface_dispatch.adhd";
 const StringView s_ShadowSurfaceUnknownFallbackSource = "    default: return NwbMakeMeshSurface(VectorHalf(0.5h, 0.5h, 0.5h, 0.0h), VectorSingle(inputs.normal), 0.0h, 0.0h);\n";
@@ -44,22 +41,14 @@ const StringView s_AvboitOccupancyPixelShaderGeneratedPrefix = "generated/avboit
 const StringView s_AvboitExtinctionPixelShaderGeneratedPrefix = "generated/avboit_extinction_ps/";
 const StringView s_GeneratedCacheDirectory = "generated";
 const StringView s_GeneratedShaderSourceExtension = ".adhd";
-const StringView s_GeneratedPixelShaderBindHookLine = "// typed .bind + its surface hook. The material declares only its 'surface' fragment; the cook\n";
+const StringView s_GeneratedPixelShaderInterfaceHookLine = "// typed .adhd material interface + its surface hook. The material declares only its 'surface' fragment; the cook\n";
 const StringView s_GeneratedPixelShaderCookCacheLine = "// assembles this here, in the cook cache. Do not edit -- regenerated every cook.\n";
 const StringView s_GeneratedMaterialSurfaceEvaluatorName = "NwbMaterialSurfaceEvaluate";
-const StringView s_MaterialSurfaceProviderAdapterHeader = "impl/ecs_render/mesh/gpu/material_surface_provider_adapter.adhd";
+const StringView s_MaterialSurfaceProviderAdapterHeader = "impl/ecs_render/mesh/material_surface_provider_adapter.adhd";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 ValidateMaterialBindIncludePath(in StringView virtualPath, in StringView source){
-    if(virtualPath.empty()){
-        error("Material bind include generation failed: virtual path is empty for '{}'", source);
-        return false;
-    }
-    return true;
-}
 
 b8 ValidateDeferredBxdfSource(in StringView materialPath, in StringView bxdfSource){
     if(bxdfSource.empty()){
@@ -87,10 +76,6 @@ b8 ValidateTransparentMaterialInterface(in StringView materialPath, in StringVie
 
 b8 IsMaterialOpticalStageCombinationValid(in b8 hasExplicitShaders, in b8 hasSurface, in b8 transparent, in b8 refractive){
     return !hasExplicitShaders || hasSurface || (!transparent && !refractive);
-}
-
-b8 IsMaterialResourceParameterCandidate(in StringView trimmedText){
-    return !trimmedText.empty() && !trimmedText.contains("(") && !trimmedText.contains(")");
 }
 
 b8 IsAllowedMaterialAssetField(in StringView fieldName){
@@ -130,7 +115,7 @@ Expected<AssetRef<PixelShader>> TryResolveOptionalMaterialAvboitPixelShader(in S
     if(shaderNameText.empty())
         return AssetRef<PixelShader>();
 
-    const Expected<Name> shaderName = TryParseMaterialBindName(shaderNameText);
+    const Expected<Name> shaderName = TryParseMaterialName(shaderNameText);
     if(!shaderName.has_value()){
         error("Material cook: material '{}' has an invalid AVBOIT {} pixel shader name", materialVirtualPath, passLabel);
         return MakeUnexpected(shaderName.error());
@@ -188,7 +173,7 @@ String BuildDeferredBxdfDispatchModuleSource(in Span<StringView> sourceById){
         outSource.append(s_GeneratedUndefBlockEnd);
     }
 
-    outSource.append("VectorHalf NwbDeferredDispatchBxdf(in u32 shadingModel, in NwbBxdfSurface surface, in i32x2u pixel){\n");
+    outSource.append("VectorHalf NwbDeferredDispatchBxdf(in u32 shadingModel, in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){\n");
     outSource.append("    switch(shadingModel){\n");
     for(usize id = 0u; id < sourceById.size(); ++id){
         if(sourceById[id].empty())
@@ -198,7 +183,7 @@ String BuildDeferredBxdfDispatchModuleSource(in Span<StringView> sourceById){
         outSource.append(s_GeneratedSwitchCaseReturn);
         outSource.append(s_DeferredBxdfModelPrefix);
         AppendUnsignedDecimal(outSource, cast<usize>(id));
-        outSource.append("(surface, pixel);\n");
+        outSource.append("(surface, pixel, resources);\n");
     }
     outSource.append(s_DeferredBxdfUnknownFallbackSource);
     outSource.append(s_GeneratedSwitchEnd);
@@ -209,24 +194,24 @@ String BuildDeferredBxdfDispatchModuleSource(in Span<StringView> sourceById){
 void BuildGeneratedMaterialPixelShaderSource(
     in StringView headerCommentLine,
     in StringView authoringHeaderInclude,
-    in StringView materialInterface,
+    in StringView materialInterfaceSource,
     in StringView surfaceSource,
     in StringView returnType,
     in StringView inputType,
+    in StringView pushType,
     in StringView entryHelper,
     in b8 returnsValue,
     mut String outSource
 ){
     outSource.clear();
     outSource.append(headerCommentLine);
-    outSource.append(s_GeneratedPixelShaderBindHookLine);
+    outSource.append(s_GeneratedPixelShaderInterfaceHookLine);
     outSource.append(s_GeneratedPixelShaderCookCacheLine);
     outSource.append(s_GeneratedIncludeDirective);
     outSource.append(authoringHeaderInclude);
     outSource.append(s_GeneratedIncludeDirectiveEnd);
     outSource.append(s_GeneratedIncludeDirective);
-    outSource.append(materialInterface);
-    outSource.append(s_MaterialBindSourceExtensionText);
+    outSource.append(materialInterfaceSource);
     outSource.append(s_GeneratedIncludeDirectiveEnd);
     outSource.append(s_GeneratedDefineDirective);
     outSource.append(s_GeneratedMaterialSurfaceMacro);
@@ -243,15 +228,19 @@ void BuildGeneratedMaterialPixelShaderSource(
     outSource.append(s_MaterialSurfaceProviderAdapterHeader);
     outSource.append(s_GeneratedIncludeDirectiveEnd);
     outSource.push_back('\n');
-    outSource.append("[shader(\"fragment\")]\n");
+    outSource.append("[gpu_pipeline]\n");
+    outSource.append("class NwbGeneratedMaterialPixelPipeline{\n");
+    outSource.append("    public ");
     outSource.append(returnType);
-    outSource.append(" main(in ");
+    outSource.append(" fragment(in ");
     outSource.append(inputType);
-    outSource.append(" input){\n    const NwbGeneratedMaterialSurfaceProvider provider = NwbGeneratedMaterialSurfaceProvider();\n    ");
+    outSource.append(" input, in ");
+    outSource.append(pushType);
+    outSource.append(" push){\n        const NwbGeneratedMaterialSurfaceProvider provider = NwbGeneratedMaterialSurfaceProvider();\n        ");
     if(returnsValue)
         outSource.append("return ");
     outSource.append(entryHelper);
-    outSource.append("<NwbGeneratedMaterialSurfaceProvider>(provider, input);\n}\n");
+    outSource.append("<NwbGeneratedMaterialSurfaceProvider>(provider, input, push);\n    }\n}\n");
 }
 
 

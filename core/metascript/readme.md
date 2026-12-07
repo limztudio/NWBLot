@@ -45,10 +45,10 @@ Identifiers use ASCII letters, digits, and underscores, with a letter or undersc
 | `Double` | `0.5`, `1e3`, `1.2E-3` | Double precision floating point; a trailing dot is allowed, as in `1.`. |
 | `String` | `"textures/example.png"` | Double quoted text with no raw newline. |
 | `Reference` | `albedo`, `asset.parameters` | Symbolic path rooted at an already declared variable. |
-| `List` | `[1, 2]`, `{1, 2}`, `[]`, `{}` | Ordered values; square and brace list forms are both accepted. |
-| `Map` | `{"name": "example", "width": 512}` | Dictionary with string keys. |
+| `List` | `[1, 2]`, `[]` | Ordered values. |
+| `Map` | `{"name": "example", "width": 512}`, `{}` | Dictionary with string keys. |
 
-Lists and maps allow trailing commas. Duplicate dictionary keys replace earlier values. **`{}` is an empty list.** Maps can be created through dotted assignment or a nonempty dictionary literal; there is no empty map literal.
+Lists and maps allow trailing commas. Duplicate dictionary keys replace earlier values. `{}` is an empty map literal.
 
 String contents retain backslashes verbatim. For example, `"a\nb"` contains a backslash and `n`, rather than a newline. A backslash escapes the following character for quote scanning, but the parser does not decode the stored text. The lexer requires at least one hexadecimal digit after `\x` and validates `\u`/`\U` escapes as four/eight hex digits forming a Unicode scalar; malformed forms are rejected. Use forward slashes for asset paths.
 
@@ -121,12 +121,11 @@ Expected<i64> ReadExampleWidth(Meta::MetaArena& arena){
 
 | API | Contract |
 | --- | --- |
-| `parse(MStringView)` | Parses a complete source buffer. Empty sources and sources containing only structs are valid. |
+| `parse(MStringView)` | Parses a complete source buffer. Empty sources are valid. |
 | `parse(IMetaReader&)` | Reads the complete source, then applies the same parsing rules. |
 | `findVariable(name)` | Returns a borrowed pointer to a top-level variable, or `nullptr` when absent. Const and mutable overloads are available; lookup never creates a variable. |
 | `findDeclaration(name)` | Returns a borrowed pointer to a variable's declaration (`type`, `variable`), or `nullptr` when absent. |
-| `declarations()` | Returns every variable declaration in source order, including declarations with a struct type. |
-| `structs()` | Returns the independent struct definition map, keyed by struct name. Each value describes its attributes and fields. |
+| `declarations()` | Returns every variable declaration in source order. |
 | `hasErrors()`, `errors()` | Exposes parse diagnostics containing `line`, `column`, and `message`. |
 
 Each parse call clears the previous document contents and diagnostics. A failed parse can leave partially populated values; consume the result only when parsing returns `true`. Source diagnostics use one-based line and column positions; reader failures use `(0, 0)`.
@@ -143,39 +142,6 @@ The source buffer needs to remain valid only during the synchronous parse. Parse
 
 A `Value` copy constructor uses the source arena. Copy and move assignment retain the destination arena and recursively copy across different arenas; a cross-arena move clears the source after copying. To transfer data into another arena, construct a destination `Value` with that arena and assign into it.
 
-## Structs and attributes
-
-Struct declarations describe fields and attributes as metadata:
-
-```text
-[mutable]
-struct Parameters {
-    [default("half4(1.0h, 1.0h, 1.0h, 1.0h)")]
-    half4 tint;
-};
-
-Parameters runtime;
-```
-
-Attributes can appear on structs and fields. Each attribute accepts zero or more string arguments, for example `[flag]`, `[flag()]`, or `[name("a", "b")]`; attribute argument lists do not allow a trailing comma. Field declarations consist of a type and name followed by a semicolon.
-
-Struct definitions have their own namespace and require no variable declaration or selected root. The example records this descriptor in `document.structs()`:
-
-```text
-Parameters:
-    attributes: [{"name": "mutable", "arguments": []}]
-    fields:
-        - {"type": "half4", "name": "tint",
-           "attributes": [{"name": "default",
-                           "arguments": ["half4(1.0h, 1.0h, 1.0h, 1.0h)"]}]}
-```
-
-`Parameters runtime;` is an ordinary variable declaration: `document.findDeclaration("runtime")` records the type `Parameters`, and `document.findVariable("runtime")` returns its initially `Null` value. Initializers and assignments follow the same rules as any other variable. The parser does not instantiate fields, check whether a declared type names a struct, or enforce a struct's field schema. Struct definitions can appear before or after variable declarations.
-
-Duplicate struct names, field names within a struct, and variable names are errors. A struct and a variable may share a name. Struct definitions do not create variables named `structs`, `instances`, or `asset`, and variable assignments cannot change the struct definition map.
-
-Consumers use struct descriptors and typed variable declarations to construct their own structs and instances. Attribute meanings, supported field types, instance initialization restrictions, and binding layouts are validated by the consuming schema. A schema source can contain just the structs and instances shown above.
-
 ## Integration and source layout
 
 MetaScript handles syntax and generic value operations. File access, UTF-8 BOM removal, asset type dispatch, schema validation, dependency expansion, and reference resolution belong to callers. The asset metadata entry point is [cook_metadata.cpp](../assets/cook_metadata.cpp); bunch expansion is in [core/assets/bunch](../assets/bunch). Concrete schemas belong to their consuming modules.
@@ -189,12 +155,12 @@ MetaScript handles syntax and generic value operations. File access, UTF-8 BOM r
 | `preprocessor_semantics.h` | Shared preprocessor directive names, literal tokens, and include extension rules. |
 | `preprocessor_macro_expander.h`, `preprocessor_macro_expander.cpp` | Macro expansion and defined-operand handling. |
 | `preprocessor_includes.h`, `preprocessor_includes.cpp` | Include resolution, deduplication, and source-range tracking. |
-| `attribute_parser.h`, `attribute_parser.cpp` | Single-bracket attribute list parser used by the ADHD compiler (`[name("arg"), flag]`); metadata struct attributes are parsed separately by `statement_parser.cpp`. |
+| `attribute_parser.h`, `attribute_parser.cpp` | Single-bracket attribute list parser used by the ADHD compiler (`[name("arg"), flag]`). |
 | `literal_decoder.h` | Integer and character literal decoding shared across parsers and validators. |
 | `parser.h`, `parser.cpp` | `Document`, parse entry points, and reader buffering. |
 | `parser_cursor.*` | Shared token cursor and diagnostics. |
 | `expression_parser.*`, `operation_validator.*` | Literal/reference expressions and operand validation. |
-| `statement_parser.*` | Variable declarations, assignments, attributes, and independent struct descriptions. |
+| `statement_parser.*` | Variable declarations and assignments. |
 | `adhd/` | `adhd` language AST (`ast/`), parser (`parser/`), semantic analyzer (`sema/`, including `gpu_partition_analyzer.*` and `exception_spec_analyzer.*`), C++ header importer (`clang/`), Slang header importer (`slang/`), shared codegen infrastructure (`codegen/codegen_common.*`) with C++ (`codegen/cpp/`, including `cpp_portability_checker.*`, `simd_builtin_tables.h`) and Slang (`codegen/slang/`) backends, shader cook metadata extraction (`shader_metadata.*`), C++23 `constexpr` compiler-contract tables (`ast/{contract,keyword,operator,builtin_type}_semantics.h`, `sema/builtin_{type,function}_tables.h`), built-in extern umbrella preludes (`export_global_prelude.adhd` collecting `global/**/*.adhd` and `export_core_prelude.adhd` collecting `core/**/*.adhd`), and `Compiler` pipeline (`compiler.*`). |
 | `adhd/ast/contract_semantics.h` | Class role contracts (`asset`/`system`/`component`/`subsystem`), asset codec/subsystem contracts, and preamble/naming conventions. |
 | `adhd/ast/operator_semantics.h` | Operator tokens, precedence, overload rules, and symbol mappings used by the compiler. |
@@ -224,4 +190,4 @@ ctest --preset linux-clang-dbg -R '^nwb_metascript_tests$' --output-on-failure
 
 The full presets enable tests. Engine or project presets require `-D NWB_BUILD_TESTS=ON`. Build `nwb_metascript` instead if only the library is needed. See the [launcher guide](../../launcher/README.md) and [test guide](../../tests/README.md) for other configurations.
 
-The [unit suite](../../tests/unit/metascript) covers arena transfer and aliasing, bind declaration boundaries, invalid assignment targets, and reader failure handling.
+The [unit suite](../../tests/unit/metascript) covers arena transfer and aliasing, duplicate declaration rejection, invalid assignment targets, and reader failure handling.

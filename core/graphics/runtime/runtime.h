@@ -12,6 +12,9 @@
 #include <core/graphics/runtime/render_pass_collection.h>
 #include <core/graphics/runtime/standalone_service.h>
 
+#include <global/inplace_function.h>
+#include <global/sync.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -36,12 +39,23 @@ namespace GraphicsModuleDetail{
 class GraphicsRuntime{
 public:
     using PointerScaleChangedCallback = void(*)(void* userData, f32 scaleX, f32 scaleY);
+    using ShaderInvalidationListener = ::InplaceFunction<64u, u32(Name)>;
+    using ShaderFallbackInvalidationListener = ::InplaceFunction<64u, void(Name)>;
 
 
 private:
     using Backend = GraphicsBackend::Backend;
     using BackendOwner = GlobalUniquePtr<Backend>;
     using StandaloneGraphWorkspacesOwner = GlobalUniquePtr<GraphicsModuleDetail::StandaloneGraphWorkspacePool>;
+
+#if !defined(NWB_FINAL)
+    struct ShaderInvalidationListenerEntry{
+        u64 id = 0u;
+        b8 isFallback = false;
+        ShaderInvalidationListener primary;
+        ShaderFallbackInvalidationListener fallback;
+    };
+#endif
 
 
 
@@ -169,8 +183,33 @@ public:
     void notifyPointerScaleChanged()const;
     [[nodiscard]] b8 shouldRenderUnfocused()const;
 
+    template<typename Listener>
+    [[nodiscard]] u64 registerShaderInvalidationListener(Listener&& listener){
+#if !defined(NWB_FINAL)
+        return registerShaderInvalidationListenerImpl(ShaderInvalidationListener(Forward<Listener>(listener)));
+#else
+        (void)listener;
+        return 0u;
+#endif
+    }
+    template<typename Listener>
+    [[nodiscard]] u64 registerShaderFallbackInvalidationListener(Listener&& listener){
+#if !defined(NWB_FINAL)
+        return registerShaderFallbackInvalidationListenerImpl(ShaderFallbackInvalidationListener(Forward<Listener>(listener)));
+#else
+        (void)listener;
+        return 0u;
+#endif
+    }
+    void unregisterShaderInvalidationListener(u64 listenerId)noexcept;
+    u32 notifyShaderInvalidated(Name shaderAssetId);
+
 
 private:
+#if !defined(NWB_FINAL)
+    [[nodiscard]] u64 registerShaderInvalidationListenerImpl(ShaderInvalidationListener&& listener);
+    [[nodiscard]] u64 registerShaderFallbackInvalidationListenerImpl(ShaderFallbackInvalidationListener&& listener);
+#endif
     [[nodiscard]] Expected<void, CpuTaskAdmissionError::Enum> renderWithPhaseTiming(CpuTimingPhaseBatch* phaseTiming);
     b8 animateRenderPresentInternal(CpuTimingPhaseBatch* phaseTiming);
     [[nodiscard]] b8 registerCpuTimingScopes();
@@ -229,6 +268,12 @@ private:
     GraphicsTString m_windowTitle;
     PointerScaleChangedCallback m_pointerScaleChangedCallback = nullptr;
     void* m_pointerScaleChangedUserData = nullptr;
+
+#if !defined(NWB_FINAL)
+    Futex m_shaderInvalidationMutex;
+    u64 m_nextShaderInvalidationListenerId = 1u;
+    Vector<ShaderInvalidationListenerEntry, Alloc::GlobalArena> m_shaderInvalidationListeners;
+#endif
 };
 
 

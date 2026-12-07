@@ -3,6 +3,7 @@
 
 
 #include "physics_common.adhd"
+#include "impl/physics/shared/manifold_common.adhd"
 
 #ifndef NWB_PHYSICS_ENABLE_GJK
 #define NWB_PHYSICS_ENABLE_GJK 1
@@ -15,41 +16,6 @@
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 NwbPhysicsEvalSimplex(
-    in Array<f32x4, 4u> sW,
-    in u32 count,
-    mut Array<u32, 4u> outSlots,
-    mut Array<f32, 4u> outWeights,
-    mut u32 outNextCount
-){
-    outSlots[0u] = 0u;
-    outSlots[1u] = 1u;
-    outSlots[2u] = 2u;
-    outSlots[3u] = 3u;
-    outWeights[0u] = 1.0f;
-    outWeights[1u] = 0.0f;
-    outWeights[2u] = 0.0f;
-    outWeights[3u] = 0.0f;
-    outNextCount = count;
-    if(count == 2u){
-        const VectorSingle w0 = sW[0u];
-        const VectorSingle w1 = sW[1u];
-        NwbPhysicsSolveSimplex2Slots(w0, w1, outSlots, outWeights, outNextCount);
-    }
-    else if(count == 3u){
-        const VectorSingle w0 = sW[0u];
-        const VectorSingle w1 = sW[1u];
-        const VectorSingle w2 = sW[2u];
-        NwbPhysicsSolveSimplex3Slots(w0, w1, w2, outSlots, outWeights, outNextCount);
-    }
-    else if(count == 4u){
-        NwbPhysicsSolveSimplex4Slots(sW, outSlots, outWeights, outNextCount);
-    }
-    else
-        return false;
-    return true;
-}
 
 void NwbPhysicsStepPointHullSimplex(
     mut Array<f32x4, 4u> sW,
@@ -331,34 +297,15 @@ VectorSingle NwbPhysicsSupportCached(
     }
     if(cache.shapeType == s_ShaderPhysicsShapeTypeTaperedCapsule){
         const VectorSingle p1Raw = cache.p1OrExtent;
-        const VectorSingle p13 = VectorSingle(p1Raw.xyz, 0.0f);
-        const f32 dirLen = Length(dir3.xyz);
-        VectorSingle uDir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-        if(dirLen > 1.0e-6f)
-            uDir = dir3 / dirLen;
-        const VectorSingle s0 = p03 + uDir * cache.extraParams.x;
-        const VectorSingle s1 = p13 + uDir * cache.extraParams.y;
         outIdx = 0x8000u;
-        if(Dot(s1.xyz, dir3.xyz) > Dot(s0.xyz, dir3.xyz))
-            return s1;
-        return s0;
+        return NwbPhysicsSupportTaperedCapsuleLocal(p03, VectorSingle(p1Raw.xyz, 0.0f), cache.extraParams.x, cache.extraParams.y, dir3);
     }
     if(cache.shapeType == s_ShaderPhysicsShapeTypeCylinder){
         const VectorSingle axX = cache.axX;
         const VectorSingle axY = cache.axY;
         const VectorSingle axZ = cache.axZ;
         const VectorSingle ld = VectorSingle(Dot(axX.xyz, dir3.xyz), Dot(axY.xyz, dir3.xyz), Dot(axZ.xyz, dir3.xyz), 0.0f);
-        const f32 rCyl = cache.extraParams.x;
-        const f32 hhCyl = cache.extraParams.y;
-        f32 sy = hhCyl;
-        if(ld.y < 0.0f)
-            sy = -hhCyl;
-        const f32 radSq = ld.x * ld.x + ld.z * ld.z;
-        VectorSingle sLoc = VectorSingle(0.0f, sy, 0.0f, 0.0f);
-        if(radSq > 1.0e-12f){
-            const f32 scale = rCyl * Rsqrt(radSq);
-            sLoc = VectorSingle(ld.x * scale, sy, ld.z * scale, 0.0f);
-        }
+        const VectorSingle sLoc = NwbPhysicsSupportCylinderLocal(cache.extraParams.x, cache.extraParams.y, ld);
         outIdx = 0x8000u;
         return p03 + VectorSingle(axX.xyz, 0.0f) * sLoc.x + VectorSingle(axY.xyz, 0.0f) * sLoc.y + VectorSingle(axZ.xyz, 0.0f) * sLoc.z;
     }
@@ -367,22 +314,7 @@ VectorSingle NwbPhysicsSupportCached(
         const VectorSingle axY = cache.axY;
         const VectorSingle axZ = cache.axZ;
         const VectorSingle ld = VectorSingle(Dot(axX.xyz, dir3.xyz), Dot(axY.xyz, dir3.xyz), Dot(axZ.xyz, dir3.xyz), 0.0f);
-        const f32 rCone = cache.extraParams.x;
-        const f32 hhCone = cache.extraParams.y;
-        const f32 radSq = ld.x * ld.x + ld.z * ld.z;
-        const f32 radLen = Sqrt(radSq);
-        const f32 apexDot = ld.y * hhCone;
-        const f32 baseDot = -ld.y * hhCone + rCone * radLen;
-        VectorSingle sLoc = VectorSingle(0.0f, hhCone, 0.0f, 0.0f);
-        if(apexDot < baseDot){
-            if(radSq > 1.0e-12f){
-                const f32 scale = rCone / radLen;
-                sLoc = VectorSingle(ld.x * scale, -hhCone, ld.z * scale, 0.0f);
-            }
-            else{
-                sLoc = VectorSingle(0.0f, -hhCone, 0.0f, 0.0f);
-            }
-        }
+        const VectorSingle sLoc = NwbPhysicsSupportConeLocal(cache.extraParams.x, cache.extraParams.y, ld);
         outIdx = 0x8000u;
         return p03 + VectorSingle(axX.xyz, 0.0f) * sLoc.x + VectorSingle(axY.xyz, 0.0f) * sLoc.y + VectorSingle(axZ.xyz, 0.0f) * sLoc.z;
     }
@@ -392,26 +324,8 @@ VectorSingle NwbPhysicsSupportCached(
         const VectorSingle axZ = cache.axZ;
         const VectorSingle h = cache.p1OrExtent;
         const VectorSingle ld = VectorSingle(Dot(axX.xyz, dir3.xyz), Dot(axY.xyz, dir3.xyz), Dot(axZ.xyz, dir3.xyz), 0.0f);
-        f32 sx = -h.x;
-        u32 bx = 0u;
-        if(ld.x >= 0.0f){
-            sx = h.x;
-            bx = 1u;
-        }
-        f32 sy = -h.y;
-        u32 by = 0u;
-        if(ld.y >= 0.0f){
-            sy = h.y;
-            by = 2u;
-        }
-        f32 sz = -h.z;
-        u32 bz = 0u;
-        if(ld.z >= 0.0f){
-            sz = h.z;
-            bz = 4u;
-        }
-        outIdx = bx | by | bz;
-        return p03 + VectorSingle(axX.xyz, 0.0f) * sx + VectorSingle(axY.xyz, 0.0f) * sy + VectorSingle(axZ.xyz, 0.0f) * sz;
+        const VectorSingle sLoc = NwbPhysicsSupportBoxLocal(VectorSingle(h.xyz, 0.0f), ld, outIdx);
+        return p03 + VectorSingle(axX.xyz, 0.0f) * sLoc.x + VectorSingle(axY.xyz, 0.0f) * sLoc.y + VectorSingle(axZ.xyz, 0.0f) * sLoc.z;
     }
 
     if(cache.vCount == 0u){
@@ -790,30 +704,19 @@ b8 NwbPhysicsEpaMakeFace(
     mut u32 outPackedIdxAlive,
     mut VectorSingle outNormalDist
 ){
-    const u32 f0 = i0In;
     u32 f1 = i1In;
     u32 f2 = i2In;
-    outPackedIdxAlive = NwbPhysicsEpaPackFaceIdxAlive(f0, f1, f2, 0u);
+    outPackedIdxAlive = NwbPhysicsEpaPackFaceIdxAlive(i0In, f1, f2, 0u);
     outNormalDist = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
 
-    const VectorSingle aRaw = verts[i0In];
-    const VectorSingle bRaw = verts[i1In];
-    const VectorSingle cRaw = verts[i2In];
-    const VectorSingle a = VectorSingle(aRaw.xyz, 0.0f);
-    const VectorSingle b = VectorSingle(bRaw.xyz, 0.0f);
-    const VectorSingle c = VectorSingle(cRaw.xyz, 0.0f);
-    VectorSingle n = Cross((b - a).xyz, (c - a).xyz);
-    const f32 lenSq = Dot(n.xyz, n.xyz);
-    if(lenSq <= 1.0e-12f)
+    b8 flipped = false;
+    if(!NwbPhysicsEpaComputeFacePlane(verts[i0In], verts[i1In], verts[i2In], interior, outNormalDist, flipped))
         return false;
-    n = n * Rsqrt(lenSq);
-    if(Dot(n.xyz, (VectorSingle(interior.xyz, 0.0f) - a).xyz) > 0.0f){
-        n = -n;
+    if(flipped){
         f1 = i2In;
         f2 = i1In;
     }
-    outPackedIdxAlive = NwbPhysicsEpaPackFaceIdxAlive(f0, f1, f2, 1u);
-    outNormalDist = VectorSingle(n.xyz, Dot(n.xyz, a.xyz));
+    outPackedIdxAlive = NwbPhysicsEpaPackFaceIdxAlive(i0In, f1, f2, 1u);
     return true;
 }
 

@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/bvh/gpu/binding_slots.adhd>
-#include <impl/ecs_render/bvh/gpu/bvh_bitonic_sort_cs.adhd>
-#include <impl/ecs_render/bvh/gpu/bvh_fit_cs.adhd>
-#include <impl/ecs_render/bvh/gpu/bvh_morton_cs.adhd>
-#include <impl/ecs_render/bvh/gpu/bvh_topology_cs.adhd>
+#include <impl/ecs_render/bvh/binding_slots.adhd>
+#include <impl/ecs_render/bvh/bvh_bitonic_sort_cs.adhd>
+#include <impl/ecs_render/bvh/bvh_fit_cs.adhd>
+#include <impl/ecs_render/bvh/bvh_morton_cs.adhd>
+#include <impl/ecs_render/bvh/bvh_topology_cs.adhd>
 #include <impl/assets_graphics/bvh_subsystem.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
@@ -477,8 +477,8 @@ b8 SoftwareBvhBuilder::buildMeshSwBvhPrepared(
     commandList.setEnableUavBarriersForBuffer(meshParentBuffer, true);
     commandList.setEnableUavBarriersForBuffer(visitCounterBuffer, true);
 
-    const GpuRawBuffer positions(positionHeapSlot);
-    const GpuRawBuffer indices(triangleIndexHeapSlot);
+    const GpuBuffer<f32x3u> positions(positionHeapSlot);
+    const GpuBuffer<u32> indices(triangleIndexHeapSlot);
     GpuBuffer<u32> keys(this.m_state.m_bvhSortKeysHeapHandle.slot());
     GpuBuffer<u32> payloads(this.m_state.m_bvhSortPayloadHeapHandle.slot());
     GpuBuffer<NwbBvhNode> nodes(nodeHeapHandle.slot());
@@ -572,8 +572,8 @@ b8 SoftwareBvhBuilder::refitMeshSwBvhPrepared(
     commandList.setEnableUavBarriersForBuffer(meshParentBuffer, true);
     commandList.setEnableUavBarriersForBuffer(visitCounterBuffer, true);
 
-    const GpuRawBuffer positions(positionHeapSlot);
-    const GpuRawBuffer indices(triangleIndexHeapSlot);
+    const GpuBuffer<f32x3u> positions(positionHeapSlot);
+    const GpuBuffer<u32> indices(triangleIndexHeapSlot);
     const GpuBuffer<u32> readPayloads(this.m_state.m_bvhSortPayloadHeapHandle.slot());
     GpuBuffer<NwbBvhNode> nodes(nodeHeapHandle.slot());
     const GpuBuffer<u32> readParents(parentHeapHandle.slot());

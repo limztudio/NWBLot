@@ -10,6 +10,33 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class GpuUiEffectBufferSet{
+    public GpuVersion<GpuTypedBufferVersion<UiGradientRecord>> gradients;
+    public GpuVersion<GpuTypedBufferVersion<UiDropShadowRecord>> dropShadows;
+    public GpuVersion<GpuTypedBufferVersion<UiAnalyticClipRecord>> analyticClips;
+    public GpuVersion<GpuTypedBufferVersion<UiBlurRecord>> blurs;
+
+    public void reset(){
+        this.gradients.reset();
+        this.dropShadows.reset();
+        this.analyticClips.reset();
+        this.blurs.reset();
+    }
+
+    public UiEffectBuffers handles()const{
+        UiEffectBuffers out;
+        if(this.gradients.valid())
+            out.gradients = this.gradients.deref().m_buffer.handle();
+        if(this.dropShadows.valid())
+            out.dropShadows = this.dropShadows.deref().m_buffer.handle();
+        if(this.analyticClips.valid())
+            out.analyticClips = this.analyticClips.deref().m_buffer.handle();
+        if(this.blurs.valid())
+            out.blurs = this.blurs.deref().m_buffer.handle();
+        return out;
+    }
+}
+
 class GpuFrameData : MoveOnly{
     public DrawSnapshot m_snapshot;
     public GpuVersion<GpuSkinVersion> m_skin;
@@ -19,7 +46,7 @@ class GpuFrameData : MoveOnly{
     public GpuVersion<GpuTargetVersion> m_target;
     public GpuVersion<GpuTargetVersion> m_scratchA;
     public GpuVersion<GpuTargetVersion> m_scratchB;
-    public GpuVersion<GpuEffectBufferVersion> m_effectBuffer;
+    public GpuUiEffectBufferSet m_effectBuffers;
     public GpuVersion<GpuSharedResources> m_resources;
     public BufferHandle m_vertices;
     public BufferHandle m_indices;
@@ -27,7 +54,10 @@ class GpuFrameData : MoveOnly{
     public AcquiredPresentationFrame m_acquired;
     public QueueSubmissionToken m_vertexUpload;
     public QueueSubmissionToken m_indexUpload;
-    public QueueSubmissionToken m_effectUpload;
+    public QueueSubmissionToken m_gradientsUpload;
+    public QueueSubmissionToken m_dropShadowsUpload;
+    public QueueSubmissionToken m_analyticClipsUpload;
+    public QueueSubmissionToken m_blursUpload;
     public QueueSubmissionToken m_clear;
     public QueueSubmissionToken m_raster;
     public Vector<QueueSubmissionToken> m_extraTokens;
@@ -54,7 +84,7 @@ class GpuFrameData : MoveOnly{
         this.m_target.reset();
         this.m_scratchA.reset();
         this.m_scratchB.reset();
-        this.m_effectBuffer.reset();
+        this.m_effectBuffers.reset();
         this.m_resources.reset();
         this.m_vertices.reset();
         this.m_indices.reset();
@@ -62,7 +92,10 @@ class GpuFrameData : MoveOnly{
         this.m_acquired = AcquiredPresentationFrame();
         this.m_vertexUpload = QueueSubmissionToken();
         this.m_indexUpload = QueueSubmissionToken();
-        this.m_effectUpload = QueueSubmissionToken();
+        this.m_gradientsUpload = QueueSubmissionToken();
+        this.m_dropShadowsUpload = QueueSubmissionToken();
+        this.m_analyticClipsUpload = QueueSubmissionToken();
+        this.m_blursUpload = QueueSubmissionToken();
         this.m_clear = QueueSubmissionToken();
         this.m_raster = QueueSubmissionToken();
         this.m_extraTokens.clear();
@@ -84,7 +117,10 @@ class GpuFrameData : MoveOnly{
         if(
             !GpuTokenComplete(device, this.m_vertexUpload)
             || !GpuTokenComplete(device, this.m_indexUpload)
-            || !GpuTokenComplete(device, this.m_effectUpload)
+            || !GpuTokenComplete(device, this.m_gradientsUpload)
+            || !GpuTokenComplete(device, this.m_dropShadowsUpload)
+            || !GpuTokenComplete(device, this.m_analyticClipsUpload)
+            || !GpuTokenComplete(device, this.m_blursUpload)
             || !GpuTokenComplete(device, this.m_clear)
             || !GpuTokenComplete(device, this.m_raster)
         )
@@ -129,7 +165,7 @@ class GpuFrameSlot{
     public GpuVersion<GpuTargetVersion> target;
     public GpuVersion<GpuTargetVersion> scratchA;
     public GpuVersion<GpuTargetVersion> scratchB;
-    public GpuVersion<GpuEffectBufferVersion> effectBuffer;
+    public GpuUiEffectBufferSet effectBuffers;
     public BufferHandle vertices;
     public BufferHandle indices;
     public GpuFrame inFlight;

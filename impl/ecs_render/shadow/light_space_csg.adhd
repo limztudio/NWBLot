@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/gpu/csg_shadow_constants.adhd>
-#include <impl/ecs_render/csg/gpu/ray_constants.adhd>
+#include <impl/ecs_render/shadow/csg_shadow_constants.adhd>
+#include <impl/ecs_render/csg/ray_constants.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/shadow/light_space_plan.adhd>
 #include <impl/ecs_render/csg/shadow_cutter_snapshot.adhd>
@@ -29,6 +29,24 @@ static_assert(offset_of<LightSpaceCsgInstanceGpu>(runtimeBoundsSlot) == size_of<
 static_assert(offset_of<LightSpaceCsgInstanceGpu>(localMin) == size_of<f32x3x4>() + size_of<u32>() * 4u);
 static_assert(is_standard_layout<LightSpaceCsgInstanceGpu>());
 static_assert(is_trivially_copyable<LightSpaceCsgInstanceGpu>());
+static_assert(size_of<NwbCsgRayInstance>() == s_ShaderCsgRayInstanceBytes);
+static_assert(size_of<NwbCsgRayInstance>() == size_of<LightSpaceCsgInstanceGpu>());
+static_assert(is_standard_layout<NwbCsgRayInstance>());
+static_assert(is_trivially_copyable<NwbCsgRayInstance>());
+static_assert(offset_of<NwbCsgRayInstance>(worldToObjectRow1) == s_ShaderCsgRayInstanceRow1Offset);
+static_assert(offset_of<NwbCsgRayInstance>(worldToObjectRow2) == s_ShaderCsgRayInstanceRow2Offset);
+static_assert(offset_of<NwbCsgRayInstance>(runtimeBoundsSlot) == s_ShaderCsgRayInstanceTailOffset);
+static_assert(offset_of<NwbCsgRayInstance>(primitiveCount) == s_ShaderCsgRayInstanceTailOffset + size_of<u32>());
+static_assert(offset_of<NwbCsgRayInstance>(meshRootSlot) == s_ShaderCsgRayInstanceTailOffset + size_of<u32>() * 2u);
+static_assert(offset_of<NwbCsgRayInstance>(padding) == s_ShaderCsgRayInstanceTailOffset + size_of<u32>() * 3u);
+static_assert(offset_of<NwbCsgRayInstance>(localMin) == s_ShaderCsgRayInstanceLocalMinOffset);
+static_assert(offset_of<NwbCsgRayInstance>(localMax) == s_ShaderCsgRayInstanceLocalMinOffset + s_ShaderCsgRayLaneBytes);
+static_assert(offset_of<NwbCsgRayInstance>(runtimeBoundsSlot) == offset_of<LightSpaceCsgInstanceGpu>(runtimeBoundsSlot));
+static_assert(offset_of<NwbCsgRayInstance>(primitiveCount) == offset_of<LightSpaceCsgInstanceGpu>(primitiveCount));
+static_assert(offset_of<NwbCsgRayInstance>(meshRootSlot) == offset_of<LightSpaceCsgInstanceGpu>(meshRootSlot));
+static_assert(offset_of<NwbCsgRayInstance>(padding) == offset_of<LightSpaceCsgInstanceGpu>(padding));
+static_assert(offset_of<NwbCsgRayInstance>(localMin) == offset_of<LightSpaceCsgInstanceGpu>(localMin));
+static_assert(offset_of<NwbCsgRayInstance>(localMax) == offset_of<LightSpaceCsgInstanceGpu>(localMax));
 static_assert(size_of<LightSpaceCsgContextHeader>() == s_ShaderCsgRayContextBytes);
 static_assert(size_of<u32>() == s_ShaderCsgRayMembershipWordBytes);
 

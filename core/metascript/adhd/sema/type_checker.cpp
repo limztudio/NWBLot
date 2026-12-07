@@ -174,6 +174,17 @@ const ScopedVarInfo* TypeChecker::FindScopedVar(const Span<const ScopedVarInfo> 
     return nullptr;
 }
 
+ScopedVarInfo* TypeChecker::FindMutableScopedVar(const Span<ScopedVarInfo> scope, const MStringView name, usize* const outIndex)noexcept{
+    for(usize i = scope.size(); i > 0u; --i){
+        if(scope[i - 1u].name == name){
+            if(outIndex)
+                *outIndex = i - 1u;
+            return &scope[i - 1u];
+        }
+    }
+    return nullptr;
+}
+
 const Expr* TypeChecker::UnwrapMemberOrIndexRoot(const Expr* expr)noexcept{
     while(expr && (expr->kind == ExprKind::MemberAccess || expr->kind == ExprKind::Index))
         expr = expr->lhs;
@@ -206,6 +217,15 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     if(!CallableDeclarationLinker(m_arena, m_symbols).link(unit, errors))
         ok = false;
 
+    m_cookTimeDeferMode = GpuPartitionAnalyzer::ComputeCookDeferredDeclarations(
+        unit,
+        m_symbols,
+        m_arena,
+        m_requestedCookTimeDeferMode,
+        m_deferGpuCodeOnMissingGeneratedInclude,
+        m_isStandaloneShaderSource
+    );
+
     {
         const auto isReflectedRoot = [](const ClassDecl& c)noexcept -> b8{
             return c.isReflect || c.isSerialize || !c.assetTypeName.empty() || !c.componentTypeName.empty();
@@ -218,6 +238,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             const MStringView baseName = m_symbols.resolveBaseTypeName(effective.name);
             ClassDecl* target = m_symbols.findClass(baseName);
             if(target && !target->isImported && !target->isExtern && !target->isSerialize && !target->isGpuPipeline
+                && !target->isMaterialConstant && !target->isMaterialMutable && !target->isMaterialInterface
                 && target->assetTypeName.empty() && target->componentTypeName.empty()
                 && target->systemTypeName.empty() && target->subsystemTypeName.empty()
                 && target->templateParams.empty() && !target->isReflect){
@@ -454,6 +475,15 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         }
     }
 
+    HashSet<u32, MetaArena> seenVkConstantIds(m_arena);
+    const auto isSpecConstLiteralExpr = [](const Expr* expr)noexcept -> b8{
+        const Expr* cur = expr;
+        if(cur && cur->kind == ExprKind::Unary && !cur->isPostfix && (cur->op == TokenType::Minus || cur->op == TokenType::Plus))
+            cur = cur->lhs;
+        return cur != nullptr && (cur->kind == ExprKind::BoolLiteral || cur->kind == ExprKind::IntegerLiteral
+            || cur->kind == ExprKind::FloatLiteral || cur->kind == ExprKind::DoubleLiteral);
+    };
+
     for(Stmt* gc : unit.globalConstants){
         if(!gc)
             continue;
@@ -465,16 +495,34 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                 ok = false;
             continue;
         }
+        if(gc->hasVkConstantId && !seenVkConstantIds.insert(gc->vkConstantId).second){
+            reportError(errors, gc->span, "duplicate '[vk_constant_id]' constant ID in translation unit");
+            ok = false;
+        }
         if(gc->isImported){
             if(gc->expr && gc->varType && gc->varType->isAuto)
                 deduceGlobalConstantAutoType(*gc, dummyGlobalCtx, emptyScope);
             continue;
         }
         m_recordGlobalHeaders = true;
+        if(gc->hasVkConstantId){
+            if(!gc->varType || gc->varType->isAuto){
+                reportError(errors, gc->span, "'[vk_constant_id]' constant must declare an explicit scalar type ('b8', 'i32', 'u32', or 'f32')");
+                ok = false;
+            }
+            if(gc->isCtorInit || !isSpecConstLiteralExpr(gc->expr)){
+                reportError(errors, gc->span, "'[vk_constant_id]' constant requires a scalar literal default value");
+                ok = false;
+            }
+        }
         if(gc->varType){
             if(!checkTypeRef(*gc->varType, nullptr, nullptr, errors))
                 ok = false;
             const MStringView baseGcType = m_symbols.resolveBaseTypeName(gc->varType->name);
+            if(gc->hasVkConstantId && !gc->varType->isAuto && baseGcType != "b8" && baseGcType != "i32" && baseGcType != "u32" && baseGcType != "f32"){
+                reportError(errors, gc->span, "'[vk_constant_id]' only supports scalar types 'b8', 'i32', 'u32', or 'f32'");
+                ok = false;
+            }
             if(m_symbols.isInterfaceOrAbstractType(baseGcType)){
                 reportError(errors, gc->span, "file-level 'const' cannot have an 'interface' type");
                 ok = false;
@@ -582,8 +630,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             ok = false;
             continue;
         }
-        const b8 deferFnBody = (m_cookTimeDeferMode == CookTimeDeferMode::StandaloneShaderAll)
-            || (m_cookTimeDeferMode == CookTimeDeferMode::GpuEntrypointsOnly && (fn->isGpuKernel || SymbolTable::IsShaderEntrypoint(*fn)));
+        const b8 deferFnBody = fn->isCookDeferred;
         if(!deferFnBody){
             if(!m_parallelValidator.validateMethod(*fn, errors))
                 ok = false;
@@ -619,9 +666,11 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         const b8 typedRegistrar = registrar && ((registrar->name == ContractSemantics::s_AssetRegistrationType && registrar->templateArgs.size() == 3u)
             || (registrar->name == ContractSemantics::s_FamilyCookRegistrationType && registrar->templateArgs.size() == 4u));
         const b8 familyMember = typedRegistrar
-            && m_symbols.resolveBaseTypeName(registrar->templateArgs[1].constantOrTypeName()) == registration.className;
+            && registrar->templateArgs[1].type
+            && m_symbols.resolveBaseTypeName(registrar->templateArgs[1].type->name) == registration.className;
         const b8 assetKind = registrar && (registrar->name == ContractSemantics::s_CompositeRootRegistrationType || registrar->name == ContractSemantics::s_NonStandaloneAssetRegistrationType) && registrar->templateArgs.size() == 1u
-            && m_symbols.resolveBaseTypeName(registrar->templateArgs[0].constantOrTypeName()) == registration.className;
+            && registrar->templateArgs[0].type
+            && m_symbols.resolveBaseTypeName(registrar->templateArgs[0].type->name) == registration.className;
         if(!familyCodec && !familyMember && !assetKind){
             reportError(errors, registration.span, "register_asset requires a codec registrar or a typed registrar for the named asset");
             ok = false;

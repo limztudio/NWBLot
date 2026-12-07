@@ -8,6 +8,7 @@
 #include "ast_types.h"
 #include "builtin_type_semantics.h"
 #include "keyword_semantics.h"
+#include "operator_semantics.h"
 
 #include <global/numeric_text.h>
 
@@ -176,6 +177,7 @@ struct LambdaCapture{
     MStringView name;
     SourceSpan span;
     b8 isGlobalConstant = false;
+    b8 isNotNullLocal = false;
 };
 
 
@@ -265,9 +267,10 @@ struct Expr{
     u8 formatArgWrapKind = 0u;
     b8 isVectorBoolOp = false;
     const TypeRef* wrapInFuncType = nullptr;
-    const MethodDecl* resolvedCallee = nullptr;
+    MethodDecl* resolvedCallee = nullptr;
     const MethodDecl* resolvedGpuKernel = nullptr;
     const ClassDecl* resolvedGpuPipeline = nullptr;
+    ClassDecl* resolvedMaterialInterface = nullptr;
     u32 resolvedGpuResourceCount = 0u;
     u32 resolvedGpuVertexAttrCount = 0u;
     struct GpuKernelCallKind{
@@ -300,16 +303,23 @@ struct Expr{
             BuildVertexAttributes,
             RunCpu,
             RunCpuParallel,
+            LoadMaterial,
         };
     };
     GpuKernelCallKind::Enum gpuKernelCallKind = GpuKernelCallKind::None;
+    b8 isGpuGraphLaunch = false;
     b8 isGpuHandleIndex = false;
     b8 semanticChecked = false;
     mutable b8 hasCachedTypeRef = false;
     mutable const TypeRef* cachedTypeRef = nullptr;
 
+    [[nodiscard]] constexpr b8 isGpuLoadMaterial()const noexcept{
+        return gpuKernelCallKind == GpuKernelCallKind::LoadMaterial;
+    }
+
     [[nodiscard]] constexpr b8 isGpuHostIntrinsic()const noexcept{
-        return gpuKernelCallKind != GpuKernelCallKind::None;
+        return gpuKernelCallKind != GpuKernelCallKind::None
+            && gpuKernelCallKind != GpuKernelCallKind::LoadMaterial;
     }
 
     [[nodiscard]] constexpr b8 isGpuCpuRun()const noexcept{
@@ -382,6 +392,208 @@ constexpr void PromoteStringByteReadToConstRef(Expr& expr)noexcept{
     neg->text = InternArenaString(arena, "-");
     neg->rhs = lit;
     return neg;
+}
+
+[[nodiscard]] inline TypeRef* CloneTypeRef(MetaArena& arena, const TypeRef* const src, b8 internStrings = false);
+
+[[nodiscard]] inline Expr* MakeIntegerLiteralExpr(MetaArena& arena, const MStringView text, const SourceSpan span = {}){
+    Expr* lit = AllocateAstNode<Expr>(arena);
+    lit->kind = ExprKind::IntegerLiteral;
+    lit->text = InternArenaString(arena, text);
+    lit->span = span;
+    return lit;
+}
+
+[[nodiscard]] inline Expr* MakeUnsignedLiteralExpr(MetaArena& arena, const u64 value, const SourceSpan span = {}, const b8 appendUnsignedSuffix = false){
+    Array<char, s_UsizeDecimalDigitCount + 2u> valBuf = {};
+    const AStringView digits = FormatDecimal(static_cast<usize>(value), valBuf);
+    MString text(arena);
+    text.append(digits.data(), digits.size());
+    if(appendUnsignedSuffix)
+        text.push_back('u');
+    Expr* lit = AllocateAstNode<Expr>(arena);
+    lit->kind = ExprKind::IntegerLiteral;
+    lit->text = InternArenaString(arena, MStringView(text.data(), text.size()));
+    lit->span = span;
+    return lit;
+}
+
+[[nodiscard]] inline Expr* MakeBoolLiteralExpr(MetaArena& arena, const MStringView text, const SourceSpan span = {}){
+    Expr* lit = AllocateAstNode<Expr>(arena);
+    lit->kind = ExprKind::BoolLiteral;
+    lit->text = InternArenaString(arena, text);
+    lit->span = span;
+    return lit;
+}
+
+[[nodiscard]] inline Expr* MakeIdentifierExpr(MetaArena& arena, const MStringView name, const SourceSpan span = {}){
+    Expr* id = AllocateAstNode<Expr>(arena);
+    id->kind = ExprKind::Identifier;
+    id->text = InternArenaString(arena, name);
+    id->span = span;
+    return id;
+}
+
+[[nodiscard]] inline Expr* CloneConstantExpr(MetaArena& arena, const Expr* const src, const b8 internStrings = false){
+    if(!src)
+        return nullptr;
+    Expr* dst = AllocateAstNode<Expr>(arena);
+    dst->kind = src->kind;
+    dst->layoutQuery = src->layoutQuery;
+    dst->op = src->op;
+    dst->span = src->span;
+    dst->text = internStrings ? InternArenaString(arena, src->text) : src->text;
+    dst->isPostfix = src->isPostfix;
+    dst->lhs = CloneConstantExpr(arena, src->lhs, internStrings);
+    dst->rhs = CloneConstantExpr(arena, src->rhs, internStrings);
+    dst->targetType = CloneTypeRef(arena, src->targetType, internStrings);
+    if(!src->scopeChain.empty()){
+        dst->scopeChain.reserve(src->scopeChain.size());
+        for(const MStringView seg : src->scopeChain)
+            dst->scopeChain.push_back(internStrings ? InternArenaString(arena, seg) : seg);
+    }
+    if(!src->arguments.empty()){
+        dst->arguments.reserve(src->arguments.size());
+        for(const Expr* const arg : src->arguments)
+            dst->arguments.push_back(CloneConstantExpr(arena, arg, internStrings));
+    }
+    return dst;
+}
+
+[[nodiscard]] inline TypeRef* CloneTypeRef(MetaArena& arena, const TypeRef* const src, const b8 internStrings){
+    if(!src)
+        return nullptr;
+    TypeRef* dst = AllocateAstNode<TypeRef>(arena);
+    dst->name = internStrings ? InternArenaString(arena, src->name) : src->name;
+    dst->refMode = src->refMode;
+    dst->funcCaptureBytes = src->funcCaptureBytes;
+    dst->span = src->span;
+    dst->isFuncType = src->isFuncType;
+    dst->isAuto = src->isAuto;
+    if(!src->templateArgs.empty()){
+        dst->templateArgs.reserve(src->templateArgs.size());
+        for(const TypeArg& targ : src->templateArgs){
+            TypeArg copyArg;
+            copyArg.type = CloneTypeRef(arena, targ.type, internStrings);
+            copyArg.constantExpr = CloneConstantExpr(arena, targ.constantExpr, internStrings);
+            dst->templateArgs.push_back(copyArg);
+        }
+    }
+    dst->funcReturnType = CloneTypeRef(arena, src->funcReturnType, internStrings);
+    if(!src->funcParams.empty()){
+        dst->funcParams.reserve(src->funcParams.size());
+        for(const FuncParamType& fp : src->funcParams){
+            FuncParamType copyFp;
+            copyFp.mode = fp.mode;
+            copyFp.type = CloneTypeRef(arena, fp.type, internStrings);
+            dst->funcParams.push_back(copyFp);
+        }
+    }
+    return dst;
+}
+
+[[nodiscard]] inline TypeRef* CloneTypeRefWithMode(MetaArena& arena, const TypeRef& src, const ParamPassingMode::Enum refMode){
+    TypeRef* cloned = CloneTypeRef(arena, &src);
+    cloned->refMode = refMode;
+    return cloned;
+}
+
+[[nodiscard]] constexpr b8 IsSimpleConstantExpr(const Expr& expr)noexcept{
+    return expr.kind == ExprKind::IntegerLiteral
+        || expr.kind == ExprKind::BoolLiteral
+        || expr.kind == ExprKind::Identifier;
+}
+
+[[nodiscard]] inline b8 ConstantExprsStructurallyEqual(const Expr* const a, const Expr* const b, const u32 depth = 0u)noexcept{
+    if(a == b)
+        return true;
+    if(!a || !b || depth > 32u)
+        return false;
+    if(a->kind != b->kind || a->op != b->op || a->isPostfix != b->isPostfix || a->layoutQuery != b->layoutQuery || a->text != b->text)
+        return false;
+    if(a->scopeChain.size() != b->scopeChain.size())
+        return false;
+    for(usize i = 0u; i < a->scopeChain.size(); ++i){
+        if(a->scopeChain[i] != b->scopeChain[i])
+            return false;
+    }
+    if((a->targetType != nullptr) != (b->targetType != nullptr))
+        return false;
+    if(a->targetType && a->targetType->name != b->targetType->name)
+        return false;
+    return ConstantExprsStructurallyEqual(a->lhs, b->lhs, depth + 1u)
+        && ConstantExprsStructurallyEqual(a->rhs, b->rhs, depth + 1u);
+}
+
+inline void FormatConstantExprAdhd(MString& out, const Expr& expr, const u8 parentPrecedence = 0u, const b8 isRightChild = false){
+    switch(expr.kind){
+    case ExprKind::IntegerLiteral:
+    case ExprKind::BoolLiteral:
+    case ExprKind::Identifier:
+        out.append(expr.text.data(), expr.text.size());
+        return;
+    case ExprKind::ScopeAccess:
+        for(usize i = 0u; i < expr.scopeChain.size(); ++i){
+            if(i > 0u)
+                out.append("::");
+            out.append(expr.scopeChain[i].data(), expr.scopeChain[i].size());
+        }
+        return;
+    case ExprKind::MemberAccess:
+        if(expr.lhs)
+            FormatConstantExprAdhd(out, *expr.lhs, 15u, false);
+        out.push_back('.');
+        out.append(expr.text.data(), expr.text.size());
+        return;
+    case ExprKind::Unary:{
+        const Expr* operand = expr.lhs ? expr.lhs : expr.rhs;
+        const MStringView sym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
+        if(parentPrecedence > 11u)
+            out.push_back('(');
+        if(!expr.isPostfix)
+            out.append(sym.data(), sym.size());
+        if(operand){
+            if(!expr.isPostfix && !sym.empty() && sym[0] == '-' && operand->kind == ExprKind::Unary && operand->op == TokenType::Minus)
+                out.push_back(' ');
+            FormatConstantExprAdhd(out, *operand, 11u, false);
+        }
+        if(expr.isPostfix)
+            out.append(sym.data(), sym.size());
+        if(parentPrecedence > 11u)
+            out.push_back(')');
+        return;
+    }
+    case ExprKind::Binary:{
+        const u8 prec = OperatorSemantics::BinaryOperatorPrecedence(expr.op);
+        const b8 needParens = (parentPrecedence > 0u && (prec < parentPrecedence || (isRightChild && prec == parentPrecedence)))
+            || (parentPrecedence == 0u && (expr.op == TokenType::Greater || expr.op == TokenType::GreaterGreater || expr.op == TokenType::GreaterEqual));
+        if(needParens)
+            out.push_back('(');
+        if(expr.lhs)
+            FormatConstantExprAdhd(out, *expr.lhs, prec, false);
+        const MStringView sym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
+        out.push_back(' ');
+        out.append(sym.data(), sym.size());
+        out.push_back(' ');
+        if(expr.rhs)
+            FormatConstantExprAdhd(out, *expr.rhs, prec, true);
+        if(needParens)
+            out.push_back(')');
+        return;
+    }
+    case ExprKind::Cast:
+        out.append("cast<");
+        if(expr.targetType)
+            out.append(expr.targetType->name.data(), expr.targetType->name.size());
+        out.append(">(");
+        if(expr.lhs)
+            FormatConstantExprAdhd(out, *expr.lhs, 0u, false);
+        out.push_back(')');
+        return;
+    default:
+        out.append(expr.text.data(), expr.text.size());
+        return;
+    }
 }
 
 

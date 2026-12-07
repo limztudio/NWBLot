@@ -17,7 +17,26 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, const MStringView namespacePath){
+void HeaderPreambleEmitter::Emit(
+    MString& out,
+    const TranslationUnit& unit,
+    const MStringView namespacePath,
+    const Span<const NamespacePreambleConfig> namespacePreambles,
+    const SubsystemCodegenConfig& subsystemConfig
+){
+    const auto resolveConfiguredNamespacePreamble = [&](const MStringView ns)noexcept -> MStringView{
+        if(ns.empty())
+            return {};
+        for(const NamespacePreambleConfig& entry : namespacePreambles){
+            if(!entry.isPrefixMatch && ns == entry.namespaceMatch)
+                return entry.headerText;
+        }
+        for(const NamespacePreambleConfig& entry : namespacePreambles){
+            if(entry.isPrefixMatch && ns.size() >= entry.namespaceMatch.size() && ns.substr(0u, entry.namespaceMatch.size()) == entry.namespaceMatch)
+                return entry.headerText;
+        }
+        return {};
+    };
     auto appendInclude = [&](const MStringView hdr){
         if(hdr.empty())
             return;
@@ -100,7 +119,7 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
             if(!hdr.starts_with(ContractSemantics::s_GlobalIncludePrefix))
                 appendInclude(hdr);
         }
-        if(const MStringView nsHdr = ContractSemantics::ResolveNamespacePreambleHeader(namespacePath); !nsHdr.empty())
+        if(const MStringView nsHdr = resolveConfiguredNamespacePreamble(namespacePath); !nsHdr.empty())
             appendInclude(nsHdr);
     }
 
@@ -212,7 +231,7 @@ void HeaderPreambleEmitter::Emit(MString& out, const TranslationUnit& unit, cons
     if(hasSystemDecl)
         emitRoleHeader(ClassRoleKind::System);
     if(hasSubsystemDecl)
-        emitRoleHeader(ClassRoleKind::Subsystem);
+        appendInclude(subsystemConfig.requiredPreambleHeader);
     if(hasComponentDecl)
         emitRoleHeader(ClassRoleKind::Component);
     for(const MethodDecl* fn : unit.freeFunctions){

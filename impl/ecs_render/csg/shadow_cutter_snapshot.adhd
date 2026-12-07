@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/csg/gpu/ray_constants.adhd>
+#include <impl/ecs_render/csg/ray_constants.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/csg/renderer_csg_types.adhd>
 #include <impl/ecs_csg/frame_state.adhd>

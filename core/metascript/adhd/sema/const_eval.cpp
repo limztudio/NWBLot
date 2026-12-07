@@ -108,19 +108,16 @@ inline thread_local const ActiveEnumEvalContext* s_ActiveEnumCtx = nullptr;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidScopedEnumTemplateArg(MStringView text, const SymbolTable& symbols, const EnumDecl** outEnum, MStringView* outEntryName)noexcept{
-    text = TrimView(text);
-    constexpr MStringView s_ScopeSep = ContractSemantics::s_CppScopeSeparator;
-    const usize firstSep = text.find(s_ScopeSep);
-    if(firstSep == MStringView::npos || firstSep == 0u)
+b8 IsValidScopedEnumTemplateArg(const Expr* const expr, const SymbolTable& symbols, const EnumDecl** const outEnum, MStringView* const outEntryName)noexcept{
+    if(!expr || expr->kind != ExprKind::ScopeAccess || expr->scopeChain.size() != 2u)
         return false;
-    const MStringView enumName = TrimView(text.substr(0u, firstSep));
+    const MStringView enumName = expr->scopeChain[0];
     const EnumDecl* ed = symbols.findEnum(symbols.resolveBaseTypeName(enumName));
     if(!ed)
         return false;
 
-    const MStringView entryName = TrimView(text.substr(firstSep + s_ScopeSep.size()));
-    if(entryName.empty() || entryName.find(s_ScopeSep) != MStringView::npos)
+    const MStringView entryName = expr->scopeChain[1];
+    if(entryName.empty())
         return false;
 
     for(const EnumEntry& entry : ed->entries){
@@ -133,6 +130,10 @@ b8 IsValidScopedEnumTemplateArg(MStringView text, const SymbolTable& symbols, co
         }
     }
     return false;
+}
+
+b8 IsBoolConstTemplateArgExpr(const Expr* const expr)noexcept{
+    return expr && expr->kind == ExprKind::BoolLiteral;
 }
 
 b8 TryEvaluateEnumEntryConstant(const EnumDecl& ed, const MStringView targetEntry, const SymbolTable& symbols, const u32 depth, i64& outVal)noexcept{
@@ -192,9 +193,27 @@ b8 TryEvaluateExprConstant(const Expr* expr, const SymbolTable& symbols, const u
         return false;
 
     switch(expr->kind){
-    case ExprKind::IntegerLiteral:
-    case ExprKind::Identifier:
-        return TryEvaluateTextConstant(expr->text, symbols, depth + 1u, contextEnum, outVal);
+    case ExprKind::IntegerLiteral:{
+        u64 parsedVal = 0u;
+        if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(expr->text, parsedVal))
+            return false;
+        outVal = static_cast<i64>(parsedVal);
+        return true;
+    }
+    case ExprKind::Identifier:{
+        if(contextEnum && TryEvaluateEnumEntryConstant(*contextEnum, expr->text, symbols, depth, outVal))
+            return true;
+        if(const Stmt* globalConst = symbols.findGlobalConstant(expr->text)){
+            if(globalConst->hasVkConstantId || !__hidden_adhd_const_eval::IsValidConstTemplateArgGlobal(globalConst, symbols))
+                return false;
+            const Expr* valExpr = globalConst->expr;
+            if(!valExpr && globalConst->isCtorInit && globalConst->arguments.size() == 1u)
+                valExpr = globalConst->arguments[0];
+            if(valExpr)
+                return TryEvaluateExprConstant(valExpr, symbols, depth + 1u, contextEnum, outVal);
+        }
+        return false;
+    }
     case ExprKind::BoolLiteral:
         return KeywordSemantics::TryParseBoolLiteral(expr->text, &outVal);
     case ExprKind::MemberAccess:{
@@ -214,8 +233,9 @@ b8 TryEvaluateExprConstant(const Expr* expr, const SymbolTable& symbols, const u
     case ExprKind::Unary:{
         if(expr->isPostfix)
             return false;
+        const Expr* operand = expr->lhs ? expr->lhs : expr->rhs;
         i64 inner = 0;
-        if(!TryEvaluateExprConstant(expr->lhs, symbols, depth + 1u, contextEnum, inner))
+        if(!TryEvaluateExprConstant(operand, symbols, depth + 1u, contextEnum, inner))
             return false;
         return __hidden_adhd_const_eval::TryApplyUnaryConstantOp(expr->op, inner, outVal);
     }
@@ -233,229 +253,168 @@ b8 TryEvaluateExprConstant(const Expr* expr, const SymbolTable& symbols, const u
     }
 }
 
-b8 TryEvaluateTextConstant(MStringView text, const SymbolTable& symbols, const u32 depth, const EnumDecl* contextEnum, i64& outVal)noexcept{
-    if(depth > 16u)
+b8 IsConcreteConstTemplateArgExpr(const Expr* const expr, const SymbolTable& symbols, const u32 depth)noexcept{
+    if(!expr || depth > 16u)
         return false;
-    text = TrimView(text);
-    while(HasMatchingOuterParens(text))
-        text = TrimView(text.substr(1u, text.size() - 2u));
-    if(text.empty())
+    i64 dummyVal = 0;
+    if(TryEvaluateExprConstant(expr, symbols, 0u, nullptr, dummyVal))
+        return true;
+    switch(expr->kind){
+    case ExprKind::Identifier:{
+        const Stmt* globalConst = symbols.findGlobalConstant(expr->text);
+        return (globalConst && !globalConst->hasVkConstantId && __hidden_adhd_const_eval::IsValidConstTemplateArgGlobal(globalConst, symbols))
+            || FindBuiltinGlobalConstant(expr->text) != nullptr;
+    }
+    case ExprKind::ScopeAccess:
+        return IsValidScopedEnumTemplateArg(expr, symbols);
+    case ExprKind::Unary:
+        if(expr->isPostfix)
+            return false;
+        return IsConcreteConstTemplateArgExpr(expr->lhs ? expr->lhs : expr->rhs, symbols, depth + 1u);
+    case ExprKind::Binary:
+        return IsConcreteConstTemplateArgExpr(expr->lhs, symbols, depth + 1u)
+            && IsConcreteConstTemplateArgExpr(expr->rhs, symbols, depth + 1u);
+    case ExprKind::Cast:
+        return IsConcreteConstTemplateArgExpr(expr->lhs, symbols, depth + 1u);
+    default:
         return false;
-
-    const auto findTopLevelBinary = [&](const MStringView op1, const MStringView op2, const MStringView op3, usize& outPos, usize& outLen)noexcept -> b8{
-        u32 parenDepth = 0u;
-        b8 inSingleQuote = false;
-        usize foundPos = MStringView::npos;
-        usize foundLen = 0u;
-        for(usize i = 0u; i < text.size(); ++i){
-            const MChar c = text[i];
-            if(c == '\'' && (i == 0u || text[i - 1u] != '\\'))
-                inSingleQuote = !inSingleQuote;
-            if(inSingleQuote)
-                continue;
-            if(c == '('){
-                ++parenDepth;
-                continue;
-            }
-            if(c == ')'){
-                if(parenDepth > 0u)
-                    --parenDepth;
-                continue;
-            }
-            if(parenDepth != 0u)
-                continue;
-
-            const auto matchesAt = [&](const MStringView op)noexcept -> b8{
-                if(op.empty() || i + op.size() > text.size())
-                    return false;
-                if(text.substr(i, op.size()) != op)
-                    return false;
-                if(op.size() == 1u && (op[0] == '<' || op[0] == '>' || op[0] == '|' || op[0] == '&')){
-                    if(i + 1u < text.size() && text[i + 1u] == op[0])
-                        return false;
-                    if(i > 0u && text[i - 1u] == op[0])
-                        return false;
-                }
-                if(op.size() == 1u && (op[0] == '+' || op[0] == '-')){
-                    const MStringView prefix = TrimView(text.substr(0u, i));
-                    if(prefix.empty())
-                        return false;
-                    const MChar prev = prefix.back();
-                    if(prev == '+' || prev == '-' || prev == '*' || prev == '/' || prev == '%' || prev == '<' || prev == '>' || prev == '|' || prev == '^' || prev == '&' || prev == '~' || prev == '!')
-                        return false;
-                }
-                return true;
-            };
-
-            if(matchesAt(op1)){
-                foundPos = i;
-                foundLen = op1.size();
-            }
-            else if(!op2.empty() && matchesAt(op2)){
-                foundPos = i;
-                foundLen = op2.size();
-            }
-            else if(!op3.empty() && matchesAt(op3)){
-                foundPos = i;
-                foundLen = op3.size();
-            }
-        }
-        if(foundPos != MStringView::npos){
-            outPos = foundPos;
-            outLen = foundLen;
-            return true;
-        }
-        return false;
-    };
-
-    const auto evalBinaryOp = [&](const usize pos, const usize len, const TokenType::Enum op)noexcept -> b8{
-        i64 l = 0;
-        i64 r = 0;
-        if(!TryEvaluateTextConstant(text.substr(0u, pos), symbols, depth + 1u, contextEnum, l) || !TryEvaluateTextConstant(text.substr(pos + len), symbols, depth + 1u, contextEnum, r))
-            return false;
-        return __hidden_adhd_const_eval::TryApplyBinaryConstantOp(op, l, r, outVal);
-    };
-
-    usize opPos = 0u;
-    usize opLen = 0u;
-    constexpr Array<Array<MStringView, 3>, 6> s_ConstBinaryPrecedenceLevels = {{
-        { "|", "", "" },
-        { "^", "", "" },
-        { "&", "", "" },
-        { "<<", ">>", "" },
-        { "+", "-", "" },
-        { "*", "/", "%" },
-    }};
-    for(const auto& level : s_ConstBinaryPrecedenceLevels){
-        if(findTopLevelBinary(level[0], level[1], level[2], opPos, opLen))
-            return evalBinaryOp(opPos, opLen, OperatorSemantics::MapOperatorSymbolToTokenType(text.substr(opPos, opLen)));
     }
-
-    const TokenType::Enum leadingUnaryOp = OperatorSemantics::MapOperatorSymbolToTokenType(text.substr(0u, 1u));
-    if(OperatorSemantics::IsPrefixUnaryOperatorToken(leadingUnaryOp) && !OperatorSemantics::IsIncrementOrDecrementOperatorToken(leadingUnaryOp)){
-        i64 inner = 0;
-        if(!TryEvaluateTextConstant(text.substr(1u), symbols, depth + 1u, contextEnum, inner))
-            return false;
-        return __hidden_adhd_const_eval::TryApplyUnaryConstantOp(leadingUnaryOp, inner, outVal);
-    }
-
-    if(KeywordSemantics::TryParseBoolLiteral(text, &outVal))
-        return true;
-
-    if((text.size() >= 3u && text.front() == '\'' && text.back() == '\'') || IsAsciiDigit(text[0])){
-        u64 parsedVal = 0u;
-        if(!LiteralDecoder::TryParseUnsignedIntegerLiteral(text, parsedVal))
-            return false;
-        outVal = static_cast<i64>(parsedVal);
-        return true;
-    }
-
-    const EnumDecl* scopedEnum = nullptr;
-    MStringView scopedEntryName;
-    if(IsValidScopedEnumTemplateArg(text, symbols, &scopedEnum, &scopedEntryName))
-        return TryEvaluateEnumEntryConstant(*scopedEnum, scopedEntryName, symbols, depth, outVal);
-
-    if(const usize dotPos = text.find('.'); dotPos != MStringView::npos && dotPos > 0u){
-        const MStringView lhsIdent = TrimView(text.substr(0u, dotPos));
-        const MStringView rhsMember = TrimView(text.substr(dotPos + 1u));
-        if(!symbols.findGlobalConstant(lhsIdent) && __hidden_adhd_const_eval::TryEvaluateIntegerScalarLimit(symbols.resolveBaseTypeName(lhsIdent), rhsMember, outVal))
-            return true;
-    }
-
-    if(contextEnum && TryEvaluateEnumEntryConstant(*contextEnum, text, symbols, depth, outVal))
-        return true;
-
-    if(const Stmt* globalConst = symbols.findGlobalConstant(text)){
-        if(!__hidden_adhd_const_eval::IsValidConstTemplateArgGlobal(globalConst, symbols))
-            return false;
-        const Expr* valExpr = globalConst->expr;
-        if(!valExpr && globalConst->isCtorInit && globalConst->arguments.size() == 1u)
-            valExpr = globalConst->arguments[0];
-        if(valExpr)
-            return TryEvaluateExprConstant(valExpr, symbols, depth + 1u, contextEnum, outVal);
-    }
-
-    return false;
 }
 
-b8 IsConcreteConstTemplateArgText(const MStringView text, const SymbolTable& symbols)noexcept{
-    if(text.empty())
-        return false;
-    const auto isSingleAtom = [&](const MStringView atom)noexcept -> b8{
-        const MStringView trimmed = TrimView(atom);
-        if(trimmed.empty())
-            return false;
-        i64 dummyVal = 0;
-        if(TryEvaluateTextConstant(trimmed, symbols, dummyVal))
-            return true;
-        MStringView ident = trimmed;
-        if(!ident.empty() && (ident.front() == '+' || ident.front() == '-'))
-            ident = TrimView(ident.substr(1u));
-        return __hidden_adhd_const_eval::IsValidConstTemplateArgGlobal(symbols.findGlobalConstant(ident), symbols)
-            || FindBuiltinGlobalConstant(ident) != nullptr;
-    };
-    if(text.find('|') != MStringView::npos){
-        usize start = 0u;
-        while(start <= text.size()){
-            const usize sep = text.find('|', start);
-            const MStringView part = (sep == MStringView::npos) ? text.substr(start) : text.substr(start, sep - start);
-            if(!isSingleAtom(part))
-                return false;
-            if(sep == MStringView::npos)
-                break;
-            start = sep + 1u;
-        }
-        return true;
-    }
-    return isSingleAtom(text);
-}
-
-b8 AreConstantTemplateArgsEquivalent(const MStringView a, const MStringView b, const SymbolTable& symbols)noexcept{
+b8 AreConstantTemplateArgsEquivalent(const Expr* const a, const Expr* const b, const SymbolTable& symbols)noexcept{
     if(a == b)
         return true;
-    if(a.empty() || b.empty())
+    if(!a || !b)
         return false;
-    if(KeywordSemantics::IsBoolLiteralText(a) != KeywordSemantics::IsBoolLiteralText(b))
+    if(IsBoolConstTemplateArgExpr(a) != IsBoolConstTemplateArgExpr(b))
         return false;
+    if(ConstantExprsStructurallyEqual(a, b))
+        return true;
     i64 valA = 0;
     i64 valB = 0;
-    if(TryEvaluateTextConstant(a, symbols, valA) && TryEvaluateTextConstant(b, symbols, valB))
+    if(TryEvaluateExprConstant(a, symbols, 0u, nullptr, valA) && TryEvaluateExprConstant(b, symbols, 0u, nullptr, valB))
         return valA == valB;
     return false;
+}
+
+b8 AreConstantTemplateArgsEquivalent(const TypeArg& a, const TypeArg& b, const SymbolTable& symbols)noexcept{
+    if(a.constantExpr && b.constantExpr)
+        return AreConstantTemplateArgsEquivalent(a.constantExpr, b.constantExpr, symbols);
+    if(a.type && b.type && !a.constantExpr && !b.constantExpr && a.type->templateArgs.empty() && b.type->templateArgs.empty() && a.type->name == b.type->name)
+        return true;
+    const Expr* effA = a.constantExpr;
+    const Expr* effB = b.constantExpr;
+    Expr identA(symbols.arena());
+    Expr identB(symbols.arena());
+    if(!effA && a.type && a.type->templateArgs.empty() && !a.type->isFuncType && a.type->refMode == ParamPassingMode::None){
+        identA.kind = KeywordSemantics::IsBoolLiteralText(a.type->name) ? ExprKind::BoolLiteral : ExprKind::Identifier;
+        identA.text = a.type->name;
+        effA = &identA;
+    }
+    if(!effB && b.type && b.type->templateArgs.empty() && !b.type->isFuncType && b.type->refMode == ParamPassingMode::None){
+        identB.kind = KeywordSemantics::IsBoolLiteralText(b.type->name) ? ExprKind::BoolLiteral : ExprKind::Identifier;
+        identB.text = b.type->name;
+        effB = &identB;
+    }
+    return AreConstantTemplateArgsEquivalent(effA, effB, symbols);
 }
 
 b8 HasConstValueTemplateParam(const ClassDecl* ownerClass, const MethodDecl* method, const MStringView name)noexcept{
     return FindEnclosingTemplateParam(ownerClass, method, name, true) != nullptr;
 }
 
-b8 NormalizeConstantTemplateArg(TypeArg& arg, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SymbolTable& symbols)noexcept{
-    if(!arg.constantText.empty()){
-        const MStringView ctext = TrimView(arg.constantText);
-        if(IsConcreteConstTemplateArgText(ctext, symbols))
-            return true;
-        MStringView stripped = ctext;
-        if(!stripped.empty() && (stripped.front() == '+' || stripped.front() == '-'))
-            stripped = TrimView(stripped.substr(1u));
-        return HasConstValueTemplateParam(enclosingClass, enclosingMethod, stripped);
+b8 HasDependentConstTemplateParam(const Expr* const expr, const ClassDecl* const ownerClass, const MethodDecl* const method, const u32 depth)noexcept{
+    if(!expr || depth > 16u)
+        return false;
+    switch(expr->kind){
+    case ExprKind::Identifier:
+        return HasConstValueTemplateParam(ownerClass, method, expr->text);
+    case ExprKind::Unary:
+        return HasDependentConstTemplateParam(expr->lhs ? expr->lhs : expr->rhs, ownerClass, method, depth + 1u);
+    case ExprKind::Binary:
+        return HasDependentConstTemplateParam(expr->lhs, ownerClass, method, depth + 1u)
+            || HasDependentConstTemplateParam(expr->rhs, ownerClass, method, depth + 1u);
+    case ExprKind::Cast:
+        return HasDependentConstTemplateParam(expr->lhs, ownerClass, method, depth + 1u);
+    default:
+        return false;
     }
+}
+
+b8 IsValidConstTemplateArgExpr(const Expr* const expr, const ClassDecl* const ownerClass, const MethodDecl* const method, const SymbolTable& symbols, const u32 depth)noexcept{
+    if(!expr || depth > 16u)
+        return false;
+    if(IsConcreteConstTemplateArgExpr(expr, symbols))
+        return true;
+    switch(expr->kind){
+    case ExprKind::Identifier:
+        return HasConstValueTemplateParam(ownerClass, method, expr->text);
+    case ExprKind::Unary:
+        if(expr->isPostfix)
+            return false;
+        return IsValidConstTemplateArgExpr(expr->lhs ? expr->lhs : expr->rhs, ownerClass, method, symbols, depth + 1u);
+    case ExprKind::Binary:
+        return IsValidConstTemplateArgExpr(expr->lhs, ownerClass, method, symbols, depth + 1u)
+            && IsValidConstTemplateArgExpr(expr->rhs, ownerClass, method, symbols, depth + 1u);
+    case ExprKind::Cast:
+        return IsValidConstTemplateArgExpr(expr->lhs, ownerClass, method, symbols, depth + 1u);
+    default:
+        return false;
+    }
+}
+
+b8 NormalizeConstantTemplateArg(TypeArg& arg, MetaArena& arena, const ClassDecl* enclosingClass, const MethodDecl* enclosingMethod, const SymbolTable& symbols){
+    if(arg.constantExpr)
+        return IsValidConstTemplateArgExpr(arg.constantExpr, enclosingClass, enclosingMethod, symbols);
     if(!arg.type || arg.type->refMode != ParamPassingMode::None || !arg.type->templateArgs.empty() || arg.type->isFuncType)
         return false;
     const MStringView name = arg.type->name;
-    if(KeywordSemantics::IsBoolLiteralText(name) || IsConcreteConstTemplateArgText(name, symbols) || HasConstValueTemplateParam(enclosingClass, enclosingMethod, name)){
-        arg.constantText = name;
+    if(KeywordSemantics::IsBoolLiteralText(name)){
+        arg.constantExpr = MakeBoolLiteralExpr(arena, name, arg.type->span);
+        arg.type = nullptr;
+        return true;
+    }
+    Expr* candidate = MakeIdentifierExpr(arena, name, arg.type->span);
+    if(IsValidConstTemplateArgExpr(candidate, enclosingClass, enclosingMethod, symbols)){
+        arg.constantExpr = candidate;
         arg.type = nullptr;
         return true;
     }
     return false;
 }
 
-usize ParseUnsignedConstant(const MStringView text, const SymbolTable& symbols)noexcept{
-    if(text.empty())
-        return 1u;
-
+b8 TryEvaluatePositiveArrayExtent(const TypeArg& extentArg, const SymbolTable& symbols, u64& outCount)noexcept{
+    outCount = 0u;
+    const Expr* expr = extentArg.constantExpr;
+    Expr identExpr(symbols.arena());
+    if(!expr && extentArg.type && extentArg.type->templateArgs.empty() && !extentArg.type->isFuncType && extentArg.type->refMode == ParamPassingMode::None){
+        if(KeywordSemantics::IsBoolLiteralText(extentArg.type->name))
+            return false;
+        identExpr.kind = ExprKind::Identifier;
+        identExpr.text = extentArg.type->name;
+        expr = &identExpr;
+    }
+    if(!expr || IsBoolConstTemplateArgExpr(expr))
+        return false;
     i64 evaluated = 0;
-    if(TryEvaluateTextConstant(text, symbols, evaluated))
-        return evaluated > 0 ? static_cast<usize>(evaluated) : 1u;
+    if(!TryEvaluateExprConstant(expr, symbols, 0u, nullptr, evaluated) || evaluated <= 0)
+        return false;
+    outCount = static_cast<u64>(evaluated);
+    return true;
+}
+
+b8 TryEvaluateGpuHandleArrayExtent(const TypeArg& extentArg, const SymbolTable& symbols, u64& outCount)noexcept{
+    if(!TryEvaluatePositiveArrayExtent(extentArg, symbols, outCount) || outCount > s_MaxGpuHandleArrayExtent){
+        outCount = 0u;
+        return false;
+    }
+    return true;
+}
+
+usize ParseUnsignedConstant(const TypeArg& arg, const SymbolTable& symbols)noexcept{
+    u64 evaluated = 0u;
+    if(TryEvaluatePositiveArrayExtent(arg, symbols, evaluated))
+        return static_cast<usize>(evaluated);
     return 1u;
 }
 

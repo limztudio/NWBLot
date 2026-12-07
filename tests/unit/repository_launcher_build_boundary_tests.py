@@ -190,6 +190,24 @@ class LauncherBuildBoundaryTests(LauncherTestCase):
         self.process.assert_not_called()
         self.popen.assert_not_called()
 
+    def test_cross_config_builds_route_tools_to_fin_and_tooldbg_to_tooldbg(self):
+        cases = (
+            ("dbg", [LIT_LIBRARY_TARGET, LIT_AGGREGATE_TARGET, "nwb_fbx_to_nwb"], "fin", ["nwb_common:dbg", "nwb_pipeline:fin", "nwb_fbx_to_nwb:fin"]),
+            ("opt", [LIT_LIBRARY_TARGET, "nwb_utilities"], "fin", ["nwb_common:opt", "nwb_utilities:fin"]),
+            ("fin", [LIT_LIBRARY_TARGET, LIT_AGGREGATE_TARGET], "fin", ["nwb_common:fin", "nwb_pipeline:fin"]),
+            ("tooldbg", [LIT_LIBRARY_TARGET, LIT_AGGREGATE_TARGET, "nwb_fbx_to_nwb"], "tooldbg", [LIT_LIBRARY_TARGET, LIT_AGGREGATE_TARGET, "nwb_fbx_to_nwb"]),
+        )
+        for config, targets, expected_build_config, expected_targets in cases:
+            with self.subTest(config=config, targets=targets):
+                self.process.reset_mock()
+                self.process.side_effect = None
+                self.assertEqual(0, LauncherCli.main([LIT_BUILD, *targets, *self.arguments[:-2], LIT_CONFIG, config]))
+                build_command = self.process.call_args_list[-1].args[0]
+                self.assertEqual(expected_build_config, build_command[build_command.index("--config") + 1])
+                target_start = build_command.index("--target") + 1
+                target_end = build_command.index("--config")
+                self.assertEqual(expected_targets, build_command[target_start:target_end])
+
 
 if __name__ == LIT_MAIN:
     unittest.main()

@@ -341,7 +341,7 @@ Expected<SoftShadowLightSpaceMaps> SoftShadowSplitTaskChainBuilder::declareLight
         return MakeUnexpected(Failure());
     in LightSpaceShadowSnapshot lightSpaceSnapshot = inputs.rayTracingPlan.lightSpace.deref().snapshot;
     in SoftShadowSplitRoute route = inputs.route;
-    if((lightSpaceSnapshot.push.csgFlags & s_CsgShadowFlagCurrentReceiverCaps) != 0u){
+    if((lightSpaceSnapshot.csgFlags & s_CsgShadowFlagCurrentReceiverCaps) != 0u){
         const GpuTaskGraphDeclarationReadView declarations(this.m_graph);
         const GpuGraphResourceId receiverView = declarations.findImportedBuffer(lightSpaceSnapshot.receiverView);
         const GpuGraphResourceId receiverCapState = declarations.findImportedBuffer(lightSpaceSnapshot.receiverCsgSampleState);
@@ -410,7 +410,7 @@ Expected<SoftShadowLightSpaceMaps> SoftShadowSplitTaskChainBuilder::declareLight
         uses.transparentTrace.push_back(ReadUse(resource, ResourceStates::ShaderResource));
     }
     auto mapsResult = DeclareLightSpaceShadowMaps(
-        LightSpaceShadowGraphInputs(this.m_graphics, inputs.shadowPrepared, inputs.rayTracingPlan.lightSpace, inputs.prefixTask, lightSpaceReads, inputs.traceResourceSetUses, inputs.stateSources),
+        LightSpaceShadowGraphInputs(this.m_graphics, this.m_raytracingSystem.kernelPipelineCache(), inputs.shadowPrepared, inputs.rayTracingPlan.lightSpace, inputs.prefixTask, lightSpaceReads, inputs.traceResourceSetUses, inputs.stateSources),
         this.m_graph
     );
     if(!mapsResult.has_value()){
@@ -482,7 +482,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareOpaqueTasks(
     );
     const auto opaqueTaskResult = this.m_raytracingSystem.declareShadowVisibilityOpaqueTask(
         this.m_graph, opaqueDesc, splitContext, inputs.shadowPrepared, route.hardwareShadowSupported,
-        route.graphOwnsOpaqueTemporalMergeEntryStates, inputs.rayTracingPlan.lightSpace
+        inputs.rayTracingPlan.lightSpace
     );
     if(!opaqueTaskResult.has_value()){
         tasks.opaque = GpuTaskId();
@@ -504,7 +504,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareOpaqueTasks(
         ;
         const auto opaqueFirstWaveletTaskResult = this.m_raytracingSystem.declareShadowVisibilityOpaqueFirstWaveletTask(
             this.m_graph, opaqueFirstWaveletDesc, splitContext,
-            route.hardwareShadowSupported, route.graphOwnsOpaqueTemporalMergeEntryStates, route.combinedSoftUpsample,
+            route.hardwareShadowSupported, route.combinedSoftUpsample,
             route.combinedSoftWavelet
         );
         if(!opaqueFirstWaveletTaskResult.has_value()){
@@ -595,7 +595,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
         ;
         const auto transparentTemporalMergeTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftTemporalMergeTask(
             this.m_graph, transparentTemporalMergeDesc, splitContext,
-            true, route.combinedSoftTemporal, route.hardwareShadowSupported
+            route.combinedSoftTemporal, route.hardwareShadowSupported
         );
         if(!transparentTemporalMergeTaskResult.has_value()){
             tasks.transparentTemporalMerge = GpuTaskId();
@@ -617,7 +617,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
     ;
     const auto transparentFirstWaveletTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftFirstWaveletTask(
         this.m_graph, transparentFirstWaveletDesc, splitContext,
-        true, !uses.graphOwnsTransparentTemporalMergeEntryStates, route.combinedSoftWavelet
+        !uses.graphOwnsTransparentTemporalMergeEntryStates, route.combinedSoftWavelet
     );
     if(!transparentFirstWaveletTaskResult.has_value()){
         tasks.transparentFirstWavelet = GpuTaskId();
@@ -646,7 +646,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
     tasks.fold = foldTaskResult.value();
     if(inputs.rayTracingPlan.lightSpaceReady() && inputs.rayTracingPlan.lightSpace.deref().snapshot.diagnosticReadback.valid()){
         const auto diagnosticsTaskResult = DeclareLightSpaceShadowDiagnostics(
-            LightSpaceShadowGraphInputs(this.m_graphics, inputs.shadowPrepared, inputs.rayTracingPlan.lightSpace, tasks.fold, Span<GpuTaskResourceUse>(), Span<GpuTaskResourceSetUse>(), inputs.stateSources),
+            LightSpaceShadowGraphInputs(this.m_graphics, this.m_raytracingSystem.kernelPipelineCache(), inputs.shadowPrepared, inputs.rayTracingPlan.lightSpace, tasks.fold, Span<GpuTaskResourceUse>(), Span<GpuTaskResourceSetUse>(), inputs.stateSources),
             csgShadowContext,
             this.m_graph
         );

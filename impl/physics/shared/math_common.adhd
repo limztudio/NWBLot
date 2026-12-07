@@ -489,6 +489,43 @@ void NwbPhysicsProjectAnisotropicFrictionBasisAndScales(
     outScale2 = Length((afVec * c2).xyz);
 }
 
+VectorSingle NwbPhysicsLengthAndNormalize(in VectorSingle v, in VectorSingle fallback, mut f32 outLen){
+    const VectorSingle v3 = VectorSingle(v.xyz, 0.0f);
+    const f32 lenSq = Dot(v3.xyz, v3.xyz);
+    if(lenSq > s_NormalizeEpsilonSq){
+        const f32 invLen = Rsqrt(lenSq);
+        outLen = lenSq * invLen;
+        return VectorSingle((v3 * invLen).xyz, 0.0f);
+    }
+    outLen = 0.0f;
+    return VectorSingle(fallback.xyz, 0.0f);
+}
+
+f32 NwbPhysicsQuatAngle(in VectorSingle q0, in VectorSingle q1){
+    const f32 d = Abs(Clamp(Dot(q0, q1), -1.0f, 1.0f));
+    return 2.0f * ACos(d);
+}
+
+void NwbPhysicsEvalSweepPose(
+    in VectorSingle c0,
+    in VectorSingle c1,
+    in VectorSingle q0,
+    in VectorSingle q1,
+    in VectorSingle localCenter,
+    in f32 t,
+    mut VectorSingle outOrigin,
+    mut VectorSingle outRot
+){
+    const VectorSingle c0v = VectorSingle(c0.xyz, 0.0f);
+    const VectorSingle c1v = VectorSingle(c1.xyz, 0.0f);
+    const VectorSingle c = VectorSingle((c0v + (c1v - c0v) * t).xyz, 0.0f);
+    VectorSingle qb = q1;
+    if(Dot(q0, qb) < 0.0f)
+        qb = -qb;
+    outRot = NwbPhysicsQuatNormalize(q0 + (qb - q0) * t);
+    outOrigin = VectorSingle((c - NwbPhysicsQuatRotate(VectorSingle(localCenter.xyz, 0.0f), outRot)).xyz, 0.0f);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

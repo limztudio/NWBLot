@@ -9,10 +9,10 @@
 
 
 class TextureBinaryFlags{
-    public u8 dimension = 0u;
-    public u8 payloadFormat = 0u;
-    public u8 alphaMode = 0u;
-    public u8 alphaConstantUnorm8 = 0u;
+    public TexturePayloadDimension dimension = TexturePayloadDimension::Texture2D;
+    public TexturePayloadFormat payloadFormat = TexturePayloadFormat::UastcLdr4x4;
+    public TextureAlphaMode alphaMode = TextureAlphaMode::Opaque;
+    public u8 alphaConstantUnorm8 = cast<u8>(s_OpaqueAlphaUnorm8);
 }
 
 class TextureBinaryMetadata{
@@ -25,101 +25,79 @@ class TextureBinaryMetadata{
 class TextureBinaryCodec{
     private Expected<TextureBinaryFlags> readMipLevelsAndPayloadBytes(
         in Span<u8> binary,
-        in u32 headerVersion,
-        in u32 headerDimension,
-        in u32 headerDepth,
-        in u32 headerMipCount,
-        in u32 headerAlphaInfo,
-        in u32 headerPayloadFormat,
-        in u64 headerPayloadByteCount,
+        in TexturePayloadHeaderBinary header,
         mut usize inOutCursor,
         mut Vector<TextureMipLevel> outMipLevels,
         mut Vector<u8> outPayloadBytes
     )const{
-        if(headerVersion != s_TextureBinaryVersion){
+        if(header.version != s_TextureBinaryVersion){
             error("Texture::loadBinary failed: unsupported texture payload version; recook required");
             return MakeUnexpected(Failure());
         }
-        if((headerAlphaInfo & s_TextureAlphaInfoReservedMask) != 0u || headerPayloadFormat > cast<u32>(u8.max)){
+        if((header.alphaInfo & s_TextureAlphaInfoReservedMask) != 0u || header.payloadFormat > cast<u32>(u8.max) || header.dimension > cast<u32>(u8.max)){
             error("Texture::loadBinary failed: invalid texture payload flags");
             return MakeUnexpected(Failure());
         }
 
-        const u8 payloadFormat = cast<u8>(headerPayloadFormat);
-        const u8 alphaMode = cast<u8>(headerAlphaInfo & s_TextureAlphaInfoModeMask);
-        const u8 alphaConstantUnorm8 = cast<u8>((headerAlphaInfo & s_TextureAlphaInfoConstantMask) >> s_TextureAlphaInfoConstantShift);
+        const TexturePayloadFormat payloadFormat = cast<TexturePayloadFormat>(cast<u8>(header.payloadFormat));
+        const TexturePayloadDimension dimension = cast<TexturePayloadDimension>(cast<u8>(header.dimension));
+        const TextureAlphaMode alphaMode = cast<TextureAlphaMode>(cast<u8>(header.alphaInfo & s_TextureAlphaInfoModeMask));
+        const u8 alphaConstantUnorm8 = cast<u8>((header.alphaInfo & s_TextureAlphaInfoConstantMask) >> s_TextureAlphaInfoConstantShift);
         if(
-            headerDimension > cast<u32>(u8.max)
-            || !IsValidTextureDimensionCode(cast<u8>(headerDimension))
-            || !IsValidTexturePayloadFormatCode(payloadFormat)
-            || alphaMode > 3u
-            || headerDepth == 0u
+            !IsValidTextureDimension(dimension)
+            || !IsValidTexturePayloadFormat(payloadFormat)
+            || !IsValidTextureAlphaMode(alphaMode)
+            || header.depth == 0u
         ){
             error("Texture::loadBinary failed: invalid texture payload dimensions");
             return MakeUnexpected(Failure());
         }
-        if(headerMipCount == 0u || headerPayloadByteCount > cast<u64>(usize.max)){
+        if(header.mipCount == 0u || header.payloadByteCount > cast<u64>(usize.max)){
             error("Texture::loadBinary failed: texture payload counts exceed runtime limits");
             return MakeUnexpected(Failure());
         }
 
-        if(cast<u64>(headerMipCount) > cast<u64>(usize.max / s_TextureMipLevelBinaryBytes)){
+        if(cast<u64>(header.mipCount) > cast<u64>(usize.max / s_TextureMipLevelBinaryBytes)){
             error("Texture::loadBinary failed: mip payload byte size overflows");
             return MakeUnexpected(Failure());
         }
-        const usize mipByteCount = cast<usize>(headerMipCount) * s_TextureMipLevelBinaryBytes;
+        const usize mipByteCount = cast<usize>(header.mipCount) * s_TextureMipLevelBinaryBytes;
         if(!CanReadBytes(binary, inOutCursor, mipByteCount)){
             error("Texture::loadBinary failed: malformed mip levels payload");
             return MakeUnexpected(Failure());
         }
 
-        const usize payloadByteCount = cast<usize>(headerPayloadByteCount);
+        const usize payloadByteCount = cast<usize>(header.payloadByteCount);
         if(!CanReadBytes(binary, inOutCursor + mipByteCount, payloadByteCount)){
             error("Texture::loadBinary failed: texture payload is truncated");
             return MakeUnexpected(Failure());
         }
 
-        if(!CanStoreValueCount(outMipLevels, cast<usize>(headerMipCount))){
+        if(!CanStoreValueCount(outMipLevels, cast<usize>(header.mipCount))){
             error("Texture::loadBinary failed: mip count exceeds runtime container limits");
             return MakeUnexpected(Failure());
         }
         outMipLevels.clear();
-        outMipLevels.reserve(cast<usize>(headerMipCount));
-        for(u32 mipIndex = 0u; mipIndex < headerMipCount; ++mipIndex){
-            const Expected<u32> mipWidth = ReadPOD<u32>(binary, inOutCursor);
-            const Expected<u32> mipHeight = ReadPOD<u32>(binary, inOutCursor);
-            const Expected<u32> mipSliceCount = ReadPOD<u32>(binary, inOutCursor);
-            const Expected<u32> mipBlockCountX = ReadPOD<u32>(binary, inOutCursor);
-            const Expected<u32> mipBlockCountY = ReadPOD<u32>(binary, inOutCursor);
-            const Expected<u32> mipReserved = ReadPOD<u32>(binary, inOutCursor);
-            const Expected<u64> mipOffsetBytes = ReadPOD<u64>(binary, inOutCursor);
-            const Expected<u64> mipSizeBytes = ReadPOD<u64>(binary, inOutCursor);
-            if(
-                !mipWidth.has_value()
-                || !mipHeight.has_value()
-                || !mipSliceCount.has_value()
-                || !mipBlockCountX.has_value()
-                || !mipBlockCountY.has_value()
-                || !mipReserved.has_value()
-                || !mipOffsetBytes.has_value()
-                || !mipSizeBytes.has_value()
-            ){
+        outMipLevels.reserve(cast<usize>(header.mipCount));
+        for(u32 mipIndex = 0u; mipIndex < header.mipCount; ++mipIndex){
+            const Expected<TexturePayloadMipLevelBinary> mipBin = ReadPOD<TexturePayloadMipLevelBinary>(binary, inOutCursor);
+            if(!mipBin.has_value()){
                 error("Texture::loadBinary failed: malformed mip level {}", mipIndex);
                 return MakeUnexpected(Failure());
             }
-            if(mipReserved.value() != 0u){
+            if(mipBin.value().reserved != 0u){
                 error("Texture::loadBinary failed: invalid texture mip payload flags");
                 return MakeUnexpected(Failure());
             }
 
             TextureMipLevel level;
-            level.offsetBytes = mipOffsetBytes.value();
-            level.sizeBytes = mipSizeBytes.value();
-            level.width = mipWidth.value();
-            level.height = mipHeight.value();
-            level.blockCountX = mipBlockCountX.value();
-            level.blockCountY = mipBlockCountY.value();
-            level.sliceCount = mipSliceCount.value();
+            level.offsetBytes = mipBin.value().offsetBytes;
+            level.sizeBytes = mipBin.value().sizeBytes;
+            level.width = mipBin.value().width;
+            level.height = mipBin.value().height;
+            level.blockCountX = mipBin.value().blockCountX;
+            level.blockCountY = mipBin.value().blockCountY;
+            level.sliceCount = mipBin.value().sliceCount;
             outMipLevels.push_back(level);
         }
 
@@ -129,7 +107,7 @@ class TextureBinaryCodec{
         }
 
         TextureBinaryFlags flags = TextureBinaryFlags();
-        flags.dimension = cast<u8>(headerDimension);
+        flags.dimension = dimension;
         flags.payloadFormat = payloadFormat;
         flags.alphaMode = alphaMode;
         flags.alphaConstantUnorm8 = alphaConstantUnorm8;
@@ -137,56 +115,62 @@ class TextureBinaryCodec{
     }
 
     public b8 serialize(
-        in u8 dimension,
+        in TexturePayloadDimension dimension,
         in u32 width,
         in u32 height,
         in u32 depth,
-        in u8 alphaMode,
+        in TextureAlphaMode alphaMode,
         in u8 alphaConstantUnorm8,
-        in u8 payloadFormat,
+        in TexturePayloadFormat payloadFormat,
         in Span<TextureMipLevel> mipLevels,
         in Span<u8> payloadBytes,
         mut Vector<u8> outBinary
     )const{
         if(mipLevels.size() > cast<usize>(u32.max)){
             error("TextureAssetCodec::serialize failed: mip count exceeds cooked payload limits");
+            outBinary.clear();
             return false;
         }
 
         usize reserveBytes = s_TextureHeaderBinaryBytes;
         if(!AddBinaryRepeatedReserveBytes(reserveBytes, mipLevels.size(), s_TextureMipLevelBinaryBytes) || !AddBinaryReserveBytes(reserveBytes, payloadBytes.size())){
             error("TextureAssetCodec::serialize failed: cooked payload size overflows");
+            outBinary.clear();
             return false;
         }
 
         outBinary.clear();
         outBinary.reserve(reserveBytes);
 
-        const u32 alphaInfo = cast<u32>(alphaMode) | (cast<u32>(alphaConstantUnorm8) << s_TextureAlphaInfoConstantShift);
-        AppendPOD(outBinary, s_TextureBinaryMagic);
-        AppendPOD(outBinary, s_TextureBinaryVersion);
-        AppendPOD(outBinary, cast<u32>(dimension));
-        AppendPOD(outBinary, width);
-        AppendPOD(outBinary, height);
-        AppendPOD(outBinary, depth);
-        AppendPOD(outBinary, cast<u32>(mipLevels.size()));
-        AppendPOD(outBinary, alphaInfo);
-        AppendPOD(outBinary, cast<u32>(payloadFormat));
-        AppendPOD(outBinary, cast<u64>(payloadBytes.size()));
+        TexturePayloadHeaderBinary header;
+        header.magic = s_TextureBinaryMagic;
+        header.version = s_TextureBinaryVersion;
+        header.dimension = cast<u32>(dimension);
+        header.width = width;
+        header.height = height;
+        header.depth = depth;
+        header.mipCount = cast<u32>(mipLevels.size());
+        header.alphaInfo = cast<u32>(alphaMode) | (cast<u32>(alphaConstantUnorm8) << s_TextureAlphaInfoConstantShift);
+        header.payloadFormat = cast<u32>(payloadFormat);
+        header.payloadByteCount = cast<u64>(payloadBytes.size());
+        AppendPOD(outBinary, header);
 
         for(in TextureMipLevel mip : mipLevels){
-            AppendPOD(outBinary, mip.width);
-            AppendPOD(outBinary, mip.height);
-            AppendPOD(outBinary, mip.sliceCount);
-            AppendPOD(outBinary, mip.blockCountX);
-            AppendPOD(outBinary, mip.blockCountY);
-            AppendPOD(outBinary, 0u);
-            AppendPOD(outBinary, mip.offsetBytes);
-            AppendPOD(outBinary, mip.sizeBytes);
+            TexturePayloadMipLevelBinary mipBin;
+            mipBin.width = mip.width;
+            mipBin.height = mip.height;
+            mipBin.sliceCount = mip.sliceCount;
+            mipBin.blockCountX = mip.blockCountX;
+            mipBin.blockCountY = mip.blockCountY;
+            mipBin.reserved = 0u;
+            mipBin.offsetBytes = mip.offsetBytes;
+            mipBin.sizeBytes = mip.sizeBytes;
+            AppendPOD(outBinary, mipBin);
         }
 
         if(!AppendBinaryVectorPayload(outBinary, payloadBytes).has_value()){
             error("TextureAssetCodec::serialize failed: cooked payload size overflows");
+            outBinary.clear();
             return false;
         }
         return true;
@@ -198,48 +182,19 @@ class TextureBinaryCodec{
         mut Vector<u8> outPayloadBytes
     )const{
         usize cursor = 0u;
-        if(!CanReadBytes(binary, cursor, s_TextureHeaderBinaryBytes)){
+        const Expected<TexturePayloadHeaderBinary> headerResult = ReadPOD<TexturePayloadHeaderBinary>(binary, cursor);
+        if(!headerResult.has_value()){
             error("Texture::loadBinary failed: malformed header");
             return MakeUnexpected(Failure());
         }
-        const Expected<u32> magic = ReadPOD<u32>(binary, cursor);
-        const Expected<u32> version = ReadPOD<u32>(binary, cursor);
-        const Expected<u32> dimension = ReadPOD<u32>(binary, cursor);
-        const Expected<u32> width = ReadPOD<u32>(binary, cursor);
-        const Expected<u32> height = ReadPOD<u32>(binary, cursor);
-        const Expected<u32> depth = ReadPOD<u32>(binary, cursor);
-        const Expected<u32> mipCount = ReadPOD<u32>(binary, cursor);
-        const Expected<u32> alphaInfo = ReadPOD<u32>(binary, cursor);
-        const Expected<u32> payloadFormat = ReadPOD<u32>(binary, cursor);
-        const Expected<u64> payloadByteCount = ReadPOD<u64>(binary, cursor);
-        if(
-            !magic.has_value()
-            || !version.has_value()
-            || !dimension.has_value()
-            || !width.has_value()
-            || !height.has_value()
-            || !depth.has_value()
-            || !mipCount.has_value()
-            || !alphaInfo.has_value()
-            || !payloadFormat.has_value()
-            || !payloadByteCount.has_value()
-        ){
-            error("Texture::loadBinary failed: malformed header");
-            return MakeUnexpected(Failure());
-        }
-        if(magic.value() != s_TextureBinaryMagic){
+        const TexturePayloadHeaderBinary header = headerResult.value();
+        if(header.magic != s_TextureBinaryMagic){
             error("Texture::loadBinary failed: invalid texture asset format; recook required");
             return MakeUnexpected(Failure());
         }
         const Expected<TextureBinaryFlags> flags = this.readMipLevelsAndPayloadBytes(
             binary,
-            version.value(),
-            dimension.value(),
-            depth.value(),
-            mipCount.value(),
-            alphaInfo.value(),
-            payloadFormat.value(),
-            payloadByteCount.value(),
+            header,
             cursor,
             outMipLevels,
             outPayloadBytes
@@ -249,9 +204,9 @@ class TextureBinaryCodec{
         if(!ReadCompletePayload(binary, cursor, "Texture::loadBinary"))
             return MakeUnexpected(Failure());
         TextureBinaryMetadata metadata = TextureBinaryMetadata();
-        metadata.width = width.value();
-        metadata.height = height.value();
-        metadata.depth = depth.value();
+        metadata.width = header.width;
+        metadata.height = header.height;
+        metadata.depth = header.depth;
         metadata.flags = flags.value();
         return metadata;
     }

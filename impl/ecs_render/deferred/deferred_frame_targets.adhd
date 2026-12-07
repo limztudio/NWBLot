@@ -9,13 +9,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AssignDeferredDescriptorHandle<HandleT>(in Expected<HandleT> registered, mut HandleT outHandle){
-    if(!registered.has_value())
-        return false;
-    outHandle = registered.value();
-    return true;
-}
-
 class DeferredLightingGraphResources{
     public BufferHandle sceneShadingBuffer;
     public BufferHandle lightBuffer;

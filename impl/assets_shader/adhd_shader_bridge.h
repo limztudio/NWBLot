@@ -33,6 +33,7 @@ struct AdhdExtractedShaderEntry{
     AString<::ArenaBase> name;
     AString<::ArenaBase> archiveStage;
     AString<::ArenaBase> entryPoint;
+    AString<::ArenaBase> meshComputeShadowEntryPoint;
     AString<::ArenaBase> sourcePath;
     ShaderBinaryPayload::ShaderOptimizationLevel::Enum optimizationLevel = ShaderBinaryPayload::ShaderOptimizationLevel::Default;
     Vector<AdhdExtractedShaderDefine, ::ArenaBase> defines;
@@ -43,26 +44,40 @@ public:
         : name(arena)
         , archiveStage(arena)
         , entryPoint(arena)
+        , meshComputeShadowEntryPoint(arena)
         , sourcePath(arena)
         , defines(arena)
     {}
 };
 
+struct AdhdScannedSourceDirective{
+    AString<::ArenaBase> name;
+    AString<::ArenaBase> rawLine;
+    ShaderBinaryPayload::IncludeKind::Enum kind = ShaderBinaryPayload::IncludeKind::Relative;
+    b8 isSlangHeader = false;
+
+
+public:
+    explicit AdhdScannedSourceDirective(::ArenaBase& arena)noexcept
+        : name(arena)
+        , rawLine(arena)
+    {}
+};
+
 
 [[nodiscard]] AStringView AdhdShaderCompilerVersionTag()noexcept;
-[[nodiscard]] AStringView ConfiguredSlangExecutable()noexcept;
+[[nodiscard]] AStringView SlangCompilerBuildTag()noexcept;
+[[nodiscard]] Span<const AStringView> Spirv15BaselineCapabilities()noexcept;
+
+[[nodiscard]] b8 ScanAdhdShaderSourceDirectives(
+    AStringView sourceText,
+    Vector<AdhdScannedSourceDirective, ::ArenaBase>& outDirectives
+);
 
 [[nodiscard]] b8 ExtractAdhdShaderMetadataWithDefinesViews(
     TStringView sourcePathText,
     TStringView repoRootText,
     Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
-    Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
-    AString<::ArenaBase>& outErrorMessage
-);
-
-[[nodiscard]] b8 ExtractAdhdShaderMetadataViews(
-    TStringView sourcePathText,
-    TStringView repoRootText,
     Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
     AString<::ArenaBase>& outErrorMessage
 );
@@ -101,6 +116,7 @@ template<typename SourcePathArenaT, typename RepoPathArenaT>
     Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
     AString<::ArenaBase>& outSlangSource,
     b8& outUsesRayQuery,
+    b8& outHasExternalIncludes,
     AString<::ArenaBase>& outErrorMessage
 );
 
@@ -110,6 +126,19 @@ template<typename SourcePathArenaT, typename RepoPathArenaT>
     u64& outMtimeLow,
     u64& outMtimeHigh
 )noexcept;
+
+[[nodiscard]] b8 CompileSlangSourceToSpirv(
+    AStringView loweredSlang,
+    const ::Path<::ArenaBase>& sourcePath,
+    AStringView entryPoint,
+    AStringView slangStage,
+    Span<const AStringView> compilerArguments,
+    Span<const ::Path<::ArenaBase>> includeDirectories,
+    Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
+    b8 defineFinalMacro,
+    Vector<u8, ::ArenaBase>& outBytecode,
+    AString<::ArenaBase>& outDiagnostics
+);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

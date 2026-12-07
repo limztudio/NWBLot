@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_mesh/skinning/gpu/constants.adhd>
+#include <impl/ecs_mesh/skinning/constants.adhd>
 #include <impl/assets_mesh/meshlet_ref_validation.adhd>
 #include <impl/ecs_mesh/skinning/deformation_state.adhd>
 #include <impl/ecs_mesh/skinning/graph_resource_uses.adhd>
@@ -892,7 +892,7 @@ void VerifyMesh_RebuildTangentFramesRejectsInvalidEpsilonAndSubThresholdTriangle
 }
 
 void VerifySkinningPayload_AttributeSkinConflictsAndUnreferencedEntriesReportExactFailure(){
-    Array<MeshletDesc, 1u> meshlets;
+    Array<UnpackedMeshletDesc, 1u> meshlets;
     meshlets[0u].counts = PackMeshletCounts(2u, 0u, 2u, 1u);
     Array<MeshletPositionStreamRef, 2u> positions;
     positions[0u].skin = 3u;

@@ -59,8 +59,8 @@ void VerifyAssetPaths_CanonicalNativeTextMatchesConversionAtBoundaries(){
 void VerifyAssetsGraphics_MeshletRefEncodingCrossesIndexWidthBoundaries(){
     TestArena testArena = TestArena();
 
-    MeshletDescVector meshlets(testArena.arena);
-    AppendMeshletDesc(0u, 0u, 0u, 0u, PackMeshletCounts(3u, 1u, 3u, 3u), meshlets);
+    UnpackedMeshletDescVector unpackedMeshlets(testArena.arena);
+    AppendUnpackedMeshletDesc(0u, 0u, 0u, 0u, PackMeshletCounts(3u, 1u, 3u, 3u), unpackedMeshlets);
 
     MeshletPositionRefVector positionRefs(testArena.arena);
     AppendMeshletPositionRef(0u, 1000u, positionRefs);
@@ -72,9 +72,10 @@ void VerifyAssetsGraphics_MeshletRefEncodingCrossesIndexWidthBoundaries(){
     AppendMeshletAttributeRef(6u, 1256u, 65536u, 21u, attributeRefs);
     AppendMeshletAttributeRef(7u, 1257u, 65537u, 22u, attributeRefs);
 
+    MeshletDescVector meshlets(testArena.arena);
     AssetBytes positionRefDeltas = MakeAssetBytes(testArena);
     AssetBytes attributeRefDeltas = MakeAssetBytes(testArena);
-    const b8 encoded = EncodeTestMeshletRefVectors(positionRefs, attributeRefs, true, meshlets, positionRefDeltas, attributeRefDeltas);
+    const b8 encoded = EncodeTestMeshletRefVectors(positionRefs, attributeRefs, true, unpackedMeshlets, meshlets, positionRefDeltas, attributeRefDeltas);
     EXPECT_TRUE(encoded);
     if(!encoded)
         return;

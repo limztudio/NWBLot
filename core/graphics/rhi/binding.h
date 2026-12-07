@@ -30,7 +30,6 @@ namespace ResourceType{
         RawBufferSrv,
         RawBufferUav,
         ConstantBuffer,
-        VolatileConstantBuffer,
         Sampler,
         RayTracingAccelStruct,
         PushConstants,
@@ -67,7 +66,6 @@ public:
     NWB_BINDING_LAYOUT_ITEM_INITIALIZER(RawBufferSrv)
     NWB_BINDING_LAYOUT_ITEM_INITIALIZER(RawBufferUav)
     NWB_BINDING_LAYOUT_ITEM_INITIALIZER(ConstantBuffer)
-    NWB_BINDING_LAYOUT_ITEM_INITIALIZER(VolatileConstantBuffer)
     NWB_BINDING_LAYOUT_ITEM_INITIALIZER(Sampler)
     NWB_BINDING_LAYOUT_ITEM_INITIALIZER(RayTracingAccelStruct)
     NWB_BINDING_LAYOUT_ITEM_INITIALIZER(PushConstants)
@@ -240,8 +238,6 @@ public:
     static DescriptorWriteItem RawBufferUav(u32 slot, Buffer& buffer, BufferRange range = s_EntireBuffer)noexcept{
         return RawBufferUav(slot, &buffer, range);
     }
-
-    static DescriptorWriteItem PushConstants(u32 slot, u32 byteSize)noexcept;
 
 
 public:

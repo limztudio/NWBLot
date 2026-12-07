@@ -12,22 +12,22 @@
 [gpu_pipeline, shader_name("impl/physics/gpu/lbvh_broadphase_cs"), shader_opt("maximal")]
 class LbvhBroadphasePipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsPushConstants push){
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsLbvhBroadphasePush push){
         const u32 tid = dispatchThreadID.x;
-        const u32 mode = push.modeOrSecondaryCount;
+        const u32 mode = push.mode;
         const u32 itemCount = push.itemCount;
         const u32 itemOffset = push.itemOffset;
 
-        const u32 shapeAabbSlot = push.slots0.x;
-        const u32 shapeSlot = push.slots0.y;
-        const u32 mortonSlot = push.slots0.z;
-        const u32 lbvhNodeSlot = push.slots0.w;
+        const u32 shapeAabbSlot = push.shapeAabbSlot;
+        const u32 shapeSlot = push.shapeSlot;
+        const u32 mortonSlot = push.mortonSlot;
+        const u32 lbvhNodeSlot = push.lbvhNodeSlot;
 
-        const u32 pairSlot = push.slots1.x;
-        const u32 lbvhMetaSlot = push.slots1.x;
-        const u32 counterSlot = push.slots1.y;
-        const u32 nonCollideSlot = push.slots1.z;
-        const u32 nonCollideMask = push.slots1.w;
+        const u32 pairSlot = push.pairSlot;
+        const u32 lbvhMetaSlot = push.lbvhMetaSlot;
+        const u32 counterSlot = push.counterSlot;
+        const u32 nonCollideSlot = push.nonCollideSlot;
+        const u32 nonCollideMask = push.nonCollideHashMask;
 
         if(mode == s_GpuLbvhModeClearBounds){
             if(tid == 0u){
@@ -53,10 +53,9 @@ class LbvhBroadphasePipeline{
             GroupMemoryBarrierWithGroupSync();
 
             if(tid < itemCount){
-                const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 0u];
-                const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 1u];
-                const VectorSingle aMin = VectorSingle(aMinRaw.xyz, 0.0f);
-                const VectorSingle aMax = VectorSingle(aMaxRaw.xyz, 0.0f);
+                const GpuPhysicsShapeAabb shapeAabb = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][tid];
+                const VectorSingle aMin = VectorSingle(shapeAabb.minBounds, 0.0f);
+                const VectorSingle aMax = VectorSingle(shapeAabb.maxBounds, 0.0f);
                 const VectorSingle center = (aMin + aMax) * 0.5f;
                 if(IsFinite(center) && All(Abs(center) < VectorSingle(1.0e18f)) && All((aMax - aMin) < VectorSingle(1.9e4f))){
                     InterlockedMin(s_BoundsMin[0u], NwbPhysicsFloatToOrderedUint(center.x));
@@ -81,23 +80,16 @@ class LbvhBroadphasePipeline{
             if(tid >= itemCount)
                 return;
 
-            const u32 shapeCount = itemOffset;
+            const u32 shapeCount = push.totalShapeCount;
             RWStructuredBuffer<u32, Std430DataLayout> mortonBuf = g_NwbPhysicsUintBuffers[mortonSlot];
             if(tid < shapeCount){
-                const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 0u];
-                const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][tid * 2u + 1u];
-                const VectorSingle aMin = VectorSingle(aMinRaw.xyz, 0.0f);
-                const VectorSingle aMax = VectorSingle(aMaxRaw.xyz, 0.0f);
+                const GpuPhysicsShapeAabb shapeAabb = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][tid];
+                const VectorSingle aMin = VectorSingle(shapeAabb.minBounds, 0.0f);
+                const VectorSingle aMax = VectorSingle(shapeAabb.maxBounds, 0.0f);
                 const VectorSingle center = (aMin + aMax) * 0.5f;
-                VectorSingle sceneMin = VectorSingle(
-                    push.deltaTime,
-                    push.invDeltaTime,
-                    push.maxLinearVelocity,
-                    0.0f
-                );
-                const VectorSingle gravSpec = push.gravitySpeculative;
-                VectorSingle invExtent = VectorSingle(gravSpec.xyz, 0.0f);
-                if((push.flags & 1u) != 0u){
+                VectorSingle sceneMin = VectorSingle(push.sceneMinX, push.sceneMinY, push.sceneMinZ, 0.0f);
+                VectorSingle invExtent = VectorSingle(push.invExtentX, push.invExtentY, push.invExtentZ, 0.0f);
+                if(push.useGpuBounds != 0u){
                     const VectorSingle bMin = VectorSingle(
                         NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][0u]),
                         NwbPhysicsOrderedUintToFloat(g_NwbPhysicsUintBuffers[lbvhMetaSlot][1u]),
@@ -161,10 +153,10 @@ class LbvhBroadphasePipeline{
             const u32 blockBase = groupID.x * s_GpuLbvhRadixBlockSize;
             if(blockBase >= itemCount)
                 return;
-            const u32 numBlocks = itemOffset;
-            const u32 shift = push.flags;
-            const u32 srcMortonSlot = push.slots0.x;
-            const u32 radixHistSlot = push.slots0.z;
+            const u32 numBlocks = push.radixNumBlocks;
+            const u32 shift = push.radixShift;
+            const u32 srcMortonSlot = push.mortonSlot;
+            const u32 radixHistSlot = push.radixHistSlot;
             const u32 localN = Min(itemCount - blockBase, s_GpuLbvhRadixBlockSize);
 
             for(u32 d = localTid; d < 256u; d += s_GpuWorkgroupSize)
@@ -186,9 +178,9 @@ class LbvhBroadphasePipeline{
 
         if(mode == s_GpuLbvhModeRadixScan){
             const u32 localTid = groupThreadID.x;
-            const u32 numBlocks = itemOffset;
-            const u32 scanMode = push.flags;
-            const u32 radixHistSlot = push.slots0.z;
+            const u32 numBlocks = push.radixNumBlocks;
+            const u32 scanMode = push.radixScanMode;
+            const u32 radixHistSlot = push.radixHistSlot;
             RWStructuredBuffer<u32, Std430DataLayout> radixHistBuf = g_NwbPhysicsUintBuffers[radixHistSlot];
 
             if(scanMode == 1u){
@@ -287,11 +279,11 @@ class LbvhBroadphasePipeline{
             const u32 blockBase = groupID.x * s_GpuLbvhRadixBlockSize;
             if(blockBase >= itemCount)
                 return;
-            const u32 numBlocks = itemOffset;
-            const u32 shift = push.flags;
-            const u32 srcMortonSlot = push.slots0.x;
-            const u32 dstMortonSlot = push.slots0.y;
-            const u32 radixHistSlot = push.slots0.z;
+            const u32 numBlocks = push.radixNumBlocks;
+            const u32 shift = push.radixShift;
+            const u32 srcMortonSlot = push.mortonSlot;
+            const u32 dstMortonSlot = push.dstMortonSlot;
+            const u32 radixHistSlot = push.radixHistSlot;
             const u32 localN = Min(itemCount - blockBase, s_GpuLbvhRadixBlockSize);
 
             for(u32 i = localTid; i < localN; i += s_GpuWorkgroupSize){
@@ -386,11 +378,12 @@ class LbvhBroadphasePipeline{
             const u32 shapeIdx = g_NwbPhysicsUintBuffers[mortonSlot][tid * 2u + 1u];
             const u32 leafIdx = (itemCount - 1u) + tid;
             if(shapeIdx != s_NullIndex){
-                const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdx * 2u + 0u];
-                const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][shapeIdx * 2u + 1u];
+                const GpuPhysicsShapeAabb shapeAabb = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][shapeIdx];
                 GpuPhysicsLbvhNode leafNode;
-                leafNode.minLeft = VectorSingle(aMinRaw.xyz, AsFloat(shapeIdx));
-                leafNode.maxRight = VectorSingle(aMaxRaw.xyz, AsFloat(shapeIdx));
+                leafNode.minBounds = shapeAabb.minBounds;
+                leafNode.leftOrShapeIndex = shapeIdx;
+                leafNode.maxBounds = shapeAabb.maxBounds;
+                leafNode.rightOrShapeIndex = shapeIdx;
                 lbvhNodeReadBuf[leafIdx] = leafNode;
             }
 
@@ -440,8 +433,10 @@ class LbvhBroadphasePipeline{
                 rightChild = leafOffset + cast<u32>(gamma + 1);
 
             GpuPhysicsLbvhNode internalNode;
-            internalNode.minLeft = VectorSingle(0.0f, 0.0f, 0.0f, AsFloat(leftChild));
-            internalNode.maxRight = VectorSingle(0.0f, 0.0f, 0.0f, AsFloat(rightChild));
+            internalNode.minBounds = f32x3u(0.0f, 0.0f, 0.0f);
+            internalNode.leftOrShapeIndex = leftChild;
+            internalNode.maxBounds = f32x3u(0.0f, 0.0f, 0.0f);
+            internalNode.rightOrShapeIndex = rightChild;
             lbvhNodeReadBuf[tid] = internalNode;
             lbvhMetaBuf[tid * 2u + 1u] = 0u;
             lbvhMetaBuf[leftChild * 2u + 0u] = tid;
@@ -458,10 +453,8 @@ class LbvhBroadphasePipeline{
 
             u32 cur = (itemCount - 1u) + tid;
             const GpuPhysicsLbvhNode leafNode = lbvhNodeBuf[cur];
-            const VectorSingle leafMinRaw = leafNode.minLeft;
-            const VectorSingle leafMaxRaw = leafNode.maxRight;
-            VectorSingle curMin = VectorSingle(leafMinRaw.xyz, 0.0f);
-            VectorSingle curMax = VectorSingle(leafMaxRaw.xyz, 0.0f);
+            VectorSingle curMin = VectorSingle(leafNode.minBounds, 0.0f);
+            VectorSingle curMax = VectorSingle(leafNode.maxBounds, 0.0f);
             u32 parent = lbvhMetaBuf[cur * 2u + 0u];
             b8 firstLevel = true;
             while(parent != s_NullIndex){
@@ -475,20 +468,20 @@ class LbvhBroadphasePipeline{
                 DeviceMemoryBarrier();
 
                 const GpuPhysicsLbvhNode pNode = lbvhNodeBuf[parent];
-                const u32 leftChild = AsUInt(pNode.minLeft.w);
-                const u32 rightChild = AsUInt(pNode.maxRight.w);
+                const u32 leftChild = pNode.leftOrShapeIndex;
+                const u32 rightChild = pNode.rightOrShapeIndex;
                 u32 sibling = leftChild;
                 if(cur == leftChild)
                     sibling = rightChild;
                 const GpuPhysicsLbvhNode sibNode = lbvhNodeBuf[sibling];
-                const VectorSingle sibMinRaw = sibNode.minLeft;
-                const VectorSingle sibMaxRaw = sibNode.maxRight;
 
-                curMin = Min(curMin, VectorSingle(sibMinRaw.xyz, 0.0f));
-                curMax = Max(curMax, VectorSingle(sibMaxRaw.xyz, 0.0f));
+                curMin = Min(curMin, VectorSingle(sibNode.minBounds, 0.0f));
+                curMax = Max(curMax, VectorSingle(sibNode.maxBounds, 0.0f));
                 GpuPhysicsLbvhNode updatedNode;
-                updatedNode.minLeft = VectorSingle(curMin.xyz, AsFloat(leftChild));
-                updatedNode.maxRight = VectorSingle(curMax.xyz, AsFloat(rightChild));
+                updatedNode.minBounds = curMin.xyz;
+                updatedNode.leftOrShapeIndex = leftChild;
+                updatedNode.maxBounds = curMax.xyz;
+                updatedNode.rightOrShapeIndex = rightChild;
                 lbvhNodeBuf[parent] = updatedNode;
 
                 cur = parent;
@@ -498,9 +491,9 @@ class LbvhBroadphasePipeline{
         }
 
         if(mode == s_GpuLbvhModeQueryPairs){
-            const u32 totalShapes = AsUInt(push.gravitySpeculative.x);
-            const u32 surfacePairSlot = AsUInt(push.gravitySpeculative.y);
-            const u32 maxPairs = push.flags;
+            const u32 totalShapes = push.totalShapeCount;
+            const u32 surfacePairSlot = push.surfacePairSlot;
+            const u32 maxPairs = push.maxPairs;
             const b8 active = (tid < itemCount) && (totalShapes >= 2u);
 
             u32 idxA = 0u;
@@ -514,17 +507,16 @@ class LbvhBroadphasePipeline{
             u32 sp = 0u;
             if(active){
                 idxA = itemOffset + tid;
-                const VectorSingle aMinRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxA * 2u + 0u];
-                const VectorSingle aMaxRaw = g_NwbPhysicsFloat4Buffers[shapeAabbSlot][idxA * 2u + 1u];
-                minA = VectorSingle(aMinRaw.xyz, 0.0f);
-                maxA = VectorSingle(aMaxRaw.xyz, 0.0f);
+                const GpuPhysicsShapeAabb shapeAabb = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][idxA];
+                minA = VectorSingle(shapeAabb.minBounds, 0.0f);
+                maxA = VectorSingle(shapeAabb.maxBounds, 0.0f);
                 const u32x4 metaARaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxA].bodyIndexTypeShape;
                 const u32x4 filterARaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxA].filterData;
                 metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
                 filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
 
                 const GpuPhysicsLbvhNode root = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][0u];
-                if(NwbPhysicsAabbOverlaps(minA, maxA, root.minLeft, root.maxRight)){
+                if(NwbPhysicsAabbOverlaps(minA, maxA, VectorSingle(root.minBounds, 0.0f), VectorSingle(root.maxBounds, 0.0f))){
                     stack[sp] = 0u;
                     sp = sp + 1u;
                 }
@@ -536,14 +528,14 @@ class LbvhBroadphasePipeline{
                 sp = sp - 1u;
                 const u32 nodeIdx = stack[sp];
                 const GpuPhysicsLbvhNode node = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][nodeIdx];
-                const Array<u32, 2u> childIndices(AsUInt(node.minLeft.w), AsUInt(node.maxRight.w));
+                const Array<u32, 2u> childIndices(node.leftOrShapeIndex, node.rightOrShapeIndex);
                 [unroll] for(u32 ci = 0u; ci < 2u; ++ci){
                     const u32 childIdx = childIndices[ci];
                     const GpuPhysicsLbvhNode cNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][childIdx];
-                    if(!NwbPhysicsAabbOverlaps(minA, maxA, cNode.minLeft, cNode.maxRight))
+                    if(!NwbPhysicsAabbOverlaps(minA, maxA, VectorSingle(cNode.minBounds, 0.0f), VectorSingle(cNode.maxBounds, 0.0f)))
                         continue;
                     if(childIdx >= leafStart){
-                        NwbPhysicsLbvhTestLeaf(idxA, AsUInt(cNode.minLeft.w), itemOffset, metaA, filterA, shapeSlot, pairSlot, surfacePairSlot, counterSlot, maxPairs, nonCollideSlot, nonCollideMask);
+                        NwbPhysicsLbvhTestLeaf(idxA, cNode.leftOrShapeIndex, itemOffset, metaA, filterA, shapeSlot, pairSlot, surfacePairSlot, counterSlot, maxPairs, nonCollideSlot, nonCollideMask);
                     }
                     else if(sp < 64u){
                         stack[sp] = childIdx;
@@ -557,8 +549,8 @@ class LbvhBroadphasePipeline{
                     break;
             }
             if(stackOverflow){
-                RWStructuredBuffer<u32, Std430DataLayout> counterBuf = g_NwbPhysicsUintBuffers[counterSlot];
-                InterlockedOr(counterBuf[4u], 1u);
+                RWStructuredBuffer<GpuPhysicsBroadphaseCounters, Std430DataLayout> counterBuf = g_NwbPhysicsBroadphaseCountersBuffers[counterSlot];
+                InterlockedOr(counterBuf[0u].lbvhStackOverflow, 1u);
             }
             return;
         }

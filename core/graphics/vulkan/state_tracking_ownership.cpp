@@ -126,10 +126,6 @@ VkBufferMemoryBarrier2 BuildBufferOwnershipAcquireBarrier(const VkBuffer buffer,
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CommandList::releaseTextureOwnership(Texture* textureResource, TextureSubresourceSet subresources, const CommandQueue::Enum destinationQueue){
-    releaseTextureOwnership(textureResource, subresources, m_device.getPrimaryPhysicalQueue(destinationQueue));
-}
-
 void CommandList::releaseTextureOwnership(Texture* textureResource, TextureSubresourceSet subresources, const GpuPhysicalQueueId destinationQueue){
     if(!textureResource)
         return;

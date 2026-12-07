@@ -1,0 +1,34 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+#include "runtime_constants.adhd"
+#include "pixel_input.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuBuffer<u32> NwbHeapMeshMaterialTypedWords(in u32 slot){
+    return GpuBuffer<u32>(slot);
+}
+
+GpuBuffer<NwbMeshInstanceData> NwbHeapMeshInstances(in u32 slot){
+    if(s_ShaderMeshInstanceGeometrySlotCount == 0u)
+        return GpuBuffer<NwbMeshInstanceData>(0u);
+    return GpuBuffer<NwbMeshInstanceData>(slot);
+}
+
+GpuBuffer<u32> NwbMeshMaterialTypedWords(in NwbMeshMaterialContext material){
+    return NwbHeapMeshMaterialTypedWords(material.materialTypedHeapSlot);
+}
+
+[material_loader]
+NwbMeshInstanceData NwbMeshLoadInstance(in NwbMeshMaterialContext material){
+    return NwbHeapMeshInstances(material.instanceHeapSlot)[material.meshInstanceIndex];
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -6,6 +6,7 @@ nwb_target_adhd_sources(nwb_ui
         "${CMAKE_CURRENT_LIST_DIR}/global.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/id.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/paint.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/paint_effect_records.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/paint_effects.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/paint_image_bindings.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/paint_path.adhd"

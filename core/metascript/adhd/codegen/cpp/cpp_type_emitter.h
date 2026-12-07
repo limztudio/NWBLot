@@ -42,7 +42,8 @@ public:
         return declNamespace;
     }
     void appendQualifiedName(MString& out, MStringView declNamespace, MStringView symbolName)const;
-    void emitConstantTextCpp(MString& out, MStringView text)const;
+    void emitConstantTokenCpp(MString& out, MStringView token)const;
+    void emitConstantExprCpp(MString& out, const Expr& expr, u8 parentPrecedence = 0u, b8 isRightChild = false)const;
     void emitTypeArgCpp(MString& out, const TypeArg& arg)const;
     void emitTypeCpp(MString& out, const TypeRef& type, b8 ignoreRefMode = false)const;
     void emitReturnTypeCpp(MString& out, const TypeRef& type)const;

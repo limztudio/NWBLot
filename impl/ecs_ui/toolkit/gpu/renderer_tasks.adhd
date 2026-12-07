@@ -11,6 +11,50 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class GpuUiEffectGraphResources{
+    public GpuGraphResourceId gradients;
+    public GpuGraphResourceId dropShadows;
+    public GpuGraphResourceId analyticClips;
+    public GpuGraphResourceId blurs;
+}
+
+enum<u8> UiRasterTargetKind{
+    MainTarget = 0u,
+    ScratchA = 1u,
+    ScratchB = 2u,
+}
+
+enum<u8> UiRasterPassMode{
+    MainCommands = 0u,
+    EffectCommands = 1u,
+    SyntheticCommand = 2u,
+}
+
+usize CountExtraUiRasterPasses(in DrawSnapshot snapshot){
+    in Vector<PaintEffectLayer> effectLayers = snapshot.effectLayers();
+    if(effectLayers.empty())
+        return 0u;
+    in Vector<DrawCommand> mainCmds = snapshot.commands();
+    usize mainCursor = 0u;
+    usize extraCount = 0u;
+    for(usize cmdIdx = 0u; cmdIdx <= mainCmds.size(); ++cmdIdx){
+        const b8 isEnd = cmdIdx == mainCmds.size();
+        const b8 isLayerComposite = !isEnd && mainCmds[cmdIdx].material == PaintMaterial::EffectLayerComposite;
+        if(!isEnd && !isLayerComposite)
+            continue;
+        if(!isEnd && cmdIdx > mainCursor)
+            ++extraCount;
+        if(isLayerComposite){
+            ++extraCount;
+            const usize layerIdx = cast<usize>(mainCmds[cmdIdx].effectIndex);
+            if(layerIdx < effectLayers.size() && effectLayers[layerIdx].blurRadius > 0.0f)
+                extraCount += 2u;
+            mainCursor = cmdIdx;
+        }
+    }
+    return extraCount;
+}
+
 class GpuRasterTask{
     public GpuFrame frame;
     public GpuGraphResourceId color;
@@ -18,7 +62,7 @@ class GpuRasterTask{
     public Array<GpuGraphPipelineId, s_PaintBlendModeCount> pipelines;
     public GpuGraphResourceId vertices;
     public GpuGraphResourceId indices;
-    public GpuGraphResourceId effectBuffer;
+    public GpuUiEffectGraphResources effectBuffers;
     public GpuGraphResourceId sampledScratch;
     public GpuSampledGraphResources glyphPages;
     public GpuSampledGraphResources sdfPages;
@@ -28,9 +72,9 @@ class GpuRasterTask{
     public usize commandEnd = 0u;
     public usize captureIndex = usize.max;
     public usize tokenSlotIndex = usize.max;
-    public u32 sampledScratchSlot = 0xffffffffu;
-    public u8 targetKind = 0u;
-    public u8 passMode = 0u;
+    public GpuTexture2D<f32x4> sampledScratchHandle;
+    public UiRasterTargetKind targetKind = UiRasterTargetKind::MainTarget;
+    public UiRasterPassMode passMode = UiRasterPassMode::MainCommands;
 
     public GpuTaskCommandRequirements commandRequirements()const{
         GpuTaskCommandRequirements requirements;
@@ -44,8 +88,10 @@ class GpuRasterTask{
     public void accepted(in QueueSubmissionToken token){
         if(this.tokenSlotIndex == usize.max)
             this.frame.deref().m_raster = token;
-        else if(this.tokenSlotIndex < this.frame.deref().m_extraTokens.size())
+        else{
+            [essential] assert(this.tokenSlotIndex < this.frame.deref().m_extraTokens.size());
             this.frame.deref().m_extraTokens[this.tokenSlotIndex] = token;
+        }
         if(
             (this.tokenSlotIndex == usize.max || this.tokenSlotIndex == 0u)
             && this.frame.deref().m_recordingMode == GpuCommandRecordingMode::CommandIrReplay
@@ -137,9 +183,9 @@ b8 AllGpuRasterPipelinesMatch(
 }
 
 usize ResolveGpuPassDrawCommandCount(in GpuRasterTask payload, in DrawSnapshot snapshot){
-    if(payload.passMode == 2u)
+    if(payload.passMode == UiRasterPassMode::SyntheticCommand)
         return 1u;
-    if(payload.passMode == 1u){
+    if(payload.passMode == UiRasterPassMode::EffectCommands){
         if(payload.commandBegin <= payload.commandEnd && payload.commandEnd <= snapshot.effectCommands().size())
             return payload.commandEnd - payload.commandBegin;
         return 0u;
@@ -150,9 +196,9 @@ usize ResolveGpuPassDrawCommandCount(in GpuRasterTask payload, in DrawSnapshot s
 }
 
 in DrawCommand BorrowGpuPassDrawCommand(in GpuRasterTask payload, in DrawSnapshot snapshot, in usize offset){
-    if(payload.passMode == 2u)
+    if(payload.passMode == UiRasterPassMode::SyntheticCommand)
         return payload.syntheticCommand;
-    if(payload.passMode == 1u)
+    if(payload.passMode == UiRasterPassMode::EffectCommands)
         return snapshot.effectCommands()[payload.commandBegin + offset];
     return snapshot.commands()[payload.commandBegin + offset];
 }
@@ -183,12 +229,25 @@ b8 CaptureOutputState(
     return capture.captureBindGraphicsHeap(heap, context.task, context.packet, context.queue, payload.graphPipeline, payload.pipeline, descriptorOwner);
 }
 
+b8 ValidateGpuRasterGeometryBuffers(
+    in GpuTaskGraphDeclarationReadView declarations,
+    in GpuRasterTask payload,
+    in GpuFrameData frame
+){
+    return frame.m_vertices.valid()
+        && frame.m_indices.valid()
+        && payload.vertices.valid()
+        && payload.indices.valid()
+        && GpuBufferMatches(declarations, payload.vertices, frame.m_vertices)
+        && GpuBufferMatches(declarations, payload.indices, frame.m_indices);
+}
+
 b8 RecordRasterCommandIr(
     in GpuRasterTask payload,
     in GpuTaskRecordContext context,
     in TextureHandle targetColor,
     in FramebufferHandle targetFramebuffer,
-    in u32 effectBufferSlot,
+    in UiEffectBuffers effects,
     mut CommandList commands
 ){
     if(context.hasCommandIrCapture())
@@ -198,11 +257,7 @@ b8 RecordRasterCommandIr(
         return false;
     if(frame.deref().m_snapshot.vertices().empty())
         return frame.deref().m_snapshot.commands().empty() && !commands.commandRecordingFailed();
-    if(
-        !frame.deref().m_vertices.valid() || !frame.deref().m_indices.valid() || !payload.vertices.valid() || !payload.indices.valid()
-        || !GpuBufferMatches(context.declarations, payload.vertices, frame.deref().m_vertices)
-        || !GpuBufferMatches(context.declarations, payload.indices, frame.deref().m_indices)
-    )
+    if(!ValidateGpuRasterGeometryBuffers(context.declarations, payload, frame.deref()))
         return false;
 
     GpuVersion<GpuCommandIrCapture> captureVersion;
@@ -224,7 +279,7 @@ b8 RecordRasterCommandIr(
         return false;
     in TextureDesc target = targetColor.deref().getDescription();
     const GpuRasterGeometry geometry(frame.deref().m_snapshot.displayMetrics(), target.width, target.height);
-    const auto initialPush = TryInitializeGpuPaintParams(geometry, frame.deref().m_resources.deref().m_sampler.slot());
+    const auto initialPush = TryInitializeGpuPaintParams(geometry, frame.deref().m_resources.deref().m_sampler.handle());
     if(!initialPush.has_value())
         return false;
     GpuPaintParams push = initialPush.value();
@@ -253,7 +308,7 @@ b8 RecordRasterCommandIr(
         in DrawCommand draw = BorrowGpuPassDrawCommand(payload, frame.deref().m_snapshot, cmdIdx);
         if(draw.blendMode > PaintBlendMode::Replace)
             return false;
-        const auto resolvedScissor = ResolveGpuScissorRect(geometry, draw);
+        const auto resolvedScissor = TryComputeGpuScissorBounds(geometry, draw);
         if(!resolvedScissor.has_value() || draw.indexCount == 0u)
             continue;
         in GpuScissorRect scissor = resolvedScissor.value();
@@ -275,21 +330,21 @@ b8 RecordRasterCommandIr(
             hasRasterState = true;
             hasPush = false;
         }
-        if(!ResolvePaintParams(frame.deref(), draw, effectBufferSlot, payload.sampledScratchSlot, push))
+        if(!ResolvePaintParams(frame.deref(), draw, effects, payload.sampledScratchHandle, push))
             return false;
         if(!hasPush || !SameGpuPaintParams(push, boundPush)){
             const auto packed = GpuPackParams(
                 UiPaintPipeline,
                 push.scale,
                 push.translate,
-                GpuTexture2D<f32x4>(push.textureSlot),
-                GpuSampler(push.samplerSlot),
+                push.texture,
+                push.sampler,
                 push.material,
                 push.sdfChannel,
                 push.sdfSpreadPixels,
-                GpuRawBuffer(push.effectBufferSlot),
-                push.effectOffset,
-                push.clipMaskOffset
+                push.effects,
+                push.effectIndex,
+                push.clipMaskIndex
             );
             if(!capture.capturePushValue(context.task, context.packet, context.queue, packed))
                 return false;
@@ -340,61 +395,61 @@ b8 RecordOutputCommandIr(in GpuOutputTask payload, in GpuTaskRecordContext conte
     return ReplayCaptured(context, capture, commands);
 }
 
-Optional<GpuScissorRect> ResolveGpuScissorRect(in GpuRasterGeometry geometry, in DrawCommand draw){
-    const auto bounds = TryComputeGpuScissorBounds(geometry, draw);
-    if(!bounds.has_value())
-        return Optional<GpuScissorRect>();
-    return Optional<GpuScissorRect>(bounds.value());
-}
-
 b8 ResolvePaintParams(
     in GpuFrameData frame,
     in DrawCommand draw,
-    in u32 effectBufferSlot,
-    in u32 sampledScratchSlot,
+    in UiEffectBuffers effects,
+    in GpuTexture2D<f32x4> sampledScratch,
     mut GpuPaintParams push
 ){
-    u32 textureSlot = s_ShaderUiInvalidHeapSlot;
+    GpuTexture2D<f32x4> texture;
     u32 sdfSpreadPixels = 0u;
     if(draw.material == PaintMaterial::Skin)
-        textureSlot = frame.m_skin.deref().m_texture.sampledImageHeapHandle.slot();
+        texture = GpuTexture2D<f32x4>(frame.m_skin.deref().m_texture.sampledImageHeapHandle.slot());
     else if(draw.material == PaintMaterial::Glyph || draw.material == PaintMaterial::ColorGlyph){
         if(draw.glyphPageIndex >= frame.m_glyphPages.size())
             return false;
-        textureSlot = frame.m_glyphPages[draw.glyphPageIndex].deref().m_texture.slot();
+        texture = frame.m_glyphPages[draw.glyphPageIndex].deref().m_texture.handle();
     }
     else if(draw.material == PaintMaterial::SdfGlyph){
         if(draw.sdfPageIndex >= frame.m_sdfPages.size())
             return false;
         in auto page = frame.m_sdfPages[draw.sdfPageIndex];
-        textureSlot = page.deref().m_texture.slot();
+        texture = page.deref().m_texture.handle();
         sdfSpreadPixels = page.deref().m_page.deref().binding().spreadPixels;
     }
     else if(draw.material == PaintMaterial::Image){
         if(draw.textureImageIndex >= frame.m_textureImages.size())
             return false;
-        textureSlot = frame.m_textureImages[draw.textureImageIndex].deref().m_texture.sampledImageHeapHandle.slot();
+        texture = GpuTexture2D<f32x4>(frame.m_textureImages[draw.textureImageIndex].deref().m_texture.sampledImageHeapHandle.slot());
     }
     else if(draw.material == PaintMaterial::Blur || draw.material == PaintMaterial::EffectLayerComposite){
-        if(sampledScratchSlot == s_ShaderUiInvalidHeapSlot)
+        if(sampledScratch.slot == s_ShaderUiInvalidHeapSlot)
             return false;
-        textureSlot = sampledScratchSlot;
+        texture = sampledScratch;
     }
     if(
-        (
-            draw.clipMaskOffset != u32.max
-            || draw.material == PaintMaterial::Gradient
-            || draw.material == PaintMaterial::DropShadow
-            || draw.material == PaintMaterial::Blur
-        )
-        && effectBufferSlot == s_ShaderUiInvalidHeapSlot
+        (draw.clipMaskIndex != s_ShaderUiInvalidEffectIndex && effects.analyticClips.slot == s_ShaderUiInvalidHeapSlot)
+        || (draw.material == PaintMaterial::Gradient && effects.gradients.slot == s_ShaderUiInvalidHeapSlot)
+        || (draw.material == PaintMaterial::DropShadow && effects.dropShadows.slot == s_ShaderUiInvalidHeapSlot)
+        || (draw.material == PaintMaterial::Blur && effects.blurs.slot == s_ShaderUiInvalidHeapSlot)
     )
         return false;
     AssignGpuPaintMaterialParams(
-        draw.material, textureSlot, draw.sdfChannel, sdfSpreadPixels,
-        effectBufferSlot, draw.effectOffset, draw.clipMaskOffset, push
+        draw.material, texture, draw.sdfChannel, sdfSpreadPixels,
+        effects, draw.effectIndex, draw.clipMaskIndex, push
     );
     return true;
+}
+
+b8 UiEffectBufferMatches<T>(
+    in GpuTaskGraphDeclarationReadView declarations,
+    in GpuGraphResourceId id,
+    in GpuVersion<GpuTypedBufferVersion<T>> version
+){
+    if(!id.valid())
+        return true;
+    return version.valid() && GpuBufferMatches(declarations, id, version.deref().m_buffer.buffer);
 }
 
 b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTaskRecordContext context){
@@ -404,13 +459,13 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
 
     TextureHandle targetColor;
     FramebufferHandle targetFramebuffer;
-    if(payload.targetKind == 1u){
+    if(payload.targetKind == UiRasterTargetKind::ScratchA){
         if(!frame.deref().m_scratchA.valid())
             return false;
         targetColor = frame.deref().m_scratchA.deref().m_color.texture;
         targetFramebuffer = frame.deref().m_scratchA.deref().m_framebuffer;
     }
-    else if(payload.targetKind == 2u){
+    else if(payload.targetKind == UiRasterTargetKind::ScratchB){
         if(!frame.deref().m_scratchB.valid())
             return false;
         targetColor = frame.deref().m_scratchB.deref().m_color.texture;
@@ -426,15 +481,18 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
         || !GpuTextureMatches(context.declarations, payload.skin, frame.deref().m_skin.deref().m_texture.texture)
     )
         return false;
-    if(payload.effectBuffer.valid()){
-        if(!frame.deref().m_effectBuffer.valid() || !GpuBufferMatches(context.declarations, payload.effectBuffer, frame.deref().m_effectBuffer.deref().m_buffer.buffer))
-            return false;
-    }
+    if(
+        !UiEffectBufferMatches<UiGradientRecord>(context.declarations, payload.effectBuffers.gradients, frame.deref().m_effectBuffers.gradients)
+        || !UiEffectBufferMatches<UiDropShadowRecord>(context.declarations, payload.effectBuffers.dropShadows, frame.deref().m_effectBuffers.dropShadows)
+        || !UiEffectBufferMatches<UiAnalyticClipRecord>(context.declarations, payload.effectBuffers.analyticClips, frame.deref().m_effectBuffers.analyticClips)
+        || !UiEffectBufferMatches<UiBlurRecord>(context.declarations, payload.effectBuffers.blurs, frame.deref().m_effectBuffers.blurs)
+    )
+        return false;
     if(payload.sampledScratch.valid()){
         TextureHandle scratchTex;
-        if(frame.deref().m_scratchA.valid() && frame.deref().m_scratchA.deref().m_color.slot() == payload.sampledScratchSlot)
+        if(frame.deref().m_scratchA.valid() && frame.deref().m_scratchA.deref().m_color.slot() == payload.sampledScratchHandle.slot)
             scratchTex = frame.deref().m_scratchA.deref().m_color.texture;
-        else if(frame.deref().m_scratchB.valid() && frame.deref().m_scratchB.deref().m_color.slot() == payload.sampledScratchSlot)
+        else if(frame.deref().m_scratchB.valid() && frame.deref().m_scratchB.deref().m_color.slot() == payload.sampledScratchHandle.slot)
             scratchTex = frame.deref().m_scratchB.deref().m_color.texture;
         if(!scratchTex.valid() || !GpuTextureMatches(context.declarations, payload.sampledScratch, scratchTex))
             return false;
@@ -461,24 +519,18 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
             return false;
     }
 
-    u32 effectBufferSlot = s_ShaderUiInvalidHeapSlot;
-    if(frame.deref().m_effectBuffer.valid())
-        effectBufferSlot = frame.deref().m_effectBuffer.deref().m_buffer.slot();
+    const UiEffectBuffers effects = frame.deref().m_effectBuffers.handles();
 
     if(frame.deref().m_recordingMode == GpuCommandRecordingMode::CommandIrReplay)
-        return RecordRasterCommandIr(payload, context, targetColor, targetFramebuffer, effectBufferSlot, commands);
+        return RecordRasterCommandIr(payload, context, targetColor, targetFramebuffer, effects, commands);
     if(frame.deref().m_snapshot.vertices().empty())
         return frame.deref().m_snapshot.commands().empty() && !commands.commandRecordingFailed();
-    if(
-        !frame.deref().m_vertices.valid() || !frame.deref().m_indices.valid() || !payload.vertices.valid() || !payload.indices.valid()
-        || !GpuBufferMatches(context.declarations, payload.vertices, frame.deref().m_vertices)
-        || !GpuBufferMatches(context.declarations, payload.indices, frame.deref().m_indices)
-    )
+    if(!ValidateGpuRasterGeometryBuffers(context.declarations, payload, frame.deref()))
         return false;
     mut GpuSharedResources resources = frame.deref().m_resources.deref();
     in TextureDesc target = targetColor.deref().getDescription();
     const GpuRasterGeometry geometry(frame.deref().m_snapshot.displayMetrics(), target.width, target.height);
-    const auto initialPush = TryInitializeGpuPaintParams(geometry, resources.m_sampler.slot());
+    const auto initialPush = TryInitializeGpuPaintParams(geometry, resources.m_sampler.handle());
     if(!initialPush.has_value())
         return false;
     GpuPaintParams push = initialPush.value();
@@ -501,7 +553,7 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
         in DrawCommand draw = BorrowGpuPassDrawCommand(payload, frame.deref().m_snapshot, cmdIdx);
         if(draw.blendMode > PaintBlendMode::Replace)
             return false;
-        const auto resolvedScissor = ResolveGpuScissorRect(geometry, draw);
+        const auto resolvedScissor = TryComputeGpuScissorBounds(geometry, draw);
         if(!resolvedScissor.has_value() || draw.indexCount == 0u)
             continue;
         in GpuScissorRect scissor = resolvedScissor.value();
@@ -510,7 +562,7 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
             ctx.setScissorRect(scissor);
             boundScissor = scissor;
         }
-        if(!ResolvePaintParams(frame.deref(), draw, effectBufferSlot, payload.sampledScratchSlot, push))
+        if(!ResolvePaintParams(frame.deref(), draw, effects, payload.sampledScratchHandle, push))
             return false;
         GpuDrawIndexed(
             ctx,
@@ -521,14 +573,14 @@ b8 RecordGpuRaster(in GpuRasterTask payload, mut CommandList commands, in GpuTas
             0,
             push.scale,
             push.translate,
-            GpuTexture2D<f32x4>(push.textureSlot),
-            GpuSampler(push.samplerSlot),
+            push.texture,
+            push.sampler,
             push.material,
             push.sdfChannel,
             push.sdfSpreadPixels,
-            GpuRawBuffer(push.effectBufferSlot),
-            push.effectOffset,
-            push.clipMaskOffset
+            push.effects,
+            push.effectIndex,
+            push.clipMaskIndex
         );
         if(!ctx.lastBindSucceeded())
             return false;

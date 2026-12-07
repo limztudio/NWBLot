@@ -12,9 +12,7 @@ const u32 s_SkinInfluenceJointCount = 4u;
 const u32 s_SkinBinaryMagic = 0x534B4E31u;
 const f32 s_SkinValidationEpsilon = 0.000001f;
 const f32 s_SkinWeightSumEpsilon = 0.001f;
-const usize s_SkinHeaderBinaryBytes = 152u;
-const usize s_SkinInfluence4BinaryBytes = 24u;
-const usize s_SkeletonJointMatrixBinaryBytes = 48u;
+const usize s_SkeletonJointMatrixBinaryBytes = size_of<SkeletonJointMatrix>();
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -35,6 +33,9 @@ class SkinHeaderBinary{
     public u64 influenceCount = 0u;
     public u64 inverseBindMatrixCount = 0u;
 }
+static_assert(size_of<SkinHeaderBinary>() == 152u);
+static_assert(size_of<SkinInfluence4>() == 24u);
+static_assert(size_of<SkeletonJointMatrix>() == 48u);
 
 [subsystem("skinning_subsystem")]
 class SkinningSubsystem{

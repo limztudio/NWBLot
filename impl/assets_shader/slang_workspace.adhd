@@ -21,51 +21,9 @@ class ShaderCompilerRequest{
     public Path outputPath;
     public Vector<Path> includeDirectories;
     public ShaderOptimizationLevel optimizationLevel = ShaderOptimizationLevel::Default;
+    public u64 compilerFingerprint = 0u;
     public b8 emitDebugInfo = false;
-}
-
-class SlangWorkspaceCleanup{
-    private Path m_path;
-
-    public SlangWorkspaceCleanup(in Path path){ this.m_path = path; }
-    public ~SlangWorkspaceCleanup(){
-        const Expected<void, ErrorCode> removed = RemoveAllForCleanup(this.m_path);
-        if(!removed.has_value()){
-            const DiagnosticEventText text = FormatPathErrorDiagnostic("ShaderCook: failed to remove temporary compiler directory '{}', error {}", PathToString(this.m_path), removed.error().value());
-            DiagnosticEventRecord record;
-            record.event = s_SlangWorkspaceDiagnosticWarningEventName;
-            record.category = s_SlangWorkspaceCleanupDiagnosticCategory;
-            record.message = text.view();
-            CaptureDiagnosticEventAtCallSite(record);
-        }
-    }
-}
-
-Expected<Path> CreateSlangWorkDirectory(in Path parent){
-    const Expected<void, ErrorCode> ensured = EnsureDirectories(parent);
-    if(!ensured.has_value()){
-        error("ShaderCook: failed to create compiler temporary parent '{}' : {}", parent, ErrorCodeMessage(ensured.error()));
-        return MakeUnexpected(Failure());
-    }
-    while(true){
-        const u64 sequence = NextProcessSequence();
-        if(!ValidateTemporarySequenceNotOverflowed(sequence))
-            return MakeUnexpected(Failure());
-        String name(s_ShaderWorkspacePrefix);
-        name.reserve(name.size() + s_ShaderWorkspaceHexPidAndSeqReserveBytes);
-        AppendHexU64(cast<u64>(CurrentProcessId()), name);
-        name.push_back('_');
-        AppendHexU64(sequence, name);
-        const Path directory = parent / StringView(name);
-        const Expected<b8, ErrorCode> created = CreateDirectories(directory);
-        if(!created.has_value()){
-            error("ShaderCook: failed to create isolated compiler directory '{}' : {}", directory, ErrorCodeMessage(created.error()));
-            return MakeUnexpected(Failure());
-        }
-        if(created.value())
-            return directory;
-    }
-    return MakeUnexpected(Failure());
+    public b8 useLoweredSlangCache = false;
 }
 
 Expected<String> BuildSlangPathText(in Path path){

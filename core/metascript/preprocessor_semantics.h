@@ -31,6 +31,7 @@ namespace PreprocessorDirectiveKind{
         Define,
         Undef,
         Include,
+        IncludeGenerated,
         Error,
     };
 };
@@ -52,17 +53,18 @@ private:
         b8 requiresShaderFragment = false;
     };
 
-    inline static constexpr Array<DirectiveEntry, 10> s_Directives = {{
-        { "if",      PreprocessorDirectiveKind::If },
-        { "ifdef",   PreprocessorDirectiveKind::Ifdef },
-        { "ifndef",  PreprocessorDirectiveKind::Ifndef },
-        { "elif",    PreprocessorDirectiveKind::Elif },
-        { "else",    PreprocessorDirectiveKind::Else },
-        { "endif",   PreprocessorDirectiveKind::Endif },
-        { "define",  PreprocessorDirectiveKind::Define },
-        { "undef",   PreprocessorDirectiveKind::Undef },
-        { "include", PreprocessorDirectiveKind::Include },
-        { "error",   PreprocessorDirectiveKind::Error },
+    inline static constexpr Array<DirectiveEntry, 11> s_Directives = {{
+        { "if",                PreprocessorDirectiveKind::If },
+        { "ifdef",             PreprocessorDirectiveKind::Ifdef },
+        { "ifndef",            PreprocessorDirectiveKind::Ifndef },
+        { "elif",              PreprocessorDirectiveKind::Elif },
+        { "else",              PreprocessorDirectiveKind::Else },
+        { "endif",             PreprocessorDirectiveKind::Endif },
+        { "define",            PreprocessorDirectiveKind::Define },
+        { "undef",             PreprocessorDirectiveKind::Undef },
+        { "include",           PreprocessorDirectiveKind::Include },
+        { "include_generated", PreprocessorDirectiveKind::IncludeGenerated },
+        { "error",             PreprocessorDirectiveKind::Error },
     }};
     inline static constexpr Array<BoolLiteralEntry, 2> s_BoolLiterals = {{
         { "true",  1 },
@@ -74,10 +76,9 @@ private:
         "U",
         "u8",
     }};
-    inline static constexpr Array<IncludeExtensionEntry, 5> s_IncludeExtensions = {{
+    inline static constexpr Array<IncludeExtensionEntry, 4> s_IncludeExtensions = {{
         { ".adhd",    false, false },
         { ".nwb",     true,  false },
-        { ".bind",    false, true },
         { ".surface", false, true },
         { ".bxdf",    false, true },
     }};

@@ -3,6 +3,7 @@ file(GLOB _nwb_ui_gpu_adhd_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false
 )
 nwb_declare_static_library(nwb_ui_gpu)
 nwb_target_adhd_sources(nwb_ui_gpu
+    SHADERS
     NAMESPACE "NWB::Impl::Ui"
     SOURCES
         ${_nwb_ui_gpu_adhd_sources}

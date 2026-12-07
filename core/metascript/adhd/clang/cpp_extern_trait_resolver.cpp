@@ -33,7 +33,7 @@ using namespace CppHeaderImportDetail;
 
 
 inline constexpr u32 s_ExternTraitCacheMagic = 0x4E574254u;
-inline constexpr u32 s_ExternTraitCacheVersion = 13u;
+inline constexpr u32 s_ExternTraitCacheVersion = 16u;
 inline constexpr usize s_MaxMemoryCacheEntries = 256u;
 
 inline constexpr MStringView s_TraitProbeNamespace = "__nwb_adhd_trait_probe";
@@ -76,7 +76,7 @@ struct CppParamInfo{
 };
 
 struct CppCallableCandidate{
-    CXCursor cursor = {};
+    CXCursor cursor = ::clang_getNullCursor();
     MStringView spelling;
     usize minArgs = 0u;
     usize maxArgs = 0u;
@@ -294,59 +294,91 @@ struct TraitResolutionMemoryCache{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 ContainsTemplateArgToken(const MStringView text, const MStringView token)noexcept{
-    if(token.empty() || text.size() < token.size() + 2u)
+[[nodiscard]] b8 IsClangGlobalConceptRef(MetaArena& arena, const CXCursor templateRefCursor, const MStringView expectedConceptName){
+    const CXCursor ref = ::clang_getCursorReferenced(templateRefCursor);
+    const CXCursor target = (!::clang_Cursor_isNull(ref) && ::clang_getCursorKind(ref) != CXCursor_NoDeclFound) ? ref : templateRefCursor;
+    const MString nameStr = ConsumeClangString(arena, ::clang_getCursorSpelling(target));
+    if(MStringView(nameStr.data(), nameStr.size()) != expectedConceptName)
         return false;
-    usize angleDepth = 0u;
-    for(usize i = 0u; i < text.size(); ++i){
-        const MChar ch = text[i];
-        if(ch == '<'){
-            ++angleDepth;
-            continue;
-        }
-        if(ch == '>'){
-            if(angleDepth > 0u)
-                --angleDepth;
-            continue;
-        }
-        if(angleDepth > 0u && i + token.size() <= text.size() && text.substr(i, token.size()) == token){
-            const b8 leftOk = (i == 0u) || !IsAsciiIdentifierChar(text[i - 1u]);
-            const usize endPos = i + token.size();
-            const b8 rightOk = (endPos >= text.size()) || !IsAsciiIdentifierChar(text[endPos]);
-            if(leftOk && rightOk)
+    if(::clang_Cursor_isNull(ref) || ::clang_getCursorKind(ref) == CXCursor_NoDeclFound)
+        return false;
+    const CXCursor parent = ::clang_getCursorSemanticParent(ref);
+    const CXCursorKind pk = ::clang_getCursorKind(parent);
+    return pk == CXCursor_TranslationUnit || pk == CXCursor_LinkageSpec;
+}
+
+[[nodiscard]] b8 TypeHasTemplateArgNamed(MetaArena& arena, CXType type, const MStringView paramName, const b8 insideTemplateArg = false, const u32 depth = 0u){
+    if(type.kind == CXType_Invalid || depth > 12u || paramName.empty())
+        return false;
+
+    if(type.kind == CXType_LValueReference || type.kind == CXType_RValueReference)
+        type = ::clang_getNonReferenceType(type);
+    else if(type.kind == CXType_Pointer)
+        type = ::clang_getPointeeType(type);
+    else if(type.kind == CXType_ConstantArray || type.kind == CXType_IncompleteArray || type.kind == CXType_VariableArray || type.kind == CXType_DependentSizedArray)
+        type = ::clang_getArrayElementType(type);
+
+    type = ::clang_getUnqualifiedType(type);
+
+    if(insideTemplateArg && type.kind == CXType_Unexposed){
+        const CXCursor decl = ::clang_getTypeDeclaration(type);
+        if(::clang_Cursor_isNull(decl) || ::clang_getCursorKind(decl) == CXCursor_NoDeclFound){
+            const MString spell = ConsumeClangString(arena, ::clang_getTypeSpelling(type));
+            if(MStringView(spell.data(), spell.size()) == paramName)
                 return true;
         }
     }
-    return false;
-}
 
-[[nodiscard]] b8 ContainsAsciiCaseInsensitive(const MStringView text, const MStringView lowerNeedle)noexcept{
-    if(lowerNeedle.empty() || text.size() < lowerNeedle.size())
-        return false;
-    for(usize i = 0u; i + lowerNeedle.size() <= text.size(); ++i){
-        b8 matched = true;
-        for(usize j = 0u; j < lowerNeedle.size(); ++j){
-            if(ToAsciiLower(text[i + j]) != lowerNeedle[j]){
-                matched = false;
-                break;
+    int numArgs = ::clang_Type_getNumTemplateArguments(type);
+    CXType argSource = type;
+    if(numArgs <= 0 && type.kind == CXType_Elaborated){
+        const CXType named = ::clang_Type_getNamedType(type);
+        if(named.kind != CXType_Invalid && named.kind != type.kind){
+            argSource = named;
+            numArgs = ::clang_Type_getNumTemplateArguments(argSource);
+        }
+    }
+    if(numArgs <= 0){
+        const CXType canon = ::clang_getCanonicalType(type);
+        if(canon.kind != CXType_Invalid && ::clang_equalTypes(canon, type) == 0u){
+            const int canonNumArgs = ::clang_Type_getNumTemplateArguments(canon);
+            if(canonNumArgs > 0){
+                argSource = canon;
+                numArgs = canonNumArgs;
             }
         }
-        if(matched)
+    }
+    for(int i = 0; i < numArgs; ++i){
+        const CXType targ = ::clang_Type_getTemplateArgumentAsType(argSource, static_cast<unsigned>(i));
+        if(targ.kind != CXType_Invalid && TypeHasTemplateArgNamed(arena, targ, paramName, true, depth + 1u))
             return true;
     }
     return false;
 }
 
+[[nodiscard]] MString ResolveUnqualifiedTypeDeclName(MetaArena& arena, CXType rawType){
+    if(rawType.kind == CXType_LValueReference || rawType.kind == CXType_RValueReference)
+        rawType = ::clang_getNonReferenceType(rawType);
+    const CXType unqual = ::clang_getUnqualifiedType(rawType);
+    const CXCursor decl = ::clang_getTypeDeclaration(unqual);
+    if(!::clang_Cursor_isNull(decl) && ::clang_getCursorKind(decl) != CXCursor_NoDeclFound)
+        return ConsumeClangString(arena, ::clang_getCursorSpelling(decl));
+    if(unqual.kind == CXType_Unexposed)
+        return ConsumeClangString(arena, ::clang_getTypeSpelling(unqual));
+    return MString{arena};
+}
+
 [[nodiscard]] b8 UnqualifiedTypeSpellingEquals(MetaArena& arena, const CXType type, const MStringView targetName){
-    const MString spell = ConsumeClangString(arena, ::clang_getTypeSpelling(::clang_getUnqualifiedType(type)));
-    return MStringView(spell.data(), spell.size()) == targetName;
+    const MString name = ResolveUnqualifiedTypeDeclName(arena, type);
+    return MStringView(name.data(), name.size()) == targetName;
 }
 
 [[nodiscard]] CXCursor ResolveBaseSpecifierDecl(MetaArena& arena, CXCursor baseSpecCursor);
+[[nodiscard]] b8 IsSingleRequiredArenaClassTemplate(MetaArena& arena, CXCursor tplCursor);
 
 void VisitRecordChildrenOrTemplate(const CXCursor inspectCursor, MVector<CXCursor>& outChildren, CXCursor* const outSpecializedTpl = nullptr){
     if(outSpecializedTpl)
-        *outSpecializedTpl = CXCursor{};
+        *outSpecializedTpl = ::clang_getNullCursor();
     VisitDirectChildren(inspectCursor, outChildren);
     if(outChildren.empty()){
         const CXCursor specializedTpl = ::clang_getSpecializedCursorTemplate(inspectCursor);
@@ -400,21 +432,50 @@ void VisitRecordChildrenOrTemplate(const CXCursor inspectCursor, MVector<CXCurso
     return false;
 }
 
-void CollectEnclosingTemplateTypeParams(MetaArena& arena, CXCursor cursor, MVector<MString>& outNames){
-    outNames.clear();
+struct EnclosingTemplateTypeParam{
+    MString name;
+    b8 isArenaConceptConstrained = false;
+    b8 isOwnerArenaTemplateParam = false;
+
+    explicit EnclosingTemplateTypeParam(MetaArena& arena)noexcept
+        : name(arena)
+    {}
+};
+
+void CollectEnclosingTemplateTypeParams(MetaArena& arena, CXCursor cursor, MVector<EnclosingTemplateTypeParam>& outParams){
+    outParams.clear();
     for(u32 depth = 0u; depth < 8u && !::clang_Cursor_isNull(cursor); ++depth){
         const CXCursorKind ck = ::clang_getCursorKind(cursor);
         if(ck == CXCursor_TranslationUnit || ck == CXCursor_Namespace)
             break;
         if(ck == CXCursor_FunctionTemplate || ck == CXCursor_ClassTemplate){
+            const b8 isOwnerArenaClassTpl = (ck == CXCursor_ClassTemplate) && IsSingleRequiredArenaClassTemplate(arena, cursor);
+            b8 seenFirstTypeParam = false;
             MVector<CXCursor> children(arena);
             VisitDirectChildren(cursor, children);
             for(const CXCursor ch : children){
                 if(::clang_getCursorKind(ch) != CXCursor_TemplateTypeParameter)
                     continue;
                 MString nameStr = ConsumeClangString(arena, ::clang_getCursorSpelling(ch));
-                if(!nameStr.empty())
-                    outNames.push_back(Move(nameStr));
+                if(nameStr.empty()){
+                    seenFirstTypeParam = true;
+                    continue;
+                }
+                EnclosingTemplateTypeParam paramInfo(arena);
+                paramInfo.name = Move(nameStr);
+                if(isOwnerArenaClassTpl && !seenFirstTypeParam)
+                    paramInfo.isOwnerArenaTemplateParam = true;
+                seenFirstTypeParam = true;
+
+                MVector<CXCursor> tparamChildren(arena);
+                VisitDirectChildren(ch, tparamChildren);
+                for(const CXCursor tch : tparamChildren){
+                    if(::clang_getCursorKind(tch) == CXCursor_TemplateRef && IsClangGlobalConceptRef(arena, tch, "ArenaLike")){
+                        paramInfo.isArenaConceptConstrained = true;
+                        break;
+                    }
+                }
+                outParams.push_back(Move(paramInfo));
             }
         }
         cursor = ::clang_getCursorSemanticParent(cursor);
@@ -451,142 +512,98 @@ void CollectEnclosingTemplateTypeParams(MetaArena& arena, CXCursor cursor, MVect
     }
 }
 
-[[nodiscard]] MStringView ExtractUnqualifiedOuterIdentifier(MStringView text)noexcept{
-    while(!text.empty() && (text.front() == ' ' || text.front() == '\t'))
-        text.remove_prefix(1u);
-    while(!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '&' || text.back() == '*'))
-        text.remove_suffix(1u);
-    for(const MStringView prefix : { MStringView("const "), MStringView("class "), MStringView("struct "), MStringView("enum ") }){
-        if(text.starts_with(prefix)){
-            text.remove_prefix(prefix.size());
-            while(!text.empty() && text.front() == ' ')
-                text.remove_prefix(1u);
-        }
-    }
-    const usize anglePos = text.find('<');
-    if(anglePos != MStringView::npos)
-        text = text.substr(0u, anglePos);
-    const usize scopePos = text.rfind("::");
-    if(scopePos != MStringView::npos)
-        text = text.substr(scopePos + 2u);
-    while(!text.empty() && (text.back() == ' ' || text.back() == '\t'))
-        text.remove_suffix(1u);
-    return text;
-}
-
-[[nodiscard]] MStringView ExtractFirstTemplateArgument(MStringView text)noexcept{
-    const usize ltPos = text.find('<');
-    if(ltPos == MStringView::npos)
-        return {};
-    usize depth = 0u;
-    usize start = ltPos + 1u;
-    for(usize i = ltPos + 1u; i < text.size(); ++i){
-        const MChar ch = text[i];
-        if(ch == '<'){
-            ++depth;
-        }
-        else if(ch == '>'){
-            if(depth == 0u)
-                return text.substr(start, i - start);
-            --depth;
-        }
-        else if(ch == ',' && depth == 0u){
-            return text.substr(start, i - start);
-        }
-    }
-    return {};
-}
-
 [[nodiscard]] b8 IsKnownViewTypeName(const MStringView name)noexcept{
     return name == "BasicStringView"
         || name == "AStringView"
         || name == "WStringView"
         || name == "TStringView"
+        || name == "StringView"
         || name == "Span"
         || name == "BinaryByteView"
         || name == "basic_string_view"
         || name == "span";
 }
 
-[[nodiscard]] b8 IsBorrowViewReturnType(MetaArena& arena, const CXType resultType){
-    const auto checkSpelling = [](const MStringView spell)noexcept -> b8{
-        const MStringView outer = ExtractUnqualifiedOuterIdentifier(spell);
-        if(IsKnownViewTypeName(outer))
-            return true;
-        if(outer == "Expected" || outer == "Optional" || outer == "optional" || outer == "expected"){
-            const MStringView inner = ExtractFirstTemplateArgument(spell);
-            return !inner.empty() && IsKnownViewTypeName(ExtractUnqualifiedOuterIdentifier(inner));
-        }
-        return false;
-    };
+[[nodiscard]] b8 IsKnownWrapperViewContainerName(const MStringView name)noexcept{
+    return name == "Expected" || name == "Optional" || name == "expected" || name == "optional";
+}
 
-    const MString rawSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(resultType));
-    if(checkSpelling(MStringView(rawSpell.data(), rawSpell.size())))
+[[nodiscard]] b8 IsBorrowViewReturnType(MetaArena& arena, CXType resultType, const u32 depth = 0u){
+    if(resultType.kind == CXType_Invalid || depth > 2u)
+        return false;
+
+    const MString sugaredDeclName = ResolveUnqualifiedTypeDeclName(arena, resultType);
+    const MStringView sugaredView(sugaredDeclName.data(), sugaredDeclName.size());
+    if(IsKnownViewTypeName(sugaredView))
         return true;
 
     const CXType canon = ::clang_getCanonicalType(resultType);
-    if(canon.kind != CXType_Invalid && canon.kind != CXType_Unexposed){
-        const MString canonSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(canon));
-        if(checkSpelling(MStringView(canonSpell.data(), canonSpell.size())))
-            return true;
+    const MString canonDeclName = (canon.kind != CXType_Invalid && canon.kind != CXType_Unexposed)
+        ? ResolveUnqualifiedTypeDeclName(arena, canon)
+        : MString{arena};
+    const MStringView canonView(canonDeclName.data(), canonDeclName.size());
+    if(IsKnownViewTypeName(canonView))
+        return true;
+
+    if(IsKnownWrapperViewContainerName(sugaredView) || IsKnownWrapperViewContainerName(canonView)){
+        CXType inner = ::clang_Type_getTemplateArgumentAsType(resultType, 0u);
+        if(inner.kind == CXType_Invalid && canon.kind != CXType_Invalid)
+            inner = ::clang_Type_getTemplateArgumentAsType(canon, 0u);
+        if(inner.kind == CXType_Invalid && canon.kind != CXType_Invalid){
+            const CXCursor canonDecl = ::clang_getTypeDeclaration(canon);
+            if(!::clang_Cursor_isNull(canonDecl) && ::clang_Cursor_getNumTemplateArguments(canonDecl) >= 1)
+                inner = ::clang_Cursor_getTemplateArgumentType(canonDecl, 0u);
+        }
+        return inner.kind != CXType_Invalid && IsBorrowViewReturnType(arena, inner, depth + 1u);
     }
     return false;
 }
 
-[[nodiscard]] MString NormalizeCanonicalTypeSpelling(MetaArena& arena, const CXType type){
+class ScopedClangPrintingPolicy final{
+public:
+    explicit ScopedClangPrintingPolicy(const CXCursor cursor)noexcept
+        : m_policy(::clang_getCursorPrintingPolicy(cursor))
+    {
+        if(m_policy){
+            ::clang_PrintingPolicy_setProperty(m_policy, CXPrintingPolicy_SuppressTagKeyword, 1u);
+            ::clang_PrintingPolicy_setProperty(m_policy, CXPrintingPolicy_SuppressScope, 0u);
+            // Keep FullyQualifiedName disabled so TypePrinter emits the global-qualified
+            // NestedNameSpecifier produced by clang_getFullyQualifiedName(..., WithGlobalNsPrefix=1).
+            ::clang_PrintingPolicy_setProperty(m_policy, CXPrintingPolicy_FullyQualifiedName, 0u);
+        }
+    }
+    ~ScopedClangPrintingPolicy()noexcept{
+        if(m_policy)
+            ::clang_PrintingPolicy_dispose(m_policy);
+    }
+    ScopedClangPrintingPolicy(const ScopedClangPrintingPolicy&) = delete;
+    ScopedClangPrintingPolicy& operator=(const ScopedClangPrintingPolicy&) = delete;
+
+    [[nodiscard]] CXPrintingPolicy get()const noexcept{ return m_policy; }
+
+private:
+    CXPrintingPolicy m_policy = nullptr;
+};
+
+[[nodiscard]] MString FormatCanonicalCppTypeName(MetaArena& arena, const CXType type, const CXPrintingPolicy policy){
     const CXType canon = ::clang_getCanonicalType(type);
     const CXType pointee = (canon.kind == CXType_LValueReference || canon.kind == CXType_RValueReference)
         ? ::clang_getCanonicalType(::clang_getPointeeType(canon))
         : canon;
-    const MString raw = ConsumeClangString(arena, ::clang_getTypeSpelling(::clang_getUnqualifiedType(pointee)));
-    MStringView view(raw.data(), raw.size());
-
-    MString out(arena);
-    out.reserve(view.size() + 2u);
-    usize i = 0u;
-    while(i < view.size()){
-        const MStringView rem = view.substr(i);
-        const auto startsWord = [&](const MStringView kw)noexcept -> b8{
-            return rem.starts_with(kw) && (i == 0u || !IsAsciiIdentifierChar(view[i - 1u]));
-        };
-        if(startsWord("class ")){
-            i += 6u;
-            continue;
-        }
-        if(startsWord("struct ")){
-            i += 7u;
-            continue;
-        }
-        if(startsWord("enum ")){
-            i += 5u;
-            continue;
-        }
-        out.push_back(view[i]);
-        ++i;
-    }
-
-    const CXTypeKind kind = pointee.kind;
-    if((kind == CXType_Record || kind == CXType_Enum) && !out.empty() && !MStringView(out.data(), out.size()).starts_with("::")){
-        MString prefixed("::", 2u, arena);
-        prefixed.append(out.data(), out.size());
-        return prefixed;
-    }
-    return out;
+    const CXType unqualPointee = ::clang_getUnqualifiedType(pointee);
+    if(policy)
+        return ConsumeClangString(arena, ::clang_getFullyQualifiedName(unqualPointee, policy, 1u));
+    return ConsumeClangString(arena, ::clang_getTypeSpelling(unqualPointee));
 }
 
 void PopulateCallableParams(MetaArena& arena, const CXCursor cursor, const b8 isTemplate, CppCallableCandidate& outCand){
     MVector<CXCursor> paramCursors(arena);
     CollectCallableParamCursors(arena, cursor, isTemplate, paramCursors);
 
-    MVector<MString> tplTypeNames(arena);
-    CollectEnclosingTemplateTypeParams(arena, cursor, tplTypeNames);
+    MVector<EnclosingTemplateTypeParam> tplParams(arena);
+    CollectEnclosingTemplateTypeParams(arena, cursor, tplParams);
 
-    MString resultSpelling(arena);
-    if(!tplTypeNames.empty()){
-        const CXType resType = ::clang_getCursorResultType(cursor);
-        resultSpelling = ConsumeClangString(arena, ::clang_getTypeSpelling(resType));
-    }
-    const MStringView resultSpellingView(resultSpelling.data(), resultSpelling.size());
+    const CXType resType = !tplParams.empty() ? ::clang_getCursorResultType(cursor) : CXType{};
 
     b8 isUnboundedVariadic = (::clang_Cursor_isVariadic(cursor) != 0u);
     usize minArgs = 0u;
@@ -616,11 +633,8 @@ void PopulateCallableParams(MetaArena& arena, const CXCursor cursor, const b8 is
             ){
                 const CXType elemSource = (rawPointee.kind == CXType_ConstantArray || rawPointee.kind == CXType_DependentSizedArray) ? rawPointee : pointeeCanon;
                 const CXType elemType = ::clang_getArrayElementType(elemSource);
-                const CXCursor elemDecl = ::clang_getTypeDeclaration(elemType);
-                const MString elemName = !::clang_Cursor_isNull(elemDecl)
-                    ? ConsumeClangString(arena, ::clang_getCursorSpelling(elemDecl))
-                    : ConsumeClangString(arena, ::clang_getTypeSpelling(::clang_getUnqualifiedType(elemType)));
-                if(elemName == "tchar")
+                const MString elemName = ResolveUnqualifiedTypeDeclName(arena, elemType);
+                if(MStringView(elemName.data(), elemName.size()) == "tchar")
                     pinfo.isPlatformTCharLiteralRef = true;
             }
             if(::clang_isConstQualifiedType(pointeeCanon) == 0u){
@@ -630,16 +644,16 @@ void PopulateCallableParams(MetaArena& arena, const CXCursor cursor, const b8 is
                 else if(IsClangTypeDerivedFromArenaBase(arena, pointeeCanon)){
                     pinfo.isDerivedArenaRef = true;
                 }
-                else if(!tplTypeNames.empty()){
-                    const MString rawPointeeSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(::clang_getUnqualifiedType(rawPointee)));
-                    const MStringView basePointee(rawPointeeSpell.data(), rawPointeeSpell.size());
-                    for(const MString& tplName : tplTypeNames){
-                        const MStringView tplView(tplName.data(), tplName.size());
+                else if(!tplParams.empty()){
+                    const MString basePointeeStr = ResolveUnqualifiedTypeDeclName(arena, rawPointee);
+                    const MStringView basePointee(basePointeeStr.data(), basePointeeStr.size());
+                    for(const EnclosingTemplateTypeParam& tplParam : tplParams){
+                        const MStringView tplView(tplParam.name.data(), tplParam.name.size());
                         if(basePointee == tplView){
-                            const b8 usedAsReturnTplArg = !resultSpellingView.empty() && ContainsTemplateArgToken(resultSpellingView, tplView);
+                            const b8 usedAsReturnTplArg = TypeHasTemplateArgNamed(arena, resType, tplView);
                             if(usedAsReturnTplArg)
                                 pinfo.isTemplateParamUsedInReturn = true;
-                            if(usedAsReturnTplArg || ContainsAsciiCaseInsensitive(tplView, "arena"))
+                            if(usedAsReturnTplArg || tplParam.isArenaConceptConstrained || tplParam.isOwnerArenaTemplateParam)
                                 pinfo.isTemplateArenaRef = true;
                             break;
                         }
@@ -739,7 +753,7 @@ struct MethodHideKeyHash{
     }
 
     if(::clang_Cursor_isNull(baseDecl) || ::clang_getCursorKind(baseDecl) == CXCursor_NoDeclFound)
-        return {};
+        return ::clang_getNullCursor();
 
     const CXCursor unwrapped = UnwrapToRecordOrClassTemplate(arena, baseDecl);
     return ::clang_Cursor_isNull(unwrapped) ? baseDecl : unwrapped;
@@ -1160,7 +1174,7 @@ void IndexScopeSymbols(MetaArena& arena, const CXCursor parentCursor, const MStr
                 cursor = target;
                 continue;
             }
-            CXCursor templateRef{};
+            CXCursor templateRef = ::clang_getNullCursor();
             ::clang_visitChildren(cursor, [](CXCursor ch, CXCursor, CXClientData data) -> CXChildVisitResult{
                 if(::clang_getCursorKind(ch) == CXCursor_TemplateRef){
                     *static_cast<CXCursor*>(data) = ::clang_getCursorReferenced(ch);
@@ -1177,7 +1191,7 @@ void IndexScopeSymbols(MetaArena& arena, const CXCursor parentCursor, const MStr
         if(ck == CXCursor_TypeAliasTemplateDecl){
             MVector<CXCursor> children(arena);
             VisitDirectChildren(cursor, children);
-            CXCursor nextCursor{};
+            CXCursor nextCursor = ::clang_getNullCursor();
             for(const CXCursor child : children){
                 if(::clang_getCursorKind(child) == CXCursor_TypeAliasDecl){
                     nextCursor = child;
@@ -1196,7 +1210,7 @@ void IndexScopeSymbols(MetaArena& arena, const CXCursor parentCursor, const MStr
         }
         break;
     }
-    return {};
+    return ::clang_getNullCursor();
 }
 
 
@@ -1238,8 +1252,7 @@ void CollectSubtreeTemplateAndParamRefs(
 }
 
 [[nodiscard]] b8 SubtreeHasTemplateInstantiationUsingParam(MetaArena& arena, const CXCursor cursor, const MStringView paramName){
-    const MString typeSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(::clang_getCursorType(cursor)));
-    if(ContainsTemplateArgToken(MStringView(typeSpell.data(), typeSpell.size()), paramName))
+    if(TypeHasTemplateArgNamed(arena, ::clang_getCursorType(cursor), paramName, false))
         return true;
     b8 hasTemplateRef = false;
     b8 hasParamTypeRef = false;
@@ -1349,7 +1362,12 @@ void CollectSubtreeTemplateAndParamRefs(
         || name == "ParallelHashMap"
         || name == "ParallelQueue"
         || name == "ParallelBlockQueue"
-        || name == "SharedPool";
+        || name == "SharedPool"
+        || name == "concurrent_vector"
+        || name == "concurrent_unordered_set"
+        || name == "concurrent_unordered_map"
+        || name == "concurrent_queue"
+        || name == "concurrent_bounded_queue";
 }
 
 [[nodiscard]] b8 IsKnownNonThreadSafeContainerName(const MStringView name)noexcept{
@@ -1400,8 +1418,14 @@ void CollectSubtreeTemplateAndParamRefs(
         || name == "Expected"
         || name == "Func"
         || name == "Function"
+        || name == "InplaceFunction"
+        || name == "BasicCompactString"
+        || name == "ACompactString"
         || name == "Name"
         || name == "NotNull"
+        || name == "optional"
+        || name == "expected"
+        || name == "function"
         || name == "string"
         || name == "unique_ptr"
         || name == "shared_ptr";
@@ -1417,7 +1441,7 @@ void CollectSubtreeTemplateAndParamRefs(
             inspectCursor = ::clang_Cursor_isNull(def) ? specializedTpl : def;
         }
     }
-    return ::clang_isCursorDefinition(inspectCursor) != 0u ? inspectCursor : CXCursor{};
+    return ::clang_isCursorDefinition(inspectCursor) != 0u ? inspectCursor : ::clang_getNullCursor();
 }
 
 [[nodiscard]] b8 HasBorrowViewMemberRecursive(MetaArena& arena, const CXCursor recCursor, HashSet<CursorKey, MetaArena, CursorKeyHash>& activeRecursion){
@@ -1455,13 +1479,16 @@ void CollectSubtreeTemplateAndParamRefs(
             continue;
 
         const CXType rawType = ::clang_getCursorType(ch);
-        const MString rawSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(rawType));
-        const MStringView rawOuter = ExtractUnqualifiedOuterIdentifier(MStringView(rawSpell.data(), rawSpell.size()));
-        if(IsKnownViewTypeName(rawOuter)){
+        const CXType canonType = ::clang_getCanonicalType(rawType);
+        const MString rawOuterStr = ResolveUnqualifiedTypeDeclName(arena, rawType);
+        const MString canonOuterStr = ResolveUnqualifiedTypeDeclName(arena, canonType);
+        const MStringView rawOuter(rawOuterStr.data(), rawOuterStr.size());
+        const MStringView canonOuter(canonOuterStr.data(), canonOuterStr.size());
+        if(IsKnownViewTypeName(rawOuter) || IsKnownViewTypeName(canonOuter)){
             foundView = true;
             break;
         }
-        if(IsKnownOwningOrNonViewTypeName(rawOuter))
+        if(IsKnownOwningOrNonViewTypeName(rawOuter) || IsKnownOwningOrNonViewTypeName(canonOuter))
             continue;
 
         CXType ftype = ::clang_getCanonicalType(rawType);
@@ -1513,8 +1540,8 @@ void CollectSubtreeTemplateAndParamRefs(
         if(::clang_getCursorKind(ch) != CXCursor_FieldDecl)
             continue;
         const CXType rawType = ::clang_getCursorType(ch);
-        const MString rawSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(rawType));
-        if(IsKnownThreadSafeSyncName(ExtractUnqualifiedOuterIdentifier(MStringView(rawSpell.data(), rawSpell.size())))){
+        const MString rawOuterStr = ResolveUnqualifiedTypeDeclName(arena, rawType);
+        if(IsKnownThreadSafeSyncName(MStringView(rawOuterStr.data(), rawOuterStr.size()))){
             activeRecursion.erase(defKey);
             return false;
         }
@@ -1551,15 +1578,18 @@ void CollectSubtreeTemplateAndParamRefs(
                 : ::clang_getCanonicalType(::clang_getArrayElementType(ftype));
         }
 
-        const MString rawSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(rawType));
-        const MStringView rawOuter = ExtractUnqualifiedOuterIdentifier(MStringView(rawSpell.data(), rawSpell.size()));
-        if(::clang_CXXField_isMutable(ch) != 0u && !IsKnownThreadSafeTypeName(rawOuter)){
+        const MString rawOuterStr = ResolveUnqualifiedTypeDeclName(arena, rawType);
+        const MString canonOuterStr = ResolveUnqualifiedTypeDeclName(arena, ftype);
+        const MStringView rawOuter(rawOuterStr.data(), rawOuterStr.size());
+        const MStringView canonOuter(canonOuterStr.data(), canonOuterStr.size());
+        const b8 knownSafe = IsKnownThreadSafeTypeName(rawOuter) || IsKnownThreadSafeTypeName(canonOuter);
+        if(::clang_CXXField_isMutable(ch) != 0u && !knownSafe){
             nonThreadSafe = true;
             break;
         }
-        if(IsKnownThreadSafeTypeName(rawOuter))
+        if(knownSafe)
             continue;
-        if(IsKnownNonThreadSafeContainerName(rawOuter)){
+        if(IsKnownNonThreadSafeContainerName(rawOuter) || IsKnownNonThreadSafeContainerName(canonOuter)){
             nonThreadSafe = true;
             break;
         }
@@ -1592,7 +1622,7 @@ void CollectBaseConstructorsAndConversions(
         return;
 
     MVector<CXCursor> children(arena);
-    CXCursor specializedTpl{};
+    CXCursor specializedTpl = ::clang_getNullCursor();
     VisitRecordChildrenOrTemplate(inspectCursor, children, &specializedTpl);
 
     MVector<MString> tplParamNames(arena);
@@ -1607,6 +1637,7 @@ void CollectBaseConstructorsAndConversions(
         }
     }
 
+    const ScopedClangPrintingPolicy printingPolicy(inspectCursor);
     const auto resolveTypeWithTemplateArgs = [&](const CXType rawType, b8& outIsRef, b8& outIsConst) -> MString{
         const CXType canon = ::clang_getCanonicalType(rawType);
         outIsRef = (rawType.kind == CXType_LValueReference || canon.kind == CXType_LValueReference);
@@ -1619,17 +1650,17 @@ void CollectBaseConstructorsAndConversions(
         outIsConst = (::clang_isConstQualifiedType(rawPointee) != 0u) || (::clang_isConstQualifiedType(canonPointee) != 0u);
 
         if(numTplArgs > 0 && !tplParamNames.empty()){
-            const MString rawPointeeSpell = ConsumeClangString(arena, ::clang_getTypeSpelling(::clang_getUnqualifiedType(rawPointee)));
-            const MStringView rawOuter = ExtractUnqualifiedOuterIdentifier(MStringView(rawPointeeSpell.data(), rawPointeeSpell.size()));
+            const MString rawOuterStr = ResolveUnqualifiedTypeDeclName(arena, rawPointee);
+            const MStringView rawOuter(rawOuterStr.data(), rawOuterStr.size());
             for(usize k = 0u; k < tplParamNames.size() && static_cast<int>(k) < numTplArgs; ++k){
                 if(rawOuter == MStringView(tplParamNames[k].data(), tplParamNames[k].size())){
                     const CXType argType = ::clang_Type_getTemplateArgumentAsType(specType, static_cast<unsigned>(k));
                     if(argType.kind != CXType_Invalid)
-                        return NormalizeCanonicalTypeSpelling(arena, argType);
+                        return FormatCanonicalCppTypeName(arena, argType, printingPolicy.get());
                 }
             }
         }
-        return NormalizeCanonicalTypeSpelling(arena, rawType);
+        return FormatCanonicalCppTypeName(arena, rawType, printingPolicy.get());
     };
 
     for(const CXCursor ch : children){
@@ -2234,6 +2265,7 @@ void AppendLengthPrefixed(MString& key, const MStringView text){
 
 void AppendMethodQueryKey(MString& key, const MethodDecl& method){
     AppendLengthPrefixed(key, method.name);
+    AppendLengthPrefixed(key, method.cppExportName);
     key.push_back(method.isConstructor ? '1' : '0');
     key.push_back(method.isOperator ? '1' : '0');
     key.push_back(method.isConst ? '1' : '0');
@@ -2935,8 +2967,8 @@ void RunClangTraitProbe(
         MVector<u8>& outClassEvaluated,
         MVector<u64>& outClassFlags
     ){
-        outClassRecords.assign(classes.size(), CXCursor{});
-        outIfaceRecords.assign(ifaces.size(), CXCursor{});
+        outClassRecords.assign(classes.size(), ::clang_getNullCursor());
+        outIfaceRecords.assign(ifaces.size(), ::clang_getNullCursor());
         outClassEvaluated.assign(classes.size(), 0u);
         outClassFlags.assign(classes.size(), 0u);
 

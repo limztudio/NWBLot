@@ -107,7 +107,7 @@ b8 GpuCommandIrCapture::captureSetGraphicsState(const GpuTaskId task, const GpuS
         return false;
     if(state.framebufferOwner){
         const FramebufferDesc& framebuffer = state.framebufferOwner->getDescription();
-        if(framebuffer.colorAttachments.size() != 1u || framebuffer.depthAttachment.valid() || framebuffer.shadingRateAttachment.valid())
+        if(framebuffer.colorAttachments.size() != 1u || framebuffer.depthAttachment.valid())
             return false;
     }
     Array<GpuCommandIrRasterVertexWire, s_MaxVertexAttributes> wires{};

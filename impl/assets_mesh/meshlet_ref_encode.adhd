@@ -89,25 +89,34 @@ b8 EncodeMeshletRefRange<FailureHandler, PositionOutput, AttributeOutput>(
     in Span<MeshletAttributeStreamRef> attributes,
     in b8 skinRequired,
     mut FailureHandler onFailure,
-    mut Span<MeshletDesc> meshlets,
+    in Span<UnpackedMeshletDesc> sourceMeshlets,
+    mut Span<MeshletDesc> outMeshlets,
     mut PositionOutput positionDeltas,
     mut AttributeOutput attributeDeltas,
     mut copy usize index
 ){
     ClearByteOutput(positionDeltas);
     ClearByteOutput(attributeDeltas);
+    if(outMeshlets.size() != sourceMeshlets.size())
+        return onFailure(cast<usize>(0u), s_EncodedRefByteCountMismatchMessage);
     ReserveByteOutput(positionDeltas, positions.size() * size_of<MeshletPositionStreamRef>());
     ReserveByteOutput(attributeDeltas, attributes.size() * size_of<MeshletAttributeStreamRef>());
 
-    while(index < meshlets.size()){
-        mut MeshletDesc meshlet = meshlets[index];
-        const u32 positionCount = MeshletPositionCount(meshlet);
-        const u32 attributeCount = MeshletAttributeCount(meshlet);
+    while(index < sourceMeshlets.size()){
+        in UnpackedMeshletDesc sourceMeshlet = sourceMeshlets[index];
+        mut MeshletDesc meshlet = outMeshlets[index];
+        const u32 positionCount = MeshletPositionCount(sourceMeshlet);
+        const u32 attributeCount = MeshletAttributeCount(sourceMeshlet);
         if(positionCount == 0u || attributeCount == 0u)
             return onFailure(index, s_EmptyMeshletRefRangeMessage);
 
-        const u32 positionOffset = meshlet.positionRefOffset;
-        const u32 attributeOffset = meshlet.attributeRefOffset;
+        meshlet = MeshletDesc();
+        meshlet.localVertexOffset = sourceMeshlet.localVertexOffset;
+        meshlet.primitiveOffset = sourceMeshlet.primitiveOffset;
+        meshlet.counts = sourceMeshlet.counts;
+
+        const u32 positionOffset = sourceMeshlet.positionRefElementOffset;
+        const u32 attributeOffset = sourceMeshlet.attributeRefElementOffset;
         const Expected<MeshletRefChannelWidths> widths = TryPrepareMeshletRefEncoding(positions, attributes, positionOffset, attributeOffset, skinRequired, meshlet);
         if(!widths.has_value())
             return onFailure(index, s_StaticMeshletSkinRefMessage);
@@ -123,12 +132,13 @@ b8 EncodeMeshletRefRange<FailureHandler, PositionOutput, AttributeOutput>(
         AppendMeshletChannelDeltas(attributes, attributeOffset, attributeCount, meshlet.tangentBase, widths.value().tangent, MeshletTangentRefIndex, attributeDeltas);
         AppendMeshletChannelDeltas(attributes, attributeOffset, attributeCount, meshlet.uv0Base, widths.value().uv0, MeshletUvRefIndex, attributeDeltas);
         AppendMeshletChannelDeltas(attributes, attributeOffset, attributeCount, meshlet.colorBase, widths.value().color, MeshletColorRefIndex, attributeDeltas);
-        assert(ValidateEncodedMeshletRefDeltas(meshlet, index, positionOffset, attributeOffset, positions, attributes, ByteOutputView(positionDeltas), ByteOutputView(attributeDeltas), skinRequired, onFailure), "encoded meshlet references failed validation");
+        if(!ValidateEncodedMeshletRefDeltas(meshlet, index, positionOffset, attributeOffset, positions, attributes, ByteOutputView(positionDeltas), ByteOutputView(attributeDeltas), skinRequired, onFailure))
+            return false;
         ++index;
     }
 
     if(ByteOutputSize(positionDeltas) > cast<usize>(u32.max) || ByteOutputSize(attributeDeltas) > cast<usize>(u32.max))
-        return onFailure(meshlets.size(), s_EncodedRefByteCountLimitMessage);
+        return onFailure(sourceMeshlets.size(), s_EncodedRefByteCountLimitMessage);
     return true;
 }
 
@@ -137,11 +147,12 @@ b8 EncodeMeshletRefDeltas<PositionOutput, AttributeOutput, FailureHandler>(
     in Span<MeshletAttributeStreamRef> attributes,
     in b8 skinRequired,
     mut copy FailureHandler onFailure,
-    mut Span<MeshletDesc> meshlets,
+    in Span<UnpackedMeshletDesc> sourceMeshlets,
+    mut Span<MeshletDesc> outMeshlets,
     mut PositionOutput positionDeltas,
     mut AttributeOutput attributeDeltas
 ){
-    return EncodeMeshletRefRange(positions, attributes, skinRequired, onFailure, meshlets, positionDeltas, attributeDeltas, cast<usize>(0u));
+    return EncodeMeshletRefRange(positions, attributes, skinRequired, onFailure, sourceMeshlets, outMeshlets, positionDeltas, attributeDeltas, cast<usize>(0u));
 }
 
 

@@ -27,12 +27,6 @@ NWB_CORE_BEGIN
 
 namespace Feature{
     enum Enum : u8{
-        ConservativeRasterization,
-        ConstantBufferRanges,
-        DeferredCommandLists,
-        FastGeometryShader,
-        HeapDirectlyIndexed,
-        HlslExtensionUAV,
         LinearSweptSpheres,
         Meshlets,
         RayQuery,
@@ -41,10 +35,7 @@ namespace Feature{
         RayTracingOpacityMicromap,
         RayTracingPipeline,
         ShaderExecutionReordering,
-        ShaderSpecializations,
-        SinglePassStereo,
         Spheres,
-        VariableRateShading,
         CooperativeVectorInferencing,
         CooperativeVectorTraining,
 

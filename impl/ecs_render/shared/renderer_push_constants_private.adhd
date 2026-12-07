@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/gpu/constants.adhd>
-#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
+#include <impl/ecs_render/avboit/constants.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
 #include <impl/ecs_render/avboit/avboit.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>
@@ -20,9 +20,9 @@ static_assert(offset_of<MeshFrameHeapSlots>(generatedVertex) == size_of<u32>() *
 static_assert(size_of<NwbMeshDrawPushConstants>() == s_ShaderMeshPushConstantByteSize, "NwbMeshDrawPushConstants layout must stay stable");
 static_assert(offset_of<NwbMeshDrawPushConstants>(dispatch) == size_of<u32>() * s_ShaderMeshPushDispatchMeshletCount, "NwbMeshDrawPushConstants dispatch must be at offset 0");
 static_assert(offset_of<NwbMeshDrawPushConstants>(frameHeapSlots) == size_of<u32>() * s_ShaderMeshPushFrameHeapSlotWordOffset, "NwbMeshDrawPushConstants frame heap slots must follow the viewport lanes");
-static_assert(size_of<MeshComputePushConstants>() == s_ShaderMeshComputePushConstantByteSize);
-static_assert(offset_of<MeshComputePushConstants>(generatedIndexByteOffset) == s_ShaderMeshComputeIndexByteOffset);
-static_assert(size_of<MeshComputePushConstants>() <= s_MaxPushConstantSize);
+static_assert(size_of<NwbMeshIndexedPushConstants>() == s_ShaderMeshComputePushConstantByteSize);
+static_assert(offset_of<NwbMeshIndexedPushConstants>(emulationOutput) == s_ShaderMeshComputeIndexByteOffset);
+static_assert(size_of<NwbMeshIndexedPushConstants>() <= s_MaxPushConstantSize);
 static_assert(size_of<NwbAvboitDrawPushConstants>() == s_ShaderAvboitDrawPushConstantByteSize, "NwbAvboitDrawPushConstants layout must stay stable");
 static_assert(size_of<NwbAvboitDrawPushConstants>() <= s_MaxPushConstantSize, "Transparent draw push constants must fit the portable push constant budget");
 static_assert(size_of<NwbMeshGeneratedVertex>() == s_ShaderMeshEmulationVertexByteSize, "NwbMeshGeneratedVertex layout must match the mesh emulation shader");

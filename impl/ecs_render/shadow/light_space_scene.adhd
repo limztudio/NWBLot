@@ -1,0 +1,105 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "light_space_resources.adhd"
+#include "csg_shadow_resources.adhd"
+#include "shadow_heap_resources.adhd"
+#include "light_space_deferred.adhd"
+#include "sw_shadow_geometry.adhd"
+#include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle NwbLightSpaceAabbCorner(in VectorSingle minimum, in VectorSingle maximum, in u32 corner){
+    f32 x = minimum.x;
+    if((corner & 1u) != 0u)
+        x = maximum.x;
+    f32 y = minimum.y;
+    if((corner & 2u) != 0u)
+        y = maximum.y;
+    f32 z = minimum.z;
+    if((corner & 4u) != 0u)
+        z = maximum.z;
+    return VectorSingle(x, y, z, 0.0f);
+}
+
+NwbRtInstanceMaterial NwbLightSpaceMaterial(in NwbRayTraceMaterialContextSlots contextSlots, in u32 instance){
+    return NwbHeapRtInstanceMaterials(contextSlots.instanceMaterial)[instance];
+}
+
+NwbSwBvhInstance NwbLightSpaceInstance(in NwbRayTraceMaterialContextSlots contextSlots, in GpuBuffer<u32> csgContext, in u32 csgFlags, in u32 instance){
+    if(NwbCsgShadowEnabled(csgFlags)){
+        const NwbCsgRayInstance csgInstance = NwbCsgShadowInstance(csgContext, instance);
+        NwbSwBvhInstance result;
+        result.worldToObjectRow0 = csgInstance.worldToObjectRow0;
+        result.worldToObjectRow1 = csgInstance.worldToObjectRow1;
+        result.worldToObjectRow2 = csgInstance.worldToObjectRow2;
+        result.primitiveCount = csgInstance.primitiveCount;
+        return result;
+    }
+    return NwbHeapSwBvhInstances(contextSlots.sceneInstances)[instance];
+}
+
+NwbBvhNode NwbLightSpaceMeshRoot(in NwbRayTraceMaterialContextSlots contextSlots, in GpuBuffer<u32> csgContext, in u32 csgFlags, in u32 instance){
+    if(NwbCsgShadowEnabled(csgFlags))
+        return NwbCsgShadowRoot(csgContext, instance);
+    return NwbHeapBvhNodes(NwbLightSpaceMaterial(contextSlots, instance).nodeSlot)[0u];
+}
+
+VectorSingle NwbLightSpaceWorldPosition(in NwbRayTraceMaterialContextSlots contextSlots, in VectorSingle local, in u32 instance){
+    const NwbMeshInstanceData transform = NwbHeapMeshInstances(contextSlots.meshInstances)[NwbLightSpaceMaterial(contextSlots, instance).meshInstanceIndex];
+    const VectorSingle scaled = VectorSingle(local.xyz, 0.0f) * VectorSingle(transform.scale, 1.0f);
+    return NwbRotateVectorByQuaternion(scaled, VectorSingle(transform.rotation)) + VectorSingle(transform.translation, 0.0f);
+}
+
+NwbBvhNode NwbLightSpaceSceneRoot(
+    in NwbRayTraceMaterialContextSlots contextSlots,
+    in GpuBuffer<NwbBvhNode> sceneRootBuffer,
+    in GpuBuffer<u32> csgContext,
+    in u32 csgFlags,
+    in u32 instanceCount
+){
+    if(!NwbCsgShadowEnabled(csgFlags))
+        return sceneRootBuffer[0u];
+
+    NwbBvhNode scene;
+    VectorSingle sceneMin = VectorSingle(AsFloat(s_FloatMaxBits));
+    VectorSingle sceneMax = -sceneMin;
+    const u32 instanceHeapSlot = contextSlots.meshInstances;
+    const u32 materialSlot = contextSlots.instanceMaterial;
+    for(u32 index = 0u; index < instanceCount; ++index){
+        if(NwbCsgShadowHardwareCompose(csgFlags) && !NwbCsgShadowReceiver(csgFlags, instanceCount, csgContext, index))
+            continue;
+        const NwbBvhNode root = NwbLightSpaceMeshRoot(contextSlots, csgContext, csgFlags, index);
+        const VectorSingle rootMin = VectorSingle(root.aabbMin, 0.0f);
+        const VectorSingle rootMax = VectorSingle(root.aabbMax, 0.0f);
+        if(!IsFinite(rootMin) || !IsFinite(rootMax) || Any(rootMin.xyz > rootMax.xyz)){
+            scene.aabbMin = f32x3u(AsFloat(s_FloatQuietNanBits));
+            return scene;
+        }
+        const NwbMeshInstanceData transform = NwbHeapMeshInstances(instanceHeapSlot)[NwbHeapRtInstanceMaterials(materialSlot)[index].meshInstanceIndex];
+        const VectorSingle scale = VectorSingle(transform.scale, 1.0f);
+        const VectorSingle rotation = VectorSingle(transform.rotation);
+        const VectorSingle translation = VectorSingle(transform.translation, 0.0f);
+        for(u32 corner = 0u; corner < s_ShaderLightSpaceAabbCornerCount; ++corner){
+            const VectorSingle local = NwbLightSpaceAabbCorner(rootMin, rootMax, corner);
+            const VectorSingle world = NwbRotateVectorByQuaternion(local * scale, rotation) + translation;
+            if(!IsFinite(VectorSingle(world.xyz, 0.0f))){
+                scene.aabbMin = f32x3u(AsFloat(s_FloatQuietNanBits));
+                return scene;
+            }
+            sceneMin = Min(sceneMin, world);
+            sceneMax = Max(sceneMax, world);
+        }
+    }
+    scene.aabbMin = sceneMin.xyz;
+    scene.aabbMax = sceneMax.xyz;
+    return scene;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

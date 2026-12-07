@@ -1,0 +1,27 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(16)]
+class NwbSurfelConstants{
+    public u32 hashCellCount = 0u;
+    public u32 poolCapacity = 0u;
+    public u32 frameIndex = 0u;
+    public u32 updateDivisor = 1u;
+    public f32 cellSize = 0.0f;
+    public f32 defaultRadius = 0.0f;
+    public f32 normalBias = 0.0f;
+    public u32 maxAccum = 1u;
+    public u32 maxAge = 0u;
+    public u32 raysPerSurfel = 1u;
+    public u32 spawnTile = 1u;
+    public u32 screenWidth = 0u;
+    public u32 screenHeight = 0u;
+    public u32 resolveFactor = 1u;
+    public u32 pad0 = 0u;
+    public u32 pad1 = 0u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

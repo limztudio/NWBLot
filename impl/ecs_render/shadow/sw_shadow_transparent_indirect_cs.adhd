@@ -1,0 +1,79 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+#include "sw_shadow_gbuffer.adhd"
+#include "sw_shadow_edge_record.adhd"
+#include "sw_shadow_ray.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbSwShadowIndirectTrace(
+    in u32 instanceCount,
+    in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+    in GpuBuffer<u32> edgeCounter,
+    in GpuBuffer<u32> edgeList,
+    mut GpuRWTexture2DArray<f32x4> visibilityStorage,
+    in u32 linearId
+){
+    if(linearId >= edgeCounter[s_ShaderSwShadowEdgeCounterTrace])
+        return;
+
+    const u32 base = linearId * s_ShaderSwShadowEdgeRecordWords;
+    const u32x2u pixel = NwbSwShadowUnpackPixel(edgeList[base]);
+    const u32 lightIndex = edgeList[base + 1u];
+    const NwbSceneLight light = NwbSwShadowSceneLights(deferredResources)[lightIndex];
+    const u32 slot = cast<u32>(light.params.z);
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+    const VectorSingle worldPosition = NwbSwShadowLoadWorldPosition(deferredResources, texel);
+    const VectorSingle normal = NwbSwShadowLoadNormal(deferredResources, texel);
+    const VectorHalf transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(
+        materialContextSlots.slot,
+        instanceCount,
+        worldPosition,
+        normal,
+        light,
+        f32x2u(0.0f, 0.0f)
+    );
+
+    NwbSwShadowStoreCombinedVisibility(visibilityStorage, pixel, slot, transmittance);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_transparent_indirect_cs")]
+class SwShadowTransparentIndirectPipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute(
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        [semantic("SV_GroupIndex")] in u32 groupIndex,
+        in u32 instanceCount,
+        in u32 traceGroupSize,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        mut GpuBuffer<u32> edgeCounter,
+        in GpuBuffer<u32> edgeList,
+        mut GpuRWTexture2DArray<f32x4> visibilityStorage
+    ){
+        NwbSwShadowIndirectTrace(
+            instanceCount,
+            deferredResources,
+            materialContextSlots,
+            edgeCounter,
+            edgeList,
+            visibilityStorage,
+            groupID.x * traceGroupSize + groupIndex
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

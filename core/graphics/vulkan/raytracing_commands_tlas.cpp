@@ -118,30 +118,9 @@ void CommandList::buildTopLevelAccelStruct(RayTracingAccelStruct* accelStructRes
     const auto mappedInstanceData = MakeNotNull(static_cast<u8*>(instanceInput->cpuAddress));
 
     auto buildVkInstance = [&](usize i)noexcept{
-        const auto& inst = instances[i];
-        VkAccelerationStructureInstanceKHR vkInst = {};
-
-        FOUNDATION_MEMCPY(&vkInst.transform, sizeof(VkTransformMatrixKHR), &inst.transform, sizeof(VkTransformMatrixKHR));
-
-        vkInst.instanceCustomIndex = inst.instanceID & s_InstanceFieldMask24Bit;
-        vkInst.mask = inst.instanceMask;
-        vkInst.instanceShaderBindingTableRecordOffset = inst.instanceContributionToHitGroupIndex & s_InstanceFieldMask24Bit;
-        vkInst.flags = 0;
-
-        if(inst.flags & RayTracingInstanceFlags::TriangleCullDisable)
-            vkInst.flags |= VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
-        if(inst.flags & RayTracingInstanceFlags::TriangleFrontCounterclockwise)
-            vkInst.flags |= VK_GEOMETRY_INSTANCE_TRIANGLE_FRONT_COUNTERCLOCKWISE_BIT_KHR;
-        if(inst.flags & RayTracingInstanceFlags::ForceOpaque)
-            vkInst.flags |= VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR;
-        if(inst.flags & RayTracingInstanceFlags::ForceNonOpaque)
-            vkInst.flags |= VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
-
-        auto* blas = inst.bottomLevelAS;
-        vkInst.accelerationStructureReference = blas ? blas->m_deviceAddress : 0;
-
-        const u64 destinationOffset = static_cast<u64>(i) * sizeof(VkAccelerationStructureInstanceKHR);
-        FOUNDATION_MEMCPY(mappedInstanceData.get() + static_cast<usize>(destinationOffset), sizeof(VkAccelerationStructureInstanceKHR), &vkInst, sizeof(VkAccelerationStructureInstanceKHR));
+        const RayTracingPackedInstance packed = PackTopLevelAccelStructInstance(instances[i], instances[i].bottomLevelAS);
+        const u64 destinationOffset = static_cast<u64>(i) * sizeof(RayTracingPackedInstance);
+        FOUNDATION_MEMCPY(mappedInstanceData.get() + static_cast<usize>(destinationOffset), sizeof(RayTracingPackedInstance), &packed, sizeof(RayTracingPackedInstance));
     };
 
     if(taskScheduler().isParallelEnabled() && numInstances >= s_ParallelTlasInstanceThreshold){
@@ -296,6 +275,51 @@ b8 CommandList::buildTopLevelAccelStructFromInstanceData(
 
 
 NWB_VULKAN_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_CORE_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+static_assert(sizeof(RayTracingPackedInstance) == sizeof(VkAccelerationStructureInstanceKHR), "RayTracingPackedInstance size must match VkAccelerationStructureInstanceKHR");
+static_assert(alignof(RayTracingPackedInstance) >= alignof(VkAccelerationStructureInstanceKHR), "RayTracingPackedInstance alignment must satisfy VkAccelerationStructureInstanceKHR");
+
+RayTracingPackedInstance PackTopLevelAccelStructInstance(const RayTracingInstanceDesc& desc, const RayTracingAccelStruct* const blas)noexcept{
+    VkAccelerationStructureInstanceKHR vkInst = {};
+
+    FOUNDATION_MEMCPY(&vkInst.transform, sizeof(VkTransformMatrixKHR), &desc.transform, sizeof(VkTransformMatrixKHR));
+
+    vkInst.instanceCustomIndex = desc.instanceID & GraphicsBackend::s_InstanceFieldMask24Bit;
+    vkInst.mask = desc.instanceMask;
+    vkInst.instanceShaderBindingTableRecordOffset = desc.instanceContributionToHitGroupIndex & GraphicsBackend::s_InstanceFieldMask24Bit;
+    vkInst.flags = 0;
+
+    if(desc.flags & RayTracingInstanceFlags::TriangleCullDisable)
+        vkInst.flags |= VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
+    if(desc.flags & RayTracingInstanceFlags::TriangleFrontCounterclockwise)
+        vkInst.flags |= VK_GEOMETRY_INSTANCE_TRIANGLE_FRONT_COUNTERCLOCKWISE_BIT_KHR;
+    if(desc.flags & RayTracingInstanceFlags::ForceOpaque)
+        vkInst.flags |= VK_GEOMETRY_INSTANCE_FORCE_OPAQUE_BIT_KHR;
+    if(desc.flags & RayTracingInstanceFlags::ForceNonOpaque)
+        vkInst.flags |= VK_GEOMETRY_INSTANCE_FORCE_NO_OPAQUE_BIT_KHR;
+
+    vkInst.accelerationStructureReference = blas ? static_cast<VkDeviceAddress>(blas->getDeviceAddress()) : 0;
+
+    RayTracingPackedInstance packed{};
+    FOUNDATION_MEMCPY(&packed, sizeof(packed), &vkInst, sizeof(vkInst));
+    return packed;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_CORE_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

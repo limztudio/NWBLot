@@ -132,7 +132,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     private EcsPhysicsSyncScratch m_syncScratch;
     private EcsPhysicsAssetCache m_assetCache;
     private Vector<GpuPhysicsRenderTransformBinding> m_exportBindingsScratch;
-    private Vector<GpuPhysicsBodyPose> m_exportCustomPosesScratch;
+    private Vector<GpuPhysicsExportPose> m_exportCustomPosesScratch;
     private Vector<PhysicsBatchExportTargetInput> m_batchExportTargetsScratch;
     private u64 m_activeInstanceTransformPatchMembershipSig = 0u;
     private Vector<BodyMoveEvent> m_frameBodyMoveEvents;
@@ -1843,6 +1843,20 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return this.m_physicsWorld.tryGetAngularVelocity(found.value().bodyId);
     }
 
+    public Expected<f32> tryGetBodyMass(in EntityID entity)const{
+        const auto found = this.m_entityRecords.find(entity);
+        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+            return MakeUnexpected(Failure());
+        return this.m_physicsWorld.tryGetBodyMass(found.value().bodyId);
+    }
+
+    public Expected<f32x4> tryGetWorldCenterOfMass(in EntityID entity)const{
+        const auto found = this.m_entityRecords.find(entity);
+        if(found == this.m_entityRecords.end() || !found.value().bodyId.valid())
+            return MakeUnexpected(Failure());
+        return this.m_physicsWorld.tryGetWorldCenterOfMass(found.value().bodyId);
+    }
+
     public b8 setBodyAwake(in EntityID entity, in b8 awake){
         const auto found = this.m_entityRecords.find(entity);
         if(found == this.m_entityRecords.end() || found.value().attachedToParentBody || !found.value().bodyId.valid())
@@ -3083,7 +3097,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 stepGpuResidentBodies(in f32 dt, in u32 subStepCount, in b8 readbackToWorld){
-        const b8 ok = this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, dt, subStepCount, readbackToWorld);
+        const b8 ok = this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, dt, subStepCount, readbackToWorld, false);
         if(ok){
             this.m_lastStepStats = this.m_physicsWorld.lastStepStats();
             this.m_lastStepTopologyVersion = this.m_physicsWorld.m_topologyVersion;
@@ -3305,7 +3319,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             graph,
             this.m_physicsWorld,
             Span<GpuPhysicsRenderTransformBinding>(this.m_exportBindingsScratch.data(), this.m_exportBindingsScratch.size()),
-            Span<GpuPhysicsBodyPose>(this.m_exportCustomPosesScratch.data(), this.m_exportCustomPosesScratch.size()),
+            Span<GpuPhysicsExportPose>(this.m_exportCustomPosesScratch.data(), this.m_exportCustomPosesScratch.size()),
             Span<PhysicsBatchExportTargetInput>(this.m_batchExportTargetsScratch.data(), this.m_batchExportTargetsScratch.size()),
             batchIdentityPrefix,
             mergeWithPrevious,
@@ -3317,304 +3331,288 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return Expected<GpuTaskId>(outTaskId);
     }
 
-    private void commitFallbackResolvedDynamicBody(
-        in u32 bodyId,
-        in Body b,
-        in VectorSingle v,
-        in VectorSingle w,
-        in b8 posChanged,
-        in VectorSingle com,
-        in VectorSingle locCenter,
-        in VectorSingle rotCur,
+    private b8 resolveGpuResidentFallbackContactPairs(
+        in f32 stepDt,
         mut Vector<u8> outMovedBodies
     ){
-        mut BodySim outSim = this.m_physicsWorld.m_solverSets[b.setIndex].sims[b.localIndex];
-        mut BodyState outSt = this.m_physicsWorld.m_solverSets[b.setIndex].states[b.localIndex];
-        outSt.linearVelocity = f32x4(v, 0.0f);
-        outSt.angularVelocity = f32x4(w, 0.0f);
-        if(posChanged){
-            const VectorSingle newOrigin = com - Vector3Rotate(locCenter, rotCur);
-            outSim.setCenter(com);
-            outSim.transform = Transform3D(newOrigin, rotCur);
-            outSim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(rotCur, Matrix3FromSymMat3(outSim.invInertiaLocal)));
-            const VectorSingle xfPos(outSim.transform.position);
-            const VectorSingle xfRot(outSim.transform.rotation);
-            u32 sId = b.headShapeId;
-            while(sId != s_NullIndex){
-                mut Shape sh = this.m_physicsWorld.m_shapes[sId];
-                if(sh.alive()){
-                    VectorSingle aMin(0.0f);
-                    VectorSingle aMax(0.0f);
-                    ComputeShapeWorldAabbValues(sh, xfPos, xfRot, this.m_physicsWorld.m_hullShapes, this.m_physicsWorld.m_meshShapes, this.m_physicsWorld.m_heightfieldShapes, this.m_physicsWorld.m_compoundShapes, this.m_physicsWorld.m_scaledShapes, this.m_physicsWorld.m_chainShapes, this.m_physicsWorld.m_sdfShapes, aMin, aMax);
-                    sh.aabb = Aabb3D(aMin, aMax);
-                }
-                sId = sh.nextShapeId;
-            }
-        }
-        if(cast<usize>(bodyId) < outMovedBodies.size())
-            outMovedBodies[bodyId] = 1u;
-    }
+        const usize pairCount = this.m_syncScratch.gpuStepFallbackShapeAsScratch.size();
+        if(pairCount == 0u || s_AwakeSetIndex >= this.m_physicsWorld.m_solverSets.size())
+            return false;
 
-    private void resolveGpuResidentFallbackContactPair(
-        in u32 shapeIdxA,
-        in u32 shapeIdxB,
-        mut Vector<u8> outMovedBodies
-    ){
-        if(shapeIdxA >= this.m_physicsWorld.m_shapes.size() || shapeIdxB >= this.m_physicsWorld.m_shapes.size() || shapeIdxA == shapeIdxB)
-            return;
-        in Shape sA = this.m_physicsWorld.m_shapes[shapeIdxA];
-        in Shape sB = this.m_physicsWorld.m_shapes[shapeIdxB];
-        if(!sA.alive() || !sB.alive() || sA.isSensor() || sB.isSensor())
-            return;
-        const u32 bodyIdA = sA.bodyId;
-        const u32 bodyIdB = sB.bodyId;
-        if(bodyIdA == bodyIdB || bodyIdA >= this.m_physicsWorld.m_bodies.size() || bodyIdB >= this.m_physicsWorld.m_bodies.size())
-            return;
-        if(!this.m_physicsWorld.m_bodies[bodyIdA].alive || !this.m_physicsWorld.m_bodies[bodyIdB].alive)
-            return;
-
-        if(
-            this.m_physicsWorld.m_bodies[bodyIdA].type == BodyType::Dynamic
-            && this.m_physicsWorld.m_bodies[bodyIdA].setIndex != s_AwakeSetIndex
-            && this.m_physicsWorld.m_bodies[bodyIdA].setIndex != s_StaticSetIndex
-            && this.m_physicsWorld.m_bodies[bodyIdA].setIndex != s_DisabledSetIndex
-        )
-            this.m_physicsWorld.wakeBody(this.m_physicsWorld.makeBodyId(bodyIdA));
-        if(
-            this.m_physicsWorld.m_bodies[bodyIdB].type == BodyType::Dynamic
-            && this.m_physicsWorld.m_bodies[bodyIdB].setIndex != s_AwakeSetIndex
-            && this.m_physicsWorld.m_bodies[bodyIdB].setIndex != s_StaticSetIndex
-            && this.m_physicsWorld.m_bodies[bodyIdB].setIndex != s_DisabledSetIndex
-        )
-            this.m_physicsWorld.wakeBody(this.m_physicsWorld.makeBodyId(bodyIdB));
-
-        in Body bA = this.m_physicsWorld.m_bodies[bodyIdA];
-        in Body bB = this.m_physicsWorld.m_bodies[bodyIdB];
-        if(bA.setIndex >= this.m_physicsWorld.m_solverSets.size() || bB.setIndex >= this.m_physicsWorld.m_solverSets.size())
-            return;
-        if(bA.localIndex >= this.m_physicsWorld.m_solverSets[bA.setIndex].sims.size() || bB.localIndex >= this.m_physicsWorld.m_solverSets[bB.setIndex].sims.size())
-            return;
-
-        const b8 dynA = (bA.type == BodyType::Dynamic) && (bA.setIndex == s_AwakeSetIndex);
-        const b8 dynB = (bB.type == BodyType::Dynamic) && (bB.setIndex == s_AwakeSetIndex);
-        if(!dynA && !dynB)
-            return;
-
-        in BodySim simA0 = this.m_physicsWorld.m_solverSets[bA.setIndex].sims[bA.localIndex];
-        in BodySim simB0 = this.m_physicsWorld.m_solverSets[bB.setIndex].sims[bB.localIndex];
-        const VectorSingle posA0(simA0.transform.position);
-        const VectorSingle rotA0 = SafeNormalizeQuat(VectorSingle(simA0.transform.rotation));
-        const VectorSingle posB0(simB0.transform.position);
-        const VectorSingle rotB0 = SafeNormalizeQuat(VectorSingle(simB0.transform.rotation));
-
-        const Manifold m = CollideShapePair(
-            sA,
-            posA0,
-            rotA0,
-            sB,
-            posB0,
-            rotB0,
-            0.0f,
-            this.m_physicsWorld.m_hullShapes,
-            this.m_physicsWorld.m_meshShapes,
-            this.m_physicsWorld.m_heightfieldShapes,
-            this.m_physicsWorld.m_compoundShapes,
-            this.m_physicsWorld.m_scaledShapes,
-            this.m_physicsWorld.m_chainShapes,
-            this.m_physicsWorld.m_sdfShapes
-        );
-        const u32 pc = m.pointCount();
-        if(pc == 0u)
-            return;
-
-        f32 mu = 0.6f;
-        f32 statMu = 0.6f;
-        f32 rest = 0.0f;
-        f32 rollRes = 0.0f;
-        f32 tanSpd = 0.0f;
-        VectorSingle surfVel(0.0f);
-        VectorSingle anisoFric(0.0f);
-        VectorSingle fDir(1.0f, 0.0f, 0.0f, 0.0f);
-        u32 matFlags = 0u;
-        CombineResolvedSurfaceMaterialsCore(sA.material, rotA0, sB.material, rotB0, mu, statMu, rest, rollRes, tanSpd, surfVel, anisoFric, fDir, matFlags);
-
-        const VectorSingle n = SafeNormalizeVec3(VectorSingle(m.normalTwist, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-        const u32 flagsA = bA.flags;
-        const u32 flagsB = bB.flags;
-        f32 invMassA = 0.0f;
-        if(dynA && (flagsA & 0x07u) != 0x07u)
-            invMassA = simA0.invMass();
-        f32 invMassB = 0.0f;
-        if(dynB && (flagsB & 0x07u) != 0x07u)
-            invMassB = simB0.invMass();
-        MatrixSingle invIAMat = MatrixSingle(0.0f);
-        if(dynA)
-            invIAMat = Matrix3MaskAngularLocks(Matrix3FromSymMat3(simA0.invInertiaWorld), flagsA);
-        MatrixSingle invIBMat = MatrixSingle(0.0f);
-        if(dynB)
-            invIBMat = Matrix3MaskAngularLocks(Matrix3FromSymMat3(simB0.invInertiaWorld), flagsB);
-
-        VectorSingle comA = simA0.center();
-        VectorSingle rotCurA = rotA0;
-        const VectorSingle locCenterA = simA0.localCenter();
-        VectorSingle comB = simB0.center();
-        VectorSingle rotCurB = rotB0;
-        const VectorSingle locCenterB = simB0.localCenter();
-
-        VectorSingle vA(0.0f);
-        VectorSingle wA(0.0f);
-        if(bA.type != BodyType::Static && bA.localIndex < this.m_physicsWorld.m_solverSets[bA.setIndex].states.size()){
-            in BodyState stA = this.m_physicsWorld.m_solverSets[bA.setIndex].states[bA.localIndex];
-            vA = VectorSingle(stA.linearVelocity);
-            wA = VectorSingle(stA.angularVelocity);
-        }
-        VectorSingle vB(0.0f);
-        VectorSingle wB(0.0f);
-        if(bB.type != BodyType::Static && bB.localIndex < this.m_physicsWorld.m_solverSets[bB.setIndex].states.size()){
-            in BodyState stB = this.m_physicsWorld.m_solverSets[bB.setIndex].states[bB.localIndex];
-            vB = VectorSingle(stB.linearVelocity);
-            wB = VectorSingle(stB.angularVelocity);
+        for(usize fi = 0u; fi < pairCount; ++fi){
+            const u32 shapeIdxA = this.m_syncScratch.gpuStepFallbackShapeAsScratch[fi];
+            const u32 shapeIdxB = this.m_syncScratch.gpuStepFallbackShapeBsScratch[fi];
+            if(shapeIdxA >= this.m_physicsWorld.m_shapes.size() || shapeIdxB >= this.m_physicsWorld.m_shapes.size() || shapeIdxA == shapeIdxB)
+                continue;
+            in Shape sA = this.m_physicsWorld.m_shapes[shapeIdxA];
+            in Shape sB = this.m_physicsWorld.m_shapes[shapeIdxB];
+            if(!sA.alive() || !sB.alive() || sA.isSensor() || sB.isSensor())
+                continue;
+            const u32 bodyIdA = sA.bodyId;
+            const u32 bodyIdB = sB.bodyId;
+            if(bodyIdA == bodyIdB || bodyIdA >= this.m_physicsWorld.m_bodies.size() || bodyIdB >= this.m_physicsWorld.m_bodies.size())
+                continue;
+            if(!this.m_physicsWorld.m_bodies[bodyIdA].alive || !this.m_physicsWorld.m_bodies[bodyIdB].alive)
+                continue;
+            if(
+                this.m_physicsWorld.m_bodies[bodyIdA].type == BodyType::Dynamic
+                && this.m_physicsWorld.m_bodies[bodyIdA].setIndex != s_AwakeSetIndex
+                && this.m_physicsWorld.m_bodies[bodyIdA].setIndex != s_StaticSetIndex
+                && this.m_physicsWorld.m_bodies[bodyIdA].setIndex != s_DisabledSetIndex
+            )
+                this.m_physicsWorld.wakeBody(this.m_physicsWorld.makeBodyId(bodyIdA));
+            if(
+                this.m_physicsWorld.m_bodies[bodyIdB].type == BodyType::Dynamic
+                && this.m_physicsWorld.m_bodies[bodyIdB].setIndex != s_AwakeSetIndex
+                && this.m_physicsWorld.m_bodies[bodyIdB].setIndex != s_StaticSetIndex
+                && this.m_physicsWorld.m_bodies[bodyIdB].setIndex != s_DisabledSetIndex
+            )
+                this.m_physicsWorld.wakeBody(this.m_physicsWorld.makeBodyId(bodyIdB));
         }
 
-        u32 deepPi = 0u;
-        f32 minSep = s_MaxF32;
-        for(u32 pi = 0u; pi < pc; ++pi){
-            const f32 sep = m.points[pi].separation();
-            if(sep < minSep){
-                minSep = sep;
-                deepPi = pi;
-            }
-        }
-        b8 posChanged = false;
-        if(minSep < -s_LinearSlop){
-            const f32 corr = Min((-minSep - s_LinearSlop) * 0.4f, 0.2f);
-            const VectorSingle rPosA = (posA0 + m.points[deepPi].anchorA()) - comA;
-            const VectorSingle rPosB = (posB0 + m.points[deepPi].anchorB()) - comB;
-            const VectorSingle rnPosA = Cross(rPosA, n);
-            const VectorSingle rnPosB = Cross(rPosB, n);
-            const VectorSingle iRnPosA = Matrix3MulVec(invIAMat, rnPosA);
-            const VectorSingle iRnPosB = Matrix3MulVec(invIBMat, rnPosB);
-            const f32 kPos = invMassA + invMassB + Vector3Dot(rnPosA, iRnPosA).x + Vector3Dot(rnPosB, iRnPosB).x;
-            if(kPos > 1.0e-12f && corr > 0.0f){
-                const f32 jp = corr / kPos;
-                if(dynA){
-                    comA -= ApplyLinearLocks(n * (invMassA * jp), flagsA);
-                    rotCurA = SafeNormalizeQuat(IntegrateDeltaQuaternion(rotCurA, ApplyAngularLocks(-iRnPosA * jp, flagsA), 1.0f));
-                    posChanged = true;
-                }
-                if(dynB){
-                    comB += ApplyLinearLocks(n * (invMassB * jp), flagsB);
-                    rotCurB = SafeNormalizeQuat(IntegrateDeltaQuaternion(rotCurB, ApplyAngularLocks(iRnPosB * jp, flagsB), 1.0f));
-                    posChanged = true;
-                }
-            }
-        }
+        const f32 h = Max(stepDt, 1.0e-4f);
+        const f32 invH = 1.0f / h;
+        const Softness dynSoft = MakeSoftness(this.m_physicsWorld.m_def.contactHertz, this.m_physicsWorld.m_def.contactDampingRatio, h);
+        const Softness statSoft = MakeSoftness(2.0f * this.m_physicsWorld.m_def.contactHertz, this.m_physicsWorld.m_def.contactDampingRatio, h);
+        f32 xpbdAlpha = 0.0f;
+        if(this.m_physicsWorld.m_def.enableXpbdContacts)
+            xpbdAlpha = this.m_physicsWorld.m_def.contactCompliance * invH * invH;
 
-        VectorSingle t1(0.0f);
-        VectorSingle t2(0.0f);
-        ComputeTangentBasisFromUnitNormal(n, t1, t2);
-        f32 tanScale1 = 1.0f;
-        f32 tanScale2 = 1.0f;
-        if((matFlags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u){
-            const VectorSingle projDir = fDir - n * Vector3Dot(fDir, n).x;
-            if(Vector3LengthSq(projDir).x > 1.0e-10f){
-                t1 = SafeNormalizeVec3(projDir, t1);
-                t2 = SafeNormalizeVec3(Cross(n, t1), t2);
-            }
-            tanScale1 = Max(anisoFric.x, 0.0f);
-            tanScale2 = Max(anisoFric.y, 0.0f);
-        }
-        VectorSingle tanTarget = t1 * tanSpd;
-        if((matFlags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u)
-            tanTarget += surfVel - n * Vector3Dot(surfVel, n).x;
-        const f32 restThreshold = this.m_physicsWorld.m_def.restitutionThreshold;
-        const f32 effMaxStatMu = Max(mu, statMu);
-        f32 totalJn = 0.0f;
+        Vector<ContactConstraint> constraints;
+        Vector<ContactConstraintStepCache> caches;
+        Vector<u32> touchedBodyIds;
+        HashSet<u32> touchedBodySet;
+        constraints.reserve(pairCount);
+        caches.reserve(pairCount);
 
-        for(u32 pi = 0u; pi < pc; ++pi){
-            const VectorSingle rA = (posA0 + m.points[pi].anchorA()) - simA0.center();
-            const VectorSingle rB = (posB0 + m.points[pi].anchorB()) - simB0.center();
-            const VectorSingle rnA = Cross(rA, n);
-            const VectorSingle rnB = Cross(rB, n);
-            const VectorSingle iRnA = Matrix3MulVec(invIAMat, rnA);
-            const VectorSingle iRnB = Matrix3MulVec(invIBMat, rnB);
-            const f32 kN = invMassA + invMassB + Vector3Dot(rnA, iRnA).x + Vector3Dot(rnB, iRnB).x;
-            if(kN <= 1.0e-12f)
+        for(usize fi = 0u; fi < pairCount; ++fi){
+            const u32 shapeIdxA = this.m_syncScratch.gpuStepFallbackShapeAsScratch[fi];
+            const u32 shapeIdxB = this.m_syncScratch.gpuStepFallbackShapeBsScratch[fi];
+            if(shapeIdxA >= this.m_physicsWorld.m_shapes.size() || shapeIdxB >= this.m_physicsWorld.m_shapes.size() || shapeIdxA == shapeIdxB)
+                continue;
+            in Shape sA = this.m_physicsWorld.m_shapes[shapeIdxA];
+            in Shape sB = this.m_physicsWorld.m_shapes[shapeIdxB];
+            if(!sA.alive() || !sB.alive() || sA.isSensor() || sB.isSensor())
+                continue;
+            const u32 bodyIdA = sA.bodyId;
+            const u32 bodyIdB = sB.bodyId;
+            if(bodyIdA == bodyIdB || bodyIdA >= this.m_physicsWorld.m_bodies.size() || bodyIdB >= this.m_physicsWorld.m_bodies.size())
+                continue;
+            in Body bA = this.m_physicsWorld.m_bodies[bodyIdA];
+            in Body bB = this.m_physicsWorld.m_bodies[bodyIdB];
+            if(!bA.alive || !bB.alive)
+                continue;
+            if(bA.setIndex >= this.m_physicsWorld.m_solverSets.size() || bB.setIndex >= this.m_physicsWorld.m_solverSets.size())
+                continue;
+            if(bA.localIndex >= this.m_physicsWorld.m_solverSets[bA.setIndex].sims.size() || bB.localIndex >= this.m_physicsWorld.m_solverSets[bB.setIndex].sims.size())
                 continue;
 
-            const VectorSingle relV = (vB + Cross(wB, rB)) - (vA + Cross(wA, rA));
-            const f32 vn = Vector3Dot(relV, n).x;
-            if(vn < 0.0f){
-                f32 restBias = 0.0f;
-                if(vn < -restThreshold)
-                    restBias = -rest * vn;
-                const f32 jn = Max((-vn + restBias) / kN, 0.0f);
-                if(jn > 0.0f){
-                    totalJn += jn;
-                    if(dynA){
-                        vA -= ApplyLinearLocks(n * (invMassA * jn), flagsA);
-                        wA -= ApplyAngularLocks(iRnA * jn, flagsA);
-                    }
-                    if(dynB){
-                        vB += ApplyLinearLocks(n * (invMassB * jn), flagsB);
-                        wB += ApplyAngularLocks(iRnB * jn, flagsB);
-                    }
-                    if(effMaxStatMu > 0.0f){
-                        const VectorSingle relVPost = (vB + Cross(wB, rB)) - (vA + Cross(wA, rA));
-                        const VectorSingle vtVec = (relVPost - n * Vector3Dot(relVPost, n).x) - tanTarget;
-                        const f32 vtLen = Sqrt(Vector3LengthSq(vtVec).x);
-                        if(vtLen > 1.0e-6f){
-                            const VectorSingle tDir = vtVec * (1.0f / vtLen);
-                            const f32 d1 = Vector3Dot(tDir, t1).x;
-                            const f32 d2 = Vector3Dot(tDir, t2).x;
-                            const f32 effAniso = Sqrt(tanScale1 * tanScale1 * d1 * d1 + tanScale2 * tanScale2 * d2 * d2);
-                            const VectorSingle rtA = Cross(rA, tDir);
-                            const VectorSingle rtB = Cross(rB, tDir);
-                            const VectorSingle iRtA = Matrix3MulVec(invIAMat, rtA);
-                            const VectorSingle iRtB = Matrix3MulVec(invIBMat, rtB);
-                            const f32 kT = invMassA + invMassB + Vector3Dot(rtA, iRtA).x + Vector3Dot(rtB, iRtB).x;
-                            if(kT > 1.0e-12f){
-                                const f32 uncJt = vtLen / kT;
-                                const f32 maxStat = effMaxStatMu * effAniso * jn;
-                                f32 jt = uncJt;
-                                if(uncJt > maxStat)
-                                    jt = Max(mu, 0.0f) * effAniso * jn;
-                                if(jt > 0.0f){
-                                    if(dynA){
-                                        vA += ApplyLinearLocks(tDir * (invMassA * jt), flagsA);
-                                        wA += ApplyAngularLocks(iRtA * jt, flagsA);
-                                    }
-                                    if(dynB){
-                                        vB -= ApplyLinearLocks(tDir * (invMassB * jt), flagsB);
-                                        wB -= ApplyAngularLocks(iRtB * jt, flagsB);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+            const b8 dynA = (bA.type == BodyType::Dynamic) && (bA.setIndex == s_AwakeSetIndex);
+            const b8 dynB = (bB.type == BodyType::Dynamic) && (bB.setIndex == s_AwakeSetIndex);
+            if(!dynA && !dynB)
+                continue;
+
+            in BodySim simA0 = this.m_physicsWorld.m_solverSets[bA.setIndex].sims[bA.localIndex];
+            in BodySim simB0 = this.m_physicsWorld.m_solverSets[bB.setIndex].sims[bB.localIndex];
+            const VectorSingle posA0(simA0.transform.position);
+            const VectorSingle rotA0 = SafeNormalizeQuat(VectorSingle(simA0.transform.rotation));
+            const VectorSingle posB0(simB0.transform.position);
+            const VectorSingle rotB0 = SafeNormalizeQuat(VectorSingle(simB0.transform.rotation));
+
+            const Manifold m = CollideShapePair(
+                sA,
+                posA0,
+                rotA0,
+                sB,
+                posB0,
+                rotB0,
+                0.0f,
+                this.m_physicsWorld.m_hullShapes,
+                this.m_physicsWorld.m_meshShapes,
+                this.m_physicsWorld.m_heightfieldShapes,
+                this.m_physicsWorld.m_compoundShapes,
+                this.m_physicsWorld.m_scaledShapes,
+                this.m_physicsWorld.m_chainShapes,
+                this.m_physicsWorld.m_sdfShapes
+            );
+            if(m.pointCount() == 0u)
+                continue;
+
+            f32 mu = 0.6f;
+            f32 statMu = 0.6f;
+            f32 rest = 0.0f;
+            f32 rollRes = 0.0f;
+            f32 tanSpd = 0.0f;
+            VectorSingle surfVel(0.0f);
+            VectorSingle anisoFric(1.0f, 1.0f, 1.0f, 0.0f);
+            VectorSingle fDir(1.0f, 0.0f, 0.0f, 0.0f);
+            u32 matFlags = 0u;
+            CombineResolvedSurfaceMaterialsCore(sA.material, rotA0, sB.material, rotB0, mu, statMu, rest, rollRes, tanSpd, surfVel, anisoFric, fDir, matFlags);
+
+            Contact c;
+            c.manifold = m;
+            c.edges[0u].bodyId = bodyIdA;
+            c.edges[1u].bodyId = bodyIdB;
+            c.shapeIdA = shapeIdxA;
+            c.shapeIdB = shapeIdxB;
+            c.friction = mu;
+            c.staticFriction = statMu;
+            c.restitution = rest;
+            c.rollingResistance = rollRes;
+            c.tangentSpeed = tanSpd;
+            c.surfaceVelocity = f32x4(surfVel, 0.0f);
+            c.anisotropicFriction = f32x4(anisoFric, 0.0f);
+            c.frictionDirection = f32x4(fDir, 0.0f);
+            c.flags = matFlags;
+
+            ContactConstraint cc;
+            ContactConstraintStepCache cache;
+            PrepareContactConstraintWithCacheForManifold(
+                this.m_physicsWorld.m_bodies,
+                this.m_physicsWorld.m_solverSets,
+                c,
+                m,
+                dynSoft,
+                statSoft,
+                this.m_physicsWorld.m_def.contactHertz,
+                this.m_physicsWorld.m_def.contactDampingRatio,
+                h,
+                this.m_physicsWorld.m_def.enableContactSoftening,
+                false,
+                this.m_physicsWorld.m_def.enablePerPointFriction,
+                cc,
+                cache
+            );
+            if(cc.pointCount == 0u)
+                continue;
+
+            constraints.push_back(cc);
+            caches.push_back(cache);
+            if(dynA && touchedBodySet.insert(bodyIdA).second)
+                touchedBodyIds.push_back(bodyIdA);
+            if(dynB && touchedBodySet.insert(bodyIdB).second)
+                touchedBodyIds.push_back(bodyIdB);
+        }
+
+        if(constraints.empty())
+            return false;
+
+        u32 velIters = 4u;
+        u32 posIters = 4u;
+        mut Vector<BodyState> awakeStates = this.m_physicsWorld.m_solverSets[s_AwakeSetIndex].states;
+        mut Span<BodyState> statesSpan(awakeStates);
+        for(usize bi = 0u; bi < touchedBodyIds.size(); ++bi){
+            const u32 bodyId = touchedBodyIds[bi];
+            in Body bRef = this.m_physicsWorld.m_bodies[bodyId];
+            velIters = Max(velIters, cast<u32>(bRef.minVelocityIterations));
+            posIters = Max(posIters, cast<u32>(bRef.minPositionIterations));
+            if(bRef.localIndex >= awakeStates.size())
+                continue;
+            awakeStates[bRef.localIndex].deltaPositionFlags = f32x3_u32(0.0f, 0.0f, 0.0f, bRef.flags);
+            awakeStates[bRef.localIndex].deltaRotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+        }
+
+        for(u32 vIter = 0u; vIter < velIters; ++vIter){
+            const b8 reuseSep = (vIter > 0u);
+            for(usize ci = 0u; ci < constraints.size(); ++ci){
+                SolveContactConstraintCachedWithMode(
+                    statesSpan,
+                    constraints[ci],
+                    caches[ci],
+                    invH,
+                    false,
+                    reuseSep,
+                    this.m_physicsWorld.m_def.enableBlockSolver,
+                    this.m_physicsWorld.m_def.enableSplitImpulse,
+                    this.m_physicsWorld.m_def.enableXpbdContacts,
+                    xpbdAlpha
+                );
             }
         }
-        if(rollRes > 0.0f && totalJn > 0.0f){
-            const MatrixSingle rollMass = Matrix3InvertSymmetric(Matrix3Add(invIAMat, invIBMat));
-            VectorSingle rollImpulse = -Matrix3MulVec(rollMass, wB - wA);
-            const f32 maxRoll = rollRes * totalJn;
-            const f32 rLenSq = Vector3LengthSq(rollImpulse).x;
-            if(rLenSq > maxRoll * maxRoll && rLenSq > 1.0e-18f)
-                rollImpulse = rollImpulse * (maxRoll / Sqrt(rLenSq));
-            if(dynA)
-                wA -= ApplyAngularLocks(Matrix3MulVec(invIAMat, rollImpulse), flagsA);
-            if(dynB)
-                wB += ApplyAngularLocks(Matrix3MulVec(invIBMat, rollImpulse), flagsB);
+
+        for(usize ci = 0u; ci < constraints.size(); ++ci)
+            ApplyRestitutionContactConstraintCached(statesSpan, constraints[ci], caches[ci], this.m_physicsWorld.m_def.restitutionThreshold);
+
+        for(u32 posIter = 0u; posIter < posIters; ++posIter){
+            b8 anyProj = false;
+            for(usize ci = 0u; ci < constraints.size(); ++ci){
+                if(ProjectContactConstraintPosition(statesSpan, constraints[ci], caches[ci], this.m_physicsWorld.m_def.enableXpbdContacts, xpbdAlpha))
+                    anyProj = true;
+            }
+            if(!anyProj)
+                break;
         }
 
-        if(dynA)
-            this.commitFallbackResolvedDynamicBody(bodyIdA, bA, vA, wA, posChanged, comA, locCenterA, rotCurA, outMovedBodies);
-        if(dynB)
-            this.commitFallbackResolvedDynamicBody(bodyIdB, bB, vB, wB, posChanged, comB, locCenterB, rotCurB, outMovedBodies);
+        const b8 enableDoublePrecisionPositions = this.m_physicsWorld.m_def.enableDoublePrecisionPositions;
+        mut Vector<BodySim> awakeSims = this.m_physicsWorld.m_solverSets[s_AwakeSetIndex].sims;
+        for(usize bi = 0u; bi < touchedBodyIds.size(); ++bi){
+            const u32 bodyId = touchedBodyIds[bi];
+            in Body bRef = this.m_physicsWorld.m_bodies[bodyId];
+            if(bRef.localIndex >= awakeSims.size() || bRef.localIndex >= awakeStates.size())
+                continue;
+            mut BodySim outSim = awakeSims[bRef.localIndex];
+            mut BodyState outSt = awakeStates[bRef.localIndex];
+            const VectorSingle deltaP = VectorSingle(outSt.deltaPositionFlags, 0.0f);
+            const VectorSingle deltaQ = VectorSingle(outSt.deltaRotation);
+            const b8 hasPosChange = (deltaP.x != 0.0f || deltaP.y != 0.0f || deltaP.z != 0.0f);
+            const b8 hasRotChange = (deltaQ.x != 0.0f || deltaQ.y != 0.0f || deltaQ.z != 0.0f);
+            if(hasPosChange || hasRotChange){
+                const VectorSingle prevCenter = outSim.center();
+                const VectorSingle prevRot = VectorSingle(outSim.transform.rotation);
+                VectorSingle newRot = prevRot;
+                if(hasRotChange)
+                    newRot = SafeNormalizeQuat(QuaternionMultiply(deltaQ, newRot));
+                const VectorSingle localCenter = outSim.localCenter();
+                const b8 hasLocalCenter = (localCenter.x != 0.0f || localCenter.y != 0.0f || localCenter.z != 0.0f);
+                VectorSingle newCenter(0.0f);
+                VectorSingle newPos(0.0f);
+                if(enableDoublePrecisionPositions){
+                    VectorSingle deltaPos = deltaP;
+                    VectorSingle newCenterOffset(0.0f);
+                    if(hasLocalCenter){
+                        const VectorSingle oldCenterOffset = Vector3Rotate(localCenter, prevRot);
+                        newCenterOffset = Vector3Rotate(localCenter, newRot);
+                        deltaPos = deltaP + oldCenterOffset - newCenterOffset;
+                    }
+                    const VectorDouble posD = outSim.positionDoubleValues() + VectorDouble(cast<f64>(deltaPos.x), cast<f64>(deltaPos.y), cast<f64>(deltaPos.z), 0.0);
+                    outSim.setPositionDoubleValues(posD);
+                    newPos = VectorSingle(cast<f32>(posD.x), cast<f32>(posD.y), cast<f32>(posD.z), 0.0f);
+                    newCenter = VectorSingle(cast<f32>(posD.x + cast<f64>(newCenterOffset.x)), cast<f32>(posD.y + cast<f64>(newCenterOffset.y)), cast<f32>(posD.z + cast<f64>(newCenterOffset.z)), 0.0f);
+                }
+                else{
+                    newCenter = prevCenter + deltaP;
+                    newPos = newCenter;
+                    if(hasLocalCenter)
+                        newPos = newCenter - Vector3Rotate(localCenter, newRot);
+                    outSim.setPositionDoubleValues(VectorDouble(cast<f64>(newPos.x), cast<f64>(newPos.y), cast<f64>(newPos.z), 0.0));
+                }
+                outSim.setCenter(newCenter);
+                outSim.transform = Transform3D(newPos, newRot);
+                if(hasRotChange)
+                    outSim.invInertiaWorld = SymMat3FromMatrix3(RotateSymMatrix3(newRot, Matrix3FromSymMat3(outSim.invInertiaLocal)));
+                const VectorSingle xfPos(outSim.transform.position);
+                const VectorSingle xfRot(outSim.transform.rotation);
+                u32 sId = bRef.headShapeId;
+                while(sId != s_NullIndex){
+                    mut Shape sh = this.m_physicsWorld.m_shapes[sId];
+                    if(sh.alive()){
+                        VectorSingle aMin(0.0f);
+                        VectorSingle aMax(0.0f);
+                        ComputeShapeWorldAabbValues(sh, xfPos, xfRot, this.m_physicsWorld.m_hullShapes, this.m_physicsWorld.m_meshShapes, this.m_physicsWorld.m_heightfieldShapes, this.m_physicsWorld.m_compoundShapes, this.m_physicsWorld.m_scaledShapes, this.m_physicsWorld.m_chainShapes, this.m_physicsWorld.m_sdfShapes, aMin, aMax);
+                        sh.aabb = Aabb3D(aMin, aMax);
+                    }
+                    sId = sh.nextShapeId;
+                }
+            }
+            outSt.deltaPositionFlags = f32x3_u32(0.0f, 0.0f, 0.0f, outSt.deltaPositionFlags.w);
+            outSt.deltaRotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+            if(cast<usize>(bodyId) < outMovedBodies.size())
+                outMovedBodies[bodyId] = 1u;
+        }
+        return true;
     }
 
-    private void processGpuResidentStepEvents(in b8 preserveExistingMoveEvents, in b8 processGpuEnvFluids){
+    private void processGpuResidentStepEvents(in f32 stepDt, in b8 preserveExistingMoveEvents, in b8 processGpuEnvFluids){
         this.m_physicsWorld.m_inStep = true;
         if(!preserveExistingMoveEvents)
             this.m_physicsWorld.m_bodyMoveEvents.clear();
@@ -3642,7 +3640,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 this.m_syncScratch.gpuStepFluidSamplesByIdxScratch[fi].clear();
         }
 
-        b8 needsCpuFallbackSync = false;
+        const b8 overflowNeedsResync = this.m_gpuDispatcher.lastResidentEventBatchHadOverflow();
+        b8 hasFallbackPairs = false;
         this.m_syncScratch.gpuStepFallbackShapeAsScratch.clear();
         this.m_syncScratch.gpuStepFallbackShapeBsScratch.clear();
         this.m_syncScratch.gpuStepSeenFallbackPairsScratch.clear();
@@ -3740,7 +3739,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                     sample.bodyId = this.m_physicsWorld.makeBodyId(bodyId);
                     sample.submergedFraction = ev.pointImpulse.w;
                     sample.impactSpeed = ev.normalApproach.w;
-                    sample.impactImpulse = bit_cast<f32>(ev.bodyIds.z);
+                    sample.impactImpulse = ev.impactImpulse;
                     sample.cob = f32x4(ev.pointImpulse.x, ev.pointImpulse.y, ev.pointImpulse.z, 0.0f);
                     sample.localSurfNorm = f32x4(ev.normalApproach.x, ev.normalApproach.y, ev.normalApproach.z, 0.0f);
                     sample.hasLocalSurfNorm = true;
@@ -3748,7 +3747,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 }
             }
             else if(evType == s_GpuEventCpuFallback){
-                needsCpuFallbackSync = true;
+                hasFallbackPairs = true;
                 const u32 sA = ev.header.y;
                 const u32 sB = ev.header.z;
                 if(sA != s_NullIndex && sB != s_NullIndex && sA != sB){
@@ -3850,7 +3849,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
 
         const b8 wantGpuBodyMoveEvents = !preserveExistingMoveEvents && (this.m_onBodyMove.has_value() || (this.publishEventsToMessageBus() && this.publishContinuousEventsToMessageBus()));
         this.m_physicsWorld.m_inStep = false;
-        if(!this.m_pendingCpuWakeBodiesScratch.empty() || needsCpuFallbackSync || wantGpuBodyMoveEvents){
+        if(!this.m_pendingCpuWakeBodiesScratch.empty() || hasFallbackPairs || overflowNeedsResync || wantGpuBodyMoveEvents){
             this.syncGpuResidentToWorld();
             for(usize wi = 0u; wi < this.m_pendingCpuWakeBodiesScratch.size(); ++wi){
                 const u32 wakeBodyId = this.m_pendingCpuWakeBodiesScratch[wi];
@@ -3863,15 +3862,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             if(!this.m_syncScratch.gpuStepFallbackShapeAsScratch.empty()){
                 this.m_syncScratch.gpuStepMovedFallbackBodiesScratch.clear();
                 this.m_syncScratch.gpuStepMovedFallbackBodiesScratch.resize(this.m_physicsWorld.m_bodies.size(), 0u);
-                for(usize fi = 0u; fi < this.m_syncScratch.gpuStepFallbackShapeAsScratch.size(); ++fi)
-                    this.resolveGpuResidentFallbackContactPair(this.m_syncScratch.gpuStepFallbackShapeAsScratch[fi], this.m_syncScratch.gpuStepFallbackShapeBsScratch[fi], this.m_syncScratch.gpuStepMovedFallbackBodiesScratch);
-
-                for(usize bi = 0u; bi < this.m_syncScratch.gpuStepMovedFallbackBodiesScratch.size(); ++bi){
-                    if(this.m_syncScratch.gpuStepMovedFallbackBodiesScratch[bi] != 0u){
-                        anyMoved = true;
-                        break;
-                    }
-                }
+                anyMoved = this.resolveGpuResidentFallbackContactPairs(stepDt, this.m_syncScratch.gpuStepMovedFallbackBodiesScratch);
             }
             if(anyMoved){
                 ++this.m_physicsWorld.m_poseMutationVersion;
@@ -3924,8 +3915,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                     );
                 }
             }
-            if(needsCpuFallbackSync)
-                this.m_gpuDispatcher.invalidateGpuResidentState();
+            if(anyMoved)
+                this.m_gpuDispatcher.uploadAwakeBodiesToGpuResident(this.m_physicsWorld);
         }
     }
 
@@ -3938,7 +3929,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 stepGpuBulletToiResident(in f32 dt){
-        return this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, dt);
+        return this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, dt, false);
     }
 
     public b8 stepSoftBodyGpu(
@@ -3946,26 +3937,13 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         in Optional<in PhysicsEnvironment> env,
         in f32 dt,
         in b8 readbackToSoftBody,
-        in Optional<in SoftBodyGpuDeformTarget> deformTarget,
         mut Aabb3D outWorldAabb
     ){
-        return this.m_gpuDispatcher.stepSoftBodyGpu(softBody, this.m_physicsWorld, env, dt, readbackToSoftBody, deformTarget, outWorldAabb, false);
+        return this.m_gpuDispatcher.stepSoftBodyGpu(softBody, this.m_physicsWorld, env, dt, readbackToSoftBody, outWorldAabb, false);
     }
 
     public b8 applyEnvironmentGpu(in PhysicsEnvironment env, in f32 dt){
         return this.m_gpuDispatcher.applyEnvironmentGpu(this.m_physicsWorld, env, dt);
-    }
-
-    public b8 applyExplosionGpu(
-        in VectorSingle origin,
-        in f32 radius,
-        in f32 impulse,
-        in f32 upwardBias,
-        in f32 falloffPower,
-        in b8 readbackToWorld,
-        in Filter filter
-    ){
-        return this.m_gpuDispatcher.applyExplosionGpu(this.m_physicsWorld, origin, radius, impulse, upwardBias, falloffPower, readbackToWorld, filter);
     }
 
     public b8 applyExplosion(in ExplosionDef def){
@@ -4233,7 +4211,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             this.m_syncScratch.envFluidStepScratch.clear();
             this.m_syncScratch.envForceFieldStepScratch.clear();
         }
-        const Optional<mut SoftBodyMeshSystem> softBodyMeshSystem = world.borrowSystem<SoftBodyMeshSystem>();
         if(!gpuResidentBaseEligible){
             this.m_prevGpuResidentContactPairs.clear();
             this.m_prevGpuResidentSensorPairs.clear();
@@ -4241,7 +4218,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         if(!gpuResidentNoReadbackEligible && this.m_gpuDispatcher.isGpuResidentDirtyCpu())
             this.syncGpuResidentToWorld();
 
-        mut CpuTaskScheduler scheduler = world.taskScheduler();
         b8 usedGpuResidentNoReadback = false;
         u32 stepsExecuted = 0u;
         while(this.m_accumulator + 1.0e-6f >= fixedDt && stepsExecuted < maxAllowedSteps){
@@ -4287,9 +4263,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 this.m_activeFractures,
                 this.m_syncScratch,
                 this.m_assetCache,
-                scheduler,
-                this.m_gpuDispatcher,
-                softBodyMeshSystem
+                this.m_gpuDispatcher
             );
 
             const Timer stepStart = TimerNow();
@@ -4302,20 +4276,20 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                     this.m_environmentScratch.elapsedTimeSec += fixedDt;
                 }
             }
-            if(gpuResidentNoReadbackActive && gpuEnvOk && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, false)){
+            const b8 hasBullets = (this.m_physicsWorld.m_bulletBodyCount > 0u);
+            if(gpuResidentNoReadbackActive && gpuEnvOk && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, false, false)){
                 usedGpuResidentNoReadback = true;
-                this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt);
+                this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt, false);
                 if(this.m_gpuDispatcher.pollGpuResidentEvents(this.m_gpuResidentEventsScratch))
-                    this.processGpuResidentStepEvents(false, true);
+                    this.processGpuResidentStepEvents(fixedDt, false, true);
             }
-            else if(gpuResidentHybridActive && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, false)){
+            else if(gpuResidentHybridActive && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, false, !hasBullets)){
                 usedGpuResidentNoReadback = false;
                 this.m_gpuDispatcher.clearEnvSplashPending();
-                this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt);
+                this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt, hasBullets);
                 this.m_physicsWorld.m_bodyMoveEvents.clear();
-                this.m_gpuDispatcher.syncGpuResidentToWorld(this.m_physicsWorld);
-                if(this.m_gpuDispatcher.readbackGpuResidentEvents(this.m_gpuResidentEventsScratch))
-                    this.processGpuResidentStepEvents(true, false);
+                if(this.m_gpuDispatcher.syncGpuResidentToWorldAndReadbackEvents(this.m_physicsWorld, this.m_gpuResidentEventsScratch))
+                    this.processGpuResidentStepEvents(fixedDt, true, false);
             }
             else{
                 usedGpuResidentNoReadback = false;
@@ -4328,7 +4302,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                     if(!this.m_environmentScratch.fluids.empty() || !this.m_environmentScratch.forceFields.empty()){
                         this.m_syncScratch.seenFluidIdsThisStep.clear();
                         this.m_syncScratch.ecsFluidSplashScratch.clear();
-                        StepEcsCollectedEnvironmentWithScheduler(!envSteppedOnGpu, false, fixedDt, this.m_physicsWorld, world, this.m_environmentScratch, this.m_syncScratch, scheduler);
+                        StepEcsCollectedEnvironment(!envSteppedOnGpu, false, fixedDt, this.m_physicsWorld, world, this.m_environmentScratch, this.m_syncScratch);
                         FinalizeEcsFluidStepEvents(this.m_bodyIndexToEntity, this.m_syncScratch);
                     }
                     else if(!this.m_syncScratch.ecsFluidImmersionState.empty() || !this.m_syncScratch.activeFluidEntitiesById.empty()){
@@ -4337,7 +4311,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                         FinalizeEcsFluidStepEvents(this.m_bodyIndexToEntity, this.m_syncScratch);
                     }
                 }
-                StepWorldWithGpu(this.m_physicsWorld, this.m_gpuDispatcher, fixedDt, subStepCount, scheduler);
+                StepWorldWithGpu(this.m_physicsWorld, this.m_gpuDispatcher, fixedDt, subStepCount);
             }
             this.m_lastStepMs = DurationInMS<f64>(TimerNow(), stepStart);
 

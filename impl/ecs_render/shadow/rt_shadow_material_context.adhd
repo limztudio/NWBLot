@@ -4,7 +4,6 @@
 
 #include <impl/ecs_render/raytrace/ray_trace_material_resources.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
-#include <impl/ecs_render/shadow/rt_shadow_state.adhd>
 #include <impl/ecs_render/shadow/prepared_shadow_material_context.adhd>
 
 
@@ -39,11 +38,7 @@ b8 CanCapturePreparedShadowMaterialContextCacheReuse(
 ){
     if(instanceMaterialCount == 0u || instanceCount == 0u || materialTypedByteCount == 0u || !validStorage)
         return false;
-    if(route == PreparedShadowMaterialContextRoute::Hardware)
-        return hwHashValid && hwHash == expectedHash;
-    if(route == PreparedShadowMaterialContextRoute::Software)
-        return swHashValid && swHash == expectedHash;
-    return false;
+    return MatchesPreparedShadowMaterialContextHash(route, hwHashValid, hwHash, swHashValid, swHash, expectedHash);
 }
 
 b8 PreparedShadowMaterialContext::capture(

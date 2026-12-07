@@ -1,0 +1,49 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_resolve_binding_slots.adhd"
+#include "shadow_guided_upsample.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/shadow_resolve_upsample_cs"), shader_define("NWB_SHADOW_RESOLVE_CHANNELS", "1", "3")]
+class ShadowResolveUpsamplePipeline{
+    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        in GpuTexture2D<f32x4> geometry,
+        in GpuTexture2D<f32x4> depth,
+        in GpuTexture2D<f32x4> worldPosition,
+        in GpuTexture2D<f32x4> normal,
+        in GpuTexture2DArray<f32x4> inputColor,
+        mut GpuRWTexture2DArray<f32x4> visibilityStorage,
+        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        in NwbShadowResolveParams params
+    ){
+        const u32 slotStart = params.lightSlotStart;
+        const u32 slotEnd = Min(slotStart + params.lightSlotCount, s_ShaderSceneShadowSlotCount);
+        NwbShadowGuidedUpsampleRun(
+            params,
+            geometry,
+            depth,
+            worldPosition,
+            normal,
+            inputColor,
+            visibilityStorage,
+            sceneShading,
+            dispatchThreadID,
+            groupThreadID,
+            groupID,
+            slotStart,
+            slotEnd
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

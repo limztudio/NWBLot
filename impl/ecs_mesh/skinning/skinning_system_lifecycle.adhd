@@ -3,11 +3,11 @@
 
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
-#include <impl/ecs_mesh/skinning/gpu/constants.adhd>
-#include <impl/ecs_mesh/skinning/gpu/local_bounds_cs.adhd>
-#include <impl/ecs_mesh/skinning/gpu/meshlet_bounds_cs.adhd>
-#include <impl/ecs_mesh/skinning/gpu/repack_normals_cs.adhd>
-#include <impl/ecs_mesh/skinning/gpu/skinning_cs.adhd>
+#include <impl/ecs_mesh/skinning/constants.adhd>
+#include <impl/ecs_mesh/skinning/local_bounds_cs.adhd>
+#include <impl/ecs_mesh/skinning/meshlet_bounds_cs.adhd>
+#include <impl/ecs_mesh/skinning/repack_normals_cs.adhd>
+#include <impl/ecs_mesh/skinning/skinning_cs.adhd>
 #include <impl/ecs_mesh/skinning/skinning_internal.adhd>
 #include <impl/ecs_mesh/skinning/submission_state.adhd>
 
@@ -115,15 +115,18 @@ void MeshSkinningSystem::invalidateResources(){
     this.resetPipelineResources();
 }
 
-Expected<RuntimeMeshDesc> MeshSkinningSystem::resolveRuntimeMesh(in EntityID entity){
+Expected<RuntimeMeshDesc, RenderableMeshResolution> MeshSkinningSystem::resolveRuntimeMesh(in EntityID entity){
     const Optional<mut SkinnedMeshBindingComponent> binding = this.m_world.borrowComponent<SkinnedMeshBindingComponent>(entity);
     if(!binding.has_value())
-        return MakeUnexpected(Failure());
+        return MakeUnexpected(RenderableMeshResolution::Absent);
     const RuntimeMeshHandle handle = binding.value().runtimeMesh;
     const auto instance = this.m_runtimeMeshCache.findInstance(handle);
     if(!instance.has_value())
-        return MakeUnexpected(Failure());
-    return BuildSkinnedRuntimeMeshDesc(entity, handle, instance.value(), s_RuntimeSkinningMeshletFrustumCullingEnabled, s_RuntimeSkinningMeshletConeCullingEnabled);
+        return MakeUnexpected(RenderableMeshResolution::Unavailable);
+    const Expected<RuntimeMeshDesc> built = BuildSkinnedRuntimeMeshDesc(entity, handle, instance.value(), s_RuntimeSkinningMeshletFrustumCullingEnabled, s_RuntimeSkinningMeshletConeCullingEnabled);
+    if(!built.has_value())
+        return MakeUnexpected(RenderableMeshResolution::Unavailable);
+    return built.value();
 }
 
 void MeshSkinningSystem::markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests){

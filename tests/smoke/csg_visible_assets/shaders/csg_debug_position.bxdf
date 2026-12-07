@@ -8,7 +8,7 @@ const f32 s_SmokeCsgDebugPositionXyExtent = 6.0f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
     const f32 invXyExtent = 1.0f / s_SmokeCsgDebugPositionXyExtent;
     const VectorSingle scaled = VectorSingle(surface.worldPosition.x, surface.worldPosition.y, surface.worldPosition.z, 0.0f) * VectorSingle(invXyExtent, invXyExtent, 0.5f, 0.0f) + VectorSingle(0.5f);
     const VectorSingle clamped = Clamp(scaled, VectorSingle(0.0f), VectorSingle(1.0f));

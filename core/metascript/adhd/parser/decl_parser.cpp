@@ -489,20 +489,40 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
 
     if(m_cursor.matchIdentifier(KeywordSemantics::s_Const)){
         ExternBindingAttrs extAttrs;
+        b8 hasVkConstantId = false;
+        u32 vkConstantId = 0u;
         for(const ParsedAttribute& attr : attributes){
             b8 matchedExtern = false;
             if(!tryParseExternAttribute(attr, extAttrs, isExtern, matchedExtern))
                 return false;
             if(!matchedExtern){
+                if(!isExtern && attr.name == KeywordSemantics::s_VkConstantId){
+                    if(hasVkConstantId){
+                        m_cursor.error(attr.line, attr.column, "duplicate '[vk_constant_id]' attribute on constant declaration");
+                        return false;
+                    }
+                    u64 parsedId = 0u;
+                    if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::IntegerLiteral
+                        || !LiteralDecoder::TryParseUnsignedIntegerLiteral(attr.arguments[0].text, parsedId)
+                        || parsedId > Limit<u32>::s_Max){
+                        m_cursor.error(attr.line, attr.column, "'[vk_constant_id(id)]' expects one non-negative 32-bit integer literal argument");
+                        return false;
+                    }
+                    hasVkConstantId = true;
+                    vkConstantId = static_cast<u32>(parsedId);
+                    continue;
+                }
                 m_cursor.error(span.line, span.column, isExtern
                     ? "unsupported attribute on 'extern const' declaration; only extern name/header attributes are permitted"
-                    : "attributes are not permitted on file-level 'const' declarations");
+                    : "attributes are not permitted on file-level 'const' declarations; only '[vk_constant_id(id)]' is supported");
                 return false;
             }
         }
         Stmt* stmt = m_stmtParser.parseConstDeclaration(span, isExtern);
         if(!stmt)
             return false;
+        stmt->hasVkConstantId = hasVkConstantId;
+        stmt->vkConstantId = vkConstantId;
         stmt->cppNamespace = importedNamespace;
         stmt->cppExportName = extAttrs.cppExportName;
         stmt->requiredHeader = extAttrs.cppRequiredHeader;

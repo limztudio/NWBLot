@@ -1,0 +1,97 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderReflectionFeedbackGroupSize = 8u;
+const u32 s_ShaderReflectionFeedbackSurfaceCount = 2u;
+const u32 s_ShaderReflectionFeedbackHeaderBytes = 16u;
+const u32 s_ShaderReflectionFeedbackEntryBytes = 4u;
+const u32 s_ShaderReflectionFeedbackHeaderValid = 1u;
+const u32 s_ShaderReflectionFeedbackWriteEnabled = 1u;
+const u32 s_ShaderReflectionFeedbackPreviousValid = 2u;
+const u32 s_ShaderReflectionFeedbackActive = 0u;
+const u32 s_ShaderReflectionFeedbackDormant = 2u;
+const u32 s_ShaderReflectionFeedbackProbePeriod = 16u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_ReflectionDefaultMaxRayDistance = 100.0f;
+const f32 s_ReflectionDefaultDistanceFadeStart = 80.0f;
+const f32 s_ReflectionDefaultRoughnessCutoff = 0.8f;
+const u32 s_ReflectionDefaultMaxOpticalQueries = 16u;
+const u32 s_ReflectionDefaultScreenMaxSteps = 96u;
+const f32 s_ReflectionDefaultScreenThickness = 0.03f;
+const f32 s_ReflectionDefaultScreenConfidenceThreshold = 0.8f;
+const f32 s_ReflectionDefaultScreenEdgeFade = 0.05f;
+const f32 s_ReflectionDefaultEnvTopR = 0.15f;
+const f32 s_ReflectionDefaultEnvTopG = 0.2f;
+const f32 s_ReflectionDefaultEnvTopB = 0.3f;
+const f32 s_ReflectionDefaultEnvBottomRgb = 0.04f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderReflectionClassifyGroupSize = 8u;
+const u32 s_ShaderReflectionTraceGroupSize = 64u;
+const u32 s_ShaderReflectionMaxGroupCountX = 65535u;
+const u32 s_ShaderReflectionTraceSliceRays = 8192u;
+const u32 s_ShaderReflectionIndirectArgumentBytes = 12u;
+const u32 s_ShaderReflectionQueueEntryBytes = 4u;
+const u32 s_ShaderReflectionCsgPushConstantBytes = 8u;
+const u32 s_ShaderReflectionModeDisabled = 0u;
+const u32 s_ShaderReflectionModeScreen = 1u;
+const u32 s_ShaderReflectionModeHardware = 2u;
+const u32 s_ShaderReflectionModeHybrid = 3u;
+
+const u32 s_ShaderReflectionDebugViewTraceSource = 1u;
+const u32 s_ShaderReflectionDebugViewConfidence = 2u;
+
+const f32 s_ShaderReflectionSourceFallback = 1.0f;
+const f32 s_ShaderReflectionSourceScreen = 2.0f;
+const f32 s_ShaderReflectionSourceHardware = 3.0f;
+const f32 s_ShaderReflectionSourceConfidenceEncodeScale = 0.5f;
+const f32 s_ShaderReflectionSourceConfidenceDecodeScale = 2.0f;
+
+const f32 s_ShaderReflectionPositionRelativeError = 0.0009765625f;
+
+const u32 s_ShaderReflectionDiagnosticWordBytes = 4u;
+const u32 s_ShaderReflectionCounterCandidates = 0u;
+const u32 s_ShaderReflectionCounterHardwareRays = 4u;
+const u32 s_ShaderReflectionCounterHardwareHits = 8u;
+const u32 s_ShaderReflectionCounterOpaquePixels = 12u;
+const u32 s_ShaderReflectionCounterGlassPixels = 16u;
+const u32 s_ShaderReflectionCounterFallbackPixels = 20u;
+const u32 s_ShaderReflectionCounterScreenAttempts = 24u;
+const u32 s_ShaderReflectionCounterScreenHits = 28u;
+const u32 s_ShaderReflectionCounterQueryBudgetUnits = 32u;
+const u32 s_ShaderReflectionCounterBootstrapEvents = 36u;
+const u32 s_ShaderReflectionCounterTransparentPaths = 40u;
+const u32 s_ShaderReflectionCounterUnsupportedPaths = 44u;
+const u32 s_ShaderReflectionCounterLimitedPaths = 48u;
+const u32 s_ShaderReflectionCounterAmbiguousPaths = 52u;
+const u32 s_ShaderReflectionCounterTirEvents = 56u;
+const u32 s_ShaderReflectionCounterMediumOverflowPaths = 60u;
+const u32 s_ShaderReflectionCounterPotentialReceivers = 64u;
+const u32 s_ShaderReflectionCounterScreenReturns = 68u;
+const u32 s_ShaderReflectionCounterFeedbackBypassedPixels = 72u;
+const u32 s_ShaderReflectionCounterFeedbackProbeTiles = 76u;
+const u32 s_ShaderReflectionCounterScreenIterationsLow = 80u;
+const u32 s_ShaderReflectionCounterScreenIterationsHigh = 84u;
+const u32 s_ShaderReflectionCounterScreenLimitMisses = 88u;
+const u32 s_ShaderReflectionCounterExteriorEligibleRays = 92u;
+const u32 s_ShaderReflectionCounterPhysicalQueries = 96u;
+const u32 s_ShaderReflectionCounterSize = 100u;
+const u32 s_ShaderReflectionCounterOpticalCandidates = 100u;
+const u32 s_ShaderReflectionCounterBufferBytes = 104u;
+
+const u32 s_ShaderReflectionCounterSubtractOne = 0xffffffffu;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

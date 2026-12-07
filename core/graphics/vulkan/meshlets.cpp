@@ -51,10 +51,6 @@ Expected<MeshletPipelineHandle> Device::createMeshletPipeline(const MeshletPipel
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Meshlet pipeline depthBiasClamp requires an unsupported logical-device feature."));
         return MakeUnexpected(Failure{});
     }
-    if(desc.renderState.singlePassStereo.enabled){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Meshlet pipeline single-pass stereo is not implemented."));
-        return MakeUnexpected(Failure{});
-    }
     if(!desc.meshShader){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Mesh shader is required for meshlet pipeline"));
         return MakeUnexpected(Failure{});

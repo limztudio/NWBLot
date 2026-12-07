@@ -41,9 +41,26 @@ class MaterialPipelineResources{
     public MaterialShaderHandle pixelShader = MaterialShaderHandle();
     public MaterialShaderHandle meshShader = MaterialShaderHandle();
     public MaterialShaderHandle computeShader = MaterialShaderHandle();
+    public Name objectGeometryVertexShaderName = Name();
+    public Name objectGeometryDecodeShaderName = Name();
+    public Name pixelShaderName = Name();
+    public Name meshShaderName = Name();
+    public Name computeShaderName = Name();
+    public Name emulationVertexShaderName = Name();
     public RenderPath renderPath = RenderPath::MeshShader;
     public b8 sharedGeometryComputeProgram = false;
     public b8 indexedGeometryOutput = false;
+
+    public b8 usesShader(in Name shaderAssetId)const{
+        return shaderAssetId != s_NameNone && (
+            this.objectGeometryVertexShaderName == shaderAssetId
+            || this.objectGeometryDecodeShaderName == shaderAssetId
+            || this.pixelShaderName == shaderAssetId
+            || this.meshShaderName == shaderAssetId
+            || this.computeShaderName == shaderAssetId
+            || this.emulationVertexShaderName == shaderAssetId
+        );
+    }
 
     public b8 ready()const{
         if(this.renderPath == RenderPath::MeshShader){

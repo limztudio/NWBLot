@@ -118,6 +118,49 @@ void NwbPhysicsApplyContactNormalImpulse(
     NwbPhysicsApplyContactVelocityDelta(dynA, dynB, invMassA, invMassB, flagsA, flagsB, normal, normalImpulse, angDeltaA, angDeltaB, vA, wA, vB, wB);
 }
 
+b8 NwbPhysicsComputeContactPointBiasAndSoftnessFromSep(
+    in f32 sep,
+    in b8 useBias,
+    in f32 oldImp,
+    in f32 invH,
+    in b8 enableSplitImpulse,
+    in b8 enableXpbdContacts,
+    in f32 xpbdAlpha,
+    in f32 normalMass,
+    in f32 biasRate,
+    in f32 massScaleCfg,
+    in f32 impulseScaleCfg,
+    mut f32 outBias,
+    mut f32 outMassScale,
+    mut f32 outImpulseScale
+){
+    outBias = 0.0f;
+    outMassScale = 1.0f;
+    outImpulseScale = 0.0f;
+    if(sep > 0.0f){
+        if(!useBias && oldImp <= 0.0f)
+            return false;
+        outBias = sep * invH;
+    }
+    else if(useBias){
+        if(!enableSplitImpulse)
+            outBias = Max(biasRate * sep, -s_MaxContactBiasSpeed);
+        if(enableXpbdContacts){
+            if(xpbdAlpha > 0.0f && normalMass > 1.0e-12f){
+                const f32 alphaMass = xpbdAlpha * normalMass;
+                const f32 invDenom = 1.0f / (1.0f + alphaMass);
+                outMassScale = invDenom;
+                outImpulseScale = alphaMass * invDenom;
+            }
+        }
+        else{
+            outMassScale = massScaleCfg;
+            outImpulseScale = impulseScaleCfg;
+        }
+    }
+    return true;
+}
+
 b8 NwbPhysicsComputeContactPointBiasAndSoftness(
     in f32 baseSep,
     in VectorSingle rA,
@@ -139,21 +182,7 @@ b8 NwbPhysicsComputeContactPointBiasAndSoftness(
     f32 sep = baseSep + baseDeltaPosN;
     if(hasRotDelta)
         sep += Dot(rB.xyz, rotDeltaNB.xyz) - Dot(rA.xyz, rotDeltaNA.xyz);
-
-    outBias = 0.0f;
-    outMassScale = 1.0f;
-    outImpulseScale = 0.0f;
-    if(sep > 0.0f){
-        if(!useBias && oldImp <= 0.0f)
-            return false;
-        outBias = sep * invH;
-    }
-    else if(useBias){
-        outBias = Max(biasRate * sep, -s_MaxContactBiasSpeed);
-        outMassScale = massScaleCfg;
-        outImpulseScale = impulseScaleCfg;
-    }
-    return true;
+    return NwbPhysicsComputeContactPointBiasAndSoftnessFromSep(sep, useBias, oldImp, invH, false, false, 0.0f, 0.0f, biasRate, massScaleCfg, impulseScaleCfg, outBias, outMassScale, outImpulseScale);
 }
 
 b8 NwbPhysicsSolveLinear4x4Reg(

@@ -99,7 +99,7 @@ Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(in RayTraci
     const usize byteSize = resources.upload.deref().bytes.size();
     if(
         !bufferDesc.debugName || !OpticalUploadByteSizeFits(byteSize, bufferDesc.byteSize, size_of<u32>())
-        || bufferDesc.isVolatile || !bufferDesc.keepInitialState || bufferDesc.initialState != ResourceStates::Common
+        || !bufferDesc.keepInitialState || bufferDesc.initialState != ResourceStates::Common
         || uploadBuffer.deref().resolveTaskGraphImportInitialState() != ResourceStates::Common
     )
         return MakeUnexpected(Failure());

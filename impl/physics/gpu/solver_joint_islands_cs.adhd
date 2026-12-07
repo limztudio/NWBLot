@@ -37,10 +37,11 @@ b8 NwbPhysicsIslandJointsPass(
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
     in u32 jointSlot,
+    in u32 auxSlot,
+    in f32 restitutionThreshold,
     in f32 h,
     in u32 flags,
-    in b8 hasJointAux,
-    in GpuPhysicsPushConstants push
+    in b8 hasJointAux
 ){
     b8 anyProj = false;
     u32 off = jointOffset;
@@ -66,10 +67,10 @@ b8 NwbPhysicsIslandJointsPass(
             }
             for(u32 j = startIdx; j < cnt; j += stepIdx){
                 if(passMode == s_GpuSolverModeWarmStart)
-                    NwbPhysicsWarmStartSingleJoint(off + j, bodySimSlot, bodyStateSlot, jointSlot, flags, push);
+                    NwbPhysicsWarmStartSingleJoint(off + j, bodySimSlot, bodyStateSlot, jointSlot, auxSlot, flags);
                 else if(passMode == s_GpuSolverModeSolveBias || passMode == s_GpuSolverModeRelax)
-                    NwbPhysicsSolveSingleJoint(off + j, passMode == s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, jointSlot, h, push);
-                else if(NwbPhysicsProjectSingleJoint(off + j, bodySimSlot, bodyStateSlot, jointSlot, push))
+                    NwbPhysicsSolveSingleJoint(off + j, passMode == s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, jointSlot, auxSlot, restitutionThreshold, h);
+                else if(NwbPhysicsProjectSingleJoint(off + j, bodySimSlot, bodyStateSlot, jointSlot, auxSlot))
                     anyProj = true;
             }
         }
@@ -85,13 +86,13 @@ b8 NwbPhysicsIslandJointsPass(
 [gpu_pipeline, shader_name("impl/physics/gpu/solver_joint_islands_cs"), shader_opt("maximal"), shader_define("NWB_PHYSICS_JOINT_ISLAND_MODE", "0", "1", "2")]
 class SolverJointIslandsPipeline{
     [numthreads(s_GpuIslandWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsPushConstants push){
+    public void compute([semantic("SV_GroupID")] in u32x3u groupID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsIslandSolverPush push){
         const u32 localIdx = groupID.x;
-        if(localIdx >= push.itemCount)
+        if(localIdx >= push.islandCount)
             return;
 
-        const u32 islandSliceSlot = push.slots1.w;
-        const GpuPhysicsIslandSlice slice = g_NwbPhysicsIslandSliceBuffers[islandSliceSlot][push.itemOffset + localIdx];
+        const u32 islandSliceSlot = push.islandSliceSlot;
+        const GpuPhysicsIslandSlice slice = g_NwbPhysicsIslandSliceBuffers[islandSliceSlot][push.islandOffset + localIdx];
 
         const u32 bodyOffset = slice.bodyContact.x;
         const u32 bodyCount = slice.bodyContact.y;
@@ -112,7 +113,7 @@ class SolverJointIslandsPipeline{
         const u32 jointOffset = slice.jointFlags.x;
         const u32 jointCount = slice.jointFlags.y;
 
-        const u32 subStepCount = push.modeOrSecondaryCount;
+        const u32 subStepCount = push.subStepCount;
         const f32 dt = push.deltaTime;
         if(bodyCount == 0u || subStepCount == 0u || dt <= 0.0f)
             return;
@@ -121,7 +122,8 @@ class SolverJointIslandsPipeline{
         const f32 invH = push.invDeltaTime;
         const f32 maxAngSpeed = s_MaxRotation * invH;
         const f32 maxLinearVelocity = push.maxLinearVelocity;
-        const VectorSingle gravitySpec = push.gravitySpeculative;
+        const f32 restThresh = push.restitutionThreshold;
+        const VectorSingle gravitySpec = push.gravity;
         const VectorSingle gravity = VectorSingle(gravitySpec.xyz, 0.0f);
         const u32 flags = push.flags;
         const b8 warmStart = (flags & s_GpuSolverFlagWarmStart) != 0u;
@@ -129,13 +131,15 @@ class SolverJointIslandsPipeline{
         const b8 hasHitEvents = (flags & s_GpuSolverFlagHasHitEvents) != 0u;
 #endif
 
-        const u32 bodySimSlot = push.slots0.x;
-        const u32 bodyStateSlot = push.slots0.y;
-        const u32 bodyOutSlot = push.slots0.z;
+        const u32 bodySimSlot = push.bodySimSlot;
+        const u32 bodyStateSlot = push.bodyStateSlot;
+        const u32 bodyOutSlot = push.bodyOutSlot;
 #if NWB_PHYSICS_JOINT_ISLAND_MODE != 1
-        const u32 constraintSlot = push.slots0.w;
+        const u32 constraintSlot = push.constraintSlot;
+        const u32 totalImpSlot = push.totalImpulseSlot;
 #endif
-        const u32 jointSlot = push.slots1.x;
+        const u32 jointSlot = push.jointSlot;
+        const u32 auxSlot = push.auxSlot;
 
         const u32 tid = groupThreadID.x;
         if(tid == 0u)
@@ -155,7 +159,7 @@ class SolverJointIslandsPipeline{
         if(jointCount > 0u)
             NwbPhysicsLoadInitialIslandJointsToLds(tid, jointOffset, jointCount, jointSlot, warmStart);
 
-        const u32x2u jointCounts = u32x2u(slice.contactColorCounts1.z, slice.contactColorCounts1.w);
+        const u32x2u jointCounts = u32x2u(slice.jointColorCounts.x, slice.jointColorCounts.y);
         for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
             if(tid < bodyCount)
                 NwbPhysicsIntegrateIslandBodyVelocity(invMassPositive, dvStep, linDampScale, dwStep, angDampScale, bodySimSlot, bodyOffset + tid, tid, h, maxLinearVelocity);
@@ -163,15 +167,15 @@ class SolverJointIslandsPipeline{
 
 #if NWB_PHYSICS_JOINT_ISLAND_MODE != 1
             if(contactCount > 0u){
-                NwbPhysicsIslandWarmStartOrClearContactsPass(tid, contactOffset, contactCount, u32x4u(slice.contactColorCounts0.x, slice.contactColorCounts0.y, slice.contactColorCounts0.z, slice.contactColorCounts0.w), u32x4u(slice.contactColorCounts1.x, slice.contactColorCounts1.y, slice.contactColorCounts1.z, slice.contactColorCounts1.w), denseContactColors, overflowContactCount, bodySimSlot, bodyStateSlot, constraintSlot, invH, warmStart, subStep, hasRolling, push);
+                NwbPhysicsIslandWarmStartOrClearContactsPass(tid, contactOffset, contactCount, u32x4u(slice.contactColorCounts0.x, slice.contactColorCounts0.y, slice.contactColorCounts0.z, slice.contactColorCounts0.w), u32x4u(slice.contactColorCounts1.x, slice.contactColorCounts1.y, slice.contactColorCounts1.z, slice.contactColorCounts1.w), denseContactColors, overflowContactCount, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, restThresh, invH, warmStart, subStep, hasRolling);
             }
 #endif
             if(jointCount > 0u && (warmStart || subStep > 0u)){
                 if(warmStart){
-                    NwbPhysicsIslandJointsPass(tid, jointOffset, jointCounts, denseJointColors, s_GpuSolverModeWarmStart, bodySimSlot, bodyStateSlot, jointSlot, h, s_GpuSolverFlagWarmStart, hasJointAux, push);
+                    NwbPhysicsIslandJointsPass(tid, jointOffset, jointCounts, denseJointColors, s_GpuSolverModeWarmStart, bodySimSlot, bodyStateSlot, jointSlot, auxSlot, restThresh, h, s_GpuSolverFlagWarmStart, hasJointAux);
                 }
                 else{
-                    NwbPhysicsClearIslandJointWarmStartLds(tid, jointOffset, jointCount, jointSlot, hasJointAux, push);
+                    NwbPhysicsClearIslandJointWarmStartLds(tid, jointOffset, jointCount, jointSlot, auxSlot, hasJointAux);
                     if(hasJointAux)
                         AllMemoryBarrierWithGroupSync();
                     else
@@ -182,37 +186,37 @@ class SolverJointIslandsPipeline{
 #if NWB_PHYSICS_JOINT_ISLAND_MODE != 1
             const u32 blockFlag = flags & s_GpuSolverFlagBlockSolver;
             if(contactCount > 0u)
-                NwbPhysicsIslandSolveContactsPass(tid, contactOffset, u32x4u(slice.contactColorCounts0.x, slice.contactColorCounts0.y, slice.contactColorCounts0.z, slice.contactColorCounts0.w), u32x4u(slice.contactColorCounts1.x, slice.contactColorCounts1.y, slice.contactColorCounts1.z, slice.contactColorCounts1.w), denseContactColors, overflowContactCount, s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, constraintSlot, invH, blockFlag, hasRolling, push);
+                NwbPhysicsIslandSolveContactsPass(tid, contactOffset, u32x4u(slice.contactColorCounts0.x, slice.contactColorCounts0.y, slice.contactColorCounts0.z, slice.contactColorCounts0.w), u32x4u(slice.contactColorCounts1.x, slice.contactColorCounts1.y, slice.contactColorCounts1.z, slice.contactColorCounts1.w), denseContactColors, overflowContactCount, s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, restThresh, invH, blockFlag, hasRolling);
 #endif
             if(jointCount > 0u)
-                NwbPhysicsIslandJointsPass(tid, jointOffset, jointCounts, denseJointColors, s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, jointSlot, h, 0u, hasJointAux, push);
+                NwbPhysicsIslandJointsPass(tid, jointOffset, jointCounts, denseJointColors, s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, jointSlot, auxSlot, restThresh, h, 0u, hasJointAux);
             if(tid < bodyCount)
                 NwbPhysicsIntegrateIslandBodyPosition(bodySimSlot, bodyOffset + tid, tid, h, maxAngSpeed);
             GroupMemoryBarrierWithGroupSync();
 #if NWB_PHYSICS_JOINT_ISLAND_MODE != 1
             if(contactCount > 0u)
-                NwbPhysicsIslandSolveContactsPass(tid, contactOffset, u32x4u(slice.contactColorCounts0.x, slice.contactColorCounts0.y, slice.contactColorCounts0.z, slice.contactColorCounts0.w), u32x4u(slice.contactColorCounts1.x, slice.contactColorCounts1.y, slice.contactColorCounts1.z, slice.contactColorCounts1.w), denseContactColors, overflowContactCount, s_GpuSolverModeRelax, bodySimSlot, bodyStateSlot, constraintSlot, invH, blockFlag, hasRolling, push);
+                NwbPhysicsIslandSolveContactsPass(tid, contactOffset, u32x4u(slice.contactColorCounts0.x, slice.contactColorCounts0.y, slice.contactColorCounts0.z, slice.contactColorCounts0.w), u32x4u(slice.contactColorCounts1.x, slice.contactColorCounts1.y, slice.contactColorCounts1.z, slice.contactColorCounts1.w), denseContactColors, overflowContactCount, s_GpuSolverModeRelax, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, restThresh, invH, blockFlag, hasRolling);
 #endif
             if(jointCount > 0u)
-                NwbPhysicsIslandJointsPass(tid, jointOffset, jointCounts, denseJointColors, s_GpuSolverModeRelax, bodySimSlot, bodyStateSlot, jointSlot, h, 0u, hasJointAux, push);
+                NwbPhysicsIslandJointsPass(tid, jointOffset, jointCounts, denseJointColors, s_GpuSolverModeRelax, bodySimSlot, bodyStateSlot, jointSlot, auxSlot, restThresh, h, 0u, hasJointAux);
         }
 
 #if NWB_PHYSICS_JOINT_ISLAND_MODE != 1
         if(contactCount > 0u && (islandFlags & s_GpuIslandFlagHasRestitution) != 0u)
-            NwbPhysicsIslandSolveContactsPass(tid, contactOffset, u32x4u(slice.contactColorCounts0.x, slice.contactColorCounts0.y, slice.contactColorCounts0.z, slice.contactColorCounts0.w), u32x4u(slice.contactColorCounts1.x, slice.contactColorCounts1.y, slice.contactColorCounts1.z, slice.contactColorCounts1.w), denseContactColors, overflowContactCount, s_GpuSolverModeRestitution, bodySimSlot, bodyStateSlot, constraintSlot, invH, 0u, hasRolling, push);
+            NwbPhysicsIslandSolveContactsPass(tid, contactOffset, u32x4u(slice.contactColorCounts0.x, slice.contactColorCounts0.y, slice.contactColorCounts0.z, slice.contactColorCounts0.w), u32x4u(slice.contactColorCounts1.x, slice.contactColorCounts1.y, slice.contactColorCounts1.z, slice.contactColorCounts1.w), denseContactColors, overflowContactCount, s_GpuSolverModeRestitution, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, restThresh, invH, 0u, hasRolling);
 
-        const u32 contactImpulseOutSlot = push.slots1.y;
+        const u32 contactImpulseOutSlot = push.contactImpulseOutSlot;
         if(hasRolling)
             AllMemoryBarrierWithGroupSync();
         for(u32 k = tid; k < contactCount && k < NWB_PHYSICS_ISLAND_LDS_MAX_CONTACTS; k += s_GpuIslandWorkgroupSize)
-            NwbPhysicsExportContactImpulses(contactOffset + k, constraintSlot, contactImpulseOutSlot, hasRolling, hasHitEvents, false, push);
+            NwbPhysicsExportContactImpulses(contactOffset + k, constraintSlot, contactImpulseOutSlot, totalImpSlot, hasRolling, hasHitEvents, false);
 #endif
         if(jointCount > 0u && (islandFlags & s_GpuIslandFlagHasProjection) != 0u){
             for(u32 projIter = 0u; projIter < 4u; ++projIter){
                 if(tid == 0u)
                     g_NwbPhysicsLdsProjAny = 0u;
                 GroupMemoryBarrierWithGroupSync();
-                const b8 localProj = NwbPhysicsIslandJointsPass(tid, jointOffset, jointCounts, denseJointColors, s_GpuSolverModeProject, bodySimSlot, bodyStateSlot, jointSlot, h, 0u, hasJointAux, push);
+                const b8 localProj = NwbPhysicsIslandJointsPass(tid, jointOffset, jointCounts, denseJointColors, s_GpuSolverModeProject, bodySimSlot, bodyStateSlot, jointSlot, auxSlot, restThresh, h, 0u, hasJointAux);
                 if(localProj)
                     InterlockedOr(g_NwbPhysicsLdsProjAny, 1u);
                 if(hasJointAux)
@@ -223,7 +227,7 @@ class SolverJointIslandsPipeline{
                     break;
             }
         }
-        const u32 jointImpulseOutSlot = push.slots1.z;
+        const u32 jointImpulseOutSlot = push.jointImpulseOutSlot;
         for(u32 j = tid; j < jointCount; j += s_GpuIslandWorkgroupSize)
             NwbPhysicsExportJointImpulses(jointOffset + j, jointSlot, jointImpulseOutSlot);
 

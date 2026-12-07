@@ -25,6 +25,8 @@ PreprocessorIncludes::PreprocessorIncludes(MetaArena& arena, MVector<ParseError>
     , m_includedFiles(arena)
     , m_includedFileResolvedKeys(arena)
     , m_resolvedIncludedFiles(arena)
+    , m_resolvedFileSkippedGeneratedInclude(arena)
+    , m_activeResolvedFileStack(arena)
     , m_includedByteRanges(arena)
     , m_topLevelByteRanges(arena)
     , m_allowNwbInclude(allowNwbInclude)
@@ -105,7 +107,7 @@ MStringView PreprocessorIncludes::resolveNamespaceAtOffset(const usize offset)co
 }
 
 
-b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, const u32 line, const u32 depth, const MStringView currentFileKey, MString& outProcessed){
+b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, const u32 line, const u32 depth, const MStringView currentFileKey, MString& outProcessed, const b8 isGeneratedInclude){
     MString expandedRest(m_arena);
     MStringView effectiveRest = TrimView(rest);
     if(!effectiveRest.empty() && effectiveRest[0] != '"' && effectiveRest[0] != '<' && !owner.m_macros.empty()){
@@ -139,6 +141,8 @@ b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, co
 
     const MStringView includePath = effectiveRest.substr(1u, closePos - 1u);
     if(!PreprocessorSemantics::IsAllowedIncludePath(includePath, m_allowNwbInclude, m_allowShaderFragmentIncludes)){
+        if(owner.isIncludeScanMode())
+            return true;
         m_errors.push_back(ParseError{line, 1u, MString("#include may only include '.adhd' or '.nwb' files; bind C++ headers via typed 'extern' declarations and C++ sources", m_arena)});
         return false;
     }
@@ -156,7 +160,14 @@ b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, co
     MString resolvedKey(m_arena);
     MString content(m_arena);
     if(!m_includeResolver->resolveInclude(includePath, openChar == '<', m_arena, resolvedKey, content)){
-        if(m_includeResolver->shouldSkipMissingInclude(includePath, openChar == '<')){
+        if(m_includeResolver->shouldSkipMissingInclude(includePath, openChar == '<', isGeneratedInclude)){
+            if(isGeneratedInclude){
+                m_skippedGeneratedInclude = true;
+                if(m_activeResolvedFileStack.empty())
+                    m_mainFileSkippedGeneratedInclude = true;
+                else
+                    m_resolvedFileSkippedGeneratedInclude[m_activeResolvedFileStack.back()] = 1u;
+            }
             m_includedSet.emplace(Move(scopedIncludeKey), true);
             return true;
         }
@@ -189,11 +200,14 @@ b8 PreprocessorIncludes::process(Preprocessor& owner, const MStringView rest, co
     m_includedSet.emplace(MString(resolvedKey.data(), resolvedKey.size(), m_arena), true);
     const usize fileIndex = m_resolvedIncludedFiles.size();
     m_resolvedIncludedFiles.push_back(MString(resolvedKey.data(), resolvedKey.size(), m_arena));
+    m_resolvedFileSkippedGeneratedInclude.push_back(0u);
+    m_activeResolvedFileStack.push_back(fileIndex);
 
     const usize startOffset = outProcessed.size();
     outProcessed.append(s_IncludePushMarker.data(), s_IncludePushMarker.size());
     const b8 ok = owner.processInternal(content, depth + 1u, MStringView(resolvedKey.data(), resolvedKey.size()), outProcessed);
     outProcessed.append(s_IncludePopMarker.data(), s_IncludePopMarker.size());
+    m_activeResolvedFileStack.pop_back();
     m_includeResolver->popIncludeScope();
     if(!ok)
         return false;

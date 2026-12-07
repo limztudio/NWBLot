@@ -452,9 +452,7 @@ class PhysicsDebugScreenProjector{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_PhysicsDebugEdgeTableCapacity = 32768u;
-const usize s_PhysicsDebugEdgeTableMask = 32767u;
-const usize s_PhysicsDebugEdgeTableMaxCount = 16384u;
+const usize s_PhysicsDebugEdgeTableInitialCapacity = 4096u;
 
 class PhysicsDebugEdgeDedupTable{
     private Vector<u64> m_keys;
@@ -462,29 +460,63 @@ class PhysicsDebugEdgeDedupTable{
     private u32 m_currentStamp = 0u;
     private usize m_count = 0u;
 
+    private u64 hashKey(in u64 key)const{
+        u64 h = key * 0x9E3779B97F4A7C15u;
+        h ^= h >> 30u;
+        return h ^ (h >> 33u);
+    }
+
     public void beginPass(){
-        if(this.m_keys.size() != s_PhysicsDebugEdgeTableCapacity){
-            this.m_keys.resize(s_PhysicsDebugEdgeTableCapacity, 0u);
-            this.m_stamps.resize(s_PhysicsDebugEdgeTableCapacity, 0u);
+        if(this.m_keys.empty()){
+            this.m_keys.resize(s_PhysicsDebugEdgeTableInitialCapacity, 0u);
+            this.m_stamps.resize(s_PhysicsDebugEdgeTableInitialCapacity, 0u);
             this.m_currentStamp = 1u;
             this.m_count = 0u;
             return;
         }
         ++this.m_currentStamp;
         if(this.m_currentStamp == 0u){
-            for(usize i = 0u; i < s_PhysicsDebugEdgeTableCapacity; ++i)
+            for(usize i = 0u; i < this.m_stamps.size(); ++i)
                 this.m_stamps[i] = 0u;
             this.m_currentStamp = 1u;
         }
         this.m_count = 0u;
     }
 
-    private b8 insertKey(in u64 key, in u64 hashVal){
-        usize slot = cast<usize>(hashVal) & s_PhysicsDebugEdgeTableMask;
+    private void grow(){
+        const usize oldCap = this.m_keys.size();
+        usize newCap = s_PhysicsDebugEdgeTableInitialCapacity;
+        if(oldCap > 0u)
+            newCap = oldCap * 2u;
+        Vector<u64> newKeys;
+        Vector<u32> newStamps;
+        newKeys.resize(newCap, 0u);
+        newStamps.resize(newCap, 0u);
+        const usize mask = newCap - 1u;
+        for(usize i = 0u; i < oldCap; ++i){
+            if(this.m_stamps[i] != this.m_currentStamp)
+                continue;
+            const u64 k = this.m_keys[i];
+            usize slot = cast<usize>(this.hashKey(k)) & mask;
+            while(newStamps[slot] != 0u)
+                slot = (slot + 1u) & mask;
+            newStamps[slot] = 1u;
+            newKeys[slot] = k;
+        }
+        this.m_keys.swap(newKeys);
+        this.m_stamps.swap(newStamps);
+        this.m_currentStamp = 1u;
+    }
+
+    private b8 insertKey(in u64 key){
+        if(this.m_keys.empty())
+            this.beginPass();
+        if((this.m_count + 1u) * 2u > this.m_keys.size())
+            this.grow();
+        const usize mask = this.m_keys.size() - 1u;
+        usize slot = cast<usize>(this.hashKey(key)) & mask;
         while(true){
             if(this.m_stamps[slot] != this.m_currentStamp){
-                if(this.m_count >= s_PhysicsDebugEdgeTableMaxCount)
-                    return true;
                 this.m_stamps[slot] = this.m_currentStamp;
                 this.m_keys[slot] = key;
                 ++this.m_count;
@@ -492,13 +524,9 @@ class PhysicsDebugEdgeDedupTable{
             }
             if(this.m_keys[slot] == key)
                 return false;
-            slot = (slot + 1u) & s_PhysicsDebugEdgeTableMask;
+            slot = (slot + 1u) & mask;
         }
         return false;
-    }
-
-    public b8 isSaturated()const{
-        return this.m_count >= s_PhysicsDebugEdgeTableMaxCount;
     }
 
     public b8 tryInsert(in u64 ha, in u64 hb){
@@ -509,7 +537,7 @@ class PhysicsDebugEdgeDedupTable{
             hi = ha;
         }
         const u64 key = (lo ^ (hi * 0x9E3779B97F4A7C15u)) ^ (lo >> 17u) ^ (hi >> 29u);
-        return this.insertKey(key, key ^ (key >> 33u));
+        return this.insertKey(key);
     }
 
     public b8 tryInsertPairU32(in u32 a, in u32 b){
@@ -520,9 +548,7 @@ class PhysicsDebugEdgeDedupTable{
             hi = a;
         }
         const u64 key = (cast<u64>(lo) << 32u) | cast<u64>(hi);
-        u64 h = key * 0x9E3779B97F4A7C15u;
-        h ^= h >> 30u;
-        return this.insertKey(key, h);
+        return this.insertKey(key);
     }
 }
 

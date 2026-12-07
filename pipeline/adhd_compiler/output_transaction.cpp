@@ -25,7 +25,7 @@ inline constexpr u32 s_MaxRenameAttempts = 16u;
 [[nodiscard]] b8 IsTransientRenameError(const ErrorCode& error)noexcept{
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
     return error.category() == SystemCategory()
-        && (error.value() == ERROR_SHARING_VIOLATION || error.value() == ERROR_LOCK_VIOLATION || error.value() == ERROR_ACCESS_DENIED);
+        && (error.value() == ERROR_SHARING_VIOLATION || error.value() == ERROR_LOCK_VIOLATION);
 #else
     (void)error;
     return false;

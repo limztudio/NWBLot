@@ -18,27 +18,6 @@ NWB_VULKAN_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class EventQuery final : public RefCounter<GraphicsResource>{
-    friend class Device;
-
-
-public:
-    EventQuery(const VulkanContext& context);
-    ~EventQuery()noexcept;
-
-
-private:
-    VkFence m_fence = VK_NULL_HANDLE;
-    const VulkanContext& m_context;
-    Futex m_mutex;
-
-    b8 m_started = false;
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 class TimerQuery final : public RefCounter<GraphicsResource>{
     friend class Device;
     friend class CommandList;

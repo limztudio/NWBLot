@@ -18,16 +18,16 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AssetClassHeaderEmitter::emitSubsystem(MString& out, const ClassDecl& decl)const{
+void AssetClassHeaderEmitter::emitSubsystem(MString& out, const ClassDecl& decl, const SubsystemCodegenConfig& subsystemConfig)const{
     const AssetTypeAnalyzer assetTypes(m_symbols);
     const SubsystemContractInfo& sub = ContractSemantics::s_Subsystem;
     const ClassRoleContractInfo* subsystemContract = ContractSemantics::FindClassRoleContract(ClassRoleKind::Subsystem);
     out.append("class ").append(decl.name).append(" final : public ").append(sub.typedAssetBase).append("<");
-    out.append(decl.name).append(", ").append(sub.familyType).append(">{\r\npublic:\r\n");
+    out.append(decl.name).append(", ").append(subsystemConfig.familyType).append(">{\r\npublic:\r\n");
     out.append("    ").append(subsystemContract->defineMacroName).append("(\"").append(decl.subsystemTypeName).append("\")\r\n");
-    out.append("    using Parents = ::Vector<").append(sub.assetRefTemplate).append("<").append(sub.familyType).append(">, ::ArenaBase>;\r\n");
+    out.append("    using Parents = ::Vector<").append(sub.assetRefTemplate).append("<").append(subsystemConfig.familyType).append(">, ::ArenaBase>;\r\n");
     out.append("    explicit ").append(decl.name).append("(").append(sub.assetArenaCppType).append("& arena, const ::Name& path = ::s_NameNone)noexcept\r\n");
-    out.append("        : ").append(sub.typedAssetBase).append("<").append(decl.name).append(", ").append(sub.familyType).append(">(path)\r\n");
+    out.append("        : ").append(sub.typedAssetBase).append("<").append(decl.name).append(", ").append(subsystemConfig.familyType).append(">(path)\r\n");
     out.append("        , subsystems(arena)\r\n");
 
     const auto visitFields = [&](const auto& visit){
@@ -61,8 +61,8 @@ void AssetClassHeaderEmitter::emitSubsystem(MString& out, const ClassDecl& decl)
     });
     out.append("\r\n    const Parents& parentRefs()const noexcept override{ return subsystems; }\r\n");
     out.append("    Parents& editParentRefs()noexcept override{ return subsystems; }\r\n");
-    out.append("    b8 loadBinary(const Span<const u8> binary)noexcept override{ return ").append(sub.loadFunction).append("(binary, *this); }\r\n");
-    out.append("    b8 validatePayload()const noexcept override{ return ").append(sub.validateFunction).append("(*this); }\r\n");
+    out.append("    b8 loadBinary(const Span<const u8> binary)noexcept override{ return ").append(subsystemConfig.loadFunction).append("(binary, *this); }\r\n");
+    out.append("    b8 validatePayload()const noexcept override{ return ").append(subsystemConfig.validateFunction).append("(*this); }\r\n");
     out.append("    usize fieldCount()const noexcept override{ return ");
     AppendUnsignedDecimal(out, count);
     out.append("u; }\r\n");
@@ -83,7 +83,7 @@ void AssetClassHeaderEmitter::emitSubsystem(MString& out, const ClassDecl& decl)
     };
     const MStringView unusedAttr = (count == 0u) ? "[[maybe_unused]] " : "";
     out.append("    ");
-    out.append(sub.descriptorType).append(" fieldDescriptor(").append(unusedAttr).append("const usize index)const noexcept override{\r\n");
+    out.append(subsystemConfig.descriptorType).append(" fieldDescriptor(").append(unusedAttr).append("const usize index)const noexcept override{\r\n");
     if(count == 0u){
         out.append("        FOUNDATION_ASSERT(false); return {};\r\n    }\r\n");
     }
@@ -92,7 +92,7 @@ void AssetClassHeaderEmitter::emitSubsystem(MString& out, const ClassDecl& decl)
         visitFields([&](const FieldDecl& field, const MStringView asset, const b8 repeated, const usize index){
             out.append("        case ");
             AppendUnsignedDecimal(out, index);
-            out.append("u: return ").append(sub.descriptorType).append("(\"");
+            out.append("u: return ").append(subsystemConfig.descriptorType).append("(\"");
             AppendCamelToSnakeCase(out, field.name);
             out.append("\", ::Name(\"");
             const ClassDecl* target = m_symbols.findClass(asset);

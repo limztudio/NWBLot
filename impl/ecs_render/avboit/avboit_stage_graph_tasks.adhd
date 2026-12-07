@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/gpu/constants.adhd>
+#include <impl/ecs_render/avboit/constants.adhd>
 #include <impl/ecs_render/avboit/avboit_stage_internal_types.adhd>
 #include <impl/ecs_render/avboit/avboit_refraction_capture_tasks.adhd>
 #include <impl/ecs_render/avboit/avboit_stage_record_and_tasks.adhd>

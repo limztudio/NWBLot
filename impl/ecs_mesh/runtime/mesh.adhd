@@ -10,24 +10,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-f32 FlushRuntimeMeshSubnormalBound(in f32 v){
-    if(v > -1.17549435e-38f && v < 1.17549435e-38f)
-        return 0.0f;
-    return v;
+VectorSingle FlushRuntimeMeshSubnormalBounds(in VectorSingle v){
+    return VectorSelect(v, VectorZero(), VectorLess(Abs(v), VectorSingle(1.17549435e-38f)));
 }
 
 RuntimeMeshLocalBounds MakeRuntimeMeshLocalBounds(in VectorSingle minVec, in VectorSingle maxVec){
+    const VectorSingle flushedMin = FlushRuntimeMeshSubnormalBounds(minVec);
+    const VectorSingle flushedMax = FlushRuntimeMeshSubnormalBounds(maxVec);
     RuntimeMeshLocalBounds outBounds;
     outBounds.minBounds = f32x3_i32(
-        FlushRuntimeMeshSubnormalBound(minVec.x),
-        FlushRuntimeMeshSubnormalBound(minVec.y),
-        FlushRuntimeMeshSubnormalBound(minVec.z),
+        flushedMin.x,
+        flushedMin.y,
+        flushedMin.z,
         s_RuntimeMeshBoundsValidFlag | s_RuntimeMeshBoundsFiniteFlag
     );
     outBounds.maxBounds = f32x3_i32(
-        FlushRuntimeMeshSubnormalBound(maxVec.x),
-        FlushRuntimeMeshSubnormalBound(maxVec.y),
-        FlushRuntimeMeshSubnormalBound(maxVec.z),
+        flushedMax.x,
+        flushedMax.y,
+        flushedMax.z,
         0
     );
     return outBounds;
@@ -50,15 +50,14 @@ void ComputeIndexedRuntimeMeshletBounds(
     VectorSingle globalMax(-f32.max, -f32.max, -f32.max, 0.0f);
 
     for(usize m = 0u; m < meshletCount; ++m){
-        MeshletDesc boundsDesc = meshlets[m];
-        boundsDesc.positionRefOffset = meshletPositionRefElementOffsets[m];
         VectorSingle minM(0.0f);
         VectorSingle maxM(0.0f);
         outMeshletBounds[m] = BuildMeshletBoundsWithAabbCachedNormals(
             positions,
             meshletPositionStreamRefs,
             cachedFaceNormals,
-            boundsDesc,
+            meshletPositionRefElementOffsets[m],
+            meshlets[m],
             minM,
             maxM
         );
@@ -199,7 +198,7 @@ class RuntimeMeshDesc{
 }
 
 interface IRuntimeMeshProvider{
-    Expected<RuntimeMeshDesc> resolveRuntimeMesh(in EntityID entity);
+    Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity);
     b8 hasRuntimeMeshBinding(in EntityID entity)const;
     void markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests);
 }

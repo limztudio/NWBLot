@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
 #include <impl/ecs_render/mesh/mesh_view_state_policy.adhd>
 #include <impl/ecs_scene/camera.adhd>
 

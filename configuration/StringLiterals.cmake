@@ -1,82 +1,196 @@
 include_guard(GLOBAL)
 
+function(_nwb_probe_clang_triplet_version compiler_path out_var)
+    execute_process(
+        COMMAND "${compiler_path}" --version
+        RESULT_VARIABLE _nwb_ver_rc
+        OUTPUT_VARIABLE _nwb_ver_out
+        ERROR_VARIABLE _nwb_ver_err
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+    )
+    if(NOT _nwb_ver_rc EQUAL 0)
+        message(FATAL_ERROR "Failed to query compiler version from ${compiler_path}: ${_nwb_ver_err}")
+    endif()
+    if(_nwb_ver_out MATCHES "clang version ([0-9]+\\.[0-9]+\\.[0-9]+)")
+        set(${out_var} "${CMAKE_MATCH_1}" PARENT_SCOPE)
+    else()
+        message(FATAL_ERROR "Unable to identify Clang version from ${compiler_path} --version output:\n${_nwb_ver_out}")
+    endif()
+endfunction()
+
 function(nwb_configure_string_literals)
     if(NWB_COMPILER_FRONTEND_MSVC)
         add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:/GF>)
     endif()
 
     option(NWB_OBFUSCATE_STRING_LITERALS "Pool and encode compiler string literals, decoding once before static initialization." ON)
-    set(NWB_LLVM_C_LIBRARY "" CACHE FILEPATH "Matching compiler-host LLVM C API shared library for string obfuscation.")
     if(NOT NWB_OBFUSCATE_STRING_LITERALS)
         message(STATUS "String literals: Clang pooling enabled; obfuscation disabled")
         return()
     endif()
-    if(NOT CMAKE_GENERATOR MATCHES "Ninja|Makefiles")
-        message(FATAL_ERROR "String obfuscation requires a Ninja or Makefiles generator that executes compiler and linker launchers.")
+
+    _nwb_probe_clang_triplet_version("${CMAKE_C_COMPILER}" _nwb_c_clang_version)
+    _nwb_probe_clang_triplet_version("${CMAKE_CXX_COMPILER}" _nwb_cxx_clang_version)
+    if(NOT _nwb_c_clang_version STREQUAL _nwb_cxx_clang_version)
+        message(FATAL_ERROR "String obfuscation requires matching C (${_nwb_c_clang_version}) and C++ (${_nwb_cxx_clang_version}) Clang versions.")
     endif()
 
-    find_package(Python3 3.8 REQUIRED COMPONENTS Interpreter)
-    set(Python3_EXECUTABLE "${Python3_EXECUTABLE}" PARENT_SCOPE)
-    set(_nwb_literal_directory "${PROJECT_SOURCE_DIR}/launcher/string_literals")
-    set(_nwb_probe_arguments --compiler "${CMAKE_CXX_COMPILER}" --c-compiler "${CMAKE_C_COMPILER}")
-    if(NWB_LLVM_C_LIBRARY)
-        list(APPEND _nwb_probe_arguments --library "${NWB_LLVM_C_LIBRARY}")
+    file(REAL_PATH "${CMAKE_CXX_COMPILER}" _nwb_compiler_real)
+    get_filename_component(_nwb_compiler_bin_dir "${_nwb_compiler_real}" DIRECTORY)
+    get_filename_component(_nwb_compiler_prefix "${_nwb_compiler_bin_dir}" DIRECTORY)
+    set(_nwb_llvm_hints
+        "${_nwb_compiler_prefix}/lib/cmake/llvm"
+        "${_nwb_compiler_prefix}/lib64/cmake/llvm"
+    )
+    find_program(_nwb_llvm_config NAMES llvm-config llvm-config.exe HINTS "${_nwb_compiler_bin_dir}" NO_DEFAULT_PATH)
+    if(_nwb_llvm_config)
+        execute_process(
+            COMMAND "${_nwb_llvm_config}" --cmakedir
+            RESULT_VARIABLE _nwb_llvm_cmakedir_rc
+            OUTPUT_VARIABLE _nwb_llvm_cmakedir
+            OUTPUT_STRIP_TRAILING_WHITESPACE
+        )
+        if(_nwb_llvm_cmakedir_rc EQUAL 0 AND EXISTS "${_nwb_llvm_cmakedir}")
+            list(PREPEND _nwb_llvm_hints "${_nwb_llvm_cmakedir}")
+        endif()
     endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E env "PYTHONPATH=${PROJECT_SOURCE_DIR}" "${Python3_EXECUTABLE}" -m launcher.string_literals.configure ${_nwb_probe_arguments} RESULT_VARIABLE _nwb_probe_result OUTPUT_VARIABLE _nwb_probe_json ERROR_VARIABLE _nwb_probe_error OUTPUT_STRIP_TRAILING_WHITESPACE)
-    if(NOT _nwb_probe_result EQUAL 0)
-        message(FATAL_ERROR "${_nwb_probe_error}")
-    endif()
-    string(JSON _nwb_literal_library GET "${_nwb_probe_json}" library)
-    string(JSON _nwb_literal_version GET "${_nwb_probe_json}" version)
-    set(NWB_STRING_LITERAL_LLVM_VERSION "${_nwb_literal_version}" PARENT_SCOPE)
-    set(NWB_LLVM_C_LIBRARY "${_nwb_literal_library}" CACHE FILEPATH "Matching compiler-host LLVM C API shared library for string obfuscation." FORCE)
 
-    file(GLOB _nwb_literal_scripts CONFIGURE_DEPENDS "${_nwb_literal_directory}/*.py")
-    list(APPEND _nwb_literal_scripts "${PROJECT_SOURCE_DIR}/global/string_literal_runtime.cpp")
-    list(SORT _nwb_literal_scripts)
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${_nwb_literal_scripts})
-    set(_nwb_policy_hashes "")
-    foreach(_nwb_literal_script IN LISTS _nwb_literal_scripts)
-        file(SHA256 "${_nwb_literal_script}" _nwb_literal_hash)
-        string(APPEND _nwb_policy_hashes "${_nwb_literal_hash}")
+    find_package(LLVM CONFIG QUIET HINTS ${_nwb_llvm_hints})
+    if(NOT LLVM_FOUND)
+        message(FATAL_ERROR
+            "String obfuscation requires LLVM development headers and CMake package matching ${CMAKE_CXX_COMPILER} (${_nwb_cxx_clang_version}). "
+            "Install LLVM development files, set -DLLVM_DIR=<path/to/lib/cmake/llvm>, or disable with -DNWB_OBFUSCATE_STRING_LITERALS=OFF."
+        )
+    endif()
+
+    set(_nwb_llvm_pkg_version "${LLVM_VERSION_MAJOR}.${LLVM_VERSION_MINOR}.${LLVM_VERSION_PATCH}")
+    if(NOT _nwb_llvm_pkg_version STREQUAL _nwb_cxx_clang_version)
+        message(FATAL_ERROR
+            "Host LLVM package version (${_nwb_llvm_pkg_version}) differs from Clang compiler version (${_nwb_cxx_clang_version}). "
+            "Set -DLLVM_DIR to the matching LLVM installation or disable with -DNWB_OBFUSCATE_STRING_LITERALS=OFF."
+        )
+    endif()
+    set(NWB_STRING_LITERAL_LLVM_VERSION "${_nwb_llvm_pkg_version}" PARENT_SCOPE)
+
+    add_library(nwb_string_literal_pass MODULE
+        "${PROJECT_SOURCE_DIR}/global/string_literal_pass.cpp"
+        "${PROJECT_SOURCE_DIR}/global/string_literal_format.h"
+    )
+    set_target_properties(nwb_string_literal_pass PROPERTIES
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED YES
+        CXX_EXTENSIONS NO
+        POSITION_INDEPENDENT_CODE ON
+        UNITY_BUILD OFF
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/string_literal_pass"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/string_literal_pass"
+    )
+    foreach(_nwb_pass_cfg IN LISTS NWB_BUILD_CONFIGURATIONS)
+        string(TOUPPER "${_nwb_pass_cfg}" _nwb_pass_cfg_upper)
+        set_target_properties(nwb_string_literal_pass PROPERTIES
+            "LIBRARY_OUTPUT_DIRECTORY_${_nwb_pass_cfg_upper}" "${CMAKE_BINARY_DIR}/string_literal_pass/${_nwb_pass_cfg}"
+            "RUNTIME_OUTPUT_DIRECTORY_${_nwb_pass_cfg_upper}" "${CMAKE_BINARY_DIR}/string_literal_pass/${_nwb_pass_cfg}"
+            "ARCHIVE_OUTPUT_DIRECTORY_${_nwb_pass_cfg_upper}" "${CMAKE_BINARY_DIR}/string_literal_pass/${_nwb_pass_cfg}"
+        )
     endforeach()
-    string(SHA256 _nwb_policy_hash "${_nwb_policy_hashes}")
-    set(_nwb_literal_launcher "${CMAKE_COMMAND}" -E env "PYTHONPATH=${PROJECT_SOURCE_DIR}" "${Python3_EXECUTABLE}" -m launcher.string_literals.compiler --llvm-library "${_nwb_literal_library}" --llvm-version "${_nwb_literal_version}" --policy-hash "${_nwb_policy_hash}" --)
-    if(CMAKE_C_COMPILER_LAUNCHER OR CMAKE_CXX_COMPILER_LAUNCHER)
-        message(FATAL_ERROR "String obfuscation owns the compiler launcher. Remove the competing C/C++ compiler launcher.")
+
+    set(_nwb_llvm_filtered_includes "")
+    foreach(_nwb_llvm_inc IN LISTS LLVM_INCLUDE_DIRS)
+        if(NOT _nwb_llvm_inc IN_LIST CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES)
+            list(APPEND _nwb_llvm_filtered_includes "${_nwb_llvm_inc}")
+        endif()
+    endforeach()
+    if(_nwb_llvm_filtered_includes)
+        target_include_directories(nwb_string_literal_pass SYSTEM PRIVATE ${_nwb_llvm_filtered_includes})
     endif()
-    set(CMAKE_C_COMPILER_LAUNCHER "${_nwb_literal_launcher}" PARENT_SCOPE)
-    set(CMAKE_CXX_COMPILER_LAUNCHER "${_nwb_literal_launcher}" PARENT_SCOPE)
-    message(STATUS "String literals: pooled, encoded through LLVM ${_nwb_literal_version}, decoded once before static initialization")
+    target_include_directories(nwb_string_literal_pass PRIVATE "${PROJECT_SOURCE_DIR}")
+
+    if(LLVM_DEFINITIONS)
+        separate_arguments(_nwb_llvm_defs NATIVE_COMMAND "${LLVM_DEFINITIONS}")
+        target_compile_options(nwb_string_literal_pass PRIVATE ${_nwb_llvm_defs})
+    endif()
+
+    if(NWB_COMPILER_FRONTEND_MSVC)
+        target_compile_options(nwb_string_literal_pass PRIVATE /O2 /EHs-c-)
+        if(NOT LLVM_ENABLE_RTTI)
+            target_compile_options(nwb_string_literal_pass PRIVATE /GR-)
+        endif()
+    else()
+        target_compile_options(nwb_string_literal_pass PRIVATE -Wall -Wextra -O2 -fno-exceptions)
+        if(NOT LLVM_ENABLE_RTTI)
+            target_compile_options(nwb_string_literal_pass PRIVATE -fno-rtti)
+        endif()
+    endif()
+
+    if(WIN32)
+        set_target_properties(nwb_string_literal_pass PROPERTIES
+            MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
+            WINDOWS_EXPORT_ALL_SYMBOLS ON
+        )
+        if(TARGET LLVM)
+            target_link_libraries(nwb_string_literal_pass PRIVATE LLVM)
+        else()
+            llvm_map_components_to_libnames(_nwb_llvm_libs core passes support targetparser)
+            target_link_libraries(nwb_string_literal_pass PRIVATE ${_nwb_llvm_libs})
+        endif()
+    elseif(APPLE)
+        target_link_options(nwb_string_literal_pass PRIVATE -undefined dynamic_lookup)
+    endif()
+
+    add_custom_target(nwb_string_literal_pass_ready
+        DEPENDS "$<TARGET_FILE:nwb_string_literal_pass>"
+    )
+    add_dependencies(nwb_string_literal_pass_ready nwb_string_literal_pass)
+
+    message(STATUS "String literals: pooled, encoded through native LLVM ${_nwb_llvm_pkg_version} pass plugin, decoded once before static initialization")
 endfunction()
 
-function(nwb_attach_string_literal_runtime directory)
+function(nwb_attach_string_literal_targets directory)
     get_property(_nwb_literal_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
     foreach(_nwb_literal_target IN LISTS _nwb_literal_targets)
+        if(_nwb_literal_target STREQUAL "nwb_string_literal_pass"
+            OR _nwb_literal_target STREQUAL "nwb_string_literal_pass_ready"
+            OR _nwb_literal_target STREQUAL "nwb_string_literal_runtime")
+            continue()
+        endif()
+        get_target_property(_nwb_literal_imported "${_nwb_literal_target}" IMPORTED)
+        if(_nwb_literal_imported)
+            continue()
+        endif()
+        get_target_property(_nwb_literal_alias "${_nwb_literal_target}" ALIASED_TARGET)
+        if(_nwb_literal_alias)
+            continue()
+        endif()
+
         get_target_property(_nwb_literal_target_type "${_nwb_literal_target}" TYPE)
+        if(_nwb_literal_target_type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY|STATIC_LIBRARY|OBJECT_LIBRARY)$")
+            if(NWB_COMPILER_FRONTEND_MSVC)
+                target_compile_options("${_nwb_literal_target}" PRIVATE
+                    "$<$<COMPILE_LANGUAGE:C,CXX>:/clang:-fpass-plugin=$<TARGET_FILE:nwb_string_literal_pass>>"
+                )
+            else()
+                target_compile_options("${_nwb_literal_target}" PRIVATE
+                    "$<$<COMPILE_LANGUAGE:C,CXX>:-fpass-plugin=$<TARGET_FILE:nwb_string_literal_pass>>"
+                )
+            endif()
+            add_dependencies("${_nwb_literal_target}" nwb_string_literal_pass_ready)
+        endif()
+
         if(_nwb_literal_target_type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY)$")
-            foreach(_nwb_literal_language C CXX)
-                get_target_property(_nwb_existing_link_launcher "${_nwb_literal_target}" "${_nwb_literal_language}_LINKER_LAUNCHER")
-                if(_nwb_existing_link_launcher)
-                    message(FATAL_ERROR "String obfuscation owns the linker launcher for ${_nwb_literal_target}; remove the competing launcher.")
-                endif()
-            endforeach()
             target_sources("${_nwb_literal_target}" PRIVATE
                 $<TARGET_OBJECTS:nwb_string_literal_runtime>
             )
-            set(_nwb_literal_link_launcher "${CMAKE_COMMAND}" -E env "PYTHONPATH=${PROJECT_SOURCE_DIR}" "${Python3_EXECUTABLE}" -m launcher.string_literals.linker --runtime-object $<TARGET_OBJECTS:nwb_string_literal_runtime> --)
-            set_property(TARGET "${_nwb_literal_target}" PROPERTY C_LINKER_LAUNCHER "${_nwb_literal_link_launcher}")
-            set_property(TARGET "${_nwb_literal_target}" PROPERTY CXX_LINKER_LAUNCHER "${_nwb_literal_link_launcher}")
         endif()
     endforeach()
+
     get_property(_nwb_literal_subdirectories DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
     foreach(_nwb_literal_subdirectory IN LISTS _nwb_literal_subdirectories)
-        nwb_attach_string_literal_runtime("${_nwb_literal_subdirectory}")
+        nwb_attach_string_literal_targets("${_nwb_literal_subdirectory}")
     endforeach()
 endfunction()
 
 function(nwb_finalize_string_literals)
     if(NWB_OBFUSCATE_STRING_LITERALS)
-        nwb_attach_string_literal_runtime("${PROJECT_SOURCE_DIR}")
+        nwb_attach_string_literal_targets("${PROJECT_SOURCE_DIR}")
     endif()
 endfunction()

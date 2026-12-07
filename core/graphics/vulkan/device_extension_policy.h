@@ -32,7 +32,6 @@ namespace DeviceExtensionFeature{
         RayTracingInvocationReorderExt,
         RayTracingLinearSweptSpheres,
         MeshShader,
-        FragmentShadingRate,
         DescriptorBuffer,
         DeviceFault,
         kCount,

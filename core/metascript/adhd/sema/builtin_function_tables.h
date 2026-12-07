@@ -640,7 +640,7 @@ inline constexpr Array<BuiltinFunctionArgRuleInfo, 34> s_BuiltinFunctionArgRules
         { .rule = BuiltinFunctionArgRule::MutMatrixDoubleArg, .requiredExactType = "MatrixDouble", .errorMessage = "built-in function argument must be a mutable MatrixDouble variable", .isMut = true },
 }};
 
-inline constexpr Array<BuiltinFunctionInfo, 153> s_BuiltinFunctions = {{
+inline constexpr Array<BuiltinFunctionInfo, 174> s_BuiltinFunctions = {{
         { .adhdName = "Min", .cppExportName = "::Min", .minArity = 2u, .arity = 2u, .returnRule = BuiltinFunctionReturnRule::PromoteSimd },
         { .adhdName = "Max", .cppExportName = "::Max", .minArity = 2u, .arity = 2u, .returnRule = BuiltinFunctionReturnRule::PromoteSimd },
         { .adhdName = "Abs", .cppExportName = "::Abs", .minArity = 1u, .arity = 1u, .returnRule = BuiltinFunctionReturnRule::PromoteSimd },
@@ -740,6 +740,26 @@ inline constexpr Array<BuiltinFunctionInfo, 153> s_BuiltinFunctions = {{
         { .adhdName = "GpuDispatchMeshIndirectVariant", .cppExportName = "", .returnTypeName = "void", .minArity = 6u, .arity = 6u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
         { .adhdName = "GpuDispatchRays", .cppExportName = "", .returnTypeName = "void", .minArity = 5u, .arity = 5u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
         { .adhdName = "GpuDispatchRaysVariant", .cppExportName = "", .returnTypeName = "void", .minArity = 6u, .arity = 6u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatch", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 3u, .arity = 3u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchVariant", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 4u, .arity = 4u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchIndirect", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 4u, .arity = 4u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchIndirectVariant", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 5u, .arity = 5u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchGroups", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 3u, .arity = 3u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchGroupsVariant", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 4u, .arity = 4u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDraw", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 4u, .arity = 4u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDrawVariant", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 5u, .arity = 5u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDrawIndexed", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 6u, .arity = 6u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDrawIndexedVariant", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 7u, .arity = 7u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDrawIndirect", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 5u, .arity = 5u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDrawIndirectVariant", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 6u, .arity = 6u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDrawIndexedIndirect", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 5u, .arity = 5u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDrawIndexedIndirectVariant", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 6u, .arity = 6u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchMesh", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 5u, .arity = 5u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchMeshVariant", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 6u, .arity = 6u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchMeshIndirect", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 5u, .arity = 5u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchMeshIndirectVariant", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 6u, .arity = 6u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchRays", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 5u, .arity = 5u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
+        { .adhdName = "GpuGraphDispatchRaysVariant", .cppExportName = "", .returnTypeName = "Expected", .returnTypeArgName = "GpuTaskId", .minArity = 6u, .arity = 6u, .isVariadic = true, .argRules = {{ BuiltinFunctionArgRule::MutAny }} },
         { .adhdName = "GpuPackParams", .cppExportName = "", .returnTypeName = "void", .minArity = 1u, .arity = 1u, .isVariadic = true },
         { .adhdName = "GpuParamsByteSize", .cppExportName = "", .returnTypeName = "u32", .minArity = 1u, .arity = 1u, .isVariadic = true },
         { .adhdName = "GpuCollectResources", .cppExportName = "", .returnTypeName = "void", .minArity = 1u, .arity = 1u, .isVariadic = true },
@@ -747,6 +767,7 @@ inline constexpr Array<BuiltinFunctionInfo, 153> s_BuiltinFunctions = {{
         { .adhdName = "GpuBuildVertexAttributes", .cppExportName = "", .returnTypeName = "void", .minArity = 1u, .arity = 2u, .isVariadic = true },
         { .adhdName = "GpuRunCpu", .cppExportName = "", .returnTypeName = "void", .minArity = 2u, .arity = 2u, .isVariadic = true },
         { .adhdName = "GpuRunCpuParallel", .cppExportName = "", .returnTypeName = "void", .minArity = 2u, .arity = 2u, .isVariadic = true },
+        { .adhdName = "GpuLoadMaterial", .cppExportName = "GpuLoadMaterial", .returnTypeName = "", .minArity = 1u, .arity = 2u, .isShaderOnly = true },
         { .adhdName = "GroupMemoryBarrier", .cppExportName = "GroupMemoryBarrier", .returnTypeName = "void", .isShaderOnly = true },
         { .adhdName = "GroupMemoryBarrierWithGroupSync", .cppExportName = "GroupMemoryBarrierWithGroupSync", .returnTypeName = "void", .isShaderOnly = true },
         { .adhdName = "DeviceMemoryBarrier", .cppExportName = "DeviceMemoryBarrier", .returnTypeName = "void", .isShaderOnly = true },
@@ -820,7 +841,7 @@ inline constexpr Array<BuiltinContainerArgConstraintInfo, 7> s_ContainerArgConst
         { .rule = BuiltinFunctionArgRule::MutableByteSequence, .elementTypeName = "u8", .templateArgCount = 1u, .checksContiguousSequence = true },
         { .rule = BuiltinFunctionArgRule::MutableU32Sequence, .elementTypeName = "u32", .templateArgCount = 1u, .checksContiguousSequence = true },
         { .rule = BuiltinFunctionArgRule::MutableU64Sequence, .elementTypeName = "u64", .templateArgCount = 1u, .checksContiguousSequence = true },
-        { .rule = BuiltinFunctionArgRule::MutableU64Array64, .elementTypeName = "u64", .templateArgCount = 2u, .countText = "64" },
+        { .rule = BuiltinFunctionArgRule::MutableU64Array64, .elementTypeName = "u64", .templateArgCount = 2u, .expectedCount = 64u },
 }};
 
 inline constexpr Array<BuiltinSpecialFunctionInfo, 5> s_SpecialFunctions = {{

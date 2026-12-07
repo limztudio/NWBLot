@@ -368,6 +368,7 @@ NwbCacheLoadResult::Enum TryLoadNwbFileAssetCache(
     const CookMetadataRegistrySnapshot& registrySnapshot
 ){
     inOutRecord.cachedVirtualPaths.clear();
+    inOutRecord.cachedAssetTypes.clear();
 
     Vector<u8, ScratchArena> cacheBytes(scratchArena);
     if(!ReadBinaryFile(inOutRecord.cacheFilePath, cacheBytes))
@@ -411,8 +412,11 @@ NwbCacheLoadResult::Enum TryLoadNwbFileAssetCache(
     }
 
     inOutRecord.cachedVirtualPaths.reserve(decodedEntries.size());
-    for(const DecodedBuiltAssetEntryView& entry : decodedEntries)
+    inOutRecord.cachedAssetTypes.reserve(decodedEntries.size());
+    for(const DecodedBuiltAssetEntryView& entry : decodedEntries){
         inOutRecord.cachedVirtualPaths.push_back(entry.virtualPath);
+        inOutRecord.cachedAssetTypes.push_back(entry.assetType);
+    }
     rollbackSeenPaths.release();
     return NwbCacheLoadResult::Hit;
 }

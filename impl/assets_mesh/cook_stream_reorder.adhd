@@ -82,7 +82,7 @@ void CopyReorderedMeshStream<T>(in Vector<T> reordered, mut Vector<T> outStream)
 
 b8 ReorderMeshStreamsByMeshletTraversal(
     in Name virtualPath,
-    in Span<MeshletDesc> meshlets,
+    in Span<UnpackedMeshletDesc> meshlets,
     mut Vector<f32x3u> inOutPositions,
     mut Vector<f16x4u> inOutNormals,
     mut Vector<f16x4u> inOutTangents,
@@ -113,9 +113,9 @@ b8 ReorderMeshStreamsByMeshletTraversal(
     uv0Remap.resize(inOutUv0.size(), s_MeshMissingStreamIndex);
     colorRemap.resize(inOutColors.size(), s_MeshMissingStreamIndex);
 
-    for(in MeshletDesc meshlet : meshlets){
+    for(in UnpackedMeshletDesc meshlet : meshlets){
         for(u32 localPositionIndex = 0u; localPositionIndex < MeshletPositionCount(meshlet); ++localPositionIndex){
-            const usize refOffset = cast<usize>(meshlet.positionRefOffset + localPositionIndex);
+            const usize refOffset = cast<usize>(meshlet.positionRefElementOffset + localPositionIndex);
             MeshletPositionStreamRef ref = inOutPositionRefs[refOffset];
             if(!RemapMeshStreamRef(virtualPath, s_MeshMetaKindText, s_VertexRefPositionName, inOutPositions, positionRemap, reorderedPositions, ref.position))
                 return false;
@@ -127,9 +127,9 @@ b8 ReorderMeshStreamsByMeshletTraversal(
         }
     }
 
-    for(in MeshletDesc meshlet : meshlets){
+    for(in UnpackedMeshletDesc meshlet : meshlets){
         for(u32 localAttributeIndex = 0u; localAttributeIndex < MeshletAttributeCount(meshlet); ++localAttributeIndex){
-            const usize refOffset = cast<usize>(meshlet.attributeRefOffset + localAttributeIndex);
+            const usize refOffset = cast<usize>(meshlet.attributeRefElementOffset + localAttributeIndex);
             MeshletAttributeStreamRef ref = inOutAttributeRefs[refOffset];
             if(!RemapMeshStreamRef(virtualPath, s_MeshMetaKindText, s_VertexRefNormalName, inOutNormals, normalRemap, reorderedNormals, ref.normal))
                 return false;

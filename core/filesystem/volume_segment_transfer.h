@@ -29,6 +29,14 @@ namespace FilesystemVolumeDetail{
 
 class SegmentTransferCache final : NoCopy{
 public:
+#if defined(FOUNDATION_PLATFORM_WINDOWS)
+    using NativeSegmentHandle = void*;
+#else
+    using NativeSegmentHandle = int;
+#endif
+
+
+public:
     SegmentTransferCache(Alloc::ScratchArena& scratchArena, b8 writable)noexcept;
     ~SegmentTransferCache()noexcept;
 
@@ -40,7 +48,7 @@ public:
 
 
 private:
-    Vector<usize, Alloc::ScratchArena> m_nativeHandles;
+    Vector<NativeSegmentHandle, Alloc::ScratchArena> m_nativeHandles;
     b8 m_writable = false;
 };
 

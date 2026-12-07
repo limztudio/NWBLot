@@ -19,11 +19,12 @@ void NwbPhysicsEmitSleepWakeEvent(
     in u32 otherShape,
     in u32 otherSlot
 ){
-    const u32 wakeBodyId = AsUInt(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][wakeShape].surfVelBodyId.w);
-    const u32 otherBodyId = AsUInt(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][otherShape].surfVelBodyId.w);
-    const VectorSingle pt0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][manifoldIdx].anchorAFeature[0u];
-    const VectorSingle norm0 = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][manifoldIdx].normalPad;
-    NwbPhysicsEmitEvent(prepCountersSlot, eventRingSlot, maxEvents, s_GpuEventBodyWake, wakeBodyId, otherBodyId, s_GpuEventFlagCpuSleepWake, pt0, norm0, u32x4u(wakeBodyId, otherBodyId, otherSlot, 0u));
+    const u32 wakeBodyId = g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][wakeShape].bodyId;
+    const u32 otherBodyId = g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][otherShape].bodyId;
+    const GpuPhysicsNarrowphaseManifold gm = g_NwbPhysicsNarrowphaseManifoldBuffers[manifoldSlot][manifoldIdx];
+    const VectorSingle pt0 = VectorSingle(gm.points[0u].anchorA, 0.0f);
+    const VectorSingle norm0 = VectorSingle(gm.normal, 0.0f);
+    NwbPhysicsEmitEvent(prepCountersSlot, eventRingSlot, maxEvents, s_GpuEventBodyWake, wakeBodyId, otherBodyId, s_GpuEventFlagCpuSleepWake, pt0, norm0, wakeBodyId, otherBodyId, 0.0f, otherSlot);
 }
 
 void NwbPhysicsLoadContactPrepBodyMass(
@@ -112,42 +113,42 @@ b8 NwbPhysicsResPropagateSleepWakeEdge(
     if(slotA >= residentBodyCount || slotB >= residentBodyCount || slotA == slotB)
         return false;
 
-    RWStructuredBuffer<u32, Std430DataLayout> wakeBuf = g_NwbPhysicsUintBuffers[bodyMaskWakeSlot];
+    RWStructuredBuffer<GpuPhysicsBodyMaskWake, Std430DataLayout> wakeBuf = g_NwbPhysicsBodyMaskWakeBuffers[bodyMaskWakeSlot];
     if(sleepCoherency){
-        const u32 tA = wakeBuf[residentBodyCount + slotA];
-        const u32 tB = wakeBuf[residentBodyCount + slotB];
+        const u32 tA = wakeBuf[slotA].coherentSleepBits;
+        const u32 tB = wakeBuf[slotB].coherentSleepBits;
         if(tA == 0xffffffffu || tB == 0xffffffffu)
             return false;
         const u32 tMin = Min(tA, tB);
         b8 changed = false;
         if(tMin < tA){
-            InterlockedMin(wakeBuf[residentBodyCount + slotA], tMin);
+            InterlockedMin(wakeBuf[slotA].coherentSleepBits, tMin);
             changed = true;
         }
         if(tMin < tB){
-            InterlockedMin(wakeBuf[residentBodyCount + slotB], tMin);
+            InterlockedMin(wakeBuf[slotB].coherentSleepBits, tMin);
             changed = true;
         }
         return changed;
     }
 
-    const u32 flagsA = AsUInt(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotA].deltaPositionFlags.w);
-    const u32 flagsB = AsUInt(g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotB].deltaPositionFlags.w);
+    const u32 flagsA = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotA].deltaFlags;
+    const u32 flagsB = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][slotB].deltaFlags;
     const b8 dynA = (flagsA & s_ShaderPhysicsBodyFlagDynamic) != 0u;
     const b8 dynB = (flagsB & s_ShaderPhysicsBodyFlagDynamic) != 0u;
     if(!dynA && !dynB)
         return false;
-    const b8 awakeA = ((flagsA & s_ShaderPhysicsBodyFlagSleeping) == 0u) || (dynA && wakeBuf[residentBodyCount + slotA] != 0u);
-    const b8 awakeB = ((flagsB & s_ShaderPhysicsBodyFlagSleeping) == 0u) || (dynB && wakeBuf[residentBodyCount + slotB] != 0u);
-    RWStructuredBuffer<u32, Std430DataLayout> prepCountersBuf = g_NwbPhysicsUintBuffers[prepCountersSlot];
+    const b8 awakeA = ((flagsA & s_ShaderPhysicsBodyFlagSleeping) == 0u) || (dynA && wakeBuf[slotA].wakeFlag != 0u);
+    const b8 awakeB = ((flagsB & s_ShaderPhysicsBodyFlagSleeping) == 0u) || (dynB && wakeBuf[slotB].wakeFlag != 0u);
+    RWStructuredBuffer<GpuPhysicsPrepCounters, Std430DataLayout> prepCountersBuf = g_NwbPhysicsPrepCountersBuffers[prepCountersSlot];
     if(awakeA && dynB && !awakeB){
-        wakeBuf[residentBodyCount + slotB] = 1u;
-        prepCountersBuf[35u] = 1u;
+        wakeBuf[slotB].wakeFlag = 1u;
+        prepCountersBuf[0u].anyWakeFlag = 1u;
         return true;
     }
     if(awakeB && dynA && !awakeA){
-        wakeBuf[residentBodyCount + slotA] = 1u;
-        prepCountersBuf[35u] = 1u;
+        wakeBuf[slotA].wakeFlag = 1u;
+        prepCountersBuf[0u].anyWakeFlag = 1u;
         return true;
     }
     return false;

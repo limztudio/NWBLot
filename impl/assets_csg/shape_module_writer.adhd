@@ -10,7 +10,7 @@
 
 
 class CsgShapeModuleWriter{
-    public Expected<Path> emit(in Path cacheDirectory, in StringView configuration, in Span<CsgShapeCookEntry> entries)const;
+    public Expected<Path> emit(in Path cacheDirectory, in Span<CsgShapeCookEntry> entries)const;
 }
 
 
@@ -47,22 +47,28 @@ Path ResolveCsgModuleOutputPath(in Path includeRoot, in StringView moduleInclude
     return includeRoot / moduleInclude;
 }
 
-b8 WriteEmptyCsgModuleInclude(in Path includeRoot, in StringView moduleInclude){
-    return WriteGeneratedIncludeFile(ResolveCsgModuleOutputPath(includeRoot, moduleInclude), s_CsgEmptyGeneratedModule, s_CsgShapeIncludeGenerationLabel);
+b8 WriteEmptyCsgModuleInclude(in Path includeRoot, in StringView moduleInclude, in b8 isBuiltInModule, mut String scratchSource){
+    CsgShapeModuleSource().appendDispatchModule<CsgShapeCookEntry>(isBuiltInModule, Span<CsgShapeCookEntry>(), scratchSource);
+    return WriteGeneratedIncludeFile(ResolveCsgModuleOutputPath(includeRoot, moduleInclude), scratchSource, s_CsgShapeIncludeGenerationLabel);
 }
 
-b8 WriteEmptyDefaultCsgModuleInclude(in Path includeRoot){
+b8 WriteEmptyDefaultCsgModuleInclude(in Path includeRoot, mut String scratchSource){
     const auto builtInInclude = BuildCsgModuleIncludePath(s_CsgBuiltInModuleName);
     if(!builtInInclude.has_value())
         return false;
-    return WriteEmptyCsgModuleInclude(includeRoot, builtInInclude.value());
+    return WriteEmptyCsgModuleInclude(includeRoot, builtInInclude.value(), true, scratchSource);
 }
 
-Expected<Path> CsgShapeModuleWriter::emit(in Path cacheDirectory, in StringView configuration, in Span<CsgShapeCookEntry> entries)const{
-    Path root = cacheDirectory / configuration / s_GeneratedIncludeCacheDirectory;
+Expected<Path> CsgShapeModuleWriter::emit(in Path cacheDirectory, in Span<CsgShapeCookEntry> entries)const{
+    Path root = cacheDirectory / s_GeneratedIncludeCacheDirectory;
     const String projectShapesInclude = CsgShapeModuleSource().buildProjectShapesPath();
+    String source;
     if(entries.empty()){
-        if(!PrepareGeneratedIncludeRoot(root, s_CsgShapeIncludeGenerationLabel) || !WriteEmptyDefaultCsgModuleInclude(root) || !WriteEmptyCsgModuleInclude(root, projectShapesInclude))
+        if(
+            !PrepareGeneratedIncludeRoot(root, s_CsgShapeIncludeGenerationLabel)
+            || !WriteEmptyDefaultCsgModuleInclude(root, source)
+            || !WriteEmptyCsgModuleInclude(root, projectShapesInclude, false, source)
+        )
             return MakeUnexpected(Failure());
         return root;
     }
@@ -81,25 +87,15 @@ Expected<Path> CsgShapeModuleWriter::emit(in Path cacheDirectory, in StringView 
     HashMap<String, Name> owners;
     moduleIncludes.reserve(entries.size());
     owners.reserve(entries.size());
-    usize capacity = 0u;
-    usize projectShapesBytes = s_CsgModuleSourceHeader.size();
     b8 hasProjectShapes = false;
     for(in CsgShapeCookEntry module : entries){
-        if(module.shaderModule != s_CsgBuiltInModuleName){
+        if(module.shaderModule != s_CsgBuiltInModuleName)
             hasProjectShapes = true;
-            projectShapesBytes = AddSize(projectShapesBytes, AddSize(s_FixedShapeSourceBytes, module.evalInclude.size()));
-        }
         if(moduleIncludes.contains(module.shaderModule.hash()))
             continue;
         const auto moduleInclude = BuildCsgModuleIncludePath(module.shaderModule);
         if(!moduleInclude.has_value())
             return MakeUnexpected(Failure());
-        usize bytes = s_CsgModuleSourceHeader.size();
-        for(in CsgShapeCookEntry entry : entries){
-            if(entry.shaderModule == module.shaderModule)
-                bytes = AddSize(bytes, AddSize(s_FixedShapeSourceBytes, entry.evalInclude.size()));
-        }
-        capacity = Max(capacity, bytes);
         String path = moduleInclude.value();
         CanonicalizeTextInPlace(path);
         if(path == canonicalProjectShapesPath){
@@ -121,39 +117,41 @@ Expected<Path> CsgShapeModuleWriter::emit(in Path cacheDirectory, in StringView 
             return MakeUnexpected(Failure());
         }
     }
-    capacity = Max(capacity, projectShapesBytes);
     if(!PrepareGeneratedIncludeRoot(root, s_CsgShapeIncludeGenerationLabel))
         return MakeUnexpected(Failure());
     HashSet<NameHash> writtenModules;
     writtenModules.reserve(moduleIncludes.size());
-    String source;
-    source.reserve(capacity);
+    Vector<CsgShapeCookEntry> filteredEntries;
+    filteredEntries.reserve(entries.size());
     for(in CsgShapeCookEntry module : entries){
         if(!writtenModules.insert(module.shaderModule.hash()).second)
             continue;
-        CsgShapeModuleSource().begin(source);
+        filteredEntries.clear();
         for(in CsgShapeCookEntry entry : entries){
             if(entry.shaderModule == module.shaderModule)
-                CsgShapeModuleSource().appendEval(entry.shapeTypeId, entry.evalInclude, source);
+                filteredEntries.push_back(entry);
         }
+        const b8 isBuiltIn = module.shaderModule == s_CsgBuiltInModuleName;
+        CsgShapeModuleSource().appendDispatchModule<CsgShapeCookEntry>(isBuiltIn, Span<CsgShapeCookEntry>(filteredEntries), source);
         in String moduleInclude = moduleIncludes.at(module.shaderModule.hash());
         if(!WriteGeneratedIncludeFile(ResolveCsgModuleOutputPath(root, moduleInclude), source, s_CsgShapeIncludeGenerationLabel))
             return MakeUnexpected(Failure());
     }
     if(!moduleIncludes.contains(s_CsgBuiltInModuleName.hash())){
-        if(!WriteEmptyDefaultCsgModuleInclude(root))
+        if(!WriteEmptyDefaultCsgModuleInclude(root, source))
             return MakeUnexpected(Failure());
     }
     if(hasProjectShapes){
-        CsgShapeModuleSource().begin(source);
+        filteredEntries.clear();
         for(in CsgShapeCookEntry entry : entries){
             if(entry.shaderModule != s_CsgBuiltInModuleName)
-                CsgShapeModuleSource().appendEval(entry.shapeTypeId, entry.evalInclude, source);
+                filteredEntries.push_back(entry);
         }
+        CsgShapeModuleSource().appendDispatchModule<CsgShapeCookEntry>(false, Span<CsgShapeCookEntry>(filteredEntries), source);
         if(!WriteGeneratedIncludeFile(ResolveCsgModuleOutputPath(root, projectShapesInclude), source, s_CsgShapeIncludeGenerationLabel))
             return MakeUnexpected(Failure());
     }
-    else if(!WriteEmptyCsgModuleInclude(root, projectShapesInclude)){
+    else if(!WriteEmptyCsgModuleInclude(root, projectShapesInclude, false, source)){
         return MakeUnexpected(Failure());
     }
     return root;

@@ -19,7 +19,13 @@ NWB_ADHD_BEGIN
 
 class HeaderPreambleEmitter final{
 public:
-    static void Emit(MString& out, const TranslationUnit& unit, MStringView namespacePath);
+    static void Emit(
+        MString& out,
+        const TranslationUnit& unit,
+        MStringView namespacePath,
+        Span<const NamespacePreambleConfig> namespacePreambles = {},
+        const SubsystemCodegenConfig& subsystemConfig = {}
+    );
 };
 
 

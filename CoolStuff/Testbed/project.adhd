@@ -4,7 +4,6 @@
 
 #include "ui_skin_preview.adhd"
 #include "project_world_interop.adhd"
-#include "shader_hot_reload_bridge.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -48,13 +47,10 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         SyncWorldModelRuntimes(this.m_world);
         BindTestbedPhysicsPreStepCallback(this.m_world, this);
         this.registerInputHandler();
-        if(this.m_context.isShaderHotReloadEnabled() && !this.m_shaderHotReloadBridge.init(this.m_context))
-            warning("ProjectTestbed: shader hot-reload initialization skipped");
         return true;
     }
 
     public void onShutdown()override{
-        this.m_shaderHotReloadBridge.shutdown();
         this.unregisterInputHandler();
         this.m_cameraInput.clear();
         this.destroyWorld();
@@ -161,24 +157,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         }
 
         const f32 safeDelta = FlyCameraMotion().sanitizeDelta(delta);
-        if(this.m_context.isShaderHotReloadEnabled()){
-            this.m_shaderHotReloadTimer += safeDelta;
-            if(this.m_shaderHotReloadTimer >= 0.25f){
-                this.m_shaderHotReloadTimer = 0.0f;
-                if(this.m_shaderHotReloadBridge.poll(this.m_context, this.m_reloadedShaderIds) > 0u){
-                    mut World world = this.m_world.deref();
-                    const Optional<mut RendererSystem> rendererSystem = world.borrowSystem<RendererSystem>();
-                    const Optional<mut MeshSkinningSystem> meshSkinningSystem = world.borrowSystem<MeshSkinningSystem>();
-                    for(in Name shaderId : this.m_reloadedShaderIds){
-                        if(rendererSystem.has_value())
-                            rendererSystem.value().invalidateShader(shaderId);
-                        if(meshSkinningSystem.has_value())
-                            meshSkinningSystem.value().kernelPipelineCache().invalidateShader(shaderId);
-                        [essential] info("ProjectTestbed: hot-reloaded shader '{}'", shaderId.resolvedText());
-                    }
-                }
-            }
-        }
         this.m_hudStepTimer += safeDelta;
         this.updateMainCamera(safeDelta);
 
@@ -1244,9 +1222,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private SliderState m_sliderContactHertz = SliderState();
     private SliderState m_sliderGpuFraction = SliderState();
     private SliderState m_sliderInspectGravScale = SliderState();
-    private TestbedShaderHotReloadBridge m_shaderHotReloadBridge;
-    private f32 m_shaderHotReloadTimer = 0.0f;
-    private Vector<Name> m_reloadedShaderIds;
 }
 
 

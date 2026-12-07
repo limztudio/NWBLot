@@ -374,10 +374,6 @@ void VerifyAssetsGraphics_ShaderPlanningCapacityBoundaries(){
     ASSERT_TRUE(implicitCapacity.has_value());
     EXPECT_EQ(implicitCapacity.value(), maxSize);
     EXPECT_FALSE(TryComputeImplicitShaderIncludeRootCapacity(maxSize, 1u).has_value());
-
-    EXPECT_TRUE(ValidateShaderMergedDefineCount("edge", cast<usize>(u32.max)));
-    if(maxSize > cast<usize>(u32.max))
-        EXPECT_FALSE(ValidateShaderMergedDefineCount("edge", cast<usize>(u32.max) + 1u));
 }
 
 void VerifyAssetsGraphics_ShaderPlanMergesEvaluatorDependenciesOnceAndKeepsInheritedDefines(){
@@ -389,9 +385,7 @@ void VerifyAssetsGraphics_ShaderPlanMergesEvaluatorDependenciesOnceAndKeepsInher
     ASSERT_TRUE(rootResult.has_value());
     const GraphicsTestPath root = rootResult.value();
 
-    const GraphicsTestPath bindRoot = JoinGraphicsPath(root, "bind");
     const GraphicsTestPath csgRoot = JoinGraphicsPath(root, "csg");
-    ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(bindRoot, "unused.adhd"), "// Empty bind root.\n"));
     ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "shader.adhd"), "#include \"common.adhd\"\nvoid main(){}\n"));
     ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(root, "common.adhd"), "const u32 s_SharedValue = 1u;\n"));
     ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(csgRoot, "first.adhd"), "#include \"../common.adhd\"\n"));
@@ -405,7 +399,7 @@ void VerifyAssetsGraphics_ShaderPlanMergesEvaluatorDependenciesOnceAndKeepsInher
         const ScopedTestTrace trace(mode);
         PreparedShaderPlan plan(testArena.arena);
         {
-            Expected<PreparedShaderPlan> planResult = PrepareEvaluatorShaderPlan(testArena, scratch, paths, bindRoot, csgRoot, s_CsgAuthoredDefine, mode);
+            Expected<PreparedShaderPlan> planResult = PrepareEvaluatorShaderPlan(testArena, scratch, paths, csgRoot, s_CsgAuthoredDefine, mode);
             ASSERT_TRUE(planResult.has_value());
             plan = planResult.value();
         }
@@ -432,7 +426,7 @@ void VerifyAssetsGraphics_ShaderPlanMergesEvaluatorDependenciesOnceAndKeepsInher
             ASSERT_TRUE(WriteGraphicsFixtureText(JoinGraphicsPath(csgRoot, "second.adhd"), "#include \"../common.adhd\"\n// Changed module.\n"));
             PreparedShaderPlan changedPlan(testArena.arena);
             {
-                Expected<PreparedShaderPlan> changedResult = PrepareEvaluatorShaderPlan(testArena, scratch, paths, bindRoot, csgRoot, s_CsgAuthoredDefine, mode);
+                Expected<PreparedShaderPlan> changedResult = PrepareEvaluatorShaderPlan(testArena, scratch, paths, csgRoot, s_CsgAuthoredDefine, mode);
                 ASSERT_TRUE(changedResult.has_value());
                 changedPlan = changedResult.value();
             }
@@ -505,12 +499,12 @@ void VerifyAssetsGraphics_CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredFiel
     const GraphicsTestPath root = rootResult.value();
 
     MetaDocument retiredDoc(testArena.arena);
-    ASSERT_TRUE(retiredDoc.parse("csg_shape asset;\nasset.shape = \"project/csg/retired_shape\";\nasset.module = \"project/csg/retired_module\";\nasset.module_include = \"project/csg/generated/retired.adhd\";\nasset.eval = \"project/csg/RetiredEval.adhd\";\n"));
+    ASSERT_TRUE(retiredDoc.parse("csg_shape asset;\nasset.shape = \"project/csg/retired_shape\";\nasset.module = \"project/csg/retired_module\";\nasset.module_include = \"project/csg/generated/retired.adhd\";\nasset.eval = \"project/csg/RetiredEval.adhd\";\nasset.eval_function = \"NwbEvalRetired\";\n"));
     EXPECT_FALSE(ParseCsgShapeCookMetadata(JoinGraphicsPath(root, "retired.nwb"), retiredDoc).has_value());
     EXPECT_TRUE(SawCapturedError(logger, "unsupported asset field 'module_include'"));
 
     MetaDocument builtInDoc(testArena.arena);
-    ASSERT_TRUE(builtInDoc.parse("csg_shape asset;\nasset.shape = \"engine/csg/test_box\";\nasset.module = \"engine/csg/built_in\";\nasset.eval = \"engine/csg/box/eval.adhd\";\n"));
+    ASSERT_TRUE(builtInDoc.parse("csg_shape asset;\nasset.shape = \"engine/csg/test_box\";\nasset.module = \"engine/csg/built_in\";\nasset.eval = \"engine/csg/box/eval.adhd\";\nasset.eval_function = \"NwbEvalCsgBoxShape\";\nasset.interval_function = \"NwbCsgBoxInterval\";\nasset.normal_unique_function = \"NwbCsgBoxNormalUnique\";\n"));
     const Expected<CsgShapeCookEntry> builtInCooked = ParseCsgShapeCookMetadata(JoinGraphicsPath(root, "built_in.nwb"), builtInDoc);
     ASSERT_TRUE(builtInCooked.has_value());
     const Expected<String> builtInInclude = BuildCsgModuleIncludePath(builtInCooked.value().shaderModule);
@@ -518,7 +512,7 @@ void VerifyAssetsGraphics_CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredFiel
     EXPECT_EQ(StringView(builtInInclude.value()), "engine/csg/generated/built_in.adhd");
 
     MetaDocument projectDoc(testArena.arena);
-    ASSERT_TRUE(projectDoc.parse("csg_shape asset;\nasset.shape = \"project/csg/mixed_case_shape\";\nasset.module = \"project/csg/mixed_case_module\";\nasset.eval = \"project/csg/MixedCaseEval.adhd\";\n"));
+    ASSERT_TRUE(projectDoc.parse("csg_shape asset;\nasset.shape = \"project/csg/mixed_case_shape\";\nasset.module = \"project/csg/mixed_case_module\";\nasset.eval = \"project/csg/MixedCaseEval.adhd\";\nasset.eval_function = \"NwbEvalMixedCase\";\n"));
     const Expected<CsgShapeCookEntry> projectCooked = ParseCsgShapeCookMetadata(JoinGraphicsPath(root, "project.nwb"), projectDoc);
     ASSERT_TRUE(projectCooked.has_value());
     const Expected<String> projectInclude = BuildCsgModuleIncludePath(projectCooked.value().shaderModule);
@@ -530,7 +524,7 @@ void VerifyAssetsGraphics_CsgCookAutoGeneratesModuleIncludeAndRejectsRetiredFiel
     entries.push_back(builtInCooked.value());
     entries.push_back(projectCooked.value());
     ASSERT_TRUE(AssignCsgShapeCookIds(entries));
-    const Expected<GraphicsTestPath> generatedRoot = EmitTestCsgShapeModules(JoinGraphicsPath(root, s_CacheDirectory), "tests", entries, scratch);
+    const Expected<GraphicsTestPath> generatedRoot = EmitTestCsgShapeModules(JoinGraphicsPath(root, s_CacheDirectory), entries, scratch);
     ASSERT_TRUE(generatedRoot.has_value());
     const Expected<b8, ErrorCode> builtInExists = GraphicsFileExists(JoinGraphicsPath(generatedRoot.value(), StringView(builtInInclude.value())));
     ASSERT_TRUE(builtInExists.has_value());
@@ -650,20 +644,20 @@ void VerifyAssetsGraphics_CsgShapeCookRejectsGeneratedModuleIncludeCollisions(){
     mut CsgShapeCookEntryVector entries = entriesStorage.constructIn(testArena);
     AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgFirstShape), Name(s_AssetCaseProjectCsgSharedSlashModule), testArena, entries);
     AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgSecondShape), Name(s_AssetCaseProjectCsgSharedUnderscoreModule), testArena, entries);
-    const b8 emitted = EmitTestCsgShapeModules(JoinGraphicsPath(root, s_CacheDirectory), "tests", entries, scratch).has_value();
+    const b8 emitted = EmitTestCsgShapeModules(JoinGraphicsPath(root, s_CacheDirectory), entries, scratch).has_value();
     EXPECT_FALSE(emitted);
     EXPECT_TRUE(SawCapturedError(logger, "generated include"));
 
     TestValueSlot<CsgShapeCookEntryVector> reservedEntriesStorage;
     mut CsgShapeCookEntryVector reservedEntries = reservedEntriesStorage.constructIn(testArena);
     AddCsgShapeCookEntry(Name(s_AssetCaseProjectCsgFirstShape), Name(StringView("project/shapes")), testArena, reservedEntries);
-    const b8 reservedEmitted = EmitTestCsgShapeModules(JoinGraphicsPath(root, "reserved_cache"), "tests", reservedEntries, scratch).has_value();
+    const b8 reservedEmitted = EmitTestCsgShapeModules(JoinGraphicsPath(root, "reserved_cache"), reservedEntries, scratch).has_value();
     EXPECT_FALSE(reservedEmitted);
     EXPECT_TRUE(SawCapturedError(logger, "project_shapes.adhd"));
 
     TestValueSlot<CsgShapeCookEntryVector> emptyEntriesStorage;
     in CsgShapeCookEntryVector emptyEntries = emptyEntriesStorage.constructIn(testArena);
-    const Expected<GraphicsTestPath> emptyRoot = EmitTestCsgShapeModules(JoinGraphicsPath(root, "empty_cache"), "tests", emptyEntries, scratch);
+    const Expected<GraphicsTestPath> emptyRoot = EmitTestCsgShapeModules(JoinGraphicsPath(root, "empty_cache"), emptyEntries, scratch);
     ASSERT_TRUE(emptyRoot.has_value());
     const Expected<b8, ErrorCode> emptyProjectShapesExists = GraphicsFileExists(JoinGraphicsPath(emptyRoot.value(), StringView(CsgShapeModuleSource().buildProjectShapesPath())));
     ASSERT_TRUE(emptyProjectShapesExists.has_value());
@@ -686,34 +680,34 @@ void VerifyAssetsGraphics_CsgProjectShapesCompileWithIntervalsAndSdfFallback(){
 
     ASSERT_TRUE(WriteGraphicsFixtureText(
         analyticEvalPath,
-        "// Test project CSG shape with analytic interval.\nNwbCsgSample NwbEvalTestAnalyticCustomShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){\n    NwbCsgSample sample;\n    const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);\n    sample.distance = Length(p3.xyz) - cutter.parameter0.x;\n    sample.normal = NwbSafeFrameNormalize(p3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)).xyz;\n    return sample;\n}\nu32 NwbTestAnalyticCustomInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){\n    interval = f32x2u(1.0f, 0.0f);\n    if(cutter.parameter0.x < 0.0f)\n        return s_CsgIntervalResultInvalid;\n    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);\n    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);\n    if(!NwbCsgAnalyticQuadratic(Dot(d3.xyz, d3.xyz), Dot(o3.xyz, d3.xyz), Dot(o3.xyz, o3.xyz) - cutter.parameter0.x * cutter.parameter0.x, interval))\n        return s_CsgIntervalResultInvalid;\n    return s_CsgIntervalResultOk;\n}\n#if defined(NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN)\n#if defined(NWB_CSG_SHAPE_EVAL_CHAIN)\n#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN\n#else\n#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape\n#endif\n#if defined(NWB_CSG_SHAPE_INTERVAL_CHAIN)\n#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NWB_CSG_SHAPE_INTERVAL_CHAIN\n#else\n#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NwbTryEmptyCsgShapeInterval\n#endif\nb8 NwbTryEvalTestAnalyticCustomShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){\n    if(shapeType == NWB_CSG_EVAL_SHAPE_ID){\n        outSample = NwbEvalTestAnalyticCustomShape(shapePosition, cutter);\n        return true;\n    }\n    return NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);\n}\nu32 NwbTryTestAnalyticCustomInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){\n    if(shapeType == NWB_CSG_EVAL_SHAPE_ID)\n        return NwbTestAnalyticCustomInterval(origin, direction, cutter, interval);\n    return NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN(shapeType, origin, direction, cutter, interval);\n}\n#undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN\n#undef NWB_CSG_SHAPE_EVAL_CHAIN\n#define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalTestAnalyticCustomShape\n#undef NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN\n#undef NWB_CSG_SHAPE_INTERVAL_CHAIN\n#define NWB_CSG_SHAPE_INTERVAL_CHAIN NwbTryTestAnalyticCustomInterval\n#endif\n"
+        "// Test project CSG shape with analytic interval.\nNwbCsgSample NwbEvalTestAnalyticCustomShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){\n    NwbCsgSample sample;\n    const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);\n    sample.distance = Length(p3.xyz) - cutter.parameter0.x;\n    sample.normal = NwbSafeFrameNormalize(p3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)).xyz;\n    return sample;\n}\nu32 NwbTestAnalyticCustomInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){\n    interval = f32x2u(1.0f, 0.0f);\n    if(cutter.parameter0.x < 0.0f)\n        return s_CsgIntervalResultInvalid;\n    const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);\n    const VectorSingle d3 = VectorSingle(direction.xyz, 0.0f);\n    if(!NwbCsgAnalyticQuadratic(Dot(d3.xyz, d3.xyz), Dot(o3.xyz, d3.xyz), Dot(o3.xyz, o3.xyz) - cutter.parameter0.x * cutter.parameter0.x, interval))\n        return s_CsgIntervalResultInvalid;\n    return s_CsgIntervalResultOk;\n}\n"
     ));
 
     ASSERT_TRUE(WriteGraphicsFixtureText(
         sdfEvalPath,
-        "// Test project CSG shape using SDF fallback only.\nNwbCsgSample NwbEvalTestSdfOnlyCustomShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){\n    NwbCsgSample sample;\n    const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);\n    sample.distance = Length(p3.xyz) - cutter.parameter0.x;\n    sample.normal = NwbSafeFrameNormalize(p3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)).xyz;\n    return sample;\n}\n#if defined(NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN)\n#if defined(NWB_CSG_SHAPE_EVAL_CHAIN)\n#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN\n#else\n#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape\n#endif\nb8 NwbTryEvalTestSdfOnlyCustomShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){\n    if(shapeType == NWB_CSG_EVAL_SHAPE_ID){\n        outSample = NwbEvalTestSdfOnlyCustomShape(shapePosition, cutter);\n        return true;\n    }\n    return NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);\n}\n#undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN\n#undef NWB_CSG_SHAPE_EVAL_CHAIN\n#define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalTestSdfOnlyCustomShape\n#endif\n"
+        "// Test project CSG shape using SDF fallback only.\nNwbCsgSample NwbEvalTestSdfOnlyCustomShape(in VectorSingle shapePosition, in NwbCsgCutter cutter){\n    NwbCsgSample sample;\n    const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);\n    sample.distance = Length(p3.xyz) - cutter.parameter0.x;\n    sample.normal = NwbSafeFrameNormalize(p3, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f)).xyz;\n    return sample;\n}\n"
     ));
 
     ASSERT_TRUE(WriteGraphicsFixtureText(
         probeShaderPath,
-        "#include \"impl/ecs_render/shadow/gpu/csg_shadow_resources.adhd\"\n[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    const NwbCsgCutter cutter = NwbCsgShadowLoadCutter(tid.x);\n    Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;\n    u32 count = 0u;\n    NwbCsgResolveCutterIntervals(cutter, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.0f, 10.0f, intervals, count);\n    VectorSingle normal = VectorSingle(0.0f);\n    NwbCsgCutterCapNormal(cutter, VectorSingle(0.0f), normal);\n    NwbCsgCutterNormalUnique(cutter, VectorSingle(0.0f));\n}\n"
+        "#include \"impl/ecs_render/shadow/csg_shadow_resources.adhd\"\n[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    const NwbCsgCutter cutter = NwbCsgShadowLoadCutter(GpuBuffer<u32>(0u), tid.x);\n    Array<f32x2u, s_ShaderCsgMaxIntervalsPerCutter> intervals;\n    u32 count = 0u;\n    NwbCsgResolveCutterIntervals(cutter, VectorSingle(0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 0.0f, 10.0f, intervals, count);\n    VectorSingle normal = VectorSingle(0.0f);\n    NwbCsgCutterCapNormal(cutter, VectorSingle(0.0f), normal);\n    NwbCsgCutterNormalUnique(cutter, VectorSingle(0.0f));\n}\n"
     ));
 
     TestValueSlot<CsgShapeCookEntryVector> entriesStorage;
     mut CsgShapeCookEntryVector entries = entriesStorage.constructIn(testArena);
-    AddCsgShapeCookEntryWithInclude(s_CsgPlaneShapeName, s_CsgBuiltInModuleName, "impl/assets/csg/plane/eval.adhd", testArena, entries);
-    AddCsgShapeCookEntryWithInclude(s_CsgBoxShapeName, s_CsgBuiltInModuleName, "impl/assets/csg/box/eval.adhd", testArena, entries);
-    AddCsgShapeCookEntryWithInclude(s_CsgSphereShapeName, s_CsgBuiltInModuleName, "impl/assets/csg/sphere/eval.adhd", testArena, entries);
-    AddCsgShapeCookEntryWithInclude(s_CsgCapsuleShapeName, s_CsgBuiltInModuleName, "impl/assets/csg/capsule/eval.adhd", testArena, entries);
-    AddCsgShapeCookEntryWithInclude(Name("project/csg/analytic_custom"), Name("project/csg/analytic_custom"), "project/csg/analytic_custom/eval.adhd", testArena, entries);
-    AddCsgShapeCookEntryWithInclude(Name("project/csg/sdf_only_custom"), Name("project/csg/sdf_only_custom"), "project/csg/sdf_only_custom/eval.adhd", testArena, entries);
+    AddCsgShapeCookEntryFull(s_CsgPlaneShapeName, s_CsgBuiltInModuleName, "impl/assets/csg/plane/eval.adhd", "NwbEvalCsgPlaneShape", "NwbCsgPlaneInterval", "", testArena, entries);
+    AddCsgShapeCookEntryFull(s_CsgBoxShapeName, s_CsgBuiltInModuleName, "impl/assets/csg/box/eval.adhd", "NwbEvalCsgBoxShape", "NwbCsgBoxInterval", "NwbCsgBoxNormalUnique", testArena, entries);
+    AddCsgShapeCookEntryFull(s_CsgSphereShapeName, s_CsgBuiltInModuleName, "impl/assets/csg/sphere/eval.adhd", "NwbEvalCsgSphereShape", "NwbCsgSphereInterval", "", testArena, entries);
+    AddCsgShapeCookEntryFull(s_CsgCapsuleShapeName, s_CsgBuiltInModuleName, "impl/assets/csg/capsule/eval.adhd", "NwbEvalCsgCapsuleShape", "NwbCsgCapsuleInterval", "", testArena, entries);
+    AddCsgShapeCookEntryFull(Name("project/csg/analytic_custom"), Name("project/csg/analytic_custom"), "project/csg/analytic_custom/eval.adhd", "NwbEvalTestAnalyticCustomShape", "NwbTestAnalyticCustomInterval", "", testArena, entries);
+    AddCsgShapeCookEntryFull(Name("project/csg/sdf_only_custom"), Name("project/csg/sdf_only_custom"), "project/csg/sdf_only_custom/eval.adhd", "NwbEvalTestSdfOnlyCustomShape", "", "", testArena, entries);
     ASSERT_TRUE(AssignCsgShapeCookIds(entries));
 
-    const Expected<GraphicsTestPath> csgRoot = EmitTestCsgShapeModules(JoinGraphicsPath(root, s_CacheDirectory), "tests", entries, scratch);
+    const Expected<GraphicsTestPath> csgRoot = EmitTestCsgShapeModules(JoinGraphicsPath(root, s_CacheDirectory), entries, scratch);
     ASSERT_TRUE(csgRoot.has_value());
 
-    const GraphicsTestPath peelSource = JoinGraphicsPath(GetGraphicsTestRepoRoot(testArena), "impl/ecs_render/csg/gpu/interval_peel_cs.adhd");
-    EXPECT_TRUE(CompileTestCsgComputeShader("impl/ecs_render/csg/gpu/interval_peel_cs/compute", "CsgIntervalPeelPipeline_compute", peelSource, JoinGraphicsPath(root, "out/interval_peel_cs.spv"), csgRoot.value(), root));
+    const GraphicsTestPath peelSource = JoinGraphicsPath(GetGraphicsTestRepoRoot(testArena), "impl/ecs_render/csg/interval_peel_cs.adhd");
+    EXPECT_TRUE(CompileTestCsgComputeShader("impl/ecs_render/csg/interval_peel_cs/compute", "CsgIntervalPeelPipeline_compute", peelSource, JoinGraphicsPath(root, "out/interval_peel_cs.spv"), csgRoot.value(), root));
     EXPECT_TRUE(CompileTestCsgComputeShader("project/shaders/csg_ray_shadow_probe_cs", "main", probeShaderPath, JoinGraphicsPath(root, "out/csg_ray_shadow_probe_cs.spv"), csgRoot.value(), root));
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
@@ -860,9 +854,9 @@ void VerifyMaterialAvboitShaderGenerator_MissingInterfaceRejectsTransparentEntry
     transparentEntry.transparent = true;
     entries.push_back(transparentEntry);
 
-    EXPECT_FALSE(EmitAvboitAccumulateShaders(root, "test", testArena, scratch, entries));
-    EXPECT_FALSE(EmitAvboitOccupancyShaders(root, "test", testArena, scratch, entries));
-    EXPECT_FALSE(EmitAvboitExtinctionShaders(root, "test", testArena, scratch, entries));
+    EXPECT_FALSE(EmitAvboitAccumulateShaders(root, testArena, scratch, entries));
+    EXPECT_FALSE(EmitAvboitOccupancyShaders(root, testArena, scratch, entries));
+    EXPECT_FALSE(EmitAvboitExtinctionShaders(root, testArena, scratch, entries));
     EXPECT_TRUE(entries[0u].avboitAccumulatePixelShaderName.empty());
     EXPECT_TRUE(entries[0u].avboitOccupancyPixelShaderName.empty());
     EXPECT_TRUE(entries[0u].avboitExtinctionPixelShaderName.empty());

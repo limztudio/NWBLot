@@ -13,6 +13,9 @@ class CsgShapeCookEntry{
     public Name shaderModule = s_NameNone;
     public u32 shapeTypeId = 0u;
     public String evalInclude;
+    public String evalFunction;
+    public String intervalFunction;
+    public String normalUniqueFunction;
 }
 
 type CsgShapeCookEntryVector = Vector<CsgShapeCookEntry>;
@@ -116,6 +119,45 @@ b8 ValidateCsgReservedVirtualRootPath(in Path nwbFilePath, in StringView fieldNa
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 IsValidCsgShaderIdentifier(in StringView text){
+    if(text.empty())
+        return false;
+    for(usize i = 0u; i < text.size(); ++i){
+        const i8 ch = text[i];
+        const b8 isAlpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
+        const b8 isDigit = ch >= '0' && ch <= '9';
+        if(i == 0u){
+            if(!isAlpha)
+                return false;
+        }
+        else if(!isAlpha && !isDigit)
+            return false;
+    }
+    return true;
+}
+
+b8 ParseOptionalCsgFunctionField(
+    in Path nwbFilePath,
+    in MetascriptValue asset,
+    in StringView fieldName,
+    in b8 required,
+    mut String outFunctionName
+){
+    outFunctionName.clear();
+    const Expected<MetadataStringField> textResult = ReadMetadataStringField(nwbFilePath, asset, s_CsgShapeMetaDiagnosticPrefix, fieldName, required);
+    if(!textResult.has_value())
+        return false;
+    if(!textResult.value().present)
+        return true;
+    const StringView trimmed = TrimView(textResult.value().text);
+    if(!IsValidCsgShaderIdentifier(trimmed)){
+        error("{} '{}': field '{}' must be a valid shader function identifier", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
+        return false;
+    }
+    outFunctionName.assign(trimmed);
+    return true;
+}
+
 Expected<String> BuildCsgModuleIncludePath(in Name shaderModule){
     const String safeModuleName = BuildCanonicalSafeCacheName(shaderModule.resolvedText());
     return CsgShapeModuleSource().buildDefaultPath(shaderModule, safeModuleName);
@@ -134,6 +176,12 @@ b8 ReadCsgShapeMetadata(in Path file, in MetascriptValue asset, mut CsgShapeCook
     if(!eval.has_value())
         return false;
     entry.evalInclude = eval.value();
+    if(
+        !ParseOptionalCsgFunctionField(file, asset, s_CsgEvalFunctionField, true, entry.evalFunction)
+        || !ParseOptionalCsgFunctionField(file, asset, s_CsgIntervalFunctionField, false, entry.intervalFunction)
+        || !ParseOptionalCsgFunctionField(file, asset, s_CsgNormalUniqueFunctionField, false, entry.normalUniqueFunction)
+    )
+        return false;
     const auto generated = BuildCsgModuleIncludePath(entry.shaderModule);
     if(!generated.has_value()){
         error("CSG shape meta '{}': failed to build generated module include for '{}'", file, entry.shaderModule.resolvedText());

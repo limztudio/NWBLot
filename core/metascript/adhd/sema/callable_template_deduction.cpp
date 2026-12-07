@@ -37,7 +37,7 @@ void CallableTemplateDeduction::deduce(
                     const TypeRef* argRef = nullptr;
                     const MStringView argBase = m_checker.inferExprBaseType(ownerClass, enclosingMethod, *arg, scope, &argRef);
                     if(argRef){
-                        dArg.type = const_cast<TypeRef*>(argRef);
+                        dArg.type = CloneTypeRef(m_checker.m_arena, argRef);
                         break;
                     }
                     if(!argBase.empty()){
@@ -50,7 +50,7 @@ void CallableTemplateDeduction::deduce(
                 else if(!pType->templateArgs.empty()){
                     const TypeRef* argRef = m_checker.inferExprTypeRef(ownerClass, enclosingMethod, *arg, scope);
                     if(const TypeRef* sub = TypeResolver(m_checker.m_symbols).deduceTemplateParamTypeRef(pType, argRef, tp.name)){
-                        dArg.type = const_cast<TypeRef*>(sub);
+                        dArg.type = CloneTypeRef(m_checker.m_arena, sub);
                         break;
                     }
                 }

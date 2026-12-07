@@ -2,9 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/gi/gpu/surfel/surfel_binding_slots.adhd>
-#include <impl/ecs_render/gi/gpu/surfel/surfel_constants.adhd>
-#include <impl/ecs_render/gi/gpu/surfel/surfel_push_constants.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_constants.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -118,16 +117,33 @@ SurfelGiResolveSize MakeSurfelGiResolveSize(in u32 width, in u32 height, in u32 
     return size;
 }
 
+static_assert(size_of<NwbSurfelConstants>() == 64u, "NwbSurfelConstants must stay 64 bytes");
+static_assert(is_standard_layout<NwbSurfelConstants>(), "NwbSurfelConstants must stay GPU-uploadable");
+static_assert(is_trivially_copyable<NwbSurfelConstants>(), "NwbSurfelConstants must stay trivially copyable");
+static_assert(offset_of<NwbSurfelConstants>(cellSize) == 16u);
+static_assert(offset_of<NwbSurfelConstants>(maxAge) == 32u);
+static_assert(offset_of<NwbSurfelConstants>(screenHeight) == 48u);
+
 NwbSurfelConstants BuildSurfelFrameConstants(in b8 surfelSeeded, in u32 surfelHashCellCount, in u32 surfelPoolCapacity, in u32 surfelFrameIndex, in u32 width, in u32 height, in u32 surfelResolveFactor){
     u32 updateDivisor = 1u;
     if(surfelSeeded)
         updateDivisor = Max(s_ShaderSurfelUpdateDivisor, 1u);
 
     NwbSurfelConstants params;
-    params.hashPoolFrameDivisor = f32x4(cast<f32>(surfelHashCellCount), cast<f32>(surfelPoolCapacity), cast<f32>(surfelFrameIndex), cast<f32>(updateDivisor));
-    params.cellSizeRadiusBiasAccum = f32x4(s_ShaderSurfelCellSize, s_ShaderSurfelDefaultRadius, s_SurfelNormalBias, cast<f32>(s_ShaderSurfelMaxAccum));
-    params.ageRaysTileScreen = f32x4(cast<f32>(s_ShaderSurfelMaxAge), cast<f32>(s_ShaderSurfelRaysPerSurfel), cast<f32>(s_ShaderSurfelSpawnTile), cast<f32>(width));
-    params.screenHeightPad = f32x4(cast<f32>(height), cast<f32>(surfelResolveFactor), 0.0f, 0.0f);
+    params.hashCellCount = surfelHashCellCount;
+    params.poolCapacity = surfelPoolCapacity;
+    params.frameIndex = surfelFrameIndex;
+    params.updateDivisor = updateDivisor;
+    params.cellSize = s_ShaderSurfelCellSize;
+    params.defaultRadius = s_ShaderSurfelDefaultRadius;
+    params.normalBias = s_SurfelNormalBias;
+    params.maxAccum = s_ShaderSurfelMaxAccum;
+    params.maxAge = s_ShaderSurfelMaxAge;
+    params.raysPerSurfel = s_ShaderSurfelRaysPerSurfel;
+    params.spawnTile = s_ShaderSurfelSpawnTile;
+    params.screenWidth = width;
+    params.screenHeight = height;
+    params.resolveFactor = surfelResolveFactor;
     return params;
 }
 
@@ -135,34 +151,6 @@ StringView ResolveGiCsgVariant(in b8 csg){
     if(csg)
         return s_GiCsgEnabledVariant;
     return s_GiCsgDisabledVariant;
-}
-
-SurfelHeapPushConstants MakeSurfelHeapPushConstants(
-    in u32 constantsHeapSlot,
-    in u32 poolHeapSlot,
-    in u32 guidePoolHeapSlot,
-    in u32 cellHeadHeapSlot,
-    in u32 counterHeapSlot,
-    in u32 freeListHeapSlot,
-    in u32 snapshotPoolHeapSlot,
-    in u32 snapshotCellHeadHeapSlot,
-    in u32 traceIndirectArgsHeapSlot,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
-    in u32 materialContextSlotsHeapSlot
-){
-    SurfelHeapPushConstants push;
-    push.constantsHeapSlot = constantsHeapSlot;
-    push.poolHeapSlot = poolHeapSlot;
-    push.guidePoolHeapSlot = guidePoolHeapSlot;
-    push.cellHeadHeapSlot = cellHeadHeapSlot;
-    push.counterHeapSlot = counterHeapSlot;
-    push.freeListHeapSlot = freeListHeapSlot;
-    push.snapshotPoolHeapSlot = snapshotPoolHeapSlot;
-    push.snapshotCellHeadHeapSlot = snapshotCellHeadHeapSlot;
-    push.traceIndirectArgsHeapSlot = traceIndirectArgsHeapSlot;
-    push.deferredResourcesHeapSlot = deferredResourcesHeapSlot;
-    push.materialContextSlotsHeapSlot = materialContextSlotsHeapSlot;
-    return push;
 }
 
 void LogSurfelGiResolveDispatchIfNeeded(

@@ -241,9 +241,13 @@ class ArticulationComponent{
     public b8 createImportedCollisionProxies = true;
     public b8 writeBackToSkeleton = false;
     public b8 writeBackLinkTransforms = true;
+    [transient]
     public b8 hasImportedRootTransform = false;
+    [transient]
     public Transform3D importedRootTransform;
+    [transient]
     public Vector<ArticulationImportedVisualGeom> importedCollisionGeoms;
+    [transient]
     public Vector<ArticulationImportedVisualGeom> importedVisualGeoms;
     [transient]
     public b8 initialized = false;

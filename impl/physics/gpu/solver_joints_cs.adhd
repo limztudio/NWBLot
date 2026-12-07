@@ -11,16 +11,18 @@
 [gpu_pipeline, shader_name("impl/physics/gpu/solver_joints_cs"), shader_opt("maximal")]
 class SolverJointsPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuPhysicsPushConstants push){
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuPhysicsJointSolverPush push){
         const u32 itemCount = push.itemCount;
         const u32 itemOffset = push.itemOffset;
-        const u32 mode = push.modeOrSecondaryCount;
+        const u32 mode = push.mode;
         const u32 flags = push.flags;
-        const u32 bodySimSlot = push.slots0.x;
-        const u32 bodyStateSlot = push.slots0.y;
-        const u32 metaSlot = push.slots0.w;
-        const u32 jointSlot = push.slots1.x;
-        const u32 outSlot = push.slots1.z;
+        const u32 bodySimSlot = push.bodySimSlot;
+        const u32 bodyStateSlot = push.bodyStateSlot;
+        const u32 metaSlot = push.refreshMetaSlot;
+        const u32 jointSlot = push.jointSlot;
+        const u32 outSlot = push.jointOutSlot;
+        const u32 auxSlot = push.jointAuxSlot;
+        const f32 restThresh = push.restitutionThreshold;
         const f32 h = push.deltaTime;
 
         const b8 isSerial = (flags & s_GpuSolverFlagSerialLoop) != 0u;
@@ -41,24 +43,24 @@ class SolverJointsPipeline{
         for(u32 k = startIdx; k < endIdx; ++k){
             const u32 idx = itemOffset + k;
             if(mode == s_GpuSolverModeRefreshResident){
-                NwbPhysicsRefreshResidentJoint(idx, bodySimSlot, bodyStateSlot, jointSlot, metaSlot, push);
+                NwbPhysicsRefreshResidentJoint(idx, bodySimSlot, bodyStateSlot, jointSlot, metaSlot, auxSlot);
             }
             else if(mode == s_GpuSolverModeExportImpulses){
                 NwbPhysicsExportJointImpulses(idx, jointSlot, outSlot);
-                if((flags & s_GpuSolverFlagHasHitEvents) != 0u){
-                    const u32 eventRingSlot = AsUInt(push.gravitySpeculative.x);
-                    const u32 prepCountersSlot = AsUInt(push.gravitySpeculative.y);
-                    const u32 maxEvents = AsUInt(push.gravitySpeculative.z);
+                if((flags & s_GpuSolverFlagCheckJointBreak) != 0u){
+                    const u32 eventRingSlot = push.eventRingSlot;
+                    const u32 prepCountersSlot = push.prepCountersSlot;
+                    const u32 maxEvents = push.maxEvents;
                     NwbPhysicsCheckResidentJointBreak(idx, jointSlot, outSlot, metaSlot, prepCountersSlot, eventRingSlot, maxEvents, push.invDeltaTime);
                 }
             }
             else if(mode == s_GpuSolverModeWarmStart)
-                NwbPhysicsWarmStartSingleJoint(idx, bodySimSlot, bodyStateSlot, jointSlot, flags, push);
+                NwbPhysicsWarmStartSingleJoint(idx, bodySimSlot, bodyStateSlot, jointSlot, auxSlot, flags);
             else if(mode == s_GpuSolverModeProject){
-                NwbPhysicsProjectSingleJoint(idx, bodySimSlot, bodyStateSlot, jointSlot, push);
+                NwbPhysicsProjectSingleJoint(idx, bodySimSlot, bodyStateSlot, jointSlot, auxSlot);
             }
             else
-                NwbPhysicsSolveSingleJoint(idx, mode == s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, jointSlot, h, push);
+                NwbPhysicsSolveSingleJoint(idx, mode == s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, jointSlot, auxSlot, restThresh, h);
         }
     }
 }

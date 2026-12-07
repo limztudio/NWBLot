@@ -79,7 +79,7 @@ namespace __hidden_gpu_command_ir_raster_lowering{
         return GpuCommandIrReplayError::BackendResourceNotReady;
 
     const FramebufferDesc& framebuffer = owner.framebuffer->getDescription();
-    if(framebuffer.colorAttachments.size() != 1u || framebuffer.depthAttachment.valid() || framebuffer.shadingRateAttachment.valid() || framebuffer.colorAttachments[0u].texture != graph.textureForResource(colorAttachment))
+    if(framebuffer.colorAttachments.size() != 1u || framebuffer.depthAttachment.valid() || framebuffer.colorAttachments[0u].texture != graph.textureForResource(colorAttachment))
         return GpuCommandIrReplayError::InvalidRasterOwner;
     Texture* const color = framebuffer.colorAttachments[0u].texture;
     if(!color || !color->getDescription().isRenderTarget || !GraphicsBackend::IsFramebufferAttachmentSubresourceSetValid(color->getDescription(), framebuffer.colorAttachments[0u].subresources))

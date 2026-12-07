@@ -3,12 +3,11 @@
 
 
 NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
-    const NwbMeshInstanceData instance = NwbMeshLoadInstance(inputs.material);
-    const NwbReflectionOpticalRuntime runtime = NwbMaterialBindLoadRuntime(inputs.material, instance);
-    const VectorHalf colorTint = VectorHalf(runtime.color_tint.x, runtime.color_tint.y, runtime.color_tint.z, 0.0h);
-    const VectorHalf unitTransmission = VectorHalf(runtime.unit_transmission.x, runtime.unit_transmission.y, runtime.unit_transmission.z, 0.0h);
-    NwbMeshSurface result = NwbMakeGlassSurface(colorTint, VectorSingle(inputs.normal), runtime.ior, unitTransmission, runtime.color_tint.w);
-    result.shadowAbsorptionTint = f16x4(runtime.unit_transmission.x, runtime.unit_transmission.y, runtime.unit_transmission.z, 1.0h);
+    const NwbReflectionOpticalInterface mat = GpuLoadMaterial<NwbReflectionOpticalInterface>(inputs.material);
+    const VectorHalf colorTint = VectorHalf(mat.runtime.color_tint.x, mat.runtime.color_tint.y, mat.runtime.color_tint.z, 0.0h);
+    const VectorHalf unitTransmission = VectorHalf(mat.runtime.unit_transmission.x, mat.runtime.unit_transmission.y, mat.runtime.unit_transmission.z, 0.0h);
+    NwbMeshSurface result = NwbMakeGlassSurface(colorTint, VectorSingle(inputs.normal), mat.runtime.ior, unitTransmission, mat.runtime.color_tint.w);
+    result.shadowAbsorptionTint = f16x4(mat.runtime.unit_transmission.x, mat.runtime.unit_transmission.y, mat.runtime.unit_transmission.z, 1.0h);
     return result;
 }
 

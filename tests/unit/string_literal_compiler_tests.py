@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Qualify decoded literal lifetime, object identity and compilation failure atomicity."""
+"""Qualify decoded literal lifetime, object identity and compilation failure diagnostics."""
 
 from __future__ import annotations
 
@@ -20,9 +20,9 @@ LIT_UTF_8 = "utf-8"
 LIT_DBG = "dbg"
 LIT_OPT = "opt"
 LIT_FIN = "fin"
+LIT_TOOLDBG = "tooldbg"
 LIT_O = "-o"
-LIT_LLVM_LIBRARY = "--llvm-library"
-LIT_LLVM_VERSION = "--llvm-version"
+LIT_PASS_PLUGIN = "--pass-plugin"
 LIT_ASCII = "ascii"
 LIT_UTF_16_LE = "utf-16-le"
 LIT_RUNTIME_OBJECT = "--runtime-object"
@@ -32,7 +32,6 @@ NARROW_LITERAL = "NWB_LITERAL_ESCAPED_VIEW_ACROSS_TRANSLATION_UNITS_20261005"
 UTF16_LITERAL = "NWB_LITERAL_UTF16_EMBEDDED\0\u00e9\U0001f642"
 UTF32_LITERAL = "NWB_LITERAL_UTF32_EMBEDDED\0\U0001f642\U0010ffff"
 SEPARATOR = "/" * 128
-PREVIOUS_OBJECT = b"previous successful object must survive rejected compilation"
 FNV1A_OFFSET_BASIS_32 = 2166136261
 FNV1A_PRIME_32 = 16777619
 UINT32_MASK = 0xFFFFFFFF
@@ -53,12 +52,8 @@ def source_file(path: Path, body: str) -> None:
     path.write_bytes(text.replace("\n", "\r\n").encode(LIT_UTF_8))
 
 
-def run(command: Sequence[str], cwd: Path, pythonpath: Path | None = None) -> subprocess.CompletedProcess:
-    env = os.environ.copy()
-    if pythonpath is not None:
-        existing = env.get("PYTHONPATH")
-        env["PYTHONPATH"] = f"{pythonpath}{os.pathsep}{existing}" if existing else str(pythonpath)
-    return subprocess.run(command, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=LIT_COMPILER_TIMEOUT_SECONDS, check=False)
+def run(command: Sequence[str], cwd: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=LIT_COMPILER_TIMEOUT_SECONDS, check=False)
 
 
 def require_success(result: subprocess.CompletedProcess, operation: str) -> None:
@@ -70,29 +65,36 @@ class LiteralQualification:
     def __init__(self, options: argparse.Namespace, directory: Path) -> None:
         self.options = options
         self.directory = directory
-        self.compiler_module = "launcher.string_literals.compiler"
-        self.linker_module = "launcher.string_literals.linker"
         self.windows = os.name == "nt"
         self.clang_cl = Path(options.compiler).stem.lower().endswith("clang-cl")
         self.target_flags = ["--target=" + options.target] if options.target else []
-        self.optimization = {LIT_DBG: "-O0", LIT_OPT: "-O2", LIT_FIN: "-O3"}[options.configuration]
-        self.library = "msvcrtd" if options.configuration == LIT_DBG else "msvcrt"
+        self.optimization = {LIT_DBG: "-O0", LIT_OPT: "-O2", LIT_FIN: "-O3", LIT_TOOLDBG: "-O0"}[options.configuration]
+        self.library = "msvcrtd" if options.configuration in (LIT_DBG, LIT_TOOLDBG) else "msvcrt"
 
-    def compiler_command(self, source: Path, output: Path, is_c: bool = False) -> list[str]:
+    def compiler_command(self, source: Path, output: Path, is_c: bool = False, pass_plugin: Path | None = None) -> list[str]:
         compiler = self.options.c_compiler if is_c else self.options.compiler
-        defines = [{LIT_DBG: "NWB_DEBUG", LIT_OPT: "NWB_OPTIMIZE", LIT_FIN: "NWB_FINAL"}[self.options.configuration], {LIT_DBG: "FOUNDATION_DEBUG", LIT_OPT: "FOUNDATION_OPTIMIZE", LIT_FIN: "FOUNDATION_FINAL"}[self.options.configuration]]
-        defines.append("_DEBUG" if self.options.configuration == LIT_DBG else "NDEBUG")
+        plugin = self.options.pass_plugin if pass_plugin is None else pass_plugin
+        defines = [
+            {LIT_DBG: "NWB_DEBUG", LIT_OPT: "NWB_OPTIMIZE", LIT_FIN: "NWB_FINAL", LIT_TOOLDBG: "NWB_DEBUG"}[self.options.configuration],
+            {LIT_DBG: "FOUNDATION_DEBUG", LIT_OPT: "FOUNDATION_OPTIMIZE", LIT_FIN: "FOUNDATION_FINAL", LIT_TOOLDBG: "FOUNDATION_DEBUG"}[self.options.configuration],
+        ]
+        defines.append("_DEBUG" if self.options.configuration in (LIT_DBG, LIT_TOOLDBG) else "NDEBUG")
         if self.clang_cl:
-            arguments = [*self.target_flags, "/clang:" + self.optimization, LIT_DEBUG_CRT_FLAG if self.options.configuration == LIT_DBG else LIT_RELEASE_CRT_FLAG]
+            arguments = [
+                *self.target_flags,
+                "/clang:" + self.optimization,
+                f"/clang:-fpass-plugin={plugin}",
+                LIT_DEBUG_CRT_FLAG if self.options.configuration in (LIT_DBG, LIT_TOOLDBG) else LIT_RELEASE_CRT_FLAG,
+            ]
             arguments.extend("/D" + define for define in defines)
             arguments.extend(["/I" + str(self.options.source_dir), "/TC" if is_c else "/std:c++latest", "/c", str(source), "/Fo" + str(output)])
         else:
-            arguments = [*self.target_flags, self.optimization, "-std=c17" if is_c else "-std=c++2c"]
+            arguments = [*self.target_flags, self.optimization, f"-fpass-plugin={plugin}", "-std=c17" if is_c else "-std=c++2c"]
             arguments.extend("-D" + define for define in defines)
             if self.windows:
                 arguments.extend(["-D_DLL", "-D_MT", "-Xclang", "--dependent-lib=" + self.library])
             arguments.extend(["-I", str(self.options.source_dir), "-c", str(source), LIT_O, str(output)])
-        return [sys.executable, "-m", self.compiler_module, LIT_LLVM_LIBRARY, str(self.options.llvm_library), LIT_LLVM_VERSION, self.options.llvm_version, "--", str(compiler), *arguments]
+        return [str(compiler), *arguments]
 
     def decoded_startup_and_escaped_lifetime(self) -> dict:
         narrow_hash = unit_hash(NARROW_LITERAL.encode(LIT_ASCII))
@@ -205,16 +207,16 @@ char* MutableB(){{ return g_MutableB; }}
         suffix = ".obj" if self.windows else ".o"
         objects = [source_a.with_suffix(suffix), source_b.with_suffix(suffix), source_c.with_suffix(suffix)]
         for source, output, is_c in zip((source_a, source_b, source_c), objects, (False, False, True)):
-            require_success(run(self.compiler_command(source, output, is_c), self.directory, self.options.source_dir), f"Compile {source.name}")
+            require_success(run(self.compiler_command(source, output, is_c), self.directory), f"Compile {source.name}")
         executable = self.directory / ("lifetime.exe" if self.windows else "lifetime")
+        # Intentionally place runtime_object AFTER user objects so constructor priority guarantees early init regardless of link order.
         if self.clang_cl:
-            link_arguments = [*self.target_flags, LIT_DEBUG_CRT_FLAG if self.options.configuration == LIT_DBG else LIT_RELEASE_CRT_FLAG, *map(str, objects), str(self.options.runtime_object), "/Fe" + str(executable)]
+            link_arguments = [*self.target_flags, LIT_DEBUG_CRT_FLAG if self.options.configuration in (LIT_DBG, LIT_TOOLDBG) else LIT_RELEASE_CRT_FLAG, *map(str, objects), str(self.options.runtime_object), "/Fe" + str(executable)]
         else:
             link_arguments = [*self.target_flags, *map(str, objects), str(self.options.runtime_object), LIT_O, str(executable)]
             if self.windows:
                 link_arguments.extend(["-Wl,/nodefaultlib:libcmt", "-Wl,/defaultlib:" + self.library])
-        link_command = [sys.executable, "-m", self.linker_module, LIT_RUNTIME_OBJECT, str(self.options.runtime_object), "--", str(self.options.compiler), *link_arguments]
-        require_success(run(link_command, self.directory, self.options.source_dir), "Link startup fixture")
+        require_success(run([str(self.options.compiler), *link_arguments], self.directory), "Link startup fixture")
         image = executable.read_bytes()
         forbidden = [NARROW_LITERAL.encode(LIT_ASCII)]
         forbidden.extend(UTF16_LITERAL.encode(encoding) for encoding in (LIT_UTF_16_LE, "utf-16-be"))
@@ -224,36 +226,29 @@ char* MutableB(){{ return g_MutableB; }}
         require_success(run([str(executable)], self.directory), "Startup decode / escaped view / distinct object identity")
         return {"cross_translation_units": CROSS_TRANSLATION_UNIT_COUNT, "embedded_nul_widths": [EMBEDDED_NUL_WIDTH_UTF16, EMBEDDED_NUL_WIDTH_UTF32], "image_bytes": len(image)}
 
-    def failed_compilation_preserves_existing_object(self) -> dict:
+    def failed_compilation_rejects_and_recovers(self) -> dict:
         invalid = self.directory / "invalid.cpp"
         valid = self.directory / "valid.cpp"
         source_file(invalid, "int Broken( { return 0; }")
         source_file(valid, "int Valid(){ return 42; }")
-        output = self.directory / ("previous.obj" if self.windows else "previous.o")
+        output = self.directory / ("failed_case.obj" if self.windows else "failed_case.o")
         base = self.compiler_command(valid, output)
-        first_response = self.directory / "first.rsp"
-        second_response = self.directory / "second.rsp"
-        first_response.write_text('"@' + second_response.as_posix() + '"\n', encoding=LIT_UTF_8)
-        second_response.write_text('"@' + first_response.as_posix() + '"\n', encoding=LIT_UTF_8)
-        separator = base.index("--")
-        recursive = [*base[:separator + 2], "@" + str(first_response)]
-        mismatch = base.copy()
-        mismatch[mismatch.index(LIT_LLVM_VERSION) + 1] = "0.0.0"
-        unsupported_lto = [*base, "/clang:-flto" if self.clang_cl else "-flto"]
-        multiple_sources = [*base, str(invalid)]
-        cases = (("frontend", self.compiler_command(invalid, output), "error:"), ("llvm_version", mismatch, "differs from compiler"), ("recursive_response", recursive, "Recursive response file"),
-            ("unsupported_lto", unsupported_lto, "Unsupported string-literal compilation mode"), ("multiple_sources", multiple_sources, "single C/C++ object compilation"),)
+        missing_plugin = self.directory / "missing_pass_plugin.so"
+        cases = (
+            ("frontend", self.compiler_command(invalid, output), "error:"),
+            ("missing_plugin", self.compiler_command(valid, output, pass_plugin=missing_plugin), "error:"),
+        )
         for name, command, diagnostic in cases:
-            output.write_bytes(PREVIOUS_OBJECT)
-            result = run(command, self.directory, self.options.source_dir)
+            output.unlink(missing_ok=True)
+            result = run(command, self.directory)
             if not result.returncode or diagnostic not in result.stdout:
                 raise RuntimeError(f"{name} did not reject the input:\n{result.stdout}")
-            if output.read_bytes() != PREVIOUS_OBJECT:
-                raise RuntimeError(f"{name} overwrote the previous successful object")
-        require_success(run(base, self.directory, self.options.source_dir), "Recovery after rejected compilation")
-        if output.read_bytes() == PREVIOUS_OBJECT:
-            raise RuntimeError("A valid recovery compilation did not publish its object")
-        return {"preserved_output_failures": [name for name, _, _ in cases]}
+            if output.exists():
+                raise RuntimeError(f"{name} emitted an object file despite failing compilation")
+        require_success(run(base, self.directory), "Recovery after rejected compilation")
+        if not output.is_file() or output.stat().st_size == 0:
+            raise RuntimeError("A valid recovery compilation did not publish a non-empty object")
+        return {"rejected_failures": [name for name, _, _ in cases]}
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -261,9 +256,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--compiler", required=True, type=Path)
     parser.add_argument("--c-compiler", required=True, type=Path)
     parser.add_argument(LIT_RUNTIME_OBJECT, required=True, type=Path)
-    parser.add_argument(LIT_LLVM_LIBRARY, required=True, type=Path)
-    parser.add_argument(LIT_LLVM_VERSION, required=True)
-    parser.add_argument("--configuration", required=True, choices=(LIT_DBG, LIT_OPT, LIT_FIN))
+    parser.add_argument(LIT_PASS_PLUGIN, required=True, type=Path)
+    parser.add_argument("--configuration", required=True, choices=(LIT_DBG, LIT_OPT, LIT_FIN, LIT_TOOLDBG))
     parser.add_argument("--source-dir", required=True, type=Path)
     parser.add_argument("--target", default="")
     options = parser.parse_args(argv)
@@ -272,12 +266,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not candidate.is_file():
             raise FileNotFoundError(candidate)
         setattr(options, field, candidate)
-    for field in ("runtime_object", "llvm_library", "source_dir"):
+    for field in ("runtime_object", "pass_plugin", "source_dir"):
         setattr(options, field, getattr(options, field).resolve(strict=True))
     with tempfile.TemporaryDirectory(prefix="nwb-literal-edge-") as temporary:
         qualification = LiteralQualification(options, Path(temporary))
         report = qualification.decoded_startup_and_escaped_lifetime()
-        report.update(qualification.failed_compilation_preserves_existing_object())
+        report.update(qualification.failed_compilation_rejects_and_recovers())
     print(json.dumps(report, sort_keys=True))
     return 0
 

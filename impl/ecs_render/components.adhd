@@ -33,7 +33,9 @@ class RendererComponent{
 
 class MaterialInstanceParameter{
     public Name parameterName = s_NameNone;
+    [transient]
     public Name blockName = s_NameNone;
+    [transient]
     public Name fieldName = s_NameNone;
     [transient]
     public MaterialLayoutFieldType fieldType = MaterialLayoutFieldType::None;

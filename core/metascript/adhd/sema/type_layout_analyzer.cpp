@@ -603,6 +603,9 @@ b8 TypeLayoutAnalyzer::isOrderIndependentInitExpr(const Expr* const expr, const 
 
 b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, const Span<const FieldDecl* const> fields)const noexcept{
     if(decl.isSerialize
+        || decl.isMaterialConstant
+        || decl.isMaterialMutable
+        || decl.isMaterialInterface
         || decl.recordAlignment != 0u
         || decl.isExtensible
         || decl.concreteBase != nullptr

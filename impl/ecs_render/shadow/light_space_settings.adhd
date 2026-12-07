@@ -2,7 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/gpu/light_space_constants.adhd>
+#include <impl/ecs_render/bvh/constants.adhd>
+#include <impl/ecs_render/csg/ray_constants.adhd>
+#include <impl/ecs_render/shadow/csg_shadow_constants.adhd>
+#include <impl/ecs_render/shadow/light_space_constants.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 
@@ -47,31 +50,31 @@ const u64 s_ShadowDefaultMemoryBudgetBytes = 268435456ull;
 const u32 s_ShadowMinResolution = 32u;
 const u32 s_ShadowMaxResolution = 2048u;
 const u64 s_ShadowMaxMemoryBudgetBytes = 4294967295ull;
-const u32 s_PointLightViewCount = 6u;
-const usize s_LightSpaceMaxViews = 48u;
-const u64 s_LightSpaceEventsPerTexel = 16u;
-const u64 s_LightSpaceEventBytes = 20u;
-const u64 s_LightSpacePixelWordBytes = 4u;
-const u64 s_LightSpaceViewBytes = 128u;
-const u64 s_LightSpaceDrawArgumentBytes = 20u;
+const u32 s_PointLightViewCount = s_ShaderLightSpaceCubeFaceCount;
+const usize s_LightSpaceMaxViews = cast<usize>(s_ShaderSceneShadowSlotCount * s_ShaderLightSpaceCubeFaceCount);
+const u64 s_LightSpaceEventsPerTexel = cast<u64>(s_ShaderLightSpaceEventsPerTexel);
+const u64 s_LightSpaceEventBytes = cast<u64>(s_ShaderLightSpaceEventBytes);
+const u64 s_LightSpacePixelWordBytes = cast<u64>(s_ShaderLightSpacePixelWordBytes);
+const u64 s_LightSpaceViewBytes = cast<u64>(s_ShaderLightSpaceViewBytes);
+const u64 s_LightSpaceDrawArgumentBytes = cast<u64>(s_ShaderLightSpaceDrawArgumentBytes);
 const u8 s_LightSpaceLightTypeDirectional = 0u;
 const u8 s_LightSpaceLightTypePoint = 1u;
 const u8 s_LightSpaceLightTypeSpot = 2u;
 const u8 s_LightSpaceLightTypeCount = 3u;
-const u32 s_LightSpaceInvalidGpuDescriptorSlot = 0xffffffffu;
-const u32 s_LightSpaceMeshletsPerDraw = 32u;
-const u32 s_LightSpaceTriangleCornerCount = 3u;
-const u32 s_LightSpaceCsgRayContextBytes = 32u;
-const u32 s_LightSpaceCsgShadowFlagEnabled = 1u;
-const u32 s_LightSpaceCsgShadowFlagHwCompose = 2u;
-const u32 s_LightSpaceCsgShadowFlagNoOrdinaryTransparent = 4u;
-const u32 s_LightSpaceCsgRayFailureUnsupported = 1u;
-const u32 s_LightSpaceCsgRayFailureCapacity = 2u;
-const u32 s_LightSpaceCsgRayFailureTopology = 4u;
-const u32 s_LightSpaceCsgRayFailureOpenCapacity = 16u;
+const u32 s_LightSpaceInvalidGpuDescriptorSlot = s_ShaderCsgRayInvalidIndex;
+const u32 s_LightSpaceMeshletsPerDraw = s_ShaderLightSpaceMeshletsPerDraw;
+const u32 s_LightSpaceTriangleCornerCount = s_RaytraceTriangleCornerCount;
+const u32 s_LightSpaceCsgRayContextBytes = s_ShaderCsgRayContextBytes;
+const u32 s_LightSpaceCsgShadowFlagEnabled = s_ShaderCsgShadowFlagEnabled;
+const u32 s_LightSpaceCsgShadowFlagHwCompose = s_ShaderCsgShadowFlagHwCompose;
+const u32 s_LightSpaceCsgShadowFlagNoOrdinaryTransparent = s_ShaderCsgShadowFlagNoOrdinaryTransparent;
+const u32 s_LightSpaceCsgRayFailureUnsupported = s_ShaderCsgRayFailureUnsupported;
+const u32 s_LightSpaceCsgRayFailureCapacity = s_ShaderCsgRayFailureCapacity;
+const u32 s_LightSpaceCsgRayFailureTopology = s_ShaderCsgRayFailureTopology;
+const u32 s_LightSpaceCsgRayFailureOpenCapacity = s_ShaderCsgRayFailureOpenCapacity;
 const u32 s_LightSpaceDiagnosticInterval = 60u;
-const u32 s_LightSpaceMaxIndirectDraws = 65535u;
-const usize s_LightSpaceShaderCount = 14u;
+const u32 s_LightSpaceMaxIndirectDraws = s_ShaderLightSpaceCullMaxGroupsX;
+const usize s_LightSpaceShaderCount = 2u;
 const StringView s_LightSpaceNoCsgOccluder0 = "NWB_LIGHT_SPACE_CSG_ENABLED=0;NWB_LIGHT_SPACE_OCCLUDER=0";
 const StringView s_LightSpaceNoCsgOccluder1 = "NWB_LIGHT_SPACE_CSG_ENABLED=0;NWB_LIGHT_SPACE_OCCLUDER=1";
 const StringView s_LightSpaceCsgShade0 = "NWB_LIGHT_SPACE_CSG_SHADE=0";
@@ -84,8 +87,8 @@ const u32 s_LightSpaceFirstCsgResolvePipelineIndex = 7u;
 const u32 s_LightSpaceLastCsgResolvePipelineIndex = 8u;
 const u32 s_LightSpaceFirstCsgFallbackPipelineIndex = 9u;
 const u32 s_LightSpaceLastCsgFallbackPipelineIndex = 10u;
-const u32 s_LightSpaceCaptureVertexShaderIndex = 12u;
-const u32 s_LightSpaceCapturePixelShaderIndex = 13u;
+const u32 s_LightSpaceCaptureVertexShaderIndex = 0u;
+const u32 s_LightSpaceCapturePixelShaderIndex = 1u;
 const u32 s_LightSpaceCapturePipelineKindCount = 2u;
 const u32 s_LightSpaceCountsBufferIndex = 0u;
 const u32 s_LightSpaceEventsBufferIndex = 1u;

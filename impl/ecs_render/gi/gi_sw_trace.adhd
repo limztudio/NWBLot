@@ -1,0 +1,208 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "constants.adhd"
+#include "impl/ecs_render/shadow/sw_binding_slots.adhd"
+#include "impl/ecs_render/bvh/constants.adhd"
+#include "impl/ecs_render/deferred/bindless_resources.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots.adhd"
+#include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
+
+#include "gi_trace_bindless.adhd"
+
+#if NWB_GI_CSG_ENABLED
+#define NWB_CSG_RAY_HARDWARE 0
+#define NWB_CSG_RAY_UNIFORM_CONTEXT 0
+#define NWB_CSG_RAY_SW_STACK_SIZE s_ShaderGiSwMeshStackSize
+#endif
+#include "gi_geometry.adhd"
+#include "impl/ecs_render/bvh/bvh_common.adhd"
+#include "impl/ecs_render/bvh/ray_iterator.adhd"
+#include "impl/ecs_render/bvh/sw_instance.adhd"
+#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
+
+#include "impl/ecs_render/bvh/bindless_heap_bvh.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbRayTriangleHit NwbGiSwTriangleHit(
+    in NwbRtInstanceMaterial material,
+    in u32 primitive,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 minimum,
+    in f32 maximum
+){
+    const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
+    const GpuBuffer<u32> indexBuffer = NwbHeapRtIndices(material.indexSlot);
+    const u32 i0 = indexBuffer[indexBase + 0u];
+    const u32 i1 = indexBuffer[indexBase + 1u];
+    const u32 i2 = indexBuffer[indexBase + 2u];
+    const GpuBuffer<f32x3u> positionBuffer = NwbHeapRtPositions(material.positionSlot);
+    const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
+    const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
+    const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);
+    return NwbRayTriangleMollerTrumbore(origin, direction, minimum, maximum, v0, v1, v2);
+}
+
+void NwbGiSwInstanceClosest(
+    in NwbRayTraceMaterialContextSlots slots,
+    mut GpuBuffer<u32> counterBuffer,
+    in u32 instanceIndex,
+    in VectorSingle worldOrigin,
+    in VectorSingle worldDirection,
+    in f32 minimum,
+    mut NwbGiGeometryHit closest
+){
+    if(s_ShaderGiSwMeshStackSize == 0u)
+        return;
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.instanceMaterial)[instanceIndex];
+#if NWB_GI_CSG_ENABLED
+    if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
+        const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(slots.csgContext, slots.instanceMaterial, counterBuffer, instanceIndex, worldOrigin, worldDirection, minimum, closest.distance);
+        if(geometry.hit)
+            closest = geometry;
+        return;
+    }
+#endif
+    const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(slots.sceneInstances)[instanceIndex];
+    NwbBvhRayIterator<s_ShaderGiSwMeshStackSize> iterator;
+    NwbBvhRayBeginWalk<s_ShaderGiSwMeshStackSize>(material.nodeSlot, NwbSwBvhTransformPoint(instance, worldOrigin), NwbSwBvhTransformVector(instance, worldDirection), minimum, closest.distance, iterator);
+    b8 hitInstance = false;
+    VectorSingle hitObjectNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
+    u32 primitive = 0u;
+    while(NwbBvhRayNextLeaf<s_ShaderGiSwMeshStackSize, false>(iterator, primitive)){
+        const NwbRayTriangleHit triangle = NwbGiSwTriangleHit(material, primitive, VectorSingle(iterator.origin, 0.0f), VectorSingle(iterator.direction, 0.0f), iterator.minimum, iterator.maximum);
+        if(!triangle.hit)
+            continue;
+        closest.hit = true;
+        closest.instance = instanceIndex;
+        closest.primitive = primitive;
+        closest.distance = triangle.t;
+        closest.barycentrics = f32x2u(triangle.u, triangle.v);
+        hitInstance = true;
+        hitObjectNormal = VectorSingle(triangle.normal, 0.0f);
+#if NWB_GI_CSG_ENABLED
+        closest.cutter = s_ShaderCsgRayInvalidIndex;
+#endif
+        iterator.maximum = triangle.t;
+    }
+    if(hitInstance)
+        closest.normal = NwbSafeNormalize(NwbSwBvhTransformNormal(instance, hitObjectNormal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)).xyz;
+#if NWB_GI_CSG_ENABLED
+    if(iterator.overflow){
+        NwbGiReportGeometryFailure(counterBuffer, s_ShaderCsgRayFailureCapacity);
+        closest.hit = true;
+        closest.failure = s_ShaderCsgRayFailureCapacity;
+        closest.distance = minimum;
+    }
+#endif
+}
+
+NwbGiTraceHit NwbGiSwTraceClosest(
+    in NwbRayTraceMaterialContextSlots slots,
+    mut GpuBuffer<u32> counterBuffer,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 tMin,
+    in f32 tMax
+){
+    if(s_ShaderGiSwSceneStackSize == 0u)
+        return NwbGiTraceHit();
+    NwbGiGeometryHit closest = NwbGiEmptyGeometryHit(tMax);
+    NwbBvhRayIterator<s_ShaderGiSwSceneStackSize> iterator;
+    NwbBvhRayBeginWalk<s_ShaderGiSwSceneStackSize>(slots.sceneBvhNodes, origin, direction, tMin, tMax, iterator);
+    u32 instanceIndex = 0u;
+    while(NwbBvhRayNextLeaf<s_ShaderGiSwSceneStackSize, false>(iterator, instanceIndex)){
+        NwbGiSwInstanceClosest(slots, counterBuffer, instanceIndex, origin, direction, tMin, closest);
+        iterator.maximum = closest.distance;
+    }
+#if NWB_GI_CSG_ENABLED
+    if(iterator.overflow){
+        NwbGiReportGeometryFailure(counterBuffer, s_ShaderCsgRayFailureCapacity);
+        closest.hit = true;
+        closest.failure = s_ShaderCsgRayFailureCapacity;
+        closest.distance = tMin;
+    }
+#endif
+    f32x3x4u worldToObject = f32x3x4u(0.0f);
+    if(closest.hit && closest.failure == 0u){
+        const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(slots.sceneInstances)[closest.instance];
+        worldToObject = f32x3x4u(
+            instance.worldToObjectRow0.x, instance.worldToObjectRow0.y, instance.worldToObjectRow0.z, instance.worldToObjectRow0.w,
+            instance.worldToObjectRow1.x, instance.worldToObjectRow1.y, instance.worldToObjectRow1.z, instance.worldToObjectRow1.w,
+            instance.worldToObjectRow2.x, instance.worldToObjectRow2.y, instance.worldToObjectRow2.z, instance.worldToObjectRow2.w
+        );
+    }
+    return NwbGiReconstructHit(slots, closest, slots.instanceMaterial, worldToObject, origin, direction);
+}
+
+b8 NwbGiSwInstanceOccluded(
+    in NwbRayTraceMaterialContextSlots slots,
+    mut GpuBuffer<u32> counterBuffer,
+    in u32 instanceIndex,
+    in VectorSingle worldOrigin,
+    in VectorSingle worldDirection,
+    in f32 minimum,
+    in f32 maximum
+){
+    if(s_ShaderGiSwMeshStackSize == 0u)
+        return false;
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.instanceMaterial)[instanceIndex];
+#if NWB_GI_CSG_ENABLED
+    if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
+        return NwbGiCsgOccluded(slots.csgContext, slots.instanceMaterial, counterBuffer, instanceIndex, worldOrigin, worldDirection, minimum, maximum);
+#endif
+    const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(slots.sceneInstances)[instanceIndex];
+    NwbBvhRayIterator<s_ShaderGiSwMeshStackSize> iterator;
+    NwbBvhRayBeginWalk<s_ShaderGiSwMeshStackSize>(material.nodeSlot, NwbSwBvhTransformPoint(instance, worldOrigin), NwbSwBvhTransformVector(instance, worldDirection), minimum, maximum, iterator);
+    u32 primitive = 0u;
+    while(NwbBvhRayNextLeaf<s_ShaderGiSwMeshStackSize, false>(iterator, primitive)){
+        if(NwbGiSwTriangleHit(material, primitive, VectorSingle(iterator.origin, 0.0f), VectorSingle(iterator.direction, 0.0f), iterator.minimum, iterator.maximum).hit)
+            return true;
+    }
+#if NWB_GI_CSG_ENABLED
+    if(iterator.overflow)
+        NwbGiReportGeometryFailure(counterBuffer, s_ShaderCsgRayFailureCapacity);
+#endif
+    return iterator.overflow;
+}
+
+b8 NwbGiSwTraceOccluded(
+    in NwbRayTraceMaterialContextSlots slots,
+    mut GpuBuffer<u32> counterBuffer,
+    in VectorSingle origin,
+    in VectorSingle direction,
+    in f32 tMin,
+    in f32 tMax
+){
+    NwbBvhRayIterator<s_ShaderGiSwSceneStackSize> iterator;
+    NwbBvhRayBeginWalk<s_ShaderGiSwSceneStackSize>(slots.sceneBvhNodes, origin, direction, tMin, tMax, iterator);
+    u32 instanceIndex = 0u;
+    while(NwbBvhRayNextLeaf<s_ShaderGiSwSceneStackSize, false>(iterator, instanceIndex)){
+        if(NwbGiSwInstanceOccluded(slots, counterBuffer, instanceIndex, origin, direction, tMin, tMax))
+            return true;
+    }
+#if NWB_GI_CSG_ENABLED
+    if(iterator.overflow)
+        NwbGiReportGeometryFailure(counterBuffer, s_ShaderCsgRayFailureCapacity);
+#endif
+    return iterator.overflow;
+}
+
+class NwbGiSwTraceBackend : INwbGiTraceBackend{
+    public NwbGiTraceHit traceClosest(in NwbRayTraceMaterialContextSlots materialSlots, mut GpuBuffer<u32> counter, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
+        return NwbGiSwTraceClosest(materialSlots, counter, origin, direction, tMin, tMax);
+    }
+
+    public b8 traceOccluded(in NwbRayTraceMaterialContextSlots materialSlots, mut GpuBuffer<u32> counter, in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
+        return NwbGiSwTraceOccluded(materialSlots, counter, origin, direction, tMin, tMax);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -24,7 +24,7 @@ class ShaderSourceFingerprint{
         in StringView entryPoint,
         in StringView variantSignature
     )const{
-        u64 checksum = 14695981039346656037ul;
+        u64 checksum = s_Fnv64OffsetBasis;
         this.appendChecksumLine(s_ShaderSourceChecksumVersionTag, checksum);
         this.appendChecksumLine(name, checksum);
         this.appendChecksumLine(stage, checksum);
@@ -50,14 +50,15 @@ class ShaderSourceFingerprint{
         return inOutChecksum;
     }
 
-    public void appendDependencyChecksum(
+    public void appendDependencyFileHash(
         in StringView canonicalPath,
-        in Span<u8> dependencyBytes,
+        in u64 byteSize,
+        in u64 contentFnv64,
         mut u64 inOutChecksum
     )const{
         this.appendChecksumLine(canonicalPath, inOutChecksum);
-        for(in u8 b : dependencyBytes)
-            inOutChecksum = UpdateFnv64Byte(inOutChecksum, b);
+        inOutChecksum = UpdateFnv64U64(inOutChecksum, byteSize);
+        inOutChecksum = UpdateFnv64U64(inOutChecksum, contentFnv64);
         inOutChecksum = UpdateFnv64Byte(inOutChecksum, s_ShaderChecksumZeroByte);
     }
 
@@ -81,9 +82,8 @@ class ShaderSourceFingerprint{
             this.appendFingerprintText(capability, inOutFingerprint);
         }
         this.appendFingerprintText(s_SpvRayQueryCapabilityText, inOutFingerprint);
-        this.appendFingerprintText(s_SlangEntryPointArgument, inOutFingerprint);
-        this.appendFingerprintText(s_SlangStageArgument, inOutFingerprint);
-        this.appendFingerprintText(s_SlangOutputArgument, inOutFingerprint);
+        this.appendFingerprintText(s_SlangDebugInfoArgument, inOutFingerprint);
+        this.appendFingerprintText(s_SlangFinalDefineText, inOutFingerprint);
         for(in SlangStageMapping mapping : stageMappings){
             this.appendFingerprintText(mapping.stage, inOutFingerprint);
             this.appendFingerprintText(mapping.slangStage, inOutFingerprint);

@@ -67,7 +67,7 @@ VectorHalf NwbTestbedLambertShadeLight(
     return VectorHalf((diffuse + specularColor + rimColor + frameCue + backLightCue).xyz, 0.0h);
 }
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
     const VectorSingle normalVector = NwbSafeNormalize(VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorSingle tangentVector = NwbFrameOrthonormalTangent(VectorSingle(0.0f), normalVector);
     const VectorSingle bitangentVector = NwbSafeNormalize(Cross(normalVector.xyz, tangentVector.xyz), Cross(normalVector.xyz, NwbFrameFallbackTangent(normalVector).xyz));
@@ -78,13 +78,13 @@ VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel
     const VectorHalf indirectIrradiance = VectorHalf(surface.indirectIrradiance.x, surface.indirectIrradiance.y, surface.indirectIrradiance.z, 0.0h);
 
     VectorHalf litColor = VectorHalf((baseColor * indirectIrradiance).xyz, 0.0h);
-    const u32 lightCount = NwbDeferredSceneLightCount();
+    const u32 lightCount = NwbDeferredSceneLightCount(resources);
     for(u32 i = 0u; i < lightCount; ++i){
-        const VectorHalf transmittance = VectorHalf(NwbDeferredBxdfLightTransmittance(pixel, i).xyz, 0.0h);
-        litColor = litColor + VectorHalf((transmittance * NwbTestbedLambertShadeLight(NwbDeferredSceneLight(i), baseColor, normalVector, tangentVector, bitangentVector, viewVector, ndotv, worldPosition)).xyz, 0.0h);
+        const VectorHalf transmittance = VectorHalf(NwbDeferredBxdfLightTransmittance(resources, pixel, i).xyz, 0.0h);
+        litColor = litColor + VectorHalf((transmittance * NwbTestbedLambertShadeLight(NwbDeferredSceneLight(resources, i), baseColor, normalVector, tangentVector, bitangentVector, viewVector, ndotv, worldPosition)).xyz, 0.0h);
     }
 
-    litColor = litColor + VectorHalf((NwbDeferredBxdfCausticIrradiance(pixel) * baseColor).xyz, 0.0h);
+    litColor = litColor + VectorHalf((NwbDeferredBxdfCausticIrradiance(resources, pixel) * baseColor).xyz, 0.0h);
     return Max(VectorHalf(litColor.xyz, 0.0h), VectorHalf(0.0h));
 }
 

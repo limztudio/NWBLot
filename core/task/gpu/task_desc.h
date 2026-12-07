@@ -260,6 +260,10 @@ public:
         return *this;
     }
 
+    [[nodiscard]] constexpr Span<const GpuTaskResourceUse> resourceUsesSpan()const noexcept{
+        return Span<const GpuTaskResourceUse>(resourceUses, resourceUseCount);
+    }
+
     constexpr GpuTaskDesc& setResourceSetUses(const Span<const GpuTaskResourceSetUse> values)noexcept{
         resourceSetUses = values.data();
         resourceSetUseCount = values.size();

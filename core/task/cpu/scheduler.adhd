@@ -25,7 +25,10 @@ extern class CpuTaskScope{
     Expected<void, CpuTaskAdmissionError> parallelFor(...);
     mut CpuTaskScheduler scheduler(...)const;
     void wait(...);
-};
+}
+
+[cpp_header("<core/task/cpu/scheduler.h>"), cpp_name("::NWB::Core::SharedCpuTaskScheduler")]
+extern mut CpuTaskScheduler SharedCpuTaskScheduler();
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

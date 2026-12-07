@@ -36,10 +36,6 @@ OptionalDeviceFeatureSet OptionalDeviceFeaturePolicy::MakeRequested()noexcept{
 
     features.meshShader.meshShader = VK_TRUE;
 
-    features.fragmentShadingRate.pipelineFragmentShadingRate = VK_TRUE;
-    features.fragmentShadingRate.primitiveFragmentShadingRate = VK_TRUE;
-    features.fragmentShadingRate.attachmentFragmentShadingRate = VK_TRUE;
-
     features.descriptorBuffer.descriptorBuffer = VK_TRUE;
 
     features.deviceFault.deviceFault = VK_TRUE;
@@ -58,7 +54,6 @@ void* OptionalDeviceFeaturePolicy::FeatureStruct(OptionalDeviceFeatureSet& featu
     case DeviceExtensionFeature::RayTracingInvocationReorderExt: return &features.rayTracingInvocationReorderExt;
     case DeviceExtensionFeature::RayTracingLinearSweptSpheres: return &features.rayTracingLinearSweptSpheres;
     case DeviceExtensionFeature::MeshShader: return &features.meshShader;
-    case DeviceExtensionFeature::FragmentShadingRate: return &features.fragmentShadingRate;
     case DeviceExtensionFeature::DescriptorBuffer: return &features.descriptorBuffer;
     case DeviceExtensionFeature::DeviceFault: return &features.deviceFault;
     case DeviceExtensionFeature::None:
@@ -93,12 +88,6 @@ b8 OptionalDeviceFeaturePolicy::SupportsRequested(const OptionalDeviceFeatureSet
         return supported.rayTracingLinearSweptSpheres.spheres == VK_TRUE || supported.rayTracingLinearSweptSpheres.linearSweptSpheres == VK_TRUE;
     case DeviceExtensionFeature::MeshShader:
         return SupportsRequestedValue(requested.meshShader.taskShader, supported.meshShader.taskShader) && SupportsRequestedValue(requested.meshShader.meshShader, supported.meshShader.meshShader);
-    case DeviceExtensionFeature::FragmentShadingRate:
-        return
-            SupportsRequestedValue(requested.fragmentShadingRate.pipelineFragmentShadingRate, supported.fragmentShadingRate.pipelineFragmentShadingRate)
-            && SupportsRequestedValue(requested.fragmentShadingRate.primitiveFragmentShadingRate, supported.fragmentShadingRate.primitiveFragmentShadingRate)
-            && SupportsRequestedValue(requested.fragmentShadingRate.attachmentFragmentShadingRate, supported.fragmentShadingRate.attachmentFragmentShadingRate)
-        ;
     case DeviceExtensionFeature::DescriptorBuffer:
         return SupportsRequestedValue(requested.descriptorBuffer.descriptorBuffer, supported.descriptorBuffer.descriptorBuffer);
     case DeviceExtensionFeature::DeviceFault:

@@ -1,6 +1,6 @@
 material asset;
 
-asset.interface = "project/shaders/csg_shadow.bind";
+asset.interface = "project/shaders/csg_shadow.adhd";
 asset.surface = "project/shaders/csg_shadow.surface";
 asset.bxdf = "project/shaders/csg_shadow.bxdf";
 asset.transparent = 0;

@@ -5,7 +5,6 @@
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/contract_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
-#include <core/metascript/adhd/codegen/cpp/source_emitter.h>
 
 #include "exception_spec_analyzer.h"
 #include "type_checker.h"
@@ -1247,6 +1246,9 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
         if(!fn || fn->isExtern)
             continue;
         fn->synthesizedNoexceptClauses.clear();
+        fn->noexceptClassDeps.clear();
+        fn->noexceptConstDeps.clear();
+        fn->noexceptFreeFnDeps.clear();
         if(__hidden_adhd_exception_spec_analyzer::IsEligibleGenericNoexceptFreeFunction(*fn)){
             fn->allowsCppUnwind = true;
             graph.registerMethod(fn, false);
@@ -1423,14 +1425,14 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                     dfsTopo(dfsTopo, i);
             }
 
-            const CppTypeEmitter typeEmitter(m_symbols);
-            const SourceEmitter exprEmitter(m_arena, m_symbols);
-
             for(const usize fnIdx : topoOrder){
                 MethodDecl& fn = *eligibleGenerics[fnIdx];
                 if(inCycle[fnIdx]){
                     fn.allowsCppUnwind = true;
                     fn.synthesizedNoexceptClauses.clear();
+                    fn.noexceptClassDeps.clear();
+                    fn.noexceptConstDeps.clear();
+                    fn.noexceptFreeFnDeps.clear();
                     continue;
                 }
 
@@ -1447,27 +1449,19 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                     gScope.push_back(info);
                 }
 
-                MStringMap<MString> localSubs(m_arena);
+                HashMap<MStringView, NoexceptLocalBinding, MetaArena, MStringViewHash> activeLocalBindings(m_arena);
                 HashSet<MStringView, MetaArena, MStringViewHash> unsubstitutableLocals(m_arena);
-                HashSet<MStringView, MetaArena, MStringViewHash> seenClauses(m_arena);
-                MVector<MString> pendingClauses(m_arena);
+                MVector<NoexceptClause> pendingClauses(m_arena);
 
-                const auto addClause = [&](MString&& clause){
-                    if(clause.empty())
-                        return;
-                    const MStringView view(clause.data(), clause.size());
-                    if(seenClauses.find(view) != seenClauses.end())
-                        return;
+                const auto addClause = [&](NoexceptClause&& clause){
                     pendingClauses.push_back(Move(clause));
-                    const MString& stored = pendingClauses.back();
-                    seenClauses.insert(MStringView(stored.data(), stored.size()));
                 };
 
                 for(const ParamDecl& p : fn.params){
                     if(p.copiesArgument && p.type && __hidden_adhd_exception_spec_analyzer::TypeRefUsesTemplateTypeParam(p.type, fn, m_symbols)){
-                        MString clause("::IsNothrowDestructible_V<", m_arena);
-                        typeEmitter.emitTypeCpp(clause, *p.type);
-                        clause.push_back('>');
+                        NoexceptClause clause(m_arena);
+                        clause.kind = NoexceptClauseKind::NothrowDestructible;
+                        clause.targetType = p.type;
                         addClause(Move(clause));
                     }
                 }
@@ -1734,8 +1728,62 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                 };
 
                 b8 abortSynthesis = false;
-                const auto emitExprWithNoexceptSubs = [&](MString& clause, const Expr& expr){
-                    HashMap<const Expr*, MString, MetaArena> subexprSubs(m_arena);
+                const auto exprRequiresInlineLambdaLowering = [&](
+                    const auto& selfLambda,
+                    const Expr& expr,
+                    const HashSet<const Expr*, MetaArena>& substitutedSubexprs
+                )noexcept -> b8{
+                    if(substitutedSubexprs.find(&expr) != substitutedSubexprs.end())
+                        return false;
+                    if(expr.kind == ExprKind::Lambda || expr.adaptToByteView)
+                        return true;
+                    if(expr.isStringSubstr && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs)
+                        return true;
+                    if(expr.kind == ExprKind::LayoutQuery && expr.layoutQuery == LayoutQueryKind::Offset)
+                        return true;
+                    if(expr.kind == ExprKind::Call && expr.lhs){
+                        if(expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
+                            const MStringView mName = expr.lhs->text;
+                            if(BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)
+                                && (expr.arguments.size() == 2u || (mName == "atomicCompareExchange" && expr.arguments.size() == 3u)))
+                                return true;
+                        }
+                        if(expr.lhs->kind == ExprKind::Identifier && expr.isBuiltinCall){
+                            const MStringView callee = expr.lhs->text;
+                            if(BuiltinTypeSemantics::IsGpuInterlockedBuiltinName(callee) && expr.arguments.size() >= 2u && expr.arguments[0] && expr.arguments[1])
+                                return true;
+                            if((callee == "All" || callee == "Any") && expr.arguments.size() == 1u && expr.arguments[0]){
+                                const Expr& arg0 = *expr.arguments[0];
+                                const b8 isSimd = SymbolTable::IsSimdRegisterVectorType(arg0.resolvedSimdType)
+                                    || (!arg0.resolvedUnalignedType.empty());
+                                if(!isSimd)
+                                    return true;
+                            }
+                            if((callee == "AsUInt" || callee == "AsInt") && expr.arguments.size() == 1u && expr.arguments[0]
+                                && expr.arguments[0]->resolvedSimdType == BuiltinTypeSemantics::VectorSingleTypeName())
+                                return true;
+                            if(FindSpecialFunctionKind(callee) == SpecialFunctionKind::Lerp && expr.arguments.size() == 3u && expr.resolvedSimdType.empty())
+                                return true;
+                        }
+                    }
+                    if(expr.lhs && selfLambda(selfLambda, *expr.lhs, substitutedSubexprs))
+                        return true;
+                    if(expr.rhs && selfLambda(selfLambda, *expr.rhs, substitutedSubexprs))
+                        return true;
+                    for(const Expr* const arg : expr.arguments){
+                        if(arg && selfLambda(selfLambda, *arg, substitutedSubexprs))
+                            return true;
+                    }
+                    return false;
+                };
+                const auto emitExprNoexceptClause = [&](const Expr& expr, const TypeRef* conversionTarget, const b8 staticCastBool = false){
+                    NoexceptClause clause(m_arena);
+                    clause.kind = NoexceptClauseKind::ExprNoexcept;
+                    clause.expr = &expr;
+                    clause.conversionTarget = conversionTarget;
+                    clause.staticCastBool = staticCastBool;
+
+                    HashSet<const Expr*, MetaArena> substitutedSubexprs(m_arena);
                     const auto collectSubexprSubstitutions = [&](const auto& selfSub, const Expr& cur) -> void{
                         if(cur.kind == ExprKind::Call || cur.kind == ExprKind::Index){
                             b8 curDep = false;
@@ -1748,13 +1796,14 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                                     && !IsVoidTypeRef(unwrapped)
                                     && !__hidden_adhd_exception_spec_analyzer::TypeRefUsesTemplateTypeParam(unwrapped, fn, m_symbols)
                                 ){
-                                    MString sub("::DeclVal<", m_arena);
+                                    NoexceptSubexprBinding sb;
+                                    sb.expr = &cur;
+                                    sb.type = unwrapped;
                                     if(m_symbols.resolveRefMode(unwrapped) != ParamPassingMode::None){
-                                        typeEmitter.emitTypeCpp(sub, *unwrapped);
+                                        sb.preserveRefMode = true;
                                     }
                                     else if(m_checker.isPotentiallyMutableLvalueExpr(nullptr, fn, cur, gScope)){
-                                        typeEmitter.emitTypeCpp(sub, *unwrapped, true);
-                                        sub.push_back('&');
+                                        sb.isMutableLvalue = true;
                                     }
                                     else{
                                         b8 emitConstRef = false;
@@ -1776,14 +1825,10 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                                         ){
                                             emitConstRef = true;
                                         }
-                                        if(emitConstRef)
-                                            sub.append("const ");
-                                        typeEmitter.emitTypeCpp(sub, *unwrapped, true);
-                                        if(emitConstRef)
-                                            sub.push_back('&');
+                                        sb.isConstRef = emitConstRef;
                                     }
-                                    sub.append(">()");
-                                    subexprSubs.emplace(&cur, Move(sub));
+                                    substitutedSubexprs.insert(&cur);
+                                    clause.subexprBindings.push_back(sb);
                                     return;
                                 }
                             }
@@ -1798,31 +1843,37 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                         }
                     };
                     collectSubexprSubstitutions(collectSubexprSubstitutions, expr);
-                    exprEmitter.setNoexceptLocalSubstitutions(&localSubs);
-                    exprEmitter.setNoexceptSubexprSubstitutions(subexprSubs.empty() ? nullptr : &subexprSubs);
-                    exprEmitter.emitExpr(clause, expr);
-                    exprEmitter.setNoexceptSubexprSubstitutions(nullptr);
-                    exprEmitter.setNoexceptLocalSubstitutions(nullptr);
-                };
-                const auto emitExprNoexceptClause = [&](const Expr& expr, const TypeRef* conversionTarget, const b8 staticCastBool = false){
-                    MString clause("noexcept(", m_arena);
-                    if(staticCastBool){
-                        clause.append("static_cast<b8>(");
-                    }
-                    else if(conversionTarget){
-                        clause.append("::DeclVal<void(*)(");
-                        typeEmitter.emitTypeCpp(clause, *conversionTarget);
-                        clause.append(")noexcept>()(");
-                    }
-                    exprEmitter.resetEmittedLambdaInExpr();
-                    emitExprWithNoexceptSubs(clause, expr);
-                    if(exprEmitter.emittedLambdaInExpr()){
+
+                    if(exprRequiresInlineLambdaLowering(exprRequiresInlineLambdaLowering, expr, substitutedSubexprs)){
                         abortSynthesis = true;
                         return;
                     }
-                    if(staticCastBool || conversionTarget)
-                        clause.push_back(')');
-                    clause.push_back(')');
+
+                    if(!activeLocalBindings.empty()){
+                        HashSet<MStringView, MetaArena, MStringViewHash> capturedLocalNames(m_arena);
+                        const auto collectUsedLocals = [&](const auto& selfLoc, const Expr& cur) -> void{
+                            if(substitutedSubexprs.find(&cur) != substitutedSubexprs.end())
+                                return;
+                            if((cur.kind == ExprKind::Identifier || (cur.moveAtLastUse && !cur.text.empty()))
+                                && capturedLocalNames.find(cur.text) == capturedLocalNames.end()
+                            ){
+                                if(const auto it = activeLocalBindings.find(cur.text); it != activeLocalBindings.end()){
+                                    capturedLocalNames.insert(cur.text);
+                                    clause.localBindings.push_back(it->second);
+                                }
+                            }
+                            if(cur.lhs)
+                                selfLoc(selfLoc, *cur.lhs);
+                            if(cur.rhs)
+                                selfLoc(selfLoc, *cur.rhs);
+                            for(const Expr* const arg : cur.arguments){
+                                if(arg)
+                                    selfLoc(selfLoc, *arg);
+                            }
+                        };
+                        collectUsedLocals(collectUsedLocals, expr);
+                    }
+
                     addClause(Move(clause));
                 };
                 const auto classifyAndEmitNoexcept = [&](const Expr* expr){
@@ -1842,13 +1893,8 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                     MVector<MStringView>& curUnsubstNames
                 ){
                     if(canSubstitute && type && !type->isAuto){
-                        MString sub("::DeclVal<", m_arena);
-                        if(isConst)
-                            sub.append("const ");
-                        typeEmitter.emitTypeCpp(sub, *type);
-                        sub.append("&>()");
-                        if(localSubs.find(name) == localSubs.end()){
-                            localSubs.emplace(MString(name.data(), name.size(), m_arena), Move(sub));
+                        if(activeLocalBindings.find(name) == activeLocalBindings.end()){
+                            activeLocalBindings.emplace(name, NoexceptLocalBinding{ name, type, isConst });
                             curLocalNames.push_back(name);
                         }
                     }
@@ -1863,7 +1909,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                     const usize savedScopeSize
                 ){
                     for(const MStringView name : localNames)
-                        localSubs.erase(name);
+                        activeLocalBindings.erase(name);
                     for(const MStringView name : unsubstNames)
                         unsubstitutableLocals.erase(name);
                     while(gScope.size() > savedScopeSize)
@@ -1911,14 +1957,14 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
 
                             if(refMode == ParamPassingMode::None && varTypeDep){
                                 if(effectiveType){
-                                    MString dtorClause("::IsNothrowDestructible_V<", m_arena);
-                                    typeEmitter.emitTypeCpp(dtorClause, *effectiveType);
-                                    dtorClause.push_back('>');
+                                    NoexceptClause dtorClause(m_arena);
+                                    dtorClause.kind = NoexceptClauseKind::NothrowDestructible;
+                                    dtorClause.targetType = effectiveType;
                                     addClause(Move(dtorClause));
                                     if(!stmt->expr && !stmt->isCtorInit){
-                                        MString defClause("::IsNothrowDefaultConstructible_V<", m_arena);
-                                        typeEmitter.emitTypeCpp(defClause, *effectiveType);
-                                        defClause.push_back('>');
+                                        NoexceptClause defClause(m_arena);
+                                        defClause.kind = NoexceptClauseKind::NothrowDefaultConstructible;
+                                        defClause.targetType = effectiveType;
                                         addClause(Move(defClause));
                                     }
                                 }
@@ -2104,10 +2150,151 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                 if(abortSynthesis){
                     fn.allowsCppUnwind = true;
                     fn.synthesizedNoexceptClauses.clear();
+                    fn.noexceptClassDeps.clear();
+                    fn.noexceptConstDeps.clear();
+                    fn.noexceptFreeFnDeps.clear();
                 }
                 else{
                     fn.allowsCppUnwind = false;
                     fn.synthesizedNoexceptClauses = Move(pendingClauses);
+                    fn.noexceptClassDeps.clear();
+                    fn.noexceptConstDeps.clear();
+                    fn.noexceptFreeFnDeps.clear();
+
+                    HashSet<const ClassDecl*, MetaArena> seenClasses(m_arena);
+                    HashSet<const Stmt*, MetaArena> seenConsts(m_arena);
+                    HashSet<const MethodDecl*, MetaArena> seenFns(m_arena);
+                    const auto addClassDep = [&](const ClassDecl* const cls){
+                        if(cls && !cls->isImported && !cls->isExtern && !cls->isGpuOnly && seenClasses.insert(cls).second)
+                            fn.noexceptClassDeps.push_back(cls);
+                    };
+                    const auto addConstDep = [&](const Stmt* const gc){
+                        if(gc && !gc->isImported && !gc->isExtern && !gc->isGpuOnly && seenConsts.insert(gc).second)
+                            fn.noexceptConstDeps.push_back(gc);
+                    };
+                    const auto addFnDep = [&](const MethodDecl* const other){
+                        if(other && other != &fn && !other->isImported && !other->isExtern && !other->isGpuOnly && seenFns.insert(other).second)
+                            fn.noexceptFreeFnDeps.push_back(other);
+                    };
+                    const auto isParamOrTemplateShadowed = [&](const MStringView name)noexcept -> b8{
+                        for(const ParamDecl& p : fn.params){
+                            if(p.name == name)
+                                return true;
+                        }
+                        return FindTemplateParamByName(Span<const TemplateParamDecl>(fn.templateParams.data(), fn.templateParams.size()), name) != nullptr;
+                    };
+
+                    const auto visitDepTypeAndExpr = [&](
+                        const auto& selfBoth,
+                        const TypeRef* const tr,
+                        const Expr* const expr,
+                        const HashSet<const Expr*, MetaArena>& subexprSet,
+                        const HashSet<MStringView, MetaArena, MStringViewHash>& clauseLocalNames,
+                        const u32 depth
+                    ) -> void{
+                        if(depth > 24u)
+                            return;
+                        if(tr){
+                            if(const ClassDecl* cls = m_symbols.findClass(tr->name))
+                                addClassDep(cls);
+                            if(const ClassDecl* resolvedCls = m_symbols.findClass(m_symbols.resolveBaseTypeName(tr->name)))
+                                addClassDep(resolvedCls);
+                            if(const TypeAliasDecl* alias = m_symbols.findTypeAlias(tr->name); alias && alias->aliasedType)
+                                selfBoth(selfBoth, alias->aliasedType, nullptr, subexprSet, clauseLocalNames, depth + 1u);
+                            if(tr->funcReturnType)
+                                selfBoth(selfBoth, tr->funcReturnType, nullptr, subexprSet, clauseLocalNames, depth + 1u);
+                            for(const FuncParamType& fp : tr->funcParams)
+                                selfBoth(selfBoth, fp.type, nullptr, subexprSet, clauseLocalNames, depth + 1u);
+                            for(const TypeArg& ta : tr->templateArgs){
+                                selfBoth(selfBoth, ta.type, nullptr, subexprSet, clauseLocalNames, depth + 1u);
+                                if(ta.constantExpr)
+                                    selfBoth(selfBoth, nullptr, ta.constantExpr, subexprSet, clauseLocalNames, depth + 1u);
+                            }
+                            return;
+                        }
+                        if(!expr || subexprSet.find(expr) != subexprSet.end())
+                            return;
+                        if(expr->targetType)
+                            selfBoth(selfBoth, expr->targetType, nullptr, subexprSet, clauseLocalNames, depth + 1u);
+                        for(const TypeArg& ta : expr->callTemplateArgs){
+                            selfBoth(selfBoth, ta.type, nullptr, subexprSet, clauseLocalNames, depth + 1u);
+                            if(ta.constantExpr)
+                                selfBoth(selfBoth, nullptr, ta.constantExpr, subexprSet, clauseLocalNames, depth + 1u);
+                        }
+                        for(const TypeArg& ta : expr->deducedTemplateArgs){
+                            selfBoth(selfBoth, ta.type, nullptr, subexprSet, clauseLocalNames, depth + 1u);
+                            if(ta.constantExpr)
+                                selfBoth(selfBoth, nullptr, ta.constantExpr, subexprSet, clauseLocalNames, depth + 1u);
+                        }
+                        switch(expr->kind){
+                        case ExprKind::Identifier:
+                            if(!isParamOrTemplateShadowed(expr->text) && clauseLocalNames.find(expr->text) == clauseLocalNames.end()){
+                                if(const Stmt* gc = m_symbols.findGlobalConstant(expr->text))
+                                    addConstDep(gc);
+                            }
+                            break;
+                        case ExprKind::ScopeAccess:
+                            if(!expr->scopeChain.empty()){
+                                const MStringView head = expr->scopeChain[0];
+                                addClassDep(m_symbols.findClass(m_symbols.resolveBaseTypeName(head)));
+                                addConstDep(m_symbols.findGlobalConstant(head));
+                            }
+                            break;
+                        case ExprKind::Call:{
+                            if(expr->resolvedCallee){
+                                if(expr->resolvedCallee->declaringClass)
+                                    addClassDep(expr->resolvedCallee->declaringClass);
+                                else
+                                    addFnDep(expr->resolvedCallee);
+                            }
+                            if(expr->lhs && expr->lhs->kind == ExprKind::Identifier && !expr->isBuiltinCall){
+                                const MStringView calleeName = expr->lhs->text;
+                                if(!isParamOrTemplateShadowed(calleeName) && clauseLocalNames.find(calleeName) == clauseLocalNames.end()){
+                                    MVector<MethodDecl*> overloads(m_arena);
+                                    m_symbols.collectFreeFunctionOverloads(calleeName, overloads);
+                                    for(MethodDecl* ov : overloads){
+                                        if(ov && ov->acceptsArgCount(expr->arguments.size()))
+                                            addFnDep(ov);
+                                    }
+                                    if(overloads.empty())
+                                        addClassDep(m_symbols.findClass(m_symbols.resolveBaseTypeName(calleeName)));
+                                }
+                            }
+                            else if(expr->lhs && expr->lhs->kind == ExprKind::MemberAccess && expr->lhs->lhs && expr->lhs->lhs->cachedTypeRef){
+                                selfBoth(selfBoth, expr->lhs->lhs->cachedTypeRef, nullptr, subexprSet, clauseLocalNames, depth + 1u);
+                            }
+                            break;
+                        }
+                        default:
+                            break;
+                        }
+                        selfBoth(selfBoth, nullptr, expr->lhs, subexprSet, clauseLocalNames, depth + 1u);
+                        selfBoth(selfBoth, nullptr, expr->rhs, subexprSet, clauseLocalNames, depth + 1u);
+                        for(const Expr* const arg : expr->arguments)
+                            selfBoth(selfBoth, nullptr, arg, subexprSet, clauseLocalNames, depth + 1u);
+                    };
+
+                    const HashSet<const Expr*, MetaArena> emptySubexprs(m_arena);
+                    const HashSet<MStringView, MetaArena, MStringViewHash> emptyLocals(m_arena);
+                    for(const NoexceptClause& clause : fn.synthesizedNoexceptClauses){
+                        if(clause.targetType)
+                            visitDepTypeAndExpr(visitDepTypeAndExpr, clause.targetType, nullptr, emptySubexprs, emptyLocals, 0u);
+                        if(clause.conversionTarget)
+                            visitDepTypeAndExpr(visitDepTypeAndExpr, clause.conversionTarget, nullptr, emptySubexprs, emptyLocals, 0u);
+                        HashSet<MStringView, MetaArena, MStringViewHash> clauseLocalNames(m_arena);
+                        for(const NoexceptLocalBinding& lb : clause.localBindings){
+                            clauseLocalNames.insert(lb.name);
+                            visitDepTypeAndExpr(visitDepTypeAndExpr, lb.type, nullptr, emptySubexprs, emptyLocals, 0u);
+                        }
+                        HashSet<const Expr*, MetaArena> clauseSubexprs(m_arena);
+                        for(const NoexceptSubexprBinding& sb : clause.subexprBindings){
+                            if(sb.expr)
+                                clauseSubexprs.insert(sb.expr);
+                            visitDepTypeAndExpr(visitDepTypeAndExpr, sb.type, nullptr, emptySubexprs, emptyLocals, 0u);
+                        }
+                        if(clause.expr)
+                            visitDepTypeAndExpr(visitDepTypeAndExpr, nullptr, clause.expr, clauseSubexprs, clauseLocalNames, 0u);
+                    }
                 }
             }
         }

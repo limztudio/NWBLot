@@ -22,6 +22,7 @@ extern class GpuTaskGraph{
     Expected<GpuUploadBlobId> copyUploadElements<T>(in Span<T> elements);
     Expected<GpuUploadBlobId> copyUploadValue(in auto value);
     Expected<GpuUploadBlobId> copyUploadBytes<AlignmentT>(in Span<u8> bytes);
+    b8 collectBindlessResourceUses(...);
     b8 declarePresentEndpoint(...);
     Expected<GpuGraphResourceVersionId> declareResourceVersion(...);
     Expected<GpuGraphResourceId> importAccelStruct(...);

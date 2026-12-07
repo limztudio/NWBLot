@@ -68,10 +68,6 @@ b8 FramebufferRenderingPreparation::validateFramebuffer(Framebuffer* const frame
         m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("framebuffer dimensions exceed Vulkan device limits"));
         return false;
     }
-    if(framebufferDesc.shadingRateAttachment.valid()){
-        m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("shading-rate framebuffer attachments are not implemented"));
-        return false;
-    }
     if(!framebufferDesc.depthAttachment.valid() && (framebufferDesc.depthAttachment.isReadOnly || framebufferDesc.depthAttachment.format != Format::UNKNOWN || framebufferDesc.depthAttachment.subresources != FramebufferAttachment{}.subresources)){
         m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("depth/stencil metadata has no attachment texture"));
         return false;
@@ -89,7 +85,6 @@ b8 FramebufferRenderingPreparation::validateFramebuffer(Framebuffer* const frame
         const FramebufferAttachment& attachment,
         const ResourceStates::Mask requiredState,
         const b8 requireRenderTargetUsage,
-        const b8 requireShadingRateUsage,
         const b8 requireDepthStencilFormat,
         const b8 requireFramebufferExtent,
         const Format::Enum expectedFormat
@@ -101,10 +96,6 @@ b8 FramebufferRenderingPreparation::validateFramebuffer(Framebuffer* const frame
         }
         if(requireRenderTargetUsage && !texture->m_creationDesc.isRenderTarget){
             m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("framebuffer attachment lacks render-target usage"));
-            return false;
-        }
-        if(requireShadingRateUsage && !texture->m_creationDesc.isShadingRateSurface){
-            m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("framebuffer attachment lacks shading-rate usage"));
             return false;
         }
         if(!requireDepthStencilFormat && attachment.isReadOnly){
@@ -177,12 +168,12 @@ b8 FramebufferRenderingPreparation::validateFramebuffer(Framebuffer* const frame
     };
 
     for(usize colorIndex = 0u; colorIndex < framebufferDesc.colorAttachments.size(); ++colorIndex){
-        if(!validateAttachment(framebufferDesc.colorAttachments[colorIndex], ResourceStates::RenderTarget, true, false, false, true, framebufferInfo.colorFormats[colorIndex]))
+        if(!validateAttachment(framebufferDesc.colorAttachments[colorIndex], ResourceStates::RenderTarget, true, false, true, framebufferInfo.colorFormats[colorIndex]))
             return false;
     }
 
     if(framebufferDesc.depthAttachment.valid()){
-        if(!validateAttachment(framebufferDesc.depthAttachment, framebufferDesc.depthAttachment.isReadOnly ? ResourceStates::DepthRead : ResourceStates::DepthWrite, true, false, true, true, framebufferInfo.depthFormat))
+        if(!validateAttachment(framebufferDesc.depthAttachment, framebufferDesc.depthAttachment.isReadOnly ? ResourceStates::DepthRead : ResourceStates::DepthWrite, true, true, true, framebufferInfo.depthFormat))
             return false;
     }
 

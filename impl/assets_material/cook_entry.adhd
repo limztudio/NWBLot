@@ -3,8 +3,7 @@
 
 
 #include <impl/assets_material/asset.adhd>
-#include <impl/assets_material/cook_bind_schema.adhd>
-#include <impl/assets_material/bind_parameter_application.adhd>
+#include <impl/assets_material/typed_layout_builder.adhd>
 #include <impl/assets_material/cook_types.adhd>
 
 
@@ -13,14 +12,14 @@
 
 type MaterialStageShaderMap = HashMap<ShaderType, AssetRef<IShader>>;
 type MaterialParameterMap = HashMap<CompactString, CompactString>;
-type MaterialBindInterfaceLookup = HashMap<Name, usize>;
-type MaterialBindParameterMap = MaterialParameterMap;
-type MaterialBindTypedLayoutBlockLookup = HashMap<Name, MaterialBindTypedLayoutBlockLookupEntry>;
-type MaterialBindTypedLayoutParameterLookup = HashMap<CompactString, MaterialBindTypedLayoutParameterLookupEntry>;
+type MaterialInterfaceLookup = HashMap<Name, usize>;
+type MaterialTypedLayoutBlockLookup = HashMap<Name, MaterialTypedLayoutBlockLookupEntry>;
+type MaterialTypedLayoutParameterLookup = HashMap<CompactString, MaterialTypedLayoutParameterLookupEntry>;
 
 class MaterialCookEntry{
     public String virtualPath;
     public String materialInterface;
+    public String materialInterfaceSource;
     public u64 typedLayoutHash = 0u;
     public TypedLayoutBlockVector typedLayoutBlocks;
     public TypedLayoutFieldVector typedLayoutFields;
@@ -41,17 +40,10 @@ class MaterialCookEntry{
     public b8 refractive = false;
 }
 
-class MaterialBindEntry{
+class MaterialInterfaceEntry{
     public String source;
     public String virtualPath;
-    public Vector<MaterialBindStruct> structs;
-    public Vector<MaterialBindInstance> instances;
-
-    [owner_result]
-    public Expected<MaterialBindStruct> parseStruct(in Path file, in StringView name, in MetascriptValue value)const{
-        return ParseMaterialBindStruct(file, this.source, name, value);
-    }
-
+    public AdhdExtractedMaterialInterface extracted;
 }
 
 class GeneratedMaterialPixelShader{
@@ -59,29 +51,28 @@ class GeneratedMaterialPixelShader{
     public String source;
 }
 
-class MaterialBindDependency{
+class MaterialInterfaceDependency{
     public String interfacePath;
     public Vector<Path> interfaceSources;
     public Name interfaceName = s_NameNone;
-    public b8 dependsOnMaterialBind = false;
 }
 
-class MaterialBindTypedLayout{
-    public MaterialBindTypedLayout(){}
+class MaterialTypedLayout{
+    public MaterialTypedLayout(){}
 
     public String interfacePath = "<unknown>";
     public u64 layoutHash = 0u;
     public TypedLayoutBlockVector typedLayoutBlocks = TypedLayoutBlockVector(0u);
     public TypedLayoutFieldVector typedLayoutFields = TypedLayoutFieldVector(0u);
     public TypedBlockByteVector typedBlockBytes = TypedBlockByteVector(0u);
-    public MaterialBindTypedLayoutBlockLookup blockLookup;
-    public MaterialBindTypedLayoutParameterLookup parameterLookup;
+    public MaterialTypedLayoutBlockLookup blockLookup;
+    public MaterialTypedLayoutParameterLookup parameterLookup;
 }
 
-class MaterialBindTypedLayoutCache{
-    public MaterialBindTypedLayoutCache(){}
+class MaterialTypedLayoutCache{
+    public MaterialTypedLayoutCache(){}
 
-    public Deque<MaterialBindTypedLayout> entries;
+    public Deque<MaterialTypedLayout> entries;
     public HashMap<Name, usize> lookup;
 
     public void reserve(in usize count){
@@ -89,18 +80,18 @@ class MaterialBindTypedLayoutCache{
     }
 }
 
-class MaterialBindTypedLayoutEntryGuard : NoCopy{
-    private mut Deque<MaterialBindTypedLayout> m_entries;
+class MaterialTypedLayoutEntryGuard : NoCopy{
+    private mut Deque<MaterialTypedLayout> m_entries;
     private usize m_previousSize;
     private b8 m_armed;
 
-    public MaterialBindTypedLayoutEntryGuard(mut Deque<MaterialBindTypedLayout> entries, in usize previousSize){
+    public MaterialTypedLayoutEntryGuard(mut Deque<MaterialTypedLayout> entries, in usize previousSize){
         this.m_entries = entries;
         this.m_previousSize = previousSize;
         this.m_armed = false;
     }
 
-    public ~MaterialBindTypedLayoutEntryGuard(){
+    public ~MaterialTypedLayoutEntryGuard(){
         if(this.m_armed){
             while(this.m_entries.size() > this.m_previousSize)
                 this.m_entries.pop_back();
@@ -124,68 +115,77 @@ Expected<Name> ReadMaterialCookName(in StringView text){
     return s_NameNone;
 }
 
-Expected<MaterialBindInterfaceLookup> BuildMaterialBindInterfaceLookup(in Span<MaterialBindEntry> entries){
-    MaterialBindInterfaceLookup lookup;
+Expected<MaterialInterfaceLookup> BuildMaterialInterfaceLookup(in Span<MaterialInterfaceEntry> entries){
+    MaterialInterfaceLookup lookup;
     lookup.reserve(entries.size());
     for(usize index = 0u; index < entries.size(); ++index){
         const Expected<Name> name = ReadMaterialCookName(entries[index].virtualPath);
         if(!name.has_value())
             return MakeUnexpected(Failure());
         if(!lookup.emplace(name.value(), index).second){
-            error("Material bind interface '{}' is duplicated", entries[index].virtualPath);
+            error("Material interface '{}' is duplicated", entries[index].virtualPath);
             return MakeUnexpected(Failure());
         }
     }
     return lookup;
 }
 
-Expected<usize> FindOrBuildMaterialBindTypedLayout(in Name materialInterface, in MaterialBindEntry bindEntry, mut MaterialBindTypedLayoutCache cache){
+Expected<usize> FindOrBuildMaterialTypedLayout(in Name materialInterface, in MaterialInterfaceEntry interfaceEntry, mut MaterialTypedLayoutCache cache){
     if(cache.lookup.contains(materialInterface)){
         const usize index = cache.lookup.at(materialInterface);
         assert(index < cache.entries.size());
         return index;
     }
     const usize index = cache.entries.size();
-    MaterialBindTypedLayoutEntryGuard entryGuard(cache.entries, index);
+    MaterialTypedLayoutEntryGuard entryGuard(cache.entries, index);
     entryGuard.arm();
     cache.entries.emplace_back();
-    mut MaterialBindTypedLayout layout = cache.entries[index];
-    layout.interfacePath.assign(bindEntry.virtualPath);
-    const Expected<u64> layoutHash = BuildMaterialBindTypedLayoutData(bindEntry.virtualPath, materialInterface, bindEntry.structs, bindEntry.instances,
-        layout.typedLayoutBlocks, layout.typedLayoutFields, layout.typedBlockBytes, layout.blockLookup, layout.parameterLookup);
+    mut MaterialTypedLayout layout = cache.entries[index];
+    layout.interfacePath.assign(interfaceEntry.virtualPath);
+    const Expected<u64> layoutHash = BuildMaterialInterfaceTypedLayoutData(
+        interfaceEntry.virtualPath,
+        materialInterface,
+        interfaceEntry.extracted,
+        layout.typedLayoutBlocks,
+        layout.typedLayoutFields,
+        layout.typedBlockBytes,
+        layout.blockLookup,
+        layout.parameterLookup
+    );
     if(!layoutHash.has_value())
         return MakeUnexpected(Failure());
     layout.layoutHash = layoutHash.value();
-    if(!ValidateInsertedMaterialBindTypedLayoutCacheEntry(cache.lookup.emplace(materialInterface, index).second, materialInterface))
+    if(!cache.lookup.emplace(materialInterface, index).second){
+        error("Material typed layout: duplicate cache entry for interface '{}'", materialInterface.resolvedText());
         return MakeUnexpected(Failure());
+    }
     entryGuard.release();
     return index;
 }
 
-void CopyMaterialBindTypedLayoutDefaults(
-    in MaterialBindTypedLayout layout,
+void CopyMaterialTypedLayoutDefaults(
+    in MaterialTypedLayout layout,
     mut u64 hash,
     mut TypedLayoutBlockVector blocks,
     mut TypedLayoutFieldVector fields,
     mut TypedBlockByteVector bytes
 ){
-    MaterialBindStorage storage;
-    storage.copyMaterialBindTypedLayoutDefaults(layout.layoutHash, layout.typedLayoutBlocks, layout.typedLayoutFields,
+    MaterialTypedStorage storage;
+    storage.copyMaterialTypedLayoutDefaults(layout.layoutHash, layout.typedLayoutBlocks, layout.typedLayoutFields,
         layout.typedBlockBytes, hash, blocks, fields, bytes);
 }
 
-b8 ApplyMaterialBindTypedLayoutParameters(
-    in MaterialBindTypedLayout layout,
+b8 ApplyMaterialTypedLayoutParameters(
+    in MaterialTypedLayout layout,
     in Name name,
-    in MaterialBindParameterMap parameters,
+    in MaterialParameterMap parameters,
     mut TypedBlockByteVector bytes,
     mut ResourceReferenceVector references
 ){
-    MaterialBindParameterApplication application;
-    return application.applyMaterialBindTypedLayoutParametersToStorage(layout.interfacePath, layout.parameterLookup,
+    MaterialTypedParameterApplication application;
+    return application.applyMaterialTypedLayoutParametersToStorage(layout.interfacePath, layout.parameterLookup,
         layout.typedLayoutFields, name, parameters, bytes, references);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

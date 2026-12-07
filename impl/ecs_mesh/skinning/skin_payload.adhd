@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_mesh/skinning/gpu/bindless_resource_types.adhd>
-#include <impl/ecs_mesh/skinning/gpu/constants.adhd>
+#include <impl/ecs_mesh/skinning/bindless_resource_types.adhd>
+#include <impl/ecs_mesh/skinning/constants.adhd>
 #include <impl/ecs_mesh/skinning/runtime_instance.adhd>
 
 

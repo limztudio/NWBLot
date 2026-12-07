@@ -181,7 +181,7 @@ Expected<SliderGestureOutcome> TryDragSliderPointerGesture(
     outcome.value = currentValue;
     outcome.press = currentPress;
     outcome.pressMoved = currentPressMoved;
-    const f64 baseline = bit_cast<f64>(gesture.value);
+    const f64 baseline = gesture.baseline;
     if(
         !IsValidSliderOptions(options) || !admitted || !IsValidSliderGesture(gesture) || gesture.control != stateToken
         || !SameSliderOptionsValues(stateMin, stateMax, stateKeyStep, stateStep, stateEnabled, stateOrientation, options)

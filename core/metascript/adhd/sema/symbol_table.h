@@ -79,13 +79,13 @@ public:
     [[nodiscard]] TypeAliasDecl* findTypeAlias(MStringView name)const noexcept;
     [[nodiscard]] MethodDecl* findFreeFunction(MStringView name, const usize* preferredArgCount = nullptr, Span<const MStringView> argTypeNames = {}, Span<const u8> argIsMut = {})const noexcept;
     void collectFreeFunctionOverloads(MStringView name, MVector<MethodDecl*>& outMethods)const;
-    [[nodiscard]] const MethodDecl* findUniqueFreeFunction(MStringView name, b8& outAmbiguous)const noexcept;
+    [[nodiscard]] MethodDecl* findUniqueFreeFunction(MStringView name, b8& outAmbiguous)const noexcept;
     [[nodiscard]] Stmt* findGlobalConstant(MStringView name)const noexcept;
     [[nodiscard]] b8 hasMultipleFreeFunctions(MStringView name)const noexcept;
     [[nodiscard]] b8 hasMultipleClassMethods(const ClassDecl& classDecl, MStringView name, b8 staticOnly = false)const noexcept;
     [[nodiscard]] b8 hasMultipleInterfaceMethods(const TypeRef& ifaceType, MStringView methodName, u32 depth = 0u)const noexcept;
 
-    [[nodiscard]] const MethodDecl* findClassMethod(
+    [[nodiscard]] MethodDecl* findClassMethod(
         const ClassDecl& classDecl,
         MStringView name,
         const usize* preferredArgCount = nullptr,
@@ -95,7 +95,7 @@ public:
         Span<const u8> argIsMut = {},
         b8 staticOnly = false
     )const noexcept;
-    [[nodiscard]] const MethodDecl* findClassOperator(
+    [[nodiscard]] MethodDecl* findClassOperator(
         const ClassDecl& classDecl,
         MStringView opName,
         const usize* preferredArgCount = nullptr,
@@ -104,19 +104,20 @@ public:
         Span<const MStringView> argTypeNames = {},
         Span<const u8> argIsMut = {}
     )const noexcept;
-    [[nodiscard]] const MethodDecl* findClassConstructor(const ClassDecl& classDecl, usize argCount, b8 requirePublic = false, Span<const MStringView> argTypeNames = {}, Span<const u8> argIsMut = {})const noexcept;
+    [[nodiscard]] MethodDecl* findClassConstructor(const ClassDecl& classDecl, usize argCount, b8 requirePublic = false, Span<const MStringView> argTypeNames = {}, Span<const u8> argIsMut = {})const noexcept;
     [[nodiscard]] MethodDecl* findInterfaceMethod(const TypeRef& ifaceType, MStringView methodName, const usize* preferredArgCount = nullptr, u32 depth = 0u, Span<const MStringView> argTypeNames = {}, Span<const u8> argIsMut = {})const noexcept;
     void collectAllInterfaceMethods(const TypeRef& ifaceType, u32 depth, MVector<MethodDecl*>& outMethods)const;
     void collectAllInterfaceMethods(const TypeRef& ifaceType, MVector<MethodDecl*>& outMethods)const{ collectAllInterfaceMethods(ifaceType, 0u, outMethods); }
 
-    [[nodiscard]] TypeRef* substituteTypeParams(const TypeRef& origType, Span<const TemplateParamDecl> templateParams, Span<const TypeArg> templateArgs)const;
-    [[nodiscard]] TypeRef* substituteTypeParams(const TypeRef* origType, Span<const TemplateParamDecl> templateParams, const TypeRef* instanceTypeRef)const;
+    [[nodiscard]] const TypeRef* substituteTypeParams(const TypeRef& origType, Span<const TemplateParamDecl> templateParams, Span<const TypeArg> templateArgs)const;
+    [[nodiscard]] const TypeRef* substituteTypeParams(const TypeRef* origType, Span<const TemplateParamDecl> templateParams, const TypeRef* instanceTypeRef)const;
     [[nodiscard]] const TypeRef* unwrapTypeAlias(const TypeRef* type)const noexcept;
     [[nodiscard]] ParamPassingMode::Enum resolveRefMode(const TypeRef* type)const noexcept;
     [[nodiscard]] MStringView resolveBaseTypeName(MStringView typeName)const noexcept;
     [[nodiscard]] b8 isSelfDefaultedType(MStringView typeName, const ClassDecl* callerClass = nullptr)const noexcept;
     [[nodiscard]] b8 isSmallValueType(MStringView typeName)const noexcept;
     [[nodiscard]] b8 isBorrowViewType(MStringView typeName)const noexcept;
+    [[nodiscard]] b8 isMutableGenericBorrowView(const TypeRef* type)const noexcept;
     [[nodiscard]] b8 isNonThreadSafeContainer(MStringView typeName)const noexcept;
     [[nodiscard]] MStringView findTypeNamespace(MStringView name)const noexcept;
     [[nodiscard]] b8 hasTypeSymbol(MStringView name)const noexcept;

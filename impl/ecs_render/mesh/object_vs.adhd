@@ -1,0 +1,61 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_MESH_SHADER_EMULATION_COMPUTE 0
+#define NWB_MESH_EMULATION_INDEXED_OUTPUT 0
+#define NWB_CSG_ENABLED 0
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "runtime.adhd"
+#include "object_vertex.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshObjectVertexInput{
+    [vk_location(s_ShaderMeshEmulationVertexPositionLocation), semantic("POSITION0")] public f32x4 position = f32x4(0.0f);
+    [vk_location(s_ShaderMeshEmulationVertexNormalLocation), semantic("NORMAL0")] public f32x4 normal = f32x4(0.0f);
+    [vk_location(s_ShaderMeshEmulationVertexTangentLocation), semantic("TANGENT0")] public f32x4 tangent = f32x4(0.0f);
+    [vk_location(s_ShaderMeshEmulationVertexUv0Location), semantic("TEXCOORD0")] public f32x2u uv0 = f32x2u(0.0f);
+    [vk_location(s_ShaderMeshEmulationVertexColorLocation), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/mesh/object_vs")]
+class MeshObjectVertexPipeline{
+    public NwbMeshRasterVertex vertex(in NwbMeshObjectVertexInput input, in NwbMeshDrawPushConstants push){
+        const NwbMeshGeneratedVertex vertex = NwbMeshTransformObjectVertex(
+            NwbMeshFrameViewHeapSlot(push),
+            VectorSingle(input.position),
+            VectorSingle(input.normal.x, input.normal.y, input.normal.z, 0.0f),
+            VectorSingle(input.tangent),
+            input.uv0,
+            VectorHalf(cast<f16>(input.color.x), cast<f16>(input.color.y), cast<f16>(input.color.z), cast<f16>(input.color.w)),
+            NwbMeshLoadPushConstantInstance(push)
+        );
+        return NwbMeshBuildRasterVertex(
+            VectorSingle(vertex.position),
+            NwbMeshGeneratedVertexColor(vertex),
+            NwbMeshGeneratedVertexNormal(vertex),
+            NwbMeshGeneratedVertexTangent(vertex),
+            vertex.uv0,
+            VectorSingle(vertex.worldPosition)
+        );
+    }
+}
+
+#undef NWB_MESH_SHADER_EMULATION_COMPUTE
+#undef NWB_MESH_EMULATION_INDEXED_OUTPUT
+#undef NWB_CSG_ENABLED
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

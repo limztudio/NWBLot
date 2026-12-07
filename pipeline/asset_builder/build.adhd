@@ -124,7 +124,9 @@ b8 BuildAssets(in AssetBuildOptions options){
     if(!prepare.registerEntryTypes() || !prepare.parse(options.scheduler))
         return false;
     const String canonical = BuildCanonicalSafeCacheName(options.configuration.view());
-    prepare.setConfiguration(SelectEffectiveBuildConfiguration(canonical));
+    const StringView effectiveConfig = SelectEffectiveBuildConfiguration(canonical);
+    prepare.setConfiguration(effectiveConfig);
+    prepare.setEmitShaderDebugInfo(ShouldEmitShaderDebugInfo(effectiveConfig));
     u64 seenReserveCount = 0u;
     if(
         !prepare.registerPreparers()

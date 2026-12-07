@@ -1,0 +1,50 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "light_space_view.adhd"
+#include "light_space_capture_io.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/light_space_capture_ps")]
+class LightSpaceCapturePixelPipeline{
+    public void fragment(
+        in NwbLightSpaceCaptureVertex input,
+        [semantic("SV_PrimitiveID")] in u32 primitive,
+        in GpuBuffer<u32> views,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        mut GpuBuffer<u32> counts,
+        mut GpuBuffer<u32> events,
+        in NwbLightSpaceCaptureParams params
+    ){
+        const LightSpaceViewGpu view = NwbLightSpaceLoadView(views, params.viewIndex);
+        const VectorSingle inputPos = VectorSingle(input.position);
+        if(view.depthRange.w == 0.0f || inputPos.x < 0.0f || inputPos.y < 0.0f)
+            discard;
+
+        const u32x2u pixel = u32x2u(cast<u32>(inputPos.x), cast<u32>(inputPos.y));
+        if(pixel.x >= view.map.x || pixel.y >= view.map.y)
+            discard;
+
+        const u32 pixelIndex = NwbLightSpacePixelIndex(view, pixel);
+        const u32 record = counts.atomicAdd(pixelIndex, 1u);
+        if(record >= s_ShaderLightSpaceEventsPerTexel)
+            return;
+
+        const f32 depth = NwbLightSpaceLinearDepth(view, VectorSingle(input.worldPosition, 0.0f));
+        const u32 wordBase = (pixelIndex * s_ShaderLightSpaceEventsPerTexel + record) * s_ShaderLightSpaceEventWords;
+        events[wordBase] = AsUInt(depth);
+        events[wordBase + 1u] = 0u;
+        events[wordBase + 2u] = 0u;
+        events[wordBase + 3u] = params.instanceIndex;
+        events[wordBase + 4u] = input.primitiveBase + primitive;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

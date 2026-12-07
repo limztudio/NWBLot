@@ -8,6 +8,8 @@
 #include <global/generic.h>
 #include <global/sync.h>
 #include <global/containers.h>
+#include <global/array.h>
+#include <global/fixed_vector.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -78,6 +80,35 @@ struct UnsyncVectorHolder{
         : items(arena)
     {}
 };
+
+inline constexpr ::usize kFixtureFixedCap = 5u;
+
+struct FixedCapFixture{
+    ::Array<::u32, kFixtureFixedCap * 2u> values;
+    ::FixedVector<::u32, kFixtureFixedCap + 3u> items;
+};
+
+template<typename T>
+class PhysicsVector{
+public:
+    T value = T{};
+};
+
+struct NonContainerVectorHolder{
+    PhysicsVector<::f32> vel;
+};
+
+template<::ArenaLike AllocT>
+[[nodiscard]] inline ::b8 ConstrainedArenaProbe(AllocT& alloc, const ::u32 x)noexcept{
+    (void)alloc;
+    return x != 0u;
+}
+
+template<typename FakeArenaT>
+[[nodiscard]] inline ::b8 UnconstrainedFakeArenaProbe(FakeArenaT& target, const ::u32 x)noexcept{
+    (void)target;
+    return x != 0u;
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

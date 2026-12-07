@@ -10,11 +10,11 @@
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/material/renderer_render_state_private.adhd>
 #include <impl/ecs_render/shared/renderer_push_constants_private.adhd>
-#include <impl/ecs_render/csg/gpu/interval_cap_fill_ps.adhd>
-#include <impl/ecs_render/csg/gpu/interval_combine_cs.adhd>
-#include <impl/ecs_render/csg/gpu/interval_peel_cs.adhd>
-#include <impl/ecs_render/csg/gpu/receiver_span_build_cs.adhd>
-#include <impl/ecs_render/csg/gpu/refraction_cap_fill_ps.adhd>
+#include <impl/ecs_render/csg/interval_cap_fill_ps.adhd>
+#include <impl/ecs_render/csg/interval_combine_cs.adhd>
+#include <impl/ecs_render/csg/interval_peel_cs.adhd>
+#include <impl/ecs_render/csg/receiver_span_build_cs.adhd>
+#include <impl/ecs_render/csg/refraction_cap_fill_ps.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -158,21 +158,13 @@ Expected<TextureHandle> CreateCsgTargetTexture(
     return result.value();
 }
 
-void DispatchCsgIntervalCompute(
+CsgIntervalComputeDispatchPlan BuildCsgIntervalDispatchPlan(
     in DeferredFrameTargets targets,
     in CsgFrameGpuDataView csgFrameData,
     in u32 csgContextHeapSlot,
-    in u32 meshViewHeapSlot,
-    mut CommandList commandList,
-    mut GpuDescriptorHeap heap,
-    mut ComputePipeline pipeline
+    in u32 meshViewHeapSlot
 ){
-    ComputeState computeState;
-    computeState.setPipeline(pipeline);
-    commandList.setComputeState(computeState);
-    heap.bindCompute(commandList, pipeline);
-
-    const CsgIntervalComputeDispatchPlan dispatchPlan = BuildCsgIntervalComputeDispatchPlan(
+    return BuildCsgIntervalComputeDispatchPlan(
         csgFrameData.workRegion,
         targets.width,
         targets.height,
@@ -183,21 +175,6 @@ void DispatchCsgIntervalCompute(
         s_ShaderCsgIntervalPeelGroupSizeX,
         s_ShaderCsgIntervalPeelGroupSizeY
     );
-    if(!dispatchPlan.active)
-        return;
-    commandList.setPushConstants(dispatchPlan.pushConstants);
-    commandList.dispatch(dispatchPlan.groupsX, dispatchPlan.groupsY, 1u);
-}
-
-void DispatchCsgIntervalCompute(
-    in DeferredFrameTargets targets,
-    in CsgFrameGpuDataView csgFrameData,
-    in u32 csgContextHeapSlot,
-    mut CommandList commandList,
-    mut GpuDescriptorHeap heap,
-    mut ComputePipeline pipeline
-){
-    DispatchCsgIntervalCompute(targets, csgFrameData, csgContextHeapSlot, 0u, commandList, heap, pipeline);
 }
 
 b8 RendererCsgSystem::createCsgPeelTargets(mut DeferredFrameTargets targets){
@@ -298,34 +275,18 @@ b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets ta
     if(!this.createCsgIntervalSampleStateBuffer())
         return false;
 
-    if(!EnsurePushConstantBindingLayout(device, sizeof(CsgIntervalDispatchPushConstants), ShaderTypeMask::Compute, this.m_csgState.m_intervalPeelBindingLayout)){
-        error("RendererSystem: failed to create CSG interval peel binding layout");
+    if(!this.m_kernelPipelineCache.ensureBindingLayout()){
+        error("RendererSystem: failed to create CSG compute binding layout");
         return false;
     }
 
-    if(!EnsurePushConstantBindingLayout(device, sizeof(CsgIntervalDispatchPushConstants), ShaderTypeMask::Compute, this.m_csgState.m_receiverSpanBuildBindingLayout)){
-        error("RendererSystem: failed to create CSG receiver span build binding layout");
+    if(
+        !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalPeelPipeline, "compute"), s_ShaderArchiveDefaultVariant, s_CsgIntervalPeelShaderDebugName, false)
+        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgReceiverSpanBuildPipeline, "compute"), s_ShaderArchiveDefaultVariant, s_CsgReceiverSpanBuildShaderDebugName, false)
+        || !RegisterRendererComputePipeline<CsgSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, GpuShaderId(CsgIntervalCombinePipeline, "compute"), s_ShaderArchiveDefaultVariant, s_CsgIntervalCombineShaderDebugName, false)
+    ){
+        error("RendererSystem: failed to create CSG interval compute pipeline");
         return false;
-    }
-
-    if(!EnsurePushConstantBindingLayout(device, sizeof(CsgIntervalDispatchPushConstants), ShaderTypeMask::Compute, this.m_csgState.m_intervalCombineBindingLayout)){
-        error("RendererSystem: failed to create CSG interval combine binding layout");
-        return false;
-    }
-
-    if(!this.m_csgState.m_intervalPeelComputeShader.valid()){
-        if(!this.m_shaderSystem.loadShader<ComputeShader, CsgSubsystem>(AssetRef<ComputeShader>(GpuShaderId(CsgIntervalPeelPipeline, "compute")), s_ShaderArchiveDefaultVariant, s_CsgIntervalPeelShaderDebugName, this.m_csgState.m_intervalPeelComputeShader))
-            return false;
-    }
-
-    if(!this.m_csgState.m_receiverSpanBuildComputeShader.valid()){
-        if(!this.m_shaderSystem.loadShader<ComputeShader, CsgSubsystem>(AssetRef<ComputeShader>(GpuShaderId(CsgReceiverSpanBuildPipeline, "compute")), s_ShaderArchiveDefaultVariant, s_CsgReceiverSpanBuildShaderDebugName, this.m_csgState.m_receiverSpanBuildComputeShader))
-            return false;
-    }
-
-    if(!this.m_csgState.m_intervalCombineComputeShader.valid()){
-        if(!this.m_shaderSystem.loadShader<ComputeShader, CsgSubsystem>(AssetRef<ComputeShader>(GpuShaderId(CsgIntervalCombinePipeline, "compute")), s_ShaderArchiveDefaultVariant, s_CsgIntervalCombineShaderDebugName, this.m_csgState.m_intervalCombineComputeShader))
-            return false;
     }
 
     if(capFillRequired){
@@ -336,33 +297,6 @@ b8 RendererCsgSystem::createCsgIntervalPeelResources(mut DeferredFrameTargets ta
             if(!this.m_shaderSystem.loadShader<PixelShader, CsgSubsystem>(AssetRef<PixelShader>(GpuShaderId(CsgIntervalCapFillPipeline, "fragment")), s_ShaderArchiveDefaultVariant, s_CsgIntervalCapFillShaderDebugName, this.m_csgState.m_intervalCapFillPixelShader))
                 return false;
         }
-    }
-
-    if(!this.m_csgState.m_intervalPeelPipeline.valid()){
-        const Expected<ComputePipelineHandle> pipeline = CreateHeapComputePipeline(device, this.m_csgState.m_intervalPeelComputeShader, this.m_csgState.m_intervalPeelBindingLayout, false);
-        if(!pipeline.has_value()){
-            error("RendererSystem: failed to create CSG interval peel pipeline");
-            return false;
-        }
-        this.m_csgState.m_intervalPeelPipeline = pipeline.value();
-    }
-
-    if(!this.m_csgState.m_receiverSpanBuildPipeline.valid()){
-        const Expected<ComputePipelineHandle> pipeline = CreateHeapComputePipeline(device, this.m_csgState.m_receiverSpanBuildComputeShader, this.m_csgState.m_receiverSpanBuildBindingLayout, false);
-        if(!pipeline.has_value()){
-            error("RendererSystem: failed to create CSG receiver span build pipeline");
-            return false;
-        }
-        this.m_csgState.m_receiverSpanBuildPipeline = pipeline.value();
-    }
-
-    if(!this.m_csgState.m_intervalCombinePipeline.valid()){
-        const Expected<ComputePipelineHandle> pipeline = CreateHeapComputePipeline(device, this.m_csgState.m_intervalCombineComputeShader, this.m_csgState.m_intervalCombineBindingLayout, false);
-        if(!pipeline.has_value()){
-            error("RendererSystem: failed to create CSG interval combine pipeline");
-            return false;
-        }
-        this.m_csgState.m_intervalCombinePipeline = pipeline.value();
     }
 
     if(capFillRequired && !CreateIntervalCapFillPipeline(
@@ -431,6 +365,40 @@ b8 RendererCsgSystem::prepareRefractionIntervalCapResources(in DeferredFrameTarg
     return true;
 }
 
+void DispatchCsgIntervalCompute<DispatchFnT>(
+    mut GraphicsRuntime graphics,
+    mut GpuKernelPipelineCache kernelPipelineCache,
+    mut CommandList commandList,
+    mut DeferredFrameTargets targets,
+    in CsgFrameGpuDataView csgFrameData,
+    in CsgGraphResourceSnapshot csgResources,
+    in u32 meshViewSlot,
+    in b8 endRenderPass,
+    in GpuTimingScopeDefinition timingScope,
+    in Name shaderId,
+    in DispatchFnT dispatchFn
+){
+    if(!csgFrameData.hasWork())
+        return;
+    assert(kernelPipelineCache.findPipeline(shaderId, s_ShaderArchiveDefaultVariant).has_value());
+    assert(csgResources.frameReady(csgFrameData));
+
+    GpuTimingMeasure timing(graphics.gpuTiming(), timingScope, graphics.getDevice(), commandList);
+
+    if(endRenderPass)
+        commandList.endRenderPass();
+    const CsgIntervalComputeDispatchPlan dispatchPlan = BuildCsgIntervalDispatchPlan(
+        targets,
+        csgFrameData,
+        csgResources.clipContextSlotsHeapHandle.slot(),
+        meshViewSlot
+    );
+    if(!dispatchPlan.active)
+        return;
+    GpuKernelCommandContext ctx(graphics, kernelPipelineCache, commandList);
+    dispatchFn(ctx, dispatchPlan);
+}
+
 void RendererCsgSystem::dispatchCsgIntervalPeels(
     mut CommandList commandList,
     mut DeferredFrameTargets targets,
@@ -440,45 +408,58 @@ void RendererCsgSystem::dispatchCsgIntervalPeels(
 ){
     if(!csgFrameData.hasWork())
         return;
-    assert(this.m_csgState.m_intervalPeelPipeline.valid());
-    assert(csgResources.frameReady(csgFrameData));
     assert(frameBindings.bindingValid());
-
-    GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeCsgIntervalPeel, this.m_graphics.getDevice(), commandList);
-
     DispatchCsgIntervalCompute(
+        this.m_graphics,
+        this.m_kernelPipelineCache,
+        commandList,
         targets,
         csgFrameData,
-        csgResources.clipContextSlotsHeapHandle.slot(),
+        csgResources,
         frameBindings.meshView.heapHandle.slot(),
-        commandList,
-        this.m_graphics.getDevice().getDescriptorHeap(),
-        this.m_csgState.m_intervalPeelPipeline.deref()
+        false,
+        s_TimingScopeCsgIntervalPeel,
+        GpuShaderId(CsgIntervalPeelPipeline, "compute"),
+        lambda[](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> void{
+            GpuDispatchGroups(ctx, CsgIntervalPeelPipeline, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
+        }
     );
 }
 
 void RendererCsgSystem::dispatchCsgReceiverSpanBuild(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources){
-    if(!csgFrameData.hasWork())
-        return;
-    assert(this.m_csgState.m_receiverSpanBuildPipeline.valid());
-    assert(csgResources.frameReady(csgFrameData));
-
-    GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeCsgReceiverSpanBuild, this.m_graphics.getDevice(), commandList);
-
-    commandList.endRenderPass();
-    DispatchCsgIntervalCompute(targets, csgFrameData, csgResources.clipContextSlotsHeapHandle.slot(), commandList, this.m_graphics.getDevice().getDescriptorHeap(), this.m_csgState.m_receiverSpanBuildPipeline.deref());
+    DispatchCsgIntervalCompute(
+        this.m_graphics,
+        this.m_kernelPipelineCache,
+        commandList,
+        targets,
+        csgFrameData,
+        csgResources,
+        0u,
+        true,
+        s_TimingScopeCsgReceiverSpanBuild,
+        GpuShaderId(CsgReceiverSpanBuildPipeline, "compute"),
+        lambda[](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> void{
+            GpuDispatchGroups(ctx, CsgReceiverSpanBuildPipeline, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
+        }
+    );
 }
 
 void RendererCsgSystem::dispatchCsgIntervalCombine(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources){
-    if(!csgFrameData.hasWork())
-        return;
-    assert(this.m_csgState.m_intervalCombinePipeline.valid());
-    assert(csgResources.frameReady(csgFrameData));
-
-    GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeCsgIntervalCombine, this.m_graphics.getDevice(), commandList);
-
-    commandList.endRenderPass();
-    DispatchCsgIntervalCompute(targets, csgFrameData, csgResources.clipContextSlotsHeapHandle.slot(), commandList, this.m_graphics.getDevice().getDescriptorHeap(), this.m_csgState.m_intervalCombinePipeline.deref());
+    DispatchCsgIntervalCompute(
+        this.m_graphics,
+        this.m_kernelPipelineCache,
+        commandList,
+        targets,
+        csgFrameData,
+        csgResources,
+        0u,
+        true,
+        s_TimingScopeCsgIntervalCombine,
+        GpuShaderId(CsgIntervalCombinePipeline, "compute"),
+        lambda[](mut GpuKernelCommandContext ctx, in CsgIntervalComputeDispatchPlan dispatchPlan) -> void{
+            GpuDispatchGroups(ctx, CsgIntervalCombinePipeline, dispatchPlan.groupsX, dispatchPlan.groupsY, 1u, dispatchPlan.pushConstants);
+        }
+    );
 }
 
 void RendererCsgSystem::renderCsgIntervalCaps(mut CommandList commandList, mut DeferredFrameTargets targets, in CsgFrameGpuDataView csgFrameData, in CsgGraphResourceSnapshot csgResources){
@@ -498,9 +479,10 @@ void RendererCsgSystem::renderCsgIntervalCaps(mut CommandList commandList, mut D
     commandList.setGraphicsState(graphicsState);
     this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(commandList, this.m_csgState.m_intervalCapFillPipeline.deref());
 
-    MeshFrameHeapSlots frameHeapSlots;
-    frameHeapSlots.generatedVertex = csgResources.clipContextSlotsHeapHandle.slot();
-    SetShaderDrivenPushConstants(commandList, 0u, 0u, 0u, viewportState, frameHeapSlots, 0u);
+    CsgCapFillPushConstants pushConstants;
+    pushConstants.csgContextHeapSlot = csgResources.clipContextSlotsHeapHandle.slot();
+    pushConstants.receiverIndex = s_ShaderCsgInvalidReceiverIndex;
+    commandList.setPushConstants(pushConstants);
 
     DrawArguments drawArgs;
     drawArgs.setVertexCount(s_FullscreenTriangleVertexCount);
@@ -523,13 +505,13 @@ void RendererCsgSystem::renderRefractionIntervalCaps(mut CommandList commandList
     commandList.setGraphicsState(graphicsState);
     this.m_graphics.getDevice().getDescriptorHeap().bindGraphics(commandList, csgResources.refractionCapFillPipeline.deref());
 
-    MeshFrameHeapSlots frameHeapSlots;
-    frameHeapSlots.view = targets.bindless.slotsBufferDescriptor.slot;
-    frameHeapSlots.generatedVertex = csgResources.clipContextSlotsHeapHandle.slot();
+    CsgCapFillPushConstants pushConstants;
+    pushConstants.csgContextHeapSlot = csgResources.clipContextSlotsHeapHandle.slot();
     DrawArguments drawArgs;
     drawArgs.setVertexCount(s_FullscreenTriangleVertexCount);
     for(in u32 receiverIndex : receiverIndices){
-        SetShaderDrivenPushConstants(commandList, 0u, receiverIndex, 0u, viewportState, frameHeapSlots, 0u);
+        pushConstants.receiverIndex = receiverIndex;
+        commandList.setPushConstants(pushConstants);
         commandList.draw(drawArgs);
     }
 }

@@ -4,12 +4,8 @@
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/deferred/presentation_settings.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-const usize s_DeferredLightGpuByteCount = 5120u;
+#include <impl/ecs_render/scene/binding_slots.adhd>
+#include <impl/ecs_render/scene/buffer_types.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -17,31 +13,25 @@ const usize s_DeferredLightGpuByteCount = 5120u;
 
 class RendererDeferredState : NoCopy{
     public PresentationSettings m_presentationSettings = PresentationSettings();
-    public BindingLayoutHandle m_lightingBindingLayout = BindingLayoutHandle();
     public BufferHandle m_sceneShadingBuffer = BufferHandle();
     public BufferHandle m_lightBuffer = BufferHandle();
-    public ShaderHandle m_lightingComputeShader = ShaderHandle();
-    public ComputePipelineHandle m_lightingPipeline = ComputePipelineHandle();
     public SamplerHandle m_sampler = SamplerHandle();
-    public GpuGrowingBuffer<GpuRawBuffer> m_debugLineVertices;
+    public GpuGrowingBuffer<GpuBuffer<GpuDebugLineVertex>> m_debugLineVertices;
     public GpuDebugLineCollector m_debugLineCollector;
     public Vector<GpuDebugLineVertex> m_debugLineCombinedScratch;
     public u32 m_lightGpuDataCount = 0u;
-    public Array<u8, s_SceneShadingGpuDataBytes> m_sceneShadingGpuData;
+    public NwbSceneShadingBuffer m_sceneShadingGpuData;
     public b8 m_sceneShadingGpuDataValid = false;
-    public Array<u8, s_DeferredLightGpuByteCount> m_lightGpuData;
+    public Array<NwbSceneLight, s_ShaderMaxSceneLights> m_lightGpuData;
     public b8 m_lightGpuDataValid = false;
 
     public RendererDeferredState(){}
 
     public void invalidateResources(){
-        this.m_lightingBindingLayout.reset();
         this.m_sceneShadingBuffer.reset();
         this.m_lightBuffer.reset();
-        this.m_lightingComputeShader.reset();
-        this.m_lightingPipeline.reset();
         this.m_sampler.reset();
-        this.m_debugLineVertices = GpuGrowingBuffer<GpuRawBuffer>();
+        this.m_debugLineVertices = GpuGrowingBuffer<GpuBuffer<GpuDebugLineVertex>>();
         this.m_debugLineCollector.clear();
         this.m_debugLineCombinedScratch.clear();
         this.m_sceneShadingGpuDataValid = false;

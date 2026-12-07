@@ -227,17 +227,19 @@ Path BuildTextureDataSidecarPath(in Path nwbFilePath){
 }
 
 b8 SerializeTextureAsset(in Texture texture, mut Vector<u8> outBinary){
-    if(!texture.validatePayload())
+    if(!texture.validatePayload()){
+        outBinary.clear();
         return false;
+    }
 
     return TextureBinaryCodec().serialize(
-        cast<u8>(texture.dimension()),
+        texture.dimension(),
         texture.width(),
         texture.height(),
         texture.depth(),
-        cast<u8>(texture.alphaMode()),
+        texture.alphaMode(),
         texture.alphaConstantUnorm8(),
-        cast<u8>(texture.payloadFormat()),
+        texture.payloadFormat(),
         texture.mipLevels(),
         texture.payloadBytes(),
         outBinary
@@ -257,12 +259,12 @@ Expected<Texture> BuildTextureAssetFromCookData(
 ){
     Vector<TextureMipLevel> mipLevels;
     if(!BuildTextureCookMipLevels(
-        cast<u8>(payloadFormat),
-        cast<u8>(dimension),
+        payloadFormat,
+        dimension,
         width,
         height,
         depth,
-        cast<u8>(alphaMode),
+        alphaMode,
         payloadBytes.size(),
         mipLevels
     ))

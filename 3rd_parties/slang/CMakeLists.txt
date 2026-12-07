@@ -134,6 +134,7 @@ add_executable(nwb_vendor_slangc
     "${CMAKE_CURRENT_LIST_DIR}/source/slangc/main.cpp"
 )
 add_executable(nwb::slangc ALIAS nwb_vendor_slangc)
+nwb_mark_tool_executable(nwb_vendor_slangc)
 
 set_target_properties(nwb_vendor_slangc PROPERTIES
     OUTPUT_NAME slangc

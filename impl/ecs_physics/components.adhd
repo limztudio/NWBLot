@@ -164,6 +164,8 @@ class ColliderShapeEntry{
     public f32x4 anisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
     public f32x4 surfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 frictionDirection(1.0f, 0.0f, 0.0f, 0.0f);
+    public b8 hasAnisotropicFriction = false;
+    public b8 hasSurfaceVelocity = false;
     public MaterialCombineMode frictionCombineMode = MaterialCombineMode::GeometricMean;
     public MaterialCombineMode restitutionCombineMode = MaterialCombineMode::Max;
     public b8 cullBackfaces = false;
@@ -366,11 +368,13 @@ EcsWorldPose ResolveEntityWorldPoseMemoized(
     }
 
     in LocalTransformComponent selfLocal = world.getComponent<LocalTransformComponent>(entity);
-    FixedVector<EntityID, 33u> chain;
-    FixedVector<f32x4, 33u> positions;
-    FixedVector<f32x4, 33u> rotations;
-    FixedVector<f32x4, 33u> scales;
-    FixedVector<u8, 33u> inheritScales;
+    Vector<EntityID> chain;
+    Vector<f32x4> positions;
+    Vector<f32x4> rotations;
+    Vector<f32x4> scales;
+    Vector<u8> inheritScales;
+    HashSet<EntityID> visited;
+    visited.insert(entity);
     chain.push_back(entity);
     positions.push_back(selfLocal.position);
     rotations.push_back(selfLocal.rotation);
@@ -386,7 +390,7 @@ EcsWorldPose ResolveEntityWorldPoseMemoized(
 
     b8 hitCachedBase = false;
     EcsWorldPose basePose;
-    for(u32 depth = 0u; depth < 32u; ++depth){
+    while(true){
         EntityID parent = s_InvalidEntityId;
         b8 curInherit = false;
         if(!TryGetPhysicsOrSceneParent(world, cur, parent, curInherit))
@@ -399,14 +403,7 @@ EcsWorldPose ResolveEntityWorldPoseMemoized(
             hitCachedBase = true;
             break;
         }
-        b8 seen = false;
-        for(usize k = 0u; k < chain.size(); ++k){
-            if(chain[k] == parent){
-                seen = true;
-                break;
-            }
-        }
-        if(seen)
+        if(!visited.insert(parent).second)
             break;
 
         if(EntityUsesLocalHierarchyTransform(world, parent)){

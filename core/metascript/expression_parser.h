@@ -52,10 +52,8 @@ private:
     Value parseUnary();
     Value parsePrimary();
 
-    Value parseListLiteral(TokenType::Enum closeToken);
-    Value parseListContinuation(Value&& firstElem, TokenType::Enum closeToken);
-    Value parseBraceExpression();
-    Value parseMapLiteralContinuation(Value&& firstKey);
+    Value parseListLiteral();
+    Value parseMapLiteral();
 
     Value makeReference(const ScratchPath& path);
 

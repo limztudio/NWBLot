@@ -11,9 +11,9 @@
 
 
 [arena]
-class GpuProbeDescriptors{
+class GpuProbeDescriptors : NoCopy{
     private mut GraphicsRuntime m_graphics;
-    private Vector<GpuDescriptorHandle> m_descriptors;
+    public GpuDescriptorTracker tracker;
 
     public GpuProbeDescriptors(mut GraphicsRuntime graphics){
         this.m_graphics = graphics;
@@ -23,14 +23,7 @@ class GpuProbeDescriptors{
         if(!this.m_graphics.waitForIdle())
             TerminateInvariant();
         mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
-        for(in GpuDescriptorHandle descriptor : this.m_descriptors){
-            if(descriptor.valid())
-                heap.free(descriptor);
-        }
-    }
-
-    public void retain(in GpuDescriptorHandle descriptor){
-        this.m_descriptors.push_back(descriptor);
+        this.tracker.releaseAll(heap);
     }
 }
 
@@ -54,11 +47,7 @@ class ProbeBufferImport{
         const auto resource = graph.importBuffer(this.buffer, desc);
         if(!resource.has_value())
             return MakeUnexpected(Failure());
-        GpuTaskResourceUse use;
-        use.resource = resource.value();
-        use.requiredState = this.state;
-        use.access = this.access;
-        return use;
+        return ProbeResourceUse(resource.value(), this.state, this.access);
     }
 }
 
@@ -66,23 +55,24 @@ class ProbeBufferImport{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<ComputePipelineHandle> LoadGpuProbePipeline(
-    mut ProjectRuntimeContext context,
-    in Name shaderName,
-    in StringView variant,
-    in Name debugName,
-    in StringView owner,
-    in u32 pushBytes
-){
-    ShaderHandle shader;
-    if(!Load<ComputeShader, ShaderArchivePathResolver>(shaderName, variant, debugName, owner,
-        context.graphics, context.assetManager, context.shaderPathResolver, Optional<Name>(), shader))
-        return MakeUnexpected(Failure());
-    mut Device device = context.graphics.getDevice();
-    BindingLayoutHandle layout;
-    if(!EnsurePushConstantBindingLayout(device, pushBytes, ShaderTypeMask::Compute, layout))
-        return MakeUnexpected(Failure());
-    return CreateHeapComputePipeline(device, shader, layout, false);
+GpuTaskResourceUse ProbeResourceUse(in GpuGraphResourceId resource, in ResourceStates state, in GpuTaskResourceAccess access){
+    GpuTaskResourceUse use;
+    use.resource = resource;
+    use.requiredState = state;
+    use.access = access;
+    return use;
+}
+
+GpuTaskResourceUse ProbeReadUse(in GpuGraphResourceId resource, in ResourceStates state){
+    return ProbeResourceUse(resource, state, GpuTaskResourceAccess::Read);
+}
+
+GpuTaskResourceUse ProbeWriteUse(in GpuGraphResourceId resource, in ResourceStates state){
+    return ProbeResourceUse(resource, state, GpuTaskResourceAccess::Write);
+}
+
+GpuTaskResourceUse ProbeReadWriteUse(in GpuGraphResourceId resource, in ResourceStates state){
+    return ProbeResourceUse(resource, state, GpuTaskResourceAccess::ReadWrite);
 }
 
 b8 ImportProbeBufferUses(mut GpuTaskGraph graph, in Span<ProbeBufferImport> buffers, mut Span<GpuTaskResourceUse> uses){
@@ -97,10 +87,11 @@ b8 ImportProbeBufferUses(mut GpuTaskGraph graph, in Span<ProbeBufferImport> buff
     return true;
 }
 
-Expected<BufferHandle> CreateGpuProbeWordBuffer(mut GraphicsRuntime graphics, in Name name, in u64 wordCount, in b8 raw, in b8 indirect){
+Expected<BufferHandle> CreateGpuProbeWordBuffer(mut GraphicsRuntime graphics, in Name name, in u64 wordCount, in b8 indirect){
     BufferDesc desc;
     desc.setDebugName(name).setByteSize(wordCount * size_of<u32>()).setStructStride(size_of<u32>()).setCanHaveUAVs(true)
-        .setCanHaveRawViews(raw).setIsDrawIndirectArgs(indirect).enableAutomaticStateTracking(ResourceStates::CopyDest);
+        .setIsDrawIndirectArgs(indirect).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+        .enableAutomaticStateTracking(ResourceStates::CopyDest);
     return graphics.createBuffer(desc);
 }
 

@@ -41,6 +41,7 @@ struct AssetVolumePrepareContext{
     u64& plannedFileCount;
     AssetVolumeManifestCookerVector& manifestCookers;
     ScratchArena& scratchArena;
+    b8 emitShaderDebugInfo = true;
 };
 
 struct CookVolumeWriteContext{
@@ -124,14 +125,29 @@ template<typename EntryT>
     return Span<const EntryT>(entries.data(), entries.size());
 }
 
-template<typename OutArenaT>
-inline void CollectCachedVirtualPaths(const ParsedAssetMetadata& parsedMetadata, Vector<Name, OutArenaT>& outPaths){
-    for(const NwbFileAssetCacheRecord& record : parsedMetadata.fileCacheRecords){
-        if(!record.loadedFromCache)
-            continue;
-        for(const Name& cachedPath : record.cachedVirtualPaths)
-            outPaths.push_back(cachedPath);
-    }
+[[nodiscard]] b8 VisitCachedBuiltAssetEntriesOfTypesRaw(
+    const ParsedAssetMetadata& parsedMetadata,
+    ScratchArena& scratchArena,
+    Span<const Name> assetTypes,
+    void* user,
+    b8(*visitor)(void*, Name, Name, Span<const u8>)
+);
+
+template<typename Visitor>
+[[nodiscard]] inline b8 VisitCachedBuiltAssetEntriesOfTypes(
+    AssetVolumePrepareContext& context,
+    const Span<const Name> assetTypes,
+    Visitor&& visitor
+){
+    return VisitCachedBuiltAssetEntriesOfTypesRaw(
+        context.parsedMetadata,
+        context.scratchArena,
+        assetTypes,
+        &visitor,
+        [](void* const user, const Name assetType, const Name virtualPath, const Span<const u8> payloadBytes) -> b8{
+            return (*static_cast<Decay_T<Visitor>*>(user))(assetType, virtualPath, payloadBytes);
+        }
+    );
 }
 
 #define NWB_REGISTER_ASSET_VOLUME_PREPARE(prepareFn) \

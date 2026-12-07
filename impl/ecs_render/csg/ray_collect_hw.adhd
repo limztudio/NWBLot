@@ -1,0 +1,111 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "ray_geometry.adhd"
+#include "impl/ecs_render/raytrace/constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_CSG_RAY_RETAINED_POSE
+#define NWB_CSG_RAY_RETAINED_POSE 0
+#endif
+
+#if NWB_CSG_RAY_RETAINED_POSE
+b8 NwbCsgRayPrepareHardwareRay(in u32 contextSlot, in u32 materialSlot, in u32 instanceHeapSlot, in u32 instanceIndex, in VectorSingle worldOrigin, in VectorSingle worldDirection, mut VectorSingle queryOrigin, mut VectorSingle queryDirection);
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbCsgRayCollection NwbCsgRayCollectCrossings<T : NwbCsgRayOpenVisitor>(
+    in u32 contextSlot,
+    in u32 materialSlot,
+#if NWB_CSG_RAY_RETAINED_POSE
+    in u32 instanceHeapSlot,
+#endif
+    in u32 instanceIndex,
+    in u32 membershipOffset,
+    in VectorSingle worldOrigin,
+    in VectorSingle worldDirection,
+    in f32 minimum,
+    in f32 maximum,
+    in Array<NwbCsgRayCutInterval, s_ShaderCsgRayMaxCutters> cuts,
+    in u32 cutCount,
+    mut Array<NwbCsgRayCrossing, s_ShaderCsgRayCrossingCapacity> crossings,
+    mut u32 crossingCount,
+    mut T openVisitor
+){
+    NwbCsgRayCollection result;
+    const NwbCsgRayInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
+    const f32x3x4u worldToObject = NwbCsgRayWorldToObject(instance);
+    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
+    RayDesc ray;
+#if NWB_CSG_RAY_RETAINED_POSE
+    VectorSingle queryOrigin = VectorSingle(0.0f);
+    VectorSingle queryDirection = VectorSingle(0.0f);
+    if(!NwbCsgRayPrepareHardwareRay(contextSlot, materialSlot, instanceHeapSlot, instanceIndex, worldOrigin, worldDirection, queryOrigin, queryDirection)){
+        result.failure = s_ShaderCsgRayFailureTopology;
+        return result;
+    }
+    ray.Origin = queryOrigin.xyz;
+    ray.Direction = queryDirection.xyz;
+#else
+    ray.Origin = worldOrigin.xyz;
+    ray.Direction = worldDirection.xyz;
+#endif
+    ray.TMin = 0.0f;
+    ray.TMax = AsFloat(s_FloatMaxBits);
+
+    RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
+    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtCsgInstanceMask, ray);
+    ++result.physicalQueries;
+    while(query.Proceed()){
+        if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || query.CandidateInstanceID() != instanceIndex)
+            continue;
+        if(query.CandidateTriangleRayT() == 0.0f)
+            continue;
+
+        const u32 primitive = query.CandidatePrimitiveIndex();
+        if(!NwbCsgRayPrimitiveClosed(contextSlot, membershipOffset, primitive)){
+            const u32 failure = openVisitor.visit(primitive, query.CandidateTriangleRayT(), query.CandidateTriangleBarycentrics(), minimum, maximum, cuts, cutCount);
+            if(failure != 0u){
+                result.failure = failure;
+                return result;
+            }
+            continue;
+        }
+
+        const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, primitive, worldToObject);
+        const f32 facing = Dot(normal.xyz, VectorSingle(worldDirection.xyz, 0.0f).xyz);
+        if(!IsFinite(facing) || facing == 0.0f){
+            result.failure = s_ShaderCsgRayFailureTopology;
+            return result;
+        }
+
+        NwbCsgRayCrossing crossing;
+        crossing.distance = query.CandidateTriangleRayT();
+        crossing.primitive = primitive;
+        crossing.barycentrics = query.CandidateTriangleBarycentrics();
+        if(facing < 0.0f)
+            crossing.windingDelta = 1;
+        else
+            crossing.windingDelta = -1;
+#if NWB_CSG_RAY_STRICT_NORMALS
+        crossing.normalAmbiguous = false;
+#endif
+        const u32 failure = NwbCsgRayInsertCrossing(materialSlot, instanceIndex, crossing, crossings, crossingCount);
+        if(failure != 0u){
+            result.failure = failure;
+            return result;
+        }
+    }
+    return result;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -53,6 +53,15 @@ class GpuPartitionAnalyzer final{
 public:
     static constexpr usize s_MaxGpuPushConstantBytes = 128u;
 
+    [[nodiscard]] static CookTimeDeferMode ComputeCookDeferredDeclarations(
+        TranslationUnit& unit,
+        const SymbolTable& symbols,
+        MetaArena& arena,
+        CookTimeDeferMode requestedDeferMode,
+        b8 allowAutoDefer,
+        b8 isStandaloneShaderSource
+    );
+
     static void Analyze(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena);
 
     [[nodiscard]] static b8 ComputeGpuTypeLayout(
@@ -110,6 +119,24 @@ public:
 
     [[nodiscard]] static b8 CpuRunnerUsesWaveSync(
         const MethodDecl& callable,
+        const SymbolTable& symbols,
+        const ClassDecl* ownerPipeline = nullptr
+    )noexcept;
+
+    [[nodiscard]] static b8 StatementsContainWaveSync(
+        Span<const Stmt* const> stmts,
+        const SymbolTable& symbols,
+        const ClassDecl* ownerPipeline = nullptr
+    )noexcept;
+
+    [[nodiscard]] static b8 StmtContainsWaveSync(
+        const Stmt& stmt,
+        const SymbolTable& symbols,
+        const ClassDecl* ownerPipeline = nullptr
+    )noexcept;
+
+    [[nodiscard]] static b8 ExprContainsWaveSync(
+        const Expr& expr,
         const SymbolTable& symbols,
         const ClassDecl* ownerPipeline = nullptr
     )noexcept;

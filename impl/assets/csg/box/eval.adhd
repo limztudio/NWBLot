@@ -93,66 +93,6 @@ b8 NwbCsgBoxNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter){
     return faceCount == 1u;
 }
 
-#if defined(NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN)
-#if defined(NWB_CSG_SHAPE_EVAL_CHAIN)
-#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN
-#else
-#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape
-#endif
-
-#if defined(NWB_CSG_SHAPE_INTERVAL_CHAIN)
-#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NWB_CSG_SHAPE_INTERVAL_CHAIN
-#else
-#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NwbTryEmptyCsgShapeInterval
-#endif
-
-#if defined(NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN)
-#define NWB_CSG_PREVIOUS_SHAPE_NORMAL_UNIQUE_CHAIN NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN
-#else
-#define NWB_CSG_PREVIOUS_SHAPE_NORMAL_UNIQUE_CHAIN NwbTryDefaultCsgShapeNormalUnique
-#endif
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 NwbTryEvalCsgBoxShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
-    if(shapeType == NWB_CSG_EVAL_SHAPE_ID){
-        outSample = NwbEvalCsgBoxShape(shapePosition, cutter);
-        return true;
-    }
-    return NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);
-}
-
-u32 NwbTryCsgBoxInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
-    if(shapeType == NWB_CSG_EVAL_SHAPE_ID)
-        return NwbCsgBoxInterval(origin, direction, cutter, interval);
-    return NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN(shapeType, origin, direction, cutter, interval);
-}
-
-b8 NwbTryCsgBoxNormalUnique(in u32 shapeType, in VectorSingle worldPosition, in NwbCsgCutter cutter){
-    if(shapeType == NWB_CSG_EVAL_SHAPE_ID)
-        return NwbCsgBoxNormalUnique(worldPosition, cutter);
-    return NWB_CSG_PREVIOUS_SHAPE_NORMAL_UNIQUE_CHAIN(shapeType, worldPosition, cutter);
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-#undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN
-#undef NWB_CSG_SHAPE_EVAL_CHAIN
-#define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalCsgBoxShape
-
-#undef NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN
-#undef NWB_CSG_SHAPE_INTERVAL_CHAIN
-#define NWB_CSG_SHAPE_INTERVAL_CHAIN NwbTryCsgBoxInterval
-
-#undef NWB_CSG_PREVIOUS_SHAPE_NORMAL_UNIQUE_CHAIN
-#undef NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN
-#define NWB_CSG_SHAPE_NORMAL_UNIQUE_CHAIN NwbTryCsgBoxNormalUnique
-#endif
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

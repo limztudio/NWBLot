@@ -70,11 +70,9 @@ struct GpuTaskGraphTaskView{
     [[nodiscard]] Span<const GpuExternalCompletionId> externalDependenciesSpan()const noexcept{
         return externalDependencies ? Span<const GpuExternalCompletionId>(externalDependencies, externalDependencyCount) : Span<const GpuExternalCompletionId>();
     }
-    [[nodiscard]] b8 hasExternalStateSources()const noexcept{ return externalStateSources != nullptr; }
     [[nodiscard]] Span<const GpuTaskExternalStateSource> externalStateSourcesSpan()const noexcept{
         return externalStateSources ? Span<const GpuTaskExternalStateSource>(externalStateSources, externalStateSourceCount) : Span<const GpuTaskExternalStateSource>();
     }
-    [[nodiscard]] b8 hasResourceUses()const noexcept{ return resourceUses != nullptr; }
     [[nodiscard]] Span<const GpuTaskResourceUse> resourceUsesSpan()const noexcept{
         return resourceUses ? Span<const GpuTaskResourceUse>(resourceUses, resourceUseCount) : Span<const GpuTaskResourceUse>();
     }
@@ -110,7 +108,6 @@ struct GpuTaskGraphResourceView{
     ResourceQueueSharing::Mask queueSharing = ResourceQueueSharing::Exclusive;
     b8 hasQueueAdmission = false;
     b8 hasBackendResource = false;
-    [[nodiscard]] b8 hasInitialOwnerHandoffSources()const noexcept{ return initialOwnerHandoffSources != nullptr; }
     [[nodiscard]] Span<const GpuTaskGraphInitialOwnerHandoffSourceView> initialOwnerHandoffSourcesSpan()const noexcept{
         return initialOwnerHandoffSources ? Span<const GpuTaskGraphInitialOwnerHandoffSourceView>(initialOwnerHandoffSources, initialOwnerHandoffSourceCount) : Span<const GpuTaskGraphInitialOwnerHandoffSourceView>();
     }
@@ -130,8 +127,6 @@ struct GpuTaskGraphResourceSetView{
     const GpuGraphResourceId* members = nullptr;
     usize memberCount = 0u;
 
-    [[nodiscard]] Span<const GpuGraphResourceId> memberSpan()const noexcept{ return { members, memberCount }; }
-    [[nodiscard]] b8 hasMembers()const noexcept{ return members != nullptr; }
     [[nodiscard]] Span<const GpuGraphResourceId> membersSpan()const noexcept{
         return members ? Span<const GpuGraphResourceId>(members, memberCount) : Span<const GpuGraphResourceId>();
     }

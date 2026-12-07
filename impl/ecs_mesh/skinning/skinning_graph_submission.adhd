@@ -168,9 +168,9 @@ b8 MeshSkinningSystem::createRuntimeResourceBindlessHeapHandles(
         && AssignSkinningHandle(resources.descriptors.registerBuffer<u32>(heap, instance.attributeSkinBuffer), resources.bindlessResourceSlots.attributeSkins)
         && AssignSkinningHandle(resources.descriptors.registerBuffer<u32>(heap, instance.meshletLocalVertexRefBuffer), resources.bindlessResourceSlots.localVertexRefs)
         && AssignSkinningHandle(resources.descriptors.registerRawBuffer(heap, instance.meshletPrimitiveIndexBuffer), resources.bindlessResourceSlots.primitiveIndices)
-        && AssignSkinningHandle(resources.descriptors.registerRWRawBuffer(heap, instance.meshletBoundsBuffer), resources.bindlessResourceSlots.meshletBounds)
-        && AssignSkinningHandle(resources.descriptors.registerRWRawBuffer(heap, instance.meshletLocalBoundsBuffer), resources.bindlessResourceSlots.meshletLocalBounds)
-        && AssignSkinningHandle(resources.descriptors.registerRWRawBuffer(heap, instance.localBoundsBuffer), resources.bindlessResourceSlots.localBounds)
+        && AssignSkinningHandle(resources.descriptors.registerRWBuffer<MeshletBounds>(heap, instance.meshletBoundsBuffer), resources.bindlessResourceSlots.meshletBounds)
+        && AssignSkinningHandle(resources.descriptors.registerRWBuffer<NwbRuntimeMeshBounds>(heap, instance.meshletLocalBoundsBuffer), resources.bindlessResourceSlots.meshletLocalBounds)
+        && AssignSkinningHandle(resources.descriptors.registerRWBuffer<NwbRuntimeMeshBounds>(heap, instance.localBoundsBuffer), resources.bindlessResourceSlots.localBounds)
     ;
     b8 ok = requiredRegistered;
     if(ok && resources.skinCount != 0u){
@@ -184,7 +184,7 @@ b8 MeshSkinningSystem::createRuntimeResourceBindlessHeapHandles(
     }
 
     if(ok && instance.attributeBuffer.valid())
-        ok = AssignSkinningHandle(resources.descriptors.registerRWRawBuffer(heap, instance.attributeBuffer), resources.bindlessResourceSlots.attributeBuffer);
+        ok = AssignSkinningHandle(resources.descriptors.registerRWBuffer<NwbRayTracePackedVertexAttrib>(heap, instance.attributeBuffer), resources.bindlessResourceSlots.attributeBuffer);
 
     if(ok)
         return true;

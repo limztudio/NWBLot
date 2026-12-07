@@ -2,52 +2,36 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "solver_body_helpers.adhd"
+#include "gpu_kernel_helpers.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/solver_finalize_bodies_cs"), shader_opt("maximal")]
-class SolverFinalizeBodiesPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuPhysicsPushConstants push){
-        const u32 localIdx = dispatchThreadID.x;
-        if(localIdx >= push.itemCount)
-            return;
-
-        const u32 idx = push.itemOffset + localIdx;
-        const u32 subStepCount = push.modeOrSecondaryCount;
-        const f32 dt = push.deltaTime;
-        if(subStepCount > 0u && dt > 0.0f){
-            const f32 h = dt / cast<f32>(subStepCount);
-            const VectorSingle gravitySpec = push.gravitySpeculative;
-            GpuPhysicsBodySim unusedSim;
-            NwbPhysicsSolveFreeBodyAndReturnOut(
-                push.slots0.x,
-                push.slots0.y,
-                push.slots0.z,
-                idx,
-                dt,
-                subStepCount,
-                h,
-                push.maxLinearVelocity,
-                VectorSingle(gravitySpec.xyz, 0.0f),
-                unusedSim
-            );
-            return;
-        }
-
-        NwbPhysicsFinalizeBodyToOut(
-            push.slots0.x,
-            push.slots0.y,
-            push.slots0.z,
-            idx,
-            dt
-        );
-    }
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/solver_finalize_bodies_cs"), shader_opt("maximal")]
+void SolverFinalizeBodiesKernel(
+    in GpuSpan<GpuPhysicsBodySim> bodySims,
+    in GpuSpan<GpuPhysicsBodyState> bodyStates,
+    out GpuSpan<GpuPhysicsBodyOut> bodyOuts,
+    in u32 subStepCount,
+    in f32 deltaTime,
+    in f32 maxLinearVelocity,
+    in f32 gravityX,
+    in f32 gravityY,
+    in f32 gravityZ
+){
+    const u32 idx = GpuIndex();
+    const GpuPhysicsBodySim sim = bodySims[idx];
+    const GpuPhysicsBodyState state = bodyStates[idx];
+    bodyOuts[idx] = NwbPhysicsFinalizeBodyStateToOut(
+        sim,
+        state,
+        subStepCount,
+        deltaTime,
+        maxLinearVelocity,
+        VectorSingle(gravityX, gravityY, gravityZ, 0.0f)
+    );
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

@@ -23,7 +23,7 @@ class MeshletAttributeSkinFailure{
 }
 
 Expected<void, MeshletAttributeSkinFailure> ResolveMeshletAttributeSkins(
-    in Span<MeshletDesc> meshlets,
+    in Span<UnpackedMeshletDesc> meshlets,
     in Span<MeshletPositionStreamRef> positionRefs,
     in Span<MeshletLocalVertexRef> localVertexRefs,
     in usize attributeCount,
@@ -32,10 +32,10 @@ Expected<void, MeshletAttributeSkinFailure> ResolveMeshletAttributeSkins(
     outAttributeSkins.clear();
     outAttributeSkins.resize(attributeCount, s_MeshMissingStreamIndex);
 
-    usize meshletPositionBase = 0u;
-    usize meshletAttributeBase = 0u;
     for(usize meshletIndex = 0u; meshletIndex < meshlets.size(); ++meshletIndex){
-        const MeshletDesc meshlet = meshlets[meshletIndex];
+        const UnpackedMeshletDesc meshlet = meshlets[meshletIndex];
+        const usize meshletPositionBase = cast<usize>(meshlet.positionRefElementOffset);
+        const usize meshletAttributeBase = cast<usize>(meshlet.attributeRefElementOffset);
         const u32 vertexCount = MeshletVertexCount(meshlet);
         for(u32 localVertexIndex = 0u; localVertexIndex < vertexCount; ++localVertexIndex){
             const MeshletLocalVertexRef localVertexRef = localVertexRefs[cast<usize>(meshlet.localVertexOffset) + cast<usize>(localVertexIndex)];
@@ -58,9 +58,6 @@ Expected<void, MeshletAttributeSkinFailure> ResolveMeshletAttributeSkins(
             failure.conflictingSkin = skinIndex;
             return MakeUnexpected(failure);
         }
-
-        meshletPositionBase += cast<usize>(MeshletPositionCount(meshlet));
-        meshletAttributeBase += cast<usize>(MeshletAttributeCount(meshlet));
     }
 
     for(usize attributeIndex = 0u; attributeIndex < outAttributeSkins.size(); ++attributeIndex){

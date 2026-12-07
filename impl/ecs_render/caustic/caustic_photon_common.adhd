@@ -1,0 +1,133 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "photon_push_constants.adhd"
+#include "photon_types.adhd"
+#include "impl/ecs_render/bvh/constants.adhd"
+#include "impl/ecs_render/mesh/runtime_constants.adhd"
+#include "impl/ecs_render/mesh/view_buffer.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots.adhd"
+#include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
+#include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
+#include "impl/ecs_render/scene/buffer.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "splat_constants.adhd"
+#include "light_pick.adhd"
+#include "caustic_photon_emission.adhd"
+#include "splat.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_CausticMaxBounces = 16u;
+const f32 s_CausticFluxEpsilon = 1.0e-6f;
+const f32 s_CausticExteriorMarginMinimum = 1.0e-3f;
+const f32 s_CausticTraceTMax = 1.0e7f;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbCausticSceneBounds(in NwbCausticPhotonParams params, mut VectorSingle boundsMin, mut VectorSingle boundsMax, mut u32 flags){
+    boundsMin = VectorSingle(
+        params.sceneBoundsMinX,
+        params.sceneBoundsMinY,
+        params.sceneBoundsMinZ,
+        0.0f
+    );
+    boundsMax = VectorSingle(
+        params.sceneBoundsMaxX,
+        params.sceneBoundsMaxY,
+        params.sceneBoundsMaxZ,
+        0.0f
+    );
+    flags = params.sceneBoundsFlags;
+    return flags != s_CausticSceneBoundsInvalid;
+}
+
+b8 NwbCausticEmitPhoton(
+    in NwbCausticPhotonParams params,
+    in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+    in GpuBuffer<NwbSceneLight> lightList,
+    in GpuBuffer<CausticEmissionTarget> emissionTargets,
+    in u32 photonIndex,
+    mut NwbCausticPhoton outPhoton
+){
+    outPhoton = NwbCausticPhoton();
+    if(
+        photonIndex >= params.photonCount
+        || params.emissionTargetCount == 0u
+        || params.instanceCount == 0u
+    )
+        return false;
+
+    NwbSceneLight light;
+    u32 targetIndex = 0u;
+    u32 localIndex = 0u;
+    u32 localCount = 0u;
+    u32 combo = 0u;
+    u32 totalCombos = 0u;
+    if(!NwbCausticSelectLightAndTarget(
+        sceneShading,
+        lightList,
+        photonIndex,
+        params.photonCount,
+        params.emissionTargetCount,
+        light,
+        targetIndex,
+        localIndex,
+        localCount,
+        combo,
+        totalCombos
+    ))
+        return false;
+
+    const VectorSingle lightDir = NwbSafeNormalize(VectorSingle(-VectorSingle(light.direction).xyz, 0.0f), VectorSingle(0.0f, 0.0f, -1.0f, 0.0f));
+    const CausticEmissionTarget target = emissionTargets[targetIndex];
+    f32x2u cell = f32x2u(0.0f);
+    if(totalCombos == 1u)
+        cell = NwbCausticTemporalCell(photonIndex, params.gridSide, params.frameIndex, params.temporalPhaseCount);
+    else
+        cell = NwbCausticStratifiedBlockCell(localIndex, localCount, params.frameIndex, params.temporalPhaseCount, combo);
+    const NwbCausticEmission emission = NwbCausticEmitAtTarget(lightDir, VectorSingle(target.aabbMin), VectorSingle(target.aabbMax), cell);
+    if(!emission.valid)
+        return false;
+
+    outPhoton = NwbCausticCreatePhoton(
+        emission,
+        NwbCausticLightColor(VectorSingle(light.colorIntensity)),
+        params.emissionTargetCount,
+        params.photonCount,
+        light.params.y >= s_SceneLightTypeDirectionalMax,
+        VectorSingle(light.position)
+    );
+    return true;
+}
+
+void NwbCausticSplatPhoton(
+    in NwbCausticPhotonParams params,
+    in GpuConstant<NwbMeshViewBuffer> view,
+    in GpuTexture2D<f32x4> depthTex,
+    in GpuTexture2D<f32x4> worldPositionTex,
+    mut GpuRWTexture2DArray<u32> accumulator,
+    in VectorSingle worldPos,
+    in VectorHalf flux
+){
+    NwbCausticSplatWrite(
+        MatrixSingle(view.loadUniform().worldToClip),
+        params.width,
+        params.height,
+        depthTex,
+        worldPositionTex,
+        accumulator,
+        worldPos,
+        flux
+    );
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

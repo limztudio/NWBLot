@@ -1,0 +1,359 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "solver_body_helpers.adhd"
+#include "impl/physics/shared/subsystems_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_PHYSICS_SUBSYS_PROFILE 2
+#include "gpu_subsystems_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/physics/gpu/gpu_soft_collide_cs"), shader_opt("maximal")]
+class GpuSoftCollidePipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        in GpuPhysicsSoftCollidePush push
+    ){
+        const u32 tid = dispatchThreadID.x;
+        const u32 gtid = groupThreadID.x;
+        const u32 itemCount = push.itemCount;
+        const u32 mode = push.mode;
+        const u32 pSlot = push.particleSlot;
+        const u32 stateSlot = push.stateSlot;
+
+        if(mode == s_GpuSoftCollideModeWorld){
+            const u32 shapeSlot = push.shapeSlot;
+            const u32 bodyPoseSlot = push.bodyPoseSlot;
+            const u32 hullSlot = push.hullSlot;
+            const u32 worldAabbSlot = push.worldAabbSlot;
+            const u32 meshBvhSlot = push.meshBvhSlot;
+            const u32 meshTriSlot = push.meshTriSlot;
+            const u32 worldShapeCount = push.worldShapeCount;
+            const f32 fricScale = push.frictionScale;
+            const f32 restCoeff = Clamp(push.restitution, 0.0f, 1.0f);
+            const f32 pRadius = push.particleRadius;
+            const VectorSingle radVec = VectorSingle(pRadius, pRadius, pRadius, 0.0f);
+
+            b8 canCollide = false;
+            VectorSingle curPos = VectorSingle(0.0f);
+            VectorSingle prevPos = VectorSingle(0.0f);
+            f32 invMassVal = 0.0f;
+            if(tid < itemCount){
+                const VectorSingle posInvMass = g_NwbPhysicsFloat4Buffers[pSlot][tid];
+                invMassVal = posInvMass.w;
+                if(posInvMass.w > 0.0f){
+                    const GpuPhysicsSoftParticleState st = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tid];
+                    if((st.flags & 1u) == 0u){
+                        canCollide = true;
+                        curPos = VectorSingle(posInvMass.xyz, 0.0f);
+                        prevPos = VectorSingle(st.prevPosition, 0.0f);
+                    }
+                }
+            }
+
+            VectorSingle localMin = VectorSingle(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
+            VectorSingle localMax = VectorSingle(-1.0e30f, -1.0e30f, -1.0e30f, 0.0f);
+            if(canCollide){
+                localMin = curPos - radVec;
+                localMax = curPos + radVec;
+            }
+            const VectorSingle wMin = WaveActiveMin(localMin);
+            const VectorSingle wMax = WaveActiveMax(localMax);
+            u32 wAny = 0u;
+            if(WaveActiveCountBits(canCollide) > 0u)
+                wAny = 1u;
+            const u32 laneCnt = WaveGetLaneCount();
+            VectorSingle redMin = wMin;
+            VectorSingle redMax = wMax;
+            u32 wgValid = wAny;
+            if(laneCnt < s_GpuWorkgroupSize){
+                const u32 waveId = gtid / laneCnt;
+                const u32 numWaves = (s_GpuWorkgroupSize + laneCnt - 1u) / laneCnt;
+                if(WaveIsFirstLane()){
+                    s_SoftVec0[waveId] = wMin.xyz;
+                    s_SoftVec1[waveId] = wMax.xyz;
+                    s_SoftTileIndices[waveId] = wAny;
+                }
+                GroupMemoryBarrierWithGroupSync();
+                if(gtid == 0u){
+                    VectorSingle aMin = VectorSingle(s_SoftVec0[0u], 0.0f);
+                    VectorSingle aMax = VectorSingle(s_SoftVec1[0u], 0.0f);
+                    u32 aValid = s_SoftTileIndices[0u];
+                    for(u32 wi = 1u; wi < numWaves; ++wi){
+                        aMin = Min(aMin, VectorSingle(s_SoftVec0[wi], 0.0f));
+                        aMax = Max(aMax, VectorSingle(s_SoftVec1[wi], 0.0f));
+                        aValid |= s_SoftTileIndices[wi];
+                    }
+                    s_SoftVec0[0u] = aMin.xyz;
+                    s_SoftVec1[0u] = aMax.xyz;
+                    s_SoftTileCount = aValid;
+                }
+                GroupMemoryBarrierWithGroupSync();
+                redMin = VectorSingle(s_SoftVec0[0u], 0.0f);
+                redMax = VectorSingle(s_SoftVec1[0u], 0.0f);
+                wgValid = s_SoftTileCount;
+            }
+            if(wgValid == 0u)
+                return;
+            const f32 padVal = Max(pRadius * 4.0f, 0.5f);
+            const VectorSingle padVec = VectorSingle(padVal, padVal, padVal, 0.0f);
+            const VectorSingle wgMin = redMin - padVec;
+            const VectorSingle wgMax = redMax + padVec;
+
+            for(u32 tileBase = 0u; tileBase < worldShapeCount; tileBase += s_GpuWorkgroupSize){
+                if(gtid == 0u)
+                    s_SoftTileCount = 0u;
+                GroupMemoryBarrierWithGroupSync();
+                const u32 loadIdx = tileBase + gtid;
+                if(loadIdx < worldShapeCount){
+                    if(worldAabbSlot != s_NullIndex){
+                        const GpuPhysicsShapeAabb shAabb = g_NwbPhysicsShapeAabbBuffers[worldAabbSlot][loadIdx];
+                        const VectorSingle shMin = VectorSingle(shAabb.minBounds, 0.0f);
+                        const VectorSingle shMax = VectorSingle(shAabb.maxBounds, 0.0f);
+                        if(!Any(shMax < wgMin) && !Any(shMin > wgMax)){
+                            s_SoftVec0[gtid] = shMin.xyz;
+                            s_SoftVec1[gtid] = shMax.xyz;
+                            u32 outLoc = 0u;
+                            InterlockedAdd(s_SoftTileCount, 1u, outLoc);
+                            s_SoftTileIndices[outLoc] = gtid;
+                        }
+                    }
+                    else{
+                        s_SoftTileIndices[gtid] = gtid;
+                        if(gtid == 0u)
+                            s_SoftTileCount = Min(s_GpuWorkgroupSize, worldShapeCount - tileBase);
+                    }
+                }
+                GroupMemoryBarrierWithGroupSync();
+                const u32 tileActiveCount = s_SoftTileCount;
+
+                if(canCollide && tileActiveCount > 0u){
+                    VectorSingle pMin = curPos - radVec;
+                    VectorSingle pMax = curPos + radVec;
+                    for(u32 ti = 0u; ti < tileActiveCount; ++ti){
+                        const u32 j = s_SoftTileIndices[ti];
+                        if(worldAabbSlot != s_NullIndex && j < s_GpuWorkgroupSize){
+                            const VectorSingle boxMin = VectorSingle(s_SoftVec0[j], 0.0f);
+                            const VectorSingle boxMax = VectorSingle(s_SoftVec1[j], 0.0f);
+                            if(Any(pMax < boxMin) || Any(pMin > boxMax))
+                                continue;
+                        }
+                        const GpuPhysicsShapeProxy sp = g_NwbPhysicsShapeProxyBuffers[shapeSlot][tileBase + j];
+                        if((sp.bodyIndexTypeShape.w & s_GpuShapeFlagSensor) != 0u)
+                            continue;
+                        const GpuPhysicsBodyPose bp = g_NwbPhysicsBodyPoseBuffers[bodyPoseSlot][sp.bodyIndexTypeShape.x];
+                        const VectorSingle bpOriginPad = bp.originPad;
+                        VectorSingle sOrig = VectorSingle(0.0f);
+                        VectorSingle sRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+                        NwbPhysicsResolveShapeWorldPose(sp, VectorSingle(bpOriginPad.xyz, 0.0f), bp.rotation, sOrig, sRot);
+                        VectorSingle outN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                        f32 pen = 0.0f;
+                        if(NwbPhysicsSubsysCollideParticleShape(sp, sOrig, sRot, hullSlot, meshBvhSlot, meshTriSlot, curPos, pRadius, outN, pen)){
+                            const VectorSingle disp = curPos - prevPos;
+                            const f32 vn = Dot(disp.xyz, outN.xyz);
+                            const VectorSingle tanDisp = disp - outN * vn;
+                            curPos += outN * pen + tanDisp * (fricScale - 1.0f);
+                            if(restCoeff > 0.0f && vn < -1.0e-4f){
+                                const f32 curVn = Dot((curPos - prevPos).xyz, outN.xyz);
+                                const f32 targetVn = -restCoeff * vn;
+                                if(targetVn > curVn)
+                                    prevPos -= outN * (targetVn - curVn);
+                            }
+                            pMin = curPos - radVec;
+                            pMax = curPos + radVec;
+                        }
+                    }
+                }
+                GroupMemoryBarrierWithGroupSync();
+            }
+
+            if(canCollide){
+                RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
+                pBuf[tid] = VectorSingle(curPos.xyz, invMassVal);
+                RWStructuredBuffer<GpuPhysicsSoftParticleState, Std430DataLayout> stateBuf = g_NwbPhysicsSoftParticleStateBuffers[stateSlot];
+                stateBuf[tid].prevPosition = prevPos.xyz;
+            }
+            return;
+        }
+
+        if(tid >= itemCount)
+            return;
+
+        if(mode == s_GpuSoftCollideModeSelfClear){
+            const u32 headSlot = push.hashHeadSlot;
+            RWStructuredBuffer<u32, Std430DataLayout> headBuf = g_NwbPhysicsUintBuffers[headSlot];
+            headBuf[tid] = s_NullIndex;
+            return;
+        }
+
+        if(mode == s_GpuSoftCollideModeSelfInsert || mode == s_GpuSoftCollideModeSelfSolve){
+            const u32 adjRangeSlot = push.adjRangeSlot;
+            const u32 adjListSlot = push.adjListSlot;
+            const u32 headSlot = push.hashHeadSlot;
+            const u32 nextSlot = push.hashNextSlot;
+            const u32 tableMask = push.selfTableMask;
+            const u32 pOutSlot = push.particleOutSlot;
+            const f32 minDist = push.minDist;
+            f32 invCell = 1.0f;
+            if(minDist > 1.0e-5f)
+                invCell = 1.0f / minDist;
+            const VectorSingle posSelf = g_NwbPhysicsFloat4Buffers[pSlot][tid];
+            u32 writePSlot = pSlot;
+            if(pOutSlot != s_NullIndex)
+                writePSlot = pOutSlot;
+            const VectorSingle selfPos = VectorSingle(posSelf.xyz, 0.0f);
+            if(!NwbFiniteFloat3(selfPos)){
+                if(mode == s_GpuSoftCollideModeSelfSolve && pOutSlot != s_NullIndex){
+                    RWStructuredBuffer<f32x4, Std430DataLayout> pOutBuf = g_NwbPhysicsFloat4Buffers[pOutSlot];
+                    pOutBuf[tid] = posSelf;
+                }
+                return;
+            }
+            const VectorSingle scaledSelf = Floor(selfPos * invCell);
+            const i32x3u selfCell = i32x3u(cast<i32>(scaledSelf.x), cast<i32>(scaledSelf.y), cast<i32>(scaledSelf.z));
+
+            if(mode == s_GpuSoftCollideModeSelfInsert){
+                const u32 h = NwbPhysicsHashCell(selfCell, tableMask);
+                u32 prevHead = s_NullIndex;
+                RWStructuredBuffer<u32, Std430DataLayout> headBuf = g_NwbPhysicsUintBuffers[headSlot];
+                InterlockedExchange(headBuf[h], tid, prevHead);
+                RWStructuredBuffer<u32, Std430DataLayout> nextBuf = g_NwbPhysicsUintBuffers[nextSlot];
+                nextBuf[tid] = prevHead;
+                return;
+            }
+
+            if(pOutSlot != s_NullIndex){
+                RWStructuredBuffer<f32x4, Std430DataLayout> pOutBuf = g_NwbPhysicsFloat4Buffers[pOutSlot];
+                pOutBuf[tid] = posSelf;
+            }
+
+            const f32 wSelf = Max(posSelf.w, 0.0f);
+            const f32 stiff = Clamp(push.selfStiffness, 0.0f, 1.0f);
+            const f32 selfFric = Clamp(push.selfFriction, 0.0f, 1.0f);
+            if(wSelf <= 0.0f || minDist <= 1.0e-5f || stiff <= 0.0f)
+                return;
+
+            u32 adjStart = 0u;
+            u32 adjCount = 0u;
+            if(adjRangeSlot != s_NullIndex && adjListSlot != s_NullIndex){
+                adjStart = g_NwbPhysicsUintBuffers[adjRangeSlot][tid * 2u + 0u];
+                adjCount = g_NwbPhysicsUintBuffers[adjRangeSlot][tid * 2u + 1u];
+            }
+
+            VectorSingle selfPrev = selfPos;
+            if(stateSlot != s_NullIndex){
+                selfPrev = VectorSingle(g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tid].prevPosition, 0.0f);
+            }
+            const f32 minDistSq = minDist * minDist;
+            VectorSingle accumCorr = VectorSingle(0.0f);
+            for(i32 dz = -1; dz <= 1; ++dz){
+                for(i32 dy = -1; dy <= 1; ++dy){
+                    for(i32 dx = -1; dx <= 1; ++dx){
+                        const i32x3u targetCell = i32x3u(selfCell.x + dx, selfCell.y + dy, selfCell.z + dz);
+                        const u32 h = NwbPhysicsHashCell(targetCell, tableMask);
+                        u32 otherIdx = g_NwbPhysicsUintBuffers[headSlot][h];
+                        u32 steps = 0u;
+                        while(otherIdx != s_NullIndex && steps < itemCount){
+                            if(otherIdx != tid){
+                                const VectorSingle posOtherRaw = g_NwbPhysicsFloat4Buffers[pSlot][otherIdx];
+                                const VectorSingle posOther = VectorSingle(posOtherRaw.xyz, 0.0f);
+                                const VectorSingle diff = selfPos - posOther;
+                                const f32 dSq = Dot(diff.xyz, diff.xyz);
+                                const VectorSingle scaledOther = Floor(posOther * invCell);
+                                const i32x3u otherCell = i32x3u(cast<i32>(scaledOther.x), cast<i32>(scaledOther.y), cast<i32>(scaledOther.z));
+                                if(
+                                    dSq < minDistSq
+                                    && dSq > 1.0e-12f
+                                    && otherCell.x == targetCell.x
+                                    && otherCell.y == targetCell.y
+                                    && otherCell.z == targetCell.z
+                                ){
+                                    b8 isAdj = false;
+                                    u32 lo = 0u;
+                                    u32 hi = adjCount;
+                                    while(lo < hi){
+                                        const u32 mid = (lo + hi) >> 1u;
+                                        const u32 v = g_NwbPhysicsUintBuffers[adjListSlot][adjStart + mid];
+                                        if(v == otherIdx){
+                                            isAdj = true;
+                                            break;
+                                        }
+                                        if(v < otherIdx)
+                                            lo = mid + 1u;
+                                        else
+                                            hi = mid;
+                                    }
+                                    if(!isAdj){
+                                        const f32 invD = Rsqrt(dSq);
+                                        const f32 d = dSq * invD;
+                                        const f32 wOther = Max(posOtherRaw.w, 0.0f);
+                                        const f32 massRatio = wSelf / Max(wSelf + wOther, 1.0e-12f);
+                                        const f32 pen = (minDist - d) * stiff;
+                                        const VectorSingle nrm = diff * invD;
+                                        accumCorr += nrm * (pen * massRatio);
+                                        if(selfFric > 0.0f && stateSlot != s_NullIndex){
+                                            const VectorSingle pOtherPrev = VectorSingle(g_NwbPhysicsSoftParticleStateBuffers[stateSlot][otherIdx].prevPosition, 0.0f);
+                                            const VectorSingle relDisp = (selfPos - selfPrev) - (posOther - pOtherPrev);
+                                            const VectorSingle relTan = relDisp - nrm * Dot(relDisp.xyz, nrm.xyz);
+                                            const f32 tanSq = Dot(relTan.xyz, relTan.xyz);
+                                            if(tanSq > 1.0e-12f){
+                                                const f32 invTan = Rsqrt(tanSq);
+                                                const f32 tanLen = tanSq * invTan;
+                                                const f32 maxSlide = Min(tanLen, selfFric * pen);
+                                                accumCorr -= relTan * (invTan * maxSlide * massRatio);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            otherIdx = g_NwbPhysicsUintBuffers[nextSlot][otherIdx];
+                            ++steps;
+                        }
+                    }
+                }
+            }
+
+            if(Dot(accumCorr.xyz, accumCorr.xyz) > 0.0f){
+                RWStructuredBuffer<f32x4, Std430DataLayout> writePBuf = g_NwbPhysicsFloat4Buffers[writePSlot];
+                writePBuf[tid] = VectorSingle((selfPos + accumCorr).xyz, posSelf.w);
+            }
+            return;
+        }
+
+        if(mode == s_GpuSoftCollideModeBackstop){
+            const u32 backstopSlot = push.backstopSlot;
+            const u32 rangeSlot = push.backstopRangeSlot;
+            const VectorSingle posInvMass = g_NwbPhysicsFloat4Buffers[pSlot][tid];
+            if(posInvMass.w <= 0.0f)
+                return;
+            const u32 start = g_NwbPhysicsUintBuffers[rangeSlot][tid * 2u + 0u];
+            const u32 cnt = g_NwbPhysicsUintBuffers[rangeSlot][tid * 2u + 1u];
+            if(cnt == 0u)
+                return;
+            VectorSingle pCur = VectorSingle(posInvMass.xyz, 0.0f);
+            for(u32 bi = 0u; bi < cnt; ++bi){
+                const GpuPhysicsSoftBackstop bs = g_NwbPhysicsSoftBackstopBuffers[backstopSlot][start + bi];
+                const VectorSingle bsCenterMaxDist = bs.centerMaxDist;
+                const VectorSingle bsNormalRadius = bs.normalRadius;
+                const VectorSingle rawN = VectorSingle(bsNormalRadius.xyz, 0.0f);
+                NwbPhysicsSolveSoftBackstopValues(VectorSingle(bsCenterMaxDist.xyz, 0.0f), bsCenterMaxDist.w, rawN, bsNormalRadius.w, false, pCur);
+            }
+            RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
+            pBuf[tid] = VectorSingle(pCur.xyz, posInvMass.w);
+            return;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

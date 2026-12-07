@@ -5,7 +5,6 @@
 #include <impl/ecs_render/deferred/deferred_internal.adhd>
 #include <impl/ecs_render/deferred/graph_resource_import_builder.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
-#include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

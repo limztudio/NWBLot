@@ -3,6 +3,7 @@
 
 
 #include "solver_body_helpers.adhd"
+#include "impl/physics/shared/contact_solver_common.adhd"
 
 #ifndef NWB_PHYSICS_ENABLE_BLOCK_SOLVER
 #define NWB_PHYSICS_ENABLE_BLOCK_SOLVER 0
@@ -68,10 +69,10 @@ void NwbPhysicsExportContactImpulses(
     in u32 constraintIdx,
     in u32 constraintSlot,
     in u32 outSlot,
+    in u32 totalImpSlot,
     in b8 hasRolling,
     in b8 hasHitEvents,
-    in b8 skipTotalImp,
-    in GpuPhysicsPushConstants push
+    in b8 skipTotalImp
 ){
     GpuPhysicsContactImpulseOut outImp;
 #ifdef NWB_PHYSICS_USE_LDS_CONTACT_IMPULSES
@@ -89,7 +90,6 @@ void NwbPhysicsExportContactImpulses(
     }
 #else
     const VectorSingle normImp = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].normalImpulses;
-    const u32 totalImpSlot = AsUInt(push.gravitySpeculative.x);
     VectorSingle totalImp = normImp;
     if(!skipTotalImp)
         totalImp = g_NwbPhysicsFloat4Buffers[totalImpSlot][constraintIdx];
@@ -119,12 +119,16 @@ void NwbPhysicsExportContactImpulses(
     }
     if(anyRestitution && remainingNormal <= 0.0f){
         outImp.frictionTwistRollX = VectorSingle(0.0f);
-        outImp.rollYZMaxApproach = VectorSingle(0.0f, 0.0f, maxApproach, AsFloat(maxApproachIdx));
+        outImp.rollY = 0.0f;
+        outImp.rollZ = 0.0f;
     }
     else{
         outImp.frictionTwistRollX = VectorSingle(ft.x, ft.y, twist, roll.x);
-        outImp.rollYZMaxApproach = VectorSingle(roll.y, roll.z, maxApproach, AsFloat(maxApproachIdx));
+        outImp.rollY = roll.y;
+        outImp.rollZ = roll.z;
     }
+    outImp.maxApproach = maxApproach;
+    outImp.maxApproachPointIndex = maxApproachIdx;
     outImp.normalImpulses = normImp;
     outImp.totalNormalImpulses = totalImp;
     RWStructuredBuffer<GpuPhysicsContactImpulseOut, Std430DataLayout> outBuf = g_NwbPhysicsContactImpulseOutBuffers[outSlot];
@@ -144,19 +148,18 @@ void NwbPhysicsClearContactWarmStart(in u32 constraintIdx, in u32 constraintSlot
 
 void NwbPhysicsApplyContactCustomScales(
     in u32 metaW,
+    in u32 auxSlot,
     mut f32 invMassA,
     mut VectorSingle invIA0,
     mut VectorSingle invIA1,
     mut f32 invMassB,
     mut VectorSingle invIB0,
     mut VectorSingle invIB1,
-    mut f32 outMaxNormalImpulse,
-    in GpuPhysicsPushConstants push
+    mut f32 outMaxNormalImpulse
 ){
     outMaxNormalImpulse = 3.4e38f;
     if(metaW == s_NullIndex || (metaW & s_GpuContactAuxHasCustomScale) == 0u)
         return;
-    const u32 auxSlot = AsUInt(push.gravitySpeculative.w);
     if(auxSlot == s_NullIndex)
         return;
     const u32 auxBase = (metaW & s_GpuContactAuxIndexMask) * s_GpuContactAuxStrideFloat4;
@@ -176,6 +179,7 @@ void NwbPhysicsApplyContactCustomScales(
 
 void NwbPhysicsLoadContactBodyPairMasses(
     in u32 bodySimSlot,
+    in u32 auxSlot,
     in u32 indexA,
     in u32 indexB,
     in u32 flagsA,
@@ -191,8 +195,7 @@ void NwbPhysicsLoadContactBodyPairMasses(
     mut f32 outInvMassB,
     mut VectorSingle outInvIB0,
     mut VectorSingle outInvIB1,
-    mut f32 outMaxNormalImpulse,
-    in GpuPhysicsPushConstants push
+    mut f32 outMaxNormalImpulse
 ){
     outHasA = (indexA != s_NullIndex);
     outHasB = (indexB != s_NullIndex);
@@ -200,7 +203,7 @@ void NwbPhysicsLoadContactBodyPairMasses(
     outDynB = outHasB && ((flagsB & s_ShaderPhysicsBodyFlagDynamic) != 0u);
     NwbPhysicsLoadBodyInvInertia(bodySimSlot, indexA, flagsA, outInvMassA, outInvIA0, outInvIA1);
     NwbPhysicsLoadBodyInvInertia(bodySimSlot, indexB, flagsB, outInvMassB, outInvIB0, outInvIB1);
-    NwbPhysicsApplyContactCustomScales(customScaleFlags, outInvMassA, outInvIA0, outInvIA1, outInvMassB, outInvIB0, outInvIB1, outMaxNormalImpulse, push);
+    NwbPhysicsApplyContactCustomScales(customScaleFlags, auxSlot, outInvMassA, outInvIA0, outInvIA1, outInvMassB, outInvIB0, outInvIB1, outMaxNormalImpulse);
 }
 
 void NwbPhysicsWarmStartContact(
@@ -208,9 +211,9 @@ void NwbPhysicsWarmStartContact(
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
     in u32 constraintSlot,
+    in u32 auxSlot,
     in u32 flags,
-    in b8 hasRolling,
-    in GpuPhysicsPushConstants push
+    in b8 hasRolling
 ){
     if((flags & s_GpuSolverFlagWarmStart) == 0u){
 #ifndef NWB_PHYSICS_USE_LDS_CONTACT_IMPULSES
@@ -247,7 +250,7 @@ void NwbPhysicsWarmStartContact(
     VectorSingle invIB0 = VectorSingle(0.0f);
     VectorSingle invIB1 = VectorSingle(0.0f);
     f32 dummyMaxNormalImpulse = 0.0f;
-    NwbPhysicsLoadContactBodyPairMasses(bodySimSlot, indexA, indexB, flagsA, flagsB, meta.w, hasA, hasB, dynA, dynB, invMassA, invIA0, invIA1, invMassB, invIB0, invIB1, dummyMaxNormalImpulse, push);
+    NwbPhysicsLoadContactBodyPairMasses(bodySimSlot, auxSlot, indexA, indexB, flagsA, flagsB, meta.w, hasA, hasB, dynA, dynB, invMassA, invIA0, invIA1, invMassB, invIB0, invIB1, dummyMaxNormalImpulse);
     if(!dynA && !dynB)
         return;
 
@@ -344,7 +347,9 @@ void NwbPhysicsRestitutionContact(
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
     in u32 constraintSlot,
-    in GpuPhysicsPushConstants push
+    in u32 totalImpSlot,
+    in u32 auxSlot,
+    in f32 restitutionThreshold
 ){
     const u32x4 meta = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].indicesCountFlags;
     const u32 indexA = meta.x;
@@ -378,7 +383,7 @@ void NwbPhysicsRestitutionContact(
     VectorSingle invIB0 = VectorSingle(0.0f);
     VectorSingle invIB1 = VectorSingle(0.0f);
     f32 maxNormalImpulse = 0.0f;
-    NwbPhysicsLoadContactBodyPairMasses(bodySimSlot, indexA, indexB, flagsA, flagsB, meta.w, hasA, hasB, dynA, dynB, invMassA, invIA0, invIA1, invMassB, invIB0, invIB1, maxNormalImpulse, push);
+    NwbPhysicsLoadContactBodyPairMasses(bodySimSlot, auxSlot, indexA, indexB, flagsA, flagsB, meta.w, hasA, hasB, dynA, dynB, invMassA, invIA0, invIA1, invMassB, invIB0, invIB1, maxNormalImpulse);
     if(!dynA && !dynB)
         return;
 
@@ -391,13 +396,12 @@ void NwbPhysicsRestitutionContact(
     const VectorSingle ldsTotalImp = g_NwbPhysicsLdsContactTotalNormImp[ldsIdx];
 #else
     VectorSingle normImp = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].normalImpulses;
-    const u32 totalImpSlot = AsUInt(push.gravitySpeculative.x);
     const VectorSingle globalTotalImp = g_NwbPhysicsFloat4Buffers[totalImpSlot][constraintIdx];
 #endif
 
     f32 restThresh = s_RestitutionThreshold;
-    if(push.linearSlop >= 0.0f)
-        restThresh = push.linearSlop;
+    if(restitutionThreshold >= 0.0f)
+        restThresh = restitutionThreshold;
     b8 anyApplied = false;
     for(u32 i = 0u; i < pointCount; ++i){
         const GpuPhysicsContactPoint pt = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].points[i];
@@ -423,9 +427,7 @@ void NwbPhysicsRestitutionContact(
             rnB = Cross(rB.xyz, normal.xyz);
         const f32 vn = Dot((vB - vA).xyz, normal.xyz) + Dot(wB.xyz, rnB.xyz) - Dot(wA.xyz, rnA.xyz);
         const f32 normalMass = NwbPhysicsSelectFloat4Lane(normalMasses, i);
-        f32 impulse = -normalMass * (vn + restitution * relVel);
-        if(maxNormalImpulse < 1.0e37f)
-            impulse = Min(impulse, Max(maxNormalImpulse - ptTotal, 0.0f));
+        const f32 impulse = NwbPhysicsComputeContactRestitutionImpulse(vn, relVel, normalMass, restitution, restThresh, ptTotal, 0.0f, maxNormalImpulse);
         if(impulse > 0.0f){
 #ifdef NWB_PHYSICS_USE_LDS_CONTACT_IMPULSES
             NwbPhysicsSetFloat4Lane(ldsNormImp, i, 0.0f);
@@ -807,132 +809,8 @@ b8 NwbPhysicsSolveContactNormalBlock(
     m2.z *= (1.0f + softRatioV.z);
     m3.w *= (1.0f + softRatioV.w);
 
-    const b8 hasUpper = (maxNormalImpulse < 1.0e37f);
-    u32 freeMask = eligibleMask;
-    u32 upperMask = 0u;
     VectorSingle xSol = VectorSingle(0.0f);
-    b8 solved = false;
-
-    for(u32 asIter = 0u; asIter < 12u; ++asIter){
-        VectorSingle xFixed = VectorSingle(0.0f);
-        if(hasUpper){
-            f32 xf0 = 0.0f;
-            if((upperMask & 1u) != 0u)
-                xf0 = maxNormalImpulse;
-            f32 xf1 = 0.0f;
-            if((upperMask & 2u) != 0u)
-                xf1 = maxNormalImpulse;
-            f32 xf2 = 0.0f;
-            if((upperMask & 4u) != 0u)
-                xf2 = maxNormalImpulse;
-            f32 xf3 = 0.0f;
-            if((upperMask & 8u) != 0u)
-                xf3 = maxNormalImpulse;
-            xFixed = VectorSingle(xf0, xf1, xf2, xf3);
-        }
-
-        if(freeMask == 0u){
-            xSol = xFixed;
-        }
-        else if(freeMask == 3u){
-            const f32 b0 = rhsAll.x - Dot(m0, xFixed);
-            const f32 b1 = rhsAll.y - Dot(m1, xFixed);
-            const f32 det = m0.x * m1.y - m0.y * m1.x;
-            const f32 diagRef = Max(Abs(m0.x), Abs(m1.x));
-            if(diagRef <= 1.0e-12f || Abs(det) <= 1.0e-12f * diagRef)
-                return false;
-            const f32 invDet = 1.0f / det;
-            xSol = VectorSingle((b0 * m1.y - b1 * m0.y) * invDet, (m0.x * b1 - m1.x * b0) * invDet, xFixed.z, xFixed.w);
-        }
-        else{
-            f32 fv0 = 0.0f;
-            if((freeMask & 1u) != 0u)
-                fv0 = 1.0f;
-            f32 fv1 = 0.0f;
-            if((freeMask & 2u) != 0u)
-                fv1 = 1.0f;
-            f32 fv2 = 0.0f;
-            if((freeMask & 4u) != 0u)
-                fv2 = 1.0f;
-            f32 fv3 = 0.0f;
-            if((freeMask & 8u) != 0u)
-                fv3 = 1.0f;
-            const VectorSingle freeVec = VectorSingle(fv0, fv1, fv2, fv3);
-
-            VectorSingle a0 = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-            f32 bv0 = xFixed.x;
-            if((freeMask & 1u) != 0u){
-                a0 = m0 * freeVec;
-                bv0 = rhsAll.x - Dot(m0, xFixed);
-            }
-            VectorSingle a1 = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-            f32 bv1 = xFixed.y;
-            if((freeMask & 2u) != 0u){
-                a1 = m1 * freeVec;
-                bv1 = rhsAll.y - Dot(m1, xFixed);
-            }
-            VectorSingle a2 = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-            f32 bv2 = xFixed.z;
-            if((freeMask & 4u) != 0u){
-                a2 = m2 * freeVec;
-                bv2 = rhsAll.z - Dot(m2, xFixed);
-            }
-            VectorSingle a3 = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-            f32 bv3 = xFixed.w;
-            if((freeMask & 8u) != 0u){
-                a3 = m3 * freeVec;
-                bv3 = rhsAll.w - Dot(m3, xFixed);
-            }
-            const VectorSingle bVec = VectorSingle(bv0, bv1, bv2, bv3);
-            if(!NwbPhysicsSolveLinear4x4Reg(a0, a1, a2, a3, bVec, xSol))
-                return false;
-        }
-
-        if(
-            (((freeMask & 1u) != 0u) && !IsFinite(xSol.x))
-            || (((freeMask & 2u) != 0u) && !IsFinite(xSol.y))
-            || (((freeMask & 4u) != 0u) && !IsFinite(xSol.z))
-            || (((freeMask & 8u) != 0u) && !IsFinite(xSol.w))
-        )
-            return false;
-
-        b8 anyPrimalViol = false;
-        u32 worstPrimalIdx = 0u;
-        u32 worstNextState = 0u;
-        f32 worstPrimalMag = 1.0e-5f;
-        NwbPhysicsCheckPrimalLane(0u, freeMask, xSol.x, maxNormalImpulse, hasUpper, anyPrimalViol, worstPrimalIdx, worstNextState, worstPrimalMag);
-        NwbPhysicsCheckPrimalLane(1u, freeMask, xSol.y, maxNormalImpulse, hasUpper, anyPrimalViol, worstPrimalIdx, worstNextState, worstPrimalMag);
-        NwbPhysicsCheckPrimalLane(2u, freeMask, xSol.z, maxNormalImpulse, hasUpper, anyPrimalViol, worstPrimalIdx, worstNextState, worstPrimalMag);
-        NwbPhysicsCheckPrimalLane(3u, freeMask, xSol.w, maxNormalImpulse, hasUpper, anyPrimalViol, worstPrimalIdx, worstNextState, worstPrimalMag);
-        if(anyPrimalViol){
-            const u32 bit = 1u << worstPrimalIdx;
-            freeMask &= ~bit;
-            if(worstNextState == 2u)
-                upperMask |= bit;
-            else
-                upperMask &= ~bit;
-            continue;
-        }
-
-        const u32 dualMask = eligibleMask & ~freeMask;
-        b8 anyDualViolation = false;
-        u32 worstDualIdx = 0u;
-        f32 worstDualMag = 1.0e-3f;
-        NwbPhysicsCheckDualLane(0u, dualMask, upperMask, m0, xSol, rhsAll.x, anyDualViolation, worstDualIdx, worstDualMag);
-        NwbPhysicsCheckDualLane(1u, dualMask, upperMask, m1, xSol, rhsAll.y, anyDualViolation, worstDualIdx, worstDualMag);
-        NwbPhysicsCheckDualLane(2u, dualMask, upperMask, m2, xSol, rhsAll.z, anyDualViolation, worstDualIdx, worstDualMag);
-        NwbPhysicsCheckDualLane(3u, dualMask, upperMask, m3, xSol, rhsAll.w, anyDualViolation, worstDualIdx, worstDualMag);
-        if(anyDualViolation){
-            const u32 bit = 1u << worstDualIdx;
-            freeMask |= bit;
-            upperMask &= ~bit;
-            continue;
-        }
-        solved = true;
-        break;
-    }
-
-    if(!solved)
+    if(!NwbPhysicsSolveContactBlockLcp4(eligibleMask, eligibleMask, 0u, m0, m1, m2, m3, rhsAll, maxNormalImpulse, xSol))
         return false;
 
     f32 totalImpOut = 0.0f;
@@ -967,9 +845,10 @@ void NwbPhysicsSolveContactVelocity(
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
     in u32 constraintSlot,
+    in u32 totalImpSlot,
+    in u32 auxSlot,
     in f32 invH,
-    in u32 flags,
-    in GpuPhysicsPushConstants push
+    in u32 flags
 ){
     const u32x4 meta = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].indicesCountFlags;
     const u32 indexA = meta.x;
@@ -1003,7 +882,7 @@ void NwbPhysicsSolveContactVelocity(
     VectorSingle invIB0 = VectorSingle(0.0f);
     VectorSingle invIB1 = VectorSingle(0.0f);
     f32 maxNormalImpulse = 0.0f;
-    NwbPhysicsLoadContactBodyPairMasses(bodySimSlot, indexA, indexB, flagsA, flagsB, meta.w, hasA, hasB, dynA, dynB, invMassA, invIA0, invIA1, invMassB, invIB0, invIB1, maxNormalImpulse, push);
+    NwbPhysicsLoadContactBodyPairMasses(bodySimSlot, auxSlot, indexA, indexB, flagsA, flagsB, meta.w, hasA, hasB, dynA, dynB, invMassA, invIA0, invIA1, invMassB, invIB0, invIB1, maxNormalImpulse);
 
     const VectorSingle nf = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].normalFriction;
     const VectorSingle normal = VectorSingle(nf.xyz, 0.0f);
@@ -1039,7 +918,6 @@ void NwbPhysicsSolveContactVelocity(
     b8 totalImpDirty = false;
 #else
     VectorSingle normImp = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].normalImpulses;
-    const u32 totalImpSlot = AsUInt(push.gravitySpeculative.x);
     const b8 isFirstSubstep = (flags & s_GpuSolverFlagFirstSubstep) != 0u;
     const b8 trackTotalImp = ((flags & s_GpuSolverFlagSkipTotalImpulse) == 0u);
     VectorSingle totalImp = VectorSingle(0.0f);
@@ -1126,9 +1004,8 @@ void NwbPhysicsSolveContactVelocity(
         if(hasB)
             rnB = Cross(rB.xyz, normal.xyz);
         const f32 vn = Dot((vB - vA).xyz, normal.xyz) + Dot(wB.xyz, rnB.xyz) - Dot(wA.xyz, rnA.xyz);
-        const f32 impulse = -normalMass * massScale * (vn + bias) - impulseScale * oldImpulse;
-        const f32 newImpulse = Clamp(oldImpulse + impulse, 0.0f, maxNormalImpulse);
-        const f32 delta = newImpulse - oldImpulse;
+        f32 newImpulse = oldImpulse;
+        const f32 delta = NwbPhysicsStepContactNormalPoint(vn, bias, normalMass, massScale, impulseScale, maxNormalImpulse, newImpulse);
         totalNormalImpulse += newImpulse;
 
         if(delta != 0.0f){
@@ -1182,6 +1059,18 @@ void NwbPhysicsSolveContactVelocity(
 #ifndef NWB_PHYSICS_USE_LDS_CONTACT_IMPULSES
         const f32 oldT = centerBTwist.w;
 #endif
+        f32 staticFric = -1.0f;
+        f32 fricScale1 = 1.0f;
+        f32 fricScale2 = 1.0f;
+        if(hasFrictionExt){
+            const u32 auxIdx = meta.w & s_GpuContactAuxIndexMask;
+            if(auxSlot != s_NullIndex){
+                const VectorSingle fExt = g_NwbPhysicsFloat4Buffers[auxSlot][auxIdx * s_GpuContactAuxStrideFloat4 + 2u];
+                staticFric = fExt.x;
+                fricScale1 = fExt.y;
+                fricScale2 = fExt.z;
+            }
+        }
 
         if(needFriction){
             const VectorSingle tan1Rest = g_NwbPhysicsContactConstraintBuffers[constraintSlot][constraintIdx].tangent1Restitution;
@@ -1189,44 +1078,31 @@ void NwbPhysicsSolveContactVelocity(
             const VectorSingle tangent2 = Cross(normal.xyz, tangent1.xyz);
             const VectorSingle centerA = VectorSingle(centerATwist.xyz, 0.0f);
             const VectorSingle centerB = VectorSingle(centerBTwist.xyz, 0.0f);
-            VectorSingle velA = VectorSingle(0.0f);
-            if(hasA)
-                velA = vA + Cross(wA.xyz, centerA.xyz);
-            VectorSingle velB = VectorSingle(0.0f);
-            if(hasB)
-                velB = vB + Cross(wB.xyz, centerB.xyz);
-            const VectorSingle dv = velB - velA;
-            const f32 vt1 = Dot(dv.xyz, tangent1.xyz) - tangentVelocity1;
-            const f32 vt2 = Dot(dv.xyz, tangent2.xyz) - tangentVelocity2;
 
-            const f32 m00 = soft00.w;
-            const f32 m01 = tm01_11.x;
-            const f32 m11 = tm01_11.y;
-            const f32x2u rhs = f32x2u(-vt1, -vt2);
-            const f32x2u deltaF = f32x2u(m00 * rhs.x + m01 * rhs.y, m01 * rhs.x + m11 * rhs.y);
-
-            f32x2u newF = f32x2u(oldF.x + deltaF.x, oldF.y + deltaF.y);
-            if(!hasFrictionExt){
-                const f32 maxF = friction * totalNormalImpulse;
-                const f32 fLenSq = newF.x * newF.x + newF.y * newF.y;
-                if(fLenSq > maxF * maxF && fLenSq > 1.0e-18f){
-                    const f32 scaleF = maxF * Rsqrt(fLenSq);
-                    newF = f32x2u(newF.x * scaleF, newF.y * scaleF);
-                }
-                else if(maxF <= 0.0f){
-                    newF = f32x2u(0.0f, 0.0f);
-                }
-            }
-            else{
-                const u32 auxSlot = AsUInt(push.gravitySpeculative.w);
-                const u32 auxIdx = meta.w & s_GpuContactAuxIndexMask;
-                VectorSingle fExt = VectorSingle(-1.0f, 1.0f, 1.0f, 0.0f);
-                if(auxSlot != s_NullIndex)
-                    fExt = g_NwbPhysicsFloat4Buffers[auxSlot][auxIdx * s_GpuContactAuxStrideFloat4 + 2u];
-                NwbPhysicsClampAnisoFrictionImpulse(fExt.y, fExt.z, friction, fExt.x, totalNormalImpulse, newF);
-            }
-
-            const f32x2u appliedF = f32x2u(newF.x - oldF.x, newF.y - oldF.y);
+            f32x2u newF = oldF;
+            const f32x2u appliedF = NwbPhysicsStepContactFriction2D(
+                hasA,
+                hasB,
+                vA,
+                wA,
+                vB,
+                wB,
+                centerA,
+                centerB,
+                tangent1,
+                tangent2,
+                tangentVelocity1,
+                tangentVelocity2,
+                soft00.w,
+                tm01_11.x,
+                tm01_11.y,
+                friction,
+                staticFric,
+                fricScale1,
+                fricScale2,
+                totalNormalImpulse,
+                newF
+            );
             if(appliedF.x != 0.0f || appliedF.y != 0.0f){
 #ifdef NWB_PHYSICS_USE_LDS_CONTACT_IMPULSES
                 ldsFtr = VectorSingle(newF.x, newF.y, ldsFtr.z, ldsFtr.w);
@@ -1243,12 +1119,10 @@ void NwbPhysicsSolveContactVelocity(
         }
 
         const f32 twistMass = centerATwist.w;
-        if(twistMass > 0.0f && maxLeverArm > 0.0f && ((friction > 0.0f && totalNormalImpulse > 0.0f) || oldT != 0.0f)){
-            const f32 dwN = Dot((wB - wA).xyz, normal.xyz);
-            const f32 deltaT = -twistMass * dwN;
-            const f32 maxT = friction * maxLeverArm * totalNormalImpulse;
-            const f32 newT = Clamp(oldT + deltaT, -maxT, maxT);
-            const f32 appliedT = newT - oldT;
+        const f32 effFriction = Max(friction, staticFric);
+        if(twistMass > 0.0f && maxLeverArm > 0.0f && ((effFriction > 0.0f && totalNormalImpulse > 0.0f) || oldT != 0.0f)){
+            f32 newT = oldT;
+            const f32 appliedT = NwbPhysicsStepContactTwist(wA, wB, normal, twistMass, maxLeverArm, friction, staticFric, totalNormalImpulse, newT);
             if(appliedT != 0.0f){
 #ifdef NWB_PHYSICS_USE_LDS_CONTACT_IMPULSES
                 ldsFtr.z = newT;
@@ -1278,21 +1152,23 @@ void NwbPhysicsSolveContactVelocity(
         if(totalNormalImpulse > 0.0f || (oldR.x != 0.0f || oldR.y != 0.0f || oldR.z != 0.0f)){
             VectorSingle rollingMass0 = VectorSingle(0.0f);
             VectorSingle rollingMass1 = VectorSingle(0.0f);
-            const u32 rollingSlot = AsUInt(push.gravitySpeculative.w);
+            const u32 rollingSlot = auxSlot;
             if(rollingSlot != s_NullIndex && meta.w != s_NullIndex && ((meta.w & s_GpuContactAuxHasRolling) != 0u)){
                 const u32 rollingBase = (meta.w & s_GpuContactAuxIndexMask) * s_GpuContactAuxStrideFloat4;
                 rollingMass0 = g_NwbPhysicsFloat4Buffers[rollingSlot][rollingBase];
                 rollingMass1 = g_NwbPhysicsFloat4Buffers[rollingSlot][rollingBase + 1u];
             }
-            const VectorSingle dw = wB - wA;
-            const VectorSingle deltaR = -NwbPhysicsMulSymmetric3(rollingMass0, f32x2u(rollingMass1.x, rollingMass1.y), dw);
-            VectorSingle newR = oldR + deltaR;
-            const f32 maxR = rollingResistance * totalNormalImpulse;
-            if(maxR > 0.0f)
-                newR = NwbPhysicsClampVecLen(newR, maxR);
-            else
-                newR = VectorSingle(0.0f);
-            const VectorSingle appliedR = newR - oldR;
+            VectorSingle newR = oldR;
+            const VectorSingle appliedR = NwbPhysicsStepContactRolling(
+                wA,
+                wB,
+                normal,
+                rollingMass0,
+                f32x2u(rollingMass1.x, rollingMass1.y),
+                rollingResistance,
+                totalNormalImpulse,
+                newR
+            );
             if(appliedR.x != 0.0f || appliedR.y != 0.0f || appliedR.z != 0.0f){
                 RWStructuredBuffer<GpuPhysicsContactConstraint, Std430DataLayout> cBuf = g_NwbPhysicsContactConstraintBuffers[constraintSlot];
                 const VectorSingle prevRoll = cBuf[constraintIdx].rollingImpulsePad;
@@ -1320,24 +1196,27 @@ void NwbPhysicsSolveSingleContact(
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
     in u32 constraintSlot,
+    in u32 impulseOutSlot,
+    in u32 totalImpSlot,
+    in u32 auxSlot,
+    in f32 restitutionThreshold,
     in f32 invH,
     in u32 flags,
-    in b8 hasRolling,
-    in GpuPhysicsPushConstants push
+    in b8 hasRolling
 ){
     if(mode == s_GpuSolverModeExportImpulses){
-        NwbPhysicsExportContactImpulses(constraintIdx, constraintSlot, push.slots1.y, hasRolling, (flags & s_GpuSolverFlagHasHitEvents) != 0u, (flags & s_GpuSolverFlagSkipTotalImpulse) != 0u, push);
+        NwbPhysicsExportContactImpulses(constraintIdx, constraintSlot, impulseOutSlot, totalImpSlot, hasRolling, (flags & s_GpuSolverFlagHasHitEvents) != 0u, (flags & s_GpuSolverFlagSkipTotalImpulse) != 0u);
         return;
     }
     if(mode == s_GpuSolverModeWarmStart){
-        NwbPhysicsWarmStartContact(constraintIdx, bodySimSlot, bodyStateSlot, constraintSlot, flags, hasRolling, push);
+        NwbPhysicsWarmStartContact(constraintIdx, bodySimSlot, bodyStateSlot, constraintSlot, auxSlot, flags, hasRolling);
         return;
     }
     if(mode == s_GpuSolverModeRestitution){
-        NwbPhysicsRestitutionContact(constraintIdx, bodySimSlot, bodyStateSlot, constraintSlot, push);
+        NwbPhysicsRestitutionContact(constraintIdx, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, restitutionThreshold);
         return;
     }
-    NwbPhysicsSolveContactVelocity(constraintIdx, mode == s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, constraintSlot, invH, flags, push);
+    NwbPhysicsSolveContactVelocity(constraintIdx, mode == s_GpuSolverModeSolveBias, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, invH, flags);
 }
 
 #ifdef NWB_PHYSICS_USE_LDS_BODY_STATES
@@ -1352,10 +1231,12 @@ void NwbPhysicsIslandSolveContactsPass(
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
     in u32 constraintSlot,
+    in u32 totalImpSlot,
+    in u32 auxSlot,
+    in f32 restitutionThreshold,
     in f32 invH,
     in u32 flags,
-    in b8 hasRolling,
-    in GpuPhysicsPushConstants push
+    in b8 hasRolling
 ){
     u32 off = contactOffset;
     u32 totalSlots = denseColorCount;
@@ -1387,7 +1268,7 @@ void NwbPhysicsIslandSolveContactsPass(
                 stepIdx = 1u;
             }
             for(u32 k = startIdx; k < cnt; k += stepIdx)
-                NwbPhysicsSolveSingleContact(off + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, invH, flags, hasRolling, push);
+                NwbPhysicsSolveSingleContact(off + k, mode, bodySimSlot, bodyStateSlot, constraintSlot, s_NullIndex, totalImpSlot, auxSlot, restitutionThreshold, invH, flags, hasRolling);
         }
         off += cnt;
         GroupMemoryBarrierWithGroupSync();
@@ -1405,14 +1286,16 @@ void NwbPhysicsIslandWarmStartOrClearContactsPass(
     in u32 bodySimSlot,
     in u32 bodyStateSlot,
     in u32 constraintSlot,
+    in u32 totalImpSlot,
+    in u32 auxSlot,
+    in f32 restitutionThreshold,
     in f32 invH,
     in b8 warmStart,
     in u32 subStep,
-    in b8 hasRolling,
-    in GpuPhysicsPushConstants push
+    in b8 hasRolling
 ){
     if(warmStart){
-        NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeWarmStart, bodySimSlot, bodyStateSlot, constraintSlot, invH, s_GpuSolverFlagWarmStart, hasRolling, push);
+        NwbPhysicsIslandSolveContactsPass(tid, contactOffset, counts0, counts1, denseColorCount, overflowContactCount, s_GpuSolverModeWarmStart, bodySimSlot, bodyStateSlot, constraintSlot, totalImpSlot, auxSlot, restitutionThreshold, invH, s_GpuSolverFlagWarmStart, hasRolling);
     }
     else if(subStep > 0u){
         if(hasRolling)

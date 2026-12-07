@@ -1,0 +1,80 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "deform_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_kernel(s_SoftBodyDeformWorkgroupSize), shader_name("impl/ecs_mesh/soft_body/deform_normals_cs"), shader_opt("maximal")]
+void SoftBodyDeformNormalsKernel(
+    in GpuBuffer<f32x3u> positions,
+    in GpuBuffer<u32> vertTriRange,
+    in GpuBuffer<u32> vertTriList,
+    in GpuBuffer<u32> triIndices,
+    in GpuBuffer<f32x4> uv0Padded,
+    out GpuSpan<u32x2u> outNormals,
+    out GpuSpan<u32x2u> outTangents,
+    in u32 hasUv0
+){
+    const u32 tid = GpuIndex();
+    const u32 tStart = vertTriRange[tid * 2u + 0u];
+    const u32 tCnt = vertTriRange[tid * 2u + 1u];
+    VectorSingle sumN = VectorSingle(0.0f);
+    VectorSingle sumT = VectorSingle(0.0f);
+    VectorSingle sumB = VectorSingle(0.0f);
+    const b8 hasUv = (hasUv0 != 0u);
+
+    for(u32 ti = 0u; ti < tCnt; ++ti){
+        const u32 triIdx = vertTriList[tStart + ti];
+        const u32 i0 = triIndices[triIdx * 3u + 0u];
+        const u32 i1 = triIndices[triIdx * 3u + 1u];
+        const u32 i2 = triIndices[triIdx * 3u + 2u];
+        const VectorSingle p0 = VectorSingle(positions[i0], 0.0f);
+        const VectorSingle p1 = VectorSingle(positions[i1], 0.0f);
+        const VectorSingle p2 = VectorSingle(positions[i2], 0.0f);
+        const VectorSingle e1 = p1 - p0;
+        const VectorSingle e2 = p2 - p0;
+        sumN = sumN + Cross(e1.xyz, e2.xyz);
+        if(hasUv){
+            const VectorSingle uv0v = uv0Padded[i0];
+            const VectorSingle uv1v = uv0Padded[i1];
+            const VectorSingle uv2v = uv0Padded[i2];
+            const f32 du1 = uv1v.x - uv0v.x;
+            const f32 dv1 = uv1v.y - uv0v.y;
+            const f32 du2 = uv2v.x - uv0v.x;
+            const f32 dv2 = uv2v.y - uv0v.y;
+            const f32 det = du1 * dv2 - du2 * dv1;
+            f32 signDet = 1.0f;
+            if(det < 0.0f)
+                signDet = -1.0f;
+            const VectorSingle tContrib = (e1 * dv2 - e2 * dv1) * signDet;
+            const VectorSingle bContrib = (e2 * du1 - e1 * du2) * signDet;
+            if(Dot(tContrib.xyz, tContrib.xyz) > 1.0e-18f){
+                sumT = sumT + tContrib;
+                sumB = sumB + bContrib;
+            }
+        }
+    }
+
+    const VectorSingle n = NwbPhysicsSafeNormal(sumN, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle projT = sumT - n * Dot(n.xyz, sumT.xyz);
+    VectorSingle unitT = VectorSingle(0.0f);
+    f32 handedness = 1.0f;
+    if(Dot(projT.xyz, projT.xyz) > 1.0e-12f){
+        unitT = NwbSafeNormalize(projT, VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
+        if(Dot(Cross(n.xyz, unitT.xyz).xyz, sumB.xyz) < 0.0f)
+            handedness = -1.0f;
+    }
+    else{
+        VectorSingle fallbackB = VectorSingle(0.0f);
+        NwbPhysicsComputeTangentBasis(n, unitT, fallbackB);
+    }
+    outNormals[tid] = NwbPackHalf4(VectorSingle(n.xyz, 0.0f));
+    outTangents[tid] = NwbPackHalf4(VectorSingle(unitT.xyz, handedness));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

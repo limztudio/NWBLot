@@ -1,0 +1,34 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/mesh/runtime_constants.adhd"
+#include "common.adhd"
+#include "impl/ecs_render/mesh/gbuffer_io.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbMeshMaterialContext NwbAvboitMaterialContext(in NwbAvboitDrawPushConstants push){
+    NwbMeshMaterialContext context;
+    context.materialConstantByteOffset = push.mesh.dispatch[s_ShaderMeshPushDispatchMaterialConstantByteOffset];
+    context.meshInstanceIndex = push.mesh.dispatch[s_ShaderMeshPushDispatchInstanceIndex];
+    context.shadingModelId = (push.mesh.dispatch[s_ShaderMeshPushDispatchFlags] >> s_ShaderMeshDispatchShadingModelShift) & s_ShaderMeshDispatchShadingModelMask;
+    context.instanceHeapSlot = push.mesh.frameHeapSlots[s_ShaderMeshFrameHeapSlotInstance];
+    context.materialTypedHeapSlot = push.mesh.frameHeapSlots[s_ShaderMeshFrameHeapSlotMaterialTyped];
+    context.viewHeapSlot = push.mesh.frameHeapSlots[s_ShaderMeshFrameHeapSlotView];
+    return context;
+}
+
+NwbMeshSurfaceInputs NwbAvboitSurfaceInputs(in NwbMeshPixelInput pixelInput, in NwbMeshMaterialContext materialContext){
+    return NwbBuildMeshSurfaceInputs(pixelInput, materialContext);
+}
+
+NwbMeshInstanceData NwbAvboitLoadMeshInstance(in NwbMeshMaterialContext materialContext){
+    return NwbHeapMeshInstances(materialContext.instanceHeapSlot)[materialContext.meshInstanceIndex];
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -4,8 +4,6 @@
 
 #include "binding.h"
 
-#include <core/graphics/backend_selection/backend.h>
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -61,9 +59,7 @@ DescriptorWriteItem DescriptorWriteItem::TypedBufferUav(const u32 slot, Buffer* 
 }
 
 DescriptorWriteItem DescriptorWriteItem::ConstantBuffer(const u32 slot, Buffer* const buffer, const BufferRange range)noexcept{
-    const b8 isVolatile = buffer && buffer->getCreationDescription().isVolatile;
-
-    DescriptorWriteItem result = Base(slot, isVolatile ? ResourceType::VolatileConstantBuffer : ResourceType::ConstantBuffer, buffer, Format::UNKNOWN, TextureDimension::Unknown);
+    DescriptorWriteItem result = Base(slot, ResourceType::ConstantBuffer, buffer, Format::UNKNOWN, TextureDimension::Unknown);
     result.range = range;
     return result;
 }
@@ -89,13 +85,6 @@ DescriptorWriteItem DescriptorWriteItem::RawBufferSrv(const u32 slot, Buffer* co
 DescriptorWriteItem DescriptorWriteItem::RawBufferUav(const u32 slot, Buffer* const buffer, const BufferRange range)noexcept{
     DescriptorWriteItem result = Base(slot, ResourceType::RawBufferUav, buffer, Format::UNKNOWN, TextureDimension::Unknown);
     result.range = range;
-    return result;
-}
-
-DescriptorWriteItem DescriptorWriteItem::PushConstants(const u32 slot, const u32 byteSize)noexcept{
-    DescriptorWriteItem result = Base(slot, ResourceType::PushConstants, nullptr, Format::UNKNOWN, TextureDimension::Unknown);
-    result.range.byteOffset = 0;
-    result.range.byteSize = byteSize;
     return result;
 }
 

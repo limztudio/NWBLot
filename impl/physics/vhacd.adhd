@@ -305,13 +305,11 @@ class VhacdVoxelGrid{
         outHits.clear();
         if(bvhNodes.empty())
             return;
-        Array<u32, 64u> stack;
-        usize sp = 0u;
-        stack[sp] = 0u;
-        ++sp;
-        while(sp > 0u){
-            --sp;
-            in FlatBvhNode node = bvhNodes[stack[sp]];
+        BvhSpillStack<u32, 64u> stack;
+        stack.push(0u);
+        u32 nodeIdx = 0u;
+        while(stack.pop(nodeIdx)){
+            in FlatBvhNode node = bvhNodes[nodeIdx];
             b8 hitNode = false;
             if(axis == 0u)
                 hitNode = (coordU >= node.bMin.y && coordU <= node.bMax.y && coordV >= node.bMin.z && coordV <= node.bMax.z);
@@ -365,8 +363,8 @@ class VhacdVoxelGrid{
                 }
             }
             else{
-                if(sp < 64u){ stack[sp] = node.right; ++sp; }
-                if(sp < 64u){ stack[sp] = node.left; ++sp; }
+                stack.push(node.right);
+                stack.push(node.left);
             }
         }
         if(outHits.size() > 1u){
@@ -387,7 +385,7 @@ class VhacdVoxelGrid{
         in Vector<u32> bvhOrder,
         in Vector<FlatBvhNode> bvhNodes,
         mut Vector<f32> hitsScratch,
-        mut Vector<u8> votes
+        mut Span<u8> votes
     )const{
         const u32 ia = (lineIdx % spanU) + 1u;
         const u32 ib = (lineIdx / spanU) + 1u;
@@ -445,7 +443,6 @@ class VhacdVoxelGrid{
         in i32 maxIz,
         in usize totalVoxels,
         in b8 useParallel,
-        mut CpuTaskScheduler cpuScheduler,
         mut Vector<u32> outRootVoxels
     ){
         Vector<f32x4> triMins;
@@ -483,35 +480,26 @@ class VhacdVoxelGrid{
         passMaxAxis[2u] = maxIz;
 
         Vector<f32> serialHits;
-        mut Vector<u8> votesMut = votes;
+        mut Span<u8> votesSpan(votes);
 
         for(u32 axis = 0u; axis < 3u; ++axis){
             const usize lineCount = cast<usize>(passLineCounts[axis]);
             const u32 curSpanU = passSpanU[axis];
             const i32 curMaxA = passMaxAxis[axis];
-            b8 ranPar = false;
             if(useParallel && lineCount >= 64u){
                 const usize chunks = Min(cast<usize>(32u), (lineCount + 15u) / 16u);
                 const usize chunkSize = (lineCount + chunks - 1u) / chunks;
-                const auto res = cpuScheduler.parallelFor(
-                    0u,
-                    chunks,
-                    1u,
-                    lambda[in this, in axis, in lineCount, in curSpanU, in curMaxA, in chunkSize, in orig, in h, in triangles, in triMins, in triMaxs, in bvhOrder, in bvhNodes, mut votesMut](in usize ci) -> void{
-                        Vector<f32> workerHits;
-                        const usize lBeg = ci * chunkSize;
-                        const usize lEnd = Min(lBeg + chunkSize, lineCount);
-                        for(usize li = lBeg; li < lEnd; ++li)
-                            this.castScanlineRowVotes(axis, cast<u32>(li), curSpanU, curMaxA, orig, h, triangles, triMins, triMaxs, bvhOrder, bvhNodes, workerHits, votesMut);
-                    },
-                    CpuTaskOptions()
-                );
-                if(res.has_value())
-                    ranPar = true;
+                parallel_for(usize ci = 0u; ci < chunks; ++ci){
+                    Vector<f32> workerHits;
+                    const usize lBeg = ci * chunkSize;
+                    const usize lEnd = Min(lBeg + chunkSize, lineCount);
+                    for(usize li = lBeg; li < lEnd; ++li)
+                        this.castScanlineRowVotes(axis, cast<u32>(li), curSpanU, curMaxA, orig, h, triangles, triMins, triMaxs, bvhOrder, bvhNodes, workerHits, votesSpan);
+                }
             }
-            if(!ranPar){
+            else{
                 for(usize li = 0u; li < lineCount; ++li)
-                    this.castScanlineRowVotes(axis, cast<u32>(li), curSpanU, curMaxA, orig, h, triangles, triMins, triMaxs, bvhOrder, bvhNodes, serialHits, votes);
+                    this.castScanlineRowVotes(axis, cast<u32>(li), curSpanU, curMaxA, orig, h, triangles, triMins, triMaxs, bvhOrder, bvhNodes, serialHits, votesSpan);
             }
         }
 
@@ -533,7 +521,6 @@ class VhacdVoxelGrid{
         in u32 resolution,
         in VhacdFillMode fillMode,
         in b8 useParallel,
-        mut CpuTaskScheduler cpuScheduler,
         mut Vector<u32> outRootVoxels
     ){
         outRootVoxels.clear();
@@ -623,7 +610,7 @@ class VhacdVoxelGrid{
         }
 
         if(fillMode == VhacdFillMode::Raycast){
-            this.buildRaycastVotes(triangles, orig, h, maxIx, maxIy, maxIz, totalVoxels, useParallel, cpuScheduler, outRootVoxels);
+            this.buildRaycastVotes(triangles, orig, h, maxIx, maxIy, maxIz, totalVoxels, useParallel, outRootVoxels);
             return;
         }
 
@@ -672,17 +659,16 @@ class VhacdVoxelGrid{
         this.finalizeRootVoxelsAndPrefix(totalVoxels, outRootVoxels);
     }
 
-    public void buildFromTrianglesWithScheduler(
+    public void buildFromTriangles(
         in Span<VhacdTri> triangles,
         in VectorSingle rootMin,
         in VectorSingle rootMax,
         in u32 resolution,
         in VhacdFillMode fillMode,
-        mut CpuTaskScheduler cpuScheduler,
         mut Vector<u32> outRootVoxels
     ){
-        const b8 usePar = cpuScheduler.isParallelEnabled() && resolution >= 16u;
-        this.buildFromTrianglesImpl(triangles, rootMin, rootMax, resolution, fillMode, usePar, cpuScheduler, outRootVoxels);
+        const b8 usePar = resolution >= 16u;
+        this.buildFromTrianglesImpl(triangles, rootMin, rootMax, resolution, fillMode, usePar, outRootVoxels);
     }
 
     public f32 computeExteriorConcavityVolInsideHull(in HullShape hull, in Aabb3D partBox)const{
@@ -1902,11 +1888,10 @@ void EvaluateVhacdCandidateMergeCost(
     outEntry.valid = true;
 }
 
-Expected<VhacdResult> ComputeConvexDecompositionWithScheduler(
+Expected<VhacdResult> ComputeConvexDecomposition(
     in Span<f32x4> vertices,
     in Span<u32> indices,
-    in VhacdParams params,
-    mut CpuTaskScheduler cpuScheduler
+    in VhacdParams params
 ){
     if(vertices.size() < 3u || indices.size() < 3u || (indices.size() % 3u) != 0u)
         return MakeUnexpected(Failure());
@@ -2002,7 +1987,7 @@ Expected<VhacdResult> ComputeConvexDecompositionWithScheduler(
     VhacdVoxelGrid grid;
     const b8 useVoxel = params.enableVoxelization;
     if(useVoxel)
-        grid.buildFromTrianglesWithScheduler(Span<VhacdTri>(root.triangles), rootMin, rootMax, params.voxelResolution, params.fillMode, cpuScheduler, root.voxelIds);
+        grid.buildFromTriangles(Span<VhacdTri>(root.triangles), rootMin, rootMax, params.voxelResolution, params.fillMode, root.voxelIds);
 
     Vector<VhacdWorkerScratch> workerScratches;
     workerScratches.resize(16u);
@@ -2166,65 +2151,56 @@ Expected<VhacdResult> ComputeConvexDecompositionWithScheduler(
         const usize candCount = candidates.size();
         const f32 symW = params.symmetryWeight;
         const f32 balW = params.balanceWeight;
-        b8 ranParallel = false;
-        if(cpuScheduler.isParallelEnabled() && candCount >= 4u && target.triangles.size() >= 16u){
+        if(candCount >= 4u && target.triangles.size() >= 16u){
             splitEvals.resize(candCount);
             const usize chunks = Min(cast<usize>(16u), candCount);
             const usize chunkSize = (candCount + chunks - 1u) / chunks;
             in Vector<VhacdCandidatePlane> candRef = candidates;
             in VhacdVoxelGrid gridRef = grid;
-            mut Vector<VhacdSplitEval> evalsMut = splitEvals;
-            mut Vector<VhacdWorkerScratch> scratchesMut = workerScratches;
+            mut Span<VhacdWorkerScratch> scratchesMut(workerScratches);
             const f32 hRad = params.hullRadius;
-            const auto res = cpuScheduler.parallelFor(
-                0u,
-                chunks,
-                1u,
-                lambda[in target, in targetVoxelCentersSpan, in candRef, in candCount, in chunkSize, in rootDiag, in hRad, in maxVerts, in minAllowedVol, in gridRef, in useVoxel, in symW, in balW, mut scratchesMut, mut evalsMut](in usize chunkIdx) -> void{
-                    const usize cBeg = chunkIdx * chunkSize;
-                    const usize cEnd = Min(cBeg + chunkSize, candCount);
-                    for(usize ci = cBeg; ci < cEnd; ++ci){
-                        in VhacdCandidatePlane cp = candRef[ci];
-                        EvaluateVhacdCandidateSplit(
-                            target,
-                            targetVoxelCentersSpan,
-                            VectorSingle(cp.planeN),
-                            cp.offset,
-                            rootDiag,
-                            hRad,
-                            maxVerts,
-                            minAllowedVol,
-                            symW,
-                            balW,
-                            cp.axisSpan,
-                            cp.centroidProj,
-                            gridRef,
-                            useVoxel,
-                            scratchesMut[chunkIdx],
-                            evalsMut[ci]
-                        );
-                    }
-                },
-                CpuTaskOptions()
-            );
-            if(res.has_value()){
-                ranParallel = true;
-                for(usize ci = 0u; ci < candCount; ++ci){
-                    mut VhacdSplitEval ev = splitEvals[ci];
-                    if(!ev.valid)
-                        continue;
-                    if(!foundSplit || ev.score < bestSplitScore){
-                        foundSplit = true;
-                        bestSplitScore = ev.score;
-                        bestCandIdx = ci;
-                        MoveVhacdPartition(ev.neg, bestNeg);
-                        MoveVhacdPartition(ev.pos, bestPos);
-                    }
+            parallel_for(usize chunkIdx = 0u; chunkIdx < chunks; ++chunkIdx){
+                mut VhacdWorkerScratch localScratch = scratchesMut[chunkIdx];
+                const usize cBeg = chunkIdx * chunkSize;
+                const usize cEnd = Min(cBeg + chunkSize, candCount);
+                for(usize ci = cBeg; ci < cEnd; ++ci){
+                    in VhacdCandidatePlane cp = candRef[ci];
+                    VhacdSplitEval localEval;
+                    EvaluateVhacdCandidateSplit(
+                        target,
+                        targetVoxelCentersSpan,
+                        VectorSingle(cp.planeN),
+                        cp.offset,
+                        rootDiag,
+                        hRad,
+                        maxVerts,
+                        minAllowedVol,
+                        symW,
+                        balW,
+                        cp.axisSpan,
+                        cp.centroidProj,
+                        gridRef,
+                        useVoxel,
+                        localScratch,
+                        localEval
+                    );
+                    splitEvals[ci] = localEval;
+                }
+            }
+            for(usize ci = 0u; ci < candCount; ++ci){
+                mut VhacdSplitEval ev = splitEvals[ci];
+                if(!ev.valid)
+                    continue;
+                if(!foundSplit || ev.score < bestSplitScore){
+                    foundSplit = true;
+                    bestSplitScore = ev.score;
+                    bestCandIdx = ci;
+                    MoveVhacdPartition(ev.neg, bestNeg);
+                    MoveVhacdPartition(ev.pos, bestPos);
                 }
             }
         }
-
-        if(!ranParallel){
+        else{
             for(usize ci = 0u; ci < candCount; ++ci){
                 in VhacdCandidatePlane cp = candidates[ci];
                 EvaluateVhacdCandidateSplit(
@@ -2377,57 +2353,50 @@ Expected<VhacdResult> ComputeConvexDecompositionWithScheduler(
             if(pendingCount > 0u){
                 const usize cacheBase = cachedPairs.size();
                 cachedPairs.resize(cacheBase + pendingCount);
-                b8 evaluatedParallel = false;
-                if(cpuScheduler.isParallelEnabled() && pendingCount >= 8u){
+                if(pendingCount >= 8u){
                     const usize chunks = Min(cast<usize>(16u), pendingCount);
                     const usize chunkSize = (pendingCount + chunks - 1u) / chunks;
                     in Vector<VhacdPartition> partsRef = partitions;
                     in Vector<f32> volsRef = hullVols;
                     in Vector<VhacdMergePair> pairsRef = pendingPairs;
                     in Vector<u8> ovRef = pendingOverlaps;
-                    mut Vector<VhacdCachedMergeEntry> cacheMut = cachedPairs;
-                    mut Vector<VhacdWorkerScratch> scratchesMut = workerScratches;
                     in VhacdVoxelGrid gridRef = grid;
+                    mut Span<VhacdWorkerScratch> scratchesMut(workerScratches);
                     const f32 hRad = params.hullRadius;
                     const f32 mVolTol = params.mergeVolumeTolerance;
                     const f32 cThresh = params.concavityThreshold;
-                    const auto mRes = cpuScheduler.parallelFor(
-                        0u,
-                        chunks,
-                        1u,
-                        lambda[in partsRef, in volsRef, in pairsRef, in ovRef, in gridRef, in useVoxel, in cacheBase, in pendingCount, in chunkSize, in normVolDenom, in invRootDiag, in maxVerts, in hRad, in mustMerge, in mVolTol, in cThresh, mut scratchesMut, mut cacheMut](in usize chunkIdx) -> void{
-                            const usize pBeg = chunkIdx * chunkSize;
-                            const usize pEnd = Min(pBeg + chunkSize, pendingCount);
-                            for(usize pi = pBeg; pi < pEnd; ++pi){
-                                in VhacdMergePair mp = pairsRef[pi];
-                                EvaluateVhacdCandidateMergeCost(
-                                    partsRef[mp.i],
-                                    partsRef[mp.j],
-                                    mp.i,
-                                    mp.j,
-                                    ovRef[pi] != 0u,
-                                    volsRef[mp.i],
-                                    volsRef[mp.j],
-                                    normVolDenom,
-                                    invRootDiag,
-                                    maxVerts,
-                                    hRad,
-                                    mustMerge,
-                                    mVolTol,
-                                    cThresh,
-                                    gridRef,
-                                    useVoxel,
-                                    scratchesMut[chunkIdx],
-                                    cacheMut[cacheBase + pi]
-                                );
-                            }
-                        },
-                        CpuTaskOptions()
-                    );
-                    if(mRes.has_value())
-                        evaluatedParallel = true;
+                    parallel_for(usize chunkIdx = 0u; chunkIdx < chunks; ++chunkIdx){
+                        mut VhacdWorkerScratch localScratch = scratchesMut[chunkIdx];
+                        const usize pBeg = chunkIdx * chunkSize;
+                        const usize pEnd = Min(pBeg + chunkSize, pendingCount);
+                        for(usize pi = pBeg; pi < pEnd; ++pi){
+                            in VhacdMergePair mp = pairsRef[pi];
+                            VhacdCachedMergeEntry localEntry;
+                            EvaluateVhacdCandidateMergeCost(
+                                partsRef[mp.i],
+                                partsRef[mp.j],
+                                mp.i,
+                                mp.j,
+                                ovRef[pi] != 0u,
+                                volsRef[mp.i],
+                                volsRef[mp.j],
+                                normVolDenom,
+                                invRootDiag,
+                                maxVerts,
+                                hRad,
+                                mustMerge,
+                                mVolTol,
+                                cThresh,
+                                gridRef,
+                                useVoxel,
+                                localScratch,
+                                localEntry
+                            );
+                            cachedPairs[cacheBase + pi] = localEntry;
+                        }
+                    }
                 }
-                if(!evaluatedParallel){
+                else{
                     for(usize pi = 0u; pi < pendingCount; ++pi){
                         in VhacdMergePair mp = pendingPairs[pi];
                         EvaluateVhacdCandidateMergeCost(
@@ -2623,19 +2592,18 @@ Expected<VhacdResult> ComputeConvexDecompositionWithScheduler(
             xformVertsScratch.clear();
             CollectHullShapeRawVertices(curHull, xformVertsScratch);
             b8 anySnapped = false;
-            Array<u32, 64u> bvhStack;
+            BvhSpillStack<u32, 64u> bvhStack;
             for(usize vi = 0u; vi < xformVertsScratch.size(); ++vi){
                 const VectorSingle hv(xformVertsScratch[vi]);
                 f32 bestDistSq = maxSnapDistSq;
                 VectorSingle bestPt = hv;
                 b8 foundSnap = false;
                 if(PointAabbDistSqValues(hv, VectorSingle(shrinkBvhNodes[0u].bMin), VectorSingle(shrinkBvhNodes[0u].bMax)) <= bestDistSq){
-                    usize sp = 0u;
-                    bvhStack[sp] = 0u;
-                    ++sp;
-                    while(sp > 0u){
-                        --sp;
-                        in FlatBvhNode node = shrinkBvhNodes[bvhStack[sp]];
+                    bvhStack.clear();
+                    bvhStack.push(0u);
+                    u32 nodeIdx = 0u;
+                    while(bvhStack.pop(nodeIdx)){
+                        in FlatBvhNode node = shrinkBvhNodes[nodeIdx];
                         if(PointAabbDistSqValues(hv, VectorSingle(node.bMin), VectorSingle(node.bMax)) > bestDistSq)
                             continue;
                         if(node.left == s_NullIndex){
@@ -2663,19 +2631,19 @@ Expected<VhacdResult> ComputeConvexDecompositionWithScheduler(
                             const b8 pushR = (dSqR <= bestDistSq);
                             if(pushL && pushR){
                                 if(dSqL <= dSqR){
-                                    if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
-                                    if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                                    bvhStack.push(node.right);
+                                    bvhStack.push(node.left);
                                 }
                                 else{
-                                    if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
-                                    if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
+                                    bvhStack.push(node.left);
+                                    bvhStack.push(node.right);
                                 }
                             }
                             else if(pushL){
-                                if(sp < 64u){ bvhStack[sp] = node.left; ++sp; }
+                                bvhStack.push(node.left);
                             }
                             else if(pushR){
-                                if(sp < 64u){ bvhStack[sp] = node.right; ++sp; }
+                                bvhStack.push(node.right);
                             }
                         }
                     }
@@ -2696,15 +2664,6 @@ Expected<VhacdResult> ComputeConvexDecompositionWithScheduler(
     if(out.hulls.empty())
         return MakeUnexpected(Failure());
     return out;
-}
-
-Expected<VhacdResult> ComputeConvexDecomposition(
-    in Span<f32x4> vertices,
-    in Span<u32> indices,
-    in VhacdParams params
-){
-    CpuTaskScheduler serialScheduler(0u);
-    return ComputeConvexDecompositionWithScheduler(vertices, indices, params, serialScheduler);
 }
 
 

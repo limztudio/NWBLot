@@ -173,15 +173,6 @@ public:
     )const;
     [[nodiscard]] b8 scheduleGraph(
         const GpuTaskGraph& graph,
-        Alloc::ScratchArena& scratchArena,
-        GpuTaskGraphAnalysis& analysis,
-        GpuTaskGraphQueueAssignments& assignments,
-        GpuCompiledGraph& compiledGraph,
-        GpuRecordedGraph& recordedGraph,
-        GpuGraphSubmissionTransaction& transaction
-    )const;
-    [[nodiscard]] b8 scheduleGraph(
-        const GpuTaskGraph& graph,
         const GpuTaskGraphCompileOptions& compileOptions,
         Alloc::ScratchArena& scratchArena,
         GpuTaskGraphAnalysis& analysis,

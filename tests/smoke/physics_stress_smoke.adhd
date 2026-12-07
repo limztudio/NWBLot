@@ -75,13 +75,12 @@ class PhysicsStressProject : IProjectEntryCallbacks{
             return false;
         }
 
-        CpuTaskScheduler serialScheduler(0u);
         u32 completedCases = 0u;
 
         if(mode == "smoke"){
-            if(!RunPhysicsGpuParitySmoke(this.m_context.graphics, this.m_gpuDispatcher, this.m_context.cpuTasks, this.m_context, ActiveSceneSubsystemsRef(this.m_sceneSubsystems)))
+            if(!RunPhysicsGpuParitySmoke(this.m_context.graphics, this.m_gpuDispatcher, this.m_context, ActiveSceneSubsystemsRef(this.m_sceneSubsystems)))
                 return false;
-            if(!RunPhysicsStressTier(256u, 10u, 20u, false, this.m_gpuDispatcher, this.m_context.cpuTasks, serialScheduler, completedCases))
+            if(!RunPhysicsStressTier(256u, 10u, 20u, false, this.m_gpuDispatcher, completedCases))
                 return false;
         }
         else{
@@ -91,7 +90,7 @@ class PhysicsStressProject : IProjectEntryCallbacks{
             tiers[2u] = 1024u;
             tiers[3u] = 2048u;
             for(usize ti = 0u; ti < tiers.size(); ++ti){
-                if(!RunPhysicsStressTier(tiers[ti], 15u, 60u, true, this.m_gpuDispatcher, this.m_context.cpuTasks, serialScheduler, completedCases))
+                if(!RunPhysicsStressTier(tiers[ti], 15u, 60u, true, this.m_gpuDispatcher, completedCases))
                     return false;
             }
         }
@@ -224,8 +223,8 @@ b8 RunPhysicsStressCase(
     in b8 useGpuDispatcher,
     in PhysicsBackendMode backendMode,
     in f32 gpuWorkloadFraction,
-    mut PhysicsGpuDispatcher gpuDispatcher,
-    mut CpuTaskScheduler scheduler
+    in b8 enableCpuParallel,
+    mut PhysicsGpuDispatcher gpuDispatcher
 ){
     if(measureSteps == 0u)
         return false;
@@ -238,6 +237,7 @@ b8 RunPhysicsStressCase(
     }
 
     physWorld.setBackendMode(backendMode);
+    physWorld.setCpuParallelEnabled(enableCpuParallel);
     physWorld.setGpuDispatchThreshold(s_DefaultGpuBodyThreshold);
     physWorld.setGpuWorkloadFraction(gpuWorkloadFraction);
 
@@ -246,9 +246,9 @@ b8 RunPhysicsStressCase(
 
     for(u32 s = 0u; s < warmupSteps; ++s){
         if(useGpuDispatcher)
-            StepWorldWithGpu(physWorld, gpuDispatcher, dt, subSteps, scheduler);
+            StepWorldWithGpu(physWorld, gpuDispatcher, dt, subSteps);
         else
-            StepPhysicsWorld(physWorld, dt, subSteps, scheduler);
+            StepPhysicsWorld(physWorld, dt, subSteps);
     }
 
     Vector<f64> samplesMs;
@@ -258,9 +258,9 @@ b8 RunPhysicsStressCase(
     for(u32 s = 0u; s < measureSteps; ++s){
         const Timer stepStart = TimerNow();
         if(useGpuDispatcher)
-            StepWorldWithGpu(physWorld, gpuDispatcher, dt, subSteps, scheduler);
+            StepWorldWithGpu(physWorld, gpuDispatcher, dt, subSteps);
         else
-            StepPhysicsWorld(physWorld, dt, subSteps, scheduler);
+            StepPhysicsWorld(physWorld, dt, subSteps);
         const f64 stepMs = DurationInMS<f64>(TimerNow(), stepStart);
         samplesMs[s] = stepMs;
         totalMs += stepMs;
@@ -611,7 +611,7 @@ b8 BuildGpuParityCoreScene(mut PhysicsWorld w, mut Vector<BodyId> outDynBodies){
     return true;
 }
 
-b8 RunGpuParityCoreSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTaskScheduler scheduler, mut f32 outHullY){
+b8 RunGpuParityCoreSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut f32 outHullY){
     PhysicsWorld cpuWorld;
     cpuWorld.setBackendMode(PhysicsBackendMode::CpuOnly);
     PhysicsWorld gpuWorld;
@@ -631,8 +631,8 @@ b8 RunGpuParityCoreSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTaskSc
     const f32 dt = 1.0f / 60.0f;
 
     for(u32 step = 0u; step < 28u; ++step){
-        StepPhysicsWorld(cpuWorld, dt, 4u, scheduler);
-        StepWorldWithGpu(gpuWorld, gpuDispatcher, dt, 4u, scheduler);
+        StepPhysicsWorld(cpuWorld, dt, 4u);
+        StepWorldWithGpu(gpuWorld, gpuDispatcher, dt, 4u);
         if(gpuWorld.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu){
             error("PhysicsStressSmoke: core parity expected Gpu backend on step {}", step);
             return false;
@@ -899,7 +899,7 @@ b8 BuildAllSevenJointsScene(mut PhysicsWorld w, mut Vector<BodyId> outFollowers)
     return w.createJoint(j7).has_value();
 }
 
-b8 RunGpuParityJointsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTaskScheduler scheduler){
+b8 RunGpuParityJointsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
     const f32 dt = 1.0f / 60.0f;
 
     PhysicsWorld joCpu;
@@ -914,8 +914,8 @@ b8 RunGpuParityJointsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTask
         return false;
 
     for(u32 step = 0u; step < 12u; ++step){
-        StepPhysicsWorld(joCpu, dt, 4u, scheduler);
-        StepWorldWithGpu(joGpu, gpuDispatcher, dt, 4u, scheduler);
+        StepPhysicsWorld(joCpu, dt, 4u);
+        StepWorldWithGpu(joGpu, gpuDispatcher, dt, 4u);
         in WorldStepStats st = joGpu.lastStepStats();
         if(st.contactCount != 0u || st.jointCount != 2u || st.backendUsed != ExecutionBackendUsed::Gpu){
             error(
@@ -947,8 +947,8 @@ b8 RunGpuParityJointsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTask
     b8 cpuSawBreak = false;
     b8 gpuSawBreak = false;
     for(u32 step = 0u; step < 18u; ++step){
-        StepPhysicsWorld(allCpu, dt, 4u, scheduler);
-        StepWorldWithGpu(allGpu, gpuDispatcher, dt, 4u, scheduler);
+        StepPhysicsWorld(allCpu, dt, 4u);
+        StepWorldWithGpu(allGpu, gpuDispatcher, dt, 4u);
         if(allGpu.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu){
             error("PhysicsStressSmoke: 7-joint parity expected Gpu backend on step {}", step);
             return false;
@@ -980,7 +980,7 @@ b8 RunGpuParityJointsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTask
     return true;
 }
 
-b8 RunGpuParityLbvhAndBulletToiSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTaskScheduler scheduler, mut f32 outFirstBulletY){
+b8 RunGpuParityLbvhAndBulletToiSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut f32 outFirstBulletY){
     const f32 dt = 1.0f / 60.0f;
     ShapeDef sd;
     sd.density = 1.0f;
@@ -1016,7 +1016,7 @@ b8 RunGpuParityLbvhAndBulletToiSubtest(mut PhysicsGpuDispatcher gpuDispatcher, m
 
     b8 sawLbvhContacts = false;
     for(u32 step = 0u; step < 6u; ++step){
-        StepWorldWithGpu(lbvhWorld, gpuDispatcher, dt, 4u, scheduler);
+        StepWorldWithGpu(lbvhWorld, gpuDispatcher, dt, 4u);
         in WorldStepStats st = lbvhWorld.lastStepStats();
         if(st.backendUsed != ExecutionBackendUsed::Gpu){
             error("PhysicsStressSmoke: LBVH >512 parity expected Gpu backend on step {}", step);
@@ -1093,7 +1093,7 @@ b8 RunGpuParityLbvhAndBulletToiSubtest(mut PhysicsGpuDispatcher gpuDispatcher, m
         return false;
 
     for(u32 step = 0u; step < 2u; ++step){
-        StepWorldWithGpu(toiWorld, gpuDispatcher, dt, 4u, scheduler);
+        StepWorldWithGpu(toiWorld, gpuDispatcher, dt, 4u);
         if(toiWorld.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu){
             error("PhysicsStressSmoke: bullet TOI expected Gpu backend on step {}", step);
             return false;
@@ -1117,7 +1117,7 @@ b8 RunGpuParityLbvhAndBulletToiSubtest(mut PhysicsGpuDispatcher gpuDispatcher, m
     return true;
 }
 
-b8 RunGpuParityResidentAndExportSubtest(mut GraphicsRuntime graphics, mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTaskScheduler scheduler){
+b8 RunGpuParityResidentAndExportSubtest(mut GraphicsRuntime graphics, mut PhysicsGpuDispatcher gpuDispatcher){
     const f32 dt = 1.0f / 60.0f;
     ShapeDef sd;
     sd.density = 1.0f;
@@ -1164,8 +1164,8 @@ b8 RunGpuParityResidentAndExportSubtest(mut GraphicsRuntime graphics, mut Physic
     if(!cpuWorld.createHullShape(cpuStatic, sd, boxHull.value()).has_value() || !resWorld.createHullShape(resStatic, sd, boxHull.value()).has_value())
         return false;
 
-    StepPhysicsWorld(cpuWorld, dt, 4u, scheduler);
-    StepWorldWithGpu(resWorld, gpuDispatcher, dt, 4u, scheduler);
+    StepPhysicsWorld(cpuWorld, dt, 4u);
+    StepWorldWithGpu(resWorld, gpuDispatcher, dt, 4u);
     if(resWorld.lastStepStats().backendUsed != ExecutionBackendUsed::Gpu){
         error("PhysicsStressSmoke: resident step 0 expected Gpu backend");
         return false;
@@ -1175,13 +1175,13 @@ b8 RunGpuParityResidentAndExportSubtest(mut GraphicsRuntime graphics, mut Physic
         error("PhysicsStressSmoke: stepGpuResidentBodies warm no-readback failed");
         return false;
     }
-    StepPhysicsWorld(cpuWorld, dt, 4u, scheduler);
+    StepPhysicsWorld(cpuWorld, dt, 4u);
 
     if(!gpuDispatcher.stepGpuResidentBodies(resWorld, dt, 4u, true)){
         error("PhysicsStressSmoke: stepGpuResidentBodies warm readback failed");
         return false;
     }
-    StepPhysicsWorld(cpuWorld, dt, 4u, scheduler);
+    StepPhysicsWorld(cpuWorld, dt, 4u);
 
     for(usize bi = 0u; bi < cpuBodies.size(); ++bi){
         const Transform3D cXf = cpuWorld.tryGetBodyTransform(cpuBodies[bi]).value();
@@ -1200,7 +1200,7 @@ b8 RunGpuParityResidentAndExportSubtest(mut GraphicsRuntime graphics, mut Physic
     bindings[1u].bodyDestFlags = u32x4(resStatic.index, 1u, 202u, 2u);
     bindings[1u].scalePad = f32x4(0.5f, 1.25f, 3.0f, 0.0f);
     Vector<GpuPhysicsRenderTransformOut> exported;
-    if(!gpuDispatcher.exportRenderTransforms(resWorld, Span<GpuPhysicsRenderTransformBinding>(bindings.data(), 2u), Span<GpuPhysicsBodyPose>(), exported) || exported.size() != 2u){
+    if(!gpuDispatcher.exportRenderTransforms(resWorld, Span<GpuPhysicsRenderTransformBinding>(bindings.data(), 2u), Span<GpuPhysicsExportPose>(), exported) || exported.size() != 2u){
         error("PhysicsStressSmoke: exportRenderTransforms failed");
         return false;
     }
@@ -1208,14 +1208,14 @@ b8 RunGpuParityResidentAndExportSubtest(mut GraphicsRuntime graphics, mut Physic
     const Transform3D dynXf = resWorld.tryGetBodyTransform(resBodies[0u]).value();
     const Transform3D stXf = resWorld.tryGetBodyTransform(resStatic).value();
     if(
-        ComputeVec3MaxDiff(VectorSingle(exported[0u].translationFlags), VectorSingle(dynXf.position)) >= 0.02f
+        ComputeVec3MaxDiff(VectorSingle(exported[0u].translation.x, exported[0u].translation.y, exported[0u].translation.z, 0.0f), VectorSingle(dynXf.position)) >= 0.02f
         || ComputeQuatAbsDot(VectorSingle(exported[0u].rotation), VectorSingle(dynXf.rotation)) <= 0.999f
-        || ComputeVec3MaxDiff(VectorSingle(exported[0u].scaleEntityId), VectorSingle(bindings[0u].scalePad)) >= 1.0e-4f
-        || bit_cast<u32>(exported[0u].scaleEntityId.w) != 101u
-        || ComputeVec3MaxDiff(VectorSingle(exported[1u].translationFlags), VectorSingle(stXf.position)) >= 0.02f
+        || ComputeVec3MaxDiff(VectorSingle(exported[0u].scale.x, exported[0u].scale.y, exported[0u].scale.z, 0.0f), VectorSingle(bindings[0u].scalePad)) >= 1.0e-4f
+        || exported[0u].entityId != 101u
+        || ComputeVec3MaxDiff(VectorSingle(exported[1u].translation.x, exported[1u].translation.y, exported[1u].translation.z, 0.0f), VectorSingle(stXf.position)) >= 0.02f
         || ComputeQuatAbsDot(VectorSingle(exported[1u].rotation), VectorSingle(stXf.rotation)) <= 0.999f
-        || ComputeVec3MaxDiff(VectorSingle(exported[1u].scaleEntityId), VectorSingle(bindings[1u].scalePad)) >= 1.0e-4f
-        || bit_cast<u32>(exported[1u].scaleEntityId.w) != 202u
+        || ComputeVec3MaxDiff(VectorSingle(exported[1u].scale.x, exported[1u].scale.y, exported[1u].scale.z, 0.0f), VectorSingle(bindings[1u].scalePad)) >= 1.0e-4f
+        || exported[1u].entityId != 202u
     ){
         error("PhysicsStressSmoke: exportRenderTransforms parity mismatch");
         return false;
@@ -1607,12 +1607,12 @@ b8 RunGpuParityZeroReadbackResidentSubtest(mut PhysicsGpuDispatcher gpuDispatche
     bulBinds[0u].bodyDestFlags = u32x4(bulBody.index, 0u, 77u, 1u);
     bulBinds[0u].scalePad = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
     Vector<GpuPhysicsRenderTransformOut> bulExported;
-    if(!gpuDispatcher.exportRenderTransforms(bulletWorld, Span<GpuPhysicsRenderTransformBinding>(bulBinds.data(), 1u), Span<GpuPhysicsBodyPose>(), bulExported) || bulExported.size() != 1u){
+    if(!gpuDispatcher.exportRenderTransforms(bulletWorld, Span<GpuPhysicsRenderTransformBinding>(bulBinds.data(), 1u), Span<GpuPhysicsExportPose>(), bulExported) || bulExported.size() != 1u){
         error("PhysicsStressSmoke: resident bullet TOI export failed");
         return false;
     }
-    if(!IsFinite(VectorSingle(bulExported[0u].translationFlags)) || bulExported[0u].translationFlags.y <= 0.05f){
-        error("PhysicsStressSmoke: resident bullet TOI tunneled thin wall (y={:.3f})", bulExported[0u].translationFlags.y);
+    if(!IsFinite(VectorSingle(bulExported[0u].translation.x, bulExported[0u].translation.y, bulExported[0u].translation.z, 0.0f)) || bulExported[0u].translation.y <= 0.05f){
+        error("PhysicsStressSmoke: resident bullet TOI tunneled thin wall (y={:.3f})", bulExported[0u].translation.y);
         return false;
     }
     return true;
@@ -1649,7 +1649,7 @@ Expected<GpuTaskId> DeclareSmokePhysicsExportTask(
     singleTarget[0u].baseFloat4Offset = 0u;
     singleTarget[0u].bindingOffset = 0u;
     singleTarget[0u].bindingCount = cast<u32>(bindings.size());
-    if(!gpuDispatcher.declareBatchExportRenderTransformsTasks(graph, world, bindings, Span<GpuPhysicsBodyPose>(), Span<PhysicsBatchExportTargetInput>(singleTarget.data(), 1u), Name("physics/smoke/export_tg"), false, false, GpuTaskId(), exportTaskId))
+    if(!gpuDispatcher.declareBatchExportRenderTransformsTasks(graph, world, bindings, Span<GpuPhysicsExportPose>(), Span<PhysicsBatchExportTargetInput>(singleTarget.data(), 1u), Name("physics/smoke/export_tg"), false, false, GpuTaskId(), exportTaskId))
         return MakeUnexpected(Failure());
     return Expected<GpuTaskId>(exportTaskId);
 }
@@ -1770,7 +1770,7 @@ b8 RunGpuParityAsyncAndTaskGraphExportSubtest(mut GraphicsRuntime graphics, mut 
     return RunSmokeTaskGraphTrsExportCheck(graphics, gpuDispatcher, w, bindSpan, Name("physics/smoke/export_batch_tg"), xf0, xf1, "declareBatchExportRenderTransformsTasks");
 }
 
-b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut CpuTaskScheduler scheduler){
+b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher){
     const f32 dt = 1.0f / 60.0f;
 
     {
@@ -1842,7 +1842,7 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut Cpu
             cpuSb.applyForceField(softWorld, windField, softWorld.gravity(), softEnv.elapsedTimeSec + dt, dt);
             cpuSb.step(softWorld, dt);
             Aabb3D gpuSoftAabb;
-            if(!gpuDispatcher.stepSoftBodyGpu(gpuSb, softWorld, softEnvOpt, dt, true, Optional<in SoftBodyGpuDeformTarget>(), gpuSoftAabb, false)){
+            if(!gpuDispatcher.stepSoftBodyGpu(gpuSb, softWorld, softEnvOpt, dt, true, gpuSoftAabb, false)){
                 error("PhysicsStressSmoke: stepSoftBodyGpu failed at step {}", s);
                 return false;
             }
@@ -1942,7 +1942,7 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut Cpu
 
         for(u32 s = 0u; s < 25u; ++s){
             cpuEnv.step(cpuEnvW, dt);
-            StepPhysicsWorld(cpuEnvW, dt, 1u, scheduler);
+            StepPhysicsWorld(cpuEnvW, dt, 1u);
             if(!gpuDispatcher.applyEnvironmentGpu(gpuEnvW, gpuEnv, dt)){
                 error("PhysicsStressSmoke: applyEnvironmentGpu failed at step {}", s);
                 return false;
@@ -1997,8 +1997,14 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut Cpu
         if(!expW.createSphereShape(farBody, ShapeDef(), sph.value()).has_value())
             return false;
 
-        if(!gpuDispatcher.applyExplosionGpu(expW, VectorSingle(0.0f), 6.0f, 20.0f, 0.5f, 1.0f, true, Filter())){
-            error("PhysicsStressSmoke: applyExplosionGpu failed");
+        ExplosionDef expDef;
+        expDef.position = f32x4(0.0f, -1.0f, 0.0f, 0.0f);
+        expDef.radius = 2.0f;
+        expDef.falloff = 4.0f;
+        expDef.impulsePerLength = 10.0f;
+        expDef.useCustomFilter = false;
+        if(!gpuDispatcher.applyExplosionDefGpu(expW, expDef, true)){
+            error("PhysicsStressSmoke: applyExplosionDefGpu failed");
             return false;
         }
         const f32x4 nearVel = expW.tryGetLinearVelocity(nearBody).value();
@@ -2010,7 +2016,7 @@ b8 RunGpuParitySubsystemsSubtest(mut PhysicsGpuDispatcher gpuDispatcher, mut Cpu
             || Vector3Length(VectorSingle(farVel)).x >= 1.0e-4f
         ){
             error(
-                "PhysicsStressSmoke: applyExplosionGpu velocity check failed (near=({:.3f},{:.3f}) farMag={:.4f})"
+                "PhysicsStressSmoke: applyExplosionDefGpu velocity check failed (near=({:.3f},{:.3f}) farMag={:.4f})"
                 , nearVel.x
                 , nearVel.y
                 , Vector3Length(VectorSingle(farVel)).x
@@ -2330,7 +2336,7 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
     {
         World world(context.objectArena, context.cpuTasks);
         mut MeshSystem meshSystem = world.addSystem<MeshSystem>(world);
-        mut SoftBodyMeshSystem softBodyMeshSystem = world.addSystem<SoftBodyMeshSystem>(world, graphics, context.assetManager, meshSystem);
+        mut SoftBodyMeshSystem softBodyMeshSystem = world.addSystem<SoftBodyMeshSystem>(world, graphics, context.assetManager, meshSystem, context.shaderPathResolver);
 
         Vector<f32x3u> gridPos;
         gridPos.reserve(9u);
@@ -2406,6 +2412,82 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
                 error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem deformation update mismatch");
                 sbOk = false;
             }
+            else{
+                GpuReadbackHandle<f32x3u> posRb;
+                GpuReadbackHandle<RuntimeMeshLocalBounds> boundsRb;
+                if(
+                    !posRb.ensureStagingCapacity(device, 9u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/sb_pos_rb"))
+                    || !boundsRb.ensureStagingCapacity(device, 1u, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("physics/smoke/sb_bounds_rb"))
+                ){
+                    posRb.release();
+                    boundsRb.release();
+                    error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem readback alloc failed");
+                    sbOk = false;
+                }
+                else{
+                    in BufferHandle srcPosBuf = r2.value().runtimeMesh.buffers.positionBuffer;
+                    in BufferHandle srcBoundsBuf = r2.value().runtimeMesh.localBoundsBuffer;
+                    in BufferHandle dstPosBuf = posRb.stagingBuffer();
+                    in BufferHandle dstBoundsBuf = boundsRb.stagingBuffer();
+                    const auto rbToken = graphics.standaloneGraph().submitStandaloneTaskGraph(
+                        lambda[in srcPosBuf, in srcBoundsBuf, in dstPosBuf, in dstBoundsBuf](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+                            GpuGraphResourceDesc posSrcDesc;
+                            posSrcDesc.setIdentity(srcPosBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB Pos Src")
+                                .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::Common).setQueueSharing(srcPosBuf.deref().getCreationDescription().queueSharing);
+                            GpuGraphResourceDesc bndSrcDesc;
+                            bndSrcDesc.setIdentity(srcBoundsBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB Bounds Src")
+                                .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::Common).setQueueSharing(srcBoundsBuf.deref().getCreationDescription().queueSharing);
+                            GpuGraphResourceDesc posDstDesc;
+                            posDstDesc.setIdentity(dstPosBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB Pos Dst")
+                                .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+                            GpuGraphResourceDesc bndDstDesc;
+                            bndDstDesc.setIdentity(dstBoundsBuf.deref().getCreationDescription().debugName).setMarkerLabel("SB Bounds Dst")
+                                .setType(GpuGraphResourceType::Buffer).setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
+
+                            const auto sPos = graph.importBuffer(srcPosBuf, posSrcDesc);
+                            const auto sBnd = graph.importBuffer(srcBoundsBuf, bndSrcDesc);
+                            const auto dPos = graph.importBuffer(dstPosBuf, posDstDesc);
+                            const auto dBnd = graph.importBuffer(dstBoundsBuf, bndDstDesc);
+                            if(!sPos.has_value() || !sBnd.has_value() || !dPos.has_value() || !dBnd.has_value())
+                                return MakeUnexpected(Failure());
+
+                            Array<GpuCopyBufferTaskRegion, 2u> regions;
+                            regions[0u].source = sPos.value();
+                            regions[0u].destination = dPos.value();
+                            regions[0u].dataSizeBytes = 9u * cast<u64>(size_of<f32x3u>());
+                            regions[1u].source = sBnd.value();
+                            regions[1u].destination = dBnd.value();
+                            regions[1u].dataSizeBytes = cast<u64>(size_of<RuntimeMeshLocalBounds>());
+                            GpuTaskDesc copyDesc;
+                            copyDesc.setIdentity(Name("physics/smoke/sb_deform_rb_copy")).setMarkerLabel("SoftBody Deform Readback Copy");
+                            return graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(regions));
+                        },
+                        graphicsQueue
+                    );
+                    Vector<f32x3u> readPositions;
+                    Vector<RuntimeMeshLocalBounds> readBounds;
+                    b8 rbOk = false;
+                    if(rbToken.has_value()){
+                        posRb.markGraphCopyScheduled(9u);
+                        boundsRb.markGraphCopyScheduled(1u);
+                        posRb.attachToken(rbToken.value());
+                        boundsRb.attachToken(rbToken.value());
+                        rbOk = posRb.waitAndRead(device, readPositions) && boundsRb.waitAndRead(device, readBounds);
+                    }
+                    posRb.release();
+                    boundsRb.release();
+                    if(
+                        !rbOk
+                        || readPositions.size() < 9u
+                        || readBounds.empty()
+                        || Abs(readPositions[4u].y - 1.5f) > 1.0e-3f
+                        || readBounds[0u].maxBounds.y < 1.49f
+                    ){
+                        error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem GPU deform readback mismatch");
+                        sbOk = false;
+                    }
+                }
+            }
         }
 
         if(sbOk){
@@ -2426,6 +2508,15 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
                 error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem topology rebuild mismatch");
                 sbOk = false;
             }
+            else{
+                RuntimeMeshRequestSet liveReq(4u);
+                liveReq.add(r3.value().runtimeMesh.meshKey, r3.value().runtimeMesh.version);
+                meshSystem.markLiveRuntimeMeshes(liveReq);
+                if(!liveReq.containsLive(r3.value().runtimeMesh.meshKey, r3.value().runtimeMesh.version) || !liveReq.complete()){
+                    error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem markLiveRuntimeMeshes failed");
+                    sbOk = false;
+                }
+            }
         }
 
         if(sbOk){
@@ -2437,23 +2528,12 @@ b8 RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(
                 softBodyMeshSystem.render(fb);
             const auto r4 = meshSystem.resolveRenderableMeshStatus(sbEnt.id());
             if(
-                !r4.has_value()
-                || !r4.value().runtime
-                || !r4.value().runtimeMesh.valid()
-                || r4.value().runtimeMesh.meshletCount != 1u
-                || r4.value().runtimeMesh.meshletPrimitiveIndexCount != 3u
+                r4.has_value()
+                || r4.error() != RenderableMeshResolution::Empty
+                || !meshSystem.hasRuntimeMeshBinding(sbEnt.id())
             ){
-                error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem sentinel fallback failed");
+                error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem empty surface resolution failed");
                 sbOk = false;
-            }
-            else{
-                RuntimeMeshRequestSet liveReq(4u);
-                liveReq.add(r4.value().runtimeMesh.meshKey, r4.value().runtimeMesh.version);
-                meshSystem.markLiveRuntimeMeshes(liveReq);
-                if(!liveReq.containsLive(r4.value().runtimeMesh.meshKey, r4.value().runtimeMesh.version) || !liveReq.complete()){
-                    error("PhysicsStressSmoke: Wave4C SoftBodyMeshSystem markLiveRuntimeMeshes failed");
-                    sbOk = false;
-                }
             }
         }
 
@@ -2502,17 +2582,17 @@ b8 RunGpuParityWave5And6Subtest(
             return false;
         }
         in GpuPhysicsSpatialQueryResult mr = rayResults[0u];
-        const f32 barySum = mr.hitTriBary.x + mr.hitTriBary.y + mr.hitTriBary.z;
+        const f32 barySum = mr.hitBary.x + mr.hitBary.y + mr.hitBary.z;
         if(
             mr.hitIds.w == 0u
             || mr.hitIds.x != sMesh.index
-            || mr.hitTriBary.x < -1.0e-4f
-            || mr.hitTriBary.y < -1.0e-4f
-            || mr.hitTriBary.z < -1.0e-4f
+            || mr.hitBary.x < -1.0e-4f
+            || mr.hitBary.y < -1.0e-4f
+            || mr.hitBary.z < -1.0e-4f
             || Abs(VectorSingle(barySum - 1.0f)).x >= 1.0e-3f
-            || bit_cast<u32>(mr.hitTriBary.w) >= 2u
+            || mr.hitTriangleIndex >= 2u
         ){
-            error("PhysicsStressSmoke: Wave5 hitTriBary verification failed");
+            error("PhysicsStressSmoke: Wave5 hitBary verification failed");
             return false;
         }
 
@@ -2709,19 +2789,18 @@ b8 RunGpuParityWave5And6Subtest(
 b8 RunPhysicsGpuParitySmoke(
     mut GraphicsRuntime graphics,
     mut PhysicsGpuDispatcher gpuDispatcher,
-    mut CpuTaskScheduler scheduler,
     mut ProjectRuntimeContext context,
     in ActiveSceneSubsystemsRef activeSubsystems
 ){
     f32 hullY = 0.0f;
-    if(!RunGpuParityCoreSubtest(gpuDispatcher, scheduler, hullY))
+    if(!RunGpuParityCoreSubtest(gpuDispatcher, hullY))
         return false;
-    if(!RunGpuParityJointsSubtest(gpuDispatcher, scheduler))
+    if(!RunGpuParityJointsSubtest(gpuDispatcher))
         return false;
     f32 bulletY = 0.0f;
-    if(!RunGpuParityLbvhAndBulletToiSubtest(gpuDispatcher, scheduler, bulletY))
+    if(!RunGpuParityLbvhAndBulletToiSubtest(gpuDispatcher, bulletY))
         return false;
-    if(!RunGpuParityResidentAndExportSubtest(graphics, gpuDispatcher, scheduler))
+    if(!RunGpuParityResidentAndExportSubtest(graphics, gpuDispatcher))
         return false;
     if(!RunGpuParitySpatialQueriesSubtest(gpuDispatcher))
         return false;
@@ -2729,7 +2808,7 @@ b8 RunPhysicsGpuParitySmoke(
         return false;
     if(!RunGpuParityAsyncAndTaskGraphExportSubtest(graphics, gpuDispatcher))
         return false;
-    if(!RunGpuParitySubsystemsSubtest(gpuDispatcher, scheduler))
+    if(!RunGpuParitySubsystemsSubtest(gpuDispatcher))
         return false;
     if(!RunGpuParityWave4CContributorAndSoftBodyMeshSubtest(context, activeSubsystems))
         return false;
@@ -2746,40 +2825,38 @@ b8 RunPhysicsStressTier(
     in u32 measureSteps,
     in b8 includeSingleThreadAndHybridSweep,
     mut PhysicsGpuDispatcher gpuDispatcher,
-    mut CpuTaskScheduler mtScheduler,
-    mut CpuTaskScheduler serialScheduler,
     mut u32 inOutCaseCount
 ){
     if(includeSingleThreadAndHybridSweep){
         const String n1 = StringFormat("cpu_1t_{}", dynamicCount);
-        if(!RunPhysicsStressCase(StringView(n1), dynamicCount, warmupSteps, measureSteps, false, PhysicsBackendMode::CpuOnly, 0.0f, gpuDispatcher, serialScheduler))
+        if(!RunPhysicsStressCase(StringView(n1), dynamicCount, warmupSteps, measureSteps, false, PhysicsBackendMode::CpuOnly, 0.0f, false, gpuDispatcher))
             return false;
         ++inOutCaseCount;
     }
 
     const String nMt = StringFormat("cpu_mt_{}", dynamicCount);
-    if(!RunPhysicsStressCase(StringView(nMt), dynamicCount, warmupSteps, measureSteps, false, PhysicsBackendMode::CpuOnly, 0.0f, gpuDispatcher, mtScheduler))
+    if(!RunPhysicsStressCase(StringView(nMt), dynamicCount, warmupSteps, measureSteps, false, PhysicsBackendMode::CpuOnly, 0.0f, true, gpuDispatcher))
         return false;
     ++inOutCaseCount;
 
     const String nGpu = StringFormat("gpu100_{}", dynamicCount);
-    if(!RunPhysicsStressCase(StringView(nGpu), dynamicCount, warmupSteps, measureSteps, true, PhysicsBackendMode::GpuPreferred, 1.0f, gpuDispatcher, mtScheduler))
+    if(!RunPhysicsStressCase(StringView(nGpu), dynamicCount, warmupSteps, measureSteps, true, PhysicsBackendMode::GpuPreferred, 1.0f, true, gpuDispatcher))
         return false;
     ++inOutCaseCount;
 
     const String nH70 = StringFormat("hybrid70_{}", dynamicCount);
-    if(!RunPhysicsStressCase(StringView(nH70), dynamicCount, warmupSteps, measureSteps, true, PhysicsBackendMode::GpuPreferred, 0.7f, gpuDispatcher, mtScheduler))
+    if(!RunPhysicsStressCase(StringView(nH70), dynamicCount, warmupSteps, measureSteps, true, PhysicsBackendMode::GpuPreferred, 0.7f, true, gpuDispatcher))
         return false;
     ++inOutCaseCount;
 
     if(includeSingleThreadAndHybridSweep){
         const String nH50 = StringFormat("hybrid50_{}", dynamicCount);
-        if(!RunPhysicsStressCase(StringView(nH50), dynamicCount, warmupSteps, measureSteps, true, PhysicsBackendMode::GpuPreferred, 0.5f, gpuDispatcher, mtScheduler))
+        if(!RunPhysicsStressCase(StringView(nH50), dynamicCount, warmupSteps, measureSteps, true, PhysicsBackendMode::GpuPreferred, 0.5f, true, gpuDispatcher))
             return false;
         ++inOutCaseCount;
 
         const String nH30 = StringFormat("hybrid30_{}", dynamicCount);
-        if(!RunPhysicsStressCase(StringView(nH30), dynamicCount, warmupSteps, measureSteps, true, PhysicsBackendMode::GpuPreferred, 0.3f, gpuDispatcher, mtScheduler))
+        if(!RunPhysicsStressCase(StringView(nH30), dynamicCount, warmupSteps, measureSteps, true, PhysicsBackendMode::GpuPreferred, 0.3f, true, gpuDispatcher))
             return false;
         ++inOutCaseCount;
     }

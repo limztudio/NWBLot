@@ -23,7 +23,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo> scope, const b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
+b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, const b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
     expr.semanticChecked = false;
     expr.hasCachedTypeRef = false;
     b8 ok = true;
@@ -71,7 +71,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
         }
         if(local){
             const ParamPassingMode::Enum resolvedLocalRefMode = m_symbols.resolveRefMode(local->type);
-            if((!local->isParam && local->mode != ParamPassingMode::None) || resolvedLocalRefMode != ParamPassingMode::None)
+            if(((!local->isParam && local->mode != ParamPassingMode::None) || resolvedLocalRefMode != ParamPassingMode::None) && !m_symbols.isMutableGenericBorrowView(local->type))
                 expr.derefNotNull = true;
 
             if(isMutationTarget){
@@ -150,7 +150,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
             break;
         }
         const ParamPassingMode::Enum fieldRefMode = field ? m_symbols.resolveRefMode(field->type) : ParamPassingMode::None;
-        if(fieldRefMode != ParamPassingMode::None)
+        if(fieldRefMode != ParamPassingMode::None && !m_symbols.isMutableGenericBorrowView(field->type))
             expr.derefNotNull = true;
 
         if(isMutationTarget){
@@ -403,7 +403,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<const ScopedVarInfo>
                     }
                     const TypeRef* ft = m_symbols.substituteTypeParams(field->type, targetCls->templateParams, effectiveLhsTypeRef);
                     const ParamPassingMode::Enum fieldRefMode = m_symbols.resolveRefMode(ft);
-                    if(fieldRefMode != ParamPassingMode::None)
+                    if(fieldRefMode != ParamPassingMode::None && !m_symbols.isMutableGenericBorrowView(ft))
                         expr.derefNotNull = true;
                     if(isMutationTarget && fieldRefMode == ParamPassingMode::In){
                         reportError(errors, expr.span, "cannot mutate 'in' reference member");

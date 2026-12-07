@@ -1,0 +1,76 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "deform_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_mesh/soft_body/deform_local_bounds_cs"), shader_opt("maximal")]
+class SoftBodyDeformLocalBoundsPipeline{
+    [numthreads(s_SoftBodyDeformWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        in GpuBuffer<NwbRuntimeMeshBounds> meshletLocalBounds,
+        out GpuBuffer<NwbRuntimeMeshBounds> outLocalBounds,
+        in u32 meshletCount
+    ){
+        [groupshared] Array<f32x3u, s_SoftBodyDeformWorkgroupSize> s_LocalBoundsMin;
+        [groupshared] Array<f32x3u, s_SoftBodyDeformWorkgroupSize> s_LocalBoundsMax;
+        [groupshared] Array<u32, s_SoftBodyDeformWorkgroupSize> s_LocalBoundsValidCount;
+
+        const u32 lane = groupThreadID.x;
+        VectorSingle totalMin = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
+        VectorSingle totalMax = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
+        u32 validCnt = 0u;
+        for(u32 m = lane; m < meshletCount; m += s_SoftBodyDeformWorkgroupSize){
+            const NwbRuntimeMeshBounds mb = meshletLocalBounds[m];
+            if((mb.flags & s_RuntimeMeshBoundsFlagValid) == 0u)
+                continue;
+            const VectorSingle mMin = VectorSingle(mb.minBounds, 0.0f);
+            const VectorSingle mMax = VectorSingle(mb.maxBounds, 0.0f);
+            if(!NwbFiniteFloat3(mMin) || !NwbFiniteFloat3(mMax))
+                continue;
+            totalMin = Min(totalMin, mMin);
+            totalMax = Max(totalMax, mMax);
+            ++validCnt;
+        }
+        s_LocalBoundsMin[lane] = totalMin.xyz;
+        s_LocalBoundsMax[lane] = totalMax.xyz;
+        s_LocalBoundsValidCount[lane] = validCnt;
+        GroupMemoryBarrierWithGroupSync();
+
+        for(u32 stride = s_SoftBodyDeformWorkgroupSize >> 1u; stride > 0u; stride >>= 1u){
+            if(lane < stride){
+                s_LocalBoundsMin[lane] = Min(
+                    VectorSingle(s_LocalBoundsMin[lane], 0.0f),
+                    VectorSingle(s_LocalBoundsMin[lane + stride], 0.0f)
+                ).xyz;
+                s_LocalBoundsMax[lane] = Max(
+                    VectorSingle(s_LocalBoundsMax[lane], 0.0f),
+                    VectorSingle(s_LocalBoundsMax[lane + stride], 0.0f)
+                ).xyz;
+                s_LocalBoundsValidCount[lane] = s_LocalBoundsValidCount[lane] + s_LocalBoundsValidCount[lane + stride];
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+        if(lane != 0u)
+            return;
+
+        const VectorSingle redMin = VectorSingle(s_LocalBoundsMin[0u], 0.0f);
+        const VectorSingle redMax = VectorSingle(s_LocalBoundsMax[0u], 0.0f);
+        const b8 outValid = (meshletCount > 0u) && (s_LocalBoundsValidCount[0u] > 0u) && NwbFiniteFloat3(redMin) && NwbFiniteFloat3(redMax) && All(redMin <= redMax);
+        NwbRuntimeMeshBounds outLocal;
+        if(outValid){
+            outLocal.minBounds = redMin.xyz;
+            outLocal.flags = s_RuntimeMeshBoundsFlagValidFinite;
+            outLocal.maxBounds = redMax.xyz;
+        }
+        outLocalBounds[0u] = outLocal;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

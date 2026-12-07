@@ -62,6 +62,10 @@ b8 ValidVhacdParams(in u32 maxHulls, in u32 maxDepth, in u32 maxVerts, in f32 co
 }
 
 
+const u8 s_SurfaceMaterialFlagHasSurfaceVelocity = 0x01u;
+const u8 s_SurfaceMaterialFlagHasAnisotropicFriction = 0x02u;
+const u8 s_SurfaceMaterialFlagsMask = s_SurfaceMaterialFlagHasSurfaceVelocity | s_SurfaceMaterialFlagHasAnisotropicFriction;
+
 [serialize]
 class PhysicsSurfaceMaterialBinary{
     public f32x4 surfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
@@ -74,7 +78,8 @@ class PhysicsSurfaceMaterialBinary{
     public f32 tangentSpeed = 0.0f;
     public u8 frictionCombineMode = cast<u8>(MaterialCombineMode::GeometricMean);
     public u8 restitutionCombineMode = cast<u8>(MaterialCombineMode::Max);
-    public u16 reserved0 = 0u;
+    public u8 flags = 0u;
+    public u8 reserved0 = 0u;
     public u64 reserved1 = 0u;
 }
 
@@ -222,6 +227,9 @@ class SdfHeaderBinary{
 }
 
 const u8 s_ChainFlagIsLoop = 0x01u;
+const u8 s_ChainFlagHasGhostStart = 0x02u;
+const u8 s_ChainFlagHasGhostEnd = 0x04u;
+const u8 s_ChainFlagsMask = s_ChainFlagIsLoop | s_ChainFlagHasGhostStart | s_ChainFlagHasGhostEnd;
 
 [serialize]
 class ChainShapeHeaderBinary{
@@ -445,9 +453,9 @@ class PhysicsAssetBinaryCodec{
 
     public PhysicsSurfaceMaterialBinary packSurfaceMaterialFields(in SurfaceMaterial mat)const{
         PhysicsSurfaceMaterialBinary fields;
-        fields.surfaceVelocity = mat.surfaceVelocity;
-        fields.anisotropicFriction = mat.anisotropicFriction;
-        fields.frictionDirection = mat.frictionDirection;
+        fields.surfaceVelocity = f32x4(VectorSingle(mat.surfaceVelocity), 0.0f);
+        fields.anisotropicFriction = f32x4(VectorSingle(mat.anisotropicFriction), 0.0f);
+        fields.frictionDirection = f32x4(VectorSingle(mat.frictionDirection), 0.0f);
         fields.friction = mat.friction;
         fields.staticFriction = mat.staticFriction;
         fields.restitution = mat.restitution;
@@ -455,18 +463,24 @@ class PhysicsAssetBinaryCodec{
         fields.tangentSpeed = mat.tangentSpeed;
         fields.frictionCombineMode = cast<u8>(mat.frictionCombineMode);
         fields.restitutionCombineMode = cast<u8>(mat.restitutionCombineMode);
+        u8 matFlags = 0u;
+        if(mat.hasSurfaceVelocity)
+            matFlags |= s_SurfaceMaterialFlagHasSurfaceVelocity;
+        if(mat.hasAnisotropicFriction)
+            matFlags |= s_SurfaceMaterialFlagHasAnisotropicFriction;
+        fields.flags = matFlags;
         fields.reserved0 = 0u;
         fields.reserved1 = 0u;
         return fields;
     }
 
     public Expected<SurfaceMaterial> unpackSurfaceMaterialFields(in PhysicsSurfaceMaterialBinary fields)const{
-        if(fields.reserved0 != 0u || fields.reserved1 != 0u)
+        if((fields.flags & ~s_SurfaceMaterialFlagsMask) != 0u || fields.reserved0 != 0u || fields.reserved1 != 0u)
             return MakeUnexpected(Failure());
         SurfaceMaterial mat;
-        mat.surfaceVelocity = fields.surfaceVelocity;
-        mat.anisotropicFriction = fields.anisotropicFriction;
-        mat.frictionDirection = fields.frictionDirection;
+        mat.surfaceVelocity = f32x4(VectorSingle(fields.surfaceVelocity), 0.0f);
+        mat.anisotropicFriction = f32x4(VectorSingle(fields.anisotropicFriction), 0.0f);
+        mat.frictionDirection = f32x4(VectorSingle(fields.frictionDirection), 0.0f);
         mat.friction = fields.friction;
         mat.staticFriction = fields.staticFriction;
         mat.restitution = fields.restitution;
@@ -474,6 +488,8 @@ class PhysicsAssetBinaryCodec{
         mat.tangentSpeed = fields.tangentSpeed;
         mat.frictionCombineMode = cast<MaterialCombineMode>(fields.frictionCombineMode);
         mat.restitutionCombineMode = cast<MaterialCombineMode>(fields.restitutionCombineMode);
+        mat.hasSurfaceVelocity = (fields.flags & s_SurfaceMaterialFlagHasSurfaceVelocity) != 0u;
+        mat.hasAnisotropicFriction = (fields.flags & s_SurfaceMaterialFlagHasAnisotropicFriction) != 0u;
         if(!this.validSurfaceMaterial(mat))
             return MakeUnexpected(Failure());
         return mat;
@@ -1525,9 +1541,9 @@ class PhysicsAssetBinaryCodec{
             if(!IsValidPositionVec3(VectorSingle(chain.vertices[i], 0.0f)))
                 return false;
         }
-        if(chain.ghostStart.w != 0.0f && !IsValidPositionVec3(VectorSingle(chain.ghostStart, 0.0f)))
+        if(chain.hasGhostStart && !IsValidPositionVec3(VectorSingle(chain.ghostStart, 0.0f)))
             return false;
-        if(chain.ghostEnd.w != 0.0f && !IsValidPositionVec3(VectorSingle(chain.ghostEnd, 0.0f)))
+        if(chain.hasGhostEnd && !IsValidPositionVec3(VectorSingle(chain.ghostEnd, 0.0f)))
             return false;
         if(!IsFinite(VectorSingle(chain.localAabb.lowerBound)) || !IsFinite(VectorSingle(chain.localAabb.upperBound)))
             return false;
@@ -1611,8 +1627,14 @@ class PhysicsAssetBinaryCodec{
         hdr.materialCount = cast<u32>(chain.materials.size());
         hdr.segMatIndexCount = cast<u32>(chain.segmentMaterialIndices.size());
         hdr.radius = chain.radius;
+        u8 chFlags = 0u;
         if(chain.isLoop)
-            hdr.flags = s_ChainFlagIsLoop;
+            chFlags |= s_ChainFlagIsLoop;
+        if(chain.hasGhostStart)
+            chFlags |= s_ChainFlagHasGhostStart;
+        if(chain.hasGhostEnd)
+            chFlags |= s_ChainFlagHasGhostEnd;
+        hdr.flags = chFlags;
         AppendPOD(outBinary, hdr);
 
         if(!AppendBinaryVectorPayload(outBinary, chain.vertices).has_value())
@@ -1644,7 +1666,7 @@ class PhysicsAssetBinaryCodec{
         if(
             hdr.magic != s_ChainShapeMagic
             || hdr.version != s_ChainShapeVersion
-            || (hdr.flags & ~s_ChainFlagIsLoop) != 0u
+            || (hdr.flags & ~s_ChainFlagsMask) != 0u
             || hdr.nodeCount == 0u
             || hdr.bvhOrderCount == 0u
             || hdr.reserved0 != 0u
@@ -1678,6 +1700,8 @@ class PhysicsAssetBinaryCodec{
         chain.material = defMatRes.value();
         chain.radius = hdr.radius;
         chain.isLoop = (hdr.flags & s_ChainFlagIsLoop) != 0u;
+        chain.hasGhostStart = (hdr.flags & s_ChainFlagHasGhostStart) != 0u;
+        chain.hasGhostEnd = (hdr.flags & s_ChainFlagHasGhostEnd) != 0u;
 
         if(!ReadBinaryVectorPayload(binary, hdr.vertexCount, cursor, chain.vertices).has_value())
             return MakeUnexpected(Failure());

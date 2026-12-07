@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_ui/toolkit/gpu/effect_records.adhd>
 #include <impl/ecs_ui/toolkit/gpu/renderer_constants.adhd>
 #include <impl/ecs_ui/toolkit/gpu/scissor.adhd>
 
@@ -14,17 +15,17 @@ const GpuTimingScopeDefinition s_UiFrameTimingScope("render.frame");
 class GpuPaintParams{
     public f32x2u scale = f32x2u(0.0f, 0.0f);
     public f32x2u translate = f32x2u(0.0f, 0.0f);
-    public u32 textureSlot = s_ShaderUiInvalidHeapSlot;
-    public u32 samplerSlot = s_ShaderUiInvalidHeapSlot;
+    public GpuTexture2D<f32x4> texture;
+    public GpuSampler sampler;
     public u32 material = 0u;
     public u32 sdfChannel = 0u;
     public u32 sdfSpreadPixels = 0u;
-    public u32 effectBufferSlot = s_ShaderUiInvalidHeapSlot;
-    public u32 effectOffset = s_ShaderUiInvalidHeapSlot;
-    public u32 clipMaskOffset = s_ShaderUiInvalidHeapSlot;
+    public UiEffectBuffers effects;
+    public u32 effectIndex = s_ShaderUiInvalidEffectIndex;
+    public u32 clipMaskIndex = s_ShaderUiInvalidEffectIndex;
 }
 
-Expected<GpuPaintParams> TryInitializeGpuPaintParams(in GpuRasterGeometry geometry, in u32 samplerSlot){
+Expected<GpuPaintParams> TryInitializeGpuPaintParams(in GpuRasterGeometry geometry, in GpuSampler sampler){
     GpuPaintParams outPush;
     const VectorSingle projection = VectorSingle(s_GpuClipSpaceExtent, -s_GpuClipSpaceExtent, s_GpuClipSpaceExtent, -s_GpuClipSpaceExtent) * VectorSingle(geometry.pixelScale);
     const VectorSingle projectionScale = projection / VectorSingle(geometry.targetSize);
@@ -32,7 +33,7 @@ Expected<GpuPaintParams> TryInitializeGpuPaintParams(in GpuRasterGeometry geomet
     outPush.scale.y = projectionScale.y;
     outPush.translate.x = -1.0f;
     outPush.translate.y = 1.0f;
-    outPush.samplerSlot = samplerSlot;
+    outPush.sampler = sampler;
     if(!IsFinite(projectionScale.xy))
         return MakeUnexpected(Failure());
     return outPush;
@@ -169,33 +170,36 @@ b8 IsValidGpuTextureImageResourceDesc(
 
 void AssignGpuPaintMaterialParams(
     in PaintMaterial material,
-    in u32 textureSlot,
+    in GpuTexture2D<f32x4> texture,
     in u32 sdfChannel,
     in u32 sdfSpreadPixels,
-    in u32 effectBufferSlot,
-    in u32 effectOffset,
-    in u32 clipMaskOffset,
+    in UiEffectBuffers effects,
+    in u32 effectIndex,
+    in u32 clipMaskIndex,
     mut GpuPaintParams inOutPush
 ){
     inOutPush.material = cast<u32>(material);
-    inOutPush.textureSlot = textureSlot;
+    inOutPush.texture = texture;
     if(material == PaintMaterial::SdfGlyph){
         inOutPush.sdfChannel = sdfChannel;
         inOutPush.sdfSpreadPixels = sdfSpreadPixels;
     }
-    inOutPush.effectBufferSlot = effectBufferSlot;
-    inOutPush.effectOffset = effectOffset;
-    inOutPush.clipMaskOffset = clipMaskOffset;
+    inOutPush.effects = effects;
+    inOutPush.effectIndex = effectIndex;
+    inOutPush.clipMaskIndex = clipMaskIndex;
 }
 
 b8 SameGpuPaintParams(in GpuPaintParams lhs, in GpuPaintParams rhs){
     if(
         lhs.material != rhs.material
-        || lhs.textureSlot != rhs.textureSlot
-        || lhs.samplerSlot != rhs.samplerSlot
-        || lhs.effectBufferSlot != rhs.effectBufferSlot
-        || lhs.effectOffset != rhs.effectOffset
-        || lhs.clipMaskOffset != rhs.clipMaskOffset
+        || lhs.texture.slot != rhs.texture.slot
+        || lhs.sampler.slot != rhs.sampler.slot
+        || lhs.effects.gradients.slot != rhs.effects.gradients.slot
+        || lhs.effects.dropShadows.slot != rhs.effects.dropShadows.slot
+        || lhs.effects.analyticClips.slot != rhs.effects.analyticClips.slot
+        || lhs.effects.blurs.slot != rhs.effects.blurs.slot
+        || lhs.effectIndex != rhs.effectIndex
+        || lhs.clipMaskIndex != rhs.clipMaskIndex
         || lhs.scale.x != rhs.scale.x
         || lhs.scale.y != rhs.scale.y
         || lhs.translate.x != rhs.translate.x
@@ -228,7 +232,6 @@ b8 IsValidGpuPresentationAttachments(
     in usize colorAttachmentCount,
     in b8 colorTextureMatches,
     in b8 hasDepthAttachment,
-    in b8 hasShadingRateAttachment,
     in u32 backBufferWidth,
     in u32 targetWidth,
     in u32 backBufferHeight,
@@ -238,7 +241,6 @@ b8 IsValidGpuPresentationAttachments(
     return colorAttachmentCount == 1u
         && colorTextureMatches
         && !hasDepthAttachment
-        && !hasShadingRateAttachment
         && backBufferWidth == targetWidth
         && backBufferHeight == targetHeight
         && backBufferSampleCount == 1u;

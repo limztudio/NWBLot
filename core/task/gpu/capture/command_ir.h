@@ -571,7 +571,6 @@ public:
     }
     [[nodiscard]] b8 captureDraw(GpuTaskId task, GpuSubmissionPacketId packet, GpuPhysicalQueueId queue, const DrawArguments& arguments, b8 indexed);
     [[nodiscard]] b8 captureEndRenderPass(GpuTaskId task, GpuSubmissionPacketId packet, GpuPhysicalQueueId queue);
-    void rollback(usize recordCount)noexcept;
 
     [[nodiscard]] b8 captureUploadBuffer(
         GpuTaskId task,

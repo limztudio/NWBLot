@@ -8,6 +8,7 @@ target_link_libraries(nwb_pipeline_dependency_computer PUBLIC nwb_pipeline_tools
 target_compile_definitions(nwb_pipeline_dependency_computer PRIVATE NWB_COOK=1)
 
 nwb_declare_executable(nwb_dependency_computer)
+nwb_mark_tool_executable(nwb_dependency_computer)
 nwb_target_adhd_sources(nwb_dependency_computer NAMESPACE "NWB::Pipeline" SOURCES "${CMAKE_CURRENT_LIST_DIR}/module.adhd")
 nwb_target_link_libraries_whole_archive(nwb_dependency_computer
     nwb_assets_bunch_cook

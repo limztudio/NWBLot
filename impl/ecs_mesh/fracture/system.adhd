@@ -205,15 +205,18 @@ class FractureRuntimeMeshEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class FractureRetiredGpuEntry{
+    public RuntimeMeshDynamicGpuBuffers gpu;
+    public RuntimeMeshRetirementFence retireFence;
+}
+
 [system("fracture_mesh")]
 class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
     private mut World m_world;
     private mut GraphicsRuntime m_graphics;
     private mut IRuntimeMeshRegistry m_runtimeMeshRegistry;
     private HashMap<EntityID, FractureRuntimeMeshEntry> m_entries;
-    private Array<Vector<RuntimeMeshDynamicGpuBuffers>, 3u> m_retiredGpuBuffers;
-    private u32 m_retiredRingSlot = 0u;
-    private b8 m_syncedInUpdate = false;
+    private Vector<FractureRetiredGpuEntry> m_retiredGpuBuffers;
     private Vector<EntityID> m_staleEntities;
     private Vector<GpuTaskId> m_uploadTasksScratch;
     private FractureMeshBuildScratch m_buildScratch;
@@ -238,18 +241,13 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
     }
 
     public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
-        this.syncEntities();
-        this.m_syncedInUpdate = true;
         return Expected<void, CpuTaskAdmissionError>();
     }
 
     public b8 prepareResources(in FramebufferPtr framebuffer)override{
-        this.m_retiredRingSlot = (this.m_retiredRingSlot + 1u) % 3u;
-        this.m_retiredGpuBuffers[this.m_retiredRingSlot].clear();
-        if(!this.m_syncedInUpdate)
-            this.syncEntities();
-        this.m_syncedInUpdate = false;
-        return this.uploadPendingBatches();
+        this.reclaimRetiredGpuBuffers();
+        this.syncEntities();
+        return true;
     }
 
     public void render(in FramebufferPtr framebuffer)override{
@@ -259,22 +257,22 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
 
     public void invalidateResources()override{
         this.m_entries.clear();
-        for(usize s = 0u; s < 3u; ++s)
-            this.m_retiredGpuBuffers[s].clear();
-        this.m_retiredRingSlot = 0u;
-        this.m_syncedInUpdate = false;
+        this.m_retiredGpuBuffers.clear();
         this.m_uploadTasksScratch.clear();
         this.m_staleEntities.clear();
         this.m_buildScratch.clear();
         this.m_lastStructuralVersion = u64.max;
     }
 
-    public Expected<RuntimeMeshDesc> resolveRuntimeMesh(in EntityID entity)override{
+    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity)override{
         const auto found = this.m_entries.find(entity);
-        if(found == this.m_entries.end())
-            return MakeUnexpected(Failure());
+        if(found == this.m_entries.end()){
+            if(this.hasRuntimeMeshBinding(entity))
+                return MakeUnexpected(RenderableMeshResolution::Unavailable);
+            return MakeUnexpected(RenderableMeshResolution::Absent);
+        }
         if(!found.value().cpu.valid || !found.value().gpu.valid())
-            return MakeUnexpected(Failure());
+            return MakeUnexpected(RenderableMeshResolution::Unavailable);
         const RuntimeMeshDesc desc = BuildRuntimeMeshDescFromDynamicBuffers(
             found.value().gpu,
             found.value().entity,
@@ -286,7 +284,7 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
             cast<u32>(found.value().cpu.meshletPrimitiveIndices.size())
         );
         if(!desc.valid())
-            return MakeUnexpected(Failure());
+            return MakeUnexpected(RenderableMeshResolution::Unavailable);
         return desc;
     }
 
@@ -306,9 +304,24 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
         }
     }
 
+    private void reclaimRetiredGpuBuffers(){
+        usize keepIdx = 0u;
+        for(usize i = 0u; i < this.m_retiredGpuBuffers.size(); ++i){
+            if(IsRuntimeMeshRetirementFenceComplete(this.m_graphics, this.m_retiredGpuBuffers[i].retireFence))
+                continue;
+            if(keepIdx != i)
+                this.m_retiredGpuBuffers[keepIdx] = this.m_retiredGpuBuffers[i];
+            ++keepIdx;
+        }
+        this.m_retiredGpuBuffers.resize(keepIdx);
+    }
+
     private void retireGpuBuffers(mut RuntimeMeshDynamicGpuBuffers gpu){
         if(gpu.meshKey != s_NameNone){
-            this.m_retiredGpuBuffers[this.m_retiredRingSlot].push_back(gpu);
+            FractureRetiredGpuEntry retired;
+            retired.gpu = gpu;
+            retired.retireFence = CaptureRuntimeMeshRetirementFence(this.m_graphics);
+            this.m_retiredGpuBuffers.push_back(retired);
             gpu.reset();
         }
     }

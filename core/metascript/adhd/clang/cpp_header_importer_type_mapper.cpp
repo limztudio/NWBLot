@@ -26,99 +26,59 @@ namespace __hidden_cpp_header_importer_type_mapper{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] MStringView StripConstAndRefPrefix(MStringView text)noexcept{
-    for(;;){
-        while(!text.empty() && text.front() == ' ')
-            text.remove_prefix(1u);
-        while(!text.empty() && text.back() == ' ')
-            text.remove_suffix(1u);
-
-        b8 stripped = false;
-        for(const MStringView prefix : CppImporterSemantics::s_StripPrefixes){
-            if(text.starts_with(prefix)){
-                text.remove_prefix(prefix.size());
-                stripped = true;
-                break;
+[[nodiscard]] MString ExtractTopLevelNamespace(MetaArena& arena, CXCursor cursor){
+    MString topNs{arena};
+    CXCursor parent = ::clang_getCursorSemanticParent(cursor);
+    for(u32 guard = 0u; guard < 32u && !::clang_Cursor_isNull(parent); ++guard){
+        const CXCursorKind pk = ::clang_getCursorKind(parent);
+        if(pk == CXCursor_TranslationUnit || pk == CXCursor_InvalidFile)
+            break;
+        if(pk == CXCursor_Namespace){
+            if(::clang_Cursor_isInlineNamespace(parent) == 0u){
+                MString ns = ConsumeClangString(arena, ::clang_getCursorSpelling(parent));
+                if(!ns.empty())
+                    topNs = Move(ns);
             }
         }
-        if(stripped)
-            continue;
-        break;
+        else if(pk != CXCursor_LinkageSpec && pk != CXCursor_UnexposedDecl){
+            break;
+        }
+        parent = ::clang_getCursorSemanticParent(parent);
     }
-    while(!text.empty() && (text.back() == '&' || text.back() == '*' || text.back() == ' '))
-        text.remove_suffix(1u);
-    if(text.ends_with(CppImporterSemantics::s_TrailingConstSuffix)){
-        text.remove_suffix(CppImporterSemantics::s_TrailingConstSuffix.size());
-        while(!text.empty() && text.back() == ' ')
-            text.remove_suffix(1u);
-    }
-    return text;
+    return topNs;
 }
 
-[[nodiscard]] MStringView ExtractUnqualifiedLeaf(const MStringView text)noexcept{
-    const usize anglePos = text.find('<');
-    const MStringView base = (anglePos == MStringView::npos) ? text : text.substr(0u, anglePos);
-    const usize scopePos = base.rfind(ContractSemantics::s_CppScopeSeparator);
-    return (scopePos == MStringView::npos) ? base : base.substr(scopePos + ContractSemantics::s_CppScopeSeparator.size());
-}
-
-[[nodiscard]] MStringView ExtractNthTemplateArgText(const MStringView spelling, const usize targetIndex)noexcept{
-    const usize ltPos = spelling.find('<');
-    if(ltPos == MStringView::npos)
+[[nodiscard]] MStringView MapCanonicalDirectType(MetaArena& arena, const CXType canonical, const CXCursor canonDecl){
+    if(::clang_Cursor_isNull(canonDecl) || ::clang_getCursorKind(canonDecl) == CXCursor_NoDeclFound)
         return {};
 
-    u32 angleDepth = 0u;
-    u32 parenDepth = 0u;
-    usize argIndex = 0u;
-    usize argStart = ltPos + 1u;
-    for(usize i = ltPos + 1u; i < spelling.size(); ++i){
-        const MChar ch = spelling[i];
-        if(ch == '<'){
-            ++angleDepth;
+    const MString declName = ConsumeClangString(arena, ::clang_getCursorSpelling(canonDecl));
+    const MString topNs = ExtractTopLevelNamespace(arena, canonDecl);
+    const MStringView declView(declName.data(), declName.size());
+    const MStringView nsView(topNs.data(), topNs.size());
+
+    if(nsView == "std"){
+        if(declView == "basic_string" || declView == "basic_string_view"){
+            const CXType charType = ::clang_getCanonicalType(::clang_Type_getTemplateArgumentAsType(canonical, 0u));
+            const b8 isView = (declView == "basic_string_view");
+            if(charType.kind == CXType_Char_S || charType.kind == CXType_Char_U)
+                return isView ? MStringView("AStringView") : MStringView("AString");
+            if(charType.kind == CXType_WChar)
+                return isView ? MStringView("WStringView") : MStringView("WString");
+            return {};
         }
-        else if(ch == '>'){
-            if(angleDepth == 0u)
-                return (argIndex == targetIndex) ? TrimView(spelling.substr(argStart, i - argStart)) : MStringView();
-            --angleDepth;
-        }
-        else if(ch == '('){
-            ++parenDepth;
-        }
-        else if(ch == ')' && parenDepth > 0u){
-            --parenDepth;
-        }
-        else if(ch == ',' && angleDepth == 0u && parenDepth == 0u){
-            if(argIndex == targetIndex)
-                return TrimView(spelling.substr(argStart, i - argStart));
-            ++argIndex;
-            argStart = i + 1u;
-        }
+        if(declView == "error_code")
+            return "ErrorCode";
+        return {};
+    }
+
+    if(nsView.empty()){
+        if(declView == "Path")
+            return "Path";
+        if(declView == "Name")
+            return "Name";
     }
     return {};
-}
-
-[[nodiscard]] MStringView ExtractPositiveConstantCapacityText(MetaArena& arena, const MStringView spelling){
-    MStringView arg = ExtractNthTemplateArgText(spelling, 1u);
-    while(!arg.empty() && LiteralDecoder::IsIntegerLiteralSuffixChar(arg.back()))
-        arg.remove_suffix(1u);
-    if(arg.empty())
-        return CppImporterSemantics::s_DefaultCapacityText;
-    b8 nonZero = false;
-    for(const MChar ch : arg){
-        if(!IsAsciiDigit(ch))
-            return CppImporterSemantics::s_DefaultCapacityText;
-        if(ch != '0')
-            nonZero = true;
-    }
-    return nonZero ? InternArenaString(arena, arg) : CppImporterSemantics::s_DefaultCapacityText;
-}
-
-[[nodiscard]] const BuiltinGenericTypeInfo* FindGenericContainer(const MStringView name)noexcept{
-    if(const BuiltinGenericTypeInfo* info = FindBuiltinGenericType(name))
-        return info;
-    if(const MStringView aliasedName = CppImporterSemantics::ResolveContainerSuffixAlias(name); !aliasedName.empty())
-        return FindBuiltinGenericType(aliasedName);
-    return nullptr;
 }
 
 [[nodiscard]] constexpr b8 IsUnsupportedCppTypeKind(const CXTypeKind kind)noexcept{
@@ -212,7 +172,7 @@ TypeRef* CloneTypeRefDeep(MetaArena& arena, const TypeRef* const src){
     TypeRef* dst = AllocateAstNode<TypeRef>(arena);
     dst->name = InternArenaString(arena, src->name);
     dst->refMode = src->refMode;
-    dst->inferredCaptureBytes = src->inferredCaptureBytes;
+    dst->funcCaptureBytes = src->funcCaptureBytes;
     dst->span = src->span;
     dst->isFuncType = src->isFuncType;
     dst->isAuto = src->isAuto;
@@ -221,7 +181,7 @@ TypeRef* CloneTypeRefDeep(MetaArena& arena, const TypeRef* const src){
         for(const TypeArg& targ : src->templateArgs){
             TypeArg copyArg;
             copyArg.type = CloneTypeRefDeep(arena, targ.type);
-            copyArg.constantText = InternArenaString(arena, targ.constantText);
+            copyArg.constantExpr = CloneConstantExpr(arena, targ.constantExpr, true);
             dst->templateArgs.push_back(copyArg);
         }
     }
@@ -280,51 +240,50 @@ MStringView MapRawBuiltinScalarKind(const CXTypeKind kind)noexcept{
 TypeRef* ImporterContext::mapGenericContainerType(
     CXType type,
     CXType canonical,
-    const MStringView rawSpelling,
-    const MStringView sugaredLeaf,
     const ParamPassingMode::Enum refMode,
     const u32 depth,
     b8& outWasGenericContainer
 ){
     outWasGenericContainer = false;
-    const BuiltinGenericTypeInfo* genericInfo = __hidden_cpp_header_importer_type_mapper::FindGenericContainer(sugaredLeaf);
+
+    CXCursor canonDecl = ::clang_getTypeDeclaration(canonical);
+    if(::clang_Cursor_isNull(canonDecl) || ::clang_getCursorKind(canonDecl) == CXCursor_NoDeclFound)
+        canonDecl = ::clang_getTypeDeclaration(type);
+    if(::clang_Cursor_isNull(canonDecl) || ::clang_getCursorKind(canonDecl) == CXCursor_NoDeclFound)
+        return nullptr;
+
+    const MString declName = ConsumeClangString(m_arena, ::clang_getCursorSpelling(canonDecl));
+    const MString topNs = __hidden_cpp_header_importer_type_mapper::ExtractTopLevelNamespace(m_arena, canonDecl);
+    const MStringView adhdName = CppImporterSemantics::FindCanonicalContainer(
+        MStringView(topNs.data(), topNs.size()),
+        MStringView(declName.data(), declName.size())
+    );
+    if(adhdName.empty())
+        return nullptr;
+
+    const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(adhdName);
     if(!genericInfo)
         return nullptr;
 
     outWasGenericContainer = true;
 
-    CXType specType = type;
-    int numTArgs = ::clang_Type_getNumTemplateArguments(specType);
-    if(numTArgs <= 0 && specType.kind == CXType_Elaborated){
-        const CXType named = ::clang_Type_getNamedType(specType);
-        if(named.kind != CXType_Invalid){
-            specType = named;
-            numTArgs = ::clang_Type_getNumTemplateArguments(specType);
-        }
-    }
+    CXType argSourceType = type;
+    int numTArgs = ::clang_Type_getNumTemplateArguments(argSourceType);
     if(numTArgs <= 0 && canonical.kind != CXType_Invalid){
-        const int canonicalNum = ::clang_Type_getNumTemplateArguments(canonical);
-        if(canonicalNum > 0){
-            const MString canonSpelling = ConsumeClangString(m_arena, ::clang_getTypeSpelling(canonical));
-            const MStringView canonStripped = __hidden_cpp_header_importer_type_mapper::StripConstAndRefPrefix(MStringView(canonSpelling.data(), canonSpelling.size()));
-            const MStringView canonLeaf = __hidden_cpp_header_importer_type_mapper::ExtractUnqualifiedLeaf(canonStripped);
-            if(__hidden_cpp_header_importer_type_mapper::FindGenericContainer(canonLeaf) != nullptr || rawSpelling.find('<') != MStringView::npos){
-                specType = canonical;
-                numTArgs = canonicalNum;
-            }
-        }
+        argSourceType = canonical;
+        numTArgs = ::clang_Type_getNumTemplateArguments(argSourceType);
     }
     if(numTArgs <= 0)
         return nullptr;
-
-    const MStringView adhdName = genericInfo->adhdName;
 
     TypeRef* ref = AllocateAstNode<TypeRef>(m_arena);
     ref->name = adhdName;
     ref->refMode = refMode;
 
     if(genericInfo->paramKind == GenericParamKind::TypeAndCount){
-        const CXType arg0 = ::clang_Type_getTemplateArgumentAsType(specType, 0u);
+        CXType arg0 = ::clang_Type_getTemplateArgumentAsType(argSourceType, 0u);
+        if(arg0.kind == CXType_Invalid && canonical.kind != CXType_Invalid)
+            arg0 = ::clang_Type_getTemplateArgumentAsType(canonical, 0u);
         if(arg0.kind == CXType_Invalid)
             return nullptr;
         TypeRef* mapped0 = mapType(arg0, false, depth + 1u);
@@ -334,10 +293,23 @@ TypeRef* ImporterContext::mapGenericContainerType(
         t0.type = mapped0;
         ref->templateArgs.push_back(t0);
 
+        CXCursor specDecl = ::clang_getTypeDeclaration(canonical);
+        if(::clang_Cursor_isNull(specDecl) || ::clang_Cursor_getNumTemplateArguments(specDecl) < 2)
+            specDecl = ::clang_getTypeDeclaration(type);
+        const int cursorNumTArgs = ::clang_Cursor_getNumTemplateArguments(specDecl);
+        if(cursorNumTArgs < 2 || ::clang_Cursor_getTemplateArgumentKind(specDecl, 1u) != CXTemplateArgumentKind_Integral){
+            if(m_templateDeclDepth == 0u)
+                reportImportError("failed to evaluate compile-time capacity for imported C++ bounded container");
+            return nullptr;
+        }
+        const long long signedCap = ::clang_Cursor_getTemplateArgumentValue(specDecl, 1u);
+        if(signedCap <= 0){
+            reportImportError("imported C++ bounded container has non-positive compile-time capacity");
+            return nullptr;
+        }
+        const u64 capVal = static_cast<u64>(::clang_Cursor_getTemplateArgumentUnsignedValue(specDecl, 1u));
         TypeArg t1;
-        t1.constantText = genericInfo->emitsFirstTypeArgOnlyInCpp
-            ? CppImporterSemantics::s_DefaultCapacityText
-            : __hidden_cpp_header_importer_type_mapper::ExtractPositiveConstantCapacityText(m_arena, rawSpelling);
+        t1.constantExpr = MakeUnsignedLiteralExpr(m_arena, capVal, {}, false);
         ref->templateArgs.push_back(t1);
         return ref;
     }
@@ -349,7 +321,9 @@ TypeRef* ImporterContext::mapGenericContainerType(
 
     const u32 count = static_cast<u32>(numTArgs) < maxArgs ? static_cast<u32>(numTArgs) : maxArgs;
     for(u32 i = 0u; i < count; ++i){
-        const CXType argType = ::clang_Type_getTemplateArgumentAsType(specType, i);
+        CXType argType = ::clang_Type_getTemplateArgumentAsType(argSourceType, i);
+        if(argType.kind == CXType_Invalid && canonical.kind != CXType_Invalid)
+            argType = ::clang_Type_getTemplateArgumentAsType(canonical, i);
         if(argType.kind == CXType_Invalid)
             return nullptr;
         TypeRef* mappedArg = mapType(argType, false, depth + 1u);
@@ -396,6 +370,7 @@ TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, 
         type = pointee;
     }
 
+    type = ::clang_getUnqualifiedType(type);
     if(__hidden_cpp_header_importer_type_mapper::IsUnsupportedCppTypeKind(type.kind))
         return nullptr;
 
@@ -411,23 +386,23 @@ TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, 
     if(const MStringView rawBuiltin = MapRawBuiltinScalarKind(type.kind); !rawBuiltin.empty())
         return allocateNonGenericLeafType(rawBuiltin, true);
 
-    const CXType canonical = ::clang_getCanonicalType(type);
+    const CXType canonical = ::clang_getUnqualifiedType(::clang_getCanonicalType(type));
     if(__hidden_cpp_header_importer_type_mapper::IsUnsupportedCppTypeKind(canonical.kind))
         return nullptr;
 
-    const MString sugaredSpelling = ConsumeClangString(m_arena, ::clang_getTypeSpelling(type));
-    const MStringView sugaredView(sugaredSpelling.data(), sugaredSpelling.size());
-    if(sugaredView.find(CppImporterSemantics::s_VariadicPackToken) != MStringView::npos)
-        return nullptr;
+    const CXCursor sugaredDecl = ::clang_getTypeDeclaration(type);
+    if(!::clang_Cursor_isNull(sugaredDecl) && ::clang_getCursorKind(sugaredDecl) != CXCursor_NoDeclFound){
+        const MString sugaredDeclName = ConsumeClangString(m_arena, ::clang_getCursorSpelling(sugaredDecl));
+        if(const MStringView direct = CppImporterSemantics::MapDirectTypeName(MStringView(sugaredDeclName.data(), sugaredDeclName.size())); !direct.empty())
+            return allocateNonGenericLeafType(direct, BuiltinTypeSemantics::IsScalarType(direct));
+    }
 
-    const MStringView strippedSugared = __hidden_cpp_header_importer_type_mapper::StripConstAndRefPrefix(sugaredView);
-    const MStringView sugaredLeaf = __hidden_cpp_header_importer_type_mapper::ExtractUnqualifiedLeaf(strippedSugared);
-
-    if(const MStringView direct = CppImporterSemantics::MapDirectTypeName(sugaredLeaf); !direct.empty())
-        return allocateNonGenericLeafType(direct, BuiltinTypeSemantics::IsScalarType(direct));
+    const CXCursor canonDecl = ::clang_getTypeDeclaration(canonical);
+    if(const MStringView canonDirect = __hidden_cpp_header_importer_type_mapper::MapCanonicalDirectType(m_arena, canonical, canonDecl); !canonDirect.empty())
+        return allocateNonGenericLeafType(canonDirect, false);
 
     b8 wasGenericContainer = false;
-    if(TypeRef* genericRef = mapGenericContainerType(type, canonical, sugaredView, sugaredLeaf, refMode, depth, wasGenericContainer))
+    if(TypeRef* genericRef = mapGenericContainerType(type, canonical, refMode, depth, wasGenericContainer))
         return genericRef;
     if(wasGenericContainer)
         return nullptr;
@@ -435,13 +410,17 @@ TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, 
     if(const MStringView builtin = MapRawBuiltinScalarKind(canonical.kind); !builtin.empty())
         return allocateNonGenericLeafType(builtin, true);
 
-    CXCursor declCursor = ::clang_getTypeDeclaration(type);
-    if(::clang_Cursor_isNull(declCursor) || ::clang_getCursorKind(declCursor) == CXCursor_NoDeclFound)
-        declCursor = ::clang_getTypeDeclaration(canonical);
+    CXCursor declCursor = sugaredDecl;
+    CXCursorKind dk = ::clang_Cursor_isNull(declCursor) ? CXCursor_NoDeclFound : ::clang_getCursorKind(declCursor);
+    if(dk == CXCursor_NoDeclFound || dk == CXCursor_TypedefDecl || dk == CXCursor_TypeAliasDecl){
+        declCursor = canonDecl;
+        dk = ::clang_Cursor_isNull(declCursor) ? CXCursor_NoDeclFound : ::clang_getCursorKind(declCursor);
+    }
 
-    const CXCursorKind dk = ::clang_getCursorKind(declCursor);
     if(dk == CXCursor_StructDecl || dk == CXCursor_ClassDecl || dk == CXCursor_EnumDecl){
-        if(sugaredView.find('<') != MStringView::npos)
+        if(::clang_Type_getNumTemplateArguments(canonical) > 0
+            || ::clang_Type_getNumTemplateArguments(type) > 0
+            || ::clang_Cursor_getNumTemplateArguments(declCursor) > 0)
             return nullptr;
         MStringView adhdName;
         MStringView dummyNs;
@@ -456,17 +435,22 @@ TypeRef* ImporterContext::mapTypeUncached(CXType type, const b8 isParamContext, 
         }
     }
 
-    if(sugaredView.find('<') == MStringView::npos
-        && IsAsciiIdentifier(sugaredLeaf)
-        && !CppImporterSemantics::IsInternalIdentifierName(sugaredLeaf)
-        && !__hidden_cpp_header_importer_type_mapper::FindGenericContainer(sugaredLeaf)
-        && !CppImporterSemantics::IsUnmappedCppKeyword(sugaredLeaf)
-        && KeywordSemantics::FindProhibitedTypeKeywordError(sugaredLeaf).empty()
-    ){
-        TypeRef* ref = AllocateAstNode<TypeRef>(m_arena);
-        ref->name = InternArenaString(m_arena, sugaredLeaf);
-        ref->refMode = refMode;
-        return ref;
+    if(type.kind == CXType_Unexposed && canonical.kind == CXType_Unexposed){
+        const MString unqualSpell = ConsumeClangString(m_arena, ::clang_getTypeSpelling(type));
+        const MStringView spellView(unqualSpell.data(), unqualSpell.size());
+        if(spellView.find(CppImporterSemantics::s_VariadicPackToken) != MStringView::npos)
+            return nullptr;
+        if(IsAsciiIdentifier(spellView)
+            && !CppImporterSemantics::IsInternalIdentifierName(spellView)
+            && FindBuiltinGenericType(spellView) == nullptr
+            && !CppImporterSemantics::IsUnmappedCppKeyword(spellView)
+            && KeywordSemantics::FindProhibitedTypeKeywordError(spellView).empty()
+        ){
+            TypeRef* ref = AllocateAstNode<TypeRef>(m_arena);
+            ref->name = InternArenaString(m_arena, spellView);
+            ref->refMode = refMode;
+            return ref;
+        }
     }
 
     return nullptr;
@@ -486,4 +470,3 @@ NWB_ADHD_END
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

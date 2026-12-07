@@ -46,11 +46,16 @@ b8 ConcreteTypeAnalyzer::isConcreteTypeRef(const TypeRef& type)const noexcept{
         return false;
     for(const TypeArg& arg : type.templateArgs){
         if(arg.type){
-            if(!IsConcreteConstTemplateArgText(arg.type->name, m_symbols) && !isConcreteTypeRef(*arg.type))
+            Expr identExpr(m_symbols.arena());
+            identExpr.kind = KeywordSemantics::IsBoolLiteralText(arg.type->name) ? ExprKind::BoolLiteral : ExprKind::Identifier;
+            identExpr.text = arg.type->name;
+            const b8 isConstFallback = arg.type->refMode == ParamPassingMode::None && arg.type->templateArgs.empty() && !arg.type->isFuncType
+                && IsConcreteConstTemplateArgExpr(&identExpr, m_symbols);
+            if(!isConstFallback && !isConcreteTypeRef(*arg.type))
                 return false;
         }
-        else if(!arg.constantText.empty()){
-            if(!IsConcreteConstTemplateArgText(arg.constantText, m_symbols))
+        else if(arg.constantExpr){
+            if(!IsConcreteConstTemplateArgExpr(arg.constantExpr, m_symbols))
                 return false;
         }
     }
@@ -62,7 +67,14 @@ b8 ConcreteTypeAnalyzer::isConcreteTemplateArgList(const Span<const TemplatePara
         return false;
     for(usize i = 0u; i < params.size(); ++i){
         if(params[i].constValueType){
-            if(!IsConcreteConstTemplateArgText(args[i].constantOrTypeName(), m_symbols))
+            const Expr* expr = args[i].constantExpr;
+            Expr identExpr(m_symbols.arena());
+            if(!expr && args[i].type && args[i].type->templateArgs.empty() && !args[i].type->isFuncType && args[i].type->refMode == ParamPassingMode::None){
+                identExpr.kind = KeywordSemantics::IsBoolLiteralText(args[i].type->name) ? ExprKind::BoolLiteral : ExprKind::Identifier;
+                identExpr.text = args[i].type->name;
+                expr = &identExpr;
+            }
+            if(!IsConcreteConstTemplateArgExpr(expr, m_symbols))
                 return false;
         }
         else{

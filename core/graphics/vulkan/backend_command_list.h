@@ -321,14 +321,6 @@ public:
     void setAccelStructState(RayTracingAccelStruct& accelStructResource, ResourceStates::Mask stateBits, b8 forceMemoryDependency = false){
         setAccelStructState(&accelStructResource, stateBits, forceMemoryDependency);
     }
-    void releaseTextureOwnership(Texture* textureResource, TextureSubresourceSet subresources, CommandQueue::Enum destinationQueue);
-    void releaseTextureOwnership(Texture& textureResource, TextureSubresourceSet subresources, CommandQueue::Enum destinationQueue){
-        releaseTextureOwnership(&textureResource, subresources, destinationQueue);
-    }
-    void releaseBufferOwnership(Buffer* bufferResource, CommandQueue::Enum destinationQueue, BufferRange range = s_EntireBuffer);
-    void releaseBufferOwnership(Buffer& bufferResource, CommandQueue::Enum destinationQueue, BufferRange range = s_EntireBuffer){
-        releaseBufferOwnership(&bufferResource, destinationQueue, range);
-    }
     void releaseTextureOwnership(Texture* textureResource, TextureSubresourceSet subresources, GpuPhysicalQueueId destinationQueue);
     void releaseTextureOwnership(Texture& textureResource, TextureSubresourceSet subresources, GpuPhysicalQueueId destinationQueue){
         releaseTextureOwnership(&textureResource, subresources, destinationQueue);
@@ -677,8 +669,8 @@ private:
     }
     void retainStagingBufferSlow(Buffer& buffer);
     void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const ComputePipeline& pipeline, GpuDescriptorHandle accelStructHandle);
-    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const GraphicsPipeline& pipeline);
-    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const MeshletPipeline& pipeline);
+    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const GraphicsPipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
+    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const MeshletPipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
     void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const RayTracingPipeline& pipeline, GpuDescriptorHandle accelStructHandle);
     void bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, VkPipelineBindPoint bindPoint, const PipelineBindingState& pipelineBindings, GpuDescriptorHandle accelStructHandle, TStringView operationName);
     void ensureDescriptorBuffersBound(DescriptorBufferManager& manager, const DescriptorBufferManager::BindingSnapshot& snapshot);

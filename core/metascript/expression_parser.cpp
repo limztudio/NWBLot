@@ -22,7 +22,7 @@ namespace __hidden_metascript_expression_parser{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-constexpr MStringView s_ListExpectedCommaOrCloseMessage = "expected ',' or '}' in list";
+constexpr MStringView s_ListExpectedCommaOrCloseMessage = "expected ',' or ']' in list";
 constexpr MStringView s_MapKeysMustBeStringsMessage = "map keys must be strings";
 constexpr MStringView s_MapExpectedCommaOrCloseMessage = "expected ',' or '}' in map";
 
@@ -148,9 +148,9 @@ Value ExpressionParser::parsePrimary(){
         return makeReference(path);
     }
     case TokenType::LeftBracket:
-        return parseListLiteral(TokenType::RightBracket);
+        return parseListLiteral();
     case TokenType::LeftBrace:
-        return parseBraceExpression();
+        return parseMapLiteral();
     case TokenType::LeftParen:{
         m_cursor.advance();
         Value val = parseExpression();
@@ -169,74 +169,41 @@ Value ExpressionParser::parsePrimary(){
 }
 
 
-Value ExpressionParser::parseListContinuation(Value&& firstElem, const TokenType::Enum closeToken){
+Value ExpressionParser::parseListLiteral(){
+    m_cursor.advance();
+
     Value list(m_arena);
     list.makeList();
 
-    Value elem = Move(firstElem);
-    for(;;){
+    while(m_cursor.m_current.type != TokenType::RightBracket){
+        Value elem = parseExpression();
+        if(m_cursor.failed())
+            return Value(m_arena);
+
         list.append(Move(elem));
 
-        if(m_cursor.m_current.type == closeToken){
-            m_cursor.advance();
-            return list;
-        }
+        if(m_cursor.m_current.type == TokenType::RightBracket)
+            break;
 
         if(!m_cursor.expect(TokenType::Comma, __hidden_metascript_expression_parser::s_ListExpectedCommaOrCloseMessage))
             return Value(m_arena);
-        if(m_cursor.m_current.type == closeToken){
-            m_cursor.advance();
-            return list;
-        }
-
-        elem = parseExpression();
-        if(m_cursor.failed())
-            return Value(m_arena);
     }
+
+    m_cursor.advance();
+    return list;
 }
 
-Value ExpressionParser::parseListLiteral(TokenType::Enum closeToken){
+Value ExpressionParser::parseMapLiteral(){
     m_cursor.advance();
 
-    if(m_cursor.m_current.type == closeToken){
-        m_cursor.advance();
-        Value list(m_arena);
-        list.makeList();
-        return list;
-    }
-
-    Value first = parseExpression();
-    if(m_cursor.failed())
-        return Value(m_arena);
-    return parseListContinuation(Move(first), closeToken);
-}
-
-Value ExpressionParser::parseBraceExpression(){
-    m_cursor.advance();
-
-    if(m_cursor.m_current.type == TokenType::RightBrace){
-        m_cursor.advance();
-        Value list(m_arena);
-        list.makeList();
-        return list;
-    }
-
-    Value first = parseExpression();
-    if(m_cursor.failed())
-        return Value(m_arena);
-
-    if(m_cursor.m_current.type == TokenType::Colon)
-        return parseMapLiteralContinuation(Move(first));
-
-    return parseListContinuation(Move(first), TokenType::RightBrace);
-}
-
-Value ExpressionParser::parseMapLiteralContinuation(Value&& firstKey){
     Value map(m_arena);
     map.makeMap();
 
-    Value key = Move(firstKey);
-    for(;;){
+    while(m_cursor.m_current.type != TokenType::RightBrace){
+        Value key = parseExpression();
+        if(m_cursor.failed())
+            return Value(m_arena);
+
         if(!key.isString()){
             m_cursor.error(__hidden_metascript_expression_parser::s_MapKeysMustBeStringsMessage);
             return Value(m_arena);
@@ -251,22 +218,15 @@ Value ExpressionParser::parseMapLiteralContinuation(Value&& firstKey){
 
         map.field(key.asString()) = Move(val);
 
-        if(m_cursor.m_current.type == TokenType::RightBrace){
-            m_cursor.advance();
-            return map;
-        }
+        if(m_cursor.m_current.type == TokenType::RightBrace)
+            break;
 
         if(!m_cursor.expect(TokenType::Comma, __hidden_metascript_expression_parser::s_MapExpectedCommaOrCloseMessage))
             return Value(m_arena);
-        if(m_cursor.m_current.type == TokenType::RightBrace){
-            m_cursor.advance();
-            return map;
-        }
-
-        key = parseExpression();
-        if(m_cursor.failed())
-            return Value(m_arena);
     }
+
+    m_cursor.advance();
+    return map;
 }
 
 

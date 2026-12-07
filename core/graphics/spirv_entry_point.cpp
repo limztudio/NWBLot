@@ -216,6 +216,14 @@ Expected<AStringView, SpirvEntryPointLookupResult::Enum> ResolveSpirvEntryPointN
 }
 
 Expected<AStringView, SpirvEntryPointLookupResult::Enum> ResolveSpirvEntryPointName(const BinaryByteView bytecode, const AStringView entryName, const ShaderType::Mask shaderType)noexcept{
+    if(
+        bytecode.data() != nullptr
+        && (bytecode.size() % sizeof(u32)) == 0u
+        && (reinterpret_cast<usize>(bytecode.data()) % alignof(u32)) == 0u
+    ){
+        const Span<const u32> alignedWords(reinterpret_cast<const u32*>(bytecode.data()), bytecode.size() / sizeof(u32));
+        return __hidden_spirv_entry_point::ResolveEntryPointName(__hidden_spirv_entry_point::SpirvWordSource{ alignedWords }, entryName, shaderType);
+    }
     return __hidden_spirv_entry_point::ResolveEntryPointName(__hidden_spirv_entry_point::SpirvByteSource{ bytecode }, entryName, shaderType);
 }
 

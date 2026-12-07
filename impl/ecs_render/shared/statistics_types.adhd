@@ -22,7 +22,6 @@ type DeferredGraphResourceId = GpuGraphResourceId;
 type DeferredGraphTextureRange = TextureSubresourceSet;
 type SurfelGiGpuTaskId = GpuTaskId;
 type SurfelGiQueueSubmissionToken = QueueSubmissionToken;
-type RendererTimingPolicy = GpuTaskTimingFeedbackPolicy;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

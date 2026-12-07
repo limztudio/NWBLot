@@ -726,9 +726,18 @@ b8 SlangPortabilityChecker::checkExpr(
         return false;
     }
 
-    if(expr.gpuKernelCallKind != Expr::GpuKernelCallKind::None){
+    if(expr.isGpuHostIntrinsic()){
         ReportAdhdDiagnostic(m_arena, errors, expr.span, "GPU host launch and reflection intrinsics cannot be called from GPU/Slang code");
         return false;
+    }
+
+    if(expr.isGpuLoadMaterial()){
+        b8 loadOk = true;
+        for(const Expr* arg : expr.arguments){
+            if(arg && !checkExpr(*arg, outerTemplateParams, innerTemplateParams, errors))
+                loadOk = false;
+        }
+        return loadOk;
     }
 
     b8 ok = true;

@@ -100,7 +100,6 @@ struct VulkanContext{
         b8 extDeviceFault = false;
         b8 amdBufferMarker = false;
         b8 extMeshShader = false;
-        b8 khrFragmentShadingRate = false;
         b8 extRayTracingInvocationReorder = false;
         b8 nvRayTracingInvocationReorder = false;
         b8 nvRayTracingLinearSweptSpheres = false;

@@ -275,7 +275,7 @@ def run_skin_dependency_tests(args: argparse.Namespace, root: pathlib.Path, help
     helpers.write_sampler(unrelated, LIT_LINEAR)
     _write_metadata(bunch, 'sampler child;\nchild.min_filter = "linear";\nchild.mag_filter = "linear";\nchild.mip_filter = "linear";\nchild.address_u = "clamp";\nchild.address_v = "clamp";\nchild.address_w = "clamp";\nchild.reduction = "standard";\nchild.max_anisotropy = 1.0;\nchild.mip_bias = 0.0;\nasset_bunch bundle = [child];\n')
     _write_metadata(project_root / "unrelated_bad.nwb", "unrelated malformed metadata {{{\n")
-    _write_metadata(project_root / "shaders" / "unrelated_bad.bind", "unrelated malformed bind metadata {{{\n")
+    _write_metadata(project_root / "shaders" / "unrelated_bad.adhd", "unrelated malformed material interface {{{\n")
 
     original = [LIT_PROJECT_ASSETS_UI_UI_ATLAS_NWB, str(skin), LIT_PROJECT_ASSETS_UI_UI_ATLAS_NWB]
     helpers.run_command(_dependency_command(args, fixture, roots, original, manifest), fixture)

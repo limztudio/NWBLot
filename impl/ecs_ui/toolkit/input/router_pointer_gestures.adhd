@@ -39,6 +39,7 @@ void AppendRouterPointerGesture(
     gesture.popup = target.popup;
     gesture.control = target.control;
     gesture.maximum = target.gestureMaximum;
+    gesture.baseline = target.gestureBaseline;
     gesture.updateSequence = inoutNextActionSequence;
     gesture.value = target.value;
     pointerGestures.push_back(PointerGestureRecord(gesture, true));

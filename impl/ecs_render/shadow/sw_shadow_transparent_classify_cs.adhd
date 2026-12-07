@@ -1,0 +1,68 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+#include "sw_shadow_gbuffer.adhd"
+#include "sw_shadow_edge_record.adhd"
+#include "sw_shadow_coarse_samples.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_transparent_classify_cs")]
+class SwShadowTransparentClassifyPipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuRWTexture2DArray<f32x4> coarseStorage,
+        mut GpuRWTexture2DArray<f32x4> visibilityStorage,
+        mut GpuBuffer<u32> edgeCounter,
+        mut GpuBuffer<u32> edgeList,
+        in NwbSwShadowTransparentClassifyParams params
+    ){
+        const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        if(pixel.x >= params.width || pixel.y >= params.height)
+            return;
+        const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+
+        if(NwbSwShadowIsBackground(deferredResources, texel))
+            return;
+
+        const NwbSwShadowCoarseLocation coarseLocation = NwbSwShadowLocateCoarseSample(pixel, u32x2u(params.coarseWidth, params.coarseHeight));
+        const f16 edgeThreshold = cast<f16>(params.edgeThreshold);
+        const u32 edgeCapacity = params.edgeCapacity;
+
+        const u32 lightCount = Min(NwbSwShadowSceneLightCount(deferredResources), s_ShaderMaxSceneLights);
+        const GpuBuffer<NwbSceneLight> lights = NwbSwShadowSceneLights(deferredResources);
+
+        for(u32 i = 0u; i < lightCount; ++i){
+            NwbSwShadowCoarseLight coarseLight;
+            if(!NwbSwShadowLoadCoarseLight(coarseStorage, coarseLocation, lights[i], edgeThreshold, coarseLight))
+                continue;
+            const u32 slot = coarseLight.slot;
+
+            b8 enqueued = false;
+            if(coarseLight.isEdge){
+                const u32 appendIndex = edgeCounter.atomicAdd(s_ShaderSwShadowEdgeCounterAppend, 1u);
+                if(appendIndex < edgeCapacity){
+                    const u32 base = appendIndex * s_ShaderSwShadowEdgeRecordWords;
+                    edgeList[base] = NwbSwShadowPackPixel(pixel);
+                    edgeList[base + 1u] = i;
+                    enqueued = true;
+                }
+            }
+            if(!enqueued){
+                const VectorHalf interp = NwbSwShadowInterpolateCoarse(coarseLight.samples, coarseLocation.weights);
+                NwbSwShadowStoreCombinedVisibility(visibilityStorage, pixel, slot, interp);
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -8,6 +8,21 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 MatchesPreparedShadowMaterialContextHash(
+    in PreparedShadowMaterialContextRoute route,
+    in b8 hwHashValid,
+    in u64 hwHash,
+    in b8 swHashValid,
+    in u64 swHash,
+    in u64 expectedHash
+){
+    if(route == PreparedShadowMaterialContextRoute::Hardware)
+        return hwHashValid && hwHash == expectedHash;
+    if(route == PreparedShadowMaterialContextRoute::Software)
+        return swHashValid && swHash == expectedHash;
+    return false;
+}
+
 class ShadowMaterialContextPolicy{
     public void captureBytes(
         in Span<NwbRtInstanceMaterial> instanceMaterials,

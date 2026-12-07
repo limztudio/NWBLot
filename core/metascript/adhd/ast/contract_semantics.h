@@ -71,18 +71,30 @@ struct AssetCodecContractInfo{
 struct SubsystemContractInfo{
     MStringView assetArenaCppType;
     MStringView typedAssetBase;
-    MStringView familyType;
     MStringView assetVectorTemplate;
     MStringView assetRefTemplate;
+};
+
+struct NamespacePreambleConfig{
+    MStringView namespaceMatch;
+    MStringView headerText;
+    b8 isPrefixMatch = false;
+};
+
+struct SubsystemCodegenConfig{
+    MStringView requiredPreambleHeader;
+    MStringView familyType;
     MStringView descriptorType;
     MStringView loadFunction;
     MStringView validateFunction;
-};
 
-struct NamespacePreambleInfo{
-    MStringView namespaceMatch;
-    b8 isPrefixMatch;
-    MStringView headerText;
+    [[nodiscard]] constexpr b8 valid()const noexcept{
+        return !requiredPreambleHeader.empty()
+            && !familyType.empty()
+            && !descriptorType.empty()
+            && !loadFunction.empty()
+            && !validateFunction.empty();
+    }
 };
 
 struct PreambleHeaderInfo{
@@ -155,7 +167,7 @@ public:
             .typeNameStaticMethod = "AssetTypeName",
             .typeNameStaticField = "s_AssetTypeName",
             .typeTextStaticField = "s_AssetTypeText",
-            .requiredPreambleHeader = "<impl/assets_subsystem/asset.adhd.h>",
+            .requiredPreambleHeader = "",
         },
     }};
 
@@ -189,11 +201,6 @@ private:
         { .group = PreambleHeaderGroup::HeaderTaskScope,   .headerText = "<core/task/cpu/scheduler.h>" },
     }};
 
-    inline static constexpr Array<NamespacePreambleInfo, 2> s_NamespacePreambles = {{
-        { .namespaceMatch = "NWB::Impl::Scene", .isPrefixMatch = false, .headerText = "<impl/ecs_scene/global.adhd.h>" },
-        { .namespaceMatch = "NWB::Impl",        .isPrefixMatch = true,  .headerText = "<impl/global.adhd.h>" },
-    }};
-
 
 public:
     inline static constexpr AssetCodecContractInfo s_AssetCodec{
@@ -210,12 +217,8 @@ public:
     inline static constexpr SubsystemContractInfo s_Subsystem{
         .assetArenaCppType = "::NWB::Core::Assets::AssetArena",
         .typedAssetBase = "::NWB::Core::Assets::TypedAsset",
-        .familyType = "::NWB::Impl::ISubsystem",
         .assetVectorTemplate = "::NWB::Core::Assets::AssetVector",
         .assetRefTemplate = "::NWB::Core::Assets::AssetRef",
-        .descriptorType = "::NWB::Impl::SubsystemFieldValueDescriptor",
-        .loadFunction = "::NWB::Impl::LoadSubsystemBinary",
-        .validateFunction = "::NWB::Impl::ValidateSubsystemPayload",
     };
 
 
@@ -271,20 +274,6 @@ public:
     [[nodiscard]] static constexpr b8 IsClassRoleTypeTextStaticField(const ClassRoleKind::Enum role, const MStringView fieldName)noexcept{
         const ClassRoleContractInfo* info = FindClassRoleContract(role);
         return info && !info->typeTextStaticField.empty() && info->typeTextStaticField == fieldName;
-    }
-
-    [[nodiscard]] static constexpr MStringView ResolveNamespacePreambleHeader(const MStringView namespacePath)noexcept{
-        if(namespacePath.empty())
-            return {};
-        for(const NamespacePreambleInfo& entry : s_NamespacePreambles){
-            if(!entry.isPrefixMatch && namespacePath == entry.namespaceMatch)
-                return entry.headerText;
-        }
-        for(const NamespacePreambleInfo& entry : s_NamespacePreambles){
-            if(entry.isPrefixMatch && namespacePath.size() >= entry.namespaceMatch.size() && namespacePath.substr(0u, entry.namespaceMatch.size()) == entry.namespaceMatch)
-                return entry.headerText;
-        }
-        return {};
     }
 
     template<typename EmitFn>

@@ -780,8 +780,8 @@ b8 UiTextureImageSmokeScene::paintImages(mut UiPaintContext context, in f32 widt
     this.m_declared.rectangles[11u] = Rect(columnX, 416.0f, columnWidth, 24.0f);
     if(
         !context.paint.drawImage(this.m_default, this.m_declared.rectangles[2u], TextureSmokeUv24(4.0f, 4.0f))
-        || !context.paint.drawImage(this.m_alternate, this.m_declared.rectangles[3u], TextureSmokeUv24(196.0f, 100.0f))
-        || !context.paint.drawImage(this.m_default, this.m_declared.rectangles[4u], TextureSmokeUv24(4.0f, 132.0f), Color(0.4f, 0.7f, 0.9f, 0.5f))
+        || !context.paint.drawImage(this.m_alternate, this.m_declared.rectangles[3u], TextureSmokeUv24(68.0f, 100.0f))
+        || !context.paint.drawImage(this.m_default, this.m_declared.rectangles[4u], TextureSmokeUv24(132.0f, 100.0f), Color(0.4f, 0.7f, 0.9f, 0.5f))
         || !context.paint.drawImage(this.m_default, this.m_declared.rectangles[5u], TextureSmokeUv24(4.0f, 4.0f), Color(1.0f, 1.0f, 1.0f, 0.0f))
     )
         return false;
@@ -792,7 +792,7 @@ b8 UiTextureImageSmokeScene::paintImages(mut UiPaintContext context, in f32 widt
     u64 declaredCode = 1u;
     if(this.m_phase){
         declaredSource = this.m_alternate;
-        uv = TextureSmokeUv24(196.0f, 100.0f);
+        uv = TextureSmokeUv24(68.0f, 100.0f);
         tint = Color(0.5f, 0.75f, 1.0f, 0.5f);
         declaredCode = 2u;
     }

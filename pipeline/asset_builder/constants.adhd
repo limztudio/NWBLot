@@ -3,6 +3,7 @@
 
 
 const StringView s_DefaultPipelineConfig = "default";
+const StringView s_FinalPipelineConfig = "fin";
 const StringView s_AssetCacheDirectory = "__asset_cache";
 const Name s_AssetBuilderArena = "pipeline/asset_builder";
 const u32 s_MinParallelCoreCount = 1u;
@@ -35,6 +36,10 @@ b8 ValidateAssetBuilderPathInputs(in b8 hasAssetRoots, in b8 hasOutputDirectory)
 
 b8 IsValidAssetBuildVirtualRoot(in StringView virtualRoot, in StringView engineVirtualRoot, in StringView projectVirtualRoot){
     return virtualRoot == engineVirtualRoot || virtualRoot == projectVirtualRoot;
+}
+
+b8 ShouldEmitShaderDebugInfo(in StringView effectiveConfiguration){
+    return effectiveConfiguration != s_FinalPipelineConfig;
 }
 
 u32 QueryAssetBuilderWorkerCoreCount(){

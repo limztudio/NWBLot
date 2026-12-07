@@ -47,50 +47,6 @@ u32 NwbCsgPlaneInterval(in VectorSingle origin, in VectorSingle direction, in Nw
     return s_CsgIntervalResultOk;
 }
 
-#if defined(NWB_CSG_ENABLE_SHAPE_EVAL_CHAIN)
-#if defined(NWB_CSG_SHAPE_EVAL_CHAIN)
-#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NWB_CSG_SHAPE_EVAL_CHAIN
-#else
-#define NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN NwbTryEvalEmptyCsgShape
-#endif
-
-#if defined(NWB_CSG_SHAPE_INTERVAL_CHAIN)
-#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NWB_CSG_SHAPE_INTERVAL_CHAIN
-#else
-#define NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN NwbTryEmptyCsgShapeInterval
-#endif
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 NwbTryEvalCsgPlaneShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
-    if(shapeType == NWB_CSG_EVAL_SHAPE_ID){
-        outSample = NwbEvalCsgPlaneShape(shapePosition, cutter);
-        return true;
-    }
-    return NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN(shapeType, shapePosition, cutter, outSample);
-}
-
-u32 NwbTryCsgPlaneInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
-    if(shapeType == NWB_CSG_EVAL_SHAPE_ID)
-        return NwbCsgPlaneInterval(origin, direction, cutter, interval);
-    return NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN(shapeType, origin, direction, cutter, interval);
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-#undef NWB_CSG_PREVIOUS_SHAPE_EVAL_CHAIN
-#undef NWB_CSG_SHAPE_EVAL_CHAIN
-#define NWB_CSG_SHAPE_EVAL_CHAIN NwbTryEvalCsgPlaneShape
-
-#undef NWB_CSG_PREVIOUS_SHAPE_INTERVAL_CHAIN
-#undef NWB_CSG_SHAPE_INTERVAL_CHAIN
-#define NWB_CSG_SHAPE_INTERVAL_CHAIN NwbTryCsgPlaneInterval
-#endif
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

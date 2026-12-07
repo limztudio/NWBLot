@@ -43,7 +43,6 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
     const GraphicsTestPath includeDir = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "includes");
     const GraphicsTestPath helperPath = JoinGraphicsPath(includeDir, "hot_reload_helper.adhd");
     const GraphicsTestPath computePath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "hot_reload_probe_cs.adhd");
-    const GraphicsTestPath workDir = JoinGraphicsPath(cookCase.root, s_CacheDirectory);
 
     ASSERT_TRUE(WriteGraphicsFixtureText(helperPath, s_HotReloadHelperInitial));
     ASSERT_TRUE(WriteGraphicsFixtureText(computePath, s_HotReloadComputeValid));
@@ -55,7 +54,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
     shaderFiles.push_back(Path(computePath));
 
     ShaderHotReloader reloader;
-    ASSERT_TRUE(reloader.init(Path(cookCase.root), Path(workDir), Span<Path>(includeDirs), Span<StringView>(), Span<Path>(shaderFiles)));
+    ASSERT_TRUE(reloader.init(Path(cookCase.root), Span<Path>(includeDirs), Span<StringView>(), Span<Path>(shaderFiles), true));
     EXPECT_TRUE(reloader.initialized());
     EXPECT_EQ(reloader.watchedSourceCount(), 1u);
 
@@ -77,7 +76,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
     TestValueSlot<AssetByteBuffer> readSlot;
     mut AssetByteBuffer assetBinary = readSlot.constructIn(testArena);
 
-    // 2. Edit included helper (different content and byte length): triggers 1 reload with -g2 NonSemantic.Shader.DebugInfo.
+    // 2. Edit included helper (different content and byte length): triggers 1 reload with -g1 source filename debug info.
     ASSERT_TRUE(WriteGraphicsFixtureText(helperPath, s_HotReloadHelperModified));
     EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
     ASSERT_EQ(reloadedIds.size(), 1u);
@@ -96,7 +95,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
     );
     ASSERT_TRUE(entryFirst.has_value());
     EXPECT_EQ(entryFirst.value(), StringView(s_ShaderEntryMain));
-    EXPECT_TRUE(ContainsByteSubsequence(decodedFirst.value().bytecode, "NonSemantic.Shader.DebugInfo"));
+    EXPECT_TRUE(ContainsByteSubsequence(decodedFirst.value().bytecode, "hot_reload_probe_cs.adhd"));
 
     Vector<u8> validBytesV1;
     validBytesV1.reserve(assetBinary.size());
@@ -137,7 +136,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
         ShaderStageMask::Compute
     );
     ASSERT_TRUE(entrySecond.has_value());
-    EXPECT_TRUE(ContainsByteSubsequence(decodedSecond.value().bytecode, "NonSemantic.Shader.DebugInfo"));
+    EXPECT_TRUE(ContainsByteSubsequence(decodedSecond.value().bytecode, "hot_reload_probe_cs.adhd"));
 
     b8 bytesDiffer = assetBinary.size() != validBytesV1.size();
     if(!bytesDiffer){
@@ -154,6 +153,84 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
 }
 
 NWB_ADHD_GTEST(AssetsGraphics, ShaderHotReloaderEndToEnd, VerifyAssetsGraphics_ShaderHotReloaderEndToEnd)
+
+void VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    TestArena testArena = TestArena();
+    const Expected<CookCase> cookCaseResult = PrepareCookCase(testArena, "shader_hot_reloader_cpu_skip");
+    ASSERT_TRUE(cookCaseResult.has_value());
+    const CookCase cookCase = cookCaseResult.value();
+
+    const GraphicsTestPath assetRoot = JoinGraphicsPath(cookCase.root, s_AssetsDirectory);
+    const GraphicsTestPath sourcePath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "colocated_cpu_gpu.adhd");
+    const GraphicsTestPath workDir = JoinGraphicsPath(cookCase.root, s_CacheDirectory);
+    const GraphicsTestPath outFirst = JoinGraphicsPath(workDir, "cook_out_first.spv");
+    const GraphicsTestPath outSecond = JoinGraphicsPath(workDir, "cook_out_second.spv");
+
+    const StringView colocatedV1 = "f32 HostOnlyHelper(in f32 x){ return x * 2.0f; }\n\n[gpu_pipeline, shader_name(\"project/shaders/colocated_probe_cs\")]\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n        if(tid.x > 1000u) return;\n    }\n}\n";
+    const StringView colocatedCpuEdit = "f32 HostOnlyHelper(in f32 x){ return x * 8.0f + 3.0f; }\n\n[gpu_pipeline, shader_name(\"project/shaders/colocated_probe_cs\")]\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n        if(tid.x > 1000u) return;\n    }\n}\n";
+    const StringView colocatedGpuEdit = "f32 HostOnlyHelper(in f32 x){ return x * 8.0f + 3.0f; }\n\n[gpu_pipeline, shader_name(\"project/shaders/colocated_probe_cs\")]\nclass ColocatedProbePipeline{\n    [numthreads(1, 1, 1)]\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n        if(tid.x > 2048u) return;\n    }\n}\n";
+
+    ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedV1));
+
+    Vector<Path> includeDirs;
+    includeDirs.push_back(Path(cookCase.root));
+    Vector<Path> shaderFiles;
+    shaderFiles.push_back(Path(sourcePath));
+
+    ShaderHotReloader reloader;
+    ASSERT_TRUE(reloader.init(Path(cookCase.root), Span<Path>(includeDirs), Span<StringView>(), Span<Path>(shaderFiles), true));
+
+    EmptyFallbackBinarySource fallback;
+    OverrideAssetBinarySource overrides(testArena.arena, fallback);
+    Vector<Name> reloadedIds;
+
+    // 1. CPU-only edit on a co-located file produces 0 hot-reload builds/overrides.
+    ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedCpuEdit));
+    EXPECT_EQ(reloader.poll(overrides, reloadedIds), 0u);
+    EXPECT_TRUE(reloadedIds.empty());
+    EXPECT_EQ(overrides.overrideCount(), 0u);
+    EXPECT_EQ(logger.errorCount(), 0u);
+
+    // 2. GPU edit in the same file triggers 1 hot-reload build/override.
+    ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedGpuEdit));
+    EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
+    ASSERT_EQ(reloadedIds.size(), 1u);
+    EXPECT_EQ(reloadedIds[0u], Name("project/shaders/colocated_probe_cs/compute"));
+    EXPECT_EQ(overrides.overrideCount(), 1u);
+    EXPECT_EQ(logger.errorCount(), 0u);
+
+    // 3. Lowered-Slang L2 cook cache returns identical SPIR-V across CPU-only edits.
+    ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedV1));
+    ShaderCompilerRequest req;
+    req.shaderName = "project/shaders/colocated_probe_cs/compute";
+    req.stage = "cs";
+    req.entryPoint = "ColocatedProbePipeline_compute";
+    req.variantName = "default";
+    req.sourcePath = Path(sourcePath);
+    req.outputPath = Path(outFirst);
+    req.compilerFingerprint = 987654321ul;
+    req.emitDebugInfo = true;
+    req.useLoweredSlangCache = true;
+    req.includeDirectories = includeDirs;
+
+    Vector<u8> spvFirst;
+    ASSERT_TRUE(CompileSlangShaderVariant(req, spvFirst));
+    ASSERT_FALSE(spvFirst.empty());
+
+    ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, colocatedCpuEdit));
+    req.outputPath = Path(outSecond);
+    Vector<u8> spvSecond;
+    ASSERT_TRUE(CompileSlangShaderVariant(req, spvSecond));
+    EXPECT_EQ(spvFirst.size(), spvSecond.size());
+    for(usize i = 0u; i < spvFirst.size(); ++i)
+        EXPECT_EQ(spvFirst[i], spvSecond[i]);
+
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(cookCase.root).has_value());
+}
+
+NWB_ADHD_GTEST(AssetsGraphics, ShaderHotReloaderAndCookSkipCpuOnlyEdits, VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

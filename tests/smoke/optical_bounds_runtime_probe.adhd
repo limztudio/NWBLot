@@ -2,9 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_constants.adhd>
-#include <impl/ecs_render/raytrace/gpu/optical_bounds_finalize_cs.adhd>
-#include <impl/ecs_render/mesh/gpu/runtime_bounds_constants.adhd>
+#include <impl/ecs_render/raytrace/optical_bounds_finalize_constants.adhd>
+#include <impl/ecs_render/mesh/runtime_bounds_constants.adhd>
 #include <impl/ecs_render/optics/types.adhd>
 #include <impl/ecs_render/optics/optical_bounds_finalize.adhd>
 #include <impl/assets_scene/asset.adhd>
@@ -25,62 +24,72 @@ const u32 s_OpticalProbeGuardWords = 4u;
 [arena]
 class OpticalProbeScenario{
     public Vector<u32> source;
-    public Vector<u32> inputs;
+    public Vector<NwbOpticalRuntimeInput> inputs;
     public Vector<u32> expected;
-    public Array<u32, 8u> local;
-    public Array<u32, 8u> invalidLocal;
+    public NwbRuntimeMeshBounds local;
+    public NwbRuntimeMeshBounds invalidLocal;
     public Array<BufferHandle, 5u> buffers;
     public GpuReadbackHandle<u32> readback;
-    public Array<GpuDescriptorHandle, 5u> descriptors;
+    public u32 localValidSlot = 0u;
+    public u32 localInvalidSlot = 0u;
+    public GpuRawBuffer sourceHandle;
+    public GpuBuffer<NwbOpticalRuntimeInput> inputsHandle;
+    public GpuRWRawBuffer outputHandle;
     public u32 instanceCount = 0u;
     public u32 runtimeCount = 0u;
     public u32 staticComplete = 1u;
     public u32 ordinal = 0u;
 }
 
-class OpticalProbeTask{
+class OpticalProbeUploadClearTask{
     public in OpticalProbeScenario data;
-    public mut GraphicsRuntime graphics;
-    public mut GpuKernelPipelineCache pipelineCache;
 
-    public OpticalProbeTask(in borrow OpticalProbeScenario data, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache){
+    public OpticalProbeUploadClearTask(in borrow OpticalProbeScenario data){
         this.data = data;
-        this.graphics = graphics;
-        this.pipelineCache = pipelineCache;
     }
 
     public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
 
     public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
         in OpticalProbeScenario data = this.data;
-        const Array<Span<u32>, 4u> uploads(Span<u32>(data.source), Span<u32>(data.inputs), Span<u32>(data.local), Span<u32>(data.invalidLocal));
-        const Array<u32, 4u> buffers(0u, 1u, 3u, 4u);
-        for(u32 i = 0u; i < uploads.size(); ++i){
-            if(!commands.tryWriteBuffer(data.buffers[buffers[i]].deref(), uploads[i]))
-                return false;
-        }
-        commands.clearBufferUInt(data.buffers[2].deref(), s_OpticalProbeSentinel);
-        GpuKernelCommandContext ctx(this.graphics, this.pipelineCache, commands);
-        const GpuRawBuffer sourceScene(data.descriptors[0].slot());
-        const GpuRawBuffer runtimeInputs(data.descriptors[1].slot());
-        GpuRWRawBuffer outputScene(data.descriptors[2].slot());
-        GpuDispatchGroups(
-            ctx,
-            OpticalBoundsFinalizePipeline,
-            1u,
-            1u,
-            1u,
-            sourceScene,
-            runtimeInputs,
-            outputScene,
-            data.instanceCount,
-            data.runtimeCount,
-            data.staticComplete
-        );
-        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        const Array<NwbRuntimeMeshBounds, 1u> localBounds(data.local);
+        const Array<NwbRuntimeMeshBounds, 1u> invalidLocalBounds(data.invalidLocal);
+        if(!commands.tryWriteBuffer(data.buffers[0u].deref(), Span<u32>(data.source))
+            || !commands.tryWriteBuffer(data.buffers[1u].deref(), Span<NwbOpticalRuntimeInput>(data.inputs))
+            || !commands.tryWriteBuffer(data.buffers[3u].deref(), Span<NwbRuntimeMeshBounds>(localBounds))
+            || !commands.tryWriteBuffer(data.buffers[4u].deref(), Span<NwbRuntimeMeshBounds>(invalidLocalBounds))
+        )
             return false;
-        commands.copyBuffer(data.readback.stagingBuffer().deref(), 0u, data.buffers[2].deref(), 0u, data.expected.size() * size_of<u32>());
+        commands.clearBufferUInt(data.buffers[2u].deref(), s_OpticalProbeSentinel);
         return !commands.commandRecordingFailed();
+    }
+}
+
+class OpticalProbeReadbackTask{
+    public in OpticalProbeScenario data;
+
+    public OpticalProbeReadbackTask(in borrow OpticalProbeScenario data){
+        this.data = data;
+    }
+
+    public GpuTaskCommandRequirements commandRequirements()const{ return ComputeTransferProbeCommands(); }
+
+    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
+        in OpticalProbeScenario data = this.data;
+        commands.copyBuffer(data.readback.stagingBuffer().deref(), 0u, data.buffers[2u].deref(), 0u, data.expected.size() * size_of<u32>());
+        return !commands.commandRecordingFailed();
+    }
+}
+
+class OpticalProbeTask{
+    public mut OpticalProbeScenario data;
+    public mut GraphicsRuntime graphics;
+    public mut GpuKernelPipelineCache pipelineCache;
+
+    public OpticalProbeTask(mut OpticalProbeScenario data, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache pipelineCache){
+        this.data = data;
+        this.graphics = graphics;
+        this.pipelineCache = pipelineCache;
     }
 }
 
@@ -103,7 +112,7 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
         data.staticComplete = 0u;
     const u32 sceneWords = s_ShaderRtOpticalSceneHeaderBytes / cast<u32>(size_of<u32>()) + data.instanceCount * s_ShaderRtOpticalInstanceBytes / cast<u32>(size_of<u32>());
     data.source.resize(sceneWords, 0u);
-    data.inputs.resize(Max(1u, data.runtimeCount) * s_ShaderOpticalBoundsRuntimeInputBytes / cast<u32>(size_of<u32>()), 0u);
+    data.inputs.resize(Max(1u, data.runtimeCount));
     data.source[s_ShaderRtOpticalSceneTransparentCountOffset / cast<u32>(size_of<u32>())] = transparentCount;
     data.source[s_ShaderRtOpticalSceneFlagsOffset / cast<u32>(size_of<u32>())] = 0x400u | s_ShaderRtOpticalSceneFlagBoundsValid;
     for(u32 instance = 0u; instance < data.instanceCount; ++instance){
@@ -115,9 +124,12 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
         if(instance < transparentCount)
             data.source[word + 3u] |= s_ShaderRtOpticalInstanceFlagTransparent;
     }
-    data.local = Array<u32, 8u>(0x3f7fffffu, 0x3f800000u, 0u, s_RuntimeMeshBoundsFlagValid, 0x3f7fffffu, 0x3f800000u, 0u, 0x7f800123u);
+    data.local.minBounds = f32x3u(bit_cast<f32>(0x3f7fffffu), bit_cast<f32>(0x3f800000u), 0.0f);
+    data.local.flags = s_RuntimeMeshBoundsFlagValid;
+    data.local.maxBounds = f32x3u(bit_cast<f32>(0x3f7fffffu), bit_cast<f32>(0x3f800000u), 0.0f);
+    data.local.reserved = 0x7f800123u;
     data.invalidLocal = data.local;
-    data.invalidLocal[s_RuntimeMeshBoundsFlagsOffset / cast<u32>(size_of<u32>())] = 0u;
+    data.invalidLocal.flags = 0u;
     VectorSingle minimum = VectorSingle(bit_cast<f32>(0x7f7fffffu));
     VectorSingle maximum = VectorSingle(bit_cast<f32>(0xff7fffffu));
     if(staticCount != 0u){
@@ -135,7 +147,6 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
     data.expected.resize(sceneWords + s_OpticalProbeGuardWords, s_OpticalProbeSentinel);
     b8 complete = data.staticComplete != 0u;
     for(u32 runtime = 0u; runtime < data.runtimeCount; ++runtime){
-        const u32 word = runtime * s_ShaderOpticalBoundsRuntimeInputBytes / cast<u32>(size_of<u32>());
         Array<f32, 12u> transform;
         const u32 axis = runtime % 3u;
         transform[axis * 4u] = bit_cast<f32>(0x4b800001u);
@@ -148,21 +159,25 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
         if(ordinal == 4u && last)
             transform[axis * 4u] = bit_cast<f32>(1u);
         for(u32 row = 0u; row < 3u; ++row){
-            for(u32 column = 0u; column < 4u; ++column)
-                data.inputs[word + row * 4u + column] = bit_cast<u32>(transform[row * 4u + column]);
+            data.inputs[runtime].rows[row] = u32x4u(
+                bit_cast<u32>(transform[row * 4u + 0u]),
+                bit_cast<u32>(transform[row * 4u + 1u]),
+                bit_cast<u32>(transform[row * 4u + 2u]),
+                bit_cast<u32>(transform[row * 4u + 3u])
+            );
         }
         const b8 invalidLocal = ordinal == 5u && last;
         u32 instance = staticCount + runtime;
         if(ordinal == 6u && last)
             instance = data.instanceCount + 1u;
-        u32 localSlot = 3u;
+        u32 localSlot = data.localValidSlot;
         if(invalidLocal)
-            localSlot = 4u;
-        data.inputs[word + s_ShaderOpticalBoundsRuntimeSlotOffset / cast<u32>(size_of<u32>())] = data.descriptors[localSlot].slot();
-        data.inputs[word + s_ShaderOpticalBoundsRuntimeInstanceOffset / cast<u32>(size_of<u32>())] = instance;
-        data.inputs[word + 14u] = 0x7f800123u;
-        data.inputs[word + 15u] = 0x7f800123u;
-        const VectorSingle point = VectorSetInt(data.local[0], data.local[1], data.local[2], 0x7f800123u);
+            localSlot = data.localInvalidSlot;
+        data.inputs[runtime].localBoundsSlot = localSlot;
+        data.inputs[runtime].instanceIndex = instance;
+        data.inputs[runtime].reserved[0u] = 0x7f800123u;
+        data.inputs[runtime].reserved[1u] = 0x7f800123u;
+        const VectorSingle point = VectorSetInt(bit_cast<u32>(data.local.minBounds.x), bit_cast<u32>(data.local.minBounds.y), bit_cast<u32>(data.local.minBounds.z), 0x7f800123u);
         const auto bounds = ComputeOpticalWorldBounds(MatrixSingle(f32x3x4u(transform[0u], transform[1u], transform[2u], transform[3u], transform[4u], transform[5u], transform[6u], transform[7u], transform[8u], transform[9u], transform[10u], transform[11u])), point, point);
         const b8 valid = instance < data.instanceCount && !invalidLocal && bounds.has_value();
         if(instance < data.instanceCount){
@@ -192,8 +207,8 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
     return Expected<void>();
 }
 
-Expected<GpuTaskId> DeclareOpticalProbe(in OpticalProbeTask payload, mut GpuTaskGraph graph){
-    Array<GpuTaskResourceUse, 6u> uses;
+Expected<GpuTaskId> DeclareOpticalProbe(mut OpticalProbeTask payload, mut GpuTaskGraph graph){
+    Array<GpuGraphResourceId, 6u> resources;
     for(u32 i = 0u; i < 6u; ++i){
         BufferHandle buffer = payload.data.readback.stagingBuffer();
         if(i < 5u)
@@ -203,27 +218,65 @@ Expected<GpuTaskId> DeclareOpticalProbe(in OpticalProbeTask payload, mut GpuTask
         const auto imported = graph.importBuffer(buffer, description);
         if(!imported.has_value())
             return MakeUnexpected(Failure());
-        uses[i].resource = imported.value();
-        uses[i].requiredState = ResourceStates::CopyDest;
-        uses[i].access = GpuTaskResourceAccess::ReadWrite;
+        resources[i] = imported.value();
     }
-    GpuTaskDesc description;
-    description.setIdentity(Name("tests/optical_bounds/dispatch")).setMarkerLabel("Optical bounds boundary probe").setResourceUses(uses);
-    OpticalProbeTask recorded = payload;
-    const auto task = graph.addPayloadTask(description, recorded);
-    if(!task.has_value() || !task.value().valid())
+
+    const Array<GpuTaskResourceUse, 5u> uploadUses(
+        ProbeWriteUse(resources[0u], ResourceStates::CopyDest),
+        ProbeWriteUse(resources[1u], ResourceStates::CopyDest),
+        ProbeWriteUse(resources[2u], ResourceStates::CopyDest),
+        ProbeWriteUse(resources[3u], ResourceStates::CopyDest),
+        ProbeWriteUse(resources[4u], ResourceStates::CopyDest)
+    );
+    GpuTaskDesc uploadDesc;
+    uploadDesc.setIdentity(Name("tests/optical_bounds/upload")).setMarkerLabel("Optical bounds probe upload and clear").setResourceUses(uploadUses);
+    const auto uploadId = graph.addPayloadTask(uploadDesc, OpticalProbeUploadClearTask(payload.data));
+    if(!uploadId.has_value() || !uploadId.value().valid())
         return MakeUnexpected(Failure());
-    return task;
+
+    const Array<GpuTaskResourceUse, 2u> indirectUses(
+        ProbeReadUse(resources[3u], ResourceStates::ShaderResource),
+        ProbeReadUse(resources[4u], ResourceStates::ShaderResource)
+    );
+    GpuTaskDesc dispatchDesc;
+    dispatchDesc.setIdentity(Name("tests/optical_bounds/dispatch")).setMarkerLabel("Optical bounds boundary probe").setDependency(uploadId.value());
+    GpuGraphComputePass computePass(graph, dispatchDesc, indirectUses, payload.graphics, payload.pipelineCache);
+    const auto dispatchId = GpuGraphDispatchGroups(
+        computePass,
+        OpticalBoundsFinalizePipeline,
+        1u,
+        1u,
+        1u,
+        payload.data.sourceHandle,
+        payload.data.inputsHandle,
+        payload.data.outputHandle,
+        payload.data.instanceCount,
+        payload.data.runtimeCount,
+        payload.data.staticComplete
+    );
+    if(!dispatchId.has_value() || !dispatchId.value().valid())
+        return MakeUnexpected(Failure());
+
+    const Array<GpuTaskResourceUse, 2u> readbackUses(
+        ProbeReadUse(resources[2u], ResourceStates::CopySource),
+        ProbeWriteUse(resources[5u], ResourceStates::CopyDest)
+    );
+    GpuTaskDesc readbackDesc;
+    readbackDesc.setIdentity(Name("tests/optical_bounds/readback")).setMarkerLabel("Optical bounds probe readback").setDependency(dispatchId.value()).setResourceUses(readbackUses);
+    const auto readbackTask = graph.addPayloadTask(readbackDesc, OpticalProbeReadbackTask(payload.data));
+    if(!readbackTask.has_value() || !readbackTask.value().valid())
+        return MakeUnexpected(Failure());
+    return readbackTask;
 }
 
 [arena]
 class CoherentOpticalProbeScenario{
     public Vector<u8> sourceBytes;
-    public Vector<u8> inputBytes;
+    public Vector<NwbOpticalRuntimeInput> inputs;
     public Vector<u32> expected;
     public GpuOwnedDualRawBuffer outputScene;
-    public GpuOwnedDualBuffer<u32> localValid;
-    public GpuOwnedDualBuffer<u32> localInvalid;
+    public GpuOwnedDualBuffer<NwbRuntimeMeshBounds> localValid;
+    public GpuOwnedDualBuffer<NwbRuntimeMeshBounds> localInvalid;
     public u32 instanceCount = 0u;
     public u32 runtimeCount = 0u;
     public u32 staticComplete = 1u;
@@ -288,7 +341,7 @@ class CoherentOpticalProbeTask{
             1u,
             1u,
             this.data.sourceBytes,
-            this.data.inputBytes,
+            this.data.inputs,
             this.data.outputScene,
             this.data.instanceCount,
             this.data.runtimeCount,
@@ -449,8 +502,8 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
 
     // 2. Verify real Vulkan execution with auto-staged Vector<u8> (GpuRawBuffer) + coherent GpuOwnedDualRawBuffer
     CoherentOpticalProbeScenario cohData;
-    Expected<GpuOwnedDualBuffer<u32>> localValidRes = CreateOwnedGpuDualBuffer<u32>(device, 8u, Name("tests/optical_bounds/coherent_local_valid"));
-    Expected<GpuOwnedDualBuffer<u32>> localInvalidRes = CreateOwnedGpuDualBuffer<u32>(device, 8u, Name("tests/optical_bounds/coherent_local_invalid"));
+    Expected<GpuOwnedDualBuffer<NwbRuntimeMeshBounds>> localValidRes = CreateOwnedGpuDualBuffer<NwbRuntimeMeshBounds>(device, 1u, Name("tests/optical_bounds/coherent_local_valid"));
+    Expected<GpuOwnedDualBuffer<NwbRuntimeMeshBounds>> localInvalidRes = CreateOwnedGpuDualBuffer<NwbRuntimeMeshBounds>(device, 1u, Name("tests/optical_bounds/coherent_local_invalid"));
     if(!localValidRes.has_value() || !localInvalidRes.has_value()){
         if(localValidRes.has_value())
             localValidRes.value().release(heap);
@@ -464,21 +517,23 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
 
     OpticalProbeScenario rawScenario;
     rawScenario.ordinal = 3u;
-    rawScenario.descriptors[3u] = cohData.localValid.gpuBuffer.descriptor.descriptor;
-    rawScenario.descriptors[4u] = cohData.localInvalid.gpuBuffer.descriptor.descriptor;
+    rawScenario.localValidSlot = cohData.localValid.gpuBuffer.slot();
+    rawScenario.localInvalidSlot = cohData.localInvalid.gpuBuffer.slot();
     if(!BuildOpticalProbeScenario(rawScenario).has_value()){
         ReleaseCoherentOpticalProbe(cohData, heap);
         return false;
     }
 
-    cohData.localValid.setCpuData(Span<u32>(rawScenario.local));
-    cohData.localInvalid.setCpuData(Span<u32>(rawScenario.invalidLocal));
+    const Array<NwbRuntimeMeshBounds, 1u> localBounds(rawScenario.local);
+    const Array<NwbRuntimeMeshBounds, 1u> invalidLocalBounds(rawScenario.invalidLocal);
+    cohData.localValid.setCpuData(Span<NwbRuntimeMeshBounds>(localBounds));
+    cohData.localInvalid.setCpuData(Span<NwbRuntimeMeshBounds>(invalidLocalBounds));
     cohData.instanceCount = rawScenario.instanceCount;
     cohData.runtimeCount = rawScenario.runtimeCount;
     cohData.staticComplete = rawScenario.staticComplete;
     cohData.expected = rawScenario.expected;
     AppendU32WordsAsLeBytes(rawScenario.source, cohData.sourceBytes);
-    AppendU32WordsAsLeBytes(rawScenario.inputs, cohData.inputBytes);
+    cohData.inputs = rawScenario.inputs;
 
     Vector<u32> sentinelWords;
     sentinelWords.resize(rawScenario.expected.size(), s_OpticalProbeSentinel);
@@ -542,49 +597,71 @@ b8 RunOpticalBoundsProbe(in ActiveSceneSubsystems scene, mut ProjectRuntimeConte
         error("OpticalBoundsProbe: production shader is unavailable");
         return false;
     }
-    const Expected<ComputePipelineHandle> pipelineResult = LoadGpuProbePipeline(context, GpuShaderId(OpticalBoundsFinalizePipeline, "compute"), s_DefaultVariant, Name("tests/optical_bounds/shader"),
-        "OpticalBoundsProbe", GpuParamsByteSize(OpticalBoundsFinalizePipeline));
-    if(!pipelineResult.has_value())
-        return false;
-    const ComputePipelineHandle pipeline = pipelineResult.value();
     GpuKernelPipelineCache pipelineCache(graphics);
-    if(!pipelineCache.registerPipeline(GpuShaderId(OpticalBoundsFinalizePipeline, "compute"), s_DefaultVariant, pipeline))
+    const auto pipelineResult = pipelineCache.acquire<ShaderArchivePathResolver>(
+        GpuShaderId(OpticalBoundsFinalizePipeline, "compute"),
+        s_DefaultVariant,
+        false,
+        context.assetManager,
+        context.shaderPathResolver
+    );
+    if(!pipelineResult.has_value())
         return false;
     pipelineCache.beginFrame();
     for(u32 ordinal = 0u; ordinal < s_OpticalProbeScenarioCount; ++ordinal){
         OpticalProbeScenario data;
         data.ordinal = ordinal;
         GpuProbeDescriptors cleanup(graphics);
-        for(usize index = 0u; index < data.descriptors.size(); ++index){
-            const auto allocated = heap.allocate(GpuDescriptorClass::StorageBuffer);
-            if(!allocated.has_value())
+        const Array<Name, 2u> localNames(Name("tests/optical_bounds/local_valid"), Name("tests/optical_bounds/local_invalid"));
+        for(u32 i = 0u; i < 2u; ++i){
+            BufferDesc localDesc;
+            localDesc.setDebugName(localNames[i]).setByteSize(size_of<NwbRuntimeMeshBounds>()).setStructStride(size_of<NwbRuntimeMeshBounds>())
+                .setCanHaveUAVs(true).setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+                .enableAutomaticStateTracking(ResourceStates::CopyDest);
+            const auto buffer = graphics.createBuffer(localDesc);
+            if(!buffer.has_value())
                 return false;
-            data.descriptors[index] = allocated.value();
-            cleanup.retain(allocated.value());
+            data.buffers[3u + i] = buffer.value();
         }
+        const auto localValidBuf = cleanup.tracker.registerBuffer<NwbRuntimeMeshBounds>(heap, data.buffers[3u]);
+        const auto localInvalidBuf = cleanup.tracker.registerBuffer<NwbRuntimeMeshBounds>(heap, data.buffers[4u]);
+        if(!localValidBuf.has_value() || !localInvalidBuf.has_value())
+            return false;
+        data.localValidSlot = localValidBuf.value().slot;
+        data.localInvalidSlot = localInvalidBuf.value().slot;
+
         if(!BuildOpticalProbeScenario(data).has_value())
             return false;
-        const Array<Name, 5u> bufferNames(Name("tests/optical_bounds/source"), Name("tests/optical_bounds/inputs"), Name("tests/optical_bounds/output"), Name("tests/optical_bounds/local_valid"), Name("tests/optical_bounds/local_invalid"));
-        const Array<u64, 5u> sizes(data.source.size() * size_of<u32>(), data.inputs.size() * size_of<u32>(), data.expected.size() * size_of<u32>(), size_of<Array<u32, 8u>>(), size_of<Array<u32, 8u>>());
-        for(u32 i = 0u; i < data.buffers.size(); ++i){
+        const Array<Name, 3u> bufferNames(Name("tests/optical_bounds/source"), Name("tests/optical_bounds/inputs"), Name("tests/optical_bounds/output"));
+        const Array<u64, 3u> sizes(data.source.size() * size_of<u32>(), data.inputs.size() * size_of<NwbOpticalRuntimeInput>(), data.expected.size() * size_of<u32>());
+        const Array<u32, 3u> strides(cast<u32>(size_of<u32>()), cast<u32>(size_of<NwbOpticalRuntimeInput>()), cast<u32>(size_of<u32>()));
+        for(u32 i = 0u; i < 3u; ++i){
             BufferDesc description;
-            description.setDebugName(bufferNames[i]).setByteSize(sizes[i]).setStructStride(size_of<u32>()).setCanHaveUAVs(true).enableAutomaticStateTracking(ResourceStates::CopyDest);
+            description.setDebugName(bufferNames[i]).setByteSize(sizes[i]).setStructStride(strides[i]).setCanHaveUAVs(true)
+                .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
+                .enableAutomaticStateTracking(ResourceStates::CopyDest);
+            if(i == 0u || i == 2u)
+                description.setCanHaveRawViews(true);
             const auto buffer = graphics.createBuffer(description);
             if(!buffer.has_value())
                 return false;
             data.buffers[i] = buffer.value();
         }
+        const auto sourceRes = cleanup.tracker.registerRawBuffer(heap, data.buffers[0u]);
+        const auto inputsRes = cleanup.tracker.registerBuffer<NwbOpticalRuntimeInput>(heap, data.buffers[1u]);
+        const auto outputRes = cleanup.tracker.registerRWRawBuffer(heap, data.buffers[2u]);
+        if(!sourceRes.has_value() || !inputsRes.has_value() || !outputRes.has_value())
+            return false;
+        data.sourceHandle = sourceRes.value();
+        data.inputsHandle = inputsRes.value();
+        data.outputHandle = outputRes.value();
+
         const u32 expectedWords = cast<u32>(data.expected.size());
         if(!data.readback.ensureStagingCapacity(device, expectedWords, ResourceQueueSharing::GraphicsAsyncComputeAndTransfer, Name("tests/optical_bounds/readback")))
             return false;
-        const Array<u32, 5u> descriptorBuffers(0u, 1u, 2u, 3u, 4u);
-        for(u32 i = 0u; i < data.descriptors.size(); ++i){
-            if(!heap.write(data.descriptors[i], DescriptorWriteItemStructuredBufferUav(0u, data.buffers[descriptorBuffers[i]].deref())))
-                return false;
-        }
         OpticalProbeTask payload(data, graphics, pipelineCache);
         const auto token = graphics.standaloneGraph().submitStandaloneTaskGraph(
-            lambda[in payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareOpticalProbe(payload, graph); }, GpuPhysicalQueueId());
+            lambda[mut payload](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{ return DeclareOpticalProbe(payload, graph); }, GpuPhysicalQueueId());
         if(!token.has_value()){
             data.readback.release();
             error("OpticalBoundsProbe: submission failed at scenario {}", ordinal);

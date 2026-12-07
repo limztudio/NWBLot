@@ -10,14 +10,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
 #ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
     u32 eventLayers = 0u;
-    if(!NwbCsgDiagnosticEventBounds(pixel, eventLayers))
+    if(!NwbCsgDiagnosticEventBounds(resources, pixel, eventLayers))
         return VectorHalf(0.0h);
 
-    const f16 spanState = NwbCsgDiagnosticSpanState(pixel);
-    const DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(g_NwbDeferredLightingPushConstants.resourceSlots);
+    const f16 spanState = NwbCsgDiagnosticSpanState(resources, pixel);
     const u32 px = cast<u32>(pixel.x);
     const u32 py = cast<u32>(pixel.y);
     const u32 eventCount = resources.csgReceiverEventCount.load(u32x3u(px, py, 0u));
@@ -25,7 +24,7 @@ VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel
         return VectorHalf(spanState, 0.0h, 0.0h, 0.0h);
 
     u32 receiverIndex = 0u;
-    if(!NwbCsgDiagnosticReceiverIndex(pixel, receiverIndex) || receiverIndex == s_ShaderCsgInvalidReceiverIndex)
+    if(!NwbCsgDiagnosticReceiverIndex(resources, pixel, receiverIndex) || receiverIndex == s_ShaderCsgInvalidReceiverIndex)
         return VectorHalf(spanState, 0.0h, 0.0h, 0.0h);
 
     const u32x4 firstEvent = resources.csgReceiverEventData.load(u32x3u(px, py, 0u));

@@ -6,7 +6,6 @@
 #include <impl/ecs_render/csg/csg_system.adhd>
 #include <impl/ecs_render/csg/frame_cache_signature.adhd>
 #include <impl/ecs_render/csg/types.adhd>
-#include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 
 
@@ -137,7 +136,7 @@ Expected<u32> CsgGraphResourceSnapshot::findClipContextHeapSlot()const{
 
 b8 RendererCsgSystem::createCsgClipResources(){
     mut Device device = this.m_graphics.getDevice();
-    if(!EnsurePushConstantBindingLayout(device, sizeof(NwbMeshDrawPushConstants), ShaderTypeMask::Mesh | ShaderTypeMask::Compute | ShaderTypeMask::Pixel, this.m_csgState.m_clipBindingLayout)){
+    if(!EnsurePushConstantBindingLayout(device, sizeof(CsgCapFillPushConstants), ShaderTypeMask::Pixel, this.m_csgState.m_clipBindingLayout)){
         error("RendererSystem: failed to create CSG clip binding layout");
         return false;
     }

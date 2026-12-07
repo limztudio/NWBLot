@@ -4,6 +4,7 @@
 
 #include "slang_expr_emitter.h"
 #include "slang_semantics.h"
+#include "../../sema/const_eval.h"
 #include "../../sema/type_utils.h"
 
 
@@ -339,6 +340,44 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 return;
             }
         }
+        else if(recvBase == "Array" && recvType->templateArgs.size() >= 2u){
+            if(expr.lhs->text == "size"){
+                u64 count = 0u;
+                if(TryEvaluateGpuHandleArrayExtent(recvType->templateArgs[1], symbols, count)){
+                    AppendUnsignedDecimal(out, static_cast<u32>(count));
+                    out.push_back('u');
+                }
+                else{
+                    out.append("uint(");
+                    m_typeEmitter.emitTypeArg(out, recvType->templateArgs[1]);
+                    out.push_back(')');
+                }
+                return;
+            }
+            if(expr.lhs->text == "empty"){
+                out.append("false");
+                return;
+            }
+        }
+    }
+
+    if(expr.isGpuLoadMaterial() && expr.resolvedMaterialInterface){
+        const ClassDecl& iface = *expr.resolvedMaterialInterface;
+        if(iface.isImported && !iface.cppNamespace.empty()){
+            out.append(iface.cppNamespace.data(), iface.cppNamespace.size());
+            out.append("::");
+        }
+        out.append("__adhd_material_load_");
+        out.append(iface.name.data(), iface.name.size());
+        out.push_back('(');
+        for(usize i = 0u; i < expr.arguments.size(); ++i){
+            if(i > 0u)
+                out.append(", ");
+            if(expr.arguments[i])
+                emitExprImpl(out, *expr.arguments[i], false, false);
+        }
+        out.push_back(')');
+        return;
     }
 
     if(expr.isBuiltinCall && expr.lhs){
@@ -598,7 +637,12 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
             if(expr.arguments.empty()){
                 out.push_back('(');
                 out.append(arrType.data(), arrType.size());
-                out.append(")({})");
+                out.append(")(");
+                if(expr.cachedTypeRef)
+                    m_typeEmitter.emitTypeDefaultValue(out, *expr.cachedTypeRef);
+                else
+                    out.append("{}");
+                out.push_back(')');
             }
             else{
                 out.append(arrType.data(), arrType.size());

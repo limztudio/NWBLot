@@ -6,6 +6,8 @@
 
 #include "../cache_utils.h"
 
+#include <core/metascript/arena_names.h>
+
 #include <global/filesystem/operations.h>
 #include <global/filesystem/operations_file_io.h>
 #include <global/filesystem/path_identity.h>

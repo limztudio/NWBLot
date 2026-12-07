@@ -9,12 +9,12 @@
 #include <impl/ecs_render/reflection/reflection_pipelines.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
-#include <impl/ecs_render/reflection/gpu/build_args_cs.adhd>
-#include <impl/ecs_render/reflection/gpu/classify_cs.adhd>
-#include <impl/ecs_render/reflection/gpu/depth_reduce_cs.adhd>
-#include <impl/ecs_render/reflection/gpu/resolve_hw_cs.adhd>
-#include <impl/ecs_render/reflection/gpu/spatial_cs.adhd>
-#include <impl/ecs_render/reflection/gpu/temporal_cs.adhd>
+#include <impl/ecs_render/reflection/build_args_cs.adhd>
+#include <impl/ecs_render/reflection/classify_cs.adhd>
+#include <impl/ecs_render/reflection/depth_reduce_cs.adhd>
+#include <impl/ecs_render/reflection/resolve_hw_cs.adhd>
+#include <impl/ecs_render/reflection/spatial_cs.adhd>
+#include <impl/ecs_render/reflection/temporal_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -56,28 +56,6 @@ b8 CanPrepareReflectionHardwarePipelines(in b8 prepareHardware, in b8 rayQuerySu
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 PrepareReflectionPipeline(
-    mut RendererShaderSystem shaders,
-    mut Device device,
-    mut ComputePipelineHandle pipeline,
-    mut ShaderHandle shader,
-    in AssetRef<ComputeShader> shaderRef,
-    in Name debugName,
-    in b8 hardware,
-    in BindingLayoutHandle layout,
-    in StringView variant
-){
-    if(pipeline.valid())
-        return true;
-    if(!shaders.loadShader<ComputeShader, ReflectionSubsystem>(shaderRef, variant, debugName, shader))
-        return false;
-    const Expected<ComputePipelineHandle> result = CreateHeapComputePipeline(device, shader, layout, hardware);
-    if(!result.has_value())
-        return false;
-    pipeline = result.value();
-    return true;
-}
 
 void RendererReflectionFeedback::invalidateResources(){
     if(this.m_control.valid())
@@ -294,11 +272,28 @@ b8 RendererReflectionPostprocess::prepareImage(mut GpuOwnedRwTexture<GpuTexture2
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 AreReflectionHardwareVariantsReady(in GpuKernelPipelineCache cache, in b8 csg){
+    const Name resolveHwId = GpuShaderId(ReflectionResolveHwPipeline, "compute");
+    const Name buildArgsId = GpuShaderId(ReflectionBuildArgsPipeline, "compute");
+    if(csg){
+        return cache.findPipeline(buildArgsId, s_ReflectionCsgBuildArgsVariant).has_value()
+            && cache.findPipeline(resolveHwId, s_ReflectionHwCsgOpticalVariant).has_value()
+            && cache.findPipeline(resolveHwId, s_ReflectionHwCsgPlainVariant).has_value()
+            && cache.findPipeline(resolveHwId, s_ReflectionHwCsgUnspecifiedVariant).has_value();
+    }
+    return cache.findPipeline(buildArgsId, s_ReflectionOpticalBuildArgsVariant).has_value()
+        && cache.findPipeline(resolveHwId, s_ReflectionHwOpticalVariant).has_value()
+        && cache.findPipeline(resolveHwId, s_ReflectionHwPlainVariant).has_value()
+        && cache.findPipeline(resolveHwId, s_ReflectionHwUnspecifiedVariant).has_value()
+        && cache.findPipeline(resolveHwId, s_ReflectionHwFastOpticalVariant).has_value();
+}
+
+
 b8 RendererReflectionPipelines::prepare(in b8 prepareHardware, in b8 prepareCsgHardware, mut GpuKernelPipelineCache kernelPipelineCache, mut ReflectionFrameSnapshot resources){
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     ConfigureRendererComputeAutoAcquire<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders);
-    if(!EnsurePushConstantBindingLayout(device, sizeof(u32), ShaderTypeMask::Compute, this.m_bindingLayout))
+    if(!kernelPipelineCache.ensureBindingLayout())
         return false;
     resources.depthPyramid.pipelineReady = RegisterRendererComputePipeline<ReflectionSubsystem>(
         kernelPipelineCache,
@@ -330,53 +325,34 @@ b8 RendererReflectionPipelines::prepare(in b8 prepareHardware, in b8 prepareCsgH
     if(!resources.classifyPipelineReady || !resources.buildArgsPipelineReady || !resources.depthPyramid.pipelineReady)
         return false;
     const b8 rayQueryReady = CanPrepareReflectionHardwarePipelines(true, this.m_graphics.queryFeatureSupport(Feature::RayQuery), heap.hasAccelStructLayout());
-    if(
-        CanPrepareReflectionHardwarePipelines(prepareHardware, rayQueryReady, true)
-        && (!PrepareReflectionPipeline(this.m_shaders, device, resources.hardwarePipeline, this.m_hardwareShader, AssetRef<ComputeShader>(GpuShaderId(ReflectionResolveHwPipeline, "compute")),
-            Name(s_RenderNameECSRenderReflectionOpticalHardware), true, this.m_bindingLayout, s_ReflectionHwOpticalVariant) || !PrepareReflectionPipeline(this.m_shaders, device,
-            this.m_plainHardwarePipeline, this.m_plainHardwareShader,
-            AssetRef<ComputeShader>(GpuShaderId(ReflectionResolveHwPipeline, "compute")), Name(s_RenderNameECSRenderReflectionHardware), true, this.m_bindingLayout,
-            s_ReflectionHwPlainVariant
-        ) || !PrepareReflectionPipeline(this.m_shaders, device, this.m_unspecifiedHardwarePipeline, this.m_unspecifiedHardwareShader,
-            AssetRef<ComputeShader>(GpuShaderId(ReflectionResolveHwPipeline, "compute")), Name(s_RenderNameECSRenderReflectionUnspecifiedOpticalHardware), true, this.m_bindingLayout, s_ReflectionHwUnspecifiedVariant
-        ) || !PrepareReflectionPipeline(this.m_shaders, device, this.m_fastHardwarePipeline, this.m_fastHardwareShader,
-            AssetRef<ComputeShader>(GpuShaderId(ReflectionResolveHwPipeline, "compute")), Name(s_RenderNameECSRenderReflectionFastOpticalHardware), true, this.m_bindingLayout, s_ReflectionHwFastOpticalVariant
-        ) || !RegisterRendererComputePipeline<ReflectionSubsystem>(
-            kernelPipelineCache,
-            device,
-            this.m_shaders,
-            GpuShaderId(ReflectionBuildArgsPipeline, "compute"),
-            s_ReflectionOpticalBuildArgsVariant,
-            Name(s_RenderNameECSRenderReflectionBuildOpticalArgs),
-            false
-        ))
-    )
-        return false;
+    if(CanPrepareReflectionHardwarePipelines(prepareHardware, rayQueryReady, true)){
+        const Name resolveHwId = GpuShaderId(ReflectionResolveHwPipeline, "compute");
+        if(
+            !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, s_ReflectionHwOpticalVariant, Name(s_RenderNameECSRenderReflectionOpticalHardware), true)
+            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, s_ReflectionHwPlainVariant, Name(s_RenderNameECSRenderReflectionHardware), true)
+            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, s_ReflectionHwUnspecifiedVariant, Name(s_RenderNameECSRenderReflectionUnspecifiedOpticalHardware), true)
+            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, s_ReflectionHwFastOpticalVariant, Name(s_RenderNameECSRenderReflectionFastOpticalHardware), true)
+            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, GpuShaderId(ReflectionBuildArgsPipeline, "compute"), s_ReflectionOpticalBuildArgsVariant, Name(s_RenderNameECSRenderReflectionBuildOpticalArgs), false)
+        ){
+            resources.hardwarePipelineReady = false;
+            return false;
+        }
+        resources.hardwarePipelineReady = true;
+    }
     const b8 csgHardware = CanPrepareReflectionHardwarePipelines(prepareCsgHardware, rayQueryReady, true);
-    if(csgHardware && !EnsurePushConstantBindingLayout(device, s_ShaderReflectionCsgPushConstantBytes, ShaderTypeMask::Compute, this.m_csgBindingLayout))
-        return false;
-    if(
-        csgHardware
-        && (!RegisterRendererComputePipeline<ReflectionSubsystem>(
-            kernelPipelineCache,
-            device,
-            this.m_shaders,
-            GpuShaderId(ReflectionBuildArgsPipeline, "compute"),
-            s_ReflectionCsgBuildArgsVariant,
-            Name(s_RenderNameECSRenderReflectionCsgBuildArgs),
-            false
-        ) || !PrepareReflectionPipeline(this.m_shaders, device,
-            this.m_csgHardwarePipeline, this.m_csgHardwareShader,
-            AssetRef<ComputeShader>(GpuShaderId(ReflectionResolveHwPipeline, "compute")), Name(s_RenderNameECSRenderReflectionCsgOpticalHardware), true, this.m_csgBindingLayout,
-            s_ReflectionHwCsgOpticalVariant
-        ) || !PrepareReflectionPipeline(this.m_shaders, device, this.m_csgPlainHardwarePipeline, this.m_csgPlainHardwareShader, AssetRef<ComputeShader>(GpuShaderId(ReflectionResolveHwPipeline, "compute")),
-            Name(s_RenderNameECSRenderReflectionCsgHardware), true, this.m_csgBindingLayout, s_ReflectionHwCsgPlainVariant) || !PrepareReflectionPipeline(this.m_shaders, device,
-            this.m_csgUnspecifiedHardwarePipeline, this.m_csgUnspecifiedHardwareShader,
-            AssetRef<ComputeShader>(GpuShaderId(ReflectionResolveHwPipeline, "compute")), Name(s_RenderNameECSRenderReflectionCsgUnspecifiedOpticalHardware), true, this.m_csgBindingLayout,
-            s_ReflectionHwCsgUnspecifiedVariant
-        ))
-    )
-        return false;
+    if(csgHardware){
+        const Name resolveHwId = GpuShaderId(ReflectionResolveHwPipeline, "compute");
+        if(
+            !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, GpuShaderId(ReflectionBuildArgsPipeline, "compute"), s_ReflectionCsgBuildArgsVariant, Name(s_RenderNameECSRenderReflectionCsgBuildArgs), false)
+            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, s_ReflectionHwCsgOpticalVariant, Name(s_RenderNameECSRenderReflectionCsgOpticalHardware), true)
+            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, s_ReflectionHwCsgPlainVariant, Name(s_RenderNameECSRenderReflectionCsgHardware), true)
+            || !RegisterRendererComputePipeline<ReflectionSubsystem>(kernelPipelineCache, device, this.m_shaders, resolveHwId, s_ReflectionHwCsgUnspecifiedVariant, Name(s_RenderNameECSRenderReflectionCsgUnspecifiedOpticalHardware), true)
+        ){
+            resources.csgHardwarePipelineReady = false;
+            return false;
+        }
+        resources.csgHardwarePipelineReady = true;
+    }
     return true;
 }
 
@@ -385,23 +361,11 @@ void RendererReflectionPipelines::invalidate(mut ReflectionFrameSnapshot resourc
     resources.buildArgsPipelineReady = false;
     resources.buildOpticalArgsPipelineReady = false;
     resources.buildArgsCsgVariant = false;
-    resources.hardwarePipeline.reset();
+    resources.hardwarePipelineReady = false;
+    resources.csgHardwarePipelineReady = false;
+    resources.hardwareVariant = StringView();
+    resources.fastHardwareVariant = StringView();
     resources.depthPyramid.pipelineReady = false;
-    this.m_hardwareShader.reset();
-    this.m_plainHardwareShader.reset();
-    this.m_plainHardwarePipeline.reset();
-    this.m_unspecifiedHardwareShader.reset();
-    this.m_unspecifiedHardwarePipeline.reset();
-    this.m_fastHardwareShader.reset();
-    this.m_fastHardwarePipeline.reset();
-    this.m_csgHardwareShader.reset();
-    this.m_csgPlainHardwareShader.reset();
-    this.m_csgUnspecifiedHardwareShader.reset();
-    this.m_csgHardwarePipeline.reset();
-    this.m_csgPlainHardwarePipeline.reset();
-    this.m_csgUnspecifiedHardwarePipeline.reset();
-    this.m_bindingLayout.reset();
-    this.m_csgBindingLayout.reset();
 }
 
 

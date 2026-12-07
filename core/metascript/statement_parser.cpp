@@ -4,8 +4,6 @@
 
 #include "statement_parser.h"
 
-#include <global/algorithm.h>
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -22,13 +20,6 @@ namespace __hidden_metascript_statement_parser{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-constexpr usize s_InitialStructFieldCount = 8u;
-constexpr MStringView s_StructKeyword = LiteralView("struct");
-constexpr MStringView s_NameFieldKey = LiteralView("name");
-constexpr MStringView s_ArgumentsFieldKey = LiteralView("arguments");
-constexpr MStringView s_AttributesFieldKey = LiteralView("attributes");
-constexpr MStringView s_FieldsFieldKey = LiteralView("fields");
-constexpr MStringView s_TypeFieldKey = LiteralView("type");
 constexpr MStringView s_DuplicateVariableDeclarationMessage = "duplicate variable declaration";
 
 
@@ -88,10 +79,6 @@ b8 StatementParser::declareVariable(const MStringView typeName, const MStringVie
 }
 
 b8 StatementParser::parseStatement(){
-    Value attributes = parseAttributeList();
-    if(m_cursor.failed())
-        return false;
-
     if(m_cursor.m_current.type != TokenType::Identifier){
         m_cursor.errorExpected("expected identifier at start of statement");
         return false;
@@ -101,14 +88,6 @@ b8 StatementParser::parseStatement(){
     const u32 firstLine = m_cursor.m_current.line;
     const u32 firstColumn = m_cursor.m_current.column;
     m_cursor.advance();
-
-    if(firstName == __hidden_metascript_statement_parser::s_StructKeyword && m_cursor.m_current.type == TokenType::Identifier)
-        return parseStructDeclaration(Move(attributes), firstLine, firstColumn);
-
-    if(!attributes.asList().empty()){
-        m_cursor.error(firstLine, firstColumn, "attributes are only supported on struct declarations");
-        return false;
-    }
 
     if(m_cursor.m_current.type == TokenType::Identifier)
         return parseDeclaration(firstName, firstLine, firstColumn);
@@ -168,169 +147,6 @@ b8 StatementParser::parseAssignment(const MStringView firstName, const u32 first
     }
 
     return true;
-}
-
-
-Value StatementParser::parseAttributeList(){
-    Value attributes(m_arena);
-    attributes.makeList();
-
-    while(m_cursor.m_current.type == TokenType::LeftBracket){
-        Value attribute = parseAttribute();
-        if(m_cursor.failed())
-            return Value(m_arena);
-        attributes.append(Move(attribute));
-    }
-
-    return attributes;
-}
-
-Value StatementParser::parseAttribute(){
-    if(!m_cursor.expect(TokenType::LeftBracket, "expected '[' before attribute"))
-        return Value(m_arena);
-
-    if(m_cursor.m_current.type != TokenType::Identifier){
-        m_cursor.errorExpected("expected attribute name");
-        return Value(m_arena);
-    }
-
-    const MStringView attributeName = m_cursor.m_current.text;
-    m_cursor.advance();
-
-    Value attribute(m_arena);
-    attribute.makeMap();
-    attribute.field(__hidden_metascript_statement_parser::s_NameFieldKey).setString(attributeName);
-
-    Value& arguments = attribute.field(__hidden_metascript_statement_parser::s_ArgumentsFieldKey);
-    arguments.makeList();
-
-    if(m_cursor.m_current.type == TokenType::LeftParen){
-        m_cursor.advance();
-        if(m_cursor.m_current.type != TokenType::RightParen){
-            for(;;){
-                Value argument = parseAttributeArgument();
-                if(m_cursor.failed())
-                    return Value(m_arena);
-                arguments.append(Move(argument));
-
-                if(m_cursor.m_current.type == TokenType::RightParen)
-                    break;
-                if(!m_cursor.expect(TokenType::Comma, "expected ',' or ')' in attribute arguments"))
-                    return Value(m_arena);
-            }
-        }
-
-        if(!m_cursor.expect(TokenType::RightParen, "expected ')' after attribute arguments"))
-            return Value(m_arena);
-    }
-
-    if(!m_cursor.expect(TokenType::RightBracket, "expected ']' after attribute"))
-        return Value(m_arena);
-
-    return attribute;
-}
-
-Value StatementParser::parseAttributeArgument(){
-    if(m_cursor.m_current.type == TokenType::StringLiteral){
-        const MStringView text = m_cursor.m_current.text;
-        m_cursor.advance();
-        return Value(text, m_arena);
-    }
-
-    m_cursor.errorExpected("expected string attribute argument");
-    return Value(m_arena);
-}
-
-
-b8 StatementParser::parseStructDeclaration(Value&& attributes, const u32 structLine, const u32 structColumn){
-    const MStringView structName = m_cursor.m_current.text;
-    m_cursor.advance();
-
-    if(m_structs.find(structName) != m_structs.end()){
-        m_cursor.error(structLine, structColumn, "duplicate struct declaration");
-        return false;
-    }
-
-    if(!m_cursor.expect(TokenType::LeftBrace, "expected '{' after struct name"))
-        return false;
-
-    Value fields(m_arena);
-    fields.makeList();
-
-    ScratchNameList fieldNames{m_scratchArena};
-    fieldNames.reserve(__hidden_metascript_statement_parser::s_InitialStructFieldCount);
-
-    while(m_cursor.m_current.type != TokenType::RightBrace){
-        if(m_cursor.m_current.type == TokenType::EndOfFile){
-            m_cursor.errorExpected("expected field declaration or '}' in struct");
-            return false;
-        }
-
-        Value fieldAttributes = parseAttributeList();
-        if(m_cursor.failed())
-            return false;
-
-        if(m_cursor.m_current.type == TokenType::RightBrace){
-            if(!fieldAttributes.asList().empty()){
-                m_cursor.errorExpected("expected field declaration after attributes");
-                return false;
-            }
-            break;
-        }
-
-        Value field = parseStructField(Move(fieldAttributes), fieldNames);
-        if(m_cursor.failed())
-            return false;
-        fields.append(Move(field));
-    }
-
-    if(!m_cursor.expect(TokenType::RightBrace, "expected '}' after struct fields"))
-        return false;
-    if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after struct declaration"))
-        return false;
-
-    Value description(m_arena);
-    description.makeMap();
-    description.field(__hidden_metascript_statement_parser::s_AttributesFieldKey) = Move(attributes);
-    description.field(__hidden_metascript_statement_parser::s_FieldsFieldKey) = Move(fields);
-    MString key(structName.data(), structName.size(), m_arena);
-    m_structs.emplace(Move(key), Move(description));
-    return true;
-}
-
-Value StatementParser::parseStructField(Value&& attributes, ScratchNameList& fieldNames){
-    if(m_cursor.m_current.type != TokenType::Identifier){
-        m_cursor.errorExpected("expected field type");
-        return Value(m_arena);
-    }
-    const MStringView typeName = m_cursor.m_current.text;
-    m_cursor.advance();
-
-    if(m_cursor.m_current.type != TokenType::Identifier){
-        m_cursor.errorExpected("expected field name after type");
-        return Value(m_arena);
-    }
-    const MStringView fieldName = m_cursor.m_current.text;
-    const u32 fieldLine = m_cursor.m_current.line;
-    const u32 fieldColumn = m_cursor.m_current.column;
-    m_cursor.advance();
-
-    if(FindIf(fieldNames.begin(), fieldNames.end(), [fieldName](const MStringView name)noexcept{ return name == fieldName; }) != fieldNames.end()){
-        m_cursor.error(fieldLine, fieldColumn, "duplicate struct field declaration");
-        return Value(m_arena);
-    }
-
-    if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after field declaration"))
-        return Value(m_arena);
-
-    fieldNames.push_back(fieldName);
-
-    Value field(m_arena);
-    field.makeMap();
-    field.field(__hidden_metascript_statement_parser::s_TypeFieldKey).setString(typeName);
-    field.field(__hidden_metascript_statement_parser::s_NameFieldKey).setString(fieldName);
-    field.field(__hidden_metascript_statement_parser::s_AttributesFieldKey) = Move(attributes);
-    return field;
 }
 
 Expected<NotNull<Value*>> StatementParser::resolveTarget(const ExpressionParser::ScratchPath& path, const u32 errorLine, const u32 errorColumn){

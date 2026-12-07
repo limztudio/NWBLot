@@ -278,6 +278,7 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
             entry.kind = ResolvedBindlessResource::Kind::AccelStruct;
             entry.accelStruct = accelStruct;
             entry.targetState = ResourceStates::AccelStructRead;
+            entry.access = GpuResourceAccess::Read;
             entry.isWrite = false;
             outResolved.push_back(entry);
             continue;
@@ -301,8 +302,10 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
             break;
         }
 
-        const b8 isWrite = (binding.kind != GpuResourceKind::ConstantBuffer)
-            && (binding.access == GpuResourceAccess::Write || binding.access == GpuResourceAccess::ReadWrite);
+        const GpuResourceAccess::Enum access = binding.kind == GpuResourceKind::ConstantBuffer
+            ? GpuResourceAccess::Read
+            : binding.access;
+        const b8 isWrite = (access == GpuResourceAccess::Write || access == GpuResourceAccess::ReadWrite);
         const ResourceStates::Mask targetState = binding.kind == GpuResourceKind::ConstantBuffer
             ? ResourceStates::ConstantBuffer
             : (isWrite ? ResourceStates::UnorderedAccess : ResourceStates::ShaderResource);
@@ -316,6 +319,7 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
             entry.texture = texture;
             entry.textureSubresources = m_resourceDescriptorTextureSubresources[binding.slot];
             entry.targetState = targetState;
+            entry.access = access;
             entry.isWrite = isWrite;
             outResolved.push_back(entry);
             continue;
@@ -324,11 +328,19 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
         Buffer* const buffer = m_resourceDescriptorBuffers[binding.slot].get();
         if(!buffer)
             continue;
+        BufferRange effectiveRange = m_resourceDescriptorBufferRanges[binding.slot];
+        if(binding.byteSize != 0u){
+            const BufferRange baseRange = effectiveRange.resolve(buffer->m_creationDesc);
+            if(binding.byteOffset > baseRange.byteSize || binding.byteSize > baseRange.byteSize - binding.byteOffset)
+                return false;
+            effectiveRange = BufferRange(baseRange.byteOffset + binding.byteOffset, binding.byteSize);
+        }
         ResolvedBindlessResource entry{};
         entry.kind = ResolvedBindlessResource::Kind::Buffer;
         entry.buffer = buffer;
-        entry.bufferRange = m_resourceDescriptorBufferRanges[binding.slot];
+        entry.bufferRange = effectiveRange;
         entry.targetState = targetState;
+        entry.access = access;
         entry.isWrite = isWrite;
         outResolved.push_back(entry);
     }
@@ -343,12 +355,12 @@ void GpuDescriptorHeap::bindCompute(CommandList& commandList, const ComputePipel
     commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandle);
 }
 
-void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const GraphicsPipeline& pipeline){
-    commandList.bindDescriptorBufferHeap(*this, pipeline);
+void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const GraphicsPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
+    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandle);
 }
 
-void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const MeshletPipeline& pipeline){
-    commandList.bindDescriptorBufferHeap(*this, pipeline);
+void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const MeshletPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
+    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandle);
 }
 
 void GpuDescriptorHeap::bindRayTracing(CommandList& commandList, const RayTracingPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){

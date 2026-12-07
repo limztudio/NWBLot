@@ -56,7 +56,6 @@ public:
 public:
     using ErrorList = MVector<ParseError>;
     using VariableMap = MStringMap<Value>;
-    using StructMap = MStringMap<Value>;
     using DeclarationList = MVector<Declaration>;
 
 
@@ -65,7 +64,6 @@ public:
         : m_arena(arena)
         , m_variables(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
         , m_declarations(arena)
-        , m_structs(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
         , m_errors(arena)
     {}
 
@@ -93,7 +91,6 @@ public:
     }
     [[nodiscard]] const Declaration* findDeclaration(MStringView name)const noexcept;
     [[nodiscard]] const DeclarationList& declarations()const noexcept{ return m_declarations; }
-    [[nodiscard]] const StructMap& structs()const noexcept{ return m_structs; }
 
     [[nodiscard]] Optional<MStringView> declarationType(const MStringView name)const noexcept{
         if(const Declaration* declaration = findDeclaration(name))
@@ -101,16 +98,7 @@ public:
         return {};
     }
 
-    [[nodiscard]] usize structCount()const noexcept{ return m_structs.size(); }
     [[nodiscard]] usize declarationCount()const noexcept{ return m_declarations.size(); }
-    template<typename Visitor>
-    b8 forEachStruct(Visitor&& visitor)const{
-        for(const auto& [name, value] : m_structs){
-            if(!visitor(MStringView(name), value))
-                return false;
-        }
-        return true;
-    }
     template<typename Visitor>
     b8 forEachDeclaration(Visitor&& visitor)const{
         for(const Declaration& declaration : m_declarations){
@@ -134,7 +122,6 @@ private:
     MetaArena& m_arena;
     VariableMap m_variables;
     DeclarationList m_declarations;
-    StructMap m_structs;
     ErrorList m_errors;
 };
 

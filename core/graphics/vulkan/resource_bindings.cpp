@@ -40,7 +40,6 @@ VkDescriptorType ConvertDescriptorType(ResourceType::Enum type)noexcept{
     case ResourceType::StructuredBufferUav:
         return VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     case ResourceType::ConstantBuffer:
-    case ResourceType::VolatileConstantBuffer:
         return VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
     case ResourceType::Sampler:
         return VK_DESCRIPTOR_TYPE_SAMPLER;
@@ -297,8 +296,6 @@ Expected<BindingLayoutHandle> Device::createBindingLayout(const BindingLayoutDes
 
     layout->m_pipelineLayout = *pipelineLayout;
 
-    layout->m_descriptorBufferCompatible = true;
-
     return layout;
 }
 
@@ -396,7 +393,6 @@ Expected<BindingLayoutHandle> Device::createBindlessLayout(const BindlessLayoutD
     }
     layout->m_descriptorBufferSetSizeBytes = static_cast<u32>(setSizeBytes);
     layout->m_descriptorBufferSegmentKind = *descriptorBufferSegmentKind;
-    layout->m_descriptorBufferCompatible = true;
 
     return layout;
 }

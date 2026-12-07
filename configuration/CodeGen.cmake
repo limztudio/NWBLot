@@ -53,32 +53,20 @@ endfunction()
 
 function(nwb_configure_optimization)
     if(NWB_COMPILER_FRONTEND_MSVC)
-        add_compile_options($<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:/Od> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:opt>>:/O2> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:fin>>:/O2>)
+        add_compile_options($<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg,tooldbg>>:/Od> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:opt>>:/O2> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:fin>>:/O2>)
     else()
-        add_compile_options($<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:-O0> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:opt>>:-O2> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:fin>>:-O3>)
-    endif()
-endfunction()
-
-function(nwb_optimize_host_compiler target)
-    if(NOT TARGET ${target})
-        return()
-    endif()
-    if(NWB_COMPILER_FRONTEND_MSVC)
-        target_compile_options(${target} PRIVATE $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:/O2> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:/Ob2>)
-    else()
-        target_compile_options(${target} PRIVATE $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:-O2>)
+        add_compile_options($<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg,tooldbg>>:-O0> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:opt>>:-O2> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:fin>>:-O3>)
     endif()
 endfunction()
 
 function(nwb_apply_engine_runtime target)
     if(WIN32)
         set_property(TARGET ${target} PROPERTY
-            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:dbg>:Debug>DLL")
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:dbg,tooldbg>:Debug>DLL")
     endif()
     set_property(TARGET ${target} APPEND PROPERTY COMPILE_DEFINITIONS
-        $<$<CONFIG:dbg>:_DEBUG>
-        $<$<CONFIG:opt>:NDEBUG>
-        $<$<CONFIG:fin>:NDEBUG>)
+        $<$<CONFIG:dbg,tooldbg>:_DEBUG>
+        $<$<CONFIG:opt,fin>:NDEBUG>)
 endfunction()
 
 function(nwb_apply_codegen target)
@@ -88,17 +76,17 @@ function(nwb_apply_codegen target)
     nwb_apply_debug_symbols(${target})
 
     nwb_apply_engine_runtime(${target})
-    target_compile_definitions(${target} PRIVATE $<$<CONFIG:dbg>:NWB_DEBUG> $<$<CONFIG:opt>:NWB_OPTIMIZE> $<$<CONFIG:fin>:NWB_FINAL> $<$<CONFIG:dbg>:FOUNDATION_DEBUG> $<$<CONFIG:opt>:FOUNDATION_OPTIMIZE> $<$<CONFIG:fin>:FOUNDATION_FINAL>)
+    target_compile_definitions(${target} PRIVATE $<$<CONFIG:dbg,tooldbg>:NWB_DEBUG> $<$<CONFIG:opt>:NWB_OPTIMIZE> $<$<CONFIG:fin>:NWB_FINAL> $<$<CONFIG:dbg,tooldbg>:FOUNDATION_DEBUG> $<$<CONFIG:opt>:FOUNDATION_OPTIMIZE> $<$<CONFIG:fin>:FOUNDATION_FINAL>)
 
     if(WIN32)
         target_compile_definitions(${target} PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
     endif()
 
     if(NWB_COMPILER_FRONTEND_MSVC)
-        target_compile_options(${target} PRIVATE /W4 /permissive- /GR- /wd4201 $<$<CONFIG:dbg>:/Ob0> $<$<CONFIG:dbg>:/Oy-> $<$<CONFIG:opt>:/Ob1> $<$<CONFIG:opt>:/Oy-> $<$<CONFIG:fin>:/Ob2> $<$<CONFIG:fin>:/Oy>)
-        target_link_options(${target} PRIVATE $<$<CONFIG:dbg>:/DEBUG> $<$<CONFIG:opt>:/DEBUG> $<$<CONFIG:opt>:/OPT:REF> $<$<CONFIG:opt>:/OPT:ICF> $<$<CONFIG:fin>:/DEBUG> $<$<CONFIG:fin>:/OPT:REF> $<$<CONFIG:fin>:/OPT:ICF>)
+        target_compile_options(${target} PRIVATE /W4 /permissive- /GR- /wd4201 $<$<CONFIG:dbg,tooldbg>:/Ob0> $<$<CONFIG:dbg,tooldbg>:/Oy-> $<$<CONFIG:opt>:/Ob1> $<$<CONFIG:opt>:/Oy-> $<$<CONFIG:fin>:/Ob2> $<$<CONFIG:fin>:/Oy>)
+        target_link_options(${target} PRIVATE $<$<CONFIG:dbg,tooldbg>:/DEBUG> $<$<CONFIG:opt,fin>:/DEBUG> $<$<CONFIG:opt,fin>:/OPT:REF> $<$<CONFIG:opt,fin>:/OPT:ICF>)
     else()
         target_compile_options(${target} PRIVATE -Wall -Wextra $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
-            -fasynchronous-unwind-tables $<$<CONFIG:dbg>:-g> $<$<CONFIG:dbg>:-fno-omit-frame-pointer> $<$<CONFIG:opt>:-g> $<$<CONFIG:opt>:-fno-omit-frame-pointer> $<$<CONFIG:fin>:-g> $<$<CONFIG:fin>:-fomit-frame-pointer>)
+            -fasynchronous-unwind-tables $<$<CONFIG:dbg,tooldbg>:-g> $<$<CONFIG:dbg,tooldbg>:-fno-omit-frame-pointer> $<$<CONFIG:opt>:-g> $<$<CONFIG:opt>:-fno-omit-frame-pointer> $<$<CONFIG:fin>:-g> $<$<CONFIG:fin>:-fomit-frame-pointer>)
     endif()
 endfunction()

@@ -116,6 +116,7 @@ void SwitchStatementEmitter::emitIfChainStatements(MString& out, const Span<cons
             if(child->condition)
                 m_emitter.emitExpr(out, *child->condition, true);
             out.append("){\r\n");
+            m_emitter.emitWaveScopeGuardIfNeeded(out, child->statements, indent + 1u);
             if(isLastInCase)
                 emitIfChainStatements(out, child->statements, indent + 1u);
             else
@@ -125,6 +126,7 @@ void SwitchStatementEmitter::emitIfChainStatements(MString& out, const Span<cons
             if(!child->elseStatements.empty()){
                 m_emitter.emitIndent(out, indent);
                 out.append("else{\r\n");
+                m_emitter.emitWaveScopeGuardIfNeeded(out, child->elseStatements, indent + 1u);
                 if(isLastInCase)
                     emitIfChainStatements(out, child->elseStatements, indent + 1u);
                 else
@@ -223,6 +225,7 @@ void SwitchStatementEmitter::emit(MString& out, const Stmt& stmt, const u32 inde
             }
             out.append("){\r\n");
             firstBranch = false;
+            m_emitter.emitWaveScopeGuardIfNeeded(out, stmt.switchCases[groupEnd].statements, bodyIndent + 1u);
             emitIfChainStatements(out, stmt.switchCases[groupEnd].statements, bodyIndent + 1u);
             m_emitter.emitIndent(out, bodyIndent);
             out.append("}\r\n");
@@ -231,6 +234,7 @@ void SwitchStatementEmitter::emit(MString& out, const Stmt& stmt, const u32 inde
         if(defaultGroupEnd < stmt.switchCases.size()){
             m_emitter.emitIndent(out, bodyIndent);
             out.append(firstBranch ? "{\r\n" : "else{\r\n");
+            m_emitter.emitWaveScopeGuardIfNeeded(out, stmt.switchCases[defaultGroupEnd].statements, bodyIndent + 1u);
             emitIfChainStatements(out, stmt.switchCases[defaultGroupEnd].statements, bodyIndent + 1u);
             m_emitter.emitIndent(out, bodyIndent);
             out.append("}\r\n");
@@ -277,6 +281,7 @@ void SwitchStatementEmitter::emit(MString& out, const Stmt& stmt, const u32 inde
             }
             else{
                 out.append("{\r\n");
+                m_emitter.emitWaveScopeGuardIfNeeded(out, sc.statements, indent + 1u);
                 m_emitter.emitStatementList(out, sc.statements, indent + 1u);
                 m_emitter.emitIndent(out, indent);
                 out.append("}\r\n");

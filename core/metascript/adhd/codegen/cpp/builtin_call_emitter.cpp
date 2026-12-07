@@ -78,13 +78,13 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 }
             }
             if(m_emitter.m_inGpuCpuWaveCoroutine && BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(callee)){
-                const u32 siteId = m_emitter.m_gpuCpuWaveSiteBase + (++m_emitter.m_gpuCpuWaveSiteCounter);
+                const u32 siteId = ++m_emitter.m_gpuCpuWaveSiteCounter;
                 auto appendWaveSitePrefix = [&](const MStringView fnName){
                     out.push_back('(');
                     out.append(fnName.data(), fnName.size());
-                    out.append("(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), ");
+                    out.append("(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                     AppendUnsignedDecimal(out, siteId);
-                    out.append("u, __adhd_wave_epoch");
+                    out.append("u)");
                 };
                 auto emitWaveValueArg = [&](const Expr& valArg){
                     if(SymbolTable::IsSimdRegisterVectorType(expr.resolvedSimdType))
@@ -93,9 +93,9 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                         m_emitter.emitExpr(out, valArg);
                 };
                 if(callee == "WaveIsFirstLane" && expr.arguments.empty()){
-                    out.append("(co_await ::__hidden_gpu_span::WaveFirstLane(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), ");
+                    out.append("(co_await ::__hidden_gpu_span::WaveFirstLane(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                     AppendUnsignedDecimal(out, siteId);
-                    out.append("u, __adhd_wave_epoch))");
+                    out.append("u)))");
                     return true;
                 }
                 struct WaveBoolDesc final{ MStringView name; u32 mode; };
@@ -109,9 +109,9 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     if(callee == wb.name && expr.arguments.size() == 1u && expr.arguments[0]){
                         out.append("(co_await ::__hidden_gpu_span::WaveBoolOp<");
                         AppendUnsignedDecimal(out, wb.mode);
-                        out.append(">(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), ");
+                        out.append(">(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                         AppendUnsignedDecimal(out, siteId);
-                        out.append("u, __adhd_wave_epoch, static_cast<bool>(");
+                        out.append("u), static_cast<bool>(");
                         m_emitter.emitExpr(out, *expr.arguments[0]);
                         out.append(")))");
                         return true;
@@ -148,9 +148,9 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                             opCode += IsSignedIntSimdType(expr.resolvedSimdType) ? 5u : 8u;
                         out.append("(co_await ::__hidden_gpu_span::WaveReduceOp<");
                         AppendUnsignedDecimal(out, opCode);
-                        out.append(">(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), ");
+                        out.append(">(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                         AppendUnsignedDecimal(out, siteId);
-                        out.append("u, __adhd_wave_epoch, ");
+                        out.append("u), ");
                         emitWaveValueArg(*expr.arguments[0]);
                         out.append("))");
                         return true;
@@ -164,7 +164,6 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     const Expr* origOutExpr = isCas
                         ? expr.arguments[3]
                         : ((expr.arguments.size() == 3u && expr.arguments[2]) ? expr.arguments[2] : nullptr);
-                    m_emitter.m_emittedLambdaInExpr = true;
                     out.append("([](auto& __adhd_dest");
                     if(isCas)
                         out.append(", const auto __adhd_cmp, const auto __adhd_val");
@@ -239,7 +238,6 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 }
                 return true;
             }
-            m_emitter.m_emittedLambdaInExpr = true;
             out.append("([](const auto& __adhd_v)noexcept -> ::b8 { using __V = ::std::remove_cvref_t<decltype(__adhd_v)>; ");
             out.append("if constexpr(requires{ __adhd_v.x; __adhd_v.y; }){ using __C = ::std::remove_cvref_t<decltype(__adhd_v.x)>; ");
             if(isAll){
@@ -308,7 +306,6 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
         }
         if((callee == "AsUInt" || callee == "AsInt") && expr.arguments.size() == 1u && expr.arguments[0] && arg0RegType == BuiltinTypeSemantics::VectorSingleTypeName()){
             const b8 toUInt = (callee == "AsUInt");
-            m_emitter.m_emittedLambdaInExpr = true;
             out.append("([](const ::SIMDVectorSingle __adhd_in)").append(m_emitter.lambdaExceptionSpec()).append("{ ");
             out.append(toUInt ? "UInt4 __adhd_sv{}; ::StoreInt(__adhd_in, __adhd_sv); return __adhd_sv; }(" : "Int4 __adhd_sv{}; ::StoreInt(__adhd_in, __adhd_sv); return __adhd_sv; }(");
             m_emitter.emitSimdRegExpr(out, *expr.arguments[0], BuiltinTypeSemantics::VectorSingleTypeName());
@@ -348,7 +345,6 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
             return true;
         }
         if(specialFn == SpecialFunctionKind::Lerp && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2] && expr.resolvedSimdType.empty()){
-            m_emitter.m_emittedLambdaInExpr = true;
             out.append("([](auto&& __adhd_lerp_a, auto&& __adhd_lerp_b, auto&& __adhd_lerp_t) -> decltype(auto) { return (");
             out.append(CodegenSymbols::s_ForwardTemplate.data(), CodegenSymbols::s_ForwardTemplate.size());
             out.append("<decltype(__adhd_lerp_a)>(__adhd_lerp_a) + ((");

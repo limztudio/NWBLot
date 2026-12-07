@@ -1,0 +1,56 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "deform_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_kernel(s_SoftBodyDeformWorkgroupSize), shader_name("impl/ecs_mesh/soft_body/deform_positions_direct_cs"), shader_opt("maximal")]
+void SoftBodyDeformPositionsDirectKernel(
+    in GpuBuffer<f32x4> particles,
+    in GpuSpan<u32> vertToParticle,
+    out GpuSpan<f32x3u> outPositions,
+    in u32 particleOffset,
+    in SoftBodyDeformTransformParams worldToLocal
+){
+    const u32 idx = GpuIndex();
+    const u32 pIdx = vertToParticle[idx];
+    const VectorSingle pRaw = particles[particleOffset + pIdx];
+    const VectorSingle localP = NwbSoftBodyTransformWorldToLocal(VectorSingle(pRaw.xyz, 0.0f), worldToLocal);
+    outPositions[idx] = localP.xyz;
+}
+
+[gpu_kernel(s_SoftBodyDeformWorkgroupSize), shader_name("impl/ecs_mesh/soft_body/deform_positions_cage_cs"), shader_opt("maximal")]
+void SoftBodyDeformPositionsCageKernel(
+    in GpuBuffer<f32x4> particles,
+    in GpuSpan<u32x4> cageParticleIndices,
+    in GpuSpan<f32x4> cageBaryWeights,
+    mut GpuSpan<f32x3u> outPositions,
+    in u32 particleOffset,
+    in SoftBodyDeformTransformParams worldToLocal
+){
+    const u32 idx = GpuIndex();
+    const u32x4 cp = cageParticleIndices[idx];
+    const VectorSingle bw = cageBaryWeights[idx];
+    if(bw.x == 0.0f && bw.y == 0.0f && bw.z == 0.0f && bw.w == 0.0f)
+        return;
+
+    const VectorSingle pX = particles[particleOffset + cp.x];
+    const VectorSingle pY = particles[particleOffset + cp.y];
+    const VectorSingle pZ = particles[particleOffset + cp.z];
+    const VectorSingle pW = particles[particleOffset + cp.w];
+    const VectorSingle worldP =
+        VectorSingle(pX.xyz, 0.0f) * bw.x
+        + VectorSingle(pY.xyz, 0.0f) * bw.y
+        + VectorSingle(pZ.xyz, 0.0f) * bw.z
+        + VectorSingle(pW.xyz, 0.0f) * bw.w
+    ;
+    const VectorSingle localP = NwbSoftBodyTransformWorldToLocal(worldP, worldToLocal);
+    outPositions[idx] = localP.xyz;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

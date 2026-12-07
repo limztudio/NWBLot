@@ -10,6 +10,7 @@
 
 
 #include "impl/assets_graphics/common/math.adhd"
+#include "surface.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -20,11 +21,9 @@ VectorHalf NwbMaterialVertexColor(in VectorHalf color){
 }
 
 VectorHalf NwbMaterialSurfaceBaseColor(in NwbMeshMaterialContext material){
-    const NwbMeshInstanceData instance = NwbMeshLoadInstance(material);
-    const NwbSurfaceMaterial surface = NwbMaterialBindLoadSurface(material, instance);
-    const NwbRuntimeMaterial runtime = NwbMaterialBindLoadRuntime(material, instance);
-    const VectorHalf base = VectorHalf(surface.base_color);
-    const VectorHalf tint = VectorHalf(runtime.color_tint);
+    const NwbSurfaceInterface mat = GpuLoadMaterial<NwbSurfaceInterface>(material);
+    const VectorHalf base = VectorHalf(mat.surface.base_color);
+    const VectorHalf tint = VectorHalf(mat.runtime.color_tint);
     const VectorHalf combined = base * tint;
     return NwbMaterialVertexColor(VectorHalf(combined.xyz, 0.0h));
 }

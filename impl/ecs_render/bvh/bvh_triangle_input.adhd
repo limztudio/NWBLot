@@ -1,0 +1,32 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+#include "constants.adhd"
+#include "bvh_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbBvhLoadTrianglePositions(
+    in u32 triangle,
+    in GpuBuffer<u32> indices,
+    in GpuBuffer<f32x3u> positions,
+    mut VectorSingle outP0,
+    mut VectorSingle outP1,
+    mut VectorSingle outP2
+){
+    const u32 indexBase = triangle * s_RaytraceTriangleCornerCount;
+    const u32 i0 = indices[indexBase + 0u];
+    const u32 i1 = indices[indexBase + 1u];
+    const u32 i2 = indices[indexBase + 2u];
+    outP0 = VectorSingle(positions[i0], 0.0f);
+    outP1 = VectorSingle(positions[i1], 0.0f);
+    outP2 = VectorSingle(positions[i2], 0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

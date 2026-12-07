@@ -40,6 +40,29 @@ public:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct ArenaMemoryShardTable{
+    static constexpr u32 s_ShardCount = 32u;
+    static constexpr usize s_ShardPadBytes = 88u;
+    static constexpr usize s_ShardMinBytes = 128u;
+
+    struct Slot{
+        Atomic<u64> allocatedBytes{ 0u };
+        Atomic<u64> releasedBytes{ 0u };
+        Atomic<u64> allocationCount{ 0u };
+        Atomic<u64> reallocationCount{ 0u };
+        Atomic<u64> deallocationCount{ 0u };
+
+        Array<u8, s_ShardPadBytes> padding = {};
+    };
+    static_assert(sizeof(Slot) >= s_ShardMinBytes);
+
+    Array<Slot, s_ShardCount> slots = {};
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 namespace __hidden_arena_memory{
 
 
@@ -49,9 +72,7 @@ namespace __hidden_arena_memory{
 inline constexpr usize s_OwnerBucketCount = 256u;
 inline constexpr usize s_HeapShardPadBytes = 80u;
 inline constexpr usize s_HeapShardMinBytes = 128u;
-inline constexpr u32 s_TrackerShardCount = 32u;
-inline constexpr usize s_TrackerShardPadBytes = 88u;
-inline constexpr usize s_TrackerShardMinBytes = 128u;
+inline constexpr u32 s_TrackerShardCount = ArenaMemoryShardTable::s_ShardCount;
 static constinit ArenaMemoryOwnerRecord s_HeapBacking{ Name("global/arena_memory/heap_backing"), ArenaMemorySource::HeapBacking };
 static constinit Atomic<const ArenaMemoryOwnerRecord*> s_OwnerHead{ &s_HeapBacking };
 static MallocMutex s_OwnerMutex;
@@ -69,34 +90,19 @@ struct HeapMemoryShard{
 };
 static_assert(sizeof(HeapMemoryShard) >= s_HeapShardMinBytes);
 
-struct TrackerShard{
-    Atomic<u64> allocatedBytes{ 0u };
-    Atomic<u64> releasedBytes{ 0u };
-    Atomic<u64> allocationCount{ 0u };
-    Atomic<u64> reallocationCount{ 0u };
-    Atomic<u64> deallocationCount{ 0u };
-
-    Array<u8, s_TrackerShardPadBytes> padding = {};
-};
-static_assert(sizeof(TrackerShard) >= s_TrackerShardMinBytes);
-
-struct TrackerShardTable{
-    Array<TrackerShard, s_TrackerShardCount> slots = {};
-};
-
 static constinit HeapMemoryShard s_HeapFallback;
 static constinit Atomic<const HeapMemoryShard*> s_HeapHead{ &s_HeapFallback };
 static constinit Atomic<u64> s_HeapSampledPeak{ 0u };
 static constinit thread_local HeapMemoryShard* s_ThreadHeapShard = nullptr;
-static constinit Atomic<u32> s_NextTrackerThreadTag{ 0u };
-static constinit thread_local u32 s_ThreadTrackerTag = 0u;
+static constinit Atomic<u64> s_NextTrackerThreadTag{ 0u };
+static constinit thread_local u64 s_ThreadTrackerTag = 0u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] inline u32 ThreadTrackerTag()noexcept{
-    u32 tag = s_ThreadTrackerTag;
+[[nodiscard]] inline u64 ThreadTrackerTag()noexcept{
+    u64 tag = s_ThreadTrackerTag;
     if(tag == 0u) [[unlikely]]{
         tag = s_NextTrackerThreadTag.fetch_add(1u, MemoryOrder::relaxed) + 1u;
         if(tag == 0u) [[unlikely]]
@@ -106,48 +112,40 @@ static constinit thread_local u32 s_ThreadTrackerTag = 0u;
     return tag;
 }
 
-[[nodiscard]] inline u32 ThreadTrackerSlot(const u32 tag)noexcept{
-    return (tag - 1u) & (s_TrackerShardCount - 1u);
+[[nodiscard]] inline u32 ThreadTrackerSlot(const u64 tag)noexcept{
+    return static_cast<u32>((tag - 1u) & (s_TrackerShardCount - 1u));
 }
 
-struct FollowsUsageShardResult{
-    TrackerShard* shard = nullptr;
-    b8 singleWriter = false;
-};
-
-[[nodiscard]] inline FollowsUsageShardResult ResolveFollowsUsageShard(Atomic<u64>& reservedBits, Atomic<u32>& ownerThreadTag)noexcept{
-    u64 tableBits = reservedBits.load(MemoryOrder::relaxed);
-    if(tableBits == 0u){
-        const u32 myTag = ThreadTrackerTag();
-        u32 ownerTag = ownerThreadTag.load(MemoryOrder::relaxed);
+[[nodiscard]] inline ArenaMemoryShardTable::Slot* ResolveFollowsUsageShard(Atomic<ArenaMemoryShardTable*>& shardTableSlot, Atomic<u64>& ownerThreadTag)noexcept{
+    ArenaMemoryShardTable* table = shardTableSlot.load(MemoryOrder::acquire);
+    if(!table){
+        const u64 myTag = ThreadTrackerTag();
+        u64 ownerTag = ownerThreadTag.load(MemoryOrder::relaxed);
         if(ownerTag == 0u){
             if(ownerThreadTag.compare_exchange_strong(ownerTag, myTag, MemoryOrder::relaxed, MemoryOrder::relaxed))
-                return FollowsUsageShardResult{ .shard = nullptr, .singleWriter = true, };
+                return nullptr;
         }
         if(ownerTag == myTag)
-            return FollowsUsageShardResult{ .shard = nullptr, .singleWriter = true, };
+            return nullptr;
 
-        void* const storage = std::malloc(sizeof(TrackerShardTable));
+        void* const storage = std::malloc(sizeof(ArenaMemoryShardTable));
         if(!storage)
-            return FollowsUsageShardResult{ .shard = nullptr, .singleWriter = false, };
-        auto* const created = new(storage) TrackerShardTable;
-        u64 expected = 0u;
-        if(!reservedBits.compare_exchange_strong(expected, static_cast<u64>(reinterpret_cast<usize>(created)), MemoryOrder::release, MemoryOrder::acquire)){
+            return nullptr;
+        auto* const created = new(storage) ArenaMemoryShardTable;
+        ArenaMemoryShardTable* expected = nullptr;
+        if(!shardTableSlot.compare_exchange_strong(expected, created, MemoryOrder::release, MemoryOrder::acquire)){
+            created->~ArenaMemoryShardTable();
             std::free(created);
-            tableBits = expected;
+            table = expected;
         }
         else{
-            tableBits = static_cast<u64>(reinterpret_cast<usize>(created));
+            table = created;
         }
     }
-    else{
-        tableBits = reservedBits.load(MemoryOrder::acquire);
-    }
-    if(tableBits == 0u)
-        return FollowsUsageShardResult{ .shard = nullptr, .singleWriter = false, };
+    if(!table)
+        return nullptr;
 
-    auto* const table = reinterpret_cast<TrackerShardTable*>(static_cast<usize>(tableBits));
-    return FollowsUsageShardResult{ .shard = &table->slots[ThreadTrackerSlot(ThreadTrackerTag())], .singleWriter = false, };
+    return &table->slots[ThreadTrackerSlot(ThreadTrackerTag())];
 }
 
 
@@ -253,6 +251,7 @@ ArenaMemoryStats ArenaMemoryOwnerRecord::snapshot()const noexcept{
 
 ArenaMemoryTracker::ArenaMemoryTracker(const Name& ownerName, const ArenaMemoryReservation::Enum reservation, const b8 deferAttach)
     : m_owner(&__hidden_arena_memory::FindOrCreateOwner(ownerName))
+    , m_storage(reservation == ArenaMemoryReservation::FollowsUsage ? ReservationStorage{ static_cast<ArenaMemoryShardTable*>(nullptr) } : ReservationStorage{})
     , m_reservation(reservation)
 {
     if(!deferAttach){
@@ -270,9 +269,11 @@ ArenaMemoryTracker::~ArenaMemoryTracker()noexcept{
         m_attached = false;
     }
     if(m_reservation == ArenaMemoryReservation::FollowsUsage){
-        void* const table = reinterpret_cast<void*>(static_cast<usize>(m_reservedBytes.exchange(0u, MemoryOrder::acq_rel)));
-        if(table)
+        ArenaMemoryShardTable* const table = m_storage.shardTable.exchange(nullptr, MemoryOrder::acq_rel);
+        if(table){
+            table->~ArenaMemoryShardTable();
             std::free(table);
+        }
     }
 }
 
@@ -289,10 +290,9 @@ void ArenaMemoryTracker::attachToOwnerSlow()noexcept{
 
 void ArenaMemoryTracker::releaseRetainedMemory()noexcept{
     if(m_reservation == ArenaMemoryReservation::FollowsUsage){
-        const u64 tableBits = m_reservedBytes.load(MemoryOrder::acquire);
-        if(tableBits != 0u){
-            auto* const table = reinterpret_cast<__hidden_arena_memory::TrackerShardTable*>(static_cast<usize>(tableBits));
-            for(__hidden_arena_memory::TrackerShard& shard : table->slots){
+        ArenaMemoryShardTable* const table = m_storage.shardTable.load(MemoryOrder::acquire);
+        if(table){
+            for(ArenaMemoryShardTable::Slot& shard : table->slots){
                 shard.releasedBytes.store(shard.allocatedBytes.load(MemoryOrder::relaxed), MemoryOrder::relaxed);
                 shard.deallocationCount.store(shard.allocationCount.load(MemoryOrder::relaxed), MemoryOrder::relaxed);
             }
@@ -301,7 +301,7 @@ void ArenaMemoryTracker::releaseRetainedMemory()noexcept{
         m_deallocationCount.store(m_allocationCount.load(MemoryOrder::relaxed), MemoryOrder::relaxed);
         return;
     }
-    m_reservedBytes.store(0u, MemoryOrder::relaxed);
+    m_storage.reservedBytes.store(0u, MemoryOrder::relaxed);
     m_usedBytes.store(0u, MemoryOrder::relaxed);
     m_deallocationCount.store(m_allocationCount.load(MemoryOrder::relaxed), MemoryOrder::relaxed);
 }
@@ -315,10 +315,9 @@ void ArenaMemoryTracker::reset(const u64 reservedBytes)noexcept{
         if(m_owner && m_attached)
             __hidden_arena_memory::AccumulateStats(m_owner->retiredStats, snapshot());
         if(m_reservation == ArenaMemoryReservation::FollowsUsage){
-            const u64 tableBits = m_reservedBytes.load(MemoryOrder::acquire);
-            if(tableBits != 0u){
-                auto* const table = reinterpret_cast<__hidden_arena_memory::TrackerShardTable*>(static_cast<usize>(tableBits));
-                for(__hidden_arena_memory::TrackerShard& shard : table->slots){
+            ArenaMemoryShardTable* const table = m_storage.shardTable.load(MemoryOrder::acquire);
+            if(table){
+                for(ArenaMemoryShardTable::Slot& shard : table->slots){
                     shard.allocatedBytes.store(0u, MemoryOrder::relaxed);
                     shard.releasedBytes.store(0u, MemoryOrder::relaxed);
                     shard.allocationCount.store(0u, MemoryOrder::relaxed);
@@ -328,7 +327,7 @@ void ArenaMemoryTracker::reset(const u64 reservedBytes)noexcept{
             }
         }
         else{
-            m_reservedBytes.store(reservedBytes, MemoryOrder::relaxed);
+            m_storage.reservedBytes.store(reservedBytes, MemoryOrder::relaxed);
         }
         m_usedBytes.store(0u, MemoryOrder::relaxed);
         m_peakUsedBytes.store(0u, MemoryOrder::relaxed);
@@ -349,18 +348,10 @@ void ArenaMemoryTracker::recordAllocation(const u64 bytes)noexcept{
         return;
 
     if(m_reservation == ArenaMemoryReservation::FollowsUsage){
-        const __hidden_arena_memory::FollowsUsageShardResult resolved = __hidden_arena_memory::ResolveFollowsUsageShard(m_reservedBytes, m_ownerThreadSlot);
-        if(resolved.shard){
-            resolved.shard->allocatedBytes.fetch_add(bytes, MemoryOrder::relaxed);
-            resolved.shard->allocationCount.fetch_add(1u, MemoryOrder::relaxed);
-            return;
-        }
-        if(resolved.singleWriter){
-            const u64 usedBytes = m_usedBytes.load(MemoryOrder::relaxed) + bytes;
-            m_usedBytes.store(usedBytes, MemoryOrder::relaxed);
-            if(usedBytes > m_peakUsedBytes.load(MemoryOrder::relaxed))
-                UpdateAtomicMaxRelaxed(m_peakUsedBytes, usedBytes);
-            m_allocationCount.store(m_allocationCount.load(MemoryOrder::relaxed) + 1u, MemoryOrder::relaxed);
+        ArenaMemoryShardTable::Slot* const shard = __hidden_arena_memory::ResolveFollowsUsageShard(m_storage.shardTable, m_ownerThreadTag);
+        if(shard){
+            shard->allocatedBytes.fetch_add(bytes, MemoryOrder::relaxed);
+            shard->allocationCount.fetch_add(1u, MemoryOrder::relaxed);
             return;
         }
     }
@@ -384,25 +375,13 @@ void ArenaMemoryTracker::recordReallocation(const u64 oldBytes, const u64 newByt
     }
 
     if(m_reservation == ArenaMemoryReservation::FollowsUsage){
-        const __hidden_arena_memory::FollowsUsageShardResult resolved = __hidden_arena_memory::ResolveFollowsUsageShard(m_reservedBytes, m_ownerThreadSlot);
-        if(resolved.shard){
+        ArenaMemoryShardTable::Slot* const shard = __hidden_arena_memory::ResolveFollowsUsageShard(m_storage.shardTable, m_ownerThreadTag);
+        if(shard){
             if(newBytes > oldBytes)
-                resolved.shard->allocatedBytes.fetch_add(newBytes - oldBytes, MemoryOrder::relaxed);
+                shard->allocatedBytes.fetch_add(newBytes - oldBytes, MemoryOrder::relaxed);
             else if(oldBytes > newBytes)
-                resolved.shard->releasedBytes.fetch_add(oldBytes - newBytes, MemoryOrder::relaxed);
-            resolved.shard->reallocationCount.fetch_add(1u, MemoryOrder::relaxed);
-            return;
-        }
-        if(resolved.singleWriter){
-            u64 usedBytes = m_usedBytes.load(MemoryOrder::relaxed);
-            if(newBytes >= oldBytes)
-                usedBytes += newBytes - oldBytes;
-            else
-                usedBytes -= oldBytes - newBytes;
-            m_usedBytes.store(usedBytes, MemoryOrder::relaxed);
-            if(usedBytes > m_peakUsedBytes.load(MemoryOrder::relaxed))
-                UpdateAtomicMaxRelaxed(m_peakUsedBytes, usedBytes);
-            m_reallocationCount.store(m_reallocationCount.load(MemoryOrder::relaxed) + 1u, MemoryOrder::relaxed);
+                shard->releasedBytes.fetch_add(oldBytes - newBytes, MemoryOrder::relaxed);
+            shard->reallocationCount.fetch_add(1u, MemoryOrder::relaxed);
             return;
         }
     }
@@ -426,15 +405,10 @@ void ArenaMemoryTracker::recordDeallocation(const u64 bytes)noexcept{
         return;
 
     if(m_reservation == ArenaMemoryReservation::FollowsUsage){
-        const __hidden_arena_memory::FollowsUsageShardResult resolved = __hidden_arena_memory::ResolveFollowsUsageShard(m_reservedBytes, m_ownerThreadSlot);
-        if(resolved.shard){
-            resolved.shard->releasedBytes.fetch_add(bytes, MemoryOrder::relaxed);
-            resolved.shard->deallocationCount.fetch_add(1u, MemoryOrder::relaxed);
-            return;
-        }
-        if(resolved.singleWriter){
-            m_usedBytes.store(m_usedBytes.load(MemoryOrder::relaxed) - bytes, MemoryOrder::relaxed);
-            m_deallocationCount.store(m_deallocationCount.load(MemoryOrder::relaxed) + 1u, MemoryOrder::relaxed);
+        ArenaMemoryShardTable::Slot* const shard = __hidden_arena_memory::ResolveFollowsUsageShard(m_storage.shardTable, m_ownerThreadTag);
+        if(shard){
+            shard->releasedBytes.fetch_add(bytes, MemoryOrder::relaxed);
+            shard->deallocationCount.fetch_add(1u, MemoryOrder::relaxed);
             return;
         }
     }
@@ -449,12 +423,11 @@ ArenaMemoryStats ArenaMemoryTracker::snapshot()const noexcept{
     stats.reallocationCount = m_reallocationCount.load(MemoryOrder::relaxed);
     stats.deallocationCount = m_deallocationCount.load(MemoryOrder::relaxed);
     if(m_reservation == ArenaMemoryReservation::FollowsUsage){
-        const u64 tableBits = m_reservedBytes.load(MemoryOrder::acquire);
-        if(tableBits != 0u){
-            const auto* const table = reinterpret_cast<const __hidden_arena_memory::TrackerShardTable*>(static_cast<usize>(tableBits));
+        const ArenaMemoryShardTable* const table = m_storage.shardTable.load(MemoryOrder::acquire);
+        if(table){
             u64 shardAlloc = 0u;
             u64 shardRelease = 0u;
-            for(const __hidden_arena_memory::TrackerShard& shard : table->slots){
+            for(const ArenaMemoryShardTable::Slot& shard : table->slots){
                 shardAlloc += shard.allocatedBytes.load(MemoryOrder::relaxed);
                 shardRelease += shard.releasedBytes.load(MemoryOrder::relaxed);
                 stats.allocationCount += shard.allocationCount.load(MemoryOrder::relaxed);
@@ -475,7 +448,7 @@ ArenaMemoryStats ArenaMemoryTracker::snapshot()const noexcept{
         return stats;
     }
     stats.usedBytes = m_usedBytes.load(MemoryOrder::relaxed);
-    stats.reservedBytes = m_reservedBytes.load(MemoryOrder::relaxed);
+    stats.reservedBytes = m_storage.reservedBytes.load(MemoryOrder::relaxed);
     stats.peakUsedBytes = m_peakUsedBytes.load(MemoryOrder::relaxed);
     return stats;
 }

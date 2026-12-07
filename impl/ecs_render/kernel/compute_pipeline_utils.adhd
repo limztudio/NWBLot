@@ -35,37 +35,6 @@ Expected<ComputePipelineHandle> CreateHeapComputePipeline(
     return device.createComputePipeline(desc);
 }
 
-b8 EnsurePushConstantComputePipeline<SubsystemT>(
-    mut Device device,
-    mut RendererShaderSystem shaderSystem,
-    in AssetRef<ComputeShader> shaderRef,
-    in StringView variantName,
-    in Name debugName,
-    in u32 pushConstantBytes,
-    in b8 includeAccelStruct,
-    mut BindingLayoutHandle inOutLayout,
-    mut ShaderHandle inOutShader,
-    mut ComputePipelineHandle inOutPipeline
-){
-    if(inOutPipeline.valid())
-        return true;
-
-    in GpuDescriptorHeap heap = device.getDescriptorHeap();
-    if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
-        return false;
-    if(!EnsurePushConstantBindingLayout(device, pushConstantBytes, ShaderTypeMask::Compute, inOutLayout))
-        return false;
-    if(!shaderSystem.loadShader<ComputeShader, SubsystemT>(shaderRef, variantName, debugName, inOutShader))
-        return false;
-    const Expected<ComputePipelineHandle> pipelineResult = CreateHeapComputePipeline(device, inOutShader, inOutLayout, includeAccelStruct);
-    if(!pipelineResult.has_value()){
-        inOutPipeline.reset();
-        return false;
-    }
-    inOutPipeline = pipelineResult.value();
-    return true;
-}
-
 b8 RegisterRendererComputePipeline<SubsystemT>(
     mut GpuKernelPipelineCache cache,
     mut Device device,

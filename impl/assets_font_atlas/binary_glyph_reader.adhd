@@ -349,7 +349,7 @@ void AppendFontAtlasBinaryHeaderTail(
     AppendU32LittleEndian(outBinary, tableCount);
 }
 
-void AppendFontAtlasGroupChunk(
+b8 AppendFontAtlasGroupChunk(
     in u32 width,
     in u32 height,
     in u32 channelCount,
@@ -362,12 +362,13 @@ void AppendFontAtlasGroupChunk(
     AppendU32LittleEndian(outBinary, channelCount);
     AppendU32LittleEndian(outBinary, cast<u32>(pixels.size()));
     if(!AppendBinaryVectorPayload(outBinary, sha256Bytes).has_value())
-        return;
+        return false;
     if(!AppendBinaryVectorPayload(outBinary, pixels).has_value())
-        return;
+        return false;
+    return true;
 }
 
-void AppendFontAtlasTableChunk(
+b8 AppendFontAtlasTableChunk(
     in u32 tag,
     in Span<u8> sha256Bytes,
     in Span<u8> tableBytes,
@@ -376,9 +377,10 @@ void AppendFontAtlasTableChunk(
     AppendU32LittleEndian(outBinary, tag);
     AppendU32LittleEndian(outBinary, cast<u32>(tableBytes.size()));
     if(!AppendBinaryVectorPayload(outBinary, sha256Bytes).has_value())
-        return;
+        return false;
     if(!AppendBinaryVectorPayload(outBinary, tableBytes).has_value())
-        return;
+        return false;
+    return true;
 }
 
 Expected<FontAtlasBinaryGroupHeader> TryReadFontAtlasGroupHeader(in Span<u8> bytes, mut usize cursor){

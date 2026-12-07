@@ -31,8 +31,6 @@ VkImageUsageFlags TextureImagePolicy::RequiredImageUsageForResourceStates(const 
         usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     if(states & (ResourceStates::CopyDest | ResourceStates::ResolveDest))
         usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if(states & ResourceStates::ShadingRateSurface)
-        usage |= VK_IMAGE_USAGE_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR;
     return usage;
 }
 
@@ -66,9 +64,6 @@ VkImageUsageFlags TextureImagePolicy::PickImageUsage(const TextureDesc& desc, co
 
     if(desc.isUAV)
         usage |= VK_IMAGE_USAGE_STORAGE_BIT;
-
-    if(desc.isShadingRateSurface)
-        usage |= VK_IMAGE_USAGE_FRAGMENT_SHADING_RATE_ATTACHMENT_BIT_KHR;
 
     return usage;
 }

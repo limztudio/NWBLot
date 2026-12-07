@@ -3,6 +3,7 @@
 
 
 #include "cpp_header_importer_internal.h"
+#include "clang_importer_build_config.h"
 
 #include <core/metascript/arena_names.h>
 
@@ -728,6 +729,8 @@ void BuildClangArguments(
 
     for(const MStringView arg : CppImporterSemantics::s_ClangDefaultArgs)
         pushArg(arg);
+    for(const MStringView arg : ClangImporterBuildConfig::s_DefaultDefines)
+        pushArg(arg);
 
     for(const CppClangConfigGroupEntry& group : CppImporterSemantics::s_ClangConfigGroups){
         b8 hasDef = false;
@@ -779,14 +782,10 @@ void BuildClangArguments(
 
     if(options.enableAutoProjectIncludes){
 #if defined(NWB_PROJECT_SOURCE_DIR)
-        const MStringView projectRoot = NWB_PROJECT_SOURCE_DIR;
-        addIncludeDirFlag(projectRoot, false);
-
-        for(const MStringView rel : CppImporterSemantics::s_ThirdPartyIncludeSubdirs){
-            const MString full = JoinWithSingleSlash(arena, projectRoot, rel);
-            addIncludeDirFlag(MStringView(full.data(), full.size()), true);
-        }
+        addIncludeDirFlag(NWB_PROJECT_SOURCE_DIR, false);
 #endif
+        for(const MStringView sysDir : ClangImporterBuildConfig::s_SystemIncludeDirs)
+            addIncludeDirFlag(sysDir, true);
     }
 
     for(const MString& extraArg : options.compilerArgs){
@@ -817,6 +816,11 @@ MString BuildFreeFunctionSigKey(MetaArena& arena, const MethodDecl& decl){
     }
     sigKey.push_back(')');
     return sigKey;
+}
+
+void ImporterContext::reportImportError(const MStringView message){
+    ReportAdhdDiagnostic(m_errorArena, m_errors, m_importSpan, message);
+    m_hasErrors = true;
 }
 
 void ImporterContext::run(CXTranslationUnit tu, const Span<const MString> normalizedIncludeRoots){
@@ -1068,7 +1072,16 @@ void ImporterContext::extractTypeAlias(CXCursor aliasCursor){
     if(!formatDeclName(aliasCursor, adhdName, cppNs, cppExportName, dummyDirect, dummyFlag))
         return;
 
-    if(m_aliasByName.find(adhdName) != m_aliasByName.end() || FindExistingDeclForMerge(m_classByExportName, m_classByName, adhdName, {}) != nullptr)
+    if(!CppImporterSemantics::MapDirectTypeName(adhdName).empty()
+        || BuiltinTypeSemantics::IsScalarType(adhdName)
+        || BuiltinTypeSemantics::IsVoidTypeName(adhdName)
+        || FindBuiltinGenericType(adhdName) != nullptr
+        || FindStaticBuiltinObjectType(adhdName) != nullptr)
+        return;
+
+    if(m_aliasByName.find(adhdName) != m_aliasByName.end()
+        || FindExistingDeclForMerge(m_classByExportName, m_classByName, adhdName, {}) != nullptr
+        || m_enumByName.find(adhdName) != m_enumByName.end())
         return;
 
     const CXType underlying = ::clang_getTypedefDeclUnderlyingType(aliasCursor);
@@ -1360,11 +1373,13 @@ b8 CppHeaderImporter::ImportHeaders(
         cachedRoots.reserve(normalizedRoots.size());
         for(const MString& root : normalizedRoots)
             cachedRoots.push_back(MString(root.data(), root.size(), cached->arena));
-        ImporterContext importer(cached->arena, cached->unit);
+        ImporterContext importer(cached->arena, arena, cached->unit, outErrors, options.headers[0].span);
         importer.run(tu, Span<const MString>(cachedRoots.data(), cachedRoots.size()));
 
         ::clang_disposeTranslationUnit(tu);
         ::clang_disposeIndex(index);
+        if(importer.hasErrors())
+            return false;
 
         __hidden_cpp_header_importer::MergeImportedUnitIntoTarget(cached->unit, arena, outUnit);
         inFlightGuard.commitToCache();
@@ -1372,12 +1387,12 @@ b8 CppHeaderImporter::ImportHeaders(
     }
 
     __hidden_cpp_header_importer::MergeResolvedIncludedFiles(arena, Span<const MString>(collectedIncludedFiles.data(), collectedIncludedFiles.size()), outUnit);
-    ImporterContext importer(arena, outUnit);
+    ImporterContext importer(arena, arena, outUnit, outErrors, options.headers[0].span);
     importer.run(tu, Span<const MString>(normalizedRoots.data(), normalizedRoots.size()));
 
     ::clang_disposeTranslationUnit(tu);
     ::clang_disposeIndex(index);
-    return true;
+    return !importer.hasErrors();
 }
 
 

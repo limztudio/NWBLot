@@ -30,57 +30,39 @@ CausticPhotonBudget MakeCausticPhotonBudget(in CausticQualitySettings settings, 
     return budget;
 }
 
-CausticPhotonPushConstants ResolveCausticPhotonPushConstants(
+NwbCausticPhotonParams ResolveCausticPhotonParams(
     in u32 width,
     in u32 height,
     in u32 instanceCount,
     in CausticPhotonBudget photonBudget,
     in u32 emissionTargetCount,
     in u32 frameIndex,
-    in u32 depthSlot,
-    in u32 worldPositionSlot,
-    in u32 emissionTargetSlot,
-    in u32 viewSlot,
-    in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHeapSlot,
-    in u32 materialContextSlotsHeapSlot,
-    in u32 accumulatorStorageSlot,
     in u32 temporalPhaseCount,
     in VectorSingle sceneBoundsMin,
     in VectorSingle sceneBoundsMax,
     in u32 sceneBoundsFlags,
-    in u32 deferredArgsSlot,
-    in u32 deferredQueueSlot,
     in u32 deferredCapacity
 ){
-    CausticPhotonPushConstants pushConstants;
-    pushConstants.width = width;
-    pushConstants.height = height;
-    pushConstants.instanceCount = instanceCount;
-    pushConstants.photonCount = photonBudget.photonsPerFrame;
-    pushConstants.emissionTargetCount = emissionTargetCount;
-    pushConstants.gridSide = photonBudget.gridSide;
-    pushConstants.frameIndex = frameIndex;
-    pushConstants.depthSlot = depthSlot;
-    pushConstants.worldPositionSlot = worldPositionSlot;
-    pushConstants.emissionTargetSlot = emissionTargetSlot;
-    pushConstants.viewSlot = viewSlot;
-    pushConstants.deferredResourcesHeapSlot = deferredResourcesHeapSlot;
-    pushConstants.materialContextSlotsHeapSlot = materialContextSlotsHeapSlot;
-    pushConstants.accumulatorStorageSlot = accumulatorStorageSlot;
-    pushConstants.temporalPhaseCount = temporalPhaseCount;
+    NwbCausticPhotonParams params;
+    params.width = width;
+    params.height = height;
+    params.instanceCount = instanceCount;
+    params.photonCount = photonBudget.photonsPerFrame;
+    params.emissionTargetCount = emissionTargetCount;
+    params.gridSide = photonBudget.gridSide;
+    params.frameIndex = frameIndex;
+    params.temporalPhaseCount = temporalPhaseCount;
     const f32x3u boundsMin(sceneBoundsMin);
     const f32x3u boundsMax(sceneBoundsMax);
-    pushConstants.sceneBoundsMinX = boundsMin.x;
-    pushConstants.sceneBoundsMinY = boundsMin.y;
-    pushConstants.sceneBoundsMinZ = boundsMin.z;
-    pushConstants.sceneBoundsMaxX = boundsMax.x;
-    pushConstants.sceneBoundsMaxY = boundsMax.y;
-    pushConstants.sceneBoundsMaxZ = boundsMax.z;
-    pushConstants.sceneBoundsFlags = sceneBoundsFlags;
-    pushConstants.deferredArgsSlot = deferredArgsSlot;
-    pushConstants.deferredQueueSlot = deferredQueueSlot;
-    pushConstants.deferredCapacity = deferredCapacity;
-    return pushConstants;
+    params.sceneBoundsMinX = boundsMin.x;
+    params.sceneBoundsMinY = boundsMin.y;
+    params.sceneBoundsMinZ = boundsMin.z;
+    params.sceneBoundsMaxX = boundsMax.x;
+    params.sceneBoundsMaxY = boundsMax.y;
+    params.sceneBoundsMaxZ = boundsMax.z;
+    params.sceneBoundsFlags = sceneBoundsFlags;
+    params.deferredCapacity = deferredCapacity;
+    return params;
 }
 
 Expected<CausticResolveActivityLayout> TryResolveCausticActivityLayout(in u32 halfWidth, in u32 halfHeight){
@@ -104,38 +86,24 @@ f32 EffectiveCausticIntensity(in f32 decay){
     return s_CausticIntensity;
 }
 
-CausticResolvePushConstants ResolveCausticResolvePushConstants(
+NwbCausticResolveParams ResolveCausticResolveParams(
     in u32 width,
     in u32 height,
     in f32 causticIntensity,
     in u32 stepWidth,
     in CausticResolveStage stage,
-    in u32 worldPositionSlot,
-    in u32 depthSlot,
-    in u32 inputColorSlot,
-    in u32 geometrySlot,
-    in u32 accumulatorSlot,
-    in u32 outputStorageSlot,
-    in u32 activityInputSlot,
-    in u32 activityOutputSlot
+    in u32 activityFlags
 ){
-    CausticResolvePushConstants resolvePush;
-    resolvePush.width = width;
-    resolvePush.height = height;
-    resolvePush.halfWidth = DivideUpWrappingU32(width, 2u);
-    resolvePush.halfHeight = DivideUpWrappingU32(height, 2u);
-    resolvePush.causticIntensity = causticIntensity;
-    resolvePush.stepWidth = stepWidth;
-    resolvePush.stage = cast<u32>(stage);
-    resolvePush.worldPositionSlot = worldPositionSlot;
-    resolvePush.depthSlot = depthSlot;
-    resolvePush.inputColorSlot = inputColorSlot;
-    resolvePush.geometrySlot = geometrySlot;
-    resolvePush.accumulatorSlot = accumulatorSlot;
-    resolvePush.outputStorageSlot = outputStorageSlot;
-    resolvePush.activityInputSlot = activityInputSlot;
-    resolvePush.activityOutputSlot = activityOutputSlot;
-    return resolvePush;
+    NwbCausticResolveParams resolveParams;
+    resolveParams.width = width;
+    resolveParams.height = height;
+    resolveParams.halfWidth = DivideUpWrappingU32(width, 2u);
+    resolveParams.halfHeight = DivideUpWrappingU32(height, 2u);
+    resolveParams.causticIntensity = causticIntensity;
+    resolveParams.stepWidth = stepWidth;
+    resolveParams.stage = cast<u32>(stage);
+    resolveParams.activityFlags = activityFlags;
+    return resolveParams;
 }
 
 CausticResolveActivitySlots ResolveCausticActivitySlots(

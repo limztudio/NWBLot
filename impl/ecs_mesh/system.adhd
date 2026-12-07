@@ -41,12 +41,17 @@ class MeshSystem : IRuntimeMeshRegistry{
         RenderableMeshDesc mesh;
 
         for(usize i = 0u; i < this.m_runtimeMeshProviders.size(); ++i){
-            const Expected<RuntimeMeshDesc> runtimeMesh = this.m_runtimeMeshProviders[i].resolveRuntimeMesh(entity);
-            if(runtimeMesh.has_value() && runtimeMesh.value().valid()){
-                mesh.runtimeMesh = runtimeMesh.value();
-                mesh.runtime = true;
-                return mesh;
+            const Expected<RuntimeMeshDesc, RenderableMeshResolution> runtimeMesh = this.m_runtimeMeshProviders[i].resolveRuntimeMesh(entity);
+            if(runtimeMesh.has_value()){
+                if(runtimeMesh.value().valid()){
+                    mesh.runtimeMesh = runtimeMesh.value();
+                    mesh.runtime = true;
+                    return mesh;
+                }
+                return MakeUnexpected(RenderableMeshResolution::Unavailable);
             }
+            if(runtimeMesh.error() != RenderableMeshResolution::Absent)
+                return MakeUnexpected(runtimeMesh.error());
         }
 
         const Expected<AssetRef<Mesh>> meshAsset = this.resolveMesh(entity);

@@ -82,7 +82,7 @@ namespace Tests{
     {
         Tests::NthFailArena failArena(Name("tests/mesh/nth_fail"), Name("tests/mesh/nth_fail_backing"), true);
         ::Path<::ArenaBase> meshPath(failArena);
-        Vector<Impl::MeshletDesc, ArenaBase> outMeshlets(failArena);
+        Vector<Impl::UnpackedMeshletDesc, ArenaBase> outMeshlets(failArena);
         Vector<Impl::MeshletBounds, ArenaBase> outBounds(failArena);
         Vector<Impl::MeshletPositionStreamRef, ArenaBase> outPosRefs(failArena);
         Vector<Impl::MeshletAttributeStreamRef, ArenaBase> outAttrRefs(failArena);
@@ -134,7 +134,7 @@ namespace Tests{
         DeclVal<Span<const Float2U>>(),
         DeclVal<Span<const Half4U>>(),
         DeclVal<Span<const Impl::MeshVertexRef>>(),
-        DeclVal<Vector<Impl::MeshletDesc, ::ArenaBase>&>(),
+        DeclVal<Vector<Impl::UnpackedMeshletDesc, ::ArenaBase>&>(),
         DeclVal<Vector<Impl::MeshletBounds, ::ArenaBase>&>(),
         DeclVal<Vector<Impl::MeshletPositionStreamRef, ::ArenaBase>&>(),
         DeclVal<Vector<Impl::MeshletAttributeStreamRef, ::ArenaBase>&>(),

@@ -1,0 +1,56 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "caustic_resolve_prepare.adhd"
+#include "caustic_resolve_wavelet.adhd"
+#include "caustic_resolve_upsample.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/caustic/caustic_resolve_cs"), shader_define("NWB_CAUSTIC_RESOLVE_COMPILED_STAGE", "3", "1", "2", "4", "5", "6")]
+class CausticResolvePipeline{
+    [numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        in GpuTexture2D<f32x4> worldPositionTex,
+        in GpuTexture2D<f32x4> depthTex,
+        in GpuTexture2D<f32x4> inputColorTex,
+        in GpuTexture2D<f32x4> geometryTex,
+        in GpuTexture2DArray<u32> accumulatorTex,
+        in GpuBuffer<u32> activityInput,
+        out GpuRWTexture2D<f32x4> resolveOutput,
+        mut GpuBuffer<u32> activityOutput,
+        in NwbCausticResolveParams params
+    ){
+#if NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 3
+        const u32 stage = params.stage;
+#elif NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 4 \
+    || NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 5 \
+    || NWB_CAUSTIC_RESOLVE_COMPILED_STAGE == 6
+        const u32 stage = s_ShaderCausticResolveStageWavelet;
+#else
+        const u32 stage = cast<u32>(NWB_CAUSTIC_RESOLVE_COMPILED_STAGE);
+#endif
+
+        if(stage == s_ShaderCausticResolveStageUpsample){
+            NwbCausticResolveUpsampleRun(params, worldPositionTex, depthTex, inputColorTex, geometryTex, activityInput, resolveOutput, dispatchThreadID);
+            return;
+        }
+        if(stage == s_ShaderCausticResolveStagePrepareDownsample){
+            NwbCausticResolvePrepareRun(params, geometryTex, accumulatorTex, resolveOutput, activityOutput, dispatchThreadID, groupThreadID, groupID);
+            return;
+        }
+        if(stage != s_ShaderCausticResolveStageWavelet)
+            return;
+        NwbCausticResolveWaveletRun(params, inputColorTex, geometryTex, activityInput, resolveOutput, activityOutput, dispatchThreadID, groupThreadID, groupID);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

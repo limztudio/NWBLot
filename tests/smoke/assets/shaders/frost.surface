@@ -3,13 +3,11 @@
 
 
 NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
-    const NwbMeshInstanceData instance = NwbMeshLoadInstance(inputs.material);
-    const NwbFrostSurfaceMaterial frost = NwbMaterialBindLoadFrost(inputs.material, instance);
-    const NwbFrostRuntimeMaterial sparkle = NwbMaterialBindLoadSparkle(inputs.material, instance);
-    const VectorHalf frostAlbedo = VectorHalf(frost.frost_albedo.x, frost.frost_albedo.y, frost.frost_albedo.z, 0.0h);
-    const VectorHalf sparkleTint = VectorHalf(sparkle.sparkle_tint.x, sparkle.sparkle_tint.y, sparkle.sparkle_tint.z, 0.0h);
+    const NwbFrostSurfaceInterface mat = GpuLoadMaterial<NwbFrostSurfaceInterface>(inputs.material);
+    const VectorHalf frostAlbedo = VectorHalf(mat.frost.frost_albedo.x, mat.frost.frost_albedo.y, mat.frost.frost_albedo.z, 0.0h);
+    const VectorHalf sparkleTint = VectorHalf(mat.sparkle.sparkle_tint.x, mat.sparkle.sparkle_tint.y, mat.sparkle.sparkle_tint.z, 0.0h);
     const VectorHalf baseColor = Clamp(frostAlbedo * sparkleTint, VectorHalf(0.0h), VectorHalf(1.0h));
-    return NwbMakeMeshSurface(baseColor, VectorSingle(inputs.normal), frost.roughness_value, 0.0h);
+    return NwbMakeMeshSurface(baseColor, VectorSingle(inputs.normal), mat.frost.roughness_value, 0.0h);
 }
 
 

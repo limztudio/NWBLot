@@ -2,15 +2,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
 #include <impl/assets_graphics/mesh_subsystem.adhd>
-#include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/csg/cutter_gpu_data.adhd>
 #include <impl/ecs_render/shared/renderer_push_constants_private.adhd>
 #include <impl/ecs_render/material/instance_typed_ranges.adhd>
 #include <impl/ecs_render/material/material_internal.adhd>
 #include <impl/ecs_render/material/renderer_draw_types.adhd>
-#include <impl/ecs_render/mesh/gpu/emulation_vs.adhd>
+#include <impl/ecs_render/mesh/emulation_vs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1136,7 +1135,7 @@ Expected<BindingLayoutHandle> RendererMaterialSystem::prepareMaterialPassBinding
 }
 
 b8 RendererMaterialSystem::prepareMeshComputeBindingLayout(){
-    if(!EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), sizeof(MeshComputePushConstants), ShaderTypeMask::Compute, this.m_materialState.m_computeBindingLayout)){
+    if(!EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), sizeof(NwbMeshIndexedPushConstants), ShaderTypeMask::Compute, this.m_materialState.m_computeBindingLayout)){
         error("RendererSystem: failed to create compute-emulation binding layout");
         return false;
     }

@@ -75,7 +75,7 @@ void VerifyAdhdCompiler_SeamlessSingleFileCpuAndGpuSplit(){
     EXPECT_NE(header.find("struct GpuFor_RunMixedCpuAndGpu_"), usize.max);
     EXPECT_NE(header.find("::Float4U gravity{};"), usize.max);
     EXPECT_NE(header.find("::u32 enabled = 0u;"), usize.max);
-    EXPECT_NE(header.find("::StoreFloat(gravity, params.gravity);"), usize.max);
+    EXPECT_NE(header.find("::StoreFloat(gravity, __adhd_params.gravity);"), usize.max);
     EXPECT_EQ(header.find("IntegrateBodies("), usize.max);
     EXPECT_NE(source.find("IntegrateBodiesGpuKernel::Dispatch(cmd, static_cast<::u32>(bodies.size()), bodies, gravity, dt, true)"), usize.max);
     EXPECT_NE(source.find("GpuKernel::Dispatch(cmd, static_cast<::u32>(bodies.size()), bodies, dt);"), usize.max);
@@ -294,7 +294,9 @@ void VerifyAdhdCompiler_EmitsPhase1CookFoundation(){
     EXPECT_NE(fullSlang.find("static const uint s_Set = 0u;"), usize.max);
     EXPECT_NE(fullSlang.find("static const uint s_Loc = 1u;"), usize.max);
     EXPECT_NE(fullSlang.find("static const uint s_GroupSize = 32u;"), usize.max);
-    EXPECT_NE(fullSlang.find("#pragma warning(push)\r\n#pragma warning(disable: 39001)\r\n[[vk::binding(s_Bind, s_Set)]] RWByteAddressBuffer g_Rw;\r\n#pragma warning(pop)"), usize.max);
+    EXPECT_NE(fullSlang.find("[allow(\"parameter-bindings-overlap\")]\r\n[[vk::binding(s_Bind, s_Set)]] ByteAddressBuffer g_Ro;"), usize.max);
+    EXPECT_NE(fullSlang.find("[allow(\"parameter-bindings-overlap\")]\r\n[[vk::binding(s_Bind, s_Set)]] RWByteAddressBuffer g_Rw;"), usize.max);
+    EXPECT_EQ(fullSlang.find("[allow(\"parameter-bindings-overlap\")]\r\n[[vk::binding(3, 0)]] RWByteAddressBuffer g_WaveOut;"), usize.max);
     EXPECT_NE(fullSlang.find("[require(spvGroupNonUniform, spvGroupNonUniformArithmetic)]\r\n[shader(\"compute\")]"), usize.max);
     EXPECT_NE(fullSlang.find("[numthreads(NWB::Impl::Shaders::s_GroupSize, 1, 1)]"), usize.max);
     EXPECT_NE(fullSlang.find("asfloat(g_Ro.Load4("), usize.max);
@@ -498,7 +500,7 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
 
     CompilerOptions compileOpts;
     compileOpts.source = validCompileSource;
-    compileOpts.virtualFilePath = "impl/ecs_render/deferred/gpu/lighting_cs.adhd";
+    compileOpts.virtualFilePath = "impl/ecs_render/deferred/lighting_cs.adhd";
     CompileResult compileRes(arena.arena);
     ASSERT_TRUE(CompileOptionsResult(compileOpts, arena.arena, compileRes));
     EXPECT_NE(GeneratedSlangView(compileRes).find("void main("), usize.max);
@@ -523,7 +525,7 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     HeapStorageVector<GlobalString> extractSources(arena.arena);
     HeapStorageVector<GlobalString> extractPaths(arena.arena);
     extractSources.push_back(GlobalString(validShaderSource, arena.arena));
-    extractPaths.push_back(GlobalString("impl/ecs_render/deferred/gpu/lighting_cs.adhd", arena.arena));
+    extractPaths.push_back(GlobalString("impl/ecs_render/deferred/lighting_cs.adhd", arena.arena));
     // First test error on prohibited shader attributes during extraction
     HeapStorageVector<GlobalString> badExtractSources(arena.arena);
     HeapStorageVector<GlobalString> badExtractPaths(arena.arena);
@@ -555,14 +557,14 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
     HeapStorageVector<GlobalString> guardedPaths(arena.arena);
     guardedSources.push_back(GlobalString("#if NWB_MESH_SHADER_EMULATION_COMPUTE\r\n[shader(\"compute\"), numthreads(32, 1, 1)]\r\nvoid main(){}\r\n#else\r\n[shader(\"mesh\"), numthreads(32, 1, 1), outputtopology(\"triangle\")]\r\nvoid main(){}\r\n#endif\r\n", arena.arena));
     guardedPaths.push_back(GlobalString("impl/ecs_render/mesh/shared_ms.adhd", arena.arena));
-    guardedSources.push_back(GlobalString("[gpu_pipeline, shader_name(\"impl/ecs_render/mesh/gpu/shared_ms\")]\r\nclass SharedMeshPipeline{\r\n#if NWB_MESH_SHADER_EMULATION_COMPUTE\r\n    [numthreads(32, 1, 1)]\r\n    public void compute(){}\r\n#else\r\n    [numthreads(32, 1, 1), outputtopology(\"triangle\")]\r\n    public void mesh(){}\r\n#endif\r\n}\r\n", arena.arena));
-    guardedPaths.push_back(GlobalString("impl/ecs_render/mesh/gpu/shared_ms.adhd", arena.arena));
+    guardedSources.push_back(GlobalString("[gpu_pipeline, shader_name(\"impl/ecs_render/mesh/shared_ms\")]\r\nclass SharedMeshPipeline{\r\n#if NWB_MESH_SHADER_EMULATION_COMPUTE\r\n    [numthreads(32, 1, 1)]\r\n    public void compute(){}\r\n#else\r\n    [numthreads(32, 1, 1), outputtopology(\"triangle\")]\r\n    public void mesh(){}\r\n#endif\r\n}\r\n", arena.arena));
+    guardedPaths.push_back(GlobalString("impl/ecs_render/mesh/shared_ms.adhd", arena.arena));
     CompilerShaderMetadataTestResult guardedRes(arena.arena);
     RunExtractShaderMetadata(guardedSources, guardedPaths, arena.arena, guardedRes);
     ASSERT_TRUE(guardedRes.ok);
     EXPECT_EQ(guardedRes.entryCount, 2u);
     EXPECT_NE(StringView(guardedRes.summary).find("impl/ecs_render/mesh/shared_ms|mesh|main|default|\n"), usize.max);
-    EXPECT_NE(StringView(guardedRes.summary).find("impl/ecs_render/mesh/gpu/shared_ms/mesh|mesh|SharedMeshPipeline_mesh|default|\n"), usize.max);
+    EXPECT_NE(StringView(guardedRes.summary).find("impl/ecs_render/mesh/shared_ms/mesh|mesh|SharedMeshPipeline_mesh|default|\n"), usize.max);
 
     CompilerOptions deferredPipeOpts;
     deferredPipeOpts.source = "void HostHelper(in u32 x){}\r\n[gpu_pipeline, shader_name(\"impl/ecs_render/deferred/cook_pipe\")]\r\nclass CookDeferredPipe{\r\n    [numthreads(8, 8, 1)]\r\n    public void compute(in u32 param){ HostHelper(param); UnresolvedCookOnlyFn(); }\r\n}\r\n";
@@ -648,14 +650,21 @@ void VerifyAdhdCompiler_ShaderCookAttributesAndMetadataExtraction(){
         emptyDirs,
         "'require' attribute is prohibited"
     );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"NWB_CSG_ENABLED\", \"1\")]\r\nvoid BadReservedDefine(){}\r\n",
-        "impl/shaders/bad_reserved_define.adhd",
-        emptyDirs,
-        emptyDirs,
-        "reserved engine implicit define"
-    );
+    {
+        CompilerOptions reservedDefineOpts;
+        reservedDefineOpts.source = "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"NWB_CSG_ENABLED\", \"1\")]\r\nvoid BadReservedDefine(){}\r\n";
+        reservedDefineOpts.virtualFilePath = "impl/shaders/bad_reserved_define.adhd";
+        SetImplReservedShaderDefines(reservedDefineOpts);
+        CompileResult badReservedRes(arena.arena);
+        EXPECT_FALSE(CompileOptionsResult(reservedDefineOpts, arena.arena, badReservedRes));
+        EXPECT_NE(FirstErrorMessage(badReservedRes).find("reserved engine implicit define"), usize.max);
+
+        CompilerOptions unreservedOpts;
+        unreservedOpts.source = "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"NWB_CSG_ENABLED\", \"1\")]\r\nvoid AllowedDefineWithoutReservedList(){}\r\n";
+        unreservedOpts.virtualFilePath = "project/shaders/allowed_define.adhd";
+        CompileResult unreservedRes(arena.arena);
+        EXPECT_TRUE(CompileOptionsResult(unreservedOpts, arena.arena, unreservedRes));
+    }
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "[shader(\"compute\"), numthreads(1, 1, 1), shader_opt(\"ultra\")]\r\nvoid BadOptLevel(){}\r\n",
@@ -764,7 +773,7 @@ void VerifyAdhdCompiler_SeamlessCpuGpuEnhancements(){
     EXPECT_NE(GeneratedSlangView(spillRes).find("struct __AdhdSpill_SpilledKernel"), usize.max);
     EXPECT_NE(GeneratedSlangView(spillRes).find("struct __AdhdSpill_SpilledPipe"), usize.max);
     EXPECT_NE(GeneratedHeaderView(spillRes).find("s_UsesParamSpill = true;"), usize.max);
-    EXPECT_NE(GeneratedHeaderView(spillRes).find("cmd.uploadKernelParams(params)"), usize.max);
+    EXPECT_NE(GeneratedHeaderView(spillRes).find("cmd.uploadKernelParams(__adhd_params)"), usize.max);
 
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
@@ -990,7 +999,7 @@ void VerifyAdhdCompiler_SeamlessWave4(){
         "impl/wave4/bad_gs_vs.adhd",
         emptyDirs,
         emptyDirs,
-        "'[groupshared]' local variable is only allowed inside '[gpu_kernel]' or compute shader entrypoints"
+        "'[groupshared]' local variable is only allowed inside '[gpu_kernel]', compute, mesh, or amplification shader entrypoints"
     );
     // [gpu_kernel] with [groupshared] + barrier + workgroup coords now supports CPU execution
     {
@@ -1289,7 +1298,7 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         "impl/hl/bad_coherent_in.adhd",
         emptyDirs,
         emptyDirs,
-        "'[globallycoherent]' on a parameter requires a 'mut' or 'out' writable GPU buffer handle"
+        "'[globallycoherent]' requires a writable GPU buffer/RWTexture handle"
     );
 
     // Imported helpers taking GpuRawBuffer are inlined into __adhd_cpu_helper_* and omit standalone helper .adhd.h includes
@@ -1425,7 +1434,9 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
         EXPECT_NE(simdWaveHdr.find("VectorEqualInt"), usize.max);
         EXPECT_NE(simdWaveHdr.find("VectorMoveMask"), usize.max);
         EXPECT_NE(simdWaveHdr.find("VectorDoubleAdd"), usize.max);
-        EXPECT_NE(simdWaveHdr.find("++__adhd_wave_epoch;"), usize.max);
+        EXPECT_NE(simdWaveHdr.find("CpuWaveKey __adhd_wave_key{};"), usize.max);
+        EXPECT_NE(simdWaveHdr.find("CpuWaveLoopGuard __adhd_wlg_"), usize.max);
+        EXPECT_NE(simdWaveHdr.find(".advanceAndContinue()"), usize.max);
 
         // Transitive shader-only fragment with pure local helper omits shader_frag.adhd.h while keeping transitive consts.adhd.h
         // Plain-data classes from shader_frag.adhd propagate shader-only status so local helpers using them stay GPU-only.
@@ -1614,6 +1625,20 @@ void VerifyAdhdCompiler_Phase1BindlessStructsAndOrder(){
     EXPECT_NE(diagSlang.find("[GPU WARNING] impl/p1/gpu_diag_test.adhd:7: tint.x=%f\\n\""), usize.max);
     EXPECT_NE(diagSlang.find("[GPU ERROR] impl/p1/gpu_diag_test.adhd:8: bad idx=%u flag=%u\\n\", idx, uint((idx == 0u))"), usize.max);
 
+    const StringView diagHdr = GeneratedHeaderView(diagRes);
+    const usize diagDispatchPos = diagHdr.find("DispatchVariant(");
+    ASSERT_NE(diagDispatchPos, usize.max);
+    const usize diagDeclPos = diagHdr.find("cmd.declareKernelResources(CollectResources(", diagDispatchPos);
+    const usize diagBindPos = diagHdr.find("cmd.bindKernel(s_ShaderAssetId, variantName);", diagDispatchPos);
+    const usize diagPcPos = diagHdr.find("cmd.setPushConstants(__adhd_params);", diagDispatchPos);
+    EXPECT_NE(diagDeclPos, usize.max);
+    EXPECT_NE(diagBindPos, usize.max);
+    EXPECT_NE(diagPcPos, usize.max);
+    EXPECT_LT(diagDeclPos, diagBindPos);
+    EXPECT_LT(diagBindPos, diagPcPos);
+    EXPECT_NE(diagHdr.find(".byteOffset), "), usize.max);
+    EXPECT_NE(diagHdr.find(".byteSize() }"), usize.max);
+
     ExpectCompilationFails(
         arena.arena,
         "[gpu_kernel] void BadStr(){ const StringView s = \"hi\"; }\r\n",
@@ -1637,6 +1662,214 @@ void VerifyAdhdCompiler_Phase1BindlessStructsAndOrder(){
 }
 
 NWB_ADHD_GTEST(AdhdCompiler, Phase1BindlessStructsAndOrder, VerifyAdhdCompiler_Phase1BindlessStructsAndOrder)
+
+
+void VerifyAdhdCompiler_WaveAPlatformCore(){
+    AdhdTestArena arena = AdhdTestArena();
+
+    // 1. [[vk::constant_id]], [globallycoherent] on RWTexture/struct/param, mesh/amplification [groupshared] hoisting,
+    //    constant-extent handle arrays, RunCpu VectorHalf/local-handles/multi-mip/CpuWaveKey, and GpuGraphDispatch*
+    {
+        CompilerOptions opts;
+        opts.virtualFilePath = "impl/wave_a/wave_a_all.adhd";
+        opts.source = "const u32 kTileA = 1u;\r\nconst u32 kTileB = 2u;\r\n[vk_constant_id(7)] const u32 kSpecMode = 3u;\r\n[vk_constant_id(8)] const f32 kSpecScale = 1.5f;\r\n[vk_constant_id(9)] const b8 kSpecFlag = true;\r\n[vk_constant_id(10)] const i32 kSpecBias = -2;\r\n[vk_binding(0, 0), globallycoherent] RWTexture2D<f32x4> g_CoherentRwTex;\r\nclass CoherentTexPair{\r\n    [globallycoherent] public GpuRWTexture2D<f32> rwImg;\r\n    public GpuSpan<u32> counts;\r\n}\r\nclass CpuCoherentTexPair{\r\n    public GpuCpuTexture2D<f32> rwImg;\r\n    public Span<u32> counts;\r\n}\r\nclass MeshOutVert{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n}\r\nclass AmpPayload{\r\n    public u32 baseMeshlet = 0u;\r\n}\r\nvoid MutateHandleArray(out Array<GpuSpan<u32>, 2> outs){\r\n    outs[0u][0u] = 99u;\r\n}\r\n[gpu_pipeline]\r\nclass WaveAMeshAndAmpPipe{\r\n    [numthreads(4, 1, 1)]\r\n    public void amplification([semantic(\"SV_GroupThreadID\")] in u32x3u gtid){\r\n        [groupshared] u32 shAmpTotal;\r\n        if(gtid.x == 0u && kSpecFlag){ shAmpTotal = kSpecMode + cast<u32>(kSpecScale) + cast<u32>(kSpecBias + 10); }\r\n        GroupMemoryBarrierWithGroupSync();\r\n        AmpPayload p;\r\n        p.baseMeshlet = shAmpTotal;\r\n        DispatchMesh(1u, 1u, 1u, p);\r\n    }\r\n    [outputtopology(\"triangle\"), numthreads(4, 1, 1)]\r\n    public void mesh([semantic(\"SV_GroupThreadID\")] in u32x3u gtid, out OutputVertices<MeshOutVert, 3> outVerts, out OutputIndices<u32x3u, 1> outTris, in AmpPayload p){\r\n        [groupshared] u32 shMeshMask;\r\n        if(gtid.x == 0u){ shMeshMask = p.baseMeshlet; }\r\n        GroupMemoryBarrierWithGroupSync();\r\n        SetMeshOutputCounts(3u, 1u);\r\n        MeshOutVert v;\r\n        v.svPos = f32x4(cast<f32>(shMeshMask), 0.0f, 0.0f, 1.0f);\r\n        if(gtid.x < 3u){ outVerts[gtid.x] = v; }\r\n        if(gtid.x == 0u){ outTris[0] = u32x3u(0u, 1u, 2u); }\r\n    }\r\n}\r\n[gpu_pipeline]\r\nclass WaveAComputePipe{\r\n    [numthreads(32, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, [globallycoherent] mut GpuRWTexture2D<f32x4> paramCoherent, [globallycoherent] mut CoherentTexPair pair, in Array<GpuSpan<u32>, (kTileA + kTileB)> roArr, mut Array<GpuSpan<u32>, 2> rwArr, in GpuTexture2D<f32x4> mipTex, in GpuRawBuffer rawA, in GpuRawBuffer rawB, mut GpuSpan<f16x4> halfOut){\r\n        const u32x2u mipDims = mipTex.getDimensions(1u);\r\n        GpuRawBuffer chosenRaw = rawA;\r\n        if(tid.x >= 16u){ chosenRaw = rawB; }\r\n        const u32 rawWord = chosenRaw.load<u32>(0u);\r\n        u32 waveVal = 0u;\r\n        if((tid.x & 1u) == 0u){\r\n            for(u32 k = 0u; k < 2u; ++k){\r\n                waveVal = waveVal + WaveActiveSum(tid.x + k);\r\n            }\r\n        }\r\n        const u32 postWave = WaveActiveSum(1u);\r\n        const f16x4 halfSample = f16x4(VectorHalf(cast<f32>(postWave + rawWord + mipDims.x), 1.0f, 2.0f, 1.5f));\r\n        halfOut[tid.x] = halfSample;\r\n        const u32 cnt = roArr.size();\r\n        if(!roArr.empty()){\r\n            rwArr[0u][tid.x] = roArr[0u][tid.x] + waveVal + 8u + cnt;\r\n        }\r\n        if(tid.x == 0u){ MutateHandleArray(rwArr); }\r\n        paramCoherent[u32x2u(tid.x, 0u)] = f32x4(cast<f32>(pair.counts[0u]), 0.0f, 0.0f, 1.0f);\r\n        pair.rwImg[u32x2u(tid.x, 0u)] = 1.0f;\r\n    }\r\n}\r\nclass MockGraphPass{\r\n    public u32 submit<BindingsT, LaunchFnT>(in BindingsT b, in StringView v, in LaunchFnT fn){\r\n        return 1u;\r\n    }\r\n}\r\nu32 RunWaveAHost(mut MockGraphPass pass, mut GpuRWTexture2D<f32x4> paramCoherent, mut CoherentTexPair pair, in Array<GpuSpan<u32>, 3> roArr, mut Array<GpuSpan<u32>, 2> rwArr, in GpuTexture2D<f32x4> mipTex, in GpuRawBuffer rawA, in GpuRawBuffer rawB, mut GpuSpan<f16x4> halfOut, mut GpuCpuTexture2D<f32x4> cpuCoherent, mut CpuCoherentTexPair cpuPair, in Array<Span<u32>, 3> cpuRoArr, mut Array<Span<u32>, 2> cpuRwArr, in GpuCpuTexture2D<f32x4> cpuMipTex, in Span<u8> cpuRawA, in Span<u8> cpuRawB, mut Span<f16x4> cpuHalfOut){\r\n    const auto t0 = GpuGraphDispatchGroups(pass, WaveAComputePipe, 1u, 1u, 1u, paramCoherent, pair, roArr, rwArr, mipTex, rawA, rawB, halfOut);\r\n    const auto t1 = GpuGraphDispatchGroupsVariant(pass, WaveAComputePipe, \"FAST\", 1u, 1u, 1u, paramCoherent, pair, roArr, rwArr, mipTex, rawA, rawB, halfOut);\r\n    GpuRunCpu(WaveAComputePipe, 1u, 1u, 1u, cpuCoherent, cpuPair, cpuRoArr, cpuRwArr, cpuMipTex, cpuRawA, cpuRawB, cpuHalfOut);\r\n    return t0 + t1;\r\n}\r\n";
+
+        CompileResult res(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+        const StringView hdr = GeneratedHeaderView(res);
+        const StringView src = GeneratedSourceView(res);
+        const StringView slang = GeneratedSlangView(res);
+
+        // [[vk::constant_id]] without static
+        EXPECT_NE(slang.find("[[vk::constant_id(7)]] const uint kSpecMode = 3u;"), usize.max);
+        EXPECT_NE(slang.find("[[vk::constant_id(8)]] const float kSpecScale = 1.5f;"), usize.max);
+        EXPECT_EQ(slang.find("[[vk::constant_id(7)]] static"), usize.max);
+
+        // [globallycoherent] on RWTexture, struct field, and param
+        EXPECT_NE(slang.find("[[vk::binding(0, 0)]] globallycoherent RWTexture2D<float4> g_CoherentRwTex;"), usize.max);
+        EXPECT_NE(slang.find("globallycoherent RWTexture2D<"), usize.max);
+        EXPECT_NE(slang.find("__AdhdCoherent_CoherentTexPair"), usize.max);
+
+        // Mesh & amplification [groupshared] hoisting
+        EXPECT_NE(slang.find("groupshared uint __adhd_gs_WaveAMeshAndAmpPipe_amplification_shAmpTotal;"), usize.max);
+        EXPECT_NE(slang.find("groupshared uint __adhd_gs_WaveAMeshAndAmpPipe_mesh_shMeshMask;"), usize.max);
+
+        // Constant-extent handle arrays + GpuGraphDispatch* declarations
+        EXPECT_NE(hdr.find("roArr"), usize.max);
+        EXPECT_NE(hdr.find("GraphDispatchGroupsVariant("), usize.max);
+        EXPECT_NE(hdr.find("GraphDispatchGroups("), usize.max);
+        EXPECT_NE(slang.find("MutateHandleArray(inout"), usize.max);
+
+        // RunCpu: VectorHalf store/ops, CpuWaveKey / CpuWaveScopeGuard / CpuWaveLoopGuard, multi-mip getDimensions
+        EXPECT_NE(hdr.find("CpuWaveKey"), usize.max);
+        EXPECT_NE(hdr.find("CpuWaveScopeGuard"), usize.max);
+        EXPECT_NE(hdr.find("CpuWaveLoopGuard"), usize.max);
+        EXPECT_NE(hdr.find(".getDimensions(1u)"), usize.max);
+        EXPECT_NE(hdr.find("StoreHalf"), usize.max);
+
+        // GpuGraph* C++ lowering invokes GraphDispatchGroups* directly on pass
+        EXPECT_NE(src.find("WaveAComputePipe::GraphDispatchGroups(pass,"), usize.max);
+        EXPECT_NE(src.find("WaveAComputePipe::GraphDispatchGroupsVariant(pass,"), usize.max);
+    }
+
+    // 2. Negative tests for Wave A rules
+    // Duplicate vk_constant_id
+    ExpectCompilationFails(
+        arena.arena,
+        "[vk_constant_id(3)] const u32 kA = 1u;\r\n[vk_constant_id(3)] const u32 kB = 2u;\r\n",
+        "impl/wave_a/bad_dup_spec_id.adhd"
+    );
+    // vk_constant_id without explicit scalar type or non-literal init
+    ExpectCompilationFails(
+        arena.arena,
+        "[vk_constant_id(1)] const auto kBad = 1u;\r\n",
+        "impl/wave_a/bad_spec_type.adhd"
+    );
+    ExpectCompilationFails(
+        arena.arena,
+        "const u32 kBase = 1u;\r\n[vk_constant_id(2)] const u32 kBad = kBase + 1u;\r\n",
+        "impl/wave_a/bad_spec_init.adhd"
+    );
+    // [globallycoherent] on read-only Texture2D or without [vk_binding]
+    ExpectCompilationFails(
+        arena.arena,
+        "[vk_binding(0, 0), globallycoherent] Texture2D<f32x4> g_BadRo;\r\n",
+        "impl/wave_a/bad_coherent_ro.adhd"
+    );
+    ExpectCompilationFails(
+        arena.arena,
+        "[globallycoherent] RWTexture2D<f32x4> g_NoBind;\r\n",
+        "impl/wave_a/bad_coherent_nobind.adhd"
+    );
+    ExpectCompilationFails(
+        arena.arena,
+        "[gpu_pipeline] class BadCoherentParam{ [numthreads(1)] public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, [globallycoherent] in GpuTexture2D<f32> t){} }\r\n",
+        "impl/wave_a/bad_coherent_param.adhd"
+    );
+    ExpectCompilationFails(
+        arena.arena,
+        "[vk_constant_id(5)] const u32 kGpuOnlySpec = 1u;\r\nu32 BadCpuRef(){ return kGpuOnlySpec; }\r\n",
+        "impl/wave_a/bad_spec_cpu_ref.adhd"
+    );
+    ExpectCompilationFails(
+        arena.arena,
+        "[vk_constant_id(6)] const u32 kSpecRun = 2u;\r\n[gpu_kernel(4)] void BadSpecRunKernel(mut GpuSpan<u32> outBuf){ outBuf[GpuIndex()] = kSpecRun; }\r\nvoid LaunchBadSpecRun(mut Span<u32> outBuf){ GpuRunCpu(BadSpecRunKernel, 4u, outBuf); }\r\n",
+        "impl/wave_a/bad_spec_runcpu.adhd"
+    );
+}
+
+NWB_ADHD_GTEST(AdhdCompiler, WaveAPlatformCore, VerifyAdhdCompiler_WaveAPlatformCore)
+
+
+void VerifyAdhdCompiler_MaterialStructsAndGpuLoadMaterial(){
+    AdhdTestArena arena = AdhdTestArena();
+
+    // 1. Metadata layout & default packing verification
+    {
+        const StringView matSource = "[material_constant]\r\nclass PbrSurfaceConst{\r\n    public b8 twoSided = true;\r\n    public i8x2 biasPair = i8x2(-2, 5);\r\n    public u16 flags = 0x1234u;\r\n    public f16x2 uvScale = f16x2(1.0h, 2.0h);\r\n    public f32x4 baseColor = f32x4(1.0f, 0.5f, 0.0f, 1.0f);\r\n    public GpuTexture2D<f32x4> albedoTex;\r\n    public GpuSampler albedoSampler;\r\n}\r\n[material_mutable]\r\nclass PbrSurfaceMutable{\r\n    public f32 roughness = 0.25f;\r\n}\r\n[material_interface]\r\nclass PbrSurfaceMaterial{\r\n    public PbrSurfaceConst constant;\r\n    public PbrSurfaceMutable dynamic;\r\n}\r\n";
+
+        CompilerMaterialMetadataTestResult metaRes(arena.arena);
+        RunExtractMaterialMetadata(matSource, "project/materials/pbr_surface.adhd", arena.arena, metaRes);
+        ASSERT_TRUE(metaRes.ok);
+        EXPECT_EQ(metaRes.errorCount, 0u);
+        EXPECT_EQ(metaRes.interfaceCount, 1u);
+        const StringView summary(metaRes.summary);
+        EXPECT_NE(summary.find("PbrSurfaceMaterial|c=36|m=4|mut=1|"), usize.max);
+        EXPECT_NE(summary.find("constant:PbrSurfaceConst:C@0+36[twoSided:1@0+1=(1,0,0,0),biasPair:6@1+2=(1534,0,0,0),flags:17@4+2=(4660,0,0,0),uvScale:30@6+4=(1073757184,0,0,0),baseColor:36@12+16=(1065353216,1056964608,0,1065353216),albedoTex:37@28+4=(0,0,0,0),albedoSampler:38@32+4=(0,0,0,0)]"), usize.max);
+        EXPECT_NE(summary.find("dynamic:PbrSurfaceMutable:M@0+4[roughness:33@0+4=(1048576000,0,0,0)]"), usize.max);
+    }
+
+    // 2. End-to-end Slang codegen + C++ omission for [material_*] & GpuLoadMaterial (1-arg + 2-arg + const-only)
+    {
+        CompilerOptions opts;
+        opts.virtualFilePath = "project/shaders/pbr_pipe.adhd";
+        opts.source = "[material_context]\r\nclass NwbMeshMaterialContext{\r\n    public u32 materialConstantByteOffset = 0u;\r\n}\r\n[material_instance]\r\nclass NwbMeshInstanceData{\r\n    public u32 materialMutableByteOffset = 0u;\r\n}\r\n[material_loader]\r\nNwbMeshInstanceData NwbMeshLoadInstance(in NwbMeshMaterialContext material){\r\n    NwbMeshInstanceData d;\r\n    d.materialMutableByteOffset = material.materialConstantByteOffset;\r\n    return d;\r\n}\r\n[material_loader]\r\nb8 NwbMaterialLoadConstantBool(in NwbMeshMaterialContext material, in u32 offset){ return offset == 0u; }\r\n[material_loader]\r\nu32 NwbMaterialLoadConstantUInt(in NwbMeshMaterialContext material, in u32 offset){ return material.materialConstantByteOffset + offset; }\r\n[material_loader]\r\nf32x4 NwbMaterialLoadConstantFloat4(in NwbMeshMaterialContext material, in u32 offset){ return f32x4(1.0f); }\r\n[material_loader]\r\nf32 NwbMaterialLoadMutableFloat(in NwbMeshMaterialContext material, in NwbMeshInstanceData instance, in u32 offset){ return 0.5f; }\r\n[material_constant]\r\nclass TestMatConst{\r\n    public b8 enabled = true;\r\n    public f32x4 tint = f32x4(1.0f);\r\n    public GpuTexture2D<f32x4> albedoTex;\r\n    public GpuSampler albedoSampler;\r\n}\r\n[material_mutable]\r\nclass TestMatMutable{\r\n    public f32 roughness = 0.25f;\r\n}\r\n[material_interface]\r\nclass TestMaterial{\r\n    public TestMatConst surface;\r\n    public TestMatMutable dynamic;\r\n}\r\n[material_interface]\r\nclass ConstOnlyMaterial{\r\n    public TestMatConst surface;\r\n}\r\nclass MatVertIn{\r\n    public f32x3u pos = f32x3u(0.0f);\r\n}\r\nclass MatVertOut{\r\n    [semantic(\"SV_Position\")] public f32x4 svPos = f32x4(0.0f);\r\n    [vk_location(0)] public f32x2u uv = f32x2u(0.0f);\r\n}\r\n[gpu_pipeline]\r\nclass MaterialSamplePipe{\r\n    public MatVertOut vertex(in MatVertIn v){\r\n        MatVertOut o;\r\n        o.svPos = f32x4(v.pos.x, v.pos.y, v.pos.z, 1.0f);\r\n        return o;\r\n    }\r\n    public f32x4 fragment(in MatVertOut v){\r\n        NwbMeshMaterialContext ctx;\r\n        NwbMeshInstanceData inst;\r\n        const TestMaterial m1 = GpuLoadMaterial<TestMaterial>(ctx);\r\n        const TestMaterial m2 = GpuLoadMaterial<TestMaterial>(ctx, inst);\r\n        const ConstOnlyMaterial mc = GpuLoadMaterial<ConstOnlyMaterial>(ctx);\r\n        const f32x4 texel = m1.surface.albedoTex.sample(m1.surface.albedoSampler, v.uv);\r\n        return f32x4(VectorSingle(texel) * VectorSingle(m2.surface.tint) * (m2.dynamic.roughness + mc.surface.tint.x));\r\n    }\r\n}\r\nu32 HostMaterialEntryPoint(){\r\n    return 42u;\r\n}\r\n";
+
+        CompileResult res(arena.arena);
+        const b8 compiled = CompileOptionsResult(opts, arena.arena, res);
+        if(!compiled && !res.errors.empty())
+            EXPECT_EQ(FirstErrorMessage(res), "");
+        ASSERT_TRUE(compiled);
+        const StringView hdr = GeneratedHeaderView(res);
+        const StringView src = GeneratedSourceView(res);
+        const StringView slang = GeneratedSlangView(res);
+
+        // Material structs and GpuLoadMaterial must not leak into host C++ headers/sources
+        EXPECT_EQ(hdr.find("struct TestMatConst"), usize.max);
+        EXPECT_EQ(hdr.find("struct TestMaterial"), usize.max);
+        EXPECT_EQ(src.find("TestMatConst"), usize.max);
+
+        // Generated Slang emits material structs, bindless constructors, and both load overloads
+        EXPECT_NE(slang.find("struct TestMatConst"), usize.max);
+        EXPECT_NE(slang.find("struct TestMatMutable"), usize.max);
+        EXPECT_NE(slang.find("struct TestMaterial"), usize.max);
+        const usize loadHelperPos = slang.find("TestMaterial __adhd_material_load_TestMaterial(");
+        ASSERT_NE(loadHelperPos, usize.max);
+        const usize resetBeforeLoadHelperPos = slang.rfind(".adhd.slangi\"", loadHelperPos);
+        const usize prevPipeLinePos = slang.rfind("\"project/shaders/pbr_pipe.adhd\"", loadHelperPos);
+        ASSERT_NE(resetBeforeLoadHelperPos, usize.max);
+        if(prevPipeLinePos != usize.max)
+            EXPECT_GT(resetBeforeLoadHelperPos, prevPipeLinePos);
+        EXPECT_NE(slang.find("__adhd_material_load_ConstOnlyMaterial("), usize.max);
+        EXPECT_NE(slang.find("__AdhdGpuTexture2D_float4::__make(NwbMaterialLoadConstantUInt(material, 20u))"), usize.max);
+        EXPECT_NE(slang.find("__AdhdGpuSampler::__make(NwbMaterialLoadConstantUInt(material, 24u))"), usize.max);
+        EXPECT_NE(slang.find("NwbMaterialLoadMutableFloat(material, instance, 0u)"), usize.max);
+        EXPECT_NE(slang.find("__adhd_material_load_TestMaterial(ctx)"), usize.max);
+        EXPECT_NE(slang.find("__adhd_material_load_TestMaterial(ctx, inst)"), usize.max);
+        EXPECT_NE(slang.find("__adhd_material_load_ConstOnlyMaterial(ctx)"), usize.max);
+    }
+
+    {
+        CompilerOptions customMatOpts;
+        customMatOpts.virtualFilePath = "project/shaders/custom_mat_names.adhd";
+        customMatOpts.source = "[material_context]\r\nclass CustomMatCtx{\r\n    public u32 constOff = 0u;\r\n}\r\n[material_instance]\r\nclass CustomMatInst{\r\n    public u32 mutOff = 0u;\r\n}\r\n[material_loader]\r\nCustomMatInst LoadCustomInst(in CustomMatCtx c){\r\n    CustomMatInst d;\r\n    d.mutOff = c.constOff;\r\n    return d;\r\n}\r\n[material_loader]\r\nf32 ReadConstScalar(in CustomMatCtx c, in u32 o){ return 1.0f; }\r\n[material_loader]\r\nf32 ReadMutScalar(in CustomMatCtx c, in CustomMatInst i, in u32 o){ return 2.0f; }\r\n[material_constant]\r\nclass CustomBlkC{ public f32 a = 1.0f; }\r\n[material_mutable]\r\nclass CustomBlkM{ public f32 b = 2.0f; }\r\n[material_interface]\r\nclass CustomIface{ public CustomBlkC c; public CustomBlkM m; }\r\n[shader(\"compute\"), numthreads(1, 1, 1)]\r\nvoid CustomMatCs(){\r\n    CustomMatCtx ctx;\r\n    const CustomIface mat = GpuLoadMaterial<CustomIface>(ctx);\r\n    const f32 sum = mat.c.a + mat.m.b;\r\n    if(sum < 0.0f){}\r\n}\r\n";
+        CompileResult customMatRes(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(customMatOpts, arena.arena, customMatRes));
+        const StringView customSlang = GeneratedSlangView(customMatRes);
+        EXPECT_NE(customSlang.find("ReadConstScalar(material, 0u)"), usize.max);
+        EXPECT_NE(customSlang.find("ReadMutScalar(material, instance, 0u)"), usize.max);
+        EXPECT_NE(customSlang.find("LoadCustomInst(material)"), usize.max);
+    }
+
+    // 3. Negative validation cases
+    // Resource in [material_mutable]
+    ExpectCompilationFails(
+        arena.arena,
+        "[material_mutable] class BadMutRes{ public GpuTexture2D<f32x4> albedo; }\r\n",
+        "project/materials/bad_mut_res.adhd"
+    );
+    // Non-block field in [material_interface]
+    ExpectCompilationFails(
+        arena.arena,
+        "[material_interface] class BadIfaceField{ public f32 gain = 1.0f; }\r\n",
+        "project/materials/bad_iface_field.adhd"
+    );
+    // Combining [material_constant] with [material_mutable] or [serialize]
+    ExpectCompilationFails(
+        arena.arena,
+        "[material_constant, material_mutable] class BadCombo{ public f32 x = 0.0f; }\r\n",
+        "project/materials/bad_combo.adhd"
+    );
+    ExpectCompilationFails(
+        arena.arena,
+        "[material_constant, serialize] class BadSerializeCombo{ public f32 x = 0.0f; }\r\n",
+        "project/materials/bad_serialize_combo.adhd"
+    );
+    // Calling 2-arg GpuLoadMaterial on constant-only [material_interface]
+    ExpectCompilationFails(
+        arena.arena,
+        "[material_context]\r\nclass NwbMeshMaterialContext{ public u32 materialConstantByteOffset = 0u; }\r\n[material_instance]\r\nclass NwbMeshInstanceData{ public u32 materialMutableByteOffset = 0u; }\r\n[material_loader]\r\nf32 NwbMaterialLoadConstantFloat(in NwbMeshMaterialContext m, in u32 o){ return 0.0f; }\r\n[material_constant] class ConstOnlyBlk{ public f32 x = 1.0f; }\r\n[material_interface] class ConstOnlyIface{ public ConstOnlyBlk b; }\r\n[shader(\"compute\"), numthreads(1, 1, 1)]\r\nvoid BadTwoArgCs(){\r\n    NwbMeshMaterialContext ctx;\r\n    NwbMeshInstanceData inst;\r\n    const ConstOnlyIface m = GpuLoadMaterial<ConstOnlyIface>(ctx, inst);\r\n}\r\n",
+        "project/shaders/bad_two_arg.adhd"
+    );
+    // Calling GpuLoadMaterial from a CPU host function
+    ExpectCompilationFails(
+        arena.arena,
+        "[material_context]\r\nclass NwbMeshMaterialContext{ public u32 materialConstantByteOffset = 0u; }\r\n[material_loader]\r\nf32 NwbMaterialLoadConstantFloat(in NwbMeshMaterialContext m, in u32 o){ return 0.0f; }\r\n[material_constant] class HostBlk{ public f32 x = 1.0f; }\r\n[material_interface] class HostIface{ public HostBlk b; }\r\nf32 BadHostCall(){\r\n    NwbMeshMaterialContext ctx;\r\n    const HostIface m = GpuLoadMaterial<HostIface>(ctx);\r\n    return m.b.x;\r\n}\r\n",
+        "project/shaders/bad_host_call.adhd"
+    );
+}
+
+NWB_ADHD_GTEST(AdhdCompiler, MaterialStructsAndGpuLoadMaterial, VerifyAdhdCompiler_MaterialStructsAndGpuLoadMaterial)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

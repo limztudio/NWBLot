@@ -91,6 +91,7 @@ class HitTarget{
     public f64 scrollStep = 0.0;
     public u64 pageRows = 1u;
     public f64 gestureMaximum = 0.0;
+    public f64 gestureBaseline = 0.0;
     public WidgetId commandOwner;
     public u64 commandOwnerDeclarationGeneration = 0u;
     public ControlToken commandControl;
@@ -192,6 +193,7 @@ class PointerGesture{
     public PopupToken popup;
     public ControlToken control;
     public f64 maximum = 0.0;
+    public f64 baseline = 0.0;
     public u64 updateSequence = 0u;
     public u64 value = 0u;
 }

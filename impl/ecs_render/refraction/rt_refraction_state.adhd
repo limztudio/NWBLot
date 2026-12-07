@@ -8,28 +8,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class RefractionResolveProgram{
-    public ShaderHandle shader;
-    public ComputePipelineHandle pipeline;
-    public b8 failed = false;
-}
-
 class RtRefractionState : NoCopy{
-    public Array<Array<RefractionResolveProgram, s_RefractionDiagnosticDensityVariantCount>, s_RefractionDiagnosticCsgVariantCount> hardwarePrograms;
-    public Array<Array<RefractionResolveProgram, s_RefractionDiagnosticDensityVariantCount>, s_RefractionDiagnosticCsgVariantCount> diagnosticPrograms;
-    public BindingLayoutHandle m_refractionBindingLayout = BindingLayoutHandle();
     public u32 m_refractionCertifiedInstanceIndex = u32.max;
     public b8 m_refractionUseHardwareTrace = false;
     public b8 m_refractionHardwareTracingEnabled = true;
 
     public void invalidateResources(){
-        for(usize dense = 0u; dense < s_RefractionDiagnosticDensityVariantCount; ++dense){
-            for(usize csg = 0u; csg < s_RefractionDiagnosticCsgVariantCount; ++csg){
-                this.hardwarePrograms[csg][dense] = RefractionResolveProgram();
-                this.diagnosticPrograms[csg][dense] = RefractionResolveProgram();
-            }
-        }
-        this.m_refractionBindingLayout.reset();
         this.m_refractionCertifiedInstanceIndex = u32.max;
         this.m_refractionUseHardwareTrace = false;
     }
@@ -38,12 +22,6 @@ class RtRefractionState : NoCopy{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-usize SelectRefractionVariantIndex(in b8 enabled){
-    if(enabled)
-        return 1u;
-    return 0u;
-}
 
 u32 SelectRefractionCertifiedInstanceIndex(in b8 csg, in u32 certifiedInstanceIndex){
     if(csg)

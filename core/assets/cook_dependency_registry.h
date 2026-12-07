@@ -35,10 +35,13 @@ using CookDependencyMap = HashMap<T, V, CookArena, Hasher<T>, EqualTo<T>>;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct ResolvedCookPaths;
+
 struct CookDependencyItemContext{
     const Path& assetRoot;
     AStringView virtualRoot;
     const Path& nwbFilePath;
+    const ResolvedCookPaths& resolvedPaths;
     Name assetType = s_NameNone;
     Name virtualPath = s_NameNone;
     const Core::Metascript::Value& asset;

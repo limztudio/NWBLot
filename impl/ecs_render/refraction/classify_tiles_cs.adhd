@@ -1,0 +1,49 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "resolve_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/refraction/classify_tiles_cs")]
+class RefractionClassifyTilesPipeline{
+    [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
+        [semantic("SV_GroupID")] in u32x3u groupId,
+        [semantic("SV_GroupIndex")] in u32 groupIndex,
+        in GpuTexture2D<f32x4> refractionDepth,
+        mut GpuBuffer<u32> tileList,
+        mut GpuBuffer<u32> tileArguments,
+        in u32 width,
+        in u32 height
+    ){
+        [groupshared] u32 g_NwbRefractionTileActive;
+
+        if(groupIndex == 0u)
+            g_NwbRefractionTileActive = 0u;
+        GroupMemoryBarrierWithGroupSync();
+
+        const u32x2u pixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+        if(pixel.x < width && pixel.y < height){
+            const f32 depth = refractionDepth.loadUniform(i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0)).x;
+            if(depth < 1.0f)
+                g_NwbRefractionTileActive = 1u;
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        if(groupIndex != 0u || g_NwbRefractionTileActive == 0u)
+            return;
+
+        const u32 queueIndex = tileArguments.atomicAdd(s_ShaderRefractionTileCounterWordIndex, 1u);
+        const u32 tilesX = (width + s_ShaderRefractionGroupSize - 1u) / s_ShaderRefractionGroupSize;
+        tileList[queueIndex] = groupId.y * tilesX + groupId.x;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

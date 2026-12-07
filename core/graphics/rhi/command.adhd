@@ -112,13 +112,6 @@ extern class DrawIndirectArguments{
     DrawIndirectArguments setVertexCount(...);
 };
 
-[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::EventQueryHandle")]
-extern class EventQueryHandle{
-    b8 valid(...)const;
-    u32 reset(...);
-    mut EventQuery deref(...)const;
-};
-
 [cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuCommandArenaStatistics")]
 extern class GpuCommandArenaStatistics{
     u64 workerArenaCount;
@@ -191,7 +184,6 @@ extern class GpuQueueTimelineSnapshot{
 [cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GraphicsState")]
 extern class GraphicsState{
     ViewportState viewport;
-    VariableRateShadingState shadingRateState;
     u8 dynamicStencilRefValue;
     Color blendConstantColor;
     IndexBufferBinding indexBuffer;

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/kernel/task_graph_barrier_task.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/reflection/push_constants.adhd>
@@ -9,24 +10,14 @@
 #include <impl/ecs_render/reflection/reflection_system.adhd>
 #include <impl/ecs_render/reflection/task_graph_reflection.adhd>
 #include <impl/ecs_render/reflection/feedback_planning.adhd>
-#include <impl/ecs_render/reflection/gpu/depth_reduce_cs.adhd>
-#include <impl/ecs_render/reflection/gpu/spatial_cs.adhd>
-#include <impl/ecs_render/reflection/gpu/temporal_cs.adhd>
+#include <impl/ecs_render/reflection/depth_reduce_cs.adhd>
+#include <impl/ecs_render/reflection/spatial_cs.adhd>
+#include <impl/ecs_render/reflection/temporal_cs.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-class ReflectionFinalizeTask{
-    public GpuTaskCommandRequirements commandRequirements()const{
-        return GpuTaskCommandRequirements();
-    }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        commandList.endRenderPass();
-        return true;
-    }
-}
 
 class ReflectionTemporalTask : MoveOnly{
     private mut GraphicsRuntime m_graphics;
@@ -191,14 +182,7 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
         in ReflectionDepthPyramidMip destination = pyramid.mips[mipIndex];
         in ReflectionDepthPyramidMip source = pyramid.mips[sourceMipIndex];
         const GpuTexture2D<f32x4> srcTex(ResolveReflectionDepthSourceSlot(mipIndex, pyramid.sourceDepthSlot, source.sampledSlot));
-        const GpuRWTexture2D<f32x4> dstTex(destination.storageSlot);
-        GpuGraphResourceId sourceTexture = outDepthPyramid;
-        if(mipIndex == 0u)
-            sourceTexture = opaqueDepth;
-
-        GpuResourceGraphRegistry registry;
-        registry.registerTextureHandle(srcTex, sourceTexture, TextureSubresourceSet(sourceMipIndex, 1u, 0u, 1u));
-        registry.registerTextureHandle(dstTex, outDepthPyramid, TextureSubresourceSet(mipIndex, 1u, 0u, 1u));
+        GpuRWTexture2D<f32x4> writableDst(destination.storageSlot);
 
         const u32 sourceWidth = source.width;
         const u32 sourceHeight = source.height;
@@ -206,32 +190,21 @@ Expected<GpuTaskId> DeclareReflectionDepthPyramidTasks(
         const u32 destinationHeight = destination.height;
         GpuTaskDesc depthDesc = ReflectionTaskDesc(destination.taskIdentity, s_ReflectionDepthReduceTaskLabel, dependency);
         depthDesc.setTiming(ReflectionPacketTiming());
-        const auto depthTask = AddGpuKernelTask(
-            graph,
-            depthDesc,
-            registry,
-            GpuCollectResources(ReflectionDepthReducePipeline, srcTex, dstTex),
-            Span<GpuTaskResourceUse>(),
-            graphics,
-            pipelineCache,
-            lambda[in srcTex, in dstTex, in sourceWidth, in sourceHeight, in destinationWidth, in destinationHeight](mut GpuKernelCommandContext ctx) -> void{
-                ctx.endRenderPass();
-                GpuTimingMeasure timing(ctx.graphics().gpuTiming(), s_TimingScopeReflectionDepthPyramid, ctx.graphics().getDevice(), ctx.commandList());
-                GpuRWTexture2D<f32x4> writableDst = dstTex;
-                GpuDispatchGroups(
-                    ctx,
-                    ReflectionDepthReducePipeline,
-                    DivideUpWrapping(destinationWidth, s_ShaderReflectionDepthGroupSize),
-                    DivideUpWrapping(destinationHeight, s_ShaderReflectionDepthGroupSize),
-                    1u,
-                    srcTex,
-                    writableDst,
-                    sourceWidth,
-                    sourceHeight,
-                    destinationWidth,
-                    destinationHeight
-                );
-            }
+        GpuGraphComputePass depthPass(graph, depthDesc, graphics, pipelineCache);
+        depthPass.endRenderPassBeforeLaunch();
+        depthPass.setTimingScope(s_TimingScopeReflectionDepthPyramid);
+        const auto depthTask = GpuGraphDispatchGroups(
+            depthPass,
+            ReflectionDepthReducePipeline,
+            DivideUpWrapping(destinationWidth, s_ShaderReflectionDepthGroupSize),
+            DivideUpWrapping(destinationHeight, s_ShaderReflectionDepthGroupSize),
+            1u,
+            srcTex,
+            writableDst,
+            sourceWidth,
+            sourceHeight,
+            destinationWidth,
+            destinationHeight
         );
         if(!depthTask.has_value())
             return MakeUnexpected(Failure());
@@ -264,14 +237,10 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
             const auto previousResult = ImportReflectionTexture(graph, snapshot.previous.texture, s_ReflectionHistoryImageLabel, false);
             if(!previousResult.has_value())
                 return MakeUnexpected(Failure());
-            GpuResourceGraphRegistry temporalRegistry;
             const GpuRWTexture2D<f32x4> currentHandle(snapshot.current.storageSlot);
             const GpuTexture2D<f32x4> specularHandle(snapshot.opaqueSpecularSlot);
             const GpuTexture2D<f32x4> previousHandle(snapshot.previous.sampledSlot);
-            temporalRegistry.registerHandle(currentHandle, result.opaqueRadiance);
-            temporalRegistry.registerHandle(previousHandle, previousResult.value());
-            temporalRegistry.registerHandle(specularHandle, inputs.opaqueSpecular);
-            if(!temporalRegistry.collectTaskResourceUses(GpuCollectResources(ReflectionTemporalPipeline, currentHandle, previousHandle, specularHandle), uses))
+            if(!graph.collectBindlessResourceUses(graphics.getDevice().getDescriptorHeap(), GpuCollectResources(ReflectionTemporalPipeline, currentHandle, previousHandle, specularHandle), uses))
                 return MakeUnexpected(Failure());
         }
     }
@@ -292,49 +261,32 @@ Expected<GpuTaskId> DeclareReflectionPostprocessTasks(
         return MakeUnexpected(Failure());
     const GpuGraphResourceId spatial = spatialResult.value();
     const GpuTexture2D<f32x4> srcRadiance(snapshot.current.sampledSlot);
-    const GpuRWTexture2D<f32x4> dstRadiance(snapshot.spatial.storageSlot);
+    GpuRWTexture2D<f32x4> writableDst(snapshot.spatial.storageSlot);
     const GpuConstant<DeferredBindlessResourceSlots> deferredResources = snapshot.deferredResourcesSlot;
     const GpuTexture2D<f32x4> opaqueSpecular(snapshot.opaqueSpecularSlot);
     const GpuConstant<NwbMeshViewBuffer> viewConst(snapshot.viewSlot);
-    GpuResourceGraphRegistry spatialRegistry;
-    spatialRegistry.registerHandle(srcRadiance, result.opaqueRadiance);
-    spatialRegistry.registerHandle(dstRadiance, spatial);
-    spatialRegistry.registerHandle(deferredResources, inputs.deferredResources);
-    spatialRegistry.registerHandle(opaqueSpecular, inputs.opaqueSpecular);
-    spatialRegistry.registerHandle(viewConst, inputs.meshView);
     const StringView spatialVariant = ResolveReflectionSpatialVariant(snapshot.spatialRadiusIndex);
     const u32 width = resources.parameters.width;
     const u32 height = resources.parameters.height;
     desc = ReflectionTaskDesc(s_ReflectionSpatialTaskName, s_ReflectionSpatialTaskLabel, dependency);
     desc.setTiming(ReflectionPacketTiming());
-    const auto spatialTask = AddGpuKernelTask(
-        graph,
-        desc,
-        spatialRegistry,
-        GpuCollectResources(ReflectionSpatialPipeline, srcRadiance, dstRadiance, deferredResources, opaqueSpecular, viewConst),
-        inputs.surfaceReads,
-        graphics,
-        pipelineCache,
-        lambda[in spatialVariant, in srcRadiance, in dstRadiance, in deferredResources, in opaqueSpecular, in viewConst, in width, in height](mut GpuKernelCommandContext ctx) -> void{
-            ctx.endRenderPass();
-            GpuTimingMeasure timing(ctx.graphics().gpuTiming(), s_TimingScopeReflectionSpatial, ctx.graphics().getDevice(), ctx.commandList());
-            GpuRWTexture2D<f32x4> writableDst = dstRadiance;
-            GpuDispatchGroupsVariant(
-                ctx,
-                ReflectionSpatialPipeline,
-                spatialVariant,
-                DivideUpWrapping(width, s_ShaderReflectionSpatialGroupSize),
-                DivideUpWrapping(height, s_ShaderReflectionSpatialGroupSize),
-                1u,
-                srcRadiance,
-                writableDst,
-                deferredResources,
-                opaqueSpecular,
-                viewConst,
-                width,
-                height
-            );
-        }
+    GpuGraphComputePass spatialPass(graph, desc, inputs.surfaceReads, graphics, pipelineCache);
+    spatialPass.endRenderPassBeforeLaunch();
+    spatialPass.setTimingScope(s_TimingScopeReflectionSpatial);
+    const auto spatialTask = GpuGraphDispatchGroupsVariant(
+        spatialPass,
+        ReflectionSpatialPipeline,
+        spatialVariant,
+        DivideUpWrapping(width, s_ShaderReflectionSpatialGroupSize),
+        DivideUpWrapping(height, s_ShaderReflectionSpatialGroupSize),
+        1u,
+        srcRadiance,
+        writableDst,
+        deferredResources,
+        opaqueSpecular,
+        viewConst,
+        width,
+        height
     );
     if(!spatialTask.has_value())
         return MakeUnexpected(spatialTask.error());
@@ -386,7 +338,7 @@ Expected<GpuTaskId> DeclareReflectionStatisticsAndFinalizeTasks(
     const Array<GpuTaskResourceUse, 2u> finalUses(ReadUse(result.opaqueRadiance), ReadUse(result.glassRadiance));
     GpuTaskDesc desc = ReflectionTaskDesc(s_ReflectionFinalizeTaskName, s_ReflectionFinalizeTaskLabel, dependency);
     desc.setResourceUses(finalUses);
-    return graph.addPayloadTask(desc, ReflectionFinalizeTask());
+    return graph.addPayloadTask(desc, EndRenderPassGraphTask());
 }
 
 

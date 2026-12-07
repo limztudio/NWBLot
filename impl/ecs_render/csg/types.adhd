@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/csg/gpu/constants.adhd>
-#include <impl/ecs_render/csg/gpu/context_types.adhd>
-#include <impl/ecs_render/csg/gpu/ray_constants.adhd>
+#include <impl/ecs_render/csg/constants.adhd>
+#include <impl/ecs_render/csg/context_types.adhd>
+#include <impl/ecs_render/csg/ray_constants.adhd>
 #include <impl/assets_csg/shape_id.adhd>
 #include <impl/ecs_csg/frame_types.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
@@ -13,7 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_RendererCsgStateByteSize = 360u;
+const usize s_RendererCsgStateByteSize = 216u;
 const usize s_CsgReceiverSpanResourceUseCapacity = 6u;
 const usize s_CsgIntervalCombineResourceUseCapacity = 11u;
 const usize s_OpaqueCsgFrameResourceUseCount = 5u;

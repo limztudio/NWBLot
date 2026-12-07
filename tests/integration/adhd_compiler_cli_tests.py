@@ -3,6 +3,7 @@
 import os
 import pathlib
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -362,16 +363,25 @@ def run_cpp_import_cli_tests(compiler: pathlib.Path, root: pathlib.Path, ninja: 
     res_c1 = subprocess.run(cache_cmd1, cwd=root, env=cache_env, capture_output=True, text=True, errors="replace", timeout=30, check=False)
     if res_c1.returncode != 0:
         raise AssertionError(f"extern trait cache run 1 failed: {res_c1.stdout}\n{res_c1.stderr}")
-    cache_files = list(cache_tmp.glob("nwb_adhd_exttraits_*_v13.bin"))
+    resolver_src = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "core/metascript/adhd/clang/cpp_extern_trait_resolver.cpp"
+    ).read_text(encoding="utf-8")
+    ver_match = re.search(r"s_ExternTraitCacheVersion\s*=\s*(\d+)u;", resolver_src)
+    if not ver_match:
+        raise AssertionError("failed to extract s_ExternTraitCacheVersion from cpp_extern_trait_resolver.cpp")
+    cache_ver = ver_match.group(1)
+    cache_glob = f"nwb_adhd_exttraits_*_v{cache_ver}.bin"
+    cache_files = list(cache_tmp.glob(cache_glob))
     if len(cache_files) != 1:
-        raise AssertionError(f"expected 1 v13 extern trait cache file after run 1, found: {cache_files}")
+        raise AssertionError(f"expected 1 v{cache_ver} extern trait cache file after run 1, found: {cache_files}")
     mtime_after_first = cache_files[0].stat().st_mtime_ns
     res_c2 = subprocess.run(cache_cmd2, cwd=root, env=cache_env, capture_output=True, text=True, errors="replace", timeout=30, check=False)
     if res_c2.returncode != 0:
         raise AssertionError(f"extern trait cache run 2 failed: {res_c2.stdout}\n{res_c2.stderr}")
-    cache_files_after = list(cache_tmp.glob("nwb_adhd_exttraits_*_v13.bin"))
+    cache_files_after = list(cache_tmp.glob(cache_glob))
     if len(cache_files_after) != 1 or cache_files_after[0].stat().st_mtime_ns != mtime_after_first:
-        raise AssertionError("extern trait v13 disk cache was not hit/reused on second invocation")
+        raise AssertionError(f"extern trait v{cache_ver} disk cache was not hit/reused on second invocation")
     if (cache_out1 / "cache_roundtrip.adhd.h").read_text(encoding="utf-8") != (cache_out2 / "cache_roundtrip.adhd.h").read_text(encoding="utf-8"):
         raise AssertionError("extern trait cache run 1 and run 2 produced differing headers")
     if (cache_out1 / "cache_roundtrip.adhd.cpp").read_text(encoding="utf-8") != (cache_out2 / "cache_roundtrip.adhd.cpp").read_text(encoding="utf-8"):
@@ -555,7 +565,7 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
 
     cs_file = shader_dir / "lighting_cs.adhd"
     cs_file.write_text(
-        "[gpu_pipeline, shader_name(\"impl/ecs_render/deferred/gpu/lighting_cs\")]\r\n"
+        "[gpu_pipeline, shader_name(\"impl/ecs_render/deferred/lighting_cs\")]\r\n"
         "class DeferredLightingPipeline{\r\n"
         "    [numthreads(8, 8, 1), shader_opt(\"maximal\"), shader_define(\"FOO\", \"0\", \"1\")]\r\n"
         "    public void compute(){}\r\n"
@@ -706,20 +716,20 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     if ".adhd.slangi" in no_slang_dep_text or "leaf_inc.adhd" not in no_slang_dep_text:
         raise AssertionError(f"unexpected --no-emit-slang depfile:\n{no_slang_dep_text}")
 
-    # Verify standalone cook-time generated-include shader auto-defers with [shader_define] defaults, while missing non-generated includes still fail
+    # Verify standalone cook-time #include_generated shader auto-defers with [shader_define] defaults, while missing regular #include (even under generated/) fails
     cook_deferred = src_root / "cook_deferred_cs.adhd"
     cook_deferred.write_text(
         "#if !defined(MODE)\r\n"
         "#error \"MODE must be defined\"\r\n"
         "#endif\r\n"
-        "#include \"foo/generated/bar.adhd\"\r\n"
+        "#include_generated \"foo/generated/bar.adhd\"\r\n"
         "[shader(\"compute\"), numthreads(1, 1, 1), shader_define(\"MODE\", \"0\", \"1\")]\r\n"
         "void main(){}\r\n",
         encoding="utf-8",
     )
     cook_deferred_pipe = src_root / "cook_deferred_pipe.adhd"
     cook_deferred_pipe.write_text(
-        "#include \"foo/generated/bar.adhd\"\r\n"
+        "#include_generated \"foo/generated/bar.adhd\"\r\n"
         "void DeferredHelper(){ CookOnlyHelperCall(); }\r\n"
         "[gpu_pipeline, shader_name(\"custom/cook_deferred_pipe\")]\r\n"
         "class CookDeferredPipePipeline{\r\n"
@@ -768,6 +778,66 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     if '#include "cook_deferred_pipe.adhd.h"' not in host_hdr:
         raise AssertionError(f"host consumer header missing pipeline include:\n{host_hdr}")
 
+    # Verify transitive #include_generated does not falsely defer an independent local [gpu_pipeline] / GpuRunCpu
+    cook_host_independent_gpu = src_root / "cook_host_independent_gpu.adhd"
+    cook_host_independent_gpu.write_text(
+        "#include <cook_deferred_pipe.adhd>\r\n"
+        "[gpu_pipeline, shader_name(\"custom/local_cpu_comp\")]\r\n"
+        "class LocalCpuComputePipe{\r\n"
+        "    [numthreads(4, 1, 1)]\r\n"
+        "    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuSpan<u32> outBuf){\r\n"
+        "        outBuf[tid.x] = tid.x + 1u;\r\n"
+        "    }\r\n"
+        "}\r\n"
+        "void RunIndependentCpu(){\r\n"
+        "    Vector<u32> outBuf(4u, 0u);\r\n"
+        "    GpuRunCpu(LocalCpuComputePipe, 1u, 1u, 1u, outBuf);\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+    # Verify a [gpu_pipeline] that transitively calls a helper in a file with skipped #include_generated still defers
+    cook_helper_with_gen = src_root / "cook_helper_with_gen.adhd"
+    cook_helper_with_gen.write_text(
+        "#include_generated \"foo/generated/bar.adhd\"\r\n"
+        "u32 TransitiveCookHelper(){ return MissingCookGenFn(); }\r\n",
+        encoding="utf-8",
+    )
+    cook_transitive_gpu_consumer = src_root / "cook_transitive_gpu_consumer.adhd"
+    cook_transitive_gpu_consumer.write_text(
+        "#include <cook_helper_with_gen.adhd>\r\n"
+        "[gpu_pipeline, shader_name(\"custom/transitive_cook_pipe\")]\r\n"
+        "class TransitiveCookPipePipeline{\r\n"
+        "    [numthreads(8, 8, 1)]\r\n"
+        "    public void compute(in u32 param){ TransitiveCookHelper(); }\r\n"
+        "}\r\n",
+        encoding="utf-8",
+    )
+    res_transitive_split = subprocess.run(
+        [
+            str(compiler),
+            "--input", str(cook_host_independent_gpu),
+            "--input", str(cook_transitive_gpu_consumer),
+            "--output", str(deferred_out),
+            "-I", str(src_root),
+        ],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if res_transitive_split.returncode != 0:
+        raise AssertionError(f"transitive #include_generated split test failed: {res_transitive_split.stdout}\n{res_transitive_split.stderr}")
+    indep_slang = deferred_out / "cook_host_independent_gpu.adhd.slangi"
+    if not indep_slang.is_file() or not indep_slang.read_text(encoding="utf-8").strip():
+        raise AssertionError("independent local [gpu_pipeline] falsely deferred by transitive #include_generated")
+    trans_hdr = (deferred_out / "cook_transitive_gpu_consumer.adhd.h").read_text(encoding="utf-8")
+    if "s_ComputeShaderAssetId" not in trans_hdr or "struct Params final" not in trans_hdr:
+        raise AssertionError(f"transitively deferred [gpu_pipeline] header missing host contract:\n{trans_hdr}")
+    if (deferred_out / "cook_transitive_gpu_consumer.adhd.slangi").exists():
+        raise AssertionError("transitively dependent [gpu_pipeline] unexpectedly emitted .adhd.slangi")
+
     bad_missing_inc = src_root / "bad_missing_inc_cs.adhd"
     bad_missing_inc.write_text(
         "#include \"does_not_exist.adhd\"\r\n"
@@ -786,6 +856,25 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     )
     if res_bad_inc.returncode == 0:
         raise AssertionError("standalone shader with missing non-generated include was unexpectedly accepted")
+
+    bad_regular_gen_inc = src_root / "bad_regular_gen_inc_cs.adhd"
+    bad_regular_gen_inc.write_text(
+        "#include \"foo/generated/missing.adhd\"\r\n"
+        "[shader(\"compute\"), numthreads(1, 1, 1)]\r\n"
+        "void main(){}\r\n",
+        encoding="utf-8",
+    )
+    res_bad_gen_inc = subprocess.run(
+        [str(compiler), "--input", str(bad_regular_gen_inc), "--output", str(deferred_out), "-I", str(src_root)],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        errors="replace",
+        timeout=30,
+        check=False,
+    )
+    if res_bad_gen_inc.returncode == 0:
+        raise AssertionError("regular #include referencing missing generated/ path was unexpectedly skipped")
 
     # Verify failure on prohibited shader cook attributes
     bad_shader = src_root / "bad_cook.adhd"
@@ -896,7 +985,16 @@ def check_unchanged_output_mtime_preserved(compiler: pathlib.Path, root: pathlib
 def check_asset_cook_roles(compiler: pathlib.Path, root: pathlib.Path) -> None:
     source = root / "cook_roles.adhd"
     output = root / "cook_role_output"
-    command = [str(compiler), "--input", str(source), "--output", str(output)]
+    command = [
+        str(compiler),
+        "--input", str(source),
+        "--output", str(output),
+        "--subsystem-header", "<impl/assets_subsystem/asset.adhd.h>",
+        "--subsystem-family", "::NWB::Impl::ISubsystem",
+        "--subsystem-descriptor", "::NWB::Impl::SubsystemFieldValueDescriptor",
+        "--subsystem-load-fn", "::NWB::Impl::LoadSubsystemBinary",
+        "--subsystem-validate-fn", "::NWB::Impl::ValidateSubsystemPayload",
+    ]
 
     def check(text: str, expected: str, success: bool) -> None:
         source.write_text(text, encoding="utf-8")
@@ -908,6 +1006,10 @@ def check_asset_cook_roles(compiler: pathlib.Path, root: pathlib.Path) -> None:
     asset = '[asset("sample")] class Sample{ public b8 loadBinary(in Span<u8> bytes); }\n'
     entry = 'class Entry{ public Name path = s_NameNone; }\n'
     subsystem = '[subsystem("group")] class Group{ public AssetRef<Sample> owner; }\n'
+    source.write_text(asset + subsystem, encoding="utf-8")
+    no_sub_cfg = subprocess.run([str(compiler), "--input", str(source), "--output", str(output)], cwd=root, capture_output=True, text=True, errors="replace", timeout=30, check=False)
+    if no_sub_cfg.returncode == 0 or "subsystem codegen configuration" not in (no_sub_cfg.stdout + no_sub_cfg.stderr):
+        raise AssertionError(f"expected subsystem without CLI config to fail: {no_sub_cfg.stdout}\n{no_sub_cfg.stderr}")
     registration = "register_asset Group using TypedAssetRegistration<IAsset, Group, Entry>; "
     check(asset + subsystem + registration, "Group, Entry> s_GroupAssetRegistrar", True)
     check(asset + subsystem + "register_asset Group using u32;", "requires a codec registrar", False)

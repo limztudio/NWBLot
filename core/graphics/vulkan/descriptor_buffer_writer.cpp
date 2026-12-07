@@ -24,8 +24,8 @@ b8 GpuDescriptorHeap::DescriptorBufferWriter::initialize(const u32 offsetAlignme
 
     auto carve = [&](const BindingLayoutHandle& layout, const Span<const GpuDescriptorClass::Enum> classes) -> Expected<DescriptorBufferSegment>{
         const auto* bindingLayout = layout.get();
-        if(!bindingLayout || !bindingLayout->isDescriptorBufferCompatible()){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap: bindless layout is not descriptor-buffer-compatible; cannot carve heap block."));
+        if(!bindingLayout){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap: bindless layout is null; cannot carve heap block."));
             return MakeUnexpected(Failure{});
         }
         const u32 setSizeBytes = bindingLayout->getDescriptorBufferSetSizeBytes();

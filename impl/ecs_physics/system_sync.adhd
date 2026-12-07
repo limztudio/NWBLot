@@ -627,7 +627,6 @@ class EcsSoftBodyPairwiseEntry{
     public Filter collisionFilter;
     public f32 friction = 0.0f;
     public f32 selfCollisionStiffness = 0.0f;
-    public u64 postStepDeformVersion = 0u;
     public MaterialCombineMode frictionCombineMode = MaterialCombineMode::GeometricMean;
     public b8 isSleeping = false;
     public b8 hasWorldAabb = false;
@@ -669,14 +668,6 @@ class EcsArticulationPairwiseEntry{
     public b8 hasAabb = false;
 }
 
-class EcsDeferredSoftDeformMeta{
-    public EntityID entity = s_InvalidEntityId;
-    public TransformComponent worldTransform;
-    public Aabb3D worldAabb;
-    public b8 hasWorldAabb = false;
-    public u64 postStepDeformVersion = 0u;
-}
-
 class EcsPhysicsSyncScratch{
     public Vector<EntityID> deadJoints;
     public Vector<EntityID> deadShapes;
@@ -690,7 +681,7 @@ class EcsPhysicsSyncScratch{
     public Vector<ShapeId> colliderScratchExtra;
     public Vector<EcsKinematicInterpolationTarget> kinematicTargets;
     public Vector<EcsDrivenKinematicEntry> drivenKinematicEntries;
-    public Array<Vector<EntityID>, 33u> writeBackDepthBuckets;
+    public Vector<Vector<EntityID>> writeBackDepthBuckets;
     public Vector<u32> dirtyPrevSnapshotBodyIndices;
     public Vector<u32> pendingWriteBackBodyIndices;
     public Vector<u32> prevAwakeWriteBackBodyIndices;
@@ -796,7 +787,7 @@ class EcsPhysicsSyncScratch{
     public HashMap<EntityID, Vector<EcsResolvedNamedEntityCacheEntry>> subsystemBoundTargetNameCache;
     public HashMap<EntityID, EcsResolvedNamedEntityCacheEntry> subsystemSkeletonTargetNameCache;
     public HashMap<EntityID, Vector<EcsResolvedNamedEntityCacheEntry>> softBodyAttachmentNameCache;
-    public Array<Vector<EntityID>, 33u> cachedNonRbPhysicsChildBuckets;
+    public Vector<Vector<EntityID>> cachedNonRbPhysicsChildBuckets;
     public u64 hierarchyCachePhysicsParentVer = 0u;
     public u64 hierarchyCacheSceneParentVer = 0u;
     public u64 hierarchyCacheLocalXfVer = 0u;
@@ -822,9 +813,6 @@ class EcsPhysicsSyncScratch{
     public Vector<EcsArticulationPairwiseEntry> articulationPairwiseEntriesScratch;
     public Vector<EcsEnvFluidSlotCache> envFluidSlotCache;
     public Vector<EcsEnvForceFieldSlotCache> envForceFieldSlotCache;
-    public Vector<f32x4> deferredSoftBatchParticlesScratch;
-    public Vector<SoftBodyGpuDeformBatchItem> deferredSoftBatchItemsScratch;
-    public Vector<EcsDeferredSoftDeformMeta> deferredSoftBatchMetaScratch;
     public Vector<SkeletonJointMatrix> skinnedPoseJointsScratch;
     public Vector<SkeletonJointMatrix> skinnedResolvedMatricesScratch;
     public Vector<u8> skinnedJointValidScratch;
@@ -1106,58 +1094,68 @@ void SyncEntityWorldTransformFromPose(in EcsWorldPose worldPose, mut TransformCo
     }
 }
 
-u32 ResolvePhysicsParentDepthChecked(in EntityID entity, mut World world, mut b8 outCycleOrMaxDepth){
+void PushEntityToDepthBucket(mut Vector<Vector<EntityID>> buckets, in u32 depth, in EntityID entity, mut u32 ioMaxDepth){
+    if(cast<usize>(depth) >= buckets.size())
+        buckets.resize(cast<usize>(depth) + 1u);
+    buckets[depth].push_back(entity);
+    if(depth > ioMaxDepth)
+        ioMaxDepth = depth;
+}
+
+u32 ResolvePhysicsParentDepthChecked(in EntityID entity, mut World world, mut b8 outCycle){
     if(!EntityUsesLocalHierarchyTransform(world, entity))
         return 0u;
-    FixedVector<EntityID, 33u> chain;
-    chain.push_back(entity);
+    HashSet<EntityID> visited;
+    visited.insert(entity);
     EntityID cur = entity;
     u32 depth = 0u;
-    for(u32 step = 0u; step < 32u; ++step){
+    while(true){
         EntityID parent = s_InvalidEntityId;
         b8 inheritScale = false;
         if(!TryGetPhysicsOrSceneParent(world, cur, parent, inheritScale))
             break;
         if(!parent.valid() || !world.alive(parent) || !world.hasComponent<TransformComponent>(parent))
             break;
-        b8 seen = false;
-        for(usize k = 0u; k < chain.size(); ++k){
-            if(chain[k] == parent){
-                seen = true;
-                break;
-            }
-        }
-        if(seen){
-            outCycleOrMaxDepth = true;
+        if(!visited.insert(parent).second){
+            outCycle = true;
             break;
         }
-        chain.push_back(parent);
         cur = parent;
         ++depth;
         if(!EntityUsesLocalHierarchyTransform(world, cur))
             break;
     }
-    if(depth >= 32u){
-        EntityID tailParent = s_InvalidEntityId;
-        b8 tailInherit = false;
-        if(TryGetPhysicsOrSceneParent(world, cur, tailParent, tailInherit) && tailParent.valid() && world.alive(tailParent) && world.hasComponent<TransformComponent>(tailParent))
-            outCycleOrMaxDepth = true;
-    }
     return depth;
 }
 
+b8 AdvancePhysicsOrSceneParent(in EntityID entity, in World world, mut EntityID outParent){
+    b8 inheritScale = false;
+    if(!TryGetPhysicsOrSceneParent(world, entity, outParent, inheritScale))
+        return false;
+    return outParent.valid() && world.alive(outParent) && outParent != entity;
+}
+
 b8 EntityHasRigidBodyAncestor(in EntityID entity, in World world){
-    EntityID cur = entity;
-    for(u32 step = 0u; step < 32u; ++step){
+    EntityID slow = entity;
+    EntityID fast = entity;
+    b8 fastActive = true;
+    while(true){
         EntityID parent = s_InvalidEntityId;
-        b8 inheritScale = false;
-        if(!TryGetPhysicsOrSceneParent(world, cur, parent, inheritScale))
-            return false;
-        if(!parent.valid() || !world.alive(parent) || parent == cur)
+        if(!AdvancePhysicsOrSceneParent(slow, world, parent))
             return false;
         if(world.hasComponent<RigidBodyComponent>(parent))
             return true;
-        cur = parent;
+        slow = parent;
+        if(fastActive){
+            EntityID fastNext1 = s_InvalidEntityId;
+            EntityID fastNext2 = s_InvalidEntityId;
+            if(!AdvancePhysicsOrSceneParent(fast, world, fastNext1) || !AdvancePhysicsOrSceneParent(fastNext1, world, fastNext2))
+                fastActive = false;
+            else
+                fast = fastNext2;
+            if(fastActive && fast == slow)
+                return false;
+        }
     }
     return false;
 }
@@ -1243,10 +1241,7 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
                 const u32 rawDepth = ResolvePhysicsParentDepthChecked(entity, worldMut, disableCache);
                 if(rawDepth == 0u)
                     return;
-                const u32 depth = Min(rawDepth, 32u);
-                scratch.cachedNonRbPhysicsChildBuckets[depth].push_back(entity);
-                if(depth > maxChildDepth)
-                    maxChildDepth = depth;
+                PushEntityToDepthBucket(scratch.cachedNonRbPhysicsChildBuckets, rawDepth, entity, maxChildDepth);
             }
         );
         scratch.cachedNonRbPhysicsChildMaxDepth = maxChildDepth;
@@ -1286,10 +1281,10 @@ VectorSingle ResolveEntityWorldScaleFast(
     if(!TryGetPhysicsOrSceneParent(world, cur, firstParent, firstInherit) || !firstInherit)
         return selfScale;
 
-    FixedVector<EntityID, 33u> visited;
-    visited.push_back(entity);
+    HashSet<EntityID> visited;
+    visited.insert(entity);
     VectorSingle accScale = selfScale;
-    for(u32 depth = 0u; depth < 32u; ++depth){
+    while(true){
         EntityID parent = s_InvalidEntityId;
         b8 inheritScale = false;
         if(!TryGetPhysicsOrSceneParent(world, cur, parent, inheritScale) || !inheritScale)
@@ -1304,17 +1299,9 @@ VectorSingle ResolveEntityWorldScaleFast(
                 break;
             }
         }
-        b8 seen = false;
-        for(usize k = 0u; k < visited.size(); ++k){
-            if(visited[k] == parent){
-                seen = true;
-                break;
-            }
-        }
-        if(seen)
+        if(!visited.insert(parent).second)
             break;
         if(EntityUsesLocalHierarchyTransform(world, parent)){
-            visited.push_back(parent);
             accScale = accScale * VectorSingle(world.getComponent<LocalTransformComponent>(parent).scale);
             cur = parent;
             continue;
@@ -2123,30 +2110,16 @@ SurfaceMaterial BuildEcsShapeSurfaceMaterial(
     mat.restitution = matScalar.y;
     mat.rollingResistance = matScalar.z;
     mat.tangentSpeed = entry.tangentSpeed;
-    f32 surfW = 0.0f;
-    if(
-        entry.surfaceVelocity.w != 0.0f
-        || entry.surfaceVelocity.x != 0.0f
-        || entry.surfaceVelocity.y != 0.0f
-        || entry.surfaceVelocity.z != 0.0f
-    )
-        surfW = 1.0f;
     mat.surfaceVelocity = f32x4(
         entry.surfaceVelocity.x,
         entry.surfaceVelocity.y,
         entry.surfaceVelocity.z,
-        surfW
+        0.0f
     );
-    f32 anisoW = 0.0f;
-    if(
-        entry.anisotropicFriction.w != 0.0f
-        || entry.anisotropicFriction.x != 1.0f
-        || entry.anisotropicFriction.y != 1.0f
-        || entry.anisotropicFriction.z != 1.0f
-    )
-        anisoW = 1.0f;
+    mat.hasSurfaceVelocity = entry.hasSurfaceVelocity;
     const VectorSingle afVec = Max(VectorSingle(entry.anisotropicFriction.x, entry.anisotropicFriction.y, entry.anisotropicFriction.z, 0.0f), VectorSingle(0.0f));
-    mat.anisotropicFriction = f32x4(afVec.x, afVec.y, afVec.z, anisoW);
+    mat.anisotropicFriction = f32x4(afVec.x, afVec.y, afVec.z, 0.0f);
+    mat.hasAnisotropicFriction = entry.hasAnisotropicFriction;
     mat.frictionDirection = f32x4(
         entry.frictionDirection.x,
         entry.frictionDirection.y,
@@ -3602,11 +3575,11 @@ Expected<ChainShape> TransformEcsChainShapeByScale(
     for(usize i = 0u; i < srcChain.vertices.size(); ++i)
         pts[i] = f32x4(VectorSetW(VectorSingle(srcChain.vertices[i]) * signedScale, 0.0f));
     VectorSingle ghostStart(0.0f);
-    if(srcChain.ghostStart.w != 0.0f)
-        ghostStart = VectorSetW(VectorSingle(srcChain.ghostStart) * signedScale, 1.0f);
+    if(srcChain.hasGhostStart)
+        ghostStart = VectorSetW(VectorSingle(srcChain.ghostStart) * signedScale, 0.0f);
     VectorSingle ghostEnd(0.0f);
-    if(srcChain.ghostEnd.w != 0.0f)
-        ghostEnd = VectorSetW(VectorSingle(srcChain.ghostEnd) * signedScale, 1.0f);
+    if(srcChain.hasGhostEnd)
+        ghostEnd = VectorSetW(VectorSingle(srcChain.ghostEnd) * signedScale, 0.0f);
     return MakeChainShape(
         Span<f32x4>(pts.data(), pts.size()),
         Max(srcChain.radius * maxS, 0.0f),
@@ -3614,7 +3587,9 @@ Expected<ChainShape> TransformEcsChainShapeByScale(
         srcChain.material,
         Span<SurfaceMaterial>(srcChain.materials.data(), srcChain.materials.size()),
         Span<u16>(srcChain.segmentMaterialIndices.data(), srcChain.segmentMaterialIndices.size()),
+        srcChain.hasGhostStart,
         ghostStart,
+        srcChain.hasGhostEnd,
         ghostEnd
     );
 }
@@ -3627,6 +3602,8 @@ b8 EcsSurfaceMaterialsBitEqual(in SurfaceMaterial a, in SurfaceMaterial b){
         && a.tangentSpeed == b.tangentSpeed
         && a.frictionCombineMode == b.frictionCombineMode
         && a.restitutionCombineMode == b.restitutionCombineMode
+        && a.hasSurfaceVelocity == b.hasSurfaceVelocity
+        && a.hasAnisotropicFriction == b.hasAnisotropicFriction
         && EcsF32x4BitEqual(VectorSingle(a.surfaceVelocity), VectorSingle(b.surfaceVelocity))
         && EcsF32x4BitEqual(VectorSingle(a.anisotropicFriction), VectorSingle(b.anisotropicFriction))
         && EcsF32x3BitEqual(VectorSingle(a.frictionDirection), VectorSingle(b.frictionDirection));
@@ -3669,11 +3646,13 @@ b8 EcsChainShapesBitEqual(in ChainShape a, in ChainShape b){
     if(
         a.radius != b.radius
         || a.isLoop != b.isLoop
+        || a.hasGhostStart != b.hasGhostStart
+        || a.hasGhostEnd != b.hasGhostEnd
         || a.vertices.size() != b.vertices.size()
         || a.materials.size() != b.materials.size()
         || a.segmentMaterialIndices.size() != b.segmentMaterialIndices.size()
-        || !EcsF32x4BitEqual(VectorSingle(a.ghostStart), VectorSingle(b.ghostStart))
-        || !EcsF32x4BitEqual(VectorSingle(a.ghostEnd), VectorSingle(b.ghostEnd))
+        || !EcsF32x3BitEqual(VectorSingle(a.ghostStart), VectorSingle(b.ghostStart))
+        || !EcsF32x3BitEqual(VectorSingle(a.ghostEnd), VectorSingle(b.ghostEnd))
         || !EcsSurfaceMaterialsBitEqual(a.material, b.material)
     )
         return false;
@@ -3746,11 +3725,11 @@ Expected<ChainShape> BuildEcsChainShape(
 
     VectorSingle ghostStart(0.0f);
     if(entry.chainHasGhostStart)
-        ghostStart = VectorSetW(TransformEcsChainPoint(VectorSingle(entry.chainGhostStart, 0.0f), signedScale, localRot, hasRot, scaledOffset), 1.0f);
+        ghostStart = VectorSetW(TransformEcsChainPoint(VectorSingle(entry.chainGhostStart, 0.0f), signedScale, localRot, hasRot, scaledOffset), 0.0f);
 
     VectorSingle ghostEnd(0.0f);
     if(entry.chainHasGhostEnd)
-        ghostEnd = VectorSetW(TransformEcsChainPoint(VectorSingle(entry.chainGhostEnd, 0.0f), signedScale, localRot, hasRot, scaledOffset), 1.0f);
+        ghostEnd = VectorSetW(TransformEcsChainPoint(VectorSingle(entry.chainGhostEnd, 0.0f), signedScale, localRot, hasRot, scaledOffset), 0.0f);
 
     return MakeChainShape(
         Span<f32x4>(pts.data(), pts.size()),
@@ -3759,7 +3738,9 @@ Expected<ChainShape> BuildEcsChainShape(
         defaultMat,
         Span<SurfaceMaterial>(entry.chainMaterials.data(), entry.chainMaterials.size()),
         Span<u16>(entry.chainSegmentMaterialIndices.data(), entry.chainSegmentMaterialIndices.size()),
+        entry.chainHasGhostStart,
         ghostStart,
+        entry.chainHasGhostEnd,
         ghostEnd
     );
 }
@@ -3861,16 +3842,26 @@ Expected<ChainShape> BuildEcsChainFromAsset(
     TransformEcsPointArray(Span<f32x4>(srcChain.vertices.data(), srcChain.vertices.size()), signedScale, localRot, hasRot, scaledOffset, pts);
 
     VectorSingle ghostStart(0.0f);
-    if(entry.chainHasGhostStart)
-        ghostStart = VectorSetW(TransformEcsChainPoint(VectorSingle(entry.chainGhostStart, 0.0f), signedScale, localRot, hasRot, scaledOffset), 1.0f);
-    else if(srcChain.ghostStart.w != 0.0f)
-        ghostStart = VectorSetW(TransformEcsChainPoint(VectorSingle(srcChain.ghostStart, 0.0f), signedScale, localRot, hasRot, scaledOffset), 1.0f);
+    b8 hasGhostStart = false;
+    if(entry.chainHasGhostStart){
+        ghostStart = VectorSetW(TransformEcsChainPoint(VectorSingle(entry.chainGhostStart, 0.0f), signedScale, localRot, hasRot, scaledOffset), 0.0f);
+        hasGhostStart = true;
+    }
+    else if(srcChain.hasGhostStart){
+        ghostStart = VectorSetW(TransformEcsChainPoint(VectorSingle(srcChain.ghostStart, 0.0f), signedScale, localRot, hasRot, scaledOffset), 0.0f);
+        hasGhostStart = true;
+    }
 
     VectorSingle ghostEnd(0.0f);
-    if(entry.chainHasGhostEnd)
-        ghostEnd = VectorSetW(TransformEcsChainPoint(VectorSingle(entry.chainGhostEnd, 0.0f), signedScale, localRot, hasRot, scaledOffset), 1.0f);
-    else if(srcChain.ghostEnd.w != 0.0f)
-        ghostEnd = VectorSetW(TransformEcsChainPoint(VectorSingle(srcChain.ghostEnd, 0.0f), signedScale, localRot, hasRot, scaledOffset), 1.0f);
+    b8 hasGhostEnd = false;
+    if(entry.chainHasGhostEnd){
+        ghostEnd = VectorSetW(TransformEcsChainPoint(VectorSingle(entry.chainGhostEnd, 0.0f), signedScale, localRot, hasRot, scaledOffset), 0.0f);
+        hasGhostEnd = true;
+    }
+    else if(srcChain.hasGhostEnd){
+        ghostEnd = VectorSetW(TransformEcsChainPoint(VectorSingle(srcChain.ghostEnd, 0.0f), signedScale, localRot, hasRot, scaledOffset), 0.0f);
+        hasGhostEnd = true;
+    }
 
     f32 baseRadius = srcChain.radius;
     if(entry.chainRadius > 0.0f)
@@ -3892,7 +3883,9 @@ Expected<ChainShape> BuildEcsChainFromAsset(
         effDefaultMat,
         matsSpan,
         segMatIdxSpan,
+        hasGhostStart,
         ghostStart,
+        hasGhostEnd,
         ghostEnd
     );
 }
@@ -8374,7 +8367,7 @@ b8 SyncSingleEcsJointEntry(
 void CollectAttachablePhysicsAncestors(
     in EntityID childEntity,
     mut World world,
-    mut FixedVector<EntityID, 32u> outAncestors
+    mut Vector<EntityID> outAncestors
 ){
     outAncestors.clear();
     if(!childEntity.valid() || !world.alive(childEntity))
@@ -8383,26 +8376,18 @@ void CollectAttachablePhysicsAncestors(
     if(!selfPpOpt.has_value() || !selfPpOpt.value().attachColliderToParentBody)
         return;
 
-    FixedVector<EntityID, 33u> visited;
-    visited.push_back(childEntity);
+    HashSet<EntityID> visited;
+    visited.insert(childEntity);
     EntityID cur = childEntity;
-    for(u32 step = 0u; step < 32u; ++step){
+    while(true){
         EntityID parent = s_InvalidEntityId;
         b8 inheritScale = false;
         if(!TryGetPhysicsOrSceneParent(world, cur, parent, inheritScale))
             break;
         if(!parent.valid() || !world.alive(parent) || !world.hasComponent<TransformComponent>(parent))
             break;
-        b8 seen = false;
-        for(usize k = 0u; k < visited.size(); ++k){
-            if(visited[k] == parent){
-                seen = true;
-                break;
-            }
-        }
-        if(seen)
+        if(!visited.insert(parent).second)
             break;
-        visited.push_back(parent);
         outAncestors.push_back(parent);
         cur = parent;
     }
@@ -8428,7 +8413,7 @@ b8 ResolveAncestorRigidBody(
     outRelativeTransform = Transform3D();
     outChildWorldScale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
 
-    FixedVector<EntityID, 32u> ancestors;
+    Vector<EntityID> ancestors;
     CollectAttachablePhysicsAncestors(childEntity, world, ancestors);
     for(usize ai = 0u; ai < ancestors.size(); ++ai){
         const EntityID parent = ancestors[ai];
@@ -8662,7 +8647,7 @@ b8 EcsColliderHasAnySkinnedSync(in ColliderComponent col){
 }
 
 b8 HasAttachablePhysicsAncestor(in EntityID childEntity, mut World world){
-    FixedVector<EntityID, 32u> ancestors;
+    Vector<EntityID> ancestors;
     CollectAttachablePhysicsAncestors(childEntity, world, ancestors);
     for(usize ai = 0u; ai < ancestors.size(); ++ai){
         const EntityID parent = ancestors[ai];
@@ -11263,7 +11248,7 @@ void SyncEcsEntitiesToPhysicsWorld(
     );
 
     if(!scratch.deferredAttachedColliderEntities.empty()){
-        for(u32 pass = 0u; pass < 32u && !scratch.deferredAttachedColliderEntities.empty(); ++pass){
+        while(!scratch.deferredAttachedColliderEntities.empty()){
             scratch.deferredAttachedColliderNextScratch.clear();
             const usize prevCount = scratch.deferredAttachedColliderEntities.size();
             for(usize di = 0u; di < prevCount; ++di){
@@ -11716,7 +11701,7 @@ void WriteBackSinglePhysicsBody(
     in f32 interpolationAlpha,
     mut Vector<EcsBodySyncedPose> bodySyncedPoses,
     mut Vector<u32> writeBackBodyStamps,
-    mut Array<Vector<EntityID>, 33u> depthBuckets,
+    mut Vector<Vector<EntityID>> depthBuckets,
     mut u32 maxDeferredDepth,
     mut b8 writeBackDisablePoseCache
 ){
@@ -11765,9 +11750,7 @@ void WriteBackSinglePhysicsBody(
         return;
     }
 
-    depthBuckets[depth].push_back(owner.entity);
-    if(depth > maxDeferredDepth)
-        maxDeferredDepth = depth;
+    PushEntityToDepthBucket(depthBuckets, depth, owner.entity, maxDeferredDepth);
 }
 
 void WriteEntityWorldAndLocalPose(
@@ -11986,9 +11969,7 @@ void WriteBackPhysicsTransformsToEcs(
             UpdateBodySyncedWriteBackPose(bodyIdx, body.generation, physXf, renderXf, wasInterp, scratch.bodySyncedPoses);
             continue;
         }
-        scratch.writeBackDepthBuckets[depth].push_back(owner.entity);
-        if(depth > maxDeferredDepth)
-            maxDeferredDepth = depth;
+        PushEntityToDepthBucket(scratch.writeBackDepthBuckets, depth, owner.entity, maxDeferredDepth);
     }
 
     for(usize i = 0u; i < frameBodyMoveEvents.size(); ++i){
@@ -12114,9 +12095,7 @@ void WriteBackPhysicsTransformsToEcs(
                         SyncRigidBodyVelocityAndAwakeDirect(physRef, bodyIdx, rb);
                     return;
                 }
-                scratch.writeBackDepthBuckets[depth].push_back(entity);
-                if(depth > maxDeferredDepth)
-                    maxDeferredDepth = depth;
+                PushEntityToDepthBucket(scratch.writeBackDepthBuckets, depth, entity, maxDeferredDepth);
             }
         );
     }
@@ -12189,9 +12168,7 @@ void ApplyInterpolatedRenderTransformsToEcs(
             UpdateBodySyncedWriteBackPose(bodyIdx, body.generation, awakeSims[i].transform, renderXf, true, scratch.bodySyncedPoses);
         }
         else{
-            scratch.writeBackDepthBuckets[depth].push_back(owner.entity);
-            if(depth > maxDeferredDepth)
-                maxDeferredDepth = depth;
+            PushEntityToDepthBucket(scratch.writeBackDepthBuckets, depth, owner.entity, maxDeferredDepth);
         }
     }
 

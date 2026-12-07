@@ -18,7 +18,6 @@ const Name s_SmokeNameRefractionTileProbeQueue = "RefractionTileProbeQueue";
 const Name s_SmokeNameRefractionTileProbeArguments = "RefractionTileProbeArguments";
 const Name s_SmokeNameRefractionTileProbeVisits = "RefractionTileProbeVisits";
 const Name s_SmokeNameRefractionTileProbeReadback = "RefractionTileProbeReadback";
-const Name s_SmokeNameRefractionTileProbeSlots = "RefractionTileProbeSlots";
 const Name s_SmokeNameTestsSmokeFramebufferCaptureStaging = "tests.smoke.framebuffer_capture.staging";
 const Name s_SmokeNameTestsSmokeFramebufferCapture = "tests.smoke.framebuffer_capture";
 const Name s_SmokeNameSmokeReflectionOpticalDuplicate = "smoke/reflection/optical_duplicate";

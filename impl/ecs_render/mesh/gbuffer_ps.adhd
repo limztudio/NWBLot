@@ -1,0 +1,40 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "gbuffer_io.adhd"
+#include "surface.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NwbMeshMaterialContext NwbMeshDrawMaterialContext(in NwbMeshDrawPushConstants push){
+    NwbMeshMaterialContext material;
+    material.materialConstantByteOffset = push.dispatch.z;
+    material.meshInstanceIndex = push.dispatch.y;
+    material.shadingModelId = (push.dispatch.w >> s_ShaderMeshDispatchShadingModelShift) & s_ShaderMeshDispatchShadingModelMask;
+    material.instanceHeapSlot = push.frameHeapSlots.x;
+    material.materialTypedHeapSlot = push.frameHeapSlots.y;
+    material.viewHeapSlot = push.frameHeapSlots.z;
+    return material;
+}
+
+NwbMeshSurfaceInputs NwbMeshBeginGBufferPixel(in NwbMeshPixelInput input, in NwbMeshDrawPushConstants push){
+    const NwbMeshMaterialContext material = NwbMeshDrawMaterialContext(push);
+    const NwbMeshSurfaceInputs inputs = NwbBuildMeshSurfaceInputs(input, material);
+#if NWB_CSG_ENABLED
+    NwbMeshCsgClipPixel(NwbMeshLoadInstance(material).geometryHeapSlots[s_ShaderMeshInstanceCsgContextHeapSlot], input, material.meshInstanceIndex);
+#endif
+    return inputs;
+}
+
+NwbMeshGBufferOutput NwbMeshRunGBufferPixel<TProvider : INwbMaterialSurfaceProvider>(in TProvider provider, in NwbMeshPixelInput input, in NwbMeshDrawPushConstants push){
+    const NwbMeshSurfaceInputs inputs = NwbMeshBeginGBufferPixel(input, push);
+    const NwbMeshSurface surface = provider.evaluate(inputs);
+    return NwbBuildMeshGBufferOutput(surface, inputs);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

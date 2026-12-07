@@ -17,6 +17,8 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct CompiledSlangMetadata;
+
 namespace SlangBackend{
     [[nodiscard]] b8 Emit(
         const TranslationUnit& unit,
@@ -24,7 +26,8 @@ namespace SlangBackend{
         MStringView namespacePath,
         MetaArena& arena,
         MString& outSlang,
-        MVector<ParseError>& errors
+        MVector<ParseError>& errors,
+        CompiledSlangMetadata* outMetadata = nullptr
     );
 };
 

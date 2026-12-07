@@ -53,10 +53,6 @@ public:
         m_activeOrderedFields = orderedFields;
     }
     void setInFieldInitializer(const b8 inFieldInit)const noexcept{ m_inFieldInitializer = inFieldInit; }
-    void setNoexceptLocalSubstitutions(const MStringMap<MString>* subs)const noexcept{ m_noexceptLocalSubstitutions = subs; }
-    void setNoexceptSubexprSubstitutions(const HashMap<const Expr*, MString, MetaArena>* subs)const noexcept{ m_noexceptSubexprSubstitutions = subs; }
-    void resetEmittedLambdaInExpr()const noexcept{ m_emittedLambdaInExpr = false; }
-    [[nodiscard]] b8 emittedLambdaInExpr()const noexcept{ return m_emittedLambdaInExpr; }
     [[nodiscard]] MStringView lambdaExceptionSpec()const noexcept{ return m_allowsCppUnwind ? "" : "noexcept"; }
     [[nodiscard]] b8 inFieldInitializer()const noexcept{ return m_inFieldInitializer; }
     [[nodiscard]] Span<const TemplateParamDecl> activeTemplateParams()const noexcept{ return m_activeTemplateParams; }
@@ -70,6 +66,7 @@ public:
             : MStringView("(*this->__adhd_arena)");
     }
 
+    void emitSynthesizedNoexceptClauses(MString& out, Span<const NoexceptClause> clauses)const;
     void emitOutOfClassCallable(MString& out, const ClassDecl* ownerClass, const MethodDecl& callable, b8 emitBody, b8 emitInlineKeyword, b8 includeTemplateDefaults = false)const;
     struct CpuRunnerEmitKind{
         enum Enum : u8{
@@ -93,6 +90,8 @@ public:
     };
     [[nodiscard]] static CpuAtomicOp::Enum TryClassifyCpuAtomicOp(MStringView opName)noexcept;
     void emitGpuCpuHelperMethods(MString& out, const ClassDecl* ownerPipeline, const MVector<const MethodDecl*>& helpers, b8 runnerUsesWaveSync = false)const;
+    void emitCpuRunnerTypeCpp(MString& out, const TypeRef& type, b8 isMut)const;
+    void emitCpuRunnerHandleStructDefs(MString& out, const MethodDecl& kernel, Span<const MethodDecl* const> helpers, const ClassDecl* ownerPipeline)const;
     void emitParallelForIndexLambda(MString& out)const;
     void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind::Enum kind, const ClassDecl* ownerPipeline = nullptr)const;
     void emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr)const;
@@ -143,6 +142,7 @@ private:
     [[nodiscard]] b8 statementsNeedSimdFloatingPointEnv(Span<const Stmt* const> statements)const noexcept;
     void emitUnusedParamSuppressions(MString& out, Span<const ParamDecl> params, Span<const Stmt* const> statements, u32 indent)const;
     void emitStatementList(MString& out, Span<const Stmt* const> statements, u32 indent)const;
+    void emitWaveScopeGuardIfNeeded(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     void emitLoopBodyStatements(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     void emitStmt(MString& out, const Stmt& stmt, u32 indent)const;
     [[nodiscard]] b8 isDirectSimdRegExpr(const Expr& expr)const noexcept;
@@ -193,11 +193,9 @@ private:
     mutable b8 m_inGpuCpuHasHelperGroupShared = false;
     mutable b8 m_inGpuCpuRunnerUsesWaveSync = false;
     mutable u32 m_gpuCpuWaveSiteCounter = 0u;
-    mutable u32 m_gpuCpuWaveSiteBase = 0u;
     mutable b8 m_allowsCppUnwind = false;
     mutable b8 m_inConditionalNoexcept = false;
     mutable b8 m_emittingScalarSimd = false;
-    mutable b8 m_emittedLambdaInExpr = false;
     mutable const MVector<const MethodDecl*>* m_cpuRunnerHelpers = nullptr;
     mutable const ClassDecl* m_cpuRunnerPipeline = nullptr;
     mutable const HashMap<MStringView, MString, MetaArena, MStringViewHash>* m_cpuRunnerGroupSharedRemap = nullptr;

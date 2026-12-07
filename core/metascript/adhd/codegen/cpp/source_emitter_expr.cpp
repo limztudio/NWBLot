@@ -119,7 +119,6 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
     }
 
     if((suppressWrapMask & s_SuppressAdaptToByteView) == 0u && expr.adaptToByteView){
-        m_emittedLambdaInExpr = true;
         const MStringView excSpec = lambdaExceptionSpec();
         const MStringView byteViewCpp = BuiltinTypeSemantics::BinaryByteViewCppName();
         out.append("([](const auto& __adhd_bytes)");
@@ -478,7 +477,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             }
 
             const auto argUsesCmdAdaptation = [&](const Expr* const arg, const usize paramIdx) -> b8{
-                if(!arg || !arg->cachedTypeRef || isCpuRunKind || cmdExpr == nullptr)
+                if(!arg || !arg->cachedTypeRef || isCpuRunKind || expr.isGpuGraphLaunch || cmdExpr == nullptr)
                     return false;
                 const TypeRef* unw = m_symbols.unwrapTypeAlias(arg->cachedTypeRef);
                 const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : arg->cachedTypeRef->name);
@@ -738,7 +737,10 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 out.append("return ");
             }
             out.append(gpuTargetQual.data(), gpuTargetQual.size());
-            out.append("::").append(methodName).push_back('(');
+            out.append("::");
+            if(expr.isGpuGraphLaunch)
+                out.append("Graph");
+            out.append(methodName).push_back('(');
 
             b8 hasPriorArg = false;
             auto comma = [&](){
@@ -837,7 +839,6 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 if(const CpuAtomicOp::Enum atomicOp = TryClassifyCpuAtomicOp(mName); atomicOp != CpuAtomicOp::None
                     && ((atomicOp == CpuAtomicOp::CompareExchange && expr.arguments.size() == 3u) || (atomicOp != CpuAtomicOp::CompareExchange && expr.arguments.size() == 2u))){
                     const b8 isCas = (atomicOp == CpuAtomicOp::CompareExchange);
-                    m_emittedLambdaInExpr = true;
                     out.append("([](auto&& __adhd_buf, const ::usize __adhd_idx");
                     if(isCas)
                         out.append(", const auto __adhd_acmp, const auto __adhd_aval");
@@ -893,6 +894,13 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 }
                 if(helperIndex < m_cpuRunnerHelpers->size()){
                     const b8 helperIsCoro = GpuPartitionAnalyzer::CpuHelperNeedsCoroutine(*targetHelper, m_symbols, m_cpuRunnerPipeline);
+                    const b8 helperWrapWaveScope = helperIsCoro && m_inGpuCpuWaveCoroutine;
+                    if(helperWrapWaveScope){
+                        const u32 callSiteId = ++m_gpuCpuWaveSiteCounter;
+                        out.append("(::__hidden_gpu_span::CpuWaveScopeGuard(__adhd_wave_key, ");
+                        AppendUnsignedDecimal(out, callSiteId);
+                        out.append("u), ");
+                    }
                     if(helperIsCoro)
                         out.append("(co_await ");
                     out.append("__adhd_cpu_helper_");
@@ -903,7 +911,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     if(m_inGpuCpuHasHelperGroupShared)
                         out.append(", __adhd_hgs");
                     if(helperIsCoro && m_inGpuCpuRunnerUsesWaveSync)
-                        out.append(", __adhd_waves, __adhd_wave_epoch");
+                        out.append(", __adhd_waves, __adhd_wave_key");
                     for(const Expr* arg : expr.arguments){
                         out.append(", ");
                         if(arg)
@@ -911,6 +919,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     }
                     out.push_back(')');
                     if(helperIsCoro)
+                        out.push_back(')');
+                    if(helperWrapWaveScope)
                         out.push_back(')');
                     break;
                 }
@@ -920,7 +930,6 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             break;
 
         if(expr.isStringSubstr && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
-            m_emittedLambdaInExpr = true;
             out.append("([](const auto& __adhd_str, const ::usize __adhd_pos = 0u, const ::usize __adhd_count = ::AStringView::npos)").append(lambdaExceptionSpec()).append("{ const ::AStringView __adhd_view(__adhd_str.data(), __adhd_str.size()); const ::usize __adhd_clamped = __adhd_pos < __adhd_view.size() ? __adhd_pos : __adhd_view.size(); const ::AStringView __adhd_sub = __adhd_view.substr(__adhd_clamped, __adhd_count); return ::RemoveCVRef_T<decltype(__adhd_str)>(__adhd_sub.data(), __adhd_sub.size(), __adhd_str.get_allocator()); }(");
             emitExpr(out, *expr.lhs->lhs);
             for(const Expr* arg : expr.arguments){
@@ -1290,7 +1299,6 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
         break;
     }
     case ExprKind::Lambda:{
-        m_emittedLambdaInExpr = true;
         out.push_back('[');
         b8 firstEmittedCap = true;
         for(usize i = 0u; i < expr.lambdaCaptures.size(); ++i){
@@ -1303,7 +1311,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             if(KeywordSemantics::IsThisKeyword(cap.name)){
                 out.append(KeywordSemantics::s_This.data(), KeywordSemantics::s_This.size());
             }
-            else if(cap.mode == ParamPassingMode::Mut){
+            else if(cap.mode == ParamPassingMode::Mut && !cap.isNotNullLocal){
                 out.push_back('&');
                 out.append(cap.name.data(), cap.name.size());
             }

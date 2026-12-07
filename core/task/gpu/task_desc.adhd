@@ -215,6 +215,7 @@ extern class GpuTaskDesc{
     mut GpuTaskDesc setMarkerLabel(...);
     mut GpuTaskDesc setResourceSetUses(...);
     mut GpuTaskDesc setResourceUses(...);
+    Span<GpuTaskResourceUse> resourceUsesSpan()const;
     mut GpuTaskDesc setResourceVersionUses(...);
     mut GpuTaskDesc setScheduling(...);
     mut GpuTaskDesc setTiming(...);

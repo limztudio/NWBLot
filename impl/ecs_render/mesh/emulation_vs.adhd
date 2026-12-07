@@ -1,0 +1,41 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "raster_fields.adhd"
+#include "runtime_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbMeshEmulationVertexInput{
+    [vk_location(s_ShaderMeshEmulationVertexPositionLocation), semantic("POSITION0")] public f32x4 position = f32x4(0.0f);
+    [vk_location(s_ShaderMeshEmulationVertexNormalLocation), semantic("NORMAL0")] public f32x4 normal = f32x4(0.0f);
+    [vk_location(s_ShaderMeshEmulationVertexTangentLocation), semantic("TANGENT0")] public f32x4 tangent = f32x4(0.0f);
+    [vk_location(s_ShaderMeshEmulationVertexUv0Location), semantic("TEXCOORD0")] public f32x2u uv0 = f32x2u(0.0f);
+    [vk_location(s_ShaderMeshEmulationVertexColorLocation), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
+    [vk_location(s_ShaderMeshEmulationVertexWorldPositionLocation), semantic("TEXCOORD1")] public f32x4 worldPosition = f32x4(0.0f);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/mesh/emulation_vs")]
+class MeshEmulationVertexPipeline{
+    public NwbMeshRasterVertex vertex(in NwbMeshEmulationVertexInput input){
+        return NwbMeshBuildRasterVertex(
+            VectorSingle(input.position),
+            VectorHalf(cast<f16>(input.color.x), cast<f16>(input.color.y), cast<f16>(input.color.z), cast<f16>(input.color.w)),
+            VectorHalf(cast<f16>(input.normal.x), cast<f16>(input.normal.y), cast<f16>(input.normal.z), 0.0h),
+            VectorHalf(cast<f16>(input.tangent.x), cast<f16>(input.tangent.y), cast<f16>(input.tangent.z), cast<f16>(input.tangent.w)),
+            input.uv0,
+            VectorSingle(input.worldPosition)
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

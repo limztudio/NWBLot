@@ -8,512 +8,31 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef NWB_PHYSICS_RES_STEP_PROFILE
 #define NWB_PHYSICS_RES_STEP_PROFILE 0
-#endif
 #include "gpu_resident_step_helpers.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/gpu_resident_step_cs"), shader_opt("maximal"), shader_define("NWB_PHYSICS_RES_STEP_PROFILE", "0", "1")]
+[gpu_pipeline, shader_name("impl/physics/gpu/gpu_resident_step_cs"), shader_opt("maximal")]
 class GpuResidentStepPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
         [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        [semantic("SV_GroupID")] in u32x3u groupID,
-        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
-        in GpuPhysicsPushConstants push
+        in GpuPhysicsResidentStepPush push
     ){
         const u32 tid = dispatchThreadID.x;
-        const u32 mode = push.modeOrSecondaryCount;
-
-#if NWB_PHYSICS_RES_STEP_PROFILE == 1
-        if(mode == s_GpuResidentModeFinalizeToiIndirect){
-            if(tid == 0u){
-                const u32 maxToiPairs = push.itemCount;
-                const u32 toiCounterSlot = push.slots0.x;
-                const u32 toiIndirectSlot = push.slots0.y;
-                RWStructuredBuffer<u32, Std430DataLayout> toiCounterBuf = g_NwbPhysicsUintBuffers[toiCounterSlot];
-                RWStructuredBuffer<u32, Std430DataLayout> toiIndirectBuf = g_NwbPhysicsUintBuffers[toiIndirectSlot];
-                const u32 clamped = Min(toiCounterBuf[0u], maxToiPairs);
-                toiCounterBuf[0u] = clamped;
-                u32 groupCountX = 0u;
-                if(clamped > 0u)
-                    groupCountX = (clamped + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
-                toiIndirectBuf[0u] = groupCountX;
-                toiIndirectBuf[1u] = 1u;
-                toiIndirectBuf[2u] = 1u;
-            }
-            return;
-        }
-
-        if(mode == s_GpuResidentModeEmitBulletToiPairs){
-            const u32 bulletIdx = groupID.x;
-            const u32 localTid = groupThreadID.x;
-            const u32 totalShapeCount = push.itemCount;
-            const u32 awakeShapeOffset = push.itemOffset;
-            const u32 awakeBodyOffset = push.flags;
-            const u32 maxToiPairs = AsUInt(push.deltaTime);
-            const f32 linearSlop = push.linearSlop;
-            const u32 nonCollideMask = AsUInt(push.invDeltaTime);
-            const u32 nonCollideSlot = AsUInt(push.maxLinearVelocity);
-            const VectorSingle gravSpec = push.gravitySpeculative;
-            const u32 bodyMaxRadiusSlot = AsUInt(gravSpec.x);
-            const u32 toiBodySimSlot = AsUInt(gravSpec.y);
-            const u32 bulletMetaOutSlot = AsUInt(gravSpec.z);
-            const f32 speculativeDist = gravSpec.w;
-            const u32 shapeSlot = push.slots0.x;
-            const u32 shapeAabbSlot = push.slots0.y;
-            const u32 lbvhNodeSlot = push.slots0.z;
-            const u32 toiPairSlot = push.slots0.w;
-            const u32 bulletInputSlot = push.slots1.x;
-            const u32 bulletShapeIdxSlot = push.slots1.y;
-            const u32 toiCounterSlot = push.slots1.z;
-
-            const u32 resSlotA = g_NwbPhysicsUintBuffers[bulletInputSlot][bulletIdx * 4u + 0u];
-            const u32 shStart = g_NwbPhysicsUintBuffers[bulletInputSlot][bulletIdx * 4u + 1u];
-            const u32 shCount = g_NwbPhysicsUintBuffers[bulletInputSlot][bulletIdx * 4u + 2u];
-            const u32 firstShapeIdA = g_NwbPhysicsUintBuffers[bulletInputSlot][bulletIdx * 4u + 3u];
-            const u32 bodySlotA = awakeBodyOffset + resSlotA;
-
-            if(localTid == 0u){
-                s_ToiPairCount = 0u;
-                s_ToiPairBase = 0u;
-                s_LbvhWorkCount = 0u;
-            }
-            const u32 cachedBulletShapeCount = Min(shCount, s_GpuResToiMaxCachedBulletShapes);
-            if(localTid < cachedBulletShapeCount && localTid < s_GpuResToiMaxCachedBulletShapes){
-                const u32 shapeIdxA = g_NwbPhysicsUintBuffers[bulletShapeIdxSlot][shStart + localTid];
-                s_BulletShapeIdx[localTid] = shapeIdxA;
-                const GpuPhysicsShapeProxy proxyA = g_NwbPhysicsShapeProxyBuffers[shapeSlot][shapeIdxA];
-                s_BulletShapeMeta[localTid] = proxyA.bodyIndexTypeShape;
-                s_BulletShapeFilter[localTid] = proxyA.filterData;
-            }
-            GroupMemoryBarrierWithGroupSync();
-
-            if(shCount > 0u){
-                const GpuPhysicsBodySim simA = g_NwbPhysicsBodySimBuffers[toiBodySimSlot][bodySlotA];
-                const VectorSingle c0ARaw = simA.forceLinearDamping;
-                const VectorSingle c1ARaw = simA.positionInvMass;
-                const VectorSingle c0A = VectorSingle(c0ARaw.xyz, 0.0f);
-                const VectorSingle c1A = VectorSingle(c1ARaw.xyz, 0.0f);
-                const VectorSingle q0A = simA.torqueAngularDamping;
-                const VectorSingle q1A = simA.rotation;
-                const VectorSingle dispA = c1A - c0A;
-                VectorSingle qDeltaA = NwbPhysicsQuatMul(q1A, NwbPhysicsQuatConj(q0A));
-                if(qDeltaA.w < 0.0f)
-                    qDeltaA = -qDeltaA;
-                const f32 sinHalfA = Length(qDeltaA.xyz);
-                const f32 angDispA = 2.0f * ATan2(sinHalfA, Clamp(qDeltaA.w, -1.0f, 1.0f)) * c0ARaw.w;
-                const b8 moved = (Dot(dispA.xyz, dispA.xyz) > linearSlop * linearSlop) || (angDispA > linearSlop);
-                if(moved){
-                    const f32 padA = g_NwbPhysicsFloat4Buffers[bodyMaxRadiusSlot][resSlotA].y + speculativeDist;
-                    const VectorSingle padVec = VectorSingle(padA, padA, padA, 0.0f);
-                    const VectorSingle queryMin = Min(c0A, c1A) - padVec;
-                    const VectorSingle queryMax = Max(c0A, c1A) + padVec;
-                    const b8 useStaticLbvh = (lbvhNodeSlot != s_NullIndex) && (totalShapeCount > 256u) && (awakeShapeOffset > 0u);
-                    u32 scanStart = 0u;
-                    if(useStaticLbvh)
-                        scanStart = awakeShapeOffset;
-                    for(u32 sB = scanStart + localTid; sB < totalShapeCount; sB += s_GpuWorkgroupSize){
-                        NwbPhysicsResToiTestCandidateShape(
-                            sB,
-                            queryMin,
-                            queryMax,
-                            bodySlotA,
-                            shStart,
-                            shCount,
-                            cachedBulletShapeCount,
-                            awakeShapeOffset,
-                            awakeBodyOffset,
-                            speculativeDist,
-                            shapeSlot,
-                            shapeAabbSlot,
-                            toiBodySimSlot,
-                            bodyMaxRadiusSlot,
-                            bulletShapeIdxSlot,
-                            nonCollideSlot,
-                            nonCollideMask
-                        );
-                    }
-                    if(useStaticLbvh){
-                        const u32 leafStart = totalShapeCount - 1u;
-                        if(localTid == 0u){
-                            const GpuPhysicsLbvhNode root = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][0u];
-                            const VectorSingle rootMin = root.minLeft;
-                            const VectorSingle rootMax = root.maxRight;
-                            if(All(VectorSingle(rootMin.xyz, 0.0f) <= queryMax) && All(queryMin <= VectorSingle(rootMax.xyz, 0.0f))){
-                                Array<u32, s_GpuWorkgroupSize> wl;
-                                u32 head = 0u;
-                                u32 tail = 1u;
-                                wl[0u] = 0u;
-                                while(head < tail && (tail - head) < 32u){
-                                    const u32 cur = wl[head & (s_GpuWorkgroupSize - 1u)];
-                                    if(cur >= leafStart)
-                                        break;
-                                    ++head;
-                                    u32x2u children = u32x2u(s_NullIndex, s_NullIndex);
-                                    u32 childCount = 0u;
-                                    NwbPhysicsResToiVisitNodeChildren(cur, leafStart, lbvhNodeSlot, queryMin, queryMax, bodySlotA, shStart, shCount, cachedBulletShapeCount, awakeShapeOffset, awakeBodyOffset, speculativeDist, shapeSlot, shapeAabbSlot, toiBodySimSlot, bodyMaxRadiusSlot, bulletShapeIdxSlot, nonCollideSlot, nonCollideMask, children, childCount);
-                                    if(childCount > 0u){
-                                        wl[tail & (s_GpuWorkgroupSize - 1u)] = children.x;
-                                        ++tail;
-                                    }
-                                    if(childCount > 1u){
-                                        wl[tail & (s_GpuWorkgroupSize - 1u)] = children.y;
-                                        ++tail;
-                                    }
-                                }
-                                u32 wc = 0u;
-                                while(head < tail && wc < s_GpuWorkgroupSize){
-                                    s_LbvhWorkNodes[wc] = wl[head & (s_GpuWorkgroupSize - 1u)];
-                                    ++wc;
-                                    ++head;
-                                }
-                                s_LbvhWorkCount = wc;
-                            }
-                        }
-                        GroupMemoryBarrierWithGroupSync();
-                        const u32 wc = s_LbvhWorkCount;
-                        for(u32 wi = localTid; wi < wc; wi += s_GpuWorkgroupSize){
-                            Array<u32, 64u> stack;
-                            stack[0u] = s_LbvhWorkNodes[wi];
-                            u32 sp = 1u;
-                            while(sp > 0u){
-                                sp = sp - 1u;
-                                const u32 nodeIdx = stack[sp];
-                                u32x2u children = u32x2u(s_NullIndex, s_NullIndex);
-                                u32 childCount = 0u;
-                                NwbPhysicsResToiVisitNodeChildren(nodeIdx, leafStart, lbvhNodeSlot, queryMin, queryMax, bodySlotA, shStart, shCount, cachedBulletShapeCount, awakeShapeOffset, awakeBodyOffset, speculativeDist, shapeSlot, shapeAabbSlot, toiBodySimSlot, bodyMaxRadiusSlot, bulletShapeIdxSlot, nonCollideSlot, nonCollideMask, children, childCount);
-                                if(childCount > 0u && sp < 64u){
-                                    stack[sp] = children.x;
-                                    sp = sp + 1u;
-                                }
-                                if(childCount > 1u && sp < 64u){
-                                    stack[sp] = children.y;
-                                    sp = sp + 1u;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            GroupMemoryBarrierWithGroupSync();
-
-            if(localTid == 0u){
-                const u32 rawPairCount = s_ToiPairCount;
-                const u32 foundCnt = Min(rawPairCount, s_GpuResToiMaxPairsPerBullet);
-                u32 baseIdx = 0u;
-                u32 emitCnt = 0u;
-                if(foundCnt > 0u){
-                    RWStructuredBuffer<u32, Std430DataLayout> toiCounterBuf = g_NwbPhysicsUintBuffers[toiCounterSlot];
-                    InterlockedAdd(toiCounterBuf[0u], foundCnt, baseIdx);
-                    if(baseIdx < maxToiPairs)
-                        emitCnt = Min(foundCnt, maxToiPairs - baseIdx);
-                }
-                if(rawPairCount > s_GpuResToiMaxPairsPerBullet || emitCnt < foundCnt){
-                    const u32 emitPrepCounterSlot = push.slots1.w;
-                    if(emitPrepCounterSlot != s_NullIndex){
-                        RWStructuredBuffer<u32, Std430DataLayout> emitPrepCounterBuf = g_NwbPhysicsUintBuffers[emitPrepCounterSlot];
-                        InterlockedOr(emitPrepCounterBuf[6u], 1u);
-                    }
-                }
-                s_ToiPairBase = baseIdx;
-                s_ToiPairCount = emitCnt;
-                RWStructuredBuffer<u32, Std430DataLayout> bulletMetaOutBuf = g_NwbPhysicsUintBuffers[bulletMetaOutSlot];
-                bulletMetaOutBuf[bulletIdx * 4u + 0u] = resSlotA;
-                bulletMetaOutBuf[bulletIdx * 4u + 1u] = baseIdx;
-                bulletMetaOutBuf[bulletIdx * 4u + 2u] = emitCnt;
-                bulletMetaOutBuf[bulletIdx * 4u + 3u] = firstShapeIdA;
-            }
-            GroupMemoryBarrierWithGroupSync();
-
-            const u32 emitCnt = s_ToiPairCount;
-            const u32 dstBase = s_ToiPairBase;
-            RWStructuredBuffer<GpuPhysicsBroadphasePair, Std430DataLayout> toiPairBuf = g_NwbPhysicsBroadphasePairBuffers[toiPairSlot];
-            for(u32 p = localTid; p < emitCnt; p += s_GpuWorkgroupSize){
-                if(p < s_GpuResToiMaxPairsPerBullet){
-                    const u32x3u tp = s_ToiPairs[p];
-                    toiPairBuf[dstBase + p].indices = u32x4(tp.x, tp.y, bodySlotA, tp.z);
-                }
-            }
-            return;
-        }
-
-        if(mode == s_GpuResidentModeReduceBulletToi){
-            const u32 bulletCount = push.itemCount;
-            const u32 bIdx = groupID.x;
-            if(bIdx >= bulletCount)
-                return;
-
-            const u32 lane = groupThreadID.x;
-            const u32 bulletBaseOffset = push.itemOffset;
-            const u32 bodyOutSlot = push.slots0.z;
-            const u32 toiManifoldSlot = push.slots0.w;
-            const u32 bulletMetaSlot = push.slots1.x;
-            const u32 shapeMatSlot = push.slots1.y;
-            const u32 toiShapeSlot = push.slots1.z;
-            const u32 prepCounterSlot = push.slots1.w;
-            const u32 eventRingSlot = AsUInt(push.gravitySpeculative.x);
-            const u32 maxEvents = AsUInt(push.gravitySpeculative.y);
-            const u32 resBodyCountLimit = push.flags;
-
-            const u32 metaIdx = bulletBaseOffset + bIdx;
-            const u32 resSlot = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 0u];
-            const u32 pairStart = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 1u];
-            const u32 pairCount = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 2u];
-            const u32 defaultShapeA = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 3u];
-            if(pairCount == 0u){
-                if(lane == 0u){
-                    RWStructuredBuffer<u32, Std430DataLayout> bulletMetaBuf = g_NwbPhysicsUintBuffers[bulletMetaSlot];
-                    bulletMetaBuf[metaIdx * 4u + 1u] = s_NullIndex;
-                    bulletMetaBuf[metaIdx * 4u + 2u] = 0u;
-                }
-                return;
-            }
-
-            f32 localBestT = 1.0f;
-            u32 localBestPi = s_NullIndex;
-            u32 localHasFb = 0u;
-            u32 localFbShapeA = s_NullIndex;
-            u32 localFbShapeB = s_NullIndex;
-            for(u32 pi = lane; pi < pairCount; pi += s_GpuWorkgroupSize){
-                const GpuPhysicsNarrowphaseManifold candM = g_NwbPhysicsNarrowphaseManifoldBuffers[toiManifoldSlot][pairStart + pi];
-                const u32x4 pairInfo = candM.pairInfo;
-                if(pairInfo.w == 2u || (pairInfo.w == 1u && pairInfo.z == 0u)){
-                    if(localHasFb == 0u){
-                        localHasFb = 1u;
-                        localFbShapeA = pairInfo.x;
-                        localFbShapeB = pairInfo.y;
-                    }
-                }
-                else if(Min(pairInfo.z, s_ShaderPhysicsMaxManifoldPoints) > 0u && (pairInfo.w == 0u || pairInfo.w == 1u)){
-                    f32 candT = candM.normalPad.w;
-                    if(pairInfo.w == 1u)
-                        candT = 0.0f;
-                    const b8 validT = (pairInfo.w == 1u) || (candT > 1.0e-5f);
-                    if(validT && candT < localBestT){
-                        localBestT = candT;
-                        localBestPi = pi;
-                    }
-                }
-            }
-            const u32 waveCount = Min((s_GpuWorkgroupSize + WaveGetLaneCount() - 1u) / WaveGetLaneCount(), s_GpuResToiReduceSlots);
-            const u32 waveLane = WaveGetLaneIndex();
-            const u32 waveIdx = lane / WaveGetLaneCount();
-            const f32 wBestT = WaveActiveMin(localBestT);
-            u32 matchPi = s_NullIndex;
-            if(localBestPi != s_NullIndex && localBestT == wBestT)
-                matchPi = localBestPi;
-            const u32 wBestPi = WaveActiveMin(matchPi);
-            u32 wHasFb = 0u;
-            if(WaveActiveAnyTrue(localHasFb != 0u))
-                wHasFb = 1u;
-            u32 fbLaneCand = s_GpuWorkgroupSize;
-            if(localHasFb != 0u)
-                fbLaneCand = waveLane;
-            const u32 fbLane = WaveActiveMin(fbLaneCand);
-            const u32 safeFbLane = Min(fbLane, WaveGetLaneCount() - 1u);
-            const u32 wFbA = WaveReadLaneAt(localFbShapeA, safeFbLane);
-            const u32 wFbB = WaveReadLaneAt(localFbShapeB, safeFbLane);
-            if(waveLane == 0u && waveIdx < s_GpuResToiReduceSlots){
-                s_ToiRedT[waveIdx] = wBestT;
-                s_ToiRedPi[waveIdx] = wBestPi;
-                s_ToiRedFallback[waveIdx] = wHasFb;
-                s_ToiRedFbShapeA[waveIdx] = wFbA;
-                s_ToiRedFbShapeB[waveIdx] = wFbB;
-            }
-            GroupMemoryBarrierWithGroupSync();
-
-            if(lane == 0u){
-                for(u32 wi = 1u; wi < waveCount; ++wi){
-                    const f32 otherT = s_ToiRedT[wi];
-                    const u32 otherPi = s_ToiRedPi[wi];
-                    if(otherPi != s_NullIndex && (s_ToiRedPi[0u] == s_NullIndex || otherT < s_ToiRedT[0u] || (otherT == s_ToiRedT[0u] && otherPi < s_ToiRedPi[0u]))){
-                        s_ToiRedT[0u] = otherT;
-                        s_ToiRedPi[0u] = otherPi;
-                    }
-                    if(s_ToiRedFallback[0u] == 0u && s_ToiRedFallback[wi] != 0u){
-                        s_ToiRedFallback[0u] = 1u;
-                        s_ToiRedFbShapeA[0u] = s_ToiRedFbShapeA[wi];
-                        s_ToiRedFbShapeB[0u] = s_ToiRedFbShapeB[wi];
-                    }
-                }
-            }
-
-            if(lane == 0u){
-                if(s_ToiRedFallback[0u] != 0u){
-                    u32 fbSA = s_ToiRedFbShapeA[0u];
-                    u32 fbSB = s_ToiRedFbShapeB[0u];
-                    if(toiShapeSlot != s_NullIndex){
-                        if(fbSA != s_NullIndex)
-                            fbSA = g_NwbPhysicsShapeProxyBuffers[toiShapeSlot][fbSA].bodyIndexTypeShape.z;
-                        if(fbSB != s_NullIndex)
-                            fbSB = g_NwbPhysicsShapeProxyBuffers[toiShapeSlot][fbSB].bodyIndexTypeShape.z;
-                    }
-                    if(fbSA == s_NullIndex)
-                        fbSA = defaultShapeA;
-                    NwbPhysicsEmitEvent(
-                        prepCounterSlot,
-                        eventRingSlot,
-                        maxEvents,
-                        s_GpuEventCpuFallback,
-                        fbSA,
-                        fbSB,
-                        resSlot,
-                        VectorSingle(0.0f),
-                        VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
-                        u32x4u(resSlot, bIdx, fbSA, fbSB)
-                    );
-                }
-
-                RWStructuredBuffer<u32, Std430DataLayout> bulletMetaBuf = g_NwbPhysicsUintBuffers[bulletMetaSlot];
-                const u32 winPi = s_ToiRedPi[0u];
-                if(winPi == s_NullIndex){
-                    bulletMetaBuf[metaIdx * 4u + 1u] = s_NullIndex;
-                    bulletMetaBuf[metaIdx * 4u + 2u] = 0u;
-                }
-                else{
-                    const u32 winManifoldIdx = pairStart + winPi;
-                    u32 bestShapeB = g_NwbPhysicsNarrowphaseManifoldBuffers[toiManifoldSlot][winManifoldIdx].pairInfo.y;
-                    if(toiShapeSlot != s_NullIndex && bestShapeB != s_NullIndex)
-                        bestShapeB = g_NwbPhysicsShapeProxyBuffers[toiShapeSlot][bestShapeB].bodyIndexTypeShape.z;
-                    b8 hasDynB = false;
-                    if(shapeMatSlot != s_NullIndex && bestShapeB != s_NullIndex){
-                        const u32 resSlotB = AsUInt(g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][bestShapeB].tanFlagsThreshSlot.w);
-                        if(resSlotB != s_NullIndex && resSlotB < resBodyCountLimit && resSlotB != resSlot){
-                            const u32 flagsB = AsUInt(g_NwbPhysicsBodyOutBuffers[bodyOutSlot][resSlotB].linearVelocityFlags.w);
-                            hasDynB = (flagsB & s_ShaderPhysicsBodyFlagDynamic) != 0u;
-                        }
-                    }
-                    const u32 packedT = AsUInt(Max(s_ToiRedT[0u], 0.0f)) & 0x7fffffffu;
-                    u32 dynFlag = 0u;
-                    if(hasDynB)
-                        dynFlag = 0x80000000u;
-                    bulletMetaBuf[metaIdx * 4u + 1u] = winManifoldIdx;
-                    bulletMetaBuf[metaIdx * 4u + 2u] = packedT | dynFlag;
-                }
-            }
-            return;
-        }
-
-        if(mode == s_GpuResidentModeApplyBulletToi){
-            const u32 bulletCount = push.itemCount;
-            const u32 bulletBaseOffset = push.itemOffset;
-            const u32 bodySimSlot = push.slots0.x;
-            const u32 bodyStateSlot = push.slots0.y;
-            const u32 bodyOutSlot = push.slots0.z;
-            const u32 toiManifoldSlot = push.slots0.w;
-            const u32 bulletMetaSlot = push.slots1.x;
-            const u32 shapeMatSlot = push.slots1.y;
-            const u32 toiShapeSlot = push.slots1.z;
-            const u32 prepCounterSlot = push.slots1.w;
-            const u32 eventRingSlot = AsUInt(push.gravitySpeculative.x);
-            const u32 maxEvents = AsUInt(push.gravitySpeculative.y);
-            const f32 hitThresh = push.gravitySpeculative.z;
-            const u32 prevPoseSlot = AsUInt(push.gravitySpeculative.w);
-            f32 restThresh = s_RestitutionThreshold;
-            if(push.linearSlop >= 0.0f)
-                restThresh = push.linearSlop;
-            const f32 dt = push.deltaTime;
-            const b8 serialDynPass = (push.flags & 0x80000000u) != 0u;
-            const u32 resBodyCountLimit = push.flags & 0x7fffffffu;
-
-            if(serialDynPass){
-                if(tid != 0u)
-                    return;
-            }
-            else if(tid >= bulletCount){
-                return;
-            }
-            u32 loopCount = 1u;
-            if(serialDynPass)
-                loopCount = bulletCount;
-            for(u32 bIdx = 0u; bIdx < loopCount; ++bIdx){
-                u32 localBulletIdx = tid;
-                if(serialDynPass)
-                    localBulletIdx = bIdx;
-                const u32 metaIdx = bulletBaseOffset + localBulletIdx;
-                const u32 resSlot = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 0u];
-                const u32 winManifoldIdx = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 1u];
-                const u32 packedT = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 2u];
-                const u32 defaultShapeA = g_NwbPhysicsUintBuffers[bulletMetaSlot][metaIdx * 4u + 3u];
-                const b8 isSerialMarked = (packedT & 0x80000000u) != 0u;
-                if(winManifoldIdx == s_NullIndex || isSerialMarked != serialDynPass)
-                    continue;
-                NwbPhysicsResApplySingleBulletToi(
-                    resSlot, defaultShapeA, winManifoldIdx, AsFloat(packedT & 0x7fffffffu),
-                    bodySimSlot, bodyStateSlot, bodyOutSlot, toiManifoldSlot, shapeMatSlot, toiShapeSlot,
-                    prepCounterSlot, eventRingSlot, prevPoseSlot, maxEvents, hitThresh, restThresh, dt, resBodyCountLimit
-                );
-            }
-            return;
-        }
-
         if(tid >= push.itemCount)
             return;
 
-        if(mode == s_GpuResidentModeBuildToiBodySims){
-            const u32 awakeBodyOffset = push.itemOffset;
-            const u32 solverSimSlot = push.slots0.x;
-            const u32 resOutSlot = push.slots0.y;
-            const u32 colPoseSlot = push.slots0.z;
-            const u32 toiBodySimSlot = push.slots0.w;
-            const u32 bodyMaxRadiusSlot = push.slots1.x;
-            const u32 prevPoseSlot = push.slots1.y;
-            const f32 dt = push.deltaTime;
-
-            GpuPhysicsBodySim gs;
-            gs.invInertiaWorld0 = VectorSingle(0.0f);
-            gs.invInertiaWorld1 = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-            gs.invInertiaLocal0 = VectorSingle(0.0f);
-            gs.invInertiaLocal1 = VectorSingle(0.0f);
-            if(tid < awakeBodyOffset){
-                const GpuPhysicsBodyPose p = g_NwbPhysicsBodyPoseBuffers[colPoseSlot][tid];
-                const VectorSingle pOriginPad = p.originPad;
-                gs.positionInvMass = VectorSingle(pOriginPad.xyz, 0.0f);
-                gs.rotation = p.rotation;
-                gs.forceLinearDamping = VectorSingle(pOriginPad.xyz, 0.0f);
-                gs.torqueAngularDamping = p.rotation;
-                gs.localCenterMinExtent = VectorSingle(0.0f);
-            }
-            else{
-                const u32 resSlot = tid - awakeBodyOffset;
-                const GpuPhysicsBodyOut bo = g_NwbPhysicsBodyOutBuffers[resOutSlot][resSlot];
-                const GpuPhysicsBodySim sim = g_NwbPhysicsBodySimBuffers[solverSimSlot][resSlot];
-                const f32 rotMaxR = g_NwbPhysicsFloat4Buffers[bodyMaxRadiusSlot][resSlot].x;
-                const VectorSingle boPosSleep = bo.positionSleepTime;
-                const VectorSingle boLinVel = bo.linearVelocityFlags;
-                const VectorSingle boAngVel = bo.angularVelocityPad;
-                const VectorSingle c1 = VectorSingle(boPosSleep.xyz, 0.0f);
-                const VectorSingle q1 = NwbPhysicsQuatNormalize(bo.rotation);
-                const VectorSingle v1 = VectorSingle(boLinVel.xyz, 0.0f);
-                const VectorSingle w1 = VectorSingle(boAngVel.xyz, 0.0f);
-                VectorSingle c0 = VectorSingle(0.0f);
-                VectorSingle q0 = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-                NwbPhysicsResLoadPrevPose(prevPoseSlot, resSlot, c1, q1, v1, w1, dt, c0, q0);
-                gs.positionInvMass = VectorSingle(c1.xyz, sim.positionInvMass.w);
-                gs.rotation = q1;
-                gs.forceLinearDamping = VectorSingle(c0.xyz, rotMaxR);
-                gs.torqueAngularDamping = q0;
-                gs.localCenterMinExtent = sim.localCenterMinExtent;
-            }
-            RWStructuredBuffer<GpuPhysicsBodySim, Std430DataLayout> toiBodySimBuf = g_NwbPhysicsBodySimBuffers[toiBodySimSlot];
-            toiBodySimBuf[tid] = gs;
-            return;
-        }
-#else
-        if(tid >= push.itemCount)
-            return;
-
+        const u32 mode = push.mode;
         const u32 idx = push.itemOffset + tid;
-        const u32 bodySimSlot = push.slots0.x;
-        const u32 bodyStateSlot = push.slots0.y;
-        const u32 bodyOutSlot = push.slots0.z;
-        const u32 bodyPoseSlot = push.slots0.w;
-        const u32 poseOffset = push.slots1.x;
+        const u32 bodySimSlot = push.bodySimSlot;
+        const u32 bodyStateSlot = push.bodyStateSlot;
+        const u32 bodyOutSlot = push.bodyOutSlot;
+        const u32 bodyPoseSlot = push.bodyPoseSlot;
+        const u32 poseOffset = push.poseOffset;
 
         if(mode == s_GpuResidentModeSyncPoses){
             if(bodyPoseSlot != s_NullIndex){
@@ -527,10 +46,10 @@ class GpuResidentStepPipeline{
         GpuPhysicsBodyOut bo;
         GpuPhysicsBodySim sim;
         if(mode == s_GpuResidentModeIntegrateSubstep){
-            const u32 subStepCount = Max(push.flags, 1u);
+            const u32 subStepCount = Max(push.subStepCount, 1u);
             const f32 dt = push.deltaTime;
             const f32 h = dt / cast<f32>(subStepCount);
-            const VectorSingle gravSpec = push.gravitySpeculative;
+            const VectorSingle gravSpec = push.gravity;
             bo = NwbPhysicsSolveFreeBodyAndReturnOut(
                 bodySimSlot,
                 bodyStateSlot,
@@ -547,14 +66,14 @@ class GpuResidentStepPipeline{
         else{
             bo = g_NwbPhysicsBodyOutBuffers[bodyOutSlot][idx];
             sim = g_NwbPhysicsBodySimBuffers[bodySimSlot][idx];
-            const u32 prevPoseSlot = AsUInt(push.gravitySpeculative.z);
+            const u32 prevPoseSlot = push.prevPoseSlot;
             if(prevPoseSlot != s_NullIndex){
                 RWStructuredBuffer<f32x4, Std430DataLayout> prevPoseBuf = g_NwbPhysicsFloat4Buffers[prevPoseSlot];
                 const VectorSingle simPosInvMass = sim.positionInvMass;
                 prevPoseBuf[idx * 2u + 0u] = VectorSingle(simPosInvMass.xyz, 1.0f);
                 prevPoseBuf[idx * 2u + 1u] = NwbPhysicsQuatNormalize(sim.rotation);
             }
-            const VectorSingle boLinVel = bo.linearVelocityFlags;
+            const VectorSingle boLinVel = VectorSingle(bo.linearVelocity, 0.0f);
             const VectorSingle boAngVel = bo.angularVelocityPad;
             const VectorSingle boPos = bo.positionSleepTime;
             const VectorSingle boRot = bo.rotation;
@@ -562,9 +81,9 @@ class GpuResidentStepPipeline{
             const VectorSingle simRot = sim.rotation;
             const VectorSingle simForce = sim.forceLinearDamping;
             const VectorSingle simTorque = sim.torqueAngularDamping;
-            const u32 preFlags = AsUInt(boLinVel.w);
+            const u32 preFlags = bo.flags;
             if((preFlags & s_ShaderPhysicsBodyFlagSleeping) != 0u
-                && All(VectorSingle(boLinVel.xyz, 0.0f) == VectorSingle(0.0f))
+                && All(boLinVel == VectorSingle(0.0f))
                 && All(VectorSingle(boAngVel.xyz, 0.0f) == VectorSingle(0.0f))
                 && All(VectorSingle(simPos.xyz, 0.0f) == VectorSingle(boPos.xyz, 0.0f))
                 && All(simRot == boRot)
@@ -572,25 +91,24 @@ class GpuResidentStepPipeline{
                 && All(VectorSingle(simTorque.xyz, 0.0f) == VectorSingle(0.0f))
             ){
                 const GpuPhysicsBodyState prevState = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][idx];
-                const VectorSingle prevLinVel = prevState.linearVelocityPad;
+                const VectorSingle prevLinVel = VectorSingle(prevState.linearVelocity, 0.0f);
                 const VectorSingle prevAngVel = prevState.angularVelocityPad;
-                const VectorSingle prevDeltaPos = prevState.deltaPositionFlags;
+                const VectorSingle prevDeltaPos = VectorSingle(prevState.deltaPosition, 0.0f);
                 const VectorSingle prevDeltaRot = prevState.deltaRotation;
-                if(AsUInt(prevLinVel.w) == preFlags
-                    && AsUInt(prevDeltaPos.w) == preFlags
-                    && All(VectorSingle(prevLinVel.xyz, 0.0f) == VectorSingle(0.0f))
+                if(prevState.flags == preFlags
+                    && prevState.deltaFlags == preFlags
+                    && All(prevLinVel == VectorSingle(0.0f))
                     && All(VectorSingle(prevAngVel.xyz, 0.0f) == VectorSingle(0.0f))
-                    && All(VectorSingle(prevDeltaPos.xyz, 0.0f) == VectorSingle(0.0f))
+                    && All(prevDeltaPos == VectorSingle(0.0f))
                     && All(prevDeltaRot == VectorSingle(0.0f, 0.0f, 0.0f, 1.0f))
                 ){
                     if(bodyPoseSlot == s_NullIndex)
                         return;
                     const GpuPhysicsBodyPose prevPose = g_NwbPhysicsBodyPoseBuffers[bodyPoseSlot][poseOffset + idx];
                     const VectorSingle prevPoseRot = prevPose.rotation;
-                    const VectorSingle prevPoseSweep = prevPose.sweepDispFlags;
                     if(All(prevPoseRot == boRot)
                         && prevPose.originPad.w == sim.invInertiaWorld1.w
-                        && All(VectorSingle(prevPoseSweep.xyz, 0.0f) == VectorSingle(0.0f))
+                        && All(VectorSingle(prevPose.sweepDisp, 0.0f) == VectorSingle(0.0f))
                     ){
                         return;
                     }
@@ -598,36 +116,38 @@ class GpuResidentStepPipeline{
             }
         }
 
-        const VectorSingle boLinVelInit = bo.linearVelocityFlags;
-        u32 bodyFlags = AsUInt(boLinVelInit.w);
-        const u32 bodyMaskWakeSlot = AsUInt(push.gravitySpeculative.x);
-        const u32 residentBodyCount = AsUInt(push.gravitySpeculative.y);
+        u32 bodyFlags = bo.flags;
+        const u32 bodyMaskWakeSlot = push.bodyMaskWakeSlot;
+        const u32 residentBodyCount = push.residentBodyCount;
         if(bodyMaskWakeSlot != s_NullIndex && idx < residentBodyCount && (bodyFlags & s_ShaderPhysicsBodyFlagDynamic) != 0u && (bodyFlags & s_ShaderPhysicsBodyFlagSleeping) == 0u){
-            const f32 coherentSleep = AsFloat(g_NwbPhysicsUintBuffers[bodyMaskWakeSlot][residentBodyCount + idx]);
-            if(coherentSleep < bo.positionSleepTime.w){
-                const VectorSingle boPosCur = bo.positionSleepTime;
-                bo.positionSleepTime = VectorSingle(boPosCur.xyz, coherentSleep);
-                RWStructuredBuffer<GpuPhysicsBodyOut, Std430DataLayout> bodyOutBuf = g_NwbPhysicsBodyOutBuffers[bodyOutSlot];
-                bodyOutBuf[idx].positionSleepTime.w = coherentSleep;
+            const u32 coherentSleepBits = g_NwbPhysicsBodyMaskWakeBuffers[bodyMaskWakeSlot][idx].coherentSleepBits;
+            if(coherentSleepBits != 0xffffffffu){
+                const f32 coherentSleep = AsFloat(coherentSleepBits);
+                if(coherentSleep < bo.positionSleepTime.w){
+                    const VectorSingle boPosCur = bo.positionSleepTime;
+                    bo.positionSleepTime = VectorSingle(boPosCur.xyz, coherentSleep);
+                    RWStructuredBuffer<GpuPhysicsBodyOut, Std430DataLayout> bodyOutBuf = g_NwbPhysicsBodyOutBuffers[bodyOutSlot];
+                    bodyOutBuf[idx].positionSleepTime.w = coherentSleep;
+                }
             }
         }
-        const f32 timeToSleep = push.linearSlop;
+        const f32 timeToSleep = push.timeToSleep;
         if((bodyFlags & s_ShaderPhysicsBodyFlagSleeping) != 0u){
             const VectorSingle boPosCur = bo.positionSleepTime;
-            const VectorSingle boLinCur = bo.linearVelocityFlags;
-            bo.linearVelocityFlags = VectorSingle(0.0f, 0.0f, 0.0f, boLinCur.w);
+            bo.linearVelocity = f32x3u(0.0f, 0.0f, 0.0f);
             bo.angularVelocityPad = VectorSingle(0.0f);
             bo.positionSleepTime = VectorSingle(boPosCur.xyz, sim.invInertiaWorld1.w);
         }
         else if((bodyFlags & s_ShaderPhysicsBodyFlagDynamic) != 0u && (bodyFlags & s_ShaderPhysicsBodyFlagAllowSleep) != 0u && timeToSleep > 0.0f && bo.positionSleepTime.w >= timeToSleep){
             bodyFlags |= s_ShaderPhysicsBodyFlagSleeping;
-            bo.linearVelocityFlags = VectorSingle(0.0f, 0.0f, 0.0f, AsFloat(bodyFlags));
+            bo.linearVelocity = f32x3u(0.0f, 0.0f, 0.0f);
+            bo.flags = bodyFlags;
             bo.angularVelocityPad = VectorSingle(0.0f);
             RWStructuredBuffer<GpuPhysicsBodyOut, Std430DataLayout> bodyOutBuf = g_NwbPhysicsBodyOutBuffers[bodyOutSlot];
             bodyOutBuf[idx] = bo;
-            const u32 eventRingSlot = push.slots1.y;
-            const u32 prepCounterSlot = push.slots1.z;
-            const u32 maxEvents = push.slots1.w;
+            const u32 eventRingSlot = push.eventRingSlot;
+            const u32 prepCounterSlot = push.prepCounterSlot;
+            const u32 maxEvents = push.maxEvents;
             NwbPhysicsEmitEvent(
                 prepCounterSlot,
                 eventRingSlot,
@@ -638,7 +158,10 @@ class GpuResidentStepPipeline{
                 0u,
                 bo.positionSleepTime,
                 VectorSingle(0.0f, 1.0f, 0.0f, 0.0f),
-                u32x4u(idx, s_NullIndex, 0u, 0u)
+                idx,
+                s_NullIndex,
+                0.0f,
+                0u
             );
         }
 
@@ -654,7 +177,6 @@ class GpuResidentStepPipeline{
         }
 
         const VectorSingle boPosFinal = bo.positionSleepTime;
-        const VectorSingle boLinFinal = bo.linearVelocityFlags;
         const VectorSingle boAngFinal = bo.angularVelocityPad;
         RWStructuredBuffer<GpuPhysicsBodySim, Std430DataLayout> bodySimBuf = g_NwbPhysicsBodySimBuffers[bodySimSlot];
         bodySimBuf[idx].positionInvMass = VectorSingle(boPosFinal.xyz, sim.positionInvMass.w);
@@ -666,19 +188,19 @@ class GpuResidentStepPipeline{
         bodySimBuf[idx].invInertiaWorld1 = VectorSingle(wI1.x, wI1.y, simInvIWorld1Cur.z, boPosFinal.w);
 
         GpuPhysicsBodyState nextState;
-        nextState.linearVelocityPad = VectorSingle(boLinFinal.xyz, AsFloat(bodyFlags));
+        nextState.linearVelocity = bo.linearVelocity;
+        nextState.flags = bodyFlags;
         nextState.angularVelocityPad = VectorSingle(boAngFinal.xyz, 0.0f);
-        nextState.deltaPositionFlags = VectorSingle(0.0f, 0.0f, 0.0f, AsFloat(bodyFlags));
+        nextState.deltaPosition = f32x3u(0.0f, 0.0f, 0.0f);
+        nextState.deltaFlags = bodyFlags;
         nextState.deltaRotation = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
         RWStructuredBuffer<GpuPhysicsBodyState, Std430DataLayout> bodyStateBuf = g_NwbPhysicsBodyStateBuffers[bodyStateSlot];
         bodyStateBuf[idx] = nextState;
 
         const VectorSingle simLocalCenter = sim.localCenterMinExtent;
         NwbPhysicsWriteResidentBodyPose(bodyPoseSlot, poseOffset, idx, bo, VectorSingle(simLocalCenter.xyz, 0.0f), Max(push.deltaTime, 0.0f));
-#endif
     }
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

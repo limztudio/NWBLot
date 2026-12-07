@@ -41,163 +41,6 @@ StringView SlangOptimizationArgument(in ShaderOptimizationLevel optimizationLeve
     return "";
 }
 
-Expected<IncludeDirective> TryExtractIncludeDirective(in StringView line){
-    IncludeDirective include;
-
-    usize cursor = 0u;
-    while(cursor < line.size() && IsAsciiSpace(line[cursor]))
-        ++cursor;
-    if(cursor >= line.size() || line[cursor] != '#')
-        return MakeUnexpected(Failure());
-    ++cursor;
-    while(cursor < line.size() && IsAsciiSpace(line[cursor]))
-        ++cursor;
-    usize directiveBegin = cursor;
-    while(cursor < line.size() && IsAsciiIdentifierChar(line[cursor]))
-        ++cursor;
-    StringView directive = line.substr(directiveBegin, cursor - directiveBegin);
-    if(directive == "include_next" || directive == "import"){
-        include.kind = IncludeKind::Unsupported;
-        include.name = TrimView(line.substr(cursor));
-        return include;
-    }
-    if(directive != "include")
-        return MakeUnexpected(Failure());
-    while(cursor < line.size() && IsAsciiSpace(line[cursor]))
-        ++cursor;
-    if(cursor >= line.size()){
-        include.kind = IncludeKind::Unsupported;
-        return include;
-    }
-
-    i8 closingDelimiter = '"';
-    if(line[cursor] == '"')
-        include.kind = IncludeKind::Relative;
-    else if(line[cursor] == '<'){
-        include.kind = IncludeKind::Standard;
-        closingDelimiter = '>';
-    }
-    else{
-        include.kind = IncludeKind::Macro;
-        include.name = TrimView(line.substr(cursor));
-        return include;
-    }
-    ++cursor;
-    usize closingDelimiterPos = line.size();
-    for(usize i = cursor; i < line.size(); ++i){
-        if(line[i] == closingDelimiter){
-            closingDelimiterPos = i;
-            break;
-        }
-    }
-    if(closingDelimiterPos >= line.size() || closingDelimiterPos <= cursor){
-        include.kind = IncludeKind::Unsupported;
-        return include;
-    }
-    include.name = line.substr(cursor, closingDelimiterPos - cursor);
-    return include;
-}
-
-b8 AsciiEqualIgnoreCase(in StringView a, in StringView b){
-    if(a.size() != b.size())
-        return false;
-    for(usize i = 0u; i < a.size(); ++i){
-        i8 ca = a[i];
-        i8 cb = b[i];
-        if(ca >= 'A' && ca <= 'Z')
-            ca = ca + 32;
-        if(cb >= 'A' && cb <= 'Z')
-            cb = cb + 32;
-        if(ca != cb)
-            return false;
-    }
-    return true;
-}
-
-b8 HasSlangExternHeaderExtension(in StringView path){
-    if(path.size() >= 6u && AsciiEqualIgnoreCase(path.substr(path.size() - 6u, 6u), ".slang"))
-        return true;
-    if(path.size() >= 7u && AsciiEqualIgnoreCase(path.substr(path.size() - 7u, 7u), ".slangi"))
-        return true;
-    return false;
-}
-
-b8 ParseDelimitedHeaderSpec(in StringView rawPath, mut IncludeDirective outDirective){
-    StringView trimmed = TrimView(rawPath);
-    if(trimmed.size() >= 2u && trimmed[0u] == '<' && trimmed[trimmed.size() - 1u] == '>'){
-        outDirective.kind = IncludeKind::Standard;
-        outDirective.name = TrimView(trimmed.substr(1u, trimmed.size() - 2u));
-        return !outDirective.name.empty();
-    }
-    outDirective.kind = IncludeKind::Relative;
-    outDirective.name = trimmed;
-    return !outDirective.name.empty();
-}
-
-void AppendSlangHeaderDependencies(in StringView line, mut Vector<IncludeDirective> outDirectives){
-    const usize lineSize = line.size();
-
-    usize cursor = 0u;
-    while(cursor < lineSize && IsAsciiSpace(line[cursor]))
-        ++cursor;
-    if(cursor + 6u <= lineSize && line.substr(cursor, 6u) == "extern" && (cursor + 6u == lineSize || IsAsciiSpace(line[cursor + 6u]))){
-        usize p = cursor + 6u;
-        while(p < lineSize && IsAsciiSpace(line[p]))
-            ++p;
-        if(p < lineSize && line[p] == '"'){
-            ++p;
-            const usize strStart = p;
-            while(p < lineSize && line[p] != '"'){
-                if(line[p] == '\\' && p + 1u < lineSize)
-                    p += 2u;
-                else
-                    ++p;
-            }
-            if(p < lineSize && p > strStart){
-                IncludeDirective directive;
-                if(ParseDelimitedHeaderSpec(line.substr(strStart, p - strStart), directive) && HasSlangExternHeaderExtension(directive.name))
-                    outDirectives.push_back(directive);
-            }
-        }
-    }
-
-    const StringView attrName = "slang_header";
-    usize searchPos = 0u;
-    while(searchPos + attrName.size() <= lineSize){
-        if(line.substr(searchPos, attrName.size()) == attrName){
-            const b8 leftOk = searchPos == 0u || !IsAsciiIdentifierChar(line[searchPos - 1u]);
-            const usize afterAttr = searchPos + attrName.size();
-            const b8 rightOk = afterAttr == lineSize || !IsAsciiIdentifierChar(line[afterAttr]);
-            if(leftOk && rightOk){
-                usize p = afterAttr;
-                while(p < lineSize && IsAsciiSpace(line[p]))
-                    ++p;
-                if(p < lineSize && line[p] == '('){
-                    ++p;
-                    while(p < lineSize && IsAsciiSpace(line[p]))
-                        ++p;
-                    if(p < lineSize && line[p] == '"'){
-                        ++p;
-                        const usize strStart = p;
-                        while(p < lineSize && line[p] != '"'){
-                            if(line[p] == '\\' && p + 1u < lineSize)
-                                p += 2u;
-                            else
-                                ++p;
-                        }
-                        if(p < lineSize && p > strStart){
-                            IncludeDirective directive;
-                            if(ParseDelimitedHeaderSpec(line.substr(strStart, p - strStart), directive))
-                                outDirectives.push_back(directive);
-                        }
-                    }
-                }
-            }
-        }
-        ++searchPos;
-    }
-}
-
 Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> TryParseVariantSignatureSegment(
     in StringView variantSignature,
     mut usize inOutCursor
@@ -350,6 +193,13 @@ Expected<usize> TryComputeCompilerPathTextCapacity(in usize pathUnitCount, in b8
         return MakeUnexpected(Failure());
     }
     return pathUnitCount * bytesPerUnit;
+}
+
+void NormalizePathSlashes(mut String text){
+    for(usize i = 0u; i < text.size(); ++i){
+        if(text[i] == '\\')
+            text[i] = '/';
+    }
 }
 
 Expected<usize> TryComputeShaderExpandedCombinationCount(in usize combinationCount, in usize valueCount){

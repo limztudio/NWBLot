@@ -62,6 +62,7 @@ if(WIN32)
         OUTPUT_NAME_DBG "tbb12_debug"
         OUTPUT_NAME_OPT "tbb12"
         OUTPUT_NAME_FIN "tbb12"
+        OUTPUT_NAME_TOOLDBG "tbb12_debug"
     )
     nwb_apply_debug_symbols(nwb_vendor_tbb)
 
@@ -98,6 +99,7 @@ if(WIN32)
         OUTPUT_NAME_DBG "tbbmalloc_debug"
         OUTPUT_NAME_OPT "tbbmalloc"
         OUTPUT_NAME_FIN "tbbmalloc"
+        OUTPUT_NAME_TOOLDBG "tbbmalloc_debug"
     )
     nwb_apply_debug_symbols(nwb_vendor_tbbmalloc)
 else()
@@ -110,6 +112,7 @@ else()
             MAP_IMPORTED_CONFIG_DBG "DBG;Debug;DEBUG;RelWithDebInfo;RELWITHDEBINFO;Release;RELEASE;MinSizeRel;MINSIZEREL;None;NONE;NOCONFIG"
             MAP_IMPORTED_CONFIG_OPT "OPT;Release;RELEASE;RelWithDebInfo;RELWITHDEBINFO;MinSizeRel;MINSIZEREL;None;NONE;NOCONFIG"
             MAP_IMPORTED_CONFIG_FIN "FIN;Release;RELEASE;RelWithDebInfo;RELWITHDEBINFO;MinSizeRel;MINSIZEREL;None;NONE;NOCONFIG"
+            MAP_IMPORTED_CONFIG_TOOLDBG "TOOLDBG;DBG;Debug;DEBUG;RelWithDebInfo;RELWITHDEBINFO;Release;RELEASE;MinSizeRel;MINSIZEREL;None;NONE;NOCONFIG"
         )
     endfunction()
 

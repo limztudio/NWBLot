@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_material/bind_codegen_constants.adhd>
 #include <impl/assets_material/cook_entry.adhd>
 #include <impl/assets_shader/cook_types.adhd>
 #include <impl/assets_material/material_binary_writer.adhd>
@@ -11,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum<u8> MaterialBindDependencyMergeAction{
+enum<u8> MaterialInterfaceDependencyMergeAction{
     KeepMultiInterface = 0,
     AssignFirstInterface = 1,
     MatchExistingInterface = 2,
@@ -19,14 +18,14 @@ enum<u8> MaterialBindDependencyMergeAction{
     kCount
 }
 
-MaterialBindDependencyMergeAction ClassifyMaterialBindDependencyInterface(in b8 dependsOnMultipleInterfaces, in Name currentInterfaceName, in Name incomingInterfaceName){
+MaterialInterfaceDependencyMergeAction ClassifyMaterialInterfaceDependencyInterface(in b8 dependsOnMultipleInterfaces, in Name currentInterfaceName, in Name incomingInterfaceName){
     if(dependsOnMultipleInterfaces)
-        return MaterialBindDependencyMergeAction::KeepMultiInterface;
+        return MaterialInterfaceDependencyMergeAction::KeepMultiInterface;
     if(currentInterfaceName == s_NameNone)
-        return MaterialBindDependencyMergeAction::AssignFirstInterface;
+        return MaterialInterfaceDependencyMergeAction::AssignFirstInterface;
     if(currentInterfaceName == incomingInterfaceName)
-        return MaterialBindDependencyMergeAction::MatchExistingInterface;
-    return MaterialBindDependencyMergeAction::PromoteToMultiInterface;
+        return MaterialInterfaceDependencyMergeAction::MatchExistingInterface;
+    return MaterialInterfaceDependencyMergeAction::PromoteToMultiInterface;
 }
 
 usize CountVariantAssignmentReserve(in StringView rawVariantView){
@@ -155,7 +154,7 @@ b8 ParseMaterialMetadataParametersInto(
                                 return false;
                             }
 
-                            const Expected<CompactString> flattenedKey = BuildMaterialBindParameterKey(paramKeyText, blockParamKeyText);
+                            const Expected<CompactString> flattenedKey = BuildMaterialParameterKey(paramKeyText, blockParamKeyText);
                             if(!flattenedKey.has_value()){
                                 error("Material meta '{}': parameter '{}.{}' exceeds ACompactString capacity", nwbFilePathRef, paramKeyText, blockParamKeyText);
                                 ok = false;
@@ -285,8 +284,8 @@ b8 ReadMaterialVirtualAssetField(in Path file, in MetascriptValue asset, in Stri
         error("Material meta '{}': field '{}' must not be empty", file, field);
         return false;
     }
-    if(!HasProjectAssetVirtualRoot(text)){
-        error("Material meta '{}': field '{}' must use the project/ virtual root (e.g. 'project/shaders/name{}')", file, field, extension);
+    if(!HasReservedAssetVirtualRoot(text)){
+        error("Material meta '{}': field '{}' must use the project/ or engine/ virtual root (e.g. 'project/shaders/name{}')", file, field, extension);
         return false;
     }
     Path path(text);
@@ -300,10 +299,7 @@ b8 ReadMaterialVirtualAssetField(in Path file, in MetascriptValue asset, in Stri
     }
     else
         result.assign(text);
-    for(usize index = 0u; index < result.size(); ++index){
-        if(result[index] == '\\')
-            result[index] = '/';
-    }
+    NormalizePathSlashes(result);
     if(isInterface){
         const Expected<Optional<Name>, NameTextError> name = ToName(result);
         if(!name.has_value() || !name.value().has_value()){
@@ -326,7 +322,7 @@ b8 FillMaterialCookEntry(in Path root, in StringView virtualRoot, in Path file, 
     entry.virtualPath = path.value();
     if(!ValidateMetadataAssetFields(file, asset, s_MaterialMetaDiagnosticPrefix, IsAllowedMaterialAssetField)
         || !ReadMaterialVariant(file, asset, entry.shaderVariant)
-        || !ReadMaterialVirtualAssetField(file, asset, s_MaterialMetaInterfaceField, s_MaterialBindSourceExtensionText, true, entry.materialInterface)
+        || !ReadMaterialVirtualAssetField(file, asset, s_MaterialMetaInterfaceField, s_MaterialInterfaceSourceExtension, true, entry.materialInterface)
         || !ReadMaterialVirtualAssetField(file, asset, s_MaterialMetaBxdfField, s_MaterialBxdfExtension, false, entry.bxdfSource)
         || !ReadMaterialVirtualAssetField(file, asset, s_MaterialMetaSurfaceField, s_MaterialSurfaceExtension, false, entry.surfaceSource))
         return false;
@@ -446,77 +442,127 @@ Expected<Material> BuildMaterialAsset(in MaterialCookEntry entry){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(s_MaterialBindSourceExtensionText == ".bind", "material bind files use the .bind extension");
-
-b8 TryResolveMaterialBindDependencyInterface(in Path root, in Path dependency, mut String interfacePath){
-    interfacePath.clear();
-    if(root.empty())
-        return true;
-    const Expected<Path, ErrorCode> absolute = AbsolutePath(dependency);
-    if(!absolute.has_value()){
-        error("Material bind dependency: failed to normalize shader dependency '{}': {}", dependency, ErrorCodeMessage(absolute.error()));
-        return false;
-    }
-    const Path normalized = absolute.value().lexicallyNormal();
-    if(!PathHasDirectoryAncestor(normalized, root) || !AssetPathHasExtension(normalized, s_MaterialBindSourceExtensionText))
-        return true;
-    Path relative = normalized.lexicallyRelative(root);
-    relative.replaceExtension();
-    if(!WriteRelativeAssetPathText(relative, interfacePath)){
-        error("Material bind dependency: failed to derive interface from generated include '{}'", normalized);
-        return false;
-    }
-    return true;
+String NormalizeMaterialDependencyPathString(in Path p){
+    String text = PathToString(p.lexicallyNormal());
+    NormalizePathSlashes(text);
+    return text;
 }
 
-Expected<MaterialBindDependency> ResolveMaterialBindDependencyInterface<PathRange>(
+Expected<MaterialInterfaceDependency> ResolveMaterialInterfaceDependencyCached<PathRange>(
     in StringView shaderName,
-    in Path includeRoot,
-    in Span<MaterialBindEntry> entries,
-    in PathRange dependencies
+    in Path cacheDirectory,
+    in Span<ResolvedAssetRoot> assetRoots,
+    in Span<Path> includeDirectories,
+    in Span<MaterialInterfaceEntry> entries,
+    in PathRange dependencies,
+    mut HashMap<String, b8> nonInterfaceCache
 ){
-    MaterialBindDependency result;
-    Path root;
-    if(!includeRoot.empty()){
-        const Expected<Path, ErrorCode> absolute = AbsolutePath(includeRoot);
-        if(!absolute.has_value()){
-            error("Material bind dependency: failed to normalize generated include root '{}': {}", includeRoot, ErrorCodeMessage(absolute.error()));
+    MaterialInterfaceDependency result;
+    Path cacheRoot;
+    if(!cacheDirectory.empty()){
+        const Expected<Path, ErrorCode> absCache = AbsolutePath(cacheDirectory);
+        if(!absCache.has_value()){
+            error("Material interface dependency: failed to normalize cache directory '{}': {}", PathToString(cacheDirectory), ErrorCodeMessage(absCache.error()));
             return MakeUnexpected(Failure());
         }
-        root = absolute.value().lexicallyNormal();
+        cacheRoot = absCache.value().lexicallyNormal();
     }
-    String path;
+
+    HashMap<String, usize> entryByPath;
+    entryByPath.reserve(entries.size());
+    for(usize i = 0u; i < entries.size(); ++i){
+        const Expected<Path, ErrorCode> absSrc = AbsolutePath(Path(entries[i].source));
+        if(!absSrc.has_value()){
+            error("Material interface dependency: failed to normalize interface source '{}': {}", entries[i].source, ErrorCodeMessage(absSrc.error()));
+            return MakeUnexpected(Failure());
+        }
+        entryByPath.emplace(NormalizeMaterialDependencyPathString(absSrc.value()), i);
+    }
+
+    Vector<Path> normalizedRoots;
+    normalizedRoots.reserve(assetRoots.size());
+    for(in ResolvedAssetRoot root : assetRoots){
+        const Expected<Path, ErrorCode> absRoot = AbsolutePath(root.path);
+        if(!absRoot.has_value()){
+            error("Material interface dependency: failed to normalize asset root '{}': {}", PathToString(root.path), ErrorCodeMessage(absRoot.error()));
+            return MakeUnexpected(Failure());
+        }
+        AppendOwnedPath(normalizedRoots, absRoot.value().lexicallyNormal());
+    }
+
+    String ifacePath;
     b8 multiple = false;
     for(in auto dependency : dependencies){
-        if(!TryResolveMaterialBindDependencyInterface(root, dependency, path))
+        const Expected<Path, ErrorCode> absDep = AbsolutePath(dependency);
+        if(!absDep.has_value()){
+            error("Material interface dependency: failed to normalize shader dependency '{}': {}", PathToString(dependency), ErrorCodeMessage(absDep.error()));
             return MakeUnexpected(Failure());
-        if(path.empty())
+        }
+        const Path normDep = absDep.value().lexicallyNormal();
+        if(!AssetPathHasExtension(normDep, s_MaterialInterfaceSourceExtension))
             continue;
-        const Expected<Name> name = ReadMaterialCookName(path);
+        if(!cacheRoot.empty() && PathHasDirectoryAncestor(normDep, cacheRoot))
+            continue;
+
+        ifacePath.clear();
+        Path interfaceSourcePath;
+        const String depKey = NormalizeMaterialDependencyPathString(normDep);
+        if(entryByPath.contains(depKey)){
+            in MaterialInterfaceEntry matched = entries[entryByPath.at(depKey)];
+            ifacePath.assign(StringView(matched.virtualPath));
+            interfaceSourcePath = Path(matched.source);
+        }
+        else{
+            if(nonInterfaceCache.contains(depKey))
+                continue;
+            b8 foundRoot = false;
+            usize matchedRootIndex = 0u;
+            for(usize rIdx = 0u; rIdx < normalizedRoots.size(); ++rIdx){
+                if(PathHasDirectoryAncestor(normDep, normalizedRoots[rIdx])){
+                    foundRoot = true;
+                    matchedRootIndex = rIdx;
+                    break;
+                }
+            }
+            if(!foundRoot){
+                nonInterfaceCache.emplace(depKey, false);
+                continue;
+            }
+
+            b8 hasIface = false;
+            AdhdExtractedMaterialInterface extracted;
+            String extractErr;
+            if(!TryExtractAdhdMaterialInterfaceIfPresent(normDep, includeDirectories, hasIface, extracted, extractErr)){
+                error("Material interface dependency: failed to inspect '{}' referenced by shader '{}': {}", depKey, shaderName, extractErr);
+                return MakeUnexpected(Failure());
+            }
+            if(!hasIface){
+                nonInterfaceCache.emplace(depKey, false);
+                continue;
+            }
+
+            const Expected<String> derived = DeriveAssetVirtualPathText(normalizedRoots[matchedRootIndex], assetRoots[matchedRootIndex].virtualRoot.view(), normDep);
+            if(!derived.has_value())
+                return MakeUnexpected(Failure());
+            Path stripped(derived.value());
+            stripped.replaceExtension();
+            ifacePath.assign(StringView(PathToString(stripped)));
+            NormalizePathSlashes(ifacePath);
+            interfaceSourcePath = normDep;
+        }
+
+        const Expected<Name> name = ReadMaterialCookName(ifacePath);
         if(!name.has_value()){
-            error("Material bind dependency: shader '{}' includes invalid generated material bind interface '{}'", shaderName, path);
+            error("Material interface dependency: shader '{}' includes invalid material interface '{}'", shaderName, ifacePath);
             return MakeUnexpected(Failure());
         }
-        usize index = 0u;
-        while(index < entries.size()){
-            const Expected<Name> candidate = ReadMaterialCookName(entries[index].virtualPath);
-            if(candidate.has_value() && candidate.value() == name.value())
-                break;
-            ++index;
-        }
-        if(index == entries.size()){
-            error("Material bind dependency: shader '{}' includes generated material bind interface '{}' with no authored source", shaderName, path);
-            return MakeUnexpected(Failure());
-        }
-        const Path source(entries[index].source);
-        AppendOwnedPath(result.interfaceSources, source);
-        result.dependsOnMaterialBind = true;
-        const MaterialBindDependencyMergeAction action = ClassifyMaterialBindDependencyInterface(multiple, result.interfaceName, name.value());
-        if(action == MaterialBindDependencyMergeAction::AssignFirstInterface){
-            result.interfacePath = path;
+        AppendOwnedPath(result.interfaceSources, interfaceSourcePath);
+        const MaterialInterfaceDependencyMergeAction action = ClassifyMaterialInterfaceDependencyInterface(multiple, result.interfaceName, name.value());
+        if(action == MaterialInterfaceDependencyMergeAction::AssignFirstInterface){
+            result.interfacePath = ifacePath;
             result.interfaceName = name.value();
         }
-        else if(action == MaterialBindDependencyMergeAction::PromoteToMultiInterface){
+        else if(action == MaterialInterfaceDependencyMergeAction::PromoteToMultiInterface){
             result.interfacePath.clear();
             result.interfaceName = s_NameNone;
             multiple = true;
@@ -525,11 +571,40 @@ Expected<MaterialBindDependency> ResolveMaterialBindDependencyInterface<PathRang
     return result;
 }
 
-b8 ValidateMaterialCookInterfaces(in Span<MaterialBindEntry> entries, mut Span<MaterialCookEntry> materials){
-    const Expected<MaterialBindInterfaceLookup> lookup = BuildMaterialBindInterfaceLookup(entries);
+b8 PopulateMaterialTypedLayoutAndParameters(
+    in Name interfaceName,
+    in MaterialInterfaceEntry source,
+    mut MaterialCookEntry material,
+    mut MaterialTypedLayoutCache cache
+){
+    material.typedLayoutHash = 0u;
+    material.typedLayoutBlocks.clear();
+    material.typedLayoutFields.clear();
+    material.typedBlockBytes.clear();
+    material.resourceReferences.clear();
+
+    const Expected<usize> layoutIndex = FindOrBuildMaterialTypedLayout(interfaceName, source, cache);
+    if(!layoutIndex.has_value()){
+        error("Material '{}' failed to resolve typed layout cache for interface '{}'", material.virtualPath, material.materialInterface);
+        return false;
+    }
+    in MaterialTypedLayout layout = cache.entries[layoutIndex.value()];
+    CopyMaterialTypedLayoutDefaults(layout, material.typedLayoutHash, material.typedLayoutBlocks, material.typedLayoutFields, material.typedBlockBytes);
+    const Expected<Name> name = ReadMaterialCookName(material.virtualPath);
+    if(!name.has_value() || !ApplyMaterialTypedLayoutParameters(layout, name.value(), material.parameters, material.typedBlockBytes, material.resourceReferences))
+        return false;
+    if(!ValidateMaterialResourceReferences(material.typedLayoutBlocks, material.typedLayoutFields, material.resourceReferences)){
+        error("Material '{}': resource fields must be assigned engine or project asset paths in parameters", material.virtualPath);
+        return false;
+    }
+    return true;
+}
+
+b8 ValidateMaterialCookInterfaces(in Span<MaterialInterfaceEntry> entries, mut Span<MaterialCookEntry> materials){
+    const Expected<MaterialInterfaceLookup> lookup = BuildMaterialInterfaceLookup(entries);
     if(!lookup.has_value())
         return false;
-    MaterialBindTypedLayoutCache cache;
+    MaterialTypedLayoutCache cache;
     cache.reserve(Min(entries.size(), materials.size()));
     for(mut MaterialCookEntry material : materials){
         material.typedLayoutHash = 0u;
@@ -544,21 +619,9 @@ b8 ValidateMaterialCookInterfaces(in Span<MaterialBindEntry> entries, mut Span<M
             error("Material '{}' references unknown material interface '{}'", material.virtualPath, material.materialInterface);
             return false;
         }
-        in MaterialBindEntry source = entries[lookup.value().at(interfaceName.value())];
-        const Expected<usize> layoutIndex = FindOrBuildMaterialBindTypedLayout(interfaceName.value(), source, cache);
-        if(!layoutIndex.has_value()){
-            error("Material '{}' failed to resolve typed layout cache for interface '{}'", material.virtualPath, material.materialInterface);
+        in MaterialInterfaceEntry source = entries[lookup.value().at(interfaceName.value())];
+        if(!PopulateMaterialTypedLayoutAndParameters(interfaceName.value(), source, material, cache))
             return false;
-        }
-        in MaterialBindTypedLayout layout = cache.entries[layoutIndex.value()];
-        CopyMaterialBindTypedLayoutDefaults(layout, material.typedLayoutHash, material.typedLayoutBlocks, material.typedLayoutFields, material.typedBlockBytes);
-        const Expected<Name> name = ReadMaterialCookName(material.virtualPath);
-        if(!name.has_value() || !ApplyMaterialBindTypedLayoutParameters(layout, name.value(), material.parameters, material.typedBlockBytes, material.resourceReferences))
-            return false;
-        if(!ValidateMaterialResourceReferences(material.typedLayoutBlocks, material.typedLayoutFields, material.resourceReferences)){
-            error("Material '{}': resource fields must be assigned engine or project asset paths in parameters", material.virtualPath);
-            return false;
-        }
     }
     return true;
 }

@@ -1,3 +1,9 @@
+nwb_declare_adhd_header_bundle(nwb_impl_adhd_headers)
+nwb_register_adhd_namespace_preamble("NWB::Impl::Scene=<impl/ecs_scene/global.adhd.h>")
+nwb_register_adhd_namespace_preamble("NWB::Impl*=<impl/global.adhd.h>")
+set(NWB_ADHD_HEADER_BUNDLE nwb_impl_adhd_headers)
+set(NWB_ADHD_HEADER_EXPORT_BUNDLE nwb_impl_adhd_headers)
+
 nwb_declare_static_library(nwb_impl_global)
 nwb_target_adhd_sources(nwb_impl_global NAMESPACE "NWB::Impl" SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
 

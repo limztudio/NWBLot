@@ -1,0 +1,36 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const u32 s_ShaderOpticalBoundsFinalizeGroupSize = 64u;
+const u32 s_ShaderOpticalBoundsRuntimeInputBytes = 64u;
+const u32 s_ShaderOpticalBoundsRuntimeSlotOffset = 48u;
+const u32 s_ShaderOpticalBoundsRuntimeInstanceOffset = 52u;
+
+[align(16)]
+class NwbOpticalRuntimeInput{
+    public Array<u32x4u, 3u> rows;
+    public u32 localBoundsSlot = 0xffffffffu;
+    public u32 instanceIndex = 0u;
+    public Array<u32, 2u> reserved;
+}
+static_assert(size_of<NwbOpticalRuntimeInput>() == s_ShaderOpticalBoundsRuntimeInputBytes, "Optical bounds runtime input ABI size mismatch");
+
+const u32 s_ShaderOpticalBoundsSignBit = 0x80000000u;
+const u32 s_ShaderOpticalBoundsMagnitudeMask = 0x7fffffffu;
+const u32 s_ShaderOpticalBoundsFractionMask = 0x007fffffu;
+const u32 s_ShaderOpticalBoundsHiddenBit = 0x00800000u;
+const u32 s_ShaderOpticalBoundsMantissaBits = 23u;
+const i32 s_ShaderOpticalBoundsExponentBias = 127;
+const u32 s_ShaderOpticalBoundsOneBits = 0x3f800000u;
+const i32 s_ShaderOpticalBoundsMinInputExponent = -100;
+const i32 s_ShaderOpticalBoundsMaxInputExponent = 124;
+const i32 s_ShaderOpticalBoundsMaxMagnitudeExponent = 125;
+const i32 s_ShaderOpticalBoundsZeroExponent = -256;
+const i32 s_ShaderOpticalBoundsFixedBits = 24;
+const i32 s_ShaderOpticalBoundsRelativeMarginShift = 19;
+const i32 s_ShaderOpticalBoundsMinMarginExponent = -120;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

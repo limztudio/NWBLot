@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/deferred/gpu/push_constants.adhd>
+#include <impl/ecs_render/deferred/push_constants.adhd>
 #include <impl/ecs_render/reflection/settings.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 
@@ -62,14 +62,6 @@ DeferredCompositePushConstants ResolveDeferredCompositePushConstants(
         pushConstants.reflectionDebugView = cast<u32>(reflectionInputs.debugView);
     else
         pushConstants.reflectionDebugView = 0u;
-    return pushConstants;
-}
-
-DeferredLightingPushConstants ResolveDeferredLightingPushConstants(
-    in GpuConstant<DeferredBindlessResourceSlots> resourceSlots
-){
-    DeferredLightingPushConstants pushConstants;
-    pushConstants.resourceSlots = resourceSlots;
     return pushConstants;
 }
 

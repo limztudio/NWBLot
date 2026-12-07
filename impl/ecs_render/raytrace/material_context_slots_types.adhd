@@ -1,0 +1,24 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/bindless/binding_slots.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(16)]
+class NwbRayTraceMaterialContextSlots{
+    public u32 sceneBvhNodes = s_BindlessInvalidSlot;
+    public u32 sceneInstances = s_BindlessInvalidSlot;
+    public u32 instanceMaterial = s_BindlessInvalidSlot;
+    public u32 materialTyped = s_BindlessInvalidSlot;
+    public u32 meshInstances = s_BindlessInvalidSlot;
+    public u32 opticalScene = s_BindlessInvalidSlot;
+    public u32 opticalInstanceCount = 0u;
+    public u32 csgContext = s_BindlessInvalidSlot;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -24,13 +24,26 @@ b8 CppBackend::Emit(
     MetaArena& arena,
     MString& outHeader,
     MString& outSource,
-    MVector<ParseError>& errors
+    MVector<ParseError>& errors,
+    const Span<const NamespacePreambleConfig> namespacePreambles,
+    const SubsystemCodegenConfig& subsystemConfig
 ){
+    for(const ClassDecl* cls : unit.classes){
+        if(cls && !cls->isImported && !cls->isExtern && !cls->subsystemTypeName.empty() && !subsystemConfig.valid()){
+            errors.push_back(ParseError{
+                cls->span.line,
+                cls->span.column,
+                MString("'[subsystem(...)]' requires valid subsystem codegen configuration (header, family, descriptor, load, validate)", arena),
+            });
+            return false;
+        }
+    }
+
     CppPortabilityChecker portabilityChecker(arena, symbols);
     if(!portabilityChecker.checkTranslationUnit(unit, errors))
         return false;
 
-    HeaderEmitter headerEmitter(arena, symbols);
+    HeaderEmitter headerEmitter(arena, symbols, namespacePreambles, subsystemConfig);
     SourceEmitter sourceEmitter(arena, symbols);
 
     outHeader = headerEmitter.emitHeader(unit, namespacePath);

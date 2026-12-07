@@ -8,6 +8,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class UnpackedMeshletDesc{
+    public u32 localVertexOffset = 0u;
+    public u32 primitiveOffset = 0u;
+    public u32 positionRefElementOffset = 0u;
+    public u32 attributeRefElementOffset = 0u;
+    public u32 counts = 0u;
+}
+
 class MeshletDesc{
     public u32 localVertexOffset = 0u;
     public u32 primitiveOffset = 0u;
@@ -23,15 +31,13 @@ class MeshletDesc{
     public u32 encoding = 0u;
 }
 
-[serialize]
 class MeshletPositionStreamRef{
     public u32 position = s_MeshMissingStreamIndex;
     public u32 skin = s_MeshMissingStreamIndex;
 }
 
-[serialize]
 class MeshletBounds{
-    public f32x4u sphere(0.0f);
+    public f32x4u sphere = f32x4u(0.0f);
     public u32 conePacked = 0u;
 }
 
@@ -45,6 +51,22 @@ class MeshletAttributeStreamRef{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+u32 MeshletVertexCount(in UnpackedMeshletDesc meshlet){
+    return meshlet.counts & s_MeshletCountMask;
+}
+
+u32 MeshletPrimitiveCount(in UnpackedMeshletDesc meshlet){
+    return (meshlet.counts >> s_MeshletPrimitiveCountShift) & s_MeshletCountMask;
+}
+
+u32 MeshletPositionCount(in UnpackedMeshletDesc meshlet){
+    return (meshlet.counts >> s_MeshletPositionCountShift) & s_MeshletCountMask;
+}
+
+u32 MeshletAttributeCount(in UnpackedMeshletDesc meshlet){
+    return meshlet.counts >> s_MeshletAttributeCountShift;
+}
 
 u32 MeshletVertexCount(in MeshletDesc meshlet){
     return meshlet.counts & s_MeshletCountMask;

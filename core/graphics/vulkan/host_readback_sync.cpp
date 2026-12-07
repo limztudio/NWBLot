@@ -22,7 +22,6 @@ namespace VulkanDetail{
 
 b8 HasBufferDeviceWriteState(const ResourceStates::Mask states)noexcept{
     constexpr ResourceStates::Mask s_BufferDeviceWriteStates = ResourceStates::UnorderedAccess
-        | ResourceStates::StreamOut
         | ResourceStates::CopyDest
         | ResourceStates::ResolveDest
         | ResourceStates::AccelStructWrite

@@ -2,8 +2,200 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/shadow/gpu/push_constants.adhd>
-#include <impl/ecs_render/shadow/types.adhd>
+#include "constants.adhd"
+#include "sw_binding_slots.adhd"
+#include "impl/ecs_render/deferred/bindless_resource_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[align(4)]
+class NwbShadowCombinedTemporalParams{
+    [row_major] public f32x4x4u prevWorldToClip = f32x4x4u();
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+    public u32 lightSlotCount = 0u;
+    public u32 historyValid = 0u;
+}
+
+[align(4)]
+class NwbSwTransparentSoftParams{
+    [row_major] public f32x4x4u prevWorldToClip = f32x4x4u();
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 instanceCount = 0u;
+    public u32 frameIndex = 0u;
+    public u32 softSampleCount = s_ShaderSwShadowTransparentSpp;
+    public u32 historyValid = 0u;
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+}
+
+[align(4)]
+class NwbSwShadowOpaquePrepassParams{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 instanceCount = 0u;
+}
+
+[align(4)]
+class NwbSwShadowTransparentCoarseParams{
+    public u32 coarseWidth = 0u;
+    public u32 coarseHeight = 0u;
+    public u32 instanceCount = 0u;
+}
+
+[align(4)]
+class NwbSwShadowTransparentClassifyParams{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 coarseWidth = 0u;
+    public u32 coarseHeight = 0u;
+    public f32 edgeThreshold = 0.1f;
+    public u32 edgeCapacity = 0u;
+}
+
+[align(4)]
+class NwbSwShadowTransparentResolveParams{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 coarseWidth = 0u;
+    public u32 coarseHeight = 0u;
+    public u32 instanceCount = 0u;
+    public f32 edgeThreshold = 0.1f;
+}
+
+[align(4)]
+class NwbSwShadowSoftOpaqueParams{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 instanceCount = 0u;
+    public u32 frameIndex = 0u;
+    public u32 softSampleCount = s_ShaderSwShadowTransparentSpp;
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+}
+
+[align(4)]
+class NwbShadowRqSoftParams{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 frameIndex = 0u;
+    public u32 softSampleCount = s_ShaderSwShadowTransparentSpp;
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+}
+
+[align(4)]
+class NwbShadowResolveParams{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 halfWidth = 0u;
+    public u32 halfHeight = 0u;
+    public u32 stepWidth = 1u;
+    public u32 lightSlotStart = 0u;
+    public u32 lightSlotCount = 0u;
+    public u32 momentsValid = 0u;
+    public u32 upsampleFold = 0u;
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+}
+
+[align(4)]
+class NwbShadowCombinedWaveletParams{
+    public u32 halfWidth = 0u;
+    public u32 halfHeight = 0u;
+    public u32 lightSlotStart = 0u;
+    public u32 lightSlotCount = 0u;
+    public u32 momentsValid = 0u;
+    public u32 opaqueMomentsValid = 0u;
+}
+
+[align(4)]
+class NwbShadowGeometryDownsampleParams{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 halfWidth = 0u;
+    public u32 halfHeight = 0u;
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+}
+
+[align(4)]
+class NwbShadowReprojectMergeParams{
+    [row_major] public f32x4x4u prevWorldToClip = f32x4x4u();
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 halfWidth = 0u;
+    public u32 halfHeight = 0u;
+    public u32 lightSlotStart = 0u;
+    public u32 lightSlotCount = 0u;
+    public u32 historyValid = 0u;
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+}
+
+[align(4)]
+class NwbHardwareTransparentShadowParams{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 frameIndex = 0u;
+    public u32 lightSlot = 0u;
+    public u32 sampleIndex = 0u;
+    public u32 sampleCount = 0u;
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+}
+
+[align(4)]
+class NwbLightSpaceViewParams{
+    public u32 viewCount = 0u;
+    public u32 instanceCount = 0u;
+    public u32 csgFlags = 0u;
+}
+
+[align(4)]
+class NwbLightSpaceCullParams{
+    public u32 viewCount = 0u;
+    public u32 instanceIndex = 0u;
+    public u32 instanceCount = 0u;
+    public u32 captureDrawCount = 0u;
+    public u32 casterDrawOffset = 0u;
+    public u32 meshletCount = 0u;
+    public u32 csgFlags = 0u;
+}
+
+[align(4)]
+class NwbLightSpaceCaptureParams{
+    public u32 viewIndex = 0u;
+    public u32 instanceIndex = 0u;
+    public u32 instanceCount = 0u;
+}
+
+[align(4)]
+class NwbLightSpaceShadeParams{
+    public u32 totalPixels = 0u;
+    public u32 viewCount = 0u;
+    public u32 instanceCount = 0u;
+    public u32 csgFlags = 0u;
+}
+
+[align(4)]
+class NwbLightSpaceResolveParams{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+    public u32 frameIndex = 0u;
+    public u32 sampleCount = 0u;
+    public u32 viewCount = 0u;
+    public u32 instanceCount = 0u;
+    public u32 csgFlags = 0u;
+    public u32 compactFallback = 0u;
+}
+
+[align(4)]
+class NwbLightSpaceFallbackParams{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+    public u32 frameIndex = 0u;
+    public u32 sampleCount = 0u;
+    public u32 instanceCount = 0u;
+    public u32 csgFlags = 0u;
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

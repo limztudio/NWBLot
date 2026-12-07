@@ -36,10 +36,13 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
+#include <sys/socket.h>
 #include <unistd.h>
 #endif
 
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include <windows.h>
 #endif
 
@@ -791,6 +794,75 @@ static void RequestCompleted([[maybe_unused]] void* serverContext, [[maybe_unuse
     DestroyConnectionInfo(info, *connectionContextAddress);
 }
 
+[[nodiscard]] static b8 SendLoopbackReadinessNotification(const u16 notifyPort, const u16 boundPort, const AStringView readinessToken)noexcept{
+    if(notifyPort == 0u || boundPort == 0u || readinessToken.size() + 32u >= 512u)
+        return false;
+
+    Array<char, 512> payloadBuffer = {};
+    FixedBufferDetail::AppendUnsignedBuffer(payloadBuffer.data(), payloadBuffer.size(), boundPort);
+    FixedBufferDetail::AppendBuffer(payloadBuffer.data(), payloadBuffer.size(), " ");
+    FixedBufferDetail::AppendBuffer(payloadBuffer.data(), payloadBuffer.size(), readinessToken);
+    FixedBufferDetail::AppendBuffer(payloadBuffer.data(), payloadBuffer.size(), "\n");
+    const AStringView payload = FixedBufferView(payloadBuffer);
+
+    sockaddr_in addr = {};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(notifyPort);
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+
+#if defined(FOUNDATION_PLATFORM_WINDOWS)
+    const SOCKET fd = ::socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if(fd == INVALID_SOCKET)
+        return false;
+    if(::connect(fd, reinterpret_cast<const sockaddr*>(&addr), static_cast<int>(sizeof(addr))) != 0){
+        ::closesocket(fd);
+        return false;
+    }
+    const char* data = payload.data();
+    usize remaining = payload.size();
+    while(remaining > 0u){
+        const int sent = ::send(fd, data, static_cast<int>(remaining), 0);
+        if(sent <= 0){
+            ::closesocket(fd);
+            return false;
+        }
+        data += sent;
+        remaining -= static_cast<usize>(sent);
+    }
+    ::closesocket(fd);
+    return true;
+#else
+    const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if(fd < 0)
+        return false;
+    while(::connect(fd, reinterpret_cast<const sockaddr*>(&addr), static_cast<socklen_t>(sizeof(addr))) != 0){
+        if(errno == EINTR)
+            continue;
+        ::close(fd);
+        return false;
+    }
+    const char* data = payload.data();
+    usize remaining = payload.size();
+    while(remaining > 0u){
+        const isize sent = ::send(fd, data, remaining, 0);
+        if(sent < 0){
+            if(errno == EINTR)
+                continue;
+            ::close(fd);
+            return false;
+        }
+        if(sent == 0){
+            ::close(fd);
+            return false;
+        }
+        data += sent;
+        remaining -= static_cast<usize>(sent);
+    }
+    ::close(fd);
+    return true;
+#endif
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -969,7 +1041,27 @@ b8 ServerHttpHandler::start(const u16 port){
         , MHD_OPTION_END
     );
 
-    return m_daemon != nullptr;
+    if(!m_daemon)
+        return false;
+    u16 resolvedPort = port;
+    if(const MHD_DaemonInfo* bindInfo = MHD_get_daemon_info(m_daemon, MHD_DAEMON_INFO_BIND_PORT)){
+        if(bindInfo->port != 0u)
+            resolvedPort = bindInfo->port;
+    }
+    if(resolvedPort == 0u){
+        if(const MHD_DaemonInfo* listenInfo = MHD_get_daemon_info(m_daemon, MHD_DAEMON_INFO_LISTEN_FD)){
+            sockaddr_in boundAddr = {};
+            socklen_t boundLen = static_cast<socklen_t>(sizeof(boundAddr));
+            if(getsockname(listenInfo->listen_fd, reinterpret_cast<sockaddr*>(&boundAddr), &boundLen) == 0)
+                resolvedPort = ntohs(boundAddr.sin_port);
+        }
+    }
+    if(resolvedPort == 0u){
+        stop();
+        return false;
+    }
+    m_boundPort = resolvedPort;
+    return true;
 }
 
 void ServerHttpHandler::stop()noexcept{
@@ -977,6 +1069,7 @@ void ServerHttpHandler::stop()noexcept{
         MHD_stop_daemon(m_daemon);
         m_daemon = nullptr;
     }
+    m_boundPort = 0u;
 }
 
 b8 ServerHttpHandler::crashUploadAuthorized(MHD_Connection& connection)const noexcept{
@@ -1003,7 +1096,7 @@ Server::~Server()noexcept{
     m_processedMessageFile.close();
 }
 
-b8 Server::internalInit(u16 port, BasicStringView<tchar> logFileNameBase, AStringView crashSymbolStoreDirectory, CrashRetentionConfig crashRetentionConfig, AStringView crashUploadToken, AStringView readinessToken){
+b8 Server::internalInit(u16 port, BasicStringView<tchar> logFileNameBase, AStringView crashSymbolStoreDirectory, CrashRetentionConfig crashRetentionConfig, AStringView crashUploadToken, AStringView readinessToken, u16 readinessNotifyPort){
     m_crashIngestWorker.configure(crashSymbolStoreDirectory, crashRetentionConfig);
     m_httpHandler.configure(crashUploadToken, readinessToken);
     const auto nameSymbolLoad = Core::Common::NameSymbols::LoadDefaultFile();
@@ -1031,6 +1124,11 @@ b8 Server::internalInit(u16 port, BasicStringView<tchar> logFileNameBase, AStrin
         return false;
 
     m_crashIngestWorker.start();
+    if(readinessNotifyPort != 0u && !LoggerServerImpl::SendLoopbackReadinessNotification(readinessNotifyPort, m_httpHandler.boundPort(), readinessToken)){
+        m_httpHandler.stop();
+        m_crashIngestWorker.stop();
+        return false;
+    }
     return true;
 }
 

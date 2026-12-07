@@ -15,26 +15,6 @@ extern enum PrimitiveType : u8{
     PatchList
 };
 
-[cpp_header("<core/graphics/rhi/pipeline.h>"), cpp_name("::NWB::Core::ShadingRateCombiner::Enum")]
-extern enum ShadingRateCombiner : u8{
-    Passthrough,
-    Override,
-    Min,
-    Max,
-    ApplyRelative
-};
-
-[cpp_header("<core/graphics/rhi/pipeline.h>"), cpp_name("::NWB::Core::VariableShadingRate::Enum")]
-extern enum VariableShadingRate : u8{
-    e1x1,
-    e1x2,
-    e2x1,
-    e2x2,
-    e2x4,
-    e4x2,
-    e4x4
-};
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -67,7 +47,6 @@ extern class GraphicsPipelineDesc{
     ShaderHandle pixelShader;
     RenderState renderState;
     FixedVector<BindingLayoutHandle, 8> bindingLayouts;
-    VariableRateShadingState shadingRateState;
     PrimitiveType primType;
     u32 patchControlPoints;
     GraphicsPipelineDesc addBindingLayout(...);
@@ -136,10 +115,8 @@ extern class RayTracingPipelineHitGroupDesc{
     ShaderHandle closestHitShader;
     ShaderHandle anyHitShader;
     ShaderHandle intersectionShader;
-    BindingLayoutHandle bindingLayout;
     StringView exportName;
     b8 isProceduralPrimitive;
-    RayTracingPipelineHitGroupDesc setBindingLayout(...);
     RayTracingPipelineHitGroupDesc setClosestHitShader(...);
     RayTracingPipelineHitGroupDesc setExportName(...);
 };
@@ -147,9 +124,7 @@ extern class RayTracingPipelineHitGroupDesc{
 [cpp_header("<core/graphics/rhi/pipeline.h>"), cpp_name("::NWB::Core::RayTracingPipelineShaderDesc")]
 extern class RayTracingPipelineShaderDesc{
     ShaderHandle shader;
-    BindingLayoutHandle bindingLayout;
     StringView exportName;
-    RayTracingPipelineShaderDesc setBindingLayout(...);
     RayTracingPipelineShaderDesc setExportName(...);
     RayTracingPipelineShaderDesc setShader(...);
 };
@@ -159,24 +134,8 @@ extern class RenderState{
     RasterState rasterState;
     BlendState blendState;
     DepthStencilState depthStencilState;
-    SinglePassStereoState singlePassStereo;
     RenderState setDepthStencilState(...);
     RenderState setRasterState(...);
-};
-
-[cpp_header("<core/graphics/rhi/pipeline.h>"), cpp_name("::NWB::Core::SinglePassStereoState")]
-extern class SinglePassStereoState{
-    u8 renderTargetIndexOffset;
-    b8 enabled;
-    b8 independentViewportMask;
-};
-
-[cpp_header("<core/graphics/rhi/pipeline.h>"), cpp_name("::NWB::Core::VariableRateShadingState")]
-extern class VariableRateShadingState{
-    VariableShadingRate shadingRate;
-    ShadingRateCombiner pipelinePrimitiveCombiner;
-    ShadingRateCombiner imageCombiner;
-    b8 enabled;
 };
 
 

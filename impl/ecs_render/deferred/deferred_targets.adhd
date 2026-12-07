@@ -190,7 +190,6 @@ Expected<DeferredFrameTargets> RendererDeferredSystem::createDeferredFrameTarget
     if(!this.createDeferredCompositeResources())
         return MakeUnexpected(Failure());
 
-    this.m_deferredState.m_lightingPipeline.reset();
     this.invalidateCompositePipelineCaches();
 
     DeferredFrameTargets createdTargets;
@@ -391,9 +390,9 @@ b8 RendererDeferredSystem::createLaggedLightingHistoryResources(mut DeferredFram
 
     history.slots = targets.bindless.slots;
     if(
-        !AssignDeferredDescriptorHandle(history.descriptors.registerTexture2DArray<f32x4>(heap, history.shadowVisibility, targets.shadowVisibilityFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), history.slots.shadowVisibility)
-        || !AssignDeferredDescriptorHandle(history.descriptors.registerTexture2D<f32x4>(heap, history.causticIrradiance, targets.causticIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), history.slots.causticIrradiance)
-        || !AssignDeferredDescriptorHandle(history.descriptors.registerTexture2D<f32x4>(heap, history.surfelIrradiance, targets.surfelIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), history.slots.surfelIrradiance)
+        !AssignDescriptorHandle(history.descriptors.registerTexture2DArray<f32x4>(heap, history.shadowVisibility, targets.shadowVisibilityFormat, s_ShadowVisibilitySubresources, TextureDimension::Texture2DArray), history.slots.shadowVisibility)
+        || !AssignDescriptorHandle(history.descriptors.registerTexture2D<f32x4>(heap, history.causticIrradiance, targets.causticIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), history.slots.causticIrradiance)
+        || !AssignDescriptorHandle(history.descriptors.registerTexture2D<f32x4>(heap, history.surfelIrradiance, targets.surfelIrradianceFormat, s_FramebufferSubresources, TextureDimension::Texture2D), history.slots.surfelIrradiance)
     ){
         error("RendererSystem: failed to register lagged lighting-history images in the descriptor heap");
         this.resetLaggedLightingHistoryResources(targets);
@@ -416,7 +415,7 @@ b8 RendererDeferredSystem::createLaggedLightingHistoryResources(mut DeferredFram
     }
     history.slotsBuffer = slotsBufferResult.value();
 
-    if(!AssignDeferredDescriptorHandle(history.descriptors.registerConstant<DeferredBindlessResourceSlots>(heap, history.slotsBuffer), history.slotsBufferDescriptor)){
+    if(!AssignDescriptorHandle(history.descriptors.registerConstant<DeferredBindlessResourceSlots>(heap, history.slotsBuffer), history.slotsBufferDescriptor)){
         error("RendererSystem: failed to register lagged lighting-history slot buffer in the descriptor heap");
         this.resetLaggedLightingHistoryResources(targets);
         return false;

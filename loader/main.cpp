@@ -27,6 +27,18 @@
 #include <global/terminal_entry.h>
 #include <global/filesystem.h>
 
+#if !defined(NWB_FINAL)
+#include <core/assets/override_binary_source.h>
+#endif
+#if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
+#include <impl/assets_shader/shader_hot_reloader.adhd.h>
+
+#include <global/filesystem/operations.h>
+#include <global/filesystem/operations_file_io.h>
+#include <global/filesystem/path_identity.h>
+#include <global/text_trim_parse.h>
+#endif
+
 #include <CLI.hpp>
 
 
@@ -105,11 +117,27 @@ b8 InstallCrashReporting(CrashArena& crashArena){
 
 struct UpdateCallbackContext{
     NWB::IProjectEntryCallbacks& callbacks;
+#if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
+    NWB::Core::GraphicsRuntime* graphics = nullptr;
+    NWB::Core::Assets::OverrideAssetBinarySource* assetBinaryOverrides = nullptr;
+    NWB::Impl::ShaderHotReloader* shaderHotReloader = nullptr;
+    f32 shaderHotReloadTimer = 0.0f;
+    NWB::Core::GraphicsVector<Name> reloadedShaderIds;
+
+    UpdateCallbackContext(NWB::IProjectEntryCallbacks& inCallbacks, NWB::Core::GraphicsArena& arena)noexcept
+        : callbacks(inCallbacks)
+        , reloadedShaderIds(arena)
+    {}
+#endif
 };
 
 struct LoaderOptions{
     AString<NWB::Core::Alloc::ScratchArena> logAddress;
     AString<NWB::Core::Alloc::ScratchArena> crashUploadToken;
+#if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
+    AString<NWB::Core::Alloc::ScratchArena> shaderHotReloadListPath;
+    Vector<AString<NWB::Core::Alloc::ScratchArena>, NWB::Core::Alloc::ScratchArena> shaderHotReloadIncludeDirs;
+#endif
     LoaderRuntimeFlags flags;
 
 
@@ -117,12 +145,195 @@ public:
     explicit LoaderOptions(NWB::Core::Alloc::ScratchArena& arena)noexcept(noexcept(AString<NWB::Core::Alloc::ScratchArena>(arena)))
         : logAddress(arena)
         , crashUploadToken(arena)
+#if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
+        , shaderHotReloadListPath(arena)
+        , shaderHotReloadIncludeDirs(arena)
+#endif
     {}
 };
+
+#if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
+inline constexpr f32 s_ShaderHotReloadPollIntervalSeconds = 0.25f;
+
+void AppendShaderHotReloadDirectory(
+    NWB::Core::Alloc::GlobalArena& arena,
+    const ::Path<::ArenaBase>& dir,
+    const b8 requireExists,
+    Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena>& outDirs,
+    Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena>& seenGenericKeys
+){
+    if(dir.empty())
+        return;
+
+    const auto resolved = ResolveComparisonPath(::Path<::ArenaBase>(arena, dir));
+    const ::Path<::ArenaBase> normalized = resolved ? resolved->lexicallyNormal() : dir.lexicallyNormal();
+    if(requireExists){
+        const auto isDir = IsDirectory(normalized);
+        if(!isDir || !*isDir)
+            return;
+    }
+
+    const AString<NWB::Core::Alloc::GlobalArena> key = PathToGenericString<char>(arena, normalized);
+    for(const AString<NWB::Core::Alloc::GlobalArena>& existing : seenGenericKeys){
+        if(SameGenericPrefixText(AStringView(existing), AStringView(key)))
+            return;
+    }
+    seenGenericKeys.push_back(key);
+    outDirs.emplace_back(arena, normalized);
+}
+
+b8 ReadShaderHotReloadLinesFromFile(
+    NWB::Core::Alloc::GlobalArena& arena,
+    const ::Path<::ArenaBase>& listPath,
+    Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena>& outLines
+){
+    AString<NWB::Core::Alloc::GlobalArena> content(arena);
+    if(!ReadTextFile(listPath, content))
+        return false;
+    StripUtf8Bom(content);
+
+    const AStringView text(content.data(), content.size());
+    usize cursor = 0u;
+    while(cursor < text.size()){
+        const auto line = NextTextLine(text, cursor);
+        if(!line)
+            break;
+        const AStringView trimmed = TrimView(*line);
+        if(trimmed.empty())
+            continue;
+        outLines.emplace_back(trimmed.data(), trimmed.size(), arena);
+    }
+    return true;
+}
+
+b8 ReadShaderHotReloadPathsFromFile(
+    NWB::Core::Alloc::GlobalArena& arena,
+    const ::Path<::ArenaBase>& listPath,
+    Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena>& outPaths
+){
+    Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena> lines(arena);
+    if(!ReadShaderHotReloadLinesFromFile(arena, listPath, lines))
+        return false;
+    outPaths.reserve(outPaths.size() + lines.size());
+    for(const auto& line : lines){
+        const TString nativePath = ConvertString(arena, AStringView(line.data(), line.size()));
+        outPaths.emplace_back(arena, TStringView(nativePath));
+    }
+    return true;
+}
+
+void AppendShaderHotReloadIncludeDirsFromFile(
+    NWB::Core::Alloc::GlobalArena& arena,
+    const ::Path<::ArenaBase>& includesListPath,
+    Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena>& outDirs,
+    Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena>& seenGenericKeys
+){
+    const auto regular = IsRegularFile(includesListPath);
+    if(!regular || !*regular)
+        return;
+
+    Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena> parsedDirs(arena);
+    if(!ReadShaderHotReloadPathsFromFile(arena, includesListPath, parsedDirs))
+        return;
+    for(const ::Path<::ArenaBase>& dir : parsedDirs)
+        AppendShaderHotReloadDirectory(arena, dir, true, outDirs, seenGenericKeys);
+}
+
+UniquePtr<NWB::Impl::ShaderHotReloader> InitLoaderShaderHotReloader(
+    NWB::Core::Alloc::GlobalArena& arena,
+    const LoaderOptions& options
+){
+    const TString repoRootNative = ConvertString(arena, AStringView(NWB_SHADER_HOT_RELOAD_REPO_ROOT));
+    const AStringView listPathView = options.shaderHotReloadListPath.empty()
+        ? AStringView(NWB_SHADER_HOT_RELOAD_LIST_PATH)
+        : AStringView(options.shaderHotReloadListPath.data(), options.shaderHotReloadListPath.size());
+    const TString listPathNative = ConvertString(arena, listPathView);
+    const TString includesListPathNative = ConvertString(arena, AStringView(NWB_SHADER_HOT_RELOAD_INCLUDES_PATH));
+    const TString plannedMacrosListPathNative = ConvertString(arena, AStringView(NWB_SHADER_HOT_RELOAD_PLANNED_MACROS_PATH));
+
+    const ::Path<::ArenaBase> repoRoot(arena, TStringView(repoRootNative));
+    const ::Path<::ArenaBase> shaderListPath(arena, TStringView(listPathNative));
+    const ::Path<::ArenaBase> includesListPath(arena, TStringView(includesListPathNative));
+    const ::Path<::ArenaBase> plannedMacrosListPath(arena, TStringView(plannedMacrosListPathNative));
+
+    Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena> includeDirs(arena);
+    Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena> seenGenericKeys(arena);
+    includeDirs.reserve(4u + options.shaderHotReloadIncludeDirs.size());
+    seenGenericKeys.reserve(4u + options.shaderHotReloadIncludeDirs.size());
+
+    // 1. Repository root
+    AppendShaderHotReloadDirectory(arena, repoRoot, false, includeDirs, seenGenericKeys);
+
+    // 2. Explicit CLI --shader-hot-reload-include roots
+    for(const auto& rawInclude : options.shaderHotReloadIncludeDirs){
+        const AStringView includeView(rawInclude.data(), rawInclude.size());
+        if(includeView.empty())
+            continue;
+        const TString nativeInclude = ConvertString(arena, includeView);
+        AppendShaderHotReloadDirectory(arena, ::Path<::ArenaBase>(arena, TStringView(nativeInclude)), true, includeDirs, seenGenericKeys);
+    }
+
+    // 3. Auto-collected project target, module & asset roots from CMake
+    AppendShaderHotReloadIncludeDirsFromFile(arena, includesListPath, includeDirs, seenGenericKeys);
+
+    Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena> shaderFiles(arena);
+    if(!ReadShaderHotReloadPathsFromFile(arena, shaderListPath, shaderFiles)){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Loader: failed to read shader hot-reload list '{}'"), PathToString<tchar>(shaderListPath));
+        return nullptr;
+    }
+
+    Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena> plannedMacroStrings(arena);
+    if(const auto regularMacros = IsRegularFile(plannedMacrosListPath); regularMacros && *regularMacros){
+        if(!ReadShaderHotReloadLinesFromFile(arena, plannedMacrosListPath, plannedMacroStrings)){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Loader: failed to read shader hot-reload planned macros list '{}'"), PathToString<tchar>(plannedMacrosListPath));
+            return nullptr;
+        }
+    }
+    Vector<AStringView, NWB::Core::Alloc::GlobalArena> plannedMacroViews(arena);
+    plannedMacroViews.reserve(plannedMacroStrings.size());
+    for(const auto& macroStr : plannedMacroStrings)
+        plannedMacroViews.emplace_back(macroStr.data(), macroStr.size());
+
+    const b8 emitDebugInfo = true;
+    auto reloader = MakeUnique<NWB::Impl::ShaderHotReloader>(arena);
+    if(!reloader->init(
+        repoRoot,
+        Span<const ::Path<::ArenaBase>>(includeDirs.data(), includeDirs.size()),
+        Span<const AStringView>(plannedMacroViews.data(), plannedMacroViews.size()),
+        Span<const ::Path<::ArenaBase>>(shaderFiles.data(), shaderFiles.size()),
+        emitDebugInfo
+    ))
+        return nullptr;
+
+    NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: shader hot-reload watching {} shader sources"), reloader->watchedSourceCount());
+    return reloader;
+}
+#endif
 
 b8 ProjectTickCallback(void* userData, const f32 delta){
     FOUNDATION_FATAL_ASSERT_MSG(userData, FOUNDATION_TEXT("ProjectTickCallback received null user data"));
     auto& updateContext = *MakeNotNull(static_cast<UpdateCallbackContext*>(userData));
+#if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
+    if(updateContext.shaderHotReloader && updateContext.assetBinaryOverrides && updateContext.graphics){
+        const f32 finiteClampedDelta = (delta > 0.0f && delta < 1.0f)
+            ? delta
+            : ((delta - delta == 0.0f && delta >= 1.0f) ? s_ShaderHotReloadPollIntervalSeconds : 0.0f);
+        updateContext.shaderHotReloadTimer += finiteClampedDelta;
+        if(updateContext.shaderHotReloadTimer >= s_ShaderHotReloadPollIntervalSeconds){
+            updateContext.shaderHotReloadTimer = 0.0f;
+            if(updateContext.shaderHotReloader->poll(*updateContext.assetBinaryOverrides, updateContext.reloadedShaderIds) > 0u){
+                if(!updateContext.graphics->waitForIdle())
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: waitForIdle failed during shader hot-reload invalidation"));
+                else{
+                    for(const Name& shaderId : updateContext.reloadedShaderIds){
+                        (void)updateContext.graphics->notifyShaderInvalidated(shaderId);
+                        NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: hot-reloaded shader '{}'"), ConvertString(shaderId.resolvedText()));
+                    }
+                }
+            }
+        }
+    }
+#endif
     return updateContext.callbacks.onUpdate(delta);
 }
 
@@ -252,10 +463,20 @@ int RunProjectRuntime(NWB::Core::Alloc::ScratchArena& scratchArena, const Loader
             FilesystemAssetBinarySource filesystemBinarySource(*graphicsFilesystem);
 #if !defined(NWB_FINAL)
             UniquePtr<NWB::Core::Assets::OverrideAssetBinarySource> assetBinaryOverrides;
+#if defined(NWB_SHADER_HOT_RELOAD_ENABLED)
+            UniquePtr<NWB::Impl::ShaderHotReloader> shaderHotReloader;
             if(options.flags.enableShaderHotReload){
                 assetBinaryOverrides = MakeUnique<NWB::Core::Assets::OverrideAssetBinarySource>(frame.projectObjectArena(), filesystemBinarySource);
-                NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("Loader: dev-mode shader hot-reload enabled"));
+                shaderHotReloader = InitLoaderShaderHotReloader(frame.projectObjectArena(), options);
+                if(!shaderHotReloader){
+                    NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: shader hot-reload initialization failed; disabling hot-reload"));
+                    assetBinaryOverrides.reset();
+                }
             }
+#else
+            if(options.flags.enableShaderHotReload)
+                NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: --shader-hot-reload requires NWB_BUILD_PIPELINE=ON"));
+#endif
             const NWB::Core::Assets::IAssetBinarySource& activeBinarySource = assetBinaryOverrides
                 ? static_cast<const NWB::Core::Assets::IAssetBinarySource&>(*assetBinaryOverrides)
                 : static_cast<const NWB::Core::Assets::IAssetBinarySource&>(filesystemBinarySource);
@@ -297,10 +518,6 @@ int RunProjectRuntime(NWB::Core::Alloc::ScratchArena& scratchArena, const Loader
                 {},
                 {},
             };
-#if !defined(NWB_FINAL)
-            context.assetBinaryOverrides = assetBinaryOverrides.get();
-            context.enableShaderHotReload = options.flags.enableShaderHotReload && assetBinaryOverrides != nullptr;
-#endif
             context.shaderPathResolver = [&shaderArchiveRecords](const Name& shaderName, const AStringView variantName, const Name& stageName){
                 return NWB::Core::ShaderArchive::FindVirtualPath(shaderArchiveRecords, shaderName, variantName, stageName);
             };
@@ -323,7 +540,14 @@ int RunProjectRuntime(NWB::Core::Alloc::ScratchArena& scratchArena, const Loader
                 return s_LoaderExitFailure;
             }
             CallbackShutdownGuard callbackShutdownGuard{ *callbacks, projectTasks };
+#if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
+            UpdateCallbackContext updateCallbackContext{ *callbacks, frame.projectObjectArena() };
+            updateCallbackContext.graphics = &frame.graphics();
+            updateCallbackContext.assetBinaryOverrides = assetBinaryOverrides.get();
+            updateCallbackContext.shaderHotReloader = shaderHotReloader.get();
+#else
             UpdateCallbackContext updateCallbackContext{ *callbacks };
+#endif
 
             callbackShutdownGuard.activate();
             if(!callbacks->onStartup()){
@@ -414,6 +638,12 @@ int EntryPoint(const isize argc, CharT** argv, void* nativeInstance){
     app.add_flag("--gpudbg", options.flags.enableGpuDebug, "Enable graphics backend validation layer (dbg/opt builds only)");
     app.add_flag("--shader-hot-reload", options.flags.enableShaderHotReload, "Enable dev-mode shader hot-reload polling (dbg/opt builds only)");
 #endif
+#if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
+    AInteropString shaderHotReloadList;
+    InteropVector<AInteropString> shaderHotReloadIncludes;
+    app.add_option("--shader-hot-reload-list", shaderHotReloadList, "Override path to adhd_shaders.list for dev-mode shader hot-reload");
+    app.add_option("--shader-hot-reload-include", shaderHotReloadIncludes, "Additional include directory for dev-mode shader hot-reload");
+#endif
 
     return ::InvokeTerminalEntry<CLI::ParseError>([&](){
         CommandLineParseApp(app, argc, argv);
@@ -422,6 +652,15 @@ int EntryPoint(const isize argc, CharT** argv, void* nativeInstance){
         options.flags.useStandaloneLogger = ShouldUseStandaloneLogger(addressView, port);
         if(!options.flags.useStandaloneLogger)
             options.logAddress = StringFormat(commandLineArena, "{}:{}", addressView, port);
+#if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
+        if(!shaderHotReloadList.empty())
+            options.shaderHotReloadListPath = shaderHotReloadList;
+        options.shaderHotReloadIncludeDirs.reserve(shaderHotReloadIncludes.size());
+        for(const AInteropString& dirText : shaderHotReloadIncludes){
+            if(!dirText.empty())
+                options.shaderHotReloadIncludeDirs.emplace_back(dirText.data(), dirText.size(), commandLineArena);
+        }
+#endif
 
         return RunLoader(commandLineArena, options, nativeInstance, crashReportingInstalled);
     }, [&](const CLI::ParseError& parseError){ return app.exit(parseError, FOUNDATION_COUT, FOUNDATION_CERR); }, []()noexcept{ return s_LoaderExitFailure; });

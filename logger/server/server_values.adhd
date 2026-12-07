@@ -9,6 +9,7 @@ const StringView s_LogServerValueFrameWinLayoutDiagnosticCategory = "logger_wind
 const StringView s_LogServerValueFrameWinPaintDiagnosticCategory = "logger_window_paint";
 const StringView s_LogServerValueMainAppName = "logserver";
 const StringView s_LogServerValueMainReadinessTokenOption = "--readiness-token";
+const StringView s_LogServerValueMainReadinessNotifyPortOption = "--readiness-notify-port";
 const StringView s_LogServerValueMainCrashSymbolStoreOption = "--crash-symbol-store";
 const StringView s_LogServerValueMainCrashRetainPackagesOption = "--crash-retain-packages";
 const StringView s_LogServerValueMainCrashRetainRawOption = "--crash-retain-raw";

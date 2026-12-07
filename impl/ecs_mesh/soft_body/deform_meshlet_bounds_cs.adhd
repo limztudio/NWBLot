@@ -1,0 +1,264 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "deform_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[groupshared] Array<f32x3u, s_SoftBodyDeformWorkgroupSize> g_NwbSoftBodyMeshletBoundsMin;
+[groupshared] Array<f32x3u, s_SoftBodyDeformWorkgroupSize> g_NwbSoftBodyMeshletBoundsMax;
+[groupshared] Array<f32, s_SoftBodyDeformWorkgroupSize> g_NwbSoftBodyMeshletBoundsRadiusSq;
+[groupshared] Array<f32x3u, s_SoftBodyDeformWorkgroupSize> g_NwbSoftBodyMeshletBoundsAreaNormal;
+[groupshared] Array<f32, s_SoftBodyDeformWorkgroupSize> g_NwbSoftBodyMeshletBoundsConeCutoff;
+[groupshared] Array<u32, s_SoftBodyDeformWorkgroupSize> g_NwbSoftBodyMeshletBoundsValidCount;
+[groupshared] f32x3u g_NwbSoftBodyMeshletBoundsCenter;
+[groupshared] f32x3u g_NwbSoftBodyMeshletBoundsConeAxis;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_mesh/soft_body/deform_meshlet_bounds_cs"), shader_opt("maximal")]
+class SoftBodyDeformMeshletBoundsPipeline{
+    private void reduceMinMaxAndCount(in u32 gtid)const{
+        for(u32 stride = s_SoftBodyDeformWorkgroupSize >> 1u; stride > 0u; stride >>= 1u){
+            GroupMemoryBarrierWithGroupSync();
+            if(gtid < stride){
+                g_NwbSoftBodyMeshletBoundsMin[gtid] = Min(
+                    VectorSingle(g_NwbSoftBodyMeshletBoundsMin[gtid], 0.0f),
+                    VectorSingle(g_NwbSoftBodyMeshletBoundsMin[gtid + stride], 0.0f)
+                ).xyz;
+                g_NwbSoftBodyMeshletBoundsMax[gtid] = Max(
+                    VectorSingle(g_NwbSoftBodyMeshletBoundsMax[gtid], 0.0f),
+                    VectorSingle(g_NwbSoftBodyMeshletBoundsMax[gtid + stride], 0.0f)
+                ).xyz;
+                g_NwbSoftBodyMeshletBoundsValidCount[gtid] = g_NwbSoftBodyMeshletBoundsValidCount[gtid] + g_NwbSoftBodyMeshletBoundsValidCount[gtid + stride];
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    private void reduceAreaNormalAndCount(in u32 gtid)const{
+        for(u32 stride = s_SoftBodyDeformWorkgroupSize >> 1u; stride > 0u; stride >>= 1u){
+            GroupMemoryBarrierWithGroupSync();
+            if(gtid < stride){
+                g_NwbSoftBodyMeshletBoundsAreaNormal[gtid] = (
+                    VectorSingle(g_NwbSoftBodyMeshletBoundsAreaNormal[gtid], 0.0f)
+                    + VectorSingle(g_NwbSoftBodyMeshletBoundsAreaNormal[gtid + stride], 0.0f)
+                ).xyz;
+                g_NwbSoftBodyMeshletBoundsValidCount[gtid] = g_NwbSoftBodyMeshletBoundsValidCount[gtid] + g_NwbSoftBodyMeshletBoundsValidCount[gtid + stride];
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    private void reduceScalarExtremum(in u32 gtid, in b8 useRadiusSq)const{
+        for(u32 stride = s_SoftBodyDeformWorkgroupSize >> 1u; stride > 0u; stride >>= 1u){
+            GroupMemoryBarrierWithGroupSync();
+            if(gtid < stride){
+                if(useRadiusSq)
+                    g_NwbSoftBodyMeshletBoundsRadiusSq[gtid] = Max(g_NwbSoftBodyMeshletBoundsRadiusSq[gtid], g_NwbSoftBodyMeshletBoundsRadiusSq[gtid + stride]);
+                else
+                    g_NwbSoftBodyMeshletBoundsConeCutoff[gtid] = Min(g_NwbSoftBodyMeshletBoundsConeCutoff[gtid], g_NwbSoftBodyMeshletBoundsConeCutoff[gtid + stride]);
+            }
+        }
+        GroupMemoryBarrierWithGroupSync();
+    }
+
+    [numthreads(s_SoftBodyDeformWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        in GpuBuffer<f32x3u> positions,
+        in GpuBuffer<u32x4> meshletMeta,
+        in GpuBuffer<u32> meshletVertList,
+        in GpuBuffer<u32> meshletTriList,
+        in GpuBuffer<u32> triIndices,
+        out GpuBuffer<MeshletBounds> outMeshletBounds,
+        out GpuBuffer<NwbRuntimeMeshBounds> outMeshletLocalBounds,
+        in u32 meshletCount
+    ){
+        const u32 mIdx = groupID.x;
+        const u32 gtid = groupThreadID.x;
+        if(mIdx >= meshletCount)
+            return;
+
+        const u32x4 meta = meshletMeta[mIdx];
+        const u32 posStart = meta.x;
+        const u32 posCount = meta.y;
+        const u32 triStart = meta.z;
+        const u32 triCount = meta.w;
+        if(posCount == 0u || triCount == 0u){
+            if(gtid == 0u){
+                outMeshletBounds[mIdx] = MeshletBounds();
+                outMeshletLocalBounds[mIdx] = NwbRuntimeMeshBounds();
+            }
+            return;
+        }
+
+        VectorSingle localMin = VectorSingle(s_FloatMax, s_FloatMax, s_FloatMax, 0.0f);
+        VectorSingle localMax = VectorSingle(-s_FloatMax, -s_FloatMax, -s_FloatMax, 0.0f);
+        u32 validPos = 0u;
+        VectorSingle cachedPos = VectorSingle(0.0f);
+        b8 cachedPosValid = false;
+        if(posCount <= s_SoftBodyDeformWorkgroupSize){
+            if(gtid < posCount){
+                const u32 vIdx = meshletVertList[posStart + gtid];
+                cachedPos = VectorSingle(positions[vIdx], 0.0f);
+                cachedPosValid = NwbFiniteFloat3(cachedPos);
+                if(cachedPosValid){
+                    localMin = cachedPos;
+                    localMax = cachedPos;
+                    validPos = 1u;
+                }
+            }
+        }
+        else{
+            for(u32 i = gtid; i < posCount; i += s_SoftBodyDeformWorkgroupSize){
+                const u32 vIdx = meshletVertList[posStart + i];
+                const VectorSingle pos = VectorSingle(positions[vIdx], 0.0f);
+                if(!NwbFiniteFloat3(pos))
+                    continue;
+                localMin = Min(localMin, pos);
+                localMax = Max(localMax, pos);
+                ++validPos;
+            }
+        }
+
+        g_NwbSoftBodyMeshletBoundsMin[gtid] = localMin.xyz;
+        g_NwbSoftBodyMeshletBoundsMax[gtid] = localMax.xyz;
+        g_NwbSoftBodyMeshletBoundsValidCount[gtid] = validPos;
+        this.reduceMinMaxAndCount(gtid);
+
+        const u32 redValidPos = g_NwbSoftBodyMeshletBoundsValidCount[0u];
+        if(gtid == 0u){
+            const VectorSingle redMin = VectorSingle(g_NwbSoftBodyMeshletBoundsMin[0u], 0.0f);
+            const VectorSingle redMax = VectorSingle(g_NwbSoftBodyMeshletBoundsMax[0u], 0.0f);
+            const b8 boundsValid = (redValidPos == posCount) && NwbFiniteFloat3(redMin) && NwbFiniteFloat3(redMax) && All(redMin <= redMax);
+            g_NwbSoftBodyMeshletBoundsCenter = ((redMin + redMax) * 0.5f).xyz;
+            NwbRuntimeMeshBounds outLocal;
+            if(boundsValid){
+                outLocal.minBounds = redMin.xyz;
+                outLocal.flags = s_RuntimeMeshBoundsFlagValidFinite;
+                outLocal.maxBounds = redMax.xyz;
+            }
+            outMeshletLocalBounds[mIdx] = outLocal;
+        }
+        if(redValidPos == 0u){
+            if(gtid == 0u)
+                outMeshletBounds[mIdx] = MeshletBounds();
+            return;
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        const VectorSingle bCenter = VectorSingle(g_NwbSoftBodyMeshletBoundsCenter, 0.0f);
+        f32 maxRSq = 0.0f;
+        if(posCount <= s_SoftBodyDeformWorkgroupSize){
+            if(cachedPosValid){
+                const VectorSingle delta = cachedPos - bCenter;
+                maxRSq = Dot(delta.xyz, delta.xyz);
+            }
+        }
+        else{
+            for(u32 i = gtid; i < posCount; i += s_SoftBodyDeformWorkgroupSize){
+                const u32 vIdx = meshletVertList[posStart + i];
+                const VectorSingle pos = VectorSingle(positions[vIdx], 0.0f);
+                if(!NwbFiniteFloat3(pos))
+                    continue;
+                const VectorSingle delta = pos - bCenter;
+                maxRSq = Max(maxRSq, Dot(delta.xyz, delta.xyz));
+            }
+        }
+        g_NwbSoftBodyMeshletBoundsRadiusSq[gtid] = maxRSq;
+        this.reduceScalarExtremum(gtid, true);
+
+        VectorSingle areaNormalSum = VectorSingle(0.0f);
+        u32 validFaces = 0u;
+        VectorSingle cachedFaceUnit = VectorSingle(0.0f);
+        b8 cachedFaceValid = false;
+        if(triCount <= s_SoftBodyDeformWorkgroupSize){
+            if(gtid < triCount){
+                const u32 triIdx = meshletTriList[triStart + gtid];
+                const u32 i0 = triIndices[triIdx * 3u + 0u];
+                const u32 i1 = triIndices[triIdx * 3u + 1u];
+                const u32 i2 = triIndices[triIdx * 3u + 2u];
+                const VectorSingle p0 = VectorSingle(positions[i0], 0.0f);
+                const VectorSingle p1 = VectorSingle(positions[i1], 0.0f);
+                const VectorSingle p2 = VectorSingle(positions[i2], 0.0f);
+                const VectorSingle fn = Cross((p1 - p0).xyz, (p2 - p0).xyz);
+                const f32 fnLenSq = Dot(fn.xyz, fn.xyz);
+                if(NwbFiniteFloat3(fn) && fnLenSq > 1.0e-12f){
+                    areaNormalSum = fn;
+                    validFaces = 1u;
+                    cachedFaceUnit = fn * Rsqrt(fnLenSq);
+                    cachedFaceValid = true;
+                }
+            }
+        }
+        else{
+            for(u32 ti = gtid; ti < triCount; ti += s_SoftBodyDeformWorkgroupSize){
+                const u32 triIdx = meshletTriList[triStart + ti];
+                const u32 i0 = triIndices[triIdx * 3u + 0u];
+                const u32 i1 = triIndices[triIdx * 3u + 1u];
+                const u32 i2 = triIndices[triIdx * 3u + 2u];
+                const VectorSingle p0 = VectorSingle(positions[i0], 0.0f);
+                const VectorSingle p1 = VectorSingle(positions[i1], 0.0f);
+                const VectorSingle p2 = VectorSingle(positions[i2], 0.0f);
+                const VectorSingle fn = Cross((p1 - p0).xyz, (p2 - p0).xyz);
+                if(NwbFiniteFloat3(fn) && Dot(fn.xyz, fn.xyz) > 1.0e-12f){
+                    areaNormalSum = areaNormalSum + fn;
+                    ++validFaces;
+                }
+            }
+        }
+
+        g_NwbSoftBodyMeshletBoundsAreaNormal[gtid] = areaNormalSum.xyz;
+        g_NwbSoftBodyMeshletBoundsValidCount[gtid] = validFaces;
+        this.reduceAreaNormalAndCount(gtid);
+        if(gtid == 0u)
+            g_NwbSoftBodyMeshletBoundsConeAxis = NwbPhysicsSafeNormal(VectorSingle(g_NwbSoftBodyMeshletBoundsAreaNormal[0u], 0.0f), VectorSingle(0.0f)).xyz;
+        GroupMemoryBarrierWithGroupSync();
+
+        const VectorSingle coneAxis = VectorSingle(g_NwbSoftBodyMeshletBoundsConeAxis, 0.0f);
+        f32 minCutoff = 1.0f;
+        if(triCount <= s_SoftBodyDeformWorkgroupSize){
+            if(cachedFaceValid)
+                minCutoff = Dot(coneAxis.xyz, cachedFaceUnit.xyz);
+        }
+        else{
+            for(u32 ti = gtid; ti < triCount; ti += s_SoftBodyDeformWorkgroupSize){
+                const u32 triIdx = meshletTriList[triStart + ti];
+                const u32 i0 = triIndices[triIdx * 3u + 0u];
+                const u32 i1 = triIndices[triIdx * 3u + 1u];
+                const u32 i2 = triIndices[triIdx * 3u + 2u];
+                const VectorSingle p0 = VectorSingle(positions[i0], 0.0f);
+                const VectorSingle p1 = VectorSingle(positions[i1], 0.0f);
+                const VectorSingle p2 = VectorSingle(positions[i2], 0.0f);
+                const VectorSingle fn = NwbPhysicsSafeNormal(Cross((p1 - p0).xyz, (p2 - p0).xyz), VectorSingle(0.0f));
+                if(NwbValidFrameDirection(fn))
+                    minCutoff = Min(minCutoff, Dot(coneAxis.xyz, fn.xyz));
+            }
+        }
+        g_NwbSoftBodyMeshletBoundsConeCutoff[gtid] = minCutoff;
+        this.reduceScalarExtremum(gtid, false);
+
+        if(gtid == 0u){
+            const f32 radiusOut = Sqrt(g_NwbSoftBodyMeshletBoundsRadiusSq[0u]) * s_MeshletBoundsRadiusInflation;
+            const f32 finalCutoff = g_NwbSoftBodyMeshletBoundsConeCutoff[0u];
+            const b8 coneValid = (g_NwbSoftBodyMeshletBoundsValidCount[0u] == triCount) && NwbValidFrameDirection(coneAxis) && (finalCutoff > 0.0f);
+            u32 conePacked = 0u;
+            if(coneValid)
+                conePacked = NwbMeshPackCone(coneAxis, finalCutoff);
+            MeshletBounds outM;
+            outM.sphere = f32x4u(bCenter.x, bCenter.y, bCenter.z, radiusOut);
+            outM.conePacked = conePacked;
+            outMeshletBounds[mIdx] = outM;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1,0 +1,121 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_resolve_binding_slots.adhd"
+#include "shadow_resolve_filter_constants.adhd"
+#include "constants.adhd"
+#include "sw_binding_slots.adhd"
+#include "shadow_heap_resources.adhd"
+#include "impl/ecs_render/scene/binding_slots.adhd"
+#include "impl/ecs_render/scene/buffer.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_SHADOW_RESOLVE_CHANNELS
+#define NWB_SHADOW_RESOLVE_CHANNELS 1
+#endif
+
+const i32 s_ShadowResolveGuidedRadius = 1;
+const f32 s_ShadowResolveGuidedEpsFrac = 0.02f;
+const f32 s_ShadowResolveGuidedNormalGate = 0.5f;
+const i32 s_ShadowResolveGuidedTapSide = 2 * s_ShadowResolveGuidedRadius + 1;
+const u32 s_ShadowResolveGuidedTapCount = cast<u32>(s_ShadowResolveGuidedTapSide * s_ShadowResolveGuidedTapSide);
+
+#if NWB_SHADOW_RESOLVE_CHANNELS == 3
+const f32 s_ShadowResolveSigmaLumScale = s_ShadowResolveRgbSigmaScale;
+#else
+const f32 s_ShadowResolveSigmaLumScale = s_ShadowResolveScalarSigmaScale;
+#endif
+const f32 s_ShadowResolveSigmaLum = s_ShadowResolveSigmaBase * s_ShadowResolveSigmaLumScale;
+const f32 s_ShadowResolveSigmaLumEps = s_ShadowResolveSigmaEpsBase * s_ShadowResolveSigmaLumScale;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorHalf NwbShadowResolveGeomAtHalf(in GpuTexture2D<f32x4> geometry, in i32x2u halfTexel){
+    const VectorSingle sampled = VectorSingle(geometry.load(i32x3u(halfTexel.x, halfTexel.y, 0)));
+    return VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), cast<f16>(sampled.w));
+}
+
+VectorHalf NwbShadowResolveSpatialWeights(in f16 offset){
+    const f16 sideX = 0.5h - offset;
+    const f16 sideY = 0.5h + offset;
+    return VectorHalf(0.5h * sideX * sideX, s_ShadowResolveBSplineCenterBase - offset * offset, 0.5h * sideY * sideY, 0.0h);
+}
+
+f16 NwbShadowResolveNormalPow8(in f32 ndot){
+    const f16 c = cast<f16>(Max(ndot, 0.0f));
+    const f16 c2 = c * c;
+    const f16 c4 = c2 * c2;
+    return c4 * c4;
+}
+
+f16 NwbShadowResolveNormalWeightDecoded(in VectorSingle centerNormal, in VectorHalf tapNormal){
+    const VectorSingle tapSingle = VectorSingle(cast<f32>(tapNormal.x), cast<f32>(tapNormal.y), cast<f32>(tapNormal.z), 0.0f);
+    return NwbShadowResolveNormalPow8(Dot(centerNormal.xyz, tapSingle.xyz));
+}
+
+f16 NwbShadowResolveNormalWeightVec(in VectorSingle centerNormal, in f16x2 tapOct){
+    const VectorSingle decoded = NwbOctDecodeNormal(f32x2u(cast<f32>(tapOct.x), cast<f32>(tapOct.y)));
+    return NwbShadowResolveNormalPow8(Dot(centerNormal.xyz, decoded.xyz));
+}
+
+f16 NwbShadowResolveLuma(in VectorHalf vis){
+#if NWB_SHADOW_RESOLVE_CHANNELS == 3
+    return cast<f16>(NwbLuminance(VectorSingle(cast<f32>(vis.x), cast<f32>(vis.y), cast<f32>(vis.z), 0.0f)));
+#else
+    return vis.x;
+#endif
+}
+
+#if NWB_SHADOW_RESOLVE_CHANNELS != 4
+f16 NwbShadowResolveValueWeightPrecomputed(in f16 centerLuma, in VectorHalf tapVis, in f16 invSigmaLum){
+    return cast<f16>(Exp(-cast<f32>(Abs(NwbShadowResolveLuma(tapVis) - centerLuma) * invSigmaLum)));
+}
+#endif
+
+#if NWB_SHADOW_RESOLVE_CHANNELS == 4
+VectorHalf NwbShadowResolveLoadCombinedInput(
+    in GpuTexture2DArray<f32x4> inputColor,
+    in GpuTexture2DArray<f32x4> opaqueInputColor,
+    in i32x2u tap,
+    in u32 slot
+){
+    const VectorSingle s = VectorSingle(inputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
+    const f16 opaque = cast<f16>(opaqueInputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)).x);
+    return VectorHalf(opaque, cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z));
+}
+#else
+VectorHalf NwbShadowResolveLoadInput(
+    in GpuTexture2DArray<f32x4> inputColor,
+    in i32x2u tap,
+    in u32 slot
+){
+    const VectorSingle s = VectorSingle(inputColor.load(i32x4u(tap.x, tap.y, cast<i32>(slot), 0)));
+#if NWB_SHADOW_RESOLVE_CHANNELS == 3
+    return VectorHalf(cast<f16>(s.x), cast<f16>(s.y), cast<f16>(s.z), 1.0h);
+#else
+    return VectorHalf(cast<f16>(s.x), 1.0h, 1.0h, 1.0h);
+#endif
+}
+#endif
+
+f32x4 NwbShadowResolveStore(in VectorSingle v){
+#if NWB_SHADOW_RESOLVE_CHANNELS == 4
+    const f32 opaque = cast<f32>(cast<f16>(v.x));
+    return f32x4(opaque * v.y, opaque * v.z, opaque * v.w, 1.0f);
+#elif NWB_SHADOW_RESOLVE_CHANNELS == 3
+    return f32x4(v.x, v.y, v.z, 1.0f);
+#else
+    return f32x4(v.x, v.x, v.x, 1.0f);
+#endif
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

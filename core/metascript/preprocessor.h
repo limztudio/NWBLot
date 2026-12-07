@@ -86,6 +86,8 @@ public:
     void defineObjectMacro(MStringView name, MStringView body);
     void undefineMacro(MStringView name)noexcept;
     void setMetadataScanMode(const b8 enabled)noexcept{ m_metadataScanMode = enabled; }
+    void setIncludeScanMode(const b8 enabled)noexcept{ m_includeScanMode = enabled; }
+    [[nodiscard]] b8 isIncludeScanMode()const noexcept{ return m_includeScanMode; }
     [[nodiscard]] b8 isOffsetInIncludedRange(usize offset)const noexcept;
     [[nodiscard]] MStringView includedFileAtOffset(usize offset)const noexcept{ return m_includes.includedFileAtOffset(offset); }
     [[nodiscard]] u32 includedFileIndexAtOffset(usize offset)const noexcept{ return m_includes.includedFileIndexAtOffset(offset); }
@@ -97,6 +99,9 @@ public:
     [[nodiscard]] Span<const MString> includedFiles()const noexcept{ return m_includes.includedFiles(); }
     [[nodiscard]] Span<const MString> includedFileResolvedKeys()const noexcept{ return m_includes.includedFileResolvedKeys(); }
     [[nodiscard]] Span<const MString> resolvedIncludedFiles()const noexcept{ return m_includes.resolvedIncludedFiles(); }
+    [[nodiscard]] Span<const u8> resolvedFileSkippedGeneratedIncludes()const noexcept{ return m_includes.resolvedFileSkippedGeneratedIncludes(); }
+    [[nodiscard]] b8 skippedGeneratedInclude()const noexcept{ return m_includes.skippedGeneratedInclude(); }
+    [[nodiscard]] b8 mainFileSkippedGeneratedInclude()const noexcept{ return m_includes.mainFileSkippedGeneratedInclude(); }
 
 
 private:
@@ -117,6 +122,7 @@ private:
     PreprocessorIncludes m_includes;
     u32 m_functionMacroCount = 0u;
     b8 m_metadataScanMode = false;
+    b8 m_includeScanMode = false;
 };
 
 

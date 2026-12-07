@@ -1,0 +1,44 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/bvh/constants.adhd"
+#include "bindless_resources.adhd"
+#include "constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_mesh/skinning/repack_normals_cs")]
+class SkinningRepackNormalsPipeline{
+    [numthreads(s_SkinnedMeshRepackGroupSizeX, 1, 1)]
+    public void compute(
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        in u32 meshletCount,
+        in GpuConstant<MeshSkinningBindlessResourceSlots> bindlessResourceSlots
+    ){
+        const u32 meshletIndex = groupID.x;
+        if(meshletIndex >= meshletCount)
+            return;
+
+        MeshSkinningBindlessResourceSlots res = NwbLoadSkinnedMeshBindlessResources(bindlessResourceSlots);
+        const MeshletDesc meshlet = res.meshletDesc.loadUniform(meshletIndex);
+        const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
+        const u32 primitiveCornerCount = MeshletPrimitiveCount(meshlet) * s_MeshletTriangleIndexCount;
+
+        for(u32 primitiveCorner = groupThreadID.x; primitiveCorner < primitiveCornerCount; primitiveCorner += s_SkinnedMeshRepackGroupSizeX){
+            const u32 primitiveByte = meshlet.primitiveOffset + primitiveCorner;
+            const u32 localVertex = NwbMeshletDecodeRefByte(res.primitiveIndices, primitiveByte);
+            const u32 localAttributeIndex = res.localVertexRefs[meshlet.localVertexOffset + localVertex] >> s_MeshletPackedHalfwordBits;
+            const MeshletAttributeStreamRef attributeRef = NwbMeshletDecodeAttributeRef(res.attributeRefDeltas, meshlet, decodeInfo, localAttributeIndex);
+
+            const u32x2u skinnedNormal = res.skinnedNormal[attributeRef.normal];
+            res.attributeBuffer[primitiveByte].packedNormal = skinnedNormal;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

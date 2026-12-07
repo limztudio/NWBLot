@@ -312,8 +312,10 @@ b8 SerializeFontAtlasPayloadValidatedInto(in FontAtlasPayload payload, mut Vecto
     for(usize lane = 0u; lane < cast<usize>(s_NameHashLaneCount); ++lane)
         identityQwords[lane] = identity.qwords[lane];
     AppendFontAtlasBinaryPreambleAndIdentity(identityQwords, outBinary);
-    if(!AppendBinaryVectorPayload(outBinary, Span<u8>(payload.fontSha256.bytes)).has_value())
+    if(!AppendBinaryVectorPayload(outBinary, Span<u8>(payload.fontSha256.bytes)).has_value()){
+        outBinary.clear();
         return false;
+    }
     AppendFontAtlasBinaryHeaderTail(
         payload.faceIndex,
         payload.unitsPerEm,
@@ -331,10 +333,18 @@ b8 SerializeFontAtlasPayloadValidatedInto(in FontAtlasPayload payload, mut Vecto
         outBinary
     );
     AppendFontAtlasGlyphsBinary(payload.glyphs, outBinary);
-    for(in FontAtlasGroup group : payload.groups)
-        AppendFontAtlasGroupChunk(group.width, group.height, group.channelCount, group.sha256.bytes, group.pixels, outBinary);
-    for(in FontAtlasPositioningTable table : payload.positioningTables)
-        AppendFontAtlasTableChunk(table.tag, table.sha256.bytes, table.bytes, outBinary);
+    for(in FontAtlasGroup group : payload.groups){
+        if(!AppendFontAtlasGroupChunk(group.width, group.height, group.channelCount, group.sha256.bytes, group.pixels, outBinary)){
+            outBinary.clear();
+            return false;
+        }
+    }
+    for(in FontAtlasPositioningTable table : payload.positioningTables){
+        if(!AppendFontAtlasTableChunk(table.tag, table.sha256.bytes, table.bytes, outBinary)){
+            outBinary.clear();
+            return false;
+        }
+    }
     return true;
 }
 

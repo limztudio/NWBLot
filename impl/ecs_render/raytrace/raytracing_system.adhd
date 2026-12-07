@@ -94,12 +94,11 @@ class RendererRayTracingSystem : NoCopy{
     public mut GraphicsRuntime graphics(){ return this.m_graphics; }
     public mut GpuKernelPipelineCache kernelPipelineCache(){ return this.m_kernelPipelineCache; }
     public in GpuKernelPipelineCache kernelPipelineCache()const{ return this.m_kernelPipelineCache; }
-    public u32 invalidateShader(in Name shaderAssetId){ return this.m_kernelPipelineCache.invalidateShader(shaderAssetId); }
-    public void invalidateDirectShaderPipelines();
-    public void invalidateAllShaders(){
-        this.m_kernelPipelineCache.invalidateAll();
-        this.invalidateDirectShaderPipelines();
-    }
+    private u32 invalidateCausticShaderPipelines(in Name shaderAssetId);
+    private u32 invalidateSurfelShaderPipelines(in Name shaderAssetId);
+    private u32 invalidateHardwareTransparentShadowShaderPipelines(in Name shaderAssetId);
+    private u32 invalidateLightSpaceShaderPipelines(in Name shaderAssetId);
+    public u32 invalidateShaderPipelines(in Name shaderAssetId);
     public void setInstanceTransformPatchContributor(in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor){ this.m_instanceTransformPatchContributor = contributor; }
 
     public void invalidateResources();
@@ -166,9 +165,9 @@ class RendererRayTracingSystem : NoCopy{
     public void releaseCausticEmissionTargetHeapHandle();
     public b8 createCausticTargets(mut DeferredFrameTargets targets);
     public b8 createSurfelTargets(mut DeferredFrameTargets targets);
-    public Expected<RayTraceMaterialContextSlots> snapshotRayTraceMaterialContextSlots();
-    public b8 rayTraceMaterialContextSlotsUploadNeeded(in RayTraceMaterialContextSlots slots, in usize bufferIdentity, mut u64 outWord0, mut u64 outWord1, mut u64 outWord2, mut u64 outWord3)const;
-    public void confirmPreparedRayTraceMaterialContextSlotsUpload(in u64 word0, in u64 word1, in u64 word2, in u64 word3, in usize bufferIdentity);
+    public Expected<NwbRayTraceMaterialContextSlots> snapshotRayTraceMaterialContextSlots();
+    public b8 rayTraceMaterialContextSlotsUploadNeeded(in NwbRayTraceMaterialContextSlots slots, in usize bufferIdentity)const;
+    public void confirmPreparedRayTraceMaterialContextSlotsUpload(in NwbRayTraceMaterialContextSlots slots, in usize bufferIdentity);
     public Expected<Optional<GpuUploadBlobId>> retainPreparedCsgTraceContextUpload(mut GpuTaskGraph graph, mut u64 outHash, mut usize outByteSize, mut usize outBufferIdentity)const;
     public void confirmPreparedCsgTraceContextUpload(in u64 hash, in usize byteSize, in usize bufferIdentity);
     public b8 prepareCausticOpticalReadTracking(in MeshViewBufferSnapshot meshView);
@@ -222,7 +221,6 @@ class RendererRayTracingSystem : NoCopy{
         mut DeferredFrameTargets targets,
         in DeferredLightingGraphResources deferredLightingResources,
         in b8 splitSoftTransparentFold,
-        in b8 graphOwnsOpaqueTemporalMergeEntryStates,
         in b8 splitOpaqueSoftResolve,
         in Optional<in LightSpaceShadowSnapshot> lightSpace
     );
@@ -242,7 +240,6 @@ class RendererRayTracingSystem : NoCopy{
         in SoftShadowSplitTaskContext context,
         in borrow b8 prepared,
         in b8 hardwareShadowSupported,
-        in b8 graphOwnsOpaqueTemporalMergeEntryStates,
         in FrozenLightSpaceShadowHandle lightSpace
     );
     public Expected<GpuTaskId> declareShadowVisibilityOpaqueFirstWaveletTask(
@@ -250,7 +247,6 @@ class RendererRayTracingSystem : NoCopy{
         in GpuTaskDesc desc,
         in SoftShadowSplitTaskContext context,
         in b8 hardwareShadowSupported,
-        in b8 graphOwnsOpaqueTemporalMergeEntryStates,
         in b8 deferUpsample,
         in b8 deferWavelet
     );
@@ -264,7 +260,6 @@ class RendererRayTracingSystem : NoCopy{
         mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in SoftShadowSplitTaskContext context,
-        in b8 graphOwnsTransparentTemporalMergeEntryStates,
         in b8 combinedTemporal,
         in b8 hardwareShadowSupported
     );
@@ -272,7 +267,6 @@ class RendererRayTracingSystem : NoCopy{
         mut GpuTaskGraph graph,
         in GpuTaskDesc desc,
         in SoftShadowSplitTaskContext context,
-        in b8 graphOwnsTransparentWaveletInputBoundary,
         in b8 startsTransparentResolveTiming,
         in b8 combinedWavelet
     );
@@ -356,9 +350,6 @@ class RendererRayTracingSystem : NoCopy{
     public Expected<GpuTaskId> declareCausticResolveWaveletTask(in GpuTaskDesc desc, in u32 passIndex, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
     public Expected<GpuTaskId> declareCausticResolveUpsampleTask(in GpuTaskDesc desc, in borrow b8 causticProducerDispatched, mut GpuTaskGraph graph, mut DeferredFrameTargets targets);
     public b8 dispatchCausticGeometryDownsample(mut CommandList commandList, mut DeferredFrameTargets targets);
-    public void dispatchCausticResolvePrepare(mut CommandList commandList, mut DeferredFrameTargets targets);
-    public void dispatchCausticResolveWaveletPass(mut CommandList commandList, mut DeferredFrameTargets targets, in u32 passIndex);
-    public void dispatchCausticResolveUpsample(mut CommandList commandList, mut DeferredFrameTargets targets);
     public b8 hasHwCausticWork(in MeshViewBufferSnapshot meshView)const;
     public b8 hasSurfelWork()const{ return this.m_rayTracingState.surfelGi.m_surfelEnabled; }
     public b8 needsSurfelResourceInitialization()const{
@@ -379,13 +370,7 @@ class RendererRayTracingSystem : NoCopy{
         mut CommandList commandList,
         mut DeferredFrameTargets targets,
         in DeferredLightingGraphResources deferredLightingResources,
-        in b8 dispatchAgeFree,
-        in b8 dispatchHashBuild,
-        in b8 dispatchSpawn,
-        in b8 dispatchTraceBuildArgs,
-        in b8 dispatchTrace,
-        in b8 dispatchResolve,
-        in b8 dispatchRemaining
+        in SurfelGraphPhase phase
     );
     public b8 renderSoftShadowCombinedTemporalMerge(mut CommandList commandList, mut DeferredFrameTargets targets);
     public b8 renderSoftShadowCombinedWavelet(mut CommandList commandList, mut DeferredFrameTargets targets);
@@ -394,7 +379,6 @@ class RendererRayTracingSystem : NoCopy{
         mut CommandList commandList,
         mut DeferredFrameTargets targets,
         in DeferredLightingGraphResources deferredLightingResources,
-        in b8 graphOwnsOpaqueTemporalMergeEntryStates,
         in Optional<in LightSpaceShadowSnapshot> lightSpace
     );
     public b8 renderSoftOpaqueShadowResolvePhase(
@@ -403,7 +387,6 @@ class RendererRayTracingSystem : NoCopy{
         in DeferredLightingGraphResources deferredLightingResources,
         in u32 frameIndex,
         in b8 hardwareShadowSupported,
-        in b8 graphOwnsOpaqueTemporalMergeEntryStates,
         in SoftShadowOpaqueResolvePhase phase
     );
     public b8 renderSoftOpaqueShadowResolveTail(mut CommandList commandList, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex, in b8 hardwareShadowSupported);
@@ -411,7 +394,6 @@ class RendererRayTracingSystem : NoCopy{
         mut CommandList commandList,
         mut DeferredFrameTargets targets,
         in DeferredLightingGraphResources deferredLightingResources,
-        in b8 graphOwnsOpaqueTemporalMergeEntryStates,
         in Optional<in LightSpaceShadowSnapshot> lightSpace
     );
     public b8 renderSoftTransparentShadowTrace(
@@ -419,11 +401,10 @@ class RendererRayTracingSystem : NoCopy{
         mut DeferredFrameTargets targets,
         in DeferredLightingGraphResources deferredLightingResources,
         in u32 frameIndex,
-        in b8 graphOwnsOpaqueToTransparentBoundary,
         in Optional<in LightSpaceShadowSnapshot> lightSpace
     );
-    public b8 renderSoftTransparentShadowTemporalMerge(mut CommandList commandList, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex, in b8 graphOwnsTransparentTemporalMergeEntryStates);
-    public b8 renderSoftTransparentShadowFirstWavelet(mut CommandList commandList, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex, in b8 graphOwnsTransparentWaveletInputBoundary);
+    public b8 renderSoftTransparentShadowTemporalMerge(mut CommandList commandList, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex);
+    public b8 renderSoftTransparentShadowFirstWavelet(mut CommandList commandList, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex);
     public b8 renderSoftTransparentShadowFold(mut CommandList commandList, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in u32 frameIndex);
 
     private b8 preparePendingMeshBlasResources();
@@ -482,8 +463,7 @@ class RendererRayTracingSystem : NoCopy{
         in u32 softGroupsX,
         in u32 softGroupsY,
         in b8 splitOpaqueSoftResolve,
-        in b8 splitSoftTransparentFold,
-        in b8 graphOwnsOpaqueTemporalMergeEntryStates
+        in b8 splitSoftTransparentFold
     );
     private void dispatchSoftShadowDenoiseAndTransparentFold(
         mut CommandList commandList,

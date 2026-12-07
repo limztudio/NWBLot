@@ -27,6 +27,7 @@ class ShaderCookEntry{
     public StringView stage = "";
     public StringView archiveStage = "";
     public String entryPoint;
+    public String meshComputeShadowEntryPoint;
     public String source;
     public ShaderDefineMap defineValues;
     public HashMap<String, String> implicitDefines;
@@ -62,6 +63,7 @@ b8 ExtractAdhdShaderCookEntries(in Path sourcePath, in Path repoRoot, mut Vector
         dst.stage = canonicalStage;
         dst.archiveStage = canonicalStage;
         dst.entryPoint.assign(StringView(src.entryPoint));
+        dst.meshComputeShadowEntryPoint.assign(StringView(src.meshComputeShadowEntryPoint));
         dst.source.assign(StringView(src.sourcePath));
         dst.optimizationLevel = src.optimizationLevel;
         for(in AdhdExtractedShaderDefine srcDef : src.defines){
@@ -72,6 +74,26 @@ b8 ExtractAdhdShaderCookEntries(in Path sourcePath, in Path repoRoot, mut Vector
         }
     }
     return true;
+}
+
+b8 SetShaderImplicitDefineValue(in StringView name, in StringView value, mut ShaderCookEntry entry){
+    if(entry.defineValues.contains(name)){
+        error("Shader '{}': explicit shader_define '{}' conflicts with implicit define", entry.name, name);
+        return false;
+    }
+    GetOrCreateTextRecord<String>(entry.implicitDefines, name).assign(value);
+    return true;
+}
+
+b8 BuildMeshComputeShadowCookEntry(in ShaderCookEntry meshEntry, mut ShaderCookEntry outShadow){
+    if(meshEntry.meshComputeShadowEntryPoint.empty())
+        return false;
+    outShadow = meshEntry;
+    outShadow.archiveStage = s_MeshComputeArchiveStageText;
+    outShadow.stage = ArchiveStageTextFromShaderType(ShaderType::ComputeStage);
+    outShadow.entryPoint.assign(StringView(meshEntry.meshComputeShadowEntryPoint));
+    outShadow.meshComputeShadowEntryPoint.clear();
+    return SetShaderImplicitDefineValue(s_MeshComputeImplicitDefineText, s_EnabledImplicitDefineValue, outShadow);
 }
 
 

@@ -1,0 +1,51 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuTexture3D<f32x4> NwbAvboitTransmittanceTexture(in NwbAvboitDrawPushConstants push){
+    return NwbAvboitDeferredBindlessResources(push).avboitTransmittance;
+}
+
+GpuSampler NwbAvboitAccumulationSampler(in NwbAvboitDrawPushConstants push){
+    return NwbAvboitDeferredBindlessResources(push).avboitLinearSampler;
+}
+
+u32 NwbAvboitActivePhysicalSliceCount(in NwbAvboitDrawPushConstants push){
+    return Clamp(NwbAvboitControl(push)[s_ShaderAvboitControlActivePhysicalSlices], 1u, NwbAvboitPhysicalSliceCount(push));
+}
+
+f32 NwbAvboitPhysicalSliceFromVirtualSampleSlice(in NwbAvboitDrawPushConstants push, in f32 sampleSlice){
+    const u32 virtualSliceCount = NwbAvboitVirtualSliceCount(push);
+    const u32 activeMax = NwbAvboitActivePhysicalSliceCount(push) - 1u;
+    const f32 sliceBase = Floor(sampleSlice);
+    const u32 virtualSlice0 = Min(cast<u32>(sliceBase), virtualSliceCount - 1u);
+    const u32 virtualSlice1 = Min(virtualSlice0 + 1u, virtualSliceCount - 1u);
+    const GpuBuffer<u32> depthWarp = NwbAvboitDepthWarp(push);
+    const f32 physicalSlice0 = cast<f32>(Min(depthWarp[virtualSlice0], activeMax));
+    if(virtualSlice1 == virtualSlice0)
+        return physicalSlice0;
+    const f32 physicalSlice1 = cast<f32>(Min(depthWarp[virtualSlice1], activeMax));
+    return Lerp(physicalSlice0, physicalSlice1, sampleSlice - sliceBase);
+}
+
+f16 NwbAvboitLinearBiasedTransmittance(in NwbAvboitDrawPushConstants push, in f32x2u fragCoord, in f32 depth){
+    const u32 virtualSliceCount = NwbAvboitVirtualSliceCount(push);
+    const f32 virtualSliceMax = Max(cast<f32>(virtualSliceCount) - 1.0f, 0.0f);
+    const f32 sampleSlice = Clamp(depth * cast<f32>(virtualSliceCount) - NwbAvboitSelfOcclusionSliceBias(push), 0.0f, virtualSliceMax);
+    const f32 physicalSlice = NwbAvboitPhysicalSliceFromVirtualSampleSlice(push, sampleSlice);
+    const f32 physicalSliceUv = (physicalSlice + 0.5f) / Max(cast<f32>(NwbAvboitPhysicalSliceCount(push)), 1.0f);
+    const f32x2u fullUv = NwbAvboitFullUvFromFragCoord(push, fragCoord);
+    const GpuTexture3D<f32x4> transmittanceTex = NwbAvboitTransmittanceTexture(push);
+    const GpuSampler accumSampler = NwbAvboitAccumulationSampler(push);
+    return cast<f16>(transmittanceTex.sampleLevel(accumSampler, f32x3u(fullUv.x, fullUv.y, Clamp(physicalSliceUv, 0.0f, 1.0f)), 0.0f).x);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

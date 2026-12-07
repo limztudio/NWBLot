@@ -13,17 +13,17 @@ const f16 s_TestbedToonDarkBand = 0.18h;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
     const VectorSingle normal = NwbSafeNormalize(VectorSingle(surface.normal.x, surface.normal.y, surface.normal.z, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorSingle worldPosition = VectorSingle(surface.worldPosition.x, surface.worldPosition.y, surface.worldPosition.z, 0.0f);
     const VectorHalf baseColor = VectorHalf(surface.baseColor.x, surface.baseColor.y, surface.baseColor.z, 0.0h);
 
     VectorHalf color = VectorHalf((baseColor * VectorHalf(s_TestbedToonAmbientFloor)).xyz, 0.0h);
-    const u32 lightCount = NwbDeferredSceneLightCount();
+    const u32 lightCount = NwbDeferredSceneLightCount(resources);
     for(u32 i = 0u; i < lightCount; ++i){
         VectorSingle lightVector = VectorSingle(0.0f);
         VectorHalf radiance = VectorHalf(0.0h);
-        NwbSceneResolveLight(NwbDeferredSceneLight(i), worldPosition, lightVector, radiance);
+        NwbSceneResolveLight(NwbDeferredSceneLight(resources, i), worldPosition, lightVector, radiance);
         if(All(VectorHalf(radiance.xyz, 0.0h) <= VectorHalf(0.0h)))
             continue;
 
@@ -34,7 +34,7 @@ VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel
         else if(ndotl > s_TestbedToonMiddleBandThreshold)
             band = s_TestbedToonMiddleBand;
 
-        const VectorHalf visibility = VectorHalf(NwbDeferredBxdfLightTransmittance(pixel, i).xyz, 0.0h);
+        const VectorHalf visibility = VectorHalf(NwbDeferredBxdfLightTransmittance(resources, pixel, i).xyz, 0.0h);
         color = color + VectorHalf((baseColor * radiance * (band * visibility)).xyz, 0.0h);
     }
     return VectorHalf(color.xyz, 0.0h);

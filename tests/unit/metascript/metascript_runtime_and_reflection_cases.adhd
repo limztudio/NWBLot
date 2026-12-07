@@ -114,10 +114,6 @@ StringView DeclarationVariable(in Document doc, in StringView name){
     return result;
 }
 
-b8 HasStruct(in Document doc, in StringView name){ return BorrowStructMetadata(doc, name).has_value(); }
-
-in Value StructMetadata(in Document doc, in StringView name){ return BorrowStructMetadata(doc, name).value(); }
-
 b8 HasValueField(in Value value, in StringView name){ return value.hasField(name); }
 
 in Value RequireValueField(in Value value, in StringView name){ return value.borrowField(name).value(); }
@@ -125,16 +121,6 @@ in Value RequireValueField(in Value value, in StringView name){ return value.bor
 StringView DocumentErrorMessage(in Document doc, in usize index){ return StringView(doc.errors()[index].message); }
 
 String MakeRepeatedCharString(in usize count, in u8 ch){ String result; result.assign(count, ch); return result; }
-
-String BuildStructGrowthDocumentSource(){
-    String source("struct Description{ float value; }; Description runtime;\n");
-    for(usize index = 0u; index < 128u; ++index){
-        source.append("float extra");
-        AppendUnsignedU64Text(source, cast<u64>(index));
-        source.append(";\n");
-    }
-    return source;
-}
 
 void MetaRuntime_CheckParseFailsWithMessage(in StringView source, in StringView expectedMessage){
     DestinationArena arena = DestinationArena();
@@ -158,78 +144,42 @@ void MetaRuntime_CheckSingleStringListValue(in Value value, in StringView text){
     MetaRuntime_CheckStringListElement(value.listView()[0u], text);
 }
 
-void VerifyMetascript_EmptyAndStructOnlyDocumentsHaveNoImplicitVariables(){
+void VerifyMetascript_EmptyDocumentHasNoImplicitVariablesAndRejectsRetiredStructAndBraceList(){
     DestinationArena arena = DestinationArena();
     Document document = Document(arena.arena);
     ASSERT_TRUE(document.parse(""));
     EXPECT_TRUE(document.declarationCount() == 0u);
-    EXPECT_TRUE(document.structCount() == 0u);
     EXPECT_FALSE(HasVariable(document, s_MetaRuntimeAssetVariable));
 
-    ASSERT_TRUE(document.parse("[custom(\"argument\")] struct Description{ [field] float value; };"));
-    EXPECT_TRUE(document.declarationCount() == 0u);
-    EXPECT_FALSE(HasVariable(document, s_MetaRuntimeAssetVariable));
-    EXPECT_FALSE(HasVariable(document, "Description"));
-    ASSERT_EQ(document.structCount(), 1u);
-    EXPECT_TRUE(HasStruct(document, "Description"));
+    EXPECT_FALSE(document.parse("[custom(\"argument\")] struct Description{ [field] float value; };"));
+    EXPECT_FALSE(document.parse("number values = {1, 2};"));
+
+    ASSERT_TRUE(document.parse("example empty = {};"));
+    ASSERT_EQ(document.declarationCount(), 1u);
+    EXPECT_EQ(DeclarationType(document, "empty"), "example");
+    EXPECT_EQ(DeclarationVariable(document, "empty"), "empty");
+    ASSERT_TRUE(HasVariable(document, "empty"));
+    ASSERT_TRUE(RequireVariable(document, "empty").isMap());
+    u32 entryCount = 0u;
+    EXPECT_TRUE(RequireVariable(document, "empty").forEachMapEntry(lambda[mut entryCount](in StringView key, in Value value) -> b8{
+        ++entryCount;
+        return true;
+    }));
+    EXPECT_EQ(entryCount, 0u);
 }
 
-void VerifyMetascript_StructNamesAndVariablesUseSeparateNamespaces(){
-    DestinationArena arena = DestinationArena();
-    Document document = Document(arena.arena);
-    ASSERT_TRUE(document.parse("number Parameters = 3; struct Parameters{ float value; }; Parameters runtime; runtime.value = 4;"));
-    ASSERT_EQ(document.structCount(), 1u);
-    ASSERT_EQ(document.declarationCount(), 2u);
-    ASSERT_TRUE(HasVariable(document, "Parameters"));
-    EXPECT_EQ(RequireVariable(document, "Parameters").asInteger(), 3);
-    ASSERT_TRUE(HasDeclaration(document, "runtime"));
-    EXPECT_EQ(DeclarationType(document, "runtime"), "Parameters");
-    EXPECT_EQ(DeclarationVariable(document, "runtime"), "runtime");
-    ASSERT_TRUE(HasVariable(document, "runtime"));
-    ASSERT_TRUE(RequireVariable(document, "runtime").isMap());
-    ASSERT_TRUE(HasValueField(RequireVariable(document, "runtime"), "value"));
-    EXPECT_EQ(RequireValueField(RequireVariable(document, "runtime"), "value").asInteger(), 4);
-    EXPECT_FALSE(HasVariable(document, s_MetaRuntimeAssetVariable));
-    EXPECT_FALSE(HasVariable(document, "structs"));
-    EXPECT_FALSE(HasVariable(document, "instances"));
-}
-
-void VerifyMetascript_StructMetadataOwnsSourceAndSurvivesVariableStorageGrowth(){
-    DestinationArena arena = DestinationArena();
-    Document document = Document(arena.arena);
-    {
-        const auto source = BuildStructGrowthDocumentSource();
-        ASSERT_TRUE(document.parse(source));
-    }
-    ASSERT_EQ(document.declarationCount(), 129u);
-    ASSERT_TRUE(HasStruct(document, "Description"));
-    ASSERT_TRUE(HasValueField(StructMetadata(document, "Description"), "fields"));
-    ASSERT_TRUE(RequireValueField(StructMetadata(document, "Description"), "fields").isList());
-    ASSERT_EQ(RequireValueField(StructMetadata(document, "Description"), "fields").listView().size(), 1u);
-    ASSERT_TRUE(HasValueField(RequireValueField(StructMetadata(document, "Description"), "fields").listView()[0u], s_MetaRuntimeNameField));
-    EXPECT_EQ(RequireValueField(RequireValueField(StructMetadata(document, "Description"), "fields").listView()[0u], s_MetaRuntimeNameField).asString(), "value");
-    ASSERT_TRUE(HasDeclaration(document, "runtime"));
-    EXPECT_EQ(DeclarationType(document, "runtime"), "Description");
-    ASSERT_TRUE(HasVariable(document, "runtime"));
-    EXPECT_TRUE(RequireVariable(document, "runtime").isNull());
-}
-
-void VerifyMetascript_StructAndVariableDuplicatesAreRejectedInTheirOwnNamespaces(){
-    MetaRuntime_CheckParseFailsWithMessage("struct Duplicate{ float value; float value; };", "duplicate struct field declaration");
-    MetaRuntime_CheckParseFailsWithMessage("struct Duplicate{}; struct Duplicate{};", "duplicate struct declaration");
-    MetaRuntime_CheckParseFailsWithMessage("struct Description{}; Description runtime; Description runtime;", "duplicate variable declaration");
+void VerifyMetascript_DuplicateVariableDeclarationsAreRejected(){
     MetaRuntime_CheckParseFailsWithMessage("number value; text value;", "duplicate variable declaration");
 }
 
-void VerifyMetascript_ReparsingClearsStructsVariablesDeclarationsAndErrors(){
+void VerifyMetascript_ReparsingClearsVariablesDeclarationsAndErrors(){
     DestinationArena arena = DestinationArena();
     Document document = Document(arena.arena);
-    ASSERT_TRUE(document.parse("struct Old{ float value; }; Old previous;"));
-    ASSERT_FALSE(document.parse("struct Partial{}; number value; number value;"));
+    ASSERT_TRUE(document.parse("number previous = 1;"));
+    ASSERT_FALSE(document.parse("number value; number value;"));
     ASSERT_TRUE(document.hasErrors());
     ASSERT_TRUE(document.parse("text current = \"new\";"));
     EXPECT_FALSE(document.hasErrors());
-    EXPECT_TRUE(document.structCount() == 0u);
     ASSERT_EQ(document.declarationCount(), 1u);
     EXPECT_FALSE(HasDeclaration(document, "previous"));
     EXPECT_FALSE(HasVariable(document, "previous"));
@@ -464,11 +414,10 @@ void VerifyMetascript_SuccessfulZeroReaderCountIsEndOfFileInsteadOfReadFailure()
     Document document = Document(arena.arena);
     EndOfFileReader reader = EndOfFileReader();
 
-    ASSERT_TRUE(document.parse("struct Previous{}; number prior;"));
+    ASSERT_TRUE(document.parse("number prior;"));
     EXPECT_TRUE(document.parse(reader));
     EXPECT_FALSE(document.hasErrors());
     EXPECT_TRUE(document.declarationCount() == 0u);
-    EXPECT_TRUE(document.structCount() == 0u);
     EXPECT_FALSE(HasVariable(document, "prior"));
 }
 
@@ -720,15 +669,11 @@ void VerifyAdhdCompiler_NestedMotherArenaRebindsAcrossTransientScratchDestructio
     EXPECT_TRUE(ExerciseNestedMotherArenaAndScratchRebind());
 }
 
-NWB_ADHD_GTEST(Metascript, EmptyAndStructOnlyDocumentsHaveNoImplicitVariables, VerifyMetascript_EmptyAndStructOnlyDocumentsHaveNoImplicitVariables)
+NWB_ADHD_GTEST(Metascript, EmptyDocumentHasNoImplicitVariablesAndRejectsRetiredStructAndBraceList, VerifyMetascript_EmptyDocumentHasNoImplicitVariablesAndRejectsRetiredStructAndBraceList)
 
-NWB_ADHD_GTEST(Metascript, StructNamesAndVariablesUseSeparateNamespaces, VerifyMetascript_StructNamesAndVariablesUseSeparateNamespaces)
+NWB_ADHD_GTEST(Metascript, DuplicateVariableDeclarationsAreRejected, VerifyMetascript_DuplicateVariableDeclarationsAreRejected)
 
-NWB_ADHD_GTEST(Metascript, StructMetadataOwnsSourceAndSurvivesVariableStorageGrowth, VerifyMetascript_StructMetadataOwnsSourceAndSurvivesVariableStorageGrowth)
-
-NWB_ADHD_GTEST(Metascript, StructAndVariableDuplicatesAreRejectedInTheirOwnNamespaces, VerifyMetascript_StructAndVariableDuplicatesAreRejectedInTheirOwnNamespaces)
-
-NWB_ADHD_GTEST(Metascript, ReparsingClearsStructsVariablesDeclarationsAndErrors, VerifyMetascript_ReparsingClearsStructsVariablesDeclarationsAndErrors)
+NWB_ADHD_GTEST(Metascript, ReparsingClearsVariablesDeclarationsAndErrors, VerifyMetascript_ReparsingClearsVariablesDeclarationsAndErrors)
 
 NWB_ADHD_GTEST(Metascript, InvalidAssignmentTargetsPreserveDiagnosticsAndDeclaredValue, VerifyMetascript_InvalidAssignmentTargetsPreserveDiagnosticsAndDeclaredValue)
 

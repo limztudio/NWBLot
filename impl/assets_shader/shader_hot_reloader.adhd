@@ -10,9 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const StringView s_ShaderHotReloadTempSpvName = "hot_reload_module.spv";
-
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
@@ -37,6 +34,7 @@ class ShaderHotReloadWatchedSource{
     public Path sourcePath;
     public Vector<Path> dependencies;
     public Vector<ShaderDiskFileStamp> stamps;
+    public HashMap<Name, u64> lastLoweredSlangHashes;
 }
 
 class ShaderHotReloadStagedPayload{
@@ -78,89 +76,164 @@ b8 GatherShaderHotReloadDependencies(
     return false;
 }
 
-b8 CompileShaderHotReloadVariant(
+b8 ExtractShaderHotReloadEntries(in Path sourcePath, in Path repoRoot, mut Vector<ShaderCookEntry> outEntries){
+    Vector<ShaderCookEntry> extracted;
+    if(!ExtractAdhdShaderCookEntries(sourcePath, repoRoot, extracted))
+        return false;
+    outEntries.clear();
+    outEntries.reserve(extracted.size());
+    for(in ShaderCookEntry entry : extracted){
+        outEntries.push_back(entry);
+        if(!entry.meshComputeShadowEntryPoint.empty()){
+            ShaderCookEntry shadow;
+            if(!BuildMeshComputeShadowCookEntry(entry, shadow))
+                return false;
+            outEntries.push_back(shadow);
+        }
+    }
+    return true;
+}
+
+b8 PrepareShaderHotReloadVariant(
     in Path sourcePath,
-    in Path cacheOutputPath,
     in Vector<Path> includeDirectories,
     in ShaderCookEntry entry,
     in Name shaderName,
     in Name stageName,
     in ShaderDefineCombo combo,
-    mut Vector<u8> scratchBytecode,
-    mut ShaderHotReloadStagedPayload outStaged
+    in b8 emitDebugInfo,
+    in u64 compilerFingerprint,
+    mut String outVariant,
+    mut Vector<ShaderMacroDefinition> outArguments,
+    mut Name outVirtualPath,
+    mut String outLoweredSlang,
+    mut b8 outUsesRayQuery,
+    mut u64 outLoweredHash,
+    mut b8 outSelfContained,
+    mut String outAdhdError
 ){
+    outVariant.clear();
+    outArguments.clear();
+    outVirtualPath = s_NameNone;
+    outLoweredSlang.clear();
+    outUsesRayQuery = false;
+    outLoweredHash = 0u;
+    outSelfContained = false;
+    outAdhdError.clear();
+
     const Expected<String> canonicalVariant = BuildCanonicalShaderVariantName(combo);
     if(!canonicalVariant.has_value())
         return false;
-    in String variant = canonicalVariant.value();
+    outVariant = canonicalVariant.value();
 
-    ShaderDefineCombo merged;
-    merged.reserve(combo.size() + entry.implicitDefines.size());
-    for(in auto define : combo)
-        merged.insert_or_assign(define.first, define.second);
-    for(in auto define : entry.implicitDefines)
-        merged.insert_or_assign(StringView(define.first), StringView(define.second));
-    if(merged.size() > cast<usize>(u32.max)){
-        error("ShaderHotReloader: entry '{}' has too many merged defines for shader compilation", entry.name);
-        return false;
-    }
-
-    Vector<ShaderMacroDefinition> arguments;
-    arguments.reserve(merged.size());
-    for(in auto define : merged){
-        ShaderMacroDefinition macro;
-        macro.name = define.first;
-        macro.value = define.second;
-        arguments.push_back(macro);
-    }
-    SortSequence<ShaderMacroDefinition>(arguments, lambda[](in ShaderMacroDefinition lhs, in ShaderMacroDefinition rhs) -> b8{
-        return lhs.name < rhs.name;
-    });
-
-    ShaderCompilerRequest request;
-    request.shaderName = entry.name;
-    request.stage = entry.stage;
-    request.entryPoint = entry.entryPoint;
-    request.variantName = variant;
-    request.defines = arguments;
-    request.sourcePath = sourcePath;
-    request.outputPath = cacheOutputPath;
-    request.optimizationLevel = entry.optimizationLevel;
-    request.emitDebugInfo = true;
-    request.includeDirectories = includeDirectories;
-
-    if(!CompileSlangShaderVariant(request, scratchBytecode))
-        return false;
-
-    const Expected<Name> virtualPath = BuildVirtualPathName(shaderName, StringView(variant), stageName);
+    const Expected<Name> virtualPath = BuildVirtualPathName(shaderName, StringView(outVariant), stageName);
     if(!virtualPath.has_value()){
-        error("ShaderHotReloader: failed to build virtual path for '{}' stage '{}' variant '{}'", entry.name, entry.archiveStage, variant);
+        error("ShaderHotReloader: failed to build virtual path for '{}' stage '{}' variant '{}'", entry.name, entry.archiveStage, outVariant);
         return false;
     }
+    outVirtualPath = virtualPath.value();
 
-    const AssetPayloadEncodeFailure failure = EncodeAssetPayload(entry.entryPoint, Span<u8>(scratchBytecode), outStaged.payload);
-    if(failure != AssetPayloadEncodeFailure::None){
-        error("ShaderHotReloader: failed to package payload '{}' (failure {})", virtualPath.value().resolvedText(), cast<u32>(failure));
+    if(!MergeAndSortShaderDefines("ShaderHotReloader", entry.name, combo, entry.implicitDefines, outArguments))
         return false;
-    }
 
-    outStaged.shaderName = shaderName;
-    outStaged.virtualPath = virtualPath.value();
+    b8 hasExternalIncludes = false;
+    if(!CompileAdhdShaderToSlang(sourcePath, entry.entryPoint, Span<Path>(includeDirectories), Span<ShaderMacroDefinition>(outArguments), outLoweredSlang, outUsesRayQuery, hasExternalIncludes, outAdhdError))
+        return false;
+
+    outSelfContained = !hasExternalIncludes;
+    outLoweredHash = ComputeLoweredSlangCacheChecksum(
+        StringView(outLoweredSlang),
+        outUsesRayQuery,
+        entry.stage,
+        entry.entryPoint,
+        entry.optimizationLevel,
+        emitDebugInfo,
+        compilerFingerprint,
+        Span<ShaderMacroDefinition>(outArguments)
+    );
     return true;
+}
+
+void CaptureShaderHotReloadLoweredHashes(
+    in Path repoRoot,
+    in Path sourcePath,
+    in Vector<Path> includeDirectories,
+    in b8 emitDebugInfo,
+    in u64 compilerFingerprint,
+    mut HashMap<Name, u64> outHashes
+){
+    outHashes.clear();
+    Vector<ShaderCookEntry> entries;
+    if(!ExtractShaderHotReloadEntries(sourcePath, repoRoot, entries))
+        return;
+
+    String variant;
+    Vector<ShaderMacroDefinition> arguments;
+    Name virtualPath = s_NameNone;
+    String loweredSlang;
+    b8 usesRayQuery = false;
+    u64 loweredHash = 0u;
+    b8 selfContained = false;
+    String adhdError;
+    for(in ShaderCookEntry entry : entries){
+        const Expected<Optional<Name>, NameTextError> parsedShader = ToName(entry.name);
+        const Expected<Optional<Name>, NameTextError> parsedStage = ToName(entry.archiveStage);
+        if(!parsedShader.has_value() || !parsedShader.value().has_value() || !parsedStage.has_value() || !parsedStage.value().has_value())
+            continue;
+        const Expected<Vector<ShaderDefineCombo>> combinations = ExpandShaderDefineCombinations(entry.defineValues);
+        if(!combinations.has_value())
+            continue;
+        for(in ShaderDefineCombo combo : combinations.value()){
+            if(!PrepareShaderHotReloadVariant(
+                sourcePath,
+                includeDirectories,
+                entry,
+                parsedShader.value().value(),
+                parsedStage.value().value(),
+                combo,
+                emitDebugInfo,
+                compilerFingerprint,
+                variant,
+                arguments,
+                virtualPath,
+                loweredSlang,
+                usesRayQuery,
+                loweredHash,
+                selfContained,
+                adhdError
+            ))
+                continue;
+            if(selfContained)
+                outHashes.insert_or_assign(virtualPath, loweredHash);
+        }
+    }
 }
 
 b8 CompileShaderSourceOverrides(
     in Path repoRoot,
-    in Path cacheOutputPath,
     in Vector<Path> includeDirectories,
     in Path sourcePath,
+    in b8 emitDebugInfo,
+    in u64 compilerFingerprint,
+    mut HashMap<Name, u64> inOutLoweredHashes,
     mut Vector<u8> scratchBytecode,
     mut Vector<ShaderHotReloadStagedPayload> outStaged
 ){
     outStaged.clear();
     Vector<ShaderCookEntry> entries;
-    if(!ExtractAdhdShaderCookEntries(sourcePath, repoRoot, entries))
+    if(!ExtractShaderHotReloadEntries(sourcePath, repoRoot, entries))
         return false;
+
+    Vector<Name> pendingHashKeys;
+    Vector<u64> pendingHashes;
+    String variant;
+    Vector<ShaderMacroDefinition> arguments;
+    Name virtualPath = s_NameNone;
+    String loweredSlang;
+    b8 usesRayQuery = false;
+    u64 loweredHash = 0u;
+    b8 selfContained = false;
+    String adhdError;
 
     for(in ShaderCookEntry entry : entries){
         const Expected<Optional<Name>, NameTextError> parsedShader = ToName(entry.name);
@@ -179,33 +252,80 @@ b8 CompileShaderSourceOverrides(
         }
 
         for(in ShaderDefineCombo combo : combinations.value()){
-            AppendArenaElement<ShaderHotReloadStagedPayload>(outStaged);
-            mut ShaderHotReloadStagedPayload target = outStaged[outStaged.size() - 1u];
-            if(!CompileShaderHotReloadVariant(
+            if(!PrepareShaderHotReloadVariant(
                 sourcePath,
-                cacheOutputPath,
                 includeDirectories,
                 entry,
                 shaderName,
                 stageName,
                 combo,
-                scratchBytecode,
-                target
-            ))
+                emitDebugInfo,
+                compilerFingerprint,
+                variant,
+                arguments,
+                virtualPath,
+                loweredSlang,
+                usesRayQuery,
+                loweredHash,
+                selfContained,
+                adhdError
+            )){
+                if(!adhdError.empty())
+                    error("Shader compile failed for '{}' (variant '{}'):\n{}", entry.name, variant, adhdError);
                 return false;
+            }
+
+            if(selfContained){
+                const auto existingHash = inOutLoweredHashes.find(virtualPath);
+                if(existingHash != inOutLoweredHashes.end() && existingHash.value() == loweredHash)
+                    continue;
+            }
+
+            ShaderCompilerRequest request;
+            request.shaderName = entry.name;
+            request.stage = entry.stage;
+            request.entryPoint = entry.entryPoint;
+            request.variantName = StringView(variant);
+            request.defines = Span<ShaderMacroDefinition>(arguments);
+            request.sourcePath = sourcePath;
+            request.optimizationLevel = entry.optimizationLevel;
+            request.compilerFingerprint = compilerFingerprint;
+            request.emitDebugInfo = emitDebugInfo;
+            request.includeDirectories = includeDirectories;
+
+            if(!CompileLoweredSlangToBytecode(request, StringView(loweredSlang), usesRayQuery, scratchBytecode))
+                return false;
+
+            AppendArenaElement<ShaderHotReloadStagedPayload>(outStaged);
+            mut ShaderHotReloadStagedPayload target = outStaged[outStaged.size() - 1u];
+            const AssetPayloadEncodeFailure failure = EncodeAssetPayload(entry.entryPoint, Span<u8>(scratchBytecode), target.payload);
+            if(failure != AssetPayloadEncodeFailure::None){
+                error("ShaderHotReloader: failed to package payload '{}' (failure {})", virtualPath.resolvedText(), cast<u32>(failure));
+                return false;
+            }
+            target.shaderName = shaderName;
+            target.virtualPath = virtualPath;
+            if(selfContained){
+                pendingHashKeys.push_back(virtualPath);
+                pendingHashes.push_back(loweredHash);
+            }
         }
     }
+
+    for(usize i = 0u; i < pendingHashKeys.size(); ++i)
+        inOutLoweredHashes.insert_or_assign(pendingHashKeys[i], pendingHashes[i]);
 
     return true;
 }
 
 class ShaderHotReloader : NoCopy{
     private Path m_repoRoot;
-    private Path m_cacheOutputPath;
     private Vector<Path> m_includeDirectories;
     private Vector<String> m_plannedMacroIncludes;
     private Vector<ShaderHotReloadWatchedSource> m_watchedSources;
     private Vector<u8> m_scratchBytecode;
+    private u64 m_compilerFingerprint = 0u;
+    private b8 m_emitDebugInfo = true;
     private b8 m_initialized = false;
 
     public b8 initialized()const{ return this.m_initialized; }
@@ -220,33 +340,28 @@ class ShaderHotReloader : NoCopy{
 
     public void reset(){
         this.m_repoRoot.clear();
-        this.m_cacheOutputPath.clear();
         this.m_includeDirectories.clear();
         this.m_plannedMacroIncludes.clear();
         this.m_watchedSources.clear();
         this.m_scratchBytecode.clear();
+        this.m_compilerFingerprint = 0u;
+        this.m_emitDebugInfo = true;
         this.m_initialized = false;
     }
 
     public b8 init(
         in Path repoRoot,
-        in Path workDirectory,
         in Span<Path> includeDirectories,
         in Span<StringView> plannedMacroIncludes,
-        in Span<Path> shaderFiles
+        in Span<Path> shaderFiles,
+        in b8 emitDebugInfo
     ){
         this.reset();
-        const Expected<Path, ErrorCode> absWorkDir = AbsolutePath(workDirectory);
-        if(!absWorkDir.has_value()){
-            error("ShaderHotReloader: failed to resolve work directory '{}': {}", workDirectory, ErrorCodeMessage(absWorkDir.error()));
+        const Expected<u64> fingerprintResult = ComputeSlangCompilerFingerprint();
+        if(!fingerprintResult.has_value())
             return false;
-        }
-        const Path normalizedWorkDir = absWorkDir.value().lexicallyNormal();
-        const Expected<void, ErrorCode> ensured = EnsureDirectories(normalizedWorkDir);
-        if(!ensured.has_value()){
-            error("ShaderHotReloader: failed to create work directory '{}': {}", normalizedWorkDir, ErrorCodeMessage(ensured.error()));
-            return false;
-        }
+        this.m_compilerFingerprint = fingerprintResult.value();
+        this.m_emitDebugInfo = emitDebugInfo;
 
         const Expected<Path, ErrorCode> absRepoRoot = AbsolutePath(repoRoot);
         if(absRepoRoot.has_value())
@@ -254,7 +369,6 @@ class ShaderHotReloader : NoCopy{
         else
             this.m_repoRoot = repoRoot;
 
-        this.m_cacheOutputPath = normalizedWorkDir / s_ShaderHotReloadTempSpvName;
         this.m_includeDirectories.reserve(includeDirectories.size());
         for(in Path dir : includeDirectories){
             if(dir.empty())
@@ -293,40 +407,11 @@ class ShaderHotReloader : NoCopy{
             watched.sourcePath = normalizedSource;
             GatherShaderHotReloadDependencies(normalizedSource, this.m_includeDirectories, Span<StringView>(plannedMacroViews), watched.dependencies);
             CaptureShaderDiskFileStamps(watched.dependencies, watched.stamps);
+            CaptureShaderHotReloadLoweredHashes(this.m_repoRoot, normalizedSource, this.m_includeDirectories, this.m_emitDebugInfo, this.m_compilerFingerprint, watched.lastLoweredSlangHashes);
         }
 
         this.m_initialized = true;
         return true;
-    }
-
-    public b8 initFromShaderListFile(
-        in Path repoRoot,
-        in Path workDirectory,
-        in Span<Path> includeDirectories,
-        in Span<StringView> plannedMacroIncludes,
-        in Path shaderListPath
-    ){
-        String content;
-        const Expected<void, ErrorCode> read = ReadTextFile(shaderListPath, content);
-        if(!read.has_value()){
-            error("ShaderHotReloader: failed to read shader list '{}': {}", shaderListPath, ErrorCodeMessage(read.error()));
-            return false;
-        }
-        StripUtf8Bom(content);
-
-        Vector<Path> shaderPaths;
-        const StringView text = StringView(content);
-        usize cursor = 0u;
-        while(cursor < text.size()){
-            const Expected<StringView> line = NextTextLine(text, cursor);
-            if(!line.has_value())
-                break;
-            const StringView trimmed = TrimView(line.value());
-            if(!trimmed.empty())
-                AppendOwnedPath(shaderPaths, Path(trimmed));
-        }
-
-        return this.init(repoRoot, workDirectory, includeDirectories, plannedMacroIncludes, Span<Path>(shaderPaths));
     }
 
     public u32 poll(mut OverrideAssetBinarySource overrides, mut Vector<Name> outReloadedShaderIds){
@@ -348,9 +433,11 @@ class ShaderHotReloader : NoCopy{
 
             if(!CompileShaderSourceOverrides(
                 this.m_repoRoot,
-                this.m_cacheOutputPath,
                 this.m_includeDirectories,
                 watched.sourcePath,
+                this.m_emitDebugInfo,
+                this.m_compilerFingerprint,
+                watched.lastLoweredSlangHashes,
                 this.m_scratchBytecode,
                 staged
             )){

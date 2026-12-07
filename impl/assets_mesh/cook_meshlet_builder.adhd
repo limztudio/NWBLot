@@ -20,13 +20,13 @@ void AdvanceMeshletVertexStamp(mut Vector<u32> vertexMeshletStamps, mut u32 inOu
 
 void ResetMeshletBuilderState(
     in usize primitiveOffset,
-    mut MeshletDesc outCurrent,
+    mut UnpackedMeshletDesc outCurrent,
     mut Vector<u32> outLocalSourceVertexRefs,
     mut Vector<u32> vertexMeshletStamps,
     mut u32 inOutCurrentMeshletStamp,
     mut MeshletScoreState outScoreState
 ){
-    outCurrent = MeshletDesc();
+    outCurrent = UnpackedMeshletDesc();
     outCurrent.primitiveOffset = cast<u32>(primitiveOffset);
     outLocalSourceVertexRefs.clear();
     AdvanceMeshletVertexStamp(vertexMeshletStamps, inOutCurrentMeshletStamp);
@@ -36,7 +36,7 @@ void ResetMeshletBuilderState(
 void PrepareMeshletBuildOutputStreams(
     in usize indexCount,
     in usize triangleCount,
-    mut Vector<MeshletDesc> outMeshlets,
+    mut Vector<UnpackedMeshletDesc> outMeshlets,
     mut Vector<MeshletBounds> outMeshletBounds,
     mut Vector<MeshletPositionStreamRef> outPositionStreamRefs,
     mut Vector<MeshletAttributeStreamRef> outAttributeStreamRefs,
@@ -76,7 +76,7 @@ b8 AddMeshletTriangleToBuilder(
     mut Vector<u32> vertexMeshletStamps,
     mut Vector<u8> vertexLocalIndices,
     in u32 currentMeshletStamp,
-    mut MeshletDesc meshlet,
+    mut UnpackedMeshletDesc meshlet,
     mut Vector<u8> primitiveIndices
 ){
     for(in u32 vertexRefIndex : triangle.vertexRefs){
@@ -113,7 +113,7 @@ b8 AddVisitedMeshletTriangle(
     mut Vector<u32> vertexMeshletStamps,
     mut Vector<u8> vertexLocalIndices,
     in u32 currentMeshletStamp,
-    mut MeshletDesc meshlet,
+    mut UnpackedMeshletDesc meshlet,
     mut Vector<u8> primitiveIndices,
     mut MeshletScoreState scoreState,
     mut Vector<u32> frontier,

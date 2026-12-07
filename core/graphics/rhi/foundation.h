@@ -41,7 +41,6 @@ namespace GraphicsBackend{
     class GraphicsPipeline;
     class ComputePipeline;
     class MeshletPipeline;
-    class EventQuery;
     class TimerQuery;
     class ShaderTable;
     class RayTracingPipeline;
@@ -73,7 +72,6 @@ namespace GraphicsBackend{
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(GraphicsPipeline)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(ComputePipeline)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(MeshletPipeline)
-    NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(EventQuery)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(TimerQuery)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(ShaderTable)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(RayTracingPipeline)
@@ -105,7 +103,6 @@ using BindingLayout = GraphicsBackend::BindingLayout;
 using GraphicsPipeline = GraphicsBackend::GraphicsPipeline;
 using ComputePipeline = GraphicsBackend::ComputePipeline;
 using MeshletPipeline = GraphicsBackend::MeshletPipeline;
-using EventQuery = GraphicsBackend::EventQuery;
 using TimerQuery = GraphicsBackend::TimerQuery;
 using RayTracingShaderTable = GraphicsBackend::RayTracingShaderTable;
 using RayTracingPipeline = GraphicsBackend::RayTracingPipeline;

@@ -32,9 +32,9 @@ static_assert(!is_nothrow_call<StringView, StringPointer, mut ThrowingIdentifier
 static_assert(!is_nothrow_call<StringView, StringPointer, mut ThrowingIdentifierSizeAppend>(AppendUnderscoreSeparatedPascalIdentifier));
 static_assert(is_nothrow_call<u32, MeshletRefDeltaWidth, mut NoThrowMeshletBytes>(AppendMeshletRefDelta));
 static_assert(!is_nothrow_call<u32, MeshletRefDeltaWidth, mut ThrowingMeshletAppend>(AppendMeshletRefDelta));
-static_assert(is_nothrow_call<in Span<MeshletPositionStreamRef>, in Span<MeshletAttributeStreamRef>, b8, NoThrowMeshletFailure, mut Span<MeshletDesc>, mut NoThrowMeshletBytes, mut NoThrowMeshletBytes>(EncodeMeshletRefDeltas));
-static_assert(!is_nothrow_call<in Span<MeshletPositionStreamRef>, in Span<MeshletAttributeStreamRef>, b8, NoThrowMeshletFailure, mut Span<MeshletDesc>, mut ThrowingMeshletAppend, mut NoThrowMeshletBytes>(EncodeMeshletRefDeltas));
-static_assert(!is_nothrow_call<in Span<MeshletPositionStreamRef>, in Span<MeshletAttributeStreamRef>, b8, ThrowingMeshletFailureConversion, mut Span<MeshletDesc>, mut NoThrowMeshletBytes, mut NoThrowMeshletBytes>(EncodeMeshletRefDeltas));
+static_assert(is_nothrow_call<in Span<MeshletPositionStreamRef>, in Span<MeshletAttributeStreamRef>, b8, NoThrowMeshletFailure, in Span<UnpackedMeshletDesc>, mut Span<MeshletDesc>, mut NoThrowMeshletBytes, mut NoThrowMeshletBytes>(EncodeMeshletRefDeltas));
+static_assert(!is_nothrow_call<in Span<MeshletPositionStreamRef>, in Span<MeshletAttributeStreamRef>, b8, NoThrowMeshletFailure, in Span<UnpackedMeshletDesc>, mut Span<MeshletDesc>, mut ThrowingMeshletAppend, mut NoThrowMeshletBytes>(EncodeMeshletRefDeltas));
+static_assert(!is_nothrow_call<in Span<MeshletPositionStreamRef>, in Span<MeshletAttributeStreamRef>, b8, ThrowingMeshletFailureConversion, in Span<UnpackedMeshletDesc>, mut Span<MeshletDesc>, mut NoThrowMeshletBytes, mut NoThrowMeshletBytes>(EncodeMeshletRefDeltas));
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -5,7 +5,7 @@
 #include <impl/assets_graphics/components.adhd>
 #include <impl/assets_graphics/cook_types.adhd>
 #include <impl/assets_material/asset.adhd>
-#include <impl/assets_material/bind_value_parser.adhd>
+#include <impl/assets_material/typed_value_parser.adhd>
 #include <impl/assets_mesh/asset.adhd>
 #include <impl/assets_mesh/skin_asset.adhd>
 #include <impl/assets_model/asset.adhd>

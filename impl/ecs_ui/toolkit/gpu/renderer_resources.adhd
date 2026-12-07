@@ -14,64 +14,35 @@ RenderState PaintRenderStateForBlendMode(in PaintBlendMode mode){
     RenderState state;
     state.depthStencilState.disableDepthTest().disableDepthWrite();
     state.rasterState.enableDepthClip().setCullNone();
+    if(mode == PaintBlendMode::Replace){
+        state.blendState.targets[s_ShaderUiColorTargetLocation].blendEnable = false;
+        return state;
+    }
+    BlendFactor srcBlend = BlendFactor::One;
+    BlendFactor destBlend = BlendFactor::InvSrcAlpha;
+    BlendFactor srcBlendAlpha = BlendFactor::One;
     if(mode == PaintBlendMode::Additive){
-        state.blendState.targets[s_ShaderUiColorTargetLocation]
-            .enableBlend()
-            .setSrcBlend(BlendFactor::One)
-            .setDestBlend(BlendFactor::One)
-            .setBlendOp(BlendOp::Add)
-            .setSrcBlendAlpha(BlendFactor::One)
-            .setDestBlendAlpha(BlendFactor::InvSrcAlpha)
-            .setBlendOpAlpha(BlendOp::Add)
-        ;
+        destBlend = BlendFactor::One;
     }
     else if(mode == PaintBlendMode::Multiply){
-        state.blendState.targets[s_ShaderUiColorTargetLocation]
-            .enableBlend()
-            .setSrcBlend(BlendFactor::DstColor)
-            .setDestBlend(BlendFactor::InvSrcAlpha)
-            .setBlendOp(BlendOp::Add)
-            .setSrcBlendAlpha(BlendFactor::One)
-            .setDestBlendAlpha(BlendFactor::InvSrcAlpha)
-            .setBlendOpAlpha(BlendOp::Add)
-        ;
+        srcBlend = BlendFactor::DstColor;
     }
     else if(mode == PaintBlendMode::Screen){
-        state.blendState.targets[s_ShaderUiColorTargetLocation]
-            .enableBlend()
-            .setSrcBlend(BlendFactor::One)
-            .setDestBlend(BlendFactor::InvSrcColor)
-            .setBlendOp(BlendOp::Add)
-            .setSrcBlendAlpha(BlendFactor::One)
-            .setDestBlendAlpha(BlendFactor::InvSrcAlpha)
-            .setBlendOpAlpha(BlendOp::Add)
-        ;
+        destBlend = BlendFactor::InvSrcColor;
     }
     else if(mode == PaintBlendMode::Erase){
-        state.blendState.targets[s_ShaderUiColorTargetLocation]
-            .enableBlend()
-            .setSrcBlend(BlendFactor::Zero)
-            .setDestBlend(BlendFactor::InvSrcAlpha)
-            .setBlendOp(BlendOp::Add)
-            .setSrcBlendAlpha(BlendFactor::Zero)
-            .setDestBlendAlpha(BlendFactor::InvSrcAlpha)
-            .setBlendOpAlpha(BlendOp::Add)
-        ;
+        srcBlend = BlendFactor::Zero;
+        srcBlendAlpha = BlendFactor::Zero;
     }
-    else if(mode == PaintBlendMode::Replace){
-        state.blendState.targets[s_ShaderUiColorTargetLocation].blendEnable = false;
-    }
-    else{
-        state.blendState.targets[s_ShaderUiColorTargetLocation]
-            .enableBlend()
-            .setSrcBlend(BlendFactor::One)
-            .setDestBlend(BlendFactor::InvSrcAlpha)
-            .setBlendOp(BlendOp::Add)
-            .setSrcBlendAlpha(BlendFactor::One)
-            .setDestBlendAlpha(BlendFactor::InvSrcAlpha)
-            .setBlendOpAlpha(BlendOp::Add)
-        ;
-    }
+    state.blendState.targets[s_ShaderUiColorTargetLocation]
+        .enableBlend()
+        .setSrcBlend(srcBlend)
+        .setDestBlend(destBlend)
+        .setBlendOp(BlendOp::Add)
+        .setSrcBlendAlpha(srcBlendAlpha)
+        .setDestBlendAlpha(BlendFactor::InvSrcAlpha)
+        .setBlendOpAlpha(BlendOp::Add)
+    ;
     return state;
 }
 
@@ -92,8 +63,10 @@ b8 GpuRendererState::createResources(){
     GpuVersion<GpuSharedResources> resources = resourcesResult.value();
     if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<UiSubsystem>())
         return false;
-    if(!this.loadShader<VertexShader>(AssetRef<VertexShader>(GpuShaderId(UiPaintPipeline, "vertex")), s_GpuVertexShaderName, resources.deref().m_vertexShader)
-        || !this.loadShader<PixelShader>(AssetRef<PixelShader>(GpuShaderId(UiPaintPipeline, "fragment")), s_GpuPixelShaderName, resources.deref().m_pixelShader)
+    ShaderHandle vertexShader;
+    ShaderHandle pixelShader;
+    if(!this.loadShader<VertexShader>(AssetRef<VertexShader>(GpuShaderId(UiPaintPipeline, "vertex")), s_GpuVertexShaderName, vertexShader)
+        || !this.loadShader<PixelShader>(AssetRef<PixelShader>(GpuShaderId(UiPaintPipeline, "fragment")), s_GpuPixelShaderName, pixelShader)
         || !this.loadShader<VertexShader>(AssetRef<VertexShader>(GpuShaderId(UiOutputPipeline, "vertex")), s_GpuOutputVertexShaderName, resources.deref().m_outputVertexShader)
         || !this.loadShader<PixelShader>(AssetRef<PixelShader>(GpuShaderId(UiOutputPipeline, "fragment")), s_GpuOutputPixelShaderName, resources.deref().m_outputPixelShader))
         return false;
@@ -101,13 +74,10 @@ b8 GpuRendererState::createResources(){
     attributes[s_ShaderUiVertexPositionLocation].setFormat(Format::RG32_FLOAT).setBufferIndex(s_ShaderUiVertexBufferIndex).setOffset(s_ShaderUiVertexPositionByteOffset).setElementStride(size_of<Vertex>()).setName(s_GpuVertexPositionSemantic);
     attributes[s_ShaderUiVertexUvLocation].setFormat(Format::RG32_FLOAT).setBufferIndex(s_ShaderUiVertexBufferIndex).setOffset(s_ShaderUiVertexUvByteOffset).setElementStride(size_of<Vertex>()).setName(s_GpuVertexTexCoordSemantic);
     attributes[s_ShaderUiVertexColorLocation].setFormat(Format::RGBA32_FLOAT).setBufferIndex(s_ShaderUiVertexBufferIndex).setOffset(s_ShaderUiVertexColorByteOffset).setElementStride(size_of<Vertex>()).setName(s_GpuVertexColorSemantic);
-    auto inputLayoutResult = device.createInputLayout(attributes, resources.deref().m_vertexShader.deref());
-    if(inputLayoutResult.has_value())
-        resources.deref().m_inputLayout = inputLayoutResult.value();
-    else
-        resources.deref().m_inputLayout.reset();
+    auto inputLayoutResult = device.createInputLayout(attributes, vertexShader.deref());
     if(!inputLayoutResult.has_value())
         return false;
+    InputLayoutHandle inputLayout = inputLayoutResult.value();
     if(!resources.deref().m_pipelineCache.ensureBindingLayout())
         return false;
     SamplerDesc sampler;
@@ -118,9 +88,9 @@ b8 GpuRendererState::createResources(){
     resources.deref().m_sampler = samplerResult.value();
     GraphicsPipelineDesc pipeline;
     pipeline
-        .setInputLayout(resources.deref().m_inputLayout)
-        .setVertexShader(resources.deref().m_vertexShader)
-        .setPixelShader(resources.deref().m_pixelShader)
+        .setInputLayout(inputLayout)
+        .setVertexShader(vertexShader)
+        .setPixelShader(pixelShader)
         .addBindingLayout(resources.deref().m_pipelineCache.pushBindingLayout())
         .addBindingLayout(heap.getResourceLayout())
         .addBindingLayout(heap.getSamplerLayout())

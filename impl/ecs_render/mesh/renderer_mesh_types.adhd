@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/mesh/gpu/binding_slots.adhd>
-#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
+#include <impl/ecs_render/mesh/binding_slots.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
 #include <impl/ecs_render/csg/renderer_csg_types.adhd>
 #include <impl/ecs_render/mesh/object_geometry_cache.adhd>
 #include <impl/ecs_mesh/runtime/mesh.adhd>

@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/csg/gpu/constants.adhd>
+#include <impl/ecs_render/csg/constants.adhd>
 #include <impl/ecs_render/csg/clip_bounds.adhd>
 #include <impl/ecs_csg/shape_registry.adhd>
 
@@ -60,6 +60,8 @@ static_assert(size_of<NwbCsgCutter>() == size_of<f32x4>() * 6u, "NwbCsgCutter la
 static_assert(size_of<CsgClipContextSlots>() == size_of<u32>() * 8u, "CSG clip context slots must stay two uint4 lanes");
 static_assert(size_of<CsgIntervalSampleStateGpuData>() == size_of<u32>() * 8u, "CSG interval sample state must match shader layout");
 static_assert(size_of<CsgIntervalDispatchPushConstants>() == s_ShaderCsgIntervalDispatchPushConstantByteSize, "CSG interval dispatch push constants must match shader layout");
+static_assert(size_of<CsgCapFillPushConstants>() == size_of<u32>() * 2u, "CSG cap fill push constants must match shader layout");
+static_assert(is_trivially_copyable<CsgCapFillPushConstants>(), "CSG cap fill push constants must stay trivially copyable");
 static_assert(align_of<NwbCsgReceiverRange>() >= align_of<f32x4>(), "NwbCsgReceiverRange must stay SIMD-aligned");
 static_assert(align_of<NwbCsgCutter>() >= align_of<f32x4>(), "NwbCsgCutter must stay SIMD-aligned");
 static_assert(align_of<CsgReceiverCpuBounds>() >= align_of<f32x4>(), "CsgReceiverCpuBounds must stay SIMD-friendly");

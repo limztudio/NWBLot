@@ -47,8 +47,6 @@ public:
 
 
 public:
-    [[nodiscard]] b8 isDescriptorBufferCompatible()const noexcept{ return m_descriptorBufferCompatible; }
-
     [[nodiscard]] u32 getDescriptorBufferSetSizeBytes()const noexcept{ return m_descriptorBufferSetSizeBytes; }
 
     [[nodiscard]] DescriptorBufferSegmentKind::Enum getDescriptorBufferSegmentKind()const noexcept{ return m_descriptorBufferSegmentKind; }
@@ -65,7 +63,6 @@ private:
     u32 m_pushConstantByteSize = 0;
     DescriptorBufferSegmentKind::Enum m_descriptorBufferSegmentKind = DescriptorBufferSegmentKind::None;
     b8 m_isBindless = false;
-    b8 m_descriptorBufferCompatible = false;
     HashMap<u32, u32, Alloc::GlobalArena, Hasher<u32>, EqualTo<u32>> m_descriptorBufferBindingOffsets;
 
     const VulkanContext& m_context;
@@ -445,11 +442,11 @@ private:
         b8 valid = false;
     };
 
-    void invalidateBufferCache()const noexcept{
+    void invalidateBufferCache()noexcept{
         m_recentBufferCache.fill(RecentBufferCacheEntry{});
         m_recentBufferCursor = 0u;
     }
-    void recordRecentBufferRanges(Buffer& buffer, BufferRangeStates& ranges)const noexcept{
+    void recordRecentBufferRanges(Buffer& buffer, BufferRangeStates& ranges)noexcept{
         for(RecentBufferCacheEntry& entry : m_recentBufferCache){
             if(entry.key == &buffer){
                 entry.ranges = &ranges;
@@ -502,9 +499,9 @@ private:
     HashMap<NotNull<Buffer*>, BufferRangeStates, Alloc::GlobalArena, Hasher<NotNull<Buffer*>>, EqualTo<NotNull<Buffer*>>> m_bufferStates;
     TextureUavBarrierPolicyMap m_textureUavBarriers;
     BufferUavBarrierPolicyMap m_bufferUavBarriers;
-    mutable Array<RecentBufferCacheEntry, 4u> m_recentBufferCache{};
+    Array<RecentBufferCacheEntry, 4u> m_recentBufferCache{};
     mutable Array<RecentTextureCacheEntry, 4u> m_recentTextureCache{};
-    mutable u8 m_recentBufferCursor = 0u;
+    u8 m_recentBufferCursor = 0u;
     mutable u8 m_recentTextureCursor = 0u;
 
     const VulkanContext& m_context;

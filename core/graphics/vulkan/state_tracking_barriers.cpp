@@ -117,7 +117,6 @@ namespace __hidden_state_tracking_barriers{
         | ResourceStates::UnorderedAccess
         | ResourceStates::CopyDest
         | ResourceStates::ResolveDest
-        | ResourceStates::ShadingRateSurface
     ;
     return (states & s_TextureWriteStates) != ResourceStates::Unknown;
 }
@@ -658,7 +657,7 @@ void CommandList::executePipelineBarrierValidated(const Span<VkMemoryBarrier2> m
         };
 
         const FramebufferDesc& framebufferDesc = resumeFramebuffer->m_desc;
-        b8 attachmentTransitioned = attachmentOverlapsBarrier(framebufferDesc.depthAttachment) || attachmentOverlapsBarrier(framebufferDesc.shadingRateAttachment);
+        b8 attachmentTransitioned = attachmentOverlapsBarrier(framebufferDesc.depthAttachment);
         for(const FramebufferAttachment& attachment : framebufferDesc.colorAttachments)
             attachmentTransitioned = attachmentTransitioned || attachmentOverlapsBarrier(attachment);
         if(attachmentTransitioned)

@@ -47,9 +47,9 @@ class SkinBinaryCodec{
         in Span<SkeletonJointMatrix> inverseBindMatrices,
         mut Vector<u8> outBinary
     )const{
-        usize reserveBytes = s_SkinHeaderBinaryBytes;
+        usize reserveBytes = size_of<SkinHeaderBinary>();
         const b8 canReserve =
-            AddBinaryRepeatedReserveBytes(reserveBytes, influences.size(), s_SkinInfluence4BinaryBytes)
+            AddBinaryRepeatedReserveBytes(reserveBytes, influences.size(), size_of<SkinInfluence4>())
             && AddBinaryRepeatedReserveBytes(reserveBytes, inverseBindMatrices.size(), s_SkeletonJointMatrixBinaryBytes)
             && CanStoreValueCount(outBinary, reserveBytes)
         ;

@@ -17,6 +17,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct Expr;
 struct TypeRef;
 
 
@@ -25,11 +26,7 @@ struct TypeRef;
 
 struct TypeArg{
     TypeRef* type = nullptr;
-    MStringView constantText;
-
-
-public:
-    [[nodiscard]] constexpr MStringView constantOrTypeName()const noexcept;
+    Expr* constantExpr = nullptr;
 };
 
 
@@ -51,7 +48,7 @@ struct TypeRef{
     MVector<TypeArg> templateArgs;
     TypeRef* funcReturnType = nullptr;
     MVector<FuncParamType> funcParams;
-    usize inferredCaptureBytes = 0u;
+    usize funcCaptureBytes = 0u;
     SourceSpan span;
     b8 isFuncType = false;
     b8 isAuto = false;
@@ -81,23 +78,12 @@ public:
     {}
 };
 
-constexpr MStringView TypeArg::constantOrTypeName()const noexcept{
-    return type ? type->name : constantText;
-}
-
 [[nodiscard]] constexpr const TemplateParamDecl* FindTemplateParamByName(const Span<const TemplateParamDecl> params, const MStringView name)noexcept{
     for(const TemplateParamDecl& tp : params){
         if(tp.name == name)
             return &tp;
     }
     return nullptr;
-}
-
-[[nodiscard]] inline TypeRef* CloneTypeRefWithMode(MetaArena& arena, const TypeRef& src, const ParamPassingMode::Enum refMode){
-    TypeRef* cloned = AllocateAstNode<TypeRef>(arena);
-    *cloned = src;
-    cloned->refMode = refMode;
-    return cloned;
 }
 
 

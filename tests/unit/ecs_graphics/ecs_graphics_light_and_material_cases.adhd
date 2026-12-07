@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/gpu/constants.adhd>
-#include <impl/ecs_render/shadow/gpu/light_space_constants.adhd>
+#include <impl/ecs_render/avboit/constants.adhd>
+#include <impl/ecs_render/shadow/light_space_constants.adhd>
 #include <impl/ecs_render/shadow/quality_settings.adhd>
 #include <impl/ecs_render/kernel/frame_graph_runtime_statistics.adhd>
 #include <tests/common/gtest_macros.adhd>
@@ -323,8 +323,9 @@ MeshSkinningRuntimeInstance MakeTriangleInstance(){
     AppendRuntimeVertex(VectorSingle(-1.0f, -1.0f, 0.0f, 0.0f), 0.0f, instance);
     AppendRuntimeVertex(VectorSingle(1.0f, -1.0f, 0.0f, 0.0f), 0.5f, instance);
     AppendRuntimeVertex(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), 1.0f, instance);
-    instance.meshlets.push_back(MeshletDesc(0u, 0u, 0u, 0u, PackMeshletCounts(3u, 1u, 3u, 3u)));
-    instance.meshlets.back().skinBase = 0u;
+    Array<UnpackedMeshletDesc, 1u> unpackedMeshlets;
+    unpackedMeshlets[0u].counts = PackMeshletCounts(3u, 1u, 3u, 3u);
+    instance.meshlets.resize(1u);
     MeshletBounds bounds;
     bounds.sphere = f32x4u(0.0f, 0.0f, 0.0f, 2.0f);
     bounds.conePacked = NwbMeshPackCone(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), 1.0f);
@@ -343,7 +344,7 @@ MeshSkinningRuntimeInstance MakeTriangleInstance(){
     for(in u32 index : s_TriangleIndices)
         instance.meshletPrimitiveIndices.push_back(cast<u8>(index));
     const b8 encoded = EncodeMeshletRefDeltas(positions, attributes, true, lambda[](in usize index, in auto reason) -> b8{ return false; },
-        instance.meshlets, instance.meshletPositionRefDeltas, instance.meshletAttributeRefDeltas);
+        unpackedMeshlets, instance.meshlets, instance.meshletPositionRefDeltas, instance.meshletAttributeRefDeltas);
     assert(encoded, "Triangle fixture must encode meshlet references");
     EXPECT_TRUE(encoded);
     instance.meshletPositionRefCount = cast<u32>(positions.size());

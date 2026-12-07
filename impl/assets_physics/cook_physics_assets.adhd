@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_mesh/source_metadata.adhd>
 #include <impl/assets_physics/cook_components.adhd>
 #include <impl/assets_physics/cook_source_io.adhd>
 #include <impl/assets_physics/physics_asset_binary_codec.adhd>
@@ -369,72 +370,6 @@ b8 ParsePhysicsMaterialListWithSources(
     return true;
 }
 
-b8 ApplyNwbSourceMeshTransform(
-    in Path file,
-    in StringView prefix,
-    in VectorSingle sourceScale,
-    in VectorSingle sourceRotation,
-    in VectorSingle sourceOffset,
-    mut Vector<f32x4> vertices,
-    mut Vector<u32> indices
-){
-    if(
-        !IsFinite(sourceScale)
-        || !IsFinite(sourceRotation)
-        || !IsFinite(sourceOffset)
-        || Abs(sourceScale.x) <= 1.0e-6f
-        || Abs(sourceScale.y) <= 1.0e-6f
-        || Abs(sourceScale.z) <= 1.0e-6f
-    ){
-        error("{} '{}': invalid source mesh transform", prefix, PathToString(file));
-        return false;
-    }
-    const VectorSingle rotUnit = SafeNormalizeQuat(sourceRotation);
-    const b8 hasScale = !Vector3LessOrEqual(Abs(sourceScale - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f)), VectorSingle(1.0e-6f));
-    const b8 hasRot = !Vector3LessOrEqual(Abs(rotUnit), VectorSingle(1.0e-5f));
-    const b8 hasOffset = !Vector3LessOrEqual(Abs(sourceOffset), VectorSingle(1.0e-6f));
-    if(!hasScale && !hasRot && !hasOffset)
-        return true;
-    for(usize vi = 0u; vi < vertices.size(); ++vi){
-        const VectorSingle p = Vector3Rotate(VectorSingle(vertices[vi]) * sourceScale, rotUnit) + sourceOffset;
-        if(!IsFinite(p)){
-            error("{} '{}': transformed source mesh vertex is non-finite", prefix, PathToString(file));
-            return false;
-        }
-        vertices[vi] = f32x4(p, 0.0f);
-    }
-    if((sourceScale.x * sourceScale.y * sourceScale.z) < 0.0f){
-        for(usize ii = 0u; ii + 2u < indices.size(); ii += 3u){
-            const u32 tmp = indices[ii + 1u];
-            indices[ii + 1u] = indices[ii + 2u];
-            indices[ii + 2u] = tmp;
-        }
-    }
-    return true;
-}
-
-b8 AppendNestedPhysicsU32List(
-    in Path file,
-    in StringView prefix,
-    in StringView field,
-    in MetascriptValue value,
-    mut Vector<u32> outValues
-){
-    if(value.isList()){
-        const Span<MetascriptValue> items = value.listView();
-        for(usize i = 0u; i < items.size(); ++i){
-            if(!AppendNestedPhysicsU32List(file, prefix, field, items[i], outValues))
-                return false;
-        }
-        return true;
-    }
-    u32 idx = 0u;
-    if(!ReadPhysicsU32Value(file, value, prefix, field, idx))
-        return false;
-    outValues.push_back(idx);
-    return true;
-}
-
 b8 ExtractNwbMeshPositionsAndIndices(
     in Path sourceFile,
     in StringView prefix,
@@ -442,28 +377,21 @@ b8 ExtractNwbMeshPositionsAndIndices(
     mut Vector<f32x4> outVertices,
     mut Vector<u32> outIndices
 ){
-    const Optional<in MetascriptValue> posOpt = meshVal.borrowField("positions");
-    if(!posOpt.has_value()){
-        error("{} '{}': source .nwb mesh missing 'positions'", prefix, PathToString(sourceFile));
+    Vector<f32x3u> positions3;
+    if(!FillMeshMetadataFloatListField<f32x3u, 3u>(sourceFile, meshVal, s_MeshPositionsFieldNameView, positions3))
         return false;
-    }
-    if(!ReadPhysicsFloat3ArrayValue(sourceFile, posOpt.value(), prefix, "positions", outVertices) || outVertices.empty())
-        return false;
+    outVertices.clear();
+    outVertices.reserve(positions3.size());
+    for(usize vi = 0u; vi < positions3.size(); ++vi)
+        outVertices.push_back(f32x4(positions3[vi], 0.0f));
 
-    const Optional<in MetascriptValue> idxOpt = meshVal.borrowField("indices");
-    if(!idxOpt.has_value()){
-        error("{} '{}': source .nwb mesh missing 'indices'", prefix, PathToString(sourceFile));
-        return false;
-    }
     Vector<u32> rawIndices;
-    if(!AppendNestedPhysicsU32List(sourceFile, prefix, "indices", idxOpt.value(), rawIndices)
-        || rawIndices.empty()
-        || (rawIndices.size() % 3u) != 0u){
+    if(!ParseMeshSourceIndices(sourceFile, meshVal, rawIndices) || (rawIndices.size() % 3u) != 0u){
         error("{} '{}': source .nwb mesh 'indices' must be non-empty triangle triples", prefix, PathToString(sourceFile));
         return false;
     }
 
-    const Optional<in MetascriptValue> refOpt = meshVal.borrowField("vertex_refs");
+    const Optional<in MetascriptValue> refOpt = meshVal.borrowField(s_MeshVertexRefsFieldNameView);
     if(!refOpt.has_value()){
         error("{} '{}': source .nwb mesh missing required 'vertex_refs'", prefix, PathToString(sourceFile));
         return false;
@@ -481,7 +409,7 @@ b8 ExtractNwbMeshPositionsAndIndices(
             return false;
         }
         u32 posIdx = 0u;
-        if(!ReadPhysicsU32Value(sourceFile, refs[ri].listView()[0u], prefix, "vertex_refs", posIdx))
+        if(!ReadPhysicsU32Value(sourceFile, refs[ri].listView()[0u], prefix, s_MeshVertexRefsFieldNameView, posIdx))
             return false;
         if(cast<usize>(posIdx) >= outVertices.size()){
             error("{} '{}': source .nwb vertex_ref position index {} out of bounds", prefix, PathToString(sourceFile), posIdx);
@@ -580,6 +508,57 @@ b8 ValidatePhysicsSourceMeshOptions(
     return true;
 }
 
+b8 LoadPhysicsNwbSourceMesh(
+    in Path ownerNwbFile,
+    in Path resolvedPath,
+    in PhysicsSourceMeshOptions opts,
+    in StringView prefix,
+    in b8 reverseTriangleWinding,
+    mut Vector<f32x4> outVertices,
+    mut Vector<u32> outIndices
+){
+    b8 foundVar = false;
+    b8 extractOk = false;
+    if(!VisitMetadataDocumentFile(resolvedPath, prefix, lambda[in resolvedPath, in opts, in prefix, mut foundVar, mut extractOk, mut outVertices, mut outIndices](in MetascriptDocument doc) -> b8{
+        doc.forEachDeclaration(lambda[in resolvedPath, in opts, in prefix, in doc, mut foundVar, mut extractOk, mut outVertices, mut outIndices](in StringView declType, in StringView declVar) -> b8{
+            if(declType == "mesh" && (opts.sourceSubmesh.empty() || declVar == opts.sourceSubmesh)){
+                foundVar = true;
+                const Optional<in MetascriptValue> valOpt = doc.borrowVariable(declVar);
+                if(!valOpt.has_value() || !valOpt.value().isMap()){
+                    error("{} '{}': source .nwb mesh variable '{}' must be a map", prefix, PathToString(resolvedPath), declVar);
+                    extractOk = false;
+                    return false;
+                }
+                extractOk = ExtractNwbMeshPositionsAndIndices(resolvedPath, prefix, valOpt.value(), outVertices, outIndices);
+                return false;
+            }
+            return true;
+        });
+        if(!foundVar){
+            error("{} '{}': source .nwb contains no matching mesh declaration", prefix, PathToString(resolvedPath));
+            return false;
+        }
+        return extractOk;
+    }))
+        return false;
+    if(!extractOk)
+        return false;
+    b8 invertedOrientation = false;
+    if(!TransformPhysicsSourceVertices(
+        VectorSingle(opts.sourceScale),
+        VectorSingle(opts.sourceRotation),
+        VectorSingle(opts.sourceOffset),
+        outVertices,
+        invertedOrientation
+    )){
+        error("{} '{}': invalid source mesh transform", prefix, PathToString(ownerNwbFile));
+        return false;
+    }
+    if(reverseTriangleWinding && invertedOrientation)
+        ReverseTriangleWinding(outIndices);
+    return true;
+}
+
 b8 LoadPhysicsSourceMeshWithOptions(
     in Path ownerNwbFile,
     in PhysicsSourceMeshOptions opts,
@@ -594,43 +573,8 @@ b8 LoadPhysicsSourceMeshWithOptions(
     Path resolvedPath;
     ResolvePhysicsSourcePath(ownerNwbFile, opts.sourceMesh, resolvedPath);
 
-    if(HasCaseInsensitiveExtensionSuffix(opts.sourceMesh, ".nwb")){
-        b8 foundVar = false;
-        b8 extractOk = false;
-        if(!VisitMetadataDocumentFile(resolvedPath, prefix, lambda[in resolvedPath, in opts, in prefix, mut foundVar, mut extractOk, mut outVertices, mut outIndices](in MetascriptDocument doc) -> b8{
-            doc.forEachDeclaration(lambda[in resolvedPath, in opts, in prefix, in doc, mut foundVar, mut extractOk, mut outVertices, mut outIndices](in StringView declType, in StringView declVar) -> b8{
-                if((declType == "mesh" || declType == "skinned_mesh") && (opts.sourceSubmesh.empty() || declVar == opts.sourceSubmesh)){
-                    foundVar = true;
-                    const Optional<in MetascriptValue> valOpt = doc.borrowVariable(declVar);
-                    if(!valOpt.has_value() || !valOpt.value().isMap()){
-                        error("{} '{}': source .nwb mesh variable '{}' must be a map", prefix, PathToString(resolvedPath), declVar);
-                        extractOk = false;
-                        return false;
-                    }
-                    extractOk = ExtractNwbMeshPositionsAndIndices(resolvedPath, prefix, valOpt.value(), outVertices, outIndices);
-                    return false;
-                }
-                return true;
-            });
-            if(!foundVar){
-                error("{} '{}': source .nwb contains no matching mesh declaration", prefix, PathToString(resolvedPath));
-                return false;
-            }
-            return extractOk;
-        }))
-            return false;
-        if(!extractOk)
-            return false;
-        return ApplyNwbSourceMeshTransform(
-            ownerNwbFile,
-            prefix,
-            VectorSingle(opts.sourceScale),
-            VectorSingle(opts.sourceRotation),
-            VectorSingle(opts.sourceOffset),
-            outVertices,
-            outIndices
-        );
-    }
+    if(HasCaseInsensitiveExtensionSuffix(opts.sourceMesh, ".nwb"))
+        return LoadPhysicsNwbSourceMesh(ownerNwbFile, resolvedPath, opts, prefix, true, outVertices, outIndices);
 
     if(!LoadExternalMeshFile(
         resolvedPath,
@@ -642,6 +586,67 @@ b8 LoadPhysicsSourceMeshWithOptions(
         outVertices,
         outIndices,
         outTriMaterialIndices
+    )){
+        error("{} '{}': failed to load external mesh file '{}'", prefix, PathToString(ownerNwbFile), opts.sourceMesh);
+        return false;
+    }
+    return true;
+}
+
+b8 LoadPhysicsSourceMeshTriangles(
+    in Path ownerNwbFile,
+    in PhysicsSourceMeshOptions opts,
+    in StringView prefix,
+    mut Vector<f32x4> outVertices,
+    mut Vector<u32> outIndices
+){
+    outVertices.clear();
+    outIndices.clear();
+    Path resolvedPath;
+    ResolvePhysicsSourcePath(ownerNwbFile, opts.sourceMesh, resolvedPath);
+
+    if(HasCaseInsensitiveExtensionSuffix(opts.sourceMesh, ".nwb"))
+        return LoadPhysicsNwbSourceMesh(ownerNwbFile, resolvedPath, opts, prefix, true, outVertices, outIndices);
+
+    if(!LoadExternalMeshTriangles(
+        resolvedPath,
+        VectorSingle(opts.sourceScale),
+        VectorSingle(opts.sourceRotation),
+        VectorSingle(opts.sourceOffset),
+        opts.sourceSubmesh,
+        opts.sourceNormalizeUnits,
+        outVertices,
+        outIndices
+    )){
+        error("{} '{}': failed to load external mesh file '{}'", prefix, PathToString(ownerNwbFile), opts.sourceMesh);
+        return false;
+    }
+    return true;
+}
+
+b8 LoadPhysicsSourceMeshVertices(
+    in Path ownerNwbFile,
+    in PhysicsSourceMeshOptions opts,
+    in StringView prefix,
+    mut Vector<f32x4> outVertices
+){
+    outVertices.clear();
+    Path resolvedPath;
+    ResolvePhysicsSourcePath(ownerNwbFile, opts.sourceMesh, resolvedPath);
+
+    if(HasCaseInsensitiveExtensionSuffix(opts.sourceMesh, ".nwb")){
+        Vector<u32> parsedIndices;
+        return LoadPhysicsNwbSourceMesh(ownerNwbFile, resolvedPath, opts, prefix, false, outVertices, parsedIndices);
+    }
+
+    if(!LoadExternalMeshVertices(
+        resolvedPath,
+        VectorSingle(opts.sourceScale),
+        VectorSingle(opts.sourceRotation),
+        VectorSingle(opts.sourceOffset),
+        opts.sourceSubmesh,
+        opts.sourceNormalizeUnits,
+        outVertices
     )){
         error("{} '{}': failed to load external mesh file '{}'", prefix, PathToString(ownerNwbFile), opts.sourceMesh);
         return false;
@@ -795,9 +800,7 @@ b8 BuildCookHullFromMapValue(
     }
 
     if(srcOpts.hasSourceMesh){
-        Vector<u32> dummyIndices;
-        Vector<u16> dummyTriMats;
-        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, prefix, points, dummyIndices, dummyTriMats))
+        if(!LoadPhysicsSourceMeshVertices(file, srcOpts, prefix, points))
             return false;
     }
 
@@ -913,8 +916,7 @@ Expected<CompoundHullCookEntry> ParseCompoundHullCookMetadata(in Name virtualPat
             return MakeUnexpected(Failure());
         }
         if(srcOpts.hasSourceMesh){
-            Vector<u16> dummyTriMats;
-            if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, s_CompoundHullDiagnosticPrefix, vertices, indices, dummyTriMats))
+            if(!LoadPhysicsSourceMeshTriangles(file, srcOpts, s_CompoundHullDiagnosticPrefix, vertices, indices))
                 return MakeUnexpected(Failure());
         }
         if(!ValidateCookTriangleMesh(
@@ -1428,8 +1430,7 @@ b8 BuildCookSdfShapeFromMapValue(
         return false;
     }
     if(srcOpts.hasSourceMesh){
-        Vector<u16> dummyTriMats;
-        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, prefix, vertices, indices, dummyTriMats))
+        if(!LoadPhysicsSourceMeshTriangles(file, srcOpts, prefix, vertices, indices))
             return false;
     }
     if(!ValidateCookTriangleMesh(
@@ -1515,14 +1516,14 @@ b8 BuildCookChainShapeFromMapValue(
         if(key == "ghost_start"){
             if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, ghostStart))
                 return false;
-            ghostStart = VectorSetW(ghostStart, 1.0f);
+            ghostStart = VectorSetW(ghostStart, 0.0f);
             hasGhostStart = true;
             return true;
         }
         if(key == "ghost_end"){
             if(!DecodePhysicsFloat3Value(file, fieldVal, prefix, key, ghostEnd))
                 return false;
-            ghostEnd = VectorSetW(ghostEnd, 1.0f);
+            ghostEnd = VectorSetW(ghostEnd, 0.0f);
             hasGhostEnd = true;
             return true;
         }
@@ -1573,7 +1574,9 @@ b8 BuildCookChainShapeFromMapValue(
         defaultMat,
         Span<SurfaceMaterial>(materials.data(), materials.size()),
         Span<u16>(segMatIndices.data(), segMatIndices.size()),
+        hasGhostStart,
         ghostStart,
+        hasGhostEnd,
         ghostEnd
     );
     if(!built.has_value()){

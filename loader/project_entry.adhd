@@ -37,9 +37,6 @@ extern class ProjectRuntimeContext{
     b8 flushTelemetryUpload(in b8 clearAfterUpload = false);
     void setPerfCapture(in PerfCaptureOptions options);
     TimingView gpuTimingView()const;
-    b8 isShaderHotReloadEnabled()const;
-    b8 setAssetBinaryOverride(in Name virtualPath, in Span<u8> bytes);
-    b8 clearAssetBinaryOverride(in Name virtualPath);
 };
 
 [cpp_header("<loader/project_entry.h>"), cpp_name("::NWB::IProjectEntryCallbacks")]

@@ -135,6 +135,62 @@ class LauncherProfileProcessTests(unittest.TestCase):
                 readiness.wait_for_logserver(12345, "expected-token", 0.1, process)
         self.assertLess(readiness.time.monotonic() - start, 1.0)
 
+    def test_readiness_does_not_swallow_connect_oserror(self):
+        process = mock.Mock()
+        process.poll.return_value = None
+        with mock.patch.object(readiness.socket, "create_connection", side_effect=OSError("connection refused")) as connect:
+            with self.assertRaisesRegex(readiness.ReadinessError, "readiness check failed: connection refused"):
+                readiness.wait_for_logserver(12345, "expected-token", 1.0, process)
+        connect.assert_called_once()
+
+    def test_readiness_channel_accepts_ephemeral_bound_port_and_verifies_identity(self):
+        import socket
+        import threading
+
+        process = mock.Mock()
+        process.poll.return_value = None
+        with readiness.ReadinessChannel() as channel:
+            def notify():
+                with socket.create_connection(("127.0.0.1", channel.port), timeout=1.0) as client:
+                    client.sendall(b"45678 expected-token\n")
+
+            thread = threading.Thread(target=notify)
+            thread.start()
+            try:
+                with mock.patch.object(readiness, "wait_for_logserver") as wait_http:
+                    bound_port = channel.wait("expected-token", 1.0, process)
+            finally:
+                thread.join(timeout=1.0)
+        self.assertEqual(45678, bound_port)
+        wait_http.assert_called_once()
+        self.assertEqual(45678, wait_http.call_args.args[0])
+        self.assertEqual("expected-token", wait_http.call_args.args[1])
+
+    def test_readiness_channel_rejects_mismatched_token_and_child_exit(self):
+        import socket
+        import threading
+
+        process = mock.Mock()
+        process.poll.return_value = None
+        with readiness.ReadinessChannel() as channel:
+            def notify_wrong():
+                with socket.create_connection(("127.0.0.1", channel.port), timeout=1.0) as client:
+                    client.sendall(b"45678 wrong-token\n")
+
+            thread = threading.Thread(target=notify_wrong)
+            thread.start()
+            try:
+                with self.assertRaisesRegex(readiness.ReadinessError, "different readiness identity"):
+                    channel.wait("expected-token", 1.0, process)
+            finally:
+                thread.join(timeout=1.0)
+
+        exited = mock.Mock(returncode=9)
+        exited.poll.return_value = 9
+        with readiness.ReadinessChannel() as channel:
+            with self.assertRaisesRegex(readiness.ReadinessError, "exited during readiness"):
+                channel.wait("expected-token", 1.0, exited)
+
     def test_cleanup_diagnostic_failure_still_forces_and_reaps_process(self):
         process = mock.Mock(pid=702)
         process.poll.return_value = None

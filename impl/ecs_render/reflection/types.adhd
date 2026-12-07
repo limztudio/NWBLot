@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/reflection/gpu/frame_constants.adhd>
+#include <impl/ecs_render/reflection/frame_constants.adhd>
 #include <impl/ecs_render/reflection/statistics_types.adhd>
 
 
@@ -42,16 +42,16 @@ const u64 s_ReflectionFeedbackEntryBytes = 4u;
 const u64 s_ReflectionFeedbackMaxCount = 0xffffffffull;
 const u32 s_ReflectionFeedbackWriteEnabled = 1u;
 const u32 s_ReflectionFeedbackPreviousValid = 2u;
-const StringView s_ReflectionHwOpticalVariant = "NWB_REFLECTION_OPTICAL_TRANSPORT=1;NWB_RT_CSG_ENABLED=0";
-const StringView s_ReflectionHwPlainVariant = "NWB_REFLECTION_OPTICAL_TRANSPORT=0;NWB_RT_CSG_ENABLED=0";
-const StringView s_ReflectionHwUnspecifiedVariant = "NWB_REFLECTION_OPTICAL_TRANSPORT=2;NWB_RT_CSG_ENABLED=0";
-const StringView s_ReflectionHwFastOpticalVariant = "NWB_REFLECTION_OPTICAL_TRANSPORT=3;NWB_RT_CSG_ENABLED=0";
+const StringView s_ReflectionHwOpticalVariant = "NWB_REFLECTION_HW_VARIANT=1";
+const StringView s_ReflectionHwPlainVariant = "NWB_REFLECTION_HW_VARIANT=0";
+const StringView s_ReflectionHwUnspecifiedVariant = "NWB_REFLECTION_HW_VARIANT=2";
+const StringView s_ReflectionHwFastOpticalVariant = "NWB_REFLECTION_HW_VARIANT=3";
 const StringView s_ReflectionBuildArgsVariant = "NWB_REFLECTION_OPTICAL_ARGS=0;NWB_RT_CSG_ENABLED=0";
 const StringView s_ReflectionOpticalBuildArgsVariant = "NWB_REFLECTION_OPTICAL_ARGS=1;NWB_RT_CSG_ENABLED=0";
 const StringView s_ReflectionCsgBuildArgsVariant = "NWB_REFLECTION_OPTICAL_ARGS=0;NWB_RT_CSG_ENABLED=1";
-const StringView s_ReflectionHwCsgOpticalVariant = "NWB_REFLECTION_OPTICAL_TRANSPORT=1;NWB_RT_CSG_ENABLED=1";
-const StringView s_ReflectionHwCsgPlainVariant = "NWB_REFLECTION_OPTICAL_TRANSPORT=0;NWB_RT_CSG_ENABLED=1";
-const StringView s_ReflectionHwCsgUnspecifiedVariant = "NWB_REFLECTION_OPTICAL_TRANSPORT=2;NWB_RT_CSG_ENABLED=1";
+const StringView s_ReflectionHwCsgOpticalVariant = "NWB_REFLECTION_HW_VARIANT=5";
+const StringView s_ReflectionHwCsgPlainVariant = "NWB_REFLECTION_HW_VARIANT=4";
+const StringView s_ReflectionHwCsgUnspecifiedVariant = "NWB_REFLECTION_HW_VARIANT=6";
 const StringView s_ReflectionSpatialRadius1Variant = "NWB_REFLECTION_SPATIAL_RADIUS=1";
 const StringView s_ReflectionSpatialRadius2Variant = "NWB_REFLECTION_SPATIAL_RADIUS=2";
 const StringView s_ReflectionSpatialRadius3Variant = "NWB_REFLECTION_SPATIAL_RADIUS=3";

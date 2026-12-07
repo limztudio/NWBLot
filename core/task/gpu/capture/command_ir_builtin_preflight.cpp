@@ -350,33 +350,6 @@ Expected<Texture*, GpuCommandIrReplayError::Enum> ResolveGraphTexture(const GpuT
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuCommandIrReplayError::Enum GpuCommandIrBuiltinPreflight::Validate(
-    const GpuCommandIrBuiltinTaskRecord& record,
-    const BinaryByteView blobBytes,
-    const GpuTaskGraphDeclarationReadView& graph,
-    const GpuTaskGraphTaskView& task,
-    const GpuPhysicalQueueInfo& queue
-)noexcept{
-    using namespace __hidden_gpu_command_ir_builtin_preflight;
-    switch(record.opcode){
-    case GpuCommandIrOpcode::CopyBuffer:
-        return ValidateBufferCopyImpl(record.source, record.destination, record.sourceOffsetBytes, record.destinationOffsetBytes, record.dataSizeBytes, graph, task);
-    case GpuCommandIrOpcode::CopyTexture:
-        return ValidateTextureCopyImpl(record.source, record.destination, record.sourceSlice, record.destinationSlice, graph, task, queue);
-    case GpuCommandIrOpcode::ClearBuffer:
-        return ValidateBufferClearImpl(record.destination, graph, task);
-    case GpuCommandIrOpcode::ClearTexture:
-        return ValidateTextureClearImpl(record.destination, record.destinationSubresources, record.clearTextureValueType, record.clearDepth, record.clearStencil, graph, task, queue);
-    case GpuCommandIrOpcode::ClearTextureRectUInt:
-        return ValidateTextureRectUIntClearImpl(record.destination, record.destinationSubresources, record.clearRect, graph, task, queue);
-    case GpuCommandIrOpcode::UploadBuffer:
-    case GpuCommandIrOpcode::UploadTexture:
-        return GpuCommandIrDetail::ValidateUploadOperation(record, blobBytes, graph, task, queue);
-    default:
-        return GpuCommandIrReplayError::InvalidStream;
-    }
-}
-
 GpuCommandIrReplayError::Enum GpuCommandIrBuiltinPreflight::ValidateWire(
     const GpuCommandIrWireOpcode::Enum opcode,
     const u8* const recordPtr,

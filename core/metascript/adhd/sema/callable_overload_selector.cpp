@@ -75,7 +75,7 @@ NWB_ADHD_BEGIN
     return score;
 }
 
-[[nodiscard]] const MethodDecl* CallableOverloadSelector::FindScoredClassCallable(
+[[nodiscard]] MethodDecl* CallableOverloadSelector::FindScoredClassCallable(
     const SymbolTable& symbols,
     const ClassDecl& classDecl,
     const MStringView name,
@@ -87,9 +87,9 @@ NWB_ADHD_BEGIN
     const Span<const u8> argIsMut,
     const b8 staticOnly
 )noexcept{
-    const MethodDecl* bestMatch = nullptr;
+    MethodDecl* bestMatch = nullptr;
     i32 bestScore = -1;
-    for(const MethodDecl* m : classDecl.methods){
+    for(MethodDecl* m : classDecl.methods){
         if(!m || m->isConstructor || m->isDestructor || m->isOperator != isOperator || m->name != name)
             continue;
         if(staticOnly && !m->isStatic)
@@ -103,10 +103,10 @@ NWB_ADHD_BEGIN
     return bestMatch;
 }
 
-const MethodDecl* CallableOverloadSelector::FindClassConstructor(const SymbolTable& symbols, const ClassDecl& classDecl, const usize argCount, const b8 requirePublic, const Span<const MStringView> argTypeNames, const Span<const u8> argIsMut)noexcept{
-    const MethodDecl* bestMatch = nullptr;
+MethodDecl* CallableOverloadSelector::FindClassConstructor(const SymbolTable& symbols, const ClassDecl& classDecl, const usize argCount, const b8 requirePublic, const Span<const MStringView> argTypeNames, const Span<const u8> argIsMut)noexcept{
+    MethodDecl* bestMatch = nullptr;
     i32 bestScore = -1;
-    for(const MethodDecl* m : classDecl.methods){
+    for(MethodDecl* m : classDecl.methods){
         if(!m || !m->isConstructor)
             continue;
         const b8 exactArity = (m->params.size() == argCount);

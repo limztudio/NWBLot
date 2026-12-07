@@ -157,8 +157,14 @@ b8 CheckUiLayerSmokePersistentState(mut ProjectRuntimeContext context){
     const auto first = context.graphics.createBuffer(desc);
     const auto second = context.graphics.createBuffer(desc);
     mut Device device = context.graphics.getDevice();
-    const auto list = device.createCommandList();
-    if(!first.has_value() || !second.has_value() || !list.has_value())
+    const GpuPhysicalQueueId queue = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
+    if(!first.has_value() || !second.has_value() || !queue.valid())
+        return false;
+
+    CommandListParameters cmdParams();
+    cmdParams.setPhysicalQueue(queue);
+    const auto list = device.createCommandList(cmdParams);
+    if(!list.has_value())
         return false;
 
     CommandListResourceStateHandoff state(context.objectArena);
@@ -167,8 +173,7 @@ b8 CheckUiLayerSmokePersistentState(mut ProjectRuntimeContext context){
     commands.beginTrackingBufferState(first.value().deref(), ResourceStates::CopyDest);
     commands.beginTrackingBufferState(second.value().deref(), ResourceStates::CopyDest);
     commands.close(state);
-    const GpuPhysicalQueueId queue = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
-    if(!state.valid() || !queue.valid() || commands.commandRecordingFailed())
+    if(!state.valid() || commands.commandRecordingFailed())
         return false;
 
     GpuPersistentResourceStateCache cache(context.objectArena);

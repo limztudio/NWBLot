@@ -38,7 +38,7 @@ struct KeepAllEntries{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-template<typename ArenaT, typename PredicateT>
+template<ArenaLike ArenaT, typename PredicateT>
 [[nodiscard]] inline Expected<void, ErrorCode> ApplyDirectoryRetention(ArenaT& arena, const Path<ArenaT>& directory, const usize maxEntries, PredicateT&& shouldRetainPath){
     if(maxEntries == 0u)
         return {};
@@ -80,7 +80,7 @@ template<typename ArenaT, typename PredicateT>
     return {};
 }
 
-template<typename ArenaT>
+template<ArenaLike ArenaT>
 [[nodiscard]] inline Expected<void, ErrorCode> ApplyDirectoryRetention(ArenaT& arena, const Path<ArenaT>& directory, const usize maxEntries){
     return ApplyDirectoryRetention(arena, directory, maxEntries, GlobalFilesystemRetentionDetail::KeepAllEntries{});
 }

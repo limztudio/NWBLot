@@ -156,59 +156,19 @@ class SurfelGiTaskBuilder : NoCopy{
         this.m_graph = graph;
     }
 
-    public Expected<GpuTaskId> declareAgeFreeTask(
+    public Expected<GpuTaskId> declarePhaseTask(
         in GpuTaskDesc desc,
         in DeferredLightingGraphResources deferredLightingResources,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> asyncTiming
+        in SurfelGraphPhase phase
     );
-    public Expected<GpuTaskId> declareHashBuildTask(
+    public Expected<GpuTaskId> declarePhaseTask(
         in GpuTaskDesc desc,
         in DeferredLightingGraphResources deferredLightingResources,
         mut DeferredFrameTargets targets,
         mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> asyncTiming
-    );
-    public Expected<GpuTaskId> declareSpawnTask(
-        in GpuTaskDesc desc,
-        in DeferredLightingGraphResources deferredLightingResources,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> asyncTiming
-    );
-    public Expected<GpuTaskId> declareTraceBuildArgsTask(
-        in GpuTaskDesc desc,
-        in DeferredLightingGraphResources deferredLightingResources,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> asyncTiming
-    );
-    public Expected<GpuTaskId> declareTraceTask(
-        in GpuTaskDesc desc,
-        in DeferredLightingGraphResources deferredLightingResources,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> asyncTiming
-    );
-    public Expected<GpuTaskId> declareResolveTask(
-        in GpuTaskDesc desc,
-        in DeferredLightingGraphResources deferredLightingResources,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> asyncTiming
-    );
-    public Expected<GpuTaskId> declareTerminalTask(
-        in GpuTaskDesc desc,
-        in DeferredLightingGraphResources deferredLightingResources,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket
-    );
-    public Expected<GpuTaskId> declareTerminalTask(
-        in GpuTaskDesc desc,
-        in DeferredLightingGraphResources deferredLightingResources,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
+        in SurfelGraphPhase phase,
         mut Optional<GpuTimingMeasure> asyncTiming
     );
 }

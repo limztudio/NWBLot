@@ -109,22 +109,15 @@ class CharacterControllerDef{
 }
 
 VectorSingle ComputeValidCharacterScale(in VectorSingle rawScale){
-    f32 sx = rawScale.x;
-    f32 sy = rawScale.y;
-    f32 sz = rawScale.z;
-    if(!IsFinite(VectorSingle(sx)) || Abs(VectorSingle(sx)).x <= 1.0e-4f)
-        sx = 1.0f;
-    if(!IsFinite(VectorSingle(sy)) || Abs(VectorSingle(sy)).x <= 1.0e-4f)
-        sy = 1.0f;
-    if(!IsFinite(VectorSingle(sz)) || Abs(VectorSingle(sz)).x <= 1.0e-4f)
-        sz = 1.0f;
-    return VectorSingle(sx, sy, sz, 0.0f);
+    const VectorSingle isBad = VectorOrInt(
+        VectorOrInt(VectorIsNaN(rawScale), VectorIsInfinite(rawScale)),
+        VectorLessOrEqual(Abs(rawScale), VectorSingle(1.0e-4f))
+    );
+    return VectorSingle(VectorSelect(rawScale, VectorSingle(1.0f), isBad), 0.0f);
 }
 
 b8 CharacterScaleIsUnit(in VectorSingle scaleVec){
-    return Abs(VectorSingle(scaleVec.x - 1.0f)).x <= 1.0e-5f
-        && Abs(VectorSingle(scaleVec.y - 1.0f)).x <= 1.0e-5f
-        && Abs(VectorSingle(scaleVec.z - 1.0f)).x <= 1.0e-5f;
+    return Vector3LessOrEqual(Abs(scaleVec - VectorSingle(1.0f)), VectorSingle(1.0e-5f));
 }
 
 VectorSingle ComputeBodyWorldShapeRotation(in PhysicsWorld world, in BodyId bodyId, in Shape shape){
@@ -1508,7 +1501,7 @@ class CharacterController{
         this.groundMaterial = world.resolveShapeContactMaterial(gShape, triIdx, subShapeIdx);
         const VectorSingle shapeRot = ComputeBodyWorldShapeRotation(world, this.groundBodyId, gShape);
         this.m_groundShapeRot = f32x4(shapeRot);
-        if(this.groundMaterial.surfaceVelocity.w != 0.0f && IsFinite(VectorSingle(this.groundMaterial.surfaceVelocity).xyz)){
+        if(this.groundMaterial.hasSurfaceVelocity && IsFinite(VectorSingle(this.groundMaterial.surfaceVelocity).xyz)){
             const VectorSingle convW = Vector3Rotate(VectorSingle(this.groundMaterial.surfaceVelocity, 0.0f), shapeRot);
             this.m_groundConveyorVelocity = f32x4(convW, 0.0f);
             inoutGroundVel = inoutGroundVel + convW;

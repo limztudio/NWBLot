@@ -3,10 +3,9 @@
 
 
 NwbMeshSurface NWB_MATERIAL_SURFACE_FUNCTION(in NwbMeshSurfaceInputs inputs){
-    const NwbMeshInstanceData instance = NwbMeshLoadInstance(inputs.material);
-    const NwbSmokeRuntimeMaterial runtime = NwbMaterialBindLoadRuntime(inputs.material, instance);
-    const VectorHalf tint = VectorHalf(runtime.color_tint.x, runtime.color_tint.y, runtime.color_tint.z, 0.0h);
-    NwbMeshSurface result = NwbMakeGlassSurface(tint, VectorSingle(inputs.normal), s_ShaderMeshSurfaceIorGlass, tint, runtime.color_tint.w);
+    const NwbSmokeSurfaceInterface mat = GpuLoadMaterial<NwbSmokeSurfaceInterface>(inputs.material);
+    const VectorHalf tint = VectorHalf(mat.runtime.color_tint.x, mat.runtime.color_tint.y, mat.runtime.color_tint.z, 0.0h);
+    NwbMeshSurface result = NwbMakeGlassSurface(tint, VectorSingle(inputs.normal), s_ShaderMeshSurfaceIorGlass, tint, mat.runtime.color_tint.w);
     result.shadowAbsorptionTint = f16x4(tint.x, tint.y, tint.z, 1.0h);
     return result;
 }

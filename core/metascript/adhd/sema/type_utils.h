@@ -21,8 +21,6 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-inline constexpr usize s_InferredLambdaCaptureBytes = 64u;
-
 namespace GenericParamKind{
     enum Enum : u8{
         SingleType,
@@ -357,7 +355,7 @@ struct BuiltinFieldInfo{
     MStringView fieldName{};
     MStringView fieldTypeName{};
     MStringView elemTypeName{};
-    MStringView countText{};
+    const Expr* countExpr = nullptr;
 };
 
 struct BuiltinFunctionArgRuleInfo{
@@ -420,7 +418,7 @@ struct BuiltinContainerArgConstraintInfo{
     usize templateArgCount = 0u;
     b8 isExactElementCheck = false;
     b8 checksContiguousSequence = false;
-    MStringView countText{};
+    u64 expectedCount = 0u;
 };
 
 struct BuiltinSpecialFunctionInfo{
@@ -601,7 +599,7 @@ template<typename ResolveTypeFn, typename ParseCountFn>
         if(!type.templateArgs.empty() && type.templateArgs[0].type)
             resolveType(*type.templateArgs[0].type, depth + 1u, elemSize, elemAlign);
         if(type.templateArgs.size() >= 2u)
-            count = parseCount(type.templateArgs[1].constantOrTypeName());
+            count = parseCount(type.templateArgs[1]);
         if(genericInfo.inlineLayoutKind == InlineLayoutKind::Array){
             outSize = elemSize * count;
             outAlign = elemAlign;

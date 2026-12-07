@@ -1,0 +1,385 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "solver_body_helpers.adhd"
+#include "impl/physics/shared/subsystems_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#define NWB_PHYSICS_SUBSYS_PROFILE 1
+#include "gpu_subsystems_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/physics/gpu/gpu_soft_step_cs"), shader_opt("maximal")]
+class GpuSoftStepPipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuPhysicsSoftStepPush push
+    ){
+        const u32 tid = dispatchThreadID.x;
+        if(tid >= push.itemCount)
+            return;
+
+        const u32 mode = push.mode;
+        const u32 flags = push.flags;
+        const u32 pSlot = push.particleSlot;
+        const u32 stateSlot = push.stateSlot;
+
+        if(mode == s_GpuSubsysModeSoftPredict){
+            const u32 fieldSlot = push.fieldSlot;
+            const u32 fluidSlot = push.fluidSlot;
+            const u32 gerstnerSlot = push.gerstnerSlot;
+            const u32 vecGridSlot = push.vecGridSlot;
+            const u32 fieldCount = push.fieldCount;
+            const u32 fluidCount = push.fluidCount;
+            const f32 h = push.deltaTime;
+            const f32 dampScale = push.dampingScale;
+            const f32 dragCoeff = push.dragCoeff;
+            const f32 timeSec = push.timeSec;
+            const VectorSingle grav = VectorSingle(push.gravityX, push.gravityY, push.gravityZ, 0.0f);
+            const f32 rawParticleRadius = push.particleRadius;
+            f32 invH = 1.0e5f;
+            if(h > 1.0e-5f)
+                invH = 1.0f / h;
+
+            const VectorSingle posInvMass = g_NwbPhysicsFloat4Buffers[pSlot][tid];
+            GpuPhysicsSoftParticleState st = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tid];
+            const VectorSingle velPad = st.velPad;
+            const VectorSingle extForcePad = st.extForcePad;
+            st.prevPosition = posInvMass.xyz;
+            const u32 pFlags = st.flags;
+            const f32 invMass = posInvMass.w;
+            if((pFlags & 1u) != 0u || invMass <= 0.0f){
+                st.velPad = VectorSingle(0.0f);
+                RWStructuredBuffer<GpuPhysicsSoftParticleState, Std430DataLayout> stateBuf = g_NwbPhysicsSoftParticleStateBuffers[stateSlot];
+                stateBuf[tid] = st;
+                return;
+            }
+
+            const VectorSingle curPos = VectorSingle(posInvMass.xyz, 0.0f);
+            const VectorSingle curVel = VectorSingle(velPad.xyz, 0.0f);
+            const f32 mass = 1.0f / invMass;
+            VectorSingle totalF = VectorSingle(extForcePad.xyz, 0.0f);
+            const f32 dragK = Clamp(dragCoeff * 4.0f, 0.05f, 4.0f) * mass;
+            VectorSingle dummyTrq = VectorSingle(0.0f);
+            b8 localGravSubApplied = false;
+            if(fieldSlot != s_NullIndex && fieldCount > 0u){
+                for(u32 fi = 0u; fi < fieldCount; ++fi)
+                    totalF += NwbPhysicsSubsysEvalForceField(g_NwbPhysicsForceFieldBuffers[fieldSlot][fi], vecGridSlot, curPos, curVel, VectorSingle(0.0f), mass, dragK, VectorSingle(0.0f), VectorSingle(0.0f), rawParticleRadius, false, timeSec, invH, grav, 1.0f, dummyTrq, localGravSubApplied);
+            }
+            if(fluidSlot != s_NullIndex && fluidCount > 0u){
+                const f32 pRad = Max(rawParticleRadius, 1.0e-2f);
+                const f32 pVol = (4.0f / 3.0f) * 3.1415926535897932f * pRad * pRad * pRad;
+                for(u32 fli = 0u; fli < fluidCount; ++fli){
+                    const GpuPhysicsFluidVolume fl = g_NwbPhysicsFluidVolumeBuffers[fluidSlot][fli];
+                    if(fl.enabledFlag == 0u)
+                        continue;
+                    const VectorSingle flSurfNormOff = fl.surfaceNormalOffset;
+                    const VectorSingle surfN = NwbPhysicsSafeNormal(VectorSingle(flSurfNormOff.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                    if(!NwbPhysicsSubsysFluidCoarseMayOverlap(fl, curPos, surfN, pRad + 1.0e-3f))
+                        continue;
+                    f32 d = 0.0f;
+                    VectorSingle flowVel = VectorSingle(0.0f);
+                    VectorSingle localSurfN = surfN;
+                    VectorSingle waveT1 = VectorSingle(0.0f);
+                    VectorSingle waveT2 = VectorSingle(0.0f);
+                    NwbPhysicsComputeTangentBasis(surfN, waveT1, waveT2);
+                    NwbPhysicsSubsysFluidEvalSurfaceWithBasis(fl, gerstnerSlot, curPos, surfN, waveT1, waveT2, timeSec, d, flowVel, localSurfN);
+                    if(d + pRad > 0.0f){
+                        const f32 hCap = Clamp(d + pRad, 0.0f, 2.0f * pRad);
+                        const f32 vCap = (3.1415926535897932f / 3.0f) * hCap * hCap * (3.0f * pRad - hCap);
+                        const f32 frac = Clamp(vCap / Max(pVol, 1.0e-7f), 0.0f, 1.0f);
+                        const f32 dispM = fl.boundsMaxDensity.w * vCap;
+                        VectorSingle flForce = VectorSingle(0.0f);
+                        VectorSingle flUnusedCob = VectorSingle(0.0f);
+                        NwbPhysicsSubsysComputeFluidDragLiftForce(
+                            fl, mass, frac, 3.1415926535897932f * pRad * pRad * frac, dispM, invH, grav, 1.0f,
+                            flowVel, curVel, localSurfN, flForce, flUnusedCob
+                        );
+                        totalF += flForce;
+                    }
+                }
+            }
+
+            const VectorSingle acc = grav + totalF * invMass;
+            const VectorSingle newVel = (curVel + acc * h) * dampScale;
+            st.velPad = VectorSingle(newVel.xyz, 0.0f);
+            const VectorSingle nextPos = curPos + newVel * h;
+            RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
+            pBuf[tid] = VectorSingle(nextPos.xyz, posInvMass.w);
+            RWStructuredBuffer<GpuPhysicsSoftParticleState, Std430DataLayout> stateBuf = g_NwbPhysicsSoftParticleStateBuffers[stateSlot];
+            stateBuf[tid] = st;
+            return;
+        }
+
+        if(mode == s_GpuSubsysModeSoftDistanceColor){
+            const u32 idx = push.constraintOffset + tid;
+            const u32 dcSlot = push.constraintSlot;
+            const f32 invDt2 = push.invDeltaTime * push.invDeltaTime;
+            const b8 resetLambda = (flags & s_GpuSoftStepFlagResetLambda) != 0u;
+            const GpuPhysicsSoftDistConstraint dc = g_NwbPhysicsSoftDistConstraintBuffers[dcSlot][idx];
+            const VectorSingle dcRestCompLambda = dc.restCompLambdaPad;
+            f32 prevLambda = dcRestCompLambda.z;
+            if(resetLambda)
+                prevLambda = 0.0f;
+            const u32 i0 = dc.indices.x;
+            const u32 i1 = dc.indices.y;
+            if(i0 == i1){
+                if(resetLambda){
+                    RWStructuredBuffer<GpuPhysicsSoftDistConstraint, Std430DataLayout> dcBuf = g_NwbPhysicsSoftDistConstraintBuffers[dcSlot];
+                    dcBuf[idx].restCompLambdaPad.z = 0.0f;
+                }
+                return;
+            }
+            const VectorSingle p0 = g_NwbPhysicsFloat4Buffers[pSlot][i0];
+            const VectorSingle p1 = g_NwbPhysicsFloat4Buffers[pSlot][i1];
+            const f32 w0 = Max(p0.w, 0.0f);
+            const f32 w1 = Max(p1.w, 0.0f);
+            VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
+            VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
+            f32 lambdaVal = prevLambda;
+            if(!NwbPhysicsSolveSoftDistanceValues(dcRestCompLambda.x, dcRestCompLambda.y, invDt2, w0, w1, x0, x1, lambdaVal)){
+                if(resetLambda){
+                    RWStructuredBuffer<GpuPhysicsSoftDistConstraint, Std430DataLayout> dcBuf = g_NwbPhysicsSoftDistConstraintBuffers[dcSlot];
+                    dcBuf[idx].restCompLambdaPad.z = 0.0f;
+                }
+                return;
+            }
+            RWStructuredBuffer<GpuPhysicsSoftDistConstraint, Std430DataLayout> dcBuf = g_NwbPhysicsSoftDistConstraintBuffers[dcSlot];
+            dcBuf[idx].restCompLambdaPad.z = lambdaVal;
+            RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
+            if(w0 > 0.0f)
+                pBuf[i0] = VectorSingle(x0.xyz, p0.w);
+            if(w1 > 0.0f)
+                pBuf[i1] = VectorSingle(x1.xyz, p1.w);
+            return;
+        }
+
+        if(mode == s_GpuSubsysModeSoftVolumeColor){
+            const u32 idx = push.constraintOffset + tid;
+            const u32 vcSlot = push.constraintSlot;
+            const f32 invDt2 = push.invDeltaTime * push.invDeltaTime;
+            const b8 resetLambda = (flags & s_GpuSoftStepFlagResetLambda) != 0u;
+            const GpuPhysicsSoftVolConstraint vc = g_NwbPhysicsSoftVolConstraintBuffers[vcSlot][idx];
+            const VectorSingle vcRestCompLambda = vc.restCompLambdaPad;
+            f32 prevLambda = vcRestCompLambda.z;
+            if(resetLambda)
+                prevLambda = 0.0f;
+            const VectorSingle p0 = g_NwbPhysicsFloat4Buffers[pSlot][vc.indices.x];
+            const VectorSingle p1 = g_NwbPhysicsFloat4Buffers[pSlot][vc.indices.y];
+            const VectorSingle p2 = g_NwbPhysicsFloat4Buffers[pSlot][vc.indices.z];
+            const VectorSingle p3 = g_NwbPhysicsFloat4Buffers[pSlot][vc.indices.w];
+            const f32 w0 = Max(p0.w, 0.0f);
+            const f32 w1 = Max(p1.w, 0.0f);
+            const f32 w2 = Max(p2.w, 0.0f);
+            const f32 w3 = Max(p3.w, 0.0f);
+            VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
+            VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
+            VectorSingle x2 = VectorSingle(p2.xyz, 0.0f);
+            VectorSingle x3 = VectorSingle(p3.xyz, 0.0f);
+            f32 lambdaVal = prevLambda;
+            if(!NwbPhysicsSolveSoftVolumeValues(vcRestCompLambda.x, vcRestCompLambda.y, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, lambdaVal)){
+                if(resetLambda){
+                    RWStructuredBuffer<GpuPhysicsSoftVolConstraint, Std430DataLayout> vcBuf = g_NwbPhysicsSoftVolConstraintBuffers[vcSlot];
+                    vcBuf[idx].restCompLambdaPad.z = 0.0f;
+                }
+                return;
+            }
+            RWStructuredBuffer<GpuPhysicsSoftVolConstraint, Std430DataLayout> vcBuf = g_NwbPhysicsSoftVolConstraintBuffers[vcSlot];
+            vcBuf[idx].restCompLambdaPad.z = lambdaVal;
+            RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
+            if(w0 > 0.0f)
+                pBuf[vc.indices.x] = VectorSingle(x0.xyz, p0.w);
+            if(w1 > 0.0f)
+                pBuf[vc.indices.y] = VectorSingle(x1.xyz, p1.w);
+            if(w2 > 0.0f)
+                pBuf[vc.indices.z] = VectorSingle(x2.xyz, p2.w);
+            if(w3 > 0.0f)
+                pBuf[vc.indices.w] = VectorSingle(x3.xyz, p3.w);
+            return;
+        }
+
+        if(mode == s_GpuSubsysModeSoftBendingColor){
+            const u32 idx = push.constraintOffset + tid;
+            const u32 bcSlot = push.constraintSlot;
+            const f32 invDt2 = push.invDeltaTime * push.invDeltaTime;
+            const b8 resetLambda = (flags & s_GpuSoftStepFlagResetLambda) != 0u;
+            const GpuPhysicsSoftBendConstraint bc = g_NwbPhysicsSoftBendConstraintBuffers[bcSlot][idx];
+            const VectorSingle bcRestAngleCompLambda = bc.restAngleCompLambdaPad;
+            f32 prevLambda = bcRestAngleCompLambda.z;
+            if(resetLambda)
+                prevLambda = 0.0f;
+            const VectorSingle p0 = g_NwbPhysicsFloat4Buffers[pSlot][bc.indices.x];
+            const VectorSingle p1 = g_NwbPhysicsFloat4Buffers[pSlot][bc.indices.y];
+            const VectorSingle p2 = g_NwbPhysicsFloat4Buffers[pSlot][bc.indices.z];
+            const VectorSingle p3 = g_NwbPhysicsFloat4Buffers[pSlot][bc.indices.w];
+            const f32 w0 = Max(p0.w, 0.0f);
+            const f32 w1 = Max(p1.w, 0.0f);
+            const f32 w2 = Max(p2.w, 0.0f);
+            const f32 w3 = Max(p3.w, 0.0f);
+            VectorSingle x0 = VectorSingle(p0.xyz, 0.0f);
+            VectorSingle x1 = VectorSingle(p1.xyz, 0.0f);
+            VectorSingle x2 = VectorSingle(p2.xyz, 0.0f);
+            VectorSingle x3 = VectorSingle(p3.xyz, 0.0f);
+            f32 lambdaVal = prevLambda;
+            if(!NwbPhysicsSolveSoftDihedralBendingValues(bcRestAngleCompLambda.x, bcRestAngleCompLambda.y, invDt2, w0, w1, w2, w3, x0, x1, x2, x3, lambdaVal)){
+                if(resetLambda){
+                    RWStructuredBuffer<GpuPhysicsSoftBendConstraint, Std430DataLayout> bcBuf = g_NwbPhysicsSoftBendConstraintBuffers[bcSlot];
+                    bcBuf[idx].restAngleCompLambdaPad.z = 0.0f;
+                }
+                return;
+            }
+            RWStructuredBuffer<GpuPhysicsSoftBendConstraint, Std430DataLayout> bcBuf = g_NwbPhysicsSoftBendConstraintBuffers[bcSlot];
+            bcBuf[idx].restAngleCompLambdaPad.z = lambdaVal;
+            RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
+            if(w0 > 0.0f)
+                pBuf[bc.indices.x] = VectorSingle(x0.xyz, p0.w);
+            if(w1 > 0.0f)
+                pBuf[bc.indices.y] = VectorSingle(x1.xyz, p1.w);
+            if(w2 > 0.0f)
+                pBuf[bc.indices.z] = VectorSingle(x2.xyz, p2.w);
+            if(w3 > 0.0f)
+                pBuf[bc.indices.w] = VectorSingle(x3.xyz, p3.w);
+            return;
+        }
+
+        if(mode == s_GpuSubsysModeSoftAeroDrag){
+            const u32 triRangeSlot = push.triRangeSlot;
+            const u32 triIdxListSlot = push.triIdxListSlot;
+            const u32 surfTriSlot = push.surfTriSlot;
+            const u32 pOutSlot = push.particleOutSlot;
+            const f32 h = push.deltaTime;
+            const f32 dragC = Max(push.dragCoeff, 0.0f);
+            const f32 liftC = push.liftCoeff;
+            const VectorSingle windVel = VectorSingle(push.windVelX, push.windVelY, push.windVelZ, 0.0f);
+
+            const VectorSingle posInvMass = g_NwbPhysicsFloat4Buffers[pSlot][tid];
+            if(pOutSlot != s_NullIndex){
+                RWStructuredBuffer<f32x4, Std430DataLayout> pOutBuf = g_NwbPhysicsFloat4Buffers[pOutSlot];
+                pOutBuf[tid] = posInvMass;
+            }
+            if(posInvMass.w <= 0.0f)
+                return;
+            const u32 triStart = g_NwbPhysicsUintBuffers[triRangeSlot][tid * 2u + 0u];
+            const u32 triCnt = g_NwbPhysicsUintBuffers[triRangeSlot][tid * 2u + 1u];
+            if(triCnt == 0u || (dragC <= 0.0f && Abs(liftC) <= 1.0e-6f))
+                return;
+
+            VectorSingle totalDisp = VectorSingle(0.0f);
+            const b8 hasDrag = dragC > 0.0f;
+            const b8 hasLift = Abs(liftC) > 1.0e-6f;
+            const f32 dragCoeff = dragC * h / 6.0f;
+            for(u32 ti = 0u; ti < triCnt; ++ti){
+                const u32 triId = g_NwbPhysicsUintBuffers[triIdxListSlot][triStart + ti];
+                const GpuPhysicsSoftSurfaceTri tri = g_NwbPhysicsSoftSurfaceTriBuffers[surfTriSlot][triId];
+                const VectorSingle x0 = g_NwbPhysicsFloat4Buffers[pSlot][tri.i0];
+                const VectorSingle x1 = g_NwbPhysicsFloat4Buffers[pSlot][tri.i1];
+                const VectorSingle x2 = g_NwbPhysicsFloat4Buffers[pSlot][tri.i2];
+                const VectorSingle v0 = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tri.i0].velPad;
+                const VectorSingle v1 = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tri.i1].velPad;
+                const VectorSingle v2 = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tri.i2].velPad;
+                VectorSingle dragPush = VectorSingle(0.0f);
+                f32 baseCoeff = 0.0f;
+                VectorSingle liftDir = VectorSingle(0.0f);
+                f32 liftImpulseScalar = 0.0f;
+                if(!NwbPhysicsComputeSoftAeroDragTriangleValues(x0, x1, x2, v0, v1, v2, windVel, h, dragCoeff, hasLift, liftC, dragPush, baseCoeff, liftDir, liftImpulseScalar))
+                    continue;
+                totalDisp += NwbPhysicsAccumSoftAeroDispValues(posInvMass.w, hasDrag, dragPush, baseCoeff, liftDir, liftImpulseScalar);
+            }
+            u32 writePSlot = pSlot;
+            if(pOutSlot != s_NullIndex)
+                writePSlot = pOutSlot;
+            RWStructuredBuffer<f32x4, Std430DataLayout> writePBuf = g_NwbPhysicsFloat4Buffers[writePSlot];
+            writePBuf[tid] = VectorSingle((VectorSingle(posInvMass.xyz, 0.0f) + totalDisp).xyz, posInvMass.w);
+            return;
+        }
+
+        if(mode == s_GpuSubsysModeSoftVelUpdate){
+            const f32 invH = push.invDeltaTime;
+            const VectorSingle posInvMass = g_NwbPhysicsFloat4Buffers[pSlot][tid];
+            const GpuPhysicsSoftParticleState st = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][tid];
+            RWStructuredBuffer<GpuPhysicsSoftParticleState, Std430DataLayout> stateBuf = g_NwbPhysicsSoftParticleStateBuffers[stateSlot];
+            if((st.flags & 1u) != 0u || posInvMass.w <= 0.0f)
+                stateBuf[tid].velPad = VectorSingle(0.0f);
+            else{
+                const VectorSingle nextVel = (VectorSingle(posInvMass.xyz, 0.0f) - VectorSingle(st.prevPosition, 0.0f)) * invH;
+                stateBuf[tid].velPad = VectorSingle(nextVel.xyz, 0.0f);
+            }
+            if((flags & s_GpuSoftStepFlagClearExtForce) != 0u)
+                stateBuf[tid].extForcePad = VectorSingle(0.0f);
+            return;
+        }
+
+        if(mode == s_GpuSubsysModeSoftGoals){
+            const u32 goalSlot = push.goalSlot;
+            const u32 particleCount = push.particleCount;
+            const f32 h = push.deltaTime;
+            const GpuPhysicsSoftGoal goal = g_NwbPhysicsSoftGoalBuffers[goalSlot][tid];
+            const VectorSingle gTargetStiff = goal.targetPositionStiffness;
+            const u32 pIdx = goal.particleIndex;
+            if(pIdx >= particleCount)
+                return;
+            const VectorSingle posInvMass = g_NwbPhysicsFloat4Buffers[pSlot][pIdx];
+            const GpuPhysicsSoftParticleState st = g_NwbPhysicsSoftParticleStateBuffers[stateSlot][pIdx];
+            if((st.flags & 1u) != 0u || posInvMass.w <= 0.0f)
+                return;
+            VectorSingle nextPos = VectorSingle(posInvMass.xyz, 0.0f);
+            VectorSingle dampedPrev = VectorSingle(0.0f);
+            const b8 updatePrev = NwbPhysicsSolveSoftGoalValues(h, gTargetStiff.w, goal.damping, VectorSingle(gTargetStiff.xyz, 0.0f), VectorSingle(st.prevPosition, 0.0f), nextPos, dampedPrev);
+            RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
+            pBuf[pIdx] = VectorSingle(nextPos.xyz, posInvMass.w);
+            if(updatePrev){
+                RWStructuredBuffer<GpuPhysicsSoftParticleState, Std430DataLayout> stateBuf = g_NwbPhysicsSoftParticleStateBuffers[stateSlot];
+                stateBuf[pIdx].prevPosition = dampedPrev.xyz;
+            }
+            return;
+        }
+
+        if(mode == s_GpuSubsysModeSoftTethers){
+            const u32 idx = push.constraintOffset + tid;
+            const u32 tcSlot = push.constraintSlot;
+            const f32 invDt2 = push.invDeltaTime * push.invDeltaTime;
+            const b8 resetLambda = (flags & s_GpuSoftStepFlagResetLambda) != 0u;
+            const GpuPhysicsSoftDistConstraint tc = g_NwbPhysicsSoftDistConstraintBuffers[tcSlot][idx];
+            const VectorSingle tcRestCompLambda = tc.restCompLambdaPad;
+            f32 ioLambda = tcRestCompLambda.z;
+            if(resetLambda)
+                ioLambda = 0.0f;
+            const u32 aIdx = tc.indices.x;
+            const u32 pIdx = tc.indices.y;
+            const VectorSingle pP = g_NwbPhysicsFloat4Buffers[pSlot][pIdx];
+            const f32 wP = Max(pP.w, 0.0f);
+            RWStructuredBuffer<GpuPhysicsSoftDistConstraint, Std430DataLayout> tcBuf = g_NwbPhysicsSoftDistConstraintBuffers[tcSlot];
+            if(wP <= 1.0e-12f || aIdx == pIdx){
+                if(resetLambda)
+                    tcBuf[idx].restCompLambdaPad.z = 0.0f;
+                return;
+            }
+            const VectorSingle pA = g_NwbPhysicsFloat4Buffers[pSlot][aIdx];
+            const f32 wA = Max(pA.w, 0.0f);
+            VectorSingle xP = VectorSingle(pP.xyz, 0.0f);
+            VectorSingle xA = VectorSingle(pA.xyz, 0.0f);
+            if(!NwbPhysicsSolveSoftTetherValues(tcRestCompLambda.x, tcRestCompLambda.y, invDt2, wP, wA, xP, xA, ioLambda)){
+                if(resetLambda)
+                    tcBuf[idx].restCompLambdaPad.z = 0.0f;
+                return;
+            }
+            tcBuf[idx].restCompLambdaPad.z = ioLambda;
+            RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
+            pBuf[pIdx] = VectorSingle(xP.xyz, pP.w);
+            if(wA > 0.0f)
+                pBuf[aIdx] = VectorSingle(xA.xyz, pA.w);
+            return;
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

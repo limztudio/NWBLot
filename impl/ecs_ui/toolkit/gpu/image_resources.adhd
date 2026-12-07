@@ -248,36 +248,32 @@ b8 ValidGpuTextureImageVersion(in GpuTextureImageVersion version){
     );
 }
 
-b8 ValidGpuClipMaskChain(in u32 headOffset, in usize effectBytes, in Span<u32> words){
-    u32 cursor = headOffset;
+b8 ValidGpuClipMaskChain(in u32 headIndex, in Span<UiAnalyticClipRecord> clips){
+    u32 cursor = headIndex;
     for(usize step = 0u; step < s_PaintMaxAnalyticClipDepth; ++step){
-        if(cursor == u32.max)
+        if(cursor == s_ShaderUiInvalidEffectIndex)
             return true;
-        if((cursor & 15u) != 0u)
+        if(cast<usize>(cursor) >= clips.size())
             return false;
-        const usize byteCursor = cast<usize>(cursor);
-        const usize recordBytes = cast<usize>(s_ShaderUiClipMaskRecordBytes);
-        if(byteCursor > effectBytes || recordBytes > effectBytes - byteCursor)
+        in UiAnalyticClipRecord clip = clips[cast<usize>(cursor)];
+        if(clip.kind != cast<u32>(PaintClipShapeKind::RoundedRect) && clip.kind != cast<u32>(PaintClipShapeKind::Ellipse))
             return false;
-        const usize wordIndex = cast<usize>(cursor >> 2u);
-        const u32 kind = words[wordIndex];
-        if(kind != cast<u32>(PaintClipShapeKind::RoundedRect) && kind != cast<u32>(PaintClipShapeKind::Ellipse))
-            return false;
-        cursor = words[wordIndex + 1u];
+        cursor = clip.parentIndex;
     }
-    return cursor == u32.max;
+    return cursor == s_ShaderUiInvalidEffectIndex;
 }
 
 b8 ValidGpuDrawCommandBindingsAndEffects(
     in DrawCommand command,
     in b8 allowLayerComposite,
-    in DrawSnapshot snapshot,
-    in usize effectBytes
+    in DrawSnapshot snapshot
 ){
     in Vector<SharedGlyphPage> glyphPages = snapshot.glyphPages();
     in Vector<SharedSdfAtlasPage> sdfPages = snapshot.sdfPages();
     in Vector<SharedImageSource> images = snapshot.textureImages();
-    in Vector<u32> words = snapshot.effectWords();
+    in Vector<UiGradientRecord> gradients = snapshot.gradients();
+    in Vector<UiDropShadowRecord> dropShadows = snapshot.dropShadows();
+    in Vector<UiAnalyticClipRecord> analyticClips = snapshot.analyticClips();
     in Vector<PaintEffectLayer> layers = snapshot.effectLayers();
     const usize glyphCount = glyphPages.size();
     const usize sdfCount = sdfPages.size();
@@ -285,71 +281,52 @@ b8 ValidGpuDrawCommandBindingsAndEffects(
 
     if(command.blendMode > PaintBlendMode::Replace)
         return false;
-    if(!ValidGpuClipMaskChain(command.clipMaskOffset, effectBytes, Span<u32>(words)))
+    if(!ValidGpuClipMaskChain(command.clipMaskIndex, Span<UiAnalyticClipRecord>(analyticClips)))
         return false;
 
     if(command.material == PaintMaterial::Solid || command.material == PaintMaterial::Skin)
-        return command.glyphPageIndex == 0xffffffffu && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.textureImageIndex == 0xffffffffu && command.effectOffset == u32.max;
+        return command.glyphPageIndex == 0xffffffffu && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.textureImageIndex == 0xffffffffu && command.effectIndex == s_ShaderUiInvalidEffectIndex;
     if(command.material == PaintMaterial::Glyph)
-        return cast<usize>(command.glyphPageIndex) < glyphCount && glyphPages[command.glyphPageIndex].deref().binding().channelCount == 1u && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.textureImageIndex == 0xffffffffu && command.effectOffset == u32.max;
+        return cast<usize>(command.glyphPageIndex) < glyphCount && glyphPages[command.glyphPageIndex].deref().binding().channelCount == 1u && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.textureImageIndex == 0xffffffffu && command.effectIndex == s_ShaderUiInvalidEffectIndex;
     if(command.material == PaintMaterial::ColorGlyph)
-        return cast<usize>(command.glyphPageIndex) < glyphCount && glyphPages[command.glyphPageIndex].deref().binding().channelCount == 4u && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.textureImageIndex == 0xffffffffu && command.effectOffset == u32.max;
+        return cast<usize>(command.glyphPageIndex) < glyphCount && glyphPages[command.glyphPageIndex].deref().binding().channelCount == 4u && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.textureImageIndex == 0xffffffffu && command.effectIndex == s_ShaderUiInvalidEffectIndex;
     if(command.material == PaintMaterial::SdfGlyph)
-        return command.glyphPageIndex == 0xffffffffu && cast<usize>(command.sdfPageIndex) < sdfCount && command.sdfChannel < sdfPages[command.sdfPageIndex].deref().binding().channelCount && command.textureImageIndex == 0xffffffffu && command.effectOffset == u32.max;
+        return command.glyphPageIndex == 0xffffffffu && cast<usize>(command.sdfPageIndex) < sdfCount && command.sdfChannel < sdfPages[command.sdfPageIndex].deref().binding().channelCount && command.textureImageIndex == 0xffffffffu && command.effectIndex == s_ShaderUiInvalidEffectIndex;
     if(command.material == PaintMaterial::Image)
-        return cast<usize>(command.textureImageIndex) < imageCount && command.glyphPageIndex == 0xffffffffu && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.effectOffset == u32.max;
+        return cast<usize>(command.textureImageIndex) < imageCount && command.glyphPageIndex == 0xffffffffu && command.sdfPageIndex == 0xffffffffu && command.sdfChannel == 0u && command.effectIndex == s_ShaderUiInvalidEffectIndex;
 
     if(command.glyphPageIndex != 0xffffffffu || command.sdfPageIndex != 0xffffffffu || command.sdfChannel != 0u || command.textureImageIndex != 0xffffffffu)
         return false;
 
     if(command.material == PaintMaterial::Gradient){
-        if((command.effectOffset & 15u) != 0u)
+        if(cast<usize>(command.effectIndex) >= gradients.size())
             return false;
-        const usize byteOff = cast<usize>(command.effectOffset);
-        const usize headerBytes = cast<usize>(s_ShaderUiGradientHeaderBytes);
-        if(byteOff > effectBytes || headerBytes > effectBytes - byteOff)
-            return false;
-        const u32 stopCount = words[cast<usize>(command.effectOffset >> 2u) + 2u];
-        if(stopCount == 0u || stopCount > s_ShaderUiMaxGradientStops)
-            return false;
-        const usize offsetGroupBytes = cast<usize>((stopCount + 3u) >> 2u) * cast<usize>(s_ShaderUiGradientOffsetGroupBytes);
-        const usize totalBytes = headerBytes + offsetGroupBytes + cast<usize>(stopCount) * cast<usize>(s_ShaderUiGradientColorBytes);
-        return totalBytes <= effectBytes - byteOff;
+        const u32 stopCount = gradients[cast<usize>(command.effectIndex)].stopCount;
+        return stopCount != 0u && stopCount <= s_ShaderUiMaxGradientStops;
     }
-    if(command.material == PaintMaterial::DropShadow){
-        if((command.effectOffset & 15u) != 0u)
-            return false;
-        const usize byteOff = cast<usize>(command.effectOffset);
-        const usize recordBytes = cast<usize>(s_ShaderUiDropShadowRecordBytes);
-        return byteOff <= effectBytes && recordBytes <= effectBytes - byteOff;
-    }
+    if(command.material == PaintMaterial::DropShadow)
+        return cast<usize>(command.effectIndex) < dropShadows.size();
     if(command.material == PaintMaterial::EffectLayerComposite){
         if(!allowLayerComposite)
             return false;
-        return cast<usize>(command.effectOffset) < layers.size();
+        return cast<usize>(command.effectIndex) < layers.size();
     }
     return false;
 }
 
-b8 ValidGpuBlurRecord(in u32 byteOffset, in usize effectBytes, in Span<u32> words){
-    if(byteOffset == u32.max || (byteOffset & 15u) != 0u)
+b8 ValidGpuBlurRecord(in u32 index, in Span<UiBlurRecord> blurs){
+    if(cast<usize>(index) >= blurs.size())
         return false;
-    const usize byteOff = cast<usize>(byteOffset);
-    const usize headerBytes = cast<usize>(s_ShaderUiBlurHeaderBytes);
-    if(byteOff > effectBytes || headerBytes > effectBytes - byteOff)
-        return false;
-    const u32 pairCount = words[cast<usize>(byteOffset >> 2u) + 3u];
-    if(pairCount == 0u || pairCount > s_ShaderUiMaxBlurTapPairs)
-        return false;
-    const usize totalBytes = headerBytes + cast<usize>((pairCount + 1u) >> 1u) * cast<usize>(s_ShaderUiBlurPairGroupBytes);
-    return totalBytes <= effectBytes - byteOff;
+    const u32 pairCount = blurs[cast<usize>(index)].pairCount;
+    return pairCount != 0u && pairCount <= s_ShaderUiMaxBlurTapPairs;
 }
 
 b8 ValidateGpuSnapshotImages(in DrawSnapshot snapshot){
     in Vector<SharedGlyphPage> glyphPages = snapshot.glyphPages();
     in Vector<SharedSdfAtlasPage> sdfPages = snapshot.sdfPages();
     in Vector<SharedImageSource> images = snapshot.textureImages();
-    in Vector<u32> words = snapshot.effectWords();
+    in Vector<UiAnalyticClipRecord> analyticClips = snapshot.analyticClips();
+    in Vector<UiBlurRecord> blurs = snapshot.blurs();
     in Vector<PaintEffectLayer> layers = snapshot.effectLayers();
     in Vector<DrawCommand> effectCommands = snapshot.effectCommands();
     const usize glyphCount = glyphPages.size();
@@ -357,9 +334,8 @@ b8 ValidateGpuSnapshotImages(in DrawSnapshot snapshot){
     const usize imageCount = images.size();
     if(!ValidSnapshotImageCounts(glyphCount, sdfCount, imageCount))
         return false;
-    if((words.size() & 3u) != 0u || layers.size() > s_PaintMaxEffectLayers)
+    if(layers.size() > s_PaintMaxEffectLayers)
         return false;
-    const usize effectBytes = words.size() * 4u;
 
     for(usize index = 0u; index < glyphCount; ++index){
         if(!glyphPages[index].valid() || !ValidGlyphPageBinding(glyphPages[index].deref().binding(), glyphPages[index].deref().pixels().size()))
@@ -390,25 +366,25 @@ b8 ValidateGpuSnapshotImages(in DrawSnapshot snapshot){
             return false;
         if(layer.opacity < 0.0f || layer.opacity > 1.0f || layer.blurRadius < 0.0f || layer.blurRadius > s_PaintMaxBlurRadius || layer.blendMode > PaintBlendMode::Replace)
             return false;
-        if(!ValidGpuClipMaskChain(layer.clipMaskOffset, effectBytes, Span<u32>(words)))
+        if(!ValidGpuClipMaskChain(layer.clipMaskIndex, Span<UiAnalyticClipRecord>(analyticClips)))
             return false;
         if(layer.blurRadius > 0.0f){
-            if(!ValidGpuBlurRecord(layer.blurHorizontalOffset, effectBytes, Span<u32>(words)))
+            if(!ValidGpuBlurRecord(layer.blurHorizontalIndex, Span<UiBlurRecord>(blurs)))
                 return false;
-            if(!ValidGpuBlurRecord(layer.blurVerticalOffset, effectBytes, Span<u32>(words)))
+            if(!ValidGpuBlurRecord(layer.blurVerticalIndex, Span<UiBlurRecord>(blurs)))
                 return false;
             if(cast<usize>(s_PaintQuadIndexCount) > snapshot.indices().size() || cast<usize>(layer.blurFirstIndex) > snapshot.indices().size() - cast<usize>(s_PaintQuadIndexCount))
                 return false;
         }
-        else if(layer.blurHorizontalOffset != u32.max || layer.blurVerticalOffset != u32.max)
+        else if(layer.blurHorizontalIndex != s_ShaderUiInvalidEffectIndex || layer.blurVerticalIndex != s_ShaderUiInvalidEffectIndex)
             return false;
     }
     for(in DrawCommand command : snapshot.commands()){
-        if(!ValidGpuDrawCommandBindingsAndEffects(command, true, snapshot, effectBytes))
+        if(!ValidGpuDrawCommandBindingsAndEffects(command, true, snapshot))
             return false;
     }
     for(in DrawCommand command : effectCommands){
-        if(!ValidGpuDrawCommandBindingsAndEffects(command, false, snapshot, effectBytes))
+        if(!ValidGpuDrawCommandBindingsAndEffects(command, false, snapshot))
             return false;
     }
     return true;

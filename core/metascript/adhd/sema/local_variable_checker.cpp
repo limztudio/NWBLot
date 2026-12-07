@@ -27,9 +27,11 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
     }
     const ParamPassingMode::Enum varRefMode = m_checker.m_symbols.resolveRefMode(stmt.varType);
     if(stmt.isGroupShared){
-        const bool isComputeEntry = m_checker.m_inGpuContext && (ownerClass != nullptr ? method.name == "compute" : (method.isGpuKernel || method.shaderStage == "compute"));
-        if(!isComputeEntry){
-            m_checker.reportError(errors, stmt.span, "'[groupshared]' local variable is only allowed inside '[gpu_kernel]' or compute shader entrypoints");
+        const bool isSupportedGsStage = m_checker.m_inGpuContext && (ownerClass != nullptr
+            ? (method.name == "compute" || method.name == "mesh" || method.name == "amplification")
+            : (method.isGpuKernel || method.shaderStage == "compute" || method.shaderStage == "mesh" || method.shaderStage == "amplification"));
+        if(!isSupportedGsStage){
+            m_checker.reportError(errors, stmt.span, "'[groupshared]' local variable is only allowed inside '[gpu_kernel]', compute, mesh, or amplification shader entrypoints");
             ok = false;
         }
         for(const MStringView prevName : m_checker.m_activeComputeGroupSharedNames){
@@ -143,11 +145,12 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     m_checker.markScratchArenaUsed(method);
             }
         }
-        LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(stmt.varType, stmt.expr);
+        if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(stmt.varType, stmt.expr, errors))
+            ok = false;
         if(stmt.isCtorInit){
-            for(const Expr* arg : stmt.arguments){
-                if(arg)
-                    LambdaCaptureAnalyzer(scope, m_checker.m_symbols).propagateFuncCaptureBytes(stmt.varType, arg);
+            for(Expr* arg : stmt.arguments){
+                if(arg && !LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(stmt.varType, arg, errors))
+                    ok = false;
             }
         }
     }
@@ -188,6 +191,10 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
     )){
         ok = false;
     }
+    if(m_checker.m_symbols.isMutableGenericBorrowView(stmt.varType) && stmt.isCtorInit && stmt.arguments.size() == 1u && stmt.arguments[0]){
+        if(!m_checker.checkExpr(ownerClass, scope, true, method, *stmt.arguments[0], errors))
+            ok = false;
+    }
     if(stmt.isCtorInit && stmt.varType && varRefMode == ParamPassingMode::None && stmt.arguments.size() == 1u && stmt.arguments[0])
         m_checker.markSimdResultWrapperAdaptation(stmt.varType, *stmt.arguments[0]);
 
@@ -224,7 +231,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
         }
         else if(exprTypeRef){
-            stmt.inferredAutoType = const_cast<TypeRef*>(exprTypeRef);
+            stmt.inferredAutoType = exprTypeRef;
             info.type = stmt.inferredAutoType;
             if(!stmt.expr->returnsFromThisArena && TypeLayoutAnalyzer(m_checker.m_symbols).requiresMotherArena(*stmt.inferredAutoType)){
                 stmt.usesScratchArena = true;

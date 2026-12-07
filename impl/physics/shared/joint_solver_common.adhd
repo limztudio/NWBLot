@@ -1,0 +1,526 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/physics/shared/solver_constraints_common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+f32 NwbPhysicsCompute1DLinearEffectiveMass(
+    in f32 invMassA,
+    in f32 invMassB,
+    in VectorSingle invIA0,
+    in f32x2u invIA1,
+    in VectorSingle invIB0,
+    in f32x2u invIB1,
+    in VectorSingle rA,
+    in VectorSingle rB,
+    in VectorSingle axis,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut VectorSingle outIRnA,
+    mut VectorSingle outIRnB
+){
+    const VectorSingle rnA = Cross(rA.xyz, axis.xyz);
+    const VectorSingle rnB = Cross(rB.xyz, axis.xyz);
+    outIRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
+    outIRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
+    const f32 k =
+        NwbPhysicsLinearInvMassDot(axis, axis, invMassA, flagsA)
+        + NwbPhysicsLinearInvMassDot(axis, axis, invMassB, flagsB)
+        + Dot(rnA.xyz, outIRnA.xyz)
+        + Dot(rnB.xyz, outIRnB.xyz)
+    ;
+    if(k > 1.0e-12f)
+        return 1.0f / k;
+    return 0.0f;
+}
+
+f32 NwbPhysicsCompute1DAngularEffectiveMass(
+    in VectorSingle invIA0,
+    in f32x2u invIA1,
+    in VectorSingle invIB0,
+    in f32x2u invIB1,
+    in VectorSingle axis,
+    mut VectorSingle outIaAx,
+    mut VectorSingle outIbAx
+){
+    outIaAx = NwbPhysicsMulSymmetric3(invIA0, invIA1, axis);
+    outIbAx = NwbPhysicsMulSymmetric3(invIB0, invIB1, axis);
+    const f32 k = Dot(axis.xyz, (outIaAx + outIbAx).xyz);
+    if(k > 1.0e-12f)
+        return 1.0f / k;
+    return 0.0f;
+}
+
+void NwbPhysicsApply1DLinearImpulse(
+    in f32 invMassA,
+    in f32 invMassB,
+    in VectorSingle iRnA,
+    in VectorSingle iRnB,
+    in VectorSingle axis,
+    in f32 impulse,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut VectorSingle vA,
+    mut VectorSingle wA,
+    mut VectorSingle vB,
+    mut VectorSingle wB
+){
+    if(impulse == 0.0f)
+        return;
+    const VectorSingle axis3 = VectorSingle(axis.xyz, 0.0f);
+    vA -= (invMassA * impulse) * axis3;
+    wA -= iRnA * impulse;
+    if((flagsA & 0x07u) != 0u)
+        vA = NwbPhysicsApplyLinearLocks(vA, flagsA);
+    if((flagsA & 0x38u) != 0u)
+        wA = NwbPhysicsApplyAngularLocks(wA, flagsA);
+    vB += (invMassB * impulse) * axis3;
+    wB += iRnB * impulse;
+    if((flagsB & 0x07u) != 0u)
+        vB = NwbPhysicsApplyLinearLocks(vB, flagsB);
+    if((flagsB & 0x38u) != 0u)
+        wB = NwbPhysicsApplyAngularLocks(wB, flagsB);
+}
+
+void NwbPhysicsApply1DAngularImpulse(
+    in VectorSingle iaAx,
+    in VectorSingle ibAx,
+    in f32 impulse,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut VectorSingle wA,
+    mut VectorSingle wB
+){
+    if(impulse == 0.0f)
+        return;
+    wA -= iaAx * impulse;
+    if((flagsA & 0x38u) != 0u)
+        wA = NwbPhysicsApplyAngularLocks(wA, flagsA);
+    wB += ibAx * impulse;
+    if((flagsB & 0x38u) != 0u)
+        wB = NwbPhysicsApplyAngularLocks(wB, flagsB);
+}
+
+void NwbPhysicsSolve1DLinearSoftRow(
+    in f32 invMassA,
+    in f32 invMassB,
+    in VectorSingle iRnA,
+    in VectorSingle iRnB,
+    in VectorSingle rA,
+    in VectorSingle rB,
+    in VectorSingle axis,
+    in f32 cErr,
+    in f32 effMass,
+    in VectorSingle soft,
+    in b8 useBias,
+    in f32 maxImpulse,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut f32 ioImpulse,
+    mut VectorSingle vA,
+    mut VectorSingle wA,
+    mut VectorSingle vB,
+    mut VectorSingle wB
+){
+    const VectorSingle dv = (vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rA.xyz));
+    const f32 vAxis = Dot(dv.xyz, axis.xyz);
+    f32 bias = 0.0f;
+    f32 mScale = 1.0f;
+    f32 iScale = 0.0f;
+    if(useBias){
+        bias = Clamp(soft.x * cErr, -s_MaxJointBiasSpeed, s_MaxJointBiasSpeed);
+        mScale = soft.y;
+        iScale = soft.z;
+    }
+    const f32 dImp = -effMass * mScale * (vAxis + bias) - iScale * ioImpulse;
+    f32 newImp = ioImpulse + dImp;
+    if(maxImpulse > 0.0f)
+        newImp = Clamp(newImp, -maxImpulse, maxImpulse);
+    const f32 applied = newImp - ioImpulse;
+    ioImpulse = newImp;
+    NwbPhysicsApply1DLinearImpulse(invMassA, invMassB, iRnA, iRnB, axis, applied, flagsA, flagsB, vA, wA, vB, wB);
+}
+
+void NwbPhysicsSolve1DLinearMotorRow(
+    in f32 invMassA,
+    in f32 invMassB,
+    in VectorSingle iRnA,
+    in VectorSingle iRnB,
+    in VectorSingle rA,
+    in VectorSingle rB,
+    in VectorSingle axis,
+    in f32 targetSpeed,
+    in f32 effMass,
+    in f32 maxImpulse,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut f32 ioMotorImpulse,
+    mut VectorSingle vA,
+    mut VectorSingle wA,
+    mut VectorSingle vB,
+    mut VectorSingle wB
+){
+    if(effMass <= 0.0f || maxImpulse <= 0.0f)
+        return;
+    const VectorSingle dv = (vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rA.xyz));
+    const f32 vAxis = Dot(dv.xyz, axis.xyz);
+    const f32 newMot = Clamp(ioMotorImpulse - effMass * (vAxis - targetSpeed), -maxImpulse, maxImpulse);
+    const f32 applied = newMot - ioMotorImpulse;
+    ioMotorImpulse = newMot;
+    NwbPhysicsApply1DLinearImpulse(invMassA, invMassB, iRnA, iRnB, axis, applied, flagsA, flagsB, vA, wA, vB, wB);
+}
+
+void NwbPhysicsSolve1DAngularSpringRow(
+    in VectorSingle iaAx,
+    in VectorSingle ibAx,
+    in VectorSingle axis,
+    in f32 cErr,
+    in f32 effMass,
+    in VectorSingle soft,
+    in f32 maxImpulse,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut f32 ioImpulse,
+    mut VectorSingle wA,
+    mut VectorSingle wB
+){
+    if(effMass <= 0.0f)
+        return;
+    const f32 wAxis = Dot((wB - wA).xyz, axis.xyz);
+    const f32 sBias = Clamp(soft.x * cErr, -s_MaxJointBiasSpeed, s_MaxJointBiasSpeed);
+    const f32 dSpr = -effMass * soft.y * (wAxis + sBias) - soft.z * ioImpulse;
+    f32 newSpr = ioImpulse + dSpr;
+    if(maxImpulse > 0.0f)
+        newSpr = Clamp(newSpr, -maxImpulse, maxImpulse);
+    const f32 applied = newSpr - ioImpulse;
+    ioImpulse = newSpr;
+    NwbPhysicsApply1DAngularImpulse(iaAx, ibAx, applied, flagsA, flagsB, wA, wB);
+}
+
+void NwbPhysicsSolve1DAngularMotorRow(
+    in VectorSingle iaAx,
+    in VectorSingle ibAx,
+    in VectorSingle axis,
+    in f32 targetSpeed,
+    in f32 effMass,
+    in f32 maxImpulse,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut f32 ioMotorImpulse,
+    mut VectorSingle wA,
+    mut VectorSingle wB
+){
+    if(effMass <= 0.0f || maxImpulse <= 0.0f)
+        return;
+    const f32 wAxis = Dot((wB - wA).xyz, axis.xyz);
+    const f32 newMot = Clamp(ioMotorImpulse - effMass * (wAxis - targetSpeed), -maxImpulse, maxImpulse);
+    const f32 applied = newMot - ioMotorImpulse;
+    ioMotorImpulse = newMot;
+    NwbPhysicsApply1DAngularImpulse(iaAx, ibAx, applied, flagsA, flagsB, wA, wB);
+}
+
+void NwbPhysicsSolve1DAngularLimits(
+    in VectorSingle iaAx,
+    in VectorSingle ibAx,
+    in VectorSingle axis,
+    in f32 angle,
+    in f32 lowLim,
+    in f32 highLim,
+    in f32 effMass,
+    in VectorSingle limitSoft,
+    in f32 limitRestitution,
+    in f32 restitutionThreshold,
+    in b8 useBias,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut f32 lowImp,
+    mut f32 highImp,
+    mut VectorSingle wA,
+    mut VectorSingle wB
+){
+    const b8 lowActive = angle < lowLim;
+    f32 wLow = 0.0f;
+    if(lowActive)
+        wLow = Dot((wB - wA).xyz, axis.xyz);
+    const f32 appliedLow = NwbPhysicsStepJointLimitScalar(lowActive, angle - lowLim, wLow, effMass, limitSoft, limitRestitution, restitutionThreshold, useBias, true, lowImp);
+    NwbPhysicsApply1DAngularImpulse(iaAx, ibAx, appliedLow, flagsA, flagsB, wA, wB);
+
+    const b8 highActive = angle > highLim;
+    f32 wHigh = 0.0f;
+    if(highActive)
+        wHigh = Dot((wB - wA).xyz, axis.xyz);
+    const f32 appliedHigh = NwbPhysicsStepJointLimitScalar(highActive, angle - highLim, wHigh, effMass, limitSoft, limitRestitution, restitutionThreshold, useBias, false, highImp);
+    NwbPhysicsApply1DAngularImpulse(iaAx, ibAx, appliedHigh, flagsA, flagsB, wA, wB);
+}
+
+f32 NwbPhysicsComputeSpeculativeUpperLimitStep(
+    in f32 cErr,
+    in f32 vRel,
+    in f32 effMass,
+    in VectorSingle limitSoft,
+    in f32 limitRestitution,
+    in f32 restitutionThreshold,
+    in f32 h,
+    in b8 useBias,
+    in f32 oldImp
+){
+    if(cErr >= 0.0f)
+        return NwbPhysicsComputeLimitImpulseStep(cErr, vRel, effMass, limitSoft, limitRestitution, restitutionThreshold, useBias, false, oldImp);
+    if(useBias && h > 0.0f && cErr + vRel * h > 0.0f)
+        return Min(oldImp - effMass * (vRel + cErr / Max(h, 1.0e-6f)), 0.0f);
+    if(!useBias && cErr >= -1.0e-4f && oldImp < 0.0f)
+        return NwbPhysicsComputeLimitImpulseStep(cErr, vRel, effMass, limitSoft, limitRestitution, restitutionThreshold, false, false, oldImp);
+    if(useBias)
+        return 0.0f;
+    return oldImp;
+}
+
+void NwbPhysicsSolveDistanceJointStep(
+    in f32 invMassA,
+    in f32 invMassB,
+    in VectorSingle invIA0,
+    in f32x2u invIA1,
+    in VectorSingle invIB0,
+    in f32x2u invIB1,
+    in VectorSingle rA,
+    in VectorSingle rB,
+    in VectorSingle d,
+    in f32 restLength,
+    in f32 minLength,
+    in f32 maxLength,
+    in b8 enableLimit,
+    in b8 isSpring,
+    in VectorSingle linSoft,
+    in VectorSingle limitSoft,
+    in f32 limitRestitution,
+    in f32 restitutionThreshold,
+    in b8 useBias,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut f32 ioLinImp,
+    mut f32 ioLowImp,
+    mut f32 ioHighImp,
+    mut VectorSingle vA,
+    mut VectorSingle wA,
+    mut VectorSingle vB,
+    mut VectorSingle wB
+){
+    f32 dist = 0.0f;
+    const VectorSingle u = NwbPhysicsLengthAndNormalize(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), dist);
+    VectorSingle iRnA = VectorSingle(0.0f);
+    VectorSingle iRnB = VectorSingle(0.0f);
+    const f32 effMass = NwbPhysicsCompute1DLinearEffectiveMass(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rA, rB, u, flagsA, flagsB, iRnA, iRnB);
+
+    if(!enableLimit || isSpring){
+        if(!isSpring || useBias)
+            NwbPhysicsSolve1DLinearSoftRow(invMassA, invMassB, iRnA, iRnB, rA, rB, u, dist - restLength, effMass, linSoft, useBias, 0.0f, flagsA, flagsB, ioLinImp, vA, wA, vB, wB);
+    }
+    else if(useBias && ioLinImp != 0.0f){
+        const f32 oldImp = ioLinImp;
+        ioLinImp = 0.0f;
+        NwbPhysicsApply1DLinearImpulse(invMassA, invMassB, iRnA, iRnB, u, -oldImp, flagsA, flagsB, vA, wA, vB, wB);
+    }
+
+    if(enableLimit && minLength <= maxLength)
+        NwbPhysicsSolve1DLinearLimits(invMassA, invMassB, iRnA, iRnB, rA, rB, u, dist, minLength, maxLength, effMass, limitSoft, limitRestitution, restitutionThreshold, useBias, flagsA, flagsB, ioLowImp, ioHighImp, vA, wA, vB, wB);
+}
+
+void NwbPhysicsSolveRopeJointStep(
+    in f32 invMassA,
+    in f32 invMassB,
+    in VectorSingle invIA0,
+    in f32x2u invIA1,
+    in VectorSingle invIB0,
+    in f32x2u invIB1,
+    in VectorSingle rA,
+    in VectorSingle rB,
+    in VectorSingle d,
+    in f32 maxLen,
+    in VectorSingle limitSoft,
+    in f32 limitRestitution,
+    in f32 restitutionThreshold,
+    in f32 h,
+    in b8 useBias,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut f32 ioUpperImp,
+    mut VectorSingle vA,
+    mut VectorSingle wA,
+    mut VectorSingle vB,
+    mut VectorSingle wB
+){
+    f32 dist = 0.0f;
+    const VectorSingle u = NwbPhysicsLengthAndNormalize(d, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), dist);
+    VectorSingle iRnA = VectorSingle(0.0f);
+    VectorSingle iRnB = VectorSingle(0.0f);
+    const f32 effMass = NwbPhysicsCompute1DLinearEffectiveMass(invMassA, invMassB, invIA0, invIA1, invIB0, invIB1, rA, rB, u, flagsA, flagsB, iRnA, iRnB);
+    const VectorSingle dv = (vB + Cross(wB.xyz, rB.xyz)) - (vA + Cross(wA.xyz, rA.xyz));
+    const f32 vRel = Dot(dv.xyz, u.xyz);
+    const f32 oldImp = ioUpperImp;
+    const f32 newImp = NwbPhysicsComputeSpeculativeUpperLimitStep(dist - maxLen, vRel, effMass, limitSoft, limitRestitution, restitutionThreshold, h, useBias, oldImp);
+    const f32 applied = newImp - oldImp;
+    if(applied != 0.0f){
+        ioUpperImp = newImp;
+        NwbPhysicsApply1DLinearImpulse(invMassA, invMassB, iRnA, iRnB, u, applied, flagsA, flagsB, vA, wA, vB, wB);
+    }
+}
+
+void NwbPhysicsSolvePulleyJointStep(
+    in f32 invMassA,
+    in f32 invMassB,
+    in VectorSingle invIA0,
+    in f32x2u invIA1,
+    in VectorSingle invIB0,
+    in f32x2u invIB1,
+    in VectorSingle rA,
+    in VectorSingle rB,
+    in VectorSingle vecA,
+    in VectorSingle vecB,
+    in f32 pulleyLen,
+    in f32 ratio,
+    in b8 enableLimit,
+    in VectorSingle linSoft,
+    in VectorSingle limitSoft,
+    in f32 limitRestitution,
+    in f32 restitutionThreshold,
+    in f32 h,
+    in b8 useBias,
+    in u32 flagsA,
+    in u32 flagsB,
+    mut f32 ioLinImp,
+    mut VectorSingle vA,
+    mut VectorSingle wA,
+    mut VectorSingle vB,
+    mut VectorSingle wB
+){
+    f32 lenA = 0.0f;
+    f32 lenB = 0.0f;
+    const VectorSingle uA = NwbPhysicsLengthAndNormalize(vecA, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), lenA);
+    const VectorSingle uB = NwbPhysicsLengthAndNormalize(vecB, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), lenB);
+    const VectorSingle rnA = Cross(rA.xyz, uA.xyz);
+    const VectorSingle rnB = Cross(rB.xyz, uB.xyz);
+    const VectorSingle iRnA = NwbPhysicsMulSymmetric3(invIA0, invIA1, rnA);
+    const VectorSingle iRnB = NwbPhysicsMulSymmetric3(invIB0, invIB1, rnB);
+    const f32 kPull =
+        NwbPhysicsLinearInvMassDot(uA, uA, invMassA, flagsA)
+        + Dot(rnA.xyz, iRnA.xyz)
+        + ratio * ratio * (NwbPhysicsLinearInvMassDot(uB, uB, invMassB, flagsB) + Dot(rnB.xyz, iRnB.xyz))
+    ;
+    if(kPull <= 1.0e-12f)
+        return;
+
+    const f32 effM = 1.0f / kPull;
+    const f32 vRel = Dot((vA + Cross(wA.xyz, rA.xyz)).xyz, uA.xyz) + ratio * Dot((vB + Cross(wB.xyz, rB.xyz)).xyz, uB.xyz);
+    const f32 cErr = (lenA + ratio * lenB) - pulleyLen;
+    const f32 oldImp = ioLinImp;
+    f32 applied = 0.0f;
+    if(!enableLimit){
+        f32 bias = 0.0f;
+        f32 mScale = 1.0f;
+        f32 iScale = 0.0f;
+        if(useBias){
+            bias = Clamp(linSoft.x * cErr, -s_MaxJointBiasSpeed, s_MaxJointBiasSpeed);
+            mScale = linSoft.y;
+            iScale = linSoft.z;
+        }
+        applied = -effM * mScale * (vRel + bias) - iScale * oldImp;
+        ioLinImp = oldImp + applied;
+    }
+    else{
+        const f32 newImp = NwbPhysicsComputeSpeculativeUpperLimitStep(cErr, vRel, effM, limitSoft, limitRestitution, restitutionThreshold, h, useBias, oldImp);
+        applied = newImp - oldImp;
+        if(applied != 0.0f)
+            ioLinImp = newImp;
+    }
+
+    if(applied != 0.0f){
+        vA += (invMassA * applied) * uA;
+        wA += iRnA * applied;
+        if((flagsA & 0x07u) != 0u)
+            vA = NwbPhysicsApplyLinearLocks(vA, flagsA);
+        if((flagsA & 0x38u) != 0u)
+            wA = NwbPhysicsApplyAngularLocks(wA, flagsA);
+
+        vB += (invMassB * ratio * applied) * uB;
+        wB += iRnB * (ratio * applied);
+        if((flagsB & 0x07u) != 0u)
+            vB = NwbPhysicsApplyLinearLocks(vB, flagsB);
+        if((flagsB & 0x38u) != 0u)
+            wB = NwbPhysicsApplyAngularLocks(wB, flagsB);
+    }
+}
+
+VectorSingle NwbPhysicsComputeWheelSteeredAxle(
+    in VectorSingle localAxleB,
+    in VectorSingle refRot,
+    in VectorSingle qA,
+    in VectorSingle suspAxis,
+    in f32 steeringAngle
+){
+    const VectorSingle qTarget = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(qA, refRot));
+    VectorSingle axleA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(VectorSingle(localAxleB.xyz, 0.0f), qTarget), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    if(steeringAngle != 0.0f){
+        const f32 halfA = 0.5f * steeringAngle;
+        const VectorSingle qSteer = VectorSingle((VectorSingle(suspAxis.xyz, 0.0f) * Sin(halfA)).xyz, Cos(halfA));
+        axleA = NwbPhysicsSafeNormal(NwbPhysicsQuatRotate(axleA, qSteer), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    }
+    return axleA;
+}
+
+f32 NwbPhysicsWrapClosedPathCoord(in f32 s, in f32 minVal, in f32 maxVal, in f32 totalLen){
+    if(totalLen <= 1.0e-5f)
+        return s;
+    const f32 mid = 0.5f * (minVal + maxVal);
+    const f32 delta = s - mid;
+    return mid + (delta - totalLen * Floor((delta + 0.5f * totalLen) / totalLen));
+}
+
+void NwbPhysicsTestPathSegmentLocal(
+    in VectorSingle p0,
+    in f32 cumLen,
+    in VectorSingle seg,
+    in f32 segLen,
+    in VectorSingle localPt,
+    in u32 segIdx,
+    mut f32 ioBestDistSq,
+    mut u32 ioBestSeg,
+    mut VectorSingle ioClosest,
+    mut VectorSingle ioTangent,
+    mut f32 ioArcPos
+){
+    const f32 segLenSq = Dot(seg.xyz, seg.xyz);
+    f32 t = 0.0f;
+    if(segLenSq > 1.0e-12f)
+        t = Clamp(Dot((localPt - p0).xyz, seg.xyz) / segLenSq, 0.0f, 1.0f);
+    const VectorSingle cp = p0 + seg * t;
+    const VectorSingle diff = localPt - cp;
+    const f32 dSq = Dot(diff.xyz, diff.xyz);
+    if(dSq < ioBestDistSq){
+        ioBestDistSq = dSq;
+        ioBestSeg = segIdx;
+        ioClosest = cp;
+        if(segLenSq > 1.0e-12f)
+            ioTangent = VectorSingle((seg * Rsqrt(segLenSq)).xyz, 0.0f);
+        ioArcPos = cumLen + t * segLen;
+    }
+}
+
+VectorSingle NwbPhysicsComputeAxisAlignmentError(in VectorSingle axisA, in VectorSingle axisB){
+    const f32 ang = ACos(Clamp(Dot(axisA.xyz, axisB.xyz), -1.0f, 1.0f));
+    if(ang <= 1.0e-6f)
+        return VectorSingle(0.0f);
+    VectorSingle u1 = VectorSingle(0.0f);
+    VectorSingle u2 = VectorSingle(0.0f);
+    NwbPhysicsComputeTangentBasis(axisA, u1, u2);
+    VectorSingle crossAB = Cross(axisA.xyz, axisB.xyz);
+    if(Dot(axisA.xyz, axisB.xyz) < -0.99f && Dot(crossAB.xyz, crossAB.xyz) < 1.0e-4f)
+        crossAB = u1;
+    return NwbPhysicsSafeNormal(crossAB, u1) * ang;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -15,7 +15,7 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<const ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
+b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope, MethodDecl& method, Expr& expr, MVector<ParseError>& errors){
     b8 ok = true;
 
     if(expr.lambdaReturnType && !m_checker.checkReturnTypeRef(*expr.lambdaReturnType, ownerClass, &method, expr.span, errors))
@@ -49,6 +49,7 @@ b8 LambdaExpressionChecker::check(ClassDecl* ownerClass, const Span<const Scoped
         const ScopedVarInfo* outer = m_checker.FindScopedVar(scope, cap.name);
         const Stmt* globalConst = outer ? nullptr : m_checker.m_symbols.findGlobalConstant(cap.name);
         cap.isGlobalConstant = (globalConst != nullptr);
+        cap.isNotNullLocal = outer && ((!outer->isParam && outer->mode != ParamPassingMode::None) || m_checker.m_symbols.resolveRefMode(outer->type) != ParamPassingMode::None);
         if(!outer && !globalConst){
             m_checker.reportError(errors, cap.span, "unknown variable in lambda capture list");
             ok = false;

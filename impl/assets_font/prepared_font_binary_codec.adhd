@@ -85,13 +85,12 @@ class PreparedFontBinaryCodec{
         return expectedPayloadBytes.value();
     }
 
-    private void appendSha256(in Span<u8> sourceBytes, mut Vector<u8> outBinary)const{
+    private b8 appendSha256(in Span<u8> sourceBytes, mut Vector<u8> outBinary)const{
         const Array<u8, 32> digest = ComputeFontSha256Bytes(sourceBytes);
-        if(!AppendBinaryVectorPayload(outBinary, digest).has_value())
-            return;
+        return AppendBinaryVectorPayload(outBinary, digest).has_value();
     }
 
-    public void appendSourceBinary(
+    public b8 appendSourceBinary(
         in Span<u8> sfnt,
         in u32 faceIndex,
         in Span<PreparedFontImageView> groups,
@@ -106,7 +105,10 @@ class PreparedFontBinaryCodec{
         AppendU32LittleEndian(outBinary, cast<u32>(sfnt.size()));
         AppendU32LittleEndian(outBinary, cast<u32>(groups.size()));
         AppendU32LittleEndian(outBinary, 0u);
-        this.appendSha256(sfnt, outBinary);
+        if(!this.appendSha256(sfnt, outBinary)){
+            outBinary.clear();
+            return false;
+        }
 
         for(usize index = 0u; index < groups.size(); ++index){
             const PreparedFontImageView group = groups[index];
@@ -114,14 +116,22 @@ class PreparedFontBinaryCodec{
             AppendU32LittleEndian(outBinary, group.height);
             AppendU32LittleEndian(outBinary, group.channelCount);
             AppendU32LittleEndian(outBinary, cast<u32>(group.pixels.size()));
-            this.appendSha256(group.pixels, outBinary);
+            if(!this.appendSha256(group.pixels, outBinary)){
+                outBinary.clear();
+                return false;
+            }
         }
-        if(!AppendBinaryVectorPayload(outBinary, sfnt).has_value())
-            return;
+        if(!AppendBinaryVectorPayload(outBinary, sfnt).has_value()){
+            outBinary.clear();
+            return false;
+        }
         for(usize index = 0u; index < groups.size(); ++index){
-            if(!AppendBinaryVectorPayload(outBinary, groups[index].pixels).has_value())
-                return;
+            if(!AppendBinaryVectorPayload(outBinary, groups[index].pixels).has_value()){
+                outBinary.clear();
+                return false;
+            }
         }
+        return true;
     }
 
     public Expected<b8, StringView> decodeHeader(

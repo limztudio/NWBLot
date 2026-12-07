@@ -56,7 +56,7 @@ public:
     StagedDirectoryPaths& operator=(const StagedDirectoryPaths&) = default;
     StagedDirectoryPaths& operator=(StagedDirectoryPaths&&) = default;
 
-    template<typename TempArenaT, typename SourceArenaT = ArenaT>
+    template<ArenaLike TempArenaT, typename SourceArenaT = ArenaT>
     [[nodiscard]] static StagedDirectoryPaths Create(TempArenaT& tempArena, const Path<SourceArenaT>& outputDirectory, const AStringView stageToken){
         ArenaT& pathArena = outputDirectory.arena();
         const Path<ArenaT> outputParentDirectory(pathArena, outputDirectory.parentPathView());

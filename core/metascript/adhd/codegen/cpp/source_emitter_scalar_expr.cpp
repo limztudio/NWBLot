@@ -44,11 +44,9 @@ b8 SourceEmitter::tryEmitScalarFloatExpr(MString& out, const Expr& expr)const{
     const MStringView prefix = CodegenSymbols::SimdPrefix(isDouble);
     const MStringView scalarType = CodegenSymbols::SimdScalarCppType(isDouble);
     if(assignment){
-        m_emittedLambdaInExpr = true;
         out.append("([](auto __target, const auto __rhs)").append(lambdaExceptionSpec()).append(" -> decltype(auto){ auto& __lhs = __target(); __lhs = ");
     }
     else if(increment){
-        m_emittedLambdaInExpr = true;
         out.append("([](auto& __lhs)").append(lambdaExceptionSpec()).append(" -> decltype(auto){ ");
         if(expr.isPostfix)
             out.append("const auto __old = __lhs; ");

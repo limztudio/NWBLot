@@ -1,0 +1,42 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include_generated "engine/csg/generated/built_in.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 NwbTryEvalCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
+    if(NwbTryEvalProjectCsgShape(shapeType, shapePosition, cutter, outSample))
+        return true;
+    return NwbTryEvalBuiltInCsgShape(shapeType, shapePosition, cutter, outSample);
+}
+
+NwbCsgSample NwbEvalCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter){
+    NwbCsgSample sample;
+    if(NwbTryEvalCsgShape(shapeType, shapePosition, cutter, sample))
+        return sample;
+    return NwbInvalidCsgShapeSample();
+}
+
+u32 NwbTryEvalCsgShapeInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
+    const u32 projectStatus = NwbTryProjectCsgShapeInterval(shapeType, origin, direction, cutter, interval);
+    if(projectStatus != s_CsgIntervalResultUnhandled)
+        return projectStatus;
+    return NwbTryBuiltInCsgShapeInterval(shapeType, origin, direction, cutter, interval);
+}
+
+b8 NwbCsgShapeNormalUnique(in u32 shapeType, in VectorSingle worldPosition, in NwbCsgCutter cutter){
+    b8 unique = true;
+    if(NwbTryProjectCsgShapeNormalUnique(shapeType, worldPosition, cutter, unique))
+        return unique;
+    if(NwbTryBuiltInCsgShapeNormalUnique(shapeType, worldPosition, cutter, unique))
+        return unique;
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

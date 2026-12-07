@@ -1,0 +1,216 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "frame_constants.adhd"
+#include "frame_parameters_types.adhd"
+#include "impl/ecs_render/deferred/bindless_resources.adhd"
+#include "impl/ecs_render/mesh/view_buffer.adhd"
+#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "sampling.adhd"
+
+#ifndef NWB_RT_CSG_ENABLED
+#define NWB_RT_CSG_ENABLED 0
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f32 s_ReflectionGlassIorMin = 1.0001f;
+const f16 s_ReflectionGlassIorMax = 4.0h;
+const u32 s_ReflectionGlassDepthUncertaintySteps = 4u;
+const f32 s_ReflectionSurfaceBiasMin = 0.001f;
+const f32 s_ReflectionSurfaceBiasDistanceScale = 1.0e-5f;
+
+
+ReflectionFrameParameters NwbReflectionParametersBuffer(in u32 frameParametersSlot){
+    return GpuConstant<ReflectionFrameParameters>(frameParametersSlot).loadUniform();
+}
+
+DeferredBindlessResourceSlots NwbReflectionResources(in u32 frameParametersSlot){
+    return NwbLoadDeferredBindlessResources(NwbReflectionParametersBuffer(frameParametersSlot).deferredResourcesSlot);
+}
+
+NwbMeshViewBuffer NwbReflectionViewBuffer(in u32 frameParametersSlot){
+    return GpuConstant<NwbMeshViewBuffer>(NwbReflectionParametersBuffer(frameParametersSlot).viewSlot).loadUniform();
+}
+
+GpuRWRawBuffer NwbReflectionQueue(in u32 frameParametersSlot){
+    return GpuRWRawBuffer(NwbReflectionParametersBuffer(frameParametersSlot).queueSlot);
+}
+
+GpuRWRawBuffer NwbReflectionCounters(in u32 frameParametersSlot){
+    return GpuRWRawBuffer(NwbReflectionParametersBuffer(frameParametersSlot).counterSlot);
+}
+
+u32 NwbReflectionCountBits(in u32 value){
+    u32 x = value - ((value >> 1u) & 0x55555555u);
+    x = (x & 0x33333333u) + ((x >> 2u) & 0x33333333u);
+    x = (x + (x >> 4u)) & 0x0f0f0f0fu;
+    return (x * 0x01010101u) >> 24u;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbReflectionRecordDiagnostic(in u32 frameParametersSlot, in u32 byteOffset, in u32 value){
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
+    if(params.diagnosticsEnabled != 0u && value != 0u){
+        GpuRWRawBuffer counters = NwbReflectionCounters(frameParametersSlot);
+        counters.atomicAdd(byteOffset, value);
+    }
+}
+
+class NwbReflectionSurface{
+    public f32x4 position = f32x4(0.0f);
+    public f32x4 normal = f32x4(0.0f);
+    public f32x4 direction = f32x4(0.0f);
+    public f16x4 weight = f16x4(0.0h);
+    public f16 roughness = 0.0h;
+    public f32 bias = 0.0f;
+}
+
+VectorHalf NwbReflectionEnvironment(in u32 frameParametersSlot, in VectorSingle direction){
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
+    const VectorHalf top = VectorHalf(cast<f16>(params.environmentTopR), cast<f16>(params.environmentTopG), cast<f16>(params.environmentTopB), 0.0h);
+    const VectorHalf bottom = VectorHalf(cast<f16>(params.environmentBottomR), cast<f16>(params.environmentBottomG), cast<f16>(params.environmentBottomB), 0.0h);
+    return VectorHalf(Lerp(bottom, top, cast<f16>(Saturate(direction.y * 0.5f + 0.5f))).xyz, 0.0h);
+}
+
+void NwbReflectionStore(in u32 frameParametersSlot, in u32x2u pixel, in b8 glass, in VectorHalf radiance, in f16 source){
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
+    const VectorHalf clampedRadiance = Max(VectorHalf(radiance.xyz, 0.0h), VectorHalf(0.0h));
+    const f32x4 output = f32x4(cast<f32>(clampedRadiance.x), cast<f32>(clampedRadiance.y), cast<f32>(clampedRadiance.z), cast<f32>(source));
+    if(glass){
+        GpuRWTexture2D<f32x4> glassOutput = GpuRWTexture2D<f32x4>(params.glassOutputSlot);
+        glassOutput.store(pixel, output);
+    }
+    else{
+        GpuRWTexture2D<f32x4> opaqueOutput = GpuRWTexture2D<f32x4>(params.opaqueOutputSlot);
+        opaqueOutput.store(pixel, output);
+    }
+}
+
+b8 NwbReflectionFeedbackWriting(in u32 frameParametersSlot){
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
+    return (params.feedbackFlags & s_ShaderReflectionFeedbackWriteEnabled) != 0u
+        && params.traceMode == s_ShaderReflectionModeHybrid
+        && params.hardwareEnabled != 0u
+        && Min(params.maxHardwareRays, params.queueCapacity) > 0u;
+}
+
+b8 NwbReflectionLoadSurface(in u32 frameParametersSlot, in u32x2u pixel, in b8 glass, mut NwbReflectionSurface surface, mut b8 stableTraceEligible){
+    stableTraceEligible = false;
+    surface = NwbReflectionSurface();
+
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
+    const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParametersSlot);
+    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParametersSlot);
+    const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
+
+    VectorSingle packedNormal = VectorSingle(0.0f);
+    VectorHalf f0 = VectorHalf(0.0h);
+    f16 roughness = 0.0h;
+    if(glass){
+        packedNormal = VectorSingle(resources.refractionNormalIor.loadUniform(texel));
+        if(!IsFinite(packedNormal.w) || packedNormal.w <= s_ReflectionGlassIorMin)
+            return false;
+        const f16 ior = Clamp(cast<f16>(packedNormal.w), 1.0h, s_ReflectionGlassIorMax);
+        const f16 ratio = (ior - 1.0h) / (ior + 1.0h);
+        f0 = VectorHalf(ratio * ratio, ratio * ratio, ratio * ratio, 0.0h);
+    }
+    else{
+        const VectorSingle specularSample = VectorSingle(GpuTexture2D<f32x4>(params.opaqueSpecularSlot).loadUniform(texel));
+        const VectorHalf specularRoughness = VectorHalf(cast<f16>(specularSample.x), cast<f16>(specularSample.y), cast<f16>(specularSample.z), cast<f16>(specularSample.w));
+        f0 = Saturate(VectorHalf(specularRoughness.xyz, 0.0h));
+        if(!IsFinite(cast<f32>(specularRoughness.w)))
+            return false;
+        roughness = Saturate(specularRoughness.w);
+    }
+    if(!IsFinite(VectorSingle(cast<f32>(f0.x), cast<f32>(f0.y), cast<f32>(f0.z), 0.0f)) || Max(f0.x, Max(f0.y, f0.z)) <= 0.0h)
+        return false;
+
+    f32 depth = 0.0f;
+    if(glass)
+        depth = resources.refractionDepth.loadUniform(texel).x;
+    else
+        depth = resources.gbufferDepth.loadUniform(texel).x;
+    if(!IsFinite(depth) || depth < 0.0f || depth >= 1.0f)
+        return false;
+
+    const f32 uvX = (cast<f32>(pixel.x) + 0.5f) / cast<f32>(params.width);
+    const f32 uvY = (cast<f32>(pixel.y) + 0.5f) / cast<f32>(params.height);
+    const MatrixSingle clipToWorld = MatrixSingle(view.clipToWorld);
+    VectorSingle position = VectorSingle(0.0f);
+    if(glass){
+        const VectorSingle world = Mul(clipToWorld, VectorSingle(uvX * 2.0f - 1.0f, 1.0f - uvY * 2.0f, depth, 1.0f));
+        if(!IsFinite(world) || world.w == 0.0f)
+            return false;
+        position = VectorSingle((world / world.w).xyz, 0.0f);
+    }
+    else{
+        const VectorSingle loadedPosition = VectorSingle(resources.gbufferWorldPosition.loadUniform(texel));
+        position = VectorSingle(loadedPosition.xyz, 0.0f);
+    }
+    if(!IsFinite(position))
+        return false;
+
+    const VectorSingle cameraPosition = VectorSingle(view.cameraPosition);
+    const VectorSingle cameraRay = position - VectorSingle(cameraPosition.xyz, 0.0f);
+    const VectorSingle incident = NwbSafeNormalize(cameraRay, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    if(!glass)
+        packedNormal = VectorSingle(resources.gbufferNormal.loadUniform(texel));
+    VectorSingle rawNormal = VectorSingle(packedNormal.xyz, 0.0f);
+    if(!glass)
+        rawNormal = rawNormal * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+    VectorSingle normal = NwbSafeNormalize(rawNormal, VectorSingle((-incident).xyz, 0.0f));
+    if(Dot(normal.xyz, incident.xyz) > 0.0f)
+        normal = VectorSingle((-normal).xyz, 0.0f);
+
+    f32 originUncertainty = Dot((Abs(position) * s_ShaderReflectionPositionRelativeError).xyz, Abs(normal).xyz);
+    if(glass){
+        const f32 nextDepth = Min(AsFloat(AsUInt(depth) + s_ReflectionGlassDepthUncertaintySteps), 1.0f);
+        const VectorSingle nextWorld = Mul(clipToWorld, VectorSingle(uvX * 2.0f - 1.0f, 1.0f - uvY * 2.0f, nextDepth, 1.0f));
+        if(!IsFinite(nextWorld) || nextWorld.w == 0.0f)
+            return false;
+        const VectorSingle nextPosition = VectorSingle((nextWorld / nextWorld.w).xyz, 0.0f);
+        if(!IsFinite(nextPosition))
+            return false;
+        originUncertainty = Length((nextPosition - position).xyz);
+    }
+
+    VectorSingle direction = VectorSingle(Reflect(incident.xyz, normal.xyz).xyz, 0.0f);
+    const f16 cosine = cast<f16>(Saturate(-Dot(incident.xyz, normal.xyz)));
+    VectorHalf weight = NwbReflectionSchlick(f0, cosine);
+    const f32 bias = Max(s_ReflectionSurfaceBiasMin, originUncertainty + Length(cameraRay.xyz) * s_ReflectionSurfaceBiasDistanceScale);
+    const VectorSingle weightF = VectorSingle(cast<f32>(weight.x), cast<f32>(weight.y), cast<f32>(weight.z), 0.0f);
+    if(!IsFinite(bias) || !IsFinite(direction) || !IsFinite(weightF) || !IsFinite(position + normal * bias))
+        return false;
+
+    stableTraceEligible = cast<f32>(roughness) <= params.roughnessCutoff && bias < params.maxRayDistance;
+    if(!glass && roughness > 0.0h){
+        const f32x2u randomSample = NwbReflectionSample2D(pixel, u32x2u(params.sampleBaseX, params.sampleBaseY), params.samplingSeed);
+        NwbReflectionSampleGgx(normal, VectorSingle((-incident).xyz, 0.0f), f0, roughness, randomSample, direction, weight);
+    }
+
+    surface.position = f32x4(position.x, position.y, position.z, 0.0f);
+    surface.normal = f32x4(normal.x, normal.y, normal.z, 0.0f);
+    surface.direction = f32x4(direction.x, direction.y, direction.z, 0.0f);
+    surface.weight = f16x4(weight.x, weight.y, weight.z, 0.0h);
+    surface.roughness = roughness;
+    surface.bias = bias;
+    const VectorSingle finalWeightF = VectorSingle(cast<f32>(weight.x), cast<f32>(weight.y), cast<f32>(weight.z), 0.0f);
+    return IsFinite(direction) && IsFinite(finalWeightF);
+}
+
+b8 NwbReflectionLoadSurface(in u32 frameParametersSlot, in u32x2u pixel, in b8 glass, mut NwbReflectionSurface surface){
+    b8 stableTraceEligible = false;
+    return NwbReflectionLoadSurface(frameParametersSlot, pixel, glass, surface, stableTraceEligible);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

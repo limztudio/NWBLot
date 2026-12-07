@@ -51,6 +51,14 @@ int RunPipelineTool(const int argc, char** argv){
         compileOptions.slangHeaders = options.slangHeaders;
         compileOptions.slangIncludeDirectories = options.slangIncludeDirectories;
         compileOptions.slangDefines = options.slangDefines;
+        compileOptions.reservedShaderDefines = options.reservedShaderDefines;
+        compileOptions.namespacePreambles = options.namespacePreambles;
+        compileOptions.meshEmulationDefine = options.meshEmulationDefine;
+        compileOptions.subsystemHeader = options.subsystemHeader;
+        compileOptions.subsystemFamily = options.subsystemFamily;
+        compileOptions.subsystemDescriptor = options.subsystemDescriptor;
+        compileOptions.subsystemLoadFn = options.subsystemLoadFn;
+        compileOptions.subsystemValidateFn = options.subsystemValidateFn;
         compileOptions.outputDirectory = options.outputPath;
         compileOptions.customNamespace = options.customNamespace;
         compileOptions.namespaceMapPath = options.namespaceMapPath;

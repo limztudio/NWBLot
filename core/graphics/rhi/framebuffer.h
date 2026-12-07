@@ -45,7 +45,6 @@ public:
 struct FramebufferDesc{
     FixedVector<FramebufferAttachment, s_MaxRenderTargets> colorAttachments;
     FramebufferAttachment depthAttachment;
-    FramebufferAttachment shadingRateAttachment;
 
 
 public:

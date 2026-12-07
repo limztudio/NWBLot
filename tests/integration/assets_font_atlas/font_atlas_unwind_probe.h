@@ -87,7 +87,6 @@ namespace Tests::FontAtlasCases{
         Tests::NthFailArena arena(Name("tests/assets_font_atlas/nth_fail"), Name("tests/assets_font_atlas/nth_fail_backing"), true);
         Impl::FontAtlas atlas(arena, baselinePath);
         atlas.setPayload(baselinePayload);
-        atlas.markPayloadValidated();
 
         arena.arm(failAt);
         b8 threw = false;
@@ -102,7 +101,7 @@ namespace Tests::FontAtlasCases{
         arena.disarm();
 
         if(threw){
-            if(!hit || loaded || !atlas.isPayloadValidated()
+            if(!hit || loaded
                 || atlas.payload().ascenderUnits != expectedAscenderUnits
                 || atlas.payload().glyphs.size() != expectedGlyphCount
                 || atlas.payload().groups.size() != expectedGroupCount
@@ -110,16 +109,15 @@ namespace Tests::FontAtlasCases{
             {
                 ADD_FAILURE() << "loadBinary OOM clobbered state at failAt=" << failAt
                     << " hit=" << hit << " loaded=" << loaded
-                    << " validated=" << atlas.isPayloadValidated()
                     << " ascender=" << atlas.payload().ascenderUnits
                     << " glyphs=" << atlas.payload().glyphs.size();
                 return false;
             }
             continue;
         }
-        if(!loaded || !atlas.isPayloadValidated()){
+        if(!loaded || !atlas.validatePayload()){
             ADD_FAILURE() << "loadBinary completion failed at failAt=" << failAt
-                << " loaded=" << loaded << " validated=" << atlas.isPayloadValidated();
+                << " loaded=" << loaded;
             return false;
         }
         completedLoad = true;
@@ -134,7 +132,6 @@ namespace Tests::FontAtlasCases{
     Core::Alloc::GlobalArena sourceArena(Name("tests/assets_font_atlas/unwind_source"));
     Impl::FontAtlas sourceAtlas(sourceArena, baselinePath);
     sourceAtlas.setPayload(baselinePayload);
-    sourceAtlas.markPayloadValidated();
 
     for(usize failAt = 1u; failAt <= 256u; ++failAt){
         Tests::NthFailArena arena(Name("tests/assets_font_atlas/nth_fail"), Name("tests/assets_font_atlas/nth_fail_backing"), true);
@@ -210,7 +207,6 @@ namespace Tests::FontAtlasCases{
         Impl::FontAtlasCookEntry entry(sourceArena);
         entry.virtualPath = baselinePath;
         entry.payload = baselinePayload;
-        entry.payloadValidated = false;
 
         arena.arm(failAt);
         b8 threw = false;
@@ -231,7 +227,7 @@ namespace Tests::FontAtlasCases{
             }
             continue;
         }
-        if(!built.has_value() || !built.value().isPayloadValidated()){
+        if(!built.has_value() || !built.value().validatePayload()){
             ADD_FAILURE() << "BuildFontAtlasAsset failed at failAt=" << failAt;
             return false;
         }

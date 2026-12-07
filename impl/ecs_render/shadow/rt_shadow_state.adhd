@@ -3,11 +3,11 @@
 
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
-#include <impl/ecs_render/bvh/gpu/instance_material.adhd>
+#include <impl/ecs_render/bvh/instance_material.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
-#include <impl/ecs_render/shadow/gpu/binding_slots.adhd>
-#include <impl/ecs_render/shadow/gpu/shadow_reproject_merge_binding_slots.adhd>
-#include <impl/ecs_render/shadow/gpu/sw_binding_slots.adhd>
+#include <impl/ecs_render/shadow/binding_slots.adhd>
+#include <impl/ecs_render/shadow/shadow_reproject_merge_binding_slots.adhd>
+#include <impl/ecs_render/shadow/sw_binding_slots.adhd>
 #include <impl/ecs_render/shadow/types.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_resolve_state.adhd>
 #include <impl/ecs_render/shadow/push_constants.adhd>
@@ -20,30 +20,6 @@ const u32 s_ShadowRtGroupSize = s_ShaderShadowRtGroupSize;
 const u32 s_ShadowReprojectMergeGroupSize = s_ShaderShadowReprojectMergeGroupSize;
 
 static_assert(s_ShaderSwShadowSoftTemporalSpp >= 1u && s_ShaderSwShadowSoftTemporalSpp <= s_ShaderSwShadowSoftSpp, "temporal soft-shadow sample budget must be within the bootstrap budget");
-static_assert(size_of<SwShadowHeapPushConstants>() == size_of<u32>() * 20u, "SwShadowHeapPushConstants must match the shader push-constant layout");
-static_assert(offset_of<SwShadowHeapPushConstants>(receiverFactor) == 76u);
-static_assert(size_of<ShadowRqPushConstants>() == size_of<u32>() * 6u, "ShadowRqPushConstants must match the shader push-constant layout");
-static_assert(size_of<ShadowRqSoftPushConstants>() == size_of<u32>() * 10u, "ShadowRqSoftPushConstants must match the shader push-constant layout");
-static_assert(offset_of<ShadowRqSoftPushConstants>(receiverFactor) == s_ShadowRqSoftReceiverFactorOffset);
-static_assert(size_of<ShadowResolvePushConstants>() == size_of<u32>() * 21u, "ShadowResolvePushConstants must match the shader push-constant layout");
-static_assert(offset_of<ShadowResolvePushConstants>(receiverFactor) == 80u);
-static_assert(offset_of<ShadowResolvePushConstants>(opaqueInputColorSlot) == size_of<u32>() * 19u);
-static_assert(size_of<ShadowCombinedWaveletPushConstants>() == 96u);
-static_assert(offset_of<ShadowCombinedWaveletPushConstants>(opaqueMomentsSlot) == s_ShadowCombinedWaveletPushConstantsOpaqueMomentsSlotOffset);
-static_assert(offset_of<ShadowCombinedWaveletPushConstants>(opaqueMomentsValid) == s_ShadowCombinedWaveletPushConstantsOpaqueMomentsValidOffset);
-static_assert(offset_of<ShadowCombinedWaveletPushConstants>(opaqueOutputStorageSlot) == s_ShadowCombinedWaveletPushConstantsOpaqueOutputStorageSlotOffset);
-static_assert(size_of<ShadowGeometryDownsamplePushConstants>() == size_of<u32>() * 10u, "ShadowGeometryDownsamplePushConstants must match the shader push-constant layout");
-static_assert(offset_of<ShadowGeometryDownsamplePushConstants>(receiverFactor) == s_ShadowGeometryDownsampleReceiverFactorOffset);
-static_assert(size_of<ShadowReprojectMergePushConstants>() == size_of<f32>() * 16u + size_of<u32>() * 16u, "ShadowReprojectMergePushConstants must match the shader push-constant layout");
-static_assert(offset_of<ShadowReprojectMergePushConstants>(receiverFactor) == 124u);
-static_assert(size_of<ShadowCombinedTemporalPushConstants>() == 128u);
-static_assert(offset_of<ShadowCombinedTemporalPushConstants>(receiverFactor) == s_ShadowCombinedTemporalReceiverFactorOffset);
-static_assert(offset_of<ShadowCombinedTemporalPushConstants>(opaqueSoftTraceSlot) == 88u);
-static_assert(offset_of<ShadowCombinedTemporalPushConstants>(transparentSoftTraceSlot) == 108u);
-static_assert(offset_of<ShadowCombinedTemporalPushConstants>(transparentMomentsOutSlot) == 124u);
-static_assert(size_of<SoftwareTransparentSamplingPush>() == 128u);
-static_assert(offset_of<SoftwareTransparentSamplingPush>(receiverFactor) == s_SoftwareTransparentSamplingReceiverFactorOffset);
-static_assert(offset_of<SoftwareTransparentSamplingPush>(prevWorldToClip) == s_SoftwareTransparentSamplingPushPrevWorldToClipOffset);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -155,12 +131,6 @@ u32 ToggleSoftShadowHistoryFrontFlag(in u32 frontIsA){
     if(frontIsA != 0u)
         return 0u;
     return 1u;
-}
-
-u32 SelectSoftShadowHistorySlot(in b8 frontIsA, in u32 slotWhenFrontA, in u32 slotWhenFrontB){
-    if(frontIsA)
-        return slotWhenFrontA;
-    return slotWhenFrontB;
 }
 
 b8 CanRunSoftShadowCombinedTemporalMerge(

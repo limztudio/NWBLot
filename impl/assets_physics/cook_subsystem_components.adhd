@@ -891,9 +891,7 @@ Expected<FractureComponentCookEntry> ParseFractureComponentCookMetadata(in Name 
         return MakeUnexpected(Failure());
     }
     if(srcOpts.hasSourceMesh){
-        Vector<u32> dummyIndices;
-        Vector<u16> dummyTriMats;
-        if(!LoadPhysicsSourceMeshWithOptions(file, srcOpts, s_FractureComponentDiagnosticPrefix, customVertices, dummyIndices, dummyTriMats))
+        if(!LoadPhysicsSourceMeshVertices(file, srcOpts, s_FractureComponentDiagnosticPrefix, customVertices))
             return MakeUnexpected(Failure());
     }
     if(!customVertices.empty()){

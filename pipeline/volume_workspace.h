@@ -68,9 +68,6 @@ public:
         paths.outputDirectory = Path(m_workspace.arena, output);
         return Core::Assets::AssetsVolumeCookDetail::WriteAssetVolume(paths, configuration, manifest, m_workspace.arena, m_workspace.scratch);
     }
-    [[nodiscard]] b8 writeBuiltAssets(const Path& output)const{
-        return Core::Assets::BuiltAssetDetail::WriteBuiltAssets(output, manifest, m_workspace.scratch);
-    }
 
 private:
     AssetCookWorkspace& m_workspace;
@@ -93,6 +90,7 @@ public:
         return Core::Assets::ParseAssetMetadata(m_catalog.files, m_catalog.paths.cacheDirectory, m_workspace.arena, scheduler, m_workspace.scratch, m_parsed, allowEmptyMetadata);
     }
     void setConfiguration(const AStringView value){ m_configuration.assign(value); }
+    void setEmitShaderDebugInfo(const b8 enabled){ m_context.emitShaderDebugInfo = enabled; }
     [[nodiscard]] b8 registerPreparers(){ return Core::Assets::AssetsVolumeCookDetail::RegisterAutoCollectedAssetVolumePreparers(m_context); }
     [[nodiscard]] usize entryCount()const{ return m_parsed.entryRegistry.entryCount(); }
     [[nodiscard]] u64 cachedEntryCount()const noexcept{

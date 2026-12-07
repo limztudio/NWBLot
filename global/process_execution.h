@@ -15,6 +15,7 @@
 #include "scope_exit.h"
 #include "platform.h"
 #include "text_utils.h"
+#include "timer.h"
 #include "type.h"
 
 #include <cerrno>
@@ -26,12 +27,11 @@
 #include <windows.h>
 #elif defined(FOUNDATION_PLATFORM_LINUX) || defined(FOUNDATION_PLATFORM_ANDROID)
 #include <fcntl.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#endif
-#if defined(FOUNDATION_PLATFORM_LINUX) && !defined(FOUNDATION_PLATFORM_ANDROID)
 #include <poll.h>
 #include <signal.h>
+#include <sys/syscall.h>
+#include <sys/types.h>
+#include <sys/wait.h>
 #endif
 #if !defined(FOUNDATION_PLATFORM_WINDOWS)
 #include <unistd.h>
@@ -210,27 +210,142 @@ inline void AppendWindowsCommandLineArgument(StringT& inOutCommand, const AStrin
 inline constexpr int s_ProcessSignalExitCodeBase = 128;
 inline constexpr int s_ExecFailureExitCode = 127;
 inline constexpr mode_t s_RedirectedOutputFileMode = 0666;
+inline constexpr u64 s_NanosecondsPerMillisecond = 1000000u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] inline Expected<int, ErrorCondition> WaitForProcessExitCode(const pid_t childPid)noexcept{
-    int status = 0;
-    pid_t waitedPid = -1;
-    do{
-        waitedPid = ::waitpid(childPid, &status, 0);
-    }while(waitedPid < 0 && errno == EINTR);
-
-    if(waitedPid < 0)
+[[nodiscard]] inline Expected<u64, ErrorCondition> MonotonicMilliseconds()noexcept{
+    timespec time = {};
+    if(::clock_gettime(CLOCK_MONOTONIC, &time) != 0)
         return MakeUnexpected(static_cast<ErrorCondition>(errno));
-    if(waitedPid != childPid)
-        return MakeUnexpected(ErrorCondition::no_child_process);
-    if(WIFEXITED(status))
-        return WEXITSTATUS(status);
-    if(WIFSIGNALED(status))
-        return s_ProcessSignalExitCodeBase + WTERMSIG(status);
-    return MakeUnexpected(ErrorCondition::io_error);
+
+    const u64 fractionalMilliseconds = static_cast<u64>(time.tv_nsec / s_NanosecondsPerMillisecond);
+    if(static_cast<u64>(time.tv_sec) > (Limit<u64>::s_Max - fractionalMilliseconds) / s_MillisecondsInSecond)
+        return MakeUnexpected(ErrorCondition::value_too_large);
+    return static_cast<u64>(time.tv_sec) * s_MillisecondsInSecond + fractionalMilliseconds;
+}
+
+[[nodiscard]] inline Expected<b8, ErrorCondition> TimeoutExpired(const u64 deadlineMilliseconds)noexcept{
+    if(deadlineMilliseconds == 0u)
+        return false;
+    const auto now = MonotonicMilliseconds();
+    if(!now)
+        return MakeUnexpected(now.error());
+    return *now >= deadlineMilliseconds;
+}
+
+[[nodiscard]] inline Expected<int, ErrorCondition> RemainingTimeoutMilliseconds(const u64 deadlineMilliseconds)noexcept{
+    if(deadlineMilliseconds == 0u)
+        return -1;
+
+    const auto now = MonotonicMilliseconds();
+    if(!now)
+        return MakeUnexpected(now.error());
+    if(*now >= deadlineMilliseconds)
+        return 0;
+
+    const u64 remaining = deadlineMilliseconds - *now;
+    return remaining > static_cast<u64>(INT_MAX) ? INT_MAX : static_cast<int>(remaining);
+}
+
+inline void KillAndReapProcess(const pid_t childPid)noexcept{
+    if(childPid <= 0)
+        return;
+
+    const int killResult = ::kill(childPid, SIGKILL);
+    if(killResult != 0 && errno != ESRCH)
+        return;
+
+    int status = 0;
+    while(::waitpid(childPid, &status, 0) < 0 && errno == EINTR){
+    }
+}
+
+namespace ChildWaitOutcome{
+    enum Enum : u8{
+        Exited,
+        TimedOut,
+        ClockFailed,
+        WaitFailed,
+        PollFailed,
+    };
+};
+
+struct ChildWaitResult{
+    ChildWaitOutcome::Enum outcome = ChildWaitOutcome::WaitFailed;
+    int status = 0;
+    ErrorCondition nativeError{};
+};
+
+[[nodiscard]] inline ChildWaitResult WaitForChildProcessUntilDeadline(const pid_t childPid, const u64 deadlineMilliseconds)noexcept{
+    int status = 0;
+    pid_t initialWait = -1;
+    do{
+        initialWait = ::waitpid(childPid, &status, WNOHANG);
+    }while(initialWait < 0 && errno == EINTR);
+    if(initialWait == childPid)
+        return { ChildWaitOutcome::Exited, status, {} };
+    if(initialWait < 0)
+        return { ChildWaitOutcome::WaitFailed, 0, static_cast<ErrorCondition>(errno) };
+
+#if defined(SYS_pidfd_open)
+    int pidfd = static_cast<int>(::syscall(SYS_pidfd_open, childPid, 0u));
+    if(pidfd >= 0){
+        ScopeExit closePidfd([&pidfd]()noexcept{
+            if(pidfd >= 0)
+                ::close(pidfd);
+        });
+        for(;;){
+            const auto remaining = RemainingTimeoutMilliseconds(deadlineMilliseconds);
+            if(!remaining)
+                return { ChildWaitOutcome::ClockFailed, 0, remaining.error() };
+
+            pollfd pollFd = {};
+            pollFd.fd = pidfd;
+            pollFd.events = POLLIN;
+            const int pollResult = ::poll(&pollFd, 1u, *remaining);
+            if(pollResult < 0){
+                if(errno == EINTR)
+                    continue;
+                return { ChildWaitOutcome::PollFailed, 0, static_cast<ErrorCondition>(errno) };
+            }
+
+            pid_t waited = -1;
+            do{
+                waited = ::waitpid(childPid, &status, WNOHANG);
+            }while(waited < 0 && errno == EINTR);
+            if(waited == childPid)
+                return { ChildWaitOutcome::Exited, status, {} };
+            if(waited < 0)
+                return { ChildWaitOutcome::WaitFailed, 0, static_cast<ErrorCondition>(errno) };
+            if(pollResult == 0)
+                return { ChildWaitOutcome::TimedOut, 0, ErrorCondition::timed_out };
+        }
+    }
+#endif
+
+    for(;;){
+        pid_t waited = -1;
+        do{
+            waited = ::waitpid(childPid, &status, WNOHANG);
+        }while(waited < 0 && errno == EINTR);
+        if(waited == childPid)
+            return { ChildWaitOutcome::Exited, status, {} };
+        if(waited < 0)
+            return { ChildWaitOutcome::WaitFailed, 0, static_cast<ErrorCondition>(errno) };
+
+        const auto remaining = RemainingTimeoutMilliseconds(deadlineMilliseconds);
+        if(!remaining)
+            return { ChildWaitOutcome::ClockFailed, 0, remaining.error() };
+        if(*remaining == 0)
+            return { ChildWaitOutcome::TimedOut, 0, ErrorCondition::timed_out };
+
+        const int sliceMilliseconds = (*remaining < 0 || *remaining > 1) ? 1 : *remaining;
+        if(::poll(nullptr, 0u, sliceMilliseconds) < 0 && errno != EINTR)
+            return { ChildWaitOutcome::PollFailed, 0, static_cast<ErrorCondition>(errno) };
+    }
 }
 
 
@@ -249,7 +364,7 @@ inline constexpr mode_t s_RedirectedOutputFileMode = 0666;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-template<typename ArenaT>
+template<ArenaLike ArenaT>
 [[nodiscard]] inline Expected<b8, ErrorCode> ExecutableAvailableInPath(ArenaT& arena, const AStringView searchPath, const AStringView executableName){
     const char separator =
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
@@ -302,7 +417,7 @@ template<typename ArenaT>
     return false;
 }
 
-template<typename ArenaT>
+template<ArenaLike ArenaT>
 [[nodiscard]] inline Expected<int, ProcessExecutionFailure::Enum> RunProcessRedirectedToFile([[maybe_unused]] ArenaT& arena, const Span<const AStringView> arguments, const AStringView outputPath, const u32 timeoutMilliseconds = ProcessExecutionDetail::s_DefaultRedirectedProcessTimeoutMilliseconds){
     if(outputPath.empty() || outputPath.find('\0') != AStringView::npos || timeoutMilliseconds == 0u)
         return MakeUnexpected(ProcessExecutionFailure::InvalidArguments);
@@ -426,12 +541,40 @@ template<typename ArenaT>
     }
 
     const int closeParentResult = ::close(outputFileDescriptor);
-    const Expected<int, ErrorCondition> exitCode = ProcessExecutionDetail::WaitForProcessExitCode(childPid);
-    if(closeParentResult != 0)
-        return MakeUnexpected(ProcessExecutionFailure::CloseFailed);
-    if(!exitCode)
+    const auto startMilliseconds = ProcessExecutionDetail::MonotonicMilliseconds();
+    if(!startMilliseconds){
+        ProcessExecutionDetail::KillAndReapProcess(childPid);
+        if(closeParentResult != 0)
+            return MakeUnexpected(ProcessExecutionFailure::CloseFailed);
         return MakeUnexpected(ProcessExecutionFailure::ExitQueryFailed);
-    return *exitCode;
+    }
+    if(static_cast<u64>(timeoutMilliseconds) > Limit<u64>::s_Max - *startMilliseconds){
+        ProcessExecutionDetail::KillAndReapProcess(childPid);
+        if(closeParentResult != 0)
+            return MakeUnexpected(ProcessExecutionFailure::CloseFailed);
+        return MakeUnexpected(ProcessExecutionFailure::InvalidArguments);
+    }
+    const u64 deadlineMilliseconds = *startMilliseconds + static_cast<u64>(timeoutMilliseconds);
+    const ProcessExecutionDetail::ChildWaitResult waitResult = ProcessExecutionDetail::WaitForChildProcessUntilDeadline(childPid, deadlineMilliseconds);
+    if(waitResult.outcome == ProcessExecutionDetail::ChildWaitOutcome::TimedOut){
+        ProcessExecutionDetail::KillAndReapProcess(childPid);
+        return MakeUnexpected(ProcessExecutionFailure::TimedOut);
+    }
+    if(closeParentResult != 0){
+        if(waitResult.outcome != ProcessExecutionDetail::ChildWaitOutcome::Exited)
+            ProcessExecutionDetail::KillAndReapProcess(childPid);
+        return MakeUnexpected(ProcessExecutionFailure::CloseFailed);
+    }
+    if(waitResult.outcome != ProcessExecutionDetail::ChildWaitOutcome::Exited){
+        if(waitResult.outcome != ProcessExecutionDetail::ChildWaitOutcome::WaitFailed)
+            ProcessExecutionDetail::KillAndReapProcess(childPid);
+        return MakeUnexpected(ProcessExecutionFailure::ExitQueryFailed);
+    }
+    if(WIFEXITED(waitResult.status))
+        return WEXITSTATUS(waitResult.status);
+    if(WIFSIGNALED(waitResult.status))
+        return ProcessExecutionDetail::s_ProcessSignalExitCodeBase + WTERMSIG(waitResult.status);
+    return MakeUnexpected(ProcessExecutionFailure::ExitQueryFailed);
 #else
     return MakeUnexpected(ProcessExecutionFailure::Unsupported);
 #endif

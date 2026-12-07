@@ -1,0 +1,66 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#ifndef NWB_SW_TRANSPARENT_ADAPTIVE
+#define NWB_SW_TRANSPARENT_ADAPTIVE 0
+#endif
+#if NWB_SW_TRANSPARENT_ADAPTIVE != 0 && NWB_SW_TRANSPARENT_ADAPTIVE != 1
+#error "software transparent sampling requires an explicit fixed or adaptive variant"
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_soft_trace.adhd"
+#include "push_constants_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_transparent_soft_cs"), shader_define("NWB_SW_TRANSPARENT_ADAPTIVE", "0", "1")]
+class SwShadowTransparentSoftPipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        mut GpuRWTexture2DArray<f32x4> outputStorage,
+        in GpuTexture2D<f32x4> geometryCurr,
+        in GpuTexture2D<f32x4> geometryPrev,
+        in GpuTexture2DArray<f32x4> momentsIn,
+        in NwbSwTransparentSoftParams params
+    ){
+        NwbSwShadowSoftTraceConfig config;
+        config.width = params.width;
+        config.height = params.height;
+        config.instanceCount = params.instanceCount;
+        config.frameIndex = params.frameIndex;
+        config.deferredResources = deferredResources;
+        config.materialContextSlots = materialContextSlots;
+        config.outputStorage = outputStorage;
+        config.softSampleCount = params.softSampleCount;
+        config.receiverFactor = params.receiverFactor;
+        config.maxSpp = s_ShaderSwShadowTransparentSpp;
+        config.jitterSalt = s_ShaderSwShadowTransparentJitterSalt;
+        config.historyValid = params.historyValid;
+        config.geometryCurr = geometryCurr;
+        config.geometryPrev = geometryPrev;
+        config.momentsIn = momentsIn;
+        config.prevWorldToClip = params.prevWorldToClip;
+#if NWB_SW_TRANSPARENT_ADAPTIVE
+        NwbSwShadowTraceSoft<s_ShaderSwShadowOccluderTransparent, true>(dispatchThreadID, config);
+#else
+        NwbSwShadowTraceSoft<s_ShaderSwShadowOccluderTransparent, false>(dispatchThreadID, config);
+#endif
+    }
+}
+
+#undef NWB_SW_TRANSPARENT_ADAPTIVE
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

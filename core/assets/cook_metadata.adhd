@@ -110,6 +110,9 @@ extern b8 AddPlannedFileCount(in u64 a0, mut u64 a1);
 [cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ReadCookDependencyEntry")]
 extern Expected<T> ReadCookDependencyEntry<T>(in CookDependencyItemContext context, in StringView prefix, in auto reader);
 
+[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ReadCookDependencyWith")]
+extern Expected<T> ReadCookDependencyWith<T>(in CookDependencyItemContext context, in StringView prefix, in auto reader);
+
 [cpp_header("<core/assets/metadata_fields.h>"), cpp_name("::NWB::Core::Assets::ParseCookMetadataDocument")]
 extern Expected<T> ParseCookMetadataDocument<T>(in Path a0, in StringView a1, in Path a2, in auto a3, in StringView a4, in auto a5);
 

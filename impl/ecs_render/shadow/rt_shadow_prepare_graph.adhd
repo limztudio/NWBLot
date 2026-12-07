@@ -33,10 +33,7 @@ class ShadowPrepareGraphTask{
     private b8 m_meshBlasGeometryBuildInputStatesGraphOwned;
     private b8 m_meshSwBvhBuildsGraphOwned;
     private b8 m_preparedMeshSwBvhBuildsRecordedByGraph;
-    private u64 m_rayTraceMaterialContextSlotsWord0;
-    private u64 m_rayTraceMaterialContextSlotsWord1;
-    private u64 m_rayTraceMaterialContextSlotsWord2;
-    private u64 m_rayTraceMaterialContextSlotsWord3;
+    private NwbRayTraceMaterialContextSlots m_rayTraceMaterialContextSlots;
     private usize m_rayTraceMaterialContextSlotsBufferIdentity;
     private b8 m_rayTraceMaterialContextSlotsUploadPending;
     private u64 m_csgTraceContextUploadHash;
@@ -62,10 +59,7 @@ class ShadowPrepareGraphTask{
         in b8 meshBlasGeometryBuildInputStatesGraphOwned,
         in b8 meshSwBvhBuildsGraphOwned,
         in b8 preparedMeshSwBvhBuildsRecordedByGraph,
-        in u64 rayTraceMaterialContextSlotsWord0,
-        in u64 rayTraceMaterialContextSlotsWord1,
-        in u64 rayTraceMaterialContextSlotsWord2,
-        in u64 rayTraceMaterialContextSlotsWord3,
+        in NwbRayTraceMaterialContextSlots rayTraceMaterialContextSlots,
         in usize rayTraceMaterialContextSlotsBufferIdentity,
         in b8 rayTraceMaterialContextSlotsUploadPending,
         in u64 csgTraceContextUploadHash,
@@ -90,10 +84,7 @@ class ShadowPrepareGraphTask{
         this.m_meshBlasGeometryBuildInputStatesGraphOwned = meshBlasGeometryBuildInputStatesGraphOwned;
         this.m_meshSwBvhBuildsGraphOwned = meshSwBvhBuildsGraphOwned;
         this.m_preparedMeshSwBvhBuildsRecordedByGraph = preparedMeshSwBvhBuildsRecordedByGraph;
-        this.m_rayTraceMaterialContextSlotsWord0 = rayTraceMaterialContextSlotsWord0;
-        this.m_rayTraceMaterialContextSlotsWord1 = rayTraceMaterialContextSlotsWord1;
-        this.m_rayTraceMaterialContextSlotsWord2 = rayTraceMaterialContextSlotsWord2;
-        this.m_rayTraceMaterialContextSlotsWord3 = rayTraceMaterialContextSlotsWord3;
+        this.m_rayTraceMaterialContextSlots = rayTraceMaterialContextSlots;
         this.m_rayTraceMaterialContextSlotsBufferIdentity = rayTraceMaterialContextSlotsBufferIdentity;
         this.m_rayTraceMaterialContextSlotsUploadPending = rayTraceMaterialContextSlotsUploadPending;
         this.m_csgTraceContextUploadHash = csgTraceContextUploadHash;
@@ -141,10 +132,7 @@ class ShadowPrepareGraphTask{
         this.m_raytracingSystem.confirmPreparedShadowTraceGeometryNormalization();
         if(this.m_rayTraceMaterialContextSlotsUploadPending){
             this.m_raytracingSystem.confirmPreparedRayTraceMaterialContextSlotsUpload(
-                this.m_rayTraceMaterialContextSlotsWord0,
-                this.m_rayTraceMaterialContextSlotsWord1,
-                this.m_rayTraceMaterialContextSlotsWord2,
-                this.m_rayTraceMaterialContextSlotsWord3,
+                this.m_rayTraceMaterialContextSlots,
                 this.m_rayTraceMaterialContextSlotsBufferIdentity
             );
         }
@@ -585,10 +573,7 @@ b8 ShadowPrepareGraphCoordinator::declareDeferredShadowPrepareTask(
         meshBlasGeometryBuildInputStatesGraphOwned,
         meshSwBvhBuildsGraphOwned,
         pureSoftwareMeshSwBvhBuildsGraphOwned,
-        uploads.rayTraceMaterialContextSlotsWord0,
-        uploads.rayTraceMaterialContextSlotsWord1,
-        uploads.rayTraceMaterialContextSlotsWord2,
-        uploads.rayTraceMaterialContextSlotsWord3,
+        uploads.rayTraceMaterialContextSlots,
         uploads.rayTraceMaterialContextSlotsBufferIdentity,
         uploads.rayTraceMaterialContextSlotsUploadPending,
         uploads.csgTraceContextUploadHash,

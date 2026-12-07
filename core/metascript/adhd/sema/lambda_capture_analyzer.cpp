@@ -15,30 +15,59 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void LambdaCaptureAnalyzer::propagateFuncCaptureBytes(TypeRef* targetType, const Expr* rhs)const noexcept{
-    TypeRef* funcType = TypeResolver(m_symbols).extractUnderlyingFuncType(targetType);
+b8 LambdaCaptureAnalyzer::bindFuncTarget(const TypeRef* const targetType, Expr* const rhs, MVector<ParseError>& errors)const{
+    const TypeRef* const funcType = TypeResolver(m_symbols).extractUnderlyingFuncType(targetType);
     if(!funcType || !rhs)
-        return;
+        return true;
+
     if(rhs->kind == ExprKind::Lambda){
-        if(!rhs->lambdaCaptures.empty())
-            funcType->inferredCaptureBytes = s_InferredLambdaCaptureBytes;
-        const_cast<Expr*>(rhs)->wrapInFuncType = funcType;
-        return;
+        if(!rhs->lambdaCaptures.empty() && funcType->funcCaptureBytes == 0u){
+            ReportAdhdDiagnostic(m_arena, errors, rhs->span, "capturing lambda cannot bind to 'Func' with 0-byte capture capacity; declare an explicit non-zero 'Func<Bytes, ...>' capacity");
+            return false;
+        }
+        rhs->wrapInFuncType = funcType;
+        return true;
     }
+
     if(rhs->kind == ExprKind::Identifier){
-        if(const ScopedVarInfo* v = TypeChecker::FindScopedVar(m_scope, rhs->text)){
-            const TypeRef* rhsFunc = TypeResolver(m_symbols).extractUnderlyingFuncType(v->type);
-            if((v->lambdaExpr && !v->lambdaExpr->lambdaCaptures.empty()) || (rhsFunc && rhsFunc->inferredCaptureBytes > 0u))
-                funcType->inferredCaptureBytes = s_InferredLambdaCaptureBytes;
+        if(const ScopedVarInfo* const v = TypeChecker::FindScopedVar(m_scope, rhs->text)){
+            if(v->lambdaExpr && !v->lambdaExpr->lambdaCaptures.empty() && funcType->funcCaptureBytes == 0u){
+                ReportAdhdDiagnostic(m_arena, errors, rhs->span, "capturing lambda cannot bind to 'Func' with 0-byte capture capacity; declare an explicit non-zero 'Func<Bytes, ...>' capacity");
+                return false;
+            }
+            if(const TypeRef* const rhsFunc = TypeResolver(m_symbols).extractUnderlyingFuncType(v->type)){
+                if(rhsFunc->funcCaptureBytes > 0u && funcType->funcCaptureBytes == 0u){
+                    ReportAdhdDiagnostic(m_arena, errors, rhs->span, "capturing 'Func' value cannot bind to 'Func' with 0-byte capture capacity");
+                    return false;
+                }
+                if(rhsFunc->funcCaptureBytes != funcType->funcCaptureBytes){
+                    ReportAdhdDiagnostic(m_arena, errors, rhs->span, "'Func' capture byte capacity mismatch between source and target");
+                    return false;
+                }
+            }
         }
-        return;
+        return true;
     }
+
     if(rhs->kind == ExprKind::Call){
-        for(const Expr* arg : rhs->arguments){
-            if(arg)
-                propagateFuncCaptureBytes(targetType, arg);
+        const TypeRef* const unwrappedTarget = m_symbols.unwrapTypeAlias(targetType);
+        if(
+            unwrappedTarget
+            && unwrappedTarget != funcType
+            && rhs->lhs
+            && rhs->lhs->kind == ExprKind::Identifier
+            && IsOptionalOrExpectedGenericType(m_symbols.resolveBaseTypeName(rhs->lhs->text))
+        ){
+            b8 ok = true;
+            for(Expr* const arg : rhs->arguments){
+                if(arg && !bindFuncTarget(targetType, arg, errors))
+                    ok = false;
+            }
+            return ok;
         }
     }
+
+    return true;
 }
 
 b8 LambdaCaptureAnalyzer::isEscapingMutCaptureLambda(const Expr* rhs)const noexcept{

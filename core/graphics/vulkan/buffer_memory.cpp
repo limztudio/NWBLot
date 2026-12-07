@@ -40,7 +40,7 @@ Expected<void*> Device::mapBufferInternal(Buffer& buffer, const CpuAccessMode::E
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: native buffer is null"));
         return MakeUnexpected(Failure{});
     }
-    const auto effectiveAccess = VulkanDetail::TryResolveBufferCpuAccess(buffer.m_creationDesc.cpuAccess, buffer.m_creationDesc.isVolatile);
+    const auto effectiveAccess = VulkanDetail::TryResolveBufferCpuAccess(buffer.m_creationDesc.cpuAccess);
     if(!effectiveAccess || *effectiveAccess == CpuAccessMode::None){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: buffer was created without CPU access"));
         return MakeUnexpected(Failure{});
@@ -59,7 +59,7 @@ Expected<void*> Device::mapBufferInternal(Buffer& buffer, const CpuAccessMode::E
 
         Heap& heap = *buffer.m_boundHeap.get();
         ScopedLock heapLock(heap.m_bindingMutex);
-        if(&heap.m_context != &m_context || &heap.m_allocator != &m_allocator || !heap.m_allocation || !heap.m_mappedMemory || !VulkanDetail::IsBufferHeapTypeCompatible(buffer.m_creationDesc.cpuAccess, buffer.m_creationDesc.isVolatile, heap.m_desc.type)){
+        if(&heap.m_context != &m_context || &heap.m_allocator != &m_allocator || !heap.m_allocation || !heap.m_mappedMemory || !VulkanDetail::IsBufferHeapTypeCompatible(buffer.m_creationDesc.cpuAccess, heap.m_desc.type)){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to map buffer: virtual buffer heap binding is invalid"));
             return MakeUnexpected(Failure{});
         }
@@ -135,7 +135,7 @@ void Device::unmapBuffer(Buffer& buffer){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to unmap buffer: native buffer is null"));
         return;
     }
-    const auto effectiveAccess = VulkanDetail::TryResolveBufferCpuAccess(buffer.m_creationDesc.cpuAccess, buffer.m_creationDesc.isVolatile);
+    const auto effectiveAccess = VulkanDetail::TryResolveBufferCpuAccess(buffer.m_creationDesc.cpuAccess);
     if(!effectiveAccess || *effectiveAccess == CpuAccessMode::None){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to unmap buffer: buffer was created without CPU access"));
         return;
@@ -150,7 +150,7 @@ void Device::unmapBuffer(Buffer& buffer){
 
         Heap& heap = *buffer.m_boundHeap.get();
         ScopedLock heapLock(heap.m_bindingMutex);
-        if(&heap.m_context != &m_context || &heap.m_allocator != &m_allocator || !heap.m_allocation || !heap.m_mappedMemory || !VulkanDetail::IsBufferHeapTypeCompatible(buffer.m_creationDesc.cpuAccess, buffer.m_creationDesc.isVolatile, heap.m_desc.type)){
+        if(&heap.m_context != &m_context || &heap.m_allocator != &m_allocator || !heap.m_allocation || !heap.m_mappedMemory || !VulkanDetail::IsBufferHeapTypeCompatible(buffer.m_creationDesc.cpuAccess, heap.m_desc.type)){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to unmap buffer: virtual buffer heap binding is invalid"));
             return;
         }
@@ -240,7 +240,7 @@ Expected<MemoryRequirements> Device::getBufferMemoryRequirements(Buffer& buffer)
     m_context.deviceDispatch.vkGetBufferMemoryRequirements2(m_context.device, &requirementsInfo, &memoryRequirements);
 
     const MemoryRequirements nativeRequirements{ .size = memoryRequirements.memoryRequirements.size, .alignment = memoryRequirements.memoryRequirements.alignment, };
-    const auto result = VulkanDetail::TryBuildBufferHeapRequirements(nativeRequirements, buffer.m_creationDesc.cpuAccess, buffer.m_creationDesc.isVolatile, m_context.physicalDeviceProperties.limits.nonCoherentAtomSize);
+    const auto result = VulkanDetail::TryBuildBufferHeapRequirements(nativeRequirements, buffer.m_creationDesc.cpuAccess, m_context.physicalDeviceProperties.limits.nonCoherentAtomSize);
     if(!result){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to get buffer memory requirements: padded requirements overflow"));
         return MakeUnexpected(result.error());
@@ -277,7 +277,7 @@ b8 Device::bindBufferMemory(Buffer& buffer, Heap& heap, u64 offset){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to bind buffer memory: buffer memory was already bound"));
         return false;
     }
-    if(!VulkanDetail::IsBufferHeapTypeCompatible(buffer.m_creationDesc.cpuAccess, buffer.m_creationDesc.isVolatile, memoryHeap.m_desc.type)){
+    if(!VulkanDetail::IsBufferHeapTypeCompatible(buffer.m_creationDesc.cpuAccess, memoryHeap.m_desc.type)){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to bind buffer memory: CPU access is incompatible with heap type"));
         return false;
     }
@@ -293,7 +293,7 @@ b8 Device::bindBufferMemory(Buffer& buffer, Heap& heap, u64 offset){
     m_context.deviceDispatch.vkGetBufferMemoryRequirements2(m_context.device, &requirementsInfo, &memoryRequirements);
 
     const MemoryRequirements nativeRequirements{ .size = memoryRequirements.memoryRequirements.size, .alignment = memoryRequirements.memoryRequirements.alignment, };
-    const auto bindingRequirements = VulkanDetail::TryBuildBufferHeapRequirements(nativeRequirements, buffer.m_creationDesc.cpuAccess, buffer.m_creationDesc.isVolatile, m_context.physicalDeviceProperties.limits.nonCoherentAtomSize);
+    const auto bindingRequirements = VulkanDetail::TryBuildBufferHeapRequirements(nativeRequirements, buffer.m_creationDesc.cpuAccess, m_context.physicalDeviceProperties.limits.nonCoherentAtomSize);
     if(!bindingRequirements){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to bind buffer memory: padded requirements overflow"));
         return false;

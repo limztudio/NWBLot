@@ -82,12 +82,10 @@ extern class GpuTaskGraphPipelineView{
 [cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphResourceSetView")]
 extern class GpuTaskGraphResourceSetView{
     Span<GpuGraphResourceId> membersSpan()const;
-    b8 hasMembers()const;
     GpuGraphResourceSetId id;
     Name identity;
     StringView markerLabel;
     usize memberCount;
-    Span<GpuGraphResourceId> memberSpan()const;
 };
 
 [cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphResourceVersionView")]
@@ -101,7 +99,6 @@ extern class GpuTaskGraphResourceVersionView{
 [cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphResourceView")]
 extern class GpuTaskGraphResourceView{
     Span<GpuTaskGraphInitialOwnerHandoffSourceView> initialOwnerHandoffSourcesSpan()const;
-    b8 hasInitialOwnerHandoffSources()const;
     GpuGraphResourceId id;
     Name identity;
     StringView markerLabel;
@@ -124,9 +121,7 @@ extern class GpuTaskGraphTaskView{
     Span<GpuTaskResourceVersionUse> resourceVersionUsesSpan()const;
     b8 hasResourceVersionUses()const;
     Span<GpuTaskResourceUse> resourceUsesSpan()const;
-    b8 hasResourceUses()const;
     Span<GpuTaskExternalStateSource> externalStateSourcesSpan()const;
-    b8 hasExternalStateSources()const;
     Span<GpuExternalCompletionId> externalDependenciesSpan()const;
     b8 hasExternalDependencies()const;
     Span<GpuTaskId> dependenciesSpan()const;

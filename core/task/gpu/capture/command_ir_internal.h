@@ -88,13 +88,6 @@ inline void InitializeRecord(RecordT& record, const GpuCommandIrWireOpcode::Enum
 
 
 [[nodiscard]] b8 ValidateBuiltinRecord(const GpuCommandIrBuiltinTaskRecord& record)noexcept;
-[[nodiscard]] GpuCommandIrReplayError::Enum ValidateUploadOperation(
-    const GpuCommandIrBuiltinTaskRecord& record,
-    BinaryByteView blobBytes,
-    const GpuTaskGraphDeclarationReadView& graph,
-    const GpuTaskGraphTaskView& task,
-    const GpuPhysicalQueueInfo& queue
-)noexcept;
 [[nodiscard]] GpuCommandIrReplayError::Enum ValidateUploadWireOperation(
     GpuCommandIrWireOpcode::Enum opcode,
     const u8* recordPtr,
@@ -104,7 +97,6 @@ inline void InitializeRecord(RecordT& record, const GpuCommandIrWireOpcode::Enum
     const GpuTaskGraphTaskView& task,
     const GpuPhysicalQueueInfo& queue
 )noexcept;
-[[nodiscard]] GpuCommandIrReplayError::Enum ValidateUploadBackendOperand(const GpuCommandIrBuiltinTaskRecord& record, const GpuTaskGraphDeclarationReadView& graph, const GpuPhysicalQueueInfo& queue, CommandList& commandList)noexcept;
 [[nodiscard]] GpuCommandIrReplayError::Enum ValidateUploadWireBackendOperand(
     GpuCommandIrWireOpcode::Enum opcode,
     const u8* recordPtr,
@@ -113,7 +105,6 @@ inline void InitializeRecord(RecordT& record, const GpuCommandIrWireOpcode::Enum
     const GpuPhysicalQueueInfo& queue,
     CommandList& commandList
 )noexcept;
-[[nodiscard]] b8 LowerUploadOperation(const GpuCommandIrBuiltinTaskRecord& record, BinaryByteView blobBytes, const GpuTaskGraphDeclarationReadView& graph, CommandList& commandList);
 [[nodiscard]] b8 LowerUploadWireOperation(
     GpuCommandIrWireOpcode::Enum opcode,
     const u8* recordPtr,
@@ -1063,7 +1054,6 @@ private:
     RasterReplayState& state
 )noexcept;
 [[nodiscard]] GpuCommandIrReplayError::Enum ValidateRasterBuiltinBoundary(const GpuTaskId& task, const RasterReplayState& state)noexcept;
-[[nodiscard]] GpuCommandIrReplayError::Enum ValidateBuiltinBackendOperand(const GpuCommandIrBuiltinTaskRecord& record, const GpuTaskGraphDeclarationReadView& graph, const GpuPhysicalQueueInfo& queue, CommandList& commandList, BuiltinBackendResourceCache& resourceCache)noexcept;
 [[nodiscard]] GpuCommandIrReplayError::Enum ValidateBuiltinWireBackendOperand(
     GpuCommandIrWireOpcode::Enum opcode,
     const u8* recordPtr,

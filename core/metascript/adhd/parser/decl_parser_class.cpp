@@ -44,7 +44,7 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             return nullptr;
         if(!matchedAttr && !isExtern && ShaderMetadataExtractor::IsShaderCookAttributeName(attr.name)){
             MString cookErr(m_cursor.arena());
-            if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, classCookAttrs, m_cursor.arena(), cookErr, matchedAttr)){
+            if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, classCookAttrs, m_cursor.arena(), cookErr, matchedAttr, m_reservedShaderDefines)){
                 m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
                 return nullptr;
             }
@@ -135,8 +135,48 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             decl->isGpuPipeline = true;
             matchedAttr = true;
         }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_MaterialConstant){
+            if(isExtern || decl->isMaterialConstant || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[material_constant]' takes no arguments and may appear once on an authored class");
+                return nullptr;
+            }
+            decl->isMaterialConstant = true;
+            matchedAttr = true;
+        }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_MaterialMutable){
+            if(isExtern || decl->isMaterialMutable || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[material_mutable]' takes no arguments and may appear once on an authored class");
+                return nullptr;
+            }
+            decl->isMaterialMutable = true;
+            matchedAttr = true;
+        }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_MaterialInterface){
+            if(isExtern || decl->isMaterialInterface || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[material_interface]' takes no arguments and may appear once on an authored class");
+                return nullptr;
+            }
+            decl->isMaterialInterface = true;
+            matchedAttr = true;
+        }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_MaterialContext){
+            if(isExtern || decl->isMaterialContext || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[material_context]' takes no arguments and may appear once on an authored class");
+                return nullptr;
+            }
+            decl->isMaterialContext = true;
+            matchedAttr = true;
+        }
+        if(!matchedAttr && attr.name == KeywordSemantics::s_MaterialInstance){
+            if(isExtern || decl->isMaterialInstance || !attr.arguments.empty()){
+                m_cursor.error(attr.line, attr.column, "'[material_instance]' takes no arguments and may appear once on an authored class");
+                return nullptr;
+            }
+            decl->isMaterialInstance = true;
+            matchedAttr = true;
+        }
         if(!matchedAttr){
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
             return nullptr;
         }
     }
@@ -177,8 +217,28 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
     if(!parseColonTypeList(decl->implementedInterfaces, "expected implemented interface name after ':'", true))
         return nullptr;
 
-    if(decl->isGpuPipeline && (decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
+    if(decl->isGpuPipeline && (decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isMaterialConstant || decl->isMaterialMutable || decl->isMaterialInterface || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
         m_cursor.error(span.line, span.column, "'[gpu_pipeline]' cannot be combined with other class roles, templates, alignment, or base interfaces");
+        return nullptr;
+    }
+    const u32 materialRoleCount =
+        (decl->isMaterialConstant ? 1u : 0u)
+        + (decl->isMaterialMutable ? 1u : 0u)
+        + (decl->isMaterialInterface ? 1u : 0u);
+    if(materialRoleCount > 1u){
+        m_cursor.error(span.line, span.column, "'[material_constant]', '[material_mutable]', and '[material_interface]' are mutually exclusive");
+        return nullptr;
+    }
+    if(materialRoleCount != 0u && (decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || decl->isMaterialContext || decl->isMaterialInstance || decl->recordAlignment || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
+        m_cursor.error(span.line, span.column, "material attributes cannot be combined with other class roles, templates, alignment, or base interfaces");
+        return nullptr;
+    }
+    if(decl->isMaterialContext && decl->isMaterialInstance){
+        m_cursor.error(span.line, span.column, "'[material_context]' and '[material_instance]' are mutually exclusive");
+        return nullptr;
+    }
+    if((decl->isMaterialContext || decl->isMaterialInstance) && (decl->isSerialize || decl->isReflect || decl->isArenaOwner || decl->isExtensible || decl->isGpuPipeline || !decl->assetTypeName.empty() || !decl->systemTypeName.empty() || !decl->subsystemTypeName.empty() || !decl->componentTypeName.empty() || !decl->templateParams.empty() || !decl->implementedInterfaces.empty())){
+        m_cursor.error(span.line, span.column, "'[material_context]' and '[material_instance]' cannot be combined with other class roles, templates, or base interfaces");
         return nullptr;
     }
 
@@ -536,6 +596,10 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
                 }
             }
         }
+        if(!matchedAttr && !isMemberStatic && attr.arguments.empty() && attr.name == KeywordSemantics::s_GloballyCoherent){
+            field->isGloballyCoherent = true;
+            matchedAttr = true;
+        }
         if(!matchedAttr){
             const char* ioErr = nullptr;
             if(TryParseShaderIoAttribute(attr, !isMemberStatic, field->shaderSemantic, field->vkLocationText, field->hasVkLocation, field->shaderInterpolationMask, field->isRowMajor, ioErr)){
@@ -547,12 +611,12 @@ b8 DeclParser::parseClassMember(ClassDecl& classDecl){
             }
         }
         if(!matchedAttr){
-            m_cursor.error(attr.line, attr.column, "unsupported attribute on field; expected 'transient', 'reflect', 'semantic(\"...\")', 'vk_location(...)', 'row_major', or interpolation qualifier");
+            m_cursor.error(attr.line, attr.column, "unsupported attribute on field; expected 'transient', 'reflect', 'semantic(\"...\")', 'vk_location(...)', 'row_major', 'globallycoherent', or interpolation qualifier");
             return false;
         }
     }
-    if((!field->shaderSemantic.empty() || field->hasVkLocation || field->isRowMajor || field->shaderInterpolationMask != 0u) && (field->isReflect || field->isTransient)){
-        m_cursor.error(span.line, span.column, "shader field attributes ('semantic', 'vk_location', 'row_major', interpolation qualifiers) cannot be combined with 'reflect' or 'transient'");
+    if((!field->shaderSemantic.empty() || field->hasVkLocation || field->isRowMajor || field->isGloballyCoherent || field->shaderInterpolationMask != 0u) && (field->isReflect || field->isTransient)){
+        m_cursor.error(span.line, span.column, "shader field attributes ('semantic', 'vk_location', 'row_major', 'globallycoherent', interpolation qualifiers) cannot be combined with 'reflect' or 'transient'");
         return false;
     }
     if(field->isReflect && field->access == AccessSpecifier::Public){

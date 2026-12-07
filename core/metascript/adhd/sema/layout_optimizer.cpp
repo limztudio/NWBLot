@@ -283,7 +283,7 @@ void LayoutOptimizer::resolveTypeSizeAndAlign(const TypeRef& type, const u32 dep
     }
 
     if(type.isFuncType){
-        outSize = (type.inferredCaptureBytes == 0u) ? 8u : (type.inferredCaptureBytes + 8u);
+        outSize = (type.funcCaptureBytes == 0u) ? 8u : (type.funcCaptureBytes + 8u);
         outAlign = 8u;
         return;
     }
@@ -331,8 +331,8 @@ void LayoutOptimizer::resolveTypeSizeAndAlign(const TypeRef& type, const u32 dep
             const auto resolveInner = [&](const TypeRef& innerType, const u32 innerDepth, usize& innerSize, usize& innerAlign)noexcept{
                 resolveTypeSizeAndAlign(innerType, innerDepth, innerSize, innerAlign);
             };
-            const auto parseCount = [&](const MStringView countText)noexcept -> usize{
-                return ParseUnsignedConstant(countText, m_symbols);
+            const auto parseCount = [&](const TypeArg& countArg)noexcept -> usize{
+                return ParseUnsignedConstant(countArg, m_symbols);
             };
             if(ResolveInlineGenericLayout(*genericInfo, type, depth, outSize, outAlign, resolveInner, parseCount))
                 return;

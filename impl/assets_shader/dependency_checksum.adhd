@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_shader/shader_source_fingerprint.adhd>
+#include <impl/assets_shader/source_dependencies.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -158,7 +159,12 @@ Expected<String> ShaderChecksumRoots::canonicalPath(in Path path, in b8 allowUna
     return result;
 }
 
-Expected<DependencyChecksum> ComputeShaderDependencyChecksum<Dependencies, Includes>(in Dependencies dependencies, in Includes includes, in ShaderChecksumRoots roots){
+Expected<DependencyChecksum> ComputeShaderDependencyChecksumCached<Dependencies, Includes>(
+    in Dependencies dependencies,
+    in Includes includes,
+    in ShaderChecksumRoots roots,
+    mut ShaderSourceFileCache fileCache
+){
     if(!ValidateNonEmptyDependencyRootAliasList(roots.aliases.size()))
         return MakeUnexpected(Failure());
     DependencyChecksum result;
@@ -187,19 +193,19 @@ Expected<DependencyChecksum> ComputeShaderDependencyChecksum<Dependencies, Inclu
     SortSequence<ShaderChecksumItem>(sorted, lambda[](in ShaderChecksumItem lhs, in ShaderChecksumItem rhs) -> b8{
         return lhs.canonicalPath < rhs.canonicalPath;
     });
-    Vector<u8> bytes;
+    String scratchText;
     ShaderSourceFingerprint fingerprint;
     for(in ShaderChecksumItem item : sorted){
-        bytes.clear();
-        const Expected<void, ErrorCode> read = ReadBinaryFile(item.source, bytes);
-        if(!read.has_value()){
-            if(read.error().value() != 0)
-                error("Failed to read dependency file '{}' : {}", item.source, ErrorCodeMessage(read.error()));
-            else
-                error("Failed to read dependency file '{}'", item.source);
+        const Expected<Path, ErrorCode> absolute = AbsolutePath(item.source);
+        if(!absolute.has_value()){
+            error("Failed to resolve dependency path '{}' : {}", item.source, ErrorCodeMessage(absolute.error()));
             return MakeUnexpected(Failure());
         }
-        fingerprint.appendDependencyChecksum(item.canonicalPath, bytes, result.checksum);
+        const Expected<usize> cachedIndex = EnsureShaderSourceFileEntryCached(absolute.value().lexicallyNormal(), false, fileCache, scratchText);
+        if(!cachedIndex.has_value())
+            return MakeUnexpected(Failure());
+        in ShaderCachedSourceFile cached = fileCache.files[cachedIndex.value()];
+        fingerprint.appendDependencyFileHash(item.canonicalPath, cached.byteSize, cached.contentFnv64, result.checksum);
     }
     return result;
 }

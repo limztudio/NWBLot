@@ -32,7 +32,7 @@ With `--with-profile`, a build-only project invocation also prepares the profili
 
 Common build controls:
 
-- `--config dbg`, `opt`, or `fin` selects the build configuration.
+- `--config dbg`, `opt`, `fin`, or `tooldbg` selects the build configuration. Pipeline and utility tools always build and run as `fin` under `dbg`, `opt`, and `fin`. `tooldbg` compiles everything with `dbg` options strictly for debugging pipeline/utility tools and should not be used otherwise.
 - `--arch arm64` or `x64` selects the target architecture; Windows defaults to the native host architecture.
 - `--platform windows` or `linux` selects the build platform; the default is the host platform.
 - `--domain engine`, `testbed`, `full`, or `namesym` selects a build variant; `full` is the default. The `namesym` variant enables the name-symbol build mode.
@@ -42,9 +42,9 @@ Common build controls:
 - `-D KEY=VALUE` supplies a configuration setting and triggers configuration.
 - `--dry-run` prints the planned commands without configuring, building, or launching anything.
 
-The selected configuration defines `NWB_DEBUG` for `dbg`, `NWB_OPTIMIZE` for `opt`, or `NWB_FINAL` for `fin` directly through CMake.
+The selected configuration defines `NWB_DEBUG` for `dbg`/`tooldbg`, `NWB_OPTIMIZE` for `opt`, or `NWB_FINAL` for `fin` directly through CMake.
 
-Configuration names are exactly lowercase `dbg`, `opt`, and `fin`. For a single-config tree, omitted or empty `CMAKE_BUILD_TYPE` defaults to `dbg`; all other nonempty values fail configuration, including `Debug`, `Release`, `OFF`, `0`, and case variants. Multi-config presets expose the same three names. Vendor imported-library configuration mappings remain internal dependency integration. The compiler must be Clang-based; GNU-style Clang/AppleClang and clang-cl frontend paths remain supported, with the Windows/MSVC ABI and SDK required for Windows targets.
+Configuration names are exactly lowercase `dbg`, `opt`, `fin`, and `tooldbg`. For a single-config tree, omitted or empty `CMAKE_BUILD_TYPE` defaults to `dbg`; all other nonempty values fail configuration, including `Debug`, `Release`, `OFF`, `0`, and case variants. Multi-config presets expose the same four names, with Ninja Multi-Config running pipeline and utility tools as `fin` across `dbg`, `opt`, and `fin`, while `tooldbg` builds everything with `dbg` options strictly for tool debugging. Vendor imported-library configuration mappings remain internal dependency integration. The compiler must be Clang-based; GNU-style Clang/AppleClang and clang-cl frontend paths remain supported, with the Windows/MSVC ABI and SDK required for Windows targets.
 
 Windows hosts require Windows 10 version 1709 or newer, the documented minimum for
 [IsWow64Process2](https://learn.microsoft.com/en-us/windows/win32/api/wow64apiset/nf-wow64apiset-iswow64process2). Native host detection requires that API. An unavailable API, a failed query, or an
@@ -93,18 +93,19 @@ also owns a `launch.py` entry point and is available as `python -m launcher ui-s
 ## String-literal pooling and obfuscation
 
 Clang's ordinary C/C++ literal pooling applies on every target; clang-cl also receives `/GF`. The default
-`NWB_OBFUSCATE_STRING_LITERALS=ON` build adds an optimized-bitcode transformation and one decoder per executable or shared
-library. Eligible narrow, UTF-16, and UTF-32 literals share encoded records when their bytes, character width, and alignment
-match. The decoder restores those records before application static initialization; their storage then lasts for the image's
-lifetime. Source `constexpr StringView` evaluation, borrowed view lifetime, and direct pointer/length access remain intact.
+`NWB_OBFUSCATE_STRING_LITERALS=ON` build attaches a native C++ LLVM New Pass Manager plugin (`nwb_string_literal_pass` via
+`-fpass-plugin`) at compile time and one decoder (`nwb_string_literal_runtime`) per executable or shared library. Eligible
+narrow, UTF-16, and UTF-32 literals share encoded records when their bytes, character width, and alignment match. The
+decoder runs at high CRT/ELF constructor priority (`.init_array.101` / `.CRT$XCA00101`) to restore those records before
+application static initialization; their storage then lasts for the image's lifetime. Source `constexpr StringView`
+evaluation, borrowed view lifetime, and direct pointer/length access remain intact.
 
-The pipeline requires Python 3.8 or newer, a Ninja or Makefiles generator, and the compiler host's LLVM C API shared library.
-Its major, minor, and patch version must match both C and C++ Clang exactly, and Python must be able to load its host
-architecture. Configuration discovers candidate libraries beside the compiler and in toolchain library directories, validates
-the required API exports, and fails if no matching library is available. Supply an explicit library when needed:
+Building the pass plugin requires host LLVM development headers and CMake package files matching the C and C++ Clang
+toolchain version. Configuration locates `LLVMConfig.cmake` beside the compiler and fails if no matching package is
+available; supply an explicit path when needed:
 
 ```powershell
-python -m launcher build all --config opt -D "NWB_LLVM_C_LIBRARY=C:/Program Files/LLVM/bin/LLVM-C.dll"
+python -m launcher build all --config opt -D "LLVM_DIR=C:/Program Files/LLVM/lib/cmake/llvm"
 ```
 
 To keep ordinary pooling and disable encoding:
@@ -114,13 +115,10 @@ python -m launcher build all --config opt -D NWB_OBFUSCATE_STRING_LITERALS=OFF
 ```
 
 These are CMake cache settings, so a later build keeps the chosen value; pass `-D NWB_OBFUSCATE_STRING_LITERALS=ON` to
-reenable encoding. Enabled builds own the compiler and linker launchers and reject competing launchers. They preserve the
-selected `-O0`/`-O2`/`-O3` code-generation level and run LLVM optimization before encoding, without a second LLVM
-optimization pipeline afterward. Unsupported transformed object modes, including LTO and multi-source object commands,
-fail explicitly. Failed compilation preserves an existing successful object.
+reenable encoding.
 
 Pooling can reduce duplicated literal storage, while encoding adds record headers, alignment, writable pages, and one
 startup pass over the records. There is no per-access decode branch or heap string allocation. Obfuscation encodes eligible
 compiler literal globals; named arrays, address-significant objects, explicitly retained globals, optimized immediates, debug
-data, and name-symbol data remain outside its coverage. Decoded text is readable in process memory. The object pipeline
-handles COFF, ELF, and Mach-O formats, which does not expand the repository's supported application platforms.
+data, and name-symbol data remain outside its coverage. Decoded text is readable in process memory. The pass handles COFF,
+ELF, and Mach-O formats, which does not expand the repository's supported application platforms.

@@ -3,7 +3,7 @@
 
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
-#include <impl/ecs_render/shadow/gpu/light_space_constants.adhd>
+#include <impl/ecs_render/shadow/light_space_constants.adhd>
 #include <impl/ecs_render/shadow/light_space_plan.adhd>
 #include <impl/ecs_render/shadow/light_space_csg.adhd>
 
@@ -18,17 +18,12 @@ static_assert(offset_of<LightSpaceViewGpu>(depthRange) == cast<usize>(s_ShaderLi
 static_assert(offset_of<LightSpaceViewGpu>(map) == cast<usize>(s_ShaderLightSpaceViewMapOffset));
 static_assert(offset_of<LightSpaceViewGpu>(light) == cast<usize>(s_ShaderLightSpaceViewLightOffset));
 
-static_assert(size_of<LightSpaceShadowPush>() == cast<usize>(s_ShaderLightSpacePushBytes));
-static_assert(offset_of<LightSpaceShadowPush>(receiverFactor) == 76u);
-static_assert(offset_of<LightSpaceShadowPush>(captureDrawCount) == 80u);
-static_assert(offset_of<LightSpaceShadowPush>(casterDrawOffset) == 84u);
-static_assert(offset_of<LightSpaceShadowPush>(meshletDescSlot) == 88u);
-static_assert(offset_of<LightSpaceShadowPush>(meshletBoundsSlot) == 92u);
-static_assert(offset_of<LightSpaceShadowPush>(meshletCount) == 96u);
-static_assert(offset_of<LightSpaceShadowPush>(receiverViewSlot) == 100u);
-static_assert(offset_of<LightSpaceShadowPush>(receiverCsgSampleStateSlot) == 104u);
-static_assert(offset_of<LightSpaceShadowPush>(fallbackListSlot) == 108u);
-static_assert(offset_of<LightSpaceShadowPush>(fallbackArgsSlot) == 112u);
+static_assert(size_of<NwbLightSpaceViewParams>() == 12u);
+static_assert(size_of<NwbLightSpaceCullParams>() == 28u);
+static_assert(size_of<NwbLightSpaceCaptureParams>() == 12u);
+static_assert(size_of<NwbLightSpaceShadeParams>() == 16u);
+static_assert(size_of<NwbLightSpaceResolveParams>() == 36u);
+static_assert(size_of<NwbLightSpaceFallbackParams>() == 28u);
 
 const usize s_LightSpaceFramebufferCount = s_ShaderSceneShadowSlotCount * s_PointLightViewCount;
 
@@ -58,22 +53,20 @@ class LightSpaceShadowSnapshot{
     public GpuDescriptorHandle csgTlasDescriptor;
     public Array<FramebufferHandle, s_LightSpaceFramebufferCount> opaqueFramebuffers;
     public Array<FramebufferHandle, s_LightSpaceFramebufferCount> transparentFramebuffers;
-    public BindingLayoutHandle layout;
-    public ComputePipelineHandle viewPipeline;
-    public ComputePipelineHandle cullPipeline;
-    public ComputePipelineHandle opaqueResolve;
-    public ComputePipelineHandle transparentResolve;
-    public ComputePipelineHandle opaqueFallback;
-    public ComputePipelineHandle transparentFallback;
-    public ComputePipelineHandle shadePipeline;
-    public ComputePipelineHandle csgShadePipeline;
-    public ComputePipelineHandle csgOpaqueResolve;
-    public ComputePipelineHandle csgTransparentResolve;
-    public ComputePipelineHandle csgOpaqueFallback;
-    public ComputePipelineHandle csgTransparentFallback;
+    public BindingLayoutHandle captureLayout;
     public GraphicsPipelineHandle opaqueCapture;
     public GraphicsPipelineHandle transparentCapture;
-    public LightSpaceShadowPush push;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesDescriptor;
+    public GpuConstant<NwbRayTraceMaterialContextSlots> materialContextDescriptor;
+    public GpuBuffer<NwbBvhNode> sceneRootDescriptor;
+    public GpuConstant<NwbMeshViewBuffer> receiverViewDescriptor;
+    public GpuConstant<CsgIntervalSampleStateGpuData> receiverCsgSampleStateDescriptor;
+    public u32 instanceCount = 0u;
+    public u32 captureDrawCount = 0u;
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u32 receiverFactor = s_ShaderShadowReceiverFactorHalf;
+    public u32 csgFlags = 0u;
     public Span<LightSpaceShadowCaster> casters;
     public LightSpaceCaptureTicket captureTicket;
     public Optional<mut LightSpaceCaptureHistory> captureHistory;
@@ -133,17 +126,17 @@ class LightSpaceShadowState : NoCopy{
 }
 
 class LightSpaceShadowRecorder{
-    public b8 views(in LightSpaceShadowSnapshot snapshot, mut CommandList commandList, mut GpuDescriptorHeap heap)const;
-    public b8 cull(in LightSpaceShadowSnapshot snapshot, mut CommandList commandList, mut GpuDescriptorHeap heap)const;
+    public b8 cull(in LightSpaceShadowSnapshot snapshot, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache kernelPipelineCache, mut CommandList commandList)const;
     public b8 capture(in LightSpaceShadowSnapshot snapshot, in u32 viewIndex, in b8 transparent, mut CommandList commandList, mut GpuDescriptorHeap heap)const;
     public b8 captureAllViews(in LightSpaceShadowSnapshot snapshot, in b8 transparent, mut CommandList commandList, mut GpuDescriptorHeap heap)const;
-    public b8 shade(in LightSpaceShadowSnapshot snapshot, mut CommandList commandList, mut GpuDescriptorHeap heap)const;
     public b8 resolve(
         in LightSpaceShadowSnapshot snapshot,
         in u32 frameIndex,
         in u32 sampleCount,
-        in u32 outputSlot,
+        in GpuRWTexture2DArray<f32x4> outputStorage,
         in b8 transparent,
+        mut GraphicsRuntime graphics,
+        mut GpuKernelPipelineCache kernelPipelineCache,
         mut CommandList commandList,
         mut GpuDescriptorHeap heap,
         mut GpuTimingRecorder timing,

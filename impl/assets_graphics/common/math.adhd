@@ -233,49 +233,44 @@ void NwbOrthonormalizeFrame(mut VectorSingle normal, mut VectorSingle tangent, i
     tangent = VectorSingle(orthoTangent.xyz, handedness);
 }
 
+VectorSingle NwbOctFoldNegativeZ(in VectorSingle axis){
+    const VectorSingle zero(0.0f);
+    const VectorSingle one(1.0f);
+    const VectorSingle absYx = Abs(VectorSingle(axis.y, axis.x, 0.0f, 0.0f));
+    const VectorSingle signXY = Select(axis < zero, -one, one);
+    const VectorSingle folded = (one - absYx) * signXY;
+    const VectorSingle xy = Select(VectorSingle(axis.z) < zero, folded, axis);
+    return VectorSingle(xy.x, xy.y, axis.z, 0.0f);
+}
+
 f32x2u NwbOctEncodeNormal(in VectorSingle normal){
-    const f32 normL1 = Abs(normal.x) + Abs(normal.y) + Abs(normal.z);
-    const VectorSingle n = normal / VectorSingle(normL1);
-    f32 ex = n.x;
-    f32 ey = n.y;
-    if(n.z < 0.0f){
-        f32 sx = -1.0f;
-        if(ex >= 0.0f)
-            sx = 1.0f;
-        f32 sy = -1.0f;
-        if(ey >= 0.0f)
-            sy = 1.0f;
-        const f32 fx = (1.0f - Abs(ey)) * sx;
-        const f32 fy = (1.0f - Abs(ex)) * sy;
-        ex = fx;
-        ey = fy;
-    }
-    return f32x2u(ex, ey);
+    const f32 normL1 = Dot(Abs(VectorSingle(normal.xyz, 0.0f)).xyz, VectorSingle(1.0f).xyz);
+    const VectorSingle folded = NwbOctFoldNegativeZ(normal / VectorSingle(normL1));
+    return f32x2u(folded.x, folded.y);
 }
 
 VectorSingle NwbOctDecodeNormal(in f32x2u encoded){
-    f32 nx = encoded.x;
-    f32 ny = encoded.y;
-    const f32 nz = 1.0f - Abs(nx) - Abs(ny);
-    const f32 t = Max(-nz, 0.0f);
-    if(nx >= 0.0f)
-        nx = nx - t;
-    else
-        nx = nx + t;
-    if(ny >= 0.0f)
-        ny = ny - t;
-    else
-        ny = ny + t;
-    return Normalize(VectorSingle(nx, ny, nz, 0.0f).xyz);
+    const VectorSingle zero(0.0f);
+    const VectorSingle xy(encoded.x, encoded.y, 0.0f, 0.0f);
+    const VectorSingle absXY = Abs(xy);
+    const f32 nz = 1.0f - (absXY.x + absXY.y);
+    const VectorSingle t = Max(VectorSingle(-nz), zero);
+    const VectorSingle unfolded = xy + Select(xy < zero, t, -t);
+    return Normalize(VectorSingle(unfolded.x, unfolded.y, nz, 0.0f).xyz);
 }
 
 VectorSingle NwbQuaternionMultiply(in VectorSingle lhs, in VectorSingle rhs){
-    return VectorSingle(
-        (lhs.w * rhs.x) + (lhs.x * rhs.w) + (lhs.y * rhs.z) - (lhs.z * rhs.y),
-        (lhs.w * rhs.y) - (lhs.x * rhs.z) + (lhs.y * rhs.w) + (lhs.z * rhs.x),
-        (lhs.w * rhs.z) + (lhs.x * rhs.y) - (lhs.y * rhs.x) + (lhs.z * rhs.w),
-        (lhs.w * rhs.w) - Dot(lhs.xyz, rhs.xyz)
-    );
+    const VectorSingle lhsW(lhs.w);
+    const VectorSingle lhsX(lhs.x);
+    const VectorSingle lhsY(lhs.y);
+    const VectorSingle lhsZ(lhs.z);
+    const VectorSingle rhsWzyx(rhs.w, rhs.z, rhs.y, rhs.x);
+    const VectorSingle rhsZwxy(rhs.z, rhs.w, rhs.x, rhs.y);
+    const VectorSingle rhsYxwz(rhs.y, rhs.x, rhs.w, rhs.z);
+    return lhsW * rhs
+        + lhsX * rhsWzyx * VectorSingle(1.0f, -1.0f, 1.0f, -1.0f)
+        + lhsY * rhsZwxy * VectorSingle(1.0f, 1.0f, -1.0f, -1.0f)
+        + lhsZ * rhsYxwz * VectorSingle(-1.0f, 1.0f, 1.0f, -1.0f);
 }
 
 VectorSingle NwbRotateVectorByQuaternion(in VectorSingle value, in VectorSingle rotation){

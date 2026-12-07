@@ -111,19 +111,6 @@ b8 GpuTaskScheduler::executeGraph(
 
 b8 GpuTaskScheduler::scheduleGraph(
     const GpuTaskGraph& graph,
-    Alloc::ScratchArena& scratchArena,
-    GpuTaskGraphAnalysis& analysis,
-    GpuTaskGraphQueueAssignments& assignments,
-    GpuCompiledGraph& compiledGraph,
-    GpuRecordedGraph& recordedGraph,
-    GpuGraphSubmissionTransaction& transaction
-)const{
-    const GpuTaskGraphCompileOptions compileOptions;
-    return scheduleGraph(graph, compileOptions, scratchArena, analysis, assignments, compiledGraph, recordedGraph, transaction);
-}
-
-b8 GpuTaskScheduler::scheduleGraph(
-    const GpuTaskGraph& graph,
     const GpuTaskGraphCompileOptions& compileOptions,
     Alloc::ScratchArena& scratchArena,
     GpuTaskGraphAnalysis& analysis,

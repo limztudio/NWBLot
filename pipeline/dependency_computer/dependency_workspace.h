@@ -57,6 +57,7 @@ public:
 
     template<typename Visit>
     [[nodiscard]] b8 extract(
+        const Core::Assets::ResolvedCookPaths& resolvedPaths,
         const Core::Assets::DiscoveredNwbFile& file,
         const Name type,
         const Name path,
@@ -74,7 +75,7 @@ public:
         Core::Assets::AssetArena arena(m_workspace.arena.allocationLog());
         Core::Assets::ScratchArena scratch(m_workspace.arena.allocationLog());
         Collector collector(visit);
-        return registry.extractDependencies({file.assetRoot, file.virtualRoot, file.filePath, type, path, asset,
+        return registry.extractDependencies({file.assetRoot, file.virtualRoot, file.filePath, resolvedPaths, type, path, asset,
             document ? document->get() : nullptr, arena, scratch}, collector);
     }
 

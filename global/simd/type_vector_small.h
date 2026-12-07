@@ -5,7 +5,6 @@
 #pragma once
 
 
-#include <cmath>
 #include <type_traits>
 
 #include "../limit.h"
@@ -269,29 +268,6 @@ struct Limit<Float16>{
 [[nodiscard]] constexpr FOUNDATION_INLINE Float16 Saturate(const Float16 v)noexcept{
     return Clamp(v, Float16(0.0f), Float16(1.0f));
 }
-[[nodiscard]] FOUNDATION_INLINE Float16 Floor(const Float16 v)noexcept{ return Float16(std::floor(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Ceil(const Float16 v)noexcept{ return Float16(std::ceil(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Round(const Float16 v)noexcept{ return Float16(std::round(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Truncate(const Float16 v)noexcept{ return Float16(std::trunc(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Frac(const Float16 v)noexcept{ const f32 f = static_cast<f32>(v); return Float16(f - std::floor(f)); }
-[[nodiscard]] FOUNDATION_INLINE Float16 FMod(const Float16 a, const Float16 b)noexcept{ return Float16(std::fmod(static_cast<f32>(a), static_cast<f32>(b))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Remainder(const Float16 a, const Float16 b)noexcept{ return Float16(std::remainder(static_cast<f32>(a), static_cast<f32>(b))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Sqrt(const Float16 v)noexcept{ return Float16(std::sqrt(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Rcp(const Float16 v)noexcept{ return Float16(1.0f / static_cast<f32>(v)); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Sin(const Float16 v)noexcept{ return Float16(std::sin(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Cos(const Float16 v)noexcept{ return Float16(std::cos(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Tan(const Float16 v)noexcept{ return Float16(std::tan(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 ASin(const Float16 v)noexcept{ return Float16(std::asin(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 ACos(const Float16 v)noexcept{ return Float16(std::acos(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 ATan(const Float16 v)noexcept{ return Float16(std::atan(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 ATan2(const Float16 y, const Float16 x)noexcept{ return Float16(std::atan2(static_cast<f32>(y), static_cast<f32>(x))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Exp(const Float16 v)noexcept{ return Float16(std::exp(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Exp2(const Float16 v)noexcept{ return Float16(std::exp2(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Log(const Float16 v)noexcept{ return Float16(std::log(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Log2(const Float16 v)noexcept{ return Float16(std::log2(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Pow(const Float16 a, const Float16 b)noexcept{ return Float16(std::pow(static_cast<f32>(a), static_cast<f32>(b))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 TanH(const Float16 v)noexcept{ return Float16(std::tanh(static_cast<f32>(v))); }
-[[nodiscard]] FOUNDATION_INLINE Float16 Fma(const Float16 a, const Float16 b, const Float16 c)noexcept{ return Float16(std::fma(static_cast<f32>(a), static_cast<f32>(b), static_cast<f32>(c))); }
 [[nodiscard]] constexpr FOUNDATION_INLINE Float16 Mad(const Float16 a, const Float16 b, const Float16 c)noexcept{ return Float16(static_cast<f32>(a) * static_cast<f32>(b) + static_cast<f32>(c)); }
 [[nodiscard]] constexpr FOUNDATION_INLINE Float16 Step(const Float16 edge, const Float16 v)noexcept{ return (v >= edge) ? Float16(1.0f) : Float16(0.0f); }
 [[nodiscard]] constexpr FOUNDATION_INLINE Float16 Sign(const Float16 v)noexcept{ const f32 f = static_cast<f32>(v); return (f > 0.0f) ? Float16(1.0f) : ((f < 0.0f) ? Float16(-1.0f) : Float16(0.0f)); }
@@ -303,12 +279,6 @@ struct Limit<Float16>{
 }
 [[nodiscard]] constexpr FOUNDATION_INLINE Float16 Radians(const Float16 deg)noexcept{ return Float16(static_cast<f32>(deg) * 0.017453292519943295769f); }
 [[nodiscard]] constexpr FOUNDATION_INLINE Float16 Degrees(const Float16 rad)noexcept{ return Float16(static_cast<f32>(rad) * 57.2957795130823208768f); }
-[[nodiscard]] FOUNDATION_INLINE Float16 LdExp(const Float16 v, const i32 exp)noexcept{ return Float16(std::ldexp(static_cast<f32>(v), static_cast<int>(exp))); }
-FOUNDATION_INLINE void SinCos(const Float16 v, Float16& outSin, Float16& outCos)noexcept{
-    const f32 f = static_cast<f32>(v);
-    outSin = Float16(std::sin(f));
-    outCos = Float16(std::cos(f));
-}
 [[nodiscard]] constexpr FOUNDATION_INLINE Float16 Select(const b8 cond, const Float16 trueValue, const Float16 falseValue)noexcept{
     return cond ? trueValue : falseValue;
 }

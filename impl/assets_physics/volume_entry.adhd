@@ -106,15 +106,12 @@ Expected<PhysicsDepCheckEntry> ParsePhysicsDepEntryWithPrefix(
     return entry;
 }
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::ReadCookDependencyWith")]
-extern Expected<T> ReadPhysicsCookDependencyWith<T>(in CookDependencyItemContext context, in StringView prefix, in auto reader);
-
 b8 ExtractSimplePhysicsDepEntry(
     in CookDependencyItemContext context,
     in StringView diagnosticPrefix,
     in b8 requireMap
 ){
-    return ReadPhysicsCookDependencyWith<PhysicsDepCheckEntry>(
+    return ReadCookDependencyWith<PhysicsDepCheckEntry>(
         context,
         diagnosticPrefix,
         lambda[in diagnosticPrefix, in requireMap](in Name virtualPath, in auto file, in MetascriptValue value) -> Expected<PhysicsDepCheckEntry>{
@@ -755,6 +752,12 @@ void AppendScenePhysicsRefCompEntries<T>(in Span<T> entries, in EcsPhysicsSceneR
     }
 }
 
+void AppendFreshPhysicsCookEntries<EntryT>(in Span<EntryT> fresh, mut Vector<EntryT> outMerged){
+    outMerged.reserve(fresh.size());
+    for(usize i = 0u; i < fresh.size(); ++i)
+        outMerged.push_back(fresh[i]);
+}
+
 b8 ValidateScenePhysicsEntityReferences(
     in Span<SceneCookEntry> scenes,
     in Span<EntityCookEntry> entities,
@@ -765,9 +768,7 @@ b8 ValidateScenePhysicsEntityReferences(
     in Span<VehicleComponentCookEntry> vehicles,
     in Span<RagdollComponentCookEntry> ragdolls,
     in Span<ArticulationComponentCookEntry> articulations,
-    in Span<SoftBodyComponentCookEntry> softBodies,
-    in Span<Name> cachedVirtualPaths,
-    in b8 allowPartialEntityTable
+    in Span<SoftBodyComponentCookEntry> softBodies
 ){
     if(scenes.empty())
         return true;
@@ -791,16 +792,7 @@ b8 ValidateScenePhysicsEntityReferences(
         AppendScenePhysicsRefCompEntries<SoftBodyComponentCookEntry>(softBodies, EcsPhysicsSceneRefCompKind::SoftBody, refCompMap);
     }
 
-    HashSet<NameHash> cachedPathSet;
-    if(allowPartialEntityTable && !cachedVirtualPaths.empty()){
-        cachedPathSet.reserve(cachedVirtualPaths.size());
-        for(usize ci = 0u; ci < cachedVirtualPaths.size(); ++ci)
-            cachedPathSet.insert(cachedVirtualPaths[ci].hash());
-    }
-
-    const b8 checkCachedPaths = allowPartialEntityTable && !cachedPathSet.empty();
     const b8 checkEntityTagComps = !entityTagCompMap.empty();
-    const b8 needPass1CompScan = checkCachedPaths || checkEntityTagComps;
 
     HashSet<NameHash> sceneEntityNames;
     Vector<usize> sceneEntityIndices;
@@ -812,16 +804,11 @@ b8 ValidateScenePhysicsEntityReferences(
         sceneEntityIndices.clear();
         sceneEntityNames.reserve(scene.entities.size() * 2u);
         sceneEntityIndices.reserve(scene.entities.size());
-        b8 skipScene = false;
 
         for(usize entRefIdx = 0u; entRefIdx < scene.entities.size(); ++entRefIdx){
             in EntityRef entRef = scene.entities[entRefIdx];
             const auto entIt = entityMap.find(entRef.name());
             if(entIt == entityMap.end()){
-                if(allowPartialEntityTable){
-                    skipScene = true;
-                    break;
-                }
                 error("Physics scene validation '{}': references unknown entity '{}'", scene.virtualPath.resolvedText(), entRef.name().resolvedText());
                 allValid = false;
                 continue;
@@ -831,24 +818,16 @@ b8 ValidateScenePhysicsEntityReferences(
             in EntityCookEntry ent = entities[ei];
             if(ent.name != s_NameNone)
                 sceneEntityNames.insert(ent.name.hash());
-            if(needPass1CompScan){
+            if(checkEntityTagComps){
                 for(usize ci = 0u; ci < ent.components.size(); ++ci){
                     const Name compPath = ent.components[ci].name();
-                    if(checkCachedPaths && cachedPathSet.find(compPath.hash()) != cachedPathSet.end()){
-                        skipScene = true;
-                        break;
-                    }
-                    if(checkEntityTagComps){
-                        const auto tagIt = entityTagCompMap.find(compPath);
-                        if(tagIt != entityTagCompMap.end())
-                            sceneEntityNames.insert(tagIt.value());
-                    }
+                    const auto tagIt = entityTagCompMap.find(compPath);
+                    if(tagIt != entityTagCompMap.end())
+                        sceneEntityNames.insert(tagIt.value());
                 }
-                if(skipScene)
-                    break;
             }
         }
-        if(skipScene || refCompMap.empty())
+        if(refCompMap.empty())
             continue;
 
         for(usize si = 0u; si < sceneEntityIndices.size(); ++si){
@@ -1034,26 +1013,199 @@ b8 CollectPhysicsExternalSourceFiles(in CookExternalSourceCollectContext context
 
 b8 PreparePhysicsSceneValidation(mut CookVolumePrepareContext context){
     in CookEntryRegistry registry = context.parsedMetadata.entryRegistry;
-    const Span<SceneCookEntry> scenes = TryCookEntrySpan<SceneCookEntry>(registry, SceneAsset::AssetTypeName());
-    if(scenes.empty())
+    const Span<SceneCookEntry> freshScenes = TryCookEntrySpan<SceneCookEntry>(registry, SceneAsset::AssetTypeName());
+    const Span<EntityCookEntry> freshEntities = TryCookEntrySpan<EntityCookEntry>(registry, EntityAsset::AssetTypeName());
+    const Span<RigidBodyComponentCookEntry> freshRigidBodies = TryCookEntrySpan<RigidBodyComponentCookEntry>(registry, RigidBodyComponentAsset::AssetTypeName());
+    const Span<ColliderComponentCookEntry> freshColliders = TryCookEntrySpan<ColliderComponentCookEntry>(registry, ColliderComponentAsset::AssetTypeName());
+    const Span<JointComponentCookEntry> freshJoints = TryCookEntrySpan<JointComponentCookEntry>(registry, JointComponentAsset::AssetTypeName());
+    const Span<PhysicsParentComponentCookEntry> freshParents = TryCookEntrySpan<PhysicsParentComponentCookEntry>(registry, PhysicsParentComponentAsset::AssetTypeName());
+    const Span<VehicleComponentCookEntry> freshVehicles = TryCookEntrySpan<VehicleComponentCookEntry>(registry, VehicleComponentAsset::AssetTypeName());
+    const Span<RagdollComponentCookEntry> freshRagdolls = TryCookEntrySpan<RagdollComponentCookEntry>(registry, RagdollComponentAsset::AssetTypeName());
+    const Span<ArticulationComponentCookEntry> freshArticulations = TryCookEntrySpan<ArticulationComponentCookEntry>(registry, ArticulationComponentAsset::AssetTypeName());
+    const Span<SoftBodyComponentCookEntry> freshSoftBodies = TryCookEntrySpan<SoftBodyComponentCookEntry>(registry, SoftBodyComponentAsset::AssetTypeName());
+
+    if(
+        freshScenes.empty()
+        && freshEntities.empty()
+        && freshRigidBodies.empty()
+        && freshColliders.empty()
+        && freshJoints.empty()
+        && freshParents.empty()
+        && freshVehicles.empty()
+        && freshRagdolls.empty()
+        && freshArticulations.empty()
+        && freshSoftBodies.empty()
+    )
         return true;
 
-    Vector<Name> cachedPaths;
-    CollectCachedVirtualPaths(context.parsedMetadata, cachedPaths);
+    Vector<SceneCookEntry> scenes;
+    Vector<EntityCookEntry> entities;
+    Vector<RigidBodyComponentCookEntry> rigidBodies;
+    Vector<ColliderComponentCookEntry> colliders;
+    Vector<JointComponentCookEntry> joints;
+    Vector<PhysicsParentComponentCookEntry> parents;
+    Vector<VehicleComponentCookEntry> vehicles;
+    Vector<RagdollComponentCookEntry> ragdolls;
+    Vector<ArticulationComponentCookEntry> articulations;
+    Vector<SoftBodyComponentCookEntry> softBodies;
+
+    AppendFreshPhysicsCookEntries<SceneCookEntry>(freshScenes, scenes);
+    AppendFreshPhysicsCookEntries<EntityCookEntry>(freshEntities, entities);
+    AppendFreshPhysicsCookEntries<RigidBodyComponentCookEntry>(freshRigidBodies, rigidBodies);
+    AppendFreshPhysicsCookEntries<ColliderComponentCookEntry>(freshColliders, colliders);
+    AppendFreshPhysicsCookEntries<JointComponentCookEntry>(freshJoints, joints);
+    AppendFreshPhysicsCookEntries<PhysicsParentComponentCookEntry>(freshParents, parents);
+    AppendFreshPhysicsCookEntries<VehicleComponentCookEntry>(freshVehicles, vehicles);
+    AppendFreshPhysicsCookEntries<RagdollComponentCookEntry>(freshRagdolls, ragdolls);
+    AppendFreshPhysicsCookEntries<ArticulationComponentCookEntry>(freshArticulations, articulations);
+    AppendFreshPhysicsCookEntries<SoftBodyComponentCookEntry>(freshSoftBodies, softBodies);
+
+    const Array<Name, 10u> requestedTypes(
+        SceneAsset::AssetTypeName(),
+        EntityAsset::AssetTypeName(),
+        RigidBodyComponentAsset::AssetTypeName(),
+        ColliderComponentAsset::AssetTypeName(),
+        JointComponentAsset::AssetTypeName(),
+        PhysicsParentComponentAsset::AssetTypeName(),
+        VehicleComponentAsset::AssetTypeName(),
+        RagdollComponentAsset::AssetTypeName(),
+        ArticulationComponentAsset::AssetTypeName(),
+        SoftBodyComponentAsset::AssetTypeName()
+    );
+    if(!VisitCachedBuiltAssetEntriesOfTypes(
+        context,
+        Span<Name>(requestedTypes),
+        lambda[
+            mut scenes,
+            mut entities,
+            mut rigidBodies,
+            mut colliders,
+            mut joints,
+            mut parents,
+            mut vehicles,
+            mut ragdolls,
+            mut articulations,
+            mut softBodies
+        ](in Name assetType, in Name virtualPath, in Span<u8> payloadBytes) -> b8{
+            if(assetType == SceneAsset::AssetTypeName()){
+                SceneAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                SceneCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.subsystems = asset.subsystems();
+                entry.entities = asset.entities();
+                entry.assets = asset.assets();
+                scenes.push_back(entry);
+                return true;
+            }
+            if(assetType == EntityAsset::AssetTypeName()){
+                EntityAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                EntityCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.name = asset.name();
+                entry.components = asset.components();
+                entities.push_back(entry);
+                return true;
+            }
+            if(assetType == RigidBodyComponentAsset::AssetTypeName()){
+                RigidBodyComponentAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                RigidBodyComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.component = asset.component;
+                rigidBodies.push_back(entry);
+                return true;
+            }
+            if(assetType == ColliderComponentAsset::AssetTypeName()){
+                ColliderComponentAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                ColliderComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.component = asset.component;
+                colliders.push_back(entry);
+                return true;
+            }
+            if(assetType == JointComponentAsset::AssetTypeName()){
+                JointComponentAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                JointComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.component = asset.component;
+                joints.push_back(entry);
+                return true;
+            }
+            if(assetType == PhysicsParentComponentAsset::AssetTypeName()){
+                PhysicsParentComponentAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                PhysicsParentComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.component = asset.component;
+                parents.push_back(entry);
+                return true;
+            }
+            if(assetType == VehicleComponentAsset::AssetTypeName()){
+                VehicleComponentAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                VehicleComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.component = asset.component;
+                vehicles.push_back(entry);
+                return true;
+            }
+            if(assetType == RagdollComponentAsset::AssetTypeName()){
+                RagdollComponentAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                RagdollComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.component = asset.component;
+                ragdolls.push_back(entry);
+                return true;
+            }
+            if(assetType == ArticulationComponentAsset::AssetTypeName()){
+                ArticulationComponentAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                ArticulationComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.component = asset.component;
+                articulations.push_back(entry);
+                return true;
+            }
+            if(assetType == SoftBodyComponentAsset::AssetTypeName()){
+                SoftBodyComponentAsset asset(virtualPath);
+                if(!asset.loadBinary(payloadBytes))
+                    return false;
+                SoftBodyComponentCookEntry entry;
+                entry.virtualPath = virtualPath;
+                entry.component = asset.component;
+                softBodies.push_back(entry);
+                return true;
+            }
+            return true;
+        }
+    ))
+        return false;
 
     return ValidateScenePhysicsEntityReferences(
-        scenes,
-        TryCookEntrySpan<EntityCookEntry>(registry, EntityAsset::AssetTypeName()),
-        TryCookEntrySpan<RigidBodyComponentCookEntry>(registry, RigidBodyComponentAsset::AssetTypeName()),
-        TryCookEntrySpan<ColliderComponentCookEntry>(registry, ColliderComponentAsset::AssetTypeName()),
-        TryCookEntrySpan<JointComponentCookEntry>(registry, JointComponentAsset::AssetTypeName()),
-        TryCookEntrySpan<PhysicsParentComponentCookEntry>(registry, PhysicsParentComponentAsset::AssetTypeName()),
-        TryCookEntrySpan<VehicleComponentCookEntry>(registry, VehicleComponentAsset::AssetTypeName()),
-        TryCookEntrySpan<RagdollComponentCookEntry>(registry, RagdollComponentAsset::AssetTypeName()),
-        TryCookEntrySpan<ArticulationComponentCookEntry>(registry, ArticulationComponentAsset::AssetTypeName()),
-        TryCookEntrySpan<SoftBodyComponentCookEntry>(registry, SoftBodyComponentAsset::AssetTypeName()),
-        Span<Name>(cachedPaths),
-        true
+        Span<SceneCookEntry>(scenes),
+        Span<EntityCookEntry>(entities),
+        Span<RigidBodyComponentCookEntry>(rigidBodies),
+        Span<ColliderComponentCookEntry>(colliders),
+        Span<JointComponentCookEntry>(joints),
+        Span<PhysicsParentComponentCookEntry>(parents),
+        Span<VehicleComponentCookEntry>(vehicles),
+        Span<RagdollComponentCookEntry>(ragdolls),
+        Span<ArticulationComponentCookEntry>(articulations),
+        Span<SoftBodyComponentCookEntry>(softBodies)
     );
 }
 

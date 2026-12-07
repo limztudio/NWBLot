@@ -19,16 +19,18 @@ NWB_ADHD_BEGIN
 
 class LambdaCaptureAnalyzer final{
 public:
-    LambdaCaptureAnalyzer(Span<const ScopedVarInfo> scope, const SymbolTable& symbols)noexcept
-        : m_scope(scope)
+    LambdaCaptureAnalyzer(MetaArena& arena, Span<const ScopedVarInfo> scope, const SymbolTable& symbols)noexcept
+        : m_arena(arena)
+        , m_scope(scope)
         , m_symbols(symbols)
     {}
 
-    void propagateFuncCaptureBytes(TypeRef* targetType, const Expr* rhs)const noexcept;
+    [[nodiscard]] b8 bindFuncTarget(const TypeRef* targetType, Expr* rhs, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 isEscapingMutCaptureLambda(const Expr* rhs)const noexcept;
 
 
 private:
+    MetaArena& m_arena;
     Span<const ScopedVarInfo> m_scope;
     const SymbolTable& m_symbols;
 };

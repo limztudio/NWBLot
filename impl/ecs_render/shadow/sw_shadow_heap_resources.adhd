@@ -1,0 +1,31 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_heap_resources.adhd"
+#include "push_constants_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbSwShadowStoreCombinedVisibility(
+    mut GpuRWTexture2DArray<f32x4> visibilityStorage,
+    in u32x2u pixel,
+    in u32 slot,
+    in VectorHalf transmittance
+){
+    const VectorSingle opaqueSample = VectorSingle(visibilityStorage.load(u32x3u(pixel.x, pixel.y, slot)));
+    const VectorHalf opaqueMask = VectorHalf(cast<f16>(opaqueSample.x), cast<f16>(opaqueSample.y), cast<f16>(opaqueSample.z), 0.0h);
+    const VectorHalf combined = opaqueMask * transmittance;
+    visibilityStorage.store(u32x3u(pixel.x, pixel.y, slot), f32x4(
+        cast<f32>(combined.x),
+        cast<f32>(combined.y),
+        cast<f32>(combined.z),
+        1.0f
+    ));
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

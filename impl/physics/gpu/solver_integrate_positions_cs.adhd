@@ -2,30 +2,24 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "solver_body_helpers.adhd"
+#include "gpu_kernel_helpers.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/solver_integrate_positions_cs"), shader_opt("maximal")]
-class SolverIntegratePositionsPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuPhysicsPushConstants push){
-        const u32 localIdx = dispatchThreadID.x;
-        if(localIdx >= push.itemCount)
-            return;
-
-        const u32 idx = push.itemOffset + localIdx;
-        NwbPhysicsIntegrateBodyPosition(
-            push.slots0.x,
-            push.slots0.y,
-            idx,
-            push.deltaTime
-        );
-    }
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/solver_integrate_positions_cs"), shader_opt("maximal")]
+void SolverIntegratePositionsKernel(
+    in GpuSpan<GpuPhysicsBodySim> bodySims,
+    mut GpuSpan<GpuPhysicsBodyState> bodyStates,
+    in f32 deltaTime
+){
+    const u32 idx = GpuIndex();
+    GpuPhysicsBodyState state = bodyStates[idx];
+    const GpuPhysicsBodySim sim = bodySims[idx];
+    NwbPhysicsIntegrateBodyPositionValues(sim, deltaTime, state);
+    bodyStates[idx] = state;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

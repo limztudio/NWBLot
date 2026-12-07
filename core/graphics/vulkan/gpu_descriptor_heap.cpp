@@ -254,10 +254,6 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap failed to create resource bindless layout."));
         return failInitialization();
     }
-    if(!m_resourceLayout->isDescriptorBufferCompatible()){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap resource layout is not descriptor-buffer-compatible despite descriptor-buffer initialization."));
-        return failInitialization();
-    }
     BindlessLayoutDesc samplerLayoutDesc;
     samplerLayoutDesc
         .setLayoutType(BindlessLayoutType::MutableSampler)
@@ -276,10 +272,6 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap failed to create sampler bindless layout."));
         return failInitialization();
     }
-    if(!m_samplerLayout->isDescriptorBufferCompatible()){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap sampler layout is not descriptor-buffer-compatible despite descriptor-buffer initialization."));
-        return failInitialization();
-    }
     if(m_context.extensions.khrAccelerationStructure){
         BindlessLayoutDesc accelStructLayoutDesc;
         accelStructLayoutDesc
@@ -294,7 +286,7 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
             m_accelStructLayout = Move(*accelStructLayout);
         else
             m_accelStructLayout.reset();
-        if(!accelStructLayout || !m_accelStructLayout->isDescriptorBufferCompatible()){
+        if(!accelStructLayout){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap failed to create the TLAS descriptor-buffer layout."));
             return failInitialization();
         }
@@ -351,9 +343,6 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         && &resLayout->m_context == &m_context
         && &sampLayout->m_context == &m_context
         && (!asLayout || &asLayout->m_context == &m_context)
-        && resLayout->m_descriptorBufferCompatible
-        && sampLayout->m_descriptorBufferCompatible
-        && (!asLayout || asLayout->m_descriptorBufferCompatible)
         && resLayout->m_descriptorBufferSegmentKind == DescriptorBufferSegmentKind::Resource
         && sampLayout->m_descriptorBufferSegmentKind == DescriptorBufferSegmentKind::Sampler
         && (!asLayout || asLayout->m_descriptorBufferSegmentKind == DescriptorBufferSegmentKind::Resource)

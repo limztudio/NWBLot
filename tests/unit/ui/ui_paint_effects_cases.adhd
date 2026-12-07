@@ -166,27 +166,23 @@ void VerifyPaintEffects_GradientsAndDropShadowsEncoding(mut PaintEffectsTests se
 
     in DrawCommand firstGradCmd = snapshot.commands()[0u];
     EXPECT_EQ(firstGradCmd.material, PaintMaterial::Gradient);
-    ASSERT_NE(firstGradCmd.effectOffset, u32.max);
-    const usize baseWord = cast<usize>(firstGradCmd.effectOffset >> 2u);
-    in Vector<u32> words = snapshot.effectWords();
-    EXPECT_EQ(words[baseWord + 0u], cast<u32>(PaintGradientKind::Linear));
-    EXPECT_EQ(words[baseWord + 1u], cast<u32>(PaintGradientSpread::Repeat));
-    EXPECT_EQ(words[baseWord + 2u], 3u);
-    const usize offsetsWord = baseWord + cast<usize>(s_ShaderUiGradientHeaderBytes >> 2u);
-    const usize offsetGroupCount = cast<usize>((3u + 3u) >> 2u);
-    const usize stop1ColorWord = offsetsWord + offsetGroupCount * cast<usize>(s_ShaderUiGradientOffsetGroupBytes >> 2u) + cast<usize>(s_ShaderUiGradientColorBytes >> 2u);
-    EXPECT_NEAR(bit_cast<f32>(words[offsetsWord + 1u]), 0.5f, 1.0e-5f);
-    EXPECT_NEAR(bit_cast<f32>(words[stop1ColorWord + 0u]), 0.4f, 1.0e-5f);
-    EXPECT_NEAR(bit_cast<f32>(words[stop1ColorWord + 3u]), 0.5f, 1.0e-5f);
+    ASSERT_NE(firstGradCmd.effectIndex, s_ShaderUiInvalidEffectIndex);
+    in UiGradientRecord gradRec = snapshot.gradients()[cast<usize>(firstGradCmd.effectIndex)];
+    EXPECT_EQ(gradRec.kind, cast<u32>(PaintGradientKind::Linear));
+    EXPECT_EQ(gradRec.spread, cast<u32>(PaintGradientSpread::Repeat));
+    EXPECT_EQ(gradRec.stopCount, 3u);
+    EXPECT_NEAR(gradRec.stopOffsets[0u].y, 0.5f, 1.0e-5f);
+    EXPECT_NEAR(gradRec.stopColors[1u].x, 0.4f, 1.0e-5f);
+    EXPECT_NEAR(gradRec.stopColors[1u].w, 0.5f, 1.0e-5f);
 
     in DrawCommand outerCmd = snapshot.commands()[4u];
     in DrawCommand insetCmd = snapshot.commands()[5u];
     EXPECT_EQ(outerCmd.material, PaintMaterial::DropShadow);
     EXPECT_EQ(insetCmd.material, PaintMaterial::DropShadow);
-    EXPECT_EQ(outerCmd.clipMaskOffset, u32.max);
-    EXPECT_NE(insetCmd.clipMaskOffset, u32.max);
-    const usize outerShadowWord = cast<usize>(outerCmd.effectOffset >> 2u);
-    EXPECT_NEAR(bit_cast<f32>(words[outerShadowWord + 7u]), 1.0f / (6.0f * 1.41421356237f), 1.0e-5f);
+    EXPECT_EQ(outerCmd.clipMaskIndex, s_ShaderUiInvalidEffectIndex);
+    EXPECT_NE(insetCmd.clipMaskIndex, s_ShaderUiInvalidEffectIndex);
+    in UiDropShadowRecord outerShadowRec = snapshot.dropShadows()[cast<usize>(outerCmd.effectIndex)];
+    EXPECT_NEAR(outerShadowRec.invSqrt2Sigma, 1.0f / (6.0f * 1.41421356237f), 1.0e-5f);
 
     self.m_builder.recycle(snapshot);
     self.m_builder.begin(DisplayMetrics(400.0f, 300.0f, 1.0f, 1.0f), 9u, 3u, MakeUiFixtureAssetRef<UiSkin>(s_PaintTextSkinPath), self.m_skin);
@@ -196,7 +192,7 @@ void VerifyPaintEffects_GradientsAndDropShadowsEncoding(mut PaintEffectsTests se
     ASSERT_TRUE(self.m_builder.drawDropShadow(Rect(1000.0f, 1000.0f, 40.0f, 40.0f), 4.0f, insetShadow));
     const DrawSnapshot culledSnapshot = self.m_builder.freeze();
     EXPECT_TRUE(culledSnapshot.commands().empty());
-    EXPECT_TRUE(culledSnapshot.effectWords().empty());
+    EXPECT_FALSE(culledSnapshot.hasEffects());
 }
 
 void VerifyPaintEffects_AnalyticClipsBlendModesAndOpacityStack(mut PaintEffectsTests self){
@@ -245,15 +241,15 @@ void VerifyPaintEffects_AnalyticClipsBlendModesAndOpacityStack(mut PaintEffectsT
     EXPECT_EQ(cmd1.blendMode, PaintBlendMode::Additive);
     EXPECT_EQ(cmd2.blendMode, PaintBlendMode::Multiply);
     EXPECT_EQ(cmd3.layer, 10u);
-    EXPECT_EQ(cmd3.clipMaskOffset, u32.max);
-    EXPECT_NE(cmd0.clipMaskOffset, u32.max);
+    EXPECT_EQ(cmd3.clipMaskIndex, s_ShaderUiInvalidEffectIndex);
+    EXPECT_NE(cmd0.clipMaskIndex, s_ShaderUiInvalidEffectIndex);
 
-    const usize ellipseWord = cast<usize>(cmd0.clipMaskOffset >> 2u);
-    in Vector<u32> words = snapshot.effectWords();
-    EXPECT_EQ(words[ellipseWord + 0u], cast<u32>(PaintClipShapeKind::Ellipse));
-    const u32 parentOffset = words[ellipseWord + 1u];
-    EXPECT_NE(parentOffset, u32.max);
-    EXPECT_EQ(words[cast<usize>(parentOffset >> 2u) + 0u], cast<u32>(PaintClipShapeKind::RoundedRect));
+    in Vector<UiAnalyticClipRecord> clips = snapshot.analyticClips();
+    in UiAnalyticClipRecord ellipseRec = clips[cast<usize>(cmd0.clipMaskIndex)];
+    EXPECT_EQ(ellipseRec.kind, cast<u32>(PaintClipShapeKind::Ellipse));
+    const u32 parentIndex = ellipseRec.parentIndex;
+    EXPECT_NE(parentIndex, s_ShaderUiInvalidEffectIndex);
+    EXPECT_EQ(clips[cast<usize>(parentIndex)].kind, cast<u32>(PaintClipShapeKind::RoundedRect));
 
     EXPECT_NEAR(snapshot.vertices()[0u].color.a, 0.25f, 1.0e-5f);
     EXPECT_NEAR(snapshot.vertices()[0u].color.r, 0.25f, 1.0e-5f);
@@ -282,48 +278,52 @@ void VerifyPaintEffects_IsolatedEffectLayerAndBlur(mut PaintEffectsTests self){
     EXPECT_EQ(layer.commandEnd, 2u);
     EXPECT_NEAR(layer.opacity, 0.8f, 1.0e-5f);
     EXPECT_NEAR(layer.blurRadius, 6.0f, 1.0e-5f);
-    EXPECT_NE(layer.blurHorizontalOffset, u32.max);
-    EXPECT_NE(layer.blurVerticalOffset, u32.max);
+    EXPECT_NE(layer.blurHorizontalIndex, s_ShaderUiInvalidEffectIndex);
+    EXPECT_NE(layer.blurVerticalIndex, s_ShaderUiInvalidEffectIndex);
 
-    const usize blurHWord = cast<usize>(layer.blurHorizontalOffset >> 2u);
-    in Vector<u32> blurWords = snapshot.effectWords();
-    EXPECT_NEAR(bit_cast<f32>(blurWords[blurHWord + 0u]), 1.0f / 400.0f, 1.0e-6f);
-    EXPECT_NEAR(bit_cast<f32>(blurWords[blurHWord + 1u]), 0.0f, 1.0e-6f);
-    const u32 pairCount = blurWords[blurHWord + 3u];
+    in UiBlurRecord blurHRec = snapshot.blurs()[cast<usize>(layer.blurHorizontalIndex)];
+    EXPECT_NEAR(blurHRec.texelStep.x, 1.0f / 400.0f, 1.0e-6f);
+    EXPECT_NEAR(blurHRec.texelStep.y, 0.0f, 1.0e-6f);
+    const u32 pairCount = blurHRec.pairCount;
     ASSERT_GE(pairCount, 1u);
     ASSERT_LE(pairCount, s_ShaderUiMaxBlurTapPairs);
-    f32 blurWeightSum = bit_cast<f32>(blurWords[blurHWord + 2u]);
+    f32 blurWeightSum = blurHRec.centerWeight;
     for(u32 p = 0u; p < pairCount; ++p){
-        const usize gw = blurHWord + cast<usize>(s_ShaderUiBlurHeaderBytes >> 2u) + cast<usize>(p >> 1u) * cast<usize>(s_ShaderUiBlurPairGroupBytes >> 2u);
-        blurWeightSum += 2.0f * bit_cast<f32>(blurWords[gw + cast<usize>((p & 1u) * 2u + 1u)]);
+        in f32x4 grp = blurHRec.tapPairs[cast<usize>(p >> 1u)];
+        f32 wt = grp.y;
+        if((p & 1u) != 0u)
+            wt = grp.w;
+        blurWeightSum += 2.0f * wt;
     }
     EXPECT_NEAR(blurWeightSum, 1.0f, 1.0e-5f);
 
     in DrawCommand compositeCmd = snapshot.commands()[0u];
     EXPECT_EQ(compositeCmd.material, PaintMaterial::EffectLayerComposite);
-    EXPECT_EQ(compositeCmd.effectOffset, 0u);
+    EXPECT_EQ(compositeCmd.effectIndex, 0u);
     EXPECT_EQ(compositeCmd.blendMode, PaintBlendMode::Screen);
 
+    UiEffectBuffers effectsA;
+    effectsA.gradients = GpuBuffer<UiGradientRecord>(3u);
     GpuPaintParams a;
     GpuPaintParams b;
-    AssignGpuPaintMaterialParams(PaintMaterial::Gradient, s_ShaderUiInvalidHeapSlot, 0u, 0u, 3u, 64u, 128u, a);
+    AssignGpuPaintMaterialParams(PaintMaterial::Gradient, GpuTexture2D<f32x4>(), 0u, 0u, effectsA, 64u, 128u, a);
     b = a;
     EXPECT_TRUE(SameGpuPaintParams(a, b));
-    b.effectBufferSlot = 4u;
+    b.effects.gradients = GpuBuffer<UiGradientRecord>(4u);
     EXPECT_FALSE(SameGpuPaintParams(a, b));
     b = a;
-    b.effectOffset = 96u;
+    b.effectIndex = 96u;
     EXPECT_FALSE(SameGpuPaintParams(a, b));
     b = a;
-    b.clipMaskOffset = 256u;
+    b.clipMaskIndex = 256u;
     EXPECT_FALSE(SameGpuPaintParams(a, b));
 
     DrawSnapshotFaultFixture fault;
     const DrawCommand savedCmd = fault.command(snapshot, 0u);
-    fault.command(snapshot, 0u).effectOffset = 9999u;
+    fault.command(snapshot, 0u).effectIndex = 9999u;
     EXPECT_FALSE(ValidateGpuSnapshotImages(snapshot));
     fault.command(snapshot, 0u) = savedCmd;
-    fault.command(snapshot, 0u).clipMaskOffset = 9999u;
+    fault.command(snapshot, 0u).clipMaskIndex = 9999u;
     EXPECT_FALSE(ValidateGpuSnapshotImages(snapshot));
     fault.command(snapshot, 0u) = savedCmd;
     fault.command(snapshot, 0u).material = PaintMaterial::Blur;

@@ -162,7 +162,7 @@ void PopulateBakedFontTables(in Span<u8> bytes, mut FontAtlasPayload payload){
 }
 
 Expected<SharedImageSource> MakeSeededImage(in StringView path, in u8 seed, in u32 width, in u32 height, in SharedPool pool){
-    const auto count = TryComputeCompleteTextureMipCount(cast<u8>(TexturePayloadDimension::Texture2D), width, height, 1u);
+    const auto count = ComputeCompleteMipCount(TexturePayloadDimension::Texture2D, width, height, 1u);
     if(!count.has_value())
         return MakeUnexpected(count.error());
     Vector<TextureMipLevel> mips;
@@ -171,7 +171,7 @@ Expected<SharedImageSource> MakeSeededImage(in StringView path, in u8 seed, in u
     u32 mipHeight = height;
     u64 offset = 0u;
     for(u32 index = 0u; index < count.value(); ++index){
-        const auto plane = TryComputeTextureMipPlaneBlockLayout(cast<u8>(TexturePayloadFormat::UastcLdr4x4), mipWidth, mipHeight);
+        const auto plane = ComputeMipPlaneBlockLayout(TexturePayloadFormat::UastcLdr4x4, mipWidth, mipHeight);
         if(!plane.has_value())
             return MakeUnexpected(plane.error());
         TextureMipLevel mip;
@@ -184,8 +184,8 @@ Expected<SharedImageSource> MakeSeededImage(in StringView path, in u8 seed, in u
         mip.sliceCount = 1u;
         mips.push_back(mip);
         offset += mip.sizeBytes;
-        mipWidth = NextTextureMipExtent(mipWidth);
-        mipHeight = NextTextureMipExtent(mipHeight);
+        mipWidth = NextMipExtent(mipWidth);
+        mipHeight = NextMipExtent(mipHeight);
     }
     if(offset > usize.max)
         return MakeUnexpected(Failure());

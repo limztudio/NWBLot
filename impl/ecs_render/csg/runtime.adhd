@@ -1,0 +1,89 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "clip_context.adhd"
+#include "shape_eval.adhd"
+
+#include "impl/ecs_render/mesh/runtime_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuBuffer<NwbCsgReceiverRange> NwbHeapCsgReceiverRanges(in u32 slot){
+    return GpuBuffer<NwbCsgReceiverRange>(slot);
+}
+
+GpuBuffer<NwbCsgCutter> NwbHeapCsgCutters(in u32 slot){
+    return GpuBuffer<NwbCsgCutter>(slot);
+}
+
+CsgClipContextSlots NwbCsgClipContextSlotsCurrent(in u32 csgContextHeapSlot){
+    return NwbHeapCsgClipContextSlots(csgContextHeapSlot);
+}
+
+GpuBuffer<NwbCsgReceiverRange> NwbCsgReceiverRanges(in u32 csgContextHeapSlot){
+    return NwbHeapCsgReceiverRanges(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).receiverRanges);
+}
+
+GpuBuffer<NwbCsgCutter> NwbCsgCutters(in u32 csgContextHeapSlot){
+    return NwbHeapCsgCutters(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).cutters);
+}
+
+VectorSingle NwbCsgTransformWorldToReceiverLocal(in VectorSingle worldPosition, in NwbCsgReceiverRange receiverRange){
+    const VectorSingle p = VectorSingle(worldPosition.xyz, 1.0f);
+    return VectorSingle(
+        Dot(VectorSingle(receiverRange.worldToReceiverRow0), p),
+        Dot(VectorSingle(receiverRange.worldToReceiverRow1), p),
+        Dot(VectorSingle(receiverRange.worldToReceiverRow2), p),
+        0.0f
+    );
+}
+
+b8 NwbCsgBoundsValid(in NwbCsgBounds bounds){
+    return bounds.valid();
+}
+
+b8 NwbCsgBoundsFinite(in NwbCsgBounds bounds){
+    return bounds.finite();
+}
+
+b8 NwbCsgReceiverPixelDiscardWithWorldTolerance(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle worldPosition, in f32 worldDistanceTolerance){
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
+    const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
+    const f32 safeWorldDistanceTolerance = Max(worldDistanceTolerance, 0.0f);
+    for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
+        const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
+
+        const f32 shapeDistanceTolerance = safeWorldDistanceTolerance * cutter.worldToShapeScaleBound;
+        if(NwbCsgEvaluateDistance(worldPosition, cutter) <= shapeDistanceTolerance)
+            return true;
+    }
+
+    return false;
+}
+
+u32 NwbCsgClassifyMeshlet(in u32 csgContextHeapSlot, in u32 receiverIndex, in VectorSingle center, in f32 radius){
+    const NwbCsgReceiverRange receiverRange = NwbCsgReceiverRanges(csgContextHeapSlot)[receiverIndex];
+    const GpuBuffer<NwbCsgCutter> cutters = NwbCsgCutters(csgContextHeapSlot);
+    b8 intersectsAny = false;
+    for(u32 cutterIndex = 0u; cutterIndex < receiverRange.rangeInfo.y; ++cutterIndex){
+        const NwbCsgCutter cutter = cutters[receiverRange.rangeInfo.x + cutterIndex];
+
+        const f32 distance = NwbCsgEvaluateDistance(center, cutter);
+        const f32 radiusShape = radius * cutter.worldToShapeScaleBound;
+        if(distance < -radiusShape)
+            return s_ShaderCsgMeshletClassFullyRemoved;
+        if(distance <= radiusShape)
+            intersectsAny = true;
+    }
+
+    if(intersectsAny)
+        return s_ShaderCsgMeshletClassIntersecting;
+    return s_ShaderCsgMeshletClassUnaffected;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

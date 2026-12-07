@@ -11,7 +11,7 @@
 
 class PreparedSceneTlasBuild : NoCopy{
     private Vector<RayTracingInstanceDesc> m_instances;
-    private Vector<TlasInstanceGpuData> m_gpuInstances;
+    private Vector<RayTracingPackedInstance> m_gpuInstances;
     private Vector<u32> m_instanceEntityIds;
     private Vector<RayTracingAccelStructHandle> m_blases;
     private RayTracingAccelStructHandle m_tlas;

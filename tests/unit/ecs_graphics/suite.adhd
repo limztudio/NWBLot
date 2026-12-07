@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/csg/gpu/ray_constants.adhd>
-#include <impl/ecs_render/mesh/gpu/runtime_constants.adhd>
+#include <impl/ecs_render/csg/ray_constants.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
 #include <impl/ecs_render/csg/types.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <tests/common/capturing_logger.adhd>
@@ -109,7 +109,11 @@ class AvboitValidatorContext{
 class FrameCacheRuntimeProvider : IRuntimeMeshProvider{
     public EntityID receiver = s_InvalidEntityId;
     public b8 attached = false;
-    public Expected<RuntimeMeshDesc> resolveRuntimeMesh(in EntityID entity)override{ return MakeUnexpected(Failure()); }
+    public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity)override{
+        if(this.attached && entity == this.receiver)
+            return MakeUnexpected(RenderableMeshResolution::Unavailable);
+        return MakeUnexpected(RenderableMeshResolution::Absent);
+    }
     public b8 hasRuntimeMeshBinding(in EntityID entity)const override{ return this.attached && entity == this.receiver; }
     public void markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests)override{}
 }
@@ -1315,7 +1319,7 @@ void ExpectSuiteCaptureReuseRefresh(
     in Span<NwbRtInstanceMaterial> materials,
     in Span<NwbMeshInstanceData> instances,
     in Span<u8> materialBytes,
-    in Func<void()> change
+    in Func<64u, void()> change
 ){
     ASSERT_TRUE(BuildSuiteCaptureReuseGather(context, state, receivers, mesh));
     ASSERT_TRUE(state.snapshot.hasCsg);

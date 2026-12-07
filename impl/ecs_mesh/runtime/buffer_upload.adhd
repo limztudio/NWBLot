@@ -273,8 +273,8 @@ b8 CreateRuntimeMeshDynamicGpuBuffers(
 
     const b8 rtSupported = graphics.queryFeatureSupport(Feature::RayTracingAccelStruct);
 
-    const Expected<BufferHandle, BufferSetupFailure> localBoundsRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_LocalBoundsSuffix, cast<u64>(s_RuntimeMeshBoundsByteSize), 0u, allocateStorageUavs, true, false, false, queueSharing);
-    const Expected<BufferHandle, BufferSetupFailure> meshletLocalBoundsRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_MeshletLocalBoundsSuffix, cast<u64>(meshletLocalBoundsCount) * cast<u64>(s_RuntimeMeshBoundsByteSize), 0u, allocateStorageUavs, true, false, false, queueSharing);
+    const Expected<BufferHandle, BufferSetupFailure> localBoundsRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_LocalBoundsSuffix, cast<u64>(s_RuntimeMeshBoundsByteSize), s_RuntimeMeshBoundsByteSize, allocateStorageUavs, true, false, false, queueSharing);
+    const Expected<BufferHandle, BufferSetupFailure> meshletLocalBoundsRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_MeshletLocalBoundsSuffix, cast<u64>(meshletLocalBoundsCount) * cast<u64>(s_RuntimeMeshBoundsByteSize), s_RuntimeMeshBoundsByteSize, allocateStorageUavs, true, false, false, queueSharing);
     const Expected<BufferHandle, BufferSetupFailure> posRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_SkinnedPositionsSuffix, cast<u64>(positionCount) * cast<u64>(size_of<f32x3u>()), cast<u32>(size_of<f32x3u>()), allocateStorageUavs, true, false, rtSupported, queueSharing);
     const Expected<BufferHandle, BufferSetupFailure> normRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_SkinnedNormalsSuffix, cast<u64>(normalCount) * cast<u64>(size_of<f16x4u>()), cast<u32>(size_of<f16x4u>()), allocateStorageUavs, false, false, false, queueSharing);
     const Expected<BufferHandle, BufferSetupFailure> tanRes = CreateRuntimeMeshDynamicBuffer(graphics, baseName, entityId, rev, s_SkinnedTangentsSuffix, cast<u64>(tangentCount) * cast<u64>(size_of<f16x4u>()), cast<u32>(size_of<f16x4u>()), allocateStorageUavs, false, false, false, queueSharing);
@@ -419,6 +419,55 @@ RuntimeMeshDesc BuildRuntimeMeshDescFromDynamicBuffers(
     desc.dynamicMeshletBoundsFresh = true;
     desc.dynamicMeshletConesFresh = true;
     return desc;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class RuntimeMeshRetirementFence{
+    public Vector<QueueSubmissionToken> tokens;
+    public u16 deviceGeneration = 0u;
+}
+
+RuntimeMeshRetirementFence CaptureRuntimeMeshRetirementFence(mut GraphicsRuntime graphics){
+    RuntimeMeshRetirementFence fence;
+    mut Device device = graphics.getDevice();
+    fence.deviceGeneration = device.getDeviceGeneration();
+    const GpuPhysicalQueueTopology topology = device.getPhysicalQueueTopology();
+    const Span<GpuPhysicalQueueInfo> queues = topology.queueSpan();
+    fence.tokens.reserve(queues.size());
+    for(usize qi = 0u; qi < queues.size(); ++qi){
+        in GpuPhysicalQueueInfo qInfo = queues[qi];
+        if(!qInfo.id.valid())
+            continue;
+        const Expected<GpuQueueTimelineSnapshot> snap = device.getQueueTimelineSnapshot(qInfo.id);
+        if(!snap.has_value() || !snap.value().valid())
+            continue;
+        if(snap.value().submittedValue > snap.value().completedValue){
+            QueueSubmissionToken tok;
+            tok.value = snap.value().submittedValue;
+            tok.physicalQueueIndex = qInfo.id.index;
+            tok.deviceGeneration = qInfo.id.deviceGeneration;
+            tok.queue = qInfo.queueClass;
+            fence.tokens.push_back(tok);
+        }
+    }
+    return fence;
+}
+
+b8 IsRuntimeMeshRetirementFenceComplete(mut GraphicsRuntime graphics, in RuntimeMeshRetirementFence fence){
+    mut Device device = graphics.getDevice();
+    if(device.getDeviceGeneration() != fence.deviceGeneration)
+        return true;
+    for(usize ti = 0u; ti < fence.tokens.size(); ++ti){
+        in QueueSubmissionToken tok = fence.tokens[ti];
+        if(!tok.valid() || !tok.hasPhysicalQueueIdentity() || tok.deviceGeneration != fence.deviceGeneration)
+            continue;
+        if(!device.isSubmissionTokenComplete(tok))
+            return false;
+    }
+    return true;
 }
 
 

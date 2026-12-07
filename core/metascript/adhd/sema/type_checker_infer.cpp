@@ -176,7 +176,7 @@ template<typename InferBaseFn>
             const TypeRef* arg0Ref = nullptr;
             const MStringView arg0Base = inferArg0Base(*expr.arguments[0], &arg0Ref);
             if(arg0Ref){
-                resolvedTArg.type = const_cast<TypeRef*>(arg0Ref);
+                resolvedTArg.type = CloneTypeRef(arena, arg0Ref);
             }
             else if(!arg0Base.empty()){
                 TypeRef* deducedType = AllocateAstNode<TypeRef>(arena);
@@ -329,6 +329,10 @@ MStringView TypeChecker::inferExprTypeNameFallbackSuffix(const ClassDecl* ownerC
             }
         }
         if(expr.gpuKernelCallKind != Expr::GpuKernelCallKind::None){
+            if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::LoadMaterial && expr.resolvedMaterialInterface)
+                return expr.resolvedMaterialInterface->name;
+            if(expr.isGpuGraphLaunch)
+                return "Expected";
             if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::ParamsByteSize)
                 return BuiltinTypeSemantics::UInt32ScalarTypeName();
             if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::ShaderId)
@@ -544,7 +548,7 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
             for(const TemplateParamDecl& tp : ownerClass->templateParams){
                 TypeArg targ;
                 if(tp.constValueType){
-                    targ.constantText = tp.name;
+                    targ.constantExpr = MakeIdentifierExpr(m_arena, tp.name, expr.span);
                 }
                 else{
                     TypeRef* paramType = AllocateAstNode<TypeRef>(m_arena);
@@ -602,9 +606,9 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
                     elemArg.type = elemType;
                     synth->templateArgs.push_back(elemArg);
                 }
-                if(!fieldInfo->countText.empty()){
+                if(fieldInfo->countExpr){
                     TypeArg countArg;
-                    countArg.constantText = fieldInfo->countText;
+                    countArg.constantExpr = CloneConstantExpr(m_arena, fieldInfo->countExpr);
                     synth->templateArgs.push_back(countArg);
                 }
                 return synth;
@@ -671,21 +675,22 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
             return inferExprBaseType(ownerClass, method, argExpr, scope, outRef);
         };
         if(expr.gpuKernelCallKind != Expr::GpuKernelCallKind::None){
+            if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::LoadMaterial && expr.resolvedMaterialInterface){
+                TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
+                tr->name = expr.resolvedMaterialInterface->name;
+                return tr;
+            }
+            if(expr.isGpuGraphLaunch)
+                return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, "Expected", "GpuTaskId", {}, {}, ParamPassingMode::None);
             if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::ParamsByteSize)
                 return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::UInt32ScalarTypeName(), {}, {}, {}, ParamPassingMode::None);
             if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::ShaderId)
                 return __hidden_adhd_type_infer::SynthesizeBuiltinReturnTypeRef(m_arena, BuiltinTypeSemantics::NameTypeName(), {}, {}, {}, ParamPassingMode::None);
-            auto makeCountText = [&](const u32 count) -> MStringView{
-                MString txt(m_arena);
-                AppendUnsignedDecimal(txt, count);
-                txt.push_back('u');
-                return InternArenaString(m_arena, MStringView(txt.data(), txt.size()));
-            };
             if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::CollectResources){
                 TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
                 tr->name = m_symbols.findClass("GpuResourceBindings") ? MStringView("GpuResourceBindings") : MStringView("::GpuResourceBindings");
                 TypeArg countArg;
-                countArg.constantText = makeCountText(expr.resolvedGpuResourceCount);
+                countArg.constantExpr = MakeUnsignedLiteralExpr(m_arena, expr.resolvedGpuResourceCount, expr.span, true);
                 tr->templateArgs.push_back(Move(countArg));
                 return tr;
             }
@@ -697,7 +702,7 @@ const TypeRef* TypeChecker::inferExprTypeRefUncached(const ClassDecl* ownerClass
                 elemArg.type = expr.callTemplateArgs[0].type;
                 tr->templateArgs.push_back(Move(elemArg));
                 TypeArg countArg;
-                countArg.constantText = makeCountText(expr.resolvedGpuVertexAttrCount);
+                countArg.constantExpr = MakeUnsignedLiteralExpr(m_arena, expr.resolvedGpuVertexAttrCount, expr.span, true);
                 tr->templateArgs.push_back(Move(countArg));
                 return tr;
             }
@@ -933,20 +938,13 @@ MStringView TypeChecker::inferExprBaseType(const ClassDecl* ownerClass, const Me
             }
             return BuiltinTypeSemantics::BoolScalarTypeName();
         }
-        if(expr.kind == ExprKind::Unary){
-            if(SymbolTable::IsSimdType(lhsT))
-                const_cast<Expr&>(expr).resolvedSimdType = lhsT;
+        if(expr.kind == ExprKind::Unary)
             return lhsT;
-        }
-        if(SymbolTable::IsSimdType(lhsT)){
-            const_cast<Expr&>(expr).resolvedSimdType = lhsT;
+        if(SymbolTable::IsSimdType(lhsT))
             return lhsT;
-        }
         const MStringView rhsT = expr.rhs ? inferExprTypeName(ownerClass, method, *expr.rhs, scope) : MStringView{};
-        if(SymbolTable::IsSimdType(rhsT)){
-            const_cast<Expr&>(expr).resolvedSimdType = rhsT;
+        if(SymbolTable::IsSimdType(rhsT))
             return rhsT;
-        }
         if(m_symbols.isEnumType(lhsT))
             return lhsT;
         if(m_symbols.isEnumType(rhsT))

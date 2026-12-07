@@ -1,0 +1,37 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+#include "sw_shadow_coarse.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_transparent_coarse_cs")]
+class SwShadowTransparentCoarsePipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        mut GpuRWTexture2DArray<f32x4> coarseStorage,
+        in NwbSwShadowTransparentCoarseParams params
+    ){
+        NwbSwShadowCoarseTrace<s_ShaderSwShadowOccluderTransparent>(
+            u32x2u(dispatchThreadID.x, dispatchThreadID.y),
+            params.coarseWidth,
+            params.coarseHeight,
+            params.instanceCount,
+            deferredResources,
+            materialContextSlots,
+            coarseStorage
+        );
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

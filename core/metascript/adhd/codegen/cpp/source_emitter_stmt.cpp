@@ -7,6 +7,7 @@
 #include "source_emitter.h"
 #include "switch_statement_emitter.h"
 
+#include <core/metascript/adhd/sema/gpu_partition_analyzer.h>
 #include <core/metascript/adhd/sema/type_layout_analyzer.h>
 
 
@@ -39,11 +40,21 @@ void SourceEmitter::emitStatementList(MString& out, const Span<const Stmt* const
     m_activeLocalVarDecls.resize(prevLocalDeclCount);
 }
 
+void SourceEmitter::emitWaveScopeGuardIfNeeded(MString& out, const Span<const Stmt* const> statements, const u32 indent)const{
+    if(!m_inGpuCpuWaveCoroutine)
+        return;
+    if(!GpuPartitionAnalyzer::StatementsContainWaveSync(statements, m_symbols, m_cpuRunnerPipeline))
+        return;
+    const u32 siteId = ++m_gpuCpuWaveSiteCounter;
+    emitIndent(out, indent);
+    out.append("::__hidden_gpu_span::CpuWaveScopeGuard __adhd_wg_");
+    AppendUnsignedDecimal(out, siteId);
+    out.append("(__adhd_wave_key, ");
+    AppendUnsignedDecimal(out, siteId);
+    out.append("u);\r\n");
+}
+
 void SourceEmitter::emitLoopBodyStatements(MString& out, const Span<const Stmt* const> statements, const u32 indent)const{
-    if(m_inGpuCpuWaveCoroutine){
-        emitIndent(out, indent);
-        out.append("++__adhd_wave_epoch;\r\n");
-    }
     const u32 prevSwitchBreakLabel = m_activeSwitchBreakLabelLine;
     m_activeSwitchBreakLabelLine = 0u;
     emitStatementList(out, statements, indent);
@@ -92,7 +103,9 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
         emitIndent(out, indent);
         if(stmt.isConst)
             out.append("const ");
-        if(stmt.varType && stmt.varType->isAuto && stmt.usesScratchArena && stmt.inferredAutoType)
+        if(m_inGpuCpuRunner && effectiveVarType)
+            emitCpuRunnerTypeCpp(out, *effectiveVarType, !stmt.isConst);
+        else if(stmt.varType && stmt.varType->isAuto && stmt.usesScratchArena && stmt.inferredAutoType)
             m_typeEmitter.emitTypeCpp(out, *stmt.inferredAutoType);
         else if(stmt.varType)
             m_typeEmitter.emitTypeCpp(out, *stmt.varType);
@@ -101,7 +114,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
         out.push_back(' ');
         out.append(stmt.name.data(), stmt.name.size());
 
-        if(stmt.varType && m_symbols.resolveRefMode(stmt.varType) != ParamPassingMode::None && stmt.expr){
+        if(stmt.varType && m_symbols.resolveRefMode(stmt.varType) != ParamPassingMode::None && !m_symbols.isMutableGenericBorrowView(stmt.varType) && stmt.expr){
             out.append(" = ::MakeNotNull(::AddressOf(");
             emitExpr(out, *stmt.expr);
             out.append("));\r\n");
@@ -269,12 +282,14 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
         if(stmt.condition)
             emitExpr(out, *stmt.condition, true);
         out.append("){\r\n");
+        emitWaveScopeGuardIfNeeded(out, stmt.statements, indent + 1u);
         emitStatementList(out, stmt.statements, indent + 1u);
         emitIndent(out, indent);
         out.append("}\r\n");
         if(!stmt.elseStatements.empty()){
             emitIndent(out, indent);
             out.append("else{\r\n");
+            emitWaveScopeGuardIfNeeded(out, stmt.elseStatements, indent + 1u);
             emitStatementList(out, stmt.elseStatements, indent + 1u);
             emitIndent(out, indent);
             out.append("}\r\n");
@@ -286,32 +301,77 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
         break;
     }
     case StmtKind::ForRange:{
-        emitIndent(out, indent);
+        const b8 wrapWaveLoop = m_inGpuCpuWaveCoroutine && GpuPartitionAnalyzer::StmtContainsWaveSync(stmt, m_symbols, m_cpuRunnerPipeline);
+        u32 loopSiteId = 0u;
+        u32 loopIndent = indent;
+        if(wrapWaveLoop){
+            loopSiteId = ++m_gpuCpuWaveSiteCounter;
+            emitIndent(out, indent);
+            out.append("{\r\n");
+            ++loopIndent;
+            emitIndent(out, loopIndent);
+            out.append("::__hidden_gpu_span::CpuWaveLoopGuard __adhd_wlg_");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append("(__adhd_wave_key, ");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append("u);\r\n");
+        }
+        emitIndent(out, loopIndent);
         out.append("for(");
-        if(stmt.rangeMode == ParamPassingMode::In)
-            out.append("const ");
-        if(stmt.varType)
-            m_typeEmitter.emitTypeCpp(out, *stmt.varType);
-        else
-            out.append("auto");
-        out.append("& ");
+        if(m_inGpuCpuRunner && stmt.varType && GpuPartitionAnalyzer::ContainsGpuHandleField(*stmt.varType, m_symbols, false)){
+            out.append(stmt.rangeMode == ParamPassingMode::In ? "const auto& " : "auto& ");
+        }
+        else{
+            if(stmt.rangeMode == ParamPassingMode::In)
+                out.append("const ");
+            if(stmt.varType)
+                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
+            else
+                out.append("auto");
+            out.append("& ");
+        }
         out.append(stmt.name.data(), stmt.name.size());
         out.append(" : ");
         if(stmt.expr)
             emitExpr(out, *stmt.expr);
         out.append("){\r\n");
+        if(wrapWaveLoop){
+            emitIndent(out, loopIndent + 1u);
+            out.append("(void)__adhd_wlg_");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append(".advanceAndContinue();\r\n");
+        }
         const usize prevForRangeDecls = m_activeLocalVarDecls.size();
         if(!stmt.name.empty())
             m_activeLocalVarDecls.push_back(&stmt);
-        ParallelStatementEmitter(*this).emitLoopBodyTaskGuardIfNeeded(out, stmt.statements, indent + 1u);
-        emitLoopBodyStatements(out, stmt.statements, indent + 1u);
+        ParallelStatementEmitter(*this).emitLoopBodyTaskGuardIfNeeded(out, stmt.statements, loopIndent + 1u);
+        emitLoopBodyStatements(out, stmt.statements, loopIndent + 1u);
         m_activeLocalVarDecls.resize(prevForRangeDecls);
-        emitIndent(out, indent);
+        emitIndent(out, loopIndent);
         out.append("}\r\n");
+        if(wrapWaveLoop){
+            emitIndent(out, indent);
+            out.append("}\r\n");
+        }
         break;
     }
     case StmtKind::ForIndex:{
-        emitIndent(out, indent);
+        const b8 wrapWaveLoop = m_inGpuCpuWaveCoroutine && GpuPartitionAnalyzer::StmtContainsWaveSync(stmt, m_symbols, m_cpuRunnerPipeline);
+        u32 loopSiteId = 0u;
+        u32 loopIndent = indent;
+        if(wrapWaveLoop){
+            loopSiteId = ++m_gpuCpuWaveSiteCounter;
+            emitIndent(out, indent);
+            out.append("{\r\n");
+            ++loopIndent;
+            emitIndent(out, loopIndent);
+            out.append("::__hidden_gpu_span::CpuWaveLoopGuard __adhd_wlg_");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append("(__adhd_wave_key, ");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append("u);\r\n");
+        }
+        emitIndent(out, loopIndent);
         out.append("for(");
         const usize prevForIdxDecls = m_activeLocalVarDecls.size();
         if(stmt.initStmt && stmt.initStmt->varType){
@@ -332,39 +392,127 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
             emitExpr(out, *stmt.initStmt->expr);
         }
         out.append("; ");
-        if(stmt.condition)
+        if(wrapWaveLoop){
+            out.append("__adhd_wlg_");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append(".advanceAndContinue()");
+            if(stmt.condition){
+                out.append(" && (");
+                emitExpr(out, *stmt.condition, true);
+                out.push_back(')');
+            }
+        }
+        else if(stmt.condition){
             emitExpr(out, *stmt.condition, true);
+        }
         out.append("; ");
-        if(stmt.stepExpr)
+        const b8 delayStepAfterBody = wrapWaveLoop && stmt.stepExpr
+            && GpuPartitionAnalyzer::ExprContainsWaveSync(*stmt.stepExpr, m_symbols, m_cpuRunnerPipeline);
+        if(delayStepAfterBody){
+            MString bodyBuf(m_arena);
+            ParallelStatementEmitter(*this).emitLoopBodyTaskGuardIfNeeded(bodyBuf, stmt.statements, loopIndent + 1u);
+            emitLoopBodyStatements(bodyBuf, stmt.statements, loopIndent + 1u);
+            m_activeLocalVarDecls.resize(prevForIdxDecls);
             emitExpr(out, *stmt.stepExpr);
-        out.append("){\r\n");
-        ParallelStatementEmitter(*this).emitLoopBodyTaskGuardIfNeeded(out, stmt.statements, indent + 1u);
-        emitLoopBodyStatements(out, stmt.statements, indent + 1u);
-        m_activeLocalVarDecls.resize(prevForIdxDecls);
-        emitIndent(out, indent);
+            out.append("){\r\n");
+            out.append(bodyBuf.data(), bodyBuf.size());
+        }
+        else{
+            if(stmt.stepExpr)
+                emitExpr(out, *stmt.stepExpr);
+            out.append("){\r\n");
+            ParallelStatementEmitter(*this).emitLoopBodyTaskGuardIfNeeded(out, stmt.statements, loopIndent + 1u);
+            emitLoopBodyStatements(out, stmt.statements, loopIndent + 1u);
+            m_activeLocalVarDecls.resize(prevForIdxDecls);
+        }
+        emitIndent(out, loopIndent);
         out.append("}\r\n");
+        if(wrapWaveLoop){
+            emitIndent(out, indent);
+            out.append("}\r\n");
+        }
         break;
     }
     case StmtKind::While:{
-        emitIndent(out, indent);
+        const b8 wrapWaveLoop = m_inGpuCpuWaveCoroutine && GpuPartitionAnalyzer::StmtContainsWaveSync(stmt, m_symbols, m_cpuRunnerPipeline);
+        u32 loopSiteId = 0u;
+        u32 loopIndent = indent;
+        if(wrapWaveLoop){
+            loopSiteId = ++m_gpuCpuWaveSiteCounter;
+            emitIndent(out, indent);
+            out.append("{\r\n");
+            ++loopIndent;
+            emitIndent(out, loopIndent);
+            out.append("::__hidden_gpu_span::CpuWaveLoopGuard __adhd_wlg_");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append("(__adhd_wave_key, ");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append("u);\r\n");
+        }
+        emitIndent(out, loopIndent);
         out.append("while(");
-        if(stmt.condition)
+        if(wrapWaveLoop){
+            out.append("__adhd_wlg_");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append(".advanceAndContinue()");
+            if(stmt.condition){
+                out.append(" && (");
+                emitExpr(out, *stmt.condition, true);
+                out.push_back(')');
+            }
+        }
+        else if(stmt.condition){
             emitExpr(out, *stmt.condition, true);
+        }
         out.append("){\r\n");
-        emitLoopBodyStatements(out, stmt.statements, indent + 1u);
-        emitIndent(out, indent);
+        emitLoopBodyStatements(out, stmt.statements, loopIndent + 1u);
+        emitIndent(out, loopIndent);
         out.append("}\r\n");
+        if(wrapWaveLoop){
+            emitIndent(out, indent);
+            out.append("}\r\n");
+        }
         break;
     }
     case StmtKind::DoWhile:{
-        emitIndent(out, indent);
+        const b8 wrapWaveLoop = m_inGpuCpuWaveCoroutine && GpuPartitionAnalyzer::StmtContainsWaveSync(stmt, m_symbols, m_cpuRunnerPipeline);
+        u32 loopSiteId = 0u;
+        u32 loopIndent = indent;
+        if(wrapWaveLoop){
+            loopSiteId = ++m_gpuCpuWaveSiteCounter;
+            emitIndent(out, indent);
+            out.append("{\r\n");
+            ++loopIndent;
+            emitIndent(out, loopIndent);
+            out.append("::__hidden_gpu_span::CpuWaveLoopGuard __adhd_wlg_");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append("(__adhd_wave_key, ");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append("u, 1u);\r\n");
+        }
+        emitIndent(out, loopIndent);
         out.append("do{\r\n");
-        emitLoopBodyStatements(out, stmt.statements, indent + 1u);
-        emitIndent(out, indent);
+        emitLoopBodyStatements(out, stmt.statements, loopIndent + 1u);
+        emitIndent(out, loopIndent);
         out.append("}while(");
-        if(stmt.condition)
+        if(wrapWaveLoop){
+            if(stmt.condition){
+                out.push_back('(');
+                emitExpr(out, *stmt.condition, true);
+                out.append(") && ");
+            }
+            out.append("__adhd_wlg_");
+            AppendUnsignedDecimal(out, loopSiteId);
+            out.append(".advanceAndContinue()");
+        }
+        else if(stmt.condition){
             emitExpr(out, *stmt.condition, true);
+        }
         out.append(");\r\n");
+        if(wrapWaveLoop){
+            emitIndent(out, indent);
+            out.append("}\r\n");
+        }
         break;
     }
     case StmtKind::ParallelForRange:

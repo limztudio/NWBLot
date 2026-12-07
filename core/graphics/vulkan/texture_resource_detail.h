@@ -41,7 +41,6 @@ inline constexpr ResourceStates::Mask s_ValidTextureResourceStates =
     | ResourceStates::ResolveDest
     | ResourceStates::ResolveSource
     | ResourceStates::Present
-    | ResourceStates::ShadingRateSurface
 ;
 
 
@@ -77,7 +76,6 @@ struct TextureCreateMetadata{
         && lhs.isRenderTarget == rhs.isRenderTarget
         && lhs.isUAV == rhs.isUAV
         && lhs.isTypeless == rhs.isTypeless
-        && lhs.isShadingRateSurface == rhs.isShadingRateSurface
         && lhs.isVirtual == rhs.isVirtual
         && lhs.useClearValue == rhs.useClearValue
         && lhs.keepInitialState == rhs.keepInitialState

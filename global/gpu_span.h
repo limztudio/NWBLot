@@ -45,6 +45,8 @@ struct GpuSlotHandle{
 
 template<typename T>
 struct GpuSpan{
+    using ElementType = T;
+
     u32 slot = 0xffffffffu;
     u32 count = 0u;
     u32 byteOffset = 0u;
@@ -59,6 +61,7 @@ struct GpuSpan{
 
 
     [[nodiscard]] constexpr u32 size()const noexcept{ return count; }
+    [[nodiscard]] constexpr u64 byteSize()const noexcept{ return static_cast<u64>(count) * static_cast<u64>(sizeof(T)); }
     [[nodiscard]] constexpr b8 empty()const noexcept{ return count == 0u; }
     [[nodiscard]] constexpr b8 valid()const noexcept{ return slot != 0xffffffffu; }
 };
@@ -189,11 +192,22 @@ namespace GpuCpuCompareOp{
     };
 };
 
+struct GpuCpuTextureMipLevel{
+    u32 offsetTexels = 0u;
+    u32 width = 0u;
+    u32 height = 0u;
+    u32 depthOrSlices = 1u;
+    u32 rowPitchTexels = 0u;
+    u32 slicePitchTexels = 0u;
+};
+
+
 struct GpuCpuSampler{
     GpuCpuFilterMode::Enum filter = GpuCpuFilterMode::Linear;
     GpuCpuAddressMode::Enum addressU = GpuCpuAddressMode::Clamp;
     GpuCpuAddressMode::Enum addressV = GpuCpuAddressMode::Clamp;
     GpuCpuAddressMode::Enum addressW = GpuCpuAddressMode::Clamp;
+    GpuCpuFilterMode::Enum mipFilter = GpuCpuFilterMode::Linear;
     f32 mipLodBias = 0.0f;
     Float4U borderColor = Float4U(0.0f, 0.0f, 0.0f, 0.0f);
     u32 slot = 0xffffffffu;
@@ -210,12 +224,14 @@ struct GpuCpuSampler{
         const GpuCpuAddressMode::Enum inAddressW = GpuCpuAddressMode::Clamp,
         const Float4U inBorderColor = Float4U(0.0f, 0.0f, 0.0f, 0.0f),
         const f32 inMipLodBias = 0.0f,
-        const u32 inSlot = 0xffffffffu
+        const u32 inSlot = 0xffffffffu,
+        const GpuCpuFilterMode::Enum inMipFilter = GpuCpuFilterMode::Linear
     )noexcept
         : filter(inFilter)
         , addressU(inAddressU)
         , addressV(inAddressV)
         , addressW(inAddressW)
+        , mipFilter(inMipFilter)
         , mipLodBias(inMipLodBias)
         , borderColor(inBorderColor)
         , slot(inSlot)
@@ -231,6 +247,7 @@ struct GpuCpuSamplerComparison{
     GpuCpuAddressMode::Enum addressV = GpuCpuAddressMode::Clamp;
     GpuCpuAddressMode::Enum addressW = GpuCpuAddressMode::Clamp;
     GpuCpuCompareOp::Enum compareOp = GpuCpuCompareOp::LessEqual;
+    GpuCpuFilterMode::Enum mipFilter = GpuCpuFilterMode::Linear;
     f32 mipLodBias = 0.0f;
     Float4U borderColor = Float4U(0.0f, 0.0f, 0.0f, 0.0f);
     u32 slot = 0xffffffffu;
@@ -248,13 +265,15 @@ struct GpuCpuSamplerComparison{
         const GpuCpuAddressMode::Enum inAddressW = GpuCpuAddressMode::Clamp,
         const Float4U inBorderColor = Float4U(0.0f, 0.0f, 0.0f, 0.0f),
         const f32 inMipLodBias = 0.0f,
-        const u32 inSlot = 0xffffffffu
+        const u32 inSlot = 0xffffffffu,
+        const GpuCpuFilterMode::Enum inMipFilter = GpuCpuFilterMode::Linear
     )noexcept
         : filter(inFilter)
         , addressU(inAddressU)
         , addressV(inAddressV)
         , addressW(inAddressW)
         , compareOp(inCompareOp)
+        , mipFilter(inMipFilter)
         , mipLodBias(inMipLodBias)
         , borderColor(inBorderColor)
         , slot(inSlot)
@@ -265,7 +284,7 @@ struct GpuCpuSamplerComparison{
 };
 
 static_assert(sizeof(GpuSampler) == 4u && sizeof(GpuSamplerComparison) == 4u);
-static_assert(sizeof(GpuCpuSampler) == 28u && alignof(GpuCpuSampler) == 4u);
+static_assert(sizeof(GpuCpuSampler) == 32u && alignof(GpuCpuSampler) == 4u);
 static_assert(sizeof(GpuCpuSamplerComparison) == 32u && alignof(GpuCpuSamplerComparison) == 4u);
 
 
@@ -484,6 +503,96 @@ namespace __hidden_gpu_span{
         WaveMask readyMask = 0u;
     };
 
+    struct CpuWaveKey final{
+        static constexpr u32 s_MaxDepth = 24u;
+        u32 entries[s_MaxDepth]{};
+        u8 depth = 0u;
+
+        void reset()noexcept{ depth = 0u; }
+
+        [[nodiscard]] CpuWaveKey withSite(const u32 siteId)const noexcept{
+            CpuWaveKey k = *this;
+            if(k.depth < s_MaxDepth){
+                k.entries[k.depth] = siteId;
+                ++k.depth;
+            }
+            return k;
+        }
+
+        [[nodiscard]] bool operator==(const CpuWaveKey& rhs)const noexcept{
+            if(depth != rhs.depth)
+                return false;
+            for(u8 i = 0u; i < depth; ++i){
+                if(entries[i] != rhs.entries[i])
+                    return false;
+            }
+            return true;
+        }
+
+        [[nodiscard]] bool operator<(const CpuWaveKey& rhs)const noexcept{
+            const u8 n = (depth < rhs.depth) ? depth : rhs.depth;
+            for(u8 i = 0u; i < n; ++i){
+                if(entries[i] != rhs.entries[i])
+                    return entries[i] < rhs.entries[i];
+            }
+            return depth < rhs.depth;
+        }
+    };
+
+    struct CpuWaveScopeGuard final{
+        CpuWaveKey& key;
+        b8 pushed = false;
+
+        CpuWaveScopeGuard(CpuWaveKey& inKey, const u32 siteId)noexcept
+            : key(inKey)
+        {
+            if(key.depth < CpuWaveKey::s_MaxDepth){
+                key.entries[key.depth] = siteId;
+                ++key.depth;
+                pushed = true;
+            }
+        }
+        ~CpuWaveScopeGuard()noexcept{
+            if(pushed)
+                --key.depth;
+        }
+        CpuWaveScopeGuard(const CpuWaveScopeGuard&) = delete;
+        CpuWaveScopeGuard& operator=(const CpuWaveScopeGuard&) = delete;
+    };
+
+    struct CpuWaveLoopGuard final{
+        CpuWaveKey& key;
+        u8 iterIndex = 0u;
+        u8 pushedCount = 0u;
+
+        CpuWaveLoopGuard(CpuWaveKey& inKey, const u32 siteId, const u32 initialIter = 0u)noexcept
+            : key(inKey)
+        {
+            if(key.depth + 2u <= CpuWaveKey::s_MaxDepth){
+                key.entries[key.depth] = siteId;
+                iterIndex = static_cast<u8>(key.depth + 1u);
+                key.entries[iterIndex] = initialIter;
+                key.depth = static_cast<u8>(key.depth + 2u);
+                pushedCount = 2u;
+            }
+            else if(key.depth < CpuWaveKey::s_MaxDepth){
+                key.entries[key.depth] = siteId;
+                ++key.depth;
+                pushedCount = 1u;
+            }
+        }
+        ~CpuWaveLoopGuard()noexcept{
+            key.depth = static_cast<u8>(key.depth - pushedCount);
+        }
+        [[nodiscard]] b8 advanceAndContinue()noexcept{
+            if(pushedCount == 2u)
+                ++key.entries[iterIndex];
+            return true;
+        }
+        CpuWaveLoopGuard(const CpuWaveLoopGuard&) = delete;
+        CpuWaveLoopGuard& operator=(const CpuWaveLoopGuard&) = delete;
+    };
+
     template<typename WaveMask>
     struct CpuPromiseState;
 
@@ -510,8 +619,7 @@ namespace __hidden_gpu_span{
         CpuActiveCoro<WaveMask> parent{};
         CpuActiveCoro<WaveMask>* activeSlot = nullptr;
         u8 waitKind = 0u;
-        u32 waitSite = 0u;
-        u32 waitEpoch = 0u;
+        CpuWaveKey waitKey{};
         void* waitAwaiter = nullptr;
         void (*resolveWave)(void* const*, WaveMask)noexcept = nullptr;
     };
@@ -694,8 +802,7 @@ namespace __hidden_gpu_span{
         void await_suspend(::std::coroutine_handle<PromiseT> h)const noexcept{
             auto& s = h.promise().__adhd_state;
             s.waitKind = 2u;
-            s.waitSite = 0u;
-            s.waitEpoch = 0u;
+            s.waitKey.reset();
             s.waitAwaiter = nullptr;
             s.resolveWave = nullptr;
         }
@@ -704,24 +811,35 @@ namespace __hidden_gpu_span{
 
     template<typename WaveMask>
     struct CpuFirstLaneAwaiter final{
-        CpuWaveState<WaveMask>& wave; u32 lane; u32 site; u32 epoch;
+        u32 lane; CpuWaveKey key; b8 result = false;
+        static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
+            const u32 first = static_cast<u32>(::std::countr_zero(readyMask));
+            WaveMask wr = readyMask;
+            while(wr != 0u){
+                const u32 li = static_cast<u32>(::std::countr_zero(wr));
+                wr &= ~(static_cast<WaveMask>(1u) << li);
+                CpuFirstLaneAwaiter* a = static_cast<CpuFirstLaneAwaiter*>(awaiters[li]);
+                a->result = (a->lane == first);
+            }
+        }
         bool await_ready()const noexcept{ return false; }
         template<typename PromiseT>
         void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
             auto& s = h.promise().__adhd_state;
-            s.waitKind = 1u; s.waitSite = site; s.waitEpoch = epoch; s.waitAwaiter = nullptr; s.resolveWave = nullptr;
+            s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }
-        b8 await_resume()const noexcept{ return lane == static_cast<u32>(::std::countr_zero(wave.readyMask)); }
+        b8 await_resume()const noexcept{ return result; }
     };
 
     template<typename WaveMask>
-    [[nodiscard]] inline CpuFirstLaneAwaiter<WaveMask> WaveFirstLane(CpuWaveState<WaveMask>& w, const u32 lane, const u32 site, const u32 epoch)noexcept{
-        return CpuFirstLaneAwaiter<WaveMask>{ w, lane, site, epoch };
+    [[nodiscard]] inline CpuFirstLaneAwaiter<WaveMask> WaveFirstLane(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key)noexcept{
+        (void)w;
+        return CpuFirstLaneAwaiter<WaveMask>{ lane, key };
     }
 
     template<int Mode, typename WaveMask>
     struct CpuWaveBoolAwaiter final{
-        u32 lane; u32 site; u32 epoch; u8 pred; u32 resultU32 = 0u; b8 resultBool = false;
+        u32 lane; CpuWaveKey key; u8 pred; u32 resultU32 = 0u; b8 resultBool = false;
         static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
             WaveMask trueMask = 0u;
             WaveMask m = readyMask;
@@ -753,7 +871,7 @@ namespace __hidden_gpu_span{
         void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
             (void)lane;
             auto& s = h.promise().__adhd_state;
-            s.waitKind = 1u; s.waitSite = site; s.waitEpoch = epoch; s.waitAwaiter = this; s.resolveWave = &Resolve;
+            s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }
         auto await_resume()const noexcept{
             if constexpr(Mode == 0 || Mode == 1) return resultU32;
@@ -762,14 +880,14 @@ namespace __hidden_gpu_span{
     };
 
     template<int Mode, typename WaveMask>
-    [[nodiscard]] inline CpuWaveBoolAwaiter<Mode, WaveMask> WaveBoolOp(CpuWaveState<WaveMask>& w, const u32 lane, const u32 site, const u32 epoch, const bool pred)noexcept{
+    [[nodiscard]] inline CpuWaveBoolAwaiter<Mode, WaveMask> WaveBoolOp(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const bool pred)noexcept{
         (void)w;
-        return CpuWaveBoolAwaiter<Mode, WaveMask>{ lane, site, epoch, pred ? u8(1u) : u8(0u) };
+        return CpuWaveBoolAwaiter<Mode, WaveMask>{ lane, key, pred ? u8(1u) : u8(0u) };
     }
 
     template<typename WaveMask, typename CleanT>
     struct CpuWaveReadFirstAwaiter final{
-        u32 site; u32 epoch; CleanT val; CleanT result{};
+        CpuWaveKey key; CleanT val; CleanT result{};
         static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
             const u32 first = static_cast<u32>(::std::countr_zero(readyMask));
             const CleanT v = static_cast<const CpuWaveReadFirstAwaiter*>(awaiters[first])->val;
@@ -784,21 +902,21 @@ namespace __hidden_gpu_span{
         template<typename PromiseT>
         void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
             auto& s = h.promise().__adhd_state;
-            s.waitKind = 1u; s.waitSite = site; s.waitEpoch = epoch; s.waitAwaiter = this; s.resolveWave = &Resolve;
+            s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }
         CleanT await_resume()const noexcept{ return result; }
     };
 
     template<typename WaveMask, typename ValT>
-    [[nodiscard]] inline CpuWaveReadFirstAwaiter<WaveMask, std::remove_cvref_t<ValT>> WaveReadFirst(CpuWaveState<WaveMask>& w, const u32 lane, const u32 site, const u32 epoch, const ValT& val)noexcept{
+    [[nodiscard]] inline CpuWaveReadFirstAwaiter<WaveMask, std::remove_cvref_t<ValT>> WaveReadFirst(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val)noexcept{
         using CleanT = std::remove_cvref_t<ValT>;
         (void)w; (void)lane;
-        return CpuWaveReadFirstAwaiter<WaveMask, CleanT>{ site, epoch, val };
+        return CpuWaveReadFirstAwaiter<WaveMask, CleanT>{ key, val };
     }
 
     template<u32 WaveSize, typename WaveMask, typename CleanT>
     struct CpuWaveReadAtAwaiter final{
-        u32 site; u32 epoch; CleanT val; u32 targetLane; CleanT result{};
+        CpuWaveKey key; CleanT val; u32 targetLane; CleanT result{};
         static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
             WaveMask wr = readyMask;
             while(wr != 0u){
@@ -813,21 +931,21 @@ namespace __hidden_gpu_span{
         template<typename PromiseT>
         void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
             auto& s = h.promise().__adhd_state;
-            s.waitKind = 1u; s.waitSite = site; s.waitEpoch = epoch; s.waitAwaiter = this; s.resolveWave = &Resolve;
+            s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }
         CleanT await_resume()const noexcept{ return result; }
     };
 
     template<u32 WaveSize, typename WaveMask, typename ValT>
-    [[nodiscard]] inline CpuWaveReadAtAwaiter<WaveSize, WaveMask, std::remove_cvref_t<ValT>> WaveReadAt(CpuWaveState<WaveMask>& w, const u32 lane, const u32 site, const u32 epoch, const ValT& val, const u32 targetLane)noexcept{
+    [[nodiscard]] inline CpuWaveReadAtAwaiter<WaveSize, WaveMask, std::remove_cvref_t<ValT>> WaveReadAt(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val, const u32 targetLane)noexcept{
         using CleanT = std::remove_cvref_t<ValT>;
         (void)w; (void)lane;
-        return CpuWaveReadAtAwaiter<WaveSize, WaveMask, CleanT>{ site, epoch, val, targetLane };
+        return CpuWaveReadAtAwaiter<WaveSize, WaveMask, CleanT>{ key, val, targetLane };
     }
 
     template<int Op, typename WaveMask, typename CleanT>
     struct CpuWaveReduceAwaiter final{
-        u32 site; u32 epoch; CleanT val; CleanT result{};
+        CpuWaveKey key; CleanT val; CleanT result{};
         static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
             const auto applyScalar = [](auto& a, const auto& b)noexcept{
                 using S = std::remove_cvref_t<decltype(a)>;
@@ -892,17 +1010,39 @@ namespace __hidden_gpu_span{
         template<typename PromiseT>
         void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
             auto& s = h.promise().__adhd_state;
-            s.waitKind = 1u; s.waitSite = site; s.waitEpoch = epoch; s.waitAwaiter = this; s.resolveWave = &Resolve;
+            s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
         }
         CleanT await_resume()const noexcept{ return result; }
     };
 
     template<int Op, typename WaveMask, typename ValT>
-    [[nodiscard]] inline CpuWaveReduceAwaiter<Op, WaveMask, std::remove_cvref_t<ValT>> WaveReduceOp(CpuWaveState<WaveMask>& w, const u32 lane, const u32 site, const u32 epoch, const ValT& val)noexcept{
+    [[nodiscard]] inline CpuWaveReduceAwaiter<Op, WaveMask, std::remove_cvref_t<ValT>> WaveReduceOp(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val)noexcept{
         using CleanT = std::remove_cvref_t<ValT>;
         (void)w; (void)lane;
-        return CpuWaveReduceAwaiter<Op, WaveMask, CleanT>{ site, epoch, val };
+        return CpuWaveReduceAwaiter<Op, WaveMask, CleanT>{ key, val };
     }
+
+    template<typename WaveMask, u32 GroupLanes>
+    struct CpuLaneTaskStorage final{
+        static constexpr u32 s_InlineCap = 1024u;
+        CpuLaneTask<WaveMask> inlineTasks[(GroupLanes <= s_InlineCap) ? GroupLanes : 1u]{};
+        CpuLaneTask<WaveMask>* heapTasks = nullptr;
+
+        CpuLaneTaskStorage()noexcept{
+            if constexpr(GroupLanes > s_InlineCap)
+                heapTasks = new CpuLaneTask<WaveMask>[GroupLanes]{};
+        }
+        ~CpuLaneTaskStorage()noexcept{ delete[] heapTasks; }
+        CpuLaneTaskStorage(const CpuLaneTaskStorage&) = delete;
+        CpuLaneTaskStorage& operator=(const CpuLaneTaskStorage&) = delete;
+
+        [[nodiscard]] CpuLaneTask<WaveMask>* data()noexcept{
+            return heapTasks ? heapTasks : inlineTasks;
+        }
+        [[nodiscard]] CpuLaneTask<WaveMask>& operator[](const u32 idx)noexcept{
+            return data()[idx];
+        }
+    };
 
     template<u32 WaveSize, typename WaveMask>
     inline void RunCpuCoroutineWorkgroup(
@@ -911,7 +1051,27 @@ namespace __hidden_gpu_span{
         const bool usesWaveSync,
         CpuWaveState<WaveMask>* const waves = nullptr
     )noexcept{
-        CpuActiveCoro<WaveMask> active[1024]{};
+        struct ActiveCoroBuffer final{
+            CpuActiveCoro<WaveMask> inlineStorage[1024u]{};
+            CpuActiveCoro<WaveMask>* heapStorage = nullptr;
+            CpuActiveCoro<WaveMask>* ptr = nullptr;
+
+            explicit ActiveCoroBuffer(const u32 count)noexcept{
+                if(count <= 1024u){
+                    ptr = inlineStorage;
+                }
+                else{
+                    heapStorage = new CpuActiveCoro<WaveMask>[count]{};
+                    ptr = heapStorage;
+                }
+            }
+            ~ActiveCoroBuffer()noexcept{ delete[] heapStorage; }
+            ActiveCoroBuffer(const ActiveCoroBuffer&) = delete;
+            ActiveCoroBuffer& operator=(const ActiveCoroBuffer&) = delete;
+        };
+
+        ActiveCoroBuffer activeBuf(groupLanes);
+        CpuActiveCoro<WaveMask>* const active = activeBuf.ptr;
         for(u32 li = 0u; li < groupLanes; ++li){
             active[li] = laneTasks[li].activeCoro();
             if(active[li].promiseState)
@@ -934,32 +1094,32 @@ namespace __hidden_gpu_span{
                 for(u32 wi = 0u; wi < waveCount; ++wi){
                     const u32 base = wi * WaveSize;
                     const u32 end = (base + WaveSize < groupLanes) ? (base + WaveSize) : groupLanes;
-                    u64 targetKey = ~u64(0u);
+                    b8 hasTargetKey = false;
+                    CpuWaveKey targetKey{};
                     for(u32 li = base; li < end; ++li){
                         if(active[li].isWaiting(1u)){
                             const auto* s = active[li].promiseState;
-                            const u64 key = (static_cast<u64>(s->waitEpoch) << 32u) | static_cast<u64>(s->waitSite);
-                            if(key < targetKey)
-                                targetKey = key;
+                            if(!hasTargetKey || s->waitKey < targetKey){
+                                targetKey = s->waitKey;
+                                hasTargetKey = true;
+                            }
                         }
                     }
-                    if(targetKey != ~u64(0u)){
+                    if(hasTargetKey){
                         WaveMask mask = 0u;
                         void* waiters[WaveSize]{};
                         void (*resolveFn)(void* const*, WaveMask)noexcept = nullptr;
                         for(u32 li = base; li < end; ++li){
                             if(active[li].isWaiting(1u)){
                                 auto* s = active[li].promiseState;
-                                const u64 key = (static_cast<u64>(s->waitEpoch) << 32u) | static_cast<u64>(s->waitSite);
-                                if(key == targetKey){
+                                if(s->waitKey == targetKey){
                                     const u32 wl = li - base;
                                     mask |= (static_cast<WaveMask>(1u) << wl);
                                     waiters[wl] = s->waitAwaiter;
                                     if(!resolveFn)
                                         resolveFn = s->resolveWave;
                                     s->waitKind = 0u;
-                                    s->waitSite = 0u;
-                                    s->waitEpoch = 0u;
+                                    s->waitKey.reset();
                                     s->waitAwaiter = nullptr;
                                     s->resolveWave = nullptr;
                                 }
@@ -1274,6 +1434,60 @@ namespace __hidden_gpu_span{
         return static_cast<u32>(required);
     }
 
+    template<typename ValueT, typename TexT, typename SampleMipFn>
+    [[nodiscard]] inline ValueT SampleMipFiltered(
+        const TexT& tex,
+        const GpuCpuSampler& sampler,
+        const f32 lod,
+        SampleMipFn&& sampleSingleMip
+    )noexcept{
+        if(!tex.valid())
+            return ValueT{};
+        const u32 mCount = tex.mipCount();
+        if(mCount <= 1u || lod <= 0.0f)
+            return sampleSingleMip(tex.mipView(0u));
+        const u32 maxMip = mCount - 1u;
+        const f32 clampedLod = Min<f32>(lod, static_cast<f32>(maxMip));
+        if constexpr(s_IsFloatFilterableTexel<ValueT>){
+            if(sampler.mipFilter == GpuCpuFilterMode::Linear){
+                const u32 m0 = static_cast<u32>(Floor(clampedLod));
+                const u32 m1 = Min<u32>(m0 + 1u, maxMip);
+                const f32 frac = clampedLod - static_cast<f32>(m0);
+                const ValueT v0 = sampleSingleMip(tex.mipView(m0));
+                if(m0 == m1 || frac <= 0.0f)
+                    return v0;
+                const ValueT v1 = sampleSingleMip(tex.mipView(m1));
+                ValueT out{};
+                StoreFilterFloatVec(VectorLerp(LoadFilterFloatVec(v0), LoadFilterFloatVec(v1), frac), out);
+                return out;
+            }
+        }
+        const u32 nearestMip = Min<u32>(static_cast<u32>(Floor(clampedLod + 0.5f)), maxMip);
+        return sampleSingleMip(tex.mipView(nearestMip));
+    }
+
+    template<typename GradXT, typename GradYT>
+    [[nodiscard]] inline f32 ComputeGradLod2D(const GradXT& ddx, const GradYT& ddy, const u32 width, const u32 height, const f32 mipLodBias)noexcept{
+        const f32 ux = static_cast<f32>(ddx.x) * static_cast<f32>(width);
+        const f32 vx = static_cast<f32>(ddx.y) * static_cast<f32>(height);
+        const f32 uy = static_cast<f32>(ddy.x) * static_cast<f32>(width);
+        const f32 vy = static_cast<f32>(ddy.y) * static_cast<f32>(height);
+        const f32 rho = Max<f32>(Sqrt(ux * ux + vx * vx), Sqrt(uy * uy + vy * vy));
+        return (rho > 0.0f) ? (Log2(rho) + mipLodBias) : mipLodBias;
+    }
+
+    template<typename GradXT, typename GradYT>
+    [[nodiscard]] inline f32 ComputeGradLod3D(const GradXT& ddx, const GradYT& ddy, const u32 width, const u32 height, const u32 depth, const f32 mipLodBias)noexcept{
+        const f32 ux = static_cast<f32>(ddx.x) * static_cast<f32>(width);
+        const f32 vx = static_cast<f32>(ddx.y) * static_cast<f32>(height);
+        const f32 wx = static_cast<f32>(ddx.z) * static_cast<f32>(depth);
+        const f32 uy = static_cast<f32>(ddy.x) * static_cast<f32>(width);
+        const f32 vy = static_cast<f32>(ddy.y) * static_cast<f32>(height);
+        const f32 wy = static_cast<f32>(ddy.z) * static_cast<f32>(depth);
+        const f32 rho = Max<f32>(Sqrt(ux * ux + vx * vx + wx * wx), Sqrt(uy * uy + vy * vy + wy * wy));
+        return (rho > 0.0f) ? (Log2(rho) + mipLodBias) : mipLodBias;
+    }
+
     template<typename Derived, typename T>
     struct GpuCpuTextureOpsBase{
         using ValueT = std::remove_const_t<T>;
@@ -1345,24 +1559,189 @@ namespace __hidden_gpu_span{
 
 
 template<typename T>
+struct GpuCpuConstant{
+    const T* value = nullptr;
+
+
+    constexpr GpuCpuConstant()noexcept = default;
+    constexpr GpuCpuConstant(const T& inVal)noexcept
+        : value(&inVal)
+    {}
+
+
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return value != nullptr; }
+    [[nodiscard]] constexpr T load()const noexcept{ return value ? *value : T{}; }
+    [[nodiscard]] constexpr T loadUniform()const noexcept{ return load(); }
+};
+
+
+struct GpuCpuRawBuffer{
+    Span<const u8> data{};
+
+
+    constexpr GpuCpuRawBuffer()noexcept = default;
+    constexpr GpuCpuRawBuffer(const Span<const u8> inData)noexcept
+        : data(inData)
+    {}
+    template<typename ContainerT>
+    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuRawBuffer>)
+        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<const u8>>)
+        && requires(const ContainerT& c){ __hidden_gpu_span::ResolveCpuRawSpan(c); }
+    constexpr GpuCpuRawBuffer(const ContainerT& c)noexcept
+        : data(__hidden_gpu_span::ResolveCpuRawSpan(c))
+    {}
+
+
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return data.data() != nullptr; }
+
+    template<typename ElemT>
+    [[nodiscard]] ElemT load(const u32 byteOffset)const noexcept{
+        ElemT v{};
+        if(data.data() != nullptr && static_cast<usize>(byteOffset) + sizeof(ElemT) <= data.size())
+            ::std::memcpy(&v, data.data() + byteOffset, sizeof(ElemT));
+        return v;
+    }
+    template<typename ElemT>
+    [[nodiscard]] ElemT loadUniform(const u32 byteOffset)const noexcept{ return load<ElemT>(byteOffset); }
+    [[nodiscard]] u32 loadU32(const u32 byteOffset)const noexcept{ return load<u32>(byteOffset); }
+    [[nodiscard]] u32 loadU32Uniform(const u32 byteOffset)const noexcept{ return load<u32>(byteOffset); }
+    [[nodiscard]] UInt2U loadU32x2(const u32 byteOffset)const noexcept{ return UInt2U(loadU32(byteOffset), loadU32(byteOffset + 4u)); }
+    [[nodiscard]] UInt2U loadU32x2Uniform(const u32 byteOffset)const noexcept{ return loadU32x2(byteOffset); }
+    [[nodiscard]] UInt3U loadU32x3(const u32 byteOffset)const noexcept{ return UInt3U(loadU32(byteOffset), loadU32(byteOffset + 4u), loadU32(byteOffset + 8u)); }
+    [[nodiscard]] UInt3U loadU32x3Uniform(const u32 byteOffset)const noexcept{ return loadU32x3(byteOffset); }
+    [[nodiscard]] UInt4 loadU32x4(const u32 byteOffset)const noexcept{
+        const UInt4U u = load<UInt4U>(byteOffset);
+        return UInt4(u.x, u.y, u.z, u.w);
+    }
+    [[nodiscard]] UInt4 loadU32x4Uniform(const u32 byteOffset)const noexcept{ return loadU32x4(byteOffset); }
+};
+
+
+struct GpuCpuRWRawBuffer{
+    Span<u8> data{};
+    bool isParallel = false;
+
+
+    constexpr GpuCpuRWRawBuffer()noexcept = default;
+    constexpr GpuCpuRWRawBuffer(const Span<u8> inData, const bool inParallel = false)noexcept
+        : data(inData)
+        , isParallel(inParallel)
+    {}
+    template<typename ContainerT>
+    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuRWRawBuffer>)
+        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<u8>>)
+        && requires(ContainerT& c){ __hidden_gpu_span::ResolveCpuRawSpan(c); }
+    constexpr GpuCpuRWRawBuffer(ContainerT& c, const bool inParallel = false)noexcept
+        : data(__hidden_gpu_span::ResolveCpuRawSpan(c))
+        , isParallel(inParallel)
+    {}
+
+
+    [[nodiscard]] constexpr operator GpuCpuRawBuffer()const noexcept{
+        return GpuCpuRawBuffer(Span<const u8>(data.data(), data.size()));
+    }
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return data.data() != nullptr; }
+
+    template<typename ElemT>
+    [[nodiscard]] ElemT load(const u32 byteOffset)const noexcept{
+        ElemT v{};
+        if(data.data() != nullptr && static_cast<usize>(byteOffset) + sizeof(ElemT) <= data.size())
+            ::std::memcpy(&v, data.data() + byteOffset, sizeof(ElemT));
+        return v;
+    }
+    template<typename ElemT> [[nodiscard]] ElemT loadUniform(const u32 byteOffset)const noexcept{ return load<ElemT>(byteOffset); }
+    [[nodiscard]] u32 loadU32(const u32 byteOffset)const noexcept{ return load<u32>(byteOffset); }
+    [[nodiscard]] u32 loadU32Uniform(const u32 byteOffset)const noexcept{ return load<u32>(byteOffset); }
+    [[nodiscard]] UInt2U loadU32x2(const u32 byteOffset)const noexcept{ return UInt2U(loadU32(byteOffset), loadU32(byteOffset + 4u)); }
+    [[nodiscard]] UInt2U loadU32x2Uniform(const u32 byteOffset)const noexcept{ return loadU32x2(byteOffset); }
+    [[nodiscard]] UInt3U loadU32x3(const u32 byteOffset)const noexcept{ return UInt3U(loadU32(byteOffset), loadU32(byteOffset + 4u), loadU32(byteOffset + 8u)); }
+    [[nodiscard]] UInt3U loadU32x3Uniform(const u32 byteOffset)const noexcept{ return loadU32x3(byteOffset); }
+    [[nodiscard]] UInt4 loadU32x4(const u32 byteOffset)const noexcept{
+        const UInt4U u = load<UInt4U>(byteOffset);
+        return UInt4(u.x, u.y, u.z, u.w);
+    }
+    [[nodiscard]] UInt4 loadU32x4Uniform(const u32 byteOffset)const noexcept{ return loadU32x4(byteOffset); }
+
+    template<typename ElemT>
+    void store(const u32 byteOffset, const ElemT& v)const noexcept{
+        if(data.data() != nullptr && static_cast<usize>(byteOffset) + sizeof(ElemT) <= data.size())
+            ::std::memcpy(data.data() + byteOffset, &v, sizeof(ElemT));
+    }
+    template<typename ElemT> void storeUniform(const u32 byteOffset, const ElemT& v)const noexcept{ store<ElemT>(byteOffset, v); }
+    void storeU32(const u32 byteOffset, const u32 v)const noexcept{ store<u32>(byteOffset, v); }
+    void storeU32Uniform(const u32 byteOffset, const u32 v)const noexcept{ storeU32(byteOffset, v); }
+    void storeU32x2(const u32 byteOffset, const UInt2U& v)const noexcept{ store<UInt2U>(byteOffset, v); }
+    void storeU32x2Uniform(const u32 byteOffset, const UInt2U& v)const noexcept{ storeU32x2(byteOffset, v); }
+    void storeU32x3(const u32 byteOffset, const UInt3U& v)const noexcept{ store<UInt3U>(byteOffset, v); }
+    void storeU32x3Uniform(const u32 byteOffset, const UInt3U& v)const noexcept{ storeU32x3(byteOffset, v); }
+    void storeU32x4(const u32 byteOffset, const UInt4& v)const noexcept{
+        storeU32(byteOffset, v.x);
+        storeU32(byteOffset + 4u, v.y);
+        storeU32(byteOffset + 8u, v.z);
+        storeU32(byteOffset + 12u, v.w);
+    }
+    void storeU32x4Uniform(const u32 byteOffset, const UInt4& v)const noexcept{ storeU32x4(byteOffset, v); }
+
+    template<typename WordT>
+    [[nodiscard]] WordT* alignedWordPtr(const u32 byteOffset)const noexcept{
+        if(data.data() == nullptr || static_cast<usize>(byteOffset) + sizeof(WordT) > data.size()
+            || (reinterpret_cast<usize>(data.data() + byteOffset) & (alignof(WordT) - 1u)) != 0u)
+            return nullptr;
+        return reinterpret_cast<WordT*>(data.data() + byteOffset);
+    }
+
+    template<typename WordT, typename Fn>
+    [[nodiscard]] WordT applyAtomic(const u32 byteOffset, Fn&& fn)const noexcept{
+        WordT* const ptr = alignedWordPtr<WordT>(byteOffset);
+        if(!ptr)
+            return WordT{};
+        return fn(*ptr);
+    }
+
+    [[nodiscard]] u32 atomicAdd(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel) return ::std::atomic_ref<u32>(r).fetch_add(v); const u32 p = r; r += v; return p; }); }
+    [[nodiscard]] u32 atomicMin(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel){ ::std::atomic_ref<u32> ar(r); u32 p = ar.load(); while(v < p && !ar.compare_exchange_weak(p, v)){} return p; } const u32 p = r; if(v < r) r = v; return p; }); }
+    [[nodiscard]] u32 atomicMax(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel){ ::std::atomic_ref<u32> ar(r); u32 p = ar.load(); while(v > p && !ar.compare_exchange_weak(p, v)){} return p; } const u32 p = r; if(v > r) r = v; return p; }); }
+    [[nodiscard]] u32 atomicAnd(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel) return ::std::atomic_ref<u32>(r).fetch_and(v); const u32 p = r; r &= v; return p; }); }
+    [[nodiscard]] u32 atomicOr(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel) return ::std::atomic_ref<u32>(r).fetch_or(v); const u32 p = r; r |= v; return p; }); }
+    [[nodiscard]] u32 atomicXor(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel) return ::std::atomic_ref<u32>(r).fetch_xor(v); const u32 p = r; r ^= v; return p; }); }
+    [[nodiscard]] u32 atomicExchange(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel) return ::std::atomic_ref<u32>(r).exchange(v); const u32 p = r; r = v; return p; }); }
+    [[nodiscard]] u32 atomicCompareExchange(const u32 off, const u32 cmp, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel){ u32 e = cmp; ::std::atomic_ref<u32>(r).compare_exchange_strong(e, v); return e; } const u32 p = r; if(r == cmp) r = v; return p; }); }
+
+    [[nodiscard]] u64 atomicAdd64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel) return ::std::atomic_ref<u64>(r).fetch_add(v); const u64 p = r; r += v; return p; }); }
+    [[nodiscard]] u64 atomicMin64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel){ ::std::atomic_ref<u64> ar(r); u64 p = ar.load(); while(v < p && !ar.compare_exchange_weak(p, v)){} return p; } const u64 p = r; if(v < r) r = v; return p; }); }
+    [[nodiscard]] u64 atomicMax64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel){ ::std::atomic_ref<u64> ar(r); u64 p = ar.load(); while(v > p && !ar.compare_exchange_weak(p, v)){} return p; } const u64 p = r; if(v > r) r = v; return p; }); }
+    [[nodiscard]] u64 atomicAnd64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel) return ::std::atomic_ref<u64>(r).fetch_and(v); const u64 p = r; r &= v; return p; }); }
+    [[nodiscard]] u64 atomicOr64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel) return ::std::atomic_ref<u64>(r).fetch_or(v); const u64 p = r; r |= v; return p; }); }
+    [[nodiscard]] u64 atomicXor64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel) return ::std::atomic_ref<u64>(r).fetch_xor(v); const u64 p = r; r ^= v; return p; }); }
+    [[nodiscard]] u64 atomicExchange64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel) return ::std::atomic_ref<u64>(r).exchange(v); const u64 p = r; r = v; return p; }); }
+    [[nodiscard]] u64 atomicCompareExchange64(const u32 off, const u64 cmp, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel){ u64 e = cmp; ::std::atomic_ref<u64>(r).compare_exchange_strong(e, v); return e; } const u64 p = r; if(r == cmp) r = v; return p; }); }
+
+    [[nodiscard]] f32 atomicAddF32(const u32 off, const f32 v)const noexcept{ return applyAtomic<f32>(off, [&](f32& r){ if(isParallel){ ::std::atomic_ref<f32> ar(r); f32 p = ar.load(); while(!ar.compare_exchange_weak(p, p + v)){} return p; } const f32 p = r; r += v; return p; }); }
+};
+
+
+template<typename T>
 struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D<T>, T>{
     using ValueT = std::remove_const_t<T>;
 
     Span<T> texels{};
+    Span<const GpuCpuTextureMipLevel> mipLevels{};
     u32 width = 0u;
     u32 height = 0u;
     u32 rowPitchTexels = 0u;
 
 
     constexpr GpuCpuTexture2D()noexcept = default;
-    constexpr GpuCpuTexture2D(const Span<T> inTexels, const u32 inWidth, const u32 inHeight, const u32 inRowPitchTexels = 0u)noexcept
+    constexpr GpuCpuTexture2D(const Span<T> inTexels, const u32 inWidth, const u32 inHeight, const u32 inRowPitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inTexels)
+        , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
     {}
-    constexpr GpuCpuTexture2D(T* const inData, const u32 inWidth, const u32 inHeight, const u32 inRowPitchTexels = 0u)noexcept
+    constexpr GpuCpuTexture2D(T* const inData, const u32 inWidth, const u32 inHeight, const u32 inRowPitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inData, static_cast<usize>(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth) * static_cast<usize>(inHeight))
+        , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
@@ -1371,8 +1750,9 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
         && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTexture2D<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
-    constexpr GpuCpuTexture2D(ContainerT& inContainer, const u32 inWidth, const u32 inHeight, const u32 inRowPitchTexels = 0u)noexcept
+    constexpr GpuCpuTexture2D(ContainerT& inContainer, const u32 inWidth, const u32 inHeight, const u32 inRowPitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inContainer.data(), inContainer.size())
+        , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
@@ -1381,6 +1761,7 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
     requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
     constexpr GpuCpuTexture2D(const GpuCpuTexture2D<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
+        , mipLevels(mutableTex.mipLevels)
         , width(mutableTex.width)
         , height(mutableTex.height)
         , rowPitchTexels(mutableTex.rowPitchTexels)
@@ -1393,8 +1774,46 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
         const usize required = static_cast<usize>(height - 1u) * static_cast<usize>(rowPitchTexels) + static_cast<usize>(width);
         return texels.size() >= required;
     }
+    [[nodiscard]] constexpr u32 mipCount()const noexcept{
+        return mipLevels.empty() ? (valid() ? 1u : 0u) : static_cast<u32>(mipLevels.size());
+    }
     [[nodiscard]] constexpr UInt2U getDimensions()const noexcept{
         return UInt2U(width, height);
+    }
+    [[nodiscard]] constexpr UInt2U getDimensions(const u32 mip)const noexcept{
+        if(mipLevels.empty())
+            return UInt2U(width, height);
+        const u32 cm = (mip < static_cast<u32>(mipLevels.size())) ? mip : (static_cast<u32>(mipLevels.size()) - 1u);
+        return UInt2U(mipLevels[cm].width, mipLevels[cm].height);
+    }
+    [[nodiscard]] GpuCpuTexture2D<T> mipView(const u32 mip)const noexcept{
+        if(!valid())
+            return GpuCpuTexture2D<T>{};
+        if(mipLevels.empty())
+            return GpuCpuTexture2D<T>(texels, width, height, rowPitchTexels);
+        const u32 cm = (mip < static_cast<u32>(mipLevels.size())) ? mip : (static_cast<u32>(mipLevels.size()) - 1u);
+        const GpuCpuTextureMipLevel& lvl = mipLevels[cm];
+        if(static_cast<usize>(lvl.offsetTexels) >= texels.size() || lvl.width == 0u || lvl.height == 0u)
+            return GpuCpuTexture2D<T>{};
+        const u32 pitch = lvl.rowPitchTexels != 0u ? lvl.rowPitchTexels : lvl.width;
+        const usize avail = texels.size() - static_cast<usize>(lvl.offsetTexels);
+        return GpuCpuTexture2D<T>(Span<T>(texels.data() + lvl.offsetTexels, avail), lvl.width, lvl.height, pitch);
+    }
+    template<typename CoordT>
+    [[nodiscard]] ValueT load(const CoordT& coord)const noexcept{
+        if(!valid())
+            return ValueT{};
+        if constexpr(requires{ coord.z; }){
+            const GpuCpuTexture2D<T> mv = mipView(__hidden_gpu_span::ClampCoordToU32(coord.z));
+            return mv.valid() ? mv.texels[mv.indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x), __hidden_gpu_span::ClampCoordToU32(coord.y))] : ValueT{};
+        }
+        else{
+            return texels[indexOfCoord(coord)];
+        }
+    }
+    template<typename CoordT>
+    [[nodiscard]] ValueT loadUniform(const CoordT& coord)const noexcept{
+        return load(coord);
     }
     [[nodiscard]] constexpr usize indexOf(const u32 x, const u32 y)const noexcept{
         const u32 cx = (width > 0u && x < width) ? x : (width > 0u ? width - 1u : 0u);
@@ -1407,7 +1826,7 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
     }
 
     template<typename UvT>
-    [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
+    [[nodiscard]] ValueT sampleSingleMip(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
         if(!valid())
             return ValueT{};
         const auto fetchTexel = [&](const i32 ix, const i32 iy)noexcept -> ValueT{
@@ -1435,23 +1854,32 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
     }
 
     template<typename UvT>
+    [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
+        return mipLevels.empty()
+            ? sampleSingleMip(sampler, uv)
+            : sampleLevel(sampler, uv, sampler.mipLodBias);
+    }
+
+    template<typename UvT>
     [[nodiscard]] ValueT sampleUniform(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
         return sample(sampler, uv);
     }
 
     template<typename UvT>
-    [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32)const noexcept{
-        return sample(sampler, uv);
+    [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32 lod)const noexcept{
+        return __hidden_gpu_span::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture2D<T>& mv)noexcept{
+            return mv.sampleSingleMip(sampler, uv);
+        });
     }
 
     template<typename UvT>
-    [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& sampler, const UvT& uv, const f32)const noexcept{
-        return sample(sampler, uv);
+    [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& sampler, const UvT& uv, const f32 lod)const noexcept{
+        return sampleLevel(sampler, uv, lod);
     }
 
     template<typename UvT, typename GradXT, typename GradYT>
-    [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& sampler, const UvT& uv, const GradXT&, const GradYT&)const noexcept{
-        return sample(sampler, uv);
+    [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& sampler, const UvT& uv, const GradXT& ddx, const GradYT& ddy)const noexcept{
+        return sampleLevel(sampler, uv, __hidden_gpu_span::ComputeGradLod2D(ddx, ddy, width, height, sampler.mipLodBias));
     }
 
     template<typename UvT, typename GradXT, typename GradYT>
@@ -1460,8 +1888,8 @@ struct GpuCpuTexture2D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture2D
     }
 
     template<typename UvT>
-    [[nodiscard]] ValueT sampleBias(const GpuCpuSampler& sampler, const UvT& uv, const f32)const noexcept{
-        return sample(sampler, uv);
+    [[nodiscard]] ValueT sampleBias(const GpuCpuSampler& sampler, const UvT& uv, const f32 bias)const noexcept{
+        return sampleLevel(sampler, uv, bias + sampler.mipLodBias);
     }
 
     template<typename UvT>
@@ -1549,6 +1977,7 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
     using ValueT = std::remove_const_t<T>;
 
     Span<T> texels{};
+    Span<const GpuCpuTextureMipLevel> mipLevels{};
     u32 width = 0u;
     u32 height = 0u;
     u32 depth = 0u;
@@ -1557,16 +1986,18 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
 
 
     constexpr GpuCpuTexture3D()noexcept = default;
-    constexpr GpuCpuTexture3D(const Span<T> inTexels, const u32 inWidth, const u32 inHeight, const u32 inDepth, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u)noexcept
+    constexpr GpuCpuTexture3D(const Span<T> inTexels, const u32 inWidth, const u32 inHeight, const u32 inDepth, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inTexels)
+        , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , depth(inDepth)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
         , slicePitchTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
-    constexpr GpuCpuTexture3D(T* const inData, const u32 inWidth, const u32 inHeight, const u32 inDepth, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u)noexcept
+    constexpr GpuCpuTexture3D(T* const inData, const u32 inWidth, const u32 inHeight, const u32 inDepth, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inData, static_cast<usize>(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels)) * static_cast<usize>(inDepth))
+        , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , depth(inDepth)
@@ -1577,8 +2008,9 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
         && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTexture3D<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
-    constexpr GpuCpuTexture3D(ContainerT& inContainer, const u32 inWidth, const u32 inHeight, const u32 inDepth, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u)noexcept
+    constexpr GpuCpuTexture3D(ContainerT& inContainer, const u32 inWidth, const u32 inHeight, const u32 inDepth, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inContainer.data(), inContainer.size())
+        , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , depth(inDepth)
@@ -1589,6 +2021,7 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
     requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
     constexpr GpuCpuTexture3D(const GpuCpuTexture3D<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
+        , mipLevels(mutableTex.mipLevels)
         , width(mutableTex.width)
         , height(mutableTex.height)
         , depth(mutableTex.depth)
@@ -1608,8 +2041,47 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
             + static_cast<usize>(width);
         return texels.size() >= required;
     }
+    [[nodiscard]] constexpr u32 mipCount()const noexcept{
+        return mipLevels.empty() ? (valid() ? 1u : 0u) : static_cast<u32>(mipLevels.size());
+    }
     [[nodiscard]] constexpr UInt3U getDimensions()const noexcept{
         return UInt3U(width, height, depth);
+    }
+    [[nodiscard]] constexpr UInt3U getDimensions(const u32 mip)const noexcept{
+        if(mipLevels.empty())
+            return UInt3U(width, height, depth);
+        const u32 cm = (mip < static_cast<u32>(mipLevels.size())) ? mip : (static_cast<u32>(mipLevels.size()) - 1u);
+        return UInt3U(mipLevels[cm].width, mipLevels[cm].height, mipLevels[cm].depthOrSlices);
+    }
+    [[nodiscard]] GpuCpuTexture3D<T> mipView(const u32 mip)const noexcept{
+        if(!valid())
+            return GpuCpuTexture3D<T>{};
+        if(mipLevels.empty())
+            return GpuCpuTexture3D<T>(texels, width, height, depth, rowPitchTexels, slicePitchTexels);
+        const u32 cm = (mip < static_cast<u32>(mipLevels.size())) ? mip : (static_cast<u32>(mipLevels.size()) - 1u);
+        const GpuCpuTextureMipLevel& lvl = mipLevels[cm];
+        if(static_cast<usize>(lvl.offsetTexels) >= texels.size() || lvl.width == 0u || lvl.height == 0u || lvl.depthOrSlices == 0u)
+            return GpuCpuTexture3D<T>{};
+        const u32 pitch = lvl.rowPitchTexels != 0u ? lvl.rowPitchTexels : lvl.width;
+        const u32 slice = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : __hidden_gpu_span::ComputeDefaultSlicePitchTexels(lvl.width, lvl.height, pitch, 0u);
+        const usize avail = texels.size() - static_cast<usize>(lvl.offsetTexels);
+        return GpuCpuTexture3D<T>(Span<T>(texels.data() + lvl.offsetTexels, avail), lvl.width, lvl.height, lvl.depthOrSlices, pitch, slice);
+    }
+    template<typename CoordT>
+    [[nodiscard]] ValueT load(const CoordT& coord)const noexcept{
+        if(!valid())
+            return ValueT{};
+        if constexpr(requires{ coord.w; }){
+            const GpuCpuTexture3D<T> mv = mipView(__hidden_gpu_span::ClampCoordToU32(coord.w));
+            return mv.valid() ? mv.texels[mv.indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x), __hidden_gpu_span::ClampCoordToU32(coord.y), __hidden_gpu_span::ClampCoordToU32(coord.z))] : ValueT{};
+        }
+        else{
+            return texels[indexOfCoord(coord)];
+        }
+    }
+    template<typename CoordT>
+    [[nodiscard]] ValueT loadUniform(const CoordT& coord)const noexcept{
+        return load(coord);
     }
     [[nodiscard]] constexpr usize indexOf(const u32 x, const u32 y, const u32 z)const noexcept{
         const u32 cx = (width > 0u && x < width) ? x : (width > 0u ? width - 1u : 0u);
@@ -1625,17 +2097,7 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
     }
 
     template<typename UvT>
-    [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
-        return sampleLevel(sampler, uv, 0.0f);
-    }
-
-    template<typename UvT>
-    [[nodiscard]] ValueT sampleUniform(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
-        return sampleLevel(sampler, uv, 0.0f);
-    }
-
-    template<typename UvT>
-    [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32)const noexcept{
+    [[nodiscard]] ValueT sampleSingleMip(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
         if(!valid())
             return ValueT{};
         const auto fetchTexel = [&](const i32 ix, const i32 iy, const i32 iz)noexcept -> ValueT{
@@ -1669,13 +2131,32 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
     }
 
     template<typename UvT>
+    [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
+        return mipLevels.empty()
+            ? sampleSingleMip(sampler, uv)
+            : sampleLevel(sampler, uv, sampler.mipLodBias);
+    }
+
+    template<typename UvT>
+    [[nodiscard]] ValueT sampleUniform(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
+        return sample(sampler, uv);
+    }
+
+    template<typename UvT>
+    [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32 lod)const noexcept{
+        return __hidden_gpu_span::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture3D<T>& mv)noexcept{
+            return mv.sampleSingleMip(sampler, uv);
+        });
+    }
+
+    template<typename UvT>
     [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& sampler, const UvT& uv, const f32 level)const noexcept{
         return sampleLevel(sampler, uv, level);
     }
 
     template<typename UvT, typename GradXT, typename GradYT>
-    [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& sampler, const UvT& uv, const GradXT&, const GradYT&)const noexcept{
-        return sampleLevel(sampler, uv, 0.0f);
+    [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& sampler, const UvT& uv, const GradXT& ddx, const GradYT& ddy)const noexcept{
+        return sampleLevel(sampler, uv, __hidden_gpu_span::ComputeGradLod3D(ddx, ddy, width, height, depth, sampler.mipLodBias));
     }
 
     template<typename UvT, typename GradXT, typename GradYT>
@@ -1684,8 +2165,8 @@ struct GpuCpuTexture3D : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuTexture3D
     }
 
     template<typename UvT>
-    [[nodiscard]] ValueT sampleBias(const GpuCpuSampler& sampler, const UvT& uv, const f32)const noexcept{
-        return sampleLevel(sampler, uv, 0.0f);
+    [[nodiscard]] ValueT sampleBias(const GpuCpuSampler& sampler, const UvT& uv, const f32 bias)const noexcept{
+        return sampleLevel(sampler, uv, bias + sampler.mipLodBias);
     }
 
     template<typename UvT>
@@ -1700,6 +2181,7 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
     using ValueT = std::remove_const_t<T>;
 
     Span<T> texels{};
+    Span<const GpuCpuTextureMipLevel> mipLevels{};
     u32 width = 0u;
     u32 height = 0u;
     u32 arraySize = 0u;
@@ -1708,16 +2190,18 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
 
 
     constexpr GpuCpuTexture2DArray()noexcept = default;
-    constexpr GpuCpuTexture2DArray(const Span<T> inTexels, const u32 inWidth, const u32 inHeight, const u32 inArraySize, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u)noexcept
+    constexpr GpuCpuTexture2DArray(const Span<T> inTexels, const u32 inWidth, const u32 inHeight, const u32 inArraySize, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inTexels)
+        , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , arraySize(inArraySize)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inWidth)
         , slicePitchTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels))
     {}
-    constexpr GpuCpuTexture2DArray(T* const inData, const u32 inWidth, const u32 inHeight, const u32 inArraySize, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u)noexcept
+    constexpr GpuCpuTexture2DArray(T* const inData, const u32 inWidth, const u32 inHeight, const u32 inArraySize, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inData, static_cast<usize>(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inWidth, inHeight, inRowPitchTexels, inSlicePitchTexels)) * static_cast<usize>(inArraySize))
+        , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , arraySize(inArraySize)
@@ -1728,8 +2212,9 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
         && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTexture2DArray<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
-    constexpr GpuCpuTexture2DArray(ContainerT& inContainer, const u32 inWidth, const u32 inHeight, const u32 inArraySize, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u)noexcept
+    constexpr GpuCpuTexture2DArray(ContainerT& inContainer, const u32 inWidth, const u32 inHeight, const u32 inArraySize, const u32 inRowPitchTexels = 0u, const u32 inSlicePitchTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inContainer.data(), inContainer.size())
+        , mipLevels(inMips)
         , width(inWidth)
         , height(inHeight)
         , arraySize(inArraySize)
@@ -1740,6 +2225,7 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
     requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
     constexpr GpuCpuTexture2DArray(const GpuCpuTexture2DArray<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
+        , mipLevels(mutableTex.mipLevels)
         , width(mutableTex.width)
         , height(mutableTex.height)
         , arraySize(mutableTex.arraySize)
@@ -1759,8 +2245,48 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
             + static_cast<usize>(width);
         return texels.size() >= required;
     }
+    [[nodiscard]] constexpr u32 mipCount()const noexcept{
+        return mipLevels.empty() ? (valid() ? 1u : 0u) : static_cast<u32>(mipLevels.size());
+    }
     [[nodiscard]] constexpr UInt3U getDimensions()const noexcept{
         return UInt3U(width, height, arraySize);
+    }
+    [[nodiscard]] constexpr UInt3U getDimensions(const u32 mip)const noexcept{
+        if(mipLevels.empty())
+            return UInt3U(width, height, arraySize);
+        const u32 cm = (mip < static_cast<u32>(mipLevels.size())) ? mip : (static_cast<u32>(mipLevels.size()) - 1u);
+        return UInt3U(mipLevels[cm].width, mipLevels[cm].height, mipLevels[cm].depthOrSlices != 0u ? mipLevels[cm].depthOrSlices : arraySize);
+    }
+    [[nodiscard]] GpuCpuTexture2DArray<T> mipView(const u32 mip)const noexcept{
+        if(!valid())
+            return GpuCpuTexture2DArray<T>{};
+        if(mipLevels.empty())
+            return GpuCpuTexture2DArray<T>(texels, width, height, arraySize, rowPitchTexels, slicePitchTexels);
+        const u32 cm = (mip < static_cast<u32>(mipLevels.size())) ? mip : (static_cast<u32>(mipLevels.size()) - 1u);
+        const GpuCpuTextureMipLevel& lvl = mipLevels[cm];
+        const u32 slices = lvl.depthOrSlices != 0u ? lvl.depthOrSlices : arraySize;
+        if(static_cast<usize>(lvl.offsetTexels) >= texels.size() || lvl.width == 0u || lvl.height == 0u || slices == 0u)
+            return GpuCpuTexture2DArray<T>{};
+        const u32 pitch = lvl.rowPitchTexels != 0u ? lvl.rowPitchTexels : lvl.width;
+        const u32 slice = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : __hidden_gpu_span::ComputeDefaultSlicePitchTexels(lvl.width, lvl.height, pitch, 0u);
+        const usize avail = texels.size() - static_cast<usize>(lvl.offsetTexels);
+        return GpuCpuTexture2DArray<T>(Span<T>(texels.data() + lvl.offsetTexels, avail), lvl.width, lvl.height, slices, pitch, slice);
+    }
+    template<typename CoordT>
+    [[nodiscard]] ValueT load(const CoordT& coord)const noexcept{
+        if(!valid())
+            return ValueT{};
+        if constexpr(requires{ coord.w; }){
+            const GpuCpuTexture2DArray<T> mv = mipView(__hidden_gpu_span::ClampCoordToU32(coord.w));
+            return mv.valid() ? mv.texels[mv.indexOf(__hidden_gpu_span::ClampCoordToU32(coord.x), __hidden_gpu_span::ClampCoordToU32(coord.y), __hidden_gpu_span::ClampCoordToU32(coord.z))] : ValueT{};
+        }
+        else{
+            return texels[indexOfCoord(coord)];
+        }
+    }
+    template<typename CoordT>
+    [[nodiscard]] ValueT loadUniform(const CoordT& coord)const noexcept{
+        return load(coord);
     }
     [[nodiscard]] constexpr usize indexOf(const u32 x, const u32 y, const u32 slice)const noexcept{
         const u32 cx = (width > 0u && x < width) ? x : (width > 0u ? width - 1u : 0u);
@@ -1792,10 +2318,17 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
     }
 
     template<typename UvT>
-    [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
+    [[nodiscard]] ValueT sampleSingleMip(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
         if(!valid())
             return ValueT{};
-        return sliceView(clampSliceIndex(static_cast<f32>(uv.z))).sample(sampler, Float2U(static_cast<f32>(uv.x), static_cast<f32>(uv.y)));
+        return sliceView(clampSliceIndex(static_cast<f32>(uv.z))).sampleSingleMip(sampler, Float2U(static_cast<f32>(uv.x), static_cast<f32>(uv.y)));
+    }
+
+    template<typename UvT>
+    [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const UvT& uv)const noexcept{
+        return mipLevels.empty()
+            ? sampleSingleMip(sampler, uv)
+            : sampleLevel(sampler, uv, sampler.mipLodBias);
     }
 
     template<typename UvT>
@@ -1804,18 +2337,20 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
     }
 
     template<typename UvT>
-    [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32)const noexcept{
-        return sample(sampler, uv);
+    [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& sampler, const UvT& uv, const f32 lod)const noexcept{
+        return __hidden_gpu_span::SampleMipFiltered<ValueT>(*this, sampler, lod, [&](const GpuCpuTexture2DArray<T>& mv)noexcept{
+            return mv.sampleSingleMip(sampler, uv);
+        });
     }
 
     template<typename UvT>
-    [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& sampler, const UvT& uv, const f32)const noexcept{
-        return sample(sampler, uv);
+    [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& sampler, const UvT& uv, const f32 lod)const noexcept{
+        return sampleLevel(sampler, uv, lod);
     }
 
     template<typename UvT, typename GradXT, typename GradYT>
-    [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& sampler, const UvT& uv, const GradXT&, const GradYT&)const noexcept{
-        return sample(sampler, uv);
+    [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& sampler, const UvT& uv, const GradXT& ddx, const GradYT& ddy)const noexcept{
+        return sampleLevel(sampler, uv, __hidden_gpu_span::ComputeGradLod2D(ddx, ddy, width, height, sampler.mipLodBias));
     }
 
     template<typename UvT, typename GradXT, typename GradYT>
@@ -1824,8 +2359,8 @@ struct GpuCpuTexture2DArray : __hidden_gpu_span::GpuCpuTextureOpsBase<GpuCpuText
     }
 
     template<typename UvT>
-    [[nodiscard]] ValueT sampleBias(const GpuCpuSampler& sampler, const UvT& uv, const f32)const noexcept{
-        return sample(sampler, uv);
+    [[nodiscard]] ValueT sampleBias(const GpuCpuSampler& sampler, const UvT& uv, const f32 bias)const noexcept{
+        return sampleLevel(sampler, uv, bias + sampler.mipLodBias);
     }
 
     template<typename UvT>
@@ -1861,20 +2396,23 @@ struct GpuCpuTextureCube{
     using ValueT = std::remove_const_t<T>;
 
     Span<T> texels{};
+    Span<const GpuCpuTextureMipLevel> mipLevels{};
     u32 faceSize = 0u;
     u32 rowPitchTexels = 0u;
     u32 faceStrideTexels = 0u;
 
 
     constexpr GpuCpuTextureCube()noexcept = default;
-    constexpr GpuCpuTextureCube(const Span<T> inTexels, const u32 inFaceSize, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u)noexcept
+    constexpr GpuCpuTextureCube(const Span<T> inTexels, const u32 inFaceSize, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inTexels)
+        , mipLevels(inMips)
         , faceSize(inFaceSize)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inFaceSize)
         , faceStrideTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
     {}
-    constexpr GpuCpuTextureCube(T* const inData, const u32 inFaceSize, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u)noexcept
+    constexpr GpuCpuTextureCube(T* const inData, const u32 inFaceSize, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inData, static_cast<usize>(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels)) * 6u)
+        , mipLevels(inMips)
         , faceSize(inFaceSize)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inFaceSize)
         , faceStrideTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
@@ -1883,8 +2421,9 @@ struct GpuCpuTextureCube{
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
         && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuTextureCube<ValueT>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
-    constexpr GpuCpuTextureCube(ContainerT& inContainer, const u32 inFaceSize, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u)noexcept
+    constexpr GpuCpuTextureCube(ContainerT& inContainer, const u32 inFaceSize, const u32 inRowPitchTexels = 0u, const u32 inFaceStrideTexels = 0u, const Span<const GpuCpuTextureMipLevel> inMips = {})noexcept
         : texels(inContainer.data(), inContainer.size())
+        , mipLevels(inMips)
         , faceSize(inFaceSize)
         , rowPitchTexels(inRowPitchTexels != 0u ? inRowPitchTexels : inFaceSize)
         , faceStrideTexels(__hidden_gpu_span::ComputeDefaultSlicePitchTexels(inFaceSize, inFaceSize, inRowPitchTexels, inFaceStrideTexels))
@@ -1893,6 +2432,7 @@ struct GpuCpuTextureCube{
     requires (std::is_const_v<T> && !std::is_const_v<U> && std::is_same_v<ValueT, U>)
     constexpr GpuCpuTextureCube(const GpuCpuTextureCube<U>& mutableTex)noexcept
         : texels(mutableTex.texels.data(), mutableTex.texels.size())
+        , mipLevels(mutableTex.mipLevels)
         , faceSize(mutableTex.faceSize)
         , rowPitchTexels(mutableTex.rowPitchTexels)
         , faceStrideTexels(mutableTex.faceStrideTexels)
@@ -1910,8 +2450,31 @@ struct GpuCpuTextureCube{
             + static_cast<usize>(faceSize);
         return texels.size() >= required;
     }
+    [[nodiscard]] constexpr u32 mipCount()const noexcept{
+        return mipLevels.empty() ? (valid() ? 1u : 0u) : static_cast<u32>(mipLevels.size());
+    }
     [[nodiscard]] constexpr UInt2U getDimensions()const noexcept{
         return UInt2U(faceSize, faceSize);
+    }
+    [[nodiscard]] constexpr UInt2U getDimensions(const u32 mip)const noexcept{
+        if(mipLevels.empty())
+            return UInt2U(faceSize, faceSize);
+        const u32 cm = (mip < static_cast<u32>(mipLevels.size())) ? mip : (static_cast<u32>(mipLevels.size()) - 1u);
+        return UInt2U(mipLevels[cm].width, mipLevels[cm].height);
+    }
+    [[nodiscard]] GpuCpuTextureCube<T> mipView(const u32 mip)const noexcept{
+        if(!valid())
+            return GpuCpuTextureCube<T>{};
+        if(mipLevels.empty())
+            return GpuCpuTextureCube<T>(texels, faceSize, rowPitchTexels, faceStrideTexels);
+        const u32 cm = (mip < static_cast<u32>(mipLevels.size())) ? mip : (static_cast<u32>(mipLevels.size()) - 1u);
+        const GpuCpuTextureMipLevel& lvl = mipLevels[cm];
+        if(static_cast<usize>(lvl.offsetTexels) >= texels.size() || lvl.width == 0u)
+            return GpuCpuTextureCube<T>{};
+        const u32 pitch = lvl.rowPitchTexels != 0u ? lvl.rowPitchTexels : lvl.width;
+        const u32 stride = lvl.slicePitchTexels != 0u ? lvl.slicePitchTexels : __hidden_gpu_span::ComputeDefaultSlicePitchTexels(lvl.width, lvl.width, pitch, 0u);
+        const usize avail = texels.size() - static_cast<usize>(lvl.offsetTexels);
+        return GpuCpuTextureCube<T>(Span<T>(texels.data() + lvl.offsetTexels, avail), lvl.width, pitch, stride);
     }
     [[nodiscard]] GpuCpuTexture2D<T> faceView(const u32 face)const noexcept{
         if(!valid())
@@ -1954,20 +2517,35 @@ struct GpuCpuTextureCube{
     }
 
     template<typename DirT>
-    [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const DirT& dir)const noexcept{
+    [[nodiscard]] ValueT sampleSingleMip(const GpuCpuSampler& sampler, const DirT& dir)const noexcept{
         if(!valid())
             return ValueT{};
         u32 face = 0u;
         Float2U uv{};
         ProjectDirection(dir, face, uv);
-        return faceView(face).sample(sampler, uv);
+        return faceView(face).sampleSingleMip(sampler, uv);
+    }
+
+    template<typename DirT>
+    [[nodiscard]] ValueT sample(const GpuCpuSampler& sampler, const DirT& dir)const noexcept{
+        return mipLevels.empty()
+            ? sampleSingleMip(sampler, dir)
+            : sampleLevel(sampler, dir, sampler.mipLodBias);
     }
     template<typename DirT> [[nodiscard]] ValueT sampleUniform(const GpuCpuSampler& s, const DirT& dir)const noexcept{ return sample(s, dir); }
-    template<typename DirT> [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& s, const DirT& dir, const f32)const noexcept{ return sample(s, dir); }
-    template<typename DirT> [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& s, const DirT& dir, const f32)const noexcept{ return sample(s, dir); }
-    template<typename DirT, typename GradXT, typename GradYT> [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& s, const DirT& dir, const GradXT&, const GradYT&)const noexcept{ return sample(s, dir); }
+    template<typename DirT>
+    [[nodiscard]] ValueT sampleLevel(const GpuCpuSampler& s, const DirT& dir, const f32 lod)const noexcept{
+        return __hidden_gpu_span::SampleMipFiltered<ValueT>(*this, s, lod, [&](const GpuCpuTextureCube<T>& mv)noexcept{
+            return mv.sampleSingleMip(s, dir);
+        });
+    }
+    template<typename DirT> [[nodiscard]] ValueT sampleLevelUniform(const GpuCpuSampler& s, const DirT& dir, const f32 lod)const noexcept{ return sampleLevel(s, dir, lod); }
+    template<typename DirT, typename GradXT, typename GradYT>
+    [[nodiscard]] ValueT sampleGrad(const GpuCpuSampler& s, const DirT& dir, const GradXT& ddx, const GradYT& ddy)const noexcept{
+        return sampleLevel(s, dir, __hidden_gpu_span::ComputeGradLod3D(ddx, ddy, faceSize, faceSize, faceSize, s.mipLodBias));
+    }
     template<typename DirT, typename GradXT, typename GradYT> [[nodiscard]] ValueT sampleGradUniform(const GpuCpuSampler& s, const DirT& dir, const GradXT& dx, const GradYT& dy)const noexcept{ return sampleGrad(s, dir, dx, dy); }
-    template<typename DirT> [[nodiscard]] ValueT sampleBias(const GpuCpuSampler& s, const DirT& dir, const f32)const noexcept{ return sample(s, dir); }
+    template<typename DirT> [[nodiscard]] ValueT sampleBias(const GpuCpuSampler& s, const DirT& dir, const f32 bias)const noexcept{ return sampleLevel(s, dir, bias + s.mipLodBias); }
     template<typename DirT> [[nodiscard]] ValueT sampleBiasUniform(const GpuCpuSampler& s, const DirT& dir, const f32 bias)const noexcept{ return sampleBias(s, dir, bias); }
     template<typename DirT>
     [[nodiscard]] f32 sampleCmpLevelZero(const GpuCpuSamplerComparison& sampler, const DirT& dir, const f32 cmpValue)const noexcept{
@@ -1999,10 +2577,10 @@ struct GpuCpuTextureCube{
 };
 
 
-static_assert(sizeof(GpuCpuTexture2D<u32>) == 32u);
-static_assert(sizeof(GpuCpuTexture3D<u32>) == 40u);
-static_assert(sizeof(GpuCpuTexture2DArray<u32>) == 40u);
-static_assert(sizeof(GpuCpuTextureCube<u32>) == 32u);
+static_assert(sizeof(GpuCpuTexture2D<u32>) == 48u);
+static_assert(sizeof(GpuCpuTexture3D<u32>) == 56u);
+static_assert(sizeof(GpuCpuTexture2DArray<u32>) == 56u);
+static_assert(sizeof(GpuCpuTextureCube<u32>) == 48u);
 
 
 template<typename T>
@@ -2084,6 +2662,8 @@ struct GpuResourceBinding{
     u32 slot = 0xffffffffu;
     GpuResourceKind::Enum kind = GpuResourceKind::Buffer;
     GpuResourceAccess::Enum access = GpuResourceAccess::Read;
+    u64 byteOffset = 0u;
+    u64 byteSize = 0u;
 };
 
 template<usize N>

@@ -1,0 +1,36 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "binding_slots.adhd"
+#include "lighting_framework.adhd"
+#include_generated "deferred/generated/bxdf_dispatch.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/deferred/lighting_cs"), shader_opt("none")]
+class DeferredLightingPipeline{
+    [numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize, 1)]
+    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuConstant<DeferredBindlessResourceSlots> resourceSlots){
+        DeferredBindlessResourceSlots resources = NwbLoadDeferredBindlessResources(resourceSlots);
+        const u32x2u dimensions = resources.opaqueColorStorage.getDimensions();
+
+        const u32x2u pixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        if(pixel.x >= dimensions.x || pixel.y >= dimensions.y)
+            return;
+
+        const i32x2u pixelCoord = i32x2u(cast<i32>(pixel.x), cast<i32>(pixel.y));
+        const NwbBxdfSurface surface = NwbBxdfLoadSurface(resources, pixelCoord);
+        VectorHalf resolvedColor = VectorHalf(surface.baseColor.x, surface.baseColor.y, surface.baseColor.z, 0.0h);
+        if(!surface.isBackground)
+            resolvedColor = NwbDeferredDispatchBxdf(surface.shadingModel, surface, pixelCoord, resources);
+        const VectorHalf shadedColor = Max(resolvedColor, VectorHalf(0.0h));
+        resources.opaqueColorStorage.store(pixel, f32x4(cast<f32>(shadedColor.x), cast<f32>(shadedColor.y), cast<f32>(shadedColor.z), 1.0f));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

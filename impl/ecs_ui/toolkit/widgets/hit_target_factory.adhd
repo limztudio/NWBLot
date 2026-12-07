@@ -238,7 +238,7 @@ class HitTargetFactory{
         thumbTarget.pointerGesture = true;
         thumbTarget.gestureReference = placement.travelBounds;
         thumbTarget.control = token;
-        thumbTarget.value = BitCast<u64>(value);
+        thumbTarget.gestureBaseline = value;
         thumbTarget.cursor = PointerCursor::Hand;
         return thumbTarget;
     }

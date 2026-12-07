@@ -8,11 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel){
+VectorHalf NWB_DEFERRED_BXDF_FUNCTION(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources){
     NwbBxdfSurface localSurface = surface;
     const VectorHalf ambient = NwbGiHemiAmbient(VectorSingle(localSurface.normal));
     localSurface.indirectIrradiance = f16x4(ambient.x, ambient.y, ambient.z, 0.0h);
-    return NwbSmokeLambertShadeSurface(localSurface, pixel);
+    return NwbSmokeLambertShadeSurface(localSurface, pixel, resources);
 }
 
 

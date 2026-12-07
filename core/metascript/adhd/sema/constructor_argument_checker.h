@@ -21,7 +21,7 @@ class ConstructorArgumentChecker final{
 public:
     explicit ConstructorArgumentChecker(TypeChecker& checker)noexcept : m_checker(checker){}
     [[nodiscard]] b8 markRetainedParameters(const ClassDecl& owner, MethodDecl& ctor, Span<const Stmt* const> statements, MVector<ParseError>& errors)const;
-    [[nodiscard]] b8 check(ClassDecl* ownerClass, const TypeRef* targetType, Span<const ScopedVarInfo> scope, SourceSpan errorSpan, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors);
+    [[nodiscard]] b8 check(ClassDecl* ownerClass, const TypeRef* targetType, Span<ScopedVarInfo> scope, SourceSpan errorSpan, MethodDecl& method, MVector<Expr*>& arguments, MVector<ParseError>& errors);
 
 private:
     TypeChecker& m_checker;

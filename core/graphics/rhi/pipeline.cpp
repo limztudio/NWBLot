@@ -56,8 +56,6 @@ RayTracingPipelineShaderDesc::~RayTracingPipelineShaderDesc()noexcept = default;
 
 RayTracingPipelineShaderDesc& RayTracingPipelineShaderDesc::setShader(const ShaderHandle& value)noexcept{ shader = value; return *this; }
 
-RayTracingPipelineShaderDesc& RayTracingPipelineShaderDesc::setBindingLayout(const BindingLayoutHandle& value)noexcept{ bindingLayout = value; return *this; }
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -65,8 +63,6 @@ RayTracingPipelineShaderDesc& RayTracingPipelineShaderDesc::setBindingLayout(con
 RayTracingPipelineHitGroupDesc::~RayTracingPipelineHitGroupDesc()noexcept = default;
 
 RayTracingPipelineHitGroupDesc& RayTracingPipelineHitGroupDesc::setClosestHitShader(const ShaderHandle& value)noexcept{ closestHitShader = value; return *this; }
-
-RayTracingPipelineHitGroupDesc& RayTracingPipelineHitGroupDesc::setBindingLayout(const BindingLayoutHandle& value)noexcept{ bindingLayout = value; return *this; }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

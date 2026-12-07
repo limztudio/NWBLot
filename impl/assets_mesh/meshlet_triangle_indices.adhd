@@ -209,10 +209,11 @@ b8 BuildIndexedRuntimeMeshlets(
     scratch.localSourceVertexRefs.clear();
     scratch.frontier.clear();
     scratch.frontierFlags.clear();
+    Vector<UnpackedMeshletDesc> unpackedMeshlets;
     PrepareMeshletBuildOutputStreams(
         triCount * cast<usize>(s_MeshletTriangleIndexCount),
         triCount,
-        outMeshlets,
+        unpackedMeshlets,
         outMeshletBounds,
         outPositionStreamRefs,
         scratch.meshletAttributeStreamRefs,
@@ -228,7 +229,7 @@ b8 BuildIndexedRuntimeMeshlets(
     scratch.vertexLocalIndices.assign(vertCount, 0u);
     u32 currentMeshletStamp = 0u;
     MeshletScoreState scoreState;
-    MeshletDesc current;
+    UnpackedMeshletDesc current;
 
     usize seedSearchOffset = 0u;
     while(seedSearchOffset < triCount){
@@ -336,19 +337,20 @@ b8 BuildIndexedRuntimeMeshlets(
             outPositionStreamRefs,
             scratch.meshletAttributeStreamRefs,
             outLocalVertexRefs,
-            outMeshlets,
+            unpackedMeshlets,
             outMeshletBounds
         ))
             return false;
     }
 
-    if(outMeshlets.empty())
+    if(unpackedMeshlets.empty())
         return false;
 
-    outPositionRefElementOffsets.resize(outMeshlets.size());
-    for(usize m = 0u; m < outMeshlets.size(); ++m)
-        outPositionRefElementOffsets[m] = outMeshlets[m].positionRefOffset;
+    outPositionRefElementOffsets.resize(unpackedMeshlets.size());
+    for(usize m = 0u; m < unpackedMeshlets.size(); ++m)
+        outPositionRefElementOffsets[m] = unpackedMeshlets[m].positionRefElementOffset;
 
+    outMeshlets.resize(unpackedMeshlets.size());
     outPositionRefDeltas.clear();
     outAttributeRefDeltas.clear();
     if(!EncodeMeshletRefDeltas(
@@ -359,6 +361,7 @@ b8 BuildIndexedRuntimeMeshlets(
             error("{}: runtime meshlet {} {}", logLabel, meshletIndex, reason);
             return false;
         },
+        unpackedMeshlets,
         outMeshlets,
         outPositionRefDeltas,
         outAttributeRefDeltas

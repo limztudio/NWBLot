@@ -64,8 +64,6 @@ b8 Device::queryFeatureSupport(Feature::Enum feature)const noexcept{
     const VulkanDetail::RayTracingCapabilityInputs rayTracingCapabilities = __hidden_device_query::CollectRayTracingCapabilityInputs(m_context);
 
     switch(feature){
-    case Feature::DeferredCommandLists:
-        return true;
     case Feature::RayTracingAccelStruct:
         return VulkanDetail::SupportsRayTracingAccelStruct(rayTracingCapabilities);
     case Feature::RayTracingPipeline:
@@ -107,10 +105,6 @@ b8 Device::queryFeatureSupport(Feature::Enum feature)const noexcept{
         ;
     case Feature::Meshlets:
         return m_context.extensions.extMeshShader && m_context.meshShaderFeatures.meshShader == VK_TRUE && m_context.deviceDispatch.vkCmdDrawMeshTasksEXT;
-    case Feature::VariableRateShading:
-        return false;
-    case Feature::ConstantBufferRanges:
-        return true;
     default:
         return false;
     }
@@ -130,18 +124,6 @@ FormatSupport::Mask Device::queryFormatSupport(const Format::Enum format)noexcep
         return m_compressedFormatSupport[static_cast<usize>(format)];
 
     return queryFormatSupportUncached(format);
-}
-
-Object Device::getNativeQueue(ObjectType objectType, CommandQueue::Enum queue)noexcept{
-    return getNativeQueue(objectType, getPrimaryPhysicalQueue(queue));
-}
-
-Object Device::getNativeQueue(ObjectType objectType, const GpuPhysicalQueueId& queue)noexcept{
-    if(objectType == ObjectTypes::s_Queue){
-        Queue* q = getQueue(queue);
-        return q ? Object(q->m_nativeQueue.queue) : Object(nullptr);
-    }
-    return Object(nullptr);
 }
 
 void Device::probeCompressedTextureFormats(){

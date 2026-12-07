@@ -1,0 +1,37 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "sw_binding_slots.adhd"
+#include "sw_shadow_heap_resources.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_transparent_buildargs_cs")]
+class SwShadowTransparentBuildArgsPipeline{
+    [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in u32 traceGroupSize,
+        in u32 edgeCapacity,
+        mut GpuBuffer<u32> edgeCounter,
+        mut GpuBuffer<u32> indirectArgs
+    ){
+        if(dispatchThreadID.x != 0u || dispatchThreadID.y != 0u)
+            return;
+
+        const u32 groupSize = Max(traceGroupSize, 1u);
+        const u32 count = Min(edgeCounter[s_ShaderSwShadowEdgeCounterAppend], edgeCapacity);
+        const u32 groups = (count + groupSize - 1u) / groupSize;
+        indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountX] = groups;
+        indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountY] = 1u;
+        indirectArgs[s_ShaderSwShadowIndirectArgsGroupCountZ] = 1u;
+        edgeCounter[s_ShaderSwShadowEdgeCounterTrace] = count;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -79,16 +79,14 @@ class GpuPageTextureUploadDesc{
     }
 };
 
+class GpuSampledTextureNameBucket{
+    public Array<Name, s_PaintMaxImages> ready;
+    public Array<Name, s_PaintMaxImages> texture;
+    public u64 validMask = 0u;
+};
+
 class GpuSampledTextureNameTable{
-    private Array<Name, s_PaintMaxImages> m_glyphReady;
-    private Array<Name, s_PaintMaxImages> m_glyphTexture;
-    private Array<Name, s_PaintMaxImages> m_sdfReady;
-    private Array<Name, s_PaintMaxImages> m_sdfTexture;
-    private Array<Name, s_PaintMaxImages> m_imageReady;
-    private Array<Name, s_PaintMaxImages> m_imageTexture;
-    private u64 m_glyphValidMask = 0u;
-    private u64 m_sdfValidMask = 0u;
-    private u64 m_imageValidMask = 0u;
+    private Array<GpuSampledTextureNameBucket, 3u> m_buckets;
 
     public b8 resolvePair(
         in u32 category,
@@ -98,32 +96,15 @@ class GpuSampledTextureNameTable{
         mut Name outReady,
         mut Name outTexture
     ){
-        if(index >= s_PaintMaxImages)
+        if(category >= 3u || index >= s_PaintMaxImages)
             return false;
+        mut GpuSampledTextureNameBucket bucket = this.m_buckets[cast<usize>(category)];
         const u64 bit = cast<u64>(1u) << cast<u64>(index);
-        if(category == 0u){
-            if((this.m_glyphValidMask & bit) != 0u){
-                outReady = this.m_glyphReady[index];
-                outTexture = this.m_glyphTexture[index];
-                return true;
-            }
+        if((bucket.validMask & bit) != 0u){
+            outReady = bucket.ready[index];
+            outTexture = bucket.texture[index];
+            return true;
         }
-        else if(category == 1u){
-            if((this.m_sdfValidMask & bit) != 0u){
-                outReady = this.m_sdfReady[index];
-                outTexture = this.m_sdfTexture[index];
-                return true;
-            }
-        }
-        else if(category == 2u){
-            if((this.m_imageValidMask & bit) != 0u){
-                outReady = this.m_imageReady[index];
-                outTexture = this.m_imageTexture[index];
-                return true;
-            }
-        }
-        else
-            return false;
 
         CompactString suffix = CompactString("");
         AppendUnsignedU64Text(suffix, cast<u64>(index));
@@ -133,21 +114,9 @@ class GpuSampledTextureNameTable{
             return false;
         outReady = readyIdentity.value();
         outTexture = textureIdentity.value();
-        if(category == 0u){
-            this.m_glyphReady[index] = outReady;
-            this.m_glyphTexture[index] = outTexture;
-            this.m_glyphValidMask |= bit;
-        }
-        else if(category == 1u){
-            this.m_sdfReady[index] = outReady;
-            this.m_sdfTexture[index] = outTexture;
-            this.m_sdfValidMask |= bit;
-        }
-        else{
-            this.m_imageReady[index] = outReady;
-            this.m_imageTexture[index] = outTexture;
-            this.m_imageValidMask |= bit;
-        }
+        bucket.ready[index] = outReady;
+        bucket.texture[index] = outTexture;
+        bucket.validMask |= bit;
         return true;
     }
 };
@@ -180,7 +149,7 @@ class GpuSampledTextures{
         regions[0u].rowPitch = desc.rowPitch;
         regions[0u].depthPitch = desc.pixels.size();
         const Expected<QueueSubmissionToken> readiness = graphics.standaloneGraph().uploadTextureBatch(created.value(), Span<StandaloneTextureUploadRegion>(regions), ResourceStates::ShaderResource, ResourceStates::Unknown);
-        if(!readiness.has_value() || !IsValidGpuUploadedReadinessToken(readiness.value().valid(), readiness.value().hasPhysicalQueueIdentity()))
+        if(!readiness.has_value() || !IsValidGpuSubmissionReadinessToken(readiness.value().valid(), readiness.value().hasPhysicalQueueIdentity()))
             return MakeUnexpected(Failure());
 
         mut GpuDescriptorHeap heap = graphics.getDevice().getDescriptorHeap();
@@ -201,10 +170,6 @@ class GpuSampledTextures{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 IsValidGpuUploadedReadinessToken(in b8 tokenValid, in b8 hasPhysicalQueueIdentity){
-    return tokenValid && hasPhysicalQueueIdentity;
-}
 
 Expected<GpuGraphResourceId, GpuSampledTextureImportError> ImportGpuSampledTextureWithNames(
     in GpuSampledTextureImportDesc desc,

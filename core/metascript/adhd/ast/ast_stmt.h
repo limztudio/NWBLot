@@ -96,7 +96,7 @@ struct Stmt{
     MVector<Stmt*> elseStatements;
 
     TypeRef* varType = nullptr;
-    TypeRef* inferredAutoType = nullptr;
+    const TypeRef* inferredAutoType = nullptr;
     MStringView name;
     Expr* expr = nullptr;
     Expr* condition = nullptr;
@@ -140,6 +140,8 @@ struct Stmt{
     MStringView loopUnrollCount;
     BranchHintKind::Enum branchHint = BranchHintKind::None;
 
+    u32 vkConstantId = 0u;
+    b8 hasVkConstantId = false;
     b8 isConst = false;
     b8 isGroupShared = false;
     b8 isCtorInit = false;

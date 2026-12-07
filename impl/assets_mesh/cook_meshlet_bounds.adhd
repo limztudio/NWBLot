@@ -15,19 +15,19 @@ VectorSingle MeshletFaceNormal(in VectorSingle p0, in VectorSingle p1, in Vector
 void BuildMeshletBoundingSphereAndAabb(
     in Span<f32x3u> meshPositions,
     in Span<MeshletPositionStreamRef> meshletPositionStreamRefs,
-    in MeshletDesc meshlet,
+    in u32 positionRefElementOffset,
+    in u32 positionCount,
     mut Array<f32x4, s_MeshMaxMeshletVertices> outPositions,
     mut VectorSingle outMinBounds,
     mut VectorSingle outMaxBounds,
     mut VectorSingle outCenter,
     mut VectorSingle outRadius
 ){
-    const u32 positionCount = MeshletPositionCount(meshlet);
     assert(positionCount <= s_MeshMaxMeshletVertices, "positionCount <= s_MeshMaxMeshletVertices");
     VectorSingle minBounds(f32.max, f32.max, f32.max, 0.0f);
     VectorSingle maxBounds(-f32.max, -f32.max, -f32.max, 0.0f);
     for(u32 localPositionIndex = 0u; localPositionIndex < positionCount; ++localPositionIndex){
-        const MeshletPositionStreamRef ref = meshletPositionStreamRefs[cast<usize>(meshlet.positionRefOffset + localPositionIndex)];
+        const MeshletPositionStreamRef ref = meshletPositionStreamRefs[cast<usize>(positionRefElementOffset + localPositionIndex)];
         const f32x3u pos3 = meshPositions[cast<usize>(ref.position)];
         const VectorSingle pos(pos3.x, pos3.y, pos3.z, 0.0f);
         outPositions[cast<usize>(localPositionIndex)] = f32x4(pos);
@@ -83,7 +83,7 @@ MeshletBounds BuildMeshletBounds(
     in Span<MeshletPositionStreamRef> meshletPositionStreamRefs,
     in Span<MeshletLocalVertexRef> meshletLocalVertexRefs,
     in Span<u8> meshletPrimitiveIndices,
-    in MeshletDesc meshlet
+    in UnpackedMeshletDesc meshlet
 ){
     const u32 primitiveCount = MeshletPrimitiveCount(meshlet);
     Array<f32x4, s_MeshMaxMeshletVertices> positions;
@@ -91,7 +91,7 @@ MeshletBounds BuildMeshletBounds(
     VectorSingle unusedMaxBounds(0.0f);
     VectorSingle center(0.0f);
     VectorSingle radius(0.0f);
-    BuildMeshletBoundingSphereAndAabb(meshPositions, meshletPositionStreamRefs, meshlet, positions, unusedMinBounds, unusedMaxBounds, center, radius);
+    BuildMeshletBoundingSphereAndAabb(meshPositions, meshletPositionStreamRefs, meshlet.positionRefElementOffset, MeshletPositionCount(meshlet), positions, unusedMinBounds, unusedMaxBounds, center, radius);
 
     VectorSingle areaWeightedNormal(0.0f, 0.0f, 0.0f, 0.0f);
     Array<f32x4, s_MeshMaxMeshletTriangles> unitNormals;
@@ -123,6 +123,7 @@ MeshletBounds BuildMeshletBoundsWithAabbCachedNormals(
     in Span<f32x3u> meshPositions,
     in Span<MeshletPositionStreamRef> meshletPositionStreamRefs,
     in Span<f32x4> cachedFaceNormals,
+    in u32 positionRefElementOffset,
     in MeshletDesc meshlet,
     mut VectorSingle outMinBounds,
     mut VectorSingle outMaxBounds
@@ -131,7 +132,7 @@ MeshletBounds BuildMeshletBoundsWithAabbCachedNormals(
     Array<f32x4, s_MeshMaxMeshletVertices> positions;
     VectorSingle center(0.0f);
     VectorSingle radius(0.0f);
-    BuildMeshletBoundingSphereAndAabb(meshPositions, meshletPositionStreamRefs, meshlet, positions, outMinBounds, outMaxBounds, center, radius);
+    BuildMeshletBoundingSphereAndAabb(meshPositions, meshletPositionStreamRefs, positionRefElementOffset, MeshletPositionCount(meshlet), positions, outMinBounds, outMaxBounds, center, radius);
 
     const u32 baseTri = meshlet.primitiveOffset / s_MeshletTriangleIndexCount;
     VectorSingle areaWeightedNormal(0.0f, 0.0f, 0.0f, 0.0f);
@@ -163,11 +164,11 @@ b8 FlushBuiltMeshlet(
     in Span<u8> primitiveIndices,
     in Span<u32> localSourceVertexRefs,
     in b8 buildBounds,
-    mut MeshletDesc inOutCurrent,
+    mut UnpackedMeshletDesc inOutCurrent,
     mut Vector<MeshletPositionStreamRef> inOutPositionRefs,
     mut Vector<MeshletAttributeStreamRef> inOutAttributeRefs,
     mut Vector<MeshletLocalVertexRef> inOutLocalVertexRefs,
-    mut Vector<MeshletDesc> inOutMeshlets,
+    mut Vector<UnpackedMeshletDesc> inOutMeshlets,
     mut Vector<MeshletBounds> inOutMeshletBounds
 ){
     const u32 primitiveCount = MeshletPrimitiveCount(inOutCurrent);
@@ -181,8 +182,8 @@ b8 FlushBuiltMeshlet(
         return false;
 
     inOutCurrent.localVertexOffset = cast<u32>(inOutLocalVertexRefs.size());
-    inOutCurrent.positionRefOffset = cast<u32>(inOutPositionRefs.size());
-    inOutCurrent.attributeRefOffset = cast<u32>(inOutAttributeRefs.size());
+    inOutCurrent.positionRefElementOffset = cast<u32>(inOutPositionRefs.size());
+    inOutCurrent.attributeRefElementOffset = cast<u32>(inOutAttributeRefs.size());
     inOutCurrent.counts = PackMeshletCounts(cast<u32>(localVertexRefs.size()), primitiveCount, cast<u32>(localPositionRefs.size()), cast<u32>(localAttributeRefs.size()));
 
     for(in MeshletPositionStreamRef ref : localPositionRefs)

@@ -70,6 +70,7 @@ b8 HasValidHitTargetControlProperties(in HitTarget target){
     if(
         (!target.control.empty() && !target.control.valid())
         || !IsFinite(VectorDouble(target.scrollStep, target.scrollStepX, target.gestureMaximum, target.gestureMaximumX))
+        || !IsFinite(VectorDouble(target.gestureBaseline))
         || target.scrollStep < 0.0
         || target.scrollStepX < 0.0
         || target.gestureMaximum < 0.0 || target.pageRows == 0u

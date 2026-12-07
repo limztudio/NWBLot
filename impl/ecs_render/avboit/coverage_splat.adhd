@@ -1,0 +1,34 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "common.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void NwbAvboitMarkCoverageSlice(in NwbAvboitDrawPushConstants push, in u32 virtualSlice){
+    const u32 word = virtualSlice >> s_ShaderAvboitCoverageWordShift;
+    const u32 bit = 1u << (virtualSlice & s_ShaderAvboitCoverageBitMask);
+    GpuBuffer<u32> coverageWords = NwbAvboitCoverageWordsUav(push);
+    if((coverageWords[word] & bit) == 0u)
+        coverageWords.atomicOr(word, bit);
+}
+
+void NwbAvboitMarkCoverageFromDepth(in NwbAvboitDrawPushConstants push, in f32 depth){
+    u32 virtualSlice0 = 0u;
+    u32 virtualSlice1 = 0u;
+    f16 sliceWeight0 = 0.0h;
+    f16 sliceWeight1 = 0.0h;
+    NwbAvboitLinearVirtualSlicesFromDepth(push, depth, virtualSlice0, virtualSlice1, sliceWeight0, sliceWeight1);
+
+    if(sliceWeight0 > s_ShaderAvboitSplatWeightEpsilon)
+        NwbAvboitMarkCoverageSlice(push, virtualSlice0);
+    if(virtualSlice1 != virtualSlice0 && sliceWeight1 > s_ShaderAvboitSplatWeightEpsilon)
+        NwbAvboitMarkCoverageSlice(push, virtualSlice1);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

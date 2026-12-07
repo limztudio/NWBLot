@@ -1,0 +1,41 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "hardware_transparent_evaluate.adhd"
+#include "hardware_transparent_ray.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/hardware_transparent_evaluate_cs")]
+class HardwareTransparentEvaluatePipeline{
+    [numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId,
+        in GpuConstant<DeferredBindlessResourceSlots> deferredResources,
+        in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
+        in GpuBuffer<u32> crossings,
+        mut GpuRWTexture2DArray<f32x4> outputStorage,
+        in NwbHardwareTransparentShadowParams params
+    ){
+        const u32x2u halfPixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
+        const u32x2u extent = NwbHwShadowTraceExtent(params);
+        if(halfPixel.x >= extent.x || halfPixel.y >= extent.y)
+            return;
+        const u32 pixel = halfPixel.y * extent.x + halfPixel.x;
+        const u32 count = crossings[pixel];
+        if(count > s_ShaderHwTransparentCrossingCapacity)
+            return;
+        VectorHalf visibility = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
+        RayDesc ray;
+        if(count != 0u && NwbHwShadowBuildRay(params, deferredResources.loadUniform(), halfPixel, ray))
+            visibility = NwbHwShadowEvaluateGathered(materialContextSlots.loadUniform(), crossings, ray, pixel, extent.x * extent.y);
+        NwbHwShadowStoreVisibility(params, outputStorage, halfPixel, visibility);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

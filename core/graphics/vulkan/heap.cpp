@@ -42,25 +42,19 @@ namespace VulkanDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<CpuAccessMode::Enum> TryResolveBufferCpuAccess(const CpuAccessMode::Enum declaredAccess, const b8 isVolatile)noexcept{
+Expected<CpuAccessMode::Enum> TryResolveBufferCpuAccess(const CpuAccessMode::Enum declaredAccess)noexcept{
     switch(declaredAccess){
     case CpuAccessMode::None:
     case CpuAccessMode::Read:
     case CpuAccessMode::Write:
-        break;
+        return declaredAccess;
     default:
         return MakeUnexpected(Failure{});
     }
-    if(isVolatile){
-        if(declaredAccess == CpuAccessMode::Read)
-            return MakeUnexpected(Failure{});
-        return CpuAccessMode::Write;
-    }
-    return declaredAccess;
 }
 
-b8 IsBufferHeapTypeCompatible(const CpuAccessMode::Enum declaredAccess, const b8 isVolatile, const HeapType::Enum heapType)noexcept{
-    const auto effectiveAccess = TryResolveBufferCpuAccess(declaredAccess, isVolatile);
+b8 IsBufferHeapTypeCompatible(const CpuAccessMode::Enum declaredAccess, const HeapType::Enum heapType)noexcept{
+    const auto effectiveAccess = TryResolveBufferCpuAccess(declaredAccess);
     if(!effectiveAccess)
         return false;
 
@@ -76,10 +70,10 @@ b8 IsBufferHeapTypeCompatible(const CpuAccessMode::Enum declaredAccess, const b8
     }
 }
 
-Expected<MemoryRequirements> TryBuildBufferHeapRequirements(const MemoryRequirements& nativeRequirements, const CpuAccessMode::Enum declaredAccess, const b8 isVolatile, const u64 nonCoherentAtomSize)noexcept{
+Expected<MemoryRequirements> TryBuildBufferHeapRequirements(const MemoryRequirements& nativeRequirements, const CpuAccessMode::Enum declaredAccess, const u64 nonCoherentAtomSize)noexcept{
     if(nativeRequirements.size == 0u || nativeRequirements.alignment == 0u)
         return MakeUnexpected(Failure{});
-    const auto effectiveAccess = TryResolveBufferCpuAccess(declaredAccess, isVolatile);
+    const auto effectiveAccess = TryResolveBufferCpuAccess(declaredAccess);
     if(!effectiveAccess)
         return MakeUnexpected(effectiveAccess.error());
     MemoryRequirements adjusted = nativeRequirements;

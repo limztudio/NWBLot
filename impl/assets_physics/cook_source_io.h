@@ -23,6 +23,17 @@ namespace PhysicsCookIO{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 TransformPhysicsSourceVerticesRaw(
+    const Float4& scale,
+    const Float4& rotation,
+    const Float4& offset,
+    Span<Float4> verts,
+    b8& outInvertedOrientation
+)noexcept;
+
+void ReverseTriangleWindingRaw(Span<u32> indices)noexcept;
+void ReverseTetrahedronWindingRaw(Span<u32> tetIndices)noexcept;
+
 [[nodiscard]] b8 LoadExternalMeshFileRaw(
     AStringView filePathUtf8,
     const Float4& scale,
@@ -139,6 +150,123 @@ template<typename ContainerT, typename ElemT = typename ContainerT::value_type>
     if(count == 0u)
         return nullptr;
     return c->data();
+}
+
+template<typename VertArenaT>
+[[nodiscard]] inline b8 TransformPhysicsSourceVertices(
+    const SIMDVectorSingle scale,
+    const SIMDVectorSingle rotation,
+    const SIMDVectorSingle offset,
+    Vector<Float4, VertArenaT>& vertices,
+    b8& outInvertedOrientation
+)noexcept{
+    Float4 scaleF4;
+    Float4 rotF4;
+    Float4 offsetF4;
+    StoreFloat(scale, scaleF4);
+    StoreFloat(rotation, rotF4);
+    StoreFloat(offset, offsetF4);
+    return TransformPhysicsSourceVerticesRaw(scaleF4, rotF4, offsetF4, Span<Float4>(vertices.data(), vertices.size()), outInvertedOrientation);
+}
+
+template<typename IdxArenaT>
+inline void ReverseTriangleWinding(Vector<u32, IdxArenaT>& indices)noexcept{
+    ReverseTriangleWindingRaw(Span<u32>(indices.data(), indices.size()));
+}
+
+template<typename IdxArenaT>
+inline void ReverseTetrahedronWinding(Vector<u32, IdxArenaT>& tetIndices)noexcept{
+    ReverseTetrahedronWindingRaw(Span<u32>(tetIndices.data(), tetIndices.size()));
+}
+
+template<typename PathArenaT, typename VertArenaT>
+[[nodiscard]] inline b8 LoadExternalMeshVertices(
+    const ::Path<PathArenaT>& filePath,
+    const SIMDVectorSingle scale,
+    const SIMDVectorSingle rotation,
+    const SIMDVectorSingle offset,
+    const AStringView submeshName,
+    const b8 normalizeUnitsAndAxes,
+    Vector<Float4, VertArenaT>& outVertices
+)noexcept{
+    outVertices.clear();
+    Float4 scaleF4;
+    Float4 rotF4;
+    Float4 offsetF4;
+    StoreFloat(scale, scaleF4);
+    StoreFloat(rotation, rotF4);
+    StoreFloat(offset, offsetF4);
+    Core::Alloc::ScratchArena scratch(Name("physics_cook/mesh_verts_path"));
+    AString<Core::Alloc::ScratchArena> pathText(scratch);
+    const b8 ok = LoadExternalMeshFileRaw(
+        GenericNativeTextView(filePath.native(), pathText),
+        scaleF4,
+        rotF4,
+        offsetF4,
+        submeshName,
+        normalizeUnitsAndAxes,
+        &outVertices,
+        [](void* user, const usize n){ static_cast<Vector<Float4, VertArenaT>*>(user)->reserve(n); },
+        [](void* user, const usize count) -> Float4*{ return AllocAppendCallback(static_cast<Vector<Float4, VertArenaT>*>(user), count); },
+        nullptr,
+        nullptr,
+        nullptr,
+        nullptr
+    );
+    if(!ok){
+        outVertices.clear();
+        return false;
+    }
+    return true;
+}
+
+template<typename PathArenaT, typename VertArenaT, typename IdxArenaT>
+[[nodiscard]] inline b8 LoadExternalMeshTriangles(
+    const ::Path<PathArenaT>& filePath,
+    const SIMDVectorSingle scale,
+    const SIMDVectorSingle rotation,
+    const SIMDVectorSingle offset,
+    const AStringView submeshName,
+    const b8 normalizeUnitsAndAxes,
+    Vector<Float4, VertArenaT>& outVertices,
+    Vector<u32, IdxArenaT>& outIndices
+)noexcept{
+    outVertices.clear();
+    outIndices.clear();
+    Float4 scaleF4;
+    Float4 rotF4;
+    Float4 offsetF4;
+    StoreFloat(scale, scaleF4);
+    StoreFloat(rotation, rotF4);
+    StoreFloat(offset, offsetF4);
+    struct MeshTriContext{
+        Vector<Float4, VertArenaT>* verts;
+        Vector<u32, IdxArenaT>* indices;
+    };
+    MeshTriContext ctx{ &outVertices, &outIndices };
+    Core::Alloc::ScratchArena scratch(Name("physics_cook/mesh_tris_path"));
+    AString<Core::Alloc::ScratchArena> pathText(scratch);
+    const b8 ok = LoadExternalMeshFileRaw(
+        GenericNativeTextView(filePath.native(), pathText),
+        scaleF4,
+        rotF4,
+        offsetF4,
+        submeshName,
+        normalizeUnitsAndAxes,
+        &ctx,
+        [](void* user, const usize n){ static_cast<MeshTriContext*>(user)->verts->reserve(n); },
+        [](void* user, const usize count) -> Float4*{ return AllocAppendCallback(static_cast<MeshTriContext*>(user)->verts, count); },
+        [](void* user, const usize n){ static_cast<MeshTriContext*>(user)->indices->reserve(n); },
+        [](void* user, const usize count) -> u32*{ return AllocAppendCallback(static_cast<MeshTriContext*>(user)->indices, count); },
+        nullptr,
+        nullptr
+    );
+    if(!ok){
+        outVertices.clear();
+        outIndices.clear();
+        return false;
+    }
+    return true;
 }
 
 template<typename PathArenaT, typename VertArenaT, typename IdxArenaT, typename MatArenaT>

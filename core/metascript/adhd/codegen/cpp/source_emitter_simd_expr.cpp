@@ -34,11 +34,14 @@ void SourceEmitter::emitSimdLaneGetExpr(MString& out, const Expr& vecExpr, const
         }
     }
     const MStringView lhsSimd = curVec->resolvedSimdType;
+    const b8 isHalf = (lhsSimd == "VectorHalf");
     const b8 isDouble = IsDoubleSimdType(lhsSimd);
     const b8 isInt = IsIntSimdType(lhsSimd);
     const b8 isSignedInt = IsSignedIntSimdType(lhsSimd);
 
-    if(isSignedInt)
+    if(isHalf)
+        out.append("::Float16(");
+    else if(isSignedInt)
         out.append(isDouble ? "static_cast<i64>(" : "static_cast<i32>(");
     if(isInt)
         out.append(isDouble ? "::VectorDoubleGetInt" : "::VectorGetInt");
@@ -57,7 +60,7 @@ void SourceEmitter::emitSimdLaneGetExpr(MString& out, const Expr& vecExpr, const
         emitSimdRegExpr(out, *curVec, lhsSimd);
         out.push_back(')');
     }
-    if(isSignedInt)
+    if(isHalf || isSignedInt)
         out.push_back(')');
 }
 
@@ -147,6 +150,11 @@ void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStrin
                 return;
             }
             out.append(isDouble ? "::VectorDoubleReplicateInt(static_cast<u64>(" : "::VectorReplicateInt(static_cast<u32>(");
+            emitExpr(out, expr);
+            out.append("))");
+        }
+        else if(effRawType == "VectorHalf"){
+            out.append("::VectorReplicate(static_cast<::f32>(");
             emitExpr(out, expr);
             out.append("))");
         }

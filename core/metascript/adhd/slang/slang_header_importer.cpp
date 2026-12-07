@@ -677,8 +677,8 @@ void AppendTypeRefAdhdText(MString& out, const TypeRef& type){
             const TypeArg& ta = type.templateArgs[i];
             if(ta.type)
                 AppendTypeRefAdhdText(out, *ta.type);
-            else
-                out.append(ta.constantText.data(), ta.constantText.size());
+            else if(ta.constantExpr)
+                FormatConstantExprAdhd(out, *ta.constantExpr);
         }
         out.push_back('>');
     }

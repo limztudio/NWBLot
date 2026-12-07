@@ -633,6 +633,8 @@ class BulletToiQueryResult{
     public f32x4 bestSurfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 bestAnisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
     public f32x4 bestFrictionDirection(1.0f, 0.0f, 0.0f, 0.0f);
+    public b8 bestHasSurfaceVelocity = false;
+    public b8 bestHasAnisotropicFriction = false;
     public u32 awakeIdx = s_NullIndex;
     public u32 bodyIdA = s_NullIndex;
     public u32 bestShapeIdxA = s_NullIndex;
@@ -1014,6 +1016,7 @@ class PhysicsWorld{
     public u32 m_gpuDispatchThreshold = s_DefaultGpuBodyThreshold;
     public f32 m_gpuWorkloadFraction = s_DefaultGpuWorkloadFraction;
     public b8 m_enableWarmStarting = true;
+    public b8 m_enableParallelCpu = true;
     public Optional<CustomFilterCallback> m_customFilterCallback;
     public Optional<PreSolveCallback> m_preSolveCallback;
     public Optional<PostSolveCallback> m_postSolveCallback;
@@ -1729,8 +1732,8 @@ class PhysicsWorld{
             || mat.restitution != 0.0f
             || mat.rollingResistance != 0.0f
             || mat.tangentSpeed != 0.0f
-            || mat.surfaceVelocity.w != 0.0f
-            || mat.anisotropicFriction.w != 0.0f
+            || mat.hasSurfaceVelocity
+            || mat.hasAnisotropicFriction
             || mat.frictionCombineMode != MaterialCombineMode::GeometricMean
             || mat.restitutionCombineMode != MaterialCombineMode::Max
         ;
@@ -1832,6 +1835,8 @@ class PhysicsWorld{
         customRes.surfaceVelocity = f32x4(ioSurfaceVelocity);
         customRes.anisotropicFriction = f32x4(ioAnisotropicFriction);
         customRes.frictionDirection = f32x4(ioFrictionDirection);
+        customRes.hasSurfaceVelocity = (ioFlags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
+        customRes.hasAnisotropicFriction = (ioFlags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
 
         if(!this.m_materialCombineCallback.value()(sIdA, sIdB, matA, matB, customRes))
             return;
@@ -1851,8 +1856,8 @@ class PhysicsWorld{
         if(IsFinite(VectorSingle(customRes.tangentSpeed)))
             ioTangentSpeed = customRes.tangentSpeed;
 
-        if(customRes.surfaceVelocity.w != 0.0f && IsFinite(VectorSingle(customRes.surfaceVelocity).xyz)){
-            ioSurfaceVelocity = VectorSingle(customRes.surfaceVelocity);
+        if(customRes.hasSurfaceVelocity && IsFinite(VectorSingle(customRes.surfaceVelocity).xyz)){
+            ioSurfaceVelocity = VectorSingle(VectorSingle(customRes.surfaceVelocity), 0.0f);
             ioFlags |= cast<u32>(ContactFlags::HasSurfaceVelocity);
         }
         else{
@@ -1861,11 +1866,11 @@ class PhysicsWorld{
         }
 
         if(
-            customRes.anisotropicFriction.w != 0.0f
+            customRes.hasAnisotropicFriction
             && IsFinite(VectorSingle(customRes.anisotropicFriction).xyz)
             && IsFinite(VectorSingle(customRes.frictionDirection).xyz)
         ){
-            ioAnisotropicFriction = VectorSingle(customRes.anisotropicFriction);
+            ioAnisotropicFriction = VectorSingle(VectorSingle(customRes.anisotropicFriction), 0.0f);
             ioFrictionDirection = SafeNormalizeVec3(VectorSingle(customRes.frictionDirection, 0.0f), VectorSingle(1.0f, 0.0f, 0.0f, 0.0f));
             ioFlags |= cast<u32>(ContactFlags::HasAnisotropicFriction);
         }
@@ -2213,6 +2218,8 @@ class PhysicsWorld{
             this.m_gpuWorkloadFraction = Clamp(fraction, 0.0f, 1.0f);
     }
     public f32 gpuWorkloadFraction()const{ return this.m_gpuWorkloadFraction; }
+    public void setCpuParallelEnabled(in b8 enabled){ this.m_enableParallelCpu = enabled; }
+    public b8 isCpuParallelEnabled()const{ return this.m_enableParallelCpu; }
     public void setWarmStarting(in b8 enabled){ this.m_enableWarmStarting = enabled; }
     public void setEnableGpuCollision(in b8 enabled){ this.m_def.enableGpuCollision = enabled; }
     public b8 enableGpuCollision()const{ return this.m_def.enableGpuCollision; }
@@ -4159,7 +4166,9 @@ class PhysicsWorld{
             def.shapeDef.material,
             Span<SurfaceMaterial>(),
             Span<u16>(),
+            false,
             VectorSingle(0.0f),
+            false,
             VectorSingle(0.0f)
         );
         if(!chainRes.has_value())
@@ -5512,11 +5521,11 @@ class PhysicsWorld{
             && curMat.surfaceVelocity.x == material.surfaceVelocity.x
             && curMat.surfaceVelocity.y == material.surfaceVelocity.y
             && curMat.surfaceVelocity.z == material.surfaceVelocity.z
-            && curMat.surfaceVelocity.w == material.surfaceVelocity.w
+            && curMat.hasSurfaceVelocity == material.hasSurfaceVelocity
             && curMat.anisotropicFriction.x == material.anisotropicFriction.x
             && curMat.anisotropicFriction.y == material.anisotropicFriction.y
             && curMat.anisotropicFriction.z == material.anisotropicFriction.z
-            && curMat.anisotropicFriction.w == material.anisotropicFriction.w
+            && curMat.hasAnisotropicFriction == material.hasAnisotropicFriction
             && curMat.frictionDirection.x == material.frictionDirection.x
             && curMat.frictionDirection.y == material.frictionDirection.y
             && curMat.frictionDirection.z == material.frictionDirection.z
@@ -9202,9 +9211,12 @@ class PhysicsWorld{
     }
 
     private b8 isIsotropicSameSignScale(in VectorSingle s)const{
-        const f32 maxC = Max(Abs(VectorSingle(s.x)).x, Max(Abs(VectorSingle(s.y)).x, Abs(VectorSingle(s.z)).x));
+        const f32 maxC = Vector3MaxComponent(Abs(s)).x;
         const f32 tol = 1.0e-5f * Max(maxC, 1.0f);
-        return Abs(VectorSingle(s.x - s.y)).x <= tol && Abs(VectorSingle(s.y - s.z)).x <= tol && (s.x * s.y > 0.0f) && (s.y * s.z > 0.0f);
+        const VectorSingle sDiff = Abs(s - VectorSingle(s.y, s.z, s.z, 0.0f));
+        const u32 posMask = VectorMoveMask(VectorGreater(s, VectorZero())) & 0x7u;
+        const u32 negMask = VectorMoveMask(VectorLess(s, VectorZero())) & 0x7u;
+        return Vector3LessOrEqual(sDiff, VectorSingle(tol)) && (posMask == 0x7u || negMask == 0x7u);
     }
 
     private void bakeScaledQueryViewAtRotation(
@@ -10149,7 +10161,7 @@ class PhysicsWorld{
             VectorSingle q0 = normOriginRot;
             if(stepCount > 1u){
                 VectorSingle pMid(0.0f);
-                EvalSweepTransformValues(normOriginPos, normOriginPos + trans, normOriginRot, endRot, VectorSingle(0.0f), fMid, pMid, q0);
+                NwbPhysicsEvalSweepPose(normOriginPos, normOriginPos + trans, normOriginRot, endRot, VectorSingle(0.0f), fMid, pMid, q0);
             }
             const VectorSingle stepTrans = trans * (f1 - f0);
             if(!useSubFilter){
@@ -10275,7 +10287,7 @@ class PhysicsWorld{
                 const f32 fMid = 0.5f * (f0 + f1);
                 VectorSingle p0(0.0f);
                 VectorSingle qMid(0.0f, 0.0f, 0.0f, 1.0f);
-                EvalSweepTransformValues(normOriginPos, normOriginPos + trans, normOriginRot, endRot, VectorSingle(0.0f), fMid, p0, qMid);
+                NwbPhysicsEvalSweepPose(normOriginPos, normOriginPos + trans, normOriginRot, endRot, VectorSingle(0.0f), fMid, p0, qMid);
                 const LocalRayHit sub = ShapeCastSdfView(effectiveView, normOriginPos + trans * f0, qMid, trans * (f1 - f0), sdf, effPos, effRot, 1.0f);
                 if(sub.hit()){
                     const f32 globalFrac = f0 + sub.fraction() * (f1 - f0);
@@ -10418,7 +10430,7 @@ class PhysicsWorld{
                     VectorSingle qSub = relRot0;
                     if(hasRotation){
                         VectorSingle dummyP(0.0f);
-                        EvalSweepTransformValues(VectorSingle(0.0f), VectorSingle(0.0f), relRot0, relRot1, VectorSingle(0.0f), fMid, dummyP, qSub);
+                        NwbPhysicsEvalSweepPose(VectorSingle(0.0f), VectorSingle(0.0f), relRot0, relRot1, VectorSingle(0.0f), fMid, dummyP, qSub);
                     }
                     FixedVector<f32x3u, s_MaxHullVertices> scaledPts;
                     ShapeProxyView scaledView;
@@ -10502,7 +10514,7 @@ class PhysicsWorld{
                 const f32 frac = (cast<f32>(si) / cast<f32>(Max(stepCount, cast<usize>(1u)))) * maxFraction;
                 VectorSingle posT(0.0f);
                 VectorSingle rotT(0.0f, 0.0f, 0.0f, 1.0f);
-                EvalSweepTransformValues(normOriginPos, c1, normOriginRot, q1, VectorSingle(0.0f), frac, posT, rotT);
+                NwbPhysicsEvalSweepPose(normOriginPos, c1, normOriginRot, q1, VectorSingle(0.0f), frac, posT, rotT);
                 u8 dummyIdx = 0xffu;
                 const VectorSingle supLocal = ComputeProxyViewSupport(effectiveView, Vector3InverseRotate(-worldN, rotT), dummyIdx);
                 const VectorSingle supW = TransformPointValues(posT, rotT, supLocal) - worldN * effectiveView.radius;
@@ -10517,7 +10529,7 @@ class PhysicsWorld{
                             const f32 mid = 0.5f * (lo + hi);
                             VectorSingle posMid(0.0f);
                             VectorSingle rotMid(0.0f, 0.0f, 0.0f, 1.0f);
-                            EvalSweepTransformValues(normOriginPos, c1, normOriginRot, q1, VectorSingle(0.0f), mid, posMid, rotMid);
+                            NwbPhysicsEvalSweepPose(normOriginPos, c1, normOriginRot, q1, VectorSingle(0.0f), mid, posMid, rotMid);
                             u8 midIdx = 0xffu;
                             const VectorSingle supMidL = ComputeProxyViewSupport(effectiveView, Vector3InverseRotate(-worldN, rotMid), midIdx);
                             const VectorSingle supMidW = TransformPointValues(posMid, rotMid, supMidL) - worldN * effectiveView.radius;
@@ -11479,7 +11491,7 @@ class PhysicsWorld{
             const f32 t = maxFrac * (cast<f32>(k) / cast<f32>(stepCount));
             VectorSingle pA(0.0f);
             VectorSingle rA(0.0f, 0.0f, 0.0f, 1.0f);
-            EvalSweepTransformValues(startPos, endPos, startRot, qEnd, VectorSingle(0.0f), t, pA, rA);
+            NwbPhysicsEvalSweepPose(startPos, endPos, startRot, qEnd, VectorSingle(0.0f), t, pA, rA);
             if(this.tryCollideQueryShapeAt(queryShape, pA, rA, qLMin, qLMax, targetShape, targetPos, targetRot, tWMin, tWMax, safeMaxDist, queryShapeId, targetShapeId, hitManifold)){
                 found = true;
                 hitT = t;
@@ -11496,7 +11508,7 @@ class PhysicsWorld{
             const f32 mid = 0.5f * (lo + hi);
             VectorSingle pA(0.0f);
             VectorSingle rA(0.0f, 0.0f, 0.0f, 1.0f);
-            EvalSweepTransformValues(startPos, endPos, startRot, qEnd, VectorSingle(0.0f), mid, pA, rA);
+            NwbPhysicsEvalSweepPose(startPos, endPos, startRot, qEnd, VectorSingle(0.0f), mid, pA, rA);
             Manifold candHitM;
             if(this.tryCollideQueryShapeAt(queryShape, pA, rA, qLMin, qLMax, targetShape, targetPos, targetRot, tWMin, tWMax, safeMaxDist, queryShapeId, targetShapeId, candHitM)){
                 hi = mid;
@@ -13344,32 +13356,17 @@ class PhysicsWorld{
         outSegIdx = s_NullIndex;
         if(shape.type == ShapeType::Sphere){
             const SphereShape sp = shape.sphereShape();
-            const VectorSingle delta = VectorSingle(localPt - sp.center(), 0.0f);
-            const f32 dSq = Vector3LengthSq(delta).x;
-            const f32 r = sp.radius();
-            outNormal = SafeNormalizeVec3(delta, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            if(dSq <= r * r)
-                outClosest = localPt;
-            else
-                outClosest = sp.center() + outNormal * r;
+            const VectorSingle c = sp.center();
+            VectorSingle relClosest = VectorSingle(0.0f);
+            f32 distSq = 0.0f;
+            NwbPhysicsClosestPointSphereLocal(VectorSingle(localPt - c, 0.0f), sp.radius(), relClosest, outNormal, distSq);
+            outClosest = c + relClosest;
             return true;
         }
         if(shape.type == ShapeType::Capsule){
             const CapsuleShape cap = shape.capsuleShape();
-            const VectorSingle c1 = cap.center1();
-            const VectorSingle ab = VectorSingle(cap.center2Vec() - c1, 0.0f);
-            const f32 lenSq = Vector3LengthSq(ab).x;
-            VectorSingle segPt = c1;
-            if(lenSq > s_NormalizeEpsilonSq)
-                segPt = c1 + ab * Clamp(Vector3Dot(VectorSingle(localPt - c1, 0.0f), ab).x / lenSq, 0.0f, 1.0f);
-            const VectorSingle delta = VectorSingle(localPt - segPt, 0.0f);
-            const f32 dSq = Vector3LengthSq(delta).x;
-            const f32 r = cap.radius();
-            outNormal = SafeNormalizeVec3(delta, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            if(dSq <= r * r)
-                outClosest = localPt;
-            else
-                outClosest = segPt + outNormal * r;
+            f32 distSq = 0.0f;
+            NwbPhysicsClosestPointCapsuleLocal(localPt, cap.center1(), cap.center2Vec(), cap.radius(), outClosest, outNormal, distSq);
             return true;
         }
         if(shape.type == ShapeType::Cylinder){

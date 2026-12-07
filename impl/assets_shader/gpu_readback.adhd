@@ -9,7 +9,6 @@
 
 
 const Name s_GpuKernelDualReadbackDebugName = "AdhdGpuKernelDualReadbackBuffer";
-const Name s_GpuReadbackDefaultDebugName = "AdhdGpuReadbackBuffer";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -103,15 +102,6 @@ class GpuReadbackHandle<T>{
         return true;
     }
 
-    public b8 ensureStagingCapacity(mut Device device, in u32 elementCount){
-        return this.ensureStagingCapacity(
-            device,
-            elementCount,
-            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-            s_GpuReadbackDefaultDebugName
-        );
-    }
-
     public b8 recordCopy(
         mut Device device,
         mut CommandList cmd,
@@ -141,41 +131,6 @@ class GpuReadbackHandle<T>{
         this.m_token = QueueSubmissionToken();
         this.m_pending = true;
         return true;
-    }
-
-    public b8 recordCopy(
-        mut Device device,
-        mut CommandList cmd,
-        mut Buffer srcBuffer,
-        in u32 elementCount,
-        in u64 srcOffsetBytes
-    ){
-        return this.recordCopy(
-            device,
-            cmd,
-            srcBuffer,
-            elementCount,
-            srcOffsetBytes,
-            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-            s_GpuReadbackDefaultDebugName
-        );
-    }
-
-    public b8 recordCopy(
-        mut Device device,
-        mut CommandList cmd,
-        mut Buffer srcBuffer,
-        in u32 elementCount
-    ){
-        return this.recordCopy(
-            device,
-            cmd,
-            srcBuffer,
-            elementCount,
-            0u,
-            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-            s_GpuReadbackDefaultDebugName
-        );
     }
 
     public void markGraphCopyScheduled(in u32 elementCount){
@@ -210,12 +165,6 @@ class GpuReadbackHandle<T>{
         return this.readMappedStaging(device, outValues);
     }
 
-    public b8 tryReadSpan(mut Device device, mut Span<T> outValues){
-        if(!this.isReady(device))
-            return false;
-        return this.readMappedStagingSpan(device, outValues);
-    }
-
     public b8 tryReadOne(mut Device device, mut T outValue){
         if(!this.isReady(device))
             return false;
@@ -230,26 +179,6 @@ class GpuReadbackHandle<T>{
             return false;
         }
         return this.readMappedStaging(device, outValues);
-    }
-
-    public b8 waitAndReadSpan(mut Device device, mut Span<T> outValues){
-        if(!this.m_pending)
-            return false;
-        if(this.m_token.valid() && !device.waitForSubmissionToken(this.m_token)){
-            this.cancel();
-            return false;
-        }
-        return this.readMappedStagingSpan(device, outValues);
-    }
-
-    public b8 waitAndReadOne(mut Device device, mut T outValue){
-        if(!this.m_pending)
-            return false;
-        if(this.m_token.valid() && !device.waitForSubmissionToken(this.m_token)){
-            this.cancel();
-            return false;
-        }
-        return this.readMappedStagingOne(device, outValue);
     }
 
     public void cancel(){
@@ -277,18 +206,6 @@ class GpuReadbackHandle<T>{
             return false;
         outValues.resize(cast<usize>(count));
         return device.readMappedBuffer(this.m_stagingBuffer.deref(), outValues, 0u);
-    }
-
-    private b8 readMappedStagingSpan(mut Device device, mut Span<T> outValues){
-        const u32 count = this.m_elementCount;
-        this.m_pending = false;
-        this.m_elementCount = 0u;
-        this.m_token = QueueSubmissionToken();
-        if(count == 0u)
-            return true;
-        if(!this.m_stagingBuffer.valid() || outValues.size() < cast<usize>(count))
-            return false;
-        return device.readMappedBuffer(this.m_stagingBuffer.deref(), outValues.subspan(0u, cast<usize>(count)), 0u);
     }
 
     private b8 readMappedStagingOne(mut Device device, mut T outValue){
@@ -363,41 +280,6 @@ class GpuReadbackRing<T, const usize SlotCount>{
         return Optional<u32>(slot);
     }
 
-    public Optional<u32> recordCopy(
-        mut Device device,
-        mut CommandList cmd,
-        mut Buffer srcBuffer,
-        in u32 elementCount,
-        in u64 srcOffsetBytes
-    ){
-        return this.recordCopy(
-            device,
-            cmd,
-            srcBuffer,
-            elementCount,
-            srcOffsetBytes,
-            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-            s_GpuReadbackDefaultDebugName
-        );
-    }
-
-    public Optional<u32> recordCopy(
-        mut Device device,
-        mut CommandList cmd,
-        mut Buffer srcBuffer,
-        in u32 elementCount
-    ){
-        return this.recordCopy(
-            device,
-            cmd,
-            srcBuffer,
-            elementCount,
-            0u,
-            ResourceQueueSharing::GraphicsAsyncComputeAndTransfer,
-            s_GpuReadbackDefaultDebugName
-        );
-    }
-
     public void attachToken(in u32 slotIndex, in QueueSubmissionToken token){
         if(cast<usize>(slotIndex) >= SlotCount)
             return;
@@ -458,26 +340,6 @@ class GpuReadbackRing<T, const usize SlotCount>{
             }
         }
         return ok;
-    }
-
-    public b8 tryReadNext(mut Device device, mut Vector<T> outValues){
-        b8 found = false;
-        usize oldestIdx = 0u;
-        u64 oldestSeq = u64.max;
-        for(usize i = 0u; i < SlotCount; ++i){
-            if(this.m_slots[i].isReady(device)){
-                if(!found || this.m_sequences[i] < oldestSeq){
-                    found = true;
-                    oldestIdx = i;
-                    oldestSeq = this.m_sequences[i];
-                }
-            }
-        }
-        if(!found)
-            return false;
-
-        this.m_sequences[oldestIdx] = 0u;
-        return this.m_slots[oldestIdx].tryRead(device, outValues);
     }
 
     public b8 waitAndReadLatest(mut Device device, mut Vector<T> outValues){

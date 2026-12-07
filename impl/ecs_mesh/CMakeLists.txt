@@ -2,7 +2,7 @@ nwb_declare_static_library(nwb_ecs_mesh_components)
 nwb_target_adhd_sources(nwb_ecs_mesh_components
     NAMESPACE "NWB::Impl"
     SOURCES
-        "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/gpu/runtime_bounds_constants.adhd"
+        "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/runtime_bounds_constants.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/components.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/runtime/buffer_names.adhd"
 )

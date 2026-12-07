@@ -1,0 +1,69 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "shadow_resolve_binding_slots.adhd"
+#include "constants.adhd"
+#include "sw_binding_slots.adhd"
+#include "shadow_heap_resources.adhd"
+#include "impl/ecs_render/scene/buffer.adhd"
+#include "impl/assets_graphics/common/math.adhd"
+#include "push_constants_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_render/shadow/shadow_geometry_downsample_cs")]
+class ShadowGeometryDownsamplePipeline{
+    [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in GpuTexture2D<f32x4> depthTex,
+        in GpuTexture2D<f32x4> worldPositionTex,
+        in GpuTexture2D<f32x4> normalTex,
+        in GpuConstant<NwbSceneShadingBuffer> sceneShading,
+        mut GpuRWTexture2D<f32x4> outputStorage,
+        in NwbShadowGeometryDownsampleParams params
+    ){
+        const u32x2u halfTexel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
+        if(halfTexel.x >= params.halfWidth || halfTexel.y >= params.halfHeight)
+            return;
+
+        const i32x2u full = i32x2u(
+            Min(cast<i32>(halfTexel.x * params.receiverFactor), cast<i32>(params.width) - 1),
+            Min(cast<i32>(halfTexel.y * params.receiverFactor), cast<i32>(params.height) - 1)
+        );
+
+        const f32 depth = depthTex.load(i32x3u(full.x, full.y, 0)).x;
+        if(depth >= s_SceneBackgroundDepth){
+            outputStorage.store(halfTexel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
+            return;
+        }
+
+        const VectorSingle worldSample = VectorSingle(worldPositionTex.load(i32x3u(full.x, full.y, 0)));
+        const VectorSingle world = VectorSingle(
+            cast<f32>(cast<f16>(worldSample.x)),
+            cast<f32>(cast<f16>(worldSample.y)),
+            cast<f32>(cast<f16>(worldSample.z)),
+            0.0f
+        );
+        const VectorSingle normalSample = VectorSingle(normalTex.load(i32x3u(full.x, full.y, 0)));
+        const VectorSingle normalRaw = VectorSingle(
+            cast<f32>(cast<f16>(normalSample.x)),
+            cast<f32>(cast<f16>(normalSample.y)),
+            cast<f32>(cast<f16>(normalSample.z)),
+            0.0f
+        ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+        const VectorSingle normal = VectorSingle(Normalize(normalRaw.xyz).xyz, 0.0f);
+        const f32x2u octNormal = NwbOctEncodeNormal(normal);
+        const VectorSingle cameraPos = NwbSceneCameraPosition(sceneShading);
+        const f32 cameraDistance = Length((world - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
+
+        outputStorage.store(halfTexel, f32x4(cast<f32>(cast<f16>(octNormal.x)), cast<f32>(cast<f16>(octNormal.y)), cameraDistance, 1.0f));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

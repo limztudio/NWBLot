@@ -7,7 +7,6 @@
 #include <impl/ecs_skeleton/components.adhd>
 #include <impl/assets_skeleton/asset.adhd>
 #include <impl/ecs_scene/hierarchy.adhd>
-#include <impl/ecs_mesh/soft_body/system.adhd>
 #include <impl/physics/gpu/gpu_dispatcher.adhd>
 
 
@@ -1804,7 +1803,6 @@ void StepEcsTransformedFluidVolume(
     in b8 targetIsEnvScratch,
     mut World world,
     mut PhysicsWorld physicsWorld,
-    mut CpuTaskScheduler scheduler,
     mut PhysicsEnvironment envScratch,
     mut EcsPhysicsSyncScratch scratch,
     mut EcsEnvFluidSlotCache slotCache,
@@ -1813,14 +1811,13 @@ void StepEcsTransformedFluidVolume(
 ){
     const b8 canSwapWaveGrid = !targetIsEnvScratch;
     PrepareEcsTransformedFluidVolumeCached(ent, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, canSwapWaveGrid, fvc, world, scratch.writeBackPoseCache, slotCache, targetFluid);
-    StepFluidVolumeWithEventsWithScheduler(
+    StepFluidVolumeWithEvents(
         physicsWorld,
         targetFluid,
         ent.id,
         activeTimeSec,
         dt,
         envScratch.splashImpulseThreshold,
-        scheduler,
         scratch.ecsFluidSamplesScratch,
         scratch.ecsFluidImmersionState,
         scratch.ecsFluidSplashScratch,
@@ -1849,13 +1846,12 @@ void StepEcsTransformedForceField(
     in u32 gravEpoch,
     mut World world,
     mut PhysicsWorld physicsWorld,
-    mut CpuTaskScheduler scheduler,
     mut EcsPhysicsSyncScratch scratch,
     mut EcsEnvForceFieldSlotCache slotCache,
     mut ForceField targetField
 ){
     PrepareEcsTransformedForceFieldCached(ent, ffc, hasAnyPhysicsParents, collisionLayerMatrix, targetIsEnvScratch, world, scratch.writeBackPoseCache, slotCache, targetField);
-    ApplyForceFieldWithSchedulerEpoch(physicsWorld, targetField, activeTimeSec, dt, scheduler, gravEpoch);
+    ApplyForceFieldEpoch(physicsWorld, targetField, activeTimeSec, dt, gravEpoch);
 }
 
 void EnsureEnvVectorSlot<T>(in usize slotIdx, mut Vector<T> vec){
@@ -2905,30 +2901,6 @@ b8 IsGpuSupportedForceField(in ForceField field){
     return field.type != ForceFieldType::VectorField;
 }
 
-RuntimeMeshLocalBounds ComputeSoftBodyLocalBoundsFromWorldAabb(
-    in Aabb3D worldBox,
-    in b8 worldSpaceBaked,
-    in TransformComponent worldXf
-){
-    if(!worldSpaceBaked)
-        return MakeRuntimeMeshLocalBounds(VectorSingle(worldBox.lowerBound), VectorSingle(worldBox.upperBound));
-    const VectorSingle xfPos(worldXf.position.x, worldXf.position.y, worldXf.position.z, 0.0f);
-    const VectorSingle invRot = QuaternionConjugate(SafeNormalizeQuat(VectorSingle(worldXf.rotation)));
-    const VectorSingle invScale = ComputeSoftBodyInverseScale(worldXf);
-    const VectorSingle lo(worldBox.lowerBound);
-    const VectorSingle hi(worldBox.upperBound);
-    const VectorSingle worldCenter = (lo + hi) * 0.5f;
-    const VectorSingle worldExt = Max((hi - lo) * 0.5f, VectorZero());
-    const VectorSingle localCenter = Vector3Rotate(worldCenter - xfPos, invRot) * invScale;
-    const VectorSingle ax = Abs(Vector3Rotate(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), invRot));
-    const VectorSingle ay = Abs(Vector3Rotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), invRot));
-    const VectorSingle az = Abs(Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), invRot));
-    const VectorSingle localExt = (ax * worldExt.x + ay * worldExt.y + az * worldExt.z) * Abs(invScale);
-    if(!IsFinite(localCenter.xyz) || !IsFinite(localExt.xyz))
-        return MakeRuntimeMeshLocalBounds(VectorZero(), VectorZero());
-    return MakeRuntimeMeshLocalBounds(localCenter - localExt, localCenter + localExt);
-}
-
 b8 IsSoftBodyPoseNonIdentity(in VectorSingle pos, in VectorSingle rot, in VectorSingle signedScale){
     const VectorSingle absScale = Abs(signedScale);
     return !EcsVec4NearlyEqual(pos, VectorSingle(0.0f), 1.0e-5f)
@@ -3006,6 +2978,8 @@ void TransformSoftBodyPoseInPlace(
         vc.restCol0 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         vc.restCol1 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
         vc.restCol2 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
+        vc.hasRestFrame = false;
+        vc.hasRestEdgeLengths = false;
     }
     if(isMirrored){
         for(usize ti = 0u; ti < sb.surfaceTriangles.size(); ++ti){
@@ -3119,15 +3093,14 @@ void TransformSoftBodyPoseInPlace(
         sb.selfCollisionRadius = Max(sb.selfCollisionRadius * linRatio, 1.0e-4f);
 }
 
-void StepEcsCollectedEnvironmentWithScheduler(
+void StepEcsCollectedEnvironment(
     in b8 advanceTime,
     in b8 writeBackWaveGrid,
     in f32 dt,
     mut PhysicsWorld physicsWorld,
     mut World world,
     mut PhysicsEnvironment envScratch,
-    mut EcsPhysicsSyncScratch scratch,
-    mut CpuTaskScheduler scheduler
+    mut EcsPhysicsSyncScratch scratch
 ){
     if(advanceTime)
         envScratch.elapsedTimeSec += dt;
@@ -3136,14 +3109,13 @@ void StepEcsCollectedEnvironmentWithScheduler(
         const EntityID fEnt = scratch.envFluidEntitiesScratch[fi];
         scratch.seenFluidIdsThisStep.insert(fEnt.id);
         scratch.activeFluidEntitiesById.insert_or_assign(fEnt.id, fEnt);
-        StepFluidVolumeWithEventsWithScheduler(
+        StepFluidVolumeWithEvents(
             physicsWorld,
             envScratch.fluids[fi],
             fEnt.id,
             envScratch.elapsedTimeSec,
             dt,
             envScratch.splashImpulseThreshold,
-            scheduler,
             scratch.ecsFluidSamplesScratch,
             scratch.ecsFluidImmersionState,
             scratch.ecsFluidSplashScratch,
@@ -3160,7 +3132,7 @@ void StepEcsCollectedEnvironmentWithScheduler(
     if(!envScratch.forceFields.empty()){
         const u32 gravEpoch = ResetWorldForceFieldGravityOverrideEpoch(physicsWorld);
         for(usize fi = 0u; fi < envScratch.forceFields.size(); ++fi)
-            ApplyForceFieldWithSchedulerEpoch(physicsWorld, envScratch.forceFields[fi], envScratch.elapsedTimeSec, dt, scheduler, gravEpoch);
+            ApplyForceFieldEpoch(physicsWorld, envScratch.forceFields[fi], envScratch.elapsedTimeSec, dt, gravEpoch);
     }
 }
 
@@ -3188,9 +3160,7 @@ void StepEcsPhysicsSubsystemBridges(
     mut HashMap<EntityID, EcsTrackedFracture> activeFractures,
     mut EcsPhysicsSyncScratch scratch,
     mut EcsPhysicsAssetCache assetCache,
-    mut CpuTaskScheduler scheduler,
-    mut PhysicsGpuDispatcher gpuDispatcher,
-    in Optional<mut SoftBodyMeshSystem> softBodyMeshSystem
+    mut PhysicsGpuDispatcher gpuDispatcher
 ){
     if(hasAnyPhysicsParents)
         scratch.writeBackPoseCache.clear();
@@ -3212,7 +3182,7 @@ void StepEcsPhysicsSubsystemBridges(
             scratch.seenFluidIdsThisStep.clear();
             scratch.ecsFluidSplashScratch.clear();
             if(!envScratch.fluids.empty() || !envScratch.forceFields.empty())
-                StepEcsCollectedEnvironmentWithScheduler(true, true, dt, physicsWorld, world, envScratch, scratch, scheduler);
+                StepEcsCollectedEnvironment(true, true, dt, physicsWorld, world, envScratch, scratch);
             if(!scratch.ecsFluidSplashScratch.empty() || !scratch.ecsFluidImmersionState.empty() || !scratch.activeFluidEntitiesById.empty())
                 FinalizeEcsFluidStepEvents(bodyIndexToEntity, scratch);
         }
@@ -3239,7 +3209,7 @@ void StepEcsPhysicsSubsystemBridges(
             if(hasFluids){
                 scratch.envFluidEntitiesScratch.reserve(fluidCandidateCount);
                 fluidView.each(
-                    lambda[in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in cacheEnvFields, mut world, mut physicsWorld, mut scheduler, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFluidCount](in EntityID ent, mut FluidVolumeComponent fvc) -> void{
+                    lambda[in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in cacheEnvFields, mut world, mut physicsWorld, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFluidCount](in EntityID ent, mut FluidVolumeComponent fvc) -> void{
                         if(!fvc.enabled || !fvc.volume.enabled)
                             return;
                         if(!advancedEnvTime){
@@ -3255,12 +3225,12 @@ void StepEcsPhysicsSubsystemBridges(
                             scratch.envFluidSlotCache.resize(slotIdx + 1u);
                         if(cacheEnvFields){
                             EnsureEnvVectorSlot<FluidVolume>(slotIdx, envScratch.fluids);
-                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, world, physicsWorld, scheduler, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, envScratch.fluids[slotIdx]);
+                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, world, physicsWorld, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, envScratch.fluids[slotIdx]);
                             scratch.envFluidEntitiesScratch.push_back(ent);
                         }
                         else{
                             EnsureEnvVectorSlot<FluidVolume>(slotIdx, scratch.envFluidStepScratch);
-                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, world, physicsWorld, scheduler, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, scratch.envFluidStepScratch[slotIdx]);
+                            StepEcsTransformedFluidVolume(ent, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, world, physicsWorld, envScratch, scratch, scratch.envFluidSlotCache[slotIdx], fvc, scratch.envFluidStepScratch[slotIdx]);
                         }
                     }
                 );
@@ -3268,7 +3238,7 @@ void StepEcsPhysicsSubsystemBridges(
             if(hasFields){
                 const u32 gravEpoch = ResetWorldForceFieldGravityOverrideEpoch(physicsWorld);
                 fieldView.each(
-                    lambda[in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in cacheEnvFields, in gravEpoch, mut world, mut physicsWorld, mut scheduler, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFieldCount](in EntityID ent, in ForceFieldComponent ffc) -> void{
+                    lambda[in dt, in hasAnyPhysicsParents, in collisionLayerMatrix, in cacheEnvFields, in gravEpoch, mut world, mut physicsWorld, mut envScratch, mut scratch, mut activeTimeSec, mut advancedEnvTime, mut activeFieldCount](in EntityID ent, in ForceFieldComponent ffc) -> void{
                         if(!ffc.enabled || !ffc.field.enabled)
                             return;
                         if(!advancedEnvTime){
@@ -3281,11 +3251,11 @@ void StepEcsPhysicsSubsystemBridges(
                         EnsureEnvVectorSlot<EcsEnvForceFieldSlotCache>(slotIdx, scratch.envForceFieldSlotCache);
                         if(cacheEnvFields){
                             EnsureEnvVectorSlot<ForceField>(slotIdx, envScratch.forceFields);
-                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, gravEpoch, world, physicsWorld, scheduler, scratch, scratch.envForceFieldSlotCache[slotIdx], envScratch.forceFields[slotIdx]);
+                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, true, gravEpoch, world, physicsWorld, scratch, scratch.envForceFieldSlotCache[slotIdx], envScratch.forceFields[slotIdx]);
                         }
                         else{
                             EnsureEnvVectorSlot<ForceField>(slotIdx, scratch.envForceFieldStepScratch);
-                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, gravEpoch, world, physicsWorld, scheduler, scratch, scratch.envForceFieldSlotCache[slotIdx], scratch.envForceFieldStepScratch[slotIdx]);
+                            StepEcsTransformedForceField(ent, ffc, activeTimeSec, dt, hasAnyPhysicsParents, collisionLayerMatrix, false, gravEpoch, world, physicsWorld, scratch, scratch.envForceFieldSlotCache[slotIdx], scratch.envForceFieldStepScratch[slotIdx]);
                         }
                     }
                 );
@@ -3505,7 +3475,7 @@ void StepEcsPhysicsSubsystemBridges(
         const b8 hasVehEnv = dt > 0.0f && (!envScratch.fluids.empty() || !envScratch.forceFields.empty());
         const u64 vehNamedVersion = scratch.namedEntitiesVersion;
         vehicleView.each(
-            lambda[in dt, in ownerCount, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in vehScopedRef, in recordsRef, in ownersRef, in vehAssetManagerRef, in hasVehEnv, in vehNamedVersion, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch, mut scheduler](
+            lambda[in dt, in ownerCount, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in vehScopedRef, in recordsRef, in ownersRef, in vehAssetManagerRef, in hasVehEnv, in vehNamedVersion, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch](
                 in EntityID entity,
                 mut VehicleComponent vc
             ) -> void{
@@ -3665,7 +3635,7 @@ void StepEcsPhysicsSubsystemBridges(
                 }
                 if(hasVehEnv)
                     vc.controller.applyWheelAndWindEnvironment(physicsWorld, envScratch, dt);
-                vc.controller.stepWithScheduler(physicsWorld, vc.input, dt, scheduler);
+                vc.controller.step(physicsWorld, vc.input, dt);
                 for(usize ei = 0u; ei < vc.controller.stepEvents.size(); ++ei){
                     EcsVehicleTelemetryEvent telEv;
                     telEv.entity = entity;
@@ -4224,20 +4194,9 @@ void StepEcsPhysicsSubsystemBridges(
                 }
             }
         }
-        usize activeSoftCandidateCount = 0u;
-        if(gpuSoftReady && softEnvGpuSupported){
-            for(in auto row : softView){
-                if(Get<1>(row).enabled && (!Get<1>(row).softBody.particles.empty() || Get<1>(row).softBodyAsset.valid())){
-                    ++activeSoftCandidateCount;
-                    if(activeSoftCandidateCount >= 2u)
-                        break;
-                }
-            }
-        }
-        const b8 deferGpuDeform = (activeSoftCandidateCount >= 2u);
         scratch.softBodyPairwiseEntriesScratch.clear();
         softView.each(
-            lambda[in dt, in softGravityW, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in softOwnerCount, in gpuSoftReady, in softEnvGpuSupported, in deferGpuDeform, in wantSoftBodyImpactEvents, in softScopedRef, in softRecordsRef, in softOwnersRef, in softShapeOwnersRef, in softAssetManagerRef, in softBodyMeshSystem, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch, mut scheduler, mut gpuDispatcher](in EntityID entity, mut SoftBodyComponent sb) -> void{
+            lambda[in dt, in softGravityW, in hasAnyPhysicsParents, in collisionLayerMatrix, in collisionLayerMatrixChanged, in softOwnerCount, in gpuSoftReady, in softEnvGpuSupported, in wantSoftBodyImpactEvents, in softScopedRef, in softRecordsRef, in softOwnersRef, in softShapeOwnersRef, in softAssetManagerRef, mut assetCache, mut world, mut physicsWorld, mut envScratch, mut scratch, mut gpuDispatcher](in EntityID entity, mut SoftBodyComponent sb) -> void{
                 if(!sb.enabled)
                     return;
                 mut EcsSoftBodySyncState syncState = scratch.softBodySyncStates.try_emplace(entity, EcsSoftBodySyncState()).first.value();
@@ -4432,47 +4391,19 @@ void StepEcsPhysicsSubsystemBridges(
                 Aabb3D gpuStepWorldBox;
                 b8 hasGpuStepWorldBox = false;
                 if(softGpuEligible){
-                    SoftBodyGpuDeformTarget deformTarget;
-                    b8 hasDeformTarget = false;
-                    TransformComponent worldXf;
-                    if(!deferGpuDeform && softBodyMeshSystem.has_value()){
-                        EcsWorldPose worldPose;
-                        if(ResolveEcsSubsystemWorldPoseCached(entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, worldPose)){
-                            worldXf.position = worldPose.transform.position;
-                            worldXf.rotation = worldPose.transform.rotation;
-                            worldXf.scale = worldPose.scale;
-                        }
-                        hasDeformTarget = softBodyMeshSystem.value().tryBuildGpuDeformTarget(entity, worldXf, sb.softBody.isWorldSpaceBaked(), deformTarget);
-                    }
-                    const b8 useInlineDeform = hasDeformTarget && !deferGpuDeform;
-                    b8 gpuCallOk = false;
-                    if(useInlineDeform)
-                        gpuCallOk = gpuDispatcher.stepSoftBodyGpu(sb.softBody, physicsWorld, Optional<in PhysicsEnvironment>(envScratch), dt, true, Optional<in SoftBodyGpuDeformTarget>(deformTarget), gpuStepWorldBox, true);
-                    else
-                        gpuCallOk = gpuDispatcher.stepSoftBodyGpu(sb.softBody, physicsWorld, Optional<in PhysicsEnvironment>(envScratch), dt, true, Optional<in SoftBodyGpuDeformTarget>(), gpuStepWorldBox, true);
-                    if(gpuCallOk){
+                    if(gpuDispatcher.stepSoftBodyGpu(sb.softBody, physicsWorld, Optional<in PhysicsEnvironment>(envScratch), dt, true, gpuStepWorldBox, true)){
                         steppedOnGpu = true;
                         hasGpuStepWorldBox = true;
-                        if(useInlineDeform){
-                            const RuntimeMeshLocalBounds localBounds = ComputeSoftBodyLocalBoundsFromWorldAabb(gpuStepWorldBox, sb.softBody.isWorldSpaceBaked(), worldXf);
-                            softBodyMeshSystem.value().markGpuDeformed(entity, sb.softBody, worldXf, localBounds, gpuDispatcher.lastComputeToken());
-                        }
-                        else if(!deferGpuDeform && softBodyMeshSystem.has_value()){
-                            softBodyMeshSystem.value().clearGpuDeformOverride(entity);
-                        }
                     }
                 }
                 if(!steppedOnGpu){
-                    if(softBodyMeshSystem.has_value())
-                        softBodyMeshSystem.value().clearGpuDeformOverride(entity);
                     sb.softBody.applyEnvironment(physicsWorld, envScratch, softGravityW, dt);
-                    sb.softBody.stepWithScheduler(physicsWorld, dt, scheduler);
+                    sb.softBody.step(physicsWorld, dt);
                 }
                 if(!sb.softBody.particles.empty()){
                     EcsSoftBodyPairwiseEntry pwEntry;
                     pwEntry.entity = entity;
                     pwEntry.steppedOnGpu = steppedOnGpu;
-                    pwEntry.postStepDeformVersion = sb.softBody.deformVersion;
                     if(hasGpuStepWorldBox){
                         pwEntry.worldAabb = gpuStepWorldBox;
                         pwEntry.hasWorldAabb = true;
@@ -4564,81 +4495,6 @@ void StepEcsPhysicsSubsystemBridges(
                     const f32 combFric = Clamp(CombineMaterialWithMode(Max(entryA.friction, 0.0f), Max(entryB.friction, 0.0f), fricMode), 0.0f, 1.0f);
                     const f32 combStiff = Clamp(0.5f * (entryA.selfCollisionStiffness + entryB.selfCollisionStiffness), 0.1f, 1.0f);
                     CollideSoftBodiesWithAabbs(sbA.softBody, sbB.softBody, entryA.worldAabb, entryB.worldAabb, combFric, combStiff);
-                }
-            }
-        }
-        if(deferGpuDeform && gpuSoftReady && softBodyMeshSystem.has_value()){
-            scratch.deferredSoftBatchParticlesScratch.clear();
-            scratch.deferredSoftBatchItemsScratch.clear();
-            scratch.deferredSoftBatchMetaScratch.clear();
-            for(usize i = 0u; i < activeSoftCount; ++i){
-                in EcsSoftBodyPairwiseEntry entry = scratch.softBodyPairwiseEntriesScratch[i];
-                if(!entry.steppedOnGpu || !world.alive(entry.entity))
-                    continue;
-                const Optional<mut SoftBodyComponent> sbOpt = world.borrowComponent<SoftBodyComponent>(entry.entity);
-                if(!sbOpt.has_value())
-                    continue;
-                in SoftBodyComponent sbComp = sbOpt.value();
-                if(!sbComp.enabled || sbComp.softBody.particles.empty())
-                    continue;
-                TransformComponent worldXf;
-                EcsWorldPose worldPose;
-                if(ResolveEcsSubsystemWorldPoseCached(entry.entity, hasAnyPhysicsParents, world, scratch.writeBackPoseCache, worldPose)){
-                    worldXf.position = worldPose.transform.position;
-                    worldXf.rotation = worldPose.transform.rotation;
-                    worldXf.scale = worldPose.scale;
-                }
-                SoftBodyGpuDeformTarget deformTarget;
-                if(softBodyMeshSystem.value().tryBuildGpuDeformTarget(entry.entity, worldXf, sbComp.softBody.isWorldSpaceBaked(), deformTarget)){
-                    u32 pOff = 0u;
-                    u32 pCnt = 0u;
-                    gpuDispatcher.appendSoftBodyGpuParticles(sbComp.softBody, scratch.deferredSoftBatchParticlesScratch, pOff, pCnt);
-                    if(pCnt > 0u){
-                        SoftBodyGpuDeformBatchItem item;
-                        item.particleOffset = pOff;
-                        item.particleCount = pCnt;
-                        item.target = deformTarget;
-                        scratch.deferredSoftBatchItemsScratch.push_back(item);
-
-                        EcsDeferredSoftDeformMeta meta;
-                        meta.entity = entry.entity;
-                        meta.worldTransform = worldXf;
-                        meta.worldAabb = entry.worldAabb;
-                        meta.hasWorldAabb = entry.hasWorldAabb;
-                        meta.postStepDeformVersion = entry.postStepDeformVersion;
-                        scratch.deferredSoftBatchMetaScratch.push_back(meta);
-                    }
-                    else{
-                        softBodyMeshSystem.value().clearGpuDeformOverride(entry.entity);
-                    }
-                }
-                else{
-                    softBodyMeshSystem.value().clearGpuDeformOverride(entry.entity);
-                }
-            }
-            if(!scratch.deferredSoftBatchItemsScratch.empty()){
-                const b8 batchOk = gpuDispatcher.deformSoftBodyMeshBatchGpu(
-                    Span<f32x4>(scratch.deferredSoftBatchParticlesScratch.data(), scratch.deferredSoftBatchParticlesScratch.size()),
-                    Span<SoftBodyGpuDeformBatchItem>(scratch.deferredSoftBatchItemsScratch.data(), scratch.deferredSoftBatchItemsScratch.size())
-                );
-                const QueueSubmissionToken batchTok = gpuDispatcher.lastComputeToken();
-                for(usize mi = 0u; mi < scratch.deferredSoftBatchMetaScratch.size(); ++mi){
-                    in EcsDeferredSoftDeformMeta meta = scratch.deferredSoftBatchMetaScratch[mi];
-                    if(!batchOk){
-                        softBodyMeshSystem.value().clearGpuDeformOverride(meta.entity);
-                        continue;
-                    }
-                    const Optional<mut SoftBodyComponent> sbOpt = world.borrowComponent<SoftBodyComponent>(meta.entity);
-                    if(!sbOpt.has_value()){
-                        softBodyMeshSystem.value().clearGpuDeformOverride(meta.entity);
-                        continue;
-                    }
-                    in SoftBodyComponent sbComp = sbOpt.value();
-                    Aabb3D postBox = meta.worldAabb;
-                    if(!meta.hasWorldAabb || sbComp.softBody.deformVersion != meta.postStepDeformVersion)
-                        postBox = sbComp.softBody.computeWorldAabb();
-                    const RuntimeMeshLocalBounds localBounds = ComputeSoftBodyLocalBoundsFromWorldAabb(postBox, sbComp.softBody.isWorldSpaceBaked(), meta.worldTransform);
-                    softBodyMeshSystem.value().markGpuDeformed(meta.entity, sbComp.softBody, meta.worldTransform, localBounds, batchTok);
                 }
             }
         }
@@ -5700,14 +5556,14 @@ void EmitCustomGpuRenderTransformBinding(
     in Transform3D worldXf,
     in VectorSingle linearVelocity,
     in f32 sleepTime,
-    mut Vector<GpuPhysicsBodyPose> outCustomPoses,
+    mut Vector<GpuPhysicsExportPose> outCustomPoses,
     mut GpuPhysicsRenderTransformBinding outBinding
 ){
     const u32 poseIdx = cast<u32>(outCustomPoses.size());
-    GpuPhysicsBodyPose customPose;
-    customPose.originPad = f32x4(worldXf.position.x, worldXf.position.y, worldXf.position.z, sleepTime);
+    GpuPhysicsExportPose customPose;
+    customPose.originSleepTime = f32x4(worldXf.position.x, worldXf.position.y, worldXf.position.z, sleepTime);
     customPose.rotation = f32x4(SafeNormalizeQuat(VectorSingle(worldXf.rotation)));
-    customPose.sweepDispFlags = f32x4(linearVelocity.x, linearVelocity.y, linearVelocity.z, 0.0f);
+    customPose.linearVelocityPad = f32x4(linearVelocity.x, linearVelocity.y, linearVelocity.z, 0.0f);
     outCustomPoses.push_back(customPose);
     outBinding.bodyDestFlags = u32x4(s_GpuRenderBindingCustomPoseBit | poseIdx, destIndex, entity.index(), exportFlags);
     outBinding.scalePad = f32x4(entityScale * localScale, 0.0f);
@@ -5777,7 +5633,7 @@ b8 EmitArticulationPoseGpuRenderBinding(
     in b8 hasAnyPhysicsParents,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
-    mut Vector<GpuPhysicsBodyPose> outCustomPoses,
+    mut Vector<GpuPhysicsExportPose> outCustomPoses,
     mut GpuPhysicsRenderTransformBinding outBinding
 ){
     if(!hasExportComponent)
@@ -5831,7 +5687,7 @@ b8 TryExportEcsRagdollBoneBinding(
     in b8 hasExportComponent,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
-    mut Vector<GpuPhysicsBodyPose> outCustomPoses,
+    mut Vector<GpuPhysicsExportPose> outCustomPoses,
     mut GpuPhysicsRenderTransformBinding outBinding
 ){
     if(!rc.enabled || !rc.initialized)
@@ -5858,7 +5714,7 @@ b8 TryExportEcsArticulationLinkBinding(
     in b8 hasExportComponent,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
-    mut Vector<GpuPhysicsBodyPose> outCustomPoses,
+    mut Vector<GpuPhysicsExportPose> outCustomPoses,
     mut GpuPhysicsRenderTransformBinding outBinding
 ){
     if(!ac.enabled || !ac.initialized)
@@ -5889,7 +5745,7 @@ b8 TryExportEcsVehicleWheelBinding(
     in b8 hasExportComponent,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
-    mut Vector<GpuPhysicsBodyPose> outCustomPoses,
+    mut Vector<GpuPhysicsExportPose> outCustomPoses,
     mut GpuPhysicsRenderTransformBinding outBinding
 ){
     if(!vc.enabled || !vc.initialized || !hasExportComponent)
@@ -5930,7 +5786,7 @@ b8 TryBuildEcsGpuRenderTransformBinding(
     in b8 hasExportComponent,
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
-    mut Vector<GpuPhysicsBodyPose> outCustomPoses,
+    mut Vector<GpuPhysicsExportPose> outCustomPoses,
     mut GpuPhysicsRenderTransformBinding outBinding
 ){
     if(exportTarget == GpuRenderTransformExportTarget::RagdollBone){
@@ -6049,7 +5905,7 @@ void AppendEcsPassGpuRenderTransformBindings(
     mut World world,
     mut HashMap<EntityID, EcsWorldPose> poseCache,
     mut Vector<GpuPhysicsRenderTransformBinding> outBindings,
-    mut Vector<GpuPhysicsBodyPose> outCustomPoses
+    mut Vector<GpuPhysicsExportPose> outCustomPoses
 ){
     if(instanceEntityIds.empty())
         return;

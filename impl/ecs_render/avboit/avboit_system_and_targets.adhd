@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/avboit/gpu/binding_slots.adhd>
-#include <impl/ecs_render/avboit/gpu/depth_warp_cs.adhd>
-#include <impl/ecs_render/avboit/gpu/integrate_cs.adhd>
+#include <impl/ecs_render/avboit/binding_slots.adhd>
+#include <impl/ecs_render/avboit/depth_warp_cs.adhd>
+#include <impl/ecs_render/avboit/integrate_cs.adhd>
 #include <impl/ecs_render/avboit/types.adhd>
 #include <impl/assets_graphics/transparent_subsystem.adhd>
 #include <impl/ecs_render/avboit/avboit_raster_configuration.adhd>
@@ -15,7 +15,6 @@
 #include <impl/ecs_render/kernel/renderer_constants_private.adhd>
 #include <impl/ecs_render/kernel/renderer_format_private.adhd>
 #include <impl/ecs_render/refraction/refraction_target_builder.adhd>
-#include <impl/ecs_render/refraction/types.adhd>
 #include <impl/ecs_render/shader/shader_system.adhd>
 
 
@@ -308,13 +307,6 @@ b8 RendererAvboitSystem::createAvboitFrameTargets(mut DeferredFrameTargets creat
     return true;
 }
 
-b8 AssignAvboitHandle<HandleT>(in Expected<HandleT> registered, mut HandleT outHandle){
-    if(!registered.has_value())
-        return false;
-    outHandle = registered.value();
-    return true;
-}
-
 b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameTargets createdTargets, mut AvboitFrameTargets avboitTargets){
     mut Device device = this.m_graphics.getDevice();
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
@@ -342,14 +334,14 @@ b8 RendererAvboitSystem::registerAvboitFrameTargetDescriptors(mut DeferredFrameT
     assert(!avboitTargets.refractionTileArgumentsDescriptor.valid());
 
     const b8 ok =
-        AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.coverageBuffer), avboitTargets.coverageBufferDescriptor)
-        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.depthWarpBuffer), avboitTargets.depthWarpBufferDescriptor)
-        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.controlBuffer), avboitTargets.controlBufferDescriptor)
-        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.extinctionBuffer), avboitTargets.extinctionBufferDescriptor)
-        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.extinctionOverflowBuffer), avboitTargets.extinctionOverflowBufferDescriptor)
-        && AssignAvboitHandle(avboitTargets.descriptors.registerRWTexture3D<f32>(heap, avboitTargets.transmittanceTexture, avboitTargets.transmittanceFormat, s_FramebufferSubresources, TextureDimension::Texture3D), avboitTargets.transmittanceTextureStorageDescriptor)
-        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionTileList), avboitTargets.refractionTileListDescriptor)
-        && AssignAvboitHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionTileArguments), avboitTargets.refractionTileArgumentsDescriptor)
+        AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.coverageBuffer), avboitTargets.coverageBufferDescriptor)
+        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.depthWarpBuffer), avboitTargets.depthWarpBufferDescriptor)
+        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.controlBuffer), avboitTargets.controlBufferDescriptor)
+        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.extinctionBuffer), avboitTargets.extinctionBufferDescriptor)
+        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.extinctionOverflowBuffer), avboitTargets.extinctionOverflowBufferDescriptor)
+        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWTexture3D<f32>(heap, avboitTargets.transmittanceTexture, avboitTargets.transmittanceFormat, s_FramebufferSubresources, TextureDimension::Texture3D), avboitTargets.transmittanceTextureStorageDescriptor)
+        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionTileList), avboitTargets.refractionTileListDescriptor)
+        && AssignDescriptorHandle(avboitTargets.descriptors.registerRWBuffer<u32>(heap, avboitTargets.refractionTileArguments), avboitTargets.refractionTileArgumentsDescriptor)
     ;
     if(!ok){
         RetireAvboitTargetDescriptors(heap, avboitTargets);

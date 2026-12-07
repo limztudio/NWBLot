@@ -9,13 +9,7 @@
 
 
 const u32 s_MaterialBinaryMagic = 0x4D544C41u;
-const usize s_MaterialShaderEntryBytes = 65u;
-const u8 s_MaterialPixelShaderStageValue = 4u;
-const u8 s_MaterialMeshShaderStageValue = 7u;
-const usize s_MaterialShaderStageCount = 14u;
-const usize s_MaterialTypedLayoutBlockBytes = 80u;
-const usize s_MaterialTypedLayoutFieldBytes = 88u;
-const usize s_MaterialResourceReferenceBytes = 200u;
+const usize s_MaterialShaderStageCount = cast<usize>(ShaderType::kCount);
 const u32 s_MaterialTypedWordBytes = 4u;
 const u32 s_MaterialTypedValueComponentCount = 4u;
 const StringView s_MaterialAvboitAccumulatePassLabel = "accumulate";
@@ -179,6 +173,10 @@ class MaterialResourceReferenceBinary{
     public u32 resourceKind = 0u;
     public u32 constantByteOffset = 0u;
 }
+
+static_assert(size_of<MaterialTypedLayoutBlockBinary>() == 80u, "MaterialTypedLayoutBlockBinary layout size mismatch");
+static_assert(size_of<MaterialTypedLayoutFieldBinary>() == 88u, "MaterialTypedLayoutFieldBinary layout size mismatch");
+static_assert(size_of<MaterialResourceReferenceBinary>() == 200u, "MaterialResourceReferenceBinary layout size mismatch");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

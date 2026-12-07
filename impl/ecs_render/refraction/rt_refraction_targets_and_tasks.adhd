@@ -132,8 +132,7 @@ RayTracingRefractionGraphResources ResolveRefractionGraphTaskResources(
 ){
     RayTracingRefractionGraphResources resources = sourceResources;
     if(resources.usesHardwareTrace && !IsRefractionHardwareDispatchReady(true, hasPreparationFlag, preparationReady)){
-        resources.pipeline.reset();
-        resources.densePipeline.reset();
+        resources.hardwarePipelinesReady = false;
         resources.usesHardwareTrace = false;
         resources.tlasHeapHandle = GpuDescriptorHandleInvalid();
         resources.materialContextSlotsHeapSlot = 0u;
@@ -230,7 +229,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
     const Array<GpuTaskResourceUse, 1u> tileClearUse(WriteUse(tileArguments, ResourceStates::CopyDest));
     GpuTaskDesc tileClearDesc;
     tileClearDesc.setIdentity(s_RenderNameRenderAvboitRefractionTileArgumentsClear).setMarkerLabel(s_RefractionTileArgumentsClearLabel).setDependency(inputs.avboitFinalTask).setResourceUses(tileClearUse);
-    const auto tileClearTask = this.m_graph.addPayloadTask(tileClearDesc, RefractionClearTileArgumentsGraphTask(this.m_graphics, deferredTargets.avboit.refractionTileArguments, tileArguments));
+    const auto tileClearTask = this.m_graph.addPayloadTask(tileClearDesc, RefractionClearBufferGraphTask(this.m_graphics, deferredTargets.avboit.refractionTileArguments, tileArguments, s_TimingScopeRefractionClearTileArguments, false));
     if(!tileClearTask.has_value())
         return MakeUnexpected(Failure());
     const Array<GpuTaskResourceUse, 4u> tileUses(
@@ -259,7 +258,7 @@ Expected<GpuTaskId> FrameGraphRefractionResolve::declare(in FrameGraphRefraction
         const Array<GpuTaskResourceUse, 1u> clearUse(WriteUse(refractionCounters, ResourceStates::CopyDest));
         GpuTaskDesc clearDesc;
         clearDesc.setIdentity(s_RenderNameRenderRefractionDiagnosticsClear).setMarkerLabel(s_RefractionDiagnosticsClearLabel).setScheduling(refractionTileScheduling).setDependency(tileTask.value()).setResourceUses(clearUse);
-        const auto clearTask = this.m_graph.addPayloadTask(clearDesc, RefractionClearStatisticsGraphTask(refractionResources.statistics.counters, refractionCounters));
+        const auto clearTask = this.m_graph.addPayloadTask(clearDesc, RefractionClearBufferGraphTask(refractionResources.statistics.counters, refractionCounters, true));
         if(!clearTask.has_value())
             return MakeUnexpected(Failure());
         refractionDiagnosticClear = clearTask.value();

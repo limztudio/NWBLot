@@ -8,6 +8,7 @@ target_compile_definitions(nwb_fbx_to_nwb_lib PUBLIC __TBB_NO_IMPLICIT_LINKAGE=1
 unset(_nwb_fbx_to_nwb_lib_adhd)
 
 nwb_declare_executable(nwb_fbx_to_nwb)
+nwb_mark_tool_executable(nwb_fbx_to_nwb)
 nwb_target_adhd_sources(nwb_fbx_to_nwb NAMESPACE "NWB::FbxToNwb" SOURCES "${CMAKE_CURRENT_LIST_DIR}/main.adhd")
 target_link_libraries(nwb_fbx_to_nwb PUBLIC nwb_utilities_global PRIVATE nwb_fbx_to_nwb_lib nwb_logclient)
 

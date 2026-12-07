@@ -2,10 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/gi/gpu/surfel/surfel_binding_slots.adhd>
-#include <impl/ecs_render/gi/gpu/surfel/surfel_coverage.adhd>
-#include <impl/ecs_render/gi/gpu/surfel/surfel_hash.adhd>
-#include <impl/ecs_render/gi/gpu/surfel/surfel_spawn_policy.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_binding_slots.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_coverage.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_hash.adhd>
+#include <impl/ecs_render/gi/surfel/surfel_spawn_policy.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/value_storage.adhd>
@@ -595,28 +595,17 @@ void VerifySoftShadowResolveDispatchBuilder_AlternatingHistoryUsesTheNewMomentsA
     opaque.phase = SoftShadowOpaqueResolvePhase::TemporalAndWavelet;
     const SoftShadowResolveDispatch noHistory = BuildOpaqueSoftShadowDispatch(opaque, true, targets);
     const SoftShadowResolveDispatch second = BuildTransparentSoftShadowDispatch(transparent, true, targets);
-    transparent.dispatchTemporalMerge = true;
-    const SoftShadowResolveDispatch ownMerge = BuildTransparentSoftShadowDispatch(transparent, true, targets);
 
-    EXPECT_EQ(first.firstWaveletResources.inputColor, 31u);
-    EXPECT_EQ(first.firstWaveletResources.moments, 32u);
-    EXPECT_TRUE(first.graphOwnsFirstWaveletInputState);
-    EXPECT_TRUE(first.graphOwnsWaveletMomentsEntryState);
-    EXPECT_TRUE(first.graphOwnsFirstWaveletOutputState);
+    EXPECT_EQ(first.firstWaveletResources.inputColor.slot, 31u);
+    EXPECT_EQ(first.firstWaveletResources.moments.slot, 32u);
     EXPECT_FALSE(first.firstWaveletWritesHalfA);
     EXPECT_EQ(first.fold, SoftShadowUpsampleFold::Overwrite);
-    EXPECT_EQ(noHistory.firstWaveletResources.inputColor, 33u);
-    EXPECT_FALSE(noHistory.graphOwnsFirstWaveletInputState);
+    EXPECT_EQ(noHistory.firstWaveletResources.inputColor.slot, 33u);
 
-    EXPECT_EQ(second.firstWaveletResources.inputColor, 41u);
-    EXPECT_EQ(second.firstWaveletResources.moments, 42u);
-    EXPECT_TRUE(second.graphOwnsFirstWaveletInputState);
-    EXPECT_TRUE(second.graphOwnsWaveletMomentsEntryState);
-    EXPECT_TRUE(second.graphOwnsFirstWaveletOutputState);
+    EXPECT_EQ(second.firstWaveletResources.inputColor.slot, 41u);
+    EXPECT_EQ(second.firstWaveletResources.moments.slot, 42u);
     EXPECT_TRUE(second.firstWaveletWritesHalfA);
     EXPECT_EQ(second.fold, SoftShadowUpsampleFold::Multiply);
-    EXPECT_FALSE(ownMerge.graphOwnsFirstWaveletInputState);
-    EXPECT_FALSE(ownMerge.graphOwnsWaveletMomentsEntryState);
 }
 
 void VerifySoftShadowWavelet_IndependentFreshTemporalInputsPermitExactlyOneWaveletPerChannel(){

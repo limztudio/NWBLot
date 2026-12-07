@@ -3,8 +3,8 @@
 
 
 #include <impl/assets_shader/gpu_readback.adhd>
-#include <impl/ecs_render/shadow/gpu/light_space_view_types.adhd>
-#include <impl/ecs_render/shadow/gpu/push_constants.adhd>
+#include <impl/ecs_render/shadow/light_space_view_types.adhd>
+#include <impl/ecs_render/shadow/push_constants_types.adhd>
 #include <impl/ecs_render/shadow/light_space_settings.adhd>
 
 

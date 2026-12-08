@@ -19,16 +19,30 @@ NWB_ADHD_BEGIN
 
 struct CompiledSlangMetadata;
 
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 namespace SlangBackend{
-    [[nodiscard]] b8 Emit(
-        const TranslationUnit& unit,
-        const SymbolTable& symbols,
-        MStringView namespacePath,
-        MetaArena& arena,
-        MString& outSlang,
-        MVector<ParseError>& errors,
-        CompiledSlangMetadata* outMetadata = nullptr
-    );
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[[nodiscard]] b8 Emit(
+    const TranslationUnit& unit,
+    const SymbolTable& symbols,
+    MStringView namespacePath,
+    MetaArena& arena,
+    MString& outSlang,
+    MVector<ParseError>& errors,
+    CompiledSlangMetadata* outMetadata = nullptr
+);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 };
 
 

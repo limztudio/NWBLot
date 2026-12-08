@@ -18,18 +18,28 @@ NWB_ADHD_BEGIN
 
 
 namespace CppBackend{
-    [[nodiscard]] b8 Emit(
-        const TranslationUnit& unit,
-        const SymbolTable& symbols,
-        MStringView namespacePath,
-        MStringView headerFilename,
-        MetaArena& arena,
-        MString& outHeader,
-        MString& outSource,
-        MVector<ParseError>& errors,
-        Span<const NamespacePreambleConfig> namespacePreambles = {},
-        const SubsystemCodegenConfig& subsystemConfig = {}
-    );
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[[nodiscard]] b8 Emit(
+    const TranslationUnit& unit,
+    const SymbolTable& symbols,
+    MStringView namespacePath,
+    MStringView headerFilename,
+    MetaArena& arena,
+    MString& outHeader,
+    MString& outSource,
+    MVector<ParseError>& errors,
+    Span<const NamespacePreambleConfig> namespacePreambles = {},
+    const SubsystemCodegenConfig& subsystemConfig = {}
+);
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 };
 
 

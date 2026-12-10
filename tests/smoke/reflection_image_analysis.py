@@ -26,6 +26,20 @@ FOREGROUND_REGION = (0.21, 0.59, 0.79, 0.65)
 EXTERIOR_REGIONS = ((0.02, 0.05, 0.20, 0.95), (0.80, 0.05, 0.98, 0.95), (0.2, 0.05, 0.8, 0.24))
 
 
+def encode_radiance(value):
+    mapped = max(0.0, value) / (1.0 + max(0.0, value))
+    encoded = mapped * 12.92 if mapped <= 0.0031308 else 1.055 * mapped ** (1.0 / 2.4) - 0.055
+    return round(255 * encoded)
+
+
+def decode_radiance(value, *, max_mapped=None):
+    encoded = value / 255.0
+    mapped = encoded / 12.92 if encoded <= 0.04045 else ((encoded + 0.055) / 1.055) ** 2.4
+    if max_mapped is not None and mapped >= max_mapped:
+        raise SmokeFailure(f"saturated channel value {value}")
+    return mapped / (1.0 - mapped) if mapped < 1.0 else math.inf
+
+
 class ReflectionImageAnalysis:
     @staticmethod
     def validate_frame(frame):

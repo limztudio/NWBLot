@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_graphics/bindless/binding_slots.adhd>
 #include <impl/ecs_render/refraction/types.adhd>
 
 
@@ -25,7 +26,7 @@ class RtRefractionState : NoCopy{
 
 u32 SelectRefractionCertifiedInstanceIndex(in b8 csg, in u32 certifiedInstanceIndex){
     if(csg)
-        return s_RtInvalidSlot;
+        return s_BindlessInvalidSlot;
     return certifiedInstanceIndex;
 }
 

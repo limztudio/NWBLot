@@ -78,7 +78,7 @@ Expected<Sha256Digest> ReadFontAtlasSha256Digest(in Span<u8> bytes, mut usize cu
 
 b8 CheckFontAtlasGuardedOverlap(in FontAtlasPayload payload){
     for(usize groupIndex = 0u; groupIndex < payload.groups.size(); ++groupIndex){
-        in FontAtlasGroup group = payload.groups[groupIndex];
+        in FontImageGroup group = payload.groups[groupIndex];
         if(!ValidateFontAtlasGroupGuardedOverlap(
             payload.glyphs,
             cast<u32>(groupIndex),
@@ -110,7 +110,7 @@ b8 ValidateFontAtlasPayloadWithOptions(in FontAtlasPayload payload, in b8 verify
     ))
         return false;
     u64 pixelBytes = 0u;
-    for(in FontAtlasGroup group : payload.groups){
+    for(in FontImageGroup group : payload.groups){
         if(!ValidateFontAtlasGroupPixelChunkWithDigestOption(
             group.width,
             group.height,
@@ -129,7 +129,7 @@ b8 ValidateFontAtlasPayloadWithOptions(in FontAtlasPayload payload, in b8 verify
             return false;
         if(glyph.drawable == 0u)
             continue;
-        in FontAtlasGroup group = payload.groups[glyph.group];
+        in FontImageGroup group = payload.groups[glyph.group];
         if(!ValidateFontAtlasGlyphGroupRect(glyph, index, group.width, group.height, group.channelCount, payload.guardTexels))
             return false;
     }
@@ -257,7 +257,7 @@ b8 DeserializeFontAtlasBinaryInto(in Span<u8> bytes, mut FontAtlasPayload outPay
     u64 pixelBytes = 0u;
     for(u32 index = 0u; index < header.groupCount; ++index){
         outPayload.groups.emplace_back();
-        mut FontAtlasGroup group = outPayload.groups.back();
+        mut FontImageGroup group = outPayload.groups.back();
         const Expected<FontAtlasBinaryGroupHeader> groupHeader = TryReadFontAtlasGroupHeader(bytes, cursor);
         if(!groupHeader.has_value())
             return false;
@@ -301,7 +301,7 @@ b8 DeserializeFontAtlasBinaryInto(in Span<u8> bytes, mut FontAtlasPayload outPay
 
 b8 SerializeFontAtlasPayloadValidatedInto(in FontAtlasPayload payload, mut Vector<u8> outBinary){
     usize size = ComputeFontAtlasInitialBinaryBytes(s_FontAtlasBinaryHeaderBytes, s_FontAtlasBinaryGlyphBytes, payload.glyphs.size());
-    for(in FontAtlasGroup group : payload.groups)
+    for(in FontImageGroup group : payload.groups)
         size = AccumulateFontAtlasChunkBytes(size, s_FontAtlasBinaryGroupHeaderBytes, group.pixels.size());
     for(in FontAtlasPositioningTable table : payload.positioningTables)
         size = AccumulateFontAtlasChunkBytes(size, s_FontAtlasBinaryTableHeaderBytes, table.bytes.size());
@@ -333,7 +333,7 @@ b8 SerializeFontAtlasPayloadValidatedInto(in FontAtlasPayload payload, mut Vecto
         outBinary
     );
     AppendFontAtlasGlyphsBinary(payload.glyphs, outBinary);
-    for(in FontAtlasGroup group : payload.groups){
+    for(in FontImageGroup group : payload.groups){
         if(!AppendFontAtlasGroupChunk(group.width, group.height, group.channelCount, group.sha256.bytes, group.pixels, outBinary)){
             outBinary.clear();
             return false;

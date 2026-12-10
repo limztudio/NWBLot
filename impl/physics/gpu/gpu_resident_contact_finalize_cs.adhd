@@ -10,335 +10,343 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/gpu_resident_contact_finalize_cs"), shader_opt("maximal")]
-class GpuResidentContactFinalizePipeline{
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_contact_scatter_cs"), shader_opt("maximal")]
+void ResidentContactScatterKernel(
+    in GpuBuffer<GpuPhysicsPrepCounters> prepCounters,
+    in GpuBuffer<u32> colorMeta,
+    in GpuBuffer<GpuPhysicsContactConstraint> rawConstraints,
+    out GpuBuffer<GpuPhysicsContactConstraint> constraints,
+    in GpuBuffer<GpuPhysicsContactMetaFeat> rawMetaFeats,
+    out GpuBuffer<GpuPhysicsContactMetaFeat> sortedMetaFeats,
+    out GpuBuffer<f32x4> contactTotalImp,
+    in GpuBuffer<f32x4> rawAux,
+    out GpuBuffer<f32x4> sortedAux
+){
+    const u32 tid = GpuIndex();
+    const u32 totalCount = prepCounters[0u].activeContactCount;
+    if(tid >= totalCount)
+        return;
+
+    const GpuPhysicsContactMetaFeat rawMf = rawMetaFeats[tid];
+    const u32 colorIdx = rawMf.colorCountSubKey & 0xffu;
+    const u32 localIdx = rawMf.colorLocalIndex;
+    const u32 colorOffset = colorMeta[colorIdx * 2u + 0u];
+    const u32 colorCount = colorMeta[colorIdx * 2u + 1u];
+    if(localIdx >= colorCount)
+        return;
+    const u32 dstIdx = colorOffset + localIdx;
+    GpuPhysicsContactConstraint gcScatter = rawConstraints[tid];
+    if(
+        gcScatter.indicesCountFlags.w != s_NullIndex
+        && rawAux.valid()
+        && sortedAux.valid()
+    ){
+        const u32 rawAuxBase = (gcScatter.indicesCountFlags.w & s_GpuContactAuxIndexMask) * s_GpuContactAuxStrideFloat4;
+        const u32 dstAuxBase = dstIdx * s_GpuContactAuxStrideFloat4;
+        sortedAux[dstAuxBase + 0u] = rawAux[rawAuxBase + 0u];
+        sortedAux[dstAuxBase + 1u] = rawAux[rawAuxBase + 1u];
+        sortedAux[dstAuxBase + 2u] = rawAux[rawAuxBase + 2u];
+        sortedAux[dstAuxBase + 3u] = rawAux[rawAuxBase + 3u];
+        gcScatter.indicesCountFlags.w = (gcScatter.indicesCountFlags.w & ~s_GpuContactAuxIndexMask) | (dstIdx & s_GpuContactAuxIndexMask);
+    }
+    constraints[dstIdx] = gcScatter;
+    sortedMetaFeats[dstIdx] = rawMf;
+    if(contactTotalImp.valid())
+        contactTotalImp[dstIdx] = VectorSingle(0.0f);
+}
+
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_contact_store_warm_cs"), shader_opt("maximal")]
+void ResidentContactStoreWarmKernel(
+    in GpuBuffer<GpuPhysicsContactConstraint> constraints,
+    in GpuBuffer<GpuPhysicsContactImpulseOut> contactImpOuts,
+    in GpuBuffer<GpuPhysicsContactMetaFeat> sortedMetaFeats,
+    mut GpuRWRawBuffer warmNext,
+    mut GpuRWRawBuffer prepCounters,
+    mut GpuBuffer<GpuPhysicsEvent> events,
+    in GpuBuffer<GpuPhysicsShapeMaterial> shapeMats,
+    in GpuBuffer<GpuPhysicsBodySim> bodySims,
+    in u32 warmTableCapacity,
+    in u32 maxEvents,
+    in u32 flags,
+    in f32 hitEventThreshold
+){
+    const u32 tid = GpuIndex();
+    const u32 totalCount = prepCounters.loadU32(s_GpuPrepCounterActiveContactCountOff);
+    if(tid >= totalCount)
+        return;
+
+    u32 warmMask = 0u;
+    if(warmTableCapacity > 0u)
+        warmMask = warmTableCapacity - 1u;
+    const b8 hasHitEvents = (flags & s_GpuResPrepFlagHasHitEvents) != 0u;
+
+    const GpuPhysicsContactMetaFeat mf = sortedMetaFeats[tid];
+    const GpuPhysicsContactImpulseOut imp = contactImpOuts[tid];
+    const VectorSingle impFric = imp.frictionTwistRollX;
+    const VectorSingle impTotalNorm = imp.totalNormalImpulses;
+    const u32 ptCount = Min((mf.colorCountSubKey >> 28u) & 7u, s_ShaderPhysicsMaxManifoldPoints);
+    const u32 manifoldSubKey = (mf.colorCountSubKey >> 31u) & 1u;
+    const u32 shapeA = mf.shapeA;
+    const u32 shapeB = mf.shapeB;
+    const u32 curWarmGen = prepCounters.loadU32(s_GpuPrepCounterCurWarmGenOff);
+
+    if(warmNext.valid() && warmMask > 0u && curWarmGen != 0u){
+        const u32 baseSlot = NwbPhysicsResHashShapePair(shapeA, shapeB, manifoldSubKey, warmMask);
+        const u32 targetW = (curWarmGen << 5u) | ((ptCount & 7u) << 2u) | ((manifoldSubKey & 1u) << 1u) | 1u;
+        b8 warmInserted = false;
+        for(u32 p = 0u; p < s_GpuWarmCacheMaxProbe; ++p){
+            const u32 slot = (baseSlot + p) & warmMask;
+            const u32 slotBase = slot * cast<u32>(size_of<GpuPhysicsWarmCacheEntry>());
+            const u32 curW = warmNext.loadU32(slotBase + s_GpuWarmCacheMetaOff);
+            if((curW >> 5u) == curWarmGen)
+                continue;
+            const u32 prevW = warmNext.atomicCompareExchange(slotBase + s_GpuWarmCacheMetaOff, curW, targetW);
+            if(prevW == curW){
+                warmNext.storeU32x2(slotBase + s_GpuWarmCacheShapeAOff, u32x2u(shapeA, shapeB));
+                warmNext.storeU32(slotBase + s_GpuWarmCacheTwistOff, AsUInt(impFric.z));
+                warmNext.storeU32x4(slotBase + s_GpuWarmCacheFeatureIdsOff, mf.featureIds);
+                warmNext.store<f32x4>(slotBase + s_GpuWarmCacheNormalImpulsesOff, imp.normalImpulses);
+                warmNext.store<f32x4>(slotBase + s_GpuWarmCacheRollingImpulseOff, f32x4(impFric.w, imp.rollY, imp.rollZ, 0.0f));
+                warmNext.store<f32x4>(slotBase + s_GpuWarmCacheFrictionOff, f32x4(impFric.x, impFric.y, 0.0f, 0.0f));
+                warmInserted = true;
+                break;
+            }
+        }
+        if(!warmInserted)
+            prepCounters.atomicAdd(s_GpuPrepCounterWarmOverflowCountOff, 1u);
+    }
+
+    if(hasHitEvents && shapeMats.valid() && imp.maxApproach >= hitEventThreshold){
+        const GpuPhysicsShapeMaterial matA = shapeMats[shapeA];
+        const GpuPhysicsShapeMaterial matB = shapeMats[shapeB];
+        const u32 matFA = matA.flags;
+        const u32 matFB = matB.flags;
+        if(((matFA | matFB) & s_GpuMatFlagEnableHitEvents) != 0u){
+            const u32 maxIdx = Min(imp.maxApproachPointIndex, s_ShaderPhysicsMaxManifoldPoints - 1u);
+            const f32 maxNormImp = NwbPhysicsSelectFloat4Lane(impTotalNorm, maxIdx);
+            if(maxNormImp > 0.0f){
+                const GpuPhysicsContactConstraint hitCc = constraints[tid];
+                const u32x4 idCf = hitCc.indicesCountFlags;
+                const u32 slotA = idCf.x;
+                const u32 slotB = idCf.y;
+                const u32 bodyIdA = matA.bodyId;
+                const u32 bodyIdB = matB.bodyId;
+                const VectorSingle nHitRaw = hitCc.normalFriction;
+                const VectorSingle nHit = VectorSingle(nHitRaw.xyz, 0.0f);
+                const VectorSingle ptRABase = hitCc.points[maxIdx].rABaseSep;
+                const VectorSingle ptRBRel = hitCc.points[maxIdx].rBRelVel;
+                VectorSingle worldPt = VectorSingle(ptRABase.xyz, 0.0f);
+                if(slotA != s_NullIndex && bodySims.valid()){
+                    const VectorSingle posA = bodySims[slotA].positionInvMass;
+                    worldPt = VectorSingle(posA.xyz, 0.0f) + worldPt;
+                }
+                else if(slotB != s_NullIndex && bodySims.valid()){
+                    const VectorSingle posB = bodySims[slotB].positionInvMass;
+                    worldPt = VectorSingle(posB.xyz, 0.0f) + VectorSingle(ptRBRel.xyz, 0.0f);
+                }
+                NwbPhysicsEmitEvent(
+                    prepCounters,
+                    events,
+                    maxEvents,
+                    s_GpuEventContactHit,
+                    shapeA,
+                    shapeB,
+                    (slotA & 0xffffu) | ((slotB & 0xffffu) << 16u),
+                    VectorSingle(worldPt.xyz, maxNormImp),
+                    VectorSingle(nHit.xyz, imp.maxApproach),
+                    bodyIdA,
+                    bodyIdB,
+                    0.0f,
+                    slotB
+                );
+            }
+        }
+    }
+}
+
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_wake_bodies_cs"), shader_opt("maximal")]
+void ResidentWakeBodiesKernel(
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    in GpuBuffer<GpuPhysicsBodyMaskWake> bodyMaskWake,
+    mut GpuRWRawBuffer prepCounters,
+    mut GpuBuffer<GpuPhysicsEvent> events,
+    in u32 residentBodyCount,
+    in u32 maxEvents
+){
+    const u32 tid = GpuIndex();
+    if(tid >= residentBodyCount || prepCounters.loadU32(s_GpuPrepCounterAnyWakeFlagOff) == 0u)
+        return;
+    if(bodyMaskWake[tid].wakeFlag == 0u)
+        return;
+    u32 wakeFlags = bodyStates[tid].deltaFlags;
+    const VectorSingle simPos = bodySims[tid].positionInvMass;
+    NwbPhysicsWakeResidentBody(
+        bodySims,
+        bodyStates,
+        prepCounters,
+        events,
+        maxEvents,
+        tid,
+        VectorSingle(simPos.xyz, 0.0f),
+        s_NullIndex,
+        wakeFlags
+    );
+}
+
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_sleep_init_cs"), shader_opt("maximal")]
+void ResidentSleepInitKernel(
+    in GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
+    mut GpuRWRawBuffer bodyMaskWake,
+    mut GpuRWRawBuffer prepCounters,
+    out GpuBuffer<u32> colorIndirect,
+    in u32 residentBodyCount,
+    in u32 maxPairs,
+    in u32 jointCount,
+    in u32 hasConstraints
+){
+    const u32 tid = GpuIndex();
+    if(!bodyMaskWake.valid() || residentBodyCount == 0u)
+        return;
+
+    b8 needSleep = false;
+    if(tid < residentBodyCount){
+        const GpuPhysicsBodyOut boInit = bodyOuts[tid];
+        const u32 bFlags = boInit.flags;
+        const b8 canSleep = (bFlags & cast<u32>(BodyFlags::EnableSleep)) != 0u;
+        const b8 isDyn = (bFlags & cast<u32>(BodyFlags::Dynamic)) != 0u;
+        const b8 isSlp = (bFlags & cast<u32>(BodyFlags::GpuSleeping)) != 0u;
+        u32 initVal = 0xffffffffu;
+        if(isDyn && !isSlp){
+            if(canSleep)
+                initVal = AsUInt(Max(boInit.positionSleepTime.w, 0.0f));
+            else
+                initVal = 0u;
+        }
+        bodyMaskWake.storeU32(tid * cast<u32>(size_of<GpuPhysicsBodyMaskWake>()) + s_GpuBodyMaskWakeCoherentSleepOff, initVal);
+        needSleep = (isDyn && !isSlp && initVal > 0u);
+    }
+    if(WaveActiveCountBits(needSleep) > 0u && WaveIsFirstLane()){
+        prepCounters.storeU32(s_GpuPrepCounterSleepHopStateOff, 1u);
+        if(colorIndirect.valid()){
+            u32 contactCount = 0u;
+            if(hasConstraints != 0u)
+                contactCount = Min(prepCounters.loadU32(s_GpuPrepCounterActiveContactCountOff), maxPairs);
+            const u32 totalEdges = contactCount + jointCount;
+            u32 sleepHopGroups = 0u;
+            if(totalEdges > 0u){
+                if((maxPairs + jointCount) <= 4096u)
+                    sleepHopGroups = 1u;
+                else
+                    sleepHopGroups = (totalEdges + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
+            }
+            colorIndirect[s_GpuResIndirectSleepHopSlot * s_GpuIndirectDispatchUintStride + 0u] = sleepHopGroups;
+        }
+    }
+}
+
+[gpu_pipeline, shader_name("impl/physics/gpu/resident_propagate_sleep_wake_cs"), shader_opt("maximal")]
+class ResidentPropagateSleepWakePipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsResidentContactFinalizePush push){
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        in u32 flags,
+        in u32 residentBodyCount,
+        in u32 maxPairs,
+        in u32 jointCount,
+        in u32 sleepWakeHopIndex,
+        in GpuBuffer<GpuPhysicsContactConstraint> constraints,
+        in GpuBuffer<GpuPhysicsJointConstraint> jointConstraints,
+        in GpuBuffer<GpuPhysicsBodyState> bodyStates,
+        mut GpuRWRawBuffer bodyMaskWake,
+        mut GpuRWRawBuffer prepCounters
+    ){
+        [groupshared] u32 s_WakeSleepHopChanged;
+
+        if(!bodyMaskWake.valid() || residentBodyCount == 0u)
+            return;
+
         const u32 tid = dispatchThreadID.x;
         const u32 localTid = groupThreadID.x;
-        const u32 mode = push.mode;
-        const u32 flags = push.flags;
+        u32 contactCount = 0u;
+        if(constraints.valid())
+            contactCount = Min(prepCounters.loadU32(s_GpuPrepCounterActiveContactCountOff), maxPairs);
+        u32 activeJointCount = 0u;
+        if(jointConstraints.valid())
+            activeJointCount = jointCount;
+        const u32 totalEdges = contactCount + activeJointCount;
+        const b8 sleepCoherency = (flags & s_GpuResSleepWakeFlagSleepCoherency) != 0u;
 
-        if(mode == s_GpuResPrepModeScatterConstraints){
-            const u32 prepCountersSlot = push.prepCountersSlot;
-            const u32 colorMetaSlot = push.colorMetaSlot;
-            const u32 rawConstraintSlot = push.rawConstraintSlot;
-            const u32 constraintSlot = push.constraintSlot;
-            const u32 rawMetaFeatSlot = push.rawMetaFeatSlot;
-            const u32 sortedMetaFeatSlot = push.sortedMetaFeatSlot;
-            const u32 contactTotalImpSlot = push.contactTotalImpSlot;
-            const u32 rawAuxSlot = push.rawAuxSlot;
-            const u32 sortedAuxSlot = push.sortedAuxSlot;
-            const u32 totalCount = g_NwbPhysicsPrepCountersBuffers[prepCountersSlot][0u].activeContactCount;
-            if(tid >= totalCount)
+        if((flags & s_GpuResSleepWakeFlagSingleWgFused) != 0u){
+            const u32 startHop = sleepWakeHopIndex;
+            if(totalEdges == 0u)
                 return;
-
-            const GpuPhysicsContactMetaFeat rawMf = g_NwbPhysicsContactMetaFeatBuffers[rawMetaFeatSlot][tid];
-            const u32 colorIdx = rawMf.colorCountSubKey & 0xffu;
-            const u32 localIdx = rawMf.colorLocalIndex;
-            const u32 colorOffset = g_NwbPhysicsUintBuffers[colorMetaSlot][colorIdx * 2u + 0u];
-            const u32 colorCount = g_NwbPhysicsUintBuffers[colorMetaSlot][colorIdx * 2u + 1u];
-            if(localIdx >= colorCount)
-                return;
-            const u32 dstIdx = colorOffset + localIdx;
-            GpuPhysicsContactConstraint gcScatter = g_NwbPhysicsContactConstraintBuffers[rawConstraintSlot][tid];
-            if(
-                gcScatter.indicesCountFlags.w != s_NullIndex
-                && rawAuxSlot != s_NullIndex
-                && sortedAuxSlot != s_NullIndex
-            ){
-                const u32 rawAuxBase = (gcScatter.indicesCountFlags.w & s_GpuContactAuxIndexMask) * s_GpuContactAuxStrideFloat4;
-                const u32 dstAuxBase = dstIdx * s_GpuContactAuxStrideFloat4;
-                RWStructuredBuffer<f32x4, Std430DataLayout> sortedAuxBuf = g_NwbPhysicsFloat4Buffers[sortedAuxSlot];
-                sortedAuxBuf[dstAuxBase + 0u] = g_NwbPhysicsFloat4Buffers[rawAuxSlot][rawAuxBase + 0u];
-                sortedAuxBuf[dstAuxBase + 1u] = g_NwbPhysicsFloat4Buffers[rawAuxSlot][rawAuxBase + 1u];
-                sortedAuxBuf[dstAuxBase + 2u] = g_NwbPhysicsFloat4Buffers[rawAuxSlot][rawAuxBase + 2u];
-                sortedAuxBuf[dstAuxBase + 3u] = g_NwbPhysicsFloat4Buffers[rawAuxSlot][rawAuxBase + 3u];
-                gcScatter.indicesCountFlags.w = (gcScatter.indicesCountFlags.w & ~s_GpuContactAuxIndexMask) | (dstIdx & s_GpuContactAuxIndexMask);
-            }
-            RWStructuredBuffer<GpuPhysicsContactConstraint, Std430DataLayout> constraintBuf = g_NwbPhysicsContactConstraintBuffers[constraintSlot];
-            constraintBuf[dstIdx] = gcScatter;
-            RWStructuredBuffer<GpuPhysicsContactMetaFeat, Std430DataLayout> sortedMetaFeatBuf = g_NwbPhysicsContactMetaFeatBuffers[sortedMetaFeatSlot];
-            sortedMetaFeatBuf[dstIdx] = rawMf;
-            if(contactTotalImpSlot != s_NullIndex){
-                RWStructuredBuffer<f32x4, Std430DataLayout> contactTotalImpBuf = g_NwbPhysicsFloat4Buffers[contactTotalImpSlot];
-                contactTotalImpBuf[dstIdx] = VectorSingle(0.0f);
-            }
-            return;
-        }
-
-        if(mode == s_GpuResPrepModeStoreWarmStart){
-            u32 warmMask = 0u;
-            if(push.warmTableCapacity > 0u)
-                warmMask = push.warmTableCapacity - 1u;
-            const u32 maxEvents = push.maxEvents;
-            const b8 hasHitEvents = (flags & s_GpuResPrepFlagHasHitEvents) != 0u;
-            const f32 hitThresh = push.hitEventThreshold;
-            const u32 constraintSlot = push.constraintSlot;
-            const u32 contactImpOutSlot = push.contactImpOutSlot;
-            const u32 sortedMetaFeatSlot = push.sortedMetaFeatSlot;
-            const u32 warmNextSlot = push.warmNextSlot;
-            const u32 prepCountersSlot = push.prepCountersSlot;
-            const u32 eventRingSlot = push.eventRingSlot;
-            const u32 shapeMatSlot = push.shapeMatSlot;
-            const u32 bodySimSlot = push.bodySimSlot;
-            const u32 totalCount = g_NwbPhysicsPrepCountersBuffers[prepCountersSlot][0u].activeContactCount;
-            if(tid >= totalCount)
-                return;
-
-            const GpuPhysicsContactMetaFeat mf = g_NwbPhysicsContactMetaFeatBuffers[sortedMetaFeatSlot][tid];
-            const GpuPhysicsContactImpulseOut imp = g_NwbPhysicsContactImpulseOutBuffers[contactImpOutSlot][tid];
-            const VectorSingle impFric = imp.frictionTwistRollX;
-            const VectorSingle impTotalNorm = imp.totalNormalImpulses;
-            const u32 ptCount = Min((mf.colorCountSubKey >> 28u) & 7u, s_ShaderPhysicsMaxManifoldPoints);
-            const u32 manifoldSubKey = (mf.colorCountSubKey >> 31u) & 1u;
-            const u32 shapeA = mf.shapeA;
-            const u32 shapeB = mf.shapeB;
-            const u32 curWarmGen = g_NwbPhysicsPrepCountersBuffers[prepCountersSlot][0u].curWarmGen;
-
-            if(warmNextSlot != s_NullIndex && warmMask > 0u && curWarmGen != 0u){
-                const u32 baseSlot = NwbPhysicsResHashShapePair(shapeA, shapeB, manifoldSubKey, warmMask);
-                const u32 targetW = (curWarmGen << 5u) | ((ptCount & 7u) << 2u) | ((manifoldSubKey & 1u) << 1u) | 1u;
-                b8 warmInserted = false;
-                RWStructuredBuffer<GpuPhysicsWarmCacheEntry, Std430DataLayout> warmNextBuf = g_NwbPhysicsWarmCacheBuffers[warmNextSlot];
-                for(u32 p = 0u; p < s_GpuWarmCacheMaxProbe; ++p){
-                    const u32 slot = (baseSlot + p) & warmMask;
-                    const u32 curW = warmNextBuf[slot].meta;
-                    if((curW >> 5u) == curWarmGen)
-                        continue;
-                    u32 prevW = 0u;
-                    InterlockedCompareExchange(warmNextBuf[slot].meta, curW, targetW, prevW);
-                    if(prevW == curW){
-                        warmNextBuf[slot].shapeA = shapeA;
-                        warmNextBuf[slot].shapeB = shapeB;
-                        warmNextBuf[slot].twistImpulse = impFric.z;
-                        warmNextBuf[slot].featureIds = mf.featureIds;
-                        warmNextBuf[slot].normalImpulses = imp.normalImpulses;
-                        warmNextBuf[slot].rollingImpulsePad = VectorSingle(impFric.w, imp.rollY, imp.rollZ, 0.0f);
-                        warmNextBuf[slot].frictionPad = VectorSingle(impFric.x, impFric.y, 0.0f, 0.0f);
-                        warmInserted = true;
-                        break;
-                    }
-                }
-                if(!warmInserted){
-                    RWStructuredBuffer<GpuPhysicsPrepCounters, Std430DataLayout> prepCountersBuf = g_NwbPhysicsPrepCountersBuffers[prepCountersSlot];
-                    InterlockedAdd(prepCountersBuf[0u].warmOverflowCount, 1u);
-                }
-            }
-
-            if(hasHitEvents && shapeMatSlot != s_NullIndex && imp.maxApproach >= hitThresh){
-                const GpuPhysicsShapeMaterial matA = g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeA];
-                const GpuPhysicsShapeMaterial matB = g_NwbPhysicsShapeMaterialBuffers[shapeMatSlot][shapeB];
-                const u32 matFA = matA.flags;
-                const u32 matFB = matB.flags;
-                if(((matFA | matFB) & s_GpuMatFlagEnableHitEvents) != 0u){
-                    const u32 maxIdx = Min(imp.maxApproachPointIndex, s_ShaderPhysicsMaxManifoldPoints - 1u);
-                    const f32 maxNormImp = NwbPhysicsSelectFloat4Lane(impTotalNorm, maxIdx);
-                    if(maxNormImp > 0.0f){
-                        const GpuPhysicsContactConstraint hitCc = g_NwbPhysicsContactConstraintBuffers[constraintSlot][tid];
-                        const u32x4 idCf = hitCc.indicesCountFlags;
-                        const u32 slotA = idCf.x;
-                        const u32 slotB = idCf.y;
-                        const u32 bodyIdA = matA.bodyId;
-                        const u32 bodyIdB = matB.bodyId;
-                        const VectorSingle nHitRaw = hitCc.normalFriction;
-                        const VectorSingle nHit = VectorSingle(nHitRaw.xyz, 0.0f);
-                        const VectorSingle ptRABase = hitCc.points[maxIdx].rABaseSep;
-                        const VectorSingle ptRBRel = hitCc.points[maxIdx].rBRelVel;
-                        VectorSingle worldPt = VectorSingle(ptRABase.xyz, 0.0f);
-                        if(slotA != s_NullIndex && bodySimSlot != s_NullIndex){
-                            const VectorSingle posA = g_NwbPhysicsBodySimBuffers[bodySimSlot][slotA].positionInvMass;
-                            worldPt = VectorSingle(posA.xyz, 0.0f) + worldPt;
-                        }
-                        else if(slotB != s_NullIndex && bodySimSlot != s_NullIndex){
-                            const VectorSingle posB = g_NwbPhysicsBodySimBuffers[bodySimSlot][slotB].positionInvMass;
-                            worldPt = VectorSingle(posB.xyz, 0.0f) + VectorSingle(ptRBRel.xyz, 0.0f);
-                        }
-                        NwbPhysicsEmitEvent(
-                            prepCountersSlot,
-                            eventRingSlot,
-                            maxEvents,
-                            s_GpuEventContactHit,
-                            shapeA,
-                            shapeB,
-                            (slotA & 0xffffu) | ((slotB & 0xffffu) << 16u),
-                            VectorSingle(worldPt.xyz, maxNormImp),
-                            VectorSingle(nHit.xyz, imp.maxApproach),
-                            bodyIdA,
-                            bodyIdB,
-                            0.0f,
-                            slotB
-                        );
-                    }
-                }
-            }
-            return;
-        }
-
-        if(mode == s_GpuResPrepModeWakeBodies){
-            const u32 residentBodyCount = push.residentBodyCount;
-            const u32 maxEvents = push.maxEvents;
-            const u32 bodySimSlot = push.bodySimSlot;
-            const u32 bodyStateSlot = push.bodyStateSlot;
-            const u32 bodyMaskWakeSlot = push.bodyMaskWakeSlot;
-            const u32 prepCountersSlot = push.prepCountersSlot;
-            const u32 eventRingSlot = push.eventRingSlot;
-            if(tid >= residentBodyCount || g_NwbPhysicsPrepCountersBuffers[prepCountersSlot][0u].anyWakeFlag == 0u)
-                return;
-            if(g_NwbPhysicsBodyMaskWakeBuffers[bodyMaskWakeSlot][tid].wakeFlag == 0u)
-                return;
-            const u32 oldFlags = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][tid].deltaFlags;
-            u32 wakeFlags = oldFlags;
-            const VectorSingle simPos = g_NwbPhysicsBodySimBuffers[bodySimSlot][tid].positionInvMass;
-            NwbPhysicsWakeResidentBody(
-                bodySimSlot,
-                bodyStateSlot,
-                prepCountersSlot,
-                eventRingSlot,
-                maxEvents,
-                tid,
-                VectorSingle(simPos.xyz, 0.0f),
-                s_NullIndex,
-                wakeFlags
-            );
-            return;
-        }
-
-        if(mode == s_GpuResPrepModePropagateSleepWake){
-            const u32 residentBodyCount = push.residentBodyCount;
-            const u32 constraintSlot = push.constraintSlot;
-            const u32 bodyStateSlot = push.bodyStateSlot;
-            const u32 bodyOutSlot = push.bodyOutSlot;
-            const u32 bodyMaskWakeSlot = push.bodyMaskWakeSlot;
-            const u32 prepCountersSlot = push.prepCountersSlot;
-            if(bodyMaskWakeSlot == s_NullIndex || residentBodyCount == 0u)
-                return;
-
-            RWStructuredBuffer<GpuPhysicsBodyMaskWake, Std430DataLayout> wakeBuf = g_NwbPhysicsBodyMaskWakeBuffers[bodyMaskWakeSlot];
-            RWStructuredBuffer<GpuPhysicsPrepCounters, Std430DataLayout> prepCountersBuf = g_NwbPhysicsPrepCountersBuffers[prepCountersSlot];
-
-            if((flags & s_GpuResSleepWakeFlagUseJoints) != 0u){
-                b8 needSleep = false;
-                if(tid < residentBodyCount){
-                    const GpuPhysicsBodyOut boInit = g_NwbPhysicsBodyOutBuffers[bodyOutSlot][tid];
-                    const u32 bFlags = boInit.flags;
-                    const b8 canSleep = (bFlags & s_ShaderPhysicsBodyFlagAllowSleep) != 0u;
-                    const b8 isDyn = (bFlags & s_ShaderPhysicsBodyFlagDynamic) != 0u;
-                    const b8 isSlp = (bFlags & s_ShaderPhysicsBodyFlagSleeping) != 0u;
-                    u32 initVal = 0xffffffffu;
-                    if(isDyn && !isSlp){
-                        if(canSleep)
-                            initVal = AsUInt(Max(boInit.positionSleepTime.w, 0.0f));
-                        else
-                            initVal = 0u;
-                    }
-                    wakeBuf[tid].coherentSleepBits = initVal;
-                    needSleep = (isDyn && !isSlp && initVal > 0u);
-                }
-                if(WaveActiveCountBits(needSleep) > 0u && WaveIsFirstLane()){
-                    prepCountersBuf[0u].sleepHopState = 1u;
-                    const u32 colorIndirectSlot = push.colorIndirectSlot;
-                    if(colorIndirectSlot != s_NullIndex){
-                        const u32 maxPairs = push.maxPairs;
-                        const u32 jointCount = push.jointCount;
-                        u32 contactCount = 0u;
-                        if(constraintSlot != s_NullIndex)
-                            contactCount = Min(prepCountersBuf[0u].activeContactCount, maxPairs);
-                        const u32 totalEdges = contactCount + jointCount;
-                        u32 sleepHopGroups = 0u;
-                        if(totalEdges > 0u){
-                            if((maxPairs + jointCount) <= 4096u)
-                                sleepHopGroups = 1u;
-                            else
-                                sleepHopGroups = (totalEdges + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
-                        }
-                        RWStructuredBuffer<u32, Std430DataLayout> colorIndirectBuf = g_NwbPhysicsUintBuffers[colorIndirectSlot];
-                        colorIndirectBuf[s_GpuResIndirectSleepHopSlot * 3u + 0u] = sleepHopGroups;
-                    }
-                }
-                return;
-            }
-
-            const u32 jointConstraintSlot = push.jointConstraintSlot;
-            u32 contactCount = 0u;
-            if(constraintSlot != s_NullIndex)
-                contactCount = Min(prepCountersBuf[0u].activeContactCount, push.maxPairs);
-            u32 jointCount = 0u;
-            if(jointConstraintSlot != s_NullIndex)
-                jointCount = push.jointCount;
-            const u32 totalEdges = contactCount + jointCount;
-            const b8 sleepCoherency = (flags & s_GpuResSleepWakeFlagSleepCoherency) != 0u;
-
-            if((flags & s_GpuResSleepWakeFlagSingleWgFused) != 0u){
-                const u32 startHop = push.sleepWakeHopIndex;
-                if(totalEdges == 0u)
-                    return;
-                if(sleepCoherency){
-                    if(startHop == 0u && prepCountersBuf[0u].sleepHopState == 0u)
-                        return;
-                    if(startHop > 0u && prepCountersBuf[0u].sleepHopState < (startHop + 1u))
-                        return;
-                }
-                else if(startHop > 0u && prepCountersBuf[0u].wakeHopState < startHop){
-                    return;
-                }
-                for(u32 hop = startHop; hop < residentBodyCount; ++hop){
-                    if(localTid == 0u)
-                        s_WakeSleepHopChanged = 0u;
-                    GroupMemoryBarrierWithGroupSync();
-
-                    for(u32 edgeIdx = localTid; edgeIdx < totalEdges; edgeIdx += s_GpuWorkgroupSize){
-                        if(NwbPhysicsResPropagateSleepWakeEdge(
-                            edgeIdx,
-                            contactCount,
-                            residentBodyCount,
-                            constraintSlot,
-                            jointConstraintSlot,
-                            bodyStateSlot,
-                            bodyMaskWakeSlot,
-                            prepCountersSlot,
-                            sleepCoherency
-                        ))
-                            InterlockedOr(s_WakeSleepHopChanged, 1u);
-                    }
-                    AllMemoryBarrierWithGroupSync();
-                    if(s_WakeSleepHopChanged == 0u)
-                        break;
-                }
-                return;
-            }
-
-            const u32 hopIdx = push.sleepWakeHopIndex;
             if(sleepCoherency){
-                if(prepCountersBuf[0u].sleepHopState < (hopIdx + 1u))
+                const u32 sleepHopState = prepCounters.loadU32(s_GpuPrepCounterSleepHopStateOff);
+                if(startHop == 0u && sleepHopState == 0u)
+                    return;
+                if(startHop > 0u && sleepHopState < (startHop + 1u))
                     return;
             }
-            else if(hopIdx > 0u && prepCountersBuf[0u].wakeHopState < hopIdx){
+            else if(startHop > 0u && prepCounters.loadU32(s_GpuPrepCounterWakeHopStateOff) < startHop){
                 return;
             }
-            if(tid >= totalEdges)
-                return;
+            for(u32 hop = startHop; hop < residentBodyCount; ++hop){
+                if(localTid == 0u)
+                    s_WakeSleepHopChanged = 0u;
+                GroupMemoryBarrierWithGroupSync();
 
-            if(NwbPhysicsResPropagateSleepWakeEdge(
-                tid,
-                contactCount,
-                residentBodyCount,
-                constraintSlot,
-                jointConstraintSlot,
-                bodyStateSlot,
-                bodyMaskWakeSlot,
-                prepCountersSlot,
-                sleepCoherency
-            )){
-                if(sleepCoherency){
-                    if(prepCountersBuf[0u].sleepHopState < (hopIdx + 2u))
-                        prepCountersBuf[0u].sleepHopState = hopIdx + 2u;
+                for(u32 edgeIdx = localTid; edgeIdx < totalEdges; edgeIdx += s_GpuWorkgroupSize){
+                    if(NwbPhysicsResPropagateSleepWakeEdge(
+                        edgeIdx,
+                        contactCount,
+                        residentBodyCount,
+                        constraints,
+                        jointConstraints,
+                        bodyStates,
+                        bodyMaskWake,
+                        prepCounters,
+                        sleepCoherency
+                    ))
+                        InterlockedOr(s_WakeSleepHopChanged, 1u);
                 }
-                else{
-                    prepCountersBuf[0u].wakeHopState = hopIdx + 1u;
-                }
+                AllMemoryBarrierWithGroupSync();
+                if(s_WakeSleepHopChanged == 0u)
+                    break;
             }
             return;
+        }
+
+        const u32 hopIdx = sleepWakeHopIndex;
+        if(sleepCoherency){
+            if(prepCounters.loadU32(s_GpuPrepCounterSleepHopStateOff) < (hopIdx + 1u))
+                return;
+        }
+        else if(hopIdx > 0u && prepCounters.loadU32(s_GpuPrepCounterWakeHopStateOff) < hopIdx){
+            return;
+        }
+        if(tid >= totalEdges)
+            return;
+
+        if(NwbPhysicsResPropagateSleepWakeEdge(
+            tid,
+            contactCount,
+            residentBodyCount,
+            constraints,
+            jointConstraints,
+            bodyStates,
+            bodyMaskWake,
+            prepCounters,
+            sleepCoherency
+        )){
+            if(sleepCoherency){
+                if(prepCounters.loadU32(s_GpuPrepCounterSleepHopStateOff) < (hopIdx + 2u))
+                    prepCounters.storeU32(s_GpuPrepCounterSleepHopStateOff, hopIdx + 2u);
+            }
+            else{
+                prepCounters.storeU32(s_GpuPrepCounterWakeHopStateOff, hopIdx + 1u);
+            }
         }
     }
 }

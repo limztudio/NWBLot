@@ -21,6 +21,47 @@ NWB_ADHD_BEGIN
 
 struct BuiltinReceiverMethodInfo;
 
+struct GpuVariantStageInfo{
+    MStringView stageName;
+    MStringView selectorMethodName;
+    MVector<const EnumDecl*> sortedAxisEnums;
+    b8 overflow = false;
+
+    explicit GpuVariantStageInfo(MetaArena& arena)noexcept
+        : sortedAxisEnums(arena)
+    {}
+};
+
+struct GpuVariantAxisEntry{
+    MStringView defineName;
+    MStringView enumName;
+    EnumDecl* enumDecl = nullptr;
+};
+
+struct GpuVariantTargetInfo{
+    MStringView targetName;
+    MStringView cppStructQualName;
+    MStringView cppNamespace;
+    MStringView requiredHeader;
+    const ClassDecl* pipeline = nullptr;
+    const MethodDecl* kernel = nullptr;
+    MVector<GpuVariantAxisEntry> axisEntries;
+    MVector<const EnumDecl*> sortedAxisEnums;
+    MVector<GpuVariantStageInfo> stages;
+    b8 overflow = false;
+
+    explicit GpuVariantTargetInfo(MetaArena& arena)noexcept
+        : axisEntries(arena)
+        , sortedAxisEnums(arena)
+        , stages(arena)
+    {}
+};
+
+struct GpuVariantEnumOwner{
+    const ClassDecl* pipeline = nullptr;
+    const MethodDecl* kernel = nullptr;
+};
+
 
 class SymbolTable final{
 public:
@@ -41,6 +82,9 @@ public:
     [[nodiscard]] static b8 IsStringSwitchType(MStringView typeName)noexcept;
     [[nodiscard]] static b8 IsShaderEntrypoint(const MethodDecl& method)noexcept;
     [[nodiscard]] static b8 IsValidShaderStageName(MStringView stage)noexcept;
+    [[nodiscard]] static constexpr b8 StageSupportsThreadGroupSemantics(const MStringView stage)noexcept{
+        return stage == "compute" || stage == "mesh" || stage == "amplification";
+    }
     [[nodiscard]] static b8 IsShaderWritableResourceType(MStringView baseTypeName, const TypeRef* typeRef = nullptr)noexcept;
     [[nodiscard]] static b8 IsShaderOpaqueHandleType(MStringView baseTypeName)noexcept;
     [[nodiscard]] ShaderGlobalDecl* findShaderGlobal(MStringView name)const noexcept;
@@ -64,6 +108,9 @@ public:
         , m_classMethods(arena)
         , m_classMethodHead(arena)
         , m_classMethodNext(arena)
+        , m_gpuVariantTargets(arena)
+        , m_gpuVariantTargetMap(arena)
+        , m_gpuVariantEnumOwners(arena)
     {}
 
 
@@ -130,6 +177,12 @@ public:
     [[nodiscard]] b8 hasPolymorphicBase(const ClassDecl& classDecl)const noexcept;
     [[nodiscard]] const BuiltinReceiverMethodInfo* findInheritedBuiltinReceiverMethod(const ClassDecl* cls, const InterfaceDecl* iface, MStringView methodName)const noexcept;
     [[nodiscard]] MStringView resolveRoleScopeMemberType(MStringView scopeName, MStringView memberName, b8 allowStaticFields)const noexcept;
+    [[nodiscard]] const GpuVariantTargetInfo* findGpuVariantTarget(MStringView targetName)const noexcept;
+    [[nodiscard]] EnumDecl* findGpuVariantEnum(MStringView targetName, MStringView axisEnumName)const noexcept;
+    [[nodiscard]] const GpuVariantStageInfo* findGpuVariantStage(const GpuVariantTargetInfo& target, MStringView stageOrSelector)const noexcept;
+    [[nodiscard]] const GpuVariantEnumOwner* findGpuVariantOwnerForEnum(const EnumDecl* enumDecl)const noexcept;
+    [[nodiscard]] MethodDecl* findGpuKernel(MStringView name)const noexcept;
+    [[nodiscard]] const GpuTemplateInstantiation* findGpuTemplateInstantiation(MStringView targetName, Span<const TypeArg> args)const noexcept;
 
 
 private:
@@ -183,6 +236,9 @@ private:
     MVector<MethodDecl*> m_classMethods;
     HashMap<ClassMethodKey, usize, MetaArena, ClassMethodKeyHash> m_classMethodHead;
     MVector<usize> m_classMethodNext;
+    MVector<GpuVariantTargetInfo> m_gpuVariantTargets;
+    HashMap<MStringView, usize, MetaArena, MStringViewHash> m_gpuVariantTargetMap;
+    HashMap<const EnumDecl*, GpuVariantEnumOwner, MetaArena> m_gpuVariantEnumOwners;
 };
 
 

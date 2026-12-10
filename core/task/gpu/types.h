@@ -7,6 +7,7 @@
 
 #include <core/graphics/rhi/command.h>
 #include <core/graphics/rhi/raytracing.h>
+#include <core/task/cpu/types.h>
 
 #include <global/hash_utils.h>
 
@@ -79,6 +80,26 @@ namespace GpuTaskHazardType{
         WriteAfterWrite,
         VersionDependency,
         VersionLifetime,
+
+        kCount,
+    };
+};
+
+namespace GpuExternalCompletionKind{
+    enum Enum : u8{
+        None,
+        GpuSubmissionToken,
+        HostSignal,
+        CpuTask,
+
+        kCount,
+    };
+};
+
+namespace GpuCpuDependencyStage{
+    enum Enum : u8{
+        Execute,
+        Record,
 
         kCount,
     };
@@ -193,6 +214,20 @@ inline constexpr b8 operator==(const GpuUploadBlobId& lhs, const GpuUploadBlobId
 inline constexpr b8 operator!=(const GpuUploadBlobId& lhs, const GpuUploadBlobId& rhs)noexcept{
     return !(lhs == rhs);
 }
+
+struct GpuUploadAllocation{
+    GpuUploadBlobId blob;
+    void* data = nullptr;
+    usize byteSize = 0u;
+
+
+public:
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return blob.valid() && data != nullptr && byteSize != 0u; }
+
+    [[nodiscard]] Span<u8> bytes()const noexcept{
+        return valid() ? Span<u8>(static_cast<u8*>(data), byteSize) : Span<u8>{};
+    }
+};
 
 namespace GpuGraphPipelineType{
     enum Enum : u8{
@@ -346,6 +381,12 @@ struct GpuPacketStateSeed{
     GpuGraphResourceId resource;
     GpuTaskResourceRange range;
     GpuSubmissionPacketId sourcePacket;
+};
+
+struct GpuPacketPersistentStateQuery{
+    GpuGraphResourceId resource;
+    GpuTaskResourceRange range;
+    GpuTaskResourceAccess::Enum access = GpuTaskResourceAccess::Read;
 };
 
 

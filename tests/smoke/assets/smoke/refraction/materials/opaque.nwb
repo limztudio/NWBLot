@@ -1,8 +1,8 @@
 material asset;
 
 asset.interface = "project/shaders/smoke_surface.adhd";
-asset.surface = "project/shaders/smoke_surface.surface";
-asset.bxdf = "project/shaders/refraction_smoke.bxdf";
+asset.surface = "project/shaders/smoke_surface_provider.adhd";
+asset.bxdf = "project/shaders/refraction_smoke_bxdf.adhd";
 asset.transparent = 0;
 asset.two_sided = 1;
 asset.refractive = 0;

@@ -1,0 +1,289 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/capturing_logger.adhd>
+#include <tests/common/ecs_test_world.adhd>
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/ecs_graphics/hot_reload_test_helpers.adhd>
+#include <impl/ecs_render/module.adhd>
+#include <impl/ecs_render/render_feature.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class TestRendererFeature : IRendererFeature{
+    private Name m_name;
+    private RendererFeatureStage m_stage;
+    private mut Vector<Name> m_eventLog;
+    public b8 validateResult = true;
+    public b8 prepareResult = true;
+    public u32 invalidateShaderResult = 0u;
+    public u32 invalidateResourcesCount = 0u;
+    public u32 validateCount = 0u;
+    public u32 prepareCount = 0u;
+    public u32 declareCount = 0u;
+    public Name lastInvalidatedShader = s_NameNone;
+    public GpuTaskId receivedDependency;
+    public b8 shouldFailDeclare = false;
+    public b8 shouldDeclareTask = false;
+    public b8 shouldReturnInvalidTask = false;
+    public GpuTaskId declaredTask;
+
+    public TestRendererFeature(in Name name, in RendererFeatureStage stage, mut Vector<Name> eventLog){
+        this.m_name = name;
+        this.m_stage = stage;
+        this.m_eventLog = eventLog;
+    }
+
+    public Name featureName()const override{
+        return this.m_name;
+    }
+
+    public RendererFeatureStage stage()const override{
+        return this.m_stage;
+    }
+
+    public b8 validateResources(mut GraphicsRuntime graphics, in u32 width, in u32 height, in u32 sampleCount)override{
+        ++this.validateCount;
+        this.m_eventLog.push_back(this.m_name);
+        return this.validateResult;
+    }
+
+    public void invalidateResources()override{
+        ++this.invalidateResourcesCount;
+    }
+
+    public u32 invalidateShaderPipelines(in Name shaderAssetId)override{
+        this.lastInvalidatedShader = shaderAssetId;
+        return this.invalidateShaderResult;
+    }
+
+    public b8 prepareFrame(mut World world, mut GraphicsRuntime graphics, in u32 width, in u32 height)override{
+        ++this.prepareCount;
+        return this.prepareResult;
+    }
+
+    public Expected<Optional<GpuTaskId>> declarePasses(mut GpuTaskGraph graph, mut GraphicsRuntime graphics, in GpuTaskId dependency, in RendererFeatureFrameResources resources)override{
+        ++this.declareCount;
+        this.receivedDependency = dependency;
+        this.m_eventLog.push_back(this.m_name);
+        if(this.shouldFailDeclare)
+            return MakeUnexpected(Failure());
+        if(this.shouldReturnInvalidTask)
+            return Optional<GpuTaskId>(GpuTaskId(999u, 1u));
+        if(!this.shouldDeclareTask)
+            return Optional<GpuTaskId>();
+
+        GpuTaskSchedulingHint scheduling;
+        scheduling.cost = GpuTaskCostHint::Tiny;
+        const GpuTaskId dep = dependency;
+        GpuTaskDesc taskDesc;
+        taskDesc.setIdentity(this.m_name).setMarkerLabel(this.m_name.resolvedText()).setScheduling(scheduling).setDependency(dep);
+        const Expected<GpuTaskId> taskResult = graph.addPayloadTask(taskDesc, RendererFeatureLifecycleSeedPayload());
+        if(!taskResult.has_value())
+            return MakeUnexpected(Failure());
+        this.declaredTask = taskResult.value();
+        return Optional<GpuTaskId>(this.declaredTask);
+    }
+}
+
+class RendererFeatureLifecycleSeedPayload{
+    public u32 marker = 1u;
+    public void discarded(){}
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyRenderFeatureRegistrationAndLifecycle(){
+    CapturingLogger logger = CapturingLogger();
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeapStorage assetArena(Name("unit/ecs_graphics/render_feature_assets"));
+        AssetRegistry registry(assetArena.arena);
+        TestFallbackBinarySource source(assetArena.arena);
+        AssetManager assetManager(assetArena.arena, registry, source);
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        EcsTestWorld testWorld;
+
+        mut RendererSystem renderer = testWorld.world.addSystem<RendererSystem>(testWorld.world, graphics, assetManager, ShaderArchivePathResolver());
+
+        Vector<Name> eventLog;
+        TestRendererFeature invalidNameFeature(s_NameNone, RendererFeatureStage::AfterGBuffer, eventLog);
+        TestRendererFeature invalidStageFeature(Name("unit/ecs_render/invalid_stage"), RendererFeatureStage::kCount, eventLog);
+        TestRendererFeature featA(Name("unit/ecs_render/feature_a"), RendererFeatureStage::AfterGBuffer, eventLog);
+        TestRendererFeature featADupName(Name("unit/ecs_render/feature_a"), RendererFeatureStage::AfterComposite, eventLog);
+        TestRendererFeature featB(Name("unit/ecs_render/feature_b"), RendererFeatureStage::AfterComposite, eventLog);
+        featA.invalidateShaderResult = 2u;
+        featB.invalidateShaderResult = 3u;
+
+        EXPECT_FALSE(renderer.addRenderFeature(invalidNameFeature));
+        EXPECT_FALSE(renderer.addRenderFeature(invalidStageFeature));
+        EXPECT_EQ(renderer.renderFeatureCount(), 0u);
+
+        EXPECT_TRUE(renderer.addRenderFeature(featA));
+        EXPECT_FALSE(renderer.addRenderFeature(featA));
+        EXPECT_FALSE(renderer.addRenderFeature(featADupName));
+        EXPECT_TRUE(renderer.addRenderFeature(featB));
+        EXPECT_EQ(renderer.renderFeatureCount(), 2u);
+
+        const Name shaderId("unit/ecs_render/custom_post_ps");
+        const u64 probeId = graphics.registerShaderInvalidationListener(
+            lambda[](in Name id) -> u32{ return 0u; }
+        );
+        if(probeId != 0u){
+            graphics.unregisterShaderInvalidationListener(probeId);
+            EXPECT_EQ(graphics.notifyShaderInvalidated(shaderId), 5u);
+            EXPECT_EQ(featA.lastInvalidatedShader, shaderId);
+            EXPECT_EQ(featB.lastInvalidatedShader, shaderId);
+        }
+
+        renderer.invalidateResources();
+        EXPECT_EQ(featA.invalidateResourcesCount, 1u);
+        EXPECT_EQ(featB.invalidateResourcesCount, 1u);
+
+        EXPECT_TRUE(renderer.removeRenderFeature(featA));
+        EXPECT_FALSE(renderer.removeRenderFeature(featA));
+        EXPECT_EQ(renderer.renderFeatureCount(), 1u);
+
+        renderer.invalidateResources();
+        EXPECT_EQ(featA.invalidateResourcesCount, 1u);
+        EXPECT_EQ(featB.invalidateResourcesCount, 2u);
+
+        renderer.clearRenderFeatures();
+        EXPECT_EQ(renderer.renderFeatureCount(), 0u);
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, RenderFeatureRegistrationAndLifecycle, VerifyRenderFeatureRegistrationAndLifecycle)
+
+void VerifyRenderFeatureStagePassChainingAndValidation(){
+    CapturingLogger logger = CapturingLogger();
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
+    HeapStorage storage(Name("unit/ecs_graphics/render_feature_stage_chaining"));
+    PipelineCacheTestContext gfxCtx(storage.arena);
+    mut GraphicsRuntime graphics = gfxCtx.graphics();
+    GpuTaskGraph graph(storage.arena);
+
+    GpuTaskSchedulingHint seedScheduling;
+    seedScheduling.cost = GpuTaskCostHint::Tiny;
+    GpuTaskDesc seedDesc;
+    seedDesc.setIdentity(Name("unit/ecs_graphics/seed_task")).setMarkerLabel("Seed Task").setScheduling(seedScheduling);
+    const Expected<GpuTaskId> seedRes = graph.addPayloadTask(seedDesc, RendererFeatureLifecycleSeedPayload());
+    ASSERT_TRUE(seedRes.has_value());
+    const GpuTaskId seedTask = seedRes.value();
+
+    Vector<Name> eventLog;
+    TestRendererFeature featA(Name("unit/ecs_graphics/stage_gbuffer_a"), RendererFeatureStage::AfterGBuffer, eventLog);
+    featA.shouldDeclareTask = true;
+    TestRendererFeature featNoop(Name("unit/ecs_graphics/stage_gbuffer_noop"), RendererFeatureStage::AfterGBuffer, eventLog);
+    TestRendererFeature featUnprepared(Name("unit/ecs_graphics/stage_gbuffer_unprepared"), RendererFeatureStage::AfterGBuffer, eventLog);
+    featUnprepared.shouldDeclareTask = true;
+    TestRendererFeature featOtherStage(Name("unit/ecs_graphics/stage_composite_other"), RendererFeatureStage::AfterComposite, eventLog);
+    featOtherStage.shouldDeclareTask = true;
+    TestRendererFeature featB(Name("unit/ecs_graphics/stage_gbuffer_b"), RendererFeatureStage::AfterGBuffer, eventLog);
+    featB.shouldDeclareTask = true;
+
+    Vector<RendererFeatureEntry> entries;
+    RendererFeatureEntry entryA;
+    entryA.feature = Optional<mut IRendererFeature>(featA);
+    entryA.resourcesValidated = true;
+    entryA.framePrepared = true;
+    entries.push_back(entryA);
+
+    RendererFeatureEntry entryNoop;
+    entryNoop.feature = Optional<mut IRendererFeature>(featNoop);
+    entryNoop.resourcesValidated = true;
+    entryNoop.framePrepared = true;
+    entries.push_back(entryNoop);
+
+    RendererFeatureEntry entryUnprepared;
+    entryUnprepared.feature = Optional<mut IRendererFeature>(featUnprepared);
+    entryUnprepared.resourcesValidated = true;
+    entryUnprepared.framePrepared = false;
+    entries.push_back(entryUnprepared);
+
+    RendererFeatureEntry entryOther;
+    entryOther.feature = Optional<mut IRendererFeature>(featOtherStage);
+    entryOther.resourcesValidated = true;
+    entryOther.framePrepared = true;
+    entries.push_back(entryOther);
+
+    RendererFeatureEntry entryB;
+    entryB.feature = Optional<mut IRendererFeature>(featB);
+    entryB.resourcesValidated = true;
+    entryB.framePrepared = true;
+    entries.push_back(entryB);
+
+    RendererFeatureFrameResources resources;
+    resources.width = 64u;
+    resources.height = 64u;
+
+    const Expected<GpuTaskId> chainedRes = DeclareRendererFeatureStagePasses(
+        entries,
+        RendererFeatureStage::AfterGBuffer,
+        graph,
+        graphics,
+        seedTask,
+        resources
+    );
+    ASSERT_TRUE(chainedRes.has_value());
+    EXPECT_EQ(chainedRes.value(), featB.declaredTask);
+    EXPECT_EQ(featA.receivedDependency, seedTask);
+    EXPECT_EQ(featNoop.receivedDependency, featA.declaredTask);
+    EXPECT_EQ(featB.receivedDependency, featA.declaredTask);
+    EXPECT_EQ(featUnprepared.declareCount, 0u);
+    EXPECT_EQ(featOtherStage.declareCount, 0u);
+
+    {
+        const GpuTaskGraphDeclarationReadView declView(graph);
+        EXPECT_TRUE(declView.validTask(featA.declaredTask));
+        EXPECT_TRUE(declView.validTask(featB.declaredTask));
+    }
+
+    ASSERT_EQ(eventLog.size(), 3u);
+    EXPECT_EQ(eventLog[0u], featA.featureName());
+    EXPECT_EQ(eventLog[1u], featNoop.featureName());
+    EXPECT_EQ(eventLog[2u], featB.featureName());
+
+    graph.reset();
+    const Expected<GpuTaskId> seedRes2 = graph.addPayloadTask(seedDesc, RendererFeatureLifecycleSeedPayload());
+    ASSERT_TRUE(seedRes2.has_value());
+    featNoop.shouldReturnInvalidTask = true;
+    const Expected<GpuTaskId> invalidTaskRes = DeclareRendererFeatureStagePasses(
+        entries,
+        RendererFeatureStage::AfterGBuffer,
+        graph,
+        graphics,
+        seedRes2.value(),
+        resources
+    );
+    EXPECT_FALSE(invalidTaskRes.has_value());
+
+    graph.reset();
+    const Expected<GpuTaskId> seedRes3 = graph.addPayloadTask(seedDesc, RendererFeatureLifecycleSeedPayload());
+    ASSERT_TRUE(seedRes3.has_value());
+    featNoop.shouldReturnInvalidTask = false;
+    featNoop.shouldFailDeclare = true;
+    const Expected<GpuTaskId> failDeclareRes = DeclareRendererFeatureStagePasses(
+        entries,
+        RendererFeatureStage::AfterGBuffer,
+        graph,
+        graphics,
+        seedRes3.value(),
+        resources
+    );
+    EXPECT_FALSE(failDeclareRes.has_value());
+    EXPECT_GT(logger.messageCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, RenderFeatureStagePassChainingAndValidation, VerifyRenderFeatureStagePassChainingAndValidation)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

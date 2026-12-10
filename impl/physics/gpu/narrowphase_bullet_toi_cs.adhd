@@ -1,0 +1,39 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "gjk_epa_helpers.adhd"
+#include "narrowphase_helpers.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/physics/gpu/narrowphase_bullet_toi_cs"), shader_opt("maximal")]
+class NarrowphaseBulletToiPipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        in u32 maxPairs,
+        in f32 linearSlop,
+        in GpuBuffer<GpuPhysicsToiBodySweep> bodySweeps,
+        in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
+        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
+        in GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+        in GpuRawBuffer geomArena,
+        mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
+        in GpuBuffer<GpuPhysicsToiCounters> counters
+    ){
+        const u32 idx = dispatchThreadID.x;
+        u32 activePairs = maxPairs;
+        if(counters.valid())
+            activePairs = Min(counters[0u].pairCount, maxPairs);
+        if(idx >= activePairs)
+            return;
+        NwbPhysicsSolveBulletToi(idx, bodySweeps, shapes, pairs, geomArena, manifolds, meshNodes, meshTris, linearSlop);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

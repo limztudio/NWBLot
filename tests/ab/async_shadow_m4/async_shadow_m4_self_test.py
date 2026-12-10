@@ -104,7 +104,7 @@ def run_self_test(harness) -> int:
              mock.patch.object(module, "launch_logserver", return_value=(logserver, 49152, root, baseline, LIT_LOGSERVER_LOG)), \
              mock.patch.object(module, "launch_testbed", return_value=app), \
              mock.patch.object(module, "wait_for_lane_status", return_value=orchestration_lane), \
-             mock.patch.object(module, "wait_for_log_message"), \
+             mock.patch.object(module, "wait_for_process_log_message"), \
              mock.patch.object(module, "wait_while_running"), \
              mock.patch.object(module, "wait_for_measurement_timing_boundary", return_value=1), \
              mock.patch.object(module.CaptureProcessTermination, "terminate_process", side_effect=terminate) as terminate_mock, \
@@ -162,7 +162,7 @@ def run_self_test(harness) -> int:
 
         sync_run.scopes = {LIT_RENDER_FRAME: ScopeSummary(11, 11, 10.0, 10.0, 10.0, 10.0)}
         timing_path = root / "measurement-boundary.timing.txt"
-        timing_symbols = harness.load_name_symbols(None)
+        timing_symbols = harness.load_name_symbols(None, harness.REQUIRED_ASYNC_SCOPES)
         for newline in ("\n", "\r\n"):
             def timing_interval(frame_ms: float) -> bytes:
                 lines = ["=== interval: 20 frames / 0.5s ==="]

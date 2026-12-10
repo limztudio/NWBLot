@@ -94,6 +94,7 @@ struct DeviceDesc{
     b8 meshShaderFeatureEnabled = false;
     b8 accelerationStructureFeatureEnabled = false;
     b8 rayTracingPipelineFeatureEnabled = false;
+    b8 rayTracingPipelineTraceRaysIndirectFeatureEnabled = false;
     b8 rayQueryFeatureEnabled = false;
     b8 opacityMicromapFeatureEnabled = false;
     b8 clusterAccelerationStructureFeatureEnabled = false;
@@ -101,6 +102,14 @@ struct DeviceDesc{
     b8 rayTracingInvocationReorderExtFeatureEnabled = false;
     b8 cooperativeVectorFeatureEnabled = false;
     b8 cooperativeVectorTrainingFeatureEnabled = false;
+    b8 subgroupSizeControlFeatureEnabled = false;
+    b8 computeFullSubgroupsFeatureEnabled = false;
+    b8 bufferFloat32AtomicAddEnabled = false;
+    b8 sharedFloat32AtomicAddEnabled = false;
+    b8 imageFloat32AtomicAddEnabled = false;
+    b8 bufferFloat32AtomicMinMaxEnabled = false;
+    b8 sharedFloat32AtomicMinMaxEnabled = false;
+    b8 imageFloat32AtomicMinMaxEnabled = false;
     b8 meshTaskShaderSupported = false;
     b8 rayTracingSpheresSupported = false;
     b8 rayTracingLinearSweptSpheresSupported = false;

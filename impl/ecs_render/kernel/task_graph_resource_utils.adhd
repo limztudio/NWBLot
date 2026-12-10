@@ -23,14 +23,6 @@ GpuTaskDesc TaskDesc(in Name identity, in StringView label, in borrow GpuTaskId 
     return desc;
 }
 
-GpuTaskExternalStateSource ExternalStateSourceFromCache(in GpuPersistentResourceStateCache cache){
-    GpuTaskExternalStateSource result;
-    const auto source = cache.borrowSource();
-    if(source.has_value())
-        result.setState(source.value());
-    return result;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -17,10 +17,10 @@ f32 NwbPhysicsFieldFalloff(
     in f32 falloffPow,
     in f32 radius
 ){
-    if(falloffMode == 0u)
+    if(falloffMode == cast<u32>(ForceFieldFalloffMode::None))
         return 1.0f;
     const f32 minD = Max(0.05f, minDist);
-    if(falloffMode == 1u){
+    if(falloffMode == cast<u32>(ForceFieldFalloffMode::Power)){
         if(falloffPow <= 0.0f)
             return 1.0f;
         const f32 minDSq = minD * minD;
@@ -39,14 +39,14 @@ f32 NwbPhysicsFieldFalloff(
     }
     const f32 rawDist = distSq * invDist;
     const f32 effDist = Max(minD, rawDist);
-    if(falloffMode == 2u){
+    if(falloffMode == cast<u32>(ForceFieldFalloffMode::Linear)){
         if(radius <= minD)
             return 1.0f;
         return Clamp(1.0f - (effDist - minD) / (radius - minD), 0.0f, 1.0f);
     }
-    if(falloffMode == 3u)
+    if(falloffMode == cast<u32>(ForceFieldFalloffMode::Exponential))
         return Exp(-Max(0.0f, falloffPow) * (effDist - minD));
-    if(falloffMode == 4u){
+    if(falloffMode == cast<u32>(ForceFieldFalloffMode::Smoothstep)){
         if(radius <= minD)
             return 1.0f;
         const f32 t = Clamp((effDist - minD) / (radius - minD), 0.0f, 1.0f);
@@ -202,23 +202,6 @@ void NwbPhysicsExtractPolarRotationQuat(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_NwbPhysicsFieldTypeGlobalGravity = 0u;
-const u32 s_NwbPhysicsFieldTypePointGravity = 1u;
-const u32 s_NwbPhysicsFieldTypeBoxWind = 2u;
-const u32 s_NwbPhysicsFieldTypeVortex = 3u;
-const u32 s_NwbPhysicsFieldTypeDampingZone = 4u;
-const u32 s_NwbPhysicsFieldTypeLocalGravityOverride = 5u;
-const u32 s_NwbPhysicsFieldTypeRadialImpulse = 6u;
-const u32 s_NwbPhysicsFieldTypeDirectional = 7u;
-const u32 s_NwbPhysicsFieldTypeTurbulence = 8u;
-const u32 s_NwbPhysicsFieldTypeAeroDrag = 9u;
-const u32 s_NwbPhysicsFieldTypeAttractor = 10u;
-const u32 s_NwbPhysicsFieldTypeVectorField = 11u;
-
-const u32 s_NwbPhysicsFieldShapeObb = 1u;
-const u32 s_NwbPhysicsFieldShapeSphere = 2u;
-const u32 s_NwbPhysicsFieldShapeCapsule = 3u;
-
 b8 NwbPhysicsForceFieldContainsValues(
     in b8 useBounds,
     in u32 fieldShape,
@@ -232,19 +215,19 @@ b8 NwbPhysicsForceFieldContainsValues(
     if(!useBounds)
         return true;
     const VectorSingle p = VectorSingle(pos.xyz, 0.0f);
-    if(fieldShape == s_NwbPhysicsFieldShapeObb){
+    if(fieldShape == cast<u32>(ForceFieldShape::Obb)){
         const VectorSingle c = VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
         const VectorSingle r = NwbPhysicsQuatNormalize(shapeRotOrCapB);
         const VectorSingle pL = Abs(NwbPhysicsQuatInvRotate(p - c, r));
         return pL.x <= obbHalfExtents.x && pL.y <= obbHalfExtents.y && pL.z <= obbHalfExtents.z;
     }
-    if(fieldShape == s_NwbPhysicsFieldShapeSphere){
+    if(fieldShape == cast<u32>(ForceFieldShape::Sphere)){
         const VectorSingle c = VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
         const f32 sr = Max(0.0f, shapeCenterOrCapA.w);
         const VectorSingle d = p - c;
         return Dot(d.xyz, d.xyz) <= sr * sr;
     }
-    if(fieldShape == s_NwbPhysicsFieldShapeCapsule){
+    if(fieldShape == cast<u32>(ForceFieldShape::Capsule)){
         f32 segT = 0.0f;
         const VectorSingle cp = NwbPhysicsClosestPointOnSegmentOut(p, VectorSingle(shapeCenterOrCapA.xyz, 0.0f), VectorSingle(shapeRotOrCapB.xyz, 0.0f), segT);
         const f32 cr = Max(0.0f, shapeCenterOrCapA.w);
@@ -357,14 +340,14 @@ b8 NwbPhysicsEvalForceFieldValues(
     const VectorSingle origin3 = VectorSingle(originOrDir.xyz, 0.0f);
     const f32 safeExt = Max(0.1f, maxExtentOrSoftDragK);
 
-    if(fieldType == s_NwbPhysicsFieldTypeGlobalGravity){
+    if(fieldType == cast<u32>(ForceFieldType::GlobalGravity)){
         if(outsideZone)
             return false;
         outForce = hoistedDir * (strength * bodyMass * gravScale * zoneFalloff);
         return true;
     }
 
-    if(fieldType == s_NwbPhysicsFieldTypePointGravity || fieldType == s_NwbPhysicsFieldTypeAttractor){
+    if(fieldType == cast<u32>(ForceFieldType::PointGravity) || fieldType == cast<u32>(ForceFieldType::Attractor)){
         f32 distSq = 0.0f;
         f32 invD = 0.0f;
         VectorSingle dir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
@@ -372,7 +355,7 @@ b8 NwbPhysicsEvalForceFieldValues(
         if(!NwbPhysicsComputeRadialFalloff(falloffMode, origin3 - p3, minDist, falloffPow, radius, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), true, distSq, invD, dir, fall))
             return false;
         VectorSingle res = dir * (strength * bodyMass * fall);
-        if(fieldType == s_NwbPhysicsFieldTypeAttractor && inwardSuction > 0.0f){
+        if(fieldType == cast<u32>(ForceFieldType::Attractor) && inwardSuction > 0.0f){
             const f32 minD = Max(0.05f, minDist);
             if(distSq < minD * minD){
                 const f32 vOut = -Dot(linVel3.xyz, dir.xyz);
@@ -384,7 +367,7 @@ b8 NwbPhysicsEvalForceFieldValues(
         return true;
     }
 
-    if(fieldType == s_NwbPhysicsFieldTypeRadialImpulse){
+    if(fieldType == cast<u32>(ForceFieldType::RadialImpulse)){
         f32 distSq = 0.0f;
         f32 invD = 0.0f;
         VectorSingle dir = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
@@ -395,7 +378,7 @@ b8 NwbPhysicsEvalForceFieldValues(
         return true;
     }
 
-    if(fieldType == s_NwbPhysicsFieldTypeBoxWind){
+    if(fieldType == cast<u32>(ForceFieldType::BoxWind)){
         if(outsideZone)
             return false;
         VectorSingle windV = hoistedDir * strength;
@@ -429,7 +412,7 @@ b8 NwbPhysicsEvalForceFieldValues(
         return anyWind;
     }
 
-    if(fieldType == s_NwbPhysicsFieldTypeDirectional){
+    if(fieldType == cast<u32>(ForceFieldType::Directional)){
         f32 fall = 1.0f;
         if(radius > 0.0f && falloffMode != 0u){
             const VectorSingle diff = p3 - VectorSingle(refCenter.xyz, 0.0f);
@@ -445,7 +428,7 @@ b8 NwbPhysicsEvalForceFieldValues(
         return true;
     }
 
-    if(fieldType == s_NwbPhysicsFieldTypeTurbulence){
+    if(fieldType == cast<u32>(ForceFieldType::Turbulence)){
         if(outsideZone)
             return false;
         const f32 freq = Max(0.05f, turbFreq);
@@ -461,7 +444,7 @@ b8 NwbPhysicsEvalForceFieldValues(
         return true;
     }
 
-    if(fieldType == s_NwbPhysicsFieldTypeAeroDrag){
+    if(fieldType == cast<u32>(ForceFieldType::AeroDrag)){
         if(outsideZone)
             return false;
         const f32 cd = Max(0.0f, strength) * zoneFalloff;
@@ -485,7 +468,7 @@ b8 NwbPhysicsEvalForceFieldValues(
         return anyAero;
     }
 
-    if(fieldType == s_NwbPhysicsFieldTypeVortex){
+    if(fieldType == cast<u32>(ForceFieldType::Vortex)){
         const VectorSingle diff = p3 - origin3;
         const VectorSingle radPerp = diff - hoistedDir * Dot(diff.xyz, hoistedDir.xyz);
         const f32 distSq = Dot(radPerp.xyz, radPerp.xyz);
@@ -511,7 +494,7 @@ b8 NwbPhysicsEvalForceFieldValues(
         return true;
     }
 
-    if(fieldType == s_NwbPhysicsFieldTypeDampingZone){
+    if(fieldType == cast<u32>(ForceFieldType::DampingZone)){
         if(outsideZone)
             return false;
         const f32 damp = Max(0.0f, strength) * zoneFalloff;
@@ -531,7 +514,7 @@ b8 NwbPhysicsEvalForceFieldValues(
         return anyDamp;
     }
 
-    if(fieldType == s_NwbPhysicsFieldTypeLocalGravityOverride){
+    if(fieldType == cast<u32>(ForceFieldType::LocalGravityOverride)){
         if(outsideZone)
             return false;
         VectorSingle effAcc = hoistedDir * strength;
@@ -541,7 +524,7 @@ b8 NwbPhysicsEvalForceFieldValues(
         return true;
     }
 
-    if(fieldType == s_NwbPhysicsFieldTypeVectorField){
+    if(fieldType == cast<u32>(ForceFieldType::VectorField)){
         if(outsideZone || !hasVectorFieldSample)
             return false;
         const f32 coupling = Max(0.0f, strength) * zoneFalloff;
@@ -932,7 +915,7 @@ void NwbPhysicsResolveVectorFieldCoords(
     mut f32 outTy,
     mut f32 outTz
 ){
-    outIsObb = (fieldShape == s_NwbPhysicsFieldShapeObb);
+    outIsObb = (fieldShape == cast<u32>(ForceFieldShape::Obb));
     outObbQ = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
     outLocalPos = VectorSingle(worldPos.xyz, 0.0f);
     outGridMin = VectorSingle(boundsMin.xyz, 0.0f);
@@ -947,14 +930,14 @@ void NwbPhysicsResolveVectorFieldCoords(
     else{
         const VectorSingle bDiff = outGridMax - outGridMin;
         if(Dot(bDiff.xyz, bDiff.xyz) <= 1.0e-8f){
-            if(fieldShape == s_NwbPhysicsFieldShapeSphere){
+            if(fieldShape == cast<u32>(ForceFieldShape::Sphere)){
                 const f32 r = Max(shapeRadius, 1.0e-3f);
                 const VectorSingle rVec = VectorSingle(r, r, r, 0.0f);
                 const VectorSingle center3 = VectorSingle(shapeCenterOrCapA.xyz, 0.0f);
                 outGridMin = center3 - rVec;
                 outGridMax = center3 + rVec;
             }
-            else if(fieldShape == s_NwbPhysicsFieldShapeCapsule){
+            else if(fieldShape == cast<u32>(ForceFieldShape::Capsule)){
                 const f32 r = Max(shapeRadius, 1.0e-3f);
                 const VectorSingle rVec = VectorSingle(r, r, r, 0.0f);
                 const VectorSingle capA = VectorSingle(shapeCenterOrCapA.xyz, 0.0f);

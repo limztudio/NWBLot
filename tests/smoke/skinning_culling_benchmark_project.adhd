@@ -106,6 +106,18 @@ class BenchmarkRuntimeMeshProvider : IRuntimeMeshProvider{
     public b8 hasRuntimeMeshBinding(in EntityID entity)const override{
         return this.m_meshSkinningSystem.has_value() && this.m_meshSkinningSystem.value().hasRuntimeMeshBinding(entity);
     }
+
+    public b8 prepareFrameGraphWork()override{
+        if(!this.m_meshSkinningSystem.has_value())
+            return true;
+        return this.m_meshSkinningSystem.value().prepareFrameGraphWork();
+    }
+
+    public Expected<Optional<GpuTaskId>> declareFrameGraphTasks(mut GpuTaskGraph graph)override{
+        if(!this.m_meshSkinningSystem.has_value())
+            return Optional<GpuTaskId>();
+        return this.m_meshSkinningSystem.value().declareFrameGraphTasks(graph);
+    }
 }
 
 class BenchmarkCase{

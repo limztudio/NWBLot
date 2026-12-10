@@ -58,6 +58,7 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
     private mut World m_world;
     private mut GraphicsRuntime m_graphics;
     private GpuKernelPipelineCache m_kernelPipelineCache;
+    private GpuGraphicsPipelineCache m_graphicsPipelineCache;
     private MaterialPassDrawRecorder m_drawRecorder;
     private mut AssetManager m_assetManager;
     private mut CsgShapeRegistry m_csgShapeRegistry;
@@ -81,6 +82,7 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
         this.m_world = world;
         this.m_graphics = graphics;
         this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
+        this.m_graphicsPipelineCache = GpuGraphicsPipelineCache(graphics);
         this.m_drawRecorder = MaterialPassDrawRecorder(graphics);
         this.m_assetManager = assetManager;
         this.m_csgShapeRegistry = csgShapeRegistry;
@@ -92,7 +94,13 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
         ConfigureRendererComputeAutoAcquire<MeshSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
     }
 
-    public void beginFrame(){ this.m_kernelPipelineCache.beginFrame(); }
+    public void beginFrame(){
+        this.m_kernelPipelineCache.beginFrame();
+        this.m_graphicsPipelineCache.beginFrame();
+    }
+    public mut GraphicsRuntime graphics(){ return this.m_graphics; }
+    public mut GpuKernelPipelineCache kernelPipelineCache(){ return this.m_kernelPipelineCache; }
+    public mut GpuGraphicsPipelineCache graphicsPipelineCache(){ return this.m_graphicsPipelineCache; }
     public in RendererMaterialState materialState()const{ return this.m_materialState; }
     public mut MaterialPassDrawRecorder drawRecorder(){ return this.m_drawRecorder; }
     public void invalidateResources();
@@ -101,14 +109,12 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
     public b8 prepareVisibleMaterialSurfaceInfos();
     public b8 hasNoVisibleRefractiveRenderers()const;
     public void prepareVisibleMaterialInstanceMutableCache();
-    public Expected<BindingLayoutHandle> prepareMaterialPassBindingLayout();
     public Expected<mut MaterialPipelineResources> createRendererPipeline(in MaterialSurfaceInfo materialInfo, in MaterialPipelineKey pipelineKey, mut Framebuffer framebuffer);
     public Expected<mut MaterialPipelineResources> findRendererPipeline(in MaterialPipelineKey pipelineKey);
     public void invalidateRendererPipelines();
     public u32 invalidateShaderPipelines(in Name shaderAssetId);
     public b8 hasTransparentRenderers(in RendererResourceLookupMode lookupMode);
     public void logMaterialRenderPathDecision(in Name materialKey, in RenderPath renderPath, in b8 meshSupported);
-    public b8 prepareMeshComputeBindingLayout();
     public b8 createComputeEmulationResources();
     public b8 createObjectGeometryPipelineResources(mut MaterialPipelineResources resources);
     public void renderPreparedAvboitMaterialPass(
@@ -122,8 +128,6 @@ class RendererMaterialSystem : IPreparedMaterialLookup, MoveOnly{
         in MeshFrameBindingSnapshot frameBindings,
         in usize instanceCount,
         in usize materialTypedByteCount,
-        in b8 materialFrameStatesGraphOwned,
-        in b8 materialGeometryStatesGraphOwned,
         in b8 emulationOutputEntryStateGraphOwned,
         in b8 csgEmulationOutputEntryStateGraphOwned,
         in b8 emulationOutputReused,

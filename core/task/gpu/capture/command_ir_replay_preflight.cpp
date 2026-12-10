@@ -66,6 +66,10 @@ namespace __hidden_gpu_command_ir_replay_preflight{
     return (static_cast<u8>(queue.capabilities) & static_cast<u8>(GpuQueueCapability::Graphics)) != 0u;
 }
 
+[[nodiscard]] static b8 QueueHasComputeCapability(const GpuPhysicalQueueInfo& queue)noexcept{
+    return (static_cast<u8>(queue.capabilities) & static_cast<u8>(GpuQueueCapability::Compute)) != 0u;
+}
+
 [[nodiscard]] static GpuCommandIrReplayError::Enum ValidateRecordContext(
     const GpuTaskId recordTask,
     [[maybe_unused]] const GpuSubmissionPacketId recordPacket,
@@ -129,7 +133,7 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
     const BinaryByteView primaryBytes,
     const BinaryByteView secondaryBlobBytes,
     const b8 splitBuffers,
-    const RasterOwnerTableView& owners,
+    const OwnerTableView& owners,
     const GpuTaskGraphDeclarationReadView& graph,
     const GpuCompiledGraph::ReadView& compiledGraph,
     const GpuSubmissionPacketId packet,
@@ -156,6 +160,7 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
     GpuCommandIrReplayError::Enum commandListError = GpuCommandIrReplayError::None;
     const GpuPhysicalQueueInfo* backendCommandQueue = nullptr;
     Optional<BackendRasterReplayState> backendRasterState;
+    Optional<BackendComputeReplayState> backendComputeState;
     Optional<BuiltinBackendResourceCache> builtinResourceCache;
     if(commandList){
         if(!commandList->isRecording())
@@ -175,6 +180,7 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
                     commandListError = GpuCommandIrReplayError::BackendResourceNotReady;
                 else{
                     backendRasterState.emplace();
+                    backendComputeState.emplace();
                     builtinResourceCache.emplace();
                 }
             }
@@ -187,6 +193,7 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
     GpuTaskGraphTaskView cachedTaskView;
     u64 recordIndex = 0u;
     RasterReplayState graphRasterState;
+    ComputeReplayState graphComputeState;
     GpuCommandIrReplayError::Enum firstBackendError = GpuCommandIrReplayError::None;
     u64 firstBackendErrorRecordIndex = Limit<u64>::s_Max;
     const u8* recordPtr = nullptr;
@@ -211,7 +218,9 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
             continue;
         }
         const b8 raster = IsRasterOpcode(wireOpcode);
-        if(raster && !owners.hasOwnerSidecar)
+        const b8 compute = IsComputeOpcode(wireOpcode);
+        const b8 computePushConstants = wireOpcode == GpuCommandIrWireOpcode::SetPushConstants && graphComputeState.active;
+        if((raster || compute) && !owners.hasOwnerSidecar)
             return __hidden_gpu_command_ir_replay_preflight::SemanticFailure(cursor, GpuCommandIrReplayError::MissingOwnedSidecar, recordIndex);
 
         if(!hasPreviousTask || decodedContext.task != cachedRecordTask || decodedContext.queue != queue->id){
@@ -235,7 +244,23 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
 
         const GpuTaskGraphTaskView& task = cachedTaskView;
         GpuCommandIrReplayError::Enum operationError = GpuCommandIrReplayError::None;
-        if(raster){
+        if(computePushConstants){
+            const auto wire = ReadWirePod<GpuCommandIrSetPushConstantsRecord>(recordPtr);
+            if(!__hidden_gpu_command_ir_replay_preflight::QueueHasComputeCapability(*queue))
+                operationError = GpuCommandIrReplayError::MissingComputeCapability;
+            else if(graphComputeState.task != decodedContext.task || wire.blobSizeBytes == 0u || wire.blobSizeBytes > s_MaxPushConstantSize)
+                operationError = GpuCommandIrReplayError::InvalidComputeState;
+        }
+        else if(compute){
+            if(!__hidden_gpu_command_ir_replay_preflight::QueueHasComputeCapability(*queue))
+                operationError = GpuCommandIrReplayError::MissingComputeCapability;
+            else if(graphRasterState.active)
+                operationError = GpuCommandIrReplayError::InvalidRasterState;
+            else
+                operationError = ValidateComputeWireGraphOperation(wireOpcode, recordPtr, decodedContext.task, graph, task, graphComputeState);
+        }
+        else if(raster){
+            graphComputeState = {};
             if(!__hidden_gpu_command_ir_replay_preflight::QueueHasGraphicsCapability(*queue))
                 operationError = GpuCommandIrReplayError::MissingGraphicsCapability;
             else if(graphRasterState.active && graphRasterState.task != decodedContext.task)
@@ -290,6 +315,7 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
             }
         }
         else{
+            graphComputeState = {};
             if(!__hidden_gpu_command_ir_replay_preflight::QueueHasTransferCapability(*queue))
                 operationError = GpuCommandIrReplayError::MissingTransferCapability;
             else{
@@ -302,9 +328,18 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
             return __hidden_gpu_command_ir_replay_preflight::SemanticFailure(cursor, operationError, recordIndex);
 
         if(commandList && commandListError == GpuCommandIrReplayError::None && firstBackendError == GpuCommandIrReplayError::None){
-            FOUNDATION_ASSERT(backendCommandQueue && backendRasterState.has_value() && builtinResourceCache.has_value());
+            FOUNDATION_ASSERT(backendCommandQueue && backendRasterState.has_value() && backendComputeState.has_value() && builtinResourceCache.has_value());
             GpuCommandIrReplayError::Enum operandError = GpuCommandIrReplayError::None;
-            if(raster){
+            if(computePushConstants){
+                const auto wire = ReadWirePod<GpuCommandIrSetPushConstantsRecord>(recordPtr);
+                if(!backendComputeState->active || !backendComputeState->pipelinePtr || wire.blobSizeBytes > backendComputeState->pipelinePtr->pushConstantByteSize)
+                    operandError = GpuCommandIrReplayError::InvalidComputeState;
+            }
+            else if(compute){
+                operandError = ValidateComputeWireBackendOperand(wireOpcode, recordPtr, decodedContext.task, owners, graph, *backendCommandQueue, recordIndex, *commandList, *backendComputeState);
+            }
+            else if(raster){
+                *backendComputeState = {};
                 if(wireOpcode == GpuCommandIrWireOpcode::Draw){
                     if(!backendRasterState->active || !backendRasterState->heapBound || !backendRasterState->pushConstantsSet)
                         operandError = GpuCommandIrReplayError::InvalidRasterState;
@@ -317,6 +352,7 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
                     operandError = ValidateRasterWireBackendOperand(wireOpcode, recordPtr, cursor.blobBytes(), decodedContext.task, owners, graph, *backendCommandQueue, recordIndex, *commandList, *backendRasterState);
             }
             else{
+                *backendComputeState = {};
                 operandError = ValidateBuiltinWireBackendOperand(wireOpcode, recordPtr, decodedContext.task.generation, graph, *backendCommandQueue, *commandList, *builtinResourceCache);
             }
             if(operandError != GpuCommandIrReplayError::None){
@@ -340,11 +376,11 @@ GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
 
 
 GpuCommandIrReplayResult PreflightGpuCommandIrPacket(const BinaryByteView bytes, const GpuTaskGraphDeclarationReadView& graph, const GpuCompiledGraph::ReadView& compiledGraph, const GpuSubmissionPacketId packet)noexcept{
-    return GpuCommandIrDetail::PreflightGpuCommandIrPacketStream(bytes, {}, false, GpuCommandIrDetail::RasterOwnerTableView::None(), graph, compiledGraph, packet, nullptr);
+    return GpuCommandIrDetail::PreflightGpuCommandIrPacketStream(bytes, {}, false, GpuCommandIrDetail::OwnerTableView::None(), graph, compiledGraph, packet, nullptr);
 }
 
 GpuCommandIrReplayResult PreflightGpuCommandIrPacket(const GpuCommandIrOwnedStream& stream, const GpuTaskGraphDeclarationReadView& graph, const GpuCompiledGraph::ReadView& compiledGraph, const GpuSubmissionPacketId packet)noexcept{
-    return GpuCommandIrDetail::PreflightGpuCommandIrPacketStream(stream.bytes(), {}, false, GpuCommandIrDetail::RasterOwnerTableView::FromOwnedStream(stream), graph, compiledGraph, packet, nullptr);
+    return GpuCommandIrDetail::PreflightGpuCommandIrPacketStream(stream.bytes(), {}, false, GpuCommandIrDetail::OwnerTableView::FromOwnedStream(stream), graph, compiledGraph, packet, nullptr);
 }
 
 

@@ -115,7 +115,7 @@ void PopulateAdapterInfo(const VolkInstanceTable& instanceDispatch, VkPhysicalDe
 
 template<typename FeatureT>
 inline void AppendFeatureStruct(void*& pNext, FeatureT& feature)noexcept{
-    reinterpret_cast<VkBaseOutStructure&>(feature).pNext = static_cast<VkBaseOutStructure*>(pNext);
+    feature.pNext = static_cast<decltype(feature.pNext)>(pNext);
     pNext = &feature;
 }
 

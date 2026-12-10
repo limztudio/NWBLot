@@ -48,7 +48,7 @@ class GpuFrameData : MoveOnly{
     public GpuVersion<GpuTargetVersion> m_scratchB;
     public GpuUiEffectBufferSet m_effectBuffers;
     public GpuVersion<GpuSharedResources> m_resources;
-    public BufferHandle m_vertices;
+    public GpuVersion<GpuTypedBufferVersion<Vertex>> m_vertices;
     public BufferHandle m_indices;
     public GraphicsPipelineHandle m_outputPipeline;
     public AcquiredPresentationFrame m_acquired;
@@ -62,6 +62,8 @@ class GpuFrameData : MoveOnly{
     public QueueSubmissionToken m_raster;
     public Vector<QueueSubmissionToken> m_extraTokens;
     public QueueSubmissionToken m_finalConsumer;
+    private GpuSubmissionCompletionFrontier m_prefixFrontier;
+    private GpuSubmissionCompletionFrontier m_recycleFrontier;
     public GpuCommandRecordingMode m_recordingMode = GpuCommandRecordingMode::Direct;
     public b8 m_prepared = false;
     public u32 m_presentationMode = s_ShaderUiPresentationSdr;
@@ -100,6 +102,8 @@ class GpuFrameData : MoveOnly{
         this.m_raster = QueueSubmissionToken();
         this.m_extraTokens.clear();
         this.m_finalConsumer = QueueSubmissionToken();
+        this.m_prefixFrontier.clear();
+        this.m_recycleFrontier.clear();
         this.m_recordingMode = GpuCommandRecordingMode::Direct;
         this.m_presentationMode = s_ShaderUiPresentationSdr;
         this.m_prepared = false;
@@ -113,48 +117,70 @@ class GpuFrameData : MoveOnly{
         }
     }
 
-    public b8 prefixComplete(mut Device device)const{
+    private b8 recordFrontierToken(mut Device device, mut GpuSubmissionCompletionFrontier frontier, in QueueSubmissionToken token){
+        if(!token.valid())
+            return true;
+        if(!token.hasPhysicalQueueIdentity())
+            return false;
+        frontier.recordToken(device, token);
+        return true;
+    }
+
+    private b8 recordPrefixTokens(mut Device device){
         if(
-            !GpuTokenComplete(device, this.m_vertexUpload)
-            || !GpuTokenComplete(device, this.m_indexUpload)
-            || !GpuTokenComplete(device, this.m_gradientsUpload)
-            || !GpuTokenComplete(device, this.m_dropShadowsUpload)
-            || !GpuTokenComplete(device, this.m_analyticClipsUpload)
-            || !GpuTokenComplete(device, this.m_blursUpload)
-            || !GpuTokenComplete(device, this.m_clear)
-            || !GpuTokenComplete(device, this.m_raster)
+            !this.recordFrontierToken(device, this.m_prefixFrontier, this.m_vertexUpload)
+            || !this.recordFrontierToken(device, this.m_prefixFrontier, this.m_indexUpload)
+            || !this.recordFrontierToken(device, this.m_prefixFrontier, this.m_gradientsUpload)
+            || !this.recordFrontierToken(device, this.m_prefixFrontier, this.m_dropShadowsUpload)
+            || !this.recordFrontierToken(device, this.m_prefixFrontier, this.m_analyticClipsUpload)
+            || !this.recordFrontierToken(device, this.m_prefixFrontier, this.m_blursUpload)
+            || !this.recordFrontierToken(device, this.m_prefixFrontier, this.m_clear)
+            || !this.recordFrontierToken(device, this.m_prefixFrontier, this.m_raster)
         )
             return false;
         for(in QueueSubmissionToken tok : this.m_extraTokens){
-            if(!GpuTokenComplete(device, tok))
+            if(!this.recordFrontierToken(device, this.m_prefixFrontier, tok))
                 return false;
         }
         return true;
     }
 
-    public b8 recyclable(mut Device device)const{
-        if(!GpuTokenComplete(device, this.m_finalConsumer) || !this.prefixComplete(device))
+    private b8 recordRecycleTokens(mut Device device){
+        if(!this.recordFrontierToken(device, this.m_recycleFrontier, this.m_finalConsumer))
             return false;
-        if(this.m_scratchA.valid() && !GpuTokenComplete(device, this.m_scratchA.deref().m_readinessToken))
+        if(this.m_scratchA.valid() && !this.recordFrontierToken(device, this.m_recycleFrontier, this.m_scratchA.deref().m_readinessToken))
             return false;
-        if(this.m_scratchB.valid() && !GpuTokenComplete(device, this.m_scratchB.deref().m_readinessToken))
+        if(this.m_scratchB.valid() && !this.recordFrontierToken(device, this.m_recycleFrontier, this.m_scratchB.deref().m_readinessToken))
             return false;
         for(in auto page : this.m_glyphPages){
-            if(!GpuTokenComplete(device, page.deref().m_readinessToken))
+            if(!this.recordFrontierToken(device, this.m_recycleFrontier, page.deref().m_readinessToken))
                 return false;
         }
         for(in auto page : this.m_sdfPages){
-            if(!GpuTokenComplete(device, page.deref().m_readinessToken))
+            if(!this.recordFrontierToken(device, this.m_recycleFrontier, page.deref().m_readinessToken))
                 return false;
         }
         for(in auto image : this.m_textureImages){
-            if(!GpuTokenComplete(device, image.deref().m_texture.readinessToken))
+            if(!this.recordFrontierToken(device, this.m_recycleFrontier, image.deref().m_texture.readinessToken))
                 return false;
         }
         return true;
     }
 
-    public b8 complete(mut Device device)const{
+    public void armCompletion(mut Device device){
+        this.recordPrefixTokens(device);
+        this.recordRecycleTokens(device);
+    }
+
+    public b8 prefixComplete(mut Device device){
+        return this.recordPrefixTokens(device) && this.m_prefixFrontier.isComplete(device);
+    }
+
+    public b8 recyclable(mut Device device){
+        return this.prefixComplete(device) && this.recordRecycleTokens(device) && this.m_recycleFrontier.isComplete(device);
+    }
+
+    public b8 complete(mut Device device){
         return this.m_finalConsumer.valid() && this.recyclable(device);
     }
 }
@@ -166,10 +192,9 @@ class GpuFrameSlot{
     public GpuVersion<GpuTargetVersion> scratchA;
     public GpuVersion<GpuTargetVersion> scratchB;
     public GpuUiEffectBufferSet effectBuffers;
-    public BufferHandle vertices;
+    public GpuVersion<GpuTypedBufferVersion<Vertex>> vertices;
     public BufferHandle indices;
     public GpuFrame inFlight;
-    public usize vertexCapacity = 0u;
     public usize indexCapacity = 0u;
 }
 

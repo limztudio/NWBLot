@@ -115,7 +115,7 @@ void RefreshRuntimeMeshContent(mut MeshResources mesh, in RuntimeMeshDesc desc){
     mesh.runtimeGeometryContentRevision = desc.geometryContentRevision;
     mesh.dynamicMeshletBoundsFresh = desc.dynamicMeshletBoundsFresh;
     mesh.dynamicMeshletConesFresh = desc.dynamicMeshletConesFresh;
-    RefreshRuntimeMeshCsgBounds(VectorSingle(desc.localBounds.minBounds), VectorSingle(desc.localBounds.maxBounds), desc.localBounds.finite(), mesh.csgLocalBounds);
+    RefreshRuntimeMeshCsgBounds(VectorSingle(desc.localBounds.minBounds, 0.0f), VectorSingle(desc.localBounds.maxBounds, 0.0f), desc.localBounds.finite(), mesh.csgLocalBounds);
 }
 
 Expected<mut MeshResources> RendererMeshSystem::createMeshResources(in AssetRef<Mesh> meshAsset){

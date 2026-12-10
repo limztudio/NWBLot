@@ -284,7 +284,7 @@ b8 ObservePowKernel(
     mut i32 storedError
 ){
     WriteRawStatus(0u);
-    ClearMappedStatus();
+    ConsumeBenchmarkChecksum(cast<u64>(ClearMappedStatus()));
     if(!ClearFloatingPointExceptions(FE_ALL_EXCEPT))
         return false;
     WritePowerError(s_SeedPowerError);
@@ -303,12 +303,12 @@ u32 ObservePowTrap(in u8 variant, in b8 reference, in VectorSingle x, in VectorS
     u32 control = 0u;
     if(!UpdateControl(initial, 0u, 0u))
         return 1u;
-    ClearMappedStatus();
+    ConsumeBenchmarkChecksum(cast<u64>(ClearMappedStatus()));
     if(!UpdateControl(control, initial & ~(s_InvalidMask | s_OverflowMask | s_ZeroDivideMask), s_ControlExceptionMask))
         return 2u;
     const u32 code = CatchHardwareException(lambda[in variant, in reference, in x, in y]() -> void{
         const VectorSingle value = EvaluatePow(variant, reference, x, y);
-        ObserveValue<u32>(SimdGetSingleLaneBits(value, 0u));
+        ConsumeBenchmarkChecksum(cast<u64>(ObserveValue<u32>(SimdGetSingleLaneBits(value, 0u))));
     });
     const u32 flags = ClearMappedStatus();
     if(!UpdateControl(control, initial, s_ControlExceptionMask))

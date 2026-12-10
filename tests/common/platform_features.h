@@ -22,12 +22,6 @@ inline constexpr b8 s_Debug = true;
 inline constexpr b8 s_Debug = false;
 #endif
 
-#if defined(FOUNDATION_OPTIMIZE)
-inline constexpr b8 s_Optimize = true;
-#else
-inline constexpr b8 s_Optimize = false;
-#endif
-
 #if defined(FOUNDATION_FINAL)
 inline constexpr b8 s_Final = true;
 #else

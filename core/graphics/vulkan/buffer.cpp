@@ -48,31 +48,6 @@ namespace __hidden_buffer{
 
 static constexpr TStringView s_DestinationRangeOutsideBufferReason = FOUNDATION_TEXT("destination range is outside the buffer");
 
-using BufferQueueFamilyVector = Vector<u32, Alloc::GlobalArena>;
-
-[[nodiscard]] static BufferQueueFamilyVector CopyBufferQueueFamilyIndices(const VulkanContext& context, const VkBufferCreateInfo& bufferInfo){
-    BufferQueueFamilyVector result(context.objectArena);
-    if(bufferInfo.queueFamilyIndexCount == 0u)
-        return result;
-
-    FOUNDATION_ASSERT(bufferInfo.pQueueFamilyIndices != nullptr);
-    result.assign(bufferInfo.pQueueFamilyIndices, bufferInfo.pQueueFamilyIndices + bufferInfo.queueFamilyIndexCount);
-    return result;
-}
-
-[[nodiscard]] static VkBufferCreateInfo RetainBufferCreateInfo(const VkBufferCreateInfo& bufferInfo, const Span<const u32> queueFamilyIndices)noexcept{
-    FOUNDATION_ASSERT(queueFamilyIndices.size() <= Limit<u32>::s_Max);
-    VkBufferCreateInfo result = bufferInfo;
-    result.pNext = nullptr;
-    result.queueFamilyIndexCount = static_cast<u32>(queueFamilyIndices.size());
-    result.pQueueFamilyIndices = queueFamilyIndices.empty() ? nullptr : queueFamilyIndices.data();
-    return result;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 };
 
 
@@ -83,10 +58,11 @@ Buffer::Buffer(const VulkanContext& context, VulkanAllocator& allocator, const B
     : RefCounter<GraphicsResource>(context.cpuScheduler)
     , m_desc(creationDesc)
     , m_creationDesc(creationDesc)
-    , m_bufferQueueFamilyIndices(__hidden_buffer::CopyBufferQueueFamilyIndices(context, bufferInfo))
-    , m_bufferInfo(__hidden_buffer::RetainBufferCreateInfo(bufferInfo, m_bufferQueueFamilyIndices))
+    , m_bufferQueueFamilyIndices(VulkanDetail::CopyResourceQueueFamilyIndices(context.objectArena, bufferInfo))
+    , m_bufferInfo(VulkanDetail::RetainResourceCreateInfo(bufferInfo, m_bufferQueueFamilyIndices))
     , m_retainedStateKnown(creationDesc.keepInitialState && initialStateKnown)
     , m_creationInitialStateKnown(initialStateKnown)
+    , m_resourceInstanceId(allocator.allocateResourceInstanceId())
     , m_context(context)
     , m_allocator(allocator)
 {}
@@ -126,6 +102,7 @@ Buffer::~Buffer()noexcept{
     }
 
     m_allocator.unregisterBufferNativeIdentity(registeredNativeBuffer, *this);
+    m_allocator.notifyResourceDestroyed(m_resourceInstanceId);
 }
 
 b8 Buffer::descriptionMatchesCreation()const noexcept{
@@ -236,6 +213,50 @@ Expected<BufferHandle> Device::createBuffer(const BufferDesc& d){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+b8 CommandList::validateWriteBufferDestination(Buffer& buffer, const u64 destOffsetBytes, const u64 dataSize, ResourceStates::Mask& outPermanentState){
+    outPermanentState = ResourceStates::Unknown;
+    const BufferDesc& desc = buffer.m_creationDesc;
+    if(!VulkanDetail::IsBufferRangeInBounds(desc, destOffsetBytes, dataSize)){
+        rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, __hidden_buffer::s_DestinationRangeOutsideBufferReason);
+        return false;
+    }
+    if((destOffsetBytes & s_BufferAlignmentMask) != 0u || (dataSize & s_BufferAlignmentMask) != 0u){
+        rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, FOUNDATION_TEXT("copy offset and size must be 4-byte aligned"));
+        return false;
+    }
+    if(m_lastValidatedWriteBuffer != &buffer){
+        if(!isBufferReadyForCommandQueue(&buffer, VK_BUFFER_USAGE_TRANSFER_DST_BIT)){
+            rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, s_BufferNotReadyForQueueReason);
+            return false;
+        }
+        outPermanentState = m_stateTracker.getPermanentBufferState(&buffer);
+        if(outPermanentState != ResourceStates::Unknown && outPermanentState != ResourceStates::CopyDest){
+            rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, FOUNDATION_TEXT("state conflicts with the permanent buffer state"));
+            return false;
+        }
+    }
+    else
+        outPermanentState = m_lastValidatedWriteBufferPermanentState;
+    return true;
+}
+
+b8 CommandList::retainGraphUploadStagingLease(UploadStagingLease& lease){
+    if(m_lastRetainedUploadLease == &lease)
+        return true;
+
+    UploadStagingLeaseHandle callbackRef(&lease, UploadStagingLeaseHandle::deleter_type(&lease.objectArena));
+    if(!addSubmissionCallback({
+        .context = &lease,
+        .onAccepted = &GraphUploadStagingPool::OnCommandListAccepted,
+        .onDiscarded = &GraphUploadStagingPool::OnCommandListDiscarded,
+    }))
+        return false;
+
+    (void)callbackRef.release();
+    m_lastRetainedUploadLease = &lease;
+    return true;
+}
+
 b8 CommandList::tryWriteBuffer(Buffer& buffer, const void* data, usize dataSize, u64 destOffsetBytes){
     if(dataSize == 0)
         return false;
@@ -247,29 +268,9 @@ b8 CommandList::tryWriteBuffer(Buffer& buffer, const void* data, usize dataSize,
         return false;
     }
 
-    const BufferDesc& desc = buffer.m_creationDesc;
-    if(!VulkanDetail::IsBufferRangeInBounds(desc, destOffsetBytes, static_cast<u64>(dataSize))){
-        rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, __hidden_buffer::s_DestinationRangeOutsideBufferReason);
-        return false;
-    }
-    if((destOffsetBytes & s_BufferAlignmentMask) != 0u || (dataSize & s_BufferAlignmentMask) != 0u){
-        rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, FOUNDATION_TEXT("copy offset and size must be 4-byte aligned"));
-        return false;
-    }
     ResourceStates::Mask permanentState = ResourceStates::Unknown;
-    if(m_lastValidatedWriteBuffer != &buffer){
-        if(!isBufferReadyForCommandQueue(&buffer, VK_BUFFER_USAGE_TRANSFER_DST_BIT)){
-            rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, s_BufferNotReadyForQueueReason);
-            return false;
-        }
-        permanentState = m_stateTracker.getPermanentBufferState(&buffer);
-        if(permanentState != ResourceStates::Unknown && permanentState != ResourceStates::CopyDest){
-            rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, FOUNDATION_TEXT("state conflicts with the permanent buffer state"));
-            return false;
-        }
-    }
-    else
-        permanentState = m_lastValidatedWriteBufferPermanentState;
+    if(!validateWriteBufferDestination(buffer, destOffsetBytes, static_cast<u64>(dataSize), permanentState))
+        return false;
 
     const auto staging = prepareUploadStaging(data, dataSize, FOUNDATION_TEXT("writeBuffer"), 4u);
     if(!staging){
@@ -288,6 +289,48 @@ b8 CommandList::tryWriteBuffer(Buffer& buffer, const void* data, usize dataSize,
     }
 
     retainStagingBuffer(*staging->buffer);
+    return true;
+}
+
+b8 CommandList::tryCopyBufferFromStaging(Buffer& buffer, const GpuUploadStagingSlice& slice, u64 destOffsetBytes){
+    if(!recordAndValidateCommandCapability(GpuQueueCapability::Transfer, VulkanArenaScope::s_WriteBufferCommandLabel, false))
+        return false;
+
+    if(
+        !slice.valid()
+        || slice.deviceGeneration != m_context.deviceGeneration
+        || &slice.buffer->m_context != &m_context
+        || slice.lease->buffer.get() != slice.buffer
+        || !VulkanDetail::IsBufferRangeInBounds(slice.buffer->m_creationDesc, slice.offsetBytes, slice.sizeBytes)
+        || (slice.offsetBytes & s_BufferAlignmentMask) != 0u
+        || (slice.sizeBytes & s_BufferAlignmentMask) != 0u
+        || slice.buffer->m_buffer == buffer.m_buffer
+        || !isBufferReadyForCommandQueue(slice.buffer, VK_BUFFER_USAGE_TRANSFER_SRC_BIT)
+    ){
+        rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, s_StagingAllocationFailedReason);
+        return false;
+    }
+
+    ResourceStates::Mask permanentState = ResourceStates::Unknown;
+    if(!validateWriteBufferDestination(buffer, destOffsetBytes, slice.sizeBytes, permanentState))
+        return false;
+
+    if(!retainGraphUploadStagingLease(*slice.lease)){
+        rejectCommandRecording(VulkanArenaScope::s_WriteBufferCommandLabel, s_StagingAllocationFailedReason);
+        return false;
+    }
+
+    endActiveRenderPass();
+    queueWriteBufferCopyAndBarrier(buffer, slice.buffer->m_buffer, slice.offsetBytes, destOffsetBytes, slice.sizeBytes, permanentState);
+    if(m_commandRecordingFailed)
+        return false;
+
+    if(buffer.m_managed && !buffer.m_creationDesc.isVirtual && &buffer.m_context == &m_context){
+        m_lastValidatedWriteBuffer = &buffer;
+        m_lastValidatedWriteBufferPermanentState = permanentState;
+    }
+
+    retainStagingBuffer(*slice.buffer);
     return true;
 }
 

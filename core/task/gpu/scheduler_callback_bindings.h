@@ -20,7 +20,6 @@ NWB_CORE_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-struct GpuTaskGraphTaskRecordedCallback;
 struct GpuTaskGraphTaskAcceptedCallback;
 
 
@@ -66,7 +65,6 @@ private:
     Vector<u32, Alloc::ScratchArena> m_indices;
 };
 
-extern template class TaskCallbackBindings<GpuTaskGraphTaskRecordedCallback>;
 extern template class TaskCallbackBindings<GpuTaskGraphTaskAcceptedCallback>;
 
 

@@ -22,8 +22,7 @@ NWB_CORE_BEGIN
 namespace AccessibilityBackend{
     enum Enum : u8{
         Unsupported = 0u,
-        Win32Uia,
-        LinuxAtSpi
+        Win32Uia
     };
 };
 

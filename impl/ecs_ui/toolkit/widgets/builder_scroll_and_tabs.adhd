@@ -296,7 +296,6 @@ b8 Builder::paintScrollbarsForHost(
     ControlVisualPainter painter;
     if(!painter.paintTextAreaScrollbarsVisual(
         this.m_paint,
-        this.m_skin.value(),
         scrollbarStyle,
         placement,
         clip,

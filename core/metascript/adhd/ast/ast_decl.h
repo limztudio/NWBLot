@@ -131,14 +131,19 @@ struct FieldDecl{
     SourceSpan span;
     MStringView shaderSemantic;
     MStringView vkLocationText;
+    MStringView vertexFormat;
     usize resolvedSize = 0u;
     usize resolvedAlign = 1u;
     usize resolvedOffset = 0u;
     usize originalIndex = 0u;
+    u32 vertexBufferIndex = 0u;
     u8 shaderInterpolationMask = 0u;
     b8 hasVkLocation = false;
+    b8 hasVertexBufferIndex = false;
+    b8 isVertexInstanced = false;
     b8 isRowMajor = false;
     b8 isGloballyCoherent = false;
+    b8 isConst = false;
     b8 hasCtorInit = false;
     b8 usesClassArena = false;
     b8 arenaFirstDefaultInit = false;
@@ -157,17 +162,6 @@ public:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-struct ShaderDefineAxis{
-    MStringView name;
-    MVector<MStringView> values;
-
-
-public:
-    explicit ShaderDefineAxis(MetaArena& arena)noexcept
-        : values(arena)
-    {}
-};
-
 namespace ShaderCapabilityBit{
     inline constexpr u32 None                         = 0u;
     inline constexpr u32 SpvGroupNonUniform           = 1u << 0u;
@@ -179,6 +173,32 @@ namespace ShaderCapabilityBit{
     inline constexpr u32 SpvInt64Atomics              = 1u << 6u;
     inline constexpr u32 SpvAtomicFloat32AddEXT       = 1u << 7u;
     inline constexpr u32 SpvAtomicFloat32MinMaxEXT    = 1u << 8u;
+    inline constexpr u32 SpvRayTracingKHR              = 1u << 9u;
+    inline constexpr u32 SpvShaderInvocationReorderEXT = 1u << 10u;
+    inline constexpr u32 SpvGroupNonUniformQuad        = 1u << 11u;
+    inline constexpr u32 SpvCooperativeVectorNV        = 1u << 12u;
+    inline constexpr u32 SpvCooperativeVectorTrainingNV = 1u << 13u;
+};
+
+inline constexpr u32 s_MaxGpuRenderTargets = 8u;
+inline constexpr u32 s_MaxGpuVertexStreams = 16u;
+
+namespace ShaderStageRequirementBit{
+    inline constexpr u32 None           = 0u;
+    inline constexpr u32 RayGen         = 1u << 0u;
+    inline constexpr u32 AnyHit         = 1u << 1u;
+    inline constexpr u32 ClosestHit     = 1u << 2u;
+    inline constexpr u32 Miss           = 1u << 3u;
+    inline constexpr u32 Intersection   = 1u << 4u;
+    inline constexpr u32 Callable       = 1u << 5u;
+    inline constexpr u32 Mesh           = 1u << 6u;
+    inline constexpr u32 Amplification  = 1u << 7u;
+    inline constexpr u32 Hull           = 1u << 8u;
+    inline constexpr u32 Domain         = 1u << 9u;
+    inline constexpr u32 Geometry       = 1u << 10u;
+    inline constexpr u32 OtherStage     = 1u << 11u;
+    inline constexpr u32 NonRayTracing  = Mesh | Amplification | Hull | Domain | Geometry | OtherStage;
+    inline constexpr u32 AllStages      = RayGen | AnyHit | ClosestHit | Miss | Intersection | Callable | NonRayTracing;
 };
 
 namespace KernelSemanticBit{
@@ -282,24 +302,36 @@ struct MethodDecl{
     MStringView importedSourceFile;
     MStringView shaderStage;
     MStringView outputTopology;
+    MStringView tessDomain;
+    MStringView tessPartitioning;
+    MStringView patchConstantFunc;
+    MStringView outputControlPointsText;
+    MStringView maxTessFactorText;
+    MStringView maxVertexCountText;
+    MStringView geometryInstanceCountText;
     MStringView returnSemantic;
     MStringView shaderOptLevel;
     MStringView shaderCustomName;
     MVector<ShaderDefineAxis> shaderDefines;
     Array<MStringView, 3u> numThreads{};
+    MStringView waveSizeText;
+    u32 waveSize = 0u;
     u32 deducedShaderCapabilityMask = ShaderCapabilityBit::None;
+    u32 deducedStageRequirementMask = ShaderStageRequirementBit::None;
     u8 deducedKernelSemanticMask = KernelSemanticBit::None;
     usize minArgCount = 0u;
     b8 hasNumThreads = false;
+    b8 hasWaveSize = false;
     b8 hasShaderOpt = false;
     b8 isGpuKernel = false;
+    b8 isGpuForKernel = false;
     b8 isMaterialLoader = false;
     b8 isSynthesizedGpuHelper = false;
+    b8 isSynthesizedMaterialMethod = false;
     b8 isCapturedByGpuFor = false;
     u8 gpuKernelDim = 1u;
     b8 isGpuReachable = false;
     b8 isGpuOnly = false;
-    b8 isCookDeferred = false;
     b8 isEarlyDepthStencil = false;
     b8 hasDefaultArgs = false;
     b8 isStatic = false;
@@ -382,6 +414,91 @@ public:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct ClassDecl;
+
+struct GpuPipelineBlendTargetState{
+    u32 targetIndex = 0u;
+    b8 blendEnable = false;
+    MStringView srcBlend = "One";
+    MStringView destBlend = "Zero";
+    MStringView blendOp = "Add";
+    MStringView srcBlendAlpha = "One";
+    MStringView destBlendAlpha = "Zero";
+    MStringView blendOpAlpha = "Add";
+    u8 colorMask = 0xFu;
+};
+
+struct GpuPipelineStencilOpState{
+    MStringView failOp = "Keep";
+    MStringView depthFailOp = "Keep";
+    MStringView passOp = "Keep";
+    MStringView stencilFunc = "Always";
+};
+
+struct GpuPipelineRayHitGroupState{
+    MStringView exportName = "hitGroup";
+    b8 hasClosestHit = true;
+    b8 hasAnyHit = false;
+    b8 hasIntersection = false;
+    b8 isProcedural = false;
+    SourceSpan span;
+};
+
+struct GpuPipelineStateDesc{
+    b8 hasTopology = false;
+    MStringView primitiveType = "TriangleList";
+    u32 patchControlPoints = 0u;
+
+    b8 hasRaster = false;
+    MStringView fillMode = "Solid";
+    MStringView cullMode = "Back";
+    b8 frontCounterClockwise = false;
+    b8 depthClipEnable = false;
+    i32 depthBias = 0;
+    f32 depthBiasClamp = 0.0f;
+    f32 slopeScaledDepthBias = 0.0f;
+
+    b8 hasDepthStencil = false;
+    b8 depthTestEnable = true;
+    b8 depthWriteEnable = true;
+    MStringView depthFunc = "Less";
+    b8 stencilEnable = false;
+    u8 stencilReadMask = 0xFFu;
+    u8 stencilWriteMask = 0xFFu;
+    u8 stencilRefValue = 0u;
+    b8 dynamicStencilRef = false;
+    GpuPipelineStencilOpState frontFaceStencil;
+    GpuPipelineStencilOpState backFaceStencil;
+
+    b8 hasBlend = false;
+    b8 alphaToCoverageEnable = false;
+    MVector<GpuPipelineBlendTargetState> blendTargets;
+
+    b8 hasDeclaredFramebufferInfo = false;
+    b8 hasRtFormats = false;
+    MVector<MStringView> rtFormats;
+    b8 hasDepthFormat = false;
+    MStringView depthFormat = "UNKNOWN";
+    b8 hasSampleCount = false;
+    u32 sampleCount = 1u;
+
+    b8 hasRayTracing = false;
+    u32 maxPayloadSize = 0u;
+    u32 maxAttributeSize = 8u;
+    u32 maxRecursionDepth = 1u;
+    b8 allowOpacityMicromaps = false;
+    b8 allowClusterAccelerationStructures = false;
+    b8 allowSpheres = false;
+    b8 allowLinearSweptSpheres = false;
+    MVector<GpuPipelineRayHitGroupState> rayHitGroups;
+
+    explicit GpuPipelineStateDesc(MetaArena& arena)noexcept
+        : blendTargets(arena)
+        , rtFormats(arena)
+        , rayHitGroups(arena)
+    {}
+};
+
 struct ClassDecl{
     MStringView name;
     MVector<TemplateParamDecl> templateParams;
@@ -414,10 +531,13 @@ struct ClassDecl{
     MStringView shaderOptLevel;
     MStringView shaderCustomName;
     MVector<ShaderDefineAxis> shaderDefines;
+    GpuPipelineStateDesc pipelineState;
     b8 hasShaderOpt = false;
     b8 isImported = false;
     b8 isExtern = false;
     b8 isSlangExtern = false;
+    b8 isExternLayoutResolved = false;
+    b8 isSlangStruct = false;
     b8 isAbstract = false;
     b8 isCopyConstructible = true;
     b8 isMoveConstructible = true;
@@ -442,10 +562,13 @@ struct ClassDecl{
     b8 isMaterialInterface = false;
     b8 isMaterialContext = false;
     b8 isMaterialInstance = false;
+    b8 isMaterialMutablePatch = false;
+    b8 isMaterialInterfacePatch = false;
+    const ClassDecl* materialSourceClass = nullptr;
     b8 isGpuStageIo = false;
     b8 isGpuReachable = false;
+    b8 isGpuReachableInDefiningFile = false;
     b8 isGpuOnly = false;
-    b8 isCookDeferred = false;
     struct ExternBaseCtorParam{
         MStringView canonicalType;
         b8 isConst = false;
@@ -473,6 +596,7 @@ public:
         , orderedFields(arena)
         , methods(arena)
         , shaderDefines(arena)
+        , pipelineState(arena)
         , externBaseConstructors(arena)
         , externImplicitConversions(arena)
     {}
@@ -492,16 +616,16 @@ public:
         return IsDeclCppExtern(isExtern, isSlangExtern, requiredHeader, cppExportName);
     }
 
-    [[nodiscard]] constexpr b8 usesArenaCtor()const noexcept{
-        return (isArenaOwner && arenaCtorMode != ArenaCtorMode::Omit) || arenaCtorMode == ArenaCtorMode::First;
-    }
-
     [[nodiscard]] constexpr b8 isMaterialBlock()const noexcept{
         return isMaterialConstant || isMaterialMutable;
     }
 
     [[nodiscard]] constexpr b8 isMaterialStruct()const noexcept{
         return isMaterialConstant || isMaterialMutable || isMaterialInterface;
+    }
+
+    [[nodiscard]] constexpr b8 isMaterialPatch()const noexcept{
+        return isMaterialMutablePatch || isMaterialInterfacePatch;
     }
 };
 
@@ -547,6 +671,51 @@ public:
     explicit ClassTemplateInstantiation(MetaArena& arena)noexcept
         : templateArgs(arena)
         , orderedFields(arena)
+    {}
+};
+
+
+struct GpuTemplateInstantiation{
+    MStringView targetName;
+    MVector<TypeArg> templateArgs;
+    MStringView canonicalArgSig;
+    MStringView mangledSuffix;
+    MStringView mangledEntryBase;
+    MStringView shaderCustomName;
+    MStringView shaderOptLevel;
+    b8 hasShaderOpt = false;
+    SourceSpan span;
+    b8 isImported = false;
+    b8 isProgrammatic = false;
+    MStringView cppNamespace;
+    MStringView requiredHeader;
+    MStringView importedSourceFile;
+    const MethodDecl* templateKernel = nullptr;
+    const ClassDecl* templatePipeline = nullptr;
+    MethodDecl* concreteKernel = nullptr;
+    ClassDecl* concretePipeline = nullptr;
+
+
+public:
+    explicit GpuTemplateInstantiation(MetaArena& arena)noexcept
+        : templateArgs(arena)
+    {}
+};
+
+struct ResolvedInterfaceDispatchEntry{
+    u32 dispatchId = 0u;
+    const ClassDecl* implClass = nullptr;
+};
+
+struct ResolvedInterfaceDispatchTable{
+    MStringView interfaceName;
+    const InterfaceDecl* iface = nullptr;
+    MVector<ResolvedInterfaceDispatchEntry> entries;
+
+
+public:
+    explicit ResolvedInterfaceDispatchTable(MetaArena& arena)noexcept
+        : entries(arena)
     {}
 };
 
@@ -616,12 +785,6 @@ public:
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum class CookTimeDeferMode : u8{
-    None = 0u,
-    GpuEntrypointsOnly = 1u,
-    StandaloneShaderAll = 2u,
-};
-
 struct TranslationUnit{
     struct ResolvedAdhdInclude{
         MString resolvedKey;
@@ -645,22 +808,24 @@ struct TranslationUnit{
     MVector<ResolvedAdhdInclude> resolvedAdhdIncludes;
     MVector<MString> cppIncludedAdhdFiles;
     MVector<MString> resolvedIncludedFiles;
-    MVector<MString> skippedGeneratedIncludeFiles;
     MVector<Stmt*> globalConstants;
     MVector<TypeAliasDecl*> typeAliases;
     MVector<EnumDecl*> enums;
     MVector<InterfaceDecl*> interfaces;
     MVector<ClassDecl*> classes;
     MVector<ClassTemplateInstantiation*> templateInstantiations;
+    MVector<GpuTemplateInstantiation*> gpuTemplateInstantiations;
     MVector<MethodDecl*> freeFunctions;
     MVector<MethodDecl*> outOfLineMethods;
     MVector<ShaderGlobalDecl*> shaderGlobals;
     MVector<ImportedCppHeader> importedCppHeaders;
     MVector<ImportedSlangHeader> importedSlangHeaders;
+    MVector<ResolvedInterfaceDispatchTable> interfaceDispatchTables;
+    MVector<MString> injectedModuleNamespaces;
+    MVector<MString> injectedModuleResolvedKeys;
     b8 hasGpuCode = false;
-    b8 skippedGeneratedInclude = false;
-    b8 mainFileSkippedGeneratedInclude = false;
-    CookTimeDeferMode cookTimeDeferMode = CookTimeDeferMode::None;
+    b8 usesGpuInterfaceDispatch = false;
+    b8 emitOnlyProgrammaticGpuEntrypoints = false;
 
 
 public:
@@ -678,18 +843,21 @@ public:
         , resolvedAdhdIncludes(arena)
         , cppIncludedAdhdFiles(arena)
         , resolvedIncludedFiles(arena)
-        , skippedGeneratedIncludeFiles(arena)
         , globalConstants(arena)
         , typeAliases(arena)
         , enums(arena)
         , interfaces(arena)
         , classes(arena)
         , templateInstantiations(arena)
+        , gpuTemplateInstantiations(arena)
         , freeFunctions(arena)
         , outOfLineMethods(arena)
         , shaderGlobals(arena)
         , importedCppHeaders(arena)
         , importedSlangHeaders(arena)
+        , interfaceDispatchTables(arena)
+        , injectedModuleNamespaces(arena)
+        , injectedModuleResolvedKeys(arena)
     {}
 
     [[nodiscard]] AStringView sourceFileForIndex(const u32 fileIndex)const noexcept{
@@ -700,6 +868,52 @@ public:
         return shaderVirtualFilePath;
     }
 };
+
+template<typename DeclT>
+[[nodiscard]] constexpr b8 IsDeclSlangOnly(const DeclT* const decl)noexcept{
+    return decl && decl->isExtern && decl->isSlangExtern && !decl->isCppExtern();
+}
+
+template<typename DeclT>
+[[nodiscard]] constexpr b8 IsDeclNonCpu(const DeclT* const decl)noexcept{
+    return !decl || decl->isGpuOnly || IsDeclSlangOnly(decl);
+}
+
+[[nodiscard]] constexpr b8 HasShaderFieldAttrs(const FieldDecl& field)noexcept{
+    return !field.shaderSemantic.empty()
+        || field.hasVkLocation
+        || field.shaderInterpolationMask != 0u
+        || !field.vertexFormat.empty()
+        || field.hasVertexBufferIndex
+        || field.isVertexInstanced;
+}
+
+[[nodiscard]] constexpr b8 HasShaderParamAttrs(const ParamDecl& param)noexcept{
+    return !param.shaderSemantic.empty()
+        || param.hasVkLocation
+        || param.isRowMajor
+        || param.isGloballyCoherent
+        || param.isShaderPayload
+        || param.isPatchConstantInput
+        || param.geometryInputPrimitive != GeometryInputPrimitiveKind::None
+        || param.shaderInterpolationMask != 0u;
+}
+
+[[nodiscard]] constexpr b8 HasShaderMethodAttrs(const MethodDecl& method, const b8 includeGpuKernel = false)noexcept{
+    return !method.shaderStage.empty()
+        || (includeGpuKernel && method.isGpuKernel)
+        || method.hasNumThreads
+        || !method.outputTopology.empty()
+        || !method.tessDomain.empty()
+        || !method.tessPartitioning.empty()
+        || !method.patchConstantFunc.empty()
+        || !method.outputControlPointsText.empty()
+        || !method.maxTessFactorText.empty()
+        || !method.maxVertexCountText.empty()
+        || !method.geometryInstanceCountText.empty()
+        || method.isEarlyDepthStencil
+        || !method.returnSemantic.empty();
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

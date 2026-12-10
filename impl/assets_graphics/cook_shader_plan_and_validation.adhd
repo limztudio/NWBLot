@@ -8,6 +8,7 @@
 #include <impl/assets_material/cook_shader_metadata_and_asset_emit.adhd>
 #include <impl/assets_shader/adhd_shader_bridge.adhd>
 #include <impl/assets_shader/dependency_checksum.adhd>
+#include <impl/assets_shader/shader_composition.adhd>
 #include <impl/assets_shader/source_dependencies.adhd>
 #include <impl/assets_shader/slang_compiler.adhd>
 
@@ -25,35 +26,12 @@ b8 ValidateNonEmptyMaterialShaderVariant(in StringView materialVirtualPath, in S
     return false;
 }
 
-b8 ValidateQuotedCsgEvaluatorModuleInclude(in StringView defineValue, in StringView unquotedIncludeName){
-    if(!unquotedIncludeName.empty())
-        return true;
-
-    error("GraphicsCook: CSG evaluator module define value '{}' must be a quoted include path", defineValue);
-    return false;
-}
-
 b8 ValidatePreparedMaterialStageShaderExists(in b8 foundShader, in StringView materialVirtualPath, in Name shaderName, in Name stageName){
     if(foundShader)
         return true;
 
     error("Material '{}' references unknown shader '{}' for stage '{}'", materialVirtualPath, shaderName.resolvedText(), stageName.resolvedText());
     return false;
-}
-
-usize CountFixedImplicitShaderIncludeRoots(
-    in b8 hasDeferredBxdfRoot,
-    in b8 hasShadowSurfaceRoot,
-    in b8 hasCsgShapeRoot
-){
-    usize count = 0u;
-    if(hasDeferredBxdfRoot)
-        ++count;
-    if(hasShadowSurfaceRoot)
-        ++count;
-    if(hasCsgShapeRoot)
-        ++count;
-    return count;
 }
 
 
@@ -67,62 +45,6 @@ Expected<u64> CountShaderVariants(in ShaderCookEntry entry){
             return MakeUnexpected(Failure());
     }
     return count;
-}
-
-Expected<Path> ResolveCsgEvaluatorInclude(in StringView name, in Vector<Path> directories){
-    if(name.empty())
-        return MakeUnexpected(Failure());
-    const Path includePath(name);
-    if(includePath.isAbsolute()){
-        const Expected<b8, ErrorCode> found = IsRegularFile(includePath);
-        if(found.has_value() && found.value())
-            return includePath.lexicallyNormal();
-        if(!found.has_value() && !IsMissingPathError(found.error())){
-            error("GraphicsCook: failed to query CSG evaluator module include '{}': {}", includePath, ErrorCodeMessage(found.error()));
-            return MakeUnexpected(Failure());
-        }
-    }
-    for(in Path directory : directories){
-        const Path candidate = (directory / includePath).lexicallyNormal();
-        const Expected<b8, ErrorCode> found = IsRegularFile(candidate);
-        if(found.has_value() && found.value())
-            return candidate;
-        if(!found.has_value() && !IsMissingPathError(found.error())){
-            error("GraphicsCook: failed to query CSG evaluator module include '{}': {}", candidate, ErrorCodeMessage(found.error()));
-            return MakeUnexpected(Failure());
-        }
-    }
-    error("GraphicsCook: failed to resolve CSG evaluator module include '{}'", name);
-    return MakeUnexpected(Failure());
-}
-
-b8 CollectCsgEvaluatorDependencies(in ShaderCookEntry entry, in Vector<Path> directories, mut ShaderSourceFileCache fileCache, mut Vector<Path> dependencies){
-    if(!entry.defineValues.contains(s_CsgProjectEvaluatorModuleDefineName))
-        return true;
-    HashSet<String> seen;
-    seen.reserve(dependencies.size());
-    for(in Path path : dependencies)
-        seen.insert(NativePathComparisonKey(path));
-    Vector<Path> moduleDependencies;
-    for(in String text : entry.defineValues.at(s_CsgProjectEvaluatorModuleDefineName).values){
-        const StringView name = UnquoteDoubleQuotedView(text);
-        if(!ValidateQuotedCsgEvaluatorModuleInclude(text, name))
-            return false;
-        const Expected<Path> modulePath = ResolveCsgEvaluatorInclude(name, directories);
-        if(!modulePath.has_value() || !GatherShaderSourceDependenciesCached(modulePath.value(), directories, s_ExternallyPlannedMacroIncludes, fileCache, moduleDependencies))
-            return false;
-        for(in Path dependency : moduleDependencies){
-            const Expected<Path, ErrorCode> absolute = AbsolutePath(dependency);
-            if(!absolute.has_value()){
-                error("GraphicsCook: failed to resolve CSG evaluator module dependency '{}': {}", dependency, ErrorCodeMessage(absolute.error()));
-                return false;
-            }
-            const Path normalized = absolute.value().lexicallyNormal();
-            if(seen.insert(NativePathComparisonKey(normalized)).second)
-                AppendOwnedPath(dependencies, normalized);
-        }
-    }
-    return true;
 }
 
 b8 ValidateMaterials(in Span<PreparedShaderEntry> prepared, in Span<MaterialCookEntry> materials){
@@ -241,7 +163,13 @@ b8 PruneUnusedShaderIncludeDirectories(in Vector<Path> dependencies, mut Vector<
     return true;
 }
 
-b8 PrepareShaderSource(in CookResolvedPaths paths, in Vector<Path> validatedImplicitRoots, mut ShaderSourceFileCache fileCache, mut PreparedShaderEntry target){
+b8 PrepareShaderSource(
+    in CookResolvedPaths paths,
+    in Vector<Path> validatedImplicitRoots,
+    in Span<ShaderInterfaceDispatchTable> allDispatchTables,
+    mut ShaderSourceFileCache fileCache,
+    mut PreparedShaderEntry target
+){
     mut ShaderCookEntry entry = target.entry;
     const Expected<Path, ErrorCode> source = ResolveAbsolutePath(Path(paths.repoRoot), StringView(entry.source));
     if(!source.has_value()){
@@ -270,16 +198,21 @@ b8 PrepareShaderSource(in CookResolvedPaths paths, in Vector<Path> validatedImpl
     target.includeDirectories.reserve(validatedImplicitRoots.size());
     for(in Path root : validatedImplicitRoots)
         AppendOwnedPath(target.includeDirectories, root);
-    if(!GatherShaderSourceDependenciesCached(target.sourcePath, target.includeDirectories, s_ExternallyPlannedMacroIncludes, fileCache, target.dependencies))
-        return false;
-    if(!CollectCsgEvaluatorDependencies(entry, target.includeDirectories, fileCache, target.dependencies))
+    if(!MergeShaderCompositionDependenciesCached(
+        target.sourcePath,
+        target.entry.programmaticInstantiation,
+        target.includeDirectories,
+        allDispatchTables,
+        fileCache,
+        target.dependencies,
+        target.dispatchTables
+    ))
         return false;
     return ValidateShaderReservedImplicitDefines(entry.name, entry.defineValues.contains(s_CsgClipImplicitDefineName));
 }
 
 b8 PrepareShaderMaterialDependencies(
     in CookResolvedPaths paths,
-    in Path csgRoot,
     in Span<MaterialInterfaceEntry> interfaces,
     mut ShaderSourceFileCache fileCache,
     mut HashMap<String, b8> nonInterfaceCache,
@@ -301,19 +234,32 @@ b8 PrepareShaderMaterialDependencies(
     if(!PruneUnusedShaderIncludeDirectories(target.dependencies, target.includeDirectories))
         return false;
     ShaderChecksumRoots roots;
-    if(!roots.append(paths.repoRoot, s_DependencyRepoRootAlias) || !roots.append(paths.cacheDirectory, s_DependencyGeneratedCacheRootAlias)
-        || !roots.append(csgRoot, s_GeneratedIncludeCacheDirectory))
+    if(!roots.append(paths.repoRoot, s_DependencyRepoRootAlias) || !roots.append(paths.cacheDirectory, s_DependencyGeneratedCacheRootAlias))
         return false;
+    for(usize rootIndex = 0u; rootIndex < paths.assetRoots.size(); ++rootIndex){
+        if(paths.assetRoots[rootIndex].path.empty())
+            continue;
+        String rootAlias("asset_root_");
+        AppendUnsignedDecimal(rootAlias, rootIndex);
+        if(!roots.append(paths.assetRoots[rootIndex].path, StringView(rootAlias)))
+            return false;
+    }
     const Expected<DependencyChecksum> dependency = ComputeShaderDependencyChecksumCached(target.dependencies, target.includeDirectories, roots, fileCache);
     if(!dependency.has_value())
         return false;
     target.dependencyChecksum = dependency.value().checksum;
+    const Expected<u64> topologyHash = ComputeShaderCompositionTopologyHash(
+        Span<ShaderInterfaceDispatchTable>(target.dispatchTables),
+        target.entry.programmaticInstantiation,
+        target.entry.emitOnlyProgrammaticGpuEntrypoints,
+        roots
+    );
+    if(!topologyHash.has_value())
+        return false;
+    Fnv64AppendValue(target.dependencyChecksum, topologyHash.value());
     if(!material.value().interfaceSources.empty()){
-        ShaderChecksumRoots interfaceRoots;
-        if(!interfaceRoots.append(paths.repoRoot, s_DependencyRepoRootAlias) || !interfaceRoots.append(paths.cacheDirectory, s_DependencyGeneratedCacheRootAlias))
-            return false;
         Vector<Path> noIncludes;
-        const Expected<DependencyChecksum> schema = ComputeShaderDependencyChecksumCached(material.value().interfaceSources, noIncludes, interfaceRoots, fileCache);
+        const Expected<DependencyChecksum> schema = ComputeShaderDependencyChecksumCached(material.value().interfaceSources, noIncludes, roots, fileCache);
         if(!schema.has_value())
             return false;
         Fnv64AppendValue(target.dependencyChecksum, schema.value().checksum);
@@ -323,9 +269,7 @@ b8 PrepareShaderMaterialDependencies(
 
 Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
     in CookResolvedPaths paths,
-    in Path csgRoot,
-    in Path bxdfRoot,
-    in Path shadowRoot,
+    in Span<ShaderInterfaceDispatchTable> allDispatchTables,
     in Span<MaterialInterfaceEntry> interfaces,
     in Span<MaterialCookEntry> materials,
     mut Vector<ShaderCookEntry> entries
@@ -344,7 +288,7 @@ Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
     }
     const b8 hasRepoRoot = !paths.repoRoot.empty();
     Vector<Path> implicitRoots;
-    usize count = CountFixedImplicitShaderIncludeRoots(!bxdfRoot.empty(), !shadowRoot.empty(), !csgRoot.empty());
+    usize count = 0u;
     if(hasRepoRoot)
         ++count;
     const Expected<usize> size = TryComputeImplicitShaderIncludeRootCapacity(count, paths.assetRoots.size());
@@ -352,12 +296,6 @@ Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
         return MakeUnexpected(Failure());
     count = size.value();
     implicitRoots.reserve(count);
-    if(!bxdfRoot.empty())
-        AppendOwnedPath(implicitRoots, bxdfRoot);
-    if(!shadowRoot.empty())
-        AppendOwnedPath(implicitRoots, shadowRoot);
-    if(!csgRoot.empty())
-        AppendOwnedPath(implicitRoots, csgRoot);
     if(hasRepoRoot)
         AppendOwnedPath(implicitRoots, paths.repoRoot);
     for(in ResolvedAssetRoot root : paths.assetRoots)
@@ -373,7 +311,8 @@ Expected<PreparedShaderPlan> PrepareShaderEntriesForCook(
         AppendArenaElement<PreparedShaderEntry>(plan.preparedEntries);
         mut PreparedShaderEntry target = plan.preparedEntries[plan.preparedEntries.size() - 1u];
         target.entry = entry;
-        if(!PrepareShaderSource(paths, validatedImplicitRoots, fileCache, target) || !PrepareShaderMaterialDependencies(paths, csgRoot, interfaces, fileCache, nonInterfaceCache, target))
+        if(!PrepareShaderSource(paths, validatedImplicitRoots, allDispatchTables, fileCache, target)
+            || !PrepareShaderMaterialDependencies(paths, interfaces, fileCache, nonInterfaceCache, target))
             return MakeUnexpected(Failure());
         const Expected<b8, NameTextError> clip = SupportsClipVariant(materialKeys, target.entry);
         const Expected<b8, NameTextError> avboit = SupportsClipVariant(avboitKeys.value(), target.entry);

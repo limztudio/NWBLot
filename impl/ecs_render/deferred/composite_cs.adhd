@@ -34,8 +34,8 @@ class DeferredCompositeComputePipeline{
             return;
 
         const i32x3u texel = i32x3u(cast<i32>(pixel.x), cast<i32>(pixel.y), 0);
-        const GpuTexture2D<f32x4> opaqueReflectionTexture(pushConstants.opaqueReflectionSlot);
-        const GpuTexture2D<f32x4> glassReflectionTexture(pushConstants.glassReflectionSlot);
+        const GpuTexture2D<f32x4> opaqueReflectionTexture = pushConstants.opaqueReflection;
+        const GpuTexture2D<f32x4> glassReflectionTexture = pushConstants.glassReflection;
         const f16 extinctionSaturation = cast<f16>(s_ShaderAvboitExtinctionSaturation);
         VectorHalf compositeColor = VectorHalf(0.0h);
         f16 frontTransmittance = 1.0h;
@@ -43,7 +43,7 @@ class DeferredCompositeComputePipeline{
         f16 reflectionSource = 0.0h;
         b8 hasRefraction = false;
         b8 hasTransmitted = false;
-        if(pushConstants.refractionResources != 0u){
+        if(pushConstants.refractionEnabled != 0u){
             const f32 refractionDepth = resources.refractionDepth.loadUniform(texel).x;
             if(refractionDepth < 1.0f){
                 hasRefraction = true;

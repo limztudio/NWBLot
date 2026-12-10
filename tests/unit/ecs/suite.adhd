@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <tests/common/cpu_task_test_sdk.adhd>
 #include <tests/common/ecs_test_world.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/common/test_context.adhd>
@@ -146,7 +147,7 @@ class RejectingRangeSystem{
     public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta){
         CpuTaskOptions options = CpuTaskOptions();
         options.target = cast<CpuTaskTarget>(cast<u8>(CpuTaskTarget::MainThread) + 1u);
-        return world.taskScope().parallelFor(
+        return ParallelForCpuTaskForTest(world.taskScope(), 
             cast<usize>(0u),
             cast<usize>(1u),
             1u,
@@ -243,22 +244,25 @@ void VerifyEcs_ParallelEachNestedInTaskBatchCompletes(){
     }
 
     TestAtomic<u32> visits(0u);
-    const b8 outerParallelOk = world.taskScope().parallelFor(
+    const b8 outerParallelOk = ParallelForCpuTaskForTest(world.taskScope(), 
         cast<usize>(0u),
         s_EcsTestNestedOuterCount,
         lambda[mut world, mut visits](in usize outerIndex) -> void{
             if(outerIndex == usize.max)
                 return;
-            const b8 innerParallelOk = world.view<PositionComponent>().parallelEach(
-                world.taskScope(),
-                1u,
-                lambda[mut visits](in EntityID entityId, mut PositionComponent position) -> void{
-                    if(!entityId.valid() && position.x == i32.min)
-                        return;
-                    visits.fetch_add(1u, MemoryOrder::relaxed);
-                }
-            ).has_value();
-            EXPECT_TRUE(innerParallelOk);
+            const auto view = world.view<PositionComponent>();
+            const usize total = view.candidateCount();
+            parallel_for(usize idx = 0u; idx < total; ++idx){
+                view.eachRange(
+                    idx,
+                    idx + 1u,
+                    lambda[mut visits](in EntityID entityId, mut PositionComponent position) -> void{
+                        if(!entityId.valid() && position.x == i32.min)
+                            return;
+                        visits.fetch_add(1u, MemoryOrder::relaxed);
+                    }
+                );
+            }
         }
     ).has_value();
     EXPECT_TRUE(outerParallelOk);
@@ -302,7 +306,7 @@ void VerifyEcs_WorldTickPropagatesRangeRejectionAndSkipsDependentSystems(){
     EXPECT_EQ(dependent.prepares, 1u);
     EXPECT_EQ(dependent.updates, 0u);
     EXPECT_EQ(testWorld.taskScheduler.statistics().outstandingTasks, 0u);
-    const TaskSubmitResult admitted = testWorld.taskScheduler.submit(lambda[mut laterCallbacks]() -> void{ ++laterCallbacks; });
+    const TaskSubmitResult admitted = SubmitCpuTaskForTest(testWorld.taskScheduler, lambda[mut laterCallbacks]() -> void{ ++laterCallbacks; });
     ASSERT_TRUE(admitted.has_value());
     testWorld.taskScheduler.wait(admitted.value());
 
@@ -455,16 +459,22 @@ void VerifyEcs_DependentSystemObservesAllNestedQueryTasks(){
         positionType,
         AccessMode::Write,
         lambda[mut world]() -> void{
-            const b8 writerParallelOk = world.view<PositionComponent>().parallelEach(
-                world.taskScope(),
-                8u,
-                lambda[](in EntityID entityId, mut PositionComponent position) -> void{
-                    if(!entityId.valid() && position.x == i32.min)
-                        return;
-                    position.y = position.x + 1;
-                }
-            ).has_value();
-            EXPECT_TRUE(writerParallelOk);
+            const auto view = world.view<PositionComponent>();
+            const usize total = view.candidateCount();
+            const usize chunkCount = (total + 7u) / 8u;
+            parallel_for(usize chunkIndex = 0u; chunkIndex < chunkCount; ++chunkIndex){
+                const usize first = chunkIndex * 8u;
+                const usize last = Min(first + 8u, total);
+                view.eachRange(
+                    first,
+                    last,
+                    lambda[](in EntityID entityId, mut PositionComponent position) -> void{
+                        if(!entityId.valid() && position.x == i32.min)
+                            return;
+                        position.y = position.x + 1;
+                    }
+                );
+            }
         }
     );
     ScheduledSystem reader(
@@ -503,10 +513,10 @@ void VerifyEcs_SystemCompletionIncludesAsynchronousDescendants(){
         positionType,
         AccessMode::Write,
         lambda[mut world, mut value]() -> void{
-            const TaskSubmitResult cpuTaskAdmission = world.taskScope().submit(
+            const TaskSubmitResult cpuTaskAdmission = SubmitCpuTaskForTest(world.taskScope(), 
                 lambda[mut world, mut value]() -> void{
                     SleepMS(s_EcsTestEntityWaitIntervalMS);
-                    const TaskSubmitResult secondCpuTaskAdmission = world.taskScope().submit(
+                    const TaskSubmitResult secondCpuTaskAdmission = SubmitCpuTaskForTest(world.taskScope(), 
                         lambda[mut value]() -> void{ value.store(41, MemoryOrder::release); }
                     );
                     ASSERT_TRUE(secondCpuTaskAdmission.has_value());
@@ -542,7 +552,7 @@ void VerifyEcs_WorldClearDoesNotWaitForUnrelatedSchedulerTasks(){
     TestAtomic<b8> started(false);
     TestAtomic<b8> release(false);
     TestAtomic<b8> completed(false);
-    const TaskSubmitResult cpuTaskAdmission = unrelatedTasks.submit(
+    const TaskSubmitResult cpuTaskAdmission = SubmitCpuTaskForTest(unrelatedTasks, 
         lambda[mut started, mut release, mut completed]() -> void{
             started.store(true, MemoryOrder::release);
             started.notify_all();
@@ -637,24 +647,36 @@ void VerifyEcs_EmptyViewDoesNotAllocateComponentPools(){
             ++multiViewCount;
         }
     );
-    const b8 singleParallelOk = testWorld.world.view<PositionComponent>().parallelEach(
-        testWorld.world.taskScope(),
-        lambda[mut singleViewCount](in EntityID entityId, mut PositionComponent position) -> void{
-            if(!entityId.valid() && position.x == i32.min)
-                return;
-            ++singleViewCount;
-        }
-    ).has_value();
-    EXPECT_TRUE(singleParallelOk);
-    const b8 multiParallelOk = testWorld.world.view<PositionComponent, VelocityComponent>().parallelEach(
-        testWorld.world.taskScope(),
-        lambda[mut multiViewCount](in EntityID entityId, mut PositionComponent position, mut VelocityComponent velocity) -> void{
-            if(!entityId.valid() && position.x == i32.min && velocity.x == i32.min)
-                return;
-            ++multiViewCount;
-        }
-    ).has_value();
-    EXPECT_TRUE(multiParallelOk);
+    const auto singleView = testWorld.world.view<PositionComponent>();
+    const usize singleChunks = (singleView.candidateCount() + 63u) / 64u;
+    parallel_for(usize chunkIndex = 0u; chunkIndex < singleChunks; ++chunkIndex){
+        const usize first = chunkIndex * 64u;
+        const usize last = Min(first + 64u, singleView.candidateCount());
+        singleView.eachRange(
+            first,
+            last,
+            lambda[mut singleViewCount](in EntityID entityId, mut PositionComponent position) -> void{
+                if(!entityId.valid() && position.x == i32.min)
+                    return;
+                ++singleViewCount;
+            }
+        );
+    }
+    const auto multiView = testWorld.world.view<PositionComponent, VelocityComponent>();
+    const usize multiChunks = (multiView.candidateCount() + 63u) / 64u;
+    parallel_for(usize chunkIndex = 0u; chunkIndex < multiChunks; ++chunkIndex){
+        const usize first = chunkIndex * 64u;
+        const usize last = Min(first + 64u, multiView.candidateCount());
+        multiView.eachRange(
+            first,
+            last,
+            lambda[mut multiViewCount](in EntityID entityId, mut PositionComponent position, mut VelocityComponent velocity) -> void{
+                if(!entityId.valid() && position.x == i32.min && velocity.x == i32.min)
+                    return;
+                ++multiViewCount;
+            }
+        );
+    }
 
     EXPECT_EQ(singleViewCount, 0u);
     EXPECT_EQ(multiViewCount, 0u);
@@ -957,7 +979,7 @@ void FailDuringWorldWait(mut SystemLifetimeState state){
     EcsTestWorld testWorld = EcsTestWorld();
     testWorld.world.addSystem<LifetimeSystem>(state, true);
     testWorld.world.addSystem<LifetimeSystem>(state, false);
-    const auto admitted = testWorld.world.taskScope().submit(lambda[]() -> void{ ThrowTestException<i32>(-83); });
+    const auto admitted = SubmitCpuTaskForTest(testWorld.world.taskScope(), lambda[]() -> void{ ThrowTestException<i32>(-83); });
     ASSERT_TRUE(admitted.has_value());
 }
 
@@ -1008,6 +1030,72 @@ void VerifyEcs_WorldClearAndDestructionRetireBorrowersBeforeEarlierSystems(){
         EXPECT_EQ(state.destructionOrder[0u], 2u);
         EXPECT_EQ(state.destructionOrder[1u], 1u);
     }
+}
+
+void VerifyEcs_ViewEachRangeAndParallelForVisitAllMatchingEntities(){
+    EcsTestWorld testWorld = EcsTestWorld();
+    mut World world = testWorld.world;
+    const usize entityCount = 150u;
+    const usize grainSize = 32u;
+
+    for(usize i = 0u; i < entityCount; ++i){
+        Entity entity = world.createEntity();
+        entity.addComponent<PositionComponent>().x = cast<i32>(i);
+        if(i % 2u == 0u)
+            entity.addComponent<VelocityComponent>().x = cast<i32>(i * 2u);
+        if(i % 3u == 0u)
+            entity.addComponent<PoolSlotComponent<0u>>().value = i;
+        if(i % 5u == 0u)
+            entity.addComponent<PoolSlotComponent<1u>>().value = i;
+    }
+
+    const auto view1 = world.view<PositionComponent>();
+    const auto view2 = world.view<PositionComponent, VelocityComponent>();
+    const auto view3 = world.view<PositionComponent, VelocityComponent, PoolSlotComponent<0u>>();
+    const auto view4 = world.view<PositionComponent, VelocityComponent, PoolSlotComponent<0u>, PoolSlotComponent<1u>>();
+
+    usize emptyCalls = 0u;
+    view1.eachRange(10u, 10u, lambda[mut emptyCalls](in EntityID entityId, mut PositionComponent pos) -> void{ ++emptyCalls; });
+    view1.eachRange(entityCount, entityCount + 10u, lambda[mut emptyCalls](in EntityID entityId, mut PositionComponent pos) -> void{ ++emptyCalls; });
+    EXPECT_EQ(emptyCalls, 0u);
+
+    usize clampedCalls = 0u;
+    view1.eachRange(entityCount - 5u, entityCount + 100u, lambda[mut clampedCalls](in EntityID entityId, mut PositionComponent pos) -> void{ ++clampedCalls; });
+    EXPECT_EQ(clampedCalls, 5u);
+
+    TestAtomic<u32> sum1(0u);
+    const usize chunks1 = (view1.candidateCount() + grainSize - 1u) / grainSize;
+    parallel_for(usize chunkIdx = 0u; chunkIdx < chunks1; ++chunkIdx){
+        const usize first = chunkIdx * grainSize;
+        const usize last = Min(first + grainSize, view1.candidateCount());
+        view1.eachRange(first, last, lambda[mut sum1](in EntityID entityId, mut PositionComponent pos) -> void{
+            pos.y = pos.x + 1;
+            sum1.fetch_add(1u, MemoryOrder::relaxed);
+        });
+    }
+    EXPECT_EQ(sum1.load(MemoryOrder::relaxed), cast<u32>(entityCount));
+
+    usize count2 = 0u;
+    view2.eachRange(0u, view2.candidateCount() + 16u, lambda[mut count2](in EntityID entityId, in PositionComponent pos, in VelocityComponent vel) -> void{
+        EXPECT_EQ(vel.x, pos.x * 2);
+        ++count2;
+    });
+    EXPECT_EQ(count2, entityCount / 2u);
+
+    usize count3 = 0u;
+    view3.eachRange(0u, view3.candidateCount(), lambda[mut count3](in EntityID entityId, in PositionComponent pos, in VelocityComponent vel, in PoolSlotComponent<0u> slot0) -> void{
+        EXPECT_EQ(pos.y, pos.x + 1);
+        EXPECT_EQ(slot0.value, cast<usize>(pos.x));
+        ++count3;
+    });
+    EXPECT_EQ(count3, entityCount / 6u);
+
+    usize count4 = 0u;
+    view4.eachRange(0u, view4.candidateCount(), lambda[mut count4](in EntityID entityId, in PositionComponent pos, in VelocityComponent vel, in PoolSlotComponent<0u> slot0, in PoolSlotComponent<1u> slot1) -> void{
+        EXPECT_EQ(slot0.value, slot1.value);
+        ++count4;
+    });
+    EXPECT_EQ(count4, entityCount / 30u);
 }
 
 NWB_ADHD_GTEST(Ecs, ParallelEachNestedInTaskBatchCompletes, VerifyEcs_ParallelEachNestedInTaskBatchCompletes)
@@ -1069,6 +1157,8 @@ NWB_ADHD_GTEST(Ecs, OrdinaryWorldDestructionDestroysPendingMessagesWithoutMoving
 NWB_ADHD_GTEST(Ecs, FailedWorldTaskJoinStillRetiresBorrowingSystemsInOrder, VerifyEcs_FailedWorldTaskJoinStillRetiresBorrowingSystemsInOrder)
 
 NWB_ADHD_GTEST(Ecs, WorldClearAndDestructionRetireBorrowersBeforeEarlierSystems, VerifyEcs_WorldClearAndDestructionRetireBorrowersBeforeEarlierSystems)
+
+NWB_ADHD_GTEST(Ecs, ViewEachRangeAndParallelForVisitAllMatchingEntities, VerifyEcs_ViewEachRangeAndParallelForVisitAllMatchingEntities)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

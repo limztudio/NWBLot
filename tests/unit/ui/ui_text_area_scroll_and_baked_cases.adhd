@@ -100,8 +100,8 @@ class TextBakedTests{
         payload.glyphs.resize(payload.sourceGlyphCount);
         for(u32 id = 0u; id < payload.sourceGlyphCount; ++id)
             payload.glyphs[id].glyphId = id;
-        AppendArenaElement<FontAtlasGroup>(payload.groups);
-        mut FontAtlasGroup group = payload.groups.back();
+        AppendArenaElement<FontImageGroup>(payload.groups);
+        mut FontImageGroup group = payload.groups.back();
         group.width = 32u;
         group.height = 32u;
         group.pixels.resize(32u * 32u * 4u, 128u);

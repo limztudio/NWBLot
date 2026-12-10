@@ -93,9 +93,9 @@ b8 BuildRuntimeZippedPayload(in Mesh mesh, in Span<SkinInfluence4> skinStream, m
 
     instance.meshletPositionRefCount = cast<u32>(runtimePositionRefs.size());
     instance.meshletAttributeRefCount = cast<u32>(runtimeAttributeRefs.size());
-    const Expected<RuntimeMeshLocalBounds> bounds = TryBuildRuntimeMeshLocalBounds(instance.sourceName, instance.restPositions);
+    const Expected<NwbRuntimeMeshBounds> bounds = TryBuildRuntimeMeshLocalBounds(instance.sourceName, instance.restPositions);
     if(!bounds.has_value()){
-        instance.localBounds = RuntimeMeshLocalBounds();
+        instance.localBounds = NwbRuntimeMeshBounds();
         return false;
     }
     instance.localBounds = bounds.value();
@@ -250,6 +250,9 @@ void ResetSkinningRuntimeUploadBuffers(mut MeshSkinningRuntimeInstance instance)
     instance.attributeBuffer.reset();
     instance.meshletLocalBoundsBuffer.reset();
     instance.localBoundsBuffer.reset();
+    instance.pendingTraceIndices.clear();
+    instance.pendingTraceAttributes.clear();
+    instance.pendingInitialUpload = false;
 }
 
 void MeshSkinningRuntimeCache::prepareResources(mut World world){
@@ -322,7 +325,6 @@ b8 MeshSkinningRuntimeCache::ensureRuntimeMesh(in EntityID entity, mut SkinnedMe
                     return false;
                 }
                 instance.dirtyFlags &= ~RuntimeMeshDirtyFlag::All;
-                ++this.m_topologyGeneration;
             }
             return instance.valid();
         }
@@ -372,21 +374,17 @@ b8 MeshSkinningRuntimeCache::ensureRuntimeMesh(in EntityID entity, mut SkinnedMe
     ++source.referenceCount;
     component.runtimeMesh = instance.handle;
     pending.published = true;
-    ++this.m_topologyGeneration;
     return true;
 }
 
 b8 MeshSkinningRuntimeCache::uploadRuntimeMeshBuffers(mut MeshSkinningRuntimeInstance instance){
     if(!ValidateRuntimeMeshUploadPayload(instance))
         return false;
-    const auto triangleIndices = TryBuildMeshSkinningTraceIndices(instance);
+    auto triangleIndices = TryBuildMeshSkinningTraceIndices(instance);
     if(!triangleIndices.has_value())
         return false;
-    const auto triangleAttributes = TryBuildMeshSkinningTraceAttributes(instance);
+    auto triangleAttributes = TryBuildMeshSkinningTraceAttributes(instance);
     if(!triangleAttributes.has_value())
-        return false;
-    const Name batchReadyName = DeriveRuntimeResourceName(instance.sourceName, instance.handle.value, instance.editRevision, "upload_batch_ready");
-    if(batchReadyName == s_NameNone)
         return false;
 
     const b8 rtSupported = this.m_graphics.queryFeatureSupport(Feature::RayTracingAccelStruct);
@@ -414,50 +412,9 @@ b8 MeshSkinningRuntimeCache::uploadRuntimeMeshBuffers(mut MeshSkinningRuntimeIns
         return false;
     }
 
-    const GpuPhysicalQueueId graphicsQueue = this.m_graphics.getDevice().getPrimaryPhysicalQueue(CommandQueue::Graphics);
-    in MeshSkinningRuntimeInstance instanceRef = instance;
-    in Vector<u32> traceIndices = triangleIndices.value();
-    in Vector<AttribGpu> traceAttributes = triangleAttributes.value();
-    const Expected<QueueSubmissionToken> uploaded = this.m_graphics.standaloneGraph().submitStandaloneTaskGraph(
-        lambda[in instanceRef, in traceIndices, in traceAttributes, in batchReadyName](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
-            Vector<GpuTaskId> uploadTasks;
-            uploadTasks.reserve(17u);
-            b8 ok = DeclareRuntimeMeshBatchTypedUpload<f32x3u>(graph, instanceRef.restPositionBuffer, s_RuntimeCacheRestPositionLabel, instanceRef.restPositions, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, instanceRef.restNormalBuffer, s_RuntimeCacheRestNormalLabel, instanceRef.restNormals, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, instanceRef.restTangentBuffer, s_RuntimeCacheRestTangentLabel, instanceRef.restTangents, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<f32x3u>(graph, instanceRef.skinnedPositionBuffer, s_RuntimeCacheSkinnedPositionLabel, instanceRef.restPositions, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, instanceRef.skinnedNormalBuffer, s_RuntimeCacheSkinnedNormalLabel, instanceRef.restNormals, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, instanceRef.skinnedTangentBuffer, s_RuntimeCacheSkinnedTangentLabel, instanceRef.restTangents, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<f32x2u>(graph, instanceRef.uv0Buffer, s_RuntimeCacheUv0Label, instanceRef.uv0, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<f16x4u>(graph, instanceRef.colorBuffer, s_RuntimeCacheColorLabel, instanceRef.colors, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletDesc>(graph, instanceRef.meshletDescBuffer, s_RuntimeCacheMeshletDescriptorLabel, instanceRef.meshlets, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletBounds>(graph, instanceRef.meshletBoundsBuffer, s_RuntimeCacheMeshletBoundsLabel, instanceRef.meshletBounds, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(graph, instanceRef.meshletPositionRefDeltaBuffer, s_RuntimeCacheMeshletPositionRefDeltaLabel, instanceRef.meshletPositionRefDeltas, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(graph, instanceRef.meshletAttributeRefDeltaBuffer, s_RuntimeCacheMeshletAttributeRefDeltaLabel, instanceRef.meshletAttributeRefDeltas, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<MeshletLocalVertexRef>(graph, instanceRef.meshletLocalVertexRefBuffer, s_RuntimeCacheMeshletLocalVertexRefLabel, instanceRef.meshletLocalVertexRefs, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchPaddedRawUpload(graph, instanceRef.meshletPrimitiveIndexBuffer, s_RuntimeCacheMeshletPrimitiveIndexLabel, instanceRef.meshletPrimitiveIndices, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<u32>(graph, instanceRef.attributeSkinBuffer, s_RuntimeCacheAttributeSkinLabel, instanceRef.attributeSkins, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<u32>(graph, instanceRef.triangleIndexBuffer, s_RuntimeCacheRtTriangleIndexLabel, traceIndices, uploadTasks);
-            ok = ok && DeclareRuntimeMeshBatchTypedUpload<AttribGpu>(graph, instanceRef.attributeBuffer, s_RuntimeCacheRtTriangleAttributeLabel, traceAttributes, uploadTasks);
-            if(!ok)
-                return MakeUnexpected(Failure());
-
-            GpuTaskDesc readyDesc = GpuTaskDesc();
-            readyDesc
-                .setIdentity(batchReadyName)
-                .setMarkerLabel("Skinning Runtime Batch Upload Ready")
-                .setDependencies(Span<GpuTaskId>(uploadTasks))
-            ;
-            RuntimeMeshBatchUploadReadyTask readyTask;
-            return graph.addPayloadTask(readyDesc, readyTask);
-        },
-        graphicsQueue
-    );
-    if(!uploaded.has_value() || !uploaded.value().valid()){
-        error("MeshSkinningSystem: failed to submit batched runtime mesh upload for handle '{}'", instance.handle.value);
-        ResetSkinningRuntimeUploadBuffers(instance);
-        return false;
-    }
+    instance.pendingTraceIndices = triangleIndices.value();
+    instance.pendingTraceAttributes = triangleAttributes.value();
+    instance.pendingInitialUpload = true;
     return true;
 }
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -144,9 +143,6 @@ class HardwareShadowReport:
 
     def format_delta(self, value: Optional[object]) -> str:
         return "not comparable" if value is None else f"{float(value):+.3f}%"
-
-    def write_json(self, path: Path, payload: Mapping[str, object]) -> None:
-        path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding=LIT_UTF_8)
 
     def write_markdown_report(self, path: Path, report: Mapping[str, object]) -> None:
         lines = ["# Hardware transparent versus opaque shadows", "", f"Verdict: **{str(report[LIT_VERDICT]).upper()}**", "", "The baseline arm uses opaque materials so it naturally omits the transparent shadow tail. "

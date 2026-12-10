@@ -29,7 +29,10 @@ public:
 
 
 public:
-    void resetCounters()const noexcept{ m_forRangeCounter = 0u; }
+    void resetCounters()const noexcept{
+        m_forRangeCounter = 0u;
+        m_activeSwitchOuterContinueFlagId = 0u;
+    }
     void setLineTracker(const LineDirectiveTracker* const lineTracker)const noexcept{ m_lineTracker = lineTracker; }
     void emitStatementList(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     void emitStmt(MString& out, const Stmt& stmt, u32 indent)const;
@@ -37,6 +40,7 @@ public:
 
 private:
     void emitDiagnosticStmt(MString& out, const Stmt& stmt, u32 indent)const;
+    void emitIfChainStatements(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     void emitSwitchStmt(MString& out, const Stmt& stmt, u32 indent)const;
 
 
@@ -46,6 +50,7 @@ private:
     const SlangExprEmitter& m_exprEmitter;
     mutable const LineDirectiveTracker* m_lineTracker = nullptr;
     mutable u32 m_forRangeCounter = 0u;
+    mutable u32 m_activeSwitchOuterContinueFlagId = 0u;
 };
 
 

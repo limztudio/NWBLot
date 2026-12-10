@@ -3,7 +3,7 @@
 
 
 #include "scene_refit_constants.adhd"
-#include "bindless_heap_bvh.adhd"
+#include "bvh_common.adhd"
 #include "impl/assets_graphics/common/math.adhd"
 
 
@@ -69,7 +69,7 @@ class SceneRefitPipeline{
         const u32 instance = NwbBvhLeafPrimitive(node);
         if(instance < instanceCount){
             const NwbSceneRefitInstance refitInput = refitInputs[instance];
-            const NwbBvhNode root = NwbHeapBvhNodes(refitInput.meshNodeSlot)[0u];
+            const NwbBvhNode root = refitInput.meshNodes[0u];
             const VectorSingle rootMin = VectorSingle(root.aabbMin, 0.0f);
             const VectorSingle rootMax = VectorSingle(root.aabbMax, 0.0f);
             Array<f32, 3u> lower;

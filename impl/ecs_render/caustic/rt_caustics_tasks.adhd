@@ -10,228 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class CausticAccumulatorDecayGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut GraphicsRuntime m_graphics;
-    private mut DeferredFrameTargets m_targets;
-    private MeshViewBufferSnapshot m_meshView;
-    private in b8 m_shadowVisibilityPrepared;
-    private mut GpuTimingSubmissionTicket m_timingTicket;
-    private mut Optional<GpuTimingMeasure> m_causticPhotonTiming;
-    private b8 m_hardwareCaustics;
-
-    public CausticAccumulatorDecayGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut GraphicsRuntime graphics,
-        mut DeferredFrameTargets targets,
-        in MeshViewBufferSnapshot meshView,
-        in borrow b8 shadowVisibilityPrepared,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> causticPhotonTiming,
-        in b8 hardwareCaustics
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_graphics = graphics;
-        this.m_targets = targets;
-        this.m_meshView = meshView;
-        this.m_shadowVisibilityPrepared = shadowVisibilityPrepared;
-        this.m_timingTicket = timingTicket;
-        this.m_causticPhotonTiming = causticPhotonTiming;
-        this.m_hardwareCaustics = hardwareCaustics;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_shadowVisibilityPrepared)
-            return true;
-        b8 hasWork = false;
-        if(this.m_hardwareCaustics)
-            hasWork = this.m_raytracingSystem.hasHwCausticWork(this.m_meshView);
-        else
-            hasWork = this.m_raytracingSystem.hasCausticWork(this.m_meshView);
-        if(!hasWork)
-            return true;
-
-        DiscardGpuTimingMeasure(this.m_causticPhotonTiming);
-        GpuTimingTicketRecordingScope timingRecording(this.m_timingTicket);
-        this.m_causticPhotonTiming.emplace(this.m_graphics.gpuTiming(), s_TimingScopeCausticPhotons, this.m_graphics.getDevice(), commandList);
-        if(!FinishSplitGpuTimingMarker(this.m_causticPhotonTiming))
-            return false;
-        const b8 dispatched = this.m_raytracingSystem.dispatchCausticAccumulatorDecay(commandList, this.m_targets);
-        if(!dispatched){
-            DiscardGpuTimingMeasure(this.m_causticPhotonTiming);
-            warning("RendererSystem: graph-owned caustic accumulator decay pass failed");
-        }
-        return true;
-    }
-
-    public void discarded(){
-        DiscardGpuTimingMeasure(this.m_causticPhotonTiming);
-    }
-}
-
-class CausticProducerGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut DeferredFrameTargets m_targets;
-    private DeferredLightingGraphResources m_deferredLightingResources;
-    private MeshViewBufferSnapshot m_meshView;
-    private mut GpuTimingSubmissionTicket m_timingTicket;
-    private in b8 m_shadowVisibilityPrepared;
-    private mut Optional<GpuTimingMeasure> m_causticPhotonTiming;
-    private b8 m_graphOwnsAccumulatorBootstrapClear;
-    private mut b8 m_causticProducerDispatched;
-    private b8 m_hardware;
-
-    public CausticProducerGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        in MeshViewBufferSnapshot meshView,
-        mut GpuTimingSubmissionTicket timingTicket,
-        in borrow b8 shadowVisibilityPrepared,
-        mut Optional<GpuTimingMeasure> causticPhotonTiming,
-        in b8 graphOwnsAccumulatorBootstrapClear,
-        mut b8 causticProducerDispatched,
-        in b8 hardware
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_targets = targets;
-        this.m_deferredLightingResources = deferredLightingResources;
-        this.m_meshView = meshView;
-        this.m_timingTicket = timingTicket;
-        this.m_shadowVisibilityPrepared = shadowVisibilityPrepared;
-        this.m_causticPhotonTiming = causticPhotonTiming;
-        this.m_graphOwnsAccumulatorBootstrapClear = graphOwnsAccumulatorBootstrapClear;
-        this.m_causticProducerDispatched = causticProducerDispatched;
-        this.m_hardware = hardware;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute | GpuQueueCapability::Transfer); }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        this.m_causticProducerDispatched = false;
-        if(!this.m_deferredLightingResources.valid())
-            return false;
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_timingTicket);
-        if(this.m_shadowVisibilityPrepared){
-            b8 causticsDispatched = false;
-            if(this.m_hardware)
-                causticsDispatched = this.m_raytracingSystem.renderHwCaustics(commandList, this.m_meshView, this.m_targets, Optional<mut Optional<GpuTimingMeasure>>(this.m_causticPhotonTiming));
-            else
-                causticsDispatched = this.m_raytracingSystem.renderGpuBvhCaustics(commandList, this.m_meshView, this.m_targets, Optional<mut Optional<GpuTimingMeasure>>(this.m_causticPhotonTiming));
-            if(!causticsDispatched)
-                DiscardGpuTimingMeasure(this.m_causticPhotonTiming);
-            this.m_causticProducerDispatched = causticsDispatched;
-            if(!causticsDispatched){
-                if(this.m_hardware){
-                    if(this.m_raytracingSystem.hasHwCausticWork(this.m_meshView))
-                        warning("RendererSystem: hardware caustic render pass failed");
-                }
-                else if(this.m_raytracingSystem.hasCausticWork(this.m_meshView))
-                    warning("RendererSystem: software caustic render pass failed");
-            }
-        }
-        return true;
-    }
-
-    public void accepted(in QueueSubmissionToken token){
-        if(ShouldConfirmCausticAccumulatorBootstrapClear(this.m_graphOwnsAccumulatorBootstrapClear, this.m_causticProducerDispatched))
-            this.m_raytracingSystem.confirmCausticAccumulatorBootstrapClear();
-        if(this.m_causticProducerDispatched)
-            this.m_raytracingSystem.confirmRayTraceContextReadSubmission(token);
-    }
-
-    public void discarded(){
-        this.m_causticProducerDispatched = false;
-        DiscardGpuTimingMeasure(this.m_causticPhotonTiming);
-    }
-}
-
-class CausticGeometryDownsampleGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut GraphicsRuntime m_graphics;
-    private mut DeferredFrameTargets m_targets;
-    private mut GpuTimingSubmissionTicket m_timingTicket;
-    private in b8 m_causticProducerDispatched;
-    private mut Optional<GpuTimingMeasure> m_causticResolveTiming;
-
-    public CausticGeometryDownsampleGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut GraphicsRuntime graphics,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
-        in borrow b8 causticProducerDispatched,
-        mut Optional<GpuTimingMeasure> causticResolveTiming
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_graphics = graphics;
-        this.m_targets = targets;
-        this.m_timingTicket = timingTicket;
-        this.m_causticProducerDispatched = causticProducerDispatched;
-        this.m_causticResolveTiming = causticResolveTiming;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        DiscardGpuTimingMeasure(this.m_causticResolveTiming);
-        if(!this.m_causticProducerDispatched)
-            return true;
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_timingTicket);
-        this.m_causticResolveTiming.emplace(this.m_graphics.gpuTiming(), s_TimingScopeCausticResolve, this.m_graphics.getDevice(), commandList);
-        if(!this.m_raytracingSystem.dispatchCausticGeometryDownsample(commandList, this.m_targets)){
-            DiscardGpuTimingMeasure(this.m_causticResolveTiming);
-            return false;
-        }
-        return FinishSplitGpuTimingMarker(this.m_causticResolveTiming);
-    }
-
-    public void discarded(){
-        DiscardGpuTimingMeasure(this.m_causticResolveTiming);
-    }
-}
-
-class CausticResolveGraphTask{
-    private mut GpuTimingSubmissionTicket m_timingTicket;
-    private in b8 m_causticProducerDispatched;
-    private mut Optional<GpuTimingMeasure> m_causticResolveTiming;
-
-    public CausticResolveGraphTask(
-        mut GpuTimingSubmissionTicket timingTicket,
-        in borrow b8 causticProducerDispatched,
-        mut Optional<GpuTimingMeasure> causticResolveTiming
-    ){
-        this.m_timingTicket = timingTicket;
-        this.m_causticProducerDispatched = causticProducerDispatched;
-        this.m_causticResolveTiming = causticResolveTiming;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{
-        return GpuTaskCommandRequirements();
-    }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_causticProducerDispatched){
-            DiscardGpuTimingMeasure(this.m_causticResolveTiming);
-            return true;
-        }
-        if(!this.m_causticResolveTiming.has_value())
-            return false;
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_timingTicket);
-        this.m_causticResolveTiming.value().finishTiming(commandList);
-        this.m_causticResolveTiming.reset();
-        return true;
-    }
-
-    public void discarded(){
-        DiscardGpuTimingMeasure(this.m_causticResolveTiming);
-    }
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 ShouldConfirmCausticAccumulatorBootstrapClear(in b8 graphOwnsAccumulatorBootstrapClear, in b8 causticProducerDispatched){
     return graphOwnsAccumulatorBootstrapClear && causticProducerDispatched;
 }
@@ -323,13 +101,10 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(in H
     const Array<GpuTaskId, 1u> hardwareDependencies(inputs.graphicsPrefixTask);
     const Array<GpuExternalCompletionId, 1u> externalCompletions(inputs.historyWriterDrainCompletion);
     const Span<GpuExternalCompletionId> hardwareExternalDependencies = Span<GpuExternalCompletionId>(externalCompletions).first(cast<usize>(inputs.features.laggedLightingHistoryWriterWaitPending));
-    const Array<GpuTaskExternalStateSource, 1u> accumulatorStateSources(ExternalStateSourceFromCache(inputs.accumulatorPersistentState));
-    const Span<GpuTaskExternalStateSource> accumulatorStateSourceSpan = Span<GpuTaskExternalStateSource>(accumulatorStateSources).first(cast<usize>(inputs.accumulatorPersistentState.valid()));
 
     CausticsStagePrefixInputs prefixInputs(inputs.targets, inputs.meshViewSnapshot, inputs.shadowPreparationReady, inputs.timingTicket, inputs.photonTiming);
     prefixInputs.initialDependencies = Span<GpuTaskId>(hardwareDependencies);
     prefixInputs.externalDependencies = hardwareExternalDependencies;
-    prefixInputs.accumulatorStateSources = accumulatorStateSourceSpan;
     prefixInputs.causticIrradiance = inputs.currentCausticIrradiance;
     prefixInputs.causticAccumulator = stageTargets.causticAccumulator;
     prefixInputs.causticAccumulatorInitialized = inputs.rayTracingResources.causticAccumulatorInitialized;
@@ -349,18 +124,22 @@ Expected<HardwareCausticsStageResult> HardwareCausticsStageBuilder::declare(in H
     hardwareCausticsScheduling.allowMergeAcrossConsumerFrontier = true;
     ConfigureComputeEffectRoutingHint(true, hardwareCausticsScheduling);
 
+    const GpuTaskId hardwarePhotonDependency = prefixTasksResult.value().photonDependencyTask;
+    const Span<GpuTaskResourceSetUse> hardwarePhotonResourceSetUsesSpan = Span<GpuTaskResourceSetUse>(hardwarePhotonResourceSetUses.uses).first(hardwarePhotonResourceSetUses.useCount);
     GpuTaskDesc hardwarePhotonDesc;
     hardwarePhotonDesc
         .setIdentity(Name(s_RenderNameRenderHardwareCausticsPhotons))
         .setMarkerLabel("Hardware Caustic Photons")
         .setScheduling(hardwareCausticsScheduling)
-        .setDependency(prefixTasksResult.value().photonDependencyTask)
+        .setDependency(hardwarePhotonDependency)
         .setResourceUses(hardwarePhotonResourceUses)
-        .setResourceSetUses(Span<GpuTaskResourceSetUse>(hardwarePhotonResourceSetUses.uses).first(hardwarePhotonResourceSetUses.useCount))
+        .setResourceSetUses(hardwarePhotonResourceSetUsesSpan)
     ;
     const auto causticPhotonTaskResult = this.m_raytracingSystem.declareHardwareCausticsTask(
         this.m_graph,
         hardwarePhotonDesc,
+        hardwarePhotonDependency,
+        hardwarePhotonResourceSetUsesSpan,
         inputs.lightingResources,
         inputs.meshViewSnapshot,
         inputs.shadowPreparationReady,
@@ -405,7 +184,45 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticAccumulatorDecayTask
     mut GpuTimingSubmissionTicket timingTicket,
     mut Optional<GpuTimingMeasure> causticPhotonTiming
 ){
-    return graph.addPayloadTask(desc, CausticAccumulatorDecayGraphTask(this, this.m_graphics, targets, meshView, shadowVisibilityPrepared, timingTicket, causticPhotonTiming, hardwareCaustics));
+    mut RendererRayTracingSystem rtRef = this;
+    mut DeferredFrameTargets targetsRef = targets;
+    in b8 shadowPreparedRef = shadowVisibilityPrepared;
+    mut Optional<GpuTimingMeasure> timingRef = causticPhotonTiming;
+    GpuGraphComputePass decayPass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    decayPass.setTimingTicket(timingTicket);
+    decayPass.setRecordGuard(
+        lambda[in rtRef, in meshView, in shadowPreparedRef, in hardwareCaustics](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+            if(!shadowPreparedRef)
+                return GpuGraphPassGuardResult::Skip;
+            b8 hasWork = false;
+            if(hardwareCaustics)
+                hasWork = rtRef.hasHwCausticWork(meshView);
+            else
+                hasWork = rtRef.hasCausticWork(meshView);
+            if(!hasWork)
+                return GpuGraphPassGuardResult::Skip;
+            return GpuGraphPassGuardResult::Proceed;
+        }
+    );
+    decayPass.setDiscarded(
+        lambda[mut timingRef]() -> void{
+            DiscardGpuTimingMeasure(timingRef);
+        }
+    );
+    return decayPass.submitBatch(
+        lambda[mut rtRef, mut targetsRef, mut timingRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+            DiscardGpuTimingMeasure(timingRef);
+            mut GraphicsRuntime gfx = rtRef.graphics();
+            timingRef.emplace(gfx.gpuTiming(), s_TimingScopeCausticPhotons, gfx.getDevice(), cmdCtx.commandList());
+            if(!FinishSplitGpuTimingMarker(timingRef))
+                return false;
+            if(!rtRef.dispatchCausticAccumulatorDecay(cmdCtx, targetsRef)){
+                DiscardGpuTimingMeasure(timingRef);
+                warning("RendererSystem: graph-owned caustic accumulator decay pass failed");
+            }
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareSoftwareCausticsTask(
@@ -420,12 +237,50 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareSoftwareCausticsTask(
     mut Optional<GpuTimingMeasure> causticPhotonTiming,
     mut b8 causticProducerDispatched
 ){
-    return graph.addPayloadTask(desc, CausticProducerGraphTask(this, targets, deferredLightingResources, meshView, timingTicket, shadowVisibilityPrepared, causticPhotonTiming, graphOwnsAccumulatorBootstrapClear, causticProducerDispatched, false));
+    mut RendererRayTracingSystem rtRef = this;
+    mut DeferredFrameTargets targetsRef = targets;
+    in b8 shadowPreparedRef = shadowVisibilityPrepared;
+    mut Optional<GpuTimingMeasure> timingRef = causticPhotonTiming;
+    mut b8 dispatchedRef = causticProducerDispatched;
+    GpuGraphComputePass swPass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    swPass.setTimingTicket(timingTicket);
+    swPass.setAccepted(
+        lambda[mut rtRef, in graphOwnsAccumulatorBootstrapClear, mut dispatchedRef](in QueueSubmissionToken token) -> void{
+            if(ShouldConfirmCausticAccumulatorBootstrapClear(graphOwnsAccumulatorBootstrapClear, dispatchedRef))
+                rtRef.confirmCausticAccumulatorBootstrapClear();
+            if(dispatchedRef)
+                rtRef.confirmRayTraceContextReadSubmission(token);
+        }
+    );
+    swPass.setDiscarded(
+        lambda[mut timingRef, mut dispatchedRef]() -> void{
+            dispatchedRef = false;
+            DiscardGpuTimingMeasure(timingRef);
+        }
+    );
+    return swPass.submitBatch(
+        lambda[mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+            dispatchedRef = false;
+            if(!deferredLightingResources.valid())
+                return false;
+            if(shadowPreparedRef){
+                const b8 causticsDispatched = rtRef.dispatchGpuBvhCaustics(cmdCtx, meshView, targetsRef, Optional<mut Optional<GpuTimingMeasure>>(timingRef));
+                if(!causticsDispatched)
+                    DiscardGpuTimingMeasure(timingRef);
+                dispatchedRef = causticsDispatched;
+                if(!causticsDispatched && rtRef.hasCausticWork(meshView))
+                    warning("RendererSystem: software caustic render pass failed");
+            }
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
     mut GpuTaskGraph graph,
     in GpuTaskDesc desc,
+    in GpuTaskId photonDependency,
+    in Span<GpuTaskResourceSetUse> resourceSetUses,
     in DeferredLightingGraphResources deferredLightingResources,
     in MeshViewBufferSnapshot meshView,
     in borrow b8 shadowVisibilityPrepared,
@@ -435,7 +290,177 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareHardwareCausticsTask(
     mut Optional<GpuTimingMeasure> causticPhotonTiming,
     mut b8 causticProducerDispatched
 ){
-    return graph.addPayloadTask(desc, CausticProducerGraphTask(this, targets, deferredLightingResources, meshView, timingTicket, shadowVisibilityPrepared, causticPhotonTiming, graphOwnsAccumulatorBootstrapClear, causticProducerDispatched, true));
+    mut RendererRayTracingSystem rtRef = this;
+    mut DeferredFrameTargets targetsRef = targets;
+    in b8 shadowPreparedRef = shadowVisibilityPrepared;
+    mut Optional<GpuTimingMeasure> timingRef = causticPhotonTiming;
+    mut b8 dispatchedRef = causticProducerDispatched;
+
+    if(this.isHwCausticSplitReady()){
+        const auto argsResResult = graph.importBuffer(this.hwCausticDeferredArgsBuffer(), BufferResourceDesc(Name(s_RenderNameCausticHwDeferredArgs), "Hardware Caustics Deferred Args"));
+        const auto queueResResult = graph.importBuffer(this.hwCausticDeferredQueueBuffer(), BufferResourceDesc(Name(s_RenderNameCausticHwDeferredQueue), "Hardware Caustics Deferred Queue"));
+        if(!argsResResult.has_value() || !queueResResult.has_value())
+            return MakeUnexpected(Failure());
+        const GpuGraphResourceId deferredArgsRes = argsResResult.value();
+        const GpuGraphResourceId deferredQueueRes = queueResResult.value();
+
+        Array<u32, 4u> emptyArgs;
+        emptyArgs[0u] = 0u;
+        emptyArgs[1u] = 1u;
+        emptyArgs[2u] = 1u;
+        emptyArgs[3u] = 0u;
+        const auto argsBlob = graph.copyUploadElements<u32>(Span<u32>(emptyArgs));
+        if(!argsBlob.has_value())
+            return MakeUnexpected(Failure());
+        GpuTaskSchedulingHint argsUploadScheduling = desc.scheduling;
+        argsUploadScheduling.cost = GpuTaskCostHint::Tiny;
+        argsUploadScheduling.allowParallelRecording = true;
+        const GpuTaskId uploadDep = photonDependency;
+        GpuTaskDesc argsUploadDesc;
+        argsUploadDesc
+            .setIdentity(Name("render.hardware_caustics.deferred_args_upload"))
+            .setMarkerLabel("Hardware Caustic Deferred Args Upload")
+            .setScheduling(argsUploadScheduling)
+            .setDependency(uploadDep)
+        ;
+        GpuTaskCommandRequirements argsUploadCmds;
+        argsUploadCmds.requiredCapabilities = GpuQueueCapability::Compute | GpuQueueCapability::Transfer;
+        GpuUploadBufferTaskDesc argsUploadTaskDesc;
+        argsUploadTaskDesc.source = argsBlob.value();
+        argsUploadTaskDesc.destination = deferredArgsRes;
+        argsUploadTaskDesc.finalState = ResourceStates::Common;
+        argsUploadTaskDesc.setCommands(argsUploadCmds);
+        const auto argsUploadTaskResult = graph.addUploadBufferTask(argsUploadDesc, argsUploadTaskDesc);
+        if(!argsUploadTaskResult.has_value())
+            return MakeUnexpected(Failure());
+
+        const Span<GpuTaskResourceUse> baseUses = desc.resourceUsesSpan();
+        Vector<GpuTaskResourceUse> fastUses;
+        fastUses.reserve(baseUses.size() + 2u);
+        for(in GpuTaskResourceUse use : baseUses)
+            fastUses.push_back(use);
+        fastUses.push_back(WriteUse(deferredArgsRes, ResourceStates::UnorderedAccess));
+        fastUses.push_back(WriteUse(deferredQueueRes, ResourceStates::UnorderedAccess));
+
+        const GpuTaskId argsUploadTask = argsUploadTaskResult.value();
+
+        GpuTaskDesc fastDesc;
+        fastDesc
+            .setIdentity(Name("render.hardware_caustics.photons_fast"))
+            .setMarkerLabel("Hardware Caustic Photons Fast")
+            .setScheduling(desc.scheduling)
+            .setDependency(argsUploadTask)
+            .setResourceUses(fastUses)
+            .setResourceSetUses(resourceSetUses)
+        ;
+        GpuGraphComputePass fastPass(graph, fastDesc, this.m_graphics, this.m_kernelPipelineCache);
+        fastPass.setTimingTicket(timingTicket);
+        fastPass.setDiscarded(
+            lambda[mut timingRef, mut dispatchedRef]() -> void{
+                dispatchedRef = false;
+                DiscardGpuTimingMeasure(timingRef);
+            }
+        );
+        const auto fastTaskResult = fastPass.submitBatch(
+            lambda[mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+                dispatchedRef = false;
+                if(!deferredLightingResources.valid())
+                    return false;
+                if(shadowPreparedRef){
+                    const b8 fastOk = rtRef.dispatchHwCausticsSplitFast(cmdCtx, meshView, targetsRef, timingRef);
+                    if(!fastOk){
+                        DiscardGpuTimingMeasure(timingRef);
+                        if(rtRef.hasHwCausticWork(meshView))
+                            warning("RendererSystem: hardware caustic fast pass failed");
+                    }
+                    else
+                        dispatchedRef = true;
+                }
+                return true;
+            }
+        );
+        if(!fastTaskResult.has_value())
+            return MakeUnexpected(Failure());
+
+        Vector<GpuTaskResourceUse> deferredUses;
+        deferredUses.reserve(baseUses.size() + 2u);
+        for(in GpuTaskResourceUse use : baseUses)
+            deferredUses.push_back(use);
+        deferredUses.push_back(ReadUse(deferredArgsRes, ResourceStates::ShaderResource | ResourceStates::IndirectArgument));
+        deferredUses.push_back(ReadUse(deferredQueueRes, ResourceStates::ShaderResource));
+
+        const GpuTaskId fastTask = fastTaskResult.value();
+        GpuTaskDesc deferredDesc = desc;
+        deferredDesc.setDependency(fastTask).setResourceUses(deferredUses);
+        GpuGraphComputePass deferredPass(graph, deferredDesc, this.m_graphics, this.m_kernelPipelineCache);
+        deferredPass.setTimingTicket(timingTicket);
+        deferredPass.setAccepted(
+            lambda[mut rtRef, in graphOwnsAccumulatorBootstrapClear, mut dispatchedRef](in QueueSubmissionToken token) -> void{
+                if(ShouldConfirmCausticAccumulatorBootstrapClear(graphOwnsAccumulatorBootstrapClear, dispatchedRef))
+                    rtRef.confirmCausticAccumulatorBootstrapClear();
+                if(dispatchedRef)
+                    rtRef.confirmRayTraceContextReadSubmission(token);
+            }
+        );
+        deferredPass.setDiscarded(
+            lambda[mut timingRef, mut dispatchedRef]() -> void{
+                dispatchedRef = false;
+                DiscardGpuTimingMeasure(timingRef);
+            }
+        );
+        return deferredPass.submitBatch(
+            lambda[mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+                if(!deferredLightingResources.valid())
+                    return false;
+                if(!dispatchedRef)
+                    return true;
+                dispatchedRef = false;
+                if(shadowPreparedRef){
+                    const b8 deferredOk = rtRef.dispatchHwCausticsSplitDeferred(cmdCtx, meshView, targetsRef, timingRef);
+                    if(!deferredOk){
+                        DiscardGpuTimingMeasure(timingRef);
+                        if(rtRef.hasHwCausticWork(meshView))
+                            warning("RendererSystem: hardware caustic deferred pass failed");
+                    }
+                    dispatchedRef = deferredOk;
+                }
+                return true;
+            }
+        );
+    }
+
+    GpuGraphComputePass hwPass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    hwPass.setTimingTicket(timingTicket);
+    hwPass.setAccepted(
+        lambda[mut rtRef, in graphOwnsAccumulatorBootstrapClear, mut dispatchedRef](in QueueSubmissionToken token) -> void{
+            if(ShouldConfirmCausticAccumulatorBootstrapClear(graphOwnsAccumulatorBootstrapClear, dispatchedRef))
+                rtRef.confirmCausticAccumulatorBootstrapClear();
+            if(dispatchedRef)
+                rtRef.confirmRayTraceContextReadSubmission(token);
+        }
+    );
+    hwPass.setDiscarded(
+        lambda[mut timingRef, mut dispatchedRef]() -> void{
+            dispatchedRef = false;
+            DiscardGpuTimingMeasure(timingRef);
+        }
+    );
+    return hwPass.submitBatch(
+        lambda[mut rtRef, mut targetsRef, in deferredLightingResources, in meshView, in shadowPreparedRef, mut timingRef, mut dispatchedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+            dispatchedRef = false;
+            if(!deferredLightingResources.valid())
+                return false;
+            if(shadowPreparedRef){
+                const b8 causticsDispatched = rtRef.dispatchHwCausticsDirect(cmdCtx, meshView, targetsRef, Optional<mut Optional<GpuTimingMeasure>>(timingRef));
+                if(!causticsDispatched)
+                    DiscardGpuTimingMeasure(timingRef);
+                dispatchedRef = causticsDispatched;
+                if(!causticsDispatched && rtRef.hasHwCausticWork(meshView))
+                    warning("RendererSystem: hardware caustic render pass failed");
+            }
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTask(
@@ -446,7 +471,36 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticGeometryDownsampleTa
     mut GpuTimingSubmissionTicket timingTicket,
     mut Optional<GpuTimingMeasure> causticResolveTiming
 ){
-    return graph.addPayloadTask(desc, CausticGeometryDownsampleGraphTask(this, this.m_graphics, targets, timingTicket, causticProducerDispatched, causticResolveTiming));
+    mut RendererRayTracingSystem rtRef = this;
+    mut DeferredFrameTargets targetsRef = targets;
+    in b8 producerDispatchedRef = causticProducerDispatched;
+    mut Optional<GpuTimingMeasure> timingRef = causticResolveTiming;
+    GpuGraphComputePass geometryPass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    geometryPass.setTimingTicket(timingTicket);
+    geometryPass.setRecordGuard(
+        lambda[in producerDispatchedRef, mut timingRef](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+            DiscardGpuTimingMeasure(timingRef);
+            if(!producerDispatchedRef)
+                return GpuGraphPassGuardResult::Skip;
+            return GpuGraphPassGuardResult::Proceed;
+        }
+    );
+    geometryPass.setDiscarded(
+        lambda[mut timingRef]() -> void{
+            DiscardGpuTimingMeasure(timingRef);
+        }
+    );
+    return geometryPass.submitBatch(
+        lambda[mut rtRef, mut targetsRef, mut timingRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+            mut GraphicsRuntime gfx = rtRef.graphics();
+            timingRef.emplace(gfx.gpuTiming(), s_TimingScopeCausticResolve, gfx.getDevice(), cmdCtx.commandList());
+            if(!rtRef.dispatchCausticGeometryDownsample(cmdCtx, targetsRef)){
+                DiscardGpuTimingMeasure(timingRef);
+                return false;
+            }
+            return FinishSplitGpuTimingMarker(timingRef);
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveTask(
@@ -456,7 +510,28 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareCausticResolveTask(
     mut GpuTimingSubmissionTicket timingTicket,
     mut Optional<GpuTimingMeasure> causticResolveTiming
 ){
-    return graph.addPayloadTask(desc, CausticResolveGraphTask(timingTicket, causticProducerDispatched, causticResolveTiming));
+    in b8 producerDispatchedRef = causticProducerDispatched;
+    mut GpuTimingSubmissionTicket ticketRef = timingTicket;
+    mut Optional<GpuTimingMeasure> timingRef = causticResolveTiming;
+    GpuTaskLifecycleHooks hooks;
+    hooks
+        .setRecord(lambda[in producerDispatchedRef, mut ticketRef, mut timingRef](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+            if(!producerDispatchedRef){
+                DiscardGpuTimingMeasure(timingRef);
+                return true;
+            }
+            if(!timingRef.has_value())
+                return false;
+            GpuTimingTicketRecordingScope timingRecording(ticketRef);
+            timingRef.value().finishTiming(commandList);
+            timingRef.reset();
+            return true;
+        })
+        .setDiscarded(lambda[mut timingRef]() -> void{
+            DiscardGpuTimingMeasure(timingRef);
+        })
+    ;
+    return graph.addBarrierTask(desc, GpuTaskCommandRequirements(), hooks);
 }
 
 

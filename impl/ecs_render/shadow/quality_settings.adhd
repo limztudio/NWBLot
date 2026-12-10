@@ -157,12 +157,14 @@ void ApplyShadowQualitySettingsChange(
     mut b8 outTemporalOneShadowSamplingLogged,
     mut TransparentShadowSamplingHistory outTransparentShadowSamplingHistory,
     mut b8 outSoftShadowTemporalSeeded,
+    mut b8 outSoftTransparentTemporalSeeded,
     mut b8 outSoftShadowTemporalHistoryAdvancePending
 ){
     outSettings = settings;
     outTemporalOneShadowSamplingLogged = false;
     outTransparentShadowSamplingHistory.reset();
     outSoftShadowTemporalSeeded = false;
+    outSoftTransparentTemporalSeeded = false;
     outSoftShadowTemporalHistoryAdvancePending = false;
 }
 

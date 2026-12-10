@@ -201,6 +201,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
     ScopedVarInfo info;
     info.name = stmt.name;
     info.type = stmt.varType;
+    info.isGroupShared = stmt.isGroupShared;
     if(stmt.varType && stmt.varType->isAuto && stmt.expr && stmt.expr->kind != ExprKind::Lambda){
         info.inferredTypeName = m_checker.inferExprTypeName(ownerClass, &method, *stmt.expr, scope);
         const TypeRef* exprTypeRef = m_checker.inferExprTypeRef(ownerClass, &method, *stmt.expr, scope);
@@ -240,6 +241,7 @@ b8 LocalVariableChecker::check(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         }
     }
     info.mode = varRefMode;
+    info.declStmt = &stmt;
     info.isConst = stmt.isConst || (varRefMode == ParamPassingMode::In);
     info.isParam = false;
     info.declaredParallelDepth = m_checker.m_parallelDepth;

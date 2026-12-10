@@ -1,0 +1,39 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/mesh/surface.adhd"
+#include "shaders/smoke_surface.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const f16 s_SmokeGatherBenchmarkGlassTintMin = 0.01h;
+const f16 s_SmokeGatherBenchmarkGlassIor = 1.5h;
+const f16 s_SmokeGatherBenchmarkGlassCoverage = 0.2h;
+const f16 s_SmokeGatherBenchmarkGlassSpecularF0 = 0.04h;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSmokeGatherBenchmarkGlassSurfaceProvider : INwbMaterialSurfaceProvider{
+    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+        const NwbSmokeSurfaceInterface mat = GpuLoadMaterial<NwbSmokeSurfaceInterface>(inputs.material);
+        const VectorHalf tinted = VectorHalf(mat.surface.base_color) * VectorHalf(mat.runtime.color_tint);
+        const VectorHalf tint = Clamp(VectorHalf(tinted.xyz, 0.0h), VectorHalf(s_SmokeGatherBenchmarkGlassTintMin, s_SmokeGatherBenchmarkGlassTintMin, s_SmokeGatherBenchmarkGlassTintMin, 0.0h), VectorHalf(1.0h));
+        NwbMeshSurface result = NwbMakeGlassSurface(tint, VectorSingle(inputs.normal), s_SmokeGatherBenchmarkGlassIor, tint, s_SmokeGatherBenchmarkGlassCoverage);
+        NwbSetMeshSurfaceReflection(result, VectorHalf(s_SmokeGatherBenchmarkGlassSpecularF0, s_SmokeGatherBenchmarkGlassSpecularF0, s_SmokeGatherBenchmarkGlassSpecularF0, 0.0h), 0.0h);
+        return result;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

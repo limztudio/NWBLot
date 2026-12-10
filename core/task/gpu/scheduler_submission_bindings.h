@@ -76,6 +76,62 @@ public:
     [[nodiscard]] const QueueSubmissionPreSubmitHook* collectPacket(GpuSubmissionPacketId packet, Vector<NotNull<GpuTimingSubmissionTicket*>, Alloc::ScratchArena>& inOutTimingTickets)const;
 };
 
+class CpuTaskHostSignalCache final : NoCopy{
+private:
+    struct Entry{
+        CpuTaskHandle cpuTask;
+        Optional<GpuHostSignalToken> hostSignal;
+    };
+
+
+public:
+    explicit CpuTaskHostSignalCache(Alloc::ScratchArena& scratchArena)noexcept
+        : m_entries(scratchArena)
+    {}
+
+
+public:
+    [[nodiscard]] Expected<Optional<GpuHostSignalToken>> resolve(Device& device, CpuTaskHandle cpuTask);
+
+
+private:
+    Vector<Entry, Alloc::ScratchArena> m_entries;
+};
+
+class TaskCompletionBindings final : NoCopy{
+private:
+    struct ResolvedEntry{
+        GpuSubmissionPacketId packet;
+        GpuTaskId task;
+        CpuTaskHandle completionTask;
+        b8 attached = false;
+    };
+
+
+public:
+    explicit TaskCompletionBindings(Alloc::ScratchArena& scratchArena)noexcept
+        : m_entries(scratchArena)
+    {}
+
+
+public:
+    [[nodiscard]] b8 empty()const noexcept{ return m_entries.empty(); }
+    [[nodiscard]] b8 resolve(
+        const GpuTaskGraph::DeclarationReadView& declarationAccess,
+        const GpuCompiledGraph::ReadView& planAccess,
+        const GpuSubmissionPacketRange& range,
+        u64 cpuDomainIdentity,
+        Span<const GpuTaskGraphTaskCompletionBinding> bindings
+    );
+    [[nodiscard]] b8 packetHasBinding(GpuSubmissionPacketId packet)const noexcept;
+    void attachPacket(Device& device, GpuSubmissionPacketId packet, const QueueSubmissionToken& token);
+    void cancelUnattached(CpuTaskScheduler& cpuScheduler)noexcept;
+
+
+private:
+    Vector<ResolvedEntry, Alloc::ScratchArena> m_entries;
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

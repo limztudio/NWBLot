@@ -18,7 +18,6 @@ class NwbCausticWaveletSpatialParameters{
 
 
 NwbCausticWaveletSpatialParameters NwbCausticWaveletComputeSpatialParameters(
-    in NwbCausticResolveParams params,
     in GpuTexture2D<f32x4> geometryTex,
     in i32x2u texel,
     in i32 halfWidth,
@@ -93,7 +92,7 @@ VectorHalf NwbCausticResolveWaveletFilter(
         if(!NwbCausticResolveValidAtHalf(geometryTex, texel))
             return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 
-        const NwbCausticWaveletSpatialParameters parameters = NwbCausticWaveletComputeSpatialParameters(params, geometryTex, texel, hw, step);
+        const NwbCausticWaveletSpatialParameters parameters = NwbCausticWaveletComputeSpatialParameters(geometryTex, texel, hw, step);
         const VectorSingle centerWorld = VectorSingle(parameters.centerWorld, 0.0f);
 
         VectorHalf sum = VectorHalf(0.0h);
@@ -121,7 +120,7 @@ VectorHalf NwbCausticResolveWaveletFilter(
     if(!NwbCausticResolveValidAtHalf(geometryTex, texel))
         return VectorHalf(0.0h, 0.0h, 0.0h, 1.0h);
 
-    const NwbCausticWaveletSpatialParameters parameters = NwbCausticWaveletComputeSpatialParameters(params, geometryTex, texel, hw, step);
+    const NwbCausticWaveletSpatialParameters parameters = NwbCausticWaveletComputeSpatialParameters(geometryTex, texel, hw, step);
     const VectorSingle centerWorld = VectorSingle(parameters.centerWorld, 0.0f);
 
     VectorHalf sum = VectorHalf(0.0h);

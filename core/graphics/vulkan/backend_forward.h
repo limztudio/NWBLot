@@ -26,6 +26,8 @@ class GpuDescriptorHeap;
 class DescriptorBufferManager;
 class UploadManager;
 struct UploadManagerChunk;
+class UploadStagingLease;
+class GraphUploadStagingPool;
 
 class Buffer;
 class Texture;

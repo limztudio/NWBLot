@@ -62,16 +62,15 @@ static_assert(s_ShaderLightSpaceGroupSize * s_ShaderLightSpaceGroupSize == s_Sha
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbLightSpaceFindView(in GpuBuffer<u32> views, in u32 viewCount, in u32 lightIndex, in VectorSingle world, mut LightSpaceViewGpu view){
+b8 NwbLightSpaceFindView(in GpuBuffer<LightSpaceViewGpu> views, in u32 viewCount, in u32 lightIndex, in VectorSingle world, mut LightSpaceViewGpu view){
     view = LightSpaceViewGpu();
     const VectorSingle world3 = VectorSingle(world.xyz, 0.0f);
     for(u32 index = 0u; index < viewCount; ++index){
-        const u32 wordBase = index * s_ShaderLightSpaceViewWords;
-        const u32x4u candidateLight = NwbLightSpaceLoadUint4(views, wordBase + s_ShaderLightSpaceViewLightWordOffset);
-        if(candidateLight.x != lightIndex)
+        const LightSpaceViewGpu candidate = views[index];
+        if(candidate.light.x != lightIndex)
             continue;
-        if((candidateLight.w & s_ShaderLightSpaceFlagPoint) != 0u){
-            const VectorSingle candidateOrigin = VectorSingle(VectorSingle(AsFloat(NwbLightSpaceLoadUint4(views, wordBase + s_ShaderLightSpaceViewOriginWordOffset))).xyz, 0.0f);
+        if((candidate.light.w & s_ShaderLightSpaceFlagPoint) != 0u){
+            const VectorSingle candidateOrigin = VectorSingle(VectorSingle(candidate.originOrDirection).xyz, 0.0f);
             const VectorSingle direction = world3 - candidateOrigin;
             const VectorSingle magnitude = Abs(direction);
             u32 face = 0u;
@@ -93,10 +92,10 @@ b8 NwbLightSpaceFindView(in GpuBuffer<u32> views, in u32 viewCount, in u32 light
                 else
                     face = 5u;
             }
-            if(candidateLight.z != face)
+            if(candidate.light.z != face)
                 continue;
         }
-        view = NwbLightSpaceLoadView(views, index);
+        view = candidate;
         return view.depthRange.w != 0.0f && (view.light.w & s_ShaderLightSpaceFlagEligible) != 0u;
     }
     return false;
@@ -113,7 +112,7 @@ u32 NwbLightSpaceAddress(in LightSpaceViewGpu view, in VectorSingle world, mut u
     if(!IsFinite(ndc))
         return s_LightSpaceAddressInvalid;
 
-    const f32x2u uv = f32x2u(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+    const f32x2u uv = NwbNdcToUv(ndc);
     const b8 outsideXY = uv.x < 0.0f || uv.y < 0.0f || uv.x >= 1.0f || uv.y >= 1.0f;
     const b8 fitted = (view.light.w & s_ShaderLightSpaceFlagFittedCoverage) != 0u;
     const b8 point = (view.light.w & s_ShaderLightSpaceFlagPoint) != 0u;
@@ -152,7 +151,6 @@ b8 NwbLightSpaceNearestBlocker(
     in GpuBuffer<u32> counts,
     in GpuBuffer<u32> events,
     in GpuTexture2DArray<f32x4> depthTex,
-    in GpuBuffer<u32> csgContext,
     in GpuBuffer<u32> csgOpaqueDepth,
     in u32 csgFlags,
     in u32 instanceCount,
@@ -282,7 +280,7 @@ b8 NwbLightSpaceSample(
 }
 
 b8 NwbLightSpaceBlockerDistance(
-    in GpuBuffer<u32> views,
+    in GpuBuffer<LightSpaceViewGpu> views,
     in NwbRayTraceMaterialContextSlots contextSlots,
     in GpuBuffer<u32> counts,
     in GpuBuffer<u32> events,
@@ -317,7 +315,7 @@ b8 NwbLightSpaceBlockerDistance(
             return false;
 #endif
         f32 blocker = 0.0f;
-        if(!NwbLightSpaceNearestBlocker(counts, events, depthTex, csgContext, csgOpaqueDepth, csgFlags, instanceCount, centerView, pixel, comparisonDepth, blocker))
+        if(!NwbLightSpaceNearestBlocker(counts, events, depthTex, csgOpaqueDepth, csgFlags, instanceCount, centerView, pixel, comparisonDepth, blocker))
             return false;
         if(blocker < comparisonDepth){
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
@@ -383,7 +381,7 @@ b8 NwbLightSpaceBlockerDistance(
             }
 #endif
             f32 blocker = 0.0f;
-            if(!NwbLightSpaceNearestBlocker(counts, events, depthTex, csgContext, csgOpaqueDepth, csgFlags, instanceCount, view, pixel, comparisonDepth, blocker)){
+            if(!NwbLightSpaceNearestBlocker(counts, events, depthTex, csgOpaqueDepth, csgFlags, instanceCount, view, pixel, comparisonDepth, blocker)){
                 if(optionalEstimate)
                     continue;
                 return false;
@@ -417,7 +415,7 @@ b8 NwbLightSpaceBlockerDistance(
 }
 
 b8 NwbLightSpaceEvaluate(
-    in GpuBuffer<u32> views,
+    in GpuBuffer<LightSpaceViewGpu> views,
     in NwbRayTraceMaterialContextSlots contextSlots,
     in GpuBuffer<u32> counts,
     in GpuBuffer<u32> events,
@@ -464,7 +462,7 @@ b8 NwbLightSpaceEvaluate(
 void NwbLightSpaceResolveDispatch(
     in u32x3u dispatchThreadID,
     in u32 groupIndex,
-    in GpuBuffer<u32> views,
+    in GpuBuffer<LightSpaceViewGpu> views,
     in GpuBuffer<u32> counts,
     in GpuBuffer<u32> events,
     in GpuTexture2DArray<f32x4> depthTex,
@@ -478,6 +476,9 @@ void NwbLightSpaceResolveDispatch(
     mut GpuBuffer<u32> fallbackList,
     mut GpuBuffer<u32> fallbackArgs,
     in NwbLightSpaceResolveParams params
+#if NWB_LIGHT_SPACE_CSG_ENABLED && NWB_CSG_RAY_HARDWARE
+    , in GpuAccelStruct tlas
+#endif
 ){
     const b8 compactFallback = params.compactFallback != 0u;
     if(compactFallback && groupIndex < s_LightSpaceFallbackMaskWordCount)
@@ -536,7 +537,7 @@ void NwbLightSpaceResolveDispatch(
                         if(!mapReady || !NwbLightSpaceEvaluate(views, contextSlots, counts, events, depthTex, csgContext, csgOpaqueDepth, params.viewCount, params.csgFlags, params.instanceCount, index, origin, normal, positionError, direction, blockerDistance, visibility)){
 #if NWB_LIGHT_SPACE_CSG_ENABLED && NWB_CSG_RAY_HARDWARE
                             if(NwbCsgShadowHardwareCompose(params.csgFlags)){
-                                visibility = NwbCsgShadowRayVisibility(contextSlots, csgContext, params.csgFlags, params.instanceCount, origin, direction, minimum, maximum);
+                                visibility = NwbCsgShadowRayVisibility(tlas, contextSlots, csgContext, params.csgFlags, params.instanceCount, origin, direction, minimum, maximum);
                             }
                             else
 #endif

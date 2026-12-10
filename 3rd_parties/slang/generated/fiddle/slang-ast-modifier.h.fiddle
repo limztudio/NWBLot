@@ -5616,6 +5616,25 @@ public: FunctionInterfaceAttribute() {} \
 public: \
 /* end */
 
+#ifdef FIDDLE_2220
+#undef FIDDLE_2220
+#endif
+#define FIDDLE_2220(...) \
+/* end */
+
+#ifdef FIDDLE_2223
+#undef FIDDLE_2223
+#endif
+#define FIDDLE_2223(...) \
+private: typedef Modifier Super; \
+friend class ::Slang::ASTBuilder; \
+friend struct ::Slang::SyntaxClassInfo; \
+public: static const ::Slang::SyntaxClassInfo kSyntaxClassInfo; \
+public: static constexpr ASTNodeType kType = ASTNodeType::PerPrimitiveModifier; \
+public: PerPrimitiveModifier() {} \
+public: \
+/* end */
+
 
 #endif
 // END FIDDLE SCRAPER OUTPUT

@@ -3,10 +3,6 @@
 
 
 #include "impl/assets_graphics/common/math.adhd"
-#include "impl/assets_mesh/meshlet_cone_packing.adhd"
-#include "impl/ecs_render/mesh/meshlet_constants.adhd"
-#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
-#include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
 #include "impl/physics/shared/math_common.adhd"
 
 

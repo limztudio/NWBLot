@@ -97,8 +97,7 @@ b8 IsPreparedSceneTlasStorageReady(in RendererRayTracingState state, in usize in
     return state.sceneBvh.m_tlas.valid()
         && state.sceneBvh.m_tlas.deref().getBackingBufferHandle().valid()
         && state.sceneBvh.m_tlasMaxInstances >= instanceCount
-        && state.sceneBvh.m_tlasHeapHandle.valid()
-        && state.sceneBvh.m_tlasHeapHandle.descriptorClass() == GpuDescriptorClass::AccelStruct;
+        && IsDescriptorClass(state.sceneBvh.m_tlasHeapHandle, GpuDescriptorClass::AccelStruct);
 }
 
 

@@ -69,11 +69,17 @@ static constexpr f64 s_ScrollUnit = 1.0;
 static constexpr i32 s_InactivePollSleepMs = 10;
 static constexpr int s_X11CardinalPropertyFormatBits = 32;
 
-static X11KeyboardInput s_Keyboard;
+struct X11Context{
+    X11KeyboardInput keyboard;
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+static X11Context* GetX11Context(Common::LinuxFrame& frameData)noexcept{
+    return static_cast<X11Context*>(frameData.nativeState());
+}
 
 static void SetX11Display(Common::LinuxFrame& frameData, ::Display* display)noexcept{
     frameData.nativeDisplay() = display;
@@ -159,7 +165,8 @@ static b8 ProcessEvent(Frame& frame, const XEvent& event){
         break;
 
     case FocusIn:
-        s_Keyboard.synchronize(static_cast<::Display*>(frameData.nativeDisplay()));
+        if(X11Context* const ctx = GetX11Context(frameData))
+            ctx->keyboard.synchronize(static_cast<::Display*>(frameData.nativeDisplay()));
         if(ITextInputService* const textInput = frame.tryTextInput()){
             if(!textInput->setFocused(true))
                 FOUNDATION_FATAL_ASSERT(false);
@@ -174,13 +181,15 @@ static b8 ProcessEvent(Frame& frame, const XEvent& event){
                 FOUNDATION_FATAL_ASSERT(false);
         }
         frameData.setActive(false);
-        s_Keyboard.focusLost();
+        if(X11Context* const ctx = GetX11Context(frameData))
+            ctx->keyboard.focusLost();
         frame.input().windowFocusUpdate(false);
         break;
 
     case KeyPress:
     case KeyRelease:
-        s_Keyboard.process(frame, event.xkey, true);
+        if(X11Context* const ctx = GetX11Context(frameData))
+            ctx->keyboard.process(frame, event.xkey, true);
         break;
 
     case ButtonPress: {
@@ -257,7 +266,8 @@ static void ResetFrameData(Common::LinuxFrame& frameData)noexcept{
     SetX11Display(frameData, nullptr);
     SetX11Window(frameData, 0);
     SetDeleteWindowMessage(frameData, None);
-    s_Keyboard.reset();
+    if(X11Context* const ctx = GetX11Context(frameData))
+        ctx->keyboard.reset();
 }
 
 
@@ -270,6 +280,12 @@ b8 InitX11Frame(Frame& frame){
 
     auto& frameData = frame.data<Common::LinuxFrame>();
     ResetFrameData(frameData);
+    X11Context* const x11Context = NewArenaObject<X11Context>(frame.projectObjectArena());
+    if(!x11Context){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Frame X11 context allocation failed"));
+        return false;
+    }
+    frameData.nativeState() = x11Context;
     ScopeExit cleanupOnFailure([&frame]()noexcept{ CleanupX11Frame(frame); });
 
     ::Display* const display = XOpenDisplay(nullptr);
@@ -313,7 +329,7 @@ b8 InitX11Frame(Frame& frame){
         return false;
     }
 
-    s_Keyboard.configure(*display);
+    x11Context->keyboard.configure(*display);
 
     XSelectInput(display, GetX11Window(frameData), s_WindowEventMask);
     XStoreName(display, GetX11Window(frameData), windowTitle.data());
@@ -398,17 +414,21 @@ b8 RunX11Frame(Frame& frame){
                     continue;
             }
             if(ITextInputService* const textInput = frame.tryTextInput()){
-                s_Keyboard.synchronizeSession(textInput->activeSession());
-                if(
-                    event.xany.window == GetX11Window(frameData) && (event.type == KeyPress || event.type == KeyRelease)
-                    && s_Keyboard.isRetiredDuplicate(event.xkey)
-                ){
-                    continue;
+                if(X11Context* const ctx = GetX11Context(frameData)){
+                    ctx->keyboard.synchronizeSession(textInput->activeSession());
+                    if(
+                        event.xany.window == GetX11Window(frameData) && (event.type == KeyPress || event.type == KeyRelease)
+                        && ctx->keyboard.isRetiredDuplicate(event.xkey)
+                    ){
+                        continue;
+                    }
                 }
                 const XEvent physical = event;
                 if(FilterX11TextInputEvent(*textInput, event)){
-                    if(physical.xany.window == GetX11Window(frameData) && (physical.type == KeyPress || physical.type == KeyRelease) && physical.xkey.keycode != 0u)
-                        s_Keyboard.process(frame, physical.xkey, false);
+                    if(physical.xany.window == GetX11Window(frameData) && (physical.type == KeyPress || physical.type == KeyRelease) && physical.xkey.keycode != 0u){
+                        if(X11Context* const ctx = GetX11Context(frameData))
+                            ctx->keyboard.process(frame, physical.xkey, false);
+                    }
                     else if(physical.type == FocusIn || physical.type == FocusOut || physical.type == UnmapNotify || physical.type == DestroyNotify){
                         if(!ProcessEvent(frame, physical))
                             return true;
@@ -468,7 +488,11 @@ void CleanupX11Frame(Frame& frame)noexcept{
     }
 
     SetDeleteWindowMessage(frameData, None);
-    s_Keyboard.reset();
+    if(X11Context* const ctx = GetX11Context(frameData)){
+        ctx->keyboard.reset();
+        DestroyArenaObjectNoexcept(frame.projectObjectArena(), ctx);
+        frameData.nativeState() = nullptr;
+    }
 }
 
 

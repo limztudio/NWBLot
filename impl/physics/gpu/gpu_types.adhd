@@ -9,438 +9,6 @@
 
 
 [align(16)]
-class GpuPhysicsBroadphaseAabbPush{
-    public u32 itemCount = 0u;
-    public u32 itemOffset = 0u;
-    public u32 mode = 0u;
-    public u32 maxPairs = 0u;
-    public u32 totalShapeCount = 0u;
-    public u32 gridTableSize = 0u;
-    public u32 nonCollideHashMask = 0u;
-    public f32 invCellSize = 0.0f;
-    public u32 bodyPoseSlot = s_NullIndex;
-    public u32 shapeAabbSlot = s_NullIndex;
-    public u32 shapeSlot = s_NullIndex;
-    public u32 surfacePairSlot = s_NullIndex;
-    public u32 pairSlot = s_NullIndex;
-    public u32 counterSlot = s_NullIndex;
-    public u32 gridSlot = s_NullIndex;
-    public u32 indirectSlot = s_NullIndex;
-    public u32 largeListSlot = s_NullIndex;
-    public u32 nonCollideSlot = s_NullIndex;
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-}
-
-[align(16)]
-class GpuPhysicsLbvhBroadphasePush{
-    public u32 itemCount = 0u;
-    public u32 itemOffset = 0u;
-    public u32 mode = 0u;
-    public u32 totalShapeCount = 0u;
-    public u32 maxPairs = 0u;
-    public u32 nonCollideHashMask = 0u;
-    public u32 useGpuBounds = 0u;
-    public u32 radixShift = 0u;
-    public u32 radixScanMode = 0u;
-    public u32 radixNumBlocks = 0u;
-    public f32 sceneMinX = 0.0f;
-    public f32 sceneMinY = 0.0f;
-    public f32 sceneMinZ = 0.0f;
-    public f32 invExtentX = 0.0f;
-    public f32 invExtentY = 0.0f;
-    public f32 invExtentZ = 0.0f;
-    public u32 shapeAabbSlot = s_NullIndex;
-    public u32 shapeSlot = s_NullIndex;
-    public u32 mortonSlot = s_NullIndex;
-    public u32 dstMortonSlot = s_NullIndex;
-    public u32 radixHistSlot = s_NullIndex;
-    public u32 lbvhNodeSlot = s_NullIndex;
-    public u32 pairSlot = s_NullIndex;
-    public u32 lbvhMetaSlot = s_NullIndex;
-    public u32 counterSlot = s_NullIndex;
-    public u32 nonCollideSlot = s_NullIndex;
-    public u32 surfacePairSlot = s_NullIndex;
-    public u32 pad0 = 0u;
-}
-
-[align(16)]
-class GpuPhysicsNarrowphasePush{
-    public u32 maxPairs = 0u;
-    public u32 pad0 = 0u;
-    public f32 linearSlop = 0.0f;
-    public f32 speculativeDistance = 0.0f;
-    public u32 bodySimSlot = s_NullIndex;
-    public u32 meshNodeSlot = s_NullIndex;
-    public u32 shapeSlot = s_NullIndex;
-    public u32 meshTriSlot = s_NullIndex;
-    public u32 pairSlot = s_NullIndex;
-    public u32 hullVertexSlot = s_NullIndex;
-    public u32 manifoldSlot = s_NullIndex;
-    public u32 counterSlot = s_NullIndex;
-}
-
-[align(16)]
-class GpuPhysicsContactSolverPush{
-    public u32 itemCount = 0u;
-    public u32 itemOffset = 0u;
-    public u32 mode = 0u;
-    public u32 flags = 0u;
-    public f32 invDeltaTime = 0.0f;
-    public f32 restitutionThreshold = 0.0f;
-    public u32 colorSliceIndex = 0u;
-    public u32 pad0 = 0u;
-    public u32 bodySimSlot = s_NullIndex;
-    public u32 bodyStateSlot = s_NullIndex;
-    public u32 constraintSlot = s_NullIndex;
-    public u32 impulseOutSlot = s_NullIndex;
-    public u32 sliceMetaSlot = s_NullIndex;
-    public u32 totalImpulseSlot = s_NullIndex;
-    public u32 contactAuxSlot = s_NullIndex;
-    public u32 pad1 = 0u;
-}
-
-[align(16)]
-class GpuPhysicsJointSolverPush{
-    public u32 itemCount = 0u;
-    public u32 itemOffset = 0u;
-    public u32 mode = 0u;
-    public u32 flags = 0u;
-    public f32 deltaTime = 0.0f;
-    public f32 invDeltaTime = 0.0f;
-    public f32 restitutionThreshold = 0.0f;
-    public u32 maxEvents = 0u;
-    public u32 bodySimSlot = s_NullIndex;
-    public u32 bodyStateSlot = s_NullIndex;
-    public u32 jointSlot = s_NullIndex;
-    public u32 jointOutSlot = s_NullIndex;
-    public u32 refreshMetaSlot = s_NullIndex;
-    public u32 jointAuxSlot = s_NullIndex;
-    public u32 eventRingSlot = s_NullIndex;
-    public u32 prepCountersSlot = s_NullIndex;
-}
-
-[align(16)]
-class GpuPhysicsIslandSolverPush{
-    public u32 islandCount = 0u;
-    public u32 islandOffset = 0u;
-    public u32 subStepCount = 0u;
-    public u32 flags = 0u;
-    public f32 deltaTime = 0.0f;
-    public f32 invDeltaTime = 0.0f;
-    public f32 maxLinearVelocity = 0.0f;
-    public f32 restitutionThreshold = 0.0f;
-    public f32x4 gravity(0.0f, 0.0f, 0.0f, 0.0f);
-    public u32 bodySimSlot = s_NullIndex;
-    public u32 bodyStateSlot = s_NullIndex;
-    public u32 bodyOutSlot = s_NullIndex;
-    public u32 constraintSlot = s_NullIndex;
-    public u32 jointSlot = s_NullIndex;
-    public u32 contactImpulseOutSlot = s_NullIndex;
-    public u32 jointImpulseOutSlot = s_NullIndex;
-    public u32 islandSliceSlot = s_NullIndex;
-    public u32 totalImpulseSlot = s_NullIndex;
-    public u32 auxSlot = s_NullIndex;
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-}
-
-[align(16)]
-class GpuPhysicsResidentContactBuildPush{
-    public u32 itemCount = 0u;
-    public u32 residentBodyCount = 0u;
-    public u32 mode = 0u;
-    public u32 flags = 0u;
-    public u32 jointCount = 0u;
-    public u32 maxPairs = 0u;
-    public u32 maxConstraints = 0u;
-    public u32 maxEvents = 0u;
-    public u32 warmTableCapacity = 0u;
-    public u32 prevWarmGen = 0u;
-    public u32 curWarmGen = 0u;
-    public f32 deltaTime = 0.0f;
-    public f32 contactDampingRatio = 0.0f;
-    public f32 contactHertz = 0.0f;
-    public u32 manifoldSlot = s_NullIndex;
-    public u32 counterSlot = s_NullIndex;
-    public u32 shapeMatSlot = s_NullIndex;
-    public u32 bodySimSlot = s_NullIndex;
-    public u32 bodyStateSlot = s_NullIndex;
-    public u32 warmPrevSlot = s_NullIndex;
-    public u32 warmNextSlot = s_NullIndex;
-    public u32 prepCountersSlot = s_NullIndex;
-    public u32 bodyMaskWakeSlot = s_NullIndex;
-    public u32 rawConstraintSlot = s_NullIndex;
-    public u32 rawMetaFeatSlot = s_NullIndex;
-    public u32 eventRingSlot = s_NullIndex;
-    public u32 rawAuxSlot = s_NullIndex;
-    public u32 colorMetaSlot = s_NullIndex;
-    public u32 colorIndirectSlot = s_NullIndex;
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-    public u32 pad2 = 0u;
-}
-
-[align(16)]
-class GpuPhysicsResidentContactFinalizePush{
-    public u32 mode = 0u;
-    public u32 flags = 0u;
-    public u32 residentBodyCount = 0u;
-    public u32 maxPairs = 0u;
-    public u32 maxEvents = 0u;
-    public u32 jointCount = 0u;
-    public u32 warmTableCapacity = 0u;
-    public u32 sleepWakeHopIndex = 0u;
-    public f32 hitEventThreshold = 0.0f;
-    public u32 prepCountersSlot = s_NullIndex;
-    public u32 colorMetaSlot = s_NullIndex;
-    public u32 colorIndirectSlot = s_NullIndex;
-    public u32 rawConstraintSlot = s_NullIndex;
-    public u32 constraintSlot = s_NullIndex;
-    public u32 rawMetaFeatSlot = s_NullIndex;
-    public u32 sortedMetaFeatSlot = s_NullIndex;
-    public u32 contactTotalImpSlot = s_NullIndex;
-    public u32 rawAuxSlot = s_NullIndex;
-    public u32 sortedAuxSlot = s_NullIndex;
-    public u32 contactImpOutSlot = s_NullIndex;
-    public u32 warmNextSlot = s_NullIndex;
-    public u32 eventRingSlot = s_NullIndex;
-    public u32 shapeMatSlot = s_NullIndex;
-    public u32 bodySimSlot = s_NullIndex;
-    public u32 bodyStateSlot = s_NullIndex;
-    public u32 bodyOutSlot = s_NullIndex;
-    public u32 bodyMaskWakeSlot = s_NullIndex;
-    public u32 jointConstraintSlot = s_NullIndex;
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-    public u32 pad2 = 0u;
-    public u32 pad3 = 0u;
-}
-
-[align(16)]
-class GpuPhysicsResidentStepPush{
-    public u32 itemCount = 0u;
-    public u32 itemOffset = 0u;
-    public u32 mode = 0u;
-    public u32 subStepCount = 0u;
-    public u32 poseOffset = 0u;
-    public u32 residentBodyCount = 0u;
-    public u32 maxEvents = 0u;
-    public f32 deltaTime = 0.0f;
-    public f32 timeToSleep = 0.0f;
-    public f32 maxLinearVelocity = 0.0f;
-    public u32 bodySimSlot = s_NullIndex;
-    public u32 bodyStateSlot = s_NullIndex;
-    public f32x4 gravity(0.0f, 0.0f, 0.0f, 0.0f);
-    public u32 bodyOutSlot = s_NullIndex;
-    public u32 bodyPoseSlot = s_NullIndex;
-    public u32 eventRingSlot = s_NullIndex;
-    public u32 prepCounterSlot = s_NullIndex;
-    public u32 bodyMaskWakeSlot = s_NullIndex;
-    public u32 prevPoseSlot = s_NullIndex;
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-}
-
-[align(16)]
-class GpuPhysicsResidentToiEmitPush{
-    public u32 mode = 0u;
-    public u32 totalBodyCount = 0u;
-    public u32 totalShapeCount = 0u;
-    public u32 awakeBodyOffset = 0u;
-    public u32 awakeShapeOffset = 0u;
-    public u32 maxToiPairs = 0u;
-    public u32 nonCollideHashMask = 0u;
-    public f32 deltaTime = 0.0f;
-    public f32 linearSlop = 0.0f;
-    public f32 speculativeDistance = 0.0f;
-    public u32 bodySimSlot = s_NullIndex;
-    public u32 bodyOutSlot = s_NullIndex;
-    public u32 colPoseSlot = s_NullIndex;
-    public u32 prevPoseSlot = s_NullIndex;
-    public u32 toiBodySimSlot = s_NullIndex;
-    public u32 bodyMaxRadiusSlot = s_NullIndex;
-    public u32 shapeSlot = s_NullIndex;
-    public u32 shapeAabbSlot = s_NullIndex;
-    public u32 lbvhNodeSlot = s_NullIndex;
-    public u32 toiPairSlot = s_NullIndex;
-    public u32 bulletInputSlot = s_NullIndex;
-    public u32 bulletShapeIdxSlot = s_NullIndex;
-    public u32 toiCounterSlot = s_NullIndex;
-    public u32 toiIndirectSlot = s_NullIndex;
-    public u32 nonCollideSlot = s_NullIndex;
-    public u32 bulletMetaSlot = s_NullIndex;
-    public u32 prepCounterSlot = s_NullIndex;
-    public u32 pad0 = 0u;
-}
-
-[align(16)]
-class GpuPhysicsResidentToiResolvePush{
-    public u32 bulletCount = 0u;
-    public u32 bulletBaseOffset = 0u;
-    public u32 mode = 0u;
-    public u32 residentBodyCount = 0u;
-    public u32 maxEvents = 0u;
-    public f32 deltaTime = 0.0f;
-    public f32 restitutionThreshold = 0.0f;
-    public f32 hitEventThreshold = 0.0f;
-    public u32 bodySimSlot = s_NullIndex;
-    public u32 bodyStateSlot = s_NullIndex;
-    public u32 bodyOutSlot = s_NullIndex;
-    public u32 toiManifoldSlot = s_NullIndex;
-    public u32 bulletMetaSlot = s_NullIndex;
-    public u32 shapeMatSlot = s_NullIndex;
-    public u32 shapeSlot = s_NullIndex;
-    public u32 prepCounterSlot = s_NullIndex;
-    public u32 eventRingSlot = s_NullIndex;
-    public u32 claimSlot = s_NullIndex;
-    public u32 toiCounterSlot = s_NullIndex;
-    public u32 prevPoseSlot = s_NullIndex;
-}
-
-[align(16)]
-class GpuPhysicsSpatialQueryPush{
-    public u32 queryCount = 0u;
-    public u32 shapeCount = 0u;
-    public u32 queryBaseOffset = 0u;
-    public u32 maxHitsPerQuery = 0u;
-    public u32 useLbvh = 0u;
-    public u32 bodyPoseSlot = s_NullIndex;
-    public u32 shapeAabbSlot = s_NullIndex;
-    public u32 shapeSlot = s_NullIndex;
-    public u32 lbvhNodeSlot = s_NullIndex;
-    public u32 querySlot = s_NullIndex;
-    public u32 resultSlot = s_NullIndex;
-    public u32 hullVertexSlot = s_NullIndex;
-    public u32 meshNodeSlot = s_NullIndex;
-    public u32 meshTriSlot = s_NullIndex;
-    public u32 auxSlot = s_NullIndex;
-    public u32 multiHitSlot = s_NullIndex;
-    public u32 queryShapeSlot = s_NullIndex;
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-    public u32 pad2 = 0u;
-}
-
-[align(16)]
-class GpuPhysicsEnvSubsystemsPush{
-    public u32 itemCount = 0u;
-    public u32 envCount = 0u;
-    public u32 mode = 0u;
-    public u32 maxEvents = 0u;
-    public u32 filterCategoryBits = 0u;
-    public u32 filterMaskBits = 0u;
-    public i32 filterGroupIndex = 0;
-    public f32 explosionFalloff = 0.0f;
-    public f32 timeSec = 0.0f;
-    public f32 invDt = 0.0f;
-    public f32 explosionImpulse = 0.0f;
-    public f32 explosionRadius = 0.0f;
-    public f32x4 gravity(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 explosionOrigin(0.0f, 0.0f, 0.0f, 0.0f);
-    public u32 bodySimSlot = s_NullIndex;
-    public u32 bodyStateSlot = s_NullIndex;
-    public u32 bodyOutSlot = s_NullIndex;
-    public u32 bodyFilterSlot = s_NullIndex;
-    public u32 bodyVolSlot = s_NullIndex;
-    public u32 eventRingSlot = s_NullIndex;
-    public u32 prepCounterSlot = s_NullIndex;
-    public u32 fieldSlot = s_NullIndex;
-    public u32 fluidSlot = s_NullIndex;
-    public u32 gerstnerSlot = s_NullIndex;
-    public u32 vecGridSlot = s_NullIndex;
-    public u32 pad0 = 0u;
-}
-
-[align(16)]
-class GpuPhysicsSoftGlobalPush{
-    public u32 itemCount = 0u;
-    public u32 workgroupCount = 0u;
-    public u32 mode = 0u;
-    public u32 passMode = 0u;
-    public u32 resetLambda = 0u;
-    public f32 shapeMatchBlend = 0.0f;
-    public f32 complianceDt2 = 0.0f;
-    public f32 targetVolume = 0.0f;
-    public f32 pressureAlphaTilde = 0.0f;
-    public u32 particleSlot = s_NullIndex;
-    public u32 restRelSlot = s_NullIndex;
-    public u32 shapeOutSlot = s_NullIndex;
-    public u32 triRangeSlot = s_NullIndex;
-    public u32 triIdxListSlot = s_NullIndex;
-    public u32 surfTriSlot = s_NullIndex;
-    public u32 gradSlot = s_NullIndex;
-}
-
-[align(16)]
-class GpuPhysicsSoftStepPush{
-    public u32 itemCount = 0u;
-    public u32 constraintOffset = 0u;
-    public u32 mode = 0u;
-    public u32 flags = 0u;
-    public u32 fieldCount = 0u;
-    public u32 fluidCount = 0u;
-    public u32 particleCount = 0u;
-    public f32 deltaTime = 0.0f;
-    public f32 invDeltaTime = 0.0f;
-    public f32 dampingScale = 0.0f;
-    public f32 dragCoeff = 0.0f;
-    public f32 liftCoeff = 0.0f;
-    public f32 timeSec = 0.0f;
-    public f32 particleRadius = 0.0f;
-    public f32 gravityX = 0.0f;
-    public f32 gravityY = 0.0f;
-    public f32 gravityZ = 0.0f;
-    public f32 windVelX = 0.0f;
-    public f32 windVelY = 0.0f;
-    public f32 windVelZ = 0.0f;
-    public u32 particleSlot = s_NullIndex;
-    public u32 particleOutSlot = s_NullIndex;
-    public u32 stateSlot = s_NullIndex;
-    public u32 triRangeSlot = s_NullIndex;
-    public u32 triIdxListSlot = s_NullIndex;
-    public u32 surfTriSlot = s_NullIndex;
-    public u32 fieldSlot = s_NullIndex;
-    public u32 fluidSlot = s_NullIndex;
-    public u32 gerstnerSlot = s_NullIndex;
-    public u32 vecGridSlot = s_NullIndex;
-    public u32 constraintSlot = s_NullIndex;
-    public u32 goalSlot = s_NullIndex;
-}
-
-[align(16)]
-class GpuPhysicsSoftCollidePush{
-    public u32 itemCount = 0u;
-    public u32 mode = 0u;
-    public u32 worldShapeCount = 0u;
-    public u32 selfTableMask = 0u;
-    public f32 frictionScale = 0.0f;
-    public f32 restitution = 0.0f;
-    public f32 particleRadius = 0.0f;
-    public f32 minDist = 0.0f;
-    public f32 selfStiffness = 0.0f;
-    public f32 selfFriction = 0.0f;
-    public u32 particleSlot = s_NullIndex;
-    public u32 particleOutSlot = s_NullIndex;
-    public u32 stateSlot = s_NullIndex;
-    public u32 shapeSlot = s_NullIndex;
-    public u32 bodyPoseSlot = s_NullIndex;
-    public u32 hullSlot = s_NullIndex;
-    public u32 worldAabbSlot = s_NullIndex;
-    public u32 meshBvhSlot = s_NullIndex;
-    public u32 meshTriSlot = s_NullIndex;
-    public u32 adjRangeSlot = s_NullIndex;
-    public u32 adjListSlot = s_NullIndex;
-    public u32 hashHeadSlot = s_NullIndex;
-    public u32 hashNextSlot = s_NullIndex;
-    public u32 backstopSlot = s_NullIndex;
-    public u32 backstopRangeSlot = s_NullIndex;
-    public u32 pad0 = 0u;
-    public u32 pad1 = 0u;
-    public u32 pad2 = 0u;
-}
-
-[align(16)]
 class GpuPhysicsBodyState{
     public f32x3u linearVelocity = f32x3u(0.0f, 0.0f, 0.0f);
     public u32 flags = 0u;
@@ -448,6 +16,13 @@ class GpuPhysicsBodyState{
     public f32x3u deltaPosition = f32x3u(0.0f, 0.0f, 0.0f);
     public u32 deltaFlags = 0u;
     public f32x4 deltaRotation(0.0f, 0.0f, 0.0f, 1.0f);
+}
+
+[align(16)]
+class GpuPhysicsKinematicVelocityPatch{
+    public f32x3u linearVelocity = f32x3u(0.0f, 0.0f, 0.0f);
+    public u32 residentSlot = s_NullIndex;
+    public f32x4 angularVelocityPad(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 [align(16)]
@@ -475,10 +50,11 @@ class GpuPhysicsBodySim{
 class GpuPhysicsShapeProxy{
     public f32x4 localCenterRadius(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 localExtentOrP1(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 localRotationOrMeta(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 localRotation(0.0f, 0.0f, 0.0f, 1.0f);
     public u32x4 bodyIndexTypeShape(s_NullIndex, 0u, s_NullIndex, 0u);
     public u32x4 filterData(0u, 0u, 0u, 0u);
-    public f32x4 localTransformPos(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x3u localTransformPos = f32x3u(0.0f, 0.0f, 0.0f);
+    public u32 geomMeta = s_NullIndex;
     public f32x4 localTransformRot(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
@@ -585,15 +161,6 @@ class GpuPhysicsJointImpulseOut{
 }
 
 [align(16)]
-class GpuPhysicsIslandSlice{
-    public u32x4 bodyContact(0u, 0u, 0u, 0u);
-    public u32x4 jointFlags(0u, 0u, 0u, 0u);
-    public u32x4 contactColorCounts0(0u, 0u, 0u, 0u);
-    public u32x4 contactColorCounts1(0u, 0u, 0u, 0u);
-    public u32x4 jointColorCounts(0u, 0u, 0u, 0u);
-}
-
-[align(16)]
 class GpuPhysicsContactConstraint{
     public u32x4 indicesCountFlags(s_NullIndex, s_NullIndex, 0u, 0u);
     public f32x4 normalFriction(0.0f, 1.0f, 0.0f, 0.0f);
@@ -685,16 +252,8 @@ class GpuPhysicsExportPose{
 class GpuPhysicsRenderTransformBinding{
     public u32x4 bodyDestFlags(s_NullIndex, 0u, 0u, 0u);
     public f32x4 scalePad(1.0f, 1.0f, 1.0f, 0.0f);
-}
-
-[align(16)]
-class GpuPhysicsRenderTransformOut{
-    public f32x4 rotation(0.0f, 0.0f, 0.0f, 1.0f);
-    public f32x3u translation = f32x3u(0.0f, 0.0f, 0.0f);
-    public u32 flags = 0u;
-    public f32x3u scale = f32x3u(1.0f, 1.0f, 1.0f);
-    public u32 entityId = 0u;
-    public f32x4 linearVelSleep(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localOffsetPosFlag(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x4 localOffsetRot(0.0f, 0.0f, 0.0f, 1.0f);
 }
 
 [align(16)]
@@ -833,21 +392,9 @@ class GpuPhysicsSoftParticleState{
 }
 
 [align(16)]
-class GpuPhysicsSoftDistConstraint{
+class GpuPhysicsSoftConstraint{
     public u32x4 indices(0u, 0u, 0u, 0u);
     public f32x4 restCompLambdaPad(0.0f, 0.0f, 0.0f, 0.0f);
-}
-
-[align(16)]
-class GpuPhysicsSoftVolConstraint{
-    public u32x4 indices(0u, 0u, 0u, 0u);
-    public f32x4 restCompLambdaPad(0.0f, 0.0f, 0.0f, 0.0f);
-}
-
-[align(16)]
-class GpuPhysicsSoftBendConstraint{
-    public u32x4 indices(0u, 0u, 0u, 0u);
-    public f32x4 restAngleCompLambdaPad(0.0f, 0.0f, 0.0f, 0.0f);
 }
 
 [align(16)]
@@ -900,6 +447,104 @@ class GpuPhysicsFluidVolume{
 class GpuPhysicsFluidGerstnerWave{
     public f32x4 directionAndSteepness(1.0f, 0.0f, 0.0f, 0.35f);
     public f32x4 ampWavelenSpeedPhase(0.25f, 6.0f, 2.0f, 0.0f);
+}
+
+[align(16)]
+class GpuPhysicsMeshBvhNode{
+    public f32x3u minBounds = f32x3u(0.0f, 0.0f, 0.0f);
+    public u32 leftOrFirst = 0u;
+    public f32x3u maxBounds = f32x3u(0.0f, 0.0f, 0.0f);
+    public u32 meta = 0u;
+}
+
+[align(16)]
+class GpuPhysicsMeshTriangle{
+    public f32x3u v0 = f32x3u(0.0f, 0.0f, 0.0f);
+    public u32 edgeFlags = 0u;
+    public f32x3u v1 = f32x3u(0.0f, 0.0f, 0.0f);
+    public u32 meshFlags = 0u;
+    public f32x3u v2 = f32x3u(0.0f, 0.0f, 0.0f);
+    public f32 normalZ = 0.0f;
+}
+
+[align(16)]
+class GpuPhysicsHeightfieldHeader{
+    public f32x3u origin = f32x3u(0.0f, 0.0f, 0.0f);
+    public f32 maxY = 0.0f;
+    public f32x3u scale = f32x3u(0.0f, 0.0f, 0.0f);
+    public f32 minY = 0.0f;
+    public u32 cols = 0u;
+    public u32 rows = 0u;
+    public u32 flags = 0u;
+    public f32 thickness = 0.0f;
+}
+
+[align(16)]
+class GpuPhysicsSdfHeader{
+    public f32x3u boundsMin = f32x3u(0.0f, 0.0f, 0.0f);
+    public u32 dimX = 0u;
+    public f32x3u boundsMax = f32x3u(0.0f, 0.0f, 0.0f);
+    public u32 dimY = 0u;
+    public f32x3u invCellSize = f32x3u(0.0f, 0.0f, 0.0f);
+    public u32 dimZFlags = 0u;
+    public f32x3u cellSize = f32x3u(0.0f, 0.0f, 0.0f);
+    public f32 margin = 0.0f;
+}
+
+[align(16)]
+class GpuPhysicsJointRevoluteAux{
+    public f32 baseAngle = 0.0f;
+    public f32 rawAngle = 0.0f;
+    public f32 hasContinuousAngle = 0.0f;
+    public f32 continuousAngle = 0.0f;
+}
+
+[align(16)]
+class GpuPhysicsJointGearAux{
+    public f32 phaseError0 = 0.0f;
+    public f32 currentError = 0.0f;
+    public u32 pad0 = 0u;
+    public u32 pad1 = 0u;
+}
+
+[align(16)]
+class GpuPhysicsJointSphericalAux{
+    public f32x4 targetOrientation(0.0f, 0.0f, 0.0f, 1.0f);
+    public f32x4 slerpSoftnessMaxTorque(0.0f, 0.0f, 0.0f, 0.0f);
+    public f32x3u slerpImpulse = f32x3u(0.0f, 0.0f, 0.0f);
+    public f32 slerpActiveFlag = 0.0f;
+}
+
+[align(16)]
+class GpuPhysicsJointSixDofHeader{
+    public u32 swingLimitMode = 0u;
+    public f32 swingLimitY = 0.0f;
+    public f32 swingLimitZ = 0.0f;
+    public f32 swingImpulse = 0.0f;
+    public GpuPhysicsJointSphericalAux slerp;
+}
+
+[align(16)]
+class GpuPhysicsJointSixDofAxis{
+    public u32 bits = 0u;
+    public f32 lowerLimit = 0.0f;
+    public f32 upperLimit = 0.0f;
+    public f32 motorTargetVelocity = 0.0f;
+    public f32x3u springSoftness = f32x3u(0.0f, 0.0f, 0.0f);
+    public f32 motorTargetPosition = 0.0f;
+    public f32 maxMotorForce = 0.0f;
+    public f32 springHertz = 0.0f;
+    public f32 pad0 = 0.0f;
+    public f32 pad1 = 0.0f;
+    public f32x4 impulses(0.0f, 0.0f, 0.0f, 0.0f);
+}
+
+[align(16)]
+class GpuPhysicsJointPathHeader{
+    public u32 numPoints = 0u;
+    public u32 numSegs = 0u;
+    public f32 totalLen = 0.0f;
+    public u32 flags = 0u;
 }
 
 

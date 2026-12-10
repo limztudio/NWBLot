@@ -6,6 +6,8 @@
 #include <impl/ecs_render/shadow/light_space_shadow.adhd>
 #include <impl/ecs_render/raytrace/graph_types.adhd>
 #include <impl/ecs_render/shadow/types.adhd>
+#include <impl/ecs_render/mesh/view_buffer.adhd>
+#include <impl/ecs_render/raytrace/material_context_slots_types.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -25,6 +27,7 @@ class RayTracingShadowVisibilityGraphPlanSnapshot{
     public b8 combinedSoftWaveletReady = false;
     public b8 combinedSoftTemporalReady = false;
     public b8 softShadowHistoryReadable = false;
+    public b8 softTransparentHistoryReadable = false;
     public b8 opaqueTemporalMergeReady = false;
     public b8 transparentTemporalMergeReady = false;
     public b8 historyFrontIsA = false;
@@ -53,7 +56,6 @@ class RayTracingFrameCpuStateSnapshot{
 
 class RayTracingShadowPreparationResourceSnapshot{
     public RayTracingAccelStructHandle sceneTlas;
-    public BufferHandle sceneTlasBackingBuffer;
     public BufferHandle tlasInstanceBuffer;
     public BufferHandle bvhSortKeysBuffer;
     public BufferHandle bvhSortPayloadBuffer;
@@ -104,10 +106,10 @@ class RayTracingRefractionGraphResources{
     public BufferHandle materialContextSlotsBuffer;
     public BufferHandle viewBuffer;
     public RayTracingAccelStructHandle sceneTlas;
-    public GpuDescriptorHandle tlasHeapHandle;
-    public u32 materialContextSlotsHeapSlot = 0u;
-    public u32 viewHeapSlot = 0u;
-    public u32 opaqueReflectionSlot = s_Invalid;
+    public GpuAccelStruct tlas;
+    public GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlotsDescriptor;
+    public GpuConstant<NwbMeshViewBuffer> viewDescriptor;
+    public GpuTexture2D<f32x4> opaqueReflection;
     public u32 certifiedInstanceIndex = u32.max;
     public b8 tilePipelinesReady = false;
     public b8 screenFallbackReady = false;
@@ -121,7 +123,7 @@ class RayTracingRefractionGraphResources{
         return this.tilePipelinesReady
             && this.viewBuffer.valid()
             && (this.usesHardwareTrace || this.screenFallbackReady)
-            && (!this.usesHardwareTrace || (this.hardwarePipelinesReady && this.sceneTlas.valid() && this.tlasHeapHandle.valid() && this.materialContextSlotsBuffer.valid()));
+            && (!this.usesHardwareTrace || (this.hardwarePipelinesReady && this.sceneTlas.valid() && this.tlas.valid() && this.materialContextSlotsBuffer.valid()));
     }
 }
 

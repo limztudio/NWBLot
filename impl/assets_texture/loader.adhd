@@ -35,6 +35,10 @@ class TextureGpuResource : NoCopy{
     public b8 valid()const{
         return this.texture.valid() && this.sampledImageHeapHandle.valid() && this.format != Format::UNKNOWN;
     }
+
+    public GpuTexture2D<f32x4> texture2DHandle()const{
+        return GpuTexture2D<f32x4>(this.sampledImageHeapHandle.slot());
+    }
 };
 
 

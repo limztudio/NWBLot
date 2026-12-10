@@ -93,8 +93,8 @@ public:
     void emitCpuRunnerTypeCpp(MString& out, const TypeRef& type, b8 isMut)const;
     void emitCpuRunnerHandleStructDefs(MString& out, const MethodDecl& kernel, Span<const MethodDecl* const> helpers, const ClassDecl* ownerPipeline)const;
     void emitParallelForIndexLambda(MString& out)const;
-    void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind::Enum kind, const ClassDecl* ownerPipeline = nullptr)const;
-    void emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr)const;
+    void emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, CpuRunnerEmitKind::Enum kind, const ClassDecl* ownerPipeline = nullptr, const GpuTemplateInstantiation* gpuTemplateInst = nullptr)const;
+    void emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr, const GpuTemplateInstantiation* gpuTemplateInst = nullptr)const;
     void emitGpuKernelCpuRunner(MString& out, const MethodDecl& kernel, const ClassDecl* ownerPipeline = nullptr)const;
     void emitMethodBodyBlock(MString& out, const MethodDecl& method, u32 indent)const;
     void emitConstructorNotNullInitializers(MString& out, Span<const FieldDecl* const> orderedFields, const MethodDecl& ctor)const;
@@ -144,6 +144,10 @@ private:
     void emitStatementList(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     void emitWaveScopeGuardIfNeeded(MString& out, Span<const Stmt* const> statements, u32 indent)const;
     void emitLoopBodyStatements(MString& out, Span<const Stmt* const> statements, u32 indent)const;
+    void emitWaveLoopBegin(MString& out, const Stmt& loopStmt, u32 indent, u32& outLoopSiteId, u32& outLoopIndent, b8 extraInitOne = false)const;
+    void emitWaveLoopEnd(MString& out, b8 wrapWaveLoop, u32 indent)const;
+    void emitWaveLoopCondition(MString& out, b8 wrapWaveLoop, u32 loopSiteId, const Expr* condExpr, b8 advanceAfterCond = false)const;
+    void emitCpuRunnerHelperCall(MString& out, usize helperIndex, const MethodDecl& helperFn, MStringView extraArgsText, Span<const Expr* const> argExprs)const;
     void emitStmt(MString& out, const Stmt& stmt, u32 indent)const;
     [[nodiscard]] b8 isDirectSimdRegExpr(const Expr& expr)const noexcept;
     [[nodiscard]] b8 tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, u32 indent)const;
@@ -198,9 +202,11 @@ private:
     mutable b8 m_emittingScalarSimd = false;
     mutable const MVector<const MethodDecl*>* m_cpuRunnerHelpers = nullptr;
     mutable const ClassDecl* m_cpuRunnerPipeline = nullptr;
-    mutable const HashMap<MStringView, MString, MetaArena, MStringViewHash>* m_cpuRunnerGroupSharedRemap = nullptr;
+    mutable const HashMap<const Stmt*, MString, MetaArena>* m_cpuRunnerGroupSharedRemap = nullptr;
     mutable const MStringMap<MString>* m_noexceptLocalSubstitutions = nullptr;
     mutable const HashMap<const Expr*, MString, MetaArena>* m_noexceptSubexprSubstitutions = nullptr;
+    mutable const Expr* m_wrappedAssignOwnerSubExpr = nullptr;
+    mutable MStringView m_wrappedAssignOwnerSubName;
     struct CpuRunnerEmitScope;
     [[nodiscard]] b8 collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* ownerPipeline, MVector<const MethodDecl*>& outHelpers)const noexcept;
     [[nodiscard]] b8 instantiatedStatementsNeedScratchArena(Span<const Stmt* const> statements)const;

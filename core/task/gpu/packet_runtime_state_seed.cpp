@@ -4,6 +4,7 @@
 
 #include "packet_runtime.h"
 #include "packet_runtime_internal.h"
+#include "persistent_state_tracker.h"
 #include "compiler_internal.h"
 #include "task_graph.h"
 
@@ -22,6 +23,8 @@ NWB_CORE_BEGIN
 Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketInitialStateSeed(
     PacketRecordingScratch& scratch,
     Alloc::ScratchArena& stateFanInScratchArena,
+    const Device& device,
+    const GpuPersistentStateTracker* const persistentStateTracker,
     const GpuTaskGraph& graph,
     const GpuTaskGraph::DeclarationReadView& declarationAccess,
     const GpuCompiledGraph& compiledGraph,
@@ -35,7 +38,7 @@ Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketIn
     const u8 packetFlags = planAccess.packetRuntimeFlags(packetID.index);
     constexpr u8 s_AnyStateSeedFlags =
         GpuCompiledGraph::PacketRuntimeFlag::HasInitialOwnerHandoff
-        | GpuCompiledGraph::PacketRuntimeFlag::HasExternalStateSource
+        | GpuCompiledGraph::PacketRuntimeFlag::HasPersistentStateQueries
         | GpuCompiledGraph::PacketRuntimeFlag::HasPrologueStateSeeds
     ;
     if((packetFlags & s_AnyStateSeedFlags) == 0u)
@@ -81,58 +84,6 @@ Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketIn
         return MakeUnexpected(Failure{});
     const GpuSubmissionPacket& packet = *packetView.plan;
     const GpuTaskId* const tasks = packetView.tasks;
-
-    const auto appendStateSource = [&](const CommandListResourceStateHandoff* const sourceStates, const Span<const GpuTaskId> sourceTasks){
-        if(!sourceStates || !sourceStates->validForDeviceGeneration(planAccess.deviceGeneration()) || (!sourceTasks.empty() && !sourceTasks.data()))
-            return false;
-
-        scratch.stateMergeScratch.reset();
-
-        for(const GpuTaskId sourceTask : sourceTasks){
-            const GpuTaskGraphTaskView task = declarationAccess.taskAt(sourceTask.index);
-            for(usize useIndex = 0u; useIndex < task.resourceUseCount; ++useIndex){
-                const GpuTaskResourceUse& use = task.resourceUses[useIndex];
-                const GpuTaskGraphResourceView resource = declarationAccess.resourceAt(use.resource.index);
-                scratch.stateSubsetScratch.reset();
-
-                switch(resource.type){
-                case GpuGraphResourceType::Texture:{
-                    Texture* const texture = declarationAccess.textureForResource(use.resource);
-                    if(!texture || !scratch.stateSubsetScratch.buildTextureRangeSubset(*sourceStates, texture, use.range.textureSubresources))
-                        return false;
-                    break;
-                }
-                case GpuGraphResourceType::Buffer:{
-                    Buffer* const buffer = declarationAccess.bufferForResource(use.resource);
-                    if(!buffer)
-                        return false;
-                    if(!scratch.stateSubsetScratch.buildBufferRangeSubset(*sourceStates, buffer, use.range.bufferRange))
-                        return false;
-                    break;
-                }
-                case GpuGraphResourceType::AccelStruct:{
-                    RayTracingAccelStruct* const accelStruct = declarationAccess.accelStructForResource(use.resource);
-                    Buffer* const backingBuffer = accelStruct ? accelStruct->getBackingBuffer() : nullptr;
-                    if(!backingBuffer)
-                        return false;
-                    const Array<Buffer*, 1> buffers = {{ backingBuffer }};
-                    if(!scratch.stateSubsetScratch.buildResourceSubset(*sourceStates, nullptr, 0u, buffers.data(), buffers.size(), stateFanInScratchArena))
-                        return false;
-                    break;
-                }
-                case GpuGraphResourceType::HazardDomain:
-                    continue;
-                default:
-                    return false;
-                }
-
-                if(!appendSourceSubset())
-                    return false;
-            }
-        }
-
-        return appendMergedExternalSource();
-    };
 
     const auto appendInitialOwnerStateSource = [&](const GpuCompiledBarrier& barrier){
         const GpuTaskGraphResourceView resource = declarationAccess.resourceAt(barrier.resource.index);
@@ -200,25 +151,12 @@ Expected<const CommandListResourceStateHandoff*> GpuRecordedGraph::buildPacketIn
         }
     }
 
-    if((packetFlags & GpuCompiledGraph::PacketRuntimeFlag::HasExternalStateSource) != 0u){
-        for(u32 taskIndex = 0u; taskIndex < packet.taskCount; ++taskIndex){
-            const GpuTaskGraphTaskView task = declarationAccess.taskAt(tasks[taskIndex].index);
-            if(task.externalStateSourceCount == 0u)
-                continue;
-
-            const GpuPhysicalQueueInfo* const taskQueue = planAccess.queueInfoForTask(tasks[taskIndex]);
-            if(!taskQueue || taskQueue->queueClass >= CommandQueue::kCount)
-                return MakeUnexpected(Failure{});
-            for(usize sourceIndex = 0u; sourceIndex < task.externalStateSourceCount; ++sourceIndex){
-                const GpuTaskExternalStateSource& source = task.externalStateSources[sourceIndex];
-                if(source.applicableConsumerQueueClass > CommandQueue::kCount)
-                    return MakeUnexpected(Failure{});
-                if(source.applicableConsumerQueueClass != CommandQueue::kCount && source.applicableConsumerQueueClass != taskQueue->queueClass)
-                    continue;
-                if(!appendStateSource(source.states, Span<const GpuTaskId>(tasks + taskIndex, 1u)))
-                    return MakeUnexpected(Failure{});
-            }
-        }
+    if(persistentStateTracker && (packetFlags & GpuCompiledGraph::PacketRuntimeFlag::HasPersistentStateQueries) != 0u){
+        scratch.stateMergeScratch.reset();
+        if(!persistentStateTracker->buildPacketPersistentStateSeed(device, declarationAccess, planAccess, packetID, scratch.stateMergeScratch))
+            return MakeUnexpected(Failure{});
+        if(!appendMergedExternalSource())
+            return MakeUnexpected(Failure{});
     }
 
     scratch.initialStateSeed.reset();

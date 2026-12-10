@@ -37,9 +37,11 @@ namespace __hidden_device_query{
 
     inputs.rayTracingPipelineExtensionEnabled = context.extensions.khrRayTracingPipeline;
     inputs.rayTracingPipelineFeatureEnabled = context.rayTracingPipelineFeatureEnabled;
+    inputs.rayTracingPipelineTraceRaysIndirectFeatureEnabled = context.rayTracingPipelineTraceRaysIndirectFeatureEnabled;
     inputs.createRayTracingPipelinesEntryPointAvailable = context.deviceDispatch.vkCreateRayTracingPipelinesKHR != nullptr;
     inputs.getRayTracingShaderGroupHandlesEntryPointAvailable = context.deviceDispatch.vkGetRayTracingShaderGroupHandlesKHR != nullptr;
     inputs.cmdTraceRaysEntryPointAvailable = context.deviceDispatch.vkCmdTraceRaysKHR != nullptr;
+    inputs.cmdTraceRaysIndirectEntryPointAvailable = context.deviceDispatch.vkCmdTraceRaysIndirectKHR != nullptr;
 
     inputs.opacityMicromapExtensionEnabled = context.extensions.extOpacityMicromap;
     inputs.opacityMicromapFeatureEnabled = context.opacityMicromapFeatureEnabled;
@@ -68,6 +70,8 @@ b8 Device::queryFeatureSupport(Feature::Enum feature)const noexcept{
         return VulkanDetail::SupportsRayTracingAccelStruct(rayTracingCapabilities);
     case Feature::RayTracingPipeline:
         return VulkanDetail::SupportsRayTracingPipeline(rayTracingCapabilities);
+    case Feature::RayTracingIndirectDispatch:
+        return VulkanDetail::SupportsRayTracingIndirectDispatch(rayTracingCapabilities);
     case Feature::RayQuery:
         return m_context.extensions.khrRayQuery && m_context.rayQueryFeatureEnabled && VulkanDetail::SupportsRayTracingAccelStruct(rayTracingCapabilities);
     case Feature::ShaderExecutionReordering:
@@ -105,14 +109,67 @@ b8 Device::queryFeatureSupport(Feature::Enum feature)const noexcept{
         ;
     case Feature::Meshlets:
         return m_context.extensions.extMeshShader && m_context.meshShaderFeatures.meshShader == VK_TRUE && m_context.deviceDispatch.vkCmdDrawMeshTasksEXT;
+    case Feature::SubgroupSizeControl:
+        return m_context.subgroupSizeControlFeatureEnabled && m_context.subgroupSizeControlProperties.maxSubgroupSize != 0u;
+    case Feature::QuadOperations:
+        return (m_context.subgroupProperties.supportedOperations & VK_SUBGROUP_FEATURE_QUAD_BIT) != 0u;
+    case Feature::BufferFloat32AtomicAdd:
+        return m_context.bufferFloat32AtomicAddEnabled;
+    case Feature::SharedFloat32AtomicAdd:
+        return m_context.sharedFloat32AtomicAddEnabled;
+    case Feature::ImageFloat32AtomicAdd:
+        return m_context.imageFloat32AtomicAddEnabled;
+    case Feature::BufferFloat32AtomicMinMax:
+        return m_context.bufferFloat32AtomicMinMaxEnabled;
+    case Feature::SharedFloat32AtomicMinMax:
+        return m_context.sharedFloat32AtomicMinMaxEnabled;
+    case Feature::ImageFloat32AtomicMinMax:
+        return m_context.imageFloat32AtomicMinMaxEnabled;
     default:
         return false;
     }
 }
 
 WaveLaneCountRange Device::getWaveLaneCounts()const noexcept{
-    const u32 count = m_context.subgroupProperties.subgroupSize;
-    return { count };
+    const u32 defaultCount = m_context.subgroupProperties.subgroupSize;
+    if(!m_context.subgroupSizeControlFeatureEnabled || m_context.subgroupSizeControlProperties.maxSubgroupSize == 0u)
+        return { defaultCount, defaultCount, ShaderType::None };
+
+    ShaderType::Mask requiredStages = ShaderType::None;
+    const VkShaderStageFlags vkStages = m_context.subgroupSizeControlProperties.requiredSubgroupSizeStages;
+    if((vkStages & VK_SHADER_STAGE_VERTEX_BIT) != 0u)
+        requiredStages |= ShaderType::Vertex;
+    if((vkStages & VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT) != 0u)
+        requiredStages |= ShaderType::Hull;
+    if((vkStages & VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT) != 0u)
+        requiredStages |= ShaderType::Domain;
+    if((vkStages & VK_SHADER_STAGE_GEOMETRY_BIT) != 0u)
+        requiredStages |= ShaderType::Geometry;
+    if((vkStages & VK_SHADER_STAGE_FRAGMENT_BIT) != 0u)
+        requiredStages |= ShaderType::Pixel;
+    if((vkStages & VK_SHADER_STAGE_COMPUTE_BIT) != 0u)
+        requiredStages |= ShaderType::Compute;
+    if((vkStages & VK_SHADER_STAGE_TASK_BIT_EXT) != 0u)
+        requiredStages |= ShaderType::Amplification;
+    if((vkStages & VK_SHADER_STAGE_MESH_BIT_EXT) != 0u)
+        requiredStages |= ShaderType::Mesh;
+    if((vkStages & VK_SHADER_STAGE_RAYGEN_BIT_KHR) != 0u)
+        requiredStages |= ShaderType::RayGeneration;
+    if((vkStages & VK_SHADER_STAGE_ANY_HIT_BIT_KHR) != 0u)
+        requiredStages |= ShaderType::AnyHit;
+    if((vkStages & VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR) != 0u)
+        requiredStages |= ShaderType::ClosestHit;
+    if((vkStages & VK_SHADER_STAGE_MISS_BIT_KHR) != 0u)
+        requiredStages |= ShaderType::Miss;
+    if((vkStages & VK_SHADER_STAGE_INTERSECTION_BIT_KHR) != 0u)
+        requiredStages |= ShaderType::Intersection;
+    if((vkStages & VK_SHADER_STAGE_CALLABLE_BIT_KHR) != 0u)
+        requiredStages |= ShaderType::Callable;
+    return {
+        m_context.subgroupSizeControlProperties.minSubgroupSize,
+        m_context.subgroupSizeControlProperties.maxSubgroupSize,
+        requiredStages
+    };
 }
 
 u64 Device::getMaxStorageBufferRange()const noexcept{

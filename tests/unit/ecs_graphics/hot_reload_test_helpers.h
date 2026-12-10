@@ -13,6 +13,7 @@
 #include <core/task/cpu/scheduler.h>
 #include <core/task/gpu/scheduler.h>
 #include <global/gpu_span.h>
+#include <tests/unit/graphics/resource_test_helpers.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -109,6 +110,14 @@ public:
         );
     }
 
+    [[nodiscard]] Core::RayTracingShaderTableHandle makeRayTracingShaderTableHandle(Core::Device& device){
+        return Core::RayTracingShaderTableHandle(
+            NewArenaObject<Core::GraphicsBackend::ShaderTable>(m_vulkanContext.objectArena, m_vulkanContext, device),
+            Core::RayTracingShaderTableHandle::deleter_type(&m_vulkanContext.objectArena),
+            s_AdoptRef
+        );
+    }
+
 
 private:
     Core::GraphicsAllocator m_allocator;
@@ -135,9 +144,9 @@ public:
 
 
 public:
-    [[nodiscard]] GpuCpuTexture2D<Float4> texture()const noexcept{
-        return GpuCpuTexture2D<Float4>(
-            Span<Float4>(const_cast<Float4*>(m_texels.data()), m_texels.size()),
+    [[nodiscard]] GpuCpuTexture2D<const Float4> texture()const noexcept{
+        return GpuCpuTexture2D<const Float4>(
+            Span<const Float4>(m_texels.data(), m_texels.size()),
             4u,
             4u,
             4u,
@@ -175,6 +184,70 @@ public:
 private:
     Array<Float4, 20u> m_texels{};
     Array<GpuCpuTextureMipLevel, 2u> m_mips{};
+};
+
+class HeadlessVulkanDeviceFixture final : NoCopy{
+public:
+    HeadlessVulkanDeviceFixture() = default;
+
+
+public:
+    [[nodiscard]] b8 initialized()const noexcept{ return m_session.initialized && m_session.device() != nullptr; }
+    [[nodiscard]] Core::GraphicsBackend::Device& device()const noexcept{ return *MakeNotNull(m_session.device()); }
+
+
+private:
+    Tests::GraphicsUnitHelpers::HeadlessDeviceSession m_session;
+};
+
+class HeadlessGraphicsRuntimeFixture final : NoCopy{
+public:
+    HeadlessGraphicsRuntimeFixture()
+        : m_arena(Name("tests/unit/ecs_graphics/headless_runtime"))
+        , m_allocator(m_arena)
+        , m_timingRecorder(m_arena)
+        , m_graphics(m_allocator, Core::SharedCpuTaskScheduler(), m_gpuTasks, m_timingRecorder)
+    {
+        Core::GpuDescriptorHeapAbi abi{};
+        abi.resourceSetIndex = 0u;
+        abi.samplerSetIndex = 1u;
+        abi.accelStructSetIndex = 2u;
+        abi.sampledImageBinding = 0u;
+        abi.storageImageBinding = 1u;
+        abi.sampledBufferBinding = 2u;
+        abi.storageBufferBinding = 3u;
+        abi.uniformBufferBinding = 4u;
+        abi.sampledImage2DArrayBinding = 5u;
+        abi.sampledImage3DBinding = 6u;
+        abi.sampledImage2DArrayUintBinding = 7u;
+        abi.sampledImageCubeBinding = 8u;
+        abi.sampledImage1DBinding = 9u;
+        abi.sampledImage2DMSBinding = 10u;
+        abi.sampledImageCubeArrayBinding = 11u;
+        abi.samplerBinding = 0u;
+        abi.accelStructBinding = 0u;
+        m_graphics.setBindlessHeapAbi(abi);
+        m_initialized = m_graphics.initHeadless();
+    }
+
+    ~HeadlessGraphicsRuntimeFixture()noexcept{
+        (void)m_graphics.destroy();
+    }
+
+
+public:
+    [[nodiscard]] b8 initialized()const noexcept{ return m_initialized; }
+    [[nodiscard]] Core::GraphicsRuntime& graphics()noexcept{ return m_graphics; }
+    [[nodiscard]] Core::GraphicsBackend::Device& device()const noexcept{ return m_graphics.getDevice(); }
+
+
+private:
+    Core::Alloc::GlobalArena m_arena;
+    Core::GraphicsAllocator m_allocator;
+    Core::Perf::TimingRecorder m_timingRecorder;
+    Core::GpuTaskScheduler m_gpuTasks;
+    Core::GraphicsRuntime m_graphics;
+    b8 m_initialized = false;
 };
 
 

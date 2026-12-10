@@ -33,7 +33,6 @@ inline constexpr Name s_BunchExpanderQueueArena("core/assets/asset_bunch_expande
 inline constexpr Name s_CompositeRootTypeQueueArena("core/assets/composite_root_type_queue");
 inline constexpr Name s_NonStandaloneTypeQueueArena("core/assets/non_standalone_type_queue");
 inline constexpr Name s_NonStandaloneTokenQueueArena("core/assets/non_standalone_token_queue");
-inline constexpr Name s_NonStandaloneTokenSuffixQueueArena("core/assets/non_standalone_token_suffix_queue");
 inline constexpr Name s_PairedSidecarRuleQueueArena("core/assets/paired_sidecar_rule_queue");
 inline constexpr Name s_ExternalSourceCollectorQueueArena("core/assets/external_source_collector_queue");
 inline constexpr Name s_MetadataRegistrationTextArena("core/assets/metadata_registration_text");

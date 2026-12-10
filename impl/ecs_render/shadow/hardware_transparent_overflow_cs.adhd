@@ -19,7 +19,8 @@ class HardwareTransparentOverflowPipeline{
         in GpuBuffer<u32> overflowList,
         in GpuBuffer<u32> overflowArgs,
         mut GpuRWTexture2DArray<f32x4> outputStorage,
-        in NwbHardwareTransparentShadowParams params
+        in NwbHardwareTransparentShadowParams params,
+        in GpuAccelStruct tlas
     ){
         const u32 index = dispatchThreadId.x;
         if(index >= overflowArgs[s_ShaderHwTransparentOverflowArgsCount])
@@ -30,7 +31,7 @@ class HardwareTransparentOverflowPipeline{
         VectorHalf visibility = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
         RayDesc ray;
         if(NwbHwShadowBuildRay(params, deferredResources.loadUniform(), halfPixel, ray))
-            visibility = NwbHwShadowEvaluateContinuation(materialContextSlots.loadUniform(), ray);
+            visibility = NwbHwShadowEvaluateContinuation(tlas, materialContextSlots.loadUniform(), ray);
         NwbHwShadowStoreVisibility(params, outputStorage, halfPixel, visibility);
     }
 }

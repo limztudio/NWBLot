@@ -208,6 +208,52 @@ Expected<usize> TryComputeShaderExpandedCombinationCount(in usize combinationCou
     return combinationCount * valueCount;
 }
 
+Expected<String> BuildShaderVariantWithDefine(
+    in StringView baseVariant,
+    in StringView defineName,
+    in StringView defineValue
+){
+    if(baseVariant.empty() || defineName.empty() || defineValue.empty())
+        return MakeUnexpected(Failure());
+
+    if(baseVariant == s_ShaderDefaultVariantText){
+        String outVariant = "";
+        outVariant.reserve(defineName.size() + 1u + defineValue.size());
+        outVariant.append(defineName);
+        outVariant.push_back('=');
+        outVariant.append(defineValue);
+        return outVariant;
+    }
+    if(baseVariant[baseVariant.size() - 1u] == ';')
+        return MakeUnexpected(Failure());
+
+    Vector<ShaderVariantAssignment> assignments;
+    b8 replaced = false;
+    usize cursor = 0u;
+    while(cursor < baseVariant.size()){
+        const Expected<ShaderVariantAssignment, ShaderVariantSegmentFailure> segment = TryParseVariantSignatureSegment(baseVariant, cursor);
+        if(!segment.has_value())
+            return MakeUnexpected(Failure());
+        ShaderVariantAssignment parsed = segment.value();
+        if(parsed.key == defineName){
+            parsed.value = defineValue;
+            replaced = true;
+        }
+        assignments.push_back(parsed);
+    }
+    if(!replaced){
+        ShaderVariantAssignment extra;
+        extra.key = defineName;
+        extra.value = defineValue;
+        assignments.push_back(extra);
+    }
+
+    String outVariant = "";
+    if(!BuildSortedShaderVariantName(assignments, outVariant))
+        return MakeUnexpected(Failure());
+    return outVariant;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -35,23 +35,6 @@ inline constexpr Name s_SetupUploadReadinessBridgeIdentity("graphics.setup_uploa
     return CommandQueue::Graphics;
 }
 
-struct SetupUploadReadinessBridgeGraphTask{
-    struct Payload{
-        GpuPhysicalQueueId consumerQueue;
-    };
-
-    [[nodiscard]] static GpuTaskCommandRequirements CommandRequirements(const Payload& payload)noexcept{
-        GpuTaskCommandRequirements commands;
-        commands.externalQueue = payload.consumerQueue;
-        return commands;
-    }
-
-
-    [[nodiscard]] static b8 Record([[maybe_unused]] const Payload& payload, [[maybe_unused]] CommandList& commandList, [[maybe_unused]] const GpuTaskRecordContext& context)noexcept{
-        return true;
-    }
-};
-
 [[nodiscard]] static Expected<GpuTaskId> DeclareSetupUploadReadinessBridgeTasks(GpuTaskGraph& graph, GraphicsBackend::Device& device, const ResourceQueueSharing::Mask queueSharing, const CommandQueue::Enum directConsumerQueue, const GpuTaskId uploadTask){
     FOUNDATION_ASSERT(uploadTask.valid());
 
@@ -62,7 +45,9 @@ struct SetupUploadReadinessBridgeGraphTask{
         scheduling.overlapPreferred = false;
         GpuTaskDesc bridgeDesc;
         bridgeDesc.setIdentity(s_SetupUploadReadinessBridgeIdentity).setMarkerLabel("Setup Upload Readiness Bridge").setScheduling(scheduling).setDependencies(Span<const GpuTaskId>(&uploadTask, 1u));
-        const auto bridgeTaskResult = graph.addTask<SetupUploadReadinessBridgeGraphTask>(bridgeDesc, SetupUploadReadinessBridgeGraphTask::Payload{ device.getPrimaryPhysicalQueue(consumerQueue) });
+        GpuTaskCommandRequirements req;
+        req.externalQueue = device.getPrimaryPhysicalQueue(consumerQueue);
+        const auto bridgeTaskResult = graph.addBarrierTask(bridgeDesc, req);
         if(!bridgeTaskResult)
             return false;
         const GpuTaskId bridgeTask = *bridgeTaskResult;

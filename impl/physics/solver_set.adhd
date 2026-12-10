@@ -363,19 +363,34 @@ class Shape{
     }
 }
 
-class ContactEdge{
+class BodyLinkEdge{
     public u32 bodyId = s_NullIndex;
     public u32 prevKey = s_NullIndex;
     public u32 nextKey = s_NullIndex;
 }
 
-class Contact{
-    public Manifold manifold;
-    public u64 pairKey = 0u;
-    public Array<ContactEdge, 2u> edges;
+class ContactSolverMaterialParams{
     public f32x4 surfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 anisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
     public f32x4 frictionDirection(1.0f, 0.0f, 0.0f, 0.0f);
+    public f32 friction = 0.6f;
+    public f32 staticFriction = 0.6f;
+    public f32 restitution = 0.0f;
+    public f32 rollingResistance = 0.0f;
+    public f32 tangentSpeed = 0.0f;
+    public f32 invMassScaleA = 1.0f;
+    public f32 invMassScaleB = 1.0f;
+    public f32 invInertiaScaleA = 1.0f;
+    public f32 invInertiaScaleB = 1.0f;
+    public f32 maxNormalImpulse = s_MaxF32;
+    public u32 flags = 0u;
+}
+
+class Contact{
+    public Manifold manifold;
+    public u64 pairKey = 0u;
+    public Array<BodyLinkEdge, 2u> edges;
+    public ContactSolverMaterialParams material;
     public u32 contactId = s_NullIndex;
     public u32 shapeIdA = s_NullIndex;
     public u32 shapeIdB = s_NullIndex;
@@ -383,35 +398,12 @@ class Contact{
     public u32 localIndex = s_NullIndex;
     public u32 islandId = s_NullIndex;
     public u32 islandIndex = s_NullIndex;
-    public f32 friction = 0.6f;
-    public f32 staticFriction = 0.6f;
-    public f32 restitution = 0.0f;
-    public f32 rollingResistance = 0.0f;
-    public f32 tangentSpeed = 0.0f;
-    public f32 invMassScaleA = 1.0f;
-    public f32 invMassScaleB = 1.0f;
-    public f32 invInertiaScaleA = 1.0f;
-    public f32 invInertiaScaleB = 1.0f;
-    public f32 maxNormalImpulse = s_MaxF32;
     public u32 flags = 0u;
 }
 
 class ExtraManifoldRecord{
     public Manifold manifold;
-    public f32x4 surfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 anisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
-    public f32x4 frictionDirection(1.0f, 0.0f, 0.0f, 0.0f);
-    public f32 friction = 0.6f;
-    public f32 staticFriction = 0.6f;
-    public f32 restitution = 0.0f;
-    public f32 rollingResistance = 0.0f;
-    public f32 tangentSpeed = 0.0f;
-    public f32 invMassScaleA = 1.0f;
-    public f32 invMassScaleB = 1.0f;
-    public f32 invInertiaScaleA = 1.0f;
-    public f32 invInertiaScaleB = 1.0f;
-    public f32 maxNormalImpulse = s_MaxF32;
-    public u32 flags = 0u;
+    public ContactSolverMaterialParams material;
     public b8 hasMaterialOverride = false;
 }
 
@@ -421,10 +413,16 @@ class ContactLink{
     public u32 bodyIdB = s_NullIndex;
 }
 
-class JointEdge{
-    public u32 bodyId = s_NullIndex;
-    public u32 prevKey = s_NullIndex;
-    public u32 nextKey = s_NullIndex;
+b8 HasJointFlag(in u8 flags, in JointFlags flagBit){
+    return (cast<u32>(flags) & cast<u32>(flagBit)) != 0u;
+}
+
+void SetJointFlag(mut u8 flags, in JointFlags flagBit, in b8 enabled){
+    const u32 bit = cast<u32>(flagBit);
+    if(enabled)
+        flags = cast<u8>(cast<u32>(flags) | bit);
+    else
+        flags = cast<u8>(cast<u32>(flags) & (0xffu ^ bit));
 }
 
 class JointExtraData{
@@ -519,7 +517,7 @@ class Joint{
     public f32x4 lastForceConeSusp(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 lastTorqueMotorSpeed(0.0f, 0.0f, 0.0f, 0.0f);
     public u64 userData = 0u;
-    public Array<JointEdge, 2u> edges;
+    public Array<BodyLinkEdge, 2u> edges;
     public u32 jointId = s_NullIndex;
     public u32 islandId = s_NullIndex;
     public u32 islandIndex = s_NullIndex;
@@ -702,15 +700,11 @@ class Joint{
     }
 
     public b8 hasFlag(in JointFlags flagBit)const{
-        return (cast<u32>(this.flags) & cast<u32>(flagBit)) != 0u;
+        return HasJointFlag(this.flags, flagBit);
     }
 
     public void setFlag(in JointFlags flagBit, in b8 enabled){
-        const u32 bit = cast<u32>(flagBit);
-        if(enabled)
-            this.flags = cast<u8>(cast<u32>(this.flags) | bit);
-        else
-            this.flags = cast<u8>(cast<u32>(this.flags) & (0xffu ^ bit));
+        SetJointFlag(this.flags, flagBit, enabled);
     }
 
     public b8 enableLimit()const{
@@ -1496,16 +1490,15 @@ void FinalizeAccumulatedMassData(
     }
     const VectorSingle localCom = weightedCenter / totalMass;
     outMass.setCenterMass(localCom, totalMass);
-    const f32 cxx = Max(0.0f, r0.x - totalMass * (localCom.y * localCom.y + localCom.z * localCom.z));
-    const f32 cyy = Max(0.0f, r1.y - totalMass * (localCom.x * localCom.x + localCom.z * localCom.z));
-    const f32 czz = Max(0.0f, r2.z - totalMass * (localCom.x * localCom.x + localCom.y * localCom.y));
-    const f32 cxy = r0.y + totalMass * localCom.x * localCom.y;
-    const f32 cxz = r0.z + totalMass * localCom.x * localCom.z;
-    const f32 cyz = r1.z + totalMass * localCom.y * localCom.z;
+    VectorSingle s0 = r0;
+    VectorSingle s1 = r1;
+    VectorSingle s2 = r2;
+    AddParallelAxisInertiaShift(s0, s1, s2, -totalMass, localCom);
+    const VectorSingle clampedDiag = Max(VectorSingle(s0.x, s1.y, s2.z, 0.0f), VectorSingle(0.0f));
     outMass.inertia = Mat3(
-        VectorSingle(cxx, cxy, cxz, 0.0f),
-        VectorSingle(cxy, cyy, cyz, 0.0f),
-        VectorSingle(cxz, cyz, czz, 0.0f)
+        VectorSingle(clampedDiag.x, s0.y, s0.z, 0.0f),
+        VectorSingle(s0.y, clampedDiag.y, s1.z, 0.0f),
+        VectorSingle(s0.z, s1.z, clampedDiag.z, 0.0f)
     );
 }
 
@@ -1565,17 +1558,12 @@ MassData ComputeShapeMassDataRecursive(
                     VectorSingle(md.inertia.row2)
                 );
                 localInertiaMat = RotateSymMatrix3(lRot, localInertiaMat);
-                const f32 shiftXX = m * (sc.y * sc.y + sc.z * sc.z);
-                const f32 shiftYY = m * (sc.x * sc.x + sc.z * sc.z);
-                const f32 shiftZZ = m * (sc.x * sc.x + sc.y * sc.y);
-                const f32 shiftXY = -m * sc.x * sc.y;
-                const f32 shiftXZ = -m * sc.x * sc.z;
-                const f32 shiftYZ = -m * sc.y * sc.z;
                 totalMass += m;
                 weightedCenter = weightedCenter + sc * m;
-                r0 = r0 + localInertiaMat[0u] + VectorSingle(shiftXX, shiftXY, shiftXZ, 0.0f);
-                r1 = r1 + localInertiaMat[1u] + VectorSingle(shiftXY, shiftYY, shiftYZ, 0.0f);
-                r2 = r2 + localInertiaMat[2u] + VectorSingle(shiftXZ, shiftYZ, shiftZZ, 0.0f);
+                r0 = r0 + localInertiaMat[0u];
+                r1 = r1 + localInertiaMat[1u];
+                r2 = r2 + localInertiaMat[2u];
+                AddParallelAxisInertiaShift(r0, r1, r2, m, sc);
             }
             FinalizeAccumulatedMassData(totalMass, weightedCenter, r0, r1, r2, outMass);
         }
@@ -3255,6 +3243,45 @@ b8 ComputeUnwrappedNonConvexBoundsAndRadius(
     return true;
 }
 
+b8 ComputeUnwrappedQueryBoundsInScaledSpaceA(
+    in VectorSingle scaleA,
+    in VectorSingle invScaleA,
+    in f32 unscaledPadRadiusA,
+    in VectorSingle posA,
+    in VectorSingle rotA,
+    in ShapeType leafTypeB,
+    in u32 gIdxB,
+    in VectorSingle scaleB,
+    in b8 isScaledB,
+    in VectorSingle posB,
+    in VectorSingle rotB,
+    in f32 maxDistance,
+    in Vector<MeshShape> meshShapes,
+    in Vector<HeightfieldShape> heightfieldShapes,
+    in Vector<ChainShape> chainShapes,
+    in Vector<SdfShape> sdfShapes,
+    mut f32 outScaledRadiusA,
+    mut VectorSingle outQueryMinA,
+    mut VectorSingle outQueryMaxA
+){
+    VectorSingle scaledMinB(0.0f);
+    VectorSingle scaledMaxB(0.0f);
+    f32 radB = 0.0f;
+    if(!ComputeUnwrappedNonConvexBoundsAndRadius(leafTypeB, gIdxB, scaleB, isScaledB, meshShapes, heightfieldShapes, chainShapes, sdfShapes, scaledMinB, scaledMaxB, radB))
+        return false;
+
+    VectorSingle relPosBtoA(0.0f);
+    VectorSingle relRotBtoA(0.0f, 0.0f, 0.0f, 1.0f);
+    RelativeTransformValues(posA, rotA, posB, rotB, relPosBtoA, relRotBtoA);
+    const VectorSingle absScaleA = Abs(scaleA);
+    outScaledRadiusA = unscaledPadRadiusA * Min(absScaleA.x, Min(absScaleA.y, absScaleA.z));
+    VectorSingle qMinScaledA(0.0f);
+    VectorSingle qMaxScaledA(0.0f);
+    TransformLocalAabbValuesToWorld(scaledMinB, scaledMaxB, outScaledRadiusA + radB + maxDistance, relPosBtoA, relRotBtoA, qMinScaledA, qMaxScaledA);
+    TransformAabbByScaleValues(qMinScaledA, qMaxScaledA, invScaleA, outQueryMinA, outQueryMaxA);
+    return true;
+}
+
 void CollideScaledChainAndUnwrappedMulti(
     in ChainShape chainA,
     in VectorSingle scaleA,
@@ -3289,23 +3316,11 @@ void CollideScaledChainAndUnwrappedMulti(
 
     const b8 hasTriFilter = triFilter.has_value();
 
-    VectorSingle scaledBoxMinB(0.0f);
-    VectorSingle scaledBoxMaxB(0.0f);
-    f32 radB = 0.0f;
-    if(!ComputeUnwrappedNonConvexBoundsAndRadius(leafTypeB, gIdxB, scaleB, isScaledB, meshShapes, heightfieldShapes, chainShapes, sdfShapes, scaledBoxMinB, scaledBoxMaxB, radB))
-        return;
-
-    VectorSingle relPosBtoA(0.0f);
-    VectorSingle relRotBtoA(0.0f, 0.0f, 0.0f, 1.0f);
-    RelativeTransformValues(posA, rotA, posB, rotB, relPosBtoA, relRotBtoA);
-    const VectorSingle absScaleA = Abs(scaleA);
-    const f32 chainR = chainA.radius * Min(absScaleA.x, Min(absScaleA.y, absScaleA.z));
-    VectorSingle qMinScaledA(0.0f);
-    VectorSingle qMaxScaledA(0.0f);
-    TransformLocalAabbValuesToWorld(scaledBoxMinB, scaledBoxMaxB, chainR + radB + maxDistance, relPosBtoA, relRotBtoA, qMinScaledA, qMaxScaledA);
+    f32 chainR = 0.0f;
     VectorSingle queryMinA(0.0f);
     VectorSingle queryMaxA(0.0f);
-    TransformAabbByScaleValues(qMinScaledA, qMaxScaledA, invScaleA, queryMinA, queryMaxA);
+    if(!ComputeUnwrappedQueryBoundsInScaledSpaceA(scaleA, invScaleA, chainA.radius, posA, rotA, leafTypeB, gIdxB, scaleB, isScaledB, posB, rotB, maxDistance, meshShapes, heightfieldShapes, chainShapes, sdfShapes, chainR, queryMinA, queryMaxA))
+        return;
 
     const usize vCount = chainA.vertices.size();
     FixedVector<Manifold, s_MaxExtraManifoldsPerContact> segExtras;
@@ -3591,23 +3606,11 @@ void CollideScaledMeshAndUnwrappedMulti(
         return;
     }
 
-    VectorSingle scaledMinB(0.0f);
-    VectorSingle scaledMaxB(0.0f);
-    f32 radB = 0.0f;
-    if(!ComputeUnwrappedNonConvexBoundsAndRadius(leafTypeB, gIdxB, scaleB, isScaledB, meshShapes, heightfieldShapes, chainShapes, sdfShapes, scaledMinB, scaledMaxB, radB))
-        return;
-
-    VectorSingle relPosBtoA(0.0f);
-    VectorSingle relRotBtoA(0.0f, 0.0f, 0.0f, 1.0f);
-    RelativeTransformValues(posA, rotA, posB, rotB, relPosBtoA, relRotBtoA);
-    const VectorSingle absScaleA = Abs(scaleA);
-    const f32 meshRA = meshA.radius() * Min(absScaleA.x, Min(absScaleA.y, absScaleA.z));
-    VectorSingle qMinScaledA(0.0f);
-    VectorSingle qMaxScaledA(0.0f);
-    TransformLocalAabbValuesToWorld(scaledMinB, scaledMaxB, meshRA + radB + maxDistance, relPosBtoA, relRotBtoA, qMinScaledA, qMaxScaledA);
+    f32 meshRA = 0.0f;
     VectorSingle queryMinA(0.0f);
     VectorSingle queryMaxA(0.0f);
-    TransformAabbByScaleValues(qMinScaledA, qMaxScaledA, invScaleA, queryMinA, queryMaxA);
+    if(!ComputeUnwrappedQueryBoundsInScaledSpaceA(scaleA, invScaleA, meshA.radius(), posA, rotA, leafTypeB, gIdxB, scaleB, isScaledB, posB, rotB, maxDistance, meshShapes, heightfieldShapes, chainShapes, sdfShapes, meshRA, queryMinA, queryMaxA))
+        return;
 
     const b8 hasTriFilter = triFilter.has_value();
     FixedVector<Manifold, s_MaxExtraManifoldsPerContact> triExtras;
@@ -3675,23 +3678,11 @@ void CollideScaledHeightfieldAndUnwrappedMulti(
     if(!hfA.isValid() || leafTypeB == ShapeType::Chain)
         return;
 
-    VectorSingle scaledMinB(0.0f);
-    VectorSingle scaledMaxB(0.0f);
-    f32 radB = 0.0f;
-    if(!ComputeUnwrappedNonConvexBoundsAndRadius(leafTypeB, gIdxB, scaleB, isScaledB, meshShapes, heightfieldShapes, chainShapes, sdfShapes, scaledMinB, scaledMaxB, radB))
-        return;
-
-    VectorSingle relPosBtoA(0.0f);
-    VectorSingle relRotBtoA(0.0f, 0.0f, 0.0f, 1.0f);
-    RelativeTransformValues(posA, rotA, posB, rotB, relPosBtoA, relRotBtoA);
-    const VectorSingle absScaleA = Abs(scaleA);
-    const f32 thickA = hfA.thickness * Min(absScaleA.x, Min(absScaleA.y, absScaleA.z));
-    VectorSingle qMinScaledA(0.0f);
-    VectorSingle qMaxScaledA(0.0f);
-    TransformLocalAabbValuesToWorld(scaledMinB, scaledMaxB, thickA + radB + maxDistance, relPosBtoA, relRotBtoA, qMinScaledA, qMaxScaledA);
+    f32 thickA = 0.0f;
     VectorSingle qMinU(0.0f);
     VectorSingle qMaxU(0.0f);
-    TransformAabbByScaleValues(qMinScaledA, qMaxScaledA, invScaleA, qMinU, qMaxU);
+    if(!ComputeUnwrappedQueryBoundsInScaledSpaceA(scaleA, invScaleA, hfA.thickness, posA, rotA, leafTypeB, gIdxB, scaleB, isScaledB, posB, rotB, maxDistance, meshShapes, heightfieldShapes, chainShapes, sdfShapes, thickA, qMinU, qMaxU))
+        return;
 
     u32 minCx = 0u; u32 maxCx = 0u; u32 minCz = 0u; u32 maxCz = 0u; b8 anyOverlap = false;
     ComputeHeightfieldOverlappedCells(hfA, Aabb3D(qMinU, qMaxU), minCx, maxCx, minCz, maxCz, anyOverlap);

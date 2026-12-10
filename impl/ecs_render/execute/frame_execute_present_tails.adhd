@@ -21,7 +21,7 @@ class FrameExecutePresentTails : NoCopy{
         this.m_finalPresentationSubmissionToken = finalPresentationSubmissionToken;
     }
 
-    public b8 executeSurfelCounterReadback(in Optional<GpuPhysicalQueueInfo> readbackQueue, in Span<BufferHandle> counterBuffers);
+    public b8 executeSurfelCounterReadback(in Optional<GpuPhysicalQueueInfo> readbackQueue);
     public void executeLaggedLightingHistoryCapture(mut DeferredFrameTargets targets, in Optional<GpuPhysicalQueueInfo> historyQueue, in b8 requestsCapture, in b8 captureDeclared, in b8 laggedAsyncLightingSchedule);
 }
 

@@ -65,6 +65,143 @@ inline void ConfigureNativeImport(CompilerApi::CppHeaderImportOptions& options, 
 [[nodiscard]] constexpr usize NativeGraphicsRuntimeSize()noexcept{ return sizeof(Core::GraphicsRuntime); }
 
 inline void SetCompilerResolver(CompilerApi::Compiler::CompileOptions& options, MetaApi::IIncludeResolver& resolver)noexcept{ options.includeResolver = &resolver; }
+inline void SetEmitOnlyProgrammaticGpuEntrypoints(CompilerApi::Compiler::CompileOptions& options, const b8 enabled)noexcept{ options.emitOnlyProgrammaticGpuEntrypoints = enabled; }
+
+struct CompilerDispatchEntrySpec final{
+    u32 dispatchId = 0u;
+    MetaApi::MString className;
+    MetaApi::MString sourceFilePath;
+
+
+public:
+    explicit CompilerDispatchEntrySpec(MetaApi::MetaArena& arena)noexcept
+        : className(arena)
+        , sourceFilePath(arena)
+    {}
+};
+
+struct CompilerDispatchTableSpec final{
+    MetaApi::MString interfaceName;
+    MetaApi::MVector<CompilerDispatchEntrySpec> entries;
+    MetaApi::MVector<CompilerApi::Compiler::InterfaceDispatchEntry> finalEntries;
+
+
+public:
+    explicit CompilerDispatchTableSpec(MetaApi::MetaArena& arena)noexcept
+        : interfaceName(arena)
+        , entries(arena)
+        , finalEntries(arena)
+    {}
+};
+
+struct CompilerProgrammaticInstSpec final{
+    MetaApi::MString targetName;
+    MetaApi::MVector<MetaApi::MString> templateArgs;
+    MetaApi::MVector<MetaApi::MString> extraModulePaths;
+    MetaApi::MString shaderCustomName;
+
+
+public:
+    explicit CompilerProgrammaticInstSpec(MetaApi::MetaArena& arena)noexcept
+        : targetName(arena)
+        , templateArgs(arena)
+        , extraModulePaths(arena)
+        , shaderCustomName(arena)
+    {}
+};
+
+struct CompilerDispatchConfig final{
+    MetaApi::MetaArena& arena;
+    MetaApi::MVector<CompilerDispatchTableSpec> tableStorage;
+    MetaApi::MVector<CompilerApi::Compiler::InterfaceDispatchTable> finalTables;
+    MetaApi::MVector<CompilerProgrammaticInstSpec> instStorage;
+    MetaApi::MVector<CompilerApi::Compiler::ProgrammaticGpuInstantiation> finalInsts;
+
+
+public:
+    explicit CompilerDispatchConfig(MetaApi::MetaArena& inArena)noexcept
+        : arena(inArena)
+        , tableStorage(inArena)
+        , finalTables(inArena)
+        , instStorage(inArena)
+        , finalInsts(inArena)
+    {}
+
+    void addInterfaceDispatchEntry(
+        const MetaApi::MStringView interfaceName,
+        const u32 dispatchId,
+        const MetaApi::MStringView className,
+        const MetaApi::MStringView sourceFilePath
+    ){
+        CompilerDispatchTableSpec* target = nullptr;
+        for(CompilerDispatchTableSpec& tbl : tableStorage){
+            if(MetaApi::MStringView(tbl.interfaceName.data(), tbl.interfaceName.size()) == interfaceName){
+                target = &tbl;
+                break;
+            }
+        }
+        if(!target){
+            tableStorage.emplace_back(arena);
+            target = &tableStorage.back();
+            target->interfaceName.assign(interfaceName.data(), interfaceName.size());
+        }
+        target->entries.emplace_back(arena);
+        CompilerDispatchEntrySpec& e = target->entries.back();
+        e.dispatchId = dispatchId;
+        e.className.assign(className.data(), className.size());
+        e.sourceFilePath.assign(sourceFilePath.data(), sourceFilePath.size());
+    }
+
+    void addProgrammaticGpuInstantiation(
+        const MetaApi::MStringView targetName,
+        const MetaApi::MVector<MetaApi::MString>& templateArgs,
+        const MetaApi::MVector<MetaApi::MString>& extraModulePaths,
+        const MetaApi::MStringView shaderCustomName
+    ){
+        instStorage.emplace_back(arena);
+        CompilerProgrammaticInstSpec& spec = instStorage.back();
+        spec.targetName.assign(targetName.data(), targetName.size());
+        for(const MetaApi::MString& a : templateArgs)
+            spec.templateArgs.emplace_back(a.data(), a.size(), arena);
+        for(const MetaApi::MString& m : extraModulePaths)
+            spec.extraModulePaths.emplace_back(m.data(), m.size(), arena);
+        spec.shaderCustomName.assign(shaderCustomName.data(), shaderCustomName.size());
+    }
+
+    void attachToOptions(CompilerApi::Compiler::CompileOptions& options){
+        finalTables.clear();
+        finalTables.reserve(tableStorage.size());
+        for(CompilerDispatchTableSpec& tbl : tableStorage){
+            tbl.finalEntries.clear();
+            tbl.finalEntries.reserve(tbl.entries.size());
+            for(const CompilerDispatchEntrySpec& e : tbl.entries){
+                tbl.finalEntries.push_back(CompilerApi::Compiler::InterfaceDispatchEntry{
+                    e.dispatchId,
+                    MetaApi::MStringView(e.className.data(), e.className.size()),
+                    MetaApi::MStringView(e.sourceFilePath.data(), e.sourceFilePath.size())
+                });
+            }
+            finalTables.push_back(CompilerApi::Compiler::InterfaceDispatchTable{
+                MetaApi::MStringView(tbl.interfaceName.data(), tbl.interfaceName.size()),
+                Span<const CompilerApi::Compiler::InterfaceDispatchEntry>(tbl.finalEntries.data(), tbl.finalEntries.size())
+            });
+        }
+        finalInsts.clear();
+        finalInsts.reserve(instStorage.size());
+        for(const CompilerProgrammaticInstSpec& s : instStorage){
+            finalInsts.push_back(CompilerApi::Compiler::ProgrammaticGpuInstantiation{
+                MetaApi::MStringView(s.targetName.data(), s.targetName.size()),
+                Span<const MetaApi::MString>(s.templateArgs.data(), s.templateArgs.size()),
+                Span<const MetaApi::MString>(s.extraModulePaths.data(), s.extraModulePaths.size()),
+                MetaApi::MStringView(s.shaderCustomName.data(), s.shaderCustomName.size()),
+                {},
+                false
+            });
+        }
+        options.interfaceDispatchTables = Span<const CompilerApi::Compiler::InterfaceDispatchTable>(finalTables.data(), finalTables.size());
+        options.programmaticGpuInstantiations = Span<const CompilerApi::Compiler::ProgrammaticGpuInstantiation>(finalInsts.data(), finalInsts.size());
+    }
+};
 inline void SetExternOutput(CompilerApi::Compiler::CompileOptions& options, MetaApi::MString& output)noexcept{ options.outEmittedCppExterns = &output; }
 inline void SetImplSubsystemConfig(CompilerApi::Compiler::CompileOptions& options)noexcept{
     options.subsystemConfig.requiredPreambleHeader = "<impl/assets_subsystem/asset.adhd.h>";
@@ -153,9 +290,10 @@ public:
     {}
 };
 
-inline void RunExtractShaderMetadata(
+inline void RunExtractShaderMetadataImpl(
     const Span<const MetaApi::MString> sources,
     const Span<const MetaApi::MString> relPaths,
+    MetaApi::IIncludeResolver* const includeResolver,
     MetaApi::MetaArena& arena,
     ShaderMetadataTestResult& out
 ){
@@ -176,6 +314,7 @@ inline void RunExtractShaderMetadata(
     CompilerApi::ShaderMetadataOptions metaOpts;
     metaOpts.reservedDefines = Span<const MetaApi::MStringView>(s_ImplReserved.data(), s_ImplReserved.size());
     metaOpts.meshComputeEmulationDefine = "NWB_MESH_SHADER_EMULATION_COMPUTE";
+    metaOpts.includeResolver = includeResolver;
 
     MetaApi::MVector<CompilerApi::ExtractedShaderEntry> allEntries(arena);
     for(usize i = 0u; i < sources.size(); ++i){
@@ -222,6 +361,25 @@ inline void RunExtractShaderMetadata(
     }
 
     out.ok = true;
+}
+
+inline void RunExtractShaderMetadata(
+    const Span<const MetaApi::MString> sources,
+    const Span<const MetaApi::MString> relPaths,
+    MetaApi::MetaArena& arena,
+    ShaderMetadataTestResult& out
+){
+    RunExtractShaderMetadataImpl(sources, relPaths, nullptr, arena, out);
+}
+
+inline void RunExtractShaderMetadataWithResolver(
+    const Span<const MetaApi::MString> sources,
+    const Span<const MetaApi::MString> relPaths,
+    MetaApi::IIncludeResolver& resolver,
+    MetaApi::MetaArena& arena,
+    ShaderMetadataTestResult& out
+){
+    RunExtractShaderMetadataImpl(sources, relPaths, &resolver, arena, out);
 }
 
 struct MaterialMetadataTestResult{
@@ -313,6 +471,70 @@ inline void RunExtractMaterialMetadata(
     }
 
     out.ok = true;
+}
+
+inline void RunScanInterfaceDispatchUsages(
+    const MetaApi::MStringView source,
+    MetaApi::MetaArena& arena,
+    MetaApi::MString& outJoined
+){
+    outJoined.clear();
+    MetaApi::MVector<MetaApi::MString> names(arena);
+    if(!CompilerApi::ShaderMetadataExtractor::ScanInterfaceDispatchUsages(source, arena, names))
+        return;
+    for(usize i = 0u; i < names.size(); ++i){
+        if(i > 0u)
+            outJoined.push_back('|');
+        outJoined.append(names[i].data(), names[i].size());
+    }
+}
+
+inline void RunExtractShaderMetadataShadows(
+    const Span<const MetaApi::MString> sources,
+    const Span<const MetaApi::MString> relPaths,
+    MetaApi::MetaArena& arena,
+    ShaderMetadataTestResult& out
+){
+    RunExtractShaderMetadataImpl(sources, relPaths, nullptr, arena, out);
+    if(!out.ok)
+        return;
+
+    static constexpr Array<MetaApi::MStringView, 3u> s_ImplReserved = {{
+        "NWB_CAUSTIC_PHOTON_TRANSPORT",
+        "NWB_CSG_ENABLED",
+        "NWB_MESH_SHADER_EMULATION_COMPUTE",
+    }};
+    CompilerApi::ShaderMetadataOptions metaOpts;
+    metaOpts.reservedDefines = Span<const MetaApi::MStringView>(s_ImplReserved.data(), s_ImplReserved.size());
+    metaOpts.meshComputeEmulationDefine = "NWB_MESH_SHADER_EMULATION_COMPUTE";
+
+    out.summary.clear();
+    const usize count = (sources.size() < relPaths.size()) ? sources.size() : relPaths.size();
+    for(usize i = 0u; i < count; ++i){
+        MetaApi::MVector<CompilerApi::ExtractedShaderEntry> entries(arena);
+        MetaApi::MVector<MetaApi::ParseError> errors(arena);
+        if(!CompilerApi::ShaderMetadataExtractor::ExtractFromSource(
+            MetaApi::MStringView(sources[i].data(), sources[i].size()),
+            MetaApi::MStringView(relPaths[i].data(), relPaths[i].size()),
+            arena,
+            entries,
+            errors,
+            metaOpts
+        )){
+            out.ok = false;
+            return;
+        }
+        for(const CompilerApi::ExtractedShaderEntry& e : entries){
+            out.summary.append(e.name.data(), e.name.size());
+            out.summary.push_back('|');
+            out.summary.append(e.stage.data(), e.stage.size());
+            out.summary.push_back('|');
+            out.summary.append(e.entryPoint.data(), e.entryPoint.size());
+            out.summary.push_back('|');
+            out.summary.append(e.meshComputeShadowEntryPoint.data(), e.meshComputeShadowEntryPoint.size());
+            out.summary.push_back('\n');
+        }
+    }
 }
 
 };

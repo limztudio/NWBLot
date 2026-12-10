@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/kernel/task_graph_barrier_task.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_internal_types.adhd>
 
 
@@ -19,163 +18,109 @@ const usize s_ShadowPrepareSwBvhBuildResourceUseCount = 7u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+class ShadowPrepareConfirmState{
+    public b8 currentBindlessSlotsGraphOwned = false;
+    public b8 shadowMaterialContextBatchGraphOwned = false;
+    public b8 sceneBvhBatchGraphOwned = false;
+    public b8 sceneTlasBuildGraphOwned = false;
+    public b8 meshBlasBuildsGraphOwned = false;
+    public b8 meshSwBvhBuildsGraphOwned = false;
+    public b8 preparedMeshSwBvhBuildsRecordedByGraph = false;
+    public NwbRayTraceMaterialContextSlots rayTraceMaterialContextSlots;
+    public usize rayTraceMaterialContextSlotsBufferIdentity = 0u;
+    public b8 rayTraceMaterialContextSlotsUploadPending = false;
+    public u64 csgTraceContextUploadHash = 0u;
+    public usize csgTraceContextUploadByteSize = 0u;
+    public usize csgTraceContextUploadBufferIdentity = 0u;
+    public b8 csgTraceContextUploadPending = false;
+    public u64 causticEmissionTargetsUploadHash = 0u;
+    public usize causticEmissionTargetsUploadByteSize = 0u;
+    public usize causticEmissionTargetsUploadBufferIdentity = 0u;
+    public b8 causticEmissionTargetsUploadPending = false;
+}
+
 class ShadowPrepareGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut ShadowPreparationOutcome m_outcome;
-    private mut DeferredFrameTargets m_targets;
-    private mut GpuTimingSubmissionTicket m_timingTicket;
+    private mut RendererRayTracingSystem m_rtRef;
+    private mut ShadowPreparationOutcome m_outcomeRef;
+    private mut DeferredFrameTargets m_targetsRef;
+    private mut GpuTimingSubmissionTicket m_ticketRef;
+    private Shared<ShadowPrepareConfirmState> m_confirmState;
     private b8 m_deferredBindlessSlotsWereUploaded;
-    private b8 m_currentBindlessSlotsGraphOwned;
-    private b8 m_shadowMaterialContextBatchGraphOwned;
-    private b8 m_sceneBvhBatchGraphOwned;
-    private b8 m_sceneTlasBuildGraphOwned;
-    private b8 m_meshBlasBuildsGraphOwned;
-    private b8 m_meshBlasGeometryBuildInputStatesGraphOwned;
-    private b8 m_meshSwBvhBuildsGraphOwned;
-    private b8 m_preparedMeshSwBvhBuildsRecordedByGraph;
-    private NwbRayTraceMaterialContextSlots m_rayTraceMaterialContextSlots;
-    private usize m_rayTraceMaterialContextSlotsBufferIdentity;
-    private b8 m_rayTraceMaterialContextSlotsUploadPending;
-    private u64 m_csgTraceContextUploadHash;
-    private usize m_csgTraceContextUploadByteSize;
-    private usize m_csgTraceContextUploadBufferIdentity;
-    private b8 m_csgTraceContextUploadPending;
-    private u64 m_causticEmissionTargetsUploadHash;
-    private usize m_causticEmissionTargetsUploadByteSize;
-    private usize m_causticEmissionTargetsUploadBufferIdentity;
-    private b8 m_causticEmissionTargetsUploadPending;
 
     public ShadowPrepareGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut ShadowPreparationOutcome outcome,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
-        in b8 deferredBindlessSlotsWereUploaded,
-        in b8 currentBindlessSlotsGraphOwned,
-        in b8 shadowMaterialContextBatchGraphOwned,
-        in b8 sceneBvhBatchGraphOwned,
-        in b8 sceneTlasBuildGraphOwned,
-        in b8 meshBlasBuildsGraphOwned,
-        in b8 meshBlasGeometryBuildInputStatesGraphOwned,
-        in b8 meshSwBvhBuildsGraphOwned,
-        in b8 preparedMeshSwBvhBuildsRecordedByGraph,
-        in NwbRayTraceMaterialContextSlots rayTraceMaterialContextSlots,
-        in usize rayTraceMaterialContextSlotsBufferIdentity,
-        in b8 rayTraceMaterialContextSlotsUploadPending,
-        in u64 csgTraceContextUploadHash,
-        in usize csgTraceContextUploadByteSize,
-        in usize csgTraceContextUploadBufferIdentity,
-        in b8 csgTraceContextUploadPending,
-        in u64 causticEmissionTargetsUploadHash,
-        in usize causticEmissionTargetsUploadByteSize,
-        in usize causticEmissionTargetsUploadBufferIdentity,
-        in b8 causticEmissionTargetsUploadPending
+        mut RendererRayTracingSystem rtRef,
+        mut ShadowPreparationOutcome outcomeRef,
+        mut DeferredFrameTargets targetsRef,
+        mut GpuTimingSubmissionTicket ticketRef,
+        in Shared<ShadowPrepareConfirmState> confirmState,
+        in b8 deferredBindlessSlotsWereUploaded
     ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_outcome = outcome;
-        this.m_targets = targets;
-        this.m_timingTicket = timingTicket;
+        this.m_rtRef = rtRef;
+        this.m_outcomeRef = outcomeRef;
+        this.m_targetsRef = targetsRef;
+        this.m_ticketRef = ticketRef;
+        this.m_confirmState = confirmState;
         this.m_deferredBindlessSlotsWereUploaded = deferredBindlessSlotsWereUploaded;
-        this.m_currentBindlessSlotsGraphOwned = currentBindlessSlotsGraphOwned;
-        this.m_shadowMaterialContextBatchGraphOwned = shadowMaterialContextBatchGraphOwned;
-        this.m_sceneBvhBatchGraphOwned = sceneBvhBatchGraphOwned;
-        this.m_sceneTlasBuildGraphOwned = sceneTlasBuildGraphOwned;
-        this.m_meshBlasBuildsGraphOwned = meshBlasBuildsGraphOwned;
-        this.m_meshBlasGeometryBuildInputStatesGraphOwned = meshBlasGeometryBuildInputStatesGraphOwned;
-        this.m_meshSwBvhBuildsGraphOwned = meshSwBvhBuildsGraphOwned;
-        this.m_preparedMeshSwBvhBuildsRecordedByGraph = preparedMeshSwBvhBuildsRecordedByGraph;
-        this.m_rayTraceMaterialContextSlots = rayTraceMaterialContextSlots;
-        this.m_rayTraceMaterialContextSlotsBufferIdentity = rayTraceMaterialContextSlotsBufferIdentity;
-        this.m_rayTraceMaterialContextSlotsUploadPending = rayTraceMaterialContextSlotsUploadPending;
-        this.m_csgTraceContextUploadHash = csgTraceContextUploadHash;
-        this.m_csgTraceContextUploadByteSize = csgTraceContextUploadByteSize;
-        this.m_csgTraceContextUploadBufferIdentity = csgTraceContextUploadBufferIdentity;
-        this.m_csgTraceContextUploadPending = csgTraceContextUploadPending;
-        this.m_causticEmissionTargetsUploadHash = causticEmissionTargetsUploadHash;
-        this.m_causticEmissionTargetsUploadByteSize = causticEmissionTargetsUploadByteSize;
-        this.m_causticEmissionTargetsUploadBufferIdentity = causticEmissionTargetsUploadBufferIdentity;
-        this.m_causticEmissionTargetsUploadPending = causticEmissionTargetsUploadPending;
     }
 
     public GpuTaskCommandRequirements commandRequirements()const{
-        GpuTaskCommandRequirements commands;
-        commands.requiredCapabilities = GpuQueueCapability::Compute | GpuQueueCapability::Transfer;
-        commands.requiresPrimaryGraphicsQueue = true;
-        return commands;
+        GpuTaskCommandRequirements prepareCommands;
+        prepareCommands.requiredCapabilities = GpuQueueCapability::Compute | GpuQueueCapability::Transfer;
+        prepareCommands.requiresPrimaryGraphicsQueue = true;
+        return prepareCommands;
     }
 
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        GpuTimingTicketRecordingScope timingRecording(this.m_timingTicket);
-        this.m_outcome.ready = false;
-        if(!this.m_targets.bindless.valid())
+    public b8 record(mut CommandList commandList, in GpuTaskRecordContext recordContext)const{
+        mut GpuTimingSubmissionTicket ticketRef = this.m_ticketRef;
+        GpuTimingTicketRecordingScope timingRecording(ticketRef);
+        mut ShadowPreparationOutcome outcomeRef = this.m_outcomeRef;
+        outcomeRef.ready = false;
+        mut DeferredFrameTargets targetsRef = this.m_targetsRef;
+        if(!targetsRef.bindless.valid())
             return false;
-        const auto shadowResourcesPrepared = this.m_raytracingSystem.recordPreflightShadowVisibilityResources(
+        in ShadowPrepareConfirmState st = this.m_confirmState.deref();
+        mut RendererRayTracingSystem rtRef = this.m_rtRef;
+        const auto shadowResourcesPrepared = rtRef.recordPreflightShadowVisibilityResources(
             commandList,
-            this.m_targets,
-            this.m_sceneTlasBuildGraphOwned,
-            this.m_meshBlasBuildsGraphOwned,
-            this.m_meshBlasGeometryBuildInputStatesGraphOwned,
-            this.m_meshSwBvhBuildsGraphOwned,
-            this.m_preparedMeshSwBvhBuildsRecordedByGraph
+            targetsRef,
+            st.sceneTlasBuildGraphOwned,
+            st.meshBlasBuildsGraphOwned,
+            st.meshSwBvhBuildsGraphOwned,
+            st.preparedMeshSwBvhBuildsRecordedByGraph
         );
-
         if(!shadowResourcesPrepared.has_value())
             return false;
-        this.m_outcome.ready = shadowResourcesPrepared.value();
-
+        outcomeRef.ready = shadowResourcesPrepared.value();
         return true;
     }
 
     public void accepted(in QueueSubmissionToken token){
-        if(this.m_currentBindlessSlotsGraphOwned)
-            this.m_targets.bindless.slotsUploaded = true;
-        this.m_raytracingSystem.confirmPreparedShadowTraceGeometryNormalization();
-        if(this.m_rayTraceMaterialContextSlotsUploadPending){
-            this.m_raytracingSystem.confirmPreparedRayTraceMaterialContextSlotsUpload(
-                this.m_rayTraceMaterialContextSlots,
-                this.m_rayTraceMaterialContextSlotsBufferIdentity
+        in ShadowPrepareConfirmState st = this.m_confirmState.deref();
+        if(st.currentBindlessSlotsGraphOwned)
+            this.m_targetsRef.bindless.slotsUploaded = true;
+        this.m_rtRef.confirmPreparedShadowTraceGeometryNormalization();
+        if(st.rayTraceMaterialContextSlotsUploadPending){
+            this.m_rtRef.confirmPreparedRayTraceMaterialContextSlotsUpload(
+                st.rayTraceMaterialContextSlots,
+                st.rayTraceMaterialContextSlotsBufferIdentity
             );
         }
-        if(this.m_csgTraceContextUploadPending)
-            this.m_raytracingSystem.confirmPreparedCsgTraceContextUpload(this.m_csgTraceContextUploadHash, this.m_csgTraceContextUploadByteSize, this.m_csgTraceContextUploadBufferIdentity);
-        if(this.m_causticEmissionTargetsUploadPending)
-            this.m_raytracingSystem.confirmPreparedCausticEmissionTargetUpload(this.m_causticEmissionTargetsUploadHash, this.m_causticEmissionTargetsUploadByteSize, this.m_causticEmissionTargetsUploadBufferIdentity);
-        if(this.m_shadowMaterialContextBatchGraphOwned)
-            this.m_raytracingSystem.confirmPreparedShadowMaterialContextUploads();
-        if(this.m_sceneBvhBatchGraphOwned)
-            this.m_raytracingSystem.confirmPreparedSceneBvhUploads();
+        if(st.csgTraceContextUploadPending)
+            this.m_rtRef.confirmPreparedCsgTraceContextUpload(st.csgTraceContextUploadHash, st.csgTraceContextUploadByteSize, st.csgTraceContextUploadBufferIdentity);
+        if(st.causticEmissionTargetsUploadPending)
+            this.m_rtRef.confirmPreparedCausticEmissionTargetUpload(st.causticEmissionTargetsUploadHash, st.causticEmissionTargetsUploadByteSize, st.causticEmissionTargetsUploadBufferIdentity);
+        if(st.shadowMaterialContextBatchGraphOwned)
+            this.m_rtRef.confirmPreparedShadowMaterialContextUploads();
+        if(st.sceneBvhBatchGraphOwned)
+            this.m_rtRef.confirmPreparedSceneBvhUploads();
     }
 
     public void discarded(){
-        this.m_timingTicket.discard();
-
-        this.m_outcome.ready = false;
-        this.m_outcome.resourcesValid = false;
-        this.m_targets.bindless.slotsUploaded = this.m_deferredBindlessSlotsWereUploaded;
-        this.m_raytracingSystem.discardPreflightShadowVisibilityResources();
-    }
-}
-
-class ShadowPrepareSoftwareBvhBuildGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut GpuTimingSubmissionTicket m_timingTicket;
-    private PreparedMeshSwBvhBuild m_build;
-
-    public ShadowPrepareSoftwareBvhBuildGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut GpuTimingSubmissionTicket timingTicket,
-        in PreparedMeshSwBvhBuild build
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_timingTicket = timingTicket;
-        this.m_build = build;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        GpuTimingTicketRecordingScope timingRecording(this.m_timingTicket);
-        return this.m_raytracingSystem.recordPreparedMeshSwBvhBuildAfterGraphClears(commandList, this.m_build);
+        this.m_ticketRef.discard();
+        this.m_outcomeRef.ready = false;
+        this.m_outcomeRef.resourcesValid = false;
+        this.m_targetsRef.bindless.slotsUploaded = this.m_deferredBindlessSlotsWereUploaded;
+        this.m_rtRef.discardPreflightShadowVisibilityResources();
     }
 }
 
@@ -310,7 +255,7 @@ b8 AppendShadowPrepareBatchPatchTarget(
     }
     GpuTaskGraphInstanceTransformPatchRequest req;
     req.instanceBufferResource = bufferRes;
-    req.instanceBufferUavSlot = uavHandle.slot();
+    req.instanceBuffer = GpuBuffer<f32x4>(uavHandle.slot());
     req.instanceStrideFloat4 = strideFloat4;
     req.baseFloat4Offset = baseFloat4Offset;
     req.layout = layout;
@@ -541,17 +486,11 @@ b8 ShadowPrepareGraphCoordinator::declareDeferredShadowPrepareTask(
     scheduling.allowPacketMerge = true;
     scheduling.mergeWithPrevious = shadowPrepareDependency.valid();
     scheduling.allowMergeAcrossConsumerFrontier = ShouldMergeShadowPrepareAcrossConsumerFrontier(pureSoftwareMeshSwBvhBuildsGraphOwned, this.m_deferredShadowPrepareSceneRefitTask.valid(), hasTransformPatchTask);
-    GpuTaskExternalStateSource shadowPrepareStateSource;
-    const auto persistent = context.persistentState.borrowSource();
-    if(persistent.has_value())
-        shadowPrepareStateSource.setState(persistent.value());
-    const Array<GpuTaskExternalStateSource, 1u> stateSources(shadowPrepareStateSource);
     GpuTaskDesc desc;
     desc
         .setIdentity(Name(s_ShadowPreparePass))
         .setMarkerLabel("Shadow Preparation")
         .setScheduling(scheduling)
-        .setExternalStateSources(Span<GpuTaskExternalStateSource>(stateSources).first(cast<usize>(shadowPrepareStateSource.hasState())))
         .setResourceUses(shadowResourcePlan.resourceUses)
         .setResourceSetUses(Span<GpuTaskResourceSetUse>(shadowResourcePlan.resourceSetUses).first(shadowResourcePlan.resourceSetUseCount))
     ;
@@ -559,32 +498,44 @@ b8 ShadowPrepareGraphCoordinator::declareDeferredShadowPrepareTask(
         desc.setDependency(shadowPrepareDependency);
     if(!uploads.pendingContextReadCompletions.empty())
         desc.setExternalDependencies(uploads.pendingContextReadCompletions);
-    const auto deferredShadowPrepareTaskResult = context.graph.addPayloadTask(desc, ShadowPrepareGraphTask(
-        context.rayTracing,
-        this.m_shadowPreparationOutcome,
-        deferredTargets,
-        timingTicket,
-        deferredTargets.bindless.slotsUploaded,
-        uploads.currentBindlessSlotsGraphOwned,
-        uploads.shadowMaterialContextBatchGraphOwned,
-        uploads.sceneBvhBatchGraphOwned,
-        sceneTlasBuildGraphOwned,
-        meshBlasBuildsGraphOwned,
-        meshBlasGeometryBuildInputStatesGraphOwned,
-        meshSwBvhBuildsGraphOwned,
-        pureSoftwareMeshSwBvhBuildsGraphOwned,
-        uploads.rayTraceMaterialContextSlots,
-        uploads.rayTraceMaterialContextSlotsBufferIdentity,
-        uploads.rayTraceMaterialContextSlotsUploadPending,
-        uploads.csgTraceContextUploadHash,
-        uploads.csgTraceContextUploadByteSize,
-        uploads.csgTraceContextUploadBufferIdentity,
-        uploads.csgTraceContextUploadPending,
-        uploads.causticEmissionTargetsUploadHash,
-        uploads.causticEmissionTargetsUploadByteSize,
-        uploads.causticEmissionTargetsUploadBufferIdentity,
-        uploads.causticEmissionTargetsUploadPending
-    ));
+    ShadowPrepareConfirmState preparedConfirm;
+    preparedConfirm.currentBindlessSlotsGraphOwned = uploads.currentBindlessSlotsGraphOwned;
+    preparedConfirm.shadowMaterialContextBatchGraphOwned = uploads.shadowMaterialContextBatchGraphOwned;
+    preparedConfirm.sceneBvhBatchGraphOwned = uploads.sceneBvhBatchGraphOwned;
+    preparedConfirm.sceneTlasBuildGraphOwned = sceneTlasBuildGraphOwned;
+    preparedConfirm.meshBlasBuildsGraphOwned = meshBlasBuildsGraphOwned;
+    preparedConfirm.meshSwBvhBuildsGraphOwned = meshSwBvhBuildsGraphOwned;
+    preparedConfirm.preparedMeshSwBvhBuildsRecordedByGraph = pureSoftwareMeshSwBvhBuildsGraphOwned;
+    preparedConfirm.rayTraceMaterialContextSlots = uploads.rayTraceMaterialContextSlots;
+    preparedConfirm.rayTraceMaterialContextSlotsBufferIdentity = uploads.rayTraceMaterialContextSlotsBufferIdentity;
+    preparedConfirm.rayTraceMaterialContextSlotsUploadPending = uploads.rayTraceMaterialContextSlotsUploadPending;
+    preparedConfirm.csgTraceContextUploadHash = uploads.csgTraceContextUploadHash;
+    preparedConfirm.csgTraceContextUploadByteSize = uploads.csgTraceContextUploadByteSize;
+    preparedConfirm.csgTraceContextUploadBufferIdentity = uploads.csgTraceContextUploadBufferIdentity;
+    preparedConfirm.csgTraceContextUploadPending = uploads.csgTraceContextUploadPending;
+    preparedConfirm.causticEmissionTargetsUploadHash = uploads.causticEmissionTargetsUploadHash;
+    preparedConfirm.causticEmissionTargetsUploadByteSize = uploads.causticEmissionTargetsUploadByteSize;
+    preparedConfirm.causticEmissionTargetsUploadBufferIdentity = uploads.causticEmissionTargetsUploadBufferIdentity;
+    preparedConfirm.causticEmissionTargetsUploadPending = uploads.causticEmissionTargetsUploadPending;
+    const SharedPool confirmPool = SharedPool();
+    const auto confirmStateResult = confirmPool.makePrepared<ShadowPrepareConfirmState>(preparedConfirm);
+    if(!confirmStateResult.has_value()){
+        this.m_deferredShadowPrepareTask = GpuTaskId();
+        warning("RendererSystem: could not allocate shared shadow-preparation confirm state");
+        return false;
+    }
+    const Shared<ShadowPrepareConfirmState> confirmState = confirmStateResult.value();
+    const auto deferredShadowPrepareTaskResult = context.graph.addPayloadTask(
+        desc,
+        ShadowPrepareGraphTask(
+            context.rayTracing,
+            this.m_shadowPreparationOutcome,
+            deferredTargets,
+            timingTicket,
+            confirmState,
+            deferredTargets.bindless.slotsUploaded
+        )
+    );
     if(!deferredShadowPrepareTaskResult.has_value()){
         this.m_deferredShadowPrepareTask = GpuTaskId();
         warning("RendererSystem: could not declare shared shadow-preparation task");
@@ -671,7 +622,7 @@ Expected<GpuTaskId> ShadowAccelerationFinalizeBuilder::declare(
         accelStructFinalizeDesc.setResourceSetUses(finalizeSets);
     else
         accelStructFinalizeDesc.setResourceUses(accelStructFinalizeResourceUses);
-    const auto deferredShadowPrepareAccelStructFinalizeTaskResult = this.m_graph.addPayloadTask(accelStructFinalizeDesc, BarrierOnlyGraphTask());
+    const auto deferredShadowPrepareAccelStructFinalizeTaskResult = this.m_graph.addBarrierTask(accelStructFinalizeDesc);
     if(!deferredShadowPrepareAccelStructFinalizeTaskResult.has_value()){
         warning("RendererSystem: could not declare acceleration-structure final-state task");
         return MakeUnexpected(Failure());
@@ -734,7 +685,7 @@ b8 ShadowSoftwareBvhBuildChain::declare(
 
     GpuTaskId buildDependency = shadowPrepareDependency;
     for(in PreparedMeshSwBvhGraphResources resources : pureSoftwareMeshSwBvhGraphResources){
-        in PreparedMeshSwBvhBuild build = resources.build;
+        const PreparedMeshSwBvhBuild build = resources.build;
         if(!build.performRefit){
             if(!AppendShadowSoftwareBvhClear(this.m_graph, clearScheduling, firstTask, buildDependency, DeriveShadowPrepareSwBvhKeysClearIdentity(build.meshName), "Shadow Prepare SW-BVH Sort-Key Clear", resources.sortKeys, s_BvhInvalid)
                 || !AppendShadowSoftwareBvhClear(this.m_graph, clearScheduling, firstTask, buildDependency, DeriveShadowPrepareSwBvhParentClearIdentity(build.meshName), "Shadow Prepare SW-BVH Parent Clear", resources.parent, s_BvhInvalid)
@@ -762,7 +713,14 @@ b8 ShadowSoftwareBvhBuildChain::declare(
         }
         GpuTaskDesc buildDesc;
         buildDesc.setIdentity(buildIdentity.value()).setMarkerLabel("Shadow Prepare SW-BVH Build").setScheduling(buildScheduling).setDependency(buildDependency).setResourceUses(buildResourceUses);
-        const auto buildTaskResult = this.m_graph.addPayloadTask(buildDesc, ShadowPrepareSoftwareBvhBuildGraphTask(this.m_raytracingSystem, timingTicket, build));
+        mut RendererRayTracingSystem rtRef = this.m_raytracingSystem;
+        GpuGraphComputePass buildPass(this.m_graph, buildDesc, this.m_raytracingSystem.graphics(), this.m_raytracingSystem.kernelPipelineCache());
+        buildPass.setTimingTicket(timingTicket);
+        const auto buildTaskResult = buildPass.submitBatch(
+            lambda[mut rtRef, in build](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+                return rtRef.recordPreparedMeshSwBvhBuildAfterGraphClears(cmdCtx.commandList(), build);
+            }
+        );
         if(!buildTaskResult.has_value()){
             warning("RendererSystem: could not declare pure software BVH build callback");
             return false;

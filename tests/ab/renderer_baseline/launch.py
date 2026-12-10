@@ -44,21 +44,12 @@ class BaselinePaths:
     output_directory: Path
 
 
-def default_output_directory(root: Path, profile_name: str) -> Path:
-    return AB_LAUNCH.default_ab_output_directory(root, f"{LIT_RENDERER_BASELINE}/{profile_name}")
-
-
 def resolve_paths(args: argparse.Namespace, settings) -> BaselinePaths:
     profile = get_profile(args.profile)
     executable = BuildController.resolve_executable_path(settings, profile.target, args.executable, None, args.dry_run)
     runtime_directory = AB_LAUNCH.resolve_ab_runtime_directory(settings, args.runtime_dir, profile.runtime_directory)
     output_directory = AB_LAUNCH.resolve_ab_output_directory(settings, args.output_dir, f"{LIT_RENDERER_BASELINE}/{args.profile}")
     return BaselinePaths(executable, runtime_directory, output_directory)
-
-
-def build_target(args: argparse.Namespace, settings, environment) -> None:
-    profile = get_profile(args.profile)
-    BuildController.build_targets(args, settings, (profile.target,), environment)
 
 
 def runner_command(args: argparse.Namespace, paths: BaselinePaths) -> List[object]:

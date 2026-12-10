@@ -24,8 +24,6 @@ class OpaqueComputeEmulationProducerInputs{
     public usize materialTypedByteCount = 0u;
     public b8 materialDrawBuffersUploaded = false;
     public b8 csgFrameBuffersUploaded = false;
-    public b8 materialFrameStatesGraphOwned = false;
-    public b8 materialGeometryStatesGraphOwned = false;
 
     public OpaqueComputeEmulationProducerInputs(in DeferredGraphResourceImportResult resources){ this.resources = resources; }
 }
@@ -66,8 +64,6 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
         payload.instanceCount = inputs.instanceCount;
         payload.materialTypedByteCount = inputs.materialTypedByteCount;
         payload.materialDrawBuffersUploaded = inputs.materialDrawBuffersUploaded;
-        payload.materialFrameStatesGraphOwned = inputs.materialFrameStatesGraphOwned;
-        payload.materialGeometryStatesGraphOwned = inputs.materialGeometryStatesGraphOwned;
         const Array<GpuTaskResourceUse, 3u> uses(
             ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer),
             ReadBufferUse(inputs.resources.materialInstances, inputs.materialInstanceRange),
@@ -76,7 +72,20 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
         FixedVector<GpuTaskResourceSetUse, s_OpaqueProducerResourceSetUseCapacity> sets;
         this.appendSets(inputs, output, sets);
         const GpuTaskDesc desc = this.producerDesc(s_RenderNameRenderGraphicsPrefixOpaqueComputeEmulation, "Opaque Compute Emulation", dependency, uses, sets);
-        const auto added = this.m_graph.addPreparedPayloadTask(desc, payload);
+        const SharedPool pool = SharedPool();
+        const auto sharedResult = pool.make<OpaqueRegularComputeEmulationGraphTaskPayload>(payload);
+        if(!sharedResult.has_value()){
+            warning("RendererSystem: could not retain opaque compute-emulation producer state");
+            return MakeUnexpected(Failure());
+        }
+        const Shared<OpaqueRegularComputeEmulationGraphTaskPayload> sharedPayload = sharedResult.value();
+        GpuGraphComputePass computePass(this.m_graph, desc, payload.materialSystem.graphics(), payload.materialSystem.kernelPipelineCache());
+        computePass.setRebindableTimingTicket(payload.timingTicket);
+        const auto added = computePass.submitBatch(
+            lambda[in sharedPayload](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+                return sharedPayload.deref().record(cmdCtx.commandList());
+            }
+        );
         if(!added.has_value())
             warning("RendererSystem: could not declare opaque compute-emulation producer");
         return added;
@@ -94,8 +103,6 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
         payload.instanceCount = inputs.instanceCount;
         payload.materialTypedByteCount = inputs.materialTypedByteCount;
         payload.materialDrawBuffersUploaded = inputs.materialDrawBuffersUploaded;
-        payload.materialFrameStatesGraphOwned = inputs.materialFrameStatesGraphOwned;
-        payload.materialGeometryStatesGraphOwned = inputs.materialGeometryStatesGraphOwned;
         const Array<GpuTaskResourceUse, 8u> uses(
             ReadUse(inputs.resources.meshView, ResourceStates::ConstantBuffer),
             ReadBufferUse(inputs.resources.materialInstances, inputs.materialInstanceRange),
@@ -109,7 +116,20 @@ class OpaqueComputeEmulationProducerBuilder : NoCopy{
         FixedVector<GpuTaskResourceSetUse, s_OpaqueProducerResourceSetUseCapacity> sets;
         this.appendSets(inputs, output, sets);
         const GpuTaskDesc desc = this.producerDesc(s_RenderNameRenderGraphicsPrefixOpaqueCsgReceiverComputeEmulation, "Opaque CSG Receiver Compute Emulation", dependency, uses, sets);
-        const auto added = this.m_graph.addPreparedPayloadTask(desc, payload);
+        const SharedPool pool = SharedPool();
+        const auto sharedResult = pool.make<OpaqueCsgReceiverComputeEmulationGraphTaskPayload>(payload);
+        if(!sharedResult.has_value()){
+            warning("RendererSystem: could not retain opaque CSG receiver compute-emulation producer state");
+            return MakeUnexpected(Failure());
+        }
+        const Shared<OpaqueCsgReceiverComputeEmulationGraphTaskPayload> sharedPayload = sharedResult.value();
+        GpuGraphComputePass computePass(this.m_graph, desc, payload.materialSystem.graphics(), payload.materialSystem.kernelPipelineCache());
+        computePass.setRebindableTimingTicket(payload.timingTicket);
+        const auto added = computePass.submitBatch(
+            lambda[in sharedPayload](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+                return sharedPayload.deref().record(cmdCtx.commandList());
+            }
+        );
         if(!added.has_value())
             warning("RendererSystem: could not declare opaque CSG receiver compute-emulation producer");
         return added;

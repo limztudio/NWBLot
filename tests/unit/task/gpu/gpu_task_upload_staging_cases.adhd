@@ -1,0 +1,48 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/task/gpu/suite.adhd>
+
+[cpp_header("<tests/unit/task/gpu/upload_staging_test_helpers.h>"), cpp_name("::NWB::Tests::GpuUploadStagingUnitHelpers::VerifySingleCopyAndZeroCopyUploadsForBuffersAndTextures")]
+extern b8 VerifySingleCopyAndZeroCopyUploadsForBuffersAndTextures();
+
+[cpp_header("<tests/unit/task/gpu/upload_staging_test_helpers.h>"), cpp_name("::NWB::Tests::GpuUploadStagingUnitHelpers::VerifyStagingBackedCommandIrCaptureAndReplay")]
+extern b8 VerifyStagingBackedCommandIrCaptureAndReplay();
+
+[cpp_header("<tests/unit/task/gpu/upload_staging_test_helpers.h>"), cpp_name("::NWB::Tests::GpuUploadStagingUnitHelpers::VerifyTimelineGuardedStagingChunkRecyclingAndGeneration")]
+extern b8 VerifyTimelineGuardedStagingChunkRecyclingAndGeneration();
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyGpuUploadStaging_SingleCopyAndZeroCopy(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifySingleCopyAndZeroCopyUploadsForBuffersAndTextures());
+}
+
+void VerifyGpuUploadStaging_CommandIrCaptureAndReplay(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyStagingBackedCommandIrCaptureAndReplay());
+}
+
+void VerifyGpuUploadStaging_TimelineGuardedRecyclingAndGeneration(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyTimelineGuardedStagingChunkRecyclingAndGeneration());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(GpuTaskGraph, SingleCopyAndZeroCopyUploadsForBuffersAndTextures, VerifyGpuUploadStaging_SingleCopyAndZeroCopy)
+NWB_ADHD_GTEST(GpuTaskGraph, StagingBackedCommandIrCaptureAndReplay, VerifyGpuUploadStaging_CommandIrCaptureAndReplay)
+NWB_ADHD_GTEST(GpuTaskGraph, TimelineGuardedStagingChunkRecyclingAndGeneration, VerifyGpuUploadStaging_TimelineGuardedRecyclingAndGeneration)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

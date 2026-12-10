@@ -51,6 +51,9 @@ class ShadowReprojectMergeCombinedPipeline{
         const u32x2u fullDims = worldPosition.getDimensions();
         const u32 fullWidth = fullDims.x;
         const u32 fullHeight = fullDims.y;
+        u32 anyHistoryValid = 0u;
+        if(params.historyValid != 0u)
+            anyHistoryValid = 1u;
         b8 valid = false;
         NwbShadowMergeReprojection reprojection;
         b8 historyAccepted = false;
@@ -58,7 +61,7 @@ class ShadowReprojectMergeCombinedPipeline{
         NwbShadowMergePreparePixel(
             h, hw, hh, halfWidth, halfHeight,
             fullWidth, fullHeight, params.receiverFactor,
-            MatrixSingle(params.prevWorldToClip), params.historyValid,
+            MatrixSingle(params.prevWorldToClip), anyHistoryValid,
             geometryCurr, geometryPrev, worldPosition,
             valid, reprojection, historyAccepted, validTapMask
         );
@@ -68,10 +71,12 @@ class ShadowReprojectMergeCombinedPipeline{
                 GpuTexture2DArray<f32x4> softTrace = transparentSoftTrace;
                 GpuTexture2DArray<f32x4> historyIn = transparentHistoryIn;
                 GpuTexture2DArray<f32x4> momentsIn = transparentMomentsIn;
+                u32 channelHistoryMask = s_ShaderShadowCombinedHistoryTransparentMask;
                 if(channel == 0u){
                     softTrace = opaqueSoftTrace;
                     historyIn = opaqueHistoryIn;
                     momentsIn = opaqueMomentsIn;
+                    channelHistoryMask = s_ShaderShadowCombinedHistoryOpaqueMask;
                 }
                 const NwbShadowMergeResult result = NwbShadowMergeChannel(
                     texel,
@@ -80,7 +85,7 @@ class ShadowReprojectMergeCombinedPipeline{
                     hh,
                     slot,
                     valid,
-                    historyAccepted,
+                    historyAccepted && ((params.historyValid & channelHistoryMask) != 0u),
                     softTrace,
                     historyIn,
                     momentsIn,

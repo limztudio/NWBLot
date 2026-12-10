@@ -10,7 +10,7 @@
 
 
 u32 NwbCsgIntervalDispatchContextHeapSlot(in CsgIntervalDispatchPushConstants push){
-    return push.csgContextHeapSlot;
+    return push.csgContext.slot;
 }
 
 u32x2u NwbCsgIntervalDispatchWorkOffset(in CsgIntervalDispatchPushConstants push){

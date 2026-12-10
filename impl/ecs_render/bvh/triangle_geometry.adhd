@@ -38,11 +38,11 @@ VectorSingle NwbRayTraceNormalizeGeometryVector(in VectorSingle value){
 
 VectorSingle NwbRayTraceTriangleGeometricNormal(in NwbRtInstanceMaterial material, in u32 primitive, in f32x3x4u worldToObject){
     const u32 triangleBase = primitive * s_RaytraceTriangleCornerCount;
-    const GpuBuffer<u32> indexBuffer = NwbHeapRtIndices(material.indexSlot);
+    const GpuBuffer<u32> indexBuffer = material.indices;
     const u32 i0 = indexBuffer[triangleBase + 0u];
     const u32 i1 = indexBuffer[triangleBase + 1u];
     const u32 i2 = indexBuffer[triangleBase + 2u];
-    const GpuBuffer<f32x3u> positionBuffer = NwbHeapRtPositions(material.positionSlot);
+    const GpuBuffer<f32x3u> positionBuffer = material.positions;
     const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
     const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
     const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);
@@ -65,7 +65,7 @@ b8 NwbRayTraceCoplanarSeam(in u32 instanceMaterialHeapSlot, in u32 instance, in 
     if(firstPrimitive == secondPrimitive)
         return true;
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[instance];
-    const GpuBuffer<u32> indexBuffer = NwbHeapRtIndices(material.indexSlot);
+    const GpuBuffer<u32> indexBuffer = material.indices;
     const u32 firstBase = firstPrimitive * s_RaytraceTriangleCornerCount;
     const u32 secondBase = secondPrimitive * s_RaytraceTriangleCornerCount;
     const u32x3u first = u32x3u(indexBuffer[firstBase + 0u], indexBuffer[firstBase + 1u], indexBuffer[firstBase + 2u]);
@@ -81,7 +81,7 @@ b8 NwbRayTraceCoplanarSeam(in u32 instanceMaterialHeapSlot, in u32 instance, in 
         return false;
     if(Any(u32x3u(second[opposite]) == first))
         return false;
-    const GpuBuffer<f32x3u> positionBuffer = NwbHeapRtPositions(material.positionSlot);
+    const GpuBuffer<f32x3u> positionBuffer = material.positions;
     const VectorSingle v0 = VectorSingle(positionBuffer[first.x], 0.0f);
     const VectorSingle v1 = VectorSingle(positionBuffer[first.y], 0.0f);
     const VectorSingle v2 = VectorSingle(positionBuffer[first.z], 0.0f);
@@ -108,8 +108,8 @@ b8 NwbRayTraceIncidentBoundary(in NwbRtInstanceMaterial material, in u32 firstPr
         return false;
     if(All(Abs(secondWeights) > epsStrict) && !Any(secondWeights >= oneMinusEps))
         return false;
-    const GpuBuffer<u32> indexBuffer = NwbHeapRtIndices(material.indexSlot);
-    const GpuBuffer<f32x3u> positionBuffer = NwbHeapRtPositions(material.positionSlot);
+    const GpuBuffer<u32> indexBuffer = material.indices;
+    const GpuBuffer<f32x3u> positionBuffer = material.positions;
     const u32 firstBase = firstPrimitive * s_RaytraceTriangleCornerCount;
     const u32 secondBase = secondPrimitive * s_RaytraceTriangleCornerCount;
     const u32x3u first = u32x3u(indexBuffer[firstBase + 0u], indexBuffer[firstBase + 1u], indexBuffer[firstBase + 2u]);

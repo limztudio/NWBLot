@@ -3,14 +3,13 @@
 
 
 #include <impl/ecs_mesh/runtime/types.adhd>
+#include <impl/ecs_mesh/skinning/constants.adhd>
 #include <impl/ecs_skeleton/components.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_SkinJointWordCount = 2u;
-const u32 s_SkinJointBits = 16u;
 const usize s_SkinRestPositionElementBytes = 12u;
 const usize s_SkinRestNormalElementBytes = 8u;
 const usize s_SkinRestTangentElementBytes = 8u;
@@ -42,9 +41,9 @@ class MeshletRefTotalCounts{
 
 Array<u32, 2u> PackSkinInfluenceJoints(in SkinInfluence4 sourceSkin){
     Array<u32, 2u> packed;
-    for(u32 wordIndex = 0u; wordIndex < s_SkinJointWordCount; ++wordIndex){
+    for(u32 wordIndex = 0u; wordIndex < s_ShaderSkinnedMeshSkinJointWordCount; ++wordIndex){
         const u32 influenceIndex = wordIndex * 2u;
-        packed[wordIndex] = cast<u32>(sourceSkin.joint[influenceIndex]) | (cast<u32>(sourceSkin.joint[influenceIndex + 1u]) << s_SkinJointBits);
+        packed[wordIndex] = cast<u32>(sourceSkin.joint[influenceIndex]) | (cast<u32>(sourceSkin.joint[influenceIndex + 1u]) << s_SkinnedMeshSkinJointBits);
     }
     return packed;
 }

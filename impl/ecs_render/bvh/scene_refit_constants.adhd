@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 const u32 s_ShaderSceneBvhRefitInstanceBytes = 64u;
 const u32 s_ShaderSceneBvhRefitMeshSlotOffset = 48u;
 const u32 s_ShaderSceneBvhRefitGroupSize = 128u;
@@ -11,7 +17,7 @@ const u32 s_ShaderSceneBvhRefitModeRefit = 1u;
 [align(16)]
 class NwbSceneRefitInstance{
     public Array<f32x4, 3u> rows;
-    public u32 meshNodeSlot = 0xffffffffu;
+    public const GpuBuffer<NwbBvhNode> meshNodes;
     public Array<u32, 3u> reserved;
 }
 static_assert(size_of<NwbSceneRefitInstance>() == s_ShaderSceneBvhRefitInstanceBytes, "Scene refit instance ABI size mismatch");

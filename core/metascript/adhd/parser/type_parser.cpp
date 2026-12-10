@@ -81,7 +81,7 @@ b8 TryParseShaderIoAttribute(
 )noexcept{
     outErrorMsg = nullptr;
     if(attr.name == KeywordSemantics::s_Semantic){
-        if(!allowIoAttributes || attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
+        if(!allowIoAttributes || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
             outErrorMsg = "'[semantic(\"...\")]' expects one non-empty string literal argument";
             return false;
         }
@@ -89,7 +89,7 @@ b8 TryParseShaderIoAttribute(
         return true;
     }
     if(attr.name == KeywordSemantics::s_VkLocation){
-        if(!allowIoAttributes || attr.arguments.size() != 1u || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)){
+        if(!allowIoAttributes || attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)){
             outErrorMsg = "'[vk_location(index)]' expects one integer or identifier argument";
             return false;
         }
@@ -119,6 +119,8 @@ b8 TryParseShaderIoAttribute(
         bit = ShaderInterpolationFlags::Centroid;
     else if(attr.name == KeywordSemantics::s_Sample)
         bit = ShaderInterpolationFlags::Sample;
+    else if(attr.name == KeywordSemantics::s_PerPrimitive)
+        bit = ShaderInterpolationFlags::PerPrimitive;
     else
         return false;
 
@@ -126,7 +128,11 @@ b8 TryParseShaderIoAttribute(
         return false;
     const u8 nextMask = static_cast<u8>(inOutInterpMask | bit);
     if((nextMask & ShaderInterpolationFlags::NoInterpolation) != 0u && (nextMask & ~ShaderInterpolationFlags::NoInterpolation) != 0u){
-        outErrorMsg = "'nointerpolation' cannot be combined with 'noperspective', 'centroid', or 'sample'";
+        outErrorMsg = "'nointerpolation' cannot be combined with 'noperspective', 'centroid', 'sample', or 'perprimitive'";
+        return false;
+    }
+    if((nextMask & ShaderInterpolationFlags::PerPrimitive) != 0u && (nextMask & ~ShaderInterpolationFlags::PerPrimitive) != 0u){
+        outErrorMsg = "'perprimitive' cannot be combined with 'nointerpolation', 'noperspective', 'centroid', or 'sample'";
         return false;
     }
     inOutInterpMask = nextMask;
@@ -180,10 +186,18 @@ TypeRef* TypeParser::parseType(const b8 allowRefMode, const b8 allowAuto, const 
     }
 
     TypeRef* type = AllocateAstNode<TypeRef>(m_cursor.arena());
-    type->name = m_cursor.current().text;
+    MStringView typeName = m_cursor.current().text;
     type->refMode = refMode;
     type->span = startSpan;
     m_cursor.advance();
+
+    while(!BuiltinTypeSemantics::IsFuncTypeName(typeName) && m_cursor.check(TokenType::ColonColon) && m_cursor.peekNextToken().type == TokenType::Identifier){
+        m_cursor.advance();
+        const MStringView memberName = m_cursor.current().text;
+        m_cursor.advance();
+        typeName = JoinScopedCppName(m_cursor.arena(), typeName, memberName);
+    }
+    type->name = typeName;
 
     if(BuiltinTypeSemantics::IsFuncTypeName(type->name)){
         type->isFuncType = true;
@@ -359,14 +373,22 @@ b8 TypeParser::parseTypeArgList(MVector<TypeArg>& outArgs){
                 return false;
         }
         else{
+            const ParserCursor::Checkpoint argCp = m_cursor.save();
             arg.type = parseType(true, false, true);
             if(!arg.type)
                 return false;
             if(m_pendingRightAngles == 0u && arg.type->refMode == ParamPassingMode::None && !arg.type->isFuncType && arg.type->templateArgs.empty()){
                 const TokenType::Enum curType = m_cursor.current().type;
                 if(curType == TokenType::ColonColon || curType == TokenType::Dot || (curType != TokenType::Greater && curType != TokenType::GreaterGreater && OperatorSemantics::BinaryOperatorPrecedence(curType) > 0u)){
-                    Expr* head = MakeIdentifierExpr(m_cursor.arena(), arg.type->name, arg.type->span);
-                    arg.constantExpr = exprParser.parseTemplateConstantArgTail(head);
+                    if(arg.type->name.find(ContractSemantics::s_CppScopeSeparator) != MStringView::npos){
+                        m_cursor.restore(argCp);
+                        m_pendingRightAngles = 0u;
+                        arg.constantExpr = exprParser.parseTemplateConstantArg();
+                    }
+                    else{
+                        Expr* head = MakeIdentifierExpr(m_cursor.arena(), arg.type->name, arg.type->span);
+                        arg.constantExpr = exprParser.parseTemplateConstantArgTail(head);
+                    }
                     if(!arg.constantExpr)
                         return false;
                     arg.type = nullptr;
@@ -433,6 +455,10 @@ b8 TypeParser::parseParamList(MVector<ParamDecl>& outParams, const b8 allowAuto,
                     }
                     param.isGloballyCoherent = true;
                     continue;
+                }
+                if(KeywordSemantics::IsProhibitedGeometryInputPrimitiveAttr(attr.name)){
+                    m_cursor.error(attr.line, attr.column, "'[point]'/'[line]'/'[triangle]'/'[lineadj]'/'[triangleadj]' attributes are prohibited in adhd; geometry input primitive is decided automatically from the input 'Array<T, N>' count");
+                    return false;
                 }
                 const char* ioErr = nullptr;
                 if(!TryParseShaderIoAttribute(attr, true, param.shaderSemantic, param.vkLocationText, param.hasVkLocation, param.shaderInterpolationMask, param.isRowMajor, ioErr)){

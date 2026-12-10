@@ -431,29 +431,128 @@ void PruneUnusedEcsPhysicsAssetCache(mut EcsPhysicsAssetCache cache, mut Physics
 }
 
 class EcsScopedEntityNames{
-    public HashMap<Name, EntityID> globalNames;
+    public SceneEntityNameIndex index;
     public HashMap<EntityID, u32> entityToScope;
-    public Vector<HashMap<Name, EntityID>> scopes;
-}
+    public u32 nextScopeId = 1u;
 
-EntityID ResolveEcsScopedEntityName(in EcsScopedEntityNames scopedNames, in EntityID requester, in Name targetName){
-    if(targetName == s_NameNone)
-        return s_InvalidEntityId;
-    if(requester.valid()){
-        const auto scopeIt = scopedNames.entityToScope.find(requester);
-        if(scopeIt != scopedNames.entityToScope.end()){
-            const u32 scopeId = scopeIt.value();
-            if(scopeId < cast<u32>(scopedNames.scopes.size())){
-                const auto scopedIt = scopedNames.scopes[scopeId].find(targetName);
-                if(scopedIt != scopedNames.scopes[scopeId].end())
-                    return scopedIt.value();
+    public b8 isValidScope(in u32 scopeId)const{
+        return scopeId != 0u && scopeId < this.nextScopeId;
+    }
+
+    public u32 allocateScope(){
+        const u32 scopeId = this.nextScopeId;
+        ++this.nextScopeId;
+        return scopeId;
+    }
+
+    public u32 scopeForEntity(in EntityID entity)const{
+        if(!entity.valid())
+            return 0u;
+        const auto it = this.entityToScope.find(entity);
+        if(it == this.entityToScope.end() || !this.isValidScope(it.value()))
+            return 0u;
+        return it.value();
+    }
+
+    public EntityID resolve(in EntityID requester, in Name targetName)const{
+        return this.index.findWithScope(this.scopeForEntity(requester), targetName);
+    }
+
+    public EntityID findFallback(in Name targetName)const{
+        if(targetName == s_NameNone)
+            return s_InvalidEntityId;
+        const auto found = this.index.fallback.find(targetName);
+        if(found == this.index.fallback.end())
+            return s_InvalidEntityId;
+        return found.value();
+    }
+
+    public void insertName(in Name tag, in EntityID entity, in b8 updateFallback){
+        if(tag == s_NameNone || !entity.valid())
+            return;
+        if(updateFallback)
+            this.index.fallback.insert_or_assign(tag, entity);
+        const u32 scopeId = this.scopeForEntity(entity);
+        if(scopeId != 0u)
+            this.index.scoped.insert_or_assign(SceneScopedNameKey(scopeId, tag), entity);
+    }
+
+    public void insertScopedName(in u32 scopeId, in Name tag, in EntityID entity, in b8 updateFallback){
+        if(!this.isValidScope(scopeId) || tag == s_NameNone || !entity.valid())
+            return;
+        this.entityToScope.insert_or_assign(entity, scopeId);
+        this.index.scoped.insert_or_assign(SceneScopedNameKey(scopeId, tag), entity);
+        if(updateFallback)
+            this.index.fallback.insert_or_assign(tag, entity);
+    }
+
+    public b8 eraseIfMatches(in Name tag, in EntityID entity){
+        if(tag == s_NameNone)
+            return false;
+        b8 erasedAny = false;
+        const auto foundFallback = this.index.fallback.find(tag);
+        if(foundFallback != this.index.fallback.end() && foundFallback.value() == entity){
+            this.index.fallback.erase(foundFallback);
+            erasedAny = true;
+        }
+        const u32 scopeId = this.scopeForEntity(entity);
+        if(scopeId != 0u){
+            const auto foundScoped = this.index.scoped.find(SceneScopedNameKey(scopeId, tag));
+            if(foundScoped != this.index.scoped.end() && foundScoped.value() == entity){
+                this.index.scoped.erase(foundScoped);
+                erasedAny = true;
             }
         }
+        return erasedAny;
     }
-    const auto globalIt = scopedNames.globalNames.find(targetName);
-    if(globalIt != scopedNames.globalNames.end())
-        return globalIt.value();
-    return s_InvalidEntityId;
+
+    public b8 recoverName(in Name tag, in EntityID entity, in World world){
+        if(tag == s_NameNone || !entity.valid() || !world.alive(entity))
+            return false;
+        b8 recovered = false;
+        const auto fallbackIt = this.index.fallback.find(tag);
+        if(fallbackIt == this.index.fallback.end() || !fallbackIt.value().valid() || !world.alive(fallbackIt.value())){
+            this.index.fallback.insert_or_assign(tag, entity);
+            recovered = true;
+        }
+        const u32 scopeId = this.scopeForEntity(entity);
+        if(scopeId != 0u){
+            const SceneScopedNameKey key(scopeId, tag);
+            const auto scopedIt = this.index.scoped.find(key);
+            if(scopedIt == this.index.scoped.end() || !scopedIt.value().valid() || !world.alive(scopedIt.value())){
+                this.index.scoped.insert_or_assign(key, entity);
+                recovered = true;
+            }
+        }
+        return recovered;
+    }
+
+    public b8 pruneDeadNames(in World world, mut Vector<Name> staleNames){
+        b8 prunedAny = false;
+        if(!this.index.fallback.empty()){
+            staleNames.clear();
+            for(auto it = this.index.fallback.begin(); it != this.index.fallback.end(); ++it){
+                if(!it.value().valid() || !world.alive(it.value()))
+                    staleNames.push_back(it.key());
+            }
+            for(usize i = 0u; i < staleNames.size(); ++i){
+                this.index.fallback.erase(staleNames[i]);
+                prunedAny = true;
+            }
+        }
+        if(!this.index.scoped.empty()){
+            Vector<SceneScopedNameKey> staleScopedKeys;
+            for(auto it = this.index.scoped.begin(); it != this.index.scoped.end(); ++it){
+                if(!it.value().valid() || !world.alive(it.value()))
+                    staleScopedKeys.push_back(it.key());
+            }
+            for(usize i = 0u; i < staleScopedKeys.size(); ++i){
+                this.index.scoped.erase(staleScopedKeys[i]);
+                prunedAny = true;
+            }
+        }
+        return prunedAny;
+    }
 }
 
 b8 EcsF32x3BitEqual(in VectorSingle a, in VectorSingle b){
@@ -807,6 +906,8 @@ class EcsPhysicsSyncScratch{
     public u64 lastSyncedColWithXfCount = 0u;
     public b8 hierarchyCacheValid = false;
     public b8 cachedHasAnyPhysicsParents = false;
+    public b8 cachedHasDynamicBodyWithParent = false;
+    public b8 cachedHasNonRbChildOfDynamicBody = false;
     public b8 hasSyncedPhysicsEntityCounts = false;
     public b8 syncedSceneEntityNameVersionValid = false;
     public Vector<EcsCharacterPairwiseEntry> characterPairwiseEntriesScratch;
@@ -848,6 +949,8 @@ class EcsPhysicsSyncScratch{
     public b8 cachedSceneParentScanValid = false;
     public b8 cachedSceneParentHasNamedPhysics = false;
     public Vector<EntityID> unresolvedNamedSceneParents;
+    public HashMap<EntityID, BodyId> fractureChunkEntityToBody;
+    public Vector<GpuPhysicsKinematicVelocityPatch> residentKinematicPatchesScratch;
 }
 
 void MarkStaticBodyMoved(in BodyId bodyId, mut Vector<u8> movedFlags, mut Vector<u32> movedIndices){
@@ -1160,6 +1263,34 @@ b8 EntityHasRigidBodyAncestor(in EntityID entity, in World world){
     return false;
 }
 
+b8 EntityHasDynamicRigidBodyAncestor(in EntityID entity, in World world){
+    EntityID slow = entity;
+    EntityID fast = entity;
+    b8 fastActive = true;
+    while(true){
+        EntityID parent = s_InvalidEntityId;
+        if(!AdvancePhysicsOrSceneParent(slow, world, parent))
+            return false;
+        if(world.hasComponent<RigidBodyComponent>(parent)){
+            in RigidBodyComponent rb = world.getComponent<RigidBodyComponent>(parent);
+            if(rb.type != BodyType::Static && rb.isEnabled)
+                return true;
+        }
+        slow = parent;
+        if(fastActive){
+            EntityID fastNext1 = s_InvalidEntityId;
+            EntityID fastNext2 = s_InvalidEntityId;
+            if(!AdvancePhysicsOrSceneParent(fast, world, fastNext1) || !AdvancePhysicsOrSceneParent(fastNext1, world, fastNext2))
+                fastActive = false;
+            else
+                fast = fastNext2;
+            if(fastActive && fast == slow)
+                return false;
+        }
+    }
+    return false;
+}
+
 b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scratch){
     const u64 physParentVer = world.componentMutationVersion<PhysicsParentComponent>();
     const u64 sceneParentVer = world.componentMutationVersion<SceneParentComponent>();
@@ -1218,12 +1349,14 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
     const b8 hasSceneParent = world.view<SceneParentComponent>().candidateCount() > 0u;
     const b8 hasLocalXf = world.view<LocalTransformComponent>().candidateCount() > 0u;
     b8 hasAny = hasPhysParent;
+    b8 hasDynamicBodyWithParent = false;
+    b8 hasNonRbChildOfDynamicBody = false;
     if(hasPhysParent || (hasSceneParent && hasLocalXf)){
         b8 disableCache = false;
         u32 maxChildDepth = 0u;
         mut World worldMut = world;
         world.view<LocalTransformComponent, TransformComponent>().each(
-            lambda[mut worldMut, mut scratch, mut hasAny, mut maxChildDepth, mut disableCache](
+            lambda[mut worldMut, mut scratch, mut hasAny, mut hasDynamicBodyWithParent, mut hasNonRbChildOfDynamicBody, mut maxChildDepth, mut disableCache](
                 in EntityID entity,
                 in LocalTransformComponent local,
                 in TransformComponent xf
@@ -1236,8 +1369,12 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
                     return;
                 hasAny = true;
                 const Optional<mut RigidBodyComponent> rbOpt = worldMut.borrowComponent<RigidBodyComponent>(entity);
-                if(rbOpt.has_value() && rbOpt.value().type != BodyType::Static && rbOpt.value().isEnabled)
+                if(rbOpt.has_value() && rbOpt.value().type != BodyType::Static && rbOpt.value().isEnabled){
+                    hasDynamicBodyWithParent = true;
                     return;
+                }
+                if(!hasNonRbChildOfDynamicBody && EntityHasDynamicRigidBodyAncestor(entity, worldMut))
+                    hasNonRbChildOfDynamicBody = true;
                 const u32 rawDepth = ResolvePhysicsParentDepthChecked(entity, worldMut, disableCache);
                 if(rawDepth == 0u)
                     return;
@@ -1248,6 +1385,8 @@ b8 RefreshPhysicsHierarchyCache(mut World world, mut EcsPhysicsSyncScratch scrat
     }
 
     scratch.cachedHasAnyPhysicsParents = hasAny;
+    scratch.cachedHasDynamicBodyWithParent = hasDynamicBodyWithParent;
+    scratch.cachedHasNonRbChildOfDynamicBody = hasNonRbChildOfDynamicBody;
     scratch.hierarchyCacheValid = true;
     return hasAny;
 }
@@ -1884,7 +2023,6 @@ void ResolvePhysicsConfigSettings(
                 const b8 wdOk = physicsWorld.setWorldDef(wd);
                 physicsWorld.setBackendMode(cfg.backendMode);
                 physicsWorld.setGpuDispatchThreshold(cfg.gpuDispatchThreshold);
-                physicsWorld.setGpuWorkloadFraction(cfg.gpuWorkloadFraction);
                 physicsWorld.setWarmStarting(cfg.enableWarmStarting);
                 physicsWorld.setEnableGpuCollision(cfg.enableGpuCollision);
                 physicsWorld.setForceGpuCollision(cfg.forceGpuCollision);
@@ -5981,22 +6119,7 @@ b8 EraseSyncedTagIfUnused(
     }
     if(stillInUse)
         return false;
-    b8 erasedAny = false;
-    const auto foundGlobal = scopedNames.globalNames.find(oldTag);
-    if(foundGlobal != scopedNames.globalNames.end() && foundGlobal.value() == entity){
-        scopedNames.globalNames.erase(oldTag);
-        erasedAny = true;
-    }
-    const auto scopeIt = scopedNames.entityToScope.find(entity);
-    if(scopeIt != scopedNames.entityToScope.end() && scopeIt.value() < cast<u32>(scopedNames.scopes.size())){
-        mut HashMap<Name, EntityID> scopeMap = scopedNames.scopes[scopeIt.value()];
-        const auto foundScoped = scopeMap.find(oldTag);
-        if(foundScoped != scopeMap.end() && foundScoped.value() == entity){
-            scopeMap.erase(oldTag);
-            erasedAny = true;
-        }
-    }
-    return erasedAny;
+    return scopedNames.eraseIfMatches(oldTag, entity);
 }
 
 b8 SyncComponentEntityTag(
@@ -6019,61 +6142,16 @@ b8 SyncComponentEntityTag(
         }
         if(entityTag != s_NameNone){
             syncedTags.insert_or_assign(entity, entityTag);
-            scopedNames.globalNames.insert_or_assign(entityTag, entity);
-            const auto scopeIt = scopedNames.entityToScope.find(entity);
-            if(scopeIt != scopedNames.entityToScope.end() && scopeIt.value() < cast<u32>(scopedNames.scopes.size()))
-                scopedNames.scopes[scopeIt.value()].insert_or_assign(entityTag, entity);
+            scopedNames.insertName(entityTag, entity, true);
         }
         else{
             syncedTags.erase(entity);
         }
         return true;
     }
-    if(needTagRecovery && entityTag != s_NameNone){
-        b8 recovered = false;
-        const auto globalIt = scopedNames.globalNames.find(entityTag);
-        if(globalIt == scopedNames.globalNames.end() || !globalIt.value().valid() || !world.alive(globalIt.value())){
-            scopedNames.globalNames.insert_or_assign(entityTag, entity);
-            recovered = true;
-        }
-        const auto scopeIt = scopedNames.entityToScope.find(entity);
-        if(scopeIt != scopedNames.entityToScope.end() && scopeIt.value() < cast<u32>(scopedNames.scopes.size())){
-            mut HashMap<Name, EntityID> scopeMap = scopedNames.scopes[scopeIt.value()];
-            const auto scopedIt = scopeMap.find(entityTag);
-            if(scopedIt == scopeMap.end() || !scopedIt.value().valid() || !world.alive(scopedIt.value())){
-                scopeMap.insert_or_assign(entityTag, entity);
-                recovered = true;
-            }
-        }
-        return recovered;
-    }
+    if(needTagRecovery && entityTag != s_NameNone)
+        return scopedNames.recoverName(entityTag, entity, world);
     return false;
-}
-
-b8 RestoreSingleScopedEntityName(
-    in Name tag,
-    in EntityID ent,
-    in World world,
-    mut EcsScopedEntityNames scopedNames
-){
-    if(tag == s_NameNone || !ent.valid() || !world.alive(ent))
-        return false;
-    b8 restored = false;
-    const auto namedIt = scopedNames.globalNames.find(tag);
-    if(namedIt == scopedNames.globalNames.end() || !namedIt.value().valid() || !world.alive(namedIt.value())){
-        scopedNames.globalNames.insert_or_assign(tag, ent);
-        restored = true;
-    }
-    const auto scopeIt = scopedNames.entityToScope.find(ent);
-    if(scopeIt != scopedNames.entityToScope.end() && scopeIt.value() < cast<u32>(scopedNames.scopes.size())){
-        mut HashMap<Name, EntityID> scopeMap = scopedNames.scopes[scopeIt.value()];
-        const auto scopedIt = scopeMap.find(tag);
-        if(scopedIt == scopeMap.end() || !scopedIt.value().valid() || !world.alive(scopedIt.value())){
-            scopeMap.insert_or_assign(tag, ent);
-            restored = true;
-        }
-    }
-    return restored;
 }
 
 b8 RestoreMissingNamedEntities(
@@ -6087,21 +6165,21 @@ b8 RestoreMissingNamedEntities(
 ){
     b8 restored = false;
     for(in auto kv : manualNamedEntities){
-        if(RestoreSingleScopedEntityName(kv.first, kv.second, world, scopedNames))
+        if(scopedNames.recoverName(kv.first, kv.second, world))
             restored = true;
     }
     for(in auto kv : syncedSceneEntityNames){
-        if(RestoreSingleScopedEntityName(kv.second, kv.first, world, scopedNames))
+        if(scopedNames.recoverName(kv.second, kv.first, world))
             restored = true;
     }
     if(!restoreComponents)
         return restored;
     for(in auto kv : syncedRigidBodyTags){
-        if(RestoreSingleScopedEntityName(kv.second, kv.first, world, scopedNames))
+        if(scopedNames.recoverName(kv.second, kv.first, world))
             restored = true;
     }
     for(in auto kv : syncedColliderTags){
-        if(RestoreSingleScopedEntityName(kv.second, kv.first, world, scopedNames))
+        if(scopedNames.recoverName(kv.second, kv.first, world))
             restored = true;
     }
     return restored;
@@ -6161,11 +6239,10 @@ b8 SyncEcsSceneEntityNames(
                 const auto scopeMapIt = scratch.sceneScopeIdToPhysicsScopeId.find(comp.scopeId);
                 if(scopeMapIt != scratch.sceneScopeIdToPhysicsScopeId.end()){
                     physScope = scopeMapIt.value();
-                    hasPhysScope = physScope < cast<u32>(scopedNames.scopes.size());
+                    hasPhysScope = scopedNames.isValidScope(physScope);
                 }
                 if(!hasPhysScope){
-                    physScope = cast<u32>(scopedNames.scopes.size());
-                    scopedNames.scopes.push_back(HashMap<Name, EntityID>());
+                    physScope = scopedNames.allocateScope();
                     scratch.sceneScopeIdToPhysicsScopeId.insert_or_assign(comp.scopeId, physScope);
                     hasPhysScope = true;
                 }
@@ -6182,16 +6259,16 @@ b8 SyncEcsSceneEntityNames(
                     scratch.syncedSceneEntityNames.insert_or_assign(entity, comp.name);
                     anyChanged = true;
                 }
-                const auto globalIt = scopedNames.globalNames.find(comp.name);
-                if(isNewEntry || globalIt == scopedNames.globalNames.end() || globalIt.value() != entity){
-                    scopedNames.globalNames.insert_or_assign(comp.name, entity);
+                const auto fallbackIt = scopedNames.index.fallback.find(comp.name);
+                if(isNewEntry || fallbackIt == scopedNames.index.fallback.end() || fallbackIt.value() != entity){
+                    scopedNames.index.fallback.insert_or_assign(comp.name, entity);
                     anyChanged = true;
                 }
                 if(hasPhysScope){
-                    mut HashMap<Name, EntityID> scopeMap = scopedNames.scopes[physScope];
-                    const auto scopedIt = scopeMap.find(comp.name);
-                    if(scopedIt == scopeMap.end() || scopedIt.value() != entity){
-                        scopeMap.insert_or_assign(comp.name, entity);
+                    const SceneScopedNameKey key(physScope, comp.name);
+                    const auto scopedIt = scopedNames.index.scoped.find(key);
+                    if(scopedIt == scopedNames.index.scoped.end() || scopedIt.value() != entity){
+                        scopedNames.index.scoped.insert_or_assign(key, entity);
                         anyChanged = true;
                     }
                 }
@@ -6444,26 +6521,6 @@ void PruneDeadEntityMapKeys<TVal>(
     deadScratch.clear();
 }
 
-void PruneDeadNameEntityMap(
-    in World world,
-    mut HashMap<Name, EntityID> nameMap,
-    mut Vector<Name> staleScratch,
-    mut b8 outPrunedAny
-){
-    if(nameMap.empty())
-        return;
-    staleScratch.clear();
-    for(in auto kv : nameMap){
-        if(!kv.second.valid() || !world.alive(kv.second))
-            staleScratch.push_back(kv.first);
-    }
-    for(usize i = 0u; i < staleScratch.size(); ++i){
-        nameMap.erase(staleScratch[i]);
-        outPrunedAny = true;
-    }
-    staleScratch.clear();
-}
-
 void PruneSyncedEntityTags<TComp>(
     mut World world,
     mut HashMap<EntityID, Name> tagMap,
@@ -6607,19 +6664,12 @@ void PruneEntityPhysicsRecordsByFlags(
         }
     }
 
-    if(needBodyPrune)
-        PruneDeadNameEntityMap(world, scopedNames.globalNames, scratch.staleNames, outPrunedAnyTag);
-
-    if(needBodyPrune && !scopedNames.scopes.empty()){
-        for(usize si = 0u; si < scopedNames.scopes.size(); ++si)
-            PruneDeadNameEntityMap(world, scopedNames.scopes[si], scratch.staleNames, outPrunedAnyTag);
-    }
-
-    if(needBodyPrune)
+    if(needBodyPrune){
+        if(scopedNames.pruneDeadNames(world, scratch.staleNames))
+            outPrunedAnyTag = true;
         PruneDeadEntityMapKeys<u32>(world, scopedNames.entityToScope, scratch.staleRbTags);
-
-    if(needBodyPrune)
         PruneSyncedEntityTags<RigidBodyComponent>(world, syncedRigidBodyTags, scopedNames, scratch.staleRbTags, outPrunedAnyTag);
+    }
 
     if(needShapePrune)
         PruneSyncedEntityTags<ColliderComponent>(world, syncedColliderTags, scopedNames, scratch.staleColTags, outPrunedAnyTag);
@@ -6763,17 +6813,7 @@ void PruneRemovedPhysicsEntities(
             const Name deadTag = scratch.staleNames[i];
             const auto manualIt = scratch.manualNamedEntities.find(deadTag);
             if(manualIt != scratch.manualNamedEntities.end()){
-                const EntityID deadEnt = manualIt.value();
-                const auto namedIt = scopedNames.globalNames.find(deadTag);
-                if(namedIt != scopedNames.globalNames.end() && namedIt.value() == deadEnt)
-                    scopedNames.globalNames.erase(deadTag);
-                const auto scopeIt = scopedNames.entityToScope.find(deadEnt);
-                if(scopeIt != scopedNames.entityToScope.end() && scopeIt.value() < cast<u32>(scopedNames.scopes.size())){
-                    mut HashMap<Name, EntityID> scopeMap = scopedNames.scopes[scopeIt.value()];
-                    const auto scopedIt = scopeMap.find(deadTag);
-                    if(scopedIt != scopeMap.end() && scopedIt.value() == deadEnt)
-                        scopeMap.erase(deadTag);
-                }
+                scopedNames.eraseIfMatches(deadTag, manualIt.value());
                 scratch.manualNamedEntities.erase(deadTag);
             }
             outPrunedAnyTag = true;
@@ -7748,7 +7788,7 @@ EntityID ResolveNamedJointTargetEntity(
     mut EntityID inOutEntity
 ){
     if((!inOutEntity.valid() || !world.alive(inOutEntity) || forceReResolve) && entityName != s_NameNone){
-        const EntityID resolved = ResolveEcsScopedEntityName(scopedNames, ownerEntity, entityName);
+        const EntityID resolved = scopedNames.resolve(ownerEntity, entityName);
         if(resolved.valid())
             inOutEntity = resolved;
         else
@@ -8675,7 +8715,7 @@ EntityID ResolveSkinnedColliderSkeletonEntity(
 ){
     EntityID skelEnt = binding.skeletonEntity;
     if((!skelEnt.valid() || !world.alive(skelEnt)) && binding.skeletonEntityName != s_NameNone)
-        skelEnt = ResolveEcsScopedEntityName(scopedNames, entity, binding.skeletonEntityName);
+        skelEnt = scopedNames.resolve(entity, binding.skeletonEntityName);
     if(!skelEnt.valid() || !world.alive(skelEnt))
         return entity;
     return skelEnt;
@@ -10787,7 +10827,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                             mut PhysicsParentComponent pp
                         ) -> void{
                             if(pp.parentEntityName != s_NameNone){
-                                const EntityID resolvedParent = ResolveEcsScopedEntityName(scopedNamesForParent, entity, pp.parentEntityName);
+                                const EntityID resolvedParent = scopedNamesForParent.resolve(entity, pp.parentEntityName);
                                 EntityID nextParent = s_InvalidEntityId;
                                 if(resolvedParent.valid() && resolvedParent != entity && world.alive(resolvedParent))
                                     nextParent = resolvedParent;
@@ -10808,7 +10848,7 @@ void SyncEcsEntitiesToPhysicsWorld(
                             mut SceneParentComponent sp
                         ) -> void{
                             if(sp.parentEntityName != s_NameNone){
-                                const EntityID resolvedParent = ResolveEcsScopedEntityName(scopedNamesForParent, entity, sp.parentEntityName);
+                                const EntityID resolvedParent = scopedNamesForParent.resolve(entity, sp.parentEntityName);
                                 EntityID nextParent = s_InvalidEntityId;
                                 if(resolvedParent.valid() && resolvedParent != entity && world.alive(resolvedParent))
                                     nextParent = resolvedParent;
@@ -11108,8 +11148,8 @@ void SyncEcsEntitiesToPhysicsWorld(
                 const b8 curCustomMax = (physicsWorld.m_bodies[bodyId.index].flags & cast<u32>(BodyFlags::HasCustomMaxAngularVelocity)) != 0u;
                 if(physicsWorld.m_bodies[bodyId.index].maxAngularVelocity != effMaxAngVel || curCustomMax != (effMaxAngVel > 0.0f))
                     physicsWorld.setBodyMaxAngularVelocity(bodyId, effMaxAngVel);
-                const u32 targetLocks = rb.motionLocks & 0x3Fu;
-                if((physicsWorld.m_bodies[bodyId.index].flags & 0x3Fu) != targetLocks)
+                const u32 targetLocks = cast<u32>(rb.motionLocks) & cast<u32>(MotionLockFlags::All);
+                if((physicsWorld.m_bodies[bodyId.index].flags & cast<u32>(MotionLockFlags::All)) != targetLocks)
                     physicsWorld.setMotionLocks(bodyId, rb.motionLocks);
                 if(physicsWorld.m_bodies[bodyId.index].userData != rb.userData)
                     physicsWorld.setBodyUserData(bodyId, rb.userData);
@@ -11638,6 +11678,196 @@ void ApplyKinematicTargetsFromEcs(
             }
         }
         physicsWorld.setKinematicTarget(driven.bodyId, targetXf, fixedDt);
+    }
+}
+
+b8 DrivenKinematicsHaveSleepingJointNeighbor(
+    in Vector<EcsDrivenKinematicEntry> drivenKinematicEntries,
+    in PhysicsWorld physicsWorld
+){
+    for(usize i = 0u; i < drivenKinematicEntries.size(); ++i){
+        const BodyId bId = drivenKinematicEntries[i].bodyId;
+        if(!physicsWorld.isValidBody(bId))
+            continue;
+        in Body body = physicsWorld.m_bodies[bId.index];
+        u32 jKey = body.headJointKey;
+        while(jKey != s_NullIndex){
+            const u32 jId = DecodeJointKeyId(jKey);
+            const u32 edgeIdx = DecodeJointKeyEdge(jKey);
+            in Joint j = physicsWorld.m_joints[jId];
+            if(j.alive() && j.enabled()){
+                const u32 otherBodyId = j.edges[edgeIdx ^ 1u].bodyId;
+                if(otherBodyId < physicsWorld.m_bodies.size() && physicsWorld.m_bodies[otherBodyId].alive && physicsWorld.m_bodies[otherBodyId].setIndex >= 3u)
+                    return true;
+            }
+            jKey = j.edges[edgeIdx].nextKey;
+        }
+    }
+    return false;
+}
+
+b8 StageSingleResidentKinematicTargetPatch(
+    in BodyId bodyId,
+    in Transform3D targetXf,
+    in f32 invDt,
+    in PhysicsGpuDispatcher gpuDispatcher,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<GpuPhysicsKinematicVelocityPatch> outPatches
+){
+    if(!physicsWorld.isValidBody(bodyId))
+        return true;
+    const u32 idx = bodyId.index;
+    in Body body = physicsWorld.m_bodies[idx];
+    if(body.type != BodyType::Kinematic || body.setIndex != s_AwakeSetIndex)
+        return false;
+    if(body.localIndex >= physicsWorld.m_solverSets[s_AwakeSetIndex].sims.size() || body.localIndex >= physicsWorld.m_solverSets[s_AwakeSetIndex].states.size())
+        return false;
+
+    const u32 resSlot = gpuDispatcher.residentSlotForBodyFast(idx);
+    if(resSlot == s_NullIndex)
+        return false;
+
+    const VectorSingle targetPos = VectorSingle(targetXf.position);
+    const VectorSingle rawTargetRot = VectorSingle(targetXf.rotation);
+    if(!IsValidPositionVec3(targetPos) || !IsFinite(rawTargetRot))
+        return true;
+
+    in BodySim sim = physicsWorld.m_solverSets[s_AwakeSetIndex].sims[body.localIndex];
+    const VectorSingle curPos = VectorSingle(sim.transform.position);
+    const VectorSingle curQ = SafeNormalizeQuat(VectorSingle(sim.transform.rotation));
+    const VectorSingle targetQ = SafeNormalizeQuat(rawTargetRot);
+
+    VectorSingle linVel(0.0f);
+    VectorSingle angVel(0.0f);
+    ComputeKinematicTargetVelocities(curPos, curQ, targetPos, targetQ, body.flags, invDt, linVel, angVel);
+
+    mut BodyState st = physicsWorld.m_solverSets[s_AwakeSetIndex].states[body.localIndex];
+    const f32 prevLinSq = Vector3LengthSq(VectorSingle(st.linearVelocity)).x;
+    const f32 prevAngSq = Vector3LengthSq(VectorSingle(st.angularVelocity)).x;
+    const f32 newLinSq = Vector3LengthSq(linVel).x;
+    const f32 newAngSq = Vector3LengthSq(angVel).x;
+    if(prevLinSq == 0.0f && prevAngSq == 0.0f && newLinSq == 0.0f && newAngSq == 0.0f)
+        return true;
+
+    st.linearVelocity = f32x4(linVel, 0.0f);
+    st.angularVelocity = f32x4(angVel, 0.0f);
+
+    GpuPhysicsKinematicVelocityPatch patch;
+    patch.linearVelocity = f32x3u(linVel.x, linVel.y, linVel.z);
+    patch.residentSlot = resSlot;
+    patch.angularVelocityPad = f32x4(angVel.x, angVel.y, angVel.z, 0.0f);
+    outPatches.push_back(patch);
+    return true;
+}
+
+void StageResidentKinematicVelocityPatches(
+    in Vector<EcsDrivenKinematicEntry> drivenKinematicEntries,
+    in Vector<EcsKinematicInterpolationTarget> interpTargets,
+    in b8 useInterpTargets,
+    in u32 stepIdx,
+    in u32 plannedSteps,
+    in f32 fixedDt,
+    in b8 hasAnyPhysicsParents,
+    in PhysicsGpuDispatcher gpuDispatcher,
+    mut World world,
+    mut HashMap<EntityID, EcsWorldPose> poseCache,
+    mut PhysicsWorld physicsWorld,
+    mut Vector<GpuPhysicsKinematicVelocityPatch> outPatches,
+    mut b8 outFallbackNeeded
+){
+    outPatches.clear();
+    outFallbackNeeded = false;
+    if(!IsFinite(VectorSingle(fixedDt)) || fixedDt <= 0.0f)
+        return;
+
+    const f32 invDt = 1.0f / fixedDt;
+    if(useInterpTargets){
+        if(plannedSteps == 0u){
+            outFallbackNeeded = true;
+            return;
+        }
+        const f32 frac = Clamp(cast<f32>(stepIdx + 1u) / cast<f32>(plannedSteps), 0.0f, 1.0f);
+        const VectorSingle tVec(frac);
+        for(usize i = 0u; i < interpTargets.size(); ++i){
+            in EcsKinematicInterpolationTarget entry = interpTargets[i];
+            const VectorSingle pos = Lerp(VectorSingle(entry.startTransform.position), VectorSingle(entry.targetTransform.position), tVec);
+            const VectorSingle rot = SafeNormalizeQuat(Lerp(VectorSingle(entry.startTransform.rotation), VectorSingle(entry.targetTransform.rotation), tVec));
+            if(!StageSingleResidentKinematicTargetPatch(entry.bodyId, Transform3D(pos, rot), invDt, gpuDispatcher, physicsWorld, outPatches)){
+                outPatches.clear();
+                outFallbackNeeded = true;
+                return;
+            }
+        }
+        return;
+    }
+
+    if(hasAnyPhysicsParents && !drivenKinematicEntries.empty())
+        poseCache.clear();
+    for(usize i = 0u; i < drivenKinematicEntries.size(); ++i){
+        in EcsDrivenKinematicEntry driven = drivenKinematicEntries[i];
+        if(!physicsWorld.isValidBody(driven.bodyId))
+            continue;
+        const Optional<mut TransformComponent> xfOpt = world.borrowComponent<TransformComponent>(driven.entity);
+        if(!xfOpt.has_value())
+            continue;
+        in TransformComponent xf = xfOpt.value();
+        Transform3D targetXf;
+        if(hasAnyPhysicsParents && driven.hasPhysicsParent)
+            targetXf = ResolveEntityWorldPoseMemoized(driven.entity, world, poseCache).transform;
+        else
+            targetXf = Transform3D(VectorSingle(xf.position), SafeNormalizeQuat(VectorSingle(xf.rotation)));
+        if(!StageSingleResidentKinematicTargetPatch(driven.bodyId, targetXf, invDt, gpuDispatcher, physicsWorld, outPatches)){
+            outPatches.clear();
+            outFallbackNeeded = true;
+            return;
+        }
+    }
+}
+
+void AdvanceDrivenKinematicBodySimsAfterGpuStep(
+    in Vector<EcsDrivenKinematicEntry> drivenKinematicEntries,
+    in f32 dt,
+    in u32 subStepCount,
+    mut PhysicsWorld physicsWorld
+){
+    if(!IsFinite(VectorSingle(dt)) || dt <= 0.0f)
+        return;
+    const u32 steps = Max(subStepCount, 1u);
+    const f32 h = dt / cast<f32>(steps);
+    const f32 defaultMaxAngSpeed = s_MaxRotation / h;
+    for(usize i = 0u; i < drivenKinematicEntries.size(); ++i){
+        const BodyId bId = drivenKinematicEntries[i].bodyId;
+        if(!physicsWorld.isValidBody(bId))
+            continue;
+        in Body body = physicsWorld.m_bodies[bId.index];
+        if(body.type != BodyType::Kinematic || body.setIndex != s_AwakeSetIndex)
+            continue;
+        if(body.localIndex >= physicsWorld.m_solverSets[s_AwakeSetIndex].sims.size() || body.localIndex >= physicsWorld.m_solverSets[s_AwakeSetIndex].states.size())
+            continue;
+
+        mut BodySim sim = physicsWorld.m_solverSets[s_AwakeSetIndex].sims[body.localIndex];
+        mut BodyState st = physicsWorld.m_solverSets[s_AwakeSetIndex].states[body.localIndex];
+        const VectorSingle v = VectorSingle(st.linearVelocity);
+        VectorSingle w = VectorSingle(st.angularVelocity);
+        u32 flags = body.flags & ~cast<u32>(BodyFlags::GpuSleeping);
+        f32 customMaxAng = 0.0f;
+        if((flags & cast<u32>(BodyFlags::HasCustomMaxAngularVelocity)) != 0u)
+            customMaxAng = body.maxAngularVelocity;
+        const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(flags, customMaxAng, defaultMaxAngSpeed);
+        VectorSingle deltaPos(0.0f);
+        VectorSingle deltaRot(0.0f, 0.0f, 0.0f, 1.0f);
+        for(u32 s = 0u; s < steps; ++s)
+            NwbPhysicsIntegrateBodyPositionWithMaxAng(v, h, maxAngSpeed, w, flags, deltaPos, deltaRot);
+        if(Vector3LengthSq(deltaPos).x == 0.0f && Vector3LengthSq(VectorSingle(deltaRot.x, deltaRot.y, deltaRot.z, 0.0f)).x == 0.0f)
+            continue;
+        const VectorSingle newCenter = sim.center() + deltaPos;
+        const VectorSingle newRot = SafeNormalizeQuat(QuaternionMultiply(deltaRot, VectorSingle(sim.transform.rotation)));
+        const VectorSingle localCenter = sim.localCenter();
+        const VectorSingle newPos = newCenter - Vector3Rotate(localCenter, newRot);
+        sim.setCenter(newCenter);
+        sim.transform = Transform3D(newPos, newRot);
+        sim.setPositionDoubleValues(VectorDouble(cast<f64>(newPos.x), cast<f64>(newPos.y), cast<f64>(newPos.z), 0.0));
+        st.angularVelocity = f32x4(w, 0.0f);
     }
 }
 

@@ -18,49 +18,26 @@ GpuResourceBinding MakeGpuResourceBinding(in u32 slot, in GpuResourceKind kind, 
     return binding;
 }
 
-Expected<ComputePipelineHandle> CreateHeapComputePipeline(
-    mut Device device,
-    in ShaderHandle shader,
-    in BindingLayoutHandle bindingLayout,
-    in b8 includeAccelStruct
-){
-    in GpuDescriptorHeap heap = device.getDescriptorHeap();
-    if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
-        return MakeUnexpected(Failure());
-
-    ComputePipelineDesc desc = ComputePipelineDesc();
-    desc.setComputeShader(shader).addBindingLayout(bindingLayout).addBindingLayout(heap.getResourceLayout()).addBindingLayout(heap.getSamplerLayout());
-    if(includeAccelStruct)
-        desc.addBindingLayout(heap.getAccelStructLayout());
-    return device.createComputePipeline(desc);
-}
-
 b8 RegisterRendererComputePipeline<SubsystemT>(
     mut GpuKernelPipelineCache cache,
     mut Device device,
     mut RendererShaderSystem shaderSystem,
     in Name shaderId,
     in StringView variantName,
-    in Name debugName,
     in b8 includeAccelStruct
 ){
-    const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
-    if(cache.findPipeline(shaderId, effectiveVariant).has_value())
-        return true;
-
+    if(!shaderSystem.hasSubsystem<SubsystemT>())
+        return false;
     in GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
         return false;
-    if(!cache.ensureBindingLayout())
-        return false;
-
-    ShaderHandle shader;
-    if(!shaderSystem.loadShader<ComputeShader, SubsystemT>(AssetRef<ComputeShader>(shaderId), effectiveVariant, debugName, shader))
-        return false;
-    const Expected<ComputePipelineHandle> pipelineResult = CreateHeapComputePipeline(device, shader, cache.pushBindingLayout(), includeAccelStruct);
-    if(!pipelineResult.has_value())
-        return false;
-    return cache.registerPipeline(shaderId, effectiveVariant, pipelineResult.value());
+    return cache.acquire<ShaderArchivePathResolver>(
+        shaderId,
+        variantName,
+        includeAccelStruct,
+        shaderSystem.assetManager(),
+        shaderSystem.shaderPathResolver()
+    ).has_value();
 }
 
 void ConfigureRendererComputeAutoAcquire<SubsystemT>(
@@ -69,18 +46,20 @@ void ConfigureRendererComputeAutoAcquire<SubsystemT>(
     mut RendererShaderSystem shaderSystem
 ){
     cache.setAutoAcquire(
-        lambda[mut cache, mut device, mut shaderSystem](in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct) -> Expected<ComputePipelineHandle>{
+        lambda[mut cache, mut device, mut shaderSystem](in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+            if(!shaderSystem.hasSubsystem<SubsystemT>())
+                return MakeUnexpected(Failure());
             in GpuDescriptorHeap heap = device.getDescriptorHeap();
             if(!heap.isInitialized() || (includeAccelStruct && !heap.hasAccelStructLayout()))
                 return MakeUnexpected(Failure());
-            if(!cache.ensureBindingLayout())
-                return MakeUnexpected(Failure());
-
-            const StringView effectiveVariant = ResolveEffectiveShaderVariant(variantName);
-            ShaderHandle shader;
-            if(!shaderSystem.loadShader<ComputeShader, SubsystemT>(AssetRef<ComputeShader>(shaderAssetId), effectiveVariant, shaderAssetId, shader))
-                return MakeUnexpected(Failure());
-            return CreateHeapComputePipeline(device, shader, cache.pushBindingLayout(), includeAccelStruct);
+            return cache.acquire<ShaderArchivePathResolver>(
+                shaderAssetId,
+                variantName,
+                includeAccelStruct,
+                loadOptions,
+                shaderSystem.assetManager(),
+                shaderSystem.shaderPathResolver()
+            );
         }
     );
 }

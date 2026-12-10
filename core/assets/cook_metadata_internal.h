@@ -52,7 +52,6 @@ struct CookMetadataRegistrySnapshot final{
     Vector<NotNull<AssetBunchExpandFunction>, ScratchArena> bunchExpanders;
     Vector<Name, ScratchArena> nonStandaloneTypes;
     Vector<AStringView, ScratchArena> nonStandaloneTokens;
-    Vector<AStringView, ScratchArena> nonStandaloneTokenSuffixes;
     Vector<AssetPairedSidecarRule, ScratchArena> pairedSidecarRules;
     Vector<NotNull<CookExternalSourceCollectorFunction>, ScratchArena> externalSourceCollectors;
 
@@ -63,7 +62,6 @@ public:
         , bunchExpanders(arena)
         , nonStandaloneTypes(arena)
         , nonStandaloneTokens(arena)
-        , nonStandaloneTokenSuffixes(arena)
         , pairedSidecarRules(arena)
         , externalSourceCollectors(arena)
     {}

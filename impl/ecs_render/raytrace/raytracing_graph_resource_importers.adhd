@@ -112,14 +112,22 @@ Expected<FrameGraphTraceGeometryResult> FrameGraphTraceGeometryImporter::declare
     result.hardwareTraceGeometry.reserve(preparedTraceGeometry.size());
     result.softwareTraceGeometry.reserve(preparedTraceGeometry.size());
     for(in PreparedShadowTraceGeometryBuffer preparedBuffer : preparedTraceGeometry){
-        GpuGraphResourceDesc desc = BufferResourceDesc(preparedBuffer.identity, "Prepared Shadow Trace Geometry");
-        desc.setInitialState(preparedBuffer.initialState);
-        const auto resourceResult = this.m_graph.importBuffer(preparedBuffer.buffer, desc);
-        if(!resourceResult.has_value()){
-            warning("RendererSystem: could not import preflighted shadow-trace geometry buffer");
-            return MakeUnexpected(Failure());
+        GpuGraphResourceId resource;
+        {
+            const GpuTaskGraphDeclarationReadView declView = GpuTaskGraphDeclarationReadViewTryAcquire(this.m_graph);
+            if(declView.valid())
+                resource = declView.findImportedBuffer(preparedBuffer.buffer);
         }
-        const GpuGraphResourceId resource = resourceResult.value();
+        if(!resource.valid()){
+            GpuGraphResourceDesc desc = BufferResourceDesc(preparedBuffer.identity, "Prepared Shadow Trace Geometry");
+            desc.setInitialState(preparedBuffer.initialState);
+            const auto resourceResult = this.m_graph.importBuffer(preparedBuffer.buffer, desc);
+            if(!resourceResult.has_value()){
+                warning("RendererSystem: could not import preflighted shadow-trace geometry buffer");
+                return MakeUnexpected(Failure());
+            }
+            resource = resourceResult.value();
+        }
         result.traceGeometry.push_back(resource);
         if(importPolicy.hasHardwareRole(preparedBuffer.roles))
             result.hardwareTraceGeometry.push_back(resource);

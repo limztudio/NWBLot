@@ -91,7 +91,7 @@ class MeshViewStatePolicy{
         return true;
     }
 
-    private b8 equalViewStateBits(in NwbMeshViewBuffer lhs, in NwbMeshViewBuffer rhs)const{
+    public b8 equalViewStateBits(in NwbMeshViewBuffer lhs, in NwbMeshViewBuffer rhs)const{
         if(!this.equalMatrixBits(MatrixSingle(lhs.worldToClip), MatrixSingle(rhs.worldToClip)))
             return false;
         if(!this.equalMatrixBits(MatrixSingle(lhs.clipToWorld), MatrixSingle(rhs.clipToWorld)))
@@ -105,29 +105,40 @@ class MeshViewStatePolicy{
         return true;
     }
 
-    public Expected<NwbMeshViewBuffer> readAccepted(in b8 valid, in Span<u8> storedBytes)const{
-        if(!valid || storedBytes.size() != s_MeshViewGpuDataBytes)
-            return MakeUnexpected(Failure());
-        usize cursor = 0u;
-        return ReadPOD<NwbMeshViewBuffer>(storedBytes, cursor);
+    public b8 equalInstanceDataBits(in NwbMeshInstanceData lhs, in NwbMeshInstanceData rhs)const{
+        if(!EqualF32x4Bits(VectorSingle(lhs.rotation), VectorSingle(rhs.rotation)))
+            return false;
+        if(!EqualF32x4Bits(VectorSingle(lhs.translation, 0.0f), VectorSingle(rhs.translation, 0.0f)))
+            return false;
+        if(!EqualF32x4Bits(VectorSingle(lhs.scale, 0.0f), VectorSingle(rhs.scale, 0.0f)))
+            return false;
+        if(lhs.materialMutableByteOffset != rhs.materialMutableByteOffset || lhs.entityId != rhs.entityId)
+            return false;
+        for(usize i = 0u; i < cast<usize>(s_ShaderMeshInstanceGeometrySlotCount); ++i){
+            if(lhs.geometryHeapSlots[i] != rhs.geometryHeapSlots[i])
+                return false;
+        }
+        return true;
     }
 
-    public b8 uploadRequired(in b8 valid, in Span<u8> storedBytes, in NwbMeshViewBuffer viewState)const{
-        const Expected<NwbMeshViewBuffer> accepted = this.readAccepted(valid, storedBytes);
-        if(!accepted.has_value())
+    public Expected<NwbMeshViewBuffer> readAccepted(in b8 valid, in NwbMeshViewBuffer storedView)const{
+        if(!valid)
+            return MakeUnexpected(Failure());
+        return storedView;
+    }
+
+    public b8 uploadRequired(in b8 valid, in NwbMeshViewBuffer storedView, in NwbMeshViewBuffer viewState)const{
+        if(!valid)
             return true;
-        return !this.equalViewStateBits(accepted.value(), viewState);
+        return !this.equalViewStateBits(storedView, viewState);
     }
 
     public void storeConfirmed(
         in NwbMeshViewBuffer viewState,
-        mut Array<u8, 240u> outStoredBytes,
+        mut NwbMeshViewBuffer outStoredView,
         mut b8 outValid
     )const{
-        FixedVector<u8, 240u> temp;
-        AppendPOD(temp, viewState);
-        for(usize i = 0u; i < s_MeshViewGpuDataBytes; ++i)
-            outStoredBytes[i] = temp[i];
+        outStoredView = viewState;
         outValid = true;
     }
 }

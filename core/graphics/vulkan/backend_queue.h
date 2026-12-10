@@ -7,6 +7,7 @@
 
 #include "module.h"
 #include "backend_forward.h"
+#include "ring_queue.h"
 #include "command_buffer_resource_references.h"
 #include "heap_binding_contract.h"
 #include "host_readback_sync.h"
@@ -43,84 +44,7 @@ private:
 
 
 private:
-    class InFlightCommandBufferQueue final : NoCopy{
-    public:
-        explicit InFlightCommandBufferQueue(Alloc::GlobalArena& arena)noexcept
-            : m_storage(arena)
-            , m_arena(arena)
-        {}
-
-        [[nodiscard]] b8 empty()const noexcept{ return m_count == 0u; }
-        [[nodiscard]] usize size()const noexcept{ return m_count; }
-        [[nodiscard]] TrackedCommandBufferPtr& front()noexcept{
-            FOUNDATION_ASSERT(m_count != 0u);
-            return m_storage[m_head];
-        }
-        [[nodiscard]] TrackedCommandBufferPtr& back()noexcept{
-            FOUNDATION_ASSERT(m_count != 0u);
-            return m_storage[(m_head + m_count - 1u) & m_mask];
-        }
-        [[nodiscard]] TrackedCommandBufferPtr& operator[](const usize index)noexcept{
-            FOUNDATION_ASSERT(index < m_count);
-            return m_storage[(m_head + index) & m_mask];
-        }
-        void reserve(const usize requiredCapacity){
-            if(requiredCapacity <= m_storage.size())
-                return;
-            usize nextCapacity = m_storage.empty() ? 16u : m_storage.size();
-            while(nextCapacity < requiredCapacity){
-                if(nextCapacity > Limit<usize>::s_Max / 2u)
-                    throw AllocationSizeException{};
-                nextCapacity *= 2u;
-            }
-            Vector<TrackedCommandBufferPtr, Alloc::GlobalArena> nextStorage(m_arena);
-            nextStorage.resize(nextCapacity);
-            for(usize i = 0u; i < m_count; ++i)
-                nextStorage[i] = Move(m_storage[(m_head + i) & m_mask]);
-            m_storage.swap(nextStorage);
-            m_head = 0u;
-            m_mask = nextCapacity - 1u;
-        }
-        void pushBack(TrackedCommandBufferPtr&& value){
-            if(m_count == m_storage.size())
-                reserve(m_count + 1u);
-            pushBackReserved(Move(value));
-        }
-        void pushBackReserved(TrackedCommandBufferPtr&& value)noexcept{
-            FOUNDATION_ASSERT(m_count < m_storage.size());
-            m_storage[(m_head + m_count) & m_mask] = Move(value);
-            ++m_count;
-        }
-        void popFront()noexcept{
-            FOUNDATION_ASSERT(m_count != 0u);
-            m_storage[m_head].reset();
-            m_head = (m_head + 1u) & m_mask;
-            --m_count;
-            if(m_count == 0u)
-                m_head = 0u;
-        }
-        void popBack()noexcept{
-            FOUNDATION_ASSERT(m_count != 0u);
-            --m_count;
-            m_storage[(m_head + m_count) & m_mask].reset();
-            if(m_count == 0u)
-                m_head = 0u;
-        }
-        void clear()noexcept{
-            for(usize i = 0u; i < m_count; ++i)
-                m_storage[(m_head + i) & m_mask].reset();
-            m_head = 0u;
-            m_count = 0u;
-        }
-
-
-    private:
-        Vector<TrackedCommandBufferPtr, Alloc::GlobalArena> m_storage;
-        Alloc::GlobalArena& m_arena;
-        usize m_head = 0u;
-        usize m_count = 0u;
-        usize m_mask = 0u;
-    };
+    using InFlightCommandBufferQueue = RingQueue<TrackedCommandBufferPtr, 16u>;
     using CommandBufferPoolList = Vector<TrackedCommandBufferPtr, Alloc::GlobalArena>;
 
 
@@ -248,6 +172,14 @@ public:
     [[nodiscard]] VkResult updateLastFinishedID();
     void waitForIdle();
     [[nodiscard]] u64 lastObservedFinishedID()const noexcept{ return m_lastObservedFinishedID.load(MemoryOrder::acquire); }
+    void takeAcceptedSubmissionCallbacksLocked(Vector<CommandListSubmissionCallback, Alloc::ScratchArena>& outCallbacks, Vector<QueueSubmissionToken, Alloc::ScratchArena>& outTokens){
+        if(m_executeAcceptedCallbacks.empty())
+            return;
+        outCallbacks.assign(m_executeAcceptedCallbacks.begin(), m_executeAcceptedCallbacks.end());
+        outTokens.assign(m_executeAcceptedCallbackTokens.begin(), m_executeAcceptedCallbackTokens.end());
+        m_executeAcceptedCallbacks.clear();
+        m_executeAcceptedCallbackTokens.clear();
+    }
 
 
 private:
@@ -296,6 +228,8 @@ private:
     Vector<BatchSubmitEntry, Alloc::GlobalArena> m_executeQueueEntries;
     Vector<usize, Alloc::GlobalArena> m_executeWaitOffsets;
     Vector<SubmissionReceipt, Alloc::GlobalArena> m_executeQueueReceipts;
+    Vector<CommandListSubmissionCallback, Alloc::GlobalArena> m_executeAcceptedCallbacks;
+    Vector<QueueSubmissionToken, Alloc::GlobalArena> m_executeAcceptedCallbackTokens;
     u8 m_executeSubmittedUploadMask = 0u;
     Atomic<u64> m_lastRecordingID = 0u;
     Atomic<u64> m_lastObservedFinishedID{ 0u };

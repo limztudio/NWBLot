@@ -15,7 +15,6 @@
 #include <impl/ecs_render/kernel/renderer_constants_private.adhd>
 #include <impl/ecs_render/refraction/types.adhd>
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>
-#include <impl/ecs_render/kernel/task_graph_barrier_task.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 
 
@@ -51,100 +50,75 @@ class RefractionCaptureValidationPolicy{
     }
 }
 
-class RefractionCaptureCapTask{
-    public mut RendererCsgSystem csgSystem;
-    public in DeferredFrameTargets targets;
-    public CsgGraphResourceSnapshot csgResources;
-    public Rect workRect;
-    public Vector<u32> receiverIndices;
-
-    public RefractionCaptureCapTask(mut RendererCsgSystem csgSystem, in DeferredFrameTargets targets){
-        this.csgSystem = csgSystem;
-        this.targets = targets;
-    }
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Graphics); }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        if(!CanRecordRefractionCaptureCapTask(this.csgResources.refractionCapFillPipeline.valid(), this.csgResources.bindingValid(),
-            this.targets.avboit.refractionFramebuffer.valid(), this.targets.bindless.slotsBufferDescriptor.valid(), this.receiverIndices.empty()))
-            return false;
-        commands.endRenderPass();
-        this.csgSystem.renderRefractionIntervalCaps(commands, this.targets, this.csgResources, this.workRect, this.receiverIndices);
-        commands.endRenderPass();
-        return true;
-    }
+class RefractionCaptureDrawItems{
+    public Vector<MaterialPassDrawItem> items;
 }
 
-class RefractionCaptureDrawTask{
-    public mut RendererMaterialSystem materialSystem;
-    public AvboitFrameTargets avboitTargets;
-    public MeshFrameBindingSnapshot frameBindings;
-    public CsgGraphResourceSnapshot csgResources;
-    public Vector<MaterialPassDrawItem> drawItems;
-    public usize instanceCount = 0u;
-    public usize materialTypedByteCount = 0u;
-    public b8 csg = false;
-    public RenderPath renderPath = RenderPath::MeshShader;
-    public b8 generate = false;
-    public b8 conservativeGeometryScissor = false;
+b8 RecordRefractionCaptureDraw(
+    mut RendererMaterialSystem materialSystem,
+    in AvboitFrameTargets avboitTargets,
+    in MeshFrameBindingSnapshot frameBindings,
+    in CsgGraphResourceSnapshot csgResources,
+    in Span<MaterialPassDrawItem> drawItems,
+    in usize instanceCount,
+    in usize materialTypedByteCount,
+    in b8 csg,
+    in RenderPath renderPath,
+    in b8 generate,
+    in b8 conservativeGeometryScissor,
+    mut CommandList commandList
+){
+    const RefractionCaptureValidationPolicy validationPolicy();
+    if(!validationPolicy.canRecordCaptureDraw(
+        avboitTargets.refractionFramebuffer.valid(),
+        frameBindings.frameReady(instanceCount, materialTypedByteCount),
+        csg,
+        csgResources.bindingValid()
+    ))
+        return false;
 
-    public RefractionCaptureDrawTask(mut RendererMaterialSystem materialSystem){ this.materialSystem = materialSystem; }
-    public GpuTaskCommandRequirements commandRequirements()const{ return SharedComputeEmulationCommandRequirements(this.generate); }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        const RefractionCaptureValidationPolicy validationPolicy();
-        if(!validationPolicy.canRecordCaptureDraw(
-            this.avboitTargets.refractionFramebuffer.valid(),
-            this.frameBindings.frameReady(this.instanceCount, this.materialTypedByteCount),
-            this.csg,
-            this.csgResources.bindingValid()
-        ))
-            return false;
-
-        const Span<MaterialPassDrawItem> drawItems = this.drawItems;
-        b8 resourcesReady = false;
-        switch(this.renderPath){
-        case RenderPath::MeshShader:
-            resourcesReady = this.materialSystem.drawRecorder().meshMaterialPassDrawResourcesReady(drawItems, this.frameBindings);
-            break;
-        case RenderPath::VertexIndexed:
-            resourcesReady = this.materialSystem.drawRecorder().indexedMaterialPassDrawResourcesReady(drawItems, this.frameBindings);
-            break;
-        case RenderPath::ComputeEmulation:
-            resourcesReady = this.materialSystem.drawRecorder().computeMaterialPassDrawResourcesReady(drawItems, this.frameBindings);
-            break;
-        default:
-            return false;
-        }
-        if(!validationPolicy.isCaptureDrawModeValid(resourcesReady, this.generate, this.renderPath == RenderPath::ComputeEmulation))
-            return false;
-
-        commandList.endRenderPass();
-        ViewportState viewport;
-        viewport.addViewportAndScissorRect(this.avboitTargets.refractionFramebuffer.deref().getFramebufferInfo().getViewport());
-        MaterialPassDrawContext drawContext(
-            commandList,
-            viewport,
-            this.frameBindings,
-            MaterialPipelinePass::AvboitRefractionCapture,
-            true,
-            true,
-            true
-        );
-        drawContext.setAvboitTargets(this.avboitTargets).setConservativeGeometryScissor(this.conservativeGeometryScissor);
-        if(!this.generate)
-            drawContext.setFramebuffer(this.avboitTargets.refractionFramebuffer);
-        if(this.csg)
-            drawContext.setCsgResources(this.csgResources);
-        if(this.generate)
-            this.materialSystem.drawRecorder().generateComputeMaterialPassDrawItems(drawContext, drawItems);
-        else if(this.renderPath == RenderPath::ComputeEmulation)
-            this.materialSystem.drawRecorder().renderComputeMaterialPassDrawItemsRasterOnly(drawContext, drawItems);
-        else if(this.renderPath == RenderPath::VertexIndexed)
-            this.materialSystem.drawRecorder().renderIndexedMaterialPassDrawItems(drawContext, drawItems);
-        else
-            this.materialSystem.drawRecorder().renderMeshMaterialPassDrawItems(drawContext, drawItems);
-        commandList.endRenderPass();
-        return true;
+    b8 resourcesReady = false;
+    switch(renderPath){
+    case RenderPath::MeshShader:
+        resourcesReady = materialSystem.drawRecorder().meshMaterialPassDrawResourcesReady(drawItems, frameBindings);
+        break;
+    case RenderPath::VertexIndexed:
+        resourcesReady = materialSystem.drawRecorder().indexedMaterialPassDrawResourcesReady(drawItems, frameBindings);
+        break;
+    case RenderPath::ComputeEmulation:
+        resourcesReady = materialSystem.drawRecorder().computeMaterialPassDrawResourcesReady(drawItems, frameBindings);
+        break;
+    default:
+        return false;
     }
+    if(!validationPolicy.isCaptureDrawModeValid(resourcesReady, generate, renderPath == RenderPath::ComputeEmulation))
+        return false;
+
+    commandList.endRenderPass();
+    ViewportState viewport;
+    viewport.addViewportAndScissorRect(avboitTargets.refractionFramebuffer.deref().getFramebufferInfo().getViewport());
+    MaterialPassDrawContext drawContext(
+        commandList,
+        viewport,
+        frameBindings,
+        MaterialPipelinePass::AvboitRefractionCapture,
+        true
+    );
+    drawContext.setAvboitTargets(avboitTargets).setConservativeGeometryScissor(conservativeGeometryScissor);
+    if(!generate)
+        drawContext.setFramebuffer(avboitTargets.refractionFramebuffer);
+    if(csg)
+        drawContext.setCsgResources(csgResources);
+    if(generate)
+        materialSystem.drawRecorder().generateComputeMaterialPassDrawItems(drawContext, drawItems);
+    else if(renderPath == RenderPath::ComputeEmulation)
+        materialSystem.drawRecorder().renderComputeMaterialPassDrawItemsRasterOnly(drawContext, drawItems);
+    else if(renderPath == RenderPath::VertexIndexed)
+        materialSystem.drawRecorder().renderIndexedMaterialPassDrawItems(drawContext, drawItems);
+    else
+        materialSystem.drawRecorder().renderMeshMaterialPassDrawItems(drawContext, drawItems);
+    commandList.endRenderPass();
+    return true;
 }
 
 class RefractionCaptureAttachments{
@@ -166,7 +140,7 @@ class RefractionCaptureAttachments{
         const Array<GpuTaskResourceUse, 5u> uses(ReadUse(this.depth), ReadUse(this.normalIor), ReadUse(this.tintCoverage), ReadUse(this.instance), ReadUse(this.specularRoughness));
         GpuTaskDesc desc = TaskDesc(s_RenderIdentityRenderRefractionCaptureFinalize, s_RefractionCaptureFinalizeLabel, dependency);
         desc.setResourceUses(uses);
-        return graph.addPayloadTask(desc, EndRenderPassGraphTask());
+        return graph.addBarrierTask(desc);
     }
 }
 
@@ -290,6 +264,10 @@ b8 AppendRefractionCaptureClear(mut GpuTaskGraph graph, mut GpuTaskId dependency
     return true;
 }
 
+class RefractionCaptureCapReceivers{
+    public Vector<u32> indices;
+}
+
 Expected<GpuTaskId> DeclareRefractionCaptureCaps(
     mut GpuTaskGraph graph,
     mut RendererCsgSystem csgSystem,
@@ -314,17 +292,36 @@ Expected<GpuTaskId> DeclareRefractionCaptureCaps(
     attachments.appendRasterUses(opaqueDepth, uses);
     GpuTaskDesc desc = TaskDesc(s_RenderIdentityRenderRefractionCaptureCaps, s_RefractionCaptureCapsLabel, dependency);
     desc.setResourceUses(uses).setResourceSetUses(sampledTextureSet);
-    RefractionCaptureCapTask payload(csgSystem, targets);
-    payload.csgResources = csgResources;
-    payload.workRect = ToCoreRect(frame.workRegion.resolveRect(targets.width, targets.height));
-    payload.receiverIndices.reserve(frame.receiverRanges.size());
+    const Rect workRect = ToCoreRect(frame.workRegion.resolveRect(targets.width, targets.height));
+    RefractionCaptureCapReceivers receivers;
+    receivers.indices.reserve(frame.receiverRanges.size());
     for(usize i = 0u; i < frame.receiverRanges.size(); ++i){
         if(frame.receiverRanges[i].rangeInfo.y != 0u)
-            payload.receiverIndices.push_back(cast<u32>(i));
+            receivers.indices.push_back(cast<u32>(i));
     }
-    if(payload.receiverIndices.empty())
+    if(receivers.indices.empty())
         return MakeUnexpected(Failure());
-    return graph.addPreparedPayloadTask(desc, payload);
+    const SharedPool capPool = SharedPool();
+    const auto receiversSharedResult = capPool.make<RefractionCaptureCapReceivers>(receivers);
+    if(!receiversSharedResult.has_value())
+        return MakeUnexpected(Failure());
+    const Shared<RefractionCaptureCapReceivers> receiversShared = receiversSharedResult.value();
+    mut RendererCsgSystem csgSystemRef = csgSystem;
+    in DeferredFrameTargets targetsRef = targets;
+    const CsgGraphResourceSnapshot csgResourcesCopy = csgResources;
+    GpuGraphGraphicsPass capPass(graph, desc, csgSystem.graphics(), csgSystem.graphicsPipelineCache());
+    capPass.endRenderPassBeforeLaunch();
+    capPass.endRenderPassAfterLaunch();
+    return capPass.submitBatch(
+        lambda[mut csgSystemRef, in targetsRef, in csgResourcesCopy, in workRect, in receiversShared](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
+            in Vector<u32> receiverIndices = receiversShared.deref().indices;
+            if(!CanRecordRefractionCaptureCapTask(csgResourcesCopy.refractionCapFillPipeline.valid(), csgResourcesCopy.bindingValid(),
+                targetsRef.avboit.refractionFramebuffer.valid(), targetsRef.bindless.slotsBufferDescriptor.valid(), receiverIndices.empty()))
+                return false;
+            csgSystemRef.renderRefractionIntervalCaps(cmdContext.commandList(), targetsRef, csgResourcesCopy, workRect, receiverIndices);
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> DeclareAvboitRefractionCapture(
@@ -491,20 +488,63 @@ Expected<GpuTaskId> DeclareAvboitRefractionCapture(
         }
         GpuTaskDesc desc = TaskDesc(identity.value(), SelectRefractionCaptureDrawMarkerLabel(generate), dependency);
         desc.setResourceUses(uses).setResourceSetUses(setSpan);
-        RefractionCaptureDrawTask payload(materialSystem);
-        payload.avboitTargets = targetsRef.avboit;
-        payload.frameBindings = frameBindingsRef;
-        payload.csgResources = csgResourcesRef;
-        payload.drawItems.reserve(items.size());
+        RefractionCaptureDrawItems drawItemList;
+        drawItemList.items.reserve(items.size());
         for(in MaterialPassDrawItem item : items)
-            payload.drawItems.push_back(item);
-        payload.instanceCount = instanceCount;
-        payload.materialTypedByteCount = materialTypedByteCount;
-        payload.csg = csg;
-        payload.renderPath = renderPath;
-        payload.generate = generate;
-        payload.conservativeGeometryScissor = validationPolicy.shouldUseConservativeGeometryScissor(generate, producesReusableGeometry);
-        const auto drawTask = graph.addPreparedPayloadTask(desc, payload);
+            drawItemList.items.push_back(item);
+        const SharedPool drawPool = SharedPool();
+        const auto drawItemsSharedResult = drawPool.make<RefractionCaptureDrawItems>(drawItemList);
+        if(!drawItemsSharedResult.has_value()){
+            dependency = GpuTaskId();
+            return false;
+        }
+        const Shared<RefractionCaptureDrawItems> drawItemsShared = drawItemsSharedResult.value();
+        const b8 conservativeGeometryScissor = validationPolicy.shouldUseConservativeGeometryScissor(generate, producesReusableGeometry);
+        const MeshFrameBindingSnapshot frameBindingsCopy = frameBindingsRef;
+        const CsgGraphResourceSnapshot csgResourcesCopy = csgResourcesRef;
+        Expected<GpuTaskId> drawTask = MakeUnexpected(Failure());
+        if(generate){
+            GpuGraphComputePass computeDrawPass(graph, desc, materialSystem.graphics(), materialSystem.kernelPipelineCache());
+            drawTask = computeDrawPass.submitBatch(
+                lambda[mut materialSystem, in targetsRef, in frameBindingsCopy, in csgResourcesCopy, in drawItemsShared, in instanceCount, in materialTypedByteCount, in csg, in renderPath, in generate, in conservativeGeometryScissor](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+                    return RecordRefractionCaptureDraw(
+                        materialSystem,
+                        targetsRef.avboit,
+                        frameBindingsCopy,
+                        csgResourcesCopy,
+                        Span<MaterialPassDrawItem>(drawItemsShared.deref().items),
+                        instanceCount,
+                        materialTypedByteCount,
+                        csg,
+                        renderPath,
+                        generate,
+                        conservativeGeometryScissor,
+                        cmdCtx.commandList()
+                    );
+                }
+            );
+        }
+        else{
+            GpuGraphGraphicsPass graphicsDrawPass(graph, desc, materialSystem.graphics(), materialSystem.graphicsPipelineCache());
+            drawTask = graphicsDrawPass.submitBatch(
+                lambda[mut materialSystem, in targetsRef, in frameBindingsCopy, in csgResourcesCopy, in drawItemsShared, in instanceCount, in materialTypedByteCount, in csg, in renderPath, in generate, in conservativeGeometryScissor](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+                    return RecordRefractionCaptureDraw(
+                        materialSystem,
+                        targetsRef.avboit,
+                        frameBindingsCopy,
+                        csgResourcesCopy,
+                        Span<MaterialPassDrawItem>(drawItemsShared.deref().items),
+                        instanceCount,
+                        materialTypedByteCount,
+                        csg,
+                        renderPath,
+                        generate,
+                        conservativeGeometryScissor,
+                        cmdCtx.commandList()
+                    );
+                }
+            );
+        }
         if(!drawTask.has_value()){
             dependency = GpuTaskId();
             return false;

@@ -5,6 +5,7 @@
 #include "header_preamble_emitter.h"
 
 #include "codegen_symbols.h"
+#include "parallel_statement_emitter.h"
 #include "source_emitter.h"
 
 
@@ -63,15 +64,26 @@ void HeaderPreambleEmitter::Emit(
     }
     else{
         b8 hasGpuWrappers = false;
+        b8 hasMaterialHostStructs = false;
         for(const ClassDecl* cls : unit.classes){
-            if(cls && !cls->isImported && !cls->isExtern && cls->isGpuPipeline){
+            if(!cls || cls->isExtern)
+                continue;
+            if(!cls->isImported && cls->isGpuPipeline)
                 hasGpuWrappers = true;
-                break;
-            }
+            if(!cls->isImported && !cls->isGpuOnly && (cls->isMaterialStruct() || cls->isMaterialPatch()))
+                hasMaterialHostStructs = true;
         }
         if(!hasGpuWrappers){
             for(const MethodDecl* fn : unit.freeFunctions){
                 if(fn && !fn->isImported && !fn->isExtern && fn->isGpuKernel){
+                    hasGpuWrappers = true;
+                    break;
+                }
+            }
+        }
+        if(!hasGpuWrappers){
+            for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
+                if(inst && !inst->isImported && (inst->concreteKernel || inst->concretePipeline)){
                     hasGpuWrappers = true;
                     break;
                 }
@@ -90,6 +102,16 @@ void HeaderPreambleEmitter::Emit(
             if(hdr.starts_with(ContractSemantics::s_GlobalIncludePrefix))
                 appendInclude(hdr);
         }
+        if((!unit.interfaceDispatchTables.empty() || unit.usesGpuInterfaceDispatch) && !hasGlobalHdr("<global/gpu_interface_dispatch.h>"))
+            appendInclude("<global/gpu_interface_dispatch.h>");
+        if(hasMaterialHostStructs && !hasGpuWrappers){
+            if(!hasGlobalHdr("<cstring>"))
+                appendInclude("<cstring>");
+            if(!hasGlobalHdr("<global/optional.h>"))
+                appendInclude("<global/optional.h>");
+            if(!hasGlobalHdr("<global/span.h>"))
+                appendInclude("<global/span.h>");
+        }
         if(hasGpuWrappers){
             if(!hasGlobalHdr("<atomic>"))
                 appendInclude("<atomic>");
@@ -105,6 +127,8 @@ void HeaderPreambleEmitter::Emit(
                 appendInclude("<cstring>");
             if(!hasGlobalHdr("<type_traits>"))
                 appendInclude("<type_traits>");
+            if(!hasGlobalHdr("<global/array.h>"))
+                appendInclude("<global/array.h>");
             if(!hasGlobalHdr("<global/gpu_span.h>"))
                 appendInclude("<global/gpu_span.h>");
             if(!hasGlobalHdr("<global/name.h>"))
@@ -123,55 +147,6 @@ void HeaderPreambleEmitter::Emit(
             appendInclude(nsHdr);
     }
 
-    const auto exprUsesTaskScopeLambda = [](const auto& self, const Expr* const expr)noexcept -> b8{
-        if(!expr)
-            return false;
-        if((expr->kind == ExprKind::Lambda && expr->lambdaUsesTaskScope) || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel)
-            return true;
-        if(self(self, expr->lhs) || self(self, expr->rhs))
-            return true;
-        for(const Expr* const arg : expr->arguments){
-            if(self(self, arg))
-                return true;
-        }
-        return false;
-    };
-    const auto stmtsUseTaskScope = [&](const auto& self, const Span<const Stmt* const> stmts)noexcept -> b8{
-        for(const Stmt* s : stmts){
-            if(!s)
-                continue;
-            if(
-                s->kind == StmtKind::ParallelForRange
-                || s->kind == StmtKind::ParallelForIndex
-                || s->kind == StmtKind::ParallelBlock
-                || s->kind == StmtKind::ParallelCall
-                || (s->kind == StmtKind::GpuFor && s->gpuCpuThresholdParallel)
-            )
-                return true;
-            if(
-                exprUsesTaskScopeLambda(exprUsesTaskScopeLambda, s->expr)
-                || exprUsesTaskScopeLambda(exprUsesTaskScopeLambda, s->condition)
-                || exprUsesTaskScopeLambda(exprUsesTaskScopeLambda, s->stepExpr)
-            )
-                return true;
-            for(const Expr* const arg : s->arguments){
-                if(exprUsesTaskScopeLambda(exprUsesTaskScopeLambda, arg))
-                    return true;
-            }
-            if(s->initStmt){
-                const Stmt* const initPtr = s->initStmt;
-                if(self(self, Span<const Stmt* const>(&initPtr, 1u)))
-                    return true;
-            }
-            if(self(self, s->statements) || self(self, s->elseStatements))
-                return true;
-            for(const SwitchCase& sc : s->switchCases){
-                if(self(self, sc.statements))
-                    return true;
-            }
-        }
-        return false;
-    };
     const auto stmtsUseDiagnostic = [](const auto& self, const Span<const Stmt* const> stmts)noexcept -> b8{
         for(const Stmt* s : stmts){
             if(!s)
@@ -205,7 +180,7 @@ void HeaderPreambleEmitter::Emit(
             if(!method || method->isImported || method->isExtern)
                 continue;
             if(ShouldEmitCallableInHeader(classDecl, *method)){
-                if(method->usesTaskScope || (!hasHeaderTaskScope && stmtsUseTaskScope(stmtsUseTaskScope, method->body)))
+                if(method->usesTaskScope || (!hasHeaderTaskScope && ParallelStatementEmitter::StmtsUseTaskScope(method->body, true)))
                     hasHeaderTaskScope = true;
                 if(!hasHeaderDiagnostic && stmtsUseDiagnostic(stmtsUseDiagnostic, method->body))
                     hasHeaderDiagnostic = true;
@@ -236,7 +211,7 @@ void HeaderPreambleEmitter::Emit(
         emitRoleHeader(ClassRoleKind::Component);
     for(const MethodDecl* fn : unit.freeFunctions){
         if(fn && !fn->isImported && !fn->isExtern && ShouldEmitCallableInHeader(nullptr, *fn)){
-            if(fn->usesTaskScope || (!hasHeaderTaskScope && stmtsUseTaskScope(stmtsUseTaskScope, fn->body)))
+            if(fn->usesTaskScope || (!hasHeaderTaskScope && ParallelStatementEmitter::StmtsUseTaskScope(fn->body, true)))
                 hasHeaderTaskScope = true;
             if(!hasHeaderDiagnostic && stmtsUseDiagnostic(stmtsUseDiagnostic, fn->body))
                 hasHeaderDiagnostic = true;

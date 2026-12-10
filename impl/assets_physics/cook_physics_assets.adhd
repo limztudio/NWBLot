@@ -1397,25 +1397,7 @@ b8 BuildCookSdfShapeFromMapValue(
             return false;
         }
         SdfShape sdf;
-        sdf.dimX = dimX;
-        sdf.dimY = dimY;
-        sdf.dimZ = dimZ;
-        sdf.boundsMin = f32x4(boundsMin, 0.0f);
-        sdf.boundsMax = f32x4(boundsMax, 0.0f);
-        sdf.cellSize = f32x4(
-            ext.x / cast<f32>(dimX - 1u),
-            ext.y / cast<f32>(dimY - 1u),
-            ext.z / cast<f32>(dimZ - 1u),
-            0.0f
-        );
-        sdf.invCellSize = f32x4(
-            1.0f / Max(sdf.cellSize.x, 1.0e-6f),
-            1.0f / Max(sdf.cellSize.y, 1.0e-6f),
-            1.0f / Max(sdf.cellSize.z, 1.0e-6f),
-            0.0f
-        );
-        sdf.margin = margin;
-        sdf.isClosed = isClosed;
+        sdf.initGridHeader(dimX, dimY, dimZ, VectorSingle(boundsMin, 0.0f), VectorSingle(boundsMax, 0.0f), margin, isClosed);
         TransferVector<f32>(sdf.distances, distances);
         if(!PhysicsAssetBinaryCodec().validSdfShapeData(sdf)){
             error("{} '{}': invalid inline SDF grid", prefix, PathToString(file));

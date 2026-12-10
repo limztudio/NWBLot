@@ -150,8 +150,8 @@ class TextGlyphVisibilityAtlasTests{
         testGlyph.planeBottom = -375.0f;
         testGlyph.drawable = 1u;
         payload.glyphs[1u].glyphId = 1u;
-        AppendArenaElement<FontAtlasGroup>(payload.groups);
-        mut FontAtlasGroup group = payload.groups.back();
+        AppendArenaElement<FontImageGroup>(payload.groups);
+        mut FontImageGroup group = payload.groups.back();
         group.width = 8u;
         group.height = 8u;
         group.pixels.resize(8u * 8u * 4u, 128u);

@@ -37,7 +37,7 @@ class RefractionStatisticsOutcome : IStatisticsOutcome<RefractionStatistics>{
 class RefractionStatisticsReadbackSnapshot{
     public RefractionStatisticsControlHandle control;
     public BufferHandle counters;
-    public GpuDescriptorHandle counterDescriptor = GpuDescriptorHandleInvalid();
+    public GpuTypedDescriptor<GpuBuffer<u32>> counterDescriptor;
     public Array<BufferHandle, s_StatisticsReadbackSlotCount> buffers;
     public RefractionStatistics metadata;
 }
@@ -45,7 +45,7 @@ class RefractionStatisticsReadbackSnapshot{
 class RefractionStatisticsReadback : NoCopy{
     private StatisticsReadbackBuffers<RefractionStatistics, RefractionStatisticsOutcome, s_RefractionReadbackCounterCount> m_readback;
     private BufferHandle m_counters;
-    private GpuDescriptorHandle m_counterDescriptor = GpuDescriptorHandleInvalid();
+    private GpuTypedDescriptor<GpuBuffer<u32>> m_counterDescriptor;
 
     public RefractionStatisticsReadback(mut GraphicsRuntime graphics){
         this.m_readback = StatisticsReadbackBuffers<RefractionStatistics, RefractionStatisticsOutcome, s_RefractionReadbackCounterCount>(graphics);
@@ -69,10 +69,10 @@ class RefractionStatisticsReadback : NoCopy{
             return false;
         const BufferHandle counters = counterResult.value();
         mut GpuDescriptorHeap heap = this.m_readback.graphics.getDevice().getDescriptorHeap();
-        const auto descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(0u, counters.deref()));
+        const auto descriptor = RegisterTypedSlotDescriptor<GpuBuffer<u32>>(heap, true, GpuDescriptorClass::StorageBuffer, DescriptorWriteItemRawBufferUav(0u, counters.deref()));
         if(!descriptor.has_value())
             return false;
-        GpuDescriptorRetirementGuard retireDescriptor(heap, descriptor.value());
+        GpuDescriptorRetirementGuard retireDescriptor(heap, descriptor.value().descriptor);
         Array<Name, s_StatisticsReadbackSlotCount> names;
         names[0u] = s_RefractionStatisticsReadback0Name;
         names[1u] = s_RefractionStatisticsReadback1Name;

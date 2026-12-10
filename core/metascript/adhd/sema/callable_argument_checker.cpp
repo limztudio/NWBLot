@@ -61,8 +61,6 @@ b8 CallableArgumentChecker::checkBuiltinVisitor(
     const b8 receiverIsConst,
     MVector<ParseError>& errors
 ){
-    const b8 readsKeyValue = !rule.keyType.empty();
-
     const Expr* lambda = arg.kind == ExprKind::Lambda ? &arg : nullptr;
     const MethodDecl* function = nullptr;
     const TypeRef* callableType = m_checker.m_symbols.unwrapTypeAlias(m_checker.inferExprTypeRef(ownerClass, &method, arg, scope));
@@ -93,7 +91,7 @@ b8 CallableArgumentChecker::checkBuiltinVisitor(
         arg.isNamespaceScopedSymbol = true;
         arg.resolvedCppNamespace = function->cppNamespace;
     }
-    const usize expectedCount = readsKeyValue ? 2u : 1u;
+    const usize expectedCount = rule.paramCount;
     const usize actualCount = lambda ? lambda->lambdaParams.size() : (callableType ? callableType->funcParams.size() : function->params.size());
     if(actualCount != expectedCount){
         m_checker.reportError(errors, arg.span, "visitor has the wrong number of parameters");
@@ -102,14 +100,13 @@ b8 CallableArgumentChecker::checkBuiltinVisitor(
     for(usize i = 0u; i < expectedCount; ++i){
         const TypeRef* parameterType = lambda ? lambda->lambdaParams[i].type : (callableType ? callableType->funcParams[i].type : function->params[i].type);
         const ParamPassingMode::Enum mode = lambda ? lambda->lambdaParams[i].mode : (callableType ? callableType->funcParams[i].mode : function->params[i].mode);
-        const b8 key = readsKeyValue && i == 0u;
-        const MStringView expectedType = key ? rule.keyType : rule.valueType;
+        const MStringView expectedType = rule.paramTypes[i];
         const b8 genericLambdaParameter = lambda && parameterType && parameterType->isAuto;
         if(!parameterType || (!genericLambdaParameter && (m_checker.m_symbols.hasTypeSymbol(expectedType) || m_checker.m_symbols.resolveBaseTypeName(parameterType->name) != expectedType))){
             m_checker.reportError(errors, arg.span, "visitor parameter has the wrong type");
             return false;
         }
-        if(mode != ParamPassingMode::In && (key || !rule.mutableWithReceiver || receiverIsConst || mode != ParamPassingMode::Mut)){
+        if(mode != ParamPassingMode::In && (!rule.paramMutable[i] || receiverIsConst || mode != ParamPassingMode::Mut)){
             m_checker.reportError(errors, arg.span, "visitor cannot mutate a read-only value");
             return false;
         }
@@ -222,28 +219,6 @@ b8 CallableArgumentChecker::check(
                     ok = false;
             }
         }
-        else if(recvTypeRef && !recvTypeRef->templateArgs.empty() && !m_checker.m_symbols.hasTypeSymbol(m_checker.m_symbols.resolveBaseTypeName(recvTypeRef->name))){
-            if(const BuiltinMemberMethodInfo* memberInfo = FindBuiltinMemberMethod(calledMemberName)){
-                if(i == 0u && memberInfo->firstArgIsMut)
-                    paramIsMut = true;
-                if(i == 0u && memberInfo->adaptsFirstArgToElement && recvTypeRef->templateArgs[0].type){
-                    expectedParamTypeRef = recvTypeRef->templateArgs[0].type;
-                    expectedParamType = m_checker.m_symbols.resolveBaseTypeName(expectedParamTypeRef->name);
-                    if(m_checker.m_symbols.resolveRefMode(expectedParamTypeRef) == ParamPassingMode::Mut)
-                        paramIsMut = true;
-                    if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(expectedParamTypeRef, arg, errors))
-                        ok = false;
-                }
-                else if(i == 1u && memberInfo->adaptsSecondArgToElement && recvTypeRef->templateArgs.size() >= 2u && recvTypeRef->templateArgs[1].type){
-                    expectedParamTypeRef = recvTypeRef->templateArgs[1].type;
-                    expectedParamType = m_checker.m_symbols.resolveBaseTypeName(expectedParamTypeRef->name);
-                    if(m_checker.m_symbols.resolveRefMode(expectedParamTypeRef) == ParamPassingMode::Mut)
-                        paramIsMut = true;
-                    if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(expectedParamTypeRef, arg, errors))
-                        ok = false;
-                }
-            }
-        }
         else if(builtinArgRule){
             expectedParamType = builtinArgRule->expectedParamType;
             paramIsMut = builtinArgRule->isMut;
@@ -265,6 +240,30 @@ b8 CallableArgumentChecker::check(
                 if(paramIsMut && !m_checker.isPotentiallyMutableLvalueExpr(ownerClass, method, *arg, scope)){
                     m_checker.reportError(errors, arg->span, "a mutable type parameter requires a mutable lvalue");
                     ok = false;
+                }
+            }
+        }
+        else if(recvTypeRef && !m_checker.m_symbols.hasTypeSymbol(m_checker.m_symbols.resolveBaseTypeName(recvTypeRef->name))){
+            if(const BuiltinMemberMethodInfo* memberInfo = FindBuiltinMemberMethod(calledMemberName)){
+                if(i == 0u && memberInfo->firstArgIsMut)
+                    paramIsMut = true;
+                if(!recvTypeRef->templateArgs.empty()){
+                    if(i == 0u && memberInfo->adaptsFirstArgToElement && recvTypeRef->templateArgs[0].type){
+                        expectedParamTypeRef = recvTypeRef->templateArgs[0].type;
+                        expectedParamType = m_checker.m_symbols.resolveBaseTypeName(expectedParamTypeRef->name);
+                        if(m_checker.m_symbols.resolveRefMode(expectedParamTypeRef) == ParamPassingMode::Mut)
+                            paramIsMut = true;
+                        if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(expectedParamTypeRef, arg, errors))
+                            ok = false;
+                    }
+                    else if(i == 1u && memberInfo->adaptsSecondArgToElement && recvTypeRef->templateArgs.size() >= 2u && recvTypeRef->templateArgs[1].type){
+                        expectedParamTypeRef = recvTypeRef->templateArgs[1].type;
+                        expectedParamType = m_checker.m_symbols.resolveBaseTypeName(expectedParamTypeRef->name);
+                        if(m_checker.m_symbols.resolveRefMode(expectedParamTypeRef) == ParamPassingMode::Mut)
+                            paramIsMut = true;
+                        if(!LambdaCaptureAnalyzer(m_checker.m_arena, scope, m_checker.m_symbols).bindFuncTarget(expectedParamTypeRef, arg, errors))
+                            ok = false;
+                    }
                 }
             }
         }
@@ -304,6 +303,10 @@ b8 CallableArgumentChecker::check(
             const MStringView actualByteType = m_checker.inferExprBaseType(ownerClass, &method, *arg, scope);
             if(actualByteType != BuiltinTypeSemantics::BinaryByteViewTypeName() || m_checker.m_symbols.hasTypeSymbol(actualByteType))
                 arg->adaptToByteView = true;
+        }
+        if(paramIsMut && m_checker.isConstGpuHandleFieldExpr(ownerClass, method, *arg, scope)){
+            m_checker.reportError(errors, arg->span, "cannot pass 'const' GPU handle field to a 'mut' or 'out' parameter");
+            ok = false;
         }
         if(!m_checker.checkExpr(ownerClass, scope, paramIsMut, method, *arg, errors))
             ok = false;

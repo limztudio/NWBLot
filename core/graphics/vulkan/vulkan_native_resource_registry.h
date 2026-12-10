@@ -20,7 +20,6 @@ public:
     explicit VulkanNativeResourceRegistry(Alloc::GlobalArena& arena);
     [[nodiscard]] b8 tryRegisterBuffer(VkBuffer nativeBuffer, Buffer& buffer);
     void unregisterBuffer(VkBuffer nativeBuffer, Buffer& buffer)noexcept;
-    [[nodiscard]] b8 isBufferRegistered(VkBuffer nativeBuffer, const Buffer& buffer)const noexcept;
     [[nodiscard]] b8 tryRegisterTexture(VkImage nativeImage, Texture& texture);
     void unregisterTexture(VkImage nativeImage, Texture& texture)noexcept;
     [[nodiscard]] b8 isTextureRegistered(VkImage nativeImage, const Texture& texture)const noexcept;

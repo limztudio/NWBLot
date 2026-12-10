@@ -22,6 +22,7 @@ b8 NwbCsgRayPrepareHardwareRay(in u32 contextSlot, in u32 materialSlot, in u32 i
 
 
 NwbCsgRayCollection NwbCsgRayCollectCrossings<T : NwbCsgRayOpenVisitor>(
+    in GpuAccelStruct tlas,
     in u32 contextSlot,
     in u32 materialSlot,
 #if NWB_CSG_RAY_RETAINED_POSE
@@ -61,7 +62,7 @@ NwbCsgRayCollection NwbCsgRayCollectCrossings<T : NwbCsgRayOpenVisitor>(
     ray.TMax = AsFloat(s_FloatMaxBits);
 
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtCsgInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtCsgInstanceMask, ray);
     ++result.physicalQueries;
     while(query.Proceed()){
         if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE || query.CandidateInstanceID() != instanceIndex)

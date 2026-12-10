@@ -326,11 +326,9 @@ void CommandList::buildOpacityMicromap(RayTracingOpacityMicromap* opacityMicroma
         buildInfo.scratchData.deviceAddress = *scratchAddressResult;
     }
 
-    if(m_enableAutomaticBarriers){
-        setBufferState(inputBuffer, ResourceStates::OpacityMicromapBuildInput);
-        setBufferState(perOmmDescs, ResourceStates::OpacityMicromapBuildInput);
-        setBufferState(&dataBuffer, ResourceStates::OpacityMicromapWrite);
-    }
+    setBufferState(inputBuffer, ResourceStates::OpacityMicromapBuildInput);
+    setBufferState(perOmmDescs, ResourceStates::OpacityMicromapBuildInput);
+    setBufferState(&dataBuffer, ResourceStates::OpacityMicromapWrite);
     if(m_commandRecordingFailed)
         return;
 

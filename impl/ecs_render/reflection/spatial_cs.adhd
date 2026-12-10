@@ -129,7 +129,7 @@ class ReflectionSpatialPipeline{
         const VectorSingle loadedNorm = VectorSingle(resources.gbufferNormal.load(sourceTexel));
         centerRawNormal = VectorSingle(loadedNorm.xyz, 0.0f);
     }
-    const VectorSingle centerNorm = NwbSafeNormalize(centerRawNormal * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    const VectorSingle centerNorm = NwbGBufferDecodeNormal(centerRawNormal, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
     g_NwbReflectionSpatialRadiance[centerIndex] = f16x4(center.x, center.y, center.z, center.w);
     g_NwbReflectionSpatialSpecular[centerIndex] = f16x4(specular.x, specular.y, specular.z, specular.w);
     g_NwbReflectionSpatialPositionDepth[centerIndex] = f32x4(centerPositionDepth.x, centerPositionDepth.y, centerPositionDepth.z, centerPositionDepth.w);
@@ -164,8 +164,7 @@ class ReflectionSpatialPipeline{
             const f32 depthSample = resources.gbufferDepth.load(sourceTexel).x;
             positionDepth = VectorSingle(posSample.xyz, depthSample);
             const VectorSingle normSample = VectorSingle(resources.gbufferNormal.load(sourceTexel));
-            const VectorSingle rawNormal = VectorSingle(normSample.xyz, 0.0f);
-            const VectorSingle norm = NwbSafeNormalize(rawNormal * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+            const VectorSingle norm = NwbGBufferDecodeNormal(normSample, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
             decodedNormal = VectorHalf(cast<f16>(norm.x), cast<f16>(norm.y), cast<f16>(norm.z), 0.0h);
         }
         g_NwbReflectionSpatialRadiance[tileIndex] = f16x4(radiance.x, radiance.y, radiance.z, radiance.w);

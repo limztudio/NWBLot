@@ -1,0 +1,100 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/math.adhd"
+#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
+#include "bounds_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_mesh/runtime/local_bounds_cs"), shader_opt("maximal")]
+class RuntimeMeshLocalBoundsPipeline{
+    [numthreads(s_RuntimeMeshBoundsGroupSizeX, 1, 1)]
+    public void compute(
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        in GpuBuffer<NwbRuntimeMeshBounds> meshletLocalBounds,
+        out GpuBuffer<NwbRuntimeMeshBounds> outLocalBounds,
+        in u32 meshletCount,
+        in u32 modeFlags
+    ){
+        [groupshared] Array<f32x3u, s_RuntimeMeshBoundsGroupSizeX> s_LocalBoundsMin;
+        [groupshared] Array<f32x3u, s_RuntimeMeshBoundsGroupSizeX> s_LocalBoundsMax;
+        [groupshared] Array<u32, s_RuntimeMeshBoundsGroupSizeX> s_LocalBoundsValidCount;
+        [groupshared] Array<u32, s_RuntimeMeshBoundsGroupSizeX> s_LocalBoundsInvalid;
+
+        const u32 lane = groupThreadID.x;
+        const b8 strictAllValid = (modeFlags & s_RuntimeMeshLocalBoundsModeStrictAllValid) != 0u;
+        const b8 applyMargin = (modeFlags & s_RuntimeMeshLocalBoundsModeApplyMargin) != 0u;
+        const f32 largest = AsFloat(s_FloatMaxBits);
+        VectorSingle minimum = VectorSingle(largest, largest, largest, 0.0f);
+        VectorSingle maximum = VectorSingle(-largest, -largest, -largest, 0.0f);
+        u32 validCount = 0u;
+        u32 invalid = 0u;
+        for(u32 index = lane; index < meshletCount; index += s_RuntimeMeshBoundsGroupSizeX){
+            const NwbRuntimeMeshBounds partialBounds = meshletLocalBounds[index];
+            const VectorSingle partialMin = VectorSingle(partialBounds.minBounds, 0.0f);
+            const VectorSingle partialMax = VectorSingle(partialBounds.maxBounds, 0.0f);
+            const b8 valid = (partialBounds.flags & s_RuntimeMeshBoundsFlagValid) != 0u && NwbFiniteFloat3(partialMin) && NwbFiniteFloat3(partialMax) && All(partialMin <= partialMax);
+            if(!valid){
+                if(strictAllValid)
+                    invalid = invalid | 1u;
+                continue;
+            }
+            minimum = Min(minimum, partialMin);
+            maximum = Max(maximum, partialMax);
+            ++validCount;
+        }
+        s_LocalBoundsMin[lane] = minimum.xyz;
+        s_LocalBoundsMax[lane] = maximum.xyz;
+        s_LocalBoundsValidCount[lane] = validCount;
+        s_LocalBoundsInvalid[lane] = invalid;
+        GroupMemoryBarrierWithGroupSync();
+
+        for(u32 stride = s_RuntimeMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+            if(lane < stride){
+                s_LocalBoundsMin[lane] = Min(
+                    VectorSingle(s_LocalBoundsMin[lane], 0.0f),
+                    VectorSingle(s_LocalBoundsMin[lane + stride], 0.0f)
+                ).xyz;
+                s_LocalBoundsMax[lane] = Max(
+                    VectorSingle(s_LocalBoundsMax[lane], 0.0f),
+                    VectorSingle(s_LocalBoundsMax[lane + stride], 0.0f)
+                ).xyz;
+                s_LocalBoundsValidCount[lane] = s_LocalBoundsValidCount[lane] + s_LocalBoundsValidCount[lane + stride];
+                s_LocalBoundsInvalid[lane] = s_LocalBoundsInvalid[lane] | s_LocalBoundsInvalid[lane + stride];
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+        if(lane != 0u)
+            return;
+
+        VectorSingle lower = VectorSingle(s_LocalBoundsMin[0u], 0.0f);
+        VectorSingle upper = VectorSingle(s_LocalBoundsMax[0u], 0.0f);
+        const f32 minNormal = AsFloat(s_FloatMinNormalBits);
+        if(applyMargin){
+            const VectorSingle margin = VectorSingle(Max(Max(Abs(lower), Abs(upper)) * s_RuntimeMeshBoundsMarginScale, VectorSingle(minNormal)).xyz, 0.0f);
+            lower = VectorSingle((lower - margin).xyz, 0.0f);
+            upper = VectorSingle((upper + margin).xyz, 0.0f);
+        }
+        else{
+            const VectorSingle minNormalVec = VectorSingle(minNormal);
+            lower = Select(Abs(lower) < minNormalVec, VectorSingle(0.0f), lower);
+            upper = Select(Abs(upper) < minNormalVec, VectorSingle(0.0f), upper);
+        }
+        const b8 validCountOk = (!strictAllValid && s_LocalBoundsValidCount[0u] > 0u) || (strictAllValid && s_LocalBoundsInvalid[0u] == 0u);
+        const b8 valid = (meshletCount != 0u) && validCountOk && NwbFiniteFloat3(lower) && NwbFiniteFloat3(upper) && All(lower <= upper);
+        NwbRuntimeMeshBounds outBounds;
+        if(valid){
+            outBounds.minBounds = lower.xyz;
+            outBounds.flags = s_RuntimeMeshBoundsFlagValidFinite;
+            outBounds.maxBounds = upper.xyz;
+        }
+        outLocalBounds[0u] = outBounds;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

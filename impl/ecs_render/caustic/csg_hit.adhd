@@ -17,6 +17,9 @@
 
 #if NWB_RT_CSG_ENABLED
 b8 NwbCausticWalkCsgRefractiveCrossings<T : INwbCausticBoundaryVisitor>(
+#if NWB_CSG_RAY_HARDWARE
+    in GpuAccelStruct tlas,
+#endif
     in NwbOpticalTraceConfig config,
     in u32 contextSlot,
     in VectorSingle origin,
@@ -26,12 +29,10 @@ b8 NwbCausticWalkCsgRefractiveCrossings<T : INwbCausticBoundaryVisitor>(
     mut T visitor,
     mut NwbOpticalTraceResult result
 ){
-    const ByteAddressBuffer contextBuffer = NwbHeapRawBufferUniform(contextSlot);
-    const u32 activeOffset = contextBuffer.Load(s_ShaderCsgRayContextActiveBaseOffset);
-    const u32 activeCount = contextBuffer.Load(s_ShaderCsgRayContextActiveCountOffset);
-    [loop] for(u32 index = 0u; index < activeCount; ++index){
-        const u32 instance = contextBuffer.Load(activeOffset + index * s_ShaderCsgRayActiveIndexBytes);
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(config.instanceMaterialHeapSlot)[instance];
+    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
+    [loop] for(u32 index = 0u; index < csgHeader.activeReceiverCount; ++index){
+        const u32 instance = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
+        const NwbRtInstanceMaterial material = config.instanceMaterials[instance];
         if((material.flags & s_ShaderRtInstanceMaterialFlagRefractive) == 0u)
             continue;
         const NwbCsgRayInstance receiver = NwbCsgRayLoadInstance(contextSlot, instance);
@@ -43,7 +44,11 @@ b8 NwbCausticWalkCsgRefractiveCrossings<T : INwbCausticBoundaryVisitor>(
         [loop] for(u32 crossing = 0u; crossing <= s_ShaderOpticalMaxCandidateEvents; ++crossing){
             if(!NwbOpticalConsumeQuery(config, result))
                 return false;
-            const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(contextSlot, config.instanceMaterialHeapSlot, instance, origin, direction, nextMinimum, maximum);
+#if NWB_CSG_RAY_HARDWARE
+            const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(tlas, contextSlot, config.instanceMaterials.slot, instance, origin, direction, nextMinimum, maximum);
+#else
+            const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(contextSlot, config.instanceMaterials.slot, instance, origin, direction, nextMinimum, maximum);
+#endif
             result.physicalQueries += geometry.physicalQueries;
             if(geometry.failure != 0u){
                 if((geometry.failure & s_ShaderCsgRayFailureAmbiguousNormal) != 0u)
@@ -72,6 +77,9 @@ b8 NwbCausticWalkCsgRefractiveCrossings<T : INwbCausticBoundaryVisitor>(
 }
 
 NwbCausticHit NwbCausticCsgInstanceClosest(
+#if NWB_CSG_RAY_HARDWARE
+    in GpuAccelStruct tlas,
+#endif
     in u32 contextSlot,
     in u32 materialSlot,
     in u32 instance,
@@ -86,7 +94,11 @@ NwbCausticHit NwbCausticCsgInstanceClosest(
     const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
     if(!NwbCsgRayBoundsIntersect(receiver, root, origin, direction, minimum, maximum))
         return hit;
+#if NWB_CSG_RAY_HARDWARE
+    const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(tlas, contextSlot, materialSlot, instance, origin, direction, minimum, maximum);
+#else
     const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(contextSlot, materialSlot, instance, origin, direction, minimum, maximum);
+#endif
     hit.failure = geometry.failure;
     if(hit.failure != 0u || !geometry.hit)
         return hit;
@@ -99,6 +111,9 @@ NwbCausticHit NwbCausticCsgInstanceClosest(
 }
 
 NwbCausticHit NwbCausticCsgClosestAll(
+#if NWB_CSG_RAY_HARDWARE
+    in GpuAccelStruct tlas,
+#endif
     in u32 contextSlot,
     in u32 materialSlot,
     in VectorSingle origin,
@@ -107,12 +122,14 @@ NwbCausticHit NwbCausticCsgClosestAll(
     in NwbCausticHit currentHit
 ){
     NwbCausticHit closest = currentHit;
-    const ByteAddressBuffer contextBuffer = NwbHeapRawBufferUniform(contextSlot);
-    const u32 activeOffset = contextBuffer.Load(s_ShaderCsgRayContextActiveBaseOffset);
-    const u32 activeCount = contextBuffer.Load(s_ShaderCsgRayContextActiveCountOffset);
-    for(u32 index = 0u; index < activeCount; ++index){
-        const u32 instance = contextBuffer.Load(activeOffset + index * s_ShaderCsgRayActiveIndexBytes);
+    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
+    for(u32 index = 0u; index < csgHeader.activeReceiverCount; ++index){
+        const u32 instance = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
+#if NWB_CSG_RAY_HARDWARE
+        const NwbCausticHit candidate = NwbCausticCsgInstanceClosest(tlas, contextSlot, materialSlot, instance, origin, direction, minimum, closest.t);
+#else
         const NwbCausticHit candidate = NwbCausticCsgInstanceClosest(contextSlot, materialSlot, instance, origin, direction, minimum, closest.t);
+#endif
         if(candidate.failure != 0u)
             return candidate;
         if(candidate.hit)

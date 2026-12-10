@@ -142,7 +142,7 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
         decl->name = firstName;
     }
 
-    if(!decl->ownerClassName.empty() && (!decl->shaderStage.empty() || decl->isGpuKernel || decl->hasNumThreads || !decl->outputTopology.empty() || decl->isEarlyDepthStencil || !decl->returnSemantic.empty())){
+    if(!decl->ownerClassName.empty() && HasShaderMethodAttrs(*decl, true)){
         m_cursor.error(span.line, span.column, "shader stage attributes are only permitted on free functions");
         return nullptr;
     }
@@ -191,12 +191,9 @@ MethodDecl* DeclParser::parseFreeOrOutOfLineCallable(const SourceSpan span, cons
 }
 
 b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attributes, MethodDecl& decl, const b8 allowShaderAttributes, const b8 allowPipelineStageAttributes){
-    const auto isValidOutputTopology = [](const MStringView topo)noexcept{
-        return topo == "triangle" || topo == "line" || topo == "point";
-    };
-
     ExternBindingAttrs extAttrs;
     ShaderCookAttrs shaderCookAttrs(m_cursor.arena());
+    ShaderStageBehaviorAttrs stageBehaviorAttrs;
     for(const ParsedAttribute& attr : attributes){
         b8 matchedAttr = false;
         if(!tryParseExternAttribute(attr, extAttrs, decl.isExtern, matchedAttr))
@@ -303,16 +300,37 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             decl.hasNumThreads = true;
             matchedAttr = true;
         }
-        if(attr.name == KeywordSemantics::s_OutputTopology){
+        if(attr.name == KeywordSemantics::s_WaveSize){
             if(!allowStageAttrs){
-                m_cursor.error(attr.line, attr.column, "'[outputtopology(...)]' is only permitted on authored free shader functions or '[gpu_pipeline]' stage methods");
+                m_cursor.error(attr.line, attr.column, "'[wavesize(...)]' is only permitted on authored GPU kernel/shader functions or '[gpu_pipeline]' stage methods");
                 return false;
             }
-            if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || !isValidOutputTopology(attr.arguments[0].text)){
-                m_cursor.error(attr.line, attr.column, "'[outputtopology(\"...\")]' expects \"triangle\", \"line\", or \"point\"");
+            if(decl.hasWaveSize){
+                m_cursor.error(attr.line, attr.column, "duplicate '[wavesize(...)]' attribute on callable");
                 return false;
             }
-            decl.outputTopology = attr.arguments[0].text;
+            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr)
+                || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)
+                || attr.arguments[0].text.empty())
+            {
+                m_cursor.error(attr.line, attr.column, "'[wavesize(N)]' expects one integer literal or identifier argument");
+                return false;
+            }
+            decl.waveSizeText = attr.arguments[0].text;
+            decl.hasWaveSize = true;
+            matchedAttr = true;
+        }
+        b8 matchedStageBehavior = false;
+        MStringView stageBehaviorErr;
+        if(!ShaderMetadataExtractor::TryParseStageBehaviorAttribute(attr, stageBehaviorAttrs, stageBehaviorErr, matchedStageBehavior)){
+            m_cursor.error(attr.line, attr.column, stageBehaviorErr);
+            return false;
+        }
+        if(matchedStageBehavior){
+            if(!allowStageAttrs){
+                m_cursor.error(attr.line, attr.column, "shader stage behavior attributes are only permitted on authored free shader functions or '[gpu_pipeline]' stage methods");
+                return false;
+            }
             matchedAttr = true;
         }
         if(attr.name == KeywordSemantics::s_EarlyDepthStencil){
@@ -331,22 +349,9 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             decl.returnSemantic = attr.arguments[0].text;
             matchedAttr = true;
         }
-        using CallableDeclT = std::remove_reference_t<decltype(decl)>;
-        struct CallableAttrDesc{
-            MStringView attrName;
-            b8 CallableDeclT::* field;
-        };
-        static constexpr Array<CallableAttrDesc, 1> s_CallableAttrs = {{
-            { .attrName = "reflect", .field = &CallableDeclT::isReflect },
-        }};
-        if(!matchedAttr && attr.arguments.empty()){
-            for(const CallableAttrDesc& entry : s_CallableAttrs){
-                if(attr.name == entry.attrName){
-                    decl.*(entry.field) = true;
-                    matchedAttr = true;
-                    break;
-                }
-            }
+        if(!matchedAttr && attr.arguments.empty() && attr.name == "reflect"){
+            decl.isReflect = true;
+            matchedAttr = true;
         }
         if(!matchedAttr){
             const MStringView prohibitedErr = KeywordSemantics::FindProhibitedCallableAttributeError(attr.name);
@@ -358,12 +363,42 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
         }
     }
 
+    decl.outputTopology = stageBehaviorAttrs.outputTopology;
+    decl.tessPartitioning = stageBehaviorAttrs.tessPartitioning;
+    decl.patchConstantFunc = stageBehaviorAttrs.patchConstantFunc;
+    decl.outputControlPointsText = stageBehaviorAttrs.outputControlPointsText;
+    decl.maxTessFactorText = stageBehaviorAttrs.maxTessFactorText;
+    decl.maxVertexCountText = stageBehaviorAttrs.maxVertexCountText;
+    decl.geometryInstanceCountText = stageBehaviorAttrs.geometryInstanceCountText;
+
+    if(!decl.outputTopology.empty()){
+        if((allowPipelineStageAttributes && !allowShaderAttributes && decl.name == "mesh")
+            || decl.shaderStage == "mesh")
+        {
+            m_cursor.error(decl.span.line, decl.span.column, "'[outputtopology(...)]' attribute is prohibited on 'mesh' stage in adhd; mesh output topology is decided automatically from 'OutputIndices<T, N>'");
+            return false;
+        }
+    }
+    if(allowPipelineStageAttributes && !allowShaderAttributes){
+        if(!decl.outputControlPointsText.empty()){
+            m_cursor.error(decl.span.line, decl.span.column, "'[outputcontrolpoints(...)]' attribute is prohibited inside '[gpu_pipeline]'; control-point count is decided automatically from 'domain' stage 'OutputPatch<T, N>'");
+            return false;
+        }
+        if(!decl.patchConstantFunc.empty()){
+            m_cursor.error(decl.span.line, decl.span.column, "'[patchconstantfunc(...)]' attribute is prohibited inside '[gpu_pipeline]'; patch constant method is decided automatically from the private method returning the 'SV_TessFactor' patch-constant class");
+            return false;
+        }
+    }
+
     if(shaderCookAttrs.hasAnyCookAttr){
-        shaderCookAttrs.stage = decl.shaderStage;
+        const b8 isPipelineStageOwner = allowPipelineStageAttributes && ShaderMetadataExtractor::IsValidStageName(decl.name);
+        shaderCookAttrs.stage = !decl.shaderStage.empty()
+            ? decl.shaderStage
+            : (isPipelineStageOwner ? decl.name : MStringView{});
         MString cookErr(m_cursor.arena());
         u32 cookErrLine = decl.span.line;
         u32 cookErrCol = decl.span.column;
-        if(!ShaderMetadataExtractor::ValidateCookAttributes(shaderCookAttrs, !decl.shaderStage.empty() || decl.isGpuKernel, cookErr, cookErrLine, cookErrCol)){
+        if(!ShaderMetadataExtractor::ValidateCookAttributes(shaderCookAttrs, !decl.shaderStage.empty() || decl.isGpuKernel || isPipelineStageOwner, cookErr, cookErrLine, cookErrCol)){
             m_cursor.error(cookErrLine, cookErrCol, MStringView(cookErr.data(), cookErr.size()));
             return false;
         }

@@ -34,6 +34,7 @@ extern class PipelineCacheTestContext : NoCopy{
     ComputePipelineHandle makeComputePipelineHandle();
     GraphicsPipelineHandle makeGraphicsPipelineHandle();
     MeshletPipelineHandle makeMeshletPipelineHandle();
+    RayTracingShaderTableHandle makeRayTracingShaderTableHandle(mut Device device);
 };
 
 
@@ -43,6 +44,21 @@ extern class TwoMipTex2DFixture{
     GpuCpuTexture2D<f32x4> texture()const;
     GpuCpuSampler trilinearSampler()const;
     GpuCpuSampler pointMipSampler()const;
+};
+
+[cpp_header("<tests/unit/ecs_graphics/hot_reload_test_helpers.h>"), cpp_name("::NWB::Tests::EcsGraphics::HeadlessVulkanDeviceFixture")]
+extern class HeadlessVulkanDeviceFixture : NoCopy{
+    HeadlessVulkanDeviceFixture();
+    b8 initialized()const;
+    mut Device device()const;
+};
+
+[cpp_header("<tests/unit/ecs_graphics/hot_reload_test_helpers.h>"), cpp_name("::NWB::Tests::EcsGraphics::HeadlessGraphicsRuntimeFixture")]
+extern class HeadlessGraphicsRuntimeFixture : NoCopy{
+    HeadlessGraphicsRuntimeFixture();
+    b8 initialized()const;
+    mut GraphicsRuntime graphics();
+    mut Device device()const;
 };
 
 

@@ -10,14 +10,7 @@
 
 const usize s_GraphicsPrefixTimingTaskCount = 8u;
 const usize s_DeferredTimingTicketCapacity = 15u + s_AvboitTaskGraphTimingTicketCapacity;
-const usize s_FrameExecuteLifecycleCallbackCapacity = 6u;
-const usize s_ShadowPrepareFixedStateBufferCapacity = 4u;
-const usize s_ShadowPrepareCsgStateBufferCapacity = 5u;
-const usize s_SinglePersistentResourceCapacity = 1u;
-const usize s_ShadowComputeScratchTextureCapacity = 15u;
-const usize s_ShadowComputeScratchBufferCapacity = 12u;
-const usize s_CausticsComputeScratchTextureCapacity = 4u;
-const usize s_SurfelGiComputeScratchBufferCapacity = 6u;
+const usize s_FrameExecuteLifecycleCallbackCapacity = 4u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -60,44 +53,6 @@ class OpaqueEmulationMergeValidationResult{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 IsShadowPrepareStateCandidatePrepared(in b8 candidateBuilt, in b8 candidateValid, in b8 candidateEmpty, in b8 candidateRequired){
-    if(!candidateBuilt)
-        return false;
-    if(candidateValid && !candidateEmpty)
-        return true;
-    return !candidateRequired;
-}
-
-b8 CanCommitShadowPrepareStateCandidate(in b8 candidateValid, in b8 candidateEmpty, in b8 candidateRequired){
-    if(!candidateValid)
-        return false;
-    if(candidateEmpty && candidateRequired)
-        return false;
-    return true;
-}
-
-b8 AreDualPersistentStateSubsetsReady(in b8 firstReady, in b8 secondReady){
-    return firstReady && secondReady;
-}
-
-b8 AreTriplePersistentStateSubsetsReady(in b8 firstReady, in b8 secondReady, in b8 thirdReady){
-    return firstReady && secondReady && thirdReady;
-}
-
-b8 ShouldAcceptLightSpaceShadowCaptureOnVisibility(in b8 stateReady, in b8 hasLightSpacePreparedFlag){
-    return stateReady && hasLightSpacePreparedFlag;
-}
-
-b8 ShouldBuildDirectDeferredLightingReturnStates(in b8 usesLaggedHistory){
-    return !usesLaggedHistory;
-}
-
-usize SelectShadowPrepareFixedStateBufferCapacity(in b8 hasCsgTraceContextBuffer){
-    if(hasCsgTraceContextBuffer)
-        return s_ShadowPrepareCsgStateBufferCapacity;
-    return s_ShadowPrepareFixedStateBufferCapacity;
-}
 
 b8 HasExpectedGraphicsPrefixTimingTaskCount(in usize taskCount){
     return taskCount == s_GraphicsPrefixTimingTaskCount;

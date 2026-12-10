@@ -71,6 +71,7 @@ b8 RendererRayTracingSystem::preflightShadowVisibilityResources(mut DeferredFram
         this.m_rayTracingState.shadow.m_softwareTransparentSampling.m_history.prepareScene(RayTracingSceneContentStamp());
     this.m_lightSpaceShadow.m_captureHistory.beginFrame();
     this.m_kernelPipelineCache.beginFrame();
+    this.m_graphicsPipelineCache.beginFrame();
     this.m_sceneSwBvhRefit.beginFrame();
     this.m_lightSpaceShadow.m_captureSceneTrusted = false;
     this.m_lightSpaceShadow.m_sceneBuffers.clear();
@@ -262,7 +263,6 @@ Expected<b8> RendererRayTracingSystem::recordPreflightShadowVisibilityResources(
     mut DeferredFrameTargets targets,
     in b8 sceneTlasBuildGraphOwned,
     in b8 meshBlasBuildsGraphOwned,
-    in b8 meshBlasGeometryBuildInputStatesGraphOwned,
     in b8 meshSwBvhBuildsGraphOwned,
     in b8 preparedMeshSwBvhBuildsRecordedByGraph
 ){
@@ -273,7 +273,7 @@ Expected<b8> RendererRayTracingSystem::recordPreflightShadowVisibilityResources(
         return false;
 
     if(this.m_shadowVisibilityHardwareSupported){
-        if(meshBlasBuildsGraphOwned && !this.recordPreparedMeshBlasBuilds(commandList, meshBlasGeometryBuildInputStatesGraphOwned))
+        if(meshBlasBuildsGraphOwned && !this.recordPreparedMeshBlasBuilds(commandList))
             return MakeUnexpected(Failure());
         if(sceneTlasBuildGraphOwned && !this.m_preparedSceneTlas.record(this.m_rayTracingState, commandList))
             return MakeUnexpected(Failure());
@@ -449,10 +449,11 @@ void RendererRayTracingSystem::invalidateResources(){
     this.releaseSurfelGiHeapHandles();
     HardwareTransparentShadowResources transparentResources(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.m_hardwareTransparentShadow);
     transparentResources.releaseHardwareTransparentShadowResources();
-    LightSpaceResourceSet resources(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_lightSpaceShadow, this.m_shadowVisibilityHardwareSupported);
+    LightSpaceResourceSet resources(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_graphicsPipelineCache, this.m_lightSpaceShadow, this.m_shadowVisibilityHardwareSupported);
     resources.releaseLightSpaceShadowResources();
     this.m_refraction.invalidateResources();
     this.m_kernelPipelineCache.reset();
+    this.m_graphicsPipelineCache.reset();
     ConfigureRendererComputeAutoAcquire<RendererSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
     this.m_rayTracingState.invalidateResources();
 }
@@ -464,7 +465,7 @@ void RendererRayTracingSystem::releaseSceneTlasHeapHandle(){
         RetireDescriptor(heap, this.m_rayTracingState.sceneBvh.m_tlasInstanceUavHeapHandle);
         return;
     }
-    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle = GpuDescriptorHandleInvalid();
+    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle = GpuTypedDescriptor<GpuAccelStruct>();
     this.m_rayTracingState.sceneBvh.m_tlasInstanceUavHeapHandle = GpuDescriptorHandleInvalid();
 }
 
@@ -503,8 +504,6 @@ void RendererRayTracingSystem::publishPreparedLightingClassification(in RayTraci
 RayTracingShadowPreparationResourceSnapshot RendererRayTracingSystem::snapshotShadowPreparationResources()const{
     RayTracingShadowPreparationResourceSnapshot snapshot;
     snapshot.sceneTlas = this.m_rayTracingState.sceneBvh.m_tlas;
-    if(this.m_rayTracingState.sceneBvh.m_tlas.valid())
-        snapshot.sceneTlasBackingBuffer = this.m_rayTracingState.sceneBvh.m_tlas.deref().getBackingBufferHandle();
     if(!this.m_shadowVisibilityHardwareSupported){
         snapshot.bvhSortKeysBuffer = this.m_rayTracingState.sceneBvh.m_bvhSortKeysBuffer;
         snapshot.bvhSortPayloadBuffer = this.m_rayTracingState.sceneBvh.m_bvhSortPayloadBuffer;

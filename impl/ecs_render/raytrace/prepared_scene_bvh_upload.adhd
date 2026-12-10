@@ -21,7 +21,7 @@ class PreparedSceneBvhUpload : NoCopy{
     private usize m_nodeCapacity = 0u;
     private usize m_instanceCapacity = 0u;
     private u64 m_staticSceneHash = 0u;
-    private GpuDescriptorHandle m_nodeHeapHandle;
+    private GpuTypedDescriptor<GpuBuffer<NwbBvhNode>> m_nodeHeapHandle;
     private GpuDescriptorHandle m_instanceHeapHandle;
     private b8 m_static = false;
     private b8 m_ready = false;
@@ -34,7 +34,7 @@ class PreparedSceneBvhUpload : NoCopy{
         this.m_instanceBytes.clear();
         this.m_nodeBuffer.reset();
         this.m_instanceBuffer.reset();
-        this.m_nodeHeapHandle = GpuDescriptorHandleInvalid();
+        this.m_nodeHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbBvhNode>>();
         this.m_instanceHeapHandle = GpuDescriptorHandleInvalid();
         this.m_nodeCount = 0u;
         this.m_instanceCount = 0u;
@@ -55,7 +55,9 @@ class PreparedSceneBvhUpload : NoCopy{
     public b8 ready()const{ return this.m_ready; }
     public b8 uploadRequired()const{ return this.m_uploadRequired; }
     public in BufferHandle nodeBuffer()const{ return this.m_nodeBuffer; }
-    public GpuDescriptorHandle nodeHeapHandle()const{ return this.m_nodeHeapHandle; }
+    public in GpuDescriptorHandle nodeHeapHandle()const{ return this.m_nodeHeapHandle.descriptor; }
+    public in GpuBuffer<NwbBvhNode> nodeHandle()const{ return this.m_nodeHeapHandle.handle; }
+    public in GpuTypedDescriptor<GpuBuffer<NwbBvhNode>> nodeDescriptor()const{ return this.m_nodeHeapHandle; }
 }
 
 

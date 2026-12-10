@@ -1,0 +1,60 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/math.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+VectorSingle NwbGBufferDecodeNormal(in VectorHalf packed){
+    return NwbGBufferDecodeNormal(VectorSingle(cast<f32>(packed.x), cast<f32>(packed.y), cast<f32>(packed.z), 0.0f));
+}
+
+VectorHalf NwbSchlickFresnel(in VectorHalf f0, in f16 cosine){
+    const VectorHalf f0Rgb = VectorHalf(f0.xyz, 0.0h);
+    const VectorHalf fresnel = (VectorHalf(1.0h, 1.0h, 1.0h, 0.0h) - f0Rgb) * NwbSchlickFresnelWeight(cosine);
+    return VectorHalf((f0Rgb + fresnel).xyz, 0.0h);
+}
+
+VectorHalf NwbDielectricAbsorptionCoefficient(in VectorHalf unitSurvival){
+    const VectorHalf minSurvival = VectorHalf(cast<f16>(s_AbsorptionSurvivalMin));
+    const VectorHalf clamped = Clamp(VectorHalf(unitSurvival.xyz, 1.0h), minSurvival, VectorHalf(1.0h));
+    return VectorHalf((-Log(clamped)).xyz, 0.0h);
+}
+
+VectorHalf NwbDielectricBeerTransmission(in VectorHalf absorption, in f32 distance){
+    const VectorSingle absorption3 = VectorSingle(cast<f32>(absorption.x), cast<f32>(absorption.y), cast<f32>(absorption.z), 0.0f);
+    const VectorSingle transmitted = Exp(-absorption3 * Max(distance, 0.0f));
+    return VectorHalf(cast<f16>(transmitted.x), cast<f16>(transmitted.y), cast<f16>(transmitted.z), 0.0h);
+}
+
+class NwbFullscreenTriangleVertexOutput{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+    [vk_location(0u), semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
+}
+
+class NwbFullscreenTrianglePixelOutput{
+    [vk_location(0u), semantic("SV_Target0")] public f32x4 color = f32x4(0.0f);
+}
+
+NwbFullscreenTriangleVertexOutput NwbFullscreenTriangleVertex(in u32 vertexIndex){
+    const f16 clipMin = -1.0h;
+    const f16 clipMax = 3.0h;
+
+    VectorHalf position = VectorHalf(clipMin, clipMax, 0.0h, 0.0h);
+    if(vertexIndex == 0u)
+        position = VectorHalf(clipMin, clipMin, 0.0h, 0.0h);
+    else if(vertexIndex == 1u)
+        position = VectorHalf(clipMax, clipMin, 0.0h, 0.0h);
+
+    const VectorHalf uv = position * VectorHalf(0.5h, -0.5h, 0.0h, 0.0h) + VectorHalf(0.5h);
+    NwbFullscreenTriangleVertexOutput output;
+    output.position = f32x4(cast<f32>(position.x), cast<f32>(position.y), 0.0f, 1.0f);
+    output.uv = f32x2u(cast<f32>(uv.x), cast<f32>(uv.y));
+    return output;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

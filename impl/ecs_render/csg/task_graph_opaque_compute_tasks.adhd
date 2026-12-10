@@ -27,8 +27,6 @@ class OpaqueCsgReceiverComputeEmulationGraphTaskPayload{
     public usize materialTypedByteCount = 0u;
     public b8 materialDrawBuffersUploaded = false;
     public b8 csgFrameBuffersUploaded = false;
-    public b8 materialFrameStatesGraphOwned = false;
-    public b8 materialGeometryStatesGraphOwned = false;
 
     public OpaqueCsgReceiverComputeEmulationGraphTaskPayload(
         mut RendererMaterialSystem materials,
@@ -44,10 +42,7 @@ class OpaqueCsgReceiverComputeEmulationGraphTaskPayload{
         this.sceneShadingSetupReady = shadingReady;
     }
 
-    public GpuTaskCommandRequirements commandRequirements()const{
-        return SharedComputeEmulationCommandRequirements(true);
-    }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
+    public b8 record(mut CommandList commands)const;
 }
 
 class OpaqueCsgIntervalSampleComputeEmulationGraphTask{
@@ -65,8 +60,6 @@ class OpaqueCsgIntervalSampleComputeEmulationGraphTask{
     public usize materialTypedByteCount = 0u;
     public b8 materialDrawBuffersUploaded = false;
     public b8 csgFrameBuffersUploaded = false;
-    public b8 materialFrameStatesGraphOwned = false;
-    public b8 materialGeometryStatesGraphOwned = false;
 
     public OpaqueCsgIntervalSampleComputeEmulationGraphTask(
         mut GraphicsRuntime graphics,
@@ -86,13 +79,7 @@ class OpaqueCsgIntervalSampleComputeEmulationGraphTask{
         this.opaqueCsgTiming = timing;
     }
 
-    public GpuTaskCommandRequirements commandRequirements()const{
-        return SharedComputeEmulationCommandRequirements(true);
-    }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
-    public void discarded(){
-        DiscardGpuTimingMeasure(this.opaqueCsgTiming);
-    }
+    public b8 record(mut CommandList commands)const;
 }
 
 

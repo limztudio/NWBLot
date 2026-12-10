@@ -140,7 +140,7 @@ b8 PreparedSceneTlasBuild::storageMatches(in RendererRayTracingState state)const
         || state.sceneBvh.m_tlas != this.m_tlas
         || state.sceneBvh.m_tlas.deref().getBackingBufferHandle() != this.m_backingBuffer
         || state.sceneBvh.m_tlasMaxInstances != this.m_maxInstances
-        || state.sceneBvh.m_tlasHeapHandle != this.m_heapHandle
+        || state.sceneBvh.m_tlasHeapHandle.descriptor != this.m_heapHandle
     )
         return false;
     if(this.m_useInstanceBuffer){
@@ -233,7 +233,7 @@ b8 MatchesPreparedMeshBlasBuild(in MeshRayTracingResourceSnapshot meshResources,
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RecordPreparedMeshBlasBuild(in PreparedMeshBlasBuild build, in b8 meshBlasGeometryBuildInputStatesGraphOwned, mut CommandList commandList){
+b8 RecordPreparedMeshBlasBuild(in PreparedMeshBlasBuild build, mut CommandList commandList){
     if(
         !build.positionBuffer.valid()
         || !build.triangleIndexBuffer.valid()
@@ -364,7 +364,7 @@ b8 RendererRayTracingSystem::capturePreparedMeshBlasBuilds(){
     return true;
 }
 
-b8 RendererRayTracingSystem::recordPreparedMeshBlasBuilds(mut CommandList commandList, in b8 meshBlasGeometryBuildInputStatesGraphOwned){
+b8 RendererRayTracingSystem::recordPreparedMeshBlasBuilds(mut CommandList commandList){
     if(!this.m_preparedMeshBlasBuildsReady || this.m_preparedMeshBlasBuilds.empty())
         return false;
 
@@ -376,7 +376,7 @@ b8 RendererRayTracingSystem::recordPreparedMeshBlasBuilds(mut CommandList comman
         }
     }
     for(in PreparedMeshBlasBuild build : this.m_preparedMeshBlasBuilds){
-        if(!RecordPreparedMeshBlasBuild(build, meshBlasGeometryBuildInputStatesGraphOwned, commandList)){
+        if(!RecordPreparedMeshBlasBuild(build, commandList)){
             warning("RendererSystem: failed to record frozen BLAS build for mesh '{}'", build.meshName.resolvedText());
             return false;
         }
@@ -449,7 +449,7 @@ void PreparedSceneTlasBuild::finalizeCaptureMetadata(
 ){
     this.m_tlas = state.sceneBvh.m_tlas;
     this.m_backingBuffer = state.sceneBvh.m_tlas.deref().getBackingBufferHandle();
-    this.m_heapHandle = state.sceneBvh.m_tlasHeapHandle;
+    this.m_heapHandle = state.sceneBvh.m_tlasHeapHandle.descriptor;
     this.m_maxInstances = state.sceneBvh.m_tlasMaxInstances;
     this.m_instanceCount = instanceCount;
     this.m_staticSceneHash = staticSceneHash;

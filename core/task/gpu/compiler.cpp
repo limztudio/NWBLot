@@ -169,6 +169,7 @@ b8 GpuTaskGraphCompiler::compile(
     outCompiledGraph.m_packetDependencies.reserve(outAnalysis.schedulingEdges().size());
     if(hasNonHazardDomainResource){
         outCompiledGraph.m_prologueStateSeeds.reserve(taskCount);
+        outCompiledGraph.m_persistentStateQueries.reserve(taskCount);
         outCompiledGraph.m_prologueBarriers.reserve(taskCount);
         outCompiledGraph.m_epilogueBarriers.reserve(taskCount);
         outCompiledGraph.m_ownershipTransfers.reserve(taskCount);
@@ -187,6 +188,7 @@ b8 GpuTaskGraphCompiler::compile(
         .packetDependencies = outCompiledGraph.m_packetDependencies,
         .packetExternalDependencies = outCompiledGraph.m_packetExternalDependencies,
         .prologueStateSeeds = outCompiledGraph.m_prologueStateSeeds,
+        .persistentStateQueries = outCompiledGraph.m_persistentStateQueries,
         .prologueBarriers = outCompiledGraph.m_prologueBarriers,
         .epilogueBarriers = outCompiledGraph.m_epilogueBarriers,
         .ownershipTransfers = outCompiledGraph.m_ownershipTransfers,
@@ -336,10 +338,19 @@ b8 GpuTaskGraphCompiler::compile(
                 const GpuCompiledTask& compiledTask = outCompiledGraph.m_tasks[compiledTaskIndex];
                 if(!task.scheduling.allowParallelRecording)
                     flags = static_cast<u8>(flags & ~GpuCompiledGraph::PacketRuntimeFlag::AllowsParallelRecording);
-                if(task.externalStateSourceCount != 0u)
-                    flags = static_cast<u8>(flags | GpuCompiledGraph::PacketRuntimeFlag::HasExternalStateSource);
+                if(compiledTask.persistentStateQueryCount != 0u)
+                    flags = static_cast<u8>(flags | GpuCompiledGraph::PacketRuntimeFlag::HasPersistentStateQueries);
                 if(compiledTask.prologueStateSeedCount != 0u)
                     flags = static_cast<u8>(flags | GpuCompiledGraph::PacketRuntimeFlag::HasPrologueStateSeeds);
+                if(hasNonHazardDomainResource && (flags & GpuCompiledGraph::PacketRuntimeFlag::HasBackendResourceUse) == 0u){
+                    for(const GpuTaskResourceUse& use : CompilerGraphAccess::TaskResourceUses(graph, task)){
+                        const GpuTaskGraphDetail::GpuGraphResourceNode& resource = CompilerGraphAccess::ResourceNode(graph, use.resource.index);
+                        if(resource.type != GpuGraphResourceType::HazardDomain && CompilerGraphAccess::HasBackendResource(resource)){
+                            flags = static_cast<u8>(flags | GpuCompiledGraph::PacketRuntimeFlag::HasBackendResourceUse);
+                            break;
+                        }
+                    }
+                }
                 if((flags & GpuCompiledGraph::PacketRuntimeFlag::HasInitialOwnerHandoff) == 0u){
                     for(u32 barrierOffset = 0u; barrierOffset < compiledTask.prologueBarrierCount; ++barrierOffset){
                         const GpuCompiledBarrier& barrier = outCompiledGraph.m_prologueBarriers[compiledTask.prologueBarrierOffset + barrierOffset];

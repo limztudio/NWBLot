@@ -54,7 +54,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderEndToEnd(){
     shaderFiles.push_back(Path(computePath));
 
     ShaderHotReloader reloader;
-    ASSERT_TRUE(reloader.init(Path(cookCase.root), Span<Path>(includeDirs), Span<StringView>(), Span<Path>(shaderFiles), true));
+    ASSERT_TRUE(reloader.init(Path(cookCase.root), Span<Path>(includeDirs), Path(), Span<Path>(shaderFiles), true));
     EXPECT_TRUE(reloader.initialized());
     EXPECT_EQ(reloader.watchedSourceCount(), 1u);
 
@@ -180,7 +180,7 @@ void VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits(){
     shaderFiles.push_back(Path(sourcePath));
 
     ShaderHotReloader reloader;
-    ASSERT_TRUE(reloader.init(Path(cookCase.root), Span<Path>(includeDirs), Span<StringView>(), Span<Path>(shaderFiles), true));
+    ASSERT_TRUE(reloader.init(Path(cookCase.root), Span<Path>(includeDirs), Path(), Span<Path>(shaderFiles), true));
 
     EmptyFallbackBinarySource fallback;
     OverrideAssetBinarySource overrides(testArena.arena, fallback);
@@ -231,6 +231,125 @@ void VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits(){
 }
 
 NWB_ADHD_GTEST(AssetsGraphics, ShaderHotReloaderAndCookSkipCpuOnlyEdits, VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits)
+
+void VerifyAssetsGraphics_ShaderHotReloaderWithCompositionManifest(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    TestArena testArena = TestArena();
+    const Expected<CookCase> cookCaseResult = PrepareCookCase(testArena, "shader_hot_reloader_composition_manifest");
+    ASSERT_TRUE(cookCaseResult.has_value());
+    const CookCase cookCase = cookCaseResult.value();
+
+    const GraphicsTestPath assetRoot = JoinGraphicsPath(cookCase.root, s_AssetsDirectory);
+    const GraphicsTestPath ifacePath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "hot_composition_iface.adhd");
+    const GraphicsTestPath dispatchImplPath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "hot_dispatch_impl.adhd");
+    const GraphicsTestPath surfaceImplPath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "hot_surface_impl.adhd");
+    const GraphicsTestPath computeShaderPath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "hot_dispatch_consumer_cs.adhd");
+    const GraphicsTestPath pixelAuthoringPath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "hot_material_ps_authoring.adhd");
+    const GraphicsTestPath manifestPath = JoinGraphicsPath(cookCase.root, StringView(s_ShaderCompositionManifestFileName));
+
+    ASSERT_TRUE(WriteGraphicsFixtureText(ifacePath, "interface INwbHotDispatchTest{\n    f32 eval(in f32 x)const;\n}\ninterface INwbHotSurfaceTest{\n    f32x4 shade()const;\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(dispatchImplPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotDispatchImpl : INwbHotDispatchTest{\n    public f32 eval(in f32 x)const override{ return x + 1.0f; }\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(surfaceImplPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotSurfaceImpl : INwbHotSurfaceTest{\n    public f32x4 shade()const override{ return f32x4(0.25f, 0.5f, 0.75f, 1.0f); }\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(computeShaderPath, "#include \"hot_composition_iface.adhd\"\n[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/shaders/hot_dispatch_consumer_cs\")]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    const f32 v = GpuDispatchInterface<INwbHotDispatchTest>(0u, 0.0f).eval(cast<f32>(tid.x));\n    if(v < 0.0f) return;\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(pixelAuthoringPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotPsOut{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n[gpu_pipeline]\nclass NwbHotTestMaterialPipeline<TSurface : INwbHotSurfaceTest>{\n    public NwbHotPsOut fragment(){\n        const TSurface surf = TSurface();\n        NwbHotPsOut outVal;\n        outVal.color = surf.shade();\n        return outVal;\n    }\n}\n"));
+
+    Vector<ShaderInterfaceDispatchTable> tables;
+    ShaderInterfaceDispatchTable dispTable;
+    dispTable.interfaceName.assign("INwbHotDispatchTest");
+    ShaderInterfaceDispatchEntry dispEntry;
+    dispEntry.dispatchId = 0u;
+    dispEntry.className.assign("NwbHotDispatchImpl");
+    dispEntry.sourcePath.assign(StringView(PathToGenericString(dispatchImplPath)));
+    dispTable.entries.push_back(dispEntry);
+    tables.push_back(dispTable);
+
+    Vector<ShaderHotReloadProgrammaticEntry> progEntries;
+    ShaderHotReloadProgrammaticEntry prog;
+    prog.shaderName.assign("generated/material_ps/project/materials/hot_mat");
+    prog.stage = ShaderType::PixelStage;
+    prog.sourcePath.assign(StringView(PathToGenericString(pixelAuthoringPath)));
+    prog.instantiation.targetName.assign("NwbHotTestMaterialPipeline");
+    prog.instantiation.shaderCustomName.assign(StringView(prog.shaderName));
+    prog.instantiation.templateArgs.emplace_back("NwbHotSurfaceImpl");
+    prog.instantiation.extraModulePaths.emplace_back(StringView(PathToGenericString(surfaceImplPath)));
+    progEntries.push_back(prog);
+
+    {
+        const Path roundTripManifestPath = cookCase.root / "shader_composition_roundtrip.manifest";
+        Vector<ShaderHotReloadProgrammaticEntry> roundTripProgs;
+        ShaderHotReloadProgrammaticEntry csProg;
+        csProg.shaderName.assign("generated/custom_cs/hot_compute");
+        csProg.stage = ShaderType::ComputeStage;
+        csProg.sourcePath.assign(StringView(PathToGenericString(pixelAuthoringPath)));
+        csProg.instantiation.targetName.assign("NwbHotComputeTemplate");
+        csProg.instantiation.shaderCustomName.assign(StringView(csProg.shaderName));
+        csProg.instantiation.optimizationLevel = ShaderOptimizationLevel::High;
+        csProg.instantiation.hasShaderOpt = true;
+        csProg.instantiation.templateArgs.emplace_back("ArgTypeA");
+        csProg.instantiation.templateArgs.emplace_back("ArgTypeB");
+        csProg.instantiation.extraModulePaths.emplace_back("mod/a.adhd");
+        csProg.instantiation.extraModulePaths.emplace_back("mod/b.adhd");
+        ShaderOwnedMacroDefinition optDef;
+        optDef.name.assign("CUSTOM_VARIANT_FLAG");
+        optDef.value.assign("1");
+        csProg.optionalVariantDefines.push_back(optDef);
+        roundTripProgs.push_back(csProg);
+
+        ASSERT_TRUE(WriteShaderCompositionManifest(roundTripManifestPath, Span<ShaderInterfaceDispatchTable>(tables), Span<ShaderHotReloadProgrammaticEntry>(roundTripProgs)));
+
+        Vector<ShaderInterfaceDispatchTable> loadedTables;
+        Vector<ShaderHotReloadProgrammaticEntry> loadedProgs;
+        ASSERT_TRUE(LoadShaderCompositionManifest(roundTripManifestPath, loadedTables, loadedProgs));
+        ASSERT_EQ(loadedProgs.size(), 1u);
+        EXPECT_EQ(loadedProgs[0u].stage, ShaderType::ComputeStage);
+        EXPECT_TRUE(loadedProgs[0u].instantiation.hasShaderOpt);
+        EXPECT_EQ(loadedProgs[0u].instantiation.optimizationLevel, ShaderOptimizationLevel::High);
+        ASSERT_EQ(loadedProgs[0u].instantiation.templateArgs.size(), 2u);
+        EXPECT_EQ(loadedProgs[0u].instantiation.templateArgs[1u], "ArgTypeB");
+        ASSERT_EQ(loadedProgs[0u].instantiation.extraModulePaths.size(), 2u);
+        EXPECT_EQ(loadedProgs[0u].instantiation.extraModulePaths[1u], "mod/b.adhd");
+        ASSERT_EQ(loadedProgs[0u].optionalVariantDefines.size(), 1u);
+        EXPECT_EQ(loadedProgs[0u].optionalVariantDefines[0u].name, "CUSTOM_VARIANT_FLAG");
+
+        ShaderCookEntry csCook;
+        ASSERT_TRUE(BuildProgrammaticHotReloadEntry(loadedProgs[0u], csCook));
+        EXPECT_EQ(csCook.archiveStage, "cs");
+        EXPECT_EQ(csCook.optimizationLevel, ShaderOptimizationLevel::High);
+    }
+
+    ASSERT_TRUE(WriteShaderCompositionManifest(Path(manifestPath), Span<ShaderInterfaceDispatchTable>(tables), Span<ShaderHotReloadProgrammaticEntry>(progEntries)));
+
+    Vector<Path> includeDirs;
+    includeDirs.push_back(Path(cookCase.root));
+    includeDirs.push_back(Path(JoinGraphicsPath(assetRoot, s_ShadersDirectory)));
+    Vector<Path> shaderFiles;
+    shaderFiles.push_back(Path(computeShaderPath));
+
+    ShaderHotReloader reloader;
+    ASSERT_TRUE(reloader.init(Path(cookCase.root), Span<Path>(includeDirs), Path(manifestPath), Span<Path>(shaderFiles), true));
+    EXPECT_EQ(reloader.watchedSourceCount(), 2u);
+
+    EmptyFallbackBinarySource fallback;
+    OverrideAssetBinarySource overrides(testArena.arena, fallback);
+    Vector<Name> reloadedIds;
+    EXPECT_EQ(reloader.poll(overrides, reloadedIds), 0u);
+
+    ASSERT_TRUE(WriteGraphicsFixtureText(dispatchImplPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotDispatchImpl : INwbHotDispatchTest{\n    public f32 eval(in f32 x)const override{ return x + 4.5f; }\n}\n"));
+    EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
+    ASSERT_EQ(reloadedIds.size(), 1u);
+    EXPECT_EQ(reloadedIds[0u], Name("project/shaders/hot_dispatch_consumer_cs"));
+
+    ASSERT_TRUE(WriteGraphicsFixtureText(surfaceImplPath, "#include \"hot_composition_iface.adhd\"\nclass NwbHotSurfaceImpl : INwbHotSurfaceTest{\n    public f32x4 shade()const override{ return f32x4(1.0f, 0.25f, 0.125f, 1.0f); }\n}\n"));
+    EXPECT_EQ(reloader.poll(overrides, reloadedIds), 1u);
+    ASSERT_EQ(reloadedIds.size(), 1u);
+    EXPECT_EQ(reloadedIds[0u], Name("generated/material_ps/project/materials/hot_mat"));
+
+    EXPECT_EQ(logger.errorCount(), 0u);
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(cookCase.root).has_value());
+}
+
+NWB_ADHD_GTEST(AssetsGraphics, ShaderHotReloaderWithCompositionManifest, VerifyAssetsGraphics_ShaderHotReloaderWithCompositionManifest)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

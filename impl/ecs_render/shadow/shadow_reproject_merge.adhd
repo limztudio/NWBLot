@@ -50,8 +50,9 @@ NwbShadowMergeReprojection NwbShadowReprojectHistory(
     result.texel = i32x2u(0);
     if(clipPrev.w > 0.0f && historyValid != 0u){
         const VectorSingle ndc = VectorSingle(clipPrev.xyz, 0.0f) / clipPrev.w;
-        const f32 uvX = ndc.x * 0.5f + 0.5f;
-        const f32 uvY = 0.5f - ndc.y * 0.5f;
+        const f32x2u uv = NwbNdcToUv(ndc);
+        const f32 uvX = uv.x;
+        const f32 uvY = uv.y;
         if(uvX >= 0.0f && uvX <= 1.0f && uvY >= 0.0f && uvY <= 1.0f && ndc.z >= 0.0f && ndc.z <= 1.0f){
             const f32 histTexelX = uvX * cast<f32>(halfWidth) - 0.5f;
             const f32 histTexelY = uvY * cast<f32>(halfHeight) - 0.5f;

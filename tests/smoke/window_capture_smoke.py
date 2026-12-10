@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import fnmatch
+import json
 import os
 from pathlib import Path
 import platform
@@ -71,6 +72,13 @@ def run_smoke_main(argv, parse_args, run, *, default_timeout=None, self_test=Non
         return 1
 
 
+def write_json(path, payload, *, sort_keys=False, allow_nan=True, ensure_parent=False):
+    target = Path(path)
+    if ensure_parent:
+        target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(payload, indent=2, sort_keys=sort_keys, allow_nan=allow_nan) + "\n", encoding=LIT_UTF_8)
+
+
 def finish_logserver_cleanup(logserver, output, errors, primary_failure, terminate, write_report):
     try:
         terminate(logserver, LIT_LOGSERVER)
@@ -81,6 +89,93 @@ def finish_logserver_cleanup(logserver, output, errors, primary_failure, termina
         write_failure_report(write_report, output / "cleanup_error.json", {"errors": errors})
         if not primary_failure:
             raise SmokeFailure("; ".join(errors))
+
+
+def run_self_exiting_smoke_process(
+    launch,
+    executable,
+    environment,
+    output,
+    *,
+    stage_name,
+    timeout,
+    timeout_message,
+    on_collected,
+    require_logserver=False,
+    require_logserver_message="configured logserver is required",
+    cleanup_write_json=None,
+    on_setup=None,
+    wait_for_completion=None,
+    on_before_cleanup=None,
+    on_cleanup=None,
+    cleanup_error_writer=None,
+    cleanup_label="process",
+    log_collection_label="failure log collection",
+):
+    process = logserver = log_directory = handle = None
+    baseline, pattern = {}, ""
+    collected = False
+    try:
+        if on_setup is not None:
+            on_setup()
+        logserver, port, log_directory, baseline, pattern = launch_logserver(launch, executable, environment)
+        if require_logserver and logserver is None:
+            raise SmokeFailure(require_logserver_message)
+        process = launch_testbed(launch, executable, environment, port)
+        if wait_for_completion is not None:
+            handle = wait_for_completion(process, log_directory, baseline, pattern)
+        else:
+            try:
+                process.wait(timeout=timeout)
+            except subprocess.TimeoutExpired as error:
+                raise SmokeFailure(timeout_message) from error
+        code, tail = CaptureProcessTermination.terminate_process(process, stage_name, handle)
+        process = None
+        (output / "process_tail.txt").write_text(tail, encoding=LIT_UTF_8)
+        require_normal_process_exit(code, tail, stage_name)
+        text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
+        logserver = None
+        collected = True
+        (output / "runtime.log").write_text(text, encoding=LIT_UTF_8)
+        return on_collected(code, tail, text)
+    finally:
+        primary_failure = sys.exc_info()[0] is not None
+        errors = []
+        if on_before_cleanup is not None:
+            on_before_cleanup(errors)
+        if process is not None:
+            try:
+                _, tail = CaptureProcessTermination.terminate_process(process, stage_name, handle)
+                (output / "process_tail.txt").write_text(tail, encoding=LIT_UTF_8)
+            except Exception as error:
+                errors.append(f"{cleanup_label} cleanup: {error}")
+        if not collected and log_directory is not None:
+            try:
+                text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
+                (output / "runtime.log").write_text(text, encoding=LIT_UTF_8)
+                logserver = None
+            except Exception as error:
+                errors.append(f"{log_collection_label}: {error}")
+        if on_cleanup is None and cleanup_error_writer is None:
+            finish_logserver_cleanup(logserver, output, errors, primary_failure, CaptureProcessTermination.terminate_process, cleanup_write_json or write_json)
+        else:
+            try:
+                CaptureProcessTermination.terminate_process(logserver, LIT_LOGSERVER)
+            except Exception as error:
+                errors.append(f"logger cleanup: {error}")
+            if on_cleanup is not None:
+                on_cleanup(errors)
+            if errors:
+                write_status("; ".join(errors))
+                if cleanup_error_writer is not None:
+                    try:
+                        cleanup_error_writer(output, errors)
+                    except OSError as error:
+                        write_status(f"could not write cleanup error artifact: {error}")
+                else:
+                    write_failure_report(cleanup_write_json or write_json, output / "cleanup_error.json", {"errors": errors})
+                if not primary_failure:
+                    raise SmokeFailure("; ".join(errors))
 
 
 def cleanup_capture_processes(testbed, handle, logserver, primary_error):

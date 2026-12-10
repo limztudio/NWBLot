@@ -141,7 +141,7 @@ void CommandList::endBarrierBatch()noexcept{
     if(m_barrierBatchDepth == 0u)
         return;
     --m_barrierBatchDepth;
-    if(m_barrierBatchDepth == 0u && m_enableAutomaticBarriers && !m_renderPassActive && (!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty()) && publicCommandStateAccessible())
+    if(m_barrierBatchDepth == 0u && !m_renderPassActive && (!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty()) && publicCommandStateAccessible())
         commitBarriers();
 }
 
@@ -216,33 +216,15 @@ void CommandList::setTextureState(Texture* textureResource, TextureSubresourceSe
     }
 
     const ResourceStates::Mask permanentState = m_stateTracker.getPermanentTextureState(&texture);
-    const b8 uavBarrierEnabled = ResourceStates::HasUnorderedAccess(stateBits) && m_stateTracker.isUavBarrierEnabledForTexture(texture);
+    const b8 uavBarrierEnabled = ResourceStates::HasUnorderedAccess(stateBits);
     if(permanentState == ResourceStates::Unknown && resolvedSubresources.numMipLevels == 1u && resolvedSubresources.numArraySlices == 1u){
-        const MipLevel mipLevel = resolvedSubresources.baseMipLevel;
-        const ArraySlice arraySlice = resolvedSubresources.baseArraySlice;
-        const TextureSubresourceStateKey key{ &texture, mipLevel, arraySlice };
-        auto existing = !m_stateTracker.m_textureStates.empty() ? m_stateTracker.m_textureStates.find(key) : m_stateTracker.m_textureStates.end();
-        const ResourceStates::Mask subresourceOldState = existing != m_stateTracker.m_textureStates.end()
-            ? existing.value().state
-            : ((texture.m_creationDesc.keepInitialState && texture.isRetainedSubresourceStateKnown(arraySlice, mipLevel)) ? texture.m_creationDesc.initialState : ResourceStates::Unknown);
-
         retainResource(&texture);
-        if(!VulkanStateTrackingDetail::NeedsResourceStateBarrier(subresourceOldState, stateBits, uavBarrierEnabled, forceMemoryDependency))
+        ResourceStates::Mask subresourceOldState = ResourceStates::Unknown;
+        if(!m_stateTracker.tryTransitionSingleSubresourceTransientTexture(texture, resolvedSubresources.baseMipLevel, resolvedSubresources.baseArraySlice, stateBits, false, uavBarrierEnabled, forceMemoryDependency, subresourceOldState))
             return;
 
-        if(existing != m_stateTracker.m_textureStates.end()){
-            existing.value().state = stateBits;
-            existing.value().dirtyWrite = false;
-        }
-        else{
-            m_stateTracker.m_textureStates.emplace(key, StateTracker::TextureSubresourceState{ stateBits, false });
-            if(texture.m_creationDesc.keepInitialState)
-                m_stateTracker.m_hasKeepInitialStateTextures = true;
-        }
-        m_stateTracker.updateRecentTextureCache(key, stateBits);
-
         VkImageMemoryBarrier2 barrier = VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, resolvedSubresources, subresourceOldState, stateBits, m_context.extensions.khrRayTracingPipeline);
-        if(!m_enableAutomaticBarriers || m_barrierBatchDepth > 0u){
+        if(m_barrierBatchDepth > 0u){
             m_pendingImageBarriers.push_back(barrier);
             return;
         }
@@ -297,7 +279,7 @@ void CommandList::setTextureState(Texture* textureResource, TextureSubresourceSe
         if(permanentState == ResourceStates::Unknown)
             m_stateTracker.beginTrackingResolvedTransientTexture(texture, resolvedSubresources, stateBits);
 
-        if(!m_enableAutomaticBarriers || m_barrierBatchDepth > 0u){
+        if(m_barrierBatchDepth > 0u){
             m_pendingImageBarriers.push_back(barrier);
             return;
         }
@@ -309,7 +291,7 @@ void CommandList::setTextureState(Texture* textureResource, TextureSubresourceSe
     if(permanentState == ResourceStates::Unknown)
         m_stateTracker.beginTrackingResolvedTransientTexture(texture, resolvedSubresources, stateBits);
 
-    if(!m_enableAutomaticBarriers || m_barrierBatchDepth > 0u)
+    if(m_barrierBatchDepth > 0u)
         return;
 
     const usize newBarrierCount = m_pendingImageBarriers.size() - firstBarrierIndex;
@@ -330,7 +312,7 @@ void CommandList::setAccelStructState(RayTracingAccelStruct* accelStructResource
 }
 
 void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, const Span<const GpuResourceBinding> bindings){
-    if(bindings.empty() || !m_enableAutomaticBarriers)
+    if(bindings.empty())
         return;
 
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("transition bindless resources");
@@ -377,7 +359,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
         if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Buffer || entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct){
             Buffer* const targetBuffer = entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct
                 ? (entry.accelStruct ? entry.accelStruct->getBackingBuffer() : nullptr)
-                : entry.buffer;
+                : entry.buffer.get();
             if(!targetBuffer)
                 continue;
             const BufferRange targetRange = entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct
@@ -406,18 +388,19 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
                 });
             }
             if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct && entry.accelStruct)
-                retainResource(entry.accelStruct);
+                retainResource(entry.accelStruct.get());
             continue;
         }
 
         if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Texture && entry.texture){
-            const TextureSubresourceSet resolvedSubresources = entry.textureSubresources.resolve(entry.texture->m_creationDesc, TextureSubresourceMipResolve::Range);
+            Texture* const texture = entry.texture.get();
+            const TextureSubresourceSet resolvedSubresources = entry.textureSubresources.resolve(texture->m_creationDesc, TextureSubresourceMipResolve::Range);
             if(!VulkanDetail::IsTextureSubresourceRangeValid(resolvedSubresources))
                 continue;
 
             b8 merged = false;
             for(MergedTextureUse& existing : textureUses){
-                if(existing.texture == entry.texture && __hidden_state_tracking_barriers::SubresourcesEqual(existing.subresources, resolvedSubresources)){
+                if(existing.texture == texture && __hidden_state_tracking_barriers::SubresourcesEqual(existing.subresources, resolvedSubresources)){
                     existing.isWrite = existing.isWrite || entry.isWrite;
                     if(!entry.isWrite)
                         existing.readStates |= entry.targetState;
@@ -427,7 +410,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
             }
             if(!merged){
                 textureUses.push_back(MergedTextureUse{
-                    entry.texture,
+                    texture,
                     resolvedSubresources,
                     entry.isWrite ? ResourceStates::Unknown : entry.targetState,
                     entry.isWrite,
@@ -454,7 +437,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
                 return;
             if(VulkanDetail::HasBufferDeviceWriteState(permanentState) || VulkanDetail::HasBufferDeviceWriteState(targetState))
                 registerHostReadbackBuffer(buffer);
-            const b8 uavBarrierEnabled = use.isWrite && m_stateTracker.isUavBarrierEnabledForBuffer(buffer);
+            const b8 uavBarrierEnabled = use.isWrite;
             if(VulkanStateTrackingDetail::NeedsResourceStateBarrier(permanentState, targetState, uavBarrierEnabled, false))
                 m_pendingBufferBarriers.push_back(VulkanStateTrackingDetail::BuildBufferStateBarrier(buffer.m_buffer, use.range, permanentState, targetState, rayTracingStageAvailable, computeOnlyQueue));
             retainResource(&buffer);
@@ -465,7 +448,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
             return;
 
         const ResourceStates::Mask fallbackState = buffer.isRetainedStateKnown() ? buffer.m_creationDesc.initialState : ResourceStates::Unknown;
-        const b8 uavBarrierEnabled = use.isWrite && m_stateTracker.isUavBarrierEnabledForBuffer(buffer);
+        const b8 uavBarrierEnabled = use.isWrite;
         const StateTracker::BufferRangeStates* const existingRanges = m_stateTracker.findBufferRangesCached(buffer);
 
         b8 allSatisfied = true;
@@ -528,7 +511,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
             }
             if(!validateTextureForGpuState(&texture, targetState, s_OperationName))
                 return;
-            const b8 uavBarrierEnabled = use.isWrite && m_stateTracker.isUavBarrierEnabledForTexture(texture);
+            const b8 uavBarrierEnabled = use.isWrite;
             if(VulkanStateTrackingDetail::NeedsResourceStateBarrier(permanentState, targetState, uavBarrierEnabled, false))
                 m_pendingImageBarriers.push_back(VulkanStateTrackingDetail::BuildTextureStateBarrier(texture.m_image, texture.m_aspectMask, use.subresources, permanentState, targetState, rayTracingStageAvailable));
             retainResource(&texture);
@@ -538,7 +521,7 @@ void CommandList::transitionBindlessResources(const GpuDescriptorHeap& heap, con
         if(!validateTextureForGpuState(&texture, targetState, s_OperationName))
             return;
 
-        const b8 uavBarrierEnabled = use.isWrite && m_stateTracker.isUavBarrierEnabledForTexture(texture);
+        const b8 uavBarrierEnabled = use.isWrite;
         const MipLevel mipEnd = use.subresources.baseMipLevel + use.subresources.numMipLevels;
         const ArraySlice arrayEnd = use.subresources.baseArraySlice + use.subresources.numArraySlices;
         const usize subresourceCount = static_cast<usize>(use.subresources.numMipLevels) * static_cast<usize>(use.subresources.numArraySlices);

@@ -2,7 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "bindless_resources.adhd"
+#include "bindless_resource_types.adhd"
+#include "impl/ecs_render/mesh/meshlet_payload.adhd"
 #include "constants.adhd"
 
 
@@ -75,7 +76,8 @@ class SkinningDeformPipeline{
     }
 
     private b8 applyLinearSkinPosition(
-        in MeshSkinningBindlessResourceSlots res,
+        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        in GpuBuffer<SkeletonJointMatrix> jointPalette,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinIndex,
@@ -84,8 +86,8 @@ class SkinningDeformPipeline{
         if(skinIndex >= skinCount || jointCount == 0u)
             return true;
 
-        const MeshSkinningInfluenceGpu skin = res.skinInfluences[skinIndex];
-        const VectorSingle skinWeights = NwbSkinnedMeshSkinWeights(skin);
+        const MeshSkinningInfluenceGpu skin = skinInfluences[skinIndex];
+        const VectorSingle skinWeights = VectorSingle(skin.weight);
         VectorSingle skinnedPosition = VectorSingle(0.0f);
         f16 totalWeight = 0.0h;
         const f16 eps = cast<f16>(s_SkinnedMeshEpsilon);
@@ -96,10 +98,10 @@ class SkinningDeformPipeline{
             if((weight >= -eps && weight <= eps) || jointId >= jointCount)
                 continue;
 
-            const NwbSkinnedMeshJointMatrix jointMatrix = res.jointPalette[jointId];
-            const VectorSingle row0 = VectorSingle(jointMatrix.row0);
-            const VectorSingle row1 = VectorSingle(jointMatrix.row1);
-            const VectorSingle row2 = VectorSingle(jointMatrix.row2);
+            const SkeletonJointMatrix jointMatrix = jointPalette[jointId];
+            const VectorSingle row0 = VectorSingle(jointMatrix[0u]);
+            const VectorSingle row1 = VectorSingle(jointMatrix[1u]);
+            const VectorSingle row2 = VectorSingle(jointMatrix[2u]);
             if(!this.isJointMatrixInvertible(row0, row1, row2))
                 continue;
 
@@ -118,7 +120,8 @@ class SkinningDeformPipeline{
     }
 
     private b8 applyLinearSkinFrame(
-        in MeshSkinningBindlessResourceSlots res,
+        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        in GpuBuffer<SkeletonJointMatrix> jointPalette,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinIndex,
@@ -128,8 +131,8 @@ class SkinningDeformPipeline{
         if(skinIndex >= skinCount || jointCount == 0u)
             return true;
 
-        const MeshSkinningInfluenceGpu skin = res.skinInfluences[skinIndex];
-        const VectorSingle skinWeights = NwbSkinnedMeshSkinWeights(skin);
+        const MeshSkinningInfluenceGpu skin = skinInfluences[skinIndex];
+        const VectorSingle skinWeights = VectorSingle(skin.weight);
         VectorSingle skinnedNormal = VectorSingle(0.0f);
         VectorSingle skinnedTangent = VectorSingle(0.0f);
         f16 totalWeight = 0.0h;
@@ -141,10 +144,10 @@ class SkinningDeformPipeline{
             if((weight >= -eps && weight <= eps) || jointId >= jointCount)
                 continue;
 
-            const NwbSkinnedMeshJointMatrix jointMatrix = res.jointPalette[jointId];
-            const VectorSingle row0 = VectorSingle(jointMatrix.row0);
-            const VectorSingle row1 = VectorSingle(jointMatrix.row1);
-            const VectorSingle row2 = VectorSingle(jointMatrix.row2);
+            const SkeletonJointMatrix jointMatrix = jointPalette[jointId];
+            const VectorSingle row0 = VectorSingle(jointMatrix[0u]);
+            const VectorSingle row1 = VectorSingle(jointMatrix[1u]);
+            const VectorSingle row2 = VectorSingle(jointMatrix[2u]);
             VectorSingle transformedNormal = VectorSingle(0.0f);
             if(!this.transformJointNormal(row0, row1, row2, normal, transformedNormal))
                 continue;
@@ -172,7 +175,8 @@ class SkinningDeformPipeline{
     }
 
     private b8 buildDualQuaternionSkin(
-        in MeshSkinningBindlessResourceSlots res,
+        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        in GpuBuffer<SkeletonJointMatrix> jointPalette,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinIndex,
@@ -187,8 +191,8 @@ class SkinningDeformPipeline{
         if(skinIndex >= skinCount || jointCount == 0u)
             return true;
 
-        const MeshSkinningInfluenceGpu skin = res.skinInfluences[skinIndex];
-        const VectorSingle skinWeights = NwbSkinnedMeshSkinWeights(skin);
+        const MeshSkinningInfluenceGpu skin = skinInfluences[skinIndex];
+        const VectorSingle skinWeights = VectorSingle(skin.weight);
         VectorSingle referenceReal = VectorSingle(0.0f);
         b8 hasReference = false;
         f16 totalWeight = 0.0h;
@@ -200,9 +204,9 @@ class SkinningDeformPipeline{
             if((weight >= -eps && weight <= eps) || jointId >= jointCount)
                 continue;
 
-            const NwbSkinnedMeshJointMatrix jointPayload = res.jointPalette[jointId];
-            VectorSingle real = VectorSingle(jointPayload.row0);
-            VectorSingle dual = VectorSingle(jointPayload.row1);
+            const SkeletonJointMatrix jointPayload = jointPalette[jointId];
+            VectorSingle real = VectorSingle(jointPayload[0u]);
+            VectorSingle dual = VectorSingle(jointPayload[1u]);
             if(!NwbFiniteFloat4(real) || !NwbFiniteFloat4(dual))
                 return false;
 
@@ -231,7 +235,8 @@ class SkinningDeformPipeline{
     }
 
     private b8 applyDualQuaternionSkinPosition(
-        in MeshSkinningBindlessResourceSlots res,
+        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        in GpuBuffer<SkeletonJointMatrix> jointPalette,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinIndex,
@@ -240,7 +245,7 @@ class SkinningDeformPipeline{
         b8 hasSkin = false;
         VectorSingle blendedReal = VectorSingle(0.0f);
         VectorSingle blendedDual = VectorSingle(0.0f);
-        if(!this.buildDualQuaternionSkin(res, skinCount, jointCount, skinIndex, hasSkin, blendedReal, blendedDual))
+        if(!this.buildDualQuaternionSkin(skinInfluences, jointPalette, skinCount, jointCount, skinIndex, hasSkin, blendedReal, blendedDual))
             return false;
         if(!hasSkin)
             return true;
@@ -250,7 +255,8 @@ class SkinningDeformPipeline{
     }
 
     private b8 applyDualQuaternionSkinFrame(
-        in MeshSkinningBindlessResourceSlots res,
+        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        in GpuBuffer<SkeletonJointMatrix> jointPalette,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinIndex,
@@ -260,7 +266,7 @@ class SkinningDeformPipeline{
         b8 hasSkin = false;
         VectorSingle blendedReal = VectorSingle(0.0f);
         VectorSingle blendedDual = VectorSingle(0.0f);
-        if(!this.buildDualQuaternionSkin(res, skinCount, jointCount, skinIndex, hasSkin, blendedReal, blendedDual))
+        if(!this.buildDualQuaternionSkin(skinInfluences, jointPalette, skinCount, jointCount, skinIndex, hasSkin, blendedReal, blendedDual))
             return false;
         if(!hasSkin)
             return true;
@@ -272,7 +278,8 @@ class SkinningDeformPipeline{
     }
 
     private void applySkinPosition(
-        in MeshSkinningBindlessResourceSlots res,
+        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        in GpuBuffer<SkeletonJointMatrix> jointPalette,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinningMode,
@@ -281,15 +288,16 @@ class SkinningDeformPipeline{
     )const{
         b8 skinApplied = false;
         if(skinningMode == s_ShaderSkinnedMeshSkinningModeDualQuaternion)
-            skinApplied = this.applyDualQuaternionSkinPosition(res, skinCount, jointCount, skinIndex, position);
+            skinApplied = this.applyDualQuaternionSkinPosition(skinInfluences, jointPalette, skinCount, jointCount, skinIndex, position);
         else
-            skinApplied = this.applyLinearSkinPosition(res, skinCount, jointCount, skinIndex, position);
+            skinApplied = this.applyLinearSkinPosition(skinInfluences, jointPalette, skinCount, jointCount, skinIndex, position);
         if(!skinApplied)
             return;
     }
 
     private void applySkinFrame(
-        in MeshSkinningBindlessResourceSlots res,
+        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        in GpuBuffer<SkeletonJointMatrix> jointPalette,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinningMode,
@@ -299,15 +307,19 @@ class SkinningDeformPipeline{
     )const{
         b8 skinApplied = false;
         if(skinningMode == s_ShaderSkinnedMeshSkinningModeDualQuaternion)
-            skinApplied = this.applyDualQuaternionSkinFrame(res, skinCount, jointCount, skinIndex, normal, tangent);
+            skinApplied = this.applyDualQuaternionSkinFrame(skinInfluences, jointPalette, skinCount, jointCount, skinIndex, normal, tangent);
         else
-            skinApplied = this.applyLinearSkinFrame(res, skinCount, jointCount, skinIndex, normal, tangent);
+            skinApplied = this.applyLinearSkinFrame(skinInfluences, jointPalette, skinCount, jointCount, skinIndex, normal, tangent);
         if(!skinApplied)
             return;
     }
 
     private void skinPosition(
-        mut MeshSkinningBindlessResourceSlots res,
+        in GpuBuffer<f32x3u> restPosition,
+        mut GpuBuffer<f32x3u> skinnedPosition,
+        in GpuRawBuffer positionRefDeltas,
+        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        in GpuBuffer<SkeletonJointMatrix> jointPalette,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinningMode,
@@ -315,18 +327,25 @@ class SkinningDeformPipeline{
         in NwbMeshletRefDecodeInfo decodeInfo,
         in u32 localPositionIndex
     )const{
-        const MeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(res.positionRefDeltas, meshlet, decodeInfo, localPositionIndex, true);
-        VectorSingle position = VectorSingle(res.restPosition[positionRef.position], 0.0f);
+        const MeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(positionRefDeltas, meshlet, decodeInfo, localPositionIndex, true);
+        VectorSingle position = VectorSingle(restPosition[positionRef.position], 0.0f);
         const VectorSingle preSkinPosition = position;
-        this.applySkinPosition(res, skinCount, jointCount, skinningMode, positionRef.skin, position);
+        this.applySkinPosition(skinInfluences, jointPalette, skinCount, jointCount, skinningMode, positionRef.skin, position);
         if(!NwbFiniteFloat3(position))
             position = preSkinPosition;
 
-        res.skinnedPosition[positionRef.position] = f32x3u(position.xyz);
+        skinnedPosition[positionRef.position] = f32x3u(position.xyz);
     }
 
     private void skinAttribute(
-        mut MeshSkinningBindlessResourceSlots res,
+        in GpuBuffer<u32x2u> restNormal,
+        mut GpuBuffer<u32x2u> skinnedNormal,
+        in GpuBuffer<u32x2u> restTangent,
+        mut GpuBuffer<u32x2u> skinnedTangent,
+        in GpuRawBuffer attributeRefDeltas,
+        in GpuBuffer<u32> attributeSkins,
+        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        in GpuBuffer<SkeletonJointMatrix> jointPalette,
         in u32 skinCount,
         in u32 jointCount,
         in u32 skinningMode,
@@ -334,53 +353,63 @@ class SkinningDeformPipeline{
         in NwbMeshletRefDecodeInfo decodeInfo,
         in u32 localAttributeIndex
     )const{
-        const MeshletAttributeStreamRef attributeRef = NwbMeshletDecodeAttributeRef(res.attributeRefDeltas, meshlet, decodeInfo, localAttributeIndex);
+        const MeshletAttributeStreamRef attributeRef = NwbMeshletDecodeAttributeRef(attributeRefDeltas, meshlet, decodeInfo, localAttributeIndex);
         const u32 attributeId = attributeRef.normal;
 
-        const VectorSingle loadedNormal = NwbUnpackHalf4(res.restNormal[attributeId]);
+        const VectorSingle loadedNormal = NwbUnpackHalf4(restNormal[attributeId]);
         VectorSingle normal = VectorSingle(loadedNormal.xyz, 0.0f);
-        VectorSingle tangent = NwbUnpackHalf4(res.restTangent[attributeId]);
-        const VectorSingle restNormal = normal;
-        const VectorSingle restTangent = tangent;
+        VectorSingle tangent = NwbUnpackHalf4(restTangent[attributeId]);
+        const VectorSingle restNormalVec = normal;
+        const VectorSingle restTangentVec = tangent;
 
-        NwbOrthonormalizeFrame(normal, tangent, restNormal, restTangent);
+        NwbOrthonormalizeFrame(normal, tangent, restNormalVec, restTangentVec);
         const VectorSingle preSkinNormal = normal;
         const VectorSingle preSkinTangent = tangent;
-        this.applySkinFrame(res, skinCount, jointCount, skinningMode, res.attributeSkins[attributeId], normal, tangent);
+        this.applySkinFrame(skinInfluences, jointPalette, skinCount, jointCount, skinningMode, attributeSkins[attributeId], normal, tangent);
         if(!NwbFiniteFloat3(normal))
             normal = preSkinNormal;
         if(!NwbFiniteFloat4(tangent))
             tangent = preSkinTangent;
         NwbOrthonormalizeFrame(normal, tangent, preSkinNormal, preSkinTangent);
 
-        res.skinnedNormal[attributeId] = NwbPackHalf4(VectorSingle(normal.xyz, 0.0f));
-        res.skinnedTangent[attributeId] = NwbPackHalf4(tangent);
+        skinnedNormal[attributeId] = NwbPackHalf4(VectorSingle(normal.xyz, 0.0f));
+        skinnedTangent[attributeId] = NwbPackHalf4(tangent);
     }
 
     [numthreads(s_SkinnedMeshGroupSizeX, 1, 1)]
     public void compute(
         [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         [semantic("SV_GroupID")] in u32x3u groupID,
+        in GpuBuffer<f32x3u> restPosition,
+        mut GpuBuffer<f32x3u> skinnedPosition,
+        in GpuBuffer<u32x2u> restNormal,
+        mut GpuBuffer<u32x2u> skinnedNormal,
+        in GpuBuffer<u32x2u> restTangent,
+        mut GpuBuffer<u32x2u> skinnedTangent,
+        in GpuBuffer<MeshletDesc> meshletDesc,
+        in GpuRawBuffer positionRefDeltas,
+        in GpuRawBuffer attributeRefDeltas,
+        in GpuBuffer<u32> attributeSkins,
+        in GpuBuffer<MeshSkinningInfluenceGpu> skinInfluences,
+        in GpuBuffer<SkeletonJointMatrix> jointPalette,
         in u32 meshletCount,
         in u32 skinCount,
         in u32 jointCount,
-        in u32 skinningMode,
-        in GpuConstant<MeshSkinningBindlessResourceSlots> bindlessResourceSlots
+        in u32 skinningMode
     ){
         const u32 meshletIndex = groupID.x;
         if(meshletIndex >= meshletCount)
             return;
 
         const u32 groupThreadIndex = groupThreadID.x;
-        MeshSkinningBindlessResourceSlots res = NwbLoadSkinnedMeshBindlessResources(bindlessResourceSlots);
-        const MeshletDesc meshlet = res.meshletDesc.loadUniform(meshletIndex);
+        const MeshletDesc meshlet = meshletDesc.loadUniform(meshletIndex);
         const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
         const u32 positionCount = MeshletPositionCount(meshlet);
         const u32 attributeCount = MeshletAttributeCount(meshlet);
         for(u32 localPositionIndex = groupThreadIndex; localPositionIndex < positionCount; localPositionIndex += s_SkinnedMeshGroupSizeX)
-            this.skinPosition(res, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localPositionIndex);
+            this.skinPosition(restPosition, skinnedPosition, positionRefDeltas, skinInfluences, jointPalette, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localPositionIndex);
         for(u32 localAttributeIndex = groupThreadIndex; localAttributeIndex < attributeCount; localAttributeIndex += s_SkinnedMeshGroupSizeX)
-            this.skinAttribute(res, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localAttributeIndex);
+            this.skinAttribute(restNormal, skinnedNormal, restTangent, skinnedTangent, attributeRefDeltas, attributeSkins, skinInfluences, jointPalette, skinCount, jointCount, skinningMode, meshlet, decodeInfo, localAttributeIndex);
     }
 }
 

@@ -2,9 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderShadowResolveStageWavelet = 1u;
-const u32 s_ShaderShadowResolveStageUpsample = 2u;
-
 const u32 s_ShaderShadowResolveGroupSize = 8u;
 
 const u32 s_ShaderShadowResolvePassCount = 1u;

@@ -55,6 +55,8 @@ template<typename EntryT, usize N>
 [[nodiscard]] MStringView ResolveBuiltinScopePrefix(const MStringView scopeTypeName)noexcept{
     if(const BuiltinObjectTypeInfo* objInfo = FindBuiltinObjectType(scopeTypeName))
         return objInfo->cppExportName;
+    if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(scopeTypeName))
+        return !genericInfo->slangExportName.empty() ? genericInfo->slangExportName : genericInfo->cppExportName;
     if(const BuiltinEnumInfo* enumInfo = FindBuiltinEnum(scopeTypeName))
         return enumInfo->cppScopeName;
     return {};
@@ -118,6 +120,8 @@ public:
     StaticBuiltinTableIndex()
         : m_arena(MetascriptArenaScope::s_ParserScratch)
         , m_objectTypeByName(m_arena)
+        , m_enumByName(m_arena)
+        , m_enumEntryByKey(m_arena)
         , m_genericTypeByName(m_arena)
         , m_unalignedVectorByName(m_arena)
         , m_simdVectorByName(m_arena)
@@ -138,12 +142,19 @@ public:
         for(const BuiltinObjectTypeInfo& info : s_BuiltinObjectTypes){
             m_objectTypeByName.emplace(info.adhdName, &info);
             if(info.isShaderOnly)
-                m_shaderOnlyTypeSlangByName.emplace(info.adhdName, info.cppExportName);
+                m_shaderOnlyTypeSlangByName.emplace(info.adhdName, !info.slangExportName.empty() ? info.slangExportName : info.cppExportName);
         }
+        for(const BuiltinEnumInfo& info : s_BuiltinShaderEnums){
+            m_enumByName.emplace(info.adhdName, &info);
+            if(info.isShaderOnly)
+                m_shaderOnlyTypeSlangByName.emplace(info.adhdName, info.cppTypeName);
+        }
+        for(const BuiltinEnumEntryInfo& entry : s_BuiltinShaderEnumEntries)
+            m_enumEntryByKey.insert(StringViewPair{ entry.adhdEnumName, entry.entryName });
         for(const BuiltinGenericTypeInfo& info : s_BuiltinGenericTypes){
             m_genericTypeByName.emplace(info.adhdName, &info);
             if(info.isShaderOnly)
-                m_shaderOnlyTypeSlangByName.emplace(info.adhdName, info.cppExportName);
+                m_shaderOnlyTypeSlangByName.emplace(info.adhdName, !info.slangExportName.empty() ? info.slangExportName : info.cppExportName);
         }
         for(const BuiltinUnalignedVectorInfo& info : s_BuiltinUnalignedVectorTypes)
             m_unalignedVectorByName.emplace(info.adhdName, &info);
@@ -190,6 +201,8 @@ public:
     }
 
     [[nodiscard]] const BuiltinObjectTypeInfo* findObjectType(const MStringView name)const noexcept{ return FindPtr(m_objectTypeByName, name); }
+    [[nodiscard]] const BuiltinEnumInfo* findEnum(const MStringView name)const noexcept{ return FindPtr(m_enumByName, name); }
+    [[nodiscard]] b8 hasEnumEntry(const MStringView enumName, const MStringView entryName)const noexcept{ return m_enumEntryByKey.find(StringViewPair{ enumName, entryName }) != m_enumEntryByKey.end(); }
     [[nodiscard]] const BuiltinGenericTypeInfo* findGenericType(const MStringView name)const noexcept{ return FindPtr(m_genericTypeByName, name); }
     [[nodiscard]] const BuiltinUnalignedVectorInfo* findUnalignedVectorType(const MStringView name)const noexcept{ return FindPtr(m_unalignedVectorByName, name); }
     [[nodiscard]] const BuiltinSimdVectorInfo* findSimdVectorType(const MStringView name)const noexcept{ return FindPtr(m_simdVectorByName, name); }
@@ -232,6 +245,8 @@ public:
 private:
     MetaArena m_arena;
     HashMap<MStringView, const BuiltinObjectTypeInfo*, MetaArena, MStringViewHash> m_objectTypeByName;
+    HashMap<MStringView, const BuiltinEnumInfo*, MetaArena, MStringViewHash> m_enumByName;
+    HashSet<StringViewPair, MetaArena, StringViewPairHash> m_enumEntryByKey;
     HashMap<MStringView, const BuiltinGenericTypeInfo*, MetaArena, MStringViewHash> m_genericTypeByName;
     HashMap<MStringView, const BuiltinUnalignedVectorInfo*, MetaArena, MStringViewHash> m_unalignedVectorByName;
     HashMap<MStringView, const BuiltinSimdVectorInfo*, MetaArena, MStringViewHash> m_simdVectorByName;
@@ -276,8 +291,40 @@ private:
         u32 length = 0u;
     };
 
+    struct BuiltinSlangStructField{
+        MStringView name{};
+        TypeRef* type = nullptr;
+        b8 isRowMajor = false;
+        b8 isConst = false;
+    };
+
+    struct BuiltinSlangStructRecord{
+        MStringView name{};
+        MStringView cppExportName{};
+        MStringView cppNamespace{};
+        MStringView requiredHeader{};
+        usize totalSize = 0u;
+        usize totalAlign = 0u;
+        b8 hasExplicitLayout = false;
+        b8 isSmallValue = false;
+        b8 isCopyConstructible = false;
+        b8 isCopyAssignable = false;
+        b8 isMoveConstructible = true;
+        b8 isMoveAssignable = true;
+        b8 isSelfDefaulted = false;
+        b8 isNothrowDefaultConstructible = false;
+        b8 isBinarySerializable = false;
+        b8 emitsBraceFieldInit = false;
+        b8 isEqualitySwitch = false;
+        MVector<BuiltinSlangStructField> fields;
+
+        explicit BuiltinSlangStructRecord(MetaArena& arena)noexcept
+            : fields(arena)
+        {}
+    };
+
     static inline constexpr u32 s_BinaryCacheMagic = 0x4E574250u;
-    static inline constexpr u32 s_BinaryCacheVersion = 16u;
+    static inline constexpr u32 s_BinaryCacheVersion = 22u;
 
     [[nodiscard]] static u64 ComputeBinaryCacheSchemaSignature()noexcept{
         u64 sig = s_Fnv64OffsetBasis;
@@ -469,6 +516,7 @@ public:
         , m_polymorphicDecls(m_arena)
         , m_polymorphicMethods(m_arena)
         , m_polymorphicDeclByName(m_arena)
+        , m_slangStructs(m_arena)
     {
         load();
     }
@@ -497,6 +545,25 @@ public:
 
     [[nodiscard]] const BuiltinReceiverSignatureInfo* findReceiverSignature(const MStringView receiverTypeName, const MStringView methodName)const noexcept{
         return FindPairInMap(m_receiverSignatures, m_receiverSigByKey, receiverTypeName, methodName);
+    }
+
+    [[nodiscard]] const BuiltinReceiverSignatureInfo* findReceiverSignature(
+        const MStringView receiverTypeName,
+        const MStringView methodName,
+        const usize argCount
+    )const noexcept{
+        const auto it = m_receiverSigByKey.find(StringViewPair{ receiverTypeName, methodName });
+        if(it == m_receiverSigByKey.end())
+            return nullptr;
+        const BuiltinReceiverSignatureInfo* const first = &m_receiverSignatures[it->second];
+        if(first->arity == argCount)
+            return first;
+        for(usize i = it->second + 1u; i < m_receiverSignatures.size(); ++i){
+            const BuiltinReceiverSignatureInfo& candidate = m_receiverSignatures[i];
+            if(candidate.receiverTypeName == receiverTypeName && candidate.methodName == methodName && candidate.arity == argCount)
+                return &candidate;
+        }
+        return first;
     }
 
     [[nodiscard]] const BuiltinFunctionArgRuleInfo* findArgRule(const BuiltinFunctionArgRule::Enum rule)const noexcept{
@@ -553,6 +620,377 @@ public:
         if(it == m_polymorphicDeclByName.end())
             return nullptr;
         return m_polymorphicDecls[it->second].get();
+    }
+
+    void materializeSlangStructs(MetaArena& arena, TranslationUnit& unit)const{
+        if(m_slangStructs.empty())
+            return;
+        b8 hasGpuConstructs = !unit.shaderGlobals.empty() || !unit.gpuTemplateInstantiations.empty();
+        if(!hasGpuConstructs){
+            auto exprHasGpuFor = [&](const auto& selfExpr, const auto& selfStmt, const Expr* const e, const u32 depth) -> b8{
+                if(!e || depth > 64u)
+                    return false;
+                if(e->kind == ExprKind::Lambda){
+                    for(const Stmt* ls : e->lambdaBody){
+                        if(selfStmt(selfExpr, selfStmt, ls, depth + 1u))
+                            return true;
+                    }
+                }
+                if(selfExpr(selfExpr, selfStmt, e->lhs, depth + 1u) || selfExpr(selfExpr, selfStmt, e->rhs, depth + 1u))
+                    return true;
+                for(const Expr* arg : e->arguments){
+                    if(selfExpr(selfExpr, selfStmt, arg, depth + 1u))
+                        return true;
+                }
+                for(const TypeArg& ta : e->callTemplateArgs){
+                    if(selfExpr(selfExpr, selfStmt, ta.constantExpr, depth + 1u))
+                        return true;
+                }
+                return false;
+            };
+            auto stmtHasGpuFor = [&](const auto& selfExpr, const auto& selfStmt, const Stmt* const s, const u32 depth) -> b8{
+                if(!s || depth > 64u)
+                    return false;
+                if(s->kind == StmtKind::GpuFor)
+                    return true;
+                if(selfExpr(selfExpr, selfStmt, s->expr, depth + 1u)
+                    || selfExpr(selfExpr, selfStmt, s->condition, depth + 1u)
+                    || selfExpr(selfExpr, selfStmt, s->stepExpr, depth + 1u)
+                    || selfStmt(selfExpr, selfStmt, s->initStmt, depth + 1u))
+                    return true;
+                for(const Expr* arg : s->arguments){
+                    if(selfExpr(selfExpr, selfStmt, arg, depth + 1u))
+                        return true;
+                }
+                for(const Stmt* cs : s->statements){
+                    if(selfStmt(selfExpr, selfStmt, cs, depth + 1u))
+                        return true;
+                }
+                for(const Stmt* es : s->elseStatements){
+                    if(selfStmt(selfExpr, selfStmt, es, depth + 1u))
+                        return true;
+                }
+                for(const SwitchCase& sc : s->switchCases){
+                    if(selfExpr(selfExpr, selfStmt, sc.matchExpr, depth + 1u))
+                        return true;
+                    for(const Stmt* cs : sc.statements){
+                        if(selfStmt(selfExpr, selfStmt, cs, depth + 1u))
+                            return true;
+                    }
+                }
+                return false;
+            };
+            const auto methodHasGpuFor = [&](const MethodDecl* const m) -> b8{
+                if(!m)
+                    return false;
+                for(const Stmt* s : m->body){
+                    if(stmtHasGpuFor(exprHasGpuFor, stmtHasGpuFor, s, 0u))
+                        return true;
+                }
+                return false;
+            };
+            for(const ClassDecl* cls : unit.classes){
+                if(!cls)
+                    continue;
+                if(cls->isGpuPipeline){
+                    hasGpuConstructs = true;
+                    break;
+                }
+                for(const MethodDecl* m : cls->methods){
+                    if(methodHasGpuFor(m)){
+                        hasGpuConstructs = true;
+                        break;
+                    }
+                }
+                if(hasGpuConstructs)
+                    break;
+            }
+            if(!hasGpuConstructs){
+                for(const MethodDecl* fn : unit.freeFunctions){
+                    if(fn && (fn->isGpuKernel || !fn->shaderStage.empty() || methodHasGpuFor(fn))){
+                        hasGpuConstructs = true;
+                        break;
+                    }
+                }
+            }
+            if(!hasGpuConstructs){
+                for(const MethodDecl* om : unit.outOfLineMethods){
+                    if(methodHasGpuFor(om)){
+                        hasGpuConstructs = true;
+                        break;
+                    }
+                }
+            }
+        }
+        if(!hasGpuConstructs)
+            return;
+        HashSet<MStringView, MetaArena, MStringViewHash> declaredNames(arena);
+        for(const ClassDecl* const existing : unit.classes){
+            if(existing && !existing->name.empty())
+                declaredNames.emplace(existing->name);
+        }
+        for(const EnumDecl* const existing : unit.enums){
+            if(existing && !existing->name.empty())
+                declaredNames.emplace(existing->name);
+        }
+        for(const InterfaceDecl* const existing : unit.interfaces){
+            if(existing && !existing->name.empty())
+                declaredNames.emplace(existing->name);
+        }
+        for(const TypeAliasDecl* const existing : unit.typeAliases){
+            if(existing && !existing->name.empty())
+                declaredNames.emplace(existing->name);
+        }
+
+        HashMap<MStringView, usize, MetaArena, MStringViewHash> slangIndexByName(arena);
+        MVector<u8> wanted(m_slangStructs.size(), 0u, arena);
+        b8 anyWanted = false;
+        for(usize i = 0u; i < m_slangStructs.size(); ++i){
+            const BuiltinSlangStructRecord& rec = m_slangStructs[i];
+            if(rec.name.empty() || declaredNames.find(rec.name) != declaredNames.end())
+                continue;
+            slangIndexByName.emplace(rec.name, i);
+        }
+        if(slangIndexByName.empty())
+            return;
+
+        const auto markName = [&](const MStringView rawName) -> void{
+            if(rawName.empty())
+                return;
+            const usize sep = rawName.rfind("::");
+            const MStringView leaf = (sep != MStringView::npos) ? rawName.substr(sep + 2u) : rawName;
+            if(const auto it = slangIndexByName.find(leaf); it != slangIndexByName.end()){
+                if(wanted[it->second] == 0u){
+                    wanted[it->second] = 1u;
+                    anyWanted = true;
+                }
+            }
+        };
+
+        auto walkExpr = [&](const auto& selfExpr, const auto& selfStmt, const auto& selfType, const Expr* const e, const u32 depth) -> void{
+            if(!e || depth > 64u)
+                return;
+            selfType(selfExpr, selfStmt, selfType, e->targetType, depth + 1u);
+            for(const TypeArg& ta : e->callTemplateArgs){
+                selfType(selfExpr, selfStmt, selfType, ta.type, depth + 1u);
+                selfExpr(selfExpr, selfStmt, selfType, ta.constantExpr, depth + 1u);
+            }
+            for(const TypeArg& ta : e->deducedTemplateArgs){
+                selfType(selfExpr, selfStmt, selfType, ta.type, depth + 1u);
+                selfExpr(selfExpr, selfStmt, selfType, ta.constantExpr, depth + 1u);
+            }
+            for(const Expr* arg : e->arguments)
+                selfExpr(selfExpr, selfStmt, selfType, arg, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, e->lhs, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, e->rhs, depth + 1u);
+            for(const ParamDecl& lp : e->lambdaParams)
+                selfType(selfExpr, selfStmt, selfType, lp.type, depth + 1u);
+            selfType(selfExpr, selfStmt, selfType, e->lambdaReturnType, depth + 1u);
+            for(const Stmt* ls : e->lambdaBody)
+                selfStmt(selfExpr, selfStmt, selfType, ls, depth + 1u);
+            if(e->kind == ExprKind::Identifier)
+                markName(e->text);
+            else if(e->kind == ExprKind::ScopeAccess){
+                for(const MStringView seg : e->scopeChain)
+                    markName(seg);
+                markName(e->text);
+            }
+        };
+        auto walkTypeRef = [&](const auto& selfExpr, const auto& selfStmt, const auto& selfType, const TypeRef* const tr, const u32 depth) -> void{
+            if(!tr || depth > 32u)
+                return;
+            markName(tr->name);
+            for(const TypeArg& ta : tr->templateArgs){
+                selfType(selfExpr, selfStmt, selfType, ta.type, depth + 1u);
+                selfExpr(selfExpr, selfStmt, selfType, ta.constantExpr, depth + 1u);
+            }
+            selfType(selfExpr, selfStmt, selfType, tr->funcReturnType, depth + 1u);
+            for(const FuncParamType& fp : tr->funcParams)
+                selfType(selfExpr, selfStmt, selfType, fp.type, depth + 1u);
+        };
+        auto walkStmt = [&](const auto& selfExpr, const auto& selfStmt, const auto& selfType, const Stmt* const s, const u32 depth) -> void{
+            if(!s || depth > 64u)
+                return;
+            selfType(selfExpr, selfStmt, selfType, s->varType, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, s->expr, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, s->condition, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, s->stepExpr, depth + 1u);
+            selfStmt(selfExpr, selfStmt, selfType, s->initStmt, depth + 1u);
+            for(const Expr* arg : s->arguments)
+                selfExpr(selfExpr, selfStmt, selfType, arg, depth + 1u);
+            for(const Stmt* cs : s->statements)
+                selfStmt(selfExpr, selfStmt, selfType, cs, depth + 1u);
+            for(const Stmt* es : s->elseStatements)
+                selfStmt(selfExpr, selfStmt, selfType, es, depth + 1u);
+            for(const SwitchCase& sc : s->switchCases){
+                selfExpr(selfExpr, selfStmt, selfType, sc.matchExpr, depth + 1u);
+                for(const Stmt* cs : sc.statements)
+                    selfStmt(selfExpr, selfStmt, selfType, cs, depth + 1u);
+            }
+            for(const Stmt* gs : s->gpuForInitStmts)
+                selfStmt(selfExpr, selfStmt, selfType, gs, depth + 1u);
+            for(const Expr* e : s->gpuForConditions)
+                selfExpr(selfExpr, selfStmt, selfType, e, depth + 1u);
+            for(const Expr* e : s->gpuForStepExprs)
+                selfExpr(selfExpr, selfStmt, selfType, e, depth + 1u);
+            for(const Expr* e : s->gpuForCounts)
+                selfExpr(selfExpr, selfStmt, selfType, e, depth + 1u);
+            for(const Expr* e : s->gpuForStarts)
+                selfExpr(selfExpr, selfStmt, selfType, e, depth + 1u);
+            for(const Expr* e : s->gpuForSteps)
+                selfExpr(selfExpr, selfStmt, selfType, e, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, s->gpuCommandExpr, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, s->gpuCpuThresholdExpr, depth + 1u);
+            selfExpr(selfExpr, selfStmt, selfType, s->gpuShaderVariantExpr, depth + 1u);
+        };
+        const auto walkTemplateParams = [&](const Span<const TemplateParamDecl> params) -> void{
+            for(const TemplateParamDecl& tp : params){
+                walkTypeRef(walkExpr, walkStmt, walkTypeRef, tp.constValueType, 0u);
+                for(const TypeRef* bound : tp.interfaceBounds)
+                    walkTypeRef(walkExpr, walkStmt, walkTypeRef, bound, 0u);
+            }
+        };
+        const auto walkMethod = [&](const MethodDecl* const m) -> void{
+            if(!m)
+                return;
+            walkTemplateParams(m->ownerTemplateParamDecls);
+            walkTemplateParams(m->templateParams);
+            walkTypeRef(walkExpr, walkStmt, walkTypeRef, m->returnType, 0u);
+            for(const ParamDecl& p : m->params)
+                walkTypeRef(walkExpr, walkStmt, walkTypeRef, p.type, 0u);
+            for(const Stmt* s : m->body)
+                walkStmt(walkExpr, walkStmt, walkTypeRef, s, 0u);
+        };
+
+        for(const EnumDecl* en : unit.enums){
+            if(!en)
+                continue;
+            for(const EnumEntry& ee : en->entries)
+                walkExpr(walkExpr, walkStmt, walkTypeRef, ee.valueExpr, 0u);
+        }
+        for(const InterfaceDecl* iface : unit.interfaces){
+            if(!iface)
+                continue;
+            walkTemplateParams(iface->templateParams);
+            for(const TypeRef* base : iface->baseInterfaces)
+                walkTypeRef(walkExpr, walkStmt, walkTypeRef, base, 0u);
+            for(const MethodDecl* m : iface->methods)
+                walkMethod(m);
+        }
+        for(const ClassDecl* cls : unit.classes){
+            if(!cls)
+                continue;
+            walkTemplateParams(cls->templateParams);
+            for(const TypeRef* impl : cls->implementedInterfaces)
+                walkTypeRef(walkExpr, walkStmt, walkTypeRef, impl, 0u);
+            for(const FieldDecl* f : cls->fields){
+                if(!f)
+                    continue;
+                walkTypeRef(walkExpr, walkStmt, walkTypeRef, f->type, 0u);
+                walkExpr(walkExpr, walkStmt, walkTypeRef, f->defaultExpr, 0u);
+                for(const Expr* a : f->ctorArgs)
+                    walkExpr(walkExpr, walkStmt, walkTypeRef, a, 0u);
+            }
+            for(const MethodDecl* m : cls->methods)
+                walkMethod(m);
+        }
+        for(const TypeAliasDecl* ta : unit.typeAliases){
+            if(!ta)
+                continue;
+            walkTemplateParams(ta->templateParams);
+            walkTypeRef(walkExpr, walkStmt, walkTypeRef, ta->aliasedType, 0u);
+        }
+        for(const Stmt* gc : unit.globalConstants)
+            walkStmt(walkExpr, walkStmt, walkTypeRef, gc, 0u);
+        for(const ShaderGlobalDecl* sg : unit.shaderGlobals){
+            if(sg)
+                walkTypeRef(walkExpr, walkStmt, walkTypeRef, sg->type, 0u);
+        }
+        for(const MethodDecl* fn : unit.freeFunctions)
+            walkMethod(fn);
+        for(const MethodDecl* om : unit.outOfLineMethods)
+            walkMethod(om);
+        for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
+            if(!inst)
+                continue;
+            for(const TypeArg& ta : inst->templateArgs){
+                walkTypeRef(walkExpr, walkStmt, walkTypeRef, ta.type, 0u);
+                walkExpr(walkExpr, walkStmt, walkTypeRef, ta.constantExpr, 0u);
+            }
+        }
+        for(const StaticAssertion& sa : unit.staticAssertions){
+            walkExpr(walkExpr, walkStmt, walkTypeRef, sa.condition, 0u);
+            walkExpr(walkExpr, walkStmt, walkTypeRef, sa.message, 0u);
+        }
+        if(!anyWanted)
+            return;
+
+        b8 changed = true;
+        const auto markTypeRef = [&](const auto& self, const TypeRef* const tr, const u32 depth) -> void{
+            if(!tr || depth > 16u || tr->isFuncType)
+                return;
+            if(!tr->name.empty()){
+                const auto it = slangIndexByName.find(tr->name);
+                if(it != slangIndexByName.end() && wanted[it->second] == 0u){
+                    wanted[it->second] = 1u;
+                    changed = true;
+                }
+            }
+            for(const TypeArg& arg : tr->templateArgs)
+                self(self, arg.type, depth + 1u);
+        };
+        while(changed){
+            changed = false;
+            for(usize i = 0u; i < m_slangStructs.size(); ++i){
+                if(wanted[i] == 0u)
+                    continue;
+                for(const BuiltinSlangStructField& f : m_slangStructs[i].fields)
+                    markTypeRef(markTypeRef, f.type, 0u);
+            }
+        }
+
+        for(usize i = 0u; i < m_slangStructs.size(); ++i){
+            if(wanted[i] == 0u)
+                continue;
+            const BuiltinSlangStructRecord& rec = m_slangStructs[i];
+            if(declaredNames.find(rec.name) != declaredNames.end())
+                continue;
+            declaredNames.emplace(rec.name);
+            ClassDecl* const dst = AllocateAstNode<ClassDecl>(arena);
+            dst->name = InternArenaString(arena, rec.name);
+            dst->cppExportName = InternArenaString(arena, rec.cppExportName);
+            dst->cppNamespace = InternArenaString(arena, rec.cppNamespace);
+            dst->requiredHeader = InternArenaString(arena, rec.requiredHeader);
+            dst->isExtern = true;
+            dst->isImported = true;
+            dst->isSlangStruct = true;
+            dst->hasExplicitLayout = rec.hasExplicitLayout;
+            dst->totalSize = rec.totalSize;
+            dst->totalAlign = rec.totalAlign;
+            dst->isSmallValue = rec.isSmallValue;
+            dst->isCopyConstructible = rec.isCopyConstructible;
+            dst->isCopyAssignable = rec.isCopyAssignable;
+            dst->isMoveConstructible = rec.isMoveConstructible;
+            dst->isMoveAssignable = rec.isMoveAssignable;
+            dst->isSelfDefaulted = rec.isSelfDefaulted;
+            dst->isNothrowDefaultConstructible = rec.isNothrowDefaultConstructible;
+            dst->isBinarySerializable = rec.isBinarySerializable;
+            dst->emitsBraceFieldInit = rec.emitsBraceFieldInit;
+            dst->isEqualitySwitch = rec.isEqualitySwitch;
+            dst->fields.reserve(rec.fields.size());
+            dst->orderedFields.reserve(rec.fields.size());
+            for(const BuiltinSlangStructField& f : rec.fields){
+                FieldDecl* const dstField = AllocateAstNode<FieldDecl>(arena);
+                dstField->name = InternArenaString(arena, f.name);
+                dstField->access = AccessSpecifier::Public;
+                dstField->type = CloneTypeRef(arena, f.type, true);
+                dstField->isRowMajor = f.isRowMajor;
+                dstField->isConst = f.isConst;
+                dst->fields.push_back(dstField);
+                dst->orderedFields.push_back(dstField);
+            }
+            unit.classes.push_back(dst);
+        }
     }
 
 
@@ -754,29 +1192,27 @@ private:
         const b8 isMut = (param.mode == ParamPassingMode::Mut || param.mode == ParamPassingMode::Out);
 
         if(type.isFuncType){
-            MStringView keyType;
-            MStringView valueType;
-            b8 mutableWithReceiver = false;
-            if(type.funcParams.size() == 2u){
-                keyType = ownString(type.funcParams[0].type ? type.funcParams[0].type->name : MStringView{});
-                valueType = ownString(type.funcParams[1].type ? type.funcParams[1].type->name : MStringView{});
-                mutableWithReceiver = (type.funcParams[1].mode == ParamPassingMode::Mut);
-            }
-            else if(type.funcParams.size() == 1u){
-                valueType = ownString(type.funcParams[0].type ? type.funcParams[0].type->name : MStringView{});
-                mutableWithReceiver = (type.funcParams[0].mode == ParamPassingMode::Mut);
-            }
+            if(type.funcParams.size() > BuiltinVisitorRuleInfo::s_MaxParams)
+                return BuiltinFunctionArgRule::Any;
+            BuiltinVisitorRuleInfo info{};
+            info.paramCount = static_cast<u8>(type.funcParams.size());
             MString vKey(m_arena);
-            vKey.append(keyType.data(), keyType.size());
-            vKey.push_back('\n');
-            vKey.append(valueType.data(), valueType.size());
-            vKey.push_back('\n');
-            vKey.push_back(mutableWithReceiver ? '1' : '0');
+            vKey.push_back(static_cast<char>('0' + info.paramCount));
+            for(u8 i = 0u; i < info.paramCount; ++i){
+                const FuncParamType& fp = type.funcParams[i];
+                info.paramTypes[i] = ownString(fp.type ? fp.type->name : MStringView{});
+                info.paramMutable[i] = (fp.mode == ParamPassingMode::Mut);
+                vKey.push_back('\n');
+                vKey.append(info.paramTypes[i].data(), info.paramTypes[i].size());
+                vKey.push_back('\t');
+                vKey.push_back(info.paramMutable[i] ? '1' : '0');
+            }
             if(const auto it = m_visitorRuleByKey.find(MStringView(vKey.data(), vKey.size())); it != m_visitorRuleByKey.end())
                 return it->second;
             const BuiltinFunctionArgRule::Enum ruleId = allocRuleId();
+            info.rule = ruleId;
             m_argRules.push_back(BuiltinFunctionArgRuleInfo{ ruleId, {}, {}, {}, false, false, false });
-            m_visitorRules.push_back(BuiltinVisitorRuleInfo{ ruleId, valueType, keyType, mutableWithReceiver });
+            m_visitorRules.push_back(info);
             m_visitorRuleByKey.emplace(Move(vKey), ruleId);
             return ruleId;
         }
@@ -954,6 +1390,33 @@ private:
     }
 
     void loadClasses(const MVector<ClassDecl*>& classes){
+        HashMap<MStringView, const ClassDecl*, MetaArena, MStringViewHash> slangCandidates(m_arena);
+        for(const ClassDecl* cls : classes){
+            if(cls && !cls->name.empty() && cls->isSlangStruct && !cls->fields.empty())
+                slangCandidates.emplace(cls->name, cls);
+        }
+
+        const auto isTypeGpuPortable = [&](const TypeRef* const tr) -> b8{
+            return IsTypeGpuPortableWith(
+                tr,
+                [](const TypeRef* const t)noexcept{ return t; },
+                [](const MStringView name)noexcept{ return StripScopePrefix(name); },
+                [&](const MStringView base){
+                    if(m_enumByName.find(base) != m_enumByName.end())
+                        return true;
+                    for(const BuiltinSlangStructRecord& rec : m_slangStructs){
+                        if(rec.name == base)
+                            return true;
+                    }
+                    return false;
+                },
+                [&](const MStringView base) -> const ClassDecl*{
+                    const auto candIt = slangCandidates.find(base);
+                    return candIt != slangCandidates.end() ? candIt->second : nullptr;
+                }
+            );
+        };
+
         for(const ClassDecl* cls : classes){
             if(!cls || cls->name.empty())
                 continue;
@@ -1006,6 +1469,57 @@ private:
                     polyDecl->externBaseConstructors.push_back(Move(copyBc));
                 }
                 insertUniqueIndex(m_polymorphicDeclByName, obj.adhdName, m_polymorphicDecls.size() - 1u);
+            }
+
+            b8 allSlangFieldsPortable = cls->isSlangStruct && !cls->fields.empty();
+            if(allSlangFieldsPortable){
+                for(const FieldDecl* field : cls->fields){
+                    if(!field || field->isStatic || !field->type || field->name.empty() || !isTypeGpuPortable(field->type)){
+                        allSlangFieldsPortable = false;
+                        break;
+                    }
+                }
+            }
+            if(allSlangFieldsPortable){
+                BuiltinSlangStructRecord rec(m_arena);
+                rec.name = obj.adhdName;
+                rec.cppExportName = obj.cppExportName;
+                if(!cls->cppNamespace.empty()){
+                    rec.cppNamespace = ownString(cls->cppNamespace);
+                }
+                else if(!obj.cppExportName.empty()){
+                    MStringView trimmed = obj.cppExportName;
+                    if(trimmed.starts_with("::"))
+                        trimmed.remove_prefix(2u);
+                    const usize lastSep = trimmed.rfind("::");
+                    if(lastSep != MStringView::npos)
+                        rec.cppNamespace = ownString(trimmed.substr(0u, lastSep));
+                }
+                rec.requiredHeader = obj.requiredHeader;
+                rec.totalSize = cls->totalSize;
+                rec.totalAlign = cls->totalAlign;
+                rec.hasExplicitLayout = cls->hasExplicitLayout;
+                rec.isSmallValue = cls->isSmallValue;
+                rec.isCopyConstructible = cls->isCopyConstructible;
+                rec.isCopyAssignable = cls->isCopyAssignable;
+                rec.isMoveConstructible = cls->isMoveConstructible;
+                rec.isMoveAssignable = cls->isMoveAssignable;
+                rec.isSelfDefaulted = cls->isSelfDefaulted;
+                rec.isNothrowDefaultConstructible = cls->isNothrowDefaultConstructible;
+                rec.isBinarySerializable = cls->isBinarySerializable;
+                rec.emitsBraceFieldInit = cls->emitsBraceFieldInit;
+                rec.isEqualitySwitch = cls->isEqualitySwitch;
+                for(const FieldDecl* field : cls->fields){
+                    if(!field || field->isStatic || !field->type || field->name.empty())
+                        continue;
+                    rec.fields.push_back(BuiltinSlangStructField{
+                        ownString(field->name),
+                        cloneTypeRef(field->type),
+                        field->isRowMajor,
+                        field->isConst
+                    });
+                }
+                m_slangStructs.push_back(Move(rec));
             }
 
             for(const FieldDecl* field : cls->fields){
@@ -1307,6 +1821,7 @@ private:
         m_polymorphicDecls.clear();
         m_polymorphicMethods.clear();
         m_polymorphicDeclByName.clear();
+        m_slangStructs.clear();
     }
 
     void rebuildLookupIndices(){
@@ -1741,15 +2256,24 @@ private:
         for(u32 i = 0u; i < visitorCount; ++i){
             BuiltinVisitorRuleInfo vr{};
             u16 rv = 0u;
+            u8 paramCount = 0u;
             if(!reader.readValue(rv)
-                || !reader.readStringRef(m_sourceText, vr.valueType)
-                || !reader.readStringRef(m_sourceText, vr.keyType)
-                || !reader.readBool(vr.mutableWithReceiver)
+                || !reader.readValue(paramCount)
+                || paramCount > BuiltinVisitorRuleInfo::s_MaxParams
             ){
                 resetRegistryState();
                 return false;
             }
             vr.rule = static_cast<BuiltinFunctionArgRule::Enum>(rv);
+            vr.paramCount = paramCount;
+            for(u8 p = 0u; p < paramCount; ++p){
+                if(!reader.readStringRef(m_sourceText, vr.paramTypes[p])
+                    || !reader.readBool(vr.paramMutable[p])
+                ){
+                    resetRegistryState();
+                    return false;
+                }
+            }
             m_visitorRules.push_back(vr);
         }
 
@@ -1948,6 +2472,64 @@ private:
             }
         }
 
+        u32 slangStructCount = 0u;
+        if(!reader.readValue(slangStructCount) || slangStructCount > 65536u){
+            resetRegistryState();
+            return false;
+        }
+        m_slangStructs.reserve(slangStructCount);
+        for(u32 i = 0u; i < slangStructCount; ++i){
+            BuiltinSlangStructRecord rec(m_arena);
+            u64 totalSize64 = 0u;
+            u64 totalAlign64 = 0u;
+            u32 fieldCount = 0u;
+            if(!reader.readStringRef(m_sourceText, rec.name)
+                || !reader.readStringRef(m_sourceText, rec.cppExportName)
+                || !reader.readStringRef(m_sourceText, rec.cppNamespace)
+                || !reader.readStringRef(m_sourceText, rec.requiredHeader)
+                || !reader.readValue(totalSize64)
+                || !reader.readValue(totalAlign64)
+                || !reader.readBool(rec.hasExplicitLayout)
+                || !reader.readBool(rec.isSmallValue)
+                || !reader.readBool(rec.isCopyConstructible)
+                || !reader.readBool(rec.isCopyAssignable)
+                || !reader.readBool(rec.isMoveConstructible)
+                || !reader.readBool(rec.isMoveAssignable)
+                || !reader.readBool(rec.isSelfDefaulted)
+                || !reader.readBool(rec.isNothrowDefaultConstructible)
+                || !reader.readBool(rec.isBinarySerializable)
+                || !reader.readBool(rec.emitsBraceFieldInit)
+                || !reader.readBool(rec.isEqualitySwitch)
+                || !reader.readValue(fieldCount)
+                || fieldCount > 4096u
+            ){
+                resetRegistryState();
+                return false;
+            }
+            rec.totalSize = static_cast<usize>(totalSize64);
+            rec.totalAlign = static_cast<usize>(totalAlign64);
+            rec.fields.reserve(fieldCount);
+            for(u32 fi = 0u; fi < fieldCount; ++fi){
+                BuiltinSlangStructField f{};
+                i32 fieldTypeIdx = -1;
+                if(!reader.readStringRef(m_sourceText, f.name)
+                    || !reader.readValue(fieldTypeIdx)
+                    || !reader.readBool(f.isRowMajor)
+                    || !reader.readBool(f.isConst)
+                ){
+                    resetRegistryState();
+                    return false;
+                }
+                f.type = resolveTypePtr(fieldTypeIdx);
+                if(fieldTypeIdx >= 0 && !f.type){
+                    resetRegistryState();
+                    return false;
+                }
+                rec.fields.push_back(f);
+            }
+            m_slangStructs.push_back(Move(rec));
+        }
+
         if(!reader.atEnd()){
             resetRegistryState();
             return false;
@@ -2014,6 +2596,10 @@ private:
         }
         for(const BuiltinFieldInfo& f : m_fields)
             registerExpr(f.countExpr);
+        for(const BuiltinSlangStructRecord& rec : m_slangStructs){
+            for(const BuiltinSlangStructField& f : rec.fields)
+                registerTypeRef(f.type);
+        }
 
         HashMap<const TemplateParamDecl*, i32, MetaArena> tplListByFirstPtr(scratchArena);
         for(usize li = 0u; li < m_ownedTemplateParamLists.size(); ++li){
@@ -2186,9 +2772,11 @@ private:
         writer.writeValue(static_cast<u32>(m_visitorRules.size()));
         for(const BuiltinVisitorRuleInfo& vr : m_visitorRules){
             writer.writeValue(static_cast<u16>(vr.rule));
-            writer.writeString(vr.valueType);
-            writer.writeString(vr.keyType);
-            writer.writeBool(vr.mutableWithReceiver);
+            writer.writeValue(vr.paramCount);
+            for(u8 p = 0u; p < vr.paramCount; ++p){
+                writer.writeString(vr.paramTypes[p]);
+                writer.writeBool(vr.paramMutable[p]);
+            }
         }
 
         writer.writeValue(static_cast<u32>(m_functions.size()));
@@ -2284,6 +2872,35 @@ private:
                         writer.writeBool(bp.isReference);
                     }
                 }
+            }
+        }
+
+        writer.writeValue(static_cast<u32>(m_slangStructs.size()));
+        for(const BuiltinSlangStructRecord& rec : m_slangStructs){
+            writer.writeString(rec.name);
+            writer.writeString(rec.cppExportName);
+            writer.writeString(rec.cppNamespace);
+            writer.writeString(rec.requiredHeader);
+            writer.writeValue(static_cast<u64>(rec.totalSize));
+            writer.writeValue(static_cast<u64>(rec.totalAlign));
+            writer.writeBool(rec.hasExplicitLayout);
+            writer.writeBool(rec.isSmallValue);
+            writer.writeBool(rec.isCopyConstructible);
+            writer.writeBool(rec.isCopyAssignable);
+            writer.writeBool(rec.isMoveConstructible);
+            writer.writeBool(rec.isMoveAssignable);
+            writer.writeBool(rec.isSelfDefaulted);
+            writer.writeBool(rec.isNothrowDefaultConstructible);
+            writer.writeBool(rec.isBinarySerializable);
+            writer.writeBool(rec.emitsBraceFieldInit);
+            writer.writeBool(rec.isEqualitySwitch);
+            writer.writeValue(static_cast<u32>(rec.fields.size()));
+            for(const BuiltinSlangStructField& f : rec.fields){
+                writer.writeString(f.name);
+                const i32 fieldTypeIdx = f.type ? typeRefIndices.find(f.type)->second : -1;
+                writer.writeValue(fieldTypeIdx);
+                writer.writeBool(f.isRowMajor);
+                writer.writeBool(f.isConst);
             }
         }
 
@@ -2482,6 +3099,7 @@ private:
     MVector<GlobalUniquePtr<ClassDecl>> m_polymorphicDecls;
     MVector<GlobalUniquePtr<MethodDecl>> m_polymorphicMethods;
     HashMap<MStringView, usize, MetaArena, MStringViewHash> m_polymorphicDeclByName;
+    MVector<BuiltinSlangStructRecord> m_slangStructs;
 };
 
 [[nodiscard]] inline const CoreExternRegistry& GetCoreExternRegistry()noexcept{
@@ -2514,10 +3132,14 @@ const BuiltinObjectTypeInfo* FindBuiltinObjectType(const MStringView name)noexce
 }
 
 const BuiltinEnumInfo* FindBuiltinEnum(const MStringView name)noexcept{
+    if(const BuiltinEnumInfo* info = __hidden_adhd_type_utils::GetStaticBuiltinTableIndex().findEnum(name))
+        return info;
     return __hidden_adhd_type_utils::GetCoreExternRegistry().findEnum(name);
 }
 
 b8 HasBuiltinEnumEntry(const MStringView enumName, const MStringView entryName)noexcept{
+    if(__hidden_adhd_type_utils::GetStaticBuiltinTableIndex().hasEnumEntry(enumName, entryName))
+        return true;
     return __hidden_adhd_type_utils::GetCoreExternRegistry().hasEnumEntry(enumName, entryName);
 }
 
@@ -2637,8 +3259,30 @@ const BuiltinReceiverSignatureInfo* FindBuiltinReceiverSignature(const MStringVi
     return __hidden_adhd_type_utils::GetCoreExternRegistry().findReceiverSignature(receiverTypeName, methodName);
 }
 
+const BuiltinReceiverSignatureInfo* FindBuiltinReceiverSignature(const MStringView receiverTypeName, const MStringView methodName, const usize argCount)noexcept{
+    return __hidden_adhd_type_utils::GetCoreExternRegistry().findReceiverSignature(receiverTypeName, methodName, argCount);
+}
+
 const ClassDecl* FindBuiltinPolymorphicInterfaceDecl(const MStringView adhdName)noexcept{
     return __hidden_adhd_type_utils::GetCoreExternRegistry().findPolymorphicInterface(adhdName);
+}
+
+void MaterializeBuiltinSlangStructs(MetaArena& arena, TranslationUnit& unit){
+    __hidden_adhd_type_utils::GetCoreExternRegistry().materializeSlangStructs(arena, unit);
+}
+
+b8 IsGpuPortableBuiltinOrScalarType(const MStringView baseName)noexcept{
+    if(baseName.empty())
+        return false;
+    if(BuiltinTypeSemantics::IsScalarType(baseName))
+        return baseName != "void" && baseName != "isize" && baseName != "usize";
+    if(const BuiltinSimdVectorInfo* vec = FindBuiltinSimdVectorType(baseName))
+        return vec->cppExportName != vec->regCppType;
+    if(FindBuiltinUnalignedVectorType(baseName) != nullptr)
+        return true;
+    if(const BuiltinSimdMatrixInfo* mat = FindBuiltinSimdMatrixType(baseName))
+        return mat->cppExportName != mat->regCppType;
+    return BuiltinTypeSemantics::IsGpuHandleType(baseName);
 }
 
 const BuiltinFieldInfo* FindBuiltinField(const MStringView receiverTypeName, const MStringView fieldName)noexcept{
@@ -2819,6 +3463,16 @@ b8 IsFixedArrayContainerType(const MStringView name)noexcept{
     if(const BuiltinGenericTypeInfo* info = FindBuiltinGenericType(name))
         return info->inlineLayoutKind == InlineLayoutKind::Array;
     return false;
+}
+
+const TypeRef* UnwrapArrayElementType(const SymbolTable& symbols, const TypeRef* type)noexcept{
+    const TypeRef* checkType = symbols.unwrapTypeAlias(type);
+    while(checkType && !symbols.hasTypeSymbol(checkType->name) && IsFixedArrayContainerType(checkType->name)){
+        if(checkType->templateArgs.empty() || !checkType->templateArgs[0].type)
+            return nullptr;
+        checkType = symbols.unwrapTypeAlias(checkType->templateArgs[0].type);
+    }
+    return checkType;
 }
 
 b8 IsOptionalContainerType(const MStringView name)noexcept{

@@ -149,11 +149,48 @@ Expected<PipelineBindingState> Device::buildPipelineBindings(const Span<const Bi
 }
 
 
-void Device::appendPipelineShaderStage(const Shader& shader, const VkShaderStageFlagBits stage, PipelineSpecializationInfoVector& specializationInfos, PipelineShaderStageVector& shaderStages)const{
+b8 Device::appendPipelineShaderStage(
+    const Shader& shader,
+    const VkShaderStageFlagBits stage,
+    PipelineSpecializationInfoVector& specializationInfos,
+    PipelineRequiredSubgroupSizeInfoVector& subgroupSizeInfos,
+    PipelineShaderStageVector& shaderStages,
+    const TStringView operationName
+)const{
     auto stageInfo = VulkanDetail::MakeVkStruct<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO);
     stageInfo.stage = stage;
     stageInfo.module = shader.m_shaderModule;
     stageInfo.pName = shader.m_entryPointName.data();
+
+    const u32 reqWaveSize = shader.m_desc.requiredWaveSize;
+    if(reqWaveSize != 0u){
+        const b8 isPow2 = (reqWaveSize & (reqWaveSize - 1u)) == 0u;
+        const u32 minSize = m_context.subgroupSizeControlProperties.minSubgroupSize;
+        const u32 maxSize = m_context.subgroupSizeControlProperties.maxSubgroupSize;
+        if(!m_context.subgroupSizeControlFeatureEnabled
+            || !isPow2
+            || reqWaveSize < minSize
+            || reqWaveSize > maxSize
+            || (m_context.subgroupSizeControlProperties.requiredSubgroupSizeStages & static_cast<VkShaderStageFlags>(stage)) == 0u){
+            NWB_LOGGER_ERROR(
+                FOUNDATION_TEXT("Vulkan: Failed to create {}: shader '{}' requests unsupported requiredWaveSize={} (controlEnabled={}, range=[{}, {}], stageMask={:#x}).")
+                , operationName
+                , ConvertString(shader.m_desc.entryName)
+                , reqWaveSize
+                , m_context.subgroupSizeControlFeatureEnabled ? 1u : 0u
+                , minSize
+                , maxSize
+                , static_cast<u32>(m_context.subgroupSizeControlProperties.requiredSubgroupSizeStages)
+            );
+            return false;
+        }
+        auto subgroupInfo = VulkanDetail::MakeVkStruct<VkPipelineShaderStageRequiredSubgroupSizeCreateInfo>(
+            VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_REQUIRED_SUBGROUP_SIZE_CREATE_INFO
+        );
+        subgroupInfo.requiredSubgroupSize = reqWaveSize;
+        subgroupSizeInfos.push_back(subgroupInfo);
+        stageInfo.pNext = &subgroupSizeInfos.back();
+    }
 
     if(!shader.m_specializationEntries.empty()){
         specializationInfos.push_back(shader.makeSpecializationInfo());
@@ -161,6 +198,7 @@ void Device::appendPipelineShaderStage(const Shader& shader, const VkShaderStage
     }
 
     shaderStages.push_back(stageInfo);
+    return true;
 }
 
 

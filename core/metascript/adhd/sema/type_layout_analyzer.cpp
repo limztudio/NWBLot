@@ -228,14 +228,7 @@ b8 TypeLayoutAnalyzer::isClassNothrowDefaultConstructible(const ClassDecl& decl,
             continue;
         if(m_symbols.resolveRefMode(field->type) != ParamPassingMode::None)
             continue;
-        const TypeRef* checkType = m_symbols.unwrapTypeAlias(field->type);
-        while(checkType && !m_symbols.hasTypeSymbol(checkType->name) && IsFixedArrayContainerType(checkType->name)){
-            if(checkType->templateArgs.empty() || !checkType->templateArgs[0].type){
-                checkType = nullptr;
-                break;
-            }
-            checkType = m_symbols.unwrapTypeAlias(checkType->templateArgs[0].type);
-        }
+        const TypeRef* checkType = UnwrapArrayElementType(m_symbols, field->type);
         if(!checkType)
             continue;
         const MStringView baseFieldType = m_symbols.resolveBaseTypeName(checkType->name);
@@ -603,9 +596,8 @@ b8 TypeLayoutAnalyzer::isOrderIndependentInitExpr(const Expr* const expr, const 
 
 b8 TypeLayoutAnalyzer::requiresDeclarationFieldOrder(const ClassDecl& decl, const Span<const FieldDecl* const> fields)const noexcept{
     if(decl.isSerialize
-        || decl.isMaterialConstant
-        || decl.isMaterialMutable
-        || decl.isMaterialInterface
+        || decl.isMaterialStruct()
+        || decl.isMaterialPatch()
         || decl.recordAlignment != 0u
         || decl.isExtensible
         || decl.concreteBase != nullptr

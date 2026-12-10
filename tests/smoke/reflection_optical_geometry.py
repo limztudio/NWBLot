@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import struct
 
+from smoke_vec3 import add, cross, dot, mul, unit
+
 LIT_E = "e"
 LIT_OPTICAL_CSG_UNSPECIFIED_CAP = "optical_csg_unspecified_cap"
 LIT_OPTICAL_CSG_CAP = "optical_csg_cap"
@@ -28,26 +30,6 @@ LIT_UTF_8 = "utf-8"
 
 def half(value):
     return struct.unpack(LIT_E, struct.pack(LIT_E, value))[0]
-
-
-def add(a, b):
-    return tuple(x + y for x, y in zip(a, b))
-
-
-def scale(a, factor):
-    return tuple(x * factor for x in a)
-
-
-def dot(a, b):
-    return sum(x * y for x, y in zip(a, b))
-
-
-def cross(a, b):
-    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
-
-
-def normalized(a):
-    return scale(a, 1.0 / math.sqrt(dot(a, a)))
 
 
 @dataclass(frozen=True)
@@ -90,7 +72,7 @@ class Boundary:
             determinant = dot(edge_b, p)
             if abs(determinant) < 1e-12:
                 continue
-            relative = add(origin, scale(a, -1.0))
+            relative = add(origin, mul(a, -1.0))
             u = dot(relative, p) / determinant
             if u < -1e-8 or u > 1.0 + 1e-8:
                 continue
@@ -115,7 +97,7 @@ class ReflectionOpticalScene:
         cosine, sine = math.cos(yaw), math.sin(yaw)
         axes = ((cosine, 0.0, -sine), (0.0, 1.0, 0.0), (sine, 0.0, cosine))
         center = (0.0, 1.4, center_z)
-        planes = tuple((scale(axis, sign), extent + dot(scale(axis, sign), center)) for axis, extent in zip(axes, (12.0 * xy_scale, 9.0 * xy_scale, thickness * 0.5)) for sign in (-1.0, 1.0))
+        planes = tuple((mul(axis, sign), extent + dot(mul(axis, sign), center)) for axis, extent in zip(axes, (12.0 * xy_scale, 9.0 * xy_scale, thickness * 0.5)) for sign in (-1.0, 1.0))
         return Boundary(name, half(ior), tuple(map(half, transmission)), planes, mode=mode, priority=priority, tie_order=tie_order)
 
     @staticmethod
@@ -130,8 +112,8 @@ class ReflectionOpticalScene:
         triangles = []
         for indices in rows("indices"):
             a, b, c = (positions[references[index][0]] for index in indices)
-            edge_b, edge_c = add(b, scale(a, -1)), add(c, scale(a, -1))
-            triangles.append((a, edge_b, edge_c, normalized(cross(edge_b, edge_c))))
+            edge_b, edge_c = add(b, mul(a, -1)), add(c, mul(a, -1))
+            triangles.append((a, edge_b, edge_c, unit(cross(edge_b, edge_c))))
         return tuple(triangles)
 
     @staticmethod

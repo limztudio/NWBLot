@@ -34,6 +34,7 @@
 #include <impl/ecs_csg/shape_registry.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/kernel/task_graph_clear_timing.adhd>
+#include <impl/ecs_render/render_feature.adhd>
 #include <impl/ecs_render/shared/frame_push_constants.adhd>
 
 
@@ -86,6 +87,7 @@ class RendererFramePipeline : NoCopy{
     private Optional<mut IGpuTaskGraphOutputLayerContributor> m_preparedTaskGraphOutputLayerContributor;
     private Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> m_instanceTransformPatchContributor;
     private Optional<mut IDebugLineProvider> m_debugLineProvider;
+    private Vector<RendererFeatureEntry> m_renderFeatures;
     private ActiveSceneSubsystems m_defaultSceneSubsystems;
     private ActiveSceneSubsystemsRef m_activeSceneSubsystems;
 
@@ -98,15 +100,6 @@ class RendererFramePipeline : NoCopy{
     private u64 m_laggedLightingReportGeneration = 0u;
     private RendererRayTracingState m_rayTracingState;
     private CsgFrameState m_preparedCsgFrameState;
-    private GpuPersistentResourceStateCache m_shadowComputePersistentState;
-    private GpuPersistentResourceStateCache m_shadowVisibilityReturnState;
-    private GpuPersistentResourceStateCache m_shadowPreparePersistentState;
-    private GpuPersistentResourceStateCache m_causticsComputePersistentState;
-    private GpuPersistentResourceStateCache m_hardwareCausticAccumulatorPersistentState;
-    private GpuPersistentResourceStateCache m_causticIrradianceReturnState;
-    private GpuPersistentResourceStateCache m_surfelGiComputePersistentState;
-    private GpuPersistentResourceStateCache m_surfelGiCounterPersistentState;
-    private GpuPersistentResourceStateCache m_surfelIrradianceReturnState;
     private b8 m_laggedLightingCurrentFrameAcceptancePending = false;
     private b8 m_preparedRefractionActive = false;
     private b8 m_refractionHardwareLogged = false;
@@ -121,9 +114,12 @@ class RendererFramePipeline : NoCopy{
     private b8 m_frameLaggedAsyncLightingEnabled = false;
     private SurfelGiQualitySettings m_surfelGiQualitySettings;
     private ReflectionSettings m_reflectionSettings;
+    private ReflectionDebugOptions m_reflectionDebugOptions;
     private RayTracingRefractionGraphResources m_preparedRefractionResources;
     private QueueSubmissionToken m_laggedLightingHistorySubmissionToken;
     private QueueSubmissionToken m_laggedLightingHistoryWriterDrainToken;
+    private CpuTaskHandle m_laggedLightingHistoryCompletionTask;
+    private CpuTaskHandle m_laggedLightingHistoryWriterDrainCompletionTask;
     private u64 m_laggedLightingHistoryGeneration = 0u;
     private u64 m_laggedLightingHistoryWriterDrainGeneration = 0u;
     private DeferredFrameTargets m_frameTargets;
@@ -146,21 +142,13 @@ class RendererFramePipeline : NoCopy{
     private GpuRecordedGraph m_deferredLightingRecordedGraph;
     private GpuGraphSubmissionTransaction m_deferredLightingSubmissionTransaction;
     private u64 m_shaderPrimaryInvalidationListenerId;
+    private b8 m_attachedRuntimeMeshGraphHost;
 
     public RendererFramePipeline(mut World world, mut GraphicsRuntime graphics, mut AssetManager assetManager, in RendererShaderPathResolveCallback shaderPathResolver){
         this.m_world = world;
         this.m_graphics = graphics;
         this.m_assetManager = assetManager;
         this.m_shaderPathResolver = shaderPathResolver;
-        this.m_shadowComputePersistentState = world.makeSystemResource<GpuPersistentResourceStateCache>();
-        this.m_shadowVisibilityReturnState = world.makeSystemResource<GpuPersistentResourceStateCache>();
-        this.m_shadowPreparePersistentState = world.makeSystemResource<GpuPersistentResourceStateCache>();
-        this.m_causticsComputePersistentState = world.makeSystemResource<GpuPersistentResourceStateCache>();
-        this.m_hardwareCausticAccumulatorPersistentState = world.makeSystemResource<GpuPersistentResourceStateCache>();
-        this.m_causticIrradianceReturnState = world.makeSystemResource<GpuPersistentResourceStateCache>();
-        this.m_surfelGiComputePersistentState = world.makeSystemResource<GpuPersistentResourceStateCache>();
-        this.m_surfelGiCounterPersistentState = world.makeSystemResource<GpuPersistentResourceStateCache>();
-        this.m_surfelIrradianceReturnState = world.makeSystemResource<GpuPersistentResourceStateCache>();
         this.m_shaderSystem = RendererShaderSystem(graphics, assetManager, this.m_shaderPathResolver);
         this.m_meshSystem = RendererMeshSystem(world, graphics, assetManager, this.m_meshState);
         this.m_csgSystem = RendererCsgSystem(world, graphics, this.m_csgShapeRegistry, this.m_csgState, this.m_shaderSystem, this.m_meshSystem);
@@ -183,16 +171,35 @@ class RendererFramePipeline : NoCopy{
         this.m_shaderPrimaryInvalidationListenerId = this.m_graphics.registerShaderInvalidationListener(
             lambda[mut this](in Name shaderAssetId) -> u32{
                 u32 removed = 0u;
-                removed += this.m_shaderSystem.invalidateShader(shaderAssetId);
                 removed += this.m_materialSystem.invalidateShaderPipelines(shaderAssetId);
                 removed += this.m_csgSystem.invalidateShaderPipelines(shaderAssetId);
                 removed += this.m_raytracingSystem.invalidateShaderPipelines(shaderAssetId);
+                for(mut RendererFeatureEntry entry : this.m_renderFeatures){
+                    if(entry.feature.has_value())
+                        removed += entry.feature.value().invalidateShaderPipelines(shaderAssetId);
+                }
                 return removed;
             }
         );
+        this.m_attachedRuntimeMeshGraphHost = false;
+        const Optional<mut MeshSystem> meshSystem = world.borrowSystem<MeshSystem>();
+        if(meshSystem.has_value()){
+            meshSystem.value().attachUnifiedFrameGraphHost();
+            this.m_attachedRuntimeMeshGraphHost = true;
+        }
     }
 
     public ~RendererFramePipeline(){
+        if(this.m_instanceTransformPatchContributor.has_value()){
+            this.m_instanceTransformPatchContributor.value().detachUnifiedFrameGraphHost();
+            this.m_instanceTransformPatchContributor.reset();
+        }
+        if(this.m_attachedRuntimeMeshGraphHost){
+            const Optional<mut MeshSystem> meshSystem = this.m_world.borrowSystem<MeshSystem>();
+            if(meshSystem.has_value())
+                meshSystem.value().detachUnifiedFrameGraphHost();
+            this.m_attachedRuntimeMeshGraphHost = false;
+        }
         if(this.m_shaderPrimaryInvalidationListenerId != 0u){
             this.m_graphics.unregisterShaderInvalidationListener(this.m_shaderPrimaryInvalidationListenerId);
             this.m_shaderPrimaryInvalidationListenerId = 0u;
@@ -216,6 +223,10 @@ class RendererFramePipeline : NoCopy{
     public void setActiveSceneSubsystems(in ActiveSceneSubsystemsRef subsystems);
     public void setInstanceTransformPatchContributor(in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor);
     public void setDebugLineProvider(in Optional<mut IDebugLineProvider> provider);
+    public b8 addRenderFeature(mut IRendererFeature feature);
+    public b8 removeRenderFeature(mut IRendererFeature feature);
+    public void clearRenderFeatures();
+    public usize renderFeatureCount()const;
 
     public b8 isTransparentFeatureEnabled()const{
         return this.m_activeSceneSubsystems.has_value() && this.m_activeSceneSubsystems.value().hasSubsystem<TransparentSubsystem>();
@@ -250,6 +261,7 @@ class RendererFramePipeline : NoCopy{
     }
 
     public b8 setReflectionSettings(in ReflectionSettings settings);
+    public b8 setReflectionDebugOptions(in ReflectionDebugOptions options);
 
     public Expected<ReflectionStatistics> tryGetLatestReflectionStatistics()const{ return this.m_reflectionSystem.tryGetLatestStatistics(); }
 
@@ -277,11 +289,12 @@ class RendererFramePipeline : NoCopy{
 
     private void resetSharedDeferredFrameTaskState();
 
-    private void resetTargetGenerationStateHandoffs();
+    private void invalidateLaggedLightingHistorySubmission(){
+        this.m_laggedLightingHistorySubmissionToken = QueueSubmissionToken();
+        this.m_laggedLightingHistoryCompletionTask = CpuTaskHandle();
+    }
 
-    private void resetInvalidatedResourceStateHandoffs();
-
-    private void invalidateLaggedLightingHistorySubmission(){ this.m_laggedLightingHistorySubmissionToken = QueueSubmissionToken(); }
+    public void armLaggedLightingHistoryCompletion(mut Device device);
 
     private void invalidateLaggedLightingHistoryWriterDrain();
 

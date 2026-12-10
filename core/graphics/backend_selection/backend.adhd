@@ -14,6 +14,7 @@ extern class Buffer{
     b8 descriptionMatchesCreation(...)const;
     u64 getGpuVirtualAddress(...)const;
     u16 getDeviceGeneration(...)const;
+    u64 getResourceInstanceId(...)const;
     ResourceQueueAdmissionSnapshot getQueueAdmissionSnapshot(...)const;
     ResourceStates resolveTaskGraphImportInitialState(...)const;
 };
@@ -38,8 +39,6 @@ extern class CommandList{
     void setAccelStructState(...);
     void releaseTextureOwnership(...);
     void releaseBufferOwnership(...);
-    void setPermanentTextureState(...);
-    void setPermanentBufferState(...);
     void clearTextureFloat(...);
     void clearTextureRectFloat(...);
     void clearTextureBoxFloat(...);
@@ -54,11 +53,14 @@ extern class CommandList{
     void clearTextureBoxInt(...);
     void copyTexture(...);
     b8 tryWriteBuffer(...);
+    b8 tryCopyBufferFromStaging(...);
     void writeBuffer(...);
     void writeBufferPadded4(...);
     void clearBufferUInt(...);
     void copyBuffer(...);
     b8 tryWriteTexture(...);
+    b8 canCopyBufferToTextureDirect(...)const;
+    b8 tryCopyBufferToTexture(...);
     void resolveTexture(...);
     void setPushConstants(...);
     void setGraphicsState(...);
@@ -75,6 +77,8 @@ extern class CommandList{
     void dispatchMeshIndirect(...);
     void setRayTracingState(...);
     void dispatchRays(...);
+    void dispatchRaysIndirect(...);
+    void convertCoopVecMatrices(...);
     void buildBottomLevelAccelStruct(...);
     void buildTopLevelAccelStruct(...);
     void buildOpacityMicromap(...);
@@ -89,9 +93,6 @@ extern class CommandList{
     void beginMarker(...);
     void endMarker(...);
     void abandonMarker(...);
-    void setEnableUavBarriersForTexture(...);
-    void setEnableUavBarriersForBuffer(...);
-    void setEnableAutomaticBarriers(...);
     void beginTrackingTextureState(...);
     void beginTrackingBufferState(...);
     void seedBufferState(...);
@@ -133,18 +134,17 @@ extern class Device{
     b8 isBufferReadyForGpuUse(...)const;
     Expected<ShaderHandle> createShader(...);
     Expected<ShaderHandle> createShaderSpecialization(...);
-    Expected<ShaderLibraryHandle> createShaderLibrary(...);
     Expected<SamplerHandle> createSampler(...);
     Expected<InputLayoutHandle> createInputLayout(...);
     Expected<TimerQueryHandle> createTimerQuery(...);
     Expected<b8> pollTimerQuery(...);
     Expected<TimerQueryResult> getTimerQueryResult(...);
-    Expected<f32> getTimerQueryTime(...);
     b8 resetTimerQuery(...);
     Expected<FramebufferHandle> createFramebuffer(...);
     Expected<GraphicsPipelineHandle> createGraphicsPipeline(...);
     Expected<ComputePipelineHandle> createComputePipeline(...);
     Expected<MeshletPipelineHandle> createMeshletPipeline(...);
+    RayTracingPipelineDesc makeRayTracingPipelineDesc()const;
     Expected<RayTracingPipelineHandle> createRayTracingPipeline(...);
     Expected<BindingLayoutHandle> createBindingLayout(...);
     Expected<BindingLayoutHandle> createBindlessLayout(...);
@@ -157,6 +157,14 @@ extern class Device{
     b8 isAccelStructReadyForGpuUse(...)const;
     Expected<CommandListHandle> createCommandList(...);
     Expected<QueueSubmissionReceipt> executeCommandLists(...);
+    GpuUploadStagingPoolStatistics getGraphUploadStagingStatistics(...)const;
+    Expected<GpuHostSignalToken> allocateHostSignal(...);
+    b8 signalHostSignal(...);
+    b8 isHostSignalSignaled(...)const;
+    mut CpuTaskScheduler getCpuScheduler(...)const;
+    Expected<Optional<GpuHostSignalToken>> createHostSignalForCpuTask(...);
+    b8 attachSubmissionCompletionTask(...);
+    Expected<CpuTaskHandle, CpuTaskAdmissionError> createSubmissionCompletionTask(...);
     u16 getDeviceGeneration(...)const;
     GpuPhysicalQueueId getPrimaryPhysicalQueue(...)const;
     GpuPhysicalQueueTopology getPhysicalQueueTopology(...)const;
@@ -300,11 +308,6 @@ extern class Shader{
     mut ShaderDesc getDescription(...)const;
 };
 
-[cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::ShaderLibrary")]
-extern class ShaderLibrary{
-    Expected<ShaderHandle> getShader(...);
-};
-
 [cpp_header("<core/graphics/backend_selection/backend.h>"), cpp_name("::NWB::Core::StagingTexture")]
 extern class StagingTexture{
     mut TextureDesc getDescription(...)const;
@@ -316,6 +319,7 @@ extern class RhiTexture{
     mut TextureDesc getCreationDescription(...)const;
     b8 descriptionMatchesCreation(...)const;
     u16 getDeviceGeneration(...)const;
+    u64 getResourceInstanceId(...)const;
     ResourceQueueAdmissionSnapshot getQueueAdmissionSnapshot(...)const;
     ResourceStates resolveTaskGraphImportInitialState(...)const;
 };

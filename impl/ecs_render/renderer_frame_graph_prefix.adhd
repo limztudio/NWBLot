@@ -21,7 +21,6 @@
 #include <impl/ecs_render/deferred/post_gbuffer_normalize_builder.adhd>
 #include <impl/ecs_render/deferred/prefix_scene_upload_builder.adhd>
 #include <impl/ecs_render/deferred/task_graph_gbuffer_task.adhd>
-#include <impl/ecs_render/deferred/task_graph_prefix_tasks.adhd>
 #include <impl/ecs_render/kernel/task_graph_clear_timing.adhd>
 #include <impl/ecs_render/kernel/task_graph_queue_lookup.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_utils.adhd>
@@ -32,7 +31,6 @@
 #include <impl/ecs_render/material/task_graph_opaque_compute_emulation_plan.adhd>
 #include <impl/ecs_render/material/task_graph_opaque_compute_tasks.adhd>
 #include <impl/ecs_render/mesh/mesh_system.adhd>
-#include <impl/ecs_render/mesh/task_graph_prefix_tasks.adhd>
 #include <impl/ecs_render/raytrace/raytracing_system.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 #include <impl/ecs_render/shared/task_graph_draw_snapshots.adhd>
@@ -281,7 +279,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     gbufferPayload.csgResources = csgResources;
 
     const b8 hasOpaqueDrawItems = !opaqueDrawItems.empty();
-    gbufferPayload.materialFrameStatesGraphOwned = hasOpaqueDrawItems;
     OpaqueUploadChainBuilder opaqueUploadChainBuilder(context.graph, context.material, context.csg);
     OpaqueUploadChainInputs uploadInputs(deferredTargets, frameBindings, csgResources, csgFrameData);
     uploadInputs.hasOpaqueDrawItems = !opaqueDrawItems.empty();
@@ -329,7 +326,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         materialTypedBytes.size(),
         gbufferPayload.materialDrawBuffersUploaded,
         gbufferPayload.csgFrameBuffersUploaded,
-        hasOpaqueDrawItems,
         hasOpaqueCsgFrameWork
     );
 
@@ -364,7 +360,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     const auto gbufferMaterialResources = GatherOpaqueGbufferMaterialResources(opaqueDrawItems, context.material, context.graph);
     if(!gbufferMaterialResources.has_value())
         return MakeUnexpected(Failure());
-    gbufferPayload.materialGeometryStatesGraphOwned = gbufferMaterialResources.value().geometryStatesGraphOwned;
+    const b8 gbufferMaterialGeometryStatesGraphOwned = gbufferMaterialResources.value().geometryStatesGraphOwned;
     const GpuGraphResourceSetId gbufferMaterialGeometrySet = gbufferMaterialResources.value().geometrySet;
     const GpuGraphResourceSetId gbufferMaterialSampledTextureSet = gbufferMaterialResources.value().sampledTextureSet;
     const b8 gbufferMaterialSampledTexturesCollected = gbufferMaterialResources.value().sampledTexturesCollected;
@@ -381,6 +377,8 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         opaqueDrawItems,
         csgFrameData,
         frameBindings,
+        hasOpaqueDrawItems,
+        gbufferMaterialGeometryStatesGraphOwned,
         hasOpaqueCsgFrameWork,
         hasCsgFrameGpuWork,
         gbufferMaterialSampledTexturesCollected,
@@ -416,7 +414,7 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     const GpuTaskResourceSetUse opaqueCsgReceiverComputeEmulationOutputUavSetUse = MakeResourceSetUse(opaqueCsgReceiverComputeEmulationOutputSet, ResourceStates::UnorderedAccess, GpuTaskResourceAccess::Write);
     const GpuTaskResourceSetUse opaqueCsgReceiverComputeEmulationOutputVertexBufferSetUse = MakeResourceSetUse(opaqueCsgReceiverComputeEmulationOutputSet, s_ObjectGeometryRasterState, GpuTaskResourceAccess::Read);
     FixedVector<GpuTaskResourceSetUse, s_GbufferMaterialResourceSetUseCapacity> gbufferMaterialResourceSetUses;
-    if(gbufferPayload.materialGeometryStatesGraphOwned)
+    if(gbufferMaterialGeometryStatesGraphOwned)
         gbufferMaterialResourceSetUses.push_back(gbufferMaterialGeometrySetUse);
     if(gbufferMaterialSampledTextureSet.valid())
         gbufferMaterialResourceSetUses.push_back(gbufferMaterialSampledTextureSetUse);
@@ -453,8 +451,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
     computeEmulationProducerInputs.materialTypedByteCount = materialTypedBytes.size();
     computeEmulationProducerInputs.materialDrawBuffersUploaded = gbufferPayload.materialDrawBuffersUploaded;
     computeEmulationProducerInputs.csgFrameBuffersUploaded = gbufferPayload.csgFrameBuffersUploaded;
-    computeEmulationProducerInputs.materialFrameStatesGraphOwned = gbufferPayload.materialFrameStatesGraphOwned;
-    computeEmulationProducerInputs.materialGeometryStatesGraphOwned = gbufferPayload.materialGeometryStatesGraphOwned;
     OpaqueComputeEmulationProducerBuilder computeEmulationProducerBuilder(context.graph);
     if(opaqueComputeEmulationOutputStatesGraphOwned){
         const auto producerTask = computeEmulationProducerBuilder.declareRegular(computeEmulationProducerInputs, opaqueComputeEmulationOutputUavSetUse, gbufferDependency, opaqueComputeEmulationPayload);
@@ -487,9 +483,28 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         .setResourceSetUses(gbufferMaterialResourceSetUses)
     ;
     const b8 opaqueSharedMaterialDrawBuffersUploaded = gbufferPayload.materialDrawBuffersUploaded;
-    const b8 opaqueSharedMaterialFrameStatesGraphOwned = gbufferPayload.materialFrameStatesGraphOwned;
-    const b8 opaqueSharedMaterialGeometryStatesGraphOwned = gbufferPayload.materialGeometryStatesGraphOwned;
-    const auto graphicsPrefixGbufferTaskResult = context.graph.addPreparedPayloadTask(gbufferDesc, gbufferPayload);
+    const SharedPool gbufferPool = SharedPool();
+    const auto gbufferSharedResult = gbufferPool.make<GbufferGraphTask>(gbufferPayload);
+    if(!gbufferSharedResult.has_value()){
+        this.m_graphicsPrefixGbufferTask = GpuTaskId();
+        warning("RendererSystem: could not retain opaque G-buffer state");
+        return MakeUnexpected(Failure());
+    }
+    const Shared<GbufferGraphTask> gbufferShared = gbufferSharedResult.value();
+    GpuGraphGraphicsPass gbufferPass(context.graph, gbufferDesc, context.graphics, context.material.graphicsPipelineCache());
+    gbufferPass.addRequiredCapabilities(GpuQueueCapability::Compute);
+    gbufferPass.setRebindableTimingTicket(gbufferPayload.timingTicket);
+    if(gbufferPayload.regularSharedComputeEmulationTiming.has_value()){
+        mut Optional<GpuTimingMeasure> sharedTimingRef = gbufferPayload.regularSharedComputeEmulationTiming.value();
+        gbufferPass.setDiscarded(lambda[mut sharedTimingRef]() -> void{
+            DiscardGpuTimingMeasure(sharedTimingRef);
+        });
+    }
+    const auto graphicsPrefixGbufferTaskResult = gbufferPass.submitBatch(
+        lambda[in gbufferShared](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext recordContext) -> b8{
+            return gbufferShared.deref().record(cmdCtx.commandList());
+        }
+    );
     if(!graphicsPrefixGbufferTaskResult.has_value()){
         this.m_graphicsPrefixGbufferTask = GpuTaskId();
         warning("RendererSystem: could not declare opaque G-buffer task");
@@ -512,8 +527,6 @@ Expected<u64> GraphicsPrefixGraphCoordinator::declareDeferredGraphicsPrefixTasks
         sharedInputs.instanceCount = instanceData.size();
         sharedInputs.materialTypedByteCount = materialTypedBytes.size();
         sharedInputs.materialDrawBuffersUploaded = opaqueSharedMaterialDrawBuffersUploaded;
-        sharedInputs.materialFrameStatesGraphOwned = opaqueSharedMaterialFrameStatesGraphOwned;
-        sharedInputs.materialGeometryStatesGraphOwned = opaqueSharedMaterialGeometryStatesGraphOwned;
         const auto sharedComputeEmulationChain = sharedComputeEmulationChainBuilder.declare(sharedInputs, this.m_graphicsPrefixOpaqueSharedComputeEmulationTasks);
         if(!sharedComputeEmulationChain.has_value())
             return MakeUnexpected(Failure());

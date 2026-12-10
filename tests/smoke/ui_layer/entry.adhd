@@ -93,7 +93,7 @@ PlatformStringView GetProjectWindowTitle(){
 }
 
 b8 ConfigureProject(mut ProjectStartupContext context){
-    return context.graphics.setBindlessHeapAbi(MakeGpuDescriptorHeapAbi())
+    return context.graphics.setBindlessHeapAbi(s_DefaultBindlessHeapAbi)
         && context.graphics.setHDR10OutputEnabled(false)
         && context.graphics.setSwapChainReadbackEnabled(true);
 }

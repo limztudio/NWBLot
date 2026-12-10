@@ -12,7 +12,7 @@ extern enum GpuTaskGraphInstanceTransformPatchLayout : u32{
 [cpp_header("<core/task/gpu/instance_transform_patch_contributor.h>"), cpp_name("::NWB::Core::GpuTaskGraphInstanceTransformPatchRequest")]
 extern class GpuTaskGraphInstanceTransformPatchRequest{
     GpuGraphResourceId instanceBufferResource;
-    u32 instanceBufferUavSlot;
+    GpuBuffer<f32x4> instanceBuffer;
     u32 instanceStrideFloat4;
     u32 baseFloat4Offset;
     GpuTaskGraphInstanceTransformPatchLayout layout;
@@ -20,6 +20,9 @@ extern class GpuTaskGraphInstanceTransformPatchRequest{
 
 [cpp_header("<core/task/gpu/instance_transform_patch_contributor.h>"), cpp_name("::NWB::Core::IGpuTaskGraphInstanceTransformPatchContributor")]
 extern class IGpuTaskGraphInstanceTransformPatchContributor{
+    void attachUnifiedFrameGraphHost();
+    void detachUnifiedFrameGraphHost();
+    b8 declarePreRenderSimulationTasks(mut GpuTaskGraph graph);
     b8 prepareInstanceTransformPatches();
     b8 hasActiveInstanceTransformPatches()const;
     u64 instanceTransformPatchMembershipSignature()const;

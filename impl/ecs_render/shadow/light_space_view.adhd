@@ -5,7 +5,6 @@
 #include "light_space_view_types.adhd"
 #include "csg_shadow_constants.adhd"
 #include "impl/assets_graphics/common/math.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
 #include "push_constants_types.adhd"
 
@@ -13,12 +12,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderLightSpaceViewWords = 32u;
-const u32 s_ShaderLightSpaceViewRowWords = 4u;
-const u32 s_ShaderLightSpaceViewOriginWordOffset = 16u;
-const u32 s_ShaderLightSpaceViewDepthRangeWordOffset = 20u;
-const u32 s_ShaderLightSpaceViewMapWordOffset = 24u;
-const u32 s_ShaderLightSpaceViewLightWordOffset = 28u;
 const u32 s_ShaderLightSpaceEventWords = 5u;
 
 
@@ -39,24 +32,6 @@ class NwbLightSpaceEvent{
 
 u32x4u NwbLightSpaceLoadUint4(in GpuBuffer<u32> words, in u32 wordOffset){
     return u32x4u(words[wordOffset], words[wordOffset + 1u], words[wordOffset + 2u], words[wordOffset + 3u]);
-}
-
-LightSpaceViewGpu NwbLightSpaceLoadView(in GpuBuffer<u32> views, in u32 index){
-    const u32 base = index * s_ShaderLightSpaceViewWords;
-    LightSpaceViewGpu view;
-    for(u32 row = 0u; row < s_ShaderLightSpaceViewRowCount; ++row){
-        const u32x4u r = NwbLightSpaceLoadUint4(views, base + row * s_ShaderLightSpaceViewRowWords);
-        view.worldToClipRows[row] = VectorSingle(AsFloat(r.x), AsFloat(r.y), AsFloat(r.z), AsFloat(r.w));
-    }
-    const u32x4u orig = NwbLightSpaceLoadUint4(views, base + s_ShaderLightSpaceViewOriginWordOffset);
-    view.originOrDirection = VectorSingle(AsFloat(orig.x), AsFloat(orig.y), AsFloat(orig.z), AsFloat(orig.w));
-    const u32x4u dr = NwbLightSpaceLoadUint4(views, base + s_ShaderLightSpaceViewDepthRangeWordOffset);
-    view.depthRange = VectorSingle(AsFloat(dr.x), AsFloat(dr.y), AsFloat(dr.z), AsFloat(dr.w));
-    const u32x4u m = NwbLightSpaceLoadUint4(views, base + s_ShaderLightSpaceViewMapWordOffset);
-    view.map = u32x4(m.x, m.y, m.z, m.w);
-    const u32x4u l = NwbLightSpaceLoadUint4(views, base + s_ShaderLightSpaceViewLightWordOffset);
-    view.light = u32x4(l.x, l.y, l.z, l.w);
-    return view;
 }
 
 VectorSingle NwbLightSpaceProject(in LightSpaceViewGpu view, in VectorSingle world){

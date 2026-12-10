@@ -38,7 +38,8 @@ class CausticPhotonHwFastPipeline{
         mut GpuRWTexture2DArray<u32> accumulator,
         mut GpuBuffer<u32> deferredArgsWrite,
         mut GpuBuffer<u32> deferredQueueWrite,
-        in NwbCausticPhotonParams params
+        in NwbCausticPhotonParams params,
+        in GpuAccelStruct tlas
     ){
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         const u32 photonIndex = dispatchThreadID.x;
@@ -46,7 +47,7 @@ class CausticPhotonHwFastPipeline{
         NwbCausticPhoton photon;
         if(NwbCausticEmitPhoton(params, sceneShading, lightList, emissionTargets, photonIndex, photon)){
             NwbCausticFastSplat splat;
-            NwbCausticFastTracePhoton(materialContext, params, photon, splat, defer);
+            NwbCausticFastTracePhoton(tlas, materialContext, params, photon, splat, defer);
             if(!defer && splat.valid)
                 NwbCausticSplatPhoton(params, view, depthTex, worldPositionTex, accumulator, VectorSingle(splat.worldPos, 0.0f), VectorHalf(splat.flux));
         }

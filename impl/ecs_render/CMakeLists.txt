@@ -79,14 +79,13 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_CURRENT_LIST_DIR}/execute/types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/gi/lifecycle_types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/gi/quality_settings.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/material/csg_shader_variant_builder.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/material/instance_override_fields.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/instance_typed_ranges.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/material_instance.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/material_instance_override_applier.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/material_surface_builder.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/pipeline_enums.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/material/pipeline_types.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/material/render_pass_specs.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/instance_gpu_data.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/mesh_acceleration_state_policy.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/mesh_geometry_buffer_policy.adhd"
@@ -160,7 +159,6 @@ set(_nwb_ecs_render_gpu_helper_adhd_headers
     "${CMAKE_CURRENT_LIST_DIR}/avboit/material_context_authoring.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/avboit/occupancy_ps_authoring.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/avboit/refraction_identity.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/bvh/bindless_heap_bvh.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/bvh/bindless_heap_rt.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/bvh/bvh_triangle_input.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/bvh/ray_intersect.adhd"
@@ -198,7 +196,9 @@ set(_nwb_ecs_render_gpu_helper_adhd_headers
     "${CMAKE_CURRENT_LIST_DIR}/csg/removed_cap_sample.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/csg/runtime.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/csg/shape_eval.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/csg/shape_eval_types.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/deferred/bindless_resources.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/deferred/bxdf_dispatch.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/deferred/bxdf_surface.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/deferred/lighting_framework.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/gi/gi_geometry.adhd"
@@ -216,7 +216,6 @@ set(_nwb_ecs_render_gpu_helper_adhd_headers
     "${CMAKE_CURRENT_LIST_DIR}/mesh/gbuffer_io.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/gbuffer_ps.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/material_ps_authoring.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/mesh/material_surface_provider_adapter.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/material_typed_accessors.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/material_typed_bindings.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/meshlet.adhd"
@@ -228,12 +227,12 @@ set(_nwb_ecs_render_gpu_helper_adhd_headers
     "${CMAKE_CURRENT_LIST_DIR}/mesh/runtime.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/runtime_bounds_constants.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/surface.adhd"
+    "${CMAKE_CURRENT_LIST_DIR}/mesh/surface_dispatch.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/mesh/view_ray.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/optics/dielectric.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/optics/ray_precision.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/csg_boundary_certificate.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/csg_surface_hit.adhd"
-    "${CMAKE_CURRENT_LIST_DIR}/raytrace/material_context_slots.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/optical_bootstrap.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/optical_bounds.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/raytrace/optical_events.adhd"
@@ -322,8 +321,4 @@ unset(_nwb_ecs_render_adhd_sources)
 target_link_libraries(nwb_ecs_render PUBLIC nwb_ecs_render_components nwb_ecs nwb_ecs_mesh nwb_graphics nwb_assets_material nwb_ecs_csg nwb_ecs_scene nwb_assets_scene nwb_assets_graphics_types)
 target_link_libraries(nwb_ecs_render PRIVATE nwb_assets_mesh nwb_assets_shader_loader nwb_assets_texture_loader nwb_assets_texture nwb_assets_sampler_loader)
 
-nwb_register_shader_hot_reload_include_dir("${PROJECT_SOURCE_DIR}/__asset_cache/deferred_modules")
-nwb_register_shader_hot_reload_include_dir("${PROJECT_SOURCE_DIR}/__asset_cache/shadow_modules")
-nwb_register_shader_hot_reload_include_dir("${PROJECT_SOURCE_DIR}/__asset_cache/csg_modules")
 nwb_register_shader_hot_reload_include_dir("${PROJECT_SOURCE_DIR}/impl/assets")
-nwb_register_shader_hot_reload_planned_macro("NWB_CSG_PROJECT_EVALUATOR_MODULE")

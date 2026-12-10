@@ -46,11 +46,6 @@ class MaterialInterfaceEntry{
     public AdhdExtractedMaterialInterface extracted;
 }
 
-class GeneratedMaterialPixelShader{
-    public String name;
-    public String source;
-}
-
 class MaterialInterfaceDependency{
     public String interfacePath;
     public Vector<Path> interfaceSources;
@@ -170,8 +165,7 @@ void CopyMaterialTypedLayoutDefaults(
     mut TypedLayoutFieldVector fields,
     mut TypedBlockByteVector bytes
 ){
-    MaterialTypedStorage storage;
-    storage.copyMaterialTypedLayoutDefaults(layout.layoutHash, layout.typedLayoutBlocks, layout.typedLayoutFields,
+    AssignMaterialTypedLayoutPayload(layout.layoutHash, layout.typedLayoutBlocks, layout.typedLayoutFields,
         layout.typedBlockBytes, hash, blocks, fields, bytes);
 }
 

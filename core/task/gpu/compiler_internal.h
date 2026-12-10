@@ -138,10 +138,6 @@ struct CompilerGraphAccess{
         return node.externalDependencyCount > 0u ? Span<const GpuExternalCompletionId>(view.m_graph->m_externalDependencies.data() + node.externalDependencyOffset, node.externalDependencyCount) : Span<const GpuExternalCompletionId>();
     }
 
-    [[nodiscard]] static inline Span<const GpuTaskExternalStateSource> TaskExternalStateSources(const GpuTaskGraph::DeclarationReadView& view, const GpuTaskGraphDetail::GpuTaskNode& node)noexcept{
-        return node.externalStateSourceCount > 0u ? Span<const GpuTaskExternalStateSource>(view.m_graph->m_externalStateSources.data() + node.externalStateSourceOffset, node.externalStateSourceCount) : Span<const GpuTaskExternalStateSource>();
-    }
-
     [[nodiscard]] static inline Span<const GpuTaskResourceUse> TaskResourceUses(const GpuTaskGraph::DeclarationReadView& view, const GpuTaskGraphDetail::GpuTaskNode& node)noexcept{
         return node.resourceUseCount > 0u ? Span<const GpuTaskResourceUse>(view.m_graph->m_resourceUses.data() + node.resourceUseOffset, node.resourceUseCount) : Span<const GpuTaskResourceUse>();
     }
@@ -240,6 +236,7 @@ struct GpuTaskGraphCompiledPlanStorage{
     GraphicsVector<GpuPacketDependency>& packetDependencies;
     GraphicsVector<GpuExternalCompletionId>& packetExternalDependencies;
     GraphicsVector<GpuPacketStateSeed>& prologueStateSeeds;
+    GraphicsVector<GpuPacketPersistentStateQuery>& persistentStateQueries;
     GraphicsVector<GpuCompiledBarrier>& prologueBarriers;
     GraphicsVector<GpuCompiledBarrier>& epilogueBarriers;
     GraphicsVector<GpuCompiledOwnershipTransfer>& ownershipTransfers;

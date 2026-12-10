@@ -11,6 +11,10 @@
 #include <impl/ecs_render/components.adhd>
 #include <impl/ecs_render/material/material_instance.adhd>
 #include <impl/ecs_scene/component_types.adhd>
+#include <tests/smoke/assets/shaders/smoke_surface.adhd>
+#include <tests/smoke/assets/shaders/texture_smoke_surface.adhd>
+#include <tests/smoke/assets/shaders/reflection_optical.adhd>
+#include <tests/smoke/assets/shaders/csg_shadow.adhd>
 #include "smoke_environment.adhd"
 #include "smoke_project_helpers.adhd"
 
@@ -178,42 +182,50 @@ b8 ConfigureSmokeOpticalVolume(
     return true;
 }
 
-b8 SetSmokeMaterialHalf4(
+b8 SetSmokeMaterialTint(
     in EntityID entity,
     in Name materialInterface,
-    in StringView parameterPath,
-    in VectorSingle value,
+    in VectorSingle colorTint,
     mut World world
 ){
-    return SetMaterialMutableHalf4(world, entity, materialInterface, parameterPath, value);
+    const f16x4 halfTint = f16x4(colorTint);
+    if(materialInterface == Name("project/shaders/smoke_surface")){
+        NwbSmokeSurfaceInterfacePatch patch = NwbSmokeSurfaceInterfacePatch();
+        patch.runtime.color_tint = halfTint;
+        return PatchMaterialMutable<NwbSmokeSurfaceInterfacePatch>(world, entity, materialInterface, patch);
+    }
+    if(materialInterface == Name("project/shaders/texture_smoke_surface")){
+        NwbTextureSmokeInterfacePatch patch = NwbTextureSmokeInterfacePatch();
+        patch.texture_runtime.color_tint = halfTint;
+        return PatchMaterialMutable<NwbTextureSmokeInterfacePatch>(world, entity, materialInterface, patch);
+    }
+    if(materialInterface == Name("project/shaders/reflection_optical")){
+        NwbReflectionOpticalInterfacePatch patch = NwbReflectionOpticalInterfacePatch();
+        patch.runtime.color_tint = halfTint;
+        return PatchMaterialMutable<NwbReflectionOpticalInterfacePatch>(world, entity, materialInterface, patch);
+    }
+    if(materialInterface == Name("project/shaders/csg_shadow")){
+        NwbCsgShadowInterfacePatch patch = NwbCsgShadowInterfacePatch();
+        patch.runtime.color_tint = halfTint;
+        return PatchMaterialMutable<NwbCsgShadowInterfacePatch>(world, entity, materialInterface, patch);
+    }
+    return false;
 }
 
 b8 SetSmokeSurfaceRoughnessF0(
     in EntityID entity,
     in Name materialInterface,
-    in StringView f0Path,
-    in StringView roughnessPath,
     in f32 f0,
     in f32 roughness,
     mut World world
 ){
-    const f16x4u packedF0 = ConvertMaterialInstanceHalf4(VectorSingle(f0, f0, f0, 0.0f));
-    const u16 packedRoughness = ConvertFloatToHalf(roughness);
-    return SetMaterialMutableParameter(
-        world,
-        entity,
-        materialInterface,
-        f0Path,
-        MaterialLayoutFieldType::f16x3,
-        PackMaterialInstanceHalf4U(packedF0)
-    ) && SetMaterialMutableParameter(
-        world,
-        entity,
-        materialInterface,
-        roughnessPath,
-        MaterialLayoutFieldType::f16,
-        PackMaterialInstanceHalfBits(packedRoughness)
-    );
+    if(materialInterface != Name("project/shaders/smoke_surface"))
+        return false;
+    const f16x3 halfF0 = f16x3(VectorSingle(f0, f0, f0, 0.0f));
+    NwbSmokeSurfaceInterfacePatch patch = NwbSmokeSurfaceInterfacePatch();
+    patch.runtime.specular_f0 = halfF0;
+    patch.runtime.perceptual_roughness = cast<f16>(roughness);
+    return PatchMaterialMutable<NwbSmokeSurfaceInterfacePatch>(world, entity, materialInterface, patch);
 }
 
 b8 SetSmokeOpticalMaterialParameters(
@@ -223,23 +235,13 @@ b8 SetSmokeOpticalMaterialParameters(
     in VectorSingle transmission,
     mut World world
 ){
-    const u16 packedIor = ConvertFloatToHalf(ior);
-    const f16x4u packedTransmission = ConvertMaterialInstanceHalf4(VectorSingle(transmission.x, transmission.y, transmission.z, 0.0f));
-    return SetMaterialMutableParameter(
-        world,
-        entity,
-        materialInterface,
-        "runtime.ior",
-        MaterialLayoutFieldType::f16,
-        PackMaterialInstanceHalfBits(packedIor)
-    ) && SetMaterialMutableParameter(
-        world,
-        entity,
-        materialInterface,
-        "runtime.unit_transmission",
-        MaterialLayoutFieldType::f16x3,
-        PackMaterialInstanceHalf4U(packedTransmission)
-    );
+    if(materialInterface != Name("project/shaders/reflection_optical"))
+        return false;
+    const f16x3 halfTransmission = f16x3(transmission);
+    NwbReflectionOpticalInterfacePatch patch = NwbReflectionOpticalInterfacePatch();
+    patch.runtime.ior = cast<f16>(ior);
+    patch.runtime.unit_transmission = halfTransmission;
+    return PatchMaterialMutable<NwbReflectionOpticalInterfacePatch>(world, entity, materialInterface, patch);
 }
 
 b8 SetSmokeLightColor(in EntityID entity, in VectorSingle color, mut World world){
@@ -581,54 +583,27 @@ void SetSmokeEntityRotationIfPresent(in EntityID entity, in VectorSingle rotatio
 b8 ApplySmokeMaterialTint(
     in SmokeTintedEntitySetup setup,
     in VectorSingle colorTint,
-    in StringView tintParameterPath,
     mut World world
 ){
-    return SetSmokeMaterialHalf4(setup.entity, setup.materialInterface, tintParameterPath, colorTint, world);
+    return SetSmokeMaterialTint(setup.entity, setup.materialInterface, colorTint, world);
 }
 
-EntityID CreateTintedStaticMeshEntityWithPath(
+EntityID CreateTintedStaticMeshEntity(
     in SmokeMeshRef mesh,
     in SmokeMaterialRef material,
     in NameTextAscii materialInterfacePath,
     in VectorSingle colorTint,
     in VectorSingle position,
     in VectorSingle scale,
-    in StringView tintParameterPath,
     mut World world
 ){
     const SmokeTintedEntitySetup setup = CreateSmokeTintedEntity(material, materialInterfacePath, position, scale, world);
     mut MeshComponent meshComponent = world.entity(setup.entity).addComponent<MeshComponent>();
     meshComponent.mesh = mesh;
-    if(!ApplySmokeMaterialTint(setup, colorTint, tintParameterPath, world))
+    if(!ApplySmokeMaterialTint(setup, colorTint, world))
         return s_InvalidEntityId;
 
     return setup.entity;
-}
-
-EntityID CreateTintedStaticMeshEntity(
-    in SmokeMeshRef mesh,
-    in SmokeMaterialRef material,
-    in NameTextAscii materialInterfacePath,
-    in VectorSingle colorTint,
-    in VectorSingle position,
-    in VectorSingle scale,
-    in StringView tintParameterPath,
-    mut World world
-){
-    return CreateTintedStaticMeshEntityWithPath(mesh, material, materialInterfacePath, colorTint, position, scale, tintParameterPath, world);
-}
-
-EntityID CreateTintedStaticMeshEntity(
-    in SmokeMeshRef mesh,
-    in SmokeMaterialRef material,
-    in NameTextAscii materialInterfacePath,
-    in VectorSingle colorTint,
-    in VectorSingle position,
-    in VectorSingle scale,
-    mut World world
-){
-    return CreateTintedStaticMeshEntityWithPath(mesh, material, materialInterfacePath, colorTint, position, scale, "runtime.color_tint", world);
 }
 
 SmokeRenderSystems CreateSmokeRenderSystems(mut World world, mut ProjectRuntimeContext context, in SmokeRenderQualitySettings baseSettings){

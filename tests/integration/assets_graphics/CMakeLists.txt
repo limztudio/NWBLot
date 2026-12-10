@@ -8,3 +8,4 @@ target_link_libraries(nwb_assets_graphics_tests PRIVATE nwb_pipeline_asset_build
 set(_nwb_assets_graphics_tests_timeout_seconds 3600)
 set_tests_properties(nwb_assets_graphics_tests PROPERTIES RUN_SERIAL TRUE TIMEOUT ${_nwb_assets_graphics_tests_timeout_seconds})
 unset(_nwb_assets_graphics_tests_timeout_seconds)
+set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_LIST_CONSUMERS nwb_assets_graphics_tests)

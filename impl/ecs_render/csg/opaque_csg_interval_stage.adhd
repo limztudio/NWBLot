@@ -48,8 +48,9 @@ class OpaqueCsgIntervalStage : NoCopy{
     private mut GpuTaskGraph m_graph;
     private mut RendererMaterialSystem m_materialSystem;
     private mut Optional<GpuTimingMeasure> m_intervalSampleComputeEmulationTiming;
-    private OpaqueCsgComputeIntervalGraphTask m_receiverSpanPayload;
-    private OpaqueCsgComputeIntervalGraphTask m_intervalCombinePayload;
+    private OpaqueCsgIntervalRecordInputs m_computeIntervalInputs;
+    private in GraphicsPrefixTimingTicket m_receiverSpanTimingTicket;
+    private in GraphicsPrefixTimingTicket m_intervalCombineTimingTicket;
     private OpaqueCsgIntervalSampleGraphTask m_intervalSamplePayload;
     private OpaqueCsgIntervalSampleComputeEmulationGraphTask m_intervalSampleComputeEmulationPayload;
 
@@ -69,8 +70,9 @@ class OpaqueCsgIntervalStage : NoCopy{
         this.m_graph = graph;
         this.m_materialSystem = materials;
         this.m_intervalSampleComputeEmulationTiming = computeTiming;
-        this.m_receiverSpanPayload = OpaqueCsgComputeIntervalGraphTask(materials, csg, targets, receiverSpanTicket, meshReady, shadingReady, OpaqueCsgComputeIntervalPass::ReceiverSpan);
-        this.m_intervalCombinePayload = OpaqueCsgComputeIntervalGraphTask(materials, csg, targets, intervalCombineTicket, meshReady, shadingReady, OpaqueCsgComputeIntervalPass::Combine);
+        this.m_computeIntervalInputs = OpaqueCsgIntervalRecordInputs(materials, csg, targets, receiverSpanTicket, meshReady, shadingReady);
+        this.m_receiverSpanTimingTicket = receiverSpanTicket;
+        this.m_intervalCombineTimingTicket = intervalCombineTicket;
         this.m_intervalSamplePayload = OpaqueCsgIntervalSampleGraphTask(graphics, materials, csg, targets, intervalSampleTicket, meshReady, shadingReady);
         this.m_intervalSampleComputeEmulationPayload = OpaqueCsgIntervalSampleComputeEmulationGraphTask(graphics, materials, targets, intervalSampleTicket, meshReady, shadingReady, computeTiming);
     }
@@ -84,7 +86,6 @@ class OpaqueCsgIntervalStage : NoCopy{
         in usize materialTypedByteCount,
         in b8 materialDrawBuffersUploaded,
         in b8 csgFrameBuffersUploaded,
-        in b8 hasOpaqueDrawItems,
         in b8 hasOpaqueCsgFrameWork
     );
     public Expected<OpaqueCsgIntervalStageTasks> declare(in OpaqueCsgIntervalStageInputs inputs, mut ObjectGeometryCacheGraph objectGeometry);

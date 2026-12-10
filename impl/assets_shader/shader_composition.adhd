@@ -1,0 +1,422 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/dependency_checksum.adhd>
+#include <impl/assets_shader/cook_shader_metadata.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class ShaderOwnedMacroDefinition{
+    public String name;
+    public String value;
+}
+
+class ShaderHotReloadProgrammaticEntry{
+    public String shaderName;
+    public ShaderType stage = ShaderType::PixelStage;
+    public String sourcePath;
+    public ShaderProgrammaticInstantiation instantiation;
+    public Vector<ShaderOwnedMacroDefinition> optionalVariantDefines;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+b8 MergeShaderCompositionDependenciesCached<Directories, Dependencies>(
+    in Path sourcePath,
+    in Optional<ShaderProgrammaticInstantiation> programmaticInst,
+    in Directories directories,
+    in Span<ShaderInterfaceDispatchTable> allDispatchTables,
+    mut ShaderSourceFileCache cache,
+    mut Vector<Dependencies> outDependencies,
+    mut Vector<ShaderInterfaceDispatchTable> outMatchedTables
+){
+    outDependencies.clear();
+    outMatchedTables.clear();
+
+    HashSet<String> seenDeps;
+    HashSet<String> seenInterfaces;
+    Vector<Path> pendingRoots;
+    AppendOwnedPath(pendingRoots, sourcePath);
+    if(programmaticInst.has_value()){
+        for(in String extraMod : programmaticInst.value().extraModulePaths){
+            if(!extraMod.empty())
+                AppendOwnedPath(pendingRoots, Path(StringView(extraMod)));
+        }
+    }
+
+    Vector<Path> localDeps;
+    Vector<String> localDispatches;
+    usize rootCursor = 0u;
+    while(rootCursor < pendingRoots.size()){
+        const Path rootPath(pendingRoots[rootCursor]);
+        ++rootCursor;
+        localDeps.clear();
+        localDispatches.clear();
+        if(!GatherShaderSourceDependenciesAndDispatchesCached(rootPath, directories, cache, localDeps, localDispatches))
+            return false;
+
+        for(in Path dep : localDeps){
+            const String depKey = NativePathComparisonKey(dep);
+            if(seenDeps.insert(depKey).second)
+                AppendOwnedPath(outDependencies, dep);
+        }
+
+        for(in String ifaceName : localDispatches){
+            if(!seenInterfaces.insert(ifaceName).second)
+                continue;
+            for(in ShaderInterfaceDispatchTable table : allDispatchTables){
+                if(table.interfaceName == ifaceName){
+                    outMatchedTables.push_back(table);
+                    for(in ShaderInterfaceDispatchEntry entry : table.entries){
+                        if(!entry.sourcePath.empty())
+                            AppendOwnedPath(pendingRoots, Path(StringView(entry.sourcePath)));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+Expected<u64> ComputeShaderCompositionTopologyHash(
+    in Span<ShaderInterfaceDispatchTable> tables,
+    in Optional<ShaderProgrammaticInstantiation> programmaticInst,
+    in b8 emitOnlyProgrammatic,
+    in ShaderChecksumRoots roots
+){
+    u64 hash = s_Fnv64OffsetBasis;
+    Fnv64AppendValue(hash, cast<u32>(1u));
+    if(emitOnlyProgrammatic)
+        Fnv64AppendValue(hash, cast<u8>(1u));
+    else
+        Fnv64AppendValue(hash, cast<u8>(0u));
+
+    Vector<ShaderInterfaceDispatchTable> sortedTables;
+    sortedTables.reserve(tables.size());
+    for(in ShaderInterfaceDispatchTable table : tables)
+        sortedTables.push_back(table);
+    SortSequence<ShaderInterfaceDispatchTable>(sortedTables, lambda[](in ShaderInterfaceDispatchTable lhs, in ShaderInterfaceDispatchTable rhs) -> b8{
+        return lhs.interfaceName < rhs.interfaceName;
+    });
+
+    ShaderSourceFingerprint fingerprint;
+    Fnv64AppendValue(hash, sortedTables.size());
+    for(in ShaderInterfaceDispatchTable table : sortedTables){
+        fingerprint.appendChecksumLine(StringView(table.interfaceName), hash);
+        Vector<ShaderInterfaceDispatchEntry> sortedEntries = table.entries;
+        SortSequence<ShaderInterfaceDispatchEntry>(sortedEntries, lambda[](in ShaderInterfaceDispatchEntry lhs, in ShaderInterfaceDispatchEntry rhs) -> b8{
+            if(lhs.dispatchId != rhs.dispatchId)
+                return lhs.dispatchId < rhs.dispatchId;
+            return lhs.className < rhs.className;
+        });
+        Fnv64AppendValue(hash, sortedEntries.size());
+        for(in ShaderInterfaceDispatchEntry entry : sortedEntries){
+            Fnv64AppendValue(hash, entry.dispatchId);
+            fingerprint.appendChecksumLine(StringView(entry.className), hash);
+            if(entry.sourcePath.empty()){
+                fingerprint.appendChecksumLine("", hash);
+            }
+            else{
+                const Expected<String> canonical = roots.canonicalPath(Path(StringView(entry.sourcePath)), true);
+                if(!canonical.has_value())
+                    return MakeUnexpected(Failure());
+                fingerprint.appendChecksumLine(StringView(canonical.value()), hash);
+            }
+        }
+    }
+
+    if(programmaticInst.has_value()){
+        Fnv64AppendValue(hash, cast<u8>(1u));
+        in ShaderProgrammaticInstantiation inst = programmaticInst.value();
+        fingerprint.appendChecksumLine(StringView(inst.targetName), hash);
+        fingerprint.appendChecksumLine(StringView(inst.shaderCustomName), hash);
+        Fnv64AppendValue(hash, cast<u8>(inst.optimizationLevel));
+        if(inst.hasShaderOpt)
+            Fnv64AppendValue(hash, cast<u8>(1u));
+        else
+            Fnv64AppendValue(hash, cast<u8>(0u));
+        Fnv64AppendValue(hash, inst.templateArgs.size());
+        for(in String arg : inst.templateArgs)
+            fingerprint.appendChecksumLine(StringView(arg), hash);
+        Vector<String> canonicalModules;
+        canonicalModules.reserve(inst.extraModulePaths.size());
+        for(in String modPath : inst.extraModulePaths){
+            if(modPath.empty()){
+                canonicalModules.push_back(String(""));
+                continue;
+            }
+            const Expected<String> canonical = roots.canonicalPath(Path(StringView(modPath)), true);
+            if(!canonical.has_value())
+                return MakeUnexpected(Failure());
+            canonicalModules.push_back(canonical.value());
+        }
+        SortSequence<String>(canonicalModules, lambda[](in String lhs, in String rhs) -> b8{ return lhs < rhs; });
+        Fnv64AppendValue(hash, canonicalModules.size());
+        for(in String modText : canonicalModules)
+            fingerprint.appendChecksumLine(StringView(modText), hash);
+    }
+    else{
+        Fnv64AppendValue(hash, cast<u8>(0u));
+    }
+
+    return hash;
+}
+
+b8 WriteShaderCompositionManifest(
+    in Path manifestPath,
+    in Span<ShaderInterfaceDispatchTable> dispatchTables,
+    in Span<ShaderHotReloadProgrammaticEntry> programmaticShaders
+){
+    Vector<u8> encoded;
+    AppendU32LittleEndian(encoded, s_ShaderCompositionManifestMagic);
+    AppendU32LittleEndian(encoded, s_ShaderCompositionManifestVersion);
+
+    Vector<ShaderInterfaceDispatchTable> sortedTables;
+    sortedTables.reserve(dispatchTables.size());
+    for(in ShaderInterfaceDispatchTable table : dispatchTables)
+        sortedTables.push_back(table);
+    SortSequence<ShaderInterfaceDispatchTable>(sortedTables, lambda[](in ShaderInterfaceDispatchTable lhs, in ShaderInterfaceDispatchTable rhs) -> b8{
+        return lhs.interfaceName < rhs.interfaceName;
+    });
+
+    if(sortedTables.size() > cast<usize>(u32.max))
+        return false;
+    AppendU32LittleEndian(encoded, cast<u32>(sortedTables.size()));
+    for(in ShaderInterfaceDispatchTable table : sortedTables){
+        if(!AppendString(encoded, StringView(table.interfaceName)))
+            return false;
+        Vector<ShaderInterfaceDispatchEntry> sortedEntries = table.entries;
+        SortSequence<ShaderInterfaceDispatchEntry>(sortedEntries, lambda[](in ShaderInterfaceDispatchEntry lhs, in ShaderInterfaceDispatchEntry rhs) -> b8{
+            if(lhs.dispatchId != rhs.dispatchId)
+                return lhs.dispatchId < rhs.dispatchId;
+            return lhs.className < rhs.className;
+        });
+        if(sortedEntries.size() > cast<usize>(u32.max))
+            return false;
+        AppendU32LittleEndian(encoded, cast<u32>(sortedEntries.size()));
+        for(in ShaderInterfaceDispatchEntry entry : sortedEntries){
+            AppendU32LittleEndian(encoded, entry.dispatchId);
+            if(!AppendString(encoded, StringView(entry.className)) || !AppendString(encoded, StringView(entry.sourcePath)))
+                return false;
+        }
+    }
+
+    Vector<ShaderHotReloadProgrammaticEntry> sortedShaders;
+    sortedShaders.reserve(programmaticShaders.size());
+    for(in ShaderHotReloadProgrammaticEntry item : programmaticShaders){
+        if(!item.instantiation.templateArgs.empty())
+            sortedShaders.push_back(item);
+    }
+    SortSequence<ShaderHotReloadProgrammaticEntry>(sortedShaders, lambda[](in ShaderHotReloadProgrammaticEntry lhs, in ShaderHotReloadProgrammaticEntry rhs) -> b8{
+        if(lhs.shaderName != rhs.shaderName)
+            return lhs.shaderName < rhs.shaderName;
+        return cast<u8>(lhs.stage) < cast<u8>(rhs.stage);
+    });
+
+    if(sortedShaders.size() > cast<usize>(u32.max))
+        return false;
+    AppendU32LittleEndian(encoded, cast<u32>(sortedShaders.size()));
+    for(in ShaderHotReloadProgrammaticEntry item : sortedShaders){
+        if(
+            !AppendString(encoded, StringView(item.shaderName))
+            || !AppendString(encoded, StringView(item.sourcePath))
+            || !AppendString(encoded, StringView(item.instantiation.targetName))
+            || !AppendString(encoded, StringView(item.instantiation.shaderCustomName))
+        )
+            return false;
+        AppendU32LittleEndian(encoded, cast<u32>(cast<u8>(item.stage)));
+        AppendU32LittleEndian(encoded, cast<u32>(cast<u8>(item.instantiation.optimizationLevel)));
+        if(item.instantiation.hasShaderOpt)
+            AppendU32LittleEndian(encoded, 1u);
+        else
+            AppendU32LittleEndian(encoded, 0u);
+
+        if(item.instantiation.templateArgs.size() > cast<usize>(u32.max))
+            return false;
+        AppendU32LittleEndian(encoded, cast<u32>(item.instantiation.templateArgs.size()));
+        for(in String arg : item.instantiation.templateArgs){
+            if(!AppendString(encoded, StringView(arg)))
+                return false;
+        }
+
+        if(item.instantiation.extraModulePaths.size() > cast<usize>(u32.max))
+            return false;
+        AppendU32LittleEndian(encoded, cast<u32>(item.instantiation.extraModulePaths.size()));
+        for(in String modPath : item.instantiation.extraModulePaths){
+            if(!AppendString(encoded, StringView(modPath)))
+                return false;
+        }
+
+        if(item.optionalVariantDefines.size() > cast<usize>(u32.max))
+            return false;
+        AppendU32LittleEndian(encoded, cast<u32>(item.optionalVariantDefines.size()));
+        for(in ShaderOwnedMacroDefinition optDef : item.optionalVariantDefines){
+            if(!AppendString(encoded, StringView(optDef.name)) || !AppendString(encoded, StringView(optDef.value)))
+                return false;
+        }
+    }
+
+    if(!StagedFileWriter(manifestPath).writeBinaryAtomic(Span<u8>(encoded))){
+        error("GraphicsCook: failed to write '{}'", manifestPath);
+        return false;
+    }
+    return true;
+}
+
+b8 LoadShaderCompositionManifest(
+    in Path manifestPath,
+    mut Vector<ShaderInterfaceDispatchTable> outDispatchTables,
+    mut Vector<ShaderHotReloadProgrammaticEntry> outProgrammaticShaders
+){
+    outDispatchTables.clear();
+    outProgrammaticShaders.clear();
+    if(manifestPath.empty())
+        return true;
+
+    const Expected<b8, ErrorCode> regular = IsRegularFile(manifestPath);
+    if(!regular.has_value() || !regular.value())
+        return true;
+
+    Vector<u8> bytes;
+    const Expected<void, ErrorCode> read = ReadBinaryFile(manifestPath, bytes);
+    if(!read.has_value()){
+        error("ShaderHotReloader: failed to read composition manifest '{}': {}", manifestPath, ErrorCodeMessage(read.error()));
+        return false;
+    }
+
+    const Span<u8> payload(bytes);
+    usize cursor = 0u;
+    const Expected<u32> magic = ReadU32LittleEndian(payload, cursor);
+    const Expected<u32> version = ReadU32LittleEndian(payload, cursor);
+    if(!magic.has_value() || !version.has_value() || magic.value() != s_ShaderCompositionManifestMagic || version.value() != s_ShaderCompositionManifestVersion){
+        error("ShaderHotReloader: unsupported composition manifest header in '{}'", manifestPath);
+        return false;
+    }
+
+    const Expected<u32> tableCount = ReadU32LittleEndian(payload, cursor);
+    if(!tableCount.has_value())
+        return false;
+    outDispatchTables.reserve(cast<usize>(tableCount.value()));
+    for(u32 ti = 0u; ti < tableCount.value(); ++ti){
+        const Expected<StringView> ifaceName = ReadString(payload, cursor);
+        const Expected<u32> entryCount = ReadU32LittleEndian(payload, cursor);
+        if(!ifaceName.has_value() || !entryCount.has_value() || ifaceName.value().empty()){
+            error("ShaderHotReloader: malformed dispatch table in '{}'", manifestPath);
+            return false;
+        }
+        AppendArenaElement<ShaderInterfaceDispatchTable>(outDispatchTables);
+        mut ShaderInterfaceDispatchTable table = outDispatchTables[outDispatchTables.size() - 1u];
+        table.interfaceName.assign(ifaceName.value());
+        table.entries.reserve(cast<usize>(entryCount.value()));
+        for(u32 ei = 0u; ei < entryCount.value(); ++ei){
+            const Expected<u32> dispatchId = ReadU32LittleEndian(payload, cursor);
+            const Expected<StringView> className = ReadString(payload, cursor);
+            const Expected<StringView> sourcePath = ReadString(payload, cursor);
+            if(!dispatchId.has_value() || !className.has_value() || !sourcePath.has_value() || className.value().empty() || sourcePath.value().empty()){
+                error("ShaderHotReloader: malformed dispatch entry in '{}'", manifestPath);
+                return false;
+            }
+            AppendArenaElement<ShaderInterfaceDispatchEntry>(table.entries);
+            mut ShaderInterfaceDispatchEntry entry = table.entries[table.entries.size() - 1u];
+            entry.dispatchId = dispatchId.value();
+            entry.className.assign(className.value());
+            entry.sourcePath.assign(sourcePath.value());
+        }
+    }
+
+    const Expected<u32> progCount = ReadU32LittleEndian(payload, cursor);
+    if(!progCount.has_value())
+        return false;
+    outProgrammaticShaders.reserve(cast<usize>(progCount.value()));
+    for(u32 pi = 0u; pi < progCount.value(); ++pi){
+        const Expected<StringView> shaderName = ReadString(payload, cursor);
+        const Expected<StringView> sourcePath = ReadString(payload, cursor);
+        const Expected<StringView> targetName = ReadString(payload, cursor);
+        const Expected<StringView> customName = ReadString(payload, cursor);
+        const Expected<u32> rawStage = ReadU32LittleEndian(payload, cursor);
+        const Expected<u32> rawOpt = ReadU32LittleEndian(payload, cursor);
+        const Expected<u32> hasOpt = ReadU32LittleEndian(payload, cursor);
+        const Expected<u32> argCount = ReadU32LittleEndian(payload, cursor);
+        if(
+            !shaderName.has_value() || !sourcePath.has_value() || !targetName.has_value() || !customName.has_value()
+            || !rawStage.has_value() || !rawOpt.has_value() || !hasOpt.has_value() || !argCount.has_value()
+            || shaderName.value().empty() || sourcePath.value().empty() || targetName.value().empty() || argCount.value() == 0u
+            || rawStage.value() > 0xFFu
+            || rawOpt.value() > cast<u32>(cast<u8>(ShaderOptimizationLevel::Maximal))
+            || hasOpt.value() > 1u
+        ){
+            error("ShaderHotReloader: malformed programmatic shader entry in '{}'", manifestPath);
+            return false;
+        }
+        const ShaderType parsedStage = cast<ShaderType>(cast<u8>(rawStage.value()));
+        if(SlangStageTextFromShaderType(parsedStage).empty() || ArchiveStageTextFromShaderType(parsedStage).empty()){
+            error("ShaderHotReloader: invalid programmatic stage in '{}'", manifestPath);
+            return false;
+        }
+
+        AppendArenaElement<ShaderHotReloadProgrammaticEntry>(outProgrammaticShaders);
+        mut ShaderHotReloadProgrammaticEntry prog = outProgrammaticShaders[outProgrammaticShaders.size() - 1u];
+        prog.shaderName.assign(shaderName.value());
+        prog.stage = parsedStage;
+        prog.sourcePath.assign(sourcePath.value());
+        prog.instantiation.targetName.assign(targetName.value());
+        prog.instantiation.shaderCustomName.assign(customName.value());
+        prog.instantiation.optimizationLevel = cast<ShaderOptimizationLevel>(cast<u8>(rawOpt.value()));
+        prog.instantiation.hasShaderOpt = hasOpt.value() == 1u;
+
+        prog.instantiation.templateArgs.reserve(cast<usize>(argCount.value()));
+        for(u32 ai = 0u; ai < argCount.value(); ++ai){
+            const Expected<StringView> argText = ReadString(payload, cursor);
+            if(!argText.has_value() || argText.value().empty()){
+                error("ShaderHotReloader: malformed programmatic template argument in '{}'", manifestPath);
+                return false;
+            }
+            prog.instantiation.templateArgs.emplace_back(argText.value());
+        }
+
+        const Expected<u32> modCount = ReadU32LittleEndian(payload, cursor);
+        if(!modCount.has_value())
+            return false;
+        prog.instantiation.extraModulePaths.reserve(cast<usize>(modCount.value()));
+        for(u32 mi = 0u; mi < modCount.value(); ++mi){
+            const Expected<StringView> modText = ReadString(payload, cursor);
+            if(!modText.has_value() || modText.value().empty()){
+                error("ShaderHotReloader: malformed programmatic module path in '{}'", manifestPath);
+                return false;
+            }
+            prog.instantiation.extraModulePaths.emplace_back(modText.value());
+        }
+
+        const Expected<u32> optDefCount = ReadU32LittleEndian(payload, cursor);
+        if(!optDefCount.has_value())
+            return false;
+        prog.optionalVariantDefines.reserve(cast<usize>(optDefCount.value()));
+        for(u32 di = 0u; di < optDefCount.value(); ++di){
+            const Expected<StringView> defName = ReadString(payload, cursor);
+            const Expected<StringView> defVal = ReadString(payload, cursor);
+            if(!defName.has_value() || !defVal.has_value() || defName.value().empty()){
+                error("ShaderHotReloader: malformed optional variant define in '{}'", manifestPath);
+                return false;
+            }
+            AppendArenaElement<ShaderOwnedMacroDefinition>(prog.optionalVariantDefines);
+            mut ShaderOwnedMacroDefinition optDef = prog.optionalVariantDefines[prog.optionalVariantDefines.size() - 1u];
+            optDef.name.assign(defName.value());
+            optDef.value.assign(defVal.value());
+        }
+    }
+
+    if(cursor != bytes.size()){
+        error("ShaderHotReloader: trailing bytes in composition manifest '{}'", manifestPath);
+        return false;
+    }
+    return true;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

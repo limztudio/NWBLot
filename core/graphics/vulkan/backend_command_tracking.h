@@ -82,6 +82,7 @@ public:
         , m_retainedTextureStateCommits(context.objectArena)
         , m_accelStructJournal(*this, context.objectArena)
         , m_pendingOpacityMicromapBuildCommits(context.objectArena)
+        , m_submissionCallbacks(context.objectArena)
         , m_timerQueryClaims(*this, context.objectArena)
         , m_ownsCmdPool(ownsCommandPool)
         , m_context(context)
@@ -118,6 +119,10 @@ private:
     void appendPendingOpacityMicromapBuildCommit(OpacityMicromap& opacityMicromap);
     [[nodiscard]] b8 hasPendingOpacityMicromapBuild(const OpacityMicromap& opacityMicromap)const noexcept;
     void commitPendingOpacityMicromapBuildCommits()noexcept;
+    void appendSubmissionCallback(const CommandListSubmissionCallback& callback);
+    [[nodiscard]] usize pendingSubmissionCallbackCount()const noexcept{ return m_submissionCallbacks.size(); }
+    void extractSubmissionCallbacks(const QueueSubmissionToken& submissionToken, GraphicsVector<CommandListSubmissionCallback>& outCallbacks, GraphicsVector<QueueSubmissionToken>& outTokens)noexcept;
+    void discardSubmissionCallbacks()noexcept;
     void discardPendingRecordingCommits()noexcept;
     void clearTrackedReferences()noexcept;
 
@@ -128,6 +133,7 @@ private:
     static constexpr u8 s_CommitTextureStates = 1u << 2u;
     static constexpr u8 s_CommitAccelStructBuilds = 1u << 3u;
     static constexpr u8 s_CommitOpacityMicromapBuilds = 1u << 4u;
+    static constexpr u8 s_CommitSubmissionCallbacks = 1u << 5u;
 
 
 private:
@@ -142,6 +148,7 @@ private:
     Vector<RetainedTextureStateCommit, Alloc::GlobalArena> m_retainedTextureStateCommits;
     AccelStructBuildJournal m_accelStructJournal;
     Vector<PendingOpacityMicromapBuildCommit, Alloc::GlobalArena> m_pendingOpacityMicromapBuildCommits;
+    Vector<CommandListSubmissionCallback, Alloc::GlobalArena> m_submissionCallbacks;
     TimerQueryClaimJournal m_timerQueryClaims;
     Array<UploadManagerChunk*, 3u> m_activeUploadChunks{};
     DescriptorBufferManager* m_descriptorBufferManager = nullptr;

@@ -31,7 +31,6 @@ inline constexpr TStringView s_BufferResourceLabel = FOUNDATION_TEXT("buffer");
 inline constexpr TStringView s_TextureResourceLabel = FOUNDATION_TEXT("texture");
 inline constexpr TStringView s_WriteBufferCommandLabel = FOUNDATION_TEXT("write buffer");
 inline constexpr TStringView s_SetComputeStateCommandLabel = FOUNDATION_TEXT("set compute state");
-inline constexpr TStringView s_SetPermanentTextureStateCommandLabel = FOUNDATION_TEXT("set permanent texture state");
 inline constexpr TStringView s_DispatchMeshCommandLabel = FOUNDATION_TEXT("dispatch mesh");
 inline constexpr TStringView s_DispatchMeshIndirectCommandLabel = FOUNDATION_TEXT("dispatch mesh indirect");
 inline constexpr TStringView s_DispatchIndirectCommandLabel = FOUNDATION_TEXT("dispatch indirect");

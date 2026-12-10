@@ -46,12 +46,8 @@ static Expected<void, ErrorCode> GrowLastSegment(const Path& path, const u64 siz
         error = LastSystemError();
     else if(current.QuadPart <= 0 || static_cast<u64>(current.QuadPart) < minimumBytes || static_cast<u64>(current.QuadPart) > size)
         error = MakeErrorCode(ErrorCondition::io_error);
-    else if(static_cast<u64>(current.QuadPart) < size){
-        LARGE_INTEGER end{};
-        end.QuadPart = static_cast<LONGLONG>(size);
-        if(!SetFilePointerEx(handle, end, nullptr, FILE_BEGIN) || !SetEndOfFile(handle))
-            error = LastSystemError();
-    }
+    else if(static_cast<u64>(current.QuadPart) < size)
+        error = FileIoDetail::SetNativeFileSize(handle, size);
     if(!CloseHandle(handle) && !error)
         error = LastSystemError();
 #else
@@ -66,14 +62,8 @@ static Expected<void, ErrorCode> GrowLastSegment(const Path& path, const u64 siz
         error = LastSystemError();
     else if(!S_ISREG(status.st_mode) || status.st_size <= 0 || static_cast<u64>(status.st_size) < minimumBytes || static_cast<u64>(status.st_size) > size)
         error = MakeErrorCode(ErrorCondition::io_error);
-    else if(static_cast<u64>(status.st_size) < size){
-        while(ftruncate(descriptor, static_cast<off_t>(size)) != 0){
-            if(errno != EINTR){
-                error = LastSystemError();
-                break;
-            }
-        }
-    }
+    else if(static_cast<u64>(status.st_size) < size)
+        error = FileIoDetail::SetNativeFileSize(descriptor, size);
     if(close(descriptor) != 0 && !error)
         error = LastSystemError();
 #endif

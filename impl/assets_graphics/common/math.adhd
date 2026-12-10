@@ -113,6 +113,16 @@ VectorSingle NwbSafeFrameNormalize(in VectorSingle value, in VectorSingle fallba
     return NwbSafeNormalizeMinLengthSquared(value, fallback, s_SafeFrameNormalizeMinLengthSquared);
 }
 
+VectorSingle NwbTransformPointRows(in VectorSingle r0, in VectorSingle r1, in VectorSingle r2, in VectorSingle point){
+    const VectorSingle pt = VectorSingle(point.xyz, 1.0f);
+    return VectorSingle(Dot(r0, pt), Dot(r1, pt), Dot(r2, pt), 0.0f);
+}
+
+VectorSingle NwbTransformVectorRows(in VectorSingle r0, in VectorSingle r1, in VectorSingle r2, in VectorSingle direction){
+    const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
+    return VectorSingle(Dot(r0.xyz, dir3.xyz), Dot(r1.xyz, dir3.xyz), Dot(r2.xyz, dir3.xyz), 0.0f);
+}
+
 VectorSingle NwbTransformNormalTransposeRows(in VectorSingle r0, in VectorSingle r1, in VectorSingle r2, in VectorSingle normal){
     const VectorSingle n3 = VectorSingle(normal.xyz, 0.0f);
     return VectorSingle(
@@ -297,6 +307,103 @@ VectorSingle NwbTransformDualQuaternionPosition(in VectorSingle real, in VectorS
     const VectorSingle conjReal = VectorSingle(-real.x, -real.y, -real.z, real.w);
     const VectorSingle translation = 2.0f * NwbQuaternionMultiply(dual, conjReal);
     return VectorSingle((rotatedPosition + translation).xyz, 0.0f);
+}
+
+u32 NwbHashU32(in u32 value){
+    u32 x = value;
+    x ^= x >> 16u;
+    x *= 0x7feb352du;
+    x ^= x >> 15u;
+    x *= 0x846ca68bu;
+    x ^= x >> 16u;
+    return x;
+}
+
+class NwbWoopRay{
+    public f32x3u origin = f32x3u(0.0f);
+    public f32x2u shear = f32x2u(0.0f);
+    public f32 dirZ = 1.0f;
+    public f32 invDirZ = 1.0f;
+    public u32 x = 0u;
+    public u32 y = 1u;
+    public u32 z = 2u;
+    public b8 valid = false;
+}
+
+NwbWoopRay NwbMakeWoopRay(in VectorSingle origin, in VectorSingle direction){
+    NwbWoopRay woop;
+    woop.origin = origin.xyz;
+    woop.valid = IsFinite(VectorSingle(origin.xyz, 0.0f))
+        && IsFinite(VectorSingle(direction.xyz, 0.0f))
+        && (direction.x != 0.0f || direction.y != 0.0f || direction.z != 0.0f);
+    if(!woop.valid)
+        return woop;
+
+    const VectorSingle absoluteDirection = Abs(VectorSingle(direction.xyz, 0.0f));
+    u32 z = 2u;
+    if(absoluteDirection.x > absoluteDirection.y){
+        if(absoluteDirection.x > absoluteDirection.z)
+            z = 0u;
+    }
+    else if(absoluteDirection.y > absoluteDirection.z){
+        z = 1u;
+    }
+    u32 x = (z + 1u) % 3u;
+    u32 y = (z + 2u) % 3u;
+    if(direction[z] < 0.0f){
+        x = (z + 2u) % 3u;
+        y = (z + 1u) % 3u;
+    }
+    woop.x = x;
+    woop.y = y;
+    woop.z = z;
+    woop.dirZ = direction[z];
+    woop.invDirZ = 1.0f / woop.dirZ;
+    woop.shear = f32x2u(direction[x] / woop.dirZ, direction[y] / woop.dirZ);
+    return woop;
+}
+
+VectorSingle NwbGBufferDecodeNormal(in VectorSingle packed, in VectorSingle fallback){
+    const VectorSingle decoded = VectorSingle(packed.xyz, 0.0f) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+    return NwbSafeNormalize(decoded, fallback);
+}
+
+VectorSingle NwbGBufferDecodeNormal(in VectorSingle packed){
+    return NwbGBufferDecodeNormal(packed, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+}
+
+f32x2u NwbNdcToUv(in VectorSingle ndc){
+    return f32x2u(ndc.x * 0.5f + 0.5f, 0.5f - ndc.y * 0.5f);
+}
+
+f32x2u NwbUvToNdc(in f32 u, in f32 v){
+    return f32x2u(u * 2.0f - 1.0f, 1.0f - v * 2.0f);
+}
+
+f32x2u NwbUvToNdc(in f32x2u uv){
+    return NwbUvToNdc(uv.x, uv.y);
+}
+
+f16 NwbSchlickFresnelWeight(in f16 cosine){
+    const f16 complement = 1.0h - Saturate(cosine);
+    const f16 square = complement * complement;
+    return square * square * complement;
+}
+
+f16 NwbDielectricR0(in f16 ior){
+    const f16 ratio = (ior - 1.0h) / (ior + 1.0h);
+    return ratio * ratio;
+}
+
+f16 NwbDielectricFresnelTransmissionFromR0(in f16 r0, in f16 cosine){
+    const f16 reflectance = r0 + (1.0h - r0) * NwbSchlickFresnelWeight(cosine);
+    return 1.0h - reflectance;
+}
+
+f16 NwbDielectricFresnelTransmission(in f16 ior, in f16 cosine){
+    if(ior == 1.0h)
+        return 1.0h;
+    return NwbDielectricFresnelTransmissionFromR0(NwbDielectricR0(ior), cosine);
 }
 
 

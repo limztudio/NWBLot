@@ -33,33 +33,3 @@ inline void CommandLineParseApp(CLI& cli, const isize argc, CharT** argv)noexcep
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-template<typename StringT>
-[[nodiscard]] inline StringT NormalizeOptionText(StringT text)noexcept(noexcept(TrimInPlace(text)) && noexcept(ToAsciiLowerInPlace(text)) && IsNothrowMoveConstructible_V<StringT> && IsNothrowDestructible_V<StringT>){
-    TrimInPlace(text);
-    ToAsciiLowerInPlace(text);
-    return text;
-}
-
-template<typename CharT>
-[[nodiscard]] inline b8 IsConfirmYesText(const BasicStringView<CharT> text)noexcept(IsArithmetic_V<CharT>){
-    return text == BasicStringView<CharT>("y") || text == BasicStringView<CharT>("yes") || text == BasicStringView<CharT>("true") || text == BasicStringView<CharT>("1");
-}
-
-template<typename CharT>
-[[nodiscard]] inline b8 IsConfirmNoText(const BasicStringView<CharT> text)noexcept(IsArithmetic_V<CharT>){
-    return text == BasicStringView<CharT>("n") || text == BasicStringView<CharT>("no") || text == BasicStringView<CharT>("false") || text == BasicStringView<CharT>("0");
-}
-
-template<typename CharT>
-[[nodiscard]] inline Expected<b8> ParseConfirmText(const BasicStringView<CharT> text)noexcept(IsArithmetic_V<CharT>){
-    if(IsConfirmYesText(text))
-        return true;
-    if(IsConfirmNoText(text))
-        return false;
-    return MakeUnexpected(Failure{});
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

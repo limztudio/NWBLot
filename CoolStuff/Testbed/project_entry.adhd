@@ -3,7 +3,6 @@
 
 
 #include <loader/project_entry.adhd>
-#include <impl/assets_graphics/bindless/runtime_abi.adhd>
 #include "project.adhd"
 
 
@@ -21,7 +20,7 @@ PlatformStringView QueryProjectWindowTitle(){
 }
 
 b8 ConfigureProjectRuntime(mut ProjectStartupContext context){
-    const b8 configured = context.graphics.setBindlessHeapAbi(MakeGpuDescriptorHeapAbi())
+    const b8 configured = context.graphics.setBindlessHeapAbi(s_DefaultBindlessHeapAbi)
         && context.graphics.setHDR10OutputEnabled(true);
     return configured;
 }

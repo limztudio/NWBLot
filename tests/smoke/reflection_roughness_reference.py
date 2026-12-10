@@ -2,7 +2,7 @@
 
 import math
 
-from reflection_image_analysis import ReflectionImageAnalysis
+from reflection_image_analysis import ReflectionImageAnalysis, decode_radiance
 from reflection_roughness_oracle import GRID_SIZE, ReflectionRoughnessOracle
 from reflection_smoke import SmokeFailure
 
@@ -15,15 +15,7 @@ LIT_GREEN = "green"
 LIT_MEASURED = "measured"
 
 
-def decode_radiance(channel):
-    encoded = channel / 255.0
-    mapped = encoded / 12.92 if encoded <= 0.04045 else ((encoded + 0.055) / 1.055) ** 2.4
-    if mapped >= 0.999:
-        raise SmokeFailure("rough reflection reached the clipped presentation range")
-    return mapped / (1.0 - mapped)
-
-
-DECODED_RADIANCE = tuple(decode_radiance(value) for value in range(255))
+DECODED_RADIANCE = tuple(decode_radiance(value, max_mapped=0.999) for value in range(255))
 
 
 def frame_grid(frame, camera_x=0.0):

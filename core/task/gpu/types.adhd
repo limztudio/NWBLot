@@ -103,6 +103,22 @@ extern enum GpuTaskResourceVersionRole : u8{
     kCount
 };
 
+[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuExternalCompletionKind::Enum")]
+extern enum GpuExternalCompletionKind : u8{
+    None,
+    GpuSubmissionToken,
+    HostSignal,
+    CpuTask,
+    kCount
+};
+
+[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuCpuDependencyStage::Enum")]
+extern enum GpuCpuDependencyStage : u8{
+    Execute,
+    Record,
+    kCount
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -237,6 +253,14 @@ extern class GpuUploadBlobId{
     u64 generation;
     u32 index;
     b8 valid(...)const;
+};
+
+[cpp_header("<core/task/gpu/types.h>"), cpp_name("::NWB::Core::GpuUploadAllocation")]
+extern class GpuUploadAllocation{
+    GpuUploadBlobId blob;
+    usize byteSize;
+    b8 valid()const;
+    Span<u8> bytes()const;
 };
 
 

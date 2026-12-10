@@ -10,9 +10,9 @@ import sys
 from reflection_image_analysis import ReflectionImageAnalysis
 from reflection_history_evidence import ReflectionHistoryEvidence, LIT_TEMPORAL, LIT_ROUGH_DEFORM, LIT_REFLECTIONSMOKEHISTORY
 from reflection_roughness_image_evidence import ReflectionRoughnessImageEvidence
-from reflection_smoke import capture_environment
+from reflection_smoke import capture_environment, run_reflection_capture
 from reflection_roughness_reference import analyze_furnace, analyze_roughness, frame_grid
-from smoke_capture_suite import build_window_capture_command, run_window_capture_subprocess, write_evidence_gallery_report
+from smoke_capture_suite import write_evidence_gallery_report
 from window_capture_image_codec import Bmp24Codec
 from window_capture_smoke import SKIP_EXIT_CODE, SmokeFailure
 
@@ -79,8 +79,6 @@ def spec_environment(spec):
 
 
 def capture(args, spec):
-    output = args.output_directory / (spec.name + LIT_BMP)
-    log_output = output.with_suffix(".log")
     expect_logs = [f"ReflectionSmokeProject: case {spec.case} created", "ReflectionSmokeProject: reflection mode hardware",
         "ReflectionSmokeProject: shutdown", "Reflection resolve: hardware", LIT_REFLECTIONSMOKEHISTORY]
     if args.require_hardware:
@@ -90,15 +88,20 @@ def capture(args, spec):
         skip_logs = ("ReflectionSmokeProject: hardware unavailable",)
     if spec.case == LIT_ROUGH_GLASS:
         expect_logs.append("AVBOIT refraction resolve:")
-    command = build_window_capture_command(args, output, frames=1, log_output=log_output, expect_logs=expect_logs, skip_logs=skip_logs)
-    print(f"Capturing {spec.name}: r={spec.roughness}, accepted cap={spec.samples}, seed={spec.seed}, temporal={spec.temporal}...", flush=True)
-    if run_window_capture_subprocess(command, env=spec_environment(spec), timeout=args.timeout, failure_message=f"{spec.name} capture failed with exit {{code}}") is None:
+    captured = run_reflection_capture(
+        args,
+        stem=spec.name,
+        env=spec_environment(spec),
+        expect_logs=expect_logs,
+        skip_logs=skip_logs,
+        frames=1,
+        dimension_error="roughness capture is not the actual 960x720 framebuffer",
+        message=f"Capturing {spec.name}: r={spec.roughness}, accepted cap={spec.samples}, seed={spec.seed}, temporal={spec.temporal}...",
+        failure_label=f"{spec.name} capture",
+    )
+    if captured is None:
         return None
-    frame = Bmp24Codec.read_bmp_24_rows(output)
-    ReflectionImageAnalysis.validate_frame(frame)
-    if frame[:2] != (960, 720):
-        raise SmokeFailure("roughness capture is not the actual 960x720 framebuffer")
-    log_text = log_output.read_text(encoding=LIT_UTF_8)
+    _frame, log_text = captured
     statistics = ReflectionStatistics.parse_statistics(log_text)
     ReflectionStatistics.validate_statistics(statistics, spec.case, LIT_HARDWARE, allow_zero_samples=spec.roughness > 0)
     evidence = ReflectionHistoryEvidence.validate_history(log_text, statistics, spec)

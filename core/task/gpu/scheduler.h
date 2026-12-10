@@ -19,10 +19,13 @@ NWB_CORE_BEGIN
 
 class GpuTaskGraphAnalysis;
 class GpuTaskGraphQueueAssignments;
+class GpuPersistentStateTracker;
 struct GpuTaskGraphCompileOptions;
 
 namespace GpuTaskSubmissionDetail{
     struct TaskSubmissionBindings;
+    class CpuTaskHostSignalCache;
+    class TaskCompletionBindings;
 };
 
 
@@ -147,10 +150,8 @@ private:
 
 public:
     GpuTaskScheduler()noexcept = default;
-    explicit GpuTaskScheduler(Device& device)noexcept
-        : m_device(&device)
-        , m_deviceLifecycleState(s_DeviceAttachedBit)
-    {}
+    explicit GpuTaskScheduler(Device& device)noexcept;
+    ~GpuTaskScheduler()noexcept;
 
 
 public:
@@ -160,6 +161,36 @@ public:
     [[nodiscard]] b8 isInitialized()const noexcept;
     [[nodiscard]] b8 wait()const;
     [[nodiscard]] b8 wait(const QueueSubmissionToken& token)const;
+    [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> createCompletionTask(const QueueSubmissionToken& token, CpuTaskScope* scope = nullptr)const;
+    [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> createTaskCompletionTask(const GpuCompiledGraph::ReadView& planAccess, const GpuGraphSubmissionTransaction& transaction, GpuTaskId task, CpuTaskScope* scope = nullptr)const;
+    [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> createGraphCompletionTask(const GpuGraphSubmissionTransaction& transaction, CpuTaskScope* scope = nullptr)const;
+
+    template<typename Func>
+    [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> submitAfter(
+        const QueueSubmissionToken& token,
+        Func&& function,
+        CpuTaskOptions options = {},
+        CpuTaskScope* scope = nullptr
+    )const{
+        DeviceOperation operation(*this);
+        if(!operation.m_admitted)
+            return MakeUnexpected(CpuTaskAdmissionError::Aborting);
+        CpuTaskScheduler* const cpuScheduler = attachedCpuScheduler();
+        if(!cpuScheduler || (scope && &scope->scheduler() != cpuScheduler))
+            return MakeUnexpected(CpuTaskAdmissionError::Aborting);
+        const auto completion = createCompletionTask(token, scope);
+        if(!completion)
+            return MakeUnexpected(completion.error());
+        const CpuTaskHandle dependency = *completion;
+        const auto result = scope
+            ? scope->submit(Forward<Func>(function), options, &dependency, 1u)
+            : cpuScheduler->submit(Forward<Func>(function), options, &dependency, 1u);
+        if(!result){
+            (void)cpuScheduler->completeExternalTask(dependency, true);
+            return MakeUnexpected(result.error());
+        }
+        return result;
+    }
 
 
 public:
@@ -204,7 +235,6 @@ public:
     [[nodiscard]] b8 executeTask(
         const GpuCompiledGraph& compiledGraph,
         GpuTaskId task,
-        const GpuTaskGraphTaskRecordedCallback* recordedCallback,
         const GpuTaskGraphTaskAcceptedCallback* acceptedCallback,
         Alloc::ScratchArena& scratchArena,
         GpuTaskGraph& graph,
@@ -233,8 +263,15 @@ public:
     [[nodiscard]] b8 executeTask(
         const GpuCompiledGraph& compiled,
         GpuTaskId task,
-        const GpuTaskGraphTaskRecordedCallback& onRecorded,
         const GpuTaskGraphTaskAcceptedCallback& onAccepted,
+        GpuTaskGraph& graph,
+        GpuRecordedGraph& recorded,
+        GpuGraphSubmissionTransaction& transaction,
+        GpuTimingRecorder& timing
+    )const;
+    [[nodiscard]] b8 executeTask(
+        const GpuCompiledGraph& compiled,
+        GpuTaskId task,
         GpuTaskGraph& graph,
         GpuRecordedGraph& recorded,
         GpuGraphSubmissionTransaction& transaction,
@@ -280,7 +317,6 @@ private:
         const GpuCompiledGraph& compiledGraph,
         const GpuNativePacketRecorder& recorder,
         GpuTaskId task,
-        const GpuTaskGraphTaskRecordedCallback* recordedCallback,
         const GpuTaskGraphTaskAcceptedCallback* acceptedCallback,
         Alloc::ScratchArena& scratchArena,
         GpuTaskGraph& graph,
@@ -299,6 +335,8 @@ private:
     )const;
 
     [[nodiscard]] Device& device()const noexcept;
+    [[nodiscard]] CpuTaskScheduler* attachedCpuScheduler()const noexcept;
+    [[nodiscard]] b8 attachDeviceLocked(Device& device)noexcept;
     [[nodiscard]] b8 recordPacketRange(
         const GpuTaskGraph& graph,
         const GpuTaskGraph::DeclarationReadView& declarationAccess,
@@ -311,8 +349,7 @@ private:
         Alloc::ScratchArena& scratchArena,
         GpuRecordedGraph& recordedGraph,
         GpuCommandIrCapture* commandIrCapture,
-        GpuSubmissionPacketId* outFailedPacket,
-        b8 allowStateSeedElision = false
+        GpuSubmissionPacketId* outFailedPacket
     )const;
     [[nodiscard]] b8 recordAndSubmitTaskWithinSubmissionOperation(
         const GpuCompiledGraph& compiledGraph,
@@ -320,7 +357,6 @@ private:
         const GpuRecordedGraph::ArtifactOperation& artifactAccess,
         const GpuNativePacketRecorder& recorder,
         GpuTaskId task,
-        const GpuTaskGraphTaskRecordedCallback* recordedCallback,
         const GpuTaskGraphTaskAcceptedCallback* acceptedCallback,
         Alloc::ScratchArena& scratchArena,
         GpuTaskGraph& graph,
@@ -349,6 +385,7 @@ private:
         Span<const GpuTaskGraphTaskTimingTicket> taskTimingTickets,
         Span<const GpuTaskGraphTaskAcceptedCallback> taskAcceptedCallbacks,
         Span<const GpuTaskGraphTaskSubmissionHook> taskSubmissionHooks,
+        GpuTaskSubmissionDetail::TaskCompletionBindings* taskCompletionBindings,
         Alloc::ScratchArena& scratchArena,
         GpuTaskGraph& graph,
         GpuGraphSubmissionTransaction& transaction,
@@ -364,6 +401,8 @@ private:
         Span<const NotNull<GpuTimingSubmissionTicket*>> timingTickets,
         const QueueSubmissionPreSubmitHook* preSubmitHook,
         const GpuTaskSubmissionDetail::TaskCallbackBindings<GpuTaskGraphTaskAcceptedCallback>& taskAcceptedCallbacks,
+        GpuTaskSubmissionDetail::CpuTaskHostSignalCache& cpuHostSignalCache,
+        GpuTaskSubmissionDetail::TaskCompletionBindings* taskCompletionBindings,
         Alloc::ScratchArena& scratchArena,
         GpuTaskGraph& graph,
         GpuGraphSubmissionTransaction& transaction
@@ -379,6 +418,8 @@ private:
         const GpuPhysicalQueueId& batchQueue,
         const GpuTaskSubmissionDetail::TaskSubmissionBindings& bindings,
         const GpuTaskSubmissionDetail::TaskCallbackBindings<GpuTaskGraphTaskAcceptedCallback>& taskAcceptedCallbacks,
+        GpuTaskSubmissionDetail::CpuTaskHostSignalCache& cpuHostSignalCache,
+        GpuTaskSubmissionDetail::TaskCompletionBindings* taskCompletionBindings,
         Alloc::ScratchArena& scratchArena,
         GpuTaskGraph& graph,
         GpuGraphSubmissionTransaction& transaction,
@@ -392,6 +433,8 @@ private:
     static constexpr u32 s_DeviceActiveOpMask = s_DeviceAttachedBit - 1u;
 
     Device* m_device = nullptr;
+    GpuPersistentStateTracker* m_persistentStateTracker = nullptr;
+    GraphicsArena* m_persistentStateArena = nullptr;
     mutable Futex m_lifecycleMutex;
     mutable Atomic<u32> m_deviceLifecycleState{ 0u };
 };

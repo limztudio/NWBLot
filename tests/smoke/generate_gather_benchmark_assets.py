@@ -21,8 +21,8 @@ asset.start_scene = "project/scenes/main";
 MATERIAL = """material asset;
 
 asset.interface = "project/shaders/smoke_surface.adhd";
-asset.surface = "project/shaders/gather_benchmark_glass.surface";
-asset.bxdf = "project/shaders/refraction_smoke.bxdf";
+asset.surface = "project/shaders/gather_benchmark_glass_provider.adhd";
+asset.bxdf = "project/shaders/refraction_smoke_bxdf.adhd";
 asset.transparent = 1;
 asset.two_sided = 0;
 asset.refractive = 1;
@@ -45,7 +45,7 @@ def crlf(text):
 def generated_contents(mesh_text, surface_text):
     result = {
         "project.nwb": crlf(PROJECT),
-        "shaders/gather_benchmark_glass.surface": crlf(surface_text),
+        "shaders/gather_benchmark_glass_provider.adhd": crlf(surface_text),
     }
     scene_assets = [
         "project/characters/body/model",

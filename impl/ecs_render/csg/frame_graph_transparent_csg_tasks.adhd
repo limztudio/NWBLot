@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_render/csg/transparent_interval_payloads.adhd>
-#include <impl/ecs_render/csg/task_graph_transparent_interval_tasks.adhd>
 #include <impl/ecs_render/avboit/task_graph_occupancy_tasks.adhd>
 #include <impl/ecs_render/avboit/avboit_system.adhd>
 #include <impl/ecs_render/material/task_graph_object_geometry_cache.adhd>

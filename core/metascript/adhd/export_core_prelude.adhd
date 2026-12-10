@@ -172,7 +172,6 @@
 #include <core/task/gpu/packet_runtime.adhd>
 #include <core/task/gpu/packet_runtime_initial_state_validation.adhd>
 #include <core/task/gpu/packet_runtime_recorded_graph.adhd>
-#include <core/task/gpu/persistent_state.adhd>
 #include <core/task/gpu/presentation_contributor.adhd>
 #include <core/task/gpu/presentation_endpoint_validator.adhd>
 #include <core/task/gpu/queue_assignment_telemetry.adhd>

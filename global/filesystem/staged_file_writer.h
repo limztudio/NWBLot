@@ -10,6 +10,7 @@
 #include <global/atomic.h>
 #include <global/diagnostics.h>
 #include <global/numeric_text.h>
+#include <global/process.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -23,7 +24,6 @@ namespace GlobalFilesystemDetail{
 
 inline constexpr usize s_MaxStageLeafPrefixCharacters = 180u;
 inline constexpr u32 s_MaxUniqueStageAttempts = 256u;
-inline constexpr u32 s_DecimalDigitCount = 10u;
 inline constexpr usize s_StageNameExtraReserveBytes = 40u;
 
 
@@ -39,8 +39,8 @@ inline void AppendLowerHexU64(TString<ArenaT>& outText, u64 value){
         return;
     }
     while(value != 0u && count < digits.size()){
-        const u32 nibble = static_cast<u32>(value & ::s_HexNibbleMask);
-        digits[count++] = static_cast<tchar>(nibble < s_DecimalDigitCount ? (FOUNDATION_TEXT('0') + nibble) : (FOUNDATION_TEXT('a') + (nibble - s_DecimalDigitCount)));
+        const usize nibble = static_cast<usize>(value & ::s_HexNibbleMask);
+        digits[count++] = NumericTextDetail::HexDigit<tchar>(nibble);
         value >>= ::s_HexNibbleBits;
     }
     while(count > 0u)
@@ -50,14 +50,6 @@ inline void AppendLowerHexU64(TString<ArenaT>& outText, u64 value){
 [[nodiscard]] inline u64 NextUniqueStageSequence()noexcept{
     static Atomic<u64> s_Sequence{ 0u };
     return s_Sequence.fetch_add(1u, MemoryOrder::relaxed) + 1u;
-}
-
-[[nodiscard]] inline u64 CurrentStageProcessId()noexcept{
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
-    return static_cast<u64>(GetCurrentProcessId());
-#else
-    return static_cast<u64>(getpid());
-#endif
 }
 
 [[nodiscard]] inline b8 IsFileExistsError(const ErrorCode& error)noexcept{
@@ -83,7 +75,7 @@ template<typename ArenaT>
     candidateName.push_back(FOUNDATION_TEXT('.'));
     candidateName.append(boundedLeaf.data(), boundedLeaf.size());
     candidateName.push_back(FOUNDATION_TEXT('.'));
-    AppendLowerHexU64(candidateName, CurrentStageProcessId());
+    AppendLowerHexU64(candidateName, static_cast<u64>(CurrentProcessId()));
     candidateName.push_back(FOUNDATION_TEXT('.'));
     AppendLowerHexU64(candidateName, NextUniqueStageSequence());
     candidateName.push_back(FOUNDATION_TEXT('.'));

@@ -31,18 +31,6 @@ class RendererComponent{
     public i32 opticalMediumPriority = 0;
 }
 
-class MaterialInstanceParameter{
-    public Name parameterName = s_NameNone;
-    [transient]
-    public Name blockName = s_NameNone;
-    [transient]
-    public Name fieldName = s_NameNone;
-    [transient]
-    public MaterialLayoutFieldType fieldType = MaterialLayoutFieldType::None;
-    [transient]
-    public u32x4u value;
-}
-
 [component("material_instance")]
 class MaterialInstanceComponent{
     public MaterialInstanceComponent(){}
@@ -51,10 +39,107 @@ class MaterialInstanceComponent{
         this.materialInterface = interfaceName;
     }
 
+    public u64 typedLayoutHash()const{
+        return this.m_typedLayoutHash;
+    }
+
+    public u64 revision()const{
+        return this.m_revision;
+    }
+
+    public Span<u8> mutableOverrideBytes()const{
+        return Span<u8>(this.m_mutableOverrideBytes);
+    }
+
+    public Span<u8> mutableOverrideMask()const{
+        return Span<u8>(this.m_mutableOverrideMask);
+    }
+
+    public b8 hasMutableOverrides()const{
+        return !this.m_mutableOverrideBytes.empty();
+    }
+
+    public void clearMutableOverrides(){
+        if(this.m_mutableOverrideBytes.empty() && this.m_mutableOverrideMask.empty() && this.m_typedLayoutHash == 0u)
+            return;
+
+        this.m_mutableOverrideBytes.clear();
+        this.m_mutableOverrideMask.clear();
+        this.m_typedLayoutHash = 0u;
+        ++this.m_revision;
+    }
+
+    public b8 setPackedMutableOverrides(in u64 layoutHash, in Span<u8> overrideBytes, in Span<u8> overrideMask){
+        if(overrideBytes.size() != overrideMask.size())
+            return false;
+        const usize byteCount = overrideBytes.size();
+        if(byteCount > cast<usize>(u32.max))
+            return false;
+        if(byteCount == 0u){
+            if(layoutHash != 0u)
+                return false;
+            this.clearMutableOverrides();
+            return true;
+        }
+        if(layoutHash == 0u || (byteCount & 3u) != 0u)
+            return false;
+
+        b8 anySet = false;
+        for(usize i = 0u; i < byteCount; ++i){
+            const u8 maskByte = overrideMask[i];
+            if(maskByte != 0u && maskByte != 0xFFu)
+                return false;
+            if(maskByte == 0u){
+                if(overrideBytes[i] != 0u)
+                    return false;
+            }
+            else
+                anySet = true;
+        }
+        if(!anySet){
+            this.clearMutableOverrides();
+            return true;
+        }
+        if(byteCount > this.m_mutableOverrideBytes.max_size() || byteCount > this.m_mutableOverrideMask.max_size())
+            return false;
+
+        this.m_mutableOverrideBytes.resize(byteCount);
+        this.m_mutableOverrideMask.resize(byteCount);
+        for(usize i = 0u; i < byteCount; ++i){
+            this.m_mutableOverrideBytes[i] = overrideBytes[i];
+            this.m_mutableOverrideMask[i] = overrideMask[i];
+        }
+        this.m_typedLayoutHash = layoutHash;
+        ++this.m_revision;
+        return true;
+    }
+
+    public b8 restoreDeserializedMutableOverrides(in u64 layoutHash, in Span<u8> overrideBytes, in Span<u8> overrideMask){
+        if(!this.setPackedMutableOverrides(layoutHash, overrideBytes, overrideMask))
+            return false;
+        if(this.hasMutableOverrides())
+            this.m_revision = 1u;
+        else
+            this.m_revision = 0u;
+        return true;
+    }
+
+    public void copyMutableOverridesFrom(in MaterialInstanceComponent source){
+        this.m_typedLayoutHash = source.m_typedLayoutHash;
+        this.m_mutableOverrideBytes = source.m_mutableOverrideBytes;
+        this.m_mutableOverrideMask = source.m_mutableOverrideMask;
+        this.m_revision = source.m_revision;
+    }
+
     public Name materialInterface;
-    public Vector<MaterialInstanceParameter> overrides;
     [transient]
-    public u64 revision = 0u;
+    private u64 m_typedLayoutHash = 0u;
+    [transient]
+    private Vector<u8> m_mutableOverrideBytes;
+    [transient]
+    private Vector<u8> m_mutableOverrideMask;
+    [transient]
+    private u64 m_revision = 0u;
 }
 
 

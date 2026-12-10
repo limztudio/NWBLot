@@ -9,6 +9,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "smoke"))
 import stress_timing_smoke as smoke
+import window_capture_smoke
+from renderer_benchmark_identity import RendererBenchmarkIdentity
 from stress_launch_environment import StressLaunchEnvironment
 import stress_presentation_evidence as presentation
 import stress_shadow_evidence as shadow
@@ -85,7 +87,6 @@ LIT_FIXTURE = "fixture"
 LIT_ENVIRONMENT = "environment"
 LIT_RUNTIME_LOG = "runtime.log"
 LIT_SHADOW_TRANSPARENT_SAMPLING = "--shadow-transparent-sampling"
-LIT_IDENTITIES = "identities"
 LIT_BUILD_LAUNCH_ENVIRONMENT = "build_launch_environment"
 LIT_LAUNCH_LOGSERVER = "launch_logserver"
 LIT_LOG = "*.log"
@@ -320,12 +321,12 @@ class StressSoftwareShadowSettingsTests(unittest.TestCase):
             smoke.parse_args(self.argv + [LIT_SHADOW_TRANSPARENT_SAMPLING, "0"])
 
     def acquire_log(self, args, text):
-        with patch.object(smoke, LIT_IDENTITIES, return_value={}), \
+        with patch.object(RendererBenchmarkIdentity, "collect_runtime_identities", return_value={}), \
             patch.object(smoke, LIT_BUILD_LAUNCH_ENVIRONMENT, return_value={}), \
-            patch.object(smoke, LIT_LAUNCH_LOGSERVER, return_value=(None, None, self.output, {}, LIT_LOG)), \
-            patch.object(smoke, LIT_LAUNCH_TESTBED, return_value=Mock()), \
-            patch.object(smoke.CaptureProcessTermination, LIT_TERMINATE_PROCESS, return_value=(0, "")), \
-            patch.object(smoke, LIT_SHUTDOWN_LOGSERVER_AND_COLLECT, return_value=text), \
+            patch.object(window_capture_smoke, LIT_LAUNCH_LOGSERVER, return_value=(None, None, self.output, {}, LIT_LOG)), \
+            patch.object(window_capture_smoke, LIT_LAUNCH_TESTBED, return_value=Mock()), \
+            patch.object(window_capture_smoke.CaptureProcessTermination, LIT_TERMINATE_PROCESS, return_value=(0, "")), \
+            patch.object(window_capture_smoke, LIT_SHUTDOWN_LOGSERVER_AND_COLLECT, return_value=text), \
             patch.object(smoke.RendererWorkloadLogPolicy, LIT_DEVICE_MATERIAL_SIGNATURE, return_value={}):
             return smoke.acquire(args, self.output)
 

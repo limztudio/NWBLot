@@ -20,7 +20,7 @@ void NwbPhysicsResolveShapeWorldPose(
     mut VectorSingle outRot
 ){
     if((proxy.bodyIndexTypeShape.w & s_GpuShapeFlagHasLocalTransform) != 0u){
-        outOrigin = VectorSingle(bodyOrigin.xyz, 0.0f) + NwbPhysicsQuatRotate(VectorSingle(proxy.localTransformPos), bodyRot);
+        outOrigin = VectorSingle(bodyOrigin.xyz, 0.0f) + NwbPhysicsQuatRotate(VectorSingle(proxy.localTransformPos, 0.0f), bodyRot);
         outRot = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(bodyRot, VectorSingle(proxy.localTransformRot)));
         return;
     }
@@ -48,7 +48,7 @@ GpuPhysicsBodyOut NwbPhysicsBuildBodyOutFields(
     const f32 linSpeedSq = Dot(v.xyz, v.xyz);
     const f32 angSpeedSq = Dot(w.xyz, w.xyz) * minExtent * minExtent;
     f32 sleepTime = 0.0f;
-    if((bodyFlags & s_ShaderPhysicsBodyFlagDynamic) != 0u && linSpeedSq + angSpeedSq <= sleepThreshold * sleepThreshold)
+    if((bodyFlags & cast<u32>(BodyFlags::Dynamic)) != 0u && linSpeedSq + angSpeedSq <= sleepThreshold * sleepThreshold)
         sleepTime = prevSleepTime + dt;
 
     GpuPhysicsBodyOut outBody;
@@ -111,7 +111,7 @@ void NwbPhysicsIntegrateBodyVelocityValues(
     VectorSingle dwStep = VectorSingle(0.0f);
     if(hasTorque)
         dwStep = h * NwbPhysicsMulSymmetric3(VectorSingle(sim.invInertiaWorld0), f32x2u(invIWorld1.x, invIWorld1.y), torque);
-    const b8 hasGyro = (flags & s_ShaderPhysicsBodyFlagGyroscopic) != 0u;
+    const b8 hasGyro = (flags & cast<u32>(BodyFlags::EnableGyroscopicTorque)) != 0u;
     const b8 hasDeltaRot = Dot(deltaRot.xyz, deltaRot.xyz) > 1.0e-12f;
     NwbPhysicsApplyBodyTorqueAndGyroStep(VectorSingle(sim.rotation), deltaRot, hasDeltaRot, hasTorque, hasGyro, torque, dwStep, VectorSingle(sim.invInertiaLocal0), f32x2u(invILocal1.x, invILocal1.y), h, w);
     w *= 1.0f / (1.0f + h * torqueAngDamp.w);
@@ -131,7 +131,7 @@ b8 NwbPhysicsIntegrateBodyVelocityState(
     mut GpuPhysicsBodyState state
 ){
     u32 flags = state.deltaFlags;
-    if((flags & s_ShaderPhysicsBodyFlagDynamic) == 0u || (flags & s_ShaderPhysicsBodyFlagSleeping) != 0u || sim.positionInvMass.w <= 0.0f)
+    if((flags & cast<u32>(BodyFlags::Dynamic)) == 0u || (flags & cast<u32>(BodyFlags::GpuSleeping)) != 0u || sim.positionInvMass.w <= 0.0f)
         return false;
 
     const f32x3u linVel = state.linearVelocity;
@@ -186,7 +186,7 @@ void NwbPhysicsIntegrateBodyPositionValues(
 ){
     const u32 flags = state.deltaFlags;
     f32 customMaxAng = 0.0f;
-    if((flags & s_ShaderPhysicsBodyFlagHasCustomMaxAngularVel) != 0u)
+    if((flags & cast<u32>(BodyFlags::HasCustomMaxAngularVelocity)) != 0u)
         customMaxAng = sim.invInertiaLocal1.w;
     NwbPhysicsIntegrateBodyPositionFromCustomMaxAng(customMaxAng, h, state);
 }
@@ -231,9 +231,9 @@ GpuPhysicsBodyOut NwbPhysicsSolveFreeBodyValues(
     const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(outFlags, invILocal1.w, defaultMaxAngSpeed);
 
     for(u32 subStep = 0u; subStep < subStepCount; ++subStep){
-        if((outFlags & s_ShaderPhysicsBodyFlagDynamic) != 0u && invMassPositive){
+        if((outFlags & cast<u32>(BodyFlags::Dynamic)) != 0u && invMassPositive){
             v = (v + dvStep) * linDampScale;
-            const b8 hasGyro = (outFlags & s_ShaderPhysicsBodyFlagGyroscopic) != 0u;
+            const b8 hasGyro = (outFlags & cast<u32>(BodyFlags::EnableGyroscopicTorque)) != 0u;
             const b8 hasDeltaRot = Dot(deltaRot.xyz, deltaRot.xyz) > 1.0e-12f;
             NwbPhysicsApplyBodyTorqueAndGyroStep(VectorSingle(sim.rotation), deltaRot, hasDeltaRot, hasTorque, hasGyro, torque, dwStep, VectorSingle(sim.invInertiaLocal0), f32x2u(invILocal1.x, invILocal1.y), h, w);
             w *= angDampScale;
@@ -294,26 +294,26 @@ void NwbPhysicsComputeShapeAabbValues(
     VectorSingle minOut = VectorSingle(0.0f);
     VectorSingle maxOut = VectorSingle(0.0f);
 
-    if(shapeType == s_ShaderPhysicsShapeTypeSphere){
+    if(shapeType == cast<u32>(ShapeType::Sphere)){
         const VectorSingle worldCenter = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), bodyQ);
         const f32 r = radius + margin;
         const VectorSingle rVec = VectorSingle(r, r, r, 0.0f);
         minOut = worldCenter - rVec;
         maxOut = worldCenter + rVec;
     }
-    else if(shapeType == s_ShaderPhysicsShapeTypeCapsule || shapeType == s_ShaderPhysicsShapeTypeSegment){
+    else if(shapeType == cast<u32>(ShapeType::Capsule) || shapeType == cast<u32>(ShapeType::Segment)){
         const VectorSingle p0 = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), bodyQ);
         const VectorSingle p1 = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localExtentOrP1.xyz, 0.0f), bodyQ);
         f32 effR = radius;
-        if(shapeType == s_ShaderPhysicsShapeTypeSegment)
+        if(shapeType == cast<u32>(ShapeType::Segment))
             effR = Max(radius, s_LinearSlop);
         const f32 r = effR + margin;
         const VectorSingle rVec = VectorSingle(r, r, r, 0.0f);
         minOut = Min(p0, p1) - rVec;
         maxOut = Max(p0, p1) + rVec;
     }
-    else if(shapeType == s_ShaderPhysicsShapeTypeTaperedCapsule){
-        const VectorSingle deltaRadii = shapeProxy.localRotationOrMeta;
+    else if(shapeType == cast<u32>(ShapeType::TaperedCapsule)){
+        const VectorSingle deltaRadii = shapeProxy.localRotation;
         const VectorSingle p0 = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), bodyQ);
         const VectorSingle p1 = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localExtentOrP1.xyz, 0.0f), bodyQ);
         const f32 r0 = radius + deltaRadii.x + margin;
@@ -321,15 +321,15 @@ void NwbPhysicsComputeShapeAabbValues(
         minOut = Min(p0 - VectorSingle(r0, r0, r0, 0.0f), p1 - VectorSingle(r1, r1, r1, 0.0f));
         maxOut = Max(p0 + VectorSingle(r0, r0, r0, 0.0f), p1 + VectorSingle(r1, r1, r1, 0.0f));
     }
-    else if(shapeType == s_ShaderPhysicsShapeTypeCylinder || shapeType == s_ShaderPhysicsShapeTypeCone){
-        const VectorSingle localRotQ = shapeProxy.localRotationOrMeta;
+    else if(shapeType == cast<u32>(ShapeType::Cylinder) || shapeType == cast<u32>(ShapeType::Cone)){
+        const VectorSingle localRotQ = shapeProxy.localRotation;
         const VectorSingle worldQ = NwbPhysicsCombineOptionalLocalRot(bodyQ, localRotQ);
         const VectorSingle worldCenter = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), bodyQ);
         const VectorSingle ax = NwbPhysicsQuatRotate(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f), worldQ);
         const VectorSingle radProj = Sqrt(Max(VectorSingle(0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f) - ax * ax)) * localExtentOrP1.x;
         const f32 padR = radius + margin;
         const VectorSingle padVec = VectorSingle(padR, padR, padR, 0.0f);
-        if(shapeType == s_ShaderPhysicsShapeTypeCylinder){
+        if(shapeType == cast<u32>(ShapeType::Cylinder)){
             const VectorSingle ext = Abs(ax) * localExtentOrP1.y + radProj + padVec;
             minOut = worldCenter - ext;
             maxOut = worldCenter + ext;
@@ -340,8 +340,8 @@ void NwbPhysicsComputeShapeAabbValues(
             maxOut = worldCenter + Max(tipOff, -tipOff + radProj) + padVec;
         }
     }
-    else if(shapeType == s_ShaderPhysicsShapeTypePlane){
-        const VectorSingle planeQ = shapeProxy.localRotationOrMeta;
+    else if(shapeType == cast<u32>(ShapeType::Plane)){
+        const VectorSingle planeQ = shapeProxy.localRotation;
         const VectorSingle worldQ = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(bodyQ, planeQ));
         const VectorSingle worldCenter = bodyOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), bodyQ);
         VectorSingle wt1 = VectorSingle(0.0f);
@@ -365,7 +365,7 @@ void NwbPhysicsComputeShapeAabbValues(
         NwbPhysicsResolveShapeWorldPose(shapeProxy, bodyOrigin, bodyQ, effOrigin, effQ);
         VectorSingle localRotQ = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
         if((bodyMeta.w & s_GpuShapeFlagIsBox) != 0u)
-            localRotQ = shapeProxy.localRotationOrMeta;
+            localRotQ = shapeProxy.localRotation;
         const VectorSingle worldQ = NwbPhysicsCombineOptionalLocalRot(effQ, localRotQ);
         const VectorSingle worldCenter = effOrigin + NwbPhysicsQuatRotate(VectorSingle(localCenterRadius.xyz, 0.0f), effQ);
         VectorSingle axisX = VectorSingle(0.0f);
@@ -388,24 +388,6 @@ void NwbPhysicsComputeShapeAabbValues(
 
     outMin = minOut;
     outMax = maxOut;
-}
-
-GpuPhysicsRenderTransformOut NwbPhysicsExportBuildTrs(
-    in VectorSingle rot,
-    in VectorSingle origin,
-    in VectorSingle scalePad,
-    in VectorSingle linVel,
-    in f32 sleepTime,
-    in u32x4u bodyDestFlags
-){
-    GpuPhysicsRenderTransformOut outTrs;
-    outTrs.rotation = rot;
-    outTrs.translation = f32x3u(origin.x, origin.y, origin.z);
-    outTrs.flags = bodyDestFlags.w;
-    outTrs.scale = f32x3u(scalePad.x, scalePad.y, scalePad.z);
-    outTrs.entityId = bodyDestFlags.z;
-    outTrs.linearVelSleep = VectorSingle(linVel.xyz, sleepTime);
-    return outTrs;
 }
 
 void NwbPhysicsExportComputePatchRows(

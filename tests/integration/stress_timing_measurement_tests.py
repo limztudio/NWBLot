@@ -10,6 +10,8 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "smoke"))
 import stress_timing_smoke as smoke
+import window_capture_smoke
+from renderer_benchmark_identity import RendererBenchmarkIdentity
 from stress_launch_environment import StressLaunchEnvironment
 import stress_presentation_evidence as presentation
 from stress_timing_test_support import reflection_log, reflection_record, shadow_record, stress_arguments, valid_log
@@ -35,7 +37,6 @@ LIT_KEPT = "kept"
 LIT_FPS = "fps"
 LIT_UTF_8 = "utf-8"
 LIT_RUNTIME_LOG = "runtime.log"
-LIT_IDENTITIES = "identities"
 LIT_BUILD_LAUNCH_ENVIRONMENT = "build_launch_environment"
 LIT_LAUNCH_LOGSERVER = "launch_logserver"
 LIT_LOG = "*.log"
@@ -162,12 +163,12 @@ class StressMeasurementTests(unittest.TestCase):
             args = stress_arguments(output, ["--timeout", "90"])
             process = Mock()
             process.wait.side_effect = subprocess.TimeoutExpired("app", 90)
-            with patch.object(smoke, LIT_IDENTITIES, return_value={}), \
+            with patch.object(RendererBenchmarkIdentity, "collect_runtime_identities", return_value={}), \
                 patch.object(smoke, LIT_BUILD_LAUNCH_ENVIRONMENT, return_value={}), \
-                patch.object(smoke, LIT_LAUNCH_LOGSERVER, return_value=(None, None, output, {}, LIT_LOG)), \
-                patch.object(smoke, LIT_LAUNCH_TESTBED, return_value=process), \
-                patch.object(smoke.CaptureProcessTermination, LIT_TERMINATE_PROCESS, return_value=(1, LIT_FAILED_PROCESS_OUTPUT)), \
-                patch.object(smoke, LIT_SHUTDOWN_LOGSERVER_AND_COLLECT, return_value=LIT_RAW_TIMEOUT_RUNTIME_LOG):
+                patch.object(window_capture_smoke, LIT_LAUNCH_LOGSERVER, return_value=(None, None, output, {}, LIT_LOG)), \
+                patch.object(window_capture_smoke, LIT_LAUNCH_TESTBED, return_value=process), \
+                patch.object(window_capture_smoke.CaptureProcessTermination, LIT_TERMINATE_PROCESS, return_value=(1, LIT_FAILED_PROCESS_OUTPUT)), \
+                patch.object(window_capture_smoke, LIT_SHUTDOWN_LOGSERVER_AND_COLLECT, return_value=LIT_RAW_TIMEOUT_RUNTIME_LOG):
                 with self.assertRaisesRegex(smoke.SmokeFailure, "self-exit"):
                     smoke.acquire(args, output)
             self.assertEqual((output / LIT_RUNTIME_LOG).read_text(encoding=LIT_UTF_8), LIT_RAW_TIMEOUT_RUNTIME_LOG)
@@ -205,12 +206,12 @@ class StressPerformanceTargetTests(unittest.TestCase):
         args = smoke.parse_args(argv)
         if not use_main:
             output.mkdir(exist_ok=True)
-        with patch.object(smoke, LIT_IDENTITIES, side_effect=identities, return_value={LIT_VERIFIED: True}), \
+        with patch.object(RendererBenchmarkIdentity, "collect_runtime_identities", side_effect=identities, return_value={LIT_VERIFIED: True}), \
             patch.object(smoke, LIT_BUILD_LAUNCH_ENVIRONMENT, return_value={}), \
-            patch.object(smoke, LIT_LAUNCH_LOGSERVER, return_value=(None, None, output, {}, LIT_LOG)), \
-            patch.object(smoke, LIT_LAUNCH_TESTBED, return_value=Mock()), \
-            patch.object(smoke.CaptureProcessTermination, LIT_TERMINATE_PROCESS, return_value=(0, LIT_PROCESS_PRESERVED)), \
-            patch.object(smoke, LIT_SHUTDOWN_LOGSERVER_AND_COLLECT, return_value=text), \
+            patch.object(window_capture_smoke, LIT_LAUNCH_LOGSERVER, return_value=(None, None, output, {}, LIT_LOG)), \
+            patch.object(window_capture_smoke, LIT_LAUNCH_TESTBED, return_value=Mock()), \
+            patch.object(window_capture_smoke.CaptureProcessTermination, LIT_TERMINATE_PROCESS, return_value=(0, LIT_PROCESS_PRESERVED)), \
+            patch.object(window_capture_smoke, LIT_SHUTDOWN_LOGSERVER_AND_COLLECT, return_value=text), \
             patch.object(smoke.RendererWorkloadLogPolicy, LIT_DEVICE_MATERIAL_SIGNATURE, return_value={}), patch.object(smoke, "write_status"):
             return smoke.main(argv) if use_main else smoke.acquire(args, output)
 
@@ -291,7 +292,7 @@ class StressPerformanceTargetTests(unittest.TestCase):
         for field, value in (("cpu_diagnostics", True), ("reflection_diagnostics", True), (LIT_MINIMUM_FPS_2, float(LIT_NAN))):
             args = smoke.parse_args(self.argv + [LIT_MINIMUM_FPS, LIT_N_60])
             setattr(args, field, value)
-            with patch.object(smoke, LIT_LAUNCH_TESTBED) as launch, self.assertRaises(smoke.SmokeFailure):
+            with patch.object(window_capture_smoke, LIT_LAUNCH_TESTBED) as launch, self.assertRaises(smoke.SmokeFailure):
                 smoke.acquire(args, self.root / "unused")
             launch.assert_not_called()
 

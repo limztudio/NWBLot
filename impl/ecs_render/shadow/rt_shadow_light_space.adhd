@@ -152,20 +152,22 @@ StringView SelectLightSpaceComputeVariant(in u32 stage){
     switch(stage){
         case 1u:
         case 3u:
-            return s_LightSpaceNoCsgOccluder0;
+            return GpuVariantName(LightSpaceResolvePipeline, LightSpaceResolvePipeline::NwbLightSpaceCsgEnabled::V0, LightSpaceResolvePipeline::NwbLightSpaceOccluder::V0);
         case 2u:
         case 4u:
-            return s_LightSpaceNoCsgOccluder1;
+            return GpuVariantName(LightSpaceResolvePipeline, LightSpaceResolvePipeline::NwbLightSpaceCsgEnabled::V0, LightSpaceResolvePipeline::NwbLightSpaceOccluder::V1);
         case 5u:
-            return s_LightSpaceCsgShade0;
+            return GpuVariantName(LightSpaceShadePipeline, LightSpaceShadePipeline::NwbLightSpaceCsgShade::V0);
         case 6u:
-            return s_LightSpaceCsgShade1;
+            return GpuVariantName(LightSpaceShadePipeline, LightSpaceShadePipeline::NwbLightSpaceCsgShade::V1);
         case 7u:
-        case 9u:
-            return s_LightSpaceCsgOccluder0;
+            return GpuVariantName(LightSpaceResolveHwPipeline, LightSpaceResolveHwPipeline::NwbLightSpaceCsgEnabled::V1, LightSpaceResolveHwPipeline::NwbLightSpaceOccluder::V0);
         case 8u:
+            return GpuVariantName(LightSpaceResolveHwPipeline, LightSpaceResolveHwPipeline::NwbLightSpaceCsgEnabled::V1, LightSpaceResolveHwPipeline::NwbLightSpaceOccluder::V1);
+        case 9u:
+            return GpuVariantName(LightSpaceFallbackPipeline, LightSpaceFallbackPipeline::NwbLightSpaceCsgEnabled::V1, LightSpaceFallbackPipeline::NwbLightSpaceOccluder::V0);
         case 10u:
-            return s_LightSpaceCsgOccluder1;
+            return GpuVariantName(LightSpaceFallbackPipeline, LightSpaceFallbackPipeline::NwbLightSpaceCsgEnabled::V1, LightSpaceFallbackPipeline::NwbLightSpaceOccluder::V1);
         default:
             return s_ShaderArchiveDefaultVariant;
     }
@@ -281,7 +283,7 @@ void RendererRayTracingSystem::preflightLightSpaceShadowResources(){
     state.m_preflightedPlan = plan;
     state.m_preflightedDrawCount = drawCount;
     state.m_preflightedPlanValid = true;
-    LightSpaceResourceSet resources(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_lightSpaceShadow, this.m_shadowVisibilityHardwareSupported);
+    LightSpaceResourceSet resources(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_graphicsPipelineCache, this.m_lightSpaceShadow, this.m_shadowVisibilityHardwareSupported);
     in DeferredFrameTargets targets = this.m_shadowVisibilityPreparedTargets.value();
     const u32 halfWidth = DivideUp(targets.width, targets.shadowReceiverFactor);
     const u32 halfHeight = DivideUp(targets.height, targets.shadowReceiverFactor);
@@ -327,9 +329,9 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> l
     snapshot.diagnosticReadback.reset();
     state.m_frozenSnapshot.reset();
     if(
-        !state.m_resourcesPrepared || !snapshot.captureLayout.valid()
+        !state.m_resourcesPrepared
+        || !AreLightSpaceCapturePipelinesReady(this.m_graphicsPipelineCache)
         || !AreLightSpaceComputePipelinesReady(this.m_kernelPipelineCache, state.m_csg.snapshot.hasCsg, this.m_shadowVisibilityHardwareSupported)
-        || !snapshot.opaqueCapture.valid() || !snapshot.transparentCapture.valid()
         || !snapshot.counts.valid() || !snapshot.events.valid() || !snapshot.views.valid() || !snapshot.drawArguments.valid() || !snapshot.depth
         || (!this.m_shadowVisibilityHardwareSupported && (
             !snapshot.fallbackLists[0u].valid() || !snapshot.fallbackLists[1u].valid()
@@ -397,14 +399,14 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> l
         state.m_captureTextures.assign(state.m_sceneTextures.begin(), state.m_sceneTextures.end());
     }
     const b8 hasOrdinaryTransparent = HasAnyOrdinaryTransparentLightSpaceCaster(state.m_csg.snapshot.hasCsg, state.m_casters);
-    snapshot.csgTlasDescriptor = GpuDescriptorHandleInvalid();
+    snapshot.csgTlas = GpuAccelStruct();
     snapshot.sceneRootDescriptor = GpuBuffer<NwbBvhNode>();
     if(this.m_shadowVisibilityHardwareSupported)
-        snapshot.csgTlasDescriptor = this.m_rayTracingState.sceneBvh.m_tlasHeapHandle;
+        snapshot.csgTlas = this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle;
     else
-        snapshot.sceneRootDescriptor = GpuBuffer<NwbBvhNode>(this.m_preparedSceneBvh.nodeHeapHandle().slot());
+        snapshot.sceneRootDescriptor = this.m_preparedSceneBvh.nodeHandle();
     snapshot.deferredResourcesDescriptor = targets.bindless.slotsBufferDescriptor;
-    snapshot.materialContextDescriptor = GpuConstant<NwbRayTraceMaterialContextSlots>(this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot());
+    snapshot.materialContextDescriptor = this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
     snapshot.receiverViewDescriptor = GpuConstant<NwbMeshViewBuffer>();
     snapshot.receiverCsgSampleStateDescriptor = GpuConstant<CsgIntervalSampleStateGpuData>();
     snapshot.instanceCount = cast<u32>(state.m_casters.size());
@@ -451,17 +453,24 @@ void RendererRayTracingSystem::prepareLightSpaceShadows(in Span<NwbSceneLight> l
 
 
 static_assert(GpuParamsByteSize(LightSpaceCapturePixelPipeline) == GpuParamsByteSize(LightSpaceCaptureVertexPipeline));
-static_assert(GpuParamsByteSize(LightSpaceResolveHwPipeline) == GpuParamsByteSize(LightSpaceResolvePipeline));
+static_assert(GpuParamsByteSize(LightSpaceResolveHwPipeline) == GpuParamsByteSize(LightSpaceResolvePipeline) + size_of<GpuAccelStruct>());
+
+b8 AreLightSpaceCapturePipelinesReady(in GpuGraphicsPipelineCache graphicsPipelineCache){
+    const FramebufferInfo fbInfo = GpuBuildFramebufferInfo<FramebufferInfo>(LightSpaceCaptureVertexPipeline);
+    const Name vsId = GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex");
+    const Name psId = GpuShaderId(LightSpaceCapturePixelPipeline, "fragment");
+    return graphicsPipelineCache.findGraphics(vsId, s_NameNone, s_ShaderArchiveDefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(LightSpaceCaptureVertexPipeline), fbInfo)).has_value()
+        && graphicsPipelineCache.findGraphics(vsId, psId, s_ShaderArchiveDefaultVariant, CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(LightSpaceCapturePixelPipeline), fbInfo)).has_value();
+}
 
 b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     mut LightSpaceShadowState state = this.m_state;
-    mut LightSpaceShadowSnapshot snapshot = state.m_snapshot;
     const b8 csg = state.m_csg.snapshot.hasCsg;
     const b8 hardwareCsg = csg && this.m_hardwareSupported;
     if(state.m_pipelineFailed)
         return false;
     if(
-        snapshot.opaqueCapture.valid() && snapshot.transparentCapture.valid()
+        AreLightSpaceCapturePipelinesReady(this.m_graphicsPipelineCache)
         && AreLightSpaceComputePipelinesReady(this.m_kernelPipelineCache, csg, hardwareCsg)
     )
         return true;
@@ -470,9 +479,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
     const FormatSupport depthSupport = FormatSupport::Texture | FormatSupport::DepthStencil | FormatSupport::ShaderLoad;
     if(!heap.isInitialized() || (hardwareCsg && !heap.hasAccelStructLayout()) || (device.queryFormatSupport(Format::D32) & depthSupport) != depthSupport)
         return false;
-    if(!this.m_kernelPipelineCache.ensureBindingLayout())
-        return false;
-    if(!EnsurePushConstantBindingLayout(device, GpuParamsByteSize(LightSpaceCapturePixelPipeline), ShaderTypeMask::All, snapshot.captureLayout))
+    if(!this.m_kernelPipelineCache.ensureBindingLayout() || !this.m_graphicsPipelineCache.ensureBindingLayout())
         return false;
     for(u32 index = 0u; index < s_LightSpaceComputePipelineTableCount; ++index){
         if(ShouldSkipLightSpacePipeline(index, csg, hardwareCsg))
@@ -482,49 +489,44 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowPipelines(){
         if(this.m_kernelPipelineCache.findPipeline(shaderRef.name(), variant).has_value())
             continue;
         const b8 includeAccelStruct = IsLightSpaceCsgResolvePipelineIndex(index, hardwareCsg);
-        if(!RegisterRendererComputePipeline<ShadowSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, shaderRef.name(), variant, (s_LightSpaceShaderScope), includeAccelStruct)){
+        if(!RegisterRendererComputePipeline<ShadowSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, shaderRef.name(), variant, includeAccelStruct)){
             state.m_pipelineFailed = true;
             return false;
         }
     }
-    mut ShaderHandle captureVs = state.m_shaders[s_LightSpaceCaptureVertexShaderIndex];
-    mut ShaderHandle capturePs = state.m_shaders[s_LightSpaceCapturePixelShaderIndex];
-    if(
-        (!captureVs.valid() && !this.m_shaderSystem.loadShader<VertexShader, ShadowSubsystem>(AssetRef<VertexShader>(GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex")), s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), captureVs))
-        || (!capturePs.valid() && !this.m_shaderSystem.loadShader<PixelShader, ShadowSubsystem>(AssetRef<PixelShader>(GpuShaderId(LightSpaceCapturePixelPipeline, "fragment")), s_ShaderArchiveDefaultVariant, (s_LightSpaceShaderScope), capturePs))
-    ){
+    if(!this.m_shaderSystem.hasSubsystem<ShadowSubsystem>()){
         state.m_pipelineFailed = true;
         return false;
     }
-    for(u32 transparent = 0u; transparent < s_LightSpaceCapturePipelineKindCount; ++transparent){
-        GraphicsPipelineHandle output = snapshot.opaqueCapture;
-        if(transparent != 0u)
-            output = snapshot.transparentCapture;
-        if(output.valid())
+    const Name vsId = GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex");
+    const FramebufferInfo fbInfo = GpuBuildFramebufferInfo<FramebufferInfo>(LightSpaceCaptureVertexPipeline);
+    for(u32 transparentIndex = 0u; transparentIndex < 2u; ++transparentIndex){
+        const b8 transparent = transparentIndex != 0u;
+        Name psId = s_NameNone;
+        u64 declaredKey = GpuPipelineStateKey(LightSpaceCaptureVertexPipeline);
+        GraphicsPipelineDesc desc = GpuBuildPipelineDesc<GraphicsPipelineDesc>(LightSpaceCaptureVertexPipeline);
+        if(transparent){
+            psId = GpuShaderId(LightSpaceCapturePixelPipeline, "fragment");
+            declaredKey = GpuPipelineStateKey(LightSpaceCapturePixelPipeline);
+            desc = GpuBuildPipelineDesc<GraphicsPipelineDesc>(LightSpaceCapturePixelPipeline);
+        }
+        const u64 stateKey = CombinePipelineStateKeyWithFramebuffer(declaredKey, fbInfo);
+        if(this.m_graphicsPipelineCache.findGraphics(vsId, psId, s_ShaderArchiveDefaultVariant, stateKey).has_value())
             continue;
-        RasterState raster;
-        raster.setCullMode(RasterCullMode::None).enableDepthClip();
-        DepthStencilState depth;
-        depth.setDepthTestEnable(transparent == 0u).setDepthWriteEnable(transparent == 0u).setDepthFunc(ComparisonFunc::Less);
-        RenderState render;
-        render.setRasterState(raster).setDepthStencilState(depth);
-        GraphicsPipelineDesc desc;
-        desc.setVertexShader(state.m_shaders[s_LightSpaceCaptureVertexShaderIndex]).setRenderState(render).addBindingLayout(snapshot.captureLayout).addBindingLayout(heap.getResourceLayout()).addBindingLayout(heap.getSamplerLayout());
-        if(transparent != 0u)
-            desc.setPixelShader(state.m_shaders[s_LightSpaceCapturePixelShaderIndex]);
-        FramebufferInfo layout;
-        layout.setDepthFormat(Format::D32);
-        const Expected<GraphicsPipelineHandle> outputResult = device.createGraphicsPipeline(desc, layout);
-        if(outputResult.has_value())
-            output = outputResult.value();
-        else
-            output.reset();
-        if(transparent != 0u)
-            snapshot.transparentCapture = output;
-        else
-            snapshot.opaqueCapture = output;
-        if(!outputResult.has_value())
+        const Expected<GraphicsPipelineHandle> outputResult = this.m_graphicsPipelineCache.acquireDeclaredGraphics<ShaderArchivePathResolver>(
+            vsId,
+            psId,
+            s_ShaderArchiveDefaultVariant,
+            declaredKey,
+            desc,
+            fbInfo,
+            this.m_shaderSystem.assetManager(),
+            this.m_shaderSystem.shaderPathResolver()
+        );
+        if(!outputResult.has_value()){
+            state.m_pipelineFailed = true;
             return false;
+        }
     }
     return true;
 }
@@ -681,12 +683,16 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
         return true;
     Array<BufferHandle, s_LightSpaceBufferCount> buffers;
     Array<GpuBuffer<u32>, s_LightSpaceBufferCount> bufferHandles;
+    GpuBuffer<LightSpaceViewGpu> viewsDescriptor;
     GpuDescriptorTracker stagedStorage;
     const Array<Name, 4u> names((s_LightSpaceResourceCounts), (s_LightSpaceResourceEvents), (s_LightSpaceResourceViews), (s_LightSpaceResourceDrawArguments));
     for(u32 index = 0u; index < buffers.size(); ++index){
+        u32 stride = cast<u32>(size_of<u32>());
+        if(index == s_LightSpaceViewsBufferIndex)
+            stride = cast<u32>(size_of<LightSpaceViewGpu>());
         BufferDesc desc;
         desc
-            .setByteSize(sizes[index]).setStructStride(sizeof(u32)).setCanHaveRawViews(true).setCanHaveUAVs(true)
+            .setByteSize(sizes[index]).setStructStride(stride).setCanHaveRawViews(true).setCanHaveUAVs(true)
             .setIsDrawIndirectArgs(index == s_LightSpaceDrawArgumentsBufferIndex)
             .setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(names[index])
             .enableAutomaticStateTracking(ResourceStates::Common)
@@ -700,12 +706,22 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
             stagedStorage.releaseAll(heap);
             return false;
         }
-        const auto descriptor = stagedStorage.registerRWBuffer<u32>(heap, buffers[index]);
-        if(!descriptor.has_value()){
-            stagedStorage.releaseAll(heap);
-            return false;
+        if(index == s_LightSpaceViewsBufferIndex){
+            const auto descriptor = stagedStorage.registerRWBuffer<LightSpaceViewGpu>(heap, buffers[index]);
+            if(!descriptor.has_value()){
+                stagedStorage.releaseAll(heap);
+                return false;
+            }
+            viewsDescriptor = descriptor.value();
         }
-        bufferHandles[index] = descriptor.value();
+        else{
+            const auto descriptor = stagedStorage.registerRWBuffer<u32>(heap, buffers[index]);
+            if(!descriptor.has_value()){
+                stagedStorage.releaseAll(heap);
+                return false;
+            }
+            bufferHandles[index] = descriptor.value();
+        }
     }
     TextureDesc depthDesc;
     depthDesc
@@ -765,7 +781,7 @@ b8 LightSpaceResourceSet::ensureLightSpaceShadowStorage(in LightSpacePlan plan, 
     snapshot.depth = depth;
     snapshot.countsDescriptor = bufferHandles[s_LightSpaceCountsBufferIndex];
     snapshot.eventsDescriptor = bufferHandles[s_LightSpaceEventsBufferIndex];
-    snapshot.viewsDescriptor = bufferHandles[s_LightSpaceViewsBufferIndex];
+    snapshot.viewsDescriptor = viewsDescriptor;
     snapshot.drawArgumentsDescriptor = bufferHandles[s_LightSpaceDrawArgumentsBufferIndex];
     snapshot.depthDescriptor = depthDescriptor.value();
     snapshot.opaqueFramebuffers = opaque;
@@ -791,8 +807,6 @@ void LightSpaceResourceSet::releaseLightSpaceShadowResources(){
     state.m_frozenSnapshots.clear();
     state.m_snapshot = LightSpaceShadowSnapshot();
     state.m_casters.clear();
-    for(usize i = 0u; i < state.m_shaders.size(); ++i)
-        state.m_shaders[i].reset();
     state.m_preflightedLightCount = 0u;
     state.m_preflightedDrawCount = 0u;
     state.m_preflightedLightsValid = false;
@@ -808,31 +822,8 @@ void LightSpaceResourceSet::releaseLightSpaceShadowResources(){
 
 u32 RendererRayTracingSystem::invalidateLightSpaceShaderPipelines(in Name shaderAssetId){
     mut LightSpaceShadowState state = this.m_lightSpaceShadow;
-    if(shaderAssetId == GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex")){
-        const b8 active = state.m_shaders[s_LightSpaceCaptureVertexShaderIndex].valid()
-            || state.m_snapshot.opaqueCapture.valid()
-            || state.m_snapshot.transparentCapture.valid()
-            || state.m_snapshot.ready
-            || state.m_pipelineFailed;
-        state.m_shaders[s_LightSpaceCaptureVertexShaderIndex].reset();
-        state.m_snapshot.opaqueCapture.reset();
-        state.m_snapshot.transparentCapture.reset();
-        state.m_snapshot.ready = false;
-        state.m_frozenSnapshot.reset();
-        state.m_frozenSnapshots.clear();
-        state.m_pipelineFailed = false;
-        state.m_resourcesPrepared = false;
-        if(active)
-            return 1u;
-        return 0u;
-    }
-    if(shaderAssetId == GpuShaderId(LightSpaceCapturePixelPipeline, "fragment")){
-        const b8 active = state.m_shaders[s_LightSpaceCapturePixelShaderIndex].valid()
-            || state.m_snapshot.transparentCapture.valid()
-            || state.m_snapshot.ready
-            || state.m_pipelineFailed;
-        state.m_shaders[s_LightSpaceCapturePixelShaderIndex].reset();
-        state.m_snapshot.transparentCapture.reset();
+    if(shaderAssetId == GpuShaderId(LightSpaceCaptureVertexPipeline, "vertex") || shaderAssetId == GpuShaderId(LightSpaceCapturePixelPipeline, "fragment")){
+        const b8 active = state.m_snapshot.ready || state.m_pipelineFailed;
         state.m_snapshot.ready = false;
         state.m_frozenSnapshot.reset();
         state.m_frozenSnapshots.clear();

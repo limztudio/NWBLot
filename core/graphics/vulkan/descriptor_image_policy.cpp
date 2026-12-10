@@ -18,7 +18,13 @@ NWB_VULKAN_BEGIN
 
 
 b8 DescriptorImagePolicy::Validate(const GpuDescriptorClass::Enum descriptorClass, const DescriptorWriteItem& writeItem, const TextureDesc& textureDesc){
-    if(textureDesc.sampleCount != 1u){
+    if(descriptorClass == GpuDescriptorClass::SampledImage2DMS){
+        if(textureDesc.sampleCount <= 1u){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::write rejected a non-multisampled image for SampledImage2DMS."));
+            return false;
+        }
+    }
+    else if(textureDesc.sampleCount != 1u){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::write rejected a multisampled bindless image."));
         return false;
     }
@@ -44,7 +50,7 @@ b8 DescriptorImagePolicy::Validate(const GpuDescriptorClass::Enum descriptorClas
     }
     else{
         const TextureDimension::Enum dimension = writeItem.dimension != TextureDimension::Unknown ? writeItem.dimension : textureDesc.dimension;
-        if(dimension != TextureDimension::Texture2D && dimension != TextureDimension::Texture2DArray && dimension != TextureDimension::Texture3D){
+        if(dimension != TextureDimension::Texture1D && dimension != TextureDimension::Texture2D && dimension != TextureDimension::Texture2DArray && dimension != TextureDimension::Texture3D){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: GpuDescriptorHeap::write rejected texture dimension {} for StorageImage."), static_cast<u32>(dimension));
             return false;
         }

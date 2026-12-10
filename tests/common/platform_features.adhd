@@ -5,9 +5,6 @@
 [cpp_header("<tests/common/platform_features.h>"), cpp_name("::NWB::Tests::s_Debug")]
 extern const b8 s_IsDebugBuild;
 
-[cpp_header("<tests/common/platform_features.h>"), cpp_name("::NWB::Tests::s_Optimize")]
-extern const b8 s_IsOptimizeBuild;
-
 [cpp_header("<tests/common/platform_features.h>"), cpp_name("::NWB::Tests::s_Final")]
 extern const b8 s_IsFinalBuild;
 

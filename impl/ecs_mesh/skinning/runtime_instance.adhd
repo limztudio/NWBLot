@@ -18,7 +18,7 @@ class MeshSkinningRuntimeInstance{
     public RuntimeMeshHandle handle;
     public EntityID entity = s_InvalidEntityId;
     public Name sourceName = s_NameNone;
-    public RuntimeMeshLocalBounds localBounds;
+    public NwbRuntimeMeshBounds localBounds;
     public Vector<f32x3u> restPositions;
     public Vector<f16x4u> restNormals;
     public Vector<f16x4u> restTangents;
@@ -54,6 +54,9 @@ class MeshSkinningRuntimeInstance{
     public BufferHandle attributeBuffer;
     public BufferHandle meshletLocalBoundsBuffer;
     public BufferHandle localBoundsBuffer;
+    public Vector<u32> pendingTraceIndices;
+    public Vector<AttribGpu> pendingTraceAttributes;
+    public b8 pendingInitialUpload = false;
     public u32 skeletonJointCount = 0u;
     public u32 meshletPositionRefCount = 0u;
     public u32 meshletAttributeRefCount = 0u;

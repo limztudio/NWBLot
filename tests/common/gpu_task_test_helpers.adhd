@@ -1,0 +1,34 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+GpuTaskId MakeGpuTaskId(in u64 generation, in u32 index){
+    GpuTaskId id = GpuTaskId();
+    id.generation = generation;
+    id.index = index;
+    return id;
+}
+
+GpuGraphResourceId MakeGpuResourceId(in u64 generation, in u32 index){
+    GpuGraphResourceId id = GpuGraphResourceId();
+    id.generation = generation;
+    id.index = index;
+    return id;
+}
+
+QueueSubmissionToken MakeGpuSubmissionToken(
+    in u64 value,
+    in u16 physicalQueueIndex,
+    in u16 deviceGeneration,
+    in CommandQueue queue
+){
+    QueueSubmissionToken token = QueueSubmissionToken();
+    token.value = value;
+    token.physicalQueueIndex = physicalQueueIndex;
+    token.deviceGeneration = deviceGeneration;
+    token.queue = queue;
+    return token;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

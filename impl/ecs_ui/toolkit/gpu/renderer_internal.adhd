@@ -47,10 +47,6 @@ class GpuRendererState : NoCopy{
         this.m_imageCache.reserve();
     }
 
-    private b8 loadShader<TShader : IShader>(in AssetRef<TShader> reference, in Name identity, mut ShaderHandle outShader){
-        return reference.valid() && Load<TShader, ShaderArchivePathResolver>(reference.name(), s_DefaultVariant, identity, s_GpuRendererContext, this.m_graphics, this.m_assets, this.m_resolver, Optional<Name>(), outShader);
-    }
-
     public mut GraphicsRuntime graphics(){ return this.m_graphics; }
     private GpuFrameData emptyFrame()const{ return GpuFrameData(); }
 

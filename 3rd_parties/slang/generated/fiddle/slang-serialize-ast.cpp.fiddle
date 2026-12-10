@@ -1266,6 +1266,15 @@ SLANG_DECLARE_FOSSILIZED_TYPE(PreciseModifier, Fossilized_PreciseModifier);
 template<typename S>
 void _serializeASTNodeContents(S const& serializer, PreciseModifier* value);
 
+/// Fossilized representation of a `PerPrimitiveModifier`
+struct Fossilized_PerPrimitiveModifier;
+
+SLANG_DECLARE_FOSSILIZED_TYPE(PerPrimitiveModifier, Fossilized_PerPrimitiveModifier);
+
+/// Serialize the content of a `PerPrimitiveModifier`
+template<typename S>
+void _serializeASTNodeContents(S const& serializer, PerPrimitiveModifier* value);
+
 /// Fossilized representation of a `HLSLEffectSharedModifier`
 struct Fossilized_HLSLEffectSharedModifier;
 
@@ -8359,6 +8368,22 @@ struct Fossilized_PreciseModifier
 /// Serialize the contents of an AST node of type `PreciseModifier`
 template<typename S>
 void _serializeASTNodeContents(S const& serializer, PreciseModifier* value)
+{
+    SLANG_UNUSED(serializer);
+    SLANG_UNUSED(value);
+    _serializeASTNodeContents(serializer, static_cast<Modifier*>(value));
+}
+
+/// Fossilized representation of a value of type `PerPrimitiveModifier`
+struct Fossilized_PerPrimitiveModifier
+    : public Fossilized_Modifier
+{
+
+};
+
+/// Serialize the contents of an AST node of type `PerPrimitiveModifier`
+template<typename S>
+void _serializeASTNodeContents(S const& serializer, PerPrimitiveModifier* value)
 {
     SLANG_UNUSED(serializer);
     SLANG_UNUSED(value);

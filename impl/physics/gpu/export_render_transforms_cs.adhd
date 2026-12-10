@@ -8,62 +8,53 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/export_render_transforms_body_out_trs_cs"), shader_opt("maximal")]
-void ExportRenderTransformsBodyOutTrsKernel(
-    in GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
-    in GpuSpan<GpuPhysicsBodyOut> bodyOuts,
-    in GpuSpan<GpuPhysicsBodySim> bodySims,
-    out GpuBuffer<GpuPhysicsRenderTransformOut> outTrs
+void NwbPhysicsExportResolveResidentPose(
+    in u32 bodyIdx,
+    in GpuPhysicsBodyOut bo,
+    in VectorSingle localCenter,
+    in GpuBuffer<f32x4> prevPoses,
+    in f32 interpAlpha,
+    in VectorSingle localOffsetPosFlag,
+    in VectorSingle localOffsetRot,
+    mut VectorSingle outOrigin,
+    mut VectorSingle outRot,
+    mut VectorSingle outLinVel
 ){
-    const u32 tid = GpuIndex();
-    const GpuPhysicsRenderTransformBinding b = bindings[tid];
-    const u32x4 bodyDest = b.bodyDestFlags;
-    const u32 bodyIdx = bodyDest.x;
-    const u32 dstIdx = bodyDest.y;
-    if(bodyIdx >= bodyOuts.size())
-        return;
-
-    const GpuPhysicsBodyOut bo = bodyOuts[bodyIdx];
-    const VectorSingle localCenter = bodySims[bodyIdx].localCenterMinExtent;
     const VectorSingle boPos = bo.positionSleepTime;
+    const VectorSingle currRot = NwbPhysicsQuatNormalize(VectorSingle(bo.rotation));
+    const VectorSingle currOrigin = VectorSingle(boPos.xyz, 0.0f) - NwbPhysicsQuatRotate(localCenter, currRot);
+    VectorSingle bodyOrigin = currOrigin;
+    VectorSingle bodyRot = currRot;
+    if(interpAlpha < (1.0f - 1.0e-6f) && prevPoses.valid()){
+        const VectorSingle prevPosFlag = prevPoses[bodyIdx * 2u + 0u];
+        if(prevPosFlag.w > 0.5f){
+            const f32 alpha = Clamp(interpAlpha, 0.0f, 1.0f);
+            const VectorSingle prevRot = NwbPhysicsQuatNormalize(VectorSingle(prevPoses[bodyIdx * 2u + 1u]));
+            const VectorSingle prevOrigin = VectorSingle(prevPosFlag.xyz, 0.0f) - NwbPhysicsQuatRotate(localCenter, prevRot);
+            VectorSingle alignedCurrRot = currRot;
+            if(Dot(prevRot, currRot) < 0.0f)
+                alignedCurrRot = -currRot;
+            bodyOrigin = Lerp(prevOrigin, currOrigin, alpha);
+            bodyRot = NwbPhysicsQuatNormalize(Lerp(prevRot, alignedCurrRot, alpha));
+        }
+    }
     const f32x3u boVel = bo.linearVelocity;
-    const VectorSingle rot = bo.rotation;
-    const VectorSingle origin = VectorSingle(boPos.xyz, 0.0f) - NwbPhysicsQuatRotate(localCenter, rot);
-    outTrs[dstIdx] = NwbPhysicsExportBuildTrs(
-        rot,
-        origin,
-        VectorSingle(b.scalePad),
-        VectorSingle(boVel.x, boVel.y, boVel.z, 0.0f),
-        boPos.w,
-        u32x4u(bodyDest.x, bodyDest.y, bodyDest.z, bodyDest.w)
-    );
-}
-
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/export_render_transforms_body_pose_trs_cs"), shader_opt("maximal")]
-void ExportRenderTransformsBodyPoseTrsKernel(
-    in GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
-    in GpuSpan<GpuPhysicsExportPose> exportPoses,
-    out GpuBuffer<GpuPhysicsRenderTransformOut> outTrs
-){
-    const u32 tid = GpuIndex();
-    const GpuPhysicsRenderTransformBinding b = bindings[tid];
-    const u32x4 bodyDest = b.bodyDestFlags;
-    const u32 bodyIdx = bodyDest.x;
-    const u32 dstIdx = bodyDest.y;
-    if(bodyIdx >= exportPoses.size())
-        return;
-
-    const GpuPhysicsExportPose ep = exportPoses[bodyIdx];
-    const VectorSingle epOrig = ep.originSleepTime;
-    const VectorSingle epVel = ep.linearVelocityPad;
-    outTrs[dstIdx] = NwbPhysicsExportBuildTrs(
-        VectorSingle(ep.rotation),
-        VectorSingle(epOrig.xyz, 0.0f),
-        VectorSingle(b.scalePad),
-        VectorSingle(epVel.xyz, 0.0f),
-        epOrig.w,
-        u32x4u(bodyDest.x, bodyDest.y, bodyDest.z, bodyDest.w)
-    );
+    VectorSingle resolvedVel = VectorSingle(boVel.x, boVel.y, boVel.z, 0.0f);
+    if(localOffsetPosFlag.w > 0.5f){
+        const VectorSingle relPos = VectorSingle(localOffsetPosFlag.xyz, 0.0f);
+        const VectorSingle relRot = NwbPhysicsQuatNormalize(localOffsetRot);
+        const VectorSingle rotatedRelPos = NwbPhysicsQuatRotate(relPos, bodyRot);
+        outOrigin = bodyOrigin + rotatedRelPos;
+        outRot = NwbPhysicsQuatNormalize(NwbPhysicsQuatMul(bodyRot, relRot));
+        const VectorSingle boAngVel = bo.angularVelocityPad;
+        const VectorSingle omegaCrossR = Cross(boAngVel.xyz, rotatedRelPos.xyz);
+        resolvedVel = VectorSingle((resolvedVel + omegaCrossR).xyz, 0.0f);
+    }
+    else{
+        outOrigin = bodyOrigin;
+        outRot = bodyRot;
+    }
+    outLinVel = resolvedVel;
 }
 
 [gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/export_render_transforms_body_out_patch_cs"), shader_opt("maximal")]
@@ -71,10 +62,12 @@ void ExportRenderTransformsBodyOutPatchKernel(
     in GpuSpan<GpuPhysicsRenderTransformBinding> bindings,
     in GpuSpan<GpuPhysicsBodyOut> bodyOuts,
     in GpuSpan<GpuPhysicsBodySim> bodySims,
+    in GpuBuffer<f32x4> prevPoses,
     mut GpuBuffer<f32x4> outFloat4,
     in u32 exportMode,
     in u32 strideFloat4,
-    in u32 baseFloat4Offset
+    in u32 baseFloat4Offset,
+    in f32 interpAlpha
 ){
     const u32 tid = GpuIndex();
     const GpuPhysicsRenderTransformBinding b = bindings[tid];
@@ -86,9 +79,21 @@ void ExportRenderTransformsBodyOutPatchKernel(
 
     const GpuPhysicsBodyOut bo = bodyOuts[bodyIdx];
     const VectorSingle localCenter = bodySims[bodyIdx].localCenterMinExtent;
-    const VectorSingle boPos = bo.positionSleepTime;
-    const VectorSingle rot = bo.rotation;
-    const VectorSingle origin = VectorSingle(boPos.xyz, 0.0f) - NwbPhysicsQuatRotate(localCenter, rot);
+    VectorSingle origin = VectorSingle(0.0f);
+    VectorSingle rot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle unusedVel = VectorSingle(0.0f);
+    NwbPhysicsExportResolveResidentPose(
+        bodyIdx,
+        bo,
+        localCenter,
+        prevPoses,
+        interpAlpha,
+        VectorSingle(b.localOffsetPosFlag),
+        VectorSingle(b.localOffsetRot),
+        origin,
+        rot,
+        unusedVel
+    );
     const u32 stride = Max(strideFloat4, 3u);
     const u32 baseIdx = baseFloat4Offset + dstIdx * stride;
     f32 prevW1 = 0.0f;

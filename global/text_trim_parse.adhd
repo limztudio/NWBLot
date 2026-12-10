@@ -63,9 +63,6 @@ extern b8 StartsWith(in StringView a0, in StringView a1);
 [cpp_name("::StripUtf8Bom")]
 extern void StripUtf8Bom(mut String a0);
 
-[cpp_name("::TrimCopy")]
-extern String TrimCopy(in auto a0);
-
 [cpp_name("::TrimInPlace")]
 extern void TrimInPlace(mut String a0);
 

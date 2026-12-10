@@ -14,9 +14,17 @@ namespace_wrapper NWB_PIPELINE;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const StringView s_DefaultPipelineConfig = "default";
 const i32 s_PipelineExitSuccess = 0;
 const i32 s_PipelineExitFailure = 1;
 const i32 s_PipelineExitFatal = -1;
+
+String ResolveEffectivePipelineConfiguration(in StringView configuration){
+    const String canonical = BuildCanonicalSafeCacheName(configuration);
+    if(canonical.empty())
+        return String(s_DefaultPipelineConfig);
+    return canonical;
+}
 
 enum<u8> PipelineTool{
     DependencyComputer,
@@ -30,6 +38,7 @@ class PipelineOptions{
     public Vector<String> shaderSources;
     public String repoRoot;
     public String outputPath;
+    public String shaderCompositionManifest;
     public CompactString configuration;
     public Optional<CompactString> assetType;
 }
@@ -77,6 +86,8 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
         app.addText("--asset-type", assetType, "Asset build domain; graphics is currently supported");
         app.addTexts("--shader-list", shaderLists, "UTF-8 newline-separated code-owned ADHD shader source paths");
     }
+    if(tool == PipelineTool::AssetGatherer)
+        app.addText("--shader-composition-manifest", options.shaderCompositionManifest, "Optional shader composition manifest file to copy into the output directory");
     if(tool != PipelineTool::DependencyComputer)
         app.addText("--configuration", configuration, "Build configuration label");
 
@@ -97,7 +108,7 @@ Optional<i32> ParsePipelineOptions(in ConsoleArguments arguments, in PipelineToo
         error("Pipeline: provide --input or --input-list");
         return Optional<i32>(s_PipelineExitFailure);
     }
-    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineInputs(shaderLists) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath))
+    if(!ValidPipelineInputs(options.inputs) || !ValidPipelineInputs(options.assetRoots) || !ValidPipelineInputs(shaderLists) || !ValidPipelineText(options.repoRoot) || !ValidPipelineText(options.outputPath) || !ValidPipelineText(options.shaderCompositionManifest))
         return Optional<i32>(s_PipelineExitFailure);
     if(options.outputPath.empty()){
         error("Pipeline: output path must not be empty");

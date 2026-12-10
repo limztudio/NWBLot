@@ -43,9 +43,14 @@ class MeshFrameBindings : NoCopy{
         const Expected<GpuDescriptorHandle> materialTypedHandleResult = RegisterStructuredBuffer(heap, materialTypedBuffer.deref());
         if(materialTypedHandleResult.has_value())
             stagedDescriptors.track(materialTypedHandleResult.value());
-        const Expected<GpuDescriptorHandle> viewHandleResult = RegisterConstantBuffer(heap, localViewBuffer.deref());
+        const Expected<GpuTypedDescriptor<GpuConstant<NwbMeshViewBuffer>>> viewHandleResult = RegisterTypedSlotDescriptor<GpuConstant<NwbMeshViewBuffer>>(
+            heap,
+            true,
+            GpuDescriptorClass::UniformBuffer,
+            DescriptorWriteItemConstantBuffer(0u, localViewBuffer.deref())
+        );
         if(viewHandleResult.has_value())
-            stagedDescriptors.track(viewHandleResult.value());
+            stagedDescriptors.track(viewHandleResult.value().descriptor);
         if(
             !instanceHandleResult.has_value()
             || !instanceUavHandleResult.has_value()

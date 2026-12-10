@@ -106,7 +106,7 @@ class AvboitGeneratedGeometryReuse : NoCopy{
     private Vector<MaterialPassDrawItem> m_draws;
     private Vector<NwbMeshInstanceData> m_instances;
     private MeshFrameBindingSnapshot m_frameBindings;
-    private Array<u8, s_MeshViewGpuDataBytes> m_viewBytes;
+    private NwbMeshViewBuffer m_view;
     private GpuTaskId m_producer;
     private b8 m_captured = false;
 

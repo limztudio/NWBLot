@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <pipeline/command_line.adhd>
 #include <pipeline/volume_workspace.adhd>
 #include "constants.adhd"
 #include "cook_paths.adhd"
@@ -32,12 +33,6 @@ class AssetBuildOptions{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-StringView SelectEffectiveBuildConfiguration(in StringView canonicalConfiguration){
-    if(canonicalConfiguration.empty())
-        return s_DefaultPipelineConfig;
-    return canonicalConfiguration;
-}
 
 b8 ShouldSelectExplicitBuildInputs(in b8 useExplicitInputs, in b8 hasInputs){
     return useExplicitInputs || hasInputs;
@@ -123,8 +118,7 @@ b8 BuildAssets(in AssetBuildOptions options){
     CookVolumePreparation prepare(workspace, catalog);
     if(!prepare.registerEntryTypes() || !prepare.parse(options.scheduler))
         return false;
-    const String canonical = BuildCanonicalSafeCacheName(options.configuration.view());
-    const StringView effectiveConfig = SelectEffectiveBuildConfiguration(canonical);
+    const String effectiveConfig = ResolveEffectivePipelineConfiguration(options.configuration.view());
     prepare.setConfiguration(effectiveConfig);
     prepare.setEmitShaderDebugInfo(ShouldEmitShaderDebugInfo(effectiveConfig));
     u64 seenReserveCount = 0u;

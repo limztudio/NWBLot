@@ -2,11 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #include "impl/ecs_render/csg/ray_geometry.adhd"
 #include "shadow_surface.adhd"
-#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #include "shadow_integrate.adhd"
 
 
@@ -46,7 +47,7 @@ b8 NwbCsgShadowRayBoundaryOptics(
         if(boundary.primitive >= instance.primitiveCount)
             return false;
         const u32 base = boundary.primitive * s_RaytraceTriangleCornerCount;
-        const GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer = GpuBuffer<NwbRayTracePackedVertexAttrib>(material.attributeSlot);
+        const GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer = material.attributes;
         const NwbRayTraceVertexAttrib a0 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[base]);
         const NwbRayTraceVertexAttrib a1 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[base + 1u]);
         const NwbRayTraceVertexAttrib a2 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[base + 2u]);
@@ -86,8 +87,8 @@ b8 NwbCsgShadowRayBoundaryOptics(
     const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, instanceHeapSlot, materialTypedHeapSlot, 0u);
     const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(hit, materialContext);
     const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, inputs);
-    absorption = VectorHalf(NwbShadowAbsorptionCoefficient(VectorHalf(surface.shadowAbsorptionTint)).xyz, 0.0h);
-    transmission = NwbShadowFresnelTransmittedFraction(surface.refractionIor, cosine);
+    absorption = NwbDielectricAbsorptionCoefficient(VectorHalf(surface.shadowAbsorptionTint));
+    transmission = NwbDielectricFresnelTransmission(surface.refractionIor, cosine);
     const VectorSingle absorption3 = VectorSingle(cast<f32>(absorption.x), cast<f32>(absorption.y), cast<f32>(absorption.z), 0.0f);
     return IsFinite(absorption3) && IsFinite(cast<f32>(transmission));
 }

@@ -20,8 +20,6 @@ extern const Name s_MetadataParserQueueArena;
 extern const Name s_MetadataRegistrationTextArena;
 [cpp_header("<core/assets/arena_names.h>"), cpp_name("::NWB::Core::Assets::AssetsArenaScope::s_NonStandaloneTokenQueueArena")]
 extern const Name s_NonStandaloneTokenQueueArena;
-[cpp_header("<core/assets/arena_names.h>"), cpp_name("::NWB::Core::Assets::AssetsArenaScope::s_NonStandaloneTokenSuffixQueueArena")]
-extern const Name s_NonStandaloneTokenSuffixQueueArena;
 [cpp_header("<core/assets/arena_names.h>"), cpp_name("::NWB::Core::Assets::AssetsArenaScope::s_NonStandaloneTypeQueueArena")]
 extern const Name s_NonStandaloneTypeQueueArena;
 [cpp_header("<core/assets/arena_names.h>"), cpp_name("::NWB::Core::Assets::AssetsArenaScope::s_PairedSidecarRuleQueueArena")]

@@ -16,7 +16,6 @@ class ShadowPrepareGraphContext{
     public mut GraphicsRuntime graphics;
     public mut RendererMeshSystem mesh;
     public mut RendererRayTracingSystem rayTracing;
-    public mut GpuPersistentResourceStateCache persistentState;
     public Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor;
 
     public ShadowPrepareGraphContext(
@@ -24,14 +23,12 @@ class ShadowPrepareGraphContext{
         mut GraphicsRuntime graphics,
         mut RendererMeshSystem mesh,
         mut RendererRayTracingSystem rayTracing,
-        mut GpuPersistentResourceStateCache persistentState,
         in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> instanceTransformPatchContributor
     ){
         this.graph = graph;
         this.graphics = graphics;
         this.mesh = mesh;
         this.rayTracing = rayTracing;
-        this.persistentState = persistentState;
         this.instanceTransformPatchContributor = instanceTransformPatchContributor;
     }
 }

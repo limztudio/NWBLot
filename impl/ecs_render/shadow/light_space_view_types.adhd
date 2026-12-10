@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[serialize]
+[align(16)]
 class LightSpaceViewGpu{
     public Array<f32x4, s_ShaderLightSpaceViewRowCount> worldToClipRows;
     public f32x4 originOrDirection = f32x4(0.0f);

@@ -81,9 +81,14 @@ public:
 
     inline void setWindowClass(ATOM value)noexcept{ m_data.windowClass = value; }
 
+    inline void* activeGamepadPoller()const noexcept{ return m_activeGamepadPoller; }
+
+    inline void setActiveGamepadPoller(void* value)noexcept{ m_activeGamepadPoller = value; }
+
 
 private:
     b8 m_mouseLeaveTracked = false;
+    void* m_activeGamepadPoller = nullptr;
 };
 #elif defined(FOUNDATION_PLATFORM_LINUX)
 namespace LinuxFrameBackend{

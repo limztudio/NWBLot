@@ -3,10 +3,8 @@
 
 
 #include <impl/assets_scene/asset.adhd>
-#include <impl/assets_graphics/deferred_subsystem.adhd>
 #include <impl/assets_graphics/components.adhd>
 #include <impl/assets_shader/loader.adhd>
-#include <impl/ecs_render/deferred/composite_pipeline.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -25,7 +23,6 @@ class RendererShaderSystem : NoCopy{
     private mut AssetManager m_assetManager;
     private mut RendererShaderPathResolveCallback m_shaderPathResolver;
     private ActiveSceneSubsystemsRef m_activeSceneSubsystems;
-    private ShaderHandle m_deferredCompositeVertexShader;
 
     public RendererShaderSystem(mut GraphicsRuntime graphics, mut AssetManager assetManager, mut RendererShaderPathResolveCallback shaderPathResolver){
         this.m_graphics = graphics;
@@ -39,18 +36,6 @@ class RendererShaderSystem : NoCopy{
 
     public b8 hasSubsystem<SubsystemT>()const{
         return this.m_activeSceneSubsystems.has_value() && this.m_activeSceneSubsystems.value().hasSubsystem<SubsystemT>();
-    }
-
-    public u32 invalidateShader(in Name shaderAssetId){
-        if(shaderAssetId == GpuShaderId(DeferredCompositePipeline, "vertex") && this.m_deferredCompositeVertexShader.valid()){
-            this.m_deferredCompositeVertexShader.reset();
-            return 1u;
-        }
-        return 0u;
-    }
-
-    public void invalidateResources(){
-        this.m_deferredCompositeVertexShader.reset();
     }
 
     public b8 loadShader<TShader : IShader, SubsystemT>(
@@ -87,17 +72,16 @@ class RendererShaderSystem : NoCopy{
         return HasRendererShaderArchiveStage<ShaderArchivePathResolver>(this.m_shaderPathResolver, shaderAssetName, variantName, stageName);
     }
 
-    public b8 loadDeferredCompositeVertexShader(){
-        return this.loadShader<VertexShader, DeferredSubsystem>(
-            AssetRef<VertexShader>(GpuShaderId(DeferredCompositePipeline, "vertex")),
-            s_ShaderArchiveDefaultVariant,
-            Name("ECSRender_DeferredCompositeVS"),
-            this.m_deferredCompositeVertexShader
-        );
+    public mut GraphicsRuntime graphics(){
+        return this.m_graphics;
     }
 
-    public in ShaderHandle deferredCompositeVertexShader()const{
-        return this.m_deferredCompositeVertexShader;
+    public mut AssetManager assetManager(){
+        return this.m_assetManager;
+    }
+
+    public mut ShaderArchivePathResolver shaderPathResolver(){
+        return this.m_shaderPathResolver;
     }
 }
 

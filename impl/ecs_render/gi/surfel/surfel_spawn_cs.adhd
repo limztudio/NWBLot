@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "surfel_record.adhd"
 #include "surfel_constants.adhd"
 #include "surfel_binding_slots.adhd"
 #include "surfel_hash.adhd"
-#include "surfel_gbuffer.adhd"
 #include "surfel_spawn_policy.adhd"
 
 
@@ -82,8 +82,7 @@ class SurfelSpawnPipeline{
         const VectorSingle worldPositionLoad = VectorSingle(worldPositionTex.load(loadCoord));
         const VectorHalf worldPositionSample = VectorHalf(cast<f16>(worldPositionLoad.x), cast<f16>(worldPositionLoad.y), cast<f16>(worldPositionLoad.z), 0.0h);
         const VectorSingle worldPosition = VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
-        const VectorHalf decodedNormal = NwbSurfelDecodeGbufferNormal(rawNormalSample);
-        const VectorSingle worldNormal = VectorSingle(cast<f32>(decodedNormal.x), cast<f32>(decodedNormal.y), cast<f32>(decodedNormal.z), 0.0f);
+        const VectorSingle worldNormal = NwbGBufferDecodeNormal(rawNormalSample);
 
         const f32 cellSize = constants.cellSize;
         const u32 cellCount = constants.hashCellCount;

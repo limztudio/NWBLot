@@ -6,10 +6,11 @@
 #define NWB_LIGHT_SPACE_CSG_SHADE 0
 #endif
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "light_space_scene.adhd"
 #include "light_space_interpolation.adhd"
 #include "shadow_surface.adhd"
-#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #include "shadow_integrate.adhd"
 #if NWB_LIGHT_SPACE_CSG_SHADE
 #include "csg_shadow_shade.adhd"
@@ -65,7 +66,7 @@ class LightSpaceShadePipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize, 1, 1)]
     public void compute(
         [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        in GpuBuffer<u32> views,
+        in GpuBuffer<LightSpaceViewGpu> views,
         mut GpuBuffer<u32> counts,
         mut GpuBuffer<u32> events,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
@@ -90,9 +91,10 @@ class LightSpaceShadePipeline{
 
     LightSpaceViewGpu view;
     for(u32 index = 0u; index < params.viewCount; ++index){
-        const u32x4u map = NwbLightSpaceLoadUint4(views, index * s_ShaderLightSpaceViewWords + s_ShaderLightSpaceViewMapWordOffset);
+        const LightSpaceViewGpu candidate = views[index];
+        const u32x4u map = u32x4u(candidate.map.x, candidate.map.y, candidate.map.z, candidate.map.w);
         if(pixelIndex >= map.z && pixelIndex - map.z < map.x * map.y){
-            view = NwbLightSpaceLoadView(views, index);
+            view = candidate;
             break;
         }
     }
@@ -122,11 +124,11 @@ class LightSpaceShadePipeline{
         }
 
         const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
-        const GpuBuffer<u32> indexBuffer = GpuBuffer<u32>(material.indexSlot);
+        const GpuBuffer<u32> indexBuffer = material.indices;
         const u32 i0 = indexBuffer[indexBase + 0u];
         const u32 i1 = indexBuffer[indexBase + 1u];
         const u32 i2 = indexBuffer[indexBase + 2u];
-        const GpuBuffer<f32x3u> positionBuffer = GpuBuffer<f32x3u>(material.positionSlot);
+        const GpuBuffer<f32x3u> positionBuffer = material.positions;
         const VectorSingle p0 = VectorSingle(positionBuffer[i0], 0.0f);
         const VectorSingle p1 = VectorSingle(positionBuffer[i1], 0.0f);
         const VectorSingle p2 = VectorSingle(positionBuffer[i2], 0.0f);
@@ -163,9 +165,9 @@ class LightSpaceShadePipeline{
             continue;
         }
 
-        const NwbRayTraceVertexAttrib a0 = NwbSwShadowLoadVertexAttrib(material.attributeSlot, primitive * s_RaytraceTriangleCornerCount);
-        const NwbRayTraceVertexAttrib a1 = NwbSwShadowLoadVertexAttrib(material.attributeSlot, primitive * s_RaytraceTriangleCornerCount + 1u);
-        const NwbRayTraceVertexAttrib a2 = NwbSwShadowLoadVertexAttrib(material.attributeSlot, primitive * s_RaytraceTriangleCornerCount + 2u);
+        const NwbRayTraceVertexAttrib a0 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount);
+        const NwbRayTraceVertexAttrib a1 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount + 1u);
+        const NwbRayTraceVertexAttrib a2 = NwbSwShadowLoadVertexAttrib(material.attributes, primitive * s_RaytraceTriangleCornerCount + 2u);
         const VectorSingle local = p0 * weights.x + p1 * weights.y + p2 * weights.z;
         const VectorSingle world = NwbLightSpaceWorldPosition(contextSlots, local, instanceIndex);
         const VectorSingle n0 = VectorSingle(cast<f32>(a0.normal.x), cast<f32>(a0.normal.y), cast<f32>(a0.normal.z), 0.0f);
@@ -191,13 +193,13 @@ class LightSpaceShadePipeline{
         hit.worldPosition = world.xyz;
         hit.rayDirection = towardLight.xyz;
 
-        const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, contextSlots.meshInstances, contextSlots.materialTyped, 0u);
+        const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, contextSlots.meshInstances.slot, contextSlots.materialTyped.slot, 0u);
         const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(hit, materialContext);
         const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);
         const f16 cosI = NwbShadowCosineToRay(NwbSwBvhTransformNormal(instance, geometric), towardLight);
         const f16 smoothCosI = NwbShadowCosineToRay(worldNormal, towardLight);
-        const f16 fresnel = NwbShadowFresnelTransmittedFraction(surface.refractionIor, Lerp(cosI, smoothCosI, NwbShadowSmoothNormalWeight(n0, n1, n2)));
-        const VectorHalf absorption = VectorHalf(NwbShadowAbsorptionCoefficient(VectorHalf(surface.shadowAbsorptionTint)).xyz, 0.0h);
+        const f16 fresnel = NwbDielectricFresnelTransmission(surface.refractionIor, Lerp(cosI, smoothCosI, NwbShadowSmoothNormalWeight(n0, n1, n2)));
+        const VectorHalf absorption = NwbDielectricAbsorptionCoefficient(VectorHalf(surface.shadowAbsorptionTint));
         const VectorSingle absorption3 = VectorSingle(cast<f32>(absorption.x), cast<f32>(absorption.y), cast<f32>(absorption.z), 0.0f);
         const b8 valid = IsFinite(VectorSingle(world.xyz, 0.0f)) && IsFinite(depth) && IsFinite(absorption3) && IsFinite(cast<f32>(fresnel));
         u32 facing = 0u;

@@ -63,12 +63,14 @@ public:
     VkResult bindHeapTextureMemory(Texture& texture, Heap& heap, u64 offset);
     [[nodiscard]] Expected<BufferAllocation, VkResult> createHostMappedBuffer(const VkBufferCreateInfo& bufferInfo);
     void destroyHostMappedBuffer(VkBuffer& buffer, VulkanAllocationHandle& allocation, void*& mappedMemory)noexcept;
+    void setResourceDestructionObserver(void* context, GpuResourceDestructionCallback callback)noexcept;
 
 
 private:
+    [[nodiscard]] u64 allocateResourceInstanceId()noexcept;
+    void notifyResourceDestroyed(u64 resourceInstanceId)noexcept;
     [[nodiscard]] b8 tryRegisterBufferNativeIdentity(Buffer& buffer);
     void unregisterBufferNativeIdentity(VkBuffer nativeBuffer, Buffer& buffer)noexcept;
-    [[nodiscard]] b8 isBufferNativeIdentityRegistered(const Buffer& buffer)const noexcept;
     [[nodiscard]] b8 tryRegisterTextureNativeIdentity(Texture& texture);
     void unregisterTextureNativeIdentity(VkImage nativeImage, Texture& texture)noexcept;
     [[nodiscard]] b8 isTextureNativeIdentityRegistered(VkImage nativeImage, const Texture& texture)const noexcept;
@@ -78,6 +80,10 @@ private:
     const VulkanContext& m_context;
     VulkanAllocatorHandle m_allocator = nullptr;
     VulkanNativeResourceRegistry m_nativeResources;
+    Atomic<u64> m_nextResourceInstanceId{ 1u };
+    Futex m_destructionObserverMutex;
+    void* m_destructionObserverContext = nullptr;
+    GpuResourceDestructionCallback m_destructionObserver = nullptr;
 };
 
 

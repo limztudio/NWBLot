@@ -104,6 +104,7 @@ b8 NwbRefractionHardwareCachedHit(
 }
 
 b8 NwbRefractionHardwareTrace(
+    in GpuAccelStruct tlas,
     in NwbMeshViewBuffer view,
     in GpuTexture2D<f32x4> refractionDepth,
     in GpuTexture2D<f32x4> refractionInstance,
@@ -138,6 +139,7 @@ b8 NwbRefractionHardwareTrace(
         NwbRefractionCount(s_ShaderRefractionCounterBackgroundQueries);
 #if NWB_RT_CSG_ENABLED
         const NwbRayTraceGeometryHit backgroundGeometry = NwbRayTraceClosestGeometryHit(
+            tlas,
             csgContextSlot,
             instanceMaterialHeapSlot,
             origin,
@@ -185,7 +187,7 @@ b8 NwbRefractionHardwareTrace(
         backgroundRay.TMin = entry.bias;
         backgroundRay.TMax = s_RefractionMaxDistance;
         RayQuery<RAY_FLAG_FORCE_OPAQUE> backgroundQuery;
-        backgroundQuery.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, backgroundRay);
+        backgroundQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, backgroundRay);
         while(backgroundQuery.Proceed()){}
         NwbRefractionCount(s_ShaderRefractionCounterPhysicalQueries);
         NwbRefractionCount(s_ShaderRefractionCounterQueryBudgetUnits);

@@ -26,8 +26,6 @@ class GbufferGraphTask{
     public OpaqueMaterialPassGraphSnapshot opaqueDrawSnapshot;
     public b8 materialDrawBuffersUploaded = false;
     public b8 csgFrameBuffersUploaded = false;
-    public b8 materialFrameStatesGraphOwned = false;
-    public b8 materialGeometryStatesGraphOwned = false;
     public b8 regularComputeEmulationOutputStatesGraphOwned = false;
     public b8 regularSharedComputeEmulationDrawsGraphOwned = false;
     public b8 csgReceiverComputeEmulationOutputStatesGraphOwned = false;
@@ -50,12 +48,8 @@ class GbufferGraphTask{
         this.meshViewSetupReady = meshReady;
         this.sceneShadingSetupReady = shadingReady;
     }
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Graphics | GpuQueueCapability::Compute); }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
-    public void discarded(){
-        if(this.regularSharedComputeEmulationTiming.has_value())
-            DiscardGpuTimingMeasure(this.regularSharedComputeEmulationTiming.value());
-    }
+
+    public b8 record(mut CommandList commands)const;
 }
 
 

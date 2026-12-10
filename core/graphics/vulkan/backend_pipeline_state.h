@@ -20,6 +20,7 @@ NWB_VULKAN_BEGIN
 
 using PipelineShaderStageVector = Vector<VkPipelineShaderStageCreateInfo, Alloc::ScratchArena>;
 using PipelineSpecializationInfoVector = Vector<VkSpecializationInfo, Alloc::ScratchArena>;
+using PipelineRequiredSubgroupSizeInfoVector = Vector<VkPipelineShaderStageRequiredSubgroupSizeCreateInfo, Alloc::ScratchArena>;
 
 struct CreatedPipelineLayout{
     VkPipelineLayout layout = VK_NULL_HANDLE;

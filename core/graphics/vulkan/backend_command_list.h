@@ -33,6 +33,7 @@ NWB_VULKAN_BEGIN
 inline constexpr TStringView s_CloseCommandListOperation = FOUNDATION_TEXT("close command list");
 inline constexpr TStringView s_OwnershipReleaseBarriersOperation = FOUNDATION_TEXT("append ownership-release barriers");
 inline constexpr TStringView s_DispatchRaysOperation = FOUNDATION_TEXT("dispatch rays");
+inline constexpr TStringView s_DispatchRaysIndirectOperation = FOUNDATION_TEXT("dispatch rays indirect");
 inline constexpr TStringView s_CopyBufferOperation = FOUNDATION_TEXT("copy buffer");
 inline constexpr TStringView s_ClearTextureBoxOperation = FOUNDATION_TEXT("clear texture box");
 inline constexpr TStringView s_ReleaseTextureOwnershipOperation = FOUNDATION_TEXT("release texture ownership");
@@ -330,15 +331,6 @@ public:
         releaseBufferOwnership(&bufferResource, destinationQueue, range);
     }
 
-    void setPermanentTextureState(Texture* texture, ResourceStates::Mask stateBits);
-    void setPermanentTextureState(Texture& texture, ResourceStates::Mask stateBits){
-        setPermanentTextureState(&texture, stateBits);
-    }
-    void setPermanentBufferState(Buffer* buffer, ResourceStates::Mask stateBits);
-    void setPermanentBufferState(Buffer& buffer, ResourceStates::Mask stateBits){
-        setPermanentBufferState(&buffer, stateBits);
-    }
-
     void clearTextureFloat(Texture& texture, TextureSubresourceSet subresources, const Color& clearColor);
     void clearTextureRectFloat(Texture& texture, TextureSubresourceSet subresources, const Rect& rect, const Color& clearColor);
     void clearTextureBoxFloat(Texture& texture, TextureSubresourceSet subresources, const Box& box, const Color& clearColor);
@@ -384,6 +376,7 @@ public:
     [[nodiscard]] b8 tryWriteBuffer(Buffer& buffer, const Container& data, u64 destOffsetBytes = 0){
         return tryWriteBuffer(buffer, data.data(), ContiguousContainerByteSize(data), destOffsetBytes);
     }
+    [[nodiscard]] b8 tryCopyBufferFromStaging(Buffer& buffer, const GpuUploadStagingSlice& slice, u64 destOffsetBytes = 0);
     void writeBuffer(Buffer& buffer, const void* data, usize dataSize, u64 destOffsetBytes = 0);
     template<GpuPodValue T>
     void writeBuffer(Buffer& buffer, const T& data, u64 destOffsetBytes = 0){
@@ -415,6 +408,8 @@ public:
     [[nodiscard]] b8 tryWriteTexture(Texture& dest, u32 arraySlice, u32 mipLevel, const Container& data, usize rowPitch, usize depthPitch = 0, TextureUploadAspect::Enum aspect = TextureUploadAspect::Automatic){
         return tryWriteTexture(dest, arraySlice, mipLevel, data.data(), rowPitch, depthPitch, aspect);
     }
+    [[nodiscard]] b8 canCopyBufferToTextureDirect(const Texture& dest, u32 arraySlice, u32 mipLevel, const GpuUploadStagingSlice& slice, usize rowPitch, usize depthPitch = 0, TextureUploadAspect::Enum aspect = TextureUploadAspect::Automatic)const noexcept;
+    [[nodiscard]] b8 tryCopyBufferToTexture(Texture& dest, u32 arraySlice, u32 mipLevel, const GpuUploadStagingSlice& slice, usize rowPitch, usize depthPitch = 0, TextureUploadAspect::Enum aspect = TextureUploadAspect::Automatic);
     void resolveTexture(Texture& dest, const TextureSubresourceSet& dstSubresources, Texture& src, const TextureSubresourceSet& srcSubresources);
 
     void setPushConstants(const void* data, usize byteSize);
@@ -444,6 +439,7 @@ public:
 
     void setRayTracingState(const RayTracingState& state);
     void dispatchRays(const RayTracingDispatchRaysArguments& args);
+    void dispatchRaysIndirect(u32 offsetBytes = 0u);
     void buildBottomLevelAccelStruct(RayTracingAccelStruct* accelStructResource, const RayTracingGeometryDesc* geometries, usize numGeometries, RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None);
     void buildBottomLevelAccelStruct(RayTracingAccelStruct& accelStructResource, const RayTracingGeometryDesc* geometries, usize numGeometries, RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None){
         buildBottomLevelAccelStruct(&accelStructResource, geometries, numGeometries, buildFlags);
@@ -493,15 +489,6 @@ public:
     void cancelTaskCapabilityTracking()noexcept;
 #endif
 
-    void setEnableUavBarriersForTexture(Texture* texture, b8 enableBarriers);
-    void setEnableUavBarriersForTexture(Texture& texture, b8 enableBarriers){
-        setEnableUavBarriersForTexture(&texture, enableBarriers);
-    }
-    void setEnableUavBarriersForBuffer(Buffer* buffer, b8 enableBarriers);
-    void setEnableUavBarriersForBuffer(Buffer& buffer, b8 enableBarriers){
-        setEnableUavBarriersForBuffer(&buffer, enableBarriers);
-    }
-    void setEnableAutomaticBarriers(b8 enable);
     void beginTrackingTextureState(Texture* texture, TextureSubresourceSet subresources, ResourceStates::Mask stateBits);
     void beginTrackingTextureState(Texture& texture, TextureSubresourceSet subresources, ResourceStates::Mask stateBits){
         beginTrackingTextureState(&texture, subresources, stateBits);
@@ -549,6 +536,8 @@ public:
     }
 
     Device& getDevice()noexcept{ return m_device; }
+
+    [[nodiscard]] b8 addSubmissionCallback(const CommandListSubmissionCallback& callback);
 
     const CommandListParameters& getDescription()noexcept{ return m_desc; }
 
@@ -607,9 +596,10 @@ private:
         m_graphicsHasInstanceVertexBindings = false;
     }
     void rebuildGraphicsDrawValidationCache()noexcept;
-    void setGraphicsDynamicState(const GraphicsPipelineDesc& desc, const GraphicsState& state)noexcept;
+    void setRasterDynamicState(const RenderState& renderState, const Color& blendConstantColor, u8 dynamicStencilRefValue)noexcept;
     void setGraphicsBlendConstantsIfChanged(const Color& blendConstantColor)noexcept;
     void setGraphicsStencilReferenceIfChanged(u8 stencilRef)noexcept;
+    [[nodiscard]] b8 transitionAndCommitIndirectArgumentBuffer(Buffer& buffer, u64 offsetBytes, u64 sizeBytes);
     void clearDirtyPipelineStates(u8 keepMask = 0u)noexcept;
     void updateActivePushConstantPipeline(u8 pipelineKind, VkPipelineLayout layout, u32 pushConstantBytes, GpuQueueCapability::Mask capability)noexcept;
     void setBufferStateValidated(Buffer& buffer, ResourceStates::Mask stateBits, b8 forceMemoryDependency, const BufferRange& resolvedRange);
@@ -634,6 +624,14 @@ private:
     [[nodiscard]] b8 isTextureReadyForCommandQueue(Texture* texture, VkImageUsageFlags requiredUsage = 0u)const noexcept;
     [[nodiscard]] b8 isBufferAdmittedToCommandQueue(const Buffer& buffer)const noexcept;
     [[nodiscard]] b8 isBufferReadyForCommandQueue(Buffer* buffer, VkBufferUsageFlags requiredUsage = 0u)const noexcept;
+    [[nodiscard]] b8 resolveShaderTableRegions(
+        TStringView operation,
+        ShaderTable& shaderTable,
+        VkStridedDeviceAddressRegionKHR& outRaygen,
+        VkStridedDeviceAddressRegionKHR& outMiss,
+        VkStridedDeviceAddressRegionKHR& outHit,
+        VkStridedDeviceAddressRegionKHR& outCallable
+    );
     [[nodiscard]] b8 validateTrackedTexturesReadyForClose();
     [[nodiscard]] b8 validateTrackedBuffersReadyForClose();
     [[nodiscard]] b8 validateTrackedResourcesReadyForSubmission()const;
@@ -668,11 +666,11 @@ private:
         retainStagingBufferSlow(buffer);
     }
     void retainStagingBufferSlow(Buffer& buffer);
-    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const ComputePipeline& pipeline, GpuDescriptorHandle accelStructHandle);
-    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const GraphicsPipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
-    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const MeshletPipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
-    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const RayTracingPipeline& pipeline, GpuDescriptorHandle accelStructHandle);
-    void bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, VkPipelineBindPoint bindPoint, const PipelineBindingState& pipelineBindings, GpuDescriptorHandle accelStructHandle, TStringView operationName);
+    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const ComputePipeline& pipeline, Span<const GpuDescriptorHandle> accelStructHandles = {});
+    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const GraphicsPipeline& pipeline, Span<const GpuDescriptorHandle> accelStructHandles = {});
+    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const MeshletPipeline& pipeline, Span<const GpuDescriptorHandle> accelStructHandles = {});
+    void bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const RayTracingPipeline& pipeline, Span<const GpuDescriptorHandle> accelStructHandles = {});
+    void bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, VkPipelineBindPoint bindPoint, const PipelineBindingState& pipelineBindings, Span<const GpuDescriptorHandle> accelStructHandles, TStringView operationName);
     void ensureDescriptorBuffersBound(DescriptorBufferManager& manager, const DescriptorBufferManager::BindingSnapshot& snapshot);
     void setViewportState(const ViewportState& viewportState, b8 updateViewport = true, b8 updateScissor = true);
     void bindVertexBuffersNative(Span<const VertexBufferBinding> vertexBuffers)noexcept;
@@ -744,6 +742,20 @@ private:
     Expected<VkBufferImageCopy> prepareStagingTextureCopy(StagingTexture& stagingResource, const TextureSlice& stagingSlice, Texture& textureResource, const TextureSlice& textureSlice)const noexcept;
     [[nodiscard]] Expected<BufferSuballocation> prepareUploadStaging(usize dataSize, TStringView operationName, u32 alignment = s_DefaultUploadSuballocationAlignment);
     [[nodiscard]] Expected<BufferSuballocation> prepareUploadStaging(const void* data, usize dataSize, TStringView operationName, u32 alignment = s_DefaultUploadSuballocationAlignment);
+    [[nodiscard]] b8 validateWriteBufferDestination(Buffer& buffer, u64 destOffsetBytes, u64 dataSize, ResourceStates::Mask& outPermanentState);
+    [[nodiscard]] b8 retainGraphUploadStagingLease(UploadStagingLease& lease);
+    [[nodiscard]] b8 isStagingSliceAlignedForTextureCopy(const GpuUploadStagingSlice& slice, u64 requiredSize, u32 uploadAlignment, u32 uploadAlignmentRequirement)const noexcept;
+    void recordBufferImageUploadCopy(
+        Texture& dest,
+        u32 arraySlice,
+        u32 mipLevel,
+        VkImageAspectFlags aspectMask,
+        const VkExtent3D& mipExtent,
+        u32 bufferRowLength,
+        u32 bufferImageHeight,
+        Buffer& stagingBuffer,
+        u64 stagingOffset
+    );
     [[nodiscard]] Expected<VkDeviceAddress> suballocateBuildScratchAddress(u64 buildScratchSize, u64 scratchAlignment, TStringView operationName);
     [[nodiscard]] Expected<BufferSuballocation> suballocateBuildInput(u64 byteCount, u64 deviceAddressAlignment, TStringView operationName);
     [[nodiscard]] b8 validateTopLevelAccelStructBuildPrefix(
@@ -815,7 +827,6 @@ private:
         VkDeviceSize resourceOffset = 0u;
         VkDeviceSize samplerOffset = 0u;
         VkDeviceSize accelStructOffset = 0u;
-        GpuDescriptorHandle accelStructHandle = {};
         b8 hasAccelStruct = false;
         b8 valid = false;
     };
@@ -843,7 +854,6 @@ private:
     u64 m_recordingLeaseSerial = 0u;
     Atomic<u64> m_graphRecordingOwnershipSerial{ 0u };
     mutable Atomic<u8> m_graphPublicationState{ s_GraphPublicationUnowned };
-    b8 m_enableAutomaticBarriers = true;
     b8 m_isRecording = false;
     b8 m_commandRecordingFailed = false;
     b8 m_renderPassActive = false;
@@ -889,6 +899,7 @@ private:
     CachedDynamicGraphicsState m_cachedDynamicGraphicsState{};
     Buffer* m_lastValidatedWriteBuffer = nullptr;
     ResourceStates::Mask m_lastValidatedWriteBufferPermanentState = ResourceStates::Unknown;
+    UploadStagingLease* m_lastRetainedUploadLease = nullptr;
 
     Device& m_device;
     const VulkanContext& m_context;

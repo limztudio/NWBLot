@@ -3,7 +3,6 @@
 
 
 #include <loader/project_entry.adhd>
-#include <impl/assets_graphics/bindless/runtime_abi.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -11,7 +10,7 @@
 
 b8 ConfigureProject(mut ProjectStartupContext context){
     mut GraphicsRuntime graphics = context.graphics;
-    if(!graphics.setBindlessHeapAbi(MakeGpuDescriptorHeapAbi()))
+    if(!graphics.setBindlessHeapAbi(s_DefaultBindlessHeapAbi))
         return false;
 #if defined(NWB_SMOKE_ENABLE_SWAP_CHAIN_READBACK)
     if(!graphics.setSwapChainReadbackEnabled(true))

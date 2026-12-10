@@ -34,7 +34,6 @@ class CausticsResolveChainInputs{
     public mut DeferredFrameTargets targets;
     public GpuTaskId geometryTask;
     public GpuTaskSchedulingHint baseScheduling;
-    public Span<GpuTaskExternalStateSource> stateSources;
     public mut b8 producerDispatched;
     public mut GpuTimingSubmissionTicket timingTicket;
     public mut Optional<GpuTimingMeasure> resolveTiming;
@@ -74,8 +73,6 @@ class CausticsStagePrefixInputs{
     public mut Optional<GpuTimingMeasure> photonTiming;
     public Span<GpuTaskId> initialDependencies;
     public Span<GpuExternalCompletionId> externalDependencies;
-    public Span<GpuTaskExternalStateSource> irradianceClearStateSources;
-    public Span<GpuTaskExternalStateSource> accumulatorStateSources;
     public GpuGraphResourceId causticIrradiance;
     public GpuGraphResourceId causticAccumulator;
     public b8 causticAccumulatorInitialized = false;
@@ -107,8 +104,6 @@ class CausticsGeometryAndResolveInputs{
     public GpuGraphResourceId causticIrradiance;
     public GpuTaskId photonTask;
     public GpuTaskSchedulingHint baseScheduling;
-    public Span<GpuTaskExternalStateSource> geometryStateSources;
-    public Span<GpuTaskExternalStateSource> resolveStateSources;
     public b8 hardwareCaustics = false;
 
     public CausticsGeometryAndResolveInputs(

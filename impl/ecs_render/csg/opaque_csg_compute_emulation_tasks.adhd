@@ -55,8 +55,6 @@ void RecordOpaqueCsgComputeEmulationDrawItems(
     in ViewportState viewportState,
     in MeshFrameBindingSnapshot frameBindings,
     in MaterialPipelinePass pass,
-    in b8 materialFrameStatesGraphOwned,
-    in b8 materialGeometryStatesGraphOwned,
     in CsgGraphResourceSnapshot csgResources,
     in FramebufferHandle framebuffer,
     mut RendererMaterialSystem materialSystem,
@@ -67,8 +65,6 @@ void RecordOpaqueCsgComputeEmulationDrawItems(
         viewportState,
         frameBindings,
         pass,
-        materialFrameStatesGraphOwned,
-        materialGeometryStatesGraphOwned,
         true
     );
     if(framebuffer.valid())
@@ -81,11 +77,10 @@ void RecordOpaqueCsgComputeEmulationDrawItems(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 OpaqueCsgReceiverComputeEmulationGraphTaskPayload::record(mut CommandList commands, in GpuTaskRecordContext context)const{
+b8 OpaqueCsgReceiverComputeEmulationGraphTaskPayload::record(mut CommandList commands)const{
     if(!this.plan.captured)
         return false;
 
-    GpuTimingTicketRecordingScope timingRecording(this.timingTicket.value());
     const b8 frameSetupReady = FrameSetupReady(this.meshViewSetupReady, this.sceneShadingSetupReady);
     if(!frameSetupReady)
         return true;
@@ -115,8 +110,6 @@ b8 OpaqueCsgReceiverComputeEmulationGraphTaskPayload::record(mut CommandList com
         csgViewportState,
         this.frameBindings,
         MaterialPipelinePass::CsgReceiverSurface,
-        this.materialFrameStatesGraphOwned,
-        this.materialGeometryStatesGraphOwned,
         this.csgResources,
         this.targets.framebuffer,
         this.materialSystem,
@@ -129,11 +122,10 @@ b8 OpaqueCsgReceiverComputeEmulationGraphTaskPayload::record(mut CommandList com
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 OpaqueCsgIntervalSampleComputeEmulationGraphTask::record(mut CommandList commands, in GpuTaskRecordContext context)const{
+b8 OpaqueCsgIntervalSampleComputeEmulationGraphTask::record(mut CommandList commands)const{
     if(!this.plan.geometry.generated.captured)
         return false;
 
-    GpuTimingTicketRecordingScope timingRecording(this.timingTicket.value());
     const b8 frameSetupReady = FrameSetupReady(this.meshViewSetupReady, this.sceneShadingSetupReady);
     if(!frameSetupReady)
         return true;
@@ -168,8 +160,6 @@ b8 OpaqueCsgIntervalSampleComputeEmulationGraphTask::record(mut CommandList comm
         deferredViewportState,
         this.frameBindings,
         MaterialPipelinePass::Opaque,
-        this.materialFrameStatesGraphOwned,
-        this.materialGeometryStatesGraphOwned,
         this.csgResources,
         FramebufferHandle(),
         this.materialSystem,

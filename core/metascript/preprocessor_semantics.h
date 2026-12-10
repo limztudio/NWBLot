@@ -31,7 +31,6 @@ namespace PreprocessorDirectiveKind{
         Define,
         Undef,
         Include,
-        IncludeGenerated,
         Error,
     };
 };
@@ -50,21 +49,19 @@ private:
     struct IncludeExtensionEntry{
         MStringView ext;
         b8 requiresAllowNwb = false;
-        b8 requiresShaderFragment = false;
     };
 
-    inline static constexpr Array<DirectiveEntry, 11> s_Directives = {{
-        { "if",                PreprocessorDirectiveKind::If },
-        { "ifdef",             PreprocessorDirectiveKind::Ifdef },
-        { "ifndef",            PreprocessorDirectiveKind::Ifndef },
-        { "elif",              PreprocessorDirectiveKind::Elif },
-        { "else",              PreprocessorDirectiveKind::Else },
-        { "endif",             PreprocessorDirectiveKind::Endif },
-        { "define",            PreprocessorDirectiveKind::Define },
-        { "undef",             PreprocessorDirectiveKind::Undef },
-        { "include",           PreprocessorDirectiveKind::Include },
-        { "include_generated", PreprocessorDirectiveKind::IncludeGenerated },
-        { "error",             PreprocessorDirectiveKind::Error },
+    inline static constexpr Array<DirectiveEntry, 10> s_Directives = {{
+        { "if",      PreprocessorDirectiveKind::If },
+        { "ifdef",   PreprocessorDirectiveKind::Ifdef },
+        { "ifndef",  PreprocessorDirectiveKind::Ifndef },
+        { "elif",    PreprocessorDirectiveKind::Elif },
+        { "else",    PreprocessorDirectiveKind::Else },
+        { "endif",   PreprocessorDirectiveKind::Endif },
+        { "define",  PreprocessorDirectiveKind::Define },
+        { "undef",   PreprocessorDirectiveKind::Undef },
+        { "include", PreprocessorDirectiveKind::Include },
+        { "error",   PreprocessorDirectiveKind::Error },
     }};
     inline static constexpr Array<BoolLiteralEntry, 2> s_BoolLiterals = {{
         { "true",  1 },
@@ -76,11 +73,9 @@ private:
         "U",
         "u8",
     }};
-    inline static constexpr Array<IncludeExtensionEntry, 4> s_IncludeExtensions = {{
-        { ".adhd",    false, false },
-        { ".nwb",     true,  false },
-        { ".surface", false, true },
-        { ".bxdf",    false, true },
+    inline static constexpr Array<IncludeExtensionEntry, 2> s_IncludeExtensions = {{
+        { ".adhd", false },
+        { ".nwb",  true },
     }};
 
 
@@ -124,9 +119,9 @@ public:
         return false;
     }
 
-    [[nodiscard]] static constexpr b8 IsAllowedIncludePath(const MStringView path, const b8 allowNwbInclude, const b8 allowShaderFragmentIncludes = false)noexcept{
+    [[nodiscard]] static constexpr b8 IsAllowedIncludePath(const MStringView path, const b8 allowNwbInclude)noexcept{
         for(const IncludeExtensionEntry& entry : s_IncludeExtensions){
-            if((!entry.requiresAllowNwb || allowNwbInclude) && (!entry.requiresShaderFragment || allowShaderFragmentIncludes)){
+            if(!entry.requiresAllowNwb || allowNwbInclude){
                 if(path.size() > entry.ext.size() && path.ends_with(entry.ext))
                     return true;
             }

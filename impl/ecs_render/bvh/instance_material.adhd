@@ -3,6 +3,7 @@
 
 
 #include "constants.adhd"
+#include "ray_vertex_attrib.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -15,10 +16,10 @@ class NwbRtInstanceMaterial{
     public u32 shadingModelId = 0u;
     public u32 materialConstantByteOffset = 0u;
     public u32 meshInstanceIndex = 0u;
-    public u32 indexSlot = s_BvhInvalid;
-    public u32 attributeSlot = s_BvhInvalid;
-    public u32 positionSlot = s_BvhInvalid;
-    public u32 nodeSlot = s_BvhInvalid;
+    public const GpuBuffer<u32> indices;
+    public const GpuBuffer<NwbRayTracePackedVertexAttrib> attributes;
+    public const GpuBuffer<f32x3u> positions;
+    public const GpuBuffer<NwbBvhNode> nodes;
 }
 
 

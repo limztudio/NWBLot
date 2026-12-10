@@ -7,9 +7,7 @@
 #endif
 
 #include "resolve_common.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
-#include "impl/ecs_render/raytrace/material_context_slots.adhd"
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
 #include "impl/ecs_render/scene/lighting.adhd"
 #include "interface_hit.adhd"
@@ -29,7 +27,13 @@ const u32 s_RefractionMaxInternalBounces = 2u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbRefractionTryAssociateCapturedEntry(
+class NwbRefractionCapturedEntryAssociation{
+    public b8 valid = false;
+    public u32 primaryInstance = 0u;
+    public const GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes;
+}
+
+NwbRefractionCapturedEntryAssociation NwbRefractionTryAssociateCapturedEntry(
     in NwbMeshViewBuffer view,
     in NwbRayTraceMaterialContextSlots materialContext,
     in u32 certifiedInstanceIndex,
@@ -38,35 +42,34 @@ b8 NwbRefractionTryAssociateCapturedEntry(
     in NwbRefractionEntry entry,
     in VectorSingle camera,
     in f32 entryDistance,
-    in f32 associationTolerance,
-    mut u32 primaryInstance,
-    mut u32 primaryAttributeSlot
+    in f32 associationTolerance
 ){
-    primaryInstance = 0u;
-    primaryAttributeSlot = 0u;
+    NwbRefractionCapturedEntryAssociation result;
 #if NWB_RT_CSG_ENABLED
-    return false;
+    return result;
 #else
     if(!entry.frontBoundary || certifiedInstanceIndex >= materialContext.opticalInstanceCount || associationTolerance > s_RefractionCertifiedAssociationMaxTolerance)
-        return false;
+        return result;
     const NwbRtInstanceMaterial candidateMaterial = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[certifiedInstanceIndex];
     if((candidateMaterial.flags & s_RefractionCertifiedInstanceMaterialFlags) != s_RefractionCertifiedInstanceMaterialFlags)
-        return false;
+        return result;
     const u32 meshInstanceIndex = candidateMaterial.meshInstanceIndex;
     if(NwbHeapMeshInstances(instanceHeapSlot)[meshInstanceIndex].entityId != entry.primaryEntityId)
-        return false;
+        return result;
     const f32 minDistance = Max(entryDistance - associationTolerance, entry.bias);
     const VectorSingle probeWorld = VectorSingle(camera.xyz, 0.0f) + VectorSingle(entry.incident.x, entry.incident.y, entry.incident.z, 0.0f) * minDistance;
     const VectorSingle windowStartClip = Mul(MatrixSingle(view.worldToClip), VectorSingle(probeWorld.xyz, 1.0f));
     if(windowStartClip.w <= s_RefractionMinClipW || windowStartClip.z < 0.0f)
-        return false;
-    primaryInstance = certifiedInstanceIndex;
-    primaryAttributeSlot = candidateMaterial.attributeSlot;
-    return true;
+        return result;
+    result.valid = true;
+    result.primaryInstance = certifiedInstanceIndex;
+    result.primaryAttributes = candidateMaterial.attributes;
+    return result;
 #endif
 }
 
 b8 NwbRefractionTryResolveHardware(
+    in GpuAccelStruct tlas,
     in NwbMeshViewBuffer view,
     in u32 viewHeapSlot,
     in NwbRayTraceMaterialContextSlots materialContext,
@@ -99,23 +102,26 @@ b8 NwbRefractionTryResolveHardware(
     outVolumeExited = false;
     NwbRefractionCount(s_ShaderRefractionCounterHardwarePixels);
 
-    const u32 instanceMaterialHeapSlot = materialContext.instanceMaterial;
-    const u32 materialTypedHeapSlot = materialContext.materialTyped;
-    const u32 instanceHeapSlot = materialContext.meshInstances;
-    const u32 csgContextSlot = materialContext.csgContext;
+    const u32 instanceMaterialHeapSlot = materialContext.instanceMaterial.slot;
+    const u32 materialTypedHeapSlot = materialContext.materialTyped.slot;
+    const u32 instanceHeapSlot = materialContext.meshInstances.slot;
+    const u32 csgContextSlot = materialContext.csgContext.slot;
 
     const VectorSingle camera = VectorSingle(VectorSingle(view.cameraPosition).xyz, 0.0f);
     const VectorSingle entryIncident = VectorSingle(VectorSingle(entry.incident).xyz, 0.0f);
     const VectorSingle entryNormal = VectorSingle(VectorSingle(entry.normal).xyz, 0.0f);
     const f32 entryDistance = entry.cameraDistance;
     const f32 associationTolerance = Max(entry.bias * s_RefractionBiasToleranceScale, entryDistance * s_RefractionAssociationDistanceScale);
-    u32 primaryInstance = 0u;
-    u32 primaryAttributeSlot = 0u;
+    const NwbRefractionCapturedEntryAssociation association = NwbRefractionTryAssociateCapturedEntry(view, materialContext, certifiedInstanceIndex, instanceMaterialHeapSlot, instanceHeapSlot, entry, camera, entryDistance, associationTolerance);
+    u32 primaryInstance = association.primaryInstance;
+    NwbRefractionEntryInterfaceHit entryInterface;
+    entryInterface.attributes = association.primaryAttributes;
     VectorSingle internalOrigin = VectorSingle(VectorSingle(entry.position).xyz, 0.0f);
 
-    if(!NwbRefractionTryAssociateCapturedEntry(view, materialContext, certifiedInstanceIndex, instanceMaterialHeapSlot, instanceHeapSlot, entry, camera, entryDistance, associationTolerance, primaryInstance, primaryAttributeSlot)){
+    if(!association.valid){
         NwbRefractionCount(s_ShaderRefractionCounterEntryQueries);
-        const NwbRayTraceSurfaceHit entryHit = NwbRefractionClosestEntryInterface(
+        entryInterface = NwbRefractionClosestEntryInterface(
+            tlas,
             instanceMaterialHeapSlot,
             instanceHeapSlot,
             materialTypedHeapSlot,
@@ -125,9 +131,9 @@ b8 NwbRefractionTryResolveHardware(
             entryIncident,
             Max(entryDistance - associationTolerance, entry.bias),
             entryDistance + associationTolerance,
-            entry.primaryEntityId,
-            primaryAttributeSlot
+            entry.primaryEntityId
         );
+        const NwbRayTraceSurfaceHit entryHit = entryInterface.hit;
         NwbRefractionCountQueryWork(entryHit);
 #if NWB_RT_CSG_ENABLED
         if(entryHit.failure != 0u){
@@ -163,6 +169,7 @@ b8 NwbRefractionTryResolveHardware(
         NwbRayTraceGeometryHit exitGeometry;
         VectorSingle exitNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
         const b8 exitValid = NwbRefractionClosestExitInterface(
+            tlas,
             instanceMaterialHeapSlot,
             csgContextSlot,
             internalOrigin + internalDirection * entry.bias,
@@ -170,7 +177,7 @@ b8 NwbRefractionTryResolveHardware(
             entry.bias,
             s_RefractionMaxDistance,
             primaryInstance,
-            primaryAttributeSlot,
+            entryInterface.attributes,
             exitGeometry,
             exitPosition,
             exitNormal
@@ -206,6 +213,7 @@ b8 NwbRefractionTryResolveHardware(
     const VectorHalf attenuation = NwbRefractionAttenuation(VectorHalf(entry.tint), pathLength, entry.ior, entry.cosine, exitCosine);
 
     if(NwbRefractionHardwareTrace(
+        tlas,
         view,
         refractionDepth,
         refractionInstance,
@@ -241,6 +249,7 @@ b8 NwbRefractionTryResolveHardware(
 }
 
 VectorHalf NwbRefractionResolveHardware(
+    in GpuAccelStruct tlas,
     in NwbMeshViewBuffer view,
     in u32 viewHeapSlot,
     in NwbRayTraceMaterialContextSlots materialContext,
@@ -269,6 +278,7 @@ VectorHalf NwbRefractionResolveHardware(
     b8 volumeExited = false;
     if((flags & s_ShaderRefractionFlagEnabled) != 0u){
         if(NwbRefractionTryResolveHardware(
+            tlas,
             view,
             viewHeapSlot,
             materialContext,
@@ -371,7 +381,8 @@ class RefractionResolveHwPipeline{
         in u32 width,
         in u32 height,
         in u32 flags,
-        in u32 certifiedInstanceIndex
+        in u32 certifiedInstanceIndex,
+        in GpuAccelStruct tlas
     ){
         const NwbMeshViewBuffer viewData = view.loadUniform();
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
@@ -382,6 +393,7 @@ class RefractionResolveHwPipeline{
             NwbRefractionEntry entry;
             if(NwbRefractionLoadEntry(viewData, refractionDepth, refractionNormalIor, refractionInstance, refractionTintCoverage, width, height, pixel, entry)){
                 const VectorHalf resolved = NwbRefractionResolveHardware(
+                    tlas,
                     viewData,
                     view.slot,
                     materialContext,
@@ -420,6 +432,7 @@ class RefractionResolveHwPipeline{
             return;
         }
         const VectorHalf resolved = NwbRefractionResolveHardware(
+            tlas,
             viewData,
             view.slot,
             materialContext,

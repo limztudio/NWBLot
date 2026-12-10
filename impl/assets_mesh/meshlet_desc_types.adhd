@@ -48,6 +48,21 @@ class MeshletAttributeStreamRef{
     public u32 color = s_MeshMissingStreamIndex;
 }
 
+class NwbMeshletRefDecodeInfo{
+    public u32 positionWidth = 0u;
+    public u32 skinWidth = 0u;
+    public u32 normalWidth = 0u;
+    public u32 tangentWidth = 0u;
+    public u32 uv0Width = 0u;
+    public u32 colorWidth = 0u;
+    public u32 positionByteOffset = 0u;
+    public u32 skinByteOffset = 0u;
+    public u32 normalByteOffset = 0u;
+    public u32 tangentByteOffset = 0u;
+    public u32 uv0ByteOffset = 0u;
+    public u32 colorByteOffset = 0u;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -94,6 +109,26 @@ u32 MeshletRefDeltaByteWidthValue(in u32 width){
     if(width == s_MeshletRefWidthU16)
         return 2u;
     return 4u;
+}
+
+NwbMeshletRefDecodeInfo NwbMeshletBuildRefDecodeInfo(in MeshletDesc meshlet){
+    const u32 positionCount = MeshletPositionCount(meshlet);
+    const u32 attributeCount = MeshletAttributeCount(meshlet);
+
+    NwbMeshletRefDecodeInfo decodeResult;
+    decodeResult.positionWidth = MeshletRefEncodingWidthValue(meshlet.encoding, s_MeshletRefEncodingPositionShift);
+    decodeResult.skinWidth = MeshletRefEncodingWidthValue(meshlet.encoding, s_MeshletRefEncodingSkinShift);
+    decodeResult.normalWidth = MeshletRefEncodingWidthValue(meshlet.encoding, s_MeshletRefEncodingNormalShift);
+    decodeResult.tangentWidth = MeshletRefEncodingWidthValue(meshlet.encoding, s_MeshletRefEncodingTangentShift);
+    decodeResult.uv0Width = MeshletRefEncodingWidthValue(meshlet.encoding, s_MeshletRefEncodingUv0Shift);
+    decodeResult.colorWidth = MeshletRefEncodingWidthValue(meshlet.encoding, s_MeshletRefEncodingColorShift);
+    decodeResult.positionByteOffset = meshlet.positionRefOffset;
+    decodeResult.skinByteOffset = decodeResult.positionByteOffset + positionCount * MeshletRefDeltaByteWidthValue(decodeResult.positionWidth);
+    decodeResult.normalByteOffset = meshlet.attributeRefOffset;
+    decodeResult.tangentByteOffset = decodeResult.normalByteOffset + attributeCount * MeshletRefDeltaByteWidthValue(decodeResult.normalWidth);
+    decodeResult.uv0ByteOffset = decodeResult.tangentByteOffset + attributeCount * MeshletRefDeltaByteWidthValue(decodeResult.tangentWidth);
+    decodeResult.colorByteOffset = decodeResult.uv0ByteOffset + attributeCount * MeshletRefDeltaByteWidthValue(decodeResult.uv0Width);
+    return decodeResult;
 }
 
 

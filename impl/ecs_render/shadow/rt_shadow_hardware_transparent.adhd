@@ -24,12 +24,6 @@ static_assert(size_of<NwbHardwareTransparentShadowParams>() == 28u);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const Name s_HardwareTransparentShadowDebugName = "ECSRender_HardwareTransparentShadow";
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 IsShadowLightSlotEnabled(in u32 softShadowSlotMask, in u32 slot){
     return (softShadowSlotMask & (1u << slot)) != 0u;
 }
@@ -62,7 +56,6 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
         this.m_shaderSystem,
         GpuShaderId(HardwareTransparentGatherPipeline, "compute"),
         s_ShaderArchiveDefaultVariant,
-        s_HardwareTransparentShadowDebugName,
         true
     )){
         error("RendererSystem: failed to create hardware transparent-shadow gather pipeline");
@@ -75,7 +68,6 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
         this.m_shaderSystem,
         GpuShaderId(HardwareTransparentEvaluatePipeline, "compute"),
         s_ShaderArchiveDefaultVariant,
-        s_HardwareTransparentShadowDebugName,
         false
     )){
         error("RendererSystem: failed to create hardware transparent-shadow evaluate pipeline");
@@ -88,7 +80,6 @@ b8 HardwareTransparentShadowResources::prepareHardwareTransparentShadowResources
         this.m_shaderSystem,
         GpuShaderId(HardwareTransparentOverflowPipeline, "compute"),
         s_ShaderArchiveDefaultVariant,
-        s_HardwareTransparentShadowDebugName,
         true
     )){
         error("RendererSystem: failed to create hardware transparent-shadow overflow pipeline");
@@ -167,7 +158,8 @@ b8 RendererRayTracingSystem::hardwareTransparentShadowReady()const{
     return this.m_shadowVisibilityHardwareSupported && this.m_rayTracingState.m_hardwareTransparentShadow.m_ready;
 }
 
-void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList commandList, mut DeferredFrameTargets targets, in u32 frameIndex){
+b8 RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut GpuKernelCommandContext ctx, mut DeferredFrameTargets targets, in u32 frameIndex){
+    mut CommandList commandList = ctx.commandList();
     mut HardwareTransparentShadowState state = this.m_rayTracingState.m_hardwareTransparentShadow;
     assert(state.m_ready);
     mut Device device = this.m_graphics.getDevice();
@@ -180,13 +172,8 @@ void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList
     const u32 groupsX = dispatchGrid.groupsX;
     const u32 groupsY = dispatchGrid.groupsY;
     const u32 sampleCount = this.transparentShadowSampleCount();
-    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots(
-        this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot()
-    );
-    commandList.setEnableUavBarriersForTexture(targets.transparentSoftHalf.deref(), true);
-    commandList.setEnableUavBarriersForBuffer(state.m_crossingsBuffer.deref(), true);
-    commandList.setEnableUavBarriersForBuffer(state.m_overflowListBuffer.deref(), true);
-    commandList.setEnableUavBarriersForBuffer(state.m_overflowArgsBuffer.deref(), true);
+    const GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots =
+        this.m_rayTracingState.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
     for(u32 slot = 0u; slot < s_ShaderSceneShadowSlotCount; ++slot){
         if(!IsShadowLightSlotEnabled(this.m_rayTracingState.softShadow.m_softShadowSlotMask, slot))
             continue;
@@ -203,15 +190,13 @@ void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList
             const Array<u32, 4u> emptyArgs = MakeEmptyHardwareTransparentOverflowArgs();
             if(!commandList.tryWriteBuffer(state.m_overflowArgsBuffer.deref(), emptyArgs, 0u)){
                 error("RendererSystem: failed to reset hardware transparent-shadow continuation arguments");
-                return;
+                return false;
             }
             {
                 GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentGather, device, commandList);
 
-                GpuKernelCommandContext gatherCtx(this.m_graphics, this.m_kernelPipelineCache, commandList);
-                gatherCtx.setAccelStructHandle(this.m_rayTracingState.sceneBvh.m_tlasHeapHandle);
                 GpuDispatchGroups(
-                    gatherCtx,
+                    ctx,
                     HardwareTransparentGatherPipeline,
                     groupsX,
                     groupsY,
@@ -221,16 +206,17 @@ void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList
                     state.m_crossings,
                     state.m_overflowList,
                     state.m_overflowArgs,
-                    params
+                    params,
+                    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
                 );
-                gatherCtx.clearAccelStructHandle();
+                if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+                    return false;
             }
             {
                 GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentEvaluate, device, commandList);
 
-                GpuKernelCommandContext evaluateCtx(this.m_graphics, this.m_kernelPipelineCache, commandList);
                 GpuDispatchGroups(
-                    evaluateCtx,
+                    ctx,
                     HardwareTransparentEvaluatePipeline,
                     groupsX,
                     groupsY,
@@ -241,14 +227,14 @@ void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList
                     targets.bindless.transparentSoftHalfStorage,
                     params
                 );
+                if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+                    return false;
             }
             {
                 GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentContinuation, device, commandList);
 
-                GpuKernelCommandContext overflowCtx(this.m_graphics, this.m_kernelPipelineCache, commandList);
-                overflowCtx.setAccelStructHandle(this.m_rayTracingState.sceneBvh.m_tlasHeapHandle);
                 GpuDispatchIndirect(
-                    overflowCtx,
+                    ctx,
                     HardwareTransparentOverflowPipeline,
                     state.m_overflowArgsBuffer,
                     0u,
@@ -257,9 +243,11 @@ void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList
                     state.m_overflowList,
                     state.m_overflowArgs,
                     targets.bindless.transparentSoftHalfStorage,
-                    params
+                    params,
+                    this.m_rayTracingState.sceneBvh.m_tlasHeapHandle.handle
                 );
-                overflowCtx.clearAccelStructHandle();
+                if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+                    return false;
             }
         }
     }
@@ -271,6 +259,7 @@ void RendererRayTracingSystem::dispatchHardwareTransparentShadow(mut CommandList
         this.m_rayTracingState.sceneBvh.m_tlasInstanceCount,
         state.m_dispatchLogged
     );
+    return !ctx.hasCommandRecordingFailed();
 }
 
 u32 RendererRayTracingSystem::invalidateHardwareTransparentShadowShaderPipelines(in Name shaderAssetId){

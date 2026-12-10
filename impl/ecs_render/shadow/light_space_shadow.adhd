@@ -13,10 +13,6 @@
 
 static_assert(align_of<LightSpaceViewGpu>() >= 16u);
 static_assert(size_of<LightSpaceViewGpu>() == cast<usize>(s_ShaderLightSpaceViewBytes));
-static_assert(offset_of<LightSpaceViewGpu>(originOrDirection) == cast<usize>(s_ShaderLightSpaceViewOriginOffset));
-static_assert(offset_of<LightSpaceViewGpu>(depthRange) == cast<usize>(s_ShaderLightSpaceViewDepthRangeOffset));
-static_assert(offset_of<LightSpaceViewGpu>(map) == cast<usize>(s_ShaderLightSpaceViewMapOffset));
-static_assert(offset_of<LightSpaceViewGpu>(light) == cast<usize>(s_ShaderLightSpaceViewLightOffset));
 
 static_assert(size_of<NwbLightSpaceViewParams>() == 12u);
 static_assert(size_of<NwbLightSpaceCullParams>() == 28u);
@@ -42,7 +38,7 @@ class LightSpaceShadowSnapshot{
     public TextureHandle depth;
     public GpuBuffer<u32> countsDescriptor;
     public GpuBuffer<u32> eventsDescriptor;
-    public GpuBuffer<u32> viewsDescriptor;
+    public GpuBuffer<LightSpaceViewGpu> viewsDescriptor;
     public GpuBuffer<u32> drawArgumentsDescriptor;
     public GpuBuffer<u32> csgContextDescriptor;
     public GpuBuffer<u32> csgOpaqueDepthDescriptor;
@@ -50,12 +46,9 @@ class LightSpaceShadowSnapshot{
     public Array<GpuBuffer<u32>, 2u> fallbackArgsDescriptors;
     public u64 fallbackPixelCapacity = 0u;
     public GpuTexture2DArray<f32x4> depthDescriptor;
-    public GpuDescriptorHandle csgTlasDescriptor;
+    public GpuAccelStruct csgTlas;
     public Array<FramebufferHandle, s_LightSpaceFramebufferCount> opaqueFramebuffers;
     public Array<FramebufferHandle, s_LightSpaceFramebufferCount> transparentFramebuffers;
-    public BindingLayoutHandle captureLayout;
-    public GraphicsPipelineHandle opaqueCapture;
-    public GraphicsPipelineHandle transparentCapture;
     public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesDescriptor;
     public GpuConstant<NwbRayTraceMaterialContextSlots> materialContextDescriptor;
     public GpuBuffer<NwbBvhNode> sceneRootDescriptor;
@@ -103,7 +96,6 @@ class LightSpaceShadowState : NoCopy{
     public Vector<BufferHandle> m_captureBuffers;
     public Vector<TextureHandle> m_sceneTextures;
     public Vector<TextureHandle> m_captureTextures;
-    public Array<ShaderHandle, s_LightSpaceShaderCount> m_shaders;
     public Array<NwbSceneLight, s_ShaderMaxSceneLights> m_preflightedLights;
     public Array<f32, s_ShaderMaxSceneLights> m_preflightedCausticImportance;
     public LightSpacePlan m_preflightedPlan;
@@ -126,9 +118,8 @@ class LightSpaceShadowState : NoCopy{
 }
 
 class LightSpaceShadowRecorder{
-    public b8 cull(in LightSpaceShadowSnapshot snapshot, mut GraphicsRuntime graphics, mut GpuKernelPipelineCache kernelPipelineCache, mut CommandList commandList)const;
-    public b8 capture(in LightSpaceShadowSnapshot snapshot, in u32 viewIndex, in b8 transparent, mut CommandList commandList, mut GpuDescriptorHeap heap)const;
-    public b8 captureAllViews(in LightSpaceShadowSnapshot snapshot, in b8 transparent, mut CommandList commandList, mut GpuDescriptorHeap heap)const;
+    public b8 cull(in LightSpaceShadowSnapshot snapshot, mut GpuKernelCommandContext ctx)const;
+    public b8 captureAllViews(in LightSpaceShadowSnapshot snapshot, in b8 transparent, mut GpuGraphicsCommandContext ctx)const;
     public b8 resolve(
         in LightSpaceShadowSnapshot snapshot,
         in u32 frameIndex,
@@ -138,9 +129,7 @@ class LightSpaceShadowRecorder{
         mut GraphicsRuntime graphics,
         mut GpuKernelPipelineCache kernelPipelineCache,
         mut CommandList commandList,
-        mut GpuDescriptorHeap heap,
-        mut GpuTimingRecorder timing,
-        mut RhiTexture outputTexture
+        mut GpuTimingRecorder timing
     )const;
 }
 

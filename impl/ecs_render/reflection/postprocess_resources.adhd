@@ -4,6 +4,7 @@
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/deferred/bindless_resource_types.adhd>
+#include <impl/ecs_render/mesh/view_buffer.adhd>
 #include <impl/ecs_render/reflection/spatial_constants.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 #include <impl/ecs_render/reflection/history.adhd>
@@ -20,9 +21,9 @@ class ReflectionPostprocessSnapshot{
     public ReflectionRadianceBinding previous;
     public ReflectionRadianceBinding spatial;
     public u32 spatialRadiusIndex = 0u;
-    public GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot;
-    public u32 opaqueSpecularSlot = 0u;
-    public u32 viewSlot = 0u;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredResources;
+    public GpuTexture2D<f32x4> opaqueSpecular;
+    public GpuConstant<NwbMeshViewBuffer> view;
     public b8 temporalPipelineReady = false;
     public b8 spatialPipelineReady = false;
     public b8 spatialEnabled = false;

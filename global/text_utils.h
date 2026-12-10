@@ -94,23 +94,17 @@ template<typename StringT>
 }
 
 template<typename CharT>
-[[nodiscard]] inline BasicStringView<CharT> UnquoteDoubleQuotedView(const BasicStringView<CharT> text)noexcept(IsArithmetic_V<CharT>){
-    if(text.size() < 2u || text.front() != static_cast<CharT>('"') || text.back() != static_cast<CharT>('"'))
-        return BasicStringView<CharT>();
-    return text.substr(1u, text.size() - 2u);
-}
-
-template<typename CharT>
 [[nodiscard]] inline constexpr b8 IsAsciiDigit(CharT ch)noexcept(IsArithmetic_V<CharT>){
     return ch >= static_cast<CharT>('0') && ch <= static_cast<CharT>('9');
 }
 
 [[nodiscard]] inline constexpr b8 IsHexDigit(const char c)noexcept{
-    return IsAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    return ParseHexDigit(c).has_value();
 }
 
 [[nodiscard]] inline constexpr u32 HexDigitValue(const char c)noexcept{
-    return IsAsciiDigit(c) ? static_cast<u32>(c - '0') : static_cast<u32>((c >= 'a' && c <= 'f') ? (c - 'a' + 10) : (c - 'A' + 10));
+    const auto digit = ParseHexDigit(c);
+    return digit ? static_cast<u32>(*digit) : 0u;
 }
 
 [[nodiscard]] inline constexpr b8 IsBinaryDigit(const char c)noexcept{

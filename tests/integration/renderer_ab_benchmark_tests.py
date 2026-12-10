@@ -75,7 +75,7 @@ class CleanupFailureTests(unittest.TestCase):
             backend = mock.Mock()
             backend.close.side_effect = OSError("backend cleanup failed")
 
-            def write(path, _value):
+            def write(path, _value, **_kwargs):
                 if path.name == "cleanup_error.json":
                     raise OSError("report denied")
 

@@ -185,6 +185,22 @@ MatrixSingle Matrix3Transpose(in MatrixSingle m){
     return Transpose(MatrixSingle(VectorSingle(m[0u], 0.0f), VectorSingle(m[1u], 0.0f), VectorSingle(m[2u], 0.0f)));
 }
 
+void AddParallelAxisInertiaShift(
+    mut VectorSingle row0,
+    mut VectorSingle row1,
+    mut VectorSingle row2,
+    in f32 mass,
+    in VectorSingle offset
+){
+    const VectorSingle d = VectorSingle(offset.xyz, 0.0f);
+    const VectorSingle dSq = d * d;
+    const VectorSingle diag = (VectorSingle(dSq.yzxw) + VectorSingle(dSq.zxyw)) * mass;
+    const VectorSingle off = VectorSingle(d.xxyw) * VectorSingle(d.yzzw) * (-mass);
+    row0 = row0 + VectorSingle(diag.x, off.x, off.y, 0.0f);
+    row1 = row1 + VectorSingle(off.x, diag.y, off.z, 0.0f);
+    row2 = row2 + VectorSingle(off.y, off.z, diag.z, 0.0f);
+}
+
 MatrixSingle Matrix3InvertSymmetric(in MatrixSingle a){
     VectorSingle inv0 = VectorSingle(0.0f);
     f32x2u inv1 = f32x2u(0.0f, 0.0f);

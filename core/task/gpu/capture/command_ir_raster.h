@@ -80,6 +80,40 @@ struct GpuCommandIrEndRenderPassRecord{
     GpuCommandIrHeader header;
     GpuCommandIrRecordContext context;
 };
+
+struct GpuCommandIrSetComputeStateRecord{
+    GpuCommandIrHeader header;
+    GpuCommandIrRecordContext context;
+    u32 pipelineIndex = Limit<u32>::s_Max;
+    u32 indirectResourceIndex = Limit<u32>::s_Max;
+    u32 stateOwnerIndex = Limit<u32>::s_Max;
+    u32 reserved = 0u;
+};
+
+struct GpuCommandIrBindComputeHeapRecord{
+    GpuCommandIrHeader header;
+    GpuCommandIrRecordContext context;
+    u32 pipelineIndex = Limit<u32>::s_Max;
+    u32 heapOwnerIndex = Limit<u32>::s_Max;
+    u32 accelStructCount = 0u;
+    u32 accelStructHash = 0u;
+};
+
+struct GpuCommandIrDispatchRecord{
+    GpuCommandIrHeader header;
+    GpuCommandIrRecordContext context;
+    u32 groupsX = 0u;
+    u32 groupsY = 0u;
+    u32 groupsZ = 0u;
+    u32 reserved = 0u;
+};
+
+struct GpuCommandIrDispatchIndirectRecord{
+    GpuCommandIrHeader header;
+    GpuCommandIrRecordContext context;
+    u32 offsetBytes = 0u;
+    u32 reserved = 0u;
+};
 #pragma pack(pop)
 
 static_assert(sizeof(GpuCommandIrRasterVertexWire) == 16u);
@@ -88,7 +122,15 @@ static_assert(sizeof(GpuCommandIrBindGraphicsHeapRecord) == 24u);
 static_assert(sizeof(GpuCommandIrSetPushConstantsRecord) == 32u);
 static_assert(sizeof(GpuCommandIrDrawRecord) == s_GpuCommandIrDrawRecordBytes);
 static_assert(sizeof(GpuCommandIrEndRenderPassRecord) == 16u);
+static_assert(sizeof(GpuCommandIrSetComputeStateRecord) == 32u);
+static_assert(sizeof(GpuCommandIrBindComputeHeapRecord) == 32u);
+static_assert(sizeof(GpuCommandIrDispatchRecord) == 32u);
+static_assert(sizeof(GpuCommandIrDispatchIndirectRecord) == 24u);
 static_assert(IsStandardLayout_V<GpuCommandIrSetGraphicsStateRecord> && IsTriviallyCopyable_V<GpuCommandIrSetGraphicsStateRecord>);
+static_assert(IsStandardLayout_V<GpuCommandIrSetComputeStateRecord> && IsTriviallyCopyable_V<GpuCommandIrSetComputeStateRecord>);
+static_assert(IsStandardLayout_V<GpuCommandIrBindComputeHeapRecord> && IsTriviallyCopyable_V<GpuCommandIrBindComputeHeapRecord>);
+static_assert(IsStandardLayout_V<GpuCommandIrDispatchRecord> && IsTriviallyCopyable_V<GpuCommandIrDispatchRecord>);
+static_assert(IsStandardLayout_V<GpuCommandIrDispatchIndirectRecord> && IsTriviallyCopyable_V<GpuCommandIrDispatchIndirectRecord>);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -147,11 +189,36 @@ struct GpuCommandIrRasterTaskRecord{
     u8 dynamicStencilRefValue = 0u;
 };
 
+struct GpuCommandIrComputeStateDesc{
+    GpuGraphPipelineId pipeline;
+    ComputePipelineHandle pipelineOwner;
+    GpuGraphResourceId indirectResource;
+    BufferHandle indirectBuffer;
+};
+
+struct GpuCommandIrComputeTaskRecord{
+    GpuTaskId task;
+    GpuSubmissionPacketId packet;
+    GpuGraphPipelineId pipeline;
+    GpuGraphResourceId indirectResource;
+    GpuPhysicalQueueId queue;
+    u32 stateOwnerIndex = Limit<u32>::s_Max;
+    u32 heapOwnerIndex = Limit<u32>::s_Max;
+    u32 accelStructCount = 0u;
+    u32 accelStructHash = 0u;
+    u32 groupsX = 0u;
+    u32 groupsY = 0u;
+    u32 groupsZ = 0u;
+    u32 indirectOffsetBytes = 0u;
+    GpuCommandIrWireOpcode::Enum opcode = GpuCommandIrWireOpcode::SetComputeState;
+};
+
 struct GpuCommandIrDecodedRecord{
     GpuCommandIrWireOpcode::Enum opcode = GpuCommandIrWireOpcode::CopyBuffer;
     union{
         GpuCommandIrBuiltinTaskRecord builtin{};
         GpuCommandIrRasterTaskRecord raster;
+        GpuCommandIrComputeTaskRecord compute;
     };
 };
 
@@ -263,18 +330,39 @@ struct GpuCommandIrRasterHeapOwner{
     usize recordIndex = 0u;
 };
 
-struct GpuCommandIrRasterOwnerTable{
+struct GpuCommandIrComputeStateOwner{
+    ComputePipelineHandle pipeline;
+    BufferHandle indirectBuffer;
+    GpuGraphResourceId indirectResource;
+    usize recordIndex = 0u;
+};
+
+struct GpuCommandIrComputeHeapOwner{
+    ComputePipelineHandle pipeline;
+    GpuCommandIrOwnerAnchor lease;
+    GpuCommandIrOwnerAnchor descriptors;
+    GpuDescriptorHeap* heap = nullptr;
+    Array<GpuDescriptorHandle, s_MaxBoundAccelStructHandles> accelStructHandles{};
+    u32 accelStructCount = 0u;
+    usize recordIndex = 0u;
+};
+
+struct GpuCommandIrOwnerTable{
     GraphicsVector<GpuCommandIrRasterStateOwner> stateOwners;
     GraphicsVector<GpuCommandIrRasterHeapOwner> heapOwners;
+    GraphicsVector<GpuCommandIrComputeStateOwner> computeStateOwners;
+    GraphicsVector<GpuCommandIrComputeHeapOwner> computeHeapOwners;
     GpuDescriptorHeap* cachedLeaseHeap = nullptr;
     GraphicsArena* cachedLeaseArena = nullptr;
     GpuCommandIrOwnerAnchor cachedLease;
 
 
 public:
-    explicit GpuCommandIrRasterOwnerTable(GraphicsArena& arena)noexcept
+    explicit GpuCommandIrOwnerTable(GraphicsArena& arena)noexcept
         : stateOwners(arena)
         , heapOwners(arena)
+        , computeStateOwners(arena)
+        , computeHeapOwners(arena)
     {}
 };
 

@@ -357,8 +357,8 @@ class TextVisibleBakedTests : TextVisibleFixture{
             glyph.planeTop = planeOrigin.y;
             glyph.planeRight = planeEnd.x;
             glyph.planeBottom = planeEnd.y;
-            AppendArenaElement<FontAtlasGroup>(payload.groups);
-            mut FontAtlasGroup group = payload.groups.back();
+            AppendArenaElement<FontImageGroup>(payload.groups);
+            mut FontImageGroup group = payload.groups.back();
             group.width = 64u;
             group.height = 64u;
             group.pixels.resize(64u * 64u * 4u, 192u);
@@ -414,8 +414,8 @@ class TextVisibleCoverageTests : TextVisibleFixture{
         const VectorSingle planeEnd = VectorSingle(glyph.planeLeft, glyph.planeTop, 0.0f, 0.0f) + VectorSingle(cast<f32>(glyph.width), cast<f32>(glyph.height), 0.0f, 0.0f) * VectorSingle(bakeScale);
         glyph.planeRight = planeEnd.x;
         glyph.planeBottom = planeEnd.y;
-        AppendArenaElement<FontAtlasGroup>(payload.groups);
-        mut FontAtlasGroup group = payload.groups.back();
+        AppendArenaElement<FontImageGroup>(payload.groups);
+        mut FontImageGroup group = payload.groups.back();
         group.width = 64u;
         group.height = 64u;
         group.pixels.resize(64u * 64u * 4u, 255u);
@@ -1151,7 +1151,7 @@ void VerifyUiTextRegionTests_SelectableMetricsUseEveryStatePaddingAndMinimumWith
         const SelectablePaintFlags flags = flagCases[flagIndex];
         self.m_paint.begin(DisplayMetrics(800.0f, 600.0f, 1.0f, 1.0f), generation, self.m_skinGeneration, MakeUiFixtureAssetRef<UiSkin>(s_TestSkinPath), self.m_skin);
         ++generation;
-        ASSERT_TRUE(PaintSelectable(self.m_paint, self.m_text, self.m_skin, layout.value(), textBounds.value(), metrics.value().padding, Rect(20.0f, 30.0f, 180.0f, 70.0f), Rect(0.0f, 0.0f, 800.0f, 600.0f), style, flags, Color(), Color()));
+        ASSERT_TRUE(PaintSelectable(self.m_paint, self.m_text, layout.value(), textBounds.value(), metrics.value().padding, Rect(20.0f, 30.0f, 180.0f, 70.0f), Rect(0.0f, 0.0f, 800.0f, 600.0f), style, flags, Color(), Color()));
         const DrawSnapshot snapshot = self.m_paint.freeze();
         ExpectUiTextGlyphRegion(snapshot, Rect(29.0f, 41.0f, 158.0f, 44.0f));
         Vector<Vertex> glyphs = Vector<Vertex>();

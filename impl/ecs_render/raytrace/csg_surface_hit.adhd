@@ -142,6 +142,9 @@ NwbRayTraceCsgBoundaryCheck NwbRayTraceCsgCheckedBoundary(in NwbRayTraceGeometry
 #endif
 
 NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
+#if NWB_CSG_RAY_HARDWARE
+    in GpuAccelStruct tlas,
+#endif
     in u32 contextSlot,
     in u32 materialSlot,
     in u32 instanceIndex,
@@ -154,6 +157,9 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
 #endif
 ){
     const NwbCsgRayResolution resolution = NwbCsgRayResolveBoundary(
+#if NWB_CSG_RAY_HARDWARE
+        tlas,
+#endif
         contextSlot,
         materialSlot,
         instanceIndex,
@@ -188,6 +194,9 @@ NwbRayTraceGeometryHit NwbRayTraceCsgGeometryHit(
 }
 
 void NwbRayTraceCsgClosestGeometryHit(
+#if NWB_CSG_RAY_HARDWARE
+    in GpuAccelStruct tlas,
+#endif
     in u32 contextSlot,
     in u32 materialSlot,
     in VectorSingle origin,
@@ -195,16 +204,17 @@ void NwbRayTraceCsgClosestGeometryHit(
     in f32 minimum,
     mut NwbRayTraceGeometryHit closest
 ){
-    const ByteAddressBuffer contextBuffer = NwbHeapRawBufferUniform(contextSlot);
-    const u32 activeOffset = contextBuffer.Load(s_ShaderCsgRayContextActiveBaseOffset);
-    const u32 activeCount = contextBuffer.Load(s_ShaderCsgRayContextActiveCountOffset);
-    for(u32 index = 0u; index < activeCount; ++index){
-        const u32 instanceIndex = contextBuffer.Load(activeOffset + index * s_ShaderCsgRayActiveIndexBytes);
+    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
+    for(u32 index = 0u; index < csgHeader.activeReceiverCount; ++index){
+        const u32 instanceIndex = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
         const NwbCsgRayInstance instance = NwbCsgRayLoadInstance(contextSlot, instanceIndex);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(instance);
         if(!NwbCsgRayBoundsIntersect(instance, root, origin, direction, minimum, closest.distance))
             continue;
         const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(
+#if NWB_CSG_RAY_HARDWARE
+            tlas,
+#endif
             contextSlot,
             materialSlot,
             instanceIndex,

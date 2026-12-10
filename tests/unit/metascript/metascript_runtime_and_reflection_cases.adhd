@@ -1128,3 +1128,39 @@ NWB_ADHD_GTEST(AdhdCompiler, SimdProductPlusZeroPreservesNegativeZeroAddition, V
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+class WrappedArenaInnerPayload{
+    public Vector<String> tags;
+}
+
+class WrappedArenaOuterEntry{
+    public Optional<WrappedArenaInnerPayload> payload;
+}
+
+void AssignWrappedOptionalFromScratch(mut WrappedArenaOuterEntry outEntry){
+    WrappedArenaInnerPayload localPayload;
+    localPayload.tags.emplace_back("first_nontrivial_long_string_exceeding_sso");
+    localPayload.tags.emplace_back("second_nontrivial_long_string_exceeding_sso");
+    outEntry.payload = localPayload;
+}
+
+void VerifyWrappedOptionalOwnerArenaRebind(){
+    WrappedArenaOuterEntry entry;
+    AssignWrappedOptionalFromScratch(entry);
+    ASSERT_TRUE(entry.payload.has_value());
+    ASSERT_EQ(entry.payload.value().tags.size(), 2u);
+    EXPECT_EQ(StringView(entry.payload.value().tags[0u]), "first_nontrivial_long_string_exceeding_sso");
+    EXPECT_EQ(StringView(entry.payload.value().tags[1u]), "second_nontrivial_long_string_exceeding_sso");
+
+    const WrappedArenaOuterEntry copied = entry;
+    ASSERT_TRUE(copied.payload.has_value());
+    ASSERT_EQ(copied.payload.value().tags.size(), 2u);
+    EXPECT_EQ(StringView(copied.payload.value().tags[0u]), "first_nontrivial_long_string_exceeding_sso");
+    EXPECT_EQ(StringView(copied.payload.value().tags[1u]), "second_nontrivial_long_string_exceeding_sso");
+}
+
+NWB_ADHD_GTEST(AdhdCompiler, WrappedOptionalOwnerArenaRebind, VerifyWrappedOptionalOwnerArenaRebind)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+

@@ -75,7 +75,6 @@ b8 GpuTaskScheduler::executeAcceptedFrontierTask(
 b8 GpuTaskScheduler::executeTask(
     const GpuCompiledGraph& compiled,
     GpuTaskId task,
-    const GpuTaskGraphTaskRecordedCallback& onRecorded,
     const GpuTaskGraphTaskAcceptedCallback& onAccepted,
     GpuTaskGraph& graph,
     GpuRecordedGraph& recorded,
@@ -83,7 +82,19 @@ b8 GpuTaskScheduler::executeTask(
     GpuTimingRecorder& timing
 )const{
     Alloc::ScratchArena scratch;
-    return executeTask(compiled, task, &onRecorded, &onAccepted, scratch, graph, recorded, transaction, &timing);
+    return executeTask(compiled, task, &onAccepted, scratch, graph, recorded, transaction, &timing);
+}
+
+b8 GpuTaskScheduler::executeTask(
+    const GpuCompiledGraph& compiled,
+    GpuTaskId task,
+    GpuTaskGraph& graph,
+    GpuRecordedGraph& recorded,
+    GpuGraphSubmissionTransaction& transaction,
+    GpuTimingRecorder& timing
+)const{
+    Alloc::ScratchArena scratch;
+    return executeTask(compiled, task, nullptr, scratch, graph, recorded, transaction, &timing);
 }
 
 template<typename Fn>
@@ -97,7 +108,7 @@ b8 GpuTaskScheduler::executeWithinDeviceOperation(
     DeviceOperation deviceOperation(*this);
     if(!deviceOperation.m_admitted)
         return false;
-    const GpuNativePacketRecorder recorder(device(), timingRecorder);
+    const GpuNativePacketRecorder recorder(device(), timingRecorder, m_persistentStateTracker);
     return Forward<Fn>(fn)(recorder);
 }
 
@@ -167,7 +178,6 @@ b8 GpuTaskScheduler::executeAcceptedFrontierTask(
 b8 GpuTaskScheduler::executeTask(
     const GpuCompiledGraph& compiledGraph,
     const GpuTaskId task,
-    const GpuTaskGraphTaskRecordedCallback* const recordedCallback,
     const GpuTaskGraphTaskAcceptedCallback* const acceptedCallback,
     Alloc::ScratchArena& scratchArena,
     GpuTaskGraph& graph,
@@ -180,7 +190,7 @@ b8 GpuTaskScheduler::executeTask(
         timingRecorder,
         outFailedPacket,
         [&](const GpuNativePacketRecorder& recorder){
-            return recordAndSubmitTask(compiledGraph, recorder, task, recordedCallback, acceptedCallback, scratchArena, graph, recordedGraph, transaction, outFailedPacket);
+            return recordAndSubmitTask(compiledGraph, recorder, task, acceptedCallback, scratchArena, graph, recordedGraph, transaction, outFailedPacket);
         }
     );
 }
@@ -301,7 +311,6 @@ const TaskCallback* TaskCallbackBindings<TaskCallback>::find(const GpuTaskId tas
     return nullptr;
 }
 
-template class TaskCallbackBindings<GpuTaskGraphTaskRecordedCallback>;
 template class TaskCallbackBindings<GpuTaskGraphTaskAcceptedCallback>;
 
 

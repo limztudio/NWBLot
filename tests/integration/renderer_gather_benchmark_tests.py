@@ -258,7 +258,7 @@ class RendererGatherBenchmarkAnalysisTests(unittest.TestCase):
             source.mkdir()
             mesh = source / "mesh.nwb"
             mesh.write_bytes(LIT_MESH_ASSET_R_N)
-            surface = root / "template.surface"
+            surface = root / "template_provider.adhd"
             surface.write_bytes(b"// surface\r\n")
             output = root / LIT_GENERATED
             arguments = ["--source-root", str(source), "--mesh-template", str(mesh), "--surface-template", str(surface), "--output-root", str(output)]

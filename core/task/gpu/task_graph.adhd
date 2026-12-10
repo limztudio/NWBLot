@@ -4,20 +4,33 @@
 
 [cpp_header("<core/task/gpu/task_graph.h>"), cpp_name("::NWB::Core::GpuTaskGraph")]
 extern class GpuTaskGraph{
+    Expected<GpuTaskId> addBuildBlasTask(...);
+    Expected<GpuTaskId> addBuildTlasTask(...);
     Expected<GpuTaskId> addClearBufferTask(...);
     Expected<GpuTaskId> addClearTextureRectUIntTask(...);
     Expected<GpuTaskId> addClearTextureTask(...);
+    Expected<GpuTaskId> addComputePassTask(...);
     Expected<GpuTaskId> addCopyBufferTask(...);
     Expected<GpuTaskId> addCopyBufferRegions(in GpuTaskDesc desc, in Span<GpuCopyBufferTaskRegion> regions);
     Expected<GpuTaskId> addCopyTextureTask(...);
     Expected<GpuTaskId> addCopyTextureRegions(in GpuTaskDesc desc, in Span<GpuCopyTextureTaskRegion> regions, mut QueueSubmissionToken acceptedToken);
+    Expected<GpuTaskId> addGraphicsPassTask(...);
+    Expected<GpuTaskId> addMeshletPassTask(...);
     Expected<GpuTaskId> addPayloadTaskFrom<T>(in GpuTaskDesc desc, in auto factory);
     Expected<GpuTaskId> addPayloadTask(in GpuTaskDesc desc, in auto payload);
     Expected<GpuTaskId> addPreparedPayloadTask(in GpuTaskDesc desc, mut auto payload);
+    Expected<GpuTaskId> addRayTracingPassTask(...);
+    Expected<GpuTaskId> addReadbackBufferTask(...);
+    Expected<GpuTaskId> addReadbackTextureTask(...);
     Expected<GpuTaskId> addResolveTextureTask(...);
     Expected<GpuTaskId> addTask(...);
+    Expected<GpuTaskId> addBarrierTask(in GpuTaskDesc desc, in GpuTaskCommandRequirements commands, in GpuTaskLifecycleHooks hooks);
+    Expected<GpuTaskId> addBarrierTask(in GpuTaskDesc desc, in GpuTaskCommandRequirements commands);
+    Expected<GpuTaskId> addBarrierTask(in GpuTaskDesc desc);
     Expected<GpuTaskId> addUploadBufferTask(...);
     Expected<GpuTaskId> addUploadTextureTask(...);
+    Expected<GpuUploadAllocation> allocateUploadData(...);
+    Expected<GpuUploadAllocation> allocateUploadElements<T>(in usize count);
     Expected<GpuUploadBlobId> copyAlignedUploadBytes(in BinaryByteView bytes, in usize alignment);
     Expected<GpuUploadBlobId> copyUploadElements<T>(in Span<T> elements);
     Expected<GpuUploadBlobId> copyUploadValue(in auto value);
@@ -29,14 +42,19 @@ extern class GpuTaskGraph{
     Expected<GpuGraphResourceId> importBuffer(...);
     Expected<GpuGraphPipelineId> importComputePipeline(...);
     Expected<GpuExternalCompletionId> importExternalCompletion(...);
+    Expected<GpuExternalCompletionId> importHostSignalCompletion(...);
+    Expected<GpuExternalCompletionId> importCpuTaskCompletion(...);
     Expected<GpuGraphPipelineId> importGraphicsPipeline(...);
     Expected<GpuGraphResourceId> importHazardDomain(...);
+    Expected<GpuGraphPipelineId> importMeshletPipeline(...);
     Expected<GpuGraphPipelineId> importPipeline(...);
+    Expected<GpuGraphPipelineId> importRayTracingPipeline(...);
     Expected<GpuGraphResourceId> importResource(...);
     Expected<GpuGraphResourceSetId> importResourceSet(...);
     Expected<GpuGraphResourceId> importTexture(...);
     void reset(...);
     b8 setNormalExecutionPrelude(...);
+    b8 setUploadDevice(...);
     b8 tryReset(...);
 };
 

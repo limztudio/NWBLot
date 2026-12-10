@@ -12,31 +12,31 @@
 class LightSpaceShadowGraphInputs{
     public mut GraphicsRuntime graphics;
     public mut GpuKernelPipelineCache kernelPipelineCache;
+    public mut GpuGraphicsPipelineCache graphicsPipelineCache;
     public in b8 shadowPrepared;
     public FrozenLightSpaceShadowHandle snapshot;
     public GpuTaskId dependency;
     public Span<GpuTaskResourceUse> sceneReads;
     public Span<GpuTaskResourceSetUse> sceneReadSets;
-    public Span<GpuTaskExternalStateSource> stateSources;
 
     public LightSpaceShadowGraphInputs(
         mut GraphicsRuntime graphics,
         mut GpuKernelPipelineCache kernelPipelineCache,
+        mut GpuGraphicsPipelineCache graphicsPipelineCache,
         in borrow b8 shadowPrepared,
         in FrozenLightSpaceShadowHandle snapshot,
         in GpuTaskId dependency,
         in Span<GpuTaskResourceUse> sceneReads,
-        in Span<GpuTaskResourceSetUse> sceneReadSets,
-        in Span<GpuTaskExternalStateSource> stateSources
+        in Span<GpuTaskResourceSetUse> sceneReadSets
     ){
         this.graphics = graphics;
         this.kernelPipelineCache = kernelPipelineCache;
+        this.graphicsPipelineCache = graphicsPipelineCache;
         this.shadowPrepared = shadowPrepared;
         this.snapshot = snapshot;
         this.dependency = dependency;
         this.sceneReads = sceneReads;
         this.sceneReadSets = sceneReadSets;
-        this.stateSources = stateSources;
     }
 }
 

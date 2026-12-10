@@ -33,7 +33,6 @@ const Name s_ShadowResourceInstanceMaterial = "shadow_instance_material";
 const Name s_ShadowResourceInstanceContext = "shadow_instance_context";
 const Name s_ShadowResourceMaterialTyped = "shadow_material_typed";
 const Name s_SoftwareShadowEdgeList = "sw_shadow_edge_list";
-const Name s_SoftwareShadowShaderScope = "ECSRender_SwShadowTransparentSoft";
 const Name s_ShadowDeferredBindlessSlotsUpload = "render.deferred.bindless_slots_upload";
 const Name s_ShadowRaytraceMaterialContextSlotsUpload = "render.raytrace.material_context_slots_upload";
 const Name s_ShadowRaytraceCsgContext = "render.raytrace.csg_context";
@@ -84,8 +83,6 @@ const StringView s_TransparentMomentsBLabel = "Transparent Shadow Moments B";
 const StringView s_ShadowEdgeCounterName = "render.shadow_visibility.edge_counter";
 const StringView s_ShadowEdgeCounterLabel = "Shadow Edge Counter";
 const usize s_ShadowInstanceMaterialInitialCapacity = 128u;
-const StringView s_SwTransparentAdaptiveDisabledVariant = "NWB_SW_TRANSPARENT_ADAPTIVE=0";
-const StringView s_SwTransparentAdaptiveEnabledVariant = "NWB_SW_TRANSPARENT_ADAPTIVE=1";
 const u32 s_HwTransparentCrossingsBufferIndex = 0u;
 const u32 s_HwTransparentOverflowListBufferIndex = 1u;
 const u32 s_HwTransparentOverflowArgsBufferIndex = 2u;
@@ -108,11 +105,8 @@ const StringView s_ShadowTraceSoftwareNodeIdentitySuffix = ":shadow_trace_sw_nod
 const StringView s_ShadowTraceSoftwarePositionIdentitySuffix = ":shadow_trace_sw_position";
 const StringView s_ShadowTraceSoftwareIndexIdentitySuffix = ":shadow_trace_sw_index";
 const StringView s_ShadowTraceSoftwareAttributeIdentitySuffix = ":shadow_trace_sw_attribute";
-const StringView s_ShadowResolveScalarVariant = "NWB_SHADOW_RESOLVE_CHANNELS=1";
-const StringView s_ShadowResolveRgbVariant = "NWB_SHADOW_RESOLVE_CHANNELS=3";
 const usize s_ShadowPrepareResourceSetUseCapacity = 3u;
 const usize s_ShadowPrepareResourceUseCapacity = 19u;
-const usize s_ShadowVisibilityStateSourceCapacity = 2u;
 const usize s_ShadowVisibilityResourceUseCapacity = 40u;
 const u32 s_ShadowHistorySelectorCount = 2u;
 const usize s_SoftShadowOpaqueResourceUseCapacity = 18u;
@@ -338,21 +332,9 @@ class ShadowTraceBufferRecord{
     public b8 accepted;
 }
 
-class OpaqueSoftShadowResolveOptions{
+class SoftShadowResolveOptions{
     public b8 frontIsA = false;
     public b8 temporalActive = false;
-    public b8 dispatchResolve = false;
-    public b8 dispatchResolveTail = false;
-    public SoftShadowOpaqueResolvePhase phase = SoftShadowOpaqueResolvePhase::TemporalAndWavelet;
-}
-
-class TransparentSoftShadowResolveOptions{
-    public b8 frontIsA = false;
-    public b8 temporalActive = false;
-    public b8 dispatchResolve = false;
-    public b8 dispatchResolveTail = false;
-    public b8 splitResolve = false;
-    public b8 dispatchTemporalMerge = false;
 }
 
 class SoftShadowDenoiseDispatchOptions{
@@ -392,11 +374,13 @@ class SoftwareTransparentSamplingState{
 
 void ResetSoftShadowTemporalHistoryState(
     mut b8 outSoftShadowTemporalSeeded,
+    mut b8 outSoftTransparentTemporalSeeded,
     mut b8 outSoftShadowTemporalHistoryAdvancePending,
     mut b8 outPrevWorldToClipValid,
     mut u32 outSoftShadowHistoryFrontIsA
 ){
     outSoftShadowTemporalSeeded = false;
+    outSoftTransparentTemporalSeeded = false;
     outSoftShadowTemporalHistoryAdvancePending = false;
     outPrevWorldToClipValid = false;
     outSoftShadowHistoryFrontIsA = 1u;

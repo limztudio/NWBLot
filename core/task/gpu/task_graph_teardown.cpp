@@ -31,19 +31,18 @@ GpuTaskGraph::PayloadLifetimeScope::~PayloadLifetimeScope()noexcept(false){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 GpuTaskGraph::retireTaskPayloads(){
-    {
-        NothrowScopedLock lock(m_lifecycleMutex);
-        if(
-            m_activeDiscardNotificationCount != 0u
-            || m_activePacketRecordingClaimCount.load(MemoryOrder::acquire) != 0u
-            || m_activeRecordingPreparationSerial != 0u
-            || m_submissionBindingState == SubmissionBindingState::Active
-            || m_submissionBindingState == SubmissionBindingState::ExceptionClosing
-        )
-            return false;
-        if(!tryBeginTeardownWithinLock())
-            return false;
+b8 GpuTaskGraph::tryAcquireTeardownWithinLock(const b8 requireActivityFlagForScan)noexcept{
+    if(
+        m_activeDiscardNotificationCount != 0u
+        || m_activePacketRecordingClaimCount.load(MemoryOrder::acquire) != 0u
+        || m_activeRecordingPreparationSerial != 0u
+        || m_submissionBindingState == SubmissionBindingState::Active
+        || m_submissionBindingState == SubmissionBindingState::ExceptionClosing
+    )
+        return false;
+    if(!tryBeginTeardownWithinLock())
+        return false;
+    if(!requireActivityFlagForScan || m_hasTaskLifecycleActivity){
         m_hasTaskLifecycleActivity = true;
         for(const GpuTaskNode& task : m_tasks){
             const TaskLifecycleState::Enum state = task.lifecycleState();
@@ -52,6 +51,15 @@ b8 GpuTaskGraph::retireTaskPayloads(){
                 return false;
             }
         }
+    }
+    return true;
+}
+
+b8 GpuTaskGraph::retireTaskPayloads(){
+    {
+        NothrowScopedLock lock(m_lifecycleMutex);
+        if(!tryAcquireTeardownWithinLock(false))
+            return false;
     }
 
     ScopeExit reopenDeclarations([this]()noexcept{
@@ -171,13 +179,6 @@ void GpuTaskGraph::destroyReusableStateSnapshots()noexcept{
     for(const auto states : m_reusableStateSnapshots)
         DestroyArenaObjectNoexcept(m_arena, states.get());
     m_reusableStateSnapshots.clear();
-}
-
-void GpuTaskGraph::destroyTaskStateSnapshots()noexcept{
-    static_assert(IsNothrowDestructible_V<CommandListResourceStateHandoff>);
-    for(const auto states : m_externalStateSnapshots)
-        recycleOrDestroyStateSnapshot(states);
-    m_externalStateSnapshots.clear();
 }
 
 void GpuTaskGraph::destroyResourceStateSnapshots()noexcept{

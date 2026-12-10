@@ -57,10 +57,6 @@ class BoundaryPaths:
     output_directory: Path
 
 
-def default_output_directory(root: Path) -> Path:
-    return AB_LAUNCH.default_ab_output_directory(root, LIT_HARDWARE_SHADOW_BOUNDARY)
-
-
 def require_diagnostic_configuration(config: str) -> None:
     if config not in DIAGNOSTIC_CONFIGURATIONS:
         raise SystemExit("hardware-shadow-boundary requires --config dbg or --config opt because fin omits the warning " "diagnostics used to reject transient hardware-shadow route degradation")
@@ -76,10 +72,6 @@ def resolve_paths(args: argparse.Namespace, settings) -> BoundaryPaths:
     runtime_directory = AB_LAUNCH.resolve_ab_runtime_directory(settings, args.runtime_dir, RUNTIME_DIRECTORY)
     output_directory = AB_LAUNCH.resolve_ab_output_directory(settings, args.output_dir, LIT_HARDWARE_SHADOW_BOUNDARY)
     return BoundaryPaths(healthy_executable, baseline_executable, runtime_directory, output_directory)
-
-
-def build_benchmark_targets(args: argparse.Namespace, settings, environment) -> None:
-    BuildController.build_target(args, settings, HEALTHY_TARGET, environment)
 
 
 def runner_command(args: argparse.Namespace, paths: BoundaryPaths) -> List[object]:

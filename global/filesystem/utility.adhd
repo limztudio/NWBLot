@@ -27,9 +27,6 @@ extern String PathToGenericString(in auto a0);
 extern String PathToString(in auto a0);
 
 
-[cpp_header("<global/filesystem/utility.h>"), cpp_name("::FirstPathComponent")]
-extern Path FirstPathComponent(in Path path);
-
 [cpp_header("<global/filesystem/utility.h>"), cpp_name("::NativePathSize")]
 extern usize NativePathSize(in Path path);
 

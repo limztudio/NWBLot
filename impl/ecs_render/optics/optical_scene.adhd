@@ -31,7 +31,7 @@ class RayTracingOpticalRuntimeBounds{
 }
 
 class RayTracingOpticalSceneGather{
-    public RayTracingOpticalSceneHeaderGpu header;
+    public NwbOpticalSceneHeader header;
     public Vector<NwbOpticalInstance> instances;
     public Vector<RayTracingOpticalRuntimeBounds> runtimeBounds;
     public b8 hasBounds = false;
@@ -45,7 +45,7 @@ class RayTracingOpticalSceneGather{
     }
 
     public void reset(in usize capacity){
-        this.header = RayTracingOpticalSceneHeaderGpu();
+        this.header = NwbOpticalSceneHeader();
         this.instances.clear();
         this.runtimeBounds.clear();
         this.instances.reserve(capacity);
@@ -98,13 +98,12 @@ class RayTracingOpticalSceneGather{
     }
 }
 
-static_assert(size_of<RayTracingOpticalSceneHeaderGpu>() == s_ShaderRtOpticalSceneHeaderBytes);
-static_assert(offset_of<RayTracingOpticalSceneHeaderGpu>(transparentCount) == s_ShaderRtOpticalSceneTransparentCountOffset);
-static_assert(offset_of<RayTracingOpticalSceneHeaderGpu>(flags) == s_ShaderRtOpticalSceneFlagsOffset);
-static_assert(size_of<NwbOpticalInstance>() == s_ShaderRtOpticalInstanceBytes);
-static_assert(offset_of<NwbOpticalInstance>(priority) == s_ShaderRtOpticalInstancePriorityOffset);
-static_assert(offset_of<NwbOpticalInstance>(mode) == s_ShaderRtOpticalInstanceBoundaryOffset);
-static_assert(offset_of<NwbOpticalInstance>(flags) == s_ShaderRtOpticalInstanceFlagsOffset);
+static_assert(size_of<NwbOpticalSceneHeader>() == 32u);
+static_assert(is_standard_layout<NwbOpticalSceneHeader>());
+static_assert(is_trivially_copyable<NwbOpticalSceneHeader>());
+static_assert(size_of<NwbOpticalInstance>() == 16u);
+static_assert(is_standard_layout<NwbOpticalInstance>());
+static_assert(is_trivially_copyable<NwbOpticalInstance>());
 static_assert(align_of<RayTracingOpticalRuntimeBounds>() >= 16u);
 static_assert(offset_of<RayTracingOpticalRuntimeBounds>(objectToWorld) % 16u == 0u);
 

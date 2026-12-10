@@ -8,6 +8,7 @@
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
 #include <impl/ecs_render/raytrace/graph_snapshots.adhd>
 #include <impl/ecs_render/raytrace/types.adhd>
+#include <impl/ecs_render/bvh/scene_refit_constants.adhd>
 #include <impl/ecs_render/raytrace/renderer_raytracing_state.adhd>
 #include <impl/ecs_render/refraction/refraction_renderer.adhd>
 #include <impl/ecs_render/shadow/soft_shadow_wavelet.adhd>
@@ -49,7 +50,7 @@ class RayTracingSceneGatherScratch : NoCopy{
     public Vector<RayTracingInstanceWorldBounds> tlasInstanceWorldBounds;
     public Vector<u32> tlasEntityIds;
     public Vector<NwbSwBvhInstance> swInstances;
-    public Vector<SoftwareSceneRefitInstanceGpu> swSceneRefitInputs;
+    public Vector<NwbSceneRefitInstance> swSceneRefitInputs;
     public Vector<BufferHandle> swSceneRefitRoots;
     public Vector<SceneBvhPrimitiveCalculation> swInstanceBvhPrimitives;
     public Vector<PreparedSceneSwBvhMesh> swPreparedMeshes;

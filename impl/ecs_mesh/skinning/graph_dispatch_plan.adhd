@@ -24,43 +24,37 @@ class MeshSkinningRuntimeResources{
     public u32 jointCount = 0u;
     public GpuOwnedBuffer<GpuBuffer<MeshSkinningInfluenceGpu>> skinBuffer;
     public GpuOwnedBuffer<GpuBuffer<SkeletonJointMatrix>> jointPaletteBuffer;
-    public GpuOwnedBuffer<GpuConstant<MeshSkinningBindlessResourceSlots>> bindlessResourceSlotsBuffer;
-    public MeshSkinningBindlessResourceSlots bindlessResourceSlots;
+    public Vector<MeshSkinningInfluenceGpu> pendingSkinInfluences;
+    public b8 pendingSkinUpload = false;
+    public MeshSkinningBindlessHandles bindlessHandles;
     public GpuDescriptorTracker descriptors;
-    public b8 bindlessResourceSlotsUploaded = false;
 
     public b8 hasPersistentHeapDescriptors(in b8 hasActiveSkin, in b8 hasAttributeBuffer)const{
-        if(!this.bindlessResourceSlotsBuffer.valid())
-            return false;
-        in GpuDescriptorHandle slotsHandle = this.bindlessResourceSlotsBuffer.descriptor.descriptor;
-        if(!slotsHandle.valid() || slotsHandle.descriptorClass() != GpuDescriptorClass::UniformBuffer)
-            return false;
-
-        if(!this.bindlessResourceSlots.restPosition.valid()
-            || !this.bindlessResourceSlots.skinnedPosition.valid()
-            || !this.bindlessResourceSlots.restNormal.valid()
-            || !this.bindlessResourceSlots.skinnedNormal.valid()
-            || !this.bindlessResourceSlots.restTangent.valid()
-            || !this.bindlessResourceSlots.skinnedTangent.valid()
-            || !this.bindlessResourceSlots.meshletDesc.valid()
-            || !this.bindlessResourceSlots.positionRefDeltas.valid()
-            || !this.bindlessResourceSlots.attributeRefDeltas.valid()
-            || !this.bindlessResourceSlots.attributeSkins.valid()
-            || !this.bindlessResourceSlots.localVertexRefs.valid()
-            || !this.bindlessResourceSlots.primitiveIndices.valid()
-            || !this.bindlessResourceSlots.meshletBounds.valid()
-            || !this.bindlessResourceSlots.meshletLocalBounds.valid()
-            || !this.bindlessResourceSlots.localBounds.valid()
+        if(!this.bindlessHandles.restPosition.valid()
+            || !this.bindlessHandles.skinnedPosition.valid()
+            || !this.bindlessHandles.restNormal.valid()
+            || !this.bindlessHandles.skinnedNormal.valid()
+            || !this.bindlessHandles.restTangent.valid()
+            || !this.bindlessHandles.skinnedTangent.valid()
+            || !this.bindlessHandles.meshletDesc.valid()
+            || !this.bindlessHandles.positionRefDeltas.valid()
+            || !this.bindlessHandles.attributeRefDeltas.valid()
+            || !this.bindlessHandles.attributeSkins.valid()
+            || !this.bindlessHandles.localVertexRefs.valid()
+            || !this.bindlessHandles.primitiveIndices.valid()
+            || !this.bindlessHandles.meshletBounds.valid()
+            || !this.bindlessHandles.meshletLocalBounds.valid()
+            || !this.bindlessHandles.localBounds.valid()
         )
             return false;
 
         if(hasActiveSkin){
-            if(!this.skinBuffer.valid() || !this.bindlessResourceSlots.skinInfluences.valid())
+            if(!this.skinBuffer.valid() || !this.bindlessHandles.skinInfluences.valid())
                 return false;
-            if(!this.jointPaletteBuffer.valid() || !this.bindlessResourceSlots.jointPalette.valid())
+            if(!this.jointPaletteBuffer.valid() || !this.bindlessHandles.jointPalette.valid())
                 return false;
         }
-        if(hasAttributeBuffer && !this.bindlessResourceSlots.attributeBuffer.valid())
+        if(hasAttributeBuffer && !this.bindlessHandles.attributeBuffer.valid())
             return false;
         return true;
     }
@@ -69,8 +63,7 @@ class MeshSkinningRuntimeResources{
 class MeshSkinningGraphDispatchPlan{
     public RuntimeMeshHandle handle;
     public u64 deformationCandidate = 0u;
-    public BufferHandle bindlessResourceSlotsBuffer;
-    public GpuGraphResourceId bindlessResourceSlotsResource;
+    public usize jointPaletteUploadOffset = 0u;
     public GpuGraphResourceId restPositionResource;
     public GpuGraphResourceId restNormalResource;
     public GpuGraphResourceId restTangentResource;
@@ -93,10 +86,8 @@ class MeshSkinningGraphDispatchPlan{
     public u32 skinCount = 0u;
     public u32 jointCount = 0u;
     public u32 skinningMode = cast<u32>(SkeletonSkinningMode::LinearBlend);
-    public GpuConstant<MeshSkinningBindlessResourceSlots> bindlessResourceSlots;
-    public GpuDescriptorHandle bindlessResourceSlotsDescriptor = GpuDescriptorHandleInvalid();
     public MeshSkinningSubmissionCommit submissionCommit;
-    public MeshSkinningBindlessResourceSlots bindlessResourceSlotsPayload;
+    public MeshSkinningBindlessHandles bindlessHandles;
     public b8 hasActiveSkin = false;
     public b8 copiedRestStreams = false;
     public b8 updatesMeshletBounds = false;
@@ -104,28 +95,28 @@ class MeshSkinningGraphDispatchPlan{
 }
 
 class MeshSkinningLocalBoundsDispatch{
-    public GpuGraphResourceId bindlessResourceSlotsResource;
     public GpuGraphResourceId meshletLocalBoundsResource;
     public GpuGraphResourceId localBoundsResource;
     public u32 meshletCount;
-    public GpuConstant<MeshSkinningBindlessResourceSlots> bindlessResourceSlots;
+    public GpuBuffer<NwbRuntimeMeshBounds> meshletLocalBounds;
+    public GpuBuffer<NwbRuntimeMeshBounds> localBounds;
 
     public MeshSkinningLocalBoundsDispatch(){
         this.meshletCount = 0u;
     }
 
     public MeshSkinningLocalBoundsDispatch(
-        in GpuGraphResourceId inBindlessResourceSlotsResource,
         in GpuGraphResourceId inMeshletLocalBoundsResource,
         in GpuGraphResourceId inLocalBoundsResource,
         in u32 inMeshletCount,
-        in GpuConstant<MeshSkinningBindlessResourceSlots> inBindlessResourceSlots
+        in GpuBuffer<NwbRuntimeMeshBounds> inMeshletLocalBounds,
+        in GpuBuffer<NwbRuntimeMeshBounds> inLocalBounds
     ){
-        this.bindlessResourceSlotsResource = inBindlessResourceSlotsResource;
         this.meshletLocalBoundsResource = inMeshletLocalBoundsResource;
         this.localBoundsResource = inLocalBoundsResource;
         this.meshletCount = inMeshletCount;
-        this.bindlessResourceSlots = inBindlessResourceSlots;
+        this.meshletLocalBounds = inMeshletLocalBounds;
+        this.localBounds = inLocalBounds;
     }
 }
 

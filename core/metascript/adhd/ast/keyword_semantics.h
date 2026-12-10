@@ -134,7 +134,14 @@ public:
     inline static constexpr MStringView s_ShaderDefine = "shader_define";
     inline static constexpr MStringView s_ShaderName = "shader_name";
     inline static constexpr MStringView s_NumThreads = "numthreads";
+    inline static constexpr MStringView s_WaveSize = "wavesize";
     inline static constexpr MStringView s_OutputTopology = "outputtopology";
+    inline static constexpr MStringView s_Partitioning = "partitioning";
+    inline static constexpr MStringView s_OutputControlPoints = "outputcontrolpoints";
+    inline static constexpr MStringView s_PatchConstantFunc = "patchconstantfunc";
+    inline static constexpr MStringView s_MaxTessFactor = "maxtessfactor";
+    inline static constexpr MStringView s_MaxVertexCount = "maxvertexcount";
+    inline static constexpr MStringView s_Instance = "instance";
     inline static constexpr MStringView s_EarlyDepthStencil = "earlydepthstencil";
     inline static constexpr MStringView s_ReturnSemantic = "return_semantic";
     inline static constexpr MStringView s_Semantic = "semantic";
@@ -153,9 +160,23 @@ public:
     inline static constexpr MStringView s_NoPerspective = "noperspective";
     inline static constexpr MStringView s_Centroid = "centroid";
     inline static constexpr MStringView s_Sample = "sample";
+    inline static constexpr MStringView s_PerPrimitive = "perprimitive";
     inline static constexpr MStringView s_GpuKernel = "gpu_kernel";
     inline static constexpr MStringView s_GpuPipeline = "gpu_pipeline";
+    inline static constexpr MStringView s_GpuInstantiate = "gpu_instantiate";
     inline static constexpr MStringView s_GpuFor = "gpu_for";
+    inline static constexpr MStringView s_Topology = "topology";
+    inline static constexpr MStringView s_Raster = "raster";
+    inline static constexpr MStringView s_DepthStencil = "depth_stencil";
+    inline static constexpr MStringView s_Blend = "blend";
+    inline static constexpr MStringView s_RtFormats = "rt_formats";
+    inline static constexpr MStringView s_DepthFormat = "depth_format";
+    inline static constexpr MStringView s_SampleCount = "sample_count";
+    inline static constexpr MStringView s_VertexFormat = "vertex_format";
+    inline static constexpr MStringView s_VertexStream = "vertex_stream";
+    inline static constexpr MStringView s_VertexInstanced = "vertex_instanced";
+    inline static constexpr MStringView s_RayTracing = "ray_tracing";
+    inline static constexpr MStringView s_RayHitGroup = "ray_hit_group";
     inline static constexpr MStringView s_MaterialConstant = "material_constant";
     inline static constexpr MStringView s_MaterialMutable = "material_mutable";
     inline static constexpr MStringView s_MaterialInterface = "material_interface";
@@ -190,6 +211,13 @@ public:
     inline static constexpr MStringView s_ExternAttrCppHeader = "cpp_header";
     inline static constexpr MStringView s_ExternAttrSlangName = "slang_name";
     inline static constexpr MStringView s_ExternAttrSlangHeader = "slang_header";
+    inline static constexpr MStringView s_CpuTaskSchedulerType = "CpuTaskScheduler";
+    inline static constexpr MStringView s_CpuTaskScopeType = "CpuTaskScope";
+    inline static constexpr MStringView s_CpuTaskSchedulerCppName = "::NWB::Core::CpuTaskScheduler";
+    inline static constexpr MStringView s_CpuTaskScopeCppName = "::NWB::Core::CpuTaskScope";
+    inline static constexpr MStringView s_ParallelEachMethod = "parallelEach";
+    inline static constexpr MStringView s_ProhibitedManualCpuTaskCallError = "manual CPU task scheduling calls ('submit*'/'parallelFor*'/'parallelRange') on 'CpuTaskScheduler'/'CpuTaskScope' are prohibited in adhd; use 'parallel', 'parallel_for', and 'wait' syntax instead";
+    inline static constexpr MStringView s_ProhibitedParallelEachCallError = "manual 'parallelEach' task scheduling call is prohibited in adhd; use 'parallel_for' with 'eachRange' instead";
 
 
 private:
@@ -334,21 +362,37 @@ private:
         { .sentryName = "Count",  .isReflected = true,  .enumErrorMessage = "use 'kCount' instead of 'Count' for enum count sentries", .flagErrorMessage = "use 'kCount' instead of 'Count' for flag count sentries" },
     }};
 
-    inline static constexpr Array<MStringView, 1> s_NoArgCallableAttributes = {{
-        "reflect",
-    }};
-
-    inline static constexpr Array<ProhibitedCallableAttributeInfo, 5> s_ProhibitedCallableAttributes = {{
+    inline static constexpr Array<ProhibitedCallableAttributeInfo, 6> s_ProhibitedCallableAttributes = {{
         { .attrName = "inline",                     .errorMessage = "'inline' and 'noinline' attributes are prohibited in adhd; inlining is decided automatically by the adhd compiler" },
         { .attrName = "noinline",                   .errorMessage = "'inline' and 'noinline' attributes are prohibited in adhd; inlining is decided automatically by the adhd compiler" },
         { .attrName = "require",                    .errorMessage = "'require' attribute is prohibited in adhd; SPIR-V shader capabilities are decided automatically by the adhd compiler" },
         { .attrName = "shader_ray_query",           .errorMessage = "'shader_ray_query' attribute is prohibited in adhd; RayQuery capability is decided automatically by the adhd compiler" },
         { .attrName = "shader_mesh_compute_shadow", .errorMessage = "'shader_mesh_compute_shadow' attribute is prohibited in adhd; mesh compute shadow variants are decided automatically by the adhd compiler" },
+        { .attrName = "domain",                     .errorMessage = "'[domain(...)]' attribute is prohibited in adhd; tessellation domain is decided automatically from 'SV_TessFactor' array size (2=isoline, 3=tri, 4=quad)" },
+    }};
+
+    inline static constexpr Array<MStringView, 5> s_ProhibitedGeometryInputPrimitiveAttributes = {{
+        "point",
+        "line",
+        "triangle",
+        "lineadj",
+        "triangleadj",
     }};
 
     inline static constexpr Array<MStringView, 2> s_UnresolvedArenaMembers = {{
         "arena",
         "scratchArena",
+    }};
+
+    inline static constexpr Array<MStringView, 8> s_ProhibitedManualCpuTaskMethods = {{
+        "submit",
+        "submitDetached",
+        "submitChecked",
+        "submitDetachedChecked",
+        "submitRepeated",
+        "parallelFor",
+        "parallelForChecked",
+        "parallelRange",
     }};
 
     inline static constexpr Array<MStringView, 8> s_UnresolvedArenaVars = {{
@@ -386,6 +430,21 @@ public:
 
     [[nodiscard]] static constexpr b8 IsThisKeyword(const MStringView text)noexcept{
         return text == s_This;
+    }
+
+    [[nodiscard]] static constexpr b8 IsCpuTaskSchedulerOrScopeType(const MStringView adhdTypeName, const MStringView cppExportName = {})noexcept{
+        return adhdTypeName == s_CpuTaskSchedulerType
+            || adhdTypeName == s_CpuTaskScopeType
+            || cppExportName == s_CpuTaskSchedulerCppName
+            || cppExportName == s_CpuTaskScopeCppName;
+    }
+
+    [[nodiscard]] static constexpr b8 IsProhibitedManualCpuTaskMethod(const MStringView methodName)noexcept{
+        for(const MStringView entry : s_ProhibitedManualCpuTaskMethods){
+            if(methodName == entry)
+                return true;
+        }
+        return false;
     }
 
     [[nodiscard]] static constexpr b8 IsParallelWaitKeyword(const MStringView text)noexcept{
@@ -488,20 +547,20 @@ public:
         return nullptr;
     }
 
-    [[nodiscard]] static constexpr b8 IsNoArgCallableAttribute(const MStringView attrName)noexcept{
-        for(const MStringView entry : s_NoArgCallableAttributes){
-            if(attrName == entry)
-                return true;
-        }
-        return false;
-    }
-
     [[nodiscard]] static constexpr MStringView FindProhibitedCallableAttributeError(const MStringView attrName)noexcept{
         for(const ProhibitedCallableAttributeInfo& entry : s_ProhibitedCallableAttributes){
             if(attrName == entry.attrName)
                 return entry.errorMessage;
         }
         return {};
+    }
+
+    [[nodiscard]] static constexpr b8 IsProhibitedGeometryInputPrimitiveAttr(const MStringView attrName)noexcept{
+        for(const MStringView entry : s_ProhibitedGeometryInputPrimitiveAttributes){
+            if(attrName == entry)
+                return true;
+        }
+        return false;
     }
 
     [[nodiscard]] static constexpr b8 TryParseParallelCoreKind(const MStringView text, ParallelCoreKind::Enum& outCore)noexcept{

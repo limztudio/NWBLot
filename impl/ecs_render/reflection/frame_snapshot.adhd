@@ -6,6 +6,7 @@
 #include <impl/ecs_render/reflection/feedback_resources.adhd>
 #include <impl/ecs_render/reflection/frame_parameters.adhd>
 #include <impl/ecs_render/reflection/postprocess_resources.adhd>
+#include <impl/ecs_render/reflection/resolve_hw_cs.adhd>
 #include <impl/ecs_render/reflection/statistics_readback.adhd>
 #include <impl/ecs_render/reflection/types.adhd>
 
@@ -21,16 +22,15 @@ class ReflectionFrameSnapshot{
     public BufferHandle counters;
     public BufferHandle indirectArgs;
     public BufferHandle frameParameters;
-    public StringView fastHardwareVariant = "";
-    public StringView hardwareVariant = "";
+    public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> fastHardwareVariant;
+    public Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant> hardwareVariant;
     public b8 hardwarePipelineReady = false;
-    public b8 csgHardwarePipelineReady = false;
     public ReflectionDepthPyramidSnapshot depthPyramid;
     public RayTracingSceneGraphResources scene;
     public ReflectionStatisticsReadbackSnapshot statistics = ReflectionStatisticsReadbackSnapshot();
     public ReflectionPostprocessSnapshot postprocess = ReflectionPostprocessSnapshot();
     public ReflectionFeedbackSnapshot feedback = ReflectionFeedbackSnapshot();
-    public u32 frameParametersSlot = 0u;
+    public GpuConstant<ReflectionFrameParameters> frameParametersDescriptor;
     public b8 classifyPipelineReady = false;
     public b8 buildArgsPipelineReady = false;
     public b8 buildOpticalArgsPipelineReady = false;
@@ -41,7 +41,7 @@ class ReflectionFrameSnapshot{
     }
 
     public b8 usesSplitOpticalHardware()const{
-        return !this.scene.csgTraceContextBuffer.valid() && !this.fastHardwareVariant.empty() && this.hardwarePipelineReady && this.buildOpticalArgsPipelineReady;
+        return !this.scene.csgTraceContextBuffer.valid() && this.fastHardwareVariant.has_value() && this.hardwarePipelineReady && this.buildOpticalArgsPipelineReady;
     }
 
     public b8 valid()const{

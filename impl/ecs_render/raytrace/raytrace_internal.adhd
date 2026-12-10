@@ -38,7 +38,7 @@ class SoftwareBvhBuilder : NoCopy{
     }
 
     public void releaseSwBvhScratchHeapHandles();
-    public b8 ensureSceneBvhBuffers(in u32 instanceCount, mut RayTraceMaterialResources materials);
+    public b8 ensureSceneBvhBuffers(in u32 instanceCount);
     public b8 ensureMeshSwBvhResources(in u32 primitiveCount, mut BufferHandle nodeBuffer, mut BufferHandle parentBuffer, mut GpuDescriptorHandle nodeHeapHandle, mut GpuDescriptorHandle parentHeapHandle);
     public b8 meshSwBvhResourcesReady(in BufferHandle nodeBuffer, in BufferHandle parentBuffer, in GpuDescriptorHandle nodeHeapHandle, in GpuDescriptorHandle parentHeapHandle);
     public b8 buildMeshSwBvhPrepared(

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "hardware_transparent_resources.adhd"
 #include "sw_binding_slots.adhd"
 #include "impl/ecs_render/scene/buffer.adhd"
@@ -40,13 +41,12 @@ b8 NwbHwShadowBuildRay(in NwbHardwareTransparentShadowParams params, in Deferred
         cast<f32>(cast<f16>(worldPositionSample.z)),
         0.0f
     );
-    const VectorSingle normalRaw = VectorSingle(
-        cast<f32>(cast<f16>(normalSample.x)),
-        cast<f32>(cast<f16>(normalSample.y)),
-        cast<f32>(cast<f16>(normalSample.z)),
-        0.0f
-    ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
-    const VectorSingle normal = VectorSingle(Normalize(normalRaw.xyz).xyz, 0.0f);
+    const VectorSingle normal = NwbGBufferDecodeNormal(VectorHalf(
+        cast<f16>(normalSample.x),
+        cast<f16>(normalSample.y),
+        cast<f16>(normalSample.z),
+        0.0h
+    ));
 
     const f32x2u jitter = NwbShadowLowDiscrepancy2D(
         halfPixel,

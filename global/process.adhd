@@ -20,9 +20,5 @@ extern b8 SetSignalHandler(in ProcessSignal signalValue, in auto handler);
 extern u32 CurrentProcessId();
 
 
-[cpp_header("<global/process.h>"), cpp_name("::NextProcessSequence")]
-extern u64 NextProcessSequence();
-
-
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

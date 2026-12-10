@@ -21,7 +21,7 @@
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
 #include "impl/ecs_render/shadow/shadow_surface.adhd"
-#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #if NWB_RT_CSG_ENABLED
 #include "impl/ecs_render/csg/ray_constants.adhd"
 #if NWB_CSG_RAY_OPTICAL_REUSE
@@ -97,7 +97,7 @@ NwbMeshSurface NwbRayTraceEvaluateTriangleSurface(
     in f32x3x4u worldToObject
 ){
     const u32 triangleBase = primitive * s_RaytraceTriangleCornerCount;
-    const GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer = NwbHeapRtVertexAttribs(material.attributeSlot);
+    const GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer = material.attributes;
     const NwbRayTraceVertexAttrib a0 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase]);
     const NwbRayTraceVertexAttrib a1 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase + 1u]);
     const NwbRayTraceVertexAttrib a2 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase + 2u]);

@@ -3,7 +3,6 @@
 
 
 #include "ray_constants.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -13,18 +12,30 @@
 #define NWB_CSG_RAY_UNIFORM_CONTEXT 1
 #endif
 
-ByteAddressBuffer NwbCsgRayContextBuffer(in u32 contextSlot){
+NwbCsgRayContextHeader NwbCsgRayLoadHeader(in u32 contextSlot){
 #if NWB_CSG_RAY_UNIFORM_CONTEXT
-    return NwbHeapRawBufferUniform(contextSlot);
+    return GpuRawBuffer(contextSlot).loadUniform<NwbCsgRayContextHeader>(0u);
 #else
-    return NwbHeapRawBuffer(contextSlot);
+    return GpuRawBuffer(contextSlot).load<NwbCsgRayContextHeader>(0u);
 #endif
+}
+
+u32 NwbCsgRayLoadU32(in u32 contextSlot, in u32 byteOffset){
+#if NWB_CSG_RAY_UNIFORM_CONTEXT
+    return GpuRawBuffer(contextSlot).loadU32Uniform(byteOffset);
+#else
+    return GpuRawBuffer(contextSlot).loadU32(byteOffset);
+#endif
+}
+
+u32 NwbCsgRayActiveInstance(in u32 contextSlot, in NwbCsgRayContextHeader header, in u32 index){
+    return NwbCsgRayLoadU32(contextSlot, header.activeReceiverByteOffset + index * cast<u32>(size_of<u32>()));
 }
 
 b8 NwbCsgRayPrimitiveClosed(in u32 contextSlot, in u32 membershipOffset, in u32 primitive){
     const u32 wordOffset = membershipOffset + (primitive / s_ShaderCsgRayMembershipWordBits) * s_ShaderCsgRayMembershipWordBytes;
     const u32 bit = primitive % s_ShaderCsgRayMembershipWordBits;
-    return (NwbCsgRayContextBuffer(contextSlot).Load(wordOffset) & (1u << bit)) != 0u;
+    return (NwbCsgRayLoadU32(contextSlot, wordOffset) & (1u << bit)) != 0u;
 }
 
 

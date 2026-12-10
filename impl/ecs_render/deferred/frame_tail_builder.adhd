@@ -91,10 +91,32 @@ class DeferredFrameTailBuilder : NoCopy{
         recoveryScheduling.isRecoverySubmission = true;
         GpuTaskDesc recoveryDesc;
         recoveryDesc.setIdentity(Name(s_RenderNameRenderFrameRecovery)).setMarkerLabel("Frame Recovery").setScheduling(recoveryScheduling).setResourceUses(recoveryResourceUses);
-        const auto recoveryTaskResult = this.m_graph.addPayloadTask(
-            recoveryDesc,
-            FrameRecoveryGraphTask(inputs.frameTimingTransaction, inputs.recoveryArmed, inputs.recoveryRetiresFrameTiming)
-        );
+        GpuTaskCommandRequirements recoveryCommands;
+        recoveryCommands.requiresPrimaryGraphicsQueue = true;
+        mut GpuTimingFrameTransaction transaction = inputs.frameTimingTransaction;
+        mut b8 armed = inputs.recoveryArmed;
+        mut b8 retiresFrameTiming = inputs.recoveryRetiresFrameTiming;
+        GpuTaskLifecycleHooks recoveryHooks;
+        recoveryHooks
+            .setRecord(lambda[mut transaction, mut armed, mut retiresFrameTiming](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+                return armed && (!retiresFrameTiming || transaction.recordEnd(commandList));
+            })
+            .setAccepted(lambda[mut transaction, mut armed, mut retiresFrameTiming](in QueueSubmissionToken token) -> void{
+                if(armed && retiresFrameTiming && !transaction.confirmEndSubmission(token, false)){
+                    warning("RendererSystem: failed to retire frame recovery timing query");
+                    transaction.discard();
+                }
+                armed = false;
+                retiresFrameTiming = false;
+            })
+            .setDiscarded(lambda[mut transaction, mut armed, mut retiresFrameTiming]() -> void{
+                if(armed)
+                    transaction.discard();
+                armed = false;
+                retiresFrameTiming = false;
+            })
+        ;
+        const auto recoveryTaskResult = this.m_graph.addBarrierTask(recoveryDesc, recoveryCommands, recoveryHooks);
         if(!recoveryTaskResult.has_value()){
             result.recoveryTask = GpuTaskId();
             warning("RendererSystem: could not declare deferred frame-recovery graph task");

@@ -20,14 +20,16 @@ NWB_ASSETS_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void AssetRegistry::waitForActiveDeserializations()const noexcept{
-    if(m_activeDeserializations.load(MemoryOrder::acquire) == 0u)
+void AssetRegistry::waitForEntryDrain(const CodecEntry& entry)const noexcept{
+    if(entry.activeDeserializations.load(MemoryOrder::seq_cst) == 0u)
         return;
 
-    m_waitingModifiers.fetch_add(1u, MemoryOrder::acq_rel);
-    UniqueLock idleLock(m_idleMutex);
-    m_idleCondition.wait(idleLock, [this]()noexcept{ return m_activeDeserializations.load(MemoryOrder::acquire) == 0u; });
-    m_waitingModifiers.fetch_sub(1u, MemoryOrder::release);
+    m_waitingModifiers.fetch_add(1u, MemoryOrder::seq_cst);
+    {
+        UniqueLock idleLock(m_idleMutex);
+        m_idleCondition.wait(idleLock, [&entry]()noexcept{ return entry.activeDeserializations.load(MemoryOrder::seq_cst) == 0u; });
+    }
+    m_waitingModifiers.fetch_sub(1u, MemoryOrder::seq_cst);
 }
 
 b8 AssetRegistry::registerCodec(UniquePtr<IAssetCodec>&& codec, const b8 replaceExisting){
@@ -42,9 +44,13 @@ b8 AssetRegistry::registerCodec(UniquePtr<IAssetCodec>&& codec, const b8 replace
         return false;
     }
 
-    UniquePtr<IAssetCodec> replacedCodec;
+    CodecEntryPtr newEntry = MakeArenaUnique<CodecEntry>(m_arena, Move(codec));
+    if(!newEntry)
+        return false;
+
+    CodecEntryPtr replacedEntry(nullptr, ArenaDeleter<CodecEntry, AssetArena>(m_arena));
     {
-        ExclusiveCodecGuard lock(m_codecLock);
+        NothrowScopedLock lock(m_codecLock);
         auto found = m_codecs.find(typeName);
         if(found != m_codecs.end()){
             if(!replaceExisting){
@@ -52,20 +58,16 @@ b8 AssetRegistry::registerCodec(UniquePtr<IAssetCodec>&& codec, const b8 replace
                 return false;
             }
 
-            waitForActiveDeserializations();
-            found = m_codecs.find(typeName);
-            if(found != m_codecs.end()){
-                replacedCodec = Move(found.value());
-                found.value() = Move(codec);
-                return true;
-            }
+            replacedEntry = Move(found.value());
+            found.value() = Move(newEntry);
         }
-
-        if(!m_codecs.emplace(typeName, Move(codec)).second){
+        else if(!m_codecs.emplace(typeName, Move(newEntry)).second){
             FOUNDATION_ASSERT(false);
             return false;
         }
     }
+    if(replacedEntry)
+        waitForEntryDrain(*replacedEntry);
     return true;
 }
 
@@ -73,19 +75,17 @@ b8 AssetRegistry::unregisterCodec(const Name& assetType)noexcept{
     if(!assetType)
         return false;
 
-    UniquePtr<IAssetCodec> removedCodec;
+    CodecEntryPtr removedEntry(nullptr, ArenaDeleter<CodecEntry, AssetArena>(m_arena));
     {
-        ExclusiveCodecGuard lock(m_codecLock);
+        NothrowScopedLock lock(m_codecLock);
         auto found = m_codecs.find(assetType);
         if(found == m_codecs.end())
             return false;
-        waitForActiveDeserializations();
-        found = m_codecs.find(assetType);
-        if(found == m_codecs.end())
-            return false;
-        removedCodec = Move(found.value());
+        removedEntry = Move(found.value());
         m_codecs.erase(found);
     }
+    if(removedEntry)
+        waitForEntryDrain(*removedEntry);
     return true;
 }
 
@@ -95,25 +95,26 @@ Expected<UniquePtr<IAsset>> AssetRegistry::deserializeAsset(const Name& assetTyp
         return MakeUnexpected(Failure{});
     }
 
-    IAssetCodec* rawCodec = nullptr;
+    CodecEntry* rawEntry = nullptr;
     {
-        SharedCodecGuard lock(m_codecLock);
+        NothrowScopedLock lock(m_codecLock);
         const auto found = m_codecs.find(assetType);
         if(found == m_codecs.end()){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("AssetRegistry: no codec for type '{}'"), ConvertString(assetType.resolvedText()));
             return MakeUnexpected(Failure{});
         }
-        rawCodec = found.value().get();
-        m_activeDeserializations.fetch_add(1u, MemoryOrder::acq_rel);
+        rawEntry = found.value().get();
+        if(!rawEntry || !rawEntry->codec)
+            return MakeUnexpected(Failure{});
+        rawEntry->activeDeserializations.fetch_add(1u, MemoryOrder::seq_cst);
     }
-    ScopeExit releaseActive([this]()noexcept{
-        if(m_activeDeserializations.fetch_sub(1u, MemoryOrder::acq_rel) == 1u && m_waitingModifiers.load(MemoryOrder::acquire) != 0u){
+    ScopeExit releaseActive([this, rawEntry]()noexcept{
+        if(rawEntry->activeDeserializations.fetch_sub(1u, MemoryOrder::seq_cst) == 1u && m_waitingModifiers.load(MemoryOrder::seq_cst) != 0u){
             NothrowScopedLock lock(m_idleMutex);
             m_idleCondition.notify_all();
         }
     });
-    const NotNull<IAssetCodec*> codec(rawCodec);
-
+    const NotNull<IAssetCodec*> codec(rawEntry->codec.get());
     return codec->deserialize(virtualPath, binary, m_arena);
 }
 

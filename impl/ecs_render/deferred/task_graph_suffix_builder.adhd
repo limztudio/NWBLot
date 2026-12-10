@@ -5,6 +5,7 @@
 #include <impl/ecs_render/deferred/deferred_system.adhd>
 #include <impl/ecs_render/deferred/graph_types.adhd>
 #include <impl/ecs_render/reflection/task_graph_reflection.adhd>
+#include <impl/ecs_render/render_feature.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -30,6 +31,7 @@ class DeferredGraphSuffixInputs{
     public GpuTaskId refractionResolveTask;
     public GpuTaskId surfelGiTask;
     public GpuTaskId hardwareCausticsTask;
+    public RendererFeatureFrameResources featureResources;
     public in AcquiredPresentationFrame presentationFrame;
     public in FramebufferDesc presentationFramebufferDesc;
     public DeferredGraphSuffixInputs(mut DeferredFrameTargets targets, in AcquiredPresentationFrame presentationFrame, in FramebufferDesc presentationFramebufferDesc){
@@ -46,6 +48,7 @@ class DeferredGraphSuffixBuilder : NoCopy{
     private Optional<mut IGpuTaskGraphPresentationContributor> m_presentationContributor;
     private Optional<mut IGpuTaskGraphOutputLayerContributor> m_outputLayerContributor;
     private Optional<mut IDebugLineProvider> m_debugLineProvider;
+    private mut Vector<RendererFeatureEntry> m_renderFeatures;
 
     public DeferredGraphSuffixBuilder(
         mut GpuTaskGraph graph,
@@ -53,7 +56,8 @@ class DeferredGraphSuffixBuilder : NoCopy{
         mut GraphicsRuntime graphics,
         in Optional<mut IGpuTaskGraphPresentationContributor> presentationContributor,
         in Optional<mut IGpuTaskGraphOutputLayerContributor> outputLayerContributor,
-        in Optional<mut IDebugLineProvider> debugLineProvider
+        in Optional<mut IDebugLineProvider> debugLineProvider,
+        mut Vector<RendererFeatureEntry> renderFeatures
     ){
         this.m_graph = graph;
         this.m_deferredSystem = deferredSystem;
@@ -61,6 +65,7 @@ class DeferredGraphSuffixBuilder : NoCopy{
         this.m_presentationContributor = presentationContributor;
         this.m_outputLayerContributor = outputLayerContributor;
         this.m_debugLineProvider = debugLineProvider;
+        this.m_renderFeatures = renderFeatures;
     }
 
     public Expected<DeferredGraphSuffixResult> declare(

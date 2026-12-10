@@ -248,7 +248,13 @@ b8 ParseRigPhysicsBodyDefMap(in Path file, in MetascriptValue mapVal, in StringV
         if(key == "gravity_scale") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outDef.gravityScale);
         if(key == "sleep_threshold") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outDef.sleepThreshold);
         if(key == "max_angular_velocity") return ReadPhysicsF32Value(file, fieldVal, prefix, key, outDef.maxAngularVelocity);
-        if(key == "motion_locks") return ReadPhysicsU32Value(file, fieldVal, prefix, key, outDef.motionLocks);
+        if(key == "motion_locks"){
+            u32 rawLocks = 0u;
+            if(!ReadPhysicsU32Value(file, fieldVal, prefix, key, rawLocks))
+                return false;
+            outDef.motionLocks = cast<MotionLockFlags>(rawLocks);
+            return true;
+        }
         if(key == "enable_sleep") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.enableSleep);
         if(key == "is_awake") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.isAwake);
         if(key == "is_bullet") return ReadPhysicsBoolValue(file, fieldVal, prefix, key, outDef.isBullet);

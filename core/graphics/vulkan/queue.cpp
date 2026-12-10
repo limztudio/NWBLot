@@ -56,6 +56,8 @@ Queue::Queue(const VulkanContext& context, Device& device, const GpuPhysicalQueu
     , m_executeQueueEntries(context.objectArena)
     , m_executeWaitOffsets(context.objectArena)
     , m_executeQueueReceipts(context.objectArena)
+    , m_executeAcceptedCallbacks(context.objectArena)
+    , m_executeAcceptedCallbackTokens(context.objectArena)
     , m_lastRecordingID(0u)
     , m_lastObservedFinishedID(0u)
     , m_publishedSubmittedID(0u)

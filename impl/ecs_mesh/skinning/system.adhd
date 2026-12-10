@@ -19,7 +19,6 @@
 
 type MeshSkinningShaderPathResolveCallback = ShaderArchivePathResolver;
 type MeshSkinningRuntimeResourceMap = HashMap<u64, MeshSkinningRuntimeResources>;
-type MeshSkinningBufferVector = Vector<BufferHandle>;
 
 class CachedSkinningSkeletonPoseEntry{
     public usize offset = 0u;
@@ -57,13 +56,6 @@ void ResetOwnedSkinningBufferWithoutHeapFree<HandleT>(mut GpuOwnedBuffer<HandleT
 
 [system("mesh_skinning")]
 class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
-    private GpuTaskGraph m_frameTaskGraph;
-    private GpuCompiledGraph m_frameCompiledGraph;
-    private GpuTaskGraphAnalysis m_frameTaskGraphAnalysis;
-    private GpuGraphSubmissionTransaction m_frameSubmissionTransaction;
-    private GpuPersistentResourceStateCache m_acceptedSkinningState;
-    private GpuTaskGraphQueueAssignments m_frameTaskGraphQueueAssignments;
-    private GpuRecordedGraph m_frameRecordedGraph;
     private GpuKernelPipelineCache m_kernelPipelineCache;
     public mut World m_world;
     private mut GraphicsRuntime m_graphics;
@@ -77,8 +69,6 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     private Vector<MeshSkinningGraphDispatchPlan> m_frameDispatchPlans;
     private Vector<MeshSkinningGraphDispatchPlan> m_frameDeformationPlans;
     private Vector<MeshSkinningLocalBoundsDispatch> m_frameLocalBoundsDispatches;
-    private MeshSkinningBufferVector m_frameLiveBuffers;
-    private HashSet<BufferHandle> m_frameLiveBufferIndex;
     private MeshSkinningGraphResourceUseScratch m_frameResourceUsesScratch;
     public RuntimeSkinPayloadScratch m_framePayloadScratch;
     public Vector<SkeletonJointMatrix> m_frameCachedPoseJoints;
@@ -87,11 +77,9 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     public b8 m_frameSceneNameIndexBuilt = false;
     public u64 m_lastSceneNamePoolVersion = 0u;
     public HashSet<SceneEntityNameQueryKey> m_unresolvedSkeletonQueries;
+    public Vector<SkeletonJointMatrix> m_frameUploadJoints;
     private Vector<GpuTaskId> m_frameUploadTasks;
     private b8 m_runtimeSetupReady = false;
-    private u64 m_runtimeTopologyGeneration = 1u;
-    private u64 m_acceptedSkinningStateTopologyGeneration = 0u;
-    private u64 m_cachedCacheTopologyGeneration = 0u;
 
     public MeshSkinningSystem(
         mut World world,
@@ -107,13 +95,6 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_shaderPathResolver = shaderPathResolver;
         this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
         this.m_runtimeMeshCache = MeshSkinningRuntimeCache(graphics, assetManager);
-        this.m_frameTaskGraph = world.makeSystemResource<GpuTaskGraph>();
-        this.m_frameCompiledGraph = world.makeSystemResource<GpuCompiledGraph>();
-        this.m_frameTaskGraphAnalysis = world.makeSystemResource<GpuTaskGraphAnalysis>();
-        this.m_frameSubmissionTransaction = world.makeSystemResource<GpuGraphSubmissionTransaction>();
-        this.m_acceptedSkinningState = world.makeSystemResource<GpuPersistentResourceStateCache>();
-        this.m_frameTaskGraphQueueAssignments = world.makeSystemResource<GpuTaskGraphQueueAssignments>();
-        this.m_frameRecordedGraph = world.makeSystemResource<GpuRecordedGraph>();
         this.writeAccess<SkinnedMeshBindingComponent>();
         this.readAccess<SkeletonJointPaletteComponent>();
         this.readAccess<SkeletonPoseComponent>();
@@ -122,11 +103,6 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         this.installKernelPipelineAutoAcquire();
     }
     public ~MeshSkinningSystem(){
-        {
-            const GpuCompiledGraphReadView planAccess(this.m_frameCompiledGraph);
-            this.resolveFrameTaskGraphAttempt(planAccess);
-        }
-        this.m_frameTaskGraph.reset();
         this.m_runtimeMeshRegistry.unregisterRuntimeMeshProvider(this);
     }
 
@@ -162,9 +138,9 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     }
     public b8 prepareResources(in FramebufferPtr framebuffer)override;
     public void render(in FramebufferPtr framebuffer)override{
-        if(!this.isSkinningFeatureEnabled())
+        if(!this.isSkinningFeatureEnabled() || this.m_runtimeMeshRegistry.isUnifiedFrameGraphActive())
             return;
-        if(!this.submitFrameSkinningGraph())
+        if(!this.prepareFrameGraphWork() || !this.submitStandaloneSkinningGraph())
             warning("MeshSkinningSystem: skipped skinning because graph-owned work was not accepted");
     }
     public void invalidateResources()override;
@@ -174,6 +150,8 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         return this.m_world.hasComponent<SkinnedMeshBindingComponent>(entity);
     }
     public void markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests)override;
+    public b8 prepareFrameGraphWork()override;
+    public Expected<Optional<GpuTaskId>> declareFrameGraphTasks(mut GpuTaskGraph graph)override;
 
     public void setActiveSceneSubsystems(in ActiveSceneSubsystemsRef subsystems){
         this.m_activeSceneSubsystems = subsystems;
@@ -188,13 +166,14 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     }
 
     private void installKernelPipelineAutoAcquire(){
-        this.m_kernelPipelineCache.setAutoAcquire(lambda[mut this](in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct) -> Expected<ComputePipelineHandle>{
+        this.m_kernelPipelineCache.setAutoAcquire(lambda[mut this](in Name shaderAssetId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
             if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<SkinningSubsystem>())
                 return MakeUnexpected(Failure());
             return this.m_kernelPipelineCache.acquire<MeshSkinningShaderPathResolveCallback>(
                 shaderAssetId,
                 variantName,
                 includeAccelStruct,
+                loadOptions,
                 this.m_assetManager,
                 this.m_shaderPathResolver
             );
@@ -210,7 +189,10 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
     public b8 skinningPipelineReady()const;
     public b8 boundsPipelinesReady()const;
     public b8 repackPipelineReady()const;
-    private b8 submitFrameSkinningGraph();
+    private b8 collectFrameSkinningPlan(in EntityID entity, in SkinnedMeshBindingComponent binding);
+    private b8 collectFrameSkinningPlans();
+    private b8 hasPendingFrameGraphWork()const;
+    private b8 submitStandaloneSkinningGraph();
     private b8 prepareRuntimeMeshResources(mut MeshSkinningRuntimeInstance instance){
         instance.deformationState.invalidateCurrent();
         if(instance.meshlets.empty())
@@ -225,33 +207,50 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
             mut RuntimeMeshDirtyFlag dirtyFlags = instance.dirtyFlags;
             MarkRebuiltRuntimeMeshDirtyFlags(dirtyFlags);
             instance.dirtyFlags = dirtyFlags;
-            ++this.m_runtimeTopologyGeneration;
         }
         return true;
     }
-    public b8 recordGraphOwnedSkinningDeformationBatch(in Span<MeshSkinningGraphDispatchPlan> plans, in GpuTaskRecordContext context, mut CommandList commandList);
-    public b8 recordGraphOwnedSkinningPostDispatchBatch(in Span<MeshSkinningGraphDispatchPlan> plans, in GpuTaskRecordContext context, mut CommandList commandList);
+    public b8 recordGraphOwnedSkinningDeformationBatch(in Span<MeshSkinningGraphDispatchPlan> plans, in GpuTaskRecordContext context, mut GpuKernelCommandContext ctx);
+    public b8 recordGraphOwnedSkinningPostDispatchBatch(in Span<MeshSkinningGraphDispatchPlan> plans, in GpuTaskRecordContext context, mut GpuKernelCommandContext ctx);
+    public b8 recordGraphOwnedSkinningLocalBoundsBatch(in Span<MeshSkinningLocalBoundsDispatch> dispatches, in GpuTaskRecordContext context, mut GpuKernelCommandContext ctx);
     public void confirmGraphOwnedSkinningDispatch(in MeshSkinningGraphDispatchPlan plan);
-    private void collectLiveSkinningStateBuffers();
-    private b8 replaceAcceptedSkinningState(in CommandListResourceStateHandoff state);
+    public void confirmAllGraphOwnedSkinningDispatches(){
+        for(in MeshSkinningGraphDispatchPlan plan : this.m_frameDispatchPlans)
+            this.confirmGraphOwnedSkinningDispatch(plan);
+    }
+    public void discardGraphOwnedSkinningDispatch(in MeshSkinningGraphDispatchPlan plan){
+        const auto instance = this.m_runtimeMeshCache.editInstance(plan.handle);
+        if(!instance.has_value())
+            return;
+        if(instance.value().editRevision == plan.submissionCommit.editRevision)
+            instance.value().deformationState.invalidateCurrent();
+    }
+    public void discardAllGraphOwnedSkinningDispatches(){
+        for(in MeshSkinningGraphDispatchPlan plan : this.m_frameDispatchPlans)
+            this.discardGraphOwnedSkinningDispatch(plan);
+    }
+    public void confirmSkinBufferUpload(in u64 handleValue, in u32 editRevision){
+        const auto found = this.m_runtimeResources.find(handleValue);
+        if(found == this.m_runtimeResources.end() || found.value().editRevision != editRevision)
+            return;
+        found.value().pendingSkinUpload = false;
+        found.value().pendingSkinInfluences.clear();
+    }
     private Expected<b8> ensureRuntimeResources(mut MeshSkinningRuntimeInstance instance);
     private b8 createRuntimeResourceBindlessHeapHandles(mut MeshSkinningRuntimeInstance instance, mut MeshSkinningRuntimeResources resources);
     public void releaseRuntimeResourceBindlessHeapHandles(mut MeshSkinningRuntimeResources resources){
         mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
         if(heap.isInitialized()){
-            resources.bindlessResourceSlotsBuffer.release(heap);
             resources.jointPaletteBuffer.release(heap);
             resources.skinBuffer.release(heap);
             resources.descriptors.releaseAll(heap);
         }
         else{
-            ResetOwnedSkinningBufferWithoutHeapFree(resources.bindlessResourceSlotsBuffer);
             ResetOwnedSkinningBufferWithoutHeapFree(resources.jointPaletteBuffer);
             ResetOwnedSkinningBufferWithoutHeapFree(resources.skinBuffer);
             resources.descriptors = GpuDescriptorTracker();
         }
-        resources.bindlessResourceSlots = MeshSkinningBindlessResourceSlots();
-        resources.bindlessResourceSlotsUploaded = false;
+        resources.bindlessHandles = MeshSkinningBindlessHandles();
     }
     public void resetFrameScratchResources(){
         this.m_framePayloadScratch.reset(cast<u32>(SkeletonSkinningMode::LinearBlend));
@@ -259,35 +258,17 @@ class MeshSkinningSystem : IRenderPass, IRuntimeMeshProvider{
         this.m_frameCachedPoses.clear();
         this.m_frameSceneNameIndex.clear();
         this.m_frameSceneNameIndexBuilt = false;
+        this.m_frameUploadJoints.clear();
+        this.m_frameDispatchPlans.clear();
+        this.m_frameDeformationPlans.clear();
+        this.m_frameLocalBoundsDispatches.clear();
+        this.m_frameUploadTasks.clear();
         this.m_frameResourceUsesScratch.clear();
-        this.m_frameLiveBufferIndex.clear();
     }
     private b8 pruneRuntimeResources();
-    private void resolveFrameTaskGraphAttempt(in GpuCompiledGraphReadView planAccess){
-        if(!planAccess.valid())
-            return;
-        const u64 recordingAttemptGeneration = this.m_frameRecordedGraph.recordingAttemptGeneration();
-        if(recordingAttemptGeneration != 0u && !this.m_frameSubmissionTransaction.discardUnaccepted(this.m_frameTaskGraph, this.m_frameCompiledGraph, recordingAttemptGeneration))
-            [essential] assert(false, "skinning task-graph reset must resolve every unaccepted packet");
-    }
     private void resetPipelineResources(){
         this.m_kernelPipelineCache.reset();
         this.installKernelPipelineAutoAcquire();
-    }
-    private void resetFrameTaskGraph(){
-        {
-            const GpuCompiledGraphReadView planAccess(this.m_frameCompiledGraph);
-            this.resolveFrameTaskGraphAttempt(planAccess);
-            if(planAccess.valid()){
-                this.m_frameSubmissionTransaction.reset(this.m_frameCompiledGraph);
-                this.m_frameRecordedGraph.reset(this.m_frameCompiledGraph);
-            }
-        }
-
-        this.m_frameTaskGraph.reset();
-        this.m_frameTaskGraphAnalysis.reset();
-        this.m_frameTaskGraphQueueAssignments.reset();
-        this.m_frameCompiledGraph.reset();
     }
 }
 

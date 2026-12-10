@@ -32,14 +32,6 @@ extern Expected<Asset> TakeTestAssetValue<Asset>(mut IAsset source);
 [cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::DeriveOwnedPath")]
 extern Expected<GlobalString> DeriveOwnedPathText(in auto root, in StringView virtualRoot, in auto source, mut HeapStorage owner, mut auto scratch);
 
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::InvokeWithStorage")]
-extern T CallGraphicsWithStorage<T>(...);
-[cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::OwnPathLike")]
-extern GlobalPath OwnGraphicsPathLike(in auto donor, in auto source);
-
-[cpp_header("<core/assets/metadata_fields.h>"), cpp_name("::NWB::Core::Assets::ParseMetadataDocumentText")]
-extern b8 ReadGraphicsMetadata(in auto file, in StringView prefix, in Func<b8(in StringView)> parse, mut String text, mut MetascriptDocument document);
-
 [cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::RegistryEntries")]
 extern mut HeapStorageVector<Entry> GraphicsRegistryEntries<Entry>(mut CookEntryRegistry registry, in Name type);
 [cpp_header("<tests/integration/assets_graphics/cook_tool_sdk.h>"), cpp_name("::NWB::Tests::GraphicsCookToolSdk::HasBucket")]

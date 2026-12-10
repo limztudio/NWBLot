@@ -3,6 +3,7 @@
 
 
 #include <tests/common/gtest_macros.adhd>
+#include <tests/common/gpu_task_test_helpers.adhd>
 #include <tests/unit/task/gpu/case_types.adhd>
 #include <tests/unit/task/gpu/gpu_task_fixture_compile.adhd>
 #include <tests/unit/task/gpu/gpu_task_fixture_lifecycle.adhd>
@@ -162,34 +163,6 @@ Expected<ExternalFinalReadPair> AddExternalFinalReadPair(
     out.earlierReader = earlierReader;
     out.finalizingReader = finalizingReader.value();
     return out;
-}
-
-GpuTaskId MakeGpuTaskId(in u64 generation, in u32 index){
-    GpuTaskId id = GpuTaskId();
-    id.generation = generation;
-    id.index = index;
-    return id;
-}
-
-GpuGraphResourceId MakeGpuResourceId(in u64 generation, in u32 index){
-    GpuGraphResourceId id = GpuGraphResourceId();
-    id.generation = generation;
-    id.index = index;
-    return id;
-}
-
-QueueSubmissionToken MakeGpuSubmissionToken(
-    in u64 value,
-    in u16 physicalQueueIndex,
-    in u16 deviceGeneration,
-    in CommandQueueEnum queue
-){
-    QueueSubmissionToken token = QueueSubmissionToken();
-    token.value = value;
-    token.physicalQueueIndex = physicalQueueIndex;
-    token.deviceGeneration = deviceGeneration;
-    token.queue = queue;
-    return token;
 }
 
 Expected<GpuTaskId> AddGpuEmptyTask(in Name identity, in StringView label, mut GpuTaskGraph graph){

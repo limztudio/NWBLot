@@ -20,26 +20,6 @@ NWB_VULKAN_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace __hidden_state_tracking_ownership{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-static constexpr TStringView s_PermanentStateUnknownReason = FOUNDATION_TEXT("permanent state cannot be unknown");
-static constexpr TStringView s_PermanentStateConflictsInitialReason = FOUNDATION_TEXT("permanent state conflicts with the retained initial state");
-static constexpr TStringView s_PermanentStateAlreadyTrackedReason = FOUNDATION_TEXT("a different permanent state is already tracked");
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 namespace VulkanStateTrackingDetail{
 
 
@@ -50,64 +30,40 @@ ResourceStates::Mask NormalizeOwnershipState(const ResourceStates::Mask state)no
     return state != ResourceStates::Unknown ? state : ResourceStates::Common;
 }
 
-VkImageMemoryBarrier2 BuildTextureOwnershipReleaseBarrier(
+VkImageMemoryBarrier2 BuildTextureOwnershipBarrier(
     const VkImage image,
     const VkImageAspectFlags aspectMask,
     const TextureSubresourceSet& subresources,
     const ResourceStates::Mask state,
     const u32 sourceQueueFamily,
     const u32 destinationQueueFamily,
-    const b8 rayTracingStageAvailable
+    const b8 rayTracingStageAvailable,
+    const b8 isRelease
 )noexcept{
     const ResourceStates::Mask resolvedState = NormalizeOwnershipState(state);
     auto barrier = BuildTextureStateBarrier(image, aspectMask, subresources, resolvedState, resolvedState, rayTracingStageAvailable);
     barrier.srcQueueFamilyIndex = sourceQueueFamily;
     barrier.dstQueueFamilyIndex = destinationQueueFamily;
-    barrier.dstStageMask = VK_PIPELINE_STAGE_2_NONE;
-    barrier.dstAccessMask = 0u;
+    if(isRelease){
+        barrier.dstStageMask = VK_PIPELINE_STAGE_2_NONE;
+        barrier.dstAccessMask = 0u;
+    }
+    else{
+        barrier.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
+        barrier.srcAccessMask = 0u;
+    }
     return barrier;
 }
 
-VkImageMemoryBarrier2 BuildTextureOwnershipAcquireBarrier(
-    const VkImage image,
-    const VkImageAspectFlags aspectMask,
-    const TextureSubresourceSet& subresources,
-    const ResourceStates::Mask state,
-    const u32 sourceQueueFamily,
-    const u32 destinationQueueFamily,
-    const b8 rayTracingStageAvailable
-)noexcept{
-    const ResourceStates::Mask resolvedState = NormalizeOwnershipState(state);
-    auto barrier = BuildTextureStateBarrier(image, aspectMask, subresources, resolvedState, resolvedState, rayTracingStageAvailable);
-    barrier.srcQueueFamilyIndex = sourceQueueFamily;
-    barrier.dstQueueFamilyIndex = destinationQueueFamily;
-    barrier.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
-    barrier.srcAccessMask = 0u;
-    return barrier;
-}
-
-VkBufferMemoryBarrier2 BuildBufferOwnershipReleaseBarrier(const VkBuffer buffer, const ResourceStates::Mask state, const u32 sourceQueueFamily, const u32 destinationQueueFamily, const b8 rayTracingStageAvailable, const BufferRange range)noexcept{
+VkBufferMemoryBarrier2 BuildBufferOwnershipBarrier(const VkBuffer buffer, const ResourceStates::Mask state, const u32 sourceQueueFamily, const u32 destinationQueueFamily, const b8 rayTracingStageAvailable, const b8 isRelease, const BufferRange range)noexcept{
     const ResourceStates::Mask resolvedState = NormalizeOwnershipState(state);
     auto barrier = VulkanDetail::MakeVkStruct<VkBufferMemoryBarrier2>(VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2);
-    barrier.srcStageMask = VulkanDetail::GetVkPipelineStageFlags(resolvedState, rayTracingStageAvailable);
-    barrier.srcAccessMask = VulkanDetail::GetVkAccessFlags(resolvedState);
-    barrier.dstStageMask = VK_PIPELINE_STAGE_2_NONE;
-    barrier.dstAccessMask = 0u;
-    barrier.srcQueueFamilyIndex = sourceQueueFamily;
-    barrier.dstQueueFamilyIndex = destinationQueueFamily;
-    barrier.buffer = buffer;
-    barrier.offset = range.byteOffset;
-    barrier.size = range.byteSize;
-    return barrier;
-}
-
-VkBufferMemoryBarrier2 BuildBufferOwnershipAcquireBarrier(const VkBuffer buffer, const ResourceStates::Mask state, const u32 sourceQueueFamily, const u32 destinationQueueFamily, const b8 rayTracingStageAvailable, const BufferRange range)noexcept{
-    const ResourceStates::Mask resolvedState = NormalizeOwnershipState(state);
-    auto barrier = VulkanDetail::MakeVkStruct<VkBufferMemoryBarrier2>(VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2);
-    barrier.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
-    barrier.srcAccessMask = 0u;
-    barrier.dstStageMask = VulkanDetail::GetVkPipelineStageFlags(resolvedState, rayTracingStageAvailable);
-    barrier.dstAccessMask = VulkanDetail::GetVkAccessFlags(resolvedState);
+    const VkPipelineStageFlags2 activeStages = VulkanDetail::GetVkPipelineStageFlags(resolvedState, rayTracingStageAvailable);
+    const VkAccessFlags2 activeAccess = VulkanDetail::GetVkAccessFlags(resolvedState);
+    barrier.srcStageMask = isRelease ? activeStages : VK_PIPELINE_STAGE_2_NONE;
+    barrier.srcAccessMask = isRelease ? activeAccess : 0u;
+    barrier.dstStageMask = isRelease ? VK_PIPELINE_STAGE_2_NONE : activeStages;
+    barrier.dstAccessMask = isRelease ? 0u : activeAccess;
     barrier.srcQueueFamilyIndex = sourceQueueFamily;
     barrier.dstQueueFamilyIndex = destinationQueueFamily;
     barrier.buffer = buffer;
@@ -184,81 +140,6 @@ void CommandList::releaseTextureOwnership(Texture* textureResource, TextureSubre
         }
     }
     retainResource(&texture);
-}
-
-void CommandList::setPermanentTextureState(Texture* texture, ResourceStates::Mask stateBits){
-    if(!texture)
-        return;
-    if(!validateCommandRecordingScope(VulkanArenaScope::s_SetPermanentTextureStateCommandLabel))
-        return;
-    if(stateBits == ResourceStates::Unknown){
-        rejectCommandRecording(VulkanArenaScope::s_SetPermanentTextureStateCommandLabel, __hidden_state_tracking_ownership::s_PermanentStateUnknownReason);
-        return;
-    }
-    if(!isTextureReadyForCommandQueue(texture)){
-        rejectCommandRecording(VulkanArenaScope::s_SetPermanentTextureStateCommandLabel, s_TextureNotReadyForQueueReason);
-        return;
-    }
-    if(texture->m_creationDesc.keepInitialState && texture->m_creationDesc.initialState != stateBits){
-        rejectCommandRecording(VulkanArenaScope::s_SetPermanentTextureStateCommandLabel, __hidden_state_tracking_ownership::s_PermanentStateConflictsInitialReason);
-        return;
-    }
-
-    const ResourceStates::Mask permanentState = m_stateTracker.getPermanentTextureState(texture);
-    if(permanentState != ResourceStates::Unknown && permanentState != stateBits){
-        rejectCommandRecording(VulkanArenaScope::s_SetPermanentTextureStateCommandLabel, __hidden_state_tracking_ownership::s_PermanentStateAlreadyTrackedReason);
-        return;
-    }
-    for(auto it = m_textureOwnershipReleaseDestinations.begin(); it != m_textureOwnershipReleaseDestinations.end(); ++it){
-        if(it->first.texture == texture){
-            rejectCommandRecording(VulkanArenaScope::s_SetPermanentTextureStateCommandLabel, FOUNDATION_TEXT("texture already has a pending ownership release"));
-            return;
-        }
-    }
-
-    setTextureState(texture, s_AllSubresources, stateBits);
-    if(m_commandRecordingFailed)
-        return;
-    retainResource(texture);
-    m_stateTracker.setPermanentTextureState(*texture, stateBits);
-}
-
-void CommandList::setPermanentBufferState(Buffer* buffer, ResourceStates::Mask stateBits){
-    if(!buffer)
-        return;
-    constexpr TStringView s_OperationName = FOUNDATION_TEXT("set permanent buffer state");
-    if(!validateCommandRecordingScope(s_OperationName))
-        return;
-    if(stateBits == ResourceStates::Unknown){
-        rejectCommandRecording(s_OperationName, __hidden_state_tracking_ownership::s_PermanentStateUnknownReason);
-        return;
-    }
-    if(!validateBufferForGpuState(buffer, stateBits, s_OperationName))
-        return;
-    if(buffer->m_creationDesc.keepInitialState && buffer->m_creationDesc.initialState != stateBits){
-        rejectCommandRecording(s_OperationName, __hidden_state_tracking_ownership::s_PermanentStateConflictsInitialReason);
-        return;
-    }
-
-    const ResourceStates::Mask permanentState = m_stateTracker.getPermanentBufferState(buffer);
-    if(permanentState != ResourceStates::Unknown && permanentState != stateBits){
-        rejectCommandRecording(s_OperationName, __hidden_state_tracking_ownership::s_PermanentStateAlreadyTrackedReason);
-        return;
-    }
-    if(m_bufferOwnershipReleaseDestinations.find(MakeNotNull(buffer)) != m_bufferOwnershipReleaseDestinations.end()){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("buffer already has a pending ownership release"));
-        return;
-    }
-
-    setBufferState(buffer, stateBits);
-    if(m_commandRecordingFailed)
-        return;
-    retainResource(buffer);
-    m_stateTracker.setPermanentBufferState(*buffer, stateBits);
-    if(m_lastValidatedWriteBuffer == buffer){
-        m_lastValidatedWriteBuffer = nullptr;
-        m_lastValidatedWriteBufferPermanentState = ResourceStates::Unknown;
-    }
 }
 
 

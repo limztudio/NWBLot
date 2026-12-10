@@ -18,6 +18,7 @@
 #include <impl/ecs_render/avboit/graph_types.adhd>
 #include <impl/ecs_render/csg/renderer_csg_types.adhd>
 #include <impl/ecs_render/material/instance_typed_ranges.adhd>
+#include <impl/ecs_render/material/material_instance.adhd>
 #include <impl/ecs_render/material/material_instance_mutable_cache.adhd>
 #include <impl/ecs_render/material/material_instance_override_applier.adhd>
 #include <impl/ecs_render/material/material_typed_private.adhd>
@@ -90,7 +91,6 @@ class MeshResolutionContext{
 class MaterialPipelineCacheContext{
     public CsgShapeRegistry registry;
     public HashMap<MaterialPipelineKey, u32> pipelines;
-    public Optional<String> lastInclude;
     public MaterialPipelineCacheContext(){}
     public b8 insert(in MaterialPipelineKey key, in u32 value){ return this.pipelines.try_emplace(key, value).second; }
     public Optional<u32> find(in MaterialPipelineKey key)const{
@@ -98,13 +98,6 @@ class MaterialPipelineCacheContext{
         if(found == this.pipelines.end())
             return Optional<u32>();
         return found.value();
-    }
-    public Optional<StringView> findShaderModuleIncludeView(in Name variant){
-        const auto includeResult = this.registry.findShaderModuleInclude(variant);
-        if(!includeResult.has_value())
-            return Optional<StringView>();
-        this.lastInclude = includeResult.value();
-        return Optional<StringView>(StringView(this.lastInclude.value()));
     }
 }
 
@@ -510,18 +503,46 @@ Expected<Span<u8>> PrepareMutableCacheWithInstance(mut MaterialInstanceMutableCa
     return cache.prepare(context.world, entity, surface, Optional<in MaterialInstanceComponent>(instance));
 }
 
+[material_mutable]
+class EcsGraphicsTestMutableSmall{
+    public u32 value = 0u;
+}
+
+[material_interface]
+class EcsGraphicsTestSmallInterface{
+    public EcsGraphicsTestMutableSmall runtime;
+}
+
+[material_mutable]
+class EcsGraphicsTestMutableWide{
+    public u32 word0 = 0u;
+    public u32 word1 = 0u;
+    public u32 word2 = 0u;
+    public u32 word3 = 0u;
+    public u32 word4 = 0u;
+    public u32 word5 = 0u;
+    public u32 word6 = 0u;
+    public u32 word7 = 0u;
+    public u32 word8 = 0u;
+    public u32 word9 = 0u;
+}
+
+[material_interface]
+class EcsGraphicsTestWideInterface{
+    public EcsGraphicsTestMutableWide runtime;
+}
+
 b8 ApplyMaterialInstanceOverridesToPrefix(
     in MaterialInstanceOverrideApplier applier,
     in u32 entity,
     in Name material,
     in Name interfaceName,
-    in MaterialTypedLayoutBlock block,
-    in MaterialTypedLayoutField field,
+    in u64 materialTypedLayoutHash,
     in MaterialInstanceComponent instance,
     mut Span<u8> bytes,
     in usize count
 ){
-    return applier.apply(entity, material, interfaceName, SpanOf<MaterialTypedLayoutBlock>(block), SpanOf<MaterialTypedLayoutField>(field), instance, bytes.first(count));
+    return applier.apply(entity, material, interfaceName, materialTypedLayoutHash, instance, bytes.first(count));
 }
 
 void VerifyEcsGraphics_RuntimeMeshBufferByteCountRejectsOverflow(){
@@ -573,35 +594,28 @@ void VerifyEcsGraphics_MissingOpticalAttachmentsDisableAuxiliarySampling(){
 
 void VerifyEcsGraphics_MeshSkinningSubmissionCommitRejectKeepsPoseAndSelectorPending(){
     RuntimeMeshDirtyFlagMask dirtyFlags = RuntimeMeshDirtyFlag::GpuUploadDirty | RuntimeMeshDirtyFlag::SkinningInputDirty | RuntimeMeshDirtyFlag::MeshletBoundsDirty;
-    b8 bindlessResourceSlotsUploaded = false;
     MeshSkinningSubmissionCommit commit = MeshSkinningSubmissionCommit();
     commit.editRevision = 17u;
     commit.handledDirtyFlags = RuntimeMeshDirtyFlag::SkinningInputDirty | RuntimeMeshDirtyFlag::MeshletBoundsDirty;
-    commit.bindlessResourceSlotsUploadRecorded = true;
 
-    ApplyMeshSkinningSubmissionCommit(false, 17u, commit, dirtyFlags, bindlessResourceSlotsUploaded);
+    ApplyMeshSkinningSubmissionCommit(false, 17u, commit, dirtyFlags);
 
     EXPECT_EQ(dirtyFlags, RuntimeMeshDirtyFlag::GpuUploadDirty | RuntimeMeshDirtyFlag::SkinningInputDirty | RuntimeMeshDirtyFlag::MeshletBoundsDirty);
-    EXPECT_FALSE(bindlessResourceSlotsUploaded);
 
-    ApplyMeshSkinningSubmissionCommit(true, 17u, commit, dirtyFlags, bindlessResourceSlotsUploaded);
+    ApplyMeshSkinningSubmissionCommit(true, 17u, commit, dirtyFlags);
 
     EXPECT_EQ(dirtyFlags, RuntimeMeshDirtyFlag::GpuUploadDirty);
-    EXPECT_TRUE(bindlessResourceSlotsUploaded);
 }
 
 void VerifyEcsGraphics_MeshSkinningSubmissionCommitPreservesNewerEditRevision(){
     RuntimeMeshDirtyFlagMask dirtyFlags = RuntimeMeshDirtyFlag::SkinningInputDirty | RuntimeMeshDirtyFlag::MeshletBoundsDirty;
-    b8 bindlessResourceSlotsUploaded = false;
     MeshSkinningSubmissionCommit commit = MeshSkinningSubmissionCommit();
     commit.editRevision = 17u;
     commit.handledDirtyFlags = dirtyFlags;
-    commit.bindlessResourceSlotsUploadRecorded = true;
 
-    ApplyMeshSkinningSubmissionCommit(true, 18u, commit, dirtyFlags, bindlessResourceSlotsUploaded);
+    ApplyMeshSkinningSubmissionCommit(true, 18u, commit, dirtyFlags);
 
     EXPECT_EQ(dirtyFlags, RuntimeMeshDirtyFlag::SkinningInputDirty | RuntimeMeshDirtyFlag::MeshletBoundsDirty);
-    EXPECT_FALSE(bindlessResourceSlotsUploaded);
 }
 
 void VerifyEcsGraphics_MissingMeshDoesNotReplacePreviousResolution(){
@@ -676,31 +690,23 @@ void VerifyEcsGraphics_MaterialPipelineCacheRejectsReplacedCsgEvaluatorInclude()
     Expected<CsgShapeTypeInfo> foundShape = context.registry.findShapeType(s_CsgBoxShapeName);
     ASSERT_TRUE(foundShape.has_value());
     CsgShapeTypeDesc desc = foundShape.value().desc;
-    desc.shaderModule = Name(s_EcsCaseTestsCsgPipelineEvaluator);
-    desc.shaderModuleInclude = "tests/csg/pipeline_evaluator_a.adhd";
     const Expected<u32> registered = context.registry.registerShapeType(desc, true);
     ASSERT_TRUE(registered.has_value());
 
     MaterialPipelineKey original = MaterialPipelineKey();
     original.material = Name(s_EcsCaseTestsCsgPipelineMaterial);
     original.csgMode = MaterialPipelineCsgMode::ClipOnly;
-    original.csgEvaluatorVariant = desc.shaderModule;
     original.csgShapeRegistryRevision = context.registry.revision();
     ASSERT_TRUE(context.insert(original, 17u));
 
-    desc.shaderModuleInclude = "tests/csg/pipeline_evaluator_b.adhd";
     const Expected<u32> replaced = context.registry.registerShapeType(desc, true);
     ASSERT_TRUE(replaced.has_value());
     EXPECT_EQ(registered.value(), replaced.value());
-    const Optional<StringView> include = context.findShaderModuleIncludeView(original.csgEvaluatorVariant);
-    ASSERT_TRUE(include.has_value());
-    EXPECT_EQ(include.value(), "tests/csg/pipeline_evaluator_b.adhd");
 
     MaterialPipelineKey updated = original;
     updated.csgShapeRegistryRevision = context.registry.revision();
     EXPECT_NE(original.csgShapeRegistryRevision, updated.csgShapeRegistryRevision);
     EXPECT_EQ(original.material, updated.material);
-    EXPECT_EQ(original.csgEvaluatorVariant, updated.csgEvaluatorVariant);
     EXPECT_FALSE(original == updated);
     EXPECT_FALSE(context.find(updated).has_value());
     const Optional<u32> retained = context.find(original);
@@ -1480,8 +1486,9 @@ void VerifyMaterialInstanceMutableCacheTests_RevisionChangesAndClearInvalidatePr
     MaterialSurfaceInfo surface = MaterialSurfaceInfo(context.arena);
     surface.materialName = Name(s_EcsGraphicsOverrideMaterial);
     surface.materialInterface = Name(s_EcsGraphicsOverrideInterface);
-    surface.typedLayoutHash = 7u;
-    surface.mutableDefaultTypedBytes.resize(4u);
+    const u64 layoutHash = MaterialLayoutHash<EcsGraphicsTestSmallInterface>();
+    surface.typedLayoutHash = layoutHash;
+    surface.mutableDefaultTypedBytes.resize(MaterialMutableByteSize<EcsGraphicsTestSmallInterface>());
     MaterialTypedLayoutBlock block = MaterialTypedLayoutBlock();
     block.blockName = Name(s_EcsGraphicsOverrideBlock);
     block.blockClass = MaterialBlockClass::MaterialMutable;
@@ -1493,13 +1500,9 @@ void VerifyMaterialInstanceMutableCacheTests_RevisionChangesAndClearInvalidatePr
     field.fieldType = MaterialLayoutFieldType::u32;
     surface.typedLayoutFields.push_back(field);
     MaterialInstanceComponent instance = MaterialInstanceComponent(surface.materialInterface);
-    MaterialInstanceParameter parameter = MaterialInstanceParameter();
-    parameter.parameterName = Name(s_EcsGraphicsMutableParameter);
-    parameter.blockName = block.blockName;
-    parameter.fieldName = field.fieldName;
-    parameter.fieldType = field.fieldType;
-    parameter.value = UInt4U(0x01020304u, 0u, 0u, 0u);
-    instance.overrides.push_back(parameter);
+    EcsGraphicsTestSmallInterfacePatch patch = EcsGraphicsTestSmallInterfacePatch();
+    patch.runtime.value = 0x01020304u;
+    ASSERT_TRUE(PatchMaterialMutable<EcsGraphicsTestSmallInterfacePatch>(instance, surface.materialInterface, patch));
     const EntityID entity = EntityID(1u);
 
     ASSERT_FALSE(FindMutableCacheWithInstance(cache, entity, surface, instance).has_value());
@@ -1508,8 +1511,8 @@ void VerifyMaterialInstanceMutableCacheTests_RevisionChangesAndClearInvalidatePr
     ASSERT_EQ(first.value().size(), 4u);
     EXPECT_EQ(first.value()[0u], 0x04u);
     EXPECT_TRUE(FindMutableCacheWithInstance(cache, entity, surface, instance).has_value());
-    ++instance.revision;
-    instance.overrides[0u].value = UInt4U(0xAABBCCDDu, 0u, 0u, 0u);
+    patch.runtime.value = 0xAABBCCDDu;
+    ASSERT_TRUE(PatchMaterialMutable<EcsGraphicsTestSmallInterfacePatch>(instance, surface.materialInterface, patch));
     EXPECT_FALSE(FindMutableCacheWithInstance(cache, entity, surface, instance).has_value());
     const Expected<Span<u8>> refreshed = PrepareMutableCacheEntry(cache, context, entity, surface, instance);
     ASSERT_TRUE(refreshed.has_value());
@@ -1521,60 +1524,44 @@ void VerifyMaterialInstanceMutableCacheTests_RevisionChangesAndClearInvalidatePr
     EXPECT_EQ(logger.errorCount(), 0u);
 }
 
-b8 ApplyMaterialOverrides(
-    in MaterialInstanceOverrideApplier applier,
-    in u32 entityId,
-    in Name materialName,
-    in Name interfaceName,
-    in MaterialTypedLayoutBlock block,
-    in MaterialTypedLayoutField field,
-    in MaterialInstanceComponent instance,
-    mut Array<u8, 8> bytes,
-    in usize byteCount
-){
-    return ApplyMaterialInstanceOverridesToPrefix(applier, entityId, materialName, interfaceName, block, field, instance, bytes, byteCount);
-}
-
 void VerifyMaterialInstanceOverrideApplierTests_RejectsTruncatedStorageWithoutWritingAndAcceptsExactFit(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard registration = LoggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
     const Name interfaceName = Name(s_EcsGraphicsOverrideInterface);
-    const Name blockName = Name(s_EcsGraphicsOverrideBlock);
-    const Name fieldName = Name(s_EcsGraphicsOverrideField);
-    MaterialTypedLayoutBlock block = MaterialTypedLayoutBlock();
-    block.blockName = blockName;
-    block.blockClass = MaterialBlockClass::MaterialMutable;
-    block.fieldCount = 1u;
-    block.byteSize = 8u;
-    MaterialTypedLayoutField field = MaterialTypedLayoutField();
-    field.fieldName = fieldName;
-    field.fieldType = MaterialLayoutFieldType::u32;
-    field.offset = 4u;
-    MaterialInstanceParameter parameter = MaterialInstanceParameter();
-    parameter.parameterName = Name(s_EcsGraphicsOverrideParameter);
-    parameter.blockName = blockName;
-    parameter.fieldName = fieldName;
-    parameter.fieldType = field.fieldType;
-    parameter.value = UInt4U(0x12345678u, 0u, 0u, 0u);
+    const u64 layoutHash = MaterialLayoutHash<EcsGraphicsTestWideInterface>();
+    EcsGraphicsTestWideInterfacePatch patch = EcsGraphicsTestWideInterfacePatch();
+    patch.runtime.word1 = 0x12345678u;
+    patch.runtime.word9 = 0xCAFEBABEu;
     MaterialInstanceComponent instance = MaterialInstanceComponent(interfaceName);
-    instance.overrides.push_back(parameter);
-    Array<u8, 8> bytes = Array<u8, 8>();
+    ASSERT_TRUE(PatchMaterialMutable<EcsGraphicsTestWideInterfacePatch>(instance, interfaceName, patch));
+    Array<u8, 40> bytes = Array<u8, 40>();
     for(mut u8 value : bytes)
         value = 0xABu;
     const MaterialInstanceOverrideApplier applier = MaterialInstanceOverrideApplier();
 
-    EXPECT_FALSE(ApplyMaterialOverrides(applier, 1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, block, field, instance, bytes, bytes.size() - 1u));
+    EXPECT_FALSE(ApplyMaterialInstanceOverridesToPrefix(applier, 1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, layoutHash, instance, bytes, bytes.size() - 1u));
     for(in u8 value : bytes)
         EXPECT_EQ(value, 0xABu);
     EXPECT_EQ(logger.errorCount(), 1u);
     EXPECT_TRUE(SawCapturedError(logger, "exceeds mutable storage"));
 
-    ASSERT_TRUE(ApplyMaterialOverrides(applier, 1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, block, field, instance, bytes, bytes.size()));
+    EXPECT_FALSE(applier.apply(1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, layoutHash + 1u, instance, bytes));
+    for(in u8 value : bytes)
+        EXPECT_EQ(value, 0xABu);
+
+    ASSERT_TRUE(ApplyMaterialInstanceOverridesToPrefix(applier, 1u, Name(s_EcsGraphicsOverrideMaterial), interfaceName, layoutHash, instance, bytes, bytes.size()));
+    EXPECT_EQ(bytes[0u], 0xABu);
     EXPECT_EQ(bytes[3u], 0xABu);
     EXPECT_EQ(bytes[4u], 0x78u);
     EXPECT_EQ(bytes[5u], 0x56u);
     EXPECT_EQ(bytes[6u], 0x34u);
     EXPECT_EQ(bytes[7u], 0x12u);
+    EXPECT_EQ(bytes[8u], 0xABu);
+    EXPECT_EQ(bytes[35u], 0xABu);
+    EXPECT_EQ(bytes[36u], 0xBEu);
+    EXPECT_EQ(bytes[37u], 0xBAu);
+    EXPECT_EQ(bytes[38u], 0xFEu);
+    EXPECT_EQ(bytes[39u], 0xCAu);
 }
 
 void VerifyEcsGraphics_ShadowMaterialConstantsReuseOnlyTheSameMaterialAndLayout(){

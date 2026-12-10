@@ -172,12 +172,54 @@ void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& s
         }
     }
 
+    const auto exprUsesLocalGpuWrapper = [&](const auto& self, const Expr* const expr, const HashMap<const Stmt*, u8, MetaArena>& postGpuConsts, const u32 depth)noexcept -> b8{
+        if(!expr || depth > 32u)
+            return false;
+        if(expr->isGpuHostIntrinsic()){
+            if((expr->resolvedGpuPipeline && !expr->resolvedGpuPipeline->isImported && !expr->resolvedGpuPipeline->isExtern)
+                || (expr->resolvedGpuKernel && !expr->resolvedGpuKernel->isImported && !expr->resolvedGpuKernel->isExtern))
+                return true;
+        }
+        if(expr->kind == ExprKind::ScopeAccess && !expr->scopeChain.empty()){
+            if(const GpuVariantTargetInfo* vt = symbols.findGpuVariantTarget(expr->scopeChain[0])){
+                if((vt->pipeline && !vt->pipeline->isImported && !vt->pipeline->isExtern)
+                    || (vt->kernel && !vt->kernel->isImported && !vt->kernel->isExtern))
+                    return true;
+            }
+        }
+        if(expr->kind == ExprKind::Identifier){
+            if(const Stmt* gc = symbols.findGlobalConstant(expr->text); gc && postGpuConsts.find(gc) != postGpuConsts.end())
+                return true;
+        }
+        if(expr->targetType && TypeRefUsesLocalGpuVariantEnum(*expr->targetType, symbols))
+            return true;
+        if(self(self, expr->lhs, postGpuConsts, depth + 1u) || self(self, expr->rhs, postGpuConsts, depth + 1u))
+            return true;
+        for(const Expr* a : expr->arguments){
+            if(self(self, a, postGpuConsts, depth + 1u))
+                return true;
+        }
+        return false;
+    };
+
+    HashMap<const Stmt*, u8, MetaArena> postGpuConstSet(arena);
     for(const Stmt* c : unit.globalConstants){
         if(!c || c->isImported || c->isExtern)
             continue;
         const TypeRef* effectiveType = (c->varType && !c->varType->isAuto) ? c->varType : c->inferredAutoType;
         if(!effectiveType)
             continue;
+        b8 usesLocalGpuWrapper = TypeRefUsesLocalGpuVariantEnum(*effectiveType, symbols)
+            || exprUsesLocalGpuWrapper(exprUsesLocalGpuWrapper, c->expr, postGpuConstSet, 0u);
+        for(const Expr* a : c->arguments){
+            if(!usesLocalGpuWrapper && exprUsesLocalGpuWrapper(exprUsesLocalGpuWrapper, a, postGpuConstSet, 0u))
+                usesLocalGpuWrapper = true;
+        }
+        if(usesLocalGpuWrapper){
+            postGpuConstSet.emplace(c, 1u);
+            out.postGpuWrapperConsts.push_back(c);
+            continue;
+        }
         if(!out.localClassNames.empty() && typeRefUsesAnyClassByValue(typeRefUsesAnyClassByValue, *effectiveType, out.localClassNames, 0u)){
             out.postClassConsts.push_back(c);
             continue;
@@ -203,6 +245,105 @@ void PartitionUnitDeclarations(const TranslationUnit& unit, const SymbolTable& s
 
     if(!localClasses.empty())
         declarationDependencies.sortClassesTopologically(localClasses, out.sortedClasses);
+}
+
+b8 StatementsContainBreak(const Span<const Stmt* const> statements)noexcept{
+    for(const Stmt* s : statements){
+        if(!s)
+            continue;
+        if(s->kind == StmtKind::Break)
+            return true;
+        if(s->kind == StmtKind::Block || s->kind == StmtKind::If){
+            if(StatementsContainBreak(s->statements) || StatementsContainBreak(s->elseStatements))
+                return true;
+        }
+    }
+    return false;
+}
+
+b8 StatementsContainOuterLoopContinue(const Span<const Stmt* const> statements)noexcept{
+    for(const Stmt* s : statements){
+        if(!s)
+            continue;
+        if(s->kind == StmtKind::Continue)
+            return true;
+        if(s->kind == StmtKind::Block || s->kind == StmtKind::If){
+            if(StatementsContainOuterLoopContinue(s->statements) || StatementsContainOuterLoopContinue(s->elseStatements))
+                return true;
+        }
+        else if(s->kind == StmtKind::Switch){
+            for(const SwitchCase& sc : s->switchCases){
+                if(StatementsContainOuterLoopContinue(sc.statements))
+                    return true;
+            }
+        }
+    }
+    return false;
+}
+
+b8 CaseNeedsDoWhileBreakLowering(const Span<const Stmt* const> statements)noexcept{
+    for(usize i = 0u; i < statements.size(); ++i){
+        const Stmt* s = statements[i];
+        if(!s)
+            continue;
+        const b8 isLast = (i + 1u == statements.size())
+            || (i + 2u == statements.size() && statements.back() && statements.back()->kind == StmtKind::Break);
+        if(s->kind == StmtKind::Break && !isLast)
+            return true;
+        if(s->kind == StmtKind::Block || s->kind == StmtKind::If){
+            if(!isLast && (StatementsContainBreak(s->statements) || StatementsContainBreak(s->elseStatements)))
+                return true;
+            if(CaseNeedsDoWhileBreakLowering(s->statements) || CaseNeedsDoWhileBreakLowering(s->elseStatements))
+                return true;
+        }
+    }
+    return false;
+}
+
+b8 TypeRefUsesLocalGpuVariantEnum(const TypeRef& type, const SymbolTable& symbols, const u32 depth)noexcept{
+    if(depth > 16u)
+        return false;
+    if(const EnumDecl* ed = symbols.findEnum(type.name)){
+        if(const GpuVariantEnumOwner* owner = symbols.findGpuVariantOwnerForEnum(ed)){
+            if((owner->pipeline && !owner->pipeline->isImported && !owner->pipeline->isExtern)
+                || (owner->kernel && !owner->kernel->isImported && !owner->kernel->isExtern))
+                return true;
+        }
+    }
+    if(const TypeRef* unwrapped = symbols.unwrapTypeAlias(&type)){
+        if(unwrapped != &type && TypeRefUsesLocalGpuVariantEnum(*unwrapped, symbols, depth + 1u))
+            return true;
+    }
+    if(type.isFuncType){
+        if(type.funcReturnType && TypeRefUsesLocalGpuVariantEnum(*type.funcReturnType, symbols, depth + 1u))
+            return true;
+        for(const FuncParamType& fp : type.funcParams){
+            if(fp.type && TypeRefUsesLocalGpuVariantEnum(*fp.type, symbols, depth + 1u))
+                return true;
+        }
+    }
+    for(const TypeArg& targ : type.templateArgs){
+        if(targ.type && TypeRefUsesLocalGpuVariantEnum(*targ.type, symbols, depth + 1u))
+            return true;
+    }
+    return false;
+}
+
+GpuPushConstantFieldInfo ClassifyGpuPushConstantField(const TypeRef& type, const SymbolTable& symbols)noexcept{
+    const TypeRef* unwrapped = symbols.unwrapTypeAlias(&type);
+    const TypeRef& effective = unwrapped ? *unwrapped : type;
+    const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
+    const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
+    GpuPushConstantFieldInfo info{ GpuPushConstantKind::Regular, handleKind, baseName, &effective };
+    if(handleKind == GpuHandleKind::Span)
+        info.kind = GpuPushConstantKind::Span;
+    else if(handleKind == GpuHandleKind::Ptr)
+        info.kind = GpuPushConstantKind::Ptr;
+    else if(handleKind != GpuHandleKind::None)
+        info.kind = GpuPushConstantKind::OpaqueHandle;
+    else if(baseName == BuiltinTypeSemantics::BoolScalarTypeName())
+        info.kind = GpuPushConstantKind::Bool32;
+    return info;
 }
 
 

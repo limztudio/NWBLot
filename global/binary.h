@@ -526,12 +526,6 @@ template<typename Container, typename ValueContainer>
     return AddBinaryReserveBytes(inOutBytes, sizeof(u32)) && AddBinaryReserveBytes(inOutBytes, text.size());
 }
 
-template<typename Container>
-[[nodiscard]] inline b8 AddBinaryVectorReserveBytes(usize& inOutBytes, const Container& values)noexcept(IsSame_V<decltype(values.size()), usize> && noexcept(values.size())){
-    using ValueType = typename Container::value_type;
-    return AddBinaryRepeatedReserveBytes(inOutBytes, values.size(), sizeof(ValueType));
-}
-
 [[nodiscard]] inline b8 AddStringTableTextReserveBytes(usize& inOutBytes, const AStringView text)noexcept{
     if(text.empty())
         return false;

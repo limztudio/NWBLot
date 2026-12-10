@@ -36,11 +36,15 @@ struct UploadBufferPayload{
     BufferHandle destination;
     u64 destinationOffsetBytes = 0u;
     ResourceStates::Mask finalState = ResourceStates::CopyDest;
+    GpuTaskLifecycleHooks hooks;
     QueueSubmissionToken* acceptedToken = nullptr;
 };
 
-struct UploadBufferTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<UploadBufferPayload>{
+struct UploadBufferTask : public GpuTaskGraphBuiltinDetail::HookedSingletonTokenTaskBase<UploadBufferPayload>{
     [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+        if(payload.hooks.record && !payload.hooks.record(commandList, context))
+            return false;
+
         const auto bytes = context.declarations.uploadBlobData(payload.source);
         FOUNDATION_ASSERT(payload.destination && bytes && !bytes->empty() && payload.finalState != ResourceStates::Unknown);
 
@@ -51,8 +55,15 @@ struct UploadBufferTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBa
         const BufferRange uploadRange(payload.destinationOffsetBytes, bytes->size());
         commandList.setBufferState(payload.destination.get(), ResourceStates::CopyDest, false, uploadRange);
         commandList.commitBarriers();
-        if(!commandList.tryWriteBuffer(*payload.destination, bytes->data(), bytes->size(), payload.destinationOffsetBytes))
-            return false;
+        const GpuUploadStagingSlice* const stagingSlice = context.declarations.uploadBlobStagingSlice(payload.source);
+        if(stagingSlice){
+            if(!commandList.tryCopyBufferFromStaging(*payload.destination, *stagingSlice, payload.destinationOffsetBytes))
+                return false;
+        }
+        else{
+            if(!commandList.tryWriteBuffer(*payload.destination, bytes->data(), bytes->size(), payload.destinationOffsetBytes))
+                return false;
+        }
         if(payload.finalState != ResourceStates::CopyDest){
             commandList.setBufferState(payload.destination.get(), payload.finalState, false, uploadRange);
             commandList.commitBarriers();
@@ -103,8 +114,15 @@ struct UploadTextureTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskB
         const TextureSubresourceSet subresources(payload.mipLevel, 1u, payload.arraySlice, 1u);
         commandList.setTextureState(payload.destination.get(), subresources, ResourceStates::CopyDest);
         commandList.commitBarriers();
-        if(!commandList.tryWriteTexture(*payload.destination, payload.arraySlice, payload.mipLevel, bytes->data(), payload.rowPitch, payload.depthPitch, payload.aspect))
-            return false;
+        const GpuUploadStagingSlice* const stagingSlice = context.declarations.uploadBlobStagingSlice(payload.source);
+        if(stagingSlice && commandList.canCopyBufferToTextureDirect(*payload.destination, payload.arraySlice, payload.mipLevel, *stagingSlice, payload.rowPitch, payload.depthPitch, payload.aspect)){
+            if(!commandList.tryCopyBufferToTexture(*payload.destination, payload.arraySlice, payload.mipLevel, *stagingSlice, payload.rowPitch, payload.depthPitch, payload.aspect))
+                return false;
+        }
+        else{
+            if(!commandList.tryWriteTexture(*payload.destination, payload.arraySlice, payload.mipLevel, bytes->data(), payload.rowPitch, payload.depthPitch, payload.aspect))
+                return false;
+        }
         if(payload.finalState != ResourceStates::CopyDest){
             commandList.setTextureState(payload.destination.get(), subresources, payload.finalState);
             commandList.commitBarriers();
@@ -123,69 +141,141 @@ struct UploadTextureTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskB
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<GpuUploadBlobId> GpuTaskGraph::copyUploadData(const void* const data, const usize byteSize, const usize alignment){
+b8 GpuTaskGraph::setUploadDevice(Device* const device){
     DeclarationMutationScope mutation(*this);
     if(!mutation.valid())
-        return MakeUnexpected(Failure{});
+        return false;
+    if(m_uploadDevice == device)
+        return true;
+    if(!m_uploadStagingSlices.empty())
+        return false;
+    m_uploadDevice = device;
+    return true;
+}
 
-    if(!data || byteSize == 0u || alignment == 0u || (alignment & (alignment - 1u)) != 0u || m_uploadBlobs.size() >= Limit<u32>::s_Max)
+Expected<GpuUploadAllocation> GpuTaskGraph::allocateUploadDataWithinMutation(const usize byteSize, const usize alignment, const DeclarationMutationScope& mutation){
+    if(!mutation.valid() || byteSize == 0u || alignment == 0u || (alignment & (alignment - 1u)) != 0u || m_uploadBlobs.size() >= Limit<u32>::s_Max)
         return MakeUnexpected(Failure{});
 
     const u32 index = static_cast<u32>(m_uploadBlobs.size());
-    constexpr usize s_InlineMaxAlignment = alignof(GpuTaskGraphDetail::GpuUploadBlobStorageBlock);
-    if(alignment <= s_InlineMaxAlignment){
-        const auto alignedOffset = AlignUpPowerOfTwoChecked(m_uploadBlobStorageByteSize, alignment);
-        if(!alignedOffset || byteSize > Limit<usize>::s_Max - *alignedOffset)
+    void* destination = nullptr;
+
+    if(m_uploadDevice){
+        if(alignment > Limit<u32>::s_Max || m_uploadStagingSlices.size() >= Limit<u32>::s_Max)
             return MakeUnexpected(Failure{});
 
-        const usize endByteSize = *alignedOffset + byteSize;
-        constexpr usize s_BlockSize = sizeof(GpuTaskGraphDetail::GpuUploadBlobStorageBlock);
-        const auto alignedEnd = AlignUpPowerOfTwoChecked(endByteSize, s_BlockSize);
-        if(!alignedEnd)
+        auto slice = m_uploadDevice->allocateUploadStagingSlice(static_cast<u64>(byteSize), static_cast<u32>(alignment));
+        if(!slice || !slice->valid())
             return MakeUnexpected(Failure{});
 
-        const usize requiredBlocks = *alignedEnd / s_BlockSize;
-        if(requiredBlocks > m_uploadBlobStorage.max_size())
-            return MakeUnexpected(Failure{});
-
+        const u32 sliceIndex = static_cast<u32>(m_uploadStagingSlices.size());
+        ContainerDetail::ReserveGrowingCapacity(m_uploadStagingSlices, m_uploadStagingSlices.size() + 1u);
         ContainerDetail::ReserveGrowingCapacity(m_uploadBlobs, m_uploadBlobs.size() + 1u);
-        ContainerDetail::ReserveGrowingCapacity(m_uploadBlobStorage, requiredBlocks);
-        m_uploadBlobStorage.resize(requiredBlocks);
-        FOUNDATION_ASSERT((reinterpret_cast<usize>(m_uploadBlobStorage.data()) & (s_InlineMaxAlignment - 1u)) == 0u);
-        FOUNDATION_MEMCPY(reinterpret_cast<u8*>(m_uploadBlobStorage.data()) + *alignedOffset, byteSize, data, byteSize);
-
+        destination = slice->cpuAddress;
+        m_uploadStagingSlices.push_back(Move(*slice));
         m_uploadBlobs.push_back(GpuUploadBlobNode{
-            .dataOffset = *alignedOffset,
+            .dataOffset = 0u,
             .dataSize = byteSize,
             .overflowIndex = Limit<u32>::s_Max,
+            .stagingSliceIndex = sliceIndex,
         });
-        m_uploadBlobStorageByteSize = endByteSize;
     }
     else{
-        if(m_overalignedUploadBlobs.size() >= Limit<u32>::s_Max || alignment - 1u > Limit<usize>::s_Max - byteSize)
-            return MakeUnexpected(Failure{});
+        constexpr usize s_InlineMaxAlignment = alignof(GpuTaskGraphDetail::GpuUploadBlobStorageBlock);
+        if(alignment <= s_InlineMaxAlignment){
+            const auto alignedOffset = AlignUpPowerOfTwoChecked(m_uploadBlobStorageByteSize, alignment);
+            if(!alignedOffset || byteSize > Limit<usize>::s_Max - *alignedOffset)
+                return MakeUnexpected(Failure{});
 
-        const usize allocationSize = byteSize + alignment - 1u;
-        GraphicsBytes bytes(m_arena);
-        if(allocationSize > bytes.max_size())
-            return MakeUnexpected(Failure{});
-        bytes.resize(allocationSize);
-        const usize dataOffset = AlignmentOffsetPowerOfTwo(reinterpret_cast<usize>(bytes.data()), alignment);
-        FOUNDATION_MEMCPY(bytes.data() + dataOffset, byteSize, data, byteSize);
+            const usize endByteSize = *alignedOffset + byteSize;
+            constexpr usize s_BlockSize = sizeof(GpuTaskGraphDetail::GpuUploadBlobStorageBlock);
+            const auto alignedEnd = AlignUpPowerOfTwoChecked(endByteSize, s_BlockSize);
+            if(!alignedEnd)
+                return MakeUnexpected(Failure{});
 
-        ContainerDetail::ReserveGrowingCapacity(m_overalignedUploadBlobs, m_overalignedUploadBlobs.size() + 1u);
-        ContainerDetail::ReserveGrowingCapacity(m_uploadBlobs, m_uploadBlobs.size() + 1u);
-        const u32 overflowIndex = static_cast<u32>(m_overalignedUploadBlobs.size());
-        m_overalignedUploadBlobs.push_back(Move(bytes));
-        m_uploadBlobs.push_back(GpuUploadBlobNode{
-            .dataOffset = dataOffset,
-            .dataSize = byteSize,
-            .overflowIndex = overflowIndex,
-        });
+            const usize requiredBlocks = *alignedEnd / s_BlockSize;
+            if(requiredBlocks > m_uploadBlobStorage.max_size())
+                return MakeUnexpected(Failure{});
+
+            ContainerDetail::ReserveGrowingCapacity(m_uploadBlobs, m_uploadBlobs.size() + 1u);
+            ContainerDetail::ReserveGrowingCapacity(m_uploadBlobStorage, requiredBlocks);
+            m_uploadBlobStorage.resize(requiredBlocks);
+            FOUNDATION_ASSERT((reinterpret_cast<usize>(m_uploadBlobStorage.data()) & (s_InlineMaxAlignment - 1u)) == 0u);
+            destination = reinterpret_cast<u8*>(m_uploadBlobStorage.data()) + *alignedOffset;
+
+            m_uploadBlobs.push_back(GpuUploadBlobNode{
+                .dataOffset = *alignedOffset,
+                .dataSize = byteSize,
+                .overflowIndex = Limit<u32>::s_Max,
+                .stagingSliceIndex = Limit<u32>::s_Max,
+            });
+            m_uploadBlobStorageByteSize = endByteSize;
+        }
+        else{
+            if(m_overalignedUploadBlobs.size() >= Limit<u32>::s_Max || alignment - 1u > Limit<usize>::s_Max - byteSize)
+                return MakeUnexpected(Failure{});
+
+            const usize allocationSize = byteSize + alignment - 1u;
+            GraphicsBytes bytes(m_arena);
+            if(allocationSize > bytes.max_size())
+                return MakeUnexpected(Failure{});
+            bytes.resize(allocationSize);
+            const usize dataOffset = AlignmentOffsetPowerOfTwo(reinterpret_cast<usize>(bytes.data()), alignment);
+            destination = bytes.data() + dataOffset;
+
+            ContainerDetail::ReserveGrowingCapacity(m_overalignedUploadBlobs, m_overalignedUploadBlobs.size() + 1u);
+            ContainerDetail::ReserveGrowingCapacity(m_uploadBlobs, m_uploadBlobs.size() + 1u);
+            const u32 overflowIndex = static_cast<u32>(m_overalignedUploadBlobs.size());
+            m_overalignedUploadBlobs.push_back(Move(bytes));
+            m_uploadBlobs.push_back(GpuUploadBlobNode{
+                .dataOffset = dataOffset,
+                .dataSize = byteSize,
+                .overflowIndex = overflowIndex,
+                .stagingSliceIndex = Limit<u32>::s_Max,
+            });
+        }
     }
 
     bumpDeclarationRevision();
-    return GpuUploadBlobId{ .generation = m_generation, .index = index };
+    return GpuUploadAllocation{
+        .blob = GpuUploadBlobId{ .generation = m_generation, .index = index },
+        .data = destination,
+        .byteSize = byteSize,
+    };
+}
+
+Expected<GpuUploadAllocation> GpuTaskGraph::allocateUploadData(const usize byteSize, const usize alignment){
+    DeclarationMutationScope mutation(*this);
+    return allocateUploadDataWithinMutation(byteSize, alignment, mutation);
+}
+
+Expected<GpuUploadBlobId> GpuTaskGraph::copyUploadData(const void* const data, const usize byteSize, const usize alignment){
+    DeclarationMutationScope mutation(*this);
+    if(!mutation.valid() || !data)
+        return MakeUnexpected(Failure{});
+
+    const Expected<GpuUploadAllocation> allocated = allocateUploadDataWithinMutation(byteSize, alignment, mutation);
+    if(!allocated)
+        return MakeUnexpected(allocated.error());
+
+    constexpr usize s_ParallelCopyThreshold = 1024u * 1024u;
+    constexpr usize s_ParallelCopyChunkSize = 256u * 1024u;
+    if(m_uploadDevice != nullptr && byteSize >= s_ParallelCopyThreshold && m_uploadDevice->getCpuScheduler().isParallelEnabled()){
+        const auto dstBytes = MakeNotNull(static_cast<u8*>(allocated->data));
+        const auto srcBytes = MakeNotNull(static_cast<const u8*>(data));
+        const usize chunkCount = DivideUp(byteSize, s_ParallelCopyChunkSize);
+        const auto copied = m_uploadDevice->getCpuScheduler().parallelFor(static_cast<usize>(0), chunkCount, [&](const usize chunkIndex)noexcept{
+            const usize chunkOffset = chunkIndex * s_ParallelCopyChunkSize;
+            const usize chunkBytes = Min(s_ParallelCopyChunkSize, byteSize - chunkOffset);
+            FOUNDATION_MEMCPY(dstBytes.get() + chunkOffset, chunkBytes, srcBytes.get() + chunkOffset, chunkBytes);
+        });
+        if(!copied)
+            FOUNDATION_MEMCPY(allocated->data, byteSize, data, byteSize);
+    }
+    else
+        FOUNDATION_MEMCPY(allocated->data, byteSize, data, byteSize);
+
+    return allocated->blob;
 }
 
 const GpuTaskGraphDetail::GpuGraphResourceNode* GpuTaskGraph::validateUploadTaskInputsWithinMutation(
@@ -238,13 +328,15 @@ Expected<GpuTaskId> GpuTaskGraph::addUploadBufferTask(const GpuTaskDesc& desc, c
 
     using UploadTask = __hidden_gpu_task_graph_builtin_uploads::UploadBufferTask;
     const GpuTaskResourceRange uploadRange{ .bufferRange = BufferRange(uploadDesc.destinationOffsetBytes, source->dataSize) };
-    constexpr GpuTaskCommandRequirements s_Commands{ GpuQueueCapability::Transfer };
+    GpuTaskCommandRequirements commands = uploadDesc.commands;
+    if(commands.requiredCapabilities == GpuQueueCapability::None && commands.alternativeCapabilities == GpuQueueCapability::None)
+        commands.requiredCapabilities = GpuQueueCapability::Transfer;
     return appendUploadTaskWithinMutation<UploadTask>(
         desc,
         uploadDesc.destination,
         uploadRange,
         uploadDesc.finalState,
-        s_Commands,
+        commands,
         mutation,
         [&](UploadTask::Payload& payload)noexcept{
             payload.source = uploadDesc.source;
@@ -252,6 +344,7 @@ Expected<GpuTaskId> GpuTaskGraph::addUploadBufferTask(const GpuTaskDesc& desc, c
             payload.destination = destinationResource->buffer;
             payload.destinationOffsetBytes = uploadDesc.destinationOffsetBytes;
             payload.finalState = uploadDesc.finalState;
+            payload.hooks = uploadDesc.hooks;
             payload.acceptedToken = uploadDesc.acceptedToken;
         }
     );

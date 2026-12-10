@@ -1,0 +1,60 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/physics/shapes.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void AppendClosedCubeVerticesIndices(in f32 halfExtent, mut Vector<f32x4> outVerts, mut Vector<u32> outIndices){
+    outVerts.push_back(f32x4(-halfExtent, -halfExtent, -halfExtent, 0.0f));
+    outVerts.push_back(f32x4( halfExtent, -halfExtent, -halfExtent, 0.0f));
+    outVerts.push_back(f32x4( halfExtent,  halfExtent, -halfExtent, 0.0f));
+    outVerts.push_back(f32x4(-halfExtent,  halfExtent, -halfExtent, 0.0f));
+    outVerts.push_back(f32x4(-halfExtent, -halfExtent,  halfExtent, 0.0f));
+    outVerts.push_back(f32x4( halfExtent, -halfExtent,  halfExtent, 0.0f));
+    outVerts.push_back(f32x4( halfExtent,  halfExtent,  halfExtent, 0.0f));
+    outVerts.push_back(f32x4(-halfExtent,  halfExtent,  halfExtent, 0.0f));
+    outIndices.push_back(0u); outIndices.push_back(2u); outIndices.push_back(1u);
+    outIndices.push_back(0u); outIndices.push_back(3u); outIndices.push_back(2u);
+    outIndices.push_back(4u); outIndices.push_back(5u); outIndices.push_back(6u);
+    outIndices.push_back(4u); outIndices.push_back(6u); outIndices.push_back(7u);
+    outIndices.push_back(0u); outIndices.push_back(4u); outIndices.push_back(7u);
+    outIndices.push_back(0u); outIndices.push_back(7u); outIndices.push_back(3u);
+    outIndices.push_back(1u); outIndices.push_back(2u); outIndices.push_back(6u);
+    outIndices.push_back(1u); outIndices.push_back(6u); outIndices.push_back(5u);
+    outIndices.push_back(3u); outIndices.push_back(7u); outIndices.push_back(6u);
+    outIndices.push_back(3u); outIndices.push_back(6u); outIndices.push_back(2u);
+    outIndices.push_back(0u); outIndices.push_back(1u); outIndices.push_back(5u);
+    outIndices.push_back(0u); outIndices.push_back(5u); outIndices.push_back(4u);
+}
+
+Expected<MeshShape> BuildClosedCubeMesh(in f32 halfExtent){
+    Vector<f32x4> verts;
+    Vector<u32> idx;
+    AppendClosedCubeVerticesIndices(halfExtent, verts, idx);
+    return MakeMeshShape(Span<f32x4>(verts.data(), verts.size()), Span<u32>(idx.data(), idx.size()), 0.0f);
+}
+
+Expected<MeshShape> BuildQuadMeshFloor(in f32 halfSize, in f32 radius, in b8 flipWinding){
+    Array<f32x4, 4u> verts;
+    verts[0u] = f32x4(-halfSize, 0.0f, -halfSize, 0.0f);
+    verts[1u] = f32x4(-halfSize, 0.0f,  halfSize, 0.0f);
+    verts[2u] = f32x4( halfSize, 0.0f,  halfSize, 0.0f);
+    verts[3u] = f32x4( halfSize, 0.0f, -halfSize, 0.0f);
+    Array<u32, 6u> idx;
+    if(flipWinding){
+        idx[0u] = 0u; idx[1u] = 3u; idx[2u] = 2u;
+        idx[3u] = 0u; idx[4u] = 2u; idx[5u] = 1u;
+    }
+    else{
+        idx[0u] = 0u; idx[1u] = 1u; idx[2u] = 2u;
+        idx[3u] = 0u; idx[4u] = 2u; idx[5u] = 3u;
+    }
+    return MakeMeshShape(Span<f32x4>(verts.data(), verts.size()), Span<u32>(idx.data(), idx.size()), radius);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

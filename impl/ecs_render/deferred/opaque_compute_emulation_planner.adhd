@@ -39,6 +39,8 @@ class OpaqueComputeEmulationPlanner : NoCopy{
         in MaterialPassDrawItemPartitions opaqueDrawItems,
         in CsgFrameGpuData csgFrameData,
         in MeshFrameBindingSnapshot frameBindings,
+        in b8 hasOpaqueDrawItems,
+        in b8 materialGeometryStatesGraphOwned,
         in b8 hasOpaqueCsgFrameWork,
         in b8 hasCsgFrameGpuWork,
         in b8 gbufferMaterialSampledTexturesCollected,
@@ -48,8 +50,8 @@ class OpaqueComputeEmulationPlanner : NoCopy{
         this.m_regularPayload.frameBindings = frameBindings;
         const b8 opaqueComputeEmulationPlanCaptured =
             CanCaptureOpaqueRegularComputeEmulationPlan(
-                gbufferPayload.materialFrameStatesGraphOwned,
-                gbufferPayload.materialGeometryStatesGraphOwned,
+                hasOpaqueDrawItems,
+                materialGeometryStatesGraphOwned,
                 gbufferMaterialSampledTexturesCollected
             )
             && this.m_regularPayload.plan.capture(MaterialPassDrawItemsView(opaqueDrawItems.regular), false)
@@ -74,8 +76,8 @@ class OpaqueComputeEmulationPlanner : NoCopy{
             CanCaptureOpaqueSharedComputeEmulationPlan(
                 hasOpaqueCsgFrameWork,
                 this.m_regularOutputOwned,
-                gbufferPayload.materialFrameStatesGraphOwned,
-                gbufferPayload.materialGeometryStatesGraphOwned,
+                hasOpaqueDrawItems,
+                materialGeometryStatesGraphOwned,
                 gbufferMaterialSampledTexturesCollected
             )
             && this.m_sharedPlan.capture(MaterialPassDrawItemsView(opaqueDrawItems.regular), s_SharedComputeEmulationMaximumDrawCount)
@@ -99,8 +101,8 @@ class OpaqueComputeEmulationPlanner : NoCopy{
             CanCaptureOpaqueCsgReceiverComputeEmulationPlan(
                 hasOpaqueCsgFrameWork,
                 hasCsgFrameGpuWork,
-                gbufferPayload.materialFrameStatesGraphOwned,
-                gbufferPayload.materialGeometryStatesGraphOwned,
+                hasOpaqueDrawItems,
+                materialGeometryStatesGraphOwned,
                 gbufferMaterialSampledTexturesCollected
             )
             && this.m_csgPayload.plan.capture(MaterialPassDrawItemsView(opaqueDrawItems.csgReceiverSurface), MaterialPassDrawItemsView(opaqueDrawItems.regular), CsgFrameGpuDataView(csgFrameData))

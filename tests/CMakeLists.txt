@@ -5,6 +5,7 @@ endif()
 nwb_declare_static_library(nwb_test_common_names)
 nwb_target_adhd_sources(nwb_test_common_names NAMESPACE "NWB::Tests::CommonCases" SOURCES "${CMAKE_CURRENT_LIST_DIR}/common/name_cases.adhd")
 nwb_target_adhd_sources(nwb_test_common_names NAMESPACE "NWB::Tests" SOURCES
+    "${CMAKE_CURRENT_LIST_DIR}/common/cpu_task_test_sdk.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/common/memory.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/common/name_symbols.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/common/backend_allocation.adhd"
@@ -36,6 +37,22 @@ if(WIN32)
     nwb_target_adhd_sources(nwb_test_common_names NAMESPACE "NWB::Tests" SOURCES "${CMAKE_CURRENT_LIST_DIR}/common/win32_window_styles.adhd")
 endif()
 target_link_libraries(nwb_test_common_names PUBLIC nwb::gtest nwb_common nwb_alloc PRIVATE nwb_assets_font_types)
+
+if(TARGET nwb_gpu_task)
+    nwb_declare_static_library(nwb_test_common_gpu_task)
+    nwb_target_adhd_sources(nwb_test_common_gpu_task NAMESPACE "NWB::Tests" SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/common/gpu_task_test_helpers.adhd"
+    )
+    target_link_libraries(nwb_test_common_gpu_task PUBLIC nwb_gpu_task nwb_common nwb_alloc)
+endif()
+
+if(TARGET nwb_physics)
+    nwb_declare_static_library(nwb_test_common_physics)
+    nwb_target_adhd_sources(nwb_test_common_physics NAMESPACE "NWB::Tests" SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/common/physics_mesh_fixture.adhd"
+    )
+    target_link_libraries(nwb_test_common_physics PUBLIC nwb_physics nwb_common nwb_alloc)
+endif()
 
 function(nwb_declare_gtest_executable target)
     nwb_declare_executable(${target})

@@ -26,6 +26,8 @@ struct Stmt;
 struct Expr;
 struct MethodDecl;
 struct ClassDecl;
+struct InterfaceDecl;
+struct GpuTemplateInstantiation;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -192,10 +194,12 @@ struct ParamDecl{
     MStringView shaderSemantic;
     MStringView vkLocationText;
     u8 shaderInterpolationMask = 0u;
+    GeometryInputPrimitiveKind::Enum geometryInputPrimitive = GeometryInputPrimitiveKind::None;
     b8 hasVkLocation = false;
     b8 isRowMajor = false;
     b8 isGloballyCoherent = false;
     b8 isShaderPayload = false;
+    b8 isPatchConstantInput = false;
     b8 retainsBorrow = false;
     b8 cppConstReference = false;
     b8 forwardsArgument = false;
@@ -249,6 +253,7 @@ struct Expr{
     b8 useAdhdWrappedClassAssign = false;
     b8 useAdhdWrappedScratchAssign = false;
     b8 useAdhdMapIndex = false;
+    b8 useAdhdSwap = false;
     b8 hasMutLocalCapture = false;
     b8 hasMutContainerCapture = false;
     b8 isVectorRawIndex = false;
@@ -268,11 +273,19 @@ struct Expr{
     b8 isVectorBoolOp = false;
     const TypeRef* wrapInFuncType = nullptr;
     MethodDecl* resolvedCallee = nullptr;
+    const Stmt* resolvedLocalDecl = nullptr;
     const MethodDecl* resolvedGpuKernel = nullptr;
     const ClassDecl* resolvedGpuPipeline = nullptr;
+    const GpuTemplateInstantiation* resolvedGpuTemplateInst = nullptr;
     ClassDecl* resolvedMaterialInterface = nullptr;
+    const InterfaceDecl* resolvedDispatchInterface = nullptr;
+    const ClassDecl* resolvedDispatchImplClass = nullptr;
     u32 resolvedGpuResourceCount = 0u;
     u32 resolvedGpuVertexAttrCount = 0u;
+    u32 resolvedGpuSpecConstCount = 0u;
+    u32 gpuVariantAxisArgCount = 0u;
+    MStringView gpuVariantStageName;
+    const Stmt* resolvedVkConstDecl = nullptr;
     struct GpuKernelCallKind{
         enum Enum : u8{
             None,
@@ -296,16 +309,44 @@ struct Expr{
             DispatchMeshIndirectVariant,
             DispatchRays,
             DispatchRaysVariant,
+            DispatchRaysIndirect,
+            DispatchRaysIndirectVariant,
             PackParams,
             ParamsByteSize,
             CollectResources,
             ShaderId,
+            WaveSize,
+            SpecConst,
+            SpecConstId,
+            BuildSpecializations,
             BuildVertexAttributes,
+            PipelineStateKey,
+            BuildRenderState,
+            BuildPipelineDesc,
+            BuildFramebufferInfo,
+            BuildRayTracingStateConfig,
+            VariantName,
             RunCpu,
             RunCpuParallel,
             LoadMaterial,
+            DispatchInterface,
+            RegisterCpuInterface,
+            UnregisterCpuInterface,
+            ClearCpuInterface,
         };
     };
+    enum class MaterialIntrinsicKind : u8{
+        None = 0u,
+        LayoutHash,
+        ConstantByteSize,
+        MutableByteSize,
+        PackConstant,
+        UnpackConstant,
+        PackMutable,
+        UnpackMutable,
+        PackMutablePatch,
+    };
+    MaterialIntrinsicKind materialIntrinsicKind = MaterialIntrinsicKind::None;
     GpuKernelCallKind::Enum gpuKernelCallKind = GpuKernelCallKind::None;
     b8 isGpuGraphLaunch = false;
     b8 isGpuHandleIndex = false;
@@ -317,28 +358,98 @@ struct Expr{
         return gpuKernelCallKind == GpuKernelCallKind::LoadMaterial;
     }
 
+    [[nodiscard]] constexpr b8 isGpuDispatchInterface()const noexcept{
+        return gpuKernelCallKind == GpuKernelCallKind::DispatchInterface;
+    }
+
     [[nodiscard]] constexpr b8 isGpuHostIntrinsic()const noexcept{
         return gpuKernelCallKind != GpuKernelCallKind::None
-            && gpuKernelCallKind != GpuKernelCallKind::LoadMaterial;
+            && gpuKernelCallKind != GpuKernelCallKind::LoadMaterial
+            && gpuKernelCallKind != GpuKernelCallKind::DispatchInterface;
+    }
+
+    struct GpuKernelCallKindDesc{
+        MStringView baseMethodName{};
+        MStringView variantMethodName{};
+        u8 pipelineTypedCastArgCount = 0u;
+        u8 indirectScalarCount = 0u;
+        i8 signedCastArgOffset = -1;
+        b8 isTargetArg0 = false;
+        b8 isValueReturning = false;
+        b8 isPipelineStateBuilder = false;
+        b8 isVariant = false;
+        b8 isIndirectGraphics = false;
+        b8 isComputeIndirect = false;
+        b8 isRayIndirect = false;
+        b8 isMeshLaunch = false;
+        b8 isRayLaunch = false;
+        b8 isPipelineOnlyLaunch = false;
+        b8 isCpuRun = false;
+
+        [[nodiscard]] constexpr b8 isIndirect()const noexcept{
+            return isComputeIndirect || isIndirectGraphics || isRayIndirect;
+        }
+    };
+
+    [[nodiscard]] static constexpr const GpuKernelCallKindDesc& GetGpuKernelCallKindDesc(const GpuKernelCallKind::Enum kind)noexcept{
+        static constexpr GpuKernelCallKindDesc s_None{};
+        static constexpr Array<GpuKernelCallKindDesc, 45u> s_Descs = {{
+            {}, // None
+            { "Dispatch", {}, 0u, 0u, -1, false }, // Dispatch
+            { "Dispatch", "DispatchVariant", 0u, 0u, -1, false, false, false, true }, // DispatchVariant
+            { "DispatchIndirect", {}, 0u, 1u, -1, false, false, false, false, false, true }, // DispatchIndirect
+            { "DispatchIndirect", "DispatchIndirectVariant", 0u, 1u, -1, false, false, false, true, false, true }, // DispatchIndirectVariant
+            { "DispatchGroups", {}, 3u, 0u, -1, false }, // DispatchGroups
+            { "DispatchGroups", "DispatchGroupsVariant", 3u, 0u, -1, false, false, false, true }, // DispatchGroupsVariant
+            { "Draw", {}, 2u, 0u, -1, false, false, false, false, false, false, false, false, false, true }, // Draw
+            { "Draw", "DrawVariant", 2u, 0u, -1, false, false, false, true, false, false, false, false, false, true }, // DrawVariant
+            { "DrawIndexed", {}, 4u, 0u, 3, false, false, false, false, false, false, false, false, false, true }, // DrawIndexed
+            { "DrawIndexed", "DrawIndexedVariant", 4u, 0u, 3, false, false, false, true, false, false, false, false, false, true }, // DrawIndexedVariant
+            { "DrawIndirect", {}, 0u, 2u, -1, false, false, false, false, true, false, false, false, false, true }, // DrawIndirect
+            { "DrawIndirect", "DrawIndirectVariant", 0u, 2u, -1, false, false, false, true, true, false, false, false, false, true }, // DrawIndirectVariant
+            { "DrawIndexedIndirect", {}, 0u, 2u, -1, false, false, false, false, true, false, false, false, false, true }, // DrawIndexedIndirect
+            { "DrawIndexedIndirect", "DrawIndexedIndirectVariant", 0u, 2u, -1, false, false, false, true, true, false, false, false, false, true }, // DrawIndexedIndirectVariant
+            { "DispatchMesh", {}, 3u, 0u, -1, false, false, false, false, false, false, false, true, false, true }, // DispatchMesh
+            { "DispatchMesh", "DispatchMeshVariant", 3u, 0u, -1, false, false, false, true, false, false, false, true, false, true }, // DispatchMeshVariant
+            { "DispatchMeshIndirect", {}, 0u, 2u, -1, false, false, false, false, true, false, false, true, false, true }, // DispatchMeshIndirect
+            { "DispatchMeshIndirect", "DispatchMeshIndirectVariant", 0u, 2u, -1, false, false, false, true, true, false, false, true, false, true }, // DispatchMeshIndirectVariant
+            { "DispatchRays", {}, 3u, 0u, -1, false, false, false, false, false, false, false, false, true, true }, // DispatchRays
+            { "DispatchRays", "DispatchRaysVariant", 3u, 0u, -1, false, false, false, true, false, false, false, false, true, true }, // DispatchRaysVariant
+            { "DispatchRaysIndirect", {}, 0u, 1u, -1, false, false, false, false, false, false, true, false, true, true }, // DispatchRaysIndirect
+            { "DispatchRaysIndirect", "DispatchRaysIndirectVariant", 0u, 1u, -1, false, false, false, true, false, false, true, false, true, true }, // DispatchRaysIndirectVariant
+            { {}, {}, 0u, 0u, -1, true, true }, // PackParams
+            { {}, {}, 0u, 0u, -1, true, true }, // ParamsByteSize
+            { {}, {}, 0u, 0u, -1, true, true }, // CollectResources
+            { {}, {}, 0u, 0u, -1, true, true }, // ShaderId
+            { {}, {}, 0u, 0u, -1, true, true }, // WaveSize
+            { {}, {}, 0u, 0u, -1, true, true }, // SpecConst
+            { {}, {}, 0u, 0u, -1, true, true }, // SpecConstId
+            { {}, {}, 0u, 0u, -1, true, true }, // BuildSpecializations
+            { {}, {}, 0u, 0u, -1, true, true }, // BuildVertexAttributes
+            { {}, {}, 0u, 0u, -1, true, true }, // PipelineStateKey
+            { "::BuildRenderState<", {}, 0u, 0u, -1, true, true, true }, // BuildRenderState
+            { "::BuildPipelineDesc<", {}, 0u, 0u, -1, true, true, true }, // BuildPipelineDesc
+            { "::BuildFramebufferInfo<", {}, 0u, 0u, -1, true, true, true }, // BuildFramebufferInfo
+            { "::BuildRayTracingStateConfig<", {}, 0u, 0u, -1, true, true, true }, // BuildRayTracingStateConfig
+            { {}, {}, 0u, 0u, -1, true, true }, // VariantName
+            { "RunCpu", {}, 3u, 0u, -1, true, false, false, false, false, false, false, false, false, false, true }, // RunCpu
+            { "RunCpuWith", {}, 3u, 0u, -1, true, false, false, false, false, false, false, false, false, false, true }, // RunCpuParallel
+            {}, // LoadMaterial
+            {}, // DispatchInterface
+            {}, // RegisterCpuInterface
+            {}, // UnregisterCpuInterface
+            {}, // ClearCpuInterface
+        }};
+        const usize idx = static_cast<usize>(kind);
+        return idx < s_Descs.size() ? s_Descs[idx] : s_None;
     }
 
     [[nodiscard]] constexpr b8 isGpuCpuRun()const noexcept{
-        return gpuKernelCallKind == GpuKernelCallKind::RunCpu || gpuKernelCallKind == GpuKernelCallKind::RunCpuParallel;
+        return GetGpuKernelCallKindDesc(gpuKernelCallKind).isCpuRun;
     }
 
     [[nodiscard]] constexpr b8 isGpuTargetArg0()const noexcept{
-        switch(gpuKernelCallKind){
-        case GpuKernelCallKind::PackParams:
-        case GpuKernelCallKind::ParamsByteSize:
-        case GpuKernelCallKind::CollectResources:
-        case GpuKernelCallKind::ShaderId:
-        case GpuKernelCallKind::BuildVertexAttributes:
-        case GpuKernelCallKind::RunCpu:
-        case GpuKernelCallKind::RunCpuParallel:
-            return true;
-        default:
-            return false;
-        }
+        return GetGpuKernelCallKindDesc(gpuKernelCallKind).isTargetArg0;
     }
 
     [[nodiscard]] constexpr usize gpuTargetArgIndex()const noexcept{
@@ -361,6 +472,84 @@ public:
         , lambdaBody(arena)
     {}
 };
+
+struct GpuHostIntrinsicInfo{
+    MStringView name;
+    Expr::GpuKernelCallKind::Enum kind = Expr::GpuKernelCallKind::None;
+    b8 isGraph = false;
+};
+
+inline constexpr Array<GpuHostIntrinsicInfo, 61u> s_GpuHostIntrinsics = {{
+    { "GpuPackParams",                  Expr::GpuKernelCallKind::PackParams,                  false },
+    { "GpuParamsByteSize",              Expr::GpuKernelCallKind::ParamsByteSize,              false },
+    { "GpuCollectResources",            Expr::GpuKernelCallKind::CollectResources,            false },
+    { "GpuShaderId",                    Expr::GpuKernelCallKind::ShaderId,                    false },
+    { "GpuWaveSize",                    Expr::GpuKernelCallKind::WaveSize,                    false },
+    { "GpuSpecConst",                   Expr::GpuKernelCallKind::SpecConst,                   false },
+    { "GpuSpecConstId",                 Expr::GpuKernelCallKind::SpecConstId,                 false },
+    { "GpuBuildSpecializations",        Expr::GpuKernelCallKind::BuildSpecializations,        false },
+    { "GpuBuildVertexAttributes",       Expr::GpuKernelCallKind::BuildVertexAttributes,       false },
+    { "GpuPipelineStateKey",            Expr::GpuKernelCallKind::PipelineStateKey,            false },
+    { "GpuBuildRenderState",            Expr::GpuKernelCallKind::BuildRenderState,            false },
+    { "GpuBuildPipelineDesc",           Expr::GpuKernelCallKind::BuildPipelineDesc,           false },
+    { "GpuBuildFramebufferInfo",        Expr::GpuKernelCallKind::BuildFramebufferInfo,        false },
+    { "GpuBuildRayTracingStateConfig",  Expr::GpuKernelCallKind::BuildRayTracingStateConfig,  false },
+    { "GpuVariantName",                 Expr::GpuKernelCallKind::VariantName,                 false },
+    { "GpuRunCpu",                      Expr::GpuKernelCallKind::RunCpu,                      false },
+    { "GpuRunCpuParallel",              Expr::GpuKernelCallKind::RunCpuParallel,              false },
+    { "GpuDispatch",                    Expr::GpuKernelCallKind::Dispatch,                    false },
+    { "GpuDispatchVariant",             Expr::GpuKernelCallKind::DispatchVariant,             false },
+    { "GpuDispatchIndirect",            Expr::GpuKernelCallKind::DispatchIndirect,            false },
+    { "GpuDispatchIndirectVariant",     Expr::GpuKernelCallKind::DispatchIndirectVariant,     false },
+    { "GpuDispatchGroups",              Expr::GpuKernelCallKind::DispatchGroups,              false },
+    { "GpuDispatchGroupsVariant",       Expr::GpuKernelCallKind::DispatchGroupsVariant,       false },
+    { "GpuDraw",                        Expr::GpuKernelCallKind::Draw,                        false },
+    { "GpuDrawVariant",                 Expr::GpuKernelCallKind::DrawVariant,                 false },
+    { "GpuDrawIndexed",                 Expr::GpuKernelCallKind::DrawIndexed,                 false },
+    { "GpuDrawIndexedVariant",          Expr::GpuKernelCallKind::DrawIndexedVariant,          false },
+    { "GpuDrawIndirect",                Expr::GpuKernelCallKind::DrawIndirect,                false },
+    { "GpuDrawIndirectVariant",         Expr::GpuKernelCallKind::DrawIndirectVariant,         false },
+    { "GpuDrawIndexedIndirect",         Expr::GpuKernelCallKind::DrawIndexedIndirect,         false },
+    { "GpuDrawIndexedIndirectVariant",  Expr::GpuKernelCallKind::DrawIndexedIndirectVariant,  false },
+    { "GpuDispatchMesh",                Expr::GpuKernelCallKind::DispatchMesh,                false },
+    { "GpuDispatchMeshVariant",         Expr::GpuKernelCallKind::DispatchMeshVariant,         false },
+    { "GpuDispatchMeshIndirect",        Expr::GpuKernelCallKind::DispatchMeshIndirect,        false },
+    { "GpuDispatchMeshIndirectVariant", Expr::GpuKernelCallKind::DispatchMeshIndirectVariant, false },
+    { "GpuDispatchRays",                Expr::GpuKernelCallKind::DispatchRays,                false },
+    { "GpuDispatchRaysVariant",         Expr::GpuKernelCallKind::DispatchRaysVariant,         false },
+    { "GpuDispatchRaysIndirect",        Expr::GpuKernelCallKind::DispatchRaysIndirect,        false },
+    { "GpuDispatchRaysIndirectVariant", Expr::GpuKernelCallKind::DispatchRaysIndirectVariant, false },
+    { "GpuGraphDispatch",                    Expr::GpuKernelCallKind::Dispatch,                    true },
+    { "GpuGraphDispatchVariant",             Expr::GpuKernelCallKind::DispatchVariant,             true },
+    { "GpuGraphDispatchIndirect",            Expr::GpuKernelCallKind::DispatchIndirect,            true },
+    { "GpuGraphDispatchIndirectVariant",     Expr::GpuKernelCallKind::DispatchIndirectVariant,     true },
+    { "GpuGraphDispatchGroups",              Expr::GpuKernelCallKind::DispatchGroups,              true },
+    { "GpuGraphDispatchGroupsVariant",       Expr::GpuKernelCallKind::DispatchGroupsVariant,       true },
+    { "GpuGraphDraw",                        Expr::GpuKernelCallKind::Draw,                        true },
+    { "GpuGraphDrawVariant",                 Expr::GpuKernelCallKind::DrawVariant,                 true },
+    { "GpuGraphDrawIndexed",                 Expr::GpuKernelCallKind::DrawIndexed,                 true },
+    { "GpuGraphDrawIndexedVariant",          Expr::GpuKernelCallKind::DrawIndexedVariant,          true },
+    { "GpuGraphDrawIndirect",                Expr::GpuKernelCallKind::DrawIndirect,                true },
+    { "GpuGraphDrawIndirectVariant",         Expr::GpuKernelCallKind::DrawIndirectVariant,         true },
+    { "GpuGraphDrawIndexedIndirect",         Expr::GpuKernelCallKind::DrawIndexedIndirect,         true },
+    { "GpuGraphDrawIndexedIndirectVariant",  Expr::GpuKernelCallKind::DrawIndexedIndirectVariant,  true },
+    { "GpuGraphDispatchMesh",                Expr::GpuKernelCallKind::DispatchMesh,                true },
+    { "GpuGraphDispatchMeshVariant",         Expr::GpuKernelCallKind::DispatchMeshVariant,         true },
+    { "GpuGraphDispatchMeshIndirect",        Expr::GpuKernelCallKind::DispatchMeshIndirect,        true },
+    { "GpuGraphDispatchMeshIndirectVariant", Expr::GpuKernelCallKind::DispatchMeshIndirectVariant, true },
+    { "GpuGraphDispatchRays",                Expr::GpuKernelCallKind::DispatchRays,                true },
+    { "GpuGraphDispatchRaysVariant",         Expr::GpuKernelCallKind::DispatchRaysVariant,         true },
+    { "GpuGraphDispatchRaysIndirect",        Expr::GpuKernelCallKind::DispatchRaysIndirect,        true },
+    { "GpuGraphDispatchRaysIndirectVariant", Expr::GpuKernelCallKind::DispatchRaysIndirectVariant, true },
+}};
+
+[[nodiscard]] constexpr const GpuHostIntrinsicInfo* FindGpuHostIntrinsic(const MStringView fnName)noexcept{
+    for(const GpuHostIntrinsicInfo& info : s_GpuHostIntrinsics){
+        if(info.name == fnName)
+            return &info;
+    }
+    return nullptr;
+}
 
 [[nodiscard]] constexpr b8 IsParallelWaitCallExpr(const Expr* expr)noexcept{
     return expr && expr->kind == ExprKind::Call && expr->lhs && expr->lhs->kind == ExprKind::Identifier && KeywordSemantics::IsParallelWaitKeyword(expr->lhs->text);
@@ -395,14 +584,6 @@ constexpr void PromoteStringByteReadToConstRef(Expr& expr)noexcept{
 }
 
 [[nodiscard]] inline TypeRef* CloneTypeRef(MetaArena& arena, const TypeRef* const src, b8 internStrings = false);
-
-[[nodiscard]] inline Expr* MakeIntegerLiteralExpr(MetaArena& arena, const MStringView text, const SourceSpan span = {}){
-    Expr* lit = AllocateAstNode<Expr>(arena);
-    lit->kind = ExprKind::IntegerLiteral;
-    lit->text = InternArenaString(arena, text);
-    lit->span = span;
-    return lit;
-}
 
 [[nodiscard]] inline Expr* MakeUnsignedLiteralExpr(MetaArena& arena, const u64 value, const SourceSpan span = {}, const b8 appendUnsignedSuffix = false){
     Array<char, s_UsizeDecimalDigitCount + 2u> valBuf = {};
@@ -465,6 +646,7 @@ constexpr void PromoteStringByteReadToConstRef(Expr& expr)noexcept{
         return nullptr;
     TypeRef* dst = AllocateAstNode<TypeRef>(arena);
     dst->name = internStrings ? InternArenaString(arena, src->name) : src->name;
+    dst->nestedMemberName = internStrings ? InternArenaString(arena, src->nestedMemberName) : src->nestedMemberName;
     dst->refMode = src->refMode;
     dst->funcCaptureBytes = src->funcCaptureBytes;
     dst->span = src->span;
@@ -504,7 +686,7 @@ constexpr void PromoteStringByteReadToConstRef(Expr& expr)noexcept{
         || expr.kind == ExprKind::Identifier;
 }
 
-[[nodiscard]] inline b8 ConstantExprsStructurallyEqual(const Expr* const a, const Expr* const b, const u32 depth = 0u)noexcept{
+[[nodiscard]] inline b8 ExprsStructurallyEqual(const Expr* const a, const Expr* const b, const b8 compareArgs = true, const u32 depth = 0u)noexcept{
     if(a == b)
         return true;
     if(!a || !b || depth > 32u)
@@ -517,12 +699,22 @@ constexpr void PromoteStringByteReadToConstRef(Expr& expr)noexcept{
         if(a->scopeChain[i] != b->scopeChain[i])
             return false;
     }
-    if((a->targetType != nullptr) != (b->targetType != nullptr))
-        return false;
-    if(a->targetType && a->targetType->name != b->targetType->name)
-        return false;
-    return ConstantExprsStructurallyEqual(a->lhs, b->lhs, depth + 1u)
-        && ConstantExprsStructurallyEqual(a->rhs, b->rhs, depth + 1u);
+    if(compareArgs){
+        if(a->arguments.size() != b->arguments.size() || a->callTemplateArgs.size() != b->callTemplateArgs.size())
+            return false;
+        for(usize i = 0u; i < a->arguments.size(); ++i){
+            if(!ExprsStructurallyEqual(a->arguments[i], b->arguments[i], true, depth + 1u))
+                return false;
+        }
+    }
+    else{
+        if((a->targetType != nullptr) != (b->targetType != nullptr))
+            return false;
+        if(a->targetType && a->targetType->name != b->targetType->name)
+            return false;
+    }
+    return ExprsStructurallyEqual(a->lhs, b->lhs, compareArgs, depth + 1u)
+        && ExprsStructurallyEqual(a->rhs, b->rhs, compareArgs, depth + 1u);
 }
 
 inline void FormatConstantExprAdhd(MString& out, const Expr& expr, const u8 parentPrecedence = 0u, const b8 isRightChild = false){

@@ -32,6 +32,7 @@ ASSET_EXTENSION = ".nwb"
 INPUT_LIST_NAME = "inputs.list"
 SHADER_LIST_NAME = "adhd_shaders.list"
 SHADER_DEPENDENCIES_LIST_NAME = "shader_dependencies.list"
+SHADER_COMPOSITION_MANIFEST_NAME = "shader_composition.manifest"
 ASSET_CACHE_DIRECTORY = "__asset_cache"
 ACTION_EXTEND = "extend"
 OPTION_OUTPUT_SHORT = "-o"
@@ -41,6 +42,7 @@ OPTION_CONFIGURATION = "--configuration"
 OPTION_ASSET_TYPE = "--asset-type"
 OPTION_INPUT_LIST = "--input-list"
 OPTION_SHADER_LIST = "--shader-list"
+OPTION_SHADER_COMPOSITION_MANIFEST = "--shader-composition-manifest"
 OPTION_REPO_ROOT = "--repo-root"
 OPTION_DEPFILE = "--depfile"
 OPTION_DEPFILE_TARGET = "--depfile-target"
@@ -207,6 +209,10 @@ def cook(options: argparse.Namespace) -> None:
         if options.input is not None:
             write_inputs(workspace / INPUT_LIST_NAME, inputs)
         for executable, arguments in pipeline_commands(options, repo_root, roots, shader_lists, output, built, configuration, tools, workspace):
+            if executable == tools[2]:
+                manifest_candidate = built / SHADER_COMPOSITION_MANIFEST_NAME
+                if manifest_candidate.is_file():
+                    arguments = [*arguments, OPTION_SHADER_COMPOSITION_MANIFEST, str(manifest_candidate)]
             run_stage(executable, arguments, repo_root)
         if depfile_path is not None:
             depfile_target = options.depfile_target if options.depfile_target else str(output)

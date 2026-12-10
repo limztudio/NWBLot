@@ -213,11 +213,6 @@ b8 GpuTaskGraphCompiler::analyzeInternal(const GpuTaskGraph::DeclarationReadView
                     return fail(GpuTaskGraphAnalysisStatus::InvalidExternalCompletionDependency, taskId);
             }
         }
-        FOUNDATION_ASSERT(task.externalStateSourceCount == 0u || CompilerGraphAccess::TaskExternalStateSources(graph, task).data());
-#if defined(NWB_DEBUG)
-        for(const GpuTaskExternalStateSource& source : CompilerGraphAccess::TaskExternalStateSources(graph, task))
-            FOUNDATION_ASSERT(source.states && source.applicableConsumerQueueClass <= CommandQueue::kCount);
-#endif
         const Span<const GpuTaskResourceUse> resourceUses = CompilerGraphAccess::TaskResourceUses(graph, task);
         for(const GpuTaskResourceUse& use : resourceUses){
             if(!CompilerGraphAccess::ValidResource(graph, use.resource) || use.access >= GpuTaskResourceAccess::kCount)

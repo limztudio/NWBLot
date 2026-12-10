@@ -205,17 +205,6 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
     )
         return false;
 
-    Array<GpuTaskExternalStateSource, s_ShadowVisibilityStateSourceCapacity> shadowVisibilityStateSources;
-    usize shadowVisibilityStateSourceCount = 0u;
-    const auto scratchState = context.shadowComputeState.borrowSource();
-    if(scratchState.has_value())
-        shadowVisibilityStateSources[shadowVisibilityStateSourceCount++].setState(scratchState.value());
-    const auto returnState = context.shadowReturnState.borrowSource();
-    if(returnState.has_value()){
-        shadowVisibilityStateSources[shadowVisibilityStateSourceCount].setState(returnState.value());
-        shadowVisibilityStateSources[shadowVisibilityStateSourceCount++].applicableConsumerQueueClass = CommandQueue::Compute;
-    }
-    const auto stateSources = Span<GpuTaskExternalStateSource>(shadowVisibilityStateSources).first(shadowVisibilityStateSourceCount);
     const Array<GpuExternalCompletionId, 1u> historyCompletions(laggedLightingHistoryWriterDrainCompletion);
     const auto historyDependencies = Span<GpuExternalCompletionId>(historyCompletions).first(cast<usize>(laggedLightingHistoryWriterDrainCompletion.valid()));
 
@@ -287,7 +276,6 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
             opaqueFrameIndex, splitRoute, traceGeometryResources,
             Span<GpuTaskResourceSetUse>(traceResourceSets.uses).first(traceResourceSets.useCount),
             traceGeometrySetUse,
-            stateSources,
             historyDependencies,
             currentBindlessSlots, sceneShading, lights,
             materialContextSlots, prefixTask
@@ -343,7 +331,6 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
     allLitClearScheduling.mergeWithPrevious = adaptivePrimitivePrecedesVisibility;
     allLitClearScheduling.allowParallelRecording = true;
     ConfigureComputeEffectRoutingHint(adaptivePrimitivePrecedesVisibility, allLitClearScheduling);
-    const Array<GpuTaskResourceUse, 1u> allLitClearUses(WriteTextureUse(shadowVisibility, s_ShadowVisibilitySubresources, ResourceStates::CopyDest));
     GpuTaskDesc allLitClearDesc;
     allLitClearDesc
         .setIdentity(Name(s_ShadowPassAllLitClear))
@@ -351,9 +338,13 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
         .setScheduling(allLitClearScheduling)
         .setDependency(shadowVisibilityDependency)
         .setExternalDependencies(historyDependencies)
-        .setResourceUses(allLitClearUses)
     ;
-    const auto deferredShadowVisibilityAllLitClearTaskResult = AddFloatTextureClearTask(context.graph, allLitClearDesc, shadowVisibility, s_ShadowVisibilitySubresources, s_ShadowVisibilityAllLitClearColor);
+    GpuClearTextureTaskDesc allLitClear;
+    allLitClear.destination = shadowVisibility;
+    allLitClear.subresources = s_ShadowVisibilitySubresources;
+    allLitClear.valueType = GpuClearTextureTaskValueType::Float;
+    allLitClear.floatValue = s_ShadowVisibilityAllLitClearColor;
+    const auto deferredShadowVisibilityAllLitClearTaskResult = context.graph.addClearTextureTask(allLitClearDesc, allLitClear);
     if(!deferredShadowVisibilityAllLitClearTaskResult.has_value()){
         this.m_deferredShadowVisibilityAllLitClearTask = GpuTaskId();
         warning("RendererSystem: could not declare graph-owned all-lit shadow-visibility clear");
@@ -374,7 +365,6 @@ b8 ShadowVisibilityGraphCoordinator::declareDeferredShadowVisibilityTask(
         .setMarkerLabel(s_ShadowVisibilityLabel)
         .setScheduling(scheduling)
         .setDependency(shadowVisibilityDependency)
-        .setExternalStateSources(stateSources)
         .setResourceUses(shadowResourcePlan.resourceUses)
         .setResourceSetUses(Span<GpuTaskResourceSetUse>(traceResourceSets.uses).first(traceResourceSets.useCount))
     ;
@@ -432,6 +422,7 @@ b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs in
     const auto splitSoftTransparentFold = inputs.splitSoftTransparentFold;
     const auto graphOwnsOpaqueTemporalMergeEntryStates = inputs.graphOwnsOpaqueTemporalMergeEntryStates;
     const auto softShadowHistoryReadable = inputs.softShadowHistoryReadable;
+    const auto softTransparentHistoryReadable = inputs.rayTracingPlan.softTransparentHistoryReadable;
     const auto opaqueHistoryFrontIsA = inputs.opaqueHistoryFrontIsA;
     const auto hardwareTransparentTrace = inputs.hardwareTransparentTrace;
     const auto adaptiveCompact = inputs.adaptiveCompact;
@@ -511,13 +502,13 @@ b8 ShadowVisibilityResourcePlanner::prepare(in ShadowVisibilityResourceInputs in
             ResolveOpaqueTemporalHistoryUseKind(graphOwnsOpaqueTemporalMergeEntryStates, splitSoftTransparentFold, softShadowHistoryReadable, inputs.rayTracingPlan.opaqueTemporalMergeReady, !opaqueHistoryFrontIsA))
         && AppendShadowTemporalTexture(this.m_graph, result.resourceUses, inputs.deferredTargets.transparentSoftHalf, Name(s_TransparentSoftHalfName), s_TransparentSoftHalfLabel, ShadowTemporalResourceUseKind::UnorderedAccessWrite)
         && AppendShadowTemporalTexture(this.m_graph, result.resourceUses, inputs.deferredTargets.transparentHistA, Name(s_TransparentHistoryAName), s_TransparentHistoryALabel,
-            ResolveTransparentTemporalHistoryUseKind(inputs.rayTracingPlan.transparentTemporalMergeReady, softShadowHistoryReadable, opaqueHistoryFrontIsA))
+            ResolveTransparentTemporalHistoryUseKind(inputs.rayTracingPlan.transparentTemporalMergeReady, softTransparentHistoryReadable, opaqueHistoryFrontIsA))
         && AppendShadowTemporalTexture(this.m_graph, result.resourceUses, inputs.deferredTargets.transparentHistB, Name(s_TransparentHistoryBName), s_TransparentHistoryBLabel,
-            ResolveTransparentTemporalHistoryUseKind(inputs.rayTracingPlan.transparentTemporalMergeReady, softShadowHistoryReadable, !opaqueHistoryFrontIsA))
+            ResolveTransparentTemporalHistoryUseKind(inputs.rayTracingPlan.transparentTemporalMergeReady, softTransparentHistoryReadable, !opaqueHistoryFrontIsA))
         && AppendShadowTemporalTexture(this.m_graph, result.resourceUses, inputs.deferredTargets.transparentMomentsA, Name(s_TransparentMomentsAName), s_TransparentMomentsALabel,
-            ResolveTransparentTemporalHistoryUseKind(inputs.rayTracingPlan.transparentTemporalMergeReady, softShadowHistoryReadable, opaqueHistoryFrontIsA))
+            ResolveTransparentTemporalHistoryUseKind(inputs.rayTracingPlan.transparentTemporalMergeReady, softTransparentHistoryReadable, opaqueHistoryFrontIsA))
         && AppendShadowTemporalTexture(this.m_graph, result.resourceUses, inputs.deferredTargets.transparentMomentsB, Name(s_TransparentMomentsBName), s_TransparentMomentsBLabel,
-            ResolveTransparentTemporalHistoryUseKind(inputs.rayTracingPlan.transparentTemporalMergeReady, softShadowHistoryReadable, !opaqueHistoryFrontIsA))
+            ResolveTransparentTemporalHistoryUseKind(inputs.rayTracingPlan.transparentTemporalMergeReady, softTransparentHistoryReadable, !opaqueHistoryFrontIsA))
         && (hardwareTransparentTrace || AppendRayTracingSceneShadowBuffers(inputs.rayTracingResources, this.m_graph, result.resourceUses))
         && AppendShadowOptionalReadWriteBuffer(this.m_graph, result.resourceUses, inputs.rayTracingShadowResources.swShadowEdgeCounterBuffer, Name(s_ShadowEdgeCounterName), s_ShadowEdgeCounterLabel, ResourceStates::UnorderedAccess)
         && AppendShadowOptionalReadWriteBuffer(this.m_graph, result.resourceUses, inputs.rayTracingShadowResources.swShadowEdgeListBuffer, Name(s_ShadowPassEdgeList), s_ShadowEdgeListLabel, ResourceStates::UnorderedAccess)

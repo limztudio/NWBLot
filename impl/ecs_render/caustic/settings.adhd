@@ -111,8 +111,8 @@ CausticResolveActivitySlots ResolveCausticActivitySlots(
     in u32 waveletPassIndex,
     in u32 resolvePassCount,
     in b8 usesActivity,
-    in u32 descriptorSlot0,
-    in u32 descriptorSlot1
+    in GpuBuffer<u32> descriptor0,
+    in GpuBuffer<u32> descriptor1
 ){
     CausticResolveActivitySlots slots;
     if(!usesActivity)
@@ -126,15 +126,15 @@ CausticResolveActivitySlots ResolveCausticActivitySlots(
 
     if(activityPassIndex > 0u){
         if(((activityPassIndex - 1u) % 2u) == 0u)
-            slots.inputSlot = descriptorSlot0;
+            slots.input = descriptor0;
         else
-            slots.inputSlot = descriptorSlot1;
+            slots.input = descriptor1;
     }
     if(activityPassIndex <= resolvePassCount){
         if((activityPassIndex % 2u) == 0u)
-            slots.outputSlot = descriptorSlot0;
+            slots.output = descriptor0;
         else
-            slots.outputSlot = descriptorSlot1;
+            slots.output = descriptor1;
     }
     return slots;
 }

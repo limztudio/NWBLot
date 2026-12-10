@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/ecs_render/csg/shape_eval_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 f32 NwbCsgPlaneDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
     return Dot(shapePosition.xyz, param0.xyz) + param0.w;
@@ -45,6 +51,21 @@ u32 NwbCsgPlaneInterval(in VectorSingle origin, in VectorSingle direction, in Nw
     else
         interval = f32x2u(boundary, unbounded);
     return s_CsgIntervalResultOk;
+}
+
+class NwbCsgPlaneEvaluator : INwbCsgShapeEvaluator{
+    public b8 tryEvaluate(in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
+        outSample = NwbEvalCsgPlaneShape(shapePosition, cutter);
+        return true;
+    }
+
+    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval)const override{
+        return NwbCsgPlaneInterval(origin, direction, cutter, interval);
+    }
+
+    public b8 isNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter)const override{
+        return true;
+    }
 }
 
 

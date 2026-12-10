@@ -18,21 +18,6 @@ const StringView s_TextureUnsupportedDimensionHint = "has unsupported texture di
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class TextureCookMetadataHeader{
-    public Name virtualPath = s_NameNone;
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public u32 depth = 1u;
-    public TexturePayloadDimension dimension = TexturePayloadDimension::Texture2D;
-    public TexturePayloadFormat payloadFormat = TexturePayloadFormat::UastcLdr4x4;
-    public TextureAlphaMode alphaMode = TextureAlphaMode::Opaque;
-    public u8 alphaConstantUnorm8 = s_OpaqueAlphaUnorm8;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 IsValidTextureUnsignedFieldValue(in i64 rawValue, in u32 minimum, in u32 maximum){
     if(rawValue < 0)
         return false;
@@ -287,7 +272,7 @@ Expected<Texture> BuildTextureAssetFromCookData(
     return asset;
 }
 
-Expected<TextureCookMetadataHeader> ParseTextureCookMetadataHeader(in Name virtualPath, in Path nwbFilePath, in MetascriptValue asset){
+Expected<TextureCookEntry> ParseTextureCookMetadata(in Name virtualPath, in Path nwbFilePath, in MetascriptValue asset){
     if(!CheckMetadataAssetMap(nwbFilePath, asset, s_TextureDiagnosticPrefix))
         return MakeUnexpected(Failure());
 
@@ -314,38 +299,21 @@ Expected<TextureCookMetadataHeader> ParseTextureCookMetadataHeader(in Name virtu
     if(!ValidateTextureCompleteMipChain(nwbFilePath, completeMipCount.has_value()))
         return MakeUnexpected(Failure());
 
-    TextureCookMetadataHeader header;
-    if(!AssignCookEntryVirtualPath(virtualPath, nwbFilePath, s_TextureDiagnosticPrefix, header))
+    TextureCookEntry entry;
+    if(!AssignCookEntryVirtualPath(virtualPath, nwbFilePath, s_TextureDiagnosticPrefix, entry))
         return MakeUnexpected(Failure());
-    header.width = resolution.value().width;
-    header.height = resolution.value().height;
-    header.depth = resolution.value().depth;
-    header.dimension = dimension.value();
-    header.payloadFormat = format.value();
-    header.alphaMode = alphaMode.value();
-    if(header.alphaMode == TextureAlphaMode::ConstantUnorm8){
+    entry.width = resolution.value().width;
+    entry.height = resolution.value().height;
+    entry.depth = resolution.value().depth;
+    entry.dimension = dimension.value();
+    entry.payloadFormat = format.value();
+    entry.alphaMode = alphaMode.value();
+    if(entry.alphaMode == TextureAlphaMode::ConstantUnorm8){
         const Expected<u32> constant = ReadTextureUnsignedField(nwbFilePath, asset, s_TextureAlphaConstantField, 0u, s_MaxConstantAlphaUnorm8);
         if(!constant.has_value())
             return MakeUnexpected(Failure());
-        header.alphaConstantUnorm8 = cast<u8>(constant.value());
+        entry.alphaConstantUnorm8 = cast<u8>(constant.value());
     }
-    return header;
-}
-
-Expected<TextureCookEntry> ParseTextureCookMetadata(in Name virtualPath, in Path nwbFilePath, in MetascriptValue asset){
-    const auto header = ParseTextureCookMetadataHeader(virtualPath, nwbFilePath, asset);
-    if(!header.has_value())
-        return MakeUnexpected(Failure());
-
-    TextureCookEntry entry;
-    entry.virtualPath = header.value().virtualPath;
-    entry.width = header.value().width;
-    entry.height = header.value().height;
-    entry.depth = header.value().depth;
-    entry.dimension = header.value().dimension;
-    entry.payloadFormat = header.value().payloadFormat;
-    entry.alphaMode = header.value().alphaMode;
-    entry.alphaConstantUnorm8 = header.value().alphaConstantUnorm8;
     const Path dataPath = BuildTextureDataSidecarPath(nwbFilePath);
     const Expected<void, ErrorCode> readResult = ReadBinaryFile(dataPath, entry.payloadBytes);
     if(!readResult.has_value()){

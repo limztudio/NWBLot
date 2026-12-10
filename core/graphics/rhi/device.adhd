@@ -11,10 +11,19 @@ extern enum Feature : u8{
     RayTracingClusters,
     RayTracingOpacityMicromap,
     RayTracingPipeline,
+    RayTracingIndirectDispatch,
     ShaderExecutionReordering,
     Spheres,
     CooperativeVectorInferencing,
     CooperativeVectorTraining,
+    SubgroupSizeControl,
+    QuadOperations,
+    BufferFloat32AtomicAdd,
+    SharedFloat32AtomicAdd,
+    ImageFloat32AtomicAdd,
+    BufferFloat32AtomicMinMax,
+    SharedFloat32AtomicMinMax,
+    ImageFloat32AtomicMinMax,
     kCount
 };
 
@@ -94,9 +103,11 @@ extern class DeviceHandle{
 [cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::QueueSubmissionDesc")]
 extern class QueueSubmissionDesc{
     usize waitTokenCount;
+    usize waitHostSignalCount;
     QueueSubmissionPreSubmitHook preSubmitHook;
     b8 forceNativeSubmission;
     QueueSubmissionDesc setPreSubmitHook(...);
+    QueueSubmissionDesc setWaitHostSignals(...);
     QueueSubmissionDesc setWaitTokens(...);
 };
 
@@ -131,7 +142,9 @@ extern class SwapChainRuntimeState{
 
 [cpp_header("<core/graphics/rhi/device.h>"), cpp_name("::NWB::Core::WaveLaneCountRange")]
 extern class WaveLaneCountRange{
+    u32 minWaveLaneCount;
     u32 maxWaveLaneCount;
+    ShaderTypeMask requiredWaveSizeStages;
 };
 
 

@@ -15,7 +15,7 @@
 class RayTracingSceneGraphResources{
     public RayTracingSceneContentStamp contentStamp;
     public RayTracingAccelStructHandle sceneTlas;
-    public GpuDescriptorHandle tlasHeapHandle;
+    public GpuAccelStruct tlas;
     public BufferHandle materialContextSlotsBuffer;
     public BufferHandle instanceMaterialBuffer;
     public BufferHandle materialTypedBuffer;
@@ -23,13 +23,13 @@ class RayTracingSceneGraphResources{
     public BufferHandle csgTraceContextBuffer;
     public Span<BufferHandle> csgTraceBoundsBuffers;
     public RayTracingOpticalSceneSnapshot opticalScene;
-    public u32 materialContextSlotsHeapSlot = 0u;
+    public GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlotsDescriptor;
     public b8 hardwareAvailable = false;
 
     public b8 valid()const{
         return this.hardwareAvailable
             && this.sceneTlas.valid()
-            && this.tlasHeapHandle.valid()
+            && this.tlas.valid()
             && this.materialContextSlotsBuffer.valid()
             && this.instanceMaterialBuffer.valid()
             && this.materialTypedBuffer.valid()

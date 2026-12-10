@@ -39,13 +39,13 @@ sys.path.insert(0, str(REPO / LIT_TESTS_DIRECTORY / "ab"))
 sys.path.insert(0, str(REPO / LIT_TESTS_DIRECTORY / "smoke"))
 
 from gpu_timing_parse import (  # noqa: E402
-    INTERVAL_RE, load_name_symbols as load_timing_name_symbols, parse_timing_file, require_non_negative, require_positive, summarize_scopes,)
+    INTERVAL_RE, load_name_symbols, parse_timing_file, require_non_negative, require_positive, summarize_scopes,)
 from window_capture_environment import make_runtime_launch_args  # noqa: E402
-from window_capture_logs import (find_log_messages as smoke_find_log_messages, wait_for_process_log_message, wait_while_running as smoke_wait_while_running)  # noqa: E402
+from window_capture_logs import (LOG_TAIL_CHAR_LIMIT, find_log_messages, wait_for_process_log_message, wait_while_running)  # noqa: E402
 from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import (  # noqa: E402
     run_smoke_main, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, WindowsCapture, build_launch_environment, collect_log_delta, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
-    require_normal_process_exit, shutdown_logserver_and_collect, )
+    require_normal_process_exit, shutdown_logserver_and_collect, write_json, )
 from window_capture_validation import validate_capture_result  # noqa: E402
 import async_shadow_m4_self_test  # noqa: E402
 from async_shadow_m4_lane import LaneStatus  # noqa: E402
@@ -90,9 +90,6 @@ class FrameLockedCapture:
     lane: LaneStatus
 
 
-LOG_TAIL_CHAR_LIMIT = 4000
-
-
 def wait_for_lane_status(process, log_directory: Path, log_baseline: Mapping[Path, int], log_pattern: str, timeout_seconds: float,) -> LaneStatus:
     deadline = time.monotonic() + timeout_seconds
     latest_log = ""
@@ -106,10 +103,6 @@ def wait_for_lane_status(process, log_directory: Path, log_baseline: Mapping[Pat
 
     detail = latest_log[-LOG_TAIL_CHAR_LIMIT:]
     raise SmokeFailure(f"timed out waiting for selected async-lane capability log\n{detail}")
-
-
-def wait_for_log_message(process, log_directory: Path, log_baseline: Mapping[Path, int], log_pattern: str, message: str, timeout_seconds: float,) -> None:
-    wait_for_process_log_message(process, log_directory, log_baseline, log_pattern, message, timeout_seconds, poll_seconds=LIT_PROCESS_POLL_SECONDS, ensure_running=ensure_process_running)
 
 
 def wait_for_measurement_timing_boundary(process, timing_path: Path, timeout_seconds: float) -> int:
@@ -136,18 +129,6 @@ def wait_for_measurement_timing_boundary(process, timing_path: Path, timeout_sec
         time.sleep(LIT_TIMING_POLL_SECONDS)
 
     raise SmokeFailure(f"GPU timing file did not publish a post-warmup interval boundary: {timing_path}")
-
-
-def load_name_symbols(path: Optional[Path]) -> Dict[str, str]:
-    return load_timing_name_symbols(path, REQUIRED_ASYNC_SCOPES, missing_file_message="Name-symbol sidecar does not exist: {path}",)
-
-
-def wait_while_running(process, seconds: float, stage: str) -> None:
-    smoke_wait_while_running(process, seconds, stage, poll_seconds=LIT_WAIT_POLL_SECONDS, ensure_running=ensure_process_running)
-
-
-def find_forbidden_log_messages(log_text: str, needles: Sequence[str]) -> List[str]:
-    return smoke_find_log_messages(log_text, needles)
 
 
 def capture_m4_client_area(capture_backend, window, capture_path):
@@ -186,7 +167,7 @@ def start_benchmark(args: argparse.Namespace, mode: str, executable: Path, captu
 
     lane = wait_for_lane_status(startup.app_process, startup.log_directory, startup.log_baseline, startup.log_pattern, args.startup_timeout,)
     lane.validate_for_mode(mode)
-    wait_for_log_message(startup.app_process, startup.log_directory, startup.log_baseline, startup.log_pattern, M4_RENDER_UNFOCUSED_LOG, args.startup_timeout,)
+    wait_for_process_log_message(startup.app_process, startup.log_directory, startup.log_baseline, startup.log_pattern, M4_RENDER_UNFOCUSED_LOG, args.startup_timeout, poll_seconds=LIT_PROCESS_POLL_SECONDS, ensure_running=ensure_process_running,)
 
     startup.window = capture_backend.wait_for_window(startup.app_process.pid, args.startup_timeout, args.window_title)
     if not startup.window:
@@ -216,8 +197,8 @@ def run_frame_locked_capture(args: argparse.Namespace, mode: str, executable: Pa
         start_benchmark(args, mode, executable, capture_backend, launch_args, environment, startup)
 
         prepare_m4_client_area(capture_backend, startup.window)
-        wait_for_log_message(startup.app_process, startup.log_directory, startup.log_baseline, startup.log_pattern, M4_PIXEL_CAPTURE_SUBMISSION_PAUSED_LOG, args.startup_timeout,)
-        wait_while_running(startup.app_process, args.pixel_capture_settle_seconds, f"while settling {mode} frame-locked capture")
+        wait_for_process_log_message(startup.app_process, startup.log_directory, startup.log_baseline, startup.log_pattern, M4_PIXEL_CAPTURE_SUBMISSION_PAUSED_LOG, args.startup_timeout, poll_seconds=LIT_PROCESS_POLL_SECONDS, ensure_running=ensure_process_running,)
+        wait_while_running(startup.app_process, args.pixel_capture_settle_seconds, f"while settling {mode} frame-locked capture", poll_seconds=LIT_WAIT_POLL_SECONDS, ensure_running=ensure_process_running)
         capture_result = capture_m4_client_area(capture_backend, startup.window, capture_path)
         validate_capture_result(capture_result)
         app_exit_code, app_exit_tail = CaptureProcessTermination.terminate_process(startup.app_process, f"{mode} frame-locked capture", startup.window)
@@ -268,9 +249,9 @@ def run_single_mode(args: argparse.Namespace, mode: str, executable: Path, symbo
     try:
         start_benchmark(args, mode, executable, capture_backend, launch_args, environment, startup)
 
-        wait_while_running(startup.app_process, args.warmup_seconds, f"during {mode} warmup")
+        wait_while_running(startup.app_process, args.warmup_seconds, f"during {mode} warmup", poll_seconds=LIT_WAIT_POLL_SECONDS, ensure_running=ensure_process_running)
         measurement_start_byte_offset = wait_for_measurement_timing_boundary(startup.app_process, timing_path, args.startup_timeout)
-        wait_while_running(startup.app_process, args.measure_seconds, f"during {mode} measurement")
+        wait_while_running(startup.app_process, args.measure_seconds, f"during {mode} measurement", poll_seconds=LIT_WAIT_POLL_SECONDS, ensure_running=ensure_process_running)
         app_exit_code, app_exit_tail = CaptureProcessTermination.terminate_process(startup.app_process, f"{mode} benchmark", startup.window)
         startup.app_process = None
         measurement_log_text = shutdown_logserver_and_collect(startup.logserver_process, startup.log_directory, startup.log_baseline, startup.log_pattern, LIT_BENCHMARK_LOGSERVER,)
@@ -293,7 +274,7 @@ def run_single_mode(args: argparse.Namespace, mode: str, executable: Path, symbo
         log_text = measurement_log_text
     log_path.write_text(log_text, encoding=LIT_UTF_8)
     summaries = summarize_scopes(parse_timing_file(timing_path, symbols, measurement_start_byte_offset))
-    forbidden = find_forbidden_log_messages(log_text, tuple(DEFAULT_FORBIDDEN_LOGS) + tuple(args.reject_log))
+    forbidden = find_log_messages(log_text, tuple(DEFAULT_FORBIDDEN_LOGS) + tuple(args.reject_log))
     return RunResult(mode=mode, executable=str(executable), timing_file=str(timing_path), log_file=str(log_path), capture_file=frame_locked_capture.capture_file if frame_locked_capture else None, lane=lane, scopes=summaries, forbidden_log_messages=forbidden,
         measurement_start_byte_offset=measurement_start_byte_offset,)
 
@@ -382,10 +363,11 @@ def run(args: argparse.Namespace) -> int:
     capture_backend = None
     try:
         capture_backend = create_capture_backend()
+        missing_namesym = "Name-symbol sidecar does not exist: {path}"
         async_capture = (run_frame_locked_capture(args, LIT_ASYNC, args.async_executable, capture_backend) if not args.skip_pixel_parity else None)
-        async_run = run_single_mode(args, LIT_ASYNC, args.async_executable, load_name_symbols(args.async_namesym), capture_backend, async_capture,)
+        async_run = run_single_mode(args, LIT_ASYNC, args.async_executable, load_name_symbols(args.async_namesym, REQUIRED_ASYNC_SCOPES, missing_file_message=missing_namesym), capture_backend, async_capture,)
         sync_capture = (run_frame_locked_capture(args, LIT_SYNC, args.sync_executable, capture_backend) if not args.skip_pixel_parity else None)
-        sync_run = run_single_mode(args, LIT_SYNC, args.sync_executable, load_name_symbols(args.sync_namesym), capture_backend, sync_capture,)
+        sync_run = run_single_mode(args, LIT_SYNC, args.sync_executable, load_name_symbols(args.sync_namesym, REQUIRED_ASYNC_SCOPES, missing_file_message=missing_namesym), capture_backend, sync_capture,)
         json_path = args.output_dir / "m4_report.json"
         markdown_path = args.output_dir / "m4_report.md"
         reporter = AsyncShadowM4Report()
@@ -394,7 +376,7 @@ def run(args: argparse.Namespace) -> int:
         except SmokeFailure as error:
             report = { LIT_SCHEMA: LIT_NWB_ASYNC_SHADOW_M4_V3, LIT_VERDICT: LIT_FAIL, LIT_COLLECTION_ERROR: str(error), LIT_GATES: [reporter.gate("required timestamp telemetry", False, str(error))], LIT_SYNC: reporter.raw_run_payload(sync_run),
                 LIT_ASYNC: reporter.raw_run_payload(async_run), LIT_PIXEL_DIFF: None, }
-        reporter.write_json(json_path, report)
+        write_json(json_path, report, sort_keys=True, ensure_parent=True)
         reporter.write_markdown_report(markdown_path, report)
         print(f"M4 report: {markdown_path}")
         if report[LIT_VERDICT] != LIT_PASS and not args.report_only:

@@ -8,6 +8,55 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const usize s_MaxShaderSpecializations = 32u;
+
+class ShaderLoadOptions{
+    public u32 requiredWaveSize = 0u;
+    public FixedVector<ShaderSpecialization, 32u> specializations;
+
+    public b8 isDefault()const{
+        return this.requiredWaveSize == 0u && this.specializations.empty();
+    }
+
+    public b8 addSpecialization(in ShaderSpecialization spec){
+        for(usize i = 0u; i < this.specializations.size(); ++i){
+            if(this.specializations[i].constantID == spec.constantID){
+                this.specializations[i] = spec;
+                return true;
+            }
+        }
+        if(this.specializations.size() >= s_MaxShaderSpecializations)
+            return false;
+        this.specializations.push_back(spec);
+        return true;
+    }
+
+    public b8 setSpecializations(in Span<ShaderSpecialization> entries){
+        if(entries.size() > s_MaxShaderSpecializations)
+            return false;
+        for(usize i = 0u; i < entries.size(); ++i){
+            for(usize j = i + 1u; j < entries.size(); ++j){
+                if(entries[i].constantID == entries[j].constantID)
+                    return false;
+            }
+        }
+        this.specializations.clear();
+        for(usize i = 0u; i < entries.size(); ++i)
+            this.specializations.push_back(entries[i]);
+        return true;
+    }
+
+    public u64 specializationKey()const{
+        if(this.specializations.empty())
+            return 0u;
+        return HashShaderSpecializations(Span<ShaderSpecialization>(this.specializations));
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 b8 Load<ShaderT : IShader, Resolver>(
     in Name shaderName,
     in StringView variantName,
@@ -17,6 +66,7 @@ b8 Load<ShaderT : IShader, Resolver>(
     in AssetManager assets,
     mut Resolver resolve,
     in Optional<Name> archiveStage,
+    in ShaderLoadOptions loadOptions,
     mut ShaderHandle outShader
 ){
     const ShaderType stage = cast<ShaderType>(RequireAssetTypeIndex<ShaderT>(s_ShaderAssetTypes));
@@ -65,14 +115,52 @@ b8 Load<ShaderT : IShader, Resolver>(
     descriptor.setShaderType(mask);
     descriptor.setDebugName(debugName);
     descriptor.setEntryName(entryPoint);
+    descriptor.setRequiredWaveSize(loadOptions.requiredWaveSize);
     Expected<ShaderHandle> result = graphics.getDevice().createShader(descriptor, binary);
     if(!result.has_value()){
         outShader.reset();
         error("{}: failed to create shader '{}' from asset '{}'", owner, debugName.resolvedText(), path.value().resolvedText());
         return false;
     }
+    if(!loadOptions.specializations.empty()){
+        ShaderHandle baseShader = result.value();
+        mut Shader baseShaderRef = baseShader.deref();
+        Expected<ShaderHandle> specResult = graphics.getDevice().createShaderSpecialization(baseShaderRef, Span<ShaderSpecialization>(loadOptions.specializations));
+        if(!specResult.has_value()){
+            outShader.reset();
+            error("{}: failed to create shader specialization '{}' from asset '{}'", owner, debugName.resolvedText(), path.value().resolvedText());
+            return false;
+        }
+        outShader = specResult.value();
+        return true;
+    }
     outShader = result.value();
     return true;
+}
+
+b8 Load<ShaderT : IShader, Resolver>(
+    in Name shaderName,
+    in StringView variantName,
+    in Name debugName,
+    in StringView owner,
+    mut GraphicsRuntime graphics,
+    in AssetManager assets,
+    mut Resolver resolve,
+    in Optional<Name> archiveStage,
+    mut ShaderHandle outShader
+){
+    return Load<ShaderT, Resolver>(
+        shaderName,
+        variantName,
+        debugName,
+        owner,
+        graphics,
+        assets,
+        resolve,
+        archiveStage,
+        ShaderLoadOptions(),
+        outShader
+    );
 }
 
 

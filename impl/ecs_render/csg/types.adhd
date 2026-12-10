@@ -13,7 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_RendererCsgStateByteSize = 216u;
+const usize s_RendererCsgStateByteSize = 168u;
 const usize s_CsgReceiverSpanResourceUseCapacity = 6u;
 const usize s_CsgIntervalCombineResourceUseCapacity = 11u;
 const usize s_OpaqueCsgFrameResourceUseCount = 5u;
@@ -51,7 +51,6 @@ class CsgShadowReceiverInput{
 }
 
 class CsgReceiverClipDrawInfo{
-    public Name evaluatorVariant;
     public u32 cutterCount = 0u;
 }
 

@@ -105,8 +105,10 @@ class StressTestSmokeProjectImpl : IProjectEntryCallbacks{
         this.m_charactersPerClass = charactersPerClass.value();
 
         ReflectionSettings reflectionSettings = ReflectionSettings();
-        reflectionSettings.diagnosticsEnabled = this.m_reflectionDiagnosticsEnabled;
-        if(!ApplyReflectionQualitySmokeSettings(reflectionSettings, SmokeRendererSystemRef(SmokeWorldRef(this.m_world))))
+        ReflectionDebugOptions reflectionDebugOptions = ReflectionDebugOptions();
+        reflectionDebugOptions.diagnosticsEnabled = this.m_reflectionDiagnosticsEnabled;
+        if(!ApplyReflectionQualitySmokeSettings(reflectionSettings, SmokeRendererSystemRef(SmokeWorldRef(this.m_world)))
+            || !SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setReflectionDebugOptions(reflectionDebugOptions))
             return false;
         if(this.m_reflectionDiagnosticsEnabled)
             [essential] info("StressTestSmokeProject: reflection diagnostics enabled");

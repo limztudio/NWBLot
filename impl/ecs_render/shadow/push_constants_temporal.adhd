@@ -13,14 +13,17 @@ NwbShadowCombinedTemporalParams MakeShadowCombinedTemporalParams(
     in MatrixSingle prevWorldToClip,
     in u32 receiverFactor,
     in u32 lightSlotCount,
-    in b8 historyValid
+    in b8 opaqueHistoryValid,
+    in b8 transparentHistoryValid
 ){
     NwbShadowCombinedTemporalParams params;
     params.prevWorldToClip = f32x4x4u(prevWorldToClip);
     params.receiverFactor = receiverFactor;
     params.lightSlotCount = lightSlotCount;
-    if(historyValid)
-        params.historyValid = 1u;
+    if(opaqueHistoryValid)
+        params.historyValid |= s_ShaderShadowCombinedHistoryOpaqueMask;
+    if(transparentHistoryValid)
+        params.historyValid |= s_ShaderShadowCombinedHistoryTransparentMask;
     return params;
 }
 

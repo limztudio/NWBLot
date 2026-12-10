@@ -12,7 +12,7 @@
 
 
 VectorHalf NwbSwShadowLightVisible<const u32 occluder, const b8 skipCsg>(
-    in u32 materialContextSlotsHeapSlot,
+    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
     in u32 instanceCount,
     in VectorSingle worldPosition,
     in VectorSingle normal,
@@ -27,13 +27,13 @@ VectorHalf NwbSwShadowLightVisible<const u32 occluder, const b8 skipCsg>(
 
     const VectorSingle origin = VectorSingle(worldPosition.xyz, 0.0f) + VectorSingle(normal.xyz, 0.0f) * tMin;
     if(occluder == s_ShaderSwShadowOccluderOpaque){
-        if(NwbSwShadowOpaqueBlocked<skipCsg>(materialContextSlotsHeapSlot, instanceCount, origin, toLight, tMin, tEnd))
+        if(NwbSwShadowOpaqueBlocked<skipCsg>(materialContextSlots, instanceCount, origin, toLight, tMin, tEnd))
             return VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
         return VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
     }
 
     NwbShadowVisibilityAccumulator acc = NwbShadowVisibilityBegin();
-    NwbSwShadowOccluded<occluder, skipCsg>(materialContextSlotsHeapSlot, instanceCount, origin, toLight, tMin, tEnd, acc);
+    NwbSwShadowOccluded<occluder, skipCsg>(materialContextSlots, instanceCount, origin, toLight, tMin, tEnd, acc);
     return NwbShadowFinalizeVisibility(acc);
 }
 

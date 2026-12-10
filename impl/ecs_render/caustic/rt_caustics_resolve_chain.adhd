@@ -184,18 +184,10 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
     }
     const TraceResourceSetUses photonResourceSetUses = MakeTraceResourceSetUses(softwareTraceGeometrySet, traceMaterialSampledTextureSet);
 
-    const Array<GpuTaskExternalStateSource, 1u> scratchStateSources(ExternalStateSourceFromCache(context.causticsComputeState));
-    const Span<GpuTaskExternalStateSource> scratchStateSourceSpan = Span<GpuTaskExternalStateSource>(scratchStateSources).first(cast<usize>(context.causticsComputeState.valid()));
-    GpuTaskExternalStateSource irradianceReturn = ExternalStateSourceFromCache(context.irradianceReturnState);
-    irradianceReturn.applicableConsumerQueueClass = CommandQueue::Compute;
-    const Array<GpuTaskExternalStateSource, 1u> irradianceReturnStateSources(irradianceReturn);
-    const Span<GpuTaskExternalStateSource> irradianceReturnStateSourceSpan = Span<GpuTaskExternalStateSource>(irradianceReturnStateSources).first(cast<usize>(context.irradianceReturnState.valid()));
     const Array<GpuTaskId, 1u> shadowVisibilityDependency(context.shadowVisibilityTask);
 
     CausticsStagePrefixInputs prefixInputs(deferredTargets, meshViewBufferSnapshot, context.shadowPrepared, timingTicket, causticPhotonTiming);
     prefixInputs.initialDependencies = Span<GpuTaskId>(shadowVisibilityDependency);
-    prefixInputs.irradianceClearStateSources = irradianceReturnStateSourceSpan;
-    prefixInputs.accumulatorStateSources = scratchStateSourceSpan;
     prefixInputs.causticIrradiance = causticIrradiance;
     prefixInputs.causticAccumulator = stageTargets.causticAccumulator;
     prefixInputs.causticAccumulatorInitialized = rayTracingResources.causticAccumulatorInitialized;
@@ -250,8 +242,6 @@ b8 CausticsGraphCoordinator::declareDeferredSoftwareCausticsTask(
     geometryInputs.causticIrradiance = causticIrradiance;
     geometryInputs.photonTask = this.m_deferredCausticPhotonTask;
     geometryInputs.baseScheduling = causticsScheduling;
-    geometryInputs.geometryStateSources = scratchStateSourceSpan;
-    geometryInputs.resolveStateSources = scratchStateSourceSpan;
     geometryInputs.hardwareCaustics = false;
     const auto geometryAndResolveResult = resolveChainBuilder.declareGeometryAndResolve(geometryInputs);
     if(!geometryAndResolveResult.has_value()){
@@ -288,7 +278,6 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
         .setScheduling(irradianceClearScheduling)
         .setDependencies(inputs.initialDependencies)
         .setExternalDependencies(inputs.externalDependencies)
-        .setExternalStateSources(inputs.irradianceClearStateSources)
     ;
     GpuClearTextureTaskDesc irradianceClear;
     irradianceClear.destination = inputs.causticIrradiance;
@@ -324,7 +313,6 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
         accumulatorBootstrapClearDesc
             .setScheduling(accumulatorBootstrapClearScheduling)
             .setDependency(irradianceClearTask)
-            .setExternalStateSources(inputs.accumulatorStateSources)
         ;
         GpuClearTextureTaskDesc accumulatorBootstrapClear;
         accumulatorBootstrapClear.destination = inputs.causticAccumulator;
@@ -361,7 +349,6 @@ Expected<CausticsStagePrefixResult> CausticsResolveChainBuilder::declarePrefixTa
         accumulatorDecayDesc
             .setScheduling(accumulatorDecayScheduling)
             .setDependency(result.photonDependencyTask)
-            .setExternalStateSources(inputs.accumulatorStateSources)
             .setResourceUses(accumulatorDecayUses)
         ;
         const auto accumulatorDecayTaskResult = this.m_raytracingSystem.declareCausticAccumulatorDecayTask(
@@ -405,7 +392,6 @@ Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareG
     geometryDesc
         .setScheduling(geometryScheduling)
         .setDependency(inputs.photonTask)
-        .setExternalStateSources(inputs.geometryStateSources)
         .setResourceUses(geometryResourceUses)
     ;
     const auto causticGeometryTaskResult = this.m_raytracingSystem.declareCausticGeometryDownsampleTask(this.m_graph, geometryDesc, inputs.producerDispatched, inputs.targets, inputs.timingTicket, inputs.resolveTiming);
@@ -420,7 +406,6 @@ Expected<CausticsGeometryAndResolveResult> CausticsResolveChainBuilder::declareG
     CausticsResolveChainInputs resolveChainInputs(inputs.targets, inputs.producerDispatched, inputs.timingTicket, inputs.resolveTiming);
     resolveChainInputs.geometryTask = causticGeometryTaskResult.value();
     resolveChainInputs.baseScheduling = geometryScheduling;
-    resolveChainInputs.stateSources = inputs.resolveStateSources;
 
     Expected<CausticsResolveChainResult> resolveChainResult = MakeUnexpected(Failure());
     if(inputs.hardwareCaustics)
@@ -472,8 +457,6 @@ Expected<CausticsResolveChainResult> CausticsResolveChainBuilder::declare(in Cau
             name = naming.wavelets[stageIndex - 1u];
         GpuTaskDesc stageDesc;
         stageDesc.setIdentity(name.identity).setMarkerLabel(name.label).setScheduling(stageScheduling).setDependency(previousTask);
-        if(stageIndex <= 1u)
-            stageDesc.setExternalStateSources(inputs.stateSources);
         Expected<GpuTaskId> stageTask = MakeUnexpected(Failure());
         if(stageIndex == 0u)
             stageTask = this.m_raytracingSystem.declareCausticResolvePrepareTask(stageDesc, inputs.producerDispatched, this.m_graph, inputs.targets);

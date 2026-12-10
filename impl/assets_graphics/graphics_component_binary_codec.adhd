@@ -11,8 +11,7 @@
 
 const usize s_SingleAssetRefComponentPayloadBinaryBytes = 64u;
 const usize s_RendererComponentPayloadBinaryBytes = 144u;
-const usize s_MaterialInstanceComponentHeaderBinaryBytes = 72u;
-const usize s_MaterialInstanceParameterBinaryBytes = 216u;
+const usize s_MaterialInstanceComponentHeaderBinaryBytes = 80u;
 const usize s_SkeletonComponentHeaderBinaryBytes = 8u;
 const usize s_SkeletonPoseJointBinaryStrideBytes = 52u;
 const usize s_SkinnedMeshBindingComponentPayloadBinaryBytes = 128u;
@@ -22,7 +21,6 @@ const usize s_CsgCutterComponentHeaderBinaryBytes = 240u;
 static_assert(size_of<SingleAssetRefComponentPayloadBinary>() == s_SingleAssetRefComponentPayloadBinaryBytes, "SingleAssetRefComponentPayloadBinary size mismatch");
 static_assert(size_of<RendererComponentPayloadBinary>() == s_RendererComponentPayloadBinaryBytes, "RendererComponentPayloadBinary size mismatch");
 static_assert(size_of<MaterialInstanceComponentHeaderBinary>() == s_MaterialInstanceComponentHeaderBinaryBytes, "MaterialInstanceComponentHeaderBinary size mismatch");
-static_assert(size_of<MaterialInstanceParameterBinary>() == s_MaterialInstanceParameterBinaryBytes, "MaterialInstanceParameterBinary size mismatch");
 static_assert(size_of<SkeletonComponentHeaderBinary>() == s_SkeletonComponentHeaderBinaryBytes, "SkeletonComponentHeaderBinary size mismatch");
 static_assert(size_of<SkeletonJointMatrix>() == s_SkeletonJointMatrixBinaryBytes, "SkeletonJointMatrix size mismatch");
 static_assert(size_of<u32>() + size_of<SkeletonJointMatrix>() == s_SkeletonPoseJointBinaryStrideBytes, "SkeletonPose joint stride size mismatch");
@@ -212,23 +210,36 @@ class GraphicsComponentBinaryCodec{
             error("{} failed: material_instance_component '{}' material_interface must not be empty", context, virtualPath.resolvedText());
             return false;
         }
-        if(component.overrides.size() > cast<usize>(u32.max)){
-            error("{} failed: material_instance_component '{}' override count overflows", context, virtualPath.resolvedText());
+        const Span<u8> overrideBytes = component.mutableOverrideBytes();
+        const Span<u8> overrideMask = component.mutableOverrideMask();
+        if(overrideBytes.size() != overrideMask.size()){
+            error("{} failed: material_instance_component '{}' override bytes/mask size mismatch", context, virtualPath.resolvedText());
             return false;
         }
-        HashSet<Name> seenParameters;
-        seenParameters.reserve(component.overrides.size());
-        for(in MaterialInstanceParameter param : component.overrides){
-            if(param.parameterName == s_NameNone || param.blockName == s_NameNone || param.fieldName == s_NameNone){
-                error("{} failed: material_instance_component '{}' override has empty parameter, block, or field name", context, virtualPath.resolvedText());
+        const usize byteCount = overrideBytes.size();
+        if(byteCount > cast<usize>(u32.max)){
+            error("{} failed: material_instance_component '{}' override byte count overflows", context, virtualPath.resolvedText());
+            return false;
+        }
+        if(byteCount == 0u)
+            return true;
+
+        if(component.typedLayoutHash() == 0u){
+            error("{} failed: material_instance_component '{}' non-empty overrides require non-zero typedLayoutHash", context, virtualPath.resolvedText());
+            return false;
+        }
+        if((byteCount & 3u) != 0u){
+            error("{} failed: material_instance_component '{}' override byte count must be 4-byte aligned", context, virtualPath.resolvedText());
+            return false;
+        }
+        for(usize i = 0u; i < byteCount; ++i){
+            const u8 maskByte = overrideMask[i];
+            if(maskByte != 0u && maskByte != 0xFFu){
+                error("{} failed: material_instance_component '{}' invalid override mask byte", context, virtualPath.resolvedText());
                 return false;
             }
-            if(!IsMaterialLayoutNumericFieldType(param.fieldType)){
-                error("{} failed: material_instance_component '{}' override '{}' must use numeric field type", context, virtualPath.resolvedText(), param.parameterName.resolvedText());
-                return false;
-            }
-            if(!seenParameters.insert(param.parameterName).second){
-                error("{} failed: material_instance_component '{}' has duplicate override '{}'", context, virtualPath.resolvedText(), param.parameterName.resolvedText());
+            if(maskByte == 0u && overrideBytes[i] != 0u){
+                error("{} failed: material_instance_component '{}' has non-zero override data under zero mask", context, virtualPath.resolvedText());
                 return false;
             }
         }
@@ -236,33 +247,30 @@ class GraphicsComponentBinaryCodec{
     }
 
     public b8 appendMaterialInstance(in MaterialInstanceComponent component, mut Vector<u8> outBinary)const{
-        if(component.overrides.size() > cast<usize>(u32.max))
+        const Span<u8> overrideBytes = component.mutableOverrideBytes();
+        const Span<u8> overrideMask = component.mutableOverrideMask();
+        const usize byteCount = overrideBytes.size();
+        if(overrideMask.size() != byteCount || byteCount > cast<usize>(u32.max))
             return false;
-        if(component.overrides.size() > (usize.max - s_MaterialInstanceComponentHeaderBinaryBytes) / s_MaterialInstanceParameterBinaryBytes)
+        if(byteCount > (usize.max - s_MaterialInstanceComponentHeaderBinaryBytes) / 2u)
             return false;
-        const usize totalBytes = s_MaterialInstanceComponentHeaderBinaryBytes + component.overrides.size() * s_MaterialInstanceParameterBinaryBytes;
+        const usize totalBytes = s_MaterialInstanceComponentHeaderBinaryBytes + byteCount * 2u;
         if(!CanAppendBytes(outBinary, totalBytes))
             return false;
 
         MaterialInstanceComponentHeaderBinary header;
         header.materialInterfaceHash = component.materialInterface.hash();
-        header.overrideCount = cast<u32>(component.overrides.size());
+        header.typedLayoutHash = 0u;
+        if(byteCount > 0u)
+            header.typedLayoutHash = component.typedLayoutHash();
+        header.mutableByteCount = cast<u32>(byteCount);
         header.reserved0 = 0u;
         outBinary.reserve(outBinary.size() + totalBytes);
         AppendPOD(outBinary, header);
-        for(in MaterialInstanceParameter param : component.overrides){
-            MaterialInstanceParameterBinary binaryParam;
-            binaryParam.parameterNameHash = param.parameterName.hash();
-            binaryParam.blockNameHash = param.blockName.hash();
-            binaryParam.fieldNameHash = param.fieldName.hash();
-            binaryParam.fieldType = cast<u32>(param.fieldType);
-            binaryParam.valueX = param.value.x;
-            binaryParam.valueY = param.value.y;
-            binaryParam.valueZ = param.value.z;
-            binaryParam.valueW = param.value.w;
-            binaryParam.reserved0 = 0u;
-            AppendPOD(outBinary, binaryParam);
-        }
+        for(in u8 b : overrideBytes)
+            outBinary.push_back(b);
+        for(in u8 m : overrideMask)
+            outBinary.push_back(m);
         return true;
     }
 
@@ -288,65 +296,52 @@ class GraphicsComponentBinaryCodec{
             error("MaterialInstanceComponentAsset::loadComponentPayload failed: empty material_interface");
             return MakeUnexpected(Failure());
         }
-        const usize overrideCount = cast<usize>(header.overrideCount);
+        const usize byteCount = cast<usize>(header.mutableByteCount);
         const usize remainingBytes = payload.size() - cursor;
-        if(
-            remainingBytes % s_MaterialInstanceParameterBinaryBytes != 0u
-            || remainingBytes / s_MaterialInstanceParameterBinaryBytes != overrideCount
-        ){
+        if(byteCount > usize.max / 2u || remainingBytes != byteCount * 2u){
             error("MaterialInstanceComponentAsset::loadComponentPayload failed: override byte size mismatch");
             return MakeUnexpected(Failure());
         }
 
         MaterialInstanceComponent outComponent(materialInterface);
-        if(!CanStoreValueCount(outComponent.overrides, overrideCount)){
-            error("MaterialInstanceComponentAsset::loadComponentPayload failed: override count exceeds capacity");
+        if(byteCount == 0u){
+            if(header.typedLayoutHash != 0u){
+                error("MaterialInstanceComponentAsset::loadComponentPayload failed: non-zero layout hash with empty overrides");
+                return MakeUnexpected(Failure());
+            }
+            return outComponent;
+        }
+        if(header.typedLayoutHash == 0u || (byteCount & 3u) != 0u){
+            error("MaterialInstanceComponentAsset::loadComponentPayload failed: invalid layout hash or byte alignment");
             return MakeUnexpected(Failure());
         }
-        outComponent.overrides.reserve(overrideCount);
-        HashSet<Name> seenParameters;
-        seenParameters.reserve(overrideCount);
-        for(usize i = 0u; i < overrideCount; ++i){
-            const Expected<MaterialInstanceParameterBinary> paramResult = ReadPOD<MaterialInstanceParameterBinary>(payload, cursor);
-            if(!paramResult.has_value()){
-                error("MaterialInstanceComponentAsset::loadComponentPayload failed: malformed override entry");
-                return MakeUnexpected(Failure());
-            }
-            const MaterialInstanceParameterBinary binaryParam = paramResult.value();
-            if(binaryParam.reserved0 != 0u){
-                error("MaterialInstanceComponentAsset::loadComponentPayload failed: non-zero override reserved bytes");
-                return MakeUnexpected(Failure());
-            }
-            if(
-                binaryParam.fieldType < cast<u32>(MaterialLayoutFieldType::b8)
-                || binaryParam.fieldType > cast<u32>(MaterialLayoutFieldType::f32x4)
-            ){
-                error("MaterialInstanceComponentAsset::loadComponentPayload failed: invalid override fieldType");
-                return MakeUnexpected(Failure());
-            }
-            const MaterialLayoutFieldType fieldType = cast<MaterialLayoutFieldType>(binaryParam.fieldType);
-            if(!IsMaterialLayoutNumericFieldType(fieldType)){
-                error("MaterialInstanceComponentAsset::loadComponentPayload failed: non-numeric override fieldType");
-                return MakeUnexpected(Failure());
-            }
-            MaterialInstanceParameter param;
-            param.parameterName = Name(binaryParam.parameterNameHash);
-            param.blockName = Name(binaryParam.blockNameHash);
-            param.fieldName = Name(binaryParam.fieldNameHash);
-            if(param.parameterName == s_NameNone || param.blockName == s_NameNone || param.fieldName == s_NameNone){
-                error("MaterialInstanceComponentAsset::loadComponentPayload failed: override name cannot be empty");
-                return MakeUnexpected(Failure());
-            }
-            if(!seenParameters.insert(param.parameterName).second){
-                error("MaterialInstanceComponentAsset::loadComponentPayload failed: duplicate override parameter");
-                return MakeUnexpected(Failure());
-            }
-            param.fieldType = fieldType;
-            param.value = u32x4u(binaryParam.valueX, binaryParam.valueY, binaryParam.valueZ, binaryParam.valueW);
-            outComponent.overrides.push_back(param);
+        Vector<u8> overrideBytes;
+        Vector<u8> overrideMask;
+        if(!CanStoreValueCount(overrideBytes, byteCount) || !CanStoreValueCount(overrideMask, byteCount)){
+            error("MaterialInstanceComponentAsset::loadComponentPayload failed: override byte count exceeds capacity");
+            return MakeUnexpected(Failure());
         }
-        if(!outComponent.overrides.empty())
-            outComponent.revision = 1u;
+
+        overrideBytes.reserve(byteCount);
+        overrideMask.reserve(byteCount);
+        for(usize i = 0u; i < byteCount; ++i){
+            const u8 ovByte = payload[cursor + i];
+            const u8 mskByte = payload[cursor + byteCount + i];
+            if(mskByte != 0u && mskByte != 0xFFu){
+                error("MaterialInstanceComponentAsset::loadComponentPayload failed: invalid override mask byte");
+                return MakeUnexpected(Failure());
+            }
+            if(mskByte == 0u && ovByte != 0u){
+                error("MaterialInstanceComponentAsset::loadComponentPayload failed: non-zero override data under zero mask");
+                return MakeUnexpected(Failure());
+            }
+            overrideBytes.push_back(ovByte);
+            overrideMask.push_back(mskByte);
+        }
+        if(!outComponent.restoreDeserializedMutableOverrides(header.typedLayoutHash, Span<u8>(overrideBytes), Span<u8>(overrideMask))){
+            error("MaterialInstanceComponentAsset::loadComponentPayload failed: invalid deserialized mutable overrides");
+            return MakeUnexpected(Failure());
+        }
         return outComponent;
     }
 

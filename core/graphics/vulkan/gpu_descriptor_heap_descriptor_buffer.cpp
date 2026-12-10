@@ -269,39 +269,60 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
             continue;
 
         if(binding.kind == GpuResourceKind::AccelStruct){
-            if(binding.slot >= m_accelStructResources.size())
-                continue;
-            AccelStruct* const accelStruct = m_accelStructResources[binding.slot].get();
+            if(
+                binding.slot >= m_accelStructSlots.slotStates.size()
+                || binding.slot >= m_accelStructSlots.allocatedClasses.size()
+                || binding.slot >= m_accelStructResources.size()
+                || m_accelStructSlots.slotStates[binding.slot] != SlotState::Live
+                || m_accelStructSlots.allocatedClasses[binding.slot] != static_cast<u8>(GpuDescriptorClass::AccelStruct)
+            )
+                return false;
+            const RayTracingAccelStructHandle& accelStruct = m_accelStructResources[binding.slot];
             if(!accelStruct)
-                continue;
+                return false;
             ResolvedBindlessResource entry{};
             entry.kind = ResolvedBindlessResource::Kind::AccelStruct;
             entry.accelStruct = accelStruct;
             entry.targetState = ResourceStates::AccelStructRead;
             entry.access = GpuResourceAccess::Read;
             entry.isWrite = false;
-            outResolved.push_back(entry);
+            outResolved.push_back(Move(entry));
             continue;
         }
 
-        if(binding.slot >= m_resourceDescriptorBuffers.size() || binding.slot >= m_resourceDescriptorTextures.size())
-            continue;
+        if(
+            binding.slot >= m_resourceSlots.slotStates.size()
+            || binding.slot >= m_resourceSlots.allocatedClasses.size()
+            || binding.slot >= m_resourceDescriptorBuffers.size()
+            || binding.slot >= m_resourceDescriptorTextures.size()
+            || m_resourceSlots.slotStates[binding.slot] != SlotState::Live
+        )
+            return false;
 
         b8 isTextureKind = false;
+        b8 isRWTextureKind = false;
         switch(binding.kind){
-        case GpuResourceKind::Texture2D:
+        case GpuResourceKind::RWTexture1D:
         case GpuResourceKind::RWTexture2D:
-        case GpuResourceKind::Texture3D:
         case GpuResourceKind::RWTexture3D:
-        case GpuResourceKind::Texture2DArray:
         case GpuResourceKind::RWTexture2DArray:
+            isTextureKind = true;
+            isRWTextureKind = true;
+            break;
+        case GpuResourceKind::Texture1D:
+        case GpuResourceKind::Texture2D:
+        case GpuResourceKind::Texture2DMS:
+        case GpuResourceKind::Texture3D:
+        case GpuResourceKind::Texture2DArray:
         case GpuResourceKind::TextureCube:
+        case GpuResourceKind::TextureCubeArray:
             isTextureKind = true;
             break;
         default:
             break;
         }
 
+        const GpuDescriptorClass::Enum allocatedClass = static_cast<GpuDescriptorClass::Enum>(m_resourceSlots.allocatedClasses[binding.slot]);
         const GpuResourceAccess::Enum access = binding.kind == GpuResourceKind::ConstantBuffer
             ? GpuResourceAccess::Read
             : binding.access;
@@ -311,9 +332,14 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
             : (isWrite ? ResourceStates::UnorderedAccess : ResourceStates::ShaderResource);
 
         if(isTextureKind){
-            Texture* const texture = m_resourceDescriptorTextures[binding.slot].get();
+            const b8 classMatches = isRWTextureKind
+                ? (allocatedClass == GpuDescriptorClass::StorageImage)
+                : DescriptorClassPolicy::IsSampledImageClass(allocatedClass);
+            if(!classMatches)
+                return false;
+            const TextureHandle& texture = m_resourceDescriptorTextures[binding.slot];
             if(!texture)
-                continue;
+                return false;
             ResolvedBindlessResource entry{};
             entry.kind = ResolvedBindlessResource::Kind::Texture;
             entry.texture = texture;
@@ -321,19 +347,28 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
             entry.targetState = targetState;
             entry.access = access;
             entry.isWrite = isWrite;
-            outResolved.push_back(entry);
+            outResolved.push_back(Move(entry));
             continue;
         }
 
-        Buffer* const buffer = m_resourceDescriptorBuffers[binding.slot].get();
+        const b8 bufferClassMatches = binding.kind == GpuResourceKind::ConstantBuffer
+            ? (allocatedClass == GpuDescriptorClass::UniformBuffer)
+            : (allocatedClass == GpuDescriptorClass::StorageBuffer || allocatedClass == GpuDescriptorClass::SampledBuffer);
+        if(!bufferClassMatches)
+            return false;
+
+        const BufferHandle& buffer = m_resourceDescriptorBuffers[binding.slot];
         if(!buffer)
-            continue;
+            return false;
         BufferRange effectiveRange = m_resourceDescriptorBufferRanges[binding.slot];
-        if(binding.byteSize != 0u){
+        if(binding.byteOffset != 0u || binding.byteSize != 0u){
             const BufferRange baseRange = effectiveRange.resolve(buffer->m_creationDesc);
             if(binding.byteOffset > baseRange.byteSize || binding.byteSize > baseRange.byteSize - binding.byteOffset)
                 return false;
-            effectiveRange = BufferRange(baseRange.byteOffset + binding.byteOffset, binding.byteSize);
+            const u64 resolvedSize = binding.byteSize != 0u ? binding.byteSize : (baseRange.byteSize - binding.byteOffset);
+            if(resolvedSize == 0u)
+                return false;
+            effectiveRange = BufferRange(baseRange.byteOffset + binding.byteOffset, resolvedSize);
         }
         ResolvedBindlessResource entry{};
         entry.kind = ResolvedBindlessResource::Kind::Buffer;
@@ -342,7 +377,7 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
         entry.targetState = targetState;
         entry.access = access;
         entry.isWrite = isWrite;
-        outResolved.push_back(entry);
+        outResolved.push_back(Move(entry));
     }
     return true;
 }
@@ -351,20 +386,20 @@ b8 GpuDescriptorHeap::resolveBindlessResources(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void GpuDescriptorHeap::bindCompute(CommandList& commandList, const ComputePipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
-    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandle);
+void GpuDescriptorHeap::bindCompute(CommandList& commandList, const ComputePipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
+    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
 }
 
-void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const GraphicsPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
-    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandle);
+void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const GraphicsPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
+    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
 }
 
-void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const MeshletPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
-    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandle);
+void GpuDescriptorHeap::bindGraphics(CommandList& commandList, const MeshletPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
+    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
 }
 
-void GpuDescriptorHeap::bindRayTracing(CommandList& commandList, const RayTracingPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
-    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandle);
+void GpuDescriptorHeap::bindRayTracing(CommandList& commandList, const RayTracingPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
+    commandList.bindDescriptorBufferHeap(*this, pipeline, accelStructHandles);
 }
 
 

@@ -113,11 +113,8 @@ b8 NwbLightSpaceLoadReceiver<const b8 allowBackground>(
 #else
     outPosition = VectorSingle(VectorSingle(deferred.gbufferWorldPosition.load(texel)).xyz, 0.0f);
 #endif
-    if(receiverValid){
-        const VectorSingle encodedNormal = VectorSingle(deferred.gbufferNormal.load(texel));
-        const VectorSingle unpacked = VectorSingle(encodedNormal.xyz, 0.0f) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
-        outNormal = VectorSingle(Normalize(unpacked.xyz).xyz, 0.0f);
-    }
+    if(receiverValid)
+        outNormal = NwbGBufferDecodeNormal(VectorSingle(deferred.gbufferNormal.load(texel)));
     return receiverValid;
 }
 

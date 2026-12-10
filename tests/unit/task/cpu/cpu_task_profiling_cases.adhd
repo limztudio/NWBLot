@@ -19,13 +19,13 @@ void VerifyCpuTaskProfilingTests_ReadyAndExecutionEventsRetainTheirOwnFramesAndL
     scheduler.setProfiling(true, 7u);
     CpuTaskOptions labeledOptions = CpuTaskOptions();
     labeledOptions.profileLabel = taskLabel;
-    const auto taskAdmission = scope.submit(lambda[]() -> void{
+    const auto taskAdmission = SubmitCpuTaskForTest(scope, lambda[]() -> void{
         SleepMS(s_ProfilingPollIntervalMS);
     }, labeledOptions);
     ASSERT_TRUE(taskAdmission.has_value());
     const CpuTaskHandle task = taskAdmission.value();
     ASSERT_TRUE(task.valid());
-    const auto cpuTaskAdmission = scope.submit(lambda[]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[]() -> void{
         SleepMS(s_ProfilingPollIntervalMS);
     });
     ASSERT_TRUE(cpuTaskAdmission.has_value());
@@ -92,7 +92,7 @@ void VerifyCpuTaskProfilingTests_RingBufferPreservesOrderAcrossPartialDrainsAndR
     config.profileEventCapacity = 4u;
     CpuTaskScheduler scheduler(config);
     scheduler.setProfiling(true);
-    const auto firstTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto firstTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(firstTaskAdmission.has_value());
     const CpuTaskHandle first = firstTaskAdmission.value();
     ASSERT_TRUE(first.valid());
@@ -101,7 +101,7 @@ void VerifyCpuTaskProfilingTests_RingBufferPreservesOrderAcrossPartialDrainsAndR
     ASSERT_EQ(scheduler.readProfileEvents(events.data(), 2u), 2u);
     EXPECT_EQ(events[0u].kind, CpuTaskProfileKind::QueueDelay);
     EXPECT_EQ(events[1u].kind, CpuTaskProfileKind::Execution);
-    const auto secondTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto secondTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(secondTaskAdmission.has_value());
     const CpuTaskHandle second = secondTaskAdmission.value();
     ASSERT_TRUE(second.valid());
@@ -113,7 +113,7 @@ void VerifyCpuTaskProfilingTests_RingBufferPreservesOrderAcrossPartialDrainsAndR
     EXPECT_EQ(events[2u].kind, CpuTaskProfileKind::Execution);
     EXPECT_EQ(events[3u].kind, CpuTaskProfileKind::HandleJoin);
     EXPECT_EQ(events[3u].task.generation, second.generation);
-    const auto thirdTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto thirdTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(thirdTaskAdmission.has_value());
     const CpuTaskHandle third = thirdTaskAdmission.value();
     ASSERT_TRUE(third.valid());
@@ -133,10 +133,10 @@ void VerifyCpuTaskProfilingTests_CaptureRestartRejectsOldReadyAndExecutingTimers
     CpuTaskHandle child = CpuTaskHandle();
     CpuTaskScheduler scheduler(0u);
     scheduler.setProfiling(true, 1u);
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut child]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut child]() -> void{
         scheduler.setProfiling(false);
         scheduler.setProfiling(true, 2u);
-        const auto childTaskAdmission = scheduler.submit(lambda[]() -> void{});
+        const auto childTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
         ASSERT_TRUE(childTaskAdmission.has_value());
         child = childTaskAdmission.value();
         EXPECT_TRUE(child.valid());
@@ -144,7 +144,7 @@ void VerifyCpuTaskProfilingTests_CaptureRestartRejectsOldReadyAndExecutingTimers
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     const CpuTaskHandle parent = cpuTaskAdmission.value();
     ASSERT_TRUE(parent.valid());
-    const auto oldReadyTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto oldReadyTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(oldReadyTaskAdmission.has_value());
     const CpuTaskHandle oldReady = oldReadyTaskAdmission.value();
     ASSERT_TRUE(oldReady.valid());
@@ -185,7 +185,7 @@ void VerifyCpuTaskProfilingTests_ForeignLabelsDoNotAliasLocalNames(){
     second.setProfiling(true);
     CpuTaskOptions foreignOptions = CpuTaskOptions();
     foreignOptions.profileLabel = foreign;
-    const auto taskAdmission = second.submit(lambda[]() -> void{}, foreignOptions);
+    const auto taskAdmission = SubmitCpuTaskForTest(second, lambda[]() -> void{}, foreignOptions);
     ASSERT_TRUE(taskAdmission.has_value());
     const CpuTaskHandle task = taskAdmission.value();
     ASSERT_TRUE(task.valid());
@@ -205,7 +205,7 @@ void VerifyCpuTaskProfilingTests_ZeroCapacityLeavesCaptureDisabled(){
     config.profileEventCapacity = 0u;
     CpuTaskScheduler scheduler(config);
     scheduler.setProfiling(true);
-    const auto rangeAdmission = scheduler.parallelFor(0u, 1u, lambda[](in usize index) -> void{});
+    const auto rangeAdmission = ParallelForCpuTaskForTest(scheduler, 0u, 1u, lambda[](in usize index) -> void{});
     EXPECT_TRUE(rangeAdmission.has_value());
     const auto stats = scheduler.statistics();
     EXPECT_FALSE(stats.profileEnabled);
@@ -234,7 +234,7 @@ void VerifyCpuTaskProfilingTests_ConcurrentCaptureChangesDoNotAffectTaskCompleti
         SleepMS(s_ProfilingPollIntervalMS);
     }
     for(u32 index = 0u; index < 256u; ++index){
-        const auto cpuTaskAdmission = scope.submit(lambda[mut callbacks]() -> void{
+        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut callbacks]() -> void{
             SleepMS(s_ProfilingPollIntervalMS);
             callbacks.fetch_add(1u, MemoryOrder::release);
         });
@@ -261,7 +261,7 @@ void VerifyCpuTaskProfilingTests_ConcurrentCaptureChangesDoNotAffectTaskCompleti
     EXPECT_EQ(stats.completedTasks, 256u);
     EXPECT_EQ(stats.outstandingTasks, 0u);
     scheduler.setProfiling(true, 1000u);
-    const auto probeTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto probeTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(probeTaskAdmission.has_value());
     const CpuTaskHandle probe = probeTaskAdmission.value();
     ASSERT_TRUE(probe.valid());
@@ -285,12 +285,12 @@ void VerifyCpuTaskProfilingTests_EmptyCompletedAndCanceledScopeJoinsRetainTheirP
     CpuTaskScope empty(scheduler, scheduler.registerProfileLabel(names[0u]));
     CpuTaskScope completed(scheduler, scheduler.registerProfileLabel(names[1u]));
     CpuTaskScope canceled(scheduler, scheduler.registerProfileLabel(names[2u]));
-    const auto taskAdmission = completed.submit(lambda[]() -> void{});
+    const auto taskAdmission = SubmitCpuTaskForTest(completed, lambda[]() -> void{});
     ASSERT_TRUE(taskAdmission.has_value());
     const CpuTaskHandle task = taskAdmission.value();
     ASSERT_TRUE(task.valid());
     scheduler.wait(task);
-    const auto cpuTaskAdmission = canceled.submit(lambda[mut canceledCallbacks]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(canceled, lambda[mut canceledCallbacks]() -> void{
         ++canceledCallbacks;
     });
     ASSERT_TRUE(cpuTaskAdmission.has_value());

@@ -85,7 +85,24 @@ namespace GpuForArgAdaptKind{
         OwnedDualRawWrite = 8u,
         OwnedDualTextureRead = 9u,
         OwnedDualTextureWrite = 10u,
+        AutoStageWriteBackSpan = 11u,
+        WriteBackScalar = 12u,
+        DualBuffer = 13u,
+        DualTextureCube = 14u,
+        DualAccelStruct = 15u,
+        BareThisValue = 16u,
     };
+};
+
+struct ShaderDefineAxis{
+    MStringView name;
+    MVector<MStringView> values;
+
+
+public:
+    explicit ShaderDefineAxis(MetaArena& arena)noexcept
+        : values(arena)
+    {}
 };
 
 struct Stmt{
@@ -111,6 +128,7 @@ struct Stmt{
     Array<Expr*, 3u> gpuForCounts{};
     Array<Expr*, 3u> gpuForStarts{};
     Array<Expr*, 3u> gpuForSteps{};
+    Array<const TypeRef*, 3u> gpuForAxisTypes{};
     Array<b8, 3u> gpuForNeedsStartParam{};
     Array<b8, 3u> gpuForNeedsStepParam{};
     Array<b8, 3u> gpuForInclusiveBound{};
@@ -131,7 +149,12 @@ struct Stmt{
     MStringView slangRequiredHeader;
     MStringView importedTopInclude;
     MStringView importedSourceFile;
+    MStringView shaderOptLevel;
+    MStringView shaderCustomName;
+    MVector<ShaderDefineAxis> shaderDefines;
     Array<MStringView, 3u> gpuNumThreads{};
+    MStringView gpuWaveSizeText;
+    u32 gpuWaveSize = 0u;
 
     ParallelCoreKind::Enum parallelCore = ParallelCoreKind::Any;
     ParallelPriorityKind::Enum parallelPriority = ParallelPriorityKind::Normal;
@@ -153,12 +176,16 @@ struct Stmt{
     b8 isExtern = false;
     b8 isSlangExtern = false;
     b8 hasGpuNumThreads = false;
+    b8 gpuHasWaveSize = false;
     b8 hasGpuCpuThreshold = false;
     b8 gpuCpuThresholdParallel = false;
+    b8 hasShaderOpt = false;
+    b8 gpuForUsesGraphPass = false;
     b8 isGpuReachable = false;
     b8 isGpuOnly = false;
     b8 isSynthesizedAxisDecl = false;
     Expr* gpuCpuThresholdExpr = nullptr;
+    Expr* gpuShaderVariantExpr = nullptr;
 
 
 public:
@@ -169,6 +196,7 @@ public:
         , gpuForArgAdaptKind(arena)
         , switchCases(arena)
         , parallelDependencies(arena)
+        , shaderDefines(arena)
     {}
 
     [[nodiscard]] constexpr b8 isCppExtern()const noexcept{

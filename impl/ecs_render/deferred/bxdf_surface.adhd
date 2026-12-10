@@ -21,6 +21,10 @@ class NwbBxdfSurface{
     public f16x4 indirectIrradiance = f16x4(0.0h);
 }
 
+interface INwbDeferredBxdf{
+    VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const;
+}
+
 u32 NwbDeferredSceneLightCount(in DeferredBindlessResourceSlots resources){
     return NwbSceneLightCount(resources.sceneShading);
 }

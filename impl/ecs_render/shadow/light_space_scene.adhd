@@ -27,7 +27,7 @@ VectorSingle NwbLightSpaceAabbCorner(in VectorSingle minimum, in VectorSingle ma
 }
 
 NwbRtInstanceMaterial NwbLightSpaceMaterial(in NwbRayTraceMaterialContextSlots contextSlots, in u32 instance){
-    return NwbHeapRtInstanceMaterials(contextSlots.instanceMaterial)[instance];
+    return contextSlots.instanceMaterial[instance];
 }
 
 NwbSwBvhInstance NwbLightSpaceInstance(in NwbRayTraceMaterialContextSlots contextSlots, in GpuBuffer<u32> csgContext, in u32 csgFlags, in u32 instance){
@@ -40,17 +40,17 @@ NwbSwBvhInstance NwbLightSpaceInstance(in NwbRayTraceMaterialContextSlots contex
         result.primitiveCount = csgInstance.primitiveCount;
         return result;
     }
-    return NwbHeapSwBvhInstances(contextSlots.sceneInstances)[instance];
+    return contextSlots.sceneInstances[instance];
 }
 
 NwbBvhNode NwbLightSpaceMeshRoot(in NwbRayTraceMaterialContextSlots contextSlots, in GpuBuffer<u32> csgContext, in u32 csgFlags, in u32 instance){
     if(NwbCsgShadowEnabled(csgFlags))
         return NwbCsgShadowRoot(csgContext, instance);
-    return NwbHeapBvhNodes(NwbLightSpaceMaterial(contextSlots, instance).nodeSlot)[0u];
+    return NwbLightSpaceMaterial(contextSlots, instance).nodes[0u];
 }
 
 VectorSingle NwbLightSpaceWorldPosition(in NwbRayTraceMaterialContextSlots contextSlots, in VectorSingle local, in u32 instance){
-    const NwbMeshInstanceData transform = NwbHeapMeshInstances(contextSlots.meshInstances)[NwbLightSpaceMaterial(contextSlots, instance).meshInstanceIndex];
+    const NwbMeshInstanceData transform = contextSlots.meshInstances[NwbLightSpaceMaterial(contextSlots, instance).meshInstanceIndex];
     const VectorSingle scaled = VectorSingle(local.xyz, 0.0f) * VectorSingle(transform.scale, 1.0f);
     return NwbRotateVectorByQuaternion(scaled, VectorSingle(transform.rotation)) + VectorSingle(transform.translation, 0.0f);
 }
@@ -68,8 +68,8 @@ NwbBvhNode NwbLightSpaceSceneRoot(
     NwbBvhNode scene;
     VectorSingle sceneMin = VectorSingle(AsFloat(s_FloatMaxBits));
     VectorSingle sceneMax = -sceneMin;
-    const u32 instanceHeapSlot = contextSlots.meshInstances;
-    const u32 materialSlot = contextSlots.instanceMaterial;
+    const u32 instanceHeapSlot = contextSlots.meshInstances.slot;
+    const u32 materialSlot = contextSlots.instanceMaterial.slot;
     for(u32 index = 0u; index < instanceCount; ++index){
         if(NwbCsgShadowHardwareCompose(csgFlags) && !NwbCsgShadowReceiver(csgFlags, instanceCount, csgContext, index))
             continue;

@@ -17,7 +17,10 @@ const StringView s_ShaderHighOptText = "high";
 const StringView s_ShaderMaximalOptText = "maximal";
 
 const u32 s_ShaderDependencyChecksumVersion = 4u;
-const StringView s_ShaderSourceChecksumVersionTag = "shader-source-v11";
+const StringView s_ShaderSourceChecksumVersionTag = "shader-source-v12";
+const StringView s_ShaderCompositionManifestFileName = "shader_composition.manifest";
+const u32 s_ShaderCompositionManifestMagic = 0x4E574243u;
+const u32 s_ShaderCompositionManifestVersion = 2u;
 
 const StringView s_SlangCapabilityArgument = "-capability";
 const StringView s_SlangDebugInfoArgument = "-g1";
@@ -29,7 +32,7 @@ const StringView s_SlangUseEntryPointNameArgument = "-fvk-use-entrypoint-name";
 const StringView s_SlangWarningsAsErrorsArgument = "-warnings-as-errors";
 const StringView s_SlangWarningsAsErrorsAll = "all";
 const StringView s_SlangProfileArgument = "-profile";
-const usize s_CommonCompilerArgumentCount = 8u;
+const usize s_CommonCompilerArgumentCount = 6u;
 
 const StringView s_CurrentDirectoryPathText = ".";
 const usize s_MaxEncodedPathBytesPerCharUnit = 1u;
@@ -57,6 +60,11 @@ const StringView s_SlangStageCallable = "callable";
 const StringView s_MeshComputeArchiveStageText = "mesh_compute";
 const StringView s_MeshComputeImplicitDefineText = "NWB_MESH_SHADER_EMULATION_COMPUTE";
 const StringView s_EnabledImplicitDefineValue = "1";
+const Array<StringView, 3u> s_ReservedShaderDefines = Array<StringView, 3u>(
+    "NWB_CAUSTIC_PHOTON_TRANSPORT",
+    "NWB_CSG_ENABLED",
+    s_MeshComputeImplicitDefineText
+);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -83,14 +91,29 @@ enum<u8> VariantSignatureSegmentError{
     InvalidAssignment
 }
 
-class IncludeDirective{
-    public StringView name = "";
-    public IncludeKind kind = IncludeKind::Relative;
-}
-
 class ShaderMacroDefinition{
     public StringView name = "";
     public StringView value = "";
+}
+
+class ShaderInterfaceDispatchEntry{
+    public u32 dispatchId = 0u;
+    public String className;
+    public String sourcePath;
+}
+
+class ShaderInterfaceDispatchTable{
+    public String interfaceName;
+    public Vector<ShaderInterfaceDispatchEntry> entries;
+}
+
+class ShaderProgrammaticInstantiation{
+    public String targetName;
+    public Vector<String> templateArgs;
+    public Vector<String> extraModulePaths;
+    public String shaderCustomName;
+    public ShaderOptimizationLevel optimizationLevel = ShaderOptimizationLevel::Default;
+    public b8 hasShaderOpt = false;
 }
 
 class DependencyChecksum{
@@ -109,6 +132,27 @@ class SlangStageMapping{
         this.stage = archive;
         this.slangStage = compiler;
     }
+}
+
+StringView SlangStageTextFromShaderType(in ShaderType stage){
+    switch(stage){
+    case ShaderType::VertexStage: return s_SlangStageVertex;
+    case ShaderType::HullStage: return s_SlangStageHull;
+    case ShaderType::DomainStage: return s_SlangStageDomain;
+    case ShaderType::GeometryStage: return s_SlangStageGeometry;
+    case ShaderType::PixelStage: return s_SlangStageFragment;
+    case ShaderType::ComputeStage: return s_SlangStageCompute;
+    case ShaderType::AmplificationStage: return s_SlangStageAmplification;
+    case ShaderType::MeshStage: return s_SlangStageMesh;
+    case ShaderType::RayGenerationStage: return s_SlangStageRayGeneration;
+    case ShaderType::AnyHitStage: return s_SlangStageAnyHit;
+    case ShaderType::ClosestHitStage: return s_SlangStageClosestHit;
+    case ShaderType::MissStage: return s_SlangStageMiss;
+    case ShaderType::IntersectionStage: return s_SlangStageIntersection;
+    case ShaderType::CallableStage: return s_SlangStageCallable;
+    case ShaderType::kCount: return "";
+    }
+    return "";
 }
 
 

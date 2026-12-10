@@ -359,7 +359,7 @@ Expected<MaterialCookEntry> ParseMaterialCookMetadata(in Path root, in StringVie
 }
 
 b8 SerializeMaterialAsset(in Material material, mut Vector<u8> outBinary){
-    if(!material.validatePayload(s_MaterialSerializeContextText, s_MaterialSerializeContextText))
+    if(!material.validatePayload(s_MaterialSerializeContextText))
         return false;
     return MaterialBinaryWriter().serialize(
         material.shaderVariant(),

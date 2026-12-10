@@ -136,7 +136,7 @@ public:
         "delete",
     }};
 
-    inline static constexpr Array<CppCanonicalContainerMapEntry, 46> s_CanonicalContainers = {{
+    inline static constexpr Array<CppCanonicalContainerMapEntry, 50> s_CanonicalContainers = {{
         { "std", "vector",                    "Vector" },
         { "std", "array",                     "Array" },
         { "std", "span",                      "Span" },
@@ -178,6 +178,10 @@ public:
         { "",    "GpuTexture2DArray",         "GpuTexture2DArray" },
         { "",    "GpuRWTexture2DArray",       "GpuRWTexture2DArray" },
         { "",    "GpuTextureCube",            "GpuTextureCube" },
+        { "",    "GpuTexture1D",              "GpuTexture1D" },
+        { "",    "GpuRWTexture1D",            "GpuRWTexture1D" },
+        { "",    "GpuTexture2DMS",            "GpuTexture2DMS" },
+        { "",    "GpuTextureCubeArray",       "GpuTextureCubeArray" },
         { "NWB", "Shared",                    "Shared" },
         { "NWB", "AssetRef",                  "AssetRef" },
         { "NWB", "TypedAsset",                "TypedAsset" },
@@ -291,7 +295,6 @@ using CacheDetail::NormalizeSlashes;
 void VisitDirectChildren(CXCursor parent, MVector<CXCursor>& outChildren);
 [[nodiscard]] MStringView MapCppOperatorSpelling(MStringView spelling)noexcept;
 void CollectCallableParamCursors(MetaArena& arena, CXCursor cursor, b8 isTemplate, MVector<CXCursor>& outParams);
-[[nodiscard]] TypeRef* CloneTypeRefDeep(MetaArena& arena, const TypeRef* src);
 [[nodiscard]] TypeRef* RewriteTemplateTypeRefName(MetaArena& arena, TypeRef* ref, MStringView oldName, MStringView newName);
 [[nodiscard]] MStringView MapRawBuiltinScalarKind(CXTypeKind kind)noexcept;
 [[nodiscard]] b8 FormatNormalizedAdhdDeclName(
@@ -371,6 +374,13 @@ struct CppRecordSpecialMemberTraits{
 
 [[nodiscard]] b8 ApplyFallbackBaseCopyMoveTraits(MStringView baseName, CppRecordSpecialMemberTraits& traits)noexcept;
 void FinalizeRecordSpecialMemberTraits(CppRecordSpecialMemberTraits& traits)noexcept;
+[[nodiscard]] b8 InspectRecordCommonSpecialMemberChild(
+    CXCursor child,
+    b8 isBasePass,
+    b8 accessible,
+    b8 markDeclaredCopyMoveOnBase,
+    CppRecordSpecialMemberTraits& traits
+)noexcept;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

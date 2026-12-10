@@ -105,7 +105,7 @@ VectorHalf NwbGiHemiAmbient(in VectorSingle normalVector){
     return VectorHalf(Lerp(ground, sky, skyAmount).xyz, 0.0h);
 }
 
-VectorHalf NwbBxdfIndirectIrradiance(in VectorSingle worldPosition, in VectorSingle normalVector){
+VectorHalf NwbBxdfIndirectIrradiance(in VectorSingle normalVector){
     return NwbGiHemiAmbient(normalVector);
 }
 

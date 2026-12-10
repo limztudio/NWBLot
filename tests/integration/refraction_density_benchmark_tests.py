@@ -11,6 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "smoke"))
 import refraction_density_benchmark as benchmark  # noqa: E402
+import window_capture_smoke  # noqa: E402
 from renderer_benchmark_identity import RendererBenchmarkIdentity
 from gpu_timing_evidence import ScopeSample
 from refraction_density_evidence import RefractionDensityEvidence
@@ -243,11 +244,11 @@ class RefractionDensityBenchmarkTests(unittest.TestCase):
                     mock.patch.object(benchmark, "build_launch_environment", return_value={}), \
                     mock.patch.object(benchmark.ab, "configure_environment", return_value=({}, {})), \
                     mock.patch.object(RendererBenchmarkIdentity, "cache_identity", return_value={}), \
-                    mock.patch.object(benchmark, "write"), mock.patch.object(benchmark, "create_capture_backend", return_value=backend), \
-                    mock.patch.object(benchmark, "launch_logserver", side_effect=benchmark.SmokeFailure("startup failed")), \
-                    mock.patch.object(benchmark.CaptureProcessTermination, "terminate_process", side_effect=terminate), \
+                    mock.patch.object(benchmark, "write_json"), mock.patch.object(benchmark, "create_capture_backend", return_value=backend), \
+                    mock.patch.object(window_capture_smoke, "launch_logserver", side_effect=benchmark.SmokeFailure("startup failed")), \
+                    mock.patch.object(window_capture_smoke.CaptureProcessTermination, "terminate_process", side_effect=terminate), \
                     mock.patch.object(Path, "write_text", side_effect=OSError("report failed")), \
-                    mock.patch.object(benchmark, "write_status") as status:
+                    mock.patch.object(window_capture_smoke, "write_status") as status:
                 with self.assertRaisesRegex(benchmark.SmokeFailure, "startup failed"):
                     benchmark.acquire(args, arm, cell, 0, 0)
             backend.close.assert_called_once_with()
@@ -259,7 +260,7 @@ class RefractionDensityBenchmarkTests(unittest.TestCase):
             args = benchmark.parse_args(self.arguments())
             args.output_directory = Path(root) / "result"
 
-            def fail_write(path, _value):
+            def fail_write(path, _value, **_kwargs):
                 if path.name == "failure.json":
                     raise OSError("report failed")
                 raise benchmark.SmokeFailure("plan failed")
@@ -268,7 +269,7 @@ class RefractionDensityBenchmarkTests(unittest.TestCase):
             with mock.patch.object(RendererBenchmarkIdentity, "validate_arm_separation"), \
                     mock.patch.object(benchmark, "freeze", return_value={}), \
                     mock.patch.object(benchmark, "require_same_fixture_sources", return_value={}), \
-                    mock.patch.object(benchmark, "write", side_effect=fail_write), \
+                    mock.patch.object(benchmark, "write_json", side_effect=fail_write), \
                     mock.patch.object(benchmark, "write_status") as status, contextlib.redirect_stderr(stderr):
                 self.assertEqual(benchmark.run(args), 1)
             self.assertIn("plan failed", stderr.getvalue())

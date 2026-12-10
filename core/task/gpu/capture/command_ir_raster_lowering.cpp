@@ -174,7 +174,7 @@ GpuCommandIrReplayError::Enum ValidateRasterWireBackendOperand(
     const u8* const recordPtr,
     const BinaryByteView blobBytes,
     const GpuTaskId taskId,
-    const RasterOwnerTableView& owners,
+    const OwnerTableView& owners,
     const GpuTaskGraphDeclarationReadView& graph,
     const GpuPhysicalQueueInfo& queue,
     const u64 recordIndex,

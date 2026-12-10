@@ -117,6 +117,9 @@ GpuDescriptorHeapAbi MakeShaderlessHeapAbi(){
     heapAbi.sampledImage3DBinding = 6u;
     heapAbi.sampledImage2DArrayUintBinding = 7u;
     heapAbi.sampledImageCubeBinding = 8u;
+    heapAbi.sampledImage1DBinding = 9u;
+    heapAbi.sampledImage2DMSBinding = 10u;
+    heapAbi.sampledImageCubeArrayBinding = 11u;
     heapAbi.samplerBinding = 0u;
     heapAbi.accelStructBinding = 0u;
     return heapAbi;

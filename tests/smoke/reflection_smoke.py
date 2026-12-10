@@ -82,9 +82,43 @@ def capture_environment(case, mode, budget=DEFAULT_RAY_BUDGET):
     return env
 
 
+def run_reflection_capture(
+    args,
+    *,
+    stem,
+    env,
+    expect_logs,
+    reject_logs=(),
+    skip_logs=(),
+    frames=1,
+    expected_dimensions=(960, 720),
+    dimension_error=None,
+    message=None,
+    failure_label="reflection capture",
+):
+    output = args.output_directory / (stem + LIT_BMP)
+    log_path = output.with_suffix(LIT_LOG)
+    command = build_window_capture_command(
+        args,
+        output,
+        frames=frames,
+        log_output=log_path,
+        expect_logs=expect_logs,
+        reject_logs=reject_logs,
+        skip_logs=skip_logs,
+    )
+    if message:
+        print(message, flush=True)
+    if run_window_capture_subprocess(command, env=env, timeout=args.timeout, failure_message=f"{failure_label} failed with exit {{code}}") is None:
+        return None
+    frame = Bmp24Codec.read_bmp_24_rows(output)
+    ReflectionImageAnalysis.validate_frame(frame)
+    if expected_dimensions is not None and frame[:2] != expected_dimensions:
+        raise SmokeFailure(dimension_error or f"expected actual {expected_dimensions[0]}x{expected_dimensions[1]} framebuffer, got {frame[0]}x{frame[1]}")
+    return frame, log_path.read_text(encoding=LIT_UTF_8)
+
+
 def capture(args, case, mode, budget=DEFAULT_RAY_BUDGET):
-    output = args.output_directory / (capture_stem(case, mode, budget) + LIT_BMP)
-    log_output = output.with_suffix(LIT_LOG)
     expect_logs = [f"ReflectionSmokeProject: case {case} created", f"ReflectionSmokeProject: reflection mode {mode}", "ReflectionSmokeProject: shutdown",
         f"ReflectionSmokeProject: hardware ray budget {budget}", LIT_REFLECTIONSMOKESTATISTICS]
     reject_logs = []
@@ -108,15 +142,21 @@ def capture(args, case, mode, budget=DEFAULT_RAY_BUDGET):
         reject_logs.append(LIT_REFLECTION_RESOLVE_HARDWARE)
     if case == LIT_OPAQUE_GLASS:
         expect_logs.append("AVBOIT refraction resolve:")
-    command = build_window_capture_command(args, output, frames=args.frames, log_output=log_output, expect_logs=expect_logs, reject_logs=reject_logs, skip_logs=skip_logs)
-    print(f"Capturing {case}/{mode} budget={budget} ({args.frames} presentation frames)...", flush=True)
-    if run_window_capture_subprocess(command, env=capture_environment(case, mode, budget), timeout=args.timeout, failure_message=f"reflection {case}/{mode} capture failed with exit {{code}}") is None:
+    captured = run_reflection_capture(
+        args,
+        stem=capture_stem(case, mode, budget),
+        env=capture_environment(case, mode, budget),
+        expect_logs=expect_logs,
+        reject_logs=reject_logs,
+        skip_logs=skip_logs,
+        frames=args.frames,
+        message=f"Capturing {case}/{mode} budget={budget} ({args.frames} presentation frames)...",
+        failure_label=f"reflection {case}/{mode} capture",
+    )
+    if captured is None:
         return None
-    frame = Bmp24Codec.read_bmp_24_rows(output)
-    ReflectionImageAnalysis.validate_frame(frame)
-    if frame[:2] != (960, 720):
-        raise SmokeFailure(f"expected actual 960x720 framebuffer, got {frame[0]}x{frame[1]}")
-    samples = ReflectionStatistics.parse_statistics(log_output.read_text(encoding=LIT_UTF_8))
+    frame, log_text = captured
+    samples = ReflectionStatistics.parse_statistics(log_text)
     ReflectionStatistics.validate_statistics(samples, case, mode, budget)
     return frame, samples
 

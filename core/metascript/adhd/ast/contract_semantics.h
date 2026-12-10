@@ -57,7 +57,6 @@ struct AutoOverrideMethodInfo{
 };
 
 struct AssetCodecContractInfo{
-    MStringView hookMethodName;
     usize hookParamCount;
     MStringView defineCodecMacro;
     MStringView registrarCppType;
@@ -204,7 +203,6 @@ private:
 
 public:
     inline static constexpr AssetCodecContractInfo s_AssetCodec{
-        .hookMethodName = "loadBinary",
         .hookParamCount = 1u,
         .defineCodecMacro = "NWB_DEFINE_ASSET_CODEC",
         .registrarCppType = "::NWB::Core::Assets::AssetCodecAutoRegistrar",

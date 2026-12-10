@@ -38,16 +38,6 @@ void VulkanNativeResourceRegistry::unregisterBuffer(const VkBuffer nativeBuffer,
         m_bufferNativeIdentities.erase(found);
 }
 
-b8 VulkanNativeResourceRegistry::isBufferRegistered(VkBuffer nativeBuffer, const Buffer& buffer)const noexcept{
-    if(nativeBuffer == VK_NULL_HANDLE)
-        return false;
-
-    const u64 nativeIdentity = Object(nativeBuffer).integer;
-    NothrowScopedLock lock(m_bufferNativeIdentityMutex);
-    const auto found = m_bufferNativeIdentities.find(nativeIdentity);
-    return found != m_bufferNativeIdentities.end() && found.value().get() == &buffer;
-}
-
 b8 VulkanNativeResourceRegistry::tryRegisterTexture(VkImage nativeImage, Texture& texture){
     if(nativeImage == VK_NULL_HANDLE)
         return false;

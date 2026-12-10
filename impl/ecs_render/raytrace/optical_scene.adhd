@@ -2,9 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "optical_media.adhd"
 #include "surface_reconstruct.adhd"
-#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -16,12 +17,7 @@ b8 NwbOpticalReadInstance(in NwbOpticalTraceConfig config, in u32 instance, mut 
         result.termination = s_ShaderOpticalTerminationUnsupported;
         return false;
     }
-    const u32 offset = s_ShaderRtOpticalSceneHeaderBytes + instance * s_ShaderRtOpticalInstanceBytes;
-    const u32x4 record = NwbHeapRawBufferUniform(config.opticalSceneHeapSlot).Load4(offset);
-    optical.entityId = record.x;
-    optical.priority = AsInt(record.y);
-    optical.mode = record.z;
-    optical.flags = record.w;
+    optical = config.opticalScene.loadUniform<NwbOpticalInstance>(NwbOpticalInstanceByteOffset(instance));
     if((optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && (optical.flags & s_ShaderRtOpticalInstanceFlagBoundsValid) == 0u){
         result.termination = s_ShaderOpticalTerminationUnsupported;
         return false;
@@ -47,7 +43,7 @@ b8 NwbOpticalSetMediumProperties(in NwbMeshSurface surface, mut NwbOpticalMedium
 }
 
 b8 NwbOpticalLoadHomogeneousMedium(in NwbOpticalTraceConfig config, in VectorSingle origin, in VectorSingle direction, mut NwbOpticalMedium medium, mut NwbOpticalTraceResult result){
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(config.instanceMaterialHeapSlot)[medium.instance];
+    const NwbRtInstanceMaterial material = config.instanceMaterials[medium.instance];
     NwbShadowHit hit;
     hit.meshInstanceIndex = material.meshInstanceIndex;
     hit.surfaceDispatchId = material.surfaceDispatchId;
@@ -56,7 +52,7 @@ b8 NwbOpticalLoadHomogeneousMedium(in NwbOpticalTraceConfig config, in VectorSin
     hit.worldPosition = VectorSingle(origin.xyz, 0.0f).xyz;
     hit.worldNormal = f32x3u(0.0f, 1.0f, 0.0f);
     hit.rayDirection = VectorSingle(direction.xyz, 0.0f).xyz;
-    const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, config.instanceHeapSlot, config.materialTypedHeapSlot, config.viewHeapSlot);
+    const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, config.instances.slot, config.materialTyped.slot, config.view.slot);
     const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(hit, materialContext);
     const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, inputs);
     return NwbOpticalSetMediumProperties(surface, medium, result);

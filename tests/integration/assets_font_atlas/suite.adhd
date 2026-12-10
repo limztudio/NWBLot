@@ -78,7 +78,7 @@ FontAtlasPayload MakePayload(){
     payload.descenderUnits = -200.0f;
 
     payload.groups.emplace_back();
-    mut FontAtlasGroup group = payload.groups.back();
+    mut FontImageGroup group = payload.groups.back();
     group.width = 8u;
     group.height = 8u;
     group.pixels.resize(8u * 8u * 4u);
@@ -366,7 +366,7 @@ void VerifyAssetsFontAtlas_CompactNonPowerOfTwoGroupsRejectMissingChannelsAndLos
     for(u32 channelCount = 1u; channelCount <= 4u; ++channelCount){
         const ScopedTestTrace trace(channelCount);
         FontAtlasPayload payload = MakePayload();
-        mut FontAtlasGroup group = payload.groups[0u];
+        mut FontImageGroup group = payload.groups[0u];
         group.width = 7u;
         group.height = 9u;
         group.channelCount = channelCount;
@@ -502,7 +502,7 @@ void VerifyAssetsFontAtlas_GuardedRegionsRejectSameChannelOverlapAndAllowIndepen
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     FontAtlasPayload payload = MakePayload();
     ASSERT_TRUE(ValidateFontAtlasPayload(payload));
-    mut FontAtlasGroup group = payload.groups[0u];
+    mut FontImageGroup group = payload.groups[0u];
     group.width = 16u;
     group.pixels.resize(16u * 8u * 4u, 0u);
     group.sha256 = ComputeSha256(group.pixels);
@@ -522,7 +522,7 @@ void VerifyAssetsFontAtlas_GuardedOverlapReusesCallerScratchAcrossGroupsAndRejec
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
     FontAtlasPayload payload = MakePayload();
-    payload.groups.push_back(FontAtlasGroup(payload.groups.front()));
+    payload.groups.push_back(FontImageGroup(payload.groups.front()));
     payload.glyphs[2u].group = 1u;
     payload.glyphs[3u].group = 1u;
     ASSERT_TRUE(ValidateFontAtlasPayload(payload));

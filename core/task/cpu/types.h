@@ -55,6 +55,15 @@ namespace CpuTaskTarget{
     };
 };
 
+namespace CpuTaskStatus{
+    enum Enum : u8{
+        Pending,
+        Completed,
+        Canceled,
+        Invalid,
+    };
+};
+
 
 struct CpuTaskProfileLabel{
     u64 value = 0u;
@@ -99,6 +108,10 @@ public:
     [[nodiscard]] b8 valid()const noexcept{ return domainIdentity != 0u && index != s_InvalidIndex && generation != 0u; }
 
 };
+inline constexpr b8 operator==(const CpuTaskHandle& lhs, const CpuTaskHandle& rhs)noexcept{
+    return lhs.domainIdentity == rhs.domainIdentity && lhs.index == rhs.index && lhs.generation == rhs.generation;
+}
+inline constexpr b8 operator!=(const CpuTaskHandle& lhs, const CpuTaskHandle& rhs)noexcept{ return !(lhs == rhs); }
 
 struct CpuTaskSchedulerStatistics{
     u64 completedTasks = 0u;

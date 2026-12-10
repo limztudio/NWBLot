@@ -25,11 +25,14 @@ class ReflectionSettings{
     public f32x3u environmentTop = s_ReflectionDefaultEnvironmentTop;
     public f32x3u environmentBottom = s_ReflectionDefaultEnvironmentBottom;
     public ReflectionTraceMode traceMode = ReflectionTraceMode::Hybrid;
-    public ReflectionDebugView debugView = ReflectionDebugView::None;
-    public b8 diagnosticsEnabled = false;
     public b8 screenFeedbackEnabled = false;
     public b8 temporalEnabled = true;
     public b8 spatialFilterEnabled = true;
+}
+
+class ReflectionDebugOptions{
+    public ReflectionDebugView debugView = ReflectionDebugView::None;
+    public b8 diagnosticsEnabled = false;
 }
 
 class ReflectionFeedbackPlan{
@@ -137,9 +140,7 @@ b8 ValidateReflectionSettings(in ReflectionSettings settings){
         return false;
     if(settings.maxOpticalQueries == 0u || settings.maxOpticalQueries > s_ReflectionDefaultMaxOpticalQueries)
         return false;
-    if(cast<u8>(settings.traceMode) > cast<u8>(ReflectionTraceMode::Hybrid) || cast<u8>(settings.debugView) > cast<u8>(ReflectionDebugView::Confidence))
-        return false;
-    if(!CanEnableDebugRuntime() && (settings.debugView != ReflectionDebugView::None || settings.diagnosticsEnabled))
+    if(cast<u8>(settings.traceMode) > cast<u8>(ReflectionTraceMode::Hybrid))
         return false;
     if(
         !IsFinite(VectorSingle(settings.maxRayDistance, settings.distanceFadeStart, settings.roughnessCutoff, 0.0f))
@@ -174,6 +175,14 @@ b8 ValidateReflectionSettings(in ReflectionSettings settings){
         && settings.environmentBottom.y >= 0.0f
         && settings.environmentBottom.z >= 0.0f
     ;
+}
+
+b8 ValidateReflectionDebugOptions(in ReflectionDebugOptions options){
+    if(cast<u8>(options.debugView) > cast<u8>(ReflectionDebugView::Confidence))
+        return false;
+    if(!CanEnableDebugRuntime() && (options.debugView != ReflectionDebugView::None || options.diagnosticsEnabled))
+        return false;
+    return true;
 }
 
 b8 SameReflectionEstimatorSettings(in ReflectionSettings first, in ReflectionSettings second){

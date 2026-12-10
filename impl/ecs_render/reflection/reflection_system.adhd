@@ -16,7 +16,7 @@
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>
 
 static_assert(size_of<ReflectionFrameParameters>() == 176u, "Reflection frame parameters must match the shader");
-static_assert(offset_of<ReflectionFrameParameters>(opaqueSpecularSlot) == 16u, "Reflection frame parameters must match the shader");
+static_assert(offset_of<ReflectionFrameParameters>(opaqueSpecular) == 16u, "Reflection frame parameters must match the shader");
 static_assert(offset_of<ReflectionFrameParameters>(maxRayDistance) == 120u, "Reflection frame parameters must match the shader");
 static_assert(offset_of<ReflectionFrameParameters>(environmentTopR) == 132u, "Reflection frame parameters must match the shader");
 static_assert(offset_of<ReflectionFrameParameters>(environmentBottomR) == 144u, "Reflection frame parameters must match the shader");
@@ -74,6 +74,7 @@ class RendererReflectionSystem : NoCopy{
         in MeshViewBufferSnapshot view,
         in RayTracingSceneGraphResources scene,
         in ReflectionSettings settings,
+        in ReflectionDebugOptions debugOptions,
         in u32 frameIndex,
         in ReflectionSceneContentStamp stamp
     )const;

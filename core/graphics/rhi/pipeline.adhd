@@ -50,6 +50,9 @@ extern class GraphicsPipelineDesc{
     PrimitiveType primType;
     u32 patchControlPoints;
     GraphicsPipelineDesc addBindingLayout(...);
+    GraphicsPipelineDesc setDomainShader(...);
+    GraphicsPipelineDesc setGeometryShader(...);
+    GraphicsPipelineDesc setHullShader(...);
     GraphicsPipelineDesc setInputLayout(...);
     GraphicsPipelineDesc setPixelShader(...);
     GraphicsPipelineDesc setRenderState(...);
@@ -72,6 +75,7 @@ extern class MeshletPipelineDesc{
     RenderState renderState;
     PrimitiveType primType;
     MeshletPipelineDesc addBindingLayout(...);
+    MeshletPipelineDesc setAmplificationShader(...);
     MeshletPipelineDesc setMeshShader(...);
     MeshletPipelineDesc setPixelShader(...);
     MeshletPipelineDesc setRenderState(...);
@@ -117,8 +121,11 @@ extern class RayTracingPipelineHitGroupDesc{
     ShaderHandle intersectionShader;
     StringView exportName;
     b8 isProceduralPrimitive;
+    RayTracingPipelineHitGroupDesc setAnyHitShader(...);
     RayTracingPipelineHitGroupDesc setClosestHitShader(...);
     RayTracingPipelineHitGroupDesc setExportName(...);
+    RayTracingPipelineHitGroupDesc setIntersectionShader(...);
+    RayTracingPipelineHitGroupDesc setIsProceduralPrimitive(...);
 };
 
 [cpp_header("<core/graphics/rhi/pipeline.h>"), cpp_name("::NWB::Core::RayTracingPipelineShaderDesc")]
@@ -134,8 +141,6 @@ extern class RenderState{
     RasterState rasterState;
     BlendState blendState;
     DepthStencilState depthStencilState;
-    RenderState setDepthStencilState(...);
-    RenderState setRasterState(...);
 };
 
 

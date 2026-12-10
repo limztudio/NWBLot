@@ -95,9 +95,6 @@ extern b8 IsCompositeRootAssetType(in Name a0);
 [cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::RegisterNonStandaloneAssetType")]
 extern void RegisterNonStandaloneAssetType(in Name a0, in StringView a1 = {});
 
-[cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::RegisterNonStandaloneFirstTokenSuffix")]
-extern void RegisterNonStandaloneFirstTokenSuffix(in StringView a0);
-
 [cpp_header("<core/assets/cook_metadata.h>"), cpp_name("::NWB::Core::Assets::IsLikelyNonStandaloneFirstToken")]
 extern b8 IsLikelyNonStandaloneFirstToken(in StringView a0);
 

@@ -27,6 +27,10 @@ public:
 
 
 public:
+    void setReservedShaderDefines(const Span<const MStringView> reservedDefines)noexcept{
+        m_reservedShaderDefines = reservedDefines;
+    }
+
     [[nodiscard]] b8 parseBlockStatements(MVector<Stmt*>& outStatements);
     [[nodiscard]] Stmt* parseStatement();
     [[nodiscard]] Stmt* parseConstDeclaration(SourceSpan span, b8 isExtern = false);
@@ -56,6 +60,7 @@ private:
     ParserCursor& m_cursor;
     TypeParser& m_typeParser;
     ExprParser& m_exprParser;
+    Span<const MStringView> m_reservedShaderDefines;
 };
 
 

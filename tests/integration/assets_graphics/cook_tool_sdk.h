@@ -85,14 +85,6 @@ void AppendCatalogFile(Pipeline::CookFileCatalog& catalog, const ::Path<RootAren
     catalog.files.emplace_back(arena, Path(arena, root), file, normalized, virtualRoot);
 }
 
-template<typename T, typename Storage, typename Callable, typename... Args>
-T InvokeWithStorage(Storage& storage, Callable&& callable, Args&&... args){
-    return callable(storage.arena, Forward<Args>(args)...);
-}
-
-template<typename Arena>
-Path OwnPathLike(const Path& donor, const ::Path<Arena>& source){ return Path(donor.arena(), source); }
-
 template<typename Storage, typename Arena>
 Path OwnPath(Storage& storage, const ::Path<Arena>& source){
     return Path(storage.arena, source);

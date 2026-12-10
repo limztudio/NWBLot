@@ -117,6 +117,9 @@ namespace Tests::AssetsGraphicsStep2Probe{
     params.bindlessHeapAbi.sampledImage3DBinding = 6u;
     params.bindlessHeapAbi.sampledImage2DArrayUintBinding = 7u;
     params.bindlessHeapAbi.sampledImageCubeBinding = 8u;
+    params.bindlessHeapAbi.sampledImage1DBinding = 9u;
+    params.bindlessHeapAbi.sampledImage2DMSBinding = 10u;
+    params.bindlessHeapAbi.sampledImageCubeArrayBinding = 11u;
     params.bindlessHeapAbi.samplerBinding = 0u;
     params.bindlessHeapAbi.accelStructBinding = 0u;
 

@@ -125,9 +125,6 @@ extern void ToAsciiLowerInPlace(mut String a0);
 [cpp_name("::TruncateView<char>")]
 extern StringView TruncateView(in StringView a0, in isize a1);
 
-[cpp_name("::UnquoteDoubleQuotedView<char>")]
-extern StringView UnquoteDoubleQuotedView(in StringView a0);
-
 [cpp_name("::UnquoteMatchingAsciiQuotes")]
 extern String UnquoteMatchingAsciiQuotes(in auto a0);
 

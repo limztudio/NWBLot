@@ -10,7 +10,6 @@
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #include "impl/ecs_render/bvh/sw_instance.adhd"
 #include "impl/ecs_render/bvh/bvh_common.adhd"
-#include "impl/ecs_render/bvh/bindless_heap_bvh.adhd"
 #include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
 #if NWB_CSG_RAY_OPTICAL_REUSE
 #include "impl/ecs_render/optics/ray_precision.adhd"
@@ -109,48 +108,40 @@ class NwbCsgRayCutIterator{
 
 
 u32x4u NwbCsgRayReceiverRange(in u32 contextSlot, in u32 instanceIndex){
-    const ByteAddressBuffer contextBuffer = NwbCsgRayContextBuffer(contextSlot);
-    const u32x4u header = contextBuffer.Load4(0u);
-    if(instanceIndex >= header.x)
+    const NwbCsgRayContextHeader header = NwbCsgRayLoadHeader(contextSlot);
+    if(instanceIndex >= header.instanceCount)
         return u32x4u(0u);
-    return contextBuffer.Load4(header.y + instanceIndex * s_ShaderCsgRayRangeBytes);
+    const u32 offset = header.rangeByteOffset + instanceIndex * cast<u32>(size_of<u32x4u>());
+#if NWB_CSG_RAY_UNIFORM_CONTEXT
+    return GpuRawBuffer(contextSlot).loadU32x4Uniform(offset);
+#else
+    return GpuRawBuffer(contextSlot).loadU32x4(offset);
+#endif
 }
 
 u32 NwbCsgRayValidateReceiverRange(in u32 contextSlot, in u32x4u range){
-    const u32 cutterCount = NwbCsgRayContextBuffer(contextSlot).Load(s_ShaderCsgRayContextCutterCountOffset);
+    const u32 cutterCount = NwbCsgRayLoadHeader(contextSlot).cutterCount;
     if((range.z & s_ShaderCsgRayReceiverUnsupported) != 0u || range.w == 0u || range.x > cutterCount || range.y > cutterCount - range.x || range.y > s_ShaderCsgRayMaxCutters)
         return s_ShaderCsgRayFailureUnsupported;
     return 0u;
 }
 
 NwbCsgCutter NwbCsgRayLoadCutter(in u32 contextSlot, in u32 cutterIndex){
-    const ByteAddressBuffer contextBuffer = NwbCsgRayContextBuffer(contextSlot);
-    const u32 offset = contextBuffer.Load(s_ShaderCsgRayContextCutterBaseOffset) + cutterIndex * s_ShaderCsgRayCutterBytes;
-    NwbCsgCutter cutter;
-    cutter.shapeType = contextBuffer.Load(offset);
-    cutter.worldToShapeScaleBound = AsFloat(contextBuffer.Load(offset + s_ShaderCsgRayCutterScaleBoundOffset));
-    cutter.worldToShapeRow0 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterRow0Offset));
-    cutter.worldToShapeRow1 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterRow1Offset));
-    cutter.worldToShapeRow2 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterRow2Offset));
-    cutter.parameter0 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterParameter0Offset));
-    cutter.parameter1 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayCutterParameter1Offset));
-    return cutter;
+    const NwbCsgRayContextHeader header = NwbCsgRayLoadHeader(contextSlot);
+    const u32 offset = header.cutterByteOffset + cutterIndex * cast<u32>(size_of<NwbCsgCutter>());
+#if NWB_CSG_RAY_UNIFORM_CONTEXT
+    return GpuRawBuffer(contextSlot).loadUniform<NwbCsgCutter>(offset);
+#else
+    return GpuRawBuffer(contextSlot).load<NwbCsgCutter>(offset);
+#endif
 }
 
 VectorSingle NwbCsgRayTransformPoint(in NwbCsgRayInstance instance, in VectorSingle point){
-    const VectorSingle row0 = VectorSingle(instance.worldToObjectRow0);
-    const VectorSingle row1 = VectorSingle(instance.worldToObjectRow1);
-    const VectorSingle row2 = VectorSingle(instance.worldToObjectRow2);
-    const VectorSingle pt = VectorSingle(point.xyz, 1.0f);
-    return VectorSingle(Dot(row0, pt), Dot(row1, pt), Dot(row2, pt), 0.0f);
+    return NwbTransformPointRows(VectorSingle(instance.worldToObjectRow0), VectorSingle(instance.worldToObjectRow1), VectorSingle(instance.worldToObjectRow2), point);
 }
 
 VectorSingle NwbCsgRayTransformVector(in NwbCsgRayInstance instance, in VectorSingle direction){
-    const VectorSingle row0 = VectorSingle(instance.worldToObjectRow0);
-    const VectorSingle row1 = VectorSingle(instance.worldToObjectRow1);
-    const VectorSingle row2 = VectorSingle(instance.worldToObjectRow2);
-    const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
-    return VectorSingle(Dot(row0.xyz, dir3.xyz), Dot(row1.xyz, dir3.xyz), Dot(row2.xyz, dir3.xyz), 0.0f);
+    return NwbTransformVectorRows(VectorSingle(instance.worldToObjectRow0), VectorSingle(instance.worldToObjectRow1), VectorSingle(instance.worldToObjectRow2), direction);
 }
 
 VectorSingle NwbCsgRayTransformNormal(in NwbCsgRayInstance instance, in VectorSingle objectNormal){
@@ -158,20 +149,13 @@ VectorSingle NwbCsgRayTransformNormal(in NwbCsgRayInstance instance, in VectorSi
 }
 
 NwbCsgRayInstance NwbCsgRayLoadInstance(in u32 contextSlot, in u32 instanceIndex){
-    const ByteAddressBuffer contextBuffer = NwbCsgRayContextBuffer(contextSlot);
-    const u32 offset = contextBuffer.Load(s_ShaderCsgRayContextInstanceBaseOffset) + instanceIndex * s_ShaderCsgRayInstanceBytes;
-    NwbCsgRayInstance instance;
-    instance.worldToObjectRow0 = AsFloat(contextBuffer.Load4(offset));
-    instance.worldToObjectRow1 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayInstanceRow1Offset));
-    instance.worldToObjectRow2 = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayInstanceRow2Offset));
-    const u32x4 tail = contextBuffer.Load4(offset + s_ShaderCsgRayInstanceTailOffset);
-    instance.runtimeBoundsSlot = tail.x;
-    instance.primitiveCount = tail.y;
-    instance.meshRootSlot = tail.z;
-    instance.padding = tail.w;
-    instance.localMin = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayInstanceLocalMinOffset));
-    instance.localMax = AsFloat(contextBuffer.Load4(offset + s_ShaderCsgRayInstanceLocalMinOffset + s_ShaderCsgRayLaneBytes));
-    return instance;
+    const NwbCsgRayContextHeader header = NwbCsgRayLoadHeader(contextSlot);
+    const u32 offset = header.instanceByteOffset + instanceIndex * cast<u32>(size_of<NwbCsgRayInstance>());
+#if NWB_CSG_RAY_UNIFORM_CONTEXT
+    return GpuRawBuffer(contextSlot).loadUniform<NwbCsgRayInstance>(offset);
+#else
+    return GpuRawBuffer(contextSlot).load<NwbCsgRayInstance>(offset);
+#endif
 }
 
 f32x3x4u NwbCsgRayWorldToObject(in NwbCsgRayInstance instance){
@@ -183,8 +167,8 @@ f32x3x4u NwbCsgRayWorldToObject(in NwbCsgRayInstance instance){
 }
 
 NwbBvhNode NwbCsgRayReceiverRoot(in NwbCsgRayInstance instance){
-    if(instance.runtimeBoundsSlot != s_ShaderCsgRayInvalidIndex){
-        const NwbRuntimeMeshBounds mb = NwbHeapRuntimeMeshBounds(instance.runtimeBoundsSlot)[0u];
+    if(instance.runtimeBounds.valid()){
+        const NwbRuntimeMeshBounds mb = instance.runtimeBounds[0u];
         NwbBvhNode root;
         if((mb.flags & s_RuntimeMeshBoundsFlagValid) != 0u)
             root.aabbMin = mb.minBounds;
@@ -193,8 +177,8 @@ NwbBvhNode NwbCsgRayReceiverRoot(in NwbCsgRayInstance instance){
         root.aabbMax = mb.maxBounds;
         return root;
     }
-    if(instance.meshRootSlot != s_ShaderCsgRayInvalidIndex)
-        return NwbHeapBvhNodes(instance.meshRootSlot)[0u];
+    if(instance.meshRoot.valid())
+        return instance.meshRoot[0u];
 
     NwbBvhNode root;
     root.aabbMin = VectorSingle(instance.localMin).xyz;
@@ -277,14 +261,14 @@ b8 NwbCsgRayCutCoversSegment(in f32x2u cut, in f32x2u segment, in f32 margin){
     return IsFinite(cut.x) && IsFinite(cut.y) && IsFinite(margin) && margin >= 0.0f && cut.x + margin < segment.x && cut.y - margin > segment.y;
 }
 
-NwbCsgRayTriangleHit NwbCsgRayIntersectTriangleWoop(in NwbRtInstanceMaterial material, in u32 primitive, in b8 closed, in NwbCsgWoopRay woopRay){
+NwbCsgRayTriangleHit NwbCsgRayIntersectTriangleWoop(in NwbRtInstanceMaterial material, in u32 primitive, in b8 closed, in NwbWoopRay woopRay){
     NwbCsgRayTriangleHit result;
     const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
-    const GpuBuffer<u32> indexBuffer = NwbHeapRtIndices(material.indexSlot);
+    const GpuBuffer<u32> indexBuffer = material.indices;
     const u32 i0 = indexBuffer[indexBase + 0u];
     const u32 i1 = indexBuffer[indexBase + 1u];
     const u32 i2 = indexBuffer[indexBase + 2u];
-    const GpuBuffer<f32x3u> positionBuffer = NwbHeapRtPositions(material.positionSlot);
+    const GpuBuffer<f32x3u> positionBuffer = material.positions;
     const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
     const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
     const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);

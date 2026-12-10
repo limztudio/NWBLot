@@ -94,45 +94,36 @@ class ShadowReprojectMergeHeapResources{
 }
 
 class SoftShadowTemporalMergeRecorder : NoCopy{
-    private mut GraphicsRuntime m_graphics;
-    private mut GpuKernelPipelineCache m_kernelPipelineCache;
+    private mut GpuKernelCommandContext m_cmdCtx;
     private in RendererRayTracingState m_state;
     private u32 m_slotRangeCount;
     private u32 m_halfWidth;
     private u32 m_halfHeight;
     private u32 m_groupsX;
     private u32 m_groupsY;
-    private b8 m_historyReadable;
-    private mut CommandList m_commandList;
     private mut DeferredFrameTargets m_targets;
 
     public SoftShadowTemporalMergeRecorder(
-        mut GraphicsRuntime graphics,
-        mut GpuKernelPipelineCache kernelPipelineCache,
+        mut GpuKernelCommandContext cmdCtx,
         in RendererRayTracingState state,
         in u32 slotRangeCount,
         in u32 halfWidth,
         in u32 halfHeight,
         in u32 groupsX,
         in u32 groupsY,
-        in b8 historyReadable,
-        mut CommandList commandList,
         mut DeferredFrameTargets targets
     ){
-        this.m_graphics = graphics;
-        this.m_kernelPipelineCache = kernelPipelineCache;
+        this.m_cmdCtx = cmdCtx;
         this.m_state = state;
         this.m_slotRangeCount = slotRangeCount;
         this.m_halfWidth = halfWidth;
         this.m_halfHeight = halfHeight;
         this.m_groupsX = groupsX;
         this.m_groupsY = groupsY;
-        this.m_historyReadable = historyReadable;
-        this.m_commandList = commandList;
         this.m_targets = targets;
     }
 
-    public void record(in ShadowReprojectMergeHeapResources resources)const;
+    public b8 record(in ShadowReprojectMergeHeapResources resources, in b8 historyReadable)const;
 }
 
 
@@ -270,6 +261,7 @@ b8 ShadowVisibilityTargetBuilder::build(mut DeferredFrameTargets targets){
     this.m_rayTracingState.softShadow.m_transparentShadowSamplingHistory.reset();
     ResetSoftShadowTemporalHistoryState(
         this.m_rayTracingState.softShadow.m_softShadowTemporalSeeded,
+        this.m_rayTracingState.softShadow.m_softTransparentTemporalSeeded,
         this.m_rayTracingState.softShadow.m_softShadowTemporalHistoryAdvancePending,
         this.m_rayTracingState.softShadow.m_prevWorldToClipValid,
         this.m_rayTracingState.softShadow.m_softShadowHistoryFrontIsA
@@ -363,7 +355,7 @@ void PopulateSwShadowCommonKernelResources<const usize N>(
 ){
     in DeferredBindlessFrameResources bindless = targets.bindless;
     AppendShadowKernelResource(bindings, count, bindless.slotsBufferDescriptor.slot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
-    AppendShadowKernelResource(bindings, count, state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot(), GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
+    AppendShadowKernelResource(bindings, count, state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle.slot, GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
     AppendShadowKernelResource(bindings, count, bindless.slots.gbufferDepth.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
     AppendShadowKernelResource(bindings, count, bindless.slots.gbufferWorldPosition.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
     AppendShadowKernelResource(bindings, count, bindless.slots.gbufferNormal.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
@@ -371,13 +363,12 @@ void PopulateSwShadowCommonKernelResources<const usize N>(
     AppendShadowKernelResource(bindings, count, bindless.slots.lightList.slot, GpuResourceKind::Buffer, GpuResourceAccess::Read);
 }
 
-void SoftShadowTemporalMergeRecorder::record(
-    in ShadowReprojectMergeHeapResources resources
+b8 SoftShadowTemporalMergeRecorder::record(
+    in ShadowReprojectMergeHeapResources resources,
+    in b8 historyReadable
 )const{
-    const u32 historyValid = EncodeShadowHistoryValidFlag(this.m_historyReadable);
+    const u32 historyValid = EncodeShadowHistoryValidFlag(historyReadable);
     assert(IsValidTexturePtr(resources.softTrace) && IsValidTexturePtr(resources.historyIn) && IsValidTexturePtr(resources.momentsIn) && IsValidTexturePtr(resources.historyOut) && IsValidTexturePtr(resources.momentsOut));
-    this.m_commandList.setEnableUavBarriersForTexture(resources.historyOut, true);
-    this.m_commandList.setEnableUavBarriersForTexture(resources.momentsOut, true);
 
     const NwbShadowReprojectMergeParams params = MakeShadowReprojectMergeParams(
         LoadFloat(this.m_state.softShadow.m_prevWorldToClip),
@@ -398,7 +389,7 @@ void SoftShadowTemporalMergeRecorder::record(
     GpuRWTexture2DArray<f32x4> historyOut = resources.historyOutStorage;
     GpuRWTexture2DArray<f32x4> momentsOut = resources.momentsOutStorage;
 
-    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, this.m_commandList);
+    mut GpuKernelCommandContext ctx = this.m_cmdCtx;
     GpuDispatchGroups(
         ctx,
         ShadowReprojectMergePipeline,
@@ -415,14 +406,13 @@ void SoftShadowTemporalMergeRecorder::record(
         momentsOut,
         params
     );
+    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
-void RecordSoftwareAdaptiveShadow(
+b8 RecordSoftwareAdaptiveShadow(
     in Optional<in GraphOwnedAdaptiveShadowPlan> plan,
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache kernelPipelineCache,
     in RendererRayTracingState state,
-    mut CommandList commandList,
+    mut GpuKernelCommandContext ctx,
     mut DeferredFrameTargets targets
 ){
 
@@ -443,16 +433,13 @@ void RecordSoftwareAdaptiveShadow(
     const b8 compact = graphOwnsAdaptivePlan && plan.value().compact;
 
     GpuConstant<DeferredBindlessResourceSlots> deferredResources = targets.bindless.slotsBufferDescriptor;
-    GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots(state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot());
+    GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots = state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
     GpuRWTexture2DArray<f32x4> coarseStorage = targets.bindless.shadowCoarseTransmittanceStorage;
     GpuRWTexture2DArray<f32x4> visibilityStorage = targets.bindless.shadowVisibilityStorage;
-    GpuBuffer<u32> edgeCounter(state.shadow.m_swShadowEdgeCounterHeapHandle.slot());
-    GpuBuffer<u32> edgeList(state.shadow.m_swShadowEdgeListHeapHandle.slot());
-    GpuBuffer<u32> indirectArgs(state.shadow.m_swShadowIndirectArgsHeapHandle.slot());
+    GpuBuffer<u32> edgeCounter = state.shadow.m_swShadowEdgeCounterHeapHandle.handle;
+    GpuBuffer<u32> edgeList = state.shadow.m_swShadowEdgeListHeapHandle.handle;
+    GpuBuffer<u32> indirectArgs = state.shadow.m_swShadowIndirectArgsHeapHandle.handle;
 
-    GpuKernelCommandContext ctx(graphics, kernelPipelineCache, commandList);
-
-    commandList.setEnableUavBarriersForTexture(targets.shadowCoarseTransmittance.get(), true);
     const NwbSwShadowTransparentCoarseParams coarseParams = MakeSwShadowTransparentCoarseParams(
         coarseWidth,
         coarseHeight,
@@ -466,11 +453,10 @@ void RecordSoftwareAdaptiveShadow(
         ctx.declareKernelResources(coarseBindings);
     }
     GpuDispatchGroups(ctx, SwShadowTransparentCoarsePipeline, coarseGroupsX, coarseGroupsY, 1u, deferredResources, materialContextSlots, coarseStorage, coarseParams);
+    if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+        return false;
 
     if(compact){
-        commandList.setEnableUavBarriersForBuffer(state.shadow.m_swShadowEdgeCounterBuffer.get(), true);
-        commandList.setEnableUavBarriersForBuffer(state.shadow.m_swShadowEdgeListBuffer.get(), true);
-
         const NwbSwShadowTransparentClassifyParams classifyParams = MakeSwShadowTransparentClassifyParams(
             targets.width,
             targets.height,
@@ -489,10 +475,14 @@ void RecordSoftwareAdaptiveShadow(
             ctx.declareKernelResources(classifyBindings);
         }
         GpuDispatchGroups(ctx, SwShadowTransparentClassifyPipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, coarseStorage, visibilityStorage, edgeCounter, edgeList, classifyParams);
+        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+            return false;
 
         const u32 traceGroupSize = cast<u32>(s_ShaderSwShadowTraceGroup);
         const u32 edgeCapacity = state.shadow.m_swShadowEdgeListCapacity;
         GpuDispatchGroups(ctx, SwShadowTransparentBuildArgsPipeline, 1u, 1u, 1u, traceGroupSize, edgeCapacity, edgeCounter, indirectArgs);
+        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+            return false;
 
         const u32 instanceCount = state.sceneBvh.m_sceneBvhInstanceCount;
         {
@@ -505,6 +495,7 @@ void RecordSoftwareAdaptiveShadow(
             ctx.declareKernelResources(traceBindings);
         }
         GpuDispatchIndirect(ctx, SwShadowTransparentIndirectPipeline, state.shadow.m_swShadowIndirectArgsBuffer, 0u, instanceCount, traceGroupSize, deferredResources, materialContextSlots, edgeCounter, edgeList, visibilityStorage);
+        return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
     }
     else{
         const NwbSwShadowTransparentResolveParams resolveParams = MakeSwShadowTransparentResolveParams(
@@ -523,25 +514,22 @@ void RecordSoftwareAdaptiveShadow(
             ctx.declareKernelResources(resolveBindings);
         }
         GpuDispatchGroups(ctx, SwShadowTransparentResolvePipeline, fullGroupsX, fullGroupsY, 1u, deferredResources, materialContextSlots, coarseStorage, visibilityStorage, resolveParams);
+        return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
     }
 }
 
-void RecordSoftwareTransparentShadowTrace(
+b8 RecordSoftwareTransparentShadowTrace(
     in SoftwareTransparentShadowTraceInputs inputs,
-    mut GraphicsRuntime graphics,
-    mut GpuKernelPipelineCache kernelPipelineCache,
     in RendererRayTracingState state,
-    mut CommandList commandList,
+    mut GpuKernelCommandContext ctx,
     mut DeferredFrameTargets targets
 ){
-    commandList.setEnableUavBarriersForTexture(targets.transparentSoftHalf.get(), true);
-
     const b8 samplingHistoryUsable = CanUseSoftwareTransparentSamplingHistory(inputs, state.softShadow.m_softTransparentTemporalReady, state.shadow.m_softwareTransparentSampling.m_history.usable());
     GpuTexture2DArray<f32x4> momentsIn = targets.bindless.transparentMomentsB;
     if(inputs.historyFrontIsA)
         momentsIn = targets.bindless.transparentMomentsA;
     GpuConstant<DeferredBindlessResourceSlots> deferredResources = targets.bindless.slotsBufferDescriptor;
-    GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots(state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.slot());
+    GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots = state.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle.handle;
     GpuRWTexture2DArray<f32x4> outputStorage = targets.bindless.transparentSoftHalfStorage;
     GpuTexture2D<f32x4> geometryCurr = targets.bindless.shadowSoftGeometry;
     GpuTexture2D<f32x4> geometryPrev = targets.bindless.shadowSoftGeometryPrev;
@@ -565,10 +553,9 @@ void RecordSoftwareTransparentShadowTrace(
         AppendShadowKernelResource(traceBindings, traceCount, geometryPrev.slot, GpuResourceKind::Texture2D, GpuResourceAccess::Read);
         AppendShadowKernelResource(traceBindings, traceCount, momentsIn.slot, GpuResourceKind::Texture2DArray, GpuResourceAccess::Read);
     }
-    StringView adaptiveVariant = s_SwTransparentAdaptiveDisabledVariant;
+    SwShadowTransparentSoftPipeline::NwbSwTransparentAdaptive adaptiveVariant = SwShadowTransparentSoftPipeline::NwbSwTransparentAdaptive::V0;
     if(samplingHistoryUsable)
-        adaptiveVariant = s_SwTransparentAdaptiveEnabledVariant;
-    GpuKernelCommandContext ctx(graphics, kernelPipelineCache, commandList);
+        adaptiveVariant = SwShadowTransparentSoftPipeline::NwbSwTransparentAdaptive::V1;
     ctx.declareKernelResources(traceBindings);
     GpuDispatchGroupsVariant(
         ctx,
@@ -585,6 +572,7 @@ void RecordSoftwareTransparentShadowTrace(
         momentsIn,
         traceParams
     );
+    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
 }
 
 

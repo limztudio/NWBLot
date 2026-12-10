@@ -71,6 +71,22 @@ void RendererSystem::setDebugLineProvider(in Optional<mut IDebugLineProvider> pr
     this.m_pipeline.setDebugLineProvider(provider);
 }
 
+b8 RendererSystem::addRenderFeature(mut IRendererFeature feature){
+    return this.m_pipeline.addRenderFeature(feature);
+}
+
+b8 RendererSystem::removeRenderFeature(mut IRendererFeature feature){
+    return this.m_pipeline.removeRenderFeature(feature);
+}
+
+void RendererSystem::clearRenderFeatures(){
+    this.m_pipeline.clearRenderFeatures();
+}
+
+usize RendererSystem::renderFeatureCount()const{
+    return this.m_pipeline.renderFeatureCount();
+}
+
 void RendererSystem::setRefractionEnabled(in b8 enabled){
     this.m_pipeline.setRefractionEnabled(enabled);
 }
@@ -105,6 +121,10 @@ b8 RendererSystem::setShadowQualitySettings(in ShadowQualitySettings settings){
 
 b8 RendererSystem::setReflectionSettings(in ReflectionSettings settings){
     return this.m_pipeline.setReflectionSettings(settings);
+}
+
+b8 RendererSystem::setReflectionDebugOptions(in ReflectionDebugOptions options){
+    return this.m_pipeline.setReflectionDebugOptions(options);
 }
 
 Expected<ReflectionStatistics> RendererSystem::tryGetLatestReflectionStatistics()const{
@@ -156,7 +176,7 @@ b8 RendererFramePipeline::validateResources(in u32 width, in u32 height, in u32 
     );
     if(!targetsReady){
         const b8 dimensionsOrValidityChanged = !this.m_frameTargets.valid() || this.m_frameTargets.width != width || this.m_frameTargets.height != height;
-        this.resetTargetGenerationStateHandoffs();
+        this.m_raytracingSystem.invalidateLightSpaceShadowCapture();
         this.resetLaggedLightingHistoryTracking();
         this.resetFrameTargets();
         if(dimensionsOrValidityChanged)
@@ -186,7 +206,7 @@ b8 RendererFramePipeline::validateResources(in u32 width, in u32 height, in u32 
     if(!this.m_reflectionSystem.prepareResources(width, height, this.m_graphics.queryFeatureSupport(Feature::RayQuery), false, this.m_reflectionSettings))
         return false;
 
-    if(!this.m_materialSystem.prepareMaterialPassBindingLayout())
+    if(!this.m_materialSystem.graphicsPipelineCache().ensureBindingLayout())
         return false;
 
     if(this.isTransparentFeatureEnabled() && !this.m_avboitSystem.createAvboitPipelines())
@@ -204,10 +224,35 @@ b8 RendererFramePipeline::validateResources(in u32 width, in u32 height, in u32 
             return false;
     }
 
+    for(mut RendererFeatureEntry entry : this.m_renderFeatures){
+        if(!entry.feature.has_value())
+            continue;
+        entry.resourcesValidated = entry.feature.value().validateResources(this.m_graphics, width, height, sampleCount);
+        if(!entry.resourcesValidated){
+            if(this.m_graphics.isDeviceRecreationRequested()){
+                [essential] warning(
+                    "RendererSystem: render feature '{}' requested recreation during resource validation"
+                    , entry.feature.value().featureName().resolvedText()
+                );
+                return false;
+            }
+            warning(
+                "RendererSystem: render feature '{}' resource validation failed"
+                , entry.feature.value().featureName().resolvedText()
+            );
+        }
+    }
+
     return true;
 }
 
 void RendererFramePipeline::invalidateResources(){
+    for(mut RendererFeatureEntry entry : this.m_renderFeatures){
+        entry.resourcesValidated = false;
+        entry.framePrepared = false;
+        if(entry.feature.has_value())
+            entry.feature.value().invalidateResources();
+    }
     this.m_opticalVolumes.reset();
     this.m_deferredTaskTimingFeedback.reset();
     this.m_deferredLightingTaskGraphQueueAssignmentTelemetry.reset();
@@ -223,14 +268,13 @@ void RendererFramePipeline::invalidateResources(){
     this.m_preparedTaskGraphOutputLayerContributor.reset();
     this.resetFrameTaskState();
     [essential] assert(this.m_deferredLightingRecordedGraph.releaseCommandListCache(), "renderer resource invalidation requires idle command-list caches");
-    this.resetInvalidatedResourceStateHandoffs();
+    this.m_raytracingSystem.invalidateLightSpaceShadowCapture();
     this.resetLaggedLightingHistoryTracking();
     this.m_frameRenderRecoveryFailed = false;
     this.m_reflectionSystem.invalidateResources();
     this.m_raytracingSystem.invalidateResources();
     this.resetFrameTargets();
     this.m_avboitSystem.invalidateResources();
-    this.m_shaderSystem.invalidateResources();
     this.m_meshSystem.invalidateResources();
     this.m_materialSystem.invalidateResources();
     this.m_csgSystem.invalidateResources();
@@ -247,6 +291,8 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
     this.m_preparedRefractionResources = RayTracingRefractionGraphResources();
     this.m_preparedTaskGraphPresentationContributor.reset();
     this.m_preparedTaskGraphOutputLayerContributor.reset();
+    for(mut RendererFeatureEntry entry : this.m_renderFeatures)
+        entry.framePrepared = false;
 
     if(!IsValidFramebufferPtr(framebuffer))
         return false;
@@ -268,6 +314,15 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
     this.m_deferredSystem.beginFrame();
     this.m_csgSystem.beginFrame();
     this.m_materialSystem.beginFrame();
+    const Optional<mut MeshSystem> meshSystem = this.m_world.borrowSystem<MeshSystem>();
+    if(meshSystem.has_value()){
+        if(!this.m_attachedRuntimeMeshGraphHost){
+            meshSystem.value().attachUnifiedFrameGraphHost();
+            this.m_attachedRuntimeMeshGraphHost = true;
+        }
+        if(!meshSystem.value().prepareRuntimeMeshFrameGraphWork())
+            return false;
+    }
     this.m_meshSystem.pruneRuntimeMeshResources();
     const b8 hasVisibleTransparentRenderers = this.m_materialSystem.prepareVisibleMaterialSurfaceInfos();
     this.m_preparedHasTransparentRenderers = this.isTransparentFeatureEnabled() && hasVisibleTransparentRenderers;
@@ -353,7 +408,7 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
     if(!this.m_refractionEnabled){
         this.m_preparedRefractionResources.hardwarePipelinesReady = false;
         this.m_preparedRefractionResources.usesHardwareTrace = false;
-        this.m_preparedRefractionResources.tlasHeapHandle = GpuDescriptorHandle::Invalid();
+        this.m_preparedRefractionResources.tlas = GpuAccelStruct();
     }
 
     const auto outputLayerContributor = this.m_graphics.borrowTaskGraphOutputLayerContributor();
@@ -380,6 +435,42 @@ b8 RendererFramePipeline::prepareResources(in FramebufferPtr framebuffer){
             warning("RendererSystem: presentation contributor preparation failed; rendering scene output without its overlay");
     }
 
+    for(mut RendererFeatureEntry entry : this.m_renderFeatures){
+        if(!entry.feature.has_value())
+            continue;
+        if(!entry.resourcesValidated){
+            entry.resourcesValidated = entry.feature.value().validateResources(this.m_graphics, deferredTargets.width, deferredTargets.height, 1u);
+            if(!entry.resourcesValidated){
+                if(this.m_graphics.isDeviceRecreationRequested()){
+                    [essential] warning(
+                        "RendererSystem: render feature '{}' requested recreation during lazy validation"
+                        , entry.feature.value().featureName().resolvedText()
+                    );
+                    return false;
+                }
+                warning(
+                    "RendererSystem: render feature '{}' resource validation failed; skipping feature for this frame"
+                    , entry.feature.value().featureName().resolvedText()
+                );
+                continue;
+            }
+        }
+        entry.framePrepared = entry.feature.value().prepareFrame(this.m_world, this.m_graphics, deferredTargets.width, deferredTargets.height);
+        if(!entry.framePrepared){
+            if(this.m_graphics.isDeviceRecreationRequested()){
+                [essential] warning(
+                    "RendererSystem: render feature '{}' requested recreation during preparation"
+                    , entry.feature.value().featureName().resolvedText()
+                );
+                return false;
+            }
+            warning(
+                "RendererSystem: render feature '{}' preparation failed; skipping feature for this frame"
+                , entry.feature.value().featureName().resolvedText()
+            );
+        }
+    }
+
     return true;
 }
 
@@ -389,8 +480,12 @@ void RendererFramePipeline::setActiveSceneSubsystems(in ActiveSceneSubsystemsRef
 }
 
 void RendererFramePipeline::setInstanceTransformPatchContributor(in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor){
+    if(this.m_instanceTransformPatchContributor.has_value())
+        this.m_instanceTransformPatchContributor.value().detachUnifiedFrameGraphHost();
     this.m_instanceTransformPatchContributor = contributor;
     this.m_raytracingSystem.setInstanceTransformPatchContributor(contributor);
+    if(this.m_instanceTransformPatchContributor.has_value())
+        this.m_instanceTransformPatchContributor.value().attachUnifiedFrameGraphHost();
 }
 
 void RendererFramePipeline::setDebugLineProvider(in Optional<mut IDebugLineProvider> provider){
@@ -399,6 +494,45 @@ void RendererFramePipeline::setDebugLineProvider(in Optional<mut IDebugLineProvi
         return;
     }
     this.m_debugLineProvider = provider;
+}
+
+b8 RendererFramePipeline::addRenderFeature(mut IRendererFeature feature){
+    const Name featureName = feature.featureName();
+    if(featureName == s_NameNone || !IsValidRendererFeatureStage(feature.stage()))
+        return false;
+    for(in RendererFeatureEntry existing : this.m_renderFeatures){
+        if(!existing.feature.has_value())
+            continue;
+        if(SameAddress(existing.feature.value(), feature) || existing.feature.value().featureName() == featureName)
+            return false;
+    }
+    RendererFeatureEntry entry;
+    entry.feature = Optional<mut IRendererFeature>(feature);
+    entry.resourcesValidated = false;
+    entry.framePrepared = false;
+    this.m_renderFeatures.push_back(entry);
+    return true;
+}
+
+b8 RendererFramePipeline::removeRenderFeature(mut IRendererFeature feature){
+    for(usize i = 0u; i < this.m_renderFeatures.size(); ++i){
+        in RendererFeatureEntry existing = this.m_renderFeatures[i];
+        if(!existing.feature.has_value() || !SameAddress(existing.feature.value(), feature))
+            continue;
+        for(usize j = i + 1u; j < this.m_renderFeatures.size(); ++j)
+            this.m_renderFeatures[j - 1u] = this.m_renderFeatures[j];
+        this.m_renderFeatures.pop_back();
+        return true;
+    }
+    return false;
+}
+
+void RendererFramePipeline::clearRenderFeatures(){
+    this.m_renderFeatures.clear();
+}
+
+usize RendererFramePipeline::renderFeatureCount()const{
+    return this.m_renderFeatures.size();
 }
 
 b8 RendererFramePipeline::setSurfelGiQualitySettings(in SurfelGiQualitySettings settings){
@@ -415,12 +549,20 @@ b8 RendererFramePipeline::setReflectionSettings(in ReflectionSettings settings){
     return true;
 }
 
+b8 RendererFramePipeline::setReflectionDebugOptions(in ReflectionDebugOptions options){
+    if(!ValidateReflectionDebugOptions(options))
+        return false;
+    this.m_reflectionDebugOptions = options;
+    return true;
+}
+
 void RendererFramePipeline::setFrameLaggedAsyncLightingEnabled(in b8 enabled){
     if(this.m_frameLaggedAsyncLightingEnabled == enabled)
         return;
     this.m_laggedLightingCurrentFrameAcceptancePending = this.m_frameLaggedAsyncLightingEnabled && !enabled;
     if(this.m_frameLaggedAsyncLightingEnabled && !enabled && this.m_laggedLightingHistorySubmissionToken.valid()){
         this.m_laggedLightingHistoryWriterDrainToken = this.m_laggedLightingHistorySubmissionToken;
+        this.m_laggedLightingHistoryWriterDrainCompletionTask = this.m_laggedLightingHistoryCompletionTask;
         this.m_laggedLightingHistoryWriterDrainGeneration = this.m_laggedLightingHistoryGeneration;
     }
     this.m_frameLaggedAsyncLightingEnabled = enabled;
@@ -550,25 +692,20 @@ void RendererFramePipeline::resetSharedDeferredFrameTaskState(){
     this.m_deferredLightingHistoryWriterDrainCompletion = GpuExternalCompletionId();
 }
 
-void RendererFramePipeline::resetTargetGenerationStateHandoffs(){
-    this.m_raytracingSystem.invalidateLightSpaceShadowCapture();
-    this.m_shadowComputePersistentState.reset();
-    this.m_shadowVisibilityReturnState.reset();
-    this.m_causticsComputePersistentState.reset();
-    this.m_hardwareCausticAccumulatorPersistentState.reset();
-    this.m_causticIrradianceReturnState.reset();
-    this.m_surfelGiComputePersistentState.reset();
-    this.m_surfelGiCounterPersistentState.reset();
-    this.m_surfelIrradianceReturnState.reset();
-}
-
-void RendererFramePipeline::resetInvalidatedResourceStateHandoffs(){
-    this.resetTargetGenerationStateHandoffs();
-    this.m_shadowPreparePersistentState.reset();
+void RendererFramePipeline::armLaggedLightingHistoryCompletion(mut Device device){
+    this.m_laggedLightingHistoryCompletionTask = CpuTaskHandle();
+    if(!this.m_laggedLightingHistorySubmissionToken.valid() || !this.m_laggedLightingHistorySubmissionToken.hasPhysicalQueueIdentity())
+        return;
+    if(this.m_laggedLightingHistorySubmissionToken.deviceGeneration != device.getDeviceGeneration())
+        return;
+    const auto taskRes = device.createSubmissionCompletionTask(this.m_laggedLightingHistorySubmissionToken);
+    if(taskRes.has_value())
+        this.m_laggedLightingHistoryCompletionTask = taskRes.value();
 }
 
 void RendererFramePipeline::invalidateLaggedLightingHistoryWriterDrain(){
     this.m_laggedLightingHistoryWriterDrainToken = QueueSubmissionToken();
+    this.m_laggedLightingHistoryWriterDrainCompletionTask = CpuTaskHandle();
     this.m_laggedLightingHistoryWriterDrainGeneration = 0u;
 }
 

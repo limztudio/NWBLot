@@ -2,23 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/ecs_render/csg/constants.adhd"
 #include "impl/ecs_render/deferred/bindless_resource_types.adhd"
+#include "impl/ecs_render/mesh/view_buffer.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[align(4)]
-class CsgClipContextSlots{
-    public u32 receiverRanges = 0u;
-    public u32 cutters = 0u;
-    public u32 materialTyped = 0u;
-    public u32 meshInstances = 0u;
-    public GpuConstant<DeferredBindlessResourceSlots> deferredBindlessResources;
-    public u32 intervalSampleState = 0u;
-    public u32 padding0 = 0u;
-    public u32 padding1 = 0u;
-}
 
 [align(4)]
 class CsgIntervalSampleStateGpuData{
@@ -26,10 +16,22 @@ class CsgIntervalSampleStateGpuData{
     public u32 workMinY = 0u;
     public u32 workMaxX = 0u;
     public u32 workMaxY = 0u;
-    public u32 meshViewHeapSlot = 0u;
+    public GpuConstant<NwbMeshViewBuffer> meshView;
     public u32 resourceSlotPadding0 = 0u;
     public u32 resourceSlotPadding1 = 0u;
     public u32 resourceSlotPadding2 = 0u;
+}
+
+[align(4)]
+class CsgClipContextSlots{
+    public GpuBuffer<NwbCsgReceiverRange> receiverRanges;
+    public GpuBuffer<NwbCsgCutter> cutters;
+    public GpuRawBuffer materialTyped;
+    public GpuBuffer<NwbMeshInstanceData> meshInstances;
+    public GpuConstant<DeferredBindlessResourceSlots> deferredBindlessResources;
+    public GpuConstant<CsgIntervalSampleStateGpuData> intervalSampleState;
+    public u32 padding0 = 0u;
+    public u32 padding1 = 0u;
 }
 
 class CsgIntervalDispatchPushConstants{
@@ -41,15 +43,15 @@ class CsgIntervalDispatchPushConstants{
     public u32 workOffsetY = 0u;
     public u32 workExtentX = 0u;
     public u32 workExtentY = 0u;
-    public u32 meshViewHeapSlot = 0u;
-    public u32 csgContextHeapSlot = 0u;
+    public GpuConstant<NwbMeshViewBuffer> meshView;
+    public GpuConstant<CsgClipContextSlots> csgContext;
     public u32 resourceSlotPadding1 = 0u;
     public u32 resourceSlotPadding2 = 0u;
 }
 
 [align(4)]
 class CsgCapFillPushConstants{
-    public u32 csgContextHeapSlot = 0u;
+    public GpuConstant<CsgClipContextSlots> csgContext;
     public u32 receiverIndex = 0xffffffffu;
 }
 

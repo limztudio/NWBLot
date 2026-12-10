@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_readback.adhd>
 #include <impl/ecs_ui/toolkit/gpu/effect_records.adhd>
 #include <impl/ecs_ui/toolkit/gpu/renderer_constants.adhd>
 #include <impl/ecs_ui/toolkit/gpu/scissor.adhd>
@@ -15,6 +16,7 @@ const GpuTimingScopeDefinition s_UiFrameTimingScope("render.frame");
 class GpuPaintParams{
     public f32x2u scale = f32x2u(0.0f, 0.0f);
     public f32x2u translate = f32x2u(0.0f, 0.0f);
+    public GpuBuffer<Vertex> vertices;
     public GpuTexture2D<f32x4> texture;
     public GpuSampler sampler;
     public u32 material = 0u;
@@ -25,7 +27,7 @@ class GpuPaintParams{
     public u32 clipMaskIndex = s_ShaderUiInvalidEffectIndex;
 }
 
-Expected<GpuPaintParams> TryInitializeGpuPaintParams(in GpuRasterGeometry geometry, in GpuSampler sampler){
+Expected<GpuPaintParams> TryInitializeGpuPaintParams(in GpuRasterGeometry geometry, in GpuSampler sampler, in GpuBuffer<Vertex> vertices){
     GpuPaintParams outPush;
     const VectorSingle projection = VectorSingle(s_GpuClipSpaceExtent, -s_GpuClipSpaceExtent, s_GpuClipSpaceExtent, -s_GpuClipSpaceExtent) * VectorSingle(geometry.pixelScale);
     const VectorSingle projectionScale = projection / VectorSingle(geometry.targetSize);
@@ -33,6 +35,7 @@ Expected<GpuPaintParams> TryInitializeGpuPaintParams(in GpuRasterGeometry geomet
     outPush.scale.y = projectionScale.y;
     outPush.translate.x = -1.0f;
     outPush.translate.y = 1.0f;
+    outPush.vertices = vertices;
     outPush.sampler = sampler;
     if(!IsFinite(projectionScale.xy))
         return MakeUnexpected(Failure());
@@ -192,6 +195,7 @@ void AssignGpuPaintMaterialParams(
 b8 SameGpuPaintParams(in GpuPaintParams lhs, in GpuPaintParams rhs){
     if(
         lhs.material != rhs.material
+        || lhs.vertices.slot != rhs.vertices.slot
         || lhs.texture.slot != rhs.texture.slot
         || lhs.sampler.slot != rhs.sampler.slot
         || lhs.effects.gradients.slot != rhs.effects.gradients.slot
@@ -245,28 +249,6 @@ b8 IsValidGpuPresentationAttachments(
         && backBufferHeight == targetHeight
         && backBufferSampleCount == 1u;
 }
-
-b8 IsGpuQueueTimelineComplete(
-    in b8 timelineValid,
-    in b8 queueMatches,
-    in u64 completedValue,
-    in u64 requiredValue
-){
-    return timelineValid && queueMatches && completedValue >= requiredValue;
-}
-
-b8 GpuTokenComplete(mut Device device, in QueueSubmissionToken token){
-    if(!token.valid())
-        return true;
-    if(!token.hasPhysicalQueueIdentity())
-        return false;
-    GpuPhysicalQueueId queue;
-    queue.index = token.physicalQueueIndex;
-    queue.deviceGeneration = token.deviceGeneration;
-    const Expected<GpuQueueTimelineSnapshot> timeline = device.getQueueTimelineSnapshot(queue);
-    return timeline.has_value() && IsGpuQueueTimelineComplete(timeline.value().valid(), timeline.value().queue == queue, timeline.value().completedValue, token.value);
-}
-
 
 b8 MatchesGpuAcquiredPresentationFrame(in AcquiredPresentationFrame first, in AcquiredPresentationFrame second){
     return

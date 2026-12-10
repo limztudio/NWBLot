@@ -12,30 +12,14 @@ const Name s_CsgBoxShapeName = "engine/csg/box";
 const Name s_CsgSphereShapeName = "engine/csg/sphere";
 const Name s_CsgCapsuleShapeName = "engine/csg/capsule";
 
-const Name s_CsgBuiltInModuleName = "engine/csg/built_in";
-
-const StringView s_DefaultGeneratedIncludeDirectory = "engine/csg/generated";
-const StringView s_GeneratedIncludeCacheDirectory = "csg_modules";
-
 const StringView s_CsgShapeField = "shape";
-const StringView s_CsgModuleField = "module";
 const StringView s_CsgEvalField = "eval";
-const StringView s_CsgEvalFunctionField = "eval_function";
-const StringView s_CsgIntervalFunctionField = "interval_function";
-const StringView s_CsgNormalUniqueFunctionField = "normal_unique_function";
 const StringView s_CsgIncludeExtension = ".adhd";
 const StringView s_CsgShapeMetaDiagnosticPrefix = "CSG shape meta";
-const StringView s_CsgShapeIncludeGenerationLabel = "CSG shape include generation";
-const StringView s_CsgBuiltInModuleIncludeFileName = "built_in.adhd";
-const StringView s_CsgProjectShapesModuleIncludeFileName = "project_shapes.adhd";
 
 b8 IsAllowedCsgShapeAssetField(in StringView fieldName){
     return fieldName == s_CsgShapeField
-        || fieldName == s_CsgModuleField
-        || fieldName == s_CsgEvalField
-        || fieldName == s_CsgEvalFunctionField
-        || fieldName == s_CsgIntervalFunctionField
-        || fieldName == s_CsgNormalUniqueFunctionField;
+        || fieldName == s_CsgEvalField;
 }
 
 Expected<CsgShapeTypeId> TryResolveCsgShapeTypeIdFromName(in Name shapeName){
@@ -78,4 +62,3 @@ Expected<CsgShapeTypeId> ResolveAndCheckCsgShapeTypeIdCollision(in usize index, 
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

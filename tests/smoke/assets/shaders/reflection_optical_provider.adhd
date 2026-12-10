@@ -1,0 +1,27 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/mesh/surface.adhd"
+#include "reflection_optical.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSmokeReflectionOpticalSurfaceProvider : INwbMaterialSurfaceProvider{
+    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+        const NwbReflectionOpticalInterface mat = GpuLoadMaterial<NwbReflectionOpticalInterface>(inputs.material);
+        const VectorHalf colorTint = VectorHalf(mat.runtime.color_tint.x, mat.runtime.color_tint.y, mat.runtime.color_tint.z, 0.0h);
+        const VectorHalf unitTransmission = VectorHalf(mat.runtime.unit_transmission.x, mat.runtime.unit_transmission.y, mat.runtime.unit_transmission.z, 0.0h);
+        NwbMeshSurface result = NwbMakeGlassSurface(colorTint, VectorSingle(inputs.normal), mat.runtime.ior, unitTransmission, mat.runtime.color_tint.w);
+        result.shadowAbsorptionTint = f16x4(mat.runtime.unit_transmission.x, mat.runtime.unit_transmission.y, mat.runtime.unit_transmission.z, 1.0h);
+        return result;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -3000,25 +3000,7 @@ Expected<SdfShape> MakeSdfShapeFromMesh(
     const VectorSingle ext = Max(bMax - bMin, VectorSingle(1.0e-4f));
 
     SdfShape sdf;
-    sdf.boundsMin = f32x4(bMin, 0.0f);
-    sdf.boundsMax = f32x4(bMin + ext, 0.0f);
-    sdf.dimX = dimX;
-    sdf.dimY = dimY;
-    sdf.dimZ = dimZ;
-    sdf.cellSize = f32x4(
-        ext.x / cast<f32>(dimX - 1u),
-        ext.y / cast<f32>(dimY - 1u),
-        ext.z / cast<f32>(dimZ - 1u),
-        0.0f
-    );
-    sdf.invCellSize = f32x4(
-        1.0f / Max(sdf.cellSize.x, 1.0e-6f),
-        1.0f / Max(sdf.cellSize.y, 1.0e-6f),
-        1.0f / Max(sdf.cellSize.z, 1.0e-6f),
-        0.0f
-    );
-    sdf.margin = margin;
-    sdf.isClosed = mesh.isClosed();
+    sdf.initGridHeader(dimX, dimY, dimZ, bMin, bMin + ext, margin, mesh.isClosed());
     sdf.distances.reserve(totalCells);
 
     for(u32 z = 0u; z < dimZ; ++z){

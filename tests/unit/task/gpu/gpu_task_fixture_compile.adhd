@@ -38,7 +38,6 @@ const u32 s_GpuAllMipLevels = s_AllMipLevels;
 const u32 s_GpuAllArraySlices = s_AllArraySlices;
 const TextureSubresourceSet s_GpuAllSubresources = s_AllSubresources;
 type GpuTaskCostHintEnum = GpuTaskCostHint;
-type GpuTaskTimingPolicyEnum = GpuTaskTimingPolicy;
 type GpuTaskGraphAnalysisStatusEnum = GpuTaskGraphAnalysisStatus;
 
 
@@ -249,15 +248,11 @@ Span<GpuTaskId> TaskDependenciesSpan(in GpuTaskGraphTaskView view){ return view.
 
 Span<GpuExternalCompletionId> TaskExternalDependenciesSpan(in GpuTaskGraphTaskView view){ return view.externalDependenciesSpan(); }
 
-Span<GpuTaskExternalStateSource> TaskExternalStateSourcesSpan(in GpuTaskGraphTaskView view){ return view.externalStateSourcesSpan(); }
-
 Span<GpuTaskResourceUse> TaskResourceUsesSpan(in GpuTaskGraphTaskView view){ return view.resourceUsesSpan(); }
 
 b8 HasTaskResourceVersionUsesPtr(in GpuTaskGraphTaskView view){ return view.hasResourceVersionUses(); }
 
 Span<GpuTaskResourceVersionUse> TaskResourceVersionUsesSpan(in GpuTaskGraphTaskView view){ return view.resourceVersionUsesSpan(); }
-
-Span<GpuTaskGraphInitialOwnerHandoffSourceView> ResourceInitialOwnerHandoffSourcesSpan(in GpuTaskGraphResourceView view){ return view.initialOwnerHandoffSourcesSpan(); }
 
 Span<GpuGraphResourceId> ResourceSetMembersSpan(in GpuTaskGraphResourceSetView view){ return view.membersSpan(); }
 

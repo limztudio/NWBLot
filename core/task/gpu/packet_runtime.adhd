@@ -27,15 +27,15 @@ extern class GpuGraphSubmissionTransaction{
 [cpp_header("<core/task/gpu/packet_runtime.h>"), cpp_name("::NWB::Core::GpuTaskGraphNormalExecutionDesc")]
 extern class GpuTaskGraphNormalExecutionDesc{
     GpuTaskId terminalTask;
-    usize taskRecordedCallbackCount;
     usize taskTimingTicketCount;
     usize taskAcceptedCallbackCount;
     usize taskSubmissionHookCount;
-    void setRecordedCallbacks(in Span<GpuTaskGraphTaskRecordedCallback> values);
+    usize taskCompletionBindingCount;
     void setAcceptedCallbacks(in Span<GpuTaskGraphTaskAcceptedCallback> values);
     void setReadyFrontierScheduler(mut CpuTaskScheduler scheduler);
     void setSubmissionHooks(in Span<GpuTaskGraphTaskSubmissionHook> values);
     void setTimingTickets(in Span<GpuTaskGraphTaskTimingTicket> values);
+    void setCompletionBindings(in Span<GpuTaskGraphTaskCompletionBinding> values);
 };
 
 [cpp_header("<core/task/gpu/packet_runtime.h>"), cpp_name("::NWB::Core::GpuTaskGraphPacketSubmissionStatistics")]
@@ -124,14 +124,12 @@ extern class GpuTaskGraphTaskAcceptedCallback{
     b8 notify(in QueueSubmissionToken token)const;
 };
 
-[cpp_header("<core/task/gpu/packet_runtime.h>"), cpp_name("::NWB::Core::GpuTaskGraphTaskRecordedCallback")]
-extern class GpuTaskGraphTaskRecordedCallback{
+[cpp_header("<core/task/gpu/packet_runtime.h>"), cpp_name("::NWB::Core::GpuTaskGraphTaskCompletionBinding")]
+extern class GpuTaskGraphTaskCompletionBinding{
     GpuTaskId task;
-    b8 notify(in Optional<in CommandListResourceStateHandoff> finalState)const;
+    CpuTaskHandle completionTask;
+    void bind(in GpuTaskId id, in CpuTaskHandle externalHandle);
 };
-
-[cpp_header("<core/task/gpu/packet_runtime.h>"), cpp_name("::NWB::Core::MakeGpuTaskRecordedCallback")]
-extern GpuTaskGraphTaskRecordedCallback MakeGpuTaskRecordedCallback(in GpuTaskId task, mut auto observer);
 
 [cpp_header("<core/task/gpu/packet_runtime.h>"), cpp_name("::NWB::Core::MakeGpuTaskAcceptedCallback")]
 extern GpuTaskGraphTaskAcceptedCallback MakeGpuTaskAcceptedCallback(in GpuTaskId task, mut auto observer);

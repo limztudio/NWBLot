@@ -101,7 +101,7 @@ Expected<GpuTaskId> GpuTaskGraph::addCopyBufferTask(const GpuTaskDesc& desc, con
         return true;
     };
     const auto validCopyRange = [](const BufferDesc& bufferDesc, const u64 offsetBytes, const u64 dataSizeBytes)noexcept{
-        return dataSizeBytes != 0u && offsetBytes <= bufferDesc.byteSize && dataSizeBytes <= bufferDesc.byteSize - offsetBytes;
+        return GpuTaskGraphBuiltinDetail::IsValidBufferSubrange(bufferDesc, offsetBytes, dataSizeBytes);
     };
 
     b8 valid = true;

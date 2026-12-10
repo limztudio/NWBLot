@@ -23,7 +23,7 @@ from caustic_footprint import (CausticFootprint, LIT_CAMERA_HEIGHT, LIT_VERTICAL
     LIT_GROUND_Y, LIT_GROUND_X, LIT_GROUND_Z, LIT_RECEIVER_EDGE_MARGIN, LIT_POSITIVE_CHANNEL_SUM_THRESHOLD, LIT_MINIMUM_POSITIVE_PIXELS, LIT_MINIMUM_CHANNEL_GAIN,
     LIT_TILE_EXTENT, LIT_MAXIMUM_SPARSE_PIXEL_RATIO, LIT_MAXIMUM_SPARSE_TILE_RATIO)
 from window_capture_image_codec import Bmp24Codec
-from window_capture_smoke import SmokeFailure
+from window_capture_smoke import SmokeFailure, write_json
 
 LIT_CAPTURE_TIMEOUT_MARGIN_SECONDS = 90
 
@@ -184,7 +184,7 @@ def main(argv=None):
         owns_output = True
         report = {LIT_SCHEMA: SCHEMA, LIT_POLICY: POLICY, LIT_ARM: identity, LIT_CAPTURES: {}, LIT_METRICS: {}, LIT_APPLICATION_ARGS: args.application_arg, LIT_LAUNCHER: file_identity(Path(__file__).with_name(LIT_WINDOW_CAPTURE_SMOKE_PY)),
             LIT_QUALIFICATION_TOOL: file_identity(Path(__file__)), "footprint_analysis": file_identity(Path(__file__).with_name("caustic_footprint.py")), "workload_analysis": file_identity(Path(__file__).with_name("caustic_workload.py")), LIT_LOGSERVER: file_identity(args.logserver_executable), LIT_LOGSERVER_PATH: str(args.logserver_executable), LIT_LOGSERVER_BINARIES: logger_binaries, LIT_TIMEOUT_SECONDS: args.timeout}
-        benchmark.write_json(output / "plan.json", report)
+        write_json(output / "plan.json", report, sort_keys=True, allow_nan=False)
         frames = {}
         for preset in PRESETS:
             for enabled in (True, False):
@@ -212,18 +212,18 @@ def main(argv=None):
                 if frames[key][:2] != (WIDTH, HEIGHT):
                     raise SmokeFailure("actual caustic framebuffer has the wrong native extent")
                 report[LIT_CAPTURES][key] = {LIT_SETTINGS: settings, LIT_RUNTIME: runtime, LIT_COMMAND: command, LIT_IMAGE: {LIT_PATH: image.name, LIT_IDENTITY: file_identity(image)}, LIT_LOG: {LIT_PATH: log.name, LIT_IDENTITY: file_identity(log)}}
-                benchmark.write_json(output / "captures.json", report[LIT_CAPTURES])
+                write_json(output / "captures.json", report[LIT_CAPTURES], sort_keys=True, allow_nan=False)
         analysis = CausticFootprint(POLICY, PRESETS)
         report[LIT_METRICS] = {preset: analysis.footprint(frames[preset + LIT_ON_2], frames[preset + LIT_OFF], distance) for preset, distance in PRESETS.items()}
-        benchmark.write_json(output / "measured_metrics.json", report[LIT_METRICS])
+        write_json(output / "measured_metrics.json", report[LIT_METRICS], sort_keys=True, allow_nan=False)
         analysis.validate_metrics(report[LIT_METRICS])
-        benchmark.write_json(output / "qualification.json", report)
+        write_json(output / "qualification.json", report, sort_keys=True, allow_nan=False)
         print("PASS: actual populated/sparse visible receiver footprints qualified", flush=True)
         return 0
     except (SmokeFailure, OSError, ValueError, subprocess.SubprocessError) as error:
         if owns_output:
             try:
-                benchmark.write_json(output / "failure.json", {"error": str(error)})
+                write_json(output / "failure.json", {"error": str(error)}, sort_keys=True, allow_nan=False)
             except OSError as publication_error:
                 print("Failure evidence could not be published: " + str(publication_error), file=sys.stderr)
         print("FAIL: " + str(error), file=sys.stderr)

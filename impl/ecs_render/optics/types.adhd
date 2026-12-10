@@ -18,27 +18,7 @@ const usize s_MinCoincidentCandidateCount = 2u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[serialize]
-class RayTracingOpticalRuntimeInputGpu{
-    public f32x3x4 objectToWorld(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-    public u32 localBoundsSlot = s_RtInvalidSlot;
-    public u32 instanceIndex = 0u;
-    public Array<u32, 2u> reserved;
-}
-
-[serialize]
-class RayTracingOpticalSceneHeaderGpu{
-    public f32x3u boundsMin(0.0f, 0.0f, 0.0f);
-    public u32 transparentCount = 0u;
-    public f32x3u boundsMax(0.0f, 0.0f, 0.0f);
-    public u32 flags = s_ShaderRtOpticalSceneFlagBoundsValid;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-void MarkRayTracingOpticalSceneIncomplete(mut RayTracingOpticalSceneHeaderGpu inOutHeader, mut b8 outBoundsCompleteExceptRuntime){
+void MarkRayTracingOpticalSceneIncomplete(mut NwbOpticalSceneHeader inOutHeader, mut b8 outBoundsCompleteExceptRuntime){
     inOutHeader.flags &= ~s_ShaderRtOpticalSceneFlagBoundsValid;
     outBoundsCompleteExceptRuntime = false;
 }
@@ -50,7 +30,7 @@ NwbOpticalInstance BuildRayTracingOpticalInstance(
     in VectorSingle boundsMin,
     in VectorSingle boundsMax,
     in b8 boundsValid,
-    mut RayTracingOpticalSceneHeaderGpu inOutHeader,
+    mut NwbOpticalSceneHeader inOutHeader,
     mut b8 inOutHasBounds,
     mut b8 inOutBoundsCompleteExceptRuntime,
     mut b8 inOutUnspecifiedBoundariesOnly
@@ -91,13 +71,14 @@ NwbOpticalInstance BuildRayTracingOpticalInstance(
     return instance;
 }
 
-RayTracingOpticalRuntimeInputGpu MakeRayTracingOpticalRuntimeInputGpu(
+NwbOpticalRuntimeInput MakeRayTracingOpticalRuntimeInputGpu(
     in MatrixSingle objectToWorld,
     in u32 localBoundsSlot,
     in u32 instanceIndex
 ){
-    RayTracingOpticalRuntimeInputGpu input;
-    input.objectToWorld = f32x3x4(objectToWorld);
+    NwbOpticalRuntimeInput input;
+    for(u32 row = 0u; row < 3u; ++row)
+        input.rows[row] = AsUInt(f32x4u(objectToWorld[row]));
     input.localBoundsSlot = localBoundsSlot;
     input.instanceIndex = instanceIndex;
     return input;
@@ -142,7 +123,7 @@ b8 OpticalRuntimeInputCountFits(in usize count, in usize inputByteSize){
 }
 
 b8 OpticalSceneInstanceCountFits(in usize instanceCount){
-    return instanceCount <= (cast<usize>(u32.max) - cast<usize>(s_ShaderRtOpticalSceneHeaderBytes)) / cast<usize>(s_ShaderRtOpticalInstanceBytes);
+    return instanceCount <= (cast<usize>(u32.max) - size_of<NwbOpticalSceneHeader>()) / size_of<NwbOpticalInstance>();
 }
 
 

@@ -379,8 +379,9 @@ void ConfigureTransparentMultiRenderer(mut World world, mut ProjectRuntimeContex
             reflectionSettings.temporalEnabled = false;
             reflectionSettings.spatialFilterEnabled = false;
         }
+        ReflectionDebugOptions reflectionDebugOptions = ReflectionDebugOptions();
         if(causticTiming){
-            reflectionSettings.diagnosticsEnabled = false;
+            reflectionDebugOptions.diagnosticsEnabled = false;
             reflectionSettings.temporalEnabled = false;
             reflectionSettings.spatialFilterEnabled = false;
             reflectionSettings.screenFeedbackEnabled = false;
@@ -389,13 +390,14 @@ void ConfigureTransparentMultiRenderer(mut World world, mut ProjectRuntimeContex
         if(causticTiming){
             [essential] info(
                 "CausticTimingProbe: reflection diagnostics {} temporal {} spatial {} feedback {}"
-                , reflectionSettings.diagnosticsEnabled
+                , reflectionDebugOptions.diagnosticsEnabled
                 , reflectionSettings.temporalEnabled
                 , reflectionSettings.spatialFilterEnabled
                 , reflectionSettings.screenFeedbackEnabled
             );
         }
-        const b8 appliedSettings = SmokeRendererSystemRef(world).setReflectionSettings(reflectionSettings);
+        const b8 appliedSettings = SmokeRendererSystemRef(world).setReflectionSettings(reflectionSettings)
+            && SmokeRendererSystemRef(world).setReflectionDebugOptions(reflectionDebugOptions);
         [essential] assert(appliedSettings, "CausticSphereSmokeProject: invalid reflection settings");
         [essential] info("CausticSphereSmokeProject: reflection mode {}", cast<u32>(reflectionSettings.traceMode));
         StringView refractionLabel = "disabled";

@@ -108,14 +108,12 @@ concept DeviceApi = requires(
 
     { device.createShader(shaderDesc, binary, usize{}) }->SameAs<Expected<ShaderHandle>>;
     { device.createShaderSpecialization(*shader, specializationConstants, u32{}) }->SameAs<Expected<ShaderHandle>>;
-    { device.createShaderLibrary(binary, usize{}) }->SameAs<Expected<ShaderLibraryHandle>>;
     { device.createSampler(samplerDesc) }->SameAs<Expected<SamplerHandle>>;
-    { device.createInputLayout(vertexAttributeDescs, u32{}, shader) }->SameAs<Expected<InputLayoutHandle>>;
+    { device.createInputLayout(vertexAttributeDescs, u32{}) }->SameAs<Expected<InputLayoutHandle>>;
 
     { device.createTimerQuery() }->SameAs<Expected<TimerQueryHandle>>;
     { device.pollTimerQuery(timerQuery) }->SameAs<Expected<b8>>;
     { device.getTimerQueryResult(timerQuery) }->SameAs<Expected<TimerQueryResult>>;
-    { device.getTimerQueryTime(timerQuery) }->SameAs<Expected<f32>>;
     { device.resetTimerQuery(timerQuery) }->SameAs<b8>;
 
     { device.createFramebuffer(framebufferDesc) }->SameAs<Expected<FramebufferHandle>>;
@@ -134,6 +132,16 @@ concept DeviceApi = requires(
 
     { device.createCommandList(commandListParams) }->SameAs<Expected<CommandListHandle>>;
     { device.executeCommandLists(commandLists, usize{}, GpuPhysicalQueueId{}, submissionDesc) }->SameAs<Expected<QueueSubmissionReceipt>>;
+    { device.allocateUploadStagingSlice(u64{}, u32{}) }->SameAs<Expected<GpuUploadStagingSlice>>;
+    { constDevice.getGraphUploadStagingStatistics() }noexcept->SameAs<GpuUploadStagingPoolStatistics>;
+    { device.allocateHostSignal() }->SameAs<Expected<GpuHostSignalToken>>;
+    { device.signalHostSignal(GpuHostSignalToken{}) }->SameAs<b8>;
+    { constDevice.isHostSignalSignaled(GpuHostSignalToken{}) }->SameAs<b8>;
+    { constDevice.getCpuScheduler() }noexcept->SameAs<CpuTaskScheduler&>;
+    { device.createHostSignalForCpuTask(CpuTaskHandle{}) }->SameAs<Expected<Optional<GpuHostSignalToken>>>;
+    { device.attachSubmissionCompletionTask(QueueSubmissionToken{}, CpuTaskHandle{}) }->SameAs<b8>;
+    { device.createSubmissionCompletionTask(QueueSubmissionToken{}) }->SameAs<Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum>>;
+    device.setResourceDestructionObserver(nullptr, GpuResourceDestructionCallback{});
     { device.getDeviceGeneration() }->SameAs<u16>;
     { device.getPrimaryPhysicalQueue(CommandQueue::Graphics) }->SameAs<GpuPhysicalQueueId>;
     { device.getPhysicalQueueTopology() }->SameAs<GpuPhysicalQueueTopology>;
@@ -191,6 +199,7 @@ concept CommandListApi = requires(
     const RayTracingClusterOperationDesc& clusterOperationDesc,
     const CooperativeVectorConvertMatrixLayoutDesc* coopVecConvertDescs,
     const AStringView markerName,
+    const GpuUploadStagingSlice& uploadStagingSlice,
     CommandListResourceStateHandoff& resourceStateHandoff
 ){
     commandList.open();
@@ -226,8 +235,11 @@ concept CommandListApi = requires(
     commandList.copyTexture(stagingTexture, textureSlice, texture, textureSlice);
     commandList.copyTexture(texture, textureSlice, stagingTexture, textureSlice);
     { commandList.tryWriteTexture(texture, u32{}, u32{}, data, usize{}, usize{}) }->SameAs<b8>;
+    { commandList.canCopyBufferToTextureDirect(texture, u32{}, u32{}, uploadStagingSlice, usize{}, usize{}, TextureUploadAspect::Automatic) }noexcept->SameAs<b8>;
+    { commandList.tryCopyBufferToTexture(texture, u32{}, u32{}, uploadStagingSlice, usize{}, usize{}, TextureUploadAspect::Automatic) }->SameAs<b8>;
     commandList.resolveTexture(texture, subresources, texture, subresources);
     { commandList.tryWriteBuffer(buffer, data, usize{}, u64{}) }->SameAs<b8>;
+    { commandList.tryCopyBufferFromStaging(buffer, uploadStagingSlice, u64{}) }->SameAs<b8>;
     commandList.writeBuffer(buffer, data, usize{}, u64{});
     commandList.writeBufferPadded4(buffer, Span<const u8>{}, u64{});
     commandList.clearBufferUInt(buffer, u32{});
@@ -249,6 +261,7 @@ concept CommandListApi = requires(
     commandList.dispatchMeshIndirect(u32{}, u32{});
     commandList.setRayTracingState(rayTracingState);
     commandList.dispatchRays(rayTracingArguments);
+    commandList.dispatchRaysIndirect(u32{});
 
     commandList.buildOpacityMicromap(opacityMicromap, opacityMicromapDesc);
     commandList.buildBottomLevelAccelStruct(accelStruct, geometries, usize{}, RayTracingAccelStructBuildFlags::None);
@@ -265,9 +278,6 @@ concept CommandListApi = requires(
     commandList.abandonMarker();
 
     commandList.setResourceStatesForFramebuffer(framebuffer);
-    commandList.setEnableUavBarriersForTexture(&texture, b8{});
-    commandList.setEnableUavBarriersForBuffer(&buffer, b8{});
-    commandList.setEnableAutomaticBarriers(b8{});
     commandList.beginTrackingTextureState(&texture, subresources, ResourceStates::ShaderResource);
     commandList.beginTrackingBufferState(&buffer, ResourceStates::ShaderResource);
     commandList.transitionBindlessResources(descriptorHeap, Span<const GpuResourceBinding>{});
@@ -276,8 +286,6 @@ concept CommandListApi = requires(
     commandList.setAccelStructState(accelStruct, ResourceStates::AccelStructRead);
     commandList.releaseTextureOwnership(&texture, subresources, GpuPhysicalQueueId{});
     commandList.releaseBufferOwnership(&buffer, GpuPhysicalQueueId{});
-    commandList.setPermanentTextureState(&texture, ResourceStates::ShaderResource);
-    commandList.setPermanentBufferState(&buffer, ResourceStates::ShaderResource);
     commandList.commitBarriers();
     { commandList.getTextureSubresourceState(&texture, ArraySlice{}, MipLevel{}) }->SameAs<ResourceStates::Mask>;
     { commandList.getBufferState(&buffer) }->SameAs<ResourceStates::Mask>;
@@ -285,6 +293,7 @@ concept CommandListApi = requires(
     { commandList.getPermanentBufferState(&buffer) }->SameAs<ResourceStates::Mask>;
     commandList.getDevice();
     { commandList.getDevice() }->SameAs<Device&>;
+    { commandList.addSubmissionCallback(CommandListSubmissionCallback{}) }->SameAs<b8>;
     { commandList.getDescription() }->SameAs<const CommandListParameters&>;
     { commandList.getResolvedDescription() }->SameAs<CommandListParameters>;
 
@@ -300,24 +309,20 @@ concept BufferApi = DescribedResourceApi<T, BufferDesc> && requires(const T& buf
     { buffer.getCreationDescription() }->SameAs<const BufferDesc&>;
     { buffer.descriptionMatchesCreation() }->SameAs<b8>;
     { buffer.getGpuVirtualAddress() }->SameAs<GpuVirtualAddress>;
+    { buffer.getResourceInstanceId() }->SameAs<u64>;
 };
 
 template<typename T>
 concept TextureApi = DescribedResourceApi<T, TextureDesc> && requires(T& texture, TextureSubresourceSet subresources){
     { texture.getCreationDescription() }->SameAs<const TextureDesc&>;
     { texture.descriptionMatchesCreation() }->SameAs<b8>;
+    { texture.getResourceInstanceId() }->SameAs<u64>;
     { texture.getNativeView(ObjectType{}, Format::UNKNOWN, subresources, TextureDimension::Unknown, b8{}) }->SameAs<Expected<Object>>;
 };
 
 template<typename T>
 concept ShaderApi = DescribedResourceApi<T, ShaderDesc> && requires(const T& shader, const void*& bytecode, usize& bytecodeSize){
     shader.getBytecode(bytecode, bytecodeSize);
-};
-
-template<typename T>
-concept ShaderLibraryApi = requires(const T& constLibrary, T& library, const void*& bytecode, usize& bytecodeSize){
-    constLibrary.getBytecode(bytecode, bytecodeSize);
-    { library.getShader(AStringView{}, ShaderType::All) }->SameAs<Expected<ShaderHandle>>;
 };
 
 template<typename T>

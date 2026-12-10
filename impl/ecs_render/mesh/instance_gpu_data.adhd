@@ -28,7 +28,6 @@ const StringView s_MeshletPositionRefDeltasBufferName = ":meshlet_position_ref_d
 const StringView s_MeshletAttributeRefDeltasBufferName = ":meshlet_attribute_ref_deltas";
 const StringView s_MeshletLocalVertexRefsBufferName = ":meshlet_local_vertex_refs";
 const StringView s_MeshletPrimitiveIndicesBufferName = ":meshlet_primitive_indices";
-const usize s_RetainedAccelerationBuffersPerMesh = 5u;
 const usize s_MeshViewGpuDataBytes = 240u;
 
 

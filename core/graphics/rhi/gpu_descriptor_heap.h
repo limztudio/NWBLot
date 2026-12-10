@@ -7,6 +7,7 @@
 
 #include <core/global.h>
 
+#include <global/hash_utils.h>
 #include <global/span.h>
 #include <global/type_properties.h>
 
@@ -34,6 +35,9 @@ namespace GpuDescriptorClass{
         SampledImage3D,
         SampledImage2DArrayUint,
         SampledImageCube,
+        SampledImage1D,
+        SampledImage2DMS,
+        SampledImageCubeArray,
 
         kCount
     };
@@ -74,6 +78,41 @@ inline constexpr b8 operator==(const GpuDescriptorHandle lhs, const GpuDescripto
 inline constexpr b8 operator!=(const GpuDescriptorHandle lhs, const GpuDescriptorHandle rhs)noexcept{ return lhs.value != rhs.value; }
 static constexpr usize s_GpuDescriptorHandleByteSize = 4;
 static_assert(sizeof(GpuDescriptorHandle) == s_GpuDescriptorHandleByteSize, "GpuDescriptorHandle is supposed to be a single 32-bit word");
+inline constexpr usize s_MaxBoundAccelStructHandles = 16u;
+
+[[nodiscard]] inline b8 CopyUniqueAccelStructHandles(
+    const Span<const GpuDescriptorHandle> src,
+    Array<GpuDescriptorHandle, s_MaxBoundAccelStructHandles>& dst,
+    u32& outCount
+)noexcept{
+    outCount = 0u;
+    for(const GpuDescriptorHandle handle : src){
+        if(!handle.valid() || handle.descriptorClass() != GpuDescriptorClass::AccelStruct)
+            return false;
+        b8 seen = false;
+        for(u32 i = 0u; i < outCount; ++i){
+            if(dst[i].value == handle.value){
+                seen = true;
+                break;
+            }
+        }
+        if(seen)
+            continue;
+        if(outCount >= s_MaxBoundAccelStructHandles)
+            return false;
+        dst[outCount++] = handle;
+    }
+    return true;
+}
+
+[[nodiscard]] inline u32 HashAccelStructHandleList(const Span<const GpuDescriptorHandle> handles)noexcept{
+    u32 h = s_Fnv32OffsetBasis;
+    for(const GpuDescriptorHandle handle : handles){
+        h ^= handle.value;
+        h *= s_Fnv32Prime;
+    }
+    return h;
+}
 
 struct GpuDescriptorHeapAbi{
     u32 resourceSetIndex = s_MaxU32;
@@ -88,6 +127,9 @@ struct GpuDescriptorHeapAbi{
     u32 sampledImage3DBinding = s_MaxU32;
     u32 sampledImage2DArrayUintBinding = s_MaxU32;
     u32 sampledImageCubeBinding = s_MaxU32;
+    u32 sampledImage1DBinding = s_MaxU32;
+    u32 sampledImage2DMSBinding = s_MaxU32;
+    u32 sampledImageCubeArrayBinding = s_MaxU32;
     u32 samplerBinding = s_MaxU32;
     u32 accelStructBinding = s_MaxU32;
 
@@ -107,6 +149,9 @@ public:
             && sampledImage3DBinding != s_MaxU32
             && sampledImage2DArrayUintBinding != s_MaxU32
             && sampledImageCubeBinding != s_MaxU32
+            && sampledImage1DBinding != s_MaxU32
+            && sampledImage2DMSBinding != s_MaxU32
+            && sampledImageCubeArrayBinding != s_MaxU32
             && samplerBinding != s_MaxU32
             && accelStructBinding != s_MaxU32
         ;
@@ -126,6 +171,9 @@ inline constexpr GpuDescriptorHeapAbi s_DefaultBindlessHeapAbi = {
     .sampledImage3DBinding = 6u,
     .sampledImage2DArrayUintBinding = 7u,
     .sampledImageCubeBinding = 8u,
+    .sampledImage1DBinding = 9u,
+    .sampledImage2DMSBinding = 10u,
+    .sampledImageCubeArrayBinding = 11u,
     .samplerBinding = 0u,
     .accelStructBinding = 0u,
 };

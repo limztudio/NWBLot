@@ -215,19 +215,33 @@ public:
 template<typename T>
 [[nodiscard]] T* FindParsedMetadataExtension(const Name& extensionName, ParsedAssetMetadata& inOutMetadata)noexcept{
     auto found = inOutMetadata.extensions.find(extensionName);
-    return found == inOutMetadata.extensions.end() ? nullptr : static_cast<T*>(found.value().get());
+    if(found == inOutMetadata.extensions.end() || !found.value())
+        return nullptr;
+    if(found.value().getDeleter().destroyFunction() != &ParsedMetadataExtensionDeleter::DestroyObject<T>)
+        return nullptr;
+    return static_cast<T*>(found.value().get());
 }
 
 template<typename T>
 [[nodiscard]] const T* FindParsedMetadataExtension(const Name& extensionName, const ParsedAssetMetadata& metadata)noexcept{
     auto found = metadata.extensions.find(extensionName);
-    return found == metadata.extensions.end() ? nullptr : static_cast<const T*>(found.value().get());
+    if(found == metadata.extensions.end() || !found.value())
+        return nullptr;
+    if(found.value().getDeleter().destroyFunction() != &ParsedMetadataExtensionDeleter::DestroyObject<T>)
+        return nullptr;
+    return static_cast<const T*>(found.value().get());
 }
 
 template<typename T, typename... Args>
 [[nodiscard]] T& RequireParsedMetadataExtension(const Name& extensionName, ParsedAssetMetadata& inOutMetadata, Args&&... args){
-    if(T* existing = FindParsedMetadataExtension<T>(extensionName, inOutMetadata))
-        return *existing;
+    auto existing = inOutMetadata.extensions.find(extensionName);
+    if(existing != inOutMetadata.extensions.end() && existing.value()){
+        if(existing.value().getDeleter().destroyFunction() != &ParsedMetadataExtensionDeleter::DestroyObject<T>){
+            FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("AssetCook metadata extension type mismatch"));
+            throw RuntimeException("AssetCook metadata extension type mismatch");
+        }
+        return *static_cast<T*>(existing.value().get());
+    }
 
     ParsedMetadataExtension pending = MakeParsedMetadataExtension<T>(inOutMetadata.arena, Forward<Args>(args)...);
     auto inserted = inOutMetadata.extensions.try_emplace(extensionName, Move(pending));
@@ -380,7 +394,6 @@ public:
 void RegisterCompositeRootAssetType(const Name& assetType);
 [[nodiscard]] b8 IsCompositeRootAssetType(const Name& assetType);
 void RegisterNonStandaloneAssetType(const Name& assetType, AStringView tokenText = {});
-void RegisterNonStandaloneFirstTokenSuffix(AStringView tokenSuffix);
 [[nodiscard]] b8 IsLikelyNonStandaloneFirstToken(AStringView firstToken);
 void RegisterAssetPairedSidecarRule(const AssetPairedSidecarRule& rule);
 void RegisterCookExternalSourceCollector(CookExternalSourceCollectorFunction function);

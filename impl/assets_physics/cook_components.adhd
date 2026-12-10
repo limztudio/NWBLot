@@ -686,7 +686,13 @@ Expected<RigidBodyComponentCookEntry> ParseRigidBodyComponentCookMetadata(in Nam
                 explicitCustomMaxAngVel = true;
                 return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.hasCustomMaxAngularVelocity);
             }
-            if(key == "motion_locks") return ReadPhysicsU32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.motionLocks);
+            if(key == "motion_locks"){
+                u32 rawLocks = 0u;
+                if(!ReadPhysicsU32Value(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, rawLocks))
+                    return false;
+                entry.component.motionLocks = cast<MotionLockFlags>(rawLocks);
+                return true;
+            }
             if(key == "user_data") return ReadPhysicsU64BitMaskValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.userData);
             if(key == "entity_tag") return ReadPhysicsNameValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.entityTag);
             if(key == "use_custom_mass") return ReadPhysicsBoolValue(file, fieldVal, s_RigidBodyComponentDiagnosticPrefix, key, entry.component.useCustomMass);
@@ -1778,7 +1784,6 @@ Expected<PhysicsWorldConfigComponentCookEntry> ParsePhysicsWorldConfigComponentC
             if(key == "sub_step_count") return ReadPhysicsU32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.subStepCount);
             if(key == "max_sub_steps_per_frame") return ReadPhysicsU32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.maxSubStepsPerFrame);
             if(key == "gpu_dispatch_threshold") return ReadPhysicsU32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.gpuDispatchThreshold);
-            if(key == "gpu_workload_fraction") return ReadPhysicsF32Value(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.gpuWorkloadFraction);
             if(key == "collision_layer_matrix_asset") return ReadPhysicsAssetRefValue<CollisionLayerMatrixAsset>(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.collisionLayerMatrixAsset);
             if(key == "enable_sleep") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableSleep);
             if(key == "enable_continuous") return ReadPhysicsBoolValue(file, fieldVal, s_PhysicsWorldConfigComponentDiagnosticPrefix, key, entry.component.enableContinuous);

@@ -55,9 +55,6 @@ extern b8 AddBinaryReserveBytes(mut usize a0, in isize a1);
 [cpp_name("::AddBinaryStringReserveBytes")]
 extern b8 AddBinaryStringReserveBytes(mut usize a0, in StringView a1);
 
-[cpp_name("::AddBinaryVectorReserveBytes")]
-extern b8 AddBinaryVectorReserveBytes(mut usize a0, in auto a1);
-
 [cpp_name("::AddStringTableTextReserveBytes")]
 extern b8 AddStringTableTextReserveBytes(mut usize a0, in StringView a1);
 

@@ -70,6 +70,8 @@ Queue::BatchSubmissionResult Queue::submitBatch(const Span<const BatchSubmitEntr
     waitInfos.clear();
     signalInfos.clear();
     cmdBufInfos.clear();
+    m_executeAcceptedCallbacks.clear();
+    m_executeAcceptedCallbackTokens.clear();
     if(m_device.submissionsBlocked() || entries.empty() || outReceipts.size() != entries.size())
         return BatchSubmissionResult{ BatchSubmissionResult::Status::ValidationFailed, m_lastSubmittedID, VK_SUCCESS };
 
@@ -160,6 +162,7 @@ Queue::BatchSubmissionResult Queue::submitBatch(const Span<const BatchSubmitEntr
 
     const SubmissionValidator validator(*this);
     u64 batchDirectCmdCount = 0u;
+    usize totalSubmissionCallbackCount = 0u;
     GpuDescriptorHeap* submissionDescriptorHeap = nullptr;
     b8 requiresDescriptorBufferLifecycle = false;
     b8 requiresDescriptorBufferValidation = false;
@@ -257,6 +260,8 @@ Queue::BatchSubmissionResult Queue::submitBatch(const Span<const BatchSubmitEntr
             }
             if(tracked.hasRetainedTopLevelAccelStructs())
                 hasRetainedTlas = true;
+            if((commitFlags & TrackedCommandBuffer::s_CommitSubmissionCallbacks) != 0u)
+                totalSubmissionCallbackCount += tracked.pendingSubmissionCallbackCount();
 
             requiresDescriptorBufferLifecycle |= tracked.m_descriptorBufferManager != nullptr;
             requiresDescriptorBufferValidation |= (tracked.m_descriptorBufferManager != nullptr || commandList->m_descriptorBuffersBound || tracked.m_descriptorBufferGeneration != 0u);
@@ -385,6 +390,10 @@ Queue::BatchSubmissionResult Queue::submitBatch(const Span<const BatchSubmitEntr
     }
 
     const usize batchStartIndex = m_commandBuffersInFlight.size();
+    if(totalSubmissionCallbackCount > 0u){
+        m_executeAcceptedCallbacks.reserve(totalSubmissionCallbackCount);
+        m_executeAcceptedCallbackTokens.reserve(totalSubmissionCallbackCount);
+    }
     if(totalCmdCount > 0u){
         m_commandBuffersInFlight.reserve(batchStartIndex + totalCmdCount);
         for(usize entryIndex = 0u; entryIndex < entries.size(); ++entryIndex){
@@ -477,6 +486,8 @@ Queue::BatchSubmissionResult Queue::submitBatch(const Span<const BatchSubmitEntr
                 tracked->commitPendingAccelStructBuildCommits();
             if((commitFlags & TrackedCommandBuffer::s_CommitOpacityMicromapBuilds) != 0u)
                 tracked->commitPendingOpacityMicromapBuildCommits();
+            if((commitFlags & TrackedCommandBuffer::s_CommitSubmissionCallbacks) != 0u)
+                tracked->extractSubmissionCallbacks(entryToken, m_executeAcceptedCallbacks, m_executeAcceptedCallbackTokens);
             if(&tracked->m_queue != this || &tracked->m_context != &m_context)
                 TerminateInvariant();
             if(tracked->m_recordingWorkerIndex == 0u){

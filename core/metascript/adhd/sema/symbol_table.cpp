@@ -241,12 +241,17 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors){
     HashMap<MStringView, usize, MetaArena, MStringViewHash> freeFunctionTail(m_arena);
     freeFunctionTail.reserve(unit.freeFunctions.size());
     m_freeFunctionHead.reserve(unit.freeFunctions.size());
+    HashSet<MStringView, MetaArena, MStringViewHash> gpuKernelNames(m_arena);
     for(MethodDecl* fn : unit.freeFunctions){
         const usize idx = m_freeFunctions.size();
         m_freeFunctions.push_back(fn);
         m_freeFunctionNext.push_back(s_InvalidCallableIndex);
         if(!fn)
             continue;
+        if(fn->isGpuKernel && !gpuKernelNames.emplace(fn->name).second){
+            ReportAdhdDiagnostic(m_arena, errors, fn->span, "duplicate '[gpu_kernel]' name");
+            ok = false;
+        }
         auto [tailIt, inserted] = freeFunctionTail.emplace(fn->name, idx);
         if(inserted){
             m_freeFunctionHead.emplace(fn->name, idx);
@@ -273,6 +278,145 @@ b8 SymbolTable::build(TranslationUnit& unit, MVector<ParseError>& errors){
             ReportAdhdDiagnostic(m_arena, errors, sg->span, "duplicate file-level 'const' or shader global name");
             ok = false;
         }
+    }
+
+    const auto registerGpuVariantTarget = [&](
+        const MStringView targetName,
+        const MStringView cppStructSimpleName,
+        const MStringView cppNamespace,
+        const MStringView requiredHeader,
+        const ClassDecl* const pipeline,
+        const MethodDecl* const kernel,
+        const Span<const ShaderDefineAxis> unionDefines
+    ){
+        MString qualStruct(m_arena);
+        if(!cppNamespace.empty()){
+            qualStruct.append("::");
+            qualStruct.append(cppNamespace.data(), cppNamespace.size());
+            qualStruct.append("::");
+        }
+        qualStruct.append(cppStructSimpleName.data(), cppStructSimpleName.size());
+        const MStringView cppStructQualName = InternArenaString(m_arena, MStringView(qualStruct.data(), qualStruct.size()));
+
+        MVector<PreparedVariantAxisInfo> preparedAxes(m_arena);
+        b8 overflow = false;
+        ShaderMetadataExtractor::CollectPreparedVariantAxes(unionDefines, m_arena, preparedAxes, &overflow);
+
+        GpuVariantTargetInfo info(m_arena);
+        info.targetName = targetName;
+        info.cppStructQualName = cppStructQualName;
+        info.cppNamespace = cppNamespace;
+        info.requiredHeader = requiredHeader;
+        info.pipeline = pipeline;
+        info.kernel = kernel;
+        info.overflow = overflow;
+        info.axisEntries.reserve(preparedAxes.size());
+        info.sortedAxisEnums.reserve(preparedAxes.size());
+
+        for(const PreparedVariantAxisInfo& pax : preparedAxes){
+            const MStringView enumSimpleName = InternArenaString(m_arena, MStringView(pax.enumName.data(), pax.enumName.size()));
+            const MStringView fullEnumAdhdName = JoinScopedCppName(m_arena, targetName, enumSimpleName);
+            const MStringView fullCppExportName = JoinScopedCppName(m_arena, cppStructQualName, enumSimpleName);
+
+            EnumDecl* ed = AllocateAstNode<EnumDecl>(m_arena);
+            ed->name = fullEnumAdhdName;
+            ed->sizeTypeName = "u32";
+            ed->underlyingSize = 4u;
+            ed->underlyingAlign = 4u;
+            ed->cppNamespace = cppNamespace;
+            ed->cppExportName = fullCppExportName;
+            ed->requiredHeader = requiredHeader;
+            ed->isDirectCppEnum = true;
+            ed->isImported = true;
+            ed->isFlag = false;
+            ed->entries.reserve(pax.memberNames.size());
+            for(usize vi = 0u; vi < pax.memberNames.size(); ++vi){
+                EnumEntry entry;
+                entry.name = InternArenaString(m_arena, MStringView(pax.memberNames[vi].data(), pax.memberNames[vi].size()));
+                ed->entries.push_back(Move(entry));
+            }
+
+            if(m_typeMap.find(fullEnumAdhdName) == m_typeMap.end())
+                m_typeMap.emplace(fullEnumAdhdName, TypeSymbolEntry{ TypeSymbolKind::EnumDeclKind, ed, cppNamespace });
+            m_gpuVariantEnumOwners.emplace(ed, GpuVariantEnumOwner{ pipeline, kernel });
+            info.axisEntries.push_back(GpuVariantAxisEntry{ pax.defineName, enumSimpleName, ed });
+            info.sortedAxisEnums.push_back(ed);
+        }
+
+        if(pipeline){
+            for(const MethodDecl* method : pipeline->methods){
+                if(!method || method->access != AccessSpecifier::Public || method->isConstructor || method->isDestructor || method->isOperator || !method->hasBody)
+                    continue;
+                MString selectorBuf(m_arena);
+                ShaderMetadataExtractor::AppendCapitalizedStageName(selectorBuf, method->name);
+                selectorBuf.append("VariantName");
+
+                MVector<ShaderDefineAxis> stageDefines(m_arena);
+                ShaderMetadataExtractor::CollectPipelineStageDefines(*pipeline, method->name, stageDefines);
+                MVector<PreparedVariantAxisInfo> stageAxes(m_arena);
+                b8 stageOverflow = false;
+                ShaderMetadataExtractor::CollectPreparedVariantAxes(Span<const ShaderDefineAxis>(stageDefines.data(), stageDefines.size()), m_arena, stageAxes, &stageOverflow);
+
+                GpuVariantStageInfo stInfo(m_arena);
+                stInfo.stageName = method->name;
+                stInfo.selectorMethodName = InternArenaString(m_arena, MStringView(selectorBuf.data(), selectorBuf.size()));
+                stInfo.overflow = stageOverflow;
+                stInfo.sortedAxisEnums.reserve(stageAxes.size());
+                for(const PreparedVariantAxisInfo& sax : stageAxes){
+                    for(const GpuVariantAxisEntry& unionAx : info.axisEntries){
+                        if(unionAx.defineName == sax.defineName){
+                            stInfo.sortedAxisEnums.push_back(unionAx.enumDecl);
+                            break;
+                        }
+                    }
+                }
+                info.stages.push_back(Move(stInfo));
+            }
+        }
+
+        const usize targetIdx = m_gpuVariantTargets.size();
+        m_gpuVariantTargets.push_back(Move(info));
+        m_gpuVariantTargetMap.try_emplace(targetName, targetIdx);
+    };
+
+    for(const ClassDecl* cls : unit.classes){
+        if(!cls || !cls->isGpuPipeline)
+            continue;
+        MVector<ShaderDefineAxis> unionDefines(m_arena);
+        ShaderMetadataExtractor::CollectPipelineUnionDefines(*cls, unionDefines);
+        MStringView variantStructName = cls->name;
+        if(!cls->templateParams.empty()){
+            MString buf(m_arena);
+            buf.append(cls->name.data(), cls->name.size());
+            buf.append("Variants");
+            variantStructName = InternArenaString(m_arena, MStringView(buf.data(), buf.size()));
+        }
+        registerGpuVariantTarget(
+            cls->name,
+            variantStructName,
+            cls->cppNamespace,
+            cls->requiredHeader,
+            cls,
+            nullptr,
+            Span<const ShaderDefineAxis>(unionDefines.data(), unionDefines.size())
+        );
+    }
+    for(const MethodDecl* fn : unit.freeFunctions){
+        if(!fn || !fn->isGpuKernel || fn->shaderDefines.empty())
+            continue;
+        MString kernelStructBuf(m_arena);
+        kernelStructBuf.append(fn->name.data(), fn->name.size());
+        kernelStructBuf.append(fn->templateParams.empty() ? "GpuKernel" : "GpuKernelVariants");
+        const MStringView kernelStructName = InternArenaString(m_arena, MStringView(kernelStructBuf.data(), kernelStructBuf.size()));
+        registerGpuVariantTarget(
+            fn->name,
+            kernelStructName,
+            fn->cppNamespace,
+            fn->requiredHeader,
+            nullptr,
+            fn,
+            Span<const ShaderDefineAxis>(fn->shaderDefines.data(), fn->shaderDefines.size())
+        );
     }
 
     return ok;
@@ -390,6 +534,7 @@ b8 SymbolTable::IsShaderWritableResourceType(const MStringView baseTypeName, con
         || baseTypeName == "RWTexture2D"
         || baseTypeName == "RWTexture2DArray"
         || baseTypeName == "RWTexture3D"
+        || baseTypeName == "RWTexture1D"
         || baseTypeName == "OutputVertices"
         || baseTypeName == "OutputIndices"
         || baseTypeName == "OutputPrimitives"
@@ -896,6 +1041,62 @@ MStringView SymbolTable::resolveRoleScopeMemberType(const MStringView scopeName,
     if(const InterfaceDecl* scopedIface = findInterface(baseName); scopedIface && !scopedIface->assetTypeName.empty())
         return resolveForRole(ClassRoleKind::Asset);
     return {};
+}
+
+const GpuVariantTargetInfo* SymbolTable::findGpuVariantTarget(const MStringView targetName)const noexcept{
+    const auto it = m_gpuVariantTargetMap.find(targetName);
+    if(it == m_gpuVariantTargetMap.end() || it->second >= m_gpuVariantTargets.size())
+        return nullptr;
+    return &m_gpuVariantTargets[it->second];
+}
+
+EnumDecl* SymbolTable::findGpuVariantEnum(const MStringView targetName, const MStringView axisEnumName)const noexcept{
+    const GpuVariantTargetInfo* target = findGpuVariantTarget(targetName);
+    if(!target)
+        return nullptr;
+    for(const GpuVariantAxisEntry& ax : target->axisEntries){
+        if(ax.enumName == axisEnumName)
+            return ax.enumDecl;
+    }
+    return nullptr;
+}
+
+const GpuVariantStageInfo* SymbolTable::findGpuVariantStage(const GpuVariantTargetInfo& target, const MStringView stageOrSelector)const noexcept{
+    for(const GpuVariantStageInfo& st : target.stages){
+        if(st.stageName == stageOrSelector || st.selectorMethodName == stageOrSelector)
+            return &st;
+    }
+    return nullptr;
+}
+
+const GpuVariantEnumOwner* SymbolTable::findGpuVariantOwnerForEnum(const EnumDecl* const enumDecl)const noexcept{
+    if(!enumDecl)
+        return nullptr;
+    const auto it = m_gpuVariantEnumOwners.find(enumDecl);
+    return (it != m_gpuVariantEnumOwners.end()) ? &it->second : nullptr;
+}
+
+MethodDecl* SymbolTable::findGpuKernel(const MStringView name)const noexcept{
+    const auto it = m_freeFunctionHead.find(name);
+    if(it == m_freeFunctionHead.end())
+        return nullptr;
+    for(usize idx = it->second; idx != s_InvalidCallableIndex; idx = m_freeFunctionNext[idx]){
+        MethodDecl* fn = m_freeFunctions[idx];
+        if(fn && fn->isGpuKernel)
+            return fn;
+    }
+    return nullptr;
+}
+
+const GpuTemplateInstantiation* SymbolTable::findGpuTemplateInstantiation(const MStringView targetName, const Span<const TypeArg> args)const noexcept{
+    const TypeComparator comparator(*this);
+    for(const GpuTemplateInstantiation* inst : m_unit.gpuTemplateInstantiations){
+        if(!inst || inst->targetName != targetName)
+            continue;
+        if(comparator.areTemplateArgListsEqual(Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()), args))
+            return inst;
+    }
+    return nullptr;
 }
 
 

@@ -1,0 +1,33 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/deferred/bxdf_surface.adhd"
+#include "impl/ecs_render/scene/lighting.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSmokeReflectionLitBxdf : INwbDeferredBxdf{
+    public VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const override{
+        VectorHalf result = VectorHalf(0.0h);
+        const VectorHalf baseColor = VectorHalf(surface.baseColor);
+        const VectorSingle normal = VectorSingle(surface.normal);
+        const VectorSingle worldPosition = VectorSingle(surface.worldPosition);
+        const u32 lightCount = NwbDeferredSceneLightCount(resources);
+        for(u32 index = 0u; index < lightCount; ++index){
+            VectorSingle direction = VectorSingle(0.0f);
+            VectorHalf radiance = VectorHalf(0.0h);
+            NwbSceneResolveLight(NwbDeferredSceneLight(resources, index), worldPosition, direction, radiance);
+            result = result + baseColor * radiance * cast<f16>(Abs(Dot(normal.xyz, direction.xyz)));
+        }
+        return VectorHalf(result.xyz, 0.0h);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

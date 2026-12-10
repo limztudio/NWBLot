@@ -22,20 +22,19 @@ u32 ResolveGpuPresentationMode(in b8 hdr10Active, in u32 hdr10Mode, in u32 sdrMo
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EnsureGpuGeometryBuffer<TElement>(
+b8 EnsureGpuIndexBuffer(
     mut Device device,
     in usize requiredCount,
     in usize initialCapacity,
     in Name debugName,
-    in b8 isVertexBuffer,
     mut BufferHandle inOutBuffer,
     mut usize inOutCapacity
 ){
     if(inOutCapacity >= requiredCount)
         return true;
-    const usize capacity = ComputeGpuGrowingBufferCapacity(inOutCapacity, requiredCount, initialCapacity, size_of<TElement>());
+    const usize capacity = ComputeGpuGrowingBufferCapacity(inOutCapacity, requiredCount, initialCapacity, size_of<u32>());
     BufferDesc description;
-    description.setByteSize(cast<u64>(capacity * size_of<TElement>())).setIsVertexBuffer(isVertexBuffer).setIsIndexBuffer(!isVertexBuffer)
+    description.setByteSize(cast<u64>(capacity * size_of<u32>())).setIsIndexBuffer(true)
         .setDebugName(debugName).enableAutomaticStateTracking(ResourceStates::Common)
         .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
     ;
@@ -51,11 +50,12 @@ b8 EnsureGpuGeometryBuffer<TElement>(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EnsureTypedUiEffectBuffer<T>(
+b8 EnsureTypedUiBuffer<T>(
     mut Device device,
     in SharedPool versions,
     mut GraphicsRuntime graphics,
     in usize requiredCount,
+    in usize initialCapacity,
     in Name debugName,
     mut GpuVersion<GpuTypedBufferVersion<T>> target
 ){
@@ -68,19 +68,19 @@ b8 EnsureTypedUiEffectBuffer<T>(
     usize prevCap = 0u;
     if(target.valid())
         prevCap = target.deref().m_elementCapacity;
-    const usize capacity = ComputeGpuGrowingBufferCapacity(prevCap, requiredCount, s_GpuInitialEffectRecordCapacity, size_of<T>());
+    const usize capacity = ComputeGpuGrowingBufferCapacity(prevCap, requiredCount, initialCapacity, size_of<T>());
     const auto verResult = versions.make<GpuTypedBufferVersion<T>>(graphics);
     if(!verResult.has_value())
         return false;
     GpuVersion<GpuTypedBufferVersion<T>> nextVer = verResult.value();
-    BufferDesc effectDesc;
-    effectDesc.setByteSize(cast<u64>(capacity * size_of<T>()))
+    BufferDesc bufferDesc;
+    bufferDesc.setByteSize(cast<u64>(capacity * size_of<T>()))
         .setStructStride(cast<u32>(size_of<T>()))
         .setDebugName(debugName)
         .enableAutomaticStateTracking(ResourceStates::Common)
         .setQueueSharing(ResourceQueueSharing::GraphicsAsyncComputeAndTransfer)
     ;
-    const auto ownedBuffer = CreateOwnedGpuBuffer<T>(device, effectDesc);
+    const auto ownedBuffer = CreateOwnedGpuBuffer<T>(device, bufferDesc);
     if(!ownedBuffer.has_value())
         return false;
     nextVer.deref().m_buffer = ownedBuffer.value();
@@ -97,16 +97,16 @@ b8 GpuRendererState::prepareBuffers(mut GpuFrameSlot slot, in DrawSnapshot snaps
         if(!IsValidGpuSnapshotBufferCounts(vertexCount, indexCount, size_of<Vertex>(), size_of<u32>()))
             return false;
         if(
-            !EnsureGpuGeometryBuffer<Vertex>(device, vertexCount, s_GpuInitialVertexCapacity, s_GpuVertexBufferName, true, slot.vertices, slot.vertexCapacity)
-            || !EnsureGpuGeometryBuffer<u32>(device, indexCount, s_GpuInitialIndexCapacity, s_GpuIndexBufferName, false, slot.indices, slot.indexCapacity)
+            !EnsureTypedUiBuffer<Vertex>(device, this.m_versions, this.m_graphics, vertexCount, s_GpuInitialVertexCapacity, s_GpuVertexBufferName, slot.vertices)
+            || !EnsureGpuIndexBuffer(device, indexCount, s_GpuInitialIndexCapacity, s_GpuIndexBufferName, slot.indices, slot.indexCapacity)
         )
             return false;
     }
     return
-        EnsureTypedUiEffectBuffer<UiGradientRecord>(device, this.m_versions, this.m_graphics, snapshot.gradients().size(), s_GpuGradientEffectBufferName, slot.effectBuffers.gradients)
-        && EnsureTypedUiEffectBuffer<UiDropShadowRecord>(device, this.m_versions, this.m_graphics, snapshot.dropShadows().size(), s_GpuDropShadowEffectBufferName, slot.effectBuffers.dropShadows)
-        && EnsureTypedUiEffectBuffer<UiAnalyticClipRecord>(device, this.m_versions, this.m_graphics, snapshot.analyticClips().size(), s_GpuAnalyticClipEffectBufferName, slot.effectBuffers.analyticClips)
-        && EnsureTypedUiEffectBuffer<UiBlurRecord>(device, this.m_versions, this.m_graphics, snapshot.blurs().size(), s_GpuBlurEffectBufferName, slot.effectBuffers.blurs)
+        EnsureTypedUiBuffer<UiGradientRecord>(device, this.m_versions, this.m_graphics, snapshot.gradients().size(), s_GpuInitialEffectRecordCapacity, s_GpuGradientEffectBufferName, slot.effectBuffers.gradients)
+        && EnsureTypedUiBuffer<UiDropShadowRecord>(device, this.m_versions, this.m_graphics, snapshot.dropShadows().size(), s_GpuInitialEffectRecordCapacity, s_GpuDropShadowEffectBufferName, slot.effectBuffers.dropShadows)
+        && EnsureTypedUiBuffer<UiAnalyticClipRecord>(device, this.m_versions, this.m_graphics, snapshot.analyticClips().size(), s_GpuInitialEffectRecordCapacity, s_GpuAnalyticClipEffectBufferName, slot.effectBuffers.analyticClips)
+        && EnsureTypedUiBuffer<UiBlurRecord>(device, this.m_versions, this.m_graphics, snapshot.blurs().size(), s_GpuInitialEffectRecordCapacity, s_GpuBlurEffectBufferName, slot.effectBuffers.blurs)
     ;
 }
 

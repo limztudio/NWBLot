@@ -451,6 +451,25 @@ void VulkanAllocator::destroyHostMappedBuffer(VkBuffer& buffer, VulkanAllocation
     __hidden_vulkan_allocator::DestroyBufferAllocation(m_allocator, true, buffer, allocation, mappedMemory);
 }
 
+void VulkanAllocator::setResourceDestructionObserver(void* const context, const GpuResourceDestructionCallback callback)noexcept{
+    NothrowScopedLock lock(m_destructionObserverMutex);
+    m_destructionObserverContext = callback ? context : nullptr;
+    m_destructionObserver = callback;
+}
+
+u64 VulkanAllocator::allocateResourceInstanceId()noexcept{
+    return m_nextResourceInstanceId.fetch_add(1u, MemoryOrder::relaxed);
+}
+
+void VulkanAllocator::notifyResourceDestroyed(const u64 resourceInstanceId)noexcept{
+    if(resourceInstanceId == 0u)
+        return;
+
+    NothrowScopedLock lock(m_destructionObserverMutex);
+    if(m_destructionObserver)
+        m_destructionObserver(m_destructionObserverContext, resourceInstanceId);
+}
+
 b8 VulkanAllocator::tryRegisterBufferNativeIdentity(Buffer& buffer){
     const b8 registered = m_nativeResources.tryRegisterBuffer(buffer.m_buffer, buffer);
     if(registered)
@@ -461,10 +480,6 @@ b8 VulkanAllocator::tryRegisterBufferNativeIdentity(Buffer& buffer){
 void VulkanAllocator::unregisterBufferNativeIdentity(const VkBuffer nativeBuffer, Buffer& buffer)noexcept{
     buffer.m_nativeIdentityRegistered.store(false, MemoryOrder::release);
     m_nativeResources.unregisterBuffer(nativeBuffer, buffer);
-}
-
-b8 VulkanAllocator::isBufferNativeIdentityRegistered(const Buffer& buffer)const noexcept{
-    return m_nativeResources.isBufferRegistered(buffer.m_buffer, buffer);
 }
 
 b8 VulkanAllocator::tryRegisterTextureNativeIdentity(Texture& texture){

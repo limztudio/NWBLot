@@ -203,7 +203,6 @@ extern class RayTracingGeometryDesc{
     RayTracingGeometryType geometryType;
     b8 useTransform;
     mut RayTracingGeometryDesc setFlags(...);
-    mut RayTracingGeometryDesc setTransform(...);
     mut RayTracingGeometryDesc setTriangles(...);
 };
 

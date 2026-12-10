@@ -72,7 +72,7 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
     if((hardwareWork || csgHardwareWork) && !this.prepareCsgDispatchResources())
         return false;
     const Name buildArgsId = GpuShaderId(ReflectionBuildArgsPipeline, "compute");
-    const b8 csgBuildArgsReady = this.m_kernelPipelineCache.findPipeline(buildArgsId, s_ReflectionCsgBuildArgsVariant).has_value();
+    const b8 csgBuildArgsReady = this.m_kernelPipelineCache.findPipeline(buildArgsId, GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();
     if(
         this.m_resources.valid() && this.m_resources.parameters.width == width && this.m_resources.parameters.height == height
         && (!prepareHardware || AreReflectionHardwareVariantsReady(this.m_kernelPipelineCache, false))
@@ -88,7 +88,7 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
     mut GpuDescriptorHeap heap = device.getDescriptorHeap();
     if(!heap.isInitialized() || !this.m_pipelines.prepare(prepareHardware, csgHardwareWork, this.m_kernelPipelineCache, this.m_resources))
         return false;
-    const b8 csgBuildArgsReadyAfterPrepare = this.m_kernelPipelineCache.findPipeline(buildArgsId, s_ReflectionCsgBuildArgsVariant).has_value();
+    const b8 csgBuildArgsReadyAfterPrepare = this.m_kernelPipelineCache.findPipeline(buildArgsId, GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();
     const Array<Name, 3u> scopes(s_TimingScopeReflectionClassify.identity, s_TimingScopeReflectionBuildArgs.identity, s_TimingScopeReflectionHardware.identity);
     for(in Name scope : scopes){
         if(!this.m_graphics.gpuTiming().prepareScopeQueries(scope, device, s_ReflectionGpuTimingQueriesPerRange))
@@ -202,27 +202,27 @@ b8 RendererReflectionSystem::prepareResources(in u32 width, in u32 height, in b8
         this.releaseTargets();
         return false;
     }
-    depthPyramid.sampledSlot = this.m_depthPyramid.srvSlot();
+    depthPyramid.sampled = this.m_depthPyramid.srvHandle();
     for(u32 mipIndex = 0u; mipIndex < depthPyramid.mipCount; ++mipIndex){
-        depthPyramid.mips[mipIndex].sampledSlot = this.m_depthPyramid.mipSrvSlot(mipIndex);
-        depthPyramid.mips[mipIndex].storageSlot = this.m_depthPyramid.mipUavSlot(mipIndex);
+        depthPyramid.mips[mipIndex].sampled = this.m_depthPyramid.mipSrvHandle(mipIndex);
+        depthPyramid.mips[mipIndex].storage = this.m_depthPyramid.mipUavHandle(mipIndex);
     }
     PopulateReflectionPreparedFrameParameters(
         width,
         height,
         capacity,
-        this.m_opaqueRadiance.uavSlot(),
-        this.m_glassRadiance.uavSlot(),
-        this.m_opaqueRadiance.srvSlot(),
-        this.m_glassRadiance.srvSlot(),
-        queueSlot.value().slot,
-        countersSlot.value().slot,
-        argsSlot.value().slot,
-        depthPyramid.sampledSlot,
+        this.m_opaqueRadiance.uavHandle(),
+        this.m_glassRadiance.uavHandle(),
+        this.m_opaqueRadiance.srvHandle(),
+        this.m_glassRadiance.srvHandle(),
+        queueSlot.value(),
+        countersSlot.value(),
+        argsSlot.value(),
+        depthPyramid.sampled,
         depthPyramid.mipCount,
         this.m_resources.parameters
     );
-    this.m_resources.frameParametersSlot = parametersSlot.value().slot;
+    this.m_resources.frameParametersDescriptor = parametersSlot.value();
     return this.m_statistics.prepareResources() && this.m_postprocess.prepareResources(width, height, settings, this.m_kernelPipelineCache) && this.m_feedback.prepareResources(width, height, settings, settings.screenFeedbackEnabled);
 }
 
@@ -244,11 +244,12 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
     in MeshViewBufferSnapshot view,
     in RayTracingSceneGraphResources scene,
     in ReflectionSettings settings,
+    in ReflectionDebugOptions debugOptions,
     in u32 frameIndex,
     in ReflectionSceneContentStamp stamp
 )const{
     if(
-        !this.m_resources.valid() || !view.bindingValid() || !ValidateReflectionSettings(settings)
+        !this.m_resources.valid() || !view.bindingValid() || !ValidateReflectionSettings(settings) || !ValidateReflectionDebugOptions(debugOptions)
         || targets.width != this.m_resources.parameters.width || targets.height != this.m_resources.parameters.height
         || !targets.bindless.slotsBufferDescriptor.valid() || !targets.bindless.gbufferSpecularRoughness.valid()
         || !targets.bindless.refractionSpecularRoughness.valid()
@@ -256,8 +257,8 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
     )
         return ReflectionFrameSnapshot();
     ReflectionFrameSnapshot snapshot = this.m_resources;
-    snapshot.hardwareVariant = StringView();
-    snapshot.fastHardwareVariant = StringView();
+    snapshot.hardwareVariant.reset();
+    snapshot.fastHardwareVariant.reset();
     snapshot.buildOpticalArgsPipelineReady = false;
     const b8 opticalTransport = ReflectionRequiresOpticalTransport(scene.opticalScene.boundsComplete, scene.opticalScene.transparentCount);
     b8 selectedHardwareReady = false;
@@ -266,30 +267,30 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
         const Name resolveHwId = GpuShaderId(ReflectionResolveHwPipeline, "compute");
         if(!opticalTransport){
             if(csg)
-                snapshot.hardwareVariant = s_ReflectionHwCsgPlainVariant;
+                snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V4);
             else
-                snapshot.hardwareVariant = s_ReflectionHwPlainVariant;
+                snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V0);
         }
         else if(scene.opticalScene.unspecifiedBoundariesOnly){
             if(csg)
-                snapshot.hardwareVariant = s_ReflectionHwCsgUnspecifiedVariant;
+                snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V6);
             else
-                snapshot.hardwareVariant = s_ReflectionHwUnspecifiedVariant;
+                snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V2);
         }
         else if(csg)
-            snapshot.hardwareVariant = s_ReflectionHwCsgOpticalVariant;
+            snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V5);
         else{
-            snapshot.hardwareVariant = s_ReflectionHwOpticalVariant;
-            snapshot.fastHardwareVariant = s_ReflectionHwFastOpticalVariant;
-            snapshot.buildOpticalArgsPipelineReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ReflectionBuildArgsPipeline, "compute"), s_ReflectionOpticalBuildArgsVariant).has_value();
+            snapshot.hardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V1);
+            snapshot.fastHardwareVariant = Optional<ReflectionResolveHwPipeline::NwbReflectionHwVariant>(ReflectionResolveHwPipeline::NwbReflectionHwVariant::V3);
+            snapshot.buildOpticalArgsPipelineReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ReflectionBuildArgsPipeline, "compute"), GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V1, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V0)).has_value();
         }
-        if(!snapshot.hardwareVariant.empty()){
-            selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, snapshot.hardwareVariant).has_value();
-            if(selectedHardwareReady && !snapshot.fastHardwareVariant.empty())
-                selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, snapshot.fastHardwareVariant).has_value();
+        if(snapshot.hardwareVariant.has_value()){
+            selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, snapshot.hardwareVariant.value())).has_value();
+            if(selectedHardwareReady && snapshot.fastHardwareVariant.has_value())
+                selectedHardwareReady = this.m_kernelPipelineCache.findPipeline(resolveHwId, GpuVariantName(ReflectionResolveHwPipeline, snapshot.fastHardwareVariant.value())).has_value();
         }
     }
-    const ReflectionRadianceBinding base(this.m_resources.opaqueRadiance, this.m_resources.parameters.opaqueRadianceSlot, this.m_resources.parameters.opaqueOutputSlot);
+    const ReflectionRadianceBinding base(this.m_resources.opaqueRadiance, this.m_resources.parameters.opaqueRadiance, this.m_resources.parameters.opaqueOutput);
     snapshot.postprocess = this.m_postprocess.snapshot(base, stamp, settings, this.m_graphics.getFrameIndex());
     if(!snapshot.postprocess.control.valid() || !snapshot.postprocess.current.texture.valid())
         return ReflectionFrameSnapshot();
@@ -299,33 +300,34 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
     snapshot.opaqueRadiance = snapshot.postprocess.current.texture;
     mut ReflectionFrameParameters parameters = snapshot.parameters;
     const b8 hardwareRequested = settings.traceMode == ReflectionTraceMode::Hardware || settings.traceMode == ReflectionTraceMode::Hybrid;
-    u32 previousFeedbackSlot = 0u;
-    u32 currentFeedbackSlot = 0u;
+    GpuRawBuffer previousFeedback;
+    GpuRWRawBuffer currentFeedback;
     if(snapshot.feedback.previous.valid())
-        previousFeedbackSlot = snapshot.feedback.previous.descriptor.slot;
+        previousFeedback = GpuRawBuffer(snapshot.feedback.previous.descriptor.slot);
     if(snapshot.feedback.current.valid())
-        currentFeedbackSlot = snapshot.feedback.current.descriptor.slot;
+        currentFeedback = snapshot.feedback.current.descriptor;
     PopulateReflectionSnapshotFrameParameters(
         settings,
+        debugOptions,
         selectedHardwareReady,
-        targets.bindless.gbufferSpecularRoughness.slot,
+        targets.bindless.gbufferSpecularRoughness,
         snapshot.postprocess.history.sampleIndex,
-        snapshot.postprocess.current.storageSlot,
-        snapshot.postprocess.current.sampledSlot,
-        snapshot.postprocess.spatial.sampledSlot,
+        snapshot.postprocess.current.storage,
+        snapshot.postprocess.current.sampled,
+        snapshot.postprocess.spatial.sampled,
         snapshot.postprocess.spatialEnabled,
         targets.bindless.slotsBufferDescriptor,
-        view.heapHandle.slot(),
-        scene.materialContextSlotsHeapSlot,
+        view.heapHandle.handle,
+        scene.materialContextSlotsDescriptor,
         snapshot.feedback.plan.probeIndex,
-        previousFeedbackSlot,
-        currentFeedbackSlot,
+        previousFeedback,
+        currentFeedback,
         parameters
     );
     if(parameters.hardwareEnabled != 0u && parameters.maxHardwareRays > 0u){
         if(scene.csgTraceContextBuffer.valid()){
             const u32 argumentCount = ResolveReflectionIndirectArgumentCount(parameters.maxHardwareRays, true);
-            const b8 csgBuildArgsReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ReflectionBuildArgsPipeline, "compute"), s_ReflectionCsgBuildArgsVariant).has_value();
+            const b8 csgBuildArgsReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ReflectionBuildArgsPipeline, "compute"), GpuVariantName(ReflectionBuildArgsPipeline, ReflectionBuildArgsPipeline::NwbReflectionOpticalArgs::V0, ReflectionBuildArgsPipeline::NwbRtCsgEnabled::V1)).has_value();
             if(!csgBuildArgsReady || snapshot.indirectArgs.deref().getCreationDescription().byteSize < ReflectionIndirectArgumentsByteSize(argumentCount, s_ReflectionIndirectArgumentBytes))
                 return ReflectionFrameSnapshot();
             snapshot.buildArgsCsgVariant = true;
@@ -333,15 +335,16 @@ ReflectionFrameSnapshot RendererReflectionSystem::snapshotFrameResources(
         else if(snapshot.usesSplitOpticalHardware() && snapshot.indirectArgs.deref().getCreationDescription().byteSize < ReflectionIndirectArgumentsByteSize(2u, s_ReflectionIndirectArgumentBytes))
             return ReflectionFrameSnapshot();
     }
-    snapshot.postprocess.deferredResourcesSlot = parameters.deferredResourcesSlot;
-    snapshot.postprocess.opaqueSpecularSlot = parameters.opaqueSpecularSlot;
-    snapshot.postprocess.viewSlot = parameters.viewSlot;
-    snapshot.depthPyramid.sourceDepthSlot = targets.bindless.slots.gbufferDepth.slot;
+    snapshot.postprocess.deferredResources = parameters.deferredResources;
+    snapshot.postprocess.opaqueSpecular = parameters.opaqueSpecular;
+    snapshot.postprocess.view = parameters.view;
+    snapshot.depthPyramid.sourceDepth = targets.bindless.slots.gbufferDepth;
     if(parameters.hardwareEnabled != 0u)
         snapshot.scene = scene;
-    if(CanEnableDebugRuntime() && settings.diagnosticsEnabled){
+    if(CanEnableDebugRuntime() && debugOptions.diagnosticsEnabled){
         snapshot.statistics = this.m_statistics.snapshot(MakeReflectionStatisticsMetadata(
             settings,
+            debugOptions,
             parameters,
             frameIndex,
             this.m_graphics.getFrameIndex(),
@@ -372,15 +375,15 @@ void RendererReflectionSystem::releaseTargets(){
     this.m_resources.indirectArgs.reset();
     this.m_resources.frameParameters.reset();
     this.m_resources.parameters = ReflectionFrameParameters();
-    this.m_resources.frameParametersSlot = 0u;
+    this.m_resources.frameParametersDescriptor = GpuConstant<ReflectionFrameParameters>();
     this.m_resources.scene = RayTracingSceneGraphResources();
     this.m_resources.statistics = ReflectionStatisticsReadbackSnapshot();
     this.m_resources.postprocess = ReflectionPostprocessSnapshot();
     this.m_resources.feedback = ReflectionFeedbackSnapshot();
     this.m_resources.depthPyramid.texture.reset();
     this.m_resources.depthPyramid.mipCount = 0u;
-    this.m_resources.depthPyramid.sampledSlot = 0u;
-    this.m_resources.depthPyramid.sourceDepthSlot = 0u;
+    this.m_resources.depthPyramid.sampled = GpuTexture2D<f32x4>();
+    this.m_resources.depthPyramid.sourceDepth = GpuTexture2D<f32x4>();
     for(mut ReflectionDepthPyramidMip mip : this.m_resources.depthPyramid.mips)
         mip = ReflectionDepthPyramidMip();
 }
@@ -433,7 +436,7 @@ b8 RendererReflectionSystem::prepareQueue(in u32 capacity){
     this.m_queueDescriptors = nextQueue;
     this.m_resources.queue = queue;
     this.m_resources.parameters.queueCapacity = capacity;
-    this.m_resources.parameters.queueSlot = queueSlot.value().slot;
+    this.m_resources.parameters.queue = queueSlot.value();
     return true;
 }
 
@@ -469,7 +472,7 @@ b8 RendererReflectionSystem::prepareArguments(in u32 capacity, in b8 sliced){
     this.m_argsDescriptors.releaseAll(heap);
     this.m_argsDescriptors = nextArgs;
     this.m_resources.indirectArgs = arguments;
-    this.m_resources.parameters.argsSlot = argsSlot.value().slot;
+    this.m_resources.parameters.args = argsSlot.value();
     return true;
 }
 

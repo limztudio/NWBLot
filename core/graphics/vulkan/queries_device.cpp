@@ -159,13 +159,6 @@ Expected<TimerQueryResult> Device::getTimerQueryResult(TimerQuery& query){
     return result;
 }
 
-Expected<f32> Device::getTimerQueryTime(TimerQuery& query){
-    const auto result = getTimerQueryResult(query);
-    if(!result)
-        return MakeUnexpected(result.error());
-    return static_cast<f32>(result->durationSeconds());
-}
-
 b8 Device::resetTimerQuery(TimerQuery& query){
     if(query.m_queryPool == VK_NULL_HANDLE || &query.m_context != &m_context || !m_context.hostQueryResetFeatureEnabled || !m_context.deviceDispatch.vkResetQueryPool)
         return false;

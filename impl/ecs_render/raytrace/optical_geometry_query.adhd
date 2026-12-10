@@ -9,6 +9,7 @@
 
 
 b8 NwbOpticalQueryClosestSurfaceHit(
+    in GpuAccelStruct tlas,
     in NwbOpticalTraceConfig config,
     in VectorSingle origin,
     in VectorSingle direction,
@@ -24,23 +25,22 @@ b8 NwbOpticalQueryClosestSurfaceHit(
 #if NWB_CSG_RAY_OPTICAL_REUSE
     certificate = NwbRayTraceCsgBoundaryCertificate();
 #endif
-    NwbRayTraceGeometryHit closest = NwbRayTraceClosestOrdinaryGeometryHit(origin, direction, minimum, maximum);
+    NwbRayTraceGeometryHit closest = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minimum, maximum);
 #if NWB_RT_CSG_ENABLED
     result.physicalQueries += closest.physicalQueries;
-    const ByteAddressBuffer contextBuffer = NwbHeapRawBufferUniform(config.csgContextHeapSlot);
-    const u32 activeOffset = contextBuffer.Load(s_ShaderCsgRayContextActiveBaseOffset);
-    const u32 activeCount = contextBuffer.Load(s_ShaderCsgRayContextActiveCountOffset);
-    for(u32 index = 0u; index < activeCount; ++index){
-        const u32 instance = contextBuffer.Load(activeOffset + index * s_ShaderCsgRayActiveIndexBytes);
-        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstance(config.csgContextHeapSlot, instance);
+    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(config.csgContext.slot);
+    for(u32 index = 0u; index < csgHeader.activeReceiverCount; ++index){
+        const u32 instance = NwbCsgRayActiveInstance(config.csgContext.slot, csgHeader, index);
+        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstance(config.csgContext.slot, instance);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
         if(!NwbCsgRayBoundsIntersect(receiver, root, origin, direction, minimum, closest.distance))
             continue;
         if(!NwbOpticalConsumeQuery(config, result))
             return false;
         const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(
-            config.csgContextHeapSlot,
-            config.instanceMaterialHeapSlot,
+            tlas,
+            config.csgContext.slot,
+            config.instanceMaterials.slot,
             instance,
             origin,
             direction,
@@ -62,10 +62,10 @@ b8 NwbOpticalQueryClosestSurfaceHit(
     }
 #endif
     hit = NwbRayTraceReconstructSurfaceHit(
-        config.instanceMaterialHeapSlot,
-        config.instanceHeapSlot,
-        config.materialTypedHeapSlot,
-        config.viewHeapSlot,
+        config.instanceMaterials.slot,
+        config.instances.slot,
+        config.materialTyped.slot,
+        config.view.slot,
         origin,
         direction,
         closest
@@ -74,6 +74,7 @@ b8 NwbOpticalQueryClosestSurfaceHit(
 }
 
 b8 NwbOpticalQueryCheckBoundary(
+    in GpuAccelStruct tlas,
     in NwbOpticalTraceConfig config,
     in VectorSingle origin,
     in VectorSingle direction,
@@ -99,15 +100,13 @@ b8 NwbOpticalQueryCheckBoundary(
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
 #if NWB_RT_CSG_ENABLED
     b8 csgFound = false;
-    const ByteAddressBuffer contextBuffer = NwbHeapRawBufferUniform(config.csgContextHeapSlot);
-    const u32 activeOffset = contextBuffer.Load(s_ShaderCsgRayContextActiveBaseOffset);
-    const u32 activeCount = contextBuffer.Load(s_ShaderCsgRayContextActiveCountOffset);
-    for(u32 index = 0u; index < activeCount; ++index){
-        const u32 instance = contextBuffer.Load(activeOffset + index * s_ShaderCsgRayActiveIndexBytes);
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(config.instanceMaterialHeapSlot)[instance];
+    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(config.csgContext.slot);
+    for(u32 index = 0u; index < csgHeader.activeReceiverCount; ++index){
+        const u32 instance = NwbCsgRayActiveInstance(config.csgContext.slot, csgHeader, index);
+        const NwbRtInstanceMaterial material = config.instanceMaterials[instance];
         if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) == 0u)
             continue;
-        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstance(config.csgContextHeapSlot, instance);
+        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstance(config.csgContext.slot, instance);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
         if(!NwbCsgRayBoundsIntersect(receiver, root, o3, d3, ray.TMin, ray.TMax))
             continue;
@@ -120,12 +119,12 @@ b8 NwbOpticalQueryCheckBoundary(
             geometry = certificate.window;
         }
         else{
-            const NwbRayTraceGeometryHit collected = NwbRayTraceCsgGeometryHit(config.csgContextHeapSlot, config.instanceMaterialHeapSlot, instance, o3, d3, ray.TMin, ray.TMax, false);
+            const NwbRayTraceGeometryHit collected = NwbRayTraceCsgGeometryHit(tlas, config.csgContext.slot, config.instanceMaterials.slot, instance, o3, d3, ray.TMin, ray.TMax, false);
             result.physicalQueries += collected.physicalQueries;
             geometry = NwbRayTraceCsgCheckedBoundary(collected);
         }
 #else
-        const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(config.csgContextHeapSlot, config.instanceMaterialHeapSlot, instance, o3, d3, ray.TMin, ray.TMax);
+        const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(tlas, config.csgContext.slot, config.instanceMaterials.slot, instance, o3, d3, ray.TMin, ray.TMax);
         result.physicalQueries += geometry.physicalQueries;
 #endif
         if(geometry.failure != 0u || (geometry.hit && (instance != hit.instance || geometry.primitive != hit.primitive || geometry.cutter != hit.cutter))){
@@ -142,12 +141,12 @@ b8 NwbOpticalQueryCheckBoundary(
                 next = certificate.next;
             }
             else{
-                const NwbRayTraceGeometryHit collected = NwbRayTraceCsgGeometryHit(config.csgContextHeapSlot, config.instanceMaterialHeapSlot, instance, o3, d3, geometry.distance, ray.TMax, false);
+                const NwbRayTraceGeometryHit collected = NwbRayTraceCsgGeometryHit(tlas, config.csgContext.slot, config.instanceMaterials.slot, instance, o3, d3, geometry.distance, ray.TMax, false);
                 result.physicalQueries += collected.physicalQueries;
                 next = NwbRayTraceCsgCheckedBoundary(collected);
             }
 #else
-            const NwbRayTraceGeometryHit next = NwbRayTraceCsgGeometryHit(config.csgContextHeapSlot, config.instanceMaterialHeapSlot, instance, o3, d3, geometry.distance, ray.TMax);
+            const NwbRayTraceGeometryHit next = NwbRayTraceCsgGeometryHit(tlas, config.csgContext.slot, config.instanceMaterials.slot, instance, o3, d3, geometry.distance, ray.TMax);
             result.physicalQueries += next.physicalQueries;
 #endif
             if(next.failure != 0u || next.hit){
@@ -156,11 +155,11 @@ b8 NwbOpticalQueryCheckBoundary(
             }
         }
     }
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
     ++result.physicalQueries;
     b8 found = csgFound;
 #else
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
     b8 found = false;
 #endif
 
@@ -187,10 +186,10 @@ b8 NwbOpticalQueryCheckBoundary(
             found = true;
             continue;
         }
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(config.instanceMaterialHeapSlot)[hit.instance];
+        const NwbRtInstanceMaterial material = config.instanceMaterials[hit.instance];
         const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), query.CandidateWorldToObject3x4());
         const f32 facing = Dot(d3.xyz, normal.xyz);
-        if(!IsFinite(facing) || Abs(facing) <= s_OpticalFacingEpsilon || facing * Dot(d3.xyz, hitGeomNormal.xyz) <= 0.0f || !NwbRayTraceCoplanarSeam(config.instanceMaterialHeapSlot, hit.instance, hit.primitive, query.CandidatePrimitiveIndex())){
+        if(!IsFinite(facing) || Abs(facing) <= s_OpticalFacingEpsilon || facing * Dot(d3.xyz, hitGeomNormal.xyz) <= 0.0f || !NwbRayTraceCoplanarSeam(config.instanceMaterials.slot, hit.instance, hit.primitive, query.CandidatePrimitiveIndex())){
             query.Abort();
             result.termination = s_ShaderOpticalTerminationAmbiguous;
             return false;

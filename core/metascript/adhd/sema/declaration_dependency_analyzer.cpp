@@ -211,6 +211,10 @@ void DeclarationDependencyAnalyzer::sortClassesTopologically(const Span<const Cl
             if(const auto it = indexByName.find(cur.concreteBase->name); it != indexByName.end())
                 visitIdx(it->second);
         }
+        if(cur.materialSourceClass){
+            if(const auto it = indexByName.find(cur.materialSourceClass->name); it != indexByName.end())
+                visitIdx(it->second);
+        }
         for(const FieldDecl* field : cur.fields){
             if(field && field->type)
                 visitValueTypeSymbols(visitValueTypeSymbols, *field->type, 0u, visitIdx);

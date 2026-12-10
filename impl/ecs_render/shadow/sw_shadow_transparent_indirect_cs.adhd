@@ -33,7 +33,7 @@ void NwbSwShadowIndirectTrace(
     const VectorSingle worldPosition = NwbSwShadowLoadWorldPosition(deferredResources, texel);
     const VectorSingle normal = NwbSwShadowLoadNormal(deferredResources, texel);
     const VectorHalf transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(
-        materialContextSlots.slot,
+        materialContextSlots,
         instanceCount,
         worldPosition,
         normal,

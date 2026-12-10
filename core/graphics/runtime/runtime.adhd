@@ -64,7 +64,6 @@ extern class GraphicsRuntime{
     void setTaskGraphOutputLayerContributor(...);
     Expected<Vector<AdapterInfo>> enumerateAdapters(...);
     u64 registerShaderInvalidationListener(in Func<64u, u32(in Name)> listener);
-    u64 registerShaderFallbackInvalidationListener(in Func<64u, void(in Name)> listener);
     void unregisterShaderInvalidationListener(in u64 listenerId);
     u32 notifyShaderInvalidated(in Name shaderAssetId);
 };

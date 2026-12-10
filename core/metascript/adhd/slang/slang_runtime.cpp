@@ -5,8 +5,10 @@
 #include "slang_runtime.h"
 
 #include "../cache_utils.h"
+#include "../shader_metadata.h"
 
 #include <core/metascript/arena_names.h>
+#include <core/metascript/preprocessor.h>
 
 #include <global/filesystem/operations.h>
 #include <global/filesystem/operations_file_io.h>
@@ -52,8 +54,7 @@ public:
     return s_State;
 }
 
-[[nodiscard]] b8 EnsureInitializedLocked(SlangRuntimeState& state, MetaArena& errArena, MString& outError){
-    (void)errArena;
+[[nodiscard]] b8 EnsureInitializedLocked(SlangRuntimeState& state, MString& outError){
     if(!state.initialized){
         state.initialized = true;
         SlangGlobalSessionDesc desc{};
@@ -94,9 +95,7 @@ public:
     const u64 h = ComputeFnv64Bytes(resolvedPath.data(), resolvedPath.size());
     MString out(arena);
     out.append("nwb_slang_ext_");
-    constexpr char s_Hex[] = "0123456789abcdef";
-    for(i32 shift = 60; shift >= 0; shift -= 4)
-        out.push_back(s_Hex[(h >> static_cast<u32>(shift)) & 0xFu]);
+    AppendHexU64(h, out);
     return out;
 }
 
@@ -242,22 +241,12 @@ b8 SlangRuntime::LoadModuleFromFile(
     defineNames.reserve(defines.size());
     defineValues.reserve(defines.size());
     for(const MString& def : defines){
-        const MStringView view(def.data(), def.size());
-        if(view.empty())
+        MStringView k;
+        MStringView v;
+        if(!Preprocessor::TrySplitObjectMacroDefinition(MStringView(def.data(), def.size()), k, v))
             continue;
-        const usize eqPos = view.find('=');
-        if(eqPos != MStringView::npos){
-            const MStringView k = view.substr(0u, eqPos);
-            const MStringView v = view.substr(eqPos + 1u);
-            if(k.empty())
-                continue;
-            defineNames.emplace_back(k.data(), k.size(), arena);
-            defineValues.emplace_back(v.data(), v.size(), arena);
-        }
-        else{
-            defineNames.emplace_back(view.data(), view.size(), arena);
-            defineValues.emplace_back("1", arena);
-        }
+        defineNames.emplace_back(k.data(), k.size(), arena);
+        defineValues.emplace_back(v.data(), v.size(), arena);
     }
     MVector<slang::PreprocessorMacroDesc> macroDescs(arena);
     macroDescs.reserve(defineNames.size());
@@ -266,13 +255,13 @@ b8 SlangRuntime::LoadModuleFromFile(
 
     __hidden_slang_runtime::SlangRuntimeState& state = __hidden_slang_runtime::GetState();
     FutexGuard lock(state.lock);
-    if(!__hidden_slang_runtime::EnsureInitializedLocked(state, arena, outError))
+    if(!__hidden_slang_runtime::EnsureInitializedLocked(state, outError))
         return false;
 
     slang::TargetDesc targetDesc{};
     targetDesc.structureSize = sizeof(slang::TargetDesc);
     targetDesc.format = SLANG_SPIRV;
-    targetDesc.profile = state.globalSession->findProfile("spirv_1_5");
+    targetDesc.profile = state.globalSession->findProfile(MString(s_Spirv15TargetProfile.data(), s_Spirv15TargetProfile.size(), arena).c_str());
 
     slang::SessionDesc sessionDesc{};
     sessionDesc.structureSize = sizeof(slang::SessionDesc);

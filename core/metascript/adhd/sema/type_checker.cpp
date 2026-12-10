@@ -7,14 +7,19 @@
 #include "asset_type_analyzer.h"
 #include "borrow_lifetime_analyzer.h"
 #include "callable_declaration_linker.h"
+#include "const_eval.h"
 #include "constructor_argument_checker.h"
 #include "exception_spec_analyzer.h"
 #include "gpu_partition_analyzer.h"
+#include "type_comparator.h"
 #include "type_layout_analyzer.h"
+#include "type_substitution.h"
 
+#include <core/metascript/adhd/ast/ast_clone.h>
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/contract_semantics.h>
 #include <core/metascript/adhd/ast/keyword_semantics.h>
+#include <core/metascript/adhd/shader_metadata.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -201,6 +206,30 @@ b8 TypeChecker::DoesSynthesizedClassCtorPassArena(const ClassDecl& ctorCls, cons
     return true;
 }
 
+b8 TypeChecker::HasNonImportedInstantiation(const TranslationUnit& unit, const ClassDecl& owner)noexcept{
+    for(const ClassTemplateInstantiation* inst : unit.templateInstantiations){
+        if(inst && !inst->isImported && inst->templateDecl == &owner)
+            return true;
+    }
+    return false;
+}
+
+b8 TypeChecker::checkClassFieldInitializers(ClassDecl& owner, MVector<ParseError>& errors){
+    b8 ok = true;
+    MethodDecl fieldCtx(m_arena);
+    for(FieldDecl* f : owner.fields){
+        if(!f)
+            continue;
+        if(f->defaultExpr && !checkExpr(&owner, {}, false, fieldCtx, *f->defaultExpr, errors))
+            ok = false;
+        for(Expr* arg : f->ctorArgs){
+            if(arg && !checkExpr(&owner, {}, false, fieldCtx, *arg, errors))
+                ok = false;
+        }
+    }
+    return ok;
+}
+
 b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>& errors){
     ScopedAstNodePool astPoolScope(unit.astNodePool);
     b8 ok = true;
@@ -217,15 +246,6 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     if(!CallableDeclarationLinker(m_arena, m_symbols).link(unit, errors))
         ok = false;
 
-    m_cookTimeDeferMode = GpuPartitionAnalyzer::ComputeCookDeferredDeclarations(
-        unit,
-        m_symbols,
-        m_arena,
-        m_requestedCookTimeDeferMode,
-        m_deferGpuCodeOnMissingGeneratedInclude,
-        m_isStandaloneShaderSource
-    );
-
     {
         const auto isReflectedRoot = [](const ClassDecl& c)noexcept -> b8{
             return c.isReflect || c.isSerialize || !c.assetTypeName.empty() || !c.componentTypeName.empty();
@@ -238,7 +258,7 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             const MStringView baseName = m_symbols.resolveBaseTypeName(effective.name);
             ClassDecl* target = m_symbols.findClass(baseName);
             if(target && !target->isImported && !target->isExtern && !target->isSerialize && !target->isGpuPipeline
-                && !target->isMaterialConstant && !target->isMaterialMutable && !target->isMaterialInterface
+                && !target->isMaterialStruct() && !target->isMaterialPatch()
                 && target->assetTypeName.empty() && target->componentTypeName.empty()
                 && target->systemTypeName.empty() && target->subsystemTypeName.empty()
                 && target->templateParams.empty() && !target->isReflect){
@@ -603,6 +623,9 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             ok = false;
     }
 
+    if(!checkGpuTemplateInstantiations(unit, errors))
+        ok = false;
+
     for(ClassDecl* classDecl : unit.classes){
         m_recordGlobalHeaders = !classDecl->isImported && !classDecl->isExtern;
         if(!checkClassDecl(*classDecl, errors))
@@ -614,6 +637,9 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             }
         }
     }
+
+    if(!validateInterfaceDispatchTables(unit, errors))
+        ok = false;
 
     for(MethodDecl* fn : unit.freeFunctions){
         if(fn->isImported || fn->isExtern)
@@ -630,14 +656,41 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             ok = false;
             continue;
         }
-        const b8 deferFnBody = fn->isCookDeferred;
-        if(!deferFnBody){
-            if(!m_parallelValidator.validateMethod(*fn, errors))
-                ok = false;
-            if(!checkMethodBody(nullptr, *fn, errors))
-                ok = false;
-        }
+        if(!m_parallelValidator.validateMethod(*fn, errors))
+            ok = false;
+        if(!checkMethodBody(nullptr, *fn, errors))
+            ok = false;
         fn->isInline = __hidden_adhd_type_checker::ShouldAutoInlineCallable(*fn);
+    }
+
+    for(GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
+        if(!inst)
+            continue;
+        m_recordGlobalHeaders = !inst->isImported;
+        if(inst->concreteKernel){
+            if(!checkCallableSignature(nullptr, *inst->concreteKernel, errors))
+                ok = false;
+            if(inst->concreteKernel->hasBody){
+                if(!m_parallelValidator.validateMethod(*inst->concreteKernel, errors))
+                    ok = false;
+                if(!checkMethodBody(nullptr, *inst->concreteKernel, errors))
+                    ok = false;
+            }
+        }
+        if(inst->concretePipeline){
+            for(MethodDecl* cm : inst->concretePipeline->methods){
+                if(!cm)
+                    continue;
+                if(!checkCallableSignature(inst->concretePipeline, *cm, errors))
+                    ok = false;
+                if(cm->hasBody){
+                    if(!m_parallelValidator.validateMethod(*cm, errors))
+                        ok = false;
+                    if(!checkMethodBody(inst->concretePipeline, *cm, errors))
+                        ok = false;
+                }
+            }
+        }
     }
 
     for(MethodDecl* gpuKernel : m_synthesizedGpuKernels){
@@ -683,15 +736,24 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     }
 
     m_recordGlobalHeaders = false;
+    if(!finalizeGpuPipelineAmplificationPayloads(unit, errors))
+        ok = false;
     GpuPartitionAnalyzer::Analyze(unit, m_symbols, m_arena);
 
     HashSet<const void*, MetaArena> checkedImported(m_arena);
-    if(unit.hasGpuCode && m_cookTimeDeferMode == CookTimeDeferMode::None){
+    {
         b8 checkedAny = true;
+        HashSet<const ClassDecl*, MetaArena> dispatchImplClasses(m_arena);
+        for(const ResolvedInterfaceDispatchTable& table : unit.interfaceDispatchTables){
+            for(const ResolvedInterfaceDispatchEntry& entry : table.entries){
+                if(entry.implClass)
+                    dispatchImplClasses.insert(entry.implClass);
+            }
+        }
         while(checkedAny){
             checkedAny = false;
             for(Stmt* gc : unit.globalConstants){
-                if(!gc || !gc->isImported || gc->isExtern || !gc->isGpuReachable)
+                if(!unit.hasGpuCode || !gc || !gc->isImported || gc->isExtern || !gc->isGpuReachable)
                     continue;
                 if(!checkedImported.insert(gc).second)
                     continue;
@@ -705,35 +767,18 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                 }
             }
             for(ClassDecl* owner : unit.classes){
-                if(!owner || !owner->isImported || owner->isExtern || !owner->isGpuReachable)
+                const b8 isDispatchBound = dispatchImplClasses.find(owner) != dispatchImplClasses.end();
+                if(!owner || !owner->isImported || owner->isExtern || (!owner->isGpuReachable && !isDispatchBound))
                     continue;
-                b8 isNonGpuTemplate = false;
-                if(!owner->templateParams.empty()){
-                    for(const ClassTemplateInstantiation* inst : unit.templateInstantiations){
-                        if(inst && !inst->isImported && inst->templateDecl == owner){
-                            isNonGpuTemplate = true;
-                            break;
-                        }
-                    }
-                }
-                if(isNonGpuTemplate)
+                if(!owner->templateParams.empty() && HasNonImportedInstantiation(unit, *owner))
                     continue;
                 if(checkedImported.insert(owner).second){
                     checkedAny = true;
-                    MethodDecl fieldCtx(m_arena);
-                    for(FieldDecl* f : owner->fields){
-                        if(!f)
-                            continue;
-                        if(f->defaultExpr && !checkExpr(owner, {}, false, fieldCtx, *f->defaultExpr, errors))
-                            ok = false;
-                        for(Expr* arg : f->ctorArgs){
-                            if(arg && !checkExpr(owner, {}, false, fieldCtx, *arg, errors))
-                                ok = false;
-                        }
-                    }
+                    if(!checkClassFieldInitializers(*owner, errors))
+                        ok = false;
                 }
                 for(MethodDecl* method : owner->methods){
-                    if(!method || !method->isImported || method->isExtern || !method->hasBody || !method->isGpuReachable)
+                    if(!method || !method->isImported || method->isExtern || !method->hasBody || (!method->isGpuReachable && !isDispatchBound))
                         continue;
                     if(!checkedImported.insert(method).second)
                         continue;
@@ -758,32 +803,18 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
 
     if(!m_layoutOptimizer.optimizeTranslationUnit(unit, errors))
         ok = false;
+    if(!finalizeGpuPipelineRayTracingSizes(unit, errors))
+        ok = false;
 
     m_recordGlobalHeaders = true;
     for(ClassDecl* owner : unit.classes){
         if(!owner->isImported || owner->isExtern || owner->templateParams.empty())
             continue;
-        b8 emitsMethods = false;
-        for(const ClassTemplateInstantiation* inst : unit.templateInstantiations){
-            if(inst && !inst->isImported && inst->templateDecl == owner){
-                emitsMethods = true;
-                break;
-            }
-        }
-        if(!emitsMethods)
+        if(!HasNonImportedInstantiation(unit, *owner))
             continue;
         if(checkedImported.insert(owner).second){
-            MethodDecl fieldCtx(m_arena);
-            for(FieldDecl* f : owner->fields){
-                if(!f)
-                    continue;
-                if(f->defaultExpr && !checkExpr(owner, {}, false, fieldCtx, *f->defaultExpr, errors))
-                    ok = false;
-                for(Expr* arg : f->ctorArgs){
-                    if(arg && !checkExpr(owner, {}, false, fieldCtx, *arg, errors))
-                        ok = false;
-                }
-            }
+            if(!checkClassFieldInitializers(*owner, errors))
+                ok = false;
         }
         for(MethodDecl* method : owner->methods){
             if(method->hasBody && !method->isExtern && checkedImported.find(method) == checkedImported.end() && !checkMethodBody(owner, *method, errors))
@@ -1195,10 +1226,540 @@ MStringView TypeChecker::resolveScopeAccessEnumTypeName(const ClassDecl* ownerCl
             return gcTypeName;
         return {};
     }
+    if(expr.scopeChain.size() == 3u && !expr.lhs && !KeywordSemantics::IsThisKeyword(expr.text)){
+        if(const EnumDecl* variantEnum = m_symbols.findGpuVariantEnum(expr.scopeChain[0], expr.scopeChain[1]))
+            return variantEnum->name;
+    }
     const MStringView resolvedRoot = m_symbols.resolveBaseTypeName(rootName);
     if(!resolvedRoot.empty() && m_symbols.isEnumType(resolvedRoot))
         return resolvedRoot;
     return {};
+}
+
+b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors){
+    b8 ok = true;
+
+    const auto containsTypeAliasRef = [&](const auto& self, const TypeRef* const tr, const u32 depth) -> b8{
+        if(!tr || depth > 16u)
+            return false;
+        if(m_symbols.findTypeAlias(tr->name) != nullptr)
+            return true;
+        for(const TypeArg& ta : tr->templateArgs){
+            if(ta.type && self(self, ta.type, depth + 1u))
+                return true;
+        }
+        if(tr->isFuncType){
+            if(tr->funcReturnType && self(self, tr->funcReturnType, depth + 1u))
+                return true;
+            for(const FuncParamType& fp : tr->funcParams){
+                if(fp.type && self(self, fp.type, depth + 1u))
+                    return true;
+            }
+        }
+        return false;
+    };
+
+    const auto substituteTypeForInst = [&](const TypeRef* const srcType, const Span<const TemplateParamDecl> params, const Span<const TypeArg> args) -> TypeRef*{
+        if(!srcType)
+            return nullptr;
+        TypeRef* cloned = CloneTypeRef(m_arena, srcType);
+        const TypeRef* sub = m_symbols.substituteTypeParams(*cloned, params, args);
+        return sub ? CloneTypeRef(m_arena, sub) : cloned;
+    };
+
+    const auto substituteNumThreadsForInst = [&](
+        const Array<MStringView, 3u>& srcDims,
+        const Span<const TemplateParamDecl> params,
+        const Span<const TypeArg> args,
+        const SourceSpan errSpan,
+        Array<MStringView, 3u>& outDims
+    ) -> b8{
+        outDims = srcDims;
+        b8 dimsOk = true;
+        for(usize d = 0u; d < 3u; ++d){
+            const MStringView dim = srcDims[d];
+            if(dim.empty() || IsAsciiDigit(dim[0]))
+                continue;
+            for(usize pi = 0u; pi < params.size() && pi < args.size(); ++pi){
+                if(params[pi].name != dim || !params[pi].constValueType)
+                    continue;
+                i64 evalVal = 0;
+                if(!args[pi].constantExpr || !TryEvaluateExprConstant(args[pi].constantExpr, m_symbols, 0u, nullptr, evalVal) || evalVal <= 0){
+                    reportError(errors, errSpan, "threadgroup dimension must be a positive integer >= 1");
+                    dimsOk = false;
+                    break;
+                }
+                MString buf(m_arena);
+                AppendUnsignedDecimal(buf, static_cast<u64>(evalVal));
+                outDims[d] = InternArenaString(m_arena, MStringView(buf.data(), buf.size()));
+                break;
+            }
+        }
+        return dimsOk;
+    };
+
+    const auto substituteAttrTextForInst = [&](
+        const MStringView srcText,
+        const Span<const TemplateParamDecl> params,
+        const Span<const TypeArg> args,
+        const SourceSpan errSpan
+    ) -> MStringView{
+        if(srcText.empty() || IsAsciiDigit(srcText[0]))
+            return srcText;
+        for(usize pi = 0u; pi < params.size() && pi < args.size(); ++pi){
+            if(params[pi].name != srcText || !params[pi].constValueType)
+                continue;
+            i64 evalVal = 0;
+            if(!args[pi].constantExpr || !TryEvaluateExprConstant(args[pi].constantExpr, m_symbols, 0u, nullptr, evalVal) || evalVal <= 0){
+                reportError(errors, errSpan, "shader stage attribute constant template parameter must evaluate to a positive integer >= 1");
+                ok = false;
+                return srcText;
+            }
+            MString buf(m_arena);
+            AppendUnsignedDecimal(buf, static_cast<u64>(evalVal));
+            return InternArenaString(m_arena, MStringView(buf.data(), buf.size()));
+        }
+        return srcText;
+    };
+
+    const auto cloneMethodForGpuInst = [&](
+        const MethodDecl& orig,
+        const ClassDecl* const concreteOwner,
+        const MStringView newName,
+        const Span<const TemplateParamDecl> params,
+        const Span<const TypeArg> args,
+        const b8 overrideImported,
+        const MStringView overrideImportedSourceFile
+    ) -> MethodDecl*{
+        MethodDecl* cm = AllocateAstNode<MethodDecl>(m_arena);
+        cm->declaringClass = concreteOwner;
+        cm->access = orig.access;
+        cm->ownerClassName = concreteOwner ? concreteOwner->name : MStringView{};
+        cm->returnType = substituteTypeForInst(orig.returnType, params, args);
+        cm->name = newName;
+        cm->params.reserve(orig.params.size());
+        for(const ParamDecl& p : orig.params){
+            ParamDecl cp = p;
+            cp.type = substituteTypeForInst(p.type, params, args);
+            cm->params.push_back(cp);
+        }
+        cm->body.reserve(orig.body.size());
+        {
+            const auto subTypeFn = [&](const TypeRef* const t) -> TypeRef*{
+                return substituteTypeForInst(t, params, args);
+            };
+            const auto subConstFn = [&](const MStringView ident, Span<const MStringView> shadowedLocals) -> Expr*{
+                if(ident.empty())
+                    return nullptr;
+                for(const MStringView shadowed : shadowedLocals){
+                    if(shadowed == ident)
+                        return nullptr;
+                }
+                for(usize pi = 0u; pi < params.size() && pi < args.size(); ++pi){
+                    if(params[pi].name == ident && params[pi].constValueType && args[pi].constantExpr)
+                        return CloneExprAst(m_arena, *args[pi].constantExpr);
+                }
+                return nullptr;
+            };
+            MVector<MStringView> shadowedLocals(m_arena);
+            for(const ParamDecl& cp : orig.params){
+                if(!cp.name.empty())
+                    shadowedLocals.push_back(cp.name);
+            }
+            for(const Stmt* s : orig.body){
+                cm->body.push_back(s
+                    ? CloneStmtAstWithSubstitution(m_arena, *s, subTypeFn, subConstFn, shadowedLocals)
+                    : nullptr);
+            }
+        }
+        cm->span = orig.span;
+        cm->hasBody = orig.hasBody;
+        cm->isConst = orig.isConst;
+        cm->isOverride = orig.isOverride;
+        cm->isConstructor = orig.isConstructor;
+        cm->isDestructor = orig.isDestructor;
+        cm->isOperator = orig.isOperator;
+        cm->isInline = orig.isInline;
+        cm->usesScratchArena = orig.usesScratchArena;
+        cm->cppNamespace = orig.cppNamespace;
+        cm->cppExportName = orig.cppExportName;
+        cm->requiredHeader = orig.requiredHeader;
+        cm->slangExportName = orig.slangExportName;
+        cm->slangRequiredHeader = orig.slangRequiredHeader;
+        cm->importedTopInclude = orig.importedTopInclude;
+        cm->importedSourceFile = overrideImportedSourceFile;
+        cm->shaderStage = orig.shaderStage;
+        cm->outputTopology = orig.outputTopology;
+        cm->tessDomain = orig.tessDomain;
+        cm->tessPartitioning = orig.tessPartitioning;
+        cm->patchConstantFunc = orig.patchConstantFunc;
+        cm->outputControlPointsText = orig.outputControlPointsText;
+        cm->maxTessFactorText = orig.maxTessFactorText;
+        cm->maxVertexCountText = orig.maxVertexCountText;
+        cm->geometryInstanceCountText = orig.geometryInstanceCountText;
+        cm->returnSemantic = orig.returnSemantic;
+        cm->shaderOptLevel = orig.shaderOptLevel;
+        cm->shaderCustomName = orig.shaderCustomName;
+        cm->shaderDefines.reserve(orig.shaderDefines.size());
+        for(const ShaderDefineAxis& sd : orig.shaderDefines)
+            cm->shaderDefines.push_back(sd);
+        cm->numThreads = orig.numThreads;
+        cm->hasNumThreads = orig.hasNumThreads;
+        cm->waveSizeText = orig.waveSizeText;
+        cm->waveSize = orig.waveSize;
+        cm->hasWaveSize = orig.hasWaveSize;
+        cm->hasShaderOpt = orig.hasShaderOpt;
+        cm->isGpuKernel = orig.isGpuKernel;
+        cm->isMaterialLoader = orig.isMaterialLoader;
+        cm->isSynthesizedGpuHelper = orig.isSynthesizedGpuHelper;
+        cm->isCapturedByGpuFor = orig.isCapturedByGpuFor;
+        cm->gpuKernelDim = orig.gpuKernelDim;
+        cm->isEarlyDepthStencil = orig.isEarlyDepthStencil;
+        cm->isStatic = orig.isStatic;
+        cm->returnsReference = orig.returnsReference;
+        cm->isImported = overrideImported;
+        return cm;
+    };
+
+    const TypeComparator comparator(m_symbols);
+    MVector<MString> localResolvedVirtualNames(m_arena);
+
+    for(const MethodDecl* fn : unit.freeFunctions){
+        if(!fn || fn->isImported || fn->isExtern || !fn->isGpuKernel || !fn->templateParams.empty())
+            continue;
+        MString assetName = !fn->shaderCustomName.empty()
+            ? MString(fn->shaderCustomName.data(), fn->shaderCustomName.size(), m_arena)
+            : ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(unit.shaderVirtualFilePath, fn->name, m_arena);
+        localResolvedVirtualNames.push_back(Move(assetName));
+    }
+    for(const ClassDecl* cls : unit.classes){
+        if(!cls || cls->isImported || cls->isExtern || !cls->isGpuPipeline || !cls->templateParams.empty())
+            continue;
+        for(const MethodDecl* m : cls->methods){
+            if(!m || m->access != AccessSpecifier::Public || m->isConstructor || m->isDestructor || m->isOperator || !m->hasBody)
+                continue;
+            MString entryName(m_arena);
+            entryName.append(cls->name.data(), cls->name.size()).push_back('_');
+            entryName.append(m->name.data(), m->name.size());
+            MString assetName(m_arena);
+            if(!m->shaderCustomName.empty()){
+                assetName.assign(m->shaderCustomName.data(), m->shaderCustomName.size());
+            }
+            else if(!cls->shaderCustomName.empty()){
+                assetName.append(cls->shaderCustomName.data(), cls->shaderCustomName.size()).push_back('/');
+                assetName.append(m->name.data(), m->name.size());
+            }
+            else{
+                assetName = ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(unit.shaderVirtualFilePath, MStringView(entryName.data(), entryName.size()), m_arena);
+            }
+            localResolvedVirtualNames.push_back(Move(assetName));
+        }
+    }
+
+    for(usize instIdx = 0u; instIdx < unit.gpuTemplateInstantiations.size(); ++instIdx){
+        GpuTemplateInstantiation* const inst = unit.gpuTemplateInstantiations[instIdx];
+        if(!inst)
+            continue;
+        m_recordGlobalHeaders = !inst->isImported;
+
+        MethodDecl* const kernel = m_symbols.findGpuKernel(inst->targetName);
+        ClassDecl* pipeline = m_symbols.findClass(inst->targetName);
+        if(pipeline && !pipeline->isGpuPipeline)
+            pipeline = nullptr;
+
+        if(!kernel && !pipeline){
+            reportError(errors, inst->span, "'gpu_instantiate' target must name a templated '[gpu_kernel]' function or '[gpu_pipeline]' class");
+            ok = false;
+            continue;
+        }
+        const Span<const TemplateParamDecl> tmplParams = kernel
+            ? Span<const TemplateParamDecl>(kernel->templateParams.data(), kernel->templateParams.size())
+            : Span<const TemplateParamDecl>(pipeline->templateParams.data(), pipeline->templateParams.size());
+        if(tmplParams.empty()){
+            reportError(errors, inst->span, "'gpu_instantiate' target must declare template parameters");
+            ok = false;
+            continue;
+        }
+
+        const ClassDecl* const enclosingClass = pipeline;
+        const MethodDecl* const enclosingMethod = kernel;
+        if(!checkTemplateArgBounds(tmplParams, Span<TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()), enclosingClass, enclosingMethod, inst->span, errors)){
+            ok = false;
+            continue;
+        }
+        if(!checkTemplateArgTypes(Span<TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()), enclosingClass, enclosingMethod, inst->span, errors)){
+            ok = false;
+            continue;
+        }
+
+        b8 hasTypeAliasArg = false;
+        for(const TypeArg& ta : inst->templateArgs){
+            if(ta.type && containsTypeAliasRef(containsTypeAliasRef, ta.type, 0u)){
+                reportError(errors, inst->span, "'gpu_instantiate' type arguments must use canonical concrete types, not 'type' aliases");
+                hasTypeAliasArg = true;
+                ok = false;
+                break;
+            }
+        }
+        if(hasTypeAliasArg)
+            continue;
+
+        MString canonicalSig(m_arena);
+        MStringView canonErr;
+        if(!ShaderMetadataExtractor::TryFormatCanonicalGpuTemplateArgs(
+                Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()),
+                m_arena,
+                canonicalSig,
+                canonErr
+            )){
+            reportError(errors, inst->span, canonErr.empty() ? MStringView("non-canonical argument in 'gpu_instantiate'") : canonErr);
+            ok = false;
+            continue;
+        }
+
+        inst->canonicalArgSig = InternArenaString(m_arena, MStringView(canonicalSig.data(), canonicalSig.size()));
+        const MString mangledSuffix = ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(inst->canonicalArgSig, m_arena);
+        inst->mangledSuffix = InternArenaString(m_arena, MStringView(mangledSuffix.data(), mangledSuffix.size()));
+        const MString mangledEntryBase = ShaderMetadataExtractor::FormatGpuTemplateEntryBase(inst->targetName, inst->mangledSuffix, m_arena);
+        inst->mangledEntryBase = InternArenaString(m_arena, MStringView(mangledEntryBase.data(), mangledEntryBase.size()));
+
+        b8 duplicateInst = false;
+        for(usize prevIdx = 0u; prevIdx < instIdx; ++prevIdx){
+            const GpuTemplateInstantiation* prev = unit.gpuTemplateInstantiations[prevIdx];
+            if(!prev || prev->targetName != inst->targetName)
+                continue;
+            if(comparator.areTemplateArgListsEqual(Span<const TypeArg>(prev->templateArgs.data(), prev->templateArgs.size()), Span<const TypeArg>(inst->templateArgs.data(), inst->templateArgs.size()))){
+                reportError(errors, inst->span, "duplicate 'gpu_instantiate' for the same target and template arguments");
+                duplicateInst = true;
+                ok = false;
+                break;
+            }
+        }
+        if(duplicateInst)
+            continue;
+
+        const Span<const TypeArg> instArgs(inst->templateArgs.data(), inst->templateArgs.size());
+        const MStringView effectiveVirtualPath = inst->isImported ? inst->importedSourceFile : unit.shaderVirtualFilePath;
+
+        if(kernel){
+            inst->templateKernel = kernel;
+            MethodDecl* concrete = cloneMethodForGpuInst(*kernel, nullptr, inst->mangledEntryBase, tmplParams, instArgs, inst->isImported, inst->importedSourceFile);
+            if(inst->hasShaderOpt){
+                concrete->hasShaderOpt = true;
+                concrete->shaderOptLevel = inst->shaderOptLevel;
+            }
+            const MString assetName = ShaderMetadataExtractor::ResolveGpuTemplateKernelAssetName(
+                kernel->shaderCustomName,
+                inst->shaderCustomName,
+                inst->mangledSuffix,
+                inst->mangledEntryBase,
+                effectiveVirtualPath,
+                m_arena
+            );
+            concrete->shaderCustomName = InternArenaString(m_arena, MStringView(assetName.data(), assetName.size()));
+            if(!inst->isImported){
+                for(const MString& existing : localResolvedVirtualNames){
+                    if(existing == assetName){
+                        reportError(errors, inst->span, "duplicate resolved shader virtual name from 'gpu_instantiate'");
+                        ok = false;
+                        break;
+                    }
+                }
+                localResolvedVirtualNames.push_back(MString(assetName.data(), assetName.size(), m_arena));
+            }
+            if(concrete->hasNumThreads){
+                Array<MStringView, 3u> subDims{};
+                if(!substituteNumThreadsForInst(kernel->numThreads, tmplParams, instArgs, inst->span, subDims))
+                    ok = false;
+                concrete->numThreads = subDims;
+                if(!validateThreadgroupDimensions(concrete->numThreads, inst->span, errors))
+                    ok = false;
+            }
+            if(concrete->hasWaveSize){
+                concrete->waveSizeText = substituteAttrTextForInst(kernel->waveSizeText, tmplParams, instArgs, inst->span);
+                if(!validateWaveSizeAttribute(concrete->waveSizeText, inst->span, concrete->waveSize, errors))
+                    ok = false;
+            }
+            for(const ParamDecl& cp : concrete->params){
+                if(!cp.type)
+                    continue;
+                MStringView gpuParamErr;
+                if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*cp.type, cp.mode, m_symbols, gpuParamErr)){
+                    reportError(errors, inst->span, gpuParamErr);
+                    ok = false;
+                }
+            }
+            inst->concreteKernel = concrete;
+        }
+        else if(pipeline){
+            inst->templatePipeline = pipeline;
+            ClassDecl* concrete = AllocateAstNode<ClassDecl>(m_arena);
+            concrete->name = inst->mangledEntryBase;
+            concrete->span = pipeline->span;
+            concrete->cppNamespace = pipeline->cppNamespace;
+            concrete->importedTopInclude = pipeline->importedTopInclude;
+            concrete->importedSourceFile = inst->importedSourceFile;
+            concrete->shaderOptLevel = pipeline->shaderOptLevel;
+            concrete->shaderCustomName = pipeline->shaderCustomName;
+            concrete->hasShaderOpt = pipeline->hasShaderOpt;
+            concrete->isImported = inst->isImported;
+            concrete->isGpuPipeline = true;
+            concrete->pipelineState.hasTopology = pipeline->pipelineState.hasTopology;
+            concrete->pipelineState.primitiveType = pipeline->pipelineState.primitiveType;
+            concrete->pipelineState.patchControlPoints = pipeline->pipelineState.patchControlPoints;
+            concrete->pipelineState.hasRaster = pipeline->pipelineState.hasRaster;
+            concrete->pipelineState.fillMode = pipeline->pipelineState.fillMode;
+            concrete->pipelineState.cullMode = pipeline->pipelineState.cullMode;
+            concrete->pipelineState.frontCounterClockwise = pipeline->pipelineState.frontCounterClockwise;
+            concrete->pipelineState.depthClipEnable = pipeline->pipelineState.depthClipEnable;
+            concrete->pipelineState.depthBias = pipeline->pipelineState.depthBias;
+            concrete->pipelineState.depthBiasClamp = pipeline->pipelineState.depthBiasClamp;
+            concrete->pipelineState.slopeScaledDepthBias = pipeline->pipelineState.slopeScaledDepthBias;
+            concrete->pipelineState.hasDepthStencil = pipeline->pipelineState.hasDepthStencil;
+            concrete->pipelineState.depthTestEnable = pipeline->pipelineState.depthTestEnable;
+            concrete->pipelineState.depthWriteEnable = pipeline->pipelineState.depthWriteEnable;
+            concrete->pipelineState.depthFunc = pipeline->pipelineState.depthFunc;
+            concrete->pipelineState.stencilEnable = pipeline->pipelineState.stencilEnable;
+            concrete->pipelineState.stencilReadMask = pipeline->pipelineState.stencilReadMask;
+            concrete->pipelineState.stencilWriteMask = pipeline->pipelineState.stencilWriteMask;
+            concrete->pipelineState.stencilRefValue = pipeline->pipelineState.stencilRefValue;
+            concrete->pipelineState.dynamicStencilRef = pipeline->pipelineState.dynamicStencilRef;
+            concrete->pipelineState.frontFaceStencil = pipeline->pipelineState.frontFaceStencil;
+            concrete->pipelineState.backFaceStencil = pipeline->pipelineState.backFaceStencil;
+            concrete->pipelineState.hasBlend = pipeline->pipelineState.hasBlend;
+            concrete->pipelineState.alphaToCoverageEnable = pipeline->pipelineState.alphaToCoverageEnable;
+            concrete->pipelineState.blendTargets.reserve(pipeline->pipelineState.blendTargets.size());
+            for(const GpuPipelineBlendTargetState& bt : pipeline->pipelineState.blendTargets)
+                concrete->pipelineState.blendTargets.push_back(bt);
+            concrete->pipelineState.hasDeclaredFramebufferInfo = pipeline->pipelineState.hasDeclaredFramebufferInfo;
+            concrete->pipelineState.hasRtFormats = pipeline->pipelineState.hasRtFormats;
+            concrete->pipelineState.rtFormats.reserve(pipeline->pipelineState.rtFormats.size());
+            for(const MStringView fmt : pipeline->pipelineState.rtFormats)
+                concrete->pipelineState.rtFormats.push_back(fmt);
+            concrete->pipelineState.hasDepthFormat = pipeline->pipelineState.hasDepthFormat;
+            concrete->pipelineState.depthFormat = pipeline->pipelineState.depthFormat;
+            concrete->pipelineState.hasSampleCount = pipeline->pipelineState.hasSampleCount;
+            concrete->pipelineState.sampleCount = pipeline->pipelineState.sampleCount;
+            concrete->pipelineState.hasRayTracing = pipeline->pipelineState.hasRayTracing;
+            concrete->pipelineState.maxPayloadSize = pipeline->pipelineState.maxPayloadSize;
+            concrete->pipelineState.maxAttributeSize = pipeline->pipelineState.maxAttributeSize;
+            concrete->pipelineState.maxRecursionDepth = pipeline->pipelineState.maxRecursionDepth;
+            concrete->pipelineState.allowOpacityMicromaps = pipeline->pipelineState.allowOpacityMicromaps;
+            concrete->pipelineState.allowClusterAccelerationStructures = pipeline->pipelineState.allowClusterAccelerationStructures;
+            concrete->pipelineState.allowSpheres = pipeline->pipelineState.allowSpheres;
+            concrete->pipelineState.allowLinearSweptSpheres = pipeline->pipelineState.allowLinearSweptSpheres;
+            concrete->pipelineState.rayHitGroups.reserve(pipeline->pipelineState.rayHitGroups.size());
+            for(const GpuPipelineRayHitGroupState& hg : pipeline->pipelineState.rayHitGroups)
+                concrete->pipelineState.rayHitGroups.push_back(hg);
+            concrete->shaderDefines.reserve(pipeline->shaderDefines.size());
+            for(const ShaderDefineAxis& sd : pipeline->shaderDefines)
+                concrete->shaderDefines.push_back(sd);
+
+            concrete->methods.reserve(pipeline->methods.size());
+            for(const MethodDecl* origM : pipeline->methods){
+                if(!origM)
+                    continue;
+                MethodDecl* cm = cloneMethodForGpuInst(*origM, concrete, origM->name, tmplParams, instArgs, inst->isImported, inst->importedSourceFile);
+                if(cm->access == AccessSpecifier::Public && !cm->isConstructor && !cm->isDestructor && !cm->isOperator && cm->hasBody){
+                    for(ParamDecl& cp : cm->params){
+                        cp.geometryInputPrimitive = GeometryInputPrimitiveKind::None;
+                        cp.isPatchConstantInput = false;
+                        cp.shaderInterpolationMask &= ~ShaderInterpolationFlags::PerPrimitive;
+                    }
+                    if(cm->name == "mesh")
+                        cm->outputTopology = {};
+                    if(cm->name == "hull" || cm->name == "domain")
+                        cm->tessDomain = {};
+                    if(cm->name == "hull"){
+                        cm->outputControlPointsText = {};
+                        cm->patchConstantFunc = {};
+                    }
+                }
+                if(inst->hasShaderOpt && !origM->hasShaderOpt){
+                    cm->hasShaderOpt = true;
+                    cm->shaderOptLevel = inst->shaderOptLevel;
+                }
+                if(cm->access == AccessSpecifier::Public && !cm->isConstructor && !cm->isDestructor && !cm->isOperator && cm->hasBody){
+                    const MString stageAssetName = ShaderMetadataExtractor::ResolveGpuTemplatePipelineStageAssetName(
+                        pipeline->shaderCustomName,
+                        inst->shaderCustomName,
+                        origM->shaderCustomName,
+                        inst->mangledSuffix,
+                        inst->mangledEntryBase,
+                        origM->name,
+                        effectiveVirtualPath,
+                        m_arena
+                    );
+                    cm->shaderCustomName = InternArenaString(m_arena, MStringView(stageAssetName.data(), stageAssetName.size()));
+                    if(!inst->isImported){
+                        for(const MString& existing : localResolvedVirtualNames){
+                            if(existing == stageAssetName){
+                                reportError(errors, inst->span, "duplicate resolved shader virtual name across 'gpu_instantiate' stages");
+                                ok = false;
+                                break;
+                            }
+                        }
+                        localResolvedVirtualNames.push_back(MString(stageAssetName.data(), stageAssetName.size(), m_arena));
+                    }
+                    if(cm->hasNumThreads){
+                        Array<MStringView, 3u> subDims{};
+                        if(!substituteNumThreadsForInst(origM->numThreads, tmplParams, instArgs, inst->span, subDims))
+                            ok = false;
+                        cm->numThreads = subDims;
+                        if(!validateThreadgroupDimensions(cm->numThreads, inst->span, errors))
+                            ok = false;
+                    }
+                    if(cm->hasWaveSize){
+                        cm->waveSizeText = substituteAttrTextForInst(origM->waveSizeText, tmplParams, instArgs, inst->span);
+                        if(!validateWaveSizeAttribute(cm->waveSizeText, inst->span, cm->waveSize, errors))
+                            ok = false;
+                    }
+                    cm->outputControlPointsText = substituteAttrTextForInst(origM->outputControlPointsText, tmplParams, instArgs, inst->span);
+                    cm->maxTessFactorText = substituteAttrTextForInst(origM->maxTessFactorText, tmplParams, instArgs, inst->span);
+                    cm->maxVertexCountText = substituteAttrTextForInst(origM->maxVertexCountText, tmplParams, instArgs, inst->span);
+                    cm->geometryInstanceCountText = substituteAttrTextForInst(origM->geometryInstanceCountText, tmplParams, instArgs, inst->span);
+                }
+                concrete->methods.push_back(cm);
+            }
+
+            prepareGpuPipelineStageIoParams(*concrete);
+
+            const MethodDecl* const patchConstMethod = GpuPartitionAnalyzer::FindGpuPipelinePatchConstantMethod(*concrete);
+            for(const MethodDecl* cm : concrete->methods){
+                const b8 isPublicStage = cm && cm->access == AccessSpecifier::Public && !cm->isConstructor && !cm->isDestructor && !cm->isOperator;
+                const b8 isPatchConst = cm && (cm == patchConstMethod);
+                if(!isPublicStage && !isPatchConst)
+                    continue;
+                if(isPublicStage && !validateTessAndGeometryMethodAttrs(concrete, *cm, cm->name, inst->span, errors))
+                    ok = false;
+                for(usize pi = 0u; pi < cm->params.size(); ++pi){
+                    const ParamDecl& cp = cm->params[pi];
+                    if(!validateGpuPipelineStageParamAttribute(*concrete, *cm, cp, inst->span, errors))
+                        ok = false;
+                    if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*concrete, *cm, pi, cp, m_symbols) || !cp.type)
+                        continue;
+                    MStringView gpuParamErr;
+                    if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*cp.type, cp.mode, m_symbols, gpuParamErr)){
+                        reportError(errors, inst->span, gpuParamErr);
+                        ok = false;
+                    }
+                }
+            }
+
+            if(!validateGpuPipelineGraphicsChain(*concrete, errors))
+                ok = false;
+            if(!validateGpuPipelineMeshAndFragment(*concrete, errors))
+                ok = false;
+
+            if(!validateGpuPipelineState(*concrete, errors))
+                ok = false;
+
+            inst->concretePipeline = concrete;
+        }
+    }
+
+    m_recordGlobalHeaders = false;
+    return ok;
 }
 
 

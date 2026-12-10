@@ -1,0 +1,27 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/mesh/surface.adhd"
+#include "smoke_surface.adhd"
+#include "smoke_material_color.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSmokeTransparentSurfaceProvider : INwbMaterialSurfaceProvider{
+    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+        const NwbSmokeSurfaceInterface mat = GpuLoadMaterial<NwbSmokeSurfaceInterface>(inputs.material);
+        const VectorHalf tinted = VectorHalf(mat.surface.base_color) * VectorHalf(mat.runtime.color_tint);
+        const VectorHalf tintedRgb = VectorHalf(tinted.xyz, 0.0h);
+        const VectorHalf baseColor = NwbSmokeMaterialVertexColor(tintedRgb);
+        return NwbMakeGlassSurface(baseColor, VectorSingle(inputs.normal), s_ShaderMeshSurfaceIorGlass, tintedRgb, tinted.w);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

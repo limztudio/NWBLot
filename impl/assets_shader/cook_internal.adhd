@@ -10,14 +10,6 @@ b8 ValidateNonEmptyCompilerVersionText(in StringView compilerPathText, in String
     return false;
 }
 
-b8 IsExternallyPlannedMacroInclude(in Span<StringView> externallyPlannedMacroIncludes, in StringView includeName){
-    for(in StringView name : externallyPlannedMacroIncludes){
-        if(name == includeName)
-            return true;
-    }
-    return false;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

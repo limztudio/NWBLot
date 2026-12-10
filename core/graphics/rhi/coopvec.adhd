@@ -66,6 +66,12 @@ extern class CooperativeVectorMatrixLayoutDesc{
     usize stride;
     CooperativeVectorDataType type;
     CooperativeVectorMatrixLayout layout;
+    CooperativeVectorMatrixLayoutDesc setBuffer(...);
+    CooperativeVectorMatrixLayoutDesc setOffset(...);
+    CooperativeVectorMatrixLayoutDesc setSize(...);
+    CooperativeVectorMatrixLayoutDesc setStride(...);
+    CooperativeVectorMatrixLayoutDesc setType(...);
+    CooperativeVectorMatrixLayoutDesc setLayout(...);
 };
 
 

@@ -4,81 +4,13 @@
 
 #include "switch_statement_emitter.h"
 #include "parallel_statement_emitter.h"
+#include "../codegen_common.h"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_BEGIN
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-namespace __hidden_adhd_switch_statement_emitter{
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[[nodiscard]] b8 StatementsContainBreak(const Span<const Stmt* const> statements)noexcept{
-    for(const Stmt* s : statements){
-        if(!s)
-            continue;
-        if(s->kind == StmtKind::Break)
-            return true;
-        if(s->kind == StmtKind::Block || s->kind == StmtKind::If){
-            if(StatementsContainBreak(s->statements) || StatementsContainBreak(s->elseStatements))
-                return true;
-        }
-    }
-    return false;
-}
-
-[[nodiscard]] b8 StatementsContainOuterLoopContinue(const Span<const Stmt* const> statements)noexcept{
-    for(const Stmt* s : statements){
-        if(!s)
-            continue;
-        if(s->kind == StmtKind::Continue)
-            return true;
-        if(s->kind == StmtKind::Block || s->kind == StmtKind::If){
-            if(StatementsContainOuterLoopContinue(s->statements) || StatementsContainOuterLoopContinue(s->elseStatements))
-                return true;
-        }
-        else if(s->kind == StmtKind::Switch){
-            for(const SwitchCase& sc : s->switchCases){
-                if(StatementsContainOuterLoopContinue(sc.statements))
-                    return true;
-            }
-        }
-    }
-    return false;
-}
-
-[[nodiscard]] b8 CaseNeedsDoWhileBreakLowering(const Span<const Stmt* const> statements)noexcept{
-    for(usize i = 0u; i < statements.size(); ++i){
-        const Stmt* s = statements[i];
-        if(!s)
-            continue;
-        const b8 isLast = (i + 1u == statements.size())
-            || (i + 2u == statements.size() && statements.back() && statements.back()->kind == StmtKind::Break);
-        if(s->kind == StmtKind::Break && !isLast)
-            return true;
-        if(s->kind == StmtKind::Block || s->kind == StmtKind::If){
-            if(!isLast && (StatementsContainBreak(s->statements) || StatementsContainBreak(s->elseStatements)))
-                return true;
-            if(CaseNeedsDoWhileBreakLowering(s->statements) || CaseNeedsDoWhileBreakLowering(s->elseStatements))
-                return true;
-        }
-    }
-    return false;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -152,9 +84,9 @@ void SwitchStatementEmitter::emit(MString& out, const Stmt& stmt, const u32 inde
         b8 needsEarlyBreakLowering = false;
         b8 hasOuterContinue = false;
         for(const SwitchCase& sc : stmt.switchCases){
-            if(__hidden_adhd_switch_statement_emitter::CaseNeedsDoWhileBreakLowering(sc.statements))
+            if(CaseNeedsDoWhileBreakLowering(sc.statements))
                 needsEarlyBreakLowering = true;
-            if(__hidden_adhd_switch_statement_emitter::StatementsContainOuterLoopContinue(sc.statements))
+            if(StatementsContainOuterLoopContinue(sc.statements))
                 hasOuterContinue = true;
         }
         const b8 needsDoWhileWrap = needsEarlyBreakLowering && !hasOuterContinue;
@@ -192,24 +124,18 @@ void SwitchStatementEmitter::emit(MString& out, const Stmt& stmt, const u32 inde
         usize defaultGroupEnd = stmt.switchCases.size();
         usize idx = 0u;
         while(idx < stmt.switchCases.size()){
-            usize groupEnd = idx;
-            b8 groupHasDefault = stmt.switchCases[idx].isDefault;
-            while(groupEnd + 1u < stmt.switchCases.size() && stmt.switchCases[groupEnd].statements.empty()){
-                ++groupEnd;
-                if(stmt.switchCases[groupEnd].isDefault)
-                    groupHasDefault = true;
-            }
+            const SwitchCaseGroup group = AdvanceSwitchCaseGroup(Span<const SwitchCase>(stmt.switchCases.data(), stmt.switchCases.size()), idx);
 
-            if(groupHasDefault){
-                defaultGroupEnd = groupEnd;
-                idx = groupEnd + 1u;
+            if(group.hasDefault){
+                defaultGroupEnd = group.endIndex;
+                idx = group.endIndex + 1u;
                 continue;
             }
 
             m_emitter.emitIndent(out, bodyIndent);
             out.append(firstBranch ? "if(" : "else if(");
             b8 firstCond = true;
-            for(usize k = idx; k <= groupEnd; ++k){
+            for(usize k = idx; k <= group.endIndex; ++k){
                 if(stmt.switchCases[k].isDefault)
                     continue;
                 if(!firstCond)
@@ -225,11 +151,11 @@ void SwitchStatementEmitter::emit(MString& out, const Stmt& stmt, const u32 inde
             }
             out.append("){\r\n");
             firstBranch = false;
-            m_emitter.emitWaveScopeGuardIfNeeded(out, stmt.switchCases[groupEnd].statements, bodyIndent + 1u);
-            emitIfChainStatements(out, stmt.switchCases[groupEnd].statements, bodyIndent + 1u);
+            m_emitter.emitWaveScopeGuardIfNeeded(out, stmt.switchCases[group.endIndex].statements, bodyIndent + 1u);
+            emitIfChainStatements(out, stmt.switchCases[group.endIndex].statements, bodyIndent + 1u);
             m_emitter.emitIndent(out, bodyIndent);
             out.append("}\r\n");
-            idx = groupEnd + 1u;
+            idx = group.endIndex + 1u;
         }
         if(defaultGroupEnd < stmt.switchCases.size()){
             m_emitter.emitIndent(out, bodyIndent);

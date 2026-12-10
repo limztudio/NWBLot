@@ -13,11 +13,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<CsgShadowReceiverRangeGpu>() == s_ShaderCsgRayRangeBytes);
+static_assert(size_of<CsgShadowReceiverRangeGpu>() == size_of<u32x4u>());
 static_assert(offset_of<CsgShadowReceiverRangeGpu>(solidTriangleWordOffset) == size_of<u32>() * 3u);
 static_assert(is_standard_layout<CsgShadowReceiverRangeGpu>());
 static_assert(is_trivially_copyable<CsgShadowReceiverRangeGpu>());
-static_assert(size_of<NwbCsgCutter>() == s_ShaderCsgRayCutterBytes);
+static_assert(is_standard_layout<NwbCsgCutter>());
+static_assert(is_trivially_copyable<NwbCsgCutter>());
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

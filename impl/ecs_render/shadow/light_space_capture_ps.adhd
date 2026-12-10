@@ -10,18 +10,18 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/light_space_capture_ps")]
+[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false, func = "Less"), depth_format("D32"), shader_name("impl/ecs_render/shadow/light_space_capture_ps")]
 class LightSpaceCapturePixelPipeline{
     public void fragment(
         in NwbLightSpaceCaptureVertex input,
         [semantic("SV_PrimitiveID")] in u32 primitive,
-        in GpuBuffer<u32> views,
+        in GpuBuffer<LightSpaceViewGpu> views,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         mut GpuBuffer<u32> counts,
         mut GpuBuffer<u32> events,
         in NwbLightSpaceCaptureParams params
     ){
-        const LightSpaceViewGpu view = NwbLightSpaceLoadView(views, params.viewIndex);
+        const LightSpaceViewGpu view = views[params.viewIndex];
         const VectorSingle inputPos = VectorSingle(input.position);
         if(view.depthRange.w == 0.0f || inputPos.x < 0.0f || inputPos.y < 0.0f)
             discard;

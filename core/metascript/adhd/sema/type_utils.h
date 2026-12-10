@@ -156,6 +156,7 @@ namespace SpecialMethodKind{
 struct BuiltinObjectTypeInfo{
     MStringView adhdName{};
     MStringView cppExportName{};
+    MStringView slangExportName{};
     MStringView requiredHeader{};
     u32 byteSize = 0u;
     u32 byteAlign = 0u;
@@ -190,6 +191,7 @@ struct BuiltinEnumInfo{
     u32 byteSize = 0u;
     u32 byteAlign = 0u;
     b8 isFlag = false;
+    b8 isShaderOnly = false;
 };
 
 struct BuiltinEnumEntryInfo{
@@ -200,6 +202,7 @@ struct BuiltinEnumEntryInfo{
 struct BuiltinGenericTypeInfo{
     MStringView adhdName{};
     MStringView cppExportName{};
+    MStringView slangExportName{};
     MStringView requiredHeader{};
     GenericParamKind::Enum paramKind = GenericParamKind::SingleType;
     InlineLayoutKind::Enum inlineLayoutKind = InlineLayoutKind::None;
@@ -330,6 +333,7 @@ struct BuiltinReceiverMethodInfo{
     ParamPassingMode::Enum returnTypeArgRefMode = ParamPassingMode::None;
     b8 allowsCppUnwind = false;
     b8 returnsFirstTypeArg = false;
+    b8 returnsReceiverType = false;
     b8 isShaderOnly = false;
 };
 
@@ -344,10 +348,11 @@ struct BuiltinReceiverSignatureInfo{
 };
 
 struct BuiltinVisitorRuleInfo{
+    static inline constexpr u8 s_MaxParams = 8u;
     BuiltinFunctionArgRule::Enum rule = BuiltinFunctionArgRule::Any;
-    MStringView valueType{};
-    MStringView keyType{};
-    b8 mutableWithReceiver = false;
+    Array<MStringView, s_MaxParams> paramTypes{};
+    Array<b8, s_MaxParams> paramMutable{};
+    u8 paramCount = 0u;
 };
 
 struct BuiltinFieldInfo{
@@ -479,7 +484,43 @@ template<typename ObjPred, typename GenericPred>
 [[nodiscard]] const BuiltinMemberMethodInfo* FindBuiltinMemberMethod(MStringView name)noexcept;
 [[nodiscard]] const BuiltinReceiverMethodInfo* FindBuiltinReceiverMethod(MStringView receiverTypeName, MStringView methodName)noexcept;
 [[nodiscard]] const BuiltinReceiverSignatureInfo* FindBuiltinReceiverSignature(MStringView receiverTypeName, MStringView methodName)noexcept;
+[[nodiscard]] const BuiltinReceiverSignatureInfo* FindBuiltinReceiverSignature(MStringView receiverTypeName, MStringView methodName, usize argCount)noexcept;
 [[nodiscard]] const ClassDecl* FindBuiltinPolymorphicInterfaceDecl(MStringView adhdName)noexcept;
+void MaterializeBuiltinSlangStructs(MetaArena& arena, TranslationUnit& unit);
+[[nodiscard]] b8 IsGpuPortableBuiltinOrScalarType(MStringView baseName)noexcept;
+
+template<typename UnwrapTypeFn, typename ResolveBaseNameFn, typename IsKnownPortableTypeFn, typename FindPortableClassFn>
+[[nodiscard]] constexpr b8 IsTypeGpuPortableWith(
+    const TypeRef* const tr,
+    UnwrapTypeFn&& unwrapType,
+    ResolveBaseNameFn&& resolveBaseName,
+    IsKnownPortableTypeFn&& isKnownPortableType,
+    FindPortableClassFn&& findPortableClass,
+    const u32 depth = 0u
+)noexcept{
+    if(!tr || depth > 16u || tr->isAuto || tr->isFuncType || tr->refMode != ParamPassingMode::None)
+        return false;
+    const TypeRef* const eff = unwrapType(tr);
+    if(!eff || eff->refMode != ParamPassingMode::None || eff->isFuncType)
+        return false;
+    const MStringView baseName = resolveBaseName(eff->name);
+    if(IsGpuPortableBuiltinOrScalarType(baseName))
+        return true;
+    if(baseName == "Array" && eff->templateArgs.size() >= 2u && eff->templateArgs[0].type && eff->templateArgs[1].constantExpr)
+        return IsTypeGpuPortableWith(eff->templateArgs[0].type, unwrapType, resolveBaseName, isKnownPortableType, findPortableClass, depth + 1u);
+    if(isKnownPortableType(baseName))
+        return true;
+    if(const ClassDecl* const nested = findPortableClass(baseName)){
+        if(nested->fields.empty())
+            return false;
+        for(const FieldDecl* nf : nested->fields){
+            if(!nf || nf->isStatic || !IsTypeGpuPortableWith(nf->type, unwrapType, resolveBaseName, isKnownPortableType, findPortableClass, depth + 1u))
+                return false;
+        }
+        return true;
+    }
+    return false;
+}
 [[nodiscard]] const BuiltinFieldInfo* FindBuiltinField(MStringView receiverTypeName, MStringView fieldName)noexcept;
 [[nodiscard]] const BuiltinFunctionArgRuleInfo* FindBuiltinFunctionArgRule(BuiltinFunctionArgRule::Enum rule)noexcept;
 [[nodiscard]] const BuiltinVisitorRuleInfo* FindBuiltinVisitorRule(BuiltinFunctionArgRule::Enum rule)noexcept;
@@ -509,6 +550,7 @@ template<typename ObjPred, typename GenericPred>
 
 [[nodiscard]] b8 IsNonThreadSafeContainer(MStringView typeName)noexcept;
 [[nodiscard]] b8 IsFixedArrayContainerType(MStringView name)noexcept;
+[[nodiscard]] const TypeRef* UnwrapArrayElementType(const SymbolTable& symbols, const TypeRef* type)noexcept;
 [[nodiscard]] b8 IsOptionalContainerType(MStringView name)noexcept;
 [[nodiscard]] b8 IsOptionalOrExpectedGenericType(MStringView name)noexcept;
 [[nodiscard]] b8 IsAtomicGenericType(MStringView name)noexcept;

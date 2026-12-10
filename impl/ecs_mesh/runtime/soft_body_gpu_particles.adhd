@@ -1,0 +1,24 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class SoftBodyGpuParticleSourceDesc{
+    public BufferHandle positionBuffer;
+    public GpuBuffer<f32x4> positionBufferHandle;
+    public u32 particleCount = 0u;
+    public u32 particleOffset = 0u;
+    public u64 gpuDeformRevision = 0u;
+    public QueueSubmissionToken readyToken;
+    public f32x4 worldBoundsMin = f32x4(0.0f);
+    public f32x4 worldBoundsMax = f32x4(0.0f);
+    public b8 hasWorldBounds = false;
+}
+
+interface ISoftBodyGpuParticleProvider{
+    b8 tryResolveSoftBodyGpuParticles(in EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const;
+    void notifySoftBodyGpuParticlesConsumed(in EntityID entity, in QueueSubmissionToken consumerToken);
+    b8 syncSoftBodyGpuToCpu(in EntityID entity);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

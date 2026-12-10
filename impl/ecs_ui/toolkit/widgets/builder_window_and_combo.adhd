@@ -458,7 +458,7 @@ b8 Builder::paintWindowResize(){
     in WidgetStyle style = this.m_scope.value().m_window.style;
     const Rect corner = ResolveWindowResizeBounds(state, this.m_scope.value().m_window.metrics);
     const Rect clip = this.visibleClip(ResolveVisibleWindowBounds(state, this.m_scope.value().m_window.metrics));
-    const b8 painted = painter.paintWindowResizeCorner(this.m_paint, this.m_skin.value(), style, corner, clip);
+    const b8 painted = painter.paintWindowResizeCorner(this.m_paint, style, corner, clip);
     const HitTarget target = targets.makeWindowResizeHitTarget(corner, clip, state.bounds, WindowResizeEdge::BottomRight);
     return painted && this.m_context.addTarget(this.m_scope.value().m_window.resizeState, target);
 }
@@ -897,7 +897,6 @@ b8 Builder::paintCombo(in BuilderItem item, in LayoutBox box){
     if(!painter.paintComboFieldVisual(
         this.m_paint,
         this.m_text,
-        this.m_skin.value(),
         frame.style,
         this.itemWidgetStyle(item),
         item.text.deref(),

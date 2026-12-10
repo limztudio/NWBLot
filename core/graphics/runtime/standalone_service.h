@@ -117,6 +117,13 @@ public:
         return submitCallable(declare, requiredTerminalQueue, &timingRecorder, &frameTimingTransaction);
     }
 
+    template<typename Declare>
+    [[nodiscard]] Expected<QueueSubmissionToken> submitStandaloneTaskGraphWithTiming(
+        Declare&& declare, GpuPhysicalQueueId requiredTerminalQueue, GpuTimingRecorder& timingRecorder
+    )const{
+        return submitCallable(declare, requiredTerminalQueue, &timingRecorder, nullptr);
+    }
+
 
 private:
     template<typename Declare>

@@ -11,34 +11,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuBuffer<NwbCsgReceiverRange> NwbHeapCsgReceiverRanges(in u32 slot){
-    return GpuBuffer<NwbCsgReceiverRange>(slot);
-}
-
-GpuBuffer<NwbCsgCutter> NwbHeapCsgCutters(in u32 slot){
-    return GpuBuffer<NwbCsgCutter>(slot);
-}
-
 CsgClipContextSlots NwbCsgClipContextSlotsCurrent(in u32 csgContextHeapSlot){
     return NwbHeapCsgClipContextSlots(csgContextHeapSlot);
 }
 
 GpuBuffer<NwbCsgReceiverRange> NwbCsgReceiverRanges(in u32 csgContextHeapSlot){
-    return NwbHeapCsgReceiverRanges(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).receiverRanges);
+    return NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).receiverRanges;
 }
 
 GpuBuffer<NwbCsgCutter> NwbCsgCutters(in u32 csgContextHeapSlot){
-    return NwbHeapCsgCutters(NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).cutters);
+    return NwbCsgClipContextSlotsCurrent(csgContextHeapSlot).cutters;
 }
 
 VectorSingle NwbCsgTransformWorldToReceiverLocal(in VectorSingle worldPosition, in NwbCsgReceiverRange receiverRange){
-    const VectorSingle p = VectorSingle(worldPosition.xyz, 1.0f);
-    return VectorSingle(
-        Dot(VectorSingle(receiverRange.worldToReceiverRow0), p),
-        Dot(VectorSingle(receiverRange.worldToReceiverRow1), p),
-        Dot(VectorSingle(receiverRange.worldToReceiverRow2), p),
-        0.0f
-    );
+    return NwbTransformPointRows(VectorSingle(receiverRange.worldToReceiverRow0), VectorSingle(receiverRange.worldToReceiverRow1), VectorSingle(receiverRange.worldToReceiverRow2), worldPosition);
 }
 
 b8 NwbCsgBoundsValid(in NwbCsgBounds bounds){

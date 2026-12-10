@@ -13,24 +13,15 @@
 class SurfelGiGraphContext{
     public mut GpuTaskGraph graph;
     public mut RendererRayTracingSystem rayTracing;
-    public mut GpuPersistentResourceStateCache computeState;
-    public mut GpuPersistentResourceStateCache counterState;
-    public mut GpuPersistentResourceStateCache irradianceReturnState;
     public in GpuTaskId frameTimingEndTask;
 
     public SurfelGiGraphContext(
         mut GpuTaskGraph graphIn,
         mut RendererRayTracingSystem rayTracingIn,
-        mut GpuPersistentResourceStateCache computeStateIn,
-        mut GpuPersistentResourceStateCache counterStateIn,
-        mut GpuPersistentResourceStateCache irradianceReturnStateIn,
         in GpuTaskId frameTimingEndTaskIn
     ){
         this.graph = graphIn;
         this.rayTracing = rayTracingIn;
-        this.computeState = computeStateIn;
-        this.counterState = counterStateIn;
-        this.irradianceReturnState = irradianceReturnStateIn;
         this.frameTimingEndTask = frameTimingEndTaskIn;
     }
 }

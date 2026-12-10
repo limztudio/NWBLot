@@ -73,6 +73,9 @@ private:
 private:
     MetaArena& m_arena;
     const SymbolTable& m_symbols;
+    mutable const MethodDecl* m_activeMethod = nullptr;
+    mutable Span<const TemplateParamDecl> m_activeTemplateParams;
+    mutable Span<const TypeArg> m_activeTemplateArgs;
 };
 
 

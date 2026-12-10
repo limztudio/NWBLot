@@ -69,7 +69,7 @@ Expected<PreparedFontSource, StringView> ReadPreparedFontSource(in Path path, in
         Array<u8, s_PreparedFontGroupHeaderBytes> groupHeader;
         if(!stream.readBytes(groupHeader))
             return MakeUnexpected(PreparedFontReadFailure(path, s_PreparedFontImageDirectoryTruncatedReason));
-        PreparedFontImageGroup group;
+        FontImageGroup group;
         const Expected<b8, StringView> groupDecode = codec.decodeGroupHeader(groupHeader, pixelByteCount, group.width, group.height, group.channelCount, groupByteCounts[index]);
         if(!groupDecode.has_value())
             return MakeUnexpected(PreparedFontReadFailure(path, groupDecode.error()));
@@ -88,7 +88,7 @@ Expected<PreparedFontSource, StringView> ReadPreparedFontSource(in Path path, in
 
     if(includePixels){
         for(u32 index = 0u; index < groupCount; ++index){
-            mut PreparedFontImageGroup group = candidate.groups[index];
+            mut FontImageGroup group = candidate.groups[index];
             group.pixels.resize(groupByteCounts[index]);
             if(!stream.readBytes(group.pixels))
                 return MakeUnexpected(PreparedFontReadFailure(path, s_PreparedFontImageBytesTruncatedReason));

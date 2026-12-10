@@ -142,32 +142,6 @@ namespace __hidden_texture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-using ImageQueueFamilyVector = Vector<u32, Alloc::GlobalArena>;
-
-
-[[nodiscard]] static ImageQueueFamilyVector CopyImageQueueFamilyIndices(const VulkanContext& context, const VkImageCreateInfo& imageInfo){
-    ImageQueueFamilyVector result(context.objectArena);
-    if(imageInfo.queueFamilyIndexCount == 0u)
-        return result;
-
-    FOUNDATION_ASSERT(imageInfo.pQueueFamilyIndices != nullptr);
-    result.assign(imageInfo.pQueueFamilyIndices, imageInfo.pQueueFamilyIndices + imageInfo.queueFamilyIndexCount);
-    return result;
-}
-
-[[nodiscard]] static VkImageCreateInfo RetainImageCreateInfo(const VkImageCreateInfo& imageInfo, const Span<const u32> queueFamilyIndices)noexcept{
-    FOUNDATION_ASSERT(queueFamilyIndices.size() <= Limit<u32>::s_Max);
-    VkImageCreateInfo result = imageInfo;
-    result.pNext = nullptr;
-    result.queueFamilyIndexCount = static_cast<u32>(queueFamilyIndices.size());
-    result.pQueueFamilyIndices = queueFamilyIndices.empty() ? nullptr : queueFamilyIndices.data();
-    return result;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 };
 
 
@@ -178,11 +152,12 @@ Texture::Texture(const VulkanContext& context, VulkanAllocator& allocator, const
     : RefCounter<GraphicsResource>(context.cpuScheduler)
     , m_desc(creationDesc)
     , m_creationDesc(creationDesc)
-    , m_imageQueueFamilyIndices(__hidden_texture::CopyImageQueueFamilyIndices(context, imageInfo))
-    , m_imageInfo(__hidden_texture::RetainImageCreateInfo(imageInfo, m_imageQueueFamilyIndices))
+    , m_imageQueueFamilyIndices(VulkanDetail::CopyResourceQueueFamilyIndices(context.objectArena, imageInfo))
+    , m_imageInfo(VulkanDetail::RetainResourceCreateInfo(imageInfo, m_imageQueueFamilyIndices))
     , m_views(0, TextureViewKeyHasher(), EqualTo<TextureViewKey>(), context.objectArena)
     , m_retainedSubresourceOverflowWords(context.objectArena)
     , m_creationInitialStateKnown(initialStateKnown)
+    , m_resourceInstanceId(allocator.allocateResourceInstanceId())
     , m_context(context)
     , m_allocator(allocator)
 {
@@ -243,6 +218,7 @@ Texture::~Texture()noexcept{
     }
 
     m_allocator.unregisterTextureNativeIdentity(registeredNativeImage, *this);
+    m_allocator.notifyResourceDestroyed(m_resourceInstanceId);
 }
 
 b8 Texture::descriptionMatchesCreation()const noexcept{

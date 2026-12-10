@@ -13,6 +13,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+NWB_METASCRIPT_BEGIN
+interface IIncludeResolver;
+NWB_METASCRIPT_END
+
+
 NWB_ADHD_BEGIN
 
 
@@ -20,8 +25,10 @@ NWB_ADHD_BEGIN
 
 
 inline constexpr MStringView s_Spirv15TargetProfile = "spirv_1_5";
-inline constexpr MStringView s_SpvRayQueryCapability = "spvRayQueryKHR";
+inline constexpr MStringView s_Spirv16TargetProfile = "spirv_1_6";
 inline constexpr MStringView s_SpvShaderNonUniformCapability = "spvShaderNonUniformEXT";
+inline constexpr MStringView s_SpvVulkanMemoryModelCapability = "SPV_KHR_vulkan_memory_model";
+inline constexpr MStringView s_SpvReplicatedCompositesCapability = "SPV_EXT_replicated_composites";
 inline constexpr Array<MStringView, 8u> s_Spirv15BaselineCapabilities = {{
     "SPV_KHR_non_semantic_info",
     "SPV_GOOGLE_user_type",
@@ -31,6 +38,30 @@ inline constexpr Array<MStringView, 8u> s_Spirv15BaselineCapabilities = {{
     "spvSparseResidency",
     "spvMinLod",
     "spvFragmentFullyCoveredEXT",
+}};
+
+struct ShaderCapabilityInfo{
+    u32 bit = ShaderCapabilityBit::None;
+    MStringView slangCapability;
+    b8 requiresSpirv16 = false;
+    b8 requiresVulkanMemoryModel = false;
+};
+
+inline constexpr Array<ShaderCapabilityInfo, 14u> s_ShaderCapabilityTable = {{
+    { ShaderCapabilityBit::SpvGroupNonUniform,            "spvGroupNonUniform",            false, false },
+    { ShaderCapabilityBit::SpvGroupNonUniformBallot,      "spvGroupNonUniformBallot",      false, false },
+    { ShaderCapabilityBit::SpvGroupNonUniformArithmetic,  "spvGroupNonUniformArithmetic",  false, false },
+    { ShaderCapabilityBit::SpvGroupNonUniformVote,        "spvGroupNonUniformVote",        false, false },
+    { ShaderCapabilityBit::SpvGroupNonUniformShuffle,     "spvGroupNonUniformShuffle",     false, false },
+    { ShaderCapabilityBit::SpvInt64Atomics,               "spvInt64Atomics",               false, false },
+    { ShaderCapabilityBit::SpvAtomicFloat32AddEXT,        "spvAtomicFloat32AddEXT",        false, false },
+    { ShaderCapabilityBit::SpvAtomicFloat32MinMaxEXT,     "spvAtomicFloat32MinMaxEXT",     false, false },
+    { ShaderCapabilityBit::SpvRayQueryKHR,                "spvRayQueryKHR",                false, false },
+    { ShaderCapabilityBit::SpvRayTracingKHR,              "spvRayTracingKHR",              false, false },
+    { ShaderCapabilityBit::SpvShaderInvocationReorderEXT, "spvShaderInvocationReorderEXT", false, false },
+    { ShaderCapabilityBit::SpvGroupNonUniformQuad,        "spvGroupNonUniformQuad",        false, false },
+    { ShaderCapabilityBit::SpvCooperativeVectorNV,        "spvCooperativeVectorNV",        true,  true  },
+    { ShaderCapabilityBit::SpvCooperativeVectorTrainingNV, "spvCooperativeVectorTrainingNV", true, true  },
 }};
 
 enum class SourceDirectiveKind : u8{
@@ -113,21 +144,51 @@ struct ShaderMetadataOptions{
     Span<const MString> macroDefinitions;
     Span<const MStringView> reservedDefines;
     MStringView meshComputeEmulationDefine;
+    IIncludeResolver* includeResolver = nullptr;
+};
+
+struct ShaderStageBehaviorAttrs{
+    MStringView outputTopology;
+    MStringView tessPartitioning;
+    MStringView patchConstantFunc;
+    MStringView outputControlPointsText;
+    MStringView maxTessFactorText;
+    MStringView maxVertexCountText;
+    MStringView geometryInstanceCountText;
+};
+
+struct PreparedVariantAxisInfo{
+    MString enumName;
+    MStringView defineName;
+    MVector<MString> memberNames;
+    MVector<MStringView> values;
+
+
+public:
+    explicit PreparedVariantAxisInfo(MetaArena& arena)noexcept
+        : enumName(arena)
+        , memberNames(arena)
+        , values(arena)
+    {}
 };
 
 class ShaderMetadataExtractor final{
 public:
-    [[nodiscard]] static const ShaderStageMappingInfo* LookupStageMapping(MStringView slangStage)noexcept;
+    static void AppendCapitalizedStageName(MString& out, MStringView stageName);
     [[nodiscard]] static b8 IsValidStageName(MStringView slangStage)noexcept;
-    [[nodiscard]] static b8 IsValidOptimizationLevel(MStringView optLevel)noexcept;
-    [[nodiscard]] static b8 IsReservedShaderDefineName(MStringView name, Span<const MStringView> reservedDefines = {})noexcept;
-    [[nodiscard]] static b8 IsValidShaderDefineValue(MStringView value)noexcept;
     [[nodiscard]] static b8 IsShaderCookAttributeName(MStringView attrName)noexcept;
 
     [[nodiscard]] static b8 TryParseNumThreadsAttribute(
         const ParsedAttribute& attr,
         Array<MStringView, 3u>& outNumThreads,
         MStringView& outErrorMsg
+    )noexcept;
+
+    [[nodiscard]] static b8 TryParseStageBehaviorAttribute(
+        const ParsedAttribute& attr,
+        ShaderStageBehaviorAttrs& attrs,
+        MStringView& outErrorMsg,
+        b8& outMatched
     )noexcept;
 
     [[nodiscard]] static b8 TryParseCookAttribute(
@@ -155,6 +216,32 @@ public:
         b8* outOverflow = nullptr
     );
 
+    static void CollectPipelineUnionDefines(
+        const ClassDecl& pipeline,
+        MVector<ShaderDefineAxis>& outDefines
+    );
+
+    static void CollectPipelineStageDefines(
+        const ClassDecl& pipeline,
+        MStringView stageName,
+        MVector<ShaderDefineAxis>& outDefines
+    );
+
+    static void CollectPreparedVariantAxes(
+        Span<const ShaderDefineAxis> defines,
+        MetaArena& arena,
+        MVector<PreparedVariantAxisInfo>& outAxes,
+        b8* outOverflow = nullptr
+    );
+
+    static void EmitPipelineVariantEnumsAndSelectorsCpp(
+        MString& out,
+        const ClassDecl& pipeline,
+        MetaArena& arena,
+        MVector<MString>* outEnumNames = nullptr,
+        b8* outOverflow = nullptr
+    );
+
     [[nodiscard]] static b8 ExtractFromSource(
         MStringView sourceText,
         MStringView sourceRelPath,
@@ -170,6 +257,20 @@ public:
         MVector<ScannedSourceDirective>& outDirectives
     );
 
+    [[nodiscard]] static b8 ScanInterfaceDispatchUsages(
+        MStringView sourceText,
+        MetaArena& arena,
+        MVector<MString>& outInterfaceNames
+    );
+
+    [[nodiscard]] static b8 ExtractInterfaceImplementers(
+        MStringView sourceText,
+        MStringView targetInterfaceName,
+        MetaArena& arena,
+        MVector<MString>& outClassNames,
+        MVector<ParseError>& outErrors
+    );
+
     [[nodiscard]] static MString FormatGpuForKernelName(
         MetaArena& arena,
         MStringView ownerClassName,
@@ -181,6 +282,44 @@ public:
     [[nodiscard]] static MString ComputeDefaultVirtualShaderName(
         MStringView sourceRelPath,
         MStringView entryPointName,
+        MetaArena& arena
+    );
+
+    [[nodiscard]] static b8 TryFormatCanonicalGpuTemplateArgs(
+        Span<const TypeArg> args,
+        MetaArena& arena,
+        MString& outCanonicalSig,
+        MStringView& outErrorMsg
+    );
+
+    [[nodiscard]] static MString FormatGpuTemplateMangledSuffix(
+        MStringView canonicalArgSig,
+        MetaArena& arena
+    );
+
+    [[nodiscard]] static MString FormatGpuTemplateEntryBase(
+        MStringView targetName,
+        MStringView mangledSuffix,
+        MetaArena& arena
+    );
+
+    [[nodiscard]] static MString ResolveGpuTemplateKernelAssetName(
+        MStringView templateCustomName,
+        MStringView instCustomName,
+        MStringView mangledSuffix,
+        MStringView mangledEntryBase,
+        MStringView sourceRelPath,
+        MetaArena& arena
+    );
+
+    [[nodiscard]] static MString ResolveGpuTemplatePipelineStageAssetName(
+        MStringView templateCustomName,
+        MStringView instCustomName,
+        MStringView stageCustomName,
+        MStringView mangledSuffix,
+        MStringView mangledEntryBase,
+        MStringView stageName,
+        MStringView sourceRelPath,
         MetaArena& arena
     );
 };

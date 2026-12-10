@@ -6,6 +6,9 @@
 
 
 #include "vector_access.h"
+#include <global/span.h>
+
+#include <cstring>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -154,6 +157,51 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleSelect(SIMDV
 #else
     return VectorDoubleOrInt(VectorDoubleAndCInt(v0, control), VectorDoubleAndInt(v1, control));
 #endif
+}
+
+inline void BlendMaskedBytes(const Span<u8> inOutDst, const Span<const u8> overrideBytes, const Span<const u8> maskBytes)noexcept{
+    const usize count = inOutDst.size();
+    if(count == 0u || overrideBytes.size() != count || maskBytes.size() != count)
+        return;
+
+    u8* const dst = inOutDst.data();
+    const u8* const ov = overrideBytes.data();
+    const u8* const msk = maskBytes.data();
+    usize offset = 0u;
+
+    for(; offset + 32u <= count; offset += 32u){
+        SIMDVectorDouble dstVec{};
+        SIMDVectorDouble ovVec{};
+        SIMDVectorDouble maskVec{};
+        std::memcpy(&dstVec, dst + offset, sizeof(dstVec));
+        std::memcpy(&ovVec, ov + offset, sizeof(ovVec));
+        std::memcpy(&maskVec, msk + offset, sizeof(maskVec));
+        const SIMDVectorDouble blended = VectorDoubleSelect(dstVec, ovVec, maskVec);
+        std::memcpy(dst + offset, &blended, sizeof(blended));
+    }
+    if(offset + 16u <= count){
+        SIMDVectorSingle dstVec{};
+        SIMDVectorSingle ovVec{};
+        SIMDVectorSingle maskVec{};
+        std::memcpy(&dstVec, dst + offset, sizeof(dstVec));
+        std::memcpy(&ovVec, ov + offset, sizeof(ovVec));
+        std::memcpy(&maskVec, msk + offset, sizeof(maskVec));
+        const SIMDVectorSingle blended = VectorSelect(dstVec, ovVec, maskVec);
+        std::memcpy(dst + offset, &blended, sizeof(blended));
+        offset += 16u;
+    }
+    for(; offset + 4u <= count; offset += 4u){
+        u32 d = 0u;
+        u32 s = 0u;
+        u32 m = 0u;
+        std::memcpy(&d, dst + offset, sizeof(d));
+        std::memcpy(&s, ov + offset, sizeof(s));
+        std::memcpy(&m, msk + offset, sizeof(m));
+        const u32 blended = (d & ~m) | (s & m);
+        std::memcpy(dst + offset, &blended, sizeof(blended));
+    }
+    for(; offset < count; ++offset)
+        dst[offset] = static_cast<u8>((dst[offset] & static_cast<u8>(~msk[offset])) | (ov[offset] & msk[offset]));
 }
 
 

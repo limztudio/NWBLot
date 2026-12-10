@@ -32,6 +32,25 @@ FrameGraphNodeHandle AppendRendererTelemetryPass(mut FrameGraphBuilder builder, 
     return pass;
 }
 
+void AppendPreparedRendererFeatureTelemetryPasses(
+    mut FrameGraphBuilder builder,
+    mut FrameGraphNodeHandle lastPass,
+    in FrameGraphNodeHandle deferredTargets,
+    in Vector<RendererFeatureEntry> features,
+    in RendererFeatureStage stage
+){
+    for(in RendererFeatureEntry entry : features){
+        if(!entry.feature.has_value() || !entry.framePrepared || entry.feature.value().stage() != stage)
+            continue;
+        const Name featureId = entry.feature.value().featureName();
+        const FrameGraphNodeHandle pass = builder.addPass(featureId, featureId.resolvedText());
+        builder.addEdge(lastPass, pass, FrameGraphEdgeKind::DependsOn);
+        builder.addEdge(deferredTargets, pass, FrameGraphEdgeKind::Reads);
+        builder.addEdge(pass, deferredTargets, FrameGraphEdgeKind::Writes);
+        lastPass = pass;
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -184,6 +203,8 @@ b8 RendererFramePipeline::appendFrameGraph(mut FrameGraphBuilder builder){
         builder.addEdge(csgCapFill, deferredTargets, FrameGraphEdgeKind::Writes);
     }
 
+    AppendPreparedRendererFeatureTelemetryPasses(builder, lastPass, deferredTargets, this.m_renderFeatures, RendererFeatureStage::AfterGBuffer);
+
     FrameGraphNodeHandle avboitTargets;
     if(hasAvboitWork){
         avboitTargets = builder.addResource(Name(s_FrameGraphNameEcsRenderAvboitTargets), "AVBOIT Targets");
@@ -224,8 +245,12 @@ b8 RendererFramePipeline::appendFrameGraph(mut FrameGraphBuilder builder){
     builder.addEdge(deferredTargets, deferredLighting, FrameGraphEdgeKind::Reads);
     builder.addEdge(deferredLighting, deferredTargets, FrameGraphEdgeKind::Writes);
 
+    AppendPreparedRendererFeatureTelemetryPasses(builder, lastPass, deferredTargets, this.m_renderFeatures, RendererFeatureStage::AfterOpaqueLighting);
+
     const FrameGraphNodeHandle deferredComposite = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeDeferredComposite, s_DeferredCompositeLabel);
     builder.addEdge(deferredTargets, deferredComposite, FrameGraphEdgeKind::Reads);
+
+    AppendPreparedRendererFeatureTelemetryPasses(builder, lastPass, deferredTargets, this.m_renderFeatures, RendererFeatureStage::AfterComposite);
 
     const FrameGraphNodeHandle deferredPresent = AppendRendererTelemetryPass(builder, lastPass, s_TimingScopeDeferredPresent, s_DeferredPresentLabel);
     builder.addEdge(deferredComposite, deferredPresent, FrameGraphEdgeKind::DependsOn);

@@ -120,6 +120,9 @@ b8 NwbCsgShadowIntegrateRetainedSpan(
 }
 
 u32 NwbCsgShadowRayInstanceOptics(
+#if NWB_CSG_RAY_HARDWARE
+    in GpuAccelStruct tlas,
+#endif
     in u32 contextSlot,
     in u32 materialSlot,
     in u32 instanceHeapSlot,
@@ -170,10 +173,18 @@ u32 NwbCsgShadowRayInstanceOptics(
     visitor.optics.absorptionCoeff = f32x3u(0.0f);
     visitor.optics.interfaceTransmittance = 1.0h;
     visitor.optics.crossingCount = 0u;
+#if NWB_CSG_RAY_HARDWARE
+#if NWB_CSG_RAY_RETAINED_POSE
+    failure = NwbCsgRayCollectCrossings(tlas, contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
+#else
+    failure = NwbCsgRayCollectCrossings(tlas, contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
+#endif
+#else
 #if NWB_CSG_RAY_RETAINED_POSE
     failure = NwbCsgRayCollectCrossings(contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
 #else
     failure = NwbCsgRayCollectCrossings(contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, visitor).failure;
+#endif
 #endif
     if(failure != 0u)
         return failure;
@@ -213,6 +224,9 @@ u32 NwbCsgShadowRayInstanceOptics(
 
 
 VectorHalf NwbCsgShadowRayVisibility(
+#if NWB_CSG_RAY_HARDWARE
+    in GpuAccelStruct tlas,
+#endif
     in NwbRayTraceMaterialContextSlots contextSlots,
     mut GpuBuffer<u32> csgContext,
     in u32 csgFlags,
@@ -231,14 +245,14 @@ VectorHalf NwbCsgShadowRayVisibility(
         return NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureTopology);
 
     const u32 contextSlot = csgContext.slot;
-    const u32 materialSlot = contextSlots.instanceMaterial;
-    const u32 activeWordBase = csgContext[s_ShaderCsgRayContextActiveBaseOffset / s_ShaderLightSpacePixelWordBytes] / s_ShaderLightSpacePixelWordBytes;
-    const u32 activeCount = csgContext[s_ShaderCsgRayContextActiveCountOffset / s_ShaderLightSpacePixelWordBytes];
+    const u32 materialSlot = contextSlots.instanceMaterial.slot;
+    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(contextSlot);
+    const u32 activeCount = csgHeader.activeReceiverCount;
 #if NWB_LIGHT_SPACE_OCCLUDER == 1
     NwbShadowVisibilityAccumulator accumulator = NwbShadowVisibilityBegin();
 #endif
     for(u32 index = 0u; index < activeCount; ++index){
-        const u32 instanceIndex = csgContext[activeWordBase + index];
+        const u32 instanceIndex = NwbCsgRayActiveInstance(contextSlot, csgHeader, index);
         if(instanceIndex >= instanceCount)
             return NwbCsgShadowRayFailure(csgContext, s_ShaderCsgRayFailureTopology);
         const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
@@ -255,10 +269,18 @@ VectorHalf NwbCsgShadowRayVisibility(
         if(!NwbCsgRayBoundsIntersect(instance, root, origin3, direction3, minimum, maximum))
             continue;
 #if NWB_LIGHT_SPACE_OCCLUDER == 0
+#if NWB_CSG_RAY_HARDWARE
 #if NWB_CSG_RAY_RETAINED_POSE
-        const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, contextSlots.meshInstances, instanceIndex, origin3, direction3, minimum, maximum).boundary;
+        const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, contextSlots.meshInstances.slot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
+#else
+        const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
+#endif
+#else
+#if NWB_CSG_RAY_RETAINED_POSE
+        const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, contextSlots.meshInstances.slot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
 #else
         const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, instanceIndex, origin3, direction3, minimum, maximum).boundary;
+#endif
 #endif
         if(boundary.failure != 0u)
             return NwbCsgShadowRayFailure(csgContext, boundary.failure);
@@ -266,10 +288,13 @@ VectorHalf NwbCsgShadowRayVisibility(
             return VectorHalf(0.0h);
 #else
         const u32 failure = NwbCsgShadowRayInstanceOptics(
+#if NWB_CSG_RAY_HARDWARE
+            tlas,
+#endif
             contextSlot,
             materialSlot,
-            contextSlots.meshInstances,
-            contextSlots.materialTyped,
+            contextSlots.meshInstances.slot,
+            contextSlots.materialTyped.slot,
             instanceIndex,
             instance,
             root,

@@ -10,13 +10,15 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 DeclareUiTypedEffectUpload<T>(
+b8 DeclareUiTypedBufferUpload<T>(
     mut GpuTaskGraph graph,
     in GpuTaskSchedulingHint scheduling,
     in Span<T> elements,
     in GpuVersion<GpuTypedBufferVersion<T>> version,
     in Name bufferName,
+    in StringView bufferLabel,
     in Name taskName,
+    in StringView uploadLabel,
     mut QueueSubmissionToken outToken,
     mut GpuGraphResourceId outResource,
     mut FixedVector<GpuTaskId, s_GpuRasterDependencyCapacity> outDeps,
@@ -28,7 +30,7 @@ b8 DeclareUiTypedEffectUpload<T>(
         return false;
     GpuGraphResourceDesc desc;
     desc.setIdentity(bufferName);
-    desc.setMarkerLabel(s_GpuEffectsMarkerLabel);
+    desc.setMarkerLabel(bufferLabel);
     desc.setType(GpuGraphResourceType::Buffer);
     desc.setExternalFinalState(ResourceStates::Common);
     const auto bufResult = graph.importBuffer(version.deref().m_buffer.buffer, desc);
@@ -42,7 +44,7 @@ b8 DeclareUiTypedEffectUpload<T>(
     uploadDesc.finalState = ResourceStates::Common;
     uploadDesc.publishAcceptedToken(outToken);
     GpuTaskDesc taskDesc;
-    taskDesc.setIdentity(taskName).setMarkerLabel(s_GpuEffectUploadMarkerLabel).setScheduling(scheduling);
+    taskDesc.setIdentity(taskName).setMarkerLabel(uploadLabel).setScheduling(scheduling);
     const auto uploadResult = graph.addUploadBufferTask(taskDesc, uploadDesc);
     if(!uploadResult.has_value())
         return false;
@@ -195,7 +197,7 @@ class UiRasterPassArgs{
     public UiRasterPassMode passMode = UiRasterPassMode::MainCommands;
 }
 
-Expected<GpuTaskId> DeclareUiRasterPass(mut GpuTaskGraph graph, in UiRasterPassContext ctx, in UiRasterPassArgs args){
+Expected<GpuTaskId> DeclareUiRasterPass(mut GpuTaskGraph graph, mut GraphicsRuntime graphics, in UiRasterPassContext ctx, in UiRasterPassArgs args){
     FixedVector<GpuTaskId, s_GpuRasterDependencyCapacity> dependencies = ctx.uploadDeps;
     if(args.depA.valid())
         dependencies.push_back(args.depA);
@@ -209,7 +211,7 @@ Expected<GpuTaskId> DeclareUiRasterPass(mut GpuTaskGraph graph, in UiRasterPassC
     for(in GpuTaskResourceUse u : ctx.commonUses)
         uses.push_back(u);
 
-    GpuRasterTask payload;
+    UiRasterPassParams payload;
     payload.frame = ctx.frame;
     payload.color = args.targetColor;
     payload.skin = ctx.skin;
@@ -242,7 +244,15 @@ Expected<GpuTaskId> DeclareUiRasterPass(mut GpuTaskGraph graph, in UiRasterPassC
         const Array<GpuTaskResourceVersionUse, 1u> versions(produce);
         desc.setResourceVersionUses(versions);
     }
-    return graph.addPayloadTask(desc, payload);
+    GpuGraphGraphicsPass pass(graph, desc, graphics, ctx.frame.deref().m_resources.deref().m_pipelineCache);
+    const GpuFrame frame = ctx.frame;
+    const usize tokenSlotIndex = args.tokenSlotIndex;
+    pass.setAccepted(lambda[in frame, in tokenSlotIndex](in QueueSubmissionToken token) -> void{
+        AcceptUiRasterSubmission(frame, tokenSlotIndex, token);
+    });
+    return pass.submitBatch(lambda[in payload](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
+        return RecordGpuRaster(payload, cmdCtx, recordCtx);
+    });
 }
 
 Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph graph, in b8 allowEmptySceneLayer){
@@ -356,15 +366,15 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
     if(!textureImages.has_value())
         return MakeUnexpected(Failure());
     if(!snapshot.vertices().empty()){
-        GpuGraphResourceDesc verticesDesc;
-        verticesDesc.setIdentity(s_GpuVertexBufferName);
-        verticesDesc.setMarkerLabel(s_GpuVerticesMarkerLabel);
-        verticesDesc.setType(GpuGraphResourceType::Buffer);
-        verticesDesc.setExternalFinalState(ResourceStates::Common);
-        const auto verticesResult = graph.importBuffer(
-            data.m_vertices,
-            verticesDesc
-        );
+        if(
+            !DeclareUiTypedBufferUpload<Vertex>(
+                graph, layerScheduling, Span<Vertex>(snapshot.vertices()),
+                data.m_vertices, s_GpuVertexBufferName, s_GpuVerticesMarkerLabel,
+                s_GpuVertexUploadTaskName, s_GpuVertexUploadMarkerLabel,
+                data.m_vertexUpload, vertices, uploadDeps, commonUses
+            )
+        )
+            return MakeUnexpected(Failure());
         GpuGraphResourceDesc indicesDesc;
         indicesDesc.setIdentity(s_GpuIndexBufferName);
         indicesDesc.setMarkerLabel(s_GpuIndicesMarkerLabel);
@@ -374,58 +384,46 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
             data.m_indices,
             indicesDesc
         );
-        if(!verticesResult.has_value() || !indicesResult.has_value())
-            return MakeUnexpected(Failure());
-        vertices = verticesResult.value();
-        indices = indicesResult.value();
-        const auto vertexBytesResult = graph.copyUploadElements<Vertex>(Span<Vertex>(snapshot.vertices()));
         const auto indexBytesResult = graph.copyUploadElements<u32>(Span<u32>(snapshot.indices()));
-        if(!vertexBytesResult.has_value() || !indexBytesResult.has_value())
+        if(!indicesResult.has_value() || !indexBytesResult.has_value())
             return MakeUnexpected(Failure());
-        const GpuUploadBlobId vertexBytes = vertexBytesResult.value();
-        const GpuUploadBlobId indexBytes = indexBytesResult.value();
-        GpuUploadBufferTaskDesc vertexUploadDesc;
-        vertexUploadDesc.source = vertexBytes;
-        vertexUploadDesc.destination = vertices;
-        vertexUploadDesc.finalState = ResourceStates::Common;
-        vertexUploadDesc.publishAcceptedToken(data.m_vertexUpload);
-        GpuTaskDesc vertexUploadTaskDesc;
-        vertexUploadTaskDesc.setIdentity(s_GpuVertexUploadTaskName).setMarkerLabel(s_GpuVertexUploadMarkerLabel).setScheduling(layerScheduling);
-        const auto vertexUploadResult = graph.addUploadBufferTask(vertexUploadTaskDesc, vertexUploadDesc);
+        indices = indicesResult.value();
         GpuUploadBufferTaskDesc indexUploadDesc;
-        indexUploadDesc.source = indexBytes;
+        indexUploadDesc.source = indexBytesResult.value();
         indexUploadDesc.destination = indices;
         indexUploadDesc.finalState = ResourceStates::Common;
         indexUploadDesc.publishAcceptedToken(data.m_indexUpload);
         GpuTaskDesc indexUploadTaskDesc;
         indexUploadTaskDesc.setIdentity(s_GpuIndexUploadTaskName).setMarkerLabel(s_GpuIndexUploadMarkerLabel).setScheduling(layerScheduling);
         const auto indexUploadResult = graph.addUploadBufferTask(indexUploadTaskDesc, indexUploadDesc);
-        if(!vertexUploadResult.has_value() || !indexUploadResult.has_value())
+        if(!indexUploadResult.has_value())
             return MakeUnexpected(Failure());
-        uploadDeps.push_back(vertexUploadResult.value());
         uploadDeps.push_back(indexUploadResult.value());
-        commonUses.push_back(GpuLayerResourceUse(vertices, ResourceStates::VertexBuffer, GpuTaskResourceAccess::Read));
         commonUses.push_back(GpuLayerResourceUse(indices, ResourceStates::IndexBuffer, GpuTaskResourceAccess::Read));
     }
     if(
-        !DeclareUiTypedEffectUpload<UiGradientRecord>(
+        !DeclareUiTypedBufferUpload<UiGradientRecord>(
             graph, layerScheduling, Span<UiGradientRecord>(snapshot.gradients()),
-            data.m_effectBuffers.gradients, s_GpuGradientEffectBufferName, s_GpuGradientEffectUploadTaskName,
+            data.m_effectBuffers.gradients, s_GpuGradientEffectBufferName, s_GpuEffectsMarkerLabel,
+            s_GpuGradientEffectUploadTaskName, s_GpuEffectUploadMarkerLabel,
             data.m_gradientsUpload, effectBuffers.gradients, uploadDeps, commonUses
         )
-        || !DeclareUiTypedEffectUpload<UiDropShadowRecord>(
+        || !DeclareUiTypedBufferUpload<UiDropShadowRecord>(
             graph, layerScheduling, Span<UiDropShadowRecord>(snapshot.dropShadows()),
-            data.m_effectBuffers.dropShadows, s_GpuDropShadowEffectBufferName, s_GpuDropShadowEffectUploadTaskName,
+            data.m_effectBuffers.dropShadows, s_GpuDropShadowEffectBufferName, s_GpuEffectsMarkerLabel,
+            s_GpuDropShadowEffectUploadTaskName, s_GpuEffectUploadMarkerLabel,
             data.m_dropShadowsUpload, effectBuffers.dropShadows, uploadDeps, commonUses
         )
-        || !DeclareUiTypedEffectUpload<UiAnalyticClipRecord>(
+        || !DeclareUiTypedBufferUpload<UiAnalyticClipRecord>(
             graph, layerScheduling, Span<UiAnalyticClipRecord>(snapshot.analyticClips()),
-            data.m_effectBuffers.analyticClips, s_GpuAnalyticClipEffectBufferName, s_GpuAnalyticClipEffectUploadTaskName,
+            data.m_effectBuffers.analyticClips, s_GpuAnalyticClipEffectBufferName, s_GpuEffectsMarkerLabel,
+            s_GpuAnalyticClipEffectUploadTaskName, s_GpuEffectUploadMarkerLabel,
             data.m_analyticClipsUpload, effectBuffers.analyticClips, uploadDeps, commonUses
         )
-        || !DeclareUiTypedEffectUpload<UiBlurRecord>(
+        || !DeclareUiTypedBufferUpload<UiBlurRecord>(
             graph, layerScheduling, Span<UiBlurRecord>(snapshot.blurs()),
-            data.m_effectBuffers.blurs, s_GpuBlurEffectBufferName, s_GpuBlurEffectUploadTaskName,
+            data.m_effectBuffers.blurs, s_GpuBlurEffectBufferName, s_GpuEffectsMarkerLabel,
+            s_GpuBlurEffectUploadTaskName, s_GpuEffectUploadMarkerLabel,
             data.m_blursUpload, effectBuffers.blurs, uploadDeps, commonUses
         )
     )
@@ -468,7 +466,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
         rasterArgs.produceVersion = version;
         rasterArgs.hasTiming = true;
         rasterArgs.commandEnd = snapshot.commands().size();
-        const auto rasterResult = DeclareUiRasterPass(graph, passCtx, rasterArgs);
+        const auto rasterResult = DeclareUiRasterPass(graph, graphics, passCtx, rasterArgs);
         if(!rasterResult.has_value())
             return MakeUnexpected(Failure());
         readyTask = rasterResult.value();
@@ -553,7 +551,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
                     segArgs.taskName = s_GpuRasterTaskName;
                     segArgs.produceVersion = version;
                 }
-                const auto segResult = DeclareUiRasterPass(graph, passCtx, segArgs);
+                const auto segResult = DeclareUiRasterPass(graph, graphics, passCtx, segArgs);
                 if(!segResult.has_value())
                     return MakeUnexpected(Failure());
                 prevMainTask = segResult.value();
@@ -595,7 +593,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
                 capArgs.passMode = UiRasterPassMode::EffectCommands;
                 ++nextCaptureIdx;
                 ++nextTokenIdx;
-                const auto capResult = DeclareUiRasterPass(graph, passCtx, capArgs);
+                const auto capResult = DeclareUiRasterPass(graph, graphics, passCtx, capArgs);
                 if(!capResult.has_value())
                     return MakeUnexpected(Failure());
 
@@ -629,7 +627,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
                     blurHArgs.passMode = UiRasterPassMode::SyntheticCommand;
                     ++nextCaptureIdx;
                     ++nextTokenIdx;
-                    const auto blurHResult = DeclareUiRasterPass(graph, passCtx, blurHArgs);
+                    const auto blurHResult = DeclareUiRasterPass(graph, graphics, passCtx, blurHArgs);
                     if(!blurHResult.has_value())
                         return MakeUnexpected(Failure());
 
@@ -654,7 +652,7 @@ Expected<GpuTaskGraphOutputLayer> GpuRendererState::declare(mut GpuTaskGraph gra
                     blurVArgs.passMode = UiRasterPassMode::SyntheticCommand;
                     ++nextCaptureIdx;
                     ++nextTokenIdx;
-                    const auto blurVResult = DeclareUiRasterPass(graph, passCtx, blurVArgs);
+                    const auto blurVResult = DeclareUiRasterPass(graph, graphics, passCtx, blurVArgs);
                     if(!blurVResult.has_value())
                         return MakeUnexpected(Failure());
                     readyScratch = blurVResult.value();
@@ -744,7 +742,7 @@ Expected<GpuTaskId> GpuRendererState::declareStandalone(mut GpuTaskGraph graph, 
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = GpuTaskCostHint::Small;
     scheduling.avoidQueueCrossing = true;
-    GpuOutputTask outputPayload;
+    UiOutputPassParams outputPayload;
     outputPayload.frame = frame;
     outputPayload.backBuffer = backBuffer;
     outputPayload.color = layer.value().color;
@@ -757,7 +755,14 @@ Expected<GpuTaskId> GpuRendererState::declareStandalone(mut GpuTaskGraph graph, 
         .setScheduling(scheduling).setDependency(layer.value().readyTask).setResourceUses(uses)
         .setResourceVersionUses(versions)
         .setTiming(GpuLayerTiming(ComputeGpuTimingResolutionHash(this.m_width, this.m_height), GpuTaskTimingPolicy::Task));
-    const auto outputResult = graph.addPayloadTask(outputDesc, outputPayload);
+    GpuGraphGraphicsPass outputPass(graph, outputDesc, graphics, frame.deref().m_resources.deref().m_pipelineCache);
+    outputPass.setRequiresPrimaryGraphicsQueue(true);
+    outputPass.setAccepted(lambda[in frame](in QueueSubmissionToken token) -> void{
+        AcceptUiOutputSubmission(frame, token);
+    });
+    const auto outputResult = outputPass.submitBatch(lambda[in outputPayload](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext recordCtx) -> b8{
+        return RecordGpuOutput(outputPayload, cmdCtx, recordCtx);
+    });
     if(!outputResult.has_value())
         return MakeUnexpected(Failure());
     const GpuTaskId output = outputResult.value();
@@ -795,6 +800,7 @@ void GpuRendererState::acceptOutputLayer(in u64 frameGeneration, in QueueSubmiss
         return;
     [essential] assert(IsValidGpuSubmissionReadinessToken(submissionToken.valid(), submissionToken.hasPhysicalQueueIdentity()));
     frame.deref().m_finalConsumer = submissionToken;
+    frame.deref().armCompletion(this.m_graphics.getDevice());
     this.m_lastAcceptedAcquired = frame.deref().m_acquired;
     this.m_lastAcceptedGeneration = frameGeneration;
     this.m_pending.reset();

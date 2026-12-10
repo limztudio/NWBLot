@@ -10,7 +10,7 @@
 
 class OpticalSceneIdentityBuilder{
     public u64 baseHash(
-        in RayTracingOpticalSceneHeaderGpu header,
+        in NwbOpticalSceneHeader header,
         in Span<NwbOpticalInstance> instances,
         in b8 hasRuntimeBounds,
         in b8 boundsCompleteExceptRuntime

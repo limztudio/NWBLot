@@ -59,28 +59,15 @@ struct GpuTaskGraphTaskAcceptedCallback{
     [[nodiscard]] b8 notify(const QueueSubmissionToken& token)const{ return invoke && invoke(context, token); }
 };
 
-struct GpuTaskGraphTaskRecordedCallback{
+struct GpuTaskGraphTaskCompletionBinding{
     GpuTaskId task;
-    void* context = nullptr;
-    [[nodiscard]] b8 (*invoke)(void* context, const CommandListResourceStateHandoff* finalState) = nullptr;
+    CpuTaskHandle completionTask;
 
-    [[nodiscard]] b8 notify(const Optional<NotNull<const CommandListResourceStateHandoff*>>& finalState)const{
-        return invoke && invoke(context, finalState ? finalState->get() : nullptr);
+    void bind(const GpuTaskId id, const CpuTaskHandle externalHandle)noexcept{
+        task = id;
+        completionTask = externalHandle;
     }
 };
-
-
-template<typename Observer>
-[[nodiscard]] GpuTaskGraphTaskRecordedCallback MakeGpuTaskRecordedCallback(const GpuTaskId task, Observer& observer)noexcept{
-    return { task, &observer, [](void* context, const CommandListResourceStateHandoff* state){
-        if(!context)
-            return false;
-        Optional<NotNull<const CommandListResourceStateHandoff*>> recorded;
-        if(state)
-            recorded = MakeNotNull(state);
-        return static_cast<Observer*>(context)->recorded(recorded);
-    } };
-}
 
 template<typename Observer>
 [[nodiscard]] GpuTaskGraphTaskAcceptedCallback MakeGpuTaskAcceptedCallback(const GpuTaskId task, Observer& observer)noexcept{
@@ -91,8 +78,6 @@ template<typename Observer>
 
 struct GpuTaskGraphNormalExecutionDesc{
     GpuTaskId terminalTask;
-    const GpuTaskGraphTaskRecordedCallback* taskRecordedCallbacks = nullptr;
-    usize taskRecordedCallbackCount = 0u;
     CpuTaskScheduler* readyFrontierScheduler = nullptr;
     GpuCommandIrCapture* commandIrCapture = nullptr;
     const GpuTaskGraphTaskTimingTicket* taskTimingTickets = nullptr;
@@ -101,11 +86,9 @@ struct GpuTaskGraphNormalExecutionDesc{
     usize taskAcceptedCallbackCount = 0u;
     const GpuTaskGraphTaskSubmissionHook* taskSubmissionHooks = nullptr;
     usize taskSubmissionHookCount = 0u;
+    const GpuTaskGraphTaskCompletionBinding* taskCompletionBindings = nullptr;
+    usize taskCompletionBindingCount = 0u;
 
-    void setRecordedCallbacks(const Span<const GpuTaskGraphTaskRecordedCallback> values)noexcept{
-        taskRecordedCallbacks = values.data();
-        taskRecordedCallbackCount = values.size();
-    }
     void setAcceptedCallbacks(const Span<const GpuTaskGraphTaskAcceptedCallback> values)noexcept{
         taskAcceptedCallbacks = values.data();
         taskAcceptedCallbackCount = values.size();
@@ -118,6 +101,10 @@ struct GpuTaskGraphNormalExecutionDesc{
     void setTimingTickets(const Span<const GpuTaskGraphTaskTimingTicket> values)noexcept{
         taskTimingTickets = values.data();
         taskTimingTicketCount = values.size();
+    }
+    void setCompletionBindings(const Span<const GpuTaskGraphTaskCompletionBinding> values)noexcept{
+        taskCompletionBindings = values.data();
+        taskCompletionBindingCount = values.size();
     }
 };
 
@@ -423,6 +410,7 @@ private:
         usize& outElidedCount
     )const;
     [[nodiscard]] b8 appendAcceptedQueueFrontierWaitTokens(const GpuPhysicalQueueId& destinationQueue, Vector<QueueSubmissionToken, Alloc::ScratchArena>& outTokens)const;
+    [[nodiscard]] b8 copyLatestAcceptedQueueTokens(Vector<QueueSubmissionToken, Alloc::ScratchArena>& outTokens)const;
 
     [[nodiscard]] b8 validForLocked(const GpuCompiledGraph::ReadView& planAccess)const noexcept;
     [[nodiscard]] b8 hasUnresolvedSubmissionBinding(const GpuCompiledGraph& compiledGraph)const noexcept;

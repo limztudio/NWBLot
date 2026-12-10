@@ -1,0 +1,58 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/task/gpu/suite.adhd>
+
+[cpp_header("<tests/unit/task/gpu/builtin_pass_test_helpers.h>"), cpp_name("::NWB::Tests::GpuBuiltinPassesUnitHelpers::VerifyImportMeshletAndRayTracingPipelines")]
+extern b8 VerifyImportMeshletAndRayTracingPipelines();
+
+[cpp_header("<tests/unit/task/gpu/builtin_pass_test_helpers.h>"), cpp_name("::NWB::Tests::GpuBuiltinPassesUnitHelpers::VerifyBuiltinReadbackBufferAndTextureTasksWithAsyncContinuation")]
+extern b8 VerifyBuiltinReadbackBufferAndTextureTasksWithAsyncContinuation();
+
+[cpp_header("<tests/unit/task/gpu/builtin_pass_test_helpers.h>"), cpp_name("::NWB::Tests::GpuBuiltinPassesUnitHelpers::VerifyBuiltinComputePassDirectIndirectAndCommandIrReplay")]
+extern b8 VerifyBuiltinComputePassDirectIndirectAndCommandIrReplay();
+
+[cpp_header("<tests/unit/task/gpu/builtin_pass_test_helpers.h>"), cpp_name("::NWB::Tests::GpuBuiltinPassesUnitHelpers::VerifyBuiltinGraphicsMeshletAccelStructAndRayTracingTasks")]
+extern b8 VerifyBuiltinGraphicsMeshletAccelStructAndRayTracingTasks();
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyGpuBuiltin_ImportMeshletAndRayTracingPipelines(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyImportMeshletAndRayTracingPipelines());
+}
+
+void VerifyGpuBuiltin_ReadbackBufferAndTextureTasksWithAsyncContinuation(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyBuiltinReadbackBufferAndTextureTasksWithAsyncContinuation());
+}
+
+void VerifyGpuBuiltin_ComputePassDirectIndirectAndCommandIrReplay(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyBuiltinComputePassDirectIndirectAndCommandIrReplay());
+}
+
+void VerifyGpuBuiltin_GraphicsMeshletAccelStructAndRayTracingTasks(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyBuiltinGraphicsMeshletAccelStructAndRayTracingTasks());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(GpuTaskGraph, ImportMeshletAndRayTracingPipelines, VerifyGpuBuiltin_ImportMeshletAndRayTracingPipelines)
+NWB_ADHD_GTEST(GpuTaskGraph, BuiltinReadbackBufferAndTextureTasksWithAsyncContinuation, VerifyGpuBuiltin_ReadbackBufferAndTextureTasksWithAsyncContinuation)
+NWB_ADHD_GTEST(GpuTaskGraph, BuiltinComputePassDirectIndirectAndCommandIrReplay, VerifyGpuBuiltin_ComputePassDirectIndirectAndCommandIrReplay)
+NWB_ADHD_GTEST(GpuTaskGraph, BuiltinGraphicsMeshletAccelStructAndRayTracingTasks, VerifyGpuBuiltin_GraphicsMeshletAccelStructAndRayTracingTasks)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

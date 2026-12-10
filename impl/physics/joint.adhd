@@ -169,15 +169,11 @@ class JointConstraint{
     }
 
     public b8 hasFlag(in JointFlags flagBit)const{
-        return (cast<u32>(this.flags) & cast<u32>(flagBit)) != 0u;
+        return HasJointFlag(this.flags, flagBit);
     }
 
     public void setFlag(in JointFlags flagBit, in b8 enabled){
-        const u32 bit = cast<u32>(flagBit);
-        if(enabled)
-            this.flags = cast<u8>(cast<u32>(this.flags) | bit);
-        else
-            this.flags = cast<u8>(cast<u32>(this.flags) & (0xffu ^ bit));
+        SetJointFlag(this.flags, flagBit, enabled);
     }
 
     public b8 enableLimit()const{

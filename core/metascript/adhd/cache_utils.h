@@ -102,25 +102,8 @@ inline void AddExistingUnique(MVector<MString>& list, MStringMap<u8>& seen, cons
 [[nodiscard]] inline b8 VerifyCachedFileStamps(MetaArena& scratchArena, const Span<const CachedFileStamp> stamps){
     CachedFileStamp current(scratchArena);
     for(const CachedFileStamp& expected : stamps){
-#if defined(FOUNDATION_PLATFORM_WINDOWS)
         if(!QueryFileStamp(scratchArena, MStringView(expected.path.data(), expected.path.size()), current))
             return false;
-#else
-        if(expected.path.empty())
-            return false;
-        struct stat status{};
-        if(::stat(expected.path.c_str(), &status) != 0 || S_ISDIR(status.st_mode))
-            return false;
-        current.fileSize = static_cast<u64>(status.st_size);
-        current.mtimeLow = static_cast<u64>(status.st_mtime);
-#if defined(__APPLE__)
-        current.mtimeHigh = static_cast<u64>(status.st_mtimespec.tv_nsec);
-#elif defined(_POSIX_C_SOURCE) && _POSIX_C_SOURCE >= 200809L
-        current.mtimeHigh = static_cast<u64>(status.st_mtim.tv_nsec);
-#else
-        current.mtimeHigh = 0u;
-#endif
-#endif
         if(current.fileSize != expected.fileSize || current.mtimeLow != expected.mtimeLow || current.mtimeHigh != expected.mtimeHigh)
             return false;
     }

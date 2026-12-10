@@ -166,8 +166,7 @@ void CommandList::buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* acce
         return;
     }
 
-    if(m_enableAutomaticBarriers)
-        ensureReadOnlyBufferState(instanceBufferImpl, ResourceStates::AccelStructBuildInput, BufferRange(instanceBufferOffset, instanceDataBytes));
+    ensureReadOnlyBufferState(instanceBufferImpl, ResourceStates::AccelStructBuildInput, BufferRange(instanceBufferOffset, instanceDataBytes));
     if(m_commandRecordingFailed)
         return;
 

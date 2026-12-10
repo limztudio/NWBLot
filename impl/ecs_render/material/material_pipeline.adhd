@@ -8,7 +8,6 @@
 #include <impl/ecs_render/material/renderer_render_state_private.adhd>
 #include <impl/ecs_render/kernel/compute_pipeline_utils.adhd>
 #include <impl/ecs_render/avboit/avboit_raster_configuration.adhd>
-#include <impl/ecs_render/material/csg_shader_variant_builder.adhd>
 #include <impl/ecs_render/csg/receiver_surface_ps.adhd>
 #include <impl/ecs_render/mesh/emulation_vs.adhd>
 #include <impl/ecs_render/mesh/object_vs.adhd>
@@ -57,33 +56,9 @@ b8 CanBuildIndexedObjectGeometryPipeline(
     return sharedObjectGeometry && objectVertexShaderAssetName != s_NameNone && hasVertexArchiveStage;
 }
 
-b8 ValidateMaterialEvaluatorModuleMatch(in StringView existingAssignment, in StringView expectedAssignment, in Name materialKey){
-    if(existingAssignment == expectedAssignment)
-        return true;
-
-    error(
-        "RendererSystem: material '{}' uses a different CSG evaluator module than its active cutters"
-        , materialKey.resolvedText()
-    );
-    return false;
-}
-
-void LogCsgEvaluatorModuleResolveFailed(in Name materialKey){
-    error("RendererSystem: failed to resolve CSG evaluator module for material '{}'", materialKey.resolvedText());
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-Expected<String> ResolveCsgProjectEvaluatorModuleInclude(in CsgShapeRegistry registry, in Name variant){
-    if(variant == s_NameNone)
-        return String();
-    auto module = registry.findShaderModuleInclude(variant);
-    if(!module.has_value() || module.value().empty())
-        return MakeUnexpected(Failure());
-    return module;
-}
 
 Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPipeline(in MaterialSurfaceInfo materialInfo, in MaterialPipelineKey pipelineKey, mut Framebuffer framebuffer){
     const Name materialKey = materialInfo.materialName;
@@ -104,58 +79,16 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
 
     assert(!materialInfo.shaderVariant.empty());
     const StringView shaderVariant(materialInfo.shaderVariant);
-    String csgShaderVariant;
-    String avboitCsgShaderVariant;
+    const StringView csgShaderVariant(materialInfo.csgShaderVariant);
+    StringView avboitCsgShaderVariant = "";
     const MaterialPipelineCsgBindingUse csgBindingUse = MaterialPipelineResolveCsgBindingUse(pipelineKey.csgMode, pass);
     const b8 csgClipPipeline = csgBindingUse.clip;
     const b8 avboitCsgClipPipeline = csgBindingUse.avboitClip;
-    String csgProjectEvaluatorModuleAssignment;
-    StringView materialProjectEvaluatorModuleAssignmentToAdd = "";
-    StringView avboitProjectEvaluatorModuleAssignmentToAdd = "";
-    if(csgClipPipeline){
-        const auto csgProjectEvaluatorModuleInclude = ResolveCsgProjectEvaluatorModuleInclude(this.m_csgShapeRegistry, pipelineKey.csgEvaluatorVariant);
-        if(!csgProjectEvaluatorModuleInclude.has_value()){
-            LogCsgEvaluatorModuleResolveFailed(materialKey);
-            return failMaterialPipeline();
-        }
-        csgProjectEvaluatorModuleAssignment.assign(StringView(CsgShaderVariantBuilder().buildEvaluatorAssignment(StringView(csgProjectEvaluatorModuleInclude.value()))));
-        if(!csgProjectEvaluatorModuleAssignment.empty()){
-            const Expected<StringView> existingEvaluatorModuleAssignment = CsgShaderVariantBuilder().findDefineAssignment(shaderVariant, s_CsgProjectEvaluatorModuleDefineName, s_ShaderArchiveDefaultVariant);
-            if(existingEvaluatorModuleAssignment.has_value() && !ValidateMaterialEvaluatorModuleMatch(existingEvaluatorModuleAssignment.value(), StringView(csgProjectEvaluatorModuleAssignment), materialKey))
-                return failMaterialPipeline();
-            if(!existingEvaluatorModuleAssignment.has_value())
-                materialProjectEvaluatorModuleAssignmentToAdd = StringView(csgProjectEvaluatorModuleAssignment);
-            avboitProjectEvaluatorModuleAssignmentToAdd = StringView(csgProjectEvaluatorModuleAssignment);
-        }
-    }
-    if(csgClipPipeline && !avboitCsgClipPipeline){
-        auto variant = CsgShaderVariantBuilder().buildVariant(shaderVariant, s_ShaderArchiveDefaultVariant, materialProjectEvaluatorModuleAssignmentToAdd);
-        if(!variant.has_value()){
-            error("RendererSystem: failed to build CSG shader variant for material '{}'", materialKey.resolvedText());
-            return failMaterialPipeline();
-        }
-        csgShaderVariant.assign(StringView(variant.value()));
-    }
-
-    if(avboitCsgClipPipeline){
-        auto variant = CsgShaderVariantBuilder().buildVariant(shaderVariant, s_ShaderArchiveDefaultVariant, materialProjectEvaluatorModuleAssignmentToAdd);
-        if(!variant.has_value()){
-            error("RendererSystem: failed to build AVBOIT CSG mesh shader variant for material '{}'", materialKey.resolvedText());
-            return failMaterialPipeline();
-        }
-        csgShaderVariant.assign(StringView(variant.value()));
-    }
-
-    if(avboitCsgClipPipeline){
-        auto variant = CsgShaderVariantBuilder().buildVariant(s_ShaderArchiveDefaultVariant, s_ShaderArchiveDefaultVariant, avboitProjectEvaluatorModuleAssignmentToAdd);
-        if(!variant.has_value()){
-            error("RendererSystem: failed to build AVBOIT CSG pixel shader variant for material '{}'", materialKey.resolvedText());
-            return failMaterialPipeline();
-        }
-        avboitCsgShaderVariant.assign(StringView(variant.value()));
-    }
-    const StringView pixelShaderVariant = SelectMaterialPassPixelShaderVariant(csgClipPipeline, avboitCsgClipPipeline, StringView(csgShaderVariant), shaderVariant);
-    const StringView meshShaderVariant = SelectMaterialPassMeshShaderVariant(csgClipPipeline, StringView(csgShaderVariant), shaderVariant);
+    assert((!csgClipPipeline && !avboitCsgClipPipeline) || !csgShaderVariant.empty());
+    if(avboitCsgClipPipeline)
+        avboitCsgShaderVariant = s_CsgEnabledDefineAssignment;
+    const StringView pixelShaderVariant = SelectMaterialPassPixelShaderVariant(csgClipPipeline, avboitCsgClipPipeline, csgShaderVariant, shaderVariant);
+    const StringView meshShaderVariant = SelectMaterialPassMeshShaderVariant(csgClipPipeline, csgShaderVariant, shaderVariant);
 
     Name sharedMeshShaderAssetName = s_NameNone;
     Name objectVertexShaderAssetName = s_NameNone;
@@ -199,8 +132,7 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
         error("RendererSystem: material geometry pipeline requires the global descriptor heap");
         return failMaterialPipeline();
     }
-    const auto materialPassBindingLayout = this.prepareMaterialPassBindingLayout();
-    if(!materialPassBindingLayout.has_value())
+    if(!this.m_graphicsPipelineCache.ensureBindingLayout())
         return failMaterialPipeline();
 
     const MaterialPipelineBuildInputs buildInputs(
@@ -214,14 +146,13 @@ Expected<mut MaterialPipelineResources> RendererMaterialSystem::createRendererPi
         device,
         heap,
         renderState,
-        materialPassBindingLayout.value(),
         materialKey,
         sharedMeshShaderAssetName,
         passPixelShaderName,
         passPixelShaderDebugName,
         pixelShaderVariant,
         meshShaderVariant,
-        StringView(avboitCsgShaderVariant),
+        avboitCsgShaderVariant,
         pass,
         avboitCsgClipPipeline
     );
@@ -273,6 +204,7 @@ void RendererMaterialSystem::invalidateRendererPipelines(){
     this.m_materialState.clearPreparedFrameCache();
     this.m_materialState.m_pipelines.clear();
     this.m_kernelPipelineCache.invalidateAll();
+    this.m_graphicsPipelineCache.invalidateAll();
     this.m_materialState.m_objectGeometryInputLayout.reset();
 }
 
@@ -323,59 +255,86 @@ void RendererMaterialSystem::logMaterialRenderPathDecision(in Name materialKey, 
     LogMaterialRenderPathDecision(materialKey, renderPath, meshSupported);
 }
 
+u64 PackMaterialGraphicsStateKey(
+    in FramebufferInfo fbInfo,
+    in MaterialPipelinePass pass,
+    in b8 twoSided,
+    in MaterialPipelineCsgMode csgMode,
+    in RenderPath renderPath
+){
+    u64 hash = s_Fnv64OffsetBasis;
+    hash = UpdateFnv64U32(hash, fbInfo.sampleCount);
+    hash = UpdateFnv64U32(hash, fbInfo.sampleQuality);
+    hash = UpdateFnv64U32(hash, cast<u32>(fbInfo.depthFormat));
+    hash = UpdateFnv64U32(hash, cast<u32>(fbInfo.colorFormats.size()));
+    for(in Format colorFormat : fbInfo.colorFormats)
+        hash = UpdateFnv64U32(hash, cast<u32>(colorFormat));
+    hash = UpdateFnv64U32(hash, cast<u32>(pass));
+    hash = UpdateFnv64U32(hash, cast<u32>(twoSided));
+    hash = UpdateFnv64U32(hash, cast<u32>(csgMode));
+    hash = UpdateFnv64U32(hash, cast<u32>(renderPath));
+    return hash;
+}
 
-b8 MaterialPipelineBuilder::loadPassPixelShader(){
+b8 MaterialPipelineBuilder::resolvePassPixelShader(mut Name outPixelShaderId, mut StringView outPixelVariant){
     in MaterialPipelineBuildInputs inputs = this.m_inputs;
     if(inputs.pass == MaterialPipelinePass::Opaque){
-        if(!inputs.shaderSystem.loadShader<PixelShader>(inputs.materialInfo.pixelShader.name(), inputs.pixelShaderVariant, s_RendererPsDebugName, inputs.resources.pixelShader))
-            return false;
-        inputs.resources.pixelShaderName = inputs.materialInfo.pixelShader.name();
-        return true;
+        outPixelShaderId = inputs.materialInfo.pixelShader.name();
+        outPixelVariant = inputs.pixelShaderVariant;
+        return outPixelShaderId != s_NameNone;
     }
     if(inputs.pass == MaterialPipelinePass::CsgReceiverSurface){
-        const Name receiverPsId = GpuShaderId(CsgReceiverSurfacePipeline, "fragment");
-        if(!inputs.shaderSystem.loadShader<PixelShader, CsgSubsystem>(AssetRef<PixelShader>(receiverPsId), s_ShaderArchiveDefaultVariant, s_CsgReceiverSurfacePsDebugName, inputs.resources.pixelShader))
+        if(!inputs.shaderSystem.hasSubsystem<CsgSubsystem>())
             return false;
-        inputs.resources.pixelShaderName = receiverPsId;
+        outPixelShaderId = GpuShaderId(CsgReceiverSurfacePipeline, "fragment");
+        outPixelVariant = s_ShaderArchiveDefaultVariant;
         return true;
     }
-    if(inputs.avboitCsgClipPipeline){
-        if(!inputs.shaderSystem.loadShader<PixelShader>(inputs.passPixelShaderName, StringView(inputs.avboitCsgShaderVariant), inputs.passPixelShaderDebugName, inputs.resources.pixelShader))
-            return false;
-        inputs.resources.pixelShaderName = inputs.passPixelShaderName;
-        return true;
-    }
-    if(!inputs.shaderSystem.loadShader<PixelShader>(inputs.passPixelShaderName, s_ShaderArchiveDefaultVariant, inputs.passPixelShaderDebugName, inputs.resources.pixelShader))
-        return false;
-    inputs.resources.pixelShaderName = inputs.passPixelShaderName;
-    return true;
+    outPixelShaderId = inputs.passPixelShaderName;
+    if(inputs.avboitCsgClipPipeline)
+        outPixelVariant = StringView(inputs.avboitCsgShaderVariant);
+    else
+        outPixelVariant = s_ShaderArchiveDefaultVariant;
+    return outPixelShaderId != s_NameNone;
 }
 
 b8 MaterialPipelineBuilder::buildMesh(){
     in MaterialPipelineBuildInputs inputs = this.m_inputs;
-    if(!inputs.shaderSystem.loadShader<MeshShader>(inputs.materialInfo.meshShader.name(), inputs.meshShaderVariant, s_RendererMeshDebugName, inputs.resources.meshShader))
-        return false;
-    inputs.resources.meshShaderName = inputs.materialInfo.meshShader.name();
-    if(!this.loadPassPixelShader())
+    Name pixelShaderId = s_NameNone;
+    StringView pixelVariant = "";
+    if(!this.resolvePassPixelShader(pixelShaderId, pixelVariant))
         return false;
 
+    const FramebufferInfo fbInfo = FramebufferInfo(inputs.framebuffer.getFramebufferInfo());
+    const u64 stateKey = PackMaterialGraphicsStateKey(fbInfo, inputs.pass, inputs.pipelineKey.twoSided, inputs.pipelineKey.csgMode, RenderPath::MeshShader);
     MeshletPipelineDesc pipelineDesc;
-    pipelineDesc.setMeshShader(inputs.resources.meshShader);
-    pipelineDesc.setPixelShader(inputs.resources.pixelShader);
     pipelineDesc.setRenderState(inputs.renderState);
-    pipelineDesc.addBindingLayout(inputs.materialPassBindingLayout);
-    pipelineDesc.addBindingLayout(inputs.heap.getResourceLayout()).addBindingLayout(inputs.heap.getSamplerLayout());
 
-    auto meshletPipelineResult = inputs.device.createMeshletPipeline(pipelineDesc, inputs.framebuffer.getFramebufferInfo());
-    if(meshletPipelineResult.has_value())
-        inputs.resources.meshletPipeline = meshletPipelineResult.value();
-    else
-        inputs.resources.meshletPipeline.reset();
+    mut RendererMaterialSystem system = inputs.system;
+    mut RendererShaderSystem shaderSystem = inputs.shaderSystem;
+    const Expected<MeshletPipelineHandle> meshletPipelineResult = system.graphicsPipelineCache().acquireMeshlet<ShaderArchivePathResolver>(
+        s_NameNone,
+        inputs.materialInfo.meshShader.name(),
+        pixelShaderId,
+        inputs.meshShaderVariant,
+        inputs.meshShaderVariant,
+        pixelVariant,
+        stateKey,
+        pipelineDesc,
+        fbInfo,
+        shaderSystem.assetManager(),
+        shaderSystem.shaderPathResolver(),
+        false,
+        GpuMeshletShaderLoadOptions()
+    );
     if(!meshletPipelineResult.has_value()){
+        inputs.resources.meshletPipeline.reset();
         error("RendererSystem: failed to create meshlet pipeline for material '{}'", inputs.materialKey.resolvedText());
         return false;
     }
-
+    inputs.resources.meshShaderName = inputs.materialInfo.meshShader.name();
+    inputs.resources.pixelShaderName = pixelShaderId;
+    inputs.resources.meshletPipeline = meshletPipelineResult.value();
     inputs.resources.renderPath = RenderPath::MeshShader;
     return true;
 }
@@ -384,27 +343,38 @@ b8 MaterialPipelineBuilder::buildIndexed(){
     in MaterialPipelineBuildInputs inputs = this.m_inputs;
     if(!inputs.system.createObjectGeometryPipelineResources(inputs.resources))
         return false;
-    if(!this.loadPassPixelShader())
+    Name pixelShaderId = s_NameNone;
+    StringView pixelVariant = "";
+    if(!this.resolvePassPixelShader(pixelShaderId, pixelVariant))
         return false;
+
+    const FramebufferInfo fbInfo = FramebufferInfo(inputs.framebuffer.getFramebufferInfo());
+    const u64 stateKey = PackMaterialGraphicsStateKey(fbInfo, inputs.pass, inputs.pipelineKey.twoSided, inputs.pipelineKey.csgMode, RenderPath::VertexIndexed);
     GraphicsPipelineDesc desc;
     desc
         .setInputLayout(inputs.materialState.m_objectGeometryInputLayout)
-        .setVertexShader(inputs.resources.objectGeometryVertexShader)
-        .setPixelShader(inputs.resources.pixelShader)
         .setRenderState(inputs.renderState)
-        .addBindingLayout(inputs.materialPassBindingLayout)
-        .addBindingLayout(inputs.heap.getResourceLayout())
-        .addBindingLayout(inputs.heap.getSamplerLayout())
     ;
-    auto indexedPipelineResult = inputs.device.createGraphicsPipeline(desc, inputs.framebuffer.getFramebufferInfo());
-    if(indexedPipelineResult.has_value())
-        inputs.resources.indexedPipeline = indexedPipelineResult.value();
-    else
-        inputs.resources.indexedPipeline.reset();
+    mut RendererMaterialSystem system = inputs.system;
+    mut RendererShaderSystem shaderSystem = inputs.shaderSystem;
+    const Expected<GraphicsPipelineHandle> indexedPipelineResult = system.graphicsPipelineCache().acquireGraphics<ShaderArchivePathResolver>(
+        inputs.resources.objectGeometryVertexShaderName,
+        pixelShaderId,
+        s_ShaderArchiveDefaultVariant,
+        pixelVariant,
+        stateKey,
+        desc,
+        fbInfo,
+        shaderSystem.assetManager(),
+        shaderSystem.shaderPathResolver()
+    );
     if(!indexedPipelineResult.has_value()){
+        inputs.resources.indexedPipeline.reset();
         error("RendererSystem: failed to create indexed object geometry pipeline for material '{}'", inputs.materialKey.resolvedText());
         return false;
     }
+    inputs.resources.pixelShaderName = pixelShaderId;
+    inputs.resources.indexedPipeline = indexedPipelineResult.value();
     inputs.resources.renderPath = RenderPath::VertexIndexed;
     return true;
 }
@@ -413,41 +383,57 @@ b8 MaterialPipelineBuilder::buildCompute(){
     in MaterialPipelineBuildInputs inputs = this.m_inputs;
     if(!inputs.system.createComputeEmulationResources())
         return false;
-    assert(inputs.materialState.m_computeBindingLayout.valid());
     assert(inputs.materialState.m_emulationVertexShader.valid());
     assert(inputs.materialState.m_emulationInputLayout.valid());
+    Name pixelShaderId = s_NameNone;
+    StringView pixelVariant = "";
+    if(!this.resolvePassPixelShader(pixelShaderId, pixelVariant))
+        return false;
+
+    mut RendererMaterialSystem system = inputs.system;
+    mut RendererShaderSystem shaderSystem = inputs.shaderSystem;
     const Name meshComputeArchiveStageName = s_MeshComputeArchiveStageName;
-    if(!inputs.shaderSystem.loadShader<ComputeShader>(inputs.materialInfo.meshShader.name(), inputs.meshShaderVariant, s_RendererCsDebugName, meshComputeArchiveStageName, inputs.resources.computeShader))
-        return false;
-    inputs.resources.computeShaderName = inputs.materialInfo.meshShader.name();
-    inputs.resources.emulationVertexShaderName = GpuShaderId(MeshEmulationVertexPipeline, "vertex");
-    if(!this.loadPassPixelShader())
-        return false;
-    const Expected<ComputePipelineHandle> computePipeline = CreateHeapComputePipeline(inputs.device, inputs.resources.computeShader, inputs.materialState.m_computeBindingLayout, false);
+    const Expected<ComputePipelineHandle> computePipeline = system.kernelPipelineCache().acquire<ShaderArchivePathResolver>(
+        inputs.materialInfo.meshShader.name(),
+        inputs.meshShaderVariant,
+        false,
+        Optional<Name>(meshComputeArchiveStageName),
+        shaderSystem.assetManager(),
+        shaderSystem.shaderPathResolver()
+    );
     if(!computePipeline.has_value()){
         inputs.resources.computePipeline.reset();
         error("RendererSystem: failed to create compute pipeline for material '{}'", inputs.materialKey.resolvedText());
         return false;
     }
+    inputs.resources.computeShaderName = inputs.materialInfo.meshShader.name();
+    inputs.resources.emulationVertexShaderName = GpuShaderId(MeshEmulationVertexPipeline, "vertex");
     inputs.resources.computePipeline = computePipeline.value();
 
+    const FramebufferInfo fbInfo = FramebufferInfo(inputs.framebuffer.getFramebufferInfo());
+    const u64 stateKey = PackMaterialGraphicsStateKey(fbInfo, inputs.pass, inputs.pipelineKey.twoSided, inputs.pipelineKey.csgMode, RenderPath::ComputeEmulation);
     GraphicsPipelineDesc emulationDesc;
     emulationDesc.setInputLayout(inputs.materialState.m_emulationInputLayout);
-    emulationDesc.setVertexShader(inputs.materialState.m_emulationVertexShader);
-    emulationDesc.setPixelShader(inputs.resources.pixelShader);
     emulationDesc.setRenderState(inputs.renderState);
-    emulationDesc.addBindingLayout(inputs.materialPassBindingLayout);
-    emulationDesc.addBindingLayout(inputs.heap.getResourceLayout()).addBindingLayout(inputs.heap.getSamplerLayout());
-    auto emulationPipelineResult = inputs.device.createGraphicsPipeline(emulationDesc, inputs.framebuffer.getFramebufferInfo());
-    if(emulationPipelineResult.has_value())
-        inputs.resources.emulationPipeline = emulationPipelineResult.value();
-    else
-        inputs.resources.emulationPipeline.reset();
+    const Expected<GraphicsPipelineHandle> emulationPipelineResult = system.graphicsPipelineCache().acquireGraphics<ShaderArchivePathResolver>(
+        inputs.resources.emulationVertexShaderName,
+        pixelShaderId,
+        s_ShaderArchiveDefaultVariant,
+        pixelVariant,
+        stateKey,
+        emulationDesc,
+        fbInfo,
+        shaderSystem.assetManager(),
+        shaderSystem.shaderPathResolver()
+    );
     if(!emulationPipelineResult.has_value()){
+        inputs.resources.emulationPipeline.reset();
         error("RendererSystem: failed to create emulation graphics pipeline for material '{}'", inputs.materialKey.resolvedText());
         inputs.resources.computePipeline.reset();
         return false;
     }
+    inputs.resources.pixelShaderName = pixelShaderId;
+    inputs.resources.emulationPipeline = emulationPipelineResult.value();
 
     inputs.resources.renderPath = RenderPath::ComputeEmulation;
     inputs.resources.sharedGeometryComputeProgram = IsSharedComputeEmulationProgram(

@@ -20,7 +20,6 @@ NWB_VULKAN_BEGIN
 class Shader final : public RefCounter<GraphicsResource>{
     friend class Device;
     friend class CommandList;
-    friend class ShaderLibrary;
 
 
 public:
@@ -52,49 +51,6 @@ private:
 
     Vector<VkSpecializationMapEntry, Alloc::GlobalArena> m_specializationEntries;
     Vector<u32, Alloc::GlobalArena> m_specializationData;
-
-    const VulkanContext& m_context;
-};
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-struct ShaderLibraryKey{
-    AStringView entryName;
-    ShaderType::Mask shaderType = ShaderType::None;
-};
-
-inline b8 operator==(const ShaderLibraryKey& lhs, const ShaderLibraryKey& rhs)noexcept{
-    return lhs.entryName == rhs.entryName && lhs.shaderType == rhs.shaderType;
-}
-
-struct ShaderLibraryKeyHasher{
-    usize operator()(const ShaderLibraryKey& value)const noexcept{
-        usize seed = Hasher<AStringView>{}(value.entryName);
-        ::HashCombine(seed, static_cast<u32>(value.shaderType));
-        return seed;
-    }
-};
-
-
-class ShaderLibrary final : public RefCounter<GraphicsResource>{
-    friend class Device;
-
-
-public:
-    ShaderLibrary(const VulkanContext& context);
-    ~ShaderLibrary()noexcept;
-
-
-public:
-    void getBytecode(const void*& outBytecode, usize& outSize)const noexcept;
-    [[nodiscard]] Expected<ShaderHandle> getShader(AStringView entryName, ShaderType::Mask shaderType);
-
-
-private:
-    Vector<u32, Alloc::GlobalArena> m_spirvWords;
-    HashMap<ShaderLibraryKey, Handle<Shader>, GraphicsArena, ShaderLibraryKeyHasher, EqualTo<ShaderLibraryKey>> m_shaders;
 
     const VulkanContext& m_context;
 };

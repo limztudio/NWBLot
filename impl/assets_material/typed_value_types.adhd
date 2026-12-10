@@ -11,10 +11,6 @@
 const StringView s_MaterialEngineVirtualRoot = "engine";
 const StringView s_MaterialProjectVirtualRoot = "project";
 const StringView s_MaterialInterfaceSourceExtension = ".adhd";
-const StringView s_GeneratedDefineDirective = "#define ";
-const StringView s_GeneratedUndefDirective = "#undef ";
-const StringView s_GeneratedIncludeDirective = "#include \"";
-const StringView s_GeneratedIncludeDirectiveEnd = "\"\n";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

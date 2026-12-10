@@ -13,7 +13,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const Name s_LightSpaceShaderScope = "ECSRender_LightSpaceShadow";
 const Name s_LightSpaceResourceCsgDiagnosticReadback = "light_space_csg_diagnostic_readback";
 const Name s_LightSpaceResourceCsgContext = "light_space_csg_context";
 const Name s_LightSpaceResourceCsgOpaqueDepth = "light_space_csg_opaque_depth";
@@ -61,10 +60,8 @@ const u8 s_LightSpaceLightTypeDirectional = 0u;
 const u8 s_LightSpaceLightTypePoint = 1u;
 const u8 s_LightSpaceLightTypeSpot = 2u;
 const u8 s_LightSpaceLightTypeCount = 3u;
-const u32 s_LightSpaceInvalidGpuDescriptorSlot = s_ShaderCsgRayInvalidIndex;
 const u32 s_LightSpaceMeshletsPerDraw = s_ShaderLightSpaceMeshletsPerDraw;
 const u32 s_LightSpaceTriangleCornerCount = s_RaytraceTriangleCornerCount;
-const u32 s_LightSpaceCsgRayContextBytes = s_ShaderCsgRayContextBytes;
 const u32 s_LightSpaceCsgShadowFlagEnabled = s_ShaderCsgShadowFlagEnabled;
 const u32 s_LightSpaceCsgShadowFlagHwCompose = s_ShaderCsgShadowFlagHwCompose;
 const u32 s_LightSpaceCsgShadowFlagNoOrdinaryTransparent = s_ShaderCsgShadowFlagNoOrdinaryTransparent;
@@ -74,22 +71,12 @@ const u32 s_LightSpaceCsgRayFailureTopology = s_ShaderCsgRayFailureTopology;
 const u32 s_LightSpaceCsgRayFailureOpenCapacity = s_ShaderCsgRayFailureOpenCapacity;
 const u32 s_LightSpaceDiagnosticInterval = 60u;
 const u32 s_LightSpaceMaxIndirectDraws = s_ShaderLightSpaceCullMaxGroupsX;
-const usize s_LightSpaceShaderCount = 2u;
-const StringView s_LightSpaceNoCsgOccluder0 = "NWB_LIGHT_SPACE_CSG_ENABLED=0;NWB_LIGHT_SPACE_OCCLUDER=0";
-const StringView s_LightSpaceNoCsgOccluder1 = "NWB_LIGHT_SPACE_CSG_ENABLED=0;NWB_LIGHT_SPACE_OCCLUDER=1";
-const StringView s_LightSpaceCsgShade0 = "NWB_LIGHT_SPACE_CSG_SHADE=0";
-const StringView s_LightSpaceCsgShade1 = "NWB_LIGHT_SPACE_CSG_SHADE=1";
-const StringView s_LightSpaceCsgOccluder0 = "NWB_LIGHT_SPACE_CSG_ENABLED=1;NWB_LIGHT_SPACE_OCCLUDER=0";
-const StringView s_LightSpaceCsgOccluder1 = "NWB_LIGHT_SPACE_CSG_ENABLED=1;NWB_LIGHT_SPACE_OCCLUDER=1";
 const u32 s_LightSpaceFirstCsgOnlyPipelineIndex = 6u;
 const u32 s_LightSpaceLastCsgOnlyPipelineIndex = 10u;
 const u32 s_LightSpaceFirstCsgResolvePipelineIndex = 7u;
 const u32 s_LightSpaceLastCsgResolvePipelineIndex = 8u;
 const u32 s_LightSpaceFirstCsgFallbackPipelineIndex = 9u;
 const u32 s_LightSpaceLastCsgFallbackPipelineIndex = 10u;
-const u32 s_LightSpaceCaptureVertexShaderIndex = 0u;
-const u32 s_LightSpaceCapturePixelShaderIndex = 1u;
-const u32 s_LightSpaceCapturePipelineKindCount = 2u;
 const u32 s_LightSpaceCountsBufferIndex = 0u;
 const u32 s_LightSpaceEventsBufferIndex = 1u;
 const u32 s_LightSpaceViewsBufferIndex = 2u;

@@ -87,6 +87,7 @@ b8 SoftShadowSplitResourceUseBuilder::build(in SoftShadowSplitResourceInputs inp
     in SoftShadowSplitRoute route = inputs.route;
     const b8 hardwareTransparentTrace = inputs.rayTracingPlan.hardwareTransparentTrace;
     const b8 softShadowHistoryReadable = inputs.rayTracingPlan.softShadowHistoryReadable;
+    const b8 softTransparentHistoryReadable = inputs.rayTracingPlan.softTransparentHistoryReadable;
     const b8 opaqueHistoryFrontIsA = inputs.rayTracingPlan.historyFrontIsA;
 
     const auto shadowSoftHalfAResult = ImportExternalTexture(this.m_graph, inputs.targets.shadowSoftHalfA, Name(s_ShadowSoftHalfAName), s_ShadowSoftHalfALabel);
@@ -224,6 +225,8 @@ b8 SoftShadowSplitResourceUseBuilder::build(in SoftShadowSplitResourceInputs inp
             uses.transparentTrace.push_back(ReadWriteUse(scratch, ResourceStates::UnorderedAccess));
     }
     else{
+        if(route.hardwareCsgShadow && inputs.sceneTlas.valid())
+            uses.transparentTrace.push_back(ReadUse(inputs.sceneTlas, ResourceStates::AccelStructRead));
         uses.transparentTrace.push_back(ReadUse(sceneBvhNodes, ResourceStates::ShaderResource));
         uses.transparentTrace.push_back(ReadUse(sceneInstances, ResourceStates::ShaderResource));
         uses.transparentTrace.push_back(ReadUse(shadowInstanceMaterials, ResourceStates::ShaderResource));
@@ -244,7 +247,7 @@ b8 SoftShadowSplitResourceUseBuilder::build(in SoftShadowSplitResourceInputs inp
     const GpuGraphResourceId transparentMomentsIn = SelectSoftShadowGraphResource(transparentHistoryFrontIsA, transparentMomentsA, transparentMomentsB);
     const GpuGraphResourceId transparentHistoryOut = SelectSoftShadowGraphResource(transparentHistoryFrontIsA, transparentHistoryB, transparentHistoryA);
     const GpuGraphResourceId transparentMomentsOut = SelectSoftShadowGraphResource(transparentHistoryFrontIsA, transparentMomentsB, transparentMomentsA);
-    if(ShouldReadSoftwareTransparentSamplingInSplitTrace(inputs.rayTracingPlan.hardwareTransparentTrace, inputs.rayTracingPlan.lightSpaceReady(), uses.graphOwnsTransparentTemporalMergeEntryStates, softShadowHistoryReadable)){
+    if(ShouldReadSoftwareTransparentSamplingInSplitTrace(inputs.rayTracingPlan.hardwareTransparentTrace, inputs.rayTracingPlan.lightSpaceReady(), uses.graphOwnsTransparentTemporalMergeEntryStates, softTransparentHistoryReadable)){
         uses.transparentTrace.push_back(ReadUse(shadowSoftGeometry, ResourceStates::ShaderResource));
         uses.transparentTrace.push_back(ReadUse(shadowSoftGeometryPrevious, ResourceStates::ShaderResource));
         uses.transparentTrace.push_back(ReadUse(transparentMomentsIn, ResourceStates::ShaderResource));
@@ -255,8 +258,9 @@ b8 SoftShadowSplitResourceUseBuilder::build(in SoftShadowSplitResourceInputs inp
         uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(transparentSoftHalf, ResourceStates::ShaderResource);
         uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(shadowSoftGeometry, ResourceStates::ShaderResource);
         uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(inputs.worldPosition, ResourceStates::ShaderResource);
-        if(softShadowHistoryReadable){
+        if(softTransparentHistoryReadable || (route.combinedSoftTemporal && softShadowHistoryReadable))
             uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(shadowSoftGeometryPrevious, ResourceStates::ShaderResource);
+        if(softTransparentHistoryReadable){
             uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(transparentHistoryIn, ResourceStates::ShaderResource);
             uses.transparentTemporalMerge[uses.transparentTemporalMergeCount++] = ReadUse(transparentMomentsIn, ResourceStates::ShaderResource);
         }
@@ -410,7 +414,7 @@ Expected<SoftShadowLightSpaceMaps> SoftShadowSplitTaskChainBuilder::declareLight
         uses.transparentTrace.push_back(ReadUse(resource, ResourceStates::ShaderResource));
     }
     auto mapsResult = DeclareLightSpaceShadowMaps(
-        LightSpaceShadowGraphInputs(this.m_graphics, this.m_raytracingSystem.kernelPipelineCache(), inputs.shadowPrepared, inputs.rayTracingPlan.lightSpace, inputs.prefixTask, lightSpaceReads, inputs.traceResourceSetUses, inputs.stateSources),
+        LightSpaceShadowGraphInputs(this.m_graphics, this.m_raytracingSystem.kernelPipelineCache(), this.m_raytracingSystem.graphicsPipelineCache(), inputs.shadowPrepared, inputs.rayTracingPlan.lightSpace, inputs.prefixTask, lightSpaceReads, inputs.traceResourceSetUses),
         this.m_graph
     );
     if(!mapsResult.has_value()){
@@ -460,7 +464,6 @@ b8 SoftShadowSplitTaskChainBuilder::declareOpaqueTasks(
         .setScheduling(opaqueScheduling)
         .setDependency(shadowTraceDependency)
         .setExternalDependencies(inputs.historyWriterDrainDependencies)
-        .setExternalStateSources(inputs.stateSources)
         .setResourceUses(uses.opaque)
     ;
     const Array<GpuTaskResourceSetUse, 1u> singleTraceSet(inputs.traceGeometrySetUse);
@@ -499,7 +502,6 @@ b8 SoftShadowSplitTaskChainBuilder::declareOpaqueTasks(
             .setMarkerLabel(SelectOpaqueFirstWaveletLabel(route.combinedSoftWavelet))
             .setScheduling(tailScheduling)
             .setDependencies(opaqueFirstWaveletDependencies)
-            .setExternalStateSources(inputs.stateSources)
             .setResourceUses(Span<GpuTaskResourceUse>(uses.opaqueFirstWavelet).first(uses.opaqueFirstWaveletCount))
         ;
         const auto opaqueFirstWaveletTaskResult = this.m_raytracingSystem.declareShadowVisibilityOpaqueFirstWaveletTask(
@@ -567,7 +569,6 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
         .setMarkerLabel(s_ShadowTransparentSoftTraceLabel)
         .setScheduling(tailScheduling)
         .setDependencies(traceDependencies)
-        .setExternalStateSources(inputs.stateSources)
         .setResourceUses(uses.transparentTrace)
         .setResourceSetUses(inputs.traceResourceSetUses)
     ;
@@ -590,7 +591,6 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
             .setMarkerLabel(SelectTransparentTemporalMergeLabel(route.combinedSoftTemporal))
             .setScheduling(tailScheduling)
             .setDependencies(transparentTemporalMergeDependencies)
-            .setExternalStateSources(inputs.stateSources)
             .setResourceUses(Span<GpuTaskResourceUse>(uses.transparentTemporalMerge).first(uses.transparentTemporalMergeCount))
         ;
         const auto transparentTemporalMergeTaskResult = this.m_raytracingSystem.declareShadowTransparentSoftTemporalMergeTask(
@@ -646,7 +646,7 @@ b8 SoftShadowSplitTaskChainBuilder::declareTransparentTasks(
     tasks.fold = foldTaskResult.value();
     if(inputs.rayTracingPlan.lightSpaceReady() && inputs.rayTracingPlan.lightSpace.deref().snapshot.diagnosticReadback.valid()){
         const auto diagnosticsTaskResult = DeclareLightSpaceShadowDiagnostics(
-            LightSpaceShadowGraphInputs(this.m_graphics, this.m_raytracingSystem.kernelPipelineCache(), inputs.shadowPrepared, inputs.rayTracingPlan.lightSpace, tasks.fold, Span<GpuTaskResourceUse>(), Span<GpuTaskResourceSetUse>(), inputs.stateSources),
+            LightSpaceShadowGraphInputs(this.m_graphics, this.m_raytracingSystem.kernelPipelineCache(), this.m_raytracingSystem.graphicsPipelineCache(), inputs.shadowPrepared, inputs.rayTracingPlan.lightSpace, tasks.fold, Span<GpuTaskResourceUse>(), Span<GpuTaskResourceSetUse>()),
             csgShadowContext,
             this.m_graph
         );

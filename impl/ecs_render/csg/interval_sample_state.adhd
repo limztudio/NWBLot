@@ -8,8 +8,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-CsgIntervalSampleStateGpuData NwbHeapCsgIntervalSampleState(in u32 slot){
-    return GpuConstant<CsgIntervalSampleStateGpuData>(slot).loadUniform();
+CsgIntervalSampleStateGpuData NwbHeapCsgIntervalSampleState(in GpuConstant<CsgIntervalSampleStateGpuData> handle){
+    return handle.loadUniform();
 }
 
 

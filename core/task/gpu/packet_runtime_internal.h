@@ -70,9 +70,10 @@ private:
 
 
 private:
-    explicit GpuNativePacketRecorder(Device& device, GpuTimingRecorder* const timingRecorder = nullptr)noexcept
+    explicit GpuNativePacketRecorder(Device& device, GpuTimingRecorder* const timingRecorder = nullptr, const GpuPersistentStateTracker* const persistentStateTracker = nullptr)noexcept
         : m_device(device)
         , m_timingRecorder(timingRecorder)
+        , m_persistentStateTracker(persistentStateTracker)
     {}
 
 
@@ -117,8 +118,7 @@ private:
         GpuRecordedGraph& outRecordedGraph,
         GpuSubmissionPacketId* outFailedPacket = nullptr,
         GpuCommandIrCapture* outCommandIrCapture = nullptr,
-        b8 alreadyPrepared = false,
-        b8 allowStateSeedElision = false
+        b8 alreadyPrepared = false
     )const;
     [[nodiscard]] b8 recordPacketRangeInReadyFrontiersWithAccess(
         const GpuTaskGraph& graph,
@@ -132,8 +132,7 @@ private:
         GpuRecordedGraph& outRecordedGraph,
         GpuSubmissionPacketId* outFailedPacket = nullptr,
         GpuCommandIrCapture* outCommandIrCapture = nullptr,
-        b8 alreadyPrepared = false,
-        b8 allowStateSeedElision = false
+        b8 alreadyPrepared = false
     )const;
 
 
@@ -173,8 +172,7 @@ private:
         GpuRecordedGraph::PacketRecordingScratch& scratch,
         GpuRecordedGraph& outRecordedGraph,
         GpuCommandIrCapture* outCommandIrCapture,
-        GpuSubmissionPacketId* outFailedPacket,
-        b8 allowStateSeedElision = false
+        GpuSubmissionPacketId* outFailedPacket
     )const;
     [[nodiscard]] b8 recordPacket(
         const GpuTaskGraph& graph,
@@ -190,8 +188,7 @@ private:
         GpuRecordedGraph& outRecordedGraph,
         GpuCommandIrCapture* commandIrCapture = nullptr,
         GpuPacketRecordingAbort* deferredAbort = nullptr,
-        const PreclaimedPacketRecording* preclaimed = nullptr,
-        b8 allowStateSeedElision = false
+        const PreclaimedPacketRecording* preclaimed = nullptr
     )const;
     [[nodiscard]] GpuRecordedGraph::PacketRecordingScratch* prepareOrValidateRecordingAttempt(
         const GpuTaskGraph& graph,
@@ -230,6 +227,7 @@ private:
 private:
     Device& m_device;
     GpuTimingRecorder* m_timingRecorder = nullptr;
+    const GpuPersistentStateTracker* m_persistentStateTracker = nullptr;
 };
 
 

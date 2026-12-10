@@ -402,15 +402,15 @@ void VerifyAssetsGraphics_ShaderMetadataRejectsObsoleteProfilesAndInvalidConditi
         ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, StringView(source)));
         EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
     }
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\"), shader_mesh_compute_shadow(false)]\nvoid main(){}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1), shader_mesh_compute_shadow(false)]\nvoid main(){}\n"));
     EXPECT_FALSE(CanExtractTestShaderEntry(shaderPath, root, testArena));
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\")]\nvoid main(){}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "[shader(\"mesh\"), numthreads(1, 1, 1)]\nvoid main(){}\n"));
     Vector<ShaderCookEntry> withoutShadow;
     ASSERT_TRUE(ExtractAdhdShaderCookEntries(Path(shaderPath), Path(root), withoutShadow));
     ASSERT_EQ(withoutShadow.size(), 1u);
     EXPECT_TRUE(withoutShadow[0u].meshComputeShadowEntryPoint.empty());
 
-    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "#ifdef NWB_MESH_SHADER_EMULATION_COMPUTE\n[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/custom_mesh_path\")]\nvoid CustomComputeShadow(){}\n#else\n[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\"), shader_name(\"project/custom_mesh_path\")]\nvoid CustomMeshEntry(){}\n#endif\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(shaderPath, "#ifdef NWB_MESH_SHADER_EMULATION_COMPUTE\n[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/custom_mesh_path\")]\nvoid CustomComputeShadow(){}\n#else\n[shader(\"mesh\"), numthreads(1, 1, 1), shader_name(\"project/custom_mesh_path\")]\nvoid CustomMeshEntry(){}\n#endif\n"));
     Vector<ShaderCookEntry> withShadow;
     ASSERT_TRUE(ExtractAdhdShaderCookEntries(Path(shaderPath), Path(root), withShadow));
     ASSERT_EQ(withShadow.size(), 1u);
@@ -1159,11 +1159,45 @@ void VerifyAssetsGraphics_TextureMipDecoderClassifiesDecodeAndSubmitFailuresWith
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyAssetsGraphics_UnifiedCpuAndGpuFileCooksWithCppExternInterop(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    TestArena testArena = TestArena();
+
+    const Expected<GraphicsTestPath> rootResult = PrepareCaseRoot(testArena, "unified_cpu_gpu_cpp_interop_cook");
+    ASSERT_TRUE(rootResult.has_value());
+    const GraphicsTestPath root = rootResult.value();
+    const GraphicsTestPath sourcePath = JoinGraphicsPath(root, "unified_interop_cs.adhd");
+    const GraphicsTestPath outputPath = JoinGraphicsPath(root, "unified_interop_cs.spv");
+
+    const StringView sourceText = "[cpp_header(\"<core/graphics/rhi/pipeline_state.h>\"), cpp_name(\"::NWB::Core::BlendFactor::Enum\")]\nextern enum HostBlendFactor : u8{\n    Zero,\n    One\n}\n\n[cpp_header(\"<core/graphics/rhi/shader_param.h>\"), cpp_name(\"::NWB::Core::IndirectArgs\")]\nextern class HostIndirectArgs{\n    public u32 threadGroupCountX;\n    public u32 threadGroupCountY;\n    public u32 threadGroupCountZ;\n}\n\nHostIndirectArgs MakeHostArgs(in HostBlendFactor factor){\n    HostIndirectArgs args;\n    u32 x = 1u;\n    if(factor == HostBlendFactor::One)\n        x = 2u;\n    args.threadGroupCountX = x;\n    args.threadGroupCountY = 1u;\n    args.threadGroupCountZ = 1u;\n    return args;\n}\n\n[gpu_kernel(64), shader_name(\"project/shaders/unified_interop_cs\")]\nvoid UnifiedInteropKernel(mut GpuSpan<u32> outWords){\n    const u32 tid = GpuIndex();\n    if(tid < outWords.size())\n        outWords[tid] = tid + 1u;\n}\n";
+    ASSERT_TRUE(WriteGraphicsFixtureText(sourcePath, sourceText));
+
+    ShaderCompilerRequest request;
+    request.shaderName = "project/shaders/unified_interop_cs";
+    request.stage = "cs";
+    request.entryPoint = "UnifiedInteropKernel";
+    request.variantName = "default";
+    request.sourcePath = Path(sourcePath);
+    request.outputPath = Path(outputPath);
+
+    Vector<u8> spvBytecode;
+    ASSERT_TRUE(CompileSlangShaderVariant(request, spvBytecode));
+    EXPECT_FALSE(spvBytecode.empty());
+    EXPECT_EQ(logger.errorCount(), 0u);
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(root).has_value());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 NWB_ADHD_GTEST(AssetsGraphics, TextureMipDecoderRejectsSrgbAndUnsupportedLdrUploadFormatsBeforeDecoding, VerifyAssetsGraphics_TextureMipDecoderRejectsSrgbAndUnsupportedLdrUploadFormatsBeforeDecoding)
 NWB_ADHD_GTEST(AssetsGraphics, TextureMipDecoderClassifiesDecodeAndSubmitFailuresWithoutDevice, VerifyAssetsGraphics_TextureMipDecoderClassifiesDecodeAndSubmitFailuresWithoutDevice)
 NWB_ADHD_GTEST(AssetsGraphics, TextureCookerRejectsObsoleteAndDerivedMetadata, VerifyAssetsGraphics_TextureCookerRejectsObsoleteAndDerivedMetadata)
 NWB_ADHD_GTEST(AssetsGraphics, TextureCookerRejectsMissingRequiredRawLayoutDescriptors, VerifyAssetsGraphics_TextureCookerRejectsMissingRequiredRawLayoutDescriptors)
 NWB_ADHD_GTEST(AssetsGraphics, TextureCookerRejectsInvalidRawLayoutDescriptorsBeforeReadingSidecar, VerifyAssetsGraphics_TextureCookerRejectsInvalidRawLayoutDescriptorsBeforeReadingSidecar)
+NWB_ADHD_GTEST(AssetsGraphics, UnifiedCpuAndGpuFileCooksWithCppExternInterop, VerifyAssetsGraphics_UnifiedCpuAndGpuFileCooksWithCppExternInterop)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

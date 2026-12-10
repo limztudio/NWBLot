@@ -401,48 +401,44 @@ public:
 
 public:
     template<typename Func>
-    void each(Func&& func)const noexcept(noexcept(DeclVal<Func&>()(DeclVal<Conditional_T<sizeof...(Ts) == 1u, const EntityID&, EntityID&>>(), DeclVal<Ts&>()...))){
-        if(!m_valid || m_count == 0u)
+    void eachRange(const usize first, const usize last, Func&& func)const noexcept(noexcept(DeclVal<Func&>()(DeclVal<Conditional_T<sizeof...(Ts) == 1u, const EntityID&, EntityID&>>(), DeclVal<Ts&>()...))){
+        if(!m_valid || m_count == 0u || first >= m_count)
+            return;
+        const usize clampedLast = last < m_count ? last : m_count;
+        if(first >= clampedLast)
             return;
 
         const auto slices = makeSlices(IndexSequenceFor<Ts...>{});
         const EntityID* const anchorData = m_anchorEntities.data();
-        const usize count = m_count;
         if constexpr(sizeof...(Ts) == 1u){
-            RunAnchorLoop1Range(anchorData, 0u, count, slices, func);
+            RunAnchorLoop1Range(anchorData, first, clampedLast, slices, func);
         }
         else if constexpr(sizeof...(Ts) == 2u){
             if(m_anchorPoolIndex == 0u)
-                RunAnchorLoop2Range<0u>(anchorData, 0u, count, slices, func);
+                RunAnchorLoop2Range<0u>(anchorData, first, clampedLast, slices, func);
             else
-                RunAnchorLoop2Range<1u>(anchorData, 0u, count, slices, func);
+                RunAnchorLoop2Range<1u>(anchorData, first, clampedLast, slices, func);
         }
         else if constexpr(sizeof...(Ts) == 3u){
             if(hasFastMaskPrefilter())
-                dispatchAnchor3Range<true>(anchorData, 0u, count, slices, func);
+                dispatchAnchor3Range<true>(anchorData, first, clampedLast, slices, func);
             else
-                dispatchAnchor3Range<false>(anchorData, 0u, count, slices, func);
+                dispatchAnchor3Range<false>(anchorData, first, clampedLast, slices, func);
         }
         else{
             const auto sparseViews = makeSparseViews(IndexSequenceFor<Ts...>{});
             Array<usize, sizeof...(Ts)> probeOrder{};
             ECSDetail::SortProbeOrderAscending<sizeof...(Ts)>(probeOrder, m_anchorPoolIndex, m_poolSizes);
             if(hasFastMaskPrefilter())
-                RunAnchorLoopOrderedRange<true>(anchorData, 0u, count, m_anchorPoolIndex, probeOrder, sparseViews, slices, m_entityMasks, m_entityMaskCount, m_requiredMask, func);
+                RunAnchorLoopOrderedRange<true>(anchorData, first, clampedLast, m_anchorPoolIndex, probeOrder, sparseViews, slices, m_entityMasks, m_entityMaskCount, m_requiredMask, func);
             else
-                RunAnchorLoopOrderedRange<false>(anchorData, 0u, count, m_anchorPoolIndex, probeOrder, sparseViews, slices, m_entityMasks, m_entityMaskCount, m_requiredMask, func);
+                RunAnchorLoopOrderedRange<false>(anchorData, first, clampedLast, m_anchorPoolIndex, probeOrder, sparseViews, slices, m_entityMasks, m_entityMaskCount, m_requiredMask, func);
         }
     }
 
     template<typename Func>
-    [[nodiscard]] Expected<void, CpuTaskAdmissionError::Enum> parallelEach(CpuTaskScope& tasks, Func&& func)const{
-        constexpr usize s_DefaultParallelEachGrainSize = 64u;
-        return parallelEachImpl(tasks, s_DefaultParallelEachGrainSize, {}, func);
-    }
-
-    template<typename Func>
-    [[nodiscard]] Expected<void, CpuTaskAdmissionError::Enum> parallelEach(CpuTaskScope& tasks, usize grainSize, Func&& func, CpuTaskOptions options = {})const{
-        return parallelEachImpl(tasks, grainSize, options, func);
+    void each(Func&& func)const noexcept(noexcept(DeclVal<Func&>()(DeclVal<Conditional_T<sizeof...(Ts) == 1u, const EntityID&, EntityID&>>(), DeclVal<Ts&>()...))){
+        eachRange(0u, m_count, Forward<Func>(func));
     }
 
 
@@ -600,75 +596,6 @@ private:
                 continue;
             d[anchorPoolIndex] = static_cast<u32>(i);
             InvokeWithDenseIndices(entityId, slices, d, func, IndexSequenceFor<Ts...>{});
-        }
-    }
-
-    template<typename Func>
-    [[nodiscard]] Expected<void, CpuTaskAdmissionError::Enum> parallelEachImpl(
-        CpuTaskScope& tasks,
-        const usize grainSize,
-        const CpuTaskOptions& options,
-        Func& func
-    )const{
-        if(!m_valid || m_count == 0u)
-            return {};
-
-        const auto slices = makeSlices(IndexSequenceFor<Ts...>{});
-        const EntityID* const anchorData = m_anchorEntities.data();
-        if constexpr(sizeof...(Ts) == 1u){
-            return tasks.parallelRange(0u, m_count, grainSize, [slices, anchorData, &func](const usize first, const usize last)noexcept(noexcept(DeclVal<Func&>()(DeclVal<const EntityID&>(), DeclVal<Ts&>()...))){
-                RunAnchorLoop1Range(anchorData, first, last, slices, func);
-            }, options);
-        }
-        else if constexpr(sizeof...(Ts) == 2u){
-            if(m_anchorPoolIndex == 0u){
-                return tasks.parallelRange(0u, m_count, grainSize, [slices, anchorData, &func](const usize first, const usize last)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-                    RunAnchorLoop2Range<0u>(anchorData, first, last, slices, func);
-                }, options);
-            }
-            return tasks.parallelRange(0u, m_count, grainSize, [slices, anchorData, &func](const usize first, const usize last)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-                RunAnchorLoop2Range<1u>(anchorData, first, last, slices, func);
-            }, options);
-        }
-        else if constexpr(sizeof...(Ts) == 3u){
-            const u64* const entityMasks = m_entityMasks;
-            const usize entityMaskCount = m_entityMaskCount;
-            const u64 requiredMask = m_requiredMask;
-            auto dispatchPerm = [&]<usize AnchorIdx, usize Probe1, usize Probe2>() -> Expected<void, CpuTaskAdmissionError::Enum>{
-                if(hasFastMaskPrefilter()){
-                    return tasks.parallelRange(0u, m_count, grainSize, [slices, anchorData, entityMasks, entityMaskCount, requiredMask, &func](const usize first, const usize last)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-                        RunAnchorLoop3Range<AnchorIdx, Probe1, Probe2, true>(anchorData, first, last, slices, entityMasks, entityMaskCount, requiredMask, func);
-                    }, options);
-                }
-                return tasks.parallelRange(0u, m_count, grainSize, [slices, anchorData, &func](const usize first, const usize last)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-                    RunAnchorLoop3Range<AnchorIdx, Probe1, Probe2, false>(anchorData, first, last, slices, nullptr, 0u, 0u, func);
-                }, options);
-            };
-            switch(m_anchorPoolIndex){
-            case 0u:
-                return (m_poolSizes[1u] <= m_poolSizes[2u]) ? dispatchPerm.template operator()<0u, 1u, 2u>() : dispatchPerm.template operator()<0u, 2u, 1u>();
-            case 1u:
-                return (m_poolSizes[0u] <= m_poolSizes[2u]) ? dispatchPerm.template operator()<1u, 0u, 2u>() : dispatchPerm.template operator()<1u, 2u, 0u>();
-            default:
-                return (m_poolSizes[0u] <= m_poolSizes[1u]) ? dispatchPerm.template operator()<2u, 0u, 1u>() : dispatchPerm.template operator()<2u, 1u, 0u>();
-            }
-        }
-        else{
-            const usize anchorPoolIndex = m_anchorPoolIndex;
-            const auto sparseViews = makeSparseViews(IndexSequenceFor<Ts...>{});
-            Array<usize, sizeof...(Ts)> probeOrder{};
-            ECSDetail::SortProbeOrderAscending<sizeof...(Ts)>(probeOrder, anchorPoolIndex, m_poolSizes);
-            const u64* const entityMasks = m_entityMasks;
-            const usize entityMaskCount = m_entityMaskCount;
-            const u64 requiredMask = m_requiredMask;
-            if(hasFastMaskPrefilter()){
-                return tasks.parallelRange(0u, m_count, grainSize, [slices, anchorData, anchorPoolIndex, probeOrder, sparseViews, entityMasks, entityMaskCount, requiredMask, &func](const usize first, const usize last)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-                    RunAnchorLoopOrderedRange<true>(anchorData, first, last, anchorPoolIndex, probeOrder, sparseViews, slices, entityMasks, entityMaskCount, requiredMask, func);
-                }, options);
-            }
-            return tasks.parallelRange(0u, m_count, grainSize, [slices, anchorData, anchorPoolIndex, probeOrder, sparseViews, &func](const usize first, const usize last)noexcept(noexcept(DeclVal<Func&>()(DeclVal<EntityID&>(), DeclVal<Ts&>()...))){
-                RunAnchorLoopOrderedRange<false>(anchorData, first, last, anchorPoolIndex, probeOrder, sparseViews, slices, nullptr, 0u, 0u, func);
-            }, options);
         }
     }
 

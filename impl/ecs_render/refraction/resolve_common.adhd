@@ -8,7 +8,7 @@
 #include "impl/ecs_render/mesh/view_buffer.adhd"
 #include "impl/ecs_render/avboit/constants.adhd"
 #include "impl/ecs_render/avboit/refraction_identity.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/assets_graphics/common/shader_math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -90,9 +90,10 @@ VectorSingle NwbRefractionReconstruct(
 ){
     const f32 u = (cast<f32>(pixel.x) + 0.5f) / cast<f32>(width);
     const f32 v = (cast<f32>(pixel.y) + 0.5f) / cast<f32>(height);
+    const f32x2u ndcXY = NwbUvToNdc(u, v);
     const VectorSingle world = Mul(
         MatrixSingle(view.clipToWorld),
-        VectorSingle(u * 2.0f - 1.0f, 1.0f - v * 2.0f, depth, 1.0f)
+        VectorSingle(ndcXY.x, ndcXY.y, depth, 1.0f)
     );
     return VectorSingle((world / VectorSingle(world.w)).xyz, 0.0f);
 }
@@ -114,8 +115,9 @@ b8 NwbRefractionProject(
     if(clip.w <= s_RefractionMinClipW)
         return false;
     const VectorSingle ndc = clip / VectorSingle(clip.w);
-    const f32 u = ndc.x * 0.5f + 0.5f;
-    const f32 v = 0.5f - ndc.y * 0.5f;
+    const f32x2u uv = NwbNdcToUv(ndc);
+    const f32 u = uv.x;
+    const f32 v = uv.y;
     const f32 d = ndc.z;
     if(u < 0.0f || u >= 1.0f || v < 0.0f || v >= 1.0f || d < 0.0f || d >= 1.0f)
         return false;
@@ -165,36 +167,15 @@ VectorHalf NwbRefractionCompositeBehindBackground(
     );
 }
 
-f16 NwbRefractionFresnelTransmissionFromR0(in f16 r0, in f16 cosine){
-    const f16 oneMinusCosine = 1.0h - Saturate(cosine);
-    const f16 oneMinusCosine2 = oneMinusCosine * oneMinusCosine;
-    const f16 oneMinusCosine5 = oneMinusCosine2 * oneMinusCosine2 * oneMinusCosine;
-    return 1.0h - (r0 + (1.0h - r0) * oneMinusCosine5);
-}
-
-f16 NwbRefractionFresnelTransmission(in f16 ior, in f16 cosine){
-    const f16 ratio = (ior - 1.0h) / (ior + 1.0h);
-    return NwbRefractionFresnelTransmissionFromR0(ratio * ratio, cosine);
-}
-
 VectorHalf NwbRefractionAttenuation(in VectorHalf tint, in f32 thickness, in f16 ior, in f16 entryCosine, in f16 exitCosine){
-    const f16 ratio = (ior - 1.0h) / (ior + 1.0h);
-    const f16 r0 = ratio * ratio;
-    const f16 fresnel = NwbRefractionFresnelTransmissionFromR0(r0, entryCosine) * NwbRefractionFresnelTransmissionFromR0(r0, exitCosine);
-    const VectorHalf clampedTint = Clamp(VectorHalf(tint.xyz, 1.0h), VectorHalf(s_RefractionTintMin), VectorHalf(1.0h));
-    const VectorHalf loggedHalf = Log(clampedTint);
-    const VectorSingle loggedSingle = VectorSingle(cast<f32>(loggedHalf.x), cast<f32>(loggedHalf.y), cast<f32>(loggedHalf.z), 0.0f);
-    const VectorSingle transmitted = Exp(loggedSingle * Max(thickness, 0.0f));
-    return VectorHalf(
-        cast<f16>(transmitted.x) * fresnel,
-        cast<f16>(transmitted.y) * fresnel,
-        cast<f16>(transmitted.z) * fresnel,
-        0.0h
-    );
+    const f16 r0 = NwbDielectricR0(ior);
+    const f16 fresnel = NwbDielectricFresnelTransmissionFromR0(r0, entryCosine) * NwbDielectricFresnelTransmissionFromR0(r0, exitCosine);
+    const VectorHalf beer = NwbDielectricBeerTransmission(NwbDielectricAbsorptionCoefficient(tint), thickness);
+    return VectorHalf((beer * fresnel).xyz, 0.0h);
 }
 
 VectorHalf NwbRefractionFallbackAttenuation(in VectorHalf tint, in f16 ior, in f16 cosine){
-    const f16 fresnel = NwbRefractionFresnelTransmission(ior, cosine);
+    const f16 fresnel = NwbDielectricFresnelTransmission(ior, cosine);
     const VectorHalf clampedTint = Clamp(VectorHalf(tint.xyz, 0.0h), VectorHalf(s_RefractionTintMin), VectorHalf(1.0h));
     return VectorHalf((clampedTint * (fresnel * fresnel)).xyz, 0.0h);
 }
@@ -316,8 +297,9 @@ b8 NwbRefractionScreenBackgroundPixel(
         if(clip.w <= s_RefractionMinClipW)
             return false;
         const VectorSingle ndc = clip / VectorSingle(clip.w);
-        const f32 u = ndc.x * 0.5f + 0.5f;
-        const f32 v = 0.5f - ndc.y * 0.5f;
+        const f32x2u uv = NwbNdcToUv(ndc);
+        const f32 u = uv.x;
+        const f32 v = uv.y;
         const f32 rayDepth = ndc.z;
         if(u < 0.0f || u >= 1.0f || v < 0.0f || v >= 1.0f || rayDepth < 0.0f || rayDepth >= 1.0f)
             return false;

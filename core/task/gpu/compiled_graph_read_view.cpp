@@ -123,11 +123,13 @@ GpuCompiledTaskView GpuCompiledGraph::ReadView::findTask(const GpuTaskId& task)c
     if(!plan)
         return {};
     FOUNDATION_ASSERT(plan->prologueStateSeedCount == 0u || (plan->prologueStateSeedOffset <= m_graph->m_prologueStateSeeds.size() && plan->prologueStateSeedCount <= m_graph->m_prologueStateSeeds.size() - plan->prologueStateSeedOffset));
+    FOUNDATION_ASSERT(plan->persistentStateQueryCount == 0u || (plan->persistentStateQueryOffset <= m_graph->m_persistentStateQueries.size() && plan->persistentStateQueryCount <= m_graph->m_persistentStateQueries.size() - plan->persistentStateQueryOffset));
     FOUNDATION_ASSERT(plan->prologueBarrierCount == 0u || (plan->prologueBarrierOffset <= m_graph->m_prologueBarriers.size() && plan->prologueBarrierCount <= m_graph->m_prologueBarriers.size() - plan->prologueBarrierOffset));
     FOUNDATION_ASSERT(plan->epilogueBarrierCount == 0u || (plan->epilogueBarrierOffset <= m_graph->m_epilogueBarriers.size() && plan->epilogueBarrierCount <= m_graph->m_epilogueBarriers.size() - plan->epilogueBarrierOffset));
     return GpuCompiledTaskView{
         .plan = plan,
         .prologueStateSeeds = plan->prologueStateSeedCount != 0u ? m_graph->m_prologueStateSeeds.data() + plan->prologueStateSeedOffset : nullptr,
+        .persistentStateQueries = plan->persistentStateQueryCount != 0u ? m_graph->m_persistentStateQueries.data() + plan->persistentStateQueryOffset : nullptr,
         .prologueBarriers = plan->prologueBarrierCount != 0u ? m_graph->m_prologueBarriers.data() + plan->prologueBarrierOffset : nullptr,
         .epilogueBarriers = plan->epilogueBarrierCount != 0u ? m_graph->m_epilogueBarriers.data() + plan->epilogueBarrierOffset : nullptr,
     };

@@ -1,0 +1,51 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_shader/gpu_graph_resource_collector.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuGraphResourceId> ImportRuntimeMeshGraphBuffer(
+    mut GpuTaskGraph graph,
+    in BufferHandle buffer,
+    in StringView label,
+    in ResourceStates initialState,
+    in ResourceStates externalFinalState,
+    in GpuExternalCompletionId initialAvailabilityCompletion
+){
+    if(!buffer.valid())
+        return MakeUnexpected(Failure());
+
+    {
+        const GpuTaskGraphDeclarationReadView declView = GpuTaskGraphDeclarationReadViewTryAcquire(graph);
+        if(declView.valid()){
+            const GpuGraphResourceId existing = declView.findImportedBuffer(buffer);
+            if(existing.valid())
+                return existing;
+        }
+    }
+
+    in BufferDesc bufferDesc = buffer.deref().getCreationDescription();
+    if(bufferDesc.debugName == s_NameNone)
+        return MakeUnexpected(Failure());
+
+    GpuGraphResourceDesc resourceDesc = GpuGraphResourceDesc();
+    resourceDesc
+        .setIdentity(bufferDesc.debugName)
+        .setMarkerLabel(label)
+        .setType(GpuGraphResourceType::Buffer)
+        .setInitialState(initialState)
+        .setQueueSharing(bufferDesc.queueSharing)
+    ;
+    if(externalFinalState != ResourceStates::Unknown)
+        resourceDesc.setExternalFinalState(externalFinalState);
+    if(initialAvailabilityCompletion.valid())
+        resourceDesc.setInitialAvailabilityCompletion(initialAvailabilityCompletion);
+    return graph.importBuffer(buffer, resourceDesc);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

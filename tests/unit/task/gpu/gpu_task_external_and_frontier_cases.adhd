@@ -5,6 +5,18 @@
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/task/gpu/suite.adhd>
 
+[cpp_header("<tests/unit/task/gpu/cpu_gpu_sync_test_helpers.h>"), cpp_name("::NWB::Tests::GpuSyncUnitHelpers::VerifyImportExternalCompletionSupportsHostSignalAndCpuTaskStagesAndRejectsInvalidCombinations")]
+extern b8 VerifyImportExternalCompletionSupportsHostSignalAndCpuTaskStagesAndRejectsInvalidCombinations();
+
+[cpp_header("<tests/unit/task/gpu/cpu_gpu_sync_test_helpers.h>"), cpp_name("::NWB::Tests::GpuSyncUnitHelpers::VerifyEndToEndCpuToGpuExecuteAndGpuToCpuContinuationWithoutMainThreadPolling")]
+extern b8 VerifyEndToEndCpuToGpuExecuteAndGpuToCpuContinuationWithoutMainThreadPolling();
+
+[cpp_header("<tests/unit/task/gpu/cpu_gpu_sync_test_helpers.h>"), cpp_name("::NWB::Tests::GpuSyncUnitHelpers::VerifyPreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings")]
+extern b8 VerifyPreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings();
+
+[cpp_header("<tests/unit/task/gpu/cpu_gpu_sync_test_helpers.h>"), cpp_name("::NWB::Tests::GpuSyncUnitHelpers::VerifyGraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph")]
+extern b8 VerifyGraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph();
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -210,7 +222,7 @@ void VerifyGpuExtFrontier_RetainsAuthoritativeExternalCompletionTokens(){
     {
         const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
         ASSERT_TRUE(declarations.valid());
-        EXPECT_FALSE(declarations.externalCompletionAt(metadataCompletion.index).hasToken);
+        EXPECT_FALSE(declarations.externalCompletionAt(metadataCompletion.index).hasToken());
         EXPECT_FALSE(ExternalCompletionTokenValue(declarations, metadataCompletion).has_value());
     }
 
@@ -279,7 +291,7 @@ void VerifyGpuExtFrontier_RetainsAuthoritativeExternalCompletionTokens(){
         ASSERT_TRUE(declarations.valid());
         ASSERT_TRUE(compiledPlan.valid());
         EXPECT_NE(declarations.declarationRevision(), metadataFirstRevision);
-        EXPECT_TRUE(declarations.externalCompletionAt(metadataCompletion.index).hasToken);
+        EXPECT_TRUE(declarations.externalCompletionAt(metadataCompletion.index).hasToken());
         const Optional<QueueSubmissionToken> upgradedToken = ExternalCompletionTokenValue(declarations, metadataCompletion);
         ASSERT_TRUE(upgradedToken.has_value());
         EXPECT_EQ(upgradedToken.value().queue, token.queue);
@@ -1680,6 +1692,28 @@ void VerifyGpuExtFrontier_FrontierSafePacketizationKeepsMergeWhenLaterTaskOwnsCr
     EXPECT_EQ(consumerDeps[0u].producer, producerPacket);
 }
 
+void VerifyGpuExtFrontier_ImportExternalCompletionSupportsHostSignalAndCpuTaskStagesAndRejectsInvalidCombinations(){
+    EXPECT_TRUE(VerifyImportExternalCompletionSupportsHostSignalAndCpuTaskStagesAndRejectsInvalidCombinations());
+}
+
+void VerifyGpuExtFrontier_EndToEndCpuToGpuExecuteAndGpuToCpuContinuationWithoutMainThreadPolling(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyEndToEndCpuToGpuExecuteAndGpuToCpuContinuationWithoutMainThreadPolling());
+}
+
+void VerifyGpuExtFrontier_PreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyPreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings());
+}
+
+void VerifyGpuExtFrontier_GraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyGraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1705,6 +1739,10 @@ NWB_ADHD_GTEST(GpuTaskGraph, FrontierScoredPacketizationCarriesTailPhysicalQueue
 NWB_ADHD_GTEST(GpuTaskGraph, FrontierSafePacketizationKeepsFrontierAfterExplicitOverride, VerifyGpuExtFrontier_FrontierSafePacketizationKeepsFrontierAfterExplicitOverride)
 NWB_ADHD_GTEST(GpuTaskGraph, FrontierSafeConsumerFrontierOverrideRequiresExplicitImmediateDependency, VerifyGpuExtFrontier_FrontierSafeConsumerFrontierOverrideRequiresExplicitImmediateDependency)
 NWB_ADHD_GTEST(GpuTaskGraph, FrontierSafePacketizationKeepsMergeWhenLaterTaskOwnsCrossQueueConsumer, VerifyGpuExtFrontier_FrontierSafePacketizationKeepsMergeWhenLaterTaskOwnsCrossQueueConsumer)
+NWB_ADHD_GTEST(GpuTaskGraph, ImportExternalCompletionSupportsHostSignalAndCpuTaskStagesAndRejectsInvalidCombinations, VerifyGpuExtFrontier_ImportExternalCompletionSupportsHostSignalAndCpuTaskStagesAndRejectsInvalidCombinations)
+NWB_ADHD_GTEST(GpuTaskGraph, EndToEndCpuToGpuExecuteAndGpuToCpuContinuationWithoutMainThreadPolling, VerifyGpuExtFrontier_EndToEndCpuToGpuExecuteAndGpuToCpuContinuationWithoutMainThreadPolling)
+NWB_ADHD_GTEST(GpuTaskGraph, PreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings, VerifyGpuExtFrontier_PreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings)
+NWB_ADHD_GTEST(GpuTaskGraph, GraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph, VerifyGpuExtFrontier_GraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

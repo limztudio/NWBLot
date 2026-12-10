@@ -10,31 +10,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum<u8> RayTraceReadTokenStatus{
-    Retired = 0u,
-    Pending = 1u,
-    kCount
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 ShouldAdvanceRayTraceReadToken(in b8 previousValid, in b8 matchesQueue, in u64 tokenValue, in u64 previousValue){
     return !previousValid || !matchesQueue || tokenValue > previousValue;
-}
-
-RayTraceReadTokenStatus ClassifyRayTraceReadTokenStatus(
-    in b8 matchesQueueIdentity,
-    in b8 hasCompletedValue,
-    in u64 completedValue,
-    in u64 tokenValue
-){
-    if(!matchesQueueIdentity)
-        return RayTraceReadTokenStatus::Retired;
-    if(hasCompletedValue && completedValue >= tokenValue)
-        return RayTraceReadTokenStatus::Retired;
-    return RayTraceReadTokenStatus::Pending;
 }
 
 b8 LoadCsgClipReceiverTransform(
@@ -67,7 +44,7 @@ b8 VisitReceiverClipCutters<Visitor>(
             b8 workValid = false;
             VectorSingle workMin = VectorZero();
             VectorSingle workMax = VectorZero();
-            if(CsgClipCutterRequiresShapeBounds(receiverBoundsValid, cutter.hasShaderModule, cutter.shapeName)){
+            if(CsgClipCutterRequiresShapeBounds(receiverBoundsValid, cutter.shapeName)){
                 if(!ResolveCsgClipWorkBoundsValues(
                     receiverBoundsValid,
                     receiverMinBounds,
@@ -82,7 +59,7 @@ b8 VisitReceiverClipCutters<Visitor>(
                 ))
                     continue;
             }
-            if(!visit(cutter.shapeTypeId, cutter.shaderModule, cutter.parameterByteSize, MatrixSingle(cutter.worldToShape), Span<u8>(cutter.parameterBytes), workValid, workMin, workMax))
+            if(!visit(cutter.shapeTypeId, cutter.parameterByteSize, MatrixSingle(cutter.worldToShape), Span<u8>(cutter.parameterBytes), workValid, workMin, workMax))
                 return false;
         }
         return true;
@@ -104,7 +81,7 @@ b8 VisitReceiverClipCutters<Visitor>(
         b8 workValid = false;
         VectorSingle workMin = VectorZero();
         VectorSingle workMax = VectorZero();
-        if(CsgClipCutterRequiresShapeBounds(receiverBoundsValid, shape.value().desc.shaderModule != s_NameNone, shape.value().desc.name)){
+        if(CsgClipCutterRequiresShapeBounds(receiverBoundsValid, shape.value().desc.name)){
             const auto cutterBounds = registry.buildShapeBounds(shape.value().id, shapeToWorld, parameters.value());
             if(!cutterBounds.has_value())
                 continue;
@@ -122,7 +99,7 @@ b8 VisitReceiverClipCutters<Visitor>(
             ))
                 continue;
         }
-        if(!visit(shape.value().id, shape.value().desc.shaderModule, shape.value().desc.parameterByteSize, worldToShape, parameters.value(), workValid, workMin, workMax))
+        if(!visit(shape.value().id, shape.value().desc.parameterByteSize, worldToShape, parameters.value(), workValid, workMin, workMax))
             return false;
     }
     return true;
@@ -144,8 +121,8 @@ Expected<CsgReceiverClipDrawInfo> ResolveCsgReceiverClipDrawInfoImpl(
     VectorSingle worldMinBounds = VectorZero();
     VectorSingle worldMaxBounds = VectorZero();
     LoadCsgReceiverWorldBoundsValuesFromTransform(bounds, posePresent, posePosition, poseRotation, poseScale, worldBoundsValid, worldMinBounds, worldMaxBounds);
-    auto accumulate = lambda[mut info](in CsgShapeTypeId shapeTypeId, in Name shaderModule, in u32 parameterByteSize, in MatrixSingle worldToShape, in Span<u8> parameters, in b8 workValid, in VectorSingle workMin, in VectorSingle workMax) -> b8{
-        return TryAccumulateCsgReceiverClipDrawInfo(shaderModule, info);
+    auto accumulate = lambda[mut info](in CsgShapeTypeId shapeTypeId, in u32 parameterByteSize, in MatrixSingle worldToShape, in Span<u8> parameters, in b8 workValid, in VectorSingle workMin, in VectorSingle workMax) -> b8{
+        return TryAccumulateCsgReceiverClipDrawInfo(info);
     };
     if(!VisitReceiverClipCutters(registry, lookup, state, worldBoundsValid, worldMinBounds, worldMaxBounds, accumulate))
         return MakeUnexpected(Failure());
@@ -202,7 +179,7 @@ Expected<NwbCsgReceiverRange> AppendCsgReceiverClipDataImpl(
     CsgFrameWorkRegion receiverRegion;
     in MatrixSingle worldToClipRef = worldToClip;
     auto append = lambda[mut data, mut range, mut receiverRegion, in frameWidth, in frameHeight, in viewReady, in worldToClipRef](
-        in CsgShapeTypeId shapeTypeId, in Name shaderModule, in u32 parameterByteSize, in MatrixSingle worldToShape, in Span<u8> parameters, in b8 workValid, in VectorSingle workMin, in VectorSingle workMax
+        in CsgShapeTypeId shapeTypeId, in u32 parameterByteSize, in MatrixSingle worldToShape, in Span<u8> parameters, in b8 workValid, in VectorSingle workMin, in VectorSingle workMax
     ) -> b8{
         if(data.cutters.size() >= cast<usize>(u32.max))
             return false;
@@ -351,41 +328,69 @@ void RendererRayTracingSystem::confirmRayTraceContextReadSubmission(in QueueSubm
     if(!token.valid() || (!this.m_lightSpaceShadow.m_csg.snapshot.hasCsg && !this.m_opticalCausticReaderAdmitted))
         return;
     mut Vector<QueueSubmissionToken> readTokens = this.m_rayTracingState.shadow.m_rayTraceContextReadSubmissionTokens;
+    mut Vector<CpuTaskHandle> readTasks = this.m_rayTracingState.shadow.m_rayTraceContextReadCompletionTasks;
+    if(readTasks.size() < readTokens.size())
+        readTasks.resize(readTokens.size());
     assert(token.hasPhysicalQueueIdentity() && token.physicalQueueIndex < readTokens.size());
     mut QueueSubmissionToken previous = readTokens[token.physicalQueueIndex];
-    if(ShouldAdvanceRayTraceReadToken(previous.valid(), previous.matchesPhysicalQueue(token.physicalQueueIndex, token.deviceGeneration), token.value, previous.value))
+    if(ShouldAdvanceRayTraceReadToken(previous.valid(), previous.matchesPhysicalQueue(token.physicalQueueIndex, token.deviceGeneration), token.value, previous.value)){
         previous = token;
+        readTasks[token.physicalQueueIndex] = CpuTaskHandle();
+        mut Device device = this.m_graphics.getDevice();
+        if(token.deviceGeneration == device.getDeviceGeneration()){
+            const auto taskRes = device.createSubmissionCompletionTask(token);
+            if(taskRes.has_value())
+                readTasks[token.physicalQueueIndex] = taskRes.value();
+        }
+    }
 }
 
 b8 RendererRayTracingSystem::ensureRayTraceContextReadTracking(in b8 opticalCausticReader){
     mut Vector<QueueSubmissionToken> readTokens = this.m_rayTracingState.shadow.m_rayTraceContextReadSubmissionTokens;
+    mut Vector<CpuTaskHandle> readTasks = this.m_rayTracingState.shadow.m_rayTraceContextReadCompletionTasks;
+    if(readTasks.size() != readTokens.size())
+        readTasks.resize(readTokens.size());
     const b8 readerAdmitted = this.m_lightSpaceShadow.m_csg.snapshot.hasCsg || opticalCausticReader;
     if(!readerAdmitted && readTokens.empty())
         return true;
 
     mut Device device = this.m_graphics.getDevice();
+    mut CpuTaskScheduler scheduler = device.getCpuScheduler();
     b8 readersPending = false;
-    for(mut QueueSubmissionToken token : readTokens){
-        if(!token.valid())
+    for(usize i = 0u; i < readTokens.size(); ++i){
+        mut QueueSubmissionToken token = readTokens[i];
+        mut CpuTaskHandle completionTask = readTasks[i];
+        if(!token.valid()){
+            completionTask = CpuTaskHandle();
             continue;
-        GpuPhysicalQueueId queue;
-        queue.index = token.physicalQueueIndex;
-        queue.deviceGeneration = token.deviceGeneration;
-        const b8 matchesQueueIdentity = device.matchesPhysicalQueueIdentity(token.queue, token.physicalQueueIndex, token.deviceGeneration);
-        Expected<u64> completedValue = MakeUnexpected(Failure());
-        if(matchesQueueIdentity)
-            completedValue = device.queueGetCompletedInstance(queue);
-        u64 completed = 0u;
-        if(completedValue.has_value())
-            completed = completedValue.value();
-        if(ClassifyRayTraceReadTokenStatus(matchesQueueIdentity, completedValue.has_value(), completed, token.value) == RayTraceReadTokenStatus::Retired)
+        }
+        if(!device.matchesPhysicalQueueIdentity(token.queue, token.physicalQueueIndex, token.deviceGeneration)){
             token = QueueSubmissionToken();
+            completionTask = CpuTaskHandle();
+            continue;
+        }
+        if(!completionTask.valid()){
+            const auto taskRes = device.createSubmissionCompletionTask(token);
+            if(taskRes.has_value())
+                completionTask = taskRes.value();
+        }
+        b8 retired = false;
+        if(completionTask.valid())
+            retired = scheduler.isComplete(completionTask);
+        else
+            retired = device.isSubmissionTokenComplete(token);
+        if(retired){
+            token = QueueSubmissionToken();
+            completionTask = CpuTaskHandle();
+        }
         else
             readersPending = true;
     }
     if(!readerAdmitted){
-        if(!readersPending)
+        if(!readersPending){
             readTokens.clear();
+            readTasks.clear();
+        }
         return true;
     }
 
@@ -393,6 +398,7 @@ b8 RendererRayTracingSystem::ensureRayTraceContextReadTracking(in b8 opticalCaus
     if(topology.queueSpan().empty())
         return false;
     readTokens.resize(topology.queueCount);
+    readTasks.resize(topology.queueCount);
     return true;
 }
 

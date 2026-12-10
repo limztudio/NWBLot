@@ -184,6 +184,42 @@ void TrackedCommandBuffer::commitPendingOpacityMicromapBuildCommits()noexcept{
     m_pendingCommitFlags = static_cast<u8>(m_pendingCommitFlags & ~s_CommitOpacityMicromapBuilds);
 }
 
+void TrackedCommandBuffer::appendSubmissionCallback(const CommandListSubmissionCallback& callback){
+    if(!callback.valid())
+        return;
+    m_submissionCallbacks.push_back(callback);
+    m_pendingCommitFlags |= s_CommitSubmissionCallbacks;
+}
+
+void TrackedCommandBuffer::extractSubmissionCallbacks(const QueueSubmissionToken& submissionToken, GraphicsVector<CommandListSubmissionCallback>& outCallbacks, GraphicsVector<QueueSubmissionToken>& outTokens)noexcept{
+    for(const CommandListSubmissionCallback& callback : m_submissionCallbacks){
+        if(!callback.onAccepted)
+            continue;
+        FOUNDATION_ASSERT(outCallbacks.size() < outCallbacks.capacity());
+        FOUNDATION_ASSERT(outTokens.size() < outTokens.capacity());
+        outCallbacks.push_back(callback);
+        outTokens.push_back(submissionToken);
+    }
+    m_submissionCallbacks.clear();
+    m_pendingCommitFlags = static_cast<u8>(m_pendingCommitFlags & ~s_CommitSubmissionCallbacks);
+}
+
+void TrackedCommandBuffer::discardSubmissionCallbacks()noexcept{
+    if(m_submissionCallbacks.empty()){
+        m_pendingCommitFlags = static_cast<u8>(m_pendingCommitFlags & ~s_CommitSubmissionCallbacks);
+        return;
+    }
+
+    for(usize idx = 0u; idx < m_submissionCallbacks.size(); ++idx){
+        const CommandListSubmissionCallback callback = m_submissionCallbacks[idx];
+        m_submissionCallbacks[idx] = {};
+        if(callback.onDiscarded)
+            callback.onDiscarded(callback.context);
+    }
+    m_submissionCallbacks.clear();
+    m_pendingCommitFlags = static_cast<u8>(m_pendingCommitFlags & ~s_CommitSubmissionCallbacks);
+}
+
 void TrackedCommandBuffer::discardPendingRecordingCommits()noexcept{
     if((m_pendingCommitFlags & s_CommitTimerQueries) != 0u || !m_timerQueryClaims.claims().empty())
         discardTimerQueryRecordingClaims();
@@ -195,6 +231,8 @@ void TrackedCommandBuffer::discardPendingRecordingCommits()noexcept{
         abandonPendingAccelStructBuildCommits();
     if(!m_pendingOpacityMicromapBuildCommits.empty())
         m_pendingOpacityMicromapBuildCommits.clear();
+    if((m_pendingCommitFlags & s_CommitSubmissionCallbacks) != 0u || !m_submissionCallbacks.empty())
+        discardSubmissionCallbacks();
     m_pendingCommitFlags = 0u;
 }
 

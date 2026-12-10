@@ -2,14 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef NWB_PHYSICS_NP_PROFILE
-#define NWB_PHYSICS_NP_PROFILE 0
-#endif
-
-#define NWB_PHYSICS_NP_IS_COMPLEX_GROUP (NWB_PHYSICS_NP_PROFILE == 1 || NWB_PHYSICS_NP_PROFILE == 3 || NWB_PHYSICS_NP_PROFILE == 4)
-#define NWB_PHYSICS_NP_IS_SURFACE (NWB_PHYSICS_NP_PROFILE == 3 || NWB_PHYSICS_NP_PROFILE == 4)
-#define NWB_PHYSICS_ENABLE_GJK (NWB_PHYSICS_NP_PROFILE != 0)
-#define NWB_PHYSICS_ENABLE_EPA NWB_PHYSICS_NP_IS_COMPLEX_GROUP
 #include "gjk_epa_helpers.adhd"
 #include "narrowphase_helpers.adhd"
 
@@ -17,313 +9,188 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/narrowphase_cs"), shader_opt("maximal"), shader_define("NWB_PHYSICS_NP_PROFILE", "0", "1", "2", "3", "4")]
-class NarrowphasePipeline{
+[gpu_pipeline, shader_name("impl/physics/gpu/narrowphase_cs"), shader_opt("maximal")]
+class NarrowphasePipeline<const PhysicsNarrowphaseProfile Profile>{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsNarrowphasePush push){
-        const u32 idx = dispatchThreadID.x;
-        const u32 maxPairs = push.maxPairs;
-        const u32 counterSlot = push.counterSlot;
-        const u32 bodySimSlot = push.bodySimSlot;
-        const u32 meshNodeSlot = push.meshNodeSlot;
-        const u32 shapeSlot = push.shapeSlot;
-        const u32 meshTriSlot = push.meshTriSlot;
-        const u32 pairSlot = push.pairSlot;
-        const u32 hullVertexSlot = push.hullVertexSlot;
-        const u32 manifoldSlot = push.manifoldSlot;
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        in u32 maxPairs,
+        in f32 speculativeDistance,
+        in GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
+        in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
+        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
+        in GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+        in GpuRawBuffer geomArena,
+        mut GpuBuffer<GpuPhysicsNarrowphaseManifold> manifolds,
+        mut GpuRWRawBuffer counters
+    ){
+        [groupshared] u32 s_GroupManifoldCount;
+        [groupshared] u32 s_GroupManifoldBase;
 
-#if NWB_PHYSICS_NP_PROFILE == 2
-        u32 activePairs = maxPairs;
-        if(counterSlot != s_NullIndex)
-            activePairs = Min(g_NwbPhysicsToiCountersBuffers[counterSlot][0u].pairCount, maxPairs);
-        if(idx >= activePairs)
-            return;
-        NwbPhysicsSolveBulletToi(idx, bodySimSlot, shapeSlot, pairSlot, hullVertexSlot, manifoldSlot, meshNodeSlot, meshTriSlot, push.linearSlop);
-#else
+        const u32 idx = dispatchThreadID.x;
+        const b8 isSurface = (Profile == PhysicsNarrowphaseProfile::Mesh) || (Profile == PhysicsNarrowphaseProfile::Terrain);
+
         u32 pairCount = maxPairs;
-        if(counterSlot != s_NullIndex){
-#if NWB_PHYSICS_NP_PROFILE == 3
-            const GpuPhysicsBroadphaseCounters bpCounters = g_NwbPhysicsBroadphaseCountersBuffers[counterSlot][0u];
-            const u32 rawMesh = bpCounters.meshPairCount;
-            const u32 rawTerrain = bpCounters.terrainPairCount;
-            const b8 surfOverflow = (rawMesh > maxPairs) || (rawTerrain > (maxPairs - rawMesh));
-            if(surfOverflow)
-                pairCount = 0u;
-            else
-                pairCount = rawMesh;
-#elif NWB_PHYSICS_NP_PROFILE == 4
-            const GpuPhysicsBroadphaseCounters bpCounters = g_NwbPhysicsBroadphaseCountersBuffers[counterSlot][0u];
-            const u32 rawMesh = bpCounters.meshPairCount;
-            const u32 rawTerrain = bpCounters.terrainPairCount;
-            const b8 surfOverflow = (rawMesh > maxPairs) || (rawTerrain > (maxPairs - rawMesh));
-            if(surfOverflow)
-                pairCount = 0u;
-            else
-                pairCount = rawTerrain;
-#else
-            const GpuPhysicsBroadphaseCounters bpCounters = g_NwbPhysicsBroadphaseCountersBuffers[counterSlot][0u];
-            const u32 rawPrim = bpCounters.primitivePairCount;
-            const u32 rawComplex = bpCounters.complexPairCount;
-            const b8 overflow = (rawPrim > maxPairs) || (rawComplex > (maxPairs - rawPrim));
-#if NWB_PHYSICS_NP_PROFILE == 0
-            if(overflow)
-                pairCount = 0u;
-            else
-                pairCount = rawPrim;
-#else
-            if(overflow)
-                pairCount = 0u;
-            else
-                pairCount = rawComplex;
-#endif
-#endif
+        if(counters.valid()){
+            const GpuPhysicsBroadphaseCounters bpCounters = counters.load<GpuPhysicsBroadphaseCounters>(0u);
+            if(isSurface){
+                const u32 rawMesh = bpCounters.meshPairCount;
+                const u32 rawTerrain = bpCounters.terrainPairCount;
+                const b8 surfOverflow = (rawMesh > maxPairs) || (rawTerrain > (maxPairs - rawMesh));
+                if(surfOverflow)
+                    pairCount = 0u;
+                else if(Profile == PhysicsNarrowphaseProfile::Mesh)
+                    pairCount = rawMesh;
+                else
+                    pairCount = rawTerrain;
+            }
+            else{
+                const u32 rawPrim = bpCounters.primitivePairCount;
+                const u32 rawComplex = bpCounters.complexPairCount;
+                const b8 overflow = (rawPrim > maxPairs) || (rawComplex > (maxPairs - rawPrim));
+                if(overflow)
+                    pairCount = 0u;
+                else if(Profile == PhysicsNarrowphaseProfile::Primitive)
+                    pairCount = rawPrim;
+                else
+                    pairCount = rawComplex;
+            }
         }
 
         b8 pairMatchesProfile = false;
         b8 keepManifold = false;
-#if NWB_PHYSICS_NP_IS_SURFACE
         b8 hasSecondary = false;
         GpuPhysicsNarrowphaseManifold secondaryResult = NwbPhysicsMakeEmptyManifold();
-#endif
         GpuPhysicsNarrowphaseManifold result = NwbPhysicsMakeEmptyManifold();
 
         if(idx < pairCount){
-#if NWB_PHYSICS_NP_PROFILE == 1 || NWB_PHYSICS_NP_PROFILE == 4
             u32 pairIndex = idx;
-            if(counterSlot != s_NullIndex)
+            if((Profile == PhysicsNarrowphaseProfile::Complex || Profile == PhysicsNarrowphaseProfile::Terrain) && counters.valid())
                 pairIndex = maxPairs - 1u - idx;
-#else
-            const u32 pairIndex = idx;
-#endif
-            const GpuPhysicsBroadphasePair pair = g_NwbPhysicsBroadphasePairBuffers[pairSlot][pairIndex];
-#if NWB_PHYSICS_NP_PROFILE == 3 || NWB_PHYSICS_NP_PROFILE == 4
-            const u32 typeA = g_NwbPhysicsShapeProxyBuffers[shapeSlot][pair.indices.x].bodyIndexTypeShape.y;
-            const u32 typeB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][pair.indices.y].bodyIndexTypeShape.y;
-#if NWB_PHYSICS_NP_PROFILE == 3
-            const b8 hasH = (typeA == s_ShaderPhysicsShapeTypeHeightfield || typeB == s_ShaderPhysicsShapeTypeHeightfield);
-            const b8 hasSdf = (typeA == s_ShaderPhysicsShapeTypeSdf || typeB == s_ShaderPhysicsShapeTypeSdf);
-            const b8 hasM = (typeA == s_ShaderPhysicsShapeTypeMesh || typeB == s_ShaderPhysicsShapeTypeMesh);
-            const b8 bothM = (typeA == s_ShaderPhysicsShapeTypeMesh && typeB == s_ShaderPhysicsShapeTypeMesh);
-            pairMatchesProfile = !hasH && !hasSdf && hasM && !bothM;
-#else
-            const b8 hasH = (typeA == s_ShaderPhysicsShapeTypeHeightfield || typeB == s_ShaderPhysicsShapeTypeHeightfield);
-            const b8 hasSdf = (typeA == s_ShaderPhysicsShapeTypeSdf || typeB == s_ShaderPhysicsShapeTypeSdf);
-            const b8 bothM = (typeA == s_ShaderPhysicsShapeTypeMesh && typeB == s_ShaderPhysicsShapeTypeMesh);
-            pairMatchesProfile = hasH || hasSdf || bothM;
-#endif
-            if(pairMatchesProfile){
-            const GpuPhysicsShapeProxy proxyA = g_NwbPhysicsShapeProxyBuffers[shapeSlot][pair.indices.x];
-            const GpuPhysicsShapeProxy proxyB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][pair.indices.y];
-#else
-            const GpuPhysicsShapeProxy proxyA = g_NwbPhysicsShapeProxyBuffers[shapeSlot][pair.indices.x];
-            const GpuPhysicsShapeProxy proxyB = g_NwbPhysicsShapeProxyBuffers[shapeSlot][pair.indices.y];
+            const GpuPhysicsBroadphasePair pair = pairs[pairIndex];
+            const GpuPhysicsShapeProxy proxyA = shapes[pair.indices.x];
+            const GpuPhysicsShapeProxy proxyB = shapes[pair.indices.y];
             const u32 typeA = proxyA.bodyIndexTypeShape.y;
             const u32 typeB = proxyB.bodyIndexTypeShape.y;
-#if NWB_PHYSICS_NP_PROFILE == 0
-            pairMatchesProfile = true;
-#endif
-#endif
-            const f32 speculativeDist = push.speculativeDistance;
-            const GpuPhysicsBodyPose poseA = g_NwbPhysicsBodyPoseBuffers[bodySimSlot][pair.indices.z];
-            const GpuPhysicsBodyPose poseB = g_NwbPhysicsBodyPoseBuffers[bodySimSlot][pair.indices.w];
+            const b8 hasH = (typeA == cast<u32>(ShapeType::Heightfield) || typeB == cast<u32>(ShapeType::Heightfield));
+            const b8 hasSdf = (typeA == cast<u32>(ShapeType::Sdf) || typeB == cast<u32>(ShapeType::Sdf));
+            const b8 hasM = (typeA == cast<u32>(ShapeType::Mesh) || typeB == cast<u32>(ShapeType::Mesh));
+            const b8 bothM = (typeA == cast<u32>(ShapeType::Mesh) && typeB == cast<u32>(ShapeType::Mesh));
 
-            const b8 isSensorPair = ((proxyA.bodyIndexTypeShape.w | proxyB.bodyIndexTypeShape.w) & s_GpuShapeFlagSensor) != 0u;
-            const b8 fastOrBulletPair = ((poseA.flags | poseB.flags) & s_GpuShapeFlagFastOrBullet) != 0u;
-            f32 maxDist = speculativeDist;
-            if(isSensorPair)
-                maxDist = 0.0f;
+            if(Profile == PhysicsNarrowphaseProfile::Mesh)
+                pairMatchesProfile = !hasH && !hasSdf && hasM && !bothM;
+            else if(Profile == PhysicsNarrowphaseProfile::Terrain)
+                pairMatchesProfile = hasH || hasSdf || bothM;
+            else if(Profile == PhysicsNarrowphaseProfile::Complex)
+                pairMatchesProfile = !hasH && !hasSdf && !hasM;
+            else
+                pairMatchesProfile = true;
 
-            const VectorSingle originPadA = poseA.originPad;
-            const VectorSingle bodyOriginA = VectorSingle(originPadA.xyz, 0.0f);
-            const VectorSingle bodyRotA = poseA.rotation;
-            const VectorSingle originPadB = poseB.originPad;
-            const VectorSingle bodyOriginB = VectorSingle(originPadB.xyz, 0.0f);
-            const VectorSingle bodyRotB = poseB.rotation;
-            VectorSingle originA = bodyOriginA;
-            VectorSingle rotA = bodyRotA;
-            VectorSingle originB = bodyOriginB;
-            VectorSingle rotB = bodyRotB;
-
-            result.pairInfo = u32x4(proxyA.bodyIndexTypeShape.z, proxyB.bodyIndexTypeShape.z, 0u, 0u);
-
-#if NWB_PHYSICS_NP_PROFILE == 1
-            const b8 hasH = (typeA == s_ShaderPhysicsShapeTypeHeightfield || typeB == s_ShaderPhysicsShapeTypeHeightfield);
-            const b8 hasSdf = (typeA == s_ShaderPhysicsShapeTypeSdf || typeB == s_ShaderPhysicsShapeTypeSdf);
-            const b8 hasM = (typeA == s_ShaderPhysicsShapeTypeMesh || typeB == s_ShaderPhysicsShapeTypeMesh);
-            pairMatchesProfile = !hasH && !hasSdf && !hasM;
             if(pairMatchesProfile){
-                if(typeA > s_ShaderPhysicsShapeTypeSegment || typeB > s_ShaderPhysicsShapeTypeSegment){
-                    result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
-                }
-                else{
-                    NwbPhysicsResolveShapeWorldPose(proxyA, bodyOriginA, bodyRotA, originA, rotA);
-                    NwbPhysicsResolveShapeWorldPose(proxyB, bodyOriginB, bodyRotB, originB, rotB);
-                    if(typeA == s_ShaderPhysicsShapeTypePlane || typeB == s_ShaderPhysicsShapeTypePlane){
-                        NwbPhysicsCollidePlaneConvexPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, hullVertexSlot, maxDist, result);
-                    }
-                    else if(typeA >= s_ShaderPhysicsShapeTypeCylinder || typeB >= s_ShaderPhysicsShapeTypeCylinder){
-                        const f32 totalR = proxyA.localCenterRadius.w + proxyB.localCenterRadius.w;
-                        const NwbPhysicsGpuSupportCache cacheA = NwbPhysicsBuildSupportCache(proxyA, originA, rotA);
-                        const NwbPhysicsGpuSupportCache cacheB = NwbPhysicsBuildSupportCache(proxyB, originB, rotB);
-                        const VectorSingle zeroVec = VectorSingle(0.0f);
-                        VectorSingle pA = zeroVec;
-                        VectorSingle pB = zeroVec;
-                        f32 dist = 0.0f;
-                        b8 hitDeep = false;
-                        NwbPhysicsRunGjkDistanceCached(cacheA, false, zeroVec, zeroVec, zeroVec, cacheB, false, zeroVec, zeroVec, zeroVec, hullVertexSlot, pA, pB, dist, hitDeep);
-                        f32 sep = dist - totalR;
-                        VectorSingle surfN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                        VectorSingle ptA = pA;
-                        VectorSingle ptB = pB;
-                        b8 trySurface = false;
-                        if(hitDeep || dist <= 1.0e-5f){
-                            const VectorSingle epaHintN = NwbPhysicsSafeNormal(originB - originA, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                            VectorSingle epaN = epaHintN;
-                            VectorSingle epaPtA = originA;
-                            VectorSingle epaPtB = originB;
-                            f32 epaDepth = 0.0f;
-                            if(!NwbPhysicsRunEpaCached(cacheA, false, zeroVec, zeroVec, zeroVec, cacheB, false, zeroVec, zeroVec, zeroVec, hullVertexSlot, epaHintN, epaN, epaPtA, epaPtB, epaDepth)){
-                                result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
-                            }
-                            else{
-                                sep = -epaDepth - totalR;
-                                surfN = epaN;
-                                ptA = epaPtA;
-                                ptB = epaPtB;
-                                trySurface = (sep <= maxDist);
-                            }
-                        }
-                        else if(sep <= maxDist){
-                            surfN = (pB - pA) / dist;
-                            trySurface = true;
-                        }
-                        if(trySurface){
-                            if(!NwbPhysicsBuildPlanarManifold(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, hullVertexSlot, surfN, maxDist, result)){
-                                result.pairInfo.z = 1u;
-                                result.normal = surfN.xyz;
-                                result.subFeatureId = s_NullIndex;
-                                result.points[0u].anchorA = (ptA + surfN * proxyA.localCenterRadius.w - bodyOriginA).xyz;
-                                result.points[0u].featureId = 20u;
-                                result.points[0u].anchorBSeparation = VectorSingle((ptB - surfN * proxyB.localCenterRadius.w - bodyOriginB).xyz, sep);
-                            }
-                        }
-                    }
-                    else if(typeA == s_ShaderPhysicsShapeTypeHull && typeB == s_ShaderPhysicsShapeTypeHull){
-                        NwbPhysicsSolveHullHullDeep(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, hullVertexSlot, maxDist, result);
+                const f32 speculativeDist = speculativeDistance;
+                const GpuPhysicsBodyPose poseA = bodyPoses[pair.indices.z];
+                const GpuPhysicsBodyPose poseB = bodyPoses[pair.indices.w];
+
+                const b8 isSensorPair = ((proxyA.bodyIndexTypeShape.w | proxyB.bodyIndexTypeShape.w) & s_GpuShapeFlagSensor) != 0u;
+                const b8 fastOrBulletPair = ((poseA.flags | poseB.flags) & s_GpuShapeFlagFastOrBullet) != 0u;
+                f32 maxDist = speculativeDist;
+                if(isSensorPair)
+                    maxDist = 0.0f;
+
+                const VectorSingle originPadA = poseA.originPad;
+                const VectorSingle bodyOriginA = VectorSingle(originPadA.xyz, 0.0f);
+                const VectorSingle bodyRotA = poseA.rotation;
+                const VectorSingle originPadB = poseB.originPad;
+                const VectorSingle bodyOriginB = VectorSingle(originPadB.xyz, 0.0f);
+                const VectorSingle bodyRotB = poseB.rotation;
+                VectorSingle originA = bodyOriginA;
+                VectorSingle rotA = bodyRotA;
+                VectorSingle originB = bodyOriginB;
+                VectorSingle rotB = bodyRotB;
+
+                result.pairInfo = u32x4(proxyA.bodyIndexTypeShape.z, proxyB.bodyIndexTypeShape.z, 0u, 0u);
+
+                if(Profile == PhysicsNarrowphaseProfile::Complex){
+                    if(typeA > cast<u32>(ShapeType::Segment) || typeB > cast<u32>(ShapeType::Segment)){
+                        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
                     }
                     else{
-                        const f32 totalR = proxyA.localCenterRadius.w + proxyB.localCenterRadius.w;
-                        const VectorSingle zeroVec = VectorSingle(0.0f);
-                        VectorSingle pA = zeroVec;
-                        VectorSingle pB = zeroVec;
-                        f32 dist = 0.0f;
-                        b8 hitDeep = false;
-                        const NwbPhysicsGpuSupportCache fallbackCacheA = NwbPhysicsBuildSupportCache(proxyA, originA, rotA);
-                        const NwbPhysicsGpuSupportCache fallbackCacheB = NwbPhysicsBuildSupportCache(proxyB, originB, rotB);
-                        NwbPhysicsRunGjkDistanceCached(fallbackCacheA, false, zeroVec, zeroVec, zeroVec, fallbackCacheB, false, zeroVec, zeroVec, zeroVec, hullVertexSlot, pA, pB, dist, hitDeep);
-
-                        if(typeA == s_ShaderPhysicsShapeTypeSphere || typeB == s_ShaderPhysicsShapeTypeSphere){
+                        NwbPhysicsResolveShapeWorldPose(proxyA, bodyOriginA, bodyRotA, originA, rotA);
+                        NwbPhysicsResolveShapeWorldPose(proxyB, bodyOriginB, bodyRotB, originB, rotB);
+                        if(typeA == cast<u32>(ShapeType::Plane) || typeB == cast<u32>(ShapeType::Plane)){
+                            NwbPhysicsCollidePlaneConvexPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, geomArena, maxDist, result);
+                        }
+                        else if(typeA >= cast<u32>(ShapeType::Cylinder) || typeB >= cast<u32>(ShapeType::Cylinder)){
+                            const f32 totalR = proxyA.localCenterRadius.w + proxyB.localCenterRadius.w;
+                            const NwbPhysicsGpuSupportCache cacheA = NwbPhysicsBuildSupportCache(proxyA, originA, rotA);
+                            const NwbPhysicsGpuSupportCache cacheB = NwbPhysicsBuildSupportCache(proxyB, originB, rotB);
+                            const VectorSingle zeroVec = VectorSingle(0.0f);
+                            VectorSingle pA = zeroVec;
+                            VectorSingle pB = zeroVec;
+                            f32 dist = 0.0f;
+                            b8 hitDeep = false;
+                            NwbPhysicsRunGjkDistanceCached(cacheA, false, zeroVec, zeroVec, zeroVec, cacheB, false, zeroVec, zeroVec, zeroVec, geomArena, pA, pB, dist, hitDeep);
+                            f32 sep = dist - totalR;
+                            VectorSingle surfN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                            VectorSingle ptA = pA;
+                            VectorSingle ptB = pB;
+                            b8 trySurface = false;
                             if(hitDeep || dist <= 1.0e-5f){
-                                NwbPhysicsSolveSphereHullDeep(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, hullVertexSlot, maxDist, result);
+                                const VectorSingle epaHintN = NwbPhysicsSafeNormal(originB - originA, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                VectorSingle epaN = epaHintN;
+                                VectorSingle epaPtA = originA;
+                                VectorSingle epaPtB = originB;
+                                f32 epaDepth = 0.0f;
+                                if(!NwbPhysicsRunEpaCached(cacheA, false, zeroVec, zeroVec, zeroVec, cacheB, false, zeroVec, zeroVec, zeroVec, geomArena, epaHintN, epaN, epaPtA, epaPtB, epaDepth)){
+                                    result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+                                }
+                                else{
+                                    sep = -epaDepth - totalR;
+                                    surfN = epaN;
+                                    ptA = epaPtA;
+                                    ptB = epaPtB;
+                                    trySurface = (sep <= maxDist);
+                                }
                             }
-                            else{
-                                const f32 sep = dist - totalR;
-                                if(sep <= maxDist){
-                                    const VectorSingle n = (pB - pA) / dist;
+                            else if(sep <= maxDist){
+                                surfN = (pB - pA) / dist;
+                                trySurface = true;
+                            }
+                            if(trySurface){
+                                if(!NwbPhysicsBuildPlanarManifold(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, geomArena, surfN, maxDist, result)){
                                     result.pairInfo.z = 1u;
-                                    result.normal = n.xyz;
+                                    result.normal = surfN.xyz;
                                     result.subFeatureId = s_NullIndex;
-                                    result.points[0u].anchorA = (pA + n * proxyA.localCenterRadius.w - bodyOriginA).xyz;
+                                    result.points[0u].anchorA = (ptA + surfN * proxyA.localCenterRadius.w - bodyOriginA).xyz;
                                     result.points[0u].featureId = 20u;
-                                    result.points[0u].anchorBSeparation = VectorSingle((pB - n * proxyB.localCenterRadius.w - bodyOriginB).xyz, sep);
+                                    result.points[0u].anchorBSeparation = VectorSingle((ptB - surfN * proxyB.localCenterRadius.w - bodyOriginB).xyz, sep);
                                 }
                             }
                         }
+                        else if(typeA == cast<u32>(ShapeType::Hull) && typeB == cast<u32>(ShapeType::Hull)){
+                            NwbPhysicsSolveHullHullDeep(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, geomArena, maxDist, result);
+                        }
                         else{
-                            if(hitDeep || dist <= 1.0e-5f){
-                                NwbPhysicsSolveCapsuleHullDeep(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, hullVertexSlot, maxDist, result);
-                            }
-                            else{
-                                const f32 sep = dist - totalR;
-                                if(sep <= maxDist){
-                                    const VectorSingle n = (pB - pA) / dist;
-                                    b8 handled = false;
-                                    if(
-                                        (typeA == s_ShaderPhysicsShapeTypeCapsule || typeB == s_ShaderPhysicsShapeTypeCapsule)
-                                        && (typeA == s_ShaderPhysicsShapeTypeHull || typeB == s_ShaderPhysicsShapeTypeHull)
-                                    ){
-                                        const b8 capIsA = (typeA == s_ShaderPhysicsShapeTypeCapsule);
-                                        GpuPhysicsShapeProxy pC = proxyB;
-                                        GpuPhysicsShapeProxy pH = proxyA;
-                                        VectorSingle origC = originB;
-                                        VectorSingle qC = rotB;
-                                        VectorSingle origH = originA;
-                                        VectorSingle qH = rotA;
-                                        if(capIsA){
-                                            pC = proxyA;
-                                            pH = proxyB;
-                                            origC = originA;
-                                            qC = rotA;
-                                            origH = originB;
-                                            qH = rotB;
-                                        }
-                                        const u32 fCount = NwbPhysicsHullFaceCount(pH);
-                                        if(fCount == 0u || fCount > s_ShaderPhysicsMaxHullFaces){
-                                            result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
-                                            handled = true;
-                                        }
-                                        else{
-                                            VectorSingle worldOut = n;
-                                            if(capIsA)
-                                                worldOut = -n;
-                                            const VectorSingle localOut = NwbPhysicsSafeNormal(NwbPhysicsQuatInvRotate(worldOut, qH), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                                            b8 foundAlignedFace = false;
-                                            u32 bestFace = 0u;
-                                            VectorSingle bestLocalN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                                            f32 bestFaceOff = 0.0f;
-                                            for(u32 fi = 0u; fi < fCount; ++fi){
-                                                const VectorSingle pl = NwbPhysicsHullLocalFacePlane(pH, hullVertexSlot, fi);
-                                                if(Dot(pl.xyz, localOut.xyz) > 0.995f){
-                                                    foundAlignedFace = true;
-                                                    bestFace = fi;
-                                                    bestLocalN = VectorSingle(pl.xyz, 0.0f);
-                                                    bestFaceOff = pl.w;
-                                                    break;
-                                                }
-                                            }
-                                            if(foundAlignedFace){
-                                                const VectorSingle cLocalCenterRad = pC.localCenterRadius;
-                                                const VectorSingle cLocalExt = pC.localExtentOrP1;
-                                                const VectorSingle wP0 = origC + NwbPhysicsQuatRotate(VectorSingle(cLocalCenterRad.xyz, 0.0f), qC);
-                                                const VectorSingle wP1 = origC + NwbPhysicsQuatRotate(VectorSingle(cLocalExt.xyz, 0.0f), qC);
-                                                const VectorSingle l0 = NwbPhysicsQuatInvRotate(wP0 - origH, qH);
-                                                const VectorSingle l1 = NwbPhysicsQuatInvRotate(wP1 - origH, qH);
-                                                const f32 faceSep = Min(Dot(bestLocalN.xyz, l0.xyz) - bestFaceOff, Dot(bestLocalN.xyz, l1.xyz) - bestFaceOff);
-                                                if(faceSep <= totalR + maxDist){
-                                                    handled = NwbPhysicsTryClipCapsuleAgainstHullFace(
-                                                        capIsA,
-                                                        pH,
-                                                        origH,
-                                                        qH,
-                                                        bodyOriginA,
-                                                        bodyOriginB,
-                                                        l0,
-                                                        l1,
-                                                        pC.localCenterRadius.w,
-                                                        pH.localCenterRadius.w,
-                                                        totalR,
-                                                        bestFace,
-                                                        bestLocalN,
-                                                        bestFaceOff,
-                                                        hullVertexSlot,
-                                                        maxDist,
-                                                        result
-                                                    );
-                                                }
-                                            }
-                                        }
-                                    }
-                                    if(!handled){
+                            const f32 totalR = proxyA.localCenterRadius.w + proxyB.localCenterRadius.w;
+                            const VectorSingle zeroVec = VectorSingle(0.0f);
+                            VectorSingle pA = zeroVec;
+                            VectorSingle pB = zeroVec;
+                            f32 dist = 0.0f;
+                            b8 hitDeep = false;
+                            const NwbPhysicsGpuSupportCache fallbackCacheA = NwbPhysicsBuildSupportCache(proxyA, originA, rotA);
+                            const NwbPhysicsGpuSupportCache fallbackCacheB = NwbPhysicsBuildSupportCache(proxyB, originB, rotB);
+                            NwbPhysicsRunGjkDistanceCached(fallbackCacheA, false, zeroVec, zeroVec, zeroVec, fallbackCacheB, false, zeroVec, zeroVec, zeroVec, geomArena, pA, pB, dist, hitDeep);
+
+                            if(typeA == cast<u32>(ShapeType::Sphere) || typeB == cast<u32>(ShapeType::Sphere)){
+                                if(hitDeep || dist <= 1.0e-5f){
+                                    NwbPhysicsSolveSphereHullDeep(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, geomArena, maxDist, result);
+                                }
+                                else{
+                                    const f32 sep = dist - totalR;
+                                    if(sep <= maxDist){
+                                        const VectorSingle n = (pB - pA) / dist;
                                         result.pairInfo.z = 1u;
                                         result.normal = n.xyz;
                                         result.subFeatureId = s_NullIndex;
@@ -333,162 +200,253 @@ class NarrowphasePipeline{
                                     }
                                 }
                             }
+                            else{
+                                if(hitDeep || dist <= 1.0e-5f){
+                                    NwbPhysicsSolveCapsuleHullDeep(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, geomArena, maxDist, result);
+                                }
+                                else{
+                                    const f32 sep = dist - totalR;
+                                    if(sep <= maxDist){
+                                        const VectorSingle n = (pB - pA) / dist;
+                                        b8 handled = false;
+                                        if(
+                                            (typeA == cast<u32>(ShapeType::Capsule) || typeB == cast<u32>(ShapeType::Capsule))
+                                            && (typeA == cast<u32>(ShapeType::Hull) || typeB == cast<u32>(ShapeType::Hull))
+                                        ){
+                                            const b8 capIsA = (typeA == cast<u32>(ShapeType::Capsule));
+                                            GpuPhysicsShapeProxy pC = proxyB;
+                                            GpuPhysicsShapeProxy pH = proxyA;
+                                            VectorSingle origC = originB;
+                                            VectorSingle qC = rotB;
+                                            VectorSingle origH = originA;
+                                            VectorSingle qH = rotA;
+                                            if(capIsA){
+                                                pC = proxyA;
+                                                pH = proxyB;
+                                                origC = originA;
+                                                qC = rotA;
+                                                origH = originB;
+                                                qH = rotB;
+                                            }
+                                            const u32 fCount = NwbPhysicsHullFaceCount(pH);
+                                            if(fCount == 0u || fCount > s_ShaderPhysicsMaxHullFaces){
+                                                result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+                                                handled = true;
+                                            }
+                                            else{
+                                                VectorSingle worldOut = n;
+                                                if(capIsA)
+                                                    worldOut = -n;
+                                                const VectorSingle localOut = NwbPhysicsSafeNormal(NwbPhysicsQuatInvRotate(worldOut, qH), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+                                                b8 foundAlignedFace = false;
+                                                u32 bestFace = 0u;
+                                                VectorSingle bestLocalN = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                                                f32 bestFaceOff = 0.0f;
+                                                for(u32 fi = 0u; fi < fCount; ++fi){
+                                                    const VectorSingle pl = NwbPhysicsHullLocalFacePlane(pH, geomArena, fi);
+                                                    if(Dot(pl.xyz, localOut.xyz) > 0.995f){
+                                                        foundAlignedFace = true;
+                                                        bestFace = fi;
+                                                        bestLocalN = VectorSingle(pl.xyz, 0.0f);
+                                                        bestFaceOff = pl.w;
+                                                        break;
+                                                    }
+                                                }
+                                                if(foundAlignedFace){
+                                                    const VectorSingle cLocalCenterRad = pC.localCenterRadius;
+                                                    const VectorSingle cLocalExt = pC.localExtentOrP1;
+                                                    const VectorSingle wP0 = origC + NwbPhysicsQuatRotate(VectorSingle(cLocalCenterRad.xyz, 0.0f), qC);
+                                                    const VectorSingle wP1 = origC + NwbPhysicsQuatRotate(VectorSingle(cLocalExt.xyz, 0.0f), qC);
+                                                    const VectorSingle l0 = NwbPhysicsQuatInvRotate(wP0 - origH, qH);
+                                                    const VectorSingle l1 = NwbPhysicsQuatInvRotate(wP1 - origH, qH);
+                                                    const f32 faceSep = Min(Dot(bestLocalN.xyz, l0.xyz) - bestFaceOff, Dot(bestLocalN.xyz, l1.xyz) - bestFaceOff);
+                                                    if(faceSep <= totalR + maxDist){
+                                                        handled = NwbPhysicsTryClipCapsuleAgainstHullFace(
+                                                            capIsA,
+                                                            pH,
+                                                            origH,
+                                                            qH,
+                                                            bodyOriginA,
+                                                            bodyOriginB,
+                                                            l0,
+                                                            l1,
+                                                            pC.localCenterRadius.w,
+                                                            pH.localCenterRadius.w,
+                                                            totalR,
+                                                            bestFace,
+                                                            bestLocalN,
+                                                            bestFaceOff,
+                                                            geomArena,
+                                                            maxDist,
+                                                            result
+                                                        );
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        if(!handled){
+                                            result.pairInfo.z = 1u;
+                                            result.normal = n.xyz;
+                                            result.subFeatureId = s_NullIndex;
+                                            result.points[0u].anchorA = (pA + n * proxyA.localCenterRadius.w - bodyOriginA).xyz;
+                                            result.points[0u].featureId = 20u;
+                                            result.points[0u].anchorBSeparation = VectorSingle((pB - n * proxyB.localCenterRadius.w - bodyOriginB).xyz, sep);
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
-#elif NWB_PHYSICS_NP_PROFILE == 3
-            {
-                if(typeA > s_ShaderPhysicsShapeTypeSegment || typeB > s_ShaderPhysicsShapeTypeSegment){
-                    result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
-                }
-                else{
-                    NwbPhysicsResolveShapeWorldPose(proxyA, bodyOriginA, bodyRotA, originA, rotA);
-                    NwbPhysicsResolveShapeWorldPose(proxyB, bodyOriginB, bodyRotB, originB, rotB);
-                    NwbPhysicsCollideMeshPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, meshNodeSlot, meshTriSlot, hullVertexSlot, maxDist, result, secondaryResult, hasSecondary);
-                }
-            }
-#elif NWB_PHYSICS_NP_PROFILE == 4
-            {
-                if(
-                    (typeA > s_ShaderPhysicsShapeTypeSegment && typeA != s_ShaderPhysicsShapeTypeSdf)
-                    || (typeB > s_ShaderPhysicsShapeTypeSegment && typeB != s_ShaderPhysicsShapeTypeSdf)
-                ){
-                    result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
-                }
-                else{
-                    NwbPhysicsResolveShapeWorldPose(proxyA, bodyOriginA, bodyRotA, originA, rotA);
-                    NwbPhysicsResolveShapeWorldPose(proxyB, bodyOriginB, bodyRotB, originB, rotB);
-                    if(hasSdf)
-                        NwbPhysicsCollideSdfPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, hullVertexSlot, maxDist, result, secondaryResult, hasSecondary);
-                    else if(hasH)
-                        NwbPhysicsCollideHeightfieldPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, hullVertexSlot, maxDist, result, secondaryResult, hasSecondary);
-                    else
-                        NwbPhysicsCollideMeshMeshPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, meshNodeSlot, meshTriSlot, hullVertexSlot, maxDist, result, secondaryResult, hasSecondary);
-                }
-            }
-#else
-            if(typeA > s_ShaderPhysicsShapeTypeSegment || typeB > s_ShaderPhysicsShapeTypeSegment){
-                result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
-            }
-            else{
-                const b8 isBoxA = (typeA == s_ShaderPhysicsShapeTypeHull) && ((proxyA.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u);
-                const b8 isBoxB = (typeB == s_ShaderPhysicsShapeTypeHull) && ((proxyB.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u);
-                const VectorSingle aLocalCenterRad = proxyA.localCenterRadius;
-                const VectorSingle aLocalExt = proxyA.localExtentOrP1;
-                const VectorSingle aLocalRot = proxyA.localRotationOrMeta;
-                const VectorSingle bLocalCenterRad = proxyB.localCenterRadius;
-                const VectorSingle bLocalExt = proxyB.localExtentOrP1;
-                const VectorSingle bLocalRot = proxyB.localRotationOrMeta;
-
-                if(typeA == s_ShaderPhysicsShapeTypeSphere && typeB == s_ShaderPhysicsShapeTypeSphere){
-                    const VectorSingle cA = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
-                    const VectorSingle cB = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
-                    VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                    u32 count = 0u;
-                    Array<f32x4, 4u> worldASep;
-                    Array<f32x4, 4u> worldB;
-                    Array<u32, 4u> features(0u, 0u, 0u, 0u);
-                    if(NwbPhysicsCollideSpheres(cA, aLocalCenterRad.w, cB, bLocalCenterRad.w, maxDist, normal, count, worldASep, worldB, features))
-                        NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, false, result);
-                }
-                else if(typeA == s_ShaderPhysicsShapeTypeSphere && typeB == s_ShaderPhysicsShapeTypeCapsule){
-                    const VectorSingle cA = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
-                    const VectorSingle p0 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
-                    const VectorSingle p1 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalExt.xyz, 0.0f), rotB);
-                    VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                    u32 count = 0u;
-                    Array<f32x4, 4u> worldASep;
-                    Array<f32x4, 4u> worldB;
-                    Array<u32, 4u> features(0u, 0u, 0u, 0u);
-                    if(NwbPhysicsCollideSphereCapsule(cA, aLocalCenterRad.w, p0, p1, bLocalCenterRad.w, maxDist, normal, count, worldASep, worldB, features))
-                        NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, false, result);
-                }
-                else if(typeA == s_ShaderPhysicsShapeTypeCapsule && typeB == s_ShaderPhysicsShapeTypeSphere){
-                    const VectorSingle p0 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
-                    const VectorSingle p1 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalExt.xyz, 0.0f), rotA);
-                    const VectorSingle cB = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
-                    VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                    u32 count = 0u;
-                    Array<f32x4, 4u> worldASep;
-                    Array<f32x4, 4u> worldB;
-                    Array<u32, 4u> features(0u, 0u, 0u, 0u);
-                    if(NwbPhysicsCollideSphereCapsule(cB, bLocalCenterRad.w, p0, p1, aLocalCenterRad.w, maxDist, normal, count, worldASep, worldB, features))
-                        NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, true, result);
-                }
-                else if(typeA == s_ShaderPhysicsShapeTypeCapsule && typeB == s_ShaderPhysicsShapeTypeCapsule){
-                    const VectorSingle a0 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
-                    const VectorSingle a1 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalExt.xyz, 0.0f), rotA);
-                    const VectorSingle b0 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
-                    const VectorSingle b1 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalExt.xyz, 0.0f), rotB);
-                    VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                    u32 count = 0u;
-                    Array<f32x4, 4u> worldASep;
-                    Array<f32x4, 4u> worldB;
-                    Array<u32, 4u> features(0u, 0u, 0u, 0u);
-                    if(NwbPhysicsCollideCapsules(a0, a1, aLocalCenterRad.w, b0, b1, bLocalCenterRad.w, maxDist, normal, count, worldASep, worldB, features))
-                        NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, false, result);
-                }
-                else if((typeA == s_ShaderPhysicsShapeTypeSphere && isBoxB) || (isBoxA && typeB == s_ShaderPhysicsShapeTypeSphere)){
-                    const b8 sphereIsA = (typeA == s_ShaderPhysicsShapeTypeSphere);
-                    VectorSingle cS = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
-                    f32 rS = bLocalCenterRad.w;
-                    VectorSingle cBox = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
-                    VectorSingle qBox = NwbPhysicsCombineOptionalLocalRot(rotA, aLocalRot);
-                    VectorSingle hBox = VectorSingle(aLocalExt.xyz, 0.0f);
-                    f32 rBox = aLocalCenterRad.w;
-                    if(sphereIsA){
-                        cS = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
-                        rS = aLocalCenterRad.w;
-                        cBox = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
-                        qBox = NwbPhysicsCombineOptionalLocalRot(rotB, bLocalRot);
-                        hBox = VectorSingle(bLocalExt.xyz, 0.0f);
-                        rBox = bLocalCenterRad.w;
+                else if(Profile == PhysicsNarrowphaseProfile::Mesh){
+                    if(typeA > cast<u32>(ShapeType::Segment) || typeB > cast<u32>(ShapeType::Segment)){
+                        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
                     }
-                    VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                    u32 count = 0u;
-                    Array<f32x4, 4u> worldASep;
-                    Array<f32x4, 4u> worldB;
-                    Array<u32, 4u> features(0u, 0u, 0u, 0u);
-                    if(NwbPhysicsCollideSphereBox(cS, rS, cBox, qBox, hBox, rBox, maxDist, normal, count, worldASep, worldB, features))
-                        NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, !sphereIsA, result);
-                }
-                else if(isBoxA && isBoxB){
-                    NwbPhysicsCollideBoxes(proxyA, originA, rotA, originA, proxyB, originB, rotB, originB, maxDist, result);
-                }
-                else if((typeA == s_ShaderPhysicsShapeTypeCapsule && isBoxB) || (isBoxA && typeB == s_ShaderPhysicsShapeTypeCapsule)){
-                    const b8 capIsA = (typeA == s_ShaderPhysicsShapeTypeCapsule);
-                    VectorSingle wP0 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
-                    VectorSingle wP1 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalExt.xyz, 0.0f), rotB);
-                    f32 rCap = bLocalCenterRad.w;
-                    VectorSingle cBox = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
-                    VectorSingle qBox = NwbPhysicsCombineOptionalLocalRot(rotA, aLocalRot);
-                    VectorSingle hBox = VectorSingle(aLocalExt.xyz, 0.0f);
-                    f32 rBox = aLocalCenterRad.w;
-                    if(capIsA){
-                        wP0 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
-                        wP1 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalExt.xyz, 0.0f), rotA);
-                        rCap = aLocalCenterRad.w;
-                        cBox = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
-                        qBox = NwbPhysicsCombineOptionalLocalRot(rotB, bLocalRot);
-                        hBox = VectorSingle(bLocalExt.xyz, 0.0f);
-                        rBox = bLocalCenterRad.w;
+                    else{
+                        NwbPhysicsResolveShapeWorldPose(proxyA, bodyOriginA, bodyRotA, originA, rotA);
+                        NwbPhysicsResolveShapeWorldPose(proxyB, bodyOriginB, bodyRotB, originB, rotB);
+                        NwbPhysicsCollideMeshPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, meshNodes, meshTris, geomArena, maxDist, result, secondaryResult, hasSecondary);
                     }
-                    VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
-                    u32 count = 0u;
-                    Array<f32x4, 4u> worldASep;
-                    Array<f32x4, 4u> worldB;
-                    Array<u32, 4u> features(0u, 0u, 0u, 0u);
-                    if(NwbPhysicsCollideCapsuleBox(wP0, wP1, rCap, cBox, qBox, hBox, rBox, maxDist, normal, count, worldASep, worldB, features))
-                        NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, !capIsA, result);
+                }
+                else if(Profile == PhysicsNarrowphaseProfile::Terrain){
+                    if(
+                        (typeA > cast<u32>(ShapeType::Segment) && typeA != cast<u32>(ShapeType::Sdf))
+                        || (typeB > cast<u32>(ShapeType::Segment) && typeB != cast<u32>(ShapeType::Sdf))
+                    ){
+                        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+                    }
+                    else{
+                        NwbPhysicsResolveShapeWorldPose(proxyA, bodyOriginA, bodyRotA, originA, rotA);
+                        NwbPhysicsResolveShapeWorldPose(proxyB, bodyOriginB, bodyRotB, originB, rotB);
+                        if(hasSdf)
+                            NwbPhysicsCollideSdfPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, geomArena, maxDist, result, secondaryResult, hasSecondary);
+                        else if(hasH)
+                            NwbPhysicsCollideHeightfieldPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, geomArena, maxDist, result, secondaryResult, hasSecondary);
+                        else
+                            NwbPhysicsCollideMeshMeshPair(proxyA, originA, rotA, bodyOriginA, proxyB, originB, rotB, bodyOriginB, meshNodes, meshTris, geomArena, maxDist, result, secondaryResult, hasSecondary);
+                    }
                 }
                 else{
-                    result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
-                }
-            }
-#endif
+                    if(typeA > cast<u32>(ShapeType::Segment) || typeB > cast<u32>(ShapeType::Segment)){
+                        result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+                    }
+                    else{
+                        const b8 isBoxA = (typeA == cast<u32>(ShapeType::Hull)) && ((proxyA.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u);
+                        const b8 isBoxB = (typeB == cast<u32>(ShapeType::Hull)) && ((proxyB.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) != 0u);
+                        const VectorSingle aLocalCenterRad = proxyA.localCenterRadius;
+                        const VectorSingle aLocalExt = proxyA.localExtentOrP1;
+                        const VectorSingle aLocalRot = proxyA.localRotation;
+                        const VectorSingle bLocalCenterRad = proxyB.localCenterRadius;
+                        const VectorSingle bLocalExt = proxyB.localExtentOrP1;
+                        const VectorSingle bLocalRot = proxyB.localRotation;
 
-            if(pairMatchesProfile){
+                        if(typeA == cast<u32>(ShapeType::Sphere) && typeB == cast<u32>(ShapeType::Sphere)){
+                            const VectorSingle cA = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
+                            const VectorSingle cB = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
+                            VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                            u32 count = 0u;
+                            Array<f32x4, 4u> worldASep;
+                            Array<f32x4, 4u> worldB;
+                            Array<u32, 4u> features(0u, 0u, 0u, 0u);
+                            if(NwbPhysicsCollideSpheres(cA, aLocalCenterRad.w, cB, bLocalCenterRad.w, maxDist, normal, count, worldASep, worldB, features))
+                                NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, false, result);
+                        }
+                        else if(typeA == cast<u32>(ShapeType::Sphere) && typeB == cast<u32>(ShapeType::Capsule)){
+                            const VectorSingle cA = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
+                            const VectorSingle p0 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
+                            const VectorSingle p1 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalExt.xyz, 0.0f), rotB);
+                            VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                            u32 count = 0u;
+                            Array<f32x4, 4u> worldASep;
+                            Array<f32x4, 4u> worldB;
+                            Array<u32, 4u> features(0u, 0u, 0u, 0u);
+                            if(NwbPhysicsCollideSphereCapsule(cA, aLocalCenterRad.w, p0, p1, bLocalCenterRad.w, maxDist, normal, count, worldASep, worldB, features))
+                                NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, false, result);
+                        }
+                        else if(typeA == cast<u32>(ShapeType::Capsule) && typeB == cast<u32>(ShapeType::Sphere)){
+                            const VectorSingle p0 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
+                            const VectorSingle p1 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalExt.xyz, 0.0f), rotA);
+                            const VectorSingle cB = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
+                            VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                            u32 count = 0u;
+                            Array<f32x4, 4u> worldASep;
+                            Array<f32x4, 4u> worldB;
+                            Array<u32, 4u> features(0u, 0u, 0u, 0u);
+                            if(NwbPhysicsCollideSphereCapsule(cB, bLocalCenterRad.w, p0, p1, aLocalCenterRad.w, maxDist, normal, count, worldASep, worldB, features))
+                                NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, true, result);
+                        }
+                        else if(typeA == cast<u32>(ShapeType::Capsule) && typeB == cast<u32>(ShapeType::Capsule)){
+                            const VectorSingle a0 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
+                            const VectorSingle a1 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalExt.xyz, 0.0f), rotA);
+                            const VectorSingle b0 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
+                            const VectorSingle b1 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalExt.xyz, 0.0f), rotB);
+                            VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                            u32 count = 0u;
+                            Array<f32x4, 4u> worldASep;
+                            Array<f32x4, 4u> worldB;
+                            Array<u32, 4u> features(0u, 0u, 0u, 0u);
+                            if(NwbPhysicsCollideCapsules(a0, a1, aLocalCenterRad.w, b0, b1, bLocalCenterRad.w, maxDist, normal, count, worldASep, worldB, features))
+                                NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, false, result);
+                        }
+                        else if((typeA == cast<u32>(ShapeType::Sphere) && isBoxB) || (isBoxA && typeB == cast<u32>(ShapeType::Sphere))){
+                            const b8 sphereIsA = (typeA == cast<u32>(ShapeType::Sphere));
+                            VectorSingle cS = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
+                            f32 rS = bLocalCenterRad.w;
+                            VectorSingle cBox = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
+                            VectorSingle qBox = NwbPhysicsCombineOptionalLocalRot(rotA, aLocalRot);
+                            VectorSingle hBox = VectorSingle(aLocalExt.xyz, 0.0f);
+                            f32 rBox = aLocalCenterRad.w;
+                            if(sphereIsA){
+                                cS = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
+                                rS = aLocalCenterRad.w;
+                                cBox = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
+                                qBox = NwbPhysicsCombineOptionalLocalRot(rotB, bLocalRot);
+                                hBox = VectorSingle(bLocalExt.xyz, 0.0f);
+                                rBox = bLocalCenterRad.w;
+                            }
+                            VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                            u32 count = 0u;
+                            Array<f32x4, 4u> worldASep;
+                            Array<f32x4, 4u> worldB;
+                            Array<u32, 4u> features(0u, 0u, 0u, 0u);
+                            if(NwbPhysicsCollideSphereBox(cS, rS, cBox, qBox, hBox, rBox, maxDist, normal, count, worldASep, worldB, features))
+                                NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, !sphereIsA, result);
+                        }
+                        else if(isBoxA && isBoxB){
+                            NwbPhysicsCollideBoxes(proxyA, originA, rotA, originA, proxyB, originB, rotB, originB, maxDist, result);
+                        }
+                        else if((typeA == cast<u32>(ShapeType::Capsule) && isBoxB) || (isBoxA && typeB == cast<u32>(ShapeType::Capsule))){
+                            const b8 capIsA = (typeA == cast<u32>(ShapeType::Capsule));
+                            VectorSingle wP0 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
+                            VectorSingle wP1 = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalExt.xyz, 0.0f), rotB);
+                            f32 rCap = bLocalCenterRad.w;
+                            VectorSingle cBox = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
+                            VectorSingle qBox = NwbPhysicsCombineOptionalLocalRot(rotA, aLocalRot);
+                            VectorSingle hBox = VectorSingle(aLocalExt.xyz, 0.0f);
+                            f32 rBox = aLocalCenterRad.w;
+                            if(capIsA){
+                                wP0 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalCenterRad.xyz, 0.0f), rotA);
+                                wP1 = originA + NwbPhysicsQuatRotate(VectorSingle(aLocalExt.xyz, 0.0f), rotA);
+                                rCap = aLocalCenterRad.w;
+                                cBox = originB + NwbPhysicsQuatRotate(VectorSingle(bLocalCenterRad.xyz, 0.0f), rotB);
+                                qBox = NwbPhysicsCombineOptionalLocalRot(rotB, bLocalRot);
+                                hBox = VectorSingle(bLocalExt.xyz, 0.0f);
+                                rBox = bLocalCenterRad.w;
+                            }
+                            VectorSingle normal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
+                            u32 count = 0u;
+                            Array<f32x4, 4u> worldASep;
+                            Array<f32x4, 4u> worldB;
+                            Array<u32, 4u> features(0u, 0u, 0u, 0u);
+                            if(NwbPhysicsCollideCapsuleBox(wP0, wP1, rCap, cBox, qBox, hBox, rBox, maxDist, normal, count, worldASep, worldB, features))
+                                NwbPhysicsFillGpuManifoldFromPrimitive(originA, originB, normal, count, worldASep, worldB, features, !capIsA, result);
+                        }
+                        else{
+                            result.pairInfo.w = s_GpuManifoldFlagCpuFallback;
+                        }
+                    }
+                }
+
                 if((result.pairInfo.z > 0u) || (result.pairInfo.w != 0u)){
                     keepManifold = true;
                 }
@@ -502,27 +460,22 @@ class NarrowphasePipeline{
                     result.toiFraction = 1.0f;
                 }
             }
-#if NWB_PHYSICS_NP_PROFILE == 3 || NWB_PHYSICS_NP_PROFILE == 4
-            }
-#endif
         }
 
-        if(counterSlot != s_NullIndex){
-            RWStructuredBuffer<GpuPhysicsBroadphaseCounters, Std430DataLayout> counterBuf = g_NwbPhysicsBroadphaseCountersBuffers[counterSlot];
-#if NWB_PHYSICS_NP_IS_SURFACE
-            const b8 keepSecondary = hasSecondary && (secondaryResult.pairInfo.z > 0u) && ((result.pairInfo.w & s_GpuManifoldFlagCpuFallback) == 0u);
-            const u32 waveCount = WaveActiveCountBits(keepManifold) + WaveActiveCountBits(keepSecondary);
-            const u32 waveOffset = WavePrefixCountBits(keepManifold) + WavePrefixCountBits(keepSecondary);
-#else
-            const u32 waveCount = WaveActiveCountBits(keepManifold);
-            const u32 waveOffset = WavePrefixCountBits(keepManifold);
-#endif
+        if(counters.valid()){
+            const b8 keepSecondary = isSurface && hasSecondary && (secondaryResult.pairInfo.z > 0u) && ((result.pairInfo.w & s_GpuManifoldFlagCpuFallback) == 0u);
+            u32 waveCount = WaveActiveCountBits(keepManifold);
+            u32 waveOffset = WavePrefixCountBits(keepManifold);
+            if(isSurface){
+                waveCount += WaveActiveCountBits(keepSecondary);
+                waveOffset += WavePrefixCountBits(keepSecondary);
+            }
             const u32 laneCount = WaveGetLaneCount();
             u32 outIdx = 0u;
             if(laneCount >= s_GpuWorkgroupSize){
                 u32 waveBase = 0u;
                 if(WaveIsFirstLane() && waveCount > 0u)
-                    InterlockedAdd(counterBuf[0u].manifoldCount, waveCount, waveBase);
+                    waveBase = counters.atomicAdd(s_GpuBroadphaseCounterManifoldOff, waveCount);
                 outIdx = WaveReadLaneFirst(waveBase) + waveOffset;
             }
             else{
@@ -537,33 +490,37 @@ class NarrowphasePipeline{
                 GroupMemoryBarrierWithGroupSync();
 
                 if(groupThreadID.x == 0u && s_GroupManifoldCount > 0u)
-                    InterlockedAdd(counterBuf[0u].manifoldCount, s_GroupManifoldCount, s_GroupManifoldBase);
+                    s_GroupManifoldBase = counters.atomicAdd(s_GpuBroadphaseCounterManifoldOff, s_GroupManifoldCount);
                 GroupMemoryBarrierWithGroupSync();
 
                 outIdx = s_GroupManifoldBase + waveGroupOff + waveOffset;
             }
 
             if(keepManifold && outIdx < maxPairs)
-                NwbPhysicsWriteManifoldSlot(manifoldSlot, outIdx, result);
-#if NWB_PHYSICS_NP_IS_SURFACE
-            u32 secOff = 0u;
-            if(keepManifold)
-                secOff = 1u;
-            const u32 secIdx = outIdx + secOff;
-            if(keepSecondary && secIdx < maxPairs)
-                NwbPhysicsWriteManifoldSlot(manifoldSlot, secIdx, secondaryResult);
-#endif
+                NwbPhysicsWriteManifoldSlot(manifolds, outIdx, result);
+            if(isSurface){
+                u32 secOff = 0u;
+                if(keepManifold)
+                    secOff = 1u;
+                const u32 secIdx = outIdx + secOff;
+                if(keepSecondary && secIdx < maxPairs)
+                    NwbPhysicsWriteManifoldSlot(manifolds, secIdx, secondaryResult);
+            }
         }
         else if(idx < maxPairs && pairMatchesProfile){
             if(!keepManifold){
                 result.pairInfo.z = 0u;
                 result.pairInfo.w = 0u;
             }
-            NwbPhysicsWriteManifoldSlot(manifoldSlot, idx, result);
+            NwbPhysicsWriteManifoldSlot(manifolds, idx, result);
         }
-#endif
     }
 }
+
+gpu_instantiate NarrowphasePipeline<PhysicsNarrowphaseProfile::Primitive>;
+gpu_instantiate NarrowphasePipeline<PhysicsNarrowphaseProfile::Complex>;
+gpu_instantiate NarrowphasePipeline<PhysicsNarrowphaseProfile::Mesh>;
+gpu_instantiate NarrowphasePipeline<PhysicsNarrowphaseProfile::Terrain>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

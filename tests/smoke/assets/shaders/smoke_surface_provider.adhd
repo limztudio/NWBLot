@@ -1,0 +1,27 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/mesh/surface.adhd"
+#include "smoke_surface.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSmokeDefaultSurfaceProvider : INwbMaterialSurfaceProvider{
+    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+        const NwbSmokeSurfaceInterface mat = GpuLoadMaterial<NwbSmokeSurfaceInterface>(inputs.material);
+        const VectorHalf tinted = VectorHalf(mat.surface.base_color) * VectorHalf(mat.runtime.color_tint);
+        const VectorHalf baseColor = Clamp(VectorHalf(tinted.xyz, 0.0h), VectorHalf(0.0h), VectorHalf(1.0h));
+        NwbMeshSurface result = NwbMakeMeshSurface(baseColor, VectorSingle(inputs.normal));
+        NwbSetMeshSurfaceReflection(result, VectorHalf(mat.runtime.specular_f0.x, mat.runtime.specular_f0.y, mat.runtime.specular_f0.z, 0.0h), mat.runtime.perceptual_roughness);
+        return result;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -8,11 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbHwShadowFindNextCrossing(in RayDesc ray, in b8 hasPrevious, in NwbHardwareTransparentCrossing previous, mut NwbHardwareTransparentCrossing next){
+b8 NwbHwShadowFindNextCrossing(in GpuAccelStruct tlas, in RayDesc ray, in b8 hasPrevious, in NwbHardwareTransparentCrossing previous, mut NwbHardwareTransparentCrossing next){
     next = NwbHardwareTransparentCrossing();
     b8 found = false;
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
     while(query.Proceed()){
         if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE)
             continue;
@@ -31,12 +31,12 @@ b8 NwbHwShadowFindNextCrossing(in RayDesc ray, in b8 hasPrevious, in NwbHardware
     return found;
 }
 
-VectorHalf NwbHwShadowEvaluateContinuation(in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray){
+VectorHalf NwbHwShadowEvaluateContinuation(in GpuAccelStruct tlas, in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray){
     NwbHardwareTransparentStream stream = NwbHwShadowStreamBegin();
     NwbHardwareTransparentCrossing previous;
     b8 hasPrevious = false;
     NwbHardwareTransparentCrossing next;
-    while(NwbHwShadowFindNextCrossing(ray, hasPrevious, previous, next)){
+    while(NwbHwShadowFindNextCrossing(tlas, ray, hasPrevious, previous, next)){
         NwbHwShadowConsumeCrossing(contextSlots, stream, ray, next);
         previous = next;
         hasPrevious = true;

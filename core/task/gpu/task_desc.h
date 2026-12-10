@@ -8,6 +8,7 @@
 #include "types.h"
 
 #include <core/graphics/rhi/device.h>
+#include <global/inplace_function.h>
 #include <global/span.h>
 
 
@@ -22,15 +23,6 @@ NWB_CORE_BEGIN
 
 class CommandListResourceStateHandoff;
 struct GpuTaskRecordContext;
-
-struct GpuTaskExternalStateSource{
-    const CommandListResourceStateHandoff* states = nullptr;
-    CommandQueue::Enum applicableConsumerQueueClass = CommandQueue::kCount;
-
-    [[nodiscard]] b8 hasState()const noexcept{ return states != nullptr; }
-    void setState(const CommandListResourceStateHandoff& source)noexcept{ states = &source; }
-    void setState(const CommandListResourceStateHandoff&&) = delete;
-};
 
 using GpuTaskRecordThunk = b8(*)(const void* payload, CommandList& commandList, const GpuTaskRecordContext& context);
 using GpuTaskAcceptedThunk = void(*)(void* payload, const QueueSubmissionToken& token);
@@ -197,6 +189,9 @@ struct GpuExternalCompletionDesc{
     Name identity = s_NameNone;
     AStringView markerLabel;
     QueueSubmissionToken token;
+    GpuHostSignalToken hostSignal;
+    CpuTaskHandle cpuTask;
+    GpuCpuDependencyStage::Enum cpuDependencyStage = GpuCpuDependencyStage::Execute;
 
 
 public:
@@ -205,6 +200,10 @@ public:
     constexpr GpuExternalCompletionDesc& setMarkerLabel(const AStringView value)noexcept{ markerLabel = value; return *this; }
 
     constexpr GpuExternalCompletionDesc& setToken(const QueueSubmissionToken& value)noexcept{ token = value; return *this; }
+
+    constexpr GpuExternalCompletionDesc& setHostSignal(const GpuHostSignalToken& value)noexcept{ hostSignal = value; return *this; }
+
+    constexpr GpuExternalCompletionDesc& setCpuTask(const CpuTaskHandle& value, const GpuCpuDependencyStage::Enum stage = GpuCpuDependencyStage::Execute)noexcept{ cpuTask = value; cpuDependencyStage = stage; return *this; }
 };
 
 struct GpuTaskDesc{
@@ -215,8 +214,6 @@ struct GpuTaskDesc{
     usize dependencyCount = 0u;
     const GpuExternalCompletionId* externalDependencies = nullptr;
     usize externalDependencyCount = 0u;
-    const GpuTaskExternalStateSource* externalStateSources = nullptr;
-    usize externalStateSourceCount = 0u;
     const GpuTaskResourceUse* resourceUses = nullptr;
     usize resourceUseCount = 0u;
     const GpuTaskResourceSetUse* resourceSetUses = nullptr;
@@ -245,12 +242,6 @@ public:
     constexpr GpuTaskDesc& setExternalDependencies(const Span<const GpuExternalCompletionId> values)noexcept{
         externalDependencies = values.data();
         externalDependencyCount = values.size();
-        return *this;
-    }
-
-    constexpr GpuTaskDesc& setExternalStateSources(const Span<const GpuTaskExternalStateSource> values)noexcept{
-        externalStateSources = values.data();
-        externalStateSourceCount = values.size();
         return *this;
     }
 
@@ -326,13 +317,30 @@ struct GpuResolveTextureTaskDesc{
     void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
 };
 
+struct GpuTaskLifecycleHooks{
+    ::InplaceFunction<96u, b8(CommandList&, const GpuTaskRecordContext&)> record = {};
+    ::InplaceFunction<96u, void(QueueSubmissionToken)> accepted = {};
+    ::InplaceFunction<96u, void()> discarded = {};
+
+    template<typename Fn>
+    GpuTaskLifecycleHooks& setRecord(Fn&& fn)noexcept(noexcept(record = Forward<Fn>(fn))){ record = Forward<Fn>(fn); return *this; }
+    template<typename Fn>
+    GpuTaskLifecycleHooks& setAccepted(Fn&& fn)noexcept(noexcept(accepted = Forward<Fn>(fn))){ accepted = Forward<Fn>(fn); return *this; }
+    template<typename Fn>
+    GpuTaskLifecycleHooks& setDiscarded(Fn&& fn)noexcept(noexcept(discarded = Forward<Fn>(fn))){ discarded = Forward<Fn>(fn); return *this; }
+};
+
 struct GpuUploadBufferTaskDesc{
     GpuUploadBlobId source;
     GpuGraphResourceId destination;
     u64 destinationOffsetBytes = 0u;
     ResourceStates::Mask finalState = ResourceStates::CopyDest;
+    GpuTaskCommandRequirements commands = {};
+    GpuTaskLifecycleHooks hooks = {};
     QueueSubmissionToken* acceptedToken = nullptr;
 
+    constexpr GpuUploadBufferTaskDesc& setCommands(const GpuTaskCommandRequirements& value)noexcept{ commands = value; return *this; }
+    GpuUploadBufferTaskDesc& setHooks(GpuTaskLifecycleHooks value)noexcept{ hooks = Move(value); return *this; }
     void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
 };
 
@@ -353,8 +361,10 @@ struct GpuUploadTextureTaskDesc{
 struct GpuClearBufferTaskDesc{
     GpuGraphResourceId destination;
     u32 clearValue = 0u;
+    GpuTaskCommandRequirements commands = {};
     QueueSubmissionToken* acceptedToken = nullptr;
 
+    constexpr GpuClearBufferTaskDesc& setCommands(const GpuTaskCommandRequirements& value)noexcept{ commands = value; return *this; }
     void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
 };
 
@@ -428,6 +438,413 @@ struct GpuClearTextureRectUIntTaskDesc{
     GpuClearTextureTaskRecordHooks recordHooks;
     QueueSubmissionToken* acceptedToken = nullptr;
 
+    void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
+};
+
+struct GpuReadbackBufferTaskDesc{
+    GpuGraphResourceId source;
+    u64 sourceOffsetBytes = 0u;
+    BufferHandle stagingBuffer;
+    u64 destinationOffsetBytes = 0u;
+    u64 dataSizeBytes = 0u;
+    GpuTaskCommandRequirements commands = {};
+    GpuTaskLifecycleHooks hooks = {};
+    QueueSubmissionToken* acceptedToken = nullptr;
+
+
+public:
+    GpuReadbackBufferTaskDesc()noexcept = default;
+    GpuReadbackBufferTaskDesc(const GpuReadbackBufferTaskDesc&);
+    GpuReadbackBufferTaskDesc(GpuReadbackBufferTaskDesc&&)noexcept;
+    ~GpuReadbackBufferTaskDesc()noexcept;
+    GpuReadbackBufferTaskDesc& operator=(const GpuReadbackBufferTaskDesc&);
+    GpuReadbackBufferTaskDesc& operator=(GpuReadbackBufferTaskDesc&&)noexcept;
+
+
+public:
+    constexpr GpuReadbackBufferTaskDesc& setSource(const GpuGraphResourceId value)noexcept{ source = value; return *this; }
+    constexpr GpuReadbackBufferTaskDesc& setSourceOffsetBytes(const u64 value)noexcept{ sourceOffsetBytes = value; return *this; }
+    GpuReadbackBufferTaskDesc& setStagingBuffer(const BufferHandle& value)noexcept;
+    constexpr GpuReadbackBufferTaskDesc& setDestinationOffsetBytes(const u64 value)noexcept{ destinationOffsetBytes = value; return *this; }
+    constexpr GpuReadbackBufferTaskDesc& setDataSizeBytes(const u64 value)noexcept{ dataSizeBytes = value; return *this; }
+    constexpr GpuReadbackBufferTaskDesc& setCommands(const GpuTaskCommandRequirements& value)noexcept{ commands = value; return *this; }
+    GpuReadbackBufferTaskDesc& setHooks(GpuTaskLifecycleHooks value)noexcept{ hooks = Move(value); return *this; }
+    void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
+};
+
+struct GpuReadbackTextureTaskDesc{
+    GpuGraphResourceId source;
+    TextureSlice sourceSlice;
+    StagingTextureHandle stagingTexture;
+    TextureSlice destinationSlice;
+    QueueSubmissionToken* acceptedToken = nullptr;
+
+
+public:
+    GpuReadbackTextureTaskDesc()noexcept = default;
+    GpuReadbackTextureTaskDesc(const GpuReadbackTextureTaskDesc&);
+    GpuReadbackTextureTaskDesc(GpuReadbackTextureTaskDesc&&)noexcept;
+    ~GpuReadbackTextureTaskDesc()noexcept;
+    GpuReadbackTextureTaskDesc& operator=(const GpuReadbackTextureTaskDesc&);
+    GpuReadbackTextureTaskDesc& operator=(GpuReadbackTextureTaskDesc&&)noexcept;
+
+
+public:
+    constexpr GpuReadbackTextureTaskDesc& setSource(const GpuGraphResourceId value)noexcept{ source = value; return *this; }
+    constexpr GpuReadbackTextureTaskDesc& setSourceSlice(const TextureSlice& value)noexcept{ sourceSlice = value; return *this; }
+    GpuReadbackTextureTaskDesc& setStagingTexture(const StagingTextureHandle& value)noexcept;
+    constexpr GpuReadbackTextureTaskDesc& setDestinationSlice(const TextureSlice& value)noexcept{ destinationSlice = value; return *this; }
+    void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
+};
+
+struct GpuBuildBlasTaskDesc{
+    GpuGraphResourceId destination;
+    const RayTracingGeometryDesc* geometries = nullptr;
+    usize geometryCount = 0u;
+    const GpuGraphResourceId* geometryInputBuffers = nullptr;
+    usize geometryInputBufferCount = 0u;
+    RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None;
+    QueueSubmissionToken* acceptedToken = nullptr;
+
+
+public:
+    constexpr GpuBuildBlasTaskDesc& setDestination(const GpuGraphResourceId value)noexcept{ destination = value; return *this; }
+    constexpr GpuBuildBlasTaskDesc& setGeometries(const Span<const RayTracingGeometryDesc> values)noexcept{
+        geometries = values.data();
+        geometryCount = values.size();
+        return *this;
+    }
+    constexpr GpuBuildBlasTaskDesc& setGeometryInputBuffers(const Span<const GpuGraphResourceId> values)noexcept{
+        geometryInputBuffers = values.data();
+        geometryInputBufferCount = values.size();
+        return *this;
+    }
+    constexpr GpuBuildBlasTaskDesc& setBuildFlags(const RayTracingAccelStructBuildFlags::Mask value)noexcept{ buildFlags = value; return *this; }
+    void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
+};
+
+struct GpuBuildTlasTaskDesc{
+    GpuGraphResourceId destination;
+    const RayTracingInstanceDesc* instances = nullptr;
+    GpuGraphResourceId instanceBuffer;
+    u64 instanceBufferOffsetBytes = 0u;
+    usize instanceCount = 0u;
+    const GpuGraphResourceId* referencedBlases = nullptr;
+    usize referencedBlasCount = 0u;
+    RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None;
+    QueueSubmissionToken* acceptedToken = nullptr;
+
+
+public:
+    constexpr GpuBuildTlasTaskDesc& setDestination(const GpuGraphResourceId value)noexcept{ destination = value; return *this; }
+    constexpr GpuBuildTlasTaskDesc& setInstances(const Span<const RayTracingInstanceDesc> values)noexcept{
+        instances = values.data();
+        instanceCount = values.size();
+        instanceBuffer = {};
+        instanceBufferOffsetBytes = 0u;
+        return *this;
+    }
+    constexpr GpuBuildTlasTaskDesc& setInstanceBuffer(const GpuGraphResourceId buffer, const u64 offsetBytes, const usize count)noexcept{
+        instanceBuffer = buffer;
+        instanceBufferOffsetBytes = offsetBytes;
+        instanceCount = count;
+        instances = nullptr;
+        return *this;
+    }
+    constexpr GpuBuildTlasTaskDesc& setReferencedBlases(const Span<const GpuGraphResourceId> values)noexcept{
+        referencedBlases = values.data();
+        referencedBlasCount = values.size();
+        return *this;
+    }
+    constexpr GpuBuildTlasTaskDesc& setBuildFlags(const RayTracingAccelStructBuildFlags::Mask value)noexcept{ buildFlags = value; return *this; }
+    void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
+};
+
+struct GpuComputePassTaskDesc{
+    GpuGraphPipelineId pipeline;
+    GpuDescriptorHeap* descriptorHeap = nullptr;
+    Span<const GpuDescriptorHandle> accelStructHandles;
+    const void* pushConstantsData = nullptr;
+    usize pushConstantsSizeBytes = 0u;
+    u32 groupsX = 0u;
+    u32 groupsY = 1u;
+    u32 groupsZ = 1u;
+    GpuGraphResourceId indirectParams;
+    u64 indirectOffsetBytes = 0u;
+    QueueSubmissionToken* acceptedToken = nullptr;
+
+
+public:
+    constexpr GpuComputePassTaskDesc& setPipeline(const GpuGraphPipelineId value)noexcept{ pipeline = value; return *this; }
+    constexpr GpuComputePassTaskDesc& setDescriptorHeap(GpuDescriptorHeap* const heap, const Span<const GpuDescriptorHandle> accelStructs = {})noexcept{
+        descriptorHeap = heap;
+        accelStructHandles = accelStructs;
+        return *this;
+    }
+    constexpr GpuComputePassTaskDesc& setDescriptorHeap(GpuDescriptorHeap& heap, const Span<const GpuDescriptorHandle> accelStructs = {})noexcept{
+        return setDescriptorHeap(&heap, accelStructs);
+    }
+    constexpr GpuComputePassTaskDesc& setPushConstants(const void* const data, const usize sizeBytes)noexcept{
+        pushConstantsData = data;
+        pushConstantsSizeBytes = sizeBytes;
+        return *this;
+    }
+    template<typename T>
+        requires IsTriviallyCopyable_V<T>
+    constexpr GpuComputePassTaskDesc& setPushValue(const T& value)noexcept{
+        return setPushConstants(&value, sizeof(T));
+    }
+    constexpr GpuComputePassTaskDesc& setDispatch(const u32 x, const u32 y = 1u, const u32 z = 1u)noexcept{
+        groupsX = x;
+        groupsY = y;
+        groupsZ = z;
+        indirectParams = {};
+        indirectOffsetBytes = 0u;
+        return *this;
+    }
+    constexpr GpuComputePassTaskDesc& setDispatchIndirect(const GpuGraphResourceId buffer, const u64 offsetBytes = 0u)noexcept{
+        indirectParams = buffer;
+        indirectOffsetBytes = offsetBytes;
+        groupsX = 0u;
+        return *this;
+    }
+    void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
+};
+
+struct GpuGraphicsVertexBufferBinding{
+    GpuGraphResourceId resource;
+    u32 slot = 0u;
+    u64 offset = 0u;
+};
+
+namespace GpuGraphicsDrawMode{
+    enum Enum : u8{
+        Draw,
+        DrawIndexed,
+        DrawIndirect,
+        DrawIndexedIndirect,
+
+        kCount,
+    };
+};
+
+struct GpuGraphicsPassTaskDesc{
+    GpuGraphPipelineId pipeline;
+    FramebufferHandle framebuffer;
+    GpuDescriptorHeap* descriptorHeap = nullptr;
+    Span<const GpuDescriptorHandle> accelStructHandles;
+    ViewportState viewport;
+    Color blendConstantColor{};
+    u8 dynamicStencilRefValue = 0u;
+    b8 endRenderPassAfterDraw = true;
+    const GpuGraphicsVertexBufferBinding* vertexBuffers = nullptr;
+    usize vertexBufferCount = 0u;
+    GpuGraphResourceId indexBuffer;
+    Format::Enum indexFormat = Format::UNKNOWN;
+    u32 indexOffset = 0u;
+    const void* pushConstantsData = nullptr;
+    usize pushConstantsSizeBytes = 0u;
+    GpuGraphicsDrawMode::Enum drawMode = GpuGraphicsDrawMode::Draw;
+    DrawArguments drawArguments;
+    GpuGraphResourceId indirectParams;
+    u64 indirectOffsetBytes = 0u;
+    u32 indirectDrawCount = 1u;
+    QueueSubmissionToken* acceptedToken = nullptr;
+
+
+public:
+    GpuGraphicsPassTaskDesc()noexcept = default;
+    GpuGraphicsPassTaskDesc(const GpuGraphicsPassTaskDesc&);
+    GpuGraphicsPassTaskDesc(GpuGraphicsPassTaskDesc&&)noexcept;
+    ~GpuGraphicsPassTaskDesc()noexcept;
+    GpuGraphicsPassTaskDesc& operator=(const GpuGraphicsPassTaskDesc&);
+    GpuGraphicsPassTaskDesc& operator=(GpuGraphicsPassTaskDesc&&)noexcept;
+
+
+public:
+    constexpr GpuGraphicsPassTaskDesc& setPipeline(const GpuGraphPipelineId value)noexcept{ pipeline = value; return *this; }
+    GpuGraphicsPassTaskDesc& setFramebuffer(const FramebufferHandle& value)noexcept;
+    constexpr GpuGraphicsPassTaskDesc& setDescriptorHeap(GpuDescriptorHeap* const heap, const Span<const GpuDescriptorHandle> accelStructs = {})noexcept{
+        descriptorHeap = heap;
+        accelStructHandles = accelStructs;
+        return *this;
+    }
+    constexpr GpuGraphicsPassTaskDesc& setDescriptorHeap(GpuDescriptorHeap& heap, const Span<const GpuDescriptorHandle> accelStructs = {})noexcept{
+        return setDescriptorHeap(&heap, accelStructs);
+    }
+    GpuGraphicsPassTaskDesc& setViewport(const ViewportState& value){ viewport = value; return *this; }
+    constexpr GpuGraphicsPassTaskDesc& setBlendConstantColor(const Color& value)noexcept{ blendConstantColor = value; return *this; }
+    constexpr GpuGraphicsPassTaskDesc& setDynamicStencilRefValue(const u8 value)noexcept{ dynamicStencilRefValue = value; return *this; }
+    constexpr GpuGraphicsPassTaskDesc& setEndRenderPassAfterDraw(const b8 value)noexcept{ endRenderPassAfterDraw = value; return *this; }
+    constexpr GpuGraphicsPassTaskDesc& setVertexBuffers(const Span<const GpuGraphicsVertexBufferBinding> values)noexcept{
+        vertexBuffers = values.data();
+        vertexBufferCount = values.size();
+        return *this;
+    }
+    constexpr GpuGraphicsPassTaskDesc& setIndexBuffer(const GpuGraphResourceId buffer, const Format::Enum format, const u32 offset = 0u)noexcept{
+        indexBuffer = buffer;
+        indexFormat = format;
+        indexOffset = offset;
+        return *this;
+    }
+    constexpr GpuGraphicsPassTaskDesc& setPushConstants(const void* const data, const usize sizeBytes)noexcept{
+        pushConstantsData = data;
+        pushConstantsSizeBytes = sizeBytes;
+        return *this;
+    }
+    template<typename T>
+        requires IsTriviallyCopyable_V<T>
+    constexpr GpuGraphicsPassTaskDesc& setPushValue(const T& value)noexcept{
+        return setPushConstants(&value, sizeof(T));
+    }
+    constexpr GpuGraphicsPassTaskDesc& setDraw(const DrawArguments& args)noexcept{
+        drawMode = GpuGraphicsDrawMode::Draw;
+        drawArguments = args;
+        return *this;
+    }
+    constexpr GpuGraphicsPassTaskDesc& setDrawIndexed(const DrawArguments& args)noexcept{
+        drawMode = GpuGraphicsDrawMode::DrawIndexed;
+        drawArguments = args;
+        return *this;
+    }
+    constexpr GpuGraphicsPassTaskDesc& setDrawIndirect(const GpuGraphResourceId buffer, const u64 offsetBytes = 0u, const u32 drawCount = 1u)noexcept{
+        drawMode = GpuGraphicsDrawMode::DrawIndirect;
+        indirectParams = buffer;
+        indirectOffsetBytes = offsetBytes;
+        indirectDrawCount = drawCount;
+        return *this;
+    }
+    constexpr GpuGraphicsPassTaskDesc& setDrawIndexedIndirect(const GpuGraphResourceId buffer, const u64 offsetBytes = 0u, const u32 drawCount = 1u)noexcept{
+        drawMode = GpuGraphicsDrawMode::DrawIndexedIndirect;
+        indirectParams = buffer;
+        indirectOffsetBytes = offsetBytes;
+        indirectDrawCount = drawCount;
+        return *this;
+    }
+    void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
+};
+
+struct GpuMeshletPassTaskDesc{
+    GpuGraphPipelineId pipeline;
+    FramebufferHandle framebuffer;
+    GpuDescriptorHeap* descriptorHeap = nullptr;
+    Span<const GpuDescriptorHandle> accelStructHandles;
+    ViewportState viewport;
+    Color blendConstantColor{};
+    u8 dynamicStencilRefValue = 0u;
+    b8 endRenderPassAfterDraw = true;
+    const void* pushConstantsData = nullptr;
+    usize pushConstantsSizeBytes = 0u;
+    u32 groupsX = 0u;
+    u32 groupsY = 1u;
+    u32 groupsZ = 1u;
+    GpuGraphResourceId indirectParams;
+    u64 indirectOffsetBytes = 0u;
+    u32 indirectDrawCount = 1u;
+    QueueSubmissionToken* acceptedToken = nullptr;
+
+
+public:
+    GpuMeshletPassTaskDesc()noexcept = default;
+    GpuMeshletPassTaskDesc(const GpuMeshletPassTaskDesc&);
+    GpuMeshletPassTaskDesc(GpuMeshletPassTaskDesc&&)noexcept;
+    ~GpuMeshletPassTaskDesc()noexcept;
+    GpuMeshletPassTaskDesc& operator=(const GpuMeshletPassTaskDesc&);
+    GpuMeshletPassTaskDesc& operator=(GpuMeshletPassTaskDesc&&)noexcept;
+
+
+public:
+    constexpr GpuMeshletPassTaskDesc& setPipeline(const GpuGraphPipelineId value)noexcept{ pipeline = value; return *this; }
+    GpuMeshletPassTaskDesc& setFramebuffer(const FramebufferHandle& value)noexcept;
+    constexpr GpuMeshletPassTaskDesc& setDescriptorHeap(GpuDescriptorHeap* const heap, const Span<const GpuDescriptorHandle> accelStructs = {})noexcept{
+        descriptorHeap = heap;
+        accelStructHandles = accelStructs;
+        return *this;
+    }
+    constexpr GpuMeshletPassTaskDesc& setDescriptorHeap(GpuDescriptorHeap& heap, const Span<const GpuDescriptorHandle> accelStructs = {})noexcept{
+        return setDescriptorHeap(&heap, accelStructs);
+    }
+    GpuMeshletPassTaskDesc& setViewport(const ViewportState& value){ viewport = value; return *this; }
+    constexpr GpuMeshletPassTaskDesc& setBlendConstantColor(const Color& value)noexcept{ blendConstantColor = value; return *this; }
+    constexpr GpuMeshletPassTaskDesc& setDynamicStencilRefValue(const u8 value)noexcept{ dynamicStencilRefValue = value; return *this; }
+    constexpr GpuMeshletPassTaskDesc& setEndRenderPassAfterDraw(const b8 value)noexcept{ endRenderPassAfterDraw = value; return *this; }
+    constexpr GpuMeshletPassTaskDesc& setPushConstants(const void* const data, const usize sizeBytes)noexcept{
+        pushConstantsData = data;
+        pushConstantsSizeBytes = sizeBytes;
+        return *this;
+    }
+    template<typename T>
+        requires IsTriviallyCopyable_V<T>
+    constexpr GpuMeshletPassTaskDesc& setPushValue(const T& value)noexcept{
+        return setPushConstants(&value, sizeof(T));
+    }
+    constexpr GpuMeshletPassTaskDesc& setDispatchMesh(const u32 x, const u32 y = 1u, const u32 z = 1u)noexcept{
+        groupsX = x;
+        groupsY = y;
+        groupsZ = z;
+        indirectParams = {};
+        indirectOffsetBytes = 0u;
+        return *this;
+    }
+    constexpr GpuMeshletPassTaskDesc& setDispatchMeshIndirect(const GpuGraphResourceId buffer, const u64 offsetBytes = 0u, const u32 drawCount = 1u)noexcept{
+        indirectParams = buffer;
+        indirectOffsetBytes = offsetBytes;
+        indirectDrawCount = drawCount;
+        groupsX = 0u;
+        return *this;
+    }
+    void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
+};
+
+struct GpuRayTracingPassTaskDesc{
+    GpuGraphPipelineId pipeline;
+    RayTracingShaderTableHandle shaderTable;
+    GpuDescriptorHeap* descriptorHeap = nullptr;
+    Span<const GpuDescriptorHandle> accelStructHandles;
+    const void* pushConstantsData = nullptr;
+    usize pushConstantsSizeBytes = 0u;
+    RayTracingDispatchRaysArguments dispatchArguments;
+    QueueSubmissionToken* acceptedToken = nullptr;
+
+
+public:
+    GpuRayTracingPassTaskDesc()noexcept = default;
+    GpuRayTracingPassTaskDesc(const GpuRayTracingPassTaskDesc&);
+    GpuRayTracingPassTaskDesc(GpuRayTracingPassTaskDesc&&)noexcept;
+    ~GpuRayTracingPassTaskDesc()noexcept;
+    GpuRayTracingPassTaskDesc& operator=(const GpuRayTracingPassTaskDesc&);
+    GpuRayTracingPassTaskDesc& operator=(GpuRayTracingPassTaskDesc&&)noexcept;
+
+
+public:
+    constexpr GpuRayTracingPassTaskDesc& setPipeline(const GpuGraphPipelineId value)noexcept{ pipeline = value; return *this; }
+    GpuRayTracingPassTaskDesc& setShaderTable(const RayTracingShaderTableHandle& value)noexcept;
+    constexpr GpuRayTracingPassTaskDesc& setDescriptorHeap(GpuDescriptorHeap* const heap, const Span<const GpuDescriptorHandle> accelStructs = {})noexcept{
+        descriptorHeap = heap;
+        accelStructHandles = accelStructs;
+        return *this;
+    }
+    constexpr GpuRayTracingPassTaskDesc& setDescriptorHeap(GpuDescriptorHeap& heap, const Span<const GpuDescriptorHandle> accelStructs = {})noexcept{
+        return setDescriptorHeap(&heap, accelStructs);
+    }
+    constexpr GpuRayTracingPassTaskDesc& setPushConstants(const void* const data, const usize sizeBytes)noexcept{
+        pushConstantsData = data;
+        pushConstantsSizeBytes = sizeBytes;
+        return *this;
+    }
+    template<typename T>
+        requires IsTriviallyCopyable_V<T>
+    constexpr GpuRayTracingPassTaskDesc& setPushValue(const T& value)noexcept{
+        return setPushConstants(&value, sizeof(T));
+    }
+    constexpr GpuRayTracingPassTaskDesc& setDispatchArguments(const RayTracingDispatchRaysArguments& value)noexcept{
+        dispatchArguments = value;
+        return *this;
+    }
+    constexpr GpuRayTracingPassTaskDesc& setDispatchDimensions(const u32 width, const u32 height = 1u, const u32 depth = 1u)noexcept{
+        dispatchArguments.setDimensions(width, height, depth);
+        return *this;
+    }
     void publishAcceptedToken(QueueSubmissionToken& token)noexcept{ acceptedToken = &token; }
 };
 

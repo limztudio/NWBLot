@@ -76,19 +76,15 @@ Expected<ComputePipelineHandle> Device::createComputePipeline(const ComputePipel
         return MakeUnexpected(Failure{});
     pso->m_desc = desc;
 
-    auto shaderStage = VulkanDetail::MakeVkStruct<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO);
-    shaderStage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
-    shaderStage.module = cs.m_shaderModule;
-    shaderStage.pName = cs.m_entryPointName.data();
-
-    VkSpecializationInfo specInfo{};
-    if(!cs.m_specializationEntries.empty()){
-        specInfo = cs.makeSpecializationInfo();
-        shaderStage.pSpecializationInfo = &specInfo;
-    }
-
     PipelineShaderStageVector shaderStages{ scratchArena };
-    shaderStages.push_back(shaderStage);
+    PipelineSpecializationInfoVector specInfos{ scratchArena };
+    PipelineRequiredSubgroupSizeInfoVector subgroupSizeInfos{ scratchArena };
+    shaderStages.reserve(1u);
+    specInfos.reserve(1u);
+    subgroupSizeInfos.reserve(1u);
+
+    if(!appendPipelineShaderStage(cs, VK_SHADER_STAGE_COMPUTE_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+        return MakeUnexpected(Failure{});
 
     if(!configurePipelineBindings(desc.bindingLayouts, s_OperationName, scratchArena, *pso))
         return MakeUnexpected(Failure{});
@@ -171,6 +167,24 @@ void CommandList::dispatch(u32 groupsX, u32 groupsY, u32 groupsZ){
     m_context.deviceDispatch.vkCmdDispatch(m_currentCmdBuf->m_cmdBuf, groupsX, groupsY, groupsZ);
 }
 
+b8 CommandList::transitionAndCommitIndirectArgumentBuffer(Buffer& buffer, const u64 offsetBytes, const u64 sizeBytes){
+    const BufferRange indirectRange(offsetBytes, sizeBytes);
+    const ResourceStates::Mask currentState = m_stateTracker.getBufferState(&buffer, indirectRange);
+    const ResourceStates::Mask targetState = (
+        currentState != ResourceStates::Unknown
+        && !VulkanDetail::HasBufferDeviceWriteState(currentState)
+        && (currentState & (ResourceStates::ShaderResource | ResourceStates::ConstantBuffer)) != ResourceStates::Unknown
+    )
+        ? (currentState | ResourceStates::IndirectArgument)
+        : ResourceStates::IndirectArgument;
+
+    setBufferState(&buffer, targetState, false, indirectRange);
+    if(m_commandRecordingFailed)
+        return false;
+    commitBarriers();
+    return !m_commandRecordingFailed;
+}
+
 void CommandList::dispatchIndirect(u32 offsetBytes){
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, VulkanArenaScope::s_DispatchIndirectCommandLabel))
         return;
@@ -193,21 +207,7 @@ void CommandList::dispatchIndirect(u32 offsetBytes){
         return;
     }
 
-    const BufferRange indirectRange(offsetBytes, sizeof(DispatchIndirectArguments));
-    const ResourceStates::Mask currentState = m_stateTracker.getBufferState(&buffer, indirectRange);
-    const ResourceStates::Mask targetState = (
-        currentState != ResourceStates::Unknown
-        && !VulkanDetail::HasBufferDeviceWriteState(currentState)
-        && (currentState & (ResourceStates::ShaderResource | ResourceStates::ConstantBuffer)) != ResourceStates::Unknown
-    )
-        ? (currentState | ResourceStates::IndirectArgument)
-        : ResourceStates::IndirectArgument;
-
-    setBufferState(&buffer, targetState, false, indirectRange);
-    if(m_commandRecordingFailed)
-        return;
-    commitBarriers();
-    if(m_commandRecordingFailed)
+    if(!transitionAndCommitIndirectArgumentBuffer(buffer, offsetBytes, sizeof(DispatchIndirectArguments)))
         return;
 
     m_context.deviceDispatch.vkCmdDispatchIndirect(m_currentCmdBuf->m_cmdBuf, buffer.m_buffer, offsetBytes);

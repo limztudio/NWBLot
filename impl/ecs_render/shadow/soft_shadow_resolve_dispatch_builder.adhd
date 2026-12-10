@@ -31,7 +31,7 @@ SoftShadowResolvePassResources MakeSoftShadowPassResources(
     return resources;
 }
 
-SoftShadowResolveDispatch BuildOpaqueSoftShadowDispatch(in OpaqueSoftShadowResolveOptions options, in b8 pipelinesReady, mut DeferredFrameTargets targets){
+SoftShadowResolveDispatch BuildOpaqueSoftShadowDispatch(in SoftShadowResolveOptions options, in b8 pipelinesReady, mut DeferredFrameTargets targets){
     TexturePtr opaqueResolveMoments = targets.shadowMomentsA.get();
     GpuTexture2DArray<f32x4> opaqueResolveMomentsHandle = targets.bindless.shadowMomentsA;
     if(options.frontIsA){
@@ -80,7 +80,7 @@ SoftShadowResolveDispatch BuildOpaqueSoftShadowDispatch(in OpaqueSoftShadowResol
 }
 
 
-SoftShadowResolveDispatch BuildTransparentSoftShadowDispatch(in TransparentSoftShadowResolveOptions options, in b8 pipelinesReady, mut DeferredFrameTargets targets){
+SoftShadowResolveDispatch BuildTransparentSoftShadowDispatch(in SoftShadowResolveOptions options, in b8 pipelinesReady, mut DeferredFrameTargets targets){
     TexturePtr transparentResolveMoments = targets.transparentMomentsA.get();
     GpuTexture2DArray<f32x4> transparentResolveMomentsHandle = targets.bindless.transparentMomentsA;
     if(options.frontIsA){

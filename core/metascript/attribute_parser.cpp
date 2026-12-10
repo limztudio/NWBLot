@@ -64,7 +64,7 @@ b8 AttributeParser::parseAttributeItem(MVector<ParsedAttribute>& outAttributes){
     attr.fileIndex = m_cursor.current().fileIndex;
     m_cursor.advance();
 
-    if(attr.name != "shader_define"){
+    if(attr.name != "shader_define" && attr.name != "blend" && attr.name != "ray_hit_group"){
         for(const ParsedAttribute& existing : outAttributes){
             if(existing.name == attr.name){
                 m_cursor.error(attr.line, attr.column, "duplicate attribute in '[...]' list");
@@ -79,12 +79,39 @@ b8 AttributeParser::parseAttributeItem(MVector<ParsedAttribute>& outAttributes){
             return false;
         }
         for(;;){
-            const Token& tok = m_cursor.current();
-            if(tok.type != TokenType::StringLiteral && tok.type != TokenType::Identifier && tok.type != TokenType::IntegerLiteral){
-                m_cursor.errorExpected("expected attribute argument (string, identifier, or integer)");
-                return false;
+            MStringView argName;
+            if(m_cursor.check(TokenType::Identifier) && m_cursor.peekNextToken().type == TokenType::Equal){
+                argName = m_cursor.current().text;
+                m_cursor.advance();
+                m_cursor.advance();
             }
-            attr.arguments.push_back(ParsedAttributeArg{tok.text, tok.type});
+
+            const b8 hasMinus = m_cursor.match(TokenType::Minus);
+            const Token& tok = m_cursor.current();
+            if(hasMinus){
+                if(tok.type != TokenType::IntegerLiteral && tok.type != TokenType::FloatLiteral && tok.type != TokenType::DoubleLiteral){
+                    m_cursor.errorExpected("expected numeric literal after '-' in attribute argument");
+                    return false;
+                }
+                MChar* const buf = static_cast<MChar*>(m_cursor.arena().allocate(tok.text.size() + 1u, alignof(MChar)));
+                buf[0] = '-';
+                for(usize ci = 0u; ci < tok.text.size(); ++ci)
+                    buf[1u + ci] = tok.text[ci];
+                attr.arguments.push_back(ParsedAttributeArg{argName, MStringView(buf, tok.text.size() + 1u), tok.type});
+            }
+            else{
+                if(
+                    tok.type != TokenType::StringLiteral
+                    && tok.type != TokenType::Identifier
+                    && tok.type != TokenType::IntegerLiteral
+                    && tok.type != TokenType::FloatLiteral
+                    && tok.type != TokenType::DoubleLiteral
+                ){
+                    m_cursor.errorExpected("expected attribute argument (string, identifier, or number)");
+                    return false;
+                }
+                attr.arguments.push_back(ParsedAttributeArg{argName, tok.text, tok.type});
+            }
             m_cursor.advance();
 
             if(m_cursor.check(TokenType::RightParen))

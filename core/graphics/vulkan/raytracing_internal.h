@@ -114,9 +114,11 @@ struct RayTracingCapabilityInputs{
 
     b8 rayTracingPipelineExtensionEnabled = false;
     b8 rayTracingPipelineFeatureEnabled = false;
+    b8 rayTracingPipelineTraceRaysIndirectFeatureEnabled = false;
     b8 createRayTracingPipelinesEntryPointAvailable = false;
     b8 getRayTracingShaderGroupHandlesEntryPointAvailable = false;
     b8 cmdTraceRaysEntryPointAvailable = false;
+    b8 cmdTraceRaysIndirectEntryPointAvailable = false;
 
     b8 opacityMicromapExtensionEnabled = false;
     b8 opacityMicromapFeatureEnabled = false;
@@ -146,6 +148,14 @@ struct RayTracingCapabilityInputs{
         && inputs.getRayTracingShaderGroupHandlesEntryPointAvailable
         && inputs.cmdTraceRaysEntryPointAvailable
         && SupportsRayTracingAccelStruct(inputs)
+    ;
+}
+
+[[nodiscard]] inline constexpr b8 SupportsRayTracingIndirectDispatch(const RayTracingCapabilityInputs& inputs)noexcept{
+    return
+        SupportsRayTracingPipeline(inputs)
+        && inputs.rayTracingPipelineTraceRaysIndirectFeatureEnabled
+        && inputs.cmdTraceRaysIndirectEntryPointAvailable
     ;
 }
 

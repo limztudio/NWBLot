@@ -27,6 +27,7 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
     const Span<const GpuTaskGraphTaskTimingTicket> taskTimingTickets,
     const Span<const GpuTaskGraphTaskAcceptedCallback> taskAcceptedCallbacks,
     const Span<const GpuTaskGraphTaskSubmissionHook> taskSubmissionHooks,
+    GpuTaskSubmissionDetail::TaskCompletionBindings* const taskCompletionBindings,
     Alloc::ScratchArena& scratchArena,
     GpuTaskGraph& graph,
     GpuGraphSubmissionTransaction& transaction,
@@ -85,6 +86,7 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
         return false;
     Vector<NotNull<GpuTimingSubmissionTicket*>, Alloc::ScratchArena> resolvedTimingTickets{ scratchArena };
     resolvedTimingTickets.reserve(bindings.timingTickets.size());
+    GpuTaskSubmissionDetail::CpuTaskHostSignalCache cpuHostSignalCache(scratchArena);
     preflightExceptionScope.complete();
 
     const auto packetHasAcceptedCallback = [&acceptedCallbacks, &planAccess](const GpuSubmissionPacketId packet)noexcept -> b8{
@@ -120,6 +122,8 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
                 Span<const NotNull<GpuTimingSubmissionTicket*>>(resolvedTimingTickets.data(), resolvedTimingTickets.size()),
                 firstHook,
                 acceptedCallbacks,
+                cpuHostSignalCache,
+                taskCompletionBindings,
                 scratchArena,
                 graph,
                 transaction
@@ -159,6 +163,8 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
                 Span<const NotNull<GpuTimingSubmissionTicket*>>(resolvedTimingTickets.data(), resolvedTimingTickets.size()),
                 singleHook,
                 acceptedCallbacks,
+                cpuHostSignalCache,
+                taskCompletionBindings,
                 scratchArena,
                 graph,
                 transaction
@@ -183,6 +189,8 @@ b8 GpuTaskScheduler::submitPacketRangeWithinSubmissionOperation(
                 batchQueue,
                 bindings,
                 acceptedCallbacks,
+                cpuHostSignalCache,
+                taskCompletionBindings,
                 scratchArena,
                 graph,
                 transaction,

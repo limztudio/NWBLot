@@ -13,6 +13,14 @@ class NwbRuntimeMeshBounds{
     public u32 flags = 0u;
     public f32x3u maxBounds = f32x3u(0.0f);
     public u32 reserved = 0u;
+
+    public b8 valid()const{
+        return (this.flags & s_RuntimeMeshBoundsFlagValid) != 0u;
+    }
+
+    public b8 finite()const{
+        return (this.flags & s_RuntimeMeshBoundsFlagFinite) != 0u;
+    }
 }
 static_assert(size_of<NwbRuntimeMeshBounds>() == s_RuntimeMeshBoundsByteSize, "Runtime mesh bounds byte size must match shader ABI");
 

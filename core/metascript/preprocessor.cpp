@@ -190,12 +190,12 @@ b8 Preprocessor::FindRawStringClosing(const MStringView text, const usize search
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Preprocessor::Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, IIncludeResolver* includeResolver, const b8 allowNwbInclude, const b8 allowShaderFragmentIncludes)
+Preprocessor::Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, IIncludeResolver* includeResolver, const b8 allowNwbInclude)
     : m_arena(arena)
     , m_scratchArena(scratchArena)
     , m_errors(errors)
     , m_macros(0, TransparentStringHash<MString>(), TransparentStringEqual<MString>(), arena)
-    , m_includes(arena, errors, includeResolver, allowNwbInclude, allowShaderFragmentIncludes)
+    , m_includes(arena, errors, includeResolver, allowNwbInclude)
 {
 #if defined(NWB_DEBUG) && NWB_DEBUG
     defineObjectMacro(PreprocessorSemantics::s_DebugConfigMacro, PreprocessorSemantics::s_DefaultDefinedMacroBody);
@@ -267,6 +267,10 @@ b8 Preprocessor::process(const MStringView source, MString& outProcessed){
     outProcessed.reserve(source.size());
     m_includes.clearRanges();
     return processInternal(source, 0u, PreprocessorSemantics::s_RootFileKey, outProcessed);
+}
+
+b8 Preprocessor::includeAdditionalModule(const MStringView modulePath, MString& outProcessed, MString& outResolvedKey, b8& outFreshlyLoaded){
+    return m_includes.processExternalModule(*this, modulePath, outProcessed, outResolvedKey, outFreshlyLoaded);
 }
 
 b8 Preprocessor::processInternal(const MStringView source, const u32 depth, const MStringView currentFileKey, MString& outProcessed){
@@ -605,10 +609,10 @@ b8 Preprocessor::handleDirective(const MStringView directiveLine, const u32 line
         return handleDefine(rest, line);
     if(kind == PreprocessorDirectiveKind::Undef)
         return handleUndef(rest, line);
-    if(kind == PreprocessorDirectiveKind::Include || kind == PreprocessorDirectiveKind::IncludeGenerated){
+    if(kind == PreprocessorDirectiveKind::Include){
         if(m_metadataScanMode)
             return true;
-        return m_includes.process(*this, rest, line, depth, currentFileKey, outProcessed, kind == PreprocessorDirectiveKind::IncludeGenerated);
+        return m_includes.process(*this, rest, line, depth, currentFileKey, outProcessed);
     }
     if(kind == PreprocessorDirectiveKind::Error){
         if(m_metadataScanMode || m_includeScanMode)

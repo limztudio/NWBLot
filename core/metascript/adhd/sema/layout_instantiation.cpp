@@ -84,6 +84,24 @@ void TemplateInstantiationCollector::collectAllTemplateInstantiations(Translatio
             if(m && m->isImported == wantImported)
                 collectTemplateInstantiationsInCallable(*m, unit);
         }
+        for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
+            if(!inst || inst->isImported != wantImported)
+                continue;
+            for(const TypeArg& targ : inst->templateArgs){
+                if(targ.type)
+                    collectTemplateInstantiationsInType(*targ.type, unit);
+                if(targ.constantExpr)
+                    collectTemplateInstantiationsInExpr(*targ.constantExpr, unit);
+            }
+            if(inst->concreteKernel)
+                collectTemplateInstantiationsInCallable(*inst->concreteKernel, unit);
+            if(inst->concretePipeline){
+                for(const MethodDecl* m : inst->concretePipeline->methods){
+                    if(m)
+                        collectTemplateInstantiationsInCallable(*m, unit);
+                }
+            }
+        }
     }
     m_collectingImported = false;
 }
@@ -345,7 +363,7 @@ void TemplateInstantiationCollector::collectTemplateInstantiationsInType(const T
 }
 
 void TemplateInstantiationCollector::instantiateClassTemplate(const ClassDecl& templateDecl, const Span<const TypeArg> templateArgs, TranslationUnit& unit){
-    if(templateDecl.isExtern || !ConcreteTypeAnalyzer(m_symbols).isConcreteTemplateArgList(templateDecl.templateParams, templateArgs))
+    if(templateDecl.isExtern || templateDecl.isGpuPipeline || !ConcreteTypeAnalyzer(m_symbols).isConcreteTemplateArgList(templateDecl.templateParams, templateArgs))
         return;
 
     const auto hasInstantiation = [&](const Span<const ClassTemplateInstantiation* const> list)noexcept -> b8{
@@ -368,20 +386,33 @@ void TemplateInstantiationCollector::instantiateClassTemplate(const ClassDecl& t
     m_activeInstantiations.push_back(inst);
 
     for(const FieldDecl* origField : templateDecl.fields){
-        if(!origField || !origField->type)
+        if(!origField || !origField->type || origField->isStatic)
             continue;
 
         FieldDecl* clonedField = AllocateAstNode<FieldDecl>(m_arena);
+        clonedField->declaringClass = origField->declaringClass;
         clonedField->access = origField->access;
         clonedField->name = origField->name;
         clonedField->defaultExpr = origField->defaultExpr;
         clonedField->span = origField->span;
+        clonedField->shaderSemantic = origField->shaderSemantic;
+        clonedField->vkLocationText = origField->vkLocationText;
+        clonedField->vertexFormat = origField->vertexFormat;
         clonedField->originalIndex = origField->originalIndex;
+        clonedField->vertexBufferIndex = origField->vertexBufferIndex;
+        clonedField->shaderInterpolationMask = origField->shaderInterpolationMask;
+        clonedField->hasVkLocation = origField->hasVkLocation;
+        clonedField->hasVertexBufferIndex = origField->hasVertexBufferIndex;
+        clonedField->isVertexInstanced = origField->isVertexInstanced;
+        clonedField->isRowMajor = origField->isRowMajor;
+        clonedField->isGloballyCoherent = origField->isGloballyCoherent;
+        clonedField->isConst = origField->isConst;
         clonedField->hasCtorInit = origField->hasCtorInit;
         clonedField->usesClassArena = origField->usesClassArena;
         clonedField->arenaFirstDefaultInit = origField->arenaFirstDefaultInit;
         clonedField->isTransient = origField->isTransient;
         clonedField->isReflect = origField->isReflect;
+        clonedField->isStatic = origField->isStatic;
         for(Expr* arg : origField->ctorArgs)
             clonedField->ctorArgs.push_back(arg);
 

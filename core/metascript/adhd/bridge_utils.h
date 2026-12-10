@@ -124,46 +124,51 @@ struct BridgeSourceCacheState final : NoCopy{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] inline constexpr b8 HasAdhdShaderFragmentExtension(const MStringView path)noexcept{
-    constexpr MStringView s_SurfaceExt = ".surface";
-    constexpr MStringView s_BxdfExt = ".bxdf";
-    return (path.size() > s_SurfaceExt.size() && path.ends_with(s_SurfaceExt))
-        || (path.size() > s_BxdfExt.size() && path.ends_with(s_BxdfExt));
-}
-
 class AdhdBridgeIncludeResolver final : public Core::Metascript::IIncludeResolver{
 public:
     using MetaPath = ::Path<MetaArena>;
 
 public:
     AdhdBridgeIncludeResolver(
-        const b8 allowShaderFragments,
+        const MStringView rootDirGeneric,
+        const Span<const MStringView> includeDirsGeneric,
+        MetaArena& arena
+    )
+        : m_parentDirStack(arena)
+        , m_includeDirs(arena)
+    {
+        initIncludeDirs(rootDirGeneric, includeDirsGeneric, arena);
+    }
+
+    AdhdBridgeIncludeResolver(
         const MStringView rootDirGeneric,
         const Span<const ::Path<::ArenaBase>> includeDirectories,
         MetaArena& arena
     )
-        : m_allowShaderFragments(allowShaderFragments)
-        , m_parentDirStack(arena)
+        : m_parentDirStack(arena)
         , m_includeDirs(arena)
     {
+        initIncludeDirs(rootDirGeneric, includeDirectories, arena);
+    }
+
+private:
+    template<typename DirT>
+    void initIncludeDirs(const MStringView rootDirGeneric, const Span<const DirT> dirs, MetaArena& arena){
         m_parentDirStack.emplace_back(rootDirGeneric.data(), rootDirGeneric.size(), arena);
-        m_includeDirs.reserve(includeDirectories.size());
-        for(const ::Path<::ArenaBase>& dir : includeDirectories){
+        m_includeDirs.reserve(dirs.size());
+        for(const DirT& dir : dirs){
             if(dir.empty())
                 continue;
             const auto resolved = ResolveComparisonPath(MetaPath(arena, dir));
-            if(resolved){
-                const MString dirText = PathToGenericString<MChar>(arena, *resolved);
-                if(!dirText.empty())
-                    m_includeDirs.push_back(Move(dirText));
-            }
-            else{
-                const MString dirText = PathToGenericString<MChar>(arena, MetaPath(arena, dir));
-                if(!dirText.empty())
-                    m_includeDirs.push_back(Move(dirText));
-            }
+            const MString dirText = resolved
+                ? PathToGenericString<MChar>(arena, *resolved)
+                : PathToGenericString<MChar>(arena, MetaPath(arena, dir));
+            if(!dirText.empty())
+                m_includeDirs.push_back(Move(dirText));
         }
     }
+
+public:
 
     [[nodiscard]] virtual b8 resolveInclude(
         const MStringView includePath,
@@ -172,7 +177,7 @@ public:
         MString& outResolvedKey,
         MString& outContent
     )override{
-        if(!HasAdhdExtension(includePath) && (!m_allowShaderFragments || !HasAdhdShaderFragmentExtension(includePath)))
+        if(!HasAdhdExtension(includePath))
             return false;
 
         b8 isAbsoluteOrDrive = false;
@@ -241,7 +246,6 @@ public:
 
 
 private:
-    b8 m_allowShaderFragments = false;
     MVector<MString> m_parentDirStack;
     MVector<MString> m_includeDirs;
 };

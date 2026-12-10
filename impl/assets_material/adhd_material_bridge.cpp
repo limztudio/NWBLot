@@ -98,7 +98,6 @@ void ResetExtractedInterface(AdhdExtractedMaterialInterface& iface){
 
     const MString parentGeneric = PathToGenericString<MChar>(metaArena, effectivePath.parentPath());
     Adhd::AdhdBridgeIncludeResolver resolver(
-        false,
         MStringView(parentGeneric.data(), parentGeneric.size()),
         includeDirectories,
         metaArena

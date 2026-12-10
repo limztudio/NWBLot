@@ -32,33 +32,22 @@ inline constexpr TStringView s_DestinationQueueUnavailableReason = FOUNDATION_TE
 
 [[nodiscard]] ResourceStates::Mask NormalizeOwnershipState(ResourceStates::Mask state)noexcept;
 
-[[nodiscard]] VkImageMemoryBarrier2 BuildTextureOwnershipReleaseBarrier(
+[[nodiscard]] VkImageMemoryBarrier2 BuildTextureOwnershipBarrier(
     VkImage image,
     VkImageAspectFlags aspectMask,
     const TextureSubresourceSet& subresources,
     ResourceStates::Mask state,
     u32 sourceQueueFamily,
     u32 destinationQueueFamily,
-    b8 rayTracingStageAvailable
-)noexcept;
-
-[[nodiscard]] VkImageMemoryBarrier2 BuildTextureOwnershipAcquireBarrier(
-    VkImage image,
-    VkImageAspectFlags aspectMask,
-    const TextureSubresourceSet& subresources,
-    ResourceStates::Mask state,
-    u32 sourceQueueFamily,
-    u32 destinationQueueFamily,
-    b8 rayTracingStageAvailable
+    b8 rayTracingStageAvailable,
+    b8 isRelease
 )noexcept;
 
 [[nodiscard]] b8 IsBufferStateRangeValid(BufferRange range, const BufferDesc& description)noexcept;
 
 [[nodiscard]] VkBufferMemoryBarrier2 BuildBufferStateBarrier(VkBuffer buffer, BufferRange range, ResourceStates::Mask oldState, ResourceStates::Mask stateBits, b8 rayTracingStageAvailable, b8 computeOnlyQueue = false)noexcept;
 
-[[nodiscard]] VkBufferMemoryBarrier2 BuildBufferOwnershipReleaseBarrier(VkBuffer buffer, ResourceStates::Mask state, u32 sourceQueueFamily, u32 destinationQueueFamily, b8 rayTracingStageAvailable, BufferRange range = s_EntireBuffer)noexcept;
-
-[[nodiscard]] VkBufferMemoryBarrier2 BuildBufferOwnershipAcquireBarrier(VkBuffer buffer, ResourceStates::Mask state, u32 sourceQueueFamily, u32 destinationQueueFamily, b8 rayTracingStageAvailable, BufferRange range = s_EntireBuffer)noexcept;
+[[nodiscard]] VkBufferMemoryBarrier2 BuildBufferOwnershipBarrier(VkBuffer buffer, ResourceStates::Mask state, u32 sourceQueueFamily, u32 destinationQueueFamily, b8 rayTracingStageAvailable, b8 isRelease, BufferRange range = s_EntireBuffer)noexcept;
 
 [[nodiscard]] b8 NeedsResourceStateBarrier(ResourceStates::Mask oldState, ResourceStates::Mask stateBits, b8 uavBarrierEnabled, b8 forceMemoryDependency)noexcept;
 

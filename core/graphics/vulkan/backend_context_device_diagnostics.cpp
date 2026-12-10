@@ -71,6 +71,7 @@ void BackendContext::logVulkanDebugDeviceConfiguration(
            << " hardwareRayTracingRequested=" << BoolToYesNoText(m_deviceParams.hardwareRayTracingPolicy == HardwareRayTracingPolicy::Automatic)
            << " accelerationStructure=" << BoolToYesNoText(m_accelerationStructureFeatureEnabled)
            << " rayTracingPipeline=" << BoolToYesNoText(m_rayTracingPipelineFeatureEnabled)
+           << " rayTracingIndirectDispatch=" << BoolToYesNoText(m_rayTracingPipelineTraceRaysIndirectFeatureEnabled)
            << " rayQuery=" << BoolToYesNoText(m_rayQueryFeatureEnabled)
            << " shaderExecutionReordering=" << BoolToYesNoText(isDeviceExtensionEnabled(VK_EXT_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME) || isDeviceExtensionEnabled(VK_NV_RAY_TRACING_INVOCATION_REORDER_EXTENSION_NAME))
            << " spheres=" << BoolToYesNoText(m_rayTracingSpheresSupported)

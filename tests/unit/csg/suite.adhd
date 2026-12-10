@@ -27,7 +27,7 @@ class TestProjectSlabShape : ICsgShape{
         return MakeCsgShapeInlineParameters(VectorSingle(0.5f, 1.0f, 1.0f, 0.0f), VectorSingle(s_CsgZeroShapeParameter));
     }
 
-    public Expected<CsgShapeLocalBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
         return MakeCsgSymmetricLocalBounds(VectorSingle(parameters.parameter0));
     }
 
@@ -49,7 +49,7 @@ class OversizedProjectShape : ICsgShape{
         return CsgShapeInlineParameters();
     }
 
-    public Expected<CsgShapeLocalBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
         const f32 unused = parameters.parameter0.x;
         if(unused != unused)
             return MakeUnexpected(Failure());
@@ -321,7 +321,7 @@ void VerifyCsg_ProjectDefinedICsgShapeRegistersBoundsSignedDistanceAndDeformCuts
 
     CsgShapeRegistry registry;
     ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(registry));
-    const Expected<CsgShapeTypeId> slabId = registry.registerShape<TestProjectSlabShape>(false, s_CsgInputNameProjectCsgCustom, "project/csg/generated/custom.adhd");
+    const Expected<CsgShapeTypeId> slabId = registry.registerShape<TestProjectSlabShape>(false);
     ASSERT_TRUE(slabId.has_value());
     EXPECT_EQ(registry.shapeTypeCount(), 5u);
 

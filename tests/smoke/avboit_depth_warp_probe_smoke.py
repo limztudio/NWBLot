@@ -3,18 +3,23 @@
 
 import argparse
 from datetime import datetime, timezone
-import json
 from pathlib import Path
 import re
-import subprocess
 import sys
 from types import SimpleNamespace
 from uuid import uuid4
 
 from window_capture_outcome import WindowsDesktopUnavailable
 from smoke_failure_reporting import write_failure_report
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import (finish_logserver_cleanup, SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, build_launch_environment, launch_logserver, launch_testbed, require_normal_process_exit, shutdown_logserver_and_collect, )
+from window_capture_smoke import (
+    SKIP_EXIT_CODE,
+    STRICT_LOG_FAILURE_MESSAGES,
+    SmokeFailure,
+    SmokeSkip,
+    build_launch_environment,
+    run_self_exiting_smoke_process,
+    write_json,
+)
 from window_capture_validation import validate_expected_log_text
 
 LIT_MAXIMUM_CAPTURE_TIMEOUT_SECONDS = 600.0
@@ -91,55 +96,31 @@ def validate_runtime_log(text):
     return { "boundary_cases": EXPECTED_COUNTS[0], "exhaustive_cases": EXPECTED_COUNTS[1], "randomized_cases": EXPECTED_COUNTS[2], LIT_PASSED_CASES: EXPECTED_COUNTS[3], "integration_phases": 5, "optical_bounds_scenarios": 8, "refraction_tile_phases": 6, "refraction_tile_pixel_checks": 25190406, "refraction_argument_bytes": 32, "refraction_finalizer_and_both_specialized_variants": True, "gpu_validation_enabled": True, "full_output_and_sentinel_validation": True, }
 
 
-def write_json(path, value):
-    path.write_text(json.dumps(value, indent=2) + "\n", encoding=LIT_UTF_8)
-
-
 def acquire(args, output):
     launch = SimpleNamespace(executable=args.executable, working_directory=args.working_directory, logserver_executable=args.logserver_executable, no_logserver=False, log_port=0, timeout=args.timeout, application_arg=["--gpudbg"], software_vulkan="off",)
     environment = build_launch_environment(launch)
     write_json(output / "launch.json", { LIT_EXECUTABLE: str(args.executable), LIT_WORKING_DIRECTORY: str(args.working_directory), LIT_LOGSERVER_EXECUTABLE: str(args.logserver_executable), "application_args": launch.application_arg, "timeout_seconds": args.timeout,
     })
-    process = logserver = log_directory = None
-    baseline, pattern = {}, ""
-    collected = False
-    try:
-        logserver, port, log_directory, baseline, pattern = launch_logserver(launch, args.executable, environment)
-        if logserver is None:
-            raise SmokeFailure("depth-warp probe requires the configured logserver")
-        process = launch_testbed(launch, args.executable, environment, port)
-        try:
-            process.wait(timeout=args.timeout)
-        except subprocess.TimeoutExpired as error:
-            raise SmokeFailure("depth-warp probe did not self-exit before timeout") from error
-        code, tail = CaptureProcessTermination.terminate_process(process, LIT_AVBOIT_DEPTH_WARP_PROBE)
-        process = None
-        (output / LIT_PROCESS_TAIL_TXT).write_text(tail, encoding=LIT_UTF_8)
-        require_normal_process_exit(code, tail, LIT_AVBOIT_DEPTH_WARP_PROBE)
-        text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
-        logserver = None
-        collected = True
-        (output / LIT_RUNTIME_LOG).write_text(text, encoding=LIT_UTF_8)
+
+    def collect(code, _tail, text):
         result = validate_runtime_log(text)
         result.update(schema=1, passed=True, exit_code=code)
         return result
-    finally:
-        primary_failure = sys.exc_info()[0] is not None
-        errors = []
-        if process is not None:
-            try:
-                _, tail = CaptureProcessTermination.terminate_process(process, LIT_AVBOIT_DEPTH_WARP_PROBE)
-                (output / LIT_PROCESS_TAIL_TXT).write_text(tail, encoding=LIT_UTF_8)
-            except Exception as error:
-                errors.append(f"probe cleanup: {error}")
-        if not collected and log_directory is not None:
-            try:
-                text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
-                (output / LIT_RUNTIME_LOG).write_text(text, encoding=LIT_UTF_8)
-                logserver = None
-            except Exception as error:
-                errors.append(f"failure log collection: {error}")
-        finish_logserver_cleanup(logserver, output, errors, primary_failure, CaptureProcessTermination.terminate_process, write_json)
+
+    return run_self_exiting_smoke_process(
+        launch,
+        args.executable,
+        environment,
+        output,
+        stage_name=LIT_AVBOIT_DEPTH_WARP_PROBE,
+        timeout=args.timeout,
+        timeout_message="depth-warp probe did not self-exit before timeout",
+        on_collected=collect,
+        require_logserver=True,
+        require_logserver_message="depth-warp probe requires the configured logserver",
+        cleanup_write_json=write_json,
+        cleanup_label="probe",
+    )
 
 
 def parse_args(argv=None):

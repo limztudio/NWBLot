@@ -139,16 +139,21 @@ namespace __hidden_slang_type_mapper{
     const SlangResourceShape baseShape = static_cast<SlangResourceShape>(shape & SLANG_RESOURCE_BASE_SHAPE_MASK);
     const b8 isRw = (access == SLANG_RESOURCE_ACCESS_READ_WRITE || access == SLANG_RESOURCE_ACCESS_WRITE);
     const b8 isArray = (shape & SLANG_TEXTURE_ARRAY_FLAG) != 0;
+    const b8 isMultisample = (shape & SLANG_TEXTURE_MULTISAMPLE_FLAG) != 0;
 
+    if(baseShape == SLANG_TEXTURE_1D && !isArray && !isMultisample)
+        return isRw ? MStringView("RWTexture1D") : MStringView("Texture1D");
     if(baseShape == SLANG_TEXTURE_2D){
+        if(isMultisample)
+            return (!isArray && !isRw) ? MStringView("Texture2DMS") : MStringView{};
         if(isRw)
             return isArray ? MStringView("RWTexture2DArray") : MStringView("RWTexture2D");
         return isArray ? MStringView("Texture2DArray") : MStringView("Texture2D");
     }
-    if(baseShape == SLANG_TEXTURE_3D)
+    if(baseShape == SLANG_TEXTURE_3D && !isArray && !isMultisample)
         return isRw ? MStringView("RWTexture3D") : MStringView("Texture3D");
-    if(baseShape == SLANG_TEXTURE_CUBE && !isArray && !isRw)
-        return "TextureCube";
+    if(baseShape == SLANG_TEXTURE_CUBE && !isRw && !isMultisample)
+        return isArray ? MStringView("TextureCubeArray") : MStringView("TextureCube");
     if(baseShape == SLANG_STRUCTURED_BUFFER)
         return isRw ? MStringView("RWStructuredBuffer") : MStringView("StructuredBuffer");
     if(baseShape == SLANG_BYTE_ADDRESS_BUFFER)

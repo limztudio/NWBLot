@@ -15,6 +15,7 @@ class PreparedShaderEntry{
     public Path sourcePath;
     public Vector<Path> includeDirectories;
     public Vector<Path> dependencies;
+    public Vector<ShaderInterfaceDispatchTable> dispatchTables;
     public u64 dependencyChecksum = 0u;
     public u64 variantCount = 0u;
     public String materialTypedBindingInterfacePath;

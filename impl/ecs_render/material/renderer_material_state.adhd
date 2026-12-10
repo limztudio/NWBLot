@@ -34,7 +34,7 @@ class PreparedMaterialPassCacheSlot{
     public PreparedMaterialStreamCache ownedStreams;
     public MaterialFramebufferInfo framebufferInfo;
     public CsgFrameState csgFrameState;
-    public Array<u8, s_MeshViewGpuDataBytes> meshViewBytes;
+    public NwbMeshViewBuffer meshView;
     public u32 framebufferWidth = 0u;
     public u32 framebufferHeight = 0u;
     public b8 usesSharedTransparentStreams = false;
@@ -50,6 +50,7 @@ class PreparedMaterialPassCacheSlot{
         this.ownedStreams.clear();
         this.framebufferInfo = MaterialFramebufferInfo();
         this.csgFrameState = CsgFrameState();
+        this.meshView = NwbMeshViewBuffer();
         this.framebufferWidth = 0u;
         this.framebufferHeight = 0u;
         this.usesSharedTransparentStreams = false;
@@ -61,8 +62,6 @@ class PreparedMaterialPassCacheSlot{
 
 
 class RendererMaterialState : NoCopy{
-    public BindingLayoutHandle m_materialPassBindingLayout;
-    public BindingLayoutHandle m_computeBindingLayout;
     public BufferHandle m_instanceBuffer;
     public BufferHandle m_materialTypedBuffer;
     public ShaderHandle m_emulationVertexShader;
@@ -98,8 +97,6 @@ class RendererMaterialState : NoCopy{
     public void invalidateResources(){
         this.clearPreparedFrameCache();
         this.m_pipelines.clear();
-        this.m_materialPassBindingLayout.reset();
-        this.m_computeBindingLayout.reset();
         this.m_instanceBuffer.reset();
         this.m_materialTypedBuffer.reset();
         this.m_emulationVertexShader.reset();

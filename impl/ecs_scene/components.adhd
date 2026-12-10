@@ -131,7 +131,7 @@ b8 TryDecomposeAndAssignTransformComponent(in MatrixSingle matrix, mut Transform
     MatrixSingle value = MatrixSingle();
     if(!MatrixDecompose(matrix, value))
         return false;
-    if(!IsFinite(value[0u]) || !IsFinite(value[1u]))
+    if(!IsFinite(value[0u]) || !IsFinite(value[1u]) || !IsFinite(value[2u]))
         return false;
     AssignDecomposedTransformComponent(value[2u], value[1u], value[0u], outTransform);
     return true;

@@ -15,13 +15,19 @@ extern class GpuTaskGraphDeclarationReadView{
     Optional<mut RhiTexture> borrowTexture(in GpuGraphResourceId id)const;
     Optional<mut GraphicsPipeline> borrowGraphicsPipeline(in GpuGraphPipelineId id)const;
     Optional<mut ComputePipeline> borrowComputePipeline(in GpuGraphPipelineId id)const;
+    Optional<mut MeshletPipeline> borrowMeshletPipeline(in GpuGraphPipelineId id)const;
+    Optional<mut RayTracingPipeline> borrowRayTracingPipeline(in GpuGraphPipelineId id)const;
     Optional<mut Buffer> borrowBuffer(in GpuGraphResourceId id)const;
     b8 appendAcceptedFrameGraphTelemetry(in GpuTaskGraphAnalysis analysis, mut FrameGraphBuilder builder, in GpuTaskGraphQueueAssignments assignments, in GpuCompiledGraphReadView compiledPlan, in GpuTaskGraphQueueAssignmentTelemetryTracker telemetry)const;
+    b8 hasGraphicsPipeline(in GpuGraphPipelineId pipeline)const;
     b8 hasComputePipeline(in GpuGraphPipelineId pipeline)const;
+    b8 hasMeshletPipeline(in GpuGraphPipelineId pipeline)const;
+    b8 hasRayTracingPipeline(in GpuGraphPipelineId pipeline)const;
     b8 appendFrameGraphTelemetry(...)const;
     u64 declarationRevision(...)const;
     GpuTaskGraphExternalCompletionView externalCompletionAt(...)const;
     usize externalCompletionCount(...)const;
+    GpuGraphResourceId findImportedAccelStruct(...)const;
     GpuGraphResourceId findImportedBuffer(...)const;
     GpuGraphResourceId findImportedTexture(...)const;
     u64 generation(...)const;
@@ -57,8 +63,15 @@ extern class GpuTaskGraphExternalCompletionView{
     GpuExternalCompletionId id;
     Name identity;
     StringView markerLabel;
-    b8 hasToken;
+    GpuExternalCompletionKind kind;
+    GpuCpuDependencyStage cpuDependencyStage;
     QueueSubmissionToken token;
+    GpuHostSignalToken hostSignal;
+    CpuTaskHandle cpuTask;
+    b8 hasToken()const;
+    b8 hasHostSignal()const;
+    b8 hasCpuTask()const;
+    b8 isBound()const;
 };
 
 [cpp_header("<core/task/gpu/task_graph_declaration_view.h>"), cpp_name("::NWB::Core::GpuTaskGraphInitialOwnerHandoffSourceView")]
@@ -121,7 +134,6 @@ extern class GpuTaskGraphTaskView{
     Span<GpuTaskResourceVersionUse> resourceVersionUsesSpan()const;
     b8 hasResourceVersionUses()const;
     Span<GpuTaskResourceUse> resourceUsesSpan()const;
-    Span<GpuTaskExternalStateSource> externalStateSourcesSpan()const;
     Span<GpuExternalCompletionId> externalDependenciesSpan()const;
     b8 hasExternalDependencies()const;
     Span<GpuTaskId> dependenciesSpan()const;
@@ -134,7 +146,6 @@ extern class GpuTaskGraphTaskView{
     GpuTaskSchedulingHint scheduling;
     usize dependencyCount;
     usize externalDependencyCount;
-    usize externalStateSourceCount;
     usize resourceUseCount;
     usize resourceVersionUseCount;
     usize payloadObjectSize;

@@ -33,11 +33,18 @@ function(nwb_optimize_vendor_toolchain target)
     if(NOT TARGET ${target})
         return()
     endif()
+    set_target_properties(${target} PROPERTIES NWB_OPTIMIZE_VENDOR_TOOLCHAIN TRUE)
     target_compile_definitions(${target} PRIVATE $<$<CONFIG:dbg>:NDEBUG>)
     if(NWB_COMPILER_FRONTEND_MSVC)
-        target_compile_options(${target} PRIVATE $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:/O2>)
+        target_compile_options(${target} PRIVATE
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:tooldbg>>:/Od>
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg,opt,fin>>:/O2>
+        )
     else()
-        target_compile_options(${target} PRIVATE $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg>>:-O2>)
+        target_compile_options(${target} PRIVATE
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:tooldbg>>:-O0>
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg,opt,fin>>:-O2>
+        )
     endif()
 endfunction()
 
@@ -173,3 +180,33 @@ foreach(_nwb_inc_target
         endif()
     endif()
 endforeach()
+
+function(_nwb_apply_vendor_default_optimization directory)
+    get_property(_nwb_vendor_targets DIRECTORY "${directory}" PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(_nwb_vendor_target IN LISTS _nwb_vendor_targets)
+        get_target_property(_nwb_vendor_imported "${_nwb_vendor_target}" IMPORTED)
+        if(_nwb_vendor_imported)
+            continue()
+        endif()
+        get_target_property(_nwb_vendor_alias "${_nwb_vendor_target}" ALIASED_TARGET)
+        if(_nwb_vendor_alias)
+            continue()
+        endif()
+        get_target_property(_nwb_vendor_type "${_nwb_vendor_target}" TYPE)
+        if(_nwb_vendor_type STREQUAL "INTERFACE_LIBRARY" OR _nwb_vendor_type STREQUAL "UTILITY")
+            continue()
+        endif()
+        get_target_property(_nwb_vendor_toolchain_opt "${_nwb_vendor_target}" NWB_OPTIMIZE_VENDOR_TOOLCHAIN)
+        if(_nwb_vendor_toolchain_opt)
+            continue()
+        endif()
+        nwb_apply_optimization(${_nwb_vendor_target})
+    endforeach()
+
+    get_property(_nwb_vendor_subdirs DIRECTORY "${directory}" PROPERTY SUBDIRECTORIES)
+    foreach(_nwb_vendor_subdir IN LISTS _nwb_vendor_subdirs)
+        _nwb_apply_vendor_default_optimization("${_nwb_vendor_subdir}")
+    endforeach()
+endfunction()
+
+_nwb_apply_vendor_default_optimization("${CMAKE_CURRENT_SOURCE_DIR}")

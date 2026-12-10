@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -54,11 +53,6 @@ class RunResult:
 
 
 class AsyncShadowM4Report:
-    @staticmethod
-    def write_json(path: Path, payload: Mapping[str, object]) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding=LIT_UTF_8)
-
     @staticmethod
     def format_ms(value: float) -> str:
         return f"{value:.4f} ms"

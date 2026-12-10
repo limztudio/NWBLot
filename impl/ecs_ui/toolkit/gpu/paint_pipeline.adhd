@@ -6,16 +6,11 @@
 #include <impl/ecs_ui/toolkit/gpu/effect_records.adhd>
 #include <impl/ecs_ui/toolkit/gpu/glyph_coverage.adhd>
 #include <impl/ecs_ui/toolkit/gpu/glyph_sdf.adhd>
+#include <impl/ecs_ui/toolkit/paint_vertex.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-class NwbUiVertexInput{
-    [vk_location(s_ShaderUiVertexPositionLocation), semantic("POSITION0")] public f32x2u position = f32x2u(0.0f);
-    [vk_location(s_ShaderUiVertexUvLocation), semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
-    [vk_location(s_ShaderUiVertexColorLocation), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
-}
 
 class NwbUiVertexOutput{
     [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
@@ -32,7 +27,7 @@ class NwbUiPixelOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_ui/toolkit/gpu/paint_pipeline")]
+[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false), rt_formats("RGBA16_FLOAT"), shader_name("impl/ecs_ui/toolkit/gpu/paint_pipeline")]
 class UiPaintPipeline{
     private f32 erf(in f32 x)const{
         const f32 s = Abs(x);
@@ -342,20 +337,23 @@ class UiPaintPipeline{
     }
 
     public NwbUiVertexOutput vertex(
-        in NwbUiVertexInput input,
+        [semantic("SV_VertexID")] in u32 vertexIndex,
         in f32x2u scale,
-        in f32x2u translate
+        in f32x2u translate,
+        in GpuBuffer<Vertex> vertices
     ){
-        const VectorSingle pos = VectorSingle(input.position);
+        const Vertex input = vertices.loadUniform(vertexIndex);
+        const f32x2u inputPos = f32x2u(input.position.x, input.position.y);
+        const VectorSingle pos = VectorSingle(inputPos);
         const VectorSingle scaleVec = VectorSingle(scale);
         const VectorSingle translateVec = VectorSingle(translate);
         const VectorSingle transformed = pos * scaleVec + translateVec;
 
         NwbUiVertexOutput output;
         output.position = f32x4(transformed.x, transformed.y, 0.0f, 1.0f);
-        output.uv = input.uv;
-        output.color = input.color;
-        output.logicalPos = input.position;
+        output.uv = f32x2u(input.texCoord.x, input.texCoord.y);
+        output.color = f32x4(input.color.r, input.color.g, input.color.b, input.color.a);
+        output.logicalPos = inputPos;
         return output;
     }
 

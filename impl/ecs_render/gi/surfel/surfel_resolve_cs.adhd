@@ -2,8 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "surfel_gather.adhd"
-#include "surfel_gbuffer.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -45,8 +45,7 @@ class SurfelResolvePipeline{
         const VectorSingle worldPositionLoad = VectorSingle(worldPositionTex.load(loadCoord));
         const VectorHalf worldPositionSample = VectorHalf(cast<f16>(worldPositionLoad.x), cast<f16>(worldPositionLoad.y), cast<f16>(worldPositionLoad.z), 0.0h);
         const VectorSingle worldPosition = VectorSingle(cast<f32>(worldPositionSample.x), cast<f32>(worldPositionSample.y), cast<f32>(worldPositionSample.z), 0.0f);
-        const VectorHalf decodedNormal = NwbSurfelDecodeGbufferNormal(rawNormalSample);
-        const VectorSingle normal = VectorSingle(cast<f32>(decodedNormal.x), cast<f32>(decodedNormal.y), cast<f32>(decodedNormal.z), 0.0f);
+        const VectorSingle normal = NwbGBufferDecodeNormal(rawNormalSample);
 
         VectorHalf halfGi = VectorHalf(0.0h);
         f16 coverage = 0.0h;

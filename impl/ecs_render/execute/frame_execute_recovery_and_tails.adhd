@@ -10,93 +10,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class FrameHistoryCopyAcceptance{
-    public mut GpuPersistentResourceStateCache shadowVisibilityReturnState;
-    public mut GpuPersistentResourceStateCache causticIrradianceReturnState;
-    public mut GpuPersistentResourceStateCache surfelIrradianceReturnState;
-    public mut DeferredFrameTargets targets;
-    public mut GpuPersistentStateCandidate shadowStateCandidate;
-    public mut GpuPersistentStateCandidate causticStateCandidate;
-    public mut GpuPersistentStateCandidate surfelStateCandidate;
-    public b8 finalStateReady = false;
-    public b8 acceptedStateReady = false;
-
-    public FrameHistoryCopyAcceptance(
-        mut GpuPersistentResourceStateCache shadowVisibilityReturnState,
-        mut GpuPersistentResourceStateCache causticIrradianceReturnState,
-        mut GpuPersistentResourceStateCache surfelIrradianceReturnState,
-        mut DeferredFrameTargets targets,
-        mut GpuPersistentStateCandidate shadowStateCandidate,
-        mut GpuPersistentStateCandidate causticStateCandidate,
-        mut GpuPersistentStateCandidate surfelStateCandidate
-    ){
-        this.shadowVisibilityReturnState = shadowVisibilityReturnState;
-        this.causticIrradianceReturnState = causticIrradianceReturnState;
-        this.surfelIrradianceReturnState = surfelIrradianceReturnState;
-        this.targets = targets;
-        this.shadowStateCandidate = shadowStateCandidate;
-        this.causticStateCandidate = causticStateCandidate;
-        this.surfelStateCandidate = surfelStateCandidate;
-    }
-
-    public b8 recorded(in Optional<in CommandListResourceStateHandoff> finalState){
-        if(!finalState.has_value())
-            return false;
-
-        const Array<TextureHandle, 1u> shadowVisibilityTextures(this.targets.shadowVisibility);
-        const Array<TextureHandle, 1u> causticIrradianceTextures(this.targets.causticIrradiance);
-        const Array<TextureHandle, 1u> surfelIrradianceTextures(this.targets.surfelIrradiance);
-        const b8 shadowStateReady = this.shadowVisibilityReturnState.buildFilteredResourceSubset(finalState.value(), Span<TextureHandle>(shadowVisibilityTextures), Span<BufferHandle>(), this.shadowStateCandidate);
-        const b8 causticStateReady = this.causticIrradianceReturnState.buildFilteredResourceSubset(finalState.value(), Span<TextureHandle>(causticIrradianceTextures), Span<BufferHandle>(), this.causticStateCandidate);
-        const b8 surfelStateReady = this.surfelIrradianceReturnState.buildFilteredResourceSubset(finalState.value(), Span<TextureHandle>(surfelIrradianceTextures), Span<BufferHandle>(), this.surfelStateCandidate);
-        this.finalStateReady = shadowStateReady && causticStateReady && surfelStateReady;
-        return this.finalStateReady;
-    }
-    public b8 accepted(in QueueSubmissionToken token){
-        if(!this.finalStateReady)
-            return false;
-
-        const b8 shadowStateReady = this.shadowVisibilityReturnState.commit(this.shadowStateCandidate);
-        const b8 causticStateReady = this.causticIrradianceReturnState.commit(this.causticStateCandidate);
-        const b8 surfelStateReady = this.surfelIrradianceReturnState.commit(this.surfelStateCandidate);
-        this.acceptedStateReady = shadowStateReady && causticStateReady && surfelStateReady;
-        return this.acceptedStateReady;
-    }
-}
-
 class SurfelCounterReadbackAcceptance{
-    public mut GpuPersistentResourceStateCache surfelGiCounterPersistentState;
     public mut RendererRayTracingSystem raytracingSystem;
-    public mut GpuPersistentStateCandidate candidate;
-    public Span<BufferHandle> buffers;
-    public b8 finalStateReady = false;
-    public b8 acceptedStateReady = false;
 
-    public SurfelCounterReadbackAcceptance(
-        mut GpuPersistentResourceStateCache surfelGiCounterPersistentState,
-        mut RendererRayTracingSystem raytracingSystem,
-        mut GpuPersistentStateCandidate candidate,
-        in Span<BufferHandle> buffers
-    ){
-        this.surfelGiCounterPersistentState = surfelGiCounterPersistentState;
+    public SurfelCounterReadbackAcceptance(mut RendererRayTracingSystem raytracingSystem){
         this.raytracingSystem = raytracingSystem;
-        this.candidate = candidate;
-        this.buffers = buffers;
     }
 
-    public b8 recorded(in Optional<in CommandListResourceStateHandoff> finalState){
-        if(this.buffers.empty())
-            return false;
-        this.finalStateReady = finalState.has_value() && this.surfelGiCounterPersistentState.buildFilteredResourceSubset(finalState.value(), Span<TextureHandle>(), this.buffers, this.candidate);
-        return this.finalStateReady;
-    }
     public b8 accepted(in QueueSubmissionToken token){
-        if(!this.finalStateReady)
-            return false;
-        this.acceptedStateReady = this.surfelGiCounterPersistentState.commit(this.candidate);
-        if(this.acceptedStateReady)
-            this.raytracingSystem.confirmSurfelCountReadbackSubmission(token);
-        return this.acceptedStateReady;
+        this.raytracingSystem.confirmSurfelCountReadbackSubmission(token);
+        return true;
     }
 }
 
@@ -208,7 +131,7 @@ void FrameExecuteRecovery::failFrameRenderRecovery(){
     renderer.m_graphics.requestDeviceRecreation();
 }
 
-b8 FrameExecutePresentTails::executeSurfelCounterReadback(in Optional<GpuPhysicalQueueInfo> readbackQueue, in Span<BufferHandle> counterBuffers){
+b8 FrameExecutePresentTails::executeSurfelCounterReadback(in Optional<GpuPhysicalQueueInfo> readbackQueue){
     mut RendererFramePipeline renderer = this.m_renderer;
     if(!renderer.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask.valid())
         return true;
@@ -231,17 +154,13 @@ b8 FrameExecutePresentTails::executeSurfelCounterReadback(in Optional<GpuPhysica
         warning("RendererSystem: deferred surfel counter-readback tail was unavailable");
     }
     else{
-        GpuPersistentStateCandidate readbackCounterStateCandidate(renderer.m_surfelGiCounterPersistentState);
-        SurfelCounterReadbackAcceptance readbackContext(renderer.m_surfelGiCounterPersistentState, renderer.m_raytracingSystem, readbackCounterStateCandidate, counterBuffers);
-        const GpuTaskGraphTaskRecordedCallback readbackRecordedCallback = MakeGpuTaskRecordedCallback(renderer.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask, readbackContext);
+        SurfelCounterReadbackAcceptance readbackContext(renderer.m_raytracingSystem);
         const GpuTaskGraphTaskAcceptedCallback readbackAcceptedCallback = MakeGpuTaskAcceptedCallback(renderer.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask, readbackContext);
         in GpuTaskScheduler scheduler = renderer.m_graphics.gpuTasks();
         const b8 readbackAccepted = scheduler.executeTask(
             renderer.m_deferredLightingCompiledGraph,
             renderer.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask,
-            readbackRecordedCallback,
             readbackAcceptedCallback,
-
             renderer.m_deferredLightingTaskGraph,
             renderer.m_deferredLightingRecordedGraph,
             renderer.m_deferredLightingSubmissionTransaction,
@@ -250,8 +169,8 @@ b8 FrameExecutePresentTails::executeSurfelCounterReadback(in Optional<GpuPhysica
         const QueueSubmissionToken readbackSubmissionToken = renderer.m_deferredLightingSubmissionTransaction.taskToken(this.m_compiledPlan, renderer.m_surfelGiGraph.m_deferredSurfelGiCounterReadbackTask);
         if(!readbackSubmissionToken.valid())
             warning("RendererSystem: deferred surfel counter-readback record/submission was rejected");
-        else if(!readbackAccepted || !readbackContext.acceptedStateReady){
-            error("RendererSystem: accepted surfel counter-readback tail lost its retained state");
+        else if(!readbackAccepted){
+            error("RendererSystem: accepted surfel counter-readback tail failed");
             this.m_recovery.failFrameRenderRecovery();
             return false;
         }
@@ -285,27 +204,17 @@ void FrameExecutePresentTails::executeLaggedLightingHistoryCapture(mut DeferredF
             renderer.invalidateLaggedLightingHistorySubmission();
         }
         else{
-            GpuPersistentStateCandidate shadowHistoryReturnStateCandidate(renderer.m_shadowVisibilityReturnState);
-            GpuPersistentStateCandidate causticHistoryReturnStateCandidate(renderer.m_causticIrradianceReturnState);
-            GpuPersistentStateCandidate surfelHistoryReturnStateCandidate(renderer.m_surfelIrradianceReturnState);
-            FrameHistoryCopyAcceptance historyCopyAcceptance(renderer.m_shadowVisibilityReturnState, renderer.m_causticIrradianceReturnState, renderer.m_surfelIrradianceReturnState, targets,
-                shadowHistoryReturnStateCandidate, causticHistoryReturnStateCandidate, surfelHistoryReturnStateCandidate);
-            const GpuTaskGraphTaskRecordedCallback historyCopyRecordedCallback = MakeGpuTaskRecordedCallback(renderer.m_deferredLaggedLightingHistoryTask, historyCopyAcceptance);
-            const GpuTaskGraphTaskAcceptedCallback historyCopyAcceptedCallback = MakeGpuTaskAcceptedCallback(renderer.m_deferredLaggedLightingHistoryTask, historyCopyAcceptance);
             in GpuTaskScheduler scheduler = renderer.m_graphics.gpuTasks();
             const b8 historyCopyAccepted = scheduler.executeTask(
                 renderer.m_deferredLightingCompiledGraph,
                 renderer.m_deferredLaggedLightingHistoryTask,
-                historyCopyRecordedCallback,
-                historyCopyAcceptedCallback,
-
                 renderer.m_deferredLightingTaskGraph,
                 renderer.m_deferredLightingRecordedGraph,
                 renderer.m_deferredLightingSubmissionTransaction,
                 renderer.m_graphics.gpuTiming()
             );
             const QueueSubmissionToken historyCopySubmissionToken = renderer.m_deferredLightingSubmissionTransaction.taskToken(this.m_compiledPlan, renderer.m_deferredLaggedLightingHistoryTask);
-            if(historyCopySubmissionToken.valid() && (!historyCopyAccepted || !historyCopyAcceptance.acceptedStateReady)){
+            if(historyCopySubmissionToken.valid() && !historyCopyAccepted){
                 if(!this.m_recovery.executeFrameRecoveryTask())
                     this.m_recovery.failFrameRenderRecovery();
                 this.m_recovery.failFrameRenderRecovery();
@@ -319,6 +228,7 @@ void FrameExecutePresentTails::executeLaggedLightingHistoryCapture(mut DeferredF
             }
             else{
                 assert(renderer.m_laggedLightingHistorySubmissionToken.queue == historyCopySubmissionToken.queue && renderer.m_laggedLightingHistorySubmissionToken.value == historyCopySubmissionToken.value);
+                renderer.armLaggedLightingHistoryCompletion(renderer.m_graphics.getDevice());
                 if(!laggedAsyncLightingSchedule)
                     renderer.reportLaggedLightingTransition(LaggedLightingReport::BootstrapAccepted, targets.laggedLightingHistory.generation);
             }

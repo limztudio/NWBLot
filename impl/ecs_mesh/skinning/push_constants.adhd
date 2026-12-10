@@ -10,13 +10,10 @@
 
 
 const usize s_MeshSkinningResourceBufferCount = 19u;
-const usize s_MeshSkinningGraphDispatchPlanByteSize = 448u;
-const usize s_SkinningDeformationUseCapacity = 13u;
-const usize s_SkinningPostDispatchUseCapacity = 11u;
-const usize s_SkinningLocalBoundsUseCapacity = 3u;
-const usize s_SkinningFinalizerUseCapacity = 6u;
-const usize s_SkinningPromotedIndexCapacityFactor = 4u;
-const usize s_SkinningLiveStateInlineBufferCount = 32u;
+const usize s_MeshSkinningGraphDispatchPlanByteSize = 416u;
+const usize s_SkinningDeformationUseCapacity = 12u;
+const usize s_SkinningPostDispatchUseCapacity = 10u;
+const usize s_SkinningLocalBoundsUseCapacity = 2u;
 const b8 s_RuntimeSkinningMeshletFrustumCullingEnabled = true;
 const b8 s_RuntimeSkinningMeshletConeCullingEnabled = false;
 const u32 s_PerRuntimeMeshTimingQueries = 16u;
@@ -24,46 +21,26 @@ const Name s_SerialMergeDomain = "mesh_skinning.serial";
 const Name s_FrameDeformationTaskName = "mesh_skinning.frame_deformation";
 const Name s_FrameBoundsRepackTaskName = "mesh_skinning.frame_bounds_repack";
 const Name s_FrameLocalBoundsTaskName = "mesh_skinning.frame_local_bounds";
-const Name s_FrameFinalizeStatesTaskName = "mesh_skinning.frame_finalize_states";
 const StringView s_FrameDeformationTaskLabel = "Runtime Skinning Deformation";
 const StringView s_FrameBoundsRepackTaskLabel = "Runtime Skinning Bounds and Repack";
 const StringView s_FrameLocalBoundsTaskLabel = "Runtime Skinning Local Bounds";
-const StringView s_FrameFinalizeStatesTaskLabel = "Runtime Skinning Finalize States";
-const StringView s_BindlessSlotsLabel = "Skinning Bindless Slots";
-const StringView s_RestPositionsLabel = "Runtime Rest Positions";
-const StringView s_RestNormalsLabel = "Runtime Rest Normals";
-const StringView s_RestTangentsLabel = "Runtime Rest Tangents";
-const StringView s_SkinnedPositionsLabel = "Runtime Skinned Positions";
-const StringView s_SkinnedNormalsLabel = "Runtime Skinned Normals";
-const StringView s_SkinnedTangentsLabel = "Runtime Skinned Tangents";
-const StringView s_MeshletDescriptorsLabel = "Runtime Meshlet Descriptors";
-const StringView s_MeshletPositionDeltasLabel = "Runtime Meshlet Position Deltas";
-const StringView s_MeshletLocalVertexRefsLabel = "Runtime Meshlet Local Vertex Refs";
-const StringView s_MeshletPrimitiveIndicesLabel = "Runtime Meshlet Primitive Indices";
-const StringView s_MeshletBoundsLabel = "Runtime Meshlet Bounds";
 const StringView s_MeshletLocalBoundsLabel = "Runtime Meshlet Local Bounds";
 const StringView s_LocalBoundsLabel = "Runtime Local Bounds";
-const StringView s_MeshletAttributeDeltasLabel = "Runtime Meshlet Attribute Deltas";
-const StringView s_AttributeSkinsLabel = "Runtime Attribute Skins";
 const StringView s_SkinningInfluencesLabel = "Skinning Influences";
 const StringView s_SkinningJointPaletteLabel = "Skinning Joint Palette";
-const StringView s_RayTraceAttributesLabel = "Runtime Ray Trace Attributes";
-const StringView s_BindlessSlotsUploadLabel = "Skinning Bindless Slots Upload";
 const StringView s_RestToSkinnedCopyLabel = "Skinning Rest-to-Skinned Copy";
 const StringView s_JointPaletteUploadLabel = "Skinning Joint Palette Upload";
 const StringView s_SkinBufferSuffix = "mesh_skinning_skin";
 const StringView s_JointPaletteBufferSuffix = "mesh_skinning_joints";
-const StringView s_BindlessSlotsBufferSuffix = "mesh_skinning_bindless_slots";
-const StringView s_BindlessSlotsUploadSuffix = "mesh_skinning_bindless_slots_upload";
 const StringView s_RestToSkinnedCopySuffix = "mesh_skinning_rest_to_skinned_copy";
 const StringView s_JointPaletteUploadSuffix = "mesh_skinning_joint_palette_upload";
-const usize s_MaxSkeletonJointMatrixSpanCount = usize.max / 48u;
+const usize s_MaxSkeletonJointMatrixSpanCount = usize.max / size_of<SkeletonJointMatrix>();
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 EqualMeshSkinningBindlessResourceSlots(in MeshSkinningBindlessResourceSlots lhs, in MeshSkinningBindlessResourceSlots rhs){
+b8 EqualMeshSkinningBindlessHandles(in MeshSkinningBindlessHandles lhs, in MeshSkinningBindlessHandles rhs){
     return
         lhs.restPosition.slot == rhs.restPosition.slot
         && lhs.skinnedPosition.slot == rhs.skinnedPosition.slot

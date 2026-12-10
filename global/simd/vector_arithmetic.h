@@ -101,6 +101,28 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleMultiply(SIM
     return v0 * v1;
 }
 
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorMultiplyInt(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
+#if defined(FOUNDATION_HAS_SCALAR)
+    return VectorSetInt(VectorGetIntX(v0) * VectorGetIntX(v1), VectorGetIntY(v0) * VectorGetIntY(v1), VectorGetIntZ(v0) * VectorGetIntZ(v1), VectorGetIntW(v0) * VectorGetIntW(v1));
+#elif defined(FOUNDATION_HAS_NEON)
+    return vreinterpretq_f32_u32(vmulq_u32(vreinterpretq_u32_f32(v0), vreinterpretq_u32_f32(v1)));
+#elif defined(FOUNDATION_HAS_SSE4)
+    return _mm_castsi128_ps(_mm_mullo_epi32(_mm_castps_si128(v0), _mm_castps_si128(v1)));
+#else
+    const __m128i a = _mm_castps_si128(v0);
+    const __m128i b = _mm_castps_si128(v1);
+    const __m128i even = _mm_mul_epu32(a, b);
+    const __m128i odd = _mm_mul_epu32(_mm_srli_si128(a, 4), _mm_srli_si128(b, 4));
+    return _mm_castsi128_ps(_mm_unpacklo_epi32(_mm_shuffle_epi32(even, _MM_SHUFFLE(0, 0, 2, 0)), _mm_shuffle_epi32(odd, _MM_SHUFFLE(0, 0, 2, 0))));
+#endif
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleMultiplyInt(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
+    const SIMDVectorDoubleDetail::UIntVector v0Bits = BitCast<SIMDVectorDoubleDetail::UIntVector>(v0);
+    const SIMDVectorDoubleDetail::UIntVector v1Bits = BitCast<SIMDVectorDoubleDetail::UIntVector>(v1);
+    return BitCast<SIMDVectorDouble>(v0Bits * v1Bits);
+}
+
 FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorMultiplyUInt32Wide(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
 #if defined(FOUNDATION_HAS_NEON64)
     const uint32x4_t a = vreinterpretq_u32_f32(v0);

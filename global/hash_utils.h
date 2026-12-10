@@ -88,12 +88,6 @@ inline void Fnv64AppendValue(u64& inOutHash, const T& value)noexcept(noexcept(&v
     inOutHash = UpdateFnv64(inOutHash, Span<const u8>(reinterpret_cast<const u8*>(&value), sizeof(value)));
 }
 
-inline void Fnv64AppendBuffer(u64& inOutHash, const Span<const u8> bytes)noexcept{
-    const usize byteCount = bytes.size();
-    Fnv64AppendValue(inOutHash, byteCount);
-    inOutHash = UpdateFnv64(inOutHash, bytes);
-}
-
 inline void Fnv64AppendBool(u64& inOutHash, const b8 value)noexcept{
     const u8 byteValue = value ? 1u : 0u;
     Fnv64AppendValue(inOutHash, byteValue);

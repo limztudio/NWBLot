@@ -70,12 +70,12 @@ function(nwb_configure_string_literals)
             "Set -DLLVM_DIR to the matching LLVM installation or disable with -DNWB_OBFUSCATE_STRING_LITERALS=OFF."
         )
     endif()
-    set(NWB_STRING_LITERAL_LLVM_VERSION "${_nwb_llvm_pkg_version}" PARENT_SCOPE)
 
     add_library(nwb_string_literal_pass MODULE
         "${PROJECT_SOURCE_DIR}/global/string_literal_pass.cpp"
         "${PROJECT_SOURCE_DIR}/global/string_literal_format.h"
     )
+    nwb_mark_tool_executable(nwb_string_literal_pass)
     set_target_properties(nwb_string_literal_pass PROPERTIES
         CXX_STANDARD 17
         CXX_STANDARD_REQUIRED YES
@@ -111,12 +111,22 @@ function(nwb_configure_string_literals)
     endif()
 
     if(NWB_COMPILER_FRONTEND_MSVC)
-        target_compile_options(nwb_string_literal_pass PRIVATE /O2 /EHs-c-)
+        target_compile_options(nwb_string_literal_pass PRIVATE
+            $<$<CONFIG:tooldbg>:/Od>
+            $<$<NOT:$<CONFIG:tooldbg>>:/O2>
+            /EHs-c-
+        )
         if(NOT LLVM_ENABLE_RTTI)
             target_compile_options(nwb_string_literal_pass PRIVATE /GR-)
         endif()
     else()
-        target_compile_options(nwb_string_literal_pass PRIVATE -Wall -Wextra -O2 -fno-exceptions)
+        target_compile_options(nwb_string_literal_pass PRIVATE
+            -Wall
+            -Wextra
+            $<$<CONFIG:tooldbg>:-O0>
+            $<$<NOT:$<CONFIG:tooldbg>>:-O2>
+            -fno-exceptions
+        )
         if(NOT LLVM_ENABLE_RTTI)
             target_compile_options(nwb_string_literal_pass PRIVATE -fno-rtti)
         endif()
@@ -133,16 +143,36 @@ function(nwb_configure_string_literals)
             llvm_map_components_to_libnames(_nwb_llvm_libs core passes support targetparser)
             target_link_libraries(nwb_string_literal_pass PRIVATE ${_nwb_llvm_libs})
         endif()
-    elseif(APPLE)
-        target_link_options(nwb_string_literal_pass PRIVATE -undefined dynamic_lookup)
     endif()
 
-    add_custom_target(nwb_string_literal_pass_ready
-        DEPENDS "$<TARGET_FILE:nwb_string_literal_pass>"
-    )
-    add_dependencies(nwb_string_literal_pass_ready nwb_string_literal_pass)
+    nwb_get_string_literal_pass_plugin_path(_nwb_pass_plugin_file)
+    if(CMAKE_GENERATOR STREQUAL "Ninja Multi-Config")
+        set(_nwb_pass_ready_stamp "${CMAKE_BINARY_DIR}/string_literal_pass/.nwb_string_literal_pass_ready_$<CONFIG>.stamp")
+        add_custom_command(OUTPUT "${_nwb_pass_ready_stamp}"
+            COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_BINARY_DIR}/string_literal_pass"
+            COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_pass_ready_stamp}"
+            DEPENDS "${_nwb_pass_plugin_file}"
+            VERBATIM
+        )
+        add_custom_target(nwb_string_literal_pass_ready
+            DEPENDS "${_nwb_pass_ready_stamp}"
+        )
+    else()
+        add_custom_target(nwb_string_literal_pass_ready
+            DEPENDS "${_nwb_pass_plugin_file}"
+        )
+        add_dependencies(nwb_string_literal_pass_ready nwb_string_literal_pass)
+    endif()
 
     message(STATUS "String literals: pooled, encoded through native LLVM ${_nwb_llvm_pkg_version} pass plugin, decoded once before static initialization")
+endfunction()
+
+function(nwb_get_string_literal_pass_plugin_path out_var)
+    if(CMAKE_GENERATOR STREQUAL "Ninja Multi-Config")
+        set(${out_var} "${CMAKE_BINARY_DIR}/string_literal_pass/$<IF:$<CONFIG:tooldbg>,tooldbg,fin>/$<TARGET_FILE_NAME:nwb_string_literal_pass>" PARENT_SCOPE)
+    else()
+        set(${out_var} "$<TARGET_FILE:nwb_string_literal_pass>" PARENT_SCOPE)
+    endif()
 endfunction()
 
 function(nwb_attach_string_literal_targets directory)
@@ -164,13 +194,14 @@ function(nwb_attach_string_literal_targets directory)
 
         get_target_property(_nwb_literal_target_type "${_nwb_literal_target}" TYPE)
         if(_nwb_literal_target_type MATCHES "^(EXECUTABLE|SHARED_LIBRARY|MODULE_LIBRARY|STATIC_LIBRARY|OBJECT_LIBRARY)$")
+            nwb_get_string_literal_pass_plugin_path(_nwb_pass_plugin_file)
             if(NWB_COMPILER_FRONTEND_MSVC)
                 target_compile_options("${_nwb_literal_target}" PRIVATE
-                    "$<$<COMPILE_LANGUAGE:C,CXX>:/clang:-fpass-plugin=$<TARGET_FILE:nwb_string_literal_pass>>"
+                    "$<$<COMPILE_LANGUAGE:C,CXX>:/clang:-fpass-plugin=${_nwb_pass_plugin_file}>"
                 )
             else()
                 target_compile_options("${_nwb_literal_target}" PRIVATE
-                    "$<$<COMPILE_LANGUAGE:C,CXX>:-fpass-plugin=$<TARGET_FILE:nwb_string_literal_pass>>"
+                    "$<$<COMPILE_LANGUAGE:C,CXX>:-fpass-plugin=${_nwb_pass_plugin_file}>"
                 )
             endif()
             add_dependencies("${_nwb_literal_target}" nwb_string_literal_pass_ready)

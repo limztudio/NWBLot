@@ -4,6 +4,8 @@
 
 #include "scheduler_submission_bindings.h"
 
+#include <core/graphics/backend_selection/backend.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -215,6 +217,77 @@ const QueueSubmissionPreSubmitHook* TaskSubmissionBindings::collectPacket(const 
         }
     }
     return preSubmitHook;
+}
+
+Expected<Optional<GpuHostSignalToken>> CpuTaskHostSignalCache::resolve(Device& device, const CpuTaskHandle cpuTask){
+    for(const Entry& entry : m_entries){
+        if(entry.cpuTask == cpuTask)
+            return entry.hostSignal;
+    }
+    auto resolved = device.createHostSignalForCpuTask(cpuTask);
+    if(!resolved)
+        return MakeUnexpected(Failure{});
+    m_entries.push_back(Entry{ .cpuTask = cpuTask, .hostSignal = *resolved });
+    return *resolved;
+}
+
+b8 TaskCompletionBindings::resolve(
+    const GpuTaskGraph::DeclarationReadView& declarationAccess,
+    const GpuCompiledGraph::ReadView& planAccess,
+    const GpuSubmissionPacketRange& range,
+    const u64 cpuDomainIdentity,
+    const Span<const GpuTaskGraphTaskCompletionBinding> bindings
+){
+    m_entries.clear();
+    if(bindings.empty())
+        return true;
+    if(!bindings.data() || cpuDomainIdentity == 0u)
+        return false;
+
+    const usize rangeEnd = static_cast<usize>(range.first.index) + range.packetCount;
+    m_entries.reserve(bindings.size());
+    for(const GpuTaskGraphTaskCompletionBinding& binding : bindings){
+        if(!declarationAccess.validTask(binding.task) || !binding.completionTask.valid() || binding.completionTask.domainIdentity != cpuDomainIdentity)
+            return false;
+        const GpuCompiledTaskView task = planAccess.findTask(binding.task);
+        if(!task.valid())
+            return false;
+        const GpuSubmissionPacketId packet = task.plan->packet;
+        if(!packet.valid() || packet.index < range.first.index || static_cast<usize>(packet.index) >= rangeEnd)
+            return false;
+        for(const ResolvedEntry& existing : m_entries){
+            if(existing.task == binding.task || existing.completionTask == binding.completionTask)
+                return false;
+        }
+        m_entries.push_back(ResolvedEntry{ .packet = packet, .task = binding.task, .completionTask = binding.completionTask, .attached = false });
+    }
+    return true;
+}
+
+b8 TaskCompletionBindings::packetHasBinding(const GpuSubmissionPacketId packet)const noexcept{
+    for(const ResolvedEntry& entry : m_entries){
+        if(entry.packet == packet)
+            return true;
+    }
+    return false;
+}
+
+void TaskCompletionBindings::attachPacket(Device& device, const GpuSubmissionPacketId packet, const QueueSubmissionToken& token){
+    for(ResolvedEntry& entry : m_entries){
+        if(entry.packet == packet && !entry.attached){
+            entry.attached = true;
+            (void)device.attachSubmissionCompletionTask(token, entry.completionTask);
+        }
+    }
+}
+
+void TaskCompletionBindings::cancelUnattached(CpuTaskScheduler& cpuScheduler)noexcept{
+    for(ResolvedEntry& entry : m_entries){
+        if(!entry.attached){
+            entry.attached = true;
+            (void)cpuScheduler.completeExternalTask(entry.completionTask, true);
+        }
+    }
 }
 
 

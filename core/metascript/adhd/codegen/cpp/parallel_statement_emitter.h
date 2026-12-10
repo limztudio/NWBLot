@@ -42,7 +42,8 @@ public:
     void emitTaskScopeDecl(MString& out, u32 indent)const;
     void emitTaskScopeJoinGuard(MString& out, u32 indent, u32 guardId)const;
     void emitLoopBodyTaskGuardIfNeeded(MString& out, Span<const Stmt* const> statements, u32 indent)const;
-    [[nodiscard]] static b8 StmtUsesTaskScope(const Stmt& stmt)noexcept;
+    [[nodiscard]] static b8 StmtUsesTaskScope(const Stmt& stmt, b8 includeNestedLambdasAndGpuFor = false)noexcept;
+    [[nodiscard]] static b8 StmtsUseTaskScope(Span<const Stmt* const> statements, b8 includeNestedLambdasAndGpuFor = false)noexcept;
     [[nodiscard]] static b8 StatementsContainAsyncParallelStmt(Span<const Stmt* const> statements)noexcept;
     [[nodiscard]] static b8 NeedsLocalTaskScopeInList(Span<const Stmt* const> statements, usize& outFirstTaskStmtIndex)noexcept;
     [[nodiscard]] b8 tryEmitParallelWaitStmt(MString& out, const Stmt& stmt, u32 indent)const;

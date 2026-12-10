@@ -48,7 +48,7 @@ Expected<SharedSdfAtlasPage> CreateSdfAtlasPage(in SharedPool pool, in FontAtlas
     in FontAtlasPayload payload = atlas.payload();
     if(groupIndex >= payload.groups.size())
         return MakeUnexpected(Failure());
-    in FontAtlasGroup group = payload.groups[groupIndex];
+    in FontImageGroup group = payload.groups[groupIndex];
     const SdfAtlasPageBindingRecord<Font> binding = MakeSdfAtlasPageGroupBinding<Font>(
         payload.font, payload.fontSha256, fontGeneration, atlasIdentity, groupIndex,
         group.width, group.height, group.channelCount, payload.spreadPixels

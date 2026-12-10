@@ -134,6 +134,7 @@ GpuCompiledGraph::GpuCompiledGraph(GraphicsArena& arena)noexcept
     , m_packetDependencies(arena)
     , m_packetExternalDependencies(arena)
     , m_prologueStateSeeds(arena)
+    , m_persistentStateQueries(arena)
     , m_prologueBarriers(arena)
     , m_epilogueBarriers(arena)
     , m_ownershipTransfers(arena)
@@ -198,6 +199,7 @@ void GpuCompiledGraph::resetPlanStorageWithinPlanWriteScope()noexcept{
     static_assert(noexcept(m_packetDependencies.clear()));
     static_assert(noexcept(m_packetExternalDependencies.clear()));
     static_assert(noexcept(m_prologueStateSeeds.clear()));
+    static_assert(noexcept(m_persistentStateQueries.clear()));
     static_assert(noexcept(m_prologueBarriers.clear()));
     static_assert(noexcept(m_epilogueBarriers.clear()));
     static_assert(noexcept(m_ownershipTransfers.clear()));
@@ -214,6 +216,7 @@ void GpuCompiledGraph::resetPlanStorageWithinPlanWriteScope()noexcept{
     m_packetDependencies.clear();
     m_packetExternalDependencies.clear();
     m_prologueStateSeeds.clear();
+    m_persistentStateQueries.clear();
     m_prologueBarriers.clear();
     m_epilogueBarriers.clear();
     m_ownershipTransfers.clear();

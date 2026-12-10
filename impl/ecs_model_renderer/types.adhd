@@ -44,26 +44,23 @@ b8 ModelObjectRendererComponentsEqual(in RendererComponent lhs, in RendererCompo
     ;
 }
 
-b8 ModelObjectMaterialInstanceParametersEqual(in MaterialInstanceParameter lhs, in MaterialInstanceParameter rhs){
-    return
-        lhs.parameterName == rhs.parameterName
-        && lhs.blockName == rhs.blockName
-        && lhs.fieldName == rhs.fieldName
-        && lhs.fieldType == rhs.fieldType
-        && lhs.value.x == rhs.value.x
-        && lhs.value.y == rhs.value.y
-        && lhs.value.z == rhs.value.z
-        && lhs.value.w == rhs.value.w
-    ;
-}
-
 b8 ModelObjectMaterialInstancesEqual(in MaterialInstanceComponent lhs, in MaterialInstanceComponent rhs){
-    if(lhs.materialInterface != rhs.materialInterface || lhs.revision != rhs.revision || lhs.overrides.size() != rhs.overrides.size())
+    const Span<u8> lhsBytes = lhs.mutableOverrideBytes();
+    const Span<u8> rhsBytes = rhs.mutableOverrideBytes();
+    const Span<u8> lhsMask = lhs.mutableOverrideMask();
+    const Span<u8> rhsMask = rhs.mutableOverrideMask();
+    if(
+        lhs.materialInterface != rhs.materialInterface
+        || lhs.typedLayoutHash() != rhs.typedLayoutHash()
+        || lhs.revision() != rhs.revision()
+        || lhsBytes.size() != rhsBytes.size()
+        || lhsMask.size() != rhsMask.size()
+    )
         return false;
-    if(lhs.revision != 0u)
+    if(lhs.revision() != 0u)
         return true;
-    for(usize i = 0u; i < lhs.overrides.size(); ++i){
-        if(!ModelObjectMaterialInstanceParametersEqual(lhs.overrides[i], rhs.overrides[i]))
+    for(usize i = 0u; i < lhsBytes.size(); ++i){
+        if(lhsBytes[i] != rhsBytes[i] || lhsMask[i] != rhsMask[i])
             return false;
     }
     return true;
@@ -71,11 +68,7 @@ b8 ModelObjectMaterialInstancesEqual(in MaterialInstanceComponent lhs, in Materi
 
 void CopyModelObjectMaterialInstance(in MaterialInstanceComponent ownerMaterialInstance, mut MaterialInstanceComponent outMaterialInstance){
     outMaterialInstance.materialInterface = ownerMaterialInstance.materialInterface;
-    outMaterialInstance.revision = ownerMaterialInstance.revision;
-    outMaterialInstance.overrides.clear();
-    outMaterialInstance.overrides.reserve(ownerMaterialInstance.overrides.size());
-    for(in MaterialInstanceParameter item : ownerMaterialInstance.overrides)
-        outMaterialInstance.overrides.push_back(item);
+    outMaterialInstance.copyMutableOverridesFrom(ownerMaterialInstance);
 }
 
 

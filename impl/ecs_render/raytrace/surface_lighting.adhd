@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include_generated "deferred/generated/bxdf_dispatch.adhd"
+#include "impl/ecs_render/deferred/bxdf_dispatch.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -25,7 +25,7 @@ NwbBxdfSurface NwbRayTraceBuildBxdfSurface(in NwbRayTraceSurfaceHit hit, in Vect
         shadingNormal = VectorSingle((-shadingNormal).xyz, 0.0f);
 
     const VectorSingle worldPosition = VectorSingle(hit.position.x, hit.position.y, hit.position.z, 0.0f);
-    const VectorHalf indirect = NwbBxdfIndirectIrradiance(worldPosition, shadingNormal);
+    const VectorHalf indirect = NwbBxdfIndirectIrradiance(shadingNormal);
 
     NwbBxdfSurface surface;
     surface.baseColor = f16x4(hit.surface.albedo.x, hit.surface.albedo.y, hit.surface.albedo.z, 0.0h);

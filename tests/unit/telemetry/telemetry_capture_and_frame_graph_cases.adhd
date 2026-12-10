@@ -3,6 +3,7 @@
 
 
 #include <tests/common/capturing_logger.adhd>
+#include <tests/common/cpu_task_test_sdk.adhd>
 #include <tests/common/gtest_macros.adhd>
 #include <tests/unit/telemetry/suite.adhd>
 #include <tests/common/threads.adhd>
@@ -55,7 +56,7 @@ class OwnerThreadTimingSink : TimingSink{
         this.m_recorder.recordSample(scope, seconds, frameIndex);
         if(this.m_injectTasks && this.m_injectionBudget != 0u){
             --this.m_injectionBudget;
-            const auto taskAdmission = this.m_scheduler.submit(lambda[]() -> void{});
+            const auto taskAdmission = SubmitCpuTaskForTest(this.m_scheduler, lambda[]() -> void{});
             ASSERT_TRUE(taskAdmission.has_value());
             const auto task = taskAdmission.value();
             ASSERT_TRUE(task.valid());
@@ -754,7 +755,7 @@ void VerifyCpuTaskProfileIntegration_DelayedTaskTimingPreservesExecutionFrameAtL
 
     CpuTaskOptions taskOptions = CpuTaskOptions();
     taskOptions.profileLabel = taskLabel;
-    const auto taskAdmission = scope.submit(lambda[]() -> void{}, taskOptions);
+    const auto taskAdmission = SubmitCpuTaskForTest(scope, lambda[]() -> void{}, taskOptions);
     ASSERT_TRUE(taskAdmission.has_value());
     const CpuTaskHandle task = taskAdmission.value();
     ASSERT_TRUE(task.valid());
@@ -793,7 +794,7 @@ void VerifyCpuTaskProfileIntegration_DisabledTimingSinkDiscardsBufferedSamples()
     TimingRecorder timing = TimingRecorder(arena);
     CpuTaskScheduler scheduler = CpuTaskScheduler(0u);
     scheduler.setProfiling(true, 7u);
-    const auto cpuTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
     scheduler.wait();
@@ -813,7 +814,7 @@ void VerifyCpuTaskProfileIntegration_CollectorConsumesOnlyItsInitialPendingSnaps
     timing.setEnabled(true);
     CpuTaskScheduler scheduler = CpuTaskScheduler(0u);
     scheduler.setProfiling(true, 11u);
-    const auto cpuTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
     scheduler.wait();
@@ -842,7 +843,7 @@ void VerifyCpuTaskProfileIntegration_NativeWorkerSamplesAreRecordedOnTheCollecto
     ThreadId executionThread = ThreadId();
     CpuTaskOptions taskOptions = CpuTaskOptions();
     taskOptions.profileLabel = label;
-    const auto taskAdmission = scheduler.submit(lambda[mut executionThread]() -> void{
+    const auto taskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut executionThread]() -> void{
         executionThread = QueryCurrentThreadId();
     }, taskOptions);
     ASSERT_TRUE(taskAdmission.has_value());

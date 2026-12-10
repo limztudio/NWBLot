@@ -100,6 +100,7 @@ b8 OptionalDeviceFeaturePolicy::SupportsRequested(const OptionalDeviceFeatureSet
 }
 void OptionalDeviceFeaturePolicy::FinalizeEnablement(OptionalDeviceFeatureSet& enabled, const OptionalDeviceFeatureSet& supported)noexcept{
     enabled.meshShader.taskShader = supported.meshShader.taskShader;
+    enabled.rayTracingPipeline.rayTracingPipelineTraceRaysIndirect = supported.rayTracingPipeline.rayTracingPipelineTraceRaysIndirect;
     enabled.rayTracingLinearSweptSpheres.spheres = supported.rayTracingLinearSweptSpheres.spheres;
     enabled.rayTracingLinearSweptSpheres.linearSweptSpheres = supported.rayTracingLinearSweptSpheres.linearSweptSpheres;
     enabled.deviceFault.deviceFaultVendorBinary = supported.deviceFault.deviceFaultVendorBinary;

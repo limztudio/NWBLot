@@ -265,12 +265,18 @@ void CommandList::invalidateCommandRecording()noexcept{
     m_commandRecordingFailed = true;
     m_recordingFastCapabilityMask = 0u;
     m_hostReadbackBarrierTracker.clear();
+    m_lastValidatedWriteBuffer = nullptr;
+    m_lastValidatedWriteBufferPermanentState = ResourceStates::Unknown;
+    m_lastRetainedUploadLease = nullptr;
 }
 
 void CommandList::discardInvalidCommandBuffer(){
     m_recordingFastCapabilityMask = 0u;
     resetPendingBufferCopies();
     invalidateGraphicsDrawValidationCache();
+    m_lastValidatedWriteBuffer = nullptr;
+    m_lastValidatedWriteBufferPermanentState = ResourceStates::Unknown;
+    m_lastRetainedUploadLease = nullptr;
     m_stateTracker.rollbackRecordingAttempt();
     if(!m_currentCmdBuf)
         return;

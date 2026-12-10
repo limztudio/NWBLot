@@ -304,12 +304,6 @@ template<typename PathT>
 }
 
 
-template<typename ArenaT, typename SourceArenaT>
-[[nodiscard]] inline Path<ArenaT> FirstPathComponent(ArenaT& arena, const Path<SourceArenaT>& path){
-    const auto first = path.begin();
-    return first == path.end() ? Path<ArenaT>(arena) : Path<ArenaT>(arena, first.nativeComponent());
-}
-
 template<typename ArenaT>
 [[nodiscard]] inline usize NativePathSize(const Path<ArenaT>& path)noexcept{ return path.native().size(); }
 

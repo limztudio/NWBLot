@@ -170,12 +170,12 @@ public:
 
     b8 write(GpuDescriptorHandle handle, const DescriptorWriteItem& item);
 
-    void bindCompute(CommandList& commandList, const ComputePipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
+    void bindCompute(CommandList& commandList, const ComputePipeline& pipeline, Span<const GpuDescriptorHandle> accelStructHandles = {});
 
-    void bindGraphics(CommandList& commandList, const GraphicsPipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
-    void bindGraphics(CommandList& commandList, const MeshletPipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
+    void bindGraphics(CommandList& commandList, const GraphicsPipeline& pipeline, Span<const GpuDescriptorHandle> accelStructHandles = {});
+    void bindGraphics(CommandList& commandList, const MeshletPipeline& pipeline, Span<const GpuDescriptorHandle> accelStructHandles = {});
 
-    void bindRayTracing(CommandList& commandList, const RayTracingPipeline& pipeline, GpuDescriptorHandle accelStructHandle = GpuDescriptorHandle::Invalid());
+    void bindRayTracing(CommandList& commandList, const RayTracingPipeline& pipeline, Span<const GpuDescriptorHandle> accelStructHandles = {});
 
     [[nodiscard]] const BindingLayoutHandle& getResourceLayout()const noexcept{ return m_resourceLayout; }
 
@@ -195,9 +195,9 @@ public:
         };
 
         Kind kind = Kind::Buffer;
-        Buffer* buffer = nullptr;
-        Texture* texture = nullptr;
-        AccelStruct* accelStruct = nullptr;
+        BufferHandle buffer;
+        TextureHandle texture;
+        RayTracingAccelStructHandle accelStruct;
         BufferRange bufferRange = s_EntireBuffer;
         TextureSubresourceSet textureSubresources = s_AllSubresources;
         ResourceStates::Mask targetState = ResourceStates::Unknown;

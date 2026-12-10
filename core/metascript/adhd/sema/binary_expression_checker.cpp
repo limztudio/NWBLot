@@ -81,9 +81,18 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
             if(!opMethod->params.empty() && opMethod->params[0].mode == ParamPassingMode::Mut)
                 rhsNeedsMut = true;
         }
-        else if(opDeclCls || m_checker.m_symbols.findInterface(lhsType) || m_checker.FindTemplateParam(ownerClass, &method, lhsType)){
+        else if((opDeclCls && !opDeclCls->isExtern) || m_checker.m_symbols.findInterface(lhsType)){
             m_checker.reportError(errors, expr.span, "binary operator is not defined on operand type");
             ok = false;
+        }
+        else if(const TemplateParamDecl* lhsTp = m_checker.FindTemplateParam(ownerClass, &method, lhsType)){
+            const b8 deferUnconstrainedGpuTemplateOp = lhsTp->interfaceBounds.empty()
+                && ((method.isGpuKernel && !method.templateParams.empty())
+                    || (ownerClass && ownerClass->isGpuPipeline && !ownerClass->templateParams.empty()));
+            if(!deferUnconstrainedGpuTemplateOp){
+                m_checker.reportError(errors, expr.span, "binary operator is not defined on operand type");
+                ok = false;
+            }
         }
     }
     const FieldDecl* lhsThisField = nullptr;

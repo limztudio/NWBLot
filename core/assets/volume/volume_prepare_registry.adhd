@@ -34,9 +34,6 @@ extern usize CookBucketSize(in ParsedAssetMetadata parsed, in Name type);
 [cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::VisitCookEntries")]
 extern b8 VisitCookEntries<T>(mut ParsedAssetMetadata parsed, in Name type, in Func<64u, b8(mut Span<T>)> visitor);
 
-[cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::VisitCookFiles")]
-extern b8 VisitCookFiles(mut CookVolumePrepareContext context, in StringView extension, in Func<64u, b8(in DiscoveredNwbFile)> visitor);
-
 [cpp_header("<core/assets/volume/volume_prepare_registry.h>"), cpp_name("::NWB::Core::Assets::AssetsVolumeCookDetail::AddCookManifestWriter")]
 extern void AddCookManifestWriter<Writer>(mut CookVolumePrepareContext context, in Name extension, in auto metadata);
 

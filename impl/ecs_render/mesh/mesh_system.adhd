@@ -13,7 +13,6 @@
 
 
 type MeshSoftwareBvhParentBuildStateVector = Vector<MeshSoftwareBvhParentBuildState>;
-type MeshRetainedAccelerationStateBufferVector = Vector<BufferHandle>;
 type MeshBlasGraphStateVector = Vector<MeshBlasGraphState>;
 type MeshRayTracingResourceSnapshotVector = Vector<MeshRayTracingResourceSnapshot>;
 
@@ -102,21 +101,6 @@ class RendererMeshSystem : NoCopy{
     public void discardRayTracingBuildState();
 
     public Expected<MeshSoftwareBvhParentBuildStateVector> collectSoftwareBvhParentBuildStates()const;
-
-    public void collectRetainedAccelerationStateBuffers(mut MeshRetainedAccelerationStateBufferVector outBuffers)const{
-        outBuffers.clear();
-        outBuffers.reserve(this.m_meshState.m_meshes.size() * s_RetainedAccelerationBuffersPerMesh);
-        for(in auto entry : this.m_meshState.m_meshes){
-            in MeshResources mesh = entry.second;
-            if(mesh.blas.valid()){
-                outBuffers.push_back(mesh.buffers.positionBuffer);
-                outBuffers.push_back(mesh.triangleIndexBuffer);
-                outBuffers.push_back(mesh.blas.deref().getBackingBufferHandle());
-            }
-            outBuffers.push_back(mesh.swBvhNodeBuffer);
-            outBuffers.push_back(mesh.swBvhParentBuffer);
-        }
-    }
 
     public void collectBlasGraphStates(mut MeshBlasGraphStateVector outStates)const{
         outStates.clear();

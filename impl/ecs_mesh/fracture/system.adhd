@@ -17,7 +17,6 @@
 const StringView s_FractureMeshMetaKind = "fracture_chunk";
 const StringView s_FractureMeshContextName = "runtime";
 const Name s_FractureMeshFallbackName = "fracture_chunk";
-const Name s_FractureMeshBatchReadyName = "fracture_mesh_upload/batch_ready";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -53,10 +52,31 @@ class FractureRuntimeMeshCpuState{
     public Vector<AttribGpu> triangleAttributes;
     public Vector<MeshletPositionStreamRef> meshletPositionStreamRefs;
     public Vector<u32> meshletPositionRefElementOffsets;
-    public Vector<RuntimeMeshLocalBounds> meshletLocalBounds;
-    public RuntimeMeshLocalBounds localBounds;
+    public Vector<NwbRuntimeMeshBounds> meshletLocalBounds;
+    public NwbRuntimeMeshBounds localBounds;
     public u32 editRevision = 0u;
     public b8 valid = false;
+
+    public RuntimeMeshDynamicCpuUploadView asUploadView()const{
+        RuntimeMeshDynamicCpuUploadView view;
+        view.editRevision = cast<u64>(this.editRevision);
+        view.positions = Span<f32x3u>(this.positions);
+        view.normals = Span<f16x4u>(this.normals);
+        view.tangents = Span<f16x4u>(this.tangents);
+        view.uv0 = Span<f32x2u>(this.uv0);
+        view.colors = Span<f16x4u>(this.colors);
+        view.meshlets = Span<MeshletDesc>(this.meshlets);
+        view.meshletBounds = Span<MeshletBounds>(this.meshletBounds);
+        view.meshletPositionRefDeltas = Span<u8>(this.meshletPositionRefDeltas);
+        view.meshletAttributeRefDeltas = Span<u8>(this.meshletAttributeRefDeltas);
+        view.meshletLocalVertexRefs = Span<MeshletLocalVertexRef>(this.meshletLocalVertexRefs);
+        view.meshletPrimitiveIndices = Span<u8>(this.meshletPrimitiveIndices);
+        view.triangleIndices = Span<u32>(this.triangleIndices);
+        view.triangleAttributes = Span<AttribGpu>(this.triangleAttributes);
+        view.meshletLocalBounds = Span<NwbRuntimeMeshBounds>(this.meshletLocalBounds);
+        view.localBounds = this.localBounds;
+        return view;
+    }
 
     public void reset(){
         this.positions.clear();
@@ -76,7 +96,7 @@ class FractureRuntimeMeshCpuState{
         this.meshletPositionStreamRefs.clear();
         this.meshletPositionRefElementOffsets.clear();
         this.meshletLocalBounds.clear();
-        this.localBounds = RuntimeMeshLocalBounds();
+        this.localBounds = NwbRuntimeMeshBounds();
         this.editRevision = 0u;
         this.valid = false;
     }
@@ -205,22 +225,18 @@ class FractureRuntimeMeshEntry{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class FractureRetiredGpuEntry{
-    public RuntimeMeshDynamicGpuBuffers gpu;
-    public RuntimeMeshRetirementFence retireFence;
-}
-
 [system("fracture_mesh")]
 class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
     private mut World m_world;
     private mut GraphicsRuntime m_graphics;
     private mut IRuntimeMeshRegistry m_runtimeMeshRegistry;
     private HashMap<EntityID, FractureRuntimeMeshEntry> m_entries;
-    private Vector<FractureRetiredGpuEntry> m_retiredGpuBuffers;
+    private RuntimeMeshRetirementQueue m_retiredGpuBuffers;
     private Vector<EntityID> m_staleEntities;
     private Vector<GpuTaskId> m_uploadTasksScratch;
     private FractureMeshBuildScratch m_buildScratch;
     private u64 m_lastStructuralVersion = u64.max;
+    private b8 m_frameSynced = false;
 
     public FractureMeshSystem(
         mut World world,
@@ -244,24 +260,34 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
         return Expected<void, CpuTaskAdmissionError>();
     }
 
-    public b8 prepareResources(in FramebufferPtr framebuffer)override{
+    private void syncFrameEntities(){
+        if(this.m_frameSynced)
+            return;
         this.reclaimRetiredGpuBuffers();
         this.syncEntities();
+        this.m_frameSynced = true;
+    }
+
+    public b8 prepareResources(in FramebufferPtr framebuffer)override{
+        this.syncFrameEntities();
         return true;
     }
 
     public void render(in FramebufferPtr framebuffer)override{
-        if(!this.uploadPendingBatches())
+        if(this.m_runtimeMeshRegistry.isUnifiedFrameGraphActive())
+            return;
+        if(!this.prepareFrameGraphWork() || !this.submitStandalonePendingUploads())
             warning("FractureMeshSystem: skipped runtime mesh upload because standalone graph submission failed");
     }
 
     public void invalidateResources()override{
         this.m_entries.clear();
-        this.m_retiredGpuBuffers.clear();
+        this.m_retiredGpuBuffers.clear(this.m_graphics);
         this.m_uploadTasksScratch.clear();
         this.m_staleEntities.clear();
         this.m_buildScratch.clear();
         this.m_lastStructuralVersion = u64.max;
+        this.m_frameSynced = false;
     }
 
     public Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity)override{
@@ -305,34 +331,15 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
     }
 
     private void reclaimRetiredGpuBuffers(){
-        usize keepIdx = 0u;
-        for(usize i = 0u; i < this.m_retiredGpuBuffers.size(); ++i){
-            if(IsRuntimeMeshRetirementFenceComplete(this.m_graphics, this.m_retiredGpuBuffers[i].retireFence))
-                continue;
-            if(keepIdx != i)
-                this.m_retiredGpuBuffers[keepIdx] = this.m_retiredGpuBuffers[i];
-            ++keepIdx;
-        }
-        this.m_retiredGpuBuffers.resize(keepIdx);
+        this.m_retiredGpuBuffers.reclaim(this.m_graphics);
     }
 
     private void retireGpuBuffers(mut RuntimeMeshDynamicGpuBuffers gpu){
-        if(gpu.meshKey != s_NameNone){
-            FractureRetiredGpuEntry retired;
-            retired.gpu = gpu;
-            retired.retireFence = CaptureRuntimeMeshRetirementFence(this.m_graphics);
-            this.m_retiredGpuBuffers.push_back(retired);
-            gpu.reset();
-        }
+        this.m_retiredGpuBuffers.retireGpuBuffers(this.m_graphics, gpu);
     }
 
     private Name resolveEntityBaseName(in EntityID entity)const{
-        if(this.m_world.hasComponent<SceneEntityNameComponent>(entity)){
-            in SceneEntityNameComponent nameComp = this.m_world.getComponent<SceneEntityNameComponent>(entity);
-            if(nameComp.name != s_NameNone)
-                return nameComp.name;
-        }
-        return s_FractureMeshFallbackName;
+        return ResolveRuntimeMeshEntityBaseName<SceneEntityNameComponent>(this.m_world, entity, s_NameNone, s_FractureMeshFallbackName);
     }
 
     private void syncSingleEntity(in EntityID entity, in FractureChunkVisualComponent visComp){
@@ -364,24 +371,10 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
             this.m_graphics,
             entity.id,
             baseName,
-            cast<u64>(entry.cpu.editRevision),
             "fracture_chunk_mesh",
             false,
-            ResourceQueueSharing::Graphics,
-            entry.cpu.positions.size(),
-            entry.cpu.normals.size(),
-            entry.cpu.tangents.size(),
-            entry.cpu.uv0.size(),
-            entry.cpu.colors.size(),
-            entry.cpu.meshlets.size(),
-            entry.cpu.meshletBounds.size(),
-            entry.cpu.meshletLocalBounds.size(),
-            entry.cpu.meshletPositionRefDeltas.size(),
-            entry.cpu.meshletAttributeRefDeltas.size(),
-            entry.cpu.meshletLocalVertexRefs.size(),
-            entry.cpu.meshletPrimitiveIndices.size(),
-            entry.cpu.triangleIndices.size(),
-            entry.cpu.triangleAttributes.size(),
+            ResourceQueueSharing::GraphicsAndAsyncCompute,
+            entry.cpu.asUploadView(),
             entry.gpu
         )){
             entry.gpu.reset();
@@ -417,70 +410,90 @@ class FractureMeshSystem : IRenderPass, IRuntimeMeshProvider{
             this.syncSingleEntity(Get<0>(row), Get<1>(row));
     }
 
-    private b8 uploadPendingBatches(){
-        b8 hasPending = false;
+    private b8 hasPendingUploads()const{
         for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it){
-            if(it.value().cpu.valid && it.value().gpu.valid() && it.value().pendingUpload){
-                hasPending = true;
-                break;
-            }
+            if(it.value().cpu.valid && it.value().gpu.valid() && it.value().pendingUpload)
+                return true;
         }
-        if(!hasPending)
-            return true;
+        return false;
+    }
 
-        in HashMap<EntityID, FractureRuntimeMeshEntry> entriesRef = this.m_entries;
-        mut Vector<GpuTaskId> uploadTasksScratch = this.m_uploadTasksScratch;
+    public void confirmEntityUpload(in EntityID entity, in u64 editRevision){
+        this.m_frameSynced = false;
+        const auto found = this.m_entries.find(entity);
+        if(found == this.m_entries.end() || found.value().cpu.editRevision != editRevision)
+            return;
+        found.value().pendingUpload = false;
+    }
+
+    public b8 prepareFrameGraphWork()override{
+        this.syncFrameEntities();
+        return true;
+    }
+
+    public Expected<Optional<GpuTaskId>> declareFrameGraphTasks(mut GpuTaskGraph graph)override{
+        if(!this.hasPendingUploads()){
+            this.m_frameSynced = false;
+            return Optional<GpuTaskId>();
+        }
+
+        this.m_uploadTasksScratch.clear();
+        this.m_uploadTasksScratch.reserve(this.m_entries.size() * 15u);
+
+        for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it){
+            if(!it.value().cpu.valid || !it.value().gpu.valid() || !it.value().pendingUpload)
+                continue;
+            const EntityID entity = it.value().entity;
+            const u64 editRevision = it.value().cpu.editRevision;
+            GpuTaskLifecycleHooks hooks;
+            hooks.setAccepted(
+                lambda[mut this, in entity, in editRevision](in QueueSubmissionToken token) -> void{
+                    if(token.valid())
+                        this.confirmEntityUpload(entity, editRevision);
+                }
+            );
+            hooks.setDiscarded(
+                lambda[mut this]() -> void{
+                    this.m_frameSynced = false;
+                }
+            );
+            if(!DeclareRuntimeMeshDynamicTopologyUploads(
+                graph,
+                it.value().gpu,
+                it.value().cpu.asUploadView(),
+                hooks,
+                this.m_uploadTasksScratch
+            ))
+                return MakeUnexpected(Failure());
+        }
+
+        if(this.m_uploadTasksScratch.empty()){
+            this.m_frameSynced = false;
+            return Optional<GpuTaskId>();
+        }
+        return Optional<GpuTaskId>(this.m_uploadTasksScratch.back());
+    }
+
+    private b8 submitStandalonePendingUploads(){
+        if(!this.hasPendingUploads()){
+            this.m_frameSynced = false;
+            return true;
+        }
+
         const GpuPhysicalQueueId graphicsQueue = this.m_graphics.getDevice().getPrimaryPhysicalQueue(CommandQueue::Graphics);
         const Expected<QueueSubmissionToken> uploaded = this.m_graphics.standaloneGraph().submitStandaloneTaskGraph(
-            lambda[in entriesRef, mut uploadTasksScratch](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
-                uploadTasksScratch.clear();
-                uploadTasksScratch.reserve(entriesRef.size() * 15u);
-
-                for(auto it = entriesRef.begin(); it != entriesRef.end(); ++it){
-                    if(!it.value().cpu.valid || !it.value().gpu.valid() || !it.value().pendingUpload)
-                        continue;
-                    if(!DeclareRuntimeMeshDynamicTopologyUploads(
-                        graph,
-                        it.value().gpu,
-                        Span<f32x2u>(it.value().cpu.uv0),
-                        Span<f16x4u>(it.value().cpu.colors),
-                        Span<MeshletDesc>(it.value().cpu.meshlets),
-                        Span<u8>(it.value().cpu.meshletPositionRefDeltas),
-                        Span<u8>(it.value().cpu.meshletAttributeRefDeltas),
-                        Span<MeshletLocalVertexRef>(it.value().cpu.meshletLocalVertexRefs),
-                        Span<u8>(it.value().cpu.meshletPrimitiveIndices),
-                        Span<u32>(it.value().cpu.triangleIndices),
-                        it.value().cpu.localBounds,
-                        Span<RuntimeMeshLocalBounds>(it.value().cpu.meshletLocalBounds),
-                        Span<f32x3u>(it.value().cpu.positions),
-                        Span<f16x4u>(it.value().cpu.normals),
-                        Span<f16x4u>(it.value().cpu.tangents),
-                        Span<MeshletBounds>(it.value().cpu.meshletBounds),
-                        Span<AttribGpu>(it.value().cpu.triangleAttributes),
-                        uploadTasksScratch
-                    ))
-                        return MakeUnexpected(Failure());
-                }
-
-                if(uploadTasksScratch.empty())
+            lambda[mut this](mut GpuTaskGraph graph) -> Expected<GpuTaskId>{
+                const Expected<Optional<GpuTaskId>> declared = this.declareFrameGraphTasks(graph);
+                if(!declared.has_value() || !declared.value().has_value())
                     return MakeUnexpected(Failure());
-
-                GpuTaskDesc readyDesc = GpuTaskDesc();
-                readyDesc
-                    .setIdentity(s_FractureMeshBatchReadyName)
-                    .setMarkerLabel("Fracture Runtime Batch Upload Ready")
-                    .setDependencies(Span<GpuTaskId>(uploadTasksScratch))
-                ;
-                RuntimeMeshBatchUploadReadyTask readyTask;
-                return graph.addPayloadTask(readyDesc, readyTask);
+                return declared.value().value();
             },
             graphicsQueue
         );
-        if(!uploaded.has_value() || !uploaded.value().valid())
+        if(!uploaded.has_value() || !uploaded.value().valid()){
+            this.m_frameSynced = false;
             return false;
-
-        for(auto it = this.m_entries.begin(); it != this.m_entries.end(); ++it)
-            it.value().pendingUpload = false;
+        }
         return true;
     }
 }

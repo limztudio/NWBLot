@@ -391,8 +391,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInCompileOrderWithAccess(
     GpuRecordedGraph& outRecordedGraph,
     GpuSubmissionPacketId* const outFailedPacket,
     GpuCommandIrCapture* const outCommandIrCapture,
-    const b8 alreadyPrepared,
-    const b8 allowStateSeedElision
+    const b8 alreadyPrepared
 )const{
     if(outFailedPacket)
         *outFailedPacket = {};
@@ -410,7 +409,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInCompileOrderWithAccess(
     if(!serialScratch)
         return false;
     Alloc::ScratchArena& stateFanInScratchArena = *serialScratch->stateFanInScratchArena;
-    if(!recordPreparedPacketRangeInCompileOrder(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, range, stateFanInScratchArena, *serialScratch, outRecordedGraph, outCommandIrCapture, outFailedPacket, allowStateSeedElision))
+    if(!recordPreparedPacketRangeInCompileOrder(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, range, stateFanInScratchArena, *serialScratch, outRecordedGraph, outCommandIrCapture, outFailedPacket))
         return false;
     outRecordedGraph.addRecordingElapsedSeconds(DurationInSeconds<f64>(TimerNow(), recordingOperationBegin), artifactOperation);
     return true;
@@ -476,8 +475,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
     GpuRecordedGraph& outRecordedGraph,
     GpuSubmissionPacketId* const outFailedPacket,
     GpuCommandIrCapture* const outCommandIrCapture,
-    const b8 alreadyPrepared,
-    const b8 allowStateSeedElision
+    const b8 alreadyPrepared
 )const{
     using RecordingEntry = __hidden_gpu_packet_runtime_recording_frontier::PacketRecordingFrontierEntry;
 
@@ -561,7 +559,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
     };
 
     if(!usesParallelRecording){
-        if(!recordPreparedPacketRangeInCompileOrder(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, range, serialStateFanInScratchArena, *serialScratch, outRecordedGraph, outCommandIrCapture, outFailedPacket, allowStateSeedElision))
+        if(!recordPreparedPacketRangeInCompileOrder(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, range, serialStateFanInScratchArena, *serialScratch, outRecordedGraph, outCommandIrCapture, outFailedPacket))
             return false;
         completeReadyFrontierTelemetry();
         return true;
@@ -621,7 +619,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
         if(parallelPacketIndices.empty()){
             for(const u32 packetIndex : serialPacketIndices){
                 const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
-                if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, packet, 0u, 0u, serialStateFanInScratchArena, *serialScratch, outRecordedGraph, nullptr, nullptr, nullptr, allowStateSeedElision)){
+                if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, packet, 0u, 0u, serialStateFanInScratchArena, *serialScratch, outRecordedGraph, nullptr, nullptr, nullptr)){
                     if(outFailedPacket)
                         *outFailedPacket = packet;
                     return false;
@@ -650,8 +648,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                         outRecordedGraph,
                         nullptr,
                         nullptr,
-                        nullptr,
-                        allowStateSeedElision
+                        nullptr
                     )
                 ){
                     if(outFailedPacket)
@@ -693,8 +690,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                         outRecordedGraph,
                         nullptr,
                         &parallelAborts[parallelIndex],
-                        preclaimedBatch.claimed() ? &preclaimed : nullptr,
-                        allowStateSeedElision
+                        preclaimedBatch.claimed() ? &preclaimed : nullptr
                     ) ? 1u : 0u;
                 });
                 b8 anyAbort = false;
@@ -769,8 +765,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                         outRecordedGraph,
                         nullptr,
                         deferredAbort,
-                        &preclaimed,
-                        allowStateSeedElision
+                        &preclaimed
                     );
                 }
                 return recordPacket(
@@ -787,14 +782,13 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                     outRecordedGraph,
                     nullptr,
                     deferredAbort,
-                    nullptr,
-                    allowStateSeedElision
+                    nullptr
                 );
             };
             if(cpuScheduler.workerThreadCount() == 0u){
                 for(const u32 packetIndex : serialPacketIndices){
                     const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
-                    if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, packet, 0u, 0u, serialStateFanInScratchArena, *serialScratch, outRecordedGraph, nullptr, nullptr, nullptr, allowStateSeedElision)){
+                    if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, packet, 0u, 0u, serialStateFanInScratchArena, *serialScratch, outRecordedGraph, nullptr, nullptr, nullptr)){
                         if(outFailedPacket)
                             *outFailedPacket = packet;
                         return false;
@@ -865,8 +859,7 @@ b8 GpuNativePacketRecorder::recordPacketRangeInReadyFrontiersWithAccess(
                                     outRecordedGraph,
                                     nullptr,
                                     &serialAbort,
-                                    preclaimedBatch.claimed() ? &serialPreclaimed : nullptr,
-                                    allowStateSeedElision
+                                    preclaimedBatch.claimed() ? &serialPreclaimed : nullptr
                                 )){
                                     serialFailedPacket = packet;
                                     nextParallelIndex.store(parallelCount, MemoryOrder::release);
@@ -957,14 +950,13 @@ b8 GpuNativePacketRecorder::recordPreparedPacketRangeInCompileOrder(
     GpuRecordedGraph::PacketRecordingScratch& scratch,
     GpuRecordedGraph& outRecordedGraph,
     GpuCommandIrCapture* const outCommandIrCapture,
-    GpuSubmissionPacketId* const outFailedPacket,
-    const b8 allowStateSeedElision
+    GpuSubmissionPacketId* const outFailedPacket
 )const{
     const usize rangeBegin = range.first.index;
     const usize rangeEnd = rangeBegin + range.packetCount;
     for(usize packetIndex = rangeBegin; packetIndex < rangeEnd; ++packetIndex){
         const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
-        if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactAccess, packet, 0u, 0u, stateFanInScratchArena, scratch, outRecordedGraph, outCommandIrCapture, nullptr, nullptr, allowStateSeedElision)){
+        if(!recordPacket(graph, declarationAccess, compiledGraph, planAccess, artifactAccess, packet, 0u, 0u, stateFanInScratchArena, scratch, outRecordedGraph, outCommandIrCapture, nullptr, nullptr)){
             if(outFailedPacket)
                 *outFailedPacket = packet;
             return false;

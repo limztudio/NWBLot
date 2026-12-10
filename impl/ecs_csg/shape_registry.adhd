@@ -8,31 +8,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[align(16)]
-class CsgShapeBounds{
-    public f32x4 minBounds;
-    public f32x4 maxBounds;
-    public b8 finiteBounds;
-
-    public CsgShapeBounds(){
-        this.minBounds = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        this.maxBounds = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        this.finiteBounds = false;
-    }
-    public CsgShapeBounds(in VectorSingle minBounds, in VectorSingle maxBounds, in b8 finiteBounds){
-        this.minBounds = f32x4(minBounds);
-        this.maxBounds = f32x4(maxBounds);
-        this.finiteBounds = finiteBounds;
-    }
-}
-
 type CsgShapeBoundsCallback = Func<Expected<CsgShapeBounds>(in MatrixSingle, in Span<u8>)>;
 type CsgShapeSignedDistanceCallback = Func<Expected<f32>(in VectorSingle, in CsgShapeInlineParameters)>;
 
 class CsgShapeTypeDesc{
     public Name name = s_NameNone;
-    public Name shaderModule = s_NameNone;
-    public String shaderModuleInclude;
     public u32 parameterByteSize = 0u;
     public FixedVector<u8, s_CsgShapeInlineParameterMaxBytes> defaultParameterBytes;
     public Optional<CsgShapeBoundsCallback> boundsCallback;
@@ -48,7 +28,6 @@ class CsgShapeTypeInfo{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(align_of<Expected<CsgShapeBounds>>() >= align_of<CsgShapeBounds>());
 static_assert(is_standard_layout<CsgPlaneShapeParameters>(), "CsgPlaneShapeParameters must stay binary-stable");
 static_assert(is_trivially_copyable<CsgPlaneShapeParameters>(), "CsgPlaneShapeParameters must stay byte-copyable");
 static_assert(is_standard_layout<CsgBoxShapeParameters>(), "CsgBoxShapeParameters must stay binary-stable");
@@ -64,27 +43,16 @@ static_assert(is_trivially_copyable<CsgCapsuleShapeParameters>(), "CsgCapsuleSha
 
 Expected<CsgShapeBounds> EvaluateCsgShapeBounds<ShapeT : ICsgShape>(in MatrixSingle shapeToWorld, in Span<u8> parameterBytes){
     const ShapeT shape = ShapeT();
-    const Expected<CsgShapeLocalBounds> localBounds = ComputeCsgShapeLocalBoundsFromBytes(shape, parameterBytes);
+    const Expected<CsgShapeBounds> localBounds = ComputeCsgShapeLocalBoundsFromBytes(shape, parameterBytes);
     if(!localBounds.has_value())
         return MakeUnexpected(Failure());
-    const Expected<CsgShapeLocalBounds> bounds = TryTransformCsgShapeLocalBounds(shapeToWorld, localBounds.value());
-    if(!bounds.has_value())
-        return MakeUnexpected(Failure());
-    if(!bounds.value().finiteBounds)
-        return CsgShapeBounds();
-    CsgShapeBounds worldBounds;
-    worldBounds.minBounds = bounds.value().minBounds;
-    worldBounds.maxBounds = bounds.value().maxBounds;
-    worldBounds.finiteBounds = true;
-    return worldBounds;
+    return TryTransformCsgShapeLocalBounds(shapeToWorld, localBounds.value());
 }
 
-Expected<CsgShapeTypeDesc> MakeCsgShapeTypeDesc<ShapeT : ICsgShape>(in Name shaderModule, in StringView moduleInclude){
+Expected<CsgShapeTypeDesc> MakeCsgShapeTypeDesc<ShapeT : ICsgShape>(){
     const ShapeT shape = ShapeT();
     CsgShapeTypeDesc desc = CsgShapeTypeDesc();
     desc.name = shape.shapeTypeName();
-    desc.shaderModule = shaderModule;
-    desc.shaderModuleInclude = moduleInclude;
     desc.parameterByteSize = shape.parameterByteSize();
     const auto defaults = PackCsgShapeDefaultParameterBytes(desc.parameterByteSize, shape.defaultParameters());
     if(!defaults.has_value()){
@@ -112,7 +80,7 @@ class CsgShapeRegistry : NoCopy{
     private u64 m_revision = 0u;
 
     public Expected<CsgShapeTypeId> registerShapeType(in CsgShapeTypeDesc desc, in b8 replaceExisting){
-        if(!ValidateCsgShapeTypeDescFields(desc.name, desc.shaderModule, desc.shaderModuleInclude, desc.parameterByteSize, desc.defaultParameterBytes.size(), desc.boundsCallback.has_value()))
+        if(!ValidateCsgShapeTypeDescFields(desc.name, desc.parameterByteSize, desc.defaultParameterBytes.size(), desc.boundsCallback.has_value()))
             return MakeUnexpected(Failure());
         const Expected<CsgShapeTypeId> canonical = TryResolveCsgShapeRegistryId(desc.name);
         if(!canonical.has_value())
@@ -147,15 +115,11 @@ class CsgShapeRegistry : NoCopy{
         return this.registerShapeType(desc, false);
     }
 
-    public Expected<CsgShapeTypeId> registerShape<ShapeT : ICsgShape>(in b8 replaceExisting, in Name module, in StringView moduleInclude){
-        const auto desc = MakeCsgShapeTypeDesc<ShapeT>(module, moduleInclude);
+    public Expected<CsgShapeTypeId> registerShape<ShapeT : ICsgShape>(in b8 replaceExisting){
+        const auto desc = MakeCsgShapeTypeDesc<ShapeT>();
         if(!desc.has_value())
             return MakeUnexpected(Failure());
         return this.registerShapeType(desc.value(), replaceExisting);
-    }
-
-    public Expected<CsgShapeTypeId> registerShape<ShapeT : ICsgShape>(in b8 replaceExisting){
-        return this.registerShape<ShapeT>(replaceExisting, s_NameNone, "");
     }
 
     public Expected<CsgShapeTypeId> registerShape<ShapeT : ICsgShape>(){
@@ -180,7 +144,6 @@ class CsgShapeRegistry : NoCopy{
         return id.value();
     }
 
-    [owner_result]
     public Expected<CsgShapeTypeInfo> findShapeType(in Name name)const{
         const Expected<CsgShapeTypeId> id = TryResolveCsgShapeTypeIdFromName(name);
         if(!id.has_value())
@@ -192,7 +155,6 @@ class CsgShapeRegistry : NoCopy{
         return found.value();
     }
 
-    [owner_result]
     public Expected<CsgShapeTypeInfo> findShapeType(in CsgShapeTypeId id)const{
         const FutexGuard guard = AcquireFutex(this.m_mutex);
         const auto found = this.m_types.find(id);
@@ -209,24 +171,6 @@ class CsgShapeRegistry : NoCopy{
     public u64 revision()const{
         const FutexGuard guard = AcquireFutex(this.m_mutex);
         return this.m_revision;
-    }
-
-    public Expected<String> findShaderModuleInclude(in Name module)const{
-        if(module == s_NameNone)
-            return MakeUnexpected(Failure());
-        String includeText = String();
-        b8 found = false;
-        const FutexGuard guard = AcquireFutex(this.m_mutex);
-        for(in auto entry : this.m_types){
-            const Expected<b8> adopt = CanSelectCsgShaderModuleInclude(module, entry.second.desc.shaderModule, includeText, entry.second.desc.shaderModuleInclude, found);
-            if(!adopt.has_value())
-                return MakeUnexpected(Failure());
-            if(adopt.value())
-                includeText = entry.second.desc.shaderModuleInclude;
-        }
-        if(!found)
-            return MakeUnexpected(Failure());
-        return includeText;
     }
 
     public Expected<CsgShapeBounds> buildShapeBounds(in Name name, in MatrixSingle shapeToWorld, in Span<u8> parameters)const{

@@ -150,7 +150,7 @@ void CommandList::setPushConstants(const void* data, usize byteSize){
     m_context.deviceDispatch.vkCmdPushConstants(m_currentCmdBuf->m_cmdBuf, layout, VK_SHADER_STAGE_ALL, 0, pushConstantByteSize, data);
 }
 
-void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const ComputePipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
+void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const ComputePipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("bind compute descriptor-buffer heap");
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, s_OperationName))
         return;
@@ -167,10 +167,10 @@ void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const Comput
         return;
     }
 
-    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline, accelStructHandle, s_OperationName);
+    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_COMPUTE, pipeline, accelStructHandles, s_OperationName);
 }
 
-void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const GraphicsPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
+void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const GraphicsPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("bind graphics descriptor-buffer heap");
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, s_OperationName))
         return;
@@ -187,10 +187,10 @@ void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const Graphi
         return;
     }
 
-    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline, accelStructHandle, s_OperationName);
+    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline, accelStructHandles, s_OperationName);
 }
 
-void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const MeshletPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
+void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const MeshletPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("bind meshlet descriptor-buffer heap");
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, s_OperationName))
         return;
@@ -207,10 +207,10 @@ void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const Meshle
         return;
     }
 
-    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline, accelStructHandle, s_OperationName);
+    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline, accelStructHandles, s_OperationName);
 }
 
-void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const RayTracingPipeline& pipeline, const GpuDescriptorHandle accelStructHandle){
+void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const RayTracingPipeline& pipeline, const Span<const GpuDescriptorHandle> accelStructHandles){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("bind ray-tracing descriptor-buffer heap");
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Compute, s_OperationName))
         return;
@@ -228,10 +228,10 @@ void CommandList::bindDescriptorBufferHeap(GpuDescriptorHeap& heap, const RayTra
         return;
     }
 
-    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR, pipeline, accelStructHandle, s_OperationName);
+    bindDescriptorBufferHeapNative(heap, VK_PIPELINE_BIND_POINT_RAY_TRACING_KHR, pipeline, accelStructHandles, s_OperationName);
 }
 
-void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const VkPipelineBindPoint bindPoint, const PipelineBindingState& pipelineBindings, const GpuDescriptorHandle accelStructHandle, const TStringView operationName){
+void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const VkPipelineBindPoint bindPoint, const PipelineBindingState& pipelineBindings, const Span<const GpuDescriptorHandle> accelStructHandles, const TStringView operationName){
     DescriptorBufferManager* const manager = m_context.descriptorBufferManager;
     const GpuPhysicalQueueInfo* const exactQueueInfo = cachedPhysicalQueueInfo();
     FOUNDATION_ASSERT(!m_commandRecordingFailed && exactQueueInfo && matchesActiveNativeLeaseIdentity());
@@ -251,7 +251,7 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
         return;
     }
 
-    const b8 bindAccelStruct = accelStructHandle.valid();
+    const b8 bindAccelStruct = !accelStructHandles.empty();
     u32 bindPointIndex = 0u;
     if(bindPoint == VK_PIPELINE_BIND_POINT_COMPUTE)
         bindPointIndex = 1u;
@@ -262,8 +262,8 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
         m_descriptorBuffersBound
         && cachedOffsets.valid
         && cachedOffsets.heap == &heap
-        && cachedOffsets.hasAccelStruct == bindAccelStruct
-        && (!bindAccelStruct || cachedOffsets.accelStructHandle == accelStructHandle)
+        && !bindAccelStruct
+        && !cachedOffsets.hasAccelStruct
         && cachedOffsets.pipelineLayout == pipelineBindings.pipelineLayout
         && cachedOffsets.descriptorGeneration != 0u
         && cachedOffsets.heapBindingVersion != 0u
@@ -382,23 +382,7 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
 
     DescriptorBufferSegment accelStructBlock{};
     if(bindAccelStruct){
-        const u32 slot = accelStructHandle.slot();
-        const GpuDescriptorHeap::SlotState::Enum slotState = slot < heap.m_accelStructSlots.slotStates.size() ? heap.m_accelStructSlots.slotStates[slot] : GpuDescriptorHeap::SlotState::Free;
-        if(
-            accelStructHandle.descriptorClass() != GpuDescriptorClass::AccelStruct
-            || slot >= heap.m_accelStructSlots.slotStates.size()
-            || slot >= heap.m_accelStructSlots.allocatedClasses.size()
-            || slot >= heap.m_accelStructResources.size()
-            || (slotState != GpuDescriptorHeap::SlotState::Live && slotState != GpuDescriptorHeap::SlotState::PendingRecording)
-            || heap.m_accelStructSlots.allocatedClasses[slot] != static_cast<u8>(GpuDescriptorClass::AccelStruct)
-        ){
-            rejectCommandRecording(operationName, FOUNDATION_TEXT("TLAS handle is stale, retagged, or outside the recordable heap"));
-            return;
-        }
-
         accelStructBlock = heap.m_accelStructBufferBlock;
-        AccelStruct* const accelStruct = heap.m_accelStructResources[slot].get();
-        Buffer* const backingBuffer = accelStruct ? accelStruct->getBackingBuffer() : nullptr;
         b8 accelStructBlockLive = true;
 #if defined(NWB_DEBUG)
         {
@@ -406,15 +390,36 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
             accelStructBlockLive = manager->isLiveSegmentLocked(manager->m_resourceSegment, accelStructBlock, DescriptorBufferSegmentKind::Resource);
         }
 #endif
-        if(
-            !accelStructBlockLive
-            || accelStructBlock.sizeBytes != accelStructLayout->m_descriptorBufferSetSizeBytes
-            || !m_device.isAccelStructReadyForGpuUse(accelStruct)
-            || !isBufferAdmittedToCommandQueue(*backingBuffer)
-            || !accelStruct->m_isTopLevelAtCreation
-        ){
-            rejectCommandRecording(operationName, FOUNDATION_TEXT("TLAS block or retained top-level acceleration structure is not live"));
+        if(!accelStructBlockLive || accelStructBlock.sizeBytes != accelStructLayout->m_descriptorBufferSetSizeBytes){
+            rejectCommandRecording(operationName, FOUNDATION_TEXT("TLAS block is not live or mismatches layout size"));
             return;
+        }
+        for(const GpuDescriptorHandle accelStructHandle : accelStructHandles){
+            const u32 slot = accelStructHandle.slot();
+            const GpuDescriptorHeap::SlotState::Enum slotState = slot < heap.m_accelStructSlots.slotStates.size() ? heap.m_accelStructSlots.slotStates[slot] : GpuDescriptorHeap::SlotState::Free;
+            if(
+                !accelStructHandle.valid()
+                || accelStructHandle.descriptorClass() != GpuDescriptorClass::AccelStruct
+                || slot >= heap.m_accelStructSlots.slotStates.size()
+                || slot >= heap.m_accelStructSlots.allocatedClasses.size()
+                || slot >= heap.m_accelStructResources.size()
+                || (slotState != GpuDescriptorHeap::SlotState::Live && slotState != GpuDescriptorHeap::SlotState::PendingRecording)
+                || heap.m_accelStructSlots.allocatedClasses[slot] != static_cast<u8>(GpuDescriptorClass::AccelStruct)
+            ){
+                rejectCommandRecording(operationName, FOUNDATION_TEXT("TLAS handle is stale, retagged, or outside the recordable heap"));
+                return;
+            }
+            AccelStruct* const accelStruct = heap.m_accelStructResources[slot].get();
+            Buffer* const backingBuffer = accelStruct ? accelStruct->getBackingBuffer() : nullptr;
+            if(
+                !m_device.isAccelStructReadyForGpuUse(accelStruct)
+                || !backingBuffer
+                || !isBufferAdmittedToCommandQueue(*backingBuffer)
+                || !accelStruct->m_isTopLevelAtCreation
+            ){
+                rejectCommandRecording(operationName, FOUNDATION_TEXT("retained top-level acceleration structure is not live or ready"));
+                return;
+            }
         }
     }
 
@@ -452,7 +457,6 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
         && cachedOffsets.pipelineLayout == pipelineBindings.pipelineLayout
         && cachedOffsets.descriptorGeneration == managerSnapshot->generation
         && cachedOffsets.hasAccelStruct == bindAccelStruct
-        && cachedOffsets.accelStructHandle == accelStructHandle
         && cachedOffsets.resourceOffset == resourceBlock.offsetBytes
         && cachedOffsets.samplerOffset == samplerBlock.offsetBytes
         && (!bindAccelStruct || cachedOffsets.accelStructOffset == accelStructBlock.offsetBytes)
@@ -486,7 +490,6 @@ void CommandList::bindDescriptorBufferHeapNative(GpuDescriptorHeap& heap, const 
     cachedOffsets.resourceOffset = resourceBlock.offsetBytes;
     cachedOffsets.samplerOffset = samplerBlock.offsetBytes;
     cachedOffsets.accelStructOffset = accelStructBlock.offsetBytes;
-    cachedOffsets.accelStructHandle = accelStructHandle;
     cachedOffsets.hasAccelStruct = bindAccelStruct;
     cachedOffsets.valid = true;
 }

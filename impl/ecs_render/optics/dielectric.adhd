@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/assets_graphics/common/shader_math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -51,18 +51,6 @@ NwbDielectricInterface NwbDielectricTransmit(in VectorSingle direction, in Vecto
     result.direction = NwbSafeNormalize(eta * dir3 + (eta * cosineIncident - cosineTransmitted) * norm3, dir3).xyz;
     result.radianceTransmission = cast<f16>(Min((1.0f - result.reflectedFraction) * (eta * eta), s_DielectricRadianceTransmissionMax));
     return result;
-}
-
-VectorHalf NwbDielectricAbsorptionCoefficient(in VectorHalf unitSurvival){
-    const VectorHalf minSurvival = VectorHalf(cast<f16>(s_AbsorptionSurvivalMin));
-    const VectorHalf clamped = Clamp(VectorHalf(unitSurvival.xyz, 1.0h), minSurvival, VectorHalf(1.0h));
-    return VectorHalf((-Log(clamped)).xyz, 0.0h);
-}
-
-VectorHalf NwbDielectricBeerTransmission(in VectorHalf absorption, in f32 distance){
-    const VectorSingle absorption3 = VectorSingle(cast<f32>(absorption.x), cast<f32>(absorption.y), cast<f32>(absorption.z), 0.0f);
-    const VectorSingle transmitted = Exp(-absorption3 * Max(distance, 0.0f));
-    return VectorHalf(cast<f16>(transmitted.x), cast<f16>(transmitted.y), cast<f16>(transmitted.z), 0.0h);
 }
 
 

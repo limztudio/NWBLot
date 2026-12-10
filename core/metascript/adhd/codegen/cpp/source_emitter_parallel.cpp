@@ -41,9 +41,15 @@ void AppendTaskOptions(MString& out, const Stmt& stmt){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] b8 StmtsContainTaskScope(const Span<const Stmt* const> statements)noexcept{
-    for(const Stmt* s : statements){
-        if(s && ParallelStatementEmitter::StmtUsesTaskScope(*s))
+[[nodiscard]] b8 ExprUsesTaskScopeLambda(const Expr* const expr)noexcept{
+    if(!expr)
+        return false;
+    if((expr->kind == ExprKind::Lambda && expr->lambdaUsesTaskScope) || expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel)
+        return true;
+    if(ExprUsesTaskScopeLambda(expr->lhs) || ExprUsesTaskScopeLambda(expr->rhs))
+        return true;
+    for(const Expr* const arg : expr->arguments){
+        if(ExprUsesTaskScopeLambda(arg))
             return true;
     }
     return false;
@@ -84,34 +90,62 @@ void ParallelStatementEmitter::BlockTaskScopeTracker::afterStatement(MString& ou
         ParallelStatementEmitter(m_emitter).emitTaskScopeJoinGuard(out, indent, m_emitter.m_taskGuardCounter++);
 }
 
-b8 ParallelStatementEmitter::StmtUsesTaskScope(const Stmt& stmt)noexcept{
+b8 ParallelStatementEmitter::StmtsUseTaskScope(const Span<const Stmt* const> statements, const b8 includeNestedLambdasAndGpuFor)noexcept{
+    for(const Stmt* s : statements){
+        if(s && StmtUsesTaskScope(*s, includeNestedLambdasAndGpuFor))
+            return true;
+    }
+    return false;
+}
+
+b8 ParallelStatementEmitter::StmtUsesTaskScope(const Stmt& stmt, const b8 includeNestedLambdasAndGpuFor)noexcept{
     switch(stmt.kind){
     case StmtKind::ParallelForRange:
     case StmtKind::ParallelForIndex:
     case StmtKind::ParallelBlock:
     case StmtKind::ParallelCall:
         return true;
+    case StmtKind::GpuFor:
+        if(includeNestedLambdasAndGpuFor && stmt.gpuCpuThresholdParallel)
+            return true;
+        break;
     case StmtKind::ExprStmt:
-        return IsParallelWaitCallExpr(stmt.expr) || (stmt.expr && stmt.expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel);
+        if(IsParallelWaitCallExpr(stmt.expr) || (stmt.expr && stmt.expr->gpuKernelCallKind == Expr::GpuKernelCallKind::RunCpuParallel))
+            return true;
+        break;
     case StmtKind::Block:
     case StmtKind::While:
     case StmtKind::DoWhile:
     case StmtKind::ForRange:
     case StmtKind::ForIndex:
-        return __hidden_adhd_source_emitter_parallel::StmtsContainTaskScope(stmt.statements);
+        if(StmtsUseTaskScope(stmt.statements, includeNestedLambdasAndGpuFor))
+            return true;
+        break;
     case StmtKind::If:
-        return __hidden_adhd_source_emitter_parallel::StmtsContainTaskScope(stmt.statements)
-            || __hidden_adhd_source_emitter_parallel::StmtsContainTaskScope(stmt.elseStatements);
-    case StmtKind::Switch:{
+        if(StmtsUseTaskScope(stmt.statements, includeNestedLambdasAndGpuFor)
+            || StmtsUseTaskScope(stmt.elseStatements, includeNestedLambdasAndGpuFor))
+            return true;
+        break;
+    case StmtKind::Switch:
         for(const SwitchCase& sc : stmt.switchCases){
-            if(__hidden_adhd_source_emitter_parallel::StmtsContainTaskScope(sc.statements))
+            if(StmtsUseTaskScope(sc.statements, includeNestedLambdasAndGpuFor))
                 return true;
         }
-        return false;
-    }
+        break;
     default:
-        return false;
+        break;
     }
+    if(!includeNestedLambdasAndGpuFor)
+        return false;
+    if(__hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(stmt.expr)
+        || __hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(stmt.condition)
+        || __hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(stmt.stepExpr))
+        return true;
+    for(const Expr* const arg : stmt.arguments){
+        if(__hidden_adhd_source_emitter_parallel::ExprUsesTaskScopeLambda(arg))
+            return true;
+    }
+    return stmt.initStmt != nullptr && StmtUsesTaskScope(*stmt.initStmt, true);
 }
 
 b8 ParallelStatementEmitter::StatementsContainAsyncParallelStmt(const Span<const Stmt* const> statements)noexcept{

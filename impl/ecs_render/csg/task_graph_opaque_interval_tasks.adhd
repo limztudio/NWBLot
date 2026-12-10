@@ -13,8 +13,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum<u8> OpaqueCsgComputeIntervalPass{ ReceiverSpan, Combine }
-
 class OpaqueCsgIntervalRecordInputs{
     public mut RendererMaterialSystem materialSystem;
     public mut RendererCsgSystem csgSystem;
@@ -45,31 +43,10 @@ class OpaqueCsgIntervalRecordInputs{
     }
 }
 
-class OpaqueCsgComputeIntervalGraphTask{
-    public OpaqueCsgIntervalRecordInputs inputs;
-    public OpaqueCsgComputeIntervalPass pass;
-    public OpaqueCsgComputeIntervalGraphTask(
-        mut RendererMaterialSystem materials,
-        mut RendererCsgSystem csg,
-        mut DeferredFrameTargets targets,
-        in borrow GraphicsPrefixTimingTicket ticket,
-        in borrow b8 meshReady,
-        in borrow b8 shadingReady,
-        in OpaqueCsgComputeIntervalPass pass
-    ){
-        this.inputs = OpaqueCsgIntervalRecordInputs(materials, csg, targets, ticket, meshReady, shadingReady);
-        this.pass = pass;
-    }
-    public GpuTaskCommandRequirements commandRequirements()const{ return SharedComputeEmulationCommandRequirements(true); }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
-}
-
 class OpaqueCsgIntervalSampleGraphTask{
     public OpaqueCsgIntervalRecordInputs inputs;
     public mut GraphicsRuntime graphics;
     public MaterialPassDrawItems csgDrawItems;
-    public b8 materialFrameStatesGraphOwned = false;
-    public b8 materialGeometryStatesGraphOwned = false;
     public b8 csgComputeEmulationOutputStatesGraphOwned = false;
     public Optional<mut Optional<GpuTimingMeasure>> opaqueCsgComputeEmulationTiming;
 
@@ -85,12 +62,8 @@ class OpaqueCsgIntervalSampleGraphTask{
         this.inputs = OpaqueCsgIntervalRecordInputs(materials, csg, targets, ticket, meshReady, shadingReady);
         this.graphics = graphics;
     }
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Graphics | GpuQueueCapability::Compute); }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
-    public void discarded(){
-        if(this.opaqueCsgComputeEmulationTiming.has_value())
-            DiscardGpuTimingMeasure(this.opaqueCsgComputeEmulationTiming.value());
-    }
+
+    public b8 record(mut CommandList commands)const;
 }
 
 

@@ -15,23 +15,17 @@ class ShadowVisibilityGraphContext{
     public mut GraphicsRuntime graphics;
     public mut GpuTaskGraph graph;
     public mut RendererRayTracingSystem rayTracing;
-    public mut GpuPersistentResourceStateCache shadowComputeState;
-    public mut GpuPersistentResourceStateCache shadowReturnState;
     public in b8 shadowPrepared;
 
     public ShadowVisibilityGraphContext(
         mut GraphicsRuntime graphics,
         mut GpuTaskGraph graph,
         mut RendererRayTracingSystem rayTracing,
-        mut GpuPersistentResourceStateCache shadowComputeState,
-        mut GpuPersistentResourceStateCache shadowReturnState,
         in borrow b8 shadowPrepared
     ){
         this.graphics = graphics;
         this.graph = graph;
         this.rayTracing = rayTracing;
-        this.shadowComputeState = shadowComputeState;
-        this.shadowReturnState = shadowReturnState;
         this.shadowPrepared = shadowPrepared;
     }
 }

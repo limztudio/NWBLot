@@ -36,6 +36,7 @@ public:
 public:
     void setReservedShaderDefines(const Span<const MStringView> reservedDefines)noexcept{
         m_reservedShaderDefines = reservedDefines;
+        m_stmtParser.setReservedShaderDefines(reservedDefines);
     }
 
     [[nodiscard]] b8 parseTranslationUnit(TranslationUnit& outUnit);
@@ -49,6 +50,15 @@ private:
         MStringView slangRequiredHeader;
         b8 isSlangExtern = false;
     };
+
+    template<typename DeclT>
+    static void ApplyExternBindingAttrs(DeclT& decl, const ExternBindingAttrs& extAttrs)noexcept{
+        decl.cppExportName = extAttrs.cppExportName;
+        decl.requiredHeader = extAttrs.cppRequiredHeader;
+        decl.slangExportName = extAttrs.slangExportName;
+        decl.slangRequiredHeader = extAttrs.slangRequiredHeader;
+        decl.isSlangExtern = extAttrs.isSlangExtern;
+    }
 
     struct ImportedTokenOrigin{
         b8 isImported = false;

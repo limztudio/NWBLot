@@ -929,25 +929,21 @@ void CollideHullAndMeshMulti(
                     continue;
 
                 u32 winKind = 0u;
-                f32 winSep = sepTri;
-                VectorSingle winNInB = -triNLocal;
-                if(bestHullSep > winSep + 1.0e-4f){
-                    winKind = 1u;
-                    winSep = bestHullSep;
-                    winNInB = bestHullN;
-                }
-                if(bestEdgeSep > winSep + 5.0e-4f){
-                    if((edgeFlags & (1u << bestEdgeTriIdx)) != 0u && sepTri >= bestEdgeSep - 0.05f){
-                        winKind = 0u;
-                        winSep = sepTri;
-                        winNInB = -triNLocal;
-                    }
-                    else{
-                        winKind = 2u;
-                        winSep = bestEdgeSep;
-                        winNInB = bestEdgeAxis;
-                    }
-                }
+                f32 winSep = 0.0f;
+                VectorSingle winNInB(0.0f);
+                NwbPhysicsSelectHullTriangleSatAxis(
+                    sepTri,
+                    triNLocal,
+                    bestHullSep,
+                    bestHullN,
+                    bestEdgeSep,
+                    bestEdgeAxis,
+                    edgeFlags,
+                    bestEdgeTriIdx,
+                    winKind,
+                    winSep,
+                    winNInB
+                );
 
                 if(cullBackFaces && Vector3Dot(-winNInB, triNLocal).x <= 0.0f)
                     continue;

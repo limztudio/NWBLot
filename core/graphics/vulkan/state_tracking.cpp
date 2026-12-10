@@ -195,42 +195,6 @@ void StateTracker::appendKeepInitialStateBarriers(TrackedCommandBuffer& commandB
     }
 }
 
-b8 StateTracker::isUavBarrierEnabledForTexture(Texture& texture)const noexcept{
-    if(m_textureUavBarriers.empty())
-        return true;
-    const auto found = m_textureUavBarriers.find(MakeNotNull(&texture));
-    return found == m_textureUavBarriers.end() || found.value().enableBarriers;
-}
-
-b8 StateTracker::isUavBarrierEnabledForBuffer(Buffer& buffer)const noexcept{
-    if(m_bufferUavBarriers.empty())
-        return true;
-    const auto found = m_bufferUavBarriers.find(MakeNotNull(&buffer));
-    return found == m_bufferUavBarriers.end() || found.value().enableBarriers;
-}
-
-void StateTracker::setEnableUavBarriersForTexture(Texture& texture, b8 enableBarriers){
-    auto found = m_textureUavBarriers.find(MakeNotNull(&texture));
-    if(found != m_textureUavBarriers.end()){
-        found.value().enableBarriers = enableBarriers;
-        return;
-    }
-
-    if(!m_textureUavBarriers.emplace(MakeNotNull(&texture), TextureUavBarrierPolicyValue{ TextureHandle(&texture, TextureHandle::deleter_type(&m_context.objectArena)), enableBarriers }).second)
-        FOUNDATION_ASSERT(false);
-}
-
-void StateTracker::setEnableUavBarriersForBuffer(Buffer& buffer, b8 enableBarriers){
-    auto found = m_bufferUavBarriers.find(MakeNotNull(&buffer));
-    if(found != m_bufferUavBarriers.end()){
-        found.value().enableBarriers = enableBarriers;
-        return;
-    }
-
-    if(!m_bufferUavBarriers.emplace(MakeNotNull(&buffer), BufferUavBarrierPolicyValue{ BufferHandle(&buffer, BufferHandle::deleter_type(&m_context.objectArena)), enableBarriers }).second)
-        FOUNDATION_ASSERT(false);
-}
-
 Expected<ResourceStates::Mask> StateTracker::getTransientTextureState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept{
     const TextureDesc& desc = texture.getCreationDescription();
     if(mipLevel >= desc.mipLevels || arraySlice >= desc.arraySize)
@@ -288,6 +252,48 @@ void StateTracker::beginTrackingResolvedTransientTexture(Texture& texture, const
     }
 }
 
+b8 StateTracker::tryTransitionSingleSubresourceTransientTexture(
+    Texture& texture,
+    const MipLevel mipLevel,
+    const ArraySlice arraySlice,
+    const ResourceStates::Mask stateBits,
+    const b8 checkRecentCache,
+    const b8 uavBarrierEnabled,
+    const b8 forceMemoryDependency,
+    ResourceStates::Mask& outOldState
+){
+    const TextureSubresourceStateKey key{ &texture, mipLevel, arraySlice };
+    if(checkRecentCache){
+        ResourceStates::Mask recentState = ResourceStates::Unknown;
+        if(findRecentTextureState(key, recentState) && recentState == stateBits)
+            return false;
+    }
+
+    auto existing = !m_textureStates.empty() ? m_textureStates.find(key) : m_textureStates.end();
+    const ResourceStates::Mask subresourceOldState = existing != m_textureStates.end()
+        ? existing.value().state
+        : ((texture.m_creationDesc.keepInitialState && texture.isRetainedSubresourceStateKnown(arraySlice, mipLevel)) ? texture.m_creationDesc.initialState : ResourceStates::Unknown);
+
+    if(!VulkanStateTrackingDetail::NeedsResourceStateBarrier(subresourceOldState, stateBits, uavBarrierEnabled, forceMemoryDependency)){
+        if(checkRecentCache && existing != m_textureStates.end())
+            updateRecentTextureCache(key, stateBits);
+        return false;
+    }
+
+    if(existing != m_textureStates.end()){
+        existing.value().state = stateBits;
+        existing.value().dirtyWrite = false;
+    }
+    else{
+        m_textureStates.emplace(key, TextureSubresourceState{ stateBits, false });
+        if(texture.m_creationDesc.keepInitialState)
+            m_hasKeepInitialStateTextures = true;
+    }
+    updateRecentTextureCache(key, stateBits);
+    outOldState = subresourceOldState;
+    return true;
+}
+
 void StateTracker::markTextureSubresourcesDirtyWrite(Texture& texture, const TextureSubresourceSet& resolvedSubresources, const b8 dirtyWrite){
     if(isPermanentTexture(texture))
         return;
@@ -342,40 +348,6 @@ void StateTracker::seedResolvedTransientTexture(Texture& texture, const TextureS
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void CommandList::setEnableUavBarriersForTexture(Texture* texture, b8 enableBarriers){
-    if(!texture)
-        return;
-    constexpr TStringView s_OperationName = FOUNDATION_TEXT("set texture UAV-barrier policy");
-    if(!validateCommandRecordingScope(s_OperationName))
-        return;
-    if(!isTextureReadyForCommandQueue(texture)){
-        rejectCommandRecording(s_OperationName, s_TextureNotReadyForQueueReason);
-        return;
-    }
-    m_stateTracker.setEnableUavBarriersForTexture(*texture, enableBarriers);
-}
-
-void CommandList::setEnableUavBarriersForBuffer(Buffer* buffer, b8 enableBarriers){
-    if(!buffer)
-        return;
-    constexpr TStringView s_OperationName = FOUNDATION_TEXT("set buffer UAV-barrier policy");
-    if(!validateCommandRecordingScope(s_OperationName))
-        return;
-    if(!isBufferReadyForCommandQueue(buffer)){
-        rejectCommandRecording(s_OperationName, s_BufferNotReadyForQueueReason);
-        return;
-    }
-    m_stateTracker.setEnableUavBarriersForBuffer(*buffer, enableBarriers);
-}
-
-void CommandList::setEnableAutomaticBarriers(const b8 enable){
-    if(!validateCommandRecordingScope(FOUNDATION_TEXT("set automatic-barrier policy")))
-        return;
-    m_enableAutomaticBarriers = enable;
-    if(enable && !m_renderPassActive && (!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty()))
-        commitBarriers();
-}
 
 b8 CommandList::resolveTrackedTextureSubresources(Texture* const texture, TextureSubresourceSet subresources, const ResourceStates::Mask stateBits, const TStringView operationName, TextureSubresourceSet& outResolvedSubresources){
     if(!texture)

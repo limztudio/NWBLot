@@ -5,13 +5,10 @@
 #include <impl/assets_graphics/cook_types.adhd>
 #include <impl/assets_material/cook_entry.adhd>
 #include <impl/assets_shader/cook_shader_metadata.adhd>
-#include <impl/ecs_render/material/pipeline_enums.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-const Array<StringView, 1u> s_ExternallyPlannedMacroIncludes(s_CsgProjectEvaluatorModuleDefineName);
 
 b8 ValidateInsertedCsgClipImplicitDefine(in b8 inserted, in StringView defineName, in StringView entryName){
     if(inserted)

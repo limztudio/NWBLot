@@ -42,23 +42,225 @@ void ComputeAlignedDirtyUploadRange(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class GpuReadbackHandle<T>{
-    private BufferHandle m_stagingBuffer;
-    private u64 m_capacityBytes = 0u;
-    private u32 m_elementCount = 0u;
+class GpuTokenCompletionEntry{
+    public QueueSubmissionToken token;
+    public CpuTaskHandle completionTask;
+    public b8 completed = false;
+}
+
+class GpuSubmissionCompletionFrontier{
+    private Vector<GpuTokenCompletionEntry> m_entries;
+
+    public void clear(){
+        this.m_entries.clear();
+    }
+
+    public b8 empty()const{
+        return this.m_entries.empty();
+    }
+
+    public void recordToken(mut Device device, in QueueSubmissionToken token){
+        if(!token.valid() || !token.hasPhysicalQueueIdentity())
+            return;
+
+        for(mut GpuTokenCompletionEntry entry : this.m_entries){
+            if(
+                entry.token.physicalQueueIndex == token.physicalQueueIndex
+                && entry.token.deviceGeneration == token.deviceGeneration
+                && entry.token.queue == token.queue
+            ){
+                if(token.value <= entry.token.value)
+                    return;
+                entry.token = token;
+                entry.completed = false;
+                entry.completionTask = CpuTaskHandle();
+                const auto handleRes = device.createSubmissionCompletionTask(token);
+                if(handleRes.has_value())
+                    entry.completionTask = handleRes.value();
+                return;
+            }
+        }
+
+        GpuTokenCompletionEntry created;
+        created.token = token;
+        const auto handleRes = device.createSubmissionCompletionTask(token);
+        if(handleRes.has_value())
+            created.completionTask = handleRes.value();
+        this.m_entries.push_back(created);
+    }
+
+    public b8 isComplete(mut Device device){
+        const u16 deviceGeneration = device.getDeviceGeneration();
+        mut CpuTaskScheduler scheduler = device.getCpuScheduler();
+        for(mut GpuTokenCompletionEntry entry : this.m_entries){
+            if(entry.completed)
+                continue;
+            if(!entry.token.valid() || entry.token.deviceGeneration != deviceGeneration){
+                entry.completed = true;
+                entry.completionTask = CpuTaskHandle();
+                continue;
+            }
+            if(entry.completionTask.valid()){
+                if(scheduler.isComplete(entry.completionTask)){
+                    entry.completed = true;
+                    entry.completionTask = CpuTaskHandle();
+                    continue;
+                }
+                return false;
+            }
+            const auto handleRes = device.createSubmissionCompletionTask(entry.token);
+            if(handleRes.has_value()){
+                entry.completionTask = handleRes.value();
+                if(scheduler.isComplete(entry.completionTask)){
+                    entry.completed = true;
+                    entry.completionTask = CpuTaskHandle();
+                    continue;
+                }
+                return false;
+            }
+            if(!device.isSubmissionTokenComplete(entry.token))
+                return false;
+            entry.completed = true;
+        }
+        return true;
+    }
+
+    public void collectIncompleteTokens(in u16 deviceGeneration, mut Vector<QueueSubmissionToken> outTokens)const{
+        for(in GpuTokenCompletionEntry entry : this.m_entries){
+            if(!entry.completed && entry.token.valid() && entry.token.deviceGeneration == deviceGeneration)
+                outTokens.push_back(entry.token);
+        }
+    }
+
+    public void markTokensCompleted(in Span<QueueSubmissionToken> completedTokens){
+        for(in QueueSubmissionToken token : completedTokens){
+            if(!token.valid() || !token.hasPhysicalQueueIdentity())
+                continue;
+            for(mut GpuTokenCompletionEntry entry : this.m_entries){
+                if(
+                    entry.token.physicalQueueIndex == token.physicalQueueIndex
+                    && entry.token.deviceGeneration == token.deviceGeneration
+                    && entry.token.queue == token.queue
+                    && entry.token.value <= token.value
+                ){
+                    entry.completed = true;
+                    entry.completionTask = CpuTaskHandle();
+                }
+            }
+        }
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuReadbackSubmissionTracker{
+    private Optional<mut Device> m_device;
+    private CpuTaskHandle m_completionTask;
+    private u32 m_count = 0u;
     private QueueSubmissionToken m_token;
     private b8 m_pending = false;
+
+    public b8 pending()const{
+        return this.m_pending;
+    }
+
+    public u32 count()const{
+        return this.m_count;
+    }
+
+    public in QueueSubmissionToken token()const{
+        return this.m_token;
+    }
+
+    public void setDevice(mut Device device){
+        this.m_device = Optional<mut Device>(device);
+    }
+
+    public void markScheduled(in u32 count){
+        this.m_count = count;
+        this.m_token = QueueSubmissionToken();
+        this.m_completionTask = CpuTaskHandle();
+        this.m_pending = true;
+    }
+
+    public b8 rejectIfInFlightAndClearCompletedPending(mut Device device){
+        if(!this.m_pending)
+            return true;
+        if(!this.m_token.valid() || !this.isReady(device))
+            return false;
+        this.cancel();
+        return true;
+    }
+
+    public void attachToken(in QueueSubmissionToken token){
+        if(!this.m_pending)
+            return;
+        this.m_token = token;
+        this.m_completionTask = CpuTaskHandle();
+        if(this.m_device.has_value() && token.valid() && token.hasPhysicalQueueIdentity()){
+            mut Device device = this.m_device.value();
+            if(token.deviceGeneration == device.getDeviceGeneration()){
+                const auto taskRes = device.createSubmissionCompletionTask(token);
+                if(taskRes.has_value())
+                    this.m_completionTask = taskRes.value();
+            }
+        }
+    }
+
+    public b8 isReady(mut Device device)const{
+        if(!this.m_pending || !this.m_token.valid())
+            return false;
+        if(this.m_completionTask.valid() && this.m_token.deviceGeneration == device.getDeviceGeneration())
+            return device.getCpuScheduler().isComplete(this.m_completionTask);
+        return device.isSubmissionTokenComplete(this.m_token);
+    }
+
+    public b8 prepareWait(mut Device device){
+        if(!this.m_pending)
+            return false;
+        if(this.m_token.valid() && !device.waitForSubmissionToken(this.m_token)){
+            this.cancel();
+            return false;
+        }
+        return true;
+    }
+
+    public u32 takeCountForRead(){
+        const u32 count = this.m_count;
+        this.cancel();
+        return count;
+    }
+
+    public void cancel(){
+        this.m_pending = false;
+        this.m_count = 0u;
+        this.m_token = QueueSubmissionToken();
+        this.m_completionTask = CpuTaskHandle();
+    }
+
+    public void release(){
+        this.cancel();
+        this.m_device = Optional<mut Device>();
+    }
+}
+
+class GpuReadbackHandle<T>{
+    private BufferHandle m_stagingBuffer;
+    private GpuReadbackSubmissionTracker m_tracker;
+    private u64 m_capacityBytes = 0u;
 
     public b8 valid()const{
         return this.m_stagingBuffer.valid();
     }
 
     public b8 pending()const{
-        return this.m_pending;
+        return this.m_tracker.pending();
     }
 
     public u32 elementCount()const{
-        return this.m_elementCount;
+        return this.m_tracker.count();
     }
 
     public u64 capacityBytes()const{
@@ -66,11 +268,15 @@ class GpuReadbackHandle<T>{
     }
 
     public in QueueSubmissionToken token()const{
-        return this.m_token;
+        return this.m_tracker.token();
     }
 
     public in BufferHandle stagingBuffer()const{
         return this.m_stagingBuffer;
+    }
+
+    private b8 rejectIfInFlightAndClearCompletedPending(mut Device device){
+        return this.m_tracker.rejectIfInFlightAndClearCompletedPending(device);
     }
 
     public b8 ensureStagingCapacity(
@@ -81,8 +287,13 @@ class GpuReadbackHandle<T>{
     ){
         const u64 byteSize = cast<u64>(elementCount) * cast<u64>(size_of<T>());
         const u64 requiredBytes = Max<u64>(4u, AlignUp<u64>(byteSize, cast<u64>(4u)));
-        if(this.m_stagingBuffer.valid() && this.m_capacityBytes >= requiredBytes)
+        if(this.m_stagingBuffer.valid() && this.m_capacityBytes >= requiredBytes){
+            this.m_tracker.setDevice(device);
             return true;
+        }
+        if(!this.rejectIfInFlightAndClearCompletedPending(device))
+            return false;
+        this.m_tracker.setDevice(device);
 
         const usize grownBytes = NextGrowingCapacity(cast<usize>(this.m_capacityBytes), cast<usize>(requiredBytes), 4u);
         const u64 allocBytes = Max<u64>(requiredBytes, AlignUp<u64>(cast<u64>(grownBytes), cast<u64>(4u)));
@@ -111,6 +322,8 @@ class GpuReadbackHandle<T>{
         in ResourceQueueSharing sharing,
         in Name debugName
     ){
+        if(!this.rejectIfInFlightAndClearCompletedPending(device))
+            return false;
         const u64 rawByteSize = cast<u64>(elementCount) * cast<u64>(size_of<T>());
         const u64 copyByteSize = Max<u64>(4u, AlignUp<u64>(rawByteSize, cast<u64>(4u)));
         if(!this.ensureStagingCapacity(device, elementCount, sharing, debugName))
@@ -127,22 +340,48 @@ class GpuReadbackHandle<T>{
             cmd.copyBuffer(this.m_stagingBuffer.deref(), 0u, srcBuffer, srcOffsetBytes, actualCopyBytes);
         }
 
-        this.m_elementCount = elementCount;
-        this.m_token = QueueSubmissionToken();
-        this.m_pending = true;
+        this.m_tracker.markScheduled(elementCount);
         return true;
     }
 
     public void markGraphCopyScheduled(in u32 elementCount){
-        this.m_elementCount = elementCount;
-        this.m_token = QueueSubmissionToken();
-        this.m_pending = true;
+        this.m_tracker.markScheduled(elementCount);
+    }
+
+    public Expected<GpuTaskId> scheduleGraphReadback(
+        mut GpuTaskGraph graph,
+        in GpuTaskDesc desc,
+        mut Device device,
+        in GpuGraphResourceId sourceBuffer,
+        in u32 elementCount,
+        in u64 srcOffsetBytes,
+        in ResourceQueueSharing sharing,
+        in Name debugName,
+        in GpuTaskLifecycleHooks hooks
+    ){
+        if(!this.rejectIfInFlightAndClearCompletedPending(device))
+            return MakeUnexpected(Failure());
+        if(elementCount == 0u || !this.ensureStagingCapacity(device, elementCount, sharing, debugName))
+            return MakeUnexpected(Failure());
+
+        const u64 rawByteSize = cast<u64>(elementCount) * cast<u64>(size_of<T>());
+        GpuReadbackBufferTaskDesc rbDesc;
+        rbDesc.setSource(sourceBuffer)
+            .setSourceOffsetBytes(srcOffsetBytes)
+            .setStagingBuffer(this.m_stagingBuffer)
+            .setDestinationOffsetBytes(0u)
+            .setDataSizeBytes(rawByteSize)
+            .setHooks(hooks)
+        ;
+        const Expected<GpuTaskId> task = graph.addReadbackBufferTask(desc, rbDesc);
+        if(!task.has_value())
+            return task;
+        this.markGraphCopyScheduled(elementCount);
+        return task;
     }
 
     public void attachToken(in QueueSubmissionToken token){
-        if(!this.m_pending)
-            return;
-        this.m_token = token;
+        this.m_tracker.attachToken(token);
     }
 
     public void accepted(in QueueSubmissionToken token){
@@ -154,9 +393,7 @@ class GpuReadbackHandle<T>{
     }
 
     public b8 isReady(mut Device device)const{
-        if(!this.m_pending || !this.m_token.valid())
-            return false;
-        return device.isSubmissionTokenComplete(this.m_token);
+        return this.m_tracker.isReady(device);
     }
 
     public b8 tryRead(mut Device device, mut Vector<T> outValues){
@@ -172,32 +409,23 @@ class GpuReadbackHandle<T>{
     }
 
     public b8 waitAndRead(mut Device device, mut Vector<T> outValues){
-        if(!this.m_pending)
+        if(!this.m_tracker.prepareWait(device))
             return false;
-        if(this.m_token.valid() && !device.waitForSubmissionToken(this.m_token)){
-            this.cancel();
-            return false;
-        }
         return this.readMappedStaging(device, outValues);
     }
 
     public void cancel(){
-        this.m_pending = false;
-        this.m_elementCount = 0u;
-        this.m_token = QueueSubmissionToken();
+        this.m_tracker.cancel();
     }
 
     public void release(){
-        this.cancel();
+        this.m_tracker.release();
         this.m_stagingBuffer.reset();
         this.m_capacityBytes = 0u;
     }
 
     private b8 readMappedStaging(mut Device device, mut Vector<T> outValues){
-        const u32 count = this.m_elementCount;
-        this.m_pending = false;
-        this.m_elementCount = 0u;
-        this.m_token = QueueSubmissionToken();
+        const u32 count = this.m_tracker.takeCountForRead();
         if(count == 0u){
             outValues.clear();
             return true;
@@ -209,10 +437,7 @@ class GpuReadbackHandle<T>{
     }
 
     private b8 readMappedStagingOne(mut Device device, mut T outValue){
-        const u32 count = this.m_elementCount;
-        this.m_pending = false;
-        this.m_elementCount = 0u;
-        this.m_token = QueueSubmissionToken();
+        const u32 count = this.m_tracker.takeCountForRead();
         if(count == 0u || !this.m_stagingBuffer.valid())
             return false;
         return device.readMappedBuffer(this.m_stagingBuffer.deref(), outValue, 0u);
@@ -386,26 +611,24 @@ class GpuReadbackRing<T, const usize SlotCount>{
 
 class GpuTextureReadbackHandle<T>{
     private StagingTextureHandle m_stagingTexture;
+    private GpuReadbackSubmissionTracker m_tracker;
     private TextureDesc m_cachedDesc;
     private TextureSlice m_slice;
-    private u32 m_texelCount = 0u;
-    private QueueSubmissionToken m_token;
-    private b8 m_pending = false;
 
     public b8 valid()const{
         return this.m_stagingTexture.valid();
     }
 
     public b8 pending()const{
-        return this.m_pending;
+        return this.m_tracker.pending();
     }
 
     public u32 texelCount()const{
-        return this.m_texelCount;
+        return this.m_tracker.count();
     }
 
     public in QueueSubmissionToken token()const{
-        return this.m_token;
+        return this.m_tracker.token();
     }
 
     private b8 matchesCachedDesc(in TextureDesc desc)const{
@@ -420,9 +643,18 @@ class GpuTextureReadbackHandle<T>{
             && this.m_cachedDesc.queueSharing == desc.queueSharing;
     }
 
+    private b8 rejectIfInFlightAndClearCompletedPending(mut Device device){
+        return this.m_tracker.rejectIfInFlightAndClearCompletedPending(device);
+    }
+
     public b8 ensureStagingTexture(mut Device device, in TextureDesc srcDesc){
-        if(this.matchesCachedDesc(srcDesc))
+        if(this.matchesCachedDesc(srcDesc)){
+            this.m_tracker.setDevice(device);
             return true;
+        }
+        if(!this.rejectIfInFlightAndClearCompletedPending(device))
+            return false;
+        this.m_tracker.setDevice(device);
         const Expected<StagingTextureHandle> stRes = device.createStagingTexture(srcDesc, CpuAccessMode::Read);
         if(!stRes.has_value())
             return false;
@@ -438,6 +670,8 @@ class GpuTextureReadbackHandle<T>{
         in TextureDesc srcDesc,
         in TextureSlice slice
     ){
+        if(!this.rejectIfInFlightAndClearCompletedPending(device))
+            return false;
         if(!this.ensureStagingTexture(device, srcDesc))
             return false;
         const TextureSlice resolved = slice.resolve(srcDesc);
@@ -447,16 +681,54 @@ class GpuTextureReadbackHandle<T>{
 
         cmd.copyTexture(this.m_stagingTexture.deref(), slice, srcTexture, slice);
         this.m_slice = slice;
-        this.m_texelCount = cast<u32>(texelCount64);
-        this.m_token = QueueSubmissionToken();
-        this.m_pending = true;
+        this.m_tracker.markScheduled(cast<u32>(texelCount64));
         return true;
     }
 
+    public b8 markGraphCopyScheduled(in TextureDesc srcDesc, in TextureSlice slice){
+        const TextureSlice resolved = slice.resolve(srcDesc);
+        const u64 texelCount64 = cast<u64>(resolved.width) * cast<u64>(resolved.height) * cast<u64>(resolved.depth);
+        if(texelCount64 > cast<u64>(u32.max))
+            return false;
+
+        this.m_slice = slice;
+        this.m_tracker.markScheduled(cast<u32>(texelCount64));
+        return true;
+    }
+
+    public Expected<GpuTaskId> scheduleGraphReadback(
+        mut GpuTaskGraph graph,
+        in GpuTaskDesc desc,
+        mut Device device,
+        in GpuGraphResourceId sourceTexture,
+        in TextureDesc srcDesc,
+        in TextureSlice slice
+    ){
+        if(!this.rejectIfInFlightAndClearCompletedPending(device))
+            return MakeUnexpected(Failure());
+        const TextureSlice resolved = slice.resolve(srcDesc);
+        const u64 texelCount64 = cast<u64>(resolved.width) * cast<u64>(resolved.height) * cast<u64>(resolved.depth);
+        if(texelCount64 > cast<u64>(u32.max))
+            return MakeUnexpected(Failure());
+        if(!this.ensureStagingTexture(device, srcDesc))
+            return MakeUnexpected(Failure());
+
+        GpuReadbackTextureTaskDesc rbDesc;
+        rbDesc.setSource(sourceTexture)
+            .setSourceSlice(slice)
+            .setStagingTexture(this.m_stagingTexture)
+            .setDestinationSlice(slice)
+        ;
+        const Expected<GpuTaskId> task = graph.addReadbackTextureTask(desc, rbDesc);
+        if(!task.has_value())
+            return task;
+        this.m_slice = slice;
+        this.m_tracker.markScheduled(cast<u32>(texelCount64));
+        return task;
+    }
+
     public void attachToken(in QueueSubmissionToken token){
-        if(!this.m_pending)
-            return;
-        this.m_token = token;
+        this.m_tracker.attachToken(token);
     }
 
     public void accepted(in QueueSubmissionToken token){
@@ -468,9 +740,7 @@ class GpuTextureReadbackHandle<T>{
     }
 
     public b8 isReady(mut Device device)const{
-        if(!this.m_pending || !this.m_token.valid())
-            return false;
-        return device.isSubmissionTokenComplete(this.m_token);
+        return this.m_tracker.isReady(device);
     }
 
     public b8 tryRead(mut Device device, mut Vector<T> outTexels){
@@ -480,33 +750,24 @@ class GpuTextureReadbackHandle<T>{
     }
 
     public b8 waitAndRead(mut Device device, mut Vector<T> outTexels){
-        if(!this.m_pending)
+        if(!this.m_tracker.prepareWait(device))
             return false;
-        if(this.m_token.valid() && !device.waitForSubmissionToken(this.m_token)){
-            this.cancel();
-            return false;
-        }
         return this.readMappedStaging(device, outTexels);
     }
 
     public void cancel(){
-        this.m_pending = false;
-        this.m_texelCount = 0u;
-        this.m_token = QueueSubmissionToken();
+        this.m_tracker.cancel();
     }
 
     public void release(){
-        this.cancel();
+        this.m_tracker.release();
         this.m_stagingTexture.reset();
         this.m_cachedDesc = TextureDesc();
     }
 
     private b8 readMappedStaging(mut Device device, mut Vector<T> outTexels){
-        const u32 count = this.m_texelCount;
+        const u32 count = this.m_tracker.takeCountForRead();
         const TextureSlice readSlice = this.m_slice;
-        this.m_pending = false;
-        this.m_texelCount = 0u;
-        this.m_token = QueueSubmissionToken();
         if(count == 0u){
             outTexels.clear();
             return true;

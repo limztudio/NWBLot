@@ -23,7 +23,7 @@ namespace __hidden_adhd_type_utils{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-inline constexpr Array<BuiltinObjectTypeInfo, 26> s_BuiltinObjectTypes = {{
+inline constexpr Array<BuiltinObjectTypeInfo, 30> s_BuiltinObjectTypes = {{
         { .adhdName = "String", .cppExportName = "AString", .byteSize = 32u, .byteAlign = 8u, .isArenaBacked = true, .isSelfDefaulted = true, .isNothrowDefaultConstructible = true, .isStringLike = true, .isStringSwitch = true, .isNonThreadSafeContainer = true, .isNwbMapKey = true, .isCopyMoveConstructible = true, .isAssignable = true, .formatArgWrapKind = 1u },
         { .adhdName = "StringView", .cppExportName = "AStringView", .byteSize = 16u, .byteAlign = 8u, .isNothrowDefaultConstructible = true, .isSmallValue = true, .isBorrowView = true, .isSingleValueCtor = true, .emitsBraceFieldInit = true, .isStringLike = true, .isStringSwitch = true, .isCopyMoveConstructible = true, .isAssignable = true },
         { .adhdName = "PlatformStringView", .cppExportName = "::TStringView", .requiredHeader = "<global/basic_string.h>", .byteSize = 16u, .byteAlign = 8u, .isNothrowDefaultConstructible = true, .isSmallValue = true, .isBorrowView = true, .emitsBraceFieldInit = true, .isCopyMoveConstructible = true, .isAssignable = true },
@@ -40,19 +40,50 @@ inline constexpr Array<BuiltinObjectTypeInfo, 26> s_BuiltinObjectTypes = {{
         { .adhdName = "GpuDualRawBuffer", .cppExportName = "::GpuDualRawBuffer", .requiredHeader = "<global/gpu_span.h>", .byteSize = 24u, .byteAlign = 8u, .isSelfDefaulted = true, .isNothrowDefaultConstructible = true, .isSmallValue = true, .isCopyMoveConstructible = true, .isAssignable = true },
         { .adhdName = "GpuDualCoherenceState", .cppExportName = "::GpuDualCoherenceState", .requiredHeader = "<global/gpu_span.h>", .byteSize = 1u, .byteAlign = 1u, .isSelfDefaulted = true, .isNothrowDefaultConstructible = true, .isSmallValue = true, .isCopyMoveConstructible = true, .isAssignable = true },
         { .adhdName = "GpuAccelStruct", .cppExportName = "::GpuAccelStruct", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isNothrowDefaultConstructible = true, .isSmallValue = true, .isSingleValueCtor = true, .isCopyMoveConstructible = true, .isAssignable = true },
+        { .adhdName = "GpuCpuAccelTriangle", .cppExportName = "::GpuCpuAccelTriangle", .requiredHeader = "<global/gpu_span.h>", .byteSize = 156u, .byteAlign = 4u, .isSelfDefaulted = true, .isNothrowDefaultConstructible = true, .isCopyMoveConstructible = true, .isAssignable = true },
+        { .adhdName = "GpuCpuAccelStruct", .cppExportName = "::GpuCpuAccelStruct", .requiredHeader = "<global/gpu_span.h>", .byteSize = 16u, .byteAlign = 8u, .isSelfDefaulted = true, .isNothrowDefaultConstructible = true, .isSmallValue = true, .isCopyMoveConstructible = true, .isAssignable = true },
+        { .adhdName = "GpuDualAccelStruct", .cppExportName = "::GpuDualAccelStruct", .requiredHeader = "<global/gpu_span.h>", .byteSize = 24u, .byteAlign = 8u, .isSelfDefaulted = true, .isNothrowDefaultConstructible = true, .isSmallValue = true, .isCopyMoveConstructible = true, .isAssignable = true },
         { .adhdName = "ByteAddressBuffer", .cppExportName = "ByteAddressBuffer", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
         { .adhdName = "RWByteAddressBuffer", .cppExportName = "RWByteAddressBuffer", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
         { .adhdName = "SamplerState", .cppExportName = "SamplerState", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
         { .adhdName = "SamplerComparisonState", .cppExportName = "SamplerComparisonState", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
         { .adhdName = "RaytracingAccelerationStructure", .cppExportName = "RaytracingAccelerationStructure", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
-        { .adhdName = "RayDesc", .cppExportName = "RayDesc", .byteSize = 32u, .byteAlign = 4u, .isSelfDefaulted = true, .isNothrowDefaultConstructible = true, .emitsBraceFieldInit = true, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
+        { .adhdName = "RayDesc", .cppExportName = "::GpuCpuRayDesc", .slangExportName = "RayDesc", .requiredHeader = "<global/gpu_span.h>", .byteSize = 32u, .byteAlign = 4u, .isSelfDefaulted = true, .isNothrowDefaultConstructible = true, .emitsBraceFieldInit = true, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
         { .adhdName = "BuiltInTriangleIntersectionAttributes", .cppExportName = "BuiltInTriangleIntersectionAttributes", .byteSize = 8u, .byteAlign = 4u, .isSelfDefaulted = true, .isNothrowDefaultConstructible = true, .emitsBraceFieldInit = true, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
+        { .adhdName = "HitObject", .cppExportName = "HitObject", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
         { .adhdName = "Std430DataLayout", .cppExportName = "Std430DataLayout", .byteSize = 1u, .byteAlign = 1u, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
         { .adhdName = "Std140DataLayout", .cppExportName = "Std140DataLayout", .byteSize = 1u, .byteAlign = 1u, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
         { .adhdName = "ScalarDataLayout", .cppExportName = "ScalarDataLayout", .byteSize = 1u, .byteAlign = 1u, .isCopyMoveConstructible = true, .isAssignable = true, .isShaderOnly = true },
 }};
 
-inline constexpr Array<BuiltinGenericTypeInfo, 61> s_BuiltinGenericTypes = {{
+inline constexpr Array<BuiltinEnumInfo, 2> s_BuiltinShaderEnums = {{
+        { .adhdName = "CoopVecMatrixLayout", .cppTypeName = "CoopVecMatrixLayout", .cppScopeName = "CoopVecMatrixLayout", .byteSize = 4u, .byteAlign = 4u, .isShaderOnly = true },
+        { .adhdName = "CoopVecComponentType", .cppTypeName = "CoopVecComponentType", .cppScopeName = "CoopVecComponentType", .byteSize = 4u, .byteAlign = 4u, .isShaderOnly = true },
+}};
+
+inline constexpr Array<BuiltinEnumEntryInfo, 19> s_BuiltinShaderEnumEntries = {{
+        { .adhdEnumName = "CoopVecMatrixLayout", .entryName = "RowMajor" },
+        { .adhdEnumName = "CoopVecMatrixLayout", .entryName = "ColumnMajor" },
+        { .adhdEnumName = "CoopVecMatrixLayout", .entryName = "InferencingOptimal" },
+        { .adhdEnumName = "CoopVecMatrixLayout", .entryName = "TrainingOptimal" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "FloatE4M3" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "FloatE5M2" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "Float16" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "Float32" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "Float64" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "SignedInt8" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "SignedInt16" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "SignedInt32" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "SignedInt64" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "SignedInt8Packed" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "UnsignedInt8" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "UnsignedInt16" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "UnsignedInt32" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "UnsignedInt64" },
+        { .adhdEnumName = "CoopVecComponentType", .entryName = "UnsignedInt8Packed" },
+}};
+
+inline constexpr Array<BuiltinGenericTypeInfo, 78> s_BuiltinGenericTypes = {{
         { .adhdName = "Vector", .reflectedLinearKind = ReflectedLinearKind::DynamicBack, .byteSize = 32u, .byteAlign = 8u, .isArenaBacked = true, .isSelfDefaulted = true, .isNonThreadSafeContainer = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
         { .adhdName = "ParallelVector", .reflectedLinearKind = ReflectedLinearKind::DynamicBack, .byteSize = 32u, .byteAlign = 8u, .isArenaBacked = true, .isSelfDefaulted = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
         { .adhdName = "ForwardList", .reflectedLinearKind = ReflectedLinearKind::ForwardList, .byteSize = 32u, .byteAlign = 8u, .isArenaBacked = true, .isSelfDefaulted = true, .isNonThreadSafeContainer = true, .isNonRandomAccessContainer = true, .isCopyMoveConstructible = true },
@@ -72,11 +103,14 @@ inline constexpr Array<BuiltinGenericTypeInfo, 61> s_BuiltinGenericTypes = {{
         { .adhdName = "Span", .byteSize = 16u, .byteAlign = 8u, .isSelfDefaulted = true, .isSmallValue = true, .isBorrowView = true, .emitsBraceFieldInit = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuSpan", .cppExportName = "::GpuSpan", .requiredHeader = "<global/gpu_span.h>", .byteSize = 12u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuDualSpan", .cppExportName = "::GpuDualSpan", .requiredHeader = "<global/gpu_span.h>", .byteSize = 32u, .byteAlign = 8u, .isSelfDefaulted = true, .isSmallValue = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
+        { .adhdName = "GpuDualBuffer", .cppExportName = "::GpuDualBuffer", .requiredHeader = "<global/gpu_span.h>", .byteSize = 24u, .byteAlign = 8u, .isSelfDefaulted = true, .isSmallValue = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
+        { .adhdName = "GpuDualTextureCube", .cppExportName = "::GpuDualTextureCube", .requiredHeader = "<global/gpu_span.h>", .byteSize = 56u, .byteAlign = 8u, .isSelfDefaulted = true, .isSmallValue = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuCpuTexture2D", .cppExportName = "::GpuCpuTexture2D", .requiredHeader = "<global/gpu_span.h>", .byteSize = 48u, .byteAlign = 8u, .isSelfDefaulted = true, .isSmallValue = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuCpuTexture3D", .cppExportName = "::GpuCpuTexture3D", .requiredHeader = "<global/gpu_span.h>", .byteSize = 56u, .byteAlign = 8u, .isSelfDefaulted = true, .isSmallValue = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuCpuTexture2DArray", .cppExportName = "::GpuCpuTexture2DArray", .requiredHeader = "<global/gpu_span.h>", .byteSize = 56u, .byteAlign = 8u, .isSelfDefaulted = true, .isSmallValue = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuCpuTextureCube", .cppExportName = "::GpuCpuTextureCube", .requiredHeader = "<global/gpu_span.h>", .byteSize = 48u, .byteAlign = 8u, .isSelfDefaulted = true, .isSmallValue = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuBuffer", .cppExportName = "::GpuBuffer", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
+        { .adhdName = "Ptr", .cppExportName = "::GpuPtr", .requiredHeader = "<global/gpu_span.h>", .byteSize = 8u, .byteAlign = 8u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuConstant", .cppExportName = "::GpuConstant", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuTexture2D", .cppExportName = "::GpuTexture2D", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuRWTexture2D", .cppExportName = "::GpuRWTexture2D", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
@@ -85,6 +119,10 @@ inline constexpr Array<BuiltinGenericTypeInfo, 61> s_BuiltinGenericTypes = {{
         { .adhdName = "GpuTexture2DArray", .cppExportName = "::GpuTexture2DArray", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuRWTexture2DArray", .cppExportName = "::GpuRWTexture2DArray", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
         { .adhdName = "GpuTextureCube", .cppExportName = "::GpuTextureCube", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isCopyMoveConstructible = true },
+        { .adhdName = "GpuTexture1D", .cppExportName = "::GpuTexture1D", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isCopyMoveConstructible = true },
+        { .adhdName = "GpuRWTexture1D", .cppExportName = "::GpuRWTexture1D", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isIndexableSequence = true, .isCopyMoveConstructible = true },
+        { .adhdName = "GpuTexture2DMS", .cppExportName = "::GpuTexture2DMS", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isCopyMoveConstructible = true },
+        { .adhdName = "GpuTextureCubeArray", .cppExportName = "::GpuTextureCubeArray", .requiredHeader = "<global/gpu_span.h>", .byteSize = 4u, .byteAlign = 4u, .isSelfDefaulted = true, .isSmallValue = true, .isSingleValueCtor = true, .isCopyMoveConstructible = true },
         { .adhdName = "Optional", .inlineLayoutKind = InlineLayoutKind::Optional, .isSelfDefaulted = true, .isBinarySerializable = true, .isSingleValueCtor = true, .isCopyMoveConstructible = true },
         { .adhdName = "Atomic", .inlineLayoutKind = InlineLayoutKind::Atomic },
         { .adhdName = "Expected", .paramKind = GenericParamKind::OneOrTwoType, .inlineLayoutKind = InlineLayoutKind::Expected, .isBinarySerializable = true, .isCopyMoveConstructible = true },
@@ -106,14 +144,24 @@ inline constexpr Array<BuiltinGenericTypeInfo, 61> s_BuiltinGenericTypes = {{
         { .adhdName = "Texture2DArray", .cppExportName = "Texture2DArray", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isShaderOnly = true },
         { .adhdName = "Texture3D", .cppExportName = "Texture3D", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isShaderOnly = true },
         { .adhdName = "TextureCube", .cppExportName = "TextureCube", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isShaderOnly = true },
+        { .adhdName = "Texture1D", .cppExportName = "Texture1D", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isShaderOnly = true },
+        { .adhdName = "Texture2DMS", .cppExportName = "Texture2DMS", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isShaderOnly = true },
+        { .adhdName = "TextureCubeArray", .cppExportName = "TextureCubeArray", .byteSize = 8u, .byteAlign = 8u, .isCopyMoveConstructible = true, .isShaderOnly = true },
         { .adhdName = "RWTexture2D", .cppExportName = "RWTexture2D", .byteSize = 8u, .byteAlign = 8u, .isIndexableSequence = true, .isCopyMoveConstructible = true, .isShaderOnly = true },
         { .adhdName = "RWTexture2DArray", .cppExportName = "RWTexture2DArray", .byteSize = 8u, .byteAlign = 8u, .isIndexableSequence = true, .isCopyMoveConstructible = true, .isShaderOnly = true },
         { .adhdName = "RWTexture3D", .cppExportName = "RWTexture3D", .byteSize = 8u, .byteAlign = 8u, .isIndexableSequence = true, .isCopyMoveConstructible = true, .isShaderOnly = true },
+        { .adhdName = "RWTexture1D", .cppExportName = "RWTexture1D", .byteSize = 8u, .byteAlign = 8u, .isIndexableSequence = true, .isCopyMoveConstructible = true, .isShaderOnly = true },
         { .adhdName = "UnboundedArray", .cppExportName = "UnboundedArray", .byteSize = 8u, .byteAlign = 8u, .isIndexableSequence = true, .isShaderOnly = true },
-        { .adhdName = "RayQuery", .cppExportName = "RayQuery", .paramKind = GenericParamKind::SingleConst, .byteSize = 8u, .byteAlign = 8u, .isSelfDefaulted = true, .isShaderOnly = true },
+        { .adhdName = "RayQuery", .cppExportName = "::GpuCpuRayQuery", .slangExportName = "RayQuery", .requiredHeader = "<global/gpu_span.h>", .paramKind = GenericParamKind::SingleConst, .byteSize = 8u, .byteAlign = 8u, .isSelfDefaulted = true, .isShaderOnly = true },
         { .adhdName = "OutputVertices", .cppExportName = "OutputVertices", .paramKind = GenericParamKind::TypeAndCount, .byteSize = 8u, .byteAlign = 8u, .isIndexableSequence = true, .isShaderOnly = true },
         { .adhdName = "OutputIndices", .cppExportName = "OutputIndices", .paramKind = GenericParamKind::TypeAndCount, .byteSize = 8u, .byteAlign = 8u, .isIndexableSequence = true, .isShaderOnly = true },
         { .adhdName = "OutputPrimitives", .cppExportName = "OutputPrimitives", .paramKind = GenericParamKind::TypeAndCount, .byteSize = 8u, .byteAlign = 8u, .isIndexableSequence = true, .isShaderOnly = true },
+        { .adhdName = "InputPatch", .cppExportName = "InputPatch", .paramKind = GenericParamKind::TypeAndCount, .byteSize = 8u, .byteAlign = 8u, .isIndexableSequence = true, .isShaderOnly = true },
+        { .adhdName = "OutputPatch", .cppExportName = "OutputPatch", .paramKind = GenericParamKind::TypeAndCount, .byteSize = 8u, .byteAlign = 8u, .isIndexableSequence = true, .isShaderOnly = true },
+        { .adhdName = "PointStream", .cppExportName = "PointStream", .byteSize = 8u, .byteAlign = 8u, .isShaderOnly = true },
+        { .adhdName = "LineStream", .cppExportName = "LineStream", .byteSize = 8u, .byteAlign = 8u, .isShaderOnly = true },
+        { .adhdName = "TriangleStream", .cppExportName = "TriangleStream", .byteSize = 8u, .byteAlign = 8u, .isShaderOnly = true },
+        { .adhdName = "CoopVec", .cppExportName = "CoopVec", .paramKind = GenericParamKind::TypeAndCount, .byteSize = 8u, .byteAlign = 8u, .isSelfDefaulted = true, .isIndexableSequence = true, .isCopyMoveConstructible = true, .isShaderOnly = true },
 }};
 
 inline constexpr Array<BuiltinNonCopyableBaseInterfaceInfo, 3> s_NonCopyableBaseInterfaces = {{
@@ -281,6 +329,7 @@ template<usize N>
 
 static_assert(AreAdhdNamesUnique(s_BuiltinObjectTypes));
 static_assert(AreObjectTypesValid(s_BuiltinObjectTypes));
+static_assert(AreAdhdNamesUnique(s_BuiltinShaderEnums));
 static_assert(AreAdhdNamesUnique(s_BuiltinGenericTypes));
 static_assert(AreAdhdNamesUnique(s_BuiltinUnalignedVectorTypes));
 static_assert(AreAdhdNamesUnique(s_BuiltinSimdVectorTypes));

@@ -81,12 +81,6 @@ class DiscardOnlyTaskPayload{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuTaskExternalStateSource MakeGpuPacketExternalStateSource(in borrow CommandListResourceStateHandoff state){
-    GpuTaskExternalStateSource source;
-    source.setState(state);
-    return source;
-}
-
 Expected<GpuTaskId> AddThrowingResetTask(mut GpuTaskGraph graph, in GpuTaskDesc desc, mut u32 destructions, mut u32 discards){
     return graph.addPayloadTaskFrom<GpuPacketThrowingResetTask>(desc,
         lambda[mut destructions, mut discards]() -> GpuPacketThrowingResetTask{ return GpuPacketThrowingResetTask(destructions, discards); });
@@ -718,24 +712,6 @@ void VerifyGpuPacket_RejectsAcceptedQueueFrontierTasksWithPrerequisites(){
         EXPECT_FALSE(Analyze(graph, operationScratch, analysis));
         EXPECT_EQ(analysis.diagnostic().status, GpuTaskGraphAnalysisStatus::InvalidAcceptedQueueFrontierTask);
         EXPECT_EQ(analysis.diagnostic().task, recovery);
-    }
-
-    {
-        GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-        CommandListResourceStateHandoff externalStateSource = CommandListResourceStateHandoff(testArena.arena);
-        ASSERT_FALSE(externalStateSource.valid());
-        Array<GpuTaskExternalStateSource, 1> externalStateSources = Array<GpuTaskExternalStateSource, 1>();
-        externalStateSources[0u] = MakeGpuPacketExternalStateSource(externalStateSource);
-        GpuTaskDesc recoveryDesc = GpuTaskDesc();
-        recoveryDesc.setIdentity(s_GpuCaseTaskGraphFrontierExternalStateRecovery);
-        recoveryDesc.setMarkerLabel("Frontier External State Recovery");
-        recoveryDesc.setScheduling(frontierScheduling);
-        recoveryDesc.setExternalStateSources(externalStateSources);
-        EXPECT_FALSE(graph.addTask(recoveryDesc).has_value());
-        EXPECT_FALSE(externalStateSource.valid());
-        const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
-
-        EXPECT_EQ(declarations.taskCount(), 0u);
     }
 
     {

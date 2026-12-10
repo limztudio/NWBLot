@@ -18,6 +18,14 @@ void NwbAvboitOccupancyPsMain<TProvider : INwbMaterialSurfaceProvider>(in TProvi
     NwbAvboitMarkCoverageFromDepth(push, input.position.z);
 }
 
+[gpu_pipeline]
+class NwbAvboitOccupancyPipeline<TProvider : INwbMaterialSurfaceProvider>{
+    public void fragment(in NwbAvboitMaterialAlphaPixelInput input, in NwbAvboitDrawPushConstants push){
+        const TProvider provider = TProvider();
+        NwbAvboitOccupancyPsMain<TProvider>(provider, input, push);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

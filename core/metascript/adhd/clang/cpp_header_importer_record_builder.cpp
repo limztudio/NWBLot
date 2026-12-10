@@ -337,17 +337,6 @@ void ImporterContext::inspectBaseAndSpecialMembers(CXCursor classCursor, ClassTr
         const CXCursorKind ck = ::clang_getCursorKind(child);
         const CX_CXXAccessSpecifier acc = ::clang_getCXXAccessSpecifier(child);
 
-        if(ck == CXCursor_CXXFinalAttr){
-            if(!isBasePass)
-                traits.isFinal = true;
-            continue;
-        }
-
-        if(ck == CXCursor_FieldDecl){
-            traits.hasNonStaticField = true;
-            continue;
-        }
-
         if(ck == CXCursor_CXXBaseSpecifier){
             const CXType baseType = ::clang_getCursorType(child);
             const CXCursor baseDecl = ::clang_getTypeDeclaration(baseType);
@@ -364,22 +353,10 @@ void ImporterContext::inspectBaseAndSpecialMembers(CXCursor classCursor, ClassTr
             continue;
         }
 
+        const b8 accessible = (acc == CX_CXXPublic) && (::clang_CXXMethod_isDeleted(child) == 0u);
         if(ck == CXCursor_Constructor){
-            if(!isBasePass)
-                traits.hasAnyUserCtor = true;
-            const b8 accessible = (acc == CX_CXXPublic) && (::clang_CXXMethod_isDeleted(child) == 0u);
-            if(::clang_CXXConstructor_isCopyConstructor(child)){
-                traits.hasUserDeclaredCopyCtor = true;
-                if(!accessible)
-                    traits.isCopyConstructible = false;
+            if(InspectRecordCommonSpecialMemberChild(child, isBasePass, accessible, true, traits))
                 continue;
-            }
-            if(::clang_CXXConstructor_isMoveConstructor(child)){
-                traits.hasUserDeclaredMoveCtor = true;
-                if(!accessible)
-                    traits.isMoveConstructible = false;
-                continue;
-            }
             if(!isBasePass && accessible){
                 const int numArgs = ::clang_Cursor_getNumArguments(child);
                 b8 acceptsZero = (numArgs == 0);
@@ -393,29 +370,9 @@ void ImporterContext::inspectBaseAndSpecialMembers(CXCursor classCursor, ClassTr
             continue;
         }
 
-        if(ck == CXCursor_CXXMethod){
-            if(::clang_CXXMethod_isVirtual(child))
-                traits.hasVirtualMethod = true;
-            const b8 accessible = (acc == CX_CXXPublic) && (::clang_CXXMethod_isDeleted(child) == 0u);
-            if(::clang_CXXMethod_isCopyAssignmentOperator(child)){
-                traits.hasUserDeclaredCopyAssign = true;
-                if(!accessible)
-                    traits.isCopyAssignable = false;
-            }
-            if(::clang_CXXMethod_isMoveAssignmentOperator(child)){
-                traits.hasUserDeclaredMoveAssign = true;
-                if(!accessible)
-                    traits.isMoveAssignable = false;
-            }
-            continue;
-        }
-
-        if(ck == CXCursor_Destructor){
-            if(::clang_CXXMethod_isVirtual(child))
-                traits.hasVirtualMethod = true;
-            if(::clang_CXXMethod_isDeleted(child) == 0u)
-                traits.hasExplicitDestructor = true;
-        }
+        if(ck == CXCursor_Destructor && ::clang_CXXMethod_isDeleted(child) == 0u)
+            traits.hasExplicitDestructor = true;
+        (void)InspectRecordCommonSpecialMemberChild(child, isBasePass, accessible, true, traits);
     }
 
     FinalizeRecordSpecialMemberTraits(traits);

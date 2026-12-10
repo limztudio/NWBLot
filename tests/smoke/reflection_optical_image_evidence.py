@@ -1,7 +1,7 @@
 import math
 
-from reflection_image_analysis import ReflectionImageAnalysis
-from reflection_optical_reference import DENSE_CASES, decode_radiance, pixel_reference
+from reflection_image_analysis import ReflectionImageAnalysis, decode_radiance
+from reflection_optical_reference import DENSE_CASES, pixel_reference
 from reflection_optical_evidence import LIT_OPTICAL_TIR
 from window_capture_smoke import SmokeFailure
 

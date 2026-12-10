@@ -18,10 +18,24 @@
 const StringView s_RendererOpticalVolumeCoincidenceChoices = "'independent', 'identical_material', or 'shared_group'";
 const StringView s_RendererOpticalBoundaryModeChoices = "'unspecified', 'closed_nested', or 'closed_priority'";
 
+class MaterialInstanceComponentCookOverride{
+    public String key;
+    public Name blockName = s_NameNone;
+    public Name fieldName = s_NameNone;
+    public MaterialLayoutFieldType fieldType = MaterialLayoutFieldType::None;
+    public u32x4u value;
+}
+
+class MaterialInstanceComponentCookEntry{
+    public Name virtualPath = s_NameNone;
+    public MaterialInstanceComponent component;
+    public String materialInterfaceText;
+    public Vector<MaterialInstanceComponentCookOverride> pendingOverrides;
+}
+
 type ModelComponentCookEntry = TypedComponentCookEntry<ModelComponent>;
 type MeshComponentCookEntry = TypedComponentCookEntry<MeshComponent>;
 type RendererComponentCookEntry = TypedComponentCookEntry<RendererComponent>;
-type MaterialInstanceComponentCookEntry = TypedComponentCookEntry<MaterialInstanceComponent>;
 type SkeletonJointPaletteComponentCookEntry = TypedComponentCookEntry<SkeletonJointPaletteComponent>;
 type SkeletonPoseComponentCookEntry = TypedComponentCookEntry<SkeletonPoseComponent>;
 type SkinnedMeshBindingComponentCookEntry = TypedComponentCookEntry<SkinnedMeshBindingComponent>;
@@ -236,8 +250,8 @@ Expected<Name> ReadUnpaddedNameField(
     return parsed.value();
 }
 
-b8 LessMaterialInstanceParameter(in MaterialInstanceParameter lhs, in MaterialInstanceParameter rhs){
-    return lhs.parameterName < rhs.parameterName;
+b8 LessMaterialInstanceCookOverride(in MaterialInstanceComponentCookOverride lhs, in MaterialInstanceComponentCookOverride rhs){
+    return StringView(lhs.key) < StringView(rhs.key);
 }
 
 b8 ReadOptionalSkeletonSkinningModeField(in Path file, in MetascriptValue asset, in StringView prefix, mut u32 inOutMode){
@@ -429,12 +443,23 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
         || !ValidateMetadataAssetFields(file, asset, s_MaterialInstanceComponentDiagnosticPrefix, IsAllowedMaterialInstanceComponentMetadataField))
         return MakeUnexpected(Failure());
 
-    const Expected<Name> materialInterface = ReadUnpaddedNameField(
+    const Expected<MetadataStringField> interfaceField = ReadMetadataStringField(
         file, asset, s_MaterialInstanceComponentDiagnosticPrefix, s_MaterialInstanceInterfaceField, true
     );
-    if(!materialInterface.has_value())
+    if(!interfaceField.has_value())
         return MakeUnexpected(Failure());
+    const StringView trimmedInterface = TrimView(interfaceField.value().text);
+    if(trimmedInterface.empty() || trimmedInterface != interfaceField.value().text){
+        error("{} '{}': field '{}' must not be empty or padded", s_MaterialInstanceComponentDiagnosticPrefix, file, s_MaterialInstanceInterfaceField);
+        return MakeUnexpected(Failure());
+    }
+    const Expected<Name> materialInterface = ParseName(trimmedInterface);
+    if(!materialInterface.has_value() || materialInterface.value() == s_NameNone){
+        error("{} '{}': field '{}' is invalid", s_MaterialInstanceComponentDiagnosticPrefix, file, s_MaterialInstanceInterfaceField);
+        return MakeUnexpected(Failure());
+    }
     entry.component.materialInterface = materialInterface.value();
+    entry.materialInterfaceText.assign(trimmedInterface);
 
     const Optional<in MetascriptValue> overridesField = asset.borrowField(s_MaterialInstanceOverridesField);
     if(overridesField.has_value()){
@@ -455,10 +480,9 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
                 error("{} '{}': override key '{}' must use block.field form", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
                 return false;
             }
-            const Expected<Name> paramName = ParseName(trimmedKey);
             const Expected<Name> blockName = ParseName(trimmedKey.substr(0u, dotIndex));
             const Expected<Name> fieldName = ParseName(trimmedKey.substr(dotIndex + 1u));
-            if(!paramName.has_value() || paramName.value() == s_NameNone || !blockName.has_value() || blockName.value() == s_NameNone || !fieldName.has_value() || fieldName.value() == s_NameNone){
+            if(!blockName.has_value() || blockName.value() == s_NameNone || !fieldName.has_value() || fieldName.value() == s_NameNone){
                 error("{} '{}': override key '{}' is invalid", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
                 return false;
             }
@@ -479,25 +503,31 @@ Expected<MaterialInstanceComponentCookEntry> ParseMaterialInstanceComponentCookM
                 error("{} '{}': override '{}' must have a numeric field type", s_MaterialInstanceComponentDiagnosticPrefix, fileTextRef, paramKey);
                 return false;
             }
-            MaterialInstanceParameter param;
-            param.parameterName = paramName.value();
-            param.blockName = blockName.value();
-            param.fieldName = fieldName.value();
-            param.fieldType = fieldType;
-            param.value = MaterialTypedValueToLayoutValue(typed.value());
-            entry.component.overrides.push_back(param);
+            MaterialInstanceComponentCookOverride ov;
+            ov.key.assign(trimmedKey);
+            ov.blockName = blockName.value();
+            ov.fieldName = fieldName.value();
+            ov.fieldType = fieldType;
+            ov.value = MaterialTypedValueToLayoutValue(typed.value());
+            entry.pendingOverrides.push_back(ov);
             return true;
         }))
             return MakeUnexpected(Failure());
 
-        if(entry.component.overrides.size() > 1u)
-            SortSequence<MaterialInstanceParameter>(entry.component.overrides, LessMaterialInstanceParameter);
-        if(!entry.component.overrides.empty())
-            entry.component.revision = 1u;
+        if(entry.pendingOverrides.size() > 1u)
+            SortSequence<MaterialInstanceComponentCookOverride>(entry.pendingOverrides, LessMaterialInstanceCookOverride);
+        for(usize i = 1u; i < entry.pendingOverrides.size(); ++i){
+            if(entry.pendingOverrides[i].key == entry.pendingOverrides[i - 1u].key){
+                error("{} '{}': duplicate override key '{}'", s_MaterialInstanceComponentDiagnosticPrefix, file, entry.pendingOverrides[i].key);
+                return MakeUnexpected(Failure());
+            }
+        }
     }
 
-    if(!BuildComponentAssetFromEntry<MaterialInstanceComponentAsset, MaterialInstanceComponentCookEntry>(entry).has_value())
-        return MakeUnexpected(Failure());
+    if(entry.pendingOverrides.empty()){
+        if(!BuildComponentAssetFromEntry<MaterialInstanceComponentAsset, MaterialInstanceComponentCookEntry>(entry).has_value())
+            return MakeUnexpected(Failure());
+    }
     return entry;
 }
 

@@ -3,20 +3,8 @@
 
 
 #include <impl/assets_material/cook_entry.adhd>
-#include <impl/assets_material/shadow_surface_source_builder.adhd>
 #include <impl/assets_material/material_shadow_dispatch.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-b8 WriteDeferredBxdfDispatchIncludeFile(in Path includeRoot, in Span<StringView> sourceById){
-    return WriteGeneratedIncludeFile(
-        includeRoot / s_DeferredBxdfModuleSubPath,
-        BuildDeferredBxdfDispatchModuleSource(sourceById),
-        s_DeferredBxdfDispatchGenerationLabel
-    );
-}
+#include <impl/assets_shader/adhd_shader_bridge.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -59,10 +47,11 @@ b8 AssignMaterialShadingModelIds(mut Span<MaterialCookEntry> entries){
     return true;
 }
 
-Expected<Path> EmitDeferredBxdfDispatchModule(in Path cache, in Span<MaterialCookEntry> entries){
-    const Path root = cache / s_DeferredBxdfIncludeSubDir;
-    if(!PrepareGeneratedIncludeRoot(root, s_DeferredBxdfDispatchGenerationLabel))
+Expected<ShaderInterfaceDispatchTable> BuildDeferredBxdfDispatchTable(in StringView bxdfInterfaceName, in Span<MaterialCookEntry> entries){
+    if(bxdfInterfaceName.empty()){
+        error("Deferred bxdf dispatch: interface name cannot be empty");
         return MakeUnexpected(Failure());
+    }
     usize slots = 0u;
     for(in MaterialCookEntry entry : entries){
         if(!entry.bxdfSource.empty())
@@ -77,15 +66,34 @@ Expected<Path> EmitDeferredBxdfDispatchModule(in Path cache, in Span<MaterialCoo
             return MakeUnexpected(Failure());
         sources[entry.shadingModelId] = entry.bxdfSource;
     }
-    if(!WriteDeferredBxdfDispatchIncludeFile(root, sources))
-        return MakeUnexpected(Failure());
-    return root;
+
+    ShaderInterfaceDispatchTable table;
+    table.interfaceName.assign(bxdfInterfaceName);
+    String className;
+    String errMsg;
+    for(usize id = 0u; id < slots; ++id){
+        if(sources[id].empty())
+            continue;
+        className.clear();
+        errMsg.clear();
+        if(!ExtractAdhdInterfaceImplClass(Path(sources[id]), bxdfInterfaceName, className, errMsg)){
+            error("Deferred bxdf dispatch: model id {} failed to inspect '{}': {}", id, sources[id], errMsg);
+            return MakeUnexpected(Failure());
+        }
+        AppendArenaElement<ShaderInterfaceDispatchEntry>(table.entries);
+        mut ShaderInterfaceDispatchEntry dst = table.entries[table.entries.size() - 1u];
+        dst.dispatchId = cast<u32>(id);
+        dst.className.assign(StringView(className));
+        dst.sourcePath.assign(sources[id]);
+    }
+    return table;
 }
 
-Expected<Path> EmitShadowSurfaceDispatch(in Path cache, in Span<MaterialInterfaceEntry> interfaces, in Span<MaterialCookEntry> entries){
-    const Path root = cache / s_ShadowSurfaceIncludeSubDir;
-    if(!PrepareGeneratedIncludeRoot(root, s_ShadowSurfaceDispatchGenerationLabel))
+Expected<ShaderInterfaceDispatchTable> BuildShadowSurfaceDispatchTable(in StringView surfaceInterfaceName, in Span<MaterialInterfaceEntry> interfaces, in Span<MaterialCookEntry> entries){
+    if(surfaceInterfaceName.empty()){
+        error("Shadow surface dispatch: interface name cannot be empty");
         return MakeUnexpected(Failure());
+    }
     usize slots = 0u;
     for(in MaterialCookEntry entry : entries){
         if(!entry.surfaceSource.empty())
@@ -108,10 +116,10 @@ Expected<Path> EmitShadowSurfaceDispatch(in Path cache, in Span<MaterialInterfac
     if(!lookup.has_value())
         return MakeUnexpected(Failure());
 
-    ShadowSurfaceSourceBuilder builder;
-    String source(s_ShadowSurfaceDispatchHeader);
-    HashSet<Name> includedInterfaces;
-    includedInterfaces.reserve(interfaces.size());
+    ShaderInterfaceDispatchTable table;
+    table.interfaceName.assign(surfaceInterfaceName);
+    String className;
+    String errMsg;
     for(usize id = 0u; id < slots; ++id){
         if(surfaces[id].empty())
             continue;
@@ -120,16 +128,19 @@ Expected<Path> EmitShadowSurfaceDispatch(in Path cache, in Span<MaterialInterfac
             error("Shadow surface dispatch: model id {} references unknown material interface '{}'", id, interfaceNames[id]);
             return MakeUnexpected(Failure());
         }
-        if(includedInterfaces.insert(name.value()).second){
-            const usize interfaceIndex = lookup.value().at(name.value());
-            builder.appendInterfaceInclude(interfaces[interfaceIndex].source, source);
+        className.clear();
+        errMsg.clear();
+        if(!ExtractAdhdInterfaceImplClass(Path(surfaces[id]), surfaceInterfaceName, className, errMsg)){
+            error("Shadow surface dispatch: model id {} failed to inspect '{}': {}", id, surfaces[id], errMsg);
+            return MakeUnexpected(Failure());
         }
-        builder.appendHookInclude(cast<u32>(id), surfaces[id], source);
+        AppendArenaElement<ShaderInterfaceDispatchEntry>(table.entries);
+        mut ShaderInterfaceDispatchEntry dst = table.entries[table.entries.size() - 1u];
+        dst.dispatchId = cast<u32>(id);
+        dst.className.assign(StringView(className));
+        dst.sourcePath.assign(surfaces[id]);
     }
-    builder.appendDispatchFunction(surfaces, source);
-    if(!WriteGeneratedIncludeFile(root / s_ShadowSurfaceModuleSubPath, source, s_ShadowSurfaceDispatchGenerationLabel))
-        return MakeUnexpected(Failure());
-    return root;
+    return table;
 }
 
 

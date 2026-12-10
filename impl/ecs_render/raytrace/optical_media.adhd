@@ -18,7 +18,9 @@
 
 
 #include "optical_transport_constants.adhd"
+#include "impl/ecs_render/bvh/instance_material.adhd"
 #include "impl/ecs_render/csg/ray_constants.adhd"
+#include "impl/ecs_render/mesh/view_buffer.adhd"
 #include "optical_scene_constants.adhd"
 #include "impl/ecs_render/optics/ray_precision.adhd"
 #include "impl/ecs_render/optics/dielectric.adhd"
@@ -34,13 +36,13 @@ const f32 s_OpticalFacingEpsilon = 1.0e-6f;
 
 
 class NwbOpticalTraceConfig{
-    public u32 instanceMaterialHeapSlot = 0u;
-    public u32 instanceHeapSlot = 0u;
-    public u32 materialTypedHeapSlot = 0u;
-    public u32 viewHeapSlot = 0u;
-    public u32 opticalSceneHeapSlot = 0u;
+    public const GpuBuffer<NwbRtInstanceMaterial> instanceMaterials;
+    public const GpuBuffer<NwbMeshInstanceData> instances;
+    public GpuRawBuffer materialTyped;
+    public GpuConstant<NwbMeshViewBuffer> view;
+    public GpuRawBuffer opticalScene;
     public u32 opticalInstanceCount = 0u;
-    public u32 csgContextHeapSlot = 0u;
+    public GpuRawBuffer csgContext;
     public u32 maxQueries = 0u;
     public f32 minDistance = 0.0f;
     public f32 maxDistance = 0.0f;

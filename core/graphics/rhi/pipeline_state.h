@@ -97,8 +97,6 @@ struct BlendState{
         constexpr RenderTarget& setBlendOpAlpha(BlendOp::Enum value)noexcept{ blendOpAlpha = value; return *this; }
 
         constexpr RenderTarget& setColorWriteMask(ColorMask::Mask value)noexcept{ colorWriteMask = value; return *this; }
-
-        [[nodiscard]] b8 usesConstantColor()const noexcept;
     };
 
     Array<RenderTarget, s_MaxRenderTargets> targets;
@@ -107,8 +105,6 @@ struct BlendState{
 
 public:
     constexpr BlendState& setRenderTarget(u32 index, const RenderTarget& target)noexcept{ targets[index] = target; return *this; }
-
-    [[nodiscard]] b8 usesConstantColor(u32 numTargets)const noexcept;
 };
 constexpr b8 operator==(const BlendState::RenderTarget& lhs, const BlendState::RenderTarget& rhs)noexcept{
     return
@@ -235,13 +231,9 @@ struct DepthStencilState{
 
 
 public:
-    constexpr DepthStencilState& setDepthTestEnable(b8 value)noexcept{ depthTestEnable = value; return *this; }
-
     constexpr DepthStencilState& enableDepthTest()noexcept{ depthTestEnable = true; return *this; }
 
     constexpr DepthStencilState& disableDepthTest()noexcept{ depthTestEnable = false; return *this; }
-
-    constexpr DepthStencilState& setDepthWriteEnable(b8 value)noexcept{ depthWriteEnable = value; return *this; }
 
     constexpr DepthStencilState& enableDepthWrite()noexcept{ depthWriteEnable = true; return *this; }
 

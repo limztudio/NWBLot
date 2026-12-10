@@ -134,10 +134,10 @@ u64 ComputeShadowMaterialContextHashWithTypedHash(
         hash = UpdateFnv64U32(hash, material.shadingModelId);
         hash = UpdateFnv64U32(hash, material.materialConstantByteOffset);
         hash = UpdateFnv64U32(hash, material.meshInstanceIndex);
-        hash = UpdateFnv64U32(hash, material.indexSlot);
-        hash = UpdateFnv64U32(hash, material.attributeSlot);
-        hash = UpdateFnv64U32(hash, material.positionSlot);
-        hash = UpdateFnv64U32(hash, material.nodeSlot);
+        hash = UpdateFnv64U32(hash, material.indices.slot);
+        hash = UpdateFnv64U32(hash, material.attributes.slot);
+        hash = UpdateFnv64U32(hash, material.positions.slot);
+        hash = UpdateFnv64U32(hash, material.nodes.slot);
     }
     for(in NwbMeshInstanceData instance : instanceData){
         hash = UpdateFnv64U32(hash, bit_cast<u32>(instance.rotation.x));

@@ -216,6 +216,7 @@ private:
             Running,
             Children,
             Retiring,
+            External,
         };
     };
 
@@ -559,6 +560,14 @@ public:
         return submitTask(TaskFunction(Forward<Func>(function)), nullptr, options, dependencies, count);
     }
 
+    template<typename Func>
+    [[nodiscard]] Expected<TaskHandle, CpuTaskAdmissionError::Enum> submitDetached(Func&& function, CpuTaskOptions options, const TaskHandle* dependencies, usize count){
+        return submitTask(TaskFunction(Forward<Func>(function)), nullptr, options, dependencies, count, true);
+    }
+
+    [[nodiscard]] Expected<TaskHandle, CpuTaskAdmissionError::Enum> createExternalTask(CpuTaskScope* scope = nullptr);
+    b8 completeExternalTask(TaskHandle handle, b8 canceled = false)noexcept;
+
 
 public:
     void wait(TaskHandle handle);
@@ -566,6 +575,7 @@ public:
     void drain()noexcept;
     void pumpMainThread();
     [[nodiscard]] b8 isComplete(TaskHandle handle)const;
+    [[nodiscard]] CpuTaskStatus::Enum queryStatus(TaskHandle handle)const noexcept;
     [[nodiscard]] CpuTaskSchedulerStatistics statistics()const noexcept;
     [[nodiscard]] CpuTaskProfileLabel registerProfileLabel(const Name& name);
     void setProfiling(b8 enabled, u64 frameIndex = 0u);
@@ -591,7 +601,7 @@ public:
 
 private:
     [[nodiscard]] Expected<TaskReservation, CpuTaskAdmissionError::Enum> reserveTaskLocked();
-    [[nodiscard]] Expected<TaskHandle, CpuTaskAdmissionError::Enum> submitTask(TaskFunction&& function, CpuTaskScope* scope, CpuTaskOptions options, const TaskHandle* dependencies, usize dependencyCount);
+    [[nodiscard]] Expected<TaskHandle, CpuTaskAdmissionError::Enum> submitTask(TaskFunction&& function, CpuTaskScope* scope, CpuTaskOptions options, const TaskHandle* dependencies, usize dependencyCount, b8 detached = false);
     [[nodiscard]] Expected<void, CpuTaskAdmissionError::Enum> submitRepeatedImpl(usize count, CpuTaskScope* scope, CpuTaskOptions options, NotNull<const void*> context, void(*construct)(NotNull<const void*>, TaskFunction&));
     [[nodiscard]] Expected<void, CpuTaskAdmissionError::Enum> parallelRange(usize begin, usize end, usize grainSize, CpuTaskOptions options, NotNull<const void*> context, NotNull<RangeFunction> invoke, CpuTaskScope* callerScope = nullptr);
     [[nodiscard]] TaskMeta* resolveLocked(TaskHandle handle)noexcept;
@@ -620,8 +630,18 @@ private:
         ClaimedExecution* nextClaim = nullptr,
         const ClaimPipeline* pipeline = nullptr
     );
+    void beginAbortAndNotifyNoexcept()noexcept;
+    void runWaitSchedulerLoop();
+    template<b8 Validate>
+    void runWaitTaskLoop(TaskHandle handle)noexcept(!Validate);
+    template<b8 Validate>
+    void runWaitScopeLoop(CpuTaskScope& scope)noexcept(!Validate);
+    void drainSchedulerNoexcept()noexcept;
+    void drainTaskNoexcept(TaskHandle handle)noexcept;
+    void drainScopeNoexcept(CpuTaskScope& scope)noexcept;
     void retireNodeLocked(TaskHandle handle, TaskMeta& meta, TaskHandle& outParentHandle, TaskMeta*& outParentToRetire, TaskPayload*& outParentPayload, b8& outMadeReady, b8& outScopeCompleted, b8& outHandleWaited)noexcept;
     void retire(TaskHandle handle, TaskMeta& first, TaskPayload& firstPayload)noexcept;
+    void cancelExternalTasksLocked(const CpuTaskScope* scopeFilter, b8& outMadeReady, b8& outScopeCompleted, b8& outHandleWaited)noexcept;
     void unlinkRangeGroupLocked(ParallelRangeGroup& group)noexcept;
     void waitRangeHelpers(ParallelRangeGroup& group)noexcept;
     void pushIdleWorkerLocked(usize slotIndex, CpuAffinity::Enum affinity)noexcept;
@@ -689,6 +709,7 @@ private:
     Vector<u64, Alloc::GlobalArena> m_scopeContributionVisits;
     CpuTaskProfileBuffer m_profileBuffer;
     Vector<ReadyProfile, Alloc::GlobalArena> m_readyProfiles;
+    Vector<TaskHandle, Alloc::GlobalArena> m_externalTasks;
     u64 m_searchGeneration = 0u;
     u64 m_nextScopeIdentity = 0u;
     u64 m_scopeSearchIdentity = 0u;
@@ -808,6 +829,10 @@ public:
             throw RuntimeException("CpuTaskScope::submit admission failed");
     }
 
+    [[nodiscard]] Expected<TaskHandle, CpuTaskAdmissionError::Enum> createExternalTask(){
+        return m_scheduler.createExternalTask(this);
+    }
+
 
 public:
     void wait(){ m_scheduler.waitScope(*this); }
@@ -820,6 +845,7 @@ public:
     }
     void drain()noexcept;
     void cancel()noexcept;
+    [[nodiscard]] b8 isCanceled()const noexcept;
     [[nodiscard]] CpuTaskScheduler& scheduler()const noexcept{ return m_scheduler; }
 
 
@@ -846,24 +872,6 @@ public:
             MakeNotNull(static_cast<const void*>(&range)),
             NotNull<CpuTaskScheduler::RangeFunction>([](NotNull<const void*> context, const usize first, const usize last)noexcept(noexcept((*static_cast<const decltype(range)*>(context.get()))(first, last))){
                 (*static_cast<const decltype(range)*>(context.get()))(first, last);
-            }),
-            this
-        );
-    }
-
-    template<typename Func>
-    Expected<void, CpuTaskAdmissionError::Enum> parallelRange(usize begin, usize end, usize grainSize, const Func& function, CpuTaskOptions options = {}){
-        if(begin >= end)
-            return {};
-
-        return m_scheduler.parallelRange(
-            begin,
-            end,
-            grainSize,
-            options,
-            MakeNotNull(static_cast<const void*>(&function)),
-            NotNull<CpuTaskScheduler::RangeFunction>([](NotNull<const void*> context, const usize first, const usize last)noexcept(noexcept((*static_cast<const Func*>(context.get()))(first, last))){
-                (*static_cast<const Func*>(context.get()))(first, last);
             }),
             this
         );
@@ -897,6 +905,10 @@ inline b8 CpuTaskScheduler::isRangeCanceled(const CpuTaskScope* scope)const noex
         scope = scope->m_parentScope;
     }
     return false;
+}
+
+inline b8 CpuTaskScope::isCanceled()const noexcept{
+    return m_canceled.load(MemoryOrder::acquire) || m_scheduler.isRangeCanceled(this);
 }
 
 

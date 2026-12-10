@@ -25,6 +25,7 @@ sys.path.insert(0, str(REPO / "tests" / "smoke"))
 
 from gpu_timing_parse import require_positive  # noqa: E402
 from window_capture_environment import make_runtime_launch_args  # noqa: E402
+from window_capture_logs import LOG_TAIL_CHAR_LIMIT  # noqa: E402
 from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import (  # noqa: E402
     run_smoke_main, SmokeFailure, build_launch_environment, collect_log_delta, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
@@ -41,9 +42,6 @@ LIT_F1 = "F1"
 LIT_LAGGED_LIGHTING_SMOKE = "lagged-lighting smoke"
 LIT_LAGGED_LIGHTING_SMOKE_LOGSERVER = "lagged-lighting smoke logserver"
 LIT_MAIN = "__main__"
-
-
-LOG_TAIL_CHAR_LIMIT = 4000
 
 
 def wait_for_lifecycle_stage(process, log_directory: Path, log_baseline: Mapping[Path, int], log_pattern: str, expected_event_count: int, timeout_seconds: float, stage: str,) -> str:

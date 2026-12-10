@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "optical_geometry_query.adhd"
 
 
@@ -18,6 +19,7 @@ interface INwbOpticalRadianceProvider{
 
 
 NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
+    in GpuAccelStruct tlas,
     in TProvider provider,
     in NwbOpticalTraceConfig config,
     in VectorSingle initialOrigin,
@@ -30,7 +32,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     if(
         !IsFinite(initOrigin3) || !IsFinite(initDir3) || Dot(initDir3.xyz, initDir3.xyz) <= 0.0f
         || !IsFinite(config.minDistance) || !IsFinite(config.maxDistance) || config.minDistance < 0.0f
-        || config.maxDistance <= config.minDistance || config.opticalSceneHeapSlot == s_BindlessInvalidSlot
+        || config.maxDistance <= config.minDistance || !config.opticalScene.valid()
     )
         return result;
 
@@ -38,7 +40,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
     VectorSingle origin = initOrigin3;
     VectorSingle physicalOrigin = initOrigin3;
     NwbOpticalMedia media;
-    if(!NwbOpticalBootstrap(config, origin, direction, media, result))
+    if(!NwbOpticalBootstrap(tlas, config, origin, direction, media, result))
         return result;
 
     VectorHalf throughput = VectorHalf(1.0h, 1.0h, 1.0h, 0.0h);
@@ -58,6 +60,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
         NwbRayTraceCsgBoundaryCertificate certificate;
 #endif
         if(!NwbOpticalQueryClosestSurfaceHit(
+            tlas,
             config,
             origin,
             direction,
@@ -137,6 +140,7 @@ NwbOpticalTraceResult NwbOpticalTrace<TProvider : INwbOpticalRadianceProvider>(
             return result;
         }
         if(!NwbOpticalQueryCheckBoundary(
+            tlas,
             config,
             origin,
             direction,

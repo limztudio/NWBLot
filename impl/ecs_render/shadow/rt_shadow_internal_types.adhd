@@ -4,7 +4,6 @@
 
 #include <impl/ecs_render/shadow/rt_shadow_prepare_internal_types.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_visibility_targets_and_recorders.adhd>
-#include <impl/ecs_render/kernel/task_graph_float_clear_tasks.adhd>
 #include <impl/ecs_render/raytrace/raytracing_scene_identity_builder.adhd>
 #include <impl/ecs_render/shadow/hardware_transparent_shadow_resources.adhd>
 #include <impl/ecs_render/shadow/hardware_transparent_shadow_state.adhd>
@@ -122,7 +121,6 @@ class SoftShadowSplitTaskChainInputs{
     public Span<GpuGraphResourceId> traceGeometryResources;
     public Span<GpuTaskResourceSetUse> traceResourceSetUses;
     public GpuTaskResourceSetUse traceGeometrySetUse;
-    public Span<GpuTaskExternalStateSource> stateSources;
     public Span<GpuExternalCompletionId> historyWriterDrainDependencies;
     public GpuGraphResourceId currentBindlessSlots;
     public GpuGraphResourceId sceneShading;
@@ -148,7 +146,6 @@ class SoftShadowSplitTaskChainInputs{
         in Span<GpuGraphResourceId> traceGeometryResources,
         in Span<GpuTaskResourceSetUse> traceResourceSetUses,
         in GpuTaskResourceSetUse traceGeometrySetUse,
-        in Span<GpuTaskExternalStateSource> stateSources,
         in Span<GpuExternalCompletionId> historyWriterDrainDependencies,
         in GpuGraphResourceId currentBindlessSlots,
         in GpuGraphResourceId sceneShading,
@@ -173,7 +170,6 @@ class SoftShadowSplitTaskChainInputs{
         this.traceGeometryResources = traceGeometryResources;
         this.traceResourceSetUses = traceResourceSetUses;
         this.traceGeometrySetUse = traceGeometrySetUse;
-        this.stateSources = stateSources;
         this.historyWriterDrainDependencies = historyWriterDrainDependencies;
         this.currentBindlessSlots = currentBindlessSlots;
         this.sceneShading = sceneShading;

@@ -1028,6 +1028,7 @@ void createVarLayoutForLegalizedGlobalParam(
     // Make sure we respect the decoration on the inner most node.
     // So that the decoration on a struct field overrides the outer decoration
     // on a parameter of the struct type.
+    auto* savedOuterParamInfo = outerParamInfo;
     for (; outerParamInfo; outerParamInfo = outerParamInfo->next)
     {
         auto paramInfo = outerParamInfo->outerParam;
@@ -1045,6 +1046,20 @@ void createVarLayoutForLegalizedGlobalParam(
     if (declarator && declarator->flavor == GlobalVaryingDeclarator::Flavor::meshOutputPrimitives)
     {
         builder->addDecoration(globalParam, kIROp_GLSLPrimitivesRateDecoration);
+    }
+    else if (!systemValueInfo && kind == LayoutResourceKind::VaryingInput)
+    {
+        for (auto* link = savedOuterParamInfo; link; link = link->next)
+        {
+            auto decorParent = link->outerParam;
+            if (auto field = as<IRStructField>(decorParent))
+                decorParent = field->getKey();
+            if (decorParent->findDecoration<IRGLSLPrimitivesRateDecoration>())
+            {
+                builder->addDecoration(globalParam, kIROp_GLSLPrimitivesRateDecoration);
+                break;
+            }
+        }
     }
 
     if (systemValueInfo)
@@ -1257,29 +1272,31 @@ void invokePathConstantFuncInHullShader(
         }
         else
         {
-            auto layout = findVarLayout(param);
-            if (!layout)
+            UnownedStringSlice semName;
+            if (auto layout = findVarLayout(param))
+            {
+                if (auto sysAttr = layout->findSystemValueSemanticAttr())
+                    semName = sysAttr->getName();
+            }
+            if (semName.getLength() == 0)
+            {
+                if (auto semDecor = param->findDecoration<IRSemanticDecoration>())
+                    semName = semDecor->getSemanticName();
+            }
+            if (semName.getLength() == 0)
             {
                 context->getSink()->diagnose(Diagnostics::UnknownPatchConstantParameter{
                     .param = param,
                     .location = param->sourceLoc});
                 return;
             }
-            auto sysAttr = layout->findSystemValueSemanticAttr();
-            if (!sysAttr)
-            {
-                context->getSink()->diagnose(Diagnostics::UnknownPatchConstantParameter{
-                    .param = param,
-                    .location = param->sourceLoc});
-                return;
-            }
-            if (sysAttr->getName().caseInsensitiveEquals(toSlice("SV_OutputControlPointID")))
+            if (semName.caseInsensitiveEquals(toSlice("SV_OutputControlPointID")))
             {
                 args.add(getOrCreateBuiltinParamForHullShader(
                     context,
                     toSlice("SV_OutputControlPointID")));
             }
-            else if (sysAttr->getName().caseInsensitiveEquals(toSlice("SV_PrimitiveID")))
+            else if (semName.caseInsensitiveEquals(toSlice("SV_PrimitiveID")))
             {
                 args.add(getOrCreateBuiltinParamForHullShader(context, toSlice("SV_PrimitiveID")));
             }

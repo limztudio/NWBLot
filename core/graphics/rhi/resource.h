@@ -213,8 +213,6 @@ public:
 
     constexpr TextureDesc& setIsUAV(b8 v)noexcept{ isUAV = v; return *this; }
 
-    constexpr TextureDesc& setIsTypeless(b8 v)noexcept{ isTypeless = v; return *this; }
-
     constexpr TextureDesc& setClearValue(const Color& v)noexcept{ clearValue = v; useClearValue = true; return *this; }
 
     constexpr TextureDesc& setInitialState(ResourceStates::Mask v)noexcept{ initialState = v; return *this; }
@@ -474,6 +472,31 @@ public:
 inline constexpr BufferRange s_EntireBuffer = BufferRange(0, BufferRange::s_AllBytes);
 
 typedef GraphicsBackend::Handle<Buffer> BufferHandle;
+typedef GraphicsBackend::Handle<UploadStagingLease> UploadStagingLeaseHandle;
+
+struct GpuUploadStagingSlice{
+    UploadStagingLeaseHandle lease;
+    Buffer* buffer = nullptr;
+    void* cpuAddress = nullptr;
+    u64 offsetBytes = 0u;
+    u64 sizeBytes = 0u;
+    u16 deviceGeneration = 0u;
+
+
+public:
+    [[nodiscard]] b8 valid()const noexcept{
+        return lease != nullptr && buffer != nullptr && cpuAddress != nullptr && sizeBytes != 0u && deviceGeneration != 0u;
+    }
+};
+
+struct GpuUploadStagingPoolStatistics{
+    u64 totalChunkCount = 0u;
+    u64 retiredChunkCount = 0u;
+    u64 totalAllocatedBytes = 0u;
+    u64 totalSliceCount = 0u;
+    u64 recycledChunkCount = 0u;
+    u64 evictedChunkCount = 0u;
+};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

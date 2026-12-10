@@ -226,24 +226,24 @@ def run_self_test(harness) -> int:
         BaselineImageComparison.write_bmp_rgb(candidate_image, 2, 1, bytes((8, 16, 24, 35, 40, 50)))
         manifest = { LIT_SCHEMA: harness.SCHEMA, LIT_CAPTURE_KIND: LIT_BASELINE, LIT_PROFILE: LIT_OPAQUE_TEXTURE, LIT_CAPTURE_FILE: LIT_BASELINE_BMP, LIT_CAPTURE_SHA256: harness.sha256_file(reference_image), LIT_FROZEN_ENVIRONMENT: {}, LIT_GPU_VALIDATION: False,
             LIT_SETTLE_SECONDS: 4.0, LIT_CAPTURE_MODE: LIT_SETTLED, LIT_CAPTURE_FREEZE_FRAME: 0, LIT_FIXED_DELTA_SECONDS: 0.0, LIT_SOURCE_REVISION: LIT_TEST_REFERENCE, }
-        harness.write_json(reference_directory / LIT_MANIFEST_JSON, manifest)
+        harness.write_json(reference_directory / LIT_MANIFEST_JSON, manifest, sort_keys=True)
         (reference_directory / LIT_RUNTIME_LOG).write_text("test runtime log\n", encoding=LIT_UTF_8)
         recapture_directory = root / LIT_OPAQUE_TEXTURE / "recapture"
         recapture_directory.mkdir(parents=True)
         comparison_path = recapture_directory / LIT_COMPARISON_JSON
         harness.write_json(comparison_path, { LIT_SCHEMA: LIT_NWB_RENDERER_BASELINE_COMPARISON_V1, LIT_PROFILE: LIT_OPAQUE_TEXTURE, LIT_REFERENCE_SOURCE_REVISION: LIT_TEST_REFERENCE, LIT_CANDIDATE_SOURCE_REVISION: LIT_TEST_REFERENCE, LIT_DIFFERENCE: { LIT_MAX_ABS: 2,
-                    LIT_MEAN_ABS: 0.5, LIT_CHANGED_FRACTION: 0.25, }, },)
+                    LIT_MEAN_ABS: 0.5, LIT_CHANGED_FRACTION: 0.25, }, }, sort_keys=True)
         corpus_path = root / "corpus.json"
         corpus = { LIT_SCHEMA: harness.CORPUS_SCHEMA, LIT_CORPUS_ID: harness.CURRENT_CORPUS_ID, LIT_ARTIFACT_ROOT: ".", LIT_CAPTURE_ENVIRONMENT: {LIT_GPU_VALIDATION: False}, LIT_PROFILES: { LIT_OPAQUE_TEXTURE: { LIT_REFERENCE: { LIT_DIRECTORY: "opaque-texture/reference",
                         LIT_SOURCE_REVISION: LIT_TEST_REFERENCE, LIT_CAPTURE_SHA256: harness.sha256_file(reference_image), LIT_MANIFEST_SHA256: harness.sha256_file(reference_directory / LIT_MANIFEST_JSON),
                         LIT_RUNTIME_LOG_SHA256: harness.sha256_file(reference_directory / LIT_RUNTIME_LOG), }, LIT_SAME_REVISION_RECAPTURE: { LIT_DIRECTORY: "opaque-texture/recapture", LIT_COMPARISON_SHA256: harness.sha256_file(comparison_path), LIT_MAX_ABS: 2,
                         LIT_MEAN_ABS: 0.5, LIT_CHANGED_FRACTION: 0.25, }, LIT_LIMITS: { LIT_MAXIMUM_MAX_ABS: 3, LIT_MAXIMUM_MEAN_ABS: 1.0, LIT_MAXIMUM_CHANGED_FRACTION: 0.75, }, } }, }
-        harness.write_json(corpus_path, corpus)
+        harness.write_json(corpus_path, corpus, sort_keys=True)
         _, _, corpus_reference = harness.load_corpus_reference(harness.CURRENT_CORPUS_ID, root, LIT_OPAQUE_TEXTURE, harness.get_profile(LIT_OPAQUE_TEXTURE), False, corpus_path=corpus_path,)
         for key in (LIT_MAXIMUM_MAX_ABS, LIT_MAXIMUM_MEAN_ABS, LIT_MAXIMUM_CHANGED_FRACTION):
             for value in (float(LIT_NAN), float(LIT_INF), -float(LIT_INF), 1 << 4096):
                 corpus[LIT_PROFILES][LIT_OPAQUE_TEXTURE][LIT_LIMITS][key] = value
-                harness.write_json(corpus_path, corpus)
+                harness.write_json(corpus_path, corpus, sort_keys=True)
                 try:
                     harness.load_corpus_reference(harness.CURRENT_CORPUS_ID, root, LIT_OPAQUE_TEXTURE, harness.get_profile(LIT_OPAQUE_TEXTURE), False, corpus_path=corpus_path)
                 except harness.SmokeFailure:
@@ -251,7 +251,7 @@ def run_self_test(harness) -> int:
                 else:
                     raise AssertionError(f"renderer baseline corpus accepted non-finite {key}")
             corpus[LIT_PROFILES][LIT_OPAQUE_TEXTURE][LIT_LIMITS][key] = corpus_reference.limits[key]
-        harness.write_json(corpus_path, corpus)
+        harness.write_json(corpus_path, corpus, sort_keys=True)
         reference_log = reference_directory / LIT_RUNTIME_LOG
         reference_log.write_text("tampered runtime log\n", encoding=LIT_UTF_8)
         try:

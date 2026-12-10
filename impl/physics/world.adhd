@@ -15,6 +15,30 @@ f32 AabbPairMinDistanceSq(in VectorSingle minA, in VectorSingle maxA, in VectorS
     return Vector3LengthSq(d).x;
 }
 
+void ComputeKinematicTargetVelocities(
+    in VectorSingle curPos,
+    in VectorSingle curQ,
+    in VectorSingle targetPos,
+    in VectorSingle targetQ,
+    in u32 bodyFlags,
+    in f32 invDt,
+    mut VectorSingle outLinVel,
+    mut VectorSingle outAngVel
+){
+    outLinVel = ApplyLinearLocks(VectorSingle(targetPos - curPos, 0.0f) * invDt, bodyFlags);
+    VectorSingle qDelta = QuaternionMultiply(targetQ, QuaternionConjugate(curQ));
+    if(qDelta.w < 0.0f)
+        qDelta = -qDelta;
+    const VectorSingle qImag(qDelta.x, qDelta.y, qDelta.z, 0.0f);
+    const f32 sinHalf = Vector3Length(qImag).x;
+    outAngVel = VectorSingle(0.0f);
+    if(sinHalf > 1.0e-6f){
+        const f32 angle = 2.0f * ATan2(VectorSingle(sinHalf), VectorSingle(Clamp(qDelta.w, -1.0f, 1.0f))).x;
+        const VectorSingle axis = qImag / sinHalf;
+        outAngVel = ApplyAngularLocks(axis * (angle * invDt), bodyFlags);
+    }
+}
+
 Expected<DistanceOutput> ComputeInfinitePlaneVsInfinitePlaneDistance(
     in PlaneShape plA,
     in VectorSingle posA,
@@ -1014,7 +1038,6 @@ class PhysicsWorld{
     public WorldStepStats m_lastStats;
     public PhysicsBackendMode m_backendMode = PhysicsBackendMode::Auto;
     public u32 m_gpuDispatchThreshold = s_DefaultGpuBodyThreshold;
-    public f32 m_gpuWorkloadFraction = s_DefaultGpuWorkloadFraction;
     public b8 m_enableWarmStarting = true;
     public b8 m_enableParallelCpu = true;
     public Optional<CustomFilterCallback> m_customFilterCallback;
@@ -1943,60 +1966,48 @@ class PhysicsWorld{
         );
     }
 
-    public void applyCombinedContactMaterials(in Shape shapeA, in VectorSingle rotA, in Shape shapeB, in VectorSingle rotB, mut Contact contact)const{
-        VectorSingle sv(contact.surfaceVelocity);
-        VectorSingle af(contact.anisotropicFriction);
-        VectorSingle fd(contact.frictionDirection);
+    private void applyCombinedMaterialParams(
+        in Shape shapeA,
+        in VectorSingle rotA,
+        in Shape shapeB,
+        in VectorSingle rotB,
+        in Manifold manifold,
+        mut ContactSolverMaterialParams outMat,
+        mut u32 ioFlags
+    )const{
+        VectorSingle sv(outMat.surfaceVelocity);
+        VectorSingle af(outMat.anisotropicFriction);
+        VectorSingle fd(outMat.frictionDirection);
         this.resolveAndApplyCombinedMaterialFields(
             shapeA,
             rotA,
             shapeB,
             rotB,
-            contact.manifold.materialTriangleA,
-            contact.manifold.materialSubShapeA,
-            contact.manifold.materialTriangleB,
-            contact.manifold.materialSubShapeB,
-            contact.friction,
-            contact.staticFriction,
-            contact.restitution,
-            contact.rollingResistance,
-            contact.tangentSpeed,
+            manifold.materialTriangleA,
+            manifold.materialSubShapeA,
+            manifold.materialTriangleB,
+            manifold.materialSubShapeB,
+            outMat.friction,
+            outMat.staticFriction,
+            outMat.restitution,
+            outMat.rollingResistance,
+            outMat.tangentSpeed,
             sv,
             af,
             fd,
-            contact.flags
+            ioFlags
         );
-        contact.surfaceVelocity = f32x4(sv);
-        contact.anisotropicFriction = f32x4(af);
-        contact.frictionDirection = f32x4(fd);
+        outMat.surfaceVelocity = f32x4(sv);
+        outMat.anisotropicFriction = f32x4(af);
+        outMat.frictionDirection = f32x4(fd);
+    }
+
+    public void applyCombinedContactMaterials(in Shape shapeA, in VectorSingle rotA, in Shape shapeB, in VectorSingle rotB, mut Contact contact)const{
+        this.applyCombinedMaterialParams(shapeA, rotA, shapeB, rotB, contact.manifold, contact.material, contact.flags);
     }
 
     public void applyCombinedExtraManifoldMaterials(in Shape shapeA, in VectorSingle rotA, in Shape shapeB, in VectorSingle rotB, mut ExtraManifoldRecord rec)const{
-        VectorSingle sv(rec.surfaceVelocity);
-        VectorSingle af(rec.anisotropicFriction);
-        VectorSingle fd(rec.frictionDirection);
-        this.resolveAndApplyCombinedMaterialFields(
-            shapeA,
-            rotA,
-            shapeB,
-            rotB,
-            rec.manifold.materialTriangleA,
-            rec.manifold.materialSubShapeA,
-            rec.manifold.materialTriangleB,
-            rec.manifold.materialSubShapeB,
-            rec.friction,
-            rec.staticFriction,
-            rec.restitution,
-            rec.rollingResistance,
-            rec.tangentSpeed,
-            sv,
-            af,
-            fd,
-            rec.flags
-        );
-        rec.surfaceVelocity = f32x4(sv);
-        rec.anisotropicFriction = f32x4(af);
-        rec.frictionDirection = f32x4(fd);
+        this.applyCombinedMaterialParams(shapeA, rotA, shapeB, rotB, rec.manifold, rec.material, rec.material.flags);
     }
 
     private void refreshExtraContactManifoldMaterials(in u32 contactId, in Shape sA, in VectorSingle rotA, in Shape sB, in VectorSingle rotB){
@@ -2213,11 +2224,6 @@ class PhysicsWorld{
     public PhysicsBackendMode backendMode()const{ return this.m_backendMode; }
     public void setGpuDispatchThreshold(in u32 threshold){ this.m_gpuDispatchThreshold = threshold; }
     public u32 gpuDispatchThreshold()const{ return this.m_gpuDispatchThreshold; }
-    public void setGpuWorkloadFraction(in f32 fraction){
-        if(IsFinite(VectorSingle(fraction)))
-            this.m_gpuWorkloadFraction = Clamp(fraction, 0.0f, 1.0f);
-    }
-    public f32 gpuWorkloadFraction()const{ return this.m_gpuWorkloadFraction; }
     public void setCpuParallelEnabled(in b8 enabled){ this.m_enableParallelCpu = enabled; }
     public b8 isCpuParallelEnabled()const{ return this.m_enableParallelCpu; }
     public void setWarmStarting(in b8 enabled){ this.m_enableWarmStarting = enabled; }
@@ -2462,7 +2468,7 @@ class PhysicsWorld{
         body.sleepTime = 0.0f;
         body.alive = true;
 
-        u32 flags = def.motionLocks & 0x0000003Fu;
+        u32 flags = cast<u32>(def.motionLocks) & cast<u32>(MotionLockFlags::All);
         if(def.type == BodyType::Dynamic)
             flags |= cast<u32>(BodyFlags::Dynamic);
         if(def.enableSleep)
@@ -4538,17 +4544,12 @@ class PhysicsWorld{
                         sc = TransformPointValues(lPos, lRot, sc);
                         localInertiaMat = RotateSymMatrix3(lRot, localInertiaMat);
                     }
-                    const f32 shiftXX = mdMass * (sc.y * sc.y + sc.z * sc.z);
-                    const f32 shiftYY = mdMass * (sc.x * sc.x + sc.z * sc.z);
-                    const f32 shiftZZ = mdMass * (sc.x * sc.x + sc.y * sc.y);
-                    const f32 shiftXY = -mdMass * sc.x * sc.y;
-                    const f32 shiftXZ = -mdMass * sc.x * sc.z;
-                    const f32 shiftYZ = -mdMass * sc.y * sc.z;
                     totalMass += mdMass;
                     weightedCenter = weightedCenter + sc * mdMass;
-                    r0 = r0 + localInertiaMat[0u] + VectorSingle(shiftXX, shiftXY, shiftXZ, 0.0f);
-                    r1 = r1 + localInertiaMat[1u] + VectorSingle(shiftXY, shiftYY, shiftYZ, 0.0f);
-                    r2 = r2 + localInertiaMat[2u] + VectorSingle(shiftXZ, shiftYZ, shiftZZ, 0.0f);
+                    r0 = r0 + localInertiaMat[0u];
+                    r1 = r1 + localInertiaMat[1u];
+                    r2 = r2 + localInertiaMat[2u];
+                    AddParallelAxisInertiaShift(r0, r1, r2, mdMass, sc);
                 }
             }
             VectorSingle lMin(0.0f);
@@ -4570,18 +4571,13 @@ class PhysicsWorld{
             sim.setCenter(worldCom);
             sim.setCenter0(worldCom);
 
-            const f32 cxx = r0.x - totalMass * (localCom.y * localCom.y + localCom.z * localCom.z);
-            const f32 cyy = r1.y - totalMass * (localCom.x * localCom.x + localCom.z * localCom.z);
-            const f32 czz = r2.z - totalMass * (localCom.x * localCom.x + localCom.y * localCom.y);
-            const f32 cxy = r0.y + totalMass * localCom.x * localCom.y;
-            const f32 cxz = r0.z + totalMass * localCom.x * localCom.z;
-            const f32 cyz = r1.z + totalMass * localCom.y * localCom.z;
+            AddParallelAxisInertiaShift(r0, r1, r2, -totalMass, localCom);
 
-            const VectorSingle clampedDiag = Max(VectorSingle(cxx, cyy, czz, 0.0f), VectorSingle(1.0e-6f));
+            const VectorSingle clampedDiag = Max(VectorSingle(r0.x, r1.y, r2.z, 0.0f), VectorSingle(1.0e-6f));
             const MatrixSingle inertiaMat(
-                VectorSingle(clampedDiag.x, cxy, cxz, 0.0f),
-                VectorSingle(cxy, clampedDiag.y, cyz, 0.0f),
-                VectorSingle(cxz, cyz, clampedDiag.z, 0.0f)
+                VectorSingle(clampedDiag.x, r0.y, r0.z, 0.0f),
+                VectorSingle(r0.y, clampedDiag.y, r1.z, 0.0f),
+                VectorSingle(r0.z, r1.z, clampedDiag.z, 0.0f)
             );
             body.inertiaLocal = SymMat3FromMatrix3(inertiaMat);
             const MatrixSingle invLocalMat = Matrix3InvertSymmetric(inertiaMat);
@@ -4685,19 +4681,9 @@ class PhysicsWorld{
         const VectorSingle curQ = SafeNormalizeQuat(VectorSingle(sim.transform.rotation));
         const VectorSingle targetQ = SafeNormalizeQuat(rawTargetRot);
 
-        const VectorSingle linVel = ApplyLinearLocks(VectorSingle(targetPos - curPos, 0.0f) * invDt, body.flags);
-
-        VectorSingle qDelta = QuaternionMultiply(targetQ, QuaternionConjugate(curQ));
-        if(qDelta.w < 0.0f)
-            qDelta = -qDelta;
-        const VectorSingle qImag(qDelta.x, qDelta.y, qDelta.z, 0.0f);
-        const f32 sinHalf = Vector3Length(qImag).x;
+        VectorSingle linVel(0.0f);
         VectorSingle angVel(0.0f);
-        if(sinHalf > 1.0e-6f){
-            const f32 angle = 2.0f * ATan2(VectorSingle(sinHalf), VectorSingle(Clamp(qDelta.w, -1.0f, 1.0f))).x;
-            const VectorSingle axis = qImag / sinHalf;
-            angVel = ApplyAngularLocks(axis * (angle * invDt), body.flags);
-        }
+        ComputeKinematicTargetVelocities(curPos, curQ, targetPos, targetQ, body.flags, invDt, linVel, angVel);
 
         if(body.setIndex == s_AwakeSetIndex && body.localIndex < this.m_solverSets[s_AwakeSetIndex].states.size()){
             mut BodyState st = this.m_solverSets[s_AwakeSetIndex].states[body.localIndex];
@@ -5080,18 +5066,11 @@ class PhysicsWorld{
         return this.m_solverSets[body.setIndex].sims[body.localIndex].gravityScale;
     }
 
-    public Expected<u32> tryGetMotionLocks(in BodyId bodyId)const{
+    public Expected<MotionLockFlags> tryGetMotionLocks(in BodyId bodyId)const{
         if(!this.isValidBody(bodyId))
             return MakeUnexpected(Failure());
-        const u32 lockMask =
-            cast<u32>(BodyFlags::LockLinearX)
-            | cast<u32>(BodyFlags::LockLinearY)
-            | cast<u32>(BodyFlags::LockLinearZ)
-            | cast<u32>(BodyFlags::LockAngularX)
-            | cast<u32>(BodyFlags::LockAngularY)
-            | cast<u32>(BodyFlags::LockAngularZ)
-        ;
-        return this.m_bodies[bodyId.index].flags & lockMask;
+        const u32 lockMask = cast<u32>(MotionLockFlags::All);
+        return cast<MotionLockFlags>(this.m_bodies[bodyId.index].flags & lockMask);
     }
 
     public Expected<b8> tryGetBodyBullet(in BodyId bodyId)const{
@@ -6682,19 +6661,12 @@ class PhysicsWorld{
         return true;
     }
 
-    public b8 setMotionLocks(in BodyId bodyId, in u32 motionLocks){
+    public b8 setMotionLocks(in BodyId bodyId, in MotionLockFlags motionLocks){
         if(!this.isValidBody(bodyId))
             return false;
         const u32 idx = bodyId.index;
-        const u32 lockMask =
-            cast<u32>(BodyFlags::LockLinearX)
-            | cast<u32>(BodyFlags::LockLinearY)
-            | cast<u32>(BodyFlags::LockLinearZ)
-            | cast<u32>(BodyFlags::LockAngularX)
-            | cast<u32>(BodyFlags::LockAngularY)
-            | cast<u32>(BodyFlags::LockAngularZ)
-        ;
-        const u32 newLocks = motionLocks & lockMask;
+        const u32 lockMask = cast<u32>(MotionLockFlags::All);
+        const u32 newLocks = cast<u32>(motionLocks) & lockMask;
         const u32 oldLocks = this.m_bodies[idx].flags & lockMask;
         if(oldLocks == newLocks)
             return true;

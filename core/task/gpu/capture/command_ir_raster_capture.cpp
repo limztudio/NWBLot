@@ -63,16 +63,24 @@ GpuCommandIrOwnerAnchor& GpuCommandIrOwnerAnchor::operator=(GpuCommandIrOwnerAnc
 
 
 GpuCommandIrOwnedStream::~GpuCommandIrOwnedStream()noexcept{
-    if(m_rasterOwners)
-        DestroyArenaObjectNoexcept(m_arena, m_rasterOwners);
+    if(m_owners)
+        DestroyArenaObjectNoexcept(m_arena, m_owners);
 }
 
 const GpuCommandIrRasterStateOwner* GpuCommandIrOwnedStream::rasterStateOwner(const u32 index)const noexcept{
-    return m_rasterOwners && index < m_rasterOwners->stateOwners.size() ? &m_rasterOwners->stateOwners[index] : nullptr;
+    return m_owners && index < m_owners->stateOwners.size() ? &m_owners->stateOwners[index] : nullptr;
 }
 
 const GpuCommandIrRasterHeapOwner* GpuCommandIrOwnedStream::rasterHeapOwner(const u32 index)const noexcept{
-    return m_rasterOwners && index < m_rasterOwners->heapOwners.size() ? &m_rasterOwners->heapOwners[index] : nullptr;
+    return m_owners && index < m_owners->heapOwners.size() ? &m_owners->heapOwners[index] : nullptr;
+}
+
+const GpuCommandIrComputeStateOwner* GpuCommandIrOwnedStream::computeStateOwner(const u32 index)const noexcept{
+    return m_owners && index < m_owners->computeStateOwners.size() ? &m_owners->computeStateOwners[index] : nullptr;
+}
+
+const GpuCommandIrComputeHeapOwner* GpuCommandIrOwnedStream::computeHeapOwner(const u32 index)const noexcept{
+    return m_owners && index < m_owners->computeHeapOwners.size() ? &m_owners->computeHeapOwners[index] : nullptr;
 }
 
 
@@ -80,16 +88,24 @@ const GpuCommandIrRasterHeapOwner* GpuCommandIrOwnedStream::rasterHeapOwner(cons
 
 
 GpuCommandIrCapture::~GpuCommandIrCapture()noexcept{
-    if(m_rasterOwners)
-        DestroyArenaObjectNoexcept(m_arena, m_rasterOwners);
+    if(m_owners)
+        DestroyArenaObjectNoexcept(m_arena, m_owners);
 }
 
 const GpuCommandIrRasterStateOwner* GpuCommandIrCapture::rasterStateOwner(const u32 index)const noexcept{
-    return m_rasterOwners && index < m_rasterOwners->stateOwners.size() ? &m_rasterOwners->stateOwners[index] : nullptr;
+    return m_owners && index < m_owners->stateOwners.size() ? &m_owners->stateOwners[index] : nullptr;
 }
 
 const GpuCommandIrRasterHeapOwner* GpuCommandIrCapture::rasterHeapOwner(const u32 index)const noexcept{
-    return m_rasterOwners && index < m_rasterOwners->heapOwners.size() ? &m_rasterOwners->heapOwners[index] : nullptr;
+    return m_owners && index < m_owners->heapOwners.size() ? &m_owners->heapOwners[index] : nullptr;
+}
+
+const GpuCommandIrComputeStateOwner* GpuCommandIrCapture::computeStateOwner(const u32 index)const noexcept{
+    return m_owners && index < m_owners->computeStateOwners.size() ? &m_owners->computeStateOwners[index] : nullptr;
+}
+
+const GpuCommandIrComputeHeapOwner* GpuCommandIrCapture::computeHeapOwner(const u32 index)const noexcept{
+    return m_owners && index < m_owners->computeHeapOwners.size() ? &m_owners->computeHeapOwners[index] : nullptr;
 }
 
 b8 GpuCommandIrCapture::captureSetGraphicsState(const GpuTaskId task, const GpuSubmissionPacketId packet, const GpuPhysicalQueueId queue, const GpuCommandIrRasterStateDesc& state){
@@ -131,7 +147,7 @@ b8 GpuCommandIrCapture::captureSetGraphicsState(const GpuTaskId task, const GpuS
     GpuCommandIrDetail::InitializeRecord(record, GpuCommandIrWireOpcode::SetGraphicsState, task, packet, queue);
     record.pipelineIndex = state.pipeline.index;
     record.colorAttachmentIndex = state.colorAttachment.index;
-    record.framebufferOwnerIndex = m_rasterOwners ? static_cast<u32>(m_rasterOwners->stateOwners.size()) : 0u;
+    record.framebufferOwnerIndex = m_owners ? static_cast<u32>(m_owners->stateOwners.size()) : 0u;
     record.indexResourceIndex = state.indexResource.index;
     record.indexOffset = state.indexOffset;
     record.blobOffsetBytes = static_cast<u64>(m_blobBytes.size());
@@ -151,6 +167,18 @@ b8 GpuCommandIrCapture::captureSetGraphicsState(const GpuTaskId task, const GpuS
     return appendRasterBytes(task, packet, queue, BinaryByteView{ reinterpret_cast<const u8*>(&record), sizeof(record) }, BinaryByteView{ reinterpret_cast<const u8*>(wires.data()), static_cast<usize>(record.blobSizeBytes) }, &owner, nullptr);
 }
 
+GpuCommandIrOwnerAnchor GpuCommandIrCapture::retainDescriptorHeapLease(GpuDescriptorHeap& heap, GraphicsArena& ownerArena){
+    if(m_owners && m_owners->cachedLeaseHeap == &heap && m_owners->cachedLeaseArena == &ownerArena && m_owners->cachedLease.valid())
+        return m_owners->cachedLease;
+    auto* const lease = NewArenaObject<GpuCommandIrRetainedOwnerBox<GpuDescriptorHeap::PendingRecordingLease>>(ownerArena, ownerArena, [&heap](){ return heap.acquirePendingRecordingLease(); });
+    if(!lease)
+        return {};
+    GpuCommandIrOwnerAnchor leaseAnchor(lease, s_AdoptRef);
+    if(!lease->value().valid())
+        return {};
+    return leaseAnchor;
+}
+
 b8 GpuCommandIrCapture::captureBindGraphicsHeap(
     GpuDescriptorHeap& heap,
     GraphicsArena& ownerArena,
@@ -163,18 +191,9 @@ b8 GpuCommandIrCapture::captureBindGraphicsHeap(
 ){
     if(!pipeline.valid() || pipeline.generation != task.generation || !pipelineOwner || !descriptorOwner.valid() || !heap.isInitialized())
         return false;
-    GpuCommandIrOwnerAnchor leaseAnchor;
-    if(m_rasterOwners && m_rasterOwners->cachedLeaseHeap == &heap && m_rasterOwners->cachedLeaseArena == &ownerArena && m_rasterOwners->cachedLease.valid()){
-        leaseAnchor = m_rasterOwners->cachedLease;
-    }
-    else{
-        auto* const lease = NewArenaObject<GpuCommandIrRetainedOwnerBox<GpuDescriptorHeap::PendingRecordingLease>>(ownerArena, ownerArena, [&heap](){ return heap.acquirePendingRecordingLease(); });
-        if(!lease)
-            return false;
-        leaseAnchor = GpuCommandIrOwnerAnchor(lease, s_AdoptRef);
-        if(!lease->value().valid())
-            return false;
-    }
+    GpuCommandIrOwnerAnchor leaseAnchor = retainDescriptorHeapLease(heap, ownerArena);
+    if(!leaseAnchor.valid())
+        return false;
     GpuCommandIrRasterHeapOwner owner;
     owner.pipeline = pipelineOwner;
     owner.heap = &heap;
@@ -183,13 +202,13 @@ b8 GpuCommandIrCapture::captureBindGraphicsHeap(
     GpuCommandIrBindGraphicsHeapRecord record;
     GpuCommandIrDetail::InitializeRecord(record, GpuCommandIrWireOpcode::BindGraphicsHeap, task, packet, queue);
     record.pipelineIndex = pipeline.index;
-    record.heapOwnerIndex = m_rasterOwners ? static_cast<u32>(m_rasterOwners->heapOwners.size()) : 0u;
+    record.heapOwnerIndex = m_owners ? static_cast<u32>(m_owners->heapOwners.size()) : 0u;
     if(!appendRasterBytes(task, packet, queue, BinaryByteView{ reinterpret_cast<const u8*>(&record), sizeof(record) }, {}, nullptr, &owner))
         return false;
-    if(m_rasterOwners && !m_rasterOwners->heapOwners.empty() && (m_rasterOwners->cachedLeaseHeap != &heap || m_rasterOwners->cachedLeaseArena != &ownerArena)){
-        m_rasterOwners->cachedLeaseHeap = &heap;
-        m_rasterOwners->cachedLeaseArena = &ownerArena;
-        m_rasterOwners->cachedLease = m_rasterOwners->heapOwners.back().lease;
+    if(m_owners && !m_owners->heapOwners.empty() && (m_owners->cachedLeaseHeap != &heap || m_owners->cachedLeaseArena != &ownerArena)){
+        m_owners->cachedLeaseHeap = &heap;
+        m_owners->cachedLeaseArena = &ownerArena;
+        m_owners->cachedLease = m_owners->heapOwners.back().lease;
     }
     return true;
 }
@@ -228,11 +247,14 @@ b8 GpuCommandIrCapture::appendRasterBytes(
     const BinaryByteView encoded,
     const BinaryByteView blob,
     GpuCommandIrRasterStateOwner* const stateOwner,
-    GpuCommandIrRasterHeapOwner* const heapOwner
+    GpuCommandIrRasterHeapOwner* const heapOwner,
+    GpuCommandIrComputeStateOwner* const computeStateOwner,
+    GpuCommandIrComputeHeapOwner* const computeHeapOwner
 ){
     FOUNDATION_ASSERT(encoded.size() >= sizeof(GpuCommandIrHeader) && encoded.data());
     FOUNDATION_ASSERT(blob.empty() || blob.data());
-    FOUNDATION_ASSERT(!(stateOwner && heapOwner));
+    const u32 ownerCount = (stateOwner ? 1u : 0u) + (heapOwner ? 1u : 0u) + (computeStateOwner ? 1u : 0u) + (computeHeapOwner ? 1u : 0u);
+    FOUNDATION_ASSERT(ownerCount <= 1u);
     if(
         !task.valid() || !packet.valid() || !queue.valid()
         || (m_graphGeneration != 0u && m_graphGeneration != task.generation)
@@ -252,14 +274,18 @@ b8 GpuCommandIrCapture::appendRasterBytes(
     const auto sourceOffset = ContainerDetail::SourceAliasesDestination(m_commandBytes, Span<const u8>(blob.data(), blob.size()));
     if(sourceOffset && blob.size() > m_commandBytes.size() - *sourceOffset)
         return false;
-    if((stateOwner || heapOwner) && !m_rasterOwners){
-        m_rasterOwners = NewArenaObject<GpuCommandIrRasterOwnerTable>(m_arena, m_arena);
-        if(!m_rasterOwners)
+    if(ownerCount != 0u && !m_owners){
+        m_owners = NewArenaObject<GpuCommandIrOwnerTable>(m_arena, m_arena);
+        if(!m_owners)
             return false;
     }
-    if(stateOwner && m_rasterOwners->stateOwners.size() >= Limit<u32>::s_Max)
+    if(stateOwner && m_owners->stateOwners.size() >= Limit<u32>::s_Max)
         return false;
-    if(heapOwner && m_rasterOwners->heapOwners.size() >= Limit<u32>::s_Max)
+    if(heapOwner && m_owners->heapOwners.size() >= Limit<u32>::s_Max)
+        return false;
+    if(computeStateOwner && m_owners->computeStateOwners.size() >= Limit<u32>::s_Max)
+        return false;
+    if(computeHeapOwner && m_owners->computeHeapOwners.size() >= Limit<u32>::s_Max)
         return false;
 
     ContainerDetail::ReserveGrowingCapacity(m_recordEndOffsets, nextCount);
@@ -269,9 +295,13 @@ b8 GpuCommandIrCapture::appendRasterBytes(
     if(!blob.empty())
         ContainerDetail::ReserveGrowingCapacity(m_blobBytes, m_blobBytes.size() + blob.size());
     if(stateOwner)
-        ContainerDetail::ReserveGrowingCapacity(m_rasterOwners->stateOwners, m_rasterOwners->stateOwners.size() + 1u);
+        ContainerDetail::ReserveGrowingCapacity(m_owners->stateOwners, m_owners->stateOwners.size() + 1u);
     if(heapOwner)
-        ContainerDetail::ReserveGrowingCapacity(m_rasterOwners->heapOwners, m_rasterOwners->heapOwners.size() + 1u);
+        ContainerDetail::ReserveGrowingCapacity(m_owners->heapOwners, m_owners->heapOwners.size() + 1u);
+    if(computeStateOwner)
+        ContainerDetail::ReserveGrowingCapacity(m_owners->computeStateOwners, m_owners->computeStateOwners.size() + 1u);
+    if(computeHeapOwner)
+        ContainerDetail::ReserveGrowingCapacity(m_owners->computeHeapOwners, m_owners->computeHeapOwners.size() + 1u);
 
     const usize oldCommandSize = m_commandBytes.size();
     m_commandBytes.resize(oldCommandSize + encoded.size());
@@ -284,11 +314,19 @@ b8 GpuCommandIrCapture::appendRasterBytes(
     }
     if(stateOwner){
         stateOwner->recordIndex = m_recordEndOffsets.size();
-        m_rasterOwners->stateOwners.push_back(Move(*stateOwner));
+        m_owners->stateOwners.push_back(Move(*stateOwner));
     }
     if(heapOwner){
         heapOwner->recordIndex = m_recordEndOffsets.size();
-        m_rasterOwners->heapOwners.push_back(Move(*heapOwner));
+        m_owners->heapOwners.push_back(Move(*heapOwner));
+    }
+    if(computeStateOwner){
+        computeStateOwner->recordIndex = m_recordEndOffsets.size();
+        m_owners->computeStateOwners.push_back(Move(*computeStateOwner));
+    }
+    if(computeHeapOwner){
+        computeHeapOwner->recordIndex = m_recordEndOffsets.size();
+        m_owners->computeHeapOwners.push_back(Move(*computeHeapOwner));
     }
     m_recordEndOffsets.push_back(m_commandBytes.size());
     m_blobEndOffsets.push_back(m_blobBytes.size());

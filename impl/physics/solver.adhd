@@ -17,184 +17,6 @@ const usize s_CpuPrepareContactThreshold = 128u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class PartitionContactRec{
-    public u32 contactId = s_NullIndex;
-    public u32 color = 0u;
-    public u32 dynAwakeIdx = s_NullIndex;
-    public u8 hasAwakeKin = 0u;
-    public u8 isCpuOnly = 0u;
-}
-
-class PartitionJointRec{
-    public u32 jointId = s_NullIndex;
-    public u32 dynAwakeIdx = s_NullIndex;
-    public u8 hasAwakeKin = 0u;
-    public u8 isCpuOnly = 0u;
-}
-
-class SolverComponentInfo{
-    public u32 componentRoot = s_NullIndex;
-    public u32 bodyCount = 0u;
-    public u32 contactCount = 0u;
-    public u32 jointCount = 0u;
-    public u32 maxDynamicColor = 0u;
-    public u32 colorMask = 0u;
-    public u32 workScore = 0u;
-    public b8 hasBullet = false;
-    public b8 hasOverflowContact = false;
-    public b8 hasAwakeKinematic = false;
-    public b8 hasCpuOnlyJoint = false;
-    public b8 assignGpu = false;
-    public u32 affinityTier = 0u;
-    public u32 colorBitCount = 0u;
-}
-
-class GpuIslandPartitionSlice{
-    public u32 bodyOffset = 0u;
-    public u32 bodyCount = 0u;
-    public u32 contactOffset = 0u;
-    public u32 contactCount = 0u;
-    public u32 jointOffset = 0u;
-    public u32 jointCount = 0u;
-    public Array<u16, s_GraphColorCount> contactColorCounts;
-}
-
-class SolverWorkPartition{
-    public Vector<u8> awakeBodyOwner;
-    public Vector<u32> cpuAwakeIndices;
-    public Vector<u32> gpuAwakeIndices;
-    public Vector<u8> gpuAwakeWriteBack;
-    public Vector<u32> awakeToGpuSlot;
-    public Array<Vector<u32>, s_GraphColorCount> cpuColorContactIds;
-    public Array<Vector<u32>, s_GraphColorCount> gpuColorContactIds;
-    public Vector<u32> cpuJointIds;
-    public Vector<u32> gpuJointIds;
-    public Vector<GpuIslandPartitionSlice> gpuIslandSlices;
-    public u32 gpuFreeBodyCount = 0u;
-    public u32 gpuContactIslandCount = 0u;
-    public u32 gpuLargeContactIslandCount = 0u;
-    public u32 gpuJointIslandCount = 0u;
-    public u32 gpuColorBodyOffset = 0u;
-    public Vector<u32> gpuIslandContactIds;
-    public Vector<u32> gpuIslandJointIds;
-    public Array<Vector<u32>, s_GraphColorCount> gpuColorOnlyContactIds;
-    public Vector<u32> gpuColorOnlyJointIds;
-    public Vector<u32> cpuKinAwakeIndices;
-    public Vector<u32> cpuCompWorkScores;
-    public Vector<u32> cpuCompBodyOffsets;
-    public Vector<u32> cpuCompBodyIndices;
-    public Vector<u32> cpuCompContactOffsets;
-    public Vector<CpuContactSlotRef> cpuCompContactSlots;
-    public Vector<u32> cpuCompJointOffsets;
-    public Vector<u32> cpuCompJointIndices;
-    public u32 cpuComponentCount = 0u;
-    public u32 gpuComponentCount = 0u;
-    public u32 cpuOwnedBodyCount = 0u;
-    public u32 gpuOwnedBodyCount = 0u;
-    public b8 cpuCanSolveParallel = false;
-    public b8 hasSharedKinematic = false;
-    public b8 allAwakeDynamic = false;
-
-    public Vector<u32> scratchActiveJointIds;
-    public Vector<u32> scratchDsuParents;
-    public Vector<u8> scratchDsuRanks;
-    public Vector<PartitionContactRec> scratchConRecs;
-    public Vector<PartitionJointRec> scratchJointRecs;
-    public Vector<SolverComponentInfo> scratchComponents;
-    public Vector<u32> scratchRootToComp;
-    public Vector<u32> scratchAwakeCompIdx;
-    public Vector<usize> scratchCompOrder;
-    public Vector<u8> scratchGpuCompKind;
-    public Vector<u32> scratchCompToCpuCompIdx;
-    public Vector<usize> scratchSortedFreeComps;
-    public Vector<usize> scratchSortedContactIslands;
-    public Vector<usize> scratchSortedLargeContactIslands;
-    public Vector<usize> scratchSortedJointIslands;
-    public Vector<u32> scratchCompToIslandIdx;
-    public Vector<u32> scratchCompDynOffsets;
-    public Vector<u32> scratchCompDynCursors;
-    public Vector<u32> scratchCompDynBodies;
-    public Vector<u32> scratchStagedContactIds;
-    public Vector<u32> scratchStagedContactIslands;
-    public Vector<CpuContactSlotRef> scratchStagedCpuContactSlots;
-    public Vector<u32> scratchStagedCpuContactComps;
-    public Vector<u32> scratchCursors;
-    public Vector<u32> scratchIslandCursors;
-    public Vector<u32> scratchBinHeads;
-    public Vector<u32> scratchBinTails;
-    public Vector<u32> scratchBinNexts;
-    public Vector<u32> scratchBinBodies;
-    public Vector<u32> scratchBinContacts;
-    public Vector<u32> scratchBinJoints;
-    public Vector<u8> scratchBinOverflow;
-    public Vector<u32> scratchLargeBinHeads;
-    public Vector<u32> scratchLargeBinTails;
-    public Vector<u32> scratchLargeBinBodies;
-    public Vector<u32> scratchLargeBinContacts;
-    public Vector<u32> scratchLargeBinJoints;
-    public Vector<u8> scratchLargeBinOverflow;
-    public Vector<u32> scratchJointBinHeads;
-    public Vector<u32> scratchJointBinTails;
-    public Vector<u32> scratchJointBinBodies;
-    public Vector<u32> scratchJointBinContacts;
-    public Vector<u32> scratchJointBinJoints;
-    public Vector<u8> scratchJointBinOverflow;
-    public Vector<u32> scratchStagedJointIds;
-    public Vector<u32> scratchStagedJointIslands;
-    public Vector<u32> scratchStagedCpuJointLocalIds;
-    public Vector<u32> scratchStagedCpuJointComps;
-    public Vector<u32> scratchJointVisitStamps;
-    public u32 scratchJointVisitStamp = 0u;
-    public Vector<u32> scratchOpenBins;
-    public Vector<u32> scratchIslandIdToComp;
-    public Vector<u32> scratchIslandStamps;
-    public u32 scratchIslandStamp = 0u;
-    public Vector<u64> scratchCrossIslandEdges;
-
-    public void resetForStep(){
-        this.awakeBodyOwner.clear();
-        this.cpuAwakeIndices.clear();
-        this.gpuAwakeIndices.clear();
-        this.gpuAwakeWriteBack.clear();
-        this.awakeToGpuSlot.clear();
-        for(usize c = 0u; c < s_GraphColorCount; ++c){
-            this.cpuColorContactIds[c].clear();
-            this.gpuColorContactIds[c].clear();
-            this.gpuColorOnlyContactIds[c].clear();
-        }
-        this.cpuJointIds.clear();
-        this.gpuJointIds.clear();
-        this.gpuIslandSlices.clear();
-        this.gpuFreeBodyCount = 0u;
-        this.gpuContactIslandCount = 0u;
-        this.gpuLargeContactIslandCount = 0u;
-        this.gpuJointIslandCount = 0u;
-        this.gpuColorBodyOffset = 0u;
-        this.gpuIslandContactIds.clear();
-        this.gpuIslandJointIds.clear();
-        this.gpuColorOnlyJointIds.clear();
-        this.cpuKinAwakeIndices.clear();
-        this.cpuCompWorkScores.clear();
-        this.cpuCompBodyOffsets.clear();
-        this.cpuCompBodyIndices.clear();
-        this.cpuCompContactOffsets.clear();
-        this.cpuCompContactSlots.clear();
-        this.cpuCompJointOffsets.clear();
-        this.cpuCompJointIndices.clear();
-        this.cpuComponentCount = 0u;
-        this.gpuComponentCount = 0u;
-        this.cpuOwnedBodyCount = 0u;
-        this.gpuOwnedBodyCount = 0u;
-        this.cpuCanSolveParallel = false;
-        this.hasSharedKinematic = false;
-        this.allAwakeDynamic = false;
-    }
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 IsPhysicsCpuParallelEnabled(in PhysicsWorld world){
     return world.isCpuParallelEnabled() && SharedCpuTaskScheduler().isParallelEnabled();
 }
@@ -2581,40 +2403,40 @@ void PopulatePreSolveContextManifoldAndShapes(
 
 void PopulatePreSolveContextFromContactAndManifold(in PhysicsWorld world, in Contact c, in Manifold newM, mut PreSolveContext ctx){
     PopulatePreSolveContextManifoldAndShapes(world, c.shapeIdA, c.shapeIdB, newM, ctx);
-    ctx.surfaceVelocity = c.surfaceVelocity;
-    ctx.anisotropicFriction = c.anisotropicFriction;
-    ctx.frictionDirection = c.frictionDirection;
+    ctx.surfaceVelocity = c.material.surfaceVelocity;
+    ctx.anisotropicFriction = c.material.anisotropicFriction;
+    ctx.frictionDirection = c.material.frictionDirection;
     ctx.hasSurfaceVelocity = (c.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
     ctx.hasAnisotropicFriction = (c.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
-    ctx.friction = c.friction;
-    ctx.staticFriction = c.staticFriction;
-    ctx.restitution = c.restitution;
-    ctx.rollingResistance = c.rollingResistance;
-    ctx.tangentSpeed = c.tangentSpeed;
-    ctx.invMassScaleA = c.invMassScaleA;
-    ctx.invMassScaleB = c.invMassScaleB;
-    ctx.invInertiaScaleA = c.invInertiaScaleA;
-    ctx.invInertiaScaleB = c.invInertiaScaleB;
-    ctx.maxNormalImpulse = c.maxNormalImpulse;
+    ctx.friction = c.material.friction;
+    ctx.staticFriction = c.material.staticFriction;
+    ctx.restitution = c.material.restitution;
+    ctx.rollingResistance = c.material.rollingResistance;
+    ctx.tangentSpeed = c.material.tangentSpeed;
+    ctx.invMassScaleA = c.material.invMassScaleA;
+    ctx.invMassScaleB = c.material.invMassScaleB;
+    ctx.invInertiaScaleA = c.material.invInertiaScaleA;
+    ctx.invInertiaScaleB = c.material.invInertiaScaleB;
+    ctx.maxNormalImpulse = c.material.maxNormalImpulse;
 }
 
 void PopulatePreSolveContextFromExtraRecord(in PhysicsWorld world, in Contact c, in ExtraManifoldRecord rec, mut PreSolveContext ctx){
     PopulatePreSolveContextManifoldAndShapes(world, c.shapeIdA, c.shapeIdB, rec.manifold, ctx);
-    ctx.surfaceVelocity = rec.surfaceVelocity;
-    ctx.anisotropicFriction = rec.anisotropicFriction;
-    ctx.frictionDirection = rec.frictionDirection;
-    ctx.hasSurfaceVelocity = (rec.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
-    ctx.hasAnisotropicFriction = (rec.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
-    ctx.friction = rec.friction;
-    ctx.staticFriction = rec.staticFriction;
-    ctx.restitution = rec.restitution;
-    ctx.rollingResistance = rec.rollingResistance;
-    ctx.tangentSpeed = rec.tangentSpeed;
-    ctx.invMassScaleA = rec.invMassScaleA;
-    ctx.invMassScaleB = rec.invMassScaleB;
-    ctx.invInertiaScaleA = rec.invInertiaScaleA;
-    ctx.invInertiaScaleB = rec.invInertiaScaleB;
-    ctx.maxNormalImpulse = rec.maxNormalImpulse;
+    ctx.surfaceVelocity = rec.material.surfaceVelocity;
+    ctx.anisotropicFriction = rec.material.anisotropicFriction;
+    ctx.frictionDirection = rec.material.frictionDirection;
+    ctx.hasSurfaceVelocity = (rec.material.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
+    ctx.hasAnisotropicFriction = (rec.material.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
+    ctx.friction = rec.material.friction;
+    ctx.staticFriction = rec.material.staticFriction;
+    ctx.restitution = rec.material.restitution;
+    ctx.rollingResistance = rec.material.rollingResistance;
+    ctx.tangentSpeed = rec.material.tangentSpeed;
+    ctx.invMassScaleA = rec.material.invMassScaleA;
+    ctx.invMassScaleB = rec.material.invMassScaleB;
+    ctx.invInertiaScaleA = rec.material.invInertiaScaleA;
+    ctx.invInertiaScaleB = rec.material.invInertiaScaleB;
+    ctx.maxNormalImpulse = rec.material.maxNormalImpulse;
 }
 
 void ApplyPreSolveContextMaterialAndManifold(
@@ -2737,62 +2559,48 @@ void ApplyPreSolveContextMaterialAndManifold(
     newM.setPointCount(keptCount);
 }
 
-void ApplyPreSolveContextToContactAndManifold(in PreSolveContext ctx, in VectorSingle posA, in VectorSingle posB, mut Contact c, mut Manifold newM){
-    VectorSingle sv(c.surfaceVelocity);
-    VectorSingle af(c.anisotropicFriction);
-    VectorSingle fd(c.frictionDirection);
+void ApplyPreSolveContextToMaterialParams(
+    in PreSolveContext ctx,
+    in VectorSingle posA,
+    in VectorSingle posB,
+    mut ContactSolverMaterialParams outMat,
+    mut u32 ioFlags,
+    mut Manifold ioManifold
+){
+    VectorSingle sv(outMat.surfaceVelocity);
+    VectorSingle af(outMat.anisotropicFriction);
+    VectorSingle fd(outMat.frictionDirection);
     ApplyPreSolveContextMaterialAndManifold(
         ctx,
         posA,
         posB,
-        c.friction,
-        c.staticFriction,
-        c.restitution,
-        c.rollingResistance,
-        c.tangentSpeed,
-        c.invMassScaleA,
-        c.invMassScaleB,
-        c.invInertiaScaleA,
-        c.invInertiaScaleB,
-        c.maxNormalImpulse,
+        outMat.friction,
+        outMat.staticFriction,
+        outMat.restitution,
+        outMat.rollingResistance,
+        outMat.tangentSpeed,
+        outMat.invMassScaleA,
+        outMat.invMassScaleB,
+        outMat.invInertiaScaleA,
+        outMat.invInertiaScaleB,
+        outMat.maxNormalImpulse,
         sv,
         af,
         fd,
-        c.flags,
-        newM
+        ioFlags,
+        ioManifold
     );
-    c.surfaceVelocity = f32x4(sv);
-    c.anisotropicFriction = f32x4(af);
-    c.frictionDirection = f32x4(fd);
+    outMat.surfaceVelocity = f32x4(sv);
+    outMat.anisotropicFriction = f32x4(af);
+    outMat.frictionDirection = f32x4(fd);
+}
+
+void ApplyPreSolveContextToContactAndManifold(in PreSolveContext ctx, in VectorSingle posA, in VectorSingle posB, mut Contact c, mut Manifold newM){
+    ApplyPreSolveContextToMaterialParams(ctx, posA, posB, c.material, c.flags, newM);
 }
 
 void ApplyPreSolveContextToExtraRecord(in PreSolveContext ctx, in VectorSingle posA, in VectorSingle posB, mut ExtraManifoldRecord rec){
-    VectorSingle sv(rec.surfaceVelocity);
-    VectorSingle af(rec.anisotropicFriction);
-    VectorSingle fd(rec.frictionDirection);
-    ApplyPreSolveContextMaterialAndManifold(
-        ctx,
-        posA,
-        posB,
-        rec.friction,
-        rec.staticFriction,
-        rec.restitution,
-        rec.rollingResistance,
-        rec.tangentSpeed,
-        rec.invMassScaleA,
-        rec.invMassScaleB,
-        rec.invInertiaScaleA,
-        rec.invInertiaScaleB,
-        rec.maxNormalImpulse,
-        sv,
-        af,
-        fd,
-        rec.flags,
-        rec.manifold
-    );
-    rec.surfaceVelocity = f32x4(sv);
-    rec.anisotropicFriction = f32x4(af);
-    rec.frictionDirection = f32x4(fd);
+    ApplyPreSolveContextToMaterialParams(ctx, posA, posB, rec.material, rec.material.flags, rec.manifold);
     rec.hasMaterialOverride = true;
 }
 
@@ -3049,26 +2857,26 @@ void UpdateExtraManifoldsWithWarmStart(
             || extraM.materialSubShapeB != prevSubB
         ;
         if(bestPrevIdx != usize.max && !subOrTriNew){
-            rec.surfaceVelocity = matchedPrevRec.surfaceVelocity;
-            rec.anisotropicFriction = matchedPrevRec.anisotropicFriction;
-            rec.frictionDirection = matchedPrevRec.frictionDirection;
-            rec.friction = matchedPrevRec.friction;
-            rec.staticFriction = matchedPrevRec.staticFriction;
-            rec.restitution = matchedPrevRec.restitution;
-            rec.rollingResistance = matchedPrevRec.rollingResistance;
-            rec.tangentSpeed = matchedPrevRec.tangentSpeed;
-            rec.flags = matchedPrevRec.flags & dynMatMask;
+            rec.material.surfaceVelocity = matchedPrevRec.material.surfaceVelocity;
+            rec.material.anisotropicFriction = matchedPrevRec.material.anisotropicFriction;
+            rec.material.frictionDirection = matchedPrevRec.material.frictionDirection;
+            rec.material.friction = matchedPrevRec.material.friction;
+            rec.material.staticFriction = matchedPrevRec.material.staticFriction;
+            rec.material.restitution = matchedPrevRec.material.restitution;
+            rec.material.rollingResistance = matchedPrevRec.material.rollingResistance;
+            rec.material.tangentSpeed = matchedPrevRec.material.tangentSpeed;
+            rec.material.flags = matchedPrevRec.material.flags & dynMatMask;
         }
         else{
-            rec.surfaceVelocity = c.surfaceVelocity;
-            rec.anisotropicFriction = c.anisotropicFriction;
-            rec.frictionDirection = c.frictionDirection;
-            rec.friction = c.friction;
-            rec.staticFriction = c.staticFriction;
-            rec.restitution = c.restitution;
-            rec.rollingResistance = c.rollingResistance;
-            rec.tangentSpeed = c.tangentSpeed;
-            rec.flags = c.flags & dynMatMask;
+            rec.material.surfaceVelocity = c.material.surfaceVelocity;
+            rec.material.anisotropicFriction = c.material.anisotropicFriction;
+            rec.material.frictionDirection = c.material.frictionDirection;
+            rec.material.friction = c.material.friction;
+            rec.material.staticFriction = c.material.staticFriction;
+            rec.material.restitution = c.material.restitution;
+            rec.material.rollingResistance = c.material.rollingResistance;
+            rec.material.tangentSpeed = c.material.tangentSpeed;
+            rec.material.flags = c.flags & dynMatMask;
         }
         const b8 hasPerFeature =
             extraM.materialTriangleA != s_NullIndex
@@ -3158,11 +2966,11 @@ void ApplyContactManifoldWithExtrasAndEvents(mut PhysicsWorld world, in u32 cId,
     in Shape sB = world.m_shapes[c.shapeIdB];
     if(!isSensor){
         if((c.flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u){
-            c.invMassScaleA = 1.0f;
-            c.invMassScaleB = 1.0f;
-            c.invInertiaScaleA = 1.0f;
-            c.invInertiaScaleB = 1.0f;
-            c.maxNormalImpulse = s_MaxF32;
+            c.material.invMassScaleA = 1.0f;
+            c.material.invMassScaleB = 1.0f;
+            c.material.invInertiaScaleA = 1.0f;
+            c.material.invInertiaScaleB = 1.0f;
+            c.material.maxNormalImpulse = s_MaxF32;
             c.flags &= ~cast<u32>(ContactFlags::HasCustomSolverScale);
         }
         const u32 prevTriA = c.manifold.materialTriangleA;
@@ -3224,57 +3032,6 @@ void ApplyContactManifoldWithExtrasAndEvents(mut PhysicsWorld world, in u32 cId,
     }
 
     FinalizeContactTouchingWakeGraphAndEvents(world, cId, wasTouching, hasAnyPoint, isTouching);
-}
-
-
-void ApplyExtraManifoldsPreSolveAndEvents(mut PhysicsWorld world, in u32 cId, in FixedVector<Manifold, s_MaxExtraManifoldsPerContact> evaluatedExtras){
-    b8 extraSurvives = false;
-    b8 extraTouching = false;
-    ApplyExtraManifoldsPreSolveToStorage(world, cId, evaluatedExtras, extraSurvives, extraTouching);
-    if(!extraSurvives)
-        return;
-
-    mut Contact c = world.m_contacts[cId];
-    const b8 wasTouching = (c.flags & cast<u32>(ContactFlags::Touching)) != 0u;
-    const b8 primHasPoints = (c.manifold.pointCount() > 0u);
-    if(extraTouching)
-        c.flags |= cast<u32>(ContactFlags::Touching);
-
-    if(!primHasPoints || (extraTouching && !wasTouching)){
-        const u32 bodyIdA = c.edges[0u].bodyId;
-        const u32 bodyIdB = c.edges[1u].bodyId;
-        const b8 awakeA = IsBodyAwakeForWaking(world, bodyIdA);
-        const b8 awakeB = IsBodyAwakeForWaking(world, bodyIdB);
-        if(awakeA && world.m_bodies[bodyIdB].setIndex >= 3u)
-            WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdB);
-        else if(awakeB && world.m_bodies[bodyIdA].setIndex >= 3u)
-            WakeBodyWithGraph(world.m_graph, world.m_bodies, world.m_islands, world.m_solverSets, world.m_freeSolverSetIds, world.m_contacts, bodyIdA);
-        const b8 hasAwakeDynamic =
-            (world.m_bodies[bodyIdA].type == BodyType::Dynamic && world.m_bodies[bodyIdA].setIndex == s_AwakeSetIndex)
-            || (world.m_bodies[bodyIdB].type == BodyType::Dynamic && world.m_bodies[bodyIdB].setIndex == s_AwakeSetIndex)
-        ;
-        if(hasAwakeDynamic && c.islandId == s_NullIndex && ((c.flags & cast<u32>(ContactFlags::Touching)) != 0u)){
-            LinkContactToIslandWithGraph(
-                world.m_graph,
-                world.m_bodies,
-                world.m_islands,
-                world.m_freeIslandIds,
-                world.m_solverSets,
-                world.m_freeSolverSetIds,
-                world.m_contacts,
-                world.m_joints,
-                cId
-            );
-        }
-        if(hasAwakeDynamic && c.colorIndex == s_NullIndex)
-            AddContactToGraph(world.m_graph, world.m_bodies, world.m_contacts[cId]);
-    }
-    if(!wasTouching && extraTouching && (c.flags & cast<u32>(ContactFlags::EnableContactEvents)) != 0u){
-        ContactBeginTouchEvent ev;
-        ev.shapeIdA = world.makeShapeId(c.shapeIdA);
-        ev.shapeIdB = world.makeShapeId(c.shapeIdB);
-        world.m_contactBeginEvents.push_back(ev);
-    }
 }
 
 u32 NextPhysicsStamp(mut Vector<u32> stamps, mut u32 stampCounter, in usize requiredSize){
@@ -3435,11 +3192,11 @@ u8 CollideSingleContactNoPreSolveTxMulti(
     }
     if(!isSensor){
         if((c.flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u){
-            c.invMassScaleA = 1.0f;
-            c.invMassScaleB = 1.0f;
-            c.invInertiaScaleA = 1.0f;
-            c.invInertiaScaleB = 1.0f;
-            c.maxNormalImpulse = s_MaxF32;
+            c.material.invMassScaleA = 1.0f;
+            c.material.invMassScaleB = 1.0f;
+            c.material.invInertiaScaleA = 1.0f;
+            c.material.invInertiaScaleB = 1.0f;
+            c.material.maxNormalImpulse = s_MaxF32;
             c.flags &= ~cast<u32>(ContactFlags::HasCustomSolverScale);
         }
         if(
@@ -3560,14 +3317,6 @@ void RelinkAwokenActiveContact(mut PhysicsWorld world, in u32 cId){
         }
         if(c.colorIndex == s_NullIndex)
             AddContactToGraph(world.m_graph, world.m_bodies, world.m_contacts[cId]);
-    }
-}
-
-void RelinkAwokenActiveContactSpan(mut PhysicsWorld world, in Span<u32> contactIds){
-    for(usize i = 0u; i < contactIds.size(); ++i){
-        const u32 cId = contactIds[i];
-        if(cId != s_NullIndex)
-            RelinkAwokenActiveContact(world, cId);
     }
 }
 
@@ -4952,14 +4701,14 @@ b8 EvaluateBulletToiPreSolve(
     NwbPhysicsEvalSweepPose(VectorSingle(sweepB.c0), VectorSingle(sweepB.c1), VectorSingle(sweepB.q0), VectorSingle(sweepB.q1), VectorSingle(sweepB.localCenter), candidateFrac, hitPosB, hitRotB);
     world.applyCombinedContactMaterials(sA, hitRotA, sB, hitRotB, matC);
 
-    outMat.restitution = matC.restitution;
-    outMat.friction = matC.friction;
-    outMat.tangentSpeed = matC.tangentSpeed;
-    outMat.rollingResistance = matC.rollingResistance;
-    outMat.staticFriction = matC.staticFriction;
-    outMat.surfaceVelocity = matC.surfaceVelocity;
-    outMat.anisotropicFriction = matC.anisotropicFriction;
-    outMat.frictionDirection = matC.frictionDirection;
+    outMat.restitution = matC.material.restitution;
+    outMat.friction = matC.material.friction;
+    outMat.tangentSpeed = matC.material.tangentSpeed;
+    outMat.rollingResistance = matC.material.rollingResistance;
+    outMat.staticFriction = matC.material.staticFriction;
+    outMat.surfaceVelocity = matC.material.surfaceVelocity;
+    outMat.anisotropicFriction = matC.material.anisotropicFriction;
+    outMat.frictionDirection = matC.material.frictionDirection;
     outMat.hasSurfaceVelocity = (matC.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
     outMat.hasAnisotropicFriction = (matC.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
     outMat.invMassScaleA = 1.0f;
@@ -4976,9 +4725,9 @@ b8 EvaluateBulletToiPreSolve(
         ctx.shapeIdA = world.makeShapeId(shapeIdxA);
         ctx.shapeIdB = world.makeShapeId(shapeIdxB);
         ctx.normal = f32x4(inOutNormal, 0.0f);
-        ctx.surfaceVelocity = matC.surfaceVelocity;
-        ctx.anisotropicFriction = matC.anisotropicFriction;
-        ctx.frictionDirection = matC.frictionDirection;
+        ctx.surfaceVelocity = matC.material.surfaceVelocity;
+        ctx.anisotropicFriction = matC.material.anisotropicFriction;
+        ctx.frictionDirection = matC.material.frictionDirection;
         ctx.hasSurfaceVelocity = outMat.hasSurfaceVelocity;
         ctx.hasAnisotropicFriction = outMat.hasAnisotropicFriction;
         u32 ptCount = Min(inOutManifold.pointCount(), cast<u32>(s_MaxManifoldPoints));
@@ -4992,11 +4741,11 @@ b8 EvaluateBulletToiPreSolve(
         }
         ctx.pointCount = ptCount;
         ctx.pointEnableMask = (1u << ptCount) - 1u;
-        ctx.friction = matC.friction;
-        ctx.staticFriction = matC.staticFriction;
-        ctx.restitution = matC.restitution;
-        ctx.rollingResistance = matC.rollingResistance;
-        ctx.tangentSpeed = matC.tangentSpeed;
+        ctx.friction = matC.material.friction;
+        ctx.staticFriction = matC.material.staticFriction;
+        ctx.restitution = matC.material.restitution;
+        ctx.rollingResistance = matC.material.rollingResistance;
+        ctx.tangentSpeed = matC.material.tangentSpeed;
         ctx.invMassScaleA = 1.0f;
         ctx.invMassScaleB = 1.0f;
         ctx.invInertiaScaleA = 1.0f;
@@ -5187,34 +4936,7 @@ b8 EvalBulletContinuousCandidateShapeB(
     in u32 singleShapeIdxA,
     in ShapeProxyView singleProxyA,
     in u32 shapeIdxB,
-    mut f32 bestT,
-    mut b8 foundToi,
-    mut u32 bestShapeIdxA,
-    mut u32 bestShapeIdxB,
-    mut u32 bestMaterialTriangleA,
-    mut u32 bestMaterialTriangleB,
-    mut u32 bestMaterialSubShapeA,
-    mut u32 bestMaterialSubShapeB,
-    mut VectorSingle bestNormal,
-    mut VectorSingle bestPoint,
-    mut Sweep3D bestSweepB,
-    mut Manifold bestManifold,
-    mut f32 bestRestitution,
-    mut f32 bestFriction,
-    mut f32 bestTangentSpeed,
-    mut f32 bestRollingResistance,
-    mut f32 bestStaticFriction,
-    mut VectorSingle bestSurfaceVelocity,
-    mut VectorSingle bestAnisotropicFriction,
-    mut VectorSingle bestFrictionDirection,
-    mut b8 bestHasSurfaceVelocity,
-    mut b8 bestHasAnisotropicFriction,
-    mut f32 bestInvMassScaleA,
-    mut f32 bestInvMassScaleB,
-    mut f32 bestInvInertiaScaleA,
-    mut f32 bestInvInertiaScaleB,
-    mut f32 bestMaxNormalImpulse,
-    mut f32 bestSeparation
+    mut BulletToiQueryResult outRes
 ){
     if(shapeIdxB >= worldAlias.m_shapes.size() || !worldAlias.m_shapes[shapeIdxB].alive())
         return true;
@@ -5292,8 +5014,8 @@ b8 EvalBulletContinuousCandidateShapeB(
                                 VectorSingle aN(0.0f, 1.0f, 0.0f, 0.0f);
                                 VectorSingle aPt(0.0f);
                                 b8 aOverlap = false;
-                                if(TryAnalyticalSweptSpheres(wA0, vA, spA.centerRadius.w, wB0, vB, spB.centerRadius.w, bestT, toiPad, toiTol, aFrac, aN, aPt, aOverlap)){
-                                    if(!aOverlap && aFrac > 1.0e-5f && aFrac < bestT){
+                                if(TryAnalyticalSweptSpheres(wA0, vA, spA.centerRadius.w, wB0, vB, spB.centerRadius.w, outRes.bestT, toiPad, toiTol, aFrac, aN, aPt, aOverlap)){
+                                    if(!aOverlap && aFrac > 1.0e-5f && aFrac < outRes.bestT){
                                         candidateHit = true;
                                         candidateFrac = aFrac;
                                         candidateN = aN;
@@ -5313,8 +5035,8 @@ b8 EvalBulletContinuousCandidateShapeB(
                                 VectorSingle aN(0.0f, 1.0f, 0.0f, 0.0f);
                                 VectorSingle aPt(0.0f);
                                 b8 aOverlap = false;
-                                if(TryAnalyticalSweptSphereBox(wA0, vA, spA.centerRadius.w, hullB, posB0, rotB0, vB, bestT, toiPad, toiTol, aFrac, aN, aPt, aOverlap)){
-                                    if(!aOverlap && aFrac > 1.0e-5f && aFrac < bestT){
+                                if(TryAnalyticalSweptSphereBox(wA0, vA, spA.centerRadius.w, hullB, posB0, rotB0, vB, outRes.bestT, toiPad, toiTol, aFrac, aN, aPt, aOverlap)){
+                                    if(!aOverlap && aFrac > 1.0e-5f && aFrac < outRes.bestT){
                                         candidateHit = true;
                                         candidateFrac = aFrac;
                                         candidateN = aN;
@@ -5391,13 +5113,13 @@ b8 EvalBulletContinuousCandidateShapeB(
                             worldAlias.m_subShapeFilterCallback,
                             worldAlias.m_def.broadPhaseLayerMasks,
                             s_SpeculativeDistance,
-                            bestT,
+                            outRes.bestT,
                             extHit,
                             extInitialOverlap,
                             extManifold
                         )){
                             const f32 hitFrac = extHit.fraction();
-                            if(!extInitialOverlap && hitFrac > 1.0e-5f && hitFrac < bestT){
+                            if(!extInitialOverlap && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                 candidateHit = true;
                                 candidateFrac = hitFrac;
                                 candidateN = SafeNormalizeVec3(extHit.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5415,7 +5137,7 @@ b8 EvalBulletContinuousCandidateShapeB(
                             Array<f32x3u, 4u> quadPtsA;
                             const ShapeProxyView quadViewA = MakeFinitePlaneQuadProxyView(sA.planeShape(), quadPtsA);
                             if(sB.type == ShapeType::Plane){
-                                f32 bestPlFrac = bestT;
+                                f32 bestPlFrac = outRes.bestT;
                                 const TimeOfImpactOutput toiAB = ComputePlaneTimeOfImpactViews(quadViewA, effSweepA, sB.planeShape(), effSweepB, bestPlFrac);
                                 const f32 hitFracAB = toiAB.fraction();
                                 if(toiAB.hit() && !toiAB.initialOverlap() && hitFracAB > 1.0e-5f && hitFracAB < bestPlFrac){
@@ -5440,9 +5162,9 @@ b8 EvalBulletContinuousCandidateShapeB(
                             }
                             else if(sB.type == ShapeType::Heightfield){
                                 if(sB.geometryIndex < worldAlias.m_heightfieldShapes.size()){
-                                    const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(quadViewA, effSweepA, worldAlias.m_heightfieldShapes[sB.geometryIndex], effSweepB, bestT, false, shapeIdB, leafTriFilter);
+                                    const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(quadViewA, effSweepA, worldAlias.m_heightfieldShapes[sB.geometryIndex], effSweepB, outRes.bestT, false, shapeIdB, leafTriFilter);
                                     const f32 hitFrac = toi.fraction();
-                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < bestT){
+                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                         candidateHit = true;
                                         candidateFrac = hitFrac;
                                         candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5453,9 +5175,9 @@ b8 EvalBulletContinuousCandidateShapeB(
                             }
                             else if(sB.type == ShapeType::Mesh){
                                 if(sB.geometryIndex < worldAlias.m_meshShapes.size()){
-                                    const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(quadViewA, effSweepA, worldAlias.m_meshShapes[sB.geometryIndex], effSweepB, bestT, shapeIdB, leafTriFilter);
+                                    const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(quadViewA, effSweepA, worldAlias.m_meshShapes[sB.geometryIndex], effSweepB, outRes.bestT, shapeIdB, leafTriFilter);
                                     const f32 hitFrac = toi.fraction();
-                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < bestT){
+                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                         candidateHit = true;
                                         candidateFrac = hitFrac;
                                         candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5467,9 +5189,9 @@ b8 EvalBulletContinuousCandidateShapeB(
                             else{
                                 Array<f32x3u, 2u> inlinePtsB;
                                 const ShapeProxyView proxyB = MakeShapeProxyViewFromShape(sB, worldAlias.m_hullShapes, worldAlias.m_scaledShapes, inlinePtsB);
-                                const TimeOfImpactOutput toi = ComputePlaneTimeOfImpactViews(proxyB, effSweepB, sA.planeShape(), effSweepA, bestT);
+                                const TimeOfImpactOutput toi = ComputePlaneTimeOfImpactViews(proxyB, effSweepB, sA.planeShape(), effSweepA, outRes.bestT);
                                 const f32 hitFrac = toi.fraction();
-                                if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < bestT){
+                                if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                     candidateHit = true;
                                     candidateFrac = hitFrac;
                                     candidateN = SafeNormalizeVec3(-toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5481,15 +5203,15 @@ b8 EvalBulletContinuousCandidateShapeB(
                     else if(sA.type == ShapeType::Heightfield){
                         if(sA.geometryIndex < worldAlias.m_heightfieldShapes.size()){
                             if(sB.type == ShapeType::Heightfield || sB.type == ShapeType::Mesh){
-                                EvalBulletHeightfieldPairSweep(worldAlias, sA, effSweepA, sB, effSweepB, shapeIdA, shapeIdB, leafTriFilter, bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateTriB);
+                                EvalBulletHeightfieldPairSweep(worldAlias, sA, effSweepA, sB, effSweepB, shapeIdA, shapeIdB, leafTriFilter, outRes.bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateTriB);
                             }
                             else if(sB.type == ShapeType::Plane){
                                 if(sB.planeShape().isFiniteExtent()){
                                     Array<f32x3u, 4u> quadPtsB;
                                     const ShapeProxyView quadViewB = MakeFinitePlaneQuadProxyView(sB.planeShape(), quadPtsB);
-                                    const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(quadViewB, effSweepB, worldAlias.m_heightfieldShapes[sA.geometryIndex], effSweepA, bestT, false, shapeIdA, leafTriFilter);
+                                    const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(quadViewB, effSweepB, worldAlias.m_heightfieldShapes[sA.geometryIndex], effSweepA, outRes.bestT, false, shapeIdA, leafTriFilter);
                                     const f32 hitFrac = toi.fraction();
-                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < bestT){
+                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                         candidateHit = true;
                                         candidateFrac = hitFrac;
                                         candidateN = SafeNormalizeVec3(-toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5498,15 +5220,15 @@ b8 EvalBulletContinuousCandidateShapeB(
                                     }
                                 }
                                 else{
-                                    EvalBulletInfinitePlaneSweep(worldAlias, sA, effSweepA, sweepARef, sB, effSweepB, sweepB, shapeIdA, shapeIdB, bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateManifold);
+                                    EvalBulletInfinitePlaneSweep(worldAlias, sA, effSweepA, sweepARef, sB, effSweepB, sweepB, shapeIdA, shapeIdB, outRes.bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateManifold);
                                 }
                             }
                             else{
                                 Array<f32x3u, 2u> inlinePtsB;
                                 const ShapeProxyView proxyB = MakeShapeProxyViewFromShape(sB, worldAlias.m_hullShapes, worldAlias.m_scaledShapes, inlinePtsB);
-                                const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(proxyB, effSweepB, worldAlias.m_heightfieldShapes[sA.geometryIndex], effSweepA, bestT, false, shapeIdA, leafTriFilter);
+                                const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(proxyB, effSweepB, worldAlias.m_heightfieldShapes[sA.geometryIndex], effSweepA, outRes.bestT, false, shapeIdA, leafTriFilter);
                                 const f32 hitFrac = toi.fraction();
-                                if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < bestT){
+                                if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                     candidateHit = true;
                                     candidateFrac = hitFrac;
                                     candidateN = SafeNormalizeVec3(-toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5537,7 +5259,7 @@ b8 EvalBulletContinuousCandidateShapeB(
                                             hitMesh = SweepMeshVsMeshDirected(sA, meshA, posStartA, rotStartA, dA, sweepARef, meshB, sB, posStartB, rotStartB, dB, sweepB, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdA, shapeIdB, leafTriFilter, false, hitFrac);
                                         else
                                             hitMesh = SweepMeshVsMeshDirected(sB, meshB, posStartB, rotStartB, dB, sweepB, meshA, sA, posStartA, rotStartA, dA, sweepARef, worldAlias.m_hullShapes, worldAlias.m_meshShapes, worldAlias.m_heightfieldShapes, worldAlias.m_compoundShapes, worldAlias.m_scaledShapes, worldAlias.m_chainShapes, worldAlias.m_sdfShapes, shapeIdB, shapeIdA, leafTriFilter, false, hitFrac);
-                                        if(hitMesh && hitFrac > 1.0e-5f && hitFrac < bestT){
+                                        if(hitMesh && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                             candidateHit = true;
                                             candidateFrac = hitFrac;
                                             const VectorSingle relD = dB - dA;
@@ -5550,15 +5272,15 @@ b8 EvalBulletContinuousCandidateShapeB(
                                 }
                             }
                             else if(sB.type == ShapeType::Heightfield){
-                                EvalBulletHeightfieldPairSweep(worldAlias, sA, effSweepA, sB, effSweepB, shapeIdA, shapeIdB, leafTriFilter, bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateTriB);
+                                EvalBulletHeightfieldPairSweep(worldAlias, sA, effSweepA, sB, effSweepB, shapeIdA, shapeIdB, leafTriFilter, outRes.bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateTriB);
                             }
                             else if(sB.type == ShapeType::Plane){
                                 if(sB.planeShape().isFiniteExtent()){
                                     Array<f32x3u, 4u> quadPtsB;
                                     const ShapeProxyView quadViewB = MakeFinitePlaneQuadProxyView(sB.planeShape(), quadPtsB);
-                                    const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(quadViewB, effSweepB, worldAlias.m_meshShapes[sA.geometryIndex], effSweepA, bestT, shapeIdA, leafTriFilter);
+                                    const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(quadViewB, effSweepB, worldAlias.m_meshShapes[sA.geometryIndex], effSweepA, outRes.bestT, shapeIdA, leafTriFilter);
                                     const f32 hitFrac = toi.fraction();
-                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < bestT){
+                                    if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                         candidateHit = true;
                                         candidateFrac = hitFrac;
                                         candidateN = SafeNormalizeVec3(-toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5567,15 +5289,15 @@ b8 EvalBulletContinuousCandidateShapeB(
                                     }
                                 }
                                 else{
-                                    EvalBulletInfinitePlaneSweep(worldAlias, sA, effSweepA, sweepARef, sB, effSweepB, sweepB, shapeIdA, shapeIdB, bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateManifold);
+                                    EvalBulletInfinitePlaneSweep(worldAlias, sA, effSweepA, sweepARef, sB, effSweepB, sweepB, shapeIdA, shapeIdB, outRes.bestT, candidateHit, candidateFrac, candidateN, candidatePt, candidateTriA, candidateManifold);
                                 }
                             }
                             else{
                                 Array<f32x3u, 2u> inlinePtsB;
                                 const ShapeProxyView proxyB = MakeShapeProxyViewFromShape(sB, worldAlias.m_hullShapes, worldAlias.m_scaledShapes, inlinePtsB);
-                                const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(proxyB, effSweepB, worldAlias.m_meshShapes[sA.geometryIndex], effSweepA, bestT, shapeIdA, leafTriFilter);
+                                const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(proxyB, effSweepB, worldAlias.m_meshShapes[sA.geometryIndex], effSweepA, outRes.bestT, shapeIdA, leafTriFilter);
                                 const f32 hitFrac = toi.fraction();
-                                if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < bestT){
+                                if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                     candidateHit = true;
                                     candidateFrac = hitFrac;
                                     candidateN = SafeNormalizeVec3(-toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5586,9 +5308,9 @@ b8 EvalBulletContinuousCandidateShapeB(
                         }
                     }
                     else if(sB.type == ShapeType::Plane){
-                        const TimeOfImpactOutput toi = ComputePlaneTimeOfImpactViews(proxyA, effSweepA, sB.planeShape(), effSweepB, bestT);
+                        const TimeOfImpactOutput toi = ComputePlaneTimeOfImpactViews(proxyA, effSweepA, sB.planeShape(), effSweepB, outRes.bestT);
                         const f32 hitFrac = toi.fraction();
-                        if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < bestT){
+                        if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                             candidateHit = true;
                             candidateFrac = hitFrac;
                             candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5597,9 +5319,9 @@ b8 EvalBulletContinuousCandidateShapeB(
                     }
                     else if(sB.type == ShapeType::Heightfield){
                         if(sB.geometryIndex < worldAlias.m_heightfieldShapes.size()){
-                            const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(proxyA, effSweepA, worldAlias.m_heightfieldShapes[sB.geometryIndex], effSweepB, bestT, false, shapeIdB, leafTriFilter);
+                            const TimeOfImpactOutput toi = ComputeHeightfieldTimeOfImpactViewsInternal(proxyA, effSweepA, worldAlias.m_heightfieldShapes[sB.geometryIndex], effSweepB, outRes.bestT, false, shapeIdB, leafTriFilter);
                             const f32 hitFrac = toi.fraction();
-                            if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < bestT){
+                            if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                 candidateHit = true;
                                 candidateFrac = hitFrac;
                                 candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5610,9 +5332,9 @@ b8 EvalBulletContinuousCandidateShapeB(
                     }
                     else if(sB.type == ShapeType::Mesh){
                         if(sB.geometryIndex < worldAlias.m_meshShapes.size()){
-                            const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(proxyA, effSweepA, worldAlias.m_meshShapes[sB.geometryIndex], effSweepB, bestT, shapeIdB, leafTriFilter);
+                            const TimeOfImpactOutput toi = ComputeMeshTimeOfImpactViews(proxyA, effSweepA, worldAlias.m_meshShapes[sB.geometryIndex], effSweepB, outRes.bestT, shapeIdB, leafTriFilter);
                             const f32 hitFrac = toi.fraction();
-                            if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < bestT){
+                            if(toi.hit() && !toi.initialOverlap() && hitFrac > 1.0e-5f && hitFrac < outRes.bestT){
                                 candidateHit = true;
                                 candidateFrac = hitFrac;
                                 candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5624,9 +5346,9 @@ b8 EvalBulletContinuousCandidateShapeB(
                     else{
                         Array<f32x3u, 2u> inlinePtsB;
                         const ShapeProxyView proxyB = MakeShapeProxyViewFromShape(sB, worldAlias.m_hullShapes, worldAlias.m_scaledShapes, inlinePtsB);
-                        const TimeOfImpactOutput toi = ComputeTimeOfImpactViews(proxyA, effSweepA, proxyB, effSweepB, bestT);
+                        const TimeOfImpactOutput toi = ComputeTimeOfImpactViews(proxyA, effSweepA, proxyB, effSweepB, outRes.bestT);
                         const f32 toiFrac = toi.fraction();
-                        if(toi.hit() && !toi.initialOverlap() && toiFrac > 1.0e-5f && toiFrac < bestT){
+                        if(toi.hit() && !toi.initialOverlap() && toiFrac > 1.0e-5f && toiFrac < outRes.bestT){
                             candidateHit = true;
                             candidateFrac = toiFrac;
                             candidateN = SafeNormalizeVec3(toi.normal(), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
@@ -5650,40 +5372,40 @@ b8 EvalBulletContinuousCandidateShapeB(
                     candidateHit = EvaluateBulletToiPreSolve(worldAlias, shapeIdxA, shapeIdxB, sweepARef, sweepB, candidateFrac, candidateTriA, candidateTriB, candidateSubA, candidateSubB, candidateManifold, candidateN, candidatePt, candMat);
                 }
                 if(candidateHit){
-                    foundToi = true;
-                    bestT = candidateFrac;
-                    bestShapeIdxA = shapeIdxA;
-                    bestShapeIdxB = shapeIdxB;
-                    bestMaterialTriangleA = candidateTriA;
-                    bestMaterialTriangleB = candidateTriB;
-                    bestMaterialSubShapeA = candidateSubA;
-                    bestMaterialSubShapeB = candidateSubB;
-                    bestNormal = candidateN;
-                    bestPoint = candidatePt;
-                    bestSweepB = sweepB;
-                    bestManifold = candidateManifold;
-                    bestRestitution = candMat.restitution;
-                    bestFriction = candMat.friction;
-                    bestTangentSpeed = candMat.tangentSpeed;
-                    bestRollingResistance = candMat.rollingResistance;
-                    bestStaticFriction = candMat.staticFriction;
-                    bestSurfaceVelocity = VectorSingle(candMat.surfaceVelocity);
-                    bestAnisotropicFriction = VectorSingle(candMat.anisotropicFriction);
-                    bestFrictionDirection = VectorSingle(candMat.frictionDirection);
-                    bestHasSurfaceVelocity = candMat.hasSurfaceVelocity;
-                    bestHasAnisotropicFriction = candMat.hasAnisotropicFriction;
-                    bestInvMassScaleA = candMat.invMassScaleA;
-                    bestInvMassScaleB = candMat.invMassScaleB;
-                    bestInvInertiaScaleA = candMat.invInertiaScaleA;
-                    bestInvInertiaScaleB = candMat.invInertiaScaleB;
-                    bestMaxNormalImpulse = candMat.maxNormalImpulse;
-                    bestSeparation = candMat.separation;
+                    outRes.found = true;
+                    outRes.bestT = candidateFrac;
+                    outRes.bestShapeIdxA = shapeIdxA;
+                    outRes.bestShapeIdxB = shapeIdxB;
+                    outRes.bestMaterialTriangleA = candidateTriA;
+                    outRes.bestMaterialTriangleB = candidateTriB;
+                    outRes.bestMaterialSubShapeA = candidateSubA;
+                    outRes.bestMaterialSubShapeB = candidateSubB;
+                    outRes.bestNormal = f32x4(candidateN, 0.0f);
+                    outRes.bestPoint = f32x4(candidatePt, 0.0f);
+                    outRes.bestSweepB = sweepB;
+                    outRes.bestManifold = candidateManifold;
+                    outRes.bestRestitution = candMat.restitution;
+                    outRes.bestFriction = candMat.friction;
+                    outRes.bestTangentSpeed = candMat.tangentSpeed;
+                    outRes.bestRollingResistance = candMat.rollingResistance;
+                    outRes.bestStaticFriction = candMat.staticFriction;
+                    outRes.bestSurfaceVelocity = f32x4(candMat.surfaceVelocity);
+                    outRes.bestAnisotropicFriction = f32x4(candMat.anisotropicFriction);
+                    outRes.bestFrictionDirection = f32x4(candMat.frictionDirection);
+                    outRes.bestHasSurfaceVelocity = candMat.hasSurfaceVelocity;
+                    outRes.bestHasAnisotropicFriction = candMat.hasAnisotropicFriction;
+                    outRes.bestInvMassScaleA = candMat.invMassScaleA;
+                    outRes.bestInvMassScaleB = candMat.invMassScaleB;
+                    outRes.bestInvInertiaScaleA = candMat.invInertiaScaleA;
+                    outRes.bestInvInertiaScaleB = candMat.invInertiaScaleB;
+                    outRes.bestMaxNormalImpulse = candMat.maxNormalImpulse;
+                    outRes.bestSeparation = candMat.separation;
                 }
             }
         }
         shapeIdxA = sA.nextShapeId;
     }
-    return bestT > 0.0f;
+    return outRes.bestT > 0.0f;
 }
 
 void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut BulletToiQueryResult outRes, mut Vector<u32> queryStack){
@@ -5788,34 +5510,6 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
     const VectorSingle padVec(s_SpeculativeDistance + rotPad, s_SpeculativeDistance + rotPad, s_SpeculativeDistance + rotPad, 0.0f);
     const Aabb3D queryBox(sweepMin - padVec, sweepMax + padVec);
 
-    f32 bestT = 1.0f;
-    b8 foundToi = false;
-    u32 bestShapeIdxA = s_NullIndex;
-    u32 bestShapeIdxB = s_NullIndex;
-    u32 bestMaterialTriangleA = s_NullIndex;
-    u32 bestMaterialTriangleB = s_NullIndex;
-    u32 bestMaterialSubShapeA = s_NullIndex;
-    u32 bestMaterialSubShapeB = s_NullIndex;
-    VectorSingle bestNormal(0.0f, 1.0f, 0.0f, 0.0f);
-    VectorSingle bestPoint(0.0f);
-    Sweep3D bestSweepB;
-    Manifold bestManifold;
-    f32 bestRestitution = -1.0f;
-    f32 bestFriction = -1.0f;
-    f32 bestTangentSpeed = 0.0f;
-    f32 bestRollingResistance = 0.0f;
-    f32 bestStaticFriction = -1.0f;
-    VectorSingle bestSurfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
-    VectorSingle bestAnisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
-    VectorSingle bestFrictionDirection(1.0f, 0.0f, 0.0f, 0.0f);
-    b8 bestHasSurfaceVelocity = false;
-    b8 bestHasAnisotropicFriction = false;
-    f32 bestInvMassScaleA = 1.0f;
-    f32 bestInvMassScaleB = 1.0f;
-    f32 bestInvInertiaScaleA = 1.0f;
-    f32 bestInvInertiaScaleB = 1.0f;
-    f32 bestMaxNormalImpulse = s_MaxF32;
-    f32 bestSeparation = 0.0f;
     in Sweep3D sweepARef = sweepA;
     in PhysicsWorld worldAlias = worldRef;
 
@@ -5848,7 +5542,7 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
             bodyQueryMask,
             bodyQueryLayerMask,
             s_TreeNodeHasNonSensor,
-            lambda[in worldAlias, in t, in bodyIdA, in bodyInit, in sweepARef, in sweepANonRotating, in singleShapeIdxA, in singleProxyA, mut bestT, mut foundToi, mut bestShapeIdxA, mut bestShapeIdxB, mut bestMaterialTriangleA, mut bestMaterialTriangleB, mut bestMaterialSubShapeA, mut bestMaterialSubShapeB, mut bestNormal, mut bestPoint, mut bestSweepB, mut bestManifold, mut bestRestitution, mut bestFriction, mut bestTangentSpeed, mut bestRollingResistance, mut bestStaticFriction, mut bestSurfaceVelocity, mut bestAnisotropicFriction, mut bestFrictionDirection, mut bestHasSurfaceVelocity, mut bestHasAnisotropicFriction, mut bestInvMassScaleA, mut bestInvMassScaleB, mut bestInvInertiaScaleA, mut bestInvInertiaScaleB, mut bestMaxNormalImpulse, mut bestSeparation](in u32 proxyId, in u32 shapeIdxB) -> b8{
+            lambda[in worldAlias, in t, in bodyIdA, in bodyInit, in sweepARef, in sweepANonRotating, in singleShapeIdxA, in singleProxyA, mut outRes](in u32 proxyId, in u32 shapeIdxB) -> b8{
                 if(worldAlias.m_cpuBroadphaseDirty && t != s_TreeStatic){
                     if(shapeIdxB >= worldAlias.m_shapes.size() || !worldAlias.m_shapes[shapeIdxB].alive())
                         return true;
@@ -5864,46 +5558,19 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
                     singleShapeIdxA,
                     singleProxyA,
                     shapeIdxB,
-                    bestT,
-                    foundToi,
-                    bestShapeIdxA,
-                    bestShapeIdxB,
-                    bestMaterialTriangleA,
-                    bestMaterialTriangleB,
-                    bestMaterialSubShapeA,
-                    bestMaterialSubShapeB,
-                    bestNormal,
-                    bestPoint,
-                    bestSweepB,
-                    bestManifold,
-                    bestRestitution,
-                    bestFriction,
-                    bestTangentSpeed,
-                    bestRollingResistance,
-                    bestStaticFriction,
-                    bestSurfaceVelocity,
-                    bestAnisotropicFriction,
-                    bestFrictionDirection,
-                    bestHasSurfaceVelocity,
-                    bestHasAnisotropicFriction,
-                    bestInvMassScaleA,
-                    bestInvMassScaleB,
-                    bestInvInertiaScaleA,
-                    bestInvInertiaScaleB,
-                    bestMaxNormalImpulse,
-                    bestSeparation
+                    outRes
                 );
             },
             queryStack
         );
     }
-    if(worldRef.m_cpuBroadphaseDirty && bestT > 0.0f){
+    if(worldRef.m_cpuBroadphaseDirty && outRes.bestT > 0.0f){
         ForEachDirtyAwakeBroadphaseShape(
             worldRef.m_cpuScratch.parBulletAwakeShapes,
             queryBox,
             bodyQueryMask,
             bodyQueryLayerMask,
-            lambda[in worldAlias, in bodyIdA, in bodyInit, in sweepARef, in sweepANonRotating, in singleShapeIdxA, in singleProxyA, mut bestT, mut foundToi, mut bestShapeIdxA, mut bestShapeIdxB, mut bestMaterialTriangleA, mut bestMaterialTriangleB, mut bestMaterialSubShapeA, mut bestMaterialSubShapeB, mut bestNormal, mut bestPoint, mut bestSweepB, mut bestManifold, mut bestRestitution, mut bestFriction, mut bestTangentSpeed, mut bestRollingResistance, mut bestStaticFriction, mut bestSurfaceVelocity, mut bestAnisotropicFriction, mut bestFrictionDirection, mut bestHasSurfaceVelocity, mut bestHasAnisotropicFriction, mut bestInvMassScaleA, mut bestInvMassScaleB, mut bestInvInertiaScaleA, mut bestInvInertiaScaleB, mut bestMaxNormalImpulse, mut bestSeparation](in u32 shapeIdxB) -> b8{
+            lambda[in worldAlias, in bodyIdA, in bodyInit, in sweepARef, in sweepANonRotating, in singleShapeIdxA, in singleProxyA, mut outRes](in u32 shapeIdxB) -> b8{
                 return EvalBulletContinuousCandidateShapeB(
                     worldAlias,
                     bodyIdA,
@@ -5913,70 +5580,14 @@ void QueryBulletContinuousCandidate(in PhysicsWorld worldRef, in usize idx, mut 
                     singleShapeIdxA,
                     singleProxyA,
                     shapeIdxB,
-                    bestT,
-                    foundToi,
-                    bestShapeIdxA,
-                    bestShapeIdxB,
-                    bestMaterialTriangleA,
-                    bestMaterialTriangleB,
-                    bestMaterialSubShapeA,
-                    bestMaterialSubShapeB,
-                    bestNormal,
-                    bestPoint,
-                    bestSweepB,
-                    bestManifold,
-                    bestRestitution,
-                    bestFriction,
-                    bestTangentSpeed,
-                    bestRollingResistance,
-                    bestStaticFriction,
-                    bestSurfaceVelocity,
-                    bestAnisotropicFriction,
-                    bestFrictionDirection,
-                    bestHasSurfaceVelocity,
-                    bestHasAnisotropicFriction,
-                    bestInvMassScaleA,
-                    bestInvMassScaleB,
-                    bestInvInertiaScaleA,
-                    bestInvInertiaScaleB,
-                    bestMaxNormalImpulse,
-                    bestSeparation
+                    outRes
                 );
             }
         );
     }
 
-    if(!foundToi || bestShapeIdxA == s_NullIndex || bestShapeIdxB == s_NullIndex)
-        return;
-
-    outRes.found = true;
-    outRes.bestT = bestT;
-    outRes.bestShapeIdxA = bestShapeIdxA;
-    outRes.bestShapeIdxB = bestShapeIdxB;
-    outRes.bestMaterialTriangleA = bestMaterialTriangleA;
-    outRes.bestMaterialTriangleB = bestMaterialTriangleB;
-    outRes.bestMaterialSubShapeA = bestMaterialSubShapeA;
-    outRes.bestMaterialSubShapeB = bestMaterialSubShapeB;
-    outRes.bestNormal = f32x4(bestNormal, 0.0f);
-    outRes.bestPoint = f32x4(bestPoint, 0.0f);
-    outRes.bestSweepB = bestSweepB;
-    outRes.bestManifold = bestManifold;
-    outRes.bestRestitution = bestRestitution;
-    outRes.bestFriction = bestFriction;
-    outRes.bestTangentSpeed = bestTangentSpeed;
-    outRes.bestRollingResistance = bestRollingResistance;
-    outRes.bestStaticFriction = bestStaticFriction;
-    outRes.bestSurfaceVelocity = f32x4(bestSurfaceVelocity);
-    outRes.bestAnisotropicFriction = f32x4(bestAnisotropicFriction);
-    outRes.bestFrictionDirection = f32x4(bestFrictionDirection);
-    outRes.bestHasSurfaceVelocity = bestHasSurfaceVelocity;
-    outRes.bestHasAnisotropicFriction = bestHasAnisotropicFriction;
-    outRes.bestInvMassScaleA = bestInvMassScaleA;
-    outRes.bestInvMassScaleB = bestInvMassScaleB;
-    outRes.bestInvInertiaScaleA = bestInvInertiaScaleA;
-    outRes.bestInvInertiaScaleB = bestInvInertiaScaleB;
-    outRes.bestMaxNormalImpulse = bestMaxNormalImpulse;
-    outRes.bestSeparation = bestSeparation;
+    if(!outRes.found || outRes.bestShapeIdxA == s_NullIndex || outRes.bestShapeIdxB == s_NullIndex)
+        outRes.found = false;
 }
 
 void EmitPostSolveContextForManifold(in PhysicsWorld world, in Contact c, in Manifold m){
@@ -6382,7 +5993,7 @@ void ApplyBulletContinuousToiResultWithBounce(
 
     f32 restitution = hit.bestRestitution;
     if(restitution < 0.0f)
-        restitution = fallbackMat.restitution;
+        restitution = fallbackMat.material.restitution;
     f32 friction = hit.bestFriction;
     f32 staticFric = hit.bestStaticFriction;
     f32 tangentSpd = hit.bestTangentSpeed;
@@ -6393,13 +6004,13 @@ void ApplyBulletContinuousToiResultWithBounce(
     b8 hasSurfVel = hit.bestHasSurfaceVelocity;
     b8 hasAnisoFric = hit.bestHasAnisotropicFriction;
     if(friction < 0.0f){
-        friction = fallbackMat.friction;
-        staticFric = fallbackMat.staticFriction;
-        tangentSpd = fallbackMat.tangentSpeed;
-        rollRes = fallbackMat.rollingResistance;
-        surfVel = fallbackMat.surfaceVelocity;
-        anisoFric = fallbackMat.anisotropicFriction;
-        fricDir = fallbackMat.frictionDirection;
+        friction = fallbackMat.material.friction;
+        staticFric = fallbackMat.material.staticFriction;
+        tangentSpd = fallbackMat.material.tangentSpeed;
+        rollRes = fallbackMat.material.rollingResistance;
+        surfVel = fallbackMat.material.surfaceVelocity;
+        anisoFric = fallbackMat.material.anisotropicFriction;
+        fricDir = fallbackMat.material.frictionDirection;
         hasSurfVel = (fallbackMat.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
         hasAnisoFric = (fallbackMat.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
     }
@@ -7946,19 +7557,6 @@ b8 PrepareColorContactConstraintsFromSpansWithCache(
     return true;
 }
 
-b8 PrepareColorContactConstraintsWithCache(
-    in PhysicsWorld world,
-    in Array<Vector<u32>, s_GraphColorCount> colorContactIds,
-    in f32 h,
-    mut Array<Vector<ContactConstraint>, s_GraphColorCount> outConstraints,
-    mut Array<Vector<ContactConstraintStepCache>, s_GraphColorCount> outCaches
-){
-    Array<Span<u32>, s_GraphColorCount> spans;
-    for(usize c = 0u; c < s_GraphColorCount; ++c)
-        spans[c] = Span<u32>(colorContactIds[c]);
-    return PrepareColorContactConstraintsFromSpansWithCache(world, spans, h, outConstraints, outCaches);
-}
-
 b8 PrepareColorContactConstraintsFromGraphWithCache(
     in PhysicsWorld world,
     in f32 h,
@@ -8040,17 +7638,6 @@ void EmitJointBreakEventIfNeeded(
     mut Vector<u32> outBrokenJointIds
 ){
     CheckAndEmitJointBreakEvent(world.makeJointId(jc.jointId), world.makeBodyId(joint.edges[0u].bodyId), world.makeBodyId(joint.edges[1u].bodyId), jc, invH, joint, world.m_jointBreakEvents, outBrokenJointIds);
-}
-
-void StoreJointImpulsesAndCollectBroken(
-    mut PhysicsWorld world,
-    in JointConstraint jc,
-    in f32 invH,
-    mut Vector<u32> outBrokenJointIds
-){
-    mut Joint joint = world.m_joints[jc.jointId];
-    StoreJointConstraintImpulsesWithExtra(jc, invH, world.m_jointExtraData, joint);
-    EmitJointBreakEventIfNeeded(world, jc, invH, joint, outBrokenJointIds);
 }
 
 void StoreExtraConstraintsToWorld(mut PhysicsWorld world, in Span<ContactConstraint> extraConstraints, in b8 checkHitEvents, mut Vector<ContactHitEvent> outHitEvents){
@@ -8187,956 +7774,6 @@ void RecordWorldStepStats(
     world.m_lastStats.cpuSolvedIslandCount = cpuSolvedIslands;
     world.m_lastStats.gpuSolvedIslandCount = gpuSolvedIslands;
     world.m_lastStats.backendUsed = backend;
-}
-
-b8 IsTinyBulletComponent(in SolverComponentInfo comp){
-    return comp.hasBullet && comp.bodyCount <= 2u;
-}
-
-u32 ResolveComponentGpuAffinityTier(in SolverComponentInfo comp){
-    if(comp.hasOverflowContact || IsTinyBulletComponent(comp))
-        return 5u;
-    if(!comp.hasAwakeKinematic && comp.jointCount == 0u && (comp.contactCount == 0u || (comp.bodyCount <= s_GpuIslandMaxBodies && comp.contactCount <= s_GpuContactIslandMaxContacts)))
-        return 0u;
-    if(!comp.hasAwakeKinematic && comp.jointCount == 0u && comp.contactCount > 0u && comp.bodyCount <= s_GpuLargeContactIslandMaxBodies && comp.contactCount <= s_GpuLargeContactIslandMaxContacts)
-        return 1u;
-    if(!comp.hasAwakeKinematic && comp.jointCount > 0u && comp.bodyCount <= s_GpuIslandMaxBodies && comp.contactCount <= s_GpuJointIslandMaxContacts && comp.jointCount <= s_GpuJointIslandMaxJoints)
-        return 2u;
-    if(comp.jointCount == 0u && comp.maxDynamicColor <= 3u)
-        return 3u;
-    return 4u;
-}
-
-void PackComponentsIntoIslandBins(
-    in Vector<SolverComponentInfo> components,
-    in Vector<usize> sortedComps,
-    in u32 maxBodies,
-    in u32 maxContacts,
-    in u32 maxJoints,
-    in u32 baseIslandIdx,
-    mut Vector<u32> binHeads,
-    mut Vector<u32> binTails,
-    mut Vector<u32> binNexts,
-    mut Vector<u32> binBodies,
-    mut Vector<u32> binContacts,
-    mut Vector<u32> binJoints,
-    mut Vector<u8> binOverflow,
-    mut Vector<u32> openBins,
-    mut Vector<u32> compToIslandIdx
-){
-    binHeads.clear();
-    binTails.clear();
-    binBodies.clear();
-    binContacts.clear();
-    binJoints.clear();
-    binOverflow.clear();
-    openBins.clear();
-
-    for(usize ii = 0u; ii < sortedComps.size(); ++ii){
-        const u32 ci = cast<u32>(sortedComps[ii]);
-        in SolverComponentInfo cInfo = components[ci];
-        u32 targetBin = s_NullIndex;
-        usize targetOpenPos = 0u;
-        if(!cInfo.hasOverflowContact){
-            usize oi = 0u;
-            while(oi < openBins.size()){
-                const u32 bi = openBins[oi];
-                if(binOverflow[bi] != 0u || binBodies[bi] >= maxBodies){
-                    const usize last = openBins.size() - 1u;
-                    openBins[oi] = openBins[last];
-                    openBins.pop_back();
-                    continue;
-                }
-                if(
-                    binBodies[bi] + cInfo.bodyCount <= maxBodies
-                    && binContacts[bi] + cInfo.contactCount <= maxContacts
-                    && (maxJoints == 0u || binJoints[bi] + cInfo.jointCount <= maxJoints)
-                ){
-                    targetBin = bi;
-                    targetOpenPos = oi;
-                    break;
-                }
-                ++oi;
-            }
-        }
-        if(targetBin == s_NullIndex){
-            targetBin = cast<u32>(binHeads.size());
-            binHeads.push_back(ci);
-            binTails.push_back(ci);
-            binBodies.push_back(cInfo.bodyCount);
-            binContacts.push_back(cInfo.contactCount);
-            binJoints.push_back(cInfo.jointCount);
-            u8 ovFlag = 0u;
-            if(cInfo.hasOverflowContact)
-                ovFlag = 1u;
-            binOverflow.push_back(ovFlag);
-            if(!cInfo.hasOverflowContact && cInfo.bodyCount < maxBodies)
-                openBins.push_back(targetBin);
-        }
-        else{
-            const u32 tailCi = binTails[targetBin];
-            binNexts[tailCi] = ci;
-            binTails[targetBin] = ci;
-            binBodies[targetBin] += cInfo.bodyCount;
-            binContacts[targetBin] += cInfo.contactCount;
-            binJoints[targetBin] += cInfo.jointCount;
-            if(binBodies[targetBin] >= maxBodies){
-                const usize last = openBins.size() - 1u;
-                openBins[targetOpenPos] = openBins[last];
-                openBins.pop_back();
-            }
-        }
-        compToIslandIdx[ci] = baseIslandIdx + targetBin;
-    }
-}
-
-void RecordPartitionBodyPairEdge(
-    in Vector<Body> bodies,
-    in u32 bIdA,
-    in u32 bIdB,
-    in b8 useIslandFastPath,
-    in Vector<u32> islIdToComp,
-    mut Vector<u64> crossEdges,
-    mut Vector<u32> dsuParents,
-    mut Vector<u8> dsuRanks,
-    mut u32 outDynAwakeIdx,
-    mut u8 outHasAwakeKin
-){
-    in Body bA = bodies[bIdA];
-    in Body bB = bodies[bIdB];
-    const b8 dynA = (bA.type == BodyType::Dynamic && bA.setIndex == s_AwakeSetIndex);
-    const b8 dynB = (bB.type == BodyType::Dynamic && bB.setIndex == s_AwakeSetIndex);
-    outDynAwakeIdx = s_NullIndex;
-    outHasAwakeKin = 0u;
-    if(dynA && dynB){
-        if(useIslandFastPath){
-            const u32 locA = islIdToComp[bA.islandId];
-            const u32 locB = islIdToComp[bB.islandId];
-            if(locA != locB)
-                crossEdges.push_back((cast<u64>(locA) << 32u) | cast<u64>(locB));
-        }
-        else{
-            JoinDisjointSets(cast<isize>(bA.localIndex), cast<isize>(bB.localIndex), dsuParents, dsuRanks);
-        }
-        outDynAwakeIdx = bA.localIndex;
-    }
-    else if(dynA){
-        outDynAwakeIdx = bA.localIndex;
-        if(bB.type != BodyType::Dynamic && bB.setIndex == s_AwakeSetIndex)
-            outHasAwakeKin = 1u;
-    }
-    else if(dynB){
-        outDynAwakeIdx = bB.localIndex;
-        if(bA.type != BodyType::Dynamic && bA.setIndex == s_AwakeSetIndex)
-            outHasAwakeKin = 1u;
-    }
-}
-
-void BuildSolverWorkPartitionWithColorContacts(
-    in PhysicsWorld world,
-    in f32 gpuWorkloadFraction,
-    in b8 allowCpuSplit,
-    in b8 populateGpuColorContacts,
-    mut SolverWorkPartition outPartition
-){
-    outPartition.resetForStep();
-    const u32 awakeCount = world.awakeBodyCount();
-    if(awakeCount == 0u)
-        return;
-
-    outPartition.awakeBodyOwner.resize(awakeCount, 0u);
-    outPartition.awakeToGpuSlot.resize(awakeCount, s_NullIndex);
-
-    mut Vector<u32> activeJointIds = outPartition.scratchActiveJointIds;
-    CollectActiveAwakeJointIds(world, outPartition.scratchJointVisitStamps, outPartition.scratchJointVisitStamp, activeJointIds);
-
-    in SolverSet awakeSet = world.m_solverSets[s_AwakeSetIndex];
-    in Vector<u32> awakeIslands = awakeSet.islands;
-    const usize awakeIslandCount = awakeIslands.size();
-    const u32 dynBit = cast<u32>(BodyFlags::Dynamic);
-    const u32 bulletBit = cast<u32>(BodyFlags::IsBullet);
-
-    b8 useIslandFastPath = (awakeIslandCount > 0u && awakeSet.dirtySplitIslands.empty());
-    u32 islStamp = 0u;
-    mut Vector<u32> islStamps = outPartition.scratchIslandStamps;
-    mut Vector<u32> islIdToComp = outPartition.scratchIslandIdToComp;
-    if(useIslandFastPath){
-        const usize islCap = world.m_islands.size();
-        islStamp = NextPhysicsStamp(outPartition.scratchIslandStamps, outPartition.scratchIslandStamp, islCap);
-        if(islIdToComp.size() < islCap)
-            islIdToComp.resize(islCap, s_NullIndex);
-        for(usize li = 0u; li < awakeIslandCount; ++li){
-            const u32 islId = awakeIslands[li];
-            if(islId >= islCap || !world.m_islands[islId].alive || world.m_islands[islId].setIndex != s_AwakeSetIndex){
-                useIslandFastPath = false;
-                break;
-            }
-            islStamps[islId] = islStamp;
-            islIdToComp[islId] = cast<u32>(li);
-        }
-        if(useIslandFastPath){
-            for(u32 i = 0u; i < awakeCount; ++i){
-                if((awakeSet.sims[i].flags & dynBit) == 0u)
-                    continue;
-                const u32 islId = world.m_bodies[awakeSet.sims[i].bodyId].islandId;
-                if(islId >= islCap || islStamps[islId] != islStamp){
-                    useIslandFastPath = false;
-                    break;
-                }
-            }
-        }
-    }
-
-    mut Vector<u32> dsuParents = outPartition.scratchDsuParents;
-    mut Vector<u8> dsuRanks = outPartition.scratchDsuRanks;
-    mut Vector<u64> crossEdges = outPartition.scratchCrossIslandEdges;
-    crossEdges.clear();
-    if(!useIslandFastPath){
-        dsuParents.resize(awakeCount);
-        for(u32 i = 0u; i < awakeCount; ++i)
-            dsuParents[i] = i;
-        dsuRanks.clear();
-        dsuRanks.resize(awakeCount, 0u);
-    }
-
-    mut Vector<PartitionContactRec> conRecs = outPartition.scratchConRecs;
-    conRecs.clear();
-    for(usize c = 0u; c < s_GraphColorCount; ++c){
-        in Vector<u32> cIds = world.m_graph.colors[c].contactIds;
-        for(usize idx = 0u; idx < cIds.size(); ++idx){
-            const u32 cId = cIds[idx];
-            in Contact contact = world.m_contacts[cId];
-            u32 dynAwakeIdx = s_NullIndex;
-            u8 hasAwakeKin = 0u;
-            RecordPartitionBodyPairEdge(world.m_bodies, contact.edges[0u].bodyId, contact.edges[1u].bodyId, useIslandFastPath, islIdToComp, crossEdges, dsuParents, dsuRanks, dynAwakeIdx, hasAwakeKin);
-            if((contact.flags & cast<u32>(ContactFlags::HasExtraManifolds)) != 0u && !world.m_extraContactManifolds.empty() && world.m_extraContactManifolds.find(cId) != world.m_extraContactManifolds.end())
-                hasAwakeKin = 1u;
-            PartitionContactRec rec;
-            rec.contactId = cId;
-            rec.color = cast<u32>(c);
-            rec.dynAwakeIdx = dynAwakeIdx;
-            rec.hasAwakeKin = hasAwakeKin;
-            conRecs.push_back(rec);
-        }
-    }
-
-    mut Vector<PartitionJointRec> jointRecs = outPartition.scratchJointRecs;
-    jointRecs.clear();
-    jointRecs.reserve(activeJointIds.size());
-    for(usize ji = 0u; ji < activeJointIds.size(); ++ji){
-        const u32 jId = activeJointIds[ji];
-        in Joint joint = world.m_joints[jId];
-        u32 dynAwakeIdx = s_NullIndex;
-        u8 hasAwakeKin = 0u;
-        RecordPartitionBodyPairEdge(world.m_bodies, joint.edges[0u].bodyId, joint.edges[1u].bodyId, useIslandFastPath, islIdToComp, crossEdges, dsuParents, dsuRanks, dynAwakeIdx, hasAwakeKin);
-        PartitionJointRec jRec;
-        jRec.jointId = jId;
-        jRec.dynAwakeIdx = dynAwakeIdx;
-        jRec.hasAwakeKin = hasAwakeKin;
-        jointRecs.push_back(jRec);
-    }
-
-    mut Vector<SolverComponentInfo> components = outPartition.scratchComponents;
-    components.clear();
-    mut Vector<u32> rootToComp = outPartition.scratchRootToComp;
-    rootToComp.clear();
-    mut Vector<u32> awakeCompIdx = outPartition.scratchAwakeCompIdx;
-    awakeCompIdx.clear();
-    awakeCompIdx.resize(awakeCount, s_NullIndex);
-    u32 totalDynAwake = 0u;
-    const b8 globalCcd = world.m_def.enableGlobalCcd;
-    if(useIslandFastPath){
-        const b8 hasCross = !crossEdges.empty();
-        if(hasCross){
-            dsuParents.resize(awakeIslandCount);
-            dsuRanks.clear();
-            dsuRanks.resize(awakeIslandCount, 0u);
-            for(usize li = 0u; li < awakeIslandCount; ++li)
-                dsuParents[li] = cast<u32>(li);
-            for(usize ei = 0u; ei < crossEdges.size(); ++ei){
-                const u64 edge = crossEdges[ei];
-                JoinDisjointSets(cast<isize>(edge >> 32u), cast<isize>(edge & 0xffffffffull), dsuParents, dsuRanks);
-            }
-        }
-        rootToComp.resize(awakeIslandCount, s_NullIndex);
-        for(u32 i = 0u; i < awakeCount; ++i){
-            const u32 simFlags = awakeSet.sims[i].flags;
-            if((simFlags & dynBit) == 0u)
-                continue;
-            u32 compRoot = islIdToComp[world.m_bodies[awakeSet.sims[i].bodyId].islandId];
-            if(hasCross)
-                compRoot = cast<u32>(FindDisjointRoot(cast<isize>(compRoot), dsuParents));
-            u32 ci = rootToComp[compRoot];
-            if(ci == s_NullIndex){
-                ci = cast<u32>(components.size());
-                SolverComponentInfo compInfo;
-                compInfo.componentRoot = compRoot;
-                components.push_back(compInfo);
-                rootToComp[compRoot] = ci;
-            }
-            awakeCompIdx[i] = ci;
-            ++components[ci].bodyCount;
-            ++totalDynAwake;
-            if((simFlags & bulletBit) != 0u || globalCcd)
-                components[ci].hasBullet = true;
-        }
-    }
-    else{
-        rootToComp.resize(awakeCount, s_NullIndex);
-        for(u32 i = 0u; i < awakeCount; ++i){
-            const u32 simFlags = awakeSet.sims[i].flags;
-            if((simFlags & dynBit) == 0u)
-                continue;
-            const u32 compRoot = cast<u32>(FindDisjointRoot(cast<isize>(i), dsuParents));
-            u32 ci = rootToComp[compRoot];
-            if(ci == s_NullIndex){
-                ci = cast<u32>(components.size());
-                SolverComponentInfo compInfo;
-                compInfo.componentRoot = compRoot;
-                components.push_back(compInfo);
-                rootToComp[compRoot] = ci;
-            }
-            awakeCompIdx[i] = ci;
-            ++components[ci].bodyCount;
-            ++totalDynAwake;
-            if((simFlags & bulletBit) != 0u || globalCcd)
-                components[ci].hasBullet = true;
-        }
-    }
-
-    for(usize ri = 0u; ri < conRecs.size(); ++ri){
-        in PartitionContactRec rec = conRecs[ri];
-        if(rec.dynAwakeIdx == s_NullIndex)
-            continue;
-        const u32 ci = awakeCompIdx[rec.dynAwakeIdx];
-        if(ci == s_NullIndex)
-            continue;
-        ++components[ci].contactCount;
-        if(rec.hasAwakeKin != 0u)
-            components[ci].hasAwakeKinematic = true;
-        if(rec.isCpuOnly != 0u)
-            components[ci].hasCpuOnlyJoint = true;
-        if(rec.color == s_OverflowColorIndex){
-            components[ci].hasOverflowContact = true;
-        }
-        else{
-            components[ci].colorMask |= (1u << rec.color);
-            if(rec.color < s_DynamicColorCount && rec.color > components[ci].maxDynamicColor)
-                components[ci].maxDynamicColor = rec.color;
-        }
-    }
-
-    for(usize ri = 0u; ri < jointRecs.size(); ++ri){
-        in PartitionJointRec jRec = jointRecs[ri];
-        if(jRec.dynAwakeIdx == s_NullIndex)
-            continue;
-        const u32 ci = awakeCompIdx[jRec.dynAwakeIdx];
-        if(ci == s_NullIndex)
-            continue;
-        ++components[ci].jointCount;
-        if(jRec.hasAwakeKin != 0u)
-            components[ci].hasAwakeKinematic = true;
-        if(jRec.isCpuOnly != 0u)
-            components[ci].hasCpuOnlyJoint = true;
-    }
-
-    if(components.empty()){
-        for(u32 i = 0u; i < awakeCount; ++i){
-            outPartition.awakeBodyOwner[i] = 0u;
-            outPartition.cpuAwakeIndices.push_back(i);
-            ++outPartition.cpuOwnedBodyCount;
-        }
-        return;
-    }
-
-    u32 totalWork = 0u;
-    for(usize ci = 0u; ci < components.size(); ++ci){
-        mut SolverComponentInfo comp = components[ci];
-        comp.workScore = comp.bodyCount + comp.contactCount * 2u + comp.jointCount * 3u;
-        comp.affinityTier = ResolveComponentGpuAffinityTier(comp);
-        comp.colorBitCount = cast<u32>(CountSetBits(comp.colorMask));
-        totalWork += comp.workScore;
-    }
-
-    const f32 frac = Clamp(gpuWorkloadFraction, 0.0f, 1.0f);
-    if(!allowCpuSplit || frac >= 1.0f){
-        for(usize ci = 0u; ci < components.size(); ++ci)
-            components[ci].assignGpu = true;
-    }
-    else if(frac <= 0.0f){
-        for(usize ci = 0u; ci < components.size(); ++ci)
-            components[ci].assignGpu = false;
-    }
-    else if(components.size() == 1u){
-        components[0u].assignGpu = true;
-    }
-    else{
-        mut Vector<usize> order = outPartition.scratchCompOrder;
-        order.resize(components.size());
-        for(usize ci = 0u; ci < components.size(); ++ci)
-            order[ci] = ci;
-
-        const Span<SolverComponentInfo> compSpan = Span<SolverComponentInfo>(components);
-        SortSequence<usize>(
-            order,
-            lambda[in compSpan](in usize lhs, in usize rhs) -> b8{
-                in SolverComponentInfo a = compSpan[lhs];
-                in SolverComponentInfo b = compSpan[rhs];
-                if(a.affinityTier != b.affinityTier)
-                    return a.affinityTier < b.affinityTier;
-                if(a.affinityTier == 3u || a.affinityTier == 4u){
-                    if(a.maxDynamicColor != b.maxDynamicColor)
-                        return a.maxDynamicColor < b.maxDynamicColor;
-                    if(a.colorBitCount != b.colorBitCount)
-                        return a.colorBitCount < b.colorBitCount;
-                }
-                if(a.workScore != b.workScore)
-                    return a.workScore > b.workScore;
-                return a.componentRoot < b.componentRoot;
-            }
-        );
-
-        const u32 targetGpuWork = Max(1u, cast<u32>(cast<f32>(totalWork) * frac + 0.5f));
-        u32 gpuWork = 0u;
-        usize assignedGpuCount = 0u;
-        for(usize oi = 0u; oi < order.size(); ++oi){
-            if(assignedGpuCount + 1u >= components.size())
-                break;
-            const usize ci = order[oi];
-            in SolverComponentInfo comp = components[ci];
-            if(comp.hasCpuOnlyJoint)
-                continue;
-            if(assignedGpuCount > 0u && (IsTinyBulletComponent(comp) || comp.hasOverflowContact))
-                continue;
-            const u32 nextWork = gpuWork + comp.workScore;
-            if(assignedGpuCount == 0u){
-                components[ci].assignGpu = true;
-                gpuWork = nextWork;
-                ++assignedGpuCount;
-                if(gpuWork >= targetGpuWork)
-                    break;
-                continue;
-            }
-            if(gpuWork >= targetGpuWork)
-                break;
-            if(nextWork <= targetGpuWork || (nextWork - targetGpuWork) < (targetGpuWork - gpuWork)){
-                components[ci].assignGpu = true;
-                gpuWork = nextWork;
-                ++assignedGpuCount;
-            }
-        }
-    }
-
-    for(usize ci = 0u; ci < components.size(); ++ci){
-        if(components[ci].hasCpuOnlyJoint)
-            components[ci].assignGpu = false;
-    }
-
-    const usize compCount = components.size();
-    mut Vector<u8> gpuCompKind = outPartition.scratchGpuCompKind;
-    gpuCompKind.clear();
-    gpuCompKind.resize(compCount, 0u);
-    mut Vector<u32> compToCpuCompIdx = outPartition.scratchCompToCpuCompIdx;
-    compToCpuCompIdx.clear();
-    compToCpuCompIdx.resize(compCount, s_NullIndex);
-    mut Vector<usize> sortedFreeComps = outPartition.scratchSortedFreeComps;
-    sortedFreeComps.clear();
-    mut Vector<usize> sortedContactIslands = outPartition.scratchSortedContactIslands;
-    sortedContactIslands.clear();
-    mut Vector<usize> sortedLargeContactIslands = outPartition.scratchSortedLargeContactIslands;
-    sortedLargeContactIslands.clear();
-    mut Vector<usize> sortedJointIslands = outPartition.scratchSortedJointIslands;
-    sortedJointIslands.clear();
-    b8 allowGpuIslandKernel = true;
-    if(world.m_customSolverIterBodyCount != 0u){
-        for(u32 bi = 0u; bi < awakeCount; ++bi){
-            in Body b = world.m_bodies[awakeSet.sims[bi].bodyId];
-            if(b.minVelocityIterations > 1u || b.minPositionIterations > 4u){
-                allowGpuIslandKernel = false;
-                break;
-            }
-        }
-    }
-    for(usize ci = 0u; ci < compCount; ++ci){
-        in SolverComponentInfo comp = components[ci];
-        if(comp.assignGpu){
-            ++outPartition.gpuComponentCount;
-            if(!comp.hasAwakeKinematic && comp.contactCount == 0u && comp.jointCount == 0u){
-                gpuCompKind[ci] = 4u;
-                sortedFreeComps.push_back(ci);
-            }
-            else if(allowGpuIslandKernel && !comp.hasAwakeKinematic && comp.jointCount == 0u && comp.contactCount > 0u && comp.bodyCount <= s_GpuIslandMaxBodies && comp.contactCount <= s_GpuContactIslandMaxContacts){
-                gpuCompKind[ci] = 1u;
-                sortedContactIslands.push_back(ci);
-            }
-            else if(allowGpuIslandKernel && !comp.hasAwakeKinematic && comp.jointCount == 0u && comp.contactCount > 0u && comp.bodyCount <= s_GpuLargeContactIslandMaxBodies && comp.contactCount <= s_GpuLargeContactIslandMaxContacts){
-                gpuCompKind[ci] = 5u;
-                sortedLargeContactIslands.push_back(ci);
-            }
-            else if(allowGpuIslandKernel && !comp.hasAwakeKinematic && comp.jointCount > 0u && comp.jointCount <= s_GpuJointIslandMaxJoints && comp.bodyCount <= s_GpuIslandMaxBodies && comp.contactCount <= s_GpuJointIslandMaxContacts){
-                gpuCompKind[ci] = 2u;
-                sortedJointIslands.push_back(ci);
-            }
-            else{
-                gpuCompKind[ci] = 3u;
-            }
-        }
-        else{
-            compToCpuCompIdx[ci] = outPartition.cpuComponentCount;
-            ++outPartition.cpuComponentCount;
-            outPartition.cpuCompWorkScores.push_back(comp.workScore);
-        }
-    }
-
-    const Span<SolverComponentInfo> compView = Span<SolverComponentInfo>(components);
-    const auto islandCmp = lambda[in compView](in usize lhs, in usize rhs) -> b8{
-        in SolverComponentInfo a = compView[lhs];
-        in SolverComponentInfo b = compView[rhs];
-        if(a.workScore != b.workScore)
-            return a.workScore > b.workScore;
-        return a.componentRoot < b.componentRoot;
-    };
-    if(sortedContactIslands.size() > 1u)
-        SortSequence<usize>(sortedContactIslands, islandCmp);
-    if(sortedLargeContactIslands.size() > 1u)
-        SortSequence<usize>(sortedLargeContactIslands, islandCmp);
-    if(sortedJointIslands.size() > 1u)
-        SortSequence<usize>(sortedJointIslands, islandCmp);
-
-    mut Vector<u32> binHeads = outPartition.scratchBinHeads;
-    mut Vector<u32> binTails = outPartition.scratchBinTails;
-    mut Vector<u32> binNexts = outPartition.scratchBinNexts;
-    mut Vector<u32> binBodies = outPartition.scratchBinBodies;
-    mut Vector<u32> binContacts = outPartition.scratchBinContacts;
-    mut Vector<u32> binJoints = outPartition.scratchBinJoints;
-    mut Vector<u8> binOverflow = outPartition.scratchBinOverflow;
-    mut Vector<u32> largeBinHeads = outPartition.scratchLargeBinHeads;
-    mut Vector<u32> largeBinTails = outPartition.scratchLargeBinTails;
-    mut Vector<u32> largeBinBodies = outPartition.scratchLargeBinBodies;
-    mut Vector<u32> largeBinContacts = outPartition.scratchLargeBinContacts;
-    mut Vector<u32> largeBinJoints = outPartition.scratchLargeBinJoints;
-    mut Vector<u8> largeBinOverflow = outPartition.scratchLargeBinOverflow;
-    mut Vector<u32> jointBinHeads = outPartition.scratchJointBinHeads;
-    mut Vector<u32> jointBinTails = outPartition.scratchJointBinTails;
-    mut Vector<u32> jointBinBodies = outPartition.scratchJointBinBodies;
-    mut Vector<u32> jointBinContacts = outPartition.scratchJointBinContacts;
-    mut Vector<u32> jointBinJoints = outPartition.scratchJointBinJoints;
-    mut Vector<u8> jointBinOverflow = outPartition.scratchJointBinOverflow;
-    binNexts.resize(compCount);
-    for(usize ci = 0u; ci < compCount; ++ci)
-        binNexts[ci] = s_NullIndex;
-
-    mut Vector<u32> compToIslandIdx = outPartition.scratchCompToIslandIdx;
-    compToIslandIdx.clear();
-    compToIslandIdx.resize(compCount, s_NullIndex);
-
-    PackComponentsIntoIslandBins(
-        components,
-        sortedContactIslands,
-        s_GpuIslandMaxBodies,
-        s_GpuContactIslandMaxContacts,
-        0u,
-        0u,
-        binHeads,
-        binTails,
-        binNexts,
-        binBodies,
-        binContacts,
-        binJoints,
-        binOverflow,
-        outPartition.scratchOpenBins,
-        compToIslandIdx
-    );
-
-    outPartition.gpuContactIslandCount = cast<u32>(binHeads.size());
-
-    PackComponentsIntoIslandBins(
-        components,
-        sortedLargeContactIslands,
-        s_GpuLargeContactIslandMaxBodies,
-        s_GpuLargeContactIslandMaxContacts,
-        0u,
-        outPartition.gpuContactIslandCount,
-        largeBinHeads,
-        largeBinTails,
-        binNexts,
-        largeBinBodies,
-        largeBinContacts,
-        largeBinJoints,
-        largeBinOverflow,
-        outPartition.scratchOpenBins,
-        compToIslandIdx
-    );
-
-    outPartition.gpuLargeContactIslandCount = cast<u32>(largeBinHeads.size());
-
-    PackComponentsIntoIslandBins(
-        components,
-        sortedJointIslands,
-        s_GpuIslandMaxBodies,
-        s_GpuJointIslandMaxContacts,
-        s_GpuJointIslandMaxJoints,
-        outPartition.gpuContactIslandCount + outPartition.gpuLargeContactIslandCount,
-        jointBinHeads,
-        jointBinTails,
-        binNexts,
-        jointBinBodies,
-        jointBinContacts,
-        jointBinJoints,
-        jointBinOverflow,
-        outPartition.scratchOpenBins,
-        compToIslandIdx
-    );
-
-    outPartition.gpuJointIslandCount = cast<u32>(jointBinHeads.size());
-    const u32 totalIslandCount = outPartition.gpuContactIslandCount + outPartition.gpuLargeContactIslandCount + outPartition.gpuJointIslandCount;
-    outPartition.gpuIslandSlices.resize(totalIslandCount);
-    for(u32 si = 0u; si < totalIslandCount; ++si){
-        outPartition.gpuIslandSlices[si].bodyOffset = 0u;
-        outPartition.gpuIslandSlices[si].bodyCount = 0u;
-        outPartition.gpuIslandSlices[si].contactOffset = 0u;
-        outPartition.gpuIslandSlices[si].contactCount = 0u;
-        outPartition.gpuIslandSlices[si].jointOffset = 0u;
-        outPartition.gpuIslandSlices[si].jointCount = 0u;
-        for(usize c = 0u; c < s_GraphColorCount; ++c)
-            outPartition.gpuIslandSlices[si].contactColorCounts[c] = 0u;
-    }
-
-    mut Vector<u32> compDynOffsets = outPartition.scratchCompDynOffsets;
-    compDynOffsets.clear();
-    compDynOffsets.resize(compCount + 1u, 0u);
-    for(usize ci = 0u; ci < compCount; ++ci)
-        compDynOffsets[ci + 1u] = compDynOffsets[ci] + components[ci].bodyCount;
-    mut Vector<u32> compDynCursors = outPartition.scratchCompDynCursors;
-    compDynCursors.resize(compCount + 1u);
-    for(usize ci = 0u; ci <= compCount; ++ci)
-        compDynCursors[ci] = compDynOffsets[ci];
-    mut Vector<u32> compDynBodies = outPartition.scratchCompDynBodies;
-    compDynBodies.clear();
-    compDynBodies.resize(totalDynAwake, 0u);
-    for(u32 i = 0u; i < awakeCount; ++i){
-        const u32 ci = awakeCompIdx[i];
-        if(ci == s_NullIndex)
-            continue;
-        const u32 dst = compDynCursors[ci];
-        compDynCursors[ci] = dst + 1u;
-        compDynBodies[dst] = i;
-    }
-
-    outPartition.gpuAwakeIndices.reserve(awakeCount);
-    outPartition.gpuAwakeWriteBack.reserve(awakeCount);
-
-    const Span<u32> compDynOffsetsSpan = Span<u32>(compDynOffsets);
-    const Span<u32> compDynBodiesSpan = Span<u32>(compDynBodies);
-    const auto emitGpuOwnedComp = lambda[mut outPartition, in compDynOffsetsSpan, in compDynBodiesSpan](in u32 ci) -> void{
-        const u32 start = compDynOffsetsSpan[ci];
-        const u32 end = compDynOffsetsSpan[ci + 1u];
-        for(u32 k = start; k < end; ++k){
-            const u32 awakeIdx = compDynBodiesSpan[k];
-            outPartition.awakeBodyOwner[awakeIdx] = 1u;
-            outPartition.awakeToGpuSlot[awakeIdx] = cast<u32>(outPartition.gpuAwakeIndices.size());
-            outPartition.gpuAwakeIndices.push_back(awakeIdx);
-            outPartition.gpuAwakeWriteBack.push_back(1u);
-            ++outPartition.gpuOwnedBodyCount;
-        }
-    };
-
-    for(usize fi = 0u; fi < sortedFreeComps.size(); ++fi)
-        emitGpuOwnedComp(cast<u32>(sortedFreeComps[fi]));
-    outPartition.gpuFreeBodyCount = cast<u32>(outPartition.gpuAwakeIndices.size());
-
-    for(u32 si = 0u; si < outPartition.gpuContactIslandCount; ++si){
-        const u32 bodyOff = cast<u32>(outPartition.gpuAwakeIndices.size());
-        u32 curCi = binHeads[si];
-        while(curCi != s_NullIndex){
-            emitGpuOwnedComp(curCi);
-            curCi = binNexts[curCi];
-        }
-        outPartition.gpuIslandSlices[si].bodyOffset = bodyOff;
-        outPartition.gpuIslandSlices[si].bodyCount = binBodies[si];
-    }
-    for(u32 si = 0u; si < outPartition.gpuLargeContactIslandCount; ++si){
-        const u32 dstIdx = outPartition.gpuContactIslandCount + si;
-        const u32 bodyOff = cast<u32>(outPartition.gpuAwakeIndices.size());
-        u32 curCi = largeBinHeads[si];
-        while(curCi != s_NullIndex){
-            emitGpuOwnedComp(curCi);
-            curCi = binNexts[curCi];
-        }
-        outPartition.gpuIslandSlices[dstIdx].bodyOffset = bodyOff;
-        outPartition.gpuIslandSlices[dstIdx].bodyCount = largeBinBodies[si];
-    }
-    for(u32 si = 0u; si < outPartition.gpuJointIslandCount; ++si){
-        const u32 dstIdx = outPartition.gpuContactIslandCount + outPartition.gpuLargeContactIslandCount + si;
-        const u32 bodyOff = cast<u32>(outPartition.gpuAwakeIndices.size());
-        u32 curCi = jointBinHeads[si];
-        while(curCi != s_NullIndex){
-            emitGpuOwnedComp(curCi);
-            curCi = binNexts[curCi];
-        }
-        outPartition.gpuIslandSlices[dstIdx].bodyOffset = bodyOff;
-        outPartition.gpuIslandSlices[dstIdx].bodyCount = jointBinBodies[si];
-    }
-
-    outPartition.gpuColorBodyOffset = cast<u32>(outPartition.gpuAwakeIndices.size());
-
-    for(usize ci = 0u; ci < compCount; ++ci){
-        if(gpuCompKind[ci] != 3u)
-            continue;
-        emitGpuOwnedComp(cast<u32>(ci));
-    }
-
-    const u32 cpuCompCount = outPartition.cpuComponentCount;
-    outPartition.cpuCompBodyOffsets.resize(cpuCompCount + 1u, 0u);
-    outPartition.cpuAwakeIndices.reserve(awakeCount);
-    outPartition.cpuCompBodyIndices.reserve(awakeCount);
-    for(usize ci = 0u; ci < compCount; ++ci){
-        const u32 cci = compToCpuCompIdx[ci];
-        if(cci == s_NullIndex)
-            continue;
-        outPartition.cpuCompBodyOffsets[cci] = cast<u32>(outPartition.cpuCompBodyIndices.size());
-        const u32 start = compDynOffsets[ci];
-        const u32 end = compDynOffsets[ci + 1u];
-        for(u32 k = start; k < end; ++k){
-            const u32 awakeIdx = compDynBodies[k];
-            outPartition.awakeBodyOwner[awakeIdx] = 0u;
-            outPartition.cpuAwakeIndices.push_back(awakeIdx);
-            outPartition.cpuCompBodyIndices.push_back(awakeIdx);
-            ++outPartition.cpuOwnedBodyCount;
-        }
-    }
-    outPartition.cpuCompBodyOffsets[cpuCompCount] = cast<u32>(outPartition.cpuCompBodyIndices.size());
-
-    if(totalDynAwake == awakeCount){
-        outPartition.allAwakeDynamic = true;
-    }
-    else{
-        for(u32 i = 0u; i < awakeCount; ++i){
-            if((awakeSet.sims[i].flags & dynBit) != 0u)
-                continue;
-            if(outPartition.cpuOwnedBodyCount > 0u || frac <= 0.0f){
-                outPartition.awakeBodyOwner[i] = 0u;
-                outPartition.cpuAwakeIndices.push_back(i);
-                outPartition.cpuKinAwakeIndices.push_back(i);
-                ++outPartition.cpuOwnedBodyCount;
-            }
-            else{
-                outPartition.awakeBodyOwner[i] = 1u;
-                outPartition.awakeToGpuSlot[i] = cast<u32>(outPartition.gpuAwakeIndices.size());
-                outPartition.gpuAwakeIndices.push_back(i);
-                outPartition.gpuAwakeWriteBack.push_back(1u);
-                ++outPartition.gpuOwnedBodyCount;
-            }
-        }
-    }
-
-    mut Vector<u32> stagedContactIds = outPartition.scratchStagedContactIds;
-    mut Vector<u32> stagedContactIslands = outPartition.scratchStagedContactIslands;
-    mut Vector<CpuContactSlotRef> stagedCpuContactSlots = outPartition.scratchStagedCpuContactSlots;
-    mut Vector<u32> stagedCpuContactComps = outPartition.scratchStagedCpuContactComps;
-    stagedContactIds.clear();
-    stagedContactIslands.clear();
-    stagedCpuContactSlots.clear();
-    stagedCpuContactComps.clear();
-    outPartition.cpuCompContactOffsets.resize(cpuCompCount + 1u, 0u);
-    for(usize ri = 0u; ri < conRecs.size(); ++ri){
-        in PartitionContactRec rec = conRecs[ri];
-        const u32 cId = rec.contactId;
-        const u32 c = rec.color;
-
-        u8 owner = 0u;
-        u32 compIdx = s_NullIndex;
-        if(rec.dynAwakeIdx != s_NullIndex){
-            owner = outPartition.awakeBodyOwner[rec.dynAwakeIdx];
-            compIdx = awakeCompIdx[rec.dynAwakeIdx];
-        }
-
-        if(owner != 0u){
-            if(populateGpuColorContacts)
-                outPartition.gpuColorContactIds[c].push_back(cId);
-            u32 islandIdx = s_NullIndex;
-            if(compIdx != s_NullIndex)
-                islandIdx = compToIslandIdx[compIdx];
-            if(islandIdx != s_NullIndex){
-                stagedContactIds.push_back(cId);
-                stagedContactIslands.push_back(islandIdx);
-                ++outPartition.gpuIslandSlices[islandIdx].contactCount;
-                ++outPartition.gpuIslandSlices[islandIdx].contactColorCounts[c];
-            }
-            else{
-                if(rec.hasAwakeKin != 0u){
-                    in Contact contact = world.m_contacts[cId];
-                    in Body bA = world.m_bodies[contact.edges[0u].bodyId];
-                    in Body bB = world.m_bodies[contact.edges[1u].bodyId];
-                    if(bA.setIndex == s_AwakeSetIndex && outPartition.awakeToGpuSlot[bA.localIndex] == s_NullIndex){
-                        outPartition.awakeToGpuSlot[bA.localIndex] = cast<u32>(outPartition.gpuAwakeIndices.size());
-                        outPartition.gpuAwakeIndices.push_back(bA.localIndex);
-                        outPartition.gpuAwakeWriteBack.push_back(0u);
-                        outPartition.hasSharedKinematic = true;
-                    }
-                    if(bB.setIndex == s_AwakeSetIndex && outPartition.awakeToGpuSlot[bB.localIndex] == s_NullIndex){
-                        outPartition.awakeToGpuSlot[bB.localIndex] = cast<u32>(outPartition.gpuAwakeIndices.size());
-                        outPartition.gpuAwakeIndices.push_back(bB.localIndex);
-                        outPartition.gpuAwakeWriteBack.push_back(0u);
-                        outPartition.hasSharedKinematic = true;
-                    }
-                }
-                outPartition.gpuColorOnlyContactIds[c].push_back(cId);
-            }
-        }
-        else{
-            const u32 slotIdx = cast<u32>(outPartition.cpuColorContactIds[c].size());
-            outPartition.cpuColorContactIds[c].push_back(cId);
-            if(compIdx != s_NullIndex){
-                const u32 cci = compToCpuCompIdx[compIdx];
-                if(cci != s_NullIndex){
-                    CpuContactSlotRef slotRef;
-                    slotRef.color = c;
-                    slotRef.index = slotIdx;
-                    stagedCpuContactSlots.push_back(slotRef);
-                    stagedCpuContactComps.push_back(cci);
-                    ++outPartition.cpuCompContactOffsets[cci + 1u];
-                }
-            }
-        }
-    }
-
-    for(u32 ci = 1u; ci <= cpuCompCount; ++ci)
-        outPartition.cpuCompContactOffsets[ci] += outPartition.cpuCompContactOffsets[ci - 1u];
-    if(!stagedCpuContactSlots.empty()){
-        mut Vector<u32> cpuConCursors = outPartition.scratchCursors;
-        cpuConCursors.resize(outPartition.cpuCompContactOffsets.size());
-        for(usize ci = 0u; ci < outPartition.cpuCompContactOffsets.size(); ++ci)
-            cpuConCursors[ci] = outPartition.cpuCompContactOffsets[ci];
-        outPartition.cpuCompContactSlots.resize(stagedCpuContactSlots.size());
-        for(usize k = 0u; k < stagedCpuContactSlots.size(); ++k){
-            const u32 cci = stagedCpuContactComps[k];
-            const u32 dst = cpuConCursors[cci];
-            cpuConCursors[cci] = dst + 1u;
-            outPartition.cpuCompContactSlots[dst] = stagedCpuContactSlots[k];
-        }
-    }
-
-    if(!stagedContactIds.empty()){
-        mut Vector<u32> contactCursors = outPartition.scratchIslandCursors;
-        contactCursors.clear();
-        contactCursors.resize(totalIslandCount, 0u);
-        u32 runningCon = 0u;
-        for(u32 si = 0u; si < totalIslandCount; ++si){
-            outPartition.gpuIslandSlices[si].contactOffset = runningCon;
-            contactCursors[si] = runningCon;
-            runningCon += outPartition.gpuIslandSlices[si].contactCount;
-        }
-        outPartition.gpuIslandContactIds.resize(stagedContactIds.size(), 0u);
-        for(usize k = 0u; k < stagedContactIds.size(); ++k){
-            const u32 si = stagedContactIslands[k];
-            const u32 dst = contactCursors[si];
-            contactCursors[si] = dst + 1u;
-            outPartition.gpuIslandContactIds[dst] = stagedContactIds[k];
-        }
-    }
-
-    mut Vector<u32> stagedJointIds = outPartition.scratchStagedJointIds;
-    mut Vector<u32> stagedJointIslands = outPartition.scratchStagedJointIslands;
-    mut Vector<u32> stagedCpuJointLocalIds = outPartition.scratchStagedCpuJointLocalIds;
-    mut Vector<u32> stagedCpuJointComps = outPartition.scratchStagedCpuJointComps;
-    stagedJointIds.clear();
-    stagedJointIslands.clear();
-    stagedCpuJointLocalIds.clear();
-    stagedCpuJointComps.clear();
-    outPartition.cpuCompJointOffsets.resize(cpuCompCount + 1u, 0u);
-    for(usize ri = 0u; ri < jointRecs.size(); ++ri){
-        in PartitionJointRec jRec = jointRecs[ri];
-        const u32 jId = jRec.jointId;
-
-        u8 owner = 0u;
-        u32 compIdx = s_NullIndex;
-        if(jRec.dynAwakeIdx != s_NullIndex){
-            owner = outPartition.awakeBodyOwner[jRec.dynAwakeIdx];
-            compIdx = awakeCompIdx[jRec.dynAwakeIdx];
-        }
-
-        if(owner != 0u){
-            outPartition.gpuJointIds.push_back(jId);
-            u32 islandIdx = s_NullIndex;
-            if(compIdx != s_NullIndex)
-                islandIdx = compToIslandIdx[compIdx];
-            if(islandIdx != s_NullIndex){
-                stagedJointIds.push_back(jId);
-                stagedJointIslands.push_back(islandIdx);
-                ++outPartition.gpuIslandSlices[islandIdx].jointCount;
-            }
-            else{
-                if(jRec.hasAwakeKin != 0u){
-                    in Joint joint = world.m_joints[jId];
-                    in Body bA = world.m_bodies[joint.edges[0u].bodyId];
-                    in Body bB = world.m_bodies[joint.edges[1u].bodyId];
-                    if(bA.setIndex == s_AwakeSetIndex && outPartition.awakeToGpuSlot[bA.localIndex] == s_NullIndex){
-                        outPartition.awakeToGpuSlot[bA.localIndex] = cast<u32>(outPartition.gpuAwakeIndices.size());
-                        outPartition.gpuAwakeIndices.push_back(bA.localIndex);
-                        outPartition.gpuAwakeWriteBack.push_back(0u);
-                        outPartition.hasSharedKinematic = true;
-                    }
-                    if(bB.setIndex == s_AwakeSetIndex && outPartition.awakeToGpuSlot[bB.localIndex] == s_NullIndex){
-                        outPartition.awakeToGpuSlot[bB.localIndex] = cast<u32>(outPartition.gpuAwakeIndices.size());
-                        outPartition.gpuAwakeIndices.push_back(bB.localIndex);
-                        outPartition.gpuAwakeWriteBack.push_back(0u);
-                        outPartition.hasSharedKinematic = true;
-                    }
-                }
-                outPartition.gpuColorOnlyJointIds.push_back(jId);
-            }
-        }
-        else{
-            const u32 localJointIdx = cast<u32>(outPartition.cpuJointIds.size());
-            outPartition.cpuJointIds.push_back(jId);
-            if(compIdx != s_NullIndex){
-                const u32 cci = compToCpuCompIdx[compIdx];
-                if(cci != s_NullIndex){
-                    stagedCpuJointLocalIds.push_back(localJointIdx);
-                    stagedCpuJointComps.push_back(cci);
-                    ++outPartition.cpuCompJointOffsets[cci + 1u];
-                }
-            }
-        }
-    }
-
-    for(u32 ci = 1u; ci <= cpuCompCount; ++ci)
-        outPartition.cpuCompJointOffsets[ci] += outPartition.cpuCompJointOffsets[ci - 1u];
-    if(!stagedCpuJointLocalIds.empty()){
-        mut Vector<u32> cpuJointCursors = outPartition.scratchCursors;
-        cpuJointCursors.resize(outPartition.cpuCompJointOffsets.size());
-        for(usize ci = 0u; ci < outPartition.cpuCompJointOffsets.size(); ++ci)
-            cpuJointCursors[ci] = outPartition.cpuCompJointOffsets[ci];
-        outPartition.cpuCompJointIndices.resize(stagedCpuJointLocalIds.size(), 0u);
-        for(usize k = 0u; k < stagedCpuJointLocalIds.size(); ++k){
-            const u32 cci = stagedCpuJointComps[k];
-            const u32 dst = cpuJointCursors[cci];
-            cpuJointCursors[cci] = dst + 1u;
-            outPartition.cpuCompJointIndices[dst] = stagedCpuJointLocalIds[k];
-        }
-    }
-
-    outPartition.cpuCanSolveParallel = (cpuCompCount >= 2u);
-
-    if(!stagedJointIds.empty()){
-        mut Vector<u32> jointCursors = outPartition.scratchIslandCursors;
-        jointCursors.clear();
-        jointCursors.resize(totalIslandCount, 0u);
-        u32 runningJoint = 0u;
-        for(u32 si = 0u; si < totalIslandCount; ++si){
-            outPartition.gpuIslandSlices[si].jointOffset = runningJoint;
-            jointCursors[si] = runningJoint;
-            runningJoint += outPartition.gpuIslandSlices[si].jointCount;
-        }
-        outPartition.gpuIslandJointIds.resize(stagedJointIds.size(), 0u);
-        for(usize k = 0u; k < stagedJointIds.size(); ++k){
-            const u32 si = stagedJointIslands[k];
-            const u32 dst = jointCursors[si];
-            jointCursors[si] = dst + 1u;
-            outPartition.gpuIslandJointIds[dst] = stagedJointIds[k];
-        }
-    }
 }
 
 void ResizeConstraintStepCaches(
@@ -10850,52 +9487,6 @@ b8 SolvePartitionSubStepsCpuImpl(
     return true;
 }
 
-b8 SolvePartitionSubStepsCpuWithPartition(
-    mut PhysicsWorld world,
-    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
-    mut Vector<JointConstraint> jointConstraints,
-    in SolverWorkPartition partition,
-    in f32 dt,
-    in u32 subStepCount,
-    in b8 contactCachesPrebuilt
-){
-    world.m_cpuScratch.parImpulsesStored = false;
-    world.m_cpuScratch.parAllAwakeDynamic = partition.allAwakeDynamic;
-    const usize bodyCount = partition.cpuAwakeIndices.size();
-    if(bodyCount == 0u || dt <= 0.0f || subStepCount == 0u)
-        return true;
-
-    const usize compCount = cast<usize>(partition.cpuComponentCount);
-    const usize workItems = partition.cpuCompBodyIndices.size() + partition.cpuCompContactSlots.size() + partition.cpuCompJointIndices.size();
-    if(!world.m_def.deterministicMode && IsPhysicsCpuParallelEnabled(world) && partition.cpuCanSolveParallel && compCount >= 2u && bodyCount >= 24u && workItems >= 48u){
-        mut Vector<usize> compOrder = world.m_cpuScratch.parCompOrder;
-        const usize bucketCount = ComputePhysicsBucketCount(compCount);
-        mut Vector<Vector<usize>> buckets = world.m_cpuScratch.parBuckets;
-        mut Vector<u64> bucketLoads = world.m_cpuScratch.parBucketLoads;
-        AssignComponentsToBucketsLpt(Span<u32>(partition.cpuCompWorkScores), compCount, bucketCount, compOrder, world.m_cpuScratch.parLptOverflowOrder, buckets, bucketLoads);
-
-        return DispatchComponentBatchBucketsCpu(
-            world,
-            Span<u32>(partition.cpuCompBodyOffsets),
-            Span<u32>(partition.cpuCompBodyIndices),
-            Span<u32>(partition.cpuCompContactOffsets),
-            Span<CpuContactSlotRef>(partition.cpuCompContactSlots),
-            Span<u32>(partition.cpuCompJointOffsets),
-            Span<u32>(partition.cpuCompJointIndices),
-            Span<u32>(partition.cpuKinAwakeIndices),
-            buckets,
-            bucketCount,
-            colorConstraints,
-            jointConstraints,
-            dt,
-            subStepCount,
-            contactCachesPrebuilt
-        );
-    }
-
-    return SolvePartitionSubStepsCpuImpl(world, partition.cpuAwakeIndices, colorConstraints, jointConstraints, dt, subStepCount, contactCachesPrebuilt);
-}
-
 void SolveSingleComponentFusedCpu(
     mut PhysicsWorld world,
     mut Span<BodySim> sims,
@@ -11728,17 +10319,6 @@ b8 TrySolveIslandsFusedCpu(
 
     outHandled = true;
     return true;
-}
-
-b8 SolvePartitionSubStepsCpu(
-    mut PhysicsWorld world,
-    in Vector<u32> awakeIndices,
-    mut Array<Vector<ContactConstraint>, s_GraphColorCount> colorConstraints,
-    mut Vector<JointConstraint> jointConstraints,
-    in f32 dt,
-    in u32 subStepCount
-){
-    return SolvePartitionSubStepsCpuImpl(world, awakeIndices, colorConstraints, jointConstraints, dt, subStepCount, false);
 }
 
 void ClearAwakeLastStepGpuSolvedFlags(mut PhysicsWorld world){

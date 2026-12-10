@@ -49,15 +49,12 @@ const Name s_SurfelGraphSnapshotCopy = "render.surfel_gi.snapshot_copy";
 const f32 s_SurfelNormalBias = 0.05f;
 const u32 s_SurfelCountLogInterval = 120u;
 const Color s_SurfelIrradianceClearColor = Color(0.f, 0.f, 0.f, 0.f);
-const StringView s_GiCsgDisabledVariant = "NWB_GI_CSG_ENABLED=0";
-const StringView s_GiCsgEnabledVariant = "NWB_GI_CSG_ENABLED=1";
 const StringView s_SurfelConstantsName = "render.surfel_gi.constants";
 const StringView s_SurfelConstantsLabel = "Surfel Constants";
 const StringView s_SurfelCounterName = "render.surfel_gi.counter";
 const StringView s_SurfelCounterLabel = "Surfel Counter";
 const StringView s_SurfelCounterReadbackName = "render.surfel_gi.counter_readback";
 const StringView s_SurfelCounterReadbackLabel = "Surfel Counter Readback";
-const usize s_SurfelGiStateSourceCapacity = 3u;
 const usize s_SurfelResourceUseCapacity = 29u;
 const usize s_SurfelTraceResourceUseCapacity = 17u;
 const usize s_SurfelCsgTraceContextUseCapacity = 2u;
@@ -145,12 +142,6 @@ NwbSurfelConstants BuildSurfelFrameConstants(in b8 surfelSeeded, in u32 surfelHa
     params.screenHeight = height;
     params.resolveFactor = surfelResolveFactor;
     return params;
-}
-
-StringView ResolveGiCsgVariant(in b8 csg){
-    if(csg)
-        return s_GiCsgEnabledVariant;
-    return s_GiCsgDisabledVariant;
 }
 
 void LogSurfelGiResolveDispatchIfNeeded(

@@ -116,7 +116,6 @@ class ControlVisualPainter{
     public b8 paintComboFieldVisual(
         mut PaintBuilder paint,
         mut TextService text,
-        in UiSkin skin,
         in ComboStyle comboStyle,
         in WidgetStyle widgetStyle,
         in TextLayout layout,
@@ -159,7 +158,6 @@ class ControlVisualPainter{
 
     public b8 paintSliderVisual(
         mut PaintBuilder paint,
-        in UiSkin skin,
         in SliderStyle style,
         in SliderPlacement placement,
         in b8 interactive,
@@ -190,7 +188,6 @@ class ControlVisualPainter{
     public b8 paintRadioGroupChoiceRow(
         mut PaintBuilder paint,
         mut TextService text,
-        in UiSkin skin,
         in RadioGroupStyle style,
         in WidgetStyle widgetStyle,
         in RadioGroupMetrics metrics,
@@ -350,7 +347,6 @@ class ControlVisualPainter{
 
     public b8 paintWindowResizeCorner(
         mut PaintBuilder paint,
-        in UiSkin skin,
         in WidgetStyle style,
         in Rect corner,
         in Rect clip
@@ -409,7 +405,6 @@ class ControlVisualPainter{
 
     public b8 paintListScrollbarAxisVisual(
         mut PaintBuilder paint,
-        in UiSkin skin,
         in ListStyle style,
         in Rect track,
         in Rect thumb,
@@ -438,7 +433,6 @@ class ControlVisualPainter{
 
     public b8 paintListScrollbarsVisual(
         mut PaintBuilder paint,
-        in UiSkin skin,
         in ListStyle style,
         in ScrollViewportPlacement scrollbars,
         in Rect clip,
@@ -448,9 +442,9 @@ class ControlVisualPainter{
         in b8 verticalPressed,
         in b8 verticalHover
     ){
-        if(scrollbars.vertical.visible && !this.paintListScrollbarAxisVisual(paint, skin, style, scrollbars.vertical.track, scrollbars.vertical.thumb, clip, enabled, verticalPressed, verticalHover))
+        if(scrollbars.vertical.visible && !this.paintListScrollbarAxisVisual(paint, style, scrollbars.vertical.track, scrollbars.vertical.thumb, clip, enabled, verticalPressed, verticalHover))
             return false;
-        if(scrollbars.horizontal.visible && !this.paintListScrollbarAxisVisual(paint, skin, style, scrollbars.horizontal.track, scrollbars.horizontal.thumb, clip, enabled, horizontalPressed, horizontalHover))
+        if(scrollbars.horizontal.visible && !this.paintListScrollbarAxisVisual(paint, style, scrollbars.horizontal.track, scrollbars.horizontal.thumb, clip, enabled, horizontalPressed, horizontalHover))
             return false;
         if(scrollbars.corner.width > 0.0f && scrollbars.corner.height > 0.0f){
             const Optional<usize> cornerIdx = paint.resolveRegionIndex(style.track, style.trackFallback);
@@ -466,7 +460,6 @@ class ControlVisualPainter{
 
     public b8 paintTextAreaScrollbarAxisVisual(
         mut PaintBuilder paint,
-        in UiSkin skin,
         in ScrollbarStyle scrollbarStyle,
         in ScrollbarPlacement bar,
         in b8 enabled,
@@ -489,7 +482,6 @@ class ControlVisualPainter{
 
     public b8 paintTextAreaScrollbarsVisual(
         mut PaintBuilder paint,
-        in UiSkin skin,
         in ScrollbarStyle scrollbarStyle,
         in ScrollViewportPlacement placement,
         in Rect clip,
@@ -500,8 +492,8 @@ class ControlVisualPainter{
         in b8 verticalPressed
     ){
         paint.pushClip(clip);
-        const b8 painted = this.paintTextAreaScrollbarAxisVisual(paint, skin, scrollbarStyle, placement.horizontal, enabled, horizontalHovered, horizontalPressed)
-            && this.paintTextAreaScrollbarAxisVisual(paint, skin, scrollbarStyle, placement.vertical, enabled, verticalHovered, verticalPressed);
+        const b8 painted = this.paintTextAreaScrollbarAxisVisual(paint, scrollbarStyle, placement.horizontal, enabled, horizontalHovered, horizontalPressed)
+            && this.paintTextAreaScrollbarAxisVisual(paint, scrollbarStyle, placement.vertical, enabled, verticalHovered, verticalPressed);
         if(painted && placement.corner.width > 0.0f && placement.corner.height > 0.0f){
             if(!paint.drawRegionWithFallback(scrollbarStyle.track, scrollbarStyle.trackFallback, placement.corner))
                 paint.fillRect(placement.corner, scrollbarStyle.trackColor);

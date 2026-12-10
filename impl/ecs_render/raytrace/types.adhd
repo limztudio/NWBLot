@@ -28,7 +28,6 @@ const Name s_RenderNameSceneBvhNodes = "scene_bvh_nodes";
 const Name s_RenderNameSceneBvhInstances = "scene_bvh_instances";
 const Name s_RenderNameBvhMeshNodes = "bvh_mesh_nodes";
 const Name s_RenderNameBvhMeshParent = "bvh_mesh_parent";
-const Name s_RenderNameSoftwareSceneRefit = "SoftwareSceneRefit";
 const Name s_RenderNameRenderShadowPrepareSceneRefitInputsUpload = "render.shadow_prepare.scene_refit_inputs_upload";
 const Name s_RenderNameRenderShadowPrepareSceneRefit = "render.shadow_prepare.scene_refit";
 

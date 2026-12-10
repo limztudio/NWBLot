@@ -26,7 +26,7 @@ b8 NwbLightSpaceBoundsOutside(in NwbRayTraceMaterialContextSlots contextSlots, i
         return false;
 
     const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, instanceIndex);
-    const NwbMeshInstanceData transform = NwbHeapMeshInstances(contextSlots.meshInstances)[material.meshInstanceIndex];
+    const NwbMeshInstanceData transform = contextSlots.meshInstances[material.meshInstanceIndex];
     const VectorSingle min3 = VectorSingle(minimum.xyz, 0.0f);
     const VectorSingle max3 = VectorSingle(maximum.xyz, 0.0f);
     const VectorSingle scale3 = VectorSingle(transform.scale, 0.0f);

@@ -141,24 +141,17 @@ Expected<GpuTaskId> GpuTaskGraph::appendTaskWithinMutation(
         || m_dependencies.size() > Limit<u32>::s_Max - preludeDependencyCount
         || desc.dependencyCount > Limit<u32>::s_Max - m_dependencies.size() - preludeDependencyCount
         || desc.externalDependencyCount > Limit<u32>::s_Max - m_externalDependencies.size()
-        || desc.externalStateSourceCount > Limit<u32>::s_Max - m_externalStateSources.size()
         || desc.resourceUseCount > Limit<u32>::s_Max
         || desc.resourceSetUseCount > Limit<u32>::s_Max
         || desc.resourceVersionUseCount > Limit<u32>::s_Max - m_resourceVersionUses.size()
         || (desc.dependencyCount > 0u && !desc.dependencies)
         || (desc.externalDependencyCount > 0u && !desc.externalDependencies)
-        || (desc.externalStateSourceCount > 0u && !desc.externalStateSources)
         || (desc.resourceUseCount > 0u && !desc.resourceUses)
         || (desc.resourceSetUseCount > 0u && !desc.resourceSetUses)
         || (desc.resourceVersionUseCount > 0u && !desc.resourceVersionUses)
         || ((payload == nullptr) != (payloadObjectSize == 0u))
     )
         return MakeUnexpected(Failure{});
-
-    for(usize sourceIndex = 0u; sourceIndex < desc.externalStateSourceCount; ++sourceIndex){
-        if(!desc.externalStateSources[sourceIndex].states || !desc.externalStateSources[sourceIndex].states->valid() || desc.externalStateSources[sourceIndex].applicableConsumerQueueClass > CommandQueue::kCount)
-            return MakeUnexpected(Failure{});
-    }
 
     usize expandedResourceUseCount = desc.resourceUseCount;
     const usize remainingResourceUseCapacity = static_cast<usize>(Limit<u32>::s_Max) - m_resourceUses.size();
@@ -174,31 +167,11 @@ Expected<GpuTaskId> GpuTaskGraph::appendTaskWithinMutation(
         expandedResourceUseCount += resourceSet.memberCount;
     }
 
-    Optional<GraphicsVector<GlobalUniquePtr<CommandListResourceStateHandoff>>> externalStateSnapshots;
-    if(desc.externalStateSourceCount != 0u){
-        auto& snapshots = externalStateSnapshots.emplace(m_arena);
-        snapshots.reserve(desc.externalStateSourceCount);
-        for(usize sourceIndex = 0u; sourceIndex < desc.externalStateSourceCount; ++sourceIndex){
-            const CommandListResourceStateHandoff* const source = desc.externalStateSources[sourceIndex].states;
-            GlobalUniquePtr<CommandListResourceStateHandoff> snapshot = acquireStateSnapshot();
-            if(!snapshot)
-                return MakeUnexpected(Failure{});
-            if(!snapshot->copyFrom(*source))
-                return MakeUnexpected(Failure{});
-            snapshots.push_back(Move(snapshot));
-        }
-    }
-
     ContainerDetail::ReserveGrowingCapacity(m_markerText, m_markerText.size() + desc.markerLabel.size());
     if(desc.dependencyCount + preludeDependencyCount != 0u)
         ContainerDetail::ReserveGrowingCapacity(m_dependencies, m_dependencies.size() + desc.dependencyCount + preludeDependencyCount);
     if(desc.externalDependencyCount != 0u)
         ContainerDetail::ReserveGrowingCapacity(m_externalDependencies, m_externalDependencies.size() + desc.externalDependencyCount);
-    if(desc.externalStateSourceCount != 0u){
-        ContainerDetail::ReserveGrowingCapacity(m_externalStateSources, m_externalStateSources.size() + desc.externalStateSourceCount);
-        ContainerDetail::ReserveGrowingCapacity(m_externalStateSnapshots, m_externalStateSnapshots.size() + desc.externalStateSourceCount);
-        ContainerDetail::ReserveGrowingCapacity(m_reusableStateSnapshots, m_reusableStateSnapshots.size() + m_externalStateSnapshots.size() + m_initialOwnerHandoffStateSnapshots.size() + desc.externalStateSourceCount);
-    }
     if(expandedResourceUseCount != 0u)
         ContainerDetail::ReserveGrowingCapacity(m_resourceUses, m_resourceUses.size() + expandedResourceUseCount);
     if(desc.resourceVersionUseCount != 0u)
@@ -208,8 +181,6 @@ Expected<GpuTaskId> GpuTaskGraph::appendTaskWithinMutation(
     static_assert(IsNothrowDefaultConstructible_V<GpuTaskNode>, "GpuTaskNode default construction must remain no-throw");
     static_assert(IsNothrowCopyConstructible_V<GpuTaskId>, "GpuTaskId copy must remain no-throw");
     static_assert(IsNothrowCopyConstructible_V<GpuExternalCompletionId>, "GpuExternalCompletionId copy must remain no-throw");
-    static_assert(IsNothrowCopyConstructible_V<GpuTaskExternalStateSource>, "GpuTaskExternalStateSource copy must remain no-throw");
-    static_assert(IsNothrowCopyConstructible_V<NotNull<CommandListResourceStateHandoff*>>, "State snapshot pointer copy must remain no-throw");
     static_assert(IsNothrowCopyConstructible_V<GpuTaskResourceUse>, "GpuTaskResourceUse copy must remain no-throw");
     static_assert(IsNothrowCopyConstructible_V<GpuTaskResourceVersionUse>, "GpuTaskResourceVersionUse copy must remain no-throw");
 
@@ -230,8 +201,6 @@ Expected<GpuTaskId> GpuTaskGraph::appendTaskWithinMutation(
         .dependencyCount = static_cast<u32>(desc.dependencyCount + preludeDependencyCount),
         .externalDependencyOffset = static_cast<u32>(m_externalDependencies.size()),
         .externalDependencyCount = static_cast<u32>(desc.externalDependencyCount),
-        .externalStateSourceOffset = static_cast<u32>(m_externalStateSources.size()),
-        .externalStateSourceCount = static_cast<u32>(desc.externalStateSourceCount),
         .resourceUseOffset = static_cast<u32>(m_resourceUses.size()),
         .resourceUseCount = static_cast<u32>(expandedResourceUseCount),
         .resourceVersionUseOffset = static_cast<u32>(m_resourceVersionUses.size()),
@@ -261,11 +230,6 @@ Expected<GpuTaskId> GpuTaskGraph::appendTaskWithinMutation(
         m_externalDependencies.resize(oldSize + desc.externalDependencyCount);
         FOUNDATION_MEMCPY(m_externalDependencies.data() + oldSize, desc.externalDependencyCount * sizeof(GpuExternalCompletionId), desc.externalDependencies, desc.externalDependencyCount * sizeof(GpuExternalCompletionId));
     }
-    for(usize sourceIndex = 0u; sourceIndex < desc.externalStateSourceCount; ++sourceIndex){
-        const CommandListResourceStateHandoff& snapshot = *(*externalStateSnapshots)[sourceIndex];
-        m_externalStateSources.push_back(GpuTaskExternalStateSource{ .states = &snapshot, .applicableConsumerQueueClass = desc.externalStateSources[sourceIndex].applicableConsumerQueueClass, });
-        m_externalStateSnapshots.push_back(MakeNotNull((*externalStateSnapshots)[sourceIndex].get()));
-    }
     if(desc.resourceUseCount != 0u){
         const usize oldSize = m_resourceUses.size();
         m_resourceUses.resize(oldSize + desc.resourceUseCount);
@@ -290,10 +254,6 @@ Expected<GpuTaskId> GpuTaskGraph::appendTaskWithinMutation(
         }
     }
 
-    if(externalStateSnapshots){
-        for(GlobalUniquePtr<CommandListResourceStateHandoff>& snapshot : *externalStateSnapshots)
-            snapshot.release();
-    }
     if(payload != nullptr)
         m_hasTaskPayloads = true;
     if(destroyPayload != nullptr)
@@ -370,6 +330,8 @@ Expected<GpuGraphResourceId> GpuTaskGraph::appendResourceWithinMutation(const Gp
                 || !source.destinationQueue.valid()
                 || !source.completion.valid()
                 || !validExternalCompletion(source.completion)
+                || m_externalCompletions[source.completion.index].kind == GpuExternalCompletionKind::HostSignal
+                || m_externalCompletions[source.completion.index].kind == GpuExternalCompletionKind::CpuTask
                 || !source.minimumCompletionToken.valid()
                 || !source.minimumCompletionToken.matchesPhysicalQueue(source.sourceQueue.index, source.sourceQueue.deviceGeneration)
                 || !source.stateSource
@@ -417,7 +379,7 @@ Expected<GpuGraphResourceId> GpuTaskGraph::appendResourceWithinMutation(const Gp
     if(hasInitialOwnerHandoff){
         ContainerDetail::ReserveGrowingCapacity(m_initialOwnerHandoffSources, m_initialOwnerHandoffSources.size() + desc.initialOwnerHandoffSourceCount);
         ContainerDetail::ReserveGrowingCapacity(m_initialOwnerHandoffStateSnapshots, m_initialOwnerHandoffStateSnapshots.size() + desc.initialOwnerHandoffSourceCount);
-        ContainerDetail::ReserveGrowingCapacity(m_reusableStateSnapshots, m_reusableStateSnapshots.size() + m_externalStateSnapshots.size() + m_initialOwnerHandoffStateSnapshots.size() + desc.initialOwnerHandoffSourceCount);
+        ContainerDetail::ReserveGrowingCapacity(m_reusableStateSnapshots, m_reusableStateSnapshots.size() + m_initialOwnerHandoffStateSnapshots.size() + desc.initialOwnerHandoffSourceCount);
     }
     if(queueFamilyIndexCount != 0u)
         ContainerDetail::ReserveGrowingCapacity(m_queueFamilyIndices, m_queueFamilyIndices.size() + queueFamilyIndexCount);
@@ -627,10 +589,23 @@ Expected<GpuExternalCompletionId> GpuTaskGraph::appendExternalCompletion(const G
     GpuExternalCompletionNode completion;
     completion.identity = desc.identity;
     completion.token = desc.token;
+    completion.hostSignal = desc.hostSignal;
+    completion.cpuTask = desc.cpuTask;
+    completion.cpuDependencyStage = desc.cpuDependencyStage;
     completion.markerLabelOffset = markerLabelRange.offset;
     completion.markerLabelSize = markerLabelRange.size;
-    completion.hasToken = desc.token.valid() && desc.token.hasPhysicalQueueIdentity();
-    const u16 tokenDeviceGeneration = completion.hasToken ? desc.token.deviceGeneration : 0u;
+    u16 deviceGeneration = 0u;
+    if(desc.token.valid() && desc.token.hasPhysicalQueueIdentity()){
+        completion.kind = GpuExternalCompletionKind::GpuSubmissionToken;
+        deviceGeneration = desc.token.deviceGeneration;
+    }
+    else if(desc.hostSignal.valid()){
+        completion.kind = GpuExternalCompletionKind::HostSignal;
+        deviceGeneration = desc.hostSignal.deviceGeneration;
+    }
+    else if(desc.cpuTask.valid()){
+        completion.kind = GpuExternalCompletionKind::CpuTask;
+    }
 
     const NameHash& identityKey = desc.identity.identityHash();
     b8 identityInserted = false;
@@ -648,8 +623,8 @@ Expected<GpuExternalCompletionId> GpuTaskGraph::appendExternalCompletion(const G
     markerRollback.commit();
     completionRollback.commit();
     indexRollback.release();
-    if(tokenDeviceGeneration != 0u)
-        m_externalCompletionDeviceGeneration = tokenDeviceGeneration;
+    if(deviceGeneration != 0u)
+        m_externalCompletionDeviceGeneration = deviceGeneration;
     bumpDeclarationRevision();
     return GpuExternalCompletionId{ .generation = m_generation, .index = index };
 }

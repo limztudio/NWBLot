@@ -35,8 +35,11 @@ private:
 };
 
 [[nodiscard]] inline usize Address(ReadAddress ptr)noexcept{ return reinterpret_cast<usize>(ptr); }
-[[nodiscard]] inline ByteAddress AssumeAligned(ReadAddress ptr)noexcept{
-    return static_cast<ByteAddress>(__builtin_assume_aligned(const_cast<void*>(ptr), s_SIMDMemoryCopyAlignment));
+[[nodiscard]] inline ByteAddress AssumeAligned(ByteAddress ptr)noexcept{
+    return static_cast<ByteAddress>(__builtin_assume_aligned(ptr, s_SIMDMemoryCopyAlignment));
+}
+[[nodiscard]] inline ReadAddress AssumeAlignedRead(ReadAddress ptr)noexcept{
+    return static_cast<ReadAddress>(__builtin_assume_aligned(ptr, s_SIMDMemoryCopyAlignment));
 }
 [[nodiscard]] inline ByteAddress BeginWords(ByteAddress ptr, usize count)noexcept{
     return reinterpret_cast<ByteAddress>(::new(ptr) u64[count]);

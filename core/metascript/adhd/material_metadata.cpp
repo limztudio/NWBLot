@@ -15,7 +15,9 @@
 #include <core/metascript/preprocessor_semantics.h>
 
 #include <global/bit.h>
+#include <global/hash_utils.h>
 #include <global/limit.h>
+#include <global/name_hash.h>
 #include <global/simd/convert_half.h>
 #include <global/source_text.h>
 
@@ -440,6 +442,51 @@ b8 MaterialMetadataExtractor::TryAlignBlockByteSize(const u32 byteSize, u32& out
     return true;
 }
 
+u64 MaterialMetadataExtractor::ComputeTypedLayoutHash(const ExtractedMaterialInterface& extracted)noexcept{
+    usize totalFieldCount = 0u;
+    for(const ExtractedMaterialBlock& blk : extracted.blocks)
+        totalFieldCount += blk.fields.size();
+    if(extracted.blocks.empty() && totalFieldCount == 0u)
+        return 0u;
+
+    constexpr MStringView s_HashHeader("NWB_MATERIAL_TYPED_LAYOUT_V1");
+    u64 hash = s_Fnv64OffsetBasis;
+    for(const char ch : s_HashHeader)
+        hash = UpdateFnv64Byte(hash, static_cast<u8>(ch));
+    hash = UpdateFnv64U32LittleEndian(hash, static_cast<u32>(extracted.blocks.size()));
+    hash = UpdateFnv64U32LittleEndian(hash, static_cast<u32>(totalFieldCount));
+
+    u32 fieldBegin = 0u;
+    for(const ExtractedMaterialBlock& blk : extracted.blocks){
+        const auto blockNameHash = ComputeNameHash(BasicStringView<char>(blk.name.data(), blk.name.size()));
+        if(!blockNameHash.has_value())
+            return 0u;
+        hash = UpdateFnv64NameHash(hash, blockNameHash.value());
+        hash = UpdateFnv64U32LittleEndian(hash, static_cast<u32>(blk.blockClass));
+        hash = UpdateFnv64U32LittleEndian(hash, fieldBegin);
+        hash = UpdateFnv64U32LittleEndian(hash, static_cast<u32>(blk.fields.size()));
+        hash = UpdateFnv64U32LittleEndian(hash, blk.byteSize);
+        fieldBegin += static_cast<u32>(blk.fields.size());
+    }
+
+    for(const ExtractedMaterialBlock& blk : extracted.blocks){
+        for(const ExtractedMaterialField& fld : blk.fields){
+            const auto fieldNameHash = ComputeNameHash(BasicStringView<char>(fld.name.data(), fld.name.size()));
+            if(!fieldNameHash.has_value())
+                return 0u;
+            hash = UpdateFnv64NameHash(hash, fieldNameHash.value());
+            hash = UpdateFnv64U32LittleEndian(hash, static_cast<u32>(fld.fieldType));
+            hash = UpdateFnv64U32LittleEndian(hash, fld.offset);
+            hash = UpdateFnv64U32LittleEndian(hash, fld.defaultWords[0]);
+            hash = UpdateFnv64U32LittleEndian(hash, fld.defaultWords[1]);
+            hash = UpdateFnv64U32LittleEndian(hash, fld.defaultWords[2]);
+            hash = UpdateFnv64U32LittleEndian(hash, fld.defaultWords[3]);
+        }
+    }
+
+    return hash;
+}
+
 b8 MaterialMetadataExtractor::ResolveMaterialBindings(
     const SymbolTable& symbols,
     ResolvedMaterialBindings& outBindings,
@@ -649,9 +696,11 @@ b8 MaterialMetadataExtractor::ExtractBlock(
         __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, blockClass.span, "material block classes cannot be abstract");
         return false;
     }
-    if(!blockClass.methods.empty()){
-        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, blockClass.methods[0]->span, "material block classes cannot declare methods");
-        return false;
+    for(const MethodDecl* m : blockClass.methods){
+        if(m && !m->isSynthesizedMaterialMethod){
+            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, m->span, "material block classes cannot declare methods");
+            return false;
+        }
     }
     if(blockClass.fields.empty()){
         __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, blockClass.span, "material block classes must declare at least one public field");
@@ -764,9 +813,11 @@ b8 MaterialMetadataExtractor::ExtractInterface(
         __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, interfaceClass.span, "'[material_interface]' class cannot be abstract");
         return false;
     }
-    if(!interfaceClass.methods.empty()){
-        __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, interfaceClass.methods[0]->span, "'[material_interface]' class cannot declare methods");
-        return false;
+    for(const MethodDecl* m : interfaceClass.methods){
+        if(m && !m->isSynthesizedMaterialMethod){
+            __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, m->span, "'[material_interface]' class cannot declare methods");
+            return false;
+        }
     }
     if(interfaceClass.fields.empty()){
         __hidden_adhd_material_metadata::ReportMaterialError(arena, outErrors, interfaceClass.span, "'[material_interface]' class must declare at least one public block field");
@@ -778,7 +829,6 @@ b8 MaterialMetadataExtractor::ExtractInterface(
     outInterface.mutableByteSize = 0u;
     outInterface.hasMutableBlocks = false;
     outInterface.blocks.clear();
-    outInterface.interfaceClassDecl = &interfaceClass;
 
     u32 constantCursor = 0u;
     u32 mutableCursor = 0u;
@@ -847,6 +897,7 @@ b8 MaterialMetadataExtractor::ExtractInterface(
 
     outInterface.constantByteSize = constantCursor;
     outInterface.mutableByteSize = mutableCursor;
+    outInterface.typedLayoutHash = ok ? ComputeTypedLayoutHash(outInterface) : 0u;
     return ok;
 }
 
@@ -895,7 +946,7 @@ b8 MaterialMetadataExtractor::HasLocalMaterialInterfaceAttribute(
     Alloc::ScratchArena scratchArena(MetascriptArenaScope::s_ParserScratch);
     MVector<ParseError> scanErrors(arena);
     MString cleanSource(arena);
-    Preprocessor preprocessor(arena, scratchArena, scanErrors, nullptr, false, true);
+    Preprocessor preprocessor(arena, scratchArena, scanErrors, nullptr, false);
     preprocessor.setMetadataScanMode(true);
     if(!preprocessor.process(effectiveSource, cleanSource))
         return true;
@@ -935,17 +986,8 @@ b8 MaterialMetadataExtractor::ExtractFromSource(
     Alloc::ScratchArena scratchArena(MetascriptArenaScope::s_ParserScratch);
 
     MString preprocessedSource(arena);
-    Preprocessor preprocessor(arena, scratchArena, outErrors, includeResolver, false, true);
-    for(const MString& defText : macroDefinitions){
-        const MStringView defView(defText.data(), defText.size());
-        if(defView.empty())
-            continue;
-        const usize eqPos = defView.find('=');
-        if(eqPos != MStringView::npos)
-            preprocessor.defineObjectMacro(defView.substr(0u, eqPos), defView.substr(eqPos + 1u));
-        else
-            preprocessor.defineObjectMacro(defView, PreprocessorSemantics::s_DefaultDefinedMacroBody);
-    }
+    Preprocessor preprocessor(arena, scratchArena, outErrors, includeResolver, false);
+    preprocessor.defineObjectMacros(macroDefinitions);
     if(!preprocessor.process(sourceText, preprocessedSource))
         return false;
 
@@ -964,6 +1006,223 @@ b8 MaterialMetadataExtractor::ExtractFromSource(
         return false;
 
     return ExtractFromTranslationUnit(unit, symbols, arena, outInterfaces, outErrors, includeImported);
+}
+
+void MaterializeMaterialHostTypes(MetaArena& arena, TranslationUnit& unit){
+    ScopedAstNodePool astPoolScope(unit.astNodePool);
+
+    HashMap<MStringView, ClassDecl*, MetaArena, MStringViewHash> classMap(arena);
+    HashMap<MStringView, const TypeAliasDecl*, MetaArena, MStringViewHash> aliasMap(arena);
+    for(const TypeAliasDecl* ta : unit.typeAliases){
+        if(ta && !ta->name.empty())
+            aliasMap.try_emplace(ta->name, ta);
+    }
+    for(ClassDecl* cls : unit.classes){
+        if(cls && !cls->name.empty())
+            classMap.try_emplace(cls->name, cls);
+    }
+
+    auto resolveAliasClass = [&](const TypeRef* typeRef) -> ClassDecl*{
+        const TypeRef* cur = typeRef;
+        for(u32 depth = 0u; depth < 16u && cur; ++depth){
+            if(cur->isFuncType || cur->refMode != ParamPassingMode::None || !cur->templateArgs.empty())
+                return nullptr;
+            const auto clsIt = classMap.find(cur->name);
+            if(clsIt != classMap.end())
+                return clsIt->second;
+            const auto taIt = aliasMap.find(cur->name);
+            if(taIt == aliasMap.end() || !taIt->second || !taIt->second->aliasedType)
+                return nullptr;
+            cur = taIt->second->aliasedType;
+        }
+        return nullptr;
+    };
+
+    auto makeSimpleTypeRef = [&](const MStringView name, const SourceSpan span) -> TypeRef*{
+        TypeRef* tr = AllocateAstNode<TypeRef>(arena);
+        tr->name = InternArenaString(arena, name);
+        tr->span = span;
+        return tr;
+    };
+
+    auto makeByteSpanTypeRef = [&](const SourceSpan span) -> TypeRef*{
+        TypeRef* elem = makeSimpleTypeRef("u8", span);
+        TypeRef* spanTr = makeSimpleTypeRef("Span", span);
+        TypeArg elemArg;
+        elemArg.type = elem;
+        spanTr->templateArgs.push_back(elemArg);
+        return spanTr;
+    };
+
+    auto makeOptionalTypeRef = [&](const TypeRef* innerType, const SourceSpan span) -> TypeRef*{
+        TypeRef* optTr = makeSimpleTypeRef("Optional", span);
+        TypeRef* cloned = CloneTypeRef(arena, innerType, true);
+        if(cloned)
+            cloned->refMode = ParamPassingMode::None;
+        TypeArg arg;
+        arg.type = cloned;
+        optTr->templateArgs.push_back(arg);
+        return optTr;
+    };
+
+    struct SynthByteSpanParam{
+        MStringView name;
+        ParamPassingMode::Enum mode;
+    };
+    auto addSynthMethod = [&](
+        ClassDecl& owner,
+        const MStringView name,
+        const MStringView returnTypeName,
+        const b8 isConstMethod,
+        const Span<const SynthByteSpanParam> byteSpanParams
+    ){
+        MethodDecl* m = AllocateAstNode<MethodDecl>(arena);
+        m->name = InternArenaString(arena, name);
+        m->returnType = makeSimpleTypeRef(returnTypeName, owner.span);
+        m->span = owner.span;
+        m->access = AccessSpecifier::Public;
+        m->isConst = isConstMethod;
+        m->isInline = true;
+        m->hasBody = false;
+        m->isSynthesizedMaterialMethod = true;
+        m->isImported = owner.isImported;
+        m->importedSourceFile = owner.importedSourceFile;
+        m->cppNamespace = owner.cppNamespace;
+        for(const SynthByteSpanParam& bp : byteSpanParams){
+            ParamDecl p;
+            p.mode = bp.mode;
+            p.type = makeByteSpanTypeRef(owner.span);
+            p.name = InternArenaString(arena, bp.name);
+            p.span = owner.span;
+            m->params.push_back(p);
+        }
+        m->minArgCount = m->params.size();
+        owner.methods.push_back(m);
+    };
+
+    const usize origClassCount = unit.classes.size();
+    HashMap<MStringView, ClassDecl*, MetaArena, MStringViewHash> mutablePatchByBlock(arena);
+
+    const Array<SynthByteSpanParam, 1> s_OutBytesParams = {{ { "outBytes", ParamPassingMode::Mut } }};
+    const Array<SynthByteSpanParam, 1> s_InBytesParams = {{ { "inBytes", ParamPassingMode::In } }};
+    const Array<SynthByteSpanParam, 2> s_PatchBytesParams = {{
+        { "outBytes", ParamPassingMode::Mut },
+        { "outMask", ParamPassingMode::Mut },
+    }};
+
+    for(usize idx = 0u; idx < origClassCount; ++idx){
+        ClassDecl* cls = unit.classes[idx];
+        if(!cls || cls->isExtern || cls->isAbstract)
+            continue;
+
+        if(cls->isMaterialBlock() && !(cls->isMaterialConstant && cls->isMaterialMutable) && !cls->isMaterialInterface){
+            addSynthMethod(*cls, "materialBlockByteSize", "u32", true, {});
+            addSynthMethod(*cls, "packMaterialBytes", "b8", true, Span<const SynthByteSpanParam>(s_OutBytesParams.data(), s_OutBytesParams.size()));
+            addSynthMethod(*cls, "unpackMaterialBytes", "b8", false, Span<const SynthByteSpanParam>(s_InBytesParams.data(), s_InBytesParams.size()));
+
+            if(cls->isMaterialMutable){
+                MString patchNameBuf(arena);
+                patchNameBuf.append(cls->name.data(), cls->name.size());
+                patchNameBuf.append("Patch");
+                const MStringView patchName(patchNameBuf.data(), patchNameBuf.size());
+                if(classMap.find(patchName) == classMap.end()){
+                    ClassDecl* patchCls = AllocateAstNode<ClassDecl>(arena);
+                    patchCls->name = InternArenaString(arena, patchName);
+                    patchCls->span = cls->span;
+                    patchCls->isMaterialMutablePatch = true;
+                    patchCls->materialSourceClass = cls;
+                    patchCls->isImported = cls->isImported;
+                    patchCls->importedSourceFile = cls->importedSourceFile;
+                    patchCls->cppNamespace = cls->cppNamespace;
+                    patchCls->requiredHeader = cls->requiredHeader;
+
+                    for(const FieldDecl* srcField : cls->fields){
+                        if(!srcField || srcField->isStatic || !srcField->type)
+                            continue;
+                        FieldDecl* dstField = AllocateAstNode<FieldDecl>(arena);
+                        dstField->name = srcField->name;
+                        dstField->type = makeOptionalTypeRef(srcField->type, srcField->span);
+                        dstField->span = srcField->span;
+                        dstField->access = AccessSpecifier::Public;
+                        patchCls->fields.push_back(dstField);
+                    }
+
+                    addSynthMethod(*patchCls, "materialBlockByteSize", "u32", true, {});
+                    addSynthMethod(*patchCls, "hasAnyOverride", "b8", true, {});
+                    addSynthMethod(*patchCls, "packPatchBytes", "b8", true, Span<const SynthByteSpanParam>(s_PatchBytesParams.data(), s_PatchBytesParams.size()));
+
+                    unit.classes.push_back(patchCls);
+                    classMap.emplace(patchCls->name, patchCls);
+                    mutablePatchByBlock.emplace(cls->name, patchCls);
+                }
+            }
+        }
+    }
+
+    for(usize idx = 0u; idx < origClassCount; ++idx){
+        ClassDecl* cls = unit.classes[idx];
+        if(!cls || cls->isExtern || cls->isAbstract || !cls->isMaterialInterface || cls->isMaterialBlock())
+            continue;
+
+        addSynthMethod(*cls, "materialTypedLayoutHash", "u64", true, {});
+        addSynthMethod(*cls, "materialConstantByteSize", "u32", true, {});
+        addSynthMethod(*cls, "materialMutableByteSize", "u32", true, {});
+        addSynthMethod(*cls, "packConstantBytes", "b8", true, Span<const SynthByteSpanParam>(s_OutBytesParams.data(), s_OutBytesParams.size()));
+        addSynthMethod(*cls, "unpackConstantBytes", "b8", false, Span<const SynthByteSpanParam>(s_InBytesParams.data(), s_InBytesParams.size()));
+        addSynthMethod(*cls, "packMutableBytes", "b8", true, Span<const SynthByteSpanParam>(s_OutBytesParams.data(), s_OutBytesParams.size()));
+        addSynthMethod(*cls, "unpackMutableBytes", "b8", false, Span<const SynthByteSpanParam>(s_InBytesParams.data(), s_InBytesParams.size()));
+
+        struct MutableFieldPatchPair{
+            const FieldDecl* field;
+            ClassDecl* patchClass;
+        };
+        MVector<MutableFieldPatchPair> mutableFields(arena);
+        for(const FieldDecl* blkField : cls->fields){
+            if(!blkField || blkField->isStatic || !blkField->type)
+                continue;
+            const ClassDecl* blkCls = resolveAliasClass(blkField->type);
+            if(!blkCls)
+                continue;
+            const auto patchIt = mutablePatchByBlock.find(blkCls->name);
+            if(patchIt != mutablePatchByBlock.end() && patchIt->second)
+                mutableFields.push_back(MutableFieldPatchPair{ blkField, patchIt->second });
+        }
+
+        if(!mutableFields.empty()){
+            MString patchNameBuf(arena);
+            patchNameBuf.append(cls->name.data(), cls->name.size());
+            patchNameBuf.append("Patch");
+            const MStringView patchName(patchNameBuf.data(), patchNameBuf.size());
+            if(classMap.find(patchName) == classMap.end()){
+                ClassDecl* ifacePatch = AllocateAstNode<ClassDecl>(arena);
+                ifacePatch->name = InternArenaString(arena, patchName);
+                ifacePatch->span = cls->span;
+                ifacePatch->isMaterialInterfacePatch = true;
+                ifacePatch->materialSourceClass = cls;
+                ifacePatch->isImported = cls->isImported;
+                ifacePatch->importedSourceFile = cls->importedSourceFile;
+                ifacePatch->cppNamespace = cls->cppNamespace;
+                ifacePatch->requiredHeader = cls->requiredHeader;
+
+                for(const MutableFieldPatchPair& pair : mutableFields){
+                    FieldDecl* dstField = AllocateAstNode<FieldDecl>(arena);
+                    dstField->name = pair.field->name;
+                    dstField->type = makeSimpleTypeRef(pair.patchClass->name, pair.field->span);
+                    dstField->span = pair.field->span;
+                    dstField->access = AccessSpecifier::Public;
+                    ifacePatch->fields.push_back(dstField);
+                }
+
+                addSynthMethod(*ifacePatch, "materialTypedLayoutHash", "u64", true, {});
+                addSynthMethod(*ifacePatch, "materialMutableByteSize", "u32", true, {});
+                addSynthMethod(*ifacePatch, "hasAnyOverride", "b8", true, {});
+                addSynthMethod(*ifacePatch, "packMutablePatch", "b8", true, Span<const SynthByteSpanParam>(s_PatchBytesParams.data(), s_PatchBytesParams.size()));
+
+                unit.classes.push_back(ifacePatch);
+                classMap.emplace(ifacePatch->name, ifacePatch);
+            }
+        }
+    }
 }
 
 

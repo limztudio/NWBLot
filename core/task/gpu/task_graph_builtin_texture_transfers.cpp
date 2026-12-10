@@ -168,15 +168,7 @@ Expected<GpuTaskId> GpuTaskGraph::addCopyTextureTask(const GpuTaskDesc& desc, co
     GraphicsVector<GpuTaskResourceUse> resourceUses(m_arena);
     resourceUses.reserve(copyDesc.regionCount * 2u);
     const auto appendResourceUse = [&](const GpuGraphResourceId resource, const TextureSubresourceSet& subresources, const ResourceStates::Mask state, const GpuTaskResourceAccess::Enum access)noexcept{
-        for(const GpuTaskResourceUse& existing : resourceUses){
-            if(existing.resource != resource)
-                continue;
-
-            if(existing.requiredState != state || existing.access != access)
-                return false;
-        }
-        resourceUses.push_back(GpuTaskResourceUse{ .resource = resource, .range = { .textureSubresources = subresources }, .requiredState = state, .access = access, });
-        return true;
+        return GpuTaskGraphBuiltinDetail::AppendTextureTransferResourceUse(resourceUses, resource, subresources, state, access);
     };
 
     b8 valid = true;
@@ -254,14 +246,7 @@ Expected<GpuTaskId> GpuTaskGraph::addResolveTextureTask(const GpuTaskDesc& desc,
     GraphicsVector<GpuTaskResourceUse> resourceUses(m_arena);
     resourceUses.reserve(resolveDesc.regionCount * 2u);
     const auto appendResourceUse = [&](const GpuGraphResourceId resource, const TextureSubresourceSet& subresources, const ResourceStates::Mask state, const GpuTaskResourceAccess::Enum access)noexcept{
-        for(const GpuTaskResourceUse& existing : resourceUses){
-            if(existing.resource != resource)
-                continue;
-            if(existing.requiredState != state || existing.access != access)
-                return false;
-        }
-        resourceUses.push_back(GpuTaskResourceUse{ .resource = resource, .range = { .textureSubresources = subresources }, .requiredState = state, .access = access, });
-        return true;
+        return GpuTaskGraphBuiltinDetail::AppendTextureTransferResourceUse(resourceUses, resource, subresources, state, access);
     };
 
     b8 valid = true;

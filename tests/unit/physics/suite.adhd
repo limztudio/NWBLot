@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <tests/common/physics_mesh_fixture.adhd>
 #include <impl/assets_mesh/mesh_binary_codec.adhd>
 #include <impl/assets_physics/physics_asset_binary_codec.adhd>
 #include <impl/assets_physics/runtime_components.adhd>
@@ -9,7 +10,10 @@
 #include <impl/ecs_mesh/soft_body/cpu_mesh.adhd>
 #include <impl/ecs_mesh/soft_body/deform_positions_cs.adhd>
 #include <impl/ecs_mesh/soft_body/deform_normals_cs.adhd>
-#include <impl/ecs_mesh/soft_body/deform_repack_normals_cs.adhd>
+#include <impl/ecs_mesh/runtime/bounds_constants.adhd>
+#include <impl/ecs_mesh/runtime/meshlet_bounds_cs.adhd>
+#include <impl/ecs_mesh/runtime/local_bounds_cs.adhd>
+#include <impl/ecs_mesh/runtime/repack_normals_cs.adhd>
 #include <impl/ecs_mesh/soft_body/factory.adhd>
 #include <impl/ecs_physics/debug_draw.adhd>
 #include <impl/ecs_physics/system.adhd>
@@ -45,54 +49,6 @@ GpuPhysicsShapeProxy PackTestGpuShapeProxy(in PhysicsWorld pw, in ShapeId shapeI
     VectorSingle localMax(0.0f);
     ComputeShapeLocalAabbCachedValues(shape, pw.m_hullShapes, pw.m_hullLocalAabbs, pw.m_meshShapes, pw.m_heightfieldShapes, pw.m_compoundShapes, pw.m_scaledShapes, pw.m_chainShapes, pw.m_sdfShapes, localMin, localMax);
     return PackGpuShapeProxyWithLocalBounds(shape, pw.m_bodies[bodyId.index], pw.m_hullShapes, pw.m_meshShapes, pw.m_heightfieldShapes, pw.m_sdfShapes, localMin, localMax, 0u, shapeId.index, 0.0f, 0u, 0u, 0u);
-}
-
-void AppendClosedCubeVerticesIndices(in f32 halfExtent, mut Vector<f32x4> outVerts, mut Vector<u32> outIndices){
-    outVerts.push_back(f32x4(-halfExtent, -halfExtent, -halfExtent, 0.0f));
-    outVerts.push_back(f32x4( halfExtent, -halfExtent, -halfExtent, 0.0f));
-    outVerts.push_back(f32x4( halfExtent,  halfExtent, -halfExtent, 0.0f));
-    outVerts.push_back(f32x4(-halfExtent,  halfExtent, -halfExtent, 0.0f));
-    outVerts.push_back(f32x4(-halfExtent, -halfExtent,  halfExtent, 0.0f));
-    outVerts.push_back(f32x4( halfExtent, -halfExtent,  halfExtent, 0.0f));
-    outVerts.push_back(f32x4( halfExtent,  halfExtent,  halfExtent, 0.0f));
-    outVerts.push_back(f32x4(-halfExtent,  halfExtent,  halfExtent, 0.0f));
-    outIndices.push_back(0u); outIndices.push_back(2u); outIndices.push_back(1u);
-    outIndices.push_back(0u); outIndices.push_back(3u); outIndices.push_back(2u);
-    outIndices.push_back(4u); outIndices.push_back(5u); outIndices.push_back(6u);
-    outIndices.push_back(4u); outIndices.push_back(6u); outIndices.push_back(7u);
-    outIndices.push_back(0u); outIndices.push_back(4u); outIndices.push_back(7u);
-    outIndices.push_back(0u); outIndices.push_back(7u); outIndices.push_back(3u);
-    outIndices.push_back(1u); outIndices.push_back(2u); outIndices.push_back(6u);
-    outIndices.push_back(1u); outIndices.push_back(6u); outIndices.push_back(5u);
-    outIndices.push_back(3u); outIndices.push_back(7u); outIndices.push_back(6u);
-    outIndices.push_back(3u); outIndices.push_back(6u); outIndices.push_back(2u);
-    outIndices.push_back(0u); outIndices.push_back(1u); outIndices.push_back(5u);
-    outIndices.push_back(0u); outIndices.push_back(5u); outIndices.push_back(4u);
-}
-
-Expected<MeshShape> BuildClosedCubeMesh(in f32 halfExtent){
-    Vector<f32x4> verts;
-    Vector<u32> idx;
-    AppendClosedCubeVerticesIndices(halfExtent, verts, idx);
-    return MakeMeshShape(Span<f32x4>(verts.data(), verts.size()), Span<u32>(idx.data(), idx.size()), 0.0f);
-}
-
-Expected<MeshShape> BuildQuadMeshFloor(in f32 halfSize, in f32 radius, in b8 flipWinding){
-    Array<f32x4, 4u> verts;
-    verts[0u] = f32x4(-halfSize, 0.0f, -halfSize, 0.0f);
-    verts[1u] = f32x4(-halfSize, 0.0f,  halfSize, 0.0f);
-    verts[2u] = f32x4( halfSize, 0.0f,  halfSize, 0.0f);
-    verts[3u] = f32x4( halfSize, 0.0f, -halfSize, 0.0f);
-    Array<u32, 6u> idx;
-    if(flipWinding){
-        idx[0u] = 0u; idx[1u] = 3u; idx[2u] = 2u;
-        idx[3u] = 0u; idx[4u] = 2u; idx[5u] = 1u;
-    }
-    else{
-        idx[0u] = 0u; idx[1u] = 1u; idx[2u] = 2u;
-        idx[3u] = 0u; idx[4u] = 2u; idx[5u] = 3u;
-    }
-    return MakeMeshShape(Span<f32x4>(verts.data(), verts.size()), Span<u32>(idx.data(), idx.size()), radius);
 }
 
 class TestPhysicsDebugLine{
@@ -563,66 +519,29 @@ static_assert(size_of<TimeOfImpactOutput>() == 48u, "TimeOfImpactOutput size");
 static_assert(size_of<ClipVertex>() == 20u, "ClipVertex size");
 
 void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
-    EXPECT_EQ(size_of<GpuPhysicsBroadphaseAabbPush>(), 80u);
-    EXPECT_EQ(size_of<GpuPhysicsLbvhBroadphasePush>(), 112u);
-    EXPECT_EQ(size_of<GpuPhysicsNarrowphasePush>(), 48u);
-    EXPECT_EQ(size_of<GpuPhysicsContactSolverPush>(), 64u);
-    EXPECT_EQ(size_of<GpuPhysicsJointSolverPush>(), 64u);
-    EXPECT_EQ(size_of<GpuPhysicsIslandSolverPush>(), 96u);
-    EXPECT_EQ(size_of<GpuPhysicsResidentContactBuildPush>(), 128u);
-    EXPECT_EQ(size_of<GpuPhysicsResidentContactFinalizePush>(), 128u);
-    EXPECT_EQ(size_of<GpuPhysicsResidentStepPush>(), 96u);
-    EXPECT_EQ(size_of<GpuPhysicsResidentToiEmitPush>(), 112u);
-    EXPECT_EQ(size_of<GpuPhysicsResidentToiResolvePush>(), 80u);
-    EXPECT_EQ(size_of<GpuPhysicsSpatialQueryPush>(), 80u);
-    EXPECT_EQ(size_of<GpuPhysicsEnvSubsystemsPush>(), 128u);
-    EXPECT_EQ(size_of<GpuPhysicsSoftGlobalPush>(), 64u);
-    EXPECT_EQ(size_of<GpuPhysicsSoftStepPush>(), 128u);
-    EXPECT_EQ(size_of<GpuPhysicsSoftCollidePush>(), 112u);
     EXPECT_EQ(size_of<GpuPhysicsBodyState>(), 64u);
     EXPECT_EQ(size_of<GpuPhysicsBodySim>(), 144u);
     EXPECT_EQ(size_of<GpuPhysicsBodyOut>(), 64u);
-    EXPECT_EQ(size_of<GpuPhysicsShapeProxy>(), s_GpuShapeProxyBytes);
+    EXPECT_EQ(size_of<GpuPhysicsShapeProxy>(), 112u);
     EXPECT_EQ(size_of<GpuPhysicsBroadphasePair>(), 16u);
-    EXPECT_EQ(size_of<GpuPhysicsNarrowphaseManifold>(), s_GpuNarrowphaseManifoldBytes);
+    EXPECT_EQ(size_of<GpuPhysicsNarrowphaseManifold>(), 176u);
     EXPECT_EQ(size_of<GpuPhysicsContactPoint>(), 32u);
     EXPECT_EQ(size_of<GpuPhysicsContactConstraint>(), 304u);
     EXPECT_EQ(size_of<GpuPhysicsContactImpulseOut>(), 64u);
     EXPECT_EQ(size_of<GpuPhysicsJointConstraint>(), 320u);
     EXPECT_EQ(size_of<GpuPhysicsJointImpulseOut>(), 48u);
-    EXPECT_EQ(size_of<GpuPhysicsIslandSlice>(), s_GpuIslandSliceBytes);
-    EXPECT_EQ(offset_of<GpuPhysicsBroadphaseAabbPush>(bodyPoseSlot), 32u);
-    EXPECT_EQ(offset_of<GpuPhysicsLbvhBroadphasePush>(shapeAabbSlot), 64u);
-    EXPECT_EQ(offset_of<GpuPhysicsNarrowphasePush>(bodySimSlot), 16u);
-    EXPECT_EQ(offset_of<GpuPhysicsContactSolverPush>(bodySimSlot), 32u);
-    EXPECT_EQ(offset_of<GpuPhysicsJointSolverPush>(bodySimSlot), 32u);
-    EXPECT_EQ(offset_of<GpuPhysicsIslandSolverPush>(gravity), 32u);
-    EXPECT_EQ(offset_of<GpuPhysicsIslandSolverPush>(bodySimSlot), 48u);
-    EXPECT_EQ(offset_of<GpuPhysicsResidentContactBuildPush>(manifoldSlot), 56u);
-    EXPECT_EQ(offset_of<GpuPhysicsResidentContactFinalizePush>(prepCountersSlot), 36u);
-    EXPECT_EQ(offset_of<GpuPhysicsResidentStepPush>(gravity), 48u);
-    EXPECT_EQ(offset_of<GpuPhysicsResidentStepPush>(bodyOutSlot), 64u);
-    EXPECT_EQ(offset_of<GpuPhysicsResidentToiEmitPush>(bodySimSlot), 40u);
-    EXPECT_EQ(offset_of<GpuPhysicsResidentToiResolvePush>(bodySimSlot), 32u);
-    EXPECT_EQ(offset_of<GpuPhysicsSpatialQueryPush>(bodyPoseSlot), 20u);
-    EXPECT_EQ(offset_of<GpuPhysicsEnvSubsystemsPush>(gravity), 48u);
-    EXPECT_EQ(offset_of<GpuPhysicsEnvSubsystemsPush>(explosionOrigin), 64u);
-    EXPECT_EQ(offset_of<GpuPhysicsEnvSubsystemsPush>(bodySimSlot), 80u);
-    EXPECT_EQ(offset_of<GpuPhysicsSoftGlobalPush>(particleSlot), 36u);
-    EXPECT_EQ(offset_of<GpuPhysicsSoftStepPush>(particleSlot), 80u);
-    EXPECT_EQ(offset_of<GpuPhysicsSoftCollidePush>(particleSlot), 40u);
     EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(pairInfo), 0u);
     EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(normal), 16u);
     EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(subFeatureId), 28u);
     EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(toiFraction), 32u);
     EXPECT_EQ(offset_of<GpuPhysicsNarrowphaseManifold>(points), 48u);
-    EXPECT_EQ(size_of<GpuPhysicsToiBodySweep>(), s_GpuToiBodySweepBytes);
-    EXPECT_EQ(size_of<GpuPhysicsBulletToiInput>(), s_GpuBulletToiInputBytes);
-    EXPECT_EQ(size_of<GpuPhysicsBulletToiMeta>(), s_GpuBulletToiMetaBytes);
-    EXPECT_EQ(size_of<GpuPhysicsToiCounters>(), s_GpuToiCountersBytes);
+    EXPECT_EQ(size_of<GpuPhysicsToiBodySweep>(), 80u);
+    EXPECT_EQ(size_of<GpuPhysicsBulletToiInput>(), 16u);
+    EXPECT_EQ(size_of<GpuPhysicsBulletToiMeta>(), 32u);
+    EXPECT_EQ(size_of<GpuPhysicsToiCounters>(), 16u);
     EXPECT_EQ(size_of<GpuPhysicsSpatialQueryAux>(), 16u);
-    EXPECT_EQ(size_of<GpuPhysicsSpatialQueryShape>(), s_GpuSpatialQueryShapeBytes);
-    EXPECT_EQ(size_of<GpuPhysicsExportPose>(), s_GpuExportPoseBytes);
+    EXPECT_EQ(size_of<GpuPhysicsSpatialQueryShape>(), 128u);
+    EXPECT_EQ(size_of<GpuPhysicsExportPose>(), 48u);
     EXPECT_EQ(offset_of<GpuPhysicsContactConstraint>(indicesCountFlags), 0u);
     EXPECT_EQ(offset_of<GpuPhysicsContactConstraint>(normalImpulses), 144u);
     EXPECT_EQ(offset_of<GpuPhysicsContactConstraint>(normalMasses), 160u);
@@ -638,14 +557,14 @@ void VerifyPhysicsEdgeCases_GpuLayoutAndEcsCpuFallbackContract(){
     EXPECT_EQ(offset_of<GpuPhysicsJointConstraint>(projectionLinearTolerance), 304u);
     EXPECT_EQ(offset_of<GpuPhysicsJointConstraint>(projectionAngularTolerance), 308u);
     EXPECT_EQ(offset_of<GpuPhysicsJointConstraint>(auxOffset), 312u);
-    EXPECT_EQ(size_of<GpuPhysicsBroadphaseCounters>(), s_GpuBroadphaseCountersBytes);
-    EXPECT_EQ(size_of<GpuPhysicsPrepCounters>(), s_GpuPrepCountersBytes);
-    EXPECT_EQ(size_of<GpuPhysicsContactMetaFeat>(), s_GpuContactMetaFeatBytes);
-    EXPECT_EQ(size_of<GpuPhysicsBodyMaskWake>(), s_GpuBodyMaskWakeBytes);
-    EXPECT_EQ(size_of<GpuPhysicsJointRefreshMeta>(), s_GpuJointRefreshMetaBytes);
-    EXPECT_EQ(size_of<GpuPhysicsSoftSurfaceTri>(), s_GpuSoftSurfaceTriBytes);
-    EXPECT_EQ(size_of<GpuPhysicsSoftGoal>(), s_GpuSoftGoalBytes);
-    EXPECT_EQ(size_of<GpuPhysicsBodyFilter>(), s_GpuBodyFilterBytes);
+    EXPECT_EQ(size_of<GpuPhysicsBroadphaseCounters>(), 32u);
+    EXPECT_EQ(size_of<GpuPhysicsPrepCounters>(), 160u);
+    EXPECT_EQ(size_of<GpuPhysicsContactMetaFeat>(), 32u);
+    EXPECT_EQ(size_of<GpuPhysicsBodyMaskWake>(), 16u);
+    EXPECT_EQ(size_of<GpuPhysicsJointRefreshMeta>(), 80u);
+    EXPECT_EQ(size_of<GpuPhysicsSoftSurfaceTri>(), 16u);
+    EXPECT_EQ(size_of<GpuPhysicsSoftGoal>(), 32u);
+    EXPECT_EQ(size_of<GpuPhysicsBodyFilter>(), 16u);
     EXPECT_EQ(offset_of<GpuPhysicsEvent>(impactImpulse), 56u);
     EXPECT_EQ(offset_of<GpuPhysicsSoftBackstop>(normalRadius), 16u);
 
@@ -1426,7 +1345,7 @@ void VerifyPhysicsEdgeCases_ShapeMutatorsCustomMassAndExtendedJoints(){
         EXPECT_EQ(physWorld.tryGetBodyUserData(bodyId).value(), 888u);
         EXPECT_TRUE(physWorld.tryGetBodyBullet(bodyId).value());
         EXPECT_TRUE(physWorld.tryGetBodyEnableSleep(bodyId).value());
-        EXPECT_EQ(physWorld.tryGetMotionLocks(bodyId).value(), 0u);
+        EXPECT_EQ(physWorld.tryGetMotionLocks(bodyId).value(), MotionLockFlags::None);
         EXPECT_NEAR(physWorld.tryGetGravityScale(bodyId).value(), 1.0f, 1.0e-4f);
 
         SurfaceMaterial newMat;
@@ -1625,257 +1544,6 @@ void SetupEquivalenceScenarioWorld(mut PhysicsWorld w, mut Vector<BodyId> outBod
         jd.bodyIdB = jB;
         jd.settings.length = 1.5f;
         ASSERT_TRUE(w.createJoint(jd).has_value());
-    }
-}
-
-void VerifyPhysicsEdgeCases_HybridCpuGpuSolverPartitionAndEquivalence(){
-
-    {
-        PhysicsWorld w;
-        const SphereShape sphere = MakeSphereShape(VectorSingle(0.0f), 0.5f).value();
-        const HullShape box = MakeBoxHull(0.5f, 0.5f, 0.5f, 0.0f).value();
-
-        BodyDef kinDef;
-        kinDef.type = BodyType::Kinematic;
-        kinDef.isAwake = true;
-        kinDef.position = f32x4(3.0f, 0.25f, 0.0f, 0.0f);
-        const BodyId kinId = w.createBody(kinDef).value();
-        ShapeDef kinSd;
-        ASSERT_TRUE(w.createHullShape(kinId, kinSd, MakeBoxHull(10.0f, 0.25f, 1.0f, 0.0f).value()).has_value());
-
-        for(u32 s = 0u; s < 3u; ++s){
-            BodyDef bd;
-            bd.type = BodyType::Dynamic;
-            bd.position = f32x4(-6.0f, 1.0f + cast<f32>(s) * 1.0f, 0.0f, 0.0f);
-            const BodyId bId = w.createBody(bd).value();
-            ShapeDef sd;
-            ASSERT_TRUE(w.createHullShape(bId, sd, box).has_value());
-        }
-
-        for(u32 s = 0u; s < 3u; ++s){
-            BodyDef bd;
-            bd.type = BodyType::Dynamic;
-            bd.position = f32x4(0.0f, 1.0f + cast<f32>(s) * 1.0f, 0.0f, 0.0f);
-            const BodyId bId = w.createBody(bd).value();
-            ShapeDef sd;
-            ASSERT_TRUE(w.createHullShape(bId, sd, box).has_value());
-        }
-
-        {
-            BodyDef jA;
-            jA.type = BodyType::Dynamic;
-            jA.position = f32x4(6.0f, 4.0f, 0.0f, 0.0f);
-            const BodyId bJA = w.createBody(jA).value();
-            ShapeDef sd;
-            ASSERT_TRUE(w.createSphereShape(bJA, sd, sphere).has_value());
-
-            BodyDef jB;
-            jB.type = BodyType::Dynamic;
-            jB.position = f32x4(7.5f, 4.0f, 0.0f, 0.0f);
-            const BodyId bJB = w.createBody(jB).value();
-            ASSERT_TRUE(w.createSphereShape(bJB, sd, sphere).has_value());
-
-            JointDef jd;
-            jd.settings.type = JointType::Distance;
-            jd.bodyIdA = bJA;
-            jd.bodyIdB = bJB;
-            jd.settings.length = 1.5f;
-            ASSERT_TRUE(w.createJoint(jd).has_value());
-        }
-
-        BodyDef bulDef;
-        bulDef.type = BodyType::Dynamic;
-        bulDef.isBullet = true;
-        bulDef.position = f32x4(12.0f, 1.0f, 0.0f, 0.0f);
-        const BodyId bulletId = w.createBody(bulDef).value();
-        ShapeDef bulSd;
-        ASSERT_TRUE(w.createSphereShape(bulletId, bulSd, sphere).has_value());
-
-        BodyDef specDefA;
-        specDefA.type = BodyType::Dynamic;
-        specDefA.gravityScale = 0.0f;
-        specDefA.position = f32x4(-12.0f, 5.0f, 0.0f, 0.0f);
-        const BodyId specA = w.createBody(specDefA).value();
-        ShapeDef specSd;
-        ASSERT_TRUE(w.createSphereShape(specA, specSd, sphere).has_value());
-
-        BodyDef specDefB;
-        specDefB.type = BodyType::Dynamic;
-        specDefB.gravityScale = 0.0f;
-        specDefB.position = f32x4(-12.0f, 6.012f, 0.0f, 0.0f);
-        const BodyId specB = w.createBody(specDefB).value();
-        ASSERT_TRUE(w.createSphereShape(specB, specSd, sphere).has_value());
-
-        const f32 dt = 1.0f / 60.0f;
-        w.flushDirtyBodyMasses();
-        WakeJointConnectedIslands(w);
-        EnlargeFastAndBulletBroadphaseBounds(w, dt);
-        u32 pairCount = 0u;
-        UpdateBroadPhasePairsCpu(w, pairCount);
-        CollideContactsCpu(w, dt);
-        SplitDirtyAwakeIslands(w);
-
-        SolverWorkPartition part;
-        BuildSolverWorkPartitionWithColorContacts(w, 0.7f, true, true, part);
-
-        EXPECT_GT(part.cpuOwnedBodyCount, 0u);
-        EXPECT_GT(part.gpuOwnedBodyCount, 0u);
-        EXPECT_GT(part.cpuComponentCount, 0u);
-        EXPECT_GT(part.gpuComponentCount, 0u);
-        EXPECT_EQ(part.cpuOwnedBodyCount + part.gpuOwnedBodyCount, w.awakeBodyCount());
-
-        for(usize c = 0u; c < s_GraphColorCount; ++c){
-            for(usize i = 0u; i < part.cpuColorContactIds[c].size(); ++i){
-                in Contact contact = w.m_contacts[part.cpuColorContactIds[c][i]];
-                in Body bA = w.m_bodies[contact.edges[0u].bodyId];
-                in Body bB = w.m_bodies[contact.edges[1u].bodyId];
-                if(bA.type == BodyType::Dynamic && bA.setIndex == s_AwakeSetIndex && bB.type == BodyType::Dynamic && bB.setIndex == s_AwakeSetIndex)
-                    EXPECT_EQ(part.awakeBodyOwner[bA.localIndex], part.awakeBodyOwner[bB.localIndex]);
-                if(bA.type == BodyType::Dynamic && bA.setIndex == s_AwakeSetIndex)
-                    EXPECT_EQ(part.awakeBodyOwner[bA.localIndex], cast<u8>(0u));
-                if(bB.type == BodyType::Dynamic && bB.setIndex == s_AwakeSetIndex)
-                    EXPECT_EQ(part.awakeBodyOwner[bB.localIndex], cast<u8>(0u));
-            }
-            for(usize i = 0u; i < part.gpuColorContactIds[c].size(); ++i){
-                in Contact contact = w.m_contacts[part.gpuColorContactIds[c][i]];
-                in Body bA = w.m_bodies[contact.edges[0u].bodyId];
-                in Body bB = w.m_bodies[contact.edges[1u].bodyId];
-                if(bA.type == BodyType::Dynamic && bA.setIndex == s_AwakeSetIndex && bB.type == BodyType::Dynamic && bB.setIndex == s_AwakeSetIndex)
-                    EXPECT_EQ(part.awakeBodyOwner[bA.localIndex], part.awakeBodyOwner[bB.localIndex]);
-                if(bA.type == BodyType::Dynamic && bA.setIndex == s_AwakeSetIndex)
-                    EXPECT_EQ(part.awakeBodyOwner[bA.localIndex], cast<u8>(1u));
-                if(bB.type == BodyType::Dynamic && bB.setIndex == s_AwakeSetIndex)
-                    EXPECT_EQ(part.awakeBodyOwner[bB.localIndex], cast<u8>(1u));
-            }
-        }
-
-        const u32 specLocalA = w.m_bodies[specA.index].localIndex;
-        const u32 specLocalB = w.m_bodies[specB.index].localIndex;
-        EXPECT_EQ(part.awakeBodyOwner[specLocalA], part.awakeBodyOwner[specLocalB]);
-
-        const u32 bulLocal = w.m_bodies[bulletId.index].localIndex;
-        EXPECT_EQ(part.awakeBodyOwner[bulLocal], cast<u8>(0u));
-
-        const u32 kinLocal = w.m_bodies[kinId.index].localIndex;
-        EXPECT_EQ(part.awakeBodyOwner[kinLocal], cast<u8>(0u));
-        const u32 kinGpuSlot = part.awakeToGpuSlot[kinLocal];
-        EXPECT_TRUE(kinGpuSlot != s_NullIndex);
-        EXPECT_EQ(part.gpuAwakeWriteBack[kinGpuSlot], cast<u8>(0u));
-
-        SolverWorkPartition part100;
-        BuildSolverWorkPartitionWithColorContacts(w, 1.0f, true, true, part100);
-        EXPECT_EQ(part100.cpuComponentCount, 0u);
-        EXPECT_EQ(part100.cpuOwnedBodyCount, 0u);
-        EXPECT_EQ(part100.gpuOwnedBodyCount, w.awakeBodyCount());
-
-        SolverWorkPartition part0;
-        BuildSolverWorkPartitionWithColorContacts(w, 0.0f, true, true, part0);
-        EXPECT_EQ(part0.gpuComponentCount, 0u);
-        EXPECT_EQ(part0.gpuOwnedBodyCount, 0u);
-        EXPECT_EQ(part0.cpuOwnedBodyCount, w.awakeBodyCount());
-    }
-
-    {
-        PhysicsWorld worldUnified;
-        PhysicsWorld worldSplit;
-        Vector<BodyId> idsA;
-        Vector<BodyId> idsB;
-        SetupEquivalenceScenarioWorld(worldUnified, idsA);
-        SetupEquivalenceScenarioWorld(worldSplit, idsB);
-        ASSERT_EQ(idsA.size(), idsB.size());
-
-        const f32 dt = 1.0f / 60.0f;
-        const u32 subStepCount = 4u;
-        const f32 h = dt / cast<f32>(subStepCount);
-        const f32 invH = 1.0f / h;
-
-        for(u32 step = 0u; step < 15u; ++step){
-            SolveStepCpu(worldUnified, dt, subStepCount);
-
-            worldSplit.m_bodyMoveEvents.clear();
-            worldSplit.m_contactBeginEvents.clear();
-            worldSplit.m_contactEndEvents.clear();
-            worldSplit.m_contactHitEvents.clear();
-            worldSplit.m_sensorBeginEvents.clear();
-            worldSplit.m_sensorEndEvents.clear();
-            worldSplit.m_jointBreakEvents.clear();
-            worldSplit.flushDirtyBodyMasses();
-            WakeJointConnectedIslands(worldSplit);
-            EnlargeFastAndBulletBroadphaseBounds(worldSplit, dt);
-            u32 pairCount = 0u;
-            UpdateBroadPhasePairsCpu(worldSplit, pairCount);
-            CollideContactsCpu(worldSplit, dt);
-            SplitDirtyAwakeIslands(worldSplit);
-
-            SolverWorkPartition part;
-            BuildSolverWorkPartitionWithColorContacts(worldSplit, 0.5f, true, true, part);
-            if(step == 0u){
-                EXPECT_GT(part.cpuOwnedBodyCount, 0u);
-                EXPECT_GT(part.gpuOwnedBodyCount, 0u);
-            }
-
-            Vector<u32> gpuOwnedIndices;
-            for(usize g = 0u; g < part.gpuAwakeIndices.size(); ++g){
-                if(part.gpuAwakeWriteBack[g] != 0u)
-                    gpuOwnedIndices.push_back(part.gpuAwakeIndices[g]);
-            }
-
-            Array<Vector<ContactConstraint>, s_GraphColorCount> cpuCons;
-            Array<Vector<ContactConstraint>, s_GraphColorCount> gpuCons;
-            ASSERT_TRUE(PrepareColorContactConstraintsWithCache(worldSplit, part.cpuColorContactIds, h, cpuCons, worldSplit.m_cpuScratch.colorConstraintCaches));
-            ASSERT_TRUE(PrepareColorContactConstraintsWithCache(worldSplit, part.gpuColorContactIds, h, gpuCons, worldSplit.m_cpuScratch.colorConstraintCaches));
-
-            const VectorSingle contactHertz(worldSplit.m_def.contactHertz);
-            const VectorSingle defaultHertz(30.0f);
-            const f32 jointDefaultHertz = VectorSelect(defaultHertz, contactHertz, VectorGreater(contactHertz, defaultHertz)).x;
-            Vector<JointConstraint> cpuJoints;
-            for(usize ji = 0u; ji < part.cpuJointIds.size(); ++ji){
-                JointConstraint jc;
-                PrepareJointConstraintWithExtra(worldSplit.m_bodies, worldSplit.m_solverSets, worldSplit.m_joints, worldSplit.m_joints[part.cpuJointIds[ji]], jointDefaultHertz, h, worldSplit.m_enableWarmStarting, worldSplit.m_def.restitutionThreshold, worldSplit.m_jointExtraData, jc);
-                cpuJoints.push_back(jc);
-            }
-            Vector<JointConstraint> gpuJoints;
-            for(usize ji = 0u; ji < part.gpuJointIds.size(); ++ji){
-                JointConstraint jc;
-                PrepareJointConstraintWithExtra(worldSplit.m_bodies, worldSplit.m_solverSets, worldSplit.m_joints, worldSplit.m_joints[part.gpuJointIds[ji]], jointDefaultHertz, h, worldSplit.m_enableWarmStarting, worldSplit.m_def.restitutionThreshold, worldSplit.m_jointExtraData, jc);
-                gpuJoints.push_back(jc);
-            }
-
-            ASSERT_TRUE(SolvePartitionSubStepsCpu(worldSplit, part.cpuAwakeIndices, cpuCons, cpuJoints, dt, subStepCount));
-            ASSERT_TRUE(SolvePartitionSubStepsCpu(worldSplit, gpuOwnedIndices, gpuCons, gpuJoints, dt, subStepCount));
-
-            Vector<u32> brokenJointIds;
-            for(usize ji = 0u; ji < cpuJoints.size(); ++ji)
-                StoreJointImpulsesAndCollectBroken(worldSplit, cpuJoints[ji], invH, brokenJointIds);
-            for(usize ji = 0u; ji < gpuJoints.size(); ++ji)
-                StoreJointImpulsesAndCollectBroken(worldSplit, gpuJoints[ji], invH, brokenJointIds);
-            for(usize bi = 0u; bi < brokenJointIds.size(); ++bi)
-                worldSplit.destroyJointInternal(brokenJointIds[bi]);
-
-            for(usize c = 0u; c < s_GraphColorCount; ++c){
-                for(usize idx = 0u; idx < cpuCons[c].size(); ++idx)
-                    StoreContactConstraintImpulsesAndHitEvents(worldSplit, cpuCons[c][idx]);
-                for(usize idx = 0u; idx < gpuCons[c].size(); ++idx)
-                    StoreContactConstraintImpulsesAndHitEvents(worldSplit, gpuCons[c][idx]);
-            }
-
-            SolveBulletContinuousCpu(worldSplit, dt);
-            FinalizeMovedBodiesBroadphaseAndEvents(worldSplit, dt, false);
-            EvaluateSleepingIslands(worldSplit);
-        }
-
-        for(usize k = 0u; k < idsA.size(); ++k){
-            const Transform3D xfA = worldUnified.tryGetBodyTransform(idsA[k]).value();
-            const Transform3D xfB = worldSplit.tryGetBodyTransform(idsB[k]).value();
-            const f32x4 vA = worldUnified.tryGetLinearVelocity(idsA[k]).value();
-            const f32x4 vB = worldSplit.tryGetLinearVelocity(idsB[k]).value();
-            EXPECT_NEAR(xfA.position.x, xfB.position.x, 1.0e-4f);
-            EXPECT_NEAR(xfA.position.y, xfB.position.y, 1.0e-4f);
-            EXPECT_NEAR(xfA.position.z, xfB.position.z, 1.0e-4f);
-            EXPECT_NEAR(vA.x, vB.x, 1.0e-4f);
-            EXPECT_NEAR(vA.y, vB.y, 1.0e-4f);
-            EXPECT_NEAR(vA.z, vB.z, 1.0e-4f);
-        }
     }
 }
 
@@ -2300,7 +1968,6 @@ void VerifyPhysicsEdgeCases_ComponentAssetsBinaryRoundTripAndValidation(){
     PhysicsWorldConfigComponentAsset cfgAsset(Name("physics/test_cfg"));
     cfgAsset.component.backendMode = PhysicsBackendMode::GpuPreferred;
     cfgAsset.component.subStepCount = 6u;
-    cfgAsset.component.gpuWorkloadFraction = 0.75f;
     EXPECT_TRUE(cfgAsset.validatePayload());
 
     Vector<u8> cfgPayload;
@@ -2309,7 +1976,6 @@ void VerifyPhysicsEdgeCases_ComponentAssetsBinaryRoundTripAndValidation(){
     ASSERT_TRUE(cfgLoaded.loadComponentPayload(cfgPayload));
     EXPECT_EQ(cast<u8>(cfgLoaded.component.backendMode), cast<u8>(PhysicsBackendMode::GpuPreferred));
     EXPECT_EQ(cfgLoaded.component.subStepCount, 6u);
-    EXPECT_NEAR(cfgLoaded.component.gpuWorkloadFraction, 0.75f, 1.0e-5f);
 
     EcsTestWorld tw;
     Entity e = tw.world.createEntity();
@@ -2853,14 +2519,14 @@ void VerifyPhysicsEdgeCases_CoreCollisionLocksJointsAndEvents(){
     BodyDef lockBd;
     lockBd.type = BodyType::Dynamic;
     lockBd.position = f32x4(2.5f, 2.0f, 0.0f, 0.0f);
-    lockBd.motionLocks = cast<u32>(BodyFlags::LockLinearX) | cast<u32>(BodyFlags::LockAngularY);
+    lockBd.motionLocks = MotionLockFlags::LockLinearX | MotionLockFlags::LockAngularY;
     lockBd.linearVelocity = f32x4(5.0f, -3.0f, 0.0f, 0.0f);
     lockBd.angularVelocity = f32x4(0.0f, 6.0f, 1.0f, 0.0f);
     const BodyId lockId = lockWorld.createBody(lockBd).value();
     ASSERT_TRUE(lockWorld.createHullShape(lockId, groupDefB, box).has_value());
     EXPECT_EQ(lockWorld.tryGetMotionLocks(lockId).value(), lockBd.motionLocks);
     const GpuPhysicsBodyState gpuLockState = PackGpuBodyState(lockWorld.m_solverSets[lockWorld.m_bodies[lockId.index].setIndex].states[lockWorld.m_bodies[lockId.index].localIndex]);
-    EXPECT_EQ(gpuLockState.deltaFlags & 0x3fu, lockBd.motionLocks);
+    EXPECT_EQ(gpuLockState.deltaFlags & 0x3fu, cast<u32>(lockBd.motionLocks));
     for(u32 i = 0u; i < 15u; ++i)
         StepPhysicsWorld(lockWorld, 1.0f / 60.0f, 2u);
     EXPECT_NEAR(lockWorld.tryGetBodyTransform(lockId).value().position.x, 2.5f, 1.0e-5f);
@@ -3041,7 +2707,7 @@ void VerifyPhysicsEdgeCases_GpuStructParityAndAssetParentCodec(){
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
 
     RigidBodyComponentAsset badRb(Name("physics/bad_locks"));
-    badRb.component.motionLocks = 0x40u;
+    badRb.component.motionLocks = cast<MotionLockFlags>(0x40u);
     EXPECT_FALSE(badRb.validatePayload());
 
     ColliderComponentAsset badCap(Name("physics/bad_capsule"));
@@ -3219,7 +2885,8 @@ void VerifyPhysicsEdgeCases_BinaryPaddingMotorScaleAndFilterNoOp(){
     EXPECT_EQ(size_of<JointComponentPayloadBinary>(), 768u);
     EXPECT_EQ(offset_of<JointComponentPayloadBinary>(reserved1), 760u);
     EXPECT_EQ(size_of<PhysicsWorldConfigComponentPayloadBinary>(), 272u);
-    EXPECT_EQ(offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2), 264u);
+    EXPECT_EQ(offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2), 260u);
+    EXPECT_EQ(offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved3), 264u);
 
     {
         CapturingLogger logger = CapturingLogger();
@@ -3365,7 +3032,7 @@ void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
     BodyDef lockedRotBd;
     lockedRotBd.type = BodyType::Dynamic;
     lockedRotBd.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
-    lockedRotBd.motionLocks = cast<u32>(BodyFlags::LockAngularZ);
+    lockedRotBd.motionLocks = MotionLockFlags::LockAngularZ;
     const BodyId lockedRotId = lockWorld.createBody(lockedRotBd).value();
     ShapeDef sphSd;
     sphSd.density = 1.0f;
@@ -3403,7 +3070,7 @@ void VerifyPhysicsEdgeCases_PostMergeSolverLocksToiAndQueries(){
     lockLinBd.type = BodyType::Dynamic;
     lockLinBd.position = f32x4(0.0f, 0.49f, 0.0f, 0.0f);
     lockLinBd.angularVelocity = f32x4(2.5f, 0.0f, 0.0f, 0.0f);
-    lockLinBd.motionLocks = cast<u32>(BodyFlags::LockLinearX) | cast<u32>(BodyFlags::LockLinearY) | cast<u32>(BodyFlags::LockLinearZ);
+    lockLinBd.motionLocks = MotionLockFlags::LockLinearX | MotionLockFlags::LockLinearY | MotionLockFlags::LockLinearZ;
     const BodyId lockLinId = rollWorld.createBody(lockLinBd).value();
     ShapeDef ballSd;
     ballSd.density = 1.0f;
@@ -4243,8 +3910,8 @@ void VerifyPhysicsEdgeCases_AuditV4ParityAndLifecycle(){
         c.contactId = 0u;
         c.edges[0u].bodyId = floorId.index;
         c.edges[1u].bodyId = dynId.index;
-        c.friction = 0.5f;
-        c.rollingResistance = 0.0f;
+        c.material.friction = 0.5f;
+        c.material.rollingResistance = 0.0f;
         c.manifold.setPointCount(1u);
         c.manifold.setNormal(VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
         c.manifold.setTwistImpulse(4.0f);
@@ -5450,7 +5117,7 @@ void VerifyPhysicsEdgeCases_Wave5Through8EdgeCases(){
         EXPECT_EQ(sbOut.value().softBody.attachments.size(), cast<usize>(1u));
 
         GpuRenderTransformExportComponent gpuIn;
-        gpuIn.flags = 3u;
+        gpuIn.flags = GpuRenderTransformExportFlags::UserBit0 | GpuRenderTransformExportFlags::UserBit1;
         gpuIn.localScale = f32x4(2.0f, 3.0f, 4.0f, 0.0f);
         ASSERT_TRUE(subCodec.serializeGpuRenderTransformExport(gpuIn, payload));
         const Expected<GpuRenderTransformExportComponent> gpuOut = subCodec.deserializeGpuRenderTransformExport(payload);
@@ -5852,8 +5519,8 @@ void VerifyPhysicsEdgeCases_Phase2ACoreFixesAndFeatures(){
         for(usize ci = 0u; ci < world.m_contacts.size(); ++ci){
             if((world.m_contacts[ci].flags & cast<u32>(ContactFlags::HasCustomSolverScale)) != 0u){
                 foundCustomScale = true;
-                EXPECT_FLOAT_EQ(world.m_contacts[ci].invMassScaleA, 0.5f);
-                EXPECT_FLOAT_EQ(world.m_contacts[ci].maxNormalImpulse, 2.0f);
+                EXPECT_FLOAT_EQ(world.m_contacts[ci].material.invMassScaleA, 0.5f);
+                EXPECT_FLOAT_EQ(world.m_contacts[ci].material.maxNormalImpulse, 2.0f);
             }
         }
         EXPECT_TRUE(foundCustomScale);
@@ -5867,7 +5534,7 @@ void VerifyPhysicsEdgeCases_Phase2ACoreFixesAndFeatures(){
         bd.enableSleep = false;
         bd.linearDamping = 0.0f;
         bd.angularDamping = 0.0f;
-        bd.motionLocks = cast<u32>(BodyFlags::LockAngularY);
+        bd.motionLocks = MotionLockFlags::LockAngularY;
         bd.rotation = f32x4(QuaternionRotationNormal(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), 0.4f));
         const BodyId bId = world.createBody(bd).value();
         ASSERT_TRUE(world.createHullShape(bId, ShapeDef(), MakeBoxHull(1.0f, 0.5f, 0.3f, 0.0f).value()).has_value());
@@ -5990,7 +5657,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
         EXPECT_NEAR(plProxy.localCenterRadius.x, 0.5f, 1.0e-4f);
         EXPECT_NEAR(plProxy.localCenterRadius.y, 2.0f, 1.0e-4f);
         EXPECT_NEAR(plProxy.localCenterRadius.z, -1.0f, 1.0e-4f);
-        const VectorSingle bakedN = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), VectorSingle(plProxy.localRotationOrMeta));
+        const VectorSingle bakedN = Vector3Rotate(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), VectorSingle(plProxy.localRotation));
         EXPECT_NEAR(bakedN.x, -1.0f, 1.0e-4f);
         EXPECT_NEAR(bakedN.y, 0.0f, 1.0e-4f);
         EXPECT_NEAR(bakedN.z, 0.0f, 1.0e-4f);
@@ -6001,8 +5668,8 @@ void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
         const GpuPhysicsShapeProxy tcProxy = PackTestGpuShapeProxy(pw, tcShape, stBody);
         EXPECT_NEAR(tcProxy.localCenterRadius.x, 2.0f, 1.0e-5f);
         EXPECT_NEAR(tcProxy.localCenterRadius.w, 0.2f, 1.0e-5f);
-        EXPECT_NEAR(tcProxy.localRotationOrMeta.x, 0.4f, 1.0e-5f);
-        EXPECT_NEAR(tcProxy.localRotationOrMeta.y, 0.0f, 1.0e-5f);
+        EXPECT_NEAR(tcProxy.localRotation.x, 0.4f, 1.0e-5f);
+        EXPECT_NEAR(tcProxy.localRotation.y, 0.0f, 1.0e-5f);
 
         ShapeDef boxLocSd;
         boxLocSd.localTransform = Transform3D(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), QuaternionIdentity());
@@ -6052,36 +5719,6 @@ void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
         FinalizeQuerySceneBoundsForLbvh(bMin, bMax, hasBounds, fullMin, fullMax, hasFull, lbMin, lbInvExt);
         EXPECT_GE(lbMin.x, 9.0f);
         EXPECT_LT(lbMin.x, 10.0f);
-
-        const BodySim simRef = pw.m_solverSets[pw.m_bodies[stBody.index].setIndex].sims[pw.m_bodies[stBody.index].localIndex];
-        GpuPhysicsNarrowphaseManifold gmSingle;
-        gmSingle.pairInfo = u32x4(sphShape.index, meshNoLoc.index, 1u, 0u);
-        gmSingle.normal = f32x3u(0.0f, 1.0f, 0.0f);
-        gmSingle.subFeatureId = 42u;
-        gmSingle.points[0u].anchorA = f32x3u(0.0f, 0.0f, 0.0f);
-        gmSingle.points[0u].featureId = 1u;
-        gmSingle.points[0u].anchorBSeparation = f32x4(0.0f, 0.0f, 0.0f, -0.01f);
-        Manifold decSingleSwap;
-        ConvertGpuManifoldToCpu(gmSingle, simRef, simRef, pw.m_shapes[sphShape.index], pw.m_shapes[meshNoLoc.index], true, decSingleSwap);
-        EXPECT_EQ(decSingleSwap.materialTriangleA, s_NullIndex);
-        EXPECT_EQ(decSingleSwap.materialTriangleB, 42u);
-
-        GpuPhysicsNarrowphaseManifold gmSingleInv = gmSingle;
-        gmSingleInv.subFeatureId = s_NullIndex;
-        Manifold decSingleInv;
-        ConvertGpuManifoldToCpu(gmSingleInv, simRef, simRef, pw.m_shapes[sphShape.index], pw.m_shapes[meshNoLoc.index], false, decSingleInv);
-        EXPECT_EQ(decSingleInv.materialTriangleB, s_NullIndex);
-
-        GpuPhysicsNarrowphaseManifold gmMeshPair = gmSingle;
-        gmMeshPair.subFeatureId = (0xffffu << 16u) | 7u;
-        Manifold decPairUnswapped;
-        ConvertGpuManifoldToCpu(gmMeshPair, simRef, simRef, pw.m_shapes[meshNoLoc.index], pw.m_shapes[meshNoLoc.index], false, decPairUnswapped);
-        EXPECT_EQ(decPairUnswapped.materialTriangleA, 7u);
-        EXPECT_EQ(decPairUnswapped.materialTriangleB, s_NullIndex);
-        Manifold decPairSwapped;
-        ConvertGpuManifoldToCpu(gmMeshPair, simRef, simRef, pw.m_shapes[meshNoLoc.index], pw.m_shapes[meshNoLoc.index], true, decPairSwapped);
-        EXPECT_EQ(decPairSwapped.materialTriangleA, s_NullIndex);
-        EXPECT_EQ(decPairSwapped.materialTriangleB, 7u);
     }
 
     {
@@ -6101,26 +5738,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
         for(u32 i = 0u; i < cast<u32>(awakeToGpu.size()); ++i)
             awakeToGpu[i] = i;
 
-        Contact anisoC;
-        anisoC.edges[0u].bodyId = bodyA.index;
-        anisoC.edges[1u].bodyId = bodyB.index;
-        anisoC.flags = cast<u32>(ContactFlags::Alive) | cast<u32>(ContactFlags::HasAnisotropicFriction);
-        anisoC.friction = 0.8f;
-        anisoC.staticFriction = 0.8f;
-        anisoC.frictionDirection = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
-        anisoC.anisotropicFriction = f32x4(0.25f, 0.5f, 1.0f, 0.0f);
-        anisoC.manifold.normalTwist = f32x4(0.0f, 1.0f, 0.0f, 0.0f);
-        anisoC.manifold.rollingImpulseMeta.w = 1u;
-        anisoC.manifold.points[0u].anchorANormalImpulse = f32x4(0.0f, 0.0f, 0.0f, 2.0f);
-        anisoC.manifold.points[0u].anchorBTotalImpulse = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-        GpuPhysicsContactConstraint outGc;
-        f32x2u outAniso(0.0f, 0.0f);
         const f32 h = 1.0f / 60.0f;
-        const Softness dynSoft = MakeSoftness(30.0f, 10.0f, h);
-        const u8 rFlags = PrepareGpuContactConstraintDirect(pw.m_bodies, pw.m_solverSets, anisoC, Span<u32>(awakeToGpu), dynSoft, dynSoft, 30.0f, 10.0f, h, false, true, 1.0f, outGc, outAniso);
-        EXPECT_NE(rFlags & 0x04u, 0u);
-        EXPECT_NEAR(outAniso.x, 0.25f, 1.0e-4f);
-        EXPECT_NEAR(outAniso.y, 0.5f, 1.0e-4f);
 
         JointDef pulJd;
         pulJd.settings.type = JointType::Pulley;
@@ -6165,13 +5783,6 @@ void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
         PrepareGpuJointConstraintDirect(pw.m_bodies, pw.m_solverSets, pw.m_joints[sphId.index], pw.m_jointExtraData, Span<u32>(awakeToGpu), 30.0f, h, true, sphGjc);
         EXPECT_NEAR(sphGjc.limitImpulses.w, -3.0f, 1.0e-5f);
         EXPECT_NEAR(sphGjc.inertiaScaleSwingRatio.z, 0.5f, 1.0e-5f);
-        sphGjc.qB0 = f32x4(QuaternionRotationNormal(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), 0.7f));
-        GpuPhysicsJointImpulseOut sphImp;
-        sphImp.limitImpulses = f32x4(0.0f, 0.0f, 0.0f, -2.5f);
-        Vector<u32> brokenIds;
-        StoreGpuJointImpulsesAndCollectBroken(sphId.index, sphGjc, sphImp, 60.0f, pw, brokenIds);
-        EXPECT_EQ(brokenIds.size(), cast<usize>(1u));
-        EXPECT_GT(Vector3Length(VectorSingle(pw.tryGetJointConstraintTorque(sphId).value())).x, 10.0f);
 
         JointDef rpJd;
         rpJd.settings.type = JointType::RackAndPinion;
@@ -6184,15 +5795,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuParityAndPacking(){
         const JointId rpId = pw.createJoint(rpJd).value();
         GpuPhysicsJointConstraint rpGjc;
         PrepareGpuJointConstraintDirect(pw.m_bodies, pw.m_solverSets, pw.m_joints[rpId.index], pw.m_jointExtraData, Span<u32>(awakeToGpu), 30.0f, h, false, rpGjc);
-        GpuPhysicsJointImpulseOut rpImp;
-        rpImp.linearImpulseMax = f32x4(2.0f, 0.0f, 0.0f, 0.0f);
-        brokenIds.clear();
-        StoreGpuJointImpulsesAndCollectBroken(rpId.index, rpGjc, rpImp, 60.0f, pw, brokenIds);
-        const f32x4 rpForce = pw.tryGetJointConstraintForce(rpId).value();
-        const f32x4 rpTorque = pw.tryGetJointConstraintTorque(rpId).value();
-        EXPECT_NEAR(rpForce.x, 120.0f, 1.0e-3f);
-        EXPECT_NEAR(rpTorque.z, -360.0f, 1.0e-3f);
-        EXPECT_EQ(brokenIds.size(), cast<usize>(1u));
+        EXPECT_NEAR(rpGjc.inertiaScaleSwingRatio.w, 3.0f, 1.0e-5f);
     }
 }
 
@@ -7890,7 +7493,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
         fixedDc.restLength = 1.0f;
         sb.distanceConstraints.push_back(fixedDc);
 
-        Vector<GpuPhysicsSoftDistConstraint> ordered;
+        Vector<GpuPhysicsSoftConstraint> ordered;
         Vector<SoftBodyColorSlice> slices;
         SoftBodyColorScratch colorScratch;
         BuildSoftBodyDistanceConstraintColors(sb, ordered, slices, colorScratch);
@@ -7906,7 +7509,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
             EXPECT_EQ(sl.count, 1u);
             totalCount += sl.count;
             for(u32 k = 0u; k < sl.count; ++k){
-                in GpuPhysicsSoftDistConstraint c = ordered[sl.offset + k];
+                in GpuPhysicsSoftConstraint c = ordered[sl.offset + k];
                 EXPECT_NE(seen[c.indices.x], s);
                 EXPECT_NE(seen[c.indices.y], s);
                 seen[c.indices.x] = s;
@@ -7938,7 +7541,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
             vsb.volumeConstraints.push_back(vc);
         }
 
-        Vector<GpuPhysicsSoftVolConstraint> volOrdered;
+        Vector<GpuPhysicsSoftConstraint> volOrdered;
         Vector<SoftBodyColorSlice> volSlices;
         SoftBodyColorScratch volColorScratch;
         BuildSoftBodyVolumeConstraintColors(vsb, volOrdered, volSlices, volColorScratch);
@@ -7954,7 +7557,7 @@ void VerifyPhysicsEdgeCases_Phase2BGpuResidentSubsystemsAndColoring(){
             EXPECT_EQ(sl.count, 1u);
             totalVol += sl.count;
             for(u32 k = 0u; k < sl.count; ++k){
-                in GpuPhysicsSoftVolConstraint vc = volOrdered[sl.offset + k];
+                in GpuPhysicsSoftConstraint vc = volOrdered[sl.offset + k];
                 EXPECT_NE(seen[vc.indices.x], s);
                 EXPECT_NE(seen[vc.indices.y], s);
                 EXPECT_NE(seen[vc.indices.z], s);
@@ -9804,7 +9407,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
             rb.type = BodyType::Dynamic;
             rb.linearDamping = 0.25f;
             rb.angularDamping = 0.35f;
-            rb.motionLocks = cast<u32>(BodyFlags::LockLinearX);
+            rb.motionLocks = MotionLockFlags::LockLinearX;
             rb.enableSleep = false;
             rb.allowFastRotation = true;
             rb.enableGyroscopicTorque = true;
@@ -9919,7 +9522,7 @@ void VerifyPhysicsEdgeCases_Wave3AEcsPhysicsSyncBridgesSnapshotEvents(){
         EXPECT_FALSE(restoredCfg.enableWarmStarting);
         EXPECT_FLOAT_EQ(restoredRb.linearDamping, 0.25f);
         EXPECT_FLOAT_EQ(restoredRb.angularDamping, 0.35f);
-        EXPECT_EQ(restoredRb.motionLocks, cast<u32>(BodyFlags::LockLinearX));
+        EXPECT_EQ(restoredRb.motionLocks, MotionLockFlags::LockLinearX);
         EXPECT_FALSE(restoredRb.enableSleep);
         EXPECT_TRUE(restoredRb.allowFastRotation);
         EXPECT_TRUE(restoredRb.enableGyroscopicTorque);
@@ -12791,7 +12394,6 @@ void VerifyPhysicsEdgeCases_Wave4SubsystemsPartBEdgeCases(){
 
 void VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries(){
     EXPECT_EQ(size_of<GpuPhysicsSpatialQueryResult>(), 64u);
-    EXPECT_EQ(size_of<GpuPhysicsSpatialQueryResult>(), s_GpuSpatialQueryResultBytes);
     EXPECT_EQ(offset_of<GpuPhysicsSpatialQueryResult>(hitBary), 48u);
     EXPECT_EQ(offset_of<GpuPhysicsSpatialQueryResult>(hitTriangleIndex), 60u);
     EXPECT_NE(s_GpuManifoldFlagCpuFallback, 0u);
@@ -12854,33 +12456,6 @@ void VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries(){
     }
 
     {
-        Array<u16, s_GraphColorCount> counts;
-        for(usize c = 0u; c < s_GraphColorCount; ++c)
-            counts[c] = 0u;
-        counts[0u] = 600u;
-        Array<u8, s_GraphColorCount> dense;
-        u32 denseCount = 0u;
-        u32 overflow = 0u;
-        PackIslandContactColorCounts(counts, dense, denseCount, overflow);
-        EXPECT_EQ(denseCount, 3u);
-        EXPECT_EQ(cast<u32>(dense[0u]), 255u);
-        EXPECT_EQ(cast<u32>(dense[1u]), 255u);
-        EXPECT_EQ(cast<u32>(dense[2u]), 90u);
-        EXPECT_EQ(overflow, 0u);
-
-        for(usize c = 0u; c < 8u; ++c)
-            counts[c] = 765u;
-        counts[s_OverflowColorIndex] = 12u;
-        PackIslandContactColorCounts(counts, dense, denseCount, overflow);
-        EXPECT_EQ(denseCount, s_OverflowColorIndex);
-        u32 sum = overflow;
-        for(u32 d = 0u; d < denseCount; ++d)
-            sum += cast<u32>(dense[d]);
-        EXPECT_EQ(sum, 8u * 765u + 12u);
-        EXPECT_EQ(overflow, 267u);
-    }
-
-    {
         Vector<f32x4> extraVerts;
         ShapeProxy cylProxy;
         cylProxy.kind = ProxyKind::Cylinder;
@@ -12888,7 +12463,7 @@ void VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries(){
         cylProxy.param0 = f32x4(0.0f, 1.0f, 0.0f, 1.5f);
         cylProxy.scaleMinMargin = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
         const GpuPhysicsShapeProxy okCyl = PackQueryShapeProxy(cylProxy, 0.1f, Transform3D(), extraVerts);
-        EXPECT_EQ(okCyl.bodyIndexTypeShape.y, s_ShaderPhysicsShapeTypeCylinder);
+        EXPECT_EQ(okCyl.bodyIndexTypeShape.y, cast<u32>(ShapeType::Cylinder));
         EXPECT_NEAR(okCyl.localCenterRadius.w, 0.6f, 1.0e-6f);
 
         cylProxy.scaleMinMargin = f32x4(2.0f, 1.0f, 1.0f, 0.0f);
@@ -12903,7 +12478,7 @@ void VerifyPhysicsEdgeCases_Wave54ContactsPathsClustersAndQueries(){
         hullProxy.points.push_back(f32x3u(0.0f, 2.0f, 0.0f));
         hullProxy.points.push_back(f32x3u(0.0f, 0.0f, 3.0f));
         const GpuPhysicsShapeProxy gpHull = PackQueryShapeProxy(hullProxy, 0.0f, Transform3D(), extraVerts);
-        EXPECT_EQ(gpHull.bodyIndexTypeShape.y, s_ShaderPhysicsShapeTypeHull);
+        EXPECT_EQ(gpHull.bodyIndexTypeShape.y, cast<u32>(ShapeType::Hull));
         ASSERT_EQ(extraVerts.size(), 3u);
         EXPECT_NEAR(extraVerts[0u].x, 2.0f, 1.0e-6f);
         EXPECT_NEAR(extraVerts[1u].y, 1.0f, 1.0e-6f);
@@ -13493,14 +13068,14 @@ void VerifyPhysicsEdgeCases_Wave4CodecsRigAssetsAndFractureComponent(){
         GpuRenderTransformExportComponent gxIn;
         gxIn.target = GpuRenderTransformExportTarget::FractureBody;
         gxIn.subTargetIndex = 3u;
-        gxIn.flags = 5u;
+        gxIn.flags = GpuRenderTransformExportFlags::UserBit0 | GpuRenderTransformExportFlags::UserBit2;
         gxIn.localScale = f32x4(2.0f, 3.0f, 4.0f, 0.0f);
         ASSERT_TRUE(subCodec.serializeGpuRenderTransformExport(gxIn, payload));
         const Expected<GpuRenderTransformExportComponent> gxOut = subCodec.deserializeGpuRenderTransformExport(payload);
         ASSERT_TRUE(gxOut.has_value());
         EXPECT_EQ(gxOut.value().target, GpuRenderTransformExportTarget::FractureBody);
         EXPECT_EQ(gxOut.value().subTargetIndex, 3u);
-        EXPECT_EQ(gxOut.value().flags, 5u);
+        EXPECT_EQ(gxOut.value().flags, GpuRenderTransformExportFlags::UserBit0 | GpuRenderTransformExportFlags::UserBit2);
         EXPECT_NEAR(gxOut.value().localScale.x, 2.0f, 1.0e-5f);
         EXPECT_NEAR(gxOut.value().localScale.y, 3.0f, 1.0e-5f);
         EXPECT_NEAR(gxOut.value().localScale.z, 4.0f, 1.0e-5f);
@@ -13750,7 +13325,7 @@ void VerifyPhysicsEdgeCases_Wave1CoreFixesAndFeatures(){
         spBd.type = BodyType::Dynamic;
         spBd.position = f32x4(0.0f, 0.5f, 0.0f, 0.0f);
         spBd.angularVelocity = f32x4(8.0f, 0.0f, 0.0f, 0.0f);
-        spBd.motionLocks = cast<u32>(BodyFlags::LockAngularZ) | cast<u32>(BodyFlags::LockAngularY);
+        spBd.motionLocks = MotionLockFlags::LockAngularZ | MotionLockFlags::LockAngularY;
         const BodyId spId = rollWorld.createBody(spBd).value();
         ShapeDef spSd;
         spSd.density = 1.0f;
@@ -14281,7 +13856,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsFixesAndFeatures(){
         ASSERT_EQ(snapOut.environment.fluids.size(), cast<usize>(1u));
         EXPECT_FALSE(snapOut.environment.fluids[0u].openWaveBoundaries);
         ASSERT_EQ(snapOut.environment.forceFields.size(), cast<usize>(1u));
-        EXPECT_TRUE(snapOut.environment.forceFields[0u].hasExplicitCenter);
+        EXPECT_TRUE(snapOut.environment.forceFields[0u].hasExplicitCenter());
         ASSERT_EQ(snapOut.characters.size(), cast<usize>(1u));
         EXPECT_NEAR(snapOut.characters[0u].def.swimSubmersionThreshold, 0.42f, 1.0e-5f);
         EXPECT_NEAR(snapOut.characters[0u].def.swimLinearDamping, 3.5f, 1.0e-5f);
@@ -15654,7 +15229,6 @@ NWB_ADHD_GTEST(PhysicsEdgeCases, JointConstraints3D, VerifyPhysicsEdgeCases_Join
 NWB_ADHD_GTEST(PhysicsEdgeCases, BulletToiContinuousAndCallbacks, VerifyPhysicsEdgeCases_BulletToiContinuousAndCallbacks)
 NWB_ADHD_GTEST(PhysicsEdgeCases, TriangleMeshBvhAndExactQueries, VerifyPhysicsEdgeCases_TriangleMeshBvhAndExactQueries)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ShapeMutatorsCustomMassAndExtendedJoints, VerifyPhysicsEdgeCases_ShapeMutatorsCustomMassAndExtendedJoints)
-NWB_ADHD_GTEST(PhysicsEdgeCases, HybridCpuGpuSolverPartitionAndEquivalence, VerifyPhysicsEdgeCases_HybridCpuGpuSolverPartitionAndEquivalence)
 NWB_ADHD_GTEST(PhysicsEdgeCases, SphericalConeImpulseAndBreakTorque, VerifyPhysicsEdgeCases_SphericalConeImpulseAndBreakTorque)
 NWB_ADHD_GTEST(PhysicsEdgeCases, KinematicTargetSensorToggleAndJointMutators, VerifyPhysicsEdgeCases_KinematicTargetSensorToggleAndJointMutators)
 NWB_ADHD_GTEST(PhysicsEdgeCases, ParallelComponentSolverAndEcsSystem, VerifyPhysicsEdgeCases_ParallelComponentSolverAndEcsSystem)
@@ -16064,7 +15638,6 @@ void VerifyPhysicsEdgeCases_Wave3EcsAssetsDebugDrawAndSoftBodyMesh(){
 void VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes(){
     {
         EXPECT_EQ(size_of<GpuPhysicsWarmCacheEntry>(), cast<usize>(80u));
-        EXPECT_EQ(s_GpuWarmCacheEntryBytes, 80u);
         EXPECT_EQ(s_GpuJointFlagBroken, 0x80u);
     }
 
@@ -16103,7 +15676,7 @@ void VerifyPhysicsEdgeCases_Wave4GpuParityAndFixes(){
         ComputeShapeLocalAabbCachedValues(meshSh, pw.m_hullShapes, pw.m_hullLocalAabbs, pw.m_meshShapes, pw.m_heightfieldShapes, pw.m_compoundShapes, pw.m_scaledShapes, pw.m_chainShapes, pw.m_sdfShapes, localMin, localMax);
         const GpuPhysicsShapeProxy proxy = PackGpuShapeProxyWithLocalBounds(meshSh, meshBody, pw.m_hullShapes, pw.m_meshShapes, pw.m_heightfieldShapes, pw.m_sdfShapes, localMin, localMax, 0u, shapeId.index, 0.0f, 123u, 456u, 0u);
         EXPECT_EQ(proxy.filterData.w, 123u);
-        EXPECT_EQ(bit_cast<u32>(proxy.localRotationOrMeta.x), 456u);
+        EXPECT_EQ(proxy.geomMeta, 456u);
     }
 }
 
@@ -16811,7 +16384,7 @@ void VerifyPhysicsEdgeCases_Wave2ASubsystemsPart1(){
         sphFf.type = ForceFieldType::Directional;
         sphFf.shape = ForceFieldShape::Sphere;
         sphFf.useBounds = false;
-        sphFf.hasExplicitCenter = false;
+        sphFf.clearExplicitCenter();
         sphFf.bounds = Aabb3D(VectorSingle(-2.0f, -2.0f, -2.0f, 0.0f), VectorSingle(2.0f, 2.0f, 2.0f, 0.0f));
         sphFf.radius = 4.0f;
         sphFf.shiftOrigin(VectorSingle(15.0f, 0.0f, 0.0f, 0.0f));
@@ -17434,11 +17007,10 @@ void VerifyPhysicsEdgeCases_Wave3BGpuSubsystems(){
         sb.shapeMatchingCompliance = 2.0e-4f;
         sb.enableSleep = true;
 
-        EXPECT_TRUE(CanGpuHandleSoftBody(sb, false, true));
-        EXPECT_FALSE(CanGpuHandleSoftBody(sb, false, false));
+        EXPECT_TRUE(CanGpuHandleSoftBody(sb, false));
 
         SoftBodyColorScratch colorScratch;
-        Vector<GpuPhysicsSoftDistConstraint> orderedTethers;
+        Vector<GpuPhysicsSoftConstraint> orderedTethers;
         Vector<SoftBodyColorSlice> tetherSlices;
         BuildSoftBodyTetherConstraintColors(sb, orderedTethers, tetherSlices, colorScratch);
         EXPECT_EQ(orderedTethers.size(), 2u);
@@ -17459,7 +17031,7 @@ void VerifyPhysicsEdgeCases_Wave3BGpuSubsystems(){
         neoVc.p3 = 3u;
         neoVc.youngsModulus = 500.0f;
         sb.volumeConstraints.push_back(neoVc);
-        EXPECT_FALSE(CanGpuHandleSoftBody(sb, false, true));
+        EXPECT_FALSE(CanGpuHandleSoftBody(sb, false));
         sb.volumeConstraints.clear();
 
         SoftBodyDistanceConstraint plastDc;
@@ -17468,7 +17040,7 @@ void VerifyPhysicsEdgeCases_Wave3BGpuSubsystems(){
         plastDc.plasticYield = 0.05f;
         plastDc.plasticCreep = 0.25f;
         sb.distanceConstraints.push_back(plastDc);
-        EXPECT_FALSE(CanGpuHandleSoftBody(sb, false, true));
+        EXPECT_FALSE(CanGpuHandleSoftBody(sb, false));
         sb.distanceConstraints.clear();
 
         SoftBodyAnisotropicClothConstraint aniso;
@@ -17476,7 +17048,7 @@ void VerifyPhysicsEdgeCases_Wave3BGpuSubsystems(){
         aniso.p1 = 1u;
         aniso.p2 = 2u;
         sb.anisotropicConstraints.push_back(aniso);
-        EXPECT_FALSE(CanGpuHandleSoftBody(sb, false, true));
+        EXPECT_FALSE(CanGpuHandleSoftBody(sb, false));
     }
 }
 
@@ -17508,7 +17080,7 @@ void VerifyPhysicsEdgeCases_Wave3BSdfGpuSupport(){
     const GpuPhysicsShapeProxy proxy = PackGpuShapeProxyWithLocalBounds(sdfSh, sdfBody, pw.m_hullShapes, pw.m_meshShapes, pw.m_heightfieldShapes, pw.m_sdfShapes, localMin, localMax, 0u, sdfShapeId.index, 0.0f, 321u, 1u, 0u);
     EXPECT_EQ(proxy.bodyIndexTypeShape.y, cast<u32>(ShapeType::Sdf));
     EXPECT_EQ(proxy.filterData.w, 321u);
-    EXPECT_EQ(bit_cast<u32>(proxy.localRotationOrMeta.x), 1u);
+    EXPECT_EQ(proxy.geomMeta, 1u);
     EXPECT_NEAR(proxy.localCenterRadius.w, 0.02f, 1.0e-6f);
     EXPECT_TRUE((proxy.bodyIndexTypeShape.w & s_GpuShapeFlagHasLocalTransform) != 0u);
     EXPECT_NEAR(proxy.localTransformPos.x, 0.25f, 1.0e-6f);
@@ -18105,13 +17677,13 @@ void VerifyPhysicsGpuKernelsCpuParallelParity(){
         s.invInertiaLocal0 = f32x4(0.4f, 0.0f, 0.0f, 0.35f);
         s.invInertiaLocal1 = f32x4(0.0f, 0.3f, 0.05f, 12.0f);
 
-        u32 flags = s_ShaderPhysicsBodyFlagDynamic | s_ShaderPhysicsBodyFlagGyroscopic;
+        u32 flags = cast<u32>(BodyFlags::Dynamic) | cast<u32>(BodyFlags::EnableGyroscopicTorque);
         if((i % 7u) == 0u)
-            flags |= s_ShaderPhysicsBodyFlagLockLinearY;
+            flags |= cast<u32>(BodyFlags::LockLinearY);
         if((i % 11u) == 0u)
-            flags |= s_ShaderPhysicsBodyFlagSleeping;
+            flags |= cast<u32>(BodyFlags::GpuSleeping);
         if((i % 5u) == 0u)
-            flags |= s_ShaderPhysicsBodyFlagHasCustomMaxAngularVel;
+            flags |= cast<u32>(BodyFlags::HasCustomMaxAngularVelocity);
 
         GpuPhysicsBodyState st;
         st.linearVelocity = f32x3u(1.0f + 0.05f * fi, -2.0f, 0.5f);
@@ -18240,32 +17812,6 @@ void VerifyPhysicsGpuKernelsCpuParallelParity(){
         bodyPoses[i] = p;
     }
 
-    Vector<GpuPhysicsRenderTransformOut> trsFromOut(count);
-    GpuRunCpuParallel(
-        ExportRenderTransformsBodyOutTrsKernel,
-        count,
-        bindings,
-        outsFinalizeOnly,
-        sims,
-        trsFromOut
-    );
-    Vector<GpuPhysicsRenderTransformOut> trsFromPose(count);
-    GpuRunCpuParallel(
-        ExportRenderTransformsBodyPoseTrsKernel,
-        count,
-        bindings,
-        exportPoses,
-        trsFromPose
-    );
-    for(u32 i = 0u; i < count; ++i){
-        const VectorSingle expectedOrigOut = VectorSingle(VectorSingle(outsFinalizeOnly[i].positionSleepTime).xyz, 0.0f) - NwbPhysicsQuatRotate(VectorSingle(sims[i].localCenterMinExtent), VectorSingle(outsFinalizeOnly[i].rotation));
-        EXPECT_NEAR(trsFromOut[i].translation.x, expectedOrigOut.x, 1.0e-5f);
-        EXPECT_NEAR(trsFromOut[i].translation.y, expectedOrigOut.y, 1.0e-5f);
-        EXPECT_EQ(trsFromOut[i].entityId, 1000u + i);
-        EXPECT_NEAR(trsFromPose[i].translation.x, exportPoses[i].originSleepTime.x, 1.0e-5f);
-        EXPECT_NEAR(trsFromPose[i].linearVelSleep.w, 0.15f, 1.0e-5f);
-    }
-
     Vector<f32x4> patchInst(count * 4u, f32x4(0.0f));
     for(u32 i = 0u; i < count; ++i){
         patchInst[i * 4u + 1u].w = 77.0f + cast<f32>(i);
@@ -18287,6 +17833,7 @@ void VerifyPhysicsGpuKernelsCpuParallelParity(){
         EXPECT_NEAR(patchInst[i * 4u + 1u].x, exportPoses[i].originSleepTime.x, 1.0e-5f);
     }
 
+    const Vector<f32x4> emptyPrevPoses = Vector<f32x4>();
     Vector<f32x4> objToWorld(count * 3u, f32x4(0.0f));
     Vector<f32x4> worldToObj(count * 3u, f32x4(0.0f));
     GpuRunCpuParallel(
@@ -18295,10 +17842,12 @@ void VerifyPhysicsGpuKernelsCpuParallelParity(){
         bindings,
         outsFinalizeOnly,
         sims,
+        emptyPrevPoses,
         objToWorld,
         s_GpuExportModePatchAffine3x4ObjToWorld,
         3u,
-        0u
+        0u,
+        1.0f
     );
     GpuRunCpuParallel(
         ExportRenderTransformsBodyOutPatchKernel,
@@ -18306,10 +17855,12 @@ void VerifyPhysicsGpuKernelsCpuParallelParity(){
         bindings,
         outsFinalizeOnly,
         sims,
+        emptyPrevPoses,
         worldToObj,
         s_GpuExportModePatchAffine3x4WorldToObj,
         3u,
-        0u
+        0u,
+        1.0f
     );
     for(u32 i = 0u; i < count; ++i){
         const u32 b = i * 3u;
@@ -18335,29 +17886,29 @@ void VerifyPhysicsGpuKernelsCpuParallelParity(){
     for(u32 i = 0u; i < count; ++i){
         GpuPhysicsShapeProxy sp;
         const u32 shapeKindIdx = i % 8u;
-        u32 shapeType = s_ShaderPhysicsShapeTypeSphere;
+        u32 shapeType = cast<u32>(ShapeType::Sphere);
         u32 shapeFlags = 0u;
         if(shapeKindIdx == 1u)
-            shapeType = s_ShaderPhysicsShapeTypeCapsule;
+            shapeType = cast<u32>(ShapeType::Capsule);
         else if(shapeKindIdx == 2u)
-            shapeType = s_ShaderPhysicsShapeTypeSegment;
+            shapeType = cast<u32>(ShapeType::Segment);
         else if(shapeKindIdx == 3u)
-            shapeType = s_ShaderPhysicsShapeTypeTaperedCapsule;
+            shapeType = cast<u32>(ShapeType::TaperedCapsule);
         else if(shapeKindIdx == 4u)
-            shapeType = s_ShaderPhysicsShapeTypeCylinder;
+            shapeType = cast<u32>(ShapeType::Cylinder);
         else if(shapeKindIdx == 5u)
-            shapeType = s_ShaderPhysicsShapeTypeCone;
+            shapeType = cast<u32>(ShapeType::Cone);
         else if(shapeKindIdx == 6u)
-            shapeType = s_ShaderPhysicsShapeTypePlane;
+            shapeType = cast<u32>(ShapeType::Plane);
         else if(shapeKindIdx == 7u){
-            shapeType = s_ShaderPhysicsShapeTypeHull;
+            shapeType = cast<u32>(ShapeType::Hull);
             shapeFlags = s_GpuShapeFlagIsBox | s_GpuShapeFlagHasLocalTransform;
         }
         sp.bodyIndexTypeShape = u32x4(i, shapeType, i, shapeFlags);
         sp.localCenterRadius = f32x4(0.1f, -0.2f, 0.05f, 0.3f);
         sp.localExtentOrP1 = f32x4(0.4f, 0.6f, 0.5f, 0.02f);
-        sp.localRotationOrMeta = f32x4(0.0f, 0.1f, 0.0f, 1.0f);
-        sp.localTransformPos = f32x4(0.2f, 0.0f, -0.1f, 0.0f);
+        sp.localRotation = f32x4(0.0f, 0.1f, 0.0f, 1.0f);
+        sp.localTransformPos = f32x3u(0.2f, 0.0f, -0.1f);
         sp.localTransformRot = NwbPhysicsQuatNormalize(VectorSingle(0.0f, 0.3f, 0.0f, 1.0f));
         proxies[i] = sp;
     }
@@ -18423,7 +17974,6 @@ void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
     SoftBodyRuntimeMeshCpuState cpuState;
     SoftBodyTopologyBuildScratch scratch;
     ASSERT_TRUE(cpuState.rebuildTopologyWithScratch(sb, xf, s_NameNone, scratch));
-    cpuState.ensureGpuTopologyBuilt(42u, scratch);
     ASSERT_FALSE(cpuState.emptySurface);
     ASSERT_FALSE(cpuState.gpuUseCage);
 
@@ -18497,13 +18047,55 @@ void VerifySoftBodyGpuDeformKernelsCpuParallelParity(){
         EXPECT_NEAR(zw.y, F16ToF32(refN.w), 2.0e-3f);
     }
 
+    const u32 meshletCount = cast<u32>(cpuState.meshlets.size());
+    Vector<MeshletBounds> gpuMeshletBounds(meshletCount);
+    Vector<NwbRuntimeMeshBounds> gpuMeshletLocalBounds(meshletCount);
+    GpuRunCpuParallel(
+        RuntimeMeshMeshletBoundsPipeline,
+        meshletCount,
+        1u,
+        1u,
+        gpuPos,
+        cpuState.meshlets,
+        cpuState.paddedPositionRefDeltas(),
+        cpuState.packedLocalVertexRefs(),
+        cpuState.paddedPrimitiveIndices(),
+        gpuMeshletBounds,
+        gpuMeshletLocalBounds,
+        meshletCount
+    );
+    Array<NwbRuntimeMeshBounds, 1u> gpuLocalBounds;
+    GpuRunCpuParallel(
+        RuntimeMeshLocalBoundsPipeline,
+        1u,
+        1u,
+        1u,
+        gpuMeshletLocalBounds,
+        gpuLocalBounds,
+        meshletCount,
+        s_RuntimeMeshLocalBoundsModeNone
+    );
+    EXPECT_TRUE((gpuLocalBounds[0u].flags & s_RuntimeMeshBoundsFlagValid) != 0u);
+    EXPECT_NEAR(gpuLocalBounds[0u].minBounds.x, cpuState.localBounds.minBounds.x, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].minBounds.y, cpuState.localBounds.minBounds.y, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].minBounds.z, cpuState.localBounds.minBounds.z, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].maxBounds.x, cpuState.localBounds.maxBounds.x, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].maxBounds.y, cpuState.localBounds.maxBounds.y, 1.0e-5f);
+    EXPECT_NEAR(gpuLocalBounds[0u].maxBounds.z, cpuState.localBounds.maxBounds.z, 1.0e-5f);
+
     Vector<NwbRayTracePackedVertexAttrib> gpuAttribs(cCount);
     GpuRunCpuParallel(
-        SoftBodyDeformRepackNormalsKernel,
-        cCount,
-        cpuState.triangleIndices,
+        RuntimeMeshRepackNormalsPipeline,
+        meshletCount,
+        1u,
+        1u,
+        cpuState.meshlets,
+        cpuState.paddedAttributeRefDeltas(),
+        cpuState.packedLocalVertexRefs(),
+        cpuState.paddedPrimitiveIndices(),
         gpuNorm,
-        gpuAttribs
+        gpuAttribs,
+        meshletCount
     );
     for(u32 i = 0u; i < cCount; ++i){
         const u32 vIdx = cpuState.triangleIndices[i];

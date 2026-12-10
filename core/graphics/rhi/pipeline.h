@@ -35,14 +35,6 @@ struct RenderState{
     RasterState rasterState;
     BlendState blendState;
     DepthStencilState depthStencilState;
-
-
-public:
-
-    constexpr RenderState& setDepthStencilState(const DepthStencilState& value)noexcept{ depthStencilState = value; return *this; }
-
-    constexpr RenderState& setRasterState(const RasterState& value)noexcept{ rasterState = value; return *this; }
-
 };
 
 typedef FixedVector<BindingLayoutHandle, s_MaxBindingLayouts> BindingLayoutVector;
@@ -71,6 +63,9 @@ public:
 
     GraphicsPipelineDesc& setInputLayout(const InputLayoutHandle& value)noexcept;
     GraphicsPipelineDesc& setVertexShader(const ShaderHandle& value)noexcept;
+    GraphicsPipelineDesc& setHullShader(const ShaderHandle& value)noexcept;
+    GraphicsPipelineDesc& setDomainShader(const ShaderHandle& value)noexcept;
+    GraphicsPipelineDesc& setGeometryShader(const ShaderHandle& value)noexcept;
     GraphicsPipelineDesc& setPixelShader(const ShaderHandle& value)noexcept;
     constexpr GraphicsPipelineDesc& setRenderState(const RenderState& value)noexcept{ renderState = value; return *this; }
 
@@ -113,6 +108,7 @@ public:
 
 
 public:
+    MeshletPipelineDesc& setAmplificationShader(const ShaderHandle& value)noexcept;
     MeshletPipelineDesc& setMeshShader(const ShaderHandle& value)noexcept;
     MeshletPipelineDesc& setPixelShader(const ShaderHandle& value)noexcept;
     constexpr MeshletPipelineDesc& setRenderState(const RenderState& value)noexcept{ renderState = value; return *this; }
@@ -149,7 +145,10 @@ public:
 
 public:
     RayTracingPipelineHitGroupDesc& setClosestHitShader(const ShaderHandle& value)noexcept;
+    RayTracingPipelineHitGroupDesc& setAnyHitShader(const ShaderHandle& value)noexcept;
+    RayTracingPipelineHitGroupDesc& setIntersectionShader(const ShaderHandle& value)noexcept;
     RayTracingPipelineHitGroupDesc& setExportName(AStringView value)noexcept{ exportName = value; return *this; }
+    constexpr RayTracingPipelineHitGroupDesc& setIsProceduralPrimitive(const b8 value)noexcept{ isProceduralPrimitive = value; return *this; }
 
 };
 

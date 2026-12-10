@@ -2,6 +2,16 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrBindComputeHeapRecord")]
+extern class GpuCommandIrBindComputeHeapRecord{
+    GpuCommandIrHeader header;
+    GpuCommandIrRecordContext context;
+    u32 pipelineIndex;
+    u32 heapOwnerIndex;
+    u32 accelStructCount;
+    u32 accelStructHash;
+};
+
 [cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrBindGraphicsHeapRecord")]
 extern class GpuCommandIrBindGraphicsHeapRecord{
     GpuCommandIrHeader header;
@@ -10,11 +20,73 @@ extern class GpuCommandIrBindGraphicsHeapRecord{
     u32 heapOwnerIndex;
 };
 
+[cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrComputeHeapOwner")]
+extern class GpuCommandIrComputeHeapOwner{
+    ComputePipelineHandle pipeline;
+    GpuCommandIrOwnerAnchor lease;
+    GpuCommandIrOwnerAnchor descriptors;
+    u32 accelStructCount;
+    usize recordIndex;
+};
+
+[cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrComputeStateDesc")]
+extern class GpuCommandIrComputeStateDesc{
+    GpuGraphPipelineId pipeline;
+    ComputePipelineHandle pipelineOwner;
+    GpuGraphResourceId indirectResource;
+    BufferHandle indirectBuffer;
+};
+
+[cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrComputeStateOwner")]
+extern class GpuCommandIrComputeStateOwner{
+    ComputePipelineHandle pipeline;
+    BufferHandle indirectBuffer;
+    GpuGraphResourceId indirectResource;
+    usize recordIndex;
+};
+
+[cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrComputeTaskRecord")]
+extern class GpuCommandIrComputeTaskRecord{
+    GpuTaskId task;
+    GpuSubmissionPacketId packet;
+    GpuGraphPipelineId pipeline;
+    GpuGraphResourceId indirectResource;
+    GpuPhysicalQueueId queue;
+    u32 stateOwnerIndex;
+    u32 heapOwnerIndex;
+    u32 accelStructCount;
+    u32 accelStructHash;
+    u32 groupsX;
+    u32 groupsY;
+    u32 groupsZ;
+    u32 indirectOffsetBytes;
+    GpuCommandIrWireOpcode opcode;
+};
+
 [cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrDecodedRecord")]
 extern class GpuCommandIrDecodedRecord{
     GpuCommandIrWireOpcode opcode;
     GpuCommandIrBuiltinTaskRecord builtin;
     GpuCommandIrRasterTaskRecord raster;
+    GpuCommandIrComputeTaskRecord compute;
+};
+
+[cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrDispatchIndirectRecord")]
+extern class GpuCommandIrDispatchIndirectRecord{
+    GpuCommandIrHeader header;
+    GpuCommandIrRecordContext context;
+    u32 offsetBytes;
+    u32 reserved;
+};
+
+[cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrDispatchRecord")]
+extern class GpuCommandIrDispatchRecord{
+    GpuCommandIrHeader header;
+    GpuCommandIrRecordContext context;
+    u32 groupsX;
+    u32 groupsY;
+    u32 groupsZ;
+    u32 reserved;
 };
 
 [cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrDrawRecord")]
@@ -50,10 +122,22 @@ extern class GpuCommandIrRasterHeapOwner{
     usize recordIndex;
 };
 
-[cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrRasterOwnerTable")]
-extern class GpuCommandIrRasterOwnerTable{
+[cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrOwnerTable")]
+extern class GpuCommandIrOwnerTable{
     Vector<GpuCommandIrRasterStateOwner> stateOwners;
     Vector<GpuCommandIrRasterHeapOwner> heapOwners;
+    Vector<GpuCommandIrComputeStateOwner> computeStateOwners;
+    Vector<GpuCommandIrComputeHeapOwner> computeHeapOwners;
+};
+
+[cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrSetComputeStateRecord")]
+extern class GpuCommandIrSetComputeStateRecord{
+    GpuCommandIrHeader header;
+    GpuCommandIrRecordContext context;
+    u32 pipelineIndex;
+    u32 indirectResourceIndex;
+    u32 stateOwnerIndex;
+    u32 reserved;
 };
 
 [cpp_header("<core/task/gpu/capture/command_ir_raster.h>"), cpp_name("::NWB::Core::GpuCommandIrRasterStateDesc")]

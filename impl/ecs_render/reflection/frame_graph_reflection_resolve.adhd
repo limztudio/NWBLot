@@ -18,6 +18,7 @@ class FrameGraphReflectionResolveInputs{
     public in MeshViewBufferSnapshot meshViewSnapshot;
     public in RayTracingSceneGraphResources sceneResources;
     public in ReflectionSettings reflectionSettings;
+    public in ReflectionDebugOptions reflectionDebugOptions;
     public in ReflectionSceneContentStamp contentStamp;
     public in CsgFrameState csgFrameState;
     public u32 reflectionFrameIndex = 0u;
@@ -48,6 +49,7 @@ class FrameGraphReflectionResolveInputs{
         in MeshViewBufferSnapshot meshViewSnapshot,
         in RayTracingSceneGraphResources sceneResources,
         in ReflectionSettings reflectionSettings,
+        in ReflectionDebugOptions reflectionDebugOptions,
         in ReflectionSceneContentStamp contentStamp,
         in CsgFrameState csgFrameState,
         in borrow b8 hardwarePreparationReady,
@@ -58,6 +60,7 @@ class FrameGraphReflectionResolveInputs{
         this.meshViewSnapshot = meshViewSnapshot;
         this.sceneResources = sceneResources;
         this.reflectionSettings = reflectionSettings;
+        this.reflectionDebugOptions = reflectionDebugOptions;
         this.contentStamp = contentStamp;
         this.csgFrameState = csgFrameState;
         this.hardwarePreparationReady = hardwarePreparationReady;

@@ -37,7 +37,7 @@ sys.path.insert(0, str(REPO / LIT_TESTS_DIRECTORY / "ab"))
 sys.path.insert(0, str(REPO / LIT_TESTS_DIRECTORY / "smoke"))
 
 from gpu_timing_parse import (  # noqa: E402
-    load_name_symbols as load_timing_name_symbols, parse_timing_file, require_non_negative, require_positive, summarize_scopes,)
+    load_name_symbols, parse_timing_file, require_non_negative, require_positive, summarize_scopes,)
 from hardware_shadow_report import (  # noqa: E402
     HardwareShadowReport,
     RunResult,
@@ -52,11 +52,11 @@ from hardware_shadow_report import (  # noqa: E402
 )
 from hardware_shadow_checks import HardwareShadowBoundaryChecks  # noqa: E402
 from window_capture_environment import make_runtime_launch_args  # noqa: E402
-from window_capture_logs import (find_log_messages as smoke_find_log_messages, wait_for_process_log_message, wait_while_running as smoke_wait_while_running)  # noqa: E402
+from window_capture_logs import (find_log_messages, wait_for_process_log_message, wait_while_running)  # noqa: E402
 from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import (  # noqa: E402
     SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, build_launch_environment, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed, require_normal_process_exit,
-    shutdown_logserver_and_collect, )
+    shutdown_logserver_and_collect, write_json, )
 from window_capture_validation import validate_capture_result  # noqa: E402
 
 LIT_HEALTHY_EXECUTABLE = "--healthy-executable"
@@ -96,27 +96,8 @@ HEALTHY_FORBIDDEN_LOGS = (LIT_SOFTWARE_SHADOW_DISPATCH_LOG, LIT_NATURAL_OPAQUE_S
 BASELINE_FORBIDDEN_LOGS = (LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG, LIT_HEALTHY_HARDWARE_SHADOW_BENCHMARK_LOG, LIT_SOFTWARE_SHADOW_DISPATCH_LOG, *SHADOW_FAILURE_LOGS,)
 
 
-def load_name_symbols(path: Optional[Path]) -> Dict[str, str]:
-    return load_timing_name_symbols(path, KNOWN_TIMING_SCOPES)
-
-
-def find_log_messages(log_text: str, needles: Sequence[str]) -> List[str]:
-    return smoke_find_log_messages(log_text, needles)
-
-
 def find_missing_log_messages(log_text: str, needles: Sequence[str]) -> List[str]:
     return [needle for needle in needles if needle not in log_text]
-
-
-LOG_TAIL_CHAR_LIMIT = 4000
-
-
-def wait_for_log_message(process, log_directory: Path, log_baseline: Mapping[Path, int], log_pattern: str, message: str, timeout_seconds: float, skip_message: Optional[str] = None,) -> Optional[str]:
-    return wait_for_process_log_message(process, log_directory, log_baseline, log_pattern, message, timeout_seconds, skip_message, poll_seconds=LIT_PROCESS_POLL_SECONDS, ensure_running=ensure_process_running)
-
-
-def wait_while_running(process, seconds: float, stage: str) -> None:
-    smoke_wait_while_running(process, seconds, stage, poll_seconds=LIT_WAIT_POLL_SECONDS, ensure_running=ensure_process_running)
 
 
 def wait_for_measurement_timing_boundary(process, timing_path: Path, timeout_seconds: float) -> int:
@@ -170,14 +151,14 @@ def run_single_arm(args: argparse.Namespace, mode: str, executable: Path, symbol
             raise SmokeFailure("hardware-shadow runner could not select a runtime-log directory")
         app_process = launch_testbed(launch_args, executable, environment, log_port)
 
-        skip_reason = wait_for_log_message(app_process, log_directory, log_baseline, log_pattern, required_logs[0], args.startup_timeout, CAPABILITY_SKIP_LOG,)
+        skip_reason = wait_for_process_log_message(app_process, log_directory, log_baseline, log_pattern, required_logs[0], args.startup_timeout, CAPABILITY_SKIP_LOG, poll_seconds=LIT_PROCESS_POLL_SECONDS, ensure_running=ensure_process_running,)
         window = capture_backend.wait_for_window(app_process.pid, args.startup_timeout, args.window_title)
         if not window:
             raise SmokeFailure(f"{mode} benchmark did not expose the expected window '{args.window_title}'")
         if skip_reason is None:
-            wait_while_running(app_process, args.warmup_seconds, f"during {mode} warmup")
+            wait_while_running(app_process, args.warmup_seconds, f"during {mode} warmup", poll_seconds=LIT_WAIT_POLL_SECONDS, ensure_running=ensure_process_running)
             measurement_start_byte_offset = wait_for_measurement_timing_boundary(app_process, timing_path, args.startup_timeout,)
-            wait_while_running(app_process, args.measure_seconds, f"during {mode} measurement")
+            wait_while_running(app_process, args.measure_seconds, f"during {mode} measurement", poll_seconds=LIT_WAIT_POLL_SECONDS, ensure_running=ensure_process_running)
             capture_result = capture_backend.capture_window(window, capture_path)
             validate_capture_result(capture_result)
         app_exit_code, app_exit_tail = CaptureProcessTermination.terminate_process(app_process, f"{mode} benchmark", window)
@@ -279,8 +260,8 @@ def run(args: argparse.Namespace) -> int:
     baseline: Optional[RunResult] = None
     try:
         capture_backend = create_capture_backend()
-        healthy = run_single_arm(args, LIT_HEALTHY, args.healthy_executable, load_name_symbols(args.healthy_namesym), HEALTHY_REQUIRED_LOGS, HEALTHY_FORBIDDEN_LOGS, capture_backend,)
-        baseline = run_single_arm(args, LIT_BASELINE, args.baseline_executable, load_name_symbols(args.baseline_namesym), BASELINE_REQUIRED_LOGS, BASELINE_FORBIDDEN_LOGS, capture_backend,)
+        healthy = run_single_arm(args, LIT_HEALTHY, args.healthy_executable, load_name_symbols(args.healthy_namesym, KNOWN_TIMING_SCOPES), HEALTHY_REQUIRED_LOGS, HEALTHY_FORBIDDEN_LOGS, capture_backend,)
+        baseline = run_single_arm(args, LIT_BASELINE, args.baseline_executable, load_name_symbols(args.baseline_namesym, KNOWN_TIMING_SCOPES), BASELINE_REQUIRED_LOGS, BASELINE_FORBIDDEN_LOGS, capture_backend,)
         report = reporter.evaluate_runs(healthy, baseline)
     except SmokeFailure as error:
         report = reporter.make_failure_report(error, healthy, baseline)
@@ -290,7 +271,7 @@ def run(args: argparse.Namespace) -> int:
 
     json_path = args.output_dir / "hardware_shadow_boundary_report.json"
     markdown_path = args.output_dir / "hardware_shadow_boundary_report.md"
-    reporter.write_json(json_path, report)
+    write_json(json_path, report, sort_keys=True)
     reporter.write_markdown_report(markdown_path, report)
     print(f"Hardware-shadow boundary report: {markdown_path}")
     if report[LIT_VERDICT] != LIT_PASS and not args.report_only:

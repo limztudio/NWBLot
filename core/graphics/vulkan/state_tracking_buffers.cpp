@@ -430,7 +430,7 @@ void CommandList::setBufferStateValidated(Buffer& buffer, const ResourceStates::
 
     const ResourceStates::Mask permanentState = m_stateTracker.getPermanentBufferState(&buffer);
     const ResourceStates::Mask fallbackState = buffer.isRetainedStateKnown() ? buffer.m_creationDesc.initialState : ResourceStates::Unknown;
-    const b8 uavBarrierEnabled = ResourceStates::HasUnorderedAccess(stateBits) && m_stateTracker.isUavBarrierEnabledForBuffer(buffer);
+    const b8 uavBarrierEnabled = ResourceStates::HasUnorderedAccess(stateBits);
     const usize firstBarrierIndex = m_pendingBufferBarriers.size();
     const auto append = [&](const BufferRange piece, const ResourceStates::Mask oldState){
         if(!piece.hasExtent())
@@ -480,7 +480,7 @@ void CommandList::setBufferStateValidated(Buffer& buffer, const ResourceStates::
     retainResource(&buffer);
 
     const usize newBarrierCount = m_pendingBufferBarriers.size() - firstBarrierIndex;
-    if(!m_enableAutomaticBarriers || m_barrierBatchDepth > 0u || newBarrierCount == 0u)
+    if(m_barrierBatchDepth > 0u || newBarrierCount == 0u)
         return;
     executePipelineBarrierValidated({}, {}, { m_pendingBufferBarriers.data() + firstBarrierIndex, newBarrierCount }, FOUNDATION_TEXT("set buffer state"));
     m_pendingBufferBarriers.resize(firstBarrierIndex);
@@ -490,7 +490,7 @@ void CommandList::queueWriteBufferCopyAndBarrier(Buffer& buffer, const VkBuffer 
     const VkBuffer dstVkBuf = buffer.m_buffer;
     const BufferRange resolvedRange(destOffsetBytes, dataSize);
     if(m_hasPendingBufferCopies){
-        b8 needFlush = !m_enableAutomaticBarriers || m_pendingCopySrc != srcVkBuf || m_pendingCopyDst != dstVkBuf || m_pendingBufferCopyCount >= s_MaxPendingBufferCopies;
+        b8 needFlush = m_pendingCopySrc != srcVkBuf || m_pendingCopyDst != dstVkBuf || m_pendingBufferCopyCount >= s_MaxPendingBufferCopies;
         if(!needFlush && destOffsetBytes < m_pendingCopyMaxDstEnd){
             for(u32 copyIndex = 0u; copyIndex < m_pendingBufferCopyCount; ++copyIndex){
                 if(UnsignedRangesOverlap(destOffsetBytes, dataSize, m_pendingBufferCopies[copyIndex].dstOffset, m_pendingBufferCopies[copyIndex].size)){
@@ -519,10 +519,6 @@ void CommandList::queueWriteBufferCopyAndBarrier(Buffer& buffer, const VkBuffer 
             return;
 
         VkBufferMemoryBarrier2 barrier = __hidden_state_tracking_buffers::BuildCopyDestBufferBarrier(dstVkBuf, piece, oldState, m_context.extensions.khrRayTracingPipeline, m_creationDesc.queueType == CommandQueue::Compute);
-        if(!m_enableAutomaticBarriers){
-            m_pendingBufferBarriers.push_back(barrier);
-            return;
-        }
 
         if(!m_universalGraphicsCompute){
             QueueBarrierScopePolicy::Normalize(exactQueueCapabilities, barrier.srcStageMask, barrier.srcAccessMask);
@@ -575,10 +571,10 @@ void CommandList::queueWriteBufferCopyAndBarrier(Buffer& buffer, const VkBuffer 
 
     retainResource(&buffer);
 
-    if(!m_enableAutomaticBarriers || overflowedCopyBarriers){
+    if(overflowedCopyBarriers){
         if(m_hasPendingBufferCopies || m_pendingCopyBarrierCount != 0u)
             flushPendingBufferCopies();
-        if(m_enableAutomaticBarriers && m_pendingBufferBarriers.size() > firstManualBarrierIndex){
+        if(m_pendingBufferBarriers.size() > firstManualBarrierIndex){
             executePipelineBarrierValidated({}, {}, { m_pendingBufferBarriers.data() + firstManualBarrierIndex, m_pendingBufferBarriers.size() - firstManualBarrierIndex }, FOUNDATION_TEXT("write buffer"));
             m_pendingBufferBarriers.resize(firstManualBarrierIndex);
         }

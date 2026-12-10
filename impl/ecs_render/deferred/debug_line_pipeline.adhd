@@ -8,12 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[align(16)]
-class NwbDeferredDebugLineVertex{
-    public f32x4 positionPad = f32x4(0.0f);
-    public f32x4 color = f32x4(1.0f);
-}
-
 class NwbDeferredDebugLineVertexOutput{
     [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
     [vk_location(0), semantic("COLOR0")] public f32x4 color = f32x4(0.0f);
@@ -27,15 +21,15 @@ class NwbDeferredDebugLinePixelOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/deferred/debug_line_pipeline")]
+[gpu_pipeline, topology("LineList"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = false, func = "LessOrEqual"), blend(target = 0, enable = true, src = "SrcAlpha", dst = "InvSrcAlpha", op = "Add", src_alpha = "One", dst_alpha = "InvSrcAlpha", op_alpha = "Add"), shader_name("impl/ecs_render/deferred/debug_line_pipeline")]
 class DeferredDebugLinePipeline{
     public NwbDeferredDebugLineVertexOutput vertex(
         [semantic("SV_VertexID")] in u32 vertexIndex,
         [row_major] in MatrixSingle viewProj,
-        in GpuBuffer<NwbDeferredDebugLineVertex> vertices,
+        in GpuBuffer<GpuDebugLineVertex> vertices,
         in u32 startVertex
     ){
-        const NwbDeferredDebugLineVertex v = vertices.loadUniform(vertexIndex + startVertex);
+        const GpuDebugLineVertex v = vertices.loadUniform(vertexIndex + startVertex);
         const VectorSingle clipPos = Mul(viewProj, VectorSingle(v.positionPad.x, v.positionPad.y, v.positionPad.z, 1.0f));
 
         NwbDeferredDebugLineVertexOutput output;

@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/csg/types.adhd>
+#include <impl/ecs_csg/shape_types.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -62,29 +63,6 @@ f32 ComputeWorldToShapeScaleBound(in MatrixSingle worldToShape){
     return Sqrt(lengthSquared).x;
 }
 
-void CopyCsgCutterInlineParameters(in Span<u8> parameterBytes, mut NwbCsgCutter inOutCutter){
-    inOutCutter.parameter0 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-    inOutCutter.parameter1 = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-    if(parameterBytes.empty())
-        return;
-
-    inOutCutter.parameter0 = f32x4(
-        bit_cast<f32>(ReadPartialU32LittleEndian(parameterBytes, 0u)),
-        bit_cast<f32>(ReadPartialU32LittleEndian(parameterBytes, 4u)),
-        bit_cast<f32>(ReadPartialU32LittleEndian(parameterBytes, 8u)),
-        bit_cast<f32>(ReadPartialU32LittleEndian(parameterBytes, 12u))
-    );
-    if(parameterBytes.size() <= 16u)
-        return;
-
-    inOutCutter.parameter1 = f32x4(
-        bit_cast<f32>(ReadPartialU32LittleEndian(parameterBytes, 16u)),
-        bit_cast<f32>(ReadPartialU32LittleEndian(parameterBytes, 20u)),
-        bit_cast<f32>(ReadPartialU32LittleEndian(parameterBytes, 24u)),
-        bit_cast<f32>(ReadPartialU32LittleEndian(parameterBytes, 28u))
-    );
-}
-
 b8 CsgFrameHasReceiverPassWork(in CsgFrameState csgFrameState, in CsgReceiverPass receiverPass){
     switch(receiverPass){
     case CsgReceiverPass::Opaque:
@@ -109,7 +87,9 @@ NwbCsgCutter BuildCsgCutterGpuData(
     const f32 scaleBound = ComputeWorldToShapeScaleBound(worldToShape);
     if(IsFinite(VectorSingle(scaleBound)) && scaleBound > 0.0f)
         outCutter.worldToShapeScaleBound = scaleBound;
-    CopyCsgCutterInlineParameters(parameterBytes, outCutter);
+    const CsgShapeInlineParameters inlineParams = ReadCsgShapeInlineParameters(parameterBytes);
+    outCutter.parameter0 = inlineParams.parameter0;
+    outCutter.parameter1 = inlineParams.parameter1;
     return outCutter;
 }
 

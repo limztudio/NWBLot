@@ -3,13 +3,16 @@
 
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/ecs_mesh/runtime/bounds_constants.adhd>
 #include <impl/ecs_mesh/runtime/buffer_upload.adhd>
+#include <impl/ecs_mesh/runtime/graph_resource_uses.adhd>
+#include <impl/ecs_mesh/runtime/local_bounds_cs.adhd>
+#include <impl/ecs_mesh/runtime/meshlet_bounds_cs.adhd>
+#include <impl/ecs_mesh/runtime/repack_normals_cs.adhd>
+#include <impl/ecs_mesh/runtime/soft_body_gpu_particles.adhd>
 #include <impl/ecs_mesh/soft_body/cpu_mesh.adhd>
 #include <impl/ecs_mesh/soft_body/deform_positions_cs.adhd>
 #include <impl/ecs_mesh/soft_body/deform_normals_cs.adhd>
-#include <impl/ecs_mesh/soft_body/deform_repack_normals_cs.adhd>
-#include <impl/ecs_mesh/soft_body/deform_meshlet_bounds_cs.adhd>
-#include <impl/ecs_mesh/soft_body/deform_local_bounds_cs.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -18,9 +21,6 @@
 static_assert(GpuParamsByteSize(SoftBodyDeformPositionsDirectKernel) <= 128u, "Direct soft-body deform push constants must stay <= 128 bytes");
 static_assert(GpuParamsByteSize(SoftBodyDeformPositionsCageKernel) <= 128u, "Cage soft-body deform push constants must stay <= 128 bytes");
 static_assert(GpuParamsByteSize(SoftBodyDeformNormalsKernel) <= 128u, "Soft-body normals deform push constants must stay <= 128 bytes");
-static_assert(GpuParamsByteSize(SoftBodyDeformRepackNormalsKernel) <= 128u, "Soft-body repack normals push constants must stay <= 128 bytes");
-static_assert(GpuParamsByteSize(SoftBodyDeformMeshletBoundsPipeline) <= 128u, "Soft-body meshlet bounds push constants must stay <= 128 bytes");
-static_assert(GpuParamsByteSize(SoftBodyDeformLocalBoundsPipeline) <= 128u, "Soft-body local bounds push constants must stay <= 128 bytes");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -39,6 +39,11 @@ class SoftBodyDeformGpuResources{
     public GpuBuffer<NwbRuntimeMeshBounds> meshletLocalBoundsUav;
     public GpuBuffer<NwbRuntimeMeshBounds> localBoundsUav;
     public GpuBuffer<u32> triIdxSrv;
+    public GpuBuffer<MeshletDesc> meshletDescSrv;
+    public GpuRawBuffer positionRefDeltasSrv;
+    public GpuRawBuffer attributeRefDeltasSrv;
+    public GpuBuffer<u32> localVertexRefsSrv;
+    public GpuRawBuffer primitiveIndicesSrv;
 
     public BufferHandle vertToParticleBuffer;
     public BufferHandle cageParticleIndicesBuffer;
@@ -46,9 +51,6 @@ class SoftBodyDeformGpuResources{
     public BufferHandle vertTriRangeBuffer;
     public BufferHandle vertTriListBuffer;
     public BufferHandle uv0PaddedBuffer;
-    public BufferHandle meshletMetaBuffer;
-    public BufferHandle meshletVertListBuffer;
-    public BufferHandle meshletTriListBuffer;
 
     public GpuBuffer<u32> vertToParticleSrv;
     public GpuBuffer<u32x4> cageParticleIndicesSrv;
@@ -56,9 +58,6 @@ class SoftBodyDeformGpuResources{
     public GpuBuffer<u32> vertTriRangeSrv;
     public GpuBuffer<u32> vertTriListSrv;
     public GpuBuffer<f32x4> uv0PaddedSrv;
-    public GpuBuffer<u32x4> meshletMetaSrv;
-    public GpuBuffer<u32> meshletVertListSrv;
-    public GpuBuffer<u32> meshletTriListSrv;
 
     public b8 topologyReady = false;
     public b8 useCage = false;
@@ -77,6 +76,11 @@ class SoftBodyDeformGpuResources{
         this.meshletLocalBoundsUav = GpuBuffer<NwbRuntimeMeshBounds>();
         this.localBoundsUav = GpuBuffer<NwbRuntimeMeshBounds>();
         this.triIdxSrv = GpuBuffer<u32>();
+        this.meshletDescSrv = GpuBuffer<MeshletDesc>();
+        this.positionRefDeltasSrv = GpuRawBuffer();
+        this.attributeRefDeltasSrv = GpuRawBuffer();
+        this.localVertexRefsSrv = GpuBuffer<u32>();
+        this.primitiveIndicesSrv = GpuRawBuffer();
 
         this.vertToParticleBuffer.reset();
         this.cageParticleIndicesBuffer.reset();
@@ -84,9 +88,6 @@ class SoftBodyDeformGpuResources{
         this.vertTriRangeBuffer.reset();
         this.vertTriListBuffer.reset();
         this.uv0PaddedBuffer.reset();
-        this.meshletMetaBuffer.reset();
-        this.meshletVertListBuffer.reset();
-        this.meshletTriListBuffer.reset();
 
         this.vertToParticleSrv = GpuBuffer<u32>();
         this.cageParticleIndicesSrv = GpuBuffer<u32x4>();
@@ -94,9 +95,6 @@ class SoftBodyDeformGpuResources{
         this.vertTriRangeSrv = GpuBuffer<u32>();
         this.vertTriListSrv = GpuBuffer<u32>();
         this.uv0PaddedSrv = GpuBuffer<f32x4>();
-        this.meshletMetaSrv = GpuBuffer<u32x4>();
-        this.meshletVertListSrv = GpuBuffer<u32>();
-        this.meshletTriListSrv = GpuBuffer<u32>();
 
         this.topologyReady = false;
         this.useCage = false;
@@ -112,11 +110,9 @@ class SoftBodyDeformGpuResources{
             return false;
         if(!this.meshletLocalBoundsSrv.valid() || !this.meshletLocalBoundsUav.valid() || !this.localBoundsUav.valid())
             return false;
-        if(!this.triIdxSrv.valid())
+        if(!this.triIdxSrv.valid() || !this.meshletDescSrv.valid() || !this.positionRefDeltasSrv.valid() || !this.attributeRefDeltasSrv.valid() || !this.localVertexRefsSrv.valid() || !this.primitiveIndicesSrv.valid())
             return false;
         if(!this.vertTriRangeSrv.valid() || !this.vertTriListSrv.valid() || !this.uv0PaddedSrv.valid())
-            return false;
-        if(!this.meshletMetaSrv.valid() || !this.meshletVertListSrv.valid() || !this.meshletTriListSrv.valid())
             return false;
         if(this.useCage)
             return this.cageParticleIndicesSrv.valid() && this.cageBaryWeightsSrv.valid();
@@ -129,28 +125,37 @@ class SoftBodyDeformGpuResources{
             this.descriptors.releaseAll(heap);
         this.reset();
     }
+
+    public void moveIntoRetired(mut RuntimeMeshRetiredGpuEntry outRetired){
+        outRetired.extraDescriptors = this.descriptors;
+        outRetired.extraBuffers.push_back(this.vertToParticleBuffer);
+        outRetired.extraBuffers.push_back(this.cageParticleIndicesBuffer);
+        outRetired.extraBuffers.push_back(this.cageBaryWeightsBuffer);
+        outRetired.extraBuffers.push_back(this.vertTriRangeBuffer);
+        outRetired.extraBuffers.push_back(this.vertTriListBuffer);
+        outRetired.extraBuffers.push_back(this.uv0PaddedBuffer);
+        this.reset();
+    }
 }
 
 class SoftBodyGpuDeformDispatchItem{
     public RuntimeMeshDynamicGpuBuffers meshGpu;
     public SoftBodyDeformGpuResources deformGpu;
+    public EntityID entity = s_InvalidEntityId;
+    public BufferHandle externalParticleBuffer;
+    public GpuBuffer<f32x4> particlesSrv;
+    public QueueSubmissionToken externalReadyToken;
     public u32 renderVertexCount = 0u;
     public u32 cornerCount = 0u;
     public u32 meshletCount = 0u;
     public u32 particleOffset = 0u;
     public SoftBodyDeformTransformParams worldToLocal;
+    public b8 usesExternalParticles = false;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 AssignSoftBodyDescriptorHandle<HandleT>(in Expected<HandleT> registered, mut HandleT outHandle){
-    if(!registered.has_value())
-        return false;
-    outHandle = registered.value();
-    return true;
-}
 
 b8 CreateSoftBodyTopologyTypedBuffer<ElemT>(
     mut GraphicsRuntime graphics,
@@ -177,7 +182,7 @@ b8 CreateSoftBodyTopologyTypedBuffer<ElemT>(
     if(!created.has_value())
         return false;
     outBuffer = created.value();
-    return AssignSoftBodyDescriptorHandle(descriptors.registerBuffer<ElemT>(heap, outBuffer), outSrv);
+    return AssignRuntimeMeshDescriptorHandle(descriptors.registerBuffer<ElemT>(heap, outBuffer), outSrv);
 }
 
 b8 CreateSoftBodyDeformResources(
@@ -198,17 +203,22 @@ b8 CreateSoftBodyDeformResources(
 
     const u32 rev = cast<u32>(cpu.editRevision);
     const b8 handlesOk =
-        AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerBuffer<f32x3u>(heap, gpu.positionBuffer), outDeform.positionSrv)
-        && AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerRWBuffer<f32x3u>(heap, gpu.positionBuffer), outDeform.positionUav)
-        && AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerBuffer<u32x2u>(heap, gpu.normalBuffer), outDeform.normalSrv)
-        && AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerRWBuffer<u32x2u>(heap, gpu.normalBuffer), outDeform.normalUav)
-        && AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerRWBuffer<u32x2u>(heap, gpu.tangentBuffer), outDeform.tangentUav)
-        && AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerRWBuffer<NwbRayTracePackedVertexAttrib>(heap, gpu.attributeBuffer), outDeform.attributeUav)
-        && AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerRWBuffer<MeshletBounds>(heap, gpu.meshletBoundsBuffer), outDeform.meshletBoundsUav)
-        && AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerBuffer<NwbRuntimeMeshBounds>(heap, gpu.meshletLocalBoundsBuffer), outDeform.meshletLocalBoundsSrv)
-        && AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerRWBuffer<NwbRuntimeMeshBounds>(heap, gpu.meshletLocalBoundsBuffer), outDeform.meshletLocalBoundsUav)
-        && AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerRWBuffer<NwbRuntimeMeshBounds>(heap, gpu.localBoundsBuffer), outDeform.localBoundsUav)
-        && AssignSoftBodyDescriptorHandle(outDeform.descriptors.registerBuffer<u32>(heap, gpu.triangleIndexBuffer), outDeform.triIdxSrv)
+        AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerBuffer<f32x3u>(heap, gpu.buffers.positionBuffer), outDeform.positionSrv)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerRWBuffer<f32x3u>(heap, gpu.buffers.positionBuffer), outDeform.positionUav)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerBuffer<u32x2u>(heap, gpu.buffers.normalBuffer), outDeform.normalSrv)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerRWBuffer<u32x2u>(heap, gpu.buffers.normalBuffer), outDeform.normalUav)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerRWBuffer<u32x2u>(heap, gpu.buffers.tangentBuffer), outDeform.tangentUav)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerRWBuffer<NwbRayTracePackedVertexAttrib>(heap, gpu.attributeBuffer), outDeform.attributeUav)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerRWBuffer<MeshletBounds>(heap, gpu.buffers.meshletBoundsBuffer), outDeform.meshletBoundsUav)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerBuffer<NwbRuntimeMeshBounds>(heap, gpu.meshletLocalBoundsBuffer), outDeform.meshletLocalBoundsSrv)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerRWBuffer<NwbRuntimeMeshBounds>(heap, gpu.meshletLocalBoundsBuffer), outDeform.meshletLocalBoundsUav)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerRWBuffer<NwbRuntimeMeshBounds>(heap, gpu.localBoundsBuffer), outDeform.localBoundsUav)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerBuffer<u32>(heap, gpu.triangleIndexBuffer), outDeform.triIdxSrv)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerBuffer<MeshletDesc>(heap, gpu.buffers.meshletDescBuffer), outDeform.meshletDescSrv)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerRawBuffer(heap, gpu.buffers.meshletPositionRefDeltaBuffer), outDeform.positionRefDeltasSrv)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerRawBuffer(heap, gpu.buffers.meshletAttributeRefDeltaBuffer), outDeform.attributeRefDeltasSrv)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerBuffer<u32>(heap, gpu.buffers.meshletLocalVertexRefBuffer), outDeform.localVertexRefsSrv)
+        && AssignRuntimeMeshDescriptorHandle(outDeform.descriptors.registerRawBuffer(heap, gpu.buffers.meshletPrimitiveIndexBuffer), outDeform.primitiveIndicesSrv)
     ;
     if(!handlesOk){
         outDeform.release(graphics);
@@ -222,9 +232,6 @@ b8 CreateSoftBodyDeformResources(
         CreateSoftBodyTopologyTypedBuffer<u32>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_vert_tri_range", cpu.gpuVertTriRange.size(), outDeform.vertTriRangeBuffer, outDeform.vertTriRangeSrv)
         && CreateSoftBodyTopologyTypedBuffer<u32>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_vert_tri_list", cpu.gpuVertTriList.size(), outDeform.vertTriListBuffer, outDeform.vertTriListSrv)
         && CreateSoftBodyTopologyTypedBuffer<f32x4>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_uv0_padded", cpu.gpuUv0Padded.size(), outDeform.uv0PaddedBuffer, outDeform.uv0PaddedSrv)
-        && CreateSoftBodyTopologyTypedBuffer<u32x4>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_meshlet_meta", cpu.gpuMeshletMeta.size(), outDeform.meshletMetaBuffer, outDeform.meshletMetaSrv)
-        && CreateSoftBodyTopologyTypedBuffer<u32>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_meshlet_vert_list", cpu.gpuMeshletVertList.size(), outDeform.meshletVertListBuffer, outDeform.meshletVertListSrv)
-        && CreateSoftBodyTopologyTypedBuffer<u32>(graphics, heap, outDeform.descriptors, baseName, entity.id, rev, "sb_meshlet_tri_list", cpu.gpuMeshletTriList.size(), outDeform.meshletTriListBuffer, outDeform.meshletTriListSrv)
     ;
     if(topoOk){
         if(outDeform.useCage){
@@ -251,79 +258,60 @@ b8 DeclareSoftBodyDeformTopologyUploads(
     mut GpuTaskGraph graph,
     in SoftBodyRuntimeMeshCpuState cpu,
     in SoftBodyDeformGpuResources deformGpu,
+    in GpuTaskLifecycleHooks finalTaskHooks,
     mut Vector<GpuTaskId> outTasks
 ){
     if(cpu.emptySurface || !deformGpu.topologyReady)
         return true;
 
+    const GpuTaskLifecycleHooks emptyHooks = GpuTaskLifecycleHooks();
     b8 ok =
-        DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.vertTriRangeBuffer, "SoftBody VertTriRange", Span<u32>(cpu.gpuVertTriRange), outTasks)
-        && DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.vertTriListBuffer, "SoftBody VertTriList", Span<u32>(cpu.gpuVertTriList), outTasks)
-        && DeclareRuntimeMeshBatchTypedUpload<f32x4>(graph, deformGpu.uv0PaddedBuffer, "SoftBody Uv0Padded", Span<f32x4>(cpu.gpuUv0Padded), outTasks)
-        && DeclareRuntimeMeshBatchTypedUpload<u32x4>(graph, deformGpu.meshletMetaBuffer, "SoftBody MeshletMeta", Span<u32x4>(cpu.gpuMeshletMeta), outTasks)
-        && DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.meshletVertListBuffer, "SoftBody MeshletVertList", Span<u32>(cpu.gpuMeshletVertList), outTasks)
-        && DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.meshletTriListBuffer, "SoftBody MeshletTriList", Span<u32>(cpu.gpuMeshletTriList), outTasks)
+        DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.vertTriRangeBuffer, "SoftBody VertTriRange", Span<u32>(cpu.gpuVertTriRange), ResourceStates::Common, emptyHooks, outTasks)
+        && DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.vertTriListBuffer, "SoftBody VertTriList", Span<u32>(cpu.gpuVertTriList), ResourceStates::Common, emptyHooks, outTasks)
+        && DeclareRuntimeMeshBatchTypedUpload<f32x4>(graph, deformGpu.uv0PaddedBuffer, "SoftBody Uv0Padded", Span<f32x4>(cpu.gpuUv0Padded), ResourceStates::Common, emptyHooks, outTasks)
     ;
     if(!ok)
         return false;
 
     if(deformGpu.useCage){
-        return DeclareRuntimeMeshBatchTypedUpload<u32x4>(graph, deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", Span<u32x4>(cpu.gpuCageParticleIndices), outTasks)
-            && DeclareRuntimeMeshBatchTypedUpload<f32x4>(graph, deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", Span<f32x4>(cpu.gpuCageBaryWeights), outTasks);
+        return DeclareRuntimeMeshBatchTypedUpload<u32x4>(graph, deformGpu.cageParticleIndicesBuffer, "SoftBody CageIndices", Span<u32x4>(cpu.gpuCageParticleIndices), ResourceStates::Common, emptyHooks, outTasks)
+            && DeclareRuntimeMeshBatchTypedUpload<f32x4>(graph, deformGpu.cageBaryWeightsBuffer, "SoftBody CageWeights", Span<f32x4>(cpu.gpuCageBaryWeights), ResourceStates::Common, finalTaskHooks, outTasks);
     }
-    return DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.vertToParticleBuffer, "SoftBody VertToParticle", Span<u32>(cpu.gpuVertToParticle), outTasks);
+    return DeclareRuntimeMeshBatchTypedUpload<u32>(graph, deformGpu.vertToParticleBuffer, "SoftBody VertToParticle", Span<u32>(cpu.gpuVertToParticle), ResourceStates::Common, finalTaskHooks, outTasks);
 }
 
-Expected<GpuGraphResourceId> ImportSoftBodyGraphBuffer(
-    mut GpuTaskGraph graph,
-    in BufferHandle buffer,
-    in StringView label
-){
-    if(!buffer.valid())
-        return MakeUnexpected(Failure());
-
-    in BufferDesc desc = buffer.deref().getCreationDescription();
-    if(desc.debugName == s_NameNone)
-        return MakeUnexpected(Failure());
-
-    GpuGraphResourceDesc resourceDesc;
-    resourceDesc
-        .setIdentity(desc.debugName)
-        .setMarkerLabel(label)
-        .setType(GpuGraphResourceType::Buffer)
-        .setInitialState(ResourceStates::Common)
-        .setQueueSharing(desc.queueSharing)
-    ;
-    return graph.importBuffer(buffer, resourceDesc);
-}
-
-b8 AppendSoftBodyResourceUse(
+b8 AddSoftBodyGraphResourceUse<const usize Capacity>(
     mut GpuTaskGraph graph,
     in BufferHandle buffer,
     in StringView label,
-    in ResourceStates state,
+    in ResourceStates initialState,
+    in ResourceStates requiredState,
     in GpuTaskResourceAccess access,
-    mut Vector<GpuTaskResourceUse> uses
+    in ResourceStates externalFinalState,
+    in GpuExternalCompletionId availability,
+    mut GpuGraphResourceUseCollector<Capacity> collector
 ){
-    const Expected<GpuGraphResourceId> resId = ImportSoftBodyGraphBuffer(graph, buffer, label);
+    const Expected<GpuGraphResourceId> resId = ImportRuntimeMeshGraphBuffer(
+        graph,
+        buffer,
+        label,
+        initialState,
+        externalFinalState,
+        availability
+    );
     if(!resId.has_value())
         return false;
-    GpuTaskResourceUse use;
-    use.resource = resId.value();
-    use.requiredState = state;
-    use.access = access;
-    uses.push_back(use);
-    return true;
+    return collector.add(resId.value(), requiredState, access);
 }
 
-GpuTaskSchedulingHint MakeSoftBodyDeformScheduling(){
+GpuTaskSchedulingHint MakeSoftBodyDeformScheduling(in b8 mergeWithPrevious){
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = GpuTaskCostHint::Medium;
     scheduling.overlapPreferred = false;
     scheduling.avoidQueueCrossing = true;
     scheduling.forceSubmissionBoundary = false;
     scheduling.allowPacketMerge = true;
-    scheduling.mergeWithPrevious = true;
+    scheduling.mergeWithPrevious = mergeWithPrevious;
     return scheduling;
 }
 
@@ -331,165 +319,133 @@ GpuTaskSchedulingHint MakeSoftBodyDeformScheduling(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class SoftBodyDeformPositionsTask{
-    private mut GraphicsRuntime m_graphics;
-    private mut GpuKernelPipelineCache m_pipelineCache;
-    private Span<SoftBodyGpuDeformDispatchItem> m_items;
-    private GpuBuffer<f32x4> m_particlesSrv;
-
-    public SoftBodyDeformPositionsTask(
-        mut GraphicsRuntime graphics,
-        mut GpuKernelPipelineCache pipelineCache,
-        in Span<SoftBodyGpuDeformDispatchItem> items,
-        in GpuBuffer<f32x4> particlesSrv
-    ){
-        this.m_graphics = graphics;
-        this.m_pipelineCache = pipelineCache;
-        this.m_items = items;
-        this.m_particlesSrv = particlesSrv;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        GpuKernelCommandContext ctx(this.m_graphics, this.m_pipelineCache, commands);
-        for(usize i = 0u; i < this.m_items.size(); ++i){
-            in SoftBodyGpuDeformDispatchItem item = this.m_items[i];
-            if(item.renderVertexCount == 0u)
-                continue;
-            GpuSpan<f32x3u> outPos(item.deformGpu.positionUav.slot, item.renderVertexCount, 0u);
-            if(item.deformGpu.useCage){
-                const GpuSpan<u32x4> cageIdx(item.deformGpu.cageParticleIndicesSrv.slot, item.renderVertexCount, 0u);
-                const GpuSpan<f32x4> cageBary(item.deformGpu.cageBaryWeightsSrv.slot, item.renderVertexCount, 0u);
-                GpuDispatch(ctx, SoftBodyDeformPositionsCageKernel, item.renderVertexCount, this.m_particlesSrv, cageIdx, cageBary, outPos, item.particleOffset, item.worldToLocal);
-            }
-            else{
-                const GpuSpan<u32> vertMap(item.deformGpu.vertToParticleSrv.slot, item.renderVertexCount, 0u);
-                GpuDispatch(ctx, SoftBodyDeformPositionsDirectKernel, item.renderVertexCount, this.m_particlesSrv, vertMap, outPos, item.particleOffset, item.worldToLocal);
-            }
-            if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
-                return false;
-        }
-        return true;
-    }
+GpuSpan<ElemT> MakeSoftBodyGpuSpan<ElemT>(in GpuBuffer<ElemT> buf, in u32 count){
+    return GpuSpan<ElemT>(buf.slot, count, 0u);
 }
 
-class SoftBodyDeformNormalsAndMeshletBoundsTask{
-    private mut GraphicsRuntime m_graphics;
-    private mut GpuKernelPipelineCache m_pipelineCache;
-    private Span<SoftBodyGpuDeformDispatchItem> m_items;
-
-    public SoftBodyDeformNormalsAndMeshletBoundsTask(
-        mut GraphicsRuntime graphics,
-        mut GpuKernelPipelineCache pipelineCache,
-        in Span<SoftBodyGpuDeformDispatchItem> items
-    ){
-        this.m_graphics = graphics;
-        this.m_pipelineCache = pipelineCache;
-        this.m_items = items;
+b8 RecordSoftBodyDeformPositionsBatch(
+    mut GpuKernelCommandContext ctx,
+    in Span<SoftBodyGpuDeformDispatchItem> items
+){
+    for(usize i = 0u; i < items.size(); ++i){
+        in SoftBodyGpuDeformDispatchItem item = items[i];
+        if(item.renderVertexCount == 0u)
+            continue;
+        if(!item.particlesSrv.valid())
+            return false;
+        GpuSpan<f32x3u> outPos = MakeSoftBodyGpuSpan<f32x3u>(item.deformGpu.positionUav, item.renderVertexCount);
+        if(item.deformGpu.useCage){
+            const GpuSpan<u32x4> cageIdx = MakeSoftBodyGpuSpan<u32x4>(item.deformGpu.cageParticleIndicesSrv, item.renderVertexCount);
+            const GpuSpan<f32x4> cageBary = MakeSoftBodyGpuSpan<f32x4>(item.deformGpu.cageBaryWeightsSrv, item.renderVertexCount);
+            GpuDispatch(ctx, SoftBodyDeformPositionsCageKernel, item.renderVertexCount, item.particlesSrv, cageIdx, cageBary, outPos, item.particleOffset, item.worldToLocal);
+        }
+        else{
+            const GpuSpan<u32> vertMap = MakeSoftBodyGpuSpan<u32>(item.deformGpu.vertToParticleSrv, item.renderVertexCount);
+            GpuDispatch(ctx, SoftBodyDeformPositionsDirectKernel, item.renderVertexCount, item.particlesSrv, vertMap, outPos, item.particleOffset, item.worldToLocal);
+        }
+        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+            return false;
     }
+    return true;
+}
 
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
+b8 RecordSoftBodyDeformNormalsAndMeshletBoundsBatch(
+    mut GpuKernelCommandContext ctx,
+    in Span<SoftBodyGpuDeformDispatchItem> items
+){
+    for(usize i = 0u; i < items.size(); ++i){
+        in SoftBodyGpuDeformDispatchItem item = items[i];
+        if(item.renderVertexCount == 0u || item.meshletCount == 0u)
+            continue;
 
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        GpuKernelCommandContext ctx(this.m_graphics, this.m_pipelineCache, commands);
-        for(usize i = 0u; i < this.m_items.size(); ++i){
-            in SoftBodyGpuDeformDispatchItem item = this.m_items[i];
-            if(item.renderVertexCount == 0u || item.meshletCount == 0u)
-                continue;
+        u32 hasUv0Flag = 0u;
+        if(item.deformGpu.hasUv0)
+            hasUv0Flag = 1u;
 
-            u32 hasUv0Flag = 0u;
-            if(item.deformGpu.hasUv0)
-                hasUv0Flag = 1u;
+        GpuSpan<u32x2u> outNorm = MakeSoftBodyGpuSpan<u32x2u>(item.deformGpu.normalUav, item.renderVertexCount);
+        GpuSpan<u32x2u> outTan = MakeSoftBodyGpuSpan<u32x2u>(item.deformGpu.tangentUav, item.renderVertexCount);
+        GpuDispatch(
+            ctx,
+            SoftBodyDeformNormalsKernel,
+            item.renderVertexCount,
+            item.deformGpu.positionSrv,
+            item.deformGpu.vertTriRangeSrv,
+            item.deformGpu.vertTriListSrv,
+            item.deformGpu.triIdxSrv,
+            item.deformGpu.uv0PaddedSrv,
+            outNorm,
+            outTan,
+            hasUv0Flag
+        );
+        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+            return false;
 
-            GpuSpan<u32x2u> outNorm(item.deformGpu.normalUav.slot, item.renderVertexCount, 0u);
-            GpuSpan<u32x2u> outTan(item.deformGpu.tangentUav.slot, item.renderVertexCount, 0u);
-            GpuDispatch(
-                ctx,
-                SoftBodyDeformNormalsKernel,
-                item.renderVertexCount,
-                item.deformGpu.positionSrv,
-                item.deformGpu.vertTriRangeSrv,
-                item.deformGpu.vertTriListSrv,
-                item.deformGpu.triIdxSrv,
-                item.deformGpu.uv0PaddedSrv,
-                outNorm,
-                outTan,
-                hasUv0Flag
-            );
-            if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
-                return false;
+        GpuBuffer<MeshletBounds> outMeshletBounds = item.deformGpu.meshletBoundsUav;
+        GpuBuffer<NwbRuntimeMeshBounds> outMeshletLocalBounds = item.deformGpu.meshletLocalBoundsUav;
+        GpuDispatchGroups(
+            ctx,
+            RuntimeMeshMeshletBoundsPipeline,
+            item.meshletCount,
+            1u,
+            1u,
+            item.deformGpu.positionSrv,
+            item.deformGpu.meshletDescSrv,
+            item.deformGpu.positionRefDeltasSrv,
+            item.deformGpu.localVertexRefsSrv,
+            item.deformGpu.primitiveIndicesSrv,
+            outMeshletBounds,
+            outMeshletLocalBounds,
+            item.meshletCount
+        );
+        if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+            return false;
+    }
+    return true;
+}
 
-            GpuBuffer<MeshletBounds> outMeshletBounds(item.deformGpu.meshletBoundsUav.slot);
-            GpuBuffer<NwbRuntimeMeshBounds> outMeshletLocalBounds(item.deformGpu.meshletLocalBoundsUav.slot);
+b8 RecordSoftBodyDeformRepackAndLocalBoundsBatch(
+    mut GpuKernelCommandContext ctx,
+    in Span<SoftBodyGpuDeformDispatchItem> items
+){
+    for(usize i = 0u; i < items.size(); ++i){
+        in SoftBodyGpuDeformDispatchItem item = items[i];
+        if(item.cornerCount > 0u && item.meshletCount > 0u){
+            GpuBuffer<NwbRayTracePackedVertexAttrib> outAttr = item.deformGpu.attributeUav;
             GpuDispatchGroups(
                 ctx,
-                SoftBodyDeformMeshletBoundsPipeline,
+                RuntimeMeshRepackNormalsPipeline,
                 item.meshletCount,
                 1u,
                 1u,
-                item.deformGpu.positionSrv,
-                item.deformGpu.meshletMetaSrv,
-                item.deformGpu.meshletVertListSrv,
-                item.deformGpu.meshletTriListSrv,
-                item.deformGpu.triIdxSrv,
-                outMeshletBounds,
-                outMeshletLocalBounds,
+                item.deformGpu.meshletDescSrv,
+                item.deformGpu.attributeRefDeltasSrv,
+                item.deformGpu.localVertexRefsSrv,
+                item.deformGpu.primitiveIndicesSrv,
+                item.deformGpu.normalSrv,
+                outAttr,
                 item.meshletCount
             );
             if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
                 return false;
         }
-        return true;
-    }
-}
-
-class SoftBodyDeformRepackAndLocalBoundsTask{
-    private mut GraphicsRuntime m_graphics;
-    private mut GpuKernelPipelineCache m_pipelineCache;
-    private Span<SoftBodyGpuDeformDispatchItem> m_items;
-
-    public SoftBodyDeformRepackAndLocalBoundsTask(
-        mut GraphicsRuntime graphics,
-        mut GpuKernelPipelineCache pipelineCache,
-        in Span<SoftBodyGpuDeformDispatchItem> items
-    ){
-        this.m_graphics = graphics;
-        this.m_pipelineCache = pipelineCache;
-        this.m_items = items;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        GpuKernelCommandContext ctx(this.m_graphics, this.m_pipelineCache, commands);
-        for(usize i = 0u; i < this.m_items.size(); ++i){
-            in SoftBodyGpuDeformDispatchItem item = this.m_items[i];
-            if(item.cornerCount > 0u){
-                const GpuSpan<u32> triSpan(item.deformGpu.triIdxSrv.slot, item.cornerCount, 0u);
-                GpuSpan<NwbRayTracePackedVertexAttrib> outAttr(item.deformGpu.attributeUav.slot, item.cornerCount, 0u);
-                GpuDispatch(ctx, SoftBodyDeformRepackNormalsKernel, item.cornerCount, triSpan, item.deformGpu.normalSrv, outAttr);
-                if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
-                    return false;
-            }
-            if(item.meshletCount > 0u){
-                GpuBuffer<NwbRuntimeMeshBounds> outLocalBounds(item.deformGpu.localBoundsUav.slot);
-                GpuDispatchGroups(
-                    ctx,
-                    SoftBodyDeformLocalBoundsPipeline,
-                    1u,
-                    1u,
-                    1u,
-                    item.deformGpu.meshletLocalBoundsSrv,
-                    outLocalBounds,
-                    item.meshletCount
-                );
-                if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
-                    return false;
-            }
+        if(item.meshletCount > 0u){
+            GpuBuffer<NwbRuntimeMeshBounds> outLocalBounds = item.deformGpu.localBoundsUav;
+            GpuDispatchGroups(
+                ctx,
+                RuntimeMeshLocalBoundsPipeline,
+                1u,
+                1u,
+                1u,
+                item.deformGpu.meshletLocalBoundsSrv,
+                outLocalBounds,
+                item.meshletCount,
+                s_RuntimeMeshLocalBoundsModeNone
+            );
+            if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
+                return false;
         }
-        return true;
     }
+    return true;
 }
 
 

@@ -42,10 +42,38 @@ extern StringView SlangCompilerBuildTag();
 [cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::Spirv15BaselineCapabilities")]
 extern Span<StringView> Spirv15BaselineCapabilities();
 
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::SpirvTargetProfileForCapabilities")]
+extern StringView SpirvTargetProfileForCapabilities(in u32 capabilityMask);
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::CollectSpirvCapabilitiesForMask")]
+extern void CollectSpirvCapabilitiesForMask(in u32 capabilityMask, mut Vector<StringView> outCapabilities);
+
 [cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ScanAdhdShaderSourceDirectives")]
 extern b8 ScanAdhdShaderSourceDirectives(
     in StringView sourceText,
     mut Vector<AdhdScannedSourceDirective> outDirectives
+);
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ScanAdhdInterfaceDispatchUsages")]
+extern b8 ScanAdhdInterfaceDispatchUsages(
+    in StringView sourceText,
+    mut Vector<String> outInterfaceNames
+);
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ExtractAdhdInterfaceImplClass")]
+extern b8 ExtractAdhdInterfaceImplClass(
+    in Path sourcePath,
+    in StringView targetInterfaceName,
+    mut String outClassName,
+    mut String outErrorMessage
+);
+
+[cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::FormatAdhdProgrammaticPipelineEntryPoint")]
+extern b8 FormatAdhdProgrammaticPipelineEntryPoint(
+    in StringView targetName,
+    in Span<StringView> templateArgs,
+    in StringView stageName,
+    mut String outEntryPoint
 );
 
 [cpp_header("<impl/assets_shader/adhd_shader_bridge.h>"), cpp_name("::NWB::Impl::ExtractAdhdShaderMetadataWithDefines")]
@@ -53,6 +81,8 @@ extern b8 ExtractAdhdShaderMetadataWithDefines(
     in Path sourcePath,
     in Path repoRoot,
     in Span<ShaderMacroDefinition> defines,
+    in Span<StringView> reservedDefines,
+    in StringView meshComputeEmulationDefine,
     mut Vector<AdhdExtractedShaderEntry> outEntries,
     mut String outErrorMessage
 );
@@ -61,6 +91,8 @@ extern b8 ExtractAdhdShaderMetadataWithDefines(
 extern b8 ExtractAdhdShaderMetadata(
     in Path sourcePath,
     in Path repoRoot,
+    in Span<StringView> reservedDefines,
+    in StringView meshComputeEmulationDefine,
     mut Vector<AdhdExtractedShaderEntry> outEntries,
     mut String outErrorMessage
 );
@@ -71,8 +103,11 @@ extern b8 CompileAdhdShaderToSlang(
     in StringView entryPoint,
     in Span<Path> includeDirectories,
     in Span<ShaderMacroDefinition> defines,
+    in Span<ShaderInterfaceDispatchTable> dispatchTables,
+    in Span<ShaderProgrammaticInstantiation> programmaticInstantiations,
+    in b8 emitOnlyProgrammaticGpuEntrypoints,
     mut String outSlangSource,
-    mut b8 outUsesRayQuery,
+    mut u32 outCapabilityMask,
     mut b8 outHasExternalIncludes,
     mut String outErrorMessage
 );

@@ -102,6 +102,7 @@ void CommandList::open(const CommandListResourceStateHandoff* initialStates){
     m_cachedDynamicGraphicsState = {};
     m_lastValidatedWriteBuffer = nullptr;
     m_lastValidatedWriteBufferPermanentState = ResourceStates::Unknown;
+    m_lastRetainedUploadLease = nullptr;
 
     if(!descriptionMatchesCreation()){
         rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("public description differs from resolved creation identity"));
@@ -409,6 +410,9 @@ void CommandList::abortRecordingAttemptWithoutCallbacks()noexcept{
     m_renderPassFramebuffer = nullptr;
     m_boundDescriptorBufferOffsets = {};
     m_hostReadbackBarrierTracker.clear();
+    m_lastValidatedWriteBuffer = nullptr;
+    m_lastValidatedWriteBufferPermanentState = ResourceStates::Unknown;
+    m_lastRetainedUploadLease = nullptr;
 #if defined(NWB_DEBUG)
     m_taskCapabilitiesUsed = GpuQueueCapability::None;
     m_taskDeclaredCapabilities = GpuQueueCapability::None;
@@ -449,8 +453,10 @@ void CommandList::clearDirtyPipelineStates(const u8 keepMask)noexcept{
         m_currentMeshletState.dynamicStencilRefValue = 0u;
         m_hasBoundMeshletState = false;
     }
-    if((clearMask & s_DirtyRayTracingState) != 0u)
+    if((clearMask & s_DirtyRayTracingState) != 0u){
         m_currentRayTracingState.shaderTable = nullptr;
+        m_currentRayTracingState.indirectParams = nullptr;
+    }
 
     m_dirtyPipelineStateMask &= keepMask;
 }
@@ -490,8 +496,8 @@ void CommandList::clearStateInternal(){
     m_cachedDynamicGraphicsState = {};
     m_lastValidatedWriteBuffer = nullptr;
     m_lastValidatedWriteBufferPermanentState = ResourceStates::Unknown;
+    m_lastRetainedUploadLease = nullptr;
     m_barrierBatchDepth = 0u;
-    m_enableAutomaticBarriers = true;
 #if defined(NWB_DEBUG)
     m_taskCapabilitiesUsed = GpuQueueCapability::None;
     m_taskDeclaredCapabilities = GpuQueueCapability::None;
@@ -662,6 +668,14 @@ void CommandList::abandonUnsubmittedUploadChunks()noexcept{
     m_device.forEachUploadManager(usedMask, [&](UploadManager& manager)noexcept{
         manager.abandonChunks(ownerQueue, &owner, nativeRecordingID);
     });
+}
+
+b8 CommandList::addSubmissionCallback(const CommandListSubmissionCallback& callback){
+    if(!callback.valid() || !m_currentCmdBuf || m_commandRecordingFailed || !matchesNativeLeaseIdentity())
+        return false;
+
+    m_currentCmdBuf->appendSubmissionCallback(callback);
+    return true;
 }
 
 

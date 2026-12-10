@@ -224,6 +224,31 @@ Span<const AStringView> Spirv15BaselineCapabilities()noexcept{
     return Span<const AStringView>(s_Spirv15BaselineCapabilities.data(), s_Spirv15BaselineCapabilities.size());
 }
 
+AStringView SpirvTargetProfileForCapabilities(const u32 capabilityMask)noexcept{
+    using namespace Core::Metascript::Adhd;
+    for(const ShaderCapabilityInfo& entry : s_ShaderCapabilityTable){
+        if((capabilityMask & entry.bit) != 0u && entry.requiresSpirv16)
+            return s_Spirv16TargetProfile;
+    }
+    return s_Spirv15TargetProfile;
+}
+
+void CollectSpirvCapabilitiesForMask(const u32 capabilityMask, Vector<AStringView, ::ArenaBase>& outCapabilities){
+    outCapabilities.clear();
+    using namespace Core::Metascript::Adhd;
+    b8 addedMemoryModel = false;
+    for(const ShaderCapabilityInfo& entry : s_ShaderCapabilityTable){
+        if((capabilityMask & entry.bit) == 0u)
+            continue;
+        if(entry.requiresVulkanMemoryModel && !addedMemoryModel){
+            outCapabilities.push_back(s_SpvVulkanMemoryModelCapability);
+            outCapabilities.push_back(s_SpvReplicatedCompositesCapability);
+            addedMemoryModel = true;
+        }
+        outCapabilities.push_back(entry.slangCapability);
+    }
+}
+
 b8 ScanAdhdShaderSourceDirectives(
     const AStringView sourceText,
     Vector<AdhdScannedSourceDirective, ::ArenaBase>& outDirectives
@@ -249,6 +274,128 @@ b8 ScanAdhdShaderSourceDirectives(
         dst.kind = static_cast<ShaderBinaryPayload::IncludeKind::Enum>(static_cast<u8>(src.kind));
         dst.isSlangHeader = src.isSlangHeader;
     }
+    return true;
+}
+
+b8 ScanAdhdInterfaceDispatchUsages(
+    const AStringView sourceText,
+    Vector<AString<::ArenaBase>, ::ArenaBase>& outInterfaceNames
+){
+    using namespace Core::Metascript;
+
+    outInterfaceNames.clear();
+    MetaArena metaArena(__hidden_adhd_shader_bridge::s_BridgeArenaName);
+    MVector<MString> scanned(metaArena);
+    if(!Adhd::ShaderMetadataExtractor::ScanInterfaceDispatchUsages(
+        MStringView(sourceText.data(), sourceText.size()),
+        metaArena,
+        scanned
+    ))
+        return false;
+
+    ::ArenaBase& outArena = outInterfaceNames.get_allocator().arena();
+    outInterfaceNames.reserve(scanned.size());
+    for(const MString& name : scanned)
+        outInterfaceNames.emplace_back(name.data(), name.size(), outArena);
+    return true;
+}
+
+b8 ExtractAdhdInterfaceImplClass(
+    const ::Path<::ArenaBase>& sourcePath,
+    const AStringView targetInterfaceName,
+    AString<::ArenaBase>& outClassName,
+    AString<::ArenaBase>& outErrorMessage
+){
+    using namespace Core::Metascript;
+
+    outClassName.clear();
+    outErrorMessage.clear();
+
+    MetaArena metaArena(__hidden_adhd_shader_bridge::s_BridgeArenaName);
+    __hidden_adhd_shader_bridge::MetaPath effectiveSourcePath(metaArena);
+    MString sourceGeneric(metaArena);
+    MString sourceText(metaArena);
+    if(!Adhd::ReadAdhdBridgeSourceFile(
+        sourcePath.native(),
+        true,
+        "ADHD interface implementation source",
+        metaArena,
+        effectiveSourcePath,
+        sourceGeneric,
+        sourceText,
+        outErrorMessage
+    ))
+        return false;
+
+    MVector<MString> classNames(metaArena);
+    MVector<ParseError> errors(metaArena);
+    if(!Adhd::ShaderMetadataExtractor::ExtractInterfaceImplementers(
+        MStringView(sourceText.data(), sourceText.size()),
+        MStringView(targetInterfaceName.data(), targetInterfaceName.size()),
+        metaArena,
+        classNames,
+        errors
+    )){
+        Adhd::FormatAdhdBridgeErrors(AStringView(sourceGeneric.data(), sourceGeneric.size()), errors, "ADHD interface implementation scan failed", outErrorMessage);
+        return false;
+    }
+
+    if(classNames.empty()){
+        outErrorMessage.assign("ADHD source '");
+        outErrorMessage.append(sourceGeneric.data(), sourceGeneric.size());
+        outErrorMessage.append("' defines no concrete class implementing '");
+        outErrorMessage.append(targetInterfaceName.data(), targetInterfaceName.size());
+        outErrorMessage.push_back('\'');
+        return false;
+    }
+    if(classNames.size() > 1u){
+        outErrorMessage.assign("ADHD source '");
+        outErrorMessage.append(sourceGeneric.data(), sourceGeneric.size());
+        outErrorMessage.append("' defines multiple classes implementing '");
+        outErrorMessage.append(targetInterfaceName.data(), targetInterfaceName.size());
+        outErrorMessage.push_back('\'');
+        return false;
+    }
+
+    outClassName.assign(classNames[0].data(), classNames[0].size());
+    return true;
+}
+
+b8 FormatAdhdProgrammaticPipelineEntryPoint(
+    const AStringView targetName,
+    const Span<const AStringView> templateArgs,
+    const AStringView stageName,
+    AString<::ArenaBase>& outEntryPoint
+){
+    using namespace Core::Metascript;
+
+    outEntryPoint.clear();
+    if(targetName.empty() || templateArgs.empty() || stageName.empty())
+        return false;
+
+    MetaArena metaArena(__hidden_adhd_shader_bridge::s_BridgeArenaName);
+    MString canonicalArgSig(metaArena);
+    for(usize i = 0u; i < templateArgs.size(); ++i){
+        if(templateArgs[i].empty())
+            return false;
+        if(i > 0u)
+            canonicalArgSig.push_back(',');
+        canonicalArgSig.append(templateArgs[i].data(), templateArgs[i].size());
+    }
+
+    const MString mangledSuffix = Adhd::ShaderMetadataExtractor::FormatGpuTemplateMangledSuffix(
+        MStringView(canonicalArgSig.data(), canonicalArgSig.size()),
+        metaArena
+    );
+    const MString mangledBase = Adhd::ShaderMetadataExtractor::FormatGpuTemplateEntryBase(
+        MStringView(targetName.data(), targetName.size()),
+        MStringView(mangledSuffix.data(), mangledSuffix.size()),
+        metaArena
+    );
+    outEntryPoint.reserve(mangledBase.size() + 1u + stageName.size());
+    outEntryPoint.append(mangledBase.data(), mangledBase.size());
+    outEntryPoint.push_back('_');
+    outEntryPoint.append(stageName.data(), stageName.size());
     return true;
 }
 
@@ -284,6 +431,8 @@ b8 ExtractAdhdShaderMetadataWithDefinesViews(
     const TStringView sourcePathText,
     const TStringView repoRootText,
     const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
+    const Span<const AStringView> reservedDefines,
+    const AStringView meshComputeEmulationDefine,
     Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
     AString<::ArenaBase>& outErrorMessage
 ){
@@ -308,31 +457,45 @@ b8 ExtractAdhdShaderMetadataWithDefinesViews(
     ))
         return false;
 
+    MVector<MStringView> includeDirsGeneric(metaArena);
+    MString repoGeneric(metaArena);
     MStringView relPath(sourceGeneric.data(), sourceGeneric.size());
     if(!repoRootText.empty()){
         const __hidden_adhd_shader_bridge::MetaPath localRepoPath(metaArena, repoRootText);
         const auto resolvedRepo = ResolveComparisonPath(localRepoPath);
         const __hidden_adhd_shader_bridge::MetaPath& effectiveRepoPath = resolvedRepo ? *resolvedRepo : localRepoPath;
-        MString repoGeneric = PathToGenericString<MChar>(metaArena, effectiveRepoPath);
+        repoGeneric = PathToGenericString<MChar>(metaArena, effectiveRepoPath);
         while(repoGeneric.size() > 1u && repoGeneric.back() == '/')
             repoGeneric.pop_back();
-        if(!repoGeneric.empty() && relPath.size() > repoGeneric.size() + 1u){
-            const MStringView prefix(repoGeneric.data(), repoGeneric.size());
-            if(SameGenericPrefixText(relPath.substr(0u, prefix.size()), prefix) && relPath[prefix.size()] == '/')
-                relPath.remove_prefix(prefix.size() + 1u);
+        if(!repoGeneric.empty()){
+            includeDirsGeneric.push_back(MStringView(repoGeneric.data(), repoGeneric.size()));
+            if(relPath.size() > repoGeneric.size() + 1u){
+                const MStringView prefix(repoGeneric.data(), repoGeneric.size());
+                if(SameGenericPrefixText(relPath.substr(0u, prefix.size()), prefix) && relPath[prefix.size()] == '/')
+                    relPath.remove_prefix(prefix.size() + 1u);
+            }
         }
     }
 
+    const MString parentDirGeneric = PathToGenericString<MChar>(metaArena, effectiveSourcePath.parentPath());
+    Adhd::AdhdBridgeIncludeResolver resolver(
+        MStringView(parentDirGeneric.data(), parentDirGeneric.size()),
+        Span<const MStringView>(includeDirsGeneric.data(), includeDirsGeneric.size()),
+        metaArena
+    );
+
     const MVector<MString> macroDefs = __hidden_adhd_shader_bridge::BuildMacroDefinitions(metaArena, defines);
-    static constexpr Array<MStringView, 3u> s_ImplReservedShaderDefines = {{
-        "NWB_CAUSTIC_PHOTON_TRANSPORT",
-        "NWB_CSG_ENABLED",
-        "NWB_MESH_SHADER_EMULATION_COMPUTE",
-    }};
+    MVector<MStringView> reservedDefineViews(metaArena);
+    reservedDefineViews.reserve(reservedDefines.size());
+    for(const AStringView def : reservedDefines){
+        if(!def.empty())
+            reservedDefineViews.push_back(MStringView(def.data(), def.size()));
+    }
     Adhd::ShaderMetadataOptions metaOpts;
     metaOpts.macroDefinitions = Span<const MString>(macroDefs.data(), macroDefs.size());
-    metaOpts.reservedDefines = Span<const MStringView>(s_ImplReservedShaderDefines.data(), s_ImplReservedShaderDefines.size());
-    metaOpts.meshComputeEmulationDefine = "NWB_MESH_SHADER_EMULATION_COMPUTE";
+    metaOpts.reservedDefines = Span<const MStringView>(reservedDefineViews.data(), reservedDefineViews.size());
+    metaOpts.meshComputeEmulationDefine = MStringView(meshComputeEmulationDefine.data(), meshComputeEmulationDefine.size());
+    metaOpts.includeResolver = &resolver;
     MVector<Adhd::ExtractedShaderEntry> extracted(metaArena);
     MVector<ParseError> errors(metaArena);
     if(!Adhd::ShaderMetadataExtractor::ExtractFromSource(
@@ -387,15 +550,18 @@ b8 CompileAdhdShaderToSlang(
     const AStringView entryPoint,
     const Span<const ::Path<::ArenaBase>> includeDirectories,
     const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
+    const Span<const ShaderBinaryPayload::ShaderInterfaceDispatchTable> dispatchTables,
+    const Span<const ShaderBinaryPayload::ShaderProgrammaticInstantiation> programmaticInstantiations,
+    const b8 emitOnlyProgrammaticGpuEntrypoints,
     AString<::ArenaBase>& outSlangSource,
-    b8& outUsesRayQuery,
+    u32& outCapabilityMask,
     b8& outHasExternalIncludes,
     AString<::ArenaBase>& outErrorMessage
 ){
     using namespace Core::Metascript;
 
     outSlangSource.clear();
-    outUsesRayQuery = false;
+    outCapabilityMask = 0u;
     outHasExternalIncludes = false;
     outErrorMessage.clear();
 
@@ -417,7 +583,6 @@ b8 CompileAdhdShaderToSlang(
 
     const MString parentDirGeneric = PathToGenericString<MChar>(metaArena, effectiveSourcePath.parentPath());
     Adhd::AdhdBridgeIncludeResolver resolver(
-        true,
         MStringView(parentDirGeneric.data(), parentDirGeneric.size()),
         includeDirectories,
         metaArena
@@ -432,16 +597,74 @@ b8 CompileAdhdShaderToSlang(
     for(const MString& dir : resolver.includeDirs())
         slangIncludeDirs.push_back(dir);
 
+    MVector<MVector<Adhd::Compiler::InterfaceDispatchEntry>> dispatchEntryStorage(metaArena);
+    dispatchEntryStorage.reserve(dispatchTables.size());
+    MVector<Adhd::Compiler::InterfaceDispatchTable> compilerTables(metaArena);
+    compilerTables.reserve(dispatchTables.size());
+    for(const ShaderBinaryPayload::ShaderInterfaceDispatchTable& srcTable : dispatchTables){
+        MVector<Adhd::Compiler::InterfaceDispatchEntry>& dstEntries = dispatchEntryStorage.emplace_back(metaArena);
+        dstEntries.reserve(srcTable.entries.size());
+        for(const ShaderBinaryPayload::ShaderInterfaceDispatchEntry& srcEntry : srcTable.entries){
+            dstEntries.push_back(Adhd::Compiler::InterfaceDispatchEntry{
+                srcEntry.dispatchId,
+                MStringView(srcEntry.className.data(), srcEntry.className.size()),
+                MStringView(srcEntry.sourcePath.data(), srcEntry.sourcePath.size())
+            });
+        }
+        compilerTables.push_back(Adhd::Compiler::InterfaceDispatchTable{
+            MStringView(srcTable.interfaceName.data(), srcTable.interfaceName.size()),
+            Span<const Adhd::Compiler::InterfaceDispatchEntry>(dstEntries.data(), dstEntries.size())
+        });
+    }
+
+    MVector<MVector<MString>> instTemplateArgStorage(metaArena);
+    MVector<MVector<MString>> instExtraModuleStorage(metaArena);
+    instTemplateArgStorage.reserve(programmaticInstantiations.size());
+    instExtraModuleStorage.reserve(programmaticInstantiations.size());
+    MVector<Adhd::Compiler::ProgrammaticGpuInstantiation> compilerInsts(metaArena);
+    compilerInsts.reserve(programmaticInstantiations.size());
+    for(const ShaderBinaryPayload::ShaderProgrammaticInstantiation& srcInst : programmaticInstantiations){
+        MVector<MString>& dstArgs = instTemplateArgStorage.emplace_back(metaArena);
+        dstArgs.reserve(srcInst.templateArgs.size());
+        for(const AString<::ArenaBase>& arg : srcInst.templateArgs)
+            dstArgs.emplace_back(arg.data(), arg.size(), metaArena);
+        MVector<MString>& dstModules = instExtraModuleStorage.emplace_back(metaArena);
+        dstModules.reserve(srcInst.extraModulePaths.size());
+        for(const AString<::ArenaBase>& mod : srcInst.extraModulePaths)
+            dstModules.emplace_back(mod.data(), mod.size(), metaArena);
+
+        MStringView optText = "default";
+        if(srcInst.optimizationLevel == ShaderBinaryPayload::ShaderOptimizationLevel::None)
+            optText = "none";
+        else if(srcInst.optimizationLevel == ShaderBinaryPayload::ShaderOptimizationLevel::High)
+            optText = "high";
+        else if(srcInst.optimizationLevel == ShaderBinaryPayload::ShaderOptimizationLevel::Maximal)
+            optText = "maximal";
+
+        compilerInsts.push_back(Adhd::Compiler::ProgrammaticGpuInstantiation{
+            MStringView(srcInst.targetName.data(), srcInst.targetName.size()),
+            Span<const MString>(dstArgs.data(), dstArgs.size()),
+            Span<const MString>(dstModules.data(), dstModules.size()),
+            MStringView(srcInst.shaderCustomName.data(), srcInst.shaderCustomName.size()),
+            optText,
+            srcInst.hasShaderOpt
+        });
+    }
+
     Adhd::Compiler::CompileOptions options;
     options.source = MStringView(sourceText.data(), sourceText.size());
     options.virtualFilePath = MStringView(sourceGeneric.data(), sourceGeneric.size());
     options.includeResolver = &resolver;
     options.macroDefinitions = Span<const MString>(macroDefs.data(), macroDefs.size());
+    options.cppIncludeDirectories = Span<const MString>(slangIncludeDirs.data(), slangIncludeDirs.size());
+    options.cppDefines = Span<const MString>(macroDefs.data(), macroDefs.size());
     options.slangIncludeDirectories = Span<const MString>(slangIncludeDirs.data(), slangIncludeDirs.size());
     options.slangDefines = Span<const MString>(macroDefs.data(), macroDefs.size());
-    options.enableAutoProjectCppIncludes = false;
+    options.interfaceDispatchTables = Span<const Adhd::Compiler::InterfaceDispatchTable>(compilerTables.data(), compilerTables.size());
+    options.programmaticGpuInstantiations = Span<const Adhd::Compiler::ProgrammaticGpuInstantiation>(compilerInsts.data(), compilerInsts.size());
+    options.enableAutoProjectCppIncludes = true;
     options.emitCpp = false;
-    options.allowShaderFragmentIncludes = true;
+    options.emitOnlyProgrammaticGpuEntrypoints = emitOnlyProgrammaticGpuEntrypoints;
 
     Adhd::CompileResult result(metaArena);
     if(!Adhd::Compiler::Compile(options, metaArena, result)){
@@ -460,10 +683,7 @@ b8 CompileAdhdShaderToSlang(
     for(const Adhd::CompiledShaderEntrypointInfo& info : result.slangMetadata.entrypoints){
         if(!epView.empty() && MStringView(info.entryPoint.data(), info.entryPoint.size()) != epView)
             continue;
-        if((info.capabilityMask & Adhd::ShaderCapabilityBit::SpvRayQueryKHR) != 0u){
-            outUsesRayQuery = true;
-            break;
-        }
+        outCapabilityMask |= info.capabilityMask;
     }
 
     outSlangSource.assign(result.generatedSlang.data(), result.generatedSlang.size());
@@ -547,21 +767,35 @@ b8 CompileSlangSourceToSpirv(
         return false;
     }
 
-    sessionDesc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
+    if(sessionDesc.defaultMatrixLayoutMode == SLANG_MATRIX_LAYOUT_MODE_UNKNOWN)
+        sessionDesc.defaultMatrixLayoutMode = SLANG_MATRIX_LAYOUT_COLUMN_MAJOR;
 
     const __hidden_adhd_shader_bridge::MetaPath sourceParent = localSourcePath.parentPath();
     MVector<MString> searchPathStrings(metaArena);
-    searchPathStrings.reserve((sourceParent.empty() ? 0u : 1u) + includeDirectories.size());
+    searchPathStrings.reserve((sourceParent.empty() ? 0u : 1u) + includeDirectories.size() + static_cast<usize>(sessionDesc.searchPathCount > 0 ? sessionDesc.searchPathCount : 0));
+    const auto appendUniqueSearchPath = [&](const MStringView dirText){
+        if(dirText.empty())
+            return;
+        for(const MString& existing : searchPathStrings){
+            if(MStringView(existing.data(), existing.size()) == dirText)
+                return;
+        }
+        searchPathStrings.emplace_back(dirText.data(), dirText.size(), metaArena);
+    };
     if(!sourceParent.empty()){
-        MString parentText = PathToGenericString<MChar>(metaArena, sourceParent);
-        if(!parentText.empty())
-            searchPathStrings.push_back(Move(parentText));
+        const MString parentText = PathToGenericString<MChar>(metaArena, sourceParent);
+        appendUniqueSearchPath(MStringView(parentText.data(), parentText.size()));
     }
     for(const ::Path<::ArenaBase>& dir : includeDirectories){
         const __hidden_adhd_shader_bridge::MetaPath localDir(metaArena, dir);
-        MString dirText = PathToGenericString<MChar>(metaArena, localDir);
-        if(!dirText.empty())
-            searchPathStrings.push_back(Move(dirText));
+        const MString dirText = PathToGenericString<MChar>(metaArena, localDir);
+        appendUniqueSearchPath(MStringView(dirText.data(), dirText.size()));
+    }
+    if(sessionDesc.searchPaths && sessionDesc.searchPathCount > 0){
+        for(SlangInt si = 0; si < sessionDesc.searchPathCount; ++si){
+            if(sessionDesc.searchPaths[si] && sessionDesc.searchPaths[si][0] != '\0')
+                appendUniqueSearchPath(MStringView(sessionDesc.searchPaths[si]));
+        }
     }
     MVector<const char*> searchPathPtrs(metaArena);
     searchPathPtrs.reserve(searchPathStrings.size());
@@ -572,20 +806,38 @@ b8 CompileSlangSourceToSpirv(
 
     MVector<MString> macroNames(metaArena);
     MVector<MString> macroValues(metaArena);
-    macroNames.reserve(defines.size() + (defineFinalMacro ? 1u : 0u));
-    macroValues.reserve(defines.size() + (defineFinalMacro ? 1u : 0u));
-    if(defineFinalMacro){
-        macroNames.emplace_back("NWB_FINAL", metaArena);
-        macroValues.emplace_back("1", metaArena);
+    macroNames.reserve(defines.size() + (defineFinalMacro ? 1u : 0u) + static_cast<usize>(sessionDesc.preprocessorMacroCount > 0 ? sessionDesc.preprocessorMacroCount : 0));
+    macroValues.reserve(macroNames.capacity());
+    const auto upsertMacro = [&](const MStringView name, const MStringView value){
+        if(name.empty())
+            return;
+        for(usize mi = 0u; mi < macroNames.size(); ++mi){
+            if(MStringView(macroNames[mi].data(), macroNames[mi].size()) == name){
+                macroValues[mi].assign(value.data(), value.size());
+                return;
+            }
+        }
+        macroNames.emplace_back(name.data(), name.size(), metaArena);
+        macroValues.emplace_back(value.data(), value.size(), metaArena);
+    };
+    if(sessionDesc.preprocessorMacros && sessionDesc.preprocessorMacroCount > 0){
+        for(SlangInt mi = 0; mi < sessionDesc.preprocessorMacroCount; ++mi){
+            const slang::PreprocessorMacroDesc& parsedMacro = sessionDesc.preprocessorMacros[mi];
+            if(!parsedMacro.name || parsedMacro.name[0] == '\0')
+                continue;
+            upsertMacro(
+                MStringView(parsedMacro.name),
+                (parsedMacro.value && parsedMacro.value[0] != '\0') ? MStringView(parsedMacro.value) : MStringView("1")
+            );
+        }
     }
+    if(defineFinalMacro)
+        upsertMacro("NWB_FINAL", "1");
     for(const ShaderBinaryPayload::ShaderMacroDefinition& def : defines){
-        if(def.name.empty())
-            continue;
-        macroNames.emplace_back(def.name.data(), def.name.size(), metaArena);
-        if(!def.value.empty())
-            macroValues.emplace_back(def.value.data(), def.value.size(), metaArena);
-        else
-            macroValues.emplace_back("1", metaArena);
+        upsertMacro(
+            MStringView(def.name.data(), def.name.size()),
+            def.value.empty() ? MStringView("1") : MStringView(def.value.data(), def.value.size())
+        );
     }
     MVector<slang::PreprocessorMacroDesc> macroDescs(metaArena);
     macroDescs.reserve(macroNames.size());

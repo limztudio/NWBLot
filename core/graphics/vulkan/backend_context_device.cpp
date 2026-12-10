@@ -45,6 +45,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_meshShaderFeatureEnabled = false;
     m_accelerationStructureFeatureEnabled = false;
     m_rayTracingPipelineFeatureEnabled = false;
+    m_rayTracingPipelineTraceRaysIndirectFeatureEnabled = false;
     m_rayQueryFeatureEnabled = false;
     m_opacityMicromapFeatureEnabled = false;
     m_clusterAccelerationStructureFeatureEnabled = false;
@@ -52,6 +53,14 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_rayTracingInvocationReorderExtFeatureEnabled = false;
     m_cooperativeVectorFeatureEnabled = false;
     m_cooperativeVectorTrainingFeatureEnabled = false;
+    m_subgroupSizeControlFeatureEnabled = false;
+    m_computeFullSubgroupsFeatureEnabled = false;
+    m_bufferFloat32AtomicAddEnabled = false;
+    m_sharedFloat32AtomicAddEnabled = false;
+    m_imageFloat32AtomicAddEnabled = false;
+    m_bufferFloat32AtomicMinMaxEnabled = false;
+    m_sharedFloat32AtomicMinMaxEnabled = false;
+    m_imageFloat32AtomicMinMaxEnabled = false;
     m_meshTaskShaderSupported = false;
     m_rayTracingSpheresSupported = false;
     m_rayTracingLinearSweptSpheresSupported = false;
@@ -124,6 +133,8 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_rendererString = ConvertString(m_arena, deviceName);
 
     const b8 coopVecExtensionEnabled = isDeviceExtensionEnabled(VK_NV_COOPERATIVE_VECTOR_EXTENSION_NAME);
+    const b8 atomicFloatExtensionEnabled = isDeviceExtensionEnabled(VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME);
+    const b8 atomicFloat2ExtensionEnabled = isDeviceExtensionEnabled(VK_EXT_SHADER_ATOMIC_FLOAT_2_EXTENSION_NAME);
 
     const b8 diagnosticsConfigExtensionEnabled = isDeviceExtensionEnabled(VK_NV_DEVICE_DIAGNOSTICS_CONFIG_EXTENSION_NAME);
     const b8 aftermathRequested = m_deviceParams.enableGpuCrashDiagnostics && physicalDeviceProperties.vendorID == s_NvidiaVendorId;
@@ -162,6 +173,14 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     VkPhysicalDeviceCooperativeVectorFeaturesNV cooperativeVectorFeatures = VulkanDetail::MakeVkFeatureStruct<VkPhysicalDeviceCooperativeVectorFeaturesNV>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_COOPERATIVE_VECTOR_FEATURES_NV);
     if(coopVecExtensionEnabled)
         VulkanDetail::AppendFeatureStruct(pNext, cooperativeVectorFeatures);
+
+    VkPhysicalDeviceShaderAtomicFloatFeaturesEXT shaderAtomicFloatFeatures = VulkanDetail::MakeVkFeatureStruct<VkPhysicalDeviceShaderAtomicFloatFeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_FEATURES_EXT);
+    if(atomicFloatExtensionEnabled)
+        VulkanDetail::AppendFeatureStruct(pNext, shaderAtomicFloatFeatures);
+
+    VkPhysicalDeviceShaderAtomicFloat2FeaturesEXT shaderAtomicFloat2Features = VulkanDetail::MakeVkFeatureStruct<VkPhysicalDeviceShaderAtomicFloat2FeaturesEXT>(VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SHADER_ATOMIC_FLOAT_2_FEATURES_EXT);
+    if(atomicFloat2ExtensionEnabled)
+        VulkanDetail::AppendFeatureStruct(pNext, shaderAtomicFloat2Features);
 
     Array<b8, s_OptionalDeviceFeatureCount> queriedOptionalFeatures = {};
     for(const auto& [_, feature] : m_enabledExtensions.device){
@@ -229,6 +248,7 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     m_meshShaderFeatureEnabled = m_deviceParams.enableNativeMeshShaders && isDeviceExtensionEnabled(VK_EXT_MESH_SHADER_EXTENSION_NAME) && requestedOptionalFeatures.meshShader.meshShader == VK_TRUE;
     m_accelerationStructureFeatureEnabled = isDeviceExtensionEnabled(VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME) && requestedOptionalFeatures.accelerationStructure.accelerationStructure == VK_TRUE;
     m_rayTracingPipelineFeatureEnabled = isDeviceExtensionEnabled(VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME) && requestedOptionalFeatures.rayTracingPipeline.rayTracingPipeline == VK_TRUE;
+    m_rayTracingPipelineTraceRaysIndirectFeatureEnabled = m_rayTracingPipelineFeatureEnabled && requestedOptionalFeatures.rayTracingPipeline.rayTracingPipelineTraceRaysIndirect == VK_TRUE;
     m_rayQueryFeatureEnabled = isDeviceExtensionEnabled(VK_KHR_RAY_QUERY_EXTENSION_NAME) && requestedOptionalFeatures.rayQuery.rayQuery == VK_TRUE;
     m_opacityMicromapFeatureEnabled = isDeviceExtensionEnabled(VK_EXT_OPACITY_MICROMAP_EXTENSION_NAME) && requestedOptionalFeatures.opacityMicromap.micromap == VK_TRUE;
     m_clusterAccelerationStructureFeatureEnabled = isDeviceExtensionEnabled(VK_NV_CLUSTER_ACCELERATION_STRUCTURE_EXTENSION_NAME) && requestedOptionalFeatures.clusterAccelerationStructure.clusterAccelerationStructure == VK_TRUE;
@@ -300,6 +320,10 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     vulkan13features.maintenance4 = supportedVulkan13Features.maintenance4;
     vulkan13features.dynamicRendering = supportedVulkan13Features.dynamicRendering;
     vulkan13features.textureCompressionASTC_HDR = supportedVulkan13Features.textureCompressionASTC_HDR;
+    vulkan13features.subgroupSizeControl = supportedVulkan13Features.subgroupSizeControl;
+    vulkan13features.computeFullSubgroups = supportedVulkan13Features.computeFullSubgroups;
+    m_subgroupSizeControlFeatureEnabled = vulkan13features.subgroupSizeControl == VK_TRUE;
+    m_computeFullSubgroupsFeatureEnabled = vulkan13features.computeFullSubgroups == VK_TRUE;
 
     pNext = nullptr;
     Array<b8, s_OptionalDeviceFeatureCount> enabledOptionalFeatures = {};
@@ -309,8 +333,32 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     if(coopVecExtensionEnabled && cooperativeVectorFeatures.cooperativeVector)
         VulkanDetail::AppendFeatureStruct(pNext, cooperativeVectorFeatures);
 
+    const b8 hasBufferFloat32AtomicAdd = atomicFloatExtensionEnabled && shaderAtomicFloatFeatures.shaderBufferFloat32AtomicAdd == VK_TRUE;
+    const b8 hasSharedFloat32AtomicAdd = atomicFloatExtensionEnabled && shaderAtomicFloatFeatures.shaderSharedFloat32AtomicAdd == VK_TRUE;
+    const b8 hasImageFloat32AtomicAdd = atomicFloatExtensionEnabled && shaderAtomicFloatFeatures.shaderImageFloat32AtomicAdd == VK_TRUE;
+    const b8 hasAtomicFloatAddSupport = hasBufferFloat32AtomicAdd || hasSharedFloat32AtomicAdd || hasImageFloat32AtomicAdd;
+    if(hasAtomicFloatAddSupport){
+        shaderAtomicFloatFeatures.pNext = nullptr;
+        VulkanDetail::AppendFeatureStruct(pNext, shaderAtomicFloatFeatures);
+    }
+
+    const b8 hasBufferFloat32AtomicMinMax = atomicFloat2ExtensionEnabled && shaderAtomicFloat2Features.shaderBufferFloat32AtomicMinMax == VK_TRUE;
+    const b8 hasSharedFloat32AtomicMinMax = atomicFloat2ExtensionEnabled && shaderAtomicFloat2Features.shaderSharedFloat32AtomicMinMax == VK_TRUE;
+    const b8 hasImageFloat32AtomicMinMax = atomicFloat2ExtensionEnabled && shaderAtomicFloat2Features.shaderImageFloat32AtomicMinMax == VK_TRUE;
+    const b8 hasAtomicFloat2MinMaxSupport = hasBufferFloat32AtomicMinMax || hasSharedFloat32AtomicMinMax || hasImageFloat32AtomicMinMax;
+    if(hasAtomicFloat2MinMaxSupport){
+        shaderAtomicFloat2Features.pNext = nullptr;
+        VulkanDetail::AppendFeatureStruct(pNext, shaderAtomicFloat2Features);
+    }
+
     m_cooperativeVectorFeatureEnabled = coopVecExtensionEnabled && cooperativeVectorFeatures.cooperativeVector == VK_TRUE;
     m_cooperativeVectorTrainingFeatureEnabled = m_cooperativeVectorFeatureEnabled && cooperativeVectorFeatures.cooperativeVectorTraining == VK_TRUE;
+    m_bufferFloat32AtomicAddEnabled = hasBufferFloat32AtomicAdd;
+    m_sharedFloat32AtomicAddEnabled = hasSharedFloat32AtomicAdd;
+    m_imageFloat32AtomicAddEnabled = hasImageFloat32AtomicAdd;
+    m_bufferFloat32AtomicMinMaxEnabled = hasBufferFloat32AtomicMinMax;
+    m_sharedFloat32AtomicMinMaxEnabled = hasSharedFloat32AtomicMinMax;
+    m_imageFloat32AtomicMinMaxEnabled = hasImageFloat32AtomicMinMax;
 
     VulkanDetail::AppendFeatureStruct(pNext, vulkan13features);
 
@@ -368,17 +416,10 @@ b8 BackendContext::createVulkanDevice(Alloc::ScratchArena& scratchArena){
     vulkan12features.scalarBlockLayout = supportedVulkan12Features.scalarBlockLayout;
     vulkan12features.hostQueryReset = supportedVulkan12Features.hostQueryReset;
     vulkan12features.samplerFilterMinmax = supportedVulkan12Features.samplerFilterMinmax;
-#if !defined(NWB_FINAL)
-    if(m_deviceParams.enableDebugRuntime
-        && isLayerEnabled(VulkanDetail::s_ValidationLayerName)
-        && isInstanceExtensionEnabled(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME)
-    ){
-        vulkan12features.vulkanMemoryModel = supportedVulkan12Features.vulkanMemoryModel;
-        vulkan12features.vulkanMemoryModelDeviceScope = supportedVulkan12Features.vulkanMemoryModelDeviceScope;
-        vulkan12features.storageBuffer8BitAccess = supportedVulkan12Features.storageBuffer8BitAccess;
-        vulkan12features.shaderInt8 = supportedVulkan12Features.shaderInt8;
-    }
-#endif
+    vulkan12features.vulkanMemoryModel = supportedVulkan12Features.vulkanMemoryModel;
+    vulkan12features.vulkanMemoryModelDeviceScope = supportedVulkan12Features.vulkanMemoryModelDeviceScope;
+    vulkan12features.storageBuffer8BitAccess = supportedVulkan12Features.storageBuffer8BitAccess;
+    vulkan12features.shaderInt8 = supportedVulkan12Features.shaderInt8;
     vulkan12features.pNext = &vulkan11features;
 
     Vector<const char*, Alloc::ScratchArena> extVec(scratchArena);

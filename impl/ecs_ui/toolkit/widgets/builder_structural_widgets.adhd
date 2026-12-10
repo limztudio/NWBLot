@@ -19,16 +19,6 @@ const f32 s_SpinBoxGlyphThickness = 1.6f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void MergeSpinBoxNumericResult(in NumericEditResult incoming, mut NumericEditResult accumulated){
-    accumulated.valid = accumulated.valid && incoming.valid;
-    accumulated.committed = accumulated.committed || incoming.committed;
-    accumulated.rejected = accumulated.rejected || incoming.rejected;
-    accumulated.clamped = accumulated.clamped || incoming.clamped;
-    accumulated.restored = accumulated.restored || incoming.restored;
-    accumulated.cancelled = accumulated.cancelled || incoming.cancelled;
-    accumulated.valueChanged = accumulated.valueChanged || incoming.valueChanged;
-}
-
 b8 TryDecodeSpinBoxAction(
     in ControlAction action,
     in WidgetId decId,
@@ -608,7 +598,7 @@ b8 Builder::finishSpinBoxContainer(
     endItem.enabled = enabled;
     endItem.checked = true;
     AppendOwned<BuilderItem>(this.m_scope.value().m_items, endItem);
-    MergeSpinBoxNumericResult(spinNumeric, inOutResult.numeric);
+    MergeNumericEditResult(spinNumeric, inOutResult.numeric);
     return true;
 }
 
@@ -637,12 +627,12 @@ NumericEditBoxResult Builder::integerSpinBox(in StringView stableKey, mut Intege
             return result;
         }
         if(isSubmit){
-            MergeSpinBoxNumericResult(model.submit(options.edit.bounds), spinNumeric);
+            MergeNumericEditResult(model.submit(options.edit.bounds), spinNumeric);
         }
         else if(isStep){
             if(model.dirty()){
                 const NumericEditResult flushed = model.blur(options.edit.bounds);
-                MergeSpinBoxNumericResult(flushed, spinNumeric);
+                MergeNumericEditResult(flushed, spinNumeric);
             }
             i64 stepSize = options.step;
             if(useFast)
@@ -739,12 +729,12 @@ NumericEditBoxResult Builder::floatSpinBox(in StringView stableKey, mut FloatEdi
             return result;
         }
         if(isSubmit){
-            MergeSpinBoxNumericResult(model.submit(options.edit.bounds), spinNumeric);
+            MergeNumericEditResult(model.submit(options.edit.bounds), spinNumeric);
         }
         else if(isStep){
             if(model.dirty()){
                 const NumericEditResult flushed = model.blur(options.edit.bounds);
-                MergeSpinBoxNumericResult(flushed, spinNumeric);
+                MergeNumericEditResult(flushed, spinNumeric);
             }
             f64 stepSize = options.step;
             if(useFast)

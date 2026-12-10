@@ -187,15 +187,6 @@ private:
 
 
 private:
-    template<typename KeyT>
-    struct TypedPointerHasher{
-        [[nodiscard]] usize operator()(const KeyT& key)const noexcept{
-            usize hash = Hasher<const void*>{}(key.pointer);
-            HashCombine(hash, static_cast<u8>(key.type));
-            return hash;
-        }
-    };
-
     using GpuTaskNode = GpuTaskGraphDetail::GpuTaskNode;
     using GpuGraphResourceNode = GpuTaskGraphDetail::GpuGraphResourceNode;
     using ResourcePointerKey = GpuTaskGraphDetail::ResourcePointerKey;
@@ -205,7 +196,7 @@ private:
     using GpuGraphResourceSetNode = GpuTaskGraphDetail::GpuGraphResourceSetNode;
     using GpuGraphPipelineNode = GpuTaskGraphDetail::GpuGraphPipelineNode;
     using PipelinePointerKey = GpuTaskGraphDetail::PipelinePointerKey;
-    using PipelinePointerHasher = TypedPointerHasher<PipelinePointerKey>;
+    using PipelinePointerHasher = GpuTaskGraphDetail::TypedPointerHasher<PipelinePointerKey>;
     using PipelinePointerEqual = GpuTaskGraphDetail::PipelinePointerEqual;
     using PipelineImportMatch = GpuTaskGraphDetail::PipelineImportMatch;
     using PipelineBinding = GpuTaskGraphDetail::PipelineBinding;
@@ -299,8 +290,6 @@ public:
         , m_tasks(arena)
         , m_dependencies(arena)
         , m_externalDependencies(arena)
-        , m_externalStateSources(arena)
-        , m_externalStateSnapshots(arena)
         , m_resourceUses(arena)
         , m_resourceVersionUses(arena)
         , m_resources(arena)
@@ -317,6 +306,7 @@ public:
         , m_uploadBlobs(arena)
         , m_uploadBlobStorage(arena)
         , m_overalignedUploadBlobs(arena)
+        , m_uploadStagingSlices(arena)
         , m_markerText(arena)
         , m_payloadPoolBlocks(arena)
         , m_generation(AllocateGeneration())
@@ -328,6 +318,8 @@ public:
 
 public:
     [[nodiscard]] Expected<GpuTaskId> addTask(const GpuTaskDesc& desc, const GpuTaskCommandRequirements& commands = {});
+    [[nodiscard]] Expected<GpuTaskId> addBarrierTask(const GpuTaskDesc& desc, const GpuTaskCommandRequirements& commands = {});
+    [[nodiscard]] Expected<GpuTaskId> addBarrierTask(const GpuTaskDesc& desc, const GpuTaskCommandRequirements& commands, GpuTaskLifecycleHooks hooks);
     [[nodiscard]] b8 setNormalExecutionPrelude(const GpuTaskId& task);
 
     [[nodiscard]] Expected<GpuTaskId> addCopyBufferTask(const GpuTaskDesc& desc, const GpuCopyBufferTaskDesc& copyDesc);
@@ -343,6 +335,19 @@ public:
     }
 
     [[nodiscard]] Expected<GpuTaskId> addResolveTextureTask(const GpuTaskDesc& desc, const GpuResolveTextureTaskDesc& resolveDesc);
+
+    [[nodiscard]] b8 setUploadDevice(Device* device);
+    [[nodiscard]] b8 setUploadDevice(Device& device){ return setUploadDevice(&device); }
+
+    [[nodiscard]] Expected<GpuUploadAllocation> allocateUploadData(usize byteSize, usize alignment = alignof(u8));
+
+    template<typename T>
+    [[nodiscard]] Expected<GpuUploadAllocation> allocateUploadElements(const usize count){
+        static_assert(IsTriviallyCopyable_V<T>, "GPU upload elements must be trivially copyable");
+        if(count == 0u || count > Limit<usize>::s_Max / sizeof(T))
+            return MakeUnexpected(Failure{});
+        return allocateUploadData(count * sizeof(T), alignof(T));
+    }
 
     [[nodiscard]] Expected<GpuUploadBlobId> copyUploadData(const void* data, usize byteSize, usize alignment = alignof(u8));
 
@@ -376,6 +381,15 @@ public:
     [[nodiscard]] Expected<GpuTaskId> addClearTextureTask(const GpuTaskDesc& desc, const GpuClearTextureTaskDesc& clearDesc);
 
     [[nodiscard]] Expected<GpuTaskId> addClearTextureRectUIntTask(const GpuTaskDesc& desc, const GpuClearTextureRectUIntTaskDesc& clearDesc);
+
+    [[nodiscard]] Expected<GpuTaskId> addReadbackBufferTask(const GpuTaskDesc& desc, const GpuReadbackBufferTaskDesc& readbackDesc);
+    [[nodiscard]] Expected<GpuTaskId> addReadbackTextureTask(const GpuTaskDesc& desc, const GpuReadbackTextureTaskDesc& readbackDesc);
+    [[nodiscard]] Expected<GpuTaskId> addBuildBlasTask(const GpuTaskDesc& desc, const GpuBuildBlasTaskDesc& buildDesc);
+    [[nodiscard]] Expected<GpuTaskId> addBuildTlasTask(const GpuTaskDesc& desc, const GpuBuildTlasTaskDesc& buildDesc);
+    [[nodiscard]] Expected<GpuTaskId> addComputePassTask(const GpuTaskDesc& desc, const GpuComputePassTaskDesc& passDesc);
+    [[nodiscard]] Expected<GpuTaskId> addGraphicsPassTask(const GpuTaskDesc& desc, const GpuGraphicsPassTaskDesc& passDesc);
+    [[nodiscard]] Expected<GpuTaskId> addMeshletPassTask(const GpuTaskDesc& desc, const GpuMeshletPassTaskDesc& passDesc);
+    [[nodiscard]] Expected<GpuTaskId> addRayTracingPassTask(const GpuTaskDesc& desc, const GpuRayTracingPassTaskDesc& passDesc);
 
     template<typename TaskT>
     [[nodiscard]] Expected<GpuTaskId> addTask(const GpuTaskDesc& desc, typename TaskT::Payload&& payload){
@@ -443,7 +457,11 @@ public:
     [[nodiscard]] Expected<GpuGraphPipelineId> importPipeline(const GpuGraphPipelineDesc& desc);
     [[nodiscard]] Expected<GpuGraphPipelineId> importGraphicsPipeline(const GraphicsPipelineHandle& pipeline, const GpuGraphPipelineDesc& desc);
     [[nodiscard]] Expected<GpuGraphPipelineId> importComputePipeline(const ComputePipelineHandle& pipeline, const GpuGraphPipelineDesc& desc);
+    [[nodiscard]] Expected<GpuGraphPipelineId> importMeshletPipeline(const MeshletPipelineHandle& pipeline, const GpuGraphPipelineDesc& desc);
+    [[nodiscard]] Expected<GpuGraphPipelineId> importRayTracingPipeline(const RayTracingPipelineHandle& pipeline, const GpuGraphPipelineDesc& desc);
     [[nodiscard]] Expected<GpuExternalCompletionId> importExternalCompletion(const GpuExternalCompletionDesc& desc);
+    [[nodiscard]] Expected<GpuExternalCompletionId> importHostSignalCompletion(const Name& identity, AStringView markerLabel, const GpuHostSignalToken& hostSignal);
+    [[nodiscard]] Expected<GpuExternalCompletionId> importCpuTaskCompletion(const Name& identity, AStringView markerLabel, CpuTaskHandle cpuTask, GpuCpuDependencyStage::Enum stage = GpuCpuDependencyStage::Execute);
     [[nodiscard]] b8 declarePresentEndpoint(const GpuPresentEndpoint& endpoint);
 
     template<typename VectorT>
@@ -722,6 +740,17 @@ private:
         }
     }
 
+    [[nodiscard]] b8 tryAcquireTeardownWithinLock(b8 requireActivityFlagForScan)noexcept;
+    [[nodiscard]] b8 bindBuiltinIndirectBuffer(
+        GpuGraphResourceId indirectParams,
+        u64 indirectOffsetBytes,
+        usize strideBytes,
+        u32 drawCount,
+        BufferHandle& outIndirectBuffer,
+        u32& outIndirectOffsetBytes,
+        GraphicsVector<GpuTaskResourceUse>& resourceUses
+    );
+
     [[nodiscard]] b8 matchesPacketAttemptWithinLock(const GpuCompiledGraph& compiledGraph, const u64 planGeneration, const u64 recordingAttemptGeneration)const noexcept{
         return
             !isTeardownInProgress(MemoryOrder::relaxed)
@@ -891,8 +920,14 @@ private:
     [[nodiscard]] Buffer* bufferForResource(const GpuGraphResourceId& resource)const noexcept;
     [[nodiscard]] RayTracingAccelStruct* accelStructForResource(const GpuGraphResourceId& resource)const noexcept;
     [[nodiscard]] Expected<BinaryByteView> uploadBlobData(const GpuUploadBlobId& blob)const noexcept;
+    [[nodiscard]] const GpuUploadStagingSlice* uploadBlobStagingSlice(const GpuUploadBlobId& blob)const noexcept;
     [[nodiscard]] GraphicsPipeline* graphicsPipelineFor(const GpuGraphPipelineId& pipeline)const noexcept;
     [[nodiscard]] ComputePipeline* computePipelineFor(const GpuGraphPipelineId& pipeline)const noexcept;
+    [[nodiscard]] MeshletPipeline* meshletPipelineFor(const GpuGraphPipelineId& pipeline)const noexcept;
+    [[nodiscard]] RayTracingPipeline* rayTracingPipelineFor(const GpuGraphPipelineId& pipeline)const noexcept;
+    [[nodiscard]] GpuGraphResourceId findImportedTextureResource(const Texture* texture)const noexcept;
+    [[nodiscard]] GpuGraphResourceId findImportedBufferResource(const Buffer* buffer)const noexcept;
+    [[nodiscard]] GpuGraphResourceId findImportedAccelStructResource(const RayTracingAccelStruct* accelStruct)const noexcept;
 
     [[nodiscard]] Expected<GpuTaskId> appendTaskWithinMutation(
         const GpuTaskDesc& desc,
@@ -921,7 +956,9 @@ private:
     [[nodiscard]] Expected<GpuGraphResourceVersionId> appendResourceVersion(const GpuGraphResourceVersionDesc& desc);
     [[nodiscard]] Expected<GpuGraphResourceSetId> appendResourceSet(const GpuGraphResourceSetDesc& desc, const GpuGraphResourceImportIndex::ResourceSetLookupHint* lookupHint = nullptr);
     [[nodiscard]] Expected<GpuGraphPipelineId> appendPipeline(const GpuGraphPipelineDesc& desc, const PipelineBinding& binding);
+    [[nodiscard]] Expected<GpuGraphPipelineId> importTypedPipeline(const GpuGraphPipelineDesc& desc, GpuGraphPipelineType::Enum expectedType, const void* pipelinePointer, const PipelineBinding& binding);
     [[nodiscard]] Expected<GpuExternalCompletionId> appendExternalCompletion(const GpuExternalCompletionDesc& desc);
+    [[nodiscard]] Expected<GpuUploadAllocation> allocateUploadDataWithinMutation(usize byteSize, usize alignment, const DeclarationMutationScope& mutation);
     [[nodiscard]] const GpuUploadBlobNode* findUploadBlob(const GpuUploadBlobId& blob)const noexcept;
     [[nodiscard]] const GpuGraphResourceNode* validateUploadTaskInputsWithinMutation(
         const GpuTaskDesc& desc,
@@ -956,7 +993,6 @@ private:
     [[nodiscard]] b8 destroyTaskPayloadsWithoutCallbacks()noexcept;
     void releasePacketRecordingClaimWithinLock(u32 releasedCount = 1u)const noexcept;
     void destroyTaskPayloadObjects()noexcept;
-    void destroyTaskStateSnapshots()noexcept;
     void destroyResourceStateSnapshots()noexcept;
     void completeResetWithinLock()noexcept;
     void completeResetWithoutCallbacks(b8 payloadsAlreadyDestroyed = false)noexcept;
@@ -972,8 +1008,6 @@ private:
     GraphicsVector<GpuTaskId> m_dependencies;
     GpuTaskId m_normalExecutionPrelude;
     GraphicsVector<GpuExternalCompletionId> m_externalDependencies;
-    GraphicsVector<GpuTaskExternalStateSource> m_externalStateSources;
-    GraphicsVector<NotNull<CommandListResourceStateHandoff*>> m_externalStateSnapshots;
     GraphicsVector<GpuTaskResourceUse> m_resourceUses;
     GraphicsVector<GpuTaskResourceVersionUse> m_resourceVersionUses;
     GraphicsVector<GpuGraphResourceNode> m_resources;
@@ -993,6 +1027,8 @@ private:
     GraphicsVector<GpuUploadBlobNode> m_uploadBlobs;
     GraphicsVector<GpuUploadBlobStorageBlock> m_uploadBlobStorage;
     GraphicsVector<GraphicsBytes> m_overalignedUploadBlobs;
+    Device* m_uploadDevice = nullptr;
+    GraphicsVector<GpuUploadStagingSlice> m_uploadStagingSlices;
     GraphicsBytes m_markerText;
     GpuPresentEndpoint m_presentEndpoint;
     usize m_uploadBlobStorageByteSize = 0u;

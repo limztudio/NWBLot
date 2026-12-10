@@ -98,7 +98,7 @@ void NwbSwShadowTraceSoft<const u32 occluder, const b8 adaptive>(in u32x3u dispa
         [loop] for(u32 s = 0u; s < sampleCount; ++s){
             const f32x2u sampleJitter = NwbShadowLowDiscrepancy2D(halfPixel, config.frameIndex * config.maxSpp + s + config.jitterSalt);
             accum = accum + NwbSwShadowLightVisible<occluder, false>(
-                config.materialContextSlots.slot,
+                config.materialContextSlots,
                 config.instanceCount,
                 worldPosition,
                 normal,

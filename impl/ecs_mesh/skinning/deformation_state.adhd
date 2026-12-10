@@ -13,18 +13,18 @@
 type MeshSkinningResourceBuffers = Array<BufferHandle, s_MeshSkinningResourceBufferCount>;
 
 class MeshSkinningDeformationInputs{
-    public BufferHandle resourceSlotsBuffer;
+    public BufferHandle skinnedPositionBuffer;
     public u32 editRevision;
     public u32 skinningMode;
 
     public MeshSkinningDeformationInputs(){
-        this.resourceSlotsBuffer = BufferHandle();
+        this.skinnedPositionBuffer = BufferHandle();
         this.editRevision = 0u;
         this.skinningMode = cast<u32>(SkeletonSkinningMode::LinearBlend);
     }
 
-    public MeshSkinningDeformationInputs(in BufferHandle resourceSlotsBufferIn, in u32 editRevisionIn, in u32 skinningModeIn){
-        this.resourceSlotsBuffer = resourceSlotsBufferIn;
+    public MeshSkinningDeformationInputs(in BufferHandle skinnedPositionBufferIn, in u32 editRevisionIn, in u32 skinningModeIn){
+        this.skinnedPositionBuffer = skinnedPositionBufferIn;
         this.editRevision = editRevisionIn;
         this.skinningMode = skinningModeIn;
     }
@@ -50,7 +50,7 @@ class MeshSkinningDeformationState{
         this.m_current = CanReuseMeshSkinningDeformationState(
             inputDirty,
             this.m_acceptedRevision,
-            inputs.resourceSlotsBuffer.valid() && inputs.resourceSlotsBuffer == this.m_acceptedInputs.resourceSlotsBuffer,
+            inputs.skinnedPositionBuffer.valid() && inputs.skinnedPositionBuffer == this.m_acceptedInputs.skinnedPositionBuffer,
             inputs.editRevision,
             this.m_acceptedInputs.editRevision,
             inputs.skinningMode,
@@ -64,7 +64,7 @@ class MeshSkinningDeformationState{
     public Expected<u64> stage(in MeshSkinningDeformationInputs inputs, in Span<SkeletonJointMatrix> joints){
         this.invalidateCurrent();
         const Expected<u64> candidate = TryStageMeshSkinningDeformationCandidate(
-            inputs.resourceSlotsBuffer.valid(),
+            inputs.skinnedPositionBuffer.valid(),
             joints,
             !joints.empty(),
             this.m_acceptedRevision,
@@ -87,9 +87,7 @@ class MeshSkinningDeformationState{
     }
 
     public u64 contentRevision()const{
-        if(this.m_current)
-            return this.m_acceptedRevision;
-        return 0u;
+        return ResolveMeshSkinningDeformationContentRevision(this.m_current, this.m_acceptedRevision, this.m_pendingCandidate);
     }
 }
 

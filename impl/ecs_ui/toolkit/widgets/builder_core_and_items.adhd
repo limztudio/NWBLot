@@ -1520,7 +1520,7 @@ b8 Builder::paintSelectable(in BuilderItem item, in LayoutBox box){
     flags.hover = input.hover() == item.state.id;
     flags.focused = input.focus() == item.state.id;
     const Rect clip = this.visibleClip(box.clip);
-    if(!PaintSelectable(this.m_paint, this.m_text, this.m_skin.value(), item.text.deref(), item.textBounds, item.padding, box.rectangle, clip, this.itemSelectableStyle(item), flags, itemStyle.text, itemStyle.disabledText))
+    if(!PaintSelectable(this.m_paint, this.m_text, item.text.deref(), item.textBounds, item.padding, box.rectangle, clip, this.itemSelectableStyle(item), flags, itemStyle.text, itemStyle.disabledText))
         return false;
     u32 stateBits = ResolveAccessibleVisibilityStateBits(item.enabled, clip) | s_AccessibilityStateFocusable;
     if(item.checked)

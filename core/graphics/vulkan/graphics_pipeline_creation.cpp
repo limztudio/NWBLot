@@ -137,19 +137,21 @@ Expected<GraphicsPipelineHandle> Device::createGraphicsPipeline(const GraphicsPi
 
     PipelineShaderStageVector shaderStages{ scratchArena };
     PipelineSpecializationInfoVector specInfos{ scratchArena };
+    PipelineRequiredSubgroupSizeInfoVector subgroupSizeInfos{ scratchArena };
     shaderStages.reserve(VulkanDetail::s_MaxGraphicsPipelineShaderStageCount);
     specInfos.reserve(VulkanDetail::s_MaxGraphicsPipelineShaderStageCount);
+    subgroupSizeInfos.reserve(VulkanDetail::s_MaxGraphicsPipelineShaderStageCount);
 
-    if(desc.vertexShader)
-        appendPipelineShaderStage(*desc.vertexShader, VK_SHADER_STAGE_VERTEX_BIT, specInfos, shaderStages);
-    if(desc.hullShader)
-        appendPipelineShaderStage(*desc.hullShader, VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, specInfos, shaderStages);
-    if(desc.domainShader)
-        appendPipelineShaderStage(*desc.domainShader, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, specInfos, shaderStages);
-    if(desc.geometryShader)
-        appendPipelineShaderStage(*desc.geometryShader, VK_SHADER_STAGE_GEOMETRY_BIT, specInfos, shaderStages);
-    if(desc.pixelShader)
-        appendPipelineShaderStage(*desc.pixelShader, VK_SHADER_STAGE_FRAGMENT_BIT, specInfos, shaderStages);
+    if(desc.vertexShader && !appendPipelineShaderStage(*desc.vertexShader, VK_SHADER_STAGE_VERTEX_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+        return MakeUnexpected(Failure{});
+    if(desc.hullShader && !appendPipelineShaderStage(*desc.hullShader, VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+        return MakeUnexpected(Failure{});
+    if(desc.domainShader && !appendPipelineShaderStage(*desc.domainShader, VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+        return MakeUnexpected(Failure{});
+    if(desc.geometryShader && !appendPipelineShaderStage(*desc.geometryShader, VK_SHADER_STAGE_GEOMETRY_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+        return MakeUnexpected(Failure{});
+    if(desc.pixelShader && !appendPipelineShaderStage(*desc.pixelShader, VK_SHADER_STAGE_FRAGMENT_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+        return MakeUnexpected(Failure{});
 
     if(shaderStages.empty()){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create graphics pipeline: no shader stages provided"));

@@ -3,7 +3,7 @@
 
 
 #include "ray_intersect.adhd"
-#include "bindless_heap_bvh.adhd"
+#include "bvh_common.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -16,14 +16,14 @@ class NwbBvhRayIterator<const u32 capacity>{
     public f32x3u negOriginInvDir = f32x3u(0.0f);
     public f32 minimum = 0.0f;
     public f32 maximum = 0.0f;
-    public u32 nodeSlot = 0u;
+    public const GpuBuffer<NwbBvhNode> nodes;
     public Array<u32, capacity> stack;
     public u32 stackPointer = 0u;
     public b8 overflow = false;
 }
 
 void NwbBvhRayBeginWalk<const u32 capacity>(
-    in u32 nodeSlot,
+    in GpuBuffer<NwbBvhNode> nodes,
     in VectorSingle origin,
     in VectorSingle direction,
     in f32 minimum,
@@ -40,7 +40,7 @@ void NwbBvhRayBeginWalk<const u32 capacity>(
     iterator.negOriginInvDir = negOriginInvDir.xyz;
     iterator.minimum = minimum;
     iterator.maximum = maximum;
-    iterator.nodeSlot = nodeSlot;
+    iterator.nodes = nodes;
     iterator.stack[0u] = 0u;
     iterator.stackPointer = 1u;
     iterator.overflow = false;
@@ -52,7 +52,7 @@ b8 NwbBvhRayNextLeaf<const u32 capacity, const b8 conservative>(mut NwbBvhRayIte
     const VectorSingle direction = VectorSingle(iterator.direction, 0.0f);
     const VectorSingle inverseDirection = VectorSingle(iterator.inverseDirection, 0.0f);
     const VectorSingle negOriginInvDir = VectorSingle(iterator.negOriginInvDir, 0.0f);
-    const GpuBuffer<NwbBvhNode> nodes = NwbHeapBvhNodes(iterator.nodeSlot);
+    const GpuBuffer<NwbBvhNode> nodes = iterator.nodes;
 
     while(iterator.stackPointer > 0u){
         --iterator.stackPointer;

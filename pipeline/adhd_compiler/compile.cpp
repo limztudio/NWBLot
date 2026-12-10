@@ -16,7 +16,9 @@
 #include <global/filesystem.h>
 #include <global/filesystem/path_identity.h>
 #include <global/hash_utils.h>
+#include <global/numeric_text.h>
 #include <global/sync.h>
+#include <global/text_trim_parse.h>
 #include <global/text_utils.h>
 #include <global/thread.h>
 
@@ -35,6 +37,295 @@ namespace __hidden_compile{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+struct ParsedDispatchEntryStorage{
+    u32 dispatchId = 0u;
+    Core::Metascript::MString className;
+    Core::Metascript::MString sourceFilePath;
+
+
+public:
+    explicit ParsedDispatchEntryStorage(Core::Metascript::MetaArena& arena)noexcept
+        : className(arena)
+        , sourceFilePath(arena)
+    {}
+};
+
+struct ParsedDispatchTableStorage{
+    Core::Metascript::MString interfaceName;
+    Core::Metascript::MVector<ParsedDispatchEntryStorage> rawEntries;
+    Core::Metascript::MVector<Core::Metascript::Adhd::Compiler::InterfaceDispatchEntry> finalEntries;
+
+
+public:
+    explicit ParsedDispatchTableStorage(Core::Metascript::MetaArena& arena)noexcept
+        : interfaceName(arena)
+        , rawEntries(arena)
+        , finalEntries(arena)
+    {}
+};
+
+struct ParsedProgrammaticInstStorage{
+    Core::Metascript::MString targetName;
+    Core::Metascript::MVector<Core::Metascript::MString> templateArgs;
+    Core::Metascript::MVector<Core::Metascript::MString> extraModulePaths;
+    Core::Metascript::MString shaderCustomName;
+
+
+public:
+    explicit ParsedProgrammaticInstStorage(Core::Metascript::MetaArena& arena)noexcept
+        : targetName(arena)
+        , templateArgs(arena)
+        , extraModulePaths(arena)
+        , shaderCustomName(arena)
+    {}
+};
+
+struct ParsedCliCompilerConfig{
+    Core::Metascript::MVector<ParsedDispatchTableStorage> tableStorage;
+    Core::Metascript::MVector<Core::Metascript::Adhd::Compiler::InterfaceDispatchTable> tables;
+    Core::Metascript::MVector<ParsedProgrammaticInstStorage> instStorage;
+    Core::Metascript::MVector<Core::Metascript::Adhd::Compiler::ProgrammaticGpuInstantiation> instantiations;
+    Core::Metascript::MVector<Core::Metascript::Adhd::NamespacePreambleConfig> preambles;
+
+
+public:
+    explicit ParsedCliCompilerConfig(Core::Metascript::MetaArena& arena)noexcept
+        : tableStorage(arena)
+        , tables(arena)
+        , instStorage(arena)
+        , instantiations(arena)
+        , preambles(arena)
+    {}
+};
+
+[[nodiscard]] static b8 ParseCliCompilerConfig(
+    const Span<const Core::Metascript::MString> dispatchSpecs,
+    const Span<const Core::Metascript::MString> instantiateSpecs,
+    const Span<const Core::Metascript::MString> preambleSpecs,
+    Core::Metascript::MetaArena& arena,
+    ParsedCliCompilerConfig& outConfig
+){
+    using namespace Core::Metascript;
+
+    outConfig.tableStorage.reserve(dispatchSpecs.size());
+    for(const MString& rawSpec : dispatchSpecs){
+        const MStringView spec = TrimView(MStringView(rawSpec.data(), rawSpec.size()));
+        const usize eqPos = spec.find('=');
+        if(eqPos == MStringView::npos || eqPos == 0u || eqPos + 1u >= spec.size()){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: invalid --interface-dispatch spec '{}' (expected <Iface>=<id>:<Class>[@<modulePath>])"), ConvertString(spec));
+            return false;
+        }
+        const MStringView ifaceName = TrimView(spec.substr(0u, eqPos));
+        const MStringView rhs = TrimView(spec.substr(eqPos + 1u));
+        const usize colonPos = rhs.find(':');
+        if(ifaceName.empty() || colonPos == MStringView::npos || colonPos == 0u || colonPos + 1u >= rhs.size()){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: invalid --interface-dispatch spec '{}' (expected <Iface>=<id>:<Class>[@<modulePath>])"), ConvertString(spec));
+            return false;
+        }
+        const MStringView idText = TrimView(rhs.substr(0u, colonPos));
+        const MStringView classAndPath = TrimView(rhs.substr(colonPos + 1u));
+        const auto parsedDispatchId = ParseU64(idText);
+        if(!parsedDispatchId || *parsedDispatchId > Limit<u32>::s_Max){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: invalid dispatch ID '{}' in --interface-dispatch spec '{}'"), ConvertString(idText), ConvertString(spec));
+            return false;
+        }
+        const u32 dispatchId = static_cast<u32>(*parsedDispatchId);
+        MStringView className = classAndPath;
+        MStringView sourceFilePath;
+        const usize atPos = classAndPath.find('@');
+        if(atPos != MStringView::npos){
+            className = TrimView(classAndPath.substr(0u, atPos));
+            sourceFilePath = TrimView(classAndPath.substr(atPos + 1u));
+            if(sourceFilePath.empty()){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: empty module path after '@' in --interface-dispatch spec '{}'"), ConvertString(spec));
+                return false;
+            }
+        }
+        if(className.empty()){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: empty class name in --interface-dispatch spec '{}'"), ConvertString(spec));
+            return false;
+        }
+
+        ParsedDispatchTableStorage* targetTable = nullptr;
+        for(ParsedDispatchTableStorage& existing : outConfig.tableStorage){
+            if(MStringView(existing.interfaceName.data(), existing.interfaceName.size()) == ifaceName){
+                targetTable = &existing;
+                break;
+            }
+        }
+        if(!targetTable){
+            outConfig.tableStorage.emplace_back(arena);
+            targetTable = &outConfig.tableStorage.back();
+            targetTable->interfaceName.assign(ifaceName.data(), ifaceName.size());
+        }
+        targetTable->rawEntries.emplace_back(arena);
+        ParsedDispatchEntryStorage& entry = targetTable->rawEntries.back();
+        entry.dispatchId = dispatchId;
+        entry.className.assign(className.data(), className.size());
+        entry.sourceFilePath.assign(sourceFilePath.data(), sourceFilePath.size());
+    }
+
+    outConfig.tables.reserve(outConfig.tableStorage.size());
+    for(ParsedDispatchTableStorage& tbl : outConfig.tableStorage){
+        tbl.finalEntries.reserve(tbl.rawEntries.size());
+        for(const ParsedDispatchEntryStorage& raw : tbl.rawEntries){
+            Adhd::Compiler::InterfaceDispatchEntry entry;
+            entry.dispatchId = raw.dispatchId;
+            entry.className = MStringView(raw.className.data(), raw.className.size());
+            entry.sourceFilePath = MStringView(raw.sourceFilePath.data(), raw.sourceFilePath.size());
+            tbl.finalEntries.push_back(entry);
+        }
+        Adhd::Compiler::InterfaceDispatchTable table;
+        table.interfaceName = MStringView(tbl.interfaceName.data(), tbl.interfaceName.size());
+        table.entries = Span<const Adhd::Compiler::InterfaceDispatchEntry>(tbl.finalEntries.data(), tbl.finalEntries.size());
+        outConfig.tables.push_back(table);
+    }
+
+    outConfig.instStorage.reserve(instantiateSpecs.size());
+    for(const MString& rawSpec : instantiateSpecs){
+        const MStringView spec = TrimView(MStringView(rawSpec.data(), rawSpec.size()));
+        const usize ltPos = spec.find('<');
+        if(ltPos == MStringView::npos || ltPos == 0u){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: invalid --gpu-instantiate spec '{}' (expected <Target><Args>[@<mod>...][=<CustomShaderName>])"), ConvertString(spec));
+            return false;
+        }
+        const MStringView targetName = TrimView(spec.substr(0u, ltPos));
+        if(targetName.empty()){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: empty target name in --gpu-instantiate spec '{}'"), ConvertString(spec));
+            return false;
+        }
+        u32 angleDepth = 1u;
+        usize gtPos = MStringView::npos;
+        for(usize pos = ltPos + 1u; pos < spec.size(); ++pos){
+            const MChar ch = spec[pos];
+            if(ch == '<')
+                ++angleDepth;
+            else if(ch == '>'){
+                --angleDepth;
+                if(angleDepth == 0u){
+                    gtPos = pos;
+                    break;
+                }
+            }
+        }
+        if(gtPos == MStringView::npos){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: unmatched '<' in --gpu-instantiate spec '{}'"), ConvertString(spec));
+            return false;
+        }
+        const MStringView argsInterior = TrimView(spec.substr(ltPos + 1u, gtPos - ltPos - 1u));
+        if(argsInterior.empty()){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: empty template argument list in --gpu-instantiate spec '{}'"), ConvertString(spec));
+            return false;
+        }
+
+        outConfig.instStorage.emplace_back(arena);
+        ParsedProgrammaticInstStorage& inst = outConfig.instStorage.back();
+        inst.targetName.assign(targetName.data(), targetName.size());
+
+        u32 splitAngleDepth = 0u;
+        u32 splitParenDepth = 0u;
+        usize segStart = 0u;
+        const auto pushArgSlice = [&](const usize endPos) -> b8{
+            const MStringView argSlice = TrimView(argsInterior.substr(segStart, endPos - segStart));
+            if(argSlice.empty()){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: empty template argument in --gpu-instantiate spec '{}'"), ConvertString(spec));
+                return false;
+            }
+            inst.templateArgs.emplace_back(argSlice.data(), argSlice.size(), arena);
+            return true;
+        };
+        for(usize pos = 0u; pos < argsInterior.size(); ++pos){
+            const MChar ch = argsInterior[pos];
+            if(ch == '<')
+                ++splitAngleDepth;
+            else if(ch == '>' && splitAngleDepth > 0u)
+                --splitAngleDepth;
+            else if(ch == '(')
+                ++splitParenDepth;
+            else if(ch == ')' && splitParenDepth > 0u)
+                --splitParenDepth;
+            else if(ch == ',' && splitAngleDepth == 0u && splitParenDepth == 0u){
+                if(!pushArgSlice(pos))
+                    return false;
+                segStart = pos + 1u;
+            }
+        }
+        if(splitAngleDepth != 0u || splitParenDepth != 0u){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: unbalanced brackets/parentheses in --gpu-instantiate spec '{}'"), ConvertString(spec));
+            return false;
+        }
+        if(!pushArgSlice(argsInterior.size()))
+            return false;
+
+        MStringView tail = TrimView(spec.substr(gtPos + 1u));
+        const usize lastEq = tail.rfind('=');
+        if(lastEq != MStringView::npos){
+            const MStringView customName = TrimView(tail.substr(lastEq + 1u));
+            if(customName.empty()){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: empty shader name after '=' in --gpu-instantiate spec '{}'"), ConvertString(spec));
+                return false;
+            }
+            inst.shaderCustomName.assign(customName.data(), customName.size());
+            tail = TrimView(tail.substr(0u, lastEq));
+        }
+        if(!tail.empty()){
+            if(tail.front() != '@'){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: unexpected trailing text '{}' in --gpu-instantiate spec '{}'"), ConvertString(tail), ConvertString(spec));
+                return false;
+            }
+            tail.remove_prefix(1u);
+            usize modStart = 0u;
+            while(modStart <= tail.size()){
+                const usize nextAt = tail.find('@', modStart);
+                const usize modEnd = (nextAt == MStringView::npos) ? tail.size() : nextAt;
+                const MStringView modPath = TrimView(tail.substr(modStart, modEnd - modStart));
+                if(modPath.empty()){
+                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: empty module path after '@' in --gpu-instantiate spec '{}'"), ConvertString(spec));
+                    return false;
+                }
+                inst.extraModulePaths.emplace_back(modPath.data(), modPath.size(), arena);
+                if(nextAt == MStringView::npos)
+                    break;
+                modStart = nextAt + 1u;
+            }
+        }
+    }
+
+    outConfig.instantiations.reserve(outConfig.instStorage.size());
+    for(const ParsedProgrammaticInstStorage& raw : outConfig.instStorage){
+        Adhd::Compiler::ProgrammaticGpuInstantiation item;
+        item.targetName = MStringView(raw.targetName.data(), raw.targetName.size());
+        item.templateArgs = Span<const MString>(raw.templateArgs.data(), raw.templateArgs.size());
+        item.extraModulePaths = Span<const MString>(raw.extraModulePaths.data(), raw.extraModulePaths.size());
+        item.shaderCustomName = MStringView(raw.shaderCustomName.data(), raw.shaderCustomName.size());
+        outConfig.instantiations.push_back(item);
+    }
+
+    outConfig.preambles.reserve(preambleSpecs.size());
+    for(const MString& rawSpec : preambleSpecs){
+        const MStringView specView(rawSpec.data(), rawSpec.size());
+        const usize eqPos = specView.find('=');
+        if(eqPos == MStringView::npos || eqPos == 0u || eqPos + 1u >= specView.size()){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: invalid --namespace-preamble spec '{}' (expected <namespace>[*]=<header>)"), ConvertString(specView));
+            return false;
+        }
+        MStringView nsPattern = specView.substr(0u, eqPos);
+        const MStringView headerText = specView.substr(eqPos + 1u);
+        b8 isPrefix = false;
+        if(nsPattern.ends_with("*")){
+            isPrefix = true;
+            nsPattern.remove_suffix(1u);
+        }
+        if(nsPattern.empty() || headerText.empty()){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: invalid --namespace-preamble spec '{}' (empty namespace pattern or header)"), ConvertString(specView));
+            return false;
+        }
+        outConfig.preambles.push_back(Adhd::NamespacePreambleConfig{ nsPattern, headerText, isPrefix });
+    }
+
+    return true;
+}
 
 [[nodiscard]] static b8 IsRepresentableDepfilePath(const AStringView path)noexcept{
     if(path.empty() || path.front() == '~' || path.back() == ':' || path.back() == '\\')
@@ -98,6 +389,19 @@ public:
     return resolved;
 }
 
+[[nodiscard]] inline Core::Metascript::MStringView TryStripCanonicalPrefix(
+    const Core::Metascript::MStringView fullView,
+    Core::Metascript::MStringView dirGeneric
+)noexcept{
+    while(dirGeneric.size() > 1u && dirGeneric.back() == '/')
+        dirGeneric.remove_suffix(1u);
+    if(dirGeneric.empty() || fullView.size() <= dirGeneric.size() + 1u)
+        return {};
+    if(SameGenericPrefixText(fullView.substr(0u, dirGeneric.size()), dirGeneric) && fullView[dirGeneric.size()] == '/')
+        return fullView.substr(dirGeneric.size() + 1u);
+    return {};
+}
+
 [[nodiscard]] static Core::Metascript::MString DeriveRelativeCompilePath(
     const Path<Core::Metascript::MetaArena>& inputPath,
     const Path<Core::Metascript::MetaArena>& resolvedInputPath,
@@ -122,19 +426,11 @@ public:
         if(better)
             bestRelView = candidateRelView;
     };
-    const auto tryPrefixMatch = [&](const MStringView fullView, MStringView dirGeneric)noexcept{
-        while(dirGeneric.size() > 1u && dirGeneric.back() == '/')
-            dirGeneric.remove_suffix(1u);
-        if(dirGeneric.empty() || fullView.size() <= dirGeneric.size() + 1u)
-            return;
-        if(SameGenericPrefixText(fullView.substr(0u, dirGeneric.size()), dirGeneric) && fullView[dirGeneric.size()] == '/')
-            considerCandidate(fullView.substr(dirGeneric.size() + 1u));
-    };
 
     for(const ResolvedIncludeDirectory& incDir : includeDirs){
-        tryPrefixMatch(genericView, MStringView(incDir.genericText.data(), incDir.genericText.size()));
+        considerCandidate(TryStripCanonicalPrefix(genericView, MStringView(incDir.genericText.data(), incDir.genericText.size())));
         if(!incDir.resolvedGenericText.empty())
-            tryPrefixMatch(resolvedGenericView, MStringView(incDir.resolvedGenericText.data(), incDir.resolvedGenericText.size()));
+            considerCandidate(TryStripCanonicalPrefix(resolvedGenericView, MStringView(incDir.resolvedGenericText.data(), incDir.resolvedGenericText.size())));
     }
 
     if(!includeDirs.empty()){
@@ -702,12 +998,8 @@ public:
         return false;
     }
 
-    [[nodiscard]] virtual b8 shouldSkipMissingInclude(const Core::Metascript::MStringView, const b8, const b8 isGeneratedInclude)noexcept override{
-        return m_ignoreAllMissingIncludes || (m_allowSkipMissingGeneratedIncludes && isGeneratedInclude);
-    }
-
-    void setAllowSkipMissingGeneratedIncludes(const b8 allow)noexcept{
-        m_allowSkipMissingGeneratedIncludes = allow;
+    [[nodiscard]] virtual b8 shouldSkipMissingInclude(const Core::Metascript::MStringView, const b8)noexcept override{
+        return m_ignoreAllMissingIncludes;
     }
 
     void setIgnoreAllMissingIncludes(const b8 ignore)noexcept{
@@ -738,22 +1030,16 @@ public:
         }
 
         MStringView bestRelView;
-        const auto tryPrefixMatch = [&](MStringView dirGeneric)noexcept{
-            while(dirGeneric.size() > 1u && dirGeneric.back() == '/')
-                dirGeneric.remove_suffix(1u);
-            if(dirGeneric.empty() || resolvedKey.size() <= dirGeneric.size() + 1u)
-                return;
-            if(SameGenericPrefixText(resolvedKey.substr(0u, dirGeneric.size()), dirGeneric) && resolvedKey[dirGeneric.size()] == '/'){
-                const MStringView candidate = resolvedKey.substr(dirGeneric.size() + 1u);
-                if(!candidate.empty() && (bestRelView.empty() || candidate.size() > bestRelView.size()))
-                    bestRelView = candidate;
-            }
+        const auto considerPrefix = [&](const MStringView dirGeneric)noexcept{
+            const MStringView candidate = TryStripCanonicalPrefix(resolvedKey, dirGeneric);
+            if(!candidate.empty() && (bestRelView.empty() || candidate.size() > bestRelView.size()))
+                bestRelView = candidate;
         };
 
         for(const ResolvedIncludeDirectory& incDir : m_includeDirs){
-            tryPrefixMatch(MStringView(incDir.genericText.data(), incDir.genericText.size()));
+            considerPrefix(MStringView(incDir.genericText.data(), incDir.genericText.size()));
             if(!incDir.resolvedGenericText.empty())
-                tryPrefixMatch(MStringView(incDir.resolvedGenericText.data(), incDir.resolvedGenericText.size()));
+                considerPrefix(MStringView(incDir.resolvedGenericText.data(), incDir.resolvedGenericText.size()));
         }
 
         if(!bestRelView.empty())
@@ -770,7 +1056,6 @@ private:
     const NamespaceMap* m_namespaceMap = nullptr;
     IncludeFileCache& m_cache;
     Core::Metascript::MVector<IncludeResolveError>* m_deferredErrors = nullptr;
-    b8 m_allowSkipMissingGeneratedIncludes = false;
     b8 m_ignoreAllMissingIncludes = false;
 };
 
@@ -975,6 +1260,10 @@ public:
 
 [[nodiscard]] inline b8 CompileSingleAdhdInput(
     const AdhdCompileOptions& options,
+    const Span<const Core::Metascript::MStringView> reservedDefineViews,
+    const Span<const Core::Metascript::Adhd::Compiler::InterfaceDispatchTable> interfaceDispatchTables,
+    const Span<const Core::Metascript::Adhd::Compiler::ProgrammaticGpuInstantiation> programmaticGpuInstantiations,
+    const Span<const Core::Metascript::Adhd::NamespacePreambleConfig> namespacePreambles,
     const Path<Core::Metascript::MetaArena>& resolvedInputPath,
     const Core::Metascript::MStringView inputView,
     const Span<const ResolvedIncludeDirectory> resolvedIncludeDirs,
@@ -1018,31 +1307,6 @@ public:
     if(!inputParentText.empty())
         slangIncludeDirs.push_back(inputParentText);
 
-    MVector<MStringView> reservedDefines(fileArena);
-    reservedDefines.reserve(options.reservedShaderDefines.size());
-    for(const MString& def : options.reservedShaderDefines){
-        if(!def.empty())
-            reservedDefines.push_back(MStringView(def.data(), def.size()));
-    }
-
-    MVector<Adhd::NamespacePreambleConfig> preambles(fileArena);
-    preambles.reserve(options.namespacePreambles.size());
-    for(const MString& spec : options.namespacePreambles){
-        const MStringView specView(spec.data(), spec.size());
-        const usize eqPos = specView.find('=');
-        if(eqPos == MStringView::npos || eqPos == 0u || eqPos + 1u >= specView.size())
-            continue;
-        MStringView nsPattern = specView.substr(0u, eqPos);
-        const MStringView headerText = specView.substr(eqPos + 1u);
-        b8 isPrefix = false;
-        if(nsPattern.ends_with("*")){
-            isPrefix = true;
-            nsPattern.remove_suffix(1u);
-        }
-        if(!nsPattern.empty() && !headerText.empty())
-            preambles.push_back(Adhd::NamespacePreambleConfig{ nsPattern, headerText, isPrefix });
-    }
-
     Adhd::SubsystemCodegenConfig subsystemConfig;
     subsystemConfig.requiredPreambleHeader = options.subsystemHeader;
     subsystemConfig.familyType = options.subsystemFamily;
@@ -1050,9 +1314,19 @@ public:
     subsystemConfig.loadFunction = options.subsystemLoadFn;
     subsystemConfig.validateFunction = options.subsystemValidateFn;
 
+    FilesystemIncludeResolver resolver(
+        MStringView(inputParentText.data(), inputParentText.size()),
+        resolvedIncludeDirs,
+        activeNamespaceMap,
+        includeCache,
+        fileArena,
+        resolverErrors
+    );
+
     Adhd::ShaderMetadataOptions preMetaOpts;
-    preMetaOpts.reservedDefines = Span<const MStringView>(reservedDefines.data(), reservedDefines.size());
+    preMetaOpts.reservedDefines = reservedDefineViews;
     preMetaOpts.meshComputeEmulationDefine = options.meshEmulationDefine;
+    preMetaOpts.includeResolver = &resolver;
 
     MVector<Adhd::ExtractedShaderEntry> preEntries(fileArena);
     MVector<ParseError> preErrors(fileArena);
@@ -1117,46 +1391,29 @@ public:
     compileOpts.slangHeaders = options.slangHeaders;
     compileOpts.slangIncludeDirectories = slangIncludeDirs;
     compileOpts.slangDefines = options.slangDefines;
-    compileOpts.reservedShaderDefines = Span<const MStringView>(reservedDefines.data(), reservedDefines.size());
-    compileOpts.namespacePreambles = Span<const Adhd::NamespacePreambleConfig>(preambles.data(), preambles.size());
+    compileOpts.reservedShaderDefines = reservedDefineViews;
+    compileOpts.namespacePreambles = namespacePreambles;
     compileOpts.subsystemConfig = subsystemConfig;
+    compileOpts.interfaceDispatchTables = interfaceDispatchTables;
+    compileOpts.programmaticGpuInstantiations = programmaticGpuInstantiations;
+    compileOpts.emitOnlyProgrammaticGpuEntrypoints = options.emitOnlyProgrammaticGpu;
     compileOpts.outEmittedCppExterns = outCppExterns;
     compileOpts.outEmittedSlangExterns = outSlangExterns;
 
-    FilesystemIncludeResolver resolver(
-        MStringView(inputParentText.data(), inputParentText.size()),
-        resolvedIncludeDirs,
-        activeNamespaceMap,
-        includeCache,
-        fileArena,
-        resolverErrors
-    );
-    resolver.setAllowSkipMissingGeneratedIncludes(true);
-
     compileOpts.includeResolver = &resolver;
     compileOpts.emitCpp = !isStandaloneShaderFile;
-    compileOpts.deferGpuCodeOnMissingGeneratedInclude = true;
-    compileOpts.isStandaloneShaderSource = isStandaloneShaderFile;
-    compileOpts.cookTimeDeferMode = Adhd::CookTimeDeferMode::None;
 
     Adhd::CompileResult attemptResult(fileArena);
     const b8 ok = Adhd::Compiler::Compile(compileOpts, fileArena, attemptResult);
     if(ok){
-        const b8 deferred = (attemptResult.unit.cookTimeDeferMode != Adhd::CookTimeDeferMode::None);
         outOutput.resolvedIncludedFiles = Move(attemptResult.unit.resolvedIncludedFiles);
         outOutput.generatedHeader = Move(attemptResult.generatedHeader);
         outOutput.generatedSource = Move(attemptResult.generatedSource);
         outOutput.generatedSlang = Move(attemptResult.generatedSlang);
         if(isStandaloneShaderFile){
-            outOutput.generatedHeader.assign(deferred
-                ? "// limztudio@gmail.com\r\n#pragma once\r\n// Cook-time standalone ADHD shader source (compiled by asset_builder).\r\n"
-                : "// limztudio@gmail.com\r\n#pragma once\r\n// Standalone ADHD shader source (compiled via Slang).\r\n");
-            outOutput.generatedSource.assign(deferred
-                ? "// limztudio@gmail.com\r\n// Cook-time standalone ADHD shader source (compiled by asset_builder).\r\n"
-                : "// limztudio@gmail.com\r\n// Standalone ADHD shader source (compiled via Slang).\r\n");
+            outOutput.generatedHeader.assign("// limztudio@gmail.com\r\n#pragma once\r\n// Standalone ADHD shader source (compiled via Slang).\r\n");
+            outOutput.generatedSource.assign("// limztudio@gmail.com\r\n// Standalone ADHD shader source (compiled via Slang).\r\n");
         }
-        if(deferred)
-            outOutput.generatedSlang.clear();
         return true;
     }
     outOutput.errors = Move(attemptResult.errors);
@@ -1164,6 +1421,17 @@ public:
 }
 
 inline constexpr Name s_CompileWorkerArena("pipeline/adhd_compiler/worker");
+
+template<typename WorkerFn>
+inline void RunParallelWorkers(const usize workCount, Core::Metascript::MetaArena& arena, WorkerFn&& workerFn){
+    const usize hwThreads = static_cast<usize>(Thread::hardware_concurrency());
+    const usize workerCount = Min(workCount, Max<usize>(1u, hwThreads > 0u ? hwThreads : 4u));
+    Core::Metascript::MVector<JoiningThread> threads(arena);
+    threads.reserve(workerCount > 1u ? workerCount - 1u : 0u);
+    for(usize w = 1u; w < workerCount; ++w)
+        threads.emplace_back(workerFn);
+    workerFn();
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -1193,6 +1461,13 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: --emit-slang-externs requires a single input file"));
         return false;
     }
+
+    __hidden_compile::ParsedCliCompilerConfig parsedCliConfig(arena);
+    if(!__hidden_compile::ParseCliCompilerConfig(options.interfaceDispatchSpecs, options.gpuInstantiateSpecs, options.namespacePreambles, arena, parsedCliConfig))
+        return false;
+    const Span<const Adhd::Compiler::InterfaceDispatchTable> cliDispatchTables(parsedCliConfig.tables.data(), parsedCliConfig.tables.size());
+    const Span<const Adhd::Compiler::ProgrammaticGpuInstantiation> cliProgrammaticInsts(parsedCliConfig.instantiations.data(), parsedCliConfig.instantiations.size());
+    const Span<const Adhd::NamespacePreambleConfig> cliNamespacePreambles(parsedCliConfig.preambles.data(), parsedCliConfig.preambles.size());
 
     const Path<MetaArena> outDir = hasNormalCompile ? Path<MetaArena>(arena, options.outputDirectory) : Path<MetaArena>(arena);
     MVector<Path<MetaArena>> inputPaths(arena);
@@ -1298,6 +1573,13 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
     };
 
     const MVector<__hidden_compile::ResolvedIncludeDirectory> resolvedIncludeDirs = __hidden_compile::BuildResolvedIncludeDirectories(options.includeDirectories, arena);
+    MVector<MStringView> reservedDefineViewsStorage(arena);
+    reservedDefineViewsStorage.reserve(options.reservedShaderDefines.size());
+    for(const MString& def : options.reservedShaderDefines){
+        if(!def.empty())
+            reservedDefineViewsStorage.push_back(MStringView(def.data(), def.size()));
+    }
+    const Span<const MStringView> reservedDefineViews(reservedDefineViewsStorage.data(), reservedDefineViewsStorage.size());
     __hidden_compile::IncludeFileCache includeCache;
     MVector<__hidden_compile::ShaderListWorkerSlot> shaderSlots(arena);
 
@@ -1339,19 +1621,23 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
 
                     const Path<MetaArena> resolvedInput(fileArena, inputPaths[inputIndex].native());
                     const MString virtualPath = __hidden_compile::DeriveShaderVirtualPath(inputPath, resolvedInput, inputView, resolvedIncludeDirs, fileArena);
-                    MVector<MStringView> workerReservedDefines(fileArena);
-                    workerReservedDefines.reserve(options.reservedShaderDefines.size());
-                    for(const MString& def : options.reservedShaderDefines){
-                        if(!def.empty())
-                            workerReservedDefines.push_back(MStringView(def.data(), def.size()));
-                    }
+                    const MString parentDirGeneric = PathToGenericString<MChar>(fileArena, resolvedInput.parentPath());
+                    __hidden_compile::FilesystemIncludeResolver incResolver(
+                        MStringView(parentDirGeneric.data(), parentDirGeneric.size()),
+                        resolvedIncludeDirs,
+                        nullptr,
+                        includeCache,
+                        fileArena,
+                        nullptr
+                    );
                     Adhd::ShaderMetadataOptions workerMetaOpts;
-                    workerMetaOpts.reservedDefines = Span<const MStringView>(workerReservedDefines.data(), workerReservedDefines.size());
+                    workerMetaOpts.reservedDefines = reservedDefineViews;
                     workerMetaOpts.meshComputeEmulationDefine = options.meshEmulationDefine;
+                    workerMetaOpts.includeResolver = &incResolver;
 
                     MVector<Adhd::ExtractedShaderEntry> fileEntries(fileArena);
                     MVector<ParseError> extractErrors(fileArena);
-                    const b8 ok = Adhd::ShaderMetadataExtractor::ExtractFromSource(
+                    b8 ok = Adhd::ShaderMetadataExtractor::ExtractFromSource(
                         MStringView(sourceContent.data(), sourceContent.size()),
                         MStringView(virtualPath.data(), virtualPath.size()),
                         fileArena,
@@ -1362,33 +1648,32 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
 
                     MVector<MString> localIncludedFiles(fileArena);
                     if(ok && !options.depfilePath.empty()){
-                        const MString parentDirGeneric = PathToGenericString<MChar>(fileArena, resolvedInput.parentPath());
                         MString resolvedGenericStorage(fileArena);
                         const MStringView resolvedInputGeneric = GenericNativeTextView(resolvedInput.native(), resolvedGenericStorage);
-                        __hidden_compile::FilesystemIncludeResolver incResolver(
-                            MStringView(parentDirGeneric.data(), parentDirGeneric.size()),
-                            resolvedIncludeDirs,
-                            nullptr,
-                            includeCache,
-                            fileArena,
-                            nullptr
-                        );
                         incResolver.setIgnoreAllMissingIncludes(true);
                         Core::Alloc::ScratchArena ppScratch(MetascriptArenaScope::s_ParserScratch);
                         MVector<ParseError> ppErrors(fileArena);
-                        Preprocessor preprocessor(fileArena, ppScratch, ppErrors, &incResolver, false, false);
+                        Preprocessor preprocessor(fileArena, ppScratch, ppErrors, &incResolver, false);
                         preprocessor.setIncludeScanMode(true);
                         MStringView scanSource(sourceContent.data(), sourceContent.size());
                         if(HasUtf8Bom(scanSource))
                             scanSource.remove_prefix(TextDetail::s_Utf8BomByteCount);
                         MString preprocessed(fileArena);
-                        (void)preprocessor.process(scanSource, preprocessed);
-                        const Span<const MString> resolvedIncludes = preprocessor.resolvedIncludedFiles();
-                        localIncludedFiles.reserve(resolvedIncludes.size());
-                        for(const MString& depPath : resolvedIncludes){
-                            const MStringView depView(depPath.data(), depPath.size());
-                            if(!depView.empty() && depView != resolvedInputGeneric && Adhd::HasAdhdExtension(depView))
-                                localIncludedFiles.emplace_back(depView.data(), depView.size(), fileArena);
+                        const b8 ppOk = preprocessor.process(scanSource, preprocessed);
+                        if(!ppOk || !ppErrors.empty()){
+                            ok = false;
+                            extractErrors.reserve(extractErrors.size() + ppErrors.size());
+                            for(ParseError& ppErr : ppErrors)
+                                extractErrors.push_back(Move(ppErr));
+                        }
+                        else{
+                            const Span<const MString> resolvedIncludes = preprocessor.resolvedIncludedFiles();
+                            localIncludedFiles.reserve(resolvedIncludes.size());
+                            for(const MString& depPath : resolvedIncludes){
+                                const MStringView depView(depPath.data(), depPath.size());
+                                if(!depView.empty() && depView != resolvedInputGeneric && Adhd::HasAdhdExtension(depView))
+                                    localIncludedFiles.emplace_back(depView.data(), depView.size(), fileArena);
+                            }
                         }
                     }
 
@@ -1408,15 +1693,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 }
             };
 
-            const usize hwThreads = static_cast<usize>(Thread::hardware_concurrency());
-            const usize workerCount = Min(inputCount, Max<usize>(1u, hwThreads > 0u ? hwThreads : 4u));
-            {
-                MVector<JoiningThread> threads(arena);
-                threads.reserve(workerCount > 1u ? workerCount - 1u : 0u);
-                for(usize w = 1u; w < workerCount; ++w)
-                    threads.emplace_back(runShaderListWorker);
-                runShaderListWorker();
-            }
+            __hidden_compile::RunParallelWorkers(inputCount, arena, runShaderListWorker);
 
             for(usize inputIndex = 0u; inputIndex < inputCount; ++inputIndex){
                 const MStringView inputView(options.inputs[inputIndex].data(), options.inputs[inputIndex].size());
@@ -1627,6 +1904,40 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         return true;
     };
 
+    const auto finalizeCompiledInput = [&](
+        const usize inputIndex,
+        const Path<MetaArena>& inputPath,
+        const MStringView inputView,
+        const b8 ok,
+        const b8 readFailed,
+        const Span<const __hidden_compile::IncludeResolveError> resolverErrors,
+        const Span<const ParseError> parseErrors,
+        const Span<const MString> resolvedIncludedFiles,
+        MString&& generatedHeader,
+        MString&& generatedSource,
+        MString&& generatedSlang
+    ) -> b8{
+        if(readFailed){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to read input file '{}'"), ConvertString(inputView));
+            return false;
+        }
+        for(const __hidden_compile::IncludeResolveError& rErr : resolverErrors)
+            __hidden_compile::EmitIncludeResolveError(rErr);
+        if(!ok){
+            for(const ParseError& err : parseErrors)
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(inputView), err.line, err.column, ConvertString(err.message));
+            return false;
+        }
+        if(!registerAndValidateSlangOutput(inputIndex, inputView, generatedSlang))
+            return false;
+        if(!validateAndAppendDepfile(inputIndex, inputPath, inputView, !options.noEmitSlang && !generatedSlang.empty(), resolvedIncludedFiles))
+            return false;
+        generatedHeaders.push_back(Move(generatedHeader));
+        generatedSources.push_back(Move(generatedSource));
+        generatedSlangs.push_back(Move(generatedSlang));
+        return true;
+    };
+
     if(options.inputs.size() <= 1u){
         for(usize inputIndex = 0u; inputIndex < options.inputs.size(); ++inputIndex){
             const MStringView inputView(options.inputs[inputIndex].data(), options.inputs[inputIndex].size());
@@ -1636,6 +1947,10 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
             b8 readFailed = false;
             const b8 ok = __hidden_compile::CompileSingleAdhdInput(
                 options,
+                reservedDefineViews,
+                cliDispatchTables,
+                cliProgrammaticInsts,
+                cliNamespacePreambles,
                 inputPaths[inputIndex],
                 inputView,
                 resolvedIncludeDirs,
@@ -1648,25 +1963,20 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 result,
                 readFailed
             );
-            if(readFailed){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to read input file '{}'"), ConvertString(inputView));
+            if(!finalizeCompiledInput(
+                inputIndex,
+                inputPath,
+                inputView,
+                ok,
+                readFailed,
+                Span<const __hidden_compile::IncludeResolveError>(localResolverErrors.data(), localResolverErrors.size()),
+                Span<const ParseError>(result.errors.data(), result.errors.size()),
+                Span<const MString>(result.resolvedIncludedFiles.data(), result.resolvedIncludedFiles.size()),
+                Move(result.generatedHeader),
+                Move(result.generatedSource),
+                Move(result.generatedSlang)
+            ))
                 return false;
-            }
-            for(const __hidden_compile::IncludeResolveError& rErr : localResolverErrors)
-                __hidden_compile::EmitIncludeResolveError(rErr);
-            if(!ok){
-                for(const ParseError& err : result.errors)
-                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(inputView), err.line, err.column, ConvertString(err.message));
-                return false;
-            }
-
-            if(!registerAndValidateSlangOutput(inputIndex, inputView, result.generatedSlang))
-                return false;
-            if(!validateAndAppendDepfile(inputIndex, inputPath, inputView, !options.noEmitSlang && !result.generatedSlang.empty(), result.resolvedIncludedFiles))
-                return false;
-            generatedHeaders.push_back(Move(result.generatedHeader));
-            generatedSources.push_back(Move(result.generatedSource));
-            generatedSlangs.push_back(Move(result.generatedSlang));
         }
     }
     else{
@@ -1700,6 +2010,10 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                 b8 readFailed = false;
                 const b8 ok = __hidden_compile::CompileSingleAdhdInput(
                     options,
+                    reservedDefineViews,
+                    cliDispatchTables,
+                    cliProgrammaticInsts,
+                    cliNamespacePreambles,
                     workerResolvedInput,
                     inputView,
                     resolvedIncludeDirs,
@@ -1748,15 +2062,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
             }
         };
 
-        const usize hwThreads = static_cast<usize>(Thread::hardware_concurrency());
-        const usize workerCount = Min(inputCount, Max<usize>(1u, hwThreads > 0u ? hwThreads : 4u));
-        {
-            MVector<JoiningThread> threads(arena);
-            threads.reserve(workerCount > 1u ? workerCount - 1u : 0u);
-            for(usize w = 1u; w < workerCount; ++w)
-                threads.emplace_back(runWorker);
-            runWorker();
-        }
+        __hidden_compile::RunParallelWorkers(inputCount, arena, runWorker);
 
         for(usize inputIndex = 0u; inputIndex < inputCount; ++inputIndex){
             const MString& inputPathText = options.inputs[inputIndex];
@@ -1764,24 +2070,20 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
             const Path<MetaArena> inputPath(arena, inputView);
             __hidden_compile::CompileWorkerSlot& slot = slots[inputIndex];
 
-            if(slot.readFailed){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("AdhdCompiler: failed to read input file '{}'"), ConvertString(inputView));
+            if(!finalizeCompiledInput(
+                inputIndex,
+                inputPath,
+                inputView,
+                slot.ok,
+                slot.readFailed,
+                Span<const __hidden_compile::IncludeResolveError>(slot.resolverErrors.data(), slot.resolverErrors.size()),
+                Span<const ParseError>(slot.parseErrors.data(), slot.parseErrors.size()),
+                Span<const MString>(slot.resolvedIncludedFiles.data(), slot.resolvedIncludedFiles.size()),
+                Move(slot.generatedHeader),
+                Move(slot.generatedSource),
+                Move(slot.generatedSlang)
+            ))
                 return false;
-            }
-            for(const __hidden_compile::IncludeResolveError& rErr : slot.resolverErrors)
-                __hidden_compile::EmitIncludeResolveError(rErr);
-            if(!slot.ok){
-                for(const ParseError& err : slot.parseErrors)
-                    NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(inputView), err.line, err.column, ConvertString(err.message));
-                return false;
-            }
-            if(!registerAndValidateSlangOutput(inputIndex, inputView, slot.generatedSlang))
-                return false;
-            if(!validateAndAppendDepfile(inputIndex, inputPath, inputView, !options.noEmitSlang && !slot.generatedSlang.empty(), slot.resolvedIncludedFiles))
-                return false;
-            generatedHeaders.push_back(Move(slot.generatedHeader));
-            generatedSources.push_back(Move(slot.generatedSource));
-            generatedSlangs.push_back(Move(slot.generatedSlang));
         }
     }
 

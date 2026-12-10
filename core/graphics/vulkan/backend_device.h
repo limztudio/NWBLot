@@ -44,6 +44,7 @@ class Device final : public RefCounter<GraphicsResource>{
     friend class Queue;
     friend class Texture;
     friend class UploadManager;
+    friend class GraphUploadStagingPool;
     friend class GpuDescriptorHeap;
 
 
@@ -53,6 +54,30 @@ private:
             Capture,
             Defer,
         };
+    };
+
+    struct HostSignalSlot{
+        VkSemaphore semaphore = VK_NULL_HANDLE;
+        u64 signaledValue = 0u;
+        u64 targetValue = 0u;
+        b8 inUse = false;
+        b8 waitedByGpu = false;
+        b8 canceled = false;
+    };
+
+    struct PendingCompletionEntry{
+        u64 value = 0u;
+        u16 deviceGeneration = 0u;
+        CpuTaskHandle externalHandle;
+    };
+
+    struct HostSignalBridgeAnchor : NoCopy{
+        Futex mutex;
+        Device* device = nullptr;
+
+        explicit HostSignalBridgeAnchor(Device& owner)noexcept
+            : device(&owner)
+        {}
     };
 
 
@@ -161,37 +186,23 @@ public:
             return MakeUnexpected(Failure{});
         return createShaderSpecialization(baseShader, constants.data(), static_cast<u32>(constants.size()));
     }
-    [[nodiscard]] Expected<ShaderLibraryHandle> createShaderLibrary(const void* binary, usize binarySize);
-    template<GpuContiguousPodContainer Container>
-    [[nodiscard]] Expected<ShaderLibraryHandle> createShaderLibrary(const Container& binary){
-        return createShaderLibrary(binary.data(), ContiguousContainerByteSize(binary));
-    }
     [[nodiscard]] Expected<SamplerHandle> createSampler(const SamplerDesc& d);
-    [[nodiscard]] Expected<InputLayoutHandle> createInputLayout(const VertexAttributeDesc* d, u32 attributeCount, Shader*);
-    [[nodiscard]] Expected<InputLayoutHandle> createInputLayout(const VertexAttributeDesc* d, u32 attributeCount, Shader& shader){
-        return createInputLayout(d, attributeCount, &shader);
-    }
-    template<GpuContiguousTypedContainer<VertexAttributeDesc> Container>
-    [[nodiscard]] Expected<InputLayoutHandle> createInputLayout(const Container& attributes, Shader& shader){
-        if(attributes.size() > Limit<u32>::s_Max)
-            return MakeUnexpected(Failure{});
-        return createInputLayout(attributes.data(), static_cast<u32>(attributes.size()), &shader);
-    }
+    [[nodiscard]] Expected<InputLayoutHandle> createInputLayout(const VertexAttributeDesc* d, u32 attributeCount);
     template<GpuContiguousTypedContainer<VertexAttributeDesc> Container>
     [[nodiscard]] Expected<InputLayoutHandle> createInputLayout(const Container& attributes){
         if(attributes.size() > Limit<u32>::s_Max)
             return MakeUnexpected(Failure{});
-        return createInputLayout(attributes.data(), static_cast<u32>(attributes.size()), nullptr);
+        return createInputLayout(attributes.data(), static_cast<u32>(attributes.size()));
     }
     [[nodiscard]] Expected<TimerQueryHandle> createTimerQuery();
     [[nodiscard]] Expected<b8> pollTimerQuery(TimerQuery& query);
     [[nodiscard]] Expected<TimerQueryResult> getTimerQueryResult(TimerQuery& query);
-    Expected<f32> getTimerQueryTime(TimerQuery& query);
     b8 resetTimerQuery(TimerQuery& query);
     [[nodiscard]] Expected<FramebufferHandle> createFramebuffer(const FramebufferDesc& desc);
     [[nodiscard]] Expected<GraphicsPipelineHandle> createGraphicsPipeline(const GraphicsPipelineDesc& desc, FramebufferInfo const& fbinfo);
     [[nodiscard]] Expected<ComputePipelineHandle> createComputePipeline(const ComputePipelineDesc& desc);
     [[nodiscard]] Expected<MeshletPipelineHandle> createMeshletPipeline(const MeshletPipelineDesc& desc, FramebufferInfo const& fbinfo);
+    [[nodiscard]] RayTracingPipelineDesc makeRayTracingPipelineDesc()const noexcept;
     [[nodiscard]] Expected<RayTracingPipelineHandle> createRayTracingPipeline(const RayTracingPipelineDesc& desc);
     [[nodiscard]] Expected<BindingLayoutHandle> createBindingLayout(const BindingLayoutDesc& desc);
     [[nodiscard]] Expected<BindingLayoutHandle> createBindlessLayout(const BindlessLayoutDesc& desc);
@@ -210,6 +221,19 @@ public:
     [[nodiscard]] Expected<QueueSubmissionReceipt> executeCommandLists(CommandList& commandList, const GpuPhysicalQueueId& executionQueue, const QueueSubmissionDesc& submitDesc){
         CommandList* commandListPtr = &commandList;
         return executeCommandLists(&commandListPtr, 1u, executionQueue, submitDesc);
+    }
+    [[nodiscard]] Expected<GpuUploadStagingSlice> allocateUploadStagingSlice(u64 byteSize, u32 alignment = s_DefaultUploadSuballocationAlignment);
+    [[nodiscard]] GpuUploadStagingPoolStatistics getGraphUploadStagingStatistics()const noexcept;
+    [[nodiscard]] Expected<GpuHostSignalToken> allocateHostSignal();
+    [[nodiscard]] b8 signalHostSignal(const GpuHostSignalToken& token)noexcept;
+    void cancelHostSignal(const GpuHostSignalToken& token)noexcept;
+    [[nodiscard]] b8 isHostSignalSignaled(const GpuHostSignalToken& token)const noexcept;
+    [[nodiscard]] CpuTaskScheduler& getCpuScheduler()const noexcept{ return m_context.cpuScheduler; }
+    [[nodiscard]] Expected<Optional<GpuHostSignalToken>> createHostSignalForCpuTask(CpuTaskHandle cpuTask);
+    [[nodiscard]] b8 attachSubmissionCompletionTask(const QueueSubmissionToken& token, CpuTaskHandle externalHandle);
+    [[nodiscard]] Expected<CpuTaskHandle, CpuTaskAdmissionError::Enum> createSubmissionCompletionTask(const QueueSubmissionToken& token, CpuTaskScope* scope = nullptr);
+    void setResourceDestructionObserver(void* context, GpuResourceDestructionCallback callback)noexcept{
+        m_allocator.setResourceDestructionObserver(context, callback);
     }
 
     [[nodiscard]] u16 getDeviceGeneration()const noexcept{ return m_deviceGeneration; }
@@ -366,7 +390,14 @@ private:
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create {}: {}"), operationName, ResultToString(res));
         return false;
     }
-    void appendPipelineShaderStage(const Shader& shader, VkShaderStageFlagBits stage, PipelineSpecializationInfoVector& specializationInfos, PipelineShaderStageVector& shaderStages)const;
+    [[nodiscard]] b8 appendPipelineShaderStage(const Shader& shader, VkShaderStageFlagBits stage, PipelineSpecializationInfoVector& specializationInfos, PipelineRequiredSubgroupSizeInfoVector& subgroupSizeInfos, PipelineShaderStageVector& shaderStages, TStringView operationName)const;
+    [[nodiscard]] b8 appendHostSignalWaits(Span<const GpuHostSignalToken> hostSignals, GraphicsVector<Queue::SubmissionWait>& localWaits, usize waitOffset);
+    void detachHostSignalBridgeAnchor()noexcept;
+    void destroyHostSignalSlots()noexcept;
+    [[nodiscard]] b8 ensureCompletionWatcherStartedLocked();
+    void drainCompletionWatcherForQueue(u16 physicalQueueIndex, u64 completedValue)noexcept;
+    void completionWatcherLoop()noexcept;
+    void shutdownCompletionWatcher()noexcept;
 
 
 private:
@@ -398,6 +429,22 @@ private:
     UploadManager m_uploadManager;
     UploadManager m_scratchManager;
     UploadManager m_accelStructInputManager;
+    GraphUploadStagingPool m_graphUploadStagingPool;
+
+    mutable Futex m_hostSignalMutex;
+    GraphicsVector<HostSignalSlot> m_hostSignalSlots;
+    RefCountPtr<RefCounter<HostSignalBridgeAnchor>> m_hostSignalBridgeAnchor;
+    Futex m_completionWatcherMutex;
+    VkSemaphore m_completionWatcherWakeSemaphore = VK_NULL_HANDLE;
+    u64 m_completionWatcherWakeSignalValue = 0u;
+    GraphicsVector<GraphicsVector<PendingCompletionEntry>> m_completionWatcherEntries;
+    GraphicsVector<VkSemaphore> m_completionWatcherWaitSemaphores;
+    GraphicsVector<u64> m_completionWatcherWaitValues;
+    GraphicsVector<u16> m_completionWatcherWaitQueues;
+    b8 m_completionWatcherStarted = false;
+    b8 m_completionWatcherStopping = false;
+    b8 m_completionWatcherFaulted = false;
+    JoiningThread m_completionWatcherThread;
 
     template<typename Fn>
     void forEachUploadManager(const u8 mask, Fn&& fn)noexcept(noexcept(fn(m_uploadManager))){

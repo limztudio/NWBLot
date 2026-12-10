@@ -43,12 +43,12 @@ f32 NwbReflectionRoundHistoryHalf(in f32 value, in u32 random){
 }
 
 VectorHalf NwbReflectionRoundHistory(in VectorSingle radiance, in u32x2u pixel, in u32 sampleIndex, in u32 samplingSeed){
-    const u32 pixelSeed = NwbReflectionSamplingHash(pixel.x ^ NwbReflectionSamplingHash(pixel.y ^ samplingSeed));
-    const u32 roundingSeed = pixelSeed ^ NwbReflectionSamplingHash(sampleIndex ^ s_ReflectionHistoryRoundingSampleSeed);
+    const u32 pixelSeed = NwbHashU32(pixel.x ^ NwbHashU32(pixel.y ^ samplingSeed));
+    const u32 roundingSeed = pixelSeed ^ NwbHashU32(sampleIndex ^ s_ReflectionHistoryRoundingSampleSeed);
     return VectorHalf(
-        cast<f16>(NwbReflectionRoundHistoryHalf(radiance.x, NwbReflectionSamplingHash(roundingSeed))),
-        cast<f16>(NwbReflectionRoundHistoryHalf(radiance.y, NwbReflectionSamplingHash(roundingSeed ^ s_ReflectionHistoryRoundingGreenSeed))),
-        cast<f16>(NwbReflectionRoundHistoryHalf(radiance.z, NwbReflectionSamplingHash(roundingSeed ^ s_ReflectionSamplingGoldenRatioSeed))),
+        cast<f16>(NwbReflectionRoundHistoryHalf(radiance.x, NwbHashU32(roundingSeed))),
+        cast<f16>(NwbReflectionRoundHistoryHalf(radiance.y, NwbHashU32(roundingSeed ^ s_ReflectionHistoryRoundingGreenSeed))),
+        cast<f16>(NwbReflectionRoundHistoryHalf(radiance.z, NwbHashU32(roundingSeed ^ s_ReflectionSamplingGoldenRatioSeed))),
         0.0h
     );
 }

@@ -2,7 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/ecs_render/material/instance_override_fields.adhd>
+#include <impl/ecs_render/components.adhd>
+#include <impl/ecs_render/mesh/instance_gpu_data.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -106,7 +107,8 @@ b8 MaterialInstanceMutableCacheEntryMatches(
         && cacheMaterialInterface == materialInterface
         && materialInstance.materialInterface == materialInterface
         && cacheTypedLayoutHash == typedLayoutHash
-        && cacheRevision == materialInstance.revision
+        && materialInstance.typedLayoutHash() == typedLayoutHash
+        && cacheRevision == materialInstance.revision()
     ;
 }
 

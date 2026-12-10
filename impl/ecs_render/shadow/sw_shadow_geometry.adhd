@@ -9,7 +9,6 @@
 #include "impl/ecs_render/bvh/sw_instance.adhd"
 #include "impl/assets_graphics/common/math.adhd"
 #include "impl/ecs_render/bvh/instance_material.adhd"
-#include "impl/ecs_render/bvh/bindless_heap_bvh.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
 
 
@@ -21,8 +20,8 @@ VectorSingle NwbSwShadowTransformNormal(in NwbSwBvhInstance instance, in VectorS
     return NwbSafeNormalize(worldNormal, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
 }
 
-NwbRayTraceVertexAttrib NwbSwShadowLoadVertexAttrib(in u32 attributeSlot, in u32 attributeIndex){
-    return NwbRayTraceDecodeVertexAttrib(NwbHeapRtVertexAttribs(attributeSlot)[attributeIndex]);
+NwbRayTraceVertexAttrib NwbSwShadowLoadVertexAttrib(in GpuBuffer<NwbRayTracePackedVertexAttrib> attributes, in u32 attributeIndex){
+    return NwbRayTraceDecodeVertexAttrib(attributes[attributeIndex]);
 }
 
 

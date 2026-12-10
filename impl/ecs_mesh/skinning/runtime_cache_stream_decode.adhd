@@ -163,7 +163,7 @@ b8 TryDecodeRuntimeZippedMeshletStreams(
     return true;
 }
 
-Expected<RuntimeMeshLocalBounds> TryBuildRuntimeMeshLocalBounds(in Name sourceName, in Span<f32x3u> restPositions){
+Expected<NwbRuntimeMeshBounds> TryBuildRuntimeMeshLocalBounds(in Name sourceName, in Span<f32x3u> restPositions){
     if(restPositions.empty()){
         error("MeshSkinningRuntimeCache: skinning source '{}' has no positions for runtime bounds", sourceName.resolvedText());
         return MakeUnexpected(Failure());
@@ -189,9 +189,11 @@ Expected<RuntimeMeshLocalBounds> TryBuildRuntimeMeshLocalBounds(in Name sourceNa
         error("MeshSkinningRuntimeCache: skinning source '{}' has invalid runtime bounds", sourceName.resolvedText());
         return MakeUnexpected(Failure());
     }
-    RuntimeMeshLocalBounds bounds;
-    bounds.minBounds = f32x3_i32(minBounds, s_RuntimeMeshBoundsValidFlag);
-    bounds.maxBounds = f32x3_i32(maxBounds, 0);
+    NwbRuntimeMeshBounds bounds;
+    bounds.minBounds = f32x3u(minBounds.x, minBounds.y, minBounds.z);
+    bounds.flags = s_RuntimeMeshBoundsFlagValid;
+    bounds.maxBounds = f32x3u(maxBounds.x, maxBounds.y, maxBounds.z);
+    bounds.reserved = 0u;
     return bounds;
 }
 

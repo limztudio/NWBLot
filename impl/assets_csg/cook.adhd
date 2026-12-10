@@ -2,7 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_csg/shape_module_source.adhd>
+#include <impl/assets_csg/shape_id.adhd>
+#include <impl/assets_shader/adhd_shader_bridge.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -10,12 +11,8 @@
 
 class CsgShapeCookEntry{
     public Name shapeName = s_NameNone;
-    public Name shaderModule = s_NameNone;
     public u32 shapeTypeId = 0u;
     public String evalInclude;
-    public String evalFunction;
-    public String intervalFunction;
-    public String normalUniqueFunction;
 }
 
 type CsgShapeCookEntryVector = Vector<CsgShapeCookEntry>;
@@ -34,10 +31,6 @@ b8 HasCsgBackslashPathSeparator(in StringView includePath){
             return true;
     }
     return false;
-}
-
-b8 IsSharedCsgGeneratedIncludeConflict(in b8 inserted, in Name existingModule, in Name currentModule){
-    return !inserted && existingModule != currentModule;
 }
 
 b8 ValidateCsgNonEmptyMetadataField(in Path nwbFilePath, in StringView fieldName, in StringView text){
@@ -119,74 +112,17 @@ b8 ValidateCsgReservedVirtualRootPath(in Path nwbFilePath, in StringView fieldNa
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 IsValidCsgShaderIdentifier(in StringView text){
-    if(text.empty())
-        return false;
-    for(usize i = 0u; i < text.size(); ++i){
-        const i8 ch = text[i];
-        const b8 isAlpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '_';
-        const b8 isDigit = ch >= '0' && ch <= '9';
-        if(i == 0u){
-            if(!isAlpha)
-                return false;
-        }
-        else if(!isAlpha && !isDigit)
-            return false;
-    }
-    return true;
-}
-
-b8 ParseOptionalCsgFunctionField(
-    in Path nwbFilePath,
-    in MetascriptValue asset,
-    in StringView fieldName,
-    in b8 required,
-    mut String outFunctionName
-){
-    outFunctionName.clear();
-    const Expected<MetadataStringField> textResult = ReadMetadataStringField(nwbFilePath, asset, s_CsgShapeMetaDiagnosticPrefix, fieldName, required);
-    if(!textResult.has_value())
-        return false;
-    if(!textResult.value().present)
-        return true;
-    const StringView trimmed = TrimView(textResult.value().text);
-    if(!IsValidCsgShaderIdentifier(trimmed)){
-        error("{} '{}': field '{}' must be a valid shader function identifier", s_CsgShapeMetaDiagnosticPrefix, nwbFilePath, fieldName);
-        return false;
-    }
-    outFunctionName.assign(trimmed);
-    return true;
-}
-
-Expected<String> BuildCsgModuleIncludePath(in Name shaderModule){
-    const String safeModuleName = BuildCanonicalSafeCacheName(shaderModule.resolvedText());
-    return CsgShapeModuleSource().buildDefaultPath(shaderModule, safeModuleName);
-}
-
 b8 ReadCsgShapeMetadata(in Path file, in MetascriptValue asset, mut CsgShapeCookEntry entry){
     if(!ValidateMetadataAssetFields(file, asset, s_CsgShapeMetaDiagnosticPrefix, IsAllowedCsgShapeAssetField))
         return false;
     const auto shape = ReadMetadataNameField(file, asset, s_CsgShapeMetaDiagnosticPrefix, s_CsgShapeField, true);
-    const auto module = ReadMetadataNameField(file, asset, s_CsgShapeMetaDiagnosticPrefix, s_CsgModuleField, true);
-    if(!shape.has_value() || !module.has_value())
+    if(!shape.has_value())
         return false;
     entry.shapeName = shape.value();
-    entry.shaderModule = module.value();
     const auto eval = ParseCsgStringField(file, asset, s_CsgEvalField);
     if(!eval.has_value())
         return false;
     entry.evalInclude = eval.value();
-    if(
-        !ParseOptionalCsgFunctionField(file, asset, s_CsgEvalFunctionField, true, entry.evalFunction)
-        || !ParseOptionalCsgFunctionField(file, asset, s_CsgIntervalFunctionField, false, entry.intervalFunction)
-        || !ParseOptionalCsgFunctionField(file, asset, s_CsgNormalUniqueFunctionField, false, entry.normalUniqueFunction)
-    )
-        return false;
-    const auto generated = BuildCsgModuleIncludePath(entry.shaderModule);
-    if(!generated.has_value()){
-        error("CSG shape meta '{}': failed to build generated module include for '{}'", file, entry.shaderModule.resolvedText());
-        return false;
-    }
     return ValidateCsgIncludePathValue(file, s_CsgEvalField, entry.evalInclude)
         && ValidateCsgIncludeExtension(file, s_CsgEvalField, HasCsgIncludeExtension(entry.evalInclude))
         && ValidateCsgReservedVirtualRootPath(file, s_CsgEvalField, entry.evalInclude);
@@ -216,6 +152,32 @@ b8 AssignCsgShapeCookIds(mut CsgShapeCookEntryVector entries){
     return true;
 }
 
+Expected<ShaderInterfaceDispatchTable> BuildCsgShapeDispatchTable(in Span<CsgShapeCookEntry> entries){
+    ShaderInterfaceDispatchTable table;
+    table.interfaceName.assign("INwbCsgShapeEvaluator");
+    table.entries.reserve(entries.size());
+
+    String className;
+    String errMsg;
+    for(in CsgShapeCookEntry entry : entries){
+        if(entry.evalInclude.empty()){
+            error("CSG shape dispatch: shape '{}' is missing an eval source path", entry.shapeName.resolvedText());
+            return MakeUnexpected(Failure());
+        }
+        className.clear();
+        errMsg.clear();
+        if(!ExtractAdhdInterfaceImplClass(Path(StringView(entry.evalInclude)), "INwbCsgShapeEvaluator", className, errMsg)){
+            error("CSG shape dispatch: shape '{}' failed to inspect '{}': {}", entry.shapeName.resolvedText(), entry.evalInclude, errMsg);
+            return MakeUnexpected(Failure());
+        }
+        AppendArenaElement<ShaderInterfaceDispatchEntry>(table.entries);
+        mut ShaderInterfaceDispatchEntry dst = table.entries[table.entries.size() - 1u];
+        dst.dispatchId = entry.shapeTypeId;
+        dst.className.assign(StringView(className));
+        dst.sourcePath.assign(StringView(entry.evalInclude));
+    }
+    return table;
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

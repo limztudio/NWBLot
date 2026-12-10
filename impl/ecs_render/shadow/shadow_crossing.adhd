@@ -30,12 +30,7 @@ b8 NwbShadowCrossingMatchesEndpoint(in f32 t, in f32 endpointT){
 u32 NwbShadowOpticalBoundaryMode(in u32 opticalSceneSlot, in u32 opticalInstanceCount, in u32 instance){
     if(instance >= opticalInstanceCount)
         return s_ShaderRtOpticalBoundaryUnspecified;
-    const GpuRawBuffer opticalScene(opticalSceneSlot);
-    return opticalScene.loadU32(
-        s_ShaderRtOpticalSceneHeaderBytes
-        + instance * s_ShaderRtOpticalInstanceBytes
-        + s_ShaderRtOpticalInstanceBoundaryOffset
-    );
+    return GpuRawBuffer(opticalSceneSlot).load<NwbOpticalInstance>(NwbOpticalInstanceByteOffset(instance)).mode;
 }
 
 b8 NwbShadowIsClosedOpticalBoundary(in u32 mode){

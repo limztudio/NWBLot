@@ -12,7 +12,7 @@
 
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
 #include "impl/ecs_render/shadow/shadow_surface.adhd"
-#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -39,8 +39,8 @@ NwbMeshSurface NwbCsgCapSurface(in u32 csgContextHeapSlot, in NwbCsgIntervalCapP
     hit.rayDirection = f32x3u(incidentDirection.x, incidentDirection.y, incidentDirection.z);
 
     const CsgClipContextSlots contextSlots = NwbCsgClipContextSlotsCurrent(csgContextHeapSlot);
-    const u32 viewHeapSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshViewHeapSlot;
-    const NwbMeshMaterialContext material = NwbShadowBuildMaterialContext(hit, contextSlots.meshInstances, contextSlots.materialTyped, viewHeapSlot);
+    const u32 viewHeapSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshView.slot;
+    const NwbMeshMaterialContext material = NwbShadowBuildMaterialContext(hit, contextSlots.meshInstances.slot, contextSlots.materialTyped.slot, viewHeapSlot);
     const NwbMeshSurfaceInputs inputs = NwbShadowBuildSurfaceInputs(hit, material);
     return NwbShadowDispatchSurface(hit.surfaceDispatchId, inputs);
 }

@@ -74,6 +74,25 @@ public:
     }
 };
 
+template<typename PayloadT>
+struct HookedSingletonTokenTaskBase : public SingletonTokenTaskBase<PayloadT>{
+    static void Accepted(PayloadT& payload, const QueueSubmissionToken& token){
+        SingletonTokenTaskBase<PayloadT>::Accepted(payload, token);
+        if(payload.hooks.accepted)
+            payload.hooks.accepted(token);
+    }
+
+    static void Discarded(PayloadT& payload){
+        SingletonTokenTaskBase<PayloadT>::Discarded(payload);
+        if(payload.hooks.discarded)
+            payload.hooks.discarded();
+    }
+};
+
+[[nodiscard]] inline b8 IsValidBufferSubrange(const BufferDesc& bufDesc, const u64 offsetBytes, const u64 sizeBytes)noexcept{
+    return sizeBytes != 0u && offsetBytes <= bufDesc.byteSize && sizeBytes <= bufDesc.byteSize - offsetBytes;
+}
+
 template<typename Copy>
 struct CopiesTaskBase : public SingletonTokenTaskBase<CopiesPayloadBase<Copy>>{
     struct Payload : public CopiesPayloadBase<Copy>{
@@ -123,6 +142,77 @@ template<typename Payload, typename CaptureCopyFn, typename EmitCopyFn>
 
 [[nodiscard]] inline b8 BuiltinDeclarationHasNoCallerResourceUses(const GpuTaskDesc& desc)noexcept{
     return !desc.resourceUses && desc.resourceUseCount == 0u && !desc.resourceSetUses && desc.resourceSetUseCount == 0u;
+}
+
+template<typename VectorT>
+[[nodiscard]] inline b8 MergeBuiltinResourceUse(VectorT& outUses, const GpuTaskResourceUse& use){
+    for(GpuTaskResourceUse& existing : outUses){
+        if(
+            existing.resource == use.resource
+            && existing.range.bufferRange.byteOffset == use.range.bufferRange.byteOffset
+            && existing.range.bufferRange.byteSize == use.range.bufferRange.byteSize
+            && existing.range.textureSubresources.baseMipLevel == use.range.textureSubresources.baseMipLevel
+            && existing.range.textureSubresources.numMipLevels == use.range.textureSubresources.numMipLevels
+            && existing.range.textureSubresources.baseArraySlice == use.range.textureSubresources.baseArraySlice
+            && existing.range.textureSubresources.numArraySlices == use.range.textureSubresources.numArraySlices
+        ){
+            if(existing.requiredState == use.requiredState && existing.access == use.access)
+                return true;
+            if(existing.access == GpuTaskResourceAccess::Read && use.access == GpuTaskResourceAccess::Read){
+                existing.requiredState = existing.requiredState | use.requiredState;
+                return true;
+            }
+            return false;
+        }
+    }
+    outUses.push_back(use);
+    return true;
+}
+
+template<typename VectorT>
+[[nodiscard]] inline b8 AppendTextureTransferResourceUse(
+    VectorT& resourceUses,
+    const GpuGraphResourceId resource,
+    const TextureSubresourceSet& subresources,
+    const ResourceStates::Mask state,
+    const GpuTaskResourceAccess::Enum access
+)noexcept{
+    for(const GpuTaskResourceUse& existing : resourceUses){
+        if(existing.resource != resource)
+            continue;
+        if(existing.requiredState != state || existing.access != access)
+            return false;
+    }
+    resourceUses.push_back(GpuTaskResourceUse{ .resource = resource, .range = { .textureSubresources = subresources }, .requiredState = state, .access = access, });
+    return true;
+}
+
+template<typename VectorT>
+[[nodiscard]] inline b8 MergeCallerTaskResourceUses(VectorT& outUses, const GpuTaskDesc& desc, const usize extraUseCount = 0u){
+    if(desc.resourceUseCount != 0u && !desc.resourceUses)
+        return false;
+    outUses.reserve(desc.resourceUseCount + extraUseCount);
+    for(const GpuTaskResourceUse& use : desc.resourceUsesSpan()){
+        if(!MergeBuiltinResourceUse(outUses, use))
+            return false;
+    }
+    return true;
+}
+
+[[nodiscard]] inline b8 ValidateAndCopyPushConstants(
+    const void* const data,
+    const usize sizeBytes,
+    Array<u8, s_MaxPushConstantSize>& outBytes,
+    u32& outSizeBytes
+)noexcept{
+    outSizeBytes = 0u;
+    if(sizeBytes == 0u)
+        return data == nullptr;
+    if(!data || sizeBytes > s_MaxPushConstantSize || (sizeBytes & (s_PushConstantSizeAlignment - 1u)) != 0u)
+        return false;
+    FOUNDATION_MEMCPY(outBytes.data(), sizeBytes, data, sizeBytes);
+    outSizeBytes = static_cast<u32>(sizeBytes);
+    return true;
 }
 
 

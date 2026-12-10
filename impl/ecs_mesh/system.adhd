@@ -15,6 +15,7 @@
 class MeshSystem : IRuntimeMeshRegistry{
     private mut World m_world;
     private Vector<mut IRuntimeMeshProvider> m_runtimeMeshProviders;
+    private u32 m_unifiedFrameGraphHostCount = 0u;
 
     public MeshSystem(mut World world){
         this.m_world = world;
@@ -97,6 +98,36 @@ class MeshSystem : IRuntimeMeshRegistry{
                 return;
             }
         }
+    }
+
+    public void attachUnifiedFrameGraphHost(){
+        ++this.m_unifiedFrameGraphHostCount;
+    }
+
+    public void detachUnifiedFrameGraphHost(){
+        if(this.m_unifiedFrameGraphHostCount > 0u)
+            --this.m_unifiedFrameGraphHostCount;
+    }
+
+    public b8 isUnifiedFrameGraphActive()const override{
+        return this.m_unifiedFrameGraphHostCount != 0u;
+    }
+
+    public b8 prepareRuntimeMeshFrameGraphWork(){
+        for(usize i = 0u; i < this.m_runtimeMeshProviders.size(); ++i){
+            if(!this.m_runtimeMeshProviders[i].prepareFrameGraphWork())
+                return false;
+        }
+        return true;
+    }
+
+    public b8 declareRuntimeMeshFrameGraphTasks(mut GpuTaskGraph graph){
+        for(usize i = 0u; i < this.m_runtimeMeshProviders.size(); ++i){
+            const Expected<Optional<GpuTaskId>> declared = this.m_runtimeMeshProviders[i].declareFrameGraphTasks(graph);
+            if(!declared.has_value())
+                return false;
+        }
+        return true;
     }
 }
 

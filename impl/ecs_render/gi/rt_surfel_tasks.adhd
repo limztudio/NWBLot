@@ -12,98 +12,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class SurfelGiPhaseTask{
-    private mut RendererRayTracingSystem m_system;
-    private mut DeferredFrameTargets m_targets;
-    private DeferredLightingGraphResources m_lighting;
-    private mut GpuTimingSubmissionTicket m_ticket;
-    private Optional<mut Optional<GpuTimingMeasure>> m_timing;
-    private SurfelGraphPhase m_phase;
-
-    public SurfelGiPhaseTask(
-        mut RendererRayTracingSystem system,
-        mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources lighting,
-        mut GpuTimingSubmissionTicket ticket,
-        in Optional<mut Optional<GpuTimingMeasure>> timing,
-        in SurfelGraphPhase phase
-    ){
-        this.m_system = system;
-        this.m_targets = targets;
-        this.m_lighting = lighting;
-        this.m_ticket = ticket;
-        this.m_timing = timing;
-        this.m_phase = phase;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_lighting.valid())
-            return false;
-        const auto queue = context.compiledPlan.findQueueInfo(context.queue);
-        if(!queue.has_value())
-            return false;
-        const b8 compute = queue.value().queueClass == CommandQueue::Compute;
-        const b8 timed = this.m_timing.has_value() && this.m_timing.value().has_value();
-        if(this.m_phase == SurfelGraphPhase::AgeFree && (!this.m_timing.has_value() || timed))
-            return false;
-        if(this.m_phase != SurfelGraphPhase::AgeFree && this.m_phase != SurfelGraphPhase::Upsample && RequiresActiveSurfelAsyncTiming(compute, timed))
-            return false;
-        GpuTimingTicketRecordingScope recording(this.m_ticket);
-        if(this.m_phase == SurfelGraphPhase::Upsample && this.m_system.hasSurfelWork() && RequiresActiveSurfelAsyncTiming(compute, timed))
-            return false;
-        if(this.m_phase == SurfelGraphPhase::AgeFree && compute){
-            mut GraphicsRuntime graphics = this.m_system.graphics();
-            this.m_timing.value().emplace(graphics.gpuTiming(), s_TimingScopeAsyncSurfelGi, graphics.getDevice(), commandList);
-        }
-        if(!this.m_system.renderSurfelGiPhases(commandList, this.m_targets, this.m_lighting, this.m_phase)){
-            if(this.m_timing.has_value())
-                DiscardGpuTimingMeasure(this.m_timing.value());
-            return false;
-        }
-        if(this.m_timing.has_value() && this.m_timing.value().has_value()){
-            if(this.m_phase == SurfelGraphPhase::AgeFree)
-                return FinishSplitGpuTimingMarker(this.m_timing.value());
-            if(this.m_phase == SurfelGraphPhase::Upsample){
-                this.m_timing.value().value().finishTiming(commandList);
-                this.m_timing.value().reset();
-            }
-        }
-        return true;
-    }
-
-    public void accepted(in QueueSubmissionToken token){
-        if(this.m_phase == SurfelGraphPhase::Trace)
-            this.m_system.confirmRayTraceContextReadSubmission(token);
-    }
-
-    public void discarded(){
-        if(this.m_timing.has_value())
-            DiscardGpuTimingMeasure(this.m_timing.value());
-    }
-}
-
-class SurfelGiInitializationTask{
-    private mut RendererRayTracingSystem m_system;
-
-    public SurfelGiInitializationTask(mut RendererRayTracingSystem system){
-        this.m_system = system;
-    }
-    public GpuTaskCommandRequirements commandRequirements()const{
-        return GpuTaskCommandRequirements();
-    }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        return this.m_system.recordSurfelResourceInitializationLifecycle();
-    }
-    public void accepted(in QueueSubmissionToken token){
-        this.m_system.finalizeSurfelResourceInitialization();
-    }
-    public void discarded(){
-        this.m_system.discardSurfelResourceInitialization();
-    }
-}
-
 static_assert(size_of<NwbSurfelConstants>() == size_of<f32x4>() * s_ShaderSurfelConstantsFloat4Count, "NwbSurfelConstants must match the shader std140 layout");
 
 
@@ -115,7 +23,86 @@ b8 RequiresActiveSurfelAsyncTiming(in b8 isComputeQueue, in b8 hasAsyncTimingVal
 }
 
 Expected<GpuTaskId> DeclareSurfelInitializationTask(mut RendererRayTracingSystem system, mut GpuTaskGraph graph, in GpuTaskDesc desc){
-    return graph.addPayloadTask(desc, SurfelGiInitializationTask(system));
+    mut RendererRayTracingSystem systemRef = system;
+    GpuTaskLifecycleHooks hooks;
+    hooks
+        .setRecord(lambda[mut systemRef](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+            return systemRef.recordSurfelResourceInitializationLifecycle();
+        })
+        .setAccepted(lambda[mut systemRef](in QueueSubmissionToken token) -> void{
+            systemRef.finalizeSurfelResourceInitialization();
+        })
+        .setDiscarded(lambda[mut systemRef]() -> void{
+            systemRef.discardSurfelResourceInitialization();
+        })
+    ;
+    return graph.addBarrierTask(desc, GpuTaskCommandRequirements(), hooks);
+}
+
+Expected<GpuTaskId> DeclareSurfelPhaseTask(
+    mut GpuTaskGraph graph,
+    mut RendererRayTracingSystem system,
+    in GpuTaskDesc desc,
+    in DeferredLightingGraphResources lighting,
+    mut DeferredFrameTargets targets,
+    mut GpuTimingSubmissionTicket timingTicket,
+    in SurfelGraphPhase phase,
+    in Optional<mut Optional<GpuTimingMeasure>> timingOpt
+){
+    mut RendererRayTracingSystem systemRef = system;
+    mut DeferredFrameTargets targetsRef = targets;
+    GpuGraphComputePass phasePass(graph, desc, system.graphics(), system.kernelPipelineCache());
+    phasePass.setTimingTicket(timingTicket);
+    if(phase == SurfelGraphPhase::Trace){
+        phasePass.setAccepted(
+            lambda[mut systemRef](in QueueSubmissionToken token) -> void{
+                systemRef.confirmRayTraceContextReadSubmission(token);
+            }
+        );
+    }
+    if(timingOpt.has_value()){
+        mut Optional<GpuTimingMeasure> timingRef = timingOpt.value();
+        phasePass.setDiscarded(
+            lambda[mut timingRef]() -> void{
+                DiscardGpuTimingMeasure(timingRef);
+            }
+        );
+    }
+    return phasePass.submitBatch(
+        lambda[mut systemRef, mut targetsRef, in lighting, in timingOpt, in phase](mut GpuKernelCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
+            if(!lighting.valid())
+                return false;
+            const auto queue = context.compiledPlan.findQueueInfo(context.queue);
+            if(!queue.has_value())
+                return false;
+            const b8 compute = queue.value().queueClass == CommandQueue::Compute;
+            const b8 timed = timingOpt.has_value() && timingOpt.value().has_value();
+            if(phase == SurfelGraphPhase::AgeFree && (!timingOpt.has_value() || timed))
+                return false;
+            if(phase != SurfelGraphPhase::AgeFree && phase != SurfelGraphPhase::Upsample && RequiresActiveSurfelAsyncTiming(compute, timed))
+                return false;
+            if(phase == SurfelGraphPhase::Upsample && systemRef.hasSurfelWork() && RequiresActiveSurfelAsyncTiming(compute, timed))
+                return false;
+            if(phase == SurfelGraphPhase::AgeFree && compute){
+                mut GraphicsRuntime graphics = systemRef.graphics();
+                timingOpt.value().emplace(graphics.gpuTiming(), s_TimingScopeAsyncSurfelGi, graphics.getDevice(), cmdContext.commandList());
+            }
+            if(!systemRef.renderSurfelGiPhases(cmdContext, targetsRef, lighting, phase)){
+                if(timingOpt.has_value())
+                    DiscardGpuTimingMeasure(timingOpt.value());
+                return false;
+            }
+            if(timingOpt.has_value() && timingOpt.value().has_value()){
+                if(phase == SurfelGraphPhase::AgeFree)
+                    return FinishSplitGpuTimingMarker(timingOpt.value());
+                if(phase == SurfelGraphPhase::Upsample){
+                    timingOpt.value().value().finishTiming(cmdContext.commandList());
+                    timingOpt.value().reset();
+                }
+            }
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
@@ -125,7 +112,7 @@ Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
     mut GpuTimingSubmissionTicket timingTicket,
     in SurfelGraphPhase phase
 ){
-    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(), phase));
+    return DeclareSurfelPhaseTask(this.m_graph, this.m_system, desc, deferredLightingResources, targets, timingTicket, phase, Optional<mut Optional<GpuTimingMeasure>>());
 }
 
 Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
@@ -136,7 +123,7 @@ Expected<GpuTaskId> SurfelGiTaskBuilder::declarePhaseTask(
     in SurfelGraphPhase phase,
     mut Optional<GpuTimingMeasure> asyncTiming
 ){
-    return this.m_graph.addPayloadTask(desc, SurfelGiPhaseTask(this.m_system, targets, deferredLightingResources, timingTicket, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming), phase));
+    return DeclareSurfelPhaseTask(this.m_graph, this.m_system, desc, deferredLightingResources, targets, timingTicket, phase, Optional<mut Optional<GpuTimingMeasure>>(asyncTiming));
 }
 
 

@@ -8,36 +8,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[groupshared] Array<u32, s_GpuWorkgroupSize> s_LargeIdx;
-[groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_LargeMin;
-[groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_LargeMax;
-[groupshared] Array<u32x4, s_GpuWorkgroupSize> s_LargeMeta;
-[groupshared] Array<u32x4, s_GpuWorkgroupSize> s_LargeFilter;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-void NwbPhysicsBroadphaseLoadLargeTile(
-    in u32 localTid,
-    in u32 listPos,
-    in u32 listLimit,
-    in u32 largeListSlot,
-    in u32 listOffset,
-    in u32 shapeAabbSlot,
-    in u32 shapeSlot
-){
-    if(listPos < listLimit){
-        const u32 lIdx = g_NwbPhysicsUintBuffers[largeListSlot][listOffset + listPos];
-        const GpuPhysicsShapeAabb lAabb = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][lIdx];
-        s_LargeIdx[localTid] = lIdx;
-        s_LargeMin[localTid] = lAabb.minBounds;
-        s_LargeMax[localTid] = lAabb.maxBounds;
-        s_LargeMeta[localTid] = g_NwbPhysicsShapeProxyBuffers[shapeSlot][lIdx].bodyIndexTypeShape;
-        s_LargeFilter[localTid] = g_NwbPhysicsShapeProxyBuffers[shapeSlot][lIdx].filterData;
-    }
-}
-
 void NwbPhysicsBroadphaseEmitAabbRange(
     in u32 startB,
     in u32 endB,
@@ -47,24 +17,25 @@ void NwbPhysicsBroadphaseEmitAabbRange(
     in VectorSingle maxA,
     in u32x4u metaA,
     in u32x4u filterA,
-    in u32 shapeAabbSlot,
-    in u32 shapeSlot,
-    in u32 nonCollideSlot,
+    in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+    in GpuBuffer<GpuPhysicsShapeProxy> shapes,
+    in GpuBuffer<u32> nonCollideTable,
     in u32 nonCollideMask,
-    in u32 pairSlot,
-    in u32 surfacePairSlot,
-    in u32 counterSlot,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+    mut GpuRWRawBuffer counters,
     in u32 maxPairs
 ){
     for(u32 idxB = startB; idxB < endB; ++idxB){
-        const GpuPhysicsShapeAabb aabbB = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][idxB];
+        const GpuPhysicsShapeAabb aabbB = shapeAabbs[idxB];
         if(bodyA == aabbB.bodyIndex || !NwbPhysicsAabbOverlaps(minA, maxA, VectorSingle(aabbB.minBounds, 0.0f), VectorSingle(aabbB.maxBounds, 0.0f)))
             continue;
-        const u32x4 metaBRaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].bodyIndexTypeShape;
-        const u32x4 filterBRaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].filterData;
+        const GpuPhysicsShapeProxy shapeB = shapes[idxB];
+        const u32x4 metaBRaw = shapeB.bodyIndexTypeShape;
+        const u32x4 filterBRaw = shapeB.filterData;
         const u32x4u metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
         const u32x4u filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
-        NwbPhysicsTryEmitBroadphasePair(idxA, metaA, filterA, idxB, metaB, filterB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
+        NwbPhysicsTryEmitBroadphasePair(idxA, metaA, filterA, idxB, metaB, filterB, nonCollideTable, nonCollideMask, pairs, surfacePairs, counters, maxPairs);
     }
 }
 
@@ -72,419 +43,481 @@ void NwbPhysicsBroadphaseEmitAabbRange(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/broadphase_aabb_cs"), shader_opt("maximal")]
-class BroadphaseAabbPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, [semantic("SV_GroupThreadID")] in u32x3u groupThreadID, in GpuPhysicsBroadphaseAabbPush push){
-        const u32 tid = dispatchThreadID.x;
-        const u32 mode = push.mode;
-        const u32 itemCount = push.itemCount;
-        const u32 itemOffset = push.itemOffset;
-        const u32 bodyPoseSlot = push.bodyPoseSlot;
-        const u32 shapeAabbSlot = push.shapeAabbSlot;
-        const u32 shapeSlot = push.shapeSlot;
-        const u32 surfacePairSlot = push.surfacePairSlot;
-        const u32 pairSlot = push.pairSlot;
-        const u32 counterSlot = push.counterSlot;
-        const u32 gridSlot = push.gridSlot;
-        const u32 largeListSlot = push.largeListSlot;
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_grid_clear_cs"), shader_opt("maximal")]
+void BroadphaseGridClearKernel(
+    out GpuBuffer<u32> grid,
+    out GpuBuffer<u32> largeList
+){
+    const u32 tid = GpuIndex();
+    if(tid == 0u){
+        largeList[0u] = 0u;
+        largeList[1u] = 0u;
+    }
+    grid[tid] = 0u;
+}
 
-        if(mode == s_GpuBroadphaseModeGridClear){
-            if(tid == 0u){
-                RWStructuredBuffer<u32, Std430DataLayout> largeListBuf = g_NwbPhysicsUintBuffers[largeListSlot];
-                largeListBuf[0u] = 0u;
-                largeListBuf[1u] = 0u;
-            }
-            if(tid >= itemCount)
-                return;
-            RWStructuredBuffer<u32, Std430DataLayout> gridBuf = g_NwbPhysicsUintBuffers[gridSlot];
-            gridBuf[tid] = 0u;
-            return;
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_finalize_indirect_cs"), shader_opt("maximal")]
+void BroadphaseFinalizeIndirectKernel(
+    mut GpuRWRawBuffer counters,
+    out GpuBuffer<u32> indirectArgs,
+    in u32 maxPairs
+){
+    const u32 tid = GpuIndex();
+    if(tid != 0u)
+        return;
+
+    const GpuPhysicsBroadphaseCounters bpCounters = counters.load<GpuPhysicsBroadphaseCounters>(0u);
+    const u32 rawPrim = bpCounters.primitivePairCount;
+    const u32 rawComplex = bpCounters.complexPairCount;
+    const u32 rawMesh = bpCounters.meshPairCount;
+    const u32 rawTerrain = bpCounters.terrainPairCount;
+    const b8 stackOverflow = bpCounters.lbvhStackOverflow != 0u;
+    const b8 primOverflow = (rawPrim > maxPairs) || (rawComplex > (maxPairs - rawPrim));
+    const b8 surfOverflow = (rawMesh > maxPairs) || (rawTerrain > (maxPairs - rawMesh));
+    const b8 overflow = stackOverflow || primOverflow || surfOverflow;
+    const u32 totalPairs = rawPrim + rawComplex + rawMesh + rawTerrain;
+    u32 clampedTotal = totalPairs;
+    if(stackOverflow)
+        clampedTotal = 0u;
+    else if(overflow)
+        clampedTotal = maxPairs * 2u;
+
+    u32 primGroups = 0u;
+    if(!overflow && rawPrim != 0u)
+        primGroups = (rawPrim + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
+    u32 complexGroups = 0u;
+    if(!overflow && rawComplex != 0u)
+        complexGroups = (rawComplex + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
+    u32 meshGroups = 0u;
+    if(!overflow && rawMesh != 0u)
+        meshGroups = (rawMesh + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
+    u32 terrainGroups = 0u;
+    if(!overflow && rawTerrain != 0u)
+        terrainGroups = (rawTerrain + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
+
+    counters.storeU32(s_GpuBroadphaseCounterClampedOff, clampedTotal);
+    NwbPhysicsWriteDispatchIndirectArgs(indirectArgs, s_GpuBpIndirectPrimSlot, primGroups, 1u, 1u);
+    NwbPhysicsWriteDispatchIndirectArgs(indirectArgs, s_GpuBpIndirectComplexSlot, complexGroups, 1u, 1u);
+    NwbPhysicsWriteDispatchIndirectArgs(indirectArgs, s_GpuBpIndirectMeshSlot, meshGroups, 1u, 1u);
+    NwbPhysicsWriteDispatchIndirectArgs(indirectArgs, s_GpuBpIndirectTerrainSlot, terrainGroups, 1u, 1u);
+}
+
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_finalize_large_indirect_cs"), shader_opt("maximal")]
+void BroadphaseFinalizeLargeIndirectKernel(
+    in GpuBuffer<u32> largeList,
+    out GpuBuffer<u32> indirectArgs,
+    in u32 totalShapeCount,
+    in u32 awakeShapeCount
+){
+    const u32 tid = GpuIndex();
+    if(tid != 0u)
+        return;
+
+    const u32 awakeLargeCount = Min(largeList[1u], awakeShapeCount);
+    u32 largeGroups = 0u;
+    if(awakeLargeCount > 0u)
+        largeGroups = (totalShapeCount + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
+    NwbPhysicsWriteDispatchIndirectArgs(indirectArgs, s_GpuBpIndirectLargeGridSlot, largeGroups, 1u, 1u);
+}
+
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_grid_insert_cs"), shader_opt("maximal")]
+void BroadphaseGridInsertKernel(
+    mut GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+    mut GpuBuffer<u32> grid,
+    mut GpuBuffer<u32> largeList,
+    in u32 totalShapeCount,
+    in u32 awakeShapeOffset,
+    in u32 gridTableSize,
+    in f32 invCellSize
+){
+    const u32 tid = GpuIndex();
+    const GpuPhysicsShapeAabb aabb = shapeAabbs[tid];
+    const VectorSingle aabbMin = VectorSingle(aabb.minBounds, 0.0f);
+    const VectorSingle aabbMax = VectorSingle(aabb.maxBounds, 0.0f);
+    const u32 gridTableMask = gridTableSize - 1u;
+    const VectorSingle minScaled = VectorSingle((aabbMin * invCellSize).xyz, 0.0f);
+    const VectorSingle maxScaled = VectorSingle((aabbMax * invCellSize).xyz, 0.0f);
+    const b8 finiteBounds = IsFinite(minScaled) && IsFinite(maxScaled) && All(Abs(minScaled) < VectorSingle(1.0e6f)) && All(Abs(maxScaled) < VectorSingle(1.0e6f));
+
+    b8 isLarge = !finiteBounds;
+    b8 maybeDup = false;
+    i32x3u cMin = i32x3u(0, 0, 0);
+    i32x3u span = i32x3u(0, 0, 0);
+    if(!isLarge){
+        const VectorSingle minFl = Floor(minScaled);
+        const VectorSingle maxFl = Floor(maxScaled);
+        cMin = i32x3u(cast<i32>(minFl.x), cast<i32>(minFl.y), cast<i32>(minFl.z));
+        const i32x3u cMax = i32x3u(cast<i32>(maxFl.x), cast<i32>(maxFl.y), cast<i32>(maxFl.z));
+        span = i32x3u(cMax.x - cMin.x + 1, cMax.y - cMin.y + 1, cMax.z - cMin.z + 1);
+        const i32 maxCells = cast<i32>(s_GpuGridMaxCellsPerShape);
+        isLarge = (
+            span.x <= 0
+            || span.y <= 0
+            || span.z <= 0
+            || span.x > maxCells
+            || span.y > maxCells
+            || span.z > maxCells
+        );
+        if(!isLarge){
+            const u32 cellCount = cast<u32>(span.x) * cast<u32>(span.y) * cast<u32>(span.z);
+            if(cellCount > s_GpuGridMaxCellsPerShape)
+                isLarge = true;
         }
+    }
 
-        if(mode == s_GpuBroadphaseModeFinalizeIndirect){
-            if(tid == 0u){
-                const u32 maxPairs = push.maxPairs;
-                const GpuPhysicsBroadphaseCounters bpCounters = g_NwbPhysicsBroadphaseCountersBuffers[counterSlot][0u];
-                const u32 rawPrim = bpCounters.primitivePairCount;
-                const u32 rawComplex = bpCounters.complexPairCount;
-                const u32 rawMesh = bpCounters.meshPairCount;
-                const u32 rawTerrain = bpCounters.terrainPairCount;
-                const b8 stackOverflow = bpCounters.lbvhStackOverflow != 0u;
-                const b8 primOverflow = (rawPrim > maxPairs) || (rawComplex > (maxPairs - rawPrim));
-                const b8 surfOverflow = (rawMesh > maxPairs) || (rawTerrain > (maxPairs - rawMesh));
-                const b8 overflow = stackOverflow || primOverflow || surfOverflow;
-                const u32 totalPairs = rawPrim + rawComplex + rawMesh + rawTerrain;
-                u32 clampedTotal = totalPairs;
-                if(stackOverflow)
-                    clampedTotal = 0u;
-                else if(overflow)
-                    clampedTotal = maxPairs * 2u;
-                u32 primGroups = 0u;
-                if(!overflow && rawPrim != 0u)
-                    primGroups = (rawPrim + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
-                u32 complexGroups = 0u;
-                if(!overflow && rawComplex != 0u)
-                    complexGroups = (rawComplex + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
-                u32 meshGroups = 0u;
-                if(!overflow && rawMesh != 0u)
-                    meshGroups = (rawMesh + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
-                u32 terrainGroups = 0u;
-                if(!overflow && rawTerrain != 0u)
-                    terrainGroups = (rawTerrain + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
-                const u32 indirectSlot = push.indirectSlot;
-                RWStructuredBuffer<GpuPhysicsBroadphaseCounters, Std430DataLayout> counterBuf = g_NwbPhysicsBroadphaseCountersBuffers[counterSlot];
-                RWStructuredBuffer<u32, Std430DataLayout> indirectBuf = g_NwbPhysicsUintBuffers[indirectSlot];
-                counterBuf[0u].clampedTotalPairs = clampedTotal;
-                indirectBuf[0u] = primGroups;
-                indirectBuf[1u] = 1u;
-                indirectBuf[2u] = 1u;
-                indirectBuf[3u] = complexGroups;
-                indirectBuf[4u] = 1u;
-                indirectBuf[5u] = 1u;
-                indirectBuf[9u] = meshGroups;
-                indirectBuf[10u] = 1u;
-                indirectBuf[11u] = 1u;
-                indirectBuf[12u] = terrainGroups;
-                indirectBuf[13u] = 1u;
-                indirectBuf[14u] = 1u;
-            }
-            return;
-        }
-
-        if(mode == s_GpuBroadphaseModeFinalizeLargeIndirect){
-            if(tid == 0u){
-                const u32 awakeLargeCount = Min(g_NwbPhysicsUintBuffers[largeListSlot][1u], itemOffset);
-                u32 largeGroups = 0u;
-                if(awakeLargeCount > 0u)
-                    largeGroups = (itemCount + s_GpuWorkgroupSize - 1u) / s_GpuWorkgroupSize;
-                const u32 indirectSlot = push.indirectSlot;
-                RWStructuredBuffer<u32, Std430DataLayout> indirectBuf = g_NwbPhysicsUintBuffers[indirectSlot];
-                indirectBuf[6u] = largeGroups;
-                indirectBuf[7u] = 1u;
-                indirectBuf[8u] = 1u;
-            }
-            return;
-        }
-
-        if(mode == s_GpuBroadphaseModeGridInsert){
-            if(tid >= itemCount)
-                return;
-            const GpuPhysicsShapeAabb aabb = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][tid];
-            const VectorSingle aabbMin = VectorSingle(aabb.minBounds, 0.0f);
-            const VectorSingle aabbMax = VectorSingle(aabb.maxBounds, 0.0f);
-            const f32 invCellSize = push.invCellSize;
-            const u32 gridTableSize = push.gridTableSize;
-            const u32 gridTableMask = gridTableSize - 1u;
-            const u32 awakeOffset = itemOffset;
-            const VectorSingle minScaled = VectorSingle((aabbMin * invCellSize).xyz, 0.0f);
-            const VectorSingle maxScaled = VectorSingle((aabbMax * invCellSize).xyz, 0.0f);
-            const b8 finiteBounds = IsFinite(minScaled) && IsFinite(maxScaled) && All(Abs(minScaled) < VectorSingle(1.0e6f)) && All(Abs(maxScaled) < VectorSingle(1.0e6f));
-
-            b8 isLarge = !finiteBounds;
-            b8 maybeDup = false;
-            i32x3u cMin = i32x3u(0, 0, 0);
-            i32x3u span = i32x3u(0, 0, 0);
-            if(!isLarge){
-                const VectorSingle minFl = Floor(minScaled);
-                const VectorSingle maxFl = Floor(maxScaled);
-                cMin = i32x3u(cast<i32>(minFl.x), cast<i32>(minFl.y), cast<i32>(minFl.z));
-                const i32x3u cMax = i32x3u(cast<i32>(maxFl.x), cast<i32>(maxFl.y), cast<i32>(maxFl.z));
-                span = i32x3u(cMax.x - cMin.x + 1, cMax.y - cMin.y + 1, cMax.z - cMin.z + 1);
-                const i32 maxCells = cast<i32>(s_GpuGridMaxCellsPerShape);
-                isLarge = (
-                    span.x <= 0
-                    || span.y <= 0
-                    || span.z <= 0
-                    || span.x > maxCells
-                    || span.y > maxCells
-                    || span.z > maxCells
-                );
-                if(!isLarge){
-                    const u32 cellCount = cast<u32>(span.x) * cast<u32>(span.y) * cast<u32>(span.z);
-                    if(cellCount > s_GpuGridMaxCellsPerShape)
-                        isLarge = true;
-                }
-            }
-
-            if(!isLarge){
-                RWStructuredBuffer<u32, Std430DataLayout> gridBuf = g_NwbPhysicsUintBuffers[gridSlot];
-                u32 bloom0 = 0u;
-                u32 bloom1 = 0u;
-                for(i32 dz = 0; dz < span.z; ++dz){
-                    const i32 cz = cMin.z + dz;
-                    for(i32 dy = 0; dy < span.y; ++dy){
-                        const i32 cy = cMin.y + dy;
-                        for(i32 dx = 0; dx < span.x; ++dx){
-                            const i32 cx = cMin.x + dx;
-                            const u32 bucket = NwbPhysicsHashCell(i32x3u(cx, cy, cz), gridTableMask);
-                            const u32 bitIdx = bucket & 63u;
-                            if(bitIdx < 32u){
-                                const u32 bitMask = 1u << bitIdx;
-                                if((bloom0 & bitMask) != 0u)
-                                    maybeDup = true;
-                                bloom0 = bloom0 | bitMask;
-                            }
-                            else{
-                                const u32 bitMask = 1u << (bitIdx - 32u);
-                                if((bloom1 & bitMask) != 0u)
-                                    maybeDup = true;
-                                bloom1 = bloom1 | bitMask;
-                            }
-                            if(gridBuf[bucket] >= s_GpuGridBucketCapacity){
-                                isLarge = true;
-                                break;
-                            }
-                            u32 slotIdx = 0u;
-                            InterlockedAdd(gridBuf[bucket], 1u, slotIdx);
-                            if(slotIdx < s_GpuGridBucketCapacity){
-                                gridBuf[gridTableSize + bucket * s_GpuGridBucketCapacity + slotIdx] = tid;
-                            }
-                            else{
-                                isLarge = true;
-                                break;
-                            }
-                        }
-                        if(isLarge)
-                            break;
+    if(!isLarge){
+        u32 bloom0 = 0u;
+        u32 bloom1 = 0u;
+        for(i32 dz = 0; dz < span.z; ++dz){
+            const i32 cz = cMin.z + dz;
+            for(i32 dy = 0; dy < span.y; ++dy){
+                const i32 cy = cMin.y + dy;
+                for(i32 dx = 0; dx < span.x; ++dx){
+                    const i32 cx = cMin.x + dx;
+                    const u32 bucket = NwbPhysicsHashCell(i32x3u(cx, cy, cz), gridTableMask);
+                    const u32 bitIdx = bucket & 63u;
+                    if(bitIdx < 32u){
+                        const u32 bitMask = 1u << bitIdx;
+                        if((bloom0 & bitMask) != 0u)
+                            maybeDup = true;
+                        bloom0 = bloom0 | bitMask;
                     }
-                    if(isLarge)
+                    else{
+                        const u32 bitMask = 1u << (bitIdx - 32u);
+                        if((bloom1 & bitMask) != 0u)
+                            maybeDup = true;
+                        bloom1 = bloom1 | bitMask;
+                    }
+                    if(grid[bucket] >= s_GpuGridBucketCapacity){
+                        isLarge = true;
                         break;
+                    }
+                    const u32 slotIdx = grid.atomicAdd(bucket, 1u);
+                    if(slotIdx < s_GpuGridBucketCapacity){
+                        grid[gridTableSize + bucket * s_GpuGridBucketCapacity + slotIdx] = tid;
+                    }
+                    else{
+                        isLarge = true;
+                        break;
+                    }
                 }
+                if(isLarge)
+                    break;
             }
-
-            const b8 isAwakeLarge = isLarge && (tid >= awakeOffset);
-            const u32 largeOffset = WavePrefixCountBits(isLarge);
-            const u32 largeCount = WaveActiveCountBits(isLarge);
-            const u32 awakeLargeOffset = WavePrefixCountBits(isAwakeLarge);
-            const u32 awakeLargeCount = WaveActiveCountBits(isAwakeLarge);
-            u32 largeBase = 0u;
-            u32 awakeLargeBase = 0u;
-            RWStructuredBuffer<u32, Std430DataLayout> largeListBuf = g_NwbPhysicsUintBuffers[largeListSlot];
-            if(WaveIsFirstLane()){
-                if(largeCount > 0u)
-                    InterlockedAdd(largeListBuf[0u], largeCount, largeBase);
-                if(awakeLargeCount > 0u)
-                    InterlockedAdd(largeListBuf[1u], awakeLargeCount, awakeLargeBase);
-            }
-            largeBase = WaveReadLaneFirst(largeBase);
-            awakeLargeBase = WaveReadLaneFirst(awakeLargeBase);
-            if(isLarge){
-                const u32 largePos = largeBase + largeOffset;
-                if(largePos < itemCount)
-                    largeListBuf[2u + largePos] = tid;
-                if(isAwakeLarge){
-                    const u32 awakeLargePos = awakeLargeBase + awakeLargeOffset;
-                    if(awakeLargePos < (itemCount - awakeOffset))
-                        largeListBuf[2u + itemCount + awakeLargePos] = tid;
-                }
-            }
-
-            u32 aabbFlags = 0u;
             if(isLarge)
-                aabbFlags = aabbFlags | 1u;
-            if(maybeDup)
-                aabbFlags = aabbFlags | 2u;
-            RWStructuredBuffer<GpuPhysicsShapeAabb, Std430DataLayout> shapeAabbBuf = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot];
-            shapeAabbBuf[tid].flags = aabbFlags;
-            return;
+                break;
+        }
+    }
+
+    const b8 isAwakeLarge = isLarge && (tid >= awakeShapeOffset);
+    const u32 largeOffset = WavePrefixCountBits(isLarge);
+    const u32 largeCount = WaveActiveCountBits(isLarge);
+    const u32 awakeLargeOffset = WavePrefixCountBits(isAwakeLarge);
+    const u32 awakeLargeCount = WaveActiveCountBits(isAwakeLarge);
+    u32 largeBase = 0u;
+    u32 awakeLargeBase = 0u;
+    if(WaveIsFirstLane()){
+        if(largeCount > 0u)
+            largeBase = largeList.atomicAdd(0u, largeCount);
+        if(awakeLargeCount > 0u)
+            awakeLargeBase = largeList.atomicAdd(1u, awakeLargeCount);
+    }
+    largeBase = WaveReadLaneFirst(largeBase);
+    awakeLargeBase = WaveReadLaneFirst(awakeLargeBase);
+    if(isLarge){
+        const u32 largePos = largeBase + largeOffset;
+        if(largePos < totalShapeCount)
+            largeList[2u + largePos] = tid;
+        if(isAwakeLarge){
+            const u32 awakeLargePos = awakeLargeBase + awakeLargeOffset;
+            if(awakeLargePos < (totalShapeCount - awakeShapeOffset))
+                largeList[2u + totalShapeCount + awakeLargePos] = tid;
+        }
+    }
+
+    u32 aabbFlags = 0u;
+    if(isLarge)
+        aabbFlags = aabbFlags | 1u;
+    if(maybeDup)
+        aabbFlags = aabbFlags | 2u;
+    GpuPhysicsShapeAabb updatedAabb = aabb;
+    updatedAabb.flags = aabbFlags;
+    shapeAabbs[tid] = updatedAabb;
+}
+
+[gpu_pipeline, shader_name("impl/physics/gpu/broadphase_grid_emit_pairs_cs"), shader_opt("maximal")]
+class BroadphaseGridEmitPairsPipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        in GpuBuffer<u32> grid,
+        in GpuBuffer<u32> largeList,
+        in GpuBuffer<u32> nonCollideTable,
+        mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+        mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+        mut GpuRWRawBuffer counters,
+        in u32 awakeShapeCount,
+        in u32 awakeShapeOffset,
+        in u32 totalShapeCount,
+        in u32 gridTableSize,
+        in f32 invCellSize,
+        in u32 nonCollideHashMask,
+        in u32 maxPairs
+    ){
+        [groupshared] Array<u32, s_GpuWorkgroupSize> s_LargeIdx;
+        [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_LargeMin;
+        [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_LargeMax;
+        [groupshared] Array<u32x4, s_GpuWorkgroupSize> s_LargeMeta;
+        [groupshared] Array<u32x4, s_GpuWorkgroupSize> s_LargeFilter;
+
+        const u32 tid = dispatchThreadID.x;
+        const u32 localTid = groupThreadID.x;
+        const u32 idx = awakeShapeOffset + tid;
+        const b8 active = (tid < awakeShapeCount);
+        VectorSingle minA = VectorSingle(0.0f);
+        VectorSingle maxA = VectorSingle(0.0f);
+        u32 bodyA = s_NullIndex;
+        u32x4u metaA = u32x4u(0u, 0u, 0u, 0u);
+        u32x4u filterA = u32x4u(0u, 0u, 0u, 0u);
+        b8 isLargeA = false;
+
+        if(active){
+            const GpuPhysicsShapeAabb aabbA = shapeAabbs[idx];
+            minA = VectorSingle(aabbA.minBounds, 0.0f);
+            maxA = VectorSingle(aabbA.maxBounds, 0.0f);
+            bodyA = aabbA.bodyIndex;
+            isLargeA = ((aabbA.flags & 1u) != 0u);
+            const GpuPhysicsShapeProxy shapeA = shapes[idx];
+            const u32x4 metaARaw = shapeA.bodyIndexTypeShape;
+            const u32x4 filterARaw = shapeA.filterData;
+            metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
+            filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
         }
 
-        const u32 awakeOffset = itemOffset;
-        const u32 awakeCount = itemCount;
-        const u32 totalShapeCount = push.totalShapeCount;
-        const u32 nonCollideSlot = push.nonCollideSlot;
-        const u32 nonCollideMask = push.nonCollideHashMask;
-        const u32 maxPairs = push.maxPairs;
-        const u32 idx = awakeOffset + tid;
+        const u32 gridTableMask = gridTableSize - 1u;
+        if(active && !isLargeA){
+            const VectorSingle minScaledA = VectorSingle((minA * invCellSize).xyz, 0.0f);
+            const VectorSingle maxScaledA = VectorSingle((maxA * invCellSize).xyz, 0.0f);
+            const b8 finiteA = IsFinite(minScaledA) && IsFinite(maxScaledA) && All(Abs(minScaledA) < VectorSingle(1.0e6f)) && All(Abs(maxScaledA) < VectorSingle(1.0e6f));
+            if(finiteA){
+                const VectorSingle minFlA = Floor(minScaledA);
+                const VectorSingle maxFlA = Floor(maxScaledA);
+                const i32x3u cMinA = i32x3u(cast<i32>(minFlA.x), cast<i32>(minFlA.y), cast<i32>(minFlA.z));
+                const i32x3u cMaxA = i32x3u(cast<i32>(maxFlA.x), cast<i32>(maxFlA.y), cast<i32>(maxFlA.z));
+                const i32x3u spanA = i32x3u(cMaxA.x - cMinA.x + 1, cMaxA.y - cMinA.y + 1, cMaxA.z - cMinA.z + 1);
+                const i32 maxCells = cast<i32>(s_GpuGridMaxCellsPerShape);
+                if(spanA.x > 0 && spanA.y > 0 && spanA.z > 0 && spanA.x <= maxCells && spanA.y <= maxCells && spanA.z <= maxCells){
+                    for(i32 dz = 0; dz < spanA.z; ++dz){
+                        const i32 cz = cMinA.z + dz;
+                        for(i32 dy = 0; dy < spanA.y; ++dy){
+                            const i32 cy = cMinA.y + dy;
+                            for(i32 dx = 0; dx < spanA.x; ++dx){
+                                const i32 cx = cMinA.x + dx;
+                                const u32 bucket = NwbPhysicsHashCell(i32x3u(cx, cy, cz), gridTableMask);
+                                const u32 entryBase = gridTableSize + bucket * s_GpuGridBucketCapacity;
+                                const u32 count = Min(grid[bucket], s_GpuGridBucketCapacity);
 
-        if(mode == s_GpuBroadphaseModeGridEmitPairs){
-            const b8 active = (tid < awakeCount);
-            VectorSingle minA = VectorSingle(0.0f);
-            VectorSingle maxA = VectorSingle(0.0f);
-            u32 bodyA = s_NullIndex;
-            u32x4u metaA = u32x4u(0u, 0u, 0u, 0u);
-            u32x4u filterA = u32x4u(0u, 0u, 0u, 0u);
-            b8 isLargeA = false;
+                                for(u32 k = 0u; k < count; ++k){
+                                    const u32 idxB = grid[entryBase + k];
+                                    if(idxB >= awakeShapeOffset && idxB <= idx)
+                                        continue;
 
-            if(active){
-                const GpuPhysicsShapeAabb aabbA = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][idx];
-                minA = VectorSingle(aabbA.minBounds, 0.0f);
-                maxA = VectorSingle(aabbA.maxBounds, 0.0f);
-                bodyA = aabbA.bodyIndex;
-                isLargeA = ((aabbA.flags & 1u) != 0u);
-                const u32x4 metaARaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idx].bodyIndexTypeShape;
-                const u32x4 filterARaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idx].filterData;
-                metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
-                filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
-            }
+                                    const GpuPhysicsShapeAabb aabbB = shapeAabbs[idxB];
+                                    const VectorSingle minB = VectorSingle(aabbB.minBounds, 0.0f);
+                                    const VectorSingle maxB = VectorSingle(aabbB.maxBounds, 0.0f);
+                                    if((aabbB.flags & 1u) != 0u || bodyA == aabbB.bodyIndex || !NwbPhysicsAabbOverlaps(minA, maxA, minB, maxB))
+                                        continue;
 
-            const f32 invCellSize = push.invCellSize;
-            const u32 gridTableSize = push.gridTableSize;
-            const u32 gridTableMask = gridTableSize - 1u;
-            if(active && !isLargeA){
-                const VectorSingle minScaledA = VectorSingle((minA * invCellSize).xyz, 0.0f);
-                const VectorSingle maxScaledA = VectorSingle((maxA * invCellSize).xyz, 0.0f);
-                const b8 finiteA = IsFinite(minScaledA) && IsFinite(maxScaledA) && All(Abs(minScaledA) < VectorSingle(1.0e6f)) && All(Abs(maxScaledA) < VectorSingle(1.0e6f));
-                if(finiteA){
-                    const VectorSingle minFlA = Floor(minScaledA);
-                    const VectorSingle maxFlA = Floor(maxScaledA);
-                    const i32x3u cMinA = i32x3u(cast<i32>(minFlA.x), cast<i32>(minFlA.y), cast<i32>(minFlA.z));
-                    const i32x3u cMaxA = i32x3u(cast<i32>(maxFlA.x), cast<i32>(maxFlA.y), cast<i32>(maxFlA.z));
-                    const i32x3u spanA = i32x3u(cMaxA.x - cMinA.x + 1, cMaxA.y - cMinA.y + 1, cMaxA.z - cMinA.z + 1);
-                    const i32 maxCells = cast<i32>(s_GpuGridMaxCellsPerShape);
-                    if(spanA.x > 0 && spanA.y > 0 && spanA.z > 0 && spanA.x <= maxCells && spanA.y <= maxCells && spanA.z <= maxCells){
-                        for(i32 dz = 0; dz < spanA.z; ++dz){
-                            const i32 cz = cMinA.z + dz;
-                            for(i32 dy = 0; dy < spanA.y; ++dy){
-                                const i32 cy = cMinA.y + dy;
-                                for(i32 dx = 0; dx < spanA.x; ++dx){
-                                    const i32 cx = cMinA.x + dx;
-                                    const u32 bucket = NwbPhysicsHashCell(i32x3u(cx, cy, cz), gridTableMask);
-                                    const u32 entryBase = gridTableSize + bucket * s_GpuGridBucketCapacity;
-                                    const u32 count = Min(g_NwbPhysicsUintBuffers[gridSlot][bucket], s_GpuGridBucketCapacity);
+                                    const VectorSingle minFlB = Floor(VectorSingle((minB * invCellSize).xyz, 0.0f));
+                                    const i32x3u cMinB = i32x3u(cast<i32>(minFlB.x), cast<i32>(minFlB.y), cast<i32>(minFlB.z));
+                                    const i32x3u canon = i32x3u(Max(cMinA.x, cMinB.x), Max(cMinA.y, cMinB.y), Max(cMinA.z, cMinB.z));
+                                    if(cx != canon.x || cy != canon.y || cz != canon.z)
+                                        continue;
 
-                                    for(u32 k = 0u; k < count; ++k){
-                                        const u32 idxB = g_NwbPhysicsUintBuffers[gridSlot][entryBase + k];
-                                        if(idxB >= awakeOffset && idxB <= idx)
-                                            continue;
+                                    const GpuPhysicsShapeProxy shapeB = shapes[idxB];
+                                    const u32x4 metaBRaw = shapeB.bodyIndexTypeShape;
+                                    const u32x4 filterBRaw = shapeB.filterData;
+                                    const u32x4u metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
+                                    const u32x4u filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
+                                    if(!NwbPhysicsShouldCollideFields(metaA, filterA, metaB, filterB))
+                                        continue;
 
-                                        const GpuPhysicsShapeAabb aabbB = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][idxB];
-                                        const VectorSingle minB = VectorSingle(aabbB.minBounds, 0.0f);
-                                        const VectorSingle maxB = VectorSingle(aabbB.maxBounds, 0.0f);
-                                        if((aabbB.flags & 1u) != 0u || bodyA == aabbB.bodyIndex || !NwbPhysicsAabbOverlaps(minA, maxA, minB, maxB))
-                                            continue;
-
-                                        const VectorSingle minFlB = Floor(VectorSingle((minB * invCellSize).xyz, 0.0f));
-                                        const i32x3u cMinB = i32x3u(cast<i32>(minFlB.x), cast<i32>(minFlB.y), cast<i32>(minFlB.z));
-                                        const i32x3u canon = i32x3u(Max(cMinA.x, cMinB.x), Max(cMinA.y, cMinB.y), Max(cMinA.z, cMinB.z));
-                                        if(cx != canon.x || cy != canon.y || cz != canon.z)
-                                            continue;
-
-                                        const u32x4 metaBRaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].bodyIndexTypeShape;
-                                        const u32x4 filterBRaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idxB].filterData;
-                                        const u32x4u metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
-                                        const u32x4u filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
-                                        if(!NwbPhysicsShouldCollideFields(metaA, filterA, metaB, filterB))
-                                            continue;
-
-                                        if((aabbB.flags & 2u) != 0u){
-                                            b8 seenInBucket = false;
-                                            for(u32 p = 0u; p < k; ++p){
-                                                if(g_NwbPhysicsUintBuffers[gridSlot][entryBase + p] == idxB){
-                                                    seenInBucket = true;
-                                                    break;
-                                                }
+                                    if((aabbB.flags & 2u) != 0u){
+                                        b8 seenInBucket = false;
+                                        for(u32 p = 0u; p < k; ++p){
+                                            if(grid[entryBase + p] == idxB){
+                                                seenInBucket = true;
+                                                break;
                                             }
-                                            if(seenInBucket)
-                                                continue;
                                         }
-
-                                        NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(idx, metaA, idxB, metaB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
+                                        if(seenInBucket)
+                                            continue;
                                     }
+
+                                    NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(idx, metaA, idxB, metaB, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters, maxPairs);
                                 }
                             }
                         }
                     }
                 }
             }
-
-            const u32 largeCount = Min(g_NwbPhysicsUintBuffers[largeListSlot][0u], totalShapeCount);
-            for(u32 tileBase = 0u; tileBase < largeCount; tileBase += s_GpuWorkgroupSize){
-                NwbPhysicsBroadphaseLoadLargeTile(groupThreadID.x, tileBase + groupThreadID.x, largeCount, largeListSlot, 2u, shapeAabbSlot, shapeSlot);
-                GroupMemoryBarrierWithGroupSync();
-
-                if(active && !isLargeA){
-                    const u32 tileEnd = Min(s_GpuWorkgroupSize, largeCount - tileBase);
-                    for(u32 j = 0u; j < tileEnd; ++j){
-                        const u32 otherIdx = s_LargeIdx[j];
-                        if(otherIdx >= awakeOffset && otherIdx <= idx)
-                            continue;
-                        if(!NwbPhysicsAabbOverlaps(minA, maxA, VectorSingle(s_LargeMin[j], 0.0f), VectorSingle(s_LargeMax[j], 0.0f)))
-                            continue;
-                        const u32x4 metaBRaw = s_LargeMeta[j];
-                        const u32x4 filterBRaw = s_LargeFilter[j];
-                        const u32x4u metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
-                        const u32x4u filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
-                        NwbPhysicsTryEmitBroadphasePair(idx, metaA, filterA, otherIdx, metaB, filterB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
-                    }
-                }
-                GroupMemoryBarrierWithGroupSync();
-            }
-            return;
         }
 
-        if(mode == s_GpuBroadphaseModeGridEmitLargePairs){
-            const u32 awakeLargeCount = Min(g_NwbPhysicsUintBuffers[largeListSlot][1u], awakeCount);
-            if(awakeLargeCount == 0u)
-                return;
-
-            const u32 otherIdx = tid;
-            const b8 active = (otherIdx < totalShapeCount);
-            VectorSingle minB = VectorSingle(0.0f);
-            VectorSingle maxB = VectorSingle(0.0f);
-            u32 bodyB = s_NullIndex;
-            b8 loadedB = false;
-            u32x4u metaB = u32x4u(0u, 0u, 0u, 0u);
-            u32x4u filterB = u32x4u(0u, 0u, 0u, 0u);
-            if(active){
-                const GpuPhysicsShapeAabb aabbB = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][otherIdx];
-                minB = VectorSingle(aabbB.minBounds, 0.0f);
-                maxB = VectorSingle(aabbB.maxBounds, 0.0f);
-                bodyB = aabbB.bodyIndex;
+        const u32 largeCount = Min(largeList[0u], totalShapeCount);
+        for(u32 tileBase = 0u; tileBase < largeCount; tileBase += s_GpuWorkgroupSize){
+            const u32 listPos = tileBase + localTid;
+            if(listPos < largeCount){
+                const u32 lIdx = largeList[2u + listPos];
+                const GpuPhysicsShapeAabb lAabb = shapeAabbs[lIdx];
+                const GpuPhysicsShapeProxy lShape = shapes[lIdx];
+                s_LargeIdx[localTid] = lIdx;
+                s_LargeMin[localTid] = lAabb.minBounds;
+                s_LargeMax[localTid] = lAabb.maxBounds;
+                s_LargeMeta[localTid] = lShape.bodyIndexTypeShape;
+                s_LargeFilter[localTid] = lShape.filterData;
             }
+            GroupMemoryBarrierWithGroupSync();
 
-            for(u32 tileBase = 0u; tileBase < awakeLargeCount; tileBase += s_GpuWorkgroupSize){
-                NwbPhysicsBroadphaseLoadLargeTile(groupThreadID.x, tileBase + groupThreadID.x, awakeLargeCount, largeListSlot, 2u + totalShapeCount, shapeAabbSlot, shapeSlot);
-                GroupMemoryBarrierWithGroupSync();
-
-                if(active){
-                    const u32 tileEnd = Min(s_GpuWorkgroupSize, awakeLargeCount - tileBase);
-                    for(u32 j = 0u; j < tileEnd; ++j){
-                        const u32 lIdx = s_LargeIdx[j];
-                        if(otherIdx >= awakeOffset && otherIdx <= lIdx)
-                            continue;
-                        if(!NwbPhysicsAabbOverlaps(minB, maxB, VectorSingle(s_LargeMin[j], 0.0f), VectorSingle(s_LargeMax[j], 0.0f)))
-                            continue;
-                        const u32x4 metaARaw = s_LargeMeta[j];
-                        if(metaARaw.x == bodyB)
-                            continue;
-                        if(!loadedB){
-                            const u32x4 metaBRaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][otherIdx].bodyIndexTypeShape;
-                            const u32x4 filterBRaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][otherIdx].filterData;
-                            metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
-                            filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
-                            loadedB = true;
-                        }
-                        const u32x4 filterARaw = s_LargeFilter[j];
-                        const u32x4u metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
-                        const u32x4u filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
-                        NwbPhysicsTryEmitBroadphasePair(lIdx, metaA, filterA, otherIdx, metaB, filterB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
-                    }
+            if(active && !isLargeA){
+                const u32 tileEnd = Min(s_GpuWorkgroupSize, largeCount - tileBase);
+                for(u32 j = 0u; j < tileEnd; ++j){
+                    const u32 otherIdx = s_LargeIdx[j];
+                    if(otherIdx >= awakeShapeOffset && otherIdx <= idx)
+                        continue;
+                    if(!NwbPhysicsAabbOverlaps(minA, maxA, VectorSingle(s_LargeMin[j], 0.0f), VectorSingle(s_LargeMax[j], 0.0f)))
+                        continue;
+                    const u32x4 metaBRaw = s_LargeMeta[j];
+                    const u32x4 filterBRaw = s_LargeFilter[j];
+                    const u32x4u metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
+                    const u32x4u filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
+                    NwbPhysicsTryEmitBroadphasePair(idx, metaA, filterA, otherIdx, metaB, filterB, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters, maxPairs);
                 }
-                GroupMemoryBarrierWithGroupSync();
             }
-            return;
-        }
-
-        if(mode == s_GpuBroadphaseModeEmitPairs){
-            if(tid >= awakeCount)
-                return;
-            const GpuPhysicsShapeAabb aabbA = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][idx];
-            const VectorSingle minA = VectorSingle(aabbA.minBounds, 0.0f);
-            const VectorSingle maxA = VectorSingle(aabbA.maxBounds, 0.0f);
-            const u32 bodyA = aabbA.bodyIndex;
-            const u32x4 metaARaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idx].bodyIndexTypeShape;
-            const u32x4 filterARaw = g_NwbPhysicsShapeProxyBuffers[shapeSlot][idx].filterData;
-            const u32x4u metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
-            const u32x4u filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
-
-            NwbPhysicsBroadphaseEmitAabbRange(0u, awakeOffset, idx, bodyA, minA, maxA, metaA, filterA, shapeAabbSlot, shapeSlot, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
-            NwbPhysicsBroadphaseEmitAabbRange(idx + 1u, totalShapeCount, idx, bodyA, minA, maxA, metaA, filterA, shapeAabbSlot, shapeSlot, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
+            GroupMemoryBarrierWithGroupSync();
         }
     }
 }
 
+[gpu_pipeline, shader_name("impl/physics/gpu/broadphase_grid_emit_large_pairs_cs"), shader_opt("maximal")]
+class BroadphaseGridEmitLargePairsPipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+        in GpuBuffer<GpuPhysicsShapeProxy> shapes,
+        in GpuBuffer<u32> largeList,
+        in GpuBuffer<u32> nonCollideTable,
+        mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+        mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+        mut GpuRWRawBuffer counters,
+        in u32 awakeShapeCount,
+        in u32 awakeShapeOffset,
+        in u32 totalShapeCount,
+        in u32 nonCollideHashMask,
+        in u32 maxPairs
+    ){
+        [groupshared] Array<u32, s_GpuWorkgroupSize> s_LargeIdx;
+        [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_LargeMin;
+        [groupshared] Array<f32x3u, s_GpuWorkgroupSize> s_LargeMax;
+        [groupshared] Array<u32x4, s_GpuWorkgroupSize> s_LargeMeta;
+        [groupshared] Array<u32x4, s_GpuWorkgroupSize> s_LargeFilter;
+
+        const u32 awakeLargeCount = Min(largeList[1u], awakeShapeCount);
+        if(awakeLargeCount == 0u)
+            return;
+
+        const u32 localTid = groupThreadID.x;
+        const u32 otherIdx = dispatchThreadID.x;
+        const b8 active = (otherIdx < totalShapeCount);
+        VectorSingle minB = VectorSingle(0.0f);
+        VectorSingle maxB = VectorSingle(0.0f);
+        u32 bodyB = s_NullIndex;
+        b8 loadedB = false;
+        u32x4u metaB = u32x4u(0u, 0u, 0u, 0u);
+        u32x4u filterB = u32x4u(0u, 0u, 0u, 0u);
+        if(active){
+            const GpuPhysicsShapeAabb aabbB = shapeAabbs[otherIdx];
+            minB = VectorSingle(aabbB.minBounds, 0.0f);
+            maxB = VectorSingle(aabbB.maxBounds, 0.0f);
+            bodyB = aabbB.bodyIndex;
+        }
+
+        for(u32 tileBase = 0u; tileBase < awakeLargeCount; tileBase += s_GpuWorkgroupSize){
+            const u32 listPos = tileBase + localTid;
+            if(listPos < awakeLargeCount){
+                const u32 lIdx = largeList[2u + totalShapeCount + listPos];
+                const GpuPhysicsShapeAabb lAabb = shapeAabbs[lIdx];
+                const GpuPhysicsShapeProxy lShape = shapes[lIdx];
+                s_LargeIdx[localTid] = lIdx;
+                s_LargeMin[localTid] = lAabb.minBounds;
+                s_LargeMax[localTid] = lAabb.maxBounds;
+                s_LargeMeta[localTid] = lShape.bodyIndexTypeShape;
+                s_LargeFilter[localTid] = lShape.filterData;
+            }
+            GroupMemoryBarrierWithGroupSync();
+
+            if(active){
+                const u32 tileEnd = Min(s_GpuWorkgroupSize, awakeLargeCount - tileBase);
+                for(u32 j = 0u; j < tileEnd; ++j){
+                    const u32 lIdx = s_LargeIdx[j];
+                    if(otherIdx >= awakeShapeOffset && otherIdx <= lIdx)
+                        continue;
+                    if(!NwbPhysicsAabbOverlaps(minB, maxB, VectorSingle(s_LargeMin[j], 0.0f), VectorSingle(s_LargeMax[j], 0.0f)))
+                        continue;
+                    const u32x4 metaARaw = s_LargeMeta[j];
+                    if(metaARaw.x == bodyB)
+                        continue;
+                    if(!loadedB){
+                        const GpuPhysicsShapeProxy shapeB = shapes[otherIdx];
+                        const u32x4 metaBRaw = shapeB.bodyIndexTypeShape;
+                        const u32x4 filterBRaw = shapeB.filterData;
+                        metaB = u32x4u(metaBRaw.x, metaBRaw.y, metaBRaw.z, metaBRaw.w);
+                        filterB = u32x4u(filterBRaw.x, filterBRaw.y, filterBRaw.z, filterBRaw.w);
+                        loadedB = true;
+                    }
+                    const u32x4 filterARaw = s_LargeFilter[j];
+                    const u32x4u metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
+                    const u32x4u filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
+                    NwbPhysicsTryEmitBroadphasePair(lIdx, metaA, filterA, otherIdx, metaB, filterB, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters, maxPairs);
+                }
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+    }
+}
+
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_emit_pairs_cs"), shader_opt("maximal")]
+void BroadphaseEmitPairsKernel(
+    in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+    in GpuBuffer<GpuPhysicsShapeProxy> shapes,
+    in GpuBuffer<u32> nonCollideTable,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+    mut GpuRWRawBuffer counters,
+    in u32 awakeShapeOffset,
+    in u32 totalShapeCount,
+    in u32 nonCollideHashMask,
+    in u32 maxPairs
+){
+    const u32 tid = GpuIndex();
+    const u32 idx = awakeShapeOffset + tid;
+    const GpuPhysicsShapeAabb aabbA = shapeAabbs[idx];
+    const VectorSingle minA = VectorSingle(aabbA.minBounds, 0.0f);
+    const VectorSingle maxA = VectorSingle(aabbA.maxBounds, 0.0f);
+    const u32 bodyA = aabbA.bodyIndex;
+    const GpuPhysicsShapeProxy shapeA = shapes[idx];
+    const u32x4 metaARaw = shapeA.bodyIndexTypeShape;
+    const u32x4 filterARaw = shapeA.filterData;
+    const u32x4u metaA = u32x4u(metaARaw.x, metaARaw.y, metaARaw.z, metaARaw.w);
+    const u32x4u filterA = u32x4u(filterARaw.x, filterARaw.y, filterARaw.z, filterARaw.w);
+
+    NwbPhysicsBroadphaseEmitAabbRange(0u, awakeShapeOffset, idx, bodyA, minA, maxA, metaA, filterA, shapeAabbs, shapes, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters, maxPairs);
+    NwbPhysicsBroadphaseEmitAabbRange(idx + 1u, totalShapeCount, idx, bodyA, minA, maxA, metaA, filterA, shapeAabbs, shapes, nonCollideTable, nonCollideHashMask, pairs, surfacePairs, counters, maxPairs);
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

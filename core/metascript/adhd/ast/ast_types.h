@@ -44,6 +44,7 @@ struct FuncParamType{
 
 struct TypeRef{
     MStringView name;
+    MStringView nestedMemberName;
     ParamPassingMode::Enum refMode = ParamPassingMode::None;
     MVector<TypeArg> templateArgs;
     TypeRef* funcReturnType = nullptr;

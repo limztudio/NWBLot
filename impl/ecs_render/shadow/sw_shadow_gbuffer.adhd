@@ -2,9 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "sw_binding_slots.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
-#include "impl/ecs_render/raytrace/material_context_slots.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/scene/buffer.adhd"
 
 
@@ -36,8 +37,7 @@ VectorSingle NwbSwShadowLoadWorldPosition(in GpuConstant<DeferredBindlessResourc
 VectorSingle NwbSwShadowLoadNormal(in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesSlot, in i32x3u texel){
     const VectorSingle sampled = VectorSingle(NwbSwShadowDeferredResources(deferredResourcesSlot).gbufferNormal.load(texel));
     const VectorHalf normalSample = VectorHalf(cast<f16>(sampled.x), cast<f16>(sampled.y), cast<f16>(sampled.z), 0.0h);
-    const VectorSingle unpacked = VectorSingle(cast<f32>(normalSample.x), cast<f32>(normalSample.y), cast<f32>(normalSample.z), 0.0f) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
-    return VectorSingle(Normalize(unpacked.xyz).xyz, 0.0f);
+    return NwbGBufferDecodeNormal(normalSample);
 }
 
 

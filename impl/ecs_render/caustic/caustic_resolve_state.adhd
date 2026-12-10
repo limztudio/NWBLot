@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/caustic/push_constants.adhd>
 #include <impl/ecs_render/shared/statistics_types.adhd>
 
@@ -17,7 +18,7 @@ const TextureSubresourceSet s_CausticAccumulatorSubresources = TextureSubresourc
 
 class CausticResolveActivityIdentity{
     public Array<usize, s_CausticResolveActivityBufferCount> bufferIdentities;
-    public Array<GpuDescriptorHandle, s_CausticResolveActivityBufferCount> descriptors;
+    public Array<GpuTypedDescriptor<GpuBuffer<u32>>, s_CausticResolveActivityBufferCount> descriptors;
     public u32 halfWidth = 0u;
     public u32 halfHeight = 0u;
 
@@ -30,7 +31,7 @@ class CausticResolveActivityIdentity{
         if(this.halfWidth != other.halfWidth || this.halfHeight != other.halfHeight)
             return false;
         for(u32 index = 0u; index < s_CausticResolveActivityBufferCount; ++index){
-            if(this.bufferIdentities[index] != other.buffers[index].identity() || this.descriptors[index] != other.descriptors[index])
+            if(this.bufferIdentities[index] != other.buffers[index].identity() || this.descriptors[index].descriptor != other.descriptors[index].descriptor)
                 return false;
         }
         return true;
@@ -39,7 +40,7 @@ class CausticResolveActivityIdentity{
 
 class CausticResolveActivitySnapshot{
     public Array<BufferHandle, s_CausticResolveActivityBufferCount> buffers;
-    public Array<GpuDescriptorHandle, s_CausticResolveActivityBufferCount> descriptors;
+    public Array<GpuTypedDescriptor<GpuBuffer<u32>>, s_CausticResolveActivityBufferCount> descriptors;
     public u32 halfWidth = 0u;
     public u32 halfHeight = 0u;
 
@@ -49,7 +50,7 @@ class CausticResolveActivitySnapshot{
         if(this.halfWidth == 0u || this.halfHeight == 0u)
             return false;
         for(u32 index = 0u; index < s_CausticResolveActivityBufferCount; ++index){
-            if(!this.buffers[index].valid() || !this.descriptors[index].valid() || this.descriptors[index].descriptorClass() != GpuDescriptorClass::StorageBuffer)
+            if(!this.buffers[index].valid() || !IsDescriptorClass(this.descriptors[index], GpuDescriptorClass::StorageBuffer))
                 return false;
         }
         return true;

@@ -1460,6 +1460,7 @@ ASTNodeType getModifierConflictGroupKind(ASTNodeType modifierType)
     case ASTNodeType::RayPayloadWriteSemantic:
     case ASTNodeType::GloballyCoherentModifier:
     case ASTNodeType::PreciseModifier:
+    case ASTNodeType::PerPrimitiveModifier:
     case ASTNodeType::IntrinsicOpModifier:
     case ASTNodeType::InlineModifier:
     case ASTNodeType::HLSLExportModifier:
@@ -1587,6 +1588,7 @@ bool isModifierAllowedOnDecl(bool isGLSLInput, ASTNodeType modifierType, Decl* d
     case ASTNodeType::HLSLSampleModifier:
     case ASTNodeType::HLSLCentroidModifier:
     case ASTNodeType::PerVertexModifier:
+    case ASTNodeType::PerPrimitiveModifier:
     case ASTNodeType::HLSLUniformModifier:
     case ASTNodeType::DynamicUniformModifier:
         return (as<VarDeclBase>(decl) &&

@@ -61,6 +61,7 @@ class RtShadowState{
     public BufferHandle m_swShadowIndirectArgsBuffer;
 
     public Vector<QueueSubmissionToken> m_rayTraceContextReadSubmissionTokens;
+    public Vector<CpuTaskHandle> m_rayTraceContextReadCompletionTasks;
     public Vector<mut Buffer> m_shadowMeshIndexBuffers;
     public Vector<mut Buffer> m_shadowMeshAttributeBuffers;
     public Vector<mut Buffer> m_shadowMeshPositionBuffers;
@@ -84,9 +85,9 @@ class RtShadowState{
     public u32 m_swShadowMeshCount = 0u;
     public u32 m_swShadowMeshHeapHighWater = 0u;
     public u32 m_swShadowEdgeListCapacity = 0u;
-    public GpuDescriptorHandle m_swShadowEdgeCounterHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_swShadowEdgeListHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_swShadowIndirectArgsHeapHandle = GpuDescriptorHandleInvalid();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_swShadowEdgeCounterHeapHandle;
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_swShadowEdgeListHeapHandle;
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_swShadowIndirectArgsHeapHandle;
 
     public b8 m_hwShadowMaterialContextHashValid = false;
     public b8 m_swShadowMaterialContextHashValid = false;
@@ -111,6 +112,7 @@ class RtSoftShadowState{
     public b8 m_softShadowReady = false;
     public b8 m_softShadowTemporalReady = false;
     public b8 m_softShadowTemporalSeeded = false;
+    public b8 m_softTransparentTemporalSeeded = false;
     public b8 m_softShadowTemporalHistoryAdvancePending = false;
     public b8 m_shadowReprojectMergePipelineFailed = false;
     public b8 m_softTransparentTemporalReady = false;

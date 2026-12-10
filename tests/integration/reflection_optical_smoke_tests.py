@@ -8,8 +8,9 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "smoke"))
 
+import reflection_image_analysis as image_analysis
 import reflection_optical_reference as reference
-import reflection_optical_geometry as geometry
+import smoke_vec3 as vec3
 import reflection_optical_smoke as smoke
 import reflection_optical_image_evidence as optical_image
 from reflection_optical_image_evidence import ReflectionOpticalImageEvidence
@@ -48,18 +49,18 @@ class ReferenceTests(unittest.TestCase):
         for x, y in ((352.5, 280.5), (608.5, 440.5), (472.5, 352.5)):
             focal = 720 / (2. * math.tan(math.pi / 6.))
             origin = ((x - 480) * 6. / focal, 1.4 - (y - 360) * 6. / focal, 0.)
-            direction = geometry.normalized((origin[0], origin[1] - 1.4, -6.))
+            direction = vec3.unit((origin[0], origin[1] - 1.4, -6.))
             crossings = reference.dense_receiver_intersections(origin, direction)
             self.assertEqual(len(crossings), 18)
             self.assertTrue(all(second - first >= 1. for first, second in zip(crossings, crossings[1:])))
-            self.assertAlmostEqual(geometry.add(origin, geometry.scale(direction, crossings[0]))[2], -8.)
-            self.assertAlmostEqual(geometry.add(origin, geometry.scale(direction, crossings[-1]))[2], -25.)
+            self.assertAlmostEqual(vec3.add(origin, vec3.mul(direction, crossings[0]))[2], -8.)
+            self.assertAlmostEqual(vec3.add(origin, vec3.mul(direction, crossings[-1]))[2], -25.)
             self.assertGreater(crossings[-1], -14. / direction[2])
             for case in reference.DENSE_CASES:
                 actual, evidence = reference.pixel_reference(case, x, y)
                 self.assertEqual(evidence[LIT_CROSSINGS], 18)
                 self.assertTrue(all(value > 0. for value in actual))
-                self.assertLess(geometry.add(origin, geometry.scale(direction, crossings[-1]))[0], 11.)
+                self.assertLess(vec3.add(origin, vec3.mul(direction, crossings[-1]))[0], 11.)
 
     def test_inside_origin_retains_radiance_eta_squared(self):
         actual, details = reference.trace_transmission("optical_inside", (0, 1.4, 0), (0, 0, -1))
@@ -140,7 +141,7 @@ class ImageOracleTests(unittest.TestCase):
         rows = [[(0, 0, 0)] * 960 for _ in range(720)]
         for x, y in self.points:
             value, _ = reference.pixel_reference(case, x + shift + 0.5, y + 0.5, max_queries=queries)
-            rows[y][x] = tuple(reference.encode_radiance(channel * channel_scale) for channel in value)
+            rows[y][x] = tuple(image_analysis.encode_radiance(channel * channel_scale) for channel in value)
         return 960, 720, rows
 
     def setUp(self):

@@ -28,6 +28,7 @@ class GpuTimingRecorder;
 class GpuTimingSubmissionTicket;
 class GpuTaskScheduler;
 class GpuNativePacketRecorder;
+class GpuPersistentStateTracker;
 class GpuGraphSubmissionTransaction;
 struct GpuTaskGraphRuntimeStatistics;
 
@@ -285,6 +286,8 @@ private:
     [[nodiscard]] Expected<const CommandListResourceStateHandoff*> buildPacketInitialStateSeed(
         PacketRecordingScratch& scratch,
         Alloc::ScratchArena& stateFanInScratchArena,
+        const Device& device,
+        const GpuPersistentStateTracker* persistentStateTracker,
         const GpuTaskGraph& graph,
         const GpuTaskGraph::DeclarationReadView& declarationAccess,
         const GpuCompiledGraph& compiledGraph,

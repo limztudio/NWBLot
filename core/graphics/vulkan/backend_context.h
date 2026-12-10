@@ -7,6 +7,7 @@
 
 #include "backend.h"
 #include "device_extension_policy.h"
+#include "ring_queue.h"
 
 #include <core/common/frame_data.h>
 #include <core/task/cpu/scheduler.h>
@@ -104,13 +105,15 @@ private:
     static constexpr Array<ExtEntry, 1> s_EnabledDeviceExts = {{
         { VK_EXT_DESCRIPTOR_BUFFER_EXTENSION_NAME, DeviceExtensionFeature::DescriptorBuffer },
     }};
-    static constexpr Array<ExtEntry, 8> s_OptionalDeviceExts = {{
+    static constexpr Array<ExtEntry, 10> s_OptionalDeviceExts = {{
         { VK_KHR_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_CALIBRATED_TIMESTAMPS_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_KHR_SWAPCHAIN_MUTABLE_FORMAT_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_HDR_METADATA_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_MESH_SHADER_EXTENSION_NAME, DeviceExtensionFeature::MeshShader },
         { VK_NV_COOPERATIVE_VECTOR_EXTENSION_NAME, DeviceExtensionFeature::None },
+        { VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME, DeviceExtensionFeature::None },
+        { VK_EXT_SHADER_ATOMIC_FLOAT_2_EXTENSION_NAME, DeviceExtensionFeature::None },
         { VK_EXT_DEVICE_FAULT_EXTENSION_NAME, DeviceExtensionFeature::DeviceFault },
         { VK_AMD_BUFFER_MARKER_EXTENSION_NAME, DeviceExtensionFeature::None },
     }};
@@ -248,53 +251,7 @@ private:
     GraphicsVector<VulkanPhysicalQueueDesc> m_sameClassQueues;
     AcquireSyncSlotVector m_acquireSyncSlots;
     SemaphoreVector m_presentSemaphores;
-    class FrameInFlightQueue final : NoCopy{
-    public:
-        explicit FrameInFlightQueue(Alloc::GlobalArena& arena)noexcept
-            : m_storage(arena)
-            , m_arena(arena)
-        {}
-
-        [[nodiscard]] b8 empty()const noexcept{ return m_count == 0u; }
-        [[nodiscard]] usize size()const noexcept{ return m_count; }
-        [[nodiscard]] const QueueSubmissionToken& front()const noexcept{
-            FOUNDATION_ASSERT(m_count != 0u);
-            return m_storage[m_head];
-        }
-        void push(const QueueSubmissionToken& token){
-            if(m_count == m_storage.size()){
-                const usize nextCapacity = m_storage.empty() ? 8u : m_storage.size() * 2u;
-                Vector<QueueSubmissionToken, Alloc::GlobalArena> nextStorage(m_arena);
-                nextStorage.resize(nextCapacity);
-                for(usize i = 0u; i < m_count; ++i)
-                    nextStorage[i] = m_storage[(m_head + i) & m_mask];
-                m_storage.swap(nextStorage);
-                m_head = 0u;
-                m_mask = nextCapacity - 1u;
-            }
-            m_storage[(m_head + m_count) & m_mask] = token;
-            ++m_count;
-        }
-        void pop()noexcept{
-            FOUNDATION_ASSERT(m_count != 0u);
-            m_head = (m_head + 1u) & m_mask;
-            --m_count;
-            if(m_count == 0u)
-                m_head = 0u;
-        }
-        void clear()noexcept{
-            m_head = 0u;
-            m_count = 0u;
-        }
-
-
-    private:
-        Vector<QueueSubmissionToken, Alloc::GlobalArena> m_storage;
-        Alloc::GlobalArena& m_arena;
-        usize m_head = 0u;
-        usize m_count = 0u;
-        usize m_mask = 0u;
-    };
+    using FrameInFlightQueue = RingQueue<QueueSubmissionToken, 8u>;
 
     CommandListHandle m_directPresentCommandList;
     GpuPhysicalQueueId m_directPresentQueue;
@@ -321,6 +278,7 @@ private:
     b8 m_meshShaderFeatureEnabled = false;
     b8 m_accelerationStructureFeatureEnabled = false;
     b8 m_rayTracingPipelineFeatureEnabled = false;
+    b8 m_rayTracingPipelineTraceRaysIndirectFeatureEnabled = false;
     b8 m_rayQueryFeatureEnabled = false;
     b8 m_opacityMicromapFeatureEnabled = false;
     b8 m_clusterAccelerationStructureFeatureEnabled = false;
@@ -328,6 +286,14 @@ private:
     b8 m_rayTracingInvocationReorderExtFeatureEnabled = false;
     b8 m_cooperativeVectorFeatureEnabled = false;
     b8 m_cooperativeVectorTrainingFeatureEnabled = false;
+    b8 m_subgroupSizeControlFeatureEnabled = false;
+    b8 m_computeFullSubgroupsFeatureEnabled = false;
+    b8 m_bufferFloat32AtomicAddEnabled = false;
+    b8 m_sharedFloat32AtomicAddEnabled = false;
+    b8 m_imageFloat32AtomicAddEnabled = false;
+    b8 m_bufferFloat32AtomicMinMaxEnabled = false;
+    b8 m_sharedFloat32AtomicMinMaxEnabled = false;
+    b8 m_imageFloat32AtomicMinMaxEnabled = false;
     b8 m_sameClassGraphicsQueueEnabled = false;
     b8 m_sameClassComputeQueueEnabled = false;
     b8 m_sameClassTransferQueueEnabled = false;

@@ -25,7 +25,7 @@ class LightSpaceResolvePipeline{
     public void compute(
         [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         [semantic("SV_GroupIndex")] in u32 groupIndex,
-        in GpuBuffer<u32> views,
+        in GpuBuffer<LightSpaceViewGpu> views,
         in GpuBuffer<u32> counts,
         in GpuBuffer<u32> events,
         in GpuTexture2DArray<f32x4> depthTex,

@@ -22,7 +22,6 @@ extern class GpuTimingRecorder{
     void discardFrameReset(...);
     b8 prepareOverlapMetric(...);
     b8 preparePacketEnvelopeMetrics(...);
-    b8 requestScopeQueries(...);
     void resetQueries(...);
     b8 setFeedbackCollectionScopes(...);
     void setQueryCollectionEnabled(...);

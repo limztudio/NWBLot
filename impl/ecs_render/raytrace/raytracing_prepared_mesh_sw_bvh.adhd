@@ -139,9 +139,9 @@ b8 MatchesPreparedMeshSwBvhBuild(
         || state.m_bvhSortKeysBuffer != build.sortKeysBuffer
         || state.m_bvhSortPayloadBuffer != build.sortPayloadBuffer
         || state.m_bvhVisitCounterBuffer != build.visitCounterBuffer
-        || state.m_bvhSortKeysHeapHandle != build.sortKeysHeapHandle
-        || state.m_bvhSortPayloadHeapHandle != build.sortPayloadHeapHandle
-        || state.m_bvhVisitCounterHeapHandle != build.visitCounterHeapHandle
+        || state.m_bvhSortKeysHeapHandle.descriptor != build.sortKeysHeapHandle.descriptor
+        || state.m_bvhSortPayloadHeapHandle.descriptor != build.sortPayloadHeapHandle.descriptor
+        || state.m_bvhVisitCounterHeapHandle.descriptor != build.visitCounterHeapHandle.descriptor
         || mesh.meshletPrimitiveIndexCount != build.primitiveCount * s_RayTracingTriangleIndexCount
         || mesh.csgLocalBounds.minBounds != build.aabbMin
         || mesh.csgLocalBounds.maxBounds != build.aabbMax

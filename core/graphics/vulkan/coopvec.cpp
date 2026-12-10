@@ -297,12 +297,10 @@ void CommandList::convertCoopVecMatrices(CooperativeVectorConvertMatrixLayoutDes
     }
 
     endActiveRenderPass();
-    if(m_enableAutomaticBarriers){
-        for(const BufferStateEntry& state : requiredBufferStates){
-            setBufferState(state.buffer.get(), state.state);
-            if(m_commandRecordingFailed)
-                return;
-        }
+    for(const BufferStateEntry& state : requiredBufferStates){
+        setBufferState(state.buffer.get(), state.state);
+        if(m_commandRecordingFailed)
+            return;
     }
 
     commitBarriers();

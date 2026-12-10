@@ -56,7 +56,11 @@ extern enum GpuCommandIrReplayError : u8{
     MissingGraphicsCapability,
     InvalidRasterState,
     InvalidRasterDraw,
-    InvalidRasterOwner
+    InvalidRasterOwner,
+    MissingComputeCapability,
+    InvalidComputeState,
+    InvalidComputeDispatch,
+    InvalidComputeOwner
 };
 
 [cpp_header("<core/task/gpu/capture/command_ir.h>"), cpp_name("::NWB::Core::GpuCommandIrStreamReadStatus::Enum")]
@@ -90,25 +94,20 @@ extern enum GpuCommandIrWireOpcode : u16{
     SetGraphicsState,
     Draw,
     DrawIndexed,
-    DrawIndirect,
     SetComputeState,
     Dispatch,
     DispatchIndirect,
-    SetRayTracingState,
-    DispatchRays,
     CopyBuffer,
     CopyTexture,
     ClearBuffer,
     ClearTexture,
-    LocalMemoryBarrier,
-    BeginMarker,
-    EndMarker,
     ClearTextureRectUInt,
     UploadBuffer,
     UploadTexture,
     BindGraphicsHeap,
     SetPushConstants,
     EndRenderPass,
+    BindComputeHeap,
     kCount
 };
 
@@ -152,14 +151,18 @@ extern class GpuCommandIrBuiltinTaskRecord{
 extern class GpuCommandIrCapture{
     GpuCommandIrCapture(mut GraphicsAllocator allocator);
     b8 beginRecordingAttempt(...);
+    b8 captureBindComputeHeap(...);
     b8 captureBindGraphicsHeap(mut GpuDescriptorHeap heap, in GpuTaskId task, in GpuSubmissionPacketId packet, in GpuPhysicalQueueId queue, in GpuGraphPipelineId pipeline, in GraphicsPipelineHandle pipelineOwner, in GpuCommandIrOwnerAnchor descriptorOwner);
     b8 captureClearBuffer(...);
     b8 captureClearTexture(...);
     b8 captureClearTextureRectUInt(...);
     b8 captureCopyBuffer(...);
     b8 captureCopyTexture(...);
+    b8 captureDispatch(...);
+    b8 captureDispatchIndirect(...);
     b8 captureDraw(...);
     b8 captureEndRenderPass(...);
+    b8 captureSetComputeState(...);
     b8 captureSetGraphicsState(...);
     b8 capturePushValue(in GpuTaskId task, in GpuSubmissionPacketId packet, in GpuPhysicalQueueId queue, in auto value);
     GpuCommandIrCaptureCheckpoint checkpoint(...)const;

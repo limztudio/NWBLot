@@ -107,69 +107,6 @@ VkSpecializationInfo Shader::makeSpecializationInfo()const noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-ShaderLibrary::ShaderLibrary(const VulkanContext& context)
-    : RefCounter<GraphicsResource>(context.cpuScheduler)
-    , m_spirvWords(context.objectArena)
-    , m_shaders(0, ShaderLibraryKeyHasher(), EqualTo<ShaderLibraryKey>(), context.objectArena)
-    , m_context(context)
-{}
-
-ShaderLibrary::~ShaderLibrary()noexcept{}
-
-void ShaderLibrary::getBytecode(const void*& outBytecode, usize& outSize)const noexcept{
-    outBytecode = m_spirvWords.data();
-    outSize = __hidden_vulkan_shader::SpirvByteSize(m_spirvWords);
-}
-
-Expected<ShaderHandle> ShaderLibrary::getShader(const AStringView entryName, ShaderType::Mask shaderType){
-    ShaderLibraryKey key{ .entryName = entryName, .shaderType = shaderType };
-
-    auto it = m_shaders.find(key);
-    if(it != m_shaders.end())
-        return ShaderHandle(it.value().get(), ShaderHandle::deleter_type(&m_context.objectArena));
-
-    ShaderHandle shader(NewArenaObject<Shader>(m_context.objectArena, m_context), ShaderHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
-    if(!shader)
-        return MakeUnexpected(Failure{});
-    shader->m_desc.shaderType = shaderType;
-    shader->m_desc.entryName = entryName;
-    FOUNDATION_ASSERT(!m_spirvWords.empty());
-    shader->m_spirvWords = m_spirvWords;
-
-    const auto entryPointName = __hidden_vulkan_shader::ResolveShaderEntryPoint(shader->m_spirvWords, entryName, shaderType, "shader library");
-    if(!entryPointName){
-        return MakeUnexpected(Failure{});
-    }
-    shader->m_entryPointName = *entryPointName;
-    const char* const wordBaseBytes = reinterpret_cast<const char*>(shader->m_spirvWords.data());
-    FOUNDATION_ASSERT(shader->m_entryPointName.data() >= wordBaseBytes && shader->m_entryPointName.data() < wordBaseBytes + __hidden_vulkan_shader::SpirvByteSize(shader->m_spirvWords));
-    shader->m_entryPointByteOffset = static_cast<usize>(shader->m_entryPointName.data() - wordBaseBytes);
-    shader->m_entryPointLength = shader->m_entryPointName.size();
-
-    VkShaderModuleCreateInfo createInfo{};
-    createInfo.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-    createInfo.codeSize = __hidden_vulkan_shader::SpirvByteSize(shader->m_spirvWords);
-    createInfo.pCode = shader->m_spirvWords.data();
-
-    const VkResult res = m_context.deviceDispatch.vkCreateShaderModule(m_context.device, &createInfo, m_context.allocationCallbacks, &shader->m_shaderModule);
-    if(res != VK_SUCCESS){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create shader module for entry '{}': {}"), ConvertString(shader->m_entryPointName), ResultToString(res));
-        return MakeUnexpected(Failure{});
-    }
-
-    shader->m_desc.entryName = shader->m_entryPointName;
-    key.entryName = shader->m_entryPointName;
-    if(!m_shaders.emplace(Move(key), shader).second){
-        FOUNDATION_ASSERT(false);
-        return MakeUnexpected(Failure{});
-    }
-    return shader;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 Expected<ShaderHandle> Device::createShader(const ShaderDesc& d, const void* binary, usize binarySize){
     ShaderHandle shader(NewArenaObject<Shader>(m_context.objectArena, m_context), ShaderHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
     if(!shader)
@@ -216,6 +153,14 @@ Expected<ShaderHandle> Device::createShaderSpecialization(Shader& baseShader, co
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create shader specialization: constant count {} is too large"), numConstants);
         return MakeUnexpected(Failure{});
     }
+    for(u32 i = 0; i < numConstants; ++i){
+        for(u32 j = i + 1; j < numConstants; ++j){
+            if(constants[i].constantID == constants[j].constantID){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create shader specialization: duplicate constantID {}"), constants[i].constantID);
+                return MakeUnexpected(Failure{});
+            }
+        }
+    }
 
     Shader& base = baseShader;
     ShaderHandle shader(NewArenaObject<Shader>(m_context.objectArena, m_context), ShaderHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
@@ -253,7 +198,7 @@ Expected<ShaderHandle> Device::createShaderSpecialization(Shader& baseShader, co
             entry.offset = static_cast<u32>(i * sizeof(u32));
             entry.size = sizeof(u32);
 
-            FOUNDATION_MEMCPY(shader->m_specializationData.data() + i, sizeof(u32), &constants[i].value, sizeof(u32));
+            FOUNDATION_MEMCPY(shader->m_specializationData.data() + i, sizeof(u32), &constants[i].bits, sizeof(u32));
         };
 
         if(taskScheduler().isParallelEnabled() && numConstants >= s_ParallelSpecializationThreshold){
@@ -270,20 +215,6 @@ Expected<ShaderHandle> Device::createShaderSpecialization(Shader& baseShader, co
     }
 
     return shader;
-}
-
-Expected<ShaderLibraryHandle> Device::createShaderLibrary(const void* binary, usize binarySize){
-    ShaderLibraryHandle lib(NewArenaObject<ShaderLibrary>(m_context.objectArena, m_context), ShaderLibraryHandle::deleter_type(&m_context.objectArena), s_AdoptRef);
-    if(!lib)
-        return MakeUnexpected(Failure{});
-    auto words = __hidden_vulkan_shader::BuildValidatedSpirvWords(binary, binarySize, m_context.objectArena);
-    if(!words){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Invalid shader library bytecode payload"));
-        return MakeUnexpected(Failure{});
-    }
-    lib->m_spirvWords = Move(*words);
-
-    return lib;
 }
 
 

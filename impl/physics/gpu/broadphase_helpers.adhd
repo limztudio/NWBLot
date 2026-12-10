@@ -31,30 +31,30 @@ b8 NwbPhysicsShouldCollideFields(in u32x4u metaA, in u32x4u filterA, in u32x4u m
 u32 NwbPhysicsBroadphasePairBucket(in u32x4u metaA, in u32x4u metaB){
     const u32 typeA = metaA.y;
     const u32 typeB = metaB.y;
-    const b8 hasH = (typeA == s_ShaderPhysicsShapeTypeHeightfield || typeB == s_ShaderPhysicsShapeTypeHeightfield
-        || typeA == s_ShaderPhysicsShapeTypeSdf || typeB == s_ShaderPhysicsShapeTypeSdf);
-    const b8 hasM = (typeA == s_ShaderPhysicsShapeTypeMesh || typeB == s_ShaderPhysicsShapeTypeMesh);
-    const b8 bothM = (typeA == s_ShaderPhysicsShapeTypeMesh && typeB == s_ShaderPhysicsShapeTypeMesh);
+    const b8 hasH = (typeA == cast<u32>(ShapeType::Heightfield) || typeB == cast<u32>(ShapeType::Heightfield)
+        || typeA == cast<u32>(ShapeType::Sdf) || typeB == cast<u32>(ShapeType::Sdf));
+    const b8 hasM = (typeA == cast<u32>(ShapeType::Mesh) || typeB == cast<u32>(ShapeType::Mesh));
+    const b8 bothM = (typeA == cast<u32>(ShapeType::Mesh) && typeB == cast<u32>(ShapeType::Mesh));
     if(hasH || bothM)
         return 3u;
     if(hasM)
         return 2u;
-    const b8 isBoxA = (typeA == s_ShaderPhysicsShapeTypeHull) && ((metaA.w & s_GpuShapeFlagIsBox) != 0u);
-    const b8 isBoxB = (typeB == s_ShaderPhysicsShapeTypeHull) && ((metaB.w & s_GpuShapeFlagIsBox) != 0u);
+    const b8 isBoxA = (typeA == cast<u32>(ShapeType::Hull)) && ((metaA.w & s_GpuShapeFlagIsBox) != 0u);
+    const b8 isBoxB = (typeB == cast<u32>(ShapeType::Hull)) && ((metaB.w & s_GpuShapeFlagIsBox) != 0u);
     if(
-        (typeA >= s_ShaderPhysicsShapeTypeCylinder)
-        || (typeB >= s_ShaderPhysicsShapeTypeCylinder)
-        || (typeA == s_ShaderPhysicsShapeTypeHull && !isBoxA)
-        || (typeB == s_ShaderPhysicsShapeTypeHull && !isBoxB)
+        (typeA >= cast<u32>(ShapeType::Cylinder))
+        || (typeB >= cast<u32>(ShapeType::Cylinder))
+        || (typeA == cast<u32>(ShapeType::Hull) && !isBoxA)
+        || (typeB == cast<u32>(ShapeType::Hull) && !isBoxB)
     )
         return 1u;
     return 0u;
 }
 
 void NwbPhysicsEmitBroadphasePair(
-    in u32 pairSlot,
-    in u32 surfacePairSlot,
-    in u32 counterSlot,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+    mut GpuRWRawBuffer counters,
     in u32 maxPairs,
     in u32 idxA,
     in u32 idxB,
@@ -75,15 +75,14 @@ void NwbPhysicsEmitBroadphasePair(
     u32 base2 = 0u;
     u32 base3 = 0u;
     if(WaveIsFirstLane()){
-        RWStructuredBuffer<GpuPhysicsBroadphaseCounters, Std430DataLayout> counters = g_NwbPhysicsBroadphaseCountersBuffers[counterSlot];
         if(cnt0 > 0u)
-            InterlockedAdd(counters[0u].primitivePairCount, cnt0, base0);
+            base0 = counters.atomicAdd(s_GpuBroadphaseCounterPrimOff, cnt0);
         if(cnt1 > 0u)
-            InterlockedAdd(counters[0u].complexPairCount, cnt1, base1);
+            base1 = counters.atomicAdd(s_GpuBroadphaseCounterComplexOff, cnt1);
         if(cnt2 > 0u)
-            InterlockedAdd(counters[0u].meshPairCount, cnt2, base2);
+            base2 = counters.atomicAdd(s_GpuBroadphaseCounterMeshOff, cnt2);
         if(cnt3 > 0u)
-            InterlockedAdd(counters[0u].terrainPairCount, cnt3, base3);
+            base3 = counters.atomicAdd(s_GpuBroadphaseCounterTerrainOff, cnt3);
     }
     base0 = WaveReadLaneFirst(base0);
     base1 = WaveReadLaneFirst(base1);
@@ -100,14 +99,13 @@ void NwbPhysicsEmitBroadphasePair(
         GpuPhysicsBroadphasePair pairOut;
         pairOut.indices = u32x4(idxA, idxB, bodyA, bodyB);
         const b8 isBackward = (bucket == 1u) || (bucket == 3u);
-        u32 dstSlot = pairSlot;
-        if(bucket >= 2u && surfacePairSlot != s_NullIndex)
-            dstSlot = surfacePairSlot;
         u32 dstIdx = writeIndex;
         if(isBackward)
             dstIdx = maxPairs - 1u - writeIndex;
-        RWStructuredBuffer<GpuPhysicsBroadphasePair, Std430DataLayout> pairBuf = g_NwbPhysicsBroadphasePairBuffers[dstSlot];
-        pairBuf[dstIdx] = pairOut;
+        if(bucket >= 2u && surfacePairs.valid())
+            surfacePairs[dstIdx] = pairOut;
+        else
+            pairs[dstIdx] = pairOut;
     }
 }
 
@@ -116,14 +114,14 @@ void NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(
     in u32x4u metaA,
     in u32 idxB,
     in u32x4u metaB,
-    in u32 nonCollideSlot,
+    in GpuBuffer<u32> nonCollideTable,
     in u32 nonCollideMask,
-    in u32 pairSlot,
-    in u32 surfacePairSlot,
-    in u32 counterSlot,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+    mut GpuRWRawBuffer counters,
     in u32 maxPairs
 ){
-    if(((metaA.w & metaB.w) & s_GpuShapeFlagHasNonCollideJoint) != 0u && ((metaA.w | metaB.w) & s_GpuShapeFlagSensor) == 0u && NwbPhysicsIsNonCollidingBodyPair(nonCollideSlot, nonCollideMask, metaA.x, metaB.x))
+    if(((metaA.w & metaB.w) & s_GpuShapeFlagHasNonCollideJoint) != 0u && ((metaA.w | metaB.w) & s_GpuShapeFlagSensor) == 0u && NwbPhysicsIsNonCollidingBodyPair(nonCollideTable, nonCollideMask, metaA.x, metaB.x))
         return;
     const b8 aFirst = idxA < idxB;
     u32 outA = idxB;
@@ -136,7 +134,7 @@ void NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(
         bodyOutA = metaA.x;
         bodyOutB = metaB.x;
     }
-    NwbPhysicsEmitBroadphasePair(pairSlot, surfacePairSlot, counterSlot, maxPairs, outA, outB, bodyOutA, bodyOutB, NwbPhysicsBroadphasePairBucket(metaA, metaB));
+    NwbPhysicsEmitBroadphasePair(pairs, surfacePairs, counters, maxPairs, outA, outB, bodyOutA, bodyOutB, NwbPhysicsBroadphasePairBucket(metaA, metaB));
 }
 
 void NwbPhysicsTryEmitBroadphasePair(
@@ -146,16 +144,16 @@ void NwbPhysicsTryEmitBroadphasePair(
     in u32 idxB,
     in u32x4u metaB,
     in u32x4u filterB,
-    in u32 nonCollideSlot,
+    in GpuBuffer<u32> nonCollideTable,
     in u32 nonCollideMask,
-    in u32 pairSlot,
-    in u32 surfacePairSlot,
-    in u32 counterSlot,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> pairs,
+    mut GpuBuffer<GpuPhysicsBroadphasePair> surfacePairs,
+    mut GpuRWRawBuffer counters,
     in u32 maxPairs
 ){
     if(!NwbPhysicsShouldCollideFields(metaA, filterA, metaB, filterB))
         return;
-    NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(idxA, metaA, idxB, metaB, nonCollideSlot, nonCollideMask, pairSlot, surfacePairSlot, counterSlot, maxPairs);
+    NwbPhysicsEmitCanonicalBroadphasePairIfAllowed(idxA, metaA, idxB, metaB, nonCollideTable, nonCollideMask, pairs, surfacePairs, counters, maxPairs);
 }
 
 

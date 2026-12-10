@@ -7,22 +7,16 @@
 #include <impl/ecs_mesh/skinning/deformation_state.adhd>
 #include <impl/ecs_mesh/skinning/graph_resource_uses.adhd>
 #include <impl/ecs_mesh/skinning/skin_payload.adhd>
-#include <impl/ecs_mesh/skinning/skinning_state_handoff.adhd>
 #include <tests/common/capturing_logger.adhd>
 #include <tests/common/value_storage.adhd>
 #include <tests/common/gtest_macros.adhd>
+#include <tests/common/gpu_task_test_helpers.adhd>
 #include <tests/common/test_context.adhd>
 #include <tests/unit/mesh/skinning_name_cases.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-[cpp_header("<tests/unit/mesh/graph_callbacks.h>"), cpp_name("::NWB::Tests::SkinningCases::InvokeRecordedWithoutState")]
-extern b8 InvokeRecordedWithoutState(in GpuTaskGraphTaskRecordedCallback callback, in b8 hasObserver);
-
-[cpp_header("<tests/unit/mesh/graph_callbacks.h>"), cpp_name("::NWB::Tests::SkinningCases::InvokeAcceptedWithEmptyToken")]
-extern b8 InvokeAcceptedWithEmptyToken(in GpuTaskGraphTaskAcceptedCallback callback, in b8 hasObserver);
 
 class SkinningGraphResourceStorage{
     public MeshSkinningGraphResourceUseScratch scratch;
@@ -32,23 +26,8 @@ class SkinningGraphResourceStorage{
     }
 }
 
-GpuGraphResourceId MakeGraphResourceId(in u64 generation, in u32 index){
-    GpuGraphResourceId id;
-    id.generation = generation;
-    id.index = index;
-    return id;
-}
-
 Span<MeshSkinningGraphDispatchPlan> FirstDispatchPlan(in Span<MeshSkinningGraphDispatchPlan> plans){
     return plans.subspan(0u, 1u);
-}
-
-b8 PrepareSkinningStateHandoff(mut SkinningStateHandoff handoff, in b8 hasObserver){
-    return InvokeRecordedWithoutState(MakeGpuTaskRecordedCallback(GpuTaskId(), handoff), hasObserver);
-}
-
-b8 AcceptSkinningStateHandoff(mut SkinningStateHandoff handoff, in b8 hasObserver){
-    return InvokeAcceptedWithEmptyToken(MakeGpuTaskAcceptedCallback(GpuTaskId(), handoff), hasObserver);
 }
 
 b8 BuildRuntimeSkinPayloadFromNone(in MeshSkinningRuntimeInstance instance, mut RuntimeSkinPayloadScratch payload){
@@ -69,25 +48,24 @@ b8 BuildRuntimeSkinPayloadFromPose(in MeshSkinningRuntimeInstance instance, in S
 
 MeshSkinningGraphDispatchPlan MakePlan(in u32 offset, in u64 generation){
     MeshSkinningGraphDispatchPlan plan = MeshSkinningGraphDispatchPlan();
-    plan.bindlessResourceSlotsResource = MakeGraphResourceId(generation, offset + 1u);
-    plan.restPositionResource = MakeGraphResourceId(generation, offset + 2u);
-    plan.restNormalResource = MakeGraphResourceId(generation, offset + 3u);
-    plan.restTangentResource = MakeGraphResourceId(generation, offset + 4u);
-    plan.skinnedPositionResource = MakeGraphResourceId(generation, offset + 5u);
-    plan.skinnedNormalResource = MakeGraphResourceId(generation, offset + 6u);
-    plan.skinnedTangentResource = MakeGraphResourceId(generation, offset + 7u);
-    plan.meshletDescResource = MakeGraphResourceId(generation, offset + 8u);
-    plan.meshletBoundsResource = MakeGraphResourceId(generation, offset + 9u);
-    plan.meshletPositionRefDeltaResource = MakeGraphResourceId(generation, offset + 10u);
-    plan.meshletAttributeRefDeltaResource = MakeGraphResourceId(generation, offset + 11u);
-    plan.meshletLocalVertexRefResource = MakeGraphResourceId(generation, offset + 12u);
-    plan.meshletPrimitiveIndexResource = MakeGraphResourceId(generation, offset + 13u);
-    plan.attributeSkinResource = MakeGraphResourceId(generation, offset + 14u);
-    plan.skinResource = MakeGraphResourceId(generation, offset + 15u);
-    plan.jointPaletteResource = MakeGraphResourceId(generation, offset + 16u);
-    plan.attributeResource = MakeGraphResourceId(generation, offset + 17u);
-    plan.meshletLocalBoundsResource = MakeGraphResourceId(generation, offset + 18u);
-    plan.localBoundsResource = MakeGraphResourceId(generation, offset + 19u);
+    plan.restPositionResource = MakeGpuResourceId(generation, offset + 2u);
+    plan.restNormalResource = MakeGpuResourceId(generation, offset + 3u);
+    plan.restTangentResource = MakeGpuResourceId(generation, offset + 4u);
+    plan.skinnedPositionResource = MakeGpuResourceId(generation, offset + 5u);
+    plan.skinnedNormalResource = MakeGpuResourceId(generation, offset + 6u);
+    plan.skinnedTangentResource = MakeGpuResourceId(generation, offset + 7u);
+    plan.meshletDescResource = MakeGpuResourceId(generation, offset + 8u);
+    plan.meshletBoundsResource = MakeGpuResourceId(generation, offset + 9u);
+    plan.meshletPositionRefDeltaResource = MakeGpuResourceId(generation, offset + 10u);
+    plan.meshletAttributeRefDeltaResource = MakeGpuResourceId(generation, offset + 11u);
+    plan.meshletLocalVertexRefResource = MakeGpuResourceId(generation, offset + 12u);
+    plan.meshletPrimitiveIndexResource = MakeGpuResourceId(generation, offset + 13u);
+    plan.attributeSkinResource = MakeGpuResourceId(generation, offset + 14u);
+    plan.skinResource = MakeGpuResourceId(generation, offset + 15u);
+    plan.jointPaletteResource = MakeGpuResourceId(generation, offset + 16u);
+    plan.attributeResource = MakeGpuResourceId(generation, offset + 17u);
+    plan.meshletLocalBoundsResource = MakeGpuResourceId(generation, offset + 18u);
+    plan.localBoundsResource = MakeGpuResourceId(generation, offset + 19u);
     plan.hasActiveSkin = true;
     plan.copiedRestStreams = true;
     plan.updatesMeshletBounds = true;
@@ -147,15 +125,13 @@ void VerifySkinningGraphResourceUses_DeduplicatesRepeatedAndPermutedInputsWithou
 
     MeshSkinningGraphResourceUseScratch scratch;
     ASSERT_TRUE(BuildMeshSkinningGraphResourceUsesInto(plans, scratch));
-    ASSERT_EQ(scratch.uses.deformation.size(), 25u);
-    ASSERT_EQ(scratch.uses.postDispatch.size(), 21u);
-    ASSERT_EQ(scratch.uses.localBounds.size(), 6u);
-    ASSERT_EQ(scratch.uses.finalizer.size(), 12u);
-    EXPECT_EQ(scratch.uses.deformation[1u].resource, plans[0u].restPositionResource);
-    EXPECT_EQ(scratch.uses.deformation[2u].resource, plans[0u].restNormalResource);
-    EXPECT_EQ(scratch.uses.deformation[13u].resource, plans[2u].bindlessResourceSlotsResource);
-    EXPECT_EQ(scratch.uses.postDispatch[11u].resource, plans[2u].bindlessResourceSlotsResource);
-    EXPECT_EQ(scratch.uses.finalizer[6u].resource, plans[2u].skinnedPositionResource);
+    ASSERT_EQ(scratch.uses.deformation.size(), 23u);
+    ASSERT_EQ(scratch.uses.postDispatch.size(), 19u);
+    ASSERT_EQ(scratch.uses.localBounds.size(), 4u);
+    EXPECT_EQ(scratch.uses.deformation[0u].resource, plans[0u].restPositionResource);
+    EXPECT_EQ(scratch.uses.deformation[1u].resource, plans[0u].restNormalResource);
+    EXPECT_EQ(scratch.uses.deformation[12u].resource, plans[2u].restPositionResource);
+    EXPECT_EQ(scratch.uses.postDispatch[10u].resource, plans[2u].skinnedPositionResource);
 }
 
 void VerifySkinningGraphResourceUses_PreservesFullResourceGenerationAndRebuildsChangedFlags(){
@@ -165,41 +141,37 @@ void VerifySkinningGraphResourceUses_PreservesFullResourceGenerationAndRebuildsC
 
     MeshSkinningGraphResourceUseScratch scratch;
     ASSERT_TRUE(BuildMeshSkinningGraphResourceUsesInto(plans, scratch));
-    ASSERT_EQ(scratch.uses.deformation.size(), 26u);
-    ASSERT_EQ(scratch.uses.postDispatch.size(), 22u);
-    ASSERT_EQ(scratch.uses.localBounds.size(), 6u);
-    ASSERT_EQ(scratch.uses.finalizer.size(), 12u);
-    EXPECT_EQ(scratch.uses.deformation[13u].resource, plans[1u].bindlessResourceSlotsResource);
-    EXPECT_EQ(scratch.uses.finalizer[6u].resource, plans[1u].skinnedPositionResource);
+    ASSERT_EQ(scratch.uses.deformation.size(), 24u);
+    ASSERT_EQ(scratch.uses.postDispatch.size(), 20u);
+    ASSERT_EQ(scratch.uses.localBounds.size(), 4u);
+    EXPECT_EQ(scratch.uses.deformation[12u].resource, plans[1u].restPositionResource);
+    EXPECT_EQ(scratch.uses.postDispatch[10u].resource, plans[1u].skinnedPositionResource);
 
     plans[0u].hasActiveSkin = false;
     plans[0u].repacksNormals = false;
     plans[0u].updatesMeshletBounds = false;
     ASSERT_TRUE(BuildMeshSkinningGraphResourceUsesInto(FirstDispatchPlan(plans), scratch));
     EXPECT_TRUE(scratch.uses.deformation.empty());
-    EXPECT_EQ(scratch.uses.postDispatch.size(), 7u);
+    EXPECT_EQ(scratch.uses.postDispatch.size(), 6u);
     EXPECT_TRUE(scratch.uses.localBounds.empty());
-    EXPECT_EQ(scratch.uses.finalizer.size(), 3u);
 
     plans[0u].copiedRestStreams = false;
     plans[0u].updatesMeshletBounds = true;
     ASSERT_TRUE(BuildMeshSkinningGraphResourceUsesInto(FirstDispatchPlan(plans), scratch));
-    ASSERT_EQ(scratch.uses.localBounds.size(), 3u);
-    ASSERT_EQ(scratch.uses.finalizer.size(), 2u);
-    EXPECT_EQ(scratch.uses.finalizer[0u].resource, plans[0u].meshletBoundsResource);
+    ASSERT_EQ(scratch.uses.localBounds.size(), 2u);
+    EXPECT_EQ(scratch.uses.localBounds[0u].resource, plans[0u].meshletLocalBoundsResource);
 
     ASSERT_TRUE(BuildMeshSkinningGraphResourceUsesInto(Span<MeshSkinningGraphDispatchPlan>(), scratch));
     EXPECT_TRUE(scratch.uses.deformation.empty());
     EXPECT_TRUE(scratch.uses.postDispatch.empty());
     EXPECT_TRUE(scratch.uses.localBounds.empty());
-    EXPECT_TRUE(scratch.uses.finalizer.empty());
 }
 
 void VerifySkinningGraphResourceUses_RejectsEveryPhaseConflictOrMissingResourceAndRecovers(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard registration(logger, LoggerBreakPolicy::BreakOnFatal);
 
-    for(u32 failure = 0u; failure < 10u; ++failure){
+    for(u32 failure = 0u; failure < 7u; ++failure){
         Array<MeshSkinningGraphDispatchPlan, 1> singlePlan = Array<MeshSkinningGraphDispatchPlan, 1>();
         singlePlan[0u] = MakePlan();
         switch(failure){
@@ -217,47 +189,32 @@ void VerifySkinningGraphResourceUses_RejectsEveryPhaseConflictOrMissingResourceA
             singlePlan[0u].meshletPrimitiveIndexResource = GpuGraphResourceId();
             break;
         case 4u:
-            singlePlan[0u].hasActiveSkin = false;
-            singlePlan[0u].repacksNormals = false;
-            singlePlan[0u].skinnedNormalResource = GpuGraphResourceId();
-            break;
-        case 5u:
-            singlePlan[0u].hasActiveSkin = false;
-            singlePlan[0u].copiedRestStreams = false;
-            singlePlan[0u].repacksNormals = false;
-            singlePlan[0u].updatesMeshletBounds = false;
-            break;
-        case 6u:
             singlePlan[0u].meshletLocalBoundsResource = GpuGraphResourceId();
             break;
-        case 7u:
+        case 5u:
             singlePlan[0u].localBoundsResource = GpuGraphResourceId();
             break;
-        case 8u:
-            singlePlan[0u].localBoundsResource = singlePlan[0u].meshletLocalBoundsResource;
-            break;
         default:
-            singlePlan[0u].localBoundsResource = singlePlan[0u].bindlessResourceSlotsResource;
+            singlePlan[0u].localBoundsResource = singlePlan[0u].meshletLocalBoundsResource;
             break;
         }
         MeshSkinningGraphResourceUseScratch scratch;
         EXPECT_FALSE(BuildMeshSkinningGraphResourceUsesInto(singlePlan, scratch));
         singlePlan[0u] = MakePlan();
         ASSERT_TRUE(BuildMeshSkinningGraphResourceUsesInto(singlePlan, scratch));
-        EXPECT_EQ(scratch.uses.deformation.size(), 13u);
-        EXPECT_EQ(scratch.uses.postDispatch.size(), 11u);
-        EXPECT_EQ(scratch.uses.localBounds.size(), 3u);
-        EXPECT_EQ(scratch.uses.finalizer.size(), 6u);
+        EXPECT_EQ(scratch.uses.deformation.size(), 12u);
+        EXPECT_EQ(scratch.uses.postDispatch.size(), 10u);
+        EXPECT_EQ(scratch.uses.localBounds.size(), 2u);
     }
 
-    EXPECT_EQ(logger.errorCount(), 10u);
+    EXPECT_EQ(logger.errorCount(), 7u);
 }
 
 void VerifySkinningGraphResourceUses_PromotedCollectionsRejectLaterPhaseConflictsAndRebuildAfterFailure(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard registration(logger, LoggerBreakPolicy::BreakOnFatal);
 
-    for(u32 failure = 0u; failure < 3u; ++failure){
+    for(u32 failure = 0u; failure < 2u; ++failure){
         Array<MeshSkinningGraphDispatchPlan, 3> plans = Array<MeshSkinningGraphDispatchPlan, 3>();
         plans[0u] = MakePlan();
         plans[1u] = MakePlan(100u);
@@ -267,23 +224,17 @@ void VerifySkinningGraphResourceUses_PromotedCollectionsRejectLaterPhaseConflict
         ASSERT_TRUE(BuildMeshSkinningGraphResourceUsesInto(plans, scratch));
         if(failure == 0u)
             plans[2u].restPositionResource = plans[1u].skinnedPositionResource;
-        else if(failure == 1u)
+        else
             plans[2u].meshletDescResource = plans[0u].meshletBoundsResource;
-        else{
-            plans[2u].hasActiveSkin = false;
-            plans[2u].repacksNormals = false;
-            plans[2u].skinnedNormalResource = GpuGraphResourceId();
-        }
         EXPECT_FALSE(BuildMeshSkinningGraphResourceUsesInto(plans, scratch));
         plans[2u] = MakePlan(200u);
         ASSERT_TRUE(BuildMeshSkinningGraphResourceUsesInto(plans, scratch));
-        EXPECT_EQ(scratch.uses.deformation.size(), 39u);
-        EXPECT_EQ(scratch.uses.postDispatch.size(), 33u);
-        EXPECT_EQ(scratch.uses.localBounds.size(), 9u);
-        EXPECT_EQ(scratch.uses.finalizer.size(), 18u);
+        EXPECT_EQ(scratch.uses.deformation.size(), 36u);
+        EXPECT_EQ(scratch.uses.postDispatch.size(), 30u);
+        EXPECT_EQ(scratch.uses.localBounds.size(), 6u);
     }
 
-    EXPECT_EQ(logger.errorCount(), 3u);
+    EXPECT_EQ(logger.errorCount(), 2u);
 }
 
 void VerifySkinningGraphResourceUses_RepeatedPlansUseTheSameScratchCapacityAsOnePlan(){
@@ -305,26 +256,6 @@ void VerifySkinningGraphResourceUses_RepeatedPlansUseTheSameScratchCapacityAsOne
     EXPECT_EQ(repeated.allocationCount, single.allocationCount);
     EXPECT_EQ(repeated.peakUsedBytes, single.peakUsedBytes);
     EXPECT_EQ(repeated.reservedBytes, single.reservedBytes);
-}
-
-void VerifySkinningStateHandoff_RejectsUnpreparedAcceptanceAndMissingRecordedState(){
-    HeapStorage arena(s_TestArena);
-    TestValueSlot<GpuPersistentResourceStateCache> cacheSlot;
-    mut GpuPersistentResourceStateCache cache = cacheSlot.constructIn(arena);
-
-    GpuPersistentStateCandidate candidate(cache);
-    SkinningStateHandoff handoff(cache, candidate, Span<BufferHandle>());
-    EXPECT_FALSE(PrepareSkinningStateHandoff(handoff, false));
-    EXPECT_FALSE(AcceptSkinningStateHandoff(handoff, false));
-    EXPECT_FALSE(AcceptSkinningStateHandoff(handoff, true));
-    EXPECT_FALSE(handoff.preparationInvoked());
-    EXPECT_FALSE(PrepareSkinningStateHandoff(handoff, true));
-    EXPECT_TRUE(handoff.preparationInvoked());
-    EXPECT_FALSE(handoff.statePrepared());
-    EXPECT_FALSE(handoff.stateAccepted());
-    EXPECT_FALSE(AcceptSkinningStateHandoff(handoff, true));
-
-    EXPECT_FALSE(cache.valid());
 }
 
 void VerifySkinningPayload_EmptyPoseClearsPreviousDualQuaternionPayloadAndUsesCurrentPalette(){
@@ -778,6 +709,40 @@ void VerifySkinningDeformation_MissingResourceRejectsWithoutCandidateOrArenaPubl
     EXPECT_EQ(after.allocationCount, before.allocationCount);
 }
 
+void VerifySkinningDeformation_StagedRevisionReflectsNextUntilAcceptedOrDiscarded(){
+    Array<SkeletonJointMatrix, 1> joints;
+    joints[0u] = MakeTranslationJoint(1.0f, 2.0f, 3.0f);
+    Vector<SkeletonJointMatrix> pendingJoints;
+    u64 acceptedRevision = 0u;
+    u64 candidateSerial = 0u;
+    u64 pendingCandidate = 0u;
+    b8 current = false;
+
+    EXPECT_EQ(ResolveMeshSkinningDeformationContentRevision(current, acceptedRevision, pendingCandidate), 0u);
+
+    const Expected<u64> candidate = TryStageMeshSkinningDeformationCandidate(true, Span<SkeletonJointMatrix>(joints), true, acceptedRevision, candidateSerial, pendingJoints);
+    ASSERT_TRUE(candidate.has_value());
+    pendingCandidate = candidate.value();
+    current = false;
+    EXPECT_EQ(ResolveMeshSkinningDeformationContentRevision(current, acceptedRevision, pendingCandidate), 1u);
+
+    ASSERT_TRUE(TryAcceptMeshSkinningDeformationCandidate(candidate.value(), pendingCandidate, acceptedRevision, current));
+    EXPECT_EQ(pendingCandidate, 0u);
+    EXPECT_TRUE(current);
+    EXPECT_EQ(acceptedRevision, 1u);
+    EXPECT_EQ(ResolveMeshSkinningDeformationContentRevision(current, acceptedRevision, pendingCandidate), 1u);
+
+    const Expected<u64> nextCandidate = TryStageMeshSkinningDeformationCandidate(true, Span<SkeletonJointMatrix>(joints), true, acceptedRevision, candidateSerial, pendingJoints);
+    ASSERT_TRUE(nextCandidate.has_value());
+    current = false;
+    pendingCandidate = nextCandidate.value();
+    EXPECT_EQ(ResolveMeshSkinningDeformationContentRevision(current, acceptedRevision, pendingCandidate), 2u);
+
+    current = false;
+    pendingCandidate = 0u;
+    EXPECT_EQ(ResolveMeshSkinningDeformationContentRevision(current, acceptedRevision, pendingCandidate), 0u);
+}
+
 Expected<TangentFrameRebuildResult> RebuildTestTangentFrames(in Span<u32> indices, mut Span<TangentFrameRebuildVertex> vertices, in f64 threshold){
     return RebuildTangentFrames(indices, vertices, threshold);
 }
@@ -921,7 +886,6 @@ NWB_ADHD_GTEST(SkinningGraphResourceUses, PreservesFullResourceGenerationAndRebu
 NWB_ADHD_GTEST(SkinningGraphResourceUses, RejectsEveryPhaseConflictOrMissingResourceAndRecovers, VerifySkinningGraphResourceUses_RejectsEveryPhaseConflictOrMissingResourceAndRecovers)
 NWB_ADHD_GTEST(SkinningGraphResourceUses, PromotedCollectionsRejectLaterPhaseConflictsAndRebuildAfterFailure, VerifySkinningGraphResourceUses_PromotedCollectionsRejectLaterPhaseConflictsAndRebuildAfterFailure)
 NWB_ADHD_GTEST(SkinningGraphResourceUses, RepeatedPlansUseTheSameScratchCapacityAsOnePlan, VerifySkinningGraphResourceUses_RepeatedPlansUseTheSameScratchCapacityAsOnePlan)
-NWB_ADHD_GTEST(SkinningStateHandoff, RejectsUnpreparedAcceptanceAndMissingRecordedState, VerifySkinningStateHandoff_RejectsUnpreparedAcceptanceAndMissingRecordedState)
 NWB_ADHD_GTEST(SkinningPayload, EmptyPoseClearsPreviousDualQuaternionPayloadAndUsesCurrentPalette, VerifySkinningPayload_EmptyPoseClearsPreviousDualQuaternionPayloadAndUsesCurrentPalette)
 NWB_ADHD_GTEST(SkinningPayload, RuntimePayloadClearsWhenSkinOrPoseIsRemoved, VerifySkinningPayload_RuntimePayloadClearsWhenSkinOrPoseIsRemoved)
 NWB_ADHD_GTEST(SkinningPayload, GpuJointUploadBoundsFollowSkinWhileSourceTailStillValidates, VerifySkinningPayload_GpuJointUploadBoundsFollowSkinWhileSourceTailStillValidates)
@@ -945,6 +909,7 @@ registration GoogleTestFinalCase(SkinningPayload, StaticInfluenceEncodingRejects
 
 
 NWB_ADHD_GTEST(SkinningDeformation, MissingResourceRejectsWithoutCandidateOrArenaPublication, VerifySkinningDeformation_MissingResourceRejectsWithoutCandidateOrArenaPublication)
+NWB_ADHD_GTEST(SkinningDeformation, StagedRevisionReflectsNextUntilAcceptedOrDiscarded, VerifySkinningDeformation_StagedRevisionReflectsNextUntilAcceptedOrDiscarded)
 NWB_ADHD_GTEST(Mesh, DegenerateUvsUseStableTangentFallback, VerifyMesh_DegenerateUvsUseStableTangentFallback)
 NWB_ADHD_GTEST(Mesh, RejectsDegenerateTangentFrameTriangle, VerifyMesh_RejectsDegenerateTangentFrameTriangle)
 NWB_ADHD_GTEST(Mesh, RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame, VerifyMesh_RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame)

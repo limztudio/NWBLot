@@ -31,7 +31,6 @@ class HardwareCausticsStageInputs{
     public GpuTaskId graphicsPrefixTask;
     public in b8 shadowPreparationReady;
     public in GpuExternalCompletionId historyWriterDrainCompletion;
-    public mut GpuPersistentResourceStateCache accumulatorPersistentState;
     public b8 declaresHardwareCaustics = false;
     public mut b8 producerDispatched;
     public mut GpuTimingSubmissionTicket timingTicket;
@@ -46,7 +45,6 @@ class HardwareCausticsStageInputs{
         in RendererFrameGraphFeatures features,
         in borrow b8 shadowPreparationReady,
         in GpuExternalCompletionId historyWriterDrainCompletion,
-        mut GpuPersistentResourceStateCache accumulatorPersistentState,
         mut b8 producerDispatched,
         mut GpuTimingSubmissionTicket timingTicket,
         mut Optional<GpuTimingMeasure> photonTiming,
@@ -59,7 +57,6 @@ class HardwareCausticsStageInputs{
         this.features = features;
         this.shadowPreparationReady = shadowPreparationReady;
         this.historyWriterDrainCompletion = historyWriterDrainCompletion;
-        this.accumulatorPersistentState = accumulatorPersistentState;
         this.producerDispatched = producerDispatched;
         this.timingTicket = timingTicket;
         this.photonTiming = photonTiming;

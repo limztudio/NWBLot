@@ -684,7 +684,7 @@ b8 Builder::paintScrollbarsAndTargets(in WidgetState widget, in b8 enabled, in C
         hPressed = enabled && this.m_context.input().capture() == hThumbId.value();
     }
     ControlVisualPainter painter;
-    if(!painter.paintListScrollbarsVisual(this.m_paint, this.m_skin.value(), style, scrollbars, clip, enabled, hPressed, hHover, vPressed, vHover))
+    if(!painter.paintListScrollbarsVisual(this.m_paint, style, scrollbars, clip, enabled, hPressed, hHover, vPressed, vHover))
         return false;
     if(!enabled)
         return true;
@@ -846,7 +846,7 @@ b8 Builder::paintListRows(in BuilderItem item, in BuilderListFrame frame, in Scr
         flags.selected = frame.state.value().isSelected(key);
         flags.hover = this.m_context.input().hover() == part.value();
         flags.focused = focused && frame.state.value().cursorKey() == key;
-        if(!row.text.valid() || !PaintSelectable(this.m_paint, this.m_text, this.m_skin.value(), row.text.deref(), row.textBounds, frame.style.row.padding, rectangle.value(), placement.contentClip, frame.style.row, flags, frame.widgetStyle.text, frame.widgetStyle.disabledText, horizontalScroll))
+        if(!row.text.valid() || !PaintSelectable(this.m_paint, this.m_text, row.text.deref(), row.textBounds, frame.style.row.padding, rectangle.value(), placement.contentClip, frame.style.row, flags, frame.widgetStyle.text, frame.widgetStyle.disabledText, horizontalScroll))
             return false;
         if(item.enabled){
             const HitTarget target = targets.makeActivatablePartHitTarget(rectangle.value(), placement.contentClip, enabled, frame.token, key);

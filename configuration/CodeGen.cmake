@@ -51,11 +51,19 @@ function(nwb_apply_debug_symbols target)
     endif()
 endfunction()
 
-function(nwb_configure_optimization)
+function(nwb_apply_optimization target)
     if(NWB_COMPILER_FRONTEND_MSVC)
-        add_compile_options($<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg,tooldbg>>:/Od> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:opt>>:/O2> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:fin>>:/O2>)
+        target_compile_options(${target} PRIVATE
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg,tooldbg>>:/Od>
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:opt>>:/O2>
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:fin>>:/O2>
+        )
     else()
-        add_compile_options($<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg,tooldbg>>:-O0> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:opt>>:-O2> $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:fin>>:-O3>)
+        target_compile_options(${target} PRIVATE
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:dbg,tooldbg>>:-O0>
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:opt>>:-O2>
+            $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:fin>>:-O3>
+        )
     endif()
 endfunction()
 
@@ -74,6 +82,7 @@ function(nwb_apply_codegen target)
 
     nwb_apply_latest_cxx(${target})
     nwb_apply_debug_symbols(${target})
+    nwb_apply_optimization(${target})
 
     nwb_apply_engine_runtime(${target})
     target_compile_definitions(${target} PRIVATE $<$<CONFIG:dbg,tooldbg>:NWB_DEBUG> $<$<CONFIG:opt>:NWB_OPTIMIZE> $<$<CONFIG:fin>:NWB_FINAL> $<$<CONFIG:dbg,tooldbg>:FOUNDATION_DEBUG> $<$<CONFIG:opt>:FOUNDATION_OPTIMIZE> $<$<CONFIG:fin>:FOUNDATION_FINAL>)

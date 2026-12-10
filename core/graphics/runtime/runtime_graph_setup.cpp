@@ -34,19 +34,6 @@ inline constexpr u32 s_MinFrameTimingPacketCount = 2u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-struct StandaloneTaskGraphRecoveryTask{
-    inline static constexpr GpuTaskCommandRequirements s_CommandRequirements{ GpuQueueCapability::None, true };
-
-    struct Payload{
-    };
-
-
-public:
-    [[nodiscard]] static b8 Record([[maybe_unused]] const Payload& payload, [[maybe_unused]] CommandList& commandList, [[maybe_unused]] const GpuTaskRecordContext& context)noexcept{
-        return true;
-    }
-};
-
 struct StandaloneTaskGraphTimingRetirementTask{
     inline static constexpr GpuTaskCommandRequirements s_CommandRequirements{ GpuQueueCapability::None, true };
 
@@ -73,7 +60,7 @@ public:
     recoveryDesc.setIdentity(s_StandaloneTaskGraphRecoveryIdentity).setMarkerLabel("Standalone Task Graph Recovery").setScheduling(scheduling);
     Expected<GpuTaskId> task = MakeUnexpected(Failure{});
     if(frameTimingTransaction == nullptr)
-        task = graph.addTask<StandaloneTaskGraphRecoveryTask>(recoveryDesc, StandaloneTaskGraphRecoveryTask::Payload{});
+        task = graph.addBarrierTask(recoveryDesc, GpuTaskCommandRequirements{ GpuQueueCapability::None, true });
     else
         task = graph.addTask<StandaloneTaskGraphTimingRetirementTask>(recoveryDesc, StandaloneTaskGraphTimingRetirementTask::Payload{ *frameTimingTransaction });
     if(!task)
@@ -117,6 +104,8 @@ Expected<QueueSubmissionToken> SubmitGraphOwnedStandaloneTask(
     if(!workspace)
         return MakeUnexpected(Failure{});
     GpuTaskGraph& graph = workspace->graph;
+    if(!graph.setUploadDevice(device))
+        return MakeUnexpected(Failure{});
     const auto declaredTerminal = declareTask.get()(userData, graph);
     if(!declaredTerminal)
         return MakeUnexpected(declaredTerminal.error());

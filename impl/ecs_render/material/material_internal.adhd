@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_render/material/material_system.adhd>
-#include <impl/ecs_render/material/csg_shader_variant_builder.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -66,7 +65,7 @@ class MaterialTypedStager : NoCopy{
 
     public Expected<MaterialTypedByteRange> mutableInstance(in EntityID entity, in MaterialSurfaceInfo material){
         const Optional<mut MaterialInstanceComponent> borrowedInstance = this.m_world.borrowComponent<MaterialInstanceComponent>(entity);
-        if(!borrowedInstance.has_value() || borrowedInstance.value().overrides.empty())
+        if(!borrowedInstance.has_value() || !borrowedInstance.value().hasMutableOverrides())
             return this.defaultMutable(material);
         Optional<in MaterialInstanceComponent> borrowInstance;
         borrowInstance.emplace(borrowedInstance.value());
@@ -93,7 +92,6 @@ class MaterialPipelineBuildInputs{
     public mut Device device;
     public mut GpuDescriptorHeap heap;
     public in RenderState renderState;
-    public in BindingLayoutHandle materialPassBindingLayout;
     public Name materialKey;
     public Name sharedMeshShaderAssetName;
     public Name passPixelShaderName;
@@ -115,7 +113,6 @@ class MaterialPipelineBuildInputs{
         mut Device device,
         mut GpuDescriptorHeap heap,
         in RenderState renderState,
-        in BindingLayoutHandle materialPassBindingLayout,
         in Name materialKey,
         in Name sharedMeshShaderAssetName,
         in Name passPixelShaderName,
@@ -136,7 +133,6 @@ class MaterialPipelineBuildInputs{
         this.device = device;
         this.heap = heap;
         this.renderState = renderState;
-        this.materialPassBindingLayout = materialPassBindingLayout;
         this.materialKey = materialKey;
         this.sharedMeshShaderAssetName = sharedMeshShaderAssetName;
         this.passPixelShaderName = passPixelShaderName;
@@ -161,7 +157,7 @@ class MaterialPipelineBuilder : NoCopy{
     public b8 buildIndexed();
     public b8 buildCompute();
 
-    private b8 loadPassPixelShader();
+    private b8 resolvePassPixelShader(mut Name outPixelShaderId, mut StringView outPixelVariant);
 }
 
 b8 IsValidIndexedEmulationByteOffset(in b8 indexedGeometryOutput, in u32 emulationIndexByteOffset){

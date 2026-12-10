@@ -51,20 +51,12 @@ class M4Paths:
     output_directory: Path
 
 
-def default_output_directory(root: Path) -> Path:
-    return AB_LAUNCH.default_ab_output_directory(root, LIT_ASYNC_SHADOW_M4)
-
-
 def resolve_paths(args: argparse.Namespace, settings) -> M4Paths:
     sync_executable = BuildController.resolve_executable_path(settings, SYNC_TARGET, args.sync_executable, None, args.dry_run,)
     async_executable = BuildController.resolve_executable_path(settings, ASYNC_TARGET, args.async_executable, None, args.dry_run,)
     runtime_directory = AB_LAUNCH.resolve_ab_runtime_directory(settings, args.runtime_dir, RUNTIME_DIRECTORY)
     output_directory = AB_LAUNCH.resolve_ab_output_directory(settings, args.output_dir, LIT_ASYNC_SHADOW_M4)
     return M4Paths(sync_executable, async_executable, runtime_directory, output_directory)
-
-
-def build_benchmark_targets(args: argparse.Namespace, settings, environment) -> None:
-    BuildController.build_targets(args, settings, (SYNC_TARGET, ASYNC_TARGET), environment)
 
 
 def runner_command(args: argparse.Namespace, paths: M4Paths) -> List[object]:

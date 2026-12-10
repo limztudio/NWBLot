@@ -4189,24 +4189,24 @@ class Articulation{
                     tmpContact.manifold.materialSubShapeA = m.materialSubShapeA;
                     tmpContact.manifold.materialSubShapeB = m.materialSubShapeB;
                     world.applyCombinedContactMaterials(linkShape, linkRot, hitShape, rotB, tmpContact);
-                    f32 effFriction = tmpContact.friction;
+                    f32 effFriction = tmpContact.material.friction;
                     if(this.overrideContactFriction && !world.m_materialCombineCallback.has_value()){
                         const SurfaceMaterial resolvedHitMat = world.resolveShapeContactMaterial(hitShape, m.materialTriangleB, m.materialSubShapeB);
                         effFriction = Sqrt(VectorSingle(baseFriction * Max(0.0f, resolvedHitMat.friction))).x;
                     }
-                    f32 effRestitution = Max(baseRest, tmpContact.restitution);
-                    f32 effStaticFriction = Max(effFriction, tmpContact.staticFriction);
-                    f32 effRollingRes = Max(0.0f, tmpContact.rollingResistance);
-                    f32 effTangentSpeed = tmpContact.tangentSpeed;
+                    f32 effRestitution = Max(baseRest, tmpContact.material.restitution);
+                    f32 effStaticFriction = Max(effFriction, tmpContact.material.staticFriction);
+                    f32 effRollingRes = Max(0.0f, tmpContact.material.rollingResistance);
+                    f32 effTangentSpeed = tmpContact.material.tangentSpeed;
                     f32 invMassScaleA = 1.0f;
                     f32 invMassScaleB = 1.0f;
                     f32 invInertiaScaleA = 1.0f;
                     f32 invInertiaScaleB = 1.0f;
                     f32 maxNormalImp = s_MaxF32;
-                    f32x4 effAnisoFriction = tmpContact.anisotropicFriction;
-                    f32x4 effFrictionDir = tmpContact.frictionDirection;
+                    f32x4 effAnisoFriction = tmpContact.material.anisotropicFriction;
+                    f32x4 effFrictionDir = tmpContact.material.frictionDirection;
                     b8 effHasAniso = (tmpContact.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u;
-                    VectorSingle effSurfVel(tmpContact.surfaceVelocity, 0.0f);
+                    VectorSingle effSurfVel(tmpContact.material.surfaceVelocity, 0.0f);
                     if((tmpContact.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) == 0u)
                         effSurfVel = VectorSingle(0.0f);
 
@@ -4220,9 +4220,9 @@ class Articulation{
                         ctx.shapeIdA = sId;
                         ctx.shapeIdB = hitShapeId;
                         ctx.normal = f32x4(nA2B, 0.0f);
-                        ctx.surfaceVelocity = tmpContact.surfaceVelocity;
-                        ctx.anisotropicFriction = tmpContact.anisotropicFriction;
-                        ctx.frictionDirection = tmpContact.frictionDirection;
+                        ctx.surfaceVelocity = tmpContact.material.surfaceVelocity;
+                        ctx.anisotropicFriction = tmpContact.material.anisotropicFriction;
+                        ctx.frictionDirection = tmpContact.material.frictionDirection;
                         ctx.hasSurfaceVelocity = (tmpContact.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u;
                         ctx.hasAnisotropicFriction = effHasAniso;
                         ctx.friction = effFriction;

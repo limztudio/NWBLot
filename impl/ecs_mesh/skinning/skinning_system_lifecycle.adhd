@@ -3,10 +3,10 @@
 
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/ecs_mesh/runtime/local_bounds_cs.adhd>
+#include <impl/ecs_mesh/runtime/meshlet_bounds_cs.adhd>
+#include <impl/ecs_mesh/runtime/repack_normals_cs.adhd>
 #include <impl/ecs_mesh/skinning/constants.adhd>
-#include <impl/ecs_mesh/skinning/local_bounds_cs.adhd>
-#include <impl/ecs_mesh/skinning/meshlet_bounds_cs.adhd>
-#include <impl/ecs_mesh/skinning/repack_normals_cs.adhd>
 #include <impl/ecs_mesh/skinning/skinning_cs.adhd>
 #include <impl/ecs_mesh/skinning/skinning_internal.adhd>
 #include <impl/ecs_mesh/skinning/submission_state.adhd>
@@ -16,14 +16,12 @@
 
 
 static_assert(cast<u32>(SkeletonSkinningMode::LinearBlend) == s_ShaderSkinnedMeshSkinningModeLinearBlend && cast<u32>(SkeletonSkinningMode::DualQuaternion) == s_ShaderSkinnedMeshSkinningModeDualQuaternion, "Skeleton skinning mode values must match the shader ABI");
-static_assert(size_of<NwbSkinnedMeshJointMatrix>() == size_of<SkeletonJointMatrix>(), "Skinned mesh joint matrix layout must match skeleton joint matrix");
-static_assert(size_of<MeshSkinningBindlessResourceSlots>() == size_of<u32>() * 18u, "MeshSkinning bindless resource slots must stay 18 typed handles");
 static_assert(size_of<MeshSkinningGraphDispatchPlan>() == s_MeshSkinningGraphDispatchPlanByteSize, "Graph-owned skinning plans should stay compact");
 
 static_assert(GpuParamsByteSize(SkinningDeformPipeline) == cast<usize>(s_ShaderSkinnedMeshPushConstantByteSize), "MeshSkinning push constants layout must match the shader ABI");
-static_assert(GpuParamsByteSize(SkinningMeshletBoundsPipeline) == cast<usize>(s_ShaderSkinnedMeshBoundsPushConstantByteSize), "MeshSkinning bounds push constants layout must match the shader ABI");
-static_assert(GpuParamsByteSize(SkinningLocalBoundsPipeline) == cast<usize>(s_ShaderSkinnedMeshBoundsPushConstantByteSize), "MeshSkinning local-bounds push constants layout must match the shader ABI");
-static_assert(GpuParamsByteSize(SkinningRepackNormalsPipeline) == cast<usize>(s_ShaderSkinnedMeshRepackPushConstantByteSize), "MeshSkinning repack push constants layout must match the shader ABI");
+static_assert(GpuParamsByteSize(RuntimeMeshMeshletBoundsPipeline) <= 128u, "Runtime mesh meshlet bounds push constants must stay <= 128 bytes");
+static_assert(GpuParamsByteSize(RuntimeMeshLocalBoundsPipeline) <= 128u, "Runtime mesh local bounds push constants must stay <= 128 bytes");
+static_assert(GpuParamsByteSize(RuntimeMeshRepackNormalsPipeline) <= 128u, "Runtime mesh repack normals push constants must stay <= 128 bytes");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -67,13 +65,7 @@ void MeshSkinningSystem::prepare(mut World world){
     if(!this.ensureSkinningPipelines())
         return;
     this.m_runtimeMeshCache.prepareResources(this.m_world);
-    const u64 cacheTopologyGen = this.m_runtimeMeshCache.topologyGeneration();
-    if(cacheTopologyGen != this.m_cachedCacheTopologyGeneration){
-        this.m_cachedCacheTopologyGeneration = cacheTopologyGen;
-        ++this.m_runtimeTopologyGeneration;
-    }
-    if(this.pruneRuntimeResources())
-        ++this.m_runtimeTopologyGeneration;
+    this.pruneRuntimeResources();
     for(in auto row : this.m_world.view<SkinnedMeshBindingComponent>()){
         const auto instance = this.m_runtimeMeshCache.editInstance(Get<1>(row).runtimeMesh);
         if(instance.has_value()){
@@ -86,25 +78,11 @@ void MeshSkinningSystem::prepare(mut World world){
 }
 
 b8 MeshSkinningSystem::prepareResources(in FramebufferPtr framebuffer){
-    if(this.m_acceptedSkinningStateTopologyGeneration != this.m_runtimeTopologyGeneration){
-        const auto previous = this.m_acceptedSkinningState.borrowSource();
-        if(previous.has_value() && !this.replaceAcceptedSkinningState(previous.value())){
-            error("MeshSkinningSystem: failed to prune the accepted skinning state handoff");
-            return false;
-        }
-        if(this.m_runtimeSetupReady)
-            this.m_acceptedSkinningStateTopologyGeneration = this.m_runtimeTopologyGeneration;
-    }
     return this.m_runtimeSetupReady;
 }
 
 void MeshSkinningSystem::invalidateResources(){
     this.m_runtimeSetupReady = false;
-    this.m_acceptedSkinningStateTopologyGeneration = 0u;
-    ++this.m_runtimeTopologyGeneration;
-    this.resetFrameTaskGraph();
-    [essential] assert(this.m_frameRecordedGraph.releaseCommandListCache(), "skinning invalidation requires joined graph recording before device-bound cache release");
-    this.m_acceptedSkinningState.reset();
     for(auto it = this.m_runtimeResources.begin(); it != this.m_runtimeResources.end(); ++it)
         this.releaseRuntimeResourceBindlessHeapHandles(it.value());
     this.m_runtimeResources.clear();
@@ -159,9 +137,9 @@ b8 MeshSkinningSystem::ensureActiveSceneSubsystems(){
 b8 MeshSkinningSystem::ensureSkinningPipelines(){
     const Array<Name, 4u> shaderIds(
         GpuShaderId(SkinningDeformPipeline, "compute"),
-        GpuShaderId(SkinningMeshletBoundsPipeline, "compute"),
-        GpuShaderId(SkinningLocalBoundsPipeline, "compute"),
-        GpuShaderId(SkinningRepackNormalsPipeline, "compute")
+        GpuShaderId(RuntimeMeshMeshletBoundsPipeline, "compute"),
+        GpuShaderId(RuntimeMeshLocalBoundsPipeline, "compute"),
+        GpuShaderId(RuntimeMeshRepackNormalsPipeline, "compute")
     );
     for(in Name shaderId : shaderIds){
         if(!EnsureSkinningKernelPipeline(this.m_kernelPipelineCache, this.m_activeSceneSubsystems, shaderId, this.m_assetManager, this.m_shaderPathResolver))
@@ -175,34 +153,12 @@ b8 MeshSkinningSystem::skinningPipelineReady()const{
 }
 
 b8 MeshSkinningSystem::boundsPipelinesReady()const{
-    return this.isKernelPipelineReady(GpuShaderId(SkinningMeshletBoundsPipeline, "compute"))
-        && this.isKernelPipelineReady(GpuShaderId(SkinningLocalBoundsPipeline, "compute"));
+    return this.isKernelPipelineReady(GpuShaderId(RuntimeMeshMeshletBoundsPipeline, "compute"))
+        && this.isKernelPipelineReady(GpuShaderId(RuntimeMeshLocalBoundsPipeline, "compute"));
 }
 
 b8 MeshSkinningSystem::repackPipelineReady()const{
-    return this.isKernelPipelineReady(GpuShaderId(SkinningRepackNormalsPipeline, "compute"));
-}
-
-void MeshSkinningSystem::collectLiveSkinningStateBuffers(){
-    this.m_frameLiveBuffers.clear();
-    this.m_frameLiveBufferIndex.clear();
-    for(in auto row : this.m_world.view<SkinnedMeshBindingComponent>()){
-        const RuntimeMeshHandle handle = Get<1>(row).runtimeMesh;
-        const auto instance = this.m_runtimeMeshCache.findInstance(handle);
-        if(!instance.has_value())
-            continue;
-        CollectSkinningInstanceStateBuffers(instance.value(), this.m_frameLiveBuffers, this.m_frameLiveBufferIndex);
-        const auto foundResources = this.m_runtimeResources.find(handle.value);
-        if(foundResources != this.m_runtimeResources.end())
-            CollectSkinningResourceStateBuffers(instance.value(), foundResources.value(), this.m_frameLiveBuffers, this.m_frameLiveBufferIndex);
-    }
-}
-
-b8 MeshSkinningSystem::replaceAcceptedSkinningState(in CommandListResourceStateHandoff state){
-    this.collectLiveSkinningStateBuffers();
-    const b8 replaced = this.m_acceptedSkinningState.replaceBufferSubset(state, Span<BufferHandle>(this.m_frameLiveBuffers));
-    this.m_frameLiveBuffers.clear();
-    return replaced;
+    return this.isKernelPipelineReady(GpuShaderId(RuntimeMeshRepackNormalsPipeline, "compute"));
 }
 
 b8 MeshSkinningSystem::pruneRuntimeResources(){

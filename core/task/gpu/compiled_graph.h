@@ -113,6 +113,8 @@ struct GpuCompiledTask{
     GpuSubmissionPacketId packet;
     u32 prologueStateSeedOffset = 0u;
     u32 prologueStateSeedCount = 0u;
+    u32 persistentStateQueryOffset = 0u;
+    u32 persistentStateQueryCount = 0u;
     u32 prologueBarrierOffset = 0u;
     u32 prologueBarrierCount = 0u;
     u32 epilogueBarrierOffset = 0u;
@@ -126,13 +128,14 @@ struct GpuCompiledTask{
 struct GpuCompiledTaskView{
     const GpuCompiledTask* plan = nullptr;
     const GpuPacketStateSeed* prologueStateSeeds = nullptr;
+    const GpuPacketPersistentStateQuery* persistentStateQueries = nullptr;
     const GpuCompiledBarrier* prologueBarriers = nullptr;
     const GpuCompiledBarrier* epilogueBarriers = nullptr;
 
 
 public:
     [[nodiscard]] b8 valid()const noexcept{
-        return plan && (plan->prologueStateSeedCount == 0u || prologueStateSeeds) && (plan->prologueBarrierCount == 0u || prologueBarriers) && (plan->epilogueBarrierCount == 0u || epilogueBarriers);
+        return plan && (plan->prologueStateSeedCount == 0u || prologueStateSeeds) && (plan->persistentStateQueryCount == 0u || persistentStateQueries) && (plan->prologueBarrierCount == 0u || prologueBarriers) && (plan->epilogueBarrierCount == 0u || epilogueBarriers);
     }
 
     [[nodiscard]] b8 recordsNonCommittingTimingSample()const noexcept{ return plan && plan->recordsNonCommittingTimingSample; }
@@ -338,6 +341,7 @@ class GpuCompiledGraph final : NoCopy{
     friend class GpuRecordedGraph;
     friend class GpuTaskGraphQueueAssignmentTelemetryTracker;
     friend class GpuTaskScheduler;
+    friend class GpuPersistentStateTracker;
 
 
 public:
@@ -437,11 +441,12 @@ private:
             None = 0u,
             AllowsParallelRecording = 1u << 0u,
             HasInitialOwnerHandoff = 1u << 1u,
-            HasExternalStateSource = 1u << 2u,
+            HasPersistentStateQueries = 1u << 2u,
             HasPrologueStateSeeds = 1u << 3u,
             HasRetainedInitialStateResource = 1u << 4u,
             HasCrossQueueConsumer = 1u << 5u,
             HasExportedStateConsumer = 1u << 6u,
+            HasBackendResourceUse = 1u << 7u,
         };
     };
 
@@ -565,6 +570,7 @@ private:
     GraphicsVector<GpuPacketDependency> m_packetDependencies;
     GraphicsVector<GpuExternalCompletionId> m_packetExternalDependencies;
     GraphicsVector<GpuPacketStateSeed> m_prologueStateSeeds;
+    GraphicsVector<GpuPacketPersistentStateQuery> m_persistentStateQueries;
     GraphicsVector<GpuCompiledBarrier> m_prologueBarriers;
     GraphicsVector<GpuCompiledBarrier> m_epilogueBarriers;
     GraphicsVector<GpuCompiledOwnershipTransfer> m_ownershipTransfers;

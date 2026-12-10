@@ -287,9 +287,9 @@ void VerifyAssetsGraphics_ShadowSurfaceDispatchSupportsMultipleInterfaces(){
         WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, "shadow_dispatch_first.adhd"), s_ShadowDispatchFirstMaterialInterfaceSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialInterfacesDirectory, "shadow_dispatch_second.adhd"), s_ShadowDispatchSecondMaterialInterfaceSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_shared_surface_helper.adhd"), s_ShadowDispatchSharedSurfaceHelperSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_first.surface"), s_ShadowDispatchFirstMaterialSurfaceSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_second.surface"), s_ShadowDispatchSecondMaterialSurfaceSource)
-        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch.bxdf"), s_MaterialInterfaceBxdfSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_first.adhd"), s_ShadowDispatchFirstMaterialSurfaceSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch_second.adhd"), s_ShadowDispatchSecondMaterialSurfaceSource)
+        && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "shadow_dispatch.adhd"), s_MaterialInterfaceBxdfSource)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialsDirectory, "shadow_dispatch_first.nwb"), s_ShadowDispatchFirstMaterialMeta)
         && WriteGraphicsFixtureText(JoinGraphicsPath2(assetRoot, s_MaterialsDirectory, "shadow_dispatch_second.nwb"), s_ShadowDispatchSecondMaterialMeta)
     ;
@@ -303,6 +303,9 @@ void VerifyAssetsGraphics_ShadowSurfaceDispatchSupportsMultipleInterfaces(){
     const GraphicsTestPath engineAssetRoot = JoinGraphicsPath2(GetGraphicsTestRepoRoot(testArena), "impl", s_AssetsDirectory);
     const b8 cooked = CookTwoAssetRootsWithShaders(testArena, prepared.root, prepared.outputDirectory, engineAssetRoot, assetRoot, Span<Path>(engineShaders));
     EXPECT_TRUE(cooked);
+    const Expected<b8, ErrorCode> manifestExists = GraphicsFileExists(JoinGraphicsPath(prepared.outputDirectory, StringView(s_ShaderCompositionManifestFileName)));
+    ASSERT_TRUE(manifestExists.has_value());
+    EXPECT_TRUE(manifestExists.value());
     EXPECT_EQ(logger.errorCount(), 0u);
     EXPECT_TRUE(GraphicsRemoveAllIfExists(prepared.root));
 }
@@ -454,7 +457,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsMissingShaderVariant(){
 
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-    const StringView missingShaderVariantMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\n";
+    const StringView missingShaderVariantMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\n";
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
     EXPECT_FALSE(CanParseMaterialMeta(missingShaderVariantMeta, testArena, scratch));
@@ -467,7 +470,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsMissingRenderProperties(){
 
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-    const StringView missingRefractiveMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n";
+    const StringView missingRefractiveMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n";
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
     EXPECT_FALSE(CanParseMaterialMeta(missingRefractiveMeta, testArena, scratch));
@@ -501,7 +504,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsUnreservedPolicySelectors(){
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
 
     EXPECT_TRUE(CanParseMaterialMeta(
-        "material asset;\n\nasset.interface = \"engine/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"engine/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"engine/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"engine/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
         testArena,
         scratch
     ));
@@ -509,19 +512,19 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsUnreservedPolicySelectors(){
     Vector<MaterialPolicyRejectionCase> cases = Vector<MaterialPolicyRejectionCase>();
     cases.reserve(4u);
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"builtin/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"builtin/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
         "field 'interface' must use the project/ or engine/ virtual root"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.surface = \"builtin/shaders/surface.surface\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.surface = \"builtin/shaders/surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\nasset.shader_variant = \"default\";\n",
         "field 'surface' must use the project/ or engine/ virtual root"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"builtin/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"builtin/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
         "field 'bxdf' must use the project/ or engine/ virtual root"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.bxdf\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"impl/ecs_render/mesh/shared_ms/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"impl/ecs_render/mesh/shared_ms/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
         "shader stage 'mesh' must use the project/ virtual root"
     ));
 
@@ -1006,10 +1009,10 @@ void VerifyAssetsGraphics_ObjectGeometryMetadataRejectsRetiredVertexSourceSelect
 
     Vector<ObjectGeometryCase> cases = Vector<ObjectGeometryCase>();
     cases.reserve(4u);
-    cases.push_back(ObjectGeometryCase("mesh", "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\")]\nvoid main(){}\n", true));
+    cases.push_back(ObjectGeometryCase("mesh", "[shader(\"mesh\"), numthreads(1, 1, 1)]\nvoid main(){}\n", true));
     cases.push_back(ObjectGeometryCase("fragment", "[shader(\"fragment\")]\nvoid main(){}\n", true));
-    cases.push_back(ObjectGeometryCase("mesh_object_vertex", "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\"), mesh_object_vertex(\"object_vs.adhd\")]\nvoid main(){}\n", false));
-    cases.push_back(ObjectGeometryCase("mesh_object_cull", "[shader(\"mesh\"), numthreads(1, 1, 1), outputtopology(\"triangle\"), mesh_object_cull(\"object_cull_cs.adhd\")]\nvoid main(){}\n", false));
+    cases.push_back(ObjectGeometryCase("mesh_object_vertex", "[shader(\"mesh\"), numthreads(1, 1, 1), mesh_object_vertex(\"object_vs.adhd\")]\nvoid main(){}\n", false));
+    cases.push_back(ObjectGeometryCase("mesh_object_cull", "[shader(\"mesh\"), numthreads(1, 1, 1), mesh_object_cull(\"object_cull_cs.adhd\")]\nvoid main(){}\n", false));
 
     for(in ObjectGeometryCase testCase : cases){
         const ScopedTestTrace traceType(testCase.m_shaderType);

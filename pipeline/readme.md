@@ -117,7 +117,7 @@ configuration and compilation; CMake asset commands use it to avoid starting a
 nested build. For example:
 
 ```console
-python -m launcher pipeline --skip-build --tool-directory __exec/windows/arm64/full/dbg --asset-root impl/assets project/assets --output runtime/res
+python -m launcher pipeline --skip-build --tool-directory __exec/windows/arm64/full/fin --asset-root impl/assets project/assets --output runtime/res
 ```
 
 `--dry-run` prints planned build and pipeline commands without writing manifests,

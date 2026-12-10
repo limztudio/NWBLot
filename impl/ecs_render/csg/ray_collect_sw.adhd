@@ -33,14 +33,14 @@ NwbCsgRayCollection NwbCsgRayCollectCrossings<T : NwbCsgRayOpenVisitor>(
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(materialSlot)[instanceIndex];
     NwbBvhRayIterator<NWB_CSG_RAY_SW_STACK_SIZE> iterator;
     NwbBvhRayBeginWalk<NWB_CSG_RAY_SW_STACK_SIZE>(
-        material.nodeSlot,
+        material.nodes,
         NwbCsgRayTransformPoint(instance, worldOrigin),
         NwbCsgRayTransformVector(instance, worldDirection),
         0.0f,
         AsFloat(s_FloatMaxBits),
         iterator
     );
-    const NwbCsgWoopRay woopRay = NwbCsgMakeWoopRay(VectorSingle(iterator.origin, 0.0f), VectorSingle(iterator.direction, 0.0f));
+    const NwbWoopRay woopRay = NwbMakeWoopRay(VectorSingle(iterator.origin, 0.0f), VectorSingle(iterator.direction, 0.0f));
     u32 primitive = 0u;
     while(NwbBvhRayNextLeaf<NWB_CSG_RAY_SW_STACK_SIZE, true>(iterator, primitive)){
         const b8 closed = NwbCsgRayPrimitiveClosed(contextSlot, membershipOffset, primitive);

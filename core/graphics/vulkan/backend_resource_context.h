@@ -334,6 +334,27 @@ VkDescriptorType ConvertDescriptorType(ResourceType::Enum type)noexcept;
 VkShaderStageFlags ConvertShaderStages(ShaderType::Mask stages)noexcept;
 u32 GetDescriptorBufferOffsetAlignmentBytes(const VulkanContext& context)noexcept;
 void DestroyPipelineAndOwnedLayout(const VulkanContext& context, VkPipeline& pipeline, VkPipelineLayout& pipelineLayout, b8& ownsPipelineLayout);
+
+template<typename CreateInfoT>
+[[nodiscard]] inline Vector<u32, Alloc::GlobalArena> CopyResourceQueueFamilyIndices(Alloc::GlobalArena& arena, const CreateInfoT& createInfo){
+    Vector<u32, Alloc::GlobalArena> result(arena);
+    if(createInfo.queueFamilyIndexCount == 0u)
+        return result;
+
+    FOUNDATION_ASSERT(createInfo.pQueueFamilyIndices != nullptr);
+    result.assign(createInfo.pQueueFamilyIndices, createInfo.pQueueFamilyIndices + createInfo.queueFamilyIndexCount);
+    return result;
+}
+
+template<typename CreateInfoT>
+[[nodiscard]] inline CreateInfoT RetainResourceCreateInfo(const CreateInfoT& createInfo, const Span<const u32> queueFamilyIndices)noexcept{
+    FOUNDATION_ASSERT(queueFamilyIndices.size() <= Limit<u32>::s_Max);
+    CreateInfoT result = createInfo;
+    result.pNext = nullptr;
+    result.queueFamilyIndexCount = static_cast<u32>(queueFamilyIndices.size());
+    result.pQueueFamilyIndices = queueFamilyIndices.empty() ? nullptr : queueFamilyIndices.data();
+    return result;
+}
 u32 GetPushConstantByteSize(const BindingLayoutDesc& desc)noexcept;
 b8 ValidatePushConstantByteSize(const VulkanContext& context, u32 byteSize, TStringView operationName);
 Expected<VkPipelineLayout> CreatePipelineLayout(const VulkanContext& context, Span<const VkDescriptorSetLayout> setLayouts, u32 pushConstantByteSize, TStringView operationName);

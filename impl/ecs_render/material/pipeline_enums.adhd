@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/material/instance_typed_ranges.adhd>
+#include <impl/ecs_render/mesh/runtime_constants.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 
 
@@ -11,18 +12,7 @@
 
 const StringView s_CsgEnabledDefineName = "NWB_CSG_ENABLED";
 const StringView s_CsgEnabledDefineAssignment = "NWB_CSG_ENABLED=1";
-const StringView s_CsgProjectEvaluatorModuleDefineName = "NWB_CSG_PROJECT_EVALUATOR_MODULE";
-const usize s_MaxCsgClipShaderVariantDefineAssignments = 2u;
 const f32 s_MeshletConeCullUniformScaleEpsilon = 0.0001f;
-const u32 s_MeshDispatchFlagScissorCull = 1u << 0u;
-const u32 s_MeshDispatchFlagMeshletFrustumCull = 1u << 1u;
-const u32 s_MeshDispatchFlagMeshletConeCull = 1u << 2u;
-const u32 s_MeshDispatchFlagCsgMeshletFullyRemovedCull = 1u << 3u;
-const u32 s_MeshDispatchFlagMask = 0x0000FFFFu;
-const u32 s_MeshDispatchShadingModelShift = 16u;
-const u32 s_MeshDispatchShadingModelMask = 0x0000FFFFu;
-const usize s_ModuleAssignmentPunctuationSize = 3u;
-const usize s_ObjectGeometryVertexAttributeCount = 5u;
 const usize s_DecodeExtraResourceUseCount = 3u;
 const Name s_InstanceBufferName = "ecs_render/instance_data";
 const Name s_MaterialTypedBufferName = "ecs_render/material_typed_data";
@@ -32,17 +22,7 @@ const Name s_AvboitExtinctionPsDebugName = "ECSRender_AvboitExtinctionPS";
 const Name s_AvboitAccumulatePsDebugName = "ECSRender_AvboitAccumulatePS";
 const Name s_AvboitRefractionCapturePsDebugName = "ECSRender_AvboitRefractionCapturePS";
 const Name s_InvalidPassPixelShaderDebugName = "ECSRender_InvalidPassPixelShader";
-const Name s_RendererPsDebugName = "ECSRender_RendererPS";
-const Name s_CsgReceiverSurfacePsDebugName = "ECSRender_CsgReceiverSurfacePS";
-const Name s_RendererMeshDebugName = "ECSRender_RendererMesh";
-const Name s_RendererCsDebugName = "ECSRender_RendererCS";
-const Name s_ObjectGeometryDecodeDebugName = "ECSRender_ObjectGeometryDecode";
 const Name s_ObjectGeometryVsDebugName = "ECSRender_ObjectGeometryVS";
-const Name s_VertexAttributePositionName = "POSITION";
-const Name s_VertexAttributeNormalName = "NORMAL";
-const Name s_VertexAttributeTangentName = "TANGENT";
-const Name s_VertexAttributeTexCoordName = "TEXCOORD";
-const Name s_VertexAttributeColorName = "COLOR";
 
 enum<u8> MaterialPipelinePass{
     Opaque,
@@ -82,21 +62,6 @@ enum<u8> SampledTextureImportFailure{
 class MaterialPipelineCsgBindingUse{
     public b8 clip = false;
     public b8 avboitClip = false;
-}
-
-class ShaderVariantDefineAssignment{
-    public ShaderVariantDefineAssignment(){
-        this.name = "";
-        this.assignment = "";
-    }
-
-    public ShaderVariantDefineAssignment(in StringView nameIn, in StringView assignmentIn){
-        this.name = nameIn;
-        this.assignment = assignmentIn;
-    }
-
-    public StringView name;
-    public StringView assignment;
 }
 
 class GeneratedGeometryOutputLayout{

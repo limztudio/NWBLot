@@ -46,6 +46,10 @@ GpuTaskGraph::PipelinePointerKey GpuTaskGraph::MakePipelinePointerKey(const GpuG
         return { pipeline.graphicsPipeline.get(), pipeline.type };
     case GpuGraphPipelineType::Compute:
         return { pipeline.computePipeline.get(), pipeline.type };
+    case GpuGraphPipelineType::Meshlet:
+        return { pipeline.meshletPipeline.get(), pipeline.type };
+    case GpuGraphPipelineType::RayTracing:
+        return { pipeline.rayTracingPipeline.get(), pipeline.type };
     default:
         return {};
     }
@@ -69,40 +73,38 @@ Expected<GpuGraphPipelineId> GpuTaskGraph::importPipeline(const GpuGraphPipeline
     return appendPipeline(desc, {});
 }
 
-Expected<GpuGraphPipelineId> GpuTaskGraph::importGraphicsPipeline(const GraphicsPipelineHandle& pipeline, const GpuGraphPipelineDesc& desc){
+Expected<GpuGraphPipelineId> GpuTaskGraph::importTypedPipeline(const GpuGraphPipelineDesc& desc, const GpuGraphPipelineType::Enum expectedType, const void* const pipelinePointer, const PipelineBinding& binding){
     DeclarationMutationScope mutation(*this);
     if(!mutation.valid())
         return MakeUnexpected(Failure{});
 
-    if(!pipeline || !desc.identity || desc.markerLabel.empty() || desc.type != GpuGraphPipelineType::Graphics)
+    if(!pipelinePointer || !desc.identity || desc.markerLabel.empty() || desc.type != expectedType)
         return MakeUnexpected(Failure{});
 
-    const PipelineImportMatch match = findPipelineImportMatch(desc.identity, { pipeline.get(), desc.type });
+    const PipelineImportMatch match = findPipelineImportMatch(desc.identity, { pipelinePointer, desc.type });
     if(match.index != GpuGraphResourceImportIndex::s_InvalidImportIndex){
         if(!match.samePointer || !__hidden_gpu_task_graph_pipeline_imports::CompatiblePipelineMetadata(pipelineAt(match.index), desc))
             return MakeUnexpected(Failure{});
         return GpuGraphPipelineId{ .generation = m_generation, .index = match.index };
     }
 
-    return appendPipeline(desc, { .graphicsPipeline = &pipeline, .deviceGeneration = pipeline->getDeviceGeneration() });
+    return appendPipeline(desc, binding);
+}
+
+Expected<GpuGraphPipelineId> GpuTaskGraph::importGraphicsPipeline(const GraphicsPipelineHandle& pipeline, const GpuGraphPipelineDesc& desc){
+    return importTypedPipeline(desc, GpuGraphPipelineType::Graphics, pipeline.get(), { .graphicsPipeline = &pipeline, .deviceGeneration = pipeline ? pipeline->getDeviceGeneration() : static_cast<u16>(0u) });
 }
 
 Expected<GpuGraphPipelineId> GpuTaskGraph::importComputePipeline(const ComputePipelineHandle& pipeline, const GpuGraphPipelineDesc& desc){
-    DeclarationMutationScope mutation(*this);
-    if(!mutation.valid())
-        return MakeUnexpected(Failure{});
+    return importTypedPipeline(desc, GpuGraphPipelineType::Compute, pipeline.get(), { .computePipeline = &pipeline, .deviceGeneration = pipeline ? pipeline->getDeviceGeneration() : static_cast<u16>(0u) });
+}
 
-    if(!pipeline || !desc.identity || desc.markerLabel.empty() || desc.type != GpuGraphPipelineType::Compute)
-        return MakeUnexpected(Failure{});
+Expected<GpuGraphPipelineId> GpuTaskGraph::importMeshletPipeline(const MeshletPipelineHandle& pipeline, const GpuGraphPipelineDesc& desc){
+    return importTypedPipeline(desc, GpuGraphPipelineType::Meshlet, pipeline.get(), { .meshletPipeline = &pipeline, .deviceGeneration = pipeline ? pipeline->getDeviceGeneration() : static_cast<u16>(0u) });
+}
 
-    const PipelineImportMatch match = findPipelineImportMatch(desc.identity, { pipeline.get(), desc.type });
-    if(match.index != GpuGraphResourceImportIndex::s_InvalidImportIndex){
-        if(!match.samePointer || !__hidden_gpu_task_graph_pipeline_imports::CompatiblePipelineMetadata(pipelineAt(match.index), desc))
-            return MakeUnexpected(Failure{});
-        return GpuGraphPipelineId{ .generation = m_generation, .index = match.index };
-    }
-
-    return appendPipeline(desc, { .computePipeline = &pipeline, .deviceGeneration = pipeline->getDeviceGeneration() });
+Expected<GpuGraphPipelineId> GpuTaskGraph::importRayTracingPipeline(const RayTracingPipelineHandle& pipeline, const GpuGraphPipelineDesc& desc){
+    return importTypedPipeline(desc, GpuGraphPipelineType::RayTracing, pipeline.get(), { .rayTracingPipeline = &pipeline, .deviceGeneration = pipeline ? pipeline->getDeviceGeneration() : static_cast<u16>(0u) });
 }
 
 
@@ -198,6 +200,10 @@ Expected<GpuGraphPipelineId> GpuTaskGraph::appendPipeline(const GpuGraphPipeline
         pipeline.graphicsPipeline = *binding.graphicsPipeline;
     if(binding.computePipeline)
         pipeline.computePipeline = *binding.computePipeline;
+    if(binding.meshletPipeline)
+        pipeline.meshletPipeline = *binding.meshletPipeline;
+    if(binding.rayTracingPipeline)
+        pipeline.rayTracingPipeline = *binding.rayTracingPipeline;
     const PipelinePointerKey pointerKey = MakePipelinePointerKey(pipeline);
     const NameHash& identityKey = desc.identity.identityHash();
 

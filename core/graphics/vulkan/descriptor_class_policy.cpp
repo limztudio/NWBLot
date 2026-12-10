@@ -24,6 +24,9 @@ ResourceType::Enum DescriptorClassPolicy::ClassToResourceType(const GpuDescripto
     case GpuDescriptorClass::SampledImage3D: return ResourceType::TextureSrv;
     case GpuDescriptorClass::SampledImage2DArrayUint: return ResourceType::TextureSrv;
     case GpuDescriptorClass::SampledImageCube: return ResourceType::TextureSrv;
+    case GpuDescriptorClass::SampledImage1D: return ResourceType::TextureSrv;
+    case GpuDescriptorClass::SampledImage2DMS: return ResourceType::TextureSrv;
+    case GpuDescriptorClass::SampledImageCubeArray: return ResourceType::TextureSrv;
     default:                                return ResourceType::None;
     }
 }
@@ -35,6 +38,9 @@ b8 DescriptorClassPolicy::IsResourceTypeCompatible(const GpuDescriptorClass::Enu
     case GpuDescriptorClass::SampledImage3D:
     case GpuDescriptorClass::SampledImage2DArrayUint:
     case GpuDescriptorClass::SampledImageCube:
+    case GpuDescriptorClass::SampledImage1D:
+    case GpuDescriptorClass::SampledImage2DMS:
+    case GpuDescriptorClass::SampledImageCubeArray:
         return resourceType == ResourceType::TextureSrv;
     case GpuDescriptorClass::StorageImage:
         return resourceType == ResourceType::TextureUav;
@@ -60,6 +66,9 @@ b8 DescriptorClassPolicy::IsSampledImageClass(const GpuDescriptorClass::Enum des
     case GpuDescriptorClass::SampledImage3D:
     case GpuDescriptorClass::SampledImage2DArrayUint:
     case GpuDescriptorClass::SampledImageCube:
+    case GpuDescriptorClass::SampledImage1D:
+    case GpuDescriptorClass::SampledImage2DMS:
+    case GpuDescriptorClass::SampledImageCubeArray:
         return true;
     default:
         return false;
@@ -73,6 +82,9 @@ TextureDimension::Enum DescriptorClassPolicy::GetSampledImageDimension(const Gpu
     case GpuDescriptorClass::SampledImage2DArrayUint: return TextureDimension::Texture2DArray;
     case GpuDescriptorClass::SampledImage3D: return TextureDimension::Texture3D;
     case GpuDescriptorClass::SampledImageCube: return TextureDimension::TextureCube;
+    case GpuDescriptorClass::SampledImage1D: return TextureDimension::Texture1D;
+    case GpuDescriptorClass::SampledImage2DMS: return TextureDimension::Texture2DMS;
+    case GpuDescriptorClass::SampledImageCubeArray: return TextureDimension::TextureCubeArray;
     default: return TextureDimension::Unknown;
     }
 }

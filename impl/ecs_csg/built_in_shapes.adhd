@@ -41,7 +41,7 @@ class CsgPlaneShape : ICsgShape{
         return MakeCsgShapeInlineParameters(VectorSingle(s_CsgPlaneDefaultNormalDistance), VectorSingle(s_CsgZeroShapeParameter));
     }
 
-    public Expected<CsgShapeLocalBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
         if(!ValidCsgFiniteVector4(VectorSingle(parameters.parameter0)))
             return MakeUnexpected(Failure());
         return MakeCsgUnboundedLocalBounds();
@@ -66,7 +66,7 @@ class CsgBoxShape : ICsgShape{
         return MakeCsgShapeInlineParameters(VectorSingle(s_CsgBoxDefaultHalfExtents), VectorSingle(s_CsgZeroShapeParameter));
     }
 
-    public Expected<CsgShapeLocalBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
         return MakeCsgSymmetricLocalBounds(VectorSingle(parameters.parameter0));
     }
 
@@ -94,7 +94,7 @@ class CsgSphereShape : ICsgShape{
         return MakeCsgShapeInlineParameters(VectorSingle(s_CsgSphereDefaultRadius), VectorSingle(s_CsgZeroShapeParameter));
     }
 
-    public Expected<CsgShapeLocalBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
         const f32 radius = parameters.parameter0.x;
         return MakeCsgSymmetricLocalBounds(VectorSingle(radius, radius, radius, s_CsgShapeBoundsW));
     }
@@ -117,7 +117,7 @@ class CsgCapsuleShape : ICsgShape{
         return MakeCsgShapeInlineParameters(VectorSingle(s_CsgCapsuleDefaultRadiusHalfHeight), VectorSingle(s_CsgZeroShapeParameter));
     }
 
-    public Expected<CsgShapeLocalBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
+    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
         const f32 radius = parameters.parameter0.x;
         const f32 halfHeight = parameters.parameter0.y;
         if(!ValidCsgFinitePositiveScalar(radius) || !ValidCsgFiniteNonNegativeScalar(halfHeight))

@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "smoke"))
+from reflection_image_analysis import encode_radiance
 from reflection_roughness_reference import analyze_furnace, analyze_roughness
 from reflection_roughness_oracle import ReflectionRoughnessOracle
 from reflection_roughness_smoke import CaptureSpec, spec_environment
@@ -26,12 +27,6 @@ LIT_NWB_REFLECTION_SMOKE_SEED = "NWB_REFLECTION_SMOKE_SEED"
 LIT_NWB_REFLECTION_SMOKE_DEBUG = "NWB_REFLECTION_SMOKE_DEBUG"
 LIT_NWB_REFRACTION_SMOKE_ENABLED = "NWB_REFRACTION_SMOKE_ENABLED"
 LIT_MAIN = "__main__"
-
-
-def encode_radiance(value):
-    mapped = value / (1.0 + value)
-    srgb = mapped * 12.92 if mapped <= 0.0031308 else 1.055 * mapped ** (1.0 / 2.4) - 0.055
-    return round(srgb * 255)
 
 
 def reference_frame(roughness, scale=1.0, swap_colors=False, camera_x=0.0):

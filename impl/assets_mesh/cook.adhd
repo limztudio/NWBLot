@@ -208,14 +208,6 @@ Expected<MeshCookEntry> ParseMeshCookMetadata(in Name virtualPath, in Path file,
     return ReadMeshSourceValue(virtualPath, file, value, scheduler.isParallelEnabled(), scheduler.workerThreadCount());
 }
 
-Expected<MeshCookEntry> ParseMeshCookMetadata(in Path root, in StringView virtualRoot, in Path file, in MetascriptDocument doc, in CpuTaskScheduler scheduler){
-    const b8 parallelEnabled = scheduler.isParallelEnabled();
-    const u32 workers = scheduler.workerThreadCount();
-    return ParseCookMetadataDocument<MeshCookEntry>(root, virtualRoot, file, doc, s_MeshMetaText, lambda[in file, in parallelEnabled, in workers](in Name path, in MetascriptValue value) -> Expected<MeshCookEntry>{
-        return ReadMeshSourceValue(path, file, value, parallelEnabled, workers);
-    });
-}
-
 b8 CollectMeshletTriangleIndicesFromStreamRefs(in MeshCookEntry entry, mut Vector<u32> outIndices){
     outIndices.resize(entry.meshletPrimitiveIndices.size());
     const usize positionCount = entry.positions.size();

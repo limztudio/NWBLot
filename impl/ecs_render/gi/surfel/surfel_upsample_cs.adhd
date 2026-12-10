@@ -2,9 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "surfel_constants.adhd"
 #include "surfel_binding_slots.adhd"
-#include "surfel_gbuffer.adhd"
 #include "surfel_coverage.adhd"
 
 
@@ -37,8 +37,7 @@ class SurfelUpsamplePipeline{
             output.store(pixel, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
             return;
         }
-        const VectorHalf decodedCenterNormal = NwbSurfelDecodeGbufferNormal(rawNormalSample);
-        const VectorSingle centerNormal = VectorSingle(cast<f32>(decodedCenterNormal.x), cast<f32>(decodedCenterNormal.y), cast<f32>(decodedCenterNormal.z), 0.0f);
+        const VectorSingle centerNormal = NwbGBufferDecodeNormal(rawNormalSample);
         const VectorSingle centerWorldLoad = VectorSingle(worldPositionTex.load(fullCoord));
         const VectorHalf centerWorldSample = VectorHalf(cast<f16>(centerWorldLoad.x), cast<f16>(centerWorldLoad.y), cast<f16>(centerWorldLoad.z), 0.0h);
         const VectorSingle centerWorld = VectorSingle(cast<f32>(centerWorldSample.x), cast<f32>(centerWorldSample.y), cast<f32>(centerWorldSample.z), 0.0f);
@@ -84,8 +83,7 @@ class SurfelUpsamplePipeline{
                 const VectorSingle tapRawNormal = VectorSingle(cast<f32>(tapRawNormalSample.x), cast<f32>(tapRawNormalSample.y), cast<f32>(tapRawNormalSample.z), 0.0f);
                 if(Dot(tapRawNormal.xyz, tapRawNormal.xyz) < s_ShaderSurfelGbufferNormalLengthSquaredMin)
                     continue;
-                const VectorHalf decodedTapNormal = NwbSurfelDecodeGbufferNormal(tapRawNormalSample);
-                const VectorSingle tapNormal = VectorSingle(cast<f32>(decodedTapNormal.x), cast<f32>(decodedTapNormal.y), cast<f32>(decodedTapNormal.z), 0.0f);
+                const VectorSingle tapNormal = NwbGBufferDecodeNormal(tapRawNormalSample);
                 if(!NwbSurfelUpsampleNormalCompatible(Dot(tapNormal.xyz, centerNormal.xyz)))
                     continue;
                 const VectorSingle tapWorldLoad = VectorSingle(worldPositionTex.load(tapFullCoord));

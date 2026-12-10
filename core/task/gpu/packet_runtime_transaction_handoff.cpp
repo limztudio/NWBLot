@@ -110,6 +110,20 @@ b8 GpuGraphSubmissionTransaction::appendAcceptedQueueFrontierWaitTokens(const Gp
     return true;
 }
 
+b8 GpuGraphSubmissionTransaction::copyLatestAcceptedQueueTokens(Vector<QueueSubmissionToken, Alloc::ScratchArena>& outTokens)const{
+    NothrowScopedLock lock(m_mutex);
+    if(!m_valid || m_latestAcceptedQueueTokens.empty())
+        return false;
+
+    outTokens.reserve(outTokens.size() + m_latestAcceptedQueueTokens.size());
+    for(const LatestAcceptedQueueToken& latest : m_latestAcceptedQueueTokens){
+        if(!latest.queue.valid() || latest.queue.deviceGeneration != m_deviceGeneration || !latest.token.valid() || !latest.token.matchesPhysicalQueue(latest.queue.index, latest.queue.deviceGeneration))
+            return false;
+        outTokens.push_back(latest.token);
+    }
+    return !outTokens.empty();
+}
+
 QueueSubmissionToken GpuGraphSubmissionTransaction::packetTokenLocked(const GpuSubmissionPacketId& packet)const noexcept{
     if(!m_valid || !packet.valid() || packet.generation != m_planGeneration || packet.index >= m_packets.size())
         return {};

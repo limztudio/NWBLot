@@ -2065,7 +2065,7 @@ class PhysicsRigBinaryCodec{
             bbin.bodyUserData = b.bodyDef.userData;
             bbin.shapeUserData = b.shapeDef.userData;
             bbin.parentIndex = b.parentIndex;
-            bbin.bodyMotionLocks = b.bodyDef.motionLocks;
+            bbin.bodyMotionLocks = cast<u32>(b.bodyDef.motionLocks);
             bbin.linearDamping = b.bodyDef.linearDamping;
             bbin.angularDamping = b.bodyDef.angularDamping;
             bbin.gravityScale = b.bodyDef.gravityScale;
@@ -2252,7 +2252,7 @@ class PhysicsRigBinaryCodec{
             bones[bi].bodyDef.gravityScale = bbin.gravityScale;
             bones[bi].bodyDef.sleepThreshold = bbin.sleepThreshold;
             bones[bi].bodyDef.maxAngularVelocity = bbin.maxAngularVelocity;
-            bones[bi].bodyDef.motionLocks = bbin.bodyMotionLocks;
+            bones[bi].bodyDef.motionLocks = cast<MotionLockFlags>(bbin.bodyMotionLocks);
             bones[bi].bodyDef.enableSleep = (bbin.bodyFlags & s_PhysicsBodyFlagEnableSleep) != 0u;
             bones[bi].bodyDef.isAwake = (bbin.bodyFlags & s_PhysicsBodyFlagIsAwake) != 0u;
             bones[bi].bodyDef.isBullet = (bbin.bodyFlags & s_PhysicsBodyFlagIsBullet) != 0u;

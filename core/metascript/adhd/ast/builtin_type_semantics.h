@@ -56,10 +56,15 @@ namespace GpuHandleKind{
         Texture2DArray,
         RWTexture2DArray,
         TextureCube,
+        Texture1D,
+        RWTexture1D,
+        Texture2DMS,
+        TextureCubeArray,
         SamplerComparison,
         RawBuffer,
         RWRawBuffer,
         AccelStruct,
+        Ptr,
     };
 };
 
@@ -303,10 +308,15 @@ public:
         if(baseName == "GpuTexture2DArray") return GpuHandleKind::Texture2DArray;
         if(baseName == "GpuRWTexture2DArray") return GpuHandleKind::RWTexture2DArray;
         if(baseName == "GpuTextureCube") return GpuHandleKind::TextureCube;
+        if(baseName == "GpuTexture1D") return GpuHandleKind::Texture1D;
+        if(baseName == "GpuRWTexture1D") return GpuHandleKind::RWTexture1D;
+        if(baseName == "GpuTexture2DMS") return GpuHandleKind::Texture2DMS;
+        if(baseName == "GpuTextureCubeArray") return GpuHandleKind::TextureCubeArray;
         if(baseName == "GpuSamplerComparison") return GpuHandleKind::SamplerComparison;
         if(baseName == "GpuRawBuffer") return GpuHandleKind::RawBuffer;
         if(baseName == "GpuRWRawBuffer") return GpuHandleKind::RWRawBuffer;
         if(baseName == "GpuAccelStruct") return GpuHandleKind::AccelStruct;
+        if(baseName == "Ptr") return GpuHandleKind::Ptr;
         return GpuHandleKind::None;
     }
 
@@ -316,6 +326,10 @@ public:
 
     [[nodiscard]] static constexpr b8 IsGpuDualSpanTypeName(const MStringView baseName)noexcept{
         return baseName == "GpuDualSpan";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuDualBufferTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuDualBuffer";
     }
 
     [[nodiscard]] static constexpr b8 IsGpuOwnedDualBufferTypeName(const MStringView baseName)noexcept{
@@ -346,6 +360,18 @@ public:
         return baseName == "GpuCpuTextureCube";
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuDualTextureCubeTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuDualTextureCube";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuDualAccelStructTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuDualAccelStruct";
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuCpuAccelStructTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuCpuAccelStruct";
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuOwnedDualTexture2DTypeName(const MStringView baseName)noexcept{
         return baseName == "GpuOwnedDualTexture2D";
     }
@@ -358,10 +384,15 @@ public:
         return baseName == "GpuOwnedDualTexture2DArray";
     }
 
+    [[nodiscard]] static constexpr b8 IsGpuOwnedDualTextureCubeTypeName(const MStringView baseName)noexcept{
+        return baseName == "GpuOwnedDualTextureCube";
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuOwnedDualTextureTypeName(const MStringView baseName)noexcept{
         return IsGpuOwnedDualTexture2DTypeName(baseName)
             || IsGpuOwnedDualTexture3DTypeName(baseName)
-            || IsGpuOwnedDualTexture2DArrayTypeName(baseName);
+            || IsGpuOwnedDualTexture2DArrayTypeName(baseName)
+            || IsGpuOwnedDualTextureCubeTypeName(baseName);
     }
 
     [[nodiscard]] static constexpr b8 MatchesGpuCpuTextureType(const GpuHandleKind::Enum handleKind, const MStringView cpuTexBaseName)noexcept{
@@ -383,7 +414,30 @@ public:
             return IsGpuOwnedDualTexture3DTypeName(dualTexBaseName);
         if(handleKind == GpuHandleKind::Texture2DArray || handleKind == GpuHandleKind::RWTexture2DArray)
             return IsGpuOwnedDualTexture2DArrayTypeName(dualTexBaseName);
+        if(handleKind == GpuHandleKind::TextureCube)
+            return IsGpuOwnedDualTextureCubeTypeName(dualTexBaseName);
         return false;
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuRayQueryCpuConstantName(const MStringView name)noexcept{
+        return name == "RAY_FLAG_NONE"
+            || name == "RAY_FLAG_FORCE_OPAQUE"
+            || name == "RAY_FLAG_FORCE_NON_OPAQUE"
+            || name == "RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH"
+            || name == "RAY_FLAG_SKIP_CLOSEST_HIT_SHADER"
+            || name == "RAY_FLAG_CULL_BACK_FACING_TRIANGLES"
+            || name == "RAY_FLAG_CULL_FRONT_FACING_TRIANGLES"
+            || name == "RAY_FLAG_CULL_OPAQUE"
+            || name == "RAY_FLAG_CULL_NON_OPAQUE"
+            || name == "RAY_FLAG_SKIP_TRIANGLES"
+            || name == "RAY_FLAG_SKIP_PROCEDURAL_PRIMITIVES"
+            || name == "COMMITTED_NOTHING"
+            || name == "COMMITTED_TRIANGLE_HIT"
+            || name == "COMMITTED_PROCEDURAL_PRIMITIVE_HIT"
+            || name == "CANDIDATE_NON_OPAQUE_TRIANGLE"
+            || name == "CANDIDATE_PROCEDURAL_PRIMITIVE"
+            || name == "HIT_KIND_TRIANGLE_FRONT_FACE"
+            || name == "HIT_KIND_TRIANGLE_BACK_FACE";
     }
 
     [[nodiscard]] static constexpr b8 IsGpuGroupSyncBuiltinName(const MStringView name)noexcept{
@@ -434,8 +488,17 @@ public:
             || name == "WaveActiveMax"
             || name == "WaveActiveBitOr"
             || name == "WaveActiveBitAnd"
+            || name == "WaveActiveBitXor"
+            || name == "WaveActiveProduct"
+            || name == "WavePrefixSum"
+            || name == "WavePrefixProduct"
+            || name == "WaveActiveBallot"
             || name == "WaveActiveAllTrue"
-            || name == "WaveActiveAnyTrue";
+            || name == "WaveActiveAnyTrue"
+            || name == "QuadReadAcrossX"
+            || name == "QuadReadAcrossY"
+            || name == "QuadReadAcrossDiagonal"
+            || name == "QuadReadLaneAt";
     }
 
     [[nodiscard]] static constexpr b8 IsGpuWaveBuiltinName(const MStringView name)noexcept{
@@ -454,20 +517,25 @@ public:
             || kind == GpuHandleKind::RWTexture2D
             || kind == GpuHandleKind::RWTexture3D
             || kind == GpuHandleKind::RWTexture2DArray
-            || kind == GpuHandleKind::RWRawBuffer;
+            || kind == GpuHandleKind::RWTexture1D
+            || kind == GpuHandleKind::RWRawBuffer
+            || kind == GpuHandleKind::Ptr;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuIndexableHandleKind(const GpuHandleKind::Enum kind)noexcept{
         return kind == GpuHandleKind::Span
             || kind == GpuHandleKind::Buffer
+            || kind == GpuHandleKind::Ptr
             || kind == GpuHandleKind::RWTexture2D
             || kind == GpuHandleKind::RWTexture3D
-            || kind == GpuHandleKind::RWTexture2DArray;
+            || kind == GpuHandleKind::RWTexture2DArray
+            || kind == GpuHandleKind::RWTexture1D;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuTemplatedHandleKind(const GpuHandleKind::Enum kind)noexcept{
         return kind == GpuHandleKind::Span
             || kind == GpuHandleKind::Buffer
+            || kind == GpuHandleKind::Ptr
             || kind == GpuHandleKind::Constant
             || kind == GpuHandleKind::Texture2D
             || kind == GpuHandleKind::RWTexture2D
@@ -475,7 +543,11 @@ public:
             || kind == GpuHandleKind::RWTexture3D
             || kind == GpuHandleKind::Texture2DArray
             || kind == GpuHandleKind::RWTexture2DArray
-            || kind == GpuHandleKind::TextureCube;
+            || kind == GpuHandleKind::TextureCube
+            || kind == GpuHandleKind::Texture1D
+            || kind == GpuHandleKind::RWTexture1D
+            || kind == GpuHandleKind::Texture2DMS
+            || kind == GpuHandleKind::TextureCubeArray;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuHandleCpuBufferCompatible(const GpuHandleKind::Enum kind)noexcept{
@@ -500,7 +572,8 @@ public:
             || kind == GpuHandleKind::Constant
             || IsGpuHandleCpuTextureCompatible(kind)
             || kind == GpuHandleKind::Sampler
-            || kind == GpuHandleKind::SamplerComparison;
+            || kind == GpuHandleKind::SamplerComparison
+            || kind == GpuHandleKind::AccelStruct;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuAtomicMethodName(const MStringView name)noexcept{
@@ -515,7 +588,7 @@ public:
     }
 
     [[nodiscard]] static constexpr b8 IsGpuRawBufferAtomicMethodName(const MStringView name)noexcept{
-        if(name == "atomicAddF32")
+        if(name == "atomicAddF32" || name == "atomicMinF32" || name == "atomicMaxF32" || name == "atomicCompareExchangeF32")
             return true;
         return name.ends_with("64") && IsGpuAtomicMethodName(name.substr(0u, name.size() - 2u));
     }
@@ -613,6 +686,185 @@ public:
         if(baseType == "u8") return "R8_UINT";
         if(baseType == "i8") return "R8_SINT";
         return {};
+    }
+
+    [[nodiscard]] static constexpr b8 IsValidRhiPrimitiveType(const MStringView text)noexcept{
+        return text == "PointList"
+            || text == "LineList"
+            || text == "LineStrip"
+            || text == "TriangleList"
+            || text == "TriangleStrip"
+            || text == "TriangleFan"
+            || text == "TriangleListWithAdjacency"
+            || text == "TriangleStripWithAdjacency"
+            || text == "PatchList";
+    }
+
+    [[nodiscard]] static constexpr b8 IsValidRhiRasterFillMode(const MStringView text)noexcept{
+        return text == "Solid" || text == "Wireframe";
+    }
+
+    [[nodiscard]] static constexpr b8 IsValidRhiRasterCullMode(const MStringView text)noexcept{
+        return text == "Back" || text == "Front" || text == "None";
+    }
+
+    [[nodiscard]] static constexpr b8 IsValidRhiComparisonFunc(const MStringView text)noexcept{
+        return text == "Never"
+            || text == "Less"
+            || text == "Equal"
+            || text == "LessOrEqual"
+            || text == "Greater"
+            || text == "NotEqual"
+            || text == "GreaterOrEqual"
+            || text == "Always";
+    }
+
+    [[nodiscard]] static constexpr b8 IsValidRhiStencilOp(const MStringView text)noexcept{
+        return text == "Keep"
+            || text == "Zero"
+            || text == "Replace"
+            || text == "IncrementAndClamp"
+            || text == "DecrementAndClamp"
+            || text == "Invert"
+            || text == "IncrementAndWrap"
+            || text == "DecrementAndWrap";
+    }
+
+    [[nodiscard]] static constexpr b8 IsValidRhiBlendFactor(const MStringView text)noexcept{
+        return text == "Zero"
+            || text == "One"
+            || text == "SrcColor"
+            || text == "InvSrcColor"
+            || text == "SrcAlpha"
+            || text == "InvSrcAlpha"
+            || text == "DstAlpha"
+            || text == "InvDstAlpha"
+            || text == "DstColor"
+            || text == "InvDstColor"
+            || text == "SrcAlphaSaturate"
+            || text == "ConstantColor"
+            || text == "InvConstantColor"
+            || text == "Src1Color"
+            || text == "InvSrc1Color"
+            || text == "Src1Alpha"
+            || text == "InvSrc1Alpha";
+    }
+
+    [[nodiscard]] static constexpr b8 IsValidRhiBlendOp(const MStringView text)noexcept{
+        return text == "Add"
+            || text == "Subtract"
+            || text == "ReverseSubtract"
+            || text == "Min"
+            || text == "Max";
+    }
+
+    [[nodiscard]] static constexpr b8 TryParseRhiColorMask(const MStringView text, u8& outMask)noexcept{
+        outMask = 0u;
+        if(text.empty())
+            return false;
+        b8 sawNone = false;
+        b8 sawAnyBit = false;
+        usize pos = 0u;
+        while(pos <= text.size()){
+            usize sep = text.find('|', pos);
+            const usize end = (sep == MStringView::npos) ? text.size() : sep;
+            MStringView part = text.substr(pos, end - pos);
+            while(!part.empty() && (part.front() == ' ' || part.front() == '\t'))
+                part.remove_prefix(1u);
+            while(!part.empty() && (part.back() == ' ' || part.back() == '\t'))
+                part.remove_suffix(1u);
+            if(part.empty())
+                return false;
+            if(part == "None"){
+                sawNone = true;
+            }
+            else if(part == "Red"){
+                outMask = static_cast<u8>(outMask | 1u);
+                sawAnyBit = true;
+            }
+            else if(part == "Green"){
+                outMask = static_cast<u8>(outMask | 2u);
+                sawAnyBit = true;
+            }
+            else if(part == "Blue"){
+                outMask = static_cast<u8>(outMask | 4u);
+                sawAnyBit = true;
+            }
+            else if(part == "Alpha"){
+                outMask = static_cast<u8>(outMask | 8u);
+                sawAnyBit = true;
+            }
+            else if(part == "All"){
+                outMask = 0xFu;
+                sawAnyBit = true;
+            }
+            else{
+                return false;
+            }
+            if(sep == MStringView::npos)
+                break;
+            pos = sep + 1u;
+        }
+        if(sawNone && sawAnyBit)
+            return false;
+        return sawNone || sawAnyBit;
+    }
+
+    [[nodiscard]] static constexpr b8 TryGetRhiVertexFormatByteSize(const MStringView text, u32& outBytes)noexcept{
+        outBytes = 0u;
+        if(text == "R8_UINT" || text == "R8_SINT" || text == "R8_UNORM" || text == "R8_SNORM"){
+            outBytes = 1u;
+            return true;
+        }
+        if(text == "RG8_UINT" || text == "RG8_SINT" || text == "RG8_UNORM" || text == "RG8_SNORM"
+            || text == "R16_UINT" || text == "R16_SINT" || text == "R16_UNORM" || text == "R16_SNORM" || text == "R16_FLOAT"){
+            outBytes = 2u;
+            return true;
+        }
+        if(text == "RGBA8_UINT" || text == "RGBA8_SINT" || text == "RGBA8_UNORM" || text == "RGBA8_SNORM" || text == "RGBA8_UNORM_SRGB"
+            || text == "BGRA8_UNORM" || text == "BGRA8_UNORM_SRGB"
+            || text == "R10G10B10A2_UNORM" || text == "R11G11B10_FLOAT"
+            || text == "RG16_UINT" || text == "RG16_SINT" || text == "RG16_UNORM" || text == "RG16_SNORM" || text == "RG16_FLOAT"
+            || text == "R32_UINT" || text == "R32_SINT" || text == "R32_FLOAT"){
+            outBytes = 4u;
+            return true;
+        }
+        if(text == "RGBA16_UINT" || text == "RGBA16_SINT" || text == "RGBA16_FLOAT" || text == "RGBA16_UNORM" || text == "RGBA16_SNORM"
+            || text == "RG32_UINT" || text == "RG32_SINT" || text == "RG32_FLOAT"){
+            outBytes = 8u;
+            return true;
+        }
+        if(text == "RGB32_UINT" || text == "RGB32_SINT" || text == "RGB32_FLOAT"){
+            outBytes = 12u;
+            return true;
+        }
+        if(text == "RGBA32_UINT" || text == "RGBA32_SINT" || text == "RGBA32_FLOAT"){
+            outBytes = 16u;
+            return true;
+        }
+        return false;
+    }
+
+    [[nodiscard]] static constexpr b8 IsValidRhiColorFormat(const MStringView text)noexcept{
+        u32 unused = 0u;
+        if(TryGetRhiVertexFormatByteSize(text, unused))
+            return true;
+        return text == "RGB8_UNORM"
+            || text == "BGRA4_UNORM"
+            || text == "B5G6R5_UNORM"
+            || text == "B5G5R5A1_UNORM"
+            || text == "BGRX8_UNORM"
+            || text == "SRGBA8_UNORM"
+            || text == "SBGRA8_UNORM"
+            || text == "SBGRX8_UNORM";
+    }
+
+    [[nodiscard]] static constexpr b8 IsValidRhiDepthFormat(const MStringView text)noexcept{
+        return text == "UNKNOWN"
+            || text == "D16"
+            || text == "D24S8"
+            || text == "D32"
+            || text == "D32S8";
     }
 };
 

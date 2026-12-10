@@ -57,7 +57,7 @@ void NwbCsgMarkReceiverSurfaceEvent(in u32 csgContextHeapSlot, in VectorSingle r
     u32 faceSign = s_ShaderCsgReceiverEventFaceBack;
     if(frontFace)
         faceSign = s_ShaderCsgReceiverEventFaceFront;
-    const VectorSingle cameraPosition = NwbMeshCameraPosition(sampleState.meshViewHeapSlot);
+    const VectorSingle cameraPosition = NwbMeshCameraPosition(sampleState.meshView.slot);
     const f32 eventLinearDepth = Length((VectorSingle(worldPosition.xyz, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f)).xyz);
     GpuRWTexture2DArray<u32x4> receiverEventData = resources.csgReceiverEventData;
     receiverEventData[u32x3u(pixel.x, pixel.y, eventIndex)] = u32x4(receiverIndex, faceSign, AsUInt(eventLinearDepth), 0u);
@@ -78,7 +78,7 @@ u32x2u NwbCsgIntervalSampleFrameExtent(in u32 csgContextHeapSlot){
 
 VectorSingle NwbCsgIntervalSampleVisibleCapNormal(in u32 csgContextHeapSlot, in VectorSingle normal, in VectorSingle worldPosition){
     const VectorSingle normalVector = NwbSafeNormalize(normal, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-    const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshViewHeapSlot;
+    const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshView.slot;
     const VectorSingle cameraPosition = NwbMeshCameraPosition(viewSlot);
     const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - VectorSingle(worldPosition.xyz, 0.0f), normalVector);
     if(Dot(normalVector.xyz, viewVector.xyz) < 0.0f)
@@ -147,7 +147,7 @@ b8 NwbCsgReceiverIntervalPixelDiscard(in u32 csgContextHeapSlot, in VectorSingle
         return false;
 
     const u32x2u pixel = u32x2u(cast<u32>(pixelInt.x), cast<u32>(pixelInt.y));
-    const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshViewHeapSlot;
+    const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshView.slot;
     const VectorSingle cameraPosition = NwbMeshCameraPosition(viewSlot);
     const f32 receiverLinearDepth = Length((VectorSingle(worldPosition.xyz, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f)).xyz);
     const f32 linearDepthTolerance = Abs(worldDistanceTolerance) * s_ShaderCsgReceiverIntervalLinearDepthToleranceScale;
@@ -182,7 +182,7 @@ NwbCsgIntervalCapPixel NwbCsgSampleNearestIntervalCap(in u32 csgContextHeapSlot,
     if(!sample.visible || !IsFinite(sample.linearDepth) || sample.linearDepth <= 0.0f)
         return result;
 
-    const VectorSingle worldPos = NwbMeshViewRadialPosition(sampleState.meshViewHeapSlot, pixel, sample.pixel, NwbCsgIntervalSampleFrameExtent(csgContextHeapSlot), sample.linearDepth);
+    const VectorSingle worldPos = NwbMeshViewRadialPosition(sampleState.meshView.slot, pixel, sample.pixel, NwbCsgIntervalSampleFrameExtent(csgContextHeapSlot), sample.linearDepth);
     if(!IsFinite(VectorSingle(worldPos.xyz, 0.0f)))
         return result;
 

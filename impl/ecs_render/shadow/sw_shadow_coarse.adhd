@@ -46,7 +46,7 @@ void NwbSwShadowCoarseTrace<const u32 occluder>(
         if(slot < 0.0f)
             continue;
         const VectorHalf transmittance = NwbSwShadowLightVisible<occluder, false>(
-            materialContextSlots.slot,
+            materialContextSlots,
             instanceCount,
             worldPosition,
             normal,

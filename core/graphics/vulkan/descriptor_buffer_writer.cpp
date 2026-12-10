@@ -63,7 +63,7 @@ b8 GpuDescriptorHeap::DescriptorBufferWriter::initialize(const u32 offsetAlignme
         return *block;
     };
 
-    static constexpr Array<GpuDescriptorClass::Enum, 9> s_ResourceClasses = {{
+    static constexpr Array<GpuDescriptorClass::Enum, 12> s_ResourceClasses = {{
         GpuDescriptorClass::SampledImage,
         GpuDescriptorClass::StorageImage,
         GpuDescriptorClass::SampledBuffer,
@@ -72,7 +72,10 @@ b8 GpuDescriptorHeap::DescriptorBufferWriter::initialize(const u32 offsetAlignme
         GpuDescriptorClass::SampledImage2DArray,
         GpuDescriptorClass::SampledImage3D,
         GpuDescriptorClass::SampledImage2DArrayUint,
-        GpuDescriptorClass::SampledImageCube
+        GpuDescriptorClass::SampledImageCube,
+        GpuDescriptorClass::SampledImage1D,
+        GpuDescriptorClass::SampledImage2DMS,
+        GpuDescriptorClass::SampledImageCubeArray
     }};
     static constexpr Array<GpuDescriptorClass::Enum, 1> s_SamplerClasses = {{ GpuDescriptorClass::Sampler }};
     const auto resourceBlock = carve(m_heap.m_resourceLayout, s_ResourceClasses);

@@ -399,7 +399,7 @@ void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
     const StringView hdr = GeneratedHeaderView(res);
     EXPECT_NE(hdr.find("CpuHelperTask<"), usize.max);
     EXPECT_NE(hdr.find("CpuCoroutineSlabScope"), usize.max);
-    EXPECT_NE(hdr.find("RunCpuWithWaveSize"), usize.max);
+    EXPECT_NE(hdr.find("template<bool IsParallel, ::u32 WaveSize = 32u"), usize.max);
 }
 
 
@@ -445,11 +445,30 @@ void VerifyAdhdCompiler_GeneralizedExternRegistration(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+void VerifyAdhdCompiler_DependentRawBufferTemplateAndSimdStore(){
+    AdhdTestArena arena = AdhdTestArena();
+    CompilerOptions opts;
+    opts.source = "void HelperRawUpdate(mut GpuRWRawBuffer raw){\r\n    const VectorSingle v = VectorSingle(raw.load<f32x4>(0u));\r\n    raw.store<f32x3u>(16u, v.xyz);\r\n    raw.store<f32x4>(32u, VectorSingle(1.0f, 2.0f, 3.0f, 4.0f));\r\n}\r\n[gpu_kernel(8)]\r\nvoid RawTemplateKernel(mut GpuRWRawBuffer raw){\r\n    HelperRawUpdate(raw);\r\n}\r\n";
+    opts.virtualFilePath = "impl/sample/raw_template_simd_store.adhd";
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+    const StringView hdr = GeneratedHeaderView(res);
+    EXPECT_NE(hdr.find(".template load<Float4>"), usize.max);
+    EXPECT_NE(hdr.find(".template store<Float3U>"), usize.max);
+    EXPECT_NE(hdr.find(".template store<Float4>"), usize.max);
+    EXPECT_NE(hdr.find("::StoreFloat("), usize.max);
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 NWB_ADHD_GTEST(AdhdCompiler, Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas, VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas)
 NWB_ADHD_GTEST(AdhdCompiler, Phase2TypedAtomicsTexturesAndGpuSpanRangeFor, VerifyAdhdCompiler_Phase2TypedAtomicsTexturesAndGpuSpanRangeFor)
 NWB_ADHD_GTEST(AdhdCompiler, Phase3CpuHalfSmallVectorsAndSimdVectorCompare, VerifyAdhdCompiler_Phase3CpuHalfSmallVectorsAndSimdVectorCompare)
 NWB_ADHD_GTEST(AdhdCompiler, Phase4SamplersArrayHandlesAndHelperBarriers, VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers)
 NWB_ADHD_GTEST(AdhdCompiler, GeneralizedExternRegistration, VerifyAdhdCompiler_GeneralizedExternRegistration)
+NWB_ADHD_GTEST(AdhdCompiler, DependentRawBufferTemplateAndSimdStore, VerifyAdhdCompiler_DependentRawBufferTemplateAndSimdStore)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

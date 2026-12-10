@@ -34,6 +34,7 @@ class RendererCsgSystem : NoCopy{
     private mut RendererShaderSystem m_shaderSystem;
     private mut RendererMeshSystem m_meshSystem;
     private GpuKernelPipelineCache m_kernelPipelineCache;
+    private GpuGraphicsPipelineCache m_graphicsPipelineCache;
 
     public RendererCsgSystem(
         mut World world,
@@ -50,43 +51,48 @@ class RendererCsgSystem : NoCopy{
         this.m_shaderSystem = shaderSystem;
         this.m_meshSystem = meshSystem;
         this.m_kernelPipelineCache = GpuKernelPipelineCache(graphics);
+        this.m_graphicsPipelineCache = GpuGraphicsPipelineCache(graphics);
         ConfigureRendererComputeAutoAcquire<CsgSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
+    }
+
+    public mut GraphicsRuntime graphics(){
+        return this.m_graphics;
+    }
+
+    public mut GpuKernelPipelineCache kernelPipelineCache(){
+        return this.m_kernelPipelineCache;
+    }
+
+    public mut GpuGraphicsPipelineCache graphicsPipelineCache(){
+        return this.m_graphicsPipelineCache;
     }
 
     public void beginFrame(){
         this.m_kernelPipelineCache.beginFrame();
+        this.m_graphicsPipelineCache.beginFrame();
     }
 
     public void invalidateResources(){
         this.releaseCsgClipContextHeapHandles();
         this.m_kernelPipelineCache.reset();
+        this.m_graphicsPipelineCache.reset();
         ConfigureRendererComputeAutoAcquire<CsgSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
         this.m_csgState.invalidateResources();
     }
 
     public u32 invalidateShaderPipelines(in Name shaderAssetId){
         u32 removed = 0u;
-        if(shaderAssetId == GpuShaderId(DeferredCompositePipeline, "vertex")){
+        if(shaderAssetId == GpuShaderId(DeferredCompositePipeline, "vertex") || shaderAssetId == GpuShaderId(CsgIntervalCapFillPipeline, "fragment")){
             if(this.m_csgState.m_intervalCapFillPipeline.valid()){
                 this.m_csgState.m_intervalCapFillPipeline.reset();
                 ++removed;
             }
+        }
+        if(shaderAssetId == GpuShaderId(DeferredCompositePipeline, "vertex") || shaderAssetId == GpuShaderId(CsgRefractionCapFillPipeline, "fragment")){
             if(this.m_csgState.m_refractionCapFillPipeline.valid()){
                 this.m_csgState.m_refractionCapFillPipeline.reset();
                 ++removed;
             }
-        }
-        if(shaderAssetId == GpuShaderId(CsgIntervalCapFillPipeline, "fragment")){
-            if(this.m_csgState.m_intervalCapFillPixelShader.valid() || this.m_csgState.m_intervalCapFillPipeline.valid())
-                ++removed;
-            this.m_csgState.m_intervalCapFillPixelShader.reset();
-            this.m_csgState.m_intervalCapFillPipeline.reset();
-        }
-        if(shaderAssetId == GpuShaderId(CsgRefractionCapFillPipeline, "fragment")){
-            if(this.m_csgState.m_refractionCapFillPixelShader.valid() || this.m_csgState.m_refractionCapFillPipeline.valid())
-                ++removed;
-            this.m_csgState.m_refractionCapFillPixelShader.reset();
-            this.m_csgState.m_refractionCapFillPipeline.reset();
         }
         return removed;
     }

@@ -387,10 +387,6 @@ b8 GpuTaskGraph::validForDeviceGeneration(const u16 deviceGeneration)const noexc
         return !states || !states->valid() || states->validForDeviceGeneration(deviceGeneration);
     };
 
-    for(const GpuTaskExternalStateSource& source : m_externalStateSources){
-        if(!validStateSource(source.states))
-            return false;
-    }
     for(const GpuTaskNode& task : m_tasks){
         if(task.commands.externalQueue.valid() && task.commands.externalQueue.deviceGeneration != deviceGeneration)
             return false;
@@ -412,11 +408,17 @@ b8 GpuTaskGraph::validForDeviceGeneration(const u16 deviceGeneration)const noexc
         if(
             (pipeline.graphicsPipeline != nullptr && pipeline.deviceGeneration != deviceGeneration)
             || (pipeline.computePipeline != nullptr && pipeline.deviceGeneration != deviceGeneration)
+            || (pipeline.meshletPipeline != nullptr && pipeline.deviceGeneration != deviceGeneration)
+            || (pipeline.rayTracingPipeline != nullptr && pipeline.deviceGeneration != deviceGeneration)
         )
             return false;
     }
     if(m_externalCompletionDeviceGeneration != 0u && m_externalCompletionDeviceGeneration != deviceGeneration)
         return false;
+    for(const GpuUploadStagingSlice& slice : m_uploadStagingSlices){
+        if(!slice.valid() || slice.deviceGeneration != deviceGeneration)
+            return false;
+    }
     return true;
 }
 

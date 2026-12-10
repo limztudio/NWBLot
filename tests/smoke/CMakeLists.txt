@@ -90,7 +90,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
     endif()
 
     function(nwb_add_fixture_smoke_assets TARGET_NAME FIXTURE_NAME RUNTIME_ROOT DESCRIPTION)
-        cmake_parse_arguments(PARSE_ARGV 4 _nwb_fixture "" "COMMENT;INPUTS_VAR" "ASSET_ROOTS;SMOKE_ROOTS")
+        cmake_parse_arguments(PARSE_ARGV 4 _nwb_fixture "" "COMMENT;INPUTS_VAR" "ASSET_ROOTS;SMOKE_ROOTS;EXTRA_ASSET_ROOTS;PRE_COMMANDS;EXTRA_DEPENDS")
         if(DEFINED _nwb_fixture_ASSET_ROOTS)
             set(_nwb_fixture_asset_roots ${_nwb_fixture_ASSET_ROOTS})
         else()
@@ -105,6 +105,9 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
             list(APPEND _nwb_fixture_asset_root_args --asset-root "${_nwb_fixture_root}")
             list(APPEND _nwb_fixture_input_patterns "${PROJECT_SOURCE_DIR}/${_nwb_fixture_root}/*")
         endforeach()
+        foreach(_nwb_fixture_extra_root IN LISTS _nwb_fixture_EXTRA_ASSET_ROOTS)
+            list(APPEND _nwb_fixture_asset_root_args --asset-root "${_nwb_fixture_extra_root}")
+        endforeach()
         file(GLOB_RECURSE _nwb_fixture_asset_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false ${_nwb_fixture_input_patterns})
         if(_nwb_fixture_INPUTS_VAR)
             set(${_nwb_fixture_INPUTS_VAR} "${_nwb_fixture_asset_inputs}" PARENT_SCOPE)
@@ -115,13 +118,14 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         endif()
         set(_nwb_fixture_asset_stamp "${RUNTIME_ROOT}/res/.nwb_${FIXTURE_NAME}_assets_$<CONFIG>.stamp")
         add_custom_command(OUTPUT "${_nwb_fixture_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${RUNTIME_ROOT}/res"
+            ${_nwb_fixture_PRE_COMMANDS}
             COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build --tool-directory "$<COMMAND_CONFIG:$<TARGET_FILE_DIR:nwb_asset_builder>>" --repo-root "${PROJECT_SOURCE_DIR}" ${_nwb_fixture_asset_root_args}
                 --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --shader-list "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" --output "${RUNTIME_ROOT}/res" --configuration "$<OUTPUT_CONFIG:$<CONFIG>>"
                 --depfile "${_nwb_fixture_asset_stamp}.d" --depfile-target "${_nwb_fixture_asset_stamp}"
             COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_fixture_asset_stamp}"
             DEPFILE "${_nwb_fixture_asset_stamp}.d"
             DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer "${PROJECT_SOURCE_DIR}/pipeline/launch.py"
-                "${CMAKE_BINARY_DIR}/adhd_shaders.list" "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" ${_nwb_fixture_asset_inputs} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "${_nwb_fixture_comment}" VERBATIM USES_TERMINAL)
+                "${CMAKE_BINARY_DIR}/adhd_shaders.list" "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" ${_nwb_fixture_asset_inputs} ${_nwb_fixture_EXTRA_DEPENDS} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "${_nwb_fixture_comment}" VERBATIM USES_TERMINAL)
         add_custom_target("${TARGET_NAME}" DEPENDS "${_nwb_fixture_asset_stamp}")
         set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SMOKE_SHADER_LIST_CONSUMERS "${TARGET_NAME}")
     endfunction()
@@ -142,7 +146,6 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
     if(TARGET testbed)
         set(_nwb_testbed_smoke_runtime_root "${CMAKE_BINARY_DIR}/Testing/testbed_runtime/$<CONFIG>")
         nwb_add_fixture_smoke_assets(nwb_testbed_smoke_assets testbed_smoke "${_nwb_testbed_smoke_runtime_root}" "Testbed" ASSET_ROOTS "impl/assets" "CoolStuff/Testbed/assets")
-        add_dependencies(testbed nwb_testbed_smoke_assets)
         nwb_add_window_capture_smoke(nwb_testbed_window_capture_smoke testbed_window_capture.bmp "$<TARGET_FILE:testbed>" "${_nwb_testbed_smoke_runtime_root}" "NWB Testbed"
             "--timeout" "120" "--graceful-exit-timeout" "30" "$<IF:$<CONFIG:fin>,--no-gpu-validation,--gpu-validation>" "--expect-log-message" "ProjectTestbed: startup scene created" "--expect-log-message" "ProjectTestbed: shutdown")
         unset(_nwb_testbed_smoke_runtime_root)
@@ -150,6 +153,11 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
 
     nwb_declare_static_library(nwb_smoke_runtime_helpers)
     nwb_target_adhd_sources(nwb_smoke_runtime_helpers NAMESPACE "NWB::Tests::Smoke" SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/assets/shaders/smoke_surface.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/assets/shaders/texture_smoke_surface.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/assets/shaders/reflection_optical.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/assets/shaders/csg_shadow.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/assets/shaders/frost_surface.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/bitmap_capture_writer.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/framebuffer_capture.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/frame_graph_observation.adhd"
@@ -186,7 +194,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         nwb_target_adhd_sources("${TARGET_NAME}" NAMESPACE "NWB::Tests::Smoke" SOURCES
             "${CMAKE_CURRENT_LIST_DIR}/graphics_abi.adhd"
         )
-        set_target_properties("${TARGET_NAME}" PROPERTIES DEBUGGER_WORKING_DIRECTORY "${RUNTIME_ROOT}" WIN32_EXECUTABLE ON VS_DEBUGGER_WORKING_DIRECTORY "${RUNTIME_ROOT}")
+        set_target_properties("${TARGET_NAME}" PROPERTIES WIN32_EXECUTABLE ON VS_DEBUGGER_WORKING_DIRECTORY "${RUNTIME_ROOT}")
         nwb_target_link_libraries_whole_archive("${TARGET_NAME}" nwb_assets_mesh nwb_assets_skeleton nwb_assets_model nwb_assets_material nwb_assets_shader nwb_assets_texture nwb_assets_sampler nwb_assets_subsystem nwb_assets_scene nwb_assets_graphics)
         target_link_libraries("${TARGET_NAME}" PRIVATE nwb_common nwb_alloc nwb_input nwb_loader nwb_ecs_scene nwb_ecs_mesh nwb_ecs_render nwb_ecs_model_renderer nwb_assets_graphics nwb_presentation_smoke_types nwb_smoke_runtime_helpers ${ARGN})
         if(TARGET nwb_logserver)
@@ -194,8 +202,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         endif()
     endfunction()
 
-    if(TARGET nwb_loader AND TARGET nwb_asset_builder)
-        set(_nwb_transparent_multi_runtime_root "${CMAKE_BINARY_DIR}/Testing/smoke_runtime/$<CONFIG>")
+    set(_nwb_transparent_multi_runtime_root "${CMAKE_BINARY_DIR}/Testing/smoke_runtime/$<CONFIG>")
 
         nwb_declare_executable(nwb_transparent_multi_smoke)
         nwb_target_adhd_sources(nwb_transparent_multi_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES
@@ -384,11 +391,10 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         add_dependencies(nwb_csg_skinned_transparent_sphere_visible_smoke nwb_csg_skinned_visible_smoke_assets)
 
         unset(_nwb_csg_skinned_visible_runtime_root)
-    endif()
 
     set(_nwb_skinning_culling_model_nwb "${PROJECT_SOURCE_DIR}/tests/smoke/assets/characters/body.nwb")
 
-    if(TARGET nwb_loader AND TARGET nwb_asset_builder AND EXISTS "${_nwb_skinning_culling_model_nwb}")
+    if(EXISTS "${_nwb_skinning_culling_model_nwb}")
         set(_nwb_skinning_culling_runtime_root "${CMAKE_BINARY_DIR}/Testing/skinning_culling_benchmark_runtime/$<CONFIG>")
         set(_nwb_skinning_culling_asset_root "${CMAKE_BINARY_DIR}/Testing/skinning_culling_generated/$<CONFIG>")
 
@@ -398,22 +404,11 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         )
         nwb_configure_runtime_smoke_target(nwb_skinning_culling_benchmark "${_nwb_skinning_culling_runtime_root}" skinning_culling_benchmark_project nwb_ecs_model nwb_ecs_mesh_skinning)
 
-        file(GLOB_RECURSE _nwb_skinning_culling_asset_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false "${PROJECT_SOURCE_DIR}/impl/assets/*" "${CMAKE_CURRENT_LIST_DIR}/assets/*")
-
-        set(_nwb_skinning_culling_asset_stamp "${_nwb_skinning_culling_runtime_root}/res/.nwb_skinning_culling_benchmark_assets_$<CONFIG>.stamp")
-        add_custom_command(OUTPUT "${_nwb_skinning_culling_asset_stamp}" COMMAND "${CMAKE_COMMAND}" -E make_directory "${_nwb_skinning_culling_runtime_root}/res" COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/prepare_caustic_fixture_assets.py"
-                --source-root "${CMAKE_CURRENT_LIST_DIR}/assets" --output-root "${_nwb_skinning_culling_asset_root}" COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/pipeline/launch.py" --skip-build
-                --tool-directory "$<COMMAND_CONFIG:$<TARGET_FILE_DIR:nwb_asset_builder>>" --repo-root "${PROJECT_SOURCE_DIR}" --asset-root "impl/assets" --asset-root "tests/smoke/assets" --asset-root "${_nwb_skinning_culling_asset_root}"
-                --shader-list "${CMAKE_BINARY_DIR}/adhd_shaders.list" --shader-list "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" --output "${_nwb_skinning_culling_runtime_root}/res" --configuration "$<OUTPUT_CONFIG:$<CONFIG>>"
-                --depfile "${_nwb_skinning_culling_asset_stamp}.d" --depfile-target "${_nwb_skinning_culling_asset_stamp}"
-                COMMAND "${CMAKE_COMMAND}" -E touch "${_nwb_skinning_culling_asset_stamp}"
-                DEPFILE "${_nwb_skinning_culling_asset_stamp}.d"
-                DEPENDS nwb_dependency_computer nwb_asset_builder nwb_asset_gatherer
-                "${PROJECT_SOURCE_DIR}/pipeline/launch.py" "${CMAKE_BINARY_DIR}/adhd_shaders.list" "${CMAKE_BINARY_DIR}/adhd_smoke_shaders.list" "${CMAKE_CURRENT_LIST_DIR}/prepare_caustic_fixture_assets.py"
-                "${_nwb_skinning_culling_model_nwb}" ${_nwb_skinning_culling_asset_inputs} WORKING_DIRECTORY "${NWB_OUTPUT_ROOT}" COMMENT "Cooking NWB Skinning Culling Benchmark assets for $<CONFIG>..." VERBATIM
-            USES_TERMINAL)
-        add_custom_target(nwb_skinning_culling_benchmark_assets DEPENDS "${_nwb_skinning_culling_asset_stamp}")
-        set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SMOKE_SHADER_LIST_CONSUMERS nwb_skinning_culling_benchmark_assets)
+        nwb_add_fixture_smoke_assets(nwb_skinning_culling_benchmark_assets skinning_culling_benchmark "${_nwb_skinning_culling_runtime_root}" "Skinning Culling Benchmark"
+            EXTRA_ASSET_ROOTS "${_nwb_skinning_culling_asset_root}"
+            PRE_COMMANDS COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/prepare_caustic_fixture_assets.py" --source-root "${CMAKE_CURRENT_LIST_DIR}/assets" --output-root "${_nwb_skinning_culling_asset_root}"
+            EXTRA_DEPENDS "${CMAKE_CURRENT_LIST_DIR}/prepare_caustic_fixture_assets.py" "${_nwb_skinning_culling_model_nwb}"
+            COMMENT "Cooking NWB Skinning Culling Benchmark assets for $<CONFIG>...")
         add_dependencies(nwb_skinning_culling_benchmark nwb_skinning_culling_benchmark_assets)
 
         nwb_declare_executable(nwb_skinned_caustic_smoke)
@@ -540,7 +535,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
                 "${CMAKE_CURRENT_LIST_DIR}/physics_stress_scene.adhd"
                 "${CMAKE_CURRENT_LIST_DIR}/physics_stress_smoke.adhd"
             )
-            nwb_configure_runtime_smoke_target(nwb_physics_stress_smoke "${_nwb_physics_stress_runtime_root}" physics_stress_smoke nwb_physics nwb_physics_gpu nwb_ecs_physics nwb_ecs_mesh nwb_ecs_mesh_soft_body)
+            nwb_configure_runtime_smoke_target(nwb_physics_stress_smoke "${_nwb_physics_stress_runtime_root}" physics_stress_smoke nwb_physics nwb_physics_gpu nwb_ecs_physics nwb_ecs_mesh nwb_ecs_mesh_soft_body nwb_test_common_physics)
             nwb_target_link_libraries_whole_archive(nwb_physics_stress_smoke nwb_assets_physics nwb_assets_ui_skin nwb_assets_font nwb_assets_font_atlas)
             add_dependencies(nwb_physics_stress_smoke nwb_testbed_smoke_assets)
             if(TARGET nwb_logserver)
@@ -555,10 +550,7 @@ if(TARGET nwb_loader AND TARGET nwb_asset_builder AND Python3_Interpreter_FOUND)
         endif()
 
         unset(_nwb_skinning_culling_asset_root)
-        unset(_nwb_skinning_culling_asset_stamp)
-        unset(_nwb_skinning_culling_model_nwb)
         unset(_nwb_skinning_culling_runtime_root)
-        unset(_nwb_skinning_culling_asset_inputs)
     else()
         message(STATUS "Skipping skinning culling benchmark; missing tests/smoke/assets/characters/body.nwb.")
     endif()

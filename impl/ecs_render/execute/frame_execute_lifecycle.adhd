@@ -12,40 +12,13 @@
 
 class ShadowPrepareStateLifecycleContext{
     public mut RendererFramePipeline renderer;
-    private GpuPersistentStateCandidate m_stateCandidate;
-    public Span<BufferHandle> buffers;
-    public b8 stateCandidateRequired = false;
-    public b8 statePrepared = false;
-    public b8 stateReady = true;
 
     public ShadowPrepareStateLifecycleContext(mut RendererFramePipeline renderer){
         this.renderer = renderer;
-        this.m_stateCandidate = GpuPersistentStateCandidate(renderer.m_shadowPreparePersistentState);
     }
 
-    public b8 recorded(in Optional<in CommandListResourceStateHandoff> finalState){
-        if(!finalState.has_value())
-            return false;
-        const b8 candidateBuilt = this.renderer.m_shadowPreparePersistentState.buildMergedBufferSubset(finalState.value(), this.buffers, this.m_stateCandidate);
-        this.statePrepared = IsShadowPrepareStateCandidatePrepared(candidateBuilt, this.m_stateCandidate.valid(), this.m_stateCandidate.empty(), this.stateCandidateRequired);
-        return this.statePrepared;
-    }
     public b8 accepted(in QueueSubmissionToken token){
-        if(!this.statePrepared)
-            return false;
-
         mut RendererFramePipeline renderer = this.renderer;
-        if(!CanCommitShadowPrepareStateCandidate(this.m_stateCandidate.valid(), this.m_stateCandidate.empty(), this.stateCandidateRequired)){
-            this.stateReady = false;
-            renderer.m_raytracingSystem.discardPreflightShadowVisibilityResources();
-            return false;
-        }
-
-        this.stateReady = renderer.m_shadowPreparePersistentState.commit(this.m_stateCandidate);
-        if(!this.stateReady){
-            renderer.m_raytracingSystem.discardPreflightShadowVisibilityResources();
-            return false;
-        }
         renderer.m_raytracingSystem.confirmPreparedSceneTlasBuild();
         renderer.m_raytracingSystem.confirmPreparedMeshBlasBuilds();
         renderer.m_raytracingSystem.confirmPreparedMeshSwBvhBuilds();
@@ -54,233 +27,53 @@ class ShadowPrepareStateLifecycleContext{
     }
 }
 
-class PersistentStateSubsetBinding{
-    private mut GpuPersistentResourceStateCache m_state;
-    private GpuPersistentStateCandidate m_candidate;
-    private b8 m_merged;
-
-    public PersistentStateSubsetBinding(mut GpuPersistentResourceStateCache state, in b8 merged){
-        this.m_state = state;
-        this.m_candidate = GpuPersistentStateCandidate(state);
-        this.m_merged = merged;
-    }
-
-    public b8 record(in CommandListResourceStateHandoff finalState, in Span<TextureHandle> textures, in Span<BufferHandle> buffers){
-        if(this.m_merged)
-            return this.m_state.buildMergedResourceSubset(finalState, textures, buffers, this.m_candidate);
-        return this.m_state.buildFilteredResourceSubset(finalState, textures, buffers, this.m_candidate);
-    }
-
-    public b8 commit(){
-        return this.m_state.commit(this.m_candidate);
-    }
-}
-
 class ShadowVisibilityStateLifecycleContext{
     public mut RendererFramePipeline renderer;
     public mut DeferredFrameTargets targets;
-    private PersistentStateSubsetBinding m_returnState;
-    private PersistentStateSubsetBinding m_scratchState;
-    public Span<TextureHandle> returnTextures;
-    public Span<TextureHandle> scratchTextures;
-    public Span<BufferHandle> scratchBuffers;
     public Optional<in b8> lightSpacePrepared;
     public LightSpaceCaptureTicket lightSpaceCaptureTicket;
-    public b8 statePrepared = false;
-    public b8 stateReady = false;
 
     public ShadowVisibilityStateLifecycleContext(mut RendererFramePipeline renderer, mut DeferredFrameTargets targets){
         this.renderer = renderer;
         this.targets = targets;
-        this.m_returnState = PersistentStateSubsetBinding(renderer.m_shadowVisibilityReturnState, false);
-        this.m_scratchState = PersistentStateSubsetBinding(renderer.m_shadowComputePersistentState, true);
     }
 
-    public b8 recorded(in Optional<in CommandListResourceStateHandoff> finalState){
-        if(this.returnTextures.empty() || this.scratchTextures.empty() || this.scratchBuffers.empty() || !finalState.has_value())
-            return false;
-
-        const b8 scratchStateReady = this.m_scratchState.record(finalState.value(), this.scratchTextures, this.scratchBuffers);
-        const b8 returnStateReady = this.m_returnState.record(finalState.value(), this.returnTextures, Span<BufferHandle>());
-        this.statePrepared = AreDualPersistentStateSubsetsReady(returnStateReady, scratchStateReady);
-        return this.statePrepared;
-    }
     public b8 accepted(in QueueSubmissionToken token){
-        if(!this.statePrepared)
-            return false;
-
-        const b8 returnStateReady = this.m_returnState.commit();
-        const b8 scratchStateReady = this.m_scratchState.commit();
-        this.stateReady = AreDualPersistentStateSubsetsReady(returnStateReady, scratchStateReady);
         this.renderer.m_raytracingSystem.finalizeSoftShadowTemporalHistory(this.targets);
-        if(ShouldAcceptLightSpaceShadowCaptureOnVisibility(this.stateReady, this.lightSpacePrepared.has_value()))
+        if(this.lightSpacePrepared.has_value())
             this.renderer.m_raytracingSystem.acceptLightSpaceShadowCapture(this.lightSpaceCaptureTicket, this.lightSpacePrepared.value());
-        return this.stateReady;
-    }
-}
-
-class SoftwareCausticsStateLifecycleContext{
-    public mut RendererFramePipeline renderer;
-    private PersistentStateSubsetBinding m_returnState;
-    private PersistentStateSubsetBinding m_scratchState;
-    public Span<TextureHandle> irradianceTextures;
-    public Span<TextureHandle> scratchTextures;
-    public b8 statePrepared = false;
-    public b8 stateReady = false;
-
-    public SoftwareCausticsStateLifecycleContext(mut RendererFramePipeline renderer){
-        this.renderer = renderer;
-        this.m_returnState = PersistentStateSubsetBinding(renderer.m_causticIrradianceReturnState, false);
-        this.m_scratchState = PersistentStateSubsetBinding(renderer.m_causticsComputePersistentState, false);
-    }
-
-    public b8 recorded(in Optional<in CommandListResourceStateHandoff> finalState){
-        if(this.irradianceTextures.empty() || this.scratchTextures.empty() || !finalState.has_value())
-            return false;
-
-        const b8 returnStateReady = this.m_returnState.record(finalState.value(), this.irradianceTextures, Span<BufferHandle>());
-        const b8 scratchStateReady = this.m_scratchState.record(finalState.value(), this.scratchTextures, Span<BufferHandle>());
-        this.statePrepared = AreDualPersistentStateSubsetsReady(returnStateReady, scratchStateReady);
-        return this.statePrepared;
-    }
-    public b8 accepted(in QueueSubmissionToken token){
-        if(!this.statePrepared)
-            return false;
-
-        const b8 returnStateReady = this.m_returnState.commit();
-        const b8 scratchStateReady = this.m_scratchState.commit();
-        this.stateReady = AreDualPersistentStateSubsetsReady(returnStateReady, scratchStateReady);
-        return this.stateReady;
+        return true;
     }
 }
 
 class SurfelGiStateLifecycleContext{
     public mut RendererFramePipeline renderer;
-    private PersistentStateSubsetBinding m_returnState;
-    private PersistentStateSubsetBinding m_counterState;
-    private PersistentStateSubsetBinding m_computeState;
-    public Span<TextureHandle> returnTextures;
-    public Span<BufferHandle> counterBuffers;
-    public Span<TextureHandle> computeTextures;
-    public Span<BufferHandle> computeBuffers;
-    public b8 statePrepared = false;
-    public b8 stateReady = false;
 
     public SurfelGiStateLifecycleContext(mut RendererFramePipeline renderer){
         this.renderer = renderer;
-        this.m_returnState = PersistentStateSubsetBinding(renderer.m_surfelIrradianceReturnState, false);
-        this.m_counterState = PersistentStateSubsetBinding(renderer.m_surfelGiCounterPersistentState, false);
-        this.m_computeState = PersistentStateSubsetBinding(renderer.m_surfelGiComputePersistentState, false);
     }
 
-    public b8 recorded(in Optional<in CommandListResourceStateHandoff> finalState){
-        if(this.returnTextures.empty() || this.counterBuffers.empty() || this.computeTextures.empty() || this.computeBuffers.empty() || !finalState.has_value())
-            return false;
-
-        const b8 returnStateReady = this.m_returnState.record(finalState.value(), this.returnTextures, Span<BufferHandle>());
-        const b8 counterStateReady = this.m_counterState.record(finalState.value(), Span<TextureHandle>(), this.counterBuffers);
-        const b8 computeStateReady = this.m_computeState.record(finalState.value(), this.computeTextures, this.computeBuffers);
-        this.statePrepared = AreTriplePersistentStateSubsetsReady(returnStateReady, counterStateReady, computeStateReady);
-        return this.statePrepared;
-    }
     public b8 accepted(in QueueSubmissionToken token){
-        if(!this.statePrepared)
-            return false;
-
-        const b8 returnStateReady = this.m_returnState.commit();
-        const b8 counterStateReady = this.m_counterState.commit();
-        const b8 computeStateReady = this.m_computeState.commit();
-        this.stateReady = AreTriplePersistentStateSubsetsReady(returnStateReady, counterStateReady, computeStateReady);
-        if(this.stateReady)
-            this.renderer.m_raytracingSystem.confirmRayTraceContextReadSubmission(token);
-        return this.stateReady;
-    }
-}
-
-class HardwareCausticsStateLifecycleContext{
-    public mut RendererFramePipeline renderer;
-    private PersistentStateSubsetBinding m_accumulatorState;
-    public Span<TextureHandle> accumulatorTextures;
-    public b8 statePrepared = false;
-    public b8 stateReady = false;
-
-    public HardwareCausticsStateLifecycleContext(mut RendererFramePipeline renderer){
-        this.renderer = renderer;
-        this.m_accumulatorState = PersistentStateSubsetBinding(renderer.m_hardwareCausticAccumulatorPersistentState, false);
-    }
-
-    public b8 recorded(in Optional<in CommandListResourceStateHandoff> finalState){
-        if(this.accumulatorTextures.empty() || !finalState.has_value())
-            return false;
-
-        this.statePrepared = this.m_accumulatorState.record(finalState.value(), this.accumulatorTextures, Span<BufferHandle>());
-        return this.statePrepared;
-    }
-    public b8 accepted(in QueueSubmissionToken token){
-        if(!this.statePrepared)
-            return false;
-
-        this.stateReady = this.m_accumulatorState.commit();
-        return this.stateReady;
+        this.renderer.m_raytracingSystem.confirmRayTraceContextReadSubmission(token);
+        return true;
     }
 }
 
 class DeferredLightingStateLifecycleContext{
     public mut RendererFramePipeline renderer;
     public mut DeferredFrameTargets targets;
-    private PersistentStateSubsetBinding m_shadowReturnState;
-    private PersistentStateSubsetBinding m_causticReturnState;
-    private PersistentStateSubsetBinding m_surfelReturnState;
-    public Span<TextureHandle> shadowReturnTextures;
-    public Span<TextureHandle> causticReturnTextures;
-    public Span<TextureHandle> surfelReturnTextures;
     public b8 usesLaggedHistory = false;
-    public b8 statePrepared = false;
-    public b8 stateReady = false;
 
     public DeferredLightingStateLifecycleContext(mut RendererFramePipeline renderer, mut DeferredFrameTargets targets){
         this.renderer = renderer;
         this.targets = targets;
-        this.m_shadowReturnState = PersistentStateSubsetBinding(renderer.m_shadowVisibilityReturnState, false);
-        this.m_causticReturnState = PersistentStateSubsetBinding(renderer.m_causticIrradianceReturnState, false);
-        this.m_surfelReturnState = PersistentStateSubsetBinding(renderer.m_surfelIrradianceReturnState, false);
     }
 
-    public b8 recorded(in Optional<in CommandListResourceStateHandoff> finalState){
-        if(this.shadowReturnTextures.empty() || this.causticReturnTextures.empty() || this.surfelReturnTextures.empty() || !finalState.has_value())
-            return false;
-
-        b8 shadowStateReady = true;
-        b8 causticStateReady = true;
-        b8 surfelStateReady = true;
-        if(ShouldBuildDirectDeferredLightingReturnStates(this.usesLaggedHistory)){
-            shadowStateReady = this.m_shadowReturnState.record(finalState.value(), this.shadowReturnTextures, Span<BufferHandle>());
-            causticStateReady = this.m_causticReturnState.record(finalState.value(), this.causticReturnTextures, Span<BufferHandle>());
-            surfelStateReady = this.m_surfelReturnState.record(finalState.value(), this.surfelReturnTextures, Span<BufferHandle>());
-        }
-        this.statePrepared = AreTriplePersistentStateSubsetsReady(shadowStateReady, causticStateReady, surfelStateReady);
-        return this.statePrepared;
-    }
     public b8 accepted(in QueueSubmissionToken token){
-        if(!this.statePrepared)
-            return false;
-
-        mut RendererFramePipeline renderer = this.renderer;
-        if(this.usesLaggedHistory)
+        if(this.usesLaggedHistory){
             this.targets.laggedLightingHistory.slotsUploaded = true;
-        b8 shadowStateReady = true;
-        b8 causticStateReady = true;
-        b8 surfelStateReady = true;
-        if(ShouldBuildDirectDeferredLightingReturnStates(this.usesLaggedHistory)){
-            shadowStateReady = this.m_shadowReturnState.commit();
-            causticStateReady = this.m_causticReturnState.commit();
-            surfelStateReady = this.m_surfelReturnState.commit();
+            this.renderer.reportLaggedLightingTransition(LaggedLightingReport::ActiveHistoryAccepted, this.targets.laggedLightingHistory.generation);
         }
-        this.stateReady = AreTriplePersistentStateSubsetsReady(shadowStateReady, causticStateReady, surfelStateReady);
-        if(!this.stateReady)
-            return false;
-        if(this.usesLaggedHistory)
-            renderer.reportLaggedLightingTransition(LaggedLightingReport::ActiveHistoryAccepted, this.targets.laggedLightingHistory.generation);
         return true;
     }
 }

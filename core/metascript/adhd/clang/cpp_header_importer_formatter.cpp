@@ -4,6 +4,8 @@
 
 #include "cpp_header_importer_internal.h"
 
+#include "../ast/ast_extern_format.h"
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -21,126 +23,23 @@ namespace CppHeaderImportDetail{
 
 
 void AppendExternAttributes(MString& out, const MStringView requiredHeader, const MStringView cppExportName, const MStringView indent){
-    MStringView headerInner;
-    if(!requiredHeader.empty()){
-        b8 hadQuotes = false;
-        const MStringView inner = StripHeaderDelimiters(requiredHeader, nullptr, &hadQuotes);
-        if(!hadQuotes && !inner.empty() && inner.find('"') == MStringView::npos)
-            headerInner = inner;
-    }
-    if(headerInner.empty() && cppExportName.empty())
-        return;
-
-    out.append(indent.data(), indent.size());
-    out.push_back('[');
-    b8 hasAttr = false;
-    if(!headerInner.empty()){
-        out.append(KeywordSemantics::s_ExternAttrCppHeader.data(), KeywordSemantics::s_ExternAttrCppHeader.size());
-        out.append("(\"");
-        out.append(headerInner.data(), headerInner.size());
-        out.append("\")");
-        hasAttr = true;
-    }
-    if(!cppExportName.empty()){
-        if(hasAttr)
-            out.append(", ");
-        out.append(KeywordSemantics::s_ExternAttrCppName.data(), KeywordSemantics::s_ExternAttrCppName.size());
-        out.append("(\"");
-        out.append(cppExportName.data(), cppExportName.size());
-        out.append("\")");
-    }
-    out.append("]\r\n");
+    AppendAdhdExternAttributes(
+        out,
+        KeywordSemantics::s_ExternAttrCppHeader,
+        KeywordSemantics::s_ExternAttrCppName,
+        requiredHeader,
+        cppExportName,
+        indent,
+        true
+    );
 }
 
 void AppendTypeRefExternText(MString& out, const TypeRef& type, const b8 includeRefMode){
-    if(includeRefMode && type.refMode != ParamPassingMode::None){
-        const MStringView refKeyword = KeywordSemantics::ParamPassingModeKeyword(type.refMode);
-        if(!refKeyword.empty()){
-            out.append(refKeyword.data(), refKeyword.size());
-            out.push_back(' ');
-        }
-    }
-
-    out.append(type.name.data(), type.name.size());
-    if(!type.templateArgs.empty()){
-        out.push_back('<');
-        for(usize i = 0u; i < type.templateArgs.size(); ++i){
-            if(i > 0u)
-                out.append(", ");
-            const TypeArg& targ = type.templateArgs[i];
-            if(targ.type)
-                AppendTypeRefExternText(out, *targ.type, true);
-            else if(targ.constantExpr)
-                FormatConstantExprAdhd(out, *targ.constantExpr);
-        }
-        out.push_back('>');
-    }
+    AppendAdhdTypeRefText(out, type, includeRefMode);
 }
 
 void AppendMethodExternSignature(MString& out, const MethodDecl& m, const MStringView indent, const b8 isFreeFunction){
-    AppendExternAttributes(out, isFreeFunction ? m.requiredHeader : MStringView(), m.cppExportName, indent);
-    out.append(indent.data(), indent.size());
-    if(m.isConstructor){
-        out.append(m.name.data(), m.name.size());
-    }
-    else{
-        if(m.isStatic){
-            out.append(KeywordSemantics::s_Static.data(), KeywordSemantics::s_Static.size());
-            out.push_back(' ');
-        }
-        if(isFreeFunction){
-            out.append(KeywordSemantics::s_Extern.data(), KeywordSemantics::s_Extern.size());
-            out.push_back(' ');
-        }
-        if(m.returnType)
-            AppendTypeRefExternText(out, *m.returnType, true);
-        else{
-            const MStringView voidName = BuiltinTypeSemantics::VoidTypeName();
-            out.append(voidName.data(), voidName.size());
-        }
-        out.push_back(' ');
-        if(m.isOperator){
-            out.append(KeywordSemantics::s_Operator.data(), KeywordSemantics::s_Operator.size());
-            out.append(m.name.data(), m.name.size());
-        }
-        else{
-            out.append(m.name.data(), m.name.size());
-        }
-        if(!m.templateParams.empty()){
-            out.push_back('<');
-            for(usize i = 0u; i < m.templateParams.size(); ++i){
-                if(i > 0u)
-                    out.append(", ");
-                out.append(m.templateParams[i].name.data(), m.templateParams[i].name.size());
-            }
-            out.push_back('>');
-        }
-    }
-
-    out.push_back('(');
-    for(usize i = 0u; i < m.params.size(); ++i){
-        if(i > 0u)
-            out.append(", ");
-        const ParamDecl& p = m.params[i];
-        if(!p.type)
-            continue;
-        if(p.type->refMode == ParamPassingMode::None && p.mode != ParamPassingMode::None){
-            const MStringView modeKeyword = KeywordSemantics::ParamPassingModeKeyword(p.mode);
-            if(!modeKeyword.empty()){
-                out.append(modeKeyword.data(), modeKeyword.size());
-                out.push_back(' ');
-            }
-        }
-        AppendTypeRefExternText(out, *p.type, true);
-        out.push_back(' ');
-        out.append(p.name.data(), p.name.size());
-        if(m.hasDefaultArgs && i >= m.minArgCount)
-            out.append(" = {}");
-    }
-    out.push_back(')');
-    if(m.isConst)
-        out.append(KeywordSemantics::s_Const.data(), KeywordSemantics::s_Const.size());
-    out.append(";\r\n");
+    AppendAdhdMethodExternDecl(out, m, indent, isFreeFunction, false);
 }
 
 

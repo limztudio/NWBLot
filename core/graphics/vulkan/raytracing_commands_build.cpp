@@ -339,7 +339,7 @@ void CommandList::buildBottomLevelAccelStruct(RayTracingAccelStruct* accelStruct
         return;
     buildInfo.scratchData.deviceAddress = *scratchAddressResult;
 
-    if(m_enableAutomaticBarriers){
+    {
         BarrierBatchScope barrierBatch(*this);
         Vector<Buffer*, Alloc::ScratchArena> buildInputBuffers(scratchArena);
         buildInputBuffers.reserve(numGeometries * 3u);

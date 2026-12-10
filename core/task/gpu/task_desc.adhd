@@ -19,6 +19,15 @@ extern enum GpuTaskTimingPolicy : u8{
     kCount
 };
 
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuGraphicsDrawMode::Enum")]
+extern enum GpuGraphicsDrawMode : u8{
+    Draw,
+    DrawIndexed,
+    DrawIndirect,
+    DrawIndexedIndirect,
+    kCount
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -27,6 +36,8 @@ extern enum GpuTaskTimingPolicy : u8{
 extern class GpuClearBufferTaskDesc{
     GpuGraphResourceId destination;
     u32 clearValue;
+    GpuTaskCommandRequirements commands;
+    mut GpuClearBufferTaskDesc setCommands(in GpuTaskCommandRequirements value);
     void publishAcceptedToken(mut QueueSubmissionToken token);
 };
 
@@ -99,9 +110,14 @@ extern class GpuExternalCompletionDesc{
     Name identity;
     StringView markerLabel;
     QueueSubmissionToken token;
+    GpuHostSignalToken hostSignal;
+    CpuTaskHandle cpuTask;
+    GpuCpuDependencyStage cpuDependencyStage;
     GpuExternalCompletionDesc setIdentity(...);
     GpuExternalCompletionDesc setMarkerLabel(...);
     GpuExternalCompletionDesc setToken(...);
+    GpuExternalCompletionDesc setHostSignal(...);
+    GpuExternalCompletionDesc setCpuTask(...);
 };
 
 [cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuGraphInitialOwnerHandoffSourceDesc")]
@@ -202,7 +218,6 @@ extern class GpuTaskDesc{
     GpuTaskSchedulingHint scheduling;
     usize dependencyCount;
     usize externalDependencyCount;
-    usize externalStateSourceCount;
     usize resourceUseCount;
     usize resourceSetUseCount;
     usize resourceVersionUseCount;
@@ -210,7 +225,6 @@ extern class GpuTaskDesc{
     mut GpuTaskDesc setDependencies(...);
     mut GpuTaskDesc setDependency(in borrow GpuTaskId value);
     mut GpuTaskDesc setExternalDependencies(...);
-    mut GpuTaskDesc setExternalStateSources(...);
     mut GpuTaskDesc setIdentity(...);
     mut GpuTaskDesc setMarkerLabel(...);
     mut GpuTaskDesc setResourceSetUses(...);
@@ -219,13 +233,6 @@ extern class GpuTaskDesc{
     mut GpuTaskDesc setResourceVersionUses(...);
     mut GpuTaskDesc setScheduling(...);
     mut GpuTaskDesc setTiming(...);
-};
-
-[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuTaskExternalStateSource")]
-extern class GpuTaskExternalStateSource{
-    CommandQueue applicableConsumerQueueClass;
-    b8 hasState()const;
-    void setState(in borrow CommandListResourceStateHandoff source);
 };
 
 [cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuTaskSchedulingHint")]
@@ -256,12 +263,26 @@ extern class GpuTaskTimingMetadata{
     GpuTaskTimingPolicy policy;
 };
 
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuTaskLifecycleHooks")]
+extern class GpuTaskLifecycleHooks{
+    Func<96u, b8(mut CommandList, in GpuTaskRecordContext)> record;
+    Func<96u, void(in QueueSubmissionToken)> accepted;
+    Func<96u, void()> discarded;
+    mut GpuTaskLifecycleHooks setRecord(in Func<96u, b8(mut CommandList, in GpuTaskRecordContext)> fn);
+    mut GpuTaskLifecycleHooks setAccepted(in Func<96u, void(in QueueSubmissionToken)> fn);
+    mut GpuTaskLifecycleHooks setDiscarded(in Func<96u, void()> fn);
+};
+
 [cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuUploadBufferTaskDesc")]
 extern class GpuUploadBufferTaskDesc{
     GpuUploadBlobId source;
     GpuGraphResourceId destination;
     u64 destinationOffsetBytes;
     ResourceStates finalState;
+    GpuTaskCommandRequirements commands;
+    GpuTaskLifecycleHooks hooks;
+    mut GpuUploadBufferTaskDesc setCommands(in GpuTaskCommandRequirements value);
+    mut GpuUploadBufferTaskDesc setHooks(in GpuTaskLifecycleHooks value);
     void publishAcceptedToken(mut QueueSubmissionToken token);
 };
 
@@ -275,6 +296,173 @@ extern class GpuUploadTextureTaskDesc{
     usize depthPitch;
     ResourceStates finalState;
     TextureUploadAspect aspect;
+    void publishAcceptedToken(mut QueueSubmissionToken token);
+};
+
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuReadbackBufferTaskDesc")]
+extern class GpuReadbackBufferTaskDesc{
+    GpuGraphResourceId source;
+    u64 sourceOffsetBytes;
+    BufferHandle stagingBuffer;
+    u64 destinationOffsetBytes;
+    u64 dataSizeBytes;
+    GpuTaskCommandRequirements commands;
+    GpuTaskLifecycleHooks hooks;
+    mut GpuReadbackBufferTaskDesc setSource(...);
+    mut GpuReadbackBufferTaskDesc setSourceOffsetBytes(...);
+    mut GpuReadbackBufferTaskDesc setStagingBuffer(...);
+    mut GpuReadbackBufferTaskDesc setDestinationOffsetBytes(...);
+    mut GpuReadbackBufferTaskDesc setDataSizeBytes(...);
+    mut GpuReadbackBufferTaskDesc setCommands(in GpuTaskCommandRequirements value);
+    mut GpuReadbackBufferTaskDesc setHooks(in GpuTaskLifecycleHooks value);
+    void publishAcceptedToken(mut QueueSubmissionToken token);
+};
+
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuReadbackTextureTaskDesc")]
+extern class GpuReadbackTextureTaskDesc{
+    GpuGraphResourceId source;
+    TextureSlice sourceSlice;
+    StagingTextureHandle stagingTexture;
+    TextureSlice destinationSlice;
+    mut GpuReadbackTextureTaskDesc setSource(...);
+    mut GpuReadbackTextureTaskDesc setSourceSlice(...);
+    mut GpuReadbackTextureTaskDesc setStagingTexture(...);
+    mut GpuReadbackTextureTaskDesc setDestinationSlice(...);
+    void publishAcceptedToken(mut QueueSubmissionToken token);
+};
+
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuBuildBlasTaskDesc")]
+extern class GpuBuildBlasTaskDesc{
+    GpuGraphResourceId destination;
+    usize geometryCount;
+    usize geometryInputBufferCount;
+    RayTracingAccelStructBuildFlags buildFlags;
+    mut GpuBuildBlasTaskDesc setDestination(...);
+    mut GpuBuildBlasTaskDesc setGeometries(...);
+    mut GpuBuildBlasTaskDesc setGeometryInputBuffers(...);
+    mut GpuBuildBlasTaskDesc setBuildFlags(...);
+    void publishAcceptedToken(mut QueueSubmissionToken token);
+};
+
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuBuildTlasTaskDesc")]
+extern class GpuBuildTlasTaskDesc{
+    GpuGraphResourceId destination;
+    GpuGraphResourceId instanceBuffer;
+    u64 instanceBufferOffsetBytes;
+    usize instanceCount;
+    usize referencedBlasCount;
+    RayTracingAccelStructBuildFlags buildFlags;
+    mut GpuBuildTlasTaskDesc setDestination(...);
+    mut GpuBuildTlasTaskDesc setInstances(...);
+    mut GpuBuildTlasTaskDesc setInstanceBuffer(...);
+    mut GpuBuildTlasTaskDesc setReferencedBlases(...);
+    mut GpuBuildTlasTaskDesc setBuildFlags(...);
+    void publishAcceptedToken(mut QueueSubmissionToken token);
+};
+
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuComputePassTaskDesc")]
+extern class GpuComputePassTaskDesc{
+    GpuGraphPipelineId pipeline;
+    Span<GpuDescriptorHandle> accelStructHandles;
+    usize pushConstantsSizeBytes;
+    u32 groupsX;
+    u32 groupsY;
+    u32 groupsZ;
+    GpuGraphResourceId indirectParams;
+    u64 indirectOffsetBytes;
+    mut GpuComputePassTaskDesc setPipeline(...);
+    mut GpuComputePassTaskDesc setDescriptorHeap(...);
+    mut GpuComputePassTaskDesc setPushValue(in auto value);
+    mut GpuComputePassTaskDesc setDispatch(...);
+    mut GpuComputePassTaskDesc setDispatchIndirect(...);
+    void publishAcceptedToken(mut QueueSubmissionToken token);
+};
+
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuGraphicsVertexBufferBinding")]
+extern class GpuGraphicsVertexBufferBinding{
+    GpuGraphResourceId resource;
+    u32 slot;
+    u64 offset;
+};
+
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuGraphicsPassTaskDesc")]
+extern class GpuGraphicsPassTaskDesc{
+    GpuGraphPipelineId pipeline;
+    FramebufferHandle framebuffer;
+    Span<GpuDescriptorHandle> accelStructHandles;
+    ViewportState viewport;
+    Color blendConstantColor;
+    u8 dynamicStencilRefValue;
+    b8 endRenderPassAfterDraw;
+    usize vertexBufferCount;
+    GpuGraphResourceId indexBuffer;
+    Format indexFormat;
+    u32 indexOffset;
+    usize pushConstantsSizeBytes;
+    GpuGraphicsDrawMode drawMode;
+    DrawArguments drawArguments;
+    GpuGraphResourceId indirectParams;
+    u64 indirectOffsetBytes;
+    u32 indirectDrawCount;
+    mut GpuGraphicsPassTaskDesc setPipeline(...);
+    mut GpuGraphicsPassTaskDesc setFramebuffer(...);
+    mut GpuGraphicsPassTaskDesc setDescriptorHeap(...);
+    mut GpuGraphicsPassTaskDesc setViewport(...);
+    mut GpuGraphicsPassTaskDesc setBlendConstantColor(...);
+    mut GpuGraphicsPassTaskDesc setDynamicStencilRefValue(...);
+    mut GpuGraphicsPassTaskDesc setEndRenderPassAfterDraw(...);
+    mut GpuGraphicsPassTaskDesc setVertexBuffers(...);
+    mut GpuGraphicsPassTaskDesc setIndexBuffer(...);
+    mut GpuGraphicsPassTaskDesc setPushValue(in auto value);
+    mut GpuGraphicsPassTaskDesc setDraw(...);
+    mut GpuGraphicsPassTaskDesc setDrawIndexed(...);
+    mut GpuGraphicsPassTaskDesc setDrawIndirect(...);
+    mut GpuGraphicsPassTaskDesc setDrawIndexedIndirect(...);
+    void publishAcceptedToken(mut QueueSubmissionToken token);
+};
+
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuMeshletPassTaskDesc")]
+extern class GpuMeshletPassTaskDesc{
+    GpuGraphPipelineId pipeline;
+    FramebufferHandle framebuffer;
+    Span<GpuDescriptorHandle> accelStructHandles;
+    ViewportState viewport;
+    Color blendConstantColor;
+    u8 dynamicStencilRefValue;
+    b8 endRenderPassAfterDraw;
+    usize pushConstantsSizeBytes;
+    u32 groupsX;
+    u32 groupsY;
+    u32 groupsZ;
+    GpuGraphResourceId indirectParams;
+    u64 indirectOffsetBytes;
+    u32 indirectDrawCount;
+    mut GpuMeshletPassTaskDesc setPipeline(...);
+    mut GpuMeshletPassTaskDesc setFramebuffer(...);
+    mut GpuMeshletPassTaskDesc setDescriptorHeap(...);
+    mut GpuMeshletPassTaskDesc setViewport(...);
+    mut GpuMeshletPassTaskDesc setBlendConstantColor(...);
+    mut GpuMeshletPassTaskDesc setDynamicStencilRefValue(...);
+    mut GpuMeshletPassTaskDesc setEndRenderPassAfterDraw(...);
+    mut GpuMeshletPassTaskDesc setPushValue(in auto value);
+    mut GpuMeshletPassTaskDesc setDispatchMesh(...);
+    mut GpuMeshletPassTaskDesc setDispatchMeshIndirect(...);
+    void publishAcceptedToken(mut QueueSubmissionToken token);
+};
+
+[cpp_header("<core/task/gpu/task_desc.h>"), cpp_name("::NWB::Core::GpuRayTracingPassTaskDesc")]
+extern class GpuRayTracingPassTaskDesc{
+    GpuGraphPipelineId pipeline;
+    RayTracingShaderTableHandle shaderTable;
+    Span<GpuDescriptorHandle> accelStructHandles;
+    usize pushConstantsSizeBytes;
+    RayTracingDispatchRaysArguments dispatchArguments;
+    mut GpuRayTracingPassTaskDesc setPipeline(...);
+    mut GpuRayTracingPassTaskDesc setShaderTable(...);
+    mut GpuRayTracingPassTaskDesc setDescriptorHeap(...);
+    mut GpuRayTracingPassTaskDesc setPushValue(in auto value);
+    mut GpuRayTracingPassTaskDesc setDispatchArguments(...);
+    mut GpuRayTracingPassTaskDesc setDispatchDimensions(...);
     void publishAcceptedToken(mut QueueSubmissionToken token);
 };
 

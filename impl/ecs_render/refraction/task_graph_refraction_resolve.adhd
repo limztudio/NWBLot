@@ -11,85 +11,17 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class RefractionStatisticsReadbackGraphTask : MoveOnly{
+class RefractionStatisticsReadbackState : MoveOnly{
     public BufferHandle source;
     public BufferHandle destination;
-    public GpuGraphResourceId sourceResource;
-    public GpuGraphResourceId destinationResource;
     public RefractionStatisticsReservation reservation;
-    private in b8 m_hardwareReady;
-    private b8 m_hardwareEnabled;
+    public b8 hardwareEnabled;
 
-    public RefractionStatisticsReadbackGraphTask(in RefractionStatisticsReadbackSnapshot snapshot, in borrow b8 ready, in b8 enabled){
+    public RefractionStatisticsReadbackState(in RefractionStatisticsReadbackSnapshot snapshot, in b8 enabled){
         this.source = snapshot.counters;
         this.reservation = StatisticsReservation<RefractionStatistics, RefractionStatisticsOutcome>(snapshot.control, snapshot.metadata);
-        this.m_hardwareReady = ready;
-        this.m_hardwareEnabled = enabled;
+        this.hardwareEnabled = enabled;
     }
-
-    public GpuTaskCommandRequirements commandRequirements()const{
-        GpuTaskCommandRequirements requirements;
-        requirements.requiredCapabilities = GpuQueueCapability::Transfer;
-        requirements.requiresPrimaryGraphicsQueue = true;
-        return requirements;
-    }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
-    public void accepted(in QueueSubmissionToken token){ this.reservation.acceptReservation(token, this.m_hardwareEnabled && this.m_hardwareReady); }
-    public void discarded(){ this.reservation.discard(); }
-}
-
-class RefractionClassifyTilesGraphTask{
-    private mut RefractionRenderer m_renderer;
-    private in DeferredFrameTargets m_targets;
-    private RayTracingRefractionGraphResources m_resources;
-
-    public RefractionClassifyTilesGraphTask(mut RefractionRenderer renderer, in borrow DeferredFrameTargets targets, in RayTracingRefractionGraphResources resources){
-        this.m_renderer = renderer;
-        this.m_targets = targets;
-        this.m_resources = resources;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        return this.m_renderer.recordRefractionTileClassification(commands, this.m_targets, this.m_resources);
-    }
-}
-
-class RefractionResolveGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private in DeferredFrameTargets m_targets;
-    private RayTracingRefractionGraphResources m_resources;
-    private in b8 m_hardwareReady;
-    private mut b8 m_hardwareLogged;
-    private mut b8 m_screenLogged;
-    private b8 m_diagnostics;
-
-    public RefractionResolveGraphTask(
-        mut RendererRayTracingSystem system,
-        in borrow DeferredFrameTargets targets,
-        in RayTracingRefractionGraphResources resources,
-        in borrow b8 ready,
-        mut b8 hardwareLogged,
-        mut b8 screenLogged,
-        in b8 diagnostics
-    ){
-        this.m_raytracingSystem = system;
-        this.m_targets = targets;
-        this.m_resources = resources;
-        this.m_hardwareReady = ready;
-        this.m_hardwareLogged = hardwareLogged;
-        this.m_screenLogged = screenLogged;
-        this.m_diagnostics = diagnostics;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{
-        GpuTaskCommandRequirements requirements;
-        requirements.requiredCapabilities = GpuQueueCapability::Compute;
-        requirements.requiresPrimaryGraphicsQueue = this.m_diagnostics;
-        return requirements;
-    }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
-    public void accepted(in QueueSubmissionToken token);
 }
 
 class FrameGraphRefractionResolveInputs{
@@ -152,59 +84,6 @@ class FrameGraphRefractionResolve : NoCopy{
         this.m_raytracingSystem = system;
     }
     public Expected<GpuTaskId> declare(in FrameGraphRefractionResolveInputs inputs, mut RayTracingSceneGraphReads sceneReads);
-}
-
-class RefractionClearBufferGraphTask{
-    private Optional<mut GraphicsRuntime> m_graphics;
-    private BufferHandle m_destination;
-    private GpuGraphResourceId m_resource;
-    private Optional<GpuTimingScopeDefinition> m_timingScope;
-    private b8 m_requiresPrimaryGraphicsQueue;
-
-    public RefractionClearBufferGraphTask(
-        mut GraphicsRuntime graphics,
-        in BufferHandle destination,
-        in GpuGraphResourceId resource,
-        in GpuTimingScopeDefinition timingScope,
-        in b8 requiresPrimaryGraphicsQueue
-    ){
-        this.m_graphics.emplace(graphics);
-        this.m_destination = destination;
-        this.m_resource = resource;
-        this.m_timingScope = timingScope;
-        this.m_requiresPrimaryGraphicsQueue = requiresPrimaryGraphicsQueue;
-    }
-
-    public RefractionClearBufferGraphTask(in BufferHandle destination, in GpuGraphResourceId resource, in b8 requiresPrimaryGraphicsQueue){
-        this.m_destination = destination;
-        this.m_resource = resource;
-        this.m_requiresPrimaryGraphicsQueue = requiresPrimaryGraphicsQueue;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{
-        GpuTaskCommandRequirements commands;
-        commands.requiredCapabilities = GpuQueueCapability::Transfer;
-        commands.requiresPrimaryGraphicsQueue = this.m_requiresPrimaryGraphicsQueue;
-        return commands;
-    }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_destination.valid())
-            return false;
-        const GpuGraphResourceId resource = this.m_resource;
-        in GpuTaskRecordContext contextRef = context;
-        if(!CaptureGpuTaskCommandsIfEnabled(contextRef, lambda[in contextRef, in resource](mut GpuCommandIrCapture capture) -> b8{
-            return capture.captureClearBuffer(contextRef.task, contextRef.packet, contextRef.queue, resource, 0u);
-        }))
-            return false;
-        commandList.endRenderPass();
-        Optional<GpuTimingMeasure> timing;
-        if(this.m_graphics.has_value() && this.m_timingScope.has_value()){
-            mut GraphicsRuntime graphics = this.m_graphics.value();
-            timing.emplace(graphics.gpuTiming(), this.m_timingScope.value(), graphics.getDevice(), commandList);
-        }
-        commandList.clearBufferUInt(this.m_destination.deref(), 0u);
-        return !commandList.commandRecordingFailed();
-    }
 }
 
 

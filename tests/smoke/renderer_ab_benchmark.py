@@ -9,7 +9,6 @@ Correctness qualification is separate; this runner never captures framebuffers.
 
 import argparse
 from dataclasses import asdict, dataclass
-import json
 import math
 from pathlib import Path
 import subprocess
@@ -40,7 +39,7 @@ from renderer_benchmark_identity import RendererBenchmarkIdentity
 from smoke_failure_reporting import write_failure_report
 from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import (SmokeFailure, SmokeSkip, build_launch_environment, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
-    require_normal_process_exit, shutdown_logserver_and_collect, window_capture_source_paths, write_status,)
+    require_normal_process_exit, shutdown_logserver_and_collect, window_capture_source_paths, write_json, write_status,)
 
 LIT_RETAINED_REPORT_RANGE = "retained_report_range"
 LIT_WALL_FRAME = "wall_frame"
@@ -133,12 +132,6 @@ def validate_coverage(scopes, workload, report_count, minimum_frames):
             raise SmokeFailure(f"scope {name} sample ratio differs from {multiplier} range(s) per frame")
 
 
-def write_json(path, value):
-    path.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding=LIT_UTF_8)
-
-
-
-
 def acquire_trial(args, arm, workload, block, position, symbols):
     timing_evidence = GpuTimingEvidence(symbols)
     directory = args.output_directory / f"block_{block:02d}_{position:02d}_{arm.name}"
@@ -149,7 +142,7 @@ def acquire_trial(args, arm, workload, block, position, symbols):
     launch_args.executable = arm.executable
     env, overrides = configure_environment(build_launch_environment(launch_args), workload, timing_file)
     write_json(directory / "launch.json", {LIT_ARM: arm.name, LIT_BLOCK: block, LIT_POSITION: position, LIT_EXECUTABLE: str(arm.executable), LIT_RUNTIME: str(arm.runtime), LIT_APPLICATION_ARGS: args.application_arg,
-        "environment_overrides": overrides, "cache_before": RendererBenchmarkIdentity.cache_identity(arm.runtime), "gpu_environment": {key: value for key, value in env.items() if key.startswith("VK_") or key == "NWB_LINUX_BACKEND"}})
+        "environment_overrides": overrides, "cache_before": RendererBenchmarkIdentity.cache_identity(arm.runtime), "gpu_environment": {key: value for key, value in env.items() if key.startswith("VK_") or key == "NWB_LINUX_BACKEND"}}, sort_keys=True, allow_nan=False)
     backend = logserver = process = handle = log_directory = None
     baseline = {}
     pattern = ""
@@ -229,7 +222,7 @@ def acquire_trial(args, arm, workload, block, position, symbols):
                 errors.append(f"window backend cleanup: {error}")
         if errors:
             write_status("; ".join(errors))
-            write_failure_report(write_json, directory / "cleanup_error.json", {"errors": errors})
+            write_failure_report(lambda path, payload: write_json(path, payload, sort_keys=True, allow_nan=False), directory / "cleanup_error.json", {"errors": errors})
             if not primary_failure:
                 raise SmokeFailure("; ".join(errors))
 
@@ -338,7 +331,7 @@ def run(args):
         LIT_APPLICATION_ARGS: args.application_arg, "normalization": "sum(total_ms)/sum(gpu_samples)", "resource_policy": "only canonical contiguous runtime_pipeline_cache segments may mutate",
         "correctness": "qualify each frozen build separately before timing; no image correctness claim from timings"}
     args.output_directory.mkdir(parents=True, exist_ok=True)
-    write_json(args.output_directory / "plan.json", plan)
+    write_json(args.output_directory / "plan.json", plan, sort_keys=True, allow_nan=False)
     if args.plan_only:
         write_status("Frozen A/B plan written; use a new output directory for acquisition")
         return 0
@@ -358,7 +351,7 @@ def run(args):
 
 def _finish_ab_report(args, plan, trials, orders, workload):
     comparison = RendererTrialComparison.compare_trials(trials, orders, workload, args.analysis_seed, args.practical_ms, args.practical_fraction, args.control_floor_ms)
-    write_json(args.output_directory / LIT_REPORT_JSON, {"plan": plan, "trials": trials, LIT_COMPARISON: comparison})
+    write_json(args.output_directory / LIT_REPORT_JSON, {"plan": plan, "trials": trials, LIT_COMPARISON: comparison}, sort_keys=True, allow_nan=False)
     write_status(f"Renderer A/B complete: {args.output_directory / LIT_REPORT_JSON}")
     return 0
 
@@ -378,12 +371,12 @@ def run_paired_trials(args, arms, orders, identities, shared, *, acquire_fn, sta
                     raise SmokeFailure(mismatch_message)
                 signature = trial[LIT_RUNTIME_SIGNATURE]
                 if write_trial_summary:
-                    write_json(Path(trial[LIT_ARTIFACTS]) / "summary.json", trial)
+                    write_json(Path(trial[LIT_ARTIFACTS]) / "summary.json", trial, sort_keys=True, allow_nan=False)
                 trials.append(trial)
-                write_json(args.output_directory / "trials.json", trials)
+                write_json(args.output_directory / "trials.json", trials, sort_keys=True, allow_nan=False)
         return finish_fn(trials)
     except Exception as error:
-        write_failure_report(write_json, args.output_directory / "failure.json", {"error": str(error), LIT_COMPLETED_TRIALS: len(trials)})
+        write_failure_report(lambda path, payload: write_json(path, payload, sort_keys=True, allow_nan=False), args.output_directory / "failure.json", {"error": str(error), LIT_COMPLETED_TRIALS: len(trials)})
         raise
 
 

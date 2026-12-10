@@ -32,228 +32,145 @@ class ShaderEntryPointRange{
     }
 }
 
-[asset("vertex_shader")]
-class VertexShader : IShader{
+class ShaderStageStorage{
     private ShaderEntryPointRange m_entryPoint;
     private Vector<u8> m_bytecode;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::VertexStage, this.m_bytecode);
+    public StringView entryPoint()const{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
+    public in Vector<u8> bytecode()const{ return this.m_bytecode; }
+    public b8 loadBinary(mut IShader shader, in Span<u8> binary, in ShaderType stage){
+        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(shader, binary, stage, this.m_bytecode);
         if(!entryPoint.has_value())
             return false;
         this.m_entryPoint = entryPoint.value();
         return true;
     }
+}
+
+[asset("vertex_shader")]
+class VertexShader : IShader{
+    private ShaderStageStorage m_storage;
+
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::VertexStage); }
 }
 
 [asset("hull_shader")]
 class HullShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::HullStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::HullStage); }
 }
 
 [asset("domain_shader")]
 class DomainShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::DomainStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::DomainStage); }
 }
 
 [asset("geometry_shader")]
 class GeometryShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::GeometryStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::GeometryStage); }
 }
 
 [asset("pixel_shader")]
 class PixelShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::PixelStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::PixelStage); }
 }
 
 [asset("compute_shader")]
 class ComputeShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::ComputeStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::ComputeStage); }
 }
 
 [asset("amplification_shader")]
 class AmplificationShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::AmplificationStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::AmplificationStage); }
 }
 
 [asset("mesh_shader")]
 class MeshShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::MeshStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::MeshStage); }
 }
 
 [asset("ray_generation_shader")]
 class RayGenerationShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::RayGenerationStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::RayGenerationStage); }
 }
 
 [asset("any_hit_shader")]
 class AnyHitShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::AnyHitStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::AnyHitStage); }
 }
 
 [asset("closest_hit_shader")]
 class ClosestHitShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::ClosestHitStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::ClosestHitStage); }
 }
 
 [asset("miss_shader")]
 class MissShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::MissStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::MissStage); }
 }
 
 [asset("intersection_shader")]
 class IntersectionShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::IntersectionStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::IntersectionStage); }
 }
 
 [asset("callable_shader")]
 class CallableShader : IShader{
-    private ShaderEntryPointRange m_entryPoint;
-    private Vector<u8> m_bytecode;
+    private ShaderStageStorage m_storage;
 
-    public StringView entryPoint()const override{ return this.m_entryPoint.view(Span<u8>(this.m_bytecode)); }
-    public in Vector<u8> bytecode()const override{ return this.m_bytecode; }
-    public b8 loadBinary(in Span<u8> binary)override{
-        const Expected<ShaderEntryPointRange> entryPoint = LoadShaderBinaryForStage(this, binary, ShaderType::CallableStage, this.m_bytecode);
-        if(!entryPoint.has_value())
-            return false;
-        this.m_entryPoint = entryPoint.value();
-        return true;
-    }
+    public StringView entryPoint()const override{ return this.m_storage.entryPoint(); }
+    public in Vector<u8> bytecode()const override{ return this.m_storage.bytecode(); }
+    public b8 loadBinary(in Span<u8> binary)override{ return this.m_storage.loadBinary(this, binary, ShaderType::CallableStage); }
 }
 
 

@@ -20,6 +20,7 @@
 
 
 b8 NwbCausticHwWalkRefractiveCandidates<T : INwbCausticBoundaryVisitor>(
+    in GpuAccelStruct tlas,
     in u32 instanceMaterialHeapSlot,
     in VectorSingle origin,
     in VectorSingle direction,
@@ -36,7 +37,7 @@ b8 NwbCausticHwWalkRefractiveCandidates<T : INwbCausticBoundaryVisitor>(
     ray.TMin = minimum;
     ray.TMax = maximum;
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray);
     b8 complete = false;
     [loop] for(u32 candidate = 0u; candidate <= s_ShaderOpticalMaxCandidateEvents; ++candidate){
         if(!query.Proceed()){
@@ -66,6 +67,7 @@ b8 NwbCausticHwWalkRefractiveCandidates<T : INwbCausticBoundaryVisitor>(
 }
 
 class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
+    public GpuAccelStruct tlas;
     public NwbRayTraceMaterialContextSlots materialContext;
 
     public NwbCausticHit traceClosest(in VectorSingle origin, in VectorSingle direction, in f32 tMin, in f32 tMax)const override{
@@ -79,9 +81,9 @@ class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
 
         RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
 #if NWB_RT_CSG_ENABLED
-        query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtShadowBaseInstanceMask, ray);
+        query.TraceRayInline(this.tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtShadowBaseInstanceMask, ray);
 #else
-        query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+        query.TraceRayInline(this.tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
 #endif
         while(query.Proceed()){}
 
@@ -92,11 +94,11 @@ class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
             hit.hit = true;
             hit.instance = query.CommittedInstanceID();
             hit.t = query.CommittedRayT();
-            hit.isRefractive = (NwbHeapRtInstanceMaterials(slots.instanceMaterial)[hit.instance].flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
+            hit.isRefractive = (slots.instanceMaterial[hit.instance].flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
             hit.worldPos = (o3 + d3 * hit.t).xyz;
         }
 #if NWB_RT_CSG_ENABLED
-        hit = NwbCausticCsgClosestAll(slots.csgContext, slots.instanceMaterial, o3, d3, tMin, hit);
+        hit = NwbCausticCsgClosestAll(this.tlas, slots.csgContext.slot, slots.instanceMaterial.slot, o3, d3, tMin, hit);
 #endif
         return hit;
     }
@@ -112,7 +114,7 @@ class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
         ray.TMax = tMax;
 
         RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-        query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray);
+        query.TraceRayInline(this.tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray);
         while(query.Proceed()){}
 
         NwbCausticHit hit;
@@ -135,7 +137,7 @@ class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
                 occRay.TMin = tMin;
                 occRay.TMax = occMax;
                 RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> occQuery;
-                occQuery.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtNonRefractiveInstanceMask, occRay);
+                occQuery.TraceRayInline(this.tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtNonRefractiveInstanceMask, occRay);
                 while(occQuery.Proceed()){}
                 if(occQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
                     hit.hit = false;
@@ -167,10 +169,10 @@ class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
             return false;
 
         NwbCausticCollectVisitor visitor = NwbCausticMakeCollectVisitor(config, origin, direction, reverse, tolerance);
-        if(!NwbCausticHwWalkRefractiveCandidates<NwbCausticCollectVisitor>(this.materialContext.instanceMaterial, origin, direction, minimum, maximum, visitor, result))
+        if(!NwbCausticHwWalkRefractiveCandidates<NwbCausticCollectVisitor>(this.tlas, this.materialContext.instanceMaterial.slot, origin, direction, minimum, maximum, visitor, result))
             return false;
 #if NWB_RT_CSG_ENABLED
-        if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCollectVisitor>(config, this.materialContext.csgContext, origin, direction, minimum, maximum, visitor, result))
+        if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCollectVisitor>(this.tlas, config, this.materialContext.csgContext.slot, origin, direction, minimum, maximum, visitor, result))
             return false;
 #endif
         NwbCausticStoreCollectResults(visitor, events, eventCount, boundary, tolerance);
@@ -195,10 +197,10 @@ class NwbCausticHwTraceBackend : INwbCausticTraceBackend{
             return false;
 
         NwbCausticCheckBoundaryVisitor visitor = NwbCausticMakeCheckBoundaryVisitor(config, origin, direction, expectedInstance, hasFirst, firstEvent, candidateCount, boundary, outOptical);
-        if(!NwbCausticHwWalkRefractiveCandidates<NwbCausticCheckBoundaryVisitor>(this.materialContext.instanceMaterial, origin, direction, minimum, maximum, visitor, result))
+        if(!NwbCausticHwWalkRefractiveCandidates<NwbCausticCheckBoundaryVisitor>(this.tlas, this.materialContext.instanceMaterial.slot, origin, direction, minimum, maximum, visitor, result))
             return false;
 #if NWB_RT_CSG_ENABLED
-        if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCheckBoundaryVisitor>(config, this.materialContext.csgContext, origin, direction, minimum, maximum, visitor, result))
+        if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCheckBoundaryVisitor>(this.tlas, config, this.materialContext.csgContext.slot, origin, direction, minimum, maximum, visitor, result))
             return false;
 #endif
         NwbCausticStoreCheckBoundaryResults(visitor, hasFirst, firstEvent, candidateCount, boundary, outOptical);

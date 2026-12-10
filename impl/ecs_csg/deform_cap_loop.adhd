@@ -44,20 +44,18 @@ void PrependCsgDeformBoundaryVertexEdge(
     ++entry.degree;
 }
 
-b8 BuildCsgDeformBoundaryAdjacency(in Span<CsgDeformCutLoopEdge> edges, mut CsgDeformBoundaryAdjacency outAdj){
+void BuildCsgDeformBoundaryAdjacency(in Span<CsgDeformCutLoopEdge> edges, mut CsgDeformBoundaryAdjacency outAdj){
     outAdj.vertexHeads.clear();
     outAdj.vertexHeads.reserve(edges.size() + s_ReserveSlack);
     outAdj.nextForFirst.clear();
     outAdj.nextForFirst.resize(edges.size(), usize.max);
     outAdj.nextForSecond.clear();
     outAdj.nextForSecond.resize(edges.size(), usize.max);
-    b8 hasSelfLoop = false;
     for(usize reverseStep = edges.size(); reverseStep > 0u; --reverseStep){
         const usize edgeIndex = reverseStep - 1u;
         in CsgDeformCutLoopEdge edge = edges[edgeIndex];
         PrependCsgDeformBoundaryVertexEdge(outAdj.vertexHeads, edge.first, edgeIndex, outAdj.nextForFirst);
         if(edge.first == edge.second){
-            hasSelfLoop = true;
             const auto found = outAdj.vertexHeads.find(edge.first);
             if(found != outAdj.vertexHeads.end())
                 ++found.value().degree;
@@ -65,7 +63,6 @@ b8 BuildCsgDeformBoundaryAdjacency(in Span<CsgDeformCutLoopEdge> edges, mut CsgD
         }
         PrependCsgDeformBoundaryVertexEdge(outAdj.vertexHeads, edge.second, edgeIndex, outAdj.nextForSecond);
     }
-    return !hasSelfLoop;
 }
 
 void EnqueueIncidentCsgDeformEdges(

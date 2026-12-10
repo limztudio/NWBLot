@@ -82,6 +82,15 @@ struct CooperativeVectorMatrixLayoutDesc{
     CooperativeVectorDataType::Enum type = CooperativeVectorDataType::UInt8;
 
     CooperativeVectorMatrixLayout::Enum layout = CooperativeVectorMatrixLayout::RowMajor;
+
+
+public:
+    constexpr CooperativeVectorMatrixLayoutDesc& setBuffer(Buffer& value)noexcept{ buffer = &value; return *this; }
+    constexpr CooperativeVectorMatrixLayoutDesc& setOffset(u64 value)noexcept{ offset = value; return *this; }
+    constexpr CooperativeVectorMatrixLayoutDesc& setSize(usize value)noexcept{ size = value; return *this; }
+    constexpr CooperativeVectorMatrixLayoutDesc& setStride(usize value)noexcept{ stride = value; return *this; }
+    constexpr CooperativeVectorMatrixLayoutDesc& setType(CooperativeVectorDataType::Enum value)noexcept{ type = value; return *this; }
+    constexpr CooperativeVectorMatrixLayoutDesc& setLayout(CooperativeVectorMatrixLayout::Enum value)noexcept{ layout = value; return *this; }
 };
 
 struct CooperativeVectorConvertMatrixLayoutDesc{

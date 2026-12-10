@@ -38,6 +38,7 @@ class Buffer final : public RefCounter<GraphicsResource>{
     friend class TrackedCommandBuffer;
     friend class VulkanAllocator;
     friend class UploadManager;
+    friend class GraphUploadStagingPool;
     friend class ShaderTable;
 
     friend VkDeviceAddress VulkanDetail::GetBufferDeviceAddress(Buffer* bufferResource, u64 offset)noexcept;
@@ -56,6 +57,7 @@ public:
     [[nodiscard]] GpuVirtualAddress getGpuVirtualAddress()const noexcept{ return m_deviceAddress; }
 
     [[nodiscard]] u16 getDeviceGeneration()const noexcept{ return m_context.deviceGeneration; }
+    [[nodiscard]] u64 getResourceInstanceId()const noexcept{ return m_resourceInstanceId; }
     [[nodiscard]] ResourceQueueAdmissionSnapshot getQueueAdmissionSnapshot()const noexcept{
         return ResourceQueueAdmissionSnapshot{
             .queueFamilyIndices = m_bufferQueueFamilyIndices.empty() ? nullptr : m_bufferQueueFamilyIndices.data(),
@@ -94,6 +96,7 @@ private:
     b8 m_persistentlyMapped = false;
     b8 m_requiresInvalidate = false;
     b8 m_managed = true;
+    const u64 m_resourceInstanceId;
     const VulkanContext& m_context;
     VulkanAllocator& m_allocator;
 };
@@ -151,6 +154,7 @@ public:
     [[nodiscard]] const TextureDesc& getCreationDescription()const noexcept{ return m_creationDesc; }
     [[nodiscard]] b8 descriptionMatchesCreation()const noexcept;
     [[nodiscard]] u16 getDeviceGeneration()const noexcept{ return m_context.deviceGeneration; }
+    [[nodiscard]] u64 getResourceInstanceId()const noexcept{ return m_resourceInstanceId; }
     [[nodiscard]] ResourceQueueAdmissionSnapshot getQueueAdmissionSnapshot()const noexcept{
         return ResourceQueueAdmissionSnapshot{
             .queueFamilyIndices = m_imageQueueFamilyIndices.empty() ? nullptr : m_imageQueueFamilyIndices.data(),
@@ -208,6 +212,7 @@ private:
 
     const b8 m_creationInitialStateKnown;
     b8 m_managed = true;
+    const u64 m_resourceInstanceId;
     const VulkanContext& m_context;
     VulkanAllocator& m_allocator;
 };
@@ -229,6 +234,8 @@ public:
 
 public:
     [[nodiscard]] const TextureDesc& getDescription()const noexcept{ return m_desc; }
+    [[nodiscard]] u16 getDeviceGeneration()const noexcept{ return m_context.deviceGeneration; }
+    [[nodiscard]] CpuAccessMode::Enum getCpuAccess()const noexcept{ return m_cpuAccess; }
 
 
 private:

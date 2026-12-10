@@ -9,18 +9,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const Name s_RenderNameECSRenderReflectionClassify = "ECSRender_ReflectionClassify";
-const Name s_RenderNameECSRenderReflectionBuildArgs = "ECSRender_ReflectionBuildArgs";
-const Name s_RenderNameECSRenderReflectionBuildOpticalArgs = "ECSRender_ReflectionBuildOpticalArgs";
-const Name s_RenderNameECSRenderReflectionDepthReduce = "ECSRender_ReflectionDepthReduce";
-const Name s_RenderNameECSRenderReflectionOpticalHardware = "ECSRender_ReflectionOpticalHardware";
-const Name s_RenderNameECSRenderReflectionFastOpticalHardware = "ECSRender_ReflectionFastOpticalHardware";
-const Name s_RenderNameECSRenderReflectionHardware = "ECSRender_ReflectionHardware";
-const Name s_RenderNameECSRenderReflectionUnspecifiedOpticalHardware = "ECSRender_ReflectionUnspecifiedOpticalHardware";
-const Name s_RenderNameECSRenderReflectionCsgBuildArgs = "ECSRender_ReflectionCsgBuildArgs";
-const Name s_RenderNameECSRenderReflectionCsgOpticalHardware = "ECSRender_ReflectionCsgOpticalHardware";
-const Name s_RenderNameECSRenderReflectionCsgHardware = "ECSRender_ReflectionCsgHardware";
-const Name s_RenderNameECSRenderReflectionCsgUnspecifiedOpticalHardware = "ECSRender_ReflectionCsgUnspecifiedOpticalHardware";
 const u32 s_ReflectionDefaultTemporalMaxSamples = 16u;
 const u32 s_ReflectionDefaultSpatialRadius = 2u;
 const u32 s_ReflectionDefaultMaxHardwareRaysPerFrame = 262144u;
@@ -42,19 +30,6 @@ const u64 s_ReflectionFeedbackEntryBytes = 4u;
 const u64 s_ReflectionFeedbackMaxCount = 0xffffffffull;
 const u32 s_ReflectionFeedbackWriteEnabled = 1u;
 const u32 s_ReflectionFeedbackPreviousValid = 2u;
-const StringView s_ReflectionHwOpticalVariant = "NWB_REFLECTION_HW_VARIANT=1";
-const StringView s_ReflectionHwPlainVariant = "NWB_REFLECTION_HW_VARIANT=0";
-const StringView s_ReflectionHwUnspecifiedVariant = "NWB_REFLECTION_HW_VARIANT=2";
-const StringView s_ReflectionHwFastOpticalVariant = "NWB_REFLECTION_HW_VARIANT=3";
-const StringView s_ReflectionBuildArgsVariant = "NWB_REFLECTION_OPTICAL_ARGS=0;NWB_RT_CSG_ENABLED=0";
-const StringView s_ReflectionOpticalBuildArgsVariant = "NWB_REFLECTION_OPTICAL_ARGS=1;NWB_RT_CSG_ENABLED=0";
-const StringView s_ReflectionCsgBuildArgsVariant = "NWB_REFLECTION_OPTICAL_ARGS=0;NWB_RT_CSG_ENABLED=1";
-const StringView s_ReflectionHwCsgOpticalVariant = "NWB_REFLECTION_HW_VARIANT=5";
-const StringView s_ReflectionHwCsgPlainVariant = "NWB_REFLECTION_HW_VARIANT=4";
-const StringView s_ReflectionHwCsgUnspecifiedVariant = "NWB_REFLECTION_HW_VARIANT=6";
-const StringView s_ReflectionSpatialRadius1Variant = "NWB_REFLECTION_SPATIAL_RADIUS=1";
-const StringView s_ReflectionSpatialRadius2Variant = "NWB_REFLECTION_SPATIAL_RADIUS=2";
-const StringView s_ReflectionSpatialRadius3Variant = "NWB_REFLECTION_SPATIAL_RADIUS=3";
 const StringView s_ReflectionHardwareResolveTaskLabel = "Reflection Hardware Resolve";
 const Name s_ReflectionOpaqueHistoryName = "engine/reflection/opaque_history";
 const Name s_ReflectionOpaqueSpatialName = "engine/reflection/opaque_spatial";
@@ -93,7 +68,6 @@ const StringView s_ReflectionParametersUploadTaskLabel = "Reflection Parameters 
 const StringView s_ReflectionClearCountersTaskLabel = "Reflection Clear Counters";
 const StringView s_ReflectionClassifyTaskLabel = "Reflection Classify";
 const StringView s_ReflectionBuildArgsTaskLabel = "Reflection Build Arguments";
-const StringView s_ReflectionHardwareFastTaskLabel = "Reflection Hardware Fast Resolve";
 const StringView s_ReflectionBuildOpticalArgsTaskLabel = "Reflection Build Optical Arguments";
 
 enum<u8> ReflectionDispatchStage{
@@ -114,8 +88,8 @@ class ReflectionSampleBase{
 }
 
 class ReflectionCompositeInputs{
-    public u32 opaqueRadianceSlot = 0xffffffffu;
-    public u32 glassRadianceSlot = 0xffffffffu;
+    public GpuTexture2D<f32x4> opaqueRadiance;
+    public GpuTexture2D<f32x4> glassRadiance;
     public ReflectionDebugView debugView = ReflectionDebugView::None;
 }
 
@@ -152,27 +126,25 @@ class ReflectionFeedbackExtent{
 
 class ReflectionDepthPyramidMip{
     public Name taskIdentity = s_NameNone;
-    public u32 sampledSlot = 0u;
-    public u32 storageSlot = 0u;
+    public GpuTexture2D<f32x4> sampled;
+    public GpuRWTexture2D<f32x4> storage;
     public u32 width = 0u;
     public u32 height = 0u;
 }
 
 class ReflectionRadianceBinding{
     public ReflectionRadianceBinding(){
-        this.sampledSlot = 0u;
-        this.storageSlot = 0u;
     }
 
-    public ReflectionRadianceBinding(in TextureHandle inTexture, in u32 inSampledSlot, in u32 inStorageSlot){
+    public ReflectionRadianceBinding(in TextureHandle inTexture, in GpuTexture2D<f32x4> inSampled, in GpuRWTexture2D<f32x4> inStorage){
         this.texture = inTexture;
-        this.sampledSlot = inSampledSlot;
-        this.storageSlot = inStorageSlot;
+        this.sampled = inSampled;
+        this.storage = inStorage;
     }
 
     public TextureHandle texture;
-    public u32 sampledSlot;
-    public u32 storageSlot;
+    public GpuTexture2D<f32x4> sampled;
+    public GpuRWTexture2D<f32x4> storage;
 }
 
 class ReflectionFeedbackBinding{
@@ -200,8 +172,8 @@ class ReflectionDepthPyramidSnapshot{
     public TextureHandle texture;
     public Array<ReflectionDepthPyramidMip, s_ReflectionMaxDepthMips> mips;
     public u32 mipCount = 0u;
-    public u32 sampledSlot = 0u;
-    public u32 sourceDepthSlot = 0u;
+    public GpuTexture2D<f32x4> sampled;
+    public GpuTexture2D<f32x4> sourceDepth;
     public b8 pipelineReady = false;
 }
 

@@ -220,7 +220,6 @@ extern class TextureDesc{
     TextureDesc setHeight(...);
     TextureDesc setInitialState(...);
     TextureDesc setIsRenderTarget(...);
-    TextureDesc setIsTypeless(...);
     TextureDesc setIsUAV(...);
     TextureDesc setKeepInitialState(...);
     TextureDesc setMipLevels(...);
@@ -306,6 +305,16 @@ extern u64 TextureSubresourceSetRangeEnd(in isize a0, in isize a1, in isize a2);
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+[cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::GpuUploadStagingPoolStatistics")]
+extern class GpuUploadStagingPoolStatistics{
+    u64 totalChunkCount;
+    u64 retiredChunkCount;
+    u64 totalAllocatedBytes;
+    u64 totalSliceCount;
+    u64 recycledChunkCount;
+    u64 evictedChunkCount;
+};
 
 [cpp_header("<core/graphics/rhi/resource.h>"), cpp_name("::NWB::Core::TextureSubresourceSet::s_AllArraySlices")]
 extern const u32 s_AllArraySlices;

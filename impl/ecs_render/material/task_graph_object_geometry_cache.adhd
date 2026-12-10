@@ -3,7 +3,6 @@
 
 
 #include <impl/ecs_render/kernel/graphics_prefix_timing_ticket.adhd>
-#include <impl/ecs_render/kernel/task_graph_barrier_task.adhd>
 #include <impl/ecs_render/material/material_system.adhd>
 #include <impl/ecs_render/mesh/mesh_system.adhd>
 #include <impl/ecs_render/material/task_graph_resource_sets.adhd>
@@ -43,39 +42,13 @@ class ObjectGeometryDecodeIdentity{
     }
 }
 
-class ObjectGeometryDecodeGraphTask{
-    public mut RendererMaterialSystem materialSystem;
-    public mut RendererMeshSystem meshSystem;
+class ObjectGeometryDecodePayload{
     public MaterialPassDrawItem draw;
     public MeshFrameBindingSnapshot frameBindings;
-    public GraphicsPrefixTimingTicket timingTicket;
-    public Optional<in GraphicsPrefixTimingTicket> rebindableTimingTicket;
 
-    public ObjectGeometryDecodeGraphTask(mut RendererMaterialSystem materials, mut RendererMeshSystem meshes, in MaterialPassDrawItem draw, in MeshFrameBindingSnapshot bindings){
-        this.materialSystem = materials;
-        this.meshSystem = meshes;
+    public ObjectGeometryDecodePayload(in MaterialPassDrawItem draw, in MeshFrameBindingSnapshot frameBindings){
         this.draw = draw;
-        this.frameBindings = bindings;
-    }
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext recordContext)const{
-        GraphicsPrefixTimingTicket ticket = this.timingTicket;
-        if(this.rebindableTimingTicket.has_value())
-            ticket = this.rebindableTimingTicket.value();
-        Optional<GpuTimingTicketRecordingScope> timing;
-        if(ticket.has_value())
-            timing.emplace(ticket.value());
-        commands.endRenderPass();
-        const ViewportState viewport = ViewportState();
-        MaterialPassDrawContext context(commands, viewport, this.frameBindings, MaterialPipelinePass::Opaque, true, true, true);
-        if(!this.materialSystem.recordObjectGeometryDecode(context, this.draw))
-            return false;
-        return true;
-    }
-    public void accepted(in QueueSubmissionToken token){
-        in MaterialPassMeshResourceSnapshot mesh = this.draw.mesh();
-        if(!this.meshSystem.confirmObjectGeometryCache(this.draw.meshKey, mesh.sourceBuffers, mesh.objectGeometryCache, mesh.runtimeMesh))
-            return;
+        this.frameBindings = frameBindings;
     }
 }
 
@@ -124,16 +97,44 @@ class ObjectGeometryCacheGraph : NoCopy{
         const usize stride = size_of<NwbMeshInstanceData>();
         gathered.value().push_back(ReadBufferUse(instances, BufferRange(ComputeObjectGeometryInstanceByteOffset(draw[0u].instanceIndex, stride), stride)));
         gathered.value().push_back(WriteUse(resource, ResourceStates::UnorderedAccess));
-        gathered.value().push_back(ReadUse(resource, s_ObjectGeometryRasterState));
         const Expected<Name> identity = FormatObjectGeometryDecodeIdentity(this.m_entries.size());
         if(!identity.has_value())
             return MakeUnexpected(Failure());
         GpuTaskDesc desc = TaskDesc(identity.value(), s_ObjectGeometryDecodeMarkerLabel);
         desc.setDependency(dependency).setResourceUses(gathered.value());
-        ObjectGeometryDecodeGraphTask decode(this.m_materialSystem, this.m_meshSystem, draw[0u], bindings);
-        decode.timingTicket = ticket;
-        decode.rebindableTimingTicket = rebindable;
-        return this.m_graph.addPreparedPayloadTask(desc, decode);
+        const SharedPool decodePool = SharedPool();
+        const auto payloadResult = decodePool.make<ObjectGeometryDecodePayload>(draw[0u], bindings);
+        if(!payloadResult.has_value())
+            return MakeUnexpected(Failure());
+        const Shared<ObjectGeometryDecodePayload> decodePayload = payloadResult.value();
+        mut RendererMaterialSystem materialSystemRef = this.m_materialSystem;
+        mut RendererMeshSystem meshSystemRef = this.m_meshSystem;
+        GpuGraphComputePass decodePass(
+            this.m_graph,
+            desc,
+            this.m_materialSystem.graphics(),
+            this.m_materialSystem.kernelPipelineCache()
+        );
+        decodePass.endRenderPassBeforeLaunch();
+        if(rebindable.has_value())
+            decodePass.setRebindableTimingTicket(rebindable.value());
+        else if(ticket.has_value())
+            decodePass.setTimingTicket(ticket.value());
+        decodePass.setAccepted(
+            lambda[mut meshSystemRef, in decodePayload](in QueueSubmissionToken token) -> void{
+                in MaterialPassDrawItem drawItem = decodePayload.deref().draw;
+                in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
+                meshSystemRef.confirmObjectGeometryCache(drawItem.meshKey, mesh.sourceBuffers, mesh.objectGeometryCache, mesh.runtimeMesh);
+            }
+        );
+        return decodePass.submitBatch(
+            lambda[mut materialSystemRef, in decodePayload](mut GpuKernelCommandContext cmdContext, in GpuTaskRecordContext recordContext) -> b8{
+                const ViewportState viewport = ViewportState();
+                in ObjectGeometryDecodePayload payload = decodePayload.deref();
+                MaterialPassDrawContext context(cmdContext.commandList(), viewport, payload.frameBindings, MaterialPipelinePass::Opaque, true);
+                return materialSystemRef.recordObjectGeometryDecode(context, payload.draw);
+            }
+        );
     }
 
     public b8 prepare(
@@ -226,7 +227,7 @@ class ObjectGeometryCacheGraph : NoCopy{
         }
         GpuTaskDesc ready = TaskDesc(identity.value(), s_ObjectGeometryReadyMarkerLabel);
         ready.setDependencies(producers).setResourceUses(cacheReads);
-        const auto result = this.m_graph.addPayloadTask(ready, BarrierOnlyGraphTask());
+        const auto result = this.m_graph.addBarrierTask(ready);
         if(!result.has_value()){
             dependency = GpuTaskId();
             return false;

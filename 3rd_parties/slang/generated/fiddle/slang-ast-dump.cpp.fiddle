@@ -646,6 +646,12 @@
         SLANG_UNUSED(context);
         dump_(static_cast<Modifier*>(node), context);
     }
+    static void dump_(PerPrimitiveModifier * node, ASTDumpContext & context)
+    {
+        SLANG_UNUSED(node);
+        SLANG_UNUSED(context);
+        dump_(static_cast<Modifier*>(node), context);
+    }
     static void dump_(HLSLEffectSharedModifier * node, ASTDumpContext & context)
     {
         SLANG_UNUSED(node);

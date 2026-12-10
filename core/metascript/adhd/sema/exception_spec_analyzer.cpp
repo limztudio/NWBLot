@@ -226,16 +226,6 @@ namespace __hidden_adhd_exception_spec_analyzer{
     return false;
 }
 
-[[nodiscard]] const TypeRef* UnwrapArrayElementType(const SymbolTable& symbols, const TypeRef* type)noexcept{
-    const TypeRef* checkType = symbols.unwrapTypeAlias(type);
-    while(checkType && !symbols.hasTypeSymbol(checkType->name) && IsFixedArrayContainerType(checkType->name)){
-        if(checkType->templateArgs.empty() || !checkType->templateArgs[0].type)
-            return nullptr;
-        checkType = symbols.unwrapTypeAlias(checkType->templateArgs[0].type);
-    }
-    return checkType;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1045,7 +1035,7 @@ void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const M
             return;
         }
         if(const BuiltinReceiverMethodInfo* inheritedRecv = m_symbols.findInheritedBuiltinReceiverMethod(ownerClass, nullptr, expr.lhs->text)){
-            if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(inheritedRecv->receiverTypeName, expr.lhs->text)){
+            if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(inheritedRecv->receiverTypeName, expr.lhs->text, expr.arguments.size())){
                 if(sig->allowsCppUnwind)
                     graph.markUnwinds(currentNode);
             }
@@ -1065,6 +1055,10 @@ void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const M
         && expr.lhs->scopeChain.size() == 2u
         && m_checker.isUnshadowedTypeScopeAccess(scope, expr.lhs->scopeChain[0])
     ){
+        if(const GpuVariantTargetInfo* vt = m_symbols.findGpuVariantTarget(expr.lhs->scopeChain[0])){
+            if(expr.lhs->scopeChain[1] == "VariantName" || m_symbols.findGpuVariantStage(*vt, expr.lhs->scopeChain[1]) != nullptr)
+                return;
+        }
         const MStringView scopeName = m_symbols.resolveBaseTypeName(expr.lhs->scopeChain[0]);
         const MStringView memberName = expr.lhs->scopeChain[1];
         if(const ClassDecl* scopedCls = m_symbols.findClass(scopeName)){
@@ -1115,7 +1109,7 @@ void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const M
                 return;
             }
             if(const BuiltinReceiverMethodInfo* inheritedRecv = m_symbols.findInheritedBuiltinReceiverMethod(cls, nullptr, mName)){
-                if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(inheritedRecv->receiverTypeName, mName)){
+                if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(inheritedRecv->receiverTypeName, mName, expr.arguments.size())){
                     if(sig->allowsCppUnwind)
                         graph.markUnwinds(currentNode);
                 }
@@ -1156,7 +1150,7 @@ void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const M
                 graph.markUnwinds(currentNode);
                 return;
             }
-            if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(recvBase, mName)){
+            if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(recvBase, mName, expr.arguments.size())){
                 if(sig->allowsCppUnwind)
                     graph.markUnwinds(currentNode);
                 return;
@@ -1164,6 +1158,10 @@ void ExceptionSpecAnalyzer::analyzeCallExpr(const ClassDecl* ownerClass, const M
             if(const BuiltinReceiverMethodInfo* recvMethod = FindBuiltinReceiverMethod(recvBase, mName)){
                 if(recvMethod->allowsCppUnwind)
                     graph.markUnwinds(currentNode);
+                return;
+            }
+            if(expr.useAdhdSwap || (mName == "swap" && !m_symbols.hasTypeSymbol(recvBase) && SymbolTable::IsArenaBackedContainer(recvBase))){
+                graph.markUnwinds(currentNode);
                 return;
             }
             if(const BuiltinMemberMethodInfo* memberMethod = FindBuiltinMemberMethod(mName)){
@@ -1281,7 +1279,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                 continue;
             if(m_symbols.resolveRefMode(field->type) != ParamPassingMode::None)
                 continue;
-            const TypeRef* checkType = __hidden_adhd_exception_spec_analyzer::UnwrapArrayElementType(m_symbols, field->type);
+            const TypeRef* checkType = UnwrapArrayElementType(m_symbols, field->type);
             if(!checkType)
                 continue;
             const MStringView baseFieldType = m_symbols.resolveBaseTypeName(checkType->name);
@@ -1658,7 +1656,7 @@ void ExceptionSpecAnalyzer::analyze(TranslationUnit& unit)const{
                                 return;
                             }
                             if(!m_symbols.hasTypeSymbol(recvBase)){
-                                if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(recvBase, mName)){
+                                if(const BuiltinReceiverSignatureInfo* sig = FindBuiltinReceiverSignature(recvBase, mName, expr.arguments.size())){
                                     if(sig->allowsCppUnwind)
                                         outAbort = true;
                                     return;

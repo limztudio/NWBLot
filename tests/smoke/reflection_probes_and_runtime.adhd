@@ -211,7 +211,7 @@ class ReflectionSmokeConfiguration{
         this.settingsData.environmentTop = f32x3u(0.0f, 0.0f, 0.0f);
         this.settingsData.environmentBottom = f32x3u(0.0f, 0.0f, 0.0f);
         this.settingsData.maxHardwareRaysPerFrame = 2u * 960u * 720u;
-        this.settingsData.diagnosticsEnabled = true;
+        this.debugOptionsData.diagnosticsEnabled = true;
         this.settingsData.temporalEnabled = extendedCase && !opticalCase && !feedbackCase;
         this.settingsData.spatialFilterEnabled = false;
         this.settingsData.traceMode = ReflectionTraceMode::Hardware;
@@ -219,7 +219,7 @@ class ReflectionSmokeConfiguration{
         if(extendedCase && !opticalCase)
             this.m_targetSamples = 64u;
 
-        b8 diagnosticsEnabled = this.settingsData.diagnosticsEnabled;
+        b8 diagnosticsEnabled = this.debugOptionsData.diagnosticsEnabled;
         b8 screenFeedbackEnabled = this.settingsData.screenFeedbackEnabled;
         b8 temporalEnabled = this.settingsData.temporalEnabled;
         b8 spatialFilterEnabled = this.settingsData.spatialFilterEnabled;
@@ -240,7 +240,7 @@ class ReflectionSmokeConfiguration{
         )
             return false;
 
-        this.settingsData.diagnosticsEnabled = diagnosticsEnabled;
+        this.debugOptionsData.diagnosticsEnabled = diagnosticsEnabled;
         this.settingsData.screenFeedbackEnabled = screenFeedbackEnabled;
         this.settingsData.temporalEnabled = temporalEnabled;
         this.settingsData.spatialFilterEnabled = spatialFilterEnabled;
@@ -302,16 +302,16 @@ class ReflectionSmokeConfiguration{
         if(debugText.has_value()){
             const StringView debugView = StringView(debugText.value());
             if(debugView == "source")
-                this.settingsData.debugView = ReflectionDebugView::TraceSource;
+                this.debugOptionsData.debugView = ReflectionDebugView::TraceSource;
             else if(debugView == "confidence")
-                this.settingsData.debugView = ReflectionDebugView::Confidence;
+                this.debugOptionsData.debugView = ReflectionDebugView::Confidence;
             else if(debugView != "none"){
                 error("ReflectionSmokeProject: unknown debug view '{}'", debugView);
                 return false;
             }
         }
 
-        if(!renderer.setReflectionSettings(this.settingsData))
+        if(!renderer.setReflectionSettings(this.settingsData) || !renderer.setReflectionDebugOptions(this.debugOptionsData))
             return false;
 
         u32 feedbackVal = 0u;
@@ -336,6 +336,7 @@ class ReflectionSmokeConfiguration{
     }
 
     public ReflectionSettings settings()const{ return this.settingsData; }
+    public ReflectionDebugOptions debugOptions()const{ return this.debugOptionsData; }
     public u32 targetSamples()const{ return this.m_targetSamples; }
     public u32 postResetSamples()const{ return this.m_postResetSamples; }
     public u32 requestedSeed()const{ return this.m_requestedSeed; }
@@ -344,6 +345,7 @@ class ReflectionSmokeConfiguration{
     public b8 freshFinalState()const{ return this.m_freshFinalState; }
 
     public ReflectionSettings settingsData = ReflectionSettings();
+    public ReflectionDebugOptions debugOptionsData = ReflectionDebugOptions();
     private u32 m_targetSamples = 16u;
     private u32 m_postResetSamples = 1u;
     private u32 m_requestedSeed = 0u;
@@ -361,7 +363,7 @@ class ReflectionSpatialOwnerProbe{
         this.m_radii[3u] = 1u;
     }
 
-    public b8 configure(in StringView selection, mut ReflectionSettings settings){
+    public b8 configure(in StringView selection, mut ReflectionSettings settings, in ReflectionDebugOptions debugOptions){
         if(selection == "fresh1")
             this.m_radii[0u] = 1u;
         else if(selection == "fresh2")
@@ -381,7 +383,7 @@ class ReflectionSpatialOwnerProbe{
 
         if(
             settings.traceMode != ReflectionTraceMode::Hardware
-            || !settings.diagnosticsEnabled
+            || !debugOptions.diagnosticsEnabled
             || !settings.temporalEnabled
             || settings.temporalMaxSamples != 1u
             || !settings.spatialFilterEnabled
@@ -750,8 +752,9 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
         }
         if(cpuDiagnostics){
             const ReflectionSettings curSettings = this.m_configuration.settings();
+            const ReflectionDebugOptions curDebugOptions = this.m_configuration.debugOptions();
             if(
-                curSettings.diagnosticsEnabled
+                curDebugOptions.diagnosticsEnabled
                 || curSettings.temporalEnabled
                 || curSettings.spatialFilterEnabled
                 || curSettings.screenFeedbackEnabled
@@ -774,7 +777,7 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
             }
             const StringView selectionView = StringView(spatialOwnerSelection.value());
             if(
-                !this.m_spatialOwnerProbe.configure(selectionView, this.m_configuration.settingsData)
+                !this.m_spatialOwnerProbe.configure(selectionView, this.m_configuration.settingsData, this.m_configuration.debugOptionsData)
                 || !SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setReflectionSettings(this.m_configuration.settingsData)
             )
                 return false;
@@ -1020,7 +1023,7 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
     }
 
     private void reportCsgSlicePackets(){
-        if(!this.m_csgOpticalCase || !this.m_configuration.settings().diagnosticsEnabled || this.m_hasCsgContextProbe)
+        if(!this.m_csgOpticalCase || !this.m_configuration.debugOptions().diagnosticsEnabled || this.m_hasCsgContextProbe)
             return;
         const u64 frame = this.m_context.graphics.getFrameIndex();
         if(frame < 3u || frame - 1u == this.m_slicePacketSourceFrame)
@@ -1058,7 +1061,7 @@ class ReflectionSmokeProjectImpl : IProjectEntryCallbacks, ISmokeCapturePredicat
 
         FramebufferCaptureOptions options = FramebufferCaptureOptions();
         if(this.m_extendedCase || this.m_configuration.feedbackCapture()){
-            if(!this.m_configuration.settings().diagnosticsEnabled){
+            if(!this.m_configuration.debugOptions().diagnosticsEnabled){
                 if(ReadSmokeEnvironmentString(s_ReflectionCapturePathEnv).has_value()){
                     error("ReflectionSmokeProject: controlled completed-state capture requires diagnostics");
                     return false;

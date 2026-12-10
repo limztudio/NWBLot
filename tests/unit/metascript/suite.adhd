@@ -1241,7 +1241,7 @@ void VerifyAdhdCompiler_CompilesExternHeaderAndDeclEdgeCases(){
 
 void VerifyAdhdCompiler_CompilesModularClassEdgeCases(){
     AdhdTestArena arena = AdhdTestArena();
-    ExpectCompileFailsWithMessage(arena, "[modular]\r\nclass BadModular {\r\n    public void step();\r\n}\r\n", "impl/bad_modular.adhd", "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
+    ExpectCompileFailsWithMessage(arena, "[modular]\r\nclass BadModular {\r\n    public void step();\r\n}\r\n", "impl/bad_modular.adhd", "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'");
     ExpectCompileFails(arena, "class BadTmpl<T> {\r\n    public T item;\r\n    public void act(in T val);\r\n}\r\n", "impl/bad_tmpl_bodyless.adhd");
     ExpectCompileFails(arena, "[subsystem(\"bad\")]\r\nclass BadSub {\r\n    public void act();\r\n}\r\n", "impl/bad_sub.adhd");
     ExpectCompileFails(arena, "[subsystem(\"marker_sub\")]\r\nclass MarkerSub {\r\n}\r\n", "impl/marker_sub_missing_cfg.adhd");
@@ -1644,13 +1644,13 @@ void RunCoreCppHeaderImportVerification(){
         arena,
         "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(borrow_view)]\nextern class BadFlagsCls;",
         "impl/edge_cases/bad_extern_flags.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
         "[cpp_header(\"<tests/unit/metascript/extern_trait_fixtures.h>\"), cpp_flags(non_thread_safe)]\nextern class BadNtsCls;",
         "impl/edge_cases/bad_extern_nts_flags.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
@@ -1716,13 +1716,13 @@ void VerifyAdhdCompiler_ProhibitsOrderedAttributeAndAutoPreservesDependentFieldO
         arena,
         "[ordered]\r\nclass BadOrdered {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_ordered.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
         "[layout(8)]\r\nclass BadLayout {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_layout.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
 
     const StringView alignedRecordSource = "[align(16)]\r\nclass AlignedRecord {\r\n    public u8 tag = 0u;\r\n    public u32 value = 0u;\r\n}\r\n";
@@ -1801,7 +1801,7 @@ void VerifyAdhdCompiler_ProhibitsMoveOnlyAttributeAndSupportsMoveOnlyBaseClass()
         arena,
         "[move_only]\r\nclass BadAttr : MoveOnly {\r\n    public u32 x = 0u;\r\n}\r\n",
         "impl/test_bad_move_only_attr.adhd",
-        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', 'material_constant', 'material_mutable', 'material_interface', 'material_context', 'material_instance', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
+        "unsupported attribute on class; expected 'align(alignment)', 'friend(...)', 'serialize', 'reflect', 'arena', 'extensible', 'gpu_pipeline', pipeline state attributes, 'material_*', 'asset(\"...\")', 'system(\"...\")', 'subsystem(\"...\")', or 'component(\"...\")'"
     );
     ExpectCompileFailsWithMessage(
         arena,
@@ -2014,6 +2014,180 @@ void VerifyAdhdCompiler_CanonicalLibclangImportAndArenaLikeTraitContract(){
     EXPECT_NE(contractCpp.find("::MyExt::UnconstrainedFakeArenaProbe(x)"), usize.max);
 }
 
+void VerifyAdhdCompiler_ProhibitsManualCpuTaskSchedulerCalls(){
+    AdhdTestArena arena = AdhdTestArena();
+    const StringView manualMsg = "manual CPU task scheduling calls ('submit*'/'parallelFor*'/'parallelRange') on 'CpuTaskScheduler'/'CpuTaskScope' are prohibited in adhd; use 'parallel', 'parallel_for', and 'wait' syntax instead";
+    const StringView parallelEachMsg = "manual 'parallelEach' task scheduling call is prohibited in adhd; use 'parallel_for' with 'eachRange' instead";
+
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadSubmit(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    const auto res = scheduler.submit(lambda[]() -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_scheduler_submit.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadSubmitDetached(in CpuTaskHandle dep){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskOptions opts = CpuTaskOptions();\r\n    const Array<CpuTaskHandle, 1u> deps(dep);\r\n    const auto res = scheduler.submitDetached(lambda[]() -> void{}, opts, deps.data(), deps.size());\r\n}\r\n",
+        "impl/edge_cases/bad_scheduler_submit_detached.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadSchedulerParallelFor(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    const auto res = scheduler.parallelFor(0u, 4u, lambda[](in usize idx) -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_scheduler_parallel_for.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadSharedSubmit(){\r\n    const auto res = SharedCpuTaskScheduler().submit(lambda[]() -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_shared_submit.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadSharedParallelFor(){\r\n    const auto res = SharedCpuTaskScheduler().parallelFor(0u, 4u, lambda[](in usize idx) -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_shared_parallel_for.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadScopeSubmit(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskScope scope(scheduler);\r\n    const auto res = scope.submit(lambda[]() -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_scope_submit.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadScopeSubmitChecked(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskScope scope(scheduler);\r\n    const auto res = scope.submitChecked(lambda[]() -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_scope_submit_checked.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadScopeSubmitDetachedChecked(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskScope scope(scheduler);\r\n    scope.submitDetachedChecked(lambda[]() -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_scope_submit_detached_checked.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadScopeSubmitRepeated(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskScope scope(scheduler);\r\n    const auto res = scope.submitRepeated(2u, lambda[]() -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_scope_submit_repeated.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadScopeParallelFor(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskScope scope(scheduler);\r\n    const auto res = scope.parallelFor(0u, 4u, lambda[](in usize idx) -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_scope_parallel_for.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadScopeParallelForChecked(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskScope scope(scheduler);\r\n    scope.parallelForChecked(0u, 4u, 1u, lambda[](in usize idx) -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_scope_parallel_for_checked.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadScopeParallelRange(){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskScope scope(scheduler);\r\n    const auto res = scope.parallelRange(0u, 4u, 1u, lambda[](in usize first, in usize last) -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_scope_parallel_range.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadWorldScopeSubmit(mut World world){\r\n    const auto res = world.taskScope().submit(lambda[]() -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_world_scope_submit.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "void BadWorldScopeParallelFor(mut World world){\r\n    const auto res = world.taskScope().parallelFor(0u, 4u, lambda[](in usize idx) -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_world_scope_parallel_for.adhd",
+        manualMsg
+    );
+    ExpectCompileFailsWithMessage(
+        arena,
+        "[component(\"pos\")]\r\nclass Pos{\r\n    public i32 x = 0;\r\n}\r\nvoid BadViewParallelEach(mut World world){\r\n    const auto res = world.view<Pos>().parallelEach(world.taskScope(), lambda[](in EntityID id, mut Pos p) -> void{});\r\n}\r\n",
+        "impl/edge_cases/bad_view_parallel_each.adhd",
+        parallelEachMsg
+    );
+
+    const StringView validParallelAndQueriesSource =
+        "class CustomSubmittable{\r\n    public b8 submit(in u32 x){ return x != 0u; }\r\n}\r\nvoid ParWorker(in u32 x){\r\n    if(x == 0u){}\r\n}\r\nb8 ValidSchedulerQueriesAndParallelSyntax(in CpuTaskHandle handle, mut ParallelVector<u32> outItems){\r\n    CpuTaskScheduler scheduler(0u);\r\n    CpuTaskScope scope(scheduler);\r\n    const b8 enabled = SharedCpuTaskScheduler().isParallelEnabled();\r\n    const u32 workers = SharedCpuTaskScheduler().workerThreadCount();\r\n    const b8 done = scheduler.isComplete(handle);\r\n    scope.wait();\r\n    CustomSubmittable sub = CustomSubmittable();\r\n    const b8 okSub = sub.submit(1u);\r\n    parallel TaskA{\r\n        outItems.push_back(1u);\r\n    }\r\n    parallel TaskB : TaskA{\r\n        outItems.push_back(2u);\r\n    }\r\n    parallel_for(u32 i = 0u; i < workers; ++i){\r\n        outItems.push_back(i);\r\n    }\r\n    parallel ParWorker(workers);\r\n    wait(TaskA, TaskB);\r\n    return enabled && done && okSub;\r\n}\r\n";
+    CompileResult validRes(arena.arena);
+    ASSERT_TRUE(Compile(validParallelAndQueriesSource, "impl/edge_cases/valid_parallel_syntax.adhd", arena.arena, validRes));
+}
+
+class AdhdSwapRuntimeHolder{
+    public Vector<u32> vec;
+    public String str;
+    public HashMap<u32, String> map;
+}
+
+void PopulateSwapHolderFromScratch(mut AdhdSwapRuntimeHolder holder){
+    Vector<u32> localVec;
+    localVec.push_back(11u);
+    localVec.push_back(22u);
+    localVec.push_back(33u);
+
+    String localStr;
+    localStr.assign("scratch_owned_payload_that_exceeds_small_string_optimization_buffer");
+
+    HashMap<u32, String> localMap;
+    String mapVal;
+    mapVal.assign("nested_scratch_map_value_long_enough_to_allocate");
+    localMap[7u] = mapVal;
+
+    holder.vec.swap(localVec);
+    holder.str.swap(localStr);
+    holder.map.swap(localMap);
+}
+
+void VerifyAdhdCompiler_LowersArenaBackedSwapSafelyAcrossScratchScopes(){
+    AdhdTestArena arena = AdhdTestArena();
+
+    CompileResult swapRes = CompileResult(arena.arena);
+    ASSERT_TRUE(Compile(
+        "void SwapScratchContainers(mut Vector<u32> outVec, mut String outStr) {\r\n    Vector<u32> scratchVec;\r\n    scratchVec.push_back(42u);\r\n    outVec.swap(scratchVec);\r\n    String scratchStr;\r\n    scratchStr.assign(\"hello\");\r\n    outStr.swap(scratchStr);\r\n}\r\n",
+        "impl/sim/swap_scratch.adhd",
+        arena.arena,
+        swapRes
+    ));
+    const StringView swapSrcView = GeneratedSourceView(swapRes);
+    const StringView swapHdrView = GeneratedHeaderView(swapRes);
+    const b8 foundVecSwap = (swapHdrView.find("::AdhdSwap(outVec, scratchVec)") != usize.max)
+        || (swapSrcView.find("::AdhdSwap(outVec, scratchVec)") != usize.max);
+    const b8 foundStrSwap = (swapHdrView.find("::AdhdSwap(outStr, scratchStr)") != usize.max)
+        || (swapSrcView.find("::AdhdSwap(outStr, scratchStr)") != usize.max);
+    EXPECT_TRUE(foundVecSwap);
+    EXPECT_TRUE(foundStrSwap);
+    EXPECT_EQ(swapHdrView.find("::Move(scratchVec)"), usize.max);
+    EXPECT_EQ(swapSrcView.find("::Move(scratchVec)"), usize.max);
+    EXPECT_EQ(swapHdrView.find("::Move(scratchStr)"), usize.max);
+    EXPECT_EQ(swapSrcView.find("::Move(scratchStr)"), usize.max);
+
+    ExpectCompileFails(arena, "void BadSwap(mut Vector<u32> a, in Vector<u32> b){\r\n    a.swap(b);\r\n}\r\n", "impl/sim/bad_swap_vec.adhd");
+    ExpectCompileFails(arena, "void BadStringSwap(mut String a, in String b){\r\n    a.swap(b);\r\n}\r\n", "impl/sim/bad_swap_str.adhd");
+
+    {
+        AdhdSwapRuntimeHolder holder = AdhdSwapRuntimeHolder();
+        holder.vec.push_back(99u);
+        holder.str.assign("initial_holder_text_long_enough_to_allocate_on_holder_arena");
+        String initialEntry;
+        initialEntry.assign("initial_holder_map_entry_long_enough_to_allocate");
+        holder.map[1u] = initialEntry;
+
+        PopulateSwapHolderFromScratch(holder);
+
+        ASSERT_EQ(holder.vec.size(), 3u);
+        EXPECT_EQ(holder.vec[0u], 11u);
+        EXPECT_EQ(holder.vec[1u], 22u);
+        EXPECT_EQ(holder.vec[2u], 33u);
+        EXPECT_EQ(StringView(holder.str), "scratch_owned_payload_that_exceeds_small_string_optimization_buffer");
+        ASSERT_TRUE(holder.map.contains(7u));
+        EXPECT_FALSE(holder.map.contains(1u));
+        EXPECT_EQ(StringView(holder.map.at(7u)), "nested_scratch_map_value_long_enough_to_allocate");
+    }
+}
+
 NWB_ADHD_GTEST(AdhdPreprocessor, DeduplicatesRepeatedIncludes, VerifyAdhdPreprocessor_DeduplicatesRepeatedIncludes)
 
 NWB_ADHD_GTEST(AdhdPreprocessor, ExpandsMacroIncludePath, VerifyAdhdPreprocessor_ExpandsMacroIncludePath)
@@ -2107,6 +2281,10 @@ NWB_ADHD_GTEST(AdhdCompiler, CapturesLocalMutBorrowByNotNullValueNotStackRef, Ve
 NWB_ADHD_GTEST(AdhdCompiler, ConstTemplateAstPrecedenceSignedAndStructuredNoexcept, VerifyAdhdCompiler_ConstTemplateAstPrecedenceSignedAndStructuredNoexcept)
 
 NWB_ADHD_GTEST(AdhdCompiler, CanonicalLibclangImportAndArenaLikeTraitContract, VerifyAdhdCompiler_CanonicalLibclangImportAndArenaLikeTraitContract)
+
+NWB_ADHD_GTEST(AdhdCompiler, ProhibitsManualCpuTaskSchedulerCalls, VerifyAdhdCompiler_ProhibitsManualCpuTaskSchedulerCalls)
+
+NWB_ADHD_GTEST(AdhdCompiler, LowersArenaBackedSwapSafelyAcrossScratchScopes, VerifyAdhdCompiler_LowersArenaBackedSwapSafelyAcrossScratchScopes)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

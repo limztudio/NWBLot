@@ -4,6 +4,7 @@
 
 #include <impl/assets_mesh/payload_validation.adhd>
 #include <impl/ecs_scene/components.adhd>
+#include <impl/ecs_scene/hierarchy.adhd>
 #include <impl/physics/world.adhd>
 #include <impl/assets_physics/physics_assets.adhd>
 #include <impl/ecs_physics/subsystem_components.adhd>
@@ -51,7 +52,7 @@ class RigidBodyComponent{
     public f32 gravityScale = 1.0f;
     public f32 sleepThreshold = s_DefaultSleepThreshold;
     public f32 maxAngularVelocity = 0.0f;
-    public u32 motionLocks = 0u;
+    public MotionLockFlags motionLocks = MotionLockFlags::None;
     public u64 userData = 0u;
     public b8 useCustomMass = false;
     public f32 customMass = 1.0f;
@@ -285,7 +286,6 @@ class PhysicsWorldConfigComponent{
     public u32 maxSubStepsPerFrame = 4u;
     public PhysicsBackendMode backendMode = PhysicsBackendMode::Auto;
     public u32 gpuDispatchThreshold = s_DefaultGpuBodyThreshold;
-    public f32 gpuWorkloadFraction = s_DefaultGpuWorkloadFraction;
     public AssetRef<CollisionLayerMatrixAsset> collisionLayerMatrixAsset;
     public b8 enableSleep = true;
     public b8 enableContinuous = true;
@@ -294,7 +294,7 @@ class PhysicsWorldConfigComponent{
     public b8 paused = false;
     public b8 enableGpuCollision = true;
     public b8 forceGpuCollision = false;
-    public b8 gpuResidentMode = false;
+    public b8 gpuResidentMode = true;
     public b8 useGpuLbvhBroadphase = false;
     public b8 interpolateTransforms = false;
     public b8 publishEventsToMessageBus = false;
@@ -449,16 +449,20 @@ EcsWorldPose ResolveEntityWorldPoseMemoized(
 
     for(isize ci = startCi; ci >= 0; --ci){
         const usize idx = cast<usize>(ci);
-        VectorSingle pScale = VectorSingle(pose.scale);
-        if(inheritScales[idx] == 0u)
-            pScale = VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
+        TransformComponent parentWorld;
+        parentWorld.position = f32x4(VectorSingle(pose.transform.position), 0.0f);
+        parentWorld.rotation = pose.transform.rotation;
+        parentWorld.scale = pose.scale;
 
-        const VectorSingle scaledLocalPos = VectorSetW(VectorSingle(positions[idx]) * pScale, 0.0f);
-        const VectorSingle pRot = VectorSingle(pose.transform.rotation);
-        const VectorSingle cRot = SafeNormalizeQuat(VectorSingle(rotations[idx]));
-        pose.transform.position = f32x4(VectorSingle(pose.transform.position) + Vector3Rotate(scaledLocalPos, pRot), 0.0f);
-        pose.transform.rotation = f32x4(SafeNormalizeQuat(QuaternionMultiply(pRot, cRot)));
-        pose.scale = f32x4(pScale * VectorSingle(scales[idx]), 0.0f);
+        LocalTransformComponent localXf;
+        localXf.position = positions[idx];
+        localXf.rotation = rotations[idx];
+        localXf.scale = scales[idx];
+
+        TransformComponent composed;
+        ComposeSceneWorldTransformNormalizedParent(parentWorld, localXf, inheritScales[idx] != 0u, composed);
+        pose.transform = Transform3D(VectorSingle(composed.position), VectorSingle(composed.rotation));
+        pose.scale = composed.scale;
         poseCache.insert_or_assign(chain[idx], pose);
     }
     return pose;

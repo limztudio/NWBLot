@@ -94,7 +94,12 @@ namespace GpuTaskGraphCompilerDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[[nodiscard]] static Expected<b8> PlanCrossPacketResourceStateSeed(
+struct CrossPacketSeedResult{
+    b8 importsReadStateSeed = false;
+    b8 omittedIndependentSeed = false;
+};
+
+[[nodiscard]] static Expected<CrossPacketSeedResult> PlanCrossPacketResourceStateSeed(
     GpuTaskGraphResourceStatePlan& plan,
     const GpuTaskGraphResourceView& resource,
     const ResourceShareCacheEntry& shareInfo,
@@ -170,11 +175,14 @@ namespace GpuTaskGraphCompilerDetail{
                 return MakeUnexpected(Failure{});
             if(stateSourcePacket != compiledTask.packet){
                 compiledPlan.prologueStateSeeds.push_back(GpuPacketStateSeed{ .resource = use.resource, .range = barrierRange, .sourcePacket = stateSourcePacket, });
-                return readStateSource != nullptr;
+                return CrossPacketSeedResult{ .importsReadStateSeed = (readStateSource != nullptr), .omittedIndependentSeed = false };
             }
         }
+        else{
+            return CrossPacketSeedResult{ .importsReadStateSeed = false, .omittedIndependentSeed = true };
+        }
     }
-    return false;
+    return CrossPacketSeedResult{};
 }
 
 
@@ -249,9 +257,10 @@ namespace GpuTaskGraphCompilerDetail{
         if(multipleUses && !taskUseHistory.build(task))
             return false;
         constexpr usize s_OffsetMax = static_cast<usize>(Limit<u32>::s_Max);
-        if(compiledPlan.prologueStateSeeds.size() > s_OffsetMax || compiledPlan.prologueBarriers.size() > s_OffsetMax)
+        if(compiledPlan.prologueStateSeeds.size() > s_OffsetMax || compiledPlan.persistentStateQueries.size() > s_OffsetMax || compiledPlan.prologueBarriers.size() > s_OffsetMax)
             return false;
         compiledTask.prologueStateSeedOffset = static_cast<u32>(compiledPlan.prologueStateSeeds.size());
+        compiledTask.persistentStateQueryOffset = static_cast<u32>(compiledPlan.persistentStateQueries.size());
         compiledTask.prologueBarrierOffset = static_cast<u32>(compiledPlan.prologueBarriers.size());
         for(usize useIndex = 0u; useIndex < task.resourceUseCount; ++useIndex){
             const GpuTaskResourceUse& use = task.resourceUses[useIndex];
@@ -293,6 +302,7 @@ namespace GpuTaskGraphCompilerDetail{
                     return false;
 
                 usize readStateSourceIndex = trackedResourceStates.size();
+                b8 allFragmentsGraphEntryRead = (use.access == GpuTaskResourceAccess::Read) && (resource.initialState == ResourceStates::Unknown || resource.initialState == use.requiredState);
                 for(const TrackedResourceStateFragment& fragment : stateFragments){
                     const TrackedCompiledResourceState* const previousState = fragment.state;
                     const b8 joinsReadersForInternalStateChange = previousState
@@ -353,13 +363,20 @@ namespace GpuTaskGraphCompilerDetail{
                     ;
                     if(previousState && previousState->access == GpuTaskResourceAccess::Read && before != use.requiredState && !compatibleReadStates && !AppendOverlappingReaderDependencies(plan, resource, fragment.range, *previousState, compiledTask.packet))
                         return false;
-                    const Expected<b8> stateSeed = previousState
+                    const Expected<CrossPacketSeedResult> stateSeed = previousState
                         ? PlanCrossPacketResourceStateSeed(plan, resource, shareInfo, use, fragment.range, fragment.range, *previousState, *stateSource, readStateSource, compiledTask, before, needsSameStateDependency)
-                        : Expected<b8>(false)
+                        : Expected<CrossPacketSeedResult>(CrossPacketSeedResult{})
                     ;
                     if(!stateSeed)
                         return false;
-                    const b8 importsReadStateSeed = *stateSeed;
+                    const b8 isGraphEntryFragment = !previousState && !hasInitialOwnerStateSeed && resource.hasBackendResource;
+                    if(isGraphEntryFragment)
+                        compiledPlan.persistentStateQueries.push_back(GpuPacketPersistentStateQuery{ .resource = use.resource, .range = fragment.range, .access = use.access });
+                    else if(stateSeed->omittedIndependentSeed && previousState && previousState->isGraphEntryReadChain && resource.hasBackendResource)
+                        compiledPlan.persistentStateQueries.push_back(GpuPacketPersistentStateQuery{ .resource = use.resource, .range = fragment.range, .access = use.access });
+                    if(!isGraphEntryFragment && (!previousState || !previousState->isGraphEntryReadChain || previousState->state != use.requiredState))
+                        allFragmentsGraphEntryRead = false;
+                    const b8 importsReadStateSeed = stateSeed->importsReadStateSeed;
                     const ResourceStates::Mask seededState = importsReadStateSeed ? ReadStateSourceSnapshotState(graph, resource, readStateSource->state) : before;
                     if(materializesGraphInitialState || before != use.requiredState || seededState != use.requiredState || needsSameStateDependency){
                         compiledPlan.prologueBarriers.push_back(GpuCompiledBarrier{
@@ -384,6 +401,7 @@ namespace GpuTaskGraphCompilerDetail{
                     .access = use.access,
                     .queue = compiledTask.queue,
                     .readStateSourceIndex = readStateSourceIndex,
+                    .isGraphEntryReadChain = allFragmentsGraphEntryRead,
                 }))
                     return false;
                 continue;
@@ -440,10 +458,19 @@ namespace GpuTaskGraphCompilerDetail{
             const b8 needsUavDependency = needsSameStateDependency && ResourceStates::HasUnorderedAccess(before);
             if(previousState && previousState->access == GpuTaskResourceAccess::Read && before != use.requiredState && !AppendOverlappingReaderDependencies(plan, resource, (*plannedRange), *previousState, compiledTask.packet))
                 return false;
-            const Expected<b8> stateSeed = previousState ? PlanCrossPacketResourceStateSeed(plan, resource, shareInfo, use, use.range, (*plannedRange), *previousState, *stateSource, readStateSource, compiledTask, before, needsSameStateDependency) : Expected<b8>(false);
+            const Expected<CrossPacketSeedResult> stateSeed = previousState ? PlanCrossPacketResourceStateSeed(plan, resource, shareInfo, use, use.range, (*plannedRange), *previousState, *stateSource, readStateSource, compiledTask, before, needsSameStateDependency) : Expected<CrossPacketSeedResult>(CrossPacketSeedResult{});
             if(!stateSeed)
                 return false;
-            const b8 importsReadStateSeed = *stateSeed;
+            const b8 isGraphEntryAccelStruct = !previousState && !hasInitialOwnerStateSeed && resource.hasBackendResource;
+            if(isGraphEntryAccelStruct)
+                compiledPlan.persistentStateQueries.push_back(GpuPacketPersistentStateQuery{ .resource = use.resource, .range = (*plannedRange), .access = use.access });
+            else if(stateSeed->omittedIndependentSeed && previousState && previousState->isGraphEntryReadChain && resource.hasBackendResource)
+                compiledPlan.persistentStateQueries.push_back(GpuPacketPersistentStateQuery{ .resource = use.resource, .range = (*plannedRange), .access = use.access });
+            const b8 accelStructGraphEntryRead =
+                (use.access == GpuTaskResourceAccess::Read)
+                && (resource.initialState == ResourceStates::Unknown || resource.initialState == use.requiredState)
+                && (isGraphEntryAccelStruct || (previousState && previousState->isGraphEntryReadChain && previousState->state == use.requiredState));
+            const b8 importsReadStateSeed = stateSeed->importsReadStateSeed;
             const ResourceStates::Mask seededState = importsReadStateSeed ? ReadStateSourceSnapshotState(graph, resource, readStateSource->state) : before;
             if(materializesGraphInitialState || before != use.requiredState || seededState != use.requiredState || needsSameStateDependency){
                 compiledPlan.prologueBarriers.push_back(GpuCompiledBarrier{
@@ -459,12 +486,13 @@ namespace GpuTaskGraphCompilerDetail{
                 });
             }
 
-            if(!resourceHistory.append(TrackedCompiledResourceState{ .resource = use.resource, .range = use.range, .task = taskID, .state = use.requiredState, .access = use.access, .queue = compiledTask.queue, .readStateSourceIndex = readStateSourceIndex, }))
+            if(!resourceHistory.append(TrackedCompiledResourceState{ .resource = use.resource, .range = use.range, .task = taskID, .state = use.requiredState, .access = use.access, .queue = compiledTask.queue, .readStateSourceIndex = readStateSourceIndex, .isGraphEntryReadChain = accelStructGraphEntryRead, }))
                 return false;
         }
-        if(compiledPlan.prologueStateSeeds.size() > s_OffsetMax || compiledPlan.prologueBarriers.size() > s_OffsetMax)
+        if(compiledPlan.prologueStateSeeds.size() > s_OffsetMax || compiledPlan.persistentStateQueries.size() > s_OffsetMax || compiledPlan.prologueBarriers.size() > s_OffsetMax)
             return false;
         compiledTask.prologueStateSeedCount = static_cast<u32>(compiledPlan.prologueStateSeeds.size()) - compiledTask.prologueStateSeedOffset;
+        compiledTask.persistentStateQueryCount = static_cast<u32>(compiledPlan.persistentStateQueries.size()) - compiledTask.persistentStateQueryOffset;
         compiledTask.prologueBarrierCount = static_cast<u32>(compiledPlan.prologueBarriers.size()) - compiledTask.prologueBarrierOffset;
     }
     return true;

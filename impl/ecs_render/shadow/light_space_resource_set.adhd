@@ -14,6 +14,7 @@ class LightSpaceResourceSet : NoCopy{
     private mut GraphicsRuntime m_graphics;
     private mut RendererShaderSystem m_shaderSystem;
     private mut GpuKernelPipelineCache m_kernelPipelineCache;
+    private mut GpuGraphicsPipelineCache m_graphicsPipelineCache;
     private mut LightSpaceShadowState m_state;
     private b8 m_hardwareSupported;
 
@@ -21,12 +22,14 @@ class LightSpaceResourceSet : NoCopy{
         mut GraphicsRuntime graphics,
         mut RendererShaderSystem shaderSystem,
         mut GpuKernelPipelineCache kernelPipelineCache,
+        mut GpuGraphicsPipelineCache graphicsPipelineCache,
         mut LightSpaceShadowState state,
         in b8 hardwareSupported
     ){
         this.m_graphics = graphics;
         this.m_shaderSystem = shaderSystem;
         this.m_kernelPipelineCache = kernelPipelineCache;
+        this.m_graphicsPipelineCache = graphicsPipelineCache;
         this.m_state = state;
         this.m_hardwareSupported = hardwareSupported;
     }

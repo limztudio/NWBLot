@@ -52,7 +52,7 @@ class UiPaintSdfTests : PaintTextFixture{
         payload.ascenderUnits = 800.0f;
         payload.descenderUnits = -200.0f;
         payload.glyphs.push_back(FontAtlasGlyph());
-        FontAtlasGroup group;
+        FontImageGroup group;
         group.width = 8u;
         group.height = 8u;
         group.pixels.resize(256u, 0u);

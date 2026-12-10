@@ -20,7 +20,10 @@ extern class AlignedProbeBytes{
 extern usize ProbeAddress(in ReadAddress ptr);
 
 [cpp_header("<tests/performance/simd_optimization/memory_probe_access.h>"), cpp_name("::SimdOptimizationBenchmark::MemoryProbe::AssumeAligned")]
-extern ByteAddress AssumeProbeAlignment(in ReadAddress ptr);
+extern ByteAddress AssumeProbeAlignment(in ByteAddress ptr);
+
+[cpp_header("<tests/performance/simd_optimization/memory_probe_access.h>"), cpp_name("::SimdOptimizationBenchmark::MemoryProbe::AssumeAlignedRead")]
+extern ReadAddress AssumeProbeReadAlignment(in ReadAddress ptr);
 
 [cpp_header("<tests/performance/simd_optimization/memory_probe_access.h>"), cpp_name("::SimdOptimizationBenchmark::MemoryProbe::BeginWords")]
 extern ByteAddress BeginProbeWords(in ByteAddress ptr, in usize count);

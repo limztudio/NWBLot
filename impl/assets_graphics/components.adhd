@@ -182,20 +182,8 @@ class RendererComponentPayloadBinary{
 [serialize]
 class MaterialInstanceComponentHeaderBinary{
     public NameHash materialInterfaceHash;
-    public u32 overrideCount = 0u;
-    public u32 reserved0 = 0u;
-}
-
-[serialize]
-class MaterialInstanceParameterBinary{
-    public NameHash parameterNameHash;
-    public NameHash blockNameHash;
-    public NameHash fieldNameHash;
-    public u32 fieldType = 0u;
-    public u32 valueX = 0u;
-    public u32 valueY = 0u;
-    public u32 valueZ = 0u;
-    public u32 valueW = 0u;
+    public u64 typedLayoutHash = 0u;
+    public u32 mutableByteCount = 0u;
     public u32 reserved0 = 0u;
 }
 

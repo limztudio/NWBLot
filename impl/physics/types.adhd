@@ -3,72 +3,11 @@
 
 
 #include <impl/physics/constants.adhd>
+#include <impl/physics/shared/enums.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-enum<u8> BodyType{
-    Static = 0u,
-    Kinematic = 1u,
-    Dynamic = 2u,
-    kCount
-}
-
-enum<u8> ShapeType{
-    Sphere = 0u,
-    Capsule = 1u,
-    Hull = 2u,
-    Mesh = 3u,
-    Cylinder = 4u,
-    Cone = 5u,
-    TaperedCapsule = 6u,
-    Heightfield = 7u,
-    Plane = 8u,
-    Segment = 9u,
-    Compound = 10u,
-    Scaled = 11u,
-    Chain = 12u,
-    Sdf = 13u,
-    kCount
-}
-
-enum<u8> MeshSidedness{
-    DoubleSided = 0u,
-    SingleSided = 1u,
-    kCount
-}
-
-enum<u8> JointType{
-    Distance = 0u,
-    Spherical = 1u,
-    Revolute = 2u,
-    Prismatic = 3u,
-    Fixed = 4u,
-    Motor = 5u,
-    Wheel = 6u,
-    SixDof = 7u,
-    Gear = 8u,
-    Pulley = 9u,
-    RackAndPinion = 10u,
-    Path = 11u,
-    Rope = 12u,
-    kCount
-}
-
-enum<u8> JointMotion{
-    Free = 0u,
-    Limited = 1u,
-    Locked = 2u,
-    kCount
-}
-
-enum<u8> SixDofSwingLimitMode{
-    None = 0u,
-    Cone = 1u,
-    Pyramid = 2u,
-    kCount
-}
 
 enum<u8> PhysicsBackendMode{
     Auto = 0u,
@@ -81,40 +20,7 @@ enum<u8> ExecutionBackendUsed{
     None = 0u,
     Cpu = 1u,
     Gpu = 2u,
-    Hybrid = 3u,
     kCount
-}
-
-enum<u8> MaterialCombineMode{
-    Average = 0u,
-    Min = 1u,
-    Multiply = 2u,
-    Max = 3u,
-    GeometricMean = 4u,
-    kCount
-}
-
-flag<u32> BodyFlags{
-    None = 0u,
-    LockLinearX = 0x00000001u,
-    LockLinearY = 0x00000002u,
-    LockLinearZ = 0x00000004u,
-    LockAngularX = 0x00000008u,
-    LockAngularY = 0x00000010u,
-    LockAngularZ = 0x00000020u,
-    IsFast = 0x00000040u,
-    IsBullet = 0x00000080u,
-    IsSpeedCapped = 0x00000100u,
-    HadTimeOfImpact = 0x00000200u,
-    AllowFastRotation = 0x00000400u,
-    Dynamic = 0x00001000u,
-    EnableSleep = 0x00002000u,
-    HasEnlargedShapeAabb = 0x00004000u,
-    DirtyMass = 0x00008000u,
-    EnableGyroscopicTorque = 0x00010000u,
-    HasCustomMaxAngularVelocity = 0x00020000u,
-    JustWoke = 0x00040000u,
-    LastStepGpuSolved = 0x00080000u,
 }
 
 class BodyId{
@@ -441,7 +347,7 @@ class WorldDef{
     public b8 enableContactSoftening = false;
     public b8 enableGpuCollision = true;
     public b8 forceGpuCollision = false;
-    public b8 gpuResidentMode = false;
+    public b8 gpuResidentMode = true;
     public b8 useGpuLbvhBroadphase = false;
     public b8 enableBlockSolver = false;
     public b8 enableShockPropagation = false;
@@ -475,7 +381,7 @@ class BodyDef{
     public f32 gravityScale = 1.0f;
     public f32 sleepThreshold = s_DefaultSleepThreshold;
     public f32 maxAngularVelocity = 0.0f;
-    public u32 motionLocks = 0u;
+    public MotionLockFlags motionLocks = MotionLockFlags::None;
     public b8 enableSleep = true;
     public b8 isAwake = true;
     public b8 isBullet = false;

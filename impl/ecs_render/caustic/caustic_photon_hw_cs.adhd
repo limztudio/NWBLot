@@ -31,7 +31,8 @@ class CausticPhotonHwPipeline{
         in GpuBuffer<NwbSceneLight> lightList,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         mut GpuRWTexture2DArray<u32> accumulator,
-        in NwbCausticPhotonParams params
+        in NwbCausticPhotonParams params,
+        in GpuAccelStruct tlas
     ){
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         const u32 photonIndex = dispatchThreadID.x;
@@ -40,6 +41,7 @@ class CausticPhotonHwPipeline{
             return;
 
         NwbCausticHwTraceBackend backend;
+        backend.tlas = tlas;
         backend.materialContext = materialContext;
         const NwbCausticSplat splat = NwbCausticTracePhoton<NwbCausticHwTraceBackend>(backend, materialContext, params, photon);
         if(!splat.valid)

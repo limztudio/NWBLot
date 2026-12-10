@@ -13,10 +13,6 @@ const f32 s_CausticMinEmissionArea = 1.0e-6f;
 const f32 s_CausticDomainAreaExtentScale = 4.0f;
 const f16 s_CausticLightColorMax = 1.5h;
 const f16 s_CausticLightIntensityMax = 2.0h;
-const u32 s_CausticHashOuterShift = 16u;
-const u32 s_CausticHashMiddleShift = 15u;
-const u32 s_CausticHashFirstMultiplier = 0x7feb352du;
-const u32 s_CausticHashSecondMultiplier = 0x846ca68bu;
 const u32 s_CausticJitterGoldenRatio = 0x9E3779B9u;
 const u32 s_CausticJitterSeedOffset = 0x85EBCA6Bu;
 const u32 s_CausticJitterSecondSeedSalt = 0x68E31DA4u;
@@ -62,19 +58,9 @@ f32x2u NwbCausticProjectAabbExtent(in VectorSingle aabbMin, in VectorSingle aabb
     );
 }
 
-u32 NwbCausticHashU32(in u32 value){
-    u32 x = value;
-    x ^= x >> s_CausticHashOuterShift;
-    x *= s_CausticHashFirstMultiplier;
-    x ^= x >> s_CausticHashMiddleShift;
-    x *= s_CausticHashSecondMultiplier;
-    x ^= x >> s_CausticHashOuterShift;
-    return x;
-}
-
 f32x2u NwbCausticPhotonJitter(in u32 photonIndex){
-    const u32 h0 = NwbCausticHashU32(photonIndex * s_CausticJitterGoldenRatio + s_CausticJitterSeedOffset);
-    const u32 h1 = NwbCausticHashU32(h0 ^ s_CausticJitterSecondSeedSalt);
+    const u32 h0 = NwbHashU32(photonIndex * s_CausticJitterGoldenRatio + s_CausticJitterSeedOffset);
+    const u32 h1 = NwbHashU32(h0 ^ s_CausticJitterSecondSeedSalt);
     return f32x2u(
         cast<f32>(h0 >> s_CausticJitterDroppedBits) * s_CausticJitterUnitScale,
         cast<f32>(h1 >> s_CausticJitterDroppedBits) * s_CausticJitterUnitScale

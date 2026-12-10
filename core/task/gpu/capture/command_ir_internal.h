@@ -130,35 +130,43 @@ struct RasterVertexCacheEntry{
     u32 slot;
 };
 
-struct RasterOwnerTableView{
+struct OwnerTableView{
     const GpuCommandIrRasterStateOwner* stateOwners = nullptr;
     usize stateOwnerCount = 0u;
     const GpuCommandIrRasterHeapOwner* heapOwners = nullptr;
     usize heapOwnerCount = 0u;
+    const GpuCommandIrComputeStateOwner* computeStateOwners = nullptr;
+    usize computeStateOwnerCount = 0u;
+    const GpuCommandIrComputeHeapOwner* computeHeapOwners = nullptr;
+    usize computeHeapOwnerCount = 0u;
     b8 hasOwnerSidecar = false;
 
 
 public:
-    [[nodiscard]] static RasterOwnerTableView None()noexcept{ return {}; }
+    [[nodiscard]] static OwnerTableView None()noexcept{ return {}; }
 
-    [[nodiscard]] static RasterOwnerTableView FromTable(const GpuCommandIrRasterOwnerTable* const owners)noexcept{
-        RasterOwnerTableView view;
+    [[nodiscard]] static OwnerTableView FromTable(const GpuCommandIrOwnerTable* const owners)noexcept{
+        OwnerTableView view;
         view.hasOwnerSidecar = true;
         if(owners){
             view.stateOwners = owners->stateOwners.data();
             view.stateOwnerCount = owners->stateOwners.size();
             view.heapOwners = owners->heapOwners.data();
             view.heapOwnerCount = owners->heapOwners.size();
+            view.computeStateOwners = owners->computeStateOwners.data();
+            view.computeStateOwnerCount = owners->computeStateOwners.size();
+            view.computeHeapOwners = owners->computeHeapOwners.data();
+            view.computeHeapOwnerCount = owners->computeHeapOwners.size();
         }
         return view;
     }
 
-    [[nodiscard]] static RasterOwnerTableView FromOwnedStream(const GpuCommandIrOwnedStream& stream)noexcept{
-        return FromTable(stream.rasterOwners());
+    [[nodiscard]] static OwnerTableView FromOwnedStream(const GpuCommandIrOwnedStream& stream)noexcept{
+        return FromTable(stream.owners());
     }
 
-    [[nodiscard]] static RasterOwnerTableView FromCapture(const GpuCommandIrCapture& capture)noexcept{
-        return FromTable(capture.rasterOwners());
+    [[nodiscard]] static OwnerTableView FromCapture(const GpuCommandIrCapture& capture)noexcept{
+        return FromTable(capture.owners());
     }
 
     [[nodiscard]] const GpuCommandIrRasterStateOwner* rasterStateOwner(const u32 index)const noexcept{
@@ -168,6 +176,33 @@ public:
     [[nodiscard]] const GpuCommandIrRasterHeapOwner* rasterHeapOwner(const u32 index)const noexcept{
         return heapOwners && index < heapOwnerCount ? &heapOwners[index] : nullptr;
     }
+
+    [[nodiscard]] const GpuCommandIrComputeStateOwner* computeStateOwner(const u32 index)const noexcept{
+        return computeStateOwners && index < computeStateOwnerCount ? &computeStateOwners[index] : nullptr;
+    }
+
+    [[nodiscard]] const GpuCommandIrComputeHeapOwner* computeHeapOwner(const u32 index)const noexcept{
+        return computeHeapOwners && index < computeHeapOwnerCount ? &computeHeapOwners[index] : nullptr;
+    }
+};
+
+struct ComputeReplayState{
+    GpuTaskId task;
+    GpuGraphPipelineId pipeline;
+    GpuGraphResourceId indirectResource;
+    u32 stateOwnerIndex = Limit<u32>::s_Max;
+    b8 active = false;
+    b8 heapBound = false;
+};
+
+struct BackendComputeReplayState{
+    GpuTaskId task;
+    GpuGraphPipelineId pipeline;
+    GpuGraphResourceId indirectResource;
+    ComputePipeline* pipelinePtr = nullptr;
+    Buffer* indirectBufferPtr = nullptr;
+    b8 active = false;
+    b8 heapBound = false;
 };
 
 struct RasterReplayState{
@@ -244,6 +279,10 @@ static_assert(offsetof(GpuCommandIrBindGraphicsHeapRecord, context) == sizeof(Gp
 static_assert(offsetof(GpuCommandIrSetPushConstantsRecord, context) == sizeof(GpuCommandIrHeader));
 static_assert(offsetof(GpuCommandIrDrawRecord, context) == sizeof(GpuCommandIrHeader));
 static_assert(offsetof(GpuCommandIrEndRenderPassRecord, context) == sizeof(GpuCommandIrHeader));
+static_assert(offsetof(GpuCommandIrSetComputeStateRecord, context) == sizeof(GpuCommandIrHeader));
+static_assert(offsetof(GpuCommandIrBindComputeHeapRecord, context) == sizeof(GpuCommandIrHeader));
+static_assert(offsetof(GpuCommandIrDispatchRecord, context) == sizeof(GpuCommandIrHeader));
+static_assert(offsetof(GpuCommandIrDispatchIndirectRecord, context) == sizeof(GpuCommandIrHeader));
 static_assert(offsetof(GpuCommandIrCopyBufferRecord, context) == sizeof(GpuCommandIrHeader));
 static_assert(offsetof(GpuCommandIrCopyTextureRecord, context) == sizeof(GpuCommandIrHeader));
 static_assert(offsetof(GpuCommandIrClearBufferRecord, context) == sizeof(GpuCommandIrHeader));
@@ -251,18 +290,27 @@ static_assert(offsetof(GpuCommandIrClearTextureRecord, context) == sizeof(GpuCom
 static_assert(offsetof(GpuCommandIrClearTextureRectUIntRecord, context) == sizeof(GpuCommandIrHeader));
 static_assert(offsetof(GpuCommandIrUploadBufferRecord, context) == sizeof(GpuCommandIrHeader));
 static_assert(offsetof(GpuCommandIrUploadTextureRecord, context) == sizeof(GpuCommandIrHeader));
-static_assert(static_cast<usize>(GpuCommandIrWireOpcode::kCount) <= 32u, "Command IR opcode bitmask requires <= 32 opcodes");
+static_assert(static_cast<usize>(GpuCommandIrWireOpcode::kCount) <= 64u, "Command IR opcode bitmask requires <= 64 opcodes");
 
-inline constexpr u32 s_RasterOpcodeBitMask =
-    (1u << static_cast<u32>(GpuCommandIrWireOpcode::SetGraphicsState))
-    | (1u << static_cast<u32>(GpuCommandIrWireOpcode::Draw))
-    | (1u << static_cast<u32>(GpuCommandIrWireOpcode::DrawIndexed))
-    | (1u << static_cast<u32>(GpuCommandIrWireOpcode::BindGraphicsHeap))
-    | (1u << static_cast<u32>(GpuCommandIrWireOpcode::SetPushConstants))
-    | (1u << static_cast<u32>(GpuCommandIrWireOpcode::EndRenderPass))
+inline constexpr u64 s_RasterOpcodeBitMask =
+    (1ull << static_cast<u32>(GpuCommandIrWireOpcode::SetGraphicsState))
+    | (1ull << static_cast<u32>(GpuCommandIrWireOpcode::Draw))
+    | (1ull << static_cast<u32>(GpuCommandIrWireOpcode::DrawIndexed))
+    | (1ull << static_cast<u32>(GpuCommandIrWireOpcode::BindGraphicsHeap))
+    | (1ull << static_cast<u32>(GpuCommandIrWireOpcode::SetPushConstants))
+    | (1ull << static_cast<u32>(GpuCommandIrWireOpcode::EndRenderPass))
 ;
 
-[[nodiscard]] constexpr Array<usize, GpuCommandIrWireOpcode::kCount> MakeRasterWireSizeTable()noexcept{
+inline constexpr u64 s_ComputeOpcodeBitMask =
+    (1ull << static_cast<u32>(GpuCommandIrWireOpcode::SetComputeState))
+    | (1ull << static_cast<u32>(GpuCommandIrWireOpcode::BindComputeHeap))
+    | (1ull << static_cast<u32>(GpuCommandIrWireOpcode::Dispatch))
+    | (1ull << static_cast<u32>(GpuCommandIrWireOpcode::DispatchIndirect))
+;
+
+inline constexpr u64 s_SidecarOpcodeBitMask = s_RasterOpcodeBitMask | s_ComputeOpcodeBitMask;
+
+[[nodiscard]] constexpr Array<usize, GpuCommandIrWireOpcode::kCount> MakeSidecarWireSizeTable()noexcept{
     Array<usize, GpuCommandIrWireOpcode::kCount> table{};
     table[GpuCommandIrWireOpcode::SetGraphicsState] = sizeof(GpuCommandIrSetGraphicsStateRecord);
     table[GpuCommandIrWireOpcode::BindGraphicsHeap] = sizeof(GpuCommandIrBindGraphicsHeapRecord);
@@ -270,6 +318,10 @@ inline constexpr u32 s_RasterOpcodeBitMask =
     table[GpuCommandIrWireOpcode::Draw] = sizeof(GpuCommandIrDrawRecord);
     table[GpuCommandIrWireOpcode::DrawIndexed] = sizeof(GpuCommandIrDrawRecord);
     table[GpuCommandIrWireOpcode::EndRenderPass] = sizeof(GpuCommandIrEndRenderPassRecord);
+    table[GpuCommandIrWireOpcode::SetComputeState] = sizeof(GpuCommandIrSetComputeStateRecord);
+    table[GpuCommandIrWireOpcode::BindComputeHeap] = sizeof(GpuCommandIrBindComputeHeapRecord);
+    table[GpuCommandIrWireOpcode::Dispatch] = sizeof(GpuCommandIrDispatchRecord);
+    table[GpuCommandIrWireOpcode::DispatchIndirect] = sizeof(GpuCommandIrDispatchIndirectRecord);
     return table;
 }
 
@@ -285,17 +337,27 @@ inline constexpr u32 s_RasterOpcodeBitMask =
     return table;
 }
 
-inline constexpr Array<usize, GpuCommandIrWireOpcode::kCount> s_RasterRecordWireByteSizes = MakeRasterWireSizeTable();
+inline constexpr Array<usize, GpuCommandIrWireOpcode::kCount> s_SidecarRecordWireByteSizes = MakeSidecarWireSizeTable();
 inline constexpr Array<usize, GpuCommandIrWireOpcode::kCount> s_BuiltinRecordWireByteSizes = MakeBuiltinWireSizeTable();
 
 [[nodiscard]] FOUNDATION_INLINE b8 IsRasterOpcode(const GpuCommandIrWireOpcode::Enum opcode)noexcept{
     const u32 value = static_cast<u32>(opcode);
-    return value < 32u && ((s_RasterOpcodeBitMask >> value) & 1u) != 0u;
+    return value < 64u && ((s_RasterOpcodeBitMask >> value) & 1ull) != 0ull;
 }
 
-[[nodiscard]] FOUNDATION_INLINE usize RasterRecordWireByteSize(const GpuCommandIrWireOpcode::Enum opcode)noexcept{
+[[nodiscard]] FOUNDATION_INLINE b8 IsComputeOpcode(const GpuCommandIrWireOpcode::Enum opcode)noexcept{
+    const u32 value = static_cast<u32>(opcode);
+    return value < 64u && ((s_ComputeOpcodeBitMask >> value) & 1ull) != 0ull;
+}
+
+[[nodiscard]] FOUNDATION_INLINE b8 IsSidecarOpcode(const GpuCommandIrWireOpcode::Enum opcode)noexcept{
+    const u32 value = static_cast<u32>(opcode);
+    return value < 64u && ((s_SidecarOpcodeBitMask >> value) & 1ull) != 0ull;
+}
+
+[[nodiscard]] FOUNDATION_INLINE usize SidecarRecordWireByteSize(const GpuCommandIrWireOpcode::Enum opcode)noexcept{
     const usize index = static_cast<usize>(opcode);
-    return index < s_RasterRecordWireByteSizes.size() ? s_RasterRecordWireByteSizes[index] : 0u;
+    return index < s_SidecarRecordWireByteSizes.size() ? s_SidecarRecordWireByteSizes[index] : 0u;
 }
 
 [[nodiscard]] FOUNDATION_INLINE usize BuiltinRecordWireByteSize(const GpuCommandIrWireOpcode::Enum opcode)noexcept{
@@ -310,6 +372,10 @@ union WireRecordStorage{
     GpuCommandIrSetPushConstantsRecord setPushConstants;
     GpuCommandIrDrawRecord draw;
     GpuCommandIrEndRenderPassRecord endRenderPass;
+    GpuCommandIrSetComputeStateRecord setComputeState;
+    GpuCommandIrBindComputeHeapRecord bindComputeHeap;
+    GpuCommandIrDispatchRecord dispatch;
+    GpuCommandIrDispatchIndirectRecord dispatchIndirect;
     GpuCommandIrCopyBufferRecord copyBuffer;
     GpuCommandIrCopyTextureRecord copyTexture;
     GpuCommandIrClearBufferRecord clearBuffer;
@@ -556,40 +622,33 @@ inline void InitializeStreamCursor(
     const BinaryByteView primaryBytes,
     const BinaryByteView secondaryBlobBytes,
     const b8 splitBuffers,
-    GpuCommandIrStreamValidationResult& outValidation,
-    BinaryByteView& outCommandBytes,
-    BinaryByteView& outBlobBytes,
-    usize& outCursor,
-    usize& outPayloadEnd,
-    u64& outGraphGeneration,
-    u64& outPlanGeneration,
-    u64& outRecordCount
+    GpuCommandIrStreamCursorState& outState
 )noexcept{
     BinaryByteView commandView;
     BinaryByteView blobView;
     GpuCommandIrStreamHeader header;
     if(splitBuffers){
         if(!secondaryBlobBytes.empty() && !secondaryBlobBytes.data()){
-            FailValidation(outValidation, GpuCommandIrStreamValidationError::NullData, 0u, Limit<u64>::s_Max);
+            FailValidation(outState.validation, GpuCommandIrStreamValidationError::NullData, 0u, Limit<u64>::s_Max);
             return;
         }
-        if(!InitializeValidatedStreamHeader(primaryBytes, header, outValidation))
+        if(!InitializeValidatedStreamHeader(primaryBytes, header, outState.validation))
             return;
         if(header.commandBytes != static_cast<u64>(primaryBytes.size() - sizeof(GpuCommandIrStreamHeader)) || header.blobBytes != static_cast<u64>(secondaryBlobBytes.size())){
-            FailValidation(outValidation, GpuCommandIrStreamValidationError::PayloadSizeMismatch, 0u, Limit<u64>::s_Max);
+            FailValidation(outState.validation, GpuCommandIrStreamValidationError::PayloadSizeMismatch, 0u, Limit<u64>::s_Max);
             return;
         }
         commandView = primaryBytes;
         blobView = secondaryBlobBytes;
     }
     else{
-        if(!InitializeValidatedStreamHeader(primaryBytes, header, outValidation))
+        if(!InitializeValidatedStreamHeader(primaryBytes, header, outState.validation))
             return;
         const usize payloadBytes = primaryBytes.size() - sizeof(GpuCommandIrStreamHeader);
         const usize commandBytes = static_cast<usize>(header.commandBytes);
         const usize blobBytes = static_cast<usize>(header.blobBytes);
         if(commandBytes > payloadBytes || blobBytes != payloadBytes - commandBytes){
-            FailValidation(outValidation, GpuCommandIrStreamValidationError::PayloadSizeMismatch, 0u, Limit<u64>::s_Max);
+            FailValidation(outState.validation, GpuCommandIrStreamValidationError::PayloadSizeMismatch, 0u, Limit<u64>::s_Max);
             return;
         }
         commandView = BinaryByteView{ primaryBytes.data(), sizeof(GpuCommandIrStreamHeader) + commandBytes };
@@ -597,46 +656,39 @@ inline void InitializeStreamCursor(
     }
 
     if((header.recordCount == 0u && header.graphGeneration != 0u) || (header.recordCount != 0u && header.graphGeneration == 0u)){
-        FailValidation(outValidation, GpuCommandIrStreamValidationError::InvalidGraphGeneration, 0u, Limit<u64>::s_Max);
+        FailValidation(outState.validation, GpuCommandIrStreamValidationError::InvalidGraphGeneration, 0u, Limit<u64>::s_Max);
         return;
     }
     if((header.recordCount == 0u && header.planGeneration != 0u) || (header.recordCount != 0u && header.planGeneration == 0u)){
-        FailValidation(outValidation, GpuCommandIrStreamValidationError::InvalidPlanGeneration, 0u, Limit<u64>::s_Max);
+        FailValidation(outState.validation, GpuCommandIrStreamValidationError::InvalidPlanGeneration, 0u, Limit<u64>::s_Max);
         return;
     }
     if(header.recordCount > header.commandBytes / sizeof(GpuCommandIrHeader)){
-        FailValidation(outValidation, GpuCommandIrStreamValidationError::InvalidRecordCount, 0u, Limit<u64>::s_Max);
+        FailValidation(outState.validation, GpuCommandIrStreamValidationError::InvalidRecordCount, 0u, Limit<u64>::s_Max);
         return;
     }
 
-    outCommandBytes = commandView;
-    outBlobBytes = blobView;
-    outCursor = sizeof(GpuCommandIrStreamHeader);
-    outPayloadEnd = commandView.size();
-    outGraphGeneration = header.graphGeneration;
-    outPlanGeneration = header.planGeneration;
-    outRecordCount = header.recordCount;
+    outState.commandBytes = commandView;
+    outState.blobBytes = blobView;
+    outState.cursor = sizeof(GpuCommandIrStreamHeader);
+    outState.payloadEnd = commandView.size();
+    outState.graphGeneration = header.graphGeneration;
+    outState.planGeneration = header.planGeneration;
+    outState.recordCount = header.recordCount;
 }
 
-[[nodiscard]] inline b8 CheckStreamEndOfStream(
-    const usize cursor,
-    const usize payloadEnd,
-    const usize nextBlobOffset,
-    const usize blobBytesSize,
-    const u64 nextRecordIndex,
-    GpuCommandIrStreamValidationResult& outValidation
-)noexcept{
-    if(cursor != payloadEnd){
-        FailValidation(outValidation, GpuCommandIrStreamValidationError::TrailingPayload, cursor, nextRecordIndex);
+[[nodiscard]] inline b8 CheckStreamEndOfStream(GpuCommandIrStreamCursorState& state)noexcept{
+    if(state.cursor != state.payloadEnd){
+        FailValidation(state.validation, GpuCommandIrStreamValidationError::TrailingPayload, state.cursor, state.nextRecordIndex);
         return false;
     }
-    if(nextBlobOffset != blobBytesSize){
-        FailValidation(outValidation, GpuCommandIrStreamValidationError::InvalidBlobRange, payloadEnd, nextRecordIndex);
+    if(state.nextBlobOffset != state.blobBytes.size()){
+        FailValidation(state.validation, GpuCommandIrStreamValidationError::InvalidBlobRange, state.payloadEnd, state.nextRecordIndex);
         return false;
     }
-    outValidation.byteOffset = payloadEnd;
-    outValidation.recordIndex = nextRecordIndex;
-    outValidation.complete = true;
+    state.validation.byteOffset = state.payloadEnd;
+    state.validation.recordIndex = state.nextRecordIndex;
+    state.validation.complete = true;
     return true;
 }
 
@@ -655,16 +707,12 @@ inline void InitializeStreamCursor(
         return false;
     }
     outHeader = ReadWirePod<GpuCommandIrHeader>(commandBytes.data() + recordOffset);
-    const b8 raster = IsRasterOpcode(outHeader.opcode);
-    if(!allowRaster && !raster && outHeader.byteSize < sizeof(GpuCommandIrHeader)){
+    const b8 sidecar = IsSidecarOpcode(outHeader.opcode);
+    if(!sidecar && outHeader.byteSize < sizeof(GpuCommandIrHeader)){
         FailValidation(outValidation, GpuCommandIrStreamValidationError::InvalidRecordSize, recordOffset, nextRecordIndex);
         return false;
     }
-    if(allowRaster && !raster && outHeader.byteSize < sizeof(GpuCommandIrHeader)){
-        FailValidation(outValidation, GpuCommandIrStreamValidationError::InvalidRecordSize, recordOffset, nextRecordIndex);
-        return false;
-    }
-    outExpectedByteSize = allowRaster && raster ? RasterRecordWireByteSize(outHeader.opcode) : BuiltinRecordWireByteSize(outHeader.opcode);
+    outExpectedByteSize = allowRaster && sidecar ? SidecarRecordWireByteSize(outHeader.opcode) : BuiltinRecordWireByteSize(outHeader.opcode);
     if(outExpectedByteSize == 0u){
         FailValidation(outValidation, GpuCommandIrStreamValidationError::UnsupportedOpcode, recordOffset, nextRecordIndex);
         return false;
@@ -803,19 +851,7 @@ inline void InitializeStreamCursor(
 class WireStreamCursor final : NoCopy{
 public:
     WireStreamCursor(const BinaryByteView primaryBytes, const BinaryByteView secondaryBlobBytes, const b8 splitBuffers)noexcept{
-        InitializeStreamCursor(
-            primaryBytes,
-            secondaryBlobBytes,
-            splitBuffers,
-            m_validation,
-            m_commandBytes,
-            m_blobBytes,
-            m_cursor,
-            m_payloadEnd,
-            m_graphGeneration,
-            m_planGeneration,
-            m_recordCount
-        );
+        InitializeStreamCursor(primaryBytes, secondaryBlobBytes, splitBuffers, m_state);
     }
 
 
@@ -849,14 +885,14 @@ public:
         b8 unusedMatchesPacket = false;
         const WireStepStatus::Enum status = stepRecord<true, false>(GpuSubmissionPacketId{}, recordPtr, outOpcode, outContext, unusedMatchesPacket);
         if(status == WireStepStatus::Record && recordPtr){
-            const usize byteSize = IsRasterOpcode(outOpcode) ? RasterRecordWireByteSize(outOpcode) : BuiltinRecordWireByteSize(outOpcode);
+            const usize byteSize = IsSidecarOpcode(outOpcode) ? SidecarRecordWireByteSize(outOpcode) : BuiltinRecordWireByteSize(outOpcode);
             FOUNDATION_MEMCPY(&outStorage, sizeof(outStorage), recordPtr, byteSize);
-            if(!IsRasterOpcode(outOpcode) && outBuiltin){
+            if(!IsSidecarOpcode(outOpcode) && outBuiltin){
                 GpuCommandIrStreamValidationResult decodeValidation;
-                usize unusedBlobOffset = m_nextBlobOffset;
-                if(!DecodeAndValidateBuiltinWireRecord(outOpcode, recordPtr, m_blobBytes, m_graphGeneration, m_planGeneration, m_cursor, m_nextRecordIndex, unusedBlobOffset, decodeValidation, *outBuiltin)){
-                    if(!m_validation.failed())
-                        m_validation = decodeValidation;
+                usize unusedBlobOffset = m_state.nextBlobOffset;
+                if(!DecodeAndValidateBuiltinWireRecord(outOpcode, recordPtr, m_state.blobBytes, m_state.graphGeneration, m_state.planGeneration, m_state.cursor, m_state.nextRecordIndex, unusedBlobOffset, decodeValidation, *outBuiltin)){
+                    if(!m_state.validation.failed())
+                        m_state.validation = decodeValidation;
                     return WireStepStatus::Error;
                 }
             }
@@ -872,11 +908,11 @@ public:
         while(stepRecord<true, false>(GpuSubmissionPacketId{}, recordPtr, opcode, context, unusedMatchesPacket) == WireStepStatus::Record){}
     }
 
-    [[nodiscard]] const GpuCommandIrStreamValidationResult& validation()const noexcept{ return m_validation; }
-    [[nodiscard]] BinaryByteView blobBytes()const noexcept{ return m_validation.failed() || m_blobBytes.empty() ? BinaryByteView{} : m_blobBytes; }
-    [[nodiscard]] u64 graphGeneration()const noexcept{ return m_graphGeneration; }
-    [[nodiscard]] u64 planGeneration()const noexcept{ return m_planGeneration; }
-    [[nodiscard]] u64 recordCount()const noexcept{ return m_recordCount; }
+    [[nodiscard]] const GpuCommandIrStreamValidationResult& validation()const noexcept{ return m_state.validation; }
+    [[nodiscard]] BinaryByteView blobBytes()const noexcept{ return m_state.validation.failed() || m_state.blobBytes.empty() ? BinaryByteView{} : m_state.blobBytes; }
+    [[nodiscard]] u64 graphGeneration()const noexcept{ return m_state.graphGeneration; }
+    [[nodiscard]] u64 planGeneration()const noexcept{ return m_state.planGeneration; }
+    [[nodiscard]] u64 recordCount()const noexcept{ return m_state.recordCount; }
 
 
 private:
@@ -892,73 +928,73 @@ private:
             (void)targetPacket;
             (void)outMatchesPacket;
         }
-        if(m_validation.failed())
+        if(m_state.validation.failed())
             return WireStepStatus::Error;
-        if(m_nextRecordIndex == m_recordCount)
-            return CheckStreamEndOfStream(m_cursor, m_payloadEnd, m_nextBlobOffset, m_blobBytes.size(), m_nextRecordIndex, m_validation)
+        if(m_state.nextRecordIndex == m_state.recordCount)
+            return CheckStreamEndOfStream(m_state)
                 ? WireStepStatus::End
                 : WireStepStatus::Error;
 
-        const usize recordOffset = m_cursor;
+        const usize recordOffset = m_state.cursor;
         GpuCommandIrHeader header;
         usize expectedByteSize = 0u;
-        if(!ReadValidatedRecordHeader(m_commandBytes, recordOffset, m_payloadEnd, m_nextRecordIndex, true, m_validation, header, expectedByteSize))
+        if(!ReadValidatedRecordHeader(m_state.commandBytes, recordOffset, m_state.payloadEnd, m_state.nextRecordIndex, true, m_state.validation, header, expectedByteSize))
             return WireStepStatus::Error;
-        const u8* const recordPtr = m_commandBytes.data() + recordOffset;
+        const u8* const recordPtr = m_state.commandBytes.data() + recordOffset;
         outOpcode = header.opcode;
-        const b8 raster = IsRasterOpcode(header.opcode);
+        const b8 sidecar = IsSidecarOpcode(header.opcode);
 
         const auto rawContext = ReadWirePod<GpuCommandIrRecordContext>(recordPtr + sizeof(GpuCommandIrHeader));
-        const auto decodedContext = DecodeRecordContext(rawContext, m_graphGeneration, m_planGeneration);
+        const auto decodedContext = DecodeRecordContext(rawContext, m_state.graphGeneration, m_state.planGeneration);
         if(!decodedContext){
-            fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_nextRecordIndex);
+            fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_state.nextRecordIndex);
             return WireStepStatus::Error;
         }
         outContext = *decodedContext;
         if constexpr(FilterByPacket){
             outMatchesPacket = (decodedContext->packet == targetPacket);
-            if(!raster && !outMatchesPacket){
+            if(!sidecar && !outMatchesPacket){
                 outRecordPtr = nullptr;
-                usize nextBlobOffset = m_nextBlobOffset;
-                if(!AdvanceUploadRecordBlobOffset(header.opcode, recordPtr, m_blobBytes, nextBlobOffset)){
-                    fail(GpuCommandIrStreamValidationError::InvalidBlobRange, recordOffset, m_nextRecordIndex);
+                usize nextBlobOffset = m_state.nextBlobOffset;
+                if(!AdvanceUploadRecordBlobOffset(header.opcode, recordPtr, m_state.blobBytes, nextBlobOffset)){
+                    fail(GpuCommandIrStreamValidationError::InvalidBlobRange, recordOffset, m_state.nextRecordIndex);
                     return WireStepStatus::Error;
                 }
-                m_cursor = recordOffset + expectedByteSize;
-                m_nextBlobOffset = nextBlobOffset;
-                ++m_nextRecordIndex;
+                m_state.cursor = recordOffset + expectedByteSize;
+                m_state.nextBlobOffset = nextBlobOffset;
+                ++m_state.nextRecordIndex;
                 return WireStepStatus::Record;
             }
         }
 
-        if(!raster){
-            usize nextBlobOffset = m_nextBlobOffset;
+        if(!sidecar){
+            usize nextBlobOffset = m_state.nextBlobOffset;
             if constexpr(FullWireValidation){
                 GpuCommandIrStreamValidationError::Enum builtinError = GpuCommandIrStreamValidationError::None;
-                if(!ValidateBuiltinWireFields(header.opcode, recordPtr, m_blobBytes, m_graphGeneration, *decodedContext, nextBlobOffset, builtinError)){
-                    fail(builtinError, recordOffset, m_nextRecordIndex);
+                if(!ValidateBuiltinWireFields(header.opcode, recordPtr, m_state.blobBytes, m_state.graphGeneration, *decodedContext, nextBlobOffset, builtinError)){
+                    fail(builtinError, recordOffset, m_state.nextRecordIndex);
                     return WireStepStatus::Error;
                 }
             }
-            else if(!AdvanceUploadRecordBlobOffset(header.opcode, recordPtr, m_blobBytes, nextBlobOffset)){
-                fail(GpuCommandIrStreamValidationError::InvalidBlobRange, recordOffset, m_nextRecordIndex);
+            else if(!AdvanceUploadRecordBlobOffset(header.opcode, recordPtr, m_state.blobBytes, nextBlobOffset)){
+                fail(GpuCommandIrStreamValidationError::InvalidBlobRange, recordOffset, m_state.nextRecordIndex);
                 return WireStepStatus::Error;
             }
             outRecordPtr = recordPtr;
-            m_cursor = recordOffset + expectedByteSize;
-            m_nextBlobOffset = nextBlobOffset;
-            ++m_nextRecordIndex;
+            m_state.cursor = recordOffset + expectedByteSize;
+            m_state.nextBlobOffset = nextBlobOffset;
+            ++m_state.nextRecordIndex;
             return WireStepStatus::Record;
         }
 
-        usize nextBlobOffset = m_nextBlobOffset;
+        usize nextBlobOffset = m_state.nextBlobOffset;
         switch(header.opcode){
         case GpuCommandIrWireOpcode::SetGraphicsState:{
             const auto wire = ReadWirePod<GpuCommandIrSetGraphicsStateRecord>(recordPtr);
             if constexpr(FullWireValidation){
                 GpuCommandIrStreamValidationError::Enum fieldError = GpuCommandIrStreamValidationError::None;
-                if(!ValidateSetGraphicsStateWireFields(wire, m_blobBytes, m_nextBlobOffset, fieldError)){
-                    fail(fieldError, recordOffset, m_nextRecordIndex);
+                if(!ValidateSetGraphicsStateWireFields(wire, m_state.blobBytes, m_state.nextBlobOffset, fieldError)){
+                    fail(fieldError, recordOffset, m_state.nextRecordIndex);
                     return WireStepStatus::Error;
                 }
             }
@@ -969,17 +1005,17 @@ private:
                     || wire.framebufferOwnerIndex == Limit<u32>::s_Max
                     || wire.vertexBindingCount > s_MaxVertexAttributes
                 ){
-                    fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_nextRecordIndex);
+                    fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_state.nextRecordIndex);
                     return WireStepStatus::Error;
                 }
                 const u64 expectedBlobBytes = static_cast<u64>(wire.vertexBindingCount) * sizeof(GpuCommandIrRasterVertexWire);
                 if(
                     wire.blobSizeBytes != expectedBlobBytes
-                    || wire.blobOffsetBytes != m_nextBlobOffset
-                    || wire.blobSizeBytes > m_blobBytes.size() - m_nextBlobOffset
-                    || (wire.vertexBindingCount != 0u && !m_blobBytes.data())
+                    || wire.blobOffsetBytes != m_state.nextBlobOffset
+                    || wire.blobSizeBytes > m_state.blobBytes.size() - m_state.nextBlobOffset
+                    || (wire.vertexBindingCount != 0u && !m_state.blobBytes.data())
                 ){
-                    fail(GpuCommandIrStreamValidationError::InvalidBlobRange, recordOffset, m_nextRecordIndex);
+                    fail(GpuCommandIrStreamValidationError::InvalidBlobRange, recordOffset, m_state.nextRecordIndex);
                     return WireStepStatus::Error;
                 }
             }
@@ -990,7 +1026,7 @@ private:
             if constexpr(FullWireValidation){
                 const auto wire = ReadWirePod<GpuCommandIrBindGraphicsHeapRecord>(recordPtr);
                 if(wire.pipelineIndex == Limit<u32>::s_Max || wire.heapOwnerIndex == Limit<u32>::s_Max){
-                    fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_nextRecordIndex);
+                    fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_state.nextRecordIndex);
                     return WireStepStatus::Error;
                 }
             }
@@ -999,15 +1035,55 @@ private:
             const auto wire = ReadWirePod<GpuCommandIrSetPushConstantsRecord>(recordPtr);
             const u64 sizeBytes = wire.blobSizeBytes;
             const b8 sizeValid = sizeBytes != 0u && sizeBytes <= Limit<u32>::s_Max && (sizeBytes & (s_PushConstantSizeAlignment - 1u)) == 0u;
-            if(sizeValid && (wire.blobOffsetBytes != m_nextBlobOffset || sizeBytes > m_blobBytes.size() - m_nextBlobOffset || !m_blobBytes.data())){
-                fail(GpuCommandIrStreamValidationError::InvalidBlobRange, recordOffset, m_nextRecordIndex);
+            if(sizeValid && (wire.blobOffsetBytes != m_state.nextBlobOffset || sizeBytes > m_state.blobBytes.size() - m_state.nextBlobOffset || !m_state.blobBytes.data())){
+                fail(GpuCommandIrStreamValidationError::InvalidBlobRange, recordOffset, m_state.nextRecordIndex);
                 return WireStepStatus::Error;
             }
             if(!sizeValid){
-                fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_nextRecordIndex);
+                fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_state.nextRecordIndex);
                 return WireStepStatus::Error;
             }
             nextBlobOffset += static_cast<usize>(sizeBytes);
+            break;
+        }
+        case GpuCommandIrWireOpcode::SetComputeState:{
+            if constexpr(FullWireValidation){
+                const auto wire = ReadWirePod<GpuCommandIrSetComputeStateRecord>(recordPtr);
+                if(wire.pipelineIndex == Limit<u32>::s_Max || wire.stateOwnerIndex == Limit<u32>::s_Max){
+                    fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_state.nextRecordIndex);
+                    return WireStepStatus::Error;
+                }
+            }
+            break;
+        }
+        case GpuCommandIrWireOpcode::BindComputeHeap:{
+            if constexpr(FullWireValidation){
+                const auto wire = ReadWirePod<GpuCommandIrBindComputeHeapRecord>(recordPtr);
+                if(wire.pipelineIndex == Limit<u32>::s_Max || wire.heapOwnerIndex == Limit<u32>::s_Max){
+                    fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_state.nextRecordIndex);
+                    return WireStepStatus::Error;
+                }
+            }
+            break;
+        }
+        case GpuCommandIrWireOpcode::Dispatch:{
+            if constexpr(FullWireValidation){
+                const auto wire = ReadWirePod<GpuCommandIrDispatchRecord>(recordPtr);
+                if(wire.groupsX == 0u || wire.groupsY == 0u || wire.groupsZ == 0u){
+                    fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_state.nextRecordIndex);
+                    return WireStepStatus::Error;
+                }
+            }
+            break;
+        }
+        case GpuCommandIrWireOpcode::DispatchIndirect:{
+            if constexpr(FullWireValidation){
+                const auto wire = ReadWirePod<GpuCommandIrDispatchIndirectRecord>(recordPtr);
+                if((wire.offsetBytes & 3u) != 0u){
+                    fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_state.nextRecordIndex);
+                    return WireStepStatus::Error;
+                }
+            }
             break;
         }
         case GpuCommandIrWireOpcode::Draw:
@@ -1015,33 +1091,24 @@ private:
         case GpuCommandIrWireOpcode::EndRenderPass:
             break;
         default:
-            fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_nextRecordIndex);
+            fail(GpuCommandIrStreamValidationError::InvalidRecord, recordOffset, m_state.nextRecordIndex);
             return WireStepStatus::Error;
         }
 
         outRecordPtr = recordPtr;
-        m_cursor = recordOffset + expectedByteSize;
-        m_nextBlobOffset = nextBlobOffset;
-        ++m_nextRecordIndex;
+        m_state.cursor = recordOffset + expectedByteSize;
+        m_state.nextBlobOffset = nextBlobOffset;
+        ++m_state.nextRecordIndex;
         return WireStepStatus::Record;
     }
 
     void fail(const GpuCommandIrStreamValidationError::Enum error, const usize byteOffset, const u64 recordIndex)noexcept{
-        FailValidation(m_validation, error, byteOffset, recordIndex);
+        FailValidation(m_state.validation, error, byteOffset, recordIndex);
     }
 
 
 private:
-    BinaryByteView m_commandBytes;
-    BinaryByteView m_blobBytes;
-    GpuCommandIrStreamValidationResult m_validation;
-    usize m_cursor = 0u;
-    usize m_payloadEnd = 0u;
-    usize m_nextBlobOffset = 0u;
-    u64 m_graphGeneration = 0u;
-    u64 m_planGeneration = 0u;
-    u64 m_recordCount = 0u;
-    u64 m_nextRecordIndex = 0u;
+    GpuCommandIrStreamCursorState m_state;
 };
 
 [[nodiscard]] GpuCommandIrReplayError::Enum ValidateRasterGraphOperation(const GpuCommandIrRasterTaskRecord& record, const GpuTaskGraphDeclarationReadView& graph, const GpuTaskGraphTaskView& task, RasterReplayState& state)noexcept;
@@ -1068,18 +1135,37 @@ private:
     const u8* recordPtr,
     BinaryByteView blobBytes,
     GpuTaskId taskId,
-    const RasterOwnerTableView& owners,
+    const OwnerTableView& owners,
     const GpuTaskGraphDeclarationReadView& graph,
     const GpuPhysicalQueueInfo& queue,
     u64 recordIndex,
     CommandList& commandList,
     BackendRasterReplayState& state
 )noexcept;
+[[nodiscard]] GpuCommandIrReplayError::Enum ValidateComputeWireGraphOperation(
+    GpuCommandIrWireOpcode::Enum opcode,
+    const u8* recordPtr,
+    GpuTaskId taskId,
+    const GpuTaskGraphDeclarationReadView& graph,
+    const GpuTaskGraphTaskView& task,
+    ComputeReplayState& state
+)noexcept;
+[[nodiscard]] GpuCommandIrReplayError::Enum ValidateComputeWireBackendOperand(
+    GpuCommandIrWireOpcode::Enum opcode,
+    const u8* recordPtr,
+    GpuTaskId taskId,
+    const OwnerTableView& owners,
+    const GpuTaskGraphDeclarationReadView& graph,
+    const GpuPhysicalQueueInfo& queue,
+    u64 recordIndex,
+    CommandList& commandList,
+    BackendComputeReplayState& state
+)noexcept;
 [[nodiscard]] GpuCommandIrReplayResult PreflightGpuCommandIrPacketStream(
     BinaryByteView primaryBytes,
     BinaryByteView secondaryBlobBytes,
     b8 splitBuffers,
-    const RasterOwnerTableView& owners,
+    const OwnerTableView& owners,
     const GpuTaskGraphDeclarationReadView& graph,
     const GpuCompiledGraph::ReadView& compiledGraph,
     GpuSubmissionPacketId packet,

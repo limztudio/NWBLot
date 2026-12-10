@@ -18,6 +18,7 @@ NWB_METASCRIPT_BEGIN
 
 
 struct ParsedAttributeArg{
+    MStringView name;
     MStringView text;
     TokenType::Enum kind = TokenType::Identifier;
 };
@@ -47,6 +48,13 @@ public:
 class AttributeParser final{
 public:
     [[nodiscard]] static b8 ParseOptionalList(ParserCursor& cursor, MVector<ParsedAttribute>& outAttributes);
+    [[nodiscard]] static b8 HasNamedArguments(const ParsedAttribute& attr)noexcept{
+        for(const ParsedAttributeArg& arg : attr.arguments){
+            if(!arg.name.empty())
+                return true;
+        }
+        return false;
+    }
 
 
 public:

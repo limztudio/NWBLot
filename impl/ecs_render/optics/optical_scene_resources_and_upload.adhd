@@ -9,60 +9,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class OpticalUploadTask : MoveOnly{
-    private BufferHandle m_destination;
-    private GpuUploadBlobId m_source;
-    private RayTracingOpticalSceneUploadHandle m_upload;
-    private RayTracingOpticalUploadReservation m_reservation;
-    private GpuPhysicalQueueId m_queue;
-
-    public OpticalUploadTask(in BufferHandle destination, in RayTracingOpticalSceneUploadHandle upload, in RayTracingOpticalUploadControlHandle control, in RayTracingOpticalUploadPlan plan){
-        this.m_destination = destination;
-        this.m_upload = upload;
-        this.m_reservation = RayTracingOpticalUploadReservation(control, plan);
-        this.m_queue = plan.queue;
-    }
-
-    public b8 reserved()const{ return this.m_reservation.valid(); }
-
-    public void setSource(in GpuUploadBlobId source){ this.m_source = source; }
-
-    public GpuTaskCommandRequirements commandRequirements()const{
-        GpuTaskCommandRequirements commands;
-        commands.requiredCapabilities = GpuQueueCapability::Transfer;
-        commands.requiresPrimaryGraphicsQueue = true;
-        return commands;
-    }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        const auto bytes = context.declarations.uploadBlobData(this.m_source);
-        if(!bytes.has_value() || !this.m_upload.valid())
-            return false;
-        if(!ValidOpticalUploadRecordState(
-            this.m_destination.valid(), true, true, bytes.value().size(), this.m_upload.deref().bytes.size(),
-            this.m_reservation.valid(), context.commandIrCapture, context.queue == this.m_queue
-        ))
-            return false;
-        commandList.endRenderPass();
-        if(!commandList.tryWriteBuffer(this.m_destination.deref(), bytes.value().span(), 0u))
-            return false;
-        return true;
-    }
-
-    public void accepted(in QueueSubmissionToken token){
-        if(!this.m_reservation.accept(token))
-            LogInvalidAcceptedOpticalUploadProvenance();
-    }
-
-    public void discarded(){
-        this.m_reservation.discard();
-    }
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 ValidOpticalUploadRecordState(
     in b8 hasDestination,
     in b8 hasUpload,
@@ -107,8 +53,12 @@ Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(in RayTraci
     const RayTracingOpticalUploadPlan plan = resources.uploadState.deref().plan(resources.upload);
     if(!plan.valid() || plan.buffer.identity() != uploadBuffer.identity())
         return MakeUnexpected(Failure());
-    OpticalUploadTask task(uploadBuffer, resources.upload, resources.uploadState, plan);
-    if(!plan.reused && !task.reserved())
+    const SharedPool reservationPool = SharedPool();
+    const auto reservationResult = reservationPool.make<RayTracingOpticalUploadReservation>(resources.uploadState, plan);
+    if(!reservationResult.has_value())
+        return MakeUnexpected(Failure());
+    const Shared<RayTracingOpticalUploadReservation> reservation = reservationResult.value();
+    if(!plan.reused && !reservation.deref().valid())
         return MakeUnexpected(Failure());
 
     GpuGraphResourceDesc resourceDesc = BufferResourceDesc(bufferDesc.debugName, "Ray Optical Scene Buffer");
@@ -135,11 +85,6 @@ Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(in RayTraci
     if(!blobResult.has_value())
         return MakeUnexpected(Failure());
     const GpuUploadBlobId blob = blobResult.value();
-    Array<GpuTaskResourceUse, 2u> uses;
-    uses[0u] = WriteUse(result.resource, ResourceStates::CopyDest);
-    uses[1u] = WriteUse(result.resource, ResourceStates::Common);
-    uses[0u].range.bufferRange = BufferRange(0u, byteSize);
-    uses[1u].range.bufferRange = BufferRange(0u, byteSize);
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = GpuTaskCostHint::Tiny;
     scheduling.forceSubmissionBoundary = false;
@@ -151,12 +96,42 @@ Expected<RayTracingOpticalSceneGraphBuffer> ImportOpticalSceneUpload(in RayTraci
         .setIdentity(Name(s_RenderNameRenderRaytraceOpticalSceneUpload))
         .setMarkerLabel("Ray Optical Scene Upload")
         .setScheduling(scheduling)
-        .setResourceUses(Span<GpuTaskResourceUse>(uses))
     ;
     if(priorReadersDrained.valid())
         desc.setDependency(priorReadersDrained);
-    task.setSource(blob);
-    const auto uploadTaskResult = graph.addPreparedPayloadTask(desc, task);
+    GpuUploadBufferTaskDesc uploadDesc;
+    uploadDesc.source = blob;
+    uploadDesc.destination = result.resource;
+    uploadDesc.finalState = ResourceStates::Common;
+    GpuTaskCommandRequirements uploadCommands;
+    uploadCommands.requiredCapabilities = GpuQueueCapability::Transfer;
+    uploadCommands.requiresPrimaryGraphicsQueue = true;
+    uploadDesc.setCommands(uploadCommands);
+    const GpuPhysicalQueueId expectedQueue = plan.queue;
+    GpuTaskLifecycleHooks hooks;
+    hooks
+        .setRecord(lambda[in reservation, in expectedQueue](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+            return ValidOpticalUploadRecordState(
+                true,
+                true,
+                true,
+                1u,
+                1u,
+                reservation.deref().valid(),
+                context.commandIrCapture,
+                context.queue == expectedQueue
+            );
+        })
+        .setAccepted(lambda[in reservation](in QueueSubmissionToken token) -> void{
+            if(!reservation.deref().accept(token))
+                LogInvalidAcceptedOpticalUploadProvenance();
+        })
+        .setDiscarded(lambda[in reservation]() -> void{
+            reservation.deref().discard();
+        })
+    ;
+    uploadDesc.setHooks(hooks);
+    const auto uploadTaskResult = graph.addUploadBufferTask(desc, uploadDesc);
     if(!uploadTaskResult.has_value())
         return MakeUnexpected(uploadTaskResult.error());
     result.uploadTask = uploadTaskResult.value();

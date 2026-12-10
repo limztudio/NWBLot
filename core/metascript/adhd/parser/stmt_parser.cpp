@@ -620,9 +620,13 @@ Stmt* StmtParser::parseForOrParallelFor(const SourceSpan span, const b8 isParall
 Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttribute> attributes){
     Array<MStringView, 3u> gpuNumThreads{ "64", "1", "1" };
     b8 hasGpuNumThreads = false;
+    MStringView gpuWaveSizeText;
+    b8 gpuHasWaveSize = false;
     b8 hasGpuCpuThreshold = false;
     b8 gpuCpuThresholdParallel = false;
     Expr* gpuCpuThresholdExpr = nullptr;
+    Expr* gpuShaderVariantExpr = nullptr;
+    ShaderCookAttrs cookAttrs(m_cursor.arena());
     for(const ParsedAttribute& attr : attributes){
         if(attr.name == KeywordSemantics::s_NumThreads){
             if(hasGpuNumThreads){
@@ -635,6 +639,22 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
                 return nullptr;
             }
             hasGpuNumThreads = true;
+            continue;
+        }
+        if(attr.name == KeywordSemantics::s_WaveSize){
+            if(gpuHasWaveSize){
+                m_cursor.error(attr.line, attr.column, "duplicate '[wavesize(...)]' attribute on 'gpu_for'");
+                return nullptr;
+            }
+            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr)
+                || (attr.arguments[0].kind != TokenType::IntegerLiteral && attr.arguments[0].kind != TokenType::Identifier)
+                || attr.arguments[0].text.empty())
+            {
+                m_cursor.error(attr.line, attr.column, "'[wavesize(N)]' expects one integer literal or identifier argument");
+                return nullptr;
+            }
+            gpuWaveSizeText = attr.arguments[0].text;
+            gpuHasWaveSize = true;
             continue;
         }
         if(attr.name == "cpu_threshold"){
@@ -666,7 +686,35 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
             hasGpuCpuThreshold = true;
             continue;
         }
-        m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts '[numthreads(x, y, z)]' and '[cpu_threshold(N[, parallel])]'");
+        if(attr.name == "shader_variant"){
+            if(gpuShaderVariantExpr){
+                m_cursor.error(attr.line, attr.column, "duplicate '[shader_variant(...)]' attribute on 'gpu_for'");
+                return nullptr;
+            }
+            if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr)
+                || (attr.arguments[0].kind != TokenType::StringLiteral && attr.arguments[0].kind != TokenType::Identifier)
+                || attr.arguments[0].text.empty())
+            {
+                m_cursor.error(attr.line, attr.column, "'[shader_variant(...)]' expects a non-empty string literal or identifier argument");
+                return nullptr;
+            }
+            gpuShaderVariantExpr = AllocateAstNode<Expr>(m_cursor.arena());
+            gpuShaderVariantExpr->kind = (attr.arguments[0].kind == TokenType::StringLiteral)
+                ? ExprKind::StringLiteral
+                : ExprKind::Identifier;
+            gpuShaderVariantExpr->text = attr.arguments[0].text;
+            gpuShaderVariantExpr->span = SourceSpan{ attr.line, attr.column, attr.fileIndex };
+            continue;
+        }
+        b8 matchedCookAttr = false;
+        MString cookErrMsg(m_cursor.arena());
+        if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, cookAttrs, m_cursor.arena(), cookErrMsg, matchedCookAttr, m_reservedShaderDefines)){
+            m_cursor.error(attr.line, attr.column, MStringView(cookErrMsg.data(), cookErrMsg.size()));
+            return nullptr;
+        }
+        if(matchedCookAttr)
+            continue;
+        m_cursor.error(attr.line, attr.column, "'gpu_for' only accepts '[numthreads(x, y, z)]', '[wavesize(N)]', '[cpu_threshold(N[, parallel])]', '[shader_opt(...)]', '[shader_define(...)]', '[shader_name(...)]', and '[shader_variant(...)]'");
         return nullptr;
     }
 
@@ -751,9 +799,16 @@ Stmt* StmtParser::parseGpuFor(const SourceSpan span, const Span<const ParsedAttr
     stmt->gpuForDim = dim;
     stmt->gpuNumThreads = gpuNumThreads;
     stmt->hasGpuNumThreads = hasGpuNumThreads;
+    stmt->gpuWaveSizeText = gpuWaveSizeText;
+    stmt->gpuHasWaveSize = gpuHasWaveSize;
     stmt->hasGpuCpuThreshold = hasGpuCpuThreshold;
     stmt->gpuCpuThresholdParallel = gpuCpuThresholdParallel;
     stmt->gpuCpuThresholdExpr = gpuCpuThresholdExpr;
+    stmt->shaderOptLevel = cookAttrs.optLevel;
+    stmt->hasShaderOpt = cookAttrs.hasOpt;
+    stmt->shaderCustomName = cookAttrs.customName;
+    stmt->shaderDefines = Move(cookAttrs.defines);
+    stmt->gpuShaderVariantExpr = gpuShaderVariantExpr;
 
     if(!parseScopedBodyStatements(stmt->statements))
         return nullptr;

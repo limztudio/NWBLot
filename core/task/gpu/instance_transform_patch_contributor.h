@@ -7,6 +7,7 @@
 
 #include "types.h"
 
+#include <global/gpu_span.h>
 #include <global/span.h>
 
 
@@ -31,7 +32,7 @@ namespace GpuTaskGraphInstanceTransformPatchLayout{
 
 struct GpuTaskGraphInstanceTransformPatchRequest{
     GpuGraphResourceId instanceBufferResource;
-    u32 instanceBufferUavSlot = Limit<u32>::s_Max;
+    GpuBuffer<Float4> instanceBuffer{};
     u32 instanceStrideFloat4 = 0u;
     u32 baseFloat4Offset = 0u;
     GpuTaskGraphInstanceTransformPatchLayout::Enum layout = GpuTaskGraphInstanceTransformPatchLayout::InstanceTrs;
@@ -44,6 +45,9 @@ public:
 
 
 public:
+    virtual void attachUnifiedFrameGraphHost() = 0;
+    virtual void detachUnifiedFrameGraphHost() = 0;
+    [[nodiscard]] virtual b8 declarePreRenderSimulationTasks(GpuTaskGraph& graph) = 0;
     [[nodiscard]] virtual b8 prepareInstanceTransformPatches() = 0;
     [[nodiscard]] virtual b8 hasActiveInstanceTransformPatches()const = 0;
     [[nodiscard]] virtual u64 instanceTransformPatchMembershipSignature()const = 0;

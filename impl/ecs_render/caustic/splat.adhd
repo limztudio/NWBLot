@@ -48,8 +48,9 @@ void NwbCausticSplatWrite(
     if(ndc.z < 0.0f || ndc.z > 1.0f)
         return;
 
-    const f32 uvX = ndc.x * 0.5f + 0.5f;
-    const f32 uvY = 0.5f - ndc.y * 0.5f;
+    const f32x2u uv = NwbNdcToUv(ndc);
+    const f32 uvX = uv.x;
+    const f32 uvY = uv.y;
     const f32 screenX = uvX * cast<f32>(width) - 0.5f;
     const f32 screenY = uvY * cast<f32>(height) - 0.5f;
     const i32x2u baseTexel = i32x2u(cast<i32>(Floor(screenX)), cast<i32>(Floor(screenY)));

@@ -47,8 +47,6 @@ class AvboitComputeEmulationTaskPayload{
     public usize instanceCount = 0u;
     public usize materialTypedByteCount = 0u;
     public b8 materialDrawBuffersUploaded = false;
-    public b8 materialFrameStatesGraphOwned = false;
-    public b8 materialGeometryStatesGraphOwned = false;
     public CsgGraphResourceSnapshot csgResources;
     public AliasFreeComputeEmulationGraphPlan plan;
     public OpaqueCsgIntervalSampleComputeEmulationGraphPlan csgPlan;
@@ -70,56 +68,8 @@ class AvboitComputeEmulationTaskPayload{
         this.timing = timing;
         this.pass = pass;
     }
-    public GpuTaskCommandRequirements commandRequirements()const{
-        return SharedComputeEmulationCommandRequirements(true);
-    }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
-    public void discarded(){
-        DiscardGpuTimingMeasure(this.timing);
-    }
-}
 
-class AvboitSharedComputeEmulationTaskPayload{
-    public mut GraphicsRuntime graphics;
-    public mut RendererMaterialSystem materialSystem;
-    public mut DeferredFrameTargets targets;
-    public mut GpuTimingSubmissionTicket timingTicket;
-    public mut Optional<GpuTimingMeasure> timing;
-    public MaterialPipelinePass pass;
-    public MeshFrameBindingSnapshot frameBindings;
-    public usize instanceCount = 0u;
-    public usize materialTypedByteCount = 0u;
-    public b8 materialDrawBuffersUploaded = false;
-    public b8 materialFrameStatesGraphOwned = false;
-    public b8 materialGeometryStatesGraphOwned = false;
-    public RegularSharedComputeEmulationGraphPlan plan;
-    public usize drawIndex = 0u;
-    public b8 beginTiming = false;
-    public b8 finishTiming = false;
-    public SharedComputeEmulationPhase phase = SharedComputeEmulationPhase::Generate;
-
-    public AvboitSharedComputeEmulationTaskPayload(
-        mut GraphicsRuntime graphics,
-        mut RendererMaterialSystem materialSystem,
-        mut DeferredFrameTargets targets,
-        mut GpuTimingSubmissionTicket timingTicket,
-        mut Optional<GpuTimingMeasure> timing,
-        in MaterialPipelinePass pass
-    ){
-        this.graphics = graphics;
-        this.materialSystem = materialSystem;
-        this.targets = targets;
-        this.timingTicket = timingTicket;
-        this.timing = timing;
-        this.pass = pass;
-    }
-    public GpuTaskCommandRequirements commandRequirements()const{
-        return SharedComputeEmulationCommandRequirements(this.phase == SharedComputeEmulationPhase::Generate);
-    }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
-    public void discarded(){
-        DiscardGpuTimingMeasure(this.timing);
-    }
+    public b8 record(mut CommandList commands)const;
 }
 
 class AvboitRasterPassTaskPayload{
@@ -133,8 +83,6 @@ class AvboitRasterPassTaskPayload{
     public Optional<mut Optional<GpuTimingMeasure>> computeEmulationTiming;
     public b8 phasePrepared = false;
     public b8 streamsUploaded = false;
-    public b8 materialFrameStatesGraphOwned = false;
-    public b8 materialGeometryStatesGraphOwned = false;
     public b8 computeEmulationOutputStatesGraphOwned = false;
     public b8 csgComputeEmulationOutputStatesGraphOwned = false;
     public b8 generatedGeometryReused = false;
@@ -151,14 +99,28 @@ class AvboitRasterPassTaskPayload{
         this.timingTicket = timingTicket;
         this.pass = pass;
     }
-    public GpuTaskCommandRequirements commandRequirements()const{
-        return GpuTaskCommandRequirements(GpuQueueCapability::Graphics | GpuQueueCapability::Compute);
-    }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
-    public void discarded(){
-        if(this.computeEmulationTiming.has_value())
-            DiscardGpuTimingMeasure(this.computeEmulationTiming.value());
-    }
+
+    public b8 record(mut CommandList commands)const;
+}
+
+class AvboitSharedComputeEmulation{
+    public b8 record(
+        mut GraphicsRuntime graphics,
+        mut RendererMaterialSystem materialSystem,
+        in DeferredFrameTargets targets,
+        mut Optional<GpuTimingMeasure> timing,
+        in MaterialPipelinePass pass,
+        in MeshFrameBindingSnapshot frameBindings,
+        in usize instanceCount,
+        in usize materialTypedByteCount,
+        in b8 materialDrawBuffersUploaded,
+        in RegularSharedComputeEmulationGraphPlan plan,
+        in usize drawIndex,
+        in b8 beginTiming,
+        in b8 finishTiming,
+        in SharedComputeEmulationPhase phase,
+        mut CommandList commands
+    )const;
 }
 
 

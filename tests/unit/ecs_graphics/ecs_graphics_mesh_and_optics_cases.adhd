@@ -9,6 +9,7 @@
 #include <impl/ecs_render/mesh/renderer_mesh_types.adhd>
 #include <impl/assets_graphics/common/hdr10.adhd>
 #include <tests/common/gtest_macros.adhd>
+#include <tests/common/gpu_task_test_helpers.adhd>
 #include <tests/common/test_helpers.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/floating_point_environment_guard.adhd>
@@ -16,8 +17,8 @@
 #include <impl/ecs_render/components.adhd>
 #include <impl/ecs_render/csg/opaque_csg_interval_clear_builder.adhd>
 #include <impl/ecs_render/deferred/graph_resource_import_builder.adhd>
+#include <impl/ecs_render/deferred/deferred_internal.adhd>
 #include <impl/ecs_render/deferred/presentation_settings.adhd>
-#include <impl/ecs_render/deferred/task_graph_present_task.adhd>
 #include <impl/ecs_render/mesh/mesh_acceleration_state_policy.adhd>
 #include <impl/ecs_render/mesh/mesh_geometry_buffer_policy.adhd>
 #include <impl/ecs_render/mesh/mesh_raytracing_snapshot_policy.adhd>
@@ -39,8 +40,6 @@
 
 
 type MeshRayTracingSnapshot = MeshRayTracingResourceSnapshot;
-type MeshViewByteArray = Array<u8, s_MeshViewGpuDataBytes>;
-type ConstByteSpan = Span<u8>;
 type ObjectGeometryCacheSnapshotType = ObjectGeometryCacheSnapshot;
 type RayTracingOpticalUploadControlResult = Expected<RayTracingOpticalUploadControlHandle>;
 type OpticalBoundaryModeEnum = OpticalBoundaryMode;
@@ -48,7 +47,7 @@ type OpticalWorldBoundsResult = Expected<OpticalWorldBounds>;
 type PreparedMeshSwBvhBuildSpan = Span<PreparedMeshSwBvhBuild>;
 type PreparedMeshSwBvhGraphResourceVectorResult = Expected<PreparedMeshSwBvhGraphResourceVector>;
 type PresentationToneMapEnum = PresentationToneMap;
-const usize s_OpticalRuntimeInputGpuBytes = size_of<RayTracingOpticalRuntimeInputGpu>();
+const usize s_OpticalRuntimeInputGpuBytes = size_of<NwbOpticalRuntimeInput>();
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -243,21 +242,26 @@ void VerifyMeshRayTracingSnapshotPolicyTests_IdentityIgnoresBuildStateButTracksG
 void VerifyMeshViewStatePolicyTests_MissingTruncatedAndChangedSnapshotsRequireUpload(){
     const MeshViewStatePolicy policy = MeshViewStatePolicy();
     NwbMeshViewBuffer view = NwbMeshViewBuffer();
-    MeshViewByteArray bytes = MeshViewByteArray();
+    NwbMeshViewBuffer storedView = NwbMeshViewBuffer();
     b8 valid = false;
-    const ConstByteSpan full = ConstByteSpan(bytes.data(), bytes.size());
-    const ConstByteSpan truncated = ConstByteSpan(bytes.data(), bytes.size() - 1u);
 
-    EXPECT_FALSE(policy.readAccepted(valid, full).has_value());
-    EXPECT_TRUE(policy.uploadRequired(valid, full, view));
-    policy.storeConfirmed(view, bytes, valid);
+    EXPECT_FALSE(policy.readAccepted(valid, storedView).has_value());
+    EXPECT_TRUE(policy.uploadRequired(valid, storedView, view));
+    policy.storeConfirmed(view, storedView, valid);
     ASSERT_TRUE(valid);
-    ASSERT_TRUE(policy.readAccepted(valid, full).has_value());
-    EXPECT_FALSE(policy.uploadRequired(valid, full, view));
-    EXPECT_FALSE(policy.readAccepted(valid, truncated).has_value());
-    EXPECT_TRUE(policy.uploadRequired(valid, truncated, view));
-    bytes[0u] ^= 1u;
-    EXPECT_TRUE(policy.uploadRequired(valid, full, view));
+    ASSERT_TRUE(policy.readAccepted(valid, storedView).has_value());
+    EXPECT_FALSE(policy.uploadRequired(valid, storedView, view));
+    storedView.cameraPosition.x += 1.0f;
+    EXPECT_TRUE(policy.uploadRequired(valid, storedView, view));
+
+    NwbMeshInstanceData instA = NwbMeshInstanceData();
+    NwbMeshInstanceData instB = NwbMeshInstanceData();
+    EXPECT_TRUE(policy.equalInstanceDataBits(instA, instB));
+    instB.materialMutableByteOffset = 16u;
+    EXPECT_FALSE(policy.equalInstanceDataBits(instA, instB));
+    instB = instA;
+    instB.geometryHeapSlots[3u] = 99u;
+    EXPECT_FALSE(policy.equalInstanceDataBits(instA, instB));
 }
 
 void VerifyObjectGeometryCacheTests_LayoutKeepsSentinelVerticesAndPersistentIndicesInDisjointRegions(){
@@ -375,7 +379,7 @@ void VerifyAvboitClearChain_FailedDeclarationResetsStageAndLeavesGraphClean(){
     const GpuTaskId uploadTask = uploadResult.value();
     ASSERT_TRUE(uploadTask.valid());
 
-    const GpuGraphResourceId resource = MakeGraphResourceId(1u, 1u);
+    const GpuGraphResourceId resource = MakeGpuResourceId(1u, 1u);
     AvboitClearChainInputs inputs(
         resource, resource, resource, resource, resource, resource,
         resource, resource, resource, resource, resource,
@@ -396,20 +400,13 @@ void VerifyAvboitClearChain_FailedDeclarationResetsStageAndLeavesGraphClean(){
     EXPECT_EQ(declarations.taskAt(0u).id, uploadTask);
 }
 
-GpuGraphResourceId MakeGraphResourceId(in u32 generation, in u32 index){
-    GpuGraphResourceId id = GpuGraphResourceId();
-    id.generation = generation;
-    id.index = index;
-    return id;
-}
-
 void VerifyOpaqueGbufferResourceUses_CsgSparseValidityKeepsReadWriteRangesWithoutOpaqueDraws(){
     DeferredGraphResourceImportResult resources = DeferredGraphResourceImportResult();
-    resources.csgCapBackNormal = MakeGraphResourceId(1u, 1u);
-    resources.csgIntervalDepth = MakeGraphResourceId(1u, 2u);
-    resources.csgIntervalId = MakeGraphResourceId(1u, 3u);
-    resources.csgReceiverEventData = MakeGraphResourceId(1u, 4u);
-    resources.csgReceiverEventCount = MakeGraphResourceId(1u, 5u);
+    resources.csgCapBackNormal = MakeGpuResourceId(1u, 1u);
+    resources.csgIntervalDepth = MakeGpuResourceId(1u, 2u);
+    resources.csgIntervalId = MakeGpuResourceId(1u, 3u);
+    resources.csgReceiverEventData = MakeGpuResourceId(1u, 4u);
+    resources.csgReceiverEventCount = MakeGpuResourceId(1u, 5u);
     const TextureSubresourceSet peel = TextureSubresourceSet(0u, 1u, 0u, 4u);
     const TextureSubresourceSet events = TextureSubresourceSet(0u, 1u, 0u, 8u);
     const TextureSubresourceSet counts = TextureSubresourceSet(0u, 1u, 0u, 1u);
@@ -446,7 +443,7 @@ void VerifyOpticalRuntimeBounds_UploadByteSizeRejectsEmptyMisalignedAndOutOfCapa
 
 void VerifyOpticalRuntimeBounds_FinalizeCountsRespectShaderAddressLimits(){
     const usize maxInputs = cast<usize>(u32.max) / s_OpticalRuntimeInputGpuBytes;
-    const usize maxInstances = cast<usize>(u32.max - s_ShaderRtOpticalSceneHeaderBytes) / s_ShaderRtOpticalInstanceBytes;
+    const usize maxInstances = (cast<usize>(u32.max) - size_of<NwbOpticalSceneHeader>()) / size_of<NwbOpticalInstance>();
     EXPECT_FALSE(OpticalRuntimeInputCountFits(0u, 0u));
     EXPECT_TRUE(OpticalRuntimeInputCountFits(maxInputs, s_OpticalRuntimeInputGpuBytes));
     EXPECT_FALSE(OpticalRuntimeInputCountFits(maxInputs + 1u, s_OpticalRuntimeInputGpuBytes));
@@ -614,11 +611,10 @@ void VerifyOpticalScene_FrozenUploadOwnsBytesAfterGatherChanges(){
     context.gather.instances.clear();
     context.gather.header.transparentCount = 0u;
 
-    ASSERT_EQ(upload.bytes.size(), cast<usize>(s_ShaderRtOpticalSceneHeaderBytes + s_ShaderRtOpticalInstanceBytes));
+    ASSERT_EQ(upload.bytes.size(), size_of<NwbOpticalSceneHeader>() + size_of<NwbOpticalInstance>());
     EXPECT_EQ(upload.instanceCount, 1u);
-    const ConstByteSpan uploadedBytes = ConstByteSpan(upload.bytes);
-    const u32 storedCount = ReadCopiedU32(uploadedBytes, s_ShaderRtOpticalSceneTransparentCountOffset);
-    const u32 storedEntity = ReadCopiedU32(uploadedBytes, cast<usize>(s_ShaderRtOpticalSceneHeaderBytes));
+    const u32 storedCount = ReadCopiedU32(upload.bytes, offset_of<NwbOpticalSceneHeader>(transparentCount));
+    const u32 storedEntity = ReadCopiedU32(upload.bytes, size_of<NwbOpticalSceneHeader>());
     EXPECT_EQ(storedCount, 1u);
     EXPECT_EQ(storedEntity, EntityID(7u, 2u).id);
 }

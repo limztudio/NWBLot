@@ -111,6 +111,7 @@ CpuTaskScheduler::CpuTaskScheduler(const CpuTaskSchedulerConfig& config)
     , m_scopeContributionVisits(m_arena)
     , m_profileBuffer(m_arena, config.profileEventCapacity)
     , m_readyProfiles(m_arena)
+    , m_externalTasks(m_arena)
     , m_slots(m_arena)
     , m_workers(m_arena)
 {
@@ -207,6 +208,15 @@ b8 CpuTaskScheduler::isComplete(const TaskHandle handle)const{
     return !resolveLocked(handle);
 }
 
+CpuTaskStatus::Enum CpuTaskScheduler::queryStatus(const TaskHandle handle)const noexcept{
+    if(!handle.valid() || handle.domainIdentity != m_domainIdentity)
+        return CpuTaskStatus::Invalid;
+    NothrowScopedLock lock(m_mutex);
+    if(const TaskMeta* const meta = resolveLocked(handle))
+        return (meta->canceled || isScopeCanceledLocked(meta->scope)) ? CpuTaskStatus::Canceled : CpuTaskStatus::Pending;
+    return wasCanceledLocked(handle) ? CpuTaskStatus::Canceled : CpuTaskStatus::Completed;
+}
+
 CpuTaskSchedulerStatistics CpuTaskScheduler::statistics()const noexcept{
     NothrowScopedLock lock(m_mutex);
     CpuTaskSchedulerStatistics result = m_statistics;
@@ -251,7 +261,140 @@ Expected<CpuTaskScheduler::TaskReservation, CpuTaskAdmissionError::Enum> CpuTask
     return TaskReservation{ TaskHandle{ m_domainIdentity, index, meta.generation }, meta, m_slabs.payload(index) };
 }
 
-Expected<CpuTaskScheduler::TaskHandle, CpuTaskAdmissionError::Enum> CpuTaskScheduler::submitTask(TaskFunction&& function, CpuTaskScope* scope, const CpuTaskOptions options, const TaskHandle* const dependencies, const usize dependencyCount){
+Expected<CpuTaskScheduler::TaskHandle, CpuTaskAdmissionError::Enum> CpuTaskScheduler::createExternalTask(CpuTaskScope* const scope){
+    if(m_abortingAtomic.load(MemoryOrder::relaxed))
+        return MakeUnexpected(CpuTaskAdmissionError::Aborting);
+
+    ScopedLock lock(m_mutex);
+    if(m_aborting)
+        return MakeUnexpected(CpuTaskAdmissionError::Aborting);
+    if(scope && isScopeCanceledLocked(scope))
+        return MakeUnexpected(CpuTaskAdmissionError::ScopeCanceled);
+
+    const auto reservation = reserveTaskLocked();
+    if(!reservation)
+        return MakeUnexpected(reservation.error());
+
+    const TaskHandle handle = reservation->handle;
+    TaskMeta& meta = reservation->meta;
+    TaskPayload& payload = reservation->payload;
+    ScopeExit release([&]()noexcept{
+        meta.state = TaskState::Free;
+        meta.next = m_freeNode;
+        m_freeNode = handle.index;
+    });
+
+    if(meta.latestCanceledGeneration != 0u)
+        ContainerDetail::ReserveGrowingCapacity(payload.olderCanceledGenerations, AddSize(payload.olderCanceledGenerations.size(), 1u));
+    ContainerDetail::ReserveGrowingCapacity(m_externalTasks, AddSize(m_externalTasks.size(), 1u));
+    release.release();
+
+    meta.scope = scope;
+    meta.parent = {};
+    meta.dependencies = 0u;
+    meta.children = 0u;
+    meta.cost = CpuTaskCost::Light;
+    meta.priority = CpuTaskPriority::Normal;
+    meta.target = CpuTaskTarget::Worker;
+    meta.state = TaskState::External;
+    meta.canceled = false;
+    meta.hasHandleWaiter = false;
+    meta.hasDependents = false;
+
+    m_externalTasks.push_back(handle);
+    if(scope)
+        scope->m_pending.fetch_add(1u, MemoryOrder::acq_rel);
+    ++m_outstanding;
+    m_statistics.peakOutstandingTasks = Max(m_statistics.peakOutstandingTasks, m_outstanding);
+    m_outstandingAtomic.store(m_outstanding, MemoryOrder::release);
+    return handle;
+}
+
+b8 CpuTaskScheduler::completeExternalTask(const TaskHandle handle, const b8 canceled)noexcept{
+    if(!handle.valid() || handle.domainIdentity != m_domainIdentity)
+        return false;
+
+    TaskHandle parentHandle;
+    TaskMeta* parentToRetire = nullptr;
+    TaskPayload* parentPayload = nullptr;
+    WorkerWakePlan wakePlan;
+    b8 wakeJoiners = false;
+    {
+        NothrowScopedLock lock(m_mutex);
+        TaskMeta* const meta = resolveLocked(handle);
+        if(!meta || meta->state != TaskState::External)
+            return false;
+
+        for(usize idx = m_externalTasks.size(); idx > 0u; --idx){
+            const TaskHandle existing = m_externalTasks[idx - 1u];
+            if(existing.index == handle.index && existing.generation == handle.generation && existing.domainIdentity == handle.domainIdentity){
+                m_externalTasks[idx - 1u] = m_externalTasks.back();
+                m_externalTasks.pop_back();
+                break;
+            }
+        }
+
+        meta->canceled = meta->canceled || canceled;
+        meta->state = TaskState::Retiring;
+
+        b8 madeReady = false;
+        b8 scopeCompleted = false;
+        b8 handleWaited = false;
+        retireNodeLocked(handle, *meta, parentHandle, parentToRetire, parentPayload, madeReady, scopeCompleted, handleWaited);
+        takeWorkerWakePlanLocked(wakePlan);
+        wakeJoiners = publishJoinWakeLocked(madeReady || scopeCompleted || m_outstanding == 0u || handleWaited);
+    }
+
+    notifyProgress(wakePlan, wakeJoiners);
+    if(parentToRetire)
+        retire(parentHandle, *parentToRetire, *parentPayload);
+    return true;
+}
+
+void CpuTaskScheduler::cancelExternalTasksLocked(const CpuTaskScope* const scopeFilter, b8& outMadeReady, b8& outScopeCompleted, b8& outHandleWaited)noexcept{
+    const auto matchesScope = [scopeFilter](const CpuTaskScope* scope)noexcept -> b8 {
+        if(!scopeFilter)
+            return true;
+        while(scope){
+            if(scope == scopeFilter)
+                return true;
+            scope = scope->m_parentScope;
+        }
+        return false;
+    };
+
+    for(usize idx = m_externalTasks.size(); idx > 0u; --idx){
+        const TaskHandle handle = m_externalTasks[idx - 1u];
+        TaskMeta* const meta = resolveLocked(handle);
+        if(!meta || meta->state != TaskState::External){
+            m_externalTasks[idx - 1u] = m_externalTasks.back();
+            m_externalTasks.pop_back();
+            continue;
+        }
+        if(!matchesScope(meta->scope))
+            continue;
+
+        m_externalTasks[idx - 1u] = m_externalTasks.back();
+        m_externalTasks.pop_back();
+
+        meta->canceled = true;
+        meta->state = TaskState::Retiring;
+
+        TaskHandle parentHandle;
+        TaskMeta* parentToRetire = nullptr;
+        TaskPayload* parentPayload = nullptr;
+        b8 madeReady = false;
+        b8 scopeCompleted = false;
+        b8 handleWaited = false;
+        retireNodeLocked(handle, *meta, parentHandle, parentToRetire, parentPayload, madeReady, scopeCompleted, handleWaited);
+        FOUNDATION_ASSERT(!parentToRetire);
+        outMadeReady = outMadeReady || madeReady;
+        outScopeCompleted = outScopeCompleted || scopeCompleted;
+        outHandleWaited = outHandleWaited || handleWaited;
+    }
+}
+
+Expected<CpuTaskScheduler::TaskHandle, CpuTaskAdmissionError::Enum> CpuTaskScheduler::submitTask(TaskFunction&& function, CpuTaskScope* scope, const CpuTaskOptions options, const TaskHandle* const dependencies, const usize dependencyCount, const b8 detached){
     if(!function)
         return MakeUnexpected(CpuTaskAdmissionError::InvalidFunction);
     if(dependencyCount != 0u && !dependencies)
@@ -267,8 +410,6 @@ Expected<CpuTaskScheduler::TaskHandle, CpuTaskAdmissionError::Enum> CpuTaskSched
     b8 wakeJoiners = false;
     if(m_abortingAtomic.load(MemoryOrder::relaxed))
         return MakeUnexpected(CpuTaskAdmissionError::Aborting);
-    if(scope && isScopeCanceledLocked(scope))
-        return MakeUnexpected(CpuTaskAdmissionError::ScopeCanceled);
     for(usize depIdx = 0u; depIdx < dependencyCount; ++depIdx){
         if(dependencies[depIdx].valid() && dependencies[depIdx].domainIdentity != m_domainIdentity)
             return MakeUnexpected(CpuTaskAdmissionError::ForeignDependency);
@@ -279,7 +420,8 @@ Expected<CpuTaskScheduler::TaskHandle, CpuTaskAdmissionError::Enum> CpuTaskSched
         ScopedLock lock(m_mutex);
         if(m_aborting)
             return MakeUnexpected(CpuTaskAdmissionError::Aborting);
-        scope = resolveLazyChildScopeLocked(scope, activeExec, inScheduler);
+        if(!detached)
+            scope = resolveLazyChildScopeLocked(scope, activeExec, inScheduler);
         if(isScopeCanceledLocked(scope))
             return MakeUnexpected(CpuTaskAdmissionError::ScopeCanceled);
         const auto reservation = reserveTaskLocked();
@@ -297,7 +439,7 @@ Expected<CpuTaskScheduler::TaskHandle, CpuTaskAdmissionError::Enum> CpuTaskSched
         if(meta.latestCanceledGeneration != 0u)
             ContainerDetail::ReserveGrowingCapacity(payload.olderCanceledGenerations, AddSize(payload.olderCanceledGenerations.size(), 1u));
         u64 dependencySearchGeneration = 0u;
-        if(dependencyCount != 0u && inScheduler && activeExec->task.valid()){
+        if(dependencyCount != 0u && inScheduler && !detached && activeExec->task.valid()){
             beginLockedSearch();
             dependencySearchGeneration = m_searchGeneration;
             const auto visit = [this](const TaskHandle candidate)noexcept{
@@ -358,7 +500,7 @@ Expected<CpuTaskScheduler::TaskHandle, CpuTaskAdmissionError::Enum> CpuTaskSched
         meta.hasHandleWaiter = false;
         meta.hasDependents = false;
         meta.next = TaskHandle::s_InvalidIndex;
-        if(inScheduler){
+        if(inScheduler && !detached){
             if(TaskMeta* const parent = resolveLocked(activeExec->task)){
                 meta.parent = activeExec->task;
                 ++parent->children;
@@ -411,8 +553,6 @@ Expected<void, CpuTaskAdmissionError::Enum> CpuTaskScheduler::submitRepeatedImpl
         return MakeUnexpected(CpuTaskAdmissionError::InvalidOptions);
     if(m_abortingAtomic.load(MemoryOrder::relaxed))
         return MakeUnexpected(CpuTaskAdmissionError::Aborting);
-    if(scope && isScopeCanceledLocked(scope))
-        return MakeUnexpected(CpuTaskAdmissionError::ScopeCanceled);
 
     Execution* const activeExec = s_Execution;
     const b8 inScheduler = activeExec && &activeExec->scheduler == this;
@@ -1245,21 +1385,38 @@ CpuTaskScope::~CpuTaskScope()noexcept(false){
 }
 
 void CpuTaskScope::drain()noexcept{
-    {
-        NothrowScopedLock lock(m_scheduler.m_mutex);
-        m_scheduler.m_aborting = true;
-        m_scheduler.m_abortingAtomic.store(true, MemoryOrder::release);
-    }
-    m_scheduler.notifyProgress();
-    m_scheduler.waitScope(*this);
-}
-
-void CpuTaskScope::cancel()noexcept{
+    CpuTaskScheduler::WorkerWakePlan wakePlan;
+    b8 wakeJoiners = false;
     {
         NothrowScopedLock lock(m_scheduler.m_mutex);
         m_canceled.store(true, MemoryOrder::release);
+        m_scheduler.m_aborting = true;
+        m_scheduler.m_abortingAtomic.store(true, MemoryOrder::release);
+        b8 madeReady = false;
+        b8 scopeCompleted = false;
+        b8 handleWaited = false;
+        m_scheduler.cancelExternalTasksLocked(nullptr, madeReady, scopeCompleted, handleWaited);
+        m_scheduler.takeWorkerWakePlanLocked(wakePlan);
+        wakeJoiners = m_scheduler.publishJoinWakeLocked(true);
     }
-    m_scheduler.notifyProgress();
+    m_scheduler.notifyProgress(wakePlan, wakeJoiners);
+    m_scheduler.drainScopeNoexcept(*this);
+}
+
+void CpuTaskScope::cancel()noexcept{
+    CpuTaskScheduler::WorkerWakePlan wakePlan;
+    b8 wakeJoiners = false;
+    {
+        NothrowScopedLock lock(m_scheduler.m_mutex);
+        m_canceled.store(true, MemoryOrder::release);
+        b8 madeReady = false;
+        b8 scopeCompleted = false;
+        b8 handleWaited = false;
+        m_scheduler.cancelExternalTasksLocked(this, madeReady, scopeCompleted, handleWaited);
+        m_scheduler.takeWorkerWakePlanLocked(wakePlan);
+        wakeJoiners = m_scheduler.publishJoinWakeLocked(true);
+    }
+    m_scheduler.notifyProgress(wakePlan, wakeJoiners);
 }
 
 

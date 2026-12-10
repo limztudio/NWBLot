@@ -107,6 +107,7 @@
         HLSLCentroidModifier,
         PerVertexModifier,
         PreciseModifier,
+        PerPrimitiveModifier,
         HLSLEffectSharedModifier,
         HLSLGroupSharedModifier,
         HLSLStaticModifier,
@@ -795,6 +796,7 @@
     class HLSLCentroidModifier;
     class PerVertexModifier;
     class PreciseModifier;
+    class PerPrimitiveModifier;
     class HLSLEffectSharedModifier;
     class HLSLGroupSharedModifier;
     class HLSLStaticModifier;

@@ -239,6 +239,10 @@ b8 TypeChecker::checkTemplateArgTypes(const Span<TypeArg> templateArgs, const Cl
                     if(const Stmt* constant = m_symbols.findGlobalConstant(expr->text))
                         recordRequiredHeader(constant->requiredHeader);
                 }
+                else if(expr->kind == ExprKind::ScopeAccess && expr->scopeChain.size() == 3u){
+                    if(const EnumDecl* enumDecl = m_symbols.findGpuVariantEnum(expr->scopeChain[0], expr->scopeChain[1]))
+                        recordRequiredHeader(enumDecl->requiredHeader);
+                }
                 else if(expr->kind == ExprKind::ScopeAccess && !expr->scopeChain.empty()){
                     if(const EnumDecl* enumDecl = m_symbols.findEnum(m_symbols.resolveBaseTypeName(expr->scopeChain[0])))
                         recordRequiredHeader(enumDecl->requiredHeader);
@@ -387,6 +391,19 @@ b8 TypeChecker::checkTypeRef(TypeRef& typeRef, const ClassDecl* enclosingClass, 
             if(!validCapacity){
                 reportError(errors, typeRef.span, "built-in bounded container requires 1 element type argument and 1 positive integer compile-time constant capacity argument");
                 ok = false;
+            }
+            else if(typeRef.name == "CoopVec" && typeRef.templateArgs[0].type && !FindTemplateParam(enclosingClass, enclosingMethod, typeRef.templateArgs[0].type->name)){
+                const TypeRef* elemUnw = m_symbols.unwrapTypeAlias(typeRef.templateArgs[0].type);
+                const MStringView elemBase = m_symbols.resolveBaseTypeName(elemUnw ? elemUnw->name : typeRef.templateArgs[0].type->name);
+                const b8 isScalarArith = (elemBase == "f16" || elemBase == "f32" || elemBase == "f64"
+                    || elemBase == "i8" || elemBase == "u8"
+                    || elemBase == "i16" || elemBase == "u16"
+                    || elemBase == "i32" || elemBase == "u32"
+                    || elemBase == "i64" || elemBase == "u64");
+                if(!isScalarArith){
+                    reportError(errors, typeRef.templateArgs[0].type->span, "'CoopVec<T, N>' element type 'T' must be an arithmetic scalar ('f16', 'f32', 'f64', or fixed-width integer)");
+                    ok = false;
+                }
             }
             break;
         }

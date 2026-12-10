@@ -4,51 +4,25 @@
 
 #include <impl/ecs_ui/toolkit/gpu/binding_slots.adhd>
 #include <impl/assets_graphics/common/hdr10.adhd>
+#include <impl/assets_graphics/common/shader_math.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class UiOutputVarying{
-    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
-    [vk_location(s_ShaderUiFullscreenUvLocation), semantic("TEXCOORD0")] public f32x2u uv = f32x2u(0.0f);
-}
-
-class UiOutputColor{
-    [vk_location(s_ShaderUiColorTargetLocation), semantic("SV_Target0")] public f32x4 color = f32x4(0.0f);
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-[gpu_pipeline, shader_name("impl/ecs_ui/toolkit/gpu/output_pipeline")]
+[gpu_pipeline, raster(cull = "None"), depth_stencil(test = false, write = false), shader_name("impl/ecs_ui/toolkit/gpu/output_pipeline")]
 class UiOutputPipeline{
-    public UiOutputVarying vertex([semantic("SV_VertexID")] in u32 vertexIndex){
-        const f16 clipMin = -1.0h;
-        const f16 clipMax = 3.0h;
-
-        VectorHalf position = VectorHalf(clipMin, clipMax, 0.0h, 0.0h);
-        if(vertexIndex == 0u)
-            position = VectorHalf(clipMin, clipMin, 0.0h, 0.0h);
-        else if(vertexIndex == 1u)
-            position = VectorHalf(clipMax, clipMin, 0.0h, 0.0h);
-
-        const VectorHalf uv = position * VectorHalf(0.5h, -0.5h, 0.0h, 0.0h) + VectorHalf(0.5h);
-
-        UiOutputVarying output;
-        output.position = f32x4(cast<f32>(position.x), cast<f32>(position.y), 0.0f, 1.0f);
-        output.uv = f32x2u(cast<f32>(uv.x), cast<f32>(uv.y));
-        return output;
+    public NwbFullscreenTriangleVertexOutput vertex([semantic("SV_VertexID")] in u32 vertexIndex){
+        return NwbFullscreenTriangleVertex(vertexIndex);
     }
 
-    public UiOutputColor fragment(in UiOutputVarying input, in GpuTexture2D<f32x4> sourceTexture, in GpuSampler linearSampler, in u32 presentationMode){
+    public NwbFullscreenTrianglePixelOutput fragment(in NwbFullscreenTriangleVertexOutput input, in GpuTexture2D<f32x4> sourceTexture, in GpuSampler linearSampler, in u32 presentationMode){
         const VectorSingle linearUi = VectorSingle(sourceTexture.sampleLevelUniform(linearSampler, input.uv, 0.0f));
         VectorSingle presentationColor = VectorSingle(linearUi.xyz, 0.0f);
         if(presentationMode == s_ShaderUiPresentationHdr10)
             presentationColor = NwbHdr10EncodeUiLinear(linearUi);
 
-        UiOutputColor output;
+        NwbFullscreenTrianglePixelOutput output;
         output.color = f32x4(presentationColor.x, presentationColor.y, presentationColor.z, 1.0f);
         return output;
     }

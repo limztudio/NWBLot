@@ -7,6 +7,7 @@
 #include <impl/ecs_render/gi/surfel/surfel_hash.adhd>
 #include <impl/ecs_render/gi/surfel/surfel_spawn_policy.adhd>
 #include <tests/common/gtest_macros.adhd>
+#include <tests/common/gpu_task_test_helpers.adhd>
 #include <tests/common/memory.adhd>
 #include <tests/common/value_storage.adhd>
 #include <impl/ecs_render/deferred/deferred_frame_targets.adhd>
@@ -170,23 +171,7 @@ class SurfelFieldRecord{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuTaskId MakeGpuTaskId(in u32 generation, in u32 index){
-    GpuTaskId task;
-    task.generation = generation;
-    task.index = index;
-    return task;
-}
-
 RayTracingSceneContentStamp MakeRtSceneStamp(in u64 geometry, in u64 material, in b8 trusted){ return RayTracingSceneContentStamp(geometry, material, trusted); }
-
-QueueSubmissionToken MakeQueueToken(in u64 value, in u16 physicalQueueIndex, in u16 deviceGeneration, in CommandQueue queue){
-    QueueSubmissionToken token;
-    token.value = value;
-    token.physicalQueueIndex = physicalQueueIndex;
-    token.deviceGeneration = deviceGeneration;
-    token.queue = queue;
-    return token;
-}
 
 f32 GatherBoundaryValue(in VectorSingle position, in b8 validateCell){
     const VectorSingle biasedPositionVec = position + VectorSingle(0.0f, 0.0f, 0.05f, 0.0f);
@@ -578,21 +563,16 @@ void VerifySoftShadowResolveDispatchBuilder_AlternatingHistoryUsesTheNewMomentsA
     targets.bindless.shadowSoftHalfA = GpuTexture2DArray<f32x4>(33u);
     targets.bindless.transparentHistA = GpuTexture2DArray<f32x4>(41u);
     targets.bindless.transparentMomentsA = GpuTexture2DArray<f32x4>(42u);
-    OpaqueSoftShadowResolveOptions opaque = OpaqueSoftShadowResolveOptions();
+    SoftShadowResolveOptions opaque = SoftShadowResolveOptions();
     opaque.frontIsA = true;
     opaque.temporalActive = true;
-    opaque.dispatchResolve = true;
-    opaque.phase = SoftShadowOpaqueResolvePhase::WaveletOnly;
 
-    TransparentSoftShadowResolveOptions transparent = TransparentSoftShadowResolveOptions();
+    SoftShadowResolveOptions transparent = SoftShadowResolveOptions();
     transparent.frontIsA = false;
     transparent.temporalActive = true;
-    transparent.dispatchResolve = true;
-    transparent.splitResolve = true;
 
     const SoftShadowResolveDispatch first = BuildOpaqueSoftShadowDispatch(opaque, true, targets);
     opaque.temporalActive = false;
-    opaque.phase = SoftShadowOpaqueResolvePhase::TemporalAndWavelet;
     const SoftShadowResolveDispatch noHistory = BuildOpaqueSoftShadowDispatch(opaque, true, targets);
     const SoftShadowResolveDispatch second = BuildTransparentSoftShadowDispatch(transparent, true, targets);
 
@@ -757,7 +737,7 @@ void VerifySurfelCoverage_EmptyUpsampleWeightRemainsFiniteAndZero(){
 }
 
 void VerifySurfelGiQualitySettings_ReadbackTokenRequiresMatchingPhysicalQueueIdentity(){
-    const QueueSubmissionToken accepted = MakeQueueToken(7u, 2u, 3u, CommandQueue::Compute);
+    const QueueSubmissionToken accepted = MakeGpuSubmissionToken(7u, 2u, 3u, CommandQueue::Compute);
     EXPECT_TRUE(SurfelReadbackSubmissionMatches(accepted, accepted));
     EXPECT_FALSE(SurfelReadbackSubmissionMatches(QueueSubmissionToken(), accepted));
     QueueSubmissionToken candidate = accepted;

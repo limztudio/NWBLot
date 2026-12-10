@@ -40,7 +40,6 @@ extern class FramebufferInfo{
     Format depthFormat;
     FixedVector<Format, 8> colorFormats;
     FramebufferInfo addColorFormat(...);
-    FramebufferInfo setDepthFormat(...);
 };
 
 [cpp_header("<core/graphics/rhi/framebuffer.h>"), cpp_name("::NWB::Core::FramebufferInfoEx")]
@@ -57,7 +56,6 @@ extern class FramebufferInfoEx{
     FramebufferInfoEx setHeight(...);
     FramebufferInfoEx setWidth(...);
     FramebufferInfo addColorFormat(...);
-    FramebufferInfo setDepthFormat(...);
 };
 
 

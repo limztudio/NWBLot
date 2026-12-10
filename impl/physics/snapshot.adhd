@@ -882,7 +882,6 @@ void SnapWriteWorldGlobals<TSink : ISnapshotSink>(in PhysicsWorld world, mut TSi
 
     w.writeU8(cast<u8>(world.m_backendMode));
     w.writeU32(world.m_gpuDispatchThreshold);
-    w.writeF32(world.m_gpuWorkloadFraction);
     w.writeB8(world.m_enableWarmStarting);
     w.writeB8(world.m_hasDirtyBodyMass);
     w.writeB8(world.m_cpuBroadphaseDirty);
@@ -937,7 +936,6 @@ b8 SnapReadWorldGlobals(in Span<u8> bytes, mut SnapshotByteReader r, mut Physics
     if(
         !r.readU8(bytes, backendByte)
         || !r.readU32(bytes, tmp.m_gpuDispatchThreshold)
-        || !r.readF32(bytes, tmp.m_gpuWorkloadFraction)
         || !r.readB8(bytes, tmp.m_enableWarmStarting)
         || !r.readB8(bytes, tmp.m_hasDirtyBodyMass)
         || !r.readB8(bytes, tmp.m_cpuBroadphaseDirty)
@@ -1515,13 +1513,47 @@ b8 SnapReadSdfPool(in Span<u8> bytes, mut SnapshotByteReader r, mut PhysicsWorld
     return SnapReadShapePoolMeta(bytes, r, sdfCount, tmp.m_sdfRefCounts, tmp.m_sdfGenerations, tmp.m_sdfOwnedByUser, tmp.m_freeSdfShapeIds);
 }
 
+void SnapWriteMaterialParams<TSink : ISnapshotSink>(in ContactSolverMaterialParams mat, in u32 matFlags, mut TSink w){
+    SnapWriteVec4(w, VectorSingle(mat.surfaceVelocity));
+    SnapWriteVec4(w, VectorSingle(mat.anisotropicFriction));
+    SnapWriteVec4(w, VectorSingle(mat.frictionDirection));
+    w.writeF32(mat.friction);
+    w.writeF32(mat.staticFriction);
+    w.writeF32(mat.restitution);
+    w.writeF32(mat.rollingResistance);
+    w.writeF32(mat.tangentSpeed);
+    w.writeF32(mat.invMassScaleA);
+    w.writeF32(mat.invMassScaleB);
+    w.writeF32(mat.invInertiaScaleA);
+    w.writeF32(mat.invInertiaScaleB);
+    w.writeF32(mat.maxNormalImpulse);
+    w.writeU32(matFlags);
+}
+
+b8 SnapReadMaterialParams(in Span<u8> bytes, mut SnapshotByteReader r, mut ContactSolverMaterialParams outMat, mut u32 outFlags){
+    return
+        r.readVec4F(bytes, outMat.surfaceVelocity.x, outMat.surfaceVelocity.y, outMat.surfaceVelocity.z, outMat.surfaceVelocity.w)
+        && r.readVec4F(bytes, outMat.anisotropicFriction.x, outMat.anisotropicFriction.y, outMat.anisotropicFriction.z, outMat.anisotropicFriction.w)
+        && r.readVec4F(bytes, outMat.frictionDirection.x, outMat.frictionDirection.y, outMat.frictionDirection.z, outMat.frictionDirection.w)
+        && r.readF32(bytes, outMat.friction)
+        && r.readF32(bytes, outMat.staticFriction)
+        && r.readF32(bytes, outMat.restitution)
+        && r.readF32(bytes, outMat.rollingResistance)
+        && r.readF32(bytes, outMat.tangentSpeed)
+        && r.readF32(bytes, outMat.invMassScaleA)
+        && r.readF32(bytes, outMat.invMassScaleB)
+        && r.readF32(bytes, outMat.invInertiaScaleA)
+        && r.readF32(bytes, outMat.invInertiaScaleB)
+        && r.readF32(bytes, outMat.maxNormalImpulse)
+        && r.readU32(bytes, outFlags)
+    ;
+}
+
 void SnapWriteContact<TSink : ISnapshotSink>(in Contact c, mut TSink w){
     w.writeU64(c.pairKey);
     w.writeU32(c.edges[0u].bodyId); w.writeU32(c.edges[0u].prevKey); w.writeU32(c.edges[0u].nextKey);
     w.writeU32(c.edges[1u].bodyId); w.writeU32(c.edges[1u].prevKey); w.writeU32(c.edges[1u].nextKey);
-    SnapWriteVec4(w, VectorSingle(c.surfaceVelocity));
-    SnapWriteVec4(w, VectorSingle(c.anisotropicFriction));
-    SnapWriteVec4(w, VectorSingle(c.frictionDirection));
+    SnapWriteMaterialParams(c.material, c.flags, w);
     w.writeU32(c.contactId);
     w.writeU32(c.shapeIdA);
     w.writeU32(c.shapeIdB);
@@ -1529,17 +1561,6 @@ void SnapWriteContact<TSink : ISnapshotSink>(in Contact c, mut TSink w){
     w.writeU32(c.localIndex);
     w.writeU32(c.islandId);
     w.writeU32(c.islandIndex);
-    w.writeF32(c.friction);
-    w.writeF32(c.staticFriction);
-    w.writeF32(c.restitution);
-    w.writeF32(c.rollingResistance);
-    w.writeF32(c.tangentSpeed);
-    w.writeF32(c.invMassScaleA);
-    w.writeF32(c.invMassScaleB);
-    w.writeF32(c.invInertiaScaleA);
-    w.writeF32(c.invInertiaScaleB);
-    w.writeF32(c.maxNormalImpulse);
-    w.writeU32(c.flags);
     SnapWriteManifold(c.manifold, w);
 }
 
@@ -1548,9 +1569,7 @@ b8 SnapReadContact(in Span<u8> bytes, mut SnapshotByteReader r, mut Contact c){
         !r.readU64(bytes, c.pairKey)
         || !r.readU32(bytes, c.edges[0u].bodyId) || !r.readU32(bytes, c.edges[0u].prevKey) || !r.readU32(bytes, c.edges[0u].nextKey)
         || !r.readU32(bytes, c.edges[1u].bodyId) || !r.readU32(bytes, c.edges[1u].prevKey) || !r.readU32(bytes, c.edges[1u].nextKey)
-        || !r.readVec4F(bytes, c.surfaceVelocity.x, c.surfaceVelocity.y, c.surfaceVelocity.z, c.surfaceVelocity.w)
-        || !r.readVec4F(bytes, c.anisotropicFriction.x, c.anisotropicFriction.y, c.anisotropicFriction.z, c.anisotropicFriction.w)
-        || !r.readVec4F(bytes, c.frictionDirection.x, c.frictionDirection.y, c.frictionDirection.z, c.frictionDirection.w)
+        || !SnapReadMaterialParams(bytes, r, c.material, c.flags)
         || !r.readU32(bytes, c.contactId)
         || !r.readU32(bytes, c.shapeIdA)
         || !r.readU32(bytes, c.shapeIdB)
@@ -1558,17 +1577,6 @@ b8 SnapReadContact(in Span<u8> bytes, mut SnapshotByteReader r, mut Contact c){
         || !r.readU32(bytes, c.localIndex)
         || !r.readU32(bytes, c.islandId)
         || !r.readU32(bytes, c.islandIndex)
-        || !r.readF32(bytes, c.friction)
-        || !r.readF32(bytes, c.staticFriction)
-        || !r.readF32(bytes, c.restitution)
-        || !r.readF32(bytes, c.rollingResistance)
-        || !r.readF32(bytes, c.tangentSpeed)
-        || !r.readF32(bytes, c.invMassScaleA)
-        || !r.readF32(bytes, c.invMassScaleB)
-        || !r.readF32(bytes, c.invInertiaScaleA)
-        || !r.readF32(bytes, c.invInertiaScaleB)
-        || !r.readF32(bytes, c.maxNormalImpulse)
-        || !r.readU32(bytes, c.flags)
     )
         return false;
     return SnapReadManifold(bytes, r, c.manifold);
@@ -2104,40 +2112,14 @@ b8 SnapReadIgnoredPairs(in Span<u8> bytes, mut SnapshotByteReader r, mut Physics
 
 void SnapWriteExtraManifoldRecord<TSink : ISnapshotSink>(in ExtraManifoldRecord rec, mut TSink w){
     SnapWriteManifold(rec.manifold, w);
-    SnapWriteVec4(w, VectorSingle(rec.surfaceVelocity));
-    SnapWriteVec4(w, VectorSingle(rec.anisotropicFriction));
-    SnapWriteVec4(w, VectorSingle(rec.frictionDirection));
-    w.writeF32(rec.friction);
-    w.writeF32(rec.staticFriction);
-    w.writeF32(rec.restitution);
-    w.writeF32(rec.rollingResistance);
-    w.writeF32(rec.tangentSpeed);
-    w.writeF32(rec.invMassScaleA);
-    w.writeF32(rec.invMassScaleB);
-    w.writeF32(rec.invInertiaScaleA);
-    w.writeF32(rec.invInertiaScaleB);
-    w.writeF32(rec.maxNormalImpulse);
-    w.writeU32(rec.flags);
+    SnapWriteMaterialParams(rec.material, rec.material.flags, w);
     w.writeB8(rec.hasMaterialOverride);
 }
 
 b8 SnapReadExtraManifoldRecord(in Span<u8> bytes, mut SnapshotByteReader r, mut ExtraManifoldRecord outRec){
     return
         SnapReadManifold(bytes, r, outRec.manifold)
-        && r.readVec4F(bytes, outRec.surfaceVelocity.x, outRec.surfaceVelocity.y, outRec.surfaceVelocity.z, outRec.surfaceVelocity.w)
-        && r.readVec4F(bytes, outRec.anisotropicFriction.x, outRec.anisotropicFriction.y, outRec.anisotropicFriction.z, outRec.anisotropicFriction.w)
-        && r.readVec4F(bytes, outRec.frictionDirection.x, outRec.frictionDirection.y, outRec.frictionDirection.z, outRec.frictionDirection.w)
-        && r.readF32(bytes, outRec.friction)
-        && r.readF32(bytes, outRec.staticFriction)
-        && r.readF32(bytes, outRec.restitution)
-        && r.readF32(bytes, outRec.rollingResistance)
-        && r.readF32(bytes, outRec.tangentSpeed)
-        && r.readF32(bytes, outRec.invMassScaleA)
-        && r.readF32(bytes, outRec.invMassScaleB)
-        && r.readF32(bytes, outRec.invInertiaScaleA)
-        && r.readF32(bytes, outRec.invInertiaScaleB)
-        && r.readF32(bytes, outRec.maxNormalImpulse)
-        && r.readU32(bytes, outRec.flags)
+        && SnapReadMaterialParams(bytes, r, outRec.material, outRec.material.flags)
         && r.readB8(bytes, outRec.hasMaterialOverride)
     ;
 }
@@ -3243,7 +3225,6 @@ void CommitRestoredPhysicsWorld(mut PhysicsWorld tmp, mut PhysicsWorld world){
     world.m_def = tmp.m_def;
     world.m_backendMode = tmp.m_backendMode;
     world.m_gpuDispatchThreshold = tmp.m_gpuDispatchThreshold;
-    world.m_gpuWorkloadFraction = tmp.m_gpuWorkloadFraction;
     world.m_enableWarmStarting = tmp.m_enableWarmStarting;
     world.m_hasDirtyBodyMass = tmp.m_hasDirtyBodyMass;
     world.m_cpuBroadphaseDirty = tmp.m_cpuBroadphaseDirty;
@@ -3681,9 +3662,9 @@ b8 SnapContactsEqual(in Contact a, in Contact b){
         && a.edges[1u].bodyId == b.edges[1u].bodyId
         && a.edges[1u].prevKey == b.edges[1u].prevKey
         && a.edges[1u].nextKey == b.edges[1u].nextKey
-        && SnapVec4BitsEqual(VectorSingle(a.surfaceVelocity), VectorSingle(b.surfaceVelocity))
-        && SnapVec4BitsEqual(VectorSingle(a.anisotropicFriction), VectorSingle(b.anisotropicFriction))
-        && SnapVec4BitsEqual(VectorSingle(a.frictionDirection), VectorSingle(b.frictionDirection))
+        && SnapVec4BitsEqual(VectorSingle(a.material.surfaceVelocity), VectorSingle(b.material.surfaceVelocity))
+        && SnapVec4BitsEqual(VectorSingle(a.material.anisotropicFriction), VectorSingle(b.material.anisotropicFriction))
+        && SnapVec4BitsEqual(VectorSingle(a.material.frictionDirection), VectorSingle(b.material.frictionDirection))
         && a.contactId == b.contactId
         && a.shapeIdA == b.shapeIdA
         && a.shapeIdB == b.shapeIdB
@@ -3691,16 +3672,16 @@ b8 SnapContactsEqual(in Contact a, in Contact b){
         && a.localIndex == b.localIndex
         && a.islandId == b.islandId
         && a.islandIndex == b.islandIndex
-        && SnapF32BitsEqual(a.friction, b.friction)
-        && SnapF32BitsEqual(a.staticFriction, b.staticFriction)
-        && SnapF32BitsEqual(a.restitution, b.restitution)
-        && SnapF32BitsEqual(a.rollingResistance, b.rollingResistance)
-        && SnapF32BitsEqual(a.tangentSpeed, b.tangentSpeed)
-        && SnapF32BitsEqual(a.invMassScaleA, b.invMassScaleA)
-        && SnapF32BitsEqual(a.invMassScaleB, b.invMassScaleB)
-        && SnapF32BitsEqual(a.invInertiaScaleA, b.invInertiaScaleA)
-        && SnapF32BitsEqual(a.invInertiaScaleB, b.invInertiaScaleB)
-        && SnapF32BitsEqual(a.maxNormalImpulse, b.maxNormalImpulse)
+        && SnapF32BitsEqual(a.material.friction, b.material.friction)
+        && SnapF32BitsEqual(a.material.staticFriction, b.material.staticFriction)
+        && SnapF32BitsEqual(a.material.restitution, b.material.restitution)
+        && SnapF32BitsEqual(a.material.rollingResistance, b.material.rollingResistance)
+        && SnapF32BitsEqual(a.material.tangentSpeed, b.material.tangentSpeed)
+        && SnapF32BitsEqual(a.material.invMassScaleA, b.material.invMassScaleA)
+        && SnapF32BitsEqual(a.material.invMassScaleB, b.material.invMassScaleB)
+        && SnapF32BitsEqual(a.material.invInertiaScaleA, b.material.invInertiaScaleA)
+        && SnapF32BitsEqual(a.material.invInertiaScaleB, b.material.invInertiaScaleB)
+        && SnapF32BitsEqual(a.material.maxNormalImpulse, b.material.maxNormalImpulse)
         && a.flags == b.flags
         && SnapManifoldBitsEqual(a.manifold, b.manifold)
     ;
@@ -4257,7 +4238,6 @@ void ClonePhysicsWorldNonGeometryStateForDelta(in PhysicsWorld src, mut PhysicsW
     dst.m_worldIndex = src.m_worldIndex;
     dst.m_backendMode = src.m_backendMode;
     dst.m_gpuDispatchThreshold = src.m_gpuDispatchThreshold;
-    dst.m_gpuWorkloadFraction = src.m_gpuWorkloadFraction;
     dst.m_enableWarmStarting = src.m_enableWarmStarting;
     dst.m_hasDirtyBodyMass = src.m_hasDirtyBodyMass;
     dst.m_cpuBroadphaseDirty = src.m_cpuBroadphaseDirty;
@@ -4786,7 +4766,7 @@ b8 SnapWritePhysicsEnvironment<TSink : ISnapshotSink>(in PhysicsEnvironment env,
         w.writeU8(cast<u8>(ff.falloffMode));
         SnapWriteAabb3D(w, ff.bounds);
         w.writeB8(ff.useBounds);
-        w.writeB8(ff.hasExplicitCenter);
+        w.writeB8(ff.hasExplicitCenter());
         SnapWriteVec4(w, VectorSingle(ff.obbCenter));
         SnapWriteVec4(w, VectorSingle(ff.obbHalfExtents));
         SnapWriteVec4(w, VectorSingle(ff.obbRotation));
@@ -4920,13 +4900,14 @@ b8 SnapReadPhysicsEnvironment(in Span<u8> bytes, mut SnapshotByteReader r, mut P
         u8 typeByte = 0u;
         u8 shapeByte = 0u;
         u8 falloffByte = 0u;
+        b8 hasExplicitCenter = false;
         if(
             !r.readU8(bytes, typeByte)
             || !r.readU8(bytes, shapeByte)
             || !r.readU8(bytes, falloffByte)
             || !r.readAabb3D(bytes, ff.bounds)
             || !r.readB8(bytes, ff.useBounds)
-            || !r.readB8(bytes, ff.hasExplicitCenter)
+            || !r.readB8(bytes, hasExplicitCenter)
             || !r.readVec4F(bytes, ff.obbCenter.x, ff.obbCenter.y, ff.obbCenter.z, ff.obbCenter.w)
             || !r.readVec4F(bytes, ff.obbHalfExtents.x, ff.obbHalfExtents.y, ff.obbHalfExtents.z, ff.obbHalfExtents.w)
             || !r.readVec4F(bytes, ff.obbRotation.x, ff.obbRotation.y, ff.obbRotation.z, ff.obbRotation.w)
@@ -4961,6 +4942,10 @@ b8 SnapReadPhysicsEnvironment(in Span<u8> bytes, mut SnapshotByteReader r, mut P
         ff.shape = cast<ForceFieldShape>(shapeByte);
         ff.falloffMode = cast<ForceFieldFalloffMode>(falloffByte);
         ff.markVectorFieldDirty();
+        if(hasExplicitCenter)
+            ff.setSphereCenter(VectorSingle(ff.obbCenter));
+        else
+            ff.clearExplicitCenter();
     }
 
     if(!r.readF32(bytes, outEnv.elapsedTimeSec) || !r.readF32(bytes, outEnv.splashImpulseThreshold))

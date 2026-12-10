@@ -43,14 +43,12 @@ class CsgPrecomputedCutter{
     public Name shapeType = s_NameNone;
     public CsgShapeTypeId shapeTypeId = s_InvalidCsgShapeTypeId;
     public Name shapeName = s_NameNone;
-    public Name shaderModule = s_NameNone;
     public u32 parameterByteSize = 0u;
     public FixedVector<u8, s_CsgShapeInlineParameterMaxBytes> parameterBytes;
     public f32x3x4 worldToShape(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
     public f32x3x4 shapeToWorld(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
     public f32x4 boundsMin(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 boundsMax(0.0f, 0.0f, 0.0f, 0.0f);
-    public b8 hasShaderModule = false;
     public b8 boundsResolved = false;
     public b8 finiteBounds = false;
     public b8 syncFromTransform = false;
@@ -321,14 +319,12 @@ CsgPrecomputedCutter BuildPrecomputedCsgCutter(in World world, in EntityID entit
     out.shapeType = cutter.shapeType;
     out.shapeTypeId = shapeType.id;
     out.shapeName = shapeType.desc.name;
-    out.shaderModule = shapeType.desc.shaderModule;
     out.parameterByteSize = shapeType.desc.parameterByteSize;
     out.syncFromTransform = cutter.syncFromTransform;
     for(usize byteIndex = 0u; byteIndex < resolved.size(); ++byteIndex)
         out.parameterBytes.push_back(resolved[byteIndex]);
     out.worldToShape = f32x3x4(worldToShape);
     out.shapeToWorld = f32x3x4(shapeToWorld);
-    out.hasShaderModule = shapeType.desc.shaderModule != s_NameNone;
     out.valid = true;
     if(shapeType.desc.boundsCallback.has_value()){
         const Span<u8> paramSpan(out.parameterBytes);

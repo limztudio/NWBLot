@@ -77,6 +77,19 @@ b8 BuildGraphicsRoots(in Path root, in Path output, in Span<Path> assetRoots, in
     return BuildGraphicsRootsWithShaders(root, output, assetRoots, Span<Path>(), workers);
 }
 
+b8 GatherBuiltGraphicsDirectory(in Path built, in Path output, in StringView configuration){
+    AssetGatherOptions options;
+    options.inputs.emplace_back(PathToString(built));
+    options.outputDirectory = PathToString(output);
+    const Path manifestCandidate = built / s_GatherShaderCompositionManifestFilename;
+    const auto manifestExists = IsRegularFile(manifestCandidate);
+    if(manifestExists.has_value() && manifestExists.value())
+        options.shaderCompositionManifest = PathToString(manifestCandidate);
+    options.configuration = CompactString(configuration);
+    options.mergePayloads = BindGatherMerge<GraphicsMerge>();
+    return GatherAssets(options);
+}
+
 b8 CookGraphicsRootsWithShadersAndConfiguration(
     in Path root,
     in Path output,
@@ -90,24 +103,14 @@ b8 CookGraphicsRootsWithShadersAndConfiguration(
     const Path built = root / StringView(builtDirName);
     if(!BuildGraphicsRootsWithShadersAndConfiguration(root, built, assetRoots, shaderSources, workers, configuration))
         return false;
-    AssetGatherOptions options;
-    options.inputs.emplace_back(PathToString(built));
-    options.outputDirectory = PathToString(output);
-    options.configuration = CompactString(configuration);
-    options.mergePayloads = BindGatherMerge<GraphicsMerge>();
-    return GatherAssets(options);
+    return GatherBuiltGraphicsDirectory(built, output, configuration);
 }
 
 b8 CookGraphicsRootsWithShaders(in Path root, in Path output, in Span<Path> assetRoots, in Span<Path> shaderSources, in u32 workers){
     const Path built = root / "built";
     if(!BuildGraphicsRootsWithShaders(root, built, assetRoots, shaderSources, workers))
         return false;
-    AssetGatherOptions options;
-    options.inputs.emplace_back(PathToString(built));
-    options.outputDirectory = PathToString(output);
-    options.configuration = CompactString(s_TestsConfiguration);
-    options.mergePayloads = BindGatherMerge<GraphicsMerge>();
-    return GatherAssets(options);
+    return GatherBuiltGraphicsDirectory(built, output, s_TestsConfiguration);
 }
 
 b8 CookGraphicsRoots(in Path root, in Path output, in Span<Path> assetRoots, in u32 workers){

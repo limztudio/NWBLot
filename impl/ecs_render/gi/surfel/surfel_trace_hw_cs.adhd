@@ -23,10 +23,13 @@ class SurfelTraceHwPipeline{
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         mut GpuBuffer<NwbSurfel> pool,
         mut GpuBuffer<f32x4> guidePool,
-        mut GpuBuffer<u32> counter
+        mut GpuBuffer<u32> counter,
+        in GpuAccelStruct tlas
     ){
+        NwbGiHwTraceBackend backend;
+        backend.tlas = tlas;
         NwbSurfelTraceDispatch<NwbGiHwTraceBackend>(
-            NwbGiHwTraceBackend(),
+            backend,
             groupID,
             groupThreadID,
             constantsBuffer,

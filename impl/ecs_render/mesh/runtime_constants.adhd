@@ -18,6 +18,7 @@ const u32 s_ShaderMeshDispatchFlagScissorCull = 1u << 0u;
 const u32 s_ShaderMeshDispatchFlagMeshletFrustumCull = 1u << 1u;
 const u32 s_ShaderMeshDispatchFlagMeshletConeCull = 1u << 2u;
 const u32 s_ShaderMeshDispatchFlagCsgMeshletFullyRemovedCull = 1u << 3u;
+const u32 s_ShaderMeshDispatchFlagMask = 0x0000ffffu;
 
 const u32 s_ShaderMeshDispatchShadingModelShift = 16u;
 const u32 s_ShaderMeshDispatchShadingModelMask = 0x0000ffffu;

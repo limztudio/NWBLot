@@ -149,8 +149,6 @@ struct alignas(2) Float16{
         return result;
     }
 
-    [[nodiscard]] constexpr u16 toBits()const noexcept{ return bits; }
-
     [[nodiscard]] constexpr operator f32()const noexcept{ return Float16Detail::HalfBitsToFloat(bits); }
     [[nodiscard]] explicit constexpr operator f64()const noexcept{ return static_cast<f64>(Float16Detail::HalfBitsToFloat(bits)); }
     template<typename T>

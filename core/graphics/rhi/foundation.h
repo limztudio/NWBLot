@@ -31,7 +31,6 @@ namespace GraphicsBackend{
     class StagingTexture;
     class Buffer;
     class Shader;
-    class ShaderLibrary;
     class Sampler;
     class InputLayout;
     class Framebuffer;
@@ -46,6 +45,7 @@ namespace GraphicsBackend{
     class RayTracingPipeline;
     class CommandList;
     class GpuDescriptorHeap;
+    class UploadStagingLease;
 
     using RayTracingOpacityMicromap = OpacityMicromap;
     using RayTracingAccelStruct = AccelStruct;
@@ -62,7 +62,6 @@ namespace GraphicsBackend{
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(StagingTexture)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(Buffer)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(Shader)
-    NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(ShaderLibrary)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(Sampler)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(InputLayout)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(Framebuffer)
@@ -76,6 +75,7 @@ namespace GraphicsBackend{
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(ShaderTable)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(RayTracingPipeline)
     NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(CommandList)
+    NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS(UploadStagingLease)
 
 #undef NWB_DECLARE_GRAPHICS_REFCOUNT_HOOKS
 
@@ -94,7 +94,6 @@ using StagingTexture = GraphicsBackend::StagingTexture;
 using InputLayout = GraphicsBackend::InputLayout;
 using Buffer = GraphicsBackend::Buffer;
 using Shader = GraphicsBackend::Shader;
-using ShaderLibrary = GraphicsBackend::ShaderLibrary;
 using Sampler = GraphicsBackend::Sampler;
 using Framebuffer = GraphicsBackend::Framebuffer;
 using RayTracingOpacityMicromap = GraphicsBackend::RayTracingOpacityMicromap;
@@ -108,6 +107,7 @@ using RayTracingShaderTable = GraphicsBackend::RayTracingShaderTable;
 using RayTracingPipeline = GraphicsBackend::RayTracingPipeline;
 using CommandList = GraphicsBackend::CommandList;
 using GpuDescriptorHeap = GraphicsBackend::GpuDescriptorHeap;
+using UploadStagingLease = GraphicsBackend::UploadStagingLease;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

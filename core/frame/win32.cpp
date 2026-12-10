@@ -115,9 +115,6 @@ namespace FrameDetail{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static Frame* s_Frame = nullptr;
-static Win32GamepadPoller* s_GamepadPoller = nullptr;
-
 static constexpr TStringView s_ClassName = FOUNDATION_TEXT("NWB_FRAME");
 static constexpr i32 s_PaintFailureExitCode = 1;
 
@@ -138,6 +135,17 @@ static b8 EnableProcessDpiAwareness(){
     return true;
 }
 
+static RECT QueryPrimaryMonitorWorkArea()noexcept{
+    RECT workArea = { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
+    const POINT origin = { 0, 0 };
+    MONITORINFO monitorInfo = {};
+    monitorInfo.cbSize = sizeof(MONITORINFO);
+    const HMONITOR monitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+    if(monitor && GetMonitorInfo(monitor, &monitorInfo))
+        workArea = monitorInfo.rcWork;
+    return workArea;
+}
+
 static void ResizeWindowForClientExtentOnPrimaryWorkArea(HWND hwnd, const u16 clientWidth, const u16 clientHeight, const UINT dpi){
     if(!hwnd || dpi == 0u || clientWidth == 0u || clientHeight == 0u)
         return;
@@ -151,15 +159,7 @@ static void ResizeWindowForClientExtentOnPrimaryWorkArea(HWND hwnd, const u16 cl
         return;
     }
 
-    RECT workArea = { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
-    {
-        const POINT origin = { 0, 0 };
-        MONITORINFO monitorInfo = {};
-        monitorInfo.cbSize = sizeof(MONITORINFO);
-        const HMONITOR monitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
-        if(monitor && GetMonitorInfo(monitor, &monitorInfo))
-            workArea = monitorInfo.rcWork;
-    }
+    const RECT workArea = QueryPrimaryMonitorWorkArea();
 
     const i32 workAreaWidth = workArea.right - workArea.left;
     const i32 workAreaHeight = workArea.bottom - workArea.top;
@@ -174,10 +174,19 @@ static void ResizeWindowForClientExtentOnPrimaryWorkArea(HWND hwnd, const u16 cl
 }
 
 static LRESULT CALLBACK WinProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam){
-    if(auto* frame = s_Frame){
-        if(uMsg == WM_NCDESTROY && frame->data<Common::WinFrame>().hwnd() == hwnd){
-            frame->data<Common::WinFrame>().setHwnd(nullptr);
-            frame->data<Common::WinFrame>().setMouseLeaveTracked(false);
+    if(uMsg == WM_NCCREATE){
+        const auto* const createStruct = reinterpret_cast<const CREATESTRUCT*>(lParam);
+        if(createStruct && createStruct->lpCreateParams)
+            SetWindowLongPtr(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(createStruct->lpCreateParams));
+    }
+    if(auto* frame = reinterpret_cast<Frame*>(GetWindowLongPtr(hwnd, GWLP_USERDATA))){
+        if(uMsg == WM_NCDESTROY){
+            if(frame->data<Common::WinFrame>().hwnd() == hwnd){
+                frame->data<Common::WinFrame>().setHwnd(nullptr);
+                frame->data<Common::WinFrame>().setMouseLeaveTracked(false);
+            }
+            SetWindowLongPtr(hwnd, GWLP_USERDATA, 0);
+            return DefWindowProc(hwnd, uMsg, wParam, lParam);
         }
 
         Win32FrameInput input(*frame, hwnd);
@@ -226,8 +235,8 @@ static LRESULT CALLBACK WinProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lPar
         }
 
         if(uMsg == WM_DEVICECHANGE && wParam == __hidden_frame_win32::s_DbtDevNodesChanged){
-            if(s_GamepadPoller)
-                s_GamepadPoller->notifyDeviceChange();
+            if(auto* const gamepadPoller = static_cast<Win32GamepadPoller*>(frame->data<Common::WinFrame>().activeGamepadPoller()))
+                gamepadPoller->notifyDeviceChange();
         }
 
         if(uMsg == WM_SYSCOMMAND && (wParam & __hidden_frame_win32::s_SysCommandTypeMask) == SC_MINIMIZE && frame->graphics().shouldRenderUnfocused())
@@ -300,15 +309,7 @@ b8 Frame::init(){
     }
     frameData.setWindowClass(windowClass);
 
-    RECT workArea = { 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN) };
-    {
-        const POINT origin = { 0, 0 };
-        MONITORINFO monitorInfo = {};
-        monitorInfo.cbSize = sizeof(MONITORINFO);
-        const HMONITOR monitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
-        if(monitor && GetMonitorInfo(monitor, &monitorInfo))
-            workArea = monitorInfo.rcWork;
-    }
+    const RECT workArea = QueryPrimaryMonitorWorkArea();
 
     RECT decorationRect = { 0, 0, 0, 0 };
     if(!AdjustWindowRectExForDpi(&decorationRect, s_WindowStyle, FALSE, s_WindowExtendedStyle, initialDpi)){
@@ -349,7 +350,7 @@ b8 Frame::init(){
     const auto x = workArea.left + (workAreaWidth > actualWidth ? ((workAreaWidth - actualWidth) >> 1) : 0);
     const auto y = workArea.top + (workAreaHeight > actualHeight ? ((workAreaHeight - actualHeight) >> 1) : 0);
 
-    HWND hwnd = CreateWindowEx(s_WindowExtendedStyle, wc.lpszClassName, windowTitle.data(), s_WindowStyle, x, y, actualWidth, actualHeight, nullptr, nullptr, wc.hInstance, nullptr);
+    HWND hwnd = CreateWindowEx(s_WindowExtendedStyle, wc.lpszClassName, windowTitle.data(), s_WindowStyle, x, y, actualWidth, actualHeight, nullptr, nullptr, wc.hInstance, this);
     frameData.setHwnd(hwnd);
     if(!frameData.hwnd()){
         const DWORD nativeError = GetLastError();
@@ -404,8 +405,8 @@ b8 Frame::mainLoop(){
         return true;
 
     FrameDetail::Win32GamepadPoller gamepadPoller;
-    FrameDetail::s_GamepadPoller = &gamepadPoller;
-    ScopeExit clearGamepadPoller([]()noexcept{ FrameDetail::s_GamepadPoller = nullptr; });
+    data<Common::WinFrame>().setActiveGamepadPoller(&gamepadPoller);
+    ScopeExit clearGamepadPoller([this]()noexcept{ data<Common::WinFrame>().setActiveGamepadPoller(nullptr); });
     Timer lateTime(TimerNow());
     for(;;){
         b8 checkedRenderUnfocused = false;
@@ -493,18 +494,16 @@ Expected<GlobalUniquePtr<IAccessibilityService>> Frame::createPlatformAccessibil
 }
 
 void Frame::setupPlatform(void* inst)noexcept{
-    FrameDetail::s_Frame = this;
     auto& frameData = data<Common::WinFrame>();
     frameData.setActive(false);
     frameData.setMouseLeaveTracked(false);
+    frameData.setActiveGamepadPoller(nullptr);
     frameData.setInstance(static_cast<HINSTANCE>(inst));
     frameData.setHwnd(nullptr);
     frameData.setWindowClass(0u);
 }
 
 void Frame::cleanupPlatform()noexcept{
-    if(FrameDetail::s_Frame == this)
-        FrameDetail::s_Frame = nullptr;
     auto& frameData = data<Common::WinFrame>();
     const HWND window = frameData.hwnd();
     const ATOM windowClass = frameData.windowClass();
@@ -512,6 +511,7 @@ void Frame::cleanupPlatform()noexcept{
     frameData.setWindowClass(0u);
     frameData.setActive(false);
     frameData.setMouseLeaveTracked(false);
+    frameData.setActiveGamepadPoller(nullptr);
 
     const b8 windowFailed = window && !DestroyWindow(window);
     const DWORD windowError = windowFailed ? GetLastError() : ERROR_SUCCESS;

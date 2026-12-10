@@ -14,18 +14,15 @@
 [gpu_pipeline, shader_name("impl/ecs_render/shadow/hardware_transparent_gather_cs")]
 class HardwareTransparentGatherPipeline{
     private b8 rayOutsideTransparentBounds(in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray)const{
-        const u32 opticalSceneSlot = contextSlots.opticalScene;
-        if(opticalSceneSlot == s_BindlessInvalidSlot)
+        if(!contextSlots.opticalScene.valid())
             return false;
-        const ByteAddressBuffer opticalScene = NwbHeapRawBuffer(opticalSceneSlot);
-        const u32 headerFlags = opticalScene.Load(s_ShaderRtOpticalSceneFlagsOffset);
-        if((headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u)
+        const NwbOpticalSceneHeader header = contextSlots.opticalScene.load<NwbOpticalSceneHeader>(0u);
+        if((header.flags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u)
             return false;
-        const u32 transparentCount = opticalScene.Load(s_ShaderRtOpticalSceneTransparentCountOffset);
-        if(transparentCount == 0u)
+        if(header.transparentCount == 0u)
             return true;
-        const VectorSingle boundsMin = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMinOffset)), 0.0f);
-        const VectorSingle boundsMax = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMaxOffset)), 0.0f);
+        const VectorSingle boundsMin = VectorSingle(header.boundsMin, 0.0f);
+        const VectorSingle boundsMax = VectorSingle(header.boundsMax, 0.0f);
         const VectorSingle rayDir = VectorSingle(ray.Direction, 0.0f);
         const f32 directionLenSq = Dot(rayDir.xyz, rayDir.xyz);
         if(!IsFinite(directionLenSq) || directionLenSq <= 0.0f)
@@ -47,7 +44,8 @@ class HardwareTransparentGatherPipeline{
         mut GpuBuffer<u32> crossings,
         mut GpuBuffer<u32> overflowList,
         mut GpuBuffer<u32> overflowArgs,
-        in NwbHardwareTransparentShadowParams params
+        in NwbHardwareTransparentShadowParams params,
+        in GpuAccelStruct tlas
     ){
         const u32x2u halfPixel = u32x2u(dispatchThreadId.x, dispatchThreadId.y);
         const u32x2u extent = NwbHwShadowTraceExtent(params);
@@ -59,7 +57,7 @@ class HardwareTransparentGatherPipeline{
             NwbHwShadowBuildRay(params, deferredResources.loadUniform(), halfPixel, ray)
             && !this.rayOutsideTransparentBounds(materialContextSlots.loadUniform(), ray)
         ){
-            NwbHwShadowCollect(crossings, overflowList, overflowArgs, ray, pixel, extent.x * extent.y);
+            NwbHwShadowCollect(tlas, crossings, overflowList, overflowArgs, ray, pixel, extent.x * extent.y);
         }
         else{
             crossings[pixel] = 0u;

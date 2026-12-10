@@ -257,6 +257,7 @@ class ArticulationComponent{
 
 [component("soft_body")]
 class SoftBodyComponent{
+    [transient]
     public SoftBody softBody;
     public AssetRef<SoftBodyAsset> softBodyAsset;
     public Vector<Name> attachmentBodyEntityNames;
@@ -274,6 +275,7 @@ class FractureComponent{
     public u32 seed = 1337u;
     public f32x4 boxHalfExtents(0.5f, 0.5f, 0.5f, 0.0f);
     public f32 convexRadius = 0.0f;
+    [transient]
     public HullShape customHull;
     public b8 useCustomHull = false;
     public f32 bondStrengthPerArea = 250.0f;
@@ -334,12 +336,20 @@ enum<u32> GpuRenderTransformExportTarget{
     FractureBody = 4u,
 }
 
+flag<u32> GpuRenderTransformExportFlags{
+    None = 0u,
+    UserBit0 = 0x00000001u,
+    UserBit1 = 0x00000002u,
+    UserBit2 = 0x00000004u,
+    UserBit3 = 0x00000008u,
+}
+
 [component("gpu_render_transform_export")]
 class GpuRenderTransformExportComponent{
     public b8 enabled = true;
     public GpuRenderTransformExportTarget target = GpuRenderTransformExportTarget::Auto;
     public u32 subTargetIndex = 0u;
-    public u32 flags = 0u;
+    public GpuRenderTransformExportFlags flags = GpuRenderTransformExportFlags::None;
     public f32x4 localScale(1.0f, 1.0f, 1.0f, 0.0f);
 }
 

@@ -154,50 +154,115 @@ b8 CheckUiLayerSmokePersistentState(mut ProjectRuntimeContext context){
     BufferDesc desc();
     desc.setDebugName(s_UiSmokeNameTestsUiLayerPersistentStateBuffer);
     desc.setByteSize(16u);
+    BufferDesc readbackDesc();
+    readbackDesc.setDebugName(Name("tests/ui_layer/persistent_state_readback"));
+    readbackDesc.setByteSize(32u);
+    readbackDesc.setCpuAccess(CpuAccessMode::Read);
     const auto first = context.graphics.createBuffer(desc);
     const auto second = context.graphics.createBuffer(desc);
+    const auto readback = context.graphics.createBuffer(readbackDesc);
     mut Device device = context.graphics.getDevice();
-    const GpuPhysicalQueueId queue = device.getPrimaryPhysicalQueue(CommandQueue::Graphics);
-    if(!first.has_value() || !second.has_value() || !queue.valid())
+    if(!first.has_value() || !second.has_value() || !readback.has_value())
         return false;
 
-    CommandListParameters cmdParams();
-    cmdParams.setPhysicalQueue(queue);
-    const auto list = device.createCommandList(cmdParams);
-    if(!list.has_value())
+    in GpuTaskScheduler scheduler = context.graphics.gpuTasks();
+    GpuTaskGraph graph(context.objectArena);
+    GpuTaskGraphAnalysis analysis(context.objectArena);
+    GpuTaskGraphQueueAssignments assignments(context.objectArena);
+    GpuCompiledGraph compiled(context.objectArena);
+    GpuRecordedGraph recorded(context.objectArena);
+    GpuGraphSubmissionTransaction transaction(context.objectArena);
+    GpuTaskGraphCompileOptions compileOptions();
+    GpuTaskGraphNormalExecutionDesc executionDesc();
+
+    GpuGraphResourceDesc firstDesc();
+    firstDesc.setIdentity(Name("tests/ui_layer/persistent_state_first"))
+        .setMarkerLabel("UI Smoke Persistent First")
+        .setType(GpuGraphResourceType::Buffer)
+        .setInitialState(ResourceStates::Unknown);
+    GpuGraphResourceDesc secondDesc();
+    secondDesc.setIdentity(Name("tests/ui_layer/persistent_state_second"))
+        .setMarkerLabel("UI Smoke Persistent Second")
+        .setType(GpuGraphResourceType::Buffer)
+        .setInitialState(ResourceStates::Unknown);
+
+    const auto firstFrame0 = graph.importBuffer(first.value(), firstDesc);
+    const auto secondFrame0 = graph.importBuffer(second.value(), secondDesc);
+    if(!firstFrame0.has_value() || !secondFrame0.has_value())
         return false;
 
-    CommandListResourceStateHandoff state(context.objectArena);
-    mut CommandList commands = list.value().deref();
-    commands.open();
-    commands.beginTrackingBufferState(first.value().deref(), ResourceStates::CopyDest);
-    commands.beginTrackingBufferState(second.value().deref(), ResourceStates::CopyDest);
-    commands.close(state);
-    if(!state.valid() || commands.commandRecordingFailed())
+    GpuClearBufferTaskDesc clearFirst();
+    clearFirst.destination = firstFrame0.value();
+    clearFirst.clearValue = 0x11223344u;
+    GpuTaskDesc clearFirstDesc();
+    clearFirstDesc.setIdentity(Name("tests/ui_layer/persistent_clear_first")).setMarkerLabel("UI Smoke Clear First");
+    if(!graph.addClearBufferTask(clearFirstDesc, clearFirst).has_value())
         return false;
 
-    GpuPersistentResourceStateCache cache(context.objectArena);
-    GpuPersistentStateCandidate candidate(cache);
-    Array<BufferHandle, 2u> buffers();
-    buffers[0u] = first.value();
-    buffers[1u] = second.value();
-    const Span<TextureHandle> textures();
-    if(!cache.buildFilteredResourceSubset(state, textures, Span<BufferHandle>(buffers.data(), buffers.size()), candidate) || cache.valid())
+    GpuClearBufferTaskDesc clearSecond();
+    clearSecond.destination = secondFrame0.value();
+    clearSecond.clearValue = 0x55667788u;
+    GpuTaskDesc clearSecondDesc();
+    clearSecondDesc.setIdentity(Name("tests/ui_layer/persistent_clear_second")).setMarkerLabel("UI Smoke Clear Second");
+    if(!graph.addClearBufferTask(clearSecondDesc, clearSecond).has_value())
         return false;
 
-    const Optional<in CommandListResourceStateHandoff> source = candidate.borrowSource();
-    if(!source.has_value() || !cache.buildFilteredResourceSubset(source.value(), textures, Span<BufferHandle>(buffers.data(), 1u), candidate))
+    if(!scheduler.scheduleGraph(graph, compileOptions, analysis, assignments, compiled, recorded, transaction))
         return false;
-    const Optional<in CommandListResourceStateHandoff> filtered = candidate.borrowSource();
-    const GpuPhysicalQueueId noRelease();
-    if(!filtered.has_value() || !filtered.value().coversBufferWithOwnership(first.value().deref(), queue, noRelease)
-        || filtered.value().coversBufferWithOwnership(second.value().deref(), queue, noRelease)
-        || cache.valid() || !cache.commit(candidate) || candidate.valid())
+    if(!scheduler.executeGraph(executionDesc, graph, compiled, recorded, transaction))
+        return false;
+    if(!scheduler.wait())
         return false;
 
-    const Optional<in CommandListResourceStateHandoff> accepted = cache.borrowSource();
-    return accepted.has_value() && accepted.value().coversBufferWithOwnership(first.value().deref(), queue, noRelease)
-        && !accepted.value().coversBufferWithOwnership(second.value().deref(), queue, noRelease);
+    transaction.reset(compiled);
+    recorded.reset(compiled);
+    compiled.reset();
+    assignments.reset();
+    analysis.reset();
+    graph.reset();
+
+    GpuGraphResourceDesc readbackResourceDesc();
+    readbackResourceDesc.setIdentity(Name("tests/ui_layer/persistent_state_readback_res"))
+        .setMarkerLabel("UI Smoke Persistent Readback")
+        .setType(GpuGraphResourceType::Buffer)
+        .setInitialState(ResourceStates::Unknown);
+    const auto firstFrame1 = graph.importBuffer(first.value(), firstDesc);
+    const auto secondFrame1 = graph.importBuffer(second.value(), secondDesc);
+    const auto readbackFrame1 = graph.importBuffer(readback.value(), readbackResourceDesc);
+    if(!firstFrame1.has_value() || !secondFrame1.has_value() || !readbackFrame1.has_value())
+        return false;
+
+    Array<GpuCopyBufferTaskRegion, 2u> copyRegions();
+    copyRegions[0u].source = firstFrame1.value();
+    copyRegions[0u].sourceOffsetBytes = 0u;
+    copyRegions[0u].destination = readbackFrame1.value();
+    copyRegions[0u].destinationOffsetBytes = 0u;
+    copyRegions[0u].dataSizeBytes = 16u;
+    copyRegions[1u].source = secondFrame1.value();
+    copyRegions[1u].sourceOffsetBytes = 0u;
+    copyRegions[1u].destination = readbackFrame1.value();
+    copyRegions[1u].destinationOffsetBytes = 16u;
+    copyRegions[1u].dataSizeBytes = 16u;
+    GpuTaskDesc copyDesc();
+    copyDesc.setIdentity(Name("tests/ui_layer/persistent_copy")).setMarkerLabel("UI Smoke Copy Persistent");
+    if(!graph.addCopyBufferRegions(copyDesc, Span<GpuCopyBufferTaskRegion>(copyRegions)).has_value())
+        return false;
+
+    if(!scheduler.scheduleGraph(graph, compileOptions, analysis, assignments, compiled, recorded, transaction))
+        return false;
+    if(!scheduler.executeGraph(executionDesc, graph, compiled, recorded, transaction))
+        return false;
+    if(!scheduler.wait())
+        return false;
+
+    Array<u32, 8u> words();
+    if(!device.readMappedBuffer(readback.value().deref(), words, 0u))
+        return false;
+    for(usize idx = 0u; idx < 4u; ++idx){
+        if(words[idx] != 0x11223344u || words[4u + idx] != 0x55667788u)
+            return false;
+    }
+    return true;
 }
 
 b8 ConfigureSmokeLayerInputProfile(mut UiLayerSystem layer){

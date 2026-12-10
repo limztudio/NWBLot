@@ -17,3 +17,4 @@ target_link_libraries(nwb_asset_builder PRIVATE nwb_pipeline_asset_builder nwb_l
 target_compile_definitions(nwb_asset_builder PRIVATE NWB_COOK=1 __TBB_NO_IMPLICIT_LINKAGE=1 __TBBMALLOC_NO_IMPLICIT_LINKAGE=1)
 
 nwb_target_console_entry(nwb_asset_builder "pipeline/asset_builder/module.adhd.h" "NWB::Pipeline::Run" "asset_builder" "NWB::Pipeline::s_PipelineExitFatal")
+set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_LIST_CONSUMERS nwb_asset_builder)

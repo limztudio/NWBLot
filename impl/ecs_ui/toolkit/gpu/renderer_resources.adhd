@@ -11,9 +11,7 @@
 
 
 RenderState PaintRenderStateForBlendMode(in PaintBlendMode mode){
-    RenderState state;
-    state.depthStencilState.disableDepthTest().disableDepthWrite();
-    state.rasterState.enableDepthClip().setCullNone();
+    RenderState state = GpuBuildRenderState<RenderState>(UiPaintPipeline);
     if(mode == PaintBlendMode::Replace){
         state.blendState.targets[s_ShaderUiColorTargetLocation].blendEnable = false;
         return state;
@@ -63,48 +61,22 @@ b8 GpuRendererState::createResources(){
     GpuVersion<GpuSharedResources> resources = resourcesResult.value();
     if(!this.m_activeSceneSubsystems.has_value() || !this.m_activeSceneSubsystems.value().hasSubsystem<UiSubsystem>())
         return false;
-    ShaderHandle vertexShader;
-    ShaderHandle pixelShader;
-    if(!this.loadShader<VertexShader>(AssetRef<VertexShader>(GpuShaderId(UiPaintPipeline, "vertex")), s_GpuVertexShaderName, vertexShader)
-        || !this.loadShader<PixelShader>(AssetRef<PixelShader>(GpuShaderId(UiPaintPipeline, "fragment")), s_GpuPixelShaderName, pixelShader)
-        || !this.loadShader<VertexShader>(AssetRef<VertexShader>(GpuShaderId(UiOutputPipeline, "vertex")), s_GpuOutputVertexShaderName, resources.deref().m_outputVertexShader)
-        || !this.loadShader<PixelShader>(AssetRef<PixelShader>(GpuShaderId(UiOutputPipeline, "fragment")), s_GpuOutputPixelShaderName, resources.deref().m_outputPixelShader))
-        return false;
-    Array<VertexAttributeDesc, s_ShaderUiVertexAttributeCount> attributes;
-    attributes[s_ShaderUiVertexPositionLocation].setFormat(Format::RG32_FLOAT).setBufferIndex(s_ShaderUiVertexBufferIndex).setOffset(s_ShaderUiVertexPositionByteOffset).setElementStride(size_of<Vertex>()).setName(s_GpuVertexPositionSemantic);
-    attributes[s_ShaderUiVertexUvLocation].setFormat(Format::RG32_FLOAT).setBufferIndex(s_ShaderUiVertexBufferIndex).setOffset(s_ShaderUiVertexUvByteOffset).setElementStride(size_of<Vertex>()).setName(s_GpuVertexTexCoordSemantic);
-    attributes[s_ShaderUiVertexColorLocation].setFormat(Format::RGBA32_FLOAT).setBufferIndex(s_ShaderUiVertexBufferIndex).setOffset(s_ShaderUiVertexColorByteOffset).setElementStride(size_of<Vertex>()).setName(s_GpuVertexColorSemantic);
-    auto inputLayoutResult = device.createInputLayout(attributes, vertexShader.deref());
-    if(!inputLayoutResult.has_value())
-        return false;
-    InputLayoutHandle inputLayout = inputLayoutResult.value();
-    if(!resources.deref().m_pipelineCache.ensureBindingLayout())
-        return false;
     SamplerDesc sampler;
     sampler.setAllFilters(true).setAllAddressModes(SamplerAddressMode::Clamp);
     const Expected<GpuOwnedSampler<GpuSampler>> samplerResult = CreateOwnedGpuSampler(device, sampler);
     if(!samplerResult.has_value())
         return false;
     resources.deref().m_sampler = samplerResult.value();
-    GraphicsPipelineDesc pipeline;
-    pipeline
-        .setInputLayout(inputLayout)
-        .setVertexShader(vertexShader)
-        .setPixelShader(pixelShader)
-        .addBindingLayout(resources.deref().m_pipelineCache.pushBindingLayout())
-        .addBindingLayout(heap.getResourceLayout())
-        .addBindingLayout(heap.getSamplerLayout())
-    ;
-    FramebufferInfo targetInfo;
-    targetInfo.addColorFormat(Format::RGBA16_FLOAT);
+    const FramebufferInfo targetInfo = GpuBuildFramebufferInfo<FramebufferInfo>(UiPaintPipeline);
     const Name paintVsId = GpuShaderId(UiPaintPipeline, "vertex");
     const Name paintPsId = GpuShaderId(UiPaintPipeline, "fragment");
     for(usize modeIndex = 0u; modeIndex < s_PaintBlendModeCount; ++modeIndex){
-        pipeline.setRenderState(PaintRenderStateForBlendMode(cast<PaintBlendMode>(modeIndex)));
-        auto pipelineResult = device.createGraphicsPipeline(pipeline, targetInfo);
-        if(!pipelineResult.has_value())
-            return false;
-        if(!resources.deref().m_pipelineCache.registerGraphics(paintVsId, paintPsId, s_DefaultVariant, cast<u64>(modeIndex), pipelineResult.value()))
+        GraphicsPipelineDesc baseDesc = GpuBuildPipelineDesc<GraphicsPipelineDesc>(UiPaintPipeline);
+        baseDesc.setRenderState(PaintRenderStateForBlendMode(cast<PaintBlendMode>(modeIndex)));
+        const Expected<GraphicsPipelineHandle> acquired = resources.deref().m_pipelineCache.acquireGraphics(
+            paintVsId, paintPsId, s_DefaultVariant, cast<u64>(modeIndex), baseDesc, targetInfo, this.m_assets, this.m_resolver
+        );
+        if(!acquired.has_value())
             return false;
     }
     this.m_resources = resources;
@@ -114,30 +86,15 @@ b8 GpuRendererState::createResources(){
 b8 GpuRendererState::prepareOutputPipeline(in FramebufferInfo info){
     const Name outputVsId = GpuShaderId(UiOutputPipeline, "vertex");
     const Name outputPsId = GpuShaderId(UiOutputPipeline, "fragment");
-    const u64 stateKey = PackUiOutputFramebufferKey(info);
+    const u64 stateKey = CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(UiOutputPipeline), info);
     const Optional<GraphicsPipelineHandle> existing = this.m_resources.deref().m_pipelineCache.findGraphics(outputVsId, outputPsId, s_DefaultVariant, stateKey);
     if(existing.has_value() && existing.value().deref().getFramebufferInfo() == info)
         return true;
-    if(!this.m_resources.deref().m_pipelineCache.ensureBindingLayout())
-        return false;
-    mut Device device = this.m_graphics.getDevice();
-    mut GpuDescriptorHeap heap = device.getDescriptorHeap();
-    RenderState renderState;
-    renderState.depthStencilState.disableDepthTest().disableDepthWrite();
-    renderState.rasterState.setCullNone();
-    GraphicsPipelineDesc description;
-    description
-        .setVertexShader(this.m_resources.deref().m_outputVertexShader)
-        .setPixelShader(this.m_resources.deref().m_outputPixelShader)
-        .setRenderState(renderState)
-        .addBindingLayout(this.m_resources.deref().m_pipelineCache.pushBindingLayout())
-        .addBindingLayout(heap.getResourceLayout())
-        .addBindingLayout(heap.getSamplerLayout())
-    ;
-    auto outputPipelineResult = device.createGraphicsPipeline(description, info);
-    if(!outputPipelineResult.has_value())
-        return false;
-    return this.m_resources.deref().m_pipelineCache.registerGraphics(outputVsId, outputPsId, s_DefaultVariant, stateKey, outputPipelineResult.value());
+    const GraphicsPipelineDesc description = GpuBuildPipelineDesc<GraphicsPipelineDesc>(UiOutputPipeline);
+    const Expected<GraphicsPipelineHandle> acquired = this.m_resources.deref().m_pipelineCache.acquireDeclaredGraphics(
+        outputVsId, outputPsId, s_DefaultVariant, GpuPipelineStateKey(UiOutputPipeline), description, info, this.m_assets, this.m_resolver
+    );
+    return acquired.has_value();
 }
 
 

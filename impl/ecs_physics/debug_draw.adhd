@@ -2819,7 +2819,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                     VectorSingle tV(0.0f);
                     ComputeTangentBasisFromUnitNormal(n, tU, tV);
                     if((c.flags & cast<u32>(ContactFlags::HasAnisotropicFriction)) != 0u){
-                        const VectorSingle dir(c.frictionDirection.x, c.frictionDirection.y, c.frictionDirection.z, 0.0f);
+                        const VectorSingle dir(c.material.frictionDirection.x, c.material.frictionDirection.y, c.material.frictionDirection.z, 0.0f);
                         const VectorSingle proj = VectorSingle(dir - n * Vector3Dot(dir, n).x, 0.0f);
                         if(Vector3LengthSq(proj).x > 1.0e-10f){
                             tU = SafeNormalizeVec3(proj, tU);
@@ -2849,7 +2849,7 @@ void BuildPhysicsDebugLinesCore<TSink : IPhysicsDebugLineSink>(
                 if((c.flags & cast<u32>(ContactFlags::HasSurfaceVelocity)) != 0u){
                     VectorSingle surfArrow(0.0f);
                     f32 surfOutLen = 0.0f;
-                    if(ScaleAndClampDebugVector(VectorSingle(c.surfaceVelocity), 0.25f, 1.0e-5f, 0.8f, surfArrow, surfOutLen))
+                    if(ScaleAndClampDebugVector(VectorSingle(c.material.surfaceVelocity), 0.25f, 1.0e-5f, 0.8f, surfArrow, surfOutLen))
                         AppendPhysicsDebugCompactArrow(centroid + n * 0.03f, centroid + n * 0.03f + surfArrow, 0.08f, 0.032f, surfaceVelColor, sink, budget);
                 }
             }
@@ -3870,7 +3870,7 @@ void AppendEcsRagdollDebugLineItem<TSink : IPhysicsDebugLineSink>(
         if(rc.driveFromSkeleton){
             EntityID skelEnt = rc.skeletonEntity;
             if(!skelEnt.valid() || !ecsWorld.alive(skelEnt)){
-                const u64 scopedSig = cast<u64>(scopedNames.globalNames.size()) | (cast<u64>(scopedNames.entityToScope.size()) << 32u);
+                const u64 scopedSig = cast<u64>(scopedNames.index.fallback.size()) | (cast<u64>(scopedNames.entityToScope.size()) << 32u);
                 mut EcsResolvedNamedEntityCacheEntry sCache = scratch.ragdollSkeletonNameCache.try_emplace(entity, EcsResolvedNamedEntityCacheEntry()).first.value();
                 if(!TryGetCachedResolvedEntity(sCache, rc.skeletonEntityName, scopedSig, ecsWorld, skelEnt)){
                     skelEnt = ResolveEcsSkeletonTargetEntity(entity, rc.skeletonEntity, rc.skeletonEntityName, scopedNames, ecsWorld);
@@ -5616,6 +5616,13 @@ void BuildEcsPhysicsDebugLabels(
                 gotCachedBox = true;
             }
         }
+        if(!gotCachedBox){
+            SoftBodyGpuParticleSourceDesc gpuDesc;
+            if(physicsSystem.tryResolveSoftBodyGpuParticles(entity, gpuDesc) && gpuDesc.hasWorldBounds){
+                box = Aabb3D(VectorSingle(gpuDesc.worldBoundsMin), VectorSingle(gpuDesc.worldBoundsMax));
+                gotCachedBox = true;
+            }
+        }
         if(!gotCachedBox)
             box = Get<1>(row).softBody.computeWorldAabb();
         const VectorSingle cen = (VectorSingle(box.lowerBound) + VectorSingle(box.upperBound)) * 0.5f;
@@ -5833,9 +5840,11 @@ void PhysicsSystem::updateDebugLabels(in PhysicsDebugScreenProjector projector){
         return;
     }
     if(this.m_gpuDispatcher.isGpuResidentDirtyCpu()){
-        this.syncGpuResidentToWorld();
+        this.syncGpuResidentBodiesToWorldOnly();
         this.m_debugDrawScratch.worldLabelsCacheValid = false;
     }
+    if(this.m_debugDrawOptions.drawSubsystems && this.m_gpuDispatcher.hasAnySoftBodyGpuDirtyCpu())
+        this.m_debugDrawScratch.worldLabelsCacheValid = false;
     this.refreshDebugWorldLabels(projector, true);
     if(projector.valid())
         ProjectPhysicsDebugLabels(projector, Span<PhysicsDebugLabel>(this.m_debugDrawScratch.worldLabels.data(), this.m_debugDrawScratch.worldLabels.size()), this.m_debugDrawScratch.projectedLabels);
@@ -5846,6 +5855,8 @@ void PhysicsSystem::collectDebugLines(mut GpuDebugLineCollector collector, in Ma
         return;
     if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
         this.syncGpuResidentToWorld();
+    if((this.m_debugDrawOptions.drawSubsystems || this.m_debugDrawOptions.drawSoftBodyNormals || this.m_debugDrawOptions.drawSoftBodyVelocities) && this.m_gpuDispatcher.hasAnySoftBodyGpuDirtyCpu())
+        this.syncAllDirtySoftBodiesToCpu();
     PhysicsGpuDebugLineSink sink(collector, this.m_debugDrawOptions.maxLines, this.m_debugDrawOptions.depthTest, ResolvePhysicsDebugLineThickness(this.m_debugDrawOptions), viewProj);
     PhysicsDebugScreenProjector projector;
     projector.initFromViewProj(viewProj);

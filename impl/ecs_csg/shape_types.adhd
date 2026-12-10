@@ -33,7 +33,7 @@ interface ICsgShape{
     Name shapeTypeName()const;
     u32 parameterByteSize()const;
     CsgShapeInlineParameters defaultParameters()const;
-    Expected<CsgShapeLocalBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const;
+    Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const;
     f32 evaluateSignedDistance(in VectorSingle shapePosition, in CsgShapeInlineParameters parameters)const;
 }
 
@@ -42,26 +42,30 @@ class CsgShapeInlineParameters{
     public f32x4 parameter1 = s_CsgZeroShapeParameter;
 }
 
-class CsgShapeLocalBounds{
-    public f32x4 minBounds(0.0f, 0.0f, 0.0f, s_CsgShapeBoundsW);
-    public f32x4 maxBounds(0.0f, 0.0f, 0.0f, s_CsgShapeBoundsW);
-    public b8 finiteBounds = false;
+[align(16)]
+class CsgShapeBounds{
+    public f32x4 minBounds;
+    public f32x4 maxBounds;
+    public b8 finiteBounds;
+
+    public CsgShapeBounds(){
+        this.minBounds = f32x4(0.0f, 0.0f, 0.0f, s_CsgShapeBoundsW);
+        this.maxBounds = f32x4(0.0f, 0.0f, 0.0f, s_CsgShapeBoundsW);
+        this.finiteBounds = false;
+    }
+
+    public CsgShapeBounds(in VectorSingle minBounds, in VectorSingle maxBounds, in b8 finiteBounds){
+        this.minBounds = f32x4(minBounds, s_CsgShapeBoundsW);
+        this.maxBounds = f32x4(maxBounds, s_CsgShapeBoundsW);
+        this.finiteBounds = finiteBounds;
+    }
 }
+
+static_assert(align_of<Expected<CsgShapeBounds>>() >= align_of<CsgShapeBounds>());
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 ValidCsgShaderModuleIncludeText(in StringView includeText){
-    if(includeText.empty())
-        return false;
-    for(usize i = 0u; i < includeText.size(); ++i){
-        const u8 ch = cast<u8>(includeText[i]);
-        if(ch == '"' || ch == ';' || ch == '=' || ch == '\0' || ch == '\r' || ch == '\n')
-            return false;
-    }
-    return true;
-}
 
 b8 ValidCsgShapeParameterByteCounts(in u32 parameterByteSize, in usize defaultParameterByteCount){
     const usize requiredByteCount = cast<usize>(parameterByteSize);
@@ -107,26 +111,18 @@ CsgShapeInlineParameters MakeCsgShapeInlineParameters(in VectorSingle parameter0
     return out;
 }
 
-Expected<CsgShapeLocalBounds> MakeCsgUnboundedLocalBounds(){
-    CsgShapeLocalBounds bounds;
-    bounds.minBounds = f32x4(0.0f, 0.0f, 0.0f, s_CsgShapeBoundsW);
-    bounds.maxBounds = f32x4(0.0f, 0.0f, 0.0f, s_CsgShapeBoundsW);
-    bounds.finiteBounds = false;
-    return bounds;
+Expected<CsgShapeBounds> MakeCsgUnboundedLocalBounds(){
+    return CsgShapeBounds();
 }
 
-Expected<CsgShapeLocalBounds> MakeCsgLocalBounds(in VectorSingle minBounds, in VectorSingle maxBounds){
+Expected<CsgShapeBounds> MakeCsgLocalBounds(in VectorSingle minBounds, in VectorSingle maxBounds){
     if(!ValidCsgLocalBounds(minBounds, maxBounds))
         return MakeUnexpected(Failure());
 
-    CsgShapeLocalBounds bounds;
-    bounds.minBounds = f32x4(minBounds, s_CsgShapeBoundsW);
-    bounds.maxBounds = f32x4(maxBounds, s_CsgShapeBoundsW);
-    bounds.finiteBounds = true;
-    return bounds;
+    return CsgShapeBounds(minBounds, maxBounds, true);
 }
 
-Expected<CsgShapeLocalBounds> MakeCsgSymmetricLocalBounds(in VectorSingle halfExtents){
+Expected<CsgShapeBounds> MakeCsgSymmetricLocalBounds(in VectorSingle halfExtents){
     if(!ValidCsgPositiveVector3(halfExtents))
         return MakeUnexpected(Failure());
 
@@ -194,7 +190,7 @@ Expected<FixedVector<u8, s_CsgShapeInlineParameterMaxBytes>> PackCsgShapeDefault
     return outBytes;
 }
 
-Expected<CsgShapeLocalBounds> ComputeCsgShapeLocalBoundsFromBytes(in ICsgShape shape, in Span<u8> parameterBytes){
+Expected<CsgShapeBounds> ComputeCsgShapeLocalBoundsFromBytes(in ICsgShape shape, in Span<u8> parameterBytes){
     if(parameterBytes.size() != cast<usize>(shape.parameterByteSize()))
         return MakeUnexpected(Failure());
 

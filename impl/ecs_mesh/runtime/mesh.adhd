@@ -14,22 +14,14 @@ VectorSingle FlushRuntimeMeshSubnormalBounds(in VectorSingle v){
     return VectorSelect(v, VectorZero(), VectorLess(Abs(v), VectorSingle(1.17549435e-38f)));
 }
 
-RuntimeMeshLocalBounds MakeRuntimeMeshLocalBounds(in VectorSingle minVec, in VectorSingle maxVec){
+NwbRuntimeMeshBounds MakeRuntimeMeshLocalBounds(in VectorSingle minVec, in VectorSingle maxVec){
     const VectorSingle flushedMin = FlushRuntimeMeshSubnormalBounds(minVec);
     const VectorSingle flushedMax = FlushRuntimeMeshSubnormalBounds(maxVec);
-    RuntimeMeshLocalBounds outBounds;
-    outBounds.minBounds = f32x3_i32(
-        flushedMin.x,
-        flushedMin.y,
-        flushedMin.z,
-        s_RuntimeMeshBoundsValidFlag | s_RuntimeMeshBoundsFiniteFlag
-    );
-    outBounds.maxBounds = f32x3_i32(
-        flushedMax.x,
-        flushedMax.y,
-        flushedMax.z,
-        0
-    );
+    NwbRuntimeMeshBounds outBounds;
+    outBounds.minBounds = f32x3u(flushedMin.x, flushedMin.y, flushedMin.z);
+    outBounds.flags = s_RuntimeMeshBoundsFlagValidFinite;
+    outBounds.maxBounds = f32x3u(flushedMax.x, flushedMax.y, flushedMax.z);
+    outBounds.reserved = 0u;
     return outBounds;
 }
 
@@ -40,8 +32,8 @@ void ComputeIndexedRuntimeMeshletBounds(
     in Span<u32> meshletPositionRefElementOffsets,
     in Span<MeshletDesc> meshlets,
     mut Vector<MeshletBounds> outMeshletBounds,
-    mut Vector<RuntimeMeshLocalBounds> outMeshletLocalBounds,
-    mut RuntimeMeshLocalBounds outLocalBounds
+    mut Vector<NwbRuntimeMeshBounds> outMeshletLocalBounds,
+    mut NwbRuntimeMeshBounds outLocalBounds
 ){
     const usize meshletCount = meshlets.size();
     outMeshletBounds.resize(meshletCount);
@@ -81,6 +73,20 @@ class RuntimeMeshBuffers{
     public BufferHandle meshletLocalVertexRefBuffer;
     public BufferHandle meshletPrimitiveIndexBuffer;
 
+    public void reset(){
+        this.positionBuffer.reset();
+        this.normalBuffer.reset();
+        this.tangentBuffer.reset();
+        this.uv0Buffer.reset();
+        this.colorBuffer.reset();
+        this.meshletDescBuffer.reset();
+        this.meshletBoundsBuffer.reset();
+        this.meshletPositionRefDeltaBuffer.reset();
+        this.meshletAttributeRefDeltaBuffer.reset();
+        this.meshletLocalVertexRefBuffer.reset();
+        this.meshletPrimitiveIndexBuffer.reset();
+    }
+
     public b8 buffersValid()const{
         return this.positionBuffer.valid()
             && this.normalBuffer.valid()
@@ -113,17 +119,7 @@ class RuntimeMeshBuffers{
 class RuntimeMeshDynamicGpuBuffers{
     public Name meshKey = s_NameNone;
     public u64 uploadedEditRevision = 0u;
-    public BufferHandle positionBuffer;
-    public BufferHandle normalBuffer;
-    public BufferHandle tangentBuffer;
-    public BufferHandle uv0Buffer;
-    public BufferHandle colorBuffer;
-    public BufferHandle meshletDescBuffer;
-    public BufferHandle meshletBoundsBuffer;
-    public BufferHandle meshletPositionRefDeltaBuffer;
-    public BufferHandle meshletAttributeRefDeltaBuffer;
-    public BufferHandle meshletLocalVertexRefBuffer;
-    public BufferHandle meshletPrimitiveIndexBuffer;
+    public RuntimeMeshBuffers buffers;
     public BufferHandle triangleIndexBuffer;
     public BufferHandle attributeBuffer;
     public BufferHandle meshletLocalBoundsBuffer;
@@ -132,17 +128,7 @@ class RuntimeMeshDynamicGpuBuffers{
     public void reset(){
         this.meshKey = s_NameNone;
         this.uploadedEditRevision = 0u;
-        this.positionBuffer.reset();
-        this.normalBuffer.reset();
-        this.tangentBuffer.reset();
-        this.uv0Buffer.reset();
-        this.colorBuffer.reset();
-        this.meshletDescBuffer.reset();
-        this.meshletBoundsBuffer.reset();
-        this.meshletPositionRefDeltaBuffer.reset();
-        this.meshletAttributeRefDeltaBuffer.reset();
-        this.meshletLocalVertexRefBuffer.reset();
-        this.meshletPrimitiveIndexBuffer.reset();
+        this.buffers.reset();
         this.triangleIndexBuffer.reset();
         this.attributeBuffer.reset();
         this.meshletLocalBoundsBuffer.reset();
@@ -151,17 +137,7 @@ class RuntimeMeshDynamicGpuBuffers{
 
     public b8 valid()const{
         return this.meshKey != s_NameNone
-            && this.positionBuffer.valid()
-            && this.normalBuffer.valid()
-            && this.tangentBuffer.valid()
-            && this.uv0Buffer.valid()
-            && this.colorBuffer.valid()
-            && this.meshletDescBuffer.valid()
-            && this.meshletBoundsBuffer.valid()
-            && this.meshletPositionRefDeltaBuffer.valid()
-            && this.meshletAttributeRefDeltaBuffer.valid()
-            && this.meshletLocalVertexRefBuffer.valid()
-            && this.meshletPrimitiveIndexBuffer.valid()
+            && this.buffers.buffersValid()
             && this.triangleIndexBuffer.valid()
             && this.attributeBuffer.valid()
             && this.meshletLocalBoundsBuffer.valid()
@@ -169,9 +145,28 @@ class RuntimeMeshDynamicGpuBuffers{
     }
 }
 
+class RuntimeMeshDynamicCpuUploadView{
+    public u64 editRevision = 0u;
+    public Span<f32x3u> positions;
+    public Span<f16x4u> normals;
+    public Span<f16x4u> tangents;
+    public Span<f32x2u> uv0;
+    public Span<f16x4u> colors;
+    public Span<MeshletDesc> meshlets;
+    public Span<MeshletBounds> meshletBounds;
+    public Span<u8> meshletPositionRefDeltas;
+    public Span<u8> meshletAttributeRefDeltas;
+    public Span<MeshletLocalVertexRef> meshletLocalVertexRefs;
+    public Span<u8> meshletPrimitiveIndices;
+    public Span<u32> triangleIndices;
+    public Span<AttribGpu> triangleAttributes;
+    public Span<NwbRuntimeMeshBounds> meshletLocalBounds;
+    public NwbRuntimeMeshBounds localBounds;
+}
+
 class RuntimeMeshDesc{
     public RuntimeMeshBuffers buffers;
-    public RuntimeMeshLocalBounds localBounds;
+    public NwbRuntimeMeshBounds localBounds;
     public u64 version = 0u;
     public u64 geometryContentRevision = 0u;
     public Name meshKey = s_NameNone;
@@ -201,6 +196,8 @@ interface IRuntimeMeshProvider{
     Expected<RuntimeMeshDesc, RenderableMeshResolution> resolveRuntimeMesh(in EntityID entity);
     b8 hasRuntimeMeshBinding(in EntityID entity)const;
     void markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests);
+    b8 prepareFrameGraphWork();
+    Expected<Optional<GpuTaskId>> declareFrameGraphTasks(mut GpuTaskGraph graph);
 }
 
 class RenderableMeshDesc{
@@ -218,15 +215,16 @@ class RenderableMeshDesc{
 interface IRuntimeMeshRegistry{
     void registerRuntimeMeshProvider(mut IRuntimeMeshProvider provider);
     void unregisterRuntimeMeshProvider(mut IRuntimeMeshProvider provider);
+    b8 isUnifiedFrameGraphActive()const;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(align_of<RuntimeMeshLocalBounds>() >= align_of<f32x4>(), "RuntimeMeshLocalBounds must stay SIMD-friendly");
-static_assert(is_standard_layout<RuntimeMeshLocalBounds>(), "RuntimeMeshLocalBounds must stay layout-stable");
-static_assert(is_trivially_copyable<RuntimeMeshLocalBounds>(), "RuntimeMeshLocalBounds must stay cheap to pass by value");
+static_assert(align_of<NwbRuntimeMeshBounds>() >= 4u, "NwbRuntimeMeshBounds must stay shader-aligned");
+static_assert(is_standard_layout<NwbRuntimeMeshBounds>(), "NwbRuntimeMeshBounds must stay layout-stable");
+static_assert(is_trivially_copyable<NwbRuntimeMeshBounds>(), "NwbRuntimeMeshBounds must stay cheap to pass by value");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

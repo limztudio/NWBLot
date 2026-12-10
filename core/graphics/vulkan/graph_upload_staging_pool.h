@@ -1,0 +1,115 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#pragma once
+
+
+#include "backend_resource_context.h"
+#include "backend_core_context.h"
+#include "backend_forward.h"
+#include "backend_memory_upload.h"
+
+#include <core/graphics/rhi/command.h>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_VULKAN_BEGIN
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class UploadStagingLease final : public RefCounter<GraphicsResource>{
+    friend class GraphUploadStagingPool;
+    friend class CommandList;
+    friend class Device;
+
+
+public:
+    UploadStagingLease(
+        CpuTaskScheduler& pool,
+        Alloc::GlobalArena& arena,
+        BufferHandle chunkBuffer,
+        GraphUploadStagingPool* owner,
+        u64 chunkSizeBytes,
+        usize physicalQueueCount,
+        u16 generation
+    )
+        : RefCounter<GraphicsResource>(pool)
+        , objectArena(arena)
+        , buffer(Move(chunkBuffer))
+        , ownerPool(owner)
+        , sizeBytes(chunkSizeBytes)
+        , submittedVersions(physicalQueueCount, 0u, arena)
+        , deviceGeneration(generation)
+    {}
+    ~UploadStagingLease()noexcept = default;
+
+
+private:
+    Alloc::GlobalArena& objectArena;
+    BufferHandle buffer;
+    Atomic<GraphUploadStagingPool*> ownerPool{ nullptr };
+    u64 sizeBytes = 0u;
+    u64 allocatedBytes = 0u;
+    GraphicsVector<u64> submittedVersions;
+    u16 deviceGeneration = 0u;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GraphUploadStagingPool final : NoCopy{
+    friend class Device;
+    friend class CommandList;
+
+
+public:
+    GraphUploadStagingPool(Device& parent, u64 defaultChunkSize, u64 memoryLimit)noexcept;
+    ~GraphUploadStagingPool()noexcept;
+
+
+public:
+    [[nodiscard]] Expected<GpuUploadStagingSlice> allocateSlice(u64 byteSize, u32 alignment);
+    void collectCompletedChunks()noexcept;
+    void clear()noexcept;
+    [[nodiscard]] GpuUploadStagingPoolStatistics statistics()const noexcept;
+
+
+public:
+    static void OnCommandListAccepted(void* context, const QueueSubmissionToken& submissionToken)noexcept;
+    static void OnCommandListDiscarded(void* context)noexcept;
+
+
+private:
+    [[nodiscard]] static Expected<u64> ComputeEffectiveAlignment(const Device& device, u32 requestedAlignment)noexcept;
+    [[nodiscard]] static Expected<u64> TrySuballocateFromChunkLocked(UploadStagingLease& chunk, u64 byteSize, u64 alignment)noexcept;
+    [[nodiscard]] b8 isChunkGpuIdleLocked(const UploadStagingLease& chunk)const noexcept;
+    void resetChunkForReuseLocked(UploadStagingLease& chunk)noexcept;
+    [[nodiscard]] GpuUploadStagingSlice makeSliceLocked(UploadStagingLease& chunk, u64 offsetBytes, u64 byteSize);
+
+
+private:
+    Device& m_device;
+    u64 m_defaultChunkSize = 0u;
+    u64 m_memoryLimit = 0u;
+    mutable Futex m_mutex;
+    GraphicsVector<UploadStagingLeaseHandle> m_chunks;
+    UploadStagingLease* m_activeChunk = nullptr;
+    u64 m_totalSliceCount = 0u;
+    u64 m_recycledChunkCount = 0u;
+    u64 m_evictedChunkCount = 0u;
+};
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_VULKAN_END
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

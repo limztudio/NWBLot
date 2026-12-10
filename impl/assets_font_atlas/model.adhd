@@ -10,14 +10,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class FontAtlasGroup{
-    public Sha256Digest sha256 = Sha256Digest();
-    public Vector<u8> pixels;
-    public u32 width = 0u;
-    public u32 height = 0u;
-    public u32 channelCount = s_FontAtlasMaxChannelCount;
-}
-
 class FontAtlasPositioningTable{
     public Sha256Digest sha256 = Sha256Digest();
     public Vector<u8> bytes;
@@ -38,7 +30,7 @@ class FontAtlasPayload{
     public f32 descenderUnits = 0.0f;
     public f32 lineGapUnits = 0.0f;
     public Vector<FontAtlasGlyph> glyphs;
-    public Vector<FontAtlasGroup> groups;
+    public Vector<FontImageGroup> groups;
     public Vector<FontAtlasPositioningTable> positioningTables;
 }
 

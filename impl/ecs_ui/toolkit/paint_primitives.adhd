@@ -5,6 +5,7 @@
 #include <impl/assets_ui_skin/asset.adhd>
 #include <impl/ecs_ui/toolkit/global.adhd>
 #include <impl/ecs_ui/toolkit/paint_effect_records.adhd>
+#include <impl/ecs_ui/toolkit/paint_vertex.adhd>
 #include <impl/ecs_ui/toolkit/images/image_source.adhd>
 
 
@@ -89,11 +90,6 @@ enum<u8> PaintClipShapeKind{
     Ellipse = 2u,
 }
 
-class Point{
-    public f32 x = 0.0f;
-    public f32 y = 0.0f;
-}
-
 class Rect{
     public f32 x = 0.0f;
     public f32 y = 0.0f;
@@ -106,20 +102,6 @@ class Insets{
     public f32 top = 0.0f;
     public f32 right = 0.0f;
     public f32 bottom = 0.0f;
-}
-
-class Color{
-    public f32 r = 1.0f;
-    public f32 g = 1.0f;
-    public f32 b = 1.0f;
-    public f32 a = 1.0f;
-}
-
-[serialize]
-class Vertex{
-    public Point position;
-    public Point texCoord;
-    public Color color;
 }
 
 class DisplayMetrics{

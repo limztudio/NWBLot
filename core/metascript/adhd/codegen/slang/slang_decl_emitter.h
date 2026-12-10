@@ -42,14 +42,17 @@ private:
     void emitTypeAliasDecl(MString& out, const TypeAliasDecl& decl, u32 indent)const;
     void emitInterfaceDecl(MString& out, const InterfaceDecl& decl, u32 indent)const;
     void emitFieldDefaultInits(MString& out, const ClassDecl& decl, b8 onlyDefaulted, u32 indent)const;
-    void emitClassDecl(MString& out, const ClassDecl& decl, u32 indent)const;
-    void emitCoherentClassDecl(MString& out, const ClassDecl& decl, u32 indent)const;
+    void emitClassOperatorWrappers(MString& out, const ClassDecl& decl, MStringView emittedStructName, u32 indent)const;
+    void emitClassDecl(MString& out, const ClassDecl& decl, u32 indent, b8 isCoherentVariant = false)const;
+    void emitCallableBodyOrDecl(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, b8 emitBody, b8 trailingBlankLine, u32 indent)const;
     void emitMethodDecl(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, b8 emitBody, u32 indent)const;
+    void emitShaderStageHeader(MString& out, const MethodDecl& method, MStringView stageName, MStringView patchConstOverride, MStringView namespacePath)const;
     void emitShaderEntrypoint(MString& out, const MethodDecl& method, MStringView namespacePath)const;
     void emitGpuKernel(MString& out, const MethodDecl& method, MStringView namespacePath)const;
     void emitGpuPipelineStruct(MString& out, const ClassDecl& pipeline, u32 indent)const;
     void emitGpuPipelineEntrypoints(MString& out, const ClassDecl& pipeline, MStringView namespacePath)const;
     void emitMaterialInterfaceLoadHelper(MString& out, const ClassDecl& interfaceClass, MStringView activeNs, MStringView localNs, u32 indent)const;
+    void emitDispatchInterfaceHelpers(MString& out, const TranslationUnit& unit, MStringView namespacePath)const;
     void recordCompiledEntrypoint(MStringView entryPoint, u32 capabilityMask)const;
 
 

@@ -5,8 +5,8 @@ asset.transparent = 0;
 asset.refractive = 0;
 asset.shader_variant = "default";
 asset.interface = "project/shaders/smoke_surface.adhd";
-asset.surface = "project/shaders/gi_csg_mixed.surface";
-asset.bxdf = "project/shaders/gi_diffuse.bxdf";
+asset.surface = "project/shaders/gi_csg_mixed_provider.adhd";
+asset.bxdf = "project/shaders/gi_diffuse_bxdf.adhd";
 asset.parameters = {
     "surface": {
         "base_color_map": "project/textures/smoke_checker",

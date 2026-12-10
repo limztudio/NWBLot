@@ -176,7 +176,7 @@ SmokeTintedModelEntityResult CreateTintedModelEntity(
     modelComponent.model = model;
     SmokeTintedModelEntityResult result = SmokeTintedModelEntityResult();
     result.entity = setup.entity;
-    result.tintApplied = ApplySmokeMaterialTint(setup, colorTint, "runtime.color_tint", world);
+    result.tintApplied = ApplySmokeMaterialTint(setup, colorTint, world);
     return result;
 }
 

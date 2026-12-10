@@ -16,24 +16,8 @@ void LogCsgShapeAlreadyRegistered(in Name name){
     error("CsgShapeRegistry: shape type '{}' is already registered", name.resolvedText());
 }
 
-b8 ValidateCsgShaderModuleInclude(in Name name, in Name shaderModule, in StringView shaderModuleInclude){
-    if(shaderModule == s_NameNone)
-        return true;
-    if(shaderModuleInclude.empty()){
-        error("CsgShapeRegistry: rejected shape type '{}' with empty shader module include", name.resolvedText());
-        return false;
-    }
-    if(!ValidCsgShaderModuleIncludeText(shaderModuleInclude)){
-        error("CsgShapeRegistry: rejected shape type '{}' with invalid shader module include '{}'", name.resolvedText(), shaderModuleInclude);
-        return false;
-    }
-    return true;
-}
-
 b8 ValidateCsgShapeTypeDescFields(
     in Name name,
-    in Name shaderModule,
-    in StringView shaderModuleInclude,
     in u32 parameterByteSize,
     in usize defaultParameterByteCount,
     in b8 hasBoundsCallback
@@ -53,7 +37,7 @@ b8 ValidateCsgShapeTypeDescFields(
             error("CsgShapeRegistry: rejected shape type '{}' with default parameter size mismatch", name.resolvedText());
         return false;
     }
-    return ValidateCsgShaderModuleInclude(name, shaderModule, shaderModuleInclude);
+    return true;
 }
 
 Expected<CsgShapeTypeId> TryResolveCsgShapeRegistryId(in Name name){
@@ -114,12 +98,12 @@ Expected<Span<u8>> TryResolveCsgShapeParameterBytes(
     return resolved;
 }
 
-Expected<CsgShapeLocalBounds> TryTransformCsgShapeLocalBounds(
+Expected<CsgShapeBounds> TryTransformCsgShapeLocalBounds(
     in MatrixSingle shapeToWorld,
-    in CsgShapeLocalBounds localBounds
+    in CsgShapeBounds localBounds
 ){
     if(!localBounds.finiteBounds)
-        return CsgShapeLocalBounds();
+        return CsgShapeBounds();
     const VectorSingle localMin(localBounds.minBounds, s_CsgShapeBoundsW);
     const VectorSingle localMax(localBounds.maxBounds, s_CsgShapeBoundsW);
     VectorSingle worldMin(0.0f, 0.0f, 0.0f, 0.0f);
@@ -127,25 +111,6 @@ Expected<CsgShapeLocalBounds> TryTransformCsgShapeLocalBounds(
     if(!TryTransformAabb(shapeToWorld, localMin, localMax, worldMin, worldMax))
         return MakeUnexpected(Failure());
     return MakeCsgLocalBounds(worldMin, worldMax);
-}
-
-Expected<b8> CanSelectCsgShaderModuleInclude(
-    in Name targetModule,
-    in Name candidateModule,
-    in StringView currentInclude,
-    in StringView candidateInclude,
-    mut b8 inOutFound
-){
-    if(candidateModule != targetModule)
-        return false;
-    inOutFound = true;
-    if(candidateInclude.empty())
-        return false;
-    if(currentInclude.empty())
-        return true;
-    if(currentInclude != candidateInclude)
-        return MakeUnexpected(Failure());
-    return false;
 }
 
 

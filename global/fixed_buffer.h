@@ -71,8 +71,21 @@ template<usize N>
 }
 
 template<usize N>
+[[nodiscard]] inline AStringView FixedBufferView(const Array<u8, N>& buffer)noexcept{
+    usize len = 0u;
+    while(len < N && buffer[len] != 0u)
+        ++len;
+    return AStringView(reinterpret_cast<const char*>(buffer.data()), len);
+}
+
+template<usize N>
 inline void CopyFixedBuffer(Array<char, N>& dst, const AStringView src)noexcept{
     FixedBufferDetail::CopyBuffer(dst.data(), N, src);
+}
+
+template<usize N>
+inline void CopyFixedBuffer(Array<u8, N>& dst, const AStringView src)noexcept{
+    FixedBufferDetail::CopyBuffer(reinterpret_cast<char*>(dst.data()), N, src);
 }
 
 template<usize N, usize M>

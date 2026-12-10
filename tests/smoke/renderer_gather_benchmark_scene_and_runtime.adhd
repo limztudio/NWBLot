@@ -108,7 +108,7 @@ class RendererGatherBenchmarkScene{
                 component.opticalBoundaryMode = OpticalBoundaryMode::ClosedNested;
             if(applyOverride){
                 entity.addComponent<MaterialInstanceComponent>(Name(s_SmokeSurfaceMaterialInterface));
-                if(!SetSmokeMaterialHalf4(entity.id(), Name(s_SmokeSurfaceMaterialInterface), "runtime.color_tint", overrideTint, world))
+                if(!SetSmokeMaterialTint(entity.id(), Name(s_SmokeSurfaceMaterialInterface), overrideTint, world))
                     return false;
             }
             if(!opaque)
@@ -144,7 +144,7 @@ class RendererGatherBenchmarkScene{
         const VectorSingle rotation = QuaternionRotationRollPitchYawFromVector(VectorSingle(-s_HalfPi, 0.0f, 0.0f, 0.0f));
         if(!SetSmokeEntityRotation(backdrop, rotation, world))
             return false;
-        if(!SetSmokeSurfaceRoughnessF0(backdrop, Name(s_SmokeSurfaceMaterialInterface), "runtime.specular_f0", "runtime.perceptual_roughness", 0.35f, 0.0f, world))
+        if(!SetSmokeSurfaceRoughnessF0(backdrop, Name(s_SmokeSurfaceMaterialInterface), 0.35f, 0.0f, world))
             return false;
         ++this.m_counts.renderers;
         return true;
@@ -247,9 +247,11 @@ class RendererGatherBenchmarkProjectImpl : IProjectEntryCallbacks{
         settings.temporalEnabled = false;
         settings.spatialFilterEnabled = false;
         settings.screenFeedbackEnabled = false;
-        settings.diagnosticsEnabled = false;
         settings.samplingSeed = 0u;
-        if(!SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setReflectionSettings(settings))
+        ReflectionDebugOptions debugOptions = ReflectionDebugOptions();
+        debugOptions.diagnosticsEnabled = false;
+        if(!SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setReflectionSettings(settings)
+            || !SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setReflectionDebugOptions(debugOptions))
             return false;
         SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setRefractionEnabled(true);
         SmokeRendererSystemRef(SmokeWorldRef(this.m_world)).setRefractionHardwareTracingEnabled(true);

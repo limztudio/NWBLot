@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict, dataclass
-import json
+from functools import partial
 import math
 from pathlib import Path
 import re
@@ -34,7 +34,7 @@ from smoke_volume_identity import authored_volume_hashes, file_identity, runtime
 from smoke_failure_reporting import write_failure_report
 from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import (SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, build_launch_environment, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed, require_normal_process_exit,
-    shutdown_logserver_and_collect, write_status,)
+    shutdown_logserver_and_collect, write_json, write_status,)
 from window_capture_validation import validate_expected_log_text
 
 LIT_REPORT_JSON = "report.json"
@@ -169,10 +169,6 @@ def validate_trial_log(text, args, variant):
         raise SmokeFailure(f"render-target dimensions changed or differ from the benchmark contract: {sorted(dimensions)}")
 
 
-def write_json(path, value):
-    path.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding=LIT_UTF_8)
-
-
 def retain_and_validate_process_output(capture, directory):
     if capture is None:
         raise SmokeFailure("reflection process output capture is missing")
@@ -191,7 +187,7 @@ def run_trial(args, variant, block, position, symbols, executable_identity, *, c
     env, controls = timed_environment(build_launch_environment(args), args, variant, timing_file)
     cache_before = runtime_pipeline_cache_identity(args.working_directory)
     write_json(directory / "launch.json", {LIT_EXECUTABLE: str(args.executable), LIT_WORKING_DIRECTORY: str(args.working_directory), "application_args": args.application_arg, "environment_overrides": controls, LIT_EXECUTABLE_IDENTITY: executable_identity,
-        "runtime_pipeline_cache_before": cache_before, "gpu_environment": {key: value for key, value in env.items() if key.startswith("VK_") or key == "NWB_LINUX_BACKEND"}, LIT_BLOCK: block, LIT_POSITION: position, LIT_VARIANT: asdict(variant)})
+        "runtime_pipeline_cache_before": cache_before, "gpu_environment": {key: value for key, value in env.items() if key.startswith("VK_") or key == "NWB_LINUX_BACKEND"}, LIT_BLOCK: block, LIT_POSITION: position, LIT_VARIANT: asdict(variant)}, sort_keys=True, allow_nan=False)
     runtime_identity = runtime_asset_identity(args.working_directory)
     backend = None
     logserver = None
@@ -254,7 +250,7 @@ def run_trial(args, variant, block, position, symbols, executable_identity, *, c
         result = {LIT_BLOCK: block, LIT_POSITION: position, LIT_VARIANT: asdict(variant), LIT_REPORTS: len(selected), LIT_POSITIVE_FRAME_REPORTS: timing_evidence.positive_frame_reports(selected), "retained_report_range": [retained_start, retained_start + len(selected)],
             LIT_SCOPES: scopes, LIT_KERNEL_WORK_MS: ReflectionGpuCoverage.kernel_work_ms(scopes, variant, args.mip_count, args.history_samples), LIT_MIP_COUNT: args.mip_count, LIT_RUNTIME_ASSET_IDENTITY: runtime_identity, "artifacts": str(directory)}
         result["runtime_pipeline_cache_after"] = runtime_pipeline_cache_identity(args.working_directory)
-        write_json(directory / "summary.json", result)
+        write_json(directory / "summary.json", result, sort_keys=True, allow_nan=False)
         return result
     finally:
         primary_failure = sys.exc_info()[0] is not None
@@ -420,7 +416,7 @@ def run(args):
         "external_controls": "same physical GPU, power state and mesh route; no concurrent GPU jobs or builds", "feature_cost": "increment above current Disabled route, which retains shared infrastructure/classification",
         "primary_scope": FRAME, "control_scopes": CONTROLS, "observed_control_scopes": OBSERVED_CONTROLS, "depth_scope": "per-mip dispatch; kernel estimate multiplies by native mip count",
         "temporal_scope": "one dispatch per stable reused frame when history_samples > 1; zero at cap 1", LIT_PRACTICAL_MS: args.practical_ms, LIT_PRACTICAL_FRACTION: args.practical_fraction, LIT_CONTROL_FLOOR_MS: args.control_floor_ms}
-    write_json(args.output_directory / "plan.json", plan)
+    write_json(args.output_directory / "plan.json", plan, sort_keys=True, allow_nan=False)
     trials = []
     try:
         for block, order in enumerate(orders):
@@ -429,13 +425,13 @@ def run(args):
                     raise SmokeFailure("packed runtime resources changed between trials")
                 write_status(f"benchmark block {block + 1}/{args.blocks}: {variant.name}")
                 trials.append(run_trial(args, variant, block, position, symbols, identity))
-                write_json(args.output_directory / "trials.json", trials)
+                write_json(args.output_directory / "trials.json", trials, sort_keys=True, allow_nan=False)
         comparisons = ReflectionExperimentAnalysis(FRAME, KERNELS, CONTROLS, args.practical_ms, args.practical_fraction, args.control_floor_ms, args.analysis_seed).compare(trials, variants)
-        write_json(args.output_directory / LIT_REPORT_JSON, {"plan": plan, "trials": trials, "comparisons": comparisons})
+        write_json(args.output_directory / LIT_REPORT_JSON, {"plan": plan, "trials": trials, "comparisons": comparisons}, sort_keys=True, allow_nan=False)
         write_status(f"GPU benchmark complete: {args.output_directory / LIT_REPORT_JSON}")
         return 0
     except (SmokeFailure, SmokeSkip, OSError, subprocess.SubprocessError) as error:
-        write_failure_report(write_json, args.output_directory / "failure.json", {"error": str(error), "completed_trials": len(trials)})
+        write_failure_report(partial(write_json, sort_keys=True, allow_nan=False), args.output_directory / "failure.json", {"error": str(error), "completed_trials": len(trials)})
         raise
 
 

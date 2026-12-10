@@ -284,7 +284,7 @@ static b8 LowerBuiltinWireOperation(
     const BinaryByteView primaryBytes,
     const BinaryByteView secondaryBlobBytes,
     const b8 splitBuffers,
-    const GpuCommandIrDetail::RasterOwnerTableView& owners,
+    const GpuCommandIrDetail::OwnerTableView& owners,
     const GpuTaskGraphDeclarationReadView& graph,
     const GpuCompiledGraph::ReadView& compiledGraph,
     const GpuSubmissionPacketId packet,
@@ -327,7 +327,46 @@ static b8 LowerBuiltinWireOperation(
         }
 
         const b8 raster = GpuCommandIrDetail::IsRasterOpcode(wireOpcode);
-        if(raster){
+        const b8 compute = GpuCommandIrDetail::IsComputeOpcode(wireOpcode);
+        if(compute){
+            FOUNDATION_ASSERT(owners.hasOwnerSidecar);
+            switch(wireOpcode){
+            case GpuCommandIrWireOpcode::SetComputeState:{
+                const auto wire = GpuCommandIrDetail::ReadWirePod<GpuCommandIrSetComputeStateRecord>(recordPtr);
+                const GpuCommandIrComputeStateOwner* const owner = owners.computeStateOwner(wire.stateOwnerIndex);
+                if(!owner || !owner->pipeline)
+                    return GpuCommandIrDetail::ReplayFailure(GpuCommandIrReplayError::StreamChangedDuringReplay, result.streamValidation, recordIndex);
+                commandList.endRenderPass();
+                ComputeState state;
+                state.setPipeline(owner->pipeline.get());
+                if(owner->indirectBuffer)
+                    state.setIndirectParams(owner->indirectBuffer.get());
+                commandList.setComputeState(state);
+                break;
+            }
+            case GpuCommandIrWireOpcode::BindComputeHeap:{
+                const auto wire = GpuCommandIrDetail::ReadWirePod<GpuCommandIrBindComputeHeapRecord>(recordPtr);
+                const GpuCommandIrComputeHeapOwner* const owner = owners.computeHeapOwner(wire.heapOwnerIndex);
+                if(!owner || !owner->heap || !owner->pipeline)
+                    return GpuCommandIrDetail::ReplayFailure(GpuCommandIrReplayError::StreamChangedDuringReplay, result.streamValidation, recordIndex);
+                owner->heap->bindCompute(commandList, *owner->pipeline, Span<const GpuDescriptorHandle>{ owner->accelStructHandles.data(), owner->accelStructCount });
+                break;
+            }
+            case GpuCommandIrWireOpcode::Dispatch:{
+                const auto wire = GpuCommandIrDetail::ReadWirePod<GpuCommandIrDispatchRecord>(recordPtr);
+                commandList.dispatch(wire.groupsX, wire.groupsY, wire.groupsZ);
+                break;
+            }
+            case GpuCommandIrWireOpcode::DispatchIndirect:{
+                const auto wire = GpuCommandIrDetail::ReadWirePod<GpuCommandIrDispatchIndirectRecord>(recordPtr);
+                commandList.dispatchIndirect(wire.offsetBytes);
+                break;
+            }
+            default:
+                return GpuCommandIrDetail::ReplayFailure(GpuCommandIrReplayError::StreamChangedDuringReplay, result.streamValidation, recordIndex);
+            }
+        }
+        else if(raster){
             FOUNDATION_ASSERT(owners.hasOwnerSidecar);
             switch(wireOpcode){
             case GpuCommandIrWireOpcode::SetGraphicsState:{
@@ -390,11 +429,11 @@ static b8 LowerBuiltinWireOperation(
 }
 
 GpuCommandIrReplayResult ReplayGpuCommandIrPacket(const GpuCommandIrOwnedStream& stream, const GpuTaskGraphDeclarationReadView& graph, const GpuCompiledGraph::ReadView& compiledGraph, const GpuSubmissionPacketId packet, CommandList& commandList){
-    return ReplayPacketImpl(stream.bytes(), {}, false, GpuCommandIrDetail::RasterOwnerTableView::FromOwnedStream(stream), graph, compiledGraph, packet, commandList);
+    return ReplayPacketImpl(stream.bytes(), {}, false, GpuCommandIrDetail::OwnerTableView::FromOwnedStream(stream), graph, compiledGraph, packet, commandList);
 }
 
 GpuCommandIrReplayResult ReplayGpuCommandIrPacket(const GpuCommandIrCapture& capture, const GpuTaskGraphDeclarationReadView& graph, const GpuCompiledGraph::ReadView& compiledGraph, const GpuSubmissionPacketId packet, CommandList& commandList){
-    return ReplayPacketImpl(capture.rawCommandBytes(), capture.rawBlobBytes(), true, GpuCommandIrDetail::RasterOwnerTableView::FromCapture(capture), graph, compiledGraph, packet, commandList);
+    return ReplayPacketImpl(capture.rawCommandBytes(), capture.rawBlobBytes(), true, GpuCommandIrDetail::OwnerTableView::FromCapture(capture), graph, compiledGraph, packet, commandList);
 }
 
 

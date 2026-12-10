@@ -48,7 +48,7 @@ class SharedMeshPipeline{
         NwbMeshEntrypointCompute<NwbSharedMeshVertexBuilder>(builder, groupThreadID, groupID, push);
     }
 #else
-    [numthreads(s_MeshShaderGroupSizeX, 1, 1), outputtopology("triangle")]
+    [numthreads(s_MeshShaderGroupSizeX, 1, 1)]
     public void mesh(
         [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         [semantic("SV_GroupID")] in u32x3u groupID,

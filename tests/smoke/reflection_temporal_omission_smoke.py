@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 import subprocess
 import sys
@@ -16,7 +17,7 @@ import tempfile
 import reflection_benchmark as benchmark
 from reflection_temporal_omission_evidence import CAPS, VARIANT, ReflectionTemporalOmissionEvidence
 from smoke_failure_reporting import write_failure_report
-from window_capture_smoke import window_capture_source_paths
+from window_capture_smoke import window_capture_source_paths, write_json
 from renderer_benchmark_identity import RendererBenchmarkIdentity
 
 LIT_VARIANT = "variant"
@@ -77,7 +78,7 @@ def run(args):
             "dimensions": [960, 720], "roughness": .4, "sampling_seed": 0, "ray_budget": 1382400, "optical_queries": 16, "screen_steps": 96, "diagnostics": False, "capture": False, "spatial": False, "feedback": False, "fixed_delta_seconds": .016666667,
             "warmup_reports": 2, "minimum_retained_reports": 6, "minimum_gpu_frames": 100, "timeout_per_trial_seconds": args.timeout, "timing_in_flight_ranges": benchmark.TIMING_IN_FLIGHT_RANGES,
             "artifact_policy": "Every invocation gets a unique directory; failed launches and all raw reports are retained."}
-        benchmark.write_json(output / "plan.json", plan)
+        write_json(output / "plan.json", plan, sort_keys=True, allow_nan=False)
 
         def verify_frozen():
             actual = {LIT_BINARIES: RendererBenchmarkIdentity.binary_identity(args.executable), LIT_RUNTIME: RendererBenchmarkIdentity.runtime_identity(args.working_directory), LIT_LOGSERVER: benchmark.file_identity(args.logserver_executable), LIT_SOURCE: source_identity(args.namesym)}
@@ -100,14 +101,14 @@ def run(args):
                 raise
             verify_frozen()
             trials.append(trial)
-            benchmark.write_json(output / "trials.json", trials)
+            write_json(output / "trials.json", trials, sort_keys=True, allow_nan=False)
             evidence.append(ReflectionTemporalOmissionEvidence.validate_recording_evidence(trial, cap, symbols))
-        benchmark.write_json(output / LIT_REPORT_JSON, {"passed": True, "plan": plan, "evidence": evidence, LIT_COMPLETED_GPU_FRAMES: sum(item[LIT_COMPLETED_GPU_FRAMES] for item in evidence),
-            "interpretation": "Cap one omitted all completed temporal ranges; cap sixteen retained expected coverage after warm-up. No speed comparison was performed."})
+        write_json(output / LIT_REPORT_JSON, {"passed": True, "plan": plan, "evidence": evidence, LIT_COMPLETED_GPU_FRAMES: sum(item[LIT_COMPLETED_GPU_FRAMES] for item in evidence),
+            "interpretation": "Cap one omitted all completed temporal ranges; cap sixteen retained expected coverage after warm-up. No speed comparison was performed."}, sort_keys=True, allow_nan=False)
         benchmark.write_status("Temporal omission proof passed: " + str(output / LIT_REPORT_JSON))
         return 0
     except (benchmark.SmokeFailure, benchmark.SmokeSkip, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-        write_failure_report(benchmark.write_json, output / "failure.json", {"error": str(error), "completed_trials": len(trials)})
+        write_failure_report(partial(write_json, sort_keys=True, allow_nan=False), output / "failure.json", {"error": str(error), "completed_trials": len(trials)})
         raise
 
 

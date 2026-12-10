@@ -925,17 +925,17 @@ void NwbPhysicsResolveSixDofSwingAxisLimits(
     mut f32 axisLo,
     mut f32 axisHi
 ){
-    if(swingMode == 1u){
-        if(axisMotion != 2u)
-            axisMotion = 0u;
+    if(swingMode == cast<u32>(SixDofSwingLimitMode::Cone)){
+        if(axisMotion != cast<u32>(JointMotion::Locked))
+            axisMotion = cast<u32>(JointMotion::Free);
     }
-    else if(swingMode == 2u && swingLim > 0.0f){
-        if(axisMotion == 0u){
-            axisMotion = 1u;
+    else if(swingMode == cast<u32>(SixDofSwingLimitMode::Pyramid) && swingLim > 0.0f){
+        if(axisMotion == cast<u32>(JointMotion::Free)){
+            axisMotion = cast<u32>(JointMotion::Limited);
             axisLo = -swingLim;
             axisHi = swingLim;
         }
-        else if(axisMotion == 1u && axisLo == 0.0f && axisHi == 0.0f){
+        else if(axisMotion == cast<u32>(JointMotion::Limited) && axisLo == 0.0f && axisHi == 0.0f){
             axisLo = -swingLim;
             axisHi = swingLim;
         }
@@ -956,7 +956,7 @@ b8 NwbPhysicsComputeSixDofConeSwingAxisAndViolation(
 ){
     outSwingDir = VectorSingle(e1.xyz, 0.0f);
     outViolation = 0.0f;
-    if(swingMode != 1u)
+    if(swingMode != cast<u32>(SixDofSwingLimitMode::Cone))
         return false;
     if(limYRaw <= 0.0f && limZRaw <= 0.0f)
         return false;
@@ -1090,7 +1090,7 @@ void NwbPhysicsSolveSixDofAxisConstraint(
     if(effMass <= 0.0f)
         return;
 
-    if(motion == 2u){
+    if(motion == cast<u32>(JointMotion::Locked)){
         f32 bias = 0.0f;
         f32 mScale = 1.0f;
         f32 iScale = 0.0f;
@@ -1129,7 +1129,7 @@ void NwbPhysicsSolveSixDofAxisConstraint(
         curVRel += appliedMot / effMass;
     }
 
-    if(motion == 1u && lowLim <= highLim){
+    if(motion == cast<u32>(JointMotion::Limited) && lowLim <= highLim){
         const f32 appliedLow = NwbPhysicsStepJointLimitScalar(posErr < lowLim, posErr - lowLim, curVRel, effMass, limitSoft, limitRest, restitutionThreshold, useBias, true, inOutLowImp);
         outDeltaImpulse += appliedLow;
         curVRel += appliedLow / effMass;

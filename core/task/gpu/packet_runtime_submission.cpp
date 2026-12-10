@@ -133,7 +133,8 @@ namespace GpuPacketRuntimeDetail{
         if(!packetView.valid())
             return false;
         for(u32 dependencyIndex = 0u; dependencyIndex < packetView.plan->externalDependencyCount; ++dependencyIndex){
-            if(!declarationAccess.externalCompletionToken(packetView.externalDependencies[dependencyIndex]))
+            const GpuExternalCompletionId dependency = packetView.externalDependencies[dependencyIndex];
+            if(!declarationAccess.validExternalCompletion(dependency) || !declarationAccess.externalCompletionAt(dependency.index).isBound())
                 return false;
         }
     }

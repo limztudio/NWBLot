@@ -55,10 +55,10 @@ b8 NwbReflectionClipScreenHalfspace(in f32 origin, in f32 direction, mut f32 fir
     return first <= last;
 }
 
-b8 NwbReflectionBuildScreenRay(in u32 frameParametersSlot, in NwbReflectionSurface surface, mut NwbReflectionScreenRay ray){
+b8 NwbReflectionBuildScreenRay(in GpuConstant<ReflectionFrameParameters> frameParameters, in NwbReflectionSurface surface, mut NwbReflectionScreenRay ray){
     ray = NwbReflectionScreenRay();
-    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
-    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParametersSlot);
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParameters);
     const MatrixSingle worldToClip = MatrixSingle(view.worldToClip);
 
     const VectorSingle worldOrigin = VectorSingle(surface.position) + VectorSingle(surface.normal) * surface.bias;
@@ -91,8 +91,10 @@ b8 NwbReflectionBuildScreenRay(in u32 frameParametersSlot, in NwbReflectionSurfa
 
     const VectorSingle firstNdc = clippedFirst / clippedFirst.w;
     const VectorSingle lastNdc = clippedLast / clippedLast.w;
-    const VectorSingle screenOrigin = VectorSingle(firstNdc.x * 0.5f + 0.5f, 0.5f - firstNdc.y * 0.5f, firstNdc.z, 0.0f);
-    const VectorSingle screenEnd = VectorSingle(lastNdc.x * 0.5f + 0.5f, 0.5f - lastNdc.y * 0.5f, lastNdc.z, 0.0f);
+    const f32x2u originUv = NwbNdcToUv(firstNdc);
+    const f32x2u endUv = NwbNdcToUv(lastNdc);
+    const VectorSingle screenOrigin = VectorSingle(originUv.x, originUv.y, firstNdc.z, 0.0f);
+    const VectorSingle screenEnd = VectorSingle(endUv.x, endUv.y, lastNdc.z, 0.0f);
     const VectorSingle screenDirection = screenEnd - screenOrigin;
     ray.screenOrigin = f32x4(screenOrigin.x, screenOrigin.y, screenOrigin.z, 0.0f);
     ray.screenDirection = f32x4(screenDirection.x, screenDirection.y, screenDirection.z, 0.0f);
@@ -162,7 +164,7 @@ void NwbReflectionSelectScreenMip(
 }
 
 b8 NwbReflectionTestScreenHitCell(
-    in u32 frameParametersSlot,
+    in GpuConstant<ReflectionFrameParameters> frameParameters,
     in u32x2u candidatePixel,
     in NwbReflectionSurface surface,
     in NwbReflectionScreenRay ray,
@@ -185,9 +187,9 @@ b8 NwbReflectionTestScreenHitCell(
     outIntersection = VectorSingle(0.0f);
     outUv = f32x2u(0.0f);
 
-    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
-    const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParametersSlot);
-    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParametersSlot);
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+    const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParameters);
+    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParameters);
     const i32x3u texel = i32x3u(cast<i32>(candidatePixel.x), cast<i32>(candidatePixel.y), 0);
 
     outDepth = resources.gbufferDepth.loadUniform(texel).x;
@@ -199,7 +201,7 @@ b8 NwbReflectionTestScreenHitCell(
     const VectorSingle packedNormal = VectorSingle(loadedNorm.xyz, 0.0f);
     if(!IsFinite(outPosition) || !IsFinite(packedNormal))
         return false;
-    outNormal = NwbSafeNormalize(packedNormal * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
+    outNormal = NwbGBufferDecodeNormal(packedNormal);
 
     const VectorSingle surfaceDir = VectorSingle(surface.direction);
     outIncidence = Dot(outNormal.xyz, surfaceDir.xyz);
@@ -217,7 +219,7 @@ b8 NwbReflectionTestScreenHitCell(
     if(!IsFinite(intersectionClip) || intersectionClip.w <= 0.0f)
         return false;
     const VectorSingle intersectionNdc = intersectionClip / intersectionClip.w;
-    outUv = f32x2u(intersectionNdc.x * 0.5f + 0.5f, 0.5f - intersectionNdc.y * 0.5f);
+    outUv = NwbNdcToUv(intersectionNdc);
     if(outUv.x < 0.0f || outUv.y < 0.0f || outUv.x >= 1.0f || outUv.y >= 1.0f)
         return false;
     if(cast<u32>(outUv.x * floatDimensions.x) != candidatePixel.x || cast<u32>(outUv.y * floatDimensions.y) != candidatePixel.y)
@@ -234,7 +236,7 @@ b8 NwbReflectionTestScreenHitCell(
 }
 
 b8 NwbReflectionFinalizeScreenHit(
-    in u32 frameParametersSlot,
+    in GpuConstant<ReflectionFrameParameters> frameParameters,
     in u32x2u candidatePixel,
     in NwbReflectionSurface surface,
     in f32 depth,
@@ -252,9 +254,9 @@ b8 NwbReflectionFinalizeScreenHit(
     radiance = VectorHalf(0.0h);
     confidence = 0.0h;
 
-    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
-    const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParametersSlot);
-    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParametersSlot);
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
+    const DeferredBindlessResourceSlots resources = NwbReflectionResources(frameParameters);
+    const NwbMeshViewBuffer view = NwbReflectionViewBuffer(frameParameters);
     const i32x3u texel = i32x3u(cast<i32>(candidatePixel.x), cast<i32>(candidatePixel.y), 0);
 
     const VectorSingle pos3 = VectorSingle(position.xyz, 0.0f);
@@ -277,8 +279,9 @@ b8 NwbReflectionFinalizeScreenHit(
 
     const VectorSingle positionNdc = positionClip / positionClip.w;
     const VectorSingle ndcError = (clipError + Abs(positionNdc) * clipError.w) / (positionClip.w - clipError.w);
-    const f32 positionUvX = positionNdc.x * 0.5f + 0.5f;
-    const f32 positionUvY = 0.5f - positionNdc.y * 0.5f;
+    const f32x2u positionUv = NwbNdcToUv(positionNdc);
+    const f32 positionUvX = positionUv.x;
+    const f32 positionUvY = positionUv.y;
     const f32 sampleUvX = (cast<f32>(candidatePixel.x) + 0.5f) * invDimensions.x;
     const f32 sampleUvY = (cast<f32>(candidatePixel.y) + 0.5f) * invDimensions.y;
     if(
@@ -312,7 +315,7 @@ b8 NwbReflectionFinalizeScreenHit(
     f16 computedConfidence = geometryConfidence * geometryConfidence * edgeWeightX * edgeWeightY;
     computedConfidence = computedConfidence * cast<f16>(SmoothStep(s_ReflectionScreenIncidenceMin, s_ReflectionScreenIncidenceFull, Abs(incidence)));
 
-    const VectorSingle specSample = VectorSingle(GpuTexture2D<f32x4>(params.opaqueSpecularSlot).loadUniform(texel));
+    const VectorSingle specSample = VectorSingle(params.opaqueSpecular.loadUniform(texel));
     if(!IsFinite(specSample))
         return false;
     const VectorHalf specular = VectorHalf(cast<f16>(specSample.x), cast<f16>(specSample.y), cast<f16>(specSample.z), cast<f16>(specSample.w));
@@ -339,7 +342,7 @@ b8 NwbReflectionFinalizeScreenHit(
 
 
 b8 NwbReflectionTraceScreen(
-    in u32 frameParametersSlot,
+    in GpuConstant<ReflectionFrameParameters> frameParameters,
     in u32x2u pixel,
     in NwbReflectionSurface surface,
     mut VectorHalf radiance,
@@ -352,12 +355,12 @@ b8 NwbReflectionTraceScreen(
     iterations = 0u;
     limited = false;
 
-    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParametersSlot);
+    const ReflectionFrameParameters params = NwbReflectionParametersBuffer(frameParameters);
     if(params.depthMipCount == 0u || params.screenMaxSteps == 0u)
         return false;
 
     NwbReflectionScreenRay ray;
-    if(!NwbReflectionBuildScreenRay(frameParametersSlot, surface, ray))
+    if(!NwbReflectionBuildScreenRay(frameParameters, surface, ray))
         return false;
 
     const u32x2u fullDimensions = u32x2u(params.width, params.height);
@@ -425,7 +428,7 @@ b8 NwbReflectionTraceScreen(
             }
             continue;
         }
-        const VectorSingle depthInterval = VectorSingle(GpuTexture2D<f32x4>(params.depthPyramidSlot).loadUniform(i32x3u(cast<i32>(cell.x), cast<i32>(cell.y), cast<i32>(mip))));
+        const VectorSingle depthInterval = VectorSingle(params.depthPyramid.loadUniform(i32x3u(cast<i32>(cell.x), cast<i32>(cell.y), cast<i32>(mip))));
         if(!IsFinite(depthInterval.x) || !IsFinite(depthInterval.y))
             return false;
         const f32 exitDepth = rayScreenOrigin.z + rayScreenDirection.z * cellExit;
@@ -445,7 +448,7 @@ b8 NwbReflectionTraceScreen(
             NwbReflectionSelectScreenMip(mip, fullDimensions, ray, mipFloatDimensions, mipMaxCell, mipInvDirStep, mipEdgeBias);
         }
         else{
-            if(NwbReflectionTestScreenHitCell(frameParametersSlot, cell, surface, ray, parameter, cellExit, fullFloatDimensions, hitDepth, hitPosition, hitNormal, hitIncidence, hitDistance, hitIntersection, hitUv)){
+            if(NwbReflectionTestScreenHitCell(frameParameters, cell, surface, ray, parameter, cellExit, fullFloatDimensions, hitDepth, hitPosition, hitNormal, hitIncidence, hitDistance, hitIntersection, hitUv)){
                 crossedSurface = true;
                 hitCell = cell;
                 break;
@@ -460,7 +463,7 @@ b8 NwbReflectionTraceScreen(
     }
 
     if(crossedSurface)
-        return NwbReflectionFinalizeScreenHit(frameParametersSlot, hitCell, surface, hitDepth, hitPosition, hitNormal, hitIncidence, hitDistance, hitIntersection, hitUv, fullFloatDimensions, invFullDimensions, radiance, confidence);
+        return NwbReflectionFinalizeScreenHit(frameParameters, hitCell, surface, hitDepth, hitPosition, hitNormal, hitIncidence, hitDistance, hitIntersection, hitUv, fullFloatDimensions, invFullDimensions, radiance, confidence);
 
     const VectorSingle remainingPosition = rayScreenOrigin + rayScreenDirection * parameter;
     limited = IsFinite(parameter)

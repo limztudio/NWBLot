@@ -68,7 +68,7 @@ void ResolveSoftShadowCombinedHalfExtentsAndGroups(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut CommandList commandList, mut DeferredFrameTargets targets){
+b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets){
     if(!CanRunSoftShadowCombinedTemporalMerge(
         this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowReprojectMergeCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value(),
         this.m_rayTracingState.softShadow.m_softShadowReady,
@@ -80,21 +80,10 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut CommandLi
     ))
         return false;
 
-    const b8 frontIsA = this.m_rayTracingState.softShadow.m_softShadowHistoryFrontIsA != 0u;
-    if(frontIsA){
-        commandList.setEnableUavBarriersForTexture(targets.shadowHistB.deref(), true);
-        commandList.setEnableUavBarriersForTexture(targets.shadowMomentsB.deref(), true);
-        commandList.setEnableUavBarriersForTexture(targets.transparentHistB.deref(), true);
-        commandList.setEnableUavBarriersForTexture(targets.transparentMomentsB.deref(), true);
-    } else{
-        commandList.setEnableUavBarriersForTexture(targets.shadowHistA.deref(), true);
-        commandList.setEnableUavBarriersForTexture(targets.shadowMomentsA.deref(), true);
-        commandList.setEnableUavBarriersForTexture(targets.transparentHistA.deref(), true);
-        commandList.setEnableUavBarriersForTexture(targets.transparentMomentsA.deref(), true);
-    }
-
     in DeferredBindlessFrameResources bindless = targets.bindless;
-    const b8 historyReadable = this.softShadowTemporalHistoryUsable();
+    const b8 frontIsA = this.m_rayTracingState.softShadow.m_softShadowHistoryFrontIsA != 0u;
+    const b8 opaqueHistoryReadable = this.softShadowTemporalHistoryUsable();
+    const b8 transparentHistoryReadable = this.softTransparentShadowTemporalHistoryUsable();
     GpuTexture2D<f32x4> geometryCurr = bindless.shadowSoftGeometry;
     GpuTexture2D<f32x4> geometryPrev = bindless.shadowSoftGeometryPrev;
     GpuTexture2D<f32x4> worldPosition = bindless.slots.gbufferWorldPosition;
@@ -122,7 +111,8 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut CommandLi
         LoadFloat(this.m_rayTracingState.softShadow.m_prevWorldToClip),
         targets.shadowReceiverFactor,
         ResolveSoftShadowLightSlotRangeCount(this.m_rayTracingState.softShadow.m_softShadowSlotMask),
-        historyReadable
+        opaqueHistoryReadable,
+        transparentHistoryReadable
     );
     u32 halfWidth = 0u;
     u32 halfHeight = 0u;
@@ -138,11 +128,11 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut CommandLi
         groupsX,
         groupsY
     );
-    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
+    mut CommandList commandList = cmdCtx.commandList();
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeShadowCombinedTemporal, this.m_graphics.getDevice(), commandList);
 
     GpuDispatchGroups(
-        ctx,
+        cmdCtx,
         ShadowReprojectMergeCombinedPipeline,
         groupsX,
         groupsY,
@@ -162,13 +152,13 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedTemporalMerge(mut CommandLi
         transparentMomentsOut,
         params
     );
-    if(!ctx.lastBindSucceeded())
+    if(!cmdCtx.lastBindSucceeded() || cmdCtx.hasCommandRecordingFailed())
         return false;
     this.m_rayTracingState.softShadow.m_transparentShadowSamplingHistory.record(this.m_rayTracingState.softShadow.m_softShadowSlotMask);
     return true;
 }
 
-b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut CommandList commandList, mut DeferredFrameTargets targets){
+b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets){
     const b8 frontIsA = this.m_rayTracingState.softShadow.m_softShadowHistoryFrontIsA != 0u;
     if(
         !CanCombineSoftShadowWavelets(
@@ -184,8 +174,6 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut CommandList com
     )
         return false;
 
-    commandList.setEnableUavBarriersForTexture(targets.shadowSoftHalfB.deref(), true);
-    commandList.setEnableUavBarriersForTexture(targets.shadowSoftHalfA.deref(), true);
     u32 halfWidth = 0u;
     u32 halfHeight = 0u;
     u32 groupsX = 0u;
@@ -219,9 +207,8 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut CommandList com
         halfHeight,
         ResolveSoftShadowLightSlotRangeCount(this.m_rayTracingState.softShadow.m_softShadowSlotMask)
     );
-    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
     GpuDispatchGroups(
-        ctx,
+        cmdCtx,
         ShadowResolveWaveletCombinedPipeline,
         groupsX,
         groupsY,
@@ -235,11 +222,11 @@ b8 RendererRayTracingSystem::renderSoftShadowCombinedWavelet(mut CommandList com
         outputStorage,
         params
     );
-    return ctx.lastBindSucceeded() && !ctx.hasCommandRecordingFailed();
+    return cmdCtx.lastBindSucceeded() && !cmdCtx.hasCommandRecordingFailed();
 }
 
-b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut CommandList commandList, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in b8 transparentReady){
-    b8 pipelineReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveUpsamplePipeline, "compute"), s_ShadowResolveScalarVariant).has_value();
+b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut GpuKernelCommandContext cmdCtx, mut DeferredFrameTargets targets, in DeferredLightingGraphResources deferredLightingResources, in b8 transparentReady){
+    b8 pipelineReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveUpsamplePipeline, "compute"), GpuVariantName(ShadowResolveUpsamplePipeline, ShadowResolveUpsamplePipeline::NwbShadowResolveChannels::V1)).has_value();
     if(transparentReady)
         pipelineReady = this.m_kernelPipelineCache.findPipeline(GpuShaderId(ShadowResolveCombinedPipeline, "compute"), s_ShaderArchiveDefaultVariant).has_value();
     const b8 baseTargetsReady = targets.depth.valid()
@@ -263,8 +250,6 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut CommandList co
     ))
         return false;
 
-    commandList.setEnableUavBarriersForTexture(targets.shadowVisibility.deref(), true);
-
     in DeferredBindlessFrameResources bindless = targets.bindless;
     GpuTexture2DArray<f32x4> inputColor = bindless.shadowSoftHalfB;
     if(transparentReady)
@@ -286,10 +271,9 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut CommandList co
     );
     const u32 groupsX = DivideUp(targets.width, cast<u32>(s_ShaderShadowResolveGroupSize));
     const u32 groupsY = DivideUp(targets.height, cast<u32>(s_ShaderShadowResolveGroupSize));
-    GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
     if(transparentReady)
         GpuDispatchGroups(
-            ctx,
+            cmdCtx,
             ShadowResolveCombinedPipeline,
             groupsX,
             groupsY,
@@ -306,9 +290,9 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut CommandList co
         );
     else{
         GpuDispatchGroupsVariant(
-            ctx,
+            cmdCtx,
             ShadowResolveUpsamplePipeline,
-            s_ShadowResolveScalarVariant,
+            ShadowResolveUpsamplePipeline::NwbShadowResolveChannels::V1,
             groupsX,
             groupsY,
             1u,
@@ -322,7 +306,7 @@ b8 RendererRayTracingSystem::renderSoftShadowTerminalUpsample(mut CommandList co
             params
         );
     }
-    if(!ctx.lastBindSucceeded())
+    if(!cmdCtx.lastBindSucceeded() || cmdCtx.hasCommandRecordingFailed())
         return false;
     if(transparentReady && this.m_rayTracingState.softShadow.m_softShadowTemporalReady)
         this.m_rayTracingState.softShadow.m_softShadowTemporalHistoryAdvancePending = true;

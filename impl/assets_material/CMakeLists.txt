@@ -7,7 +7,6 @@ nwb_target_adhd_sources(nwb_assets_material_types
         "${CMAKE_CURRENT_LIST_DIR}/field_types.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/layout_validation.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/material_binary_*.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/shadow_surface_source_builder.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/typed_layout_lookup.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/typed_parameter_application.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/typed_storage.adhd"
@@ -46,7 +45,7 @@ if(NWB_BUILD_PIPELINE)
             "${CMAKE_CURRENT_LIST_DIR}/adhd_material_bridge.h"
             "${CMAKE_CURRENT_LIST_DIR}/adhd_material_bridge.cpp"
     )
-    target_link_libraries(nwb_assets_material_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_material_types nwb_assets_shader_types nwb_metascript)
+    target_link_libraries(nwb_assets_material_cook PUBLIC nwb_assets nwb_assets_cook nwb_assets_material_types nwb_assets_shader_types nwb_assets_shader_cook nwb_metascript)
     target_compile_definitions(nwb_assets_material_cook PRIVATE NWB_COOK=1)
 
     nwb_declare_static_library(nwb_assets_material_volume_entry)

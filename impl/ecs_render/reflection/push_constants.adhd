@@ -81,22 +81,9 @@ u32 ResolveReflectionIndirectArgumentCount(in u32 capacity, in b8 sliced){
     return 2u;
 }
 
-StringView ResolveReflectionSpatialVariant(in u32 radiusIndex){
-    switch(radiusIndex){
-    case 0u:
-        return s_ReflectionSpatialRadius1Variant;
-    case 1u:
-        return s_ReflectionSpatialRadius2Variant;
-    case 2u:
-        return s_ReflectionSpatialRadius3Variant;
-    default:
-        return s_ReflectionSpatialRadius1Variant;
-    }
-}
-
-ReflectionCsgDispatchPushConstants MakeReflectionCsgDispatchPushConstants(in u32 frameParametersSlot, in u32 rayOffset){
+ReflectionCsgDispatchPushConstants MakeReflectionCsgDispatchPushConstants(in GpuConstant<ReflectionFrameParameters> frameParameters, in u32 rayOffset){
     ReflectionCsgDispatchPushConstants parameters;
-    parameters.frameParametersSlot = frameParametersSlot;
+    parameters.frameParameters = frameParameters;
     parameters.rayOffset = rayOffset;
     return parameters;
 }

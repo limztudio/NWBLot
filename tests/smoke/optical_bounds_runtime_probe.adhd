@@ -110,13 +110,13 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
     data.instanceCount = transparentCount + 1u;
     if(ordinal == 7u)
         data.staticComplete = 0u;
-    const u32 sceneWords = s_ShaderRtOpticalSceneHeaderBytes / cast<u32>(size_of<u32>()) + data.instanceCount * s_ShaderRtOpticalInstanceBytes / cast<u32>(size_of<u32>());
+    const u32 sceneWords = cast<u32>(size_of<NwbOpticalSceneHeader>() / size_of<u32>()) + data.instanceCount * cast<u32>(size_of<NwbOpticalInstance>() / size_of<u32>());
     data.source.resize(sceneWords, 0u);
     data.inputs.resize(Max(1u, data.runtimeCount));
-    data.source[s_ShaderRtOpticalSceneTransparentCountOffset / cast<u32>(size_of<u32>())] = transparentCount;
-    data.source[s_ShaderRtOpticalSceneFlagsOffset / cast<u32>(size_of<u32>())] = 0x400u | s_ShaderRtOpticalSceneFlagBoundsValid;
+    data.source[offset_of<NwbOpticalSceneHeader>(transparentCount) / size_of<u32>()] = transparentCount;
+    data.source[offset_of<NwbOpticalSceneHeader>(flags) / size_of<u32>()] = 0x400u | s_ShaderRtOpticalSceneFlagBoundsValid;
     for(u32 instance = 0u; instance < data.instanceCount; ++instance){
-        const u32 word = (s_ShaderRtOpticalSceneHeaderBytes + instance * s_ShaderRtOpticalInstanceBytes) / cast<u32>(size_of<u32>());
+        const u32 word = (cast<u32>(size_of<NwbOpticalSceneHeader>()) + instance * cast<u32>(size_of<NwbOpticalInstance>())) / cast<u32>(size_of<u32>());
         data.source[word] = 0x81000000u + instance;
         data.source[word + 1u] = 17u;
         data.source[word + 2u] = s_ShaderRtOpticalBoundaryClosedNested;
@@ -181,7 +181,7 @@ Expected<void> BuildOpticalProbeScenario(mut OpticalProbeScenario data){
         const auto bounds = ComputeOpticalWorldBounds(MatrixSingle(f32x3x4u(transform[0u], transform[1u], transform[2u], transform[3u], transform[4u], transform[5u], transform[6u], transform[7u], transform[8u], transform[9u], transform[10u], transform[11u])), point, point);
         const b8 valid = instance < data.instanceCount && !invalidLocal && bounds.has_value();
         if(instance < data.instanceCount){
-            const u32 flags = (s_ShaderRtOpticalSceneHeaderBytes + instance * s_ShaderRtOpticalInstanceBytes + s_ShaderRtOpticalInstanceFlagsOffset) / cast<u32>(size_of<u32>());
+            const u32 flags = (cast<u32>(size_of<NwbOpticalSceneHeader>()) + instance * cast<u32>(size_of<NwbOpticalInstance>()) + cast<u32>(offset_of<NwbOpticalInstance>(flags))) / cast<u32>(size_of<u32>());
             data.expected[flags] &= ~s_ShaderRtOpticalInstanceFlagBoundsValid;
             if(valid)
                 data.expected[flags] |= s_ShaderRtOpticalInstanceFlagBoundsValid;
@@ -575,7 +575,7 @@ b8 VerifyCoherentDualAndAutoStagingProbe(mut GraphicsRuntime graphics, mut GpuKe
     }
 
     in Vector<u8> readBytes = cohData.outputScene.readCpu();
-    const usize sceneWords = cast<usize>(s_ShaderRtOpticalSceneHeaderBytes / cast<u32>(size_of<u32>()) + cohData.instanceCount * s_ShaderRtOpticalInstanceBytes / cast<u32>(size_of<u32>()));
+    const usize sceneWords = size_of<NwbOpticalSceneHeader>() / size_of<u32>() + cast<usize>(cohData.instanceCount) * size_of<NwbOpticalInstance>() / size_of<u32>();
     for(usize word = 0u; word < sceneWords; ++word){
         const u32 observed = ReadLeU32FromBytes(readBytes, word);
         if(observed != cohData.expected[word]){

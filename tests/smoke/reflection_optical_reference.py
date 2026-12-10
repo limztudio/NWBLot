@@ -2,8 +2,9 @@
 
 import math
 
+from smoke_vec3 import add, dot, mul, unit
 from reflection_optical_geometry import (LIT_OPTICAL_CSG_UNSPECIFIED_CAP, LIT_OPTICAL_CSG_CAP, LIT_OPTICAL_CSG_CAVITY, LIT_OPTICAL_CSG_OPEN_TAIL,
-    LIT_OPTICAL_TIR, LIT_PRIORITY, LIT_UNSPECIFIED, ReflectionOpticalScene, add, dot, half, normalized, scale)
+    LIT_OPTICAL_TIR, LIT_PRIORITY, LIT_UNSPECIFIED, ReflectionOpticalScene, half)
 
 LIT_QUERIES = "queries"
 LIT_REASON = "reason"
@@ -28,8 +29,8 @@ def fresnel_snell(direction, incident_normal, eta_i, eta_t):
     cosine_t = math.sqrt(1.0 - sine_t_squared)
     rs = (eta_i * cosine_i - eta_t * cosine_t) / (eta_i * cosine_i + eta_t * cosine_t)
     rp = (eta_t * cosine_i - eta_i * cosine_t) / (eta_t * cosine_i + eta_i * cosine_t)
-    direction_t = add(scale(direction, eta), scale(incident_normal, eta * cosine_i - cosine_t))
-    return (rs * rs + rp * rp) * 0.5, normalized(direction_t)
+    direction_t = add(mul(direction, eta), mul(incident_normal, eta * cosine_i - cosine_t))
+    return (rs * rs + rp * rp) * 0.5, unit(direction_t)
 
 
 MIRROR_F0 = half(0.95)
@@ -96,7 +97,7 @@ def trace_transmission(case, origin, direction, max_queries=16):
     objects = ReflectionOpticalScene.boundaries(case)
     csg_receiver = case in (LIT_OPTICAL_CSG_CAP, LIT_OPTICAL_CSG_CAVITY, LIT_OPTICAL_CSG_OPEN_TAIL, LIT_OPTICAL_CSG_UNSPECIFIED_CAP)
     active = [item for item in objects if item.contains(origin)]
-    active.sort(key=lambda item: item.intersect(origin, scale(direction, -1))[0], reverse=True)
+    active.sort(key=lambda item: item.intersect(origin, mul(direction, -1))[0], reverse=True)
     used_queries = 1 if active else 0
     throughput, radiance = [1.0] * 3, [0.0] * 3
     alpha_pending = case in (LIT_OPTICAL_ALPHA_BEFORE, "optical_alpha_after")
@@ -140,7 +141,7 @@ def trace_transmission(case, origin, direction, max_queries=16):
             break
         if current is not None:
             throughput = [weight * transmission ** distance for weight, transmission in zip(throughput, current.transmission)]
-        hit_point = add(origin, scale(direction, distance))
+        hit_point = add(origin, mul(direction, distance))
         if kind == LIT_CHART:
             radiance = [value + weight * color for value, weight, color in zip(radiance, throughput, chart_color(hit_point[0]))]
             reason = LIT_CHART
@@ -184,34 +185,22 @@ def trace_transmission(case, origin, direction, max_queries=16):
                 reason = LIT_AMBIGUOUS
                 break
             eta_i, eta_t = current.ior if current else 1.0, destination.ior if destination else 1.0
-            incident_normal = outward if entering else scale(outward, -1.0)
+            incident_normal = outward if entering else mul(outward, -1.0)
             fresnel, transmitted = fresnel_snell(direction, incident_normal, eta_i, eta_t)
             if transmitted is None:
                 tir_events += 1
-                direction = add(direction, scale(incident_normal, -2.0 * dot(direction, incident_normal)))
+                direction = add(direction, mul(incident_normal, -2.0 * dot(direction, incident_normal)))
             else:
                 throughput = [weight * (1.0 - fresnel) * (eta_i / eta_t) ** 2 for weight in throughput]
                 direction, active = transmitted, proposed
-        origin = add(hit_point, scale(direction, 2e-6))
+        origin = add(hit_point, mul(direction, 2e-6))
     return tuple(radiance), {LIT_QUERIES: used_queries, LIT_CROSSINGS: crossings, LIT_TIR_EVENTS: tir_events, LIT_REASON: reason}
 
 
 def pixel_reference(case, x, y, width=960, height=720, max_queries=16):
     focal = height / (2.0 * math.tan(math.pi / 6.0))
     point = ((x - width * 0.5) * 6.0 / focal, 1.4 - (y - height * 0.5) * 6.0 / focal, 0.0)
-    direction = normalized((point[0], point[1] - 1.4, -6.0))
+    direction = unit((point[0], point[1] - 1.4, -6.0))
     value, evidence = trace_transmission(case, point, direction, max_queries)
     f0 = MIRROR_F0 + (1.0 - MIRROR_F0) * (1.0 + direction[2]) ** 5
     return tuple(channel * f0 for channel in value), evidence
-
-
-def encode_radiance(value):
-    mapped = max(0.0, value) / (1.0 + max(0.0, value))
-    encoded = mapped * 12.92 if mapped <= 0.0031308 else 1.055 * mapped ** (1 / 2.4) - 0.055
-    return round(255 * encoded)
-
-
-def decode_radiance(value):
-    encoded = value / 255.0
-    mapped = encoded / 12.92 if encoded <= 0.04045 else ((encoded + 0.055) / 1.055) ** 2.4
-    return mapped / (1.0 - mapped) if mapped < 1.0 else math.inf

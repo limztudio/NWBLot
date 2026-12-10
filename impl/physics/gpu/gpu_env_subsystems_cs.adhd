@@ -2,315 +2,326 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "solver_body_helpers.adhd"
+#include "physics_common.adhd"
 #include "impl/physics/shared/subsystems_common.adhd"
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-#define NWB_PHYSICS_SUBSYS_PROFILE 0
 #include "gpu_subsystems_helpers.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/gpu_env_subsystems_cs"), shader_opt("maximal")]
-class GpuEnvSubsystemsPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute(
-        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        in GpuPhysicsEnvSubsystemsPush push
-    ){
-        const u32 tid = dispatchThreadID.x;
-        if(tid >= push.itemCount)
-            return;
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/env_apply_force_fields_cs"), shader_opt("maximal")]
+void EnvApplyForceFieldsKernel(
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    in GpuBuffer<GpuPhysicsForceField> fields,
+    in GpuBuffer<GpuPhysicsBodyFilter> bodyFilters,
+    mut GpuBuffer<GpuPhysicsEvent> events,
+    mut GpuRWRawBuffer prepCounters,
+    in GpuBuffer<f32x4> bodyVolumes,
+    in GpuBuffer<f32x4> vecGrids,
+    in u32 fieldCount,
+    in u32 maxEvents,
+    in f32 timeSec,
+    in f32 invDt,
+    in f32 gravityX,
+    in f32 gravityY,
+    in f32 gravityZ
+){
+    const u32 tid = GpuIndex();
+    const VectorSingle worldGrav = VectorSingle(gravityX, gravityY, gravityZ, 0.0f);
 
-        const u32 mode = push.mode;
-        const u32 bodySimSlot = push.bodySimSlot;
-        const u32 bodyStateSlot = push.bodyStateSlot;
-        const u32 bodyFilterSlot = push.bodyFilterSlot;
-        const u32 bodyVolSlot = push.bodyVolSlot;
-        const u32 eventRingSlot = push.eventRingSlot;
-        const u32 prepCounterSlot = push.prepCounterSlot;
-        const u32 maxEvents = push.maxEvents;
+    GpuPhysicsBodySim sim = bodySims[tid];
+    GpuPhysicsBodyState st = bodyStates[tid];
+    const VectorSingle simPosInvMass = sim.positionInvMass;
+    const VectorSingle simLocalCenterMinExt = sim.localCenterMinExtent;
+    const VectorSingle simInvIWorld1 = sim.invInertiaWorld1;
+    const VectorSingle stAngVelPad = st.angularVelocityPad;
+    u32 bFlags = st.deltaFlags;
+    if((bFlags & cast<u32>(BodyFlags::Dynamic)) == 0u || simPosInvMass.w <= 0.0f)
+        return;
 
-        if(mode == s_GpuSubsysModeApplyForceFields){
-            const u32 fieldSlot = push.fieldSlot;
-            const u32 vecGridSlot = push.vecGridSlot;
-            const u32 fieldCount = push.envCount;
-            const f32 timeSec = push.timeSec;
-            const f32 invDt = push.invDt;
-            const VectorSingle worldGrav = VectorSingle(VectorSingle(push.gravity).xyz, 0.0f);
+    const f32 bodyMass = 1.0f / simPosInvMass.w;
+    f32 maxExt = Max(simLocalCenterMinExt.w, 0.05f);
+    if(bodyVolumes.valid()){
+        const VectorSingle bodyVolExt = bodyVolumes[tid * 2u + 1u];
+        maxExt = Max(bodyVolExt.x, 0.05f);
+    }
+    VectorSingle addForce = VectorSingle(0.0f);
+    VectorSingle addTorque = VectorSingle(0.0f);
+    b8 localGravSubApplied = false;
+    for(u32 fi = 0u; fi < fieldCount; ++fi){
+        const GpuPhysicsForceField fld = fields[fi];
+        if(!NwbPhysicsSubsysBodyMatchesFilter(bodyFilters, tid, fld.filterCategoryBits, fld.filterMaskBits, fld.filterGroupIndex))
+            continue;
+        VectorSingle fTorque = VectorSingle(0.0f);
+        const VectorSingle fForce = NwbPhysicsSubsysEvalForceField(
+            fld,
+            vecGrids,
+            VectorSingle(simPosInvMass.xyz, 0.0f),
+            VectorSingle(st.linearVelocity, 0.0f),
+            VectorSingle(stAngVelPad.xyz, 0.0f),
+            bodyMass,
+            maxExt,
+            VectorSingle(sim.invInertiaWorld0),
+            simInvIWorld1,
+            0.0f,
+            true,
+            timeSec,
+            invDt,
+            worldGrav,
+            simInvIWorld1.z,
+            fTorque,
+            localGravSubApplied
+        );
+        addForce += fForce;
+        addTorque += fTorque;
+    }
+    NwbPhysicsSubsysCommitResidentForceTorque(bodySims, bodyStates, prepCounters, events, maxEvents, tid, sim, st, bFlags, addForce, addTorque);
+}
 
-            const GpuPhysicsBodySim sim = g_NwbPhysicsBodySimBuffers[bodySimSlot][tid];
-            const GpuPhysicsBodyState st = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][tid];
-            const VectorSingle simPosInvMass = sim.positionInvMass;
-            const VectorSingle simLocalCenterMinExt = sim.localCenterMinExtent;
-            const VectorSingle simInvIWorld1 = sim.invInertiaWorld1;
-            const VectorSingle stAngVelPad = st.angularVelocityPad;
-            u32 bFlags = st.deltaFlags;
-            if((bFlags & s_ShaderPhysicsBodyFlagDynamic) == 0u || simPosInvMass.w <= 0.0f)
-                return;
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/env_apply_fluid_buoyancy_cs"), shader_opt("maximal")]
+void EnvApplyFluidBuoyancyKernel(
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    in GpuBuffer<GpuPhysicsFluidVolume> fluids,
+    in GpuBuffer<f32x4> bodyVolumes,
+    in GpuBuffer<GpuPhysicsFluidGerstnerWave> gerstnerWaves,
+    in GpuBuffer<GpuPhysicsBodyFilter> bodyFilters,
+    mut GpuBuffer<GpuPhysicsEvent> events,
+    mut GpuRWRawBuffer prepCounters,
+    in u32 fluidCount,
+    in u32 maxEvents,
+    in f32 timeSec,
+    in f32 invDt,
+    in f32 gravityX,
+    in f32 gravityY,
+    in f32 gravityZ
+){
+    const u32 tid = GpuIndex();
+    const VectorSingle grav = VectorSingle(gravityX, gravityY, gravityZ, 0.0f);
 
-            const f32 bodyMass = 1.0f / simPosInvMass.w;
-            f32 maxExt = Max(simLocalCenterMinExt.w, 0.05f);
-            if(bodyVolSlot != s_NullIndex){
-                const VectorSingle bodyVolExt = g_NwbPhysicsFloat4Buffers[bodyVolSlot][tid * 2u + 1u];
-                maxExt = Max(bodyVolExt.x, 0.05f);
-            }
-            VectorSingle addForce = VectorSingle(0.0f);
-            VectorSingle addTorque = VectorSingle(0.0f);
-            b8 localGravSubApplied = false;
-            for(u32 fi = 0u; fi < fieldCount; ++fi){
-                const GpuPhysicsForceField fld = g_NwbPhysicsForceFieldBuffers[fieldSlot][fi];
-                if(!NwbPhysicsSubsysBodyMatchesFilter(bodyFilterSlot, tid, fld.filterCategoryBits, fld.filterMaskBits, fld.filterGroupIndex))
-                    continue;
-                VectorSingle fTorque = VectorSingle(0.0f);
-                const VectorSingle fForce = NwbPhysicsSubsysEvalForceField(
-                    fld,
-                    vecGridSlot,
-                    VectorSingle(simPosInvMass.xyz, 0.0f),
-                    VectorSingle(st.linearVelocity, 0.0f),
-                    VectorSingle(stAngVelPad.xyz, 0.0f),
-                    bodyMass,
-                    maxExt,
-                    sim.invInertiaWorld0,
-                    simInvIWorld1,
-                    0.0f,
-                    true,
-                    timeSec,
-                    invDt,
-                    worldGrav,
-                    simInvIWorld1.z,
-                    fTorque,
-                    localGravSubApplied
-                );
-                addForce += fForce;
-                addTorque += fTorque;
-            }
-            NwbPhysicsSubsysCommitResidentForceTorque(bodySimSlot, bodyStateSlot, prepCounterSlot, eventRingSlot, maxEvents, tid, sim, bFlags, addForce, addTorque);
-            return;
+    GpuPhysicsBodySim sim = bodySims[tid];
+    GpuPhysicsBodyState st = bodyStates[tid];
+    const VectorSingle simPosInvMass = sim.positionInvMass;
+    const VectorSingle simLocalCenterMinExt = sim.localCenterMinExtent;
+    const VectorSingle simInvIWorld1 = sim.invInertiaWorld1;
+    const VectorSingle stAngVelPad = st.angularVelocityPad;
+    u32 bFlags = st.deltaFlags;
+    if((bFlags & cast<u32>(BodyFlags::Dynamic)) == 0u || simPosInvMass.w <= 0.0f)
+        return;
+
+    const f32 bodyMass = 1.0f / simPosInvMass.w;
+    const f32 effR = Max(simLocalCenterMinExt.w, 0.05f);
+    VectorSingle volData = VectorSingle((4.0f / 3.0f) * 3.1415926535897932f * effR * effR * effR, effR, effR, effR);
+    f32 maxExt = effR;
+    if(bodyVolumes.valid()){
+        volData = bodyVolumes[tid * 2u + 0u];
+        const VectorSingle volExt = bodyVolumes[tid * 2u + 1u];
+        maxExt = Max(volExt.x, 0.05f);
+    }
+    const f32 bodyVol = Max(volData.x, 1.0e-6f);
+    const VectorSingle localH = Max(VectorSingle(volData.y, volData.z, volData.w, 0.0f), VectorSingle(0.025f, 0.025f, 0.025f, 0.0f));
+    const f32 boundRadius = Length(localH.xyz) + 1.0e-3f;
+    const f32 areaEst = 2.0f * (localH.x * localH.z + localH.x * localH.y + localH.y * localH.z);
+
+    VectorSingle bodyXAxis = VectorSingle(0.0f);
+    VectorSingle bodyYAxis = VectorSingle(0.0f);
+    VectorSingle bodyZAxis = VectorSingle(0.0f);
+    NwbPhysicsQuatToAxes(VectorSingle(sim.rotation), bodyXAxis, bodyYAxis, bodyZAxis);
+
+    const VectorSingle bodyPos = VectorSingle(simPosInvMass.xyz, 0.0f);
+    const VectorSingle bodyLinVel = VectorSingle(st.linearVelocity, 0.0f);
+    const VectorSingle bodyAngVel = VectorSingle(stAngVelPad.xyz, 0.0f);
+    VectorSingle addForce = VectorSingle(0.0f);
+    VectorSingle addTorque = VectorSingle(0.0f);
+    for(u32 fli = 0u; fli < fluidCount; ++fli){
+        const GpuPhysicsFluidVolume fl = fluids[fli];
+        if(fl.enabledFlag == 0u)
+            continue;
+        if(!NwbPhysicsSubsysBodyMatchesFilter(bodyFilters, tid, fl.filterCategoryBits, fl.filterMaskBits, fl.filterGroupIndex))
+            continue;
+        const VectorSingle flSurfNormOff = fl.surfaceNormalOffset;
+        const VectorSingle surfN = NwbPhysicsSafeNormal(VectorSingle(flSurfNormOff.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+        if(!NwbPhysicsSubsysFluidCoarseMayOverlap(fl, bodyPos, surfN, boundRadius))
+            continue;
+        VectorSingle waveT1 = VectorSingle(0.0f);
+        VectorSingle waveT2 = VectorSingle(0.0f);
+        NwbPhysicsComputeTangentBasis(surfN, waveT1, waveT2);
+        f32 sumFrac = 0.0f;
+        VectorSingle cobAccum = VectorSingle(0.0f);
+        VectorSingle flowAccum = VectorSingle(0.0f);
+        VectorSingle normAccum = VectorSingle(0.0f);
+        for(u32 oi = 0u; oi < 8u; ++oi){
+            f32 ox = -0.5f;
+            if((oi & 1u) != 0u)
+                ox = 0.5f;
+            f32 oy = -0.5f;
+            if((oi & 2u) != 0u)
+                oy = 0.5f;
+            f32 oz = -0.5f;
+            if((oi & 4u) != 0u)
+                oz = 0.5f;
+            const VectorSingle octOffset = VectorSingle(ox, oy, oz, 0.0f) * localH;
+            const VectorSingle sampleP = bodyPos + bodyXAxis * octOffset.x + bodyYAxis * octOffset.y + bodyZAxis * octOffset.z;
+            f32 sampleD = 0.0f;
+            VectorSingle sampleFlow = VectorSingle(0.0f);
+            VectorSingle sampleNorm = surfN;
+            NwbPhysicsSubsysFluidEvalSurfaceWithBasis(fl, gerstnerWaves, sampleP, surfN, waveT1, waveT2, timeSec, sampleD, sampleFlow, sampleNorm);
+            const VectorSingle normLocal = VectorSingle(Dot(sampleNorm.xyz, bodyXAxis.xyz), Dot(sampleNorm.xyz, bodyYAxis.xyz), Dot(sampleNorm.xyz, bodyZAxis.xyz), 0.0f);
+            const VectorSingle absNormLocal = Abs(normLocal);
+            const f32 sampleHalfH = Max(0.5f * Dot(absNormLocal.xyz, localH.xyz), 1.0e-4f);
+            const f32 sampleFrac = Clamp((sampleD + sampleHalfH) / (2.0f * sampleHalfH), 0.0f, 1.0f);
+            sumFrac += sampleFrac;
+            cobAccum += sampleP * sampleFrac;
+            flowAccum += sampleFlow * sampleFrac;
+            normAccum += sampleNorm * sampleFrac;
+        }
+        if(sumFrac <= 1.0e-5f)
+            continue;
+        const f32 subFrac = Clamp(sumFrac * 0.125f, 0.0f, 1.0f);
+        const VectorSingle cob = cobAccum / sumFrac;
+        const VectorSingle localFlowVel = flowAccum / sumFrac;
+        const VectorSingle localSurfN = NwbPhysicsSafeNormal(normAccum, surfN);
+        const VectorSingle relCob = cob - bodyPos;
+
+        const VectorSingle flBoundsMaxDens = fl.boundsMaxDensity;
+        const f32 subVol = bodyVol * subFrac;
+        const f32 dispMass = flBoundsMaxDens.w * subVol;
+        VectorSingle fluidForce = VectorSingle(0.0f);
+        VectorSingle forceAtCob = VectorSingle(0.0f);
+        NwbPhysicsSubsysComputeFluidDragLiftForce(
+            fl, bodyMass, subFrac, areaEst * subFrac, dispMass, invDt, grav, simInvIWorld1.z,
+            localFlowVel, bodyLinVel + Cross(bodyAngVel.xyz, relCob.xyz), localSurfN,
+            fluidForce, forceAtCob
+        );
+        addForce += fluidForce;
+        addTorque += Cross(relCob.xyz, forceAtCob.xyz);
+
+        const f32 wSq = Dot(bodyAngVel.xyz, bodyAngVel.xyz);
+        if(wSq > 1.0e-10f){
+            const f32 invW = Rsqrt(wSq);
+            const f32 wSp = wSq * invW;
+            const VectorSingle wDir = bodyAngVel * invW;
+            const f32 rawT = fl.angularDrag * subFrac * Max(0.1f, maxExt) * wSp;
+            const f32 kInvI = Dot(wDir.xyz, NwbPhysicsMulSymmetric3Vec(VectorSingle(sim.invInertiaWorld0), simInvIWorld1, wDir).xyz);
+            f32 maxT = rawT;
+            if(kInvI > 1.0e-10f)
+                maxT = (1.0f / kInvI) * wSp * invDt * 0.9f;
+            addTorque -= wDir * Min(rawT, maxT);
         }
 
-        if(mode == s_GpuSubsysModeApplyFluidBuoyancy){
-            const u32 fluidSlot = push.fluidSlot;
-            const u32 gerstnerSlot = push.gerstnerSlot;
-            const u32 fluidCount = push.envCount;
-            const f32 timeSec = push.timeSec;
-            const f32 invDt = push.invDt;
-            const VectorSingle grav = VectorSingle(VectorSingle(push.gravity).xyz, 0.0f);
+        const f32 impactSpeed = Max(0.0f, -Dot(bodyLinVel.xyz, localSurfN.xyz));
+        const f32 impactImpulse = bodyMass * impactSpeed;
+        if(maxEvents > 0u && events.valid() && prepCounters.valid() && subFrac > 1.0e-5f)
+            NwbPhysicsEmitEvent(
+                prepCounters,
+                events,
+                maxEvents,
+                s_GpuEventFluidSplash,
+                tid,
+                fl.fluidIndex,
+                0u,
+                VectorSingle(cob.xyz, subFrac),
+                VectorSingle(localSurfN.xyz, impactSpeed),
+                tid,
+                fl.fluidIndex,
+                impactImpulse,
+                0u
+            );
+    }
+    NwbPhysicsSubsysCommitResidentForceTorque(bodySims, bodyStates, prepCounters, events, maxEvents, tid, sim, st, bFlags, addForce, addTorque);
+}
 
-            const GpuPhysicsBodySim sim = g_NwbPhysicsBodySimBuffers[bodySimSlot][tid];
-            const GpuPhysicsBodyState st = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][tid];
-            const VectorSingle simPosInvMass = sim.positionInvMass;
-            const VectorSingle simLocalCenterMinExt = sim.localCenterMinExtent;
-            const VectorSingle simInvIWorld1 = sim.invInertiaWorld1;
-            const VectorSingle stAngVelPad = st.angularVelocityPad;
-            u32 bFlags = st.deltaFlags;
-            if((bFlags & s_ShaderPhysicsBodyFlagDynamic) == 0u || simPosInvMass.w <= 0.0f)
-                return;
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/env_apply_explosion_cs"), shader_opt("maximal")]
+void EnvApplyExplosionKernel(
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
+    in GpuBuffer<GpuPhysicsBodyFilter> bodyFilters,
+    in GpuBuffer<f32x4> bodyVolumes,
+    in u32 filterCategoryBits,
+    in u32 filterMaskBits,
+    in i32 filterGroupIndex,
+    in f32 explosionImpulse,
+    in f32 explosionRadius,
+    in f32 explosionFalloff,
+    in f32 originX,
+    in f32 originY,
+    in f32 originZ
+){
+    const u32 tid = GpuIndex();
+    const f32 falloffParam = Max(explosionFalloff, 0.0f);
+    const VectorSingle origin = VectorSingle(originX, originY, originZ, 0.0f);
 
-            const f32 bodyMass = 1.0f / simPosInvMass.w;
-            const f32 effR = Max(simLocalCenterMinExt.w, 0.05f);
-            VectorSingle volData = VectorSingle((4.0f / 3.0f) * 3.1415926535897932f * effR * effR * effR, effR, effR, effR);
-            f32 maxExt = effR;
-            if(bodyVolSlot != s_NullIndex){
-                volData = g_NwbPhysicsFloat4Buffers[bodyVolSlot][tid * 2u + 0u];
-                const VectorSingle volExt = g_NwbPhysicsFloat4Buffers[bodyVolSlot][tid * 2u + 1u];
-                maxExt = Max(volExt.x, 0.05f);
-            }
-            const f32 bodyVol = Max(volData.x, 1.0e-6f);
-            const VectorSingle localH = Max(VectorSingle(volData.y, volData.z, volData.w, 0.0f), VectorSingle(0.025f, 0.025f, 0.025f, 0.0f));
-            const f32 boundRadius = Length(localH.xyz) + 1.0e-3f;
-            const f32 areaEst = 2.0f * (localH.x * localH.z + localH.x * localH.y + localH.y * localH.z);
+    GpuPhysicsBodySim sim = bodySims[tid];
+    GpuPhysicsBodyState st = bodyStates[tid];
+    const VectorSingle simPosInvMass = sim.positionInvMass;
+    const VectorSingle simInvIWorld0 = sim.invInertiaWorld0;
+    const VectorSingle simInvIWorld1 = sim.invInertiaWorld1;
+    const VectorSingle simRotation = sim.rotation;
+    const VectorSingle simLocalCenterMinExt = sim.localCenterMinExtent;
+    const VectorSingle stAngVelPad = st.angularVelocityPad;
+    u32 bFlags = st.deltaFlags;
+    if((bFlags & cast<u32>(BodyFlags::Dynamic)) == 0u || simPosInvMass.w <= 0.0f)
+        return;
+    if(!NwbPhysicsSubsysBodyMatchesFilter(bodyFilters, tid, filterCategoryBits, filterMaskBits, filterGroupIndex))
+        return;
 
-            VectorSingle bodyXAxis = VectorSingle(0.0f);
-            VectorSingle bodyYAxis = VectorSingle(0.0f);
-            VectorSingle bodyZAxis = VectorSingle(0.0f);
-            NwbPhysicsQuatToAxes(sim.rotation, bodyXAxis, bodyYAxis, bodyZAxis);
+    const VectorSingle bodyPos = VectorSingle(simPosInvMass.xyz, 0.0f);
+    const VectorSingle diff = bodyPos - origin;
+    const VectorSingle radDir = NwbPhysicsSafeNormal(diff, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
+    f32 maxExt = Max(simLocalCenterMinExt.w, 0.05f);
+    VectorSingle localH = VectorSingle(maxExt, maxExt, maxExt, 0.0f);
+    if(bodyVolumes.valid()){
+        const VectorSingle bodyVol0 = bodyVolumes[tid * 2u + 0u];
+        const VectorSingle bodyVol1 = bodyVolumes[tid * 2u + 1u];
+        maxExt = Max(bodyVol1.x, 0.05f);
+        localH = Max(VectorSingle(bodyVol0.y, bodyVol0.z, bodyVol0.w, 0.0f), VectorSingle(0.025f, 0.025f, 0.025f, 0.0f));
+    }
+    const VectorSingle bodyQ = NwbPhysicsQuatNormalize(simRotation);
+    const VectorSingle relOriginL = NwbPhysicsQuatInvRotate(origin - bodyPos, bodyQ);
+    const VectorSingle clampedL = Clamp(relOriginL, -localH, localH);
+    const VectorSingle contactPt = bodyPos + NwbPhysicsQuatRotate(clampedL, bodyQ);
+    const VectorSingle surfVec = contactPt - origin;
+    const f32 surfDist = Length(surfVec.xyz);
+    const VectorSingle surfDir = NwbPhysicsSafeNormal(surfVec, radDir);
+    const f32 innerRadius = Max(explosionRadius, 0.0f);
+    const f32 maxR = innerRadius + falloffParam;
+    if(maxR <= 0.0f || explosionImpulse == 0.0f)
+        return;
+    if(surfDist >= maxR)
+        return;
+    f32 falloffScale = 1.0f;
+    if(surfDist > innerRadius){
+        falloffScale = 0.0f;
+        if(falloffParam > 0.0f)
+            falloffScale = Clamp(1.0f - (surfDist - innerRadius) / falloffParam, 0.0f, 1.0f);
+    }
+    if(falloffScale <= 0.0f)
+        return;
+    const f32 charLen = Max(0.1f, maxExt * 2.0f);
+    const VectorSingle impulseVec = surfDir * (explosionImpulse * falloffScale * charLen);
 
-            const VectorSingle bodyPos = VectorSingle(simPosInvMass.xyz, 0.0f);
-            const VectorSingle bodyLinVel = VectorSingle(st.linearVelocity, 0.0f);
-            const VectorSingle bodyAngVel = VectorSingle(stAngVelPad.xyz, 0.0f);
-            VectorSingle addForce = VectorSingle(0.0f);
-            VectorSingle addTorque = VectorSingle(0.0f);
-            for(u32 fli = 0u; fli < fluidCount; ++fli){
-                const GpuPhysicsFluidVolume fl = g_NwbPhysicsFluidVolumeBuffers[fluidSlot][fli];
-                if(fl.enabledFlag == 0u)
-                    continue;
-                if(!NwbPhysicsSubsysBodyMatchesFilter(bodyFilterSlot, tid, fl.filterCategoryBits, fl.filterMaskBits, fl.filterGroupIndex))
-                    continue;
-                const VectorSingle flSurfNormOff = fl.surfaceNormalOffset;
-                const VectorSingle surfN = NwbPhysicsSafeNormal(VectorSingle(flSurfNormOff.xyz, 0.0f), VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-                if(!NwbPhysicsSubsysFluidCoarseMayOverlap(fl, bodyPos, surfN, boundRadius))
-                    continue;
-                VectorSingle waveT1 = VectorSingle(0.0f);
-                VectorSingle waveT2 = VectorSingle(0.0f);
-                NwbPhysicsComputeTangentBasis(surfN, waveT1, waveT2);
-                f32 sumFrac = 0.0f;
-                VectorSingle cobAccum = VectorSingle(0.0f);
-                VectorSingle flowAccum = VectorSingle(0.0f);
-                VectorSingle normAccum = VectorSingle(0.0f);
-                for(u32 oi = 0u; oi < 8u; ++oi){
-                    f32 ox = -0.5f;
-                    if((oi & 1u) != 0u)
-                        ox = 0.5f;
-                    f32 oy = -0.5f;
-                    if((oi & 2u) != 0u)
-                        oy = 0.5f;
-                    f32 oz = -0.5f;
-                    if((oi & 4u) != 0u)
-                        oz = 0.5f;
-                    const VectorSingle octOffset = VectorSingle(ox, oy, oz, 0.0f) * localH;
-                    const VectorSingle sampleP = bodyPos + bodyXAxis * octOffset.x + bodyYAxis * octOffset.y + bodyZAxis * octOffset.z;
-                    f32 sampleD = 0.0f;
-                    VectorSingle sampleFlow = VectorSingle(0.0f);
-                    VectorSingle sampleNorm = surfN;
-                    NwbPhysicsSubsysFluidEvalSurfaceWithBasis(fl, gerstnerSlot, sampleP, surfN, waveT1, waveT2, timeSec, sampleD, sampleFlow, sampleNorm);
-                    const VectorSingle normLocal = VectorSingle(Dot(sampleNorm.xyz, bodyXAxis.xyz), Dot(sampleNorm.xyz, bodyYAxis.xyz), Dot(sampleNorm.xyz, bodyZAxis.xyz), 0.0f);
-                    const VectorSingle absNormLocal = Abs(normLocal);
-                    const f32 sampleHalfH = Max(0.5f * Dot(absNormLocal.xyz, localH.xyz), 1.0e-4f);
-                    const f32 sampleFrac = Clamp((sampleD + sampleHalfH) / (2.0f * sampleHalfH), 0.0f, 1.0f);
-                    sumFrac += sampleFrac;
-                    cobAccum += sampleP * sampleFrac;
-                    flowAccum += sampleFlow * sampleFrac;
-                    normAccum += sampleNorm * sampleFrac;
-                }
-                if(sumFrac <= 1.0e-5f)
-                    continue;
-                const f32 subFrac = Clamp(sumFrac * 0.125f, 0.0f, 1.0f);
-                const VectorSingle cob = cobAccum / sumFrac;
-                const VectorSingle localFlowVel = flowAccum / sumFrac;
-                const VectorSingle localSurfN = NwbPhysicsSafeNormal(normAccum, surfN);
-                const VectorSingle relCob = cob - bodyPos;
-
-                const VectorSingle flBoundsMaxDens = fl.boundsMaxDensity;
-                const f32 subVol = bodyVol * subFrac;
-                const f32 dispMass = flBoundsMaxDens.w * subVol;
-                VectorSingle fluidForce = VectorSingle(0.0f);
-                VectorSingle forceAtCob = VectorSingle(0.0f);
-                NwbPhysicsSubsysComputeFluidDragLiftForce(
-                    fl, bodyMass, subFrac, areaEst * subFrac, dispMass, invDt, grav, simInvIWorld1.z,
-                    localFlowVel, bodyLinVel + Cross(bodyAngVel.xyz, relCob.xyz), localSurfN,
-                    fluidForce, forceAtCob
-                );
-                addForce += fluidForce;
-                addTorque += Cross(relCob.xyz, forceAtCob.xyz);
-
-                const f32 wSq = Dot(bodyAngVel.xyz, bodyAngVel.xyz);
-                if(wSq > 1.0e-10f){
-                    const f32 invW = Rsqrt(wSq);
-                    const f32 wSp = wSq * invW;
-                    const VectorSingle wDir = bodyAngVel * invW;
-                    const f32 rawT = fl.angularDrag * subFrac * Max(0.1f, maxExt) * wSp;
-                    const f32 kInvI = Dot(wDir.xyz, NwbPhysicsMulSymmetric3Vec(sim.invInertiaWorld0, simInvIWorld1, wDir).xyz);
-                    f32 maxT = rawT;
-                    if(kInvI > 1.0e-10f)
-                        maxT = (1.0f / kInvI) * wSp * invDt * 0.9f;
-                    addTorque -= wDir * Min(rawT, maxT);
-                }
-
-                const f32 impactSpeed = Max(0.0f, -Dot(bodyLinVel.xyz, localSurfN.xyz));
-                const f32 impactImpulse = bodyMass * impactSpeed;
-                if(maxEvents > 0u && eventRingSlot != s_NullIndex && prepCounterSlot != s_NullIndex && subFrac > 1.0e-5f)
-                    NwbPhysicsEmitEvent(
-                        prepCounterSlot,
-                        eventRingSlot,
-                        maxEvents,
-                        s_GpuEventFluidSplash,
-                        tid,
-                        fl.fluidIndex,
-                        0u,
-                        VectorSingle(cob.xyz, subFrac),
-                        VectorSingle(localSurfN.xyz, impactSpeed),
-                        tid,
-                        fl.fluidIndex,
-                        impactImpulse,
-                        0u
-                    );
-            }
-            NwbPhysicsSubsysCommitResidentForceTorque(bodySimSlot, bodyStateSlot, prepCounterSlot, eventRingSlot, maxEvents, tid, sim, bFlags, addForce, addTorque);
-            return;
-        }
-
-        if(mode == s_GpuSubsysModeApplyExplosion){
-            const u32 bodyOutSlot = push.bodyOutSlot;
-            const f32 impulseParam = push.explosionImpulse;
-            const f32 radiusParam = push.explosionRadius;
-            const f32 falloffParam = Max(push.explosionFalloff, 0.0f);
-            const VectorSingle origin = VectorSingle(VectorSingle(push.explosionOrigin).xyz, 0.0f);
-
-            const GpuPhysicsBodySim sim = g_NwbPhysicsBodySimBuffers[bodySimSlot][tid];
-            const GpuPhysicsBodyState st = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][tid];
-            const VectorSingle simPosInvMass = sim.positionInvMass;
-            const VectorSingle simInvIWorld0 = sim.invInertiaWorld0;
-            const VectorSingle simInvIWorld1 = sim.invInertiaWorld1;
-            const VectorSingle simRotation = sim.rotation;
-            const VectorSingle simLocalCenterMinExt = sim.localCenterMinExtent;
-            const VectorSingle stAngVelPad = st.angularVelocityPad;
-            u32 bFlags = st.deltaFlags;
-            if((bFlags & s_ShaderPhysicsBodyFlagDynamic) == 0u || simPosInvMass.w <= 0.0f)
-                return;
-            if(!NwbPhysicsSubsysBodyMatchesFilter(bodyFilterSlot, tid, push.filterCategoryBits, push.filterMaskBits, push.filterGroupIndex))
-                return;
-
-            const VectorSingle bodyPos = VectorSingle(simPosInvMass.xyz, 0.0f);
-            const VectorSingle diff = bodyPos - origin;
-            const VectorSingle radDir = NwbPhysicsSafeNormal(diff, VectorSingle(0.0f, 1.0f, 0.0f, 0.0f));
-            f32 maxExt = Max(simLocalCenterMinExt.w, 0.05f);
-            VectorSingle localH = VectorSingle(maxExt, maxExt, maxExt, 0.0f);
-            if(bodyVolSlot != s_NullIndex){
-                const VectorSingle bodyVol0 = g_NwbPhysicsFloat4Buffers[bodyVolSlot][tid * 2u + 0u];
-                const VectorSingle bodyVol1 = g_NwbPhysicsFloat4Buffers[bodyVolSlot][tid * 2u + 1u];
-                maxExt = Max(bodyVol1.x, 0.05f);
-                localH = Max(VectorSingle(bodyVol0.y, bodyVol0.z, bodyVol0.w, 0.0f), VectorSingle(0.025f, 0.025f, 0.025f, 0.0f));
-            }
-            const VectorSingle bodyQ = NwbPhysicsQuatNormalize(simRotation);
-            const VectorSingle relOriginL = NwbPhysicsQuatInvRotate(origin - bodyPos, bodyQ);
-            const VectorSingle clampedL = Clamp(relOriginL, -localH, localH);
-            const VectorSingle contactPt = bodyPos + NwbPhysicsQuatRotate(clampedL, bodyQ);
-            const VectorSingle surfVec = contactPt - origin;
-            const f32 surfDist = Length(surfVec.xyz);
-            const VectorSingle surfDir = NwbPhysicsSafeNormal(surfVec, radDir);
-            const f32 innerRadius = Max(radiusParam, 0.0f);
-            const f32 maxR = innerRadius + falloffParam;
-            if(maxR <= 0.0f || impulseParam == 0.0f)
-                return;
-            if(surfDist >= maxR)
-                return;
-            f32 falloffScale = 1.0f;
-            if(surfDist > innerRadius){
-                falloffScale = 0.0f;
-                if(falloffParam > 0.0f)
-                    falloffScale = Clamp(1.0f - (surfDist - innerRadius) / falloffParam, 0.0f, 1.0f);
-            }
-            if(falloffScale <= 0.0f)
-                return;
-            const f32 charLen = Max(0.1f, maxExt * 2.0f);
-            const VectorSingle impulseVec = surfDir * (impulseParam * falloffScale * charLen);
-
-            const VectorSingle deltaV = NwbPhysicsApplyLinearLocks(impulseVec * simPosInvMass.w, bFlags);
-            const VectorSingle rCom = contactPt - bodyPos;
-            const VectorSingle deltaW = NwbPhysicsApplyAngularLocks(NwbPhysicsMulSymmetric3Vec(simInvIWorld0, simInvIWorld1, VectorSingle(Cross(rCom.xyz, impulseVec.xyz).xyz, 0.0f)), bFlags);
-            const VectorSingle newVel = VectorSingle(st.linearVelocity, 0.0f) + deltaV;
-            const VectorSingle newAngVel = VectorSingle(stAngVelPad.xyz, 0.0f) + deltaW;
-            bFlags &= ~s_ShaderPhysicsBodyFlagSleeping;
-            RWStructuredBuffer<GpuPhysicsBodyState, Std430DataLayout> bodyStateBuf = g_NwbPhysicsBodyStateBuffers[bodyStateSlot];
-            bodyStateBuf[tid].linearVelocity = newVel.xyz;
-            bodyStateBuf[tid].flags = bFlags;
-            bodyStateBuf[tid].angularVelocityPad = VectorSingle(newAngVel.xyz, 0.0f);
-            bodyStateBuf[tid].deltaFlags = bFlags;
-            RWStructuredBuffer<GpuPhysicsBodySim, Std430DataLayout> bodySimBuf = g_NwbPhysicsBodySimBuffers[bodySimSlot];
-            bodySimBuf[tid].invInertiaWorld1.w = 0.0f;
-            if(bodyOutSlot != s_NullIndex){
-                RWStructuredBuffer<GpuPhysicsBodyOut, Std430DataLayout> bodyOutBuf = g_NwbPhysicsBodyOutBuffers[bodyOutSlot];
-                bodyOutBuf[tid].linearVelocity = newVel.xyz;
-                bodyOutBuf[tid].flags = bFlags;
-                bodyOutBuf[tid].angularVelocityPad = VectorSingle(newAngVel.xyz, 0.0f);
-            }
-        }
+    const VectorSingle deltaV = NwbPhysicsApplyLinearLocks(impulseVec * simPosInvMass.w, bFlags);
+    const VectorSingle rCom = contactPt - bodyPos;
+    const VectorSingle deltaW = NwbPhysicsApplyAngularLocks(NwbPhysicsMulSymmetric3Vec(simInvIWorld0, simInvIWorld1, VectorSingle(Cross(rCom.xyz, impulseVec.xyz).xyz, 0.0f)), bFlags);
+    const VectorSingle newVel = VectorSingle(st.linearVelocity, 0.0f) + deltaV;
+    const VectorSingle newAngVel = VectorSingle(stAngVelPad.xyz, 0.0f) + deltaW;
+    bFlags &= ~cast<u32>(BodyFlags::GpuSleeping);
+    st.linearVelocity = newVel.xyz;
+    st.flags = bFlags;
+    st.angularVelocityPad = VectorSingle(newAngVel.xyz, 0.0f);
+    st.deltaFlags = bFlags;
+    bodyStates[tid] = st;
+    sim.invInertiaWorld1 = VectorSingle(simInvIWorld1.xyz, 0.0f);
+    bodySims[tid] = sim;
+    if(bodyOuts.valid()){
+        GpuPhysicsBodyOut bo = bodyOuts[tid];
+        bo.linearVelocity = newVel.xyz;
+        bo.flags = bFlags;
+        bo.angularVelocityPad = VectorSingle(newAngVel.xyz, 0.0f);
+        bodyOuts[tid] = bo;
     }
 }
 

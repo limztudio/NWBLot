@@ -3,7 +3,7 @@
 
 
 #include "optical_scene_constants.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
+#include "impl/assets_graphics/bindless/binding_slots.adhd"
 #include "impl/assets_graphics/common/math.adhd"
 
 
@@ -79,17 +79,15 @@ b8 NwbOpticalLoadSceneBounds(in u32 opticalSceneHeapSlot, mut b8 outEmpty, mut V
     outEmpty = false;
     outBoundsMin = VectorSingle(0.0f);
     outBoundsMax = VectorSingle(0.0f);
-    const ByteAddressBuffer opticalScene = NwbHeapRawBufferUniform(opticalSceneHeapSlot);
-    const u32 headerFlags = opticalScene.Load(s_ShaderRtOpticalSceneFlagsOffset);
-    if((headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u)
+    const NwbOpticalSceneHeader header = GpuRawBuffer(opticalSceneHeapSlot).loadUniform<NwbOpticalSceneHeader>(0u);
+    if((header.flags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u)
         return false;
-    const u32 transparentCount = opticalScene.Load(s_ShaderRtOpticalSceneTransparentCountOffset);
-    if(transparentCount == 0u){
+    if(header.transparentCount == 0u){
         outEmpty = true;
         return true;
     }
-    outBoundsMin = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMinOffset)), 0.0f);
-    outBoundsMax = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMaxOffset)), 0.0f);
+    outBoundsMin = VectorSingle(header.boundsMin, 0.0f);
+    outBoundsMax = VectorSingle(header.boundsMax, 0.0f);
     return true;
 }
 

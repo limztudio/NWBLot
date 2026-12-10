@@ -6,7 +6,7 @@
 #define NWB_RT_CSG_ENABLED 0
 #endif
 
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "impl/ecs_render/shadow/shadow_surface.adhd"
 #include "impl/ecs_render/mesh/surface.adhd"
 #include "impl/ecs_render/optics/ray_precision.adhd"
@@ -88,13 +88,12 @@ interface INwbCausticTraceBackend{
 
 NwbOpticalTraceConfig NwbCausticOpticalConfig(in NwbRayTraceMaterialContextSlots slots){
     NwbOpticalTraceConfig config;
-    config.instanceMaterialHeapSlot = slots.instanceMaterial;
-    config.instanceHeapSlot = slots.meshInstances;
-    config.materialTypedHeapSlot = slots.materialTyped;
-    config.viewHeapSlot = 0u;
-    config.opticalSceneHeapSlot = slots.opticalScene;
+    config.instanceMaterials = slots.instanceMaterial;
+    config.instances = slots.meshInstances;
+    config.materialTyped = slots.materialTyped;
+    config.opticalScene = slots.opticalScene;
     config.opticalInstanceCount = slots.opticalInstanceCount;
-    config.csgContextHeapSlot = slots.csgContext;
+    config.csgContext = slots.csgContext;
     config.maxQueries = s_ShaderOpticalMaxQueries;
     config.minDistance = 0.0f;
     config.maxDistance = s_FloatMax;
@@ -229,7 +228,7 @@ b8 NwbCausticVisitBoundaryCandidate(
 #if NWB_RT_CSG_ENABLED
         || primitive == s_ShaderCsgRayInvalidIndex || firstEvent.primitive == s_ShaderCsgRayInvalidIndex
 #endif
-        || !NwbRayTraceCoplanarSeam(config.instanceMaterialHeapSlot, firstEvent.instance, firstEvent.primitive, primitive)
+        || !NwbRayTraceCoplanarSeam(config.instanceMaterials.slot, firstEvent.instance, firstEvent.primitive, primitive)
     ){
         result.termination = s_ShaderOpticalTerminationAmbiguous;
         return false;
@@ -455,7 +454,7 @@ NwbCausticSplat NwbCausticTracePhoton<TBackend : INwbCausticTraceBackend>(in TBa
 
     if(photon.finiteOrigin){
         const f32 sourceTolerance = s_OpticsPositionToleranceScale * NwbOpticsPositionUncertainty(origin);
-        if(!NwbOpticalHalfLineOutsideBounds(config.opticalSceneHeapSlot, origin, direction, sourceTolerance)){
+        if(!NwbOpticalHalfLineOutsideBounds(config.opticalScene.slot, origin, direction, sourceTolerance)){
             if(!NwbCausticBootstrapFiniteOrigin<TBackend>(backend, config, origin, direction, media, result)){
                 splat.termination = result.termination;
                 return splat;

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/assets_shader/gpu_readback.adhd>
 #include <impl/ecs_render/gi/surfel/surfel_record.adhd>
 #include <impl/ecs_render/gi/quality_settings.adhd>
@@ -50,15 +51,15 @@ class RtSurfelGiState{
     public GpuReadbackHandle<u32> m_surfelCounterReadback;
     public BufferHandle m_surfelConstants;
 
-    public GpuDescriptorHandle m_surfelConstantsHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_surfelPoolHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_surfelGuidePoolHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_surfelCellHeadHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_surfelCounterHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_surfelTraceIndirectArgsHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_surfelFreeListHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_surfelPoolSnapshotHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_surfelCellHeadSnapshotHeapHandle = GpuDescriptorHandleInvalid();
+    public GpuTypedDescriptor<GpuConstant<NwbSurfelConstants>> m_surfelConstantsHeapHandle = GpuTypedDescriptor<GpuConstant<NwbSurfelConstants>>();
+    public GpuTypedDescriptor<GpuBuffer<NwbSurfel>> m_surfelPoolHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfel>>();
+    public GpuTypedDescriptor<GpuBuffer<f32x4>> m_surfelGuidePoolHeapHandle = GpuTypedDescriptor<GpuBuffer<f32x4>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCounterHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelTraceIndirectArgsHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelFreeListHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<NwbSurfel>> m_surfelPoolSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfel>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_surfelCellHeadSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
 
     public u32 m_surfelTraceGeometryFailureFlags = 0u;
     public u32 m_surfelPoolCapacity = s_ShaderSurfelPoolCapacity;

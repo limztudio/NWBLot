@@ -284,8 +284,6 @@ public:
 
 
 public:
-    RayTracingGeometryDesc& setTransform(const AffineTransform& value)noexcept{ FOUNDATION_MEMCPY(&transform, sizeof(transform), &value, sizeof(AffineTransform)); useTransform = true; return *this; }
-
     constexpr RayTracingGeometryDesc& setFlags(RayTracingGeometryFlags::Mask value)noexcept{ flags = value; return *this; }
 
     constexpr RayTracingGeometryDesc& setTriangles(const RayTracingGeometryTriangles& value)noexcept{ geometryData.triangles = value; geometryType = RayTracingGeometryType::Triangles; return *this; }

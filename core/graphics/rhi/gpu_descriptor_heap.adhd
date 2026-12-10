@@ -15,6 +15,9 @@ extern enum GpuDescriptorClass : u8{
     SampledImage3D,
     SampledImage2DArrayUint,
     SampledImageCube,
+    SampledImage1D,
+    SampledImage2DMS,
+    SampledImageCubeArray,
     kCount
 };
 
@@ -44,6 +47,9 @@ extern class GpuDescriptorHeapAbi{
     u32 sampledImage3DBinding;
     u32 sampledImage2DArrayUintBinding;
     u32 sampledImageCubeBinding;
+    u32 sampledImage1DBinding;
+    u32 sampledImage2DMSBinding;
+    u32 sampledImageCubeArrayBinding;
     u32 samplerBinding;
     u32 accelStructBinding;
     b8 valid(...)const;
@@ -98,6 +104,8 @@ extern const u32 s_Invalid;
 extern const u32 s_SlotMask;
 [cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::s_DefaultBindlessHeapAbi")]
 extern const GpuDescriptorHeapAbi s_DefaultBindlessHeapAbi;
+[cpp_header("<core/graphics/rhi/gpu_descriptor_heap.h>"), cpp_name("::NWB::Core::s_MaxBoundAccelStructHandles")]
+extern const usize s_MaxBoundAccelStructHandles;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

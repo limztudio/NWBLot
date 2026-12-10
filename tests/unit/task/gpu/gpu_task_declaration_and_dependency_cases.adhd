@@ -715,24 +715,6 @@ void VerifyGpuDecl_CopiesCallerMetadataAndDestroysTypedPayloadOnReset(){
     }
 }
 
-void VerifyGpuDecl_RejectsInvalidExternalStateSourceWithoutDeclarationMutation(){
-    TestArena testArena = TestArena();
-    GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-    CommandListResourceStateHandoff externalStateSource = CommandListResourceStateHandoff(testArena.arena);
-    ASSERT_FALSE(externalStateSource.valid());
-    Array<GpuTaskExternalStateSource, 1> externalStateSources = Array<GpuTaskExternalStateSource, 1>();
-    externalStateSources[0u].applicableConsumerQueueClass = CommandQueue::Compute;
-    in CommandListResourceStateHandoff state = externalStateSource;
-    externalStateSources[0u].setState(state);
-    GpuTaskDesc desc = GpuTaskDesc();
-    desc.setIdentity(s_DeclarationCaseInvalidExternalStateSource);
-    desc.setMarkerLabel("Invalid External State Source");
-    desc.setExternalStateSources(externalStateSources);
-    EXPECT_FALSE(graph.addTask(desc).has_value());
-    const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
-    EXPECT_EQ(declarations.taskCount(), 0u);
-}
-
 void VerifyGpuDecl_RejectsReentrantCompilerReadDuringDeclarationMutation(){
     TestArena testArena = TestArena();
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
@@ -1748,8 +1730,6 @@ NWB_ADHD_GTEST(GpuTaskGraph, KeepsSingleLaneAlternatingReadStateScratchGrowthLin
 NWB_ADHD_GTEST(GpuTaskGraph, KeepsConcurrentSingleLaneAlternatingReadStateScratchGrowthLinear, VerifyGpuDecl_KeepsConcurrentSingleLaneAlternatingReadStateScratchGrowthLinear)
 
 NWB_ADHD_GTEST(GpuTaskGraph, CopiesCallerMetadataAndDestroysTypedPayloadOnReset, VerifyGpuDecl_CopiesCallerMetadataAndDestroysTypedPayloadOnReset)
-
-NWB_ADHD_GTEST(GpuTaskGraph, RejectsInvalidExternalStateSourceWithoutDeclarationMutation, VerifyGpuDecl_RejectsInvalidExternalStateSourceWithoutDeclarationMutation)
 
 NWB_ADHD_GTEST(GpuTaskGraph, RejectsReentrantCompilerReadDuringDeclarationMutation, VerifyGpuDecl_RejectsReentrantCompilerReadDuringDeclarationMutation)
 

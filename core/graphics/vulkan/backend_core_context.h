@@ -50,6 +50,7 @@ struct VulkanContext{
     VkPhysicalDeviceAccelerationStructurePropertiesKHR accelStructProperties{};
     b8 accelerationStructureFeatureEnabled = false;
     b8 rayTracingPipelineFeatureEnabled = false;
+    b8 rayTracingPipelineTraceRaysIndirectFeatureEnabled = false;
     b8 rayQueryFeatureEnabled = false;
     b8 opacityMicromapFeatureEnabled = false;
     b8 clusterAccelerationStructureFeatureEnabled = false;
@@ -72,6 +73,15 @@ struct VulkanContext{
     VkPhysicalDeviceRayTracingLinearSweptSpheresFeaturesNV rayTracingLinearSweptSpheresFeatures{};
     VkPhysicalDeviceClusterAccelerationStructurePropertiesNV nvClusterAccelerationStructureProperties{};
     VkPhysicalDeviceSubgroupProperties subgroupProperties{};
+    VkPhysicalDeviceSubgroupSizeControlProperties subgroupSizeControlProperties{};
+    b8 subgroupSizeControlFeatureEnabled = false;
+    b8 computeFullSubgroupsFeatureEnabled = false;
+    b8 bufferFloat32AtomicAddEnabled = false;
+    b8 sharedFloat32AtomicAddEnabled = false;
+    b8 imageFloat32AtomicAddEnabled = false;
+    b8 bufferFloat32AtomicMinMaxEnabled = false;
+    b8 sharedFloat32AtomicMinMaxEnabled = false;
+    b8 imageFloat32AtomicMinMaxEnabled = false;
     DescriptorBufferManager* descriptorBufferManager = nullptr;
 
     i32 graphicsQueueFamilyIndex = s_InvalidQueueFamilyIndex;
@@ -95,6 +105,8 @@ struct VulkanContext{
         b8 khrSwapchain = false;
         b8 extOpacityMicromap = false;
         b8 nvCooperativeVector = false;
+        b8 extShaderAtomicFloat = false;
+        b8 extShaderAtomicFloat2 = false;
         b8 nvClusterAccelerationStructure = false;
         b8 nvDeviceDiagnosticCheckpoints = false;
         b8 extDeviceFault = false;

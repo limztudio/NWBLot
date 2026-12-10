@@ -2,41 +2,31 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include_generated "engine/csg/generated/built_in.adhd"
+#include "shape_eval_types.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 b8 NwbTryEvalCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample){
-    if(NwbTryEvalProjectCsgShape(shapeType, shapePosition, cutter, outSample))
-        return true;
-    return NwbTryEvalBuiltInCsgShape(shapeType, shapePosition, cutter, outSample);
+    outSample = NwbInvalidCsgShapeSample();
+    return GpuDispatchInterface<INwbCsgShapeEvaluator>(shapeType, false).tryEvaluate(shapePosition, cutter, outSample);
 }
 
 NwbCsgSample NwbEvalCsgShape(in u32 shapeType, in VectorSingle shapePosition, in NwbCsgCutter cutter){
-    NwbCsgSample sample;
-    if(NwbTryEvalCsgShape(shapeType, shapePosition, cutter, sample))
-        return sample;
-    return NwbInvalidCsgShapeSample();
+    NwbCsgSample sample = NwbInvalidCsgShapeSample();
+    GpuDispatchInterface<INwbCsgShapeEvaluator>(shapeType, false).tryEvaluate(shapePosition, cutter, sample);
+    return sample;
 }
 
 u32 NwbTryEvalCsgShapeInterval(in u32 shapeType, in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval){
-    const u32 projectStatus = NwbTryProjectCsgShapeInterval(shapeType, origin, direction, cutter, interval);
-    if(projectStatus != s_CsgIntervalResultUnhandled)
-        return projectStatus;
-    return NwbTryBuiltInCsgShapeInterval(shapeType, origin, direction, cutter, interval);
+    interval = f32x2u(1.0f, 0.0f);
+    return GpuDispatchInterface<INwbCsgShapeEvaluator>(shapeType, s_CsgIntervalResultUnhandled).evaluateInterval(origin, direction, cutter, interval);
 }
 
 b8 NwbCsgShapeNormalUnique(in u32 shapeType, in VectorSingle worldPosition, in NwbCsgCutter cutter){
-    b8 unique = true;
-    if(NwbTryProjectCsgShapeNormalUnique(shapeType, worldPosition, cutter, unique))
-        return unique;
-    if(NwbTryBuiltInCsgShapeNormalUnique(shapeType, worldPosition, cutter, unique))
-        return unique;
-    return true;
+    return GpuDispatchInterface<INwbCsgShapeEvaluator>(shapeType, true).isNormalUnique(worldPosition, cutter);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

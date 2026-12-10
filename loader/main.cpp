@@ -241,7 +241,8 @@ void AppendShaderHotReloadIncludeDirsFromFile(
 
 UniquePtr<NWB::Impl::ShaderHotReloader> InitLoaderShaderHotReloader(
     NWB::Core::Alloc::GlobalArena& arena,
-    const LoaderOptions& options
+    const LoaderOptions& options,
+    const ::Path<NWB::Core::Alloc::GlobalArena>& resourceMountDirectory
 ){
     const TString repoRootNative = ConvertString(arena, AStringView(NWB_SHADER_HOT_RELOAD_REPO_ROOT));
     const AStringView listPathView = options.shaderHotReloadListPath.empty()
@@ -249,12 +250,13 @@ UniquePtr<NWB::Impl::ShaderHotReloader> InitLoaderShaderHotReloader(
         : AStringView(options.shaderHotReloadListPath.data(), options.shaderHotReloadListPath.size());
     const TString listPathNative = ConvertString(arena, listPathView);
     const TString includesListPathNative = ConvertString(arena, AStringView(NWB_SHADER_HOT_RELOAD_INCLUDES_PATH));
-    const TString plannedMacrosListPathNative = ConvertString(arena, AStringView(NWB_SHADER_HOT_RELOAD_PLANNED_MACROS_PATH));
 
     const ::Path<::ArenaBase> repoRoot(arena, TStringView(repoRootNative));
     const ::Path<::ArenaBase> shaderListPath(arena, TStringView(listPathNative));
     const ::Path<::ArenaBase> includesListPath(arena, TStringView(includesListPathNative));
-    const ::Path<::ArenaBase> plannedMacrosListPath(arena, TStringView(plannedMacrosListPathNative));
+    const ::Path<::ArenaBase> compositionManifestPath = resourceMountDirectory.empty()
+        ? ::Path<::ArenaBase>(arena)
+        : (::Path<::ArenaBase>(arena, resourceMountDirectory.native()) / FOUNDATION_TEXT("shader_composition.manifest"));
 
     Vector<::Path<::ArenaBase>, NWB::Core::Alloc::GlobalArena> includeDirs(arena);
     Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena> seenGenericKeys(arena);
@@ -282,24 +284,12 @@ UniquePtr<NWB::Impl::ShaderHotReloader> InitLoaderShaderHotReloader(
         return nullptr;
     }
 
-    Vector<AString<NWB::Core::Alloc::GlobalArena>, NWB::Core::Alloc::GlobalArena> plannedMacroStrings(arena);
-    if(const auto regularMacros = IsRegularFile(plannedMacrosListPath); regularMacros && *regularMacros){
-        if(!ReadShaderHotReloadLinesFromFile(arena, plannedMacrosListPath, plannedMacroStrings)){
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Loader: failed to read shader hot-reload planned macros list '{}'"), PathToString<tchar>(plannedMacrosListPath));
-            return nullptr;
-        }
-    }
-    Vector<AStringView, NWB::Core::Alloc::GlobalArena> plannedMacroViews(arena);
-    plannedMacroViews.reserve(plannedMacroStrings.size());
-    for(const auto& macroStr : plannedMacroStrings)
-        plannedMacroViews.emplace_back(macroStr.data(), macroStr.size());
-
     const b8 emitDebugInfo = true;
     auto reloader = MakeUnique<NWB::Impl::ShaderHotReloader>(arena);
     if(!reloader->init(
         repoRoot,
         Span<const ::Path<::ArenaBase>>(includeDirs.data(), includeDirs.size()),
-        Span<const AStringView>(plannedMacroViews.data(), plannedMacroViews.size()),
+        compositionManifestPath,
         Span<const ::Path<::ArenaBase>>(shaderFiles.data(), shaderFiles.size()),
         emitDebugInfo
     ))
@@ -467,7 +457,7 @@ int RunProjectRuntime(NWB::Core::Alloc::ScratchArena& scratchArena, const Loader
             UniquePtr<NWB::Impl::ShaderHotReloader> shaderHotReloader;
             if(options.flags.enableShaderHotReload){
                 assetBinaryOverrides = MakeUnique<NWB::Core::Assets::OverrideAssetBinarySource>(frame.projectObjectArena(), filesystemBinarySource);
-                shaderHotReloader = InitLoaderShaderHotReloader(frame.projectObjectArena(), options);
+                shaderHotReloader = InitLoaderShaderHotReloader(frame.projectObjectArena(), options, resourceMountDirectory);
                 if(!shaderHotReloader){
                     NWB_LOGGER_WARNING(FOUNDATION_TEXT("Loader: shader hot-reload initialization failed; disabling hot-reload"));
                     assetBinaryOverrides.reset();
@@ -635,8 +625,8 @@ int EntryPoint(const isize argc, CharT** argv, void* nativeInstance){
     app.add_flag(s_ForceSdrOutputFlag.data(), options.flags.forceSdrOutput, "Force SDR presentation even when the project requests HDR10");
     app.add_flag(s_DisableHardwareRayTracingFlag.data(), options.flags.disableHardwareRayTracing, "Create the graphics device without hardware ray tracing capabilities");
 #if !defined(NWB_FINAL)
-    app.add_flag("--gpudbg", options.flags.enableGpuDebug, "Enable graphics backend validation layer (dbg/opt builds only)");
-    app.add_flag("--shader-hot-reload", options.flags.enableShaderHotReload, "Enable dev-mode shader hot-reload polling (dbg/opt builds only)");
+    app.add_flag("--gpudbg", options.flags.enableGpuDebug, "Enable graphics backend validation layer (non-fin builds only)");
+    app.add_flag("--shader-hot-reload", options.flags.enableShaderHotReload, "Enable dev-mode shader hot-reload polling (non-fin builds only)");
 #endif
 #if !defined(NWB_FINAL) && defined(NWB_SHADER_HOT_RELOAD_ENABLED)
     AInteropString shaderHotReloadList;

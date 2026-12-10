@@ -3,6 +3,7 @@
 
 import argparse
 from dataclasses import asdict
+from functools import partial
 import math
 from pathlib import Path
 import re
@@ -17,10 +18,8 @@ from renderer_gather_comparison import GatherComparison
 from renderer_gather_measurement import GatherMeasurement
 from experiment_statistics import PairedExperimentAnalysis
 from smoke_volume_identity import file_identity
-from smoke_failure_reporting import write_failure_report
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import (STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, build_launch_environment, create_capture_backend, launch_logserver, launch_testbed, require_normal_process_exit,
-    shutdown_logserver_and_collect, window_capture_source_paths, write_status,)
+from window_capture_smoke import (STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, build_launch_environment, create_capture_backend,
+    run_self_exiting_smoke_process, window_capture_source_paths, write_json, write_status,)
 from window_capture_validation import validate_expected_log_text
 
 from renderer_gather_contract import (
@@ -84,15 +83,16 @@ def acquire(args, arm, block, position):
     launch = SimpleNamespace(**vars(args), working_directory=arm.runtime, executable=arm.executable)
     compiler_output = directory / "compiler_statistics.jsonl" if args.compiler_statistics else None
     env = environment(args.frozen_environment, args.workload, args.mode, result_path, compiler_output)
-    ab.write_json(directory / "launch.json", {LIT_ARM: asdict(arm) | {LIT_EXECUTABLE: str(arm.executable), LIT_RUNTIME: str(arm.runtime), "source_manifest": str(arm.source_manifest)},
+    write_strict_json = partial(write_json, sort_keys=True, allow_nan=False)
+    write_strict_json(directory / "launch.json", {LIT_ARM: asdict(arm) | {LIT_EXECUTABLE: str(arm.executable), LIT_RUNTIME: str(arm.runtime), "source_manifest": str(arm.source_manifest)},
         "environment": {key: value for key, value in env.items() if key.startswith((LIT_NWB, LIT_VK))}, "cache_before": RendererBenchmarkIdentity.cache_identity(arm.runtime)})
-    backend = process = logserver = handle = log_directory = None
-    baseline, pattern = {}, ""
-    logs_collected = False
-    try:
+    backend = None
+
+    def setup():
+        nonlocal backend
         backend = create_capture_backend()
-        logserver, port, log_directory, baseline, pattern = launch_logserver(launch, arm.executable, env)
-        process = launch_testbed(launch, arm.executable, env, port)
+
+    def wait_for_exit(process, _log_directory, _baseline, _pattern):
         handle = backend.wait_for_window(process.pid, min(LIT_WINDOW_TIMEOUT_SECONDS, args.timeout))
         if not handle:
             raise SmokeFailure("fixed benchmark window never appeared")
@@ -102,14 +102,9 @@ def acquire(args, arm, block, position):
             time.sleep(LIT_PROCESS_POLL_SECONDS)
         if process.poll() is None:
             raise SmokeFailure("fixture did not finish its successful frame budget")
-        code, tail = CaptureProcessTermination.terminate_process(process, LIT_RENDERER_GATHER_BENCHMARK, handle)
-        process = None
-        (directory / LIT_PROCESS_TAIL_TXT).write_text(tail, encoding=LIT_UTF_8)
-        require_normal_process_exit(code, tail, LIT_RENDERER_GATHER_BENCHMARK)
-        text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
-        logserver = None
-        (directory / LIT_RUNTIME_LOG).write_text(text, encoding=LIT_UTF_8)
-        logs_collected = True
+        return handle
+
+    def collect(_code, _tail, text):
         required = [f"RendererGatherBenchmark: workload {args.workload} mode {args.mode} fixed objects 64", "RendererGatherBenchmark: hardware reflection 4096 queries 16 refraction 1 diagnostics 0 temporal 0 spatial 0 feedback 0",
             "RendererGatherBenchmark: fixed delta 0.016666667 extent 960x720 async compute requested 1", "RendererGatherBenchmark: shutdown successful frames 384", "Reflection resolve: hardware"]
         validate_expected_log_text(text, required, list(STRICT_LOG_FAILURE_MESSAGES) + ["FramebufferCapture:", "render submission suspended", "render pass skipped", "device recreation"])
@@ -124,36 +119,30 @@ def acquire(args, arm, block, position):
         result = GatherMeasurement.read_result(result_path, args.workload, args.mode)
         signature["actual_counts"] = {key: result[LIT_CONFIGURATION][key] for key in (LIT_RENDERERS, LIT_RUNTIME_RENDERERS, LIT_TRANSPARENT_RENDERERS, LIT_RUNTIME_OWNERS)}
         return {LIT_ARM: arm.name, LIT_BLOCK: block, LIT_POSITION: position, LIT_RUNTIME_SIGNATURE: signature, LIT_RESULT: result, "artifacts": str(directory), "cache_after": RendererBenchmarkIdentity.cache_identity(arm.runtime)}
-    finally:
-        primary_failure = sys.exc_info()[0] is not None
-        errors = []
-        try:
-            if process is not None:
-                _, tail = CaptureProcessTermination.terminate_process(process, LIT_RENDERER_GATHER_BENCHMARK, handle)
-                (directory / LIT_PROCESS_TAIL_TXT).write_text(tail, encoding=LIT_UTF_8)
-        except Exception as error:
-            errors.append(f"renderer cleanup: {error}")
-        if not logs_collected and log_directory is not None:
-            try:
-                text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
-                (directory / LIT_RUNTIME_LOG).write_text(text, encoding=LIT_UTF_8)
-                logserver = None
-            except Exception as error:
-                errors.append(f"failure-path log collection: {error}")
-        try:
-            CaptureProcessTermination.terminate_process(logserver, "logserver")
-        except Exception as error:
-            errors.append(f"logserver cleanup: {error}")
+
+    def cleanup(errors):
         try:
             if backend:
                 backend.close()
         except Exception as error:
             errors.append(f"window backend cleanup: {error}")
-        if errors:
-            write_status("; ".join(errors))
-            write_failure_report(ab.write_json, directory / "cleanup_error.json", {"errors": errors})
-            if not primary_failure:
-                raise SmokeFailure("; ".join(errors))
+
+    return run_self_exiting_smoke_process(
+        launch,
+        arm.executable,
+        env,
+        directory,
+        stage_name=LIT_RENDERER_GATHER_BENCHMARK,
+        timeout=args.timeout,
+        timeout_message="fixture did not finish its successful frame budget",
+        on_setup=setup,
+        wait_for_completion=wait_for_exit,
+        on_collected=collect,
+        cleanup_write_json=write_strict_json,
+        on_cleanup=cleanup,
+        cleanup_label="renderer",
+        log_collection_label="failure-path log collection",
+    )
 
 
 def parse_args(argv=None):
@@ -210,13 +199,13 @@ def run(args):
         plan["compiler_statistics_diagnostic"] = { "enabled": True, "file": "<per-trial-directory>/compiler_statistics.jsonl", LIT_SCOPE: "existing compiler wall durations; observer cost is included in graphics.render",
             "validation": "separate compiler_statistics_diagnostic.py required; no change to timing/control gates", }
     args.output_directory.mkdir(parents=True, exist_ok=True)
-    ab.write_json(args.output_directory / "plan.json", plan)
+    write_json(args.output_directory / "plan.json", plan, sort_keys=True, allow_nan=False)
     if args.plan_only:
         return 0
 
     def finish(trials):
         comparison = GatherComparison.compare(trials, orders, args.mode, args.analysis_seed)
-        ab.write_json(args.output_directory / "report.json", {"plan": plan, "trials": trials, "comparison": comparison})
+        write_json(args.output_directory / "report.json", {"plan": plan, "trials": trials, "comparison": comparison}, sort_keys=True, allow_nan=False)
         return 0
 
     return ab.run_paired_trials(

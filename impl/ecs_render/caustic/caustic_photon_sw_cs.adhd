@@ -13,7 +13,6 @@
 #include "impl/ecs_render/bvh/bvh_common.adhd"
 #include "impl/ecs_render/bvh/ray_intersect.adhd"
 #include "impl/ecs_render/bvh/sw_instance.adhd"
-#include "impl/ecs_render/bvh/bindless_heap_bvh.adhd"
 #include "impl/ecs_render/bvh/triangle_geometry.adhd"
 #include "caustic_trace.adhd"
 #if NWB_RT_CSG_ENABLED
@@ -36,8 +35,8 @@ b8 NwbCausticSwInstanceWalk<T : INwbCausticBoundaryVisitor>(
     mut T visitor,
     mut NwbOpticalTraceResult result
 ){
-    const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(slots.sceneInstances)[instanceIndex];
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.instanceMaterial)[instanceIndex];
+    const NwbSwBvhInstance instance = slots.sceneInstances[instanceIndex];
+    const NwbRtInstanceMaterial material = slots.instanceMaterial[instanceIndex];
 #if NWB_RT_CSG_ENABLED
     if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
         return true;
@@ -50,7 +49,7 @@ b8 NwbCausticSwInstanceWalk<T : INwbCausticBoundaryVisitor>(
     const VectorSingle invDir = NwbBvhSafeInvDir(direction);
     const VectorSingle negOriginInvDir = -origin * invDir;
 
-    const GpuBuffer<NwbBvhNode> nodes = NwbHeapBvhNodes(material.nodeSlot);
+    const GpuBuffer<NwbBvhNode> nodes = material.nodes;
     NwbBvhNode rootNode = nodes[0u];
     f32 unusedRootEntry = 0.0f;
     if(!NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, maximum, VectorSingle(rootNode.aabbMin, 0.0f), VectorSingle(rootNode.aabbMax, 0.0f), unusedRootEntry))
@@ -61,8 +60,8 @@ b8 NwbCausticSwInstanceWalk<T : INwbCausticBoundaryVisitor>(
     NwbBvhNode node = rootNode;
     u32 stackPointer = 0u;
 
-    const GpuBuffer<u32> indexBuffer = NwbHeapRtIndices(material.indexSlot);
-    const GpuBuffer<f32x3u> positionBuffer = NwbHeapRtPositions(material.positionSlot);
+    const GpuBuffer<u32> indexBuffer = material.indices;
+    const GpuBuffer<f32x3u> positionBuffer = material.positions;
 
     [loop] while(true){
         if(NwbBvhNodeIsLeaf(node)){
@@ -136,7 +135,7 @@ b8 NwbCausticSwWalkRefractiveInstances<T : INwbCausticBoundaryVisitor>(
     const VectorSingle invDir = NwbBvhSafeInvDir(direction3);
     const VectorSingle negOriginInvDir = -origin3 * invDir;
 
-    const GpuBuffer<NwbBvhNode> sceneNodes = NwbHeapBvhNodes(slots.sceneBvhNodes);
+    const GpuBuffer<NwbBvhNode> sceneNodes = slots.sceneBvhNodes;
     NwbBvhNode node = sceneNodes.loadUniform(0u);
     f32 unusedRootEntry = 0.0f;
     if(!NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, minimum, maximum, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), unusedRootEntry))
@@ -185,8 +184,8 @@ b8 NwbCausticSwWalkRefractiveInstances<T : INwbCausticBoundaryVisitor>(
 }
 
 void NwbCausticSwInstanceClosest(in NwbRayTraceMaterialContextSlots slots, in u32 instanceIndex, in VectorSingle worldOrigin, in VectorSingle worldDirection, in f32 tMin, mut NwbCausticHit closest){
-    const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(slots.sceneInstances)[instanceIndex];
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.instanceMaterial)[instanceIndex];
+    const NwbSwBvhInstance instance = slots.sceneInstances[instanceIndex];
+    const NwbRtInstanceMaterial material = slots.instanceMaterial[instanceIndex];
 #if NWB_RT_CSG_ENABLED
     if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
         return;
@@ -197,7 +196,7 @@ void NwbCausticSwInstanceClosest(in NwbRayTraceMaterialContextSlots slots, in u3
     const VectorSingle invDir = NwbBvhSafeInvDir(direction);
     const VectorSingle negOriginInvDir = -origin * invDir;
 
-    const GpuBuffer<NwbBvhNode> nodes = NwbHeapBvhNodes(material.nodeSlot);
+    const GpuBuffer<NwbBvhNode> nodes = material.nodes;
     NwbBvhNode node = nodes[0u];
     f32 unusedRootEntry = 0.0f;
     if(!NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, closest.t, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), unusedRootEntry))
@@ -207,8 +206,8 @@ void NwbCausticSwInstanceClosest(in NwbRayTraceMaterialContextSlots slots, in u3
     stack[0u] = 0u;
     u32 stackPointer = 0u;
 
-    const GpuBuffer<u32> indexBuffer = NwbHeapRtIndices(material.indexSlot);
-    const GpuBuffer<f32x3u> positionBuffer = NwbHeapRtPositions(material.positionSlot);
+    const GpuBuffer<u32> indexBuffer = material.indices;
+    const GpuBuffer<f32x3u> positionBuffer = material.positions;
 
     [loop] while(true){
         if(NwbBvhNodeIsLeaf(node)){
@@ -277,7 +276,7 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
         const VectorSingle negOriginInvDir = -origin3 * invDir;
 
         const NwbRayTraceMaterialContextSlots slots = this.materialContext;
-        const GpuBuffer<NwbBvhNode> sceneNodes = NwbHeapBvhNodes(slots.sceneBvhNodes);
+        const GpuBuffer<NwbBvhNode> sceneNodes = slots.sceneBvhNodes;
         NwbBvhNode node = sceneNodes.loadUniform(0u);
         f32 unusedRootEntry = 0.0f;
         const b8 rootHit = NwbBvhRayAabbIntervalFma(invDir, negOriginInvDir, tMin, closest.t, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f), unusedRootEntry);
@@ -331,7 +330,7 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
         }
 
 #if NWB_RT_CSG_ENABLED
-        closest = NwbCausticCsgClosestAll(slots.csgContext, slots.instanceMaterial, origin3, direction3, tMin, closest);
+        closest = NwbCausticCsgClosestAll(slots.csgContext.slot, slots.instanceMaterial.slot, origin3, direction3, tMin, closest);
 #endif
         return closest;
     }
@@ -374,7 +373,7 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
             }
         }
 #if NWB_RT_CSG_ENABLED
-        if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCollectVisitor>(config, this.materialContext.csgContext, origin, direction, minimum, maximum, visitor, result))
+        if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCollectVisitor>(config, this.materialContext.csgContext.slot, origin, direction, minimum, maximum, visitor, result))
             return false;
 #endif
         NwbCausticStoreCollectResults(visitor, events, eventCount, boundary, tolerance);
@@ -411,7 +410,7 @@ class NwbCausticSwTraceBackend : INwbCausticTraceBackend{
             }
         }
 #if NWB_RT_CSG_ENABLED
-        if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCheckBoundaryVisitor>(config, this.materialContext.csgContext, origin, direction, minimum, maximum, visitor, result))
+        if(!NwbCausticWalkCsgRefractiveCrossings<NwbCausticCheckBoundaryVisitor>(config, this.materialContext.csgContext.slot, origin, direction, minimum, maximum, visitor, result))
             return false;
 #endif
         NwbCausticStoreCheckBoundaryResults(visitor, hasFirst, firstEvent, candidateCount, boundary, outOptical);

@@ -17,21 +17,19 @@ const f32 s_OpticalBootstrapRayDirectionZ = 0.324717957f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 NwbOpticalBootstrap(in NwbOpticalTraceConfig config, in VectorSingle origin, in VectorSingle direction, mut NwbOpticalMedia media, mut NwbOpticalTraceResult result){
+b8 NwbOpticalBootstrap(in GpuAccelStruct tlas, in NwbOpticalTraceConfig config, in VectorSingle origin, in VectorSingle direction, mut NwbOpticalMedia media, mut NwbOpticalTraceResult result){
     media = NwbOpticalMedia();
-    const ByteAddressBuffer opticalScene = NwbHeapRawBufferUniform(config.opticalSceneHeapSlot);
-    const u32 headerFlags = opticalScene.Load(s_ShaderRtOpticalSceneFlagsOffset);
-    if((headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u){
+    const NwbOpticalSceneHeader header = config.opticalScene.loadUniform<NwbOpticalSceneHeader>(0u);
+    if((header.flags & s_ShaderRtOpticalSceneFlagBoundsValid) == 0u){
         result.termination = s_ShaderOpticalTerminationUnsupported;
         return false;
     }
-    const u32 transparentCount = opticalScene.Load(s_ShaderRtOpticalSceneTransparentCountOffset);
-    if(transparentCount == 0u)
+    if(header.transparentCount == 0u)
         return true;
 
     const VectorSingle o3 = VectorSingle(origin.xyz, 0.0f);
-    const VectorSingle boundsMin = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMinOffset)), 0.0f);
-    const VectorSingle boundsMax = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMaxOffset)), 0.0f);
+    const VectorSingle boundsMin = VectorSingle(header.boundsMin, 0.0f);
+    const VectorSingle boundsMax = VectorSingle(header.boundsMax, 0.0f);
     if(!IsFinite(boundsMin) || !IsFinite(boundsMax) || Any(boundsMin > boundsMax)){
         result.termination = s_ShaderOpticalTerminationUnsupported;
         return false;
@@ -78,9 +76,9 @@ b8 NwbOpticalBootstrap(in NwbOpticalTraceConfig config, in VectorSingle origin, 
 
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
 #if NWB_RT_CSG_ENABLED
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
 #else
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtOpticalTransparentInstanceMask, ray);
 #endif
 #if NWB_RT_CSG_ENABLED
     ++result.physicalQueries;
@@ -109,10 +107,10 @@ b8 NwbOpticalBootstrap(in NwbOpticalTraceConfig config, in VectorSingle origin, 
         }
         if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
             const NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructSurfaceHit(
-                config.instanceMaterialHeapSlot,
-                config.instanceHeapSlot,
-                config.materialTypedHeapSlot,
-                config.viewHeapSlot,
+                config.instanceMaterials.slot,
+                config.instances.slot,
+                config.materialTyped.slot,
+                config.view.slot,
                 rayOrigin,
                 bootstrapDirection,
                 query.CandidateTriangleRayT(),
@@ -134,7 +132,7 @@ b8 NwbOpticalBootstrap(in NwbOpticalTraceConfig config, in VectorSingle origin, 
             result.termination = s_ShaderOpticalTerminationUnsupported;
             return false;
         }
-        const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(config.instanceMaterialHeapSlot)[instance];
+        const NwbRtInstanceMaterial material = config.instanceMaterials[instance];
         const VectorSingle normal = NwbRayTraceTriangleGeometricNormal(material, query.CandidatePrimitiveIndex(), query.CandidateWorldToObject3x4());
         const f32 facing = Dot(bootstrapDirection.xyz, normal.xyz);
         const f32 distance = query.CandidateTriangleRayT();
@@ -166,17 +164,15 @@ b8 NwbOpticalBootstrap(in NwbOpticalTraceConfig config, in VectorSingle origin, 
     }
 
 #if NWB_RT_CSG_ENABLED
-    const ByteAddressBuffer contextBuffer = NwbHeapRawBufferUniform(config.csgContextHeapSlot);
-    const u32 activeOffset = contextBuffer.Load(s_ShaderCsgRayContextActiveBaseOffset);
-    const u32 activeCount = contextBuffer.Load(s_ShaderCsgRayContextActiveCountOffset);
-    for(u32 activeIndex = 0u; activeIndex < activeCount; ++activeIndex){
-        const u32 instance = contextBuffer.Load(activeOffset + activeIndex * s_ShaderCsgRayActiveIndexBytes);
+    const NwbCsgRayContextHeader csgHeader = NwbCsgRayLoadHeader(config.csgContext.slot);
+    for(u32 activeIndex = 0u; activeIndex < csgHeader.activeReceiverCount; ++activeIndex){
+        const u32 instance = NwbCsgRayActiveInstance(config.csgContext.slot, csgHeader, activeIndex);
         NwbOpticalInstance optical;
         if(!NwbOpticalReadInstance(config, instance, optical, result))
             return false;
         if((optical.flags & s_ShaderRtOpticalInstanceFlagTransparent) == 0u)
             continue;
-        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstance(config.csgContextHeapSlot, instance);
+        const NwbCsgRayInstance receiver = NwbCsgRayLoadInstance(config.csgContext.slot, instance);
         const NwbBvhNode root = NwbCsgRayReceiverRoot(receiver);
         if(!NwbCsgRayBoundsIntersect(receiver, root, rayOrigin, bootstrapDirection, 0.0f, bootstrapDistance))
             continue;
@@ -186,8 +182,9 @@ b8 NwbOpticalBootstrap(in NwbOpticalTraceConfig config, in VectorSingle origin, 
             if(!NwbOpticalConsumeQuery(config, result))
                 return false;
             const NwbRayTraceGeometryHit geometry = NwbRayTraceCsgGeometryHit(
-                config.csgContextHeapSlot,
-                config.instanceMaterialHeapSlot,
+                tlas,
+                config.csgContext.slot,
+                config.instanceMaterials.slot,
                 instance,
                 rayOrigin,
                 bootstrapDirection,
@@ -222,10 +219,10 @@ b8 NwbOpticalBootstrap(in NwbOpticalTraceConfig config, in VectorSingle origin, 
             minimum = geometry.distance;
             if(optical.mode == s_ShaderRtOpticalBoundaryUnspecified){
                 const NwbRayTraceSurfaceHit hit = NwbRayTraceReconstructSurfaceHit(
-                    config.instanceMaterialHeapSlot,
-                    config.instanceHeapSlot,
-                    config.materialTypedHeapSlot,
-                    config.viewHeapSlot,
+                    config.instanceMaterials.slot,
+                    config.instances.slot,
+                    config.materialTyped.slot,
+                    config.view.slot,
                     rayOrigin,
                     bootstrapDirection,
                     geometry

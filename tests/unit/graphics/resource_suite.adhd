@@ -16,6 +16,21 @@
 [cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::WorkspaceAddress")]
 extern usize WorkspaceAddress(in StandaloneGraphWorkspaceLease lease);
 
+[cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifyHostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot")]
+extern b8 VerifyHostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot();
+
+[cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifySubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling")]
+extern b8 VerifySubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling();
+
+[cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifyCommandListSubmissionCallbackFiresOnAcceptAndOnDiscard")]
+extern b8 VerifyCommandListSubmissionCallbackFiresOnAcceptAndOnDiscard();
+
+[cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifyResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes")]
+extern b8 VerifyResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes();
+
+[cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifyCreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait")]
+extern b8 VerifyCreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait();
+
 [cpp_header("<tests/common/value_storage.h>"), cpp_name("::NWB::Tests::BytePrefixText")]
 extern StringView BytePrefixText(in Span<u8> bytes, in usize count);
 
@@ -386,6 +401,36 @@ void VerifyGpuTextureTransferLayoutTests_CompressedPaddedSlicesPreserveTouchedBy
     EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 0, 0, 48, 100, TextureUploadAspect::Color).has_value());
 }
 
+void VerifyGraphicsSync_HostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyHostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot());
+}
+
+void VerifyGraphicsSync_SubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifySubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling());
+}
+
+void VerifyGraphicsSync_CommandListSubmissionCallbackFiresOnAcceptAndOnDiscard(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyCommandListSubmissionCallbackFiresOnAcceptAndOnDiscard());
+}
+
+void VerifyGraphicsSync_ResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes());
+}
+
+void VerifyGraphicsSync_CreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyCreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait());
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -401,6 +446,11 @@ NWB_ADHD_GTEST(SetupUploadGraph, UnknownStateAndCrossFamilySharingKeepUploadCont
 NWB_ADHD_GTEST(StandaloneGraphWorkspacePool, OverlappingLeasesKeepDistinctWorkspacesAndReuseReleasedStorage, VerifyStandaloneGraphWorkspacePool_OverlappingLeasesKeepDistinctWorkspacesAndReuseReleasedStorage)
 NWB_ADHD_GTEST(StandaloneGraphWorkspacePool, ExceptionDiscardsLeaseWithoutBlockingNextSubmission, VerifyStandaloneGraphWorkspacePool_ExceptionDiscardsLeaseWithoutBlockingNextSubmission)
 NWB_ADHD_GTEST(GpuTextureTransferLayoutTests, CompressedPaddedSlicesPreserveTouchedByteBoundary, VerifyGpuTextureTransferLayoutTests_CompressedPaddedSlicesPreserveTouchedByteBoundary)
+NWB_ADHD_GTEST(GraphicsSync, HostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot, VerifyGraphicsSync_HostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot)
+NWB_ADHD_GTEST(GraphicsSync, SubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling, VerifyGraphicsSync_SubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling)
+NWB_ADHD_GTEST(GraphicsSync, CommandListSubmissionCallbackFiresOnAcceptAndOnDiscard, VerifyGraphicsSync_CommandListSubmissionCallbackFiresOnAcceptAndOnDiscard)
+NWB_ADHD_GTEST(GraphicsSync, ResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes, VerifyGraphicsSync_ResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes)
+NWB_ADHD_GTEST(GraphicsSync, CreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait, VerifyGraphicsSync_CreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -14,9 +14,6 @@ extern u64 ComputeFnv64Text(in StringView a0);
 [cpp_name("::Fnv64AppendBool")]
 extern void Fnv64AppendBool(mut u64 a0, in b8 a1);
 
-[cpp_name("::Fnv64AppendBuffer")]
-extern void Fnv64AppendBuffer(mut u64 a0, in auto a1);
-
 [cpp_name("::Fnv64AppendValue")]
 extern void Fnv64AppendValue(mut u64 a0, in auto a1);
 

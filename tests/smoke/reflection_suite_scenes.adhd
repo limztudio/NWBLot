@@ -374,7 +374,7 @@ class ReflectionRoughnessScene{
             mutated = SetSmokeEntityPositionZ(this.m_red, -150.0f, world);
         }
         else if(this.m_case == ReflectionRoughnessCase::Material){
-            mutated = SetSmokeMaterialHalf4(this.m_red, s_ReflectionSurfaceInterfaceName, "runtime.color_tint", VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), world);
+            mutated = SetSmokeMaterialTint(this.m_red, s_ReflectionSurfaceInterfaceName, VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), world);
         }
         else if(this.m_case == ReflectionRoughnessCase::Light){
             mutated = SetSmokeLightColor(this.m_light, VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), world);

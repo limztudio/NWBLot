@@ -2,87 +2,20 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/assets_material/field_types.adhd>
 #include <impl/ecs_render/components.adhd>
-#include <impl/ecs_render/material/instance_override_fields.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class MaterialInstanceOverrideField{
-    public MaterialTypedLayoutField field;
-    public u32 blockByteBegin = 0u;
-    public b8 mutableBlock = false;
-}
+[cpp_header("<global/simd/vector_select.h>"), cpp_name("::BlendMaskedBytes")]
+extern void BlendMaskedBytes(mut Span<u8> inOutDst, in Span<u8> overrideBytes, in Span<u8> maskBytes);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 class MaterialInstanceOverrideApplier{
-    private Expected<MaterialInstanceOverrideField> findField(
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
-        in MaterialInstanceParameter parameter
-    )const{
-        u32 constantBlockByteBegin = 0u;
-        u32 mutableBlockByteBegin = 0u;
-        for(usize blockIndex = 0u; blockIndex < typedLayoutBlocks.size(); ++blockIndex){
-            MaterialTypedLayoutBlock block = typedLayoutBlocks[blockIndex];
-            assert(IsValidMaterialBlockClass(block.blockClass));
-
-            b8 mutableBlock = block.blockClass == MaterialBlockClass::MaterialMutable;
-            u32 blockByteBegin = constantBlockByteBegin;
-            if(mutableBlock){
-                blockByteBegin = mutableBlockByteBegin;
-                assert(block.byteSize <= 0xFFFFFFFFu - mutableBlockByteBegin);
-                mutableBlockByteBegin += block.byteSize;
-            }
-            else{
-                assert(block.byteSize <= 0xFFFFFFFFu - constantBlockByteBegin);
-                constantBlockByteBegin += block.byteSize;
-            }
-
-            if(block.blockName != parameter.blockName)
-                continue;
-
-            usize fieldBegin = cast<usize>(block.fieldBegin);
-            usize fieldCount = cast<usize>(block.fieldCount);
-            assert(fieldBegin <= typedLayoutFields.size() && fieldCount <= typedLayoutFields.size() - fieldBegin);
-
-            for(usize fieldIndex = fieldBegin; fieldIndex < fieldBegin + fieldCount; ++fieldIndex){
-                MaterialTypedLayoutField field = typedLayoutFields[fieldIndex];
-                if(field.fieldName != parameter.fieldName)
-                    continue;
-
-                MaterialInstanceOverrideField outField;
-                outField.field = field;
-                outField.blockByteBegin = blockByteBegin;
-                outField.mutableBlock = mutableBlock;
-                return outField;
-            }
-            break;
-        }
-
-        return MakeUnexpected(Failure());
-    }
-
-    private Expected<MaterialInstanceOverrideField> resolveField(
-        in u32 entityId,
-        in Name materialName,
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
-        in MaterialInstanceParameter parameter
-    )const{
-        const Expected<MaterialInstanceOverrideField> resolvedField = this.findField(typedLayoutBlocks, typedLayoutFields, parameter);
-        if(resolvedField.has_value())
-            return resolvedField.value();
-
-        error("RendererSystem: material instance override '{}' for entity {} is not declared by material '{}'", parameter.parameterName.resolvedText(), entityId, materialName.resolvedText());
-        return MakeUnexpected(Failure());
-    }
-
     private b8 validateInterface(
         in u32 entityId,
         in Name instanceInterface,
@@ -106,164 +39,49 @@ class MaterialInstanceOverrideApplier{
         return true;
     }
 
-    private Expected<u32> validateResolvedFieldByteOffset(
-        in u32 entityId,
-        in Name materialName,
-        in MaterialInstanceParameter parameter,
-        in b8 mutableBlock,
-        in MaterialLayoutFieldType fieldType,
-        in u32 fieldOffset,
-        in u32 blockByteBegin,
-        in usize mutableByteCapacity
-    )const{
-        if(!mutableBlock){
-            error("RendererSystem: material instance override '{}' for entity {} targets material-constant storage", parameter.parameterName.resolvedText(), entityId);
-            return MakeUnexpected(Failure());
-        }
-        if(fieldType != parameter.fieldType){
-            error(
-                "RendererSystem: material instance override '{}' for entity {} type does not match material '{}'"
-                , parameter.parameterName.resolvedText()
-                , entityId
-                , materialName.resolvedText()
-            );
-            return MakeUnexpected(Failure());
-        }
-
-        assert(fieldOffset <= 0xFFFFFFFFu - blockByteBegin);
-        const u32 fieldByteOffset = blockByteBegin + fieldOffset;
-        const u32 fieldByteSize = MaterialLayoutFieldByteSize(fieldType);
-        assert(fieldByteSize != 0u);
-        if(cast<usize>(fieldByteOffset) > mutableByteCapacity || cast<usize>(fieldByteSize) > mutableByteCapacity - cast<usize>(fieldByteOffset)){
-            error("RendererSystem: material instance override '{}' for entity {} exceeds mutable storage for material '{}'", parameter.parameterName.resolvedText(), entityId, materialName.resolvedText());
-            return MakeUnexpected(Failure());
-        }
-        return fieldByteOffset;
-    }
-
-    private Expected<u32> resolveByteOffsetWithLookup(
-        in u32 entityId,
-        in Name materialName,
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
-        in HashMap<MaterialOverrideFieldKey, MaterialOverrideFieldEntry> fieldLookup,
-        in MaterialInstanceParameter parameter,
-        in usize mutableByteCapacity
-    )const{
-        if(parameter.blockName == s_NameNone || parameter.fieldName == s_NameNone){
-            error("RendererSystem: material instance override for entity {} has an invalid parameter name", entityId);
-            return MakeUnexpected(Failure());
-        }
-
-        if(!fieldLookup.empty()){
-            MaterialOverrideFieldKey key;
-            key.blockName = parameter.blockName;
-            key.fieldName = parameter.fieldName;
-            const auto found = fieldLookup.find(key);
-            if(found == fieldLookup.end()){
-                error("RendererSystem: material instance override '{}' for entity {} is not declared by material '{}'", parameter.parameterName.resolvedText(), entityId, materialName.resolvedText());
-                return MakeUnexpected(Failure());
-            }
-            const MaterialOverrideFieldEntry entry = found.value();
-            return this.validateResolvedFieldByteOffset(entityId, materialName, parameter, entry.mutableBlock, entry.fieldType, entry.byteOffset, 0u, mutableByteCapacity);
-        }
-
-        const Expected<MaterialInstanceOverrideField> resolvedField = this.resolveField(entityId, materialName, typedLayoutBlocks, typedLayoutFields, parameter);
-        if(!resolvedField.has_value())
-            return MakeUnexpected(Failure());
-
-        const MaterialTypedLayoutField field = resolvedField.value().field;
-        return this.validateResolvedFieldByteOffset(entityId, materialName, parameter, resolvedField.value().mutableBlock, field.fieldType, field.offset, resolvedField.value().blockByteBegin, mutableByteCapacity);
-    }
-
-    private Array<u8, 16> unpackBytes(in u32x4u value)const{
-        Array<u8, 16> out;
-        Array<u32, 4> lanes;
-        lanes[0u] = value.x;
-        lanes[1u] = value.y;
-        lanes[2u] = value.z;
-        lanes[3u] = value.w;
-        for(usize laneIndex = 0u; laneIndex < 4u; ++laneIndex){
-            const u32 lane = lanes[laneIndex];
-            const usize base = laneIndex * 4u;
-            out[base + 0u] = cast<u8>(lane & 0xFFu);
-            out[base + 1u] = cast<u8>((lane >> 8u) & 0xFFu);
-            out[base + 2u] = cast<u8>((lane >> 16u) & 0xFFu);
-            out[base + 3u] = cast<u8>((lane >> 24u) & 0xFFu);
-        }
-        return out;
-    }
-
-    private void writeBytes(
-        in MaterialInstanceParameter parameter,
-        in u32 fieldByteSize,
-        in u32 byteOffset,
-        mut Span<u8> inOutMutableTypedBytes
-    )const{
-        assert(fieldByteSize != 0u && fieldByteSize <= 16u);
-        const Array<u8, 16> valueBytes = this.unpackBytes(parameter.value);
-        const usize baseOffset = cast<usize>(byteOffset);
-        const usize byteCount = cast<usize>(fieldByteSize);
-        for(usize byteIndex = 0u; byteIndex < byteCount; ++byteIndex)
-            inOutMutableTypedBytes[baseOffset + byteIndex] = valueBytes[byteIndex];
-    }
-
-    public b8 applyWithLookup(
-        in u32 entityId,
-        in Name materialName,
-        in Name materialInterface,
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
-        in HashMap<MaterialOverrideFieldKey, MaterialOverrideFieldEntry> fieldLookup,
-        in MaterialInstanceComponent materialInstance,
-        mut Span<u8> inOutMutableTypedBytes
-    )const{
-        if(!this.validateInterface(entityId, materialInstance.materialInterface, materialName, materialInterface))
-            return false;
-
-        for(in MaterialInstanceParameter parameter : materialInstance.overrides){
-            const Expected<u32> fieldByteOffset = this.resolveByteOffsetWithLookup(
-                entityId,
-                materialName,
-                typedLayoutBlocks,
-                typedLayoutFields,
-                fieldLookup,
-                parameter,
-                inOutMutableTypedBytes.size()
-            );
-            if(!fieldByteOffset.has_value())
-                return false;
-            this.writeBytes(
-                parameter,
-                MaterialLayoutFieldByteSize(parameter.fieldType),
-                fieldByteOffset.value(),
-                inOutMutableTypedBytes
-            );
-        }
-
-        return true;
-    }
-
     public b8 apply(
         in u32 entityId,
         in Name materialName,
         in Name materialInterface,
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
+        in u64 materialTypedLayoutHash,
         in MaterialInstanceComponent materialInstance,
         mut Span<u8> inOutMutableTypedBytes
     )const{
-        const HashMap<MaterialOverrideFieldKey, MaterialOverrideFieldEntry> emptyLookup = HashMap<MaterialOverrideFieldKey, MaterialOverrideFieldEntry>();
-        return this.applyWithLookup(
-            entityId,
-            materialName,
-            materialInterface,
-            typedLayoutBlocks,
-            typedLayoutFields,
-            emptyLookup,
-            materialInstance,
-            inOutMutableTypedBytes
-        );
+        const Span<u8> overrideBytes = materialInstance.mutableOverrideBytes();
+        const Span<u8> overrideMask = materialInstance.mutableOverrideMask();
+        if(overrideBytes.empty() && overrideMask.empty())
+            return true;
+
+        if(!this.validateInterface(entityId, materialInstance.materialInterface, materialName, materialInterface))
+            return false;
+
+        if(materialInstance.typedLayoutHash() == 0u || materialTypedLayoutHash == 0u || materialInstance.typedLayoutHash() != materialTypedLayoutHash){
+            error(
+                "RendererSystem: material instance overrides for entity {} have typed layout hash mismatch for material '{}'"
+                , entityId
+                , materialName.resolvedText()
+            );
+            return false;
+        }
+
+        const usize overrideSize = overrideBytes.size();
+        if(overrideSize != overrideMask.size()){
+            error("RendererSystem: material instance overrides for entity {} have mismatched byte/mask sizes", entityId);
+            return false;
+        }
+
+        if(overrideSize > inOutMutableTypedBytes.size()){
+            error("RendererSystem: material instance overrides for entity {} exceeds mutable storage for material '{}'", entityId, materialName.resolvedText());
+            return false;
+        }
+
+        if(overrideSize != inOutMutableTypedBytes.size()){
+            error("RendererSystem: material instance overrides for entity {} mutable storage byte size mismatch for material '{}'", entityId, materialName.resolvedText());
+            return false;
+        }
+
+        BlendMaskedBytes(inOutMutableTypedBytes, overrideBytes, overrideMask);
+        return true;
     }
 
     public void patchConstantResourceSlot(
@@ -282,4 +100,3 @@ class MaterialInstanceOverrideApplier{
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

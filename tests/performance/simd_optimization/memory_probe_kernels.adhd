@@ -31,7 +31,7 @@ void CandidateCopy<const usize FixedCount>(in ReadAddress source, in usize bytes
     if(separation < count)
         AbortMemoryProbe();
     ByteAddress dst = AssumeProbeAlignment(destination);
-    ByteAddress src = AssumeProbeAlignment(source);
+    ReadAddress src = AssumeProbeReadAlignment(source);
     if(count > 8192u){
         CopyProbeBytes(dst, src, count);
         return;

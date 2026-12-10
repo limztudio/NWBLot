@@ -27,8 +27,6 @@ class SurfelGiLifecycleInputs{
     public u64 cellHeadSnapshotByteSize = 0u;
     public GpuTaskSchedulingHint scheduling;
     public Span<GpuExternalCompletionId> externalDependencies;
-    public GpuTaskExternalStateSource computeStateSource;
-    public GpuTaskExternalStateSource counterStateSource;
     public b8 hasWork = false;
 }
 

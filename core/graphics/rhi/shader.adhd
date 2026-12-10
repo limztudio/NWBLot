@@ -53,9 +53,11 @@ extern class ShaderDesc{
     Name debugName;
     StringView entryName;
     ShaderTypeMask shaderType;
+    u32 requiredWaveSize;
     ShaderDesc setDebugName(...);
     ShaderDesc setEntryName(...);
     ShaderDesc setShaderType(...);
+    ShaderDesc setRequiredWaveSize(...);
 };
 
 [cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderHandle")]
@@ -65,17 +67,26 @@ extern class ShaderHandle{
     mut Shader deref(...)const;
 };
 
-[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderLibraryHandle")]
-extern class ShaderLibraryHandle{
-    b8 valid(...)const;
-    u32 reset(...);
-    mut ShaderLibrary deref(...)const;
-};
-
 [cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderSpecialization")]
 extern class ShaderSpecialization{
     u32 constantID;
+    u32 rawBits()const;
 };
+
+[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderSpecialization::FromBool")]
+extern ShaderSpecialization MakeShaderSpecBool(in u32 constantID, in b8 value);
+
+[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderSpecialization::FromI32")]
+extern ShaderSpecialization MakeShaderSpecI32(in u32 constantID, in i32 value);
+
+[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderSpecialization::FromU32")]
+extern ShaderSpecialization MakeShaderSpecU32(in u32 constantID, in u32 value);
+
+[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::ShaderSpecialization::FromF32")]
+extern ShaderSpecialization MakeShaderSpecF32(in u32 constantID, in f32 value);
+
+[cpp_header("<core/graphics/rhi/shader.h>"), cpp_name("::NWB::Core::HashShaderSpecializations")]
+extern u64 HashShaderSpecializations(in Span<ShaderSpecialization> constants);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

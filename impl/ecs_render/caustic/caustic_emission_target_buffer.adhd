@@ -25,6 +25,10 @@ class CausticEmissionTargetBuffer{
         return this.storage.owned.descriptor.descriptor;
     }
 
+    public in GpuBuffer<CausticEmissionTarget> handle()const{
+        return this.storage.owned.handle();
+    }
+
     public usize capacity()const{
         return cast<usize>(this.storage.capacity);
     }

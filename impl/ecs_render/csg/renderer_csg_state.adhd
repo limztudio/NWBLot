@@ -2,7 +2,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_csg/frame_types.adhd>
+#include <impl/ecs_render/csg/context_types.adhd>
 #include <impl/ecs_render/csg/work_region.adhd>
 
 
@@ -10,9 +12,6 @@
 
 
 class RendererCsgState : NoCopy{
-    public BindingLayoutHandle m_clipBindingLayout = BindingLayoutHandle();
-    public ShaderHandle m_intervalCapFillPixelShader = ShaderHandle();
-    public ShaderHandle m_refractionCapFillPixelShader = ShaderHandle();
     public GraphicsPipelineHandle m_intervalCapFillPipeline = GraphicsPipelineHandle();
     public GraphicsPipelineHandle m_refractionCapFillPipeline = GraphicsPipelineHandle();
     public BufferHandle m_receiverRangeBuffer = BufferHandle();
@@ -26,13 +25,10 @@ class RendererCsgState : NoCopy{
     public GpuDescriptorHandle m_receiverRangeBufferHeapHandle = GpuDescriptorHandle();
     public GpuDescriptorHandle m_cutterBufferHeapHandle = GpuDescriptorHandle();
     public GpuDescriptorHandle m_clipContextSlotsHeapHandle = GpuDescriptorHandle();
-    public GpuDescriptorHandle m_intervalSampleStateHeapHandle = GpuDescriptorHandle();
+    public GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>> m_intervalSampleStateHeapHandle = GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>>();
     public b8 m_frameStateCacheValid = false;
 
     public void invalidateResources(){
-        this.m_clipBindingLayout.reset();
-        this.m_intervalCapFillPixelShader.reset();
-        this.m_refractionCapFillPixelShader.reset();
         this.m_intervalCapFillPipeline.reset();
         this.m_refractionCapFillPipeline.reset();
         this.m_receiverRangeBuffer.reset();
@@ -42,7 +38,7 @@ class RendererCsgState : NoCopy{
         this.m_cutterBufferHeapHandle = GpuDescriptorHandle();
         this.m_clipContextSlotsHeapHandle = GpuDescriptorHandle();
         this.m_intervalSampleStateBuffer.reset();
-        this.m_intervalSampleStateHeapHandle = GpuDescriptorHandle();
+        this.m_intervalSampleStateHeapHandle = GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>>();
         this.m_frameStateCacheSignature = CsgFrameStateCacheSignature();
         this.m_frameStateCache = CsgFrameState();
         this.m_receiverRangeBufferCapacity = 0u;

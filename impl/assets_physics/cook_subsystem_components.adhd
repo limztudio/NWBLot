@@ -935,7 +935,13 @@ Expected<GpuRenderTransformExportComponentCookEntry> ParseGpuRenderTransformExpo
                 return true;
             }
             if(key == "sub_target_index") return ReadPhysicsU32Value(file, fieldVal, s_GpuRenderTransformExportComponentDiagnosticPrefix, key, entry.component.subTargetIndex);
-            if(key == "flags") return ReadPhysicsU32Value(file, fieldVal, s_GpuRenderTransformExportComponentDiagnosticPrefix, key, entry.component.flags);
+            if(key == "flags"){
+                u32 rawFlags = 0u;
+                if(!ReadPhysicsU32Value(file, fieldVal, s_GpuRenderTransformExportComponentDiagnosticPrefix, key, rawFlags))
+                    return false;
+                entry.component.flags = cast<GpuRenderTransformExportFlags>(rawFlags);
+                return true;
+            }
             if(key == "local_scale"){
                 const Expected<f32x4> v = ReadPhysicsFloat3AsF32x4(file, fieldVal, s_GpuRenderTransformExportComponentDiagnosticPrefix, key, 0.0f);
                 if(!v.has_value()) return false;

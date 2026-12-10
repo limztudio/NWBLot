@@ -21,6 +21,28 @@ struct SizedFileCreateFailure{
     b8 created;
 };
 
+namespace FileIoDetail{
+
+#if defined(FOUNDATION_PLATFORM_WINDOWS)
+[[nodiscard]] inline ErrorCode SetNativeFileSize(const HANDLE handle, const u64 size)noexcept{
+    LARGE_INTEGER end{};
+    end.QuadPart = static_cast<LONGLONG>(size);
+    if(!SetFilePointerEx(handle, end, nullptr, FILE_BEGIN) || !SetEndOfFile(handle))
+        return LastSystemError();
+    return {};
+}
+#else
+[[nodiscard]] inline ErrorCode SetNativeFileSize(const int descriptor, const u64 size)noexcept{
+    while(ftruncate(descriptor, static_cast<off_t>(size)) != 0){
+        if(errno != EINTR)
+            return LastSystemError();
+    }
+    return {};
+}
+#endif
+
+};
+
 template<typename ArenaT>
 [[nodiscard]] inline Expected<void, SizedFileCreateFailure> CreateSizedFileExclusive(const Path<ArenaT>& path, const u64 size)noexcept{
 #if defined(FOUNDATION_PLATFORM_WINDOWS)
@@ -29,11 +51,7 @@ template<typename ArenaT>
     const HANDLE handle = CreateFile(path.c_str(), GENERIC_WRITE, 0u, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if(handle == INVALID_HANDLE_VALUE)
         return MakeUnexpected(SizedFileCreateFailure{ LastSystemError(), false });
-    ErrorCode error;
-    LARGE_INTEGER end{};
-    end.QuadPart = static_cast<LONGLONG>(size);
-    if(!SetFilePointerEx(handle, end, nullptr, FILE_BEGIN) || !SetEndOfFile(handle))
-        error = LastSystemError();
+    ErrorCode error = FileIoDetail::SetNativeFileSize(handle, size);
     if(!CloseHandle(handle) && !error)
         error = LastSystemError();
 #else
@@ -43,13 +61,7 @@ template<typename ArenaT>
     const int descriptor = open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, s_NewSegmentMode);
     if(descriptor < 0)
         return MakeUnexpected(SizedFileCreateFailure{ LastSystemError(), false });
-    ErrorCode error;
-    while(ftruncate(descriptor, static_cast<off_t>(size)) != 0){
-        if(errno != EINTR){
-            error = LastSystemError();
-            break;
-        }
-    }
+    ErrorCode error = FileIoDetail::SetNativeFileSize(descriptor, size);
     if(close(descriptor) != 0 && !error)
         error = LastSystemError();
 #endif

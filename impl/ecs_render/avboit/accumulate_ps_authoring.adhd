@@ -19,7 +19,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include_generated "deferred/generated/bxdf_dispatch.adhd"
+#include "impl/ecs_render/deferred/bxdf_dispatch.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -101,7 +101,7 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
         const VectorSingle worldPosition = VectorSingle(input.worldPosition.x, input.worldPosition.y, input.worldPosition.z, 0.0f);
         const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.sceneShading);
         const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-        const VectorHalf indirect = NwbBxdfIndirectIrradiance(worldPosition, surfaceNormal);
+        const VectorHalf indirect = NwbBxdfIndirectIrradiance(surfaceNormal);
 
         NwbBxdfSurface bxdfSurface;
         bxdfSurface.baseColor = f16x4(surface.albedo.x, surface.albedo.y, surface.albedo.z, 0.0h);
@@ -131,6 +131,14 @@ NwbAvboitAccumulatePixelOutput NwbAvboitAccumulatePsMain<TProvider : INwbMateria
         output.accumExtinction = f32x4(0.0f);
     }
     return output;
+}
+
+[gpu_pipeline]
+class NwbAvboitAccumulatePipeline<TProvider : INwbMaterialSurfaceProvider>{
+    public NwbAvboitAccumulatePixelOutput fragment(in NwbAvboitAccumulatePixelInput input, in NwbAvboitDrawPushConstants push){
+        const TProvider provider = TProvider();
+        return NwbAvboitAccumulatePsMain<TProvider>(provider, input, push);
+    }
 }
 
 

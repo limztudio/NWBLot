@@ -104,6 +104,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     { "WavePrefixCountBits", 1u },
                     { "WaveActiveAllTrue",   2u },
                     { "WaveActiveAnyTrue",   3u },
+                    { "WaveActiveBallot",    4u },
                 };
                 for(const WaveBoolDesc& wb : s_WaveBoolOps){
                     if(callee == wb.name && expr.arguments.size() == 1u && expr.arguments[0]){
@@ -133,20 +134,50 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     out.append(")))");
                     return true;
                 }
-                struct WaveReduceDesc final{ MStringView name; u32 baseOp; b8 supportsTypedInt; };
-                static constexpr WaveReduceDesc s_WaveReduceOps[] = {
-                    { "WaveActiveSum",    0u, true  },
-                    { "WaveActiveMin",    1u, true  },
-                    { "WaveActiveMax",    2u, true  },
-                    { "WaveActiveBitOr",  3u, false },
-                    { "WaveActiveBitAnd", 4u, false },
+                if(callee == "QuadReadLaneAt" && expr.arguments.size() == 2u && expr.arguments[0] && expr.arguments[1]){
+                    appendWaveSitePrefix("co_await ::__hidden_gpu_span::QuadReadLane<WaveSize>");
+                    out.append(", ");
+                    emitWaveValueArg(*expr.arguments[0]);
+                    out.append(", static_cast<::u32>(");
+                    m_emitter.emitExpr(out, *expr.arguments[1]);
+                    out.append(")))");
+                    return true;
+                }
+                struct QuadAcrossDesc final{ MStringView name; u32 mask; };
+                static constexpr QuadAcrossDesc s_QuadAcrossOps[] = {
+                    { "QuadReadAcrossX",        1u },
+                    { "QuadReadAcrossY",        2u },
+                    { "QuadReadAcrossDiagonal", 3u },
                 };
-                for(const WaveReduceDesc& wr : s_WaveReduceOps){
-                    if(callee == wr.name && expr.arguments.size() == 1u && expr.arguments[0]){
-                        u32 opCode = wr.baseOp;
-                        if(wr.supportsTypedInt && IsIntSimdType(expr.resolvedSimdType))
-                            opCode += IsSignedIntSimdType(expr.resolvedSimdType) ? 5u : 8u;
-                        out.append("(co_await ::__hidden_gpu_span::WaveReduceOp<");
+                for(const QuadAcrossDesc& qa : s_QuadAcrossOps){
+                    if(callee == qa.name && expr.arguments.size() == 1u && expr.arguments[0]){
+                        appendWaveSitePrefix("co_await ::__hidden_gpu_span::QuadReadAcross<WaveSize>");
+                        out.append(", ");
+                        emitWaveValueArg(*expr.arguments[0]);
+                        out.append(", ");
+                        AppendUnsignedDecimal(out, qa.mask);
+                        out.append("u))");
+                        return true;
+                    }
+                }
+                struct WaveLaneOpDesc final{ MStringView name; MStringView helperFn; u32 floatOp; u32 signedIntOp; u32 unsignedIntOp; };
+                static constexpr WaveLaneOpDesc s_WaveLaneOps[] = {
+                    { "WaveActiveSum",     "WaveReduceOp", 0u,  5u,  8u  },
+                    { "WaveActiveMin",     "WaveReduceOp", 1u,  6u,  9u  },
+                    { "WaveActiveMax",     "WaveReduceOp", 2u,  7u,  10u },
+                    { "WaveActiveBitOr",   "WaveReduceOp", 3u,  3u,  3u  },
+                    { "WaveActiveBitAnd",  "WaveReduceOp", 4u,  4u,  4u  },
+                    { "WaveActiveProduct", "WaveReduceOp", 11u, 12u, 12u },
+                    { "WaveActiveBitXor",  "WaveReduceOp", 13u, 13u, 13u },
+                    { "WavePrefixSum",     "WavePrefixOp", 0u,  5u,  8u  },
+                    { "WavePrefixProduct", "WavePrefixOp", 11u, 12u, 12u },
+                };
+                for(const WaveLaneOpDesc& wl : s_WaveLaneOps){
+                    if(callee == wl.name && expr.arguments.size() == 1u && expr.arguments[0]){
+                        u32 opCode = wl.floatOp;
+                        if(IsIntSimdType(expr.resolvedSimdType))
+                            opCode = IsSignedIntSimdType(expr.resolvedSimdType) ? wl.signedIntOp : wl.unsignedIntOp;
+                        out.append("(co_await ::__hidden_gpu_span::").append(wl.helperFn.data(), wl.helperFn.size()).append("<");
                         AppendUnsignedDecimal(out, opCode);
                         out.append(">(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                         AppendUnsignedDecimal(out, siteId);
@@ -361,9 +392,9 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
             return true;
         }
         if(specialFn == SpecialFunctionKind::Rsqrt && expr.arguments.size() == 1u && expr.arguments[0] && expr.resolvedSimdType.empty()){
-            out.append("(static_cast<decltype(");
+            out.append("(static_cast<::std::remove_cvref_t<decltype(");
             m_emitter.emitExpr(out, *expr.arguments[0]);
-            out.append(")>(1) / ");
+            out.append(")>>(1) / ");
             out.append(CodegenSymbols::s_SqrtFunc.data(), CodegenSymbols::s_SqrtFunc.size());
             m_emitter.emitExpr(out, *expr.arguments[0]);
             out.append("))");

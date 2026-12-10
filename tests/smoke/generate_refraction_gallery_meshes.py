@@ -19,41 +19,16 @@ from dataclasses import dataclass, field
 import math
 from pathlib import Path
 
+from smoke_vec3 import Vec3, add, cross, dot, mul, sub, unit
+
 LIT_N = "\n"
 LIT_MAIN = "__main__"
 LIT_UTF_8 = "utf-8"
 LIT_STORE_TRUE = "store_true"
 
 
-Vec3 = tuple[float, float, float]
 Triangle = tuple[int, int, int]
 ROOT = Path(__file__).resolve().parent / "assets" / "meshes"
-
-
-def add(a: Vec3, b: Vec3) -> Vec3:
-    return tuple(x + y for x, y in zip(a, b))
-
-
-def sub(a: Vec3, b: Vec3) -> Vec3:
-    return tuple(x - y for x, y in zip(a, b))
-
-
-def mul(a: Vec3, scale: float) -> Vec3:
-    return tuple(x * scale for x in a)
-
-
-def dot(a: Vec3, b: Vec3) -> float:
-    return sum(x * y for x, y in zip(a, b))
-
-
-def cross(a: Vec3, b: Vec3) -> Vec3:
-    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
-
-
-def unit(value: Vec3) -> Vec3:
-    length = math.sqrt(dot(value, value))
-    assert length > 1e-12
-    return mul(value, 1.0 / length)
 
 
 @dataclass
@@ -69,8 +44,8 @@ class Mesh:
         ref = len(self.vertex_refs)
         self.vertex_refs.append((len(self.positions), len(self.normals), len(self.tangents), len(self.uv0), 0))
         self.positions.append(position)
-        self.normals.append(unit(normal))
-        self.tangents.append((*unit(tangent), 1.0))
+        self.normals.append(unit(normal, min_length=1e-12))
+        self.tangents.append((*unit(tangent, min_length=1e-12), 1.0))
         self.uv0.append(uv)
         return ref
 
@@ -83,7 +58,7 @@ class Mesh:
 
     def flat_polygon(self, position_indices: list[int], uvs: list[tuple[float, float]]) -> None:
         points = [self.positions[index] for index in position_indices]
-        normal = unit(cross(sub(points[1], points[0]), sub(points[2], points[0])))
+        normal = unit(cross(sub(points[1], points[0]), sub(points[2], points[0])), min_length=1e-12)
         center = mul(tuple(sum(point[axis] for point in points) for axis in range(3)), 1.0 / len(points))
         if dot(normal, center) < 0.0:
             position_indices = list(reversed(position_indices))
@@ -92,7 +67,7 @@ class Mesh:
             normal = mul(normal, -1.0)
         normal_index, tangent_index = len(self.normals), len(self.tangents)
         self.normals.append(normal)
-        self.tangents.append((*unit(sub(points[1], points[0])), 1.0))
+        self.tangents.append((*unit(sub(points[1], points[0]), min_length=1e-12), 1.0))
         refs = []
         for position_index, uv in zip(position_indices, uvs):
             refs.append(len(self.vertex_refs))

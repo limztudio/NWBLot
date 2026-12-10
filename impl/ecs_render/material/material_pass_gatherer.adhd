@@ -9,6 +9,7 @@
 #include <impl/ecs_render/material/instance_typed_ranges.adhd>
 #include <impl/ecs_render/material/material_internal.adhd>
 #include <impl/ecs_render/material/renderer_draw_types.adhd>
+#include <impl/ecs_render/mesh/mesh_view_state_policy.adhd>
 #include <impl/ecs_render/mesh/emulation_vs.adhd>
 
 
@@ -198,14 +199,11 @@ class MaterialDrawGather{
         if(this.m_pass == MaterialPipelinePass::CsgReceiverSurface && !clipActive)
             return lookup.has_value() && this.appendInstance(entity, material, mesh, transform, true).has_value();
 
-        Name evaluator = s_NameNone;
         u64 revision = 0u;
-        if(clipActive){
-            evaluator = clip.value().evaluatorVariant;
+        if(clipActive)
             revision = this.m_registry.revision();
-        }
         in FramebufferInfoEx framebufferInfo = this.m_framebuffer.getFramebufferInfo();
-        const MaterialPipelineKey key = BuildMaterialPassPipelineKey(material.materialName, FramebufferInfo(framebufferInfo), this.m_pass, material.twoSided, clipActive, evaluator, revision);
+        const MaterialPipelineKey key = BuildMaterialPassPipelineKey(material.materialName, FramebufferInfo(framebufferInfo), this.m_pass, material.twoSided, clipActive, revision);
         const auto primary = this.pipeline(material, key);
         if(!primary.has_value() || !this.prepareGeometry(mesh, primary.value()))
             return false;
@@ -437,12 +435,9 @@ class TransparentBatchGatherState : NoCopy{
         }
         const b8 clipActive = clip.has_value() && clip.value().cutterCount > 0u;
 
-        Name evaluator = s_NameNone;
         u64 revision = 0u;
-        if(clipActive){
-            evaluator = clip.value().evaluatorVariant;
+        if(clipActive)
             revision = this.registry.revision();
-        }
 
         const usize passCount = this.passes.size();
         in SharedPool snapshotPool = this.system.materialState().m_drawSnapshotPool;
@@ -467,7 +462,7 @@ class TransparentBatchGatherState : NoCopy{
                 continue;
             }
             in FramebufferInfoEx fbInfo = this.passes[p].framebuffer.deref().getFramebufferInfo();
-            const MaterialPipelineKey key = BuildMaterialPassPipelineKey(material.materialName, FramebufferInfo(fbInfo), pass, material.twoSided, clipActive, evaluator, revision);
+            const MaterialPipelineKey key = BuildMaterialPassPipelineKey(material.materialName, FramebufferInfo(fbInfo), pass, material.twoSided, clipActive, revision);
             const auto primary = this.system.createRendererPipeline(material, key, this.passes[p].framebuffer.deref());
             if(!primary.has_value() || !PrepareMaterialPassGeometry(this.meshes, RendererResourceLookupMode::CreateMissing, mesh, primary.value())){
                 this.fallbackPass[p] = true;
@@ -587,7 +582,6 @@ MaterialPipelineKey BuildMaterialPassPipelineKey(
     in MaterialPipelinePass pass,
     in b8 materialTwoSided,
     in b8 csgClipActive,
-    in Name csgEvaluatorVariant,
     in u64 csgShapeRegistryRevision
 ){
     MaterialPipelineKey key;
@@ -597,7 +591,6 @@ MaterialPipelineKey BuildMaterialPassPipelineKey(
     key.twoSided = materialTwoSided;
     if(csgClipActive){
         key.csgMode = MaterialPipelineCsgMode::ClipOnly;
-        key.csgEvaluatorVariant = csgEvaluatorVariant;
         key.csgShapeRegistryRevision = csgShapeRegistryRevision;
         key.twoSided = true;
     }
@@ -778,7 +771,7 @@ b8 MatchesPreparedPassCacheSlot(
         return true;
     if(slot.hasMeshView != meshViewState.has_value())
         return false;
-    return !slot.hasMeshView || slot.meshViewBytes == bit_cast<Array<u8, s_MeshViewGpuDataBytes>>(meshViewState.value());
+    return !slot.hasMeshView || MeshViewStatePolicy().equalViewStateBits(slot.meshView, meshViewState.value());
 }
 
 void StampPreparedPassCacheSlot(
@@ -796,7 +789,7 @@ void StampPreparedPassCacheSlot(
     slot.csgFrameState = csgFrameState;
     slot.hasMeshView = meshViewState.has_value();
     if(meshViewState.has_value())
-        slot.meshViewBytes = bit_cast<Array<u8, s_MeshViewGpuDataBytes>>(meshViewState.value());
+        slot.meshView = meshViewState.value();
     slot.transparent = transparent;
     slot.usesSharedTransparentStreams = usesSharedTransparentStreams;
     slot.valid = true;
@@ -1126,26 +1119,11 @@ b8 RendererMaterialSystem::prepareTransparentMaterialPassesImpl(
     return allReady;
 }
 
-Expected<BindingLayoutHandle> RendererMaterialSystem::prepareMaterialPassBindingLayout(){
-    if(!EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), sizeof(NwbAvboitDrawPushConstants), ShaderTypeMask::All, this.m_materialState.m_materialPassBindingLayout)){
-        error("RendererSystem: failed to create the shared material-pass push-constant layout");
-        return MakeUnexpected(Failure());
-    }
-    return this.m_materialState.m_materialPassBindingLayout;
-}
-
-b8 RendererMaterialSystem::prepareMeshComputeBindingLayout(){
-    if(!EnsurePushConstantBindingLayout(this.m_graphics.getDevice(), sizeof(NwbMeshIndexedPushConstants), ShaderTypeMask::Compute, this.m_materialState.m_computeBindingLayout)){
+b8 RendererMaterialSystem::createComputeEmulationResources(){
+    if(!this.m_kernelPipelineCache.ensureBindingLayout()){
         error("RendererSystem: failed to create compute-emulation binding layout");
         return false;
     }
-
-    return true;
-}
-
-b8 RendererMaterialSystem::createComputeEmulationResources(){
-    if(!this.prepareMeshComputeBindingLayout())
-        return false;
 
     if(!this.m_materialState.m_emulationVertexShader.valid()){
         if(!this.m_shaderSystem.loadShader<VertexShader, MeshSubsystem>(AssetRef<VertexShader>(GpuShaderId(MeshEmulationVertexPipeline, "vertex")), s_ShaderArchiveDefaultVariant, s_MeshEmulationVsDebugName, this.m_materialState.m_emulationVertexShader))
@@ -1153,16 +1131,10 @@ b8 RendererMaterialSystem::createComputeEmulationResources(){
     }
 
     if(!this.m_materialState.m_emulationInputLayout.valid()){
-        Array<VertexAttributeDesc, 6u> attributes;
-        SetEmulatedVertexAttribute(Format::RGBA32_FLOAT, s_ShaderMeshEmulationVertexPositionByteOffset, "POSITION", attributes[s_ShaderMeshEmulationVertexPositionLocation]);
-        SetEmulatedVertexAttribute(Format::RGBA16_FLOAT, s_ShaderMeshEmulationVertexNormalByteOffset, "NORMAL", attributes[s_ShaderMeshEmulationVertexNormalLocation]);
-        SetEmulatedVertexAttribute(Format::RGBA16_FLOAT, s_ShaderMeshEmulationVertexTangentByteOffset, "TANGENT", attributes[s_ShaderMeshEmulationVertexTangentLocation]);
-        SetEmulatedVertexAttribute(Format::RG32_FLOAT, s_ShaderMeshEmulationVertexUv0ByteOffset, "TEXCOORD", attributes[s_ShaderMeshEmulationVertexUv0Location]);
-        SetEmulatedVertexAttribute(Format::RGBA16_FLOAT, s_ShaderMeshEmulationVertexColorByteOffset, "COLOR", attributes[s_ShaderMeshEmulationVertexColorLocation]);
-        SetEmulatedVertexAttribute(Format::RGBA32_FLOAT, s_ShaderMeshEmulationVertexWorldPositionByteOffset, "POSITION1", attributes[s_ShaderMeshEmulationVertexWorldPositionLocation]);
+        const auto attributes = GpuBuildVertexAttributes<VertexAttributeDesc, Format>(MeshEmulationVertexPipeline, s_ShaderMeshEmulationVertexBufferIndex);
 
         mut Device device = this.m_graphics.getDevice();
-        auto emulationInputLayoutResult = device.createInputLayout(attributes, this.m_materialState.m_emulationVertexShader.deref());
+        auto emulationInputLayoutResult = device.createInputLayout(attributes);
         if(emulationInputLayoutResult.has_value())
             this.m_materialState.m_emulationInputLayout = emulationInputLayoutResult.value();
         else

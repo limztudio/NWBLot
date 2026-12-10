@@ -40,32 +40,27 @@ namespace GpuCommandIrWireOpcode{
         SetGraphicsState = s_GpuCommandIrWireOpcodeSetGraphicsStateBase,
         Draw,
         DrawIndexed,
-        DrawIndirect,
         SetComputeState,
         Dispatch,
         DispatchIndirect,
-        SetRayTracingState,
-        DispatchRays,
         CopyBuffer,
         CopyTexture,
         ClearBuffer,
         ClearTexture,
-        LocalMemoryBarrier,
-        BeginMarker,
-        EndMarker,
         ClearTextureRectUInt,
         UploadBuffer,
         UploadTexture,
         BindGraphicsHeap,
         SetPushConstants,
         EndRenderPass,
+        BindComputeHeap,
 
         kCount,
     };
 };
 
 inline constexpr u32 s_GpuCommandIrStreamMagic = 0x4E574349u;
-inline constexpr u16 s_GpuCommandIrStreamVersion = 5u;
+inline constexpr u16 s_GpuCommandIrStreamVersion = 6u;
 
 #pragma pack(push, 1)
 struct GpuCommandIrStreamHeaderPrefix{
@@ -313,7 +308,10 @@ struct GpuCommandIrDecodedRecord;
 struct GpuCommandIrRasterStateDesc;
 struct GpuCommandIrRasterStateOwner;
 struct GpuCommandIrRasterHeapOwner;
-struct GpuCommandIrRasterOwnerTable;
+struct GpuCommandIrComputeStateDesc;
+struct GpuCommandIrComputeStateOwner;
+struct GpuCommandIrComputeHeapOwner;
+struct GpuCommandIrOwnerTable;
 class GpuCommandIrOwnerAnchor;
 
 namespace GpuCommandIrStreamReadStatus{
@@ -361,6 +359,23 @@ public:
     }
 };
 
+namespace GpuCommandIrDetail{
+
+struct GpuCommandIrStreamCursorState{
+    BinaryByteView commandBytes;
+    BinaryByteView blobBytes;
+    GpuCommandIrStreamValidationResult validation;
+    usize cursor = 0u;
+    usize payloadEnd = 0u;
+    usize nextBlobOffset = 0u;
+    u64 graphGeneration = 0u;
+    u64 planGeneration = 0u;
+    u64 recordCount = 0u;
+    u64 nextRecordIndex = 0u;
+};
+
+};
+
 class GpuCommandIrStreamReader final : NoCopy{
 public:
     explicit GpuCommandIrStreamReader(BinaryByteView bytes)noexcept;
@@ -370,13 +385,13 @@ public:
 public:
     [[nodiscard]] Expected<GpuCommandIrBuiltinTaskRecord, GpuCommandIrStreamReadStatus::Enum> nextBuiltinTask()noexcept;
     [[nodiscard]] Expected<GpuCommandIrDecodedRecord, GpuCommandIrStreamReadStatus::Enum> next()noexcept;
-    [[nodiscard]] const GpuCommandIrStreamValidationResult& validation()const noexcept{ return m_validation; }
+    [[nodiscard]] const GpuCommandIrStreamValidationResult& validation()const noexcept{ return m_state.validation; }
 
-    [[nodiscard]] u64 graphGeneration()const noexcept{ return m_graphGeneration; }
+    [[nodiscard]] u64 graphGeneration()const noexcept{ return m_state.graphGeneration; }
 
-    [[nodiscard]] u64 planGeneration()const noexcept{ return m_planGeneration; }
+    [[nodiscard]] u64 planGeneration()const noexcept{ return m_state.planGeneration; }
 
-    [[nodiscard]] u64 recordCount()const noexcept{ return m_recordCount; }
+    [[nodiscard]] u64 recordCount()const noexcept{ return m_state.recordCount; }
     [[nodiscard]] BinaryByteView blobBytes()const noexcept;
 
 
@@ -385,16 +400,7 @@ private:
 
 
 private:
-    BinaryByteView m_commandBytes;
-    BinaryByteView m_blobBytes;
-    GpuCommandIrStreamValidationResult m_validation;
-    usize m_cursor = 0u;
-    usize m_payloadEnd = 0u;
-    usize m_nextBlobOffset = 0u;
-    u64 m_graphGeneration = 0u;
-    u64 m_planGeneration = 0u;
-    u64 m_recordCount = 0u;
-    u64 m_nextRecordIndex = 0u;
+    GpuCommandIrDetail::GpuCommandIrStreamCursorState m_state;
 };
 
 [[nodiscard]] GpuCommandIrStreamValidationResult ValidateGpuCommandIrStream(BinaryByteView bytes)noexcept;
@@ -422,6 +428,8 @@ private:
     usize m_blobSize = 0u;
     usize m_rasterStateOwnerCount = 0u;
     usize m_rasterHeapOwnerCount = 0u;
+    usize m_computeStateOwnerCount = 0u;
+    usize m_computeHeapOwnerCount = 0u;
 };
 
 class GpuCommandIrOwnedStream final : NoCopy{
@@ -436,7 +444,7 @@ public:
     GpuCommandIrOwnedStream(GpuCommandIrOwnedStream&& other)noexcept
         : m_arena(other.m_arena)
         , m_bytes(Move(other.m_bytes))
-        , m_rasterOwners(Exchange(other.m_rasterOwners, nullptr))
+        , m_owners(Exchange(other.m_owners, nullptr))
     {}
     ~GpuCommandIrOwnedStream()noexcept;
 
@@ -445,13 +453,15 @@ public:
     [[nodiscard]] BinaryByteView bytes()const noexcept{ return BinaryByteView{ m_bytes.data(), m_bytes.size() }; }
     [[nodiscard]] const GpuCommandIrRasterStateOwner* rasterStateOwner(u32 index)const noexcept;
     [[nodiscard]] const GpuCommandIrRasterHeapOwner* rasterHeapOwner(u32 index)const noexcept;
-    [[nodiscard]] const GpuCommandIrRasterOwnerTable* rasterOwners()const noexcept{ return m_rasterOwners; }
+    [[nodiscard]] const GpuCommandIrComputeStateOwner* computeStateOwner(u32 index)const noexcept;
+    [[nodiscard]] const GpuCommandIrComputeHeapOwner* computeHeapOwner(u32 index)const noexcept;
+    [[nodiscard]] const GpuCommandIrOwnerTable* owners()const noexcept{ return m_owners; }
 
 
 private:
     GraphicsArena& m_arena;
     GraphicsBytes m_bytes;
-    GpuCommandIrRasterOwnerTable* m_rasterOwners = nullptr;
+    GpuCommandIrOwnerTable* m_owners = nullptr;
 };
 
 namespace GpuCommandIrReplayError{
@@ -490,6 +500,10 @@ namespace GpuCommandIrReplayError{
         InvalidRasterState,
         InvalidRasterDraw,
         InvalidRasterOwner,
+        MissingComputeCapability,
+        InvalidComputeState,
+        InvalidComputeDispatch,
+        InvalidComputeOwner,
     };
 };
 
@@ -535,7 +549,9 @@ public:
     [[nodiscard]] BinaryByteView rawBlobBytes()const noexcept{ return BinaryByteView{ m_blobBytes.data(), m_blobBytes.size() }; }
     [[nodiscard]] const GpuCommandIrRasterStateOwner* rasterStateOwner(u32 index)const noexcept;
     [[nodiscard]] const GpuCommandIrRasterHeapOwner* rasterHeapOwner(u32 index)const noexcept;
-    [[nodiscard]] const GpuCommandIrRasterOwnerTable* rasterOwners()const noexcept{ return m_rasterOwners; }
+    [[nodiscard]] const GpuCommandIrComputeStateOwner* computeStateOwner(u32 index)const noexcept;
+    [[nodiscard]] const GpuCommandIrComputeHeapOwner* computeHeapOwner(u32 index)const noexcept;
+    [[nodiscard]] const GpuCommandIrOwnerTable* owners()const noexcept{ return m_owners; }
     [[nodiscard]] Expected<GpuCommandIrOwnedStream> exportOwned(GraphicsArena& arena)const;
     [[nodiscard]] Expected<GpuCommandIrOwnedStream> exportOwned()const{ return exportOwned(m_arena); }
     [[nodiscard]] GraphicsArena& ownerArena()const noexcept{ return m_arena; }
@@ -563,6 +579,53 @@ public:
     ){
         return captureBindGraphicsHeap(heap, m_arena, task, packet, queue, pipeline, pipelineOwner, descriptorOwner);
     }
+    [[nodiscard]] b8 captureSetComputeState(GpuTaskId task, GpuSubmissionPacketId packet, GpuPhysicalQueueId queue, const GpuCommandIrComputeStateDesc& state);
+    [[nodiscard]] b8 captureBindComputeHeap(
+        GpuDescriptorHeap& heap,
+        GraphicsArena& ownerArena,
+        GpuTaskId task,
+        GpuSubmissionPacketId packet,
+        GpuPhysicalQueueId queue,
+        GpuGraphPipelineId pipeline,
+        const ComputePipelineHandle& pipelineOwner,
+        Span<const GpuDescriptorHandle> accelStructHandles,
+        const GpuCommandIrOwnerAnchor& descriptorOwner
+    );
+    [[nodiscard]] b8 captureBindComputeHeap(
+        GpuDescriptorHeap& heap,
+        GraphicsArena& ownerArena,
+        GpuTaskId task,
+        GpuSubmissionPacketId packet,
+        GpuPhysicalQueueId queue,
+        GpuGraphPipelineId pipeline,
+        const ComputePipelineHandle& pipelineOwner,
+        Span<const GpuDescriptorHandle> accelStructHandles = {}
+    );
+    [[nodiscard]] b8 captureBindComputeHeap(
+        GpuDescriptorHeap& heap,
+        GpuTaskId task,
+        GpuSubmissionPacketId packet,
+        GpuPhysicalQueueId queue,
+        GpuGraphPipelineId pipeline,
+        const ComputePipelineHandle& pipelineOwner,
+        Span<const GpuDescriptorHandle> accelStructHandles,
+        const GpuCommandIrOwnerAnchor& descriptorOwner
+    ){
+        return captureBindComputeHeap(heap, m_arena, task, packet, queue, pipeline, pipelineOwner, accelStructHandles, descriptorOwner);
+    }
+    [[nodiscard]] b8 captureBindComputeHeap(
+        GpuDescriptorHeap& heap,
+        GpuTaskId task,
+        GpuSubmissionPacketId packet,
+        GpuPhysicalQueueId queue,
+        GpuGraphPipelineId pipeline,
+        const ComputePipelineHandle& pipelineOwner,
+        Span<const GpuDescriptorHandle> accelStructHandles = {}
+    ){
+        return captureBindComputeHeap(heap, m_arena, task, packet, queue, pipeline, pipelineOwner, accelStructHandles);
+    }
+    [[nodiscard]] b8 captureDispatch(GpuTaskId task, GpuSubmissionPacketId packet, GpuPhysicalQueueId queue, u32 groupsX, u32 groupsY, u32 groupsZ);
+    [[nodiscard]] b8 captureDispatchIndirect(GpuTaskId task, GpuSubmissionPacketId packet, GpuPhysicalQueueId queue, u32 offsetBytes);
     [[nodiscard]] b8 capturePushConstants(GpuTaskId task, GpuSubmissionPacketId packet, GpuPhysicalQueueId queue, BinaryByteView bytes);
     template<typename T>
         requires IsTriviallyCopyable_V<T>
@@ -607,7 +670,8 @@ private:
     [[nodiscard]] b8 append(const GpuCommandIrBuiltinTaskRecord& record);
     [[nodiscard]] b8 appendUpload(GpuCommandIrBuiltinTaskRecord record, BinaryByteView bytes);
     [[nodiscard]] b8 appendCommandBytes(const GpuCommandIrBuiltinTaskRecord& record);
-    [[nodiscard]] b8 appendRasterBytes(GpuTaskId task, GpuSubmissionPacketId packet, GpuPhysicalQueueId queue, BinaryByteView encoded, BinaryByteView blob, GpuCommandIrRasterStateOwner* stateOwner, GpuCommandIrRasterHeapOwner* heapOwner);
+    [[nodiscard]] b8 appendRasterBytes(GpuTaskId task, GpuSubmissionPacketId packet, GpuPhysicalQueueId queue, BinaryByteView encoded, BinaryByteView blob, GpuCommandIrRasterStateOwner* stateOwner, GpuCommandIrRasterHeapOwner* heapOwner, GpuCommandIrComputeStateOwner* computeStateOwner = nullptr, GpuCommandIrComputeHeapOwner* computeHeapOwner = nullptr);
+    [[nodiscard]] GpuCommandIrOwnerAnchor retainDescriptorHeapLease(GpuDescriptorHeap& heap, GraphicsArena& ownerArena);
     void writeStreamHeader()noexcept;
     void rollbackPrefix(usize recordCount, u64 graphGeneration, u64 planGeneration, u64 attemptGeneration)noexcept;
 
@@ -618,7 +682,7 @@ private:
     GraphicsVector<u64> m_recordSerials;
     GraphicsBytes m_commandBytes;
     GraphicsBytes m_blobBytes;
-    GpuCommandIrRasterOwnerTable* m_rasterOwners = nullptr;
+    GpuCommandIrOwnerTable* m_owners = nullptr;
     mutable GraphicsBytes m_packedBytes;
     GraphicsArena& m_arena;
     mutable b8 m_packedDirty = true;

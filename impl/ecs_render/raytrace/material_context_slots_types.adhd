@@ -3,6 +3,8 @@
 
 
 #include "impl/assets_graphics/bindless/binding_slots.adhd"
+#include "impl/ecs_render/bvh/instance_material.adhd"
+#include "impl/ecs_render/mesh/runtime_constants.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -10,14 +12,14 @@
 
 [align(16)]
 class NwbRayTraceMaterialContextSlots{
-    public u32 sceneBvhNodes = s_BindlessInvalidSlot;
-    public u32 sceneInstances = s_BindlessInvalidSlot;
-    public u32 instanceMaterial = s_BindlessInvalidSlot;
-    public u32 materialTyped = s_BindlessInvalidSlot;
-    public u32 meshInstances = s_BindlessInvalidSlot;
-    public u32 opticalScene = s_BindlessInvalidSlot;
+    public const GpuBuffer<NwbBvhNode> sceneBvhNodes;
+    public const GpuBuffer<NwbSwBvhInstance> sceneInstances;
+    public const GpuBuffer<NwbRtInstanceMaterial> instanceMaterial;
+    public GpuRawBuffer materialTyped;
+    public const GpuBuffer<NwbMeshInstanceData> meshInstances;
+    public GpuRawBuffer opticalScene;
     public u32 opticalInstanceCount = 0u;
-    public u32 csgContext = s_BindlessInvalidSlot;
+    public GpuRawBuffer csgContext;
 }
 
 

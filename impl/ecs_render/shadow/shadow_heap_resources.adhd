@@ -3,9 +3,8 @@
 
 
 #include "constants.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
-#include "impl/ecs_render/raytrace/material_context_slots.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

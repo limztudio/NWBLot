@@ -52,7 +52,12 @@ b8 FrameSetupReady(in b8 meshViewSetupReady, in b8 sceneShadingSetupReady){
     return meshViewSetupReady && sceneShadingSetupReady;
 }
 
-MeshFrameHeapSlots MakeMeshFrameHeapSlots(in u32 instance, in u32 materialTyped, in u32 view, in u32 generatedVertex){
+MeshFrameHeapSlots MakeMeshFrameHeapSlots(
+    in GpuBuffer<NwbMeshInstanceData> instance,
+    in GpuRawBuffer materialTyped,
+    in GpuConstant<NwbMeshViewBuffer> view,
+    in GpuBuffer<NwbMeshGeneratedVertex> generatedVertex
+){
     MeshFrameHeapSlots slots;
     slots.instance = instance;
     slots.materialTyped = materialTyped;
@@ -79,7 +84,7 @@ NwbMeshDrawPushConstants ResolveShaderDrivenPushConstants(
         pushConstants.scissorRect = f32x4(scissorRect);
     }
     pushConstants.dispatch = u32x4(meshletCount, instanceIndex, materialConstantByteOffset, resolvedFlags);
-    pushConstants.frameHeapSlots = u32x4(frameHeapSlots.instance, frameHeapSlots.materialTyped, frameHeapSlots.view, frameHeapSlots.generatedVertex);
+    pushConstants.frameHeapSlots = u32x4(frameHeapSlots.instance.slot, frameHeapSlots.materialTyped.slot, frameHeapSlots.view.slot, frameHeapSlots.generatedVertex.slot);
     return pushConstants;
 }
 

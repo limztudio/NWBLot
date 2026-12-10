@@ -516,7 +516,6 @@ class PhysicsWorldConfigComponentPayloadBinary{
     public f32 contactDampingRatio = s_DefaultContactDampingRatio;
     public f32 maxLinearVelocity = s_DefaultMaxLinearVelocity;
     public f32 fixedDeltaTime = 1.0f / 60.0f;
-    public f32 gpuWorkloadFraction = s_DefaultGpuWorkloadFraction;
     public f32 timeToSleep = s_TimeToSleep;
     public f32 splashImpulseThreshold = 1.5f;
     public Array<u32, 32u> broadPhaseLayerMasks;
@@ -524,7 +523,8 @@ class PhysicsWorldConfigComponentPayloadBinary{
     public u8 backendMode = 0u;
     public u8 reserved0 = 0u;
     public u16 reserved1 = 0u;
-    public u64 reserved2 = 0u;
+    public u32 reserved2 = 0u;
+    public u64 reserved3 = 0u;
 }
 
 

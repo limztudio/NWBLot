@@ -147,8 +147,7 @@ b8 GpuNativePacketRecorder::recordPacket(
     GpuRecordedGraph& outRecordedGraph,
     GpuCommandIrCapture* const commandIrCapture,
     GpuPacketRecordingAbort* const deferredAbort,
-    const PreclaimedPacketRecording* const preclaimed,
-    const b8 allowStateSeedElision
+    const PreclaimedPacketRecording* const preclaimed
 )const{
     if(deferredAbort && deferredAbort->valid()){
         FOUNDATION_ASSERT_MSG(false, FOUNDATION_TEXT("Packet recording abort output must be fresh"));
@@ -215,7 +214,36 @@ b8 GpuNativePacketRecorder::recordPacket(
     PacketRecordingExceptionScope exceptionScope(graph, compiledGraph, planAccess, artifactAccess, packetID, recordingAttemptGeneration, outRecordedGraph, recordingLease, deferredAbort, commandIrCapture, capturedPrefix, packetStateSeed);
     const Timer recordingBegin = collectDetailedTimings ? TimerNow() : Timer{};
 
-    const auto initialStateResult = outRecordedGraph.buildPacketInitialStateSeed(scratch, stateFanInScratchArena, graph, declarationAccess, compiledGraph, planAccess, artifactAccess, packetID);
+    if(packet.externalDependencyCount != 0u){
+        CpuTaskScheduler& cpuScheduler = m_device.getCpuScheduler();
+        for(u32 depIdx = 0u; depIdx < packet.externalDependencyCount; ++depIdx){
+            const GpuExternalCompletionId dependency = packetView.externalDependencies[depIdx];
+            if(!declarationAccess.validExternalCompletion(dependency)){
+                abortPacketRecording();
+                return false;
+            }
+            const GpuTaskGraphExternalCompletionView extView = declarationAccess.externalCompletionAt(dependency.index);
+            if(extView.kind != GpuExternalCompletionKind::CpuTask || extView.cpuDependencyStage != GpuCpuDependencyStage::Record)
+                continue;
+            if(!extView.cpuTask.valid() || extView.cpuTask.domainIdentity != cpuScheduler.domainIdentity()){
+                abortPacketRecording();
+                return false;
+            }
+            const CpuTaskStatus::Enum status = cpuScheduler.queryStatus(extView.cpuTask);
+            if(status == CpuTaskStatus::Invalid || status == CpuTaskStatus::Canceled){
+                abortPacketRecording();
+                return false;
+            }
+            if(status == CpuTaskStatus::Pending)
+                cpuScheduler.wait(extView.cpuTask);
+            if(cpuScheduler.queryStatus(extView.cpuTask) != CpuTaskStatus::Completed){
+                abortPacketRecording();
+                return false;
+            }
+        }
+    }
+
+    const auto initialStateResult = outRecordedGraph.buildPacketInitialStateSeed(scratch, stateFanInScratchArena, m_device, m_persistentStateTracker, graph, declarationAccess, compiledGraph, planAccess, artifactAccess, packetID);
     if(!initialStateResult){
         abortPacketRecording();
         return false;
@@ -504,8 +532,8 @@ b8 GpuNativePacketRecorder::recordPacket(
     packetTimingRecordingScope.reset();
     if(recorded && commandList->commandRecordingFailed())
         recorded = false;
-    const b8 needsStateExport = !allowStateSeedElision
-        || (planAccess.packetRuntimeFlags(packetID.index) & GpuCompiledGraph::PacketRuntimeFlag::HasExportedStateConsumer) != 0u
+    const b8 needsStateExport =
+        (planAccess.packetRuntimeFlags(packetID.index) & (GpuCompiledGraph::PacketRuntimeFlag::HasBackendResourceUse | GpuCompiledGraph::PacketRuntimeFlag::HasExportedStateConsumer)) != 0u
         || commandList->hasPendingOwnershipReleases()
     ;
     recorded = graphRecordingOwnership.finish(recorded, needsStateExport ? packetStateSeed : nullptr);

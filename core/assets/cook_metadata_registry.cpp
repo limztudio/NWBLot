@@ -97,15 +97,10 @@ private:
 
 [[nodiscard]] static b8 MatchesNonStandaloneFirstToken(
     const Span<const AStringView> tokens,
-    const Span<const AStringView> suffixes,
     const AStringView firstToken
 )noexcept{
     for(const AStringView token : tokens){
         if(token == firstToken)
-            return true;
-    }
-    for(const AStringView suffix : suffixes){
-        if(firstToken.ends_with(suffix))
             return true;
     }
     return false;
@@ -136,7 +131,6 @@ void CaptureMetadataRegistrySnapshot(CookMetadataRegistrySnapshot& outSnapshot){
     QueryAssetAutoRegistrationQueue<NotNull<AssetBunchExpandFunction>, AssetsArenaScope::s_BunchExpanderQueueArena>().copyTo(outSnapshot.bunchExpanders);
     QueryAssetAutoRegistrationQueue<Name, AssetsArenaScope::s_NonStandaloneTypeQueueArena>().copyTo(outSnapshot.nonStandaloneTypes);
     QueryAssetAutoRegistrationQueue<AStringView, AssetsArenaScope::s_NonStandaloneTokenQueueArena>().copyTo(outSnapshot.nonStandaloneTokens);
-    QueryAssetAutoRegistrationQueue<AStringView, AssetsArenaScope::s_NonStandaloneTokenSuffixQueueArena>().copyTo(outSnapshot.nonStandaloneTokenSuffixes);
     QueryAssetAutoRegistrationQueue<AssetPairedSidecarRule, AssetsArenaScope::s_PairedSidecarRuleQueueArena>().copyTo(outSnapshot.pairedSidecarRules);
     QueryAssetAutoRegistrationQueue<NotNull<CookExternalSourceCollectorFunction>, AssetsArenaScope::s_ExternalSourceCollectorQueueArena>().copyTo(outSnapshot.externalSourceCollectors);
 }
@@ -169,7 +163,6 @@ b8 IsLikelyNonStandaloneFirstToken(const CookMetadataRegistrySnapshot& snapshot,
         return false;
     return __hidden_cook_metadata_registry::MatchesNonStandaloneFirstToken(
         Span<const AStringView>(snapshot.nonStandaloneTokens.data(), snapshot.nonStandaloneTokens.size()),
-        Span<const AStringView>(snapshot.nonStandaloneTokenSuffixes.data(), snapshot.nonStandaloneTokenSuffixes.size()),
         firstToken
     );
 }
@@ -256,29 +249,13 @@ void RegisterNonStandaloneAssetType(const Name& assetType, const AStringView tok
     }
 }
 
-void RegisterNonStandaloneFirstTokenSuffix(const AStringView tokenSuffix){
-    if(tokenSuffix.empty())
-        return;
-
-    QueryAssetAutoRegistrationQueue<AStringView, AssetsArenaScope::s_NonStandaloneTokenSuffixQueueArena>().appendUnique(
-        __hidden_cook_metadata_registry::StableRegistrationText(tokenSuffix),
-        [](const AStringView lhs, const AStringView rhs)noexcept{ return lhs == rhs; }
-    );
-}
-
 b8 IsLikelyNonStandaloneFirstToken(const AStringView firstToken){
     if(firstToken.empty())
         return false;
 
-    if(QueryAssetAutoRegistrationQueue<AStringView, AssetsArenaScope::s_NonStandaloneTokenQueueArena>().contains(
+    return QueryAssetAutoRegistrationQueue<AStringView, AssetsArenaScope::s_NonStandaloneTokenQueueArena>().contains(
         firstToken,
         [](const AStringView lhs, const AStringView rhs)noexcept{ return lhs == rhs; }
-    ))
-        return true;
-
-    return QueryAssetAutoRegistrationQueue<AStringView, AssetsArenaScope::s_NonStandaloneTokenSuffixQueueArena>().contains(
-        firstToken,
-        [](const AStringView suffix, const AStringView token)noexcept{ return token.ends_with(suffix); }
     );
 }
 

@@ -4,6 +4,7 @@
 
 #include "slang_type_emitter.h"
 #include "slang_semantics.h"
+#include "../codegen_common.h"
 #include "../../sema/const_eval.h"
 #include "../../sema/gpu_partition_analyzer.h"
 #include "../../sema/type_utils.h"
@@ -261,7 +262,31 @@ void SlangTypeEmitter::emitCleanNumericLiteral(MString& out, const MStringView t
     }
 }
 
+const TypeArg* SlangTypeEmitter::findActiveTemplateArg(const MStringView name)const noexcept{
+    if(name.empty())
+        return nullptr;
+    const usize count = m_activeTemplateParams.size() < m_activeTemplateArgs.size()
+        ? m_activeTemplateParams.size()
+        : m_activeTemplateArgs.size();
+    for(usize i = 0u; i < count; ++i){
+        if(m_activeTemplateParams[i].name == name)
+            return &m_activeTemplateArgs[i];
+    }
+    return nullptr;
+}
+
 void SlangTypeEmitter::emitConstantToken(MString& out, const MStringView text, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
+    if(const TypeArg* targ = findActiveTemplateArg(text)){
+        const Span<const TemplateParamDecl> prevParams = m_activeTemplateParams;
+        const Span<const TypeArg> prevArgs = m_activeTemplateArgs;
+        clearActiveTemplateContext();
+        if(targ->constantExpr)
+            emitConstantExpr(out, *targ->constantExpr, qualifyNamespace, atGlobalScope, 14u, false);
+        else if(targ->type)
+            emitType(out, *targ->type, qualifyNamespace, atGlobalScope);
+        setActiveTemplateContext(prevParams, prevArgs);
+        return;
+    }
     if(atGlobalScope || !qualifyNamespace.empty()){
         if(const Stmt* gc = m_symbols.findGlobalConstant(text)){
             const MStringView nsPrefix = !gc->cppNamespace.empty()
@@ -286,113 +311,51 @@ void SlangTypeEmitter::emitConstantExpr(
     const u8 parentPrecedence,
     const b8 isRightChild
 )const{
-    switch(expr.kind){
-    case ExprKind::IntegerLiteral:
-        emitCleanNumericLiteral(out, expr.text);
-        return;
-    case ExprKind::BoolLiteral:
-        out.append(expr.text.data(), expr.text.size());
-        return;
-    case ExprKind::Identifier:
-        emitConstantToken(out, expr.text, qualifyNamespace, atGlobalScope);
-        return;
-    case ExprKind::ScopeAccess:{
-        if(expr.scopeChain.empty())
-            return;
-        const MStringView head = expr.scopeChain[0];
-        if(expr.scopeChain.size() >= 2u && (atGlobalScope || !qualifyNamespace.empty())){
-            const MStringView typeNs = m_symbols.findTypeNamespace(head);
-            const EnumDecl* enumDecl = m_symbols.findEnum(head);
-            const b8 isSlangExtern = enumDecl && enumDecl->isSlangExtern;
-            if(!isSlangExtern){
-                const MStringView nsPrefix = !typeNs.empty() ? typeNs : qualifyNamespace;
-                if(!nsPrefix.empty()){
-                    out.append(nsPrefix.data(), nsPrefix.size());
-                    out.append("::");
+    struct Hooks{
+        const SlangTypeEmitter& self;
+        MStringView qualifyNamespace;
+        b8 atGlobalScope;
+        void emitIntOrFallback(MString& dst, const Expr& e)const{
+            self.emitCleanNumericLiteral(dst, e.text);
+        }
+        void emitToken(MString& dst, const MStringView token)const{
+            self.emitConstantToken(dst, token, qualifyNamespace, atGlobalScope);
+        }
+        [[nodiscard]] b8 tryEmitScopeHead(MString& dst, const Expr& e)const{
+            const MStringView head = e.scopeChain[0];
+            if(e.scopeChain.size() >= 2u){
+                const MStringView typeNs = self.m_symbols.findTypeNamespace(head);
+                const b8 forceInjectedNs = !typeNs.empty() && typeNs != self.m_activeEmitNamespace && self.isInjectedNamespace(typeNs);
+                if(atGlobalScope || !qualifyNamespace.empty() || forceInjectedNs){
+                    const EnumDecl* enumDecl = self.m_symbols.findEnum(head);
+                    const b8 isSlangExtern = enumDecl && enumDecl->isSlangExtern;
+                    if(!isSlangExtern){
+                        const MStringView nsPrefix = !typeNs.empty() ? typeNs : qualifyNamespace;
+                        if(!nsPrefix.empty()){
+                            dst.append(nsPrefix.data(), nsPrefix.size());
+                            dst.append("::");
+                        }
+                    }
+                    dst.append(head.data(), head.size());
+                }
+                else{
+                    self.emitConstantToken(dst, head, qualifyNamespace, atGlobalScope);
                 }
             }
-            out.append(head.data(), head.size());
-        }
-        else{
-            emitConstantToken(out, head, qualifyNamespace, atGlobalScope);
-        }
-        for(usize i = 1u; i < expr.scopeChain.size(); ++i){
-            out.append("::");
-            out.append(expr.scopeChain[i].data(), expr.scopeChain[i].size());
-        }
-        return;
-    }
-    case ExprKind::MemberAccess:{
-        i64 evaluated = 0;
-        if(TryEvaluateExprConstant(&expr, m_symbols, evaluated)){
-            if(evaluated < 0){
-                out.push_back('-');
-                const u64 absVal = static_cast<u64>(-(evaluated + 1)) + 1u;
-                AppendUnsignedDecimal(out, absVal);
-            }
             else{
-                AppendUnsignedDecimal(out, static_cast<u64>(evaluated));
+                self.emitConstantToken(dst, head, qualifyNamespace, atGlobalScope);
             }
-            return;
+            return true;
         }
-        if(expr.lhs)
-            emitConstantExpr(out, *expr.lhs, qualifyNamespace, atGlobalScope, 15u, false);
-        out.push_back('.');
-        out.append(expr.text.data(), expr.text.size());
-        return;
-    }
-    case ExprKind::Unary:{
-        const Expr* const operand = expr.lhs ? expr.lhs : expr.rhs;
-        const MStringView sym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
-        if(parentPrecedence > 11u)
-            out.push_back('(');
-        if(!expr.isPostfix)
-            out.append(sym.data(), sym.size());
-        if(operand){
-            if(!expr.isPostfix && !sym.empty() && sym[0] == '-' && operand->kind == ExprKind::Unary && operand->op == TokenType::Minus)
-                out.push_back(' ');
-            emitConstantExpr(out, *operand, qualifyNamespace, atGlobalScope, 11u, false);
+        [[nodiscard]] b8 emitCastBegin(MString& dst, const Expr& e)const{
+            if(!e.targetType)
+                return false;
+            self.emitType(dst, *e.targetType, qualifyNamespace, atGlobalScope);
+            dst.push_back('(');
+            return true;
         }
-        if(expr.isPostfix)
-            out.append(sym.data(), sym.size());
-        if(parentPrecedence > 11u)
-            out.push_back(')');
-        return;
-    }
-    case ExprKind::Binary:{
-        const u8 prec = OperatorSemantics::BinaryOperatorPrecedence(expr.op);
-        const b8 needParens = (parentPrecedence > 0u && (prec != parentPrecedence || (isRightChild && prec == parentPrecedence)))
-            || (parentPrecedence == 0u && (expr.op == TokenType::Greater || expr.op == TokenType::GreaterGreater || expr.op == TokenType::GreaterEqual));
-        if(needParens)
-            out.push_back('(');
-        if(expr.lhs)
-            emitConstantExpr(out, *expr.lhs, qualifyNamespace, atGlobalScope, prec, false);
-        const MStringView sym = OperatorSemantics::MapTokenTypeToOperatorSymbol(expr.op);
-        out.push_back(' ');
-        out.append(sym.data(), sym.size());
-        out.push_back(' ');
-        if(expr.rhs)
-            emitConstantExpr(out, *expr.rhs, qualifyNamespace, atGlobalScope, prec, true);
-        if(needParens)
-            out.push_back(')');
-        return;
-    }
-    case ExprKind::Cast:
-        if(expr.targetType){
-            emitType(out, *expr.targetType, qualifyNamespace, atGlobalScope);
-            out.push_back('(');
-            if(expr.lhs)
-                emitConstantExpr(out, *expr.lhs, qualifyNamespace, atGlobalScope, 0u, false);
-            out.push_back(')');
-        }
-        else if(expr.lhs){
-            emitConstantExpr(out, *expr.lhs, qualifyNamespace, atGlobalScope, parentPrecedence, isRightChild);
-        }
-        return;
-    default:
-        emitCleanNumericLiteral(out, expr.text);
-        return;
-    }
+    };
+    EmitConstantExprCommon(out, expr, m_symbols, parentPrecedence, isRightChild, Hooks{ *this, qualifyNamespace, atGlobalScope });
 }
 
 void SlangTypeEmitter::appendGpuHandleMangledSuffix(MString& out, const TypeRef& elemType)const{
@@ -419,7 +382,8 @@ void SlangTypeEmitter::emitGpuHandleType(
     const b8 isInherentlyWritable = (kind == GpuHandleKind::RWRawBuffer
         || kind == GpuHandleKind::RWTexture2D
         || kind == GpuHandleKind::RWTexture3D
-        || kind == GpuHandleKind::RWTexture2DArray);
+        || kind == GpuHandleKind::RWTexture2DArray
+        || kind == GpuHandleKind::RWTexture1D);
     const b8 isWritable = (mode == ParamPassingMode::Mut || mode == ParamPassingMode::Out || isInherentlyWritable);
     const b8 isCoherent = isWritable && isGloballyCoherent;
     switch(kind){
@@ -478,6 +442,26 @@ void SlangTypeEmitter::emitGpuHandleType(
         if(elemType)
             appendGpuHandleMangledSuffix(out, *elemType);
         return;
+    case GpuHandleKind::Texture1D:
+        out.append("__AdhdGpuTexture1D_");
+        if(elemType)
+            appendGpuHandleMangledSuffix(out, *elemType);
+        return;
+    case GpuHandleKind::RWTexture1D:
+        out.append(isCoherent ? "__AdhdGpuRWTexture1DCoherent_" : "__AdhdGpuRWTexture1D_");
+        if(elemType)
+            appendGpuHandleMangledSuffix(out, *elemType);
+        return;
+    case GpuHandleKind::Texture2DMS:
+        out.append("__AdhdGpuTexture2DMS_");
+        if(elemType)
+            appendGpuHandleMangledSuffix(out, *elemType);
+        return;
+    case GpuHandleKind::TextureCubeArray:
+        out.append("__AdhdGpuTextureCubeArray_");
+        if(elemType)
+            appendGpuHandleMangledSuffix(out, *elemType);
+        return;
     case GpuHandleKind::SamplerComparison:
         out.append("__AdhdGpuSamplerComparison");
         return;
@@ -489,6 +473,12 @@ void SlangTypeEmitter::emitGpuHandleType(
         return;
     case GpuHandleKind::AccelStruct:
         out.append("__AdhdGpuAccelStruct");
+        return;
+    case GpuHandleKind::Ptr:
+        out.append(isWritable ? "__AdhdGpuPtrRW<" : "__AdhdGpuPtrRO<");
+        if(elemType)
+            emitType(out, *elemType, qualifyNamespace);
+        out.push_back('>');
         return;
     default:
         return;
@@ -503,6 +493,14 @@ void SlangTypeEmitter::emitTypeForAccess(
     const MStringView qualifyNamespace,
     const b8 atGlobalScope
 )const{
+    if(const TypeArg* targ = findActiveTemplateArg(type.name); targ && targ->type){
+        const Span<const TemplateParamDecl> prevParams = m_activeTemplateParams;
+        const Span<const TypeArg> prevArgs = m_activeTemplateArgs;
+        clearActiveTemplateContext();
+        emitTypeForAccess(out, *targ->type, mode, isGloballyCoherent, qualifyNamespace, atGlobalScope);
+        setActiveTemplateContext(prevParams, prevArgs);
+        return;
+    }
     const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(&type);
     const TypeRef& effective = unwrapped ? *unwrapped : type;
     const MStringView baseName = m_symbols.resolveBaseTypeName(effective.name);
@@ -523,6 +521,16 @@ void SlangTypeEmitter::emitTypeForAccess(
             out.push_back(']');
             return;
         }
+        const TypeRef* elemUnw = m_symbols.unwrapTypeAlias(effective.templateArgs[0].type);
+        const MStringView elemBase = m_symbols.resolveBaseTypeName(elemUnw ? elemUnw->name : effective.templateArgs[0].type->name);
+        if(isGloballyCoherent && (elemBase == "RWStructuredBuffer"
+            || elemBase == "RWByteAddressBuffer"
+            || elemBase == "RWTexture2D"
+            || elemBase == "RWTexture3D"
+            || elemBase == "RWTexture2DArray"
+            || elemBase == "RWTexture1D")){
+            out.append("globallycoherent ");
+        }
         emitType(out, type, qualifyNamespace, atGlobalScope);
         return;
     }
@@ -534,7 +542,7 @@ void SlangTypeEmitter::emitTypeForAccess(
     }
     if(isGloballyCoherent){
         if(const ClassDecl* cls = m_symbols.findClass(baseName);
-            cls && !cls->isExtern && !cls->isGpuPipeline && GpuPartitionAnalyzer::ContainsGpuHandleField(effective, m_symbols, true)){
+            cls && (!cls->isExtern || cls->isSlangStruct) && !cls->isGpuPipeline && GpuPartitionAnalyzer::ContainsGpuHandleField(effective, m_symbols, true)){
             if(!qualifyNamespace.empty()){
                 const MStringView declNs = !cls->cppNamespace.empty() ? cls->cppNamespace : (cls->isImported ? MStringView{} : qualifyNamespace);
                 if(!declNs.empty()){
@@ -549,10 +557,26 @@ void SlangTypeEmitter::emitTypeForAccess(
             return;
         }
     }
+    if(isGloballyCoherent && (baseName == "RWStructuredBuffer"
+        || baseName == "RWByteAddressBuffer"
+        || baseName == "RWTexture2D"
+        || baseName == "RWTexture3D"
+        || baseName == "RWTexture2DArray"
+        || baseName == "RWTexture1D")){
+        out.append("globallycoherent ");
+    }
     emitType(out, type, qualifyNamespace, atGlobalScope);
 }
 
 void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MStringView qualifyNamespace, const b8 atGlobalScope)const{
+    if(const TypeArg* targ = findActiveTemplateArg(type.name); targ && targ->type){
+        const Span<const TemplateParamDecl> prevParams = m_activeTemplateParams;
+        const Span<const TypeArg> prevArgs = m_activeTemplateArgs;
+        clearActiveTemplateContext();
+        emitType(out, *targ->type, qualifyNamespace, atGlobalScope);
+        setActiveTemplateContext(prevParams, prevArgs);
+        return;
+    }
     const MStringView baseName = m_symbols.resolveBaseTypeName(type.name);
 
     if(baseName == "Array" && type.templateArgs.size() >= 2u){
@@ -627,8 +651,9 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
                 emitTypeArgList(out, type.templateArgs, qualifyNamespace, atGlobalScope);
             return;
         }
-        if(!qualifyNamespace.empty() || atGlobalScope){
-            const MStringView typeNs = m_symbols.findTypeNamespace(type.name);
+        const MStringView typeNs = m_symbols.findTypeNamespace(type.name);
+        const b8 forceInjectedNs = !typeNs.empty() && typeNs != m_activeEmitNamespace && isInjectedNamespace(typeNs);
+        if(!qualifyNamespace.empty() || atGlobalScope || forceInjectedNs){
             const MStringView nsPrefix = !typeNs.empty() ? typeNs : qualifyNamespace;
             if(!nsPrefix.empty()){
                 out.append(nsPrefix.data(), nsPrefix.size());
@@ -710,6 +735,8 @@ void SlangTypeEmitter::emitShaderFieldOrParamQualifiers(MString& out, const u8 i
         out.append("centroid ");
     if((interpMask & ShaderInterpolationFlags::Sample) != 0u)
         out.append("sample ");
+    if((interpMask & ShaderInterpolationFlags::PerPrimitive) != 0u)
+        out.append("perprimitive ");
     if(isRowMajor)
         out.append("row_major ");
 }
@@ -720,23 +747,47 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
         if(i > 0u)
             out.append(", ");
         const ParamDecl& p = params[i];
-        const MStringView paramBase = p.type ? m_symbols.resolveBaseTypeName(p.type->name) : MStringView{};
+        const TypeRef* pUnw = p.type ? m_symbols.unwrapTypeAlias(p.type) : nullptr;
+        const TypeRef* pEff = pUnw ? pUnw : p.type;
+        const MStringView paramBase = pEff ? m_symbols.resolveBaseTypeName(pEff->name) : MStringView{};
         if((paramBase == "OutputVertices" || paramBase == "OutputIndices" || paramBase == "OutputPrimitives")
-            && p.type && p.type->templateArgs.size() >= 2u && p.type->templateArgs[0].type){
+            && pEff && pEff->templateArgs.size() >= 2u && pEff->templateArgs[0].type){
             out.append(paramBase == "OutputVertices" ? "out vertices " : (paramBase == "OutputIndices" ? "out indices " : "out primitives "));
-            emitType(out, *p.type->templateArgs[0].type, qualifyNamespace);
+            emitType(out, *pEff->templateArgs[0].type, qualifyNamespace);
             if(!p.name.empty()){
                 out.push_back(' ');
                 out.append(p.name.data(), p.name.size());
             }
             out.push_back('[');
-            emitTypeArg(out, p.type->templateArgs[1], qualifyNamespace);
+            emitTypeArg(out, pEff->templateArgs[1], qualifyNamespace);
+            out.push_back(']');
+            continue;
+        }
+        if(p.geometryInputPrimitive != GeometryInputPrimitiveKind::None
+            && paramBase == "Array" && pEff && pEff->templateArgs.size() >= 2u && pEff->templateArgs[0].type){
+            MStringView primPrefix;
+            switch(p.geometryInputPrimitive){
+            case GeometryInputPrimitiveKind::Point:       primPrefix = "point in "; break;
+            case GeometryInputPrimitiveKind::Line:        primPrefix = "line in "; break;
+            case GeometryInputPrimitiveKind::Triangle:    primPrefix = "triangle in "; break;
+            case GeometryInputPrimitiveKind::LineAdj:     primPrefix = "lineadj in "; break;
+            case GeometryInputPrimitiveKind::TriangleAdj: primPrefix = "triangleadj in "; break;
+            default: break;
+            }
+            out.append(primPrefix.data(), primPrefix.size());
+            emitType(out, *pEff->templateArgs[0].type, qualifyNamespace);
+            if(!p.name.empty()){
+                out.push_back(' ');
+                out.append(p.name.data(), p.name.size());
+            }
+            out.push_back('[');
+            emitTypeArg(out, pEff->templateArgs[1], qualifyNamespace);
             out.push_back(']');
             continue;
         }
         const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(paramBase);
         if(handleKind != GpuHandleKind::None){
-            const TypeRef* elemType = (p.type && !p.type->templateArgs.empty()) ? p.type->templateArgs[0].type : nullptr;
+            const TypeRef* elemType = (pEff && !pEff->templateArgs.empty()) ? pEff->templateArgs[0].type : nullptr;
             out.append((p.mode == ParamPassingMode::Mut || p.mode == ParamPassingMode::Out) ? "inout " : "in ");
             emitGpuHandleType(out, handleKind, p.mode, elemType, qualifyNamespace, p.isGloballyCoherent);
             if(!p.name.empty()){
@@ -773,15 +824,36 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
     out.push_back(')');
 }
 
+MStringView SlangTypeEmitter::GpuHandleDefaultInitArgs(const GpuHandleKind::Enum hk)noexcept{
+    if(hk == GpuHandleKind::Span)
+        return "0xFFFFFFFFu, 0u, 0u";
+    if(hk == GpuHandleKind::Ptr)
+        return "0ull";
+    return "0xFFFFFFFFu";
+}
+
+void SlangTypeEmitter::EmitGpuHandleDefaultInitializer(MString& out, const GpuHandleKind::Enum hk){
+    out.append("{ ");
+    const MStringView args = GpuHandleDefaultInitArgs(hk);
+    out.append(args.data(), args.size());
+    out.append(" }");
+}
+
 void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)const{
-    const MStringView baseName = m_symbols.resolveBaseTypeName(type.name);
-    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
-    if(hk == GpuHandleKind::Span){
-        out.append("{ 0xFFFFFFFFu, 0u, 0u }");
+    if(const TypeArg* targ = findActiveTemplateArg(type.name); targ && targ->type){
+        const Span<const TemplateParamDecl> prevParams = m_activeTemplateParams;
+        const Span<const TypeArg> prevArgs = m_activeTemplateArgs;
+        clearActiveTemplateContext();
+        emitTypeDefaultValue(out, *targ->type);
+        setActiveTemplateContext(prevParams, prevArgs);
         return;
     }
+    const TypeRef* unw = m_symbols.unwrapTypeAlias(&type);
+    const TypeRef& eff = unw ? *unw : type;
+    const MStringView baseName = m_symbols.resolveBaseTypeName(eff.name);
+    const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(hk != GpuHandleKind::None){
-        out.append("{ 0xFFFFFFFFu }");
+        EmitGpuHandleDefaultInitializer(out, hk);
         return;
     }
     if(baseName == "Optional"){
@@ -789,14 +861,14 @@ void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)co
         return;
     }
     if(baseName == "Array"){
-        if(type.templateArgs.size() >= 2u && type.templateArgs[0].type && GpuPartitionAnalyzer::ContainsGpuHandleField(*type.templateArgs[0].type, m_symbols, false)){
+        if(eff.templateArgs.size() >= 2u && eff.templateArgs[0].type && GpuPartitionAnalyzer::ContainsGpuHandleField(*eff.templateArgs[0].type, m_symbols, false)){
             u64 count = 0u;
-            if(TryEvaluateGpuHandleArrayExtent(type.templateArgs[1], m_symbols, count)){
+            if(TryEvaluateGpuHandleArrayExtent(eff.templateArgs[1], m_symbols, count)){
                 out.append("{ ");
                 for(u64 i = 0u; i < count; ++i){
                     if(i > 0u)
                         out.append(", ");
-                    emitTypeDefaultValue(out, *type.templateArgs[0].type);
+                    emitTypeDefaultValue(out, *eff.templateArgs[0].type);
                 }
                 out.append(" }");
                 return;
@@ -836,7 +908,7 @@ void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)co
         return;
     }
     if(m_symbols.findEnum(type.name)){
-        out.append(type.name.data(), type.name.size());
+        emitType(out, type);
         out.append("(0)");
         return;
     }
@@ -852,6 +924,45 @@ void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)co
         }
     }
     out.append("{}");
+}
+
+MString SlangTypeEmitter::FormatDispatchInterfaceHelperName(
+    const InterfaceDecl& iface,
+    const MethodDecl& method,
+    const SymbolTable& symbols,
+    MetaArena& arena
+){
+    u32 overloadIndex = 0u;
+    u32 totalOverloads = 0u;
+    const auto countOverloads = [&](const auto& self, const InterfaceDecl& cur, const u32 depth)noexcept -> void{
+        if(depth > 16u)
+            return;
+        for(const MethodDecl* m : cur.methods){
+            if(!m || m->name != method.name)
+                continue;
+            if(m == &method)
+                overloadIndex = totalOverloads;
+            ++totalOverloads;
+        }
+        for(const TypeRef* baseRef : cur.baseInterfaces){
+            if(!baseRef)
+                continue;
+            if(const InterfaceDecl* baseIface = symbols.findInterface(symbols.resolveBaseTypeName(baseRef->name)))
+                self(self, *baseIface, depth + 1u);
+        }
+    };
+    countOverloads(countOverloads, iface, 0u);
+
+    MString helper(arena);
+    helper.append("__adhd_dispatch_");
+    helper.append(iface.name.data(), iface.name.size());
+    helper.push_back('_');
+    helper.append(method.name.data(), method.name.size());
+    if(totalOverloads > 1u){
+        helper.push_back('_');
+        AppendUnsignedDecimal(helper, overloadIndex);
+    }
+    return helper;
 }
 
 

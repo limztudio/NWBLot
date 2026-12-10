@@ -28,6 +28,7 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
     context.drawIndirectFirstInstanceFeatureEnabled = desc.drawIndirectFirstInstanceFeatureEnabled;
     context.accelerationStructureFeatureEnabled = desc.accelerationStructureFeatureEnabled;
     context.rayTracingPipelineFeatureEnabled = desc.rayTracingPipelineFeatureEnabled;
+    context.rayTracingPipelineTraceRaysIndirectFeatureEnabled = desc.rayTracingPipelineTraceRaysIndirectFeatureEnabled;
     context.rayQueryFeatureEnabled = desc.rayQueryFeatureEnabled;
     context.opacityMicromapFeatureEnabled = desc.opacityMicromapFeatureEnabled;
     context.clusterAccelerationStructureFeatureEnabled = desc.clusterAccelerationStructureFeatureEnabled;
@@ -62,6 +63,10 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
             context.extensions.extOpacityMicromap = true;
         else if(ext == VK_NV_COOPERATIVE_VECTOR_EXTENSION_NAME)
             context.extensions.nvCooperativeVector = true;
+        else if(ext == VK_EXT_SHADER_ATOMIC_FLOAT_EXTENSION_NAME)
+            context.extensions.extShaderAtomicFloat = true;
+        else if(ext == VK_EXT_SHADER_ATOMIC_FLOAT_2_EXTENSION_NAME)
+            context.extensions.extShaderAtomicFloat2 = true;
         else if(ext == VK_NV_CLUSTER_ACCELERATION_STRUCTURE_EXTENSION_NAME)
             context.extensions.nvClusterAccelerationStructure = true;
         else if(ext == VK_NV_DEVICE_DIAGNOSTIC_CHECKPOINTS_EXTENSION_NAME)
@@ -119,6 +124,14 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
         context.coopVecFeatures.cooperativeVector = desc.cooperativeVectorFeatureEnabled ? VK_TRUE : VK_FALSE;
         context.coopVecFeatures.cooperativeVectorTraining = desc.cooperativeVectorTrainingFeatureEnabled ? VK_TRUE : VK_FALSE;
     }
+    context.subgroupSizeControlFeatureEnabled = desc.subgroupSizeControlFeatureEnabled;
+    context.computeFullSubgroupsFeatureEnabled = desc.computeFullSubgroupsFeatureEnabled;
+    context.bufferFloat32AtomicAddEnabled = context.extensions.extShaderAtomicFloat && desc.bufferFloat32AtomicAddEnabled;
+    context.sharedFloat32AtomicAddEnabled = context.extensions.extShaderAtomicFloat && desc.sharedFloat32AtomicAddEnabled;
+    context.imageFloat32AtomicAddEnabled = context.extensions.extShaderAtomicFloat && desc.imageFloat32AtomicAddEnabled;
+    context.bufferFloat32AtomicMinMaxEnabled = context.extensions.extShaderAtomicFloat2 && desc.bufferFloat32AtomicMinMaxEnabled;
+    context.sharedFloat32AtomicMinMaxEnabled = context.extensions.extShaderAtomicFloat2 && desc.sharedFloat32AtomicMinMaxEnabled;
+    context.imageFloat32AtomicMinMaxEnabled = context.extensions.extShaderAtomicFloat2 && desc.imageFloat32AtomicMinMaxEnabled;
 
 #if !defined(NWB_FINAL)
     if(context.extensions.extDebugUtils && (!context.instanceDispatch.vkCmdBeginDebugUtilsLabelEXT || !context.instanceDispatch.vkCmdEndDebugUtilsLabelEXT)){
@@ -165,6 +178,11 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
         NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Ray tracing pipeline entry points are unavailable."));
         context.extensions.khrRayTracingPipeline = false;
         context.rayTracingPipelineFeatureEnabled = false;
+        context.rayTracingPipelineTraceRaysIndirectFeatureEnabled = false;
+    }
+    if(context.rayTracingPipelineTraceRaysIndirectFeatureEnabled && (!context.rayTracingPipelineFeatureEnabled || !context.deviceDispatch.vkCmdTraceRaysIndirectKHR)){
+        NWB_LOGGER_WARNING(FOUNDATION_TEXT("Vulkan: Indirect ray-tracing dispatch entry point is unavailable."));
+        context.rayTracingPipelineTraceRaysIndirectFeatureEnabled = false;
     }
 
     if(context.extensions.extOpacityMicromap && (!context.deviceDispatch.vkCreateMicromapEXT || !context.deviceDispatch.vkDestroyMicromapEXT || !context.deviceDispatch.vkGetMicromapBuildSizesEXT || !context.deviceDispatch.vkCmdBuildMicromapsEXT)){
@@ -203,6 +221,10 @@ void VulkanDeviceFeatureSetup::Initialize(VulkanContext& context, const DeviceDe
         context.subgroupProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES;
         context.subgroupProperties.pNext = pNext;
         pNext = &context.subgroupProperties;
+
+        context.subgroupSizeControlProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_SIZE_CONTROL_PROPERTIES;
+        context.subgroupSizeControlProperties.pNext = pNext;
+        pNext = &context.subgroupSizeControlProperties;
 
         if(context.extensions.khrRayTracingPipeline){
             context.rayTracingPipelineProperties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_TRACING_PIPELINE_PROPERTIES_KHR;

@@ -311,7 +311,7 @@ template<typename CharT>
 
 
 template<typename CharT>
-[[nodiscard]] inline Expected<u8> ParseHexDigit(const CharT ch)noexcept(IsArithmetic_V<CharT>){
+[[nodiscard]] constexpr Expected<u8> ParseHexDigit(const CharT ch)noexcept(IsArithmetic_V<CharT>){
     if(ch >= static_cast<CharT>('0') && ch <= static_cast<CharT>('9'))
         return static_cast<u8>(ch - static_cast<CharT>('0'));
     if(ch >= static_cast<CharT>('a') && ch <= static_cast<CharT>('f'))

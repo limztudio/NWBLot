@@ -2216,4 +2216,11 @@ class FunctionInterfaceAttribute : public Attribute
     FIDDLE(...)
 };
 
+// Slang/HLSL `perprimitive` modifier
+FIDDLE()
+class PerPrimitiveModifier : public Modifier
+{
+    FIDDLE(...)
+};
+
 } // namespace Slang

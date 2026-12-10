@@ -1,0 +1,117 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/ecs_render/mesh/view_buffer.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> RendererFeatureStage{
+    AfterGBuffer = 0u,
+    AfterOpaqueLighting,
+    AfterComposite,
+    kCount
+}
+
+b8 IsValidRendererFeatureStage(in RendererFeatureStage stage){
+    return cast<u8>(stage) < cast<u8>(RendererFeatureStage::kCount);
+}
+
+class RendererFeatureFrameResources{
+    public u32 width = 0u;
+    public u32 height = 0u;
+    public u64 frameIndex = 0u;
+    public Format albedoFormat = Format::UNKNOWN;
+    public Format normalFormat = Format::UNKNOWN;
+    public Format worldPositionFormat = Format::UNKNOWN;
+    public Format specularRoughnessFormat = Format::UNKNOWN;
+    public Format opaqueColorFormat = Format::UNKNOWN;
+    public Format compositeColorFormat = Format::UNKNOWN;
+    public Format depthFormat = Format::UNKNOWN;
+    public GpuGraphResourceId albedo;
+    public GpuGraphResourceId normal;
+    public GpuGraphResourceId worldPosition;
+    public GpuGraphResourceId specularRoughness;
+    public GpuGraphResourceId depth;
+    public GpuGraphResourceId opaqueColor;
+    public GpuGraphResourceId compositeColor;
+    public GpuGraphResourceId meshView;
+    public GpuGraphResourceId sceneShading;
+    public GpuGraphResourceId lights;
+    public GpuGraphResourceId bindlessSlots;
+    public GpuTexture2D<f32x4> albedoTexture;
+    public GpuTexture2D<f32x4> normalTexture;
+    public GpuTexture2D<f32x4> worldPositionTexture;
+    public GpuTexture2D<f32x4> specularRoughnessTexture;
+    public GpuTexture2D<f32x4> depthTexture;
+    public GpuTexture2D<f32x4> opaqueColorTexture;
+    public GpuRWTexture2D<f32x4> opaqueColorStorage;
+    public GpuTexture2D<f32x4> compositeColorTexture;
+    public GpuRWTexture2D<f32x4> compositeColorStorage;
+    public GpuSampler linearSampler;
+    public FramebufferHandle gbufferFramebuffer;
+    public FramebufferHandle compositeFramebuffer;
+    public FramebufferHandle compositeDepthFramebuffer;
+    public NwbMeshViewBuffer viewState;
+}
+
+interface IRendererFeature{
+    Name featureName()const;
+    RendererFeatureStage stage()const;
+    b8 validateResources(mut GraphicsRuntime graphics, in u32 width, in u32 height, in u32 sampleCount);
+    void invalidateResources();
+    u32 invalidateShaderPipelines(in Name shaderAssetId);
+    b8 prepareFrame(mut World world, mut GraphicsRuntime graphics, in u32 width, in u32 height);
+    Expected<Optional<GpuTaskId>> declarePasses(mut GpuTaskGraph graph, mut GraphicsRuntime graphics, in GpuTaskId dependency, in RendererFeatureFrameResources resources);
+}
+
+class RendererFeatureEntry{
+    public Optional<mut IRendererFeature> feature;
+    public b8 resourcesValidated = false;
+    public b8 framePrepared = false;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+Expected<GpuTaskId> DeclareRendererFeatureStagePasses(
+    mut Vector<RendererFeatureEntry> features,
+    in RendererFeatureStage stage,
+    mut GpuTaskGraph graph,
+    mut GraphicsRuntime graphics,
+    in GpuTaskId initialDependency,
+    in RendererFeatureFrameResources resources
+){
+    GpuTaskId currentDependency = initialDependency;
+    for(mut RendererFeatureEntry entry : features){
+        if(!entry.feature.has_value() || !entry.framePrepared || entry.feature.value().stage() != stage)
+            continue;
+        const Expected<Optional<GpuTaskId>> declared = entry.feature.value().declarePasses(graph, graphics, currentDependency, resources);
+        if(!declared.has_value()){
+            warning(
+                "RendererSystem: render feature '{}' failed to declare graph passes"
+                , entry.feature.value().featureName().resolvedText()
+            );
+            return MakeUnexpected(Failure());
+        }
+        if(declared.value().has_value()){
+            const GpuTaskId nextTask = declared.value().value();
+            const GpuTaskGraphDeclarationReadView declarations(graph);
+            if(!nextTask.valid() || !declarations.validTask(nextTask)){
+                warning(
+                    "RendererSystem: render feature '{}' returned an invalid task id"
+                    , entry.feature.value().featureName().resolvedText()
+                );
+                return MakeUnexpected(Failure());
+            }
+            currentDependency = nextTask;
+        }
+    }
+    return currentDependency;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

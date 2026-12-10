@@ -15,7 +15,6 @@
 
 class MeshSkinningSubmissionCommit{
     public u32 editRevision = 0u;
-    public b8 bindlessResourceSlotsUploadRecorded = false;
     public RuntimeMeshDirtyFlag handledDirtyFlags = RuntimeMeshDirtyFlag::None;
 }
 
@@ -23,13 +22,11 @@ class MeshSkinningSubmissionCommit{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void ApplyMeshSkinningSubmissionCommit(in b8 submissionAccepted, in u32 currentEditRevision, in MeshSkinningSubmissionCommit commit, mut RuntimeMeshDirtyFlag inOutDirtyFlags, mut b8 inOutBindlessResourceSlotsUploaded){
+void ApplyMeshSkinningSubmissionCommit(in b8 submissionAccepted, in u32 currentEditRevision, in MeshSkinningSubmissionCommit commit, mut RuntimeMeshDirtyFlag inOutDirtyFlags){
     if(!submissionAccepted || currentEditRevision != commit.editRevision)
         return;
 
     inOutDirtyFlags &= ~commit.handledDirtyFlags;
-    if(commit.bindlessResourceSlotsUploadRecorded)
-        inOutBindlessResourceSlotsUploaded = true;
 }
 
 b8 EqualSkeletonJointMatrixSpan(in Span<SkeletonJointMatrix> lhs, in Span<SkeletonJointMatrix> rhs){
@@ -48,9 +45,9 @@ b8 EqualSkeletonJointMatrixSpan(in Span<SkeletonJointMatrix> lhs, in Span<Skelet
     return true;
 }
 
-b8 CanStageMeshSkinningDeformationCandidate(in b8 hasResourceSlotsBuffer, in usize jointCount, in b8 hasJointData, in u64 candidateSerial, in u64 acceptedRevision){
+b8 CanStageMeshSkinningDeformationCandidate(in b8 hasSkinnedPositionBuffer, in usize jointCount, in b8 hasJointData, in u64 candidateSerial, in u64 acceptedRevision){
     return
-        hasResourceSlotsBuffer
+        hasSkinnedPositionBuffer
         && (jointCount == 0u || hasJointData)
         && jointCount <= s_MaxSkeletonJointMatrixSpanCount
         && candidateSerial != u64.max
@@ -61,7 +58,7 @@ b8 CanStageMeshSkinningDeformationCandidate(in b8 hasResourceSlotsBuffer, in usi
 b8 CanReuseMeshSkinningDeformationState(
     in b8 inputDirty,
     in u64 acceptedRevision,
-    in b8 sameResourceSlotsBuffer,
+    in b8 sameSkinnedPositionBuffer,
     in u32 editRevision,
     in u32 acceptedEditRevision,
     in u32 skinningMode,
@@ -73,7 +70,7 @@ b8 CanReuseMeshSkinningDeformationState(
     if(
         inputDirty
         || acceptedRevision == 0u
-        || !sameResourceSlotsBuffer
+        || !sameSkinnedPositionBuffer
         || editRevision != acceptedEditRevision
         || skinningMode != acceptedSkinningMode
         || joints.size() != acceptedJoints.size()
@@ -84,14 +81,14 @@ b8 CanReuseMeshSkinningDeformationState(
 }
 
 Expected<u64> TryStageMeshSkinningDeformationCandidate(
-    in b8 hasResourceSlotsBuffer,
+    in b8 hasSkinnedPositionBuffer,
     in Span<SkeletonJointMatrix> joints,
     in b8 hasJointData,
     in u64 acceptedRevision,
     mut u64 inoutCandidateSerial,
     mut Vector<SkeletonJointMatrix> outPendingJoints
 ){
-    if(!CanStageMeshSkinningDeformationCandidate(hasResourceSlotsBuffer, joints.size(), hasJointData, inoutCandidateSerial, acceptedRevision)){
+    if(!CanStageMeshSkinningDeformationCandidate(hasSkinnedPositionBuffer, joints.size(), hasJointData, inoutCandidateSerial, acceptedRevision)){
         error("MeshSkinningDeformationState: invalid or exhausted deformation candidate");
         return MakeUnexpected(Failure());
     }
@@ -112,6 +109,14 @@ b8 TryAcceptMeshSkinningDeformationCandidate(in u64 candidate, mut u64 inoutPend
     inoutPendingCandidate = 0u;
     outCurrent = true;
     return true;
+}
+
+u64 ResolveMeshSkinningDeformationContentRevision(in b8 current, in u64 acceptedRevision, in u64 pendingCandidate){
+    if(current)
+        return acceptedRevision;
+    if(pendingCandidate != 0u)
+        return acceptedRevision + 1u;
+    return 0u;
 }
 
 b8 NeedsMeshSkinningRuntimeResourcesRebuild(
@@ -164,12 +169,7 @@ RuntimeMeshDirtyFlag ResolveHandledSkinningDirtyFlags(in b8 skinningInputDirty, 
     return flags;
 }
 
-b8 CanPrepareSkinningStateHandoff(in b8 hasFinalState, in b8 buffersEmpty, in b8 hasBufferData){
-    return hasFinalState && (buffersEmpty || hasBufferData);
-}
-
 b8 ValidateMeshSkinningGraphResourceImports(
-    in b8 hasBindlessResourceSlots,
     in b8 hasSkinnedPosition,
     in b8 hasMeshletDesc,
     in b8 hasMeshletPositionRefDelta,
@@ -193,8 +193,7 @@ b8 ValidateMeshSkinningGraphResourceImports(
     in b8 hasAttribute
 ){
     return
-        hasBindlessResourceSlots
-        && hasSkinnedPosition
+        hasSkinnedPosition
         && hasMeshletDesc
         && hasMeshletPositionRefDelta
         && hasMeshletLocalVertexRef

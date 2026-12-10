@@ -35,17 +35,17 @@ class RtSceneBvhState{
     public BufferHandle m_rayTraceMaterialContextSlotsBuffer;
     public GpuOwnedRwBuffer<GpuBuffer<u32>, GpuBuffer<u32>> m_csgTraceContext;
 
-    public GpuDescriptorHandle m_tlasHeapHandle = GpuDescriptorHandleInvalid();
+    public GpuTypedDescriptor<GpuAccelStruct> m_tlasHeapHandle;
     public GpuDescriptorHandle m_tlasInstanceUavHeapHandle = GpuDescriptorHandleInvalid();
     public u32 m_tlasInstanceCount = 0u;
     public u32 m_sceneBvhInstanceCount = 0u;
     public f32x4 m_sceneWorldBoundsMin = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 m_sceneWorldBoundsMax = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
     public u32 m_sceneWorldBoundsFlags = 0u;
-    public GpuDescriptorHandle m_bvhSortKeysHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_bvhSortPayloadHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_bvhVisitCounterHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle m_rayTraceMaterialContextSlotsHeapHandle = GpuDescriptorHandleInvalid();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_bvhSortKeysHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_bvhSortPayloadHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_bvhVisitCounterHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuConstant<NwbRayTraceMaterialContextSlots>> m_rayTraceMaterialContextSlotsHeapHandle;
 
     public b8 m_tlasStaticSceneHashValid = false;
     public b8 m_tlasBuildAccepted = false;
@@ -137,7 +137,7 @@ class RendererRayTracingState : NoCopy{
         this.sceneBvh.m_tlas.reset();
         this.sceneBvh.m_tlasInstanceBuffer.reset();
         this.sceneBvh.m_tlasBackingFresh = false;
-        this.sceneBvh.m_tlasHeapHandle = GpuDescriptorHandleInvalid();
+        this.sceneBvh.m_tlasHeapHandle = GpuTypedDescriptor<GpuAccelStruct>();
         this.sceneBvh.m_tlasInstanceUavHeapHandle = GpuDescriptorHandleInvalid();
         this.sceneBvh.m_tlasMaxInstances = 0u;
         this.sceneBvh.m_tlasInstanceCapacity = 0u;
@@ -177,16 +177,16 @@ class RendererRayTracingState : NoCopy{
         this.shadow.m_shadowMaterialTypedCapacity = 0u;
         this.sceneBvh.m_bvhSortKeysBuffer.reset();
         this.sceneBvh.m_bvhSortPayloadBuffer.reset();
-        this.sceneBvh.m_bvhSortKeysHeapHandle = GpuDescriptorHandleInvalid();
-        this.sceneBvh.m_bvhSortPayloadHeapHandle = GpuDescriptorHandleInvalid();
+        this.sceneBvh.m_bvhSortKeysHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+        this.sceneBvh.m_bvhSortPayloadHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
         this.sceneBvh.m_bvhSortCapacity = 0u;
         this.sceneBvh.m_bvhVisitCounterBuffer.reset();
-        this.sceneBvh.m_bvhVisitCounterHeapHandle = GpuDescriptorHandleInvalid();
+        this.sceneBvh.m_bvhVisitCounterHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
         this.sceneBvh.m_bvhBuildCapacity = 0u;
         this.sceneBvh.m_sceneBvhNodes = GpuGrowingBuffer<GpuBuffer<NwbBvhNode>>();
         this.sceneBvh.m_sceneInstances = GpuGrowingRwBuffer<GpuBuffer<NwbSwBvhInstance>, GpuBuffer<NwbSwBvhInstance>>();
         this.sceneBvh.m_rayTraceMaterialContextSlotsBuffer.reset();
-        this.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle = GpuDescriptorHandleInvalid();
+        this.sceneBvh.m_rayTraceMaterialContextSlotsHeapHandle = GpuTypedDescriptor<GpuConstant<NwbRayTraceMaterialContextSlots>>();
         this.sceneBvh.m_csgTraceContext = GpuOwnedRwBuffer<GpuBuffer<u32>, GpuBuffer<u32>>();
         this.sceneBvh.m_acceptedRayTraceMaterialContextSlots = NwbRayTraceMaterialContextSlots();
         this.sceneBvh.m_acceptedRayTraceMaterialContextSlotsBufferIdentity = 0u;
@@ -197,6 +197,8 @@ class RendererRayTracingState : NoCopy{
         this.sceneBvh.m_acceptedCsgTraceContextValid = false;
         for(mut QueueSubmissionToken token : this.shadow.m_rayTraceContextReadSubmissionTokens)
             token = QueueSubmissionToken();
+        for(mut CpuTaskHandle task : this.shadow.m_rayTraceContextReadCompletionTasks)
+            task = CpuTaskHandle();
         this.sceneBvh.m_sceneBvhInstanceCount = 0u;
         this.caustics.m_causticEmissionTargets.reset();
         this.caustics.m_acceptedCausticEmissionTargetsHash = 0u;
@@ -229,6 +231,7 @@ class RendererRayTracingState : NoCopy{
         this.softShadow.m_prevWorldToClipValid = false;
         this.softShadow.m_softShadowHistoryFrontIsA = 1u;
         this.softShadow.m_softShadowTemporalSeeded = false;
+        this.softShadow.m_softTransparentTemporalSeeded = false;
         this.softShadow.m_softShadowTemporalHistoryAdvancePending = false;
         this.softShadow.m_softShadowTemporalReady = false;
         this.softShadow.m_shadowReprojectMergePipelineFailed = false;
@@ -236,18 +239,18 @@ class RendererRayTracingState : NoCopy{
         this.softShadow.m_softTransparentTemporalReady = false;
         this.softShadow.m_transparentShadowSamplingHistory.reset();
         this.shadow.m_swShadowEdgeCounterBuffer.reset();
-        this.shadow.m_swShadowEdgeCounterHeapHandle = GpuDescriptorHandleInvalid();
+        this.shadow.m_swShadowEdgeCounterHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
         this.shadow.m_swShadowEdgeListBuffer.reset();
-        this.shadow.m_swShadowEdgeListHeapHandle = GpuDescriptorHandleInvalid();
+        this.shadow.m_swShadowEdgeListHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
         this.shadow.m_swShadowEdgeListCapacity = 0u;
         this.shadow.m_swShadowIndirectArgsBuffer.reset();
-        this.shadow.m_swShadowIndirectArgsHeapHandle = GpuDescriptorHandleInvalid();
+        this.shadow.m_swShadowIndirectArgsHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
         this.sceneBvh.m_sceneHasTransparentOccluder = false;
         this.caustics.m_hwCausticDeferredQueueBuffer.reset();
-        this.caustics.m_hwCausticDeferredQueueHeapHandle = GpuDescriptorHandleInvalid();
+        this.caustics.m_hwCausticDeferredQueueHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
         this.caustics.m_hwCausticDeferredQueueCapacity = 0u;
         this.caustics.m_hwCausticDeferredArgsBuffer.reset();
-        this.caustics.m_hwCausticDeferredArgsHeapHandle = GpuDescriptorHandleInvalid();
+        this.caustics.m_hwCausticDeferredArgsHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
         this.caustics.m_causticResolve = CausticResolveState();
         this.caustics.m_causticAccumulatorInitialized = false;
         this.surfelGi.m_surfelUseHwTrace = false;
@@ -262,15 +265,15 @@ class RendererRayTracingState : NoCopy{
         this.surfelGi.m_surfelCellHeadSnapshotBuffer.reset();
         this.surfelGi.m_surfelCounterReadback.release();
         this.surfelGi.m_surfelConstants.reset();
-        this.surfelGi.m_surfelConstantsHeapHandle = GpuDescriptorHandleInvalid();
-        this.surfelGi.m_surfelPoolHeapHandle = GpuDescriptorHandleInvalid();
-        this.surfelGi.m_surfelGuidePoolHeapHandle = GpuDescriptorHandleInvalid();
-        this.surfelGi.m_surfelCellHeadHeapHandle = GpuDescriptorHandleInvalid();
-        this.surfelGi.m_surfelCounterHeapHandle = GpuDescriptorHandleInvalid();
-        this.surfelGi.m_surfelTraceIndirectArgsHeapHandle = GpuDescriptorHandleInvalid();
-        this.surfelGi.m_surfelFreeListHeapHandle = GpuDescriptorHandleInvalid();
-        this.surfelGi.m_surfelPoolSnapshotHeapHandle = GpuDescriptorHandleInvalid();
-        this.surfelGi.m_surfelCellHeadSnapshotHeapHandle = GpuDescriptorHandleInvalid();
+        this.surfelGi.m_surfelConstantsHeapHandle = GpuTypedDescriptor<GpuConstant<NwbSurfelConstants>>();
+        this.surfelGi.m_surfelPoolHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfel>>();
+        this.surfelGi.m_surfelGuidePoolHeapHandle = GpuTypedDescriptor<GpuBuffer<f32x4>>();
+        this.surfelGi.m_surfelCellHeadHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+        this.surfelGi.m_surfelCounterHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+        this.surfelGi.m_surfelTraceIndirectArgsHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+        this.surfelGi.m_surfelFreeListHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+        this.surfelGi.m_surfelPoolSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<NwbSurfel>>();
+        this.surfelGi.m_surfelCellHeadSnapshotHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
         this.surfelGi.m_surfelTraceGeometryFailureFlags = 0u;
         this.surfelGi.m_surfelPoolCapacity = s_ShaderSurfelPoolCapacity;
         this.surfelGi.m_surfelHashCellCount = s_ShaderSurfelHashCellCount;

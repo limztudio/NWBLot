@@ -55,9 +55,9 @@ DeferredCompositePushConstants ResolveDeferredCompositePushConstants(
     DeferredCompositePushConstants pushConstants;
     pushConstants.resourceSlots = resourceSlots;
     if(hasRefractionFramebuffer)
-        pushConstants.refractionResources = 1u;
-    pushConstants.opaqueReflectionSlot = reflectionInputs.opaqueRadianceSlot;
-    pushConstants.glassReflectionSlot = reflectionInputs.glassRadianceSlot;
+        pushConstants.refractionEnabled = 1u;
+    pushConstants.opaqueReflection = reflectionInputs.opaqueRadiance;
+    pushConstants.glassReflection = reflectionInputs.glassRadiance;
     if(CanEnableDebugRuntime())
         pushConstants.reflectionDebugView = cast<u32>(reflectionInputs.debugView);
     else

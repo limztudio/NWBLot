@@ -40,11 +40,11 @@ void PumpUntil(mut CpuTaskScheduler scheduler, in Atomic<b8> done){
 void VerifyCpuTaskRangeTests_SingleChunkJoinsAllSubmittedDescendants(){
     u32 callbacks = 0u;
     CpuTaskScheduler scheduler(0u);
-    const auto rangeAdmission = scheduler.parallelFor(0u, 1u, 1u, lambda[mut scheduler, mut callbacks](in usize index) -> void{
+    const auto rangeAdmission = ParallelForCpuTaskForTest(scheduler, 0u, 1u, 1u, lambda[mut scheduler, mut callbacks](in usize index) -> void{
         ++callbacks;
-        const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut callbacks]() -> void{
+        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut callbacks]() -> void{
             ++callbacks;
-            const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut callbacks]() -> void{
+            const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut callbacks]() -> void{
                 ++callbacks;
             });
             ASSERT_TRUE(secondCpuTaskAdmission.has_value());
@@ -66,10 +66,10 @@ void VerifyCpuTaskRangeTests_SingleChunkKeepsItsCallingWorkersIdentity(){
     CpuAffinityEnum innerAffinity = CpuAffinity::Performance;
     b8 rangeAccepted = false;
     CpuTaskScheduler scheduler(config);
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut outerWorker, mut innerWorker, mut outerAffinity, mut innerAffinity, mut rangeAccepted]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut outerWorker, mut innerWorker, mut outerAffinity, mut innerAffinity, mut rangeAccepted]() -> void{
         outerWorker = scheduler.currentWorkerIndex();
         outerAffinity = scheduler.currentWorkerAffinity();
-        rangeAccepted = scheduler.parallelFor(0u, 1u, 1u, lambda[mut scheduler, mut innerWorker, mut innerAffinity](in usize index) -> void{
+        rangeAccepted = ParallelForCpuTaskForTest(scheduler, 0u, 1u, 1u, lambda[mut scheduler, mut innerWorker, mut innerAffinity](in usize index) -> void{
             innerWorker = scheduler.currentWorkerIndex();
             innerAffinity = scheduler.currentWorkerAffinity();
         }).has_value();
@@ -90,7 +90,7 @@ void VerifyCpuTaskRangeTests_ExternalSingleChunkUsesAWorkerInsteadOfTheProducer(
     CpuTaskScheduler scheduler(config);
     Atomic<b8> done(false);
     Thread producer(lambda[mut scheduler, mut worker, mut done]() -> void{
-        const auto rangeAdmission = scheduler.parallelFor(0u, 1u, 1u, lambda[mut scheduler, mut worker](in usize index) -> void{
+        const auto rangeAdmission = ParallelForCpuTaskForTest(scheduler, 0u, 1u, 1u, lambda[mut scheduler, mut worker](in usize index) -> void{
             worker = scheduler.currentWorkerIndex();
         });
         EXPECT_TRUE(rangeAdmission.has_value());
@@ -110,7 +110,7 @@ void VerifyCpuTaskRangeTests_ExternalMainThreadRangeWaitsForTheOwner(){
     CpuTaskOptions mainOptions = CpuTaskOptions();
     mainOptions.target = CpuTaskTarget::MainThread;
     Thread producer(lambda[mut scheduler, mut callbacks, mut done, in owner, in mainOptions]() -> void{
-        const auto rangeAdmission = scheduler.parallelFor(0u, 1u, 1u, lambda[mut scheduler, mut callbacks, in owner](in usize index) -> void{
+        const auto rangeAdmission = ParallelForCpuTaskForTest(scheduler, 0u, 1u, 1u, lambda[mut scheduler, mut callbacks, in owner](in usize index) -> void{
             ++callbacks;
             EXPECT_EQ(QueryCurrentThreadId(), owner);
             EXPECT_EQ(scheduler.currentWorkerIndex(), 0u);
@@ -128,7 +128,7 @@ void VerifyCpuTaskRangeTests_InvalidBatchOptionsPublishNoTasks(){
     CpuTaskScheduler scheduler(0u);
     CpuTaskOptions options = CpuTaskOptions();
     options.cost = cast<CpuTaskCostEnum>(255u);
-    const auto rejected = scheduler.parallelFor(0u, 128u, 1u, lambda[mut callbacks](in usize index) -> void{
+    const auto rejected = ParallelForCpuTaskForTest(scheduler, 0u, 128u, 1u, lambda[mut callbacks](in usize index) -> void{
         ++callbacks;
     }, options);
     ASSERT_FALSE(rejected.has_value());
@@ -146,8 +146,8 @@ void VerifyCpuTaskRangeTests_InlineFailureRetiresSubmittedDescendantsBeforeTermi
     CpuTaskScheduler scheduler(0u);
     i32 result = 0;
     result = InvokeTerminalEntry<InlineRangeFailure>(lambda[mut scheduler, mut retirements, mut callbacks]() -> i32{
-        EXPECT_TRUE((scheduler.parallelFor(0u, 1u, 1u, lambda[mut scheduler, mut retirements, mut callbacks](in usize index) -> void{
-            const auto cpuTaskAdmission = scheduler.submit(RetireAfterTask(LifetimeProbe(retirements, 0u), lambda[mut callbacks](mut LifetimeProbe capture, in b8 active) -> void{
+        EXPECT_TRUE((ParallelForCpuTaskForTest(scheduler, 0u, 1u, 1u, lambda[mut scheduler, mut retirements, mut callbacks](in usize index) -> void{
+            const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, RetireAfterTask(LifetimeProbe(retirements, 0u), lambda[mut callbacks](mut LifetimeProbe capture, in b8 active) -> void{
                 EXPECT_TRUE(active);
                 ++callbacks;
             }));
@@ -181,7 +181,7 @@ void VerifyCpuTaskSchedulerTests_QueuedPrioritiesRunCriticalThenNormalThenBackgr
     ScopeExit releaseWorker(lambda[mut occupied]() -> void{
         occupied.open();
     });
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut occupied]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut occupied]() -> void{
         occupied.block();
     });
     EXPECT_TRUE(cpuTaskAdmission.has_value());
@@ -198,7 +198,7 @@ void VerifyCpuTaskSchedulerTests_QueuedPrioritiesRunCriticalThenNormalThenBackgr
     for(u32 index = 0u; index < 3u; ++index){
         CpuTaskOptions options = CpuTaskOptions();
         options.priority = priorities[index];
-        const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut order, mut cursor, in index]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut order, mut cursor, in index]() -> void{
             order[cursor.fetch_add(1u, MemoryOrder::relaxed)] = index;
         }, options);
         EXPECT_TRUE(secondCpuTaskAdmission.has_value());
@@ -222,14 +222,14 @@ void VerifyCpuTaskSchedulerTests_CanceledScopeSkipsQueuedBodiesAndTheirDependent
     CpuTaskScheduler scheduler(0u);
     CpuTaskScope scope(scheduler);
     CpuTaskHandle dependent = CpuTaskHandle();
-    const auto predecessorTaskAdmission = scope.submit(RetireAfterTask(LifetimeProbe(retired, 1u), lambda[mut invoked](mut LifetimeProbe capture, in b8 active) -> void{ invoked += capture.value; }));
+    const auto predecessorTaskAdmission = SubmitCpuTaskForTest(scope, RetireAfterTask(LifetimeProbe(retired, 1u), lambda[mut invoked](mut LifetimeProbe capture, in b8 active) -> void{ invoked += capture.value; }));
     ASSERT_TRUE(predecessorTaskAdmission.has_value());
     const auto predecessor = predecessorTaskAdmission.value();
-    const auto dependentTaskAdmission = scheduler.submit(RetireAfterTask(LifetimeProbe(retired, 2u), lambda[mut invoked](mut LifetimeProbe capture, in b8 active) -> void{ invoked += capture.value; }), predecessor);
+    const auto dependentTaskAdmission = SubmitCpuTaskForTest(scheduler, RetireAfterTask(LifetimeProbe(retired, 2u), lambda[mut invoked](mut LifetimeProbe capture, in b8 active) -> void{ invoked += capture.value; }), predecessor);
     ASSERT_TRUE(dependentTaskAdmission.has_value());
     dependent = dependentTaskAdmission.value();
     scope.cancel();
-    const auto cpuTaskAdmission = scope.submit(lambda[mut invoked]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut invoked]() -> void{
         ++invoked;
     });
     EXPECT_FALSE(cpuTaskAdmission.has_value());
@@ -254,9 +254,9 @@ void VerifyCpuTaskSchedulerTests_CancelingAnActiveParentPreventsFutureDescendant
     Atomic<u32> childInvocations(0u);
     Atomic<u32> continuationInvocations(0u);
     Atomic<b8> childRejected(false);
-    const auto cpuTaskAdmission = scope.submit(lambda[mut parentGate, mut scheduler, mut childInvocations, mut childRejected]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut parentGate, mut scheduler, mut childInvocations, mut childRejected]() -> void{
         parentGate.block();
-        const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut childInvocations]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut childInvocations]() -> void{
             childInvocations.fetch_add(1u, MemoryOrder::relaxed);
         });
         if(!secondCpuTaskAdmission.has_value() || !secondCpuTaskAdmission.value().valid()){
@@ -266,7 +266,7 @@ void VerifyCpuTaskSchedulerTests_CancelingAnActiveParentPreventsFutureDescendant
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     const CpuTaskHandle parent = cpuTaskAdmission.value();
     EXPECT_TRUE(WaitUntil(parentGate.entered, s_GateTimeoutMS));
-    const auto continuationTaskAdmission = scheduler.submit(lambda[mut continuationInvocations]() -> void{
+    const auto continuationTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut continuationInvocations]() -> void{
         continuationInvocations.fetch_add(1u, MemoryOrder::relaxed);
     }, parent);
     ASSERT_TRUE(continuationTaskAdmission.has_value());
@@ -300,7 +300,7 @@ void VerifyCpuTaskSchedulerTests_HeavyWorkUsesTheOtherClassWhileItsPreferredWork
     }
     CpuAffinityEnum preferredAffinity = CpuAffinity::Any;
     CpuAffinityEnum spillAffinity = CpuAffinity::Any;
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut preferredAffinity, mut preferredGate]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut preferredAffinity, mut preferredGate]() -> void{
         preferredAffinity = scheduler.currentWorkerAffinity();
         preferredGate.block();
     });
@@ -309,7 +309,7 @@ void VerifyCpuTaskSchedulerTests_HeavyWorkUsesTheOtherClassWhileItsPreferredWork
         EXPECT_TRUE(cpuTaskAdmission.value().valid());
     }
     const b8 preferredEntered = WaitUntil(preferredGate.entered, s_GateTimeoutMS);
-    const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut spillAffinity, mut spillGate]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut spillAffinity, mut spillGate]() -> void{
         spillAffinity = scheduler.currentWorkerAffinity();
         spillGate.block();
     });
@@ -338,11 +338,11 @@ void VerifyCpuTaskSchedulerTests_CanceledScopeSkipsBothDirectParallelRangeOverlo
     CpuTaskScheduler scheduler(0u);
     CpuTaskScope scope(scheduler);
     scope.cancel();
-    const auto firstRange = scope.parallelFor(0u, 17u, lambda[mut invocations](in usize index) -> void{
+    const auto firstRange = ParallelForCpuTaskForTest(scope, 0u, 17u, lambda[mut invocations](in usize index) -> void{
         ++invocations;
     });
     EXPECT_TRUE(firstRange.has_value());
-    const auto secondRange = scope.parallelFor(4u, 25u, 3u, lambda[mut invocations](in usize index) -> void{
+    const auto secondRange = ParallelForCpuTaskForTest(scope, 4u, 25u, 3u, lambda[mut invocations](in usize index) -> void{
         ++invocations;
     });
     EXPECT_TRUE(secondRange.has_value());
@@ -360,7 +360,7 @@ void ExecuteWorkerSelfWaitDeath(in TestSchedulerConfig config){
     TaskGate start = TaskGate();
     CpuTaskScheduler scheduler(config);
     CpuTaskHandle self = CpuTaskHandle();
-    const auto selfTaskAdmission = scheduler.submit(lambda[mut scheduler, mut start, mut self]() -> void{
+    const auto selfTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut start, mut self]() -> void{
         start.block();
         scheduler.wait(self);
     });
@@ -381,9 +381,9 @@ void ExecuteDescendantAncestorWaitDeath(in TestSchedulerConfig config){
     TaskGate start = TaskGate();
     CpuTaskScheduler scheduler(config);
     CpuTaskHandle parent = CpuTaskHandle();
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut start, mut parent]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut start, mut parent]() -> void{
         start.block();
-        const auto childTaskAdmission = scheduler.submit(lambda[mut scheduler, mut parent]() -> void{
+        const auto childTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut parent]() -> void{
             scheduler.wait(parent);
         });
         if(!childTaskAdmission.has_value())
@@ -407,7 +407,7 @@ void ExecuteCurrentScopeJoinDeath(in TestSchedulerConfig config){
     DeadlineGuard deadline(true, s_TestTimeoutMS);
     CpuTaskScheduler scheduler(config);
     CpuTaskScope scope(scheduler);
-    const auto cpuTaskAdmission = scope.submit(lambda[mut scope]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scope]() -> void{
         scope.wait();
     });
     EXPECT_TRUE(cpuTaskAdmission.has_value());
@@ -426,8 +426,8 @@ u32 ExecuteDirectParentDependencyRejection(){
     CpuTaskScheduler scheduler(0u);
     CpuTaskHandle parent = CpuTaskHandle();
     b8 rejected = false;
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut parent, mut rejected]() -> void{
-        const auto child = scheduler.submit(lambda[]() -> void{}, parent);
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut parent, mut rejected]() -> void{
+        const auto child = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{}, parent);
         rejected = !child.has_value();
     });
     if(!cpuTaskAdmission.has_value()){
@@ -456,8 +456,8 @@ u32 ExecuteTransitiveParentDependencyRejection(in u32 chainDepth){
     CpuTaskHandle dependent = CpuTaskHandle();
     b8 rejected = false;
     u32 continuations = 0u;
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut dependent, mut rejected]() -> void{
-        const auto child = scheduler.submit(lambda[]() -> void{}, dependent);
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut dependent, mut rejected]() -> void{
+        const auto child = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{}, dependent);
         rejected = !child.has_value();
     });
     if(!cpuTaskAdmission.has_value()){
@@ -465,7 +465,7 @@ u32 ExecuteTransitiveParentDependencyRejection(in u32 chainDepth){
     }
     dependent = cpuTaskAdmission.value();
     for(u32 depth = 0u; depth < chainDepth; ++depth){
-        const auto dependentTaskAdmission = scheduler.submit(lambda[mut continuations]() -> void{
+        const auto dependentTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut continuations]() -> void{
             ++continuations;
         }, dependent);
         if(!dependentTaskAdmission.has_value()){
@@ -496,9 +496,9 @@ void ExecuteCrossWorkerAncestorScopeJoinDeath(in TestSchedulerConfig config){
     CpuTaskScheduler scheduler(config);
     CpuTaskScope scope(scheduler);
     Atomic<usize> parentWorker(0u);
-    const auto cpuTaskAdmission = scope.submit(lambda[mut scope, mut scheduler, mut parentGate, mut parentWorker]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scope, mut scheduler, mut parentGate, mut parentWorker]() -> void{
         parentWorker.store(scheduler.currentWorkerIndex(), MemoryOrder::release);
-        const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut scope, mut scheduler, mut parentGate, mut parentWorker]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scope, mut scheduler, mut parentGate, mut parentWorker]() -> void{
             if(!WaitUntil(parentGate.entered, s_GateTimeoutMS) || scheduler.currentWorkerIndex() == parentWorker.load(MemoryOrder::acquire))
                 ExitTestChild(0);
             scope.wait();
@@ -525,14 +525,14 @@ void ExecuteIndependentDependentWaitDeath(in TestSchedulerConfig config){
     CpuTaskScheduler scheduler(config);
     CpuTaskHandle running = CpuTaskHandle();
     CpuTaskHandle dependent = CpuTaskHandle();
-    const auto runningTaskAdmission = scheduler.submit(lambda[mut scheduler, mut start, mut dependent]() -> void{
+    const auto runningTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut start, mut dependent]() -> void{
         start.block();
         scheduler.wait(dependent);
     });
     if(!runningTaskAdmission.has_value())
         ExitTestChild(0);
     running = runningTaskAdmission.value();
-    const auto dependentTaskAdmission = scheduler.submit(lambda[]() -> void{}, running);
+    const auto dependentTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{}, running);
     if(!dependentTaskAdmission.has_value()){
         ExitTestChild(0);
     }
@@ -551,9 +551,9 @@ void ExecuteTransitiveDependentWaitDeath(in TestSchedulerConfig config, in u32 c
     TaskGate start = TaskGate();
     CpuTaskScheduler scheduler(config);
     CpuTaskHandle dependent = CpuTaskHandle();
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut start, mut dependent]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut start, mut dependent]() -> void{
         start.block();
-        const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut dependent]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut dependent]() -> void{
             scheduler.wait(dependent);
         });
         EXPECT_TRUE(secondCpuTaskAdmission.has_value());
@@ -564,7 +564,7 @@ void ExecuteTransitiveDependentWaitDeath(in TestSchedulerConfig config, in u32 c
         ExitTestChild(0);
     dependent = cpuTaskAdmission.value();
     for(u32 depth = 0u; depth < chainDepth; ++depth){
-        const auto dependentTaskAdmission = scheduler.submit(lambda[]() -> void{}, dependent);
+        const auto dependentTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{}, dependent);
         if(!dependentTaskAdmission.has_value()){
             ExitTestChild(0);
         }
@@ -590,10 +590,10 @@ void VerifyCpuTaskSchedulerTests_ForeignDependenciesAndForeignWaitsAreRejectedWi
     DeadlineGuard deadline(false, s_TestTimeoutMS);
     CpuTaskScheduler first(0u);
     CpuTaskScheduler second(0u);
-    const auto foreignTaskAdmission = first.submit(lambda[]() -> void{});
+    const auto foreignTaskAdmission = SubmitCpuTaskForTest(first, lambda[]() -> void{});
     ASSERT_TRUE(foreignTaskAdmission.has_value());
     const CpuTaskHandle foreign = foreignTaskAdmission.value();
-    const auto rejected = second.submit(lambda[mut invoked]() -> void{
+    const auto rejected = SubmitCpuTaskForTest(second, lambda[mut invoked]() -> void{
         ++invoked;
     }, foreign);
     EXPECT_FALSE(rejected.has_value());
@@ -603,7 +603,7 @@ void VerifyCpuTaskSchedulerTests_ForeignDependenciesAndForeignWaitsAreRejectedWi
     first.wait(foreign);
     EXPECT_THROW(complete = second.isComplete(foreign), RuntimeException);
     EXPECT_TRUE(complete);
-    const auto cpuTaskAdmission = second.submit(lambda[mut invoked]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(second, lambda[mut invoked]() -> void{
         ++invoked;
     }, foreign);
     EXPECT_FALSE(cpuTaskAdmission.has_value());
@@ -613,12 +613,12 @@ void VerifyCpuTaskSchedulerTests_ForeignDependenciesAndForeignWaitsAreRejectedWi
 void VerifyCpuTaskSchedulerTests_RetiredHandlesStayCompleteWhenNodeStorageIsReused(){
     DeadlineGuard deadline(false, s_TestTimeoutMS);
     CpuTaskScheduler scheduler(0u);
-    const auto retiredTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto retiredTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(retiredTaskAdmission.has_value());
     const CpuTaskHandle retired = retiredTaskAdmission.value();
     scheduler.wait(retired);
     u32 invoked = 0u;
-    const auto pendingTaskAdmission = scheduler.submit(lambda[mut invoked]() -> void{
+    const auto pendingTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut invoked]() -> void{
         ++invoked;
     });
     ASSERT_TRUE(pendingTaskAdmission.has_value());
@@ -648,9 +648,9 @@ void VerifyCpuTaskSchedulerTests_ParentCompletionRetainsAncestorCapturesUntilGra
         grandchildGate.open();
     });
     CpuTaskHandle parent = CpuTaskHandle();
-    const auto cpuTaskAdmission = scheduler.submit(RetireAfterTask(LifetimeProbe(retirements, 11u), lambda[mut scheduler, mut retirements, mut grandchildGate, mut total, mut rejected](mut LifetimeProbe parentCapture, in b8 active) -> void{
-        const auto secondCpuTaskAdmission = scheduler.submit(RetireAfterTask(LifetimeProbe(retirements, 13u), lambda[mut scheduler, mut retirements, mut grandchildGate, mut total, mut rejected, mut parentCapture](mut LifetimeProbe childCapture, in b8 active) -> void{
-            const auto thirdCpuTaskAdmission = scheduler.submit(RetireAfterTask(LifetimeProbe(retirements, 17u), lambda[mut grandchildGate, mut total, mut parentCapture, mut childCapture](mut LifetimeProbe grandchildCapture, in b8 active) -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, RetireAfterTask(LifetimeProbe(retirements, 11u), lambda[mut scheduler, mut retirements, mut grandchildGate, mut total, mut rejected](mut LifetimeProbe parentCapture, in b8 active) -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, RetireAfterTask(LifetimeProbe(retirements, 13u), lambda[mut scheduler, mut retirements, mut grandchildGate, mut total, mut rejected, mut parentCapture](mut LifetimeProbe childCapture, in b8 active) -> void{
+            const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, RetireAfterTask(LifetimeProbe(retirements, 17u), lambda[mut grandchildGate, mut total, mut parentCapture, mut childCapture](mut LifetimeProbe grandchildCapture, in b8 active) -> void{
                 grandchildGate.block();
                 total.store(parentCapture.value + childCapture.value + grandchildCapture.value, MemoryOrder::release);
             }));
@@ -666,7 +666,7 @@ void VerifyCpuTaskSchedulerTests_ParentCompletionRetainsAncestorCapturesUntilGra
     }));
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     parent = cpuTaskAdmission.value();
-    const auto fourthCpuTaskAdmission = scheduler.submit(lambda[mut retirementsSeenByDependent, mut retirements]() -> void{
+    const auto fourthCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut retirementsSeenByDependent, mut retirements]() -> void{
         retirementsSeenByDependent.store(retirements.load(MemoryOrder::acquire), MemoryOrder::release);
     }, parent);
     ASSERT_TRUE(fourthCpuTaskAdmission.has_value());
@@ -694,14 +694,14 @@ void VerifyCpuTaskSchedulerTests_ScopeJoinDoesNotWaitForAnUnrelatedRunningScope(
     ScopeExit releaseUnrelated(lambda[mut unrelatedGate]() -> void{
         unrelatedGate.open();
     });
-    const auto unrelatedTaskAdmission = unrelated.submit(lambda[mut unrelatedGate]() -> void{
+    const auto unrelatedTaskAdmission = SubmitCpuTaskForTest(unrelated, lambda[mut unrelatedGate]() -> void{
         unrelatedGate.block();
     });
     ASSERT_TRUE(unrelatedTaskAdmission.has_value());
     const CpuTaskHandle unrelatedTask = unrelatedTaskAdmission.value();
     EXPECT_TRUE(WaitUntil(unrelatedGate.entered, s_GateTimeoutMS));
     Atomic<b8> ownedFinished(false);
-    const auto cpuTaskAdmission = owned.submit(lambda[mut ownedFinished]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(owned, lambda[mut ownedFinished]() -> void{
         ownedFinished.store(true, MemoryOrder::release);
     });
     EXPECT_TRUE(cpuTaskAdmission.has_value());
@@ -728,8 +728,8 @@ void VerifyCpuTaskSchedulerTests_ScopeDestructionIncludesChildrenSubmittedDirect
     CpuTaskScheduler scheduler(config);
     {
         CpuTaskScope scope(scheduler);
-        const auto cpuTaskAdmission = scope.submit(lambda[mut scheduler, mut rejected, mut invoked, mut retired]() -> void{
-            const auto secondCpuTaskAdmission = scheduler.submit(RetireAfterTask(LifetimeProbe(retired, 23u), lambda[mut invoked](mut LifetimeProbe capture, in b8 active) -> void{
+        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scheduler, mut rejected, mut invoked, mut retired]() -> void{
+            const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, RetireAfterTask(LifetimeProbe(retired, 23u), lambda[mut invoked](mut LifetimeProbe capture, in b8 active) -> void{
                 invoked.store(capture.value, MemoryOrder::release);
             }));
             if(!secondCpuTaskAdmission.has_value() || !secondCpuTaskAdmission.value().valid())
@@ -750,9 +750,9 @@ void VerifyCpuTaskSchedulerTests_OneWorkerCompletesNestedParallelRangesThroughCo
     const TestSchedulerConfig config = HomogeneousWorkers(1u);
     CpuTaskScheduler scheduler(config);
     Array<Atomic<u32>, 35> visited = Array<Atomic<u32>, 35>();
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut visited]() -> void{
-        const auto outerRange = scheduler.parallelFor(0u, 5u, 1u, lambda[mut scheduler, mut visited](in usize outer) -> void{
-            const auto innerRange = scheduler.parallelFor(0u, 7u, 1u, lambda[mut visited, in outer](in usize inner) -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut visited]() -> void{
+        const auto outerRange = ParallelForCpuTaskForTest(scheduler, 0u, 5u, 1u, lambda[mut scheduler, mut visited](in usize outer) -> void{
+            const auto innerRange = ParallelForCpuTaskForTest(scheduler, 0u, 7u, 1u, lambda[mut visited, in outer](in usize inner) -> void{
                 visited[outer * 7u + inner].fetch_add(1u, MemoryOrder::relaxed);
             });
             EXPECT_TRUE(innerRange.has_value());
@@ -781,10 +781,10 @@ void VerifyCpuTaskSchedulerTests_MainThreadTasksSubmittedByWorkersExecuteOnlyOnT
     Atomic<u32> invocations(0u);
     ThreadId actual = ThreadId();
     usize workerIndex = usize.max;
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut actual, mut workerIndex, mut invocations, mut rejected, mut published]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut actual, mut workerIndex, mut invocations, mut rejected, mut published]() -> void{
         CpuTaskOptions mainOptions = CpuTaskOptions();
         mainOptions.target = CpuTaskTarget::MainThread;
-        const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut actual, mut workerIndex, mut invocations]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut actual, mut workerIndex, mut invocations]() -> void{
             actual = QueryCurrentThreadId();
             workerIndex = scheduler.currentWorkerIndex();
             invocations.fetch_add(1u, MemoryOrder::release);
@@ -821,14 +821,14 @@ void VerifyCpuTaskSubmissionTests_CallableConstructionFailurePublishesNoSchedule
         return cast<i32>(err);
     };
     schedulerResult = InvokeTerminalEntry<u32>(lambda[mut scheduler, mut callable]() -> i32{
-        const auto task = scheduler.submit(callable);
+        const auto task = SubmitCpuTaskForTest(scheduler, callable);
         EXPECT_FALSE(task);
         return -1;
     }, handleError, lambda[]() -> i32{ return -2; });
     EXPECT_EQ(scheduler.statistics().outstandingTasks, 0u);
 
     scopeResult = InvokeTerminalEntry<u32>(lambda[mut scope, mut callable]() -> i32{
-        const auto task = scope.submit(callable);
+        const auto task = SubmitCpuTaskForTest(scope, callable);
         EXPECT_FALSE(task);
         return -1;
     }, handleError, lambda[]() -> i32{ return -2; });
@@ -853,20 +853,20 @@ void VerifyCpuTaskSubmissionTests_ExpectedAdmissionErrorsPreservePublicationAndC
     EXPECT_EQ(invalidDependencies.error(), CpuTaskAdmissionError::InvalidDependencies);
     CpuTaskOptions options = CpuTaskOptions();
     options.target = cast<CpuTaskTargetEnum>(cast<u8>(CpuTaskTarget::MainThread) + 1u);
-    const auto invalidOptions = scheduler.submit(lambda[mut callbacks]() -> void{
+    const auto invalidOptions = SubmitCpuTaskForTest(scheduler, lambda[mut callbacks]() -> void{
         ++callbacks;
     }, options);
     ASSERT_FALSE(invalidOptions.has_value());
     EXPECT_EQ(invalidOptions.error(), CpuTaskAdmissionError::InvalidOptions);
     canceled.cancel();
-    const auto scopeRejected = canceled.submit(lambda[mut callbacks]() -> void{
+    const auto scopeRejected = SubmitCpuTaskForTest(canceled, lambda[mut callbacks]() -> void{
         ++callbacks;
     });
     ASSERT_FALSE(scopeRejected.has_value());
     EXPECT_EQ(scopeRejected.error(), CpuTaskAdmissionError::ScopeCanceled);
     EXPECT_EQ(scheduler.statistics().outstandingTasks, 0u);
     EXPECT_EQ(callbacks, 0u);
-    const auto accepted = scheduler.submit(lambda[mut callbacks]() -> void{
+    const auto accepted = SubmitCpuTaskForTest(scheduler, lambda[mut callbacks]() -> void{
         ++callbacks;
     });
     ASSERT_TRUE(accepted.has_value());
@@ -874,7 +874,7 @@ void VerifyCpuTaskSubmissionTests_ExpectedAdmissionErrorsPreservePublicationAndC
     scheduler.wait(accepted.value());
     EXPECT_EQ(callbacks, 1u);
     scheduler.drain();
-    const auto shutdownRejected = scheduler.submit(lambda[mut callbacks]() -> void{
+    const auto shutdownRejected = SubmitCpuTaskForTest(scheduler, lambda[mut callbacks]() -> void{
         ++callbacks;
     });
     ASSERT_FALSE(shutdownRejected.has_value());
@@ -888,7 +888,7 @@ void ExecuteWorkerCallbackFailureDeath(in u32 workerCount, in u32 exceptionCode)
     i32 result = 0;
     result = InvokeTerminalEntry<u32>(lambda[in workerCount, in exceptionCode]() -> i32{
         CpuTaskScheduler scheduler(workerCount);
-        const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, in exceptionCode]() -> void{
+        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, in exceptionCode]() -> void{
             if(scheduler.currentWorkerIndex() == 0u)
                 ExitTestChild(0);
             ThrowTestException<u32>(exceptionCode);
@@ -916,7 +916,7 @@ void ExecuteParallelRangeWorkerFailureDeath(in u32 workerCount, in usize itemCou
     result = InvokeTerminalEntry<u32>(lambda[in workerCount, in exceptionCode, in itemCount]() -> i32{
         CpuTaskScheduler scheduler(workerCount);
         AtomicFlag workerEntered;
-        EXPECT_TRUE((scheduler.parallelFor(0u, itemCount, lambda[mut scheduler, in exceptionCode, mut workerEntered](in usize index) -> void{
+        EXPECT_TRUE((ParallelForCpuTaskForTest(scheduler, 0u, itemCount, lambda[mut scheduler, in exceptionCode, mut workerEntered](in usize index) -> void{
             if(scheduler.currentWorkerIndex() == 0u){
                 while(!workerEntered.test(MemoryOrder::acquire))
                     workerEntered.wait(false, MemoryOrder::acquire);
@@ -948,11 +948,11 @@ void VerifyCpuTaskWaitTests_ScopeRejectsAnIndependentTaskDependingOnTheCaller(){
     CpuTaskScheduler scheduler(0u);
     CpuTaskScope scope(scheduler);
     CpuTaskHandle caller = CpuTaskHandle();
-    const auto callerTaskAdmission = scheduler.submit(lambda[mut scope]() -> void{ scope.wait(); });
+    const auto callerTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scope]() -> void{ scope.wait(); });
     ASSERT_TRUE(callerTaskAdmission.has_value());
     caller = callerTaskAdmission.value();
     ASSERT_TRUE(caller.valid());
-    const auto cpuTaskAdmission = scope.submit(lambda[mut callbacks]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut callbacks]() -> void{
         ++callbacks;
     }, caller);
     ASSERT_TRUE(cpuTaskAdmission.has_value());
@@ -968,8 +968,8 @@ void VerifyCpuTaskWaitTests_ScopeRejectsTransitiveDependentsOfTheCallersAncestor
     CpuTaskScheduler scheduler(0u);
     CpuTaskScope scope(scheduler);
     CpuTaskHandle ancestor = CpuTaskHandle();
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut scope]() -> void{
-        const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut scope]() -> void{ scope.wait(); });
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut scope]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scope]() -> void{ scope.wait(); });
         ASSERT_TRUE(secondCpuTaskAdmission.has_value());
         if(secondCpuTaskAdmission.has_value())
             ASSERT_TRUE(secondCpuTaskAdmission.value().valid());
@@ -977,11 +977,11 @@ void VerifyCpuTaskWaitTests_ScopeRejectsTransitiveDependentsOfTheCallersAncestor
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ancestor = cpuTaskAdmission.value();
     ASSERT_TRUE(ancestor.valid());
-    const auto middleTaskAdmission = scheduler.submit(lambda[]() -> void{}, ancestor);
+    const auto middleTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{}, ancestor);
     ASSERT_TRUE(middleTaskAdmission.has_value());
     const CpuTaskHandle middle = middleTaskAdmission.value();
     ASSERT_TRUE(middle.valid());
-    const auto thirdCpuTaskAdmission = scope.submit(lambda[]() -> void{}, middle);
+    const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[]() -> void{}, middle);
     ASSERT_TRUE(thirdCpuTaskAdmission.has_value());
     ASSERT_TRUE(thirdCpuTaskAdmission.value().valid());
     EXPECT_THROW(scheduler.wait(ancestor), RuntimeException);
@@ -995,13 +995,13 @@ void VerifyCpuTaskWaitTests_ScopeRechecksDependenciesPublishedByCooperativeWork(
     CpuTaskScheduler scheduler(0u);
     CpuTaskScope scope(scheduler);
     CpuTaskHandle caller = CpuTaskHandle();
-    const auto callerTaskAdmission = scheduler.submit(lambda[mut scope]() -> void{ scope.wait(); });
+    const auto callerTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scope]() -> void{ scope.wait(); });
     ASSERT_TRUE(callerTaskAdmission.has_value());
     caller = callerTaskAdmission.value();
     ASSERT_TRUE(caller.valid());
-    const auto cpuTaskAdmission = scope.submit(lambda[mut scope, mut callbacks, in caller]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scope, mut callbacks, in caller]() -> void{
         ++callbacks;
-        const auto secondCpuTaskAdmission = scope.submit(lambda[mut callbacks]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut callbacks]() -> void{
             ++callbacks;
         }, caller);
         ASSERT_TRUE(secondCpuTaskAdmission.has_value());
@@ -1021,20 +1021,20 @@ void VerifyCpuTaskWaitTests_NewDependencyInvalidatesAnEarlierUnrelatedSearch(){
     u32 unrelated = 0u;
     CpuTaskScheduler scheduler(0u);
     CpuTaskScope scope(scheduler);
-    const auto prerequisiteTaskAdmission = scheduler.submit(lambda[mut sequence]() -> void{
+    const auto prerequisiteTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut sequence]() -> void{
         EXPECT_EQ(++sequence, 2u);
     });
     ASSERT_TRUE(prerequisiteTaskAdmission.has_value());
     const CpuTaskHandle prerequisite = prerequisiteTaskAdmission.value();
     ASSERT_TRUE(prerequisite.valid());
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
         ++unrelated;
     });
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
-    const auto secondCpuTaskAdmission = scope.submit(lambda[mut scope, mut sequence, in prerequisite]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scope, mut sequence, in prerequisite]() -> void{
         EXPECT_EQ(++sequence, 1u);
-        const auto thirdCpuTaskAdmission = scope.submit(lambda[mut sequence]() -> void{
+        const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut sequence]() -> void{
             EXPECT_EQ(++sequence, 3u);
         }, prerequisite);
         ASSERT_TRUE(thirdCpuTaskAdmission.has_value());
@@ -1056,16 +1056,16 @@ void VerifyCpuTaskWaitTests_ReusedUnrelatedSlotCanBecomeAScopedDescendant(){
     DeadlineGuard deadline(false, s_WaitWatchdogTimeoutMS);
     CpuTaskScheduler scheduler(0u);
     CpuTaskScope scope(scheduler);
-    const auto unrelatedTaskAdmission = scheduler.submit(lambda[mut callbacks]() -> void{
+    const auto unrelatedTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut callbacks]() -> void{
         ++callbacks;
     });
     ASSERT_TRUE(unrelatedTaskAdmission.has_value());
     const CpuTaskHandle unrelated = unrelatedTaskAdmission.value();
     ASSERT_TRUE(unrelated.valid());
-    const auto cpuTaskAdmission = scope.submit(lambda[mut scheduler, mut callbacks, in unrelated]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scheduler, mut callbacks, in unrelated]() -> void{
         EXPECT_EQ(callbacks, 0u);
         scheduler.wait(unrelated);
-        const auto childTaskAdmission = scheduler.submit(lambda[mut callbacks]() -> void{
+        const auto childTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut callbacks]() -> void{
             ++callbacks;
         });
         ASSERT_TRUE(childTaskAdmission.has_value());
@@ -1088,23 +1088,23 @@ void VerifyCpuTaskWaitTests_NestedScopesUseIndependentSearchIdentities(){
     CpuTaskScheduler scheduler(0u);
     CpuTaskScope inner(scheduler);
     CpuTaskScope outer(scheduler);
-    const auto prerequisiteTaskAdmission = scheduler.submit(lambda[mut innerCallbacks]() -> void{
+    const auto prerequisiteTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut innerCallbacks]() -> void{
         ++innerCallbacks;
     });
     ASSERT_TRUE(prerequisiteTaskAdmission.has_value());
     const CpuTaskHandle prerequisite = prerequisiteTaskAdmission.value();
     ASSERT_TRUE(prerequisite.valid());
-    const auto cpuTaskAdmission = inner.submit(lambda[mut innerCallbacks]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(inner, lambda[mut innerCallbacks]() -> void{
         ++innerCallbacks;
     }, prerequisite);
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
-    const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut unrelatedCallbacks]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelatedCallbacks]() -> void{
         ++unrelatedCallbacks;
     });
     ASSERT_TRUE(secondCpuTaskAdmission.has_value());
     ASSERT_TRUE(secondCpuTaskAdmission.value().valid());
-    const auto thirdCpuTaskAdmission = outer.submit(lambda[mut inner, mut innerCallbacks]() -> void{
+    const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(outer, lambda[mut inner, mut innerCallbacks]() -> void{
         EXPECT_EQ(innerCallbacks, 0u);
         inner.wait();
         EXPECT_EQ(innerCallbacks, 2u);
@@ -1131,7 +1131,7 @@ void VerifyCpuTaskWaitTests_ConcurrentScopeWaitersCanSwitchTheSharedSearchCache(
     CpuTaskScheduler scheduler(config);
     CpuTaskScope scopeA(scheduler);
     CpuTaskScope scopeB(scheduler);
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut entered, mut start, mut scopeA]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut entered, mut start, mut scopeA]() -> void{
         entered.fetch_add(1u, MemoryOrder::release);
         while(!start.load(MemoryOrder::acquire)){
             SleepMS(s_PollIntervalMS);
@@ -1140,7 +1140,7 @@ void VerifyCpuTaskWaitTests_ConcurrentScopeWaitersCanSwitchTheSharedSearchCache(
     });
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     const CpuTaskHandle waiterA = cpuTaskAdmission.value();
-    const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut entered, mut start, mut scopeB]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut entered, mut start, mut scopeB]() -> void{
         entered.fetch_add(1u, MemoryOrder::release);
         while(!start.load(MemoryOrder::acquire)){
             SleepMS(s_PollIntervalMS);
@@ -1155,22 +1155,22 @@ void VerifyCpuTaskWaitTests_ConcurrentScopeWaitersCanSwitchTheSharedSearchCache(
         SleepMS(s_PollIntervalMS);
     }
     for(u32 index = 0u; index < 32u; ++index){
-        const auto prerequisiteBTaskAdmission = scheduler.submit(lambda[]() -> void{});
+        const auto prerequisiteBTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
         ASSERT_TRUE(prerequisiteBTaskAdmission.has_value());
         const CpuTaskHandle prerequisiteB = prerequisiteBTaskAdmission.value();
-        const auto prerequisiteATaskAdmission = scheduler.submit(lambda[]() -> void{});
+        const auto prerequisiteATaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
         ASSERT_TRUE(prerequisiteATaskAdmission.has_value());
         const CpuTaskHandle prerequisiteA = prerequisiteATaskAdmission.value();
         EXPECT_TRUE(prerequisiteB.valid());
         EXPECT_TRUE(prerequisiteA.valid());
-        const auto thirdCpuTaskAdmission = scopeB.submit(lambda[mut visitsB]() -> void{
+        const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scopeB, lambda[mut visitsB]() -> void{
             visitsB.fetch_add(1u, MemoryOrder::relaxed);
         }, prerequisiteB);
         EXPECT_TRUE(thirdCpuTaskAdmission.has_value());
         if(thirdCpuTaskAdmission.has_value()){
             EXPECT_TRUE(thirdCpuTaskAdmission.value().valid());
         }
-        const auto fourthCpuTaskAdmission = scopeA.submit(lambda[mut visitsA]() -> void{
+        const auto fourthCpuTaskAdmission = SubmitCpuTaskForTest(scopeA, lambda[mut visitsA]() -> void{
             visitsA.fetch_add(1u, MemoryOrder::relaxed);
         }, prerequisiteA);
         EXPECT_TRUE(fourthCpuTaskAdmission.has_value());
@@ -1198,7 +1198,7 @@ void VerifyCpuTaskWaitTests_ScopeJoinSkipsUnrelatedPrefixesAcrossPriorityQueues(
     for(u32 index = 0u; index < unrelatedTasks; ++index){
         CpuTaskOptions options = CpuTaskOptions();
         options.priority = cast<CpuTaskPriorityEnum>(index % priorities);
-        const auto cpuTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+        const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
             ++unrelated;
         }, options);
         ASSERT_TRUE(cpuTaskAdmission.has_value());
@@ -1207,7 +1207,7 @@ void VerifyCpuTaskWaitTests_ScopeJoinSkipsUnrelatedPrefixesAcrossPriorityQueues(
     for(u32 index = 0u; index < scopedTasks; ++index){
         CpuTaskOptions options = CpuTaskOptions();
         options.priority = cast<CpuTaskPriorityEnum>(index % priorities);
-        const auto secondCpuTaskAdmission = scope.submit(lambda[mut joined]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut joined]() -> void{
             ++joined;
         }, options);
         ASSERT_TRUE(secondCpuTaskAdmission.has_value());
@@ -1228,13 +1228,13 @@ void VerifyCpuTaskWaitTests_NestedJoinCanRetireAnUnrelatedAnchorWithoutNewPublic
     CpuTaskScope scope(scheduler);
     u32 joined = 0u;
     u32 unrelated = 0u;
-    const auto anchorTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+    const auto anchorTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
         ++unrelated;
     });
     ASSERT_TRUE(anchorTaskAdmission.has_value());
     const CpuTaskHandle anchor = anchorTaskAdmission.value();
     ASSERT_TRUE(anchor.valid());
-    const auto cpuTaskAdmission = scope.submit(lambda[mut scheduler, mut unrelated, mut joined, in anchor]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scheduler, mut unrelated, mut joined, in anchor]() -> void{
         EXPECT_EQ(unrelated, 0u);
         scheduler.wait(anchor);
         EXPECT_EQ(unrelated, 1u);
@@ -1242,12 +1242,12 @@ void VerifyCpuTaskWaitTests_NestedJoinCanRetireAnUnrelatedAnchorWithoutNewPublic
     });
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
-    const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
         ++unrelated;
     });
     ASSERT_TRUE(secondCpuTaskAdmission.has_value());
     ASSERT_TRUE(secondCpuTaskAdmission.value().valid());
-    const auto thirdCpuTaskAdmission = scope.submit(lambda[mut joined]() -> void{
+    const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut joined]() -> void{
         ++joined;
     });
     ASSERT_TRUE(thirdCpuTaskAdmission.has_value());
@@ -1282,7 +1282,7 @@ void VerifyCpuTaskWaitTests_AnotherWorkerCanClaimAnUnrelatedAnchorDuringScopeExe
         releaseBlocker.store(true, MemoryOrder::release);
         releaseAnchor.store(true, MemoryOrder::release);
     });
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut waiterEntered, mut startWaiter, mut scope]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut waiterEntered, mut startWaiter, mut scope]() -> void{
         waiterEntered.store(true, MemoryOrder::release);
         while(!startWaiter.load(MemoryOrder::acquire)){
             SleepMS(s_PollIntervalMS);
@@ -1295,7 +1295,7 @@ void VerifyCpuTaskWaitTests_AnotherWorkerCanClaimAnUnrelatedAnchorDuringScopeExe
     while(!waiterEntered.load(MemoryOrder::acquire)){
         SleepMS(s_PollIntervalMS);
     }
-    const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut blockerEntered, mut releaseBlocker]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut blockerEntered, mut releaseBlocker]() -> void{
         blockerEntered.store(true, MemoryOrder::release);
         while(!releaseBlocker.load(MemoryOrder::acquire)){
             SleepMS(s_PollIntervalMS);
@@ -1306,7 +1306,7 @@ void VerifyCpuTaskWaitTests_AnotherWorkerCanClaimAnUnrelatedAnchorDuringScopeExe
     while(!blockerEntered.load(MemoryOrder::acquire)){
         SleepMS(s_PollIntervalMS);
     }
-    const auto thirdCpuTaskAdmission = scheduler.submit(lambda[mut anchorEntered, mut releaseAnchor]() -> void{
+    const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut anchorEntered, mut releaseAnchor]() -> void{
         anchorEntered.store(true, MemoryOrder::release);
         while(!releaseAnchor.load(MemoryOrder::acquire)){
             SleepMS(s_PollIntervalMS);
@@ -1314,7 +1314,7 @@ void VerifyCpuTaskWaitTests_AnotherWorkerCanClaimAnUnrelatedAnchorDuringScopeExe
     });
     ASSERT_TRUE(thirdCpuTaskAdmission.has_value());
     ASSERT_TRUE(thirdCpuTaskAdmission.value().valid());
-    const auto fourthCpuTaskAdmission = scope.submit(lambda[mut releaseBlocker, mut anchorEntered, mut joined]() -> void{
+    const auto fourthCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut releaseBlocker, mut anchorEntered, mut joined]() -> void{
         releaseBlocker.store(true, MemoryOrder::release);
         while(!anchorEntered.load(MemoryOrder::acquire)){
             SleepMS(s_PollIntervalMS);
@@ -1323,12 +1323,12 @@ void VerifyCpuTaskWaitTests_AnotherWorkerCanClaimAnUnrelatedAnchorDuringScopeExe
     });
     ASSERT_TRUE(fourthCpuTaskAdmission.has_value());
     ASSERT_TRUE(fourthCpuTaskAdmission.value().valid());
-    const auto fifthCpuTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+    const auto fifthCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
         unrelated.fetch_add(1u, MemoryOrder::relaxed);
     });
     ASSERT_TRUE(fifthCpuTaskAdmission.has_value());
     ASSERT_TRUE(fifthCpuTaskAdmission.value().valid());
-    const auto sixthCpuTaskAdmission = scope.submit(lambda[mut unrelated, mut joined, mut releaseAnchor]() -> void{
+    const auto sixthCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut unrelated, mut joined, mut releaseAnchor]() -> void{
         EXPECT_EQ(unrelated.load(MemoryOrder::acquire), 0u);
         joined.fetch_add(1u, MemoryOrder::relaxed);
         releaseAnchor.store(true, MemoryOrder::release);
@@ -1352,7 +1352,7 @@ void VerifyCpuTaskWaitTests_DependencyCompletionAppendsScopedWorkAfterAnUnrelate
     ScopeExit releaseOnFailure(lambda[mut release]() -> void{
         release.store(true, MemoryOrder::release);
     });
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut entered, mut release]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut entered, mut release]() -> void{
         entered.store(true, MemoryOrder::release);
         while(!release.load(MemoryOrder::acquire)){
             SleepMS(s_PollIntervalMS);
@@ -1368,12 +1368,12 @@ void VerifyCpuTaskWaitTests_DependencyCompletionAppendsScopedWorkAfterAnUnrelate
     mainThread.target = CpuTaskTarget::MainThread;
     u32 joined = 0u;
     u32 unrelated = 0u;
-    const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
         ++unrelated;
     }, mainThread);
     ASSERT_TRUE(secondCpuTaskAdmission.has_value());
     ASSERT_TRUE(secondCpuTaskAdmission.value().valid());
-    const auto thirdCpuTaskAdmission = scope.submit(lambda[mut joined, mut release]() -> void{
+    const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut joined, mut release]() -> void{
         ++joined;
         release.store(true, MemoryOrder::release);
     }, mainThread);
@@ -1381,7 +1381,7 @@ void VerifyCpuTaskWaitTests_DependencyCompletionAppendsScopedWorkAfterAnUnrelate
     ASSERT_TRUE(thirdCpuTaskAdmission.value().valid());
     Array<CpuTaskHandle, 1> prerequisiteDeps = Array<CpuTaskHandle, 1>();
     prerequisiteDeps[0u] = prerequisite;
-    const auto fourthCpuTaskAdmission = scope.submit(lambda[mut joined]() -> void{
+    const auto fourthCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut joined]() -> void{
         ++joined;
     }, mainThread, prerequisiteDeps.data(), 1u);
     ASSERT_TRUE(fourthCpuTaskAdmission.has_value());
@@ -1402,30 +1402,30 @@ void VerifyCpuTaskWaitTests_APositiveSearchCannotAdmitVisitedUnrelatedSiblingBra
     u32 prerequisites = 0u;
     u32 joined = 0u;
     u32 unrelated = 0u;
-    const auto rootTaskAdmission = scheduler.submit(lambda[mut prerequisites]() -> void{
+    const auto rootTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut prerequisites]() -> void{
         ++prerequisites;
     });
     ASSERT_TRUE(rootTaskAdmission.has_value());
     const CpuTaskHandle root = rootTaskAdmission.value();
     ASSERT_TRUE(root.valid());
-    const auto siblingTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+    const auto siblingTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
         ++unrelated;
     }, root);
     ASSERT_TRUE(siblingTaskAdmission.has_value());
     const CpuTaskHandle sibling = siblingTaskAdmission.value();
     ASSERT_TRUE(sibling.valid());
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
         ++unrelated;
     }, sibling);
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
-    const auto positiveTaskAdmission = scheduler.submit(lambda[mut prerequisites]() -> void{
+    const auto positiveTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut prerequisites]() -> void{
         ++prerequisites;
     }, root);
     ASSERT_TRUE(positiveTaskAdmission.has_value());
     const CpuTaskHandle positive = positiveTaskAdmission.value();
     ASSERT_TRUE(positive.valid());
-    const auto secondCpuTaskAdmission = scope.submit(lambda[mut joined]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut joined]() -> void{
         ++joined;
     }, positive);
     ASSERT_TRUE(secondCpuTaskAdmission.has_value());
@@ -1447,29 +1447,29 @@ void VerifyCpuTaskWaitTests_PublicationCanMakeAnEarlierNegativeSiblingContribute
     u32 prerequisite = 0u;
     u32 joined = 0u;
     u32 unrelatedTail = 0u;
-    const auto rootTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto rootTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(rootTaskAdmission.has_value());
     const CpuTaskHandle root = rootTaskAdmission.value();
     ASSERT_TRUE(root.valid());
-    const auto siblingTaskAdmission = scheduler.submit(lambda[mut prerequisite]() -> void{
+    const auto siblingTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut prerequisite]() -> void{
         ++prerequisite;
     }, root);
     ASSERT_TRUE(siblingTaskAdmission.has_value());
     const CpuTaskHandle sibling = siblingTaskAdmission.value();
     ASSERT_TRUE(sibling.valid());
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut unrelatedTail]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelatedTail]() -> void{
         ++unrelatedTail;
     }, sibling);
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
-    const auto positiveTaskAdmission = scheduler.submit(lambda[]() -> void{}, root);
+    const auto positiveTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{}, root);
     ASSERT_TRUE(positiveTaskAdmission.has_value());
     const CpuTaskHandle positive = positiveTaskAdmission.value();
     ASSERT_TRUE(positive.valid());
-    const auto secondCpuTaskAdmission = scope.submit(lambda[mut scope, mut prerequisite, mut joined, in sibling]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scope, mut prerequisite, mut joined, in sibling]() -> void{
         EXPECT_EQ(prerequisite, 0u);
         ++joined;
-        const auto thirdCpuTaskAdmission = scope.submit(lambda[mut joined]() -> void{
+        const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut joined]() -> void{
             ++joined;
         }, sibling);
         EXPECT_TRUE(thirdCpuTaskAdmission.has_value());
@@ -1495,22 +1495,22 @@ void VerifyCpuTaskWaitTests_AShortestScopeProofDoesNotAdmitUnprocessedSiblingFro
     CpuTaskScope scope(scheduler);
     u32 joined = 0u;
     u32 unrelated = 0u;
-    const auto rootTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto rootTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(rootTaskAdmission.has_value());
     const CpuTaskHandle root = rootTaskAdmission.value();
     ASSERT_TRUE(root.valid());
-    const auto siblingTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+    const auto siblingTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
         ++unrelated;
     }, root);
     ASSERT_TRUE(siblingTaskAdmission.has_value());
     const CpuTaskHandle sibling = siblingTaskAdmission.value();
     ASSERT_TRUE(sibling.valid());
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
         ++unrelated;
     }, sibling);
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
-    const auto secondCpuTaskAdmission = scope.submit(lambda[mut joined]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut joined]() -> void{
         ++joined;
     }, root);
     ASSERT_TRUE(secondCpuTaskAdmission.has_value());
@@ -1530,18 +1530,18 @@ void VerifyCpuTaskWaitTests_RecycledPositivePrerequisiteSlotsDoNotAdmitUnrelated
     CpuTaskScope scope(scheduler);
     u32 joined = 0u;
     u32 unrelated = 0u;
-    const auto rootTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto rootTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(rootTaskAdmission.has_value());
     const CpuTaskHandle root = rootTaskAdmission.value();
     ASSERT_TRUE(root.valid());
-    const auto positiveTaskAdmission = scheduler.submit(lambda[]() -> void{}, root);
+    const auto positiveTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{}, root);
     ASSERT_TRUE(positiveTaskAdmission.has_value());
     const CpuTaskHandle positive = positiveTaskAdmission.value();
     ASSERT_TRUE(positive.valid());
-    const auto cpuTaskAdmission = scope.submit(lambda[mut scheduler, mut scope, mut unrelated, mut joined, in positive]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scheduler, mut scope, mut unrelated, mut joined, in positive]() -> void{
         CpuTaskHandle recycled = CpuTaskHandle();
         JoiningThread producer(lambda[mut scheduler, mut unrelated, mut recycled]() -> void{
-            const auto recycledTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+            const auto recycledTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
                 ++unrelated;
             });
             ASSERT_TRUE(recycledTaskAdmission.has_value());
@@ -1552,7 +1552,7 @@ void VerifyCpuTaskWaitTests_RecycledPositivePrerequisiteSlotsDoNotAdmitUnrelated
         EXPECT_EQ(recycled.index, positive.index);
         EXPECT_NE(recycled.generation, positive.generation);
         ++joined;
-        const auto secondCpuTaskAdmission = scope.submit(lambda[mut joined]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut joined]() -> void{
             ++joined;
         });
         EXPECT_TRUE(secondCpuTaskAdmission.has_value());
@@ -1578,14 +1578,14 @@ void VerifyCpuTaskWaitTests_StructuredParentCompletionStaysScopedUntilEveryChild
     CpuTaskScope scope(scheduler);
     u32 children = 0u;
     u32 unrelated = 0u;
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut unrelated]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut unrelated]() -> void{
         ++unrelated;
     });
     ASSERT_TRUE(cpuTaskAdmission.has_value());
     ASSERT_TRUE(cpuTaskAdmission.value().valid());
-    const auto secondCpuTaskAdmission = scope.submit(lambda[mut scheduler, mut children, in childTarget]() -> void{
+    const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut scheduler, mut children, in childTarget]() -> void{
         for(u32 child = 0u; child < childTarget; ++child){
-            const auto thirdCpuTaskAdmission = scheduler.submit(lambda[mut children]() -> void{
+            const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut children]() -> void{
                 ++children;
             });
             EXPECT_TRUE(thirdCpuTaskAdmission.has_value());
@@ -1607,6 +1607,174 @@ void VerifyCpuTaskWaitTests_StructuredParentCompletionStaysScopedUntilEveryChild
 
 void VerifyCpuTaskSubmissionTests_CheckedScopeHelpersDrainAcceptedWorkBeforePropagatingAdmissionFailure(){
     EXPECT_TRUE(VerifyCheckedScopeDrainOnAdmissionFailure());
+}
+
+void VerifyCpuTaskSchedulerTests_ExternalTaskCompletesWorkerAndMainThreadContinuationsAndRejectsDuplicateCompletion(){
+    DeadlineGuard deadline(false, s_TestTimeoutMS);
+    const TestSchedulerConfig config = HomogeneousWorkers(2u);
+    CpuTaskScheduler scheduler(config);
+    const Expected<CpuTaskHandle, CpuTaskAdmissionError> extAdmission = scheduler.createExternalTask();
+    ASSERT_TRUE(extAdmission.has_value());
+    const CpuTaskHandle ext = extAdmission.value();
+    EXPECT_TRUE(ext.valid());
+    EXPECT_FALSE(scheduler.isComplete(ext));
+
+    Atomic<b8> workerRan(false);
+    Atomic<b8> mainRan(false);
+    const ThreadId owner = QueryCurrentThreadId();
+    ThreadId mainActual = ThreadId();
+
+    const Array<CpuTaskHandle, 1u> extDeps(ext);
+    const auto workerContAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut workerRan]() -> void{
+        workerRan.store(true, MemoryOrder::release);
+    }, CpuTaskOptions(), extDeps.data(), extDeps.size());
+    ASSERT_TRUE(workerContAdmission.has_value());
+    const CpuTaskHandle workerCont = workerContAdmission.value();
+
+    const auto mainContAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut mainRan, mut mainActual]() -> void{
+        mainActual = QueryCurrentThreadId();
+        mainRan.store(true, MemoryOrder::release);
+    }, MainThreadOptions(), extDeps.data(), extDeps.size());
+    ASSERT_TRUE(mainContAdmission.has_value());
+    const CpuTaskHandle mainCont = mainContAdmission.value();
+
+    EXPECT_FALSE(workerRan.load(MemoryOrder::acquire));
+    EXPECT_FALSE(mainRan.load(MemoryOrder::acquire));
+
+    Atomic<b8> firstCompleteResult(false);
+    Atomic<b8> duplicateCompleteResult(true);
+    JoiningThread signaler(lambda[mut scheduler, in ext, mut firstCompleteResult, mut duplicateCompleteResult]() -> void{
+        firstCompleteResult.store(scheduler.completeExternalTask(ext, false), MemoryOrder::release);
+        duplicateCompleteResult.store(scheduler.completeExternalTask(ext, false), MemoryOrder::release);
+    });
+    signaler.join();
+
+    EXPECT_TRUE(firstCompleteResult.load(MemoryOrder::acquire));
+    EXPECT_FALSE(duplicateCompleteResult.load(MemoryOrder::acquire));
+    EXPECT_TRUE(scheduler.isComplete(ext));
+
+    scheduler.wait(workerCont);
+    PumpUntil(scheduler, mainRan);
+    scheduler.wait(mainCont);
+    EXPECT_TRUE(workerRan.load(MemoryOrder::acquire));
+    EXPECT_TRUE(mainRan.load(MemoryOrder::acquire));
+    EXPECT_EQ(mainActual, owner);
+}
+
+void VerifyCpuTaskSchedulerTests_ExternalTaskFanInCancellationAndDrainDoNotDeadlock(){
+    DeadlineGuard deadline(false, s_TestTimeoutMS);
+    const TestSchedulerConfig config = HomogeneousWorkers(2u);
+    CpuTaskScheduler scheduler(config);
+
+    const auto ext0Admission = scheduler.createExternalTask();
+    const auto ext1Admission = scheduler.createExternalTask();
+    ASSERT_TRUE(ext0Admission.has_value());
+    ASSERT_TRUE(ext1Admission.has_value());
+    const CpuTaskHandle ext0 = ext0Admission.value();
+    const CpuTaskHandle ext1 = ext1Admission.value();
+
+    Atomic<b8> fanInRan(false);
+    Array<CpuTaskHandle, 2u> fanInDeps = Array<CpuTaskHandle, 2u>();
+    fanInDeps[0u] = ext0;
+    fanInDeps[1u] = ext1;
+    const auto fanInAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut fanInRan]() -> void{
+        fanInRan.store(true, MemoryOrder::release);
+    }, CpuTaskOptions(), fanInDeps.data(), fanInDeps.size());
+    ASSERT_TRUE(fanInAdmission.has_value());
+    const CpuTaskHandle fanInHandle = fanInAdmission.value();
+
+    EXPECT_TRUE(scheduler.completeExternalTask(ext0, false));
+    SleepMS(10u);
+    scheduler.pumpMainThread();
+    EXPECT_FALSE(fanInRan.load(MemoryOrder::acquire));
+    EXPECT_FALSE(scheduler.isComplete(fanInHandle));
+
+    EXPECT_TRUE(scheduler.completeExternalTask(ext1, false));
+    scheduler.wait(fanInHandle);
+    EXPECT_TRUE(fanInRan.load(MemoryOrder::acquire));
+
+    const auto canceledExtAdmission = scheduler.createExternalTask();
+    ASSERT_TRUE(canceledExtAdmission.has_value());
+    const CpuTaskHandle canceledExt = canceledExtAdmission.value();
+    Atomic<b8> canceledDependentRan(false);
+    const Array<CpuTaskHandle, 1u> canceledDeps(canceledExt);
+    const auto canceledDepAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut canceledDependentRan]() -> void{
+        canceledDependentRan.store(true, MemoryOrder::release);
+    }, CpuTaskOptions(), canceledDeps.data(), canceledDeps.size());
+    ASSERT_TRUE(canceledDepAdmission.has_value());
+    EXPECT_TRUE(scheduler.completeExternalTask(canceledExt, true));
+    scheduler.wait(canceledDepAdmission.value());
+    EXPECT_FALSE(canceledDependentRan.load(MemoryOrder::acquire));
+
+    {
+        CpuTaskScope scope(scheduler);
+        const auto scopedExtAdmission = scope.createExternalTask();
+        ASSERT_TRUE(scopedExtAdmission.has_value());
+        Atomic<b8> scopedDepRan(false);
+        const Array<CpuTaskHandle, 1u> scopedDeps(scopedExtAdmission.value());
+        const auto scopedDepAdmission = SubmitCpuTaskForTest(scope, lambda[mut scopedDepRan]() -> void{
+            scopedDepRan.store(true, MemoryOrder::release);
+        }, CpuTaskOptions(), scopedDeps.data(), scopedDeps.size());
+        ASSERT_TRUE(scopedDepAdmission.has_value());
+        scope.cancel();
+        scope.wait();
+        EXPECT_FALSE(scopedDepRan.load(MemoryOrder::acquire));
+    }
+
+    const auto drainExtAdmission = scheduler.createExternalTask();
+    ASSERT_TRUE(drainExtAdmission.has_value());
+    Atomic<b8> drainDepRan(false);
+    const Array<CpuTaskHandle, 1u> drainDeps(drainExtAdmission.value());
+    const auto drainDepAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut drainDepRan]() -> void{
+        drainDepRan.store(true, MemoryOrder::release);
+    }, CpuTaskOptions(), drainDeps.data(), drainDeps.size());
+    ASSERT_TRUE(drainDepAdmission.has_value());
+    scheduler.drain();
+    EXPECT_FALSE(drainDepRan.load(MemoryOrder::acquire));
+    EXPECT_EQ(scheduler.statistics().outstandingTasks, 0u);
+}
+
+void VerifyCpuTaskSchedulerTests_QueryStatusTracksPendingCompletedCanceledAndInvalidHandles(){
+    DeadlineGuard deadline(false, s_TestTimeoutMS);
+    const TestSchedulerConfig config = HomogeneousWorkers(2u);
+    CpuTaskScheduler scheduler(config);
+    CpuTaskScheduler otherScheduler(config);
+
+    EXPECT_EQ(scheduler.queryStatus(CpuTaskHandle()), CpuTaskStatus::Invalid);
+    const auto foreignExtAdmission = otherScheduler.createExternalTask();
+    ASSERT_TRUE(foreignExtAdmission.has_value());
+    EXPECT_EQ(scheduler.queryStatus(foreignExtAdmission.value()), CpuTaskStatus::Invalid);
+    EXPECT_TRUE(otherScheduler.completeExternalTask(foreignExtAdmission.value(), false));
+
+    const auto pendingExtAdmission = scheduler.createExternalTask();
+    ASSERT_TRUE(pendingExtAdmission.has_value());
+    const CpuTaskHandle pendingExt = pendingExtAdmission.value();
+    EXPECT_EQ(scheduler.queryStatus(pendingExt), CpuTaskStatus::Pending);
+    EXPECT_TRUE(scheduler.completeExternalTask(pendingExt, false));
+    EXPECT_EQ(scheduler.queryStatus(pendingExt), CpuTaskStatus::Completed);
+
+    const auto canceledExtAdmission = scheduler.createExternalTask();
+    ASSERT_TRUE(canceledExtAdmission.has_value());
+    const CpuTaskHandle canceledExt = canceledExtAdmission.value();
+    EXPECT_TRUE(scheduler.completeExternalTask(canceledExt, true));
+    EXPECT_EQ(scheduler.queryStatus(canceledExt), CpuTaskStatus::Canceled);
+
+    {
+        CpuTaskScope scope(scheduler);
+        const auto scopedExtAdmission = scope.createExternalTask();
+        ASSERT_TRUE(scopedExtAdmission.has_value());
+        const CpuTaskHandle scopedExt = scopedExtAdmission.value();
+        EXPECT_EQ(scheduler.queryStatus(scopedExt), CpuTaskStatus::Pending);
+        scope.cancel();
+        EXPECT_EQ(scheduler.queryStatus(scopedExt), CpuTaskStatus::Canceled);
+        scope.wait();
+        EXPECT_EQ(scheduler.queryStatus(scopedExt), CpuTaskStatus::Canceled);
+    }
+}
+
+void VerifyCpuTaskSchedulerTests_SubmitDetachedDoesNotParentOrInheritActiveScope(){
+    DeadlineGuard deadline(false, s_TestTimeoutMS);
+    EXPECT_TRUE(VerifySubmitDetachedDoesNotParentOrInheritActiveScope());
 }
 
 
@@ -1640,6 +1808,10 @@ NWB_ADHD_GTEST(CpuTaskSchedulerTests, ScopeJoinDoesNotWaitForAnUnrelatedRunningS
 NWB_ADHD_GTEST(CpuTaskSchedulerTests, ScopeDestructionIncludesChildrenSubmittedDirectlyToTheScheduler, VerifyCpuTaskSchedulerTests_ScopeDestructionIncludesChildrenSubmittedDirectlyToTheScheduler)
 NWB_ADHD_GTEST(CpuTaskSchedulerTests, OneWorkerCompletesNestedParallelRangesThroughCooperativeExecution, VerifyCpuTaskSchedulerTests_OneWorkerCompletesNestedParallelRangesThroughCooperativeExecution)
 NWB_ADHD_GTEST(CpuTaskSchedulerTests, MainThreadTasksSubmittedByWorkersExecuteOnlyOnTheSchedulerOwner, VerifyCpuTaskSchedulerTests_MainThreadTasksSubmittedByWorkersExecuteOnlyOnTheSchedulerOwner)
+NWB_ADHD_GTEST(CpuTaskSchedulerTests, ExternalTaskCompletesWorkerAndMainThreadContinuationsAndRejectsDuplicateCompletion, VerifyCpuTaskSchedulerTests_ExternalTaskCompletesWorkerAndMainThreadContinuationsAndRejectsDuplicateCompletion)
+NWB_ADHD_GTEST(CpuTaskSchedulerTests, ExternalTaskFanInCancellationAndDrainDoNotDeadlock, VerifyCpuTaskSchedulerTests_ExternalTaskFanInCancellationAndDrainDoNotDeadlock)
+NWB_ADHD_GTEST(CpuTaskSchedulerTests, QueryStatusTracksPendingCompletedCanceledAndInvalidHandles, VerifyCpuTaskSchedulerTests_QueryStatusTracksPendingCompletedCanceledAndInvalidHandles)
+NWB_ADHD_GTEST(CpuTaskSchedulerTests, SubmitDetachedDoesNotParentOrInheritActiveScope, VerifyCpuTaskSchedulerTests_SubmitDetachedDoesNotParentOrInheritActiveScope)
 
 NWB_ADHD_GTEST(CpuTaskSubmissionTests, CallableConstructionFailurePublishesNoSchedulerOrScopeWork, VerifyCpuTaskSubmissionTests_CallableConstructionFailurePublishesNoSchedulerOrScopeWork)
 NWB_ADHD_GTEST(CpuTaskSubmissionTests, ExpectedAdmissionErrorsPreservePublicationAndCancellationBoundaries, VerifyCpuTaskSubmissionTests_ExpectedAdmissionErrorsPreservePublicationAndCancellationBoundaries)

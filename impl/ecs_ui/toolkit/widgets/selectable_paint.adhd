@@ -80,7 +80,6 @@ Optional<usize> ResolveSelectableRegionIndex(
 b8 PaintSelectable(
     mut PaintBuilder paint,
     mut TextService text,
-    in UiSkin skin,
     in TextLayout layout,
     in Rect textBounds,
     in Insets padding,
@@ -116,7 +115,6 @@ b8 PaintSelectable(
 b8 PaintSelectable(
     mut PaintBuilder paint,
     mut TextService text,
-    in UiSkin skin,
     in TextLayout layout,
     in Rect textBounds,
     in Insets padding,
@@ -130,7 +128,6 @@ b8 PaintSelectable(
     return PaintSelectable(
         paint,
         text,
-        skin,
         layout,
         textBounds,
         padding,

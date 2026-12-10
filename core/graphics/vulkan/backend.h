@@ -12,6 +12,7 @@
 #include "vulkan_allocator.h"
 #include "upload_manager.h"
 #include "backend_memory_upload.h"
+#include "graph_upload_staging_pool.h"
 #include "backend_heap.h"
 #include "backend_sampler.h"
 #include "backend_shader.h"

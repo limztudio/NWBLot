@@ -28,10 +28,10 @@ class RtCausticState{
     public f32x4 m_causticTargetBoundsMax = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
 
     public BufferHandle m_hwCausticDeferredQueueBuffer;
-    public GpuDescriptorHandle m_hwCausticDeferredQueueHeapHandle = GpuDescriptorHandleInvalid();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_hwCausticDeferredQueueHeapHandle;
     public u32 m_hwCausticDeferredQueueCapacity = 0u;
     public BufferHandle m_hwCausticDeferredArgsBuffer;
-    public GpuDescriptorHandle m_hwCausticDeferredArgsHeapHandle = GpuDescriptorHandleInvalid();
+    public GpuTypedDescriptor<GpuBuffer<u32>> m_hwCausticDeferredArgsHeapHandle;
     public CausticEmissionTargetBuffer m_causticEmissionTargets;
     public CausticResolveState m_causticResolve;
 

@@ -356,6 +356,7 @@ void MarkUsedParamNamesInStmts(
         && unit.interfaces.empty()
         && unit.classes.empty()
         && unit.templateInstantiations.empty()
+        && unit.gpuTemplateInstantiations.empty()
         && unit.freeFunctions.empty()
         && unit.outOfLineMethods.empty();
 }
@@ -520,7 +521,7 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
         emitOutOfClassCallable(out, nullptr, *fn, true, false, false);
     }
     for(const MethodDecl* fn : unit.freeFunctions){
-        if(!fn || fn->isImported || fn->isExtern || !fn->isGpuKernel
+        if(!fn || fn->isImported || fn->isExtern || !fn->isGpuKernel || !fn->templateParams.empty()
             || !GpuPartitionAnalyzer::SupportsCpuKernelRun(*fn, m_symbols)
             || GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(*fn, m_symbols))
             continue;
@@ -528,7 +529,7 @@ MString SourceEmitter::emitSource(const TranslationUnit& unit, const MStringView
         emitGpuKernelCpuRunner(out, *fn);
     }
     for(const ClassDecl* cls : unit.classes){
-        if(!cls || cls->isImported || cls->isExtern || !cls->isGpuPipeline
+        if(!cls || cls->isImported || cls->isExtern || !cls->isGpuPipeline || !cls->templateParams.empty()
             || !GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*cls, m_symbols)
             || GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(*cls, m_symbols))
             continue;
@@ -596,7 +597,7 @@ struct SourceEmitter::CpuRunnerEmitScope final{
         const ClassDecl* const ownerPipeline,
         const b8 isCoroutine = false,
         const b8 isWaveCoroutine = false,
-        const HashMap<MStringView, MString, MetaArena, MStringViewHash>* const groupSharedRemap = nullptr,
+        const HashMap<const Stmt*, MString, MetaArena>* const groupSharedRemap = nullptr,
         const b8 hasHelperGroupShared = false,
         const b8 runnerUsesWaveSync = false
     )noexcept{
@@ -639,13 +640,13 @@ private:
     b8 m_prevScalarSimd;
     const MVector<const MethodDecl*>* m_prevHelpers;
     const ClassDecl* m_prevPipeline;
-    const HashMap<MStringView, MString, MetaArena, MStringViewHash>* m_prevGroupSharedRemap;
+    const HashMap<const Stmt*, MString, MetaArena>* m_prevGroupSharedRemap;
 };
 
 b8 SourceEmitter::collectCpuRunnerHelpers(const MethodDecl& kernel, const ClassDecl* const ownerPipeline, MVector<const MethodDecl*>& outHelpers)const noexcept{
     if(ownerPipeline)
-        return GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*ownerPipeline, m_symbols, &outHelpers);
-    return GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, &outHelpers);
+        return GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*ownerPipeline, m_symbols, &outHelpers, m_activeTemplateParams, m_activeTemplateArgs);
+    return GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, &outHelpers, m_activeTemplateParams, m_activeTemplateArgs);
 }
 
 void SourceEmitter::emitParallelForIndexLambda(MString& out)const{
@@ -749,7 +750,7 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
         }
         out.append("){\r\n");
         if(helperIsCoro){
-            out.append("        static_assert(WaveSize == 32u || WaveSize == 64u, \"CPU runner WaveSize must be 32 or 64\");\r\n");
+            out.append("        static_assert(WaveSize == 4u || WaveSize == 8u || WaveSize == 16u || WaveSize == 32u || WaveSize == 64u, \"CPU runner WaveSize must be 4, 8, 16, 32, or 64\");\r\n");
             out.append("        using __AdhdWaveMask [[maybe_unused]] = ::std::conditional_t<(WaveSize > 32u), ::u64, ::u32>;\r\n");
         }
         out.append("        (void)__adhd_tid_x; (void)__adhd_tid_y; (void)__adhd_tid_z;\r\n");
@@ -759,12 +760,12 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
             out.append("        (void)__adhd_hgs;\r\n");
         if(helperIsCoro && runnerUsesWaveSync)
             out.append("        (void)__adhd_waves; (void)__adhd_wave_key;\r\n");
-        HashMap<MStringView, MString, MetaArena, MStringViewHash> helperGsRemap(m_arena);
+        HashMap<const Stmt*, MString, MetaArena> helperGsRemap(m_arena);
         for(const __hidden_adhd_source_emitter::HelperGroupSharedEntry& entry : helperGsEntries){
             if(entry.helperIndex == hi && entry.decl){
                 MString access("__adhd_hgs.", m_arena);
                 access.append(entry.fieldName.data(), entry.fieldName.size());
-                helperGsRemap.emplace(entry.decl->name, Move(access));
+                helperGsRemap.emplace(entry.decl, Move(access));
             }
         }
         emitScope.activateRunner(
@@ -820,7 +821,7 @@ void SourceEmitter::EmitCpuAtomicBody(
         out.append("const ").append(elemType).append(" __adhd_ac = static_cast<").append(elemType).append(">(").append(cmpExpr).append("); ");
         out.append("const ").append(elemType).append(" __adhd_av = static_cast<").append(elemType).append(">(").append(valExpr).append("); ");
         out.append(ifKw).append(parallelCond).append("){ ").append(prevOutVar).append(" = __adhd_ac; ::std::atomic_ref<").append(elemType).append(">(").append(destVar).append(").compare_exchange_strong(").append(prevOutVar).append(", __adhd_av); } else { ")
-            .append(prevOutVar).append(" = ").append(destVar).append("; if(").append(prevOutVar).append(" == __adhd_ac) ").append(destVar).append(" = __adhd_av; }");
+            .append(prevOutVar).append(" = ").append(destVar).append("; if constexpr(::std::is_floating_point_v<").append(elemType).append("> && sizeof(").append(elemType).append(") == 4u){ if(::std::bit_cast<::u32>(").append(prevOutVar).append(") == ::std::bit_cast<::u32>(__adhd_ac)) ").append(destVar).append(" = __adhd_av; } else { if(").append(prevOutVar).append(" == __adhd_ac) ").append(destVar).append(" = __adhd_av; } }");
         return;
     }
 
@@ -926,6 +927,10 @@ void SourceEmitter::emitCpuRunnerTypeCpp(MString& out, const TypeRef& type, cons
         out.append(hk == GpuHandleKind::SamplerComparison ? "::GpuCpuSamplerComparison" : "::GpuCpuSampler");
         return;
     }
+    if(hk == GpuHandleKind::AccelStruct){
+        out.append("::GpuCpuAccelStruct");
+        return;
+    }
     if(baseName == "Array" && eff.templateArgs.size() >= 2u && eff.templateArgs[0].type && GpuPartitionAnalyzer::ContainsGpuHandleField(eff, m_symbols, false)){
         u64 parsedCount = 0u;
         const usize arrCount = TryEvaluateGpuHandleArrayExtent(eff.templateArgs[1], m_symbols, parsedCount)
@@ -984,6 +989,21 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
             orderedStructs.push_back(cls);
         }
     };
+    auto collectFromExpr = [&](const auto& selfExpr, const auto& selfStmts, const Expr* const e) -> void{
+        if(!e)
+            return;
+        if(e->isGpuLoadMaterial() && e->resolvedMaterialInterface){
+            TypeRef matRef(m_arena);
+            matRef.name = e->resolvedMaterialInterface->name;
+            collectFromType(collectFromType, &matRef, 0u);
+        }
+        selfExpr(selfExpr, selfStmts, e->lhs);
+        selfExpr(selfExpr, selfStmts, e->rhs);
+        for(const Expr* const arg : e->arguments)
+            selfExpr(selfExpr, selfStmts, arg);
+        if(!e->lambdaBody.empty())
+            selfStmts(selfStmts, e->lambdaBody);
+    };
     auto collectFromStmts = [&](const auto& selfStmts, const Span<const Stmt* const> stmts) -> void{
         for(const Stmt* s : stmts){
             if(!s)
@@ -996,11 +1016,17 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
                 const Stmt* p = s->initStmt;
                 selfStmts(selfStmts, Span<const Stmt* const>(&p, 1u));
             }
+            collectFromExpr(collectFromExpr, selfStmts, s->condition);
+            collectFromExpr(collectFromExpr, selfStmts, s->stepExpr);
+            collectFromExpr(collectFromExpr, selfStmts, s->expr);
+            for(const Expr* const a : s->arguments)
+                collectFromExpr(collectFromExpr, selfStmts, a);
             if(!s->statements.empty())
                 selfStmts(selfStmts, s->statements);
             if(!s->elseStatements.empty())
                 selfStmts(selfStmts, s->elseStatements);
             for(const SwitchCase& sc : s->switchCases){
+                collectFromExpr(collectFromExpr, selfStmts, sc.matchExpr);
                 if(!sc.statements.empty())
                     selfStmts(selfStmts, sc.statements);
             }
@@ -1034,11 +1060,16 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
                 continue;
             out.append("        ");
             if(GpuPartitionAnalyzer::ContainsGpuHandleField(*f->type, m_symbols, false)){
-                out.append("::std::conditional_t<__AdhdIsMut, ");
-                emitCpuRunnerTypeCpp(out, *f->type, true);
-                out.append(", ");
-                emitCpuRunnerTypeCpp(out, *f->type, false);
-                out.push_back('>');
+                if(f->isConst){
+                    emitCpuRunnerTypeCpp(out, *f->type, false);
+                }
+                else{
+                    out.append("::std::conditional_t<__AdhdIsMut, ");
+                    emitCpuRunnerTypeCpp(out, *f->type, true);
+                    out.append(", ");
+                    emitCpuRunnerTypeCpp(out, *f->type, false);
+                    out.push_back('>');
+                }
             }
             else{
                 m_typeEmitter.emitTypeCpp(out, *f->type);
@@ -1082,7 +1113,7 @@ void SourceEmitter::emitCpuRunnerHandleStructDefs(
     }
 }
 
-void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, const CpuRunnerEmitKind::Enum kind, const ClassDecl* const ownerPipeline)const{
+void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDecl& kernel, const CpuRunnerEmitKind::Enum kind, const ClassDecl* const ownerPipeline, const GpuTemplateInstantiation* const gpuTemplateInst)const{
     const u8 dim = ownerPipeline ? 3u : (kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u);
     const b8 hasStructParams = ownerPipeline
         ? GpuPartitionAnalyzer::HasCpuRunnerTemplatedStructParam(*ownerPipeline, m_symbols)
@@ -1091,10 +1122,23 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
         return ownerPipeline != nullptr && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*ownerPipeline, kernel, paramIndex, p, m_symbols);
     };
     const auto appendTargetStructPrefix = [&](){
-        if(ownerPipeline)
+        if(gpuTemplateInst){
+            if(ownerPipeline && gpuTemplateInst->templatePipeline)
+                out.append(gpuTemplateInst->templatePipeline->name.data(), gpuTemplateInst->templatePipeline->name.size());
+            else if(gpuTemplateInst->templateKernel)
+                out.append(gpuTemplateInst->templateKernel->name.data(), gpuTemplateInst->templateKernel->name.size()).append("GpuKernel");
+            else if(ownerPipeline)
+                out.append(ownerPipeline->name.data(), ownerPipeline->name.size());
+            else
+                out.append(kernel.name.data(), kernel.name.size()).append("GpuKernel");
+            m_typeEmitter.emitTypeArgListCpp(out, gpuTemplateInst->templateArgs);
+        }
+        else if(ownerPipeline){
             out.append(ownerPipeline->name.data(), ownerPipeline->name.size());
-        else
+        }
+        else{
             out.append(kernel.name.data(), kernel.name.size()).append("GpuKernel");
+        }
     };
     const auto emitTemplateHeader = [&](const MStringView leadTemplateDecl){
         b8 needHeader = !leadTemplateDecl.empty() || hasStructParams;
@@ -1185,6 +1229,10 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
                 out.append(__hidden_adhd_source_emitter::CpuSamplerCppType(pHk));
                 out.append(p.name.data(), p.name.size());
             }
+            else if(pHk == GpuHandleKind::AccelStruct){
+                out.append("const ::GpuCpuAccelStruct& ");
+                out.append(p.name.data(), p.name.size());
+            }
             else if(GpuPartitionAnalyzer::IsGpuHandleStructType(*p.type, m_symbols)){
                 if(!pIsMut)
                     out.append("const ");
@@ -1225,7 +1273,14 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
             emitGpuCpuHelperMethods(out, ownerPipeline, helpers, runnerUsesWaveSync);
         }
 
-        emitTemplateHeader("bool IsParallel, ::u32 WaveSize = 32u, typename ParallelForFn");
+        const u32 defaultWaveSize = (kernel.hasWaveSize && (kernel.waveSize == 4u || kernel.waveSize == 8u || kernel.waveSize == 16u || kernel.waveSize == 32u || kernel.waveSize == 64u))
+            ? kernel.waveSize
+            : 32u;
+        MString runImplTmpl(m_arena);
+        runImplTmpl.append("bool IsParallel, ::u32 WaveSize = ");
+        AppendUnsignedDecimal(runImplTmpl, defaultWaveSize);
+        runImplTmpl.append("u, typename ParallelForFn");
+        emitTemplateHeader(MStringView(runImplTmpl.data(), runImplTmpl.size()));
         out.append("    static void RunCpuImpl(");
         emitParamList(true, true, true);
         out.append(");\r\n\r\n");
@@ -1237,18 +1292,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
         emitForwardArgs();
         out.append(");\r\n    }\r\n\r\n");
 
-        emitTemplateHeader("::u32 WaveSize = 32u");
-        out.append("    static void RunCpuWithWaveSize(");
-        emitParamList(false, false, false);
-        out.append("){\r\n");
-        out.append("        RunCpuImpl<false, WaveSize>([](const ::u32 __adhd_n, auto&& __adhd_fn){\r\n");
-        out.append("            for(::u32 __adhd_i = 0u; __adhd_i < __adhd_n; ++__adhd_i)\r\n");
-        out.append("                __adhd_fn(__adhd_i);\r\n");
-        out.append("        }, ");
-        emitForwardArgs();
-        out.append(");\r\n    }\r\n\r\n");
-
-        if(hasStructParams){
+        if(hasStructParams || gpuTemplateInst != nullptr){
             emitTemplateHeader({});
             out.append("    static void RunCpu(");
             emitParamList(false, false, false);
@@ -1283,7 +1327,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerSignature(MString& out, const MethodDe
     }
 }
 
-void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel, const ClassDecl* const ownerPipeline)const{
+void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& kernel, const ClassDecl* const ownerPipeline, const GpuTemplateInstantiation* const gpuTemplateInst)const{
     const u8 dim = kernel.gpuKernelDim >= 1u && kernel.gpuKernelDim <= 3u ? kernel.gpuKernelDim : 1u;
     CpuRunnerEmitScope emitScope(*this);
 
@@ -1295,7 +1339,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
         return ownerPipeline != nullptr && GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*ownerPipeline, kernel, paramIndex, p, m_symbols);
     };
 
-    emitGpuKernelCpuRunnerSignature(out, kernel, CpuRunnerEmitKind::DefRunCpuImpl, ownerPipeline);
+    emitGpuKernelCpuRunnerSignature(out, kernel, CpuRunnerEmitKind::DefRunCpuImpl, ownerPipeline, gpuTemplateInst);
     for(usize pi = 0u; pi < kernel.params.size(); ++pi){
         const ParamDecl& p = kernel.params[pi];
         if(!p.type || isSkippedStageIo(pi, p))
@@ -1425,7 +1469,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
     }
     emitUnusedParamSuppressions(out, forwardedParams, kernel.body, 1u);
 
-    out.append("    static_assert(WaveSize == 32u || WaveSize == 64u, \"CPU runner WaveSize must be 32 or 64\");\r\n");
+    out.append("    static_assert(WaveSize == 4u || WaveSize == 8u || WaveSize == 16u || WaveSize == 32u || WaveSize == 64u, \"CPU runner WaveSize must be 4, 8, 16, 32, or 64\");\r\n");
 
     const b8 hasGroupShared = GpuPartitionAnalyzer::CpuRunnerHasGroupShared(kernel, m_symbols, ownerPipeline);
     const b8 usesGroupSync = GpuPartitionAnalyzer::CpuRunnerUsesGroupSync(kernel, m_symbols, ownerPipeline);
@@ -1512,7 +1556,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
             }
         };
 
-        HashMap<MStringView, MString, MetaArena, MStringViewHash> gsRemap(m_arena);
+        HashMap<const Stmt*, MString, MetaArena> gsRemap(m_arena);
         u32 gsCounter = 0u;
         const auto emitHoistedGroupShared = [&](const auto& self, const Span<const Stmt* const> stmts) -> void{
             for(const Stmt* s : stmts){
@@ -1523,7 +1567,7 @@ void SourceEmitter::emitGpuKernelCpuRunnerImpl(MString& out, const MethodDecl& k
                     AppendUnsignedDecimal(remapped, gsCounter++);
                     remapped.push_back('_');
                     remapped.append(s->name.data(), s->name.size());
-                    gsRemap.emplace(s->name, remapped);
+                    gsRemap.emplace(s, remapped);
                     emitHoistedGroupSharedVarDecl(out, *s, MStringView(remapped.data(), remapped.size()), 2u);
                     continue;
                 }

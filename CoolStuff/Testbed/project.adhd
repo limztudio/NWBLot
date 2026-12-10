@@ -9,6 +9,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+const usize s_HudHistoryCapacity = 96u;
+
+
 [arena]
 class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPainter, IProjectPreStepHandler{
     public Project(mut NotNullUniquePtr<World> world, mut ProjectRuntimeContext context){
@@ -25,7 +28,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         this.m_sliderSubSteps.setValue(4.0);
         this.m_sliderFixedHz.setValue(60.0);
         this.m_sliderContactHertz.setValue(cast<f64>(s_MaxContactHertz));
-        this.m_sliderGpuFraction.setValue(cast<f64>(s_DefaultGpuWorkloadFraction));
         this.m_sliderInspectGravScale.setValue(1.0);
     }
 
@@ -121,7 +123,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             if(this.m_physicsPaused)
                 SetPhysicsPaused(this.m_world, this.m_physicsConfigEntity, true);
             SetPhysicsInterpolateTransforms(this.m_world, this.m_physicsConfigEntity, this.m_physicsDebugOptions.useInterpolatedTransforms);
-            ApplyTestbedPhysicsRuntimeParams(this.m_world, this.m_physicsConfigEntity, this.m_physicsBackendChoice, this.m_runtimeParams);
+            ApplyTestbedPhysicsRuntimeParams(this.m_world, this.m_physicsConfigEntity, this.m_runtimeParams);
             this.m_hasCachedHudStats = false;
             this.m_hasCachedPhaseLine = false;
             SyncWorldModelRuntimes(this.m_world);
@@ -147,7 +149,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         }
         if(this.m_pendingParamsApply){
             this.m_pendingParamsApply = false;
-            ApplyTestbedPhysicsRuntimeParams(this.m_world, this.m_physicsConfigEntity, this.m_physicsBackendChoice, this.m_runtimeParams);
+            ApplyTestbedPhysicsRuntimeParams(this.m_world, this.m_physicsConfigEntity, this.m_runtimeParams);
         }
         if(this.m_pendingPauseToggle){
             this.m_pendingPauseToggle = false;
@@ -536,15 +538,20 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         return ok;
     }
 
+    private usize hudHistoryIndex(in usize offset)const{
+        return (cast<usize>(this.m_historyWriteIndex) + s_HudHistoryCapacity - cast<usize>(this.m_historyCount) + offset) % s_HudHistoryCapacity;
+    }
+
     private void recordHudHistory(in f32 stepMs, in f32 awakeCount){
-        const u32 idx = this.m_historyWriteIndex % 96u;
+        const usize cap = s_HudHistoryCapacity;
+        const u32 idx = cast<u32>(cast<usize>(this.m_historyWriteIndex) % cap);
         f32 safeMs = 0.0f;
         if(IsFinite(VectorSingle(stepMs)) && stepMs > 0.0f)
             safeMs = stepMs;
         this.m_historyStepMs[idx] = safeMs;
         this.m_historyAwake[idx] = awakeCount;
         this.m_historyWriteIndex = idx + 1u;
-        if(this.m_historyCount < 96u)
+        if(cast<usize>(this.m_historyCount) < cap)
             ++this.m_historyCount;
     }
 
@@ -559,7 +566,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     )const{
         const usize n = cast<usize>(this.m_historyCount);
         for(usize i = 0u; i < n; ++i){
-            const usize ringIdx = (cast<usize>(this.m_historyWriteIndex) + 96u - n + i) % 96u;
+            const usize ringIdx = this.hudHistoryIndex(i);
             const f32 fracX = cast<f32>(i) / cast<f32>(n - 1u);
             const f32 fracY = Clamp(history[ringIdx] / maxVal, 0.0f, 1.0f);
             pts[i] = Point(box.x + 6.0f + fracX * (box.width - 12.0f), box.y + box.height - 6.0f - fracY * (box.height - 12.0f));
@@ -583,7 +590,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
         f32 maxAwake = 4.0f;
         const usize n = cast<usize>(this.m_historyCount);
         for(usize i = 0u; i < n; ++i){
-            const usize ringIdx = (cast<usize>(this.m_historyWriteIndex) + 96u - n + i) % 96u;
+            const usize ringIdx = this.hudHistoryIndex(i);
             maxMs = Max(maxMs, this.m_historyStepMs[ringIdx]);
             maxAwake = Max(maxAwake, this.m_historyAwake[ringIdx]);
         }
@@ -671,8 +678,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                         backendName = "CPU";
                     else if(stats.backendUsed == cast<u8>(ExecutionBackendUsed::Gpu))
                         backendName = "GPU";
-                    else if(stats.backendUsed == cast<u8>(ExecutionBackendUsed::Hybrid))
-                        backendName = "CPU+GPU";
                     hudLinesOk = this.m_cachedPhysicsLine.assign("Physics: ") && hudLinesOk;
                     AppendUnsignedU64Text(this.m_cachedPhysicsLine, cast<u64>(stats.bodyCount));
                     hudLinesOk = this.m_cachedPhysicsLine.append(" bodies (") && hudLinesOk;
@@ -687,12 +692,7 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                     hudLinesOk = this.m_cachedPhysicsLine.append(backendName) && hudLinesOk;
                     hudLinesOk = this.m_cachedPhysicsLine.append(")") && hudLinesOk;
                 }
-                f64 clampedStepMs = 0.0;
-                if(IsFinite(VectorDouble(stats.stepMs)) && stats.stepMs > 0.0){
-                    const VectorDouble stepMsVec(stats.stepMs);
-                    const VectorDouble maxStepMsVec(1.0e9);
-                    clampedStepMs = VectorDoubleSelect(maxStepMsVec, stepMsVec, VectorDoubleLess(stepMsVec, maxStepMsVec)).x;
-                }
+                const f64 clampedStepMs = ClampNonNegativeFiniteF64(stats.stepMs, 1.0e9);
                 const i64 stepCentis = cast<i64>(clampedStepMs * 100.0 + 0.5);
                 const b8 countsChanged = !this.m_hasCachedHudStats
                     || stats.cpuSolvedBodyCount != this.m_cachedHudStats.cpuSolvedBodyCount
@@ -729,25 +729,17 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
             btnOpts.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
 
             declared = context.ui.beginRow("testbed_tab_row") && declared;
-            if(context.ui.selectable("tab_sim", "Sim", this.m_activeTab == TestbedUiTab::Sim, btnOpts)){
-                this.m_activeTab = TestbedUiTab::Sim;
-                this.m_uiWindow.requestContentRefit();
-            }
-            if(context.ui.selectable("tab_debug", "Dbg", this.m_activeTab == TestbedUiTab::Debug, btnOpts)){
-                this.m_activeTab = TestbedUiTab::Debug;
-                this.m_uiWindow.requestContentRefit();
-            }
-            if(context.ui.selectable("tab_spawn", "Spn", this.m_activeTab == TestbedUiTab::Spawn, btnOpts)){
-                this.m_activeTab = TestbedUiTab::Spawn;
-                this.m_uiWindow.requestContentRefit();
-            }
-            if(context.ui.selectable("tab_params", "Prm", this.m_activeTab == TestbedUiTab::Params, btnOpts)){
-                this.m_activeTab = TestbedUiTab::Params;
-                this.m_uiWindow.requestContentRefit();
-            }
-            if(context.ui.selectable("tab_inspect", "Ins", this.m_activeTab == TestbedUiTab::Inspect, btnOpts)){
-                this.m_activeTab = TestbedUiTab::Inspect;
-                this.m_uiWindow.requestContentRefit();
+            Array<StringView, 5u> tabIds;
+            tabIds[0u] = "tab_sim"; tabIds[1u] = "tab_debug"; tabIds[2u] = "tab_spawn"; tabIds[3u] = "tab_params"; tabIds[4u] = "tab_inspect";
+            Array<StringView, 5u> tabLabels;
+            tabLabels[0u] = "Sim"; tabLabels[1u] = "Dbg"; tabLabels[2u] = "Spn"; tabLabels[3u] = "Prm"; tabLabels[4u] = "Ins";
+            Array<TestbedUiTab, 5u> tabEnums;
+            tabEnums[0u] = TestbedUiTab::Sim; tabEnums[1u] = TestbedUiTab::Debug; tabEnums[2u] = TestbedUiTab::Spawn; tabEnums[3u] = TestbedUiTab::Params; tabEnums[4u] = TestbedUiTab::Inspect;
+            for(usize ti = 0u; ti < tabIds.size(); ++ti){
+                if(context.ui.selectable(tabIds[ti], tabLabels[ti], this.m_activeTab == tabEnums[ti], btnOpts)){
+                    this.m_activeTab = tabEnums[ti];
+                    this.m_uiWindow.requestContentRefit();
+                }
             }
             declared = context.ui.endContainer() && declared;
             declared = context.ui.separator("tab_sep", separator) && declared;
@@ -761,26 +753,22 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                     declared = context.ui.label("physics_debug_phases", this.m_cachedPhaseLine.view()) && declared;
                 }
                 declared = context.ui.beginRow("physics_scene_row") && declared;
-                StringView defaultSceneLabel = "Default";
-                if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Default)
-                    defaultSceneLabel = "[Default]";
-                if(context.ui.button("scene_default", defaultSceneLabel, btnOpts)){
-                    this.m_pendingSceneMode = TestbedPhysicsSceneMode::Default;
-                    this.m_pendingSceneSwitch = true;
-                }
-                StringView stressSceneLabel = "Stress";
-                if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Stress)
-                    stressSceneLabel = "[Stress]";
-                if(context.ui.button("scene_stress", stressSceneLabel, btnOpts)){
-                    this.m_pendingSceneMode = TestbedPhysicsSceneMode::Stress;
-                    this.m_pendingSceneSwitch = true;
-                }
-                StringView showcaseSceneLabel = "Showcase";
-                if(this.m_physicsSceneMode == TestbedPhysicsSceneMode::Showcase)
-                    showcaseSceneLabel = "[Showcase]";
-                if(context.ui.button("scene_showcase", showcaseSceneLabel, btnOpts)){
-                    this.m_pendingSceneMode = TestbedPhysicsSceneMode::Showcase;
-                    this.m_pendingSceneSwitch = true;
+                Array<StringView, 3u> sceneIds;
+                sceneIds[0u] = "scene_default"; sceneIds[1u] = "scene_stress"; sceneIds[2u] = "scene_showcase";
+                Array<StringView, 3u> sceneLabels;
+                sceneLabels[0u] = "Default"; sceneLabels[1u] = "Stress"; sceneLabels[2u] = "Showcase";
+                Array<StringView, 3u> sceneActiveLabels;
+                sceneActiveLabels[0u] = "[Default]"; sceneActiveLabels[1u] = "[Stress]"; sceneActiveLabels[2u] = "[Showcase]";
+                Array<TestbedPhysicsSceneMode, 3u> sceneModes;
+                sceneModes[0u] = TestbedPhysicsSceneMode::Default; sceneModes[1u] = TestbedPhysicsSceneMode::Stress; sceneModes[2u] = TestbedPhysicsSceneMode::Showcase;
+                for(usize si = 0u; si < sceneIds.size(); ++si){
+                    StringView lbl = sceneLabels[si];
+                    if(this.m_physicsSceneMode == sceneModes[si])
+                        lbl = sceneActiveLabels[si];
+                    if(context.ui.button(sceneIds[si], lbl, btnOpts)){
+                        this.m_pendingSceneMode = sceneModes[si];
+                        this.m_pendingSceneSwitch = true;
+                    }
                 }
                 StringView debugLabel = "Debug: Off";
                 if(this.m_showPhysicsDebug)
@@ -794,26 +782,22 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 declared = context.ui.endContainer() && declared;
 
                 declared = context.ui.beginRow("physics_backend_row") && declared;
-                StringView hybridLabel = "Hybrid";
-                if(this.m_physicsBackendChoice == TestbedPhysicsBackendChoice::Hybrid)
-                    hybridLabel = "[Hybrid]";
-                if(context.ui.button("backend_hybrid", hybridLabel, btnOpts)){
-                    this.m_pendingBackendChoice = TestbedPhysicsBackendChoice::Hybrid;
-                    this.m_pendingBackendSwitch = true;
-                }
-                StringView cpuLabel = "CPU";
-                if(this.m_physicsBackendChoice == TestbedPhysicsBackendChoice::CpuOnly)
-                    cpuLabel = "[CPU]";
-                if(context.ui.button("backend_cpu", cpuLabel, btnOpts)){
-                    this.m_pendingBackendChoice = TestbedPhysicsBackendChoice::CpuOnly;
-                    this.m_pendingBackendSwitch = true;
-                }
-                StringView gpuLabel = "GPU";
-                if(this.m_physicsBackendChoice == TestbedPhysicsBackendChoice::GpuFull)
-                    gpuLabel = "[GPU]";
-                if(context.ui.button("backend_gpu", gpuLabel, btnOpts)){
-                    this.m_pendingBackendChoice = TestbedPhysicsBackendChoice::GpuFull;
-                    this.m_pendingBackendSwitch = true;
+                Array<StringView, 3u> backendIds;
+                backendIds[0u] = "backend_auto"; backendIds[1u] = "backend_cpu"; backendIds[2u] = "backend_gpu";
+                Array<StringView, 3u> backendLabels;
+                backendLabels[0u] = "Auto"; backendLabels[1u] = "CPU"; backendLabels[2u] = "GPU";
+                Array<StringView, 3u> backendActiveLabels;
+                backendActiveLabels[0u] = "[Auto]"; backendActiveLabels[1u] = "[CPU]"; backendActiveLabels[2u] = "[GPU]";
+                Array<TestbedPhysicsBackendChoice, 3u> backendChoices;
+                backendChoices[0u] = TestbedPhysicsBackendChoice::Auto; backendChoices[1u] = TestbedPhysicsBackendChoice::CpuOnly; backendChoices[2u] = TestbedPhysicsBackendChoice::GpuFull;
+                for(usize bi = 0u; bi < backendIds.size(); ++bi){
+                    StringView lbl = backendLabels[bi];
+                    if(this.m_physicsBackendChoice == backendChoices[bi])
+                        lbl = backendActiveLabels[bi];
+                    if(context.ui.button(backendIds[bi], lbl, btnOpts)){
+                        this.m_pendingBackendChoice = backendChoices[bi];
+                        this.m_pendingBackendSwitch = true;
+                    }
                 }
                 StringView timeLabel = "Time: 1x";
                 if(this.m_physicsTimeScale < 0.35f)
@@ -963,29 +947,34 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 declared = context.ui.slider("dbg_maxl_sld", this.m_sliderDebugMaxLines, maxLOpts) && declared;
             }
             else if(this.m_activeTab == TestbedUiTab::Spawn){
-                declared = context.ui.beginRow("spn_r1") && declared;
-                if(context.ui.button("spn_box", "Box", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Box; this.m_pendingSpawn = true; }
-                if(context.ui.button("spn_sph", "Sphere", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Sphere; this.m_pendingSpawn = true; }
-                if(context.ui.button("spn_cap", "Capsule", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Capsule; this.m_pendingSpawn = true; }
-                declared = context.ui.endContainer() && declared;
-
-                declared = context.ui.beginRow("spn_r2") && declared;
-                if(context.ui.button("spn_cyl", "Cylinder", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Cylinder; this.m_pendingSpawn = true; }
-                if(context.ui.button("spn_cone", "Cone", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Cone; this.m_pendingSpawn = true; }
-                if(context.ui.button("spn_stk", "Stack", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Stack; this.m_pendingSpawn = true; }
-                declared = context.ui.endContainer() && declared;
-
-                declared = context.ui.beginRow("spn_r3") && declared;
-                if(context.ui.button("spn_brl", "Barrel", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Barrel; this.m_pendingSpawn = true; }
-                if(context.ui.button("spn_sb", "SoftBody", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::SoftBody; this.m_pendingSpawn = true; }
-                if(context.ui.button("spn_rag", "Ragdoll", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Ragdoll; this.m_pendingSpawn = true; }
-                declared = context.ui.endContainer() && declared;
-
-                declared = context.ui.beginRow("spn_r4") && declared;
-                if(context.ui.button("spn_art", "Articul", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Articulation; this.m_pendingSpawn = true; }
-                if(context.ui.button("spn_chr", "Character", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Character; this.m_pendingSpawn = true; }
-                if(context.ui.button("spn_veh", "Vehicle", btnOpts)){ this.m_pendingSpawnKind = TestbedSpawnKind::Vehicle; this.m_pendingSpawn = true; }
-                declared = context.ui.endContainer() && declared;
+                Array<StringView, 4u> spnRowIds;
+                spnRowIds[0u] = "spn_r1"; spnRowIds[1u] = "spn_r2"; spnRowIds[2u] = "spn_r3"; spnRowIds[3u] = "spn_r4";
+                Array<StringView, 12u> spnIds;
+                spnIds[0u] = "spn_box"; spnIds[1u] = "spn_sph"; spnIds[2u] = "spn_cap";
+                spnIds[3u] = "spn_cyl"; spnIds[4u] = "spn_cone"; spnIds[5u] = "spn_stk";
+                spnIds[6u] = "spn_brl"; spnIds[7u] = "spn_sb"; spnIds[8u] = "spn_rag";
+                spnIds[9u] = "spn_art"; spnIds[10u] = "spn_chr"; spnIds[11u] = "spn_veh";
+                Array<StringView, 12u> spnLabels;
+                spnLabels[0u] = "Box"; spnLabels[1u] = "Sphere"; spnLabels[2u] = "Capsule";
+                spnLabels[3u] = "Cylinder"; spnLabels[4u] = "Cone"; spnLabels[5u] = "Stack";
+                spnLabels[6u] = "Barrel"; spnLabels[7u] = "SoftBody"; spnLabels[8u] = "Ragdoll";
+                spnLabels[9u] = "Articul"; spnLabels[10u] = "Character"; spnLabels[11u] = "Vehicle";
+                Array<TestbedSpawnKind, 12u> spnKinds;
+                spnKinds[0u] = TestbedSpawnKind::Box; spnKinds[1u] = TestbedSpawnKind::Sphere; spnKinds[2u] = TestbedSpawnKind::Capsule;
+                spnKinds[3u] = TestbedSpawnKind::Cylinder; spnKinds[4u] = TestbedSpawnKind::Cone; spnKinds[5u] = TestbedSpawnKind::Stack;
+                spnKinds[6u] = TestbedSpawnKind::Barrel; spnKinds[7u] = TestbedSpawnKind::SoftBody; spnKinds[8u] = TestbedSpawnKind::Ragdoll;
+                spnKinds[9u] = TestbedSpawnKind::Articulation; spnKinds[10u] = TestbedSpawnKind::Character; spnKinds[11u] = TestbedSpawnKind::Vehicle;
+                for(usize row = 0u; row < spnRowIds.size(); ++row){
+                    declared = context.ui.beginRow(spnRowIds[row]) && declared;
+                    for(usize col = 0u; col < 3u; ++col){
+                        const usize idx = row * 3u + col;
+                        if(context.ui.button(spnIds[idx], spnLabels[idx], btnOpts)){
+                            this.m_pendingSpawnKind = spnKinds[idx];
+                            this.m_pendingSpawn = true;
+                        }
+                    }
+                    declared = context.ui.endContainer() && declared;
+                }
 
                 declared = context.ui.beginRow("spn_r5") && declared;
                 if(context.ui.button("spn_shoot", "Shoot (F)", btnOpts))
@@ -1017,11 +1006,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 chzOpts.minimum = 10.0; chzOpts.maximum = 120.0; chzOpts.keyStep = 5.0;
                 declared = context.ui.label("prm_chz_lbl", "Contact Hertz (10 .. 120)") && declared;
                 declared = context.ui.slider("prm_chz_sld", this.m_sliderContactHertz, chzOpts) && declared;
-
-                SliderOptions gpuOpts = SliderOptions();
-                gpuOpts.minimum = 0.0; gpuOpts.maximum = 1.0; gpuOpts.keyStep = 0.05;
-                declared = context.ui.label("prm_gpu_lbl", "Hybrid GPU Fraction (0 .. 1)") && declared;
-                declared = context.ui.slider("prm_gpu_sld", this.m_sliderGpuFraction, gpuOpts) && declared;
 
                 declared = context.ui.beginRow("prm_chk_row") && declared;
                 if(context.ui.checkbox("prm_sleep", "Sleep", this.m_runtimeParams.enableSleep, btnOpts))
@@ -1080,19 +1064,28 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
 
                     WidgetOptions bodyOpts = btnOpts;
                     bodyOpts.enabled = info.hasBody;
-                    declared = context.ui.beginRow("ins_r1") && declared;
-                    if(context.ui.button("ins_wake", "Wake/Slp", bodyOpts)) this.m_pendingInspectAction = 1u;
-                    if(context.ui.button("ins_en", "En/Dis", bodyOpts)) this.m_pendingInspectAction = 2u;
-                    if(context.ui.button("ins_type", "BodyType", bodyOpts)) this.m_pendingInspectAction = 3u;
-                    if(context.ui.button("ins_ccd", "Bullet", bodyOpts)) this.m_pendingInspectAction = 4u;
-                    declared = context.ui.endContainer() && declared;
-
-                    declared = context.ui.beginRow("ins_r2") && declared;
-                    if(context.ui.button("ins_imp", "+Y Imp", bodyOpts)) this.m_pendingInspectAction = 5u;
-                    if(context.ui.button("ins_zero", "ZeroVel", bodyOpts)) this.m_pendingInspectAction = 6u;
-                    if(context.ui.button("ins_foc", "Focus", btnOpts)) this.m_pendingInspectAction = 7u;
-                    if(context.ui.button("ins_del", "Delete", btnOpts)) this.m_pendingInspectAction = 8u;
-                    declared = context.ui.endContainer() && declared;
+                    Array<StringView, 2u> insRowIds;
+                    insRowIds[0u] = "ins_r1"; insRowIds[1u] = "ins_r2";
+                    Array<StringView, 8u> insIds;
+                    insIds[0u] = "ins_wake"; insIds[1u] = "ins_en"; insIds[2u] = "ins_type"; insIds[3u] = "ins_ccd";
+                    insIds[4u] = "ins_imp"; insIds[5u] = "ins_zero"; insIds[6u] = "ins_foc"; insIds[7u] = "ins_del";
+                    Array<StringView, 8u> insLabels;
+                    insLabels[0u] = "Wake/Slp"; insLabels[1u] = "En/Dis"; insLabels[2u] = "BodyType"; insLabels[3u] = "Bullet";
+                    insLabels[4u] = "+Y Imp"; insLabels[5u] = "ZeroVel"; insLabels[6u] = "Focus"; insLabels[7u] = "Delete";
+                    for(usize row = 0u; row < insRowIds.size(); ++row){
+                        declared = context.ui.beginRow(insRowIds[row]) && declared;
+                        for(usize col = 0u; col < 4u; ++col){
+                            const usize idx = row * 4u + col;
+                            b8 clicked = false;
+                            if(idx < 6u)
+                                clicked = context.ui.button(insIds[idx], insLabels[idx], bodyOpts);
+                            else
+                                clicked = context.ui.button(insIds[idx], insLabels[idx], btnOpts);
+                            if(clicked)
+                                this.m_pendingInspectAction = cast<u32>(idx + 1u);
+                        }
+                        declared = context.ui.endContainer() && declared;
+                    }
 
                     if(info.hasBody){
                         SliderOptions gsOpts = SliderOptions();
@@ -1130,10 +1123,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
                 this.m_runtimeParams.contactHertz = cast<f32>(this.m_sliderContactHertz.value());
                 this.m_pendingParamsApply = true;
             }
-            if(this.m_sliderGpuFraction.result().valid && this.m_sliderGpuFraction.result().valueChanged){
-                this.m_runtimeParams.gpuWorkloadFraction = Clamp(cast<f32>(this.m_sliderGpuFraction.value()), 0.0f, 1.0f);
-                this.m_pendingParamsApply = true;
-            }
         }
         if(inspectTabRendered && this.m_selectedEntity.valid()){
             if(this.m_sliderInspectGravScale.result().valid && this.m_sliderInspectGravScale.result().valueChanged)
@@ -1157,9 +1146,9 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private TestbedShowcaseRefs m_showcaseRefs = TestbedShowcaseRefs();
     private TestbedPhysicsRuntimeParams m_runtimeParams = TestbedPhysicsRuntimeParams();
     private TestbedPhysicsSceneMode m_physicsSceneMode = TestbedPhysicsSceneMode::Default;
-    private TestbedPhysicsBackendChoice m_physicsBackendChoice = TestbedPhysicsBackendChoice::Hybrid;
+    private TestbedPhysicsBackendChoice m_physicsBackendChoice = TestbedPhysicsBackendChoice::Auto;
     private TestbedPhysicsSceneMode m_pendingSceneMode = TestbedPhysicsSceneMode::Default;
-    private TestbedPhysicsBackendChoice m_pendingBackendChoice = TestbedPhysicsBackendChoice::Hybrid;
+    private TestbedPhysicsBackendChoice m_pendingBackendChoice = TestbedPhysicsBackendChoice::Auto;
     private TestbedUiTab m_activeTab = TestbedUiTab::Sim;
     private TestbedControlMode m_controlMode = TestbedControlMode::Camera;
     private TestbedCameraMode m_cameraMode = TestbedCameraMode::Fly;
@@ -1220,7 +1209,6 @@ class Project : IProjectEntryCallbacks, IInputEventHandler, IProjectUiLayerPaint
     private SliderState m_sliderSubSteps = SliderState();
     private SliderState m_sliderFixedHz = SliderState();
     private SliderState m_sliderContactHertz = SliderState();
-    private SliderState m_sliderGpuFraction = SliderState();
     private SliderState m_sliderInspectGravScale = SliderState();
 }
 

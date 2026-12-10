@@ -1,0 +1,26 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/mesh/surface.adhd"
+#include "frost_surface.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSmokeFrostSurfaceProvider : INwbMaterialSurfaceProvider{
+    public NwbMeshSurface evaluate(in NwbMeshSurfaceInputs inputs)const override{
+        const NwbFrostSurfaceInterface mat = GpuLoadMaterial<NwbFrostSurfaceInterface>(inputs.material);
+        const VectorHalf frostAlbedo = VectorHalf(mat.frost.frost_albedo.x, mat.frost.frost_albedo.y, mat.frost.frost_albedo.z, 0.0h);
+        const VectorHalf sparkleTint = VectorHalf(mat.sparkle.sparkle_tint.x, mat.sparkle.sparkle_tint.y, mat.sparkle.sparkle_tint.z, 0.0h);
+        const VectorHalf baseColor = Clamp(frostAlbedo * sparkleTint, VectorHalf(0.0h), VectorHalf(1.0h));
+        return NwbMakeMeshSurface(baseColor, VectorSingle(inputs.normal), mat.frost.roughness_value, 0.0h);
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

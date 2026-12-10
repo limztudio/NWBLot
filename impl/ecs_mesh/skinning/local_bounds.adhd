@@ -3,53 +3,8 @@
 
 
 #include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
-#include <impl/ecs_mesh/skinning/local_bounds_cs.adhd>
-#include <impl/ecs_mesh/skinning/graph_dispatch_plan.adhd>
+#include <impl/ecs_mesh/runtime/mesh.adhd>
 #include <impl/ecs_mesh/skinning/runtime_instance.adhd>
-#include <impl/ecs_mesh/skinning/timing_names.adhd>
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-class MeshSkinningLocalBoundsTask{
-    private mut GraphicsRuntime m_graphics;
-    private mut GpuKernelPipelineCache m_pipelineCache;
-    private mut GpuTimingSubmissionTicket m_ticket;
-    private Span<MeshSkinningLocalBoundsDispatch> m_dispatches;
-
-    public MeshSkinningLocalBoundsTask(
-        mut GraphicsRuntime graphics,
-        mut GpuKernelPipelineCache pipelineCache,
-        mut GpuTimingSubmissionTicket ticket,
-        in Span<MeshSkinningLocalBoundsDispatch> dispatches
-    ){
-        this.m_graphics = graphics;
-        this.m_pipelineCache = pipelineCache;
-        this.m_ticket = ticket;
-        this.m_dispatches = dispatches;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        if(this.m_dispatches.empty() || !this.m_graphics.getDevice().getDescriptorHeap().isInitialized())
-            return false;
-        GpuTimingTicketRecordingScope recording(this.m_ticket);
-        GpuKernelCommandContext ctx(this.m_graphics, this.m_pipelineCache, commands);
-        GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeMeshSkinningLocalBounds, this.m_graphics.getDevice(), commands);
-        for(in MeshSkinningLocalBoundsDispatch plan : this.m_dispatches){
-            if(!context.declarations.borrowBuffer(plan.bindlessResourceSlotsResource).has_value()
-                || !context.declarations.borrowBuffer(plan.meshletLocalBoundsResource).has_value()
-                || !context.declarations.borrowBuffer(plan.localBoundsResource).has_value())
-                return false;
-            GpuDispatchGroups(ctx, SkinningLocalBoundsPipeline, 1u, 1u, 1u, plan.meshletCount, plan.bindlessResourceSlots);
-            if(!ctx.lastBindSucceeded() || ctx.hasCommandRecordingFailed())
-                return false;
-        }
-        return true;
-    }
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

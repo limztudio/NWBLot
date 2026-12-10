@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const StringView s_DefaultGatherConfig = "default";
 const Name s_AssetGathererArena = "pipeline/asset_gatherer";
 
 b8 ValidateAssetGathererOutputDirectory(in b8 hasOutputDirectory){
@@ -15,13 +14,6 @@ b8 ValidateAssetGathererOutputDirectory(in b8 hasOutputDirectory){
 
 u64 ComputeGatheredPayloadHash(in Span<u8> payload){
     return UpdateFnv64(s_Fnv64OffsetBasis, payload);
-}
-
-String ResolveEffectiveGatherConfiguration(in StringView configuration){
-    const String canonical = BuildCanonicalSafeCacheName(configuration);
-    if(canonical.empty())
-        return String(s_DefaultGatherConfig);
-    return canonical;
 }
 
 b8 AreGatheredAssetPayloadsIdentical(in Span<u8> lhs, in Span<u8> rhs){

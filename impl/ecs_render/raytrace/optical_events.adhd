@@ -56,7 +56,7 @@ b8 NwbOpticalReplayBootstrap(
 #if NWB_RT_CSG_ENABLED
                 || event.primitive == s_ShaderCsgRayInvalidIndex || previous.primitive == s_ShaderCsgRayInvalidIndex
 #endif
-                || !NwbRayTraceCoplanarSeam(config.instanceMaterialHeapSlot, event.instance, event.primitive, previous.primitive)
+                || !NwbRayTraceCoplanarSeam(config.instanceMaterials.slot, event.instance, event.primitive, previous.primitive)
             ){
                 result.termination = s_ShaderOpticalTerminationAmbiguous;
                 return false;

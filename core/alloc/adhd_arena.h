@@ -120,6 +120,15 @@ template<typename TargetT, typename SrcT>
         typename TargetT::allocator_type;
         requires IsConstructible_V<typename TargetT::allocator_type, ::ArenaBase&>;
         requires IsConstructible_V<TargetT, SrcT, typename TargetT::allocator_type>;
+        requires (
+            requires{ typename TargetT::traits_type; }
+            || !requires{ src.begin(); src.end(); }
+            || requires{
+                typename TargetT::value_type;
+                requires IsTriviallyCopyable_V<typename TargetT::value_type>;
+                requires !::LeadingArenaConstructible<typename TargetT::value_type>;
+            }
+        );
     }){
         return TargetT(Forward<SrcT>(src), typename TargetT::allocator_type(targetArena));
     }
@@ -159,11 +168,19 @@ template<typename TargetT, typename SrcT>
         if constexpr(requires{ typename TargetT::mapped_type; }){
             using KeyT = RemoveConst_T<typename TargetT::key_type>;
             using ValT = typename TargetT::mapped_type;
-            for(auto&& kv : src){
-                if constexpr(IsLValueReference_V<SrcT> || IsConst_V<RemoveReference_T<decltype(kv.second)>>)
-                    out.emplace(AdhdRebindConstruct<KeyT>(targetArena, kv.first), AdhdRebindConstruct<ValT>(targetArena, kv.second));
-                else
-                    out.emplace(AdhdRebindConstruct<KeyT>(targetArena, kv.first), AdhdRebindConstruct<ValT>(targetArena, Move(kv.second)));
+            for(auto it = src.begin(); it != src.end(); ++it){
+                if constexpr(requires{ it.value(); }){
+                    if constexpr(IsLValueReference_V<SrcT> || IsConst_V<RemoveReference_T<decltype(it.value())>>)
+                        out.emplace(AdhdRebindConstruct<KeyT>(targetArena, it.key()), AdhdRebindConstruct<ValT>(targetArena, it.value()));
+                    else
+                        out.emplace(AdhdRebindConstruct<KeyT>(targetArena, it.key()), AdhdRebindConstruct<ValT>(targetArena, Move(it.value())));
+                }
+                else{
+                    if constexpr(IsLValueReference_V<SrcT> || IsConst_V<RemoveReference_T<decltype(it->second)>>)
+                        out.emplace(AdhdRebindConstruct<KeyT>(targetArena, it->first), AdhdRebindConstruct<ValT>(targetArena, it->second));
+                    else
+                        out.emplace(AdhdRebindConstruct<KeyT>(targetArena, it->first), AdhdRebindConstruct<ValT>(targetArena, Move(it->second)));
+                }
             }
         }
         else if constexpr(requires{ out.push_back(DeclVal<typename TargetT::value_type>()); }){
@@ -329,11 +346,19 @@ FOUNDATION_INLINE LhsT& AdhdAssign(LhsT& lhs, RhsT&& rhs){
         if constexpr(requires{ typename LhsT::mapped_type; }){
             using KeyT = RemoveConst_T<typename LhsT::key_type>;
             using ValT = typename LhsT::mapped_type;
-            for(auto&& kv : rhs){
-                if constexpr(IsLValueReference_V<RhsT> || IsConst_V<RemoveReference_T<decltype(kv.second)>>)
-                    lhs.emplace(AdhdRebindConstruct<KeyT>(targetArena, kv.first), AdhdRebindConstruct<ValT>(targetArena, kv.second));
-                else
-                    lhs.emplace(AdhdRebindConstruct<KeyT>(targetArena, kv.first), AdhdRebindConstruct<ValT>(targetArena, Move(kv.second)));
+            for(auto it = rhs.begin(); it != rhs.end(); ++it){
+                if constexpr(requires{ it.value(); }){
+                    if constexpr(IsLValueReference_V<RhsT> || IsConst_V<RemoveReference_T<decltype(it.value())>>)
+                        lhs.emplace(AdhdRebindConstruct<KeyT>(targetArena, it.key()), AdhdRebindConstruct<ValT>(targetArena, it.value()));
+                    else
+                        lhs.emplace(AdhdRebindConstruct<KeyT>(targetArena, it.key()), AdhdRebindConstruct<ValT>(targetArena, Move(it.value())));
+                }
+                else{
+                    if constexpr(IsLValueReference_V<RhsT> || IsConst_V<RemoveReference_T<decltype(it->second)>>)
+                        lhs.emplace(AdhdRebindConstruct<KeyT>(targetArena, it->first), AdhdRebindConstruct<ValT>(targetArena, it->second));
+                    else
+                        lhs.emplace(AdhdRebindConstruct<KeyT>(targetArena, it->first), AdhdRebindConstruct<ValT>(targetArena, Move(it->second)));
+                }
             }
         }
         else if constexpr(requires{ lhs.push_back(DeclVal<typename LhsT::value_type>()); }){
@@ -416,6 +441,63 @@ template<typename LhsT, typename RhsT>
 FOUNDATION_INLINE LhsT& AdhdAssignLocked(::Futex& mutex, LhsT& lhs, RhsT&& rhs){
     const ::NothrowScopedLock lock(mutex);
     return AdhdAssign(lhs, Forward<RhsT>(rhs));
+}
+
+template<typename LhsT, typename RhsT>
+FOUNDATION_INLINE void AdhdSwap(LhsT& lhs, RhsT& rhs){
+    if constexpr(IsSame_V<LhsT, RhsT>){
+        if(&lhs == &rhs)
+            return;
+    }
+    if constexpr(requires{ lhs.get_allocator().arenaPtr(); rhs.get_allocator().arenaPtr(); lhs.swap(rhs); }){
+        if(lhs.get_allocator().arenaPtr() == rhs.get_allocator().arenaPtr()){
+            lhs.swap(rhs);
+            return;
+        }
+        LhsT tmp = AdhdRebindConstruct<LhsT>(lhs.get_allocator().arena(), Move(rhs));
+        AdhdAssign(rhs, Move(lhs));
+        lhs.swap(tmp);
+    }
+    else{
+        lhs.swap(rhs);
+    }
+}
+
+template<typename LhsT, typename RhsT>
+FOUNDATION_INLINE void AdhdSwapLocked(::Futex& mutex, LhsT& lhs, RhsT& rhs){
+    const ::NothrowScopedLock lock(mutex);
+    AdhdSwap(lhs, rhs);
+}
+
+template<typename OwnerT>
+[[nodiscard]] FOUNDATION_INLINE ::ArenaBase& AdhdResolveOwnerArena(const OwnerT& owner, ::ArenaBase& fallback)noexcept{
+    if constexpr(requires{
+        owner.__adhdOwnerArena();
+        requires IsConvertible_V<decltype(owner.__adhdOwnerArena()), ::ArenaBase&>;
+    }){
+        return owner.__adhdOwnerArena();
+    }
+    else if constexpr(requires{
+        owner.get_allocator().arena();
+        requires IsConvertible_V<decltype(owner.get_allocator().arena()), ::ArenaBase&>;
+    }){
+        return owner.get_allocator().arena();
+    }
+    else if constexpr(requires{
+        owner->__adhdOwnerArena();
+        requires IsConvertible_V<decltype(owner->__adhdOwnerArena()), ::ArenaBase&>;
+    }){
+        return owner->__adhdOwnerArena();
+    }
+    else if constexpr(requires{
+        owner->get_allocator().arena();
+        requires IsConvertible_V<decltype(owner->get_allocator().arena()), ::ArenaBase&>;
+    }){
+        return owner->get_allocator().arena();
+    }
+    else{
+        return fallback;
+    }
 }
 
 template<typename InnerT, typename RhsT>

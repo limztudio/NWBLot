@@ -46,25 +46,8 @@ b8 GpuTaskGraph::tryReset(){
     ResetCompletionScope resetCompletion(*this);
     {
         ScopedLock lock(m_lifecycleMutex);
-        if(
-            m_activeDiscardNotificationCount != 0u
-            || m_activePacketRecordingClaimCount.load(MemoryOrder::acquire) != 0u
-            || m_activeRecordingPreparationSerial != 0u
-            || m_submissionBindingState == SubmissionBindingState::Active
-            || m_submissionBindingState == SubmissionBindingState::ExceptionClosing
-        )
+        if(!tryAcquireTeardownWithinLock(true))
             return false;
-        if(!tryBeginTeardownWithinLock())
-            return false;
-        if(m_hasTaskLifecycleActivity){
-            for(const GpuTaskNode& task : m_tasks){
-                const TaskLifecycleState::Enum state = task.lifecycleState();
-                if(state == TaskLifecycleState::Recording || state == TaskLifecycleState::Submitting || state == TaskLifecycleState::Accepting){
-                    m_declarationAdmissionState.fetch_and(~s_AdmissionTeardownBit, MemoryOrder::acq_rel);
-                    return false;
-                }
-            }
-        }
         if(!m_hasDiscardCallbacks && !m_hasNonTrivialTaskPayloads){
             if(m_hasTaskPayloads){
                 rewindTaskPayloadPool();
@@ -100,8 +83,6 @@ void GpuTaskGraph::reset(){
 }
 
 void GpuTaskGraph::completeResetWithinLock()noexcept{
-    if(!m_externalStateSnapshots.empty())
-        destroyTaskStateSnapshots();
     if(!m_initialOwnerHandoffStateSnapshots.empty() || !m_initialOwnerHandoffSources.empty())
         destroyResourceStateSnapshots();
 
@@ -120,7 +101,6 @@ void GpuTaskGraph::completeResetWithinLock()noexcept{
     clearIfNonEmpty(m_dependencies);
     m_normalExecutionPrelude = {};
     clearIfNonEmpty(m_externalDependencies);
-    clearIfNonEmpty(m_externalStateSources);
     clearIfNonEmpty(m_resourceUses);
     clearIfNonEmpty(m_resourceVersionUses);
     m_resourceImportIndexes.clearResources();
@@ -144,6 +124,8 @@ void GpuTaskGraph::completeResetWithinLock()noexcept{
     clearIfNonEmpty(m_uploadBlobs);
     clearIfNonEmpty(m_uploadBlobStorage);
     clearIfNonEmpty(m_overalignedUploadBlobs);
+    clearIfNonEmpty(m_uploadStagingSlices);
+    m_uploadDevice = nullptr;
     m_uploadBlobStorageByteSize = 0u;
     clearIfNonEmpty(m_markerText);
     m_presentEndpoint = {};

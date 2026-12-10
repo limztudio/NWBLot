@@ -81,6 +81,42 @@ public:
     return !(lhs == rhs);
 }
 
+struct GpuHostSignalToken{
+    u64 value = 0u;
+    u32 slotIndex = Limit<u32>::s_Max;
+    u16 deviceGeneration = 0u;
+
+
+public:
+    [[nodiscard]] constexpr b8 valid()const noexcept{
+        return value != 0u && slotIndex != Limit<u32>::s_Max && deviceGeneration != 0u;
+    }
+};
+
+[[nodiscard]] inline constexpr b8 operator==(const GpuHostSignalToken& lhs, const GpuHostSignalToken& rhs)noexcept{
+    return lhs.value == rhs.value && lhs.slotIndex == rhs.slotIndex && lhs.deviceGeneration == rhs.deviceGeneration;
+}
+[[nodiscard]] inline constexpr b8 operator!=(const GpuHostSignalToken& lhs, const GpuHostSignalToken& rhs)noexcept{
+    return !(lhs == rhs);
+}
+
+using CommandListSubmissionAcceptedCallback = void(*)(void* context, const QueueSubmissionToken& submissionToken)noexcept;
+using CommandListSubmissionDiscardedCallback = void(*)(void* context)noexcept;
+
+struct CommandListSubmissionCallback{
+    void* context = nullptr;
+    CommandListSubmissionAcceptedCallback onAccepted = nullptr;
+    CommandListSubmissionDiscardedCallback onDiscarded = nullptr;
+
+
+public:
+    [[nodiscard]] constexpr b8 valid()const noexcept{
+        return onAccepted != nullptr || onDiscarded != nullptr;
+    }
+};
+
+using GpuResourceDestructionCallback = void(*)(void* context, u64 resourceInstanceId)noexcept;
+
 struct GpuQueueTimelineSnapshot{
     GpuPhysicalQueueId queue;
     u64 submittedValue = 0u;
@@ -252,6 +288,7 @@ public:
 class CommandListResourceStateHandoff final : NoCopy{
     friend class GraphicsBackend::CommandList;
     friend class GpuNativePacketRecorder;
+    friend class GpuPersistentStateTracker;
     friend class GpuInitialStateHandoffValidation;
     friend class GpuBufferStateFanIn;
     friend class GpuTextureStateFanIn;
@@ -557,11 +594,31 @@ typedef GraphicsBackend::Handle<RayTracingShaderTable> RayTracingShaderTableHand
 
 struct RayTracingState{
     RayTracingShaderTable* shaderTable = nullptr;
+    Buffer* indirectParams = nullptr;
 
 
 public:
     constexpr RayTracingState& setShaderTable(RayTracingShaderTable* value)noexcept{ shaderTable = value; return *this; }
     constexpr RayTracingState& setShaderTable(RayTracingShaderTable& value)noexcept{ shaderTable = &value; return *this; }
+
+    constexpr RayTracingState& setIndirectParams(Buffer* value)noexcept{ indirectParams = value; return *this; }
+    constexpr RayTracingState& setIndirectParams(Buffer& value)noexcept{ indirectParams = &value; return *this; }
+};
+
+struct RayTracingDispatchRaysIndirectArguments{
+    u32 width = 1u;
+    u32 height = 1u;
+    u32 depth = 1u;
+
+
+public:
+    constexpr RayTracingDispatchRaysIndirectArguments& setWidth(u32 value)noexcept{ width = value; return *this; }
+
+    constexpr RayTracingDispatchRaysIndirectArguments& setHeight(u32 value)noexcept{ height = value; return *this; }
+
+    constexpr RayTracingDispatchRaysIndirectArguments& setDepth(u32 value)noexcept{ depth = value; return *this; }
+
+    constexpr RayTracingDispatchRaysIndirectArguments& setDimensions(u32 w, u32 h = 1u, u32 d = 1u)noexcept{ width = w; height = h; depth = d; return *this; }
 };
 
 struct RayTracingDispatchRaysArguments{

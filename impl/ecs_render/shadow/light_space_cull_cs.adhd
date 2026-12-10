@@ -18,7 +18,7 @@ class LightSpaceCullPipeline{
     [numthreads(s_ShaderLightSpaceCullGroupSize, 1, 1)]
     public void compute(
         [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
-        in GpuBuffer<u32> views,
+        in GpuBuffer<LightSpaceViewGpu> views,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         in GpuBuffer<u32> csgContext,
         in GpuBuffer<MeshletDesc> meshletDescs,
@@ -34,7 +34,7 @@ class LightSpaceCullPipeline{
             return;
 
         const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
-        const LightSpaceViewGpu view = NwbLightSpaceLoadView(views, dispatchThreadID.y);
+        const LightSpaceViewGpu view = views[dispatchThreadID.y];
         u32 indexCount = 0u;
         u32 firstIndex = 0u;
         b8 outside = false;

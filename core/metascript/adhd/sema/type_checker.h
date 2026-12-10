@@ -26,12 +26,14 @@ struct ScopedVarInfo{
     const TypeRef* type = nullptr;
     const Expr* lambdaExpr = nullptr;
     const MethodDecl* callableFunction = nullptr;
+    const Stmt* declStmt = nullptr;
     ParamPassingMode::Enum mode = ParamPassingMode::None;
     u32 declaredParallelDepth = 0u;
     b8 isConst = false;
     b8 isParam = false;
     b8 retainsBorrow = false;
     b8 borrowsLocalStringOwner = false;
+    b8 isGroupShared = false;
 };
 
 
@@ -79,18 +81,9 @@ public:
 
 
 public:
-    void setCookTimeDeferOptions(
-        const CookTimeDeferMode requestedMode,
-        const b8 deferGpuCodeOnMissingGeneratedInclude,
-        const b8 isStandaloneShaderSource
-    )noexcept{
-        m_requestedCookTimeDeferMode = requestedMode;
-        m_deferGpuCodeOnMissingGeneratedInclude = deferGpuCodeOnMissingGeneratedInclude;
-        m_isStandaloneShaderSource = isStandaloneShaderSource;
-        m_cookTimeDeferMode = requestedMode;
-    }
     [[nodiscard]] b8 checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>& errors);
     void buildCallArgHints(const ClassDecl* ownerClass, const MethodDecl* method, Span<const Expr* const> args, Span<const ScopedVarInfo> scope, MVector<MStringView>& outArgTypes, MVector<u8>& outArgIsMut)const;
+    [[nodiscard]] MetaArena& arena()const noexcept{ return m_arena; }
 
 
 private:
@@ -162,10 +155,19 @@ private:
     );
 
     [[nodiscard]] b8 checkInterfaceDecl(InterfaceDecl& iface, MVector<ParseError>& errors);
+    [[nodiscard]] b8 validateClassImplementsInterfaceMethods(
+        const ClassDecl& classDecl,
+        const TypeRef& ifaceRef,
+        MStringView missingMethodMessage,
+        MVector<const MethodDecl*>& outMatchedImpls,
+        MVector<ParseError>& errors
+    )const;
     [[nodiscard]] b8 checkCallableSignature(const ClassDecl* enclosingClass, MethodDecl& method, MVector<ParseError>& errors);
     [[nodiscard]] b8 hasFieldInlineOrAutoDefault(const ClassDecl& classDecl, const FieldDecl& field)const noexcept;
     [[nodiscard]] b8 checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkConstructorInitialization(ClassDecl& classDecl, MethodDecl& ctor, MVector<ParseError>& errors);
+    [[nodiscard]] static b8 HasNonImportedInstantiation(const TranslationUnit& unit, const ClassDecl& owner)noexcept;
+    [[nodiscard]] b8 checkClassFieldInitializers(ClassDecl& owner, MVector<ParseError>& errors);
 
     [[nodiscard]] b8 checkMethodBody(ClassDecl* ownerClass, MethodDecl& method, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MVector<Stmt*>& statements, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors);
@@ -174,11 +176,26 @@ private:
     [[nodiscard]] b8 checkExpr(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 isReceiverConst(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& recv, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] b8 isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
+    [[nodiscard]] b8 isConstGpuHandleFieldExpr(const ClassDecl* ownerClass, const MethodDecl& method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
 
     [[nodiscard]] b8 checkCallExpr(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkGpuHostIntrinsicCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::GpuKernelCallKind::Enum callKind, b8 isGraph, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkGpuLoadMaterialCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
-    [[nodiscard]] b8 validateThreadgroupDimensions(const Array<MStringView, 3u>& dims, SourceSpan span, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 checkGpuDispatchInterfaceCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkCpuInterfaceRegistryCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::GpuKernelCallKind::Enum callKind, MVector<ParseError>& errors);
+    [[nodiscard]] b8 validateInterfaceDispatchTables(TranslationUnit& unit, MVector<ParseError>& errors);
+    [[nodiscard]] b8 checkMaterialHostIntrinsicCall(ClassDecl* ownerClass, Span<ScopedVarInfo> scope, b8 isMutationTarget, MethodDecl& method, Expr& expr, Expr::MaterialIntrinsicKind intrinsicKind, MVector<ParseError>& errors);
+    [[nodiscard]] b8 validateThreadgroupDimensions(const Array<MStringView, 3u>& dims, SourceSpan span, MVector<ParseError>& errors, const ClassDecl* enclosingClass = nullptr, const MethodDecl* enclosingMethod = nullptr)const;
+    [[nodiscard]] b8 validateWaveSizeAttribute(MStringView waveSizeText, SourceSpan span, u32& outWaveSize, MVector<ParseError>& errors, const ClassDecl* enclosingClass = nullptr, const MethodDecl* enclosingMethod = nullptr)const;
+    void prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const;
+    [[nodiscard]] b8 validateTessAndGeometryMethodAttrs(const ClassDecl* pipeline, const MethodDecl& method, MStringView stageName, SourceSpan errorSpan, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 validateGpuPipelineStageParamAttribute(const ClassDecl& pipeline, const MethodDecl& stageMethod, const ParamDecl& param, SourceSpan errorSpan, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 validateGpuPipelineMeshAndFragment(ClassDecl& pipeline, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 validateGpuPipelineState(ClassDecl& pipeline, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 finalizeGpuPipelineRayTracingSizes(TranslationUnit& unit, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 finalizeGpuPipelineAmplificationPayloads(TranslationUnit& unit, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors);
 
     [[nodiscard]] MStringView inferExprTypeNameFastPrefix(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
     [[nodiscard]] MStringView inferExprTypeNameFallbackSuffix(const ClassDecl* ownerClass, const MethodDecl* method, const Expr& expr, Span<const ScopedVarInfo> scope)const noexcept;
@@ -209,10 +226,6 @@ private:
     b8 m_inClassArenaContext = false;
     b8 m_activeParallelBlockUsesScratch = false;
     b8 m_recordGlobalHeaders = false;
-    CookTimeDeferMode m_requestedCookTimeDeferMode = CookTimeDeferMode::None;
-    b8 m_deferGpuCodeOnMissingGeneratedInclude = false;
-    b8 m_isStandaloneShaderSource = false;
-    CookTimeDeferMode m_cookTimeDeferMode = CookTimeDeferMode::None;
 };
 
 

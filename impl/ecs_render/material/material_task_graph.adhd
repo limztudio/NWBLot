@@ -9,10 +9,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 OpaqueRegularComputeEmulationGraphTaskPayload::record(mut CommandList commands, in GpuTaskRecordContext context)const{
+b8 OpaqueRegularComputeEmulationGraphTaskPayload::record(mut CommandList commands)const{
     if(!this.plan.generated.captured)
         return false;
-    GpuTimingTicketRecordingScope timing(this.timingTicket.value());
     if(!FrameSetupReady(this.meshViewSetupReady, this.sceneShadingSetupReady))
         return true;
     if(!this.plan.generated.matches())
@@ -26,43 +25,57 @@ b8 OpaqueRegularComputeEmulationGraphTaskPayload::record(mut CommandList command
 
     ViewportState viewport;
     viewport.addViewportAndScissorRect(this.targets.framebuffer.deref().getFramebufferInfo().getViewport());
-    MaterialPassDrawContext drawContext(commands, viewport, this.frameBindings, MaterialPipelinePass::Opaque, this.materialFrameStatesGraphOwned, this.materialGeometryStatesGraphOwned, true);
+    MaterialPassDrawContext drawContext(commands, viewport, this.frameBindings, MaterialPipelinePass::Opaque, true);
     this.materialSystem.drawRecorder().generateComputeMaterialPassDrawItems(drawContext, this.plan.generated.drawItems);
     return true;
 }
 
-b8 OpaqueRegularSharedComputeEmulationGraphTask::record(mut CommandList commands, in GpuTaskRecordContext context)const{
-    if(!this.plan.captured)
+b8 OpaqueRegularSharedComputeEmulation::record(
+    mut RendererMaterialSystem materialSystem,
+    in DeferredFrameTargets targets,
+    in b8 meshViewSetupReady,
+    in b8 sceneShadingSetupReady,
+    mut Optional<GpuTimingMeasure> opaqueRegularTiming,
+    in MeshFrameBindingSnapshot frameBindings,
+    in RegularSharedComputeEmulationGraphPlan plan,
+    in usize drawIndex,
+    in usize instanceCount,
+    in usize materialTypedByteCount,
+    in b8 materialDrawBuffersUploaded,
+    in b8 finishTiming,
+    in SharedComputeEmulationPhase phase,
+    mut CommandList commands
+)const{
+    if(!plan.captured)
         return false;
-    GpuTimingTicketRecordingScope timing(this.timingTicket.value());
-    if(!this.opaqueRegularTiming.has_value()){
-        if(this.phase == SharedComputeEmulationPhase::Raster)
+    if(!opaqueRegularTiming.has_value()){
+        if(phase == SharedComputeEmulationPhase::Raster)
             commands.endRenderPass();
         return true;
     }
-    if(!FrameSetupReady(this.meshViewSetupReady, this.sceneShadingSetupReady) || !this.plan.matches(this.drawIndex))
+    if(!FrameSetupReady(meshViewSetupReady, sceneShadingSetupReady) || !plan.matches(drawIndex))
         return false;
-    const Span<MaterialPassDrawItem> capturedDraws = this.plan.drawItems;
-    const Span<MaterialPassDrawItem> draws = capturedDraws.subspan(this.drawIndex, 1u);
-    if(!this.materialDrawBuffersUploaded || !this.frameBindings.frameReady(this.instanceCount, this.materialTypedByteCount)
-        || !this.materialSystem.drawRecorder().computeMaterialPassDrawResourcesReady(draws, this.frameBindings)){
-        DiscardGpuTimingMeasure(this.opaqueRegularTiming);
-        if(this.phase == SharedComputeEmulationPhase::Raster)
+    const Span<MaterialPassDrawItem> capturedDraws = plan.drawItems;
+    const Span<MaterialPassDrawItem> draws = capturedDraws.subspan(drawIndex, 1u);
+    if(!materialDrawBuffersUploaded || !frameBindings.frameReady(instanceCount, materialTypedByteCount)
+        || !materialSystem.drawRecorder().computeMaterialPassDrawResourcesReady(draws, frameBindings)){
+        DiscardGpuTimingMeasure(opaqueRegularTiming);
+        if(phase == SharedComputeEmulationPhase::Raster)
             commands.endRenderPass();
         return true;
     }
     ViewportState viewport;
-    viewport.addViewportAndScissorRect(this.targets.framebuffer.deref().getFramebufferInfo().getViewport());
-    MaterialPassDrawContext drawContext(commands, viewport, this.frameBindings, MaterialPipelinePass::Opaque, this.materialFrameStatesGraphOwned, this.materialGeometryStatesGraphOwned, true);
-    if(this.phase == SharedComputeEmulationPhase::Raster)
-        drawContext.setFramebuffer(this.targets.framebuffer);
-    if(this.phase == SharedComputeEmulationPhase::Generate)
-        this.materialSystem.drawRecorder().generateComputeMaterialPassDrawItems(drawContext, draws);
+    viewport.addViewportAndScissorRect(targets.framebuffer.deref().getFramebufferInfo().getViewport());
+    MaterialPassDrawContext drawContext(commands, viewport, frameBindings, MaterialPipelinePass::Opaque, true);
+    if(phase == SharedComputeEmulationPhase::Raster)
+        drawContext.setFramebuffer(targets.framebuffer);
+    if(phase == SharedComputeEmulationPhase::Generate)
+        materialSystem.drawRecorder().generateComputeMaterialPassDrawItems(drawContext, draws);
     else{
-        this.materialSystem.drawRecorder().renderComputeMaterialPassDrawItemsRasterOnly(drawContext, draws);
-        if(this.finishTiming){
-            this.opaqueRegularTiming.value().finishTiming(commands);
-            this.opaqueRegularTiming.reset();
+        materialSystem.drawRecorder().renderComputeMaterialPassDrawItemsRasterOnly(drawContext, draws);
+        if(finishTiming){
+            opaqueRegularTiming.value().finishTiming(commands);
+            opaqueRegularTiming.reset();
         }
         commands.endRenderPass();
     }

@@ -2,22 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderUiVertexAttributeCount = 3u;
-const u32 s_ShaderUiVertexBufferIndex = 0u;
-const u32 s_ShaderUiVertexPositionLocation = 0u;
-const u32 s_ShaderUiVertexUvLocation = 1u;
-const u32 s_ShaderUiVertexColorLocation = 2u;
-const u32 s_ShaderUiVertexPositionByteOffset = 0u;
-const u32 s_ShaderUiVertexUvByteOffset = 8u;
-const u32 s_ShaderUiVertexColorByteOffset = 16u;
-const u32 s_ShaderUiVertexByteSize = 32u;
 const u32 s_ShaderUiRasterUvLocation = 0u;
 const u32 s_ShaderUiRasterColorLocation = 1u;
 const u32 s_ShaderUiRasterLogicalPosLocation = 2u;
 const u32 s_ShaderUiColorTargetLocation = 0u;
-const u32 s_ShaderUiFullscreenUvLocation = 0u;
-const u32 s_ShaderUiInvalidHeapSlot = 0xffffffffu;
-const u32 s_ShaderUiPaintParamsByteSize = 60u;
+const u32 s_ShaderUiPaintParamsByteSize = 64u;
 
 const u32 s_ShaderUiMaterialSolid = 0u;
 const u32 s_ShaderUiMaterialSkin = 1u;

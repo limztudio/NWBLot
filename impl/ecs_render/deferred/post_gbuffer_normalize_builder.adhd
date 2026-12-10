@@ -78,7 +78,28 @@ class PostGbufferNormalizeBuilder : NoCopy{
         GpuTaskDesc desc;
         desc.setIdentity(s_FrameGraphNameRenderGraphicsPrefixNormalize).setMarkerLabel("Post-G-Buffer Normalize").setScheduling(scheduling)
             .setDependency(inputs.gbufferCompletionTask).setResourceUses(normalizeResourceUses).setResourceSetUses(sets);
-        const auto added = this.m_graph.addPayloadTask(desc, PostGbufferNormalizeGraphTask(this.m_raytracingSystem, inputs.asyncPrefixTiming, inputs.timingTicket, inputs.shadowVisibilityTask));
+        mut RendererRayTracingSystem raytracingSystem = this.m_raytracingSystem;
+        mut Optional<GpuTimingMeasure> asyncPrefixTiming = inputs.asyncPrefixTiming;
+        in GraphicsPrefixTimingTicket timingTicket = inputs.timingTicket;
+        in GpuTaskId shadowVisibilityTask = inputs.shadowVisibilityTask;
+        GpuTaskLifecycleHooks hooks;
+        hooks
+            .setRecord(lambda[mut asyncPrefixTiming, in timingTicket, in shadowVisibilityTask](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+                const auto queue = QueueForTask(context, shadowVisibilityTask);
+                if(!queue.has_value())
+                    return false;
+                GpuTimingTicketRecordingScope recording(timingTicket.value());
+                if(queue.value().queueClass == CommandQueue::Compute && asyncPrefixTiming.has_value()){
+                    asyncPrefixTiming.value().finishTiming(commandList);
+                    asyncPrefixTiming.reset();
+                }
+                return true;
+            })
+            .setAccepted(lambda[mut raytracingSystem](in QueueSubmissionToken token) -> void{
+                raytracingSystem.confirmPreparedShadowTraceGeometryNormalization();
+            })
+        ;
+        const auto added = this.m_graph.addBarrierTask(desc, GpuTaskCommandRequirements(), hooks);
         if(!added.has_value())
             warning("RendererSystem: could not declare post-G-buffer normalization task");
         return added;

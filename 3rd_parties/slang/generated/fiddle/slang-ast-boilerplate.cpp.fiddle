@@ -10,7 +10,7 @@ const SyntaxClassInfo NodeBase::kSyntaxClassInfo = {
     "NodeBase",
     SyntaxClassInfoDebugVisType::Unknown,
     ASTNodeType::NodeBase,
-    684,
+    685,
     nullptr, // create
     nullptr, // destruct
 };
@@ -26,7 +26,7 @@ const SyntaxClassInfo SyntaxNodeBase::kSyntaxClassInfo = {
     "SyntaxNodeBase",
     SyntaxClassInfoDebugVisType::Unknown,
     ASTNodeType::SyntaxNodeBase,
-    479,
+    480,
     nullptr, // create
     nullptr, // destruct
 };
@@ -34,7 +34,7 @@ const SyntaxClassInfo SyntaxNode::kSyntaxClassInfo = {
     "SyntaxNode",
     SyntaxClassInfoDebugVisType::Unknown,
     ASTNodeType::SyntaxNode,
-    478,
+    479,
     nullptr, // create
     nullptr, // destruct
 };
@@ -42,7 +42,7 @@ const SyntaxClassInfo Modifier::kSyntaxClassInfo = {
     "Modifier",
     SyntaxClassInfoDebugVisType::Modifier,
     ASTNodeType::Modifier,
-    264,
+    265,
     nullptr, // create
     nullptr, // destruct
 };
@@ -813,6 +813,14 @@ const SyntaxClassInfo PreciseModifier::kSyntaxClassInfo = {
     1,
     &Helper<PreciseModifier>::create,
     &Helper<PreciseModifier>::destruct,
+};
+const SyntaxClassInfo PerPrimitiveModifier::kSyntaxClassInfo = {
+    "PerPrimitiveModifier",
+    SyntaxClassInfoDebugVisType::Modifier,
+    ASTNodeType::PerPrimitiveModifier,
+    1,
+    &Helper<PerPrimitiveModifier>::create,
+    &Helper<PerPrimitiveModifier>::destruct,
 };
 const SyntaxClassInfo HLSLEffectSharedModifier::kSyntaxClassInfo = {
     "HLSLEffectSharedModifier",
@@ -5583,6 +5591,7 @@ const SyntaxClassInfo CapabilitySetVal::kSyntaxClassInfo = {
     &HLSLCentroidModifier::kSyntaxClassInfo,
     &PerVertexModifier::kSyntaxClassInfo,
     &PreciseModifier::kSyntaxClassInfo,
+    &PerPrimitiveModifier::kSyntaxClassInfo,
     &HLSLEffectSharedModifier::kSyntaxClassInfo,
     &HLSLGroupSharedModifier::kSyntaxClassInfo,
     &HLSLStaticModifier::kSyntaxClassInfo,

@@ -2,6 +2,8 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
+#include <impl/ecs_render/csg/context_types.adhd>
 #include <impl/ecs_render/csg/renderer_csg_types.adhd>
 
 
@@ -19,7 +21,7 @@ class CsgGraphResourceSnapshot{
     public GpuDescriptorHandle receiverRangeHeapHandle = GpuDescriptorHandleInvalid();
     public GpuDescriptorHandle cutterHeapHandle = GpuDescriptorHandleInvalid();
     public GpuDescriptorHandle clipContextSlotsHeapHandle = GpuDescriptorHandleInvalid();
-    public GpuDescriptorHandle intervalSampleStateHeapHandle = GpuDescriptorHandleInvalid();
+    public GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>> intervalSampleStateHeapHandle = GpuTypedDescriptor<GpuConstant<CsgIntervalSampleStateGpuData>>();
 
     public b8 bindingValid()const;
     public b8 frameReady(in CsgFrameGpuDataView csgFrameData)const;

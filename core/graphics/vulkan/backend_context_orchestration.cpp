@@ -236,6 +236,7 @@ b8 BackendContext::createDevice(){
     deviceDesc.meshShaderFeatureEnabled = m_meshShaderFeatureEnabled;
     deviceDesc.accelerationStructureFeatureEnabled = m_accelerationStructureFeatureEnabled;
     deviceDesc.rayTracingPipelineFeatureEnabled = m_rayTracingPipelineFeatureEnabled;
+    deviceDesc.rayTracingPipelineTraceRaysIndirectFeatureEnabled = m_rayTracingPipelineTraceRaysIndirectFeatureEnabled;
     deviceDesc.rayQueryFeatureEnabled = m_rayQueryFeatureEnabled;
     deviceDesc.opacityMicromapFeatureEnabled = m_opacityMicromapFeatureEnabled;
     deviceDesc.clusterAccelerationStructureFeatureEnabled = m_clusterAccelerationStructureFeatureEnabled;
@@ -243,6 +244,14 @@ b8 BackendContext::createDevice(){
     deviceDesc.rayTracingInvocationReorderExtFeatureEnabled = m_rayTracingInvocationReorderExtFeatureEnabled;
     deviceDesc.cooperativeVectorFeatureEnabled = m_cooperativeVectorFeatureEnabled;
     deviceDesc.cooperativeVectorTrainingFeatureEnabled = m_cooperativeVectorTrainingFeatureEnabled;
+    deviceDesc.subgroupSizeControlFeatureEnabled = m_subgroupSizeControlFeatureEnabled;
+    deviceDesc.computeFullSubgroupsFeatureEnabled = m_computeFullSubgroupsFeatureEnabled;
+    deviceDesc.bufferFloat32AtomicAddEnabled = m_bufferFloat32AtomicAddEnabled;
+    deviceDesc.sharedFloat32AtomicAddEnabled = m_sharedFloat32AtomicAddEnabled;
+    deviceDesc.imageFloat32AtomicAddEnabled = m_imageFloat32AtomicAddEnabled;
+    deviceDesc.bufferFloat32AtomicMinMaxEnabled = m_bufferFloat32AtomicMinMaxEnabled;
+    deviceDesc.sharedFloat32AtomicMinMaxEnabled = m_sharedFloat32AtomicMinMaxEnabled;
+    deviceDesc.imageFloat32AtomicMinMaxEnabled = m_imageFloat32AtomicMinMaxEnabled;
     deviceDesc.meshTaskShaderSupported = m_meshTaskShaderSupported;
     deviceDesc.rayTracingSpheresSupported = m_rayTracingSpheresSupported;
     deviceDesc.rayTracingLinearSweptSpheresSupported = m_rayTracingLinearSweptSpheresSupported;

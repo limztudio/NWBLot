@@ -3,43 +3,16 @@
 
 
 #include <impl/assets_material/cook_entry.adhd>
+#include <impl/assets_shader/cook_shader_metadata.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const StringView s_AvboitAccumulateGeneratedDirLeaf = "material_avboit_accumulate_pixel_shaders";
-const StringView s_AvboitAccumulateAuthoringHeader = "impl/ecs_render/avboit/accumulate_ps_authoring.adhd";
-const StringView s_AvboitOccupancyGeneratedDirLeaf = "material_avboit_occupancy_pixel_shaders";
-const StringView s_AvboitOccupancyAuthoringHeader = "impl/ecs_render/avboit/occupancy_ps_authoring.adhd";
-const StringView s_AvboitExtinctionGeneratedDirLeaf = "material_avboit_extinction_pixel_shaders";
-const StringView s_AvboitExtinctionAuthoringHeader = "impl/ecs_render/avboit/extinction_ps_authoring.adhd";
-const StringView s_AvboitGeneratedPixelShaderHeaderLine = "// Generated per-material AVBOIT pass pixel shader: engine AVBOIT pass authoring + this material's\n";
-const StringView s_MaterialGeneratedPixelShaderDirLeaf = "material_pixel_shaders";
-const StringView s_MaterialGeneratedPixelShaderHeaderLine = "// Generated per-material G-buffer pixel shader: engine pixel-shader authoring + this material's\n";
-const StringView s_MaterialGeneratedPixelShaderAuthoringHeader = "impl/ecs_render/mesh/material_ps_authoring.adhd";
-const StringView s_MaterialGeneratedPixelShaderNamePrefix = "generated/material_ps/";
-
-enum<u8> MaterialPixelPass{
-    Surface = 0,
-    Accumulate = 1,
-    Occupancy = 2,
-    Extinction = 3,
-    kCount
-}
-
-class MaterialPixelShaderPassSpec{
-    public StringView directory = s_MaterialGeneratedPixelShaderDirLeaf;
-    public StringView header = s_MaterialGeneratedPixelShaderHeaderLine;
-    public StringView authoring = s_MaterialGeneratedPixelShaderAuthoringHeader;
-    public StringView returnType = "NwbMeshGBufferOutput";
-    public StringView inputType = "NwbMeshPixelInput";
-    public StringView pushType = "NwbMeshDrawPushConstants";
-    public StringView entryHelper = "NwbMeshRunGBufferPixel";
-    public b8 returnsValue = true;
-    public StringView prefix = s_MaterialGeneratedPixelShaderNamePrefix;
-    public StringView label = "Material pixel shader generation";
-    public StringView passLabel = "";
+class MaterialPixelShaderPendingUpdate{
+    public usize entryIndex = 0u;
+    public Name shaderName = s_NameNone;
+    public String rawShaderName;
 }
 
 b8 ShouldEmitMaterialAvboitPixelShader(in b8 transparent, in StringView surfaceSource){
@@ -50,59 +23,24 @@ b8 ShouldEmitGeneratedMaterialPixelShader(in b8 hasExplicitShaders, in StringVie
     return !hasExplicitShaders && !surfaceSource.empty();
 }
 
-MaterialPixelShaderPassSpec MaterialShaderPassSpec(in MaterialPixelPass pass){
-    MaterialPixelShaderPassSpec spec;
-    if(pass == MaterialPixelPass::Surface)
-        return spec;
-    spec.header = s_AvboitGeneratedPixelShaderHeaderLine;
-    spec.pushType = "NwbAvboitDrawPushConstants";
-    if(pass == MaterialPixelPass::Accumulate){
-        spec.directory = s_AvboitAccumulateGeneratedDirLeaf;
-        spec.authoring = s_AvboitAccumulateAuthoringHeader;
-        spec.returnType = "NwbAvboitAccumulatePixelOutput";
-        spec.inputType = "NwbAvboitAccumulatePixelInput";
-        spec.entryHelper = "NwbAvboitAccumulatePsMain";
-        spec.returnsValue = true;
-        spec.prefix = s_AvboitAccumulatePixelShaderGeneratedPrefix;
-        spec.passLabel = s_MaterialAvboitAccumulatePassLabel;
-    }
-    else if(pass == MaterialPixelPass::Occupancy){
-        spec.directory = s_AvboitOccupancyGeneratedDirLeaf;
-        spec.authoring = s_AvboitOccupancyAuthoringHeader;
-        spec.returnType = "void";
-        spec.inputType = "NwbAvboitMaterialAlphaPixelInput";
-        spec.entryHelper = "NwbAvboitOccupancyPsMain";
-        spec.returnsValue = false;
-        spec.prefix = s_AvboitOccupancyPixelShaderGeneratedPrefix;
-        spec.passLabel = s_MaterialAvboitOccupancyPassLabel;
-    }
-    else{
-        spec.directory = s_AvboitExtinctionGeneratedDirLeaf;
-        spec.authoring = s_AvboitExtinctionAuthoringHeader;
-        spec.returnType = "void";
-        spec.inputType = "NwbAvboitMaterialAlphaPixelInput";
-        spec.entryHelper = "NwbAvboitExtinctionPsMain";
-        spec.returnsValue = false;
-        spec.prefix = s_AvboitExtinctionPixelShaderGeneratedPrefix;
-        spec.passLabel = s_MaterialAvboitExtinctionPassLabel;
-    }
-    return spec;
-}
-
-Expected<Vector<GeneratedMaterialPixelShader>> EmitMaterialPassPixelShaders(
-    in Path cache,
+Expected<Vector<ShaderCookEntry>> BuildMaterialPassPixelShaderEntries(
     in Name sharedMesh,
     in MaterialPixelPass pass,
+    in MaterialPixelShaderPassSpec spec,
     mut Span<MaterialCookEntry> entries
 ){
-    const MaterialPixelShaderPassSpec spec = MaterialShaderPassSpec(pass);
-    const b8 mainPass = pass == MaterialPixelPass::Surface;
-    String label(spec.label);
-    if(!mainPass){
-        label.assign("Material AVBOIT ");
-        label.append(spec.passLabel);
-        label.append(" pixel shader generation");
+    if(spec.authoring.empty() || spec.pipelineClass.empty() || spec.surfaceInterface.empty() || spec.prefix.empty()){
+        error("Material cook: pixel shader pass spec is incomplete");
+        return MakeUnexpected(Failure());
     }
+    const StringView archiveStageText = ArchiveStageTextFromShaderType(spec.stage);
+    const StringView slangStageText = SlangStageTextFromShaderType(spec.stage);
+    if(archiveStageText.empty() || slangStageText.empty()){
+        error("Material cook: pixel shader pass spec uses unsupported shader stage");
+        return MakeUnexpected(Failure());
+    }
+
+    const b8 mainPass = pass == MaterialPixelPass::Surface;
     usize count = 0u;
     for(in MaterialCookEntry entry : entries){
         if(mainPass && ShouldEmitGeneratedMaterialPixelShader(!entry.stageShaders.empty(), entry.surfaceSource))
@@ -110,15 +48,20 @@ Expected<Vector<GeneratedMaterialPixelShader>> EmitMaterialPassPixelShaders(
         if(!mainPass && ShouldEmitMaterialAvboitPixelShader(entry.transparent, entry.surfaceSource))
             ++count;
     }
-    Vector<GeneratedMaterialPixelShader> generated;
+
+    Vector<ShaderCookEntry> generated;
     generated.reserve(count);
-    const Path root = cache / s_GeneratedCacheDirectory / spec.directory;
-    const Expected<void, ErrorCode> cleared = RemoveAllIfExists(root);
-    if(!cleared.has_value()){
-        error("{}: failed to clear generated directory '{}': {}", label, root, ErrorCodeMessage(cleared.error()));
-        return MakeUnexpected(Failure());
-    }
-    for(mut MaterialCookEntry entry : entries){
+    Vector<MaterialPixelShaderPendingUpdate> pendingUpdates;
+    pendingUpdates.reserve(count);
+    HashMap<String, String> surfaceClassCache;
+    surfaceClassCache.reserve(count);
+    Vector<StringView> templateArgViews;
+    templateArgViews.reserve(1u);
+
+    String errMsg;
+    String ep;
+    for(usize idx = 0u; idx < entries.size(); ++idx){
+        in MaterialCookEntry entry = entries[idx];
         if(mainPass){
             if(!ValidateMaterialGeneratedPixelShaderEntry(entry.virtualPath, !entry.stageShaders.empty(), !entry.surfaceSource.empty(), entry.materialInterface))
                 return MakeUnexpected(Failure());
@@ -131,26 +74,31 @@ Expected<Vector<GeneratedMaterialPixelShader>> EmitMaterialPassPixelShaders(
             if(!ValidateTransparentMaterialInterface(entry.virtualPath, entry.materialInterface, spec.passLabel))
                 return MakeUnexpected(Failure());
         }
-        String source;
-        BuildGeneratedMaterialPixelShaderSource(spec.header, spec.authoring, entry.materialInterfaceSource, entry.surfaceSource, spec.returnType, spec.inputType, spec.pushType, spec.entryHelper, spec.returnsValue, source);
-        String relative(entry.virtualPath);
-        relative.append(s_GeneratedShaderSourceExtension);
-        const Path output = root / relative;
-        const Expected<void, ErrorCode> created = EnsureDirectories(output.parentPath());
-        if(!created.has_value()){
-            error("{}: failed to create generated parent '{}': {}", label, output.parentPath(), ErrorCodeMessage(created.error()));
+
+        String surfaceClassName;
+        if(surfaceClassCache.contains(entry.surfaceSource)){
+            surfaceClassName.assign(StringView(surfaceClassCache.at(entry.surfaceSource)));
+        }
+        else{
+            errMsg.clear();
+            if(!ExtractAdhdInterfaceImplClass(Path(StringView(entry.surfaceSource)), spec.surfaceInterface, surfaceClassName, errMsg)){
+                error("Material cook: material '{}' failed to inspect surface '{}': {}", entry.virtualPath, entry.surfaceSource, errMsg);
+                return MakeUnexpected(Failure());
+            }
+            surfaceClassCache.emplace(entry.surfaceSource, surfaceClassName);
+        }
+
+        ep.clear();
+        templateArgViews.clear();
+        templateArgViews.push_back(StringView(surfaceClassName));
+        if(!FormatAdhdProgrammaticPipelineEntryPoint(spec.pipelineClass, Span<StringView>(templateArgViews), slangStageText, ep)){
+            error("Material cook: failed to format programmatic entrypoint for material '{}' pass '{}'", entry.virtualPath, spec.pipelineClass);
             return MakeUnexpected(Failure());
         }
-        if(!WriteTextFile(output, source)){
-            error("{}: failed to write generated pixel shader '{}'", label, output);
-            return MakeUnexpected(Failure());
-        }
-        AppendArenaElement<GeneratedMaterialPixelShader>(generated);
-        mut GeneratedMaterialPixelShader shader = generated[generated.size() - 1u];
-        shader.name.assign(spec.prefix);
-        shader.name.append(entry.virtualPath);
-        shader.source.assign(StringView(PathToGenericString(output)));
-        const Expected<Name> name = ParseNameText(shader.name);
+
+        String fullName(spec.prefix);
+        fullName.append(entry.virtualPath);
+        const Expected<Name> name = ParseNameText(StringView(fullName));
         if(!name.has_value()){
             if(mainPass)
                 error("Material cook: generated pixel shader name is invalid for material '{}'", entry.virtualPath);
@@ -158,23 +106,48 @@ Expected<Vector<GeneratedMaterialPixelShader>> EmitMaterialPassPixelShaders(
                 error("Material cook: generated AVBOIT {} pixel shader name is invalid for material '{}'", spec.passLabel, entry.virtualPath);
             return MakeUnexpected(Failure());
         }
+
+        AppendArenaElement<ShaderCookEntry>(generated);
+        mut ShaderCookEntry shader = generated[generated.size() - 1u];
+        shader.name.assign(StringView(fullName));
+        shader.archiveStage = archiveStageText;
+        shader.stage = archiveStageText;
+        shader.entryPoint.assign(StringView(ep));
+        shader.source.assign(spec.authoring);
+        shader.emitOnlyProgrammaticGpuEntrypoints = true;
+
+        ShaderProgrammaticInstantiation inst;
+        inst.targetName.assign(spec.pipelineClass);
+        inst.templateArgs.emplace_back(StringView(surfaceClassName));
+        inst.extraModulePaths.emplace_back(StringView(entry.surfaceSource));
+        inst.shaderCustomName.assign(StringView(fullName));
+        shader.programmaticInstantiation = Optional<ShaderProgrammaticInstantiation>(inst);
+
+        AppendArenaElement<MaterialPixelShaderPendingUpdate>(pendingUpdates);
+        mut MaterialPixelShaderPendingUpdate update = pendingUpdates[pendingUpdates.size() - 1u];
+        update.entryIndex = idx;
+        update.shaderName = name.value();
+        update.rawShaderName.assign(StringView(fullName));
+    }
+
+    for(in MaterialPixelShaderPendingUpdate update : pendingUpdates){
+        mut MaterialCookEntry entry = entries[update.entryIndex];
         if(mainPass){
-            if(!entry.stageShaders.emplace(ShaderType::PixelStage, AssetRef<IShader>(name.value())).second
+            if(!entry.stageShaders.emplace(ShaderType::PixelStage, AssetRef<IShader>(update.shaderName)).second
                 || !entry.stageShaders.emplace(ShaderType::MeshStage, AssetRef<IShader>(sharedMesh)).second){
                 error("Material cook: failed to assign generated stage shaders for material '{}'", entry.virtualPath);
                 return MakeUnexpected(Failure());
             }
         }
         else if(pass == MaterialPixelPass::Accumulate)
-            entry.avboitAccumulatePixelShaderName.assign(shader.name);
+            entry.avboitAccumulatePixelShaderName.assign(StringView(update.rawShaderName));
         else if(pass == MaterialPixelPass::Occupancy)
-            entry.avboitOccupancyPixelShaderName.assign(shader.name);
+            entry.avboitOccupancyPixelShaderName.assign(StringView(update.rawShaderName));
         else
-            entry.avboitExtinctionPixelShaderName.assign(shader.name);
+            entry.avboitExtinctionPixelShaderName.assign(StringView(update.rawShaderName));
     }
     return generated;
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

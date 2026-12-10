@@ -19,7 +19,6 @@ namespace Tests::OsSdk{
 
 using WindowHandle = void*;
 inline constexpr WindowHandle s_NullWindow = nullptr;
-using HeapString = AString<Core::Alloc::GlobalArena>;
 [[nodiscard]] inline AStringView EncodedBytesView(const Array<char, s_Utf8MaxSequenceBytes>& bytes, const usize length)noexcept{
     return AStringView(bytes.data(), length);
 }

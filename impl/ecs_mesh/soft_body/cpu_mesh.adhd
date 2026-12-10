@@ -8,7 +8,14 @@
 #include <impl/assets_mesh/meshlet_ref_encode.adhd>
 #include <impl/assets_mesh/meshlet_triangle_indices.adhd>
 #include <impl/assets_mesh/meshlet_vertex_attributes.adhd>
+#include <impl/ecs_mesh/runtime/bounds_constants.adhd>
+#include <impl/ecs_mesh/runtime/local_bounds_cs.adhd>
 #include <impl/ecs_mesh/runtime/mesh.adhd>
+#include <impl/ecs_mesh/runtime/meshlet_bounds_cs.adhd>
+#include <impl/ecs_mesh/runtime/repack_normals_cs.adhd>
+#include <impl/ecs_mesh/runtime/types.adhd>
+#include <impl/ecs_mesh/soft_body/deform_normals_cs.adhd>
+#include <impl/ecs_mesh/soft_body/deform_positions_cs.adhd>
 #include <impl/ecs_scene/component_types.adhd>
 #include <impl/physics/soft_body.adhd>
 
@@ -33,19 +40,32 @@ VectorSingle ComputeSoftBodyInverseScale(in TransformComponent xf){
     return VectorSingle(inv.xyz, 0.0f);
 }
 
-f32x3u TransformWorldPointToSoftBodyLocal(
-    in VectorSingle rawPos,
-    in b8 worldBaked,
-    in VectorSingle xfPos,
-    in VectorSingle xfRot,
-    in VectorSingle invScale
-){
-    VectorSingle pos = rawPos;
-    if(worldBaked)
-        pos = InverseTransformPointValues(xfPos, xfRot, pos) * invScale;
-    if(!IsFinite(pos.xyz))
-        pos = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
-    return f32x3u(pos.x, pos.y, pos.z);
+SoftBodyDeformTransformParams BuildSoftBodyDeformTransformParams(in b8 worldSpaceBaked, in TransformComponent xf){
+    SoftBodyDeformTransformParams params;
+    params.worldPos = f32x3u(xf.position.x, xf.position.y, xf.position.z);
+    if(worldSpaceBaked)
+        params.worldSpaceBaked = 1u;
+    else
+        params.worldSpaceBaked = 0u;
+    params.worldRot = f32x4(SafeNormalizeQuat(VectorSingle(xf.rotation)));
+    params.invScalePad = f32x4(ComputeSoftBodyInverseScale(xf), 0.0f);
+    return params;
+}
+
+void CopySoftBodyPaddedRawBytesInto(in Span<u8> src, mut Vector<u8> dst){
+    dst.assign(src.begin(), src.end());
+    const Expected<usize> padded = TryComputePaddedRawByteCount(src.size());
+    if(padded.has_value() && padded.value() > dst.size())
+        dst.resize(padded.value(), 0u);
+}
+
+f16x4u UnpackSoftBodyHalf4U(in u32x2u packed){
+    return f16x4u(
+        cast<u16>(packed.x & 0xffffu),
+        cast<u16>(packed.x >> 16u),
+        cast<u16>(packed.y & 0xffffu),
+        cast<u16>(packed.y >> 16u)
+    );
 }
 
 b8 SoftBodyHalf4UEquals(in f16x4u a, in f16x4u b){
@@ -197,9 +217,21 @@ void WriteSoftBodyLocalPositions(
     const VectorSingle xfPos(xf.position.x, xf.position.y, xf.position.z, 0.0f);
     const VectorSingle xfRot = SafeNormalizeQuat(VectorSingle(xf.rotation));
     const VectorSingle invScale = ComputeSoftBodyInverseScale(xf);
+    VectorSingle col0(1.0f, 0.0f, 0.0f, 0.0f);
+    VectorSingle col1(0.0f, 1.0f, 0.0f, 0.0f);
+    VectorSingle col2(0.0f, 0.0f, 1.0f, 0.0f);
+    VectorSingle col3(0.0f, 0.0f, 0.0f, 0.0f);
+    if(worldBaked)
+        BuildSoftBodyWorldToLocalColumns(xfPos, xfRot, invScale, col0, col1, col2, col3);
 
-    for(usize i = 0u; i < particleCount; ++i)
-        outPositions[i] = TransformWorldPointToSoftBodyLocal(VectorSingle(sb.particles[i].position), worldBaked, xfPos, xfRot, invScale);
+    for(usize i = 0u; i < particleCount; ++i){
+        VectorSingle pos = VectorSingle(sb.particles[i].position);
+        if(worldBaked)
+            pos = TransformSoftBodyPointWithColumns(pos, col0, col1, col2, col3);
+        if(!IsFinite(pos.xyz))
+            pos = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
+        outPositions[i] = f32x3u(pos.x, pos.y, pos.z);
+    }
 }
 
 
@@ -227,10 +259,8 @@ class SoftBodyRuntimeMeshCpuState{
     public Vector<u32> solidTriangleWords;
     public Vector<u32> triangleIndices;
     public Vector<AttribGpu> triangleAttributes;
-    public Vector<MeshletPositionStreamRef> meshletPositionStreamRefs;
-    public Vector<u32> meshletPositionRefElementOffsets;
-    public Vector<RuntimeMeshLocalBounds> meshletLocalBounds;
-    public RuntimeMeshLocalBounds localBounds;
+    public Vector<NwbRuntimeMeshBounds> meshletLocalBounds;
+    public NwbRuntimeMeshBounds localBounds;
     public u64 cachedTopologyVersion = 0u;
     public usize cachedParticleCount = 0u;
     public usize cachedTriangleCount = 0u;
@@ -239,12 +269,14 @@ class SoftBodyRuntimeMeshCpuState{
     public u64 contentRevision = 0u;
     public b8 topologyValid = false;
     public b8 emptySurface = false;
-    private Vector<f32x4> m_accumNormals;
-    private Vector<f32x4> m_accumTangents;
-    private Vector<f32x4> m_accumBitangents;
-    private Vector<f32x4> m_localParticlePositions;
-    private Vector<f32x4> m_localRenderPositions;
-    private Vector<f32x4> m_cachedFaceNormals;
+    private Vector<f32x4> m_packedParticlesScratch;
+    private Vector<u32x2u> m_packedNormalsScratch;
+    private Vector<u32x2u> m_packedTangentsScratch;
+    private Vector<u32> m_packedLocalVertRefsScratch;
+    private Vector<u8> m_paddedPosDeltasScratch;
+    private Vector<u8> m_paddedAttrDeltasScratch;
+    private Vector<u8> m_paddedPrimIndicesScratch;
+    private Vector<NwbRayTracePackedVertexAttrib> m_packedTriAttribsScratch;
     private SolidTopologyCache m_solidTopologyCache;
     private SolidTopologyScratch m_solidTopologyScratch;
     private Vector<u32> m_renderVertToParticle;
@@ -252,7 +284,6 @@ class SoftBodyRuntimeMeshCpuState{
     private b8 m_useCageBinding = false;
     private b8 m_cachedMirroredWinding = false;
     private b8 m_hasNonDegenerateUvs = false;
-    private b8 m_gpuTopologyBuilt = false;
     private usize m_cachedCageBindingCount = 0u;
     private Vector<SoftBodyCageTearWatchEdge> m_cageTearWatchEdges;
     public Vector<u32> gpuVertToParticle;
@@ -261,11 +292,23 @@ class SoftBodyRuntimeMeshCpuState{
     public Vector<u32> gpuVertTriRange;
     public Vector<u32> gpuVertTriList;
     public Vector<f32x4> gpuUv0Padded;
-    public Vector<u32x4> gpuMeshletMeta;
-    public Vector<u32> gpuMeshletVertList;
-    public Vector<u32> gpuMeshletTriList;
-    public u64 gpuTopologyKey = 0u;
     public b8 gpuUseCage = false;
+
+    public Span<u32> packedLocalVertexRefs()const{
+        return Span<u32>(this.m_packedLocalVertRefsScratch);
+    }
+
+    public Span<u8> paddedPositionRefDeltas()const{
+        return Span<u8>(this.m_paddedPosDeltasScratch);
+    }
+
+    public Span<u8> paddedAttributeRefDeltas()const{
+        return Span<u8>(this.m_paddedAttrDeltasScratch);
+    }
+
+    public Span<u8> paddedPrimitiveIndices()const{
+        return Span<u8>(this.m_paddedPrimIndicesScratch);
+    }
 
     public b8 needsTopologyRebuild(in SoftBody sb, in TransformComponent xf, in Name sourceMeshName)const{
         if(!this.topologyValid)
@@ -299,10 +342,8 @@ class SoftBodyRuntimeMeshCpuState{
         this.solidTriangleWords.clear();
         this.triangleIndices.clear();
         this.triangleAttributes.clear();
-        this.meshletPositionStreamRefs.clear();
-        this.meshletPositionRefElementOffsets.clear();
         this.meshletLocalBounds.clear();
-        this.localBounds = RuntimeMeshLocalBounds();
+        this.localBounds = NwbRuntimeMeshBounds();
         this.cachedTopologyVersion = 0u;
         this.cachedParticleCount = 0u;
         this.cachedTriangleCount = 0u;
@@ -311,12 +352,14 @@ class SoftBodyRuntimeMeshCpuState{
         this.contentRevision = 0u;
         this.topologyValid = false;
         this.emptySurface = false;
-        this.m_accumNormals.clear();
-        this.m_accumTangents.clear();
-        this.m_accumBitangents.clear();
-        this.m_localParticlePositions.clear();
-        this.m_localRenderPositions.clear();
-        this.m_cachedFaceNormals.clear();
+        this.m_packedParticlesScratch.clear();
+        this.m_packedNormalsScratch.clear();
+        this.m_packedTangentsScratch.clear();
+        this.m_packedLocalVertRefsScratch.clear();
+        this.m_paddedPosDeltasScratch.clear();
+        this.m_paddedAttrDeltasScratch.clear();
+        this.m_paddedPrimIndicesScratch.clear();
+        this.m_packedTriAttribsScratch.clear();
         this.m_solidTopologyCache.valid = false;
         this.m_renderVertToParticle.clear();
         this.m_renderVertToSourcePos.clear();
@@ -331,12 +374,7 @@ class SoftBodyRuntimeMeshCpuState{
         this.gpuVertTriRange.clear();
         this.gpuVertTriList.clear();
         this.gpuUv0Padded.clear();
-        this.gpuMeshletMeta.clear();
-        this.gpuMeshletVertList.clear();
-        this.gpuMeshletTriList.clear();
-        this.gpuTopologyKey = 0u;
         this.gpuUseCage = false;
-        this.m_gpuTopologyBuilt = false;
     }
 
     private b8 finalizeEmptySurface(
@@ -359,15 +397,15 @@ class SoftBodyRuntimeMeshCpuState{
         this.solidTriangleWords.clear();
         this.triangleIndices.clear();
         this.triangleAttributes.clear();
-        this.meshletPositionStreamRefs.clear();
-        this.meshletPositionRefElementOffsets.clear();
         this.meshletLocalBounds.clear();
-        this.m_accumNormals.clear();
-        this.m_accumTangents.clear();
-        this.m_accumBitangents.clear();
-        this.m_localParticlePositions.clear();
-        this.m_localRenderPositions.clear();
-        this.m_cachedFaceNormals.clear();
+        this.m_packedParticlesScratch.clear();
+        this.m_packedNormalsScratch.clear();
+        this.m_packedTangentsScratch.clear();
+        this.m_packedLocalVertRefsScratch.clear();
+        this.m_paddedPosDeltasScratch.clear();
+        this.m_paddedAttrDeltasScratch.clear();
+        this.m_paddedPrimIndicesScratch.clear();
+        this.m_packedTriAttribsScratch.clear();
         this.m_solidTopologyCache.valid = false;
         this.m_renderVertToParticle.clear();
         this.m_renderVertToSourcePos.clear();
@@ -378,12 +416,7 @@ class SoftBodyRuntimeMeshCpuState{
         this.gpuVertTriRange.clear();
         this.gpuVertTriList.clear();
         this.gpuUv0Padded.clear();
-        this.gpuMeshletMeta.clear();
-        this.gpuMeshletVertList.clear();
-        this.gpuMeshletTriList.clear();
         this.gpuUseCage = false;
-        this.gpuTopologyKey = 0u;
-        this.m_gpuTopologyBuilt = false;
         this.m_hasNonDegenerateUvs = false;
         this.emptySurface = true;
         this.topologyValid = true;
@@ -459,8 +492,6 @@ class SoftBodyRuntimeMeshCpuState{
         mut SoftBodyTopologyBuildScratch scratch
     ){
         this.topologyValid = false;
-        this.m_gpuTopologyBuilt = false;
-        this.gpuTopologyKey = 0u;
         const usize particleCount = sb.particles.size();
         if(particleCount == 0u)
             return false;
@@ -843,13 +874,20 @@ class SoftBodyRuntimeMeshCpuState{
             const usize mapCount = Min(renderVertCount, this.m_renderVertToSourcePos.size());
             for(usize rv = 0u; rv < mapCount; ++rv){
                 const usize spIdx = cast<usize>(this.m_renderVertToSourcePos[rv]);
-                if(spIdx < srcPosCount)
-                    this.positions[rv] = src.positions[spIdx];
+                if(spIdx < srcPosCount){
+                    const VectorSingle spPos(src.positions[spIdx]);
+                    if(IsFinite(spPos.xyz))
+                        this.positions[rv] = src.positions[spIdx];
+                    else
+                        this.positions[rv] = f32x3u(0.0f);
+                }
             }
         }
         this.normals.assign(renderVertCount, MakeHalf4U(0.0f, 1.0f, 0.0f, 0.0f));
         this.tangents.assign(renderVertCount, MakeHalf4U(1.0f, 0.0f, 0.0f, 1.0f));
 
+        Vector<MeshletPositionStreamRef> discardedPositionStreamRefs;
+        Vector<u32> discardedPositionRefElementOffsets;
         if(!BuildIndexedRuntimeMeshlets(
             s_SoftBodyMeshMetaKind,
             s_SoftBodyMeshContextName,
@@ -861,10 +899,10 @@ class SoftBodyRuntimeMeshCpuState{
             scratch.meshletScratch,
             this.meshlets,
             this.meshletBounds,
-            this.meshletPositionStreamRefs,
+            discardedPositionStreamRefs,
             this.meshletLocalVertexRefs,
             this.meshletPrimitiveIndices,
-            this.meshletPositionRefElementOffsets,
+            discardedPositionRefElementOffsets,
             this.meshletPositionRefDeltas,
             this.meshletAttributeRefDeltas,
             this.triangleIndices,
@@ -893,16 +931,7 @@ class SoftBodyRuntimeMeshCpuState{
         if(!PrepareSolidTopologyCache(this.positions.size(), Span<u32>(this.triangleIndices), this.m_solidTopologyCache))
             return false;
         this.rebuildCageBindingData(sb);
-        this.gpuVertToParticle.clear();
-        this.gpuVertTriRange.clear();
-        this.gpuVertTriList.clear();
-        this.gpuUv0Padded.clear();
-        this.gpuMeshletMeta.clear();
-        this.gpuMeshletVertList.clear();
-        this.gpuMeshletTriList.clear();
-        this.gpuUseCage = this.m_useCageBinding;
-        this.gpuTopologyKey = 0u;
-        this.m_gpuTopologyBuilt = false;
+        this.buildDeformTopologyArrays(scratch);
         this.topologyValid = true;
         ++this.editRevision;
         if(this.editRevision == 0u)
@@ -938,27 +967,9 @@ class SoftBodyRuntimeMeshCpuState{
         }
     }
 
-    public void ensureGpuTopologyBuilt(in u64 entityKey, mut SoftBodyTopologyBuildScratch scratch){
-        if(this.emptySurface){
-            this.gpuVertToParticle.clear();
-            this.gpuCageParticleIndices.clear();
-            this.gpuCageBaryWeights.clear();
-            this.gpuVertTriRange.clear();
-            this.gpuVertTriList.clear();
-            this.gpuUv0Padded.clear();
-            this.gpuMeshletMeta.clear();
-            this.gpuMeshletVertList.clear();
-            this.gpuMeshletTriList.clear();
-            this.gpuUseCage = false;
-            this.gpuTopologyKey = 0u;
-            this.m_gpuTopologyBuilt = false;
-            return;
-        }
-        if(this.m_gpuTopologyBuilt)
-            return;
+    private void buildDeformTopologyArrays(mut SoftBodyTopologyBuildScratch scratch){
         const usize renderVertCount = this.positions.size();
         const usize triCount = this.triangleIndices.size() / 3u;
-        const usize meshletCount = this.meshlets.size();
 
         this.gpuUseCage = this.m_useCageBinding;
         if(!this.m_useCageBinding)
@@ -1011,84 +1022,26 @@ class SoftBodyRuntimeMeshCpuState{
             this.gpuUv0Padded[i] = f32x4(u.x, u.y, 0.0f, 0.0f);
         }
 
-        this.gpuMeshletMeta.resize(meshletCount);
-        this.gpuMeshletVertList.clear();
-        this.gpuMeshletTriList.clear();
-        for(usize m = 0u; m < meshletCount; ++m){
-            in MeshletDesc desc = this.meshlets[m];
-            const u32 posCount = MeshletPositionCount(desc);
-            const u32 primCount = MeshletPrimitiveCount(desc);
-            const u32 posOff = this.meshletPositionRefElementOffsets[m];
-            const u32 posStart = cast<u32>(this.gpuMeshletVertList.size());
-            const u32 triStart = cast<u32>(this.gpuMeshletTriList.size());
-            for(u32 lp = 0u; lp < posCount; ++lp){
-                const MeshletPositionStreamRef posRef = this.meshletPositionStreamRefs[cast<usize>(posOff + lp)];
-                this.gpuMeshletVertList.push_back(posRef.position);
-            }
-            const u32 baseTri = desc.primitiveOffset / 3u;
-            for(u32 p = 0u; p < primCount; ++p)
-                this.gpuMeshletTriList.push_back(baseTri + p);
-            this.gpuMeshletMeta[m] = u32x4(posStart, posCount, triStart, primCount);
+        this.m_packedLocalVertRefsScratch.resize(this.meshletLocalVertexRefs.size());
+        for(usize i = 0u; i < this.meshletLocalVertexRefs.size(); ++i){
+            const MeshletLocalVertexRef ref = this.meshletLocalVertexRefs[i];
+            this.m_packedLocalVertRefsScratch[i] = cast<u32>(ref.localDeformedPosition) | (cast<u32>(ref.localAttribute) << s_MeshletPackedHalfwordBits);
         }
 
-        usize hk = HashValue(entityKey);
-        hk = HashCombineValue(hk, this.editRevision);
-        hk = HashCombineValue(hk, this.cachedTopologyVersion);
-        hk = HashCombineValue(hk, renderVertCount);
-        hk = HashCombineValue(hk, this.triangleIndices.size());
-        hk = HashCombineValue(hk, meshletCount);
-        u32 cageFlag = 0u;
-        if(this.gpuUseCage)
-            cageFlag = 1u;
-        hk = HashCombineValue(hk, cageFlag);
-        this.gpuTopologyKey = cast<u64>(hk);
-        this.m_gpuTopologyBuilt = true;
-    }
-
-    private void keepCageRestVertex(in usize rv){
-        VectorSingle lpKeep(this.positions[rv]);
-        if(!IsFinite(lpKeep.xyz))
-            lpKeep = VectorSingle(0.0f);
-        this.m_localRenderPositions[rv] = f32x4(lpKeep, 0.0f);
-        this.positions[rv] = f32x3u(lpKeep);
-    }
-
-    private void applyCageDeformedVertex(
-        in usize rv,
-        in VectorSingle p0,
-        in VectorSingle p1,
-        in VectorSingle p2,
-        in VectorSingle p3,
-        in VectorSingle wv
-    ){
-        VectorSingle lp = VectorMultiplyAdd(
-            p0,
-            VectorSplatX(wv),
-            VectorMultiplyAdd(
-                p1,
-                VectorSplatY(wv),
-                VectorMultiplyAdd(
-                    p2,
-                    VectorSplatZ(wv),
-                    p3 * VectorSplatW(wv)
-                )
-            )
-        );
-        if(!IsFinite(lp.xyz))
-            lp = VectorSingle(0.0f);
-        this.m_localRenderPositions[rv] = f32x4(lp, 0.0f);
-        this.positions[rv] = f32x3u(lp);
+        CopySoftBodyPaddedRawBytesInto(Span<u8>(this.meshletPositionRefDeltas), this.m_paddedPosDeltasScratch);
+        CopySoftBodyPaddedRawBytesInto(Span<u8>(this.meshletAttributeRefDeltas), this.m_paddedAttrDeltasScratch);
+        CopySoftBodyPaddedRawBytesInto(Span<u8>(this.meshletPrimitiveIndices), this.m_paddedPrimIndicesScratch);
     }
 
     public b8 hasDynamicCageTearGap()const{
         if(!this.m_useCageBinding || this.emptySurface || this.m_cageTearWatchEdges.empty())
             return false;
-        const usize posCount = this.m_localRenderPositions.size();
+        const usize posCount = this.positions.size();
         for(usize ei = 0u; ei < this.m_cageTearWatchEdges.size(); ++ei){
             in SoftBodyCageTearWatchEdge edge = this.m_cageTearWatchEdges[ei];
             if(cast<usize>(edge.vA) >= posCount || cast<usize>(edge.vB) >= posCount)
                 continue;
-            const VectorSingle diff = VectorSingle(this.m_localRenderPositions[cast<usize>(edge.vA)]) - VectorSingle(this.m_localRenderPositions[cast<usize>(edge.vB)]);
+            const VectorSingle diff = VectorSingle(this.positions[cast<usize>(edge.vA)]) - VectorSingle(this.positions[cast<usize>(edge.vB)]);
             if(Vector3LengthSq(diff).x > edge.maxDefLenSq)
                 return true;
         }
@@ -1173,10 +1126,10 @@ class SoftBodyRuntimeMeshCpuState{
         return false;
     }
 
-    public RuntimeMeshLocalBounds computeLocalBoundsFromParticles(in SoftBody sb, in TransformComponent xf)const{
+    public NwbRuntimeMeshBounds computeLocalBoundsFromParticles(in SoftBody sb, in TransformComponent xf)const{
         const usize pCount = sb.particles.size();
         if(pCount == 0u)
-            return RuntimeMeshLocalBounds();
+            return NwbRuntimeMeshBounds();
 
         const b8 worldBaked = sb.isWorldSpaceBaked();
         VectorSingle col0(1.0f, 0.0f, 0.0f, 0.0f);
@@ -1204,8 +1157,29 @@ class SoftBodyRuntimeMeshCpuState{
             anyFinite = true;
         }
         if(!anyFinite)
-            return RuntimeMeshLocalBounds();
+            return NwbRuntimeMeshBounds();
         return MakeRuntimeMeshLocalBounds(minVec, maxVec);
+    }
+
+    public RuntimeMeshDynamicCpuUploadView asUploadView()const{
+        RuntimeMeshDynamicCpuUploadView view;
+        view.editRevision = this.editRevision;
+        view.positions = Span<f32x3u>(this.positions);
+        view.normals = Span<f16x4u>(this.normals);
+        view.tangents = Span<f16x4u>(this.tangents);
+        view.uv0 = Span<f32x2u>(this.uv0);
+        view.colors = Span<f16x4u>(this.colors);
+        view.meshlets = Span<MeshletDesc>(this.meshlets);
+        view.meshletBounds = Span<MeshletBounds>(this.meshletBounds);
+        view.meshletPositionRefDeltas = Span<u8>(this.meshletPositionRefDeltas);
+        view.meshletAttributeRefDeltas = Span<u8>(this.meshletAttributeRefDeltas);
+        view.meshletLocalVertexRefs = Span<MeshletLocalVertexRef>(this.meshletLocalVertexRefs);
+        view.meshletPrimitiveIndices = Span<u8>(this.meshletPrimitiveIndices);
+        view.triangleIndices = Span<u32>(this.triangleIndices);
+        view.triangleAttributes = Span<AttribGpu>(this.triangleAttributes);
+        view.meshletLocalBounds = Span<NwbRuntimeMeshBounds>(this.meshletLocalBounds);
+        view.localBounds = this.localBounds;
+        return view;
     }
 
     public b8 updateDeformation(in SoftBody sb, in TransformComponent xf){
@@ -1227,98 +1201,40 @@ class SoftBodyRuntimeMeshCpuState{
 
         const usize renderVertCount = this.positions.size();
         const usize particleCount = sb.particles.size();
-        const b8 worldBaked = sb.isWorldSpaceBaked();
-        this.m_localRenderPositions.resize(renderVertCount);
+        const usize cornerCount = this.triangleIndices.size();
+        if(this.triangleAttributes.size() != cornerCount)
+            return false;
 
-        VectorSingle col0(1.0f, 0.0f, 0.0f, 0.0f);
-        VectorSingle col1(0.0f, 1.0f, 0.0f, 0.0f);
-        VectorSingle col2(0.0f, 0.0f, 1.0f, 0.0f);
-        VectorSingle col3(0.0f, 0.0f, 0.0f, 0.0f);
-        if(worldBaked){
-            const VectorSingle xfPos(xf.position.x, xf.position.y, xf.position.z, 0.0f);
-            const VectorSingle xfRot = SafeNormalizeQuat(VectorSingle(xf.rotation));
-            const VectorSingle invScale = ComputeSoftBodyInverseScale(xf);
-            BuildSoftBodyWorldToLocalColumns(xfPos, xfRot, invScale, col0, col1, col2, col3);
+        this.m_packedParticlesScratch.resize(particleCount);
+        for(usize pi = 0u; pi < particleCount; ++pi){
+            in SoftBodyParticle p = sb.particles[pi];
+            this.m_packedParticlesScratch[pi] = f32x4(p.position.x, p.position.y, p.position.z, p.invMass);
         }
 
+        const SoftBodyDeformTransformParams xfParams = BuildSoftBodyDeformTransformParams(sb.isWorldSpaceBaked(), xf);
+        const u32 vCountU32 = cast<u32>(renderVertCount);
         if(this.m_useCageBinding){
-            if(worldBaked){
-                this.m_localParticlePositions.resize(particleCount);
-                for(usize pi = 0u; pi < particleCount; ++pi){
-                    const VectorSingle wp(sb.particles[pi].position);
-                    this.m_localParticlePositions[pi] = f32x4(TransformSoftBodyPointWithColumns(wp, col0, col1, col2, col3));
-                }
-                for(usize rv = 0u; rv < renderVertCount; ++rv){
-                    const f32x4 bw = this.gpuCageBaryWeights[rv];
-                    if(bw.x == 0.0f && bw.y == 0.0f && bw.z == 0.0f && bw.w == 0.0f){
-                        this.keepCageRestVertex(rv);
-                        continue;
-                    }
-                    const u32x4 idx = this.gpuCageParticleIndices[rv];
-                    this.applyCageDeformedVertex(
-                        rv,
-                        VectorSingle(this.m_localParticlePositions[cast<usize>(idx.x)]),
-                        VectorSingle(this.m_localParticlePositions[cast<usize>(idx.y)]),
-                        VectorSingle(this.m_localParticlePositions[cast<usize>(idx.z)]),
-                        VectorSingle(this.m_localParticlePositions[cast<usize>(idx.w)]),
-                        VectorSingle(bw)
-                    );
-                }
-            }
-            else{
-                for(usize rv = 0u; rv < renderVertCount; ++rv){
-                    const f32x4 bw = this.gpuCageBaryWeights[rv];
-                    if(bw.x == 0.0f && bw.y == 0.0f && bw.z == 0.0f && bw.w == 0.0f){
-                        this.keepCageRestVertex(rv);
-                        continue;
-                    }
-                    const u32x4 idx = this.gpuCageParticleIndices[rv];
-                    this.applyCageDeformedVertex(
-                        rv,
-                        VectorSingle(sb.particles[cast<usize>(idx.x)].position),
-                        VectorSingle(sb.particles[cast<usize>(idx.y)].position),
-                        VectorSingle(sb.particles[cast<usize>(idx.z)].position),
-                        VectorSingle(sb.particles[cast<usize>(idx.w)].position),
-                        VectorSingle(bw)
-                    );
-                }
-            }
-        }
-        else if(worldBaked){
-            if(renderVertCount > particleCount){
-                this.m_localParticlePositions.resize(particleCount);
-                for(usize pi = 0u; pi < particleCount; ++pi){
-                    const VectorSingle wp(sb.particles[pi].position);
-                    VectorSingle lp = TransformSoftBodyPointWithColumns(wp, col0, col1, col2, col3);
-                    if(!IsFinite(lp.xyz))
-                        lp = VectorSingle(0.0f);
-                    this.m_localParticlePositions[pi] = f32x4(lp, 0.0f);
-                }
-                for(usize rv = 0u; rv < renderVertCount; ++rv){
-                    const f32x4 lp = this.m_localParticlePositions[cast<usize>(this.m_renderVertToParticle[rv])];
-                    this.m_localRenderPositions[rv] = lp;
-                    this.positions[rv] = f32x3u(VectorSingle(lp));
-                }
-            }
-            else{
-                for(usize rv = 0u; rv < renderVertCount; ++rv){
-                    const VectorSingle wp(sb.particles[cast<usize>(this.m_renderVertToParticle[rv])].position);
-                    VectorSingle lp = TransformSoftBodyPointWithColumns(wp, col0, col1, col2, col3);
-                    if(!IsFinite(lp.xyz))
-                        lp = VectorSingle(0.0f);
-                    this.m_localRenderPositions[rv] = f32x4(lp, 0.0f);
-                    this.positions[rv] = f32x3u(lp);
-                }
-            }
+            GpuRunCpu(
+                SoftBodyDeformPositionsCageKernel,
+                vCountU32,
+                this.m_packedParticlesScratch,
+                this.gpuCageParticleIndices,
+                this.gpuCageBaryWeights,
+                this.positions,
+                0u,
+                xfParams
+            );
         }
         else{
-            for(usize rv = 0u; rv < renderVertCount; ++rv){
-                VectorSingle lp(sb.particles[cast<usize>(this.m_renderVertToParticle[rv])].position);
-                if(!IsFinite(lp.xyz))
-                    lp = VectorSingle(0.0f);
-                this.m_localRenderPositions[rv] = f32x4(lp, 0.0f);
-                this.positions[rv] = f32x3u(lp);
-            }
+            GpuRunCpu(
+                SoftBodyDeformPositionsDirectKernel,
+                vCountU32,
+                this.m_packedParticlesScratch,
+                this.gpuVertToParticle,
+                this.positions,
+                0u,
+                xfParams
+            );
         }
 
         const usize expectedSolidWords = ExpectedMeshletSolidTriangleWordCount(cast<u32>(this.meshletPrimitiveIndices.size()));
@@ -1335,111 +1251,86 @@ class SoftBodyRuntimeMeshCpuState{
                 return false;
         }
 
-        const b8 accumTangents = this.m_hasNonDegenerateUvs;
-        this.m_accumNormals.assign(renderVertCount, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
-        if(accumTangents){
-            this.m_accumTangents.assign(renderVertCount, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
-            this.m_accumBitangents.assign(renderVertCount, f32x4(0.0f, 0.0f, 0.0f, 0.0f));
-        }
+        this.m_packedNormalsScratch.resize(renderVertCount);
+        this.m_packedTangentsScratch.resize(renderVertCount);
+        Array<u32, 1u> fallbackTriList;
+        fallbackTriList[0u] = 0u;
+        Span<u32> triListSpan(this.gpuVertTriList);
+        if(triListSpan.empty())
+            triListSpan = Span<u32>(fallbackTriList);
+        u32 hasUv0Flag = 0u;
+        if(this.m_hasNonDegenerateUvs)
+            hasUv0Flag = 1u;
 
-        const usize renderTriCount = this.triangleIndices.size() / 3u;
-        this.m_cachedFaceNormals.resize(renderTriCount);
-        for(usize ti = 0u; ti < renderTriCount; ++ti){
-            const usize tBase = ti * 3u;
-            const usize i0 = cast<usize>(this.triangleIndices[tBase]);
-            const usize i1 = cast<usize>(this.triangleIndices[tBase + 1u]);
-            const usize i2 = cast<usize>(this.triangleIndices[tBase + 2u]);
-
-            const VectorSingle p0(this.m_localRenderPositions[i0]);
-            const VectorSingle p1(this.m_localRenderPositions[i1]);
-            const VectorSingle p2(this.m_localRenderPositions[i2]);
-            const VectorSingle e1 = p1 - p0;
-            const VectorSingle e2 = p2 - p0;
-            const VectorSingle faceN = Cross(e1.xyz, e2.xyz);
-            const f32 faceLenSq = LengthSq(faceN.xyz);
-            if(faceLenSq > 1.0e-16f){
-                const f32 invLen = Rsqrt(VectorSingle(faceLenSq)).x;
-                this.m_cachedFaceNormals[ti] = f32x4(faceN.x, faceN.y, faceN.z, invLen);
-                this.m_accumNormals[i0] = f32x4(VectorSingle(this.m_accumNormals[i0]) + faceN);
-                this.m_accumNormals[i1] = f32x4(VectorSingle(this.m_accumNormals[i1]) + faceN);
-                this.m_accumNormals[i2] = f32x4(VectorSingle(this.m_accumNormals[i2]) + faceN);
-            }
-            else{
-                this.m_cachedFaceNormals[ti] = f32x4(0.0f, 0.0f, 0.0f, 0.0f);
-            }
-
-            if(accumTangents){
-                const f32x2u uv0v = this.uv0[i0];
-                const f32x2u uv1v = this.uv0[i1];
-                const f32x2u uv2v = this.uv0[i2];
-                const f32 du1 = uv1v.x - uv0v.x;
-                const f32 dv1 = uv1v.y - uv0v.y;
-                const f32 du2 = uv2v.x - uv0v.x;
-                const f32 dv2 = uv2v.y - uv0v.y;
-                const f32 det = du1 * dv2 - du2 * dv1;
-                f32 signDet = 1.0f;
-                if(det < 0.0f)
-                    signDet = -1.0f;
-                const VectorSingle tContrib = (e1 * dv2 - e2 * dv1) * signDet;
-                const VectorSingle bContrib = (e2 * du1 - e1 * du2) * signDet;
-                if(LengthSq(tContrib.xyz) > 1.0e-18f){
-                    this.m_accumTangents[i0] = f32x4(VectorSingle(this.m_accumTangents[i0]) + tContrib);
-                    this.m_accumTangents[i1] = f32x4(VectorSingle(this.m_accumTangents[i1]) + tContrib);
-                    this.m_accumTangents[i2] = f32x4(VectorSingle(this.m_accumTangents[i2]) + tContrib);
-                    this.m_accumBitangents[i0] = f32x4(VectorSingle(this.m_accumBitangents[i0]) + bContrib);
-                    this.m_accumBitangents[i1] = f32x4(VectorSingle(this.m_accumBitangents[i1]) + bContrib);
-                    this.m_accumBitangents[i2] = f32x4(VectorSingle(this.m_accumBitangents[i2]) + bContrib);
-                }
-            }
-        }
-
-        const VectorSingle defaultN(0.0f, 1.0f, 0.0f, 0.0f);
+        GpuRunCpu(
+            SoftBodyDeformNormalsKernel,
+            vCountU32,
+            this.positions,
+            this.gpuVertTriRange,
+            triListSpan,
+            this.triangleIndices,
+            this.gpuUv0Padded,
+            this.m_packedNormalsScratch,
+            this.m_packedTangentsScratch,
+            hasUv0Flag
+        );
+        this.normals.resize(renderVertCount);
+        this.tangents.resize(renderVertCount);
         for(usize i = 0u; i < renderVertCount; ++i){
-            const VectorSingle rawN(this.m_accumNormals[i]);
-            const f32 nLenSq = LengthSq(rawN.xyz);
-            VectorSingle n = defaultN;
-            if(nLenSq > 1.0e-12f)
-                n = VectorSingle((rawN * Rsqrt(VectorSingle(nLenSq)).x).xyz, 0.0f);
-            this.normals[i] = MakeHalf4U(n.x, n.y, n.z, 0.0f);
-
-            VectorSingle unitT(0.0f);
-            f32 handedness = 1.0f;
-            b8 hasProjectedTangent = false;
-            if(accumTangents){
-                const VectorSingle rawT(this.m_accumTangents[i]);
-                const VectorSingle rawB(this.m_accumBitangents[i]);
-                const VectorSingle projT = rawT - n * Vector3Dot(n, rawT).x;
-                const f32 projTLenSq = LengthSq(projT.xyz);
-                if(projTLenSq > 1.0e-12f){
-                    unitT = VectorSingle((projT * Rsqrt(VectorSingle(projTLenSq)).x).xyz, 0.0f);
-                    if(Vector3Dot(VectorSingle(Cross(n.xyz, unitT.xyz), 0.0f), rawB).x < 0.0f)
-                        handedness = -1.0f;
-                    hasProjectedTangent = true;
-                }
-            }
-            if(!hasProjectedTangent){
-                VectorSingle fallbackB(0.0f);
-                ComputeTangentBasisFromUnitNormal(n, unitT, fallbackB);
-            }
-            this.tangents[i] = MakeHalf4U(unitT.x, unitT.y, unitT.z, handedness);
+            this.normals[i] = UnpackSoftBodyHalf4U(this.m_packedNormalsScratch[i]);
+            this.tangents[i] = UnpackSoftBodyHalf4U(this.m_packedTangentsScratch[i]);
         }
 
-        ComputeIndexedRuntimeMeshletBounds(
-            Span<f32x3u>(this.positions),
-            Span<MeshletPositionStreamRef>(this.meshletPositionStreamRefs),
-            Span<f32x4>(this.m_cachedFaceNormals),
-            Span<u32>(this.meshletPositionRefElementOffsets),
-            Span<MeshletDesc>(this.meshlets),
+        const usize meshletCount = this.meshlets.size();
+        const u32 meshletCountU32 = cast<u32>(meshletCount);
+        this.meshletBounds.resize(meshletCount);
+        this.meshletLocalBounds.resize(meshletCount);
+        GpuRunCpu(
+            RuntimeMeshMeshletBoundsPipeline,
+            meshletCountU32,
+            1u,
+            1u,
+            this.positions,
+            this.meshlets,
+            this.m_paddedPosDeltasScratch,
+            this.m_packedLocalVertRefsScratch,
+            this.m_paddedPrimIndicesScratch,
             this.meshletBounds,
             this.meshletLocalBounds,
-            this.localBounds
+            meshletCountU32
         );
 
-        const usize cornerCount = this.triangleIndices.size();
-        if(this.triangleAttributes.size() != cornerCount)
-            return false;
-        for(usize ci = 0u; ci < cornerCount; ++ci)
-            this.triangleAttributes[ci].normal = this.normals[cast<usize>(this.triangleIndices[ci])];
+        Array<NwbRuntimeMeshBounds, 1u> localBoundsGpu;
+        GpuRunCpu(
+            RuntimeMeshLocalBoundsPipeline,
+            1u,
+            1u,
+            1u,
+            this.meshletLocalBounds,
+            localBoundsGpu,
+            meshletCountU32,
+            s_RuntimeMeshLocalBoundsModeNone
+        );
+        this.localBounds = localBoundsGpu[0u];
+
+        if(cornerCount > 0u){
+            this.m_packedTriAttribsScratch.resize(cornerCount);
+            GpuRunCpu(
+                RuntimeMeshRepackNormalsPipeline,
+                meshletCountU32,
+                1u,
+                1u,
+                this.meshlets,
+                this.m_paddedAttrDeltasScratch,
+                this.m_packedLocalVertRefsScratch,
+                this.m_paddedPrimIndicesScratch,
+                this.m_packedNormalsScratch,
+                this.m_packedTriAttribsScratch,
+                meshletCountU32
+            );
+            for(usize ci = 0u; ci < cornerCount; ++ci)
+                this.triangleAttributes[ci].normal = UnpackSoftBodyHalf4U(this.m_packedTriAttribsScratch[ci].packedNormal);
+        }
 
         ++this.contentRevision;
         if(this.contentRevision == 0u)

@@ -30,7 +30,8 @@ class CausticPhotonHwDeferredPipeline{
         in GpuBuffer<u32> deferredArgsRead,
         in GpuBuffer<u32> deferredQueueRead,
         mut GpuRWTexture2DArray<u32> accumulator,
-        in NwbCausticPhotonParams params
+        in NwbCausticPhotonParams params,
+        in GpuAccelStruct tlas
     ){
         const NwbRayTraceMaterialContextSlots materialContext = materialContextSlots.loadUniform();
         const u32 deferredCount = Min(deferredArgsRead[3u], params.deferredCapacity);
@@ -43,6 +44,7 @@ class CausticPhotonHwDeferredPipeline{
             return;
 
         NwbCausticHwTraceBackend backend;
+        backend.tlas = tlas;
         backend.materialContext = materialContext;
         const NwbCausticSplat splat = NwbCausticTracePhoton<NwbCausticHwTraceBackend>(backend, materialContext, params, photon);
         if(!splat.valid)

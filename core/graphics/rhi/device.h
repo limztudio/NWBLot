@@ -8,6 +8,7 @@
 #include "coopvec.h"
 #include "hardware_ray_tracing_policy.h"
 #include "gpu_crash_diagnostics.h"
+#include "shader.h"
 
 #include <core/task/cpu/scheduler.h>
 
@@ -34,10 +35,19 @@ namespace Feature{
         RayTracingClusters,
         RayTracingOpacityMicromap,
         RayTracingPipeline,
+        RayTracingIndirectDispatch,
         ShaderExecutionReordering,
         Spheres,
         CooperativeVectorInferencing,
         CooperativeVectorTraining,
+        SubgroupSizeControl,
+        QuadOperations,
+        BufferFloat32AtomicAdd,
+        SharedFloat32AtomicAdd,
+        ImageFloat32AtomicAdd,
+        BufferFloat32AtomicMinMax,
+        SharedFloat32AtomicMinMax,
+        ImageFloat32AtomicMinMax,
 
         kCount
     };
@@ -84,6 +94,8 @@ public:
 struct QueueSubmissionDesc{
     const QueueSubmissionToken* waitTokens = nullptr;
     usize waitTokenCount = 0;
+    const GpuHostSignalToken* waitHostSignals = nullptr;
+    usize waitHostSignalCount = 0u;
     QueueSubmissionPreSubmitHook preSubmitHook;
     b8 forceNativeSubmission = false;
 
@@ -101,6 +113,18 @@ public:
         return *this;
     }
 
+    constexpr QueueSubmissionDesc& setWaitHostSignals(const Span<const GpuHostSignalToken> value)noexcept{
+        waitHostSignals = value.data();
+        waitHostSignalCount = value.size();
+        return *this;
+    }
+
+    constexpr QueueSubmissionDesc& setWaitHostSignals(const GpuHostSignalToken* value, usize count)noexcept{
+        waitHostSignals = value;
+        waitHostSignalCount = count;
+        return *this;
+    }
+
     constexpr QueueSubmissionDesc& setPreSubmitHook(const QueueSubmissionPreSubmitHook value)noexcept{
         preSubmitHook = value;
         return *this;
@@ -113,7 +137,9 @@ struct QueueSubmissionReceipt{
 };
 
 struct WaveLaneCountRange{
-    u32 maxWaveLaneCount;
+    u32 minWaveLaneCount = 0u;
+    u32 maxWaveLaneCount = 0u;
+    ShaderType::Mask requiredWaveSizeStages = ShaderType::None;
 };
 
 struct CommandListParameters{

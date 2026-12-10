@@ -81,37 +81,6 @@ template<typename ArenaT>
 
 [[nodiscard]] Expected<CookVector<ResolvedAssetRoot>, AssetRootResolutionError> ResolveAssetRoots(const Path& repoRoot, Span<const CookString> sources, b8 inferFromInputs, AssetRootDuplicatePolicy::Enum duplicatePolicy, ScratchArena& scratchArena);
 
-template<typename PathArenaT>
-[[nodiscard]] inline b8 PrepareGeneratedIncludeRoot(const ::Path<PathArenaT>& includeRoot, const AStringView generatorName){
-    const auto removed = RemoveAllIfExists(includeRoot);
-    if(!removed){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}: failed to clear generated include directory '{}': {}"), ConvertString(generatorName), PathToString<tchar>(includeRoot), ConvertString(removed.error().message()));
-        return false;
-    }
-
-    const auto ensured = EnsureDirectories(includeRoot);
-    if(!ensured){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}: failed to create generated include directory '{}': {}"), ConvertString(generatorName), PathToString<tchar>(includeRoot), ConvertString(ensured.error().message()));
-        return false;
-    }
-    return true;
-}
-
-template<typename PathArenaT>
-[[nodiscard]] inline b8 WriteGeneratedIncludeFile(const ::Path<PathArenaT>& outputPath, const AStringView source, const AStringView generatorName){
-    const auto parentPath = outputPath.parentPath();
-    const auto ensured = EnsureDirectories(parentPath);
-    if(!ensured){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}: failed to create generated include parent '{}' (error {})"), ConvertString(generatorName), PathToString<tchar>(parentPath), ensured.error().value());
-        return false;
-    }
-    if(!WriteTextFile(outputPath, source)){
-        NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}: failed to write generated include '{}'"), ConvertString(generatorName), PathToString<tchar>(outputPath));
-        return false;
-    }
-    return true;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

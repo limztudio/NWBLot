@@ -40,91 +40,95 @@ const u32 s_GpuRenderBindingCustomPoseBit = 0x80000000u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<GpuPhysicsBroadphaseAabbPush>() == 80u && size_of<GpuPhysicsBroadphaseAabbPush>() <= 128u, "GpuPhysicsBroadphaseAabbPush layout drifted");
-static_assert(size_of<GpuPhysicsLbvhBroadphasePush>() == 112u && size_of<GpuPhysicsLbvhBroadphasePush>() <= 128u, "GpuPhysicsLbvhBroadphasePush layout drifted");
-static_assert(size_of<GpuPhysicsNarrowphasePush>() == 48u && size_of<GpuPhysicsNarrowphasePush>() <= 128u, "GpuPhysicsNarrowphasePush layout drifted");
-static_assert(size_of<GpuPhysicsContactSolverPush>() == 64u && size_of<GpuPhysicsContactSolverPush>() <= 128u, "GpuPhysicsContactSolverPush layout drifted");
-static_assert(size_of<GpuPhysicsJointSolverPush>() == 64u && size_of<GpuPhysicsJointSolverPush>() <= 128u, "GpuPhysicsJointSolverPush layout drifted");
-static_assert(size_of<GpuPhysicsIslandSolverPush>() == 96u && size_of<GpuPhysicsIslandSolverPush>() <= 128u, "GpuPhysicsIslandSolverPush layout drifted");
-static_assert(size_of<GpuPhysicsResidentContactBuildPush>() == 128u && size_of<GpuPhysicsResidentContactBuildPush>() <= 128u, "GpuPhysicsResidentContactBuildPush layout drifted");
-static_assert(size_of<GpuPhysicsResidentContactFinalizePush>() == 128u && size_of<GpuPhysicsResidentContactFinalizePush>() <= 128u, "GpuPhysicsResidentContactFinalizePush layout drifted");
-static_assert(size_of<GpuPhysicsResidentStepPush>() == 96u && size_of<GpuPhysicsResidentStepPush>() <= 128u, "GpuPhysicsResidentStepPush layout drifted");
-static_assert(size_of<GpuPhysicsResidentToiEmitPush>() == 112u && size_of<GpuPhysicsResidentToiEmitPush>() <= 128u, "GpuPhysicsResidentToiEmitPush layout drifted");
-static_assert(size_of<GpuPhysicsResidentToiResolvePush>() == 80u && size_of<GpuPhysicsResidentToiResolvePush>() <= 128u, "GpuPhysicsResidentToiResolvePush layout drifted");
-static_assert(size_of<GpuPhysicsSpatialQueryPush>() == 80u && size_of<GpuPhysicsSpatialQueryPush>() <= 128u, "GpuPhysicsSpatialQueryPush layout drifted");
-static_assert(size_of<GpuPhysicsEnvSubsystemsPush>() == 128u && size_of<GpuPhysicsEnvSubsystemsPush>() <= 128u, "GpuPhysicsEnvSubsystemsPush layout drifted");
-static_assert(size_of<GpuPhysicsSoftGlobalPush>() == 64u && size_of<GpuPhysicsSoftGlobalPush>() <= 128u, "GpuPhysicsSoftGlobalPush layout drifted");
-static_assert(size_of<GpuPhysicsSoftStepPush>() == 128u && size_of<GpuPhysicsSoftStepPush>() <= 128u, "GpuPhysicsSoftStepPush layout drifted");
-static_assert(size_of<GpuPhysicsSoftCollidePush>() == 112u && size_of<GpuPhysicsSoftCollidePush>() <= 128u, "GpuPhysicsSoftCollidePush layout drifted");
-static_assert(size_of<GpuPhysicsBodyState>() == s_GpuBodyStateBytes, "GpuPhysicsBodyState layout drifted from shader");
-static_assert(size_of<GpuPhysicsBodyPose>() == s_GpuBodyPoseBytes, "GpuPhysicsBodyPose layout drifted from shader");
-static_assert(size_of<GpuPhysicsBodySim>() == s_GpuBodySimBytes, "GpuPhysicsBodySim layout drifted from shader");
-static_assert(size_of<GpuPhysicsBodyOut>() == s_GpuBodyOutBytes, "GpuPhysicsBodyOut layout drifted from shader");
-static_assert(size_of<GpuPhysicsShapeProxy>() == s_GpuShapeProxyBytes, "GpuPhysicsShapeProxy layout drifted from shader");
-static_assert(size_of<GpuPhysicsShapeAabb>() == s_GpuShapeAabbBytes, "GpuPhysicsShapeAabb layout drifted from shader");
-static_assert(size_of<GpuPhysicsBroadphasePair>() == s_GpuBroadphasePairBytes, "GpuPhysicsBroadphasePair layout drifted from shader");
-static_assert(size_of<GpuPhysicsToiBodySweep>() == s_GpuToiBodySweepBytes, "GpuPhysicsToiBodySweep layout drifted from shader");
-static_assert(size_of<GpuPhysicsBulletToiInput>() == s_GpuBulletToiInputBytes, "GpuPhysicsBulletToiInput layout drifted from shader");
-static_assert(size_of<GpuPhysicsBulletToiMeta>() == s_GpuBulletToiMetaBytes, "GpuPhysicsBulletToiMeta layout drifted from shader");
-static_assert(size_of<GpuPhysicsToiCounters>() == s_GpuToiCountersBytes, "GpuPhysicsToiCounters layout drifted from shader");
+static_assert(size_of<GpuPhysicsBodyState>() == 64u, "GpuPhysicsBodyState layout drifted from shader");
+static_assert(size_of<GpuPhysicsKinematicVelocityPatch>() == 32u, "GpuPhysicsKinematicVelocityPatch layout drifted from shader");
+static_assert(size_of<GpuPhysicsBodyPose>() == 48u, "GpuPhysicsBodyPose layout drifted from shader");
+static_assert(size_of<GpuPhysicsBodySim>() == 144u, "GpuPhysicsBodySim layout drifted from shader");
+static_assert(size_of<GpuPhysicsBodyOut>() == 64u, "GpuPhysicsBodyOut layout drifted from shader");
+static_assert(size_of<GpuPhysicsShapeProxy>() == 112u, "GpuPhysicsShapeProxy layout drifted from shader");
+static_assert(size_of<GpuPhysicsShapeAabb>() == 32u, "GpuPhysicsShapeAabb layout drifted from shader");
+static_assert(size_of<GpuPhysicsBroadphasePair>() == 16u, "GpuPhysicsBroadphasePair layout drifted from shader");
+static_assert(size_of<GpuPhysicsToiBodySweep>() == 80u, "GpuPhysicsToiBodySweep layout drifted from shader");
+static_assert(size_of<GpuPhysicsBulletToiInput>() == 16u, "GpuPhysicsBulletToiInput layout drifted from shader");
+static_assert(size_of<GpuPhysicsBulletToiMeta>() == 32u, "GpuPhysicsBulletToiMeta layout drifted from shader");
+static_assert(size_of<GpuPhysicsToiCounters>() == 16u, "GpuPhysicsToiCounters layout drifted from shader");
 static_assert(size_of<GpuPhysicsManifoldPoint>() == 32u, "GpuPhysicsManifoldPoint layout drifted from shader");
-static_assert(size_of<GpuPhysicsNarrowphaseManifold>() == s_GpuNarrowphaseManifoldBytes, "GpuPhysicsNarrowphaseManifold layout drifted from shader");
-static_assert(size_of<GpuPhysicsContactPoint>() == s_GpuContactPointBytes, "GpuPhysicsContactPoint layout drifted from shader");
-static_assert(size_of<GpuPhysicsContactConstraint>() == s_GpuContactConstraintBytes, "GpuPhysicsContactConstraint layout drifted from shader");
-static_assert(size_of<GpuPhysicsContactImpulseOut>() == s_GpuContactImpulseOutBytes, "GpuPhysicsContactImpulseOut layout drifted from shader");
-static_assert(size_of<GpuPhysicsJointConstraint>() == s_GpuJointConstraintBytes, "GpuPhysicsJointConstraint layout drifted from shader");
-static_assert(size_of<GpuPhysicsJointImpulseOut>() == s_GpuJointImpulseOutBytes, "GpuPhysicsJointImpulseOut layout drifted from shader");
-static_assert(size_of<GpuPhysicsIslandSlice>() == s_GpuIslandSliceBytes, "GpuPhysicsIslandSlice layout drifted from shader");
-static_assert(size_of<GpuPhysicsLbvhNode>() == s_GpuLbvhNodeBytes, "GpuPhysicsLbvhNode layout drifted from shader");
-static_assert(size_of<GpuPhysicsSpatialQuery>() == s_GpuSpatialQueryBytes, "GpuPhysicsSpatialQuery layout drifted from shader");
-static_assert(size_of<GpuPhysicsSpatialQueryResult>() == s_GpuSpatialQueryResultBytes, "GpuPhysicsSpatialQueryResult layout drifted from shader");
+static_assert(size_of<GpuPhysicsNarrowphaseManifold>() == 176u, "GpuPhysicsNarrowphaseManifold layout drifted from shader");
+static_assert(size_of<GpuPhysicsContactPoint>() == 32u, "GpuPhysicsContactPoint layout drifted from shader");
+static_assert(size_of<GpuPhysicsContactConstraint>() == 304u, "GpuPhysicsContactConstraint layout drifted from shader");
+static_assert(size_of<GpuPhysicsContactImpulseOut>() == 64u, "GpuPhysicsContactImpulseOut layout drifted from shader");
+static_assert(size_of<GpuPhysicsJointConstraint>() == 320u, "GpuPhysicsJointConstraint layout drifted from shader");
+static_assert(size_of<GpuPhysicsJointImpulseOut>() == 48u, "GpuPhysicsJointImpulseOut layout drifted from shader");
+static_assert(size_of<GpuPhysicsLbvhNode>() == 32u, "GpuPhysicsLbvhNode layout drifted from shader");
+static_assert(size_of<GpuPhysicsSpatialQuery>() == 48u, "GpuPhysicsSpatialQuery layout drifted from shader");
+static_assert(size_of<GpuPhysicsSpatialQueryResult>() == 64u, "GpuPhysicsSpatialQueryResult layout drifted from shader");
 static_assert(size_of<GpuPhysicsSpatialQueryAux>() == 16u, "GpuPhysicsSpatialQueryAux layout drifted from shader");
-static_assert(size_of<GpuPhysicsSpatialQueryShape>() == s_GpuSpatialQueryShapeBytes, "GpuPhysicsSpatialQueryShape layout drifted from shader");
-static_assert(size_of<GpuPhysicsRenderTransformBinding>() == s_GpuRenderBindingBytes, "GpuPhysicsRenderTransformBinding layout drifted from shader");
-static_assert(size_of<GpuPhysicsRenderTransformOut>() == s_GpuRenderTransformBytes, "GpuPhysicsRenderTransformOut layout drifted from shader");
-static_assert(size_of<GpuPhysicsExportPose>() == s_GpuExportPoseBytes, "GpuPhysicsExportPose layout drifted from shader");
-static_assert(size_of<GpuPhysicsShapeMaterial>() == s_GpuShapeMaterialBytes, "GpuPhysicsShapeMaterial layout drifted from shader");
-static_assert(size_of<GpuPhysicsWarmCacheEntry>() == s_GpuWarmCacheEntryBytes, "GpuPhysicsWarmCacheEntry layout drifted from shader");
+static_assert(size_of<GpuPhysicsSpatialQueryShape>() == 128u, "GpuPhysicsSpatialQueryShape layout drifted from shader");
+static_assert(size_of<GpuPhysicsRenderTransformBinding>() == 64u, "GpuPhysicsRenderTransformBinding layout drifted from shader");
+static_assert(size_of<GpuPhysicsExportPose>() == 48u, "GpuPhysicsExportPose layout drifted from shader");
+static_assert(size_of<GpuPhysicsShapeMaterial>() == 80u, "GpuPhysicsShapeMaterial layout drifted from shader");
+static_assert(size_of<GpuPhysicsWarmCacheEntry>() == 80u, "GpuPhysicsWarmCacheEntry layout drifted from shader");
 static_assert(s_GpuJointFlagBroken == 0x80u, "s_GpuJointFlagBroken drifted");
-static_assert(size_of<GpuPhysicsEvent>() == s_GpuEventBytes, "GpuPhysicsEvent layout drifted from shader");
-static_assert(size_of<GpuPhysicsBroadphaseCounters>() == s_GpuBroadphaseCountersBytes, "GpuPhysicsBroadphaseCounters layout drifted from shader");
-static_assert(size_of<GpuPhysicsPrepCounters>() == s_GpuPrepCountersBytes, "GpuPhysicsPrepCounters layout drifted from shader");
-static_assert(size_of<GpuPhysicsContactMetaFeat>() == s_GpuContactMetaFeatBytes, "GpuPhysicsContactMetaFeat layout drifted from shader");
-static_assert(size_of<GpuPhysicsBodyMaskWake>() == s_GpuBodyMaskWakeBytes, "GpuPhysicsBodyMaskWake layout drifted from shader");
-static_assert(size_of<GpuPhysicsJointRefreshMeta>() == s_GpuJointRefreshMetaBytes, "GpuPhysicsJointRefreshMeta layout drifted from shader");
-static_assert(size_of<GpuPhysicsSoftSurfaceTri>() == s_GpuSoftSurfaceTriBytes, "GpuPhysicsSoftSurfaceTri layout drifted from shader");
-static_assert(size_of<GpuPhysicsSoftGoal>() == s_GpuSoftGoalBytes, "GpuPhysicsSoftGoal layout drifted from shader");
-static_assert(size_of<GpuPhysicsBodyFilter>() == s_GpuBodyFilterBytes, "GpuPhysicsBodyFilter layout drifted from shader");
-static_assert(size_of<f32x4>() == s_GpuSoftParticlePosBytes, "Soft particle position layout drifted from shader");
-static_assert(size_of<GpuPhysicsSoftParticleState>() == s_GpuSoftParticleStateBytes, "GpuPhysicsSoftParticleState layout drifted from shader");
-static_assert(size_of<GpuPhysicsSoftDistConstraint>() == s_GpuSoftDistConstraintBytes, "GpuPhysicsSoftDistConstraint layout drifted from shader");
-static_assert(size_of<GpuPhysicsSoftVolConstraint>() == s_GpuSoftVolConstraintBytes, "GpuPhysicsSoftVolConstraint layout drifted from shader");
-static_assert(size_of<GpuPhysicsSoftBendConstraint>() == s_GpuSoftBendConstraintBytes, "GpuPhysicsSoftBendConstraint layout drifted from shader");
-static_assert(size_of<GpuPhysicsSoftBackstop>() == s_GpuSoftBackstopBytes, "GpuPhysicsSoftBackstop layout drifted from shader");
-static_assert(size_of<GpuPhysicsForceField>() == s_GpuForceFieldBytes, "GpuPhysicsForceField layout drifted from shader");
-static_assert(size_of<GpuPhysicsFluidVolume>() == s_GpuFluidVolumeBytes, "GpuPhysicsFluidVolume layout drifted from shader");
-static_assert(size_of<GpuPhysicsFluidGerstnerWave>() == s_GpuGerstnerWaveBytes, "GpuPhysicsFluidGerstnerWave layout drifted from shader");
+static_assert(size_of<GpuPhysicsEvent>() == 64u, "GpuPhysicsEvent layout drifted from shader");
+static_assert(size_of<GpuPhysicsBroadphaseCounters>() == 32u, "GpuPhysicsBroadphaseCounters layout drifted from shader");
+static_assert(size_of<GpuPhysicsPrepCounters>() == 160u, "GpuPhysicsPrepCounters layout drifted from shader");
+static_assert(size_of<GpuPhysicsContactMetaFeat>() == 32u, "GpuPhysicsContactMetaFeat layout drifted from shader");
+static_assert(size_of<GpuPhysicsBodyMaskWake>() == 16u, "GpuPhysicsBodyMaskWake layout drifted from shader");
+static_assert(size_of<GpuPhysicsJointRefreshMeta>() == 80u, "GpuPhysicsJointRefreshMeta layout drifted from shader");
+static_assert(size_of<GpuPhysicsSoftSurfaceTri>() == 16u, "GpuPhysicsSoftSurfaceTri layout drifted from shader");
+static_assert(size_of<GpuPhysicsSoftGoal>() == 32u, "GpuPhysicsSoftGoal layout drifted from shader");
+static_assert(size_of<GpuPhysicsBodyFilter>() == 16u, "GpuPhysicsBodyFilter layout drifted from shader");
+static_assert(size_of<f32x4>() == 16u, "Soft particle position layout drifted from shader");
+static_assert(size_of<GpuPhysicsSoftParticleState>() == 48u, "GpuPhysicsSoftParticleState layout drifted from shader");
+static_assert(size_of<GpuPhysicsSoftConstraint>() == 32u, "GpuPhysicsSoftConstraint layout drifted from shader");
+static_assert(size_of<GpuPhysicsSoftBackstop>() == 32u, "GpuPhysicsSoftBackstop layout drifted from shader");
+static_assert(size_of<GpuPhysicsForceField>() == 144u, "GpuPhysicsForceField layout drifted from shader");
+static_assert(size_of<GpuPhysicsFluidVolume>() == 160u, "GpuPhysicsFluidVolume layout drifted from shader");
+static_assert(size_of<GpuPhysicsFluidGerstnerWave>() == 32u, "GpuPhysicsFluidGerstnerWave layout drifted from shader");
+static_assert(size_of<GpuPhysicsMeshBvhNode>() == 32u, "GpuPhysicsMeshBvhNode layout drifted from shader");
+static_assert(size_of<GpuPhysicsMeshTriangle>() == 48u, "GpuPhysicsMeshTriangle layout drifted from shader");
+static_assert(size_of<GpuPhysicsHeightfieldHeader>() == 48u, "GpuPhysicsHeightfieldHeader layout drifted from shader");
+static_assert(size_of<GpuPhysicsSdfHeader>() == 64u, "GpuPhysicsSdfHeader layout drifted from shader");
+static_assert(size_of<GpuPhysicsJointRevoluteAux>() == 16u, "GpuPhysicsJointRevoluteAux layout drifted from shader");
+static_assert(size_of<GpuPhysicsJointGearAux>() == 16u, "GpuPhysicsJointGearAux layout drifted from shader");
+static_assert(size_of<GpuPhysicsJointSphericalAux>() == 48u, "GpuPhysicsJointSphericalAux layout drifted from shader");
+static_assert(size_of<GpuPhysicsJointSixDofHeader>() == 64u, "GpuPhysicsJointSixDofHeader layout drifted from shader");
+static_assert(size_of<GpuPhysicsJointSixDofAxis>() == 64u, "GpuPhysicsJointSixDofAxis layout drifted from shader");
+static_assert(size_of<GpuPhysicsJointPathHeader>() == 16u, "GpuPhysicsJointPathHeader layout drifted from shader");
 
-static_assert(offset_of<GpuPhysicsBroadphaseAabbPush>(bodyPoseSlot) == 32u, "BroadphaseAabbPush.bodyPoseSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsLbvhBroadphasePush>(shapeAabbSlot) == 64u, "LbvhBroadphasePush.shapeAabbSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsNarrowphasePush>(bodySimSlot) == 16u, "NarrowphasePush.bodySimSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsContactSolverPush>(bodySimSlot) == 32u, "ContactSolverPush.bodySimSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsJointSolverPush>(bodySimSlot) == 32u, "JointSolverPush.bodySimSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsIslandSolverPush>(gravity) == 32u, "IslandSolverPush.gravity offset mismatch");
-static_assert(offset_of<GpuPhysicsIslandSolverPush>(bodySimSlot) == 48u, "IslandSolverPush.bodySimSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsResidentContactBuildPush>(manifoldSlot) == 56u, "ResidentContactBuildPush.manifoldSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsResidentContactFinalizePush>(prepCountersSlot) == 36u, "ResidentContactFinalizePush.prepCountersSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsResidentStepPush>(gravity) == 48u, "ResidentStepPush.gravity offset mismatch");
-static_assert(offset_of<GpuPhysicsResidentStepPush>(bodyOutSlot) == 64u, "ResidentStepPush.bodyOutSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsResidentToiEmitPush>(bodySimSlot) == 40u, "ResidentToiEmitPush.bodySimSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsResidentToiResolvePush>(bodySimSlot) == 32u, "ResidentToiResolvePush.bodySimSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsSpatialQueryPush>(bodyPoseSlot) == 20u, "SpatialQueryPush.bodyPoseSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsEnvSubsystemsPush>(gravity) == 48u, "EnvSubsystemsPush.gravity offset mismatch");
-static_assert(offset_of<GpuPhysicsEnvSubsystemsPush>(explosionOrigin) == 64u, "EnvSubsystemsPush.explosionOrigin offset mismatch");
-static_assert(offset_of<GpuPhysicsEnvSubsystemsPush>(bodySimSlot) == 80u, "EnvSubsystemsPush.bodySimSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsSoftGlobalPush>(particleSlot) == 36u, "SoftGlobalPush.particleSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsSoftStepPush>(particleSlot) == 80u, "SoftStepPush.particleSlot offset mismatch");
-static_assert(offset_of<GpuPhysicsSoftCollidePush>(particleSlot) == 40u, "SoftCollidePush.particleSlot offset mismatch");
+static_assert(offset_of<GpuPhysicsBroadphaseCounters>(primitivePairCount) == s_GpuBroadphaseCounterPrimOff, "BroadphaseCounters.primitivePairCount offset mismatch");
+static_assert(offset_of<GpuPhysicsBroadphaseCounters>(complexPairCount) == s_GpuBroadphaseCounterComplexOff, "BroadphaseCounters.complexPairCount offset mismatch");
+static_assert(offset_of<GpuPhysicsBroadphaseCounters>(manifoldCount) == s_GpuBroadphaseCounterManifoldOff, "BroadphaseCounters.manifoldCount offset mismatch");
+static_assert(offset_of<GpuPhysicsBroadphaseCounters>(clampedTotalPairs) == s_GpuBroadphaseCounterClampedOff, "BroadphaseCounters.clampedTotalPairs offset mismatch");
+static_assert(offset_of<GpuPhysicsBroadphaseCounters>(lbvhStackOverflow) == s_GpuBroadphaseCounterStackOverflowOff, "BroadphaseCounters.lbvhStackOverflow offset mismatch");
+static_assert(offset_of<GpuPhysicsBroadphaseCounters>(meshPairCount) == s_GpuBroadphaseCounterMeshOff, "BroadphaseCounters.meshPairCount offset mismatch");
+static_assert(offset_of<GpuPhysicsBroadphaseCounters>(terrainPairCount) == s_GpuBroadphaseCounterTerrainOff, "BroadphaseCounters.terrainPairCount offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(rawContactCount) == s_GpuPrepCounterRawContactCountOff, "PrepCounters.rawContactCount offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(eventCount) == s_GpuPrepCounterEventCountOff, "PrepCounters.eventCount offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(activeContactCount) == s_GpuPrepCounterActiveContactCountOff, "PrepCounters.activeContactCount offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(warmOverflowCount) == s_GpuPrepCounterWarmOverflowCountOff, "PrepCounters.warmOverflowCount offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(pairOverflowCount) == s_GpuPrepCounterPairOverflowCountOff, "PrepCounters.pairOverflowCount offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(eventOverflowCount) == s_GpuPrepCounterEventOverflowOff, "PrepCounters.eventOverflowCount offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(broadphaseOverflowFlag) == s_GpuPrepCounterBroadphaseOverflowFlagOff, "PrepCounters.broadphaseOverflowFlag offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(colorCounts) == s_GpuPrepCounterColorCountsOff, "PrepCounters.colorCounts offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(prevWarmGen) == s_GpuPrepCounterPrevWarmGenOff, "PrepCounters.prevWarmGen offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(curWarmGen) == s_GpuPrepCounterCurWarmGenOff, "PrepCounters.curWarmGen offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(restitutionColorMask) == s_GpuPrepCounterRestitutionColorMaskOff, "PrepCounters.restitutionColorMask offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(anyWakeFlag) == s_GpuPrepCounterAnyWakeFlagOff, "PrepCounters.anyWakeFlag offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(sleepHopState) == s_GpuPrepCounterSleepHopStateOff, "PrepCounters.sleepHopState offset mismatch");
+static_assert(offset_of<GpuPhysicsPrepCounters>(wakeHopState) == s_GpuPrepCounterWakeHopStateOff, "PrepCounters.wakeHopState offset mismatch");
+static_assert(offset_of<GpuPhysicsBodyMaskWake>(colorMask) == s_GpuBodyMaskWakeColorMaskOff, "BodyMaskWake.colorMask offset mismatch");
+static_assert(offset_of<GpuPhysicsBodyMaskWake>(wakeFlag) == s_GpuBodyMaskWakeWakeFlagOff, "BodyMaskWake.wakeFlag offset mismatch");
+static_assert(offset_of<GpuPhysicsBodyMaskWake>(coherentSleepBits) == s_GpuBodyMaskWakeCoherentSleepOff, "BodyMaskWake.coherentSleepBits offset mismatch");
+static_assert(offset_of<GpuPhysicsWarmCacheEntry>(shapeA) == s_GpuWarmCacheShapeAOff, "WarmCacheEntry.shapeA offset mismatch");
+static_assert(offset_of<GpuPhysicsWarmCacheEntry>(meta) == s_GpuWarmCacheMetaOff, "WarmCacheEntry.meta offset mismatch");
+static_assert(offset_of<GpuPhysicsWarmCacheEntry>(twistImpulse) == s_GpuWarmCacheTwistOff, "WarmCacheEntry.twistImpulse offset mismatch");
+static_assert(offset_of<GpuPhysicsWarmCacheEntry>(featureIds) == s_GpuWarmCacheFeatureIdsOff, "WarmCacheEntry.featureIds offset mismatch");
+static_assert(offset_of<GpuPhysicsWarmCacheEntry>(normalImpulses) == s_GpuWarmCacheNormalImpulsesOff, "WarmCacheEntry.normalImpulses offset mismatch");
+static_assert(offset_of<GpuPhysicsWarmCacheEntry>(rollingImpulsePad) == s_GpuWarmCacheRollingImpulseOff, "WarmCacheEntry.rollingImpulsePad offset mismatch");
+static_assert(offset_of<GpuPhysicsWarmCacheEntry>(frictionPad) == s_GpuWarmCacheFrictionOff, "WarmCacheEntry.frictionPad offset mismatch");
+static_assert(offset_of<GpuPhysicsToiCounters>(pairCount) == s_GpuToiCounterPairCountOff, "ToiCounters.pairCount offset mismatch");
+static_assert(offset_of<GpuPhysicsToiCounters>(dynamicBulletCount) == s_GpuToiCounterDynamicBulletCountOff, "ToiCounters.dynamicBulletCount offset mismatch");
 static_assert(offset_of<GpuPhysicsBodyState>(linearVelocity) == 0u, "BodyState.linearVelocity offset mismatch");
 static_assert(offset_of<GpuPhysicsBodyState>(flags) == 12u, "BodyState.flags offset mismatch");
 static_assert(offset_of<GpuPhysicsBodyState>(deltaPosition) == 32u, "BodyState.deltaPosition offset mismatch");
@@ -144,10 +148,11 @@ static_assert(offset_of<GpuPhysicsBodyOut>(linearVelocity) == 32u, "BodyOut.line
 static_assert(offset_of<GpuPhysicsBodyOut>(flags) == 44u, "BodyOut.flags offset mismatch");
 static_assert(offset_of<GpuPhysicsBodyOut>(angularVelocityPad) == 48u, "BodyOut.angularVelocityPad offset mismatch");
 static_assert(offset_of<GpuPhysicsShapeProxy>(localCenterRadius) == 0u, "ShapeProxy.localCenterRadius offset mismatch");
-static_assert(offset_of<GpuPhysicsShapeProxy>(localRotationOrMeta) == 32u, "ShapeProxy.localRotationOrMeta offset mismatch");
+static_assert(offset_of<GpuPhysicsShapeProxy>(localRotation) == 32u, "ShapeProxy.localRotation offset mismatch");
 static_assert(offset_of<GpuPhysicsShapeProxy>(bodyIndexTypeShape) == 48u, "ShapeProxy.bodyIndexTypeShape offset mismatch");
 static_assert(offset_of<GpuPhysicsShapeProxy>(filterData) == 64u, "ShapeProxy.filterData offset mismatch");
 static_assert(offset_of<GpuPhysicsShapeProxy>(localTransformPos) == 80u, "ShapeProxy.localTransformPos offset mismatch");
+static_assert(offset_of<GpuPhysicsShapeProxy>(geomMeta) == 92u, "ShapeProxy.geomMeta offset mismatch");
 static_assert(offset_of<GpuPhysicsShapeProxy>(localTransformRot) == 96u, "ShapeProxy.localTransformRot offset mismatch");
 static_assert(offset_of<GpuPhysicsShapeAabb>(minBounds) == 0u, "ShapeAabb.minBounds offset mismatch");
 static_assert(offset_of<GpuPhysicsShapeAabb>(flags) == 12u, "ShapeAabb.flags offset mismatch");
@@ -200,11 +205,6 @@ static_assert(offset_of<GpuPhysicsJointConstraint>(auxOffset) == 312u, "JointCon
 static_assert(offset_of<GpuPhysicsJointImpulseOut>(linearImpulseMax) == 0u, "JointImpulseOut.linearImpulseMax offset mismatch");
 static_assert(offset_of<GpuPhysicsJointImpulseOut>(angularImpulseMax) == 16u, "JointImpulseOut.angularImpulseMax offset mismatch");
 static_assert(offset_of<GpuPhysicsJointImpulseOut>(limitImpulses) == 32u, "JointImpulseOut.limitImpulses offset mismatch");
-static_assert(offset_of<GpuPhysicsIslandSlice>(bodyContact) == 0u, "IslandSlice.bodyContact offset mismatch");
-static_assert(offset_of<GpuPhysicsIslandSlice>(jointFlags) == 16u, "IslandSlice.jointFlags offset mismatch");
-static_assert(offset_of<GpuPhysicsIslandSlice>(contactColorCounts0) == 32u, "IslandSlice.contactColorCounts0 offset mismatch");
-static_assert(offset_of<GpuPhysicsIslandSlice>(contactColorCounts1) == 48u, "IslandSlice.contactColorCounts1 offset mismatch");
-static_assert(offset_of<GpuPhysicsIslandSlice>(jointColorCounts) == 64u, "IslandSlice.jointColorCounts offset mismatch");
 static_assert(offset_of<GpuPhysicsLbvhNode>(minBounds) == 0u, "LbvhNode.minBounds offset mismatch");
 static_assert(offset_of<GpuPhysicsLbvhNode>(leftOrShapeIndex) == 12u, "LbvhNode.leftOrShapeIndex offset mismatch");
 static_assert(offset_of<GpuPhysicsLbvhNode>(maxBounds) == 16u, "LbvhNode.maxBounds offset mismatch");
@@ -219,12 +219,11 @@ static_assert(offset_of<GpuPhysicsSpatialQueryResult>(hitBary) == 48u, "SpatialQ
 static_assert(offset_of<GpuPhysicsSpatialQueryResult>(hitTriangleIndex) == 60u, "SpatialQueryResult.hitTriangleIndex offset mismatch");
 static_assert(offset_of<GpuPhysicsRenderTransformBinding>(bodyDestFlags) == 0u, "RenderTransformBinding.bodyDestFlags offset mismatch");
 static_assert(offset_of<GpuPhysicsRenderTransformBinding>(scalePad) == 16u, "RenderTransformBinding.scalePad offset mismatch");
-static_assert(offset_of<GpuPhysicsRenderTransformOut>(rotation) == 0u, "RenderTransformOut.rotation offset mismatch");
-static_assert(offset_of<GpuPhysicsRenderTransformOut>(translation) == 16u, "RenderTransformOut.translation offset mismatch");
-static_assert(offset_of<GpuPhysicsRenderTransformOut>(flags) == 28u, "RenderTransformOut.flags offset mismatch");
-static_assert(offset_of<GpuPhysicsRenderTransformOut>(scale) == 32u, "RenderTransformOut.scale offset mismatch");
-static_assert(offset_of<GpuPhysicsRenderTransformOut>(entityId) == 44u, "RenderTransformOut.entityId offset mismatch");
-static_assert(offset_of<GpuPhysicsRenderTransformOut>(linearVelSleep) == 48u, "RenderTransformOut.linearVelSleep offset mismatch");
+static_assert(offset_of<GpuPhysicsRenderTransformBinding>(localOffsetPosFlag) == 32u, "RenderTransformBinding.localOffsetPosFlag offset mismatch");
+static_assert(offset_of<GpuPhysicsRenderTransformBinding>(localOffsetRot) == 48u, "RenderTransformBinding.localOffsetRot offset mismatch");
+static_assert(offset_of<GpuPhysicsKinematicVelocityPatch>(linearVelocity) == 0u, "KinematicVelocityPatch.linearVelocity offset mismatch");
+static_assert(offset_of<GpuPhysicsKinematicVelocityPatch>(residentSlot) == 12u, "KinematicVelocityPatch.residentSlot offset mismatch");
+static_assert(offset_of<GpuPhysicsKinematicVelocityPatch>(angularVelocityPad) == 16u, "KinematicVelocityPatch.angularVelocityPad offset mismatch");
 static_assert(offset_of<GpuPhysicsShapeMaterial>(tangentSpeed) == 16u, "ShapeMaterial.tangentSpeed offset mismatch");
 static_assert(offset_of<GpuPhysicsShapeMaterial>(flags) == 20u, "ShapeMaterial.flags offset mismatch");
 static_assert(offset_of<GpuPhysicsShapeMaterial>(residentBodySlot) == 28u, "ShapeMaterial.residentBodySlot offset mismatch");
@@ -258,24 +257,28 @@ static_assert(offset_of<GpuPhysicsFluidVolume>(shapeType) == 28u, "FluidVolume.s
 static_assert(offset_of<GpuPhysicsFluidVolume>(enabledFlag) == 92u, "FluidVolume.enabledFlag offset mismatch");
 static_assert(offset_of<GpuPhysicsFluidVolume>(gerstnerPack) == 140u, "FluidVolume.gerstnerPack offset mismatch");
 static_assert(offset_of<GpuPhysicsFluidVolume>(fluidIndex) == 156u, "FluidVolume.fluidIndex offset mismatch");
+static_assert(offset_of<GpuPhysicsMeshBvhNode>(leftOrFirst) == 12u, "MeshBvhNode.leftOrFirst offset mismatch");
+static_assert(offset_of<GpuPhysicsMeshBvhNode>(maxBounds) == 16u, "MeshBvhNode.maxBounds offset mismatch");
+static_assert(offset_of<GpuPhysicsMeshBvhNode>(meta) == 28u, "MeshBvhNode.meta offset mismatch");
+static_assert(offset_of<GpuPhysicsMeshTriangle>(edgeFlags) == 12u, "MeshTriangle.edgeFlags offset mismatch");
+static_assert(offset_of<GpuPhysicsMeshTriangle>(meshFlags) == 28u, "MeshTriangle.meshFlags offset mismatch");
+static_assert(offset_of<GpuPhysicsMeshTriangle>(normalZ) == 44u, "MeshTriangle.normalZ offset mismatch");
+static_assert(offset_of<GpuPhysicsHeightfieldHeader>(cols) == 32u, "HeightfieldHeader.cols offset mismatch");
+static_assert(offset_of<GpuPhysicsHeightfieldHeader>(flags) == 40u, "HeightfieldHeader.flags offset mismatch");
+static_assert(offset_of<GpuPhysicsSdfHeader>(dimX) == 12u, "SdfHeader.dimX offset mismatch");
+static_assert(offset_of<GpuPhysicsSdfHeader>(dimY) == 28u, "SdfHeader.dimY offset mismatch");
+static_assert(offset_of<GpuPhysicsSdfHeader>(dimZFlags) == 44u, "SdfHeader.dimZFlags offset mismatch");
+static_assert(offset_of<GpuPhysicsSdfHeader>(margin) == 60u, "SdfHeader.margin offset mismatch");
+static_assert(offset_of<GpuPhysicsJointRevoluteAux>(continuousAngle) == 12u, "JointRevoluteAux.continuousAngle offset mismatch");
+static_assert(offset_of<GpuPhysicsJointSphericalAux>(slerpImpulse) == 32u, "JointSphericalAux.slerpImpulse offset mismatch");
+static_assert(offset_of<GpuPhysicsJointSphericalAux>(slerpActiveFlag) == 44u, "JointSphericalAux.slerpActiveFlag offset mismatch");
+static_assert(offset_of<GpuPhysicsJointSixDofHeader>(swingImpulse) == 12u, "JointSixDofHeader.swingImpulse offset mismatch");
+static_assert(offset_of<GpuPhysicsJointSixDofHeader>(slerp) == 16u, "JointSixDofHeader.slerp offset mismatch");
+static_assert(offset_of<GpuPhysicsJointSixDofAxis>(impulses) == 48u, "JointSixDofAxis.impulses offset mismatch");
+static_assert(offset_of<GpuPhysicsJointPathHeader>(flags) == 12u, "JointPathHeader.flags offset mismatch");
 
-static_assert(is_trivially_copyable<GpuPhysicsBroadphaseAabbPush>(), "GpuPhysicsBroadphaseAabbPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsLbvhBroadphasePush>(), "GpuPhysicsLbvhBroadphasePush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsNarrowphasePush>(), "GpuPhysicsNarrowphasePush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsContactSolverPush>(), "GpuPhysicsContactSolverPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsJointSolverPush>(), "GpuPhysicsJointSolverPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsIslandSolverPush>(), "GpuPhysicsIslandSolverPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsResidentContactBuildPush>(), "GpuPhysicsResidentContactBuildPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsResidentContactFinalizePush>(), "GpuPhysicsResidentContactFinalizePush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsResidentStepPush>(), "GpuPhysicsResidentStepPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsResidentToiEmitPush>(), "GpuPhysicsResidentToiEmitPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsResidentToiResolvePush>(), "GpuPhysicsResidentToiResolvePush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsSpatialQueryPush>(), "GpuPhysicsSpatialQueryPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsEnvSubsystemsPush>(), "GpuPhysicsEnvSubsystemsPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsSoftGlobalPush>(), "GpuPhysicsSoftGlobalPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsSoftStepPush>(), "GpuPhysicsSoftStepPush must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsSoftCollidePush>(), "GpuPhysicsSoftCollidePush must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsBodyState>(), "GpuPhysicsBodyState must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsKinematicVelocityPatch>(), "GpuPhysicsKinematicVelocityPatch must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsBodyPose>(), "GpuPhysicsBodyPose must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsBodySim>(), "GpuPhysicsBodySim must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsBodyOut>(), "GpuPhysicsBodyOut must stay trivially copyable");
@@ -293,14 +296,12 @@ static_assert(is_trivially_copyable<GpuPhysicsContactConstraint>(), "GpuPhysicsC
 static_assert(is_trivially_copyable<GpuPhysicsContactImpulseOut>(), "GpuPhysicsContactImpulseOut must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsJointConstraint>(), "GpuPhysicsJointConstraint must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsJointImpulseOut>(), "GpuPhysicsJointImpulseOut must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsIslandSlice>(), "GpuPhysicsIslandSlice must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsLbvhNode>(), "GpuPhysicsLbvhNode must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsSpatialQuery>(), "GpuPhysicsSpatialQuery must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsSpatialQueryResult>(), "GpuPhysicsSpatialQueryResult must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsSpatialQueryAux>(), "GpuPhysicsSpatialQueryAux must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsSpatialQueryShape>(), "GpuPhysicsSpatialQueryShape must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsRenderTransformBinding>(), "GpuPhysicsRenderTransformBinding must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsRenderTransformOut>(), "GpuPhysicsRenderTransformOut must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsExportPose>(), "GpuPhysicsExportPose must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsShapeMaterial>(), "GpuPhysicsShapeMaterial must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsWarmCacheEntry>(), "GpuPhysicsWarmCacheEntry must stay trivially copyable");
@@ -314,61 +315,28 @@ static_assert(is_trivially_copyable<GpuPhysicsSoftSurfaceTri>(), "GpuPhysicsSoft
 static_assert(is_trivially_copyable<GpuPhysicsSoftGoal>(), "GpuPhysicsSoftGoal must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsBodyFilter>(), "GpuPhysicsBodyFilter must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsSoftParticleState>(), "GpuPhysicsSoftParticleState must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsSoftDistConstraint>(), "GpuPhysicsSoftDistConstraint must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsSoftVolConstraint>(), "GpuPhysicsSoftVolConstraint must stay trivially copyable");
-static_assert(is_trivially_copyable<GpuPhysicsSoftBendConstraint>(), "GpuPhysicsSoftBendConstraint must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsSoftConstraint>(), "GpuPhysicsSoftConstraint must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsSoftBackstop>(), "GpuPhysicsSoftBackstop must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsForceField>(), "GpuPhysicsForceField must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsFluidVolume>(), "GpuPhysicsFluidVolume must stay trivially copyable");
 static_assert(is_trivially_copyable<GpuPhysicsFluidGerstnerWave>(), "GpuPhysicsFluidGerstnerWave must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsMeshBvhNode>(), "GpuPhysicsMeshBvhNode must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsMeshTriangle>(), "GpuPhysicsMeshTriangle must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsHeightfieldHeader>(), "GpuPhysicsHeightfieldHeader must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsSdfHeader>(), "GpuPhysicsSdfHeader must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsJointRevoluteAux>(), "GpuPhysicsJointRevoluteAux must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsJointGearAux>(), "GpuPhysicsJointGearAux must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsJointSphericalAux>(), "GpuPhysicsJointSphericalAux must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsJointSixDofHeader>(), "GpuPhysicsJointSixDofHeader must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsJointSixDofAxis>(), "GpuPhysicsJointSixDofAxis must stay trivially copyable");
+static_assert(is_trivially_copyable<GpuPhysicsJointPathHeader>(), "GpuPhysicsJointPathHeader must stay trivially copyable");
 
-static_assert(cast<u32>(ShapeType::Sphere) == s_ShaderPhysicsShapeTypeSphere, "ShapeType::Sphere mismatch");
-static_assert(cast<u32>(ShapeType::Capsule) == s_ShaderPhysicsShapeTypeCapsule, "ShapeType::Capsule mismatch");
-static_assert(cast<u32>(ShapeType::Hull) == s_ShaderPhysicsShapeTypeHull, "ShapeType::Hull mismatch");
-static_assert(cast<u32>(ShapeType::Mesh) == s_ShaderPhysicsShapeTypeMesh, "ShapeType::Mesh mismatch");
-static_assert(cast<u32>(ShapeType::Cylinder) == s_ShaderPhysicsShapeTypeCylinder, "ShapeType::Cylinder mismatch");
-static_assert(cast<u32>(ShapeType::Cone) == s_ShaderPhysicsShapeTypeCone, "ShapeType::Cone mismatch");
-static_assert(cast<u32>(ShapeType::TaperedCapsule) == s_ShaderPhysicsShapeTypeTaperedCapsule, "ShapeType::TaperedCapsule mismatch");
-static_assert(cast<u32>(ShapeType::Heightfield) == s_ShaderPhysicsShapeTypeHeightfield, "ShapeType::Heightfield mismatch");
-static_assert(cast<u32>(ShapeType::Plane) == s_ShaderPhysicsShapeTypePlane, "ShapeType::Plane mismatch");
-static_assert(cast<u32>(ShapeType::Segment) == s_ShaderPhysicsShapeTypeSegment, "ShapeType::Segment mismatch");
-static_assert(cast<u32>(ShapeType::Compound) == s_ShaderPhysicsShapeTypeCompound, "ShapeType::Compound mismatch");
-static_assert(cast<u32>(ShapeType::Scaled) == s_ShaderPhysicsShapeTypeScaled, "ShapeType::Scaled mismatch");
-static_assert(cast<u32>(ShapeType::Chain) == s_ShaderPhysicsShapeTypeChain, "ShapeType::Chain mismatch");
-static_assert(cast<u32>(ShapeType::Sdf) == s_ShaderPhysicsShapeTypeSdf, "ShapeType::Sdf mismatch");
-static_assert(cast<u32>(JointType::Distance) == s_ShaderPhysicsJointTypeDistance, "JointType::Distance mismatch");
-static_assert(cast<u32>(JointType::Spherical) == s_ShaderPhysicsJointTypeSpherical, "JointType::Spherical mismatch");
-static_assert(cast<u32>(JointType::Revolute) == s_ShaderPhysicsJointTypeRevolute, "JointType::Revolute mismatch");
-static_assert(cast<u32>(JointType::Prismatic) == s_ShaderPhysicsJointTypePrismatic, "JointType::Prismatic mismatch");
-static_assert(cast<u32>(JointType::Fixed) == s_ShaderPhysicsJointTypeFixed, "JointType::Fixed mismatch");
-static_assert(cast<u32>(JointType::Motor) == s_ShaderPhysicsJointTypeMotor, "JointType::Motor mismatch");
-static_assert(cast<u32>(JointType::Wheel) == s_ShaderPhysicsJointTypeWheel, "JointType::Wheel mismatch");
-static_assert(cast<u32>(JointType::SixDof) == s_ShaderPhysicsJointTypeSixDof, "JointType::SixDof mismatch");
-static_assert(cast<u32>(JointType::Gear) == s_ShaderPhysicsJointTypeGear, "JointType::Gear mismatch");
-static_assert(cast<u32>(JointType::Pulley) == s_ShaderPhysicsJointTypePulley, "JointType::Pulley mismatch");
-static_assert(cast<u32>(JointType::RackAndPinion) == s_ShaderPhysicsJointTypeRackAndPinion, "JointType::RackAndPinion mismatch");
-static_assert(cast<u32>(JointType::Path) == s_ShaderPhysicsJointTypePath, "JointType::Path mismatch");
-static_assert(cast<u32>(JointType::Rope) == s_ShaderPhysicsJointTypeRope, "JointType::Rope mismatch");
-static_assert(cast<u32>(BodyFlags::LockLinearX) == s_ShaderPhysicsBodyFlagLockLinearX, "BodyFlags::LockLinearX mismatch");
-static_assert(cast<u32>(BodyFlags::LockLinearY) == s_ShaderPhysicsBodyFlagLockLinearY, "BodyFlags::LockLinearY mismatch");
-static_assert(cast<u32>(BodyFlags::LockLinearZ) == s_ShaderPhysicsBodyFlagLockLinearZ, "BodyFlags::LockLinearZ mismatch");
-static_assert(cast<u32>(BodyFlags::LockAngularX) == s_ShaderPhysicsBodyFlagLockAngularX, "BodyFlags::LockAngularX mismatch");
-static_assert(cast<u32>(BodyFlags::LockAngularY) == s_ShaderPhysicsBodyFlagLockAngularY, "BodyFlags::LockAngularY mismatch");
-static_assert(cast<u32>(BodyFlags::LockAngularZ) == s_ShaderPhysicsBodyFlagLockAngularZ, "BodyFlags::LockAngularZ mismatch");
-static_assert(cast<u32>(BodyFlags::IsSpeedCapped) == s_ShaderPhysicsBodyFlagIsSpeedCapped, "BodyFlags::IsSpeedCapped mismatch");
-static_assert(cast<u32>(BodyFlags::AllowFastRotation) == s_ShaderPhysicsBodyFlagAllowFastRotation, "BodyFlags::AllowFastRotation mismatch");
-static_assert(cast<u32>(BodyFlags::Dynamic) == s_ShaderPhysicsBodyFlagDynamic, "BodyFlags::Dynamic mismatch");
-static_assert(cast<u32>(BodyFlags::EnableGyroscopicTorque) == s_ShaderPhysicsBodyFlagGyroscopic, "BodyFlags::EnableGyroscopicTorque mismatch");
-static_assert(cast<u32>(BodyFlags::HasCustomMaxAngularVelocity) == s_ShaderPhysicsBodyFlagHasCustomMaxAngularVel, "BodyFlags::HasCustomMaxAngularVelocity mismatch");
 static_assert(s_GpuShapeFlagEnlargeAabb != 0u && s_GpuShapeFlagEnlargeAabb != s_GpuShapeFlagFastOrBullet && (s_GpuShapeFlagEnlargeAabb & s_GpuShapeFlagHasNonCollideJoint) == 0u, "ShapeFlag EnlargeAabb distinct bit");
 static_assert(s_GpuShapeFlagHasLocalTransform != 0u && (s_GpuShapeFlagHasLocalTransform & (s_GpuShapeFlagEnlargeAabb | s_GpuShapeFlagHasNonCollideJoint | s_GpuShapeFlagFastOrBullet)) == 0u, "ShapeFlag HasLocalTransform distinct bit");
 static_assert(s_GpuSolverFlagHasHitEvents != 0u && (s_GpuSolverFlagHasHitEvents & (s_GpuSolverFlagWarmStart | s_GpuSolverFlagSerialLoop | s_GpuSolverFlagFirstSubstep)) == 0u, "SolverFlag HasHitEvents distinct bit");
 static_assert(s_GpuSolverFlagIndirectSlice != 0u && (s_GpuSolverFlagIndirectSlice & (s_GpuSolverFlagWarmStart | s_GpuSolverFlagSerialLoop | s_GpuSolverFlagFirstSubstep | s_GpuSolverFlagHasHitEvents)) == 0u, "SolverFlag IndirectSlice distinct bit");
 static_assert(s_GpuSolverFlagBlockSolver != 0u && (s_GpuSolverFlagBlockSolver & (s_GpuSolverFlagWarmStart | s_GpuSolverFlagSerialLoop | s_GpuSolverFlagFirstSubstep | s_GpuSolverFlagHasHitEvents | s_GpuSolverFlagIndirectSlice | s_GpuSolverFlagFusedColors)) == 0u, "SolverFlag BlockSolver distinct bit");
 static_assert(s_GpuSolverFlagCheckJointBreak != 0u && (s_GpuSolverFlagCheckJointBreak & (s_GpuSolverFlagWarmStart | s_GpuSolverFlagSerialLoop | s_GpuSolverFlagFirstSubstep | s_GpuSolverFlagHasHitEvents | s_GpuSolverFlagIndirectSlice | s_GpuSolverFlagFusedColors | s_GpuSolverFlagBlockSolver | s_GpuSolverFlagSkipTotalImpulse)) == 0u, "SolverFlag CheckJointBreak distinct bit");
-static_assert(cast<u32>(BodyFlags::EnableSleep) == s_ShaderPhysicsBodyFlagAllowSleep, "BodyFlags::EnableSleep mismatch");
-static_assert((cast<u32>(BodyFlags::LastStepGpuSolved) & s_ShaderPhysicsBodyFlagSleeping) == 0u, "BodyFlags::LastStepGpuSolved collides with GPU sleeping bit");
-static_assert((cast<u32>(BodyFlags::JustWoke) & s_ShaderPhysicsBodyFlagSleeping) == 0u, "BodyFlags::JustWoke collides with GPU sleeping bit");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -385,9 +353,7 @@ class SoftBodyColorScratch{
     public Vector<u32> colors;
     public Vector<u32> writeOffsets;
     public Vector<u32> flatVerts;
-    public Vector<GpuPhysicsSoftDistConstraint> distSrc;
-    public Vector<GpuPhysicsSoftVolConstraint> volSrc;
-    public Vector<GpuPhysicsSoftBendConstraint> bendSrc;
+    public Vector<GpuPhysicsSoftConstraint> constraintSrc;
 }
 
 void ExpandParticleColorMaskWords(
@@ -528,10 +494,10 @@ void AppendSoftBodyEdgeConstraint(
         return;
     scratch.flatVerts.push_back(p0);
     scratch.flatVerts.push_back(p1);
-    GpuPhysicsSoftDistConstraint gc;
+    GpuPhysicsSoftConstraint gc;
     gc.indices = u32x4(p0, p1, kindFlag, 0u);
     gc.restCompLambdaPad = f32x4(restLength, compliance, lambdaVal, 0.0f);
-    scratch.distSrc.push_back(gc);
+    scratch.constraintSrc.push_back(gc);
 }
 
 b8 TryAppendSoftBodyQuadVertices(
@@ -567,7 +533,7 @@ b8 TryAppendSoftBodyQuadVertices(
 
 void BuildSoftBodyDistanceConstraintColors(
     in SoftBody softBody,
-    mut Vector<GpuPhysicsSoftDistConstraint> outOrdered,
+    mut Vector<GpuPhysicsSoftConstraint> outOrdered,
     mut Vector<SoftBodyColorSlice> outSlices,
     mut SoftBodyColorScratch scratch
 ){
@@ -578,10 +544,10 @@ void BuildSoftBodyDistanceConstraintColors(
         return;
 
     scratch.flatVerts.clear();
-    scratch.distSrc.clear();
+    scratch.constraintSrc.clear();
     const usize maxTotal = softBody.distanceConstraints.size() + softBody.bendingConstraints.size();
     scratch.flatVerts.reserve(maxTotal * 2u);
-    scratch.distSrc.reserve(maxTotal);
+    scratch.constraintSrc.reserve(maxTotal);
 
     for(usize i = 0u; i < softBody.distanceConstraints.size(); ++i){
         in SoftBodyDistanceConstraint dc = softBody.distanceConstraints[i];
@@ -593,12 +559,12 @@ void BuildSoftBodyDistanceConstraintColors(
         AppendSoftBodyEdgeConstraint(bc.p0, bc.p1, bc.restLength, bc.compliance, bc.lambda, 1u, softBody, particleCount, scratch);
     }
 
-    ScatterColoredSoftBodyConstraints<GpuPhysicsSoftDistConstraint>(scratch.flatVerts, 2u, particleCount, scratch.distSrc, outOrdered, outSlices, scratch);
+    ScatterColoredSoftBodyConstraints<GpuPhysicsSoftConstraint>(scratch.flatVerts, 2u, particleCount, scratch.constraintSrc, outOrdered, outSlices, scratch);
 }
 
 void BuildSoftBodyVolumeConstraintColors(
     in SoftBody softBody,
-    mut Vector<GpuPhysicsSoftVolConstraint> outOrdered,
+    mut Vector<GpuPhysicsSoftConstraint> outOrdered,
     mut Vector<SoftBodyColorSlice> outSlices,
     mut SoftBodyColorScratch scratch
 ){
@@ -609,26 +575,26 @@ void BuildSoftBodyVolumeConstraintColors(
         return;
 
     scratch.flatVerts.clear();
-    scratch.volSrc.clear();
+    scratch.constraintSrc.clear();
     scratch.flatVerts.reserve(softBody.volumeConstraints.size() * 4u);
-    scratch.volSrc.reserve(softBody.volumeConstraints.size());
+    scratch.constraintSrc.reserve(softBody.volumeConstraints.size());
 
     for(usize i = 0u; i < softBody.volumeConstraints.size(); ++i){
         in SoftBodyVolumeConstraint vc = softBody.volumeConstraints[i];
         if(!TryAppendSoftBodyQuadVertices(vc.p0, vc.p1, vc.p2, vc.p3, softBody, particleCount, scratch))
             continue;
-        GpuPhysicsSoftVolConstraint gc;
+        GpuPhysicsSoftConstraint gc;
         gc.indices = u32x4(vc.p0, vc.p1, vc.p2, vc.p3);
         gc.restCompLambdaPad = f32x4(vc.restVolume, vc.compliance, vc.lambda, 0.0f);
-        scratch.volSrc.push_back(gc);
+        scratch.constraintSrc.push_back(gc);
     }
 
-    ScatterColoredSoftBodyConstraints<GpuPhysicsSoftVolConstraint>(scratch.flatVerts, 4u, particleCount, scratch.volSrc, outOrdered, outSlices, scratch);
+    ScatterColoredSoftBodyConstraints<GpuPhysicsSoftConstraint>(scratch.flatVerts, 4u, particleCount, scratch.constraintSrc, outOrdered, outSlices, scratch);
 }
 
 void BuildSoftBodyBendingConstraintColors(
     in SoftBody softBody,
-    mut Vector<GpuPhysicsSoftBendConstraint> outOrdered,
+    mut Vector<GpuPhysicsSoftConstraint> outOrdered,
     mut Vector<SoftBodyColorSlice> outSlices,
     mut SoftBodyColorScratch scratch
 ){
@@ -639,26 +605,26 @@ void BuildSoftBodyBendingConstraintColors(
         return;
 
     scratch.flatVerts.clear();
-    scratch.bendSrc.clear();
+    scratch.constraintSrc.clear();
     scratch.flatVerts.reserve(softBody.dihedralBendingConstraints.size() * 4u);
-    scratch.bendSrc.reserve(softBody.dihedralBendingConstraints.size());
+    scratch.constraintSrc.reserve(softBody.dihedralBendingConstraints.size());
 
     for(usize i = 0u; i < softBody.dihedralBendingConstraints.size(); ++i){
         in SoftBodyDihedralBendingConstraint dbc = softBody.dihedralBendingConstraints[i];
         if(!TryAppendSoftBodyQuadVertices(dbc.p0, dbc.p1, dbc.p2, dbc.p3, softBody, particleCount, scratch))
             continue;
-        GpuPhysicsSoftBendConstraint gc;
+        GpuPhysicsSoftConstraint gc;
         gc.indices = u32x4(dbc.p0, dbc.p1, dbc.p2, dbc.p3);
-        gc.restAngleCompLambdaPad = f32x4(dbc.restAngle, dbc.compliance, dbc.lambda, 0.0f);
-        scratch.bendSrc.push_back(gc);
+        gc.restCompLambdaPad = f32x4(dbc.restAngle, dbc.compliance, dbc.lambda, 0.0f);
+        scratch.constraintSrc.push_back(gc);
     }
 
-    ScatterColoredSoftBodyConstraints<GpuPhysicsSoftBendConstraint>(scratch.flatVerts, 4u, particleCount, scratch.bendSrc, outOrdered, outSlices, scratch);
+    ScatterColoredSoftBodyConstraints<GpuPhysicsSoftConstraint>(scratch.flatVerts, 4u, particleCount, scratch.constraintSrc, outOrdered, outSlices, scratch);
 }
 
 void BuildSoftBodyTetherConstraintColors(
     in SoftBody softBody,
-    mut Vector<GpuPhysicsSoftDistConstraint> outOrdered,
+    mut Vector<GpuPhysicsSoftConstraint> outOrdered,
     mut Vector<SoftBodyColorSlice> outSlices,
     mut SoftBodyColorScratch scratch
 ){
@@ -669,9 +635,9 @@ void BuildSoftBodyTetherConstraintColors(
         return;
 
     scratch.flatVerts.clear();
-    scratch.distSrc.clear();
+    scratch.constraintSrc.clear();
     scratch.flatVerts.reserve(softBody.tetherConstraints.size() * 2u);
-    scratch.distSrc.reserve(softBody.tetherConstraints.size());
+    scratch.constraintSrc.reserve(softBody.tetherConstraints.size());
 
     for(usize i = 0u; i < softBody.tetherConstraints.size(); ++i){
         in SoftBodyTetherConstraint tc = softBody.tetherConstraints[i];
@@ -686,13 +652,13 @@ void BuildSoftBodyTetherConstraintColors(
             scratch.flatVerts.push_back(tc.anchorIndex);
         else
             scratch.flatVerts.push_back(tc.particleIndex);
-        GpuPhysicsSoftDistConstraint gc;
+        GpuPhysicsSoftConstraint gc;
         gc.indices = u32x4(tc.anchorIndex, tc.particleIndex, 0u, 0u);
         gc.restCompLambdaPad = f32x4(Max(tc.maxDistance, 0.0f), Max(tc.compliance, 0.0f), tc.lambda, 0.0f);
-        scratch.distSrc.push_back(gc);
+        scratch.constraintSrc.push_back(gc);
     }
 
-    ScatterColoredSoftBodyConstraints<GpuPhysicsSoftDistConstraint>(scratch.flatVerts, 2u, particleCount, scratch.distSrc, outOrdered, outSlices, scratch);
+    ScatterColoredSoftBodyConstraints<GpuPhysicsSoftConstraint>(scratch.flatVerts, 2u, particleCount, scratch.constraintSrc, outOrdered, outSlices, scratch);
 }
 
 GpuPhysicsForceField PackGpuForceField(in ForceField field, mut Vector<f32x4> outVecFieldGrid){
@@ -875,6 +841,16 @@ GpuPhysicsShapeMaterial PackGpuShapeMaterial(
     outMat.fricDirAniso0 = f32x4(fd.x, fd.y, fd.z, aniso.x);
     outMat.aniso1RestPad = f32x4(aniso.y, aniso.z, 0.0f, 0.0f);
     return outMat;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> PhysicsResidentBodyOutReadbackMode{
+    None,
+    SyncImmediate,
+    AsyncRing
 }
 
 

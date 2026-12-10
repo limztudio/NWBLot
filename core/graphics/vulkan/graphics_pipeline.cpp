@@ -103,12 +103,12 @@ void CommandList::bindVertexBuffersNative(const Span<const VertexBufferBinding> 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void CommandList::setGraphicsDynamicState(const GraphicsPipelineDesc& desc, const GraphicsState& state)noexcept{
-    const RasterState& rasterState = desc.renderState.rasterState;
-    const DepthStencilState& depthStencilState = desc.renderState.depthStencilState;
+void CommandList::setRasterDynamicState(const RenderState& renderState, const Color& blendConstantColor, const u8 dynamicStencilRefValue)noexcept{
+    const RasterState& rasterState = renderState.rasterState;
+    const DepthStencilState& depthStencilState = renderState.depthStencilState;
     const VkCommandBuffer commandBuffer = m_currentCmdBuf->m_cmdBuf;
     const f32 depthBiasConstant = static_cast<f32>(rasterState.depthBias);
-    const u8 stencilRef = depthStencilState.dynamicStencilRef ? state.dynamicStencilRefValue : depthStencilState.stencilRefValue;
+    const u8 stencilRef = depthStencilState.dynamicStencilRef ? dynamicStencilRefValue : depthStencilState.stencilRefValue;
 
     if(!m_cachedDynamicGraphicsState.staticDefaultsBound){
         m_context.deviceDispatch.vkCmdSetLineWidth(commandBuffer, s_DefaultRasterLineWidth);
@@ -121,10 +121,10 @@ void CommandList::setGraphicsDynamicState(const GraphicsPipelineDesc& desc, cons
         m_cachedDynamicGraphicsState.depthBiasClamp = rasterState.depthBiasClamp;
         m_cachedDynamicGraphicsState.depthBiasSlope = rasterState.slopeScaledDepthBias;
     }
-    if(!m_cachedDynamicGraphicsState.valid || !(m_cachedDynamicGraphicsState.blendConstantColor == state.blendConstantColor)){
-        const Array<f32, 4> blendConstants = {{ state.blendConstantColor.r, state.blendConstantColor.g, state.blendConstantColor.b, state.blendConstantColor.a }};
+    if(!m_cachedDynamicGraphicsState.valid || !(m_cachedDynamicGraphicsState.blendConstantColor == blendConstantColor)){
+        const Array<f32, 4> blendConstants = {{ blendConstantColor.r, blendConstantColor.g, blendConstantColor.b, blendConstantColor.a }};
         m_context.deviceDispatch.vkCmdSetBlendConstants(commandBuffer, blendConstants.data());
-        m_cachedDynamicGraphicsState.blendConstantColor = state.blendConstantColor;
+        m_cachedDynamicGraphicsState.blendConstantColor = blendConstantColor;
     }
     if(!m_cachedDynamicGraphicsState.valid || m_cachedDynamicGraphicsState.stencilReadMask != depthStencilState.stencilReadMask){
         m_context.deviceDispatch.vkCmdSetStencilCompareMask(commandBuffer, VK_STENCIL_FACE_FRONT_AND_BACK, depthStencilState.stencilReadMask);
@@ -169,15 +169,13 @@ void CommandList::beginRenderPass(Framebuffer& framebuffer, const RenderPassPara
     if(!FramebufferRenderingPreparation(*this).prepareFramebuffer(&framebuffer, s_OperationName))
         return;
 
-    if(m_enableAutomaticBarriers){
-        setResourceStatesForFramebufferValidated(framebuffer);
+    setResourceStatesForFramebufferValidated(framebuffer);
+    if(m_commandRecordingFailed)
+        return;
+    if(!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty()){
+        commitBarriers();
         if(m_commandRecordingFailed)
             return;
-        if(!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty()){
-            commitBarriers();
-            if(m_commandRecordingFailed)
-                return;
-        }
     }
     if(!beginDynamicRendering(framebuffer, params)){
         rejectCommandRecording(s_OperationName, __hidden_graphics_pipeline::s_DynamicRenderingBeginFailedReason);
@@ -350,10 +348,10 @@ void CommandList::setGraphicsState(const GraphicsState& state){
             }
         }
 
-        const b8 viewportsEqual = VulkanDetail::ViewportsEqual(m_currentGraphicsState.viewport.viewports, state.viewport.viewports);
-        const b8 explicitScissorsEqual = VulkanDetail::ScissorsEqual(m_currentGraphicsState.viewport.scissorRects, state.viewport.scissorRects);
-        const b8 updateViewport = !viewportsEqual;
-        const b8 updateScissor = !explicitScissorsEqual || (state.viewport.scissorRects.empty() && !viewportsEqual);
+        b8 updateViewport = false;
+        b8 updateScissor = false;
+        b8 explicitScissorsEqual = false;
+        VulkanDetail::ComputeViewportScissorDiff(m_currentGraphicsState.viewport, state.viewport, true, updateViewport, updateScissor, explicitScissorsEqual);
         if(updateViewport || updateScissor){
             if(!validateViewportState(state.viewport, s_SetGraphicsStateOperation))
                 return;
@@ -391,7 +389,7 @@ void CommandList::setGraphicsState(const GraphicsState& state){
                 updateActivePushConstantPipeline(s_PipelineKindGraphics, pipeline.pipelineLayout, pipeline.pushConstantByteSize, GpuQueueCapability::Graphics);
                 retainResource(&pipeline);
                 m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.m_pipeline);
-                setGraphicsDynamicState(pipeline.m_desc, state);
+                setRasterDynamicState(pipeline.m_desc.renderState, state.blendConstantColor, state.dynamicStencilRefValue);
             }
             else
                 updateActivePushConstantPipeline(s_PipelineKindNone, VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
@@ -454,10 +452,10 @@ void CommandList::setGraphicsState(const GraphicsState& state){
     }
     const b8 blendConstantsChanged = !(m_currentGraphicsState.blendConstantColor == state.blendConstantColor);
     const b8 dynamicStencilRefChanged = m_currentGraphicsState.dynamicStencilRefValue != state.dynamicStencilRefValue;
-    const b8 viewportsEqual = hasPreviousGraphicsState && VulkanDetail::ViewportsEqual(m_currentGraphicsState.viewport.viewports, state.viewport.viewports);
-    const b8 explicitScissorsEqual = hasPreviousGraphicsState && VulkanDetail::ScissorsEqual(m_currentGraphicsState.viewport.scissorRects, state.viewport.scissorRects);
-    const b8 updateViewport = !viewportsEqual;
-    const b8 updateScissor = !explicitScissorsEqual || (state.viewport.scissorRects.empty() && !viewportsEqual);
+    b8 updateViewport = false;
+    b8 updateScissor = false;
+    b8 explicitScissorsEqual = false;
+    VulkanDetail::ComputeViewportScissorDiff(m_currentGraphicsState.viewport, state.viewport, hasPreviousGraphicsState, updateViewport, updateScissor, explicitScissorsEqual);
 
     clearDirtyPipelineStates(s_DirtyGraphicsState);
     m_currentGraphicsState.pipeline = state.pipeline;
@@ -480,7 +478,7 @@ void CommandList::setGraphicsState(const GraphicsState& state){
         if(pipelineChanged){
             retainResource(&pipeline);
             m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.m_pipeline);
-            setGraphicsDynamicState(pipeline.m_desc, state);
+            setRasterDynamicState(pipeline.m_desc.renderState, state.blendConstantColor, state.dynamicStencilRefValue);
         }
         else{
             if(blendConstantsChanged)
@@ -517,16 +515,22 @@ void CommandList::setScissorRect(const Rect& rect){
     constexpr TStringView s_OperationName = FOUNDATION_TEXT("set scissor rect");
     if(!recordAndValidateCommandCapability(GpuQueueCapability::Graphics, s_OperationName))
         return;
-    if(!m_hasBoundGraphicsState || !m_renderPassActive){
-        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("graphics state and active render pass are required"));
+    if((!m_hasBoundGraphicsState && !m_hasBoundMeshletState) || !m_renderPassActive){
+        rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("graphics or meshlet state and active render pass are required"));
         return;
     }
     if(!rect.validScissor()){
         rejectCommandRecording(s_OperationName, FOUNDATION_TEXT("scissor rectangle is invalid"));
         return;
     }
-    m_currentGraphicsState.viewport.scissorRects.resize(1u);
-    m_currentGraphicsState.viewport.scissorRects[0u] = rect;
+    if(m_hasBoundMeshletState){
+        m_currentMeshletState.viewport.scissorRects.resize(1u);
+        m_currentMeshletState.viewport.scissorRects[0u] = rect;
+    }
+    else{
+        m_currentGraphicsState.viewport.scissorRects.resize(1u);
+        m_currentGraphicsState.viewport.scissorRects[0u] = rect;
+    }
     const VkRect2D scissor{ { static_cast<int32_t>(rect.minX), static_cast<int32_t>(rect.minY) }, { static_cast<uint32_t>(rect.maxX - rect.minX), static_cast<uint32_t>(rect.maxY - rect.minY) } };
     m_context.deviceDispatch.vkCmdSetScissor(m_currentCmdBuf->m_cmdBuf, 0u, 1u, &scissor);
 }
@@ -782,13 +786,11 @@ b8 CommandList::ensureGraphicsRenderPass(Framebuffer* framebuffer){
 
     endActiveRenderPass();
 
-    if(m_enableAutomaticBarriers){
-        setResourceStatesForFramebufferValidated(*framebuffer);
-        if(!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty())
-            commitBarriers();
-        if(m_commandRecordingFailed)
-            return false;
-    }
+    setResourceStatesForFramebufferValidated(*framebuffer);
+    if(!m_pendingImageBarriers.empty() || !m_pendingBufferBarriers.empty())
+        commitBarriers();
+    if(m_commandRecordingFailed)
+        return false;
 
     if(!beginDynamicRenderingDefault(*framebuffer)){
         rejectCommandRecording(FOUNDATION_TEXT("begin graphics render pass"), __hidden_graphics_pipeline::s_DynamicRenderingBeginFailedReason);

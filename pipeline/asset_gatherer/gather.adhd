@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <pipeline/command_line.adhd>
 #include <pipeline/volume_workspace.adhd>
 #include "constants.adhd"
 #include "gather_input_discovery.adhd"
@@ -15,6 +16,7 @@ namespace_wrapper NWB_ASSET_GATHERER;
 class AssetGatherOptions{
     public Vector<String> inputs;
     public String outputDirectory;
+    public String shaderCompositionManifest;
     public CompactString configuration;
     public GatherMergeCallback mergePayloads;
 }
@@ -22,6 +24,8 @@ class AssetGatherOptions{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+const StringView s_GatherShaderCompositionManifestFilename = "shader_composition.manifest";
 
 void LogConflictingBuiltAssetIdentity(in Name virtualPath){
     error("AssetGatherer: conflicting built asset identity '{}'", virtualPath.resolvedText());
@@ -88,6 +92,36 @@ Expected<Vector<String>> CollectGatherInputFiles(in AssetGatherOptions options){
     return files;
 }
 
+b8 PropagateShaderCompositionManifest(in StringView manifestPath, in Path outputDirectory){
+    if(manifestPath.empty())
+        return true;
+    const auto absolute = AbsolutePath(Path(manifestPath));
+    if(!absolute.has_value()){
+        error("AssetGatherer: failed to resolve shader composition manifest '{}'", manifestPath);
+        return false;
+    }
+    const Path srcManifest = absolute.value().lexicallyNormal();
+    const auto isReg = IsRegularFile(srcManifest);
+    if(!isReg.has_value() || !isReg.value()){
+        error("AssetGatherer: shader composition manifest '{}' does not exist or is not a regular file", srcManifest);
+        return false;
+    }
+    const Path dstManifest = outputDirectory / s_GatherShaderCompositionManifestFilename;
+    if(srcManifest == dstManifest)
+        return true;
+    String content;
+    const Expected<void, ErrorCode> read = ReadBinaryFile(srcManifest, content);
+    if(!read.has_value()){
+        error("AssetGatherer: failed to read '{}'", srcManifest);
+        return false;
+    }
+    if(!StagedFileWriter(dstManifest).writeTextAtomic(StringView(content))){
+        error("AssetGatherer: failed to write '{}'", dstManifest);
+        return false;
+    }
+    return true;
+}
+
 b8 GatherAssets(in AssetGatherOptions options){
     if(!ValidateAssetGathererOutputDirectory(!options.outputDirectory.empty()))
         return false;
@@ -130,9 +164,12 @@ b8 GatherAssets(in AssetGatherOptions options){
         LogGatherOutputResolveFailure(options.outputDirectory);
         return false;
     }
-    const String configuration = ResolveEffectiveGatherConfiguration(options.configuration.view());
-    const auto written = volume.writeVolume(output.value().lexicallyNormal(), configuration);
+    const String configuration = ResolveEffectivePipelineConfiguration(options.configuration.view());
+    const Path normalizedOutput = output.value().lexicallyNormal();
+    const auto written = volume.writeVolume(normalizedOutput, configuration);
     if(!written.has_value())
+        return false;
+    if(!PropagateShaderCompositionManifest(StringView(options.shaderCompositionManifest), normalizedOutput))
         return false;
     LogAssetsGathered(written.value().fileCount, options.outputDirectory);
     return true;

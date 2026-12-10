@@ -27,18 +27,7 @@ private:
     using ResourceImportMatch = GpuTaskGraphDetail::ResourceImportMatch;
     using ResourceNode = GpuTaskGraphDetail::GpuGraphResourceNode;
     using ResourceSetNode = GpuTaskGraphDetail::GpuGraphResourceSetNode;
-    struct ResourcePointerHasher{
-        [[nodiscard]] usize operator()(const ResourcePointerKey& key)const noexcept{
-            usize hash = Hasher<const void*>{}(key.pointer);
-            HashCombine(hash, static_cast<u8>(key.type));
-            return hash;
-        }
-    };
-    struct NameHashEqual{
-        [[nodiscard]] b8 operator()(const NameHash& left, const NameHash& right)const noexcept{
-            return left == right;
-        }
-    };
+    using ResourcePointerHasher = GpuTaskGraphDetail::TypedPointerHasher<ResourcePointerKey>;
     template<typename KeyT, typename HashFn, typename EqualFn>
     class FlatIndexTable final : NoCopy{
     public:
@@ -85,7 +74,7 @@ private:
         u32 m_count = 0u;
         u32 m_stamp = 1u;
     };
-    using IdentityIndex = FlatIndexTable<NameHash, Hasher<NameHash>, NameHashEqual>;
+    using IdentityIndex = FlatIndexTable<NameHash, Hasher<NameHash>, EqualTo<NameHash>>;
     using PointerIndex = FlatIndexTable<ResourcePointerKey, ResourcePointerHasher, GpuTaskGraphDetail::ResourcePointerEqual>;
 
 public:

@@ -73,6 +73,13 @@ extern class DispatchIndirectArguments{
     u32 groupsZ;
 };
 
+[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::DispatchMeshIndirectArguments")]
+extern class DispatchMeshIndirectArguments{
+    u32 groupsX;
+    u32 groupsY;
+    u32 groupsZ;
+};
+
 [cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::DrawArguments")]
 extern class DrawArguments{
     u32 vertexCount;
@@ -220,6 +227,14 @@ extern class MeshletState{
     MeshletState setIndirectParams(...);
 };
 
+[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::GpuHostSignalToken")]
+extern class GpuHostSignalToken{
+    u64 value;
+    u32 slotIndex;
+    u16 deviceGeneration;
+    b8 valid(...)const;
+};
+
 [cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::QueueSubmissionToken")]
 extern class QueueSubmissionToken{
     u64 value;
@@ -242,6 +257,17 @@ extern class RayTracingDispatchRaysArguments{
     RayTracingDispatchRaysArguments setWidth(...);
 };
 
+[cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RayTracingDispatchRaysIndirectArguments")]
+extern class RayTracingDispatchRaysIndirectArguments{
+    u32 width;
+    u32 height;
+    u32 depth;
+    RayTracingDispatchRaysIndirectArguments setDimensions(...);
+    RayTracingDispatchRaysIndirectArguments setHeight(...);
+    RayTracingDispatchRaysIndirectArguments setWidth(...);
+    RayTracingDispatchRaysIndirectArguments setDepth(...);
+};
+
 [cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RayTracingShaderTableHandle")]
 extern class RayTracingShaderTableHandle{
     b8 valid(...)const;
@@ -252,6 +278,7 @@ extern class RayTracingShaderTableHandle{
 [cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RayTracingState")]
 extern class RayTracingState{
     RayTracingState setShaderTable(...);
+    RayTracingState setIndirectParams(...);
 };
 
 [cpp_header("<core/graphics/rhi/command.h>"), cpp_name("::NWB::Core::RenderPassAttachmentActions")]

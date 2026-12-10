@@ -53,13 +53,6 @@ RenderState BuildRenderStateForPass(in MaterialPipelinePass pass, in b8 twoSided
     }
 }
 
-RenderState BuildCompositeRenderState(){
-    RenderState renderState;
-    renderState.depthStencilState.enableDepthTest().enableDepthWrite().setDepthFunc(ComparisonFunc::LessOrEqual);
-    renderState.rasterState.enableDepthClip().setCullNone();
-    return renderState;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

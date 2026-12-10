@@ -1,7 +1,7 @@
 material asset;
 asset.interface = "project/shaders/reflection_optical.adhd";
-asset.surface = "project/shaders/reflection_optical.surface";
-asset.bxdf = "project/shaders/refraction_smoke.bxdf";
+asset.surface = "project/shaders/reflection_optical_provider.adhd";
+asset.bxdf = "project/shaders/refraction_smoke_bxdf.adhd";
 asset.transparent = 1;
 asset.two_sided = 1;
 asset.refractive = 0;

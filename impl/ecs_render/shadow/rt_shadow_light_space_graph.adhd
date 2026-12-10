@@ -7,6 +7,7 @@
 #include <impl/ecs_render/shadow/light_space_shade_cs.adhd>
 #include <impl/ecs_render/shadow/light_space_view_cs.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
+#include <impl/ecs_render/kernel/task_graph_scheduling.adhd>
 #include <impl/ecs_render/kernel/task_timing_telemetry_labels.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 
@@ -14,110 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const usize s_LightSpaceDiagnosticResourceUseCount = 2u;
 const usize s_LightSpaceMeshletCasterBufferPairCount = 2u;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-void ResolveLightSpaceShadeDispatchGroups(in u32 totalPixels, in u32 shadeGroupSize, in u32 maxGroupsX, mut u32 outGroupsX, mut u32 outGroupsY){
-    const u32 groups = DivideUp(totalPixels, shadeGroupSize);
-    outGroupsX = Min(groups, maxGroupsX);
-    outGroupsY = DivideUp(groups, maxGroupsX);
-}
-
-class LightSpaceDiagnosticTask{
-    private in b8 m_shadowPrepared;
-    private BufferHandle m_sourceBuffer;
-    private BufferHandle m_readback;
-    private mut LightSpaceShadowDiagnostics m_diagnostics;
-    private u32 m_frameIndex;
-
-    public LightSpaceDiagnosticTask(in LightSpaceShadowGraphInputs inputs){
-        this.m_shadowPrepared = inputs.shadowPrepared;
-        this.m_sourceBuffer = inputs.snapshot.deref().snapshot.csgContext;
-        this.m_readback = inputs.snapshot.deref().snapshot.diagnosticReadback;
-        this.m_diagnostics = inputs.snapshot.deref().snapshot.diagnostics.value();
-        this.m_frameIndex = inputs.snapshot.deref().snapshot.diagnosticFrame;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute | GpuQueueCapability::Transfer); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(context.commandIrCapture)
-            return false;
-        if(!this.m_shadowPrepared)
-            return true;
-        commandList.copyBuffer(this.m_readback.deref(), 0u, this.m_sourceBuffer.deref(), s_CsgShadowRayFailureOffset, sizeof(u32));
-        return true;
-    }
-
-    public void accepted(in QueueSubmissionToken token){
-        if(this.m_shadowPrepared && this.m_diagnostics.readback.stagingBuffer() == this.m_readback){
-            this.m_diagnostics.readback.markGraphCopyScheduled(1u);
-            this.m_diagnostics.readback.attachToken(token);
-            this.m_diagnostics.acceptedFrame = this.m_frameIndex;
-        }
-    }
-}
-
-class LightSpaceCullTask{
-    private mut GraphicsRuntime m_graphics;
-    private mut GpuKernelPipelineCache m_kernelPipelineCache;
-    private in b8 m_shadowPrepared;
-    private FrozenLightSpaceShadowHandle m_snapshot;
-
-    public LightSpaceCullTask(in LightSpaceShadowGraphInputs inputs){
-        this.m_graphics = inputs.graphics;
-        this.m_kernelPipelineCache = inputs.kernelPipelineCache;
-        this.m_shadowPrepared = inputs.shadowPrepared;
-        this.m_snapshot = inputs.snapshot;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(context.commandIrCapture)
-            return false;
-        if(!this.m_shadowPrepared)
-            return true;
-        if(!this.m_snapshot.valid())
-            return false;
-        GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeLightSpaceShadowCull, this.m_graphics.getDevice(), commandList);
-
-        return LightSpaceShadowRecorder().cull(this.m_snapshot.deref().snapshot, this.m_graphics, this.m_kernelPipelineCache, commandList);
-    }
-}
-
-class LightSpaceCaptureTask{
-    private mut GraphicsRuntime m_graphics;
-    private in b8 m_shadowPrepared;
-    private FrozenLightSpaceShadowHandle m_snapshot;
-    private b8 m_transparent;
-
-    public LightSpaceCaptureTask(in LightSpaceShadowGraphInputs inputs, in b8 transparent){
-        this.m_graphics = inputs.graphics;
-        this.m_shadowPrepared = inputs.shadowPrepared;
-        this.m_snapshot = inputs.snapshot;
-        this.m_transparent = transparent;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Graphics); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(context.commandIrCapture)
-            return false;
-        if(!this.m_shadowPrepared)
-            return true;
-        if(!this.m_snapshot.valid())
-            return false;
-        const GpuTimingScopeDefinition scope = LightSpaceCaptureTimingScope(this.m_transparent);
-        GpuTimingMeasure timing(this.m_graphics.gpuTiming(), scope, this.m_graphics.getDevice(), commandList);
-
-        return LightSpaceShadowRecorder().captureAllViews(this.m_snapshot.deref().snapshot, this.m_transparent, commandList, this.m_graphics.getDevice().getDescriptorHeap());
-    }
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -209,15 +107,6 @@ Expected<GpuTaskId> DeclareLightSpaceShadowDiagnostics(in LightSpaceShadowGraphI
     in LightSpaceShadowSnapshot snapshot = inputs.snapshot.deref().snapshot;
     if(!CanDeclareLightSpaceShadowDiagnostics(snapshot.ready, snapshot.diagnostics.has_value(), snapshot.diagnosticReadback.valid(), inputs.dependency.valid(), context.valid()))
         return MakeUnexpected(Failure());
-    GpuGraphResourceDesc readbackDesc = BufferResourceDesc(s_LightSpaceDiagnosticsIdentity, s_LightSpaceDiagnosticsLabel);
-    readbackDesc.setInitialState(ResourceStates::CopyDest).setExternalFinalState(ResourceStates::CopyDest);
-    const auto readbackResult = graph.importBuffer(
-        snapshot.diagnosticReadback, readbackDesc
-    );
-    if(!readbackResult.has_value())
-        return MakeUnexpected(Failure());
-    const GpuGraphResourceId readback = readbackResult.value();
-    const Array<GpuTaskResourceUse, s_LightSpaceDiagnosticResourceUseCount> uses( ReadWriteUse(context, ResourceStates::UnorderedAccess), WriteUse(readback, ResourceStates::CopyDest));
     GpuTaskSchedulingHint scheduling;
     scheduling.cost = GpuTaskCostHint::Tiny;
     scheduling.allowPacketMerge = true;
@@ -228,11 +117,32 @@ Expected<GpuTaskId> DeclareLightSpaceShadowDiagnostics(in LightSpaceShadowGraphI
     desc
         .setIdentity(s_LightSpaceDiagnosticsIdentity)
         .setMarkerLabel(s_LightSpaceDiagnosticsLabel)
-        .setScheduling(scheduling).setDependency(inputs.dependency)
-        .setExternalStateSources(inputs.stateSources)
-        .setResourceUses(uses)
+        .setScheduling(scheduling)
+        .setDependency(inputs.dependency)
     ;
-    return graph.addPayloadTask(desc, LightSpaceDiagnosticTask(inputs));
+    in b8 shadowPreparedRef = inputs.shadowPrepared;
+    const BufferHandle readbackBuffer = inputs.snapshot.deref().snapshot.diagnosticReadback;
+    mut LightSpaceShadowDiagnostics diagnosticsRef = inputs.snapshot.deref().snapshot.diagnostics.value();
+    const u32 frameIndex = inputs.snapshot.deref().snapshot.diagnosticFrame;
+    GpuTaskLifecycleHooks diagnosticHooks;
+    diagnosticHooks.setAccepted(
+        lambda[in shadowPreparedRef, in readbackBuffer, mut diagnosticsRef, in frameIndex](in QueueSubmissionToken token) -> void{
+            if(shadowPreparedRef && diagnosticsRef.readback.stagingBuffer() == readbackBuffer){
+                diagnosticsRef.readback.markGraphCopyScheduled(1u);
+                diagnosticsRef.readback.attachToken(token);
+                diagnosticsRef.acceptedFrame = frameIndex;
+            }
+        }
+    );
+    GpuReadbackBufferTaskDesc readbackDesc;
+    readbackDesc
+        .setSource(context)
+        .setSourceOffsetBytes(cast<u64>(s_CsgShadowRayFailureOffset))
+        .setStagingBuffer(readbackBuffer)
+        .setDataSizeBytes(cast<u64>(sizeof(u32)))
+        .setHooks(diagnosticHooks)
+    ;
+    return graph.addReadbackBufferTask(desc, readbackDesc);
 }
 
 Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowGraphInputs inputs, mut GpuTaskGraph graph){
@@ -269,7 +179,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     if(!drawArgumentsResult.has_value())
         return MakeUnexpected(Failure());
     result.drawArguments = drawArgumentsResult.value();
-    const auto uploadResult = graph.copyUploadBytes<u32>(PodArrayBytes<LightSpaceViewGpu>(Span<LightSpaceViewGpu>(snapshot.plan.views).subspan(0u, snapshot.plan.viewCount)));
+    const auto uploadResult = graph.copyUploadElements<LightSpaceViewGpu>(Span<LightSpaceViewGpu>(snapshot.plan.views).subspan(0u, snapshot.plan.viewCount));
     if(!uploadResult.has_value())
         return MakeUnexpected(Failure());
     const GpuUploadBlobId upload = uploadResult.value();
@@ -282,11 +192,10 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     uploadDesc.setIdentity(s_LightSpaceViewUploadIdentity)
         .setMarkerLabel(s_LightSpaceViewUploadLabel)
         .setScheduling(scheduling)
-        .setDependency(inputs.dependency)
-        .setExternalStateSources(inputs.stateSources);
+        .setDependency(inputs.dependency);
     GpuTaskId csgUpload;
     if(csg){
-        if(!snapshot.diagnostics.has_value() || snapshot.csgContextBytes.size() < s_ShaderCsgRayContextBytes)
+        if(!snapshot.diagnostics.has_value() || snapshot.csgContextBytes.size() < size_of<NwbCsgRayContextHeader>())
             return MakeUnexpected(Failure());
         const b8 initialize = !snapshot.diagnostics.value().contextInitialized.valid();
         const usize prefixBytes = ResolveLightSpaceCsgContextUploadPrefixBytes(initialize, snapshot.csgContextBytes.size(), s_CsgShadowRayFailureOffset);
@@ -340,8 +249,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     clearDesc.setIdentity(Name(s_LightSpaceGraphCountsClear))
         .setMarkerLabel("Light-Space Crossing Clear")
         .setScheduling(clearScheduling)
-        .setDependency(result.viewUpload)
-        .setExternalStateSources(inputs.stateSources);
+        .setDependency(result.viewUpload);
     GpuClearBufferTaskDesc countsClearResultDesc;
     countsClearResultDesc.destination = result.counts;
     countsClearResultDesc.clearValue = 0u;
@@ -365,13 +273,12 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         .setMarkerLabel("Light-Space View Fit")
         .setScheduling(scheduling)
         .setDependency(result.countsClear)
-        .setExternalStateSources(inputs.stateSources)
         .setResourceUses(uses)
         .setResourceSetUses(inputs.sceneReadSets)
     ;
     in b8 shadowPreparedRef = inputs.shadowPrepared;
     const FrozenLightSpaceShadowHandle frozenSnapshot = inputs.snapshot;
-    GpuBuffer<u32> viewBuffer = snapshot.viewsDescriptor;
+    GpuBuffer<LightSpaceViewGpu> viewBuffer = snapshot.viewsDescriptor;
     GpuBuffer<u32> viewCsgContext = GpuBuffer<u32>();
     if(csg)
         viewCsgContext = snapshot.csgContextDescriptor;
@@ -459,11 +366,25 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         .setMarkerLabel("Light-Space Meshlet Cull")
         .setScheduling(scheduling)
         .setDependency(result.viewFit)
-        .setExternalStateSources(inputs.stateSources)
         .setResourceUses(uses)
         .setResourceSetUses(inputs.sceneReadSets)
     ;
-    const auto drawCullResult = graph.addPayloadTask(cullDesc, LightSpaceCullTask(inputs));
+    GpuGraphComputePass cullPass(graph, cullDesc, inputs.graphics, inputs.kernelPipelineCache);
+    cullPass.setTimingScope(s_TimingScopeLightSpaceShadowCull);
+    cullPass.setRecordGuard(lambda[in shadowPreparedRef, in frozenSnapshot](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+        if(context.hasCommandIrCapture())
+            return GpuGraphPassGuardResult::Fail;
+        if(!shadowPreparedRef)
+            return GpuGraphPassGuardResult::Skip;
+        if(!frozenSnapshot.valid())
+            return GpuGraphPassGuardResult::Fail;
+        return GpuGraphPassGuardResult::Proceed;
+    });
+    const auto drawCullResult = cullPass.submitBatch(
+        lambda[in frozenSnapshot](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+            return LightSpaceShadowRecorder().cull(frozenSnapshot.deref().snapshot, cmdCtx);
+        }
+    );
     if(!drawCullResult.has_value()){
         result.drawCull = GpuTaskId();
         return MakeUnexpected(Failure());
@@ -485,10 +406,24 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         .setMarkerLabel("Light-Space Opaque Capture")
         .setScheduling(scheduling)
         .setDependency(result.drawCull)
-        .setExternalStateSources(inputs.stateSources)
         .setResourceUses(uses)
     ;
-    const auto opaqueCaptureResult = graph.addPayloadTask(opaqueDesc, LightSpaceCaptureTask(inputs, false));
+    GpuGraphGraphicsPass opaquePass(graph, opaqueDesc, inputs.graphics, inputs.graphicsPipelineCache);
+    opaquePass.setTimingScope(LightSpaceCaptureTimingScope(false));
+    opaquePass.setRecordGuard(lambda[in shadowPreparedRef, in frozenSnapshot](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+        if(context.hasCommandIrCapture())
+            return GpuGraphPassGuardResult::Fail;
+        if(!shadowPreparedRef)
+            return GpuGraphPassGuardResult::Skip;
+        if(!frozenSnapshot.valid())
+            return GpuGraphPassGuardResult::Fail;
+        return GpuGraphPassGuardResult::Proceed;
+    });
+    const auto opaqueCaptureResult = opaquePass.submitBatch(
+        lambda[in frozenSnapshot](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+            return LightSpaceShadowRecorder().captureAllViews(frozenSnapshot.deref().snapshot, false, cmdCtx);
+        }
+    );
     if(!opaqueCaptureResult.has_value()){
         result.opaqueCapture = GpuTaskId();
         return MakeUnexpected(Failure());
@@ -505,10 +440,24 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         .setMarkerLabel("Light-Space Transparent Capture")
         .setScheduling(scheduling)
         .setDependency(result.opaqueCapture)
-        .setExternalStateSources(inputs.stateSources)
         .setResourceUses(uses)
     ;
-    const auto transparentCaptureResult = graph.addPayloadTask(transparentDesc, LightSpaceCaptureTask(inputs, true));
+    GpuGraphGraphicsPass transparentPass(graph, transparentDesc, inputs.graphics, inputs.graphicsPipelineCache);
+    transparentPass.setTimingScope(LightSpaceCaptureTimingScope(true));
+    transparentPass.setRecordGuard(lambda[in shadowPreparedRef, in frozenSnapshot](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
+        if(context.hasCommandIrCapture())
+            return GpuGraphPassGuardResult::Fail;
+        if(!shadowPreparedRef)
+            return GpuGraphPassGuardResult::Skip;
+        if(!frozenSnapshot.valid())
+            return GpuGraphPassGuardResult::Fail;
+        return GpuGraphPassGuardResult::Proceed;
+    });
+    const auto transparentCaptureResult = transparentPass.submitBatch(
+        lambda[in frozenSnapshot](mut GpuGraphicsCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+            return LightSpaceShadowRecorder().captureAllViews(frozenSnapshot.deref().snapshot, true, cmdCtx);
+        }
+    );
     if(!transparentCaptureResult.has_value()){
         result.transparentCapture = GpuTaskId();
         return MakeUnexpected(Failure());
@@ -534,15 +483,14 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
         .setMarkerLabel("Light-Space Crossing Shade")
         .setScheduling(scheduling)
         .setDependency(result.transparentCapture)
-        .setExternalStateSources(inputs.stateSources)
         .setResourceUses(uses)
         .setResourceSetUses(inputs.sceneReadSets)
     ;
-    StringView shadeVariant = s_LightSpaceCsgShade0;
+    LightSpaceShadePipeline::NwbLightSpaceCsgShade shadeAxis = LightSpaceShadePipeline::NwbLightSpaceCsgShade::V0;
     GpuBuffer<u32> shadeCsgContext = GpuBuffer<u32>();
     GpuBuffer<u32> shadeCsgOpaqueDepth = GpuBuffer<u32>();
     if(csg){
-        shadeVariant = s_LightSpaceCsgShade1;
+        shadeAxis = LightSpaceShadePipeline::NwbLightSpaceCsgShade::V1;
         shadeCsgContext = snapshot.csgContextDescriptor;
         shadeCsgOpaqueDepth = snapshot.csgOpaqueDepthDescriptor;
     }
@@ -555,7 +503,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     shadeParams.csgFlags = snapshot.csgFlags;
     u32 shadeGroupsX = 0u;
     u32 shadeGroupsY = 0u;
-    ResolveLightSpaceShadeDispatchGroups(shadeParams.totalPixels, s_ShaderLightSpaceShadeGroupSize, s_ShaderLightSpaceShadeMaxGroupsX, shadeGroupsX, shadeGroupsY);
+    ResolveWrappedLinearDispatchGroups(shadeParams.totalPixels, s_ShaderLightSpaceShadeGroupSize, s_ShaderLightSpaceShadeMaxGroupsX, shadeGroupsX, shadeGroupsY);
     GpuGraphComputePass shadePass(graph, shadeDesc, inputs.graphics, inputs.kernelPipelineCache);
     shadePass.setTimingScope(s_TimingScopeLightSpaceShadowShade);
     shadePass.setRecordGuard(lambda[in shadowPreparedRef, in frozenSnapshot](in GpuTaskRecordContext context) -> GpuGraphPassGuardResult{
@@ -578,7 +526,7 @@ Expected<LightSpaceShadowGraph> DeclareLightSpaceShadowMaps(in LightSpaceShadowG
     const auto shadeResult = GpuGraphDispatchGroupsVariant(
         shadePass,
         LightSpaceShadePipeline,
-        shadeVariant,
+        shadeAxis,
         shadeGroupsX,
         shadeGroupsY,
         1u,

@@ -33,7 +33,7 @@ using namespace CppHeaderImportDetail;
 
 
 inline constexpr u32 s_ExternTraitCacheMagic = 0x4E574254u;
-inline constexpr u32 s_ExternTraitCacheVersion = 16u;
+inline constexpr u32 s_ExternTraitCacheVersion = 18u;
 inline constexpr usize s_MaxMemoryCacheEntries = 256u;
 
 inline constexpr MStringView s_TraitProbeNamespace = "__nwb_adhd_trait_probe";
@@ -152,6 +152,11 @@ struct CachedClassOutcome{
     b8 emitsBraceFieldInit = false;
     b8 isEqualitySwitch = false;
     b8 isNonThreadSafeContainer = false;
+    b8 isAutoSlangStruct = false;
+    b8 isCompleteDefinition = false;
+    b8 hasCppLayout = false;
+    u64 cppSize = 0u;
+    u64 cppAlign = 1u;
     MVector<CachedMethodOutcome> methods;
     MVector<CachedBaseCtorInfo> baseConstructors;
     MVector<CachedBaseCtorParam> implicitConversions;
@@ -179,6 +184,11 @@ struct CachedClassOutcome{
         emitsBraceFieldInit = false;
         isEqualitySwitch = false;
         isNonThreadSafeContainer = false;
+        isAutoSlangStruct = false;
+        isCompleteDefinition = false;
+        hasCppLayout = false;
+        cppSize = 0u;
+        cppAlign = 1u;
         baseConstructors.clear();
         implicitConversions.clear();
     }
@@ -1772,6 +1782,57 @@ void CollectBaseConstructorsAndConversions(
     return foundPtr;
 }
 
+[[nodiscard]] b8 VerifyExternClassSlangStructLayout(
+    MetaArena& arena,
+    const CXCursor recCursor,
+    const ClassDecl& cls,
+    u64& outSize,
+    u64& outAlign
+){
+    if(::clang_Cursor_isNull(recCursor) || cls.fields.empty())
+        return false;
+    const CXCursor def = ::clang_getCursorDefinition(recCursor);
+    const CXCursor inspectCursor = ::clang_Cursor_isNull(def) ? recCursor : def;
+    if(::clang_isCursorDefinition(inspectCursor) == 0u || ::clang_getCursorKind(inspectCursor) == CXCursor_UnionDecl)
+        return false;
+
+    MVector<CXCursor> children(arena);
+    VisitDirectChildren(inspectCursor, children);
+    usize fieldIdx = 0u;
+    for(const CXCursor ch : children){
+        const CXCursorKind ck = ::clang_getCursorKind(ch);
+        if(ck == CXCursor_CXXBaseSpecifier)
+            return false;
+        if(ck != CXCursor_FieldDecl)
+            continue;
+        if(::clang_getCXXAccessSpecifier(ch) != CX_CXXPublic || ::clang_Cursor_isBitField(ch) != 0u)
+            return false;
+        const long long offsetBits = ::clang_Cursor_getOffsetOfField(ch);
+        if(offsetBits < 0 || (offsetBits % 8) != 0)
+            return false;
+        if(fieldIdx >= cls.fields.size())
+            return false;
+        const FieldDecl* const adhdField = cls.fields[fieldIdx];
+        if(!adhdField || adhdField->isStatic)
+            return false;
+        const MString cppName = ConsumeClangString(arena, ::clang_getCursorSpelling(ch));
+        if(MStringView(cppName.data(), cppName.size()) != adhdField->name)
+            return false;
+        ++fieldIdx;
+    }
+    if(fieldIdx != cls.fields.size())
+        return false;
+
+    const CXType recType = ::clang_getCursorType(inspectCursor);
+    const long long cppSize = ::clang_Type_getSizeOf(recType);
+    const long long cppAlign = ::clang_Type_getAlignOf(recType);
+    if(cppSize <= 0 || cppAlign <= 0)
+        return false;
+    outSize = static_cast<u64>(cppSize);
+    outAlign = static_cast<u64>(cppAlign);
+    return true;
+}
+
 [[nodiscard]] u8 DeduceRecordArenaCtorMode(MetaArena& arena, const CXCursor recCursor, const b8 isArenaTemplated){
     if(::clang_Cursor_isNull(recCursor))
         return isArenaTemplated ? ArenaCtorMode::Omit : ArenaCtorMode::Default;
@@ -2048,30 +2109,15 @@ void InspectClassTemplateRecursive(
             continue;
 
         if(ck == CXCursor_CXXFinalAttr){
-            if(!isBasePass)
-                traits.isFinal = true;
+            (void)InspectRecordCommonSpecialMemberChild(child, isBasePass, false, false, traits);
             continue;
         }
 
         if(ck == CXCursor_Constructor){
-            if(!isBasePass)
-                traits.hasAnyUserCtor = true;
             const b8 accessible = (isBasePass ? (acc != CX_CXXPrivate) : (acc == CX_CXXPublic))
                 && (::clang_CXXMethod_isDeleted(child) == 0u);
-            if(::clang_CXXConstructor_isCopyConstructor(child)){
-                if(!isBasePass)
-                    traits.hasUserDeclaredCopyCtor = true;
-                if(!accessible)
-                    traits.isCopyConstructible = false;
+            if(InspectRecordCommonSpecialMemberChild(child, isBasePass, accessible, false, traits))
                 continue;
-            }
-            if(::clang_CXXConstructor_isMoveConstructor(child)){
-                if(!isBasePass)
-                    traits.hasUserDeclaredMoveCtor = true;
-                if(!accessible)
-                    traits.isMoveConstructible = false;
-                continue;
-            }
             if(!isBasePass && accessible){
                 const CppCallableCandidate ctorCand = BuildCandidateFromCursor(arena, child);
                 if(ctorCand.minArgs == 0u){
@@ -2091,7 +2137,7 @@ void InspectClassTemplateRecursive(
         }
 
         if(ck == CXCursor_FieldDecl){
-            traits.hasNonStaticField = true;
+            (void)InspectRecordCommonSpecialMemberChild(child, isBasePass, false, false, traits);
             if(!isBasePass){
                 const CXType ftype = ::clang_getCursorType(child);
                 if(ftype.kind == CXType_LValueReference || ftype.kind == CXType_RValueReference){
@@ -2117,9 +2163,6 @@ void InspectClassTemplateRecursive(
         }
 
         if(ck == CXCursor_CXXMethod){
-            if(::clang_CXXMethod_isVirtual(child))
-                traits.hasVirtualMethod = true;
-
             if(::clang_CXXMethod_isPureVirtual(child)){
                 traits.hasVirtualMethod = true;
                 GatherOverriddenCursorKeys(child, overriddenKeys);
@@ -2154,24 +2197,12 @@ void InspectClassTemplateRecursive(
                 if(mname == "operator==")
                     traits.isEqualitySwitch = true;
             }
-            if(::clang_CXXMethod_isCopyAssignmentOperator(child)){
-                if(!isBasePass)
-                    traits.hasUserDeclaredCopyAssign = true;
-                if(!accessible)
-                    traits.isCopyAssignable = false;
-            }
-            if(::clang_CXXMethod_isMoveAssignmentOperator(child)){
-                if(!isBasePass)
-                    traits.hasUserDeclaredMoveAssign = true;
-                if(!accessible)
-                    traits.isMoveAssignable = false;
-            }
+            (void)InspectRecordCommonSpecialMemberChild(child, isBasePass, accessible, false, traits);
             continue;
         }
 
         if(ck == CXCursor_Destructor){
-            if(::clang_CXXMethod_isVirtual(child))
-                traits.hasVirtualMethod = true;
+            (void)InspectRecordCommonSpecialMemberChild(child, isBasePass, false, false, traits);
             EraseMatchingPureVirtualSlots(inheritedPureVirtuals, [](const PureVirtualSlot& slot)noexcept{
                 return slot.isDestructor;
             });
@@ -2456,6 +2487,11 @@ void AppendMethodQueryKey(MString& key, const MethodDecl& method){
             || !reader.readBool(co.emitsBraceFieldInit)
             || !reader.readBool(co.isEqualitySwitch)
             || !reader.readBool(co.isNonThreadSafeContainer)
+            || !reader.readBool(co.isAutoSlangStruct)
+            || !reader.readBool(co.isCompleteDefinition)
+            || !reader.readBool(co.hasCppLayout)
+            || !reader.readValue(co.cppSize)
+            || !reader.readValue(co.cppAlign)
             || !reader.readValue(methodCount)
             || methodCount > 4096u
             || !reader.readValue(baseCtorCount)
@@ -2583,6 +2619,11 @@ void SaveDiskCache(const u64 keyHash, const CachedTraitResolution& cached, MetaA
         writer.writeBool(co.emitsBraceFieldInit);
         writer.writeBool(co.isEqualitySwitch);
         writer.writeBool(co.isNonThreadSafeContainer);
+        writer.writeBool(co.isAutoSlangStruct);
+        writer.writeBool(co.isCompleteDefinition);
+        writer.writeBool(co.hasCppLayout);
+        writer.writeValue(co.cppSize);
+        writer.writeValue(co.cppAlign);
         writer.writeValue(static_cast<u32>(co.methods.size()));
         writer.writeValue(static_cast<u32>(co.baseConstructors.size()));
         writer.writeValue(static_cast<u32>(co.implicitConversions.size()));
@@ -2681,6 +2722,7 @@ void ApplyOutcomeToTranslationUnit(
         ClassDecl* cls = classes[ci];
         const CachedClassOutcome& co = outcome.classOutcomes[ci];
         if(co.resolved){
+            cls->isExternLayoutResolved = co.isCompleteDefinition;
             cls->isArenaOwner = co.isArenaOwner;
             cls->arenaCtorMode = co.arenaCtorMode;
             cls->isAbstract = co.isAbstract;
@@ -2698,6 +2740,13 @@ void ApplyOutcomeToTranslationUnit(
             cls->emitsBraceFieldInit = co.emitsBraceFieldInit;
             cls->isEqualitySwitch = co.isEqualitySwitch;
             cls->isNonThreadSafeContainer = co.isNonThreadSafeContainer;
+            if(co.isAutoSlangStruct){
+                cls->isSlangStruct = true;
+                if(co.hasCppLayout){
+                    cls->totalSize = static_cast<usize>(co.cppSize);
+                    cls->totalAlign = static_cast<usize>(co.cppAlign);
+                }
+            }
 
             cls->externBaseConstructors.clear();
             cls->externBaseConstructors.reserve(co.baseConstructors.size());
@@ -3122,6 +3171,7 @@ void RunClangTraitProbe(
             const u64 flags = classFlags[ci];
             if((flags & s_ProbeFlagResolvedComplete) != 0u){
                 co.resolved = true;
+                co.isCompleteDefinition = true;
                 co.isAbstract = (flags & s_ProbeFlagAbstract) != 0u;
                 co.isPolymorphicBase = (flags & s_ProbeFlagPolymorphicBase) != 0u;
                 co.isEmptyBase = (flags & s_ProbeFlagEmptyBase) != 0u;
@@ -3159,6 +3209,26 @@ void RunClangTraitProbe(
                 co.isBorrowView = !co.isAbstract && !co.isPolymorphicBase && co.isCopyConstructible && HasBorrowViewMemberRecursive(arena, recCursor, fieldVisited);
                 fieldVisited.clear();
                 co.isNonThreadSafeContainer = IsNonThreadSafeRecordRecursive(arena, recCursor, fieldVisited);
+                if(cls->isExtern
+                    && !cls->isSlangExtern
+                    && cls->templateParams.empty()
+                    && cls->implementedInterfaces.empty()
+                    && !cls->concreteBase
+                    && cls->methods.empty()
+                    && !cls->fields.empty()
+                    && co.isBinarySerializable
+                    && !co.isAbstract
+                    && !co.isPolymorphicBase)
+                {
+                    u64 cppSize = 0u;
+                    u64 cppAlign = 1u;
+                    if(VerifyExternClassSlangStructLayout(arena, recCursor, *cls, cppSize, cppAlign)){
+                        co.isAutoSlangStruct = true;
+                        co.hasCppLayout = true;
+                        co.cppSize = cppSize;
+                        co.cppAlign = cppAlign;
+                    }
+                }
                 CollectBaseConstructorsAndConversions(arena, recCursor, co.isPolymorphicBase, co);
             }
             else if((flags & s_ProbeFlagResolvedIncomplete) != 0u){

@@ -34,10 +34,6 @@ class GpuBarrierCallbackContext{
         this.state = state;
         this.taskIndex = taskIndex;
     }
-    public b8 recorded(in Optional<in CommandListResourceStateHandoff> finalState){
-        this.recordInvocation();
-        return true;
-    }
     public b8 accepted(in QueueSubmissionToken token){
         if(token.value != s_GpuBarrierAcceptedTokenValue)
             return false;
@@ -51,14 +47,8 @@ class GpuBarrierCallbackContext{
     }
 }
 
-GpuTaskGraphTaskRecordedCallback MakeBarrierCallback(in GpuTaskGraphTaskRecordedCallback kind, in GpuTaskId task, mut GpuBarrierCallbackContext context){
-    return MakeGpuTaskRecordedCallback(task, context);
-}
 GpuTaskGraphTaskAcceptedCallback MakeBarrierCallback(in GpuTaskGraphTaskAcceptedCallback kind, in GpuTaskId task, mut GpuBarrierCallbackContext context){
     return MakeGpuTaskAcceptedCallback(task, context);
-}
-b8 InvokeBarrierCallback(in GpuTaskGraphTaskRecordedCallback callback){
-    return callback.notify(Optional<in CommandListResourceStateHandoff>());
 }
 b8 InvokeBarrierCallback(in GpuTaskGraphTaskAcceptedCallback callback){
     QueueSubmissionToken token;
@@ -1377,11 +1367,10 @@ b8 GpuBarrier_PrepareCallbackGraph(
     return tasks.size() == taskCount;
 }
 
-void GpuBarrier_CheckReorderedBindingsForKind(
+void GpuBarrier_CheckReorderedBindings(
     mut TestArena testArena,
     mut ScratchStorage scratch,
-    in usize callbackCount,
-    in b8 recordedKind
+    in usize callbackCount
 ){
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     SingleQueueCompile compilation = SingleQueueCompile(testArena);
@@ -1391,17 +1380,13 @@ void GpuBarrier_CheckReorderedBindingsForKind(
     const GpuCompiledGraphReadView plan = GpuCompiledGraphReadView(compilation.compiledGraph);
     ASSERT_LT(plan.packetCount(), tasks.size());
 
-    if(recordedKind)
-        CheckReorderedCallbackBindings<GpuTaskGraphTaskRecordedCallback>(declarations, plan, tasks, callbackCount, scratch);
-    else
-        CheckReorderedCallbackBindings<GpuTaskGraphTaskAcceptedCallback>(declarations, plan, tasks, callbackCount, scratch);
+    CheckReorderedCallbackBindings<GpuTaskGraphTaskAcceptedCallback>(declarations, plan, tasks, callbackCount, scratch);
 }
 
-void GpuBarrier_CheckInvalidBindingsForKind(
+void GpuBarrier_CheckInvalidBindings(
     mut TestArena testArena,
     mut ScratchStorage scratch,
-    in usize callbackCount,
-    in b8 recordedKind
+    in usize callbackCount
 ){
     GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
     SingleQueueCompile compilation = SingleQueueCompile(testArena);
@@ -1415,10 +1400,7 @@ void GpuBarrier_CheckInvalidBindingsForKind(
         plan.packetIdAt(plan.packetCount() - s_GpuBarrierExcludedPacketCount - 1u)
     );
 
-    if(recordedKind)
-        CheckInvalidCallbackBindings<GpuTaskGraphTaskRecordedCallback>(declarations, plan, range, tasks, callbackCount, scratch);
-    else
-        CheckInvalidCallbackBindings<GpuTaskGraphTaskAcceptedCallback>(declarations, plan, range, tasks, callbackCount, scratch);
+    CheckInvalidCallbackBindings<GpuTaskGraphTaskAcceptedCallback>(declarations, plan, range, tasks, callbackCount, scratch);
 }
 
 void VerifyGpuBarrier_ReversedBindingsInvokeInMergedCompiledTaskOrderWithoutLookupAllocation(){
@@ -1428,9 +1410,7 @@ void VerifyGpuBarrier_ReversedBindingsInvokeInMergedCompiledTaskOrderWithoutLook
     counts[0u] = s_GpuBarrierInlineCount;
     counts[1u] = s_GpuBarrierIndexedCount;
     for(in usize count : counts){
-        GpuBarrier_CheckReorderedBindingsForKind(testArena, scratch, count, true);
-        ASSERT_FALSE(TestHasFatalFailure());
-        GpuBarrier_CheckReorderedBindingsForKind(testArena, scratch, count, false);
+        GpuBarrier_CheckReorderedBindings(testArena, scratch, count);
         ASSERT_FALSE(TestHasFatalFailure());
     }
 }
@@ -1442,9 +1422,7 @@ void VerifyGpuBarrier_FailedAdmissionClearsPriorBindingsForBothLookupPaths(){
     counts[0u] = s_GpuBarrierInlineCount;
     counts[1u] = s_GpuBarrierIndexedCount;
     for(in usize count : counts){
-        GpuBarrier_CheckInvalidBindingsForKind(testArena, scratch, count, true);
-        ASSERT_FALSE(TestHasFatalFailure());
-        GpuBarrier_CheckInvalidBindingsForKind(testArena, scratch, count, false);
+        GpuBarrier_CheckInvalidBindings(testArena, scratch, count);
         ASSERT_FALSE(TestHasFatalFailure());
     }
 }

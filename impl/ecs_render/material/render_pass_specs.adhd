@@ -1,0 +1,64 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <impl/assets_material/cook_types.adhd>
+#include <impl/assets_material/types.adhd>
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const Name s_RenderSharedMeshShaderAssetName = "impl/ecs_render/mesh/shared_ms/mesh";
+const StringView s_RenderDeferredBxdfInterfaceName = "INwbDeferredBxdf";
+const StringView s_RenderMaterialSurfaceProviderInterfaceName = "INwbMaterialSurfaceProvider";
+const StringView s_RenderMaterialGeneratedPixelShaderNamePrefix = "generated/material_ps/";
+const StringView s_RenderAvboitAccumulatePixelShaderGeneratedPrefix = "generated/avboit_accumulate_ps/";
+const StringView s_RenderAvboitOccupancyPixelShaderGeneratedPrefix = "generated/avboit_occupancy_ps/";
+const StringView s_RenderAvboitExtinctionPixelShaderGeneratedPrefix = "generated/avboit_extinction_ps/";
+const StringView s_RenderMaterialGeneratedPixelShaderAuthoringHeader = "impl/ecs_render/mesh/material_ps_authoring.adhd";
+const StringView s_RenderAvboitAccumulateAuthoringHeader = "impl/ecs_render/avboit/accumulate_ps_authoring.adhd";
+const StringView s_RenderAvboitOccupancyAuthoringHeader = "impl/ecs_render/avboit/occupancy_ps_authoring.adhd";
+const StringView s_RenderAvboitExtinctionAuthoringHeader = "impl/ecs_render/avboit/extinction_ps_authoring.adhd";
+const StringView s_RenderMaterialGBufferPipelineClass = "NwbMaterialGBufferPipeline";
+const StringView s_RenderAvboitAccumulatePipelineClass = "NwbAvboitAccumulatePipeline";
+const StringView s_RenderAvboitOccupancyPipelineClass = "NwbAvboitOccupancyPipeline";
+const StringView s_RenderAvboitExtinctionPipelineClass = "NwbAvboitExtinctionPipeline";
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+MaterialPixelShaderPassSpec RenderMaterialShaderPassSpec(in MaterialPixelPass pass){
+    MaterialPixelShaderPassSpec spec;
+    spec.surfaceInterface = s_RenderMaterialSurfaceProviderInterfaceName;
+    spec.stage = ShaderType::PixelStage;
+    if(pass == MaterialPixelPass::Surface){
+        spec.authoring = s_RenderMaterialGeneratedPixelShaderAuthoringHeader;
+        spec.pipelineClass = s_RenderMaterialGBufferPipelineClass;
+        spec.prefix = s_RenderMaterialGeneratedPixelShaderNamePrefix;
+        spec.passLabel = "";
+    }
+    else if(pass == MaterialPixelPass::Accumulate){
+        spec.authoring = s_RenderAvboitAccumulateAuthoringHeader;
+        spec.pipelineClass = s_RenderAvboitAccumulatePipelineClass;
+        spec.prefix = s_RenderAvboitAccumulatePixelShaderGeneratedPrefix;
+        spec.passLabel = s_MaterialAvboitAccumulatePassLabel;
+    }
+    else if(pass == MaterialPixelPass::Occupancy){
+        spec.authoring = s_RenderAvboitOccupancyAuthoringHeader;
+        spec.pipelineClass = s_RenderAvboitOccupancyPipelineClass;
+        spec.prefix = s_RenderAvboitOccupancyPixelShaderGeneratedPrefix;
+        spec.passLabel = s_MaterialAvboitOccupancyPassLabel;
+    }
+    else{
+        spec.authoring = s_RenderAvboitExtinctionAuthoringHeader;
+        spec.pipelineClass = s_RenderAvboitExtinctionPipelineClass;
+        spec.prefix = s_RenderAvboitExtinctionPixelShaderGeneratedPrefix;
+        spec.passLabel = s_MaterialAvboitExtinctionPassLabel;
+    }
+    return spec;
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

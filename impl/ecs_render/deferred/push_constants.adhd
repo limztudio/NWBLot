@@ -12,9 +12,9 @@
 [align(4)]
 class DeferredCompositePushConstants{
     public GpuConstant<DeferredBindlessResourceSlots> resourceSlots;
-    public u32 refractionResources = 0u;
-    public u32 opaqueReflectionSlot = s_ShaderDeferredInvalidHeapSlot;
-    public u32 glassReflectionSlot = s_ShaderDeferredInvalidHeapSlot;
+    public u32 refractionEnabled = 0u;
+    public GpuTexture2D<f32x4> opaqueReflection;
+    public GpuTexture2D<f32x4> glassReflection;
     public u32 reflectionDebugView = 0u;
 }
 

@@ -5,11 +5,11 @@
 #include "sw_binding_slots.adhd"
 #include "impl/ecs_render/bvh/constants.adhd"
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
-#include "impl/ecs_render/raytrace/material_context_slots.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "sw_shadow_intersect.adhd"
 #include "sw_shadow_geometry.adhd"
 #include "shadow_surface.adhd"
-#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #include "shadow_integrate.adhd"
 
 
@@ -43,11 +43,11 @@ void NwbSwShadowLoadTrianglePositions(
     mut VectorSingle v2
 ){
     const u32 indexBase = triangle * s_RaytraceTriangleCornerCount;
-    const GpuBuffer<u32> indexBuffer = NwbHeapRtIndices(material.indexSlot);
+    const GpuBuffer<u32> indexBuffer = material.indices;
     const u32 i0 = indexBuffer[indexBase + 0u];
     const u32 i1 = indexBuffer[indexBase + 1u];
     const u32 i2 = indexBuffer[indexBase + 2u];
-    const GpuBuffer<f32x3u> positionBuffer = NwbHeapRtPositions(material.positionSlot);
+    const GpuBuffer<f32x3u> positionBuffer = material.positions;
     v0 = VectorSingle(positionBuffer[i0], 0.0f);
     v1 = VectorSingle(positionBuffer[i1], 0.0f);
     v2 = VectorSingle(positionBuffer[i2], 0.0f);
@@ -110,8 +110,8 @@ b8 NwbSwShadowInstanceBlockedOpaque<const b8 skipCsg>(
     in f32 tMin,
     in f32 tMax
 ){
-    const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(contextSlots.sceneInstances)[instanceIndex];
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(contextSlots.instanceMaterial)[instanceIndex];
+    const NwbSwBvhInstance instance = contextSlots.sceneInstances[instanceIndex];
+    const NwbRtInstanceMaterial material = contextSlots.instanceMaterial[instanceIndex];
     if(skipCsg && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
         return false;
     if((material.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u)
@@ -123,13 +123,13 @@ b8 NwbSwShadowInstanceBlockedOpaque<const b8 skipCsg>(
     VectorSingle minBias = VectorSingle(0.0f);
     VectorSingle maxBias = VectorSingle(0.0f);
     NwbSwShadowRayBiases(origin, direction, invDir, minBias, maxBias);
-    const NwbSwShadowWoopRay woopRay = NwbSwShadowMakeWoopRay(origin, direction);
+    const NwbWoopRay woopRay = NwbMakeWoopRay(origin, direction);
 
     Array<u32, s_ShaderSwShadowMeshStackSize> stack;
     stack[0u] = 0u;
     u32 stackPointer = 0u;
 
-    const GpuBuffer<NwbBvhNode> meshNodes = NwbHeapBvhNodes(material.nodeSlot);
+    const GpuBuffer<NwbBvhNode> meshNodes = material.nodes;
     NwbBvhNode node = meshNodes[0u];
     if(!NwbSwShadowRayAabbFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f)))
         return false;
@@ -174,7 +174,7 @@ b8 NwbSwShadowInstanceBlockedOpaque<const b8 skipCsg>(
 }
 
 b8 NwbSwShadowOpaqueBlocked<const b8 skipCsg>(
-    in u32 materialContextSlotsHeapSlot,
+    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
     in u32 instanceCount,
     in VectorSingle origin,
     in VectorSingle direction,
@@ -184,7 +184,7 @@ b8 NwbSwShadowOpaqueBlocked<const b8 skipCsg>(
     if(instanceCount == 0u)
         return false;
 
-    const NwbRayTraceMaterialContextSlots contextSlots = NwbHeapMaterialContextSlots(materialContextSlotsHeapSlot);
+    const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
     VectorSingle invDir = VectorSingle(0.0f);
     VectorSingle minBias = VectorSingle(0.0f);
     VectorSingle maxBias = VectorSingle(0.0f);
@@ -194,7 +194,7 @@ b8 NwbSwShadowOpaqueBlocked<const b8 skipCsg>(
     stack[0u] = 0u;
     u32 stackPointer = 0u;
 
-    const GpuBuffer<NwbBvhNode> sceneNodes = NwbHeapBvhNodes(contextSlots.sceneBvhNodes);
+    const GpuBuffer<NwbBvhNode> sceneNodes = contextSlots.sceneBvhNodes;
     NwbBvhNode node = sceneNodes[0u];
     if(!NwbSwShadowRayAabbFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f)))
         return false;
@@ -243,8 +243,8 @@ NwbShadowInstanceStatus NwbSwShadowInstanceOptics<const u32 occluder, const b8 s
     in f32 tMax,
     mut NwbShadowInstanceOptics optics
 ){
-    const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(contextSlots.sceneInstances)[instanceIndex];
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(contextSlots.instanceMaterial)[instanceIndex];
+    const NwbSwBvhInstance instance = contextSlots.sceneInstances[instanceIndex];
+    const NwbRtInstanceMaterial material = contextSlots.instanceMaterial[instanceIndex];
     if(skipCsg && (material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
         return NwbShadowInstanceStatus::NoIntersection;
 
@@ -260,13 +260,13 @@ NwbShadowInstanceStatus NwbSwShadowInstanceOptics<const u32 occluder, const b8 s
     VectorSingle minBias = VectorSingle(0.0f);
     VectorSingle maxBias = VectorSingle(0.0f);
     NwbSwShadowRayBiases(origin, direction, invDir, minBias, maxBias);
-    const NwbSwShadowWoopRay woopRay = NwbSwShadowMakeWoopRay(origin, direction);
+    const NwbWoopRay woopRay = NwbMakeWoopRay(origin, direction);
 
     Array<u32, s_ShaderSwShadowMeshStackSize> stack;
     stack[0u] = 0u;
     u32 stackPointer = 0u;
 
-    const GpuBuffer<NwbBvhNode> meshNodes = NwbHeapBvhNodes(material.nodeSlot);
+    const GpuBuffer<NwbBvhNode> meshNodes = material.nodes;
     NwbBvhNode node = meshNodes[0u];
     if(!NwbSwShadowRayAabbFma(invDir, minBias, maxBias, tMin, tMax, VectorSingle(node.aabbMin, 0.0f), VectorSingle(node.aabbMax, 0.0f)))
         return NwbShadowInstanceStatus::NoIntersection;
@@ -278,15 +278,15 @@ NwbShadowInstanceStatus NwbSwShadowInstanceOptics<const u32 occluder, const b8 s
             VectorSingle v1 = VectorSingle(0.0f);
             VectorSingle v2 = VectorSingle(0.0f);
             NwbSwShadowLoadTrianglePositions(material, triangle, v0, v1, v2);
-            const NwbSwShadowTriangleHit triangleHit = NwbSwShadowRayTriangleWoop(woopRay, tMin, tMax, v0, v1, v2);
+            const NwbRayTriangleHit triangleHit = NwbSwShadowRayTriangleWoop(woopRay, tMin, tMax, v0, v1, v2);
             if(triangleHit.hit){
                 if(!transparent)
                     return NwbShadowInstanceStatus::OpaqueBlocked;
 
                 const u32 attributeBase = triangle * s_RaytraceTriangleCornerCount;
-                const NwbRayTraceVertexAttrib a0 = NwbSwShadowLoadVertexAttrib(material.attributeSlot, attributeBase);
-                const NwbRayTraceVertexAttrib a1 = NwbSwShadowLoadVertexAttrib(material.attributeSlot, attributeBase + 1u);
-                const NwbRayTraceVertexAttrib a2 = NwbSwShadowLoadVertexAttrib(material.attributeSlot, attributeBase + 2u);
+                const NwbRayTraceVertexAttrib a0 = NwbSwShadowLoadVertexAttrib(material.attributes, attributeBase);
+                const NwbRayTraceVertexAttrib a1 = NwbSwShadowLoadVertexAttrib(material.attributes, attributeBase + 1u);
+                const NwbRayTraceVertexAttrib a2 = NwbSwShadowLoadVertexAttrib(material.attributes, attributeBase + 2u);
                 const VectorSingle n0 = VectorSingle(cast<f32>(a0.normal.x), cast<f32>(a0.normal.y), cast<f32>(a0.normal.z), 0.0f);
                 const VectorSingle n1 = VectorSingle(cast<f32>(a1.normal.x), cast<f32>(a1.normal.y), cast<f32>(a1.normal.z), 0.0f);
                 const VectorSingle n2 = VectorSingle(cast<f32>(a2.normal.x), cast<f32>(a2.normal.y), cast<f32>(a2.normal.z), 0.0f);
@@ -307,7 +307,7 @@ NwbShadowInstanceStatus NwbSwShadowInstanceOptics<const u32 occluder, const b8 s
                 hit.worldPosition = (VectorSingle(worldOrigin.xyz, 0.0f) + VectorSingle(worldDirection.xyz, 0.0f) * triangleHit.t).xyz;
                 hit.rayDirection = VectorSingle(worldDirection.xyz, 0.0f).xyz;
 
-                const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, contextSlots.meshInstances, contextSlots.materialTyped, 0u);
+                const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(hit, contextSlots.meshInstances.slot, contextSlots.materialTyped.slot, 0u);
                 const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(hit, materialContext);
                 const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);
                 const VectorSingle geometricNormal = VectorSingle(Cross((v1 - v0).xyz, (v2 - v0).xyz).xyz, 0.0f);
@@ -375,7 +375,7 @@ void NwbSwShadowInstanceOccluded<const u32 occluder, const b8 skipCsg>(
 }
 
 void NwbSwShadowOccluded<const u32 occluder, const b8 skipCsg>(
-    in u32 materialContextSlotsHeapSlot,
+    in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
     in u32 instanceCount,
     in VectorSingle origin,
     in VectorSingle direction,
@@ -384,7 +384,7 @@ void NwbSwShadowOccluded<const u32 occluder, const b8 skipCsg>(
     mut NwbShadowVisibilityAccumulator acc
 ){
     if(occluder == s_ShaderSwShadowOccluderOpaque){
-        if(NwbSwShadowOpaqueBlocked<skipCsg>(materialContextSlotsHeapSlot, instanceCount, origin, direction, tMin, tMax))
+        if(NwbSwShadowOpaqueBlocked<skipCsg>(materialContextSlots, instanceCount, origin, direction, tMin, tMax))
             acc.transmittance = f16x3(0.0h, 0.0h, 0.0h);
         return;
     }
@@ -392,7 +392,7 @@ void NwbSwShadowOccluded<const u32 occluder, const b8 skipCsg>(
     if(instanceCount == 0u)
         return;
 
-    const NwbRayTraceMaterialContextSlots contextSlots = NwbHeapMaterialContextSlots(materialContextSlotsHeapSlot);
+    const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
     VectorSingle invDir = VectorSingle(0.0f);
     VectorSingle minBias = VectorSingle(0.0f);
     VectorSingle maxBias = VectorSingle(0.0f);
@@ -402,7 +402,7 @@ void NwbSwShadowOccluded<const u32 occluder, const b8 skipCsg>(
     stack[0u] = 0u;
     u32 stackPointer = 0u;
 
-    const GpuBuffer<NwbBvhNode> sceneNodes = NwbHeapBvhNodes(contextSlots.sceneBvhNodes);
+    const GpuBuffer<NwbBvhNode> sceneNodes = contextSlots.sceneBvhNodes;
     NwbBvhNode node = sceneNodes[0u];
     if(occluder == s_ShaderSwShadowOccluderTransparent && !NwbBvhNodeContainsTransparentOccluder(node))
         return;

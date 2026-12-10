@@ -25,13 +25,13 @@ target_link_libraries(nwb_loader PUBLIC nwb_perf nwb_telemetry nwb_loader_runtim
 target_link_libraries(nwb_loader PRIVATE nwb_assets nwb_common nwb_crash nwb_alloc nwb_filesystem nwb_frame nwb_graphics nwb_shader_archive nwb_logclient nwb::cli11_headers)
 
 if(TARGET nwb_assets_shader_cook)
+    set_property(GLOBAL APPEND PROPERTY _NWB_ADHD_SHADER_LIST_CONSUMERS nwb_loader)
     target_link_libraries(nwb_loader PRIVATE $<$<NOT:$<CONFIG:fin>>:nwb_assets_shader_cook>)
     target_compile_definitions(nwb_loader PRIVATE
         $<$<NOT:$<CONFIG:fin>>:NWB_SHADER_HOT_RELOAD_ENABLED=1>
         $<$<NOT:$<CONFIG:fin>>:NWB_SHADER_HOT_RELOAD_REPO_ROOT="${PROJECT_SOURCE_DIR}">
         $<$<NOT:$<CONFIG:fin>>:NWB_SHADER_HOT_RELOAD_LIST_PATH="${CMAKE_BINARY_DIR}/adhd_shaders.list">
         $<$<NOT:$<CONFIG:fin>>:NWB_SHADER_HOT_RELOAD_INCLUDES_PATH="${CMAKE_BINARY_DIR}/adhd_shader_includes.list">
-        $<$<NOT:$<CONFIG:fin>>:NWB_SHADER_HOT_RELOAD_PLANNED_MACROS_PATH="${CMAKE_BINARY_DIR}/adhd_shader_planned_macros.list">
     )
 endif()
 

@@ -9,6 +9,8 @@ import math
 from pathlib import Path
 import struct
 
+from smoke_vec3 import cross, sub
+
 PROJECT_NWB = b"""project asset;\r
 \r
 asset.start_scene = "project/scenes/main";\r
@@ -56,16 +58,6 @@ def read_array(text, key):
     raise ValueError(f"unterminated source array: {key}")
 
 
-def subtract(left, right):
-    return tuple(a - b for a, b in zip(left, right))
-
-
-def cross(left, right):
-    return (left[1] * right[2] - left[2] * right[1],
-            left[2] * right[0] - left[0] * right[2],
-            left[0] * right[1] - left[1] * right[0])
-
-
 def select_closed_triangles(positions, references, indices):
     positions = [tuple(struct.unpack("f", struct.pack("f", value))[0] for value in row) for row in positions]
     if any(len(row) != 3 or not all(math.isfinite(value) for value in row) for row in positions):
@@ -91,7 +83,7 @@ def select_closed_triangles(positions, references, indices):
     degenerate = set()
     for index, triangle in enumerate(triangles):
         a, b, c = (positions[vertex] for vertex in triangle)
-        if len(set(triangle)) != 3 or cross(subtract(b, a), subtract(c, a)) == (0.0, 0.0, 0.0):
+        if len(set(triangle)) != 3 or cross(sub(b, a), sub(c, a)) == (0.0, 0.0, 0.0):
             degenerate.add(index)
         for first, second in zip(triangle, triangle[1:] + triangle[:1]):
             edges[min(first, second), max(first, second)].append((index, first < second))
@@ -116,7 +108,7 @@ def select_closed_triangles(positions, references, indices):
         origin = positions[triangles[rows[0]][0]]
         volumes = []
         for index in rows:
-            a, b, c = (subtract(positions[vertex], origin) for vertex in triangles[index])
+            a, b, c = (sub(positions[vertex], origin) for vertex in triangles[index])
             normal = cross(b, c)
             volumes.append(sum(value * direction for value, direction in zip(a, normal)))
         volume = math.fsum(volumes)

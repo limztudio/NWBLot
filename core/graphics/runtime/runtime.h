@@ -40,7 +40,6 @@ class GraphicsRuntime{
 public:
     using PointerScaleChangedCallback = void(*)(void* userData, f32 scaleX, f32 scaleY);
     using ShaderInvalidationListener = ::InplaceFunction<64u, u32(Name)>;
-    using ShaderFallbackInvalidationListener = ::InplaceFunction<64u, void(Name)>;
 
 
 private:
@@ -51,9 +50,7 @@ private:
 #if !defined(NWB_FINAL)
     struct ShaderInvalidationListenerEntry{
         u64 id = 0u;
-        b8 isFallback = false;
         ShaderInvalidationListener primary;
-        ShaderFallbackInvalidationListener fallback;
     };
 #endif
 
@@ -65,15 +62,13 @@ private:
 
 
 public:
-    GraphicsRuntime(GraphicsAllocator& allocator, CpuTaskScheduler& cpuScheduler, GpuTaskScheduler& gpuTasks, Perf::TimingSink& gpuTiming)
-        : GraphicsRuntime(allocator, cpuScheduler, gpuTasks, gpuTiming, nullptr)
-    {}
-    GraphicsRuntime(GraphicsAllocator& allocator, CpuTaskScheduler& cpuScheduler, GpuTaskScheduler& gpuTasks, Perf::TimingSink& gpuTiming, Perf::TimingSink* cpuTiming);
+    GraphicsRuntime(GraphicsAllocator& allocator, CpuTaskScheduler& cpuScheduler, GpuTaskScheduler& gpuTasks, Perf::TimingSink& gpuTiming, Perf::TimingSink* cpuTiming = nullptr);
     ~GraphicsRuntime()noexcept(false);
 
 
 public:
     b8 init(const Common::FrameData& data);
+    b8 initHeadless();
     b8 setDebugRuntimeEnabled(b8 enabled)noexcept;
     b8 setHardwareRayTracingPolicy(HardwareRayTracingPolicy::Enum policy)noexcept;
     b8 setAsyncComputeLaneEnabled(b8 enabled)noexcept;
@@ -192,15 +187,6 @@ public:
         return 0u;
 #endif
     }
-    template<typename Listener>
-    [[nodiscard]] u64 registerShaderFallbackInvalidationListener(Listener&& listener){
-#if !defined(NWB_FINAL)
-        return registerShaderFallbackInvalidationListenerImpl(ShaderFallbackInvalidationListener(Forward<Listener>(listener)));
-#else
-        (void)listener;
-        return 0u;
-#endif
-    }
     void unregisterShaderInvalidationListener(u64 listenerId)noexcept;
     u32 notifyShaderInvalidated(Name shaderAssetId);
 
@@ -208,10 +194,10 @@ public:
 private:
 #if !defined(NWB_FINAL)
     [[nodiscard]] u64 registerShaderInvalidationListenerImpl(ShaderInvalidationListener&& listener);
-    [[nodiscard]] u64 registerShaderFallbackInvalidationListenerImpl(ShaderFallbackInvalidationListener&& listener);
 #endif
     [[nodiscard]] Expected<void, CpuTaskAdmissionError::Enum> renderWithPhaseTiming(CpuTimingPhaseBatch* phaseTiming);
     b8 animateRenderPresentInternal(CpuTimingPhaseBatch* phaseTiming);
+    [[nodiscard]] b8 initializeBackendInstanceAndDevice();
     [[nodiscard]] b8 registerCpuTimingScopes();
     [[nodiscard]] b8 resizeBackBuffer(u32 width, u32 height);
 

@@ -24,30 +24,11 @@ const u32 s_CsgShadowFlagHwCompose = s_ShaderCsgShadowFlagHwCompose;
 const u32 s_CsgShadowFlagEnabled = s_ShaderCsgShadowFlagEnabled;
 const u32 s_CsgShadowFlagCurrentReceiverCaps = s_ShaderCsgShadowFlagCurrentReceiverCaps;
 
-static_assert(size_of<LightSpaceCsgInstanceGpu>() == s_ShaderCsgRayInstanceBytes);
-static_assert(offset_of<LightSpaceCsgInstanceGpu>(runtimeBoundsSlot) == size_of<f32x3x4>());
-static_assert(offset_of<LightSpaceCsgInstanceGpu>(localMin) == size_of<f32x3x4>() + size_of<u32>() * 4u);
-static_assert(is_standard_layout<LightSpaceCsgInstanceGpu>());
-static_assert(is_trivially_copyable<LightSpaceCsgInstanceGpu>());
-static_assert(size_of<NwbCsgRayInstance>() == s_ShaderCsgRayInstanceBytes);
-static_assert(size_of<NwbCsgRayInstance>() == size_of<LightSpaceCsgInstanceGpu>());
 static_assert(is_standard_layout<NwbCsgRayInstance>());
 static_assert(is_trivially_copyable<NwbCsgRayInstance>());
-static_assert(offset_of<NwbCsgRayInstance>(worldToObjectRow1) == s_ShaderCsgRayInstanceRow1Offset);
-static_assert(offset_of<NwbCsgRayInstance>(worldToObjectRow2) == s_ShaderCsgRayInstanceRow2Offset);
-static_assert(offset_of<NwbCsgRayInstance>(runtimeBoundsSlot) == s_ShaderCsgRayInstanceTailOffset);
-static_assert(offset_of<NwbCsgRayInstance>(primitiveCount) == s_ShaderCsgRayInstanceTailOffset + size_of<u32>());
-static_assert(offset_of<NwbCsgRayInstance>(meshRootSlot) == s_ShaderCsgRayInstanceTailOffset + size_of<u32>() * 2u);
-static_assert(offset_of<NwbCsgRayInstance>(padding) == s_ShaderCsgRayInstanceTailOffset + size_of<u32>() * 3u);
-static_assert(offset_of<NwbCsgRayInstance>(localMin) == s_ShaderCsgRayInstanceLocalMinOffset);
-static_assert(offset_of<NwbCsgRayInstance>(localMax) == s_ShaderCsgRayInstanceLocalMinOffset + s_ShaderCsgRayLaneBytes);
-static_assert(offset_of<NwbCsgRayInstance>(runtimeBoundsSlot) == offset_of<LightSpaceCsgInstanceGpu>(runtimeBoundsSlot));
-static_assert(offset_of<NwbCsgRayInstance>(primitiveCount) == offset_of<LightSpaceCsgInstanceGpu>(primitiveCount));
-static_assert(offset_of<NwbCsgRayInstance>(meshRootSlot) == offset_of<LightSpaceCsgInstanceGpu>(meshRootSlot));
-static_assert(offset_of<NwbCsgRayInstance>(padding) == offset_of<LightSpaceCsgInstanceGpu>(padding));
-static_assert(offset_of<NwbCsgRayInstance>(localMin) == offset_of<LightSpaceCsgInstanceGpu>(localMin));
-static_assert(offset_of<NwbCsgRayInstance>(localMax) == offset_of<LightSpaceCsgInstanceGpu>(localMax));
-static_assert(size_of<LightSpaceCsgContextHeader>() == s_ShaderCsgRayContextBytes);
+static_assert(is_standard_layout<NwbCsgRayContextHeader>());
+static_assert(is_trivially_copyable<NwbCsgRayContextHeader>());
+static_assert(offset_of<NwbCsgRayContextHeader>(rayFailureFlags) == s_CsgShadowRayFailureOffset);
 static_assert(size_of<u32>() == s_ShaderCsgRayMembershipWordBytes);
 
 
@@ -57,7 +38,7 @@ static_assert(size_of<u32>() == s_ShaderCsgRayMembershipWordBytes);
 class LightSpaceCsgState{
     public CsgShadowSnapshot snapshot;
     public Vector<CsgShadowReceiverInput> receivers;
-    public Vector<LightSpaceCsgInstanceGpu> instances;
+    public Vector<NwbCsgRayInstance> instances;
     public Vector<u32> instanceEntityIds;
     public Vector<BufferHandle> dynamicBounds;
     public Vector<u8> bytes;
@@ -188,25 +169,22 @@ void AppendLightSpaceCsgReceiverWithBounds(
     receiver.worldMax = f32x4(worldMax);
     state.receivers.push_back(receiver);
 
-    const b8 hasRuntimeBounds = mesh.runtimeLocalBoundsBuffer.valid() && mesh.runtimeLocalBoundsHeapHandle.valid();
-    u32 runtimeSlot = s_LightSpaceInvalidGpuDescriptorSlot;
-    if(hasRuntimeBounds){
+    GpuBuffer<NwbRuntimeMeshBounds> runtimeBounds;
+    if(mesh.runtimeLocalBoundsBuffer.valid() && mesh.runtimeLocalBoundsHeapHandle.valid()){
         state.dynamicBounds.push_back(mesh.runtimeLocalBoundsBuffer);
-        runtimeSlot = mesh.runtimeLocalBoundsHeapHandle.slot();
+        runtimeBounds = GpuBuffer<NwbRuntimeMeshBounds>(mesh.runtimeLocalBoundsHeapHandle.slot());
     }
-    u32 nodeSlot = s_LightSpaceInvalidGpuDescriptorSlot;
+    GpuBuffer<NwbBvhNode> swBvhNodes;
     if(mesh.swBvhNodeHeapHandle.valid())
-        nodeSlot = mesh.swBvhNodeHeapHandle.slot();
+        swBvhNodes = GpuBuffer<NwbBvhNode>(mesh.swBvhNodeHeapHandle.slot());
     state.instances.push_back(BuildLightSpaceCsgInstanceGpu(
         worldToObject,
         localMin,
         localMax,
         mesh.meshletPrimitiveIndexCount,
-        hasRuntimeBounds,
-        runtimeSlot,
+        runtimeBounds,
         state.hardware,
-        mesh.swBvhNodeHeapHandle.valid(),
-        nodeSlot
+        swBvhNodes
     ));
     state.instanceEntityIds.push_back(entity.id);
     state.solidTriangleMasks.push_back(mesh.solidTriangleWords);

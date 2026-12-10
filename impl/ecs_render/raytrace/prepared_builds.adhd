@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_shader/gpu_kernel_dispatcher.adhd>
 #include <impl/ecs_render/raytrace/graph_types.adhd>
 
 
@@ -43,9 +44,9 @@ class PreparedMeshSwBvhBuild{
     public RayTraceDescriptorHandle triangleIndexHeapHandle = RayTraceDescriptorHandle();
     public RayTraceDescriptorHandle nodeHeapHandle = RayTraceDescriptorHandle();
     public RayTraceDescriptorHandle parentHeapHandle = RayTraceDescriptorHandle();
-    public RayTraceDescriptorHandle sortKeysHeapHandle = RayTraceDescriptorHandle();
-    public RayTraceDescriptorHandle sortPayloadHeapHandle = RayTraceDescriptorHandle();
-    public RayTraceDescriptorHandle visitCounterHeapHandle = RayTraceDescriptorHandle();
+    public GpuTypedDescriptor<GpuBuffer<u32>> sortKeysHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> sortPayloadHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
+    public GpuTypedDescriptor<GpuBuffer<u32>> visitCounterHeapHandle = GpuTypedDescriptor<GpuBuffer<u32>>();
     public f32x3u aabbMin = f32x3u(0.0f, 0.0f, 0.0f);
     public f32x3u aabbMax = f32x3u(0.0f, 0.0f, 0.0f);
     public u64 runtimeMeshVersion = 0u;

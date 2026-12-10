@@ -83,7 +83,6 @@ class AvboitPreGraphTaskPayload{
     public TransparentCsgIntervalGraphSnapshot transparentCsgSnapshot;
     public b8 hasTransparentRenderers = false;
     public b8 transparentCsgStreamsUploaded = false;
-    public b8 transparentCsgMaterialGeometryStatesGraphOwned = false;
 
     public AvboitPreGraphTaskPayload(
         mut RendererAvboitSystem avboitSystemIn,
@@ -96,11 +95,8 @@ class AvboitPreGraphTaskPayload{
         this.timingTicket = timingTicketIn;
         this.transparentCsgIntervalsTiming = transparentCsgIntervalsTimingIn;
     }
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Graphics | GpuQueueCapability::Compute); }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const;
-    public void discarded(){
-        DiscardGpuTimingMeasure(this.transparentCsgIntervalsTiming);
-    }
+
+    public b8 record(mut CommandList commandList)const;
 }
 
 
@@ -132,11 +128,25 @@ class TransparentCsgIntervalRecordInputs{
         this.timingTicket = timingTicketIn;
         this.transparentCsgIntervalsTiming = transparentCsgIntervalsTimingIn;
     }
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const;
-    public void discarded(){
-        DiscardGpuTimingMeasure(this.transparentCsgIntervalsTiming);
-    }
+}
+
+b8 EvaluateTransparentCsgIntervalReadiness(
+    in b8 csgFrameBuffersUploaded,
+    in b8 hasFramebuffer,
+    in b8 hasReceiverSurfaceDrawItems,
+    in b8 hasCsgFrameWork,
+    in b8 drawBuffersReady,
+    in b8 csgResourcesReady,
+    in b8 receiverSurfaceDrawResourcesReady
+){
+    return csgFrameBuffersUploaded
+        && hasFramebuffer
+        && hasReceiverSurfaceDrawItems
+        && hasCsgFrameWork
+        && drawBuffersReady
+        && csgResourcesReady
+        && receiverSurfaceDrawResourcesReady
+    ;
 }
 
 

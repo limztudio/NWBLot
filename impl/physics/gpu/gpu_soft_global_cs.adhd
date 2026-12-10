@@ -2,258 +2,534 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "solver_body_helpers.adhd"
+#include "physics_common.adhd"
 #include "impl/physics/shared/subsystems_common.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#define NWB_PHYSICS_SUBSYS_PROFILE 1
-#include "gpu_subsystems_helpers.adhd"
+const u32 s_GpuSubsysWaveSlots = 16u;
+const u32 s_GpuSubsysWaveSlotsDoubled = 32u;
+
+[groupshared] Array<f32x3u, s_GpuSubsysWaveSlotsDoubled> s_SoftVec0;
+[groupshared] Array<f32x3u, s_GpuSubsysWaveSlotsDoubled> s_SoftVec1;
+[groupshared] Array<f32x3u, s_GpuSubsysWaveSlots> s_SoftVec2;
+[groupshared] Array<f32, s_GpuSubsysWaveSlots> s_SoftScalar0;
+
+void NwbPhysicsSubsysReduceShapeMatchWorkgroup(
+    in u32 gtid,
+    mut VectorSingle sumMassRelPos,
+    mut f32 sumMass,
+    mut VectorSingle sumR,
+    mut VectorSingle col0,
+    mut VectorSingle col1,
+    mut VectorSingle col2
+){
+    const VectorSingle wPos = WaveActiveSum(sumMassRelPos);
+    const f32 wMass = WaveActiveSum(sumMass);
+    const VectorSingle wSumR = WaveActiveSum(sumR);
+    const VectorSingle wCol0 = WaveActiveSum(col0);
+    const VectorSingle wCol1 = WaveActiveSum(col1);
+    const VectorSingle wCol2 = WaveActiveSum(col2);
+    const u32 laneCnt = WaveGetLaneCount();
+    if(laneCnt >= s_GpuWorkgroupSize){
+        sumMassRelPos = wPos;
+        sumMass = wMass;
+        sumR = wSumR;
+        col0 = wCol0;
+        col1 = wCol1;
+        col2 = wCol2;
+        return;
+    }
+    const u32 waveId = gtid / laneCnt;
+    const u32 numWaves = (s_GpuWorkgroupSize + laneCnt - 1u) / laneCnt;
+    if(WaveIsFirstLane() && waveId < s_GpuSubsysWaveSlots && (s_GpuSubsysWaveSlots + waveId) < s_GpuSubsysWaveSlotsDoubled){
+        s_SoftVec0[waveId] = wPos.xyz;
+        s_SoftScalar0[waveId] = wMass;
+        s_SoftVec2[waveId] = wSumR.xyz;
+        s_SoftVec0[s_GpuSubsysWaveSlots + waveId] = wCol0.xyz;
+        s_SoftVec1[waveId] = wCol1.xyz;
+        s_SoftVec1[s_GpuSubsysWaveSlots + waveId] = wCol2.xyz;
+    }
+    GroupMemoryBarrierWithGroupSync();
+    if(gtid == 0u){
+        VectorSingle accPos = VectorSingle(s_SoftVec0[0u], 0.0f);
+        f32 accMass = s_SoftScalar0[0u];
+        VectorSingle accSumR = VectorSingle(s_SoftVec2[0u], 0.0f);
+        VectorSingle accCol0 = VectorSingle(s_SoftVec0[s_GpuSubsysWaveSlots], 0.0f);
+        VectorSingle accCol1 = VectorSingle(s_SoftVec1[0u], 0.0f);
+        VectorSingle accCol2 = VectorSingle(s_SoftVec1[s_GpuSubsysWaveSlots], 0.0f);
+        const u32 cap = Min(numWaves, s_GpuSubsysWaveSlots);
+        for(u32 wi = 1u; wi < cap; ++wi){
+            accPos += VectorSingle(s_SoftVec0[wi], 0.0f);
+            accMass += s_SoftScalar0[wi];
+            accSumR += VectorSingle(s_SoftVec2[wi], 0.0f);
+            accCol0 += VectorSingle(s_SoftVec0[s_GpuSubsysWaveSlots + wi], 0.0f);
+            accCol1 += VectorSingle(s_SoftVec1[wi], 0.0f);
+            accCol2 += VectorSingle(s_SoftVec1[s_GpuSubsysWaveSlots + wi], 0.0f);
+        }
+        sumMassRelPos = accPos;
+        sumMass = accMass;
+        sumR = accSumR;
+        col0 = accCol0;
+        col1 = accCol1;
+        col2 = accCol2;
+    }
+}
+
+void NwbPhysicsSubsysReducePressureWorkgroup(
+    in u32 gtid,
+    mut f32 sumVol,
+    mut f32 sumDenom
+){
+    const f32 wVol = WaveActiveSum(sumVol);
+    const f32 wDenom = WaveActiveSum(sumDenom);
+    const u32 laneCnt = WaveGetLaneCount();
+    if(laneCnt >= s_GpuWorkgroupSize){
+        sumVol = wVol;
+        sumDenom = wDenom;
+        return;
+    }
+    const u32 waveId = gtid / laneCnt;
+    const u32 numWaves = (s_GpuWorkgroupSize + laneCnt - 1u) / laneCnt;
+    if(WaveIsFirstLane() && waveId < s_GpuSubsysWaveSlots)
+        s_SoftVec0[waveId] = f32x3u(wVol, wDenom, 0.0f);
+    GroupMemoryBarrierWithGroupSync();
+    if(gtid == 0u){
+        VectorSingle acc = VectorSingle(s_SoftVec0[0u], 0.0f);
+        const u32 cap = Min(numWaves, s_GpuSubsysWaveSlots);
+        for(u32 wi = 1u; wi < cap; ++wi)
+            acc += VectorSingle(s_SoftVec0[wi], 0.0f);
+        sumVol = acc.x;
+        sumDenom = acc.y;
+    }
+}
+
+void NwbPhysicsSubsysSolveShapeMatchQuat(
+    mut GpuBuffer<f32x4> shapeOut,
+    in VectorSingle com,
+    in VectorSingle a0,
+    in VectorSingle a1,
+    in VectorSingle a2
+){
+    const VectorSingle qRaw = shapeOut[s_GpuSoftReduceHeaderQuatIndex];
+    const f32 qLenSq = Dot(qRaw, qRaw);
+    VectorSingle q = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    if(NwbFiniteFloat4(qRaw) && qLenSq > 1.0e-8f)
+        q = qRaw * Rsqrt(qLenSq);
+    NwbPhysicsExtractPolarRotationQuat(a0, a1, a2, 10u, 1.0e-18f, 1.0e-9f, q);
+    shapeOut[s_GpuSoftReduceHeaderComOrPressureIndex] = VectorSingle(com.xyz, 1.0f);
+    shapeOut[s_GpuSoftReduceHeaderQuatIndex] = q;
+}
+
+void NwbPhysicsSubsysFinalizeShapeMatch(
+    mut GpuBuffer<f32x4> shapeOut,
+    in VectorSingle pRef,
+    in VectorSingle sumMassRelPos,
+    in f32 sumMass,
+    in VectorSingle sumR,
+    in VectorSingle col0,
+    in VectorSingle col1,
+    in VectorSingle col2
+){
+    if(sumMass <= 1.0e-12f){
+        shapeOut[s_GpuSoftReduceHeaderComOrPressureIndex] = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
+        shapeOut[s_GpuSoftReduceHeaderQuatIndex] = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    }
+    else{
+        const VectorSingle relCom = sumMassRelPos / sumMass;
+        NwbPhysicsSubsysSolveShapeMatchQuat(
+            shapeOut,
+            pRef + relCom,
+            col0 - relCom * sumR.x,
+            col1 - relCom * sumR.y,
+            col2 - relCom * sumR.z
+        );
+    }
+}
+
+void NwbPhysicsSubsysFinalizePressure(
+    mut GpuBuffer<f32x4> shapeOut,
+    in f32 sumVol,
+    in f32 sumDenom,
+    in f32 targetVol,
+    in f32 alphaTilde,
+    in b8 resetLam
+){
+    const f32 curVol = Abs(sumVol);
+    f32 gradSign = 1.0f;
+    if(sumVol < 0.0f)
+        gradSign = -1.0f;
+    f32 prevLam = 0.0f;
+    if(!resetLam)
+        prevLam = shapeOut[s_GpuSoftReduceHeaderComOrPressureIndex].z;
+    const f32 denomTot = sumDenom + alphaTilde;
+    f32 dLam = 0.0f;
+    if(denomTot > 1.0e-12f)
+        dLam = (-(curVol - targetVol) - alphaTilde * prevLam) / denomTot;
+    shapeOut[s_GpuSoftReduceHeaderComOrPressureIndex] = VectorSingle(curVol, sumDenom, prevLam + dLam, dLam * gradSign);
+}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/gpu_soft_global_cs"), shader_opt("maximal")]
-class GpuSoftGlobalPipeline{
+[gpu_pipeline, shader_name("impl/physics/gpu/soft_shape_match_reduce_cs"), shader_opt("maximal")]
+class SoftShapeMatchReducePipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
         [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
         [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
         [semantic("SV_GroupID")] in u32x3u groupID,
-        in GpuPhysicsSoftGlobalPush push
+        in u32 itemCount,
+        in u32 workgroupCount,
+        in u32 isPartial,
+        in GpuBuffer<f32x4> particles,
+        in GpuBuffer<f32x4> restRel,
+        mut GpuBuffer<f32x4> shapeOut
     ){
         const u32 tid = dispatchThreadID.x;
         const u32 gtid = groupThreadID.x;
-        const u32 itemCount = push.itemCount;
-        const u32 mode = push.mode;
-        const u32 passMode = push.passMode;
-        const u32 pSlot = push.particleSlot;
-        const u32 shapeOutSlot = push.shapeOutSlot;
-
         if(itemCount == 0u)
             return;
+        if(isPartial == 0u && groupID.x != 0u)
+            return;
 
-        if(mode == s_GpuSubsysModeSoftShapeMatch){
-            const u32 restRelSlot = push.restRelSlot;
+        const VectorSingle rawRefVec = particles[0u];
+        VectorSingle pRef = VectorSingle(0.0f);
+        if(NwbFiniteFloat3(VectorSingle(rawRefVec.xyz, 0.0f)))
+            pRef = VectorSingle(rawRefVec.xyz, 0.0f);
+        u32 stepStart = gtid;
+        u32 stepStride = s_GpuWorkgroupSize;
+        if(isPartial != 0u){
+            stepStart = tid;
+            stepStride = Max(workgroupCount, 1u) * s_GpuWorkgroupSize;
+        }
 
-            if(passMode == 1u){
-                if(tid >= itemCount)
-                    return;
-                const f32 compDt2 = Max(push.complianceDt2, 0.0f);
-                const VectorSingle posInvMass = g_NwbPhysicsFloat4Buffers[pSlot][tid];
-                if(posInvMass.w <= 0.0f)
-                    return;
-                f32 blend = Clamp(push.shapeMatchBlend, 0.0f, 1.0f);
-                if(compDt2 > 0.0f)
-                    blend = posInvMass.w / (posInvMass.w + compDt2);
-                if(blend <= 0.0f)
-                    return;
-                const VectorSingle comFlag = g_NwbPhysicsFloat4Buffers[shapeOutSlot][0u];
-                if(comFlag.w <= 0.0f)
-                    return;
-                const VectorSingle q = g_NwbPhysicsFloat4Buffers[shapeOutSlot][1u];
-                const VectorSingle restRelRaw = g_NwbPhysicsFloat4Buffers[restRelSlot][tid];
-                const VectorSingle target = VectorSingle(comFlag.xyz, 0.0f) + NwbPhysicsQuatRotate(VectorSingle(restRelRaw.xyz, 0.0f), q);
-                const VectorSingle blended = Lerp(VectorSingle(posInvMass.xyz, 0.0f), target, blend);
-                RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
-                pBuf[tid] = VectorSingle(blended.xyz, posInvMass.w);
-                return;
+        VectorSingle sumMassRelPos = VectorSingle(0.0f);
+        f32 sumMass = 0.0f;
+        VectorSingle sumR = VectorSingle(0.0f);
+        VectorSingle col0 = VectorSingle(0.0f);
+        VectorSingle col1 = VectorSingle(0.0f);
+        VectorSingle col2 = VectorSingle(0.0f);
+        for(u32 i = stepStart; i < itemCount; i += stepStride){
+            const VectorSingle posIRaw = particles[i];
+            const VectorSingle rr = restRel[i];
+            const f32 massW = Max(rr.w, 0.0f);
+            const VectorSingle wu = (VectorSingle(posIRaw.xyz, 0.0f) - pRef) * massW;
+            sumMassRelPos += wu;
+            sumMass += massW;
+            sumR += VectorSingle(rr.xyz, 0.0f) * massW;
+            col0 += wu * rr.x;
+            col1 += wu * rr.y;
+            col2 += wu * rr.z;
+        }
+
+        NwbPhysicsSubsysReduceShapeMatchWorkgroup(gtid, sumMassRelPos, sumMass, sumR, col0, col1, col2);
+
+        if(gtid == 0u){
+            if(isPartial != 0u){
+                const u32 baseIdx = s_GpuSoftReduceHeaderVec4Count + groupID.x * s_GpuSoftShapeMatchPartialVec4Stride;
+                shapeOut[baseIdx + 0u] = VectorSingle(sumMassRelPos.xyz, sumMass);
+                shapeOut[baseIdx + 1u] = VectorSingle(sumR.xyz, 0.0f);
+                shapeOut[baseIdx + 2u] = VectorSingle(col0.xyz, 0.0f);
+                shapeOut[baseIdx + 3u] = VectorSingle(col1.xyz, 0.0f);
+                shapeOut[baseIdx + 4u] = VectorSingle(col2.xyz, 0.0f);
             }
-
-            if(passMode == 3u){
-                if(groupID.x != 0u)
-                    return;
-                VectorSingle sumMassRelPos = VectorSingle(0.0f);
-                f32 sumMass = 0.0f;
-                VectorSingle sumR = VectorSingle(0.0f);
-                VectorSingle col0 = VectorSingle(0.0f);
-                VectorSingle col1 = VectorSingle(0.0f);
-                VectorSingle col2 = VectorSingle(0.0f);
-                for(u32 k = gtid; k < itemCount; k += s_GpuWorkgroupSize){
-                    const u32 baseIdx = 2u + k * 5u;
-                    const VectorSingle pm = g_NwbPhysicsFloat4Buffers[shapeOutSlot][baseIdx + 0u];
-                    const VectorSingle rRaw = g_NwbPhysicsFloat4Buffers[shapeOutSlot][baseIdx + 1u];
-                    const VectorSingle c0Raw = g_NwbPhysicsFloat4Buffers[shapeOutSlot][baseIdx + 2u];
-                    const VectorSingle c1Raw = g_NwbPhysicsFloat4Buffers[shapeOutSlot][baseIdx + 3u];
-                    const VectorSingle c2Raw = g_NwbPhysicsFloat4Buffers[shapeOutSlot][baseIdx + 4u];
-                    sumMassRelPos += VectorSingle(pm.xyz, 0.0f);
-                    sumMass += pm.w;
-                    sumR += VectorSingle(rRaw.xyz, 0.0f);
-                    col0 += VectorSingle(c0Raw.xyz, 0.0f);
-                    col1 += VectorSingle(c1Raw.xyz, 0.0f);
-                    col2 += VectorSingle(c2Raw.xyz, 0.0f);
-                }
-                NwbPhysicsSubsysReduceShapeMoments(gtid, sumMassRelPos, sumMass, sumR, col0, col1, col2);
-                if(gtid == 0u){
-                    const VectorSingle rawRefVec = g_NwbPhysicsFloat4Buffers[pSlot][0u];
-                    VectorSingle pRef = VectorSingle(0.0f);
-                    if(NwbFiniteFloat3(VectorSingle(rawRefVec.xyz, 0.0f)))
-                        pRef = VectorSingle(rawRefVec.xyz, 0.0f);
-                    NwbPhysicsSubsysFinalizeShapeMatch(shapeOutSlot, pRef, sumMassRelPos, sumMass, sumR, col0, col1, col2);
-                }
-                return;
+            else{
+                NwbPhysicsSubsysFinalizeShapeMatch(shapeOut, pRef, sumMassRelPos, sumMass, sumR, col0, col1, col2);
             }
+        }
+    }
+}
 
-            if(passMode == 0u && groupID.x != 0u)
-                return;
+[gpu_pipeline, shader_name("impl/physics/gpu/soft_shape_match_merge_cs"), shader_opt("maximal")]
+class SoftShapeMatchMergePipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        in u32 partialCount,
+        in GpuBuffer<f32x4> particles,
+        mut GpuBuffer<f32x4> shapeOut
+    ){
+        const u32 gtid = groupThreadID.x;
+        if(partialCount == 0u || groupID.x != 0u)
+            return;
 
-            const VectorSingle rawRefVec = g_NwbPhysicsFloat4Buffers[pSlot][0u];
+        VectorSingle sumMassRelPos = VectorSingle(0.0f);
+        f32 sumMass = 0.0f;
+        VectorSingle sumR = VectorSingle(0.0f);
+        VectorSingle col0 = VectorSingle(0.0f);
+        VectorSingle col1 = VectorSingle(0.0f);
+        VectorSingle col2 = VectorSingle(0.0f);
+        for(u32 k = gtid; k < partialCount; k += s_GpuWorkgroupSize){
+            const u32 baseIdx = s_GpuSoftReduceHeaderVec4Count + k * s_GpuSoftShapeMatchPartialVec4Stride;
+            const VectorSingle pm = shapeOut[baseIdx + 0u];
+            const VectorSingle rRaw = shapeOut[baseIdx + 1u];
+            const VectorSingle c0Raw = shapeOut[baseIdx + 2u];
+            const VectorSingle c1Raw = shapeOut[baseIdx + 3u];
+            const VectorSingle c2Raw = shapeOut[baseIdx + 4u];
+            sumMassRelPos += VectorSingle(pm.xyz, 0.0f);
+            sumMass += pm.w;
+            sumR += VectorSingle(rRaw.xyz, 0.0f);
+            col0 += VectorSingle(c0Raw.xyz, 0.0f);
+            col1 += VectorSingle(c1Raw.xyz, 0.0f);
+            col2 += VectorSingle(c2Raw.xyz, 0.0f);
+        }
+
+        NwbPhysicsSubsysReduceShapeMatchWorkgroup(gtid, sumMassRelPos, sumMass, sumR, col0, col1, col2);
+
+        if(gtid == 0u){
+            const VectorSingle rawRefVec = particles[0u];
             VectorSingle pRef = VectorSingle(0.0f);
             if(NwbFiniteFloat3(VectorSingle(rawRefVec.xyz, 0.0f)))
                 pRef = VectorSingle(rawRefVec.xyz, 0.0f);
-            u32 stepStart = gtid;
-            u32 stepStride = s_GpuWorkgroupSize;
-            if(passMode == 2u){
-                stepStart = tid;
-                stepStride = Max(push.workgroupCount, 1u) * s_GpuWorkgroupSize;
-            }
+            NwbPhysicsSubsysFinalizeShapeMatch(shapeOut, pRef, sumMassRelPos, sumMass, sumR, col0, col1, col2);
+        }
+    }
+}
 
-            VectorSingle sumMassRelPos = VectorSingle(0.0f);
-            f32 sumMass = 0.0f;
-            VectorSingle sumR = VectorSingle(0.0f);
-            VectorSingle col0 = VectorSingle(0.0f);
-            VectorSingle col1 = VectorSingle(0.0f);
-            VectorSingle col2 = VectorSingle(0.0f);
-            for(u32 i = stepStart; i < itemCount; i += stepStride){
-                const VectorSingle posIRaw = g_NwbPhysicsFloat4Buffers[pSlot][i];
-                const VectorSingle rr = g_NwbPhysicsFloat4Buffers[restRelSlot][i];
-                const f32 massW = Max(rr.w, 0.0f);
-                const VectorSingle wu = (VectorSingle(posIRaw.xyz, 0.0f) - pRef) * massW;
-                sumMassRelPos += wu;
-                sumMass += massW;
-                sumR += VectorSingle(rr.xyz, 0.0f) * massW;
-                col0 += wu * rr.x;
-                col1 += wu * rr.y;
-                col2 += wu * rr.z;
-            }
-            NwbPhysicsSubsysReduceShapeMoments(gtid, sumMassRelPos, sumMass, sumR, col0, col1, col2);
-            if(gtid == 0u){
-                if(passMode == 2u){
-                    const u32 baseIdx = 2u + groupID.x * 5u;
-                    RWStructuredBuffer<f32x4, Std430DataLayout> shapeOutBuf = g_NwbPhysicsFloat4Buffers[shapeOutSlot];
-                    shapeOutBuf[baseIdx + 0u] = VectorSingle(sumMassRelPos.xyz, sumMass);
-                    shapeOutBuf[baseIdx + 1u] = VectorSingle(sumR.xyz, 0.0f);
-                    shapeOutBuf[baseIdx + 2u] = VectorSingle(col0.xyz, 0.0f);
-                    shapeOutBuf[baseIdx + 3u] = VectorSingle(col1.xyz, 0.0f);
-                    shapeOutBuf[baseIdx + 4u] = VectorSingle(col2.xyz, 0.0f);
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_shape_match_apply_cs"), shader_opt("maximal")]
+void SoftShapeMatchApplyKernel(
+    mut GpuBuffer<f32x4> particles,
+    in GpuBuffer<f32x4> restRel,
+    in GpuBuffer<f32x4> shapeOut,
+    in f32 shapeMatchBlend,
+    in f32 complianceDt2
+){
+    const u32 tid = GpuIndex();
+    const f32 compDt2 = Max(complianceDt2, 0.0f);
+    const VectorSingle posInvMass = particles[tid];
+    if(posInvMass.w <= 0.0f)
+        return;
+    f32 blend = Clamp(shapeMatchBlend, 0.0f, 1.0f);
+    if(compDt2 > 0.0f)
+        blend = posInvMass.w / (posInvMass.w + compDt2);
+    if(blend <= 0.0f)
+        return;
+    const VectorSingle comFlag = shapeOut[s_GpuSoftReduceHeaderComOrPressureIndex];
+    if(comFlag.w <= 0.0f)
+        return;
+    const VectorSingle q = shapeOut[s_GpuSoftReduceHeaderQuatIndex];
+    const VectorSingle restRelRaw = restRel[tid];
+    const VectorSingle target = VectorSingle(comFlag.xyz, 0.0f) + NwbPhysicsQuatRotate(VectorSingle(restRelRaw.xyz, 0.0f), q);
+    const VectorSingle blended = Lerp(VectorSingle(posInvMass.xyz, 0.0f), target, blend);
+    particles[tid] = VectorSingle(blended.xyz, posInvMass.w);
+}
+
+[gpu_pipeline, shader_name("impl/physics/gpu/soft_pressure_reduce_cs"), shader_opt("maximal")]
+class SoftPressureReducePipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID,
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        in u32 itemCount,
+        in u32 workgroupCount,
+        in u32 isPartial,
+        in u32 resetLambda,
+        in f32 targetVolume,
+        in f32 pressureAlphaTilde,
+        in GpuBuffer<f32x4> particles,
+        in GpuBuffer<u32> triRanges,
+        in GpuBuffer<u32> triIdxList,
+        in GpuBuffer<GpuPhysicsSoftSurfaceTri> surfTris,
+        out GpuBuffer<f32x4> grads,
+        mut GpuBuffer<f32x4> shapeOut
+    ){
+        const u32 tid = dispatchThreadID.x;
+        const u32 gtid = groupThreadID.x;
+        if(itemCount == 0u)
+            return;
+        if(isPartial == 0u && groupID.x != 0u)
+            return;
+
+        const b8 resetLam = (resetLambda != 0u);
+        const f32 alphaTilde = Max(pressureAlphaTilde, 0.0f);
+        const VectorSingle rawRefVec = particles[0u];
+        VectorSingle pRef = VectorSingle(0.0f);
+        if(NwbFiniteFloat3(VectorSingle(rawRefVec.xyz, 0.0f)))
+            pRef = VectorSingle(rawRefVec.xyz, 0.0f);
+        u32 stepStart = gtid;
+        u32 stepStride = s_GpuWorkgroupSize;
+        if(isPartial != 0u){
+            stepStart = tid;
+            stepStride = Max(workgroupCount, 1u) * s_GpuWorkgroupSize;
+        }
+
+        f32 sumVol = 0.0f;
+        f32 sumDenom = 0.0f;
+        for(u32 i = stepStart; i < itemCount; i += stepStride){
+            const VectorSingle posInvMass = particles[i];
+            const u32 triStart = triRanges[i * 2u + 0u];
+            const u32 triCnt = triRanges[i * 2u + 1u];
+            VectorSingle gradI = VectorSingle(0.0f);
+            for(u32 ti = 0u; ti < triCnt; ++ti){
+                const u32 triId = triIdxList[triStart + ti];
+                const GpuPhysicsSoftSurfaceTri tri = surfTris[triId];
+                u32 nIdx = 0u;
+                u32 pIdx = 0u;
+                b8 matched = true;
+                if(tri.i0 == i){
+                    nIdx = tri.i1;
+                    pIdx = tri.i2;
+                }
+                else if(tri.i1 == i){
+                    nIdx = tri.i2;
+                    pIdx = tri.i0;
+                }
+                else if(tri.i2 == i){
+                    nIdx = tri.i0;
+                    pIdx = tri.i1;
                 }
                 else{
-                    NwbPhysicsSubsysFinalizeShapeMatch(shapeOutSlot, pRef, sumMassRelPos, sumMass, sumR, col0, col1, col2);
+                    matched = false;
                 }
+                if(matched){
+                    const VectorSingle xA = VectorSingle(VectorSingle(particles[nIdx]).xyz, 0.0f) - pRef;
+                    const VectorSingle xB = VectorSingle(VectorSingle(particles[pIdx]).xyz, 0.0f) - pRef;
+                    gradI += VectorSingle(Cross(xA.xyz, xB.xyz).xyz, 0.0f) * (1.0f / 6.0f);
+                }
+            }
+            grads[i] = VectorSingle(gradI.xyz, 0.0f);
+            sumVol += Dot((VectorSingle(posInvMass.xyz, 0.0f) - pRef).xyz, gradI.xyz) * (1.0f / 3.0f);
+            if(posInvMass.w > 0.0f)
+                sumDenom += posInvMass.w * Dot(gradI.xyz, gradI.xyz);
+        }
+
+        NwbPhysicsSubsysReducePressureWorkgroup(gtid, sumVol, sumDenom);
+
+        if(gtid == 0u){
+            if(isPartial != 0u)
+                shapeOut[s_GpuSoftReduceHeaderVec4Count + groupID.x] = VectorSingle(sumVol, sumDenom, 0.0f, 0.0f);
+            else
+                NwbPhysicsSubsysFinalizePressure(shapeOut, sumVol, sumDenom, targetVolume, alphaTilde, resetLam);
+        }
+    }
+}
+
+[gpu_pipeline, shader_name("impl/physics/gpu/soft_pressure_merge_cs"), shader_opt("maximal")]
+class SoftPressureMergePipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        in u32 partialCount,
+        in u32 resetLambda,
+        in f32 targetVolume,
+        in f32 pressureAlphaTilde,
+        mut GpuBuffer<f32x4> shapeOut
+    ){
+        const u32 gtid = groupThreadID.x;
+        if(partialCount == 0u || groupID.x != 0u)
+            return;
+
+        const b8 resetLam = (resetLambda != 0u);
+        const f32 alphaTilde = Max(pressureAlphaTilde, 0.0f);
+        f32 sumVol = 0.0f;
+        f32 sumDenom = 0.0f;
+        for(u32 k = gtid; k < partialCount; k += s_GpuWorkgroupSize){
+            const VectorSingle partial = shapeOut[s_GpuSoftReduceHeaderVec4Count + k];
+            sumVol += partial.x;
+            sumDenom += partial.y;
+        }
+
+        NwbPhysicsSubsysReducePressureWorkgroup(gtid, sumVol, sumDenom);
+
+        if(gtid == 0u)
+            NwbPhysicsSubsysFinalizePressure(shapeOut, sumVol, sumDenom, targetVolume, alphaTilde, resetLam);
+    }
+}
+
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_pressure_apply_cs"), shader_opt("maximal")]
+void SoftPressureApplyKernel(
+    mut GpuBuffer<f32x4> particles,
+    in GpuBuffer<f32x4> grads,
+    in GpuBuffer<f32x4> shapeOut
+){
+    const u32 tid = GpuIndex();
+    const VectorSingle posInvMass = particles[tid];
+    if(posInvMass.w <= 0.0f)
+        return;
+    const VectorSingle shapeOut0 = shapeOut[s_GpuSoftReduceHeaderComOrPressureIndex];
+    const f32 signedStep = shapeOut0.w;
+    if(signedStep == 0.0f)
+        return;
+    const VectorSingle gradI = grads[tid];
+    const VectorSingle nextPos = VectorSingle(posInvMass.xyz, 0.0f) + VectorSingle(gradI.xyz, 0.0f) * (signedStep * posInvMass.w);
+    particles[tid] = VectorSingle(nextPos.xyz, posInvMass.w);
+}
+
+[gpu_pipeline, shader_name("impl/physics/gpu/soft_compute_stats_cs"), shader_opt("maximal")]
+class SoftComputeStatsPipeline{
+    [numthreads(s_GpuWorkgroupSize, 1, 1)]
+    public void compute(
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        in u32 particleCount,
+        in GpuBuffer<f32x4> particles,
+        in GpuBuffer<GpuPhysicsSoftParticleState> states,
+        mut GpuBuffer<f32x4> statsOut
+    ){
+        [groupshared] Array<f32x4, s_GpuSubsysWaveSlots> s_StatsMinVel;
+        [groupshared] Array<f32x4, s_GpuSubsysWaveSlots> s_StatsMaxFlag;
+
+        const u32 gtid = groupThreadID.x;
+        if(groupID.x != 0u)
+            return;
+        if(particleCount == 0u){
+            if(gtid == 0u){
+                statsOut[0u] = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
+                statsOut[1u] = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
             }
             return;
         }
 
-        if(mode == s_GpuSubsysModeSoftPressure){
-            const u32 triRangeSlot = push.triRangeSlot;
-            const u32 triIdxListSlot = push.triIdxListSlot;
-            const u32 surfTriSlot = push.surfTriSlot;
-            const u32 gradSlot = push.gradSlot;
-            const b8 resetLam = (push.resetLambda != 0u);
-            const f32 targetVol = push.targetVolume;
-            const f32 alphaTilde = Max(push.pressureAlphaTilde, 0.0f);
-
-            if(passMode == 1u){
-                if(tid >= itemCount)
-                    return;
-                const VectorSingle posInvMass = g_NwbPhysicsFloat4Buffers[pSlot][tid];
-                if(posInvMass.w <= 0.0f)
-                    return;
-                const VectorSingle shapeOut0 = g_NwbPhysicsFloat4Buffers[shapeOutSlot][0u];
-                const f32 signedStep = shapeOut0.w;
-                if(signedStep == 0.0f)
-                    return;
-                const VectorSingle gradI = g_NwbPhysicsFloat4Buffers[gradSlot][tid];
-                const VectorSingle nextPos = VectorSingle(posInvMass.xyz, 0.0f) + VectorSingle(gradI.xyz, 0.0f) * (signedStep * posInvMass.w);
-                RWStructuredBuffer<f32x4, Std430DataLayout> pBuf = g_NwbPhysicsFloat4Buffers[pSlot];
-                pBuf[tid] = VectorSingle(nextPos.xyz, posInvMass.w);
-                return;
-            }
-
-            if(passMode == 3u){
-                if(groupID.x != 0u)
-                    return;
-                f32 sumVol = 0.0f;
-                f32 sumDenom = 0.0f;
-                for(u32 k = gtid; k < itemCount; k += s_GpuWorkgroupSize){
-                    const VectorSingle partial = g_NwbPhysicsFloat4Buffers[shapeOutSlot][2u + k];
-                    sumVol += partial.x;
-                    sumDenom += partial.y;
+        VectorSingle localMin = VectorSingle(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
+        VectorSingle localMax = VectorSingle(-1.0e30f, -1.0e30f, -1.0e30f, 0.0f);
+        for(u32 idx = gtid; idx < particleCount; idx += s_GpuWorkgroupSize){
+            const VectorSingle posInvMass = particles[idx];
+            localMin = Min(localMin, VectorSingle(posInvMass.xyz, 0.0f));
+            f32 vSq = 0.0f;
+            if(posInvMass.w > 0.0f){
+                const GpuPhysicsSoftParticleState st = states[idx];
+                if((st.flags & 1u) == 0u){
+                    const VectorSingle vel = VectorSingle(st.velPad.x, st.velPad.y, st.velPad.z, 0.0f);
+                    vSq = Dot(vel, vel);
                 }
-                NwbPhysicsSubsysReduceFloat2(gtid, sumVol, sumDenom);
-                if(gtid == 0u)
-                    NwbPhysicsSubsysFinalizePressure(shapeOutSlot, sumVol, sumDenom, targetVol, alphaTilde, resetLam);
-                return;
             }
+            localMax = Max(localMax, VectorSingle(posInvMass.xyz, vSq));
+        }
 
-            if(passMode == 0u && groupID.x != 0u)
-                return;
-
-            const VectorSingle rawRefVec = g_NwbPhysicsFloat4Buffers[pSlot][0u];
-            VectorSingle pRef = VectorSingle(0.0f);
-            if(NwbFiniteFloat3(VectorSingle(rawRefVec.xyz, 0.0f)))
-                pRef = VectorSingle(rawRefVec.xyz, 0.0f);
-            u32 stepStart = gtid;
-            u32 stepStride = s_GpuWorkgroupSize;
-            if(passMode == 2u){
-                stepStart = tid;
-                stepStride = Max(push.workgroupCount, 1u) * s_GpuWorkgroupSize;
+        const VectorSingle wMin = WaveActiveMin(localMin);
+        const VectorSingle wMax = WaveActiveMax(localMax);
+        const u32 laneCnt = WaveGetLaneCount();
+        VectorSingle redMin = wMin;
+        VectorSingle redMax = wMax;
+        if(laneCnt < s_GpuWorkgroupSize){
+            const u32 waveId = gtid / laneCnt;
+            const u32 numWaves = (s_GpuWorkgroupSize + laneCnt - 1u) / laneCnt;
+            if(WaveIsFirstLane() && waveId < s_GpuSubsysWaveSlots){
+                s_StatsMinVel[waveId] = f32x4(wMin.x, wMin.y, wMin.z, 0.0f);
+                s_StatsMaxFlag[waveId] = f32x4(wMax.x, wMax.y, wMax.z, wMax.w);
             }
-
-            f32 sumVol = 0.0f;
-            f32 sumDenom = 0.0f;
-            for(u32 i = stepStart; i < itemCount; i += stepStride){
-                const VectorSingle posInvMass = g_NwbPhysicsFloat4Buffers[pSlot][i];
-                const u32 triStart = g_NwbPhysicsUintBuffers[triRangeSlot][i * 2u + 0u];
-                const u32 triCnt = g_NwbPhysicsUintBuffers[triRangeSlot][i * 2u + 1u];
-                VectorSingle gradI = VectorSingle(0.0f);
-                for(u32 ti = 0u; ti < triCnt; ++ti){
-                    const u32 triId = g_NwbPhysicsUintBuffers[triIdxListSlot][triStart + ti];
-                    const GpuPhysicsSoftSurfaceTri tri = g_NwbPhysicsSoftSurfaceTriBuffers[surfTriSlot][triId];
-                    u32 nIdx = 0u;
-                    u32 pIdx = 0u;
-                    b8 matched = true;
-                    if(tri.i0 == i){
-                        nIdx = tri.i1;
-                        pIdx = tri.i2;
-                    }
-                    else if(tri.i1 == i){
-                        nIdx = tri.i2;
-                        pIdx = tri.i0;
-                    }
-                    else if(tri.i2 == i){
-                        nIdx = tri.i0;
-                        pIdx = tri.i1;
-                    }
-                    else{
-                        matched = false;
-                    }
-                    if(matched){
-                        const VectorSingle xA = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[pSlot][nIdx]).xyz, 0.0f) - pRef;
-                        const VectorSingle xB = VectorSingle(VectorSingle(g_NwbPhysicsFloat4Buffers[pSlot][pIdx]).xyz, 0.0f) - pRef;
-                        gradI += VectorSingle(Cross(xA.xyz, xB.xyz).xyz, 0.0f) * (1.0f / 6.0f);
-                    }
-                }
-                RWStructuredBuffer<f32x4, Std430DataLayout> gradBuf = g_NwbPhysicsFloat4Buffers[gradSlot];
-                gradBuf[i] = VectorSingle(gradI.xyz, 0.0f);
-                sumVol += Dot((VectorSingle(posInvMass.xyz, 0.0f) - pRef).xyz, gradI.xyz) * (1.0f / 3.0f);
-                if(posInvMass.w > 0.0f)
-                    sumDenom += posInvMass.w * Dot(gradI.xyz, gradI.xyz);
-            }
-            NwbPhysicsSubsysReduceFloat2(gtid, sumVol, sumDenom);
+            GroupMemoryBarrierWithGroupSync();
             if(gtid == 0u){
-                if(passMode == 2u){
-                    RWStructuredBuffer<f32x4, Std430DataLayout> shapeOutBuf = g_NwbPhysicsFloat4Buffers[shapeOutSlot];
-                    shapeOutBuf[2u + groupID.x] = VectorSingle(sumVol, sumDenom, 0.0f, 0.0f);
-                }
-                else{
-                    NwbPhysicsSubsysFinalizePressure(shapeOutSlot, sumVol, sumDenom, targetVol, alphaTilde, resetLam);
+                redMin = VectorSingle(s_StatsMinVel[0u]);
+                redMax = VectorSingle(s_StatsMaxFlag[0u]);
+                const u32 cap = Min(numWaves, s_GpuSubsysWaveSlots);
+                for(u32 wi = 1u; wi < cap; ++wi){
+                    redMin = Min(redMin, VectorSingle(s_StatsMinVel[wi]));
+                    redMax = Max(redMax, VectorSingle(s_StatsMaxFlag[wi]));
                 }
             }
-            return;
+        }
+
+        if(gtid == 0u){
+            statsOut[0u] = VectorSingle(redMin.x, redMin.y, redMin.z, redMax.w);
+            statsOut[1u] = VectorSingle(redMax.x, redMax.y, redMax.z, 1.0f);
         }
     }
 }

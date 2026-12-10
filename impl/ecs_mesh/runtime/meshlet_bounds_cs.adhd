@@ -1,0 +1,288 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/assets_graphics/common/math.adhd"
+#include "impl/ecs_render/mesh/meshlet_payload.adhd"
+#include "impl/ecs_render/mesh/runtime_bounds_constants.adhd"
+#include "bounds_constants.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_pipeline, shader_name("impl/ecs_mesh/runtime/meshlet_bounds_cs"), shader_opt("maximal")]
+class RuntimeMeshMeshletBoundsPipeline{
+    private u32x3u loadPrimitive(in GpuRawBuffer primitiveIndices, in MeshletDesc meshlet, in u32 localPrimitiveIndex)const{
+        const u32 primitiveBase = meshlet.primitiveOffset + localPrimitiveIndex * s_MeshletTriangleIndexCount;
+        return u32x3u(
+            NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 0u),
+            NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 1u),
+            NwbMeshletDecodeRefByte(primitiveIndices, primitiveBase + 2u)
+        );
+    }
+
+    private b8 loadLocalPosition(
+        in GpuBuffer<f32x3u> positions,
+        in GpuRawBuffer positionRefDeltas,
+        in MeshletDesc meshlet,
+        in NwbMeshletRefDecodeInfo decodeInfo,
+        in u32 localPositionIndex,
+        out VectorSingle outPosition
+    )const{
+        const MeshletPositionStreamRef positionRef = NwbMeshletDecodePositionRef(positionRefDeltas, meshlet, decodeInfo, localPositionIndex, false);
+        outPosition = VectorSingle(positions[positionRef.position], 0.0f);
+        return NwbFiniteFloat3(outPosition);
+    }
+
+    private b8 loadLocalVertexPosition(
+        in GpuBuffer<f32x3u> positions,
+        in GpuRawBuffer positionRefDeltas,
+        in GpuBuffer<u32> localVertexRefs,
+        in MeshletDesc meshlet,
+        in NwbMeshletRefDecodeInfo decodeInfo,
+        in u32 localVertexIndex,
+        out VectorSingle outPosition
+    )const{
+        const u32 localPositionIndex = localVertexRefs[meshlet.localVertexOffset + localVertexIndex] & s_MeshletPackedHalfwordMask;
+        return this.loadLocalPosition(positions, positionRefDeltas, meshlet, decodeInfo, localPositionIndex, outPosition);
+    }
+
+    private b8 faceNormal(
+        in GpuBuffer<f32x3u> positions,
+        in GpuRawBuffer positionRefDeltas,
+        in GpuBuffer<u32> localVertexRefs,
+        in GpuRawBuffer primitiveIndices,
+        in MeshletDesc meshlet,
+        in NwbMeshletRefDecodeInfo decodeInfo,
+        in u32 localPrimitiveIndex,
+        out VectorSingle outFaceNormal
+    )const{
+        const u32x3u localVertices = this.loadPrimitive(primitiveIndices, meshlet, localPrimitiveIndex);
+        VectorSingle p0 = VectorSingle(0.0f);
+        VectorSingle p1 = VectorSingle(0.0f);
+        VectorSingle p2 = VectorSingle(0.0f);
+        if(!this.loadLocalVertexPosition(positions, positionRefDeltas, localVertexRefs, meshlet, decodeInfo, localVertices.x, p0)
+            || !this.loadLocalVertexPosition(positions, positionRefDeltas, localVertexRefs, meshlet, decodeInfo, localVertices.y, p1)
+            || !this.loadLocalVertexPosition(positions, positionRefDeltas, localVertexRefs, meshlet, decodeInfo, localVertices.z, p2)
+        ){
+            outFaceNormal = VectorSingle(0.0f);
+            return false;
+        }
+
+        const VectorSingle edge1 = VectorSingle((p1 - p0).xyz, 0.0f);
+        const VectorSingle edge2 = VectorSingle((p2 - p0).xyz, 0.0f);
+        outFaceNormal = Cross(edge1.xyz, edge2.xyz);
+        return NwbValidFrameDirection(outFaceNormal);
+    }
+
+    [numthreads(s_RuntimeMeshBoundsGroupSizeX, 1, 1)]
+    public void compute(
+        [semantic("SV_GroupThreadID")] in u32x3u groupThreadID,
+        [semantic("SV_GroupID")] in u32x3u groupID,
+        in GpuBuffer<f32x3u> positions,
+        in GpuBuffer<MeshletDesc> meshletDesc,
+        in GpuRawBuffer positionRefDeltas,
+        in GpuBuffer<u32> localVertexRefs,
+        in GpuRawBuffer primitiveIndices,
+        out GpuBuffer<MeshletBounds> outMeshletBounds,
+        out GpuBuffer<NwbRuntimeMeshBounds> outMeshletLocalBounds,
+        in u32 meshletCount
+    ){
+        [groupshared] Array<f32x3u, s_RuntimeMeshBoundsGroupSizeX> s_Min;
+        [groupshared] Array<f32x3u, s_RuntimeMeshBoundsGroupSizeX> s_Max;
+        [groupshared] Array<f32, s_RuntimeMeshBoundsGroupSizeX> s_RadiusSq;
+        [groupshared] Array<f32x3u, s_RuntimeMeshBoundsGroupSizeX> s_AreaNormal;
+        [groupshared] Array<f32, s_RuntimeMeshBoundsGroupSizeX> s_ConeCutoff;
+        [groupshared] Array<u32, s_RuntimeMeshBoundsGroupSizeX> s_ValidPosCount;
+        [groupshared] Array<u32, s_RuntimeMeshBoundsGroupSizeX> s_ValidFaceCount;
+        [groupshared] f32x3u s_Center;
+        [groupshared] f32x3u s_ConeAxis;
+
+        const u32 gtid = groupThreadID.x;
+        const u32 meshletIndex = groupID.x;
+        if(meshletIndex >= meshletCount)
+            return;
+
+        const MeshletDesc meshlet = meshletDesc.loadUniform(meshletIndex);
+        const NwbMeshletRefDecodeInfo decodeInfo = NwbMeshletBuildRefDecodeInfo(meshlet);
+        const u32 positionCount = MeshletPositionCount(meshlet);
+        const u32 primitiveCount = MeshletPrimitiveCount(meshlet);
+        if(positionCount == 0u || primitiveCount == 0u){
+            if(gtid == 0u){
+                outMeshletBounds[meshletIndex] = MeshletBounds();
+                outMeshletLocalBounds[meshletIndex] = NwbRuntimeMeshBounds();
+            }
+            return;
+        }
+
+        const f32 largest = AsFloat(s_FloatMaxBits);
+        VectorSingle localMin = VectorSingle(largest, largest, largest, 0.0f);
+        VectorSingle localMax = VectorSingle(-largest, -largest, -largest, 0.0f);
+        u32 validPosCount = 0u;
+        VectorSingle cachedPos = VectorSingle(0.0f);
+        b8 cachedPosValid = false;
+        if(positionCount <= s_RuntimeMeshBoundsGroupSizeX){
+            if(gtid < positionCount){
+                cachedPosValid = this.loadLocalPosition(positions, positionRefDeltas, meshlet, decodeInfo, gtid, cachedPos);
+                if(cachedPosValid){
+                    localMin = cachedPos;
+                    localMax = cachedPos;
+                    validPosCount = 1u;
+                }
+            }
+        }
+        else{
+            for(u32 i = gtid; i < positionCount; i += s_RuntimeMeshBoundsGroupSizeX){
+                VectorSingle pos = VectorSingle(0.0f);
+                if(!this.loadLocalPosition(positions, positionRefDeltas, meshlet, decodeInfo, i, pos))
+                    continue;
+                localMin = Min(localMin, pos);
+                localMax = Max(localMax, pos);
+                ++validPosCount;
+            }
+        }
+
+        s_Min[gtid] = localMin.xyz;
+        s_Max[gtid] = localMax.xyz;
+        s_ValidPosCount[gtid] = validPosCount;
+        GroupMemoryBarrierWithGroupSync();
+        for(u32 stride = s_RuntimeMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+            if(gtid < stride){
+                s_Min[gtid] = Min(VectorSingle(s_Min[gtid], 0.0f), VectorSingle(s_Min[gtid + stride], 0.0f)).xyz;
+                s_Max[gtid] = Max(VectorSingle(s_Max[gtid], 0.0f), VectorSingle(s_Max[gtid + stride], 0.0f)).xyz;
+                s_ValidPosCount[gtid] = s_ValidPosCount[gtid] + s_ValidPosCount[gtid + stride];
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+
+        const u32 redValidPos = s_ValidPosCount[0u];
+        if(gtid == 0u){
+            const VectorSingle min0 = VectorSingle(s_Min[0u], 0.0f);
+            const VectorSingle max0 = VectorSingle(s_Max[0u], 0.0f);
+            const b8 boundsValid = (redValidPos == positionCount) && NwbFiniteFloat3(min0) && NwbFiniteFloat3(max0) && All(min0 <= max0);
+            s_Center = ((min0 + max0) * 0.5f).xyz;
+            NwbRuntimeMeshBounds outLocal;
+            if(boundsValid){
+                outLocal.minBounds = min0.xyz;
+                outLocal.flags = s_RuntimeMeshBoundsFlagValidFinite;
+                outLocal.maxBounds = max0.xyz;
+            }
+            outMeshletLocalBounds[meshletIndex] = outLocal;
+        }
+        if(redValidPos == 0u){
+            if(gtid == 0u)
+                outMeshletBounds[meshletIndex] = MeshletBounds();
+            return;
+        }
+        GroupMemoryBarrierWithGroupSync();
+
+        const VectorSingle centerVec = VectorSingle(s_Center, 0.0f);
+        f32 localRadiusSq = 0.0f;
+        if(positionCount <= s_RuntimeMeshBoundsGroupSizeX){
+            if(cachedPosValid){
+                const VectorSingle delta = VectorSingle((cachedPos - centerVec).xyz, 0.0f);
+                localRadiusSq = Dot(delta.xyz, delta.xyz);
+            }
+        }
+        else{
+            for(u32 i = gtid; i < positionCount; i += s_RuntimeMeshBoundsGroupSizeX){
+                VectorSingle pos = VectorSingle(0.0f);
+                if(!this.loadLocalPosition(positions, positionRefDeltas, meshlet, decodeInfo, i, pos))
+                    continue;
+                const VectorSingle delta = VectorSingle((pos - centerVec).xyz, 0.0f);
+                localRadiusSq = Max(localRadiusSq, Dot(delta.xyz, delta.xyz));
+            }
+        }
+
+        s_RadiusSq[gtid] = localRadiusSq;
+        GroupMemoryBarrierWithGroupSync();
+        for(u32 stride = s_RuntimeMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+            if(gtid < stride)
+                s_RadiusSq[gtid] = Max(s_RadiusSq[gtid], s_RadiusSq[gtid + stride]);
+            GroupMemoryBarrierWithGroupSync();
+        }
+
+        VectorSingle localAreaNormal = VectorSingle(0.0f);
+        u32 validFaceCount = 0u;
+        VectorSingle cachedFaceUnit = VectorSingle(0.0f);
+        b8 cachedFaceValid = false;
+        if(primitiveCount <= s_RuntimeMeshBoundsGroupSizeX){
+            if(gtid < primitiveCount){
+                VectorSingle areaNormal = VectorSingle(0.0f);
+                if(this.faceNormal(positions, positionRefDeltas, localVertexRefs, primitiveIndices, meshlet, decodeInfo, gtid, areaNormal)){
+                    localAreaNormal = areaNormal;
+                    validFaceCount = 1u;
+                    cachedFaceUnit = NwbSafeNormalize(areaNormal, VectorSingle(0.0f));
+                    cachedFaceValid = NwbValidFrameDirection(cachedFaceUnit);
+                }
+            }
+        }
+        else{
+            for(u32 ti = gtid; ti < primitiveCount; ti += s_RuntimeMeshBoundsGroupSizeX){
+                VectorSingle areaNormal = VectorSingle(0.0f);
+                if(this.faceNormal(positions, positionRefDeltas, localVertexRefs, primitiveIndices, meshlet, decodeInfo, ti, areaNormal)){
+                    localAreaNormal = localAreaNormal + areaNormal;
+                    ++validFaceCount;
+                }
+            }
+        }
+
+        s_AreaNormal[gtid] = localAreaNormal.xyz;
+        s_ValidFaceCount[gtid] = validFaceCount;
+        GroupMemoryBarrierWithGroupSync();
+        for(u32 stride = s_RuntimeMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+            if(gtid < stride){
+                s_AreaNormal[gtid] = (VectorSingle(s_AreaNormal[gtid], 0.0f) + VectorSingle(s_AreaNormal[gtid + stride], 0.0f)).xyz;
+                s_ValidFaceCount[gtid] = s_ValidFaceCount[gtid] + s_ValidFaceCount[gtid + stride];
+            }
+            GroupMemoryBarrierWithGroupSync();
+        }
+
+        if(gtid == 0u)
+            s_ConeAxis = NwbSafeNormalize(VectorSingle(s_AreaNormal[0u], 0.0f), VectorSingle(0.0f)).xyz;
+        GroupMemoryBarrierWithGroupSync();
+
+        const VectorSingle coneAxis = VectorSingle(s_ConeAxis, 0.0f);
+        f32 localConeCutoff = 1.0f;
+        if(primitiveCount <= s_RuntimeMeshBoundsGroupSizeX){
+            if(cachedFaceValid)
+                localConeCutoff = Dot(coneAxis.xyz, cachedFaceUnit.xyz);
+        }
+        else{
+            for(u32 ti = gtid; ti < primitiveCount; ti += s_RuntimeMeshBoundsGroupSizeX){
+                VectorSingle areaNormal = VectorSingle(0.0f);
+                if(!this.faceNormal(positions, positionRefDeltas, localVertexRefs, primitiveIndices, meshlet, decodeInfo, ti, areaNormal))
+                    continue;
+                const VectorSingle unitFaceNormal = NwbSafeNormalize(areaNormal, VectorSingle(0.0f));
+                if(NwbValidFrameDirection(unitFaceNormal))
+                    localConeCutoff = Min(localConeCutoff, Dot(coneAxis.xyz, unitFaceNormal.xyz));
+            }
+        }
+
+        s_ConeCutoff[gtid] = localConeCutoff;
+        GroupMemoryBarrierWithGroupSync();
+        for(u32 stride = s_RuntimeMeshBoundsGroupSizeX >> 1u; stride > 0u; stride >>= 1u){
+            if(gtid < stride)
+                s_ConeCutoff[gtid] = Min(s_ConeCutoff[gtid], s_ConeCutoff[gtid + stride]);
+            GroupMemoryBarrierWithGroupSync();
+        }
+
+        if(gtid != 0u)
+            return;
+
+        const f32 radius = Sqrt(s_RadiusSq[0u]) * s_MeshletBoundsRadiusInflation;
+        const f32 coneCutoff = s_ConeCutoff[0u];
+        const b8 coneValid = (s_ValidFaceCount[0u] == primitiveCount) && NwbValidFrameDirection(coneAxis) && (coneCutoff > 0.0f);
+        u32 conePacked = 0u;
+        if(coneValid)
+            conePacked = NwbMeshPackCone(coneAxis, coneCutoff);
+        MeshletBounds outM;
+        outM.sphere = f32x4u(centerVec.x, centerVec.y, centerVec.z, radius);
+        outM.conePacked = conePacked;
+        outMeshletBounds[meshletIndex] = outM;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

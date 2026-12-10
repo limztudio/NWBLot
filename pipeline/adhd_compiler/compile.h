@@ -33,6 +33,8 @@ struct AdhdCompileOptions{
     Span<const Core::Metascript::MString> slangDefines;
     Span<const Core::Metascript::MString> reservedShaderDefines;
     Span<const Core::Metascript::MString> namespacePreambles;
+    Span<const Core::Metascript::MString> interfaceDispatchSpecs;
+    Span<const Core::Metascript::MString> gpuInstantiateSpecs;
     Core::Metascript::MStringView meshEmulationDefine;
     Core::Metascript::MStringView subsystemHeader;
     Core::Metascript::MStringView subsystemFamily;
@@ -47,6 +49,7 @@ struct AdhdCompileOptions{
     Core::Metascript::MStringView emitSlangExternsPath;
     Core::Metascript::MStringView emitShaderListPath;
     b8 noEmitSlang = false;
+    b8 emitOnlyProgrammaticGpu = false;
 
 
 public:

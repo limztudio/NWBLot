@@ -5,8 +5,7 @@
 [cpp_header("<core/os/accessibility.h>"), cpp_name("::NWB::Core::AccessibilityBackend::Enum")]
 extern enum AccessibilityBackend : u8{
     Unsupported,
-    Win32Uia,
-    LinuxAtSpi
+    Win32Uia
 };
 
 [cpp_header("<core/os/accessibility.h>"), cpp_name("::NWB::Core::AccessibilityRole::Enum")]

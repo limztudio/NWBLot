@@ -62,35 +62,11 @@ namespace __hidden_gpu_command_ir_stream{
 
 
 GpuCommandIrStreamReader::GpuCommandIrStreamReader(const BinaryByteView bytes)noexcept{
-    GpuCommandIrDetail::InitializeStreamCursor(
-        bytes,
-        {},
-        false,
-        m_validation,
-        m_commandBytes,
-        m_blobBytes,
-        m_cursor,
-        m_payloadEnd,
-        m_graphGeneration,
-        m_planGeneration,
-        m_recordCount
-    );
+    GpuCommandIrDetail::InitializeStreamCursor(bytes, {}, false, m_state);
 }
 
 GpuCommandIrStreamReader::GpuCommandIrStreamReader(const BinaryByteView commandBytes, const BinaryByteView blobBytes)noexcept{
-    GpuCommandIrDetail::InitializeStreamCursor(
-        commandBytes,
-        blobBytes,
-        true,
-        m_validation,
-        m_commandBytes,
-        m_blobBytes,
-        m_cursor,
-        m_payloadEnd,
-        m_graphGeneration,
-        m_planGeneration,
-        m_recordCount
-    );
+    GpuCommandIrDetail::InitializeStreamCursor(commandBytes, blobBytes, true, m_state);
 }
 
 namespace GpuCommandIrDetail{
@@ -258,50 +234,50 @@ b8 DecodeAndValidateBuiltinWireRecord(
 
 
 Expected<GpuCommandIrBuiltinTaskRecord, GpuCommandIrStreamReadStatus::Enum> GpuCommandIrStreamReader::nextBuiltinTask()noexcept{
-    if(m_validation.failed())
+    if(m_state.validation.failed())
         return MakeUnexpected(GpuCommandIrStreamReadStatus::Error);
 
-    if(m_nextRecordIndex == m_recordCount)
+    if(m_state.nextRecordIndex == m_state.recordCount)
         return MakeUnexpected(
-            GpuCommandIrDetail::CheckStreamEndOfStream(m_cursor, m_payloadEnd, m_nextBlobOffset, m_blobBytes.size(), m_nextRecordIndex, m_validation)
+            GpuCommandIrDetail::CheckStreamEndOfStream(m_state)
                 ? GpuCommandIrStreamReadStatus::End
                 : GpuCommandIrStreamReadStatus::Error
         );
 
-    const usize recordOffset = m_cursor;
+    const usize recordOffset = m_state.cursor;
     GpuCommandIrHeader header;
     usize expectedByteSize = 0u;
-    if(!GpuCommandIrDetail::ReadValidatedRecordHeader(m_commandBytes, recordOffset, m_payloadEnd, m_nextRecordIndex, false, m_validation, header, expectedByteSize))
+    if(!GpuCommandIrDetail::ReadValidatedRecordHeader(m_state.commandBytes, recordOffset, m_state.payloadEnd, m_state.nextRecordIndex, false, m_state.validation, header, expectedByteSize))
         return MakeUnexpected(GpuCommandIrStreamReadStatus::Error);
 
     GpuCommandIrBuiltinTaskRecord decoded;
     if(!GpuCommandIrDetail::DecodeAndValidateBuiltinWireRecord(
         header.opcode,
-        m_commandBytes.data() + recordOffset,
-        m_blobBytes,
-        m_graphGeneration,
-        m_planGeneration,
+        m_state.commandBytes.data() + recordOffset,
+        m_state.blobBytes,
+        m_state.graphGeneration,
+        m_state.planGeneration,
         recordOffset,
-        m_nextRecordIndex,
-        m_nextBlobOffset,
-        m_validation,
+        m_state.nextRecordIndex,
+        m_state.nextBlobOffset,
+        m_state.validation,
         decoded
     ))
         return MakeUnexpected(GpuCommandIrStreamReadStatus::Error);
 
-    m_cursor = recordOffset + expectedByteSize;
-    ++m_nextRecordIndex;
+    m_state.cursor = recordOffset + expectedByteSize;
+    ++m_state.nextRecordIndex;
     return decoded;
 }
 
 BinaryByteView GpuCommandIrStreamReader::blobBytes()const noexcept{
-    if(m_validation.failed() || m_blobBytes.empty())
+    if(m_state.validation.failed() || m_state.blobBytes.empty())
         return {};
-    return m_blobBytes;
+    return m_state.blobBytes;
 }
 
 void GpuCommandIrStreamReader::fail(const GpuCommandIrStreamValidationError::Enum error, const usize byteOffset, const u64 recordIndex)noexcept{
-    GpuCommandIrDetail::FailValidation(m_validation, error, byteOffset, recordIndex);
+    GpuCommandIrDetail::FailValidation(m_state.validation, error, byteOffset, recordIndex);
 }
 
 

@@ -5,8 +5,6 @@
 const u32 s_ShaderDeferredLightingGroupSize = 8u;
 const u32 s_ShaderDeferredCompositeGroupSize = 8u;
 
-const u32 s_ShaderDeferredInvalidHeapSlot = 0xffffffffu;
-
 const f32 s_ShaderDeferredDefaultShoulder = 0.65f;
 const u32 s_ShaderDeferredPresentationSdr = 0u;
 const u32 s_ShaderDeferredPresentationHdr10 = 1u;

@@ -4,13 +4,16 @@
 
 [cpp_header("<core/task/cpu/scheduler.h>"), cpp_name("::NWB::Core::CpuTaskScheduler")]
 extern class CpuTaskScheduler{
+    b8 completeExternalTask(...);
+    Expected<CpuTaskHandle, CpuTaskAdmissionError> createExternalTask(...);
     CpuAffinity currentWorkerAffinity(...)const;
     usize currentWorkerIndex(...)const;
     u64 domainIdentity(...)const;
     void drain(...);
+    b8 isComplete(...)const;
     b8 isParallelEnabled(...)const;
-    Expected<void, CpuTaskAdmissionError> parallelFor(...);
     void pumpMainThread(...);
+    CpuTaskStatus queryStatus(...)const;
     CpuTaskProfileLabel registerProfileLabel(...);
     void setProfiling(...);
     CpuTaskSchedulerStatistics statistics(...)const;
@@ -21,8 +24,8 @@ extern class CpuTaskScheduler{
 [cpp_header("<core/task/cpu/scheduler.h>"), cpp_name("::NWB::Core::CpuTaskScope")]
 extern class CpuTaskScope{
     void cancel(...);
+    Expected<CpuTaskHandle, CpuTaskAdmissionError> createExternalTask(...);
     void drain(...);
-    Expected<void, CpuTaskAdmissionError> parallelFor(...);
     mut CpuTaskScheduler scheduler(...)const;
     void wait(...);
 }

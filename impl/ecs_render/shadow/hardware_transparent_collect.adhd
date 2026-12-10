@@ -8,10 +8,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void NwbHwShadowCollect(mut GpuBuffer<u32> crossings, mut GpuBuffer<u32> overflowList, mut GpuBuffer<u32> overflowArgs, in RayDesc ray, in u32 pixel, in u32 rayCount){
+void NwbHwShadowCollect(in GpuAccelStruct tlas, mut GpuBuffer<u32> crossings, mut GpuBuffer<u32> overflowList, mut GpuBuffer<u32> overflowArgs, in RayDesc ray, in u32 pixel, in u32 rayCount){
     u32 count = 0u;
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtShadowTransparentInstanceMask, ray);
     while(query.Proceed()){
         if(query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE)
             continue;

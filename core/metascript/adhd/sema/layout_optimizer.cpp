@@ -193,7 +193,7 @@ b8 LayoutOptimizer::optimizeTranslationUnit(TranslationUnit& unit, MVector<Parse
         meta.hasPolyBase = m_symbols.hasPolymorphicBase(classDecl);
         if(!classDecl.isExtern){
             meta.packSerialize = classDecl.isSerialize && !classDecl.recordAlignment && analyzer.shouldPackSerializeClass(classDecl.fields);
-            meta.keepFieldOrder = classDecl.isGpuReachable || analyzer.requiresDeclarationFieldOrder(classDecl, Span<const FieldDecl* const>(classDecl.fields.data(), classDecl.fields.size()));
+            meta.keepFieldOrder = classDecl.isGpuReachableInDefiningFile || analyzer.requiresDeclarationFieldOrder(classDecl, Span<const FieldDecl* const>(classDecl.fields.data(), classDecl.fields.size()));
         }
         if(!validateAndInitClassLayout(classDecl, meta.hasPolyBase, meta.packSerialize, meta.keepFieldOrder, errors))
             ok = false;
@@ -245,7 +245,7 @@ b8 LayoutOptimizer::optimizeTranslationUnit(TranslationUnit& unit, MVector<Parse
         ClassLayoutMeta& meta = instMeta[ii];
         meta.hasPolyBase = m_symbols.hasPolymorphicBase(tmpl);
         meta.packSerialize = tmpl.isSerialize && !tmpl.recordAlignment && analyzer.shouldPackSerializeClass(Span<const FieldDecl* const>(inst->orderedFields.data(), inst->orderedFields.size()));
-        meta.keepFieldOrder = tmpl.isGpuReachable || analyzer.requiresDeclarationFieldOrder(tmpl, Span<const FieldDecl* const>(inst->orderedFields.data(), inst->orderedFields.size()));
+        meta.keepFieldOrder = tmpl.isGpuReachableInDefiningFile || analyzer.requiresDeclarationFieldOrder(tmpl, Span<const FieldDecl* const>(inst->orderedFields.data(), inst->orderedFields.size()));
     }
 
     const usize maxPostPasses = unit.classes.size() + unit.templateInstantiations.size() + 1u;

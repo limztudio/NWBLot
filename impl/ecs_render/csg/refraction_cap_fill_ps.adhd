@@ -24,10 +24,10 @@ class NwbCsgRefractionCapFillPixelOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/csg/refraction_cap_fill_ps")]
+[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual"), shader_name("impl/ecs_render/csg/refraction_cap_fill_ps")]
 class CsgRefractionCapFillPipeline{
     public NwbCsgRefractionCapFillPixelOutput fragment(in NwbCsgCapFillPixelInput input, in CsgCapFillPushConstants push){
-        const u32 csgContextHeapSlot = push.csgContextHeapSlot;
+        const u32 csgContextHeapSlot = push.csgContext.slot;
         const u32 receiverIndex = push.receiverIndex;
         const NwbCsgIntervalCapPixel cap = NwbCsgSampleNearestIntervalCap(csgContextHeapSlot, VectorSingle(input.position), receiverIndex);
         if(!cap.visible)
@@ -39,7 +39,7 @@ class CsgRefractionCapFillPipeline{
             discard;
 
         const NwbCsgReceiverRange receiver = NwbCsgReceiverRanges(csgContextHeapSlot)[cap.receiverIndex];
-        const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshViewHeapSlot;
+        const u32 viewSlot = NwbCsgIntervalSampleStateCurrent(csgContextHeapSlot).meshView.slot;
         const VectorSingle cameraPosition = NwbMeshCameraPosition(viewSlot);
         const VectorSingle incidentDirection = NwbSafeNormalize(VectorSingle(cap.worldPosition, 0.0f) - VectorSingle(cameraPosition.xyz, 0.0f), -VectorSingle(cap.normal, 0.0f));
         const NwbMeshSurface surface = NwbCsgCapSurface(csgContextHeapSlot, cap, receiver, incidentDirection);
@@ -54,7 +54,7 @@ class CsgRefractionCapFillPipeline{
             VectorSingle(1.0f)
         );
         const f16 clampedCoverage = cast<f16>(Clamp(cast<f32>(surface.renderCoverage), 0.0f, 1.0f));
-        const f32x2u packedEntity = NwbAvboitPackRefractionEntityId(NwbHeapMeshInstances(contextSlots.meshInstances)[receiver.materialContext.z].entityId);
+        const f32x2u packedEntity = NwbAvboitPackRefractionEntityId(contextSlots.meshInstances[receiver.materialContext.z].entityId);
         const VectorHalf specularRoughness = NwbPackMeshSurfaceReflection(VectorHalf(surface.specularF0), surface.roughness);
 
         NwbCsgRefractionCapFillPixelOutput output;

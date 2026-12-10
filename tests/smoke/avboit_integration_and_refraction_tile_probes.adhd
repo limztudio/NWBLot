@@ -559,7 +559,7 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
     const auto verifyCompactId = GpuGraphDispatchIndirectVariant(
         verifyCompactPass,
         RefractionTileProbePipeline,
-        "NWB_REFRACTION_DENSE_GRID=0",
+        RefractionTileProbePipeline::NwbRefractionDenseGrid::V0,
         payload.arguments,
         0u,
         payload.queueBuf,
@@ -580,7 +580,7 @@ Expected<GpuTaskId> DeclareRefractionTileProbe(mut RefractionTileProbeTask paylo
     const auto verifyDenseId = GpuGraphDispatchIndirectVariant(
         verifyDensePass,
         RefractionTileProbePipeline,
-        "NWB_REFRACTION_DENSE_GRID=1",
+        RefractionTileProbePipeline::NwbRefractionDenseGrid::V1,
         payload.arguments,
         s_ShaderRefractionDenseArgumentOffset,
         payload.reversedQueueBuf,

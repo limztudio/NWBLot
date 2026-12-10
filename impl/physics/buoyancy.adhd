@@ -9,51 +9,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum<u8> FluidVolumeShape{
-    HalfSpacePlane = 0u,
-    BoxAabb = 1u,
-    Sphere = 2u,
-    Obb = 3u,
-    ConvexHull = 4u,
-    Mesh = 5u,
-    SplineRiver = 6u,
-    GerstnerOcean = 7u,
-    kCount = 8u
-}
-
-enum<u8> ForceFieldType{
-    GlobalGravity = 0u,
-    PointGravity = 1u,
-    BoxWind = 2u,
-    Vortex = 3u,
-    DampingZone = 4u,
-    LocalGravityOverride = 5u,
-    RadialImpulse = 6u,
-    Directional = 7u,
-    Turbulence = 8u,
-    AeroDrag = 9u,
-    Attractor = 10u,
-    VectorField = 11u,
-    kCount = 12u
-}
-
-enum<u8> ForceFieldShape{
-    BoxAabb = 0u,
-    Obb = 1u,
-    Sphere = 2u,
-    Capsule = 3u,
-    kCount = 4u
-}
-
-enum<u8> ForceFieldFalloffMode{
-    None = 0u,
-    Power = 1u,
-    Linear = 2u,
-    Exponential = 3u,
-    Smoothstep = 4u,
-    kCount = 5u
-}
-
 b8 FluidVec4BitEqual(in VectorSingle a, in VectorSingle b){
     return (VectorMoveMask(VectorEqualInt(a, b)) & 0xfu) == 0xfu;
 }
@@ -1711,12 +1666,20 @@ class ForceField{
     public u32 vectorFieldDimY = 0u;
     public u32 vectorFieldDimZ = 0u;
     public Vector<f32x4> vectorFieldSamples;
-    public b8 hasExplicitCenter = false;
+    private b8 m_hasExplicitCenter = false;
     private u64 m_vectorFieldRevision = 0u;
+
+    public b8 hasExplicitCenter()const{
+        return this.m_hasExplicitCenter;
+    }
 
     public void setSphereCenter(in VectorSingle c){
         this.obbCenter = f32x4(c, 0.0f);
-        this.hasExplicitCenter = true;
+        this.m_hasExplicitCenter = true;
+    }
+
+    public void clearExplicitCenter(){
+        this.m_hasExplicitCenter = false;
     }
 
     public u64 vectorFieldRevision()const{
@@ -1879,13 +1842,13 @@ class ForceField{
         if(
             this.useBounds
             || (this.type == ForceFieldType::VectorField && !this.vectorFieldSamples.empty())
-            || (this.shape == ForceFieldShape::Sphere && !this.hasExplicitCenter)
-            || (!this.hasExplicitCenter && this.radius > 0.0f)
+            || (this.shape == ForceFieldShape::Sphere && !this.m_hasExplicitCenter)
+            || (!this.m_hasExplicitCenter && this.radius > 0.0f)
         ){
             this.bounds.lowerBound = f32x4(VectorSingle(this.bounds.lowerBound) + d, 0.0f);
             this.bounds.upperBound = f32x4(VectorSingle(this.bounds.upperBound) + d, 0.0f);
         }
-        if(this.shape == ForceFieldShape::Obb || this.hasExplicitCenter)
+        if(this.shape == ForceFieldShape::Obb || this.m_hasExplicitCenter)
             this.obbCenter = f32x4(VectorSingle(this.obbCenter, 0.0f) + d, this.obbCenter.w);
         this.capsulePointA = f32x4(VectorSingle(this.capsulePointA, 0.0f) + d, this.capsulePointA.w);
         this.capsulePointB = f32x4(VectorSingle(this.capsulePointB, 0.0f) + d, this.capsulePointB.w);
@@ -1899,7 +1862,7 @@ class ForceField{
     }
 
     public VectorSingle sphereShapeCenter()const{
-        if(this.hasExplicitCenter)
+        if(this.m_hasExplicitCenter)
             return VectorSingle(this.obbCenter, 0.0f);
         if(
             this.type == ForceFieldType::PointGravity

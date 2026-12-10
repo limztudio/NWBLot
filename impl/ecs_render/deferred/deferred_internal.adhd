@@ -15,71 +15,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class PostGbufferNormalizeGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut Optional<GpuTimingMeasure> m_asyncPrefixTiming;
-    private in GraphicsPrefixTimingTicket m_timingTicket;
-    private in GpuTaskId m_shadowVisibilityTask;
-
-    public PostGbufferNormalizeGraphTask(mut RendererRayTracingSystem raytracingSystem, mut Optional<GpuTimingMeasure> asyncPrefixTiming, in GraphicsPrefixTimingTicket timingTicket, in GpuTaskId shadowVisibilityTask){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_asyncPrefixTiming = asyncPrefixTiming;
-        this.m_timingTicket = timingTicket;
-        this.m_shadowVisibilityTask = shadowVisibilityTask;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(); }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        const auto queue = QueueForTask(context, this.m_shadowVisibilityTask);
-        if(!queue.has_value())
-            return false;
-        GpuTimingTicketRecordingScope recording(this.m_timingTicket.value());
-        if(queue.value().queueClass == CommandQueue::Compute && this.m_asyncPrefixTiming.has_value()){
-            this.m_asyncPrefixTiming.value().finishTiming(commandList);
-            this.m_asyncPrefixTiming.reset();
-        }
-        return true;
-    }
-    public void accepted(in QueueSubmissionToken token){
-        this.m_raytracingSystem.confirmPreparedShadowTraceGeometryNormalization();
-    }
-}
-
-class FrameRecoveryGraphTask{
-    private mut GpuTimingFrameTransaction m_transaction;
-    private mut b8 m_armed;
-    private mut b8 m_retiresFrameTiming;
-
-    public FrameRecoveryGraphTask(mut GpuTimingFrameTransaction transaction, mut b8 armed, mut b8 retiresFrameTiming){
-        this.m_transaction = transaction;
-        this.m_armed = armed;
-        this.m_retiresFrameTiming = retiresFrameTiming;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{
-        GpuTaskCommandRequirements commands;
-        commands.requiresPrimaryGraphicsQueue = true;
-        return commands;
-    }
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        return this.m_armed && (!this.m_retiresFrameTiming || this.m_transaction.recordEnd(commandList));
-    }
-    public void accepted(in QueueSubmissionToken token){
-        if(this.m_armed && this.m_retiresFrameTiming && !this.m_transaction.confirmEndSubmission(token, false)){
-            warning("RendererSystem: failed to retire frame recovery timing query");
-            this.m_transaction.discard();
-        }
-        this.m_armed = false;
-        this.m_retiresFrameTiming = false;
-    }
-    public void discarded(){
-        if(this.m_armed)
-            this.m_transaction.discard();
-        this.m_armed = false;
-        this.m_retiresFrameTiming = false;
-    }
-}
-
 class DeferredBindlessDescriptorSources{
     public mut RhiSampler sampler;
     public mut RhiSampler avboitLinearSampler;
@@ -169,6 +104,15 @@ static_assert(size_of<Array<NwbSceneLight, s_ShaderMaxSceneLights>>() == size_of
 
 b8 HasOpaquePartitionMaterialGeometry(in MaterialPassDrawItemPartitions drawItems){
     return !drawItems.regular.empty() || !drawItems.csgReceiverSurface.empty();
+}
+
+b8 ShouldAcceptDeferredOutputLayer(in b8 hasContributor, in u64 frameGeneration, in b8 tokenValid){
+    return hasContributor && frameGeneration != 0u && tokenValid;
+}
+
+void AcceptDeferredOutputLayer(in Optional<mut IGpuTaskGraphOutputLayerContributor> contributor, in u64 generation, in QueueSubmissionToken token){
+    if(ShouldAcceptDeferredOutputLayer(contributor.has_value(), generation, token.valid()))
+        contributor.value().acceptTaskGraphOutputLayer(generation, token);
 }
 
 

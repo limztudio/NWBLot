@@ -21,10 +21,8 @@ from reflection_optical_evidence import (ReflectionOpticalEvidence,
     LIT_OPTICAL_GROUP_GAP, LIT_OPTICAL_GROUP_GAP_SUB_ULP, LIT_OPTICAL_QUERY_LIMIT, LIT_OPTICAL_SLIVER,
     LIT_OPTICAL_SUB_ULP, LIT_OPTICAL_TIR, LIT_OPTICAL_TIR_LIMIT, LIT_OPTICAL_UNSPECIFIED_REFERENCE,
     LIT_QUEUE_COVERAGE, LIT_REFLECTIONSMOKEOPTICS, LIT_STATISTICS)
-from reflection_smoke import DEFAULT_RAY_BUDGET, capture_environment
+from reflection_smoke import DEFAULT_RAY_BUDGET, capture_environment, run_reflection_capture
 from smoke_capture_suite import (
-    build_window_capture_command,
-    run_window_capture_subprocess,
     sha256_source_files,
     write_evidence_gallery_report,
 )
@@ -80,8 +78,6 @@ LIMITATIONS = ("Actual renderer framebuffer pixels; independent float64 plane/bo
 
 
 def capture(args, spec):
-    output = args.output_directory / (spec.name + LIT_BMP)
-    log_path = output.with_suffix(LIT_LOG)
     expect_logs = ["ReflectionSmokeProject: case " + spec.case + " created", "ReflectionSmokeProject: reflection mode hardware",
         "ReflectionSmokeProject: optical query limit " + str(spec.queries), "ReflectionSmokeProject: hardware ray budget " + str(spec.ray_budget),
         "ReflectionSmokeProject: shutdown", "Reflection resolve: hardware" if spec.ray_budget else "Reflection resolve: environment", LIT_REFLECTIONSMOKEOPTICS]
@@ -90,19 +86,24 @@ def capture(args, spec):
         expect_logs.append("ReflectionSmokeProject: hardware available")
     else:
         skip_logs = ("ReflectionSmokeProject: hardware unavailable",)
-    command = build_window_capture_command(args, output, frames=1, log_output=log_path, expect_logs=expect_logs, skip_logs=skip_logs)
     environment = capture_environment(spec.case, LIT_HARDWARE, spec.ray_budget)
     environment.update({"NWB_REFLECTION_SMOKE_OPTICAL_QUERIES": str(spec.queries), "NWB_REFLECTION_SMOKE_TEMPORAL": "0", "NWB_REFLECTION_SMOKE_SPATIAL": "0", "NWB_REFLECTION_SMOKE_HISTORY_SAMPLES": "16", "NWB_REFLECTION_SMOKE_DIAGNOSTICS": "1"})
-    print(f"Capturing {spec.name}: ray budget {spec.ray_budget}, max {spec.queries} queries per admitted optical path...", flush=True)
-    if run_window_capture_subprocess(command, env=environment, timeout=args.timeout, failure_message=f"{spec.name} capture failed with exit {{code}}") is None:
+    captured = run_reflection_capture(
+        args,
+        stem=spec.name,
+        env=environment,
+        expect_logs=expect_logs,
+        skip_logs=skip_logs,
+        frames=1,
+        dimension_error="optical capture is not the actual 960x720 framebuffer",
+        message=f"Capturing {spec.name}: ray budget {spec.ray_budget}, max {spec.queries} queries per admitted optical path...",
+        failure_label=f"{spec.name} capture",
+    )
+    if captured is None:
         return None
-    frame = Bmp24Codec.read_bmp_24_rows(output)
-    ReflectionImageAnalysis.validate_frame(frame)
-    if frame[:2] != (960, 720):
-        raise SmokeFailure("optical capture is not the actual 960x720 framebuffer")
+    _frame, log_text = captured
     from reflection_roughness_smoke import CaptureSpec
     from reflection_history_evidence import ReflectionHistoryEvidence
-    log_text = log_path.read_text(encoding=LIT_UTF_8)
     evidence = ReflectionOpticalEvidence.validate_optics(log_text, spec)
     evidence["capture_source"] = ReflectionHistoryEvidence.validate_history(log_text, evidence[LIT_STATISTICS], CaptureSpec(spec.name, case=spec.case, roughness=0, samples=16, temporal=False))
     if spec in CSG_REUSE_CAPTURES[1:]:

@@ -110,7 +110,7 @@ class PhysicsComponentBinaryCodec{
     private b8 validRigidBodyData(in RigidBodyComponent c)const{
         if(cast<u8>(c.type) > cast<u8>(BodyType::Dynamic))
             return false;
-        if((c.motionLocks & ~0x3Fu) != 0u)
+        if((cast<u32>(c.motionLocks) & ~cast<u32>(MotionLockFlags::All)) != 0u)
             return false;
         if(!IsFinite(VectorSingle(c.linearVelocity)) || !IsFinite(VectorSingle(c.angularVelocity)))
             return false;
@@ -911,11 +911,11 @@ class PhysicsComponentBinaryCodec{
             return false;
         if(!IsFinite(VectorSingle(w.restitutionThreshold, w.hitEventThreshold, w.contactHertz, w.contactDampingRatio)))
             return false;
-        if(!IsFinite(VectorSingle(w.maxLinearVelocity, w.fixedDeltaTime, w.gpuWorkloadFraction, w.timeToSleep)))
+        if(!IsFinite(VectorSingle(w.maxLinearVelocity, w.fixedDeltaTime, w.timeToSleep, 0.0f)))
             return false;
         if(!IsFinite(VectorSingle(w.splashImpulseThreshold)) || w.splashImpulseThreshold < 0.0f)
             return false;
-        return w.restitutionThreshold >= 0.0f && w.hitEventThreshold >= 0.0f && w.fixedDeltaTime > 0.0f && w.subStepCount >= 1u && w.maxSubStepsPerFrame >= 1u && w.contactHertz > 0.0f && w.contactDampingRatio >= 0.0f && w.maxLinearVelocity > 0.0f && w.timeToSleep > 0.0f && w.gpuWorkloadFraction >= 0.0f && w.gpuWorkloadFraction <= 1.0f;
+        return w.restitutionThreshold >= 0.0f && w.hitEventThreshold >= 0.0f && w.fixedDeltaTime > 0.0f && w.subStepCount >= 1u && w.maxSubStepsPerFrame >= 1u && w.contactHertz > 0.0f && w.contactDampingRatio >= 0.0f && w.maxLinearVelocity > 0.0f && w.timeToSleep > 0.0f;
     }
 
     public b8 validateRigidBody(in RigidBodyComponent c, in Name virtualPath)const{
@@ -945,7 +945,7 @@ class PhysicsComponentBinaryCodec{
         if(c.useCustomMass) flags |= s_RigidBodyFlagUseCustomMass;
         if(c.hasCustomMaxAngularVelocity) flags |= s_RigidBodyFlagHasCustomMaxAngVel;
         bin.flags = flags;
-        bin.motionLocks = c.motionLocks;
+        bin.motionLocks = cast<u32>(c.motionLocks);
         bin.linearVelocity = c.linearVelocity;
         bin.angularVelocity = c.angularVelocity;
         bin.linearDamping = c.linearDamping;
@@ -996,7 +996,7 @@ class PhysicsComponentBinaryCodec{
         c.driveKinematicFromTransform = (bin.flags & s_RigidBodyFlagDriveKinematic) != 0u;
         c.useCustomMass = (bin.flags & s_RigidBodyFlagUseCustomMass) != 0u;
         c.hasCustomMaxAngularVelocity = (bin.flags & s_RigidBodyFlagHasCustomMaxAngVel) != 0u;
-        c.motionLocks = bin.motionLocks;
+        c.motionLocks = cast<MotionLockFlags>(bin.motionLocks);
         c.linearVelocity = bin.linearVelocity;
         c.angularVelocity = bin.angularVelocity;
         c.linearDamping = bin.linearDamping;
@@ -1737,7 +1737,7 @@ class PhysicsComponentBinaryCodec{
     }
 
     public b8 appendWorldConfigValidated(in PhysicsWorldConfigComponent w, mut Vector<u8> outBinary)const{
-        static_assert(size_of<PhysicsWorldConfigComponentPayloadBinary>() == 272u && offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2) == 264u);
+        static_assert(size_of<PhysicsWorldConfigComponentPayloadBinary>() == 272u && offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved2) == 260u && offset_of<PhysicsWorldConfigComponentPayloadBinary>(reserved3) == 264u);
         const usize reqBytes = size_of<PhysicsWorldConfigComponentPayloadBinary>();
         if(!CanAppendBytes(outBinary, reqBytes))
             return false;
@@ -1753,7 +1753,6 @@ class PhysicsComponentBinaryCodec{
         bin.contactDampingRatio = w.contactDampingRatio;
         bin.maxLinearVelocity = w.maxLinearVelocity;
         bin.fixedDeltaTime = w.fixedDeltaTime;
-        bin.gpuWorkloadFraction = w.gpuWorkloadFraction;
         bin.timeToSleep = w.timeToSleep;
         bin.splashImpulseThreshold = w.splashImpulseThreshold;
         bin.broadPhaseLayerMasks = w.broadPhaseLayerMasks;
@@ -1798,7 +1797,7 @@ class PhysicsComponentBinaryCodec{
             return MakeUnexpected(Failure());
         }
         in PhysicsWorldConfigComponentPayloadBinary bin = res.value();
-        if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved2 != 0u || (bin.flags & 0xfffc0000u) != 0u){
+        if(bin.reserved0 != 0u || bin.reserved1 != 0u || bin.reserved2 != 0u || bin.reserved3 != 0u || (bin.flags & 0xfffc0000u) != 0u){
             error("PhysicsWorldConfigComponentAsset::loadComponentPayload failed: unsupported flags or non-zero reserved bits");
             return MakeUnexpected(Failure());
         }
@@ -1814,7 +1813,6 @@ class PhysicsComponentBinaryCodec{
         w.contactDampingRatio = bin.contactDampingRatio;
         w.maxLinearVelocity = bin.maxLinearVelocity;
         w.fixedDeltaTime = bin.fixedDeltaTime;
-        w.gpuWorkloadFraction = bin.gpuWorkloadFraction;
         w.timeToSleep = bin.timeToSleep;
         w.splashImpulseThreshold = bin.splashImpulseThreshold;
         w.broadPhaseLayerMasks = bin.broadPhaseLayerMasks;

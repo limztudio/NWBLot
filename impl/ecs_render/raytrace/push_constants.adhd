@@ -33,17 +33,6 @@ const u32 s_BvhBuildModeRefit = 1u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[serialize]
-class SoftwareSceneRefitInstanceGpu{
-    public f32x3x4 objectToWorld(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f);
-    public u32 meshNodeSlot = s_RtInvalidSlot;
-    public Array<u32, 3u> reserved;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 u32 AdaptiveRefitsBeforeRebuild(in u32 primitiveCount){
     u32 log2Val = 0u;
     u32 n = primitiveCount;

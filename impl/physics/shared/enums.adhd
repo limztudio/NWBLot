@@ -1,0 +1,159 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+enum<u8> BodyType{
+    Static = 0u,
+    Kinematic = 1u,
+    Dynamic = 2u,
+    kCount
+}
+
+enum<u8> ShapeType{
+    Sphere = 0u,
+    Capsule = 1u,
+    Hull = 2u,
+    Mesh = 3u,
+    Cylinder = 4u,
+    Cone = 5u,
+    TaperedCapsule = 6u,
+    Heightfield = 7u,
+    Plane = 8u,
+    Segment = 9u,
+    Compound = 10u,
+    Scaled = 11u,
+    Chain = 12u,
+    Sdf = 13u,
+    kCount
+}
+
+enum<u8> MeshSidedness{
+    DoubleSided = 0u,
+    SingleSided = 1u,
+    kCount
+}
+
+enum<u8> JointType{
+    Distance = 0u,
+    Spherical = 1u,
+    Revolute = 2u,
+    Prismatic = 3u,
+    Fixed = 4u,
+    Motor = 5u,
+    Wheel = 6u,
+    SixDof = 7u,
+    Gear = 8u,
+    Pulley = 9u,
+    RackAndPinion = 10u,
+    Path = 11u,
+    Rope = 12u,
+    kCount
+}
+
+enum<u8> JointMotion{
+    Free = 0u,
+    Limited = 1u,
+    Locked = 2u,
+    kCount
+}
+
+enum<u8> SixDofSwingLimitMode{
+    None = 0u,
+    Cone = 1u,
+    Pyramid = 2u,
+    kCount
+}
+
+enum<u8> MaterialCombineMode{
+    Average = 0u,
+    Min = 1u,
+    Multiply = 2u,
+    Max = 3u,
+    GeometricMean = 4u,
+    kCount
+}
+
+flag<u32> BodyFlags{
+    None = 0u,
+    LockLinearX = 0x00000001u,
+    LockLinearY = 0x00000002u,
+    LockLinearZ = 0x00000004u,
+    LockAngularX = 0x00000008u,
+    LockAngularY = 0x00000010u,
+    LockAngularZ = 0x00000020u,
+    IsFast = 0x00000040u,
+    IsBullet = 0x00000080u,
+    IsSpeedCapped = 0x00000100u,
+    HadTimeOfImpact = 0x00000200u,
+    AllowFastRotation = 0x00000400u,
+    Dynamic = 0x00001000u,
+    EnableSleep = 0x00002000u,
+    HasEnlargedShapeAabb = 0x00004000u,
+    DirtyMass = 0x00008000u,
+    EnableGyroscopicTorque = 0x00010000u,
+    HasCustomMaxAngularVelocity = 0x00020000u,
+    JustWoke = 0x00040000u,
+    LastStepGpuSolved = 0x00080000u,
+    GpuSleeping = 0x00100000u,
+}
+
+flag<u32> MotionLockFlags{
+    None = 0u,
+    LockLinearX = 0x00000001u,
+    LockLinearY = 0x00000002u,
+    LockLinearZ = 0x00000004u,
+    LockAngularX = 0x00000008u,
+    LockAngularY = 0x00000010u,
+    LockAngularZ = 0x00000020u,
+    AllLinear = 0x00000007u,
+    AllAngular = 0x00000038u,
+    All = 0x0000003Fu,
+}
+
+enum<u8> FluidVolumeShape{
+    HalfSpacePlane = 0u,
+    BoxAabb = 1u,
+    Sphere = 2u,
+    Obb = 3u,
+    ConvexHull = 4u,
+    Mesh = 5u,
+    SplineRiver = 6u,
+    GerstnerOcean = 7u,
+    kCount = 8u
+}
+
+enum<u8> ForceFieldType{
+    GlobalGravity = 0u,
+    PointGravity = 1u,
+    BoxWind = 2u,
+    Vortex = 3u,
+    DampingZone = 4u,
+    LocalGravityOverride = 5u,
+    RadialImpulse = 6u,
+    Directional = 7u,
+    Turbulence = 8u,
+    AeroDrag = 9u,
+    Attractor = 10u,
+    VectorField = 11u,
+    kCount = 12u
+}
+
+enum<u8> ForceFieldShape{
+    BoxAabb = 0u,
+    Obb = 1u,
+    Sphere = 2u,
+    Capsule = 3u,
+    kCount = 4u
+}
+
+enum<u8> ForceFieldFalloffMode{
+    None = 0u,
+    Power = 1u,
+    Linear = 2u,
+    Exponential = 3u,
+    Smoothstep = 4u,
+    kCount = 5u
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

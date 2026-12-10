@@ -26,9 +26,8 @@ from refraction_density_evidence import RefractionDensityEvidence
 from refraction_density_comparison import (RefractionDensityComparison, FRAME, RESOLVE, CLASSIFY, CLEAR_ARGUMENTS,
     CONTROLS, OBSERVATIONS, AVBOIT, OBSERVED, EFFECT_COST)
 from smoke_volume_identity import file_identity
-from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import (SmokeFailure, SmokeSkip, STRICT_LOG_FAILURE_MESSAGES, build_launch_environment, create_capture_backend, ensure_process_running,
-    collect_log_delta, launch_logserver, launch_testbed, require_normal_process_exit, shutdown_logserver_and_collect, write_status)
+    collect_log_delta, run_self_exiting_smoke_process, write_json, write_status)
 from window_capture_validation import validate_expected_log_text
 
 EXTENTS = ("960x720", "1600x900", "1920x1080")
@@ -56,10 +55,6 @@ class Cell:
     @property
     def key(self):
         return f"{self.extent}_{self.density:03d}pct_{self.route}"
-
-
-def write(path, value):
-    ab.write_json(path, value)
 
 
 def scheduling_for(arm):
@@ -171,19 +166,21 @@ def acquire(args, arm, cell, block, position):
     env, overrides = ab.configure_environment(build_launch_environment(launch), workload, sidecar)
     for name in ("NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH", "NWB_SMOKE_FRAMEBUFFER_CAPTURE_FRAME_COUNT", "NWB_REFRACTION_FRAME_GRAPH_SNAPSHOT_PATH"):
         env.pop(name, None)
-    write(directory / "launch.json", {"arm": arm.name, "scheduling": scheduling_for(arm), "baseline_scheduling": args.baseline_scheduling,
+    write_json(directory / "launch.json", {"arm": arm.name, "scheduling": scheduling_for(arm), "baseline_scheduling": args.baseline_scheduling,
         "reference_contract": RefractionDensityComparison.reference_contract(args.baseline_scheduling), "block": block, "position": position, "executable": str(arm.executable), "runtime": str(arm.runtime),
-        "environment_overrides": overrides, "validation": False, "capture": False, "diagnostic_instrumentation": False, "cell": cell.key, "trace_route": cell.route, "cache_before": RendererBenchmarkIdentity.cache_identity(arm.runtime)})
-    backend = logserver = process = handle = log_directory = telemetry = None
-    log_baseline, pattern = {}, ""
+        "environment_overrides": overrides, "validation": False, "capture": False, "diagnostic_instrumentation": False, "cell": cell.key, "trace_route": cell.route, "cache_before": RendererBenchmarkIdentity.cache_identity(arm.runtime)}, sort_keys=True, allow_nan=False)
+    backend = telemetry = None
     selected = None
-    collected = False
+    retained_start = report_durations = None
     started = time.monotonic()
-    window_seconds = first_report_seconds = retained_ready_seconds = None
-    try:
+    window_seconds = first_report_seconds = target_confirmed_seconds = retained_ready_seconds = startup_resize = startup_headers = None
+
+    def setup():
+        nonlocal backend
         backend = create_capture_backend()
-        logserver, port, log_directory, log_baseline, pattern = launch_logserver(launch, arm.executable, env)
-        process = launch_testbed(launch, arm.executable, env, port)
+
+    def wait_for_exit(process, log_directory, log_baseline, pattern):
+        nonlocal telemetry, selected, retained_start, report_durations, window_seconds, first_report_seconds, target_confirmed_seconds, retained_ready_seconds, startup_resize, startup_headers
         telemetry_factory = getattr(args, "telemetry_factory", None)
         if telemetry_factory is not None:
             telemetry = telemetry_factory(directory, process.pid)
@@ -200,8 +197,8 @@ def acquire(args, arm, cell, block, position):
         target_confirmed_seconds = time.monotonic() - started
         startup_text = sidecar.read_text(encoding="utf-8") if sidecar.is_file() else ""
         startup_headers = startup_report_boundary(startup_text)
-        write(directory / "startup.json", {"resize": startup_resize, "target_confirmed_after_launch_seconds": target_confirmed_seconds, "discarded_startup_report_headers": startup_headers,
-            "boundary_policy": "existing complete headers plus one sealing boundary guard against a concurrently partial header"})
+        write_json(directory / "startup.json", {"resize": startup_resize, "target_confirmed_after_launch_seconds": target_confirmed_seconds, "discarded_startup_report_headers": startup_headers,
+            "boundary_policy": "existing complete headers plus one sealing boundary guard against a concurrently partial header"}, sort_keys=True, allow_nan=False)
         deadline = time.monotonic() + args.timeout
         problem = "timing reports have not arrived"
         while time.monotonic() < deadline:
@@ -233,6 +230,9 @@ def acquire(args, arm, cell, block, position):
             time.sleep(.1)
         if selected is None:
             raise SmokeFailure("inconclusive timing acquisition: " + problem)
+        return handle
+
+    def collect(_code, _tail, log):
         telemetry_result = telemetry.finish(retained_start, retained_start + len(selected), report_durations) if telemetry is not None else None
         code, tail = CaptureProcessTermination.terminate_process(process, "refraction timing", handle)
         process = None
@@ -265,45 +265,38 @@ def acquire(args, arm, cell, block, position):
             "cache_after": RendererBenchmarkIdentity.cache_identity(arm.runtime), "artifacts": str(directory)}
         if telemetry_result is not None:
             result["telemetry"] = telemetry_result
-        write(directory / "summary.json", result)
+        write_json(directory / "summary.json", result, sort_keys=True, allow_nan=False)
         return result
-    finally:
-        active_error = sys.exc_info()[0] is not None
-        failures = []
+
+    def before_cleanup(errors):
         if telemetry is not None:
             try:
                 telemetry.close()
             except Exception as error:
-                failures.append("telemetry cleanup: " + str(error))
-        try:
-            CaptureProcessTermination.terminate_process(process, "refraction timing", handle)
-        except Exception as error:
-            failures.append(str(error))
-        if log_directory is not None and not collected:
-            try:
-                log = shutdown_logserver_and_collect(logserver, log_directory, log_baseline, pattern)
-                logserver = None
-                (directory / "runtime.log").write_text(log, encoding="utf-8")
-            except Exception as error:
-                failures.append(str(error))
-        try:
-            CaptureProcessTermination.terminate_process(logserver, "logserver")
-        except Exception as error:
-            failures.append(str(error))
+                errors.append("telemetry cleanup: " + str(error))
+
+    def cleanup(errors):
         if backend is not None:
             try:
                 backend.close()
             except Exception as error:
-                failures.append(str(error))
-        if failures:
-            detail = "\n".join(failures)
-            write_status(detail)
-            try:
-                (directory / "cleanup_error.txt").write_text(detail, encoding="utf-8")
-            except OSError as error:
-                write_status(f"could not write cleanup error artifact: {error}")
-            if not active_error:
-                raise SmokeFailure("; ".join(failures))
+                errors.append(str(error))
+
+    return run_self_exiting_smoke_process(
+        launch,
+        arm.executable,
+        env,
+        directory,
+        stage_name="refraction timing",
+        timeout=args.timeout,
+        timeout_message="refraction timing did not self-exit before timeout",
+        on_setup=setup,
+        wait_for_completion=wait_for_exit,
+        on_collected=collect,
+        on_before_cleanup=before_cleanup,
+        on_cleanup=cleanup,
+        cleanup_error_writer=lambda target_dir, errors: (target_dir / "cleanup_error.txt").write_text("\n".join(errors), encoding="utf-8"),
+    )
 
 
 
@@ -382,7 +375,7 @@ def run(args):
             "warmup_minimum_seconds": args.warmup_minimum_seconds,
             "baseline_scheduling": args.baseline_scheduling, "candidate_scheduling": "tiled", "reference_contract": RefractionDensityComparison.reference_contract(args.baseline_scheduling),
             "policy": "Balanced independent blocks; <6 blocks descriptive only; no CPU, presentation-cadence, portable, or arbitrary-scene performance inference."}
-        write(args.output_directory / "plan.json", plan)
+        write_json(args.output_directory / "plan.json", plan, sort_keys=True, allow_nan=False)
         print(f"Plan: {len(cells)} cells, {trial_count} trials; >= {plan['minimum_interval_runtime_seconds'] / 60:.1f} minutes of report intervals plus startup/cache preparation", flush=True)
         if args.plan_only:
             return 0
@@ -399,20 +392,20 @@ def run(args):
                     cell_trials.append(trial)
                     if freeze(arm) != frozen[name]:
                         raise SmokeFailure(f"frozen arm changed during trial: {name}")
-                    write(args.output_directory / "trials.json", trials)
+                    write_json(args.output_directory / "trials.json", trials, sort_keys=True, allow_nan=False)
                     if args.require_clean_wall and not trial["wall_frame"]["eligible"]:
                         raise SmokeFailure("retained GPU evidence saved but contaminated or misaligned wall timing rejects this trial")
             signatures = [trial["runtime_signature"] for trial in cell_trials]
             if any(signature != signatures[0] for signature in signatures[1:]):
                 raise SmokeFailure("device, material route, analytical coverage, or tracing route changed between frozen arms")
             reports[cell.key] = {"cell": cell.key, "trials": cell_trials, "acquisition_clean": all(trial["acquisition_clean"] for trial in cell_trials), "comparison": RefractionDensityComparison.comparison(cell_trials, args.blocks, args.baseline_scheduling)}
-            write(args.output_directory / cell.key / "report.json", reports[cell.key])
-        write(args.output_directory / "report.json", {"acquisition_passed": True, "acquisition_clean": all(trial["acquisition_clean"] for trial in trials), "cells": reports, "trials": trials, "plan": plan})
+            write_json(args.output_directory / cell.key / "report.json", reports[cell.key], sort_keys=True, allow_nan=False)
+        write_json(args.output_directory / "report.json", {"acquisition_passed": True, "acquisition_clean": all(trial["acquisition_clean"] for trial in trials), "cells": reports, "trials": trials, "plan": plan}, sort_keys=True, allow_nan=False)
         print("Completed: " + str(args.output_directory / "report.json"), flush=True)
         return 0
     except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
         try:
-            write(args.output_directory / "failure.json", {"status": "inconclusive_acquisition" if "inconclusive" in str(error) else "failed", "error": str(error), "completed_trials": len(trials)})
+            write_json(args.output_directory / "failure.json", {"status": "inconclusive_acquisition" if "inconclusive" in str(error) else "failed", "error": str(error), "completed_trials": len(trials)}, sort_keys=True, allow_nan=False)
         except OSError as report_error:
             write_status(f"could not write failure artifact: {report_error}")
         print("FAIL/INCONCLUSIVE: " + str(error), file=sys.stderr)

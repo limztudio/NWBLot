@@ -11,8 +11,6 @@
 
 const RuntimeMeshHandle s_InvalidRuntimeMeshHandle();
 
-const i32 s_RuntimeMeshBoundsValidFlag = 1 << 0;
-const i32 s_RuntimeMeshBoundsFiniteFlag = 1 << 1;
 const usize s_RawByteLoadAlignmentBytes = 4u;
 const StringView s_RtTriangleIndicesBufferName = ":rt_triangle_indices";
 const StringView s_RtTriangleAttributesBufferName = ":rt_triangle_attributes";
@@ -111,20 +109,12 @@ class RuntimeMeshHandle{
     public u64 value = 0u;
 }
 
-class RuntimeMeshLocalBounds{
-    public b8 valid()const{
-        return (this.minBounds.w & s_RuntimeMeshBoundsValidFlag) != 0;
-    }
-
-    public b8 finite()const{
-        return (this.minBounds.w & s_RuntimeMeshBoundsFiniteFlag) != 0;
-    }
-
-    public f32x3_i32 minBounds(0.0f, 0.0f, 0.0f, 0);
-    public f32x3_i32 maxBounds(0.0f, 0.0f, 0.0f, 0);
+b8 AssignRuntimeMeshDescriptorHandle<HandleT>(in Expected<HandleT> registered, mut HandleT outHandle){
+    if(!registered.has_value())
+        return false;
+    outHandle = registered.value();
+    return true;
 }
-
-static_assert(size_of<RuntimeMeshLocalBounds>() == s_RuntimeMeshBoundsByteSize, "Runtime mesh bounds byte size must match shader ABI");
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

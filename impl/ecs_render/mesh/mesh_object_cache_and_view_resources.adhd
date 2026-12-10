@@ -7,7 +7,6 @@
 #include <impl/ecs_render/kernel/descriptor_register_utils.adhd>
 #include <impl/ecs_render/kernel/task_graph_queue_lookup.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
-#include <impl/ecs_render/mesh/task_graph_prefix_tasks.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -26,30 +25,6 @@ b8 ShouldRecordMeshGraphicsFrameMarker(in b8 shadowVisibilityRunsOnCompute, in b
 b8 ShouldRecordMeshSplitAsyncPrefixTiming(in b8 shadowVisibilityRunsOnCompute, in b8 asyncPrefixTimingSpansOnePacket){
     return shadowVisibilityRunsOnCompute && asyncPrefixTimingSpansOnePacket;
 }
-
-
-b8 MeshViewSetupGraphTask::record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-    const auto queue = QueueForTask(context, this.m_shadowVisibilityTask);
-    if(!queue.has_value())
-        return false;
-    const b8 onCompute = queue.value().queueClass == CommandQueue::Compute;
-    GpuTimingTicketRecordingScope recording(this.m_timingTicket.value());
-    const b8 frameMarker = ShouldRecordMeshGraphicsFrameMarker(onCompute, s_TimingScopeFrame.valid());
-    if(frameMarker)
-        commandList.beginMarker(s_TimingScopeFrame.markerLabel);
-    if(ShouldRecordMeshSplitAsyncPrefixTiming(onCompute, this.m_asyncPrefixTimingSpansOnePacket)){
-        this.m_asyncPrefixTiming.emplace(this.m_graphics.gpuTiming(), s_TimingScopeAsyncPrefix, this.m_graphics.getDevice(), commandList);
-        if(!FinishSplitGpuTimingMarker(this.m_asyncPrefixTiming))
-            return false;
-    }
-    if(frameMarker)
-        commandList.endMarker();
-    return true;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
 
 void RendererMeshSystem::invalidateResources(){
     this.releaseAllMeshGeometryHeapHandles();

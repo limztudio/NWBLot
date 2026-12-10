@@ -5,6 +5,11 @@ nwb_target_adhd_sources(nwb_assets_graphics_common
         "${CMAKE_SOURCE_DIR}/impl/assets_graphics/common/hdr10.adhd"
         "${CMAKE_SOURCE_DIR}/impl/assets_graphics/common/math.adhd"
 )
+nwb_target_adhd_sources(nwb_assets_graphics_common
+    NAMESPACE "NWB::Impl::AssetsGraphicsBindless"
+    SOURCES
+        "${CMAKE_SOURCE_DIR}/impl/assets_graphics/bindless/binding_slots.adhd"
+)
 
 nwb_declare_static_library(nwb_assets_graphics_types)
 nwb_target_adhd_sources(nwb_assets_graphics_types
@@ -22,12 +27,6 @@ nwb_target_adhd_sources(nwb_assets_graphics
     NAMESPACE "NWB::Impl"
     SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/runtime_components.adhd"
-)
-nwb_target_adhd_sources(nwb_assets_graphics
-    NAMESPACE "NWB::Impl::AssetsGraphicsBindless"
-    SOURCES
-        "${CMAKE_SOURCE_DIR}/impl/assets_graphics/bindless/binding_slots.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/bindless/runtime_abi.adhd"
 )
 target_link_libraries(nwb_assets_graphics PUBLIC
     nwb_assets_mesh nwb_assets_skeleton nwb_assets_model nwb_assets_subsystem nwb_assets_scene nwb_assets_material nwb_assets_shader nwb_assets_texture nwb_assets_sampler nwb_ecs_mesh nwb_ecs_model nwb_ecs_render_components nwb_assets_graphics_types

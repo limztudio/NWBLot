@@ -5,6 +5,7 @@
 #include <impl/ecs_render/material/material_system.adhd>
 #include <impl/ecs_render/material/material_instance_override_applier.adhd>
 #include <impl/ecs_render/material/material_surface_builder.adhd>
+#include <impl/assets_shader/cook_types.adhd>
 #include <impl/assets_texture/loader.adhd>
 #include <impl/assets_sampler/loader.adhd>
 
@@ -214,7 +215,16 @@ Expected<mut MaterialSurfaceInfo> RendererMaterialSystem::createMaterialSurfaceI
         createdInfo.refractive
     ))
         return MakeUnexpected(Failure());
-    BuildMaterialOverrideFieldLookup(createdInfo.typedLayoutBlocks, createdInfo.typedLayoutFields, createdInfo.overrideFieldLookup);
+    if(StringView(createdInfo.shaderVariant) == s_ShaderArchiveDefaultVariant)
+        createdInfo.csgShaderVariant.assign(s_CsgEnabledDefineAssignment);
+    else{
+        const Expected<String> csgVariant = BuildShaderVariantWithDefine(StringView(createdInfo.shaderVariant), s_CsgEnabledDefineName, "1");
+        if(!csgVariant.has_value()){
+            error("RendererSystem: failed to build CSG shader variant for material '{}'", materialPath.resolvedText());
+            return MakeUnexpected(Failure());
+        }
+        createdInfo.csgShaderVariant.assign(StringView(csgVariant.value()));
+    }
     if(!ResolveMaterialResourceReferences(createdInfo, this.m_materialState.m_resourceState, this.m_graphics, this.m_assetManager))
         return MakeUnexpected(Failure());
 
@@ -241,7 +251,7 @@ void PrepareVisibleMaterialInstanceMutableCacheRow(
     in RendererComponent renderer,
     in MaterialInstanceComponent instance
 ){
-    if(!renderer.visible || instance.overrides.empty())
+    if(!renderer.visible || !instance.hasMutableOverrides())
         return;
     const auto surfaceInfo = system.findMaterialSurfaceInfo(renderer.material);
     if(!surfaceInfo.has_value())

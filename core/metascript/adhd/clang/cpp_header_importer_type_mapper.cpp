@@ -166,42 +166,10 @@ MString ConsumeClangString(MetaArena& arena, CXString cxStr){
     return result;
 }
 
-TypeRef* CloneTypeRefDeep(MetaArena& arena, const TypeRef* const src){
-    if(!src)
-        return nullptr;
-    TypeRef* dst = AllocateAstNode<TypeRef>(arena);
-    dst->name = InternArenaString(arena, src->name);
-    dst->refMode = src->refMode;
-    dst->funcCaptureBytes = src->funcCaptureBytes;
-    dst->span = src->span;
-    dst->isFuncType = src->isFuncType;
-    dst->isAuto = src->isAuto;
-    if(!src->templateArgs.empty()){
-        dst->templateArgs.reserve(src->templateArgs.size());
-        for(const TypeArg& targ : src->templateArgs){
-            TypeArg copyArg;
-            copyArg.type = CloneTypeRefDeep(arena, targ.type);
-            copyArg.constantExpr = CloneConstantExpr(arena, targ.constantExpr, true);
-            dst->templateArgs.push_back(copyArg);
-        }
-    }
-    dst->funcReturnType = CloneTypeRefDeep(arena, src->funcReturnType);
-    if(!src->funcParams.empty()){
-        dst->funcParams.reserve(src->funcParams.size());
-        for(const FuncParamType& fp : src->funcParams){
-            FuncParamType copyFp;
-            copyFp.mode = fp.mode;
-            copyFp.type = CloneTypeRefDeep(arena, fp.type);
-            dst->funcParams.push_back(copyFp);
-        }
-    }
-    return dst;
-}
-
 TypeRef* RewriteTemplateTypeRefName(MetaArena& arena, TypeRef* const ref, const MStringView oldName, const MStringView newName){
     if(!__hidden_cpp_header_importer_type_mapper::TypeRefContainsName(ref, oldName))
         return ref;
-    TypeRef* cloned = CloneTypeRefDeep(arena, ref);
+    TypeRef* cloned = CloneTypeRef(arena, ref, true);
     __hidden_cpp_header_importer_type_mapper::RewriteTemplateTypeRefNameInPlace(cloned, oldName, newName);
     return cloned;
 }

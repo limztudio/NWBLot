@@ -225,7 +225,7 @@ class CsgIntervalPeelPipeline{
         if(pixel.x >= frameWidth || pixel.y >= frameHeight)
             return;
 
-        const u32 viewSlot = push.meshViewHeapSlot;
+        const u32 viewSlot = push.meshView.slot;
         const u32 csgContextHeapSlot = NwbCsgIntervalDispatchContextHeapSlot(push);
         const NwbMeshViewBuffer viewBuffer = NwbHeapMeshViewBuffer(viewSlot);
         const MatrixSingle worldToClip = MatrixSingle(viewBuffer.worldToClip);

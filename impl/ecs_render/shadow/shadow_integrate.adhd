@@ -4,7 +4,7 @@
 
 #include "shadow_crossing.adhd"
 #include "shadow_surface.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/assets_graphics/common/shader_math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -74,11 +74,11 @@ void NwbShadowInstanceIntegrateCrossing(
             return;
     }
     if(!hasAbsorption){
-        const VectorHalf coeff = NwbShadowAbsorptionCoefficient(transmission);
+        const VectorHalf coeff = NwbDielectricAbsorptionCoefficient(transmission);
         optics.absorptionCoeff = f32x3u(cast<f32>(coeff.x), cast<f32>(coeff.y), cast<f32>(coeff.z));
         hasAbsorption = true;
     }
-    optics.interfaceTransmittance = optics.interfaceTransmittance * NwbShadowFresnelTransmittedFraction(ior, cosI);
+    optics.interfaceTransmittance = optics.interfaceTransmittance * NwbDielectricFresnelTransmission(ior, cosI);
     if(optics.crossingCount == 0u){
         optics.tMin = t;
         optics.tMax = t;

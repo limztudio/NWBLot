@@ -1,8 +1,8 @@
 material asset;
 
 asset.interface = "project/shaders/surface.adhd";
-asset.surface = "project/shaders/uv_debug.surface";
-asset.bxdf = "project/shaders/toon.bxdf";
+asset.surface = "project/shaders/uv_debug_provider.adhd";
+asset.bxdf = "project/shaders/toon_bxdf.adhd";
 asset.transparent = 0;
 asset.two_sided = 0;
 asset.refractive = 0;

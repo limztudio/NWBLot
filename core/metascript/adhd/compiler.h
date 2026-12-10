@@ -79,6 +79,26 @@ namespace Compiler{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct InterfaceDispatchEntry{
+    u32 dispatchId = 0u;
+    MStringView className;
+    MStringView sourceFilePath;
+};
+
+struct InterfaceDispatchTable{
+    MStringView interfaceName;
+    Span<const InterfaceDispatchEntry> entries;
+};
+
+struct ProgrammaticGpuInstantiation{
+    MStringView targetName;
+    Span<const MString> templateArgs;
+    Span<const MString> extraModulePaths;
+    MStringView shaderCustomName;
+    MStringView shaderOptLevel;
+    b8 hasShaderOpt = false;
+};
+
 struct CompileOptions{
     MStringView source;
     MStringView virtualFilePath;
@@ -96,14 +116,13 @@ struct CompileOptions{
     Span<const MStringView> reservedShaderDefines;
     Span<const NamespacePreambleConfig> namespacePreambles;
     SubsystemCodegenConfig subsystemConfig;
+    Span<const InterfaceDispatchTable> interfaceDispatchTables;
+    Span<const ProgrammaticGpuInstantiation> programmaticGpuInstantiations;
     MString* outEmittedCppExterns = nullptr;
     MString* outEmittedSlangExterns = nullptr;
     b8 enableAutoProjectCppIncludes = true;
     b8 emitCpp = true;
-    b8 allowShaderFragmentIncludes = false;
-    b8 deferGpuCodeOnMissingGeneratedInclude = false;
-    b8 isStandaloneShaderSource = false;
-    CookTimeDeferMode cookTimeDeferMode = CookTimeDeferMode::None;
+    b8 emitOnlyProgrammaticGpuEntrypoints = false;
 };
 
 [[nodiscard]] b8 Compile(const CompileOptions& options, MetaArena& arena, CompileResult& outResult);

@@ -41,7 +41,6 @@ class Material{
     public b8 loadBinary(in Span<u8> binary);
     public b8 validatePayload()const;
     public b8 validatePayload(in StringView failureContext)const;
-    public b8 validatePayload(in StringView failureContext, in StringView failureContextText)const;
 
     public void setShaderVariant(in StringView variantName){ this.m_shaderVariant.assign(variantName); }
     public void setMaterialInterface(in Name materialInterface){ this.m_materialInterface = materialInterface; }

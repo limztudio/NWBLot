@@ -16,8 +16,6 @@ class CausticsGraphContext{
     public mut RendererMeshSystem mesh;
     public mut RendererRayTracingSystem rayTracing;
     public mut GpuTaskGraph graph;
-    public mut GpuPersistentResourceStateCache causticsComputeState;
-    public mut GpuPersistentResourceStateCache irradianceReturnState;
     public GpuTaskId shadowVisibilityTask;
     public in b8 shadowPrepared;
 
@@ -25,16 +23,12 @@ class CausticsGraphContext{
         mut RendererMeshSystem mesh,
         mut RendererRayTracingSystem rayTracing,
         mut GpuTaskGraph graph,
-        mut GpuPersistentResourceStateCache causticsComputeState,
-        mut GpuPersistentResourceStateCache irradianceReturnState,
         in GpuTaskId shadowVisibilityTask,
         in borrow b8 shadowPrepared
     ){
         this.mesh = mesh;
         this.rayTracing = rayTracing;
         this.graph = graph;
-        this.causticsComputeState = causticsComputeState;
-        this.irradianceReturnState = irradianceReturnState;
         this.shadowVisibilityTask = shadowVisibilityTask;
         this.shadowPrepared = shadowPrepared;
     }

@@ -122,10 +122,10 @@ class LightSpaceCaptureIdentityBuilder{
             identity = UpdateFnv64U32(identity, mat.shadingModelId);
             identity = UpdateFnv64U32(identity, mat.materialConstantByteOffset);
             identity = UpdateFnv64U32(identity, mat.meshInstanceIndex);
-            identity = UpdateFnv64U32(identity, mat.indexSlot);
-            identity = UpdateFnv64U32(identity, mat.attributeSlot);
-            identity = UpdateFnv64U32(identity, mat.positionSlot);
-            identity = UpdateFnv64U32(identity, mat.nodeSlot);
+            identity = UpdateFnv64U32(identity, mat.indices.slot);
+            identity = UpdateFnv64U32(identity, mat.attributes.slot);
+            identity = UpdateFnv64U32(identity, mat.positions.slot);
+            identity = UpdateFnv64U32(identity, mat.nodes.slot);
             const NwbMeshInstanceData inst = instances[index];
             identity = UpdateFnv64U32(identity, inst.materialMutableByteOffset);
             for(usize slotIndex = 0u; slotIndex < inst.geometryHeapSlots.size(); ++slotIndex)
@@ -137,16 +137,18 @@ class LightSpaceCaptureIdentityBuilder{
     }
 
     public void updateCsgInstances(
-        in Span<LightSpaceCsgInstanceGpu> instances,
+        in Span<NwbCsgRayInstance> instances,
         mut u64 inOutIdentity
     )const{
-        const u64 instanceBytes = cast<u64>(instances.size()) * 96ul;
+        const u64 instanceBytes = cast<u64>(instances.size() * size_of<NwbCsgRayInstance>());
         inOutIdentity = UpdateFnv64U64(inOutIdentity, instanceBytes);
-        for(in LightSpaceCsgInstanceGpu inst : instances){
-            inOutIdentity = this.m_identityBuilder.updateFnv64Matrix34Bits(inOutIdentity, MatrixSingle(inst.worldToObject));
-            inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.runtimeBoundsSlot);
+        for(in NwbCsgRayInstance inst : instances){
+            inOutIdentity = this.m_identityBuilder.updateFnv64Vector4Bits(inOutIdentity, VectorSingle(inst.worldToObjectRow0));
+            inOutIdentity = this.m_identityBuilder.updateFnv64Vector4Bits(inOutIdentity, VectorSingle(inst.worldToObjectRow1));
+            inOutIdentity = this.m_identityBuilder.updateFnv64Vector4Bits(inOutIdentity, VectorSingle(inst.worldToObjectRow2));
+            inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.runtimeBounds.slot);
             inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.primitiveCount);
-            inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.meshRootSlot);
+            inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.meshRoot.slot);
             inOutIdentity = UpdateFnv64U32(inOutIdentity, inst.padding);
             inOutIdentity = this.m_identityBuilder.updateFnv64Vector4Bits(inOutIdentity, VectorSingle(inst.localMin));
             inOutIdentity = this.m_identityBuilder.updateFnv64Vector4Bits(inOutIdentity, VectorSingle(inst.localMax));

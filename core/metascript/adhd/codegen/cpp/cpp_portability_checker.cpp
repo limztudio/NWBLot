@@ -3,6 +3,7 @@
 
 
 #include "cpp_portability_checker.h"
+#include "../../material_metadata.h"
 #include "../../sema/type_utils.h"
 
 
@@ -53,8 +54,8 @@ b8 CppPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MVec
         for(const FieldDecl* field : cls->fields){
             if(!field)
                 continue;
-            if(!field->shaderSemantic.empty() || field->hasVkLocation || field->shaderInterpolationMask != 0u){
-                ReportAdhdDiagnostic(m_arena, errors, field->span, "shader field attributes ('semantic', 'vk_location', interpolation qualifiers) can only be used in GPU/shader types");
+            if(HasShaderFieldAttrs(*field)){
+                ReportAdhdDiagnostic(m_arena, errors, field->span, "shader field attributes ('semantic', 'vk_location', 'vertex_*', interpolation qualifiers) can only be used in GPU/shader types");
                 ok = false;
             }
             if(field->type && !checkTypeRef(*field->type, field->span, errors))
@@ -67,7 +68,7 @@ b8 CppPortabilityChecker::checkTranslationUnit(const TranslationUnit& unit, MVec
             }
         }
         for(const MethodDecl* method : cls->methods){
-            if(method && !method->isImported && !method->isExtern && !method->isGpuOnly && !checkCallable(*method, errors))
+            if(method && !method->isImported && !method->isExtern && !method->isGpuOnly && !method->isSynthesizedMaterialMethod && !checkCallable(*method, errors))
                 ok = false;
         }
     }
@@ -103,14 +104,11 @@ b8 CppPortabilityChecker::checkTypeRef(const TypeRef& typeRef, const SourceSpan&
         ok = false;
     }
 
-    const auto isSlangOnlyDecl = [](const auto* const decl)noexcept -> b8{
-        return decl && decl->isExtern && decl->isSlangExtern && !decl->isCppExtern();
-    };
     if(
-        isSlangOnlyDecl(m_symbols.findClass(baseName))
-        || isSlangOnlyDecl(m_symbols.findEnum(baseName))
-        || isSlangOnlyDecl(m_symbols.findInterface(baseName))
-        || isSlangOnlyDecl(m_symbols.findTypeAlias(typeRef.name))
+        IsDeclSlangOnly(m_symbols.findClass(baseName))
+        || IsDeclSlangOnly(m_symbols.findEnum(baseName))
+        || IsDeclSlangOnly(m_symbols.findInterface(baseName))
+        || IsDeclSlangOnly(m_symbols.findTypeAlias(typeRef.name))
     ){
         ReportAdhdDiagnostic(m_arena, errors, span, "Slang-only 'extern' type cannot be used in CPU code; add '[cpp_header]' / '[cpp_name]' to bind a C++ peer");
         ok = false;
@@ -126,7 +124,7 @@ b8 CppPortabilityChecker::checkTypeRef(const TypeRef& typeRef, const SourceSpan&
 b8 CppPortabilityChecker::checkCallable(const MethodDecl& method, MVector<ParseError>& errors)const{
     b8 ok = true;
 
-    if(!method.shaderStage.empty() || method.hasNumThreads || !method.outputTopology.empty() || method.isEarlyDepthStencil || !method.returnSemantic.empty()){
+    if(HasShaderMethodAttrs(method)){
         ReportAdhdDiagnostic(m_arena, errors, method.span, "shader stage and entrypoint attributes cannot be compiled as normal CPU callables");
         ok = false;
     }
@@ -144,7 +142,7 @@ b8 CppPortabilityChecker::checkCallable(const MethodDecl& method, MVector<ParseE
         ok = false;
 
     for(const ParamDecl& param : method.params){
-        if(!param.shaderSemantic.empty() || param.hasVkLocation || param.isRowMajor || param.isGloballyCoherent || param.shaderInterpolationMask != 0u){
+        if(HasShaderParamAttrs(param)){
             ReportAdhdDiagnostic(m_arena, errors, param.span, "shader parameter attributes ('semantic', 'vk_location', 'row_major', 'globallycoherent', interpolation qualifiers) can only be used in GPU/shader callables");
             ok = false;
         }
@@ -242,6 +240,40 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
         ok = false;
     }
 
+    if(expr.isGpuLoadMaterial() && expr.resolvedMaterialInterface){
+        const b8 loadCpuOk = MaterialMetadataExtractor::VisitLoadMaterialDependencies(
+            *expr.resolvedMaterialInterface,
+            expr.arguments.size() == 1u,
+            true,
+            m_symbols,
+            m_arena,
+            [](const ClassDecl* const d)noexcept -> b8{ return !IsDeclNonCpu(d); },
+            [](const MethodDecl* const d)noexcept -> b8{ return !IsDeclNonCpu(d); }
+        );
+        if(!loadCpuOk){
+            ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuLoadMaterial' cannot be called from CPU code because its '[material_loader]' or material type is GPU-only");
+            ok = false;
+        }
+    }
+
+    if(expr.isGpuDispatchInterface()){
+        if(IsDeclNonCpu(expr.resolvedDispatchInterface) || IsDeclNonCpu(expr.resolvedCallee)){
+            ReportAdhdDiagnostic(m_arena, errors, expr.span, "'GpuDispatchInterface' cannot be called from CPU code because its interface or method is GPU-only");
+            ok = false;
+        }
+        if(expr.lhs && expr.lhs->lhs){
+            for(const Expr* dispArg : expr.lhs->lhs->arguments){
+                if(dispArg && !checkExpr(*dispArg, errors))
+                    ok = false;
+            }
+        }
+        for(const Expr* arg : expr.arguments){
+            if(arg && !checkExpr(*arg, errors))
+                ok = false;
+        }
+        return ok;
+    }
+
     if(expr.kind == ExprKind::Identifier && expr.isBuiltinConstant){
         if(const BuiltinGlobalConstantInfo* constInfo = FindBuiltinGlobalConstant(expr.text); constInfo && constInfo->isShaderOnly){
             ReportAdhdDiagnostic(m_arena, errors, expr.span, "shader-only intrinsic constant cannot be used in CPU code");
@@ -273,6 +305,12 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
             ReportAdhdDiagnostic(m_arena, errors, expr.span, "Slang-only 'extern' class cannot be used in CPU code");
             ok = false;
         }
+        else if(!m_symbols.hasTypeSymbol(expr.scopeChain[0])){
+            if(const BuiltinEnumInfo* be = FindBuiltinEnum(expr.scopeChain[0]); be && be->isShaderOnly){
+                ReportAdhdDiagnostic(m_arena, errors, expr.span, "shader-only enum cannot be used in CPU code");
+                ok = false;
+            }
+        }
     }
     else if(expr.kind == ExprKind::Call && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
         const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
@@ -281,6 +319,18 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
             if(const BuiltinReceiverMethodInfo* recvInfo = FindBuiltinReceiverMethod(recvBase, expr.lhs->text); recvInfo && recvInfo->isShaderOnly){
                 ReportAdhdDiagnostic(m_arena, errors, expr.span, "shader-only GPU handle or texture method cannot be called in CPU code");
                 ok = false;
+            }
+        }
+        else if(expr.isUserCallableCall){
+            const usize argCount = expr.arguments.size();
+            if(const ClassDecl* cls = m_symbols.findClass(recvBase); cls && cls->isExtern){
+                const MethodDecl* m = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == cls)
+                    ? expr.resolvedCallee
+                    : m_symbols.findClassMethod(*cls, expr.lhs->text, &argCount);
+                if(m && m->isSlangExtern && !m->isCppExtern()){
+                    ReportAdhdDiagnostic(m_arena, errors, expr.span, "Slang-only 'extern' method cannot be called from CPU code");
+                    ok = false;
+                }
             }
         }
     }
@@ -297,7 +347,9 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
     }
     else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::Identifier){
         const usize argCount = expr.arguments.size();
-        const MethodDecl* fn = m_symbols.findFreeFunction(expr.lhs->text, &argCount);
+        const MethodDecl* fn = (expr.resolvedCallee && !expr.resolvedCallee->declaringClass)
+            ? expr.resolvedCallee
+            : m_symbols.findFreeFunction(expr.lhs->text, &argCount);
         if(!fn)
             fn = m_symbols.findFreeFunction(expr.lhs->text);
         if(fn && (fn->isGpuOnly || (fn->isExtern && fn->isSlangExtern && !fn->isCppExtern()))){
@@ -308,21 +360,11 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
     else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::ScopeAccess && expr.lhs->scopeChain.size() == 2u){
         const usize argCount = expr.arguments.size();
         if(const ClassDecl* cls = m_symbols.findClass(expr.lhs->scopeChain[0]); cls && cls->isExtern){
-            const MethodDecl* m = m_symbols.findClassMethod(*cls, expr.lhs->scopeChain[1], &argCount);
+            const MethodDecl* m = (expr.resolvedCallee && expr.resolvedCallee->declaringClass == cls)
+                ? expr.resolvedCallee
+                : m_symbols.findClassMethod(*cls, expr.lhs->scopeChain[1], &argCount);
             if(m && m->isSlangExtern && !m->isCppExtern()){
                 ReportAdhdDiagnostic(m_arena, errors, expr.span, "Slang-only 'extern' static method cannot be called from CPU code");
-                ok = false;
-            }
-        }
-    }
-    else if(expr.kind == ExprKind::Call && expr.isUserCallableCall && !(expr.isGpuHostIntrinsic()) && expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs && expr.lhs->lhs->cachedTypeRef){
-        const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(expr.lhs->lhs->cachedTypeRef);
-        const MStringView recvBase = m_symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : expr.lhs->lhs->cachedTypeRef->name);
-        const usize argCount = expr.arguments.size();
-        if(const ClassDecl* cls = m_symbols.findClass(recvBase); cls && cls->isExtern){
-            const MethodDecl* m = m_symbols.findClassMethod(*cls, expr.lhs->text, &argCount);
-            if(m && m->isSlangExtern && !m->isCppExtern()){
-                ReportAdhdDiagnostic(m_arena, errors, expr.span, "Slang-only 'extern' method cannot be called from CPU code");
                 ok = false;
             }
         }
@@ -338,8 +380,13 @@ b8 CppPortabilityChecker::checkExpr(const Expr& expr, MVector<ParseError>& error
         ok = false;
     if(expr.rhs && !checkExpr(*expr.rhs, errors))
         ok = false;
-    for(const Expr* arg : expr.arguments){
-        if(arg && !checkExpr(*arg, errors))
+    const b8 skipArg0 =
+        expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConstId
+        || expr.gpuKernelCallKind == Expr::GpuKernelCallKind::SpecConst;
+    for(usize ai = 0u; ai < expr.arguments.size(); ++ai){
+        if(skipArg0 && ai == 0u)
+            continue;
+        if(expr.arguments[ai] && !checkExpr(*expr.arguments[ai], errors))
             ok = false;
     }
     if(expr.kind == ExprKind::Lambda){

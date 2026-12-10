@@ -993,6 +993,8 @@ struct ASTNodeDispatcher<Modifier, R>
             return f(static_cast<PerVertexModifier*>(const_cast<Modifier*>(obj)));
         case ASTNodeType::PreciseModifier:
             return f(static_cast<PreciseModifier*>(const_cast<Modifier*>(obj)));
+        case ASTNodeType::PerPrimitiveModifier:
+            return f(static_cast<PerPrimitiveModifier*>(const_cast<Modifier*>(obj)));
         case ASTNodeType::HLSLEffectSharedModifier:
             return f(static_cast<HLSLEffectSharedModifier*>(const_cast<Modifier*>(obj)));
         case ASTNodeType::HLSLGroupSharedModifier:
@@ -2055,6 +2057,8 @@ struct ASTNodeDispatcher<NodeBase, R>
             return f(static_cast<PerVertexModifier*>(const_cast<NodeBase*>(obj)));
         case ASTNodeType::PreciseModifier:
             return f(static_cast<PreciseModifier*>(const_cast<NodeBase*>(obj)));
+        case ASTNodeType::PerPrimitiveModifier:
+            return f(static_cast<PerPrimitiveModifier*>(const_cast<NodeBase*>(obj)));
         case ASTNodeType::HLSLEffectSharedModifier:
             return f(static_cast<HLSLEffectSharedModifier*>(const_cast<NodeBase*>(obj)));
         case ASTNodeType::HLSLGroupSharedModifier:

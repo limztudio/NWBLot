@@ -208,23 +208,7 @@ struct EncodedFrameGraphPhysicalQueueRecordingRuntimeStatistics{
     f64 recordingSeconds = 0.0;
 };
 
-struct EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatistics{
-    u64 acceptedPacketCount = 0u;
-    u64 acceptedTaskCount = 0u;
-    u64 rejectedPacketCount = 0u;
-    u64 rejectedTaskCount = 0u;
-    u64 nativeSubmissionCount = 0u;
-    u64 rejectedSubmissionCount = 0u;
-    u64 nativeCommandListCount = 0u;
-    u64 plannedWaitTokenCount = 0u;
-    u64 sameQueueWaitElisionCount = 0u;
-    u64 timelineWaitCount = 0u;
-    u64 mergedTimelineWaitCount = 0u;
-    u64 inheritedTimelineWaitElisionCount = 0u;
-    u64 acceptedFrontierSubmissionCount = 0u;
-    f64 submissionSeconds = 0.0;
-    u64 recoverySubmissionCount = 0u;
-};
+using EncodedFrameGraphPhysicalQueueSubmissionRuntimeStatistics = EncodedFrameGraphSubmissionRuntimeStatistics;
 
 struct EncodedFrameGraphPhysicalQueueRuntimeStatistics{
     u32 ownerNodeIndex = 0u;

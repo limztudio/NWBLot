@@ -3,7 +3,6 @@
 
 
 #include "material_typed_constants.adhd"
-#include "impl/assets_graphics/bindless/bindless_heap.adhd"
 #include "impl/assets_graphics/common/math.adhd"
 #include "material_typed_bindings.adhd"
 

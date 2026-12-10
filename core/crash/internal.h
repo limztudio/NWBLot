@@ -99,7 +99,6 @@ namespace PlatformOperation{
         TerminateProcess,
         CloseDescriptor,
         SetDescriptorFlags,
-        PrepareChild,
         ExecHandler,
         WaitChild,
         KillChild,

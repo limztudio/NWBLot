@@ -26,7 +26,12 @@ struct InitialOwnershipCompletionRequirement{
 b8 GpuTaskGraphOwnershipValidator::ValidateCompletionQueues(const GpuTaskGraph::DeclarationReadView& graph, const GpuPhysicalQueueTopology& topology){
     for(usize completionIndex = 0u; completionIndex < graph.externalCompletionCount(); ++completionIndex){
         const GpuTaskGraphExternalCompletionView completion = graph.externalCompletionAt(completionIndex);
-        if(!completion.hasToken)
+        if(completion.kind == GpuExternalCompletionKind::HostSignal){
+            if(topology.queueCount != 0u && completion.hostSignal.deviceGeneration != topology.queues[0u].id.deviceGeneration)
+                return false;
+            continue;
+        }
+        if(completion.kind != GpuExternalCompletionKind::GpuSubmissionToken)
             continue;
 
         const GpuPhysicalQueueId producerQueue{ .index = completion.token.physicalQueueIndex, .deviceGeneration = completion.token.deviceGeneration, };
@@ -116,7 +121,9 @@ b8 GpuTaskGraphOwnershipValidator::ValidateInitialOwnership(const GpuTaskGraph::
             continue;
 
         const GpuTaskGraphExternalCompletionView completion = graph.externalCompletionAt(completionIndex);
-        if(!completion.hasToken)
+        if(completion.kind == GpuExternalCompletionKind::HostSignal || completion.kind == GpuExternalCompletionKind::CpuTask)
+            return false;
+        if(completion.kind != GpuExternalCompletionKind::GpuSubmissionToken)
             continue;
         const GpuPhysicalQueueInfo* const sourceQueueInfo = FindCompiledQueueInfo(compiledPlan, requirement.sourceQueue);
         if(!sourceQueueInfo || completion.token.queue != sourceQueueInfo->queueClass || !completion.token.matchesPhysicalQueue(requirement.sourceQueue.index, requirement.sourceQueue.deviceGeneration) || completion.token.value < requirement.minimumValue){

@@ -2,7 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const StringView s_DefaultPipelineConfig = "default";
 const StringView s_FinalPipelineConfig = "fin";
 const StringView s_AssetCacheDirectory = "__asset_cache";
 const Name s_AssetBuilderArena = "pipeline/asset_builder";

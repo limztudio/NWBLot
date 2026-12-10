@@ -668,8 +668,9 @@ void VerifyReflectionHistory_SpatialAndDiagnosticSettingsDoNotResetUnfilteredHis
     ReflectionHistory_Accept(state.plan(Stamp(), settings, 1u), state);
     settings.spatialFilterEnabled = false;
     settings.spatialRadius = 3u;
-    settings.diagnosticsEnabled = true;
-    settings.debugView = ReflectionDebugView::TraceSource;
+    ReflectionDebugOptions debugOptions = ReflectionDebugOptions();
+    debugOptions.diagnosticsEnabled = true;
+    debugOptions.debugView = ReflectionDebugView::TraceSource;
     const ReflectionHistoryPlan next = state.plan(Stamp(), settings, 2u);
     EXPECT_TRUE(next.reused);
     EXPECT_FALSE(next.reset);
@@ -864,9 +865,9 @@ void VerifyReflectionSettings_RejectsInvalidMaterialThresholdsModesAndEnvironmen
     settings = ReflectionSettings();
     settings.traceMode = cast<ReflectionTraceModeEnum>(255u);
     EXPECT_FALSE(ValidateReflectionSettings(settings));
-    settings = ReflectionSettings();
-    settings.debugView = cast<ReflectionDebugViewEnum>(255u);
-    EXPECT_FALSE(ValidateReflectionSettings(settings));
+    ReflectionDebugOptions invalidDebugOptions = ReflectionDebugOptions();
+    invalidDebugOptions.debugView = cast<ReflectionDebugViewEnum>(255u);
+    EXPECT_FALSE(ValidateReflectionDebugOptions(invalidDebugOptions));
     settings = ReflectionSettings();
     settings.environmentTop.x = -0.1f;
     EXPECT_FALSE(ValidateReflectionSettings(settings));
@@ -1405,16 +1406,16 @@ void VerifyShadowMaterialContextPolicy_RejectedAndCrossRouteUploadsDoNotAdmitSta
 }
 
 void VerifyFinalConfiguration_DebugViewsDiagnosticsAndDebugLinesFollowBuildConfig(){
-    ReflectionSettings debugViewSettings = ReflectionSettings();
-    debugViewSettings.debugView = ReflectionDebugView::TraceSource;
-    ReflectionSettings diagnosticSettings = ReflectionSettings();
-    diagnosticSettings.diagnosticsEnabled = true;
+    ReflectionDebugOptions debugViewOptions = ReflectionDebugOptions();
+    debugViewOptions.debugView = ReflectionDebugView::TraceSource;
+    ReflectionDebugOptions diagnosticOptions = ReflectionDebugOptions();
+    diagnosticOptions.diagnosticsEnabled = true;
 
     ReflectionFrameParameters outParams;
-    PopulateReflectionFrameSettingsParameters(diagnosticSettings, outParams);
+    PopulateReflectionFrameSettingsParameters(ReflectionSettings(), diagnosticOptions, outParams);
 
-    ReflectionCompositeInputs compositeInputs = MakeReflectionCompositeInputs(10u, 20u, ReflectionDebugView::TraceSource);
-    const DeferredCompositePushConstants pushConstants = ResolveDeferredCompositePushConstants(1u, false, compositeInputs);
+    ReflectionCompositeInputs compositeInputs = MakeReflectionCompositeInputs(GpuTexture2D<f32x4>(10u), GpuTexture2D<f32x4>(20u), ReflectionDebugView::TraceSource);
+    const DeferredCompositePushConstants pushConstants = ResolveDeferredCompositePushConstants(GpuConstant<DeferredBindlessResourceSlots>(1u), false, compositeInputs);
 
     GpuDebugLineCollector collector;
     collector.reserve(cast<usize>(2u), cast<usize>(2u));
@@ -1422,8 +1423,8 @@ void VerifyFinalConfiguration_DebugViewsDiagnosticsAndDebugLinesFollowBuildConfi
     collector.pushOverlayLine(Float4(0.0f, 0.0f, 0.0f, 0.0f), Float4(0.0f, 1.0f, 0.0f, 0.0f), Float4(1.0f, 1.0f, 1.0f, 1.0f));
 
     if(CanEnableDebugRuntime()){
-        EXPECT_TRUE(ValidateReflectionSettings(debugViewSettings));
-        EXPECT_TRUE(ValidateReflectionSettings(diagnosticSettings));
+        EXPECT_TRUE(ValidateReflectionDebugOptions(debugViewOptions));
+        EXPECT_TRUE(ValidateReflectionDebugOptions(diagnosticOptions));
         EXPECT_EQ(outParams.diagnosticsEnabled, 1u);
         EXPECT_EQ(pushConstants.reflectionDebugView, cast<u32>(ReflectionDebugView::TraceSource));
         EXPECT_FALSE(collector.empty());
@@ -1431,8 +1432,8 @@ void VerifyFinalConfiguration_DebugViewsDiagnosticsAndDebugLinesFollowBuildConfi
         EXPECT_EQ(collector.overlayVertices().size(), 2u);
     }
     else{
-        EXPECT_FALSE(ValidateReflectionSettings(debugViewSettings));
-        EXPECT_FALSE(ValidateReflectionSettings(diagnosticSettings));
+        EXPECT_FALSE(ValidateReflectionDebugOptions(debugViewOptions));
+        EXPECT_FALSE(ValidateReflectionDebugOptions(diagnosticOptions));
         EXPECT_EQ(outParams.diagnosticsEnabled, 0u);
         EXPECT_EQ(pushConstants.reflectionDebugView, 0u);
         EXPECT_TRUE(collector.empty());

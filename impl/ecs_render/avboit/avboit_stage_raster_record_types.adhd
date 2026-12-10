@@ -23,7 +23,6 @@
 
 
 #include <impl/ecs_render/csg/csg_system.adhd>
-#include <impl/ecs_render/csg/task_graph_transparent_interval_tasks.adhd>
 #include <impl/ecs_render/csg/frame_graph_transparent_csg_tasks.adhd>
 #include <impl/ecs_render/csg/transparent_csg_interval_builder.adhd>
 #include <impl/ecs_render/deferred/import_types.adhd>

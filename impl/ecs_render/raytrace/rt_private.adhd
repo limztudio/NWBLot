@@ -31,7 +31,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<NwbRtInstanceMaterial>() == size_of<NwbRtInstanceMaterial>(), "NwbRtInstanceMaterial must match the shader NwbRtInstanceMaterial std430 layout (9 x uint)");
+static_assert(size_of<NwbRtInstanceMaterial>() == size_of<u32>() * 9u, "NwbRtInstanceMaterial must match the shader NwbRtInstanceMaterial std430 layout (9 x uint)");
 static_assert(offset_of<NwbRtInstanceMaterial>(shadingModelId) == size_of<u32>() * 2u);
 static_assert(size_of<NwbRayTraceMaterialContextSlots>() == size_of<u32>() * 8u, "Ray-trace material-context slots must stay two uint4 lanes");
 static_assert(GpuUploadBlobId().generation == 0u && GpuUploadBlobId().index == s_PreparedGraphInvalidIndex);

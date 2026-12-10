@@ -9,10 +9,12 @@
 #include "simd_constructor_emitter.h"
 
 #include <core/metascript/adhd/ast/operator_semantics.h>
+#include <core/metascript/adhd/material_metadata.h>
 #include <core/metascript/adhd/sema/asset_type_analyzer.h>
 #include <core/metascript/adhd/sema/type_layout_analyzer.h>
 
 #include <global/hash_utils.h>
+#include <global/numeric_text.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -198,6 +200,9 @@ void HeaderEmitter::emitClassDecl(MString& out, const ClassDecl& decl)const{
 
     emitClassFieldsCpp(out, decl, decl.orderedFields);
 
+    if(!decl.isExtern && !decl.isGpuOnly && (decl.isMaterialBlock() || decl.isMaterialInterface || decl.isMaterialPatch()))
+        emitMaterialHostHelpersCpp(out, decl);
+
     if(decl.isSerialize || decl.isReflect || !decl.assetTypeName.empty()){
         out.append("\r\n");
         if(decl.templateParams.empty() && decl.assetTypeName.empty())
@@ -293,34 +298,7 @@ void HeaderEmitter::emitClassTemplateSpecialization(MString& out, const ClassTem
         __hidden_adhd_header_emitter_class::EmitClassRoleDefineMacro(out, ClassRoleKind::Component, decl.componentTypeName, true);
     }
 
-    const usize aliasCount = decl.templateParams.size() < inst.templateArgs.size() ? decl.templateParams.size() : inst.templateArgs.size();
-    if(aliasCount > 0u){
-        out.append("private:\r\n");
-        for(usize i = 0u; i < aliasCount; ++i){
-            const TemplateParamDecl& param = decl.templateParams[i];
-            const TypeArg& arg = inst.templateArgs[i];
-            if(param.constValueType){
-                out.append("    static constexpr ");
-                m_typeEmitter.emitTypeCpp(out, *param.constValueType);
-                out.push_back(' ');
-                out.append(param.name.data(), param.name.size());
-                out.append(" = ");
-                if(arg.constantExpr)
-                    m_typeEmitter.emitConstantExprCpp(out, *arg.constantExpr);
-                else if(arg.type)
-                    m_typeEmitter.emitConstantTokenCpp(out, arg.type->name);
-                out.append(";\r\n");
-            }
-            else if(arg.type){
-                out.append("    using ");
-                out.append(param.name.data(), param.name.size());
-                out.append(" = ");
-                m_typeEmitter.emitTypeCpp(out, *arg.type);
-                out.append(";\r\n");
-            }
-        }
-        out.append("\r\n");
-    }
+    emitTemplateSpecializationBindings(out, decl.templateParams, inst.templateArgs, "\r\n");
 
     const ClassDecl* prevOwnerClass = m_sourceEmitter.activeOwnerClass();
     const b8 prevOwnerNeedsArena = m_sourceEmitter.activeOwnerNeedsArena();
@@ -446,11 +424,14 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
         out.append("    inline static ::NWB::Core::Alloc::GlobalArena s_ClassArena{::Name(\"");
         out.append(decl.name.data(), decl.name.size());
         out.append("\")};\r\n\r\n");
+        out.append("public:\r\n");
+        out.append("    [[nodiscard]] ::ArenaBase& __adhdOwnerArena()const noexcept{ return static_cast<::ArenaBase&>(s_ClassArena); }\r\n\r\n");
     }
 
     if(hasMotherArenaMember){
         out.append("public:\r\n");
-        out.append("    using uses_leading_arena_t = ::ArenaBase;\r\n\r\n");
+        out.append("    using uses_leading_arena_t = ::ArenaBase;\r\n");
+        out.append("    [[nodiscard]] ::ArenaBase& __adhdOwnerArena()const noexcept{ return (*this->__adhd_arena); }\r\n\r\n");
         out.append("private:\r\n");
         out.append("    ::NotNull<::ArenaBase*> __adhd_arena;\r\n\r\n");
 
@@ -671,7 +652,7 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
     }
 
     for(const MethodDecl* method : decl.methods){
-        if(!method || method->isGpuOnly)
+        if(!method || method->isGpuOnly || method->isSynthesizedMaterialMethod)
             continue;
         __hidden_adhd_header_emitter_class::EmitAccessSpecifier(out, method->access, false);
 
@@ -679,7 +660,9 @@ void HeaderEmitter::emitClassMethodsCpp(MString& out, const ClassDecl& decl, con
             m_typeEmitter.emitCallableTemplateHeaderCpp(out, *method, true);
             out.append("    ");
         }
-        const b8 deferSynthesizedToOutOfClass = decl.templateParams.empty() && !forceInlineBody && method->hasSynthesizedArenaParams;
+        const b8 deferSynthesizedToOutOfClass = decl.templateParams.empty() && !forceInlineBody
+            && (method->hasSynthesizedArenaParams
+                || (!method->isConstructor && (method->isInline || !method->templateParams.empty()) && MethodContainsGpuFor(*method)));
         const b8 emitInlineBody = !deferSynthesizedToOutOfClass && (forceInlineBody || method->isInline || !method->templateParams.empty());
         m_typeEmitter.emitMethodSignature(out, &decl, *method, true, classNeedsArena);
         if(emitInlineBody && method->hasBody){
@@ -765,7 +748,8 @@ void HeaderEmitter::emitClassFieldsCpp(MString& out, const ClassDecl& decl, cons
         else if(fieldRefMode == ParamPassingMode::None){
             const MStringView baseFieldType = m_symbols.resolveBaseTypeName(field->type->name);
             if(
-                NeedsBraceDefaultFieldInit(baseFieldType)
+                decl.isMaterialStruct()
+                || NeedsBraceDefaultFieldInit(baseFieldType)
                 || SymbolTable::IsSimdType(baseFieldType)
                 || SymbolTable::IsUnalignedVectorType(baseFieldType)
                 || m_symbols.isEnumType(baseFieldType)
@@ -776,6 +760,344 @@ void HeaderEmitter::emitClassFieldsCpp(MString& out, const ClassDecl& decl, cons
         out.append(";\r\n");
     }
     m_sourceEmitter.setInFieldInitializer(prevInFieldInit);
+}
+
+void HeaderEmitter::emitMaterialHostHelpersCpp(MString& out, const ClassDecl& decl)const{
+    auto emitFieldPackStmt = [&](
+        const ExtractedMaterialField& field,
+        const MStringView valExpr,
+        const MStringView indentStr
+    ){
+        out.append(indentStr.data(), indentStr.size());
+        switch(field.fieldType){
+        case MaterialFieldType::b8:
+            out.append("outBytes.data()[");
+            AppendUnsignedDecimal(out, field.offset);
+            out.append("u] = (").append(valExpr).append(") ? 1u : 0u;\r\n");
+            break;
+        case MaterialFieldType::b8x2:
+        case MaterialFieldType::b8x3:
+        case MaterialFieldType::b8x4:{
+            const u32 comps = MaterialMetadataExtractor::FieldComponentCount(field.fieldType);
+            out.append("for(::u32 __adhd_bi = 0u; __adhd_bi < ");
+            AppendUnsignedDecimal(out, comps);
+            out.append("u; ++__adhd_bi){ outBytes.data()[");
+            AppendUnsignedDecimal(out, field.offset);
+            out.append("u + __adhd_bi] = (").append(valExpr).append(").raw[__adhd_bi] ? 1u : 0u; }\r\n");
+            break;
+        }
+        case MaterialFieldType::SampledImage2D:
+        case MaterialFieldType::Sampler:
+            out.append("::std::memcpy(outBytes.data() + ");
+            AppendUnsignedDecimal(out, field.offset);
+            out.append("u, &(").append(valExpr).append(").slot, 4u);\r\n");
+            break;
+        case MaterialFieldType::f32x4:
+            if(field.typeName == "VectorSingle"){
+                out.append("{ ::Float4 __adhd_mat_v; ::StoreFloat(&__adhd_mat_v, ").append(valExpr).append("); ::std::memcpy(outBytes.data() + ");
+                AppendUnsignedDecimal(out, field.offset);
+                out.append("u, __adhd_mat_v.raw, 16u); }\r\n");
+            }
+            else{
+                out.append("::std::memcpy(outBytes.data() + ");
+                AppendUnsignedDecimal(out, field.offset);
+                out.append("u, &(").append(valExpr).append("), 16u);\r\n");
+            }
+            break;
+        case MaterialFieldType::f16x4:
+            if(field.typeName == "VectorHalf"){
+                out.append("{ const ::Half4 __adhd_mat_h = ::Half4::FromFloatVec(").append(valExpr).append("); ::std::memcpy(outBytes.data() + ");
+                AppendUnsignedDecimal(out, field.offset);
+                out.append("u, __adhd_mat_h.raw, 8u); }\r\n");
+            }
+            else{
+                out.append("::std::memcpy(outBytes.data() + ");
+                AppendUnsignedDecimal(out, field.offset);
+                out.append("u, &(").append(valExpr).append("), 8u);\r\n");
+            }
+            break;
+        default:
+            out.append("::std::memcpy(outBytes.data() + ");
+            AppendUnsignedDecimal(out, field.offset);
+            out.append("u, &(").append(valExpr).append("), ");
+            AppendUnsignedDecimal(out, field.byteSize);
+            out.append("u);\r\n");
+            break;
+        }
+    };
+
+    auto emitFieldUnpackStmt = [&](
+        const ExtractedMaterialField& field,
+        const MStringView fieldExpr,
+        const MStringView indentStr
+    ){
+        out.append(indentStr.data(), indentStr.size());
+        switch(field.fieldType){
+        case MaterialFieldType::b8:
+            out.append(fieldExpr).append(" = (inBytes.data()[");
+            AppendUnsignedDecimal(out, field.offset);
+            out.append("u] != 0u);\r\n");
+            break;
+        case MaterialFieldType::b8x2:
+        case MaterialFieldType::b8x3:
+        case MaterialFieldType::b8x4:{
+            const u32 comps = MaterialMetadataExtractor::FieldComponentCount(field.fieldType);
+            out.append("for(::u32 __adhd_bi = 0u; __adhd_bi < ");
+            AppendUnsignedDecimal(out, comps);
+            out.append("u; ++__adhd_bi){ ").append(fieldExpr).append(".raw[__adhd_bi] = (inBytes.data()[");
+            AppendUnsignedDecimal(out, field.offset);
+            out.append("u + __adhd_bi] != 0u); }\r\n");
+            break;
+        }
+        case MaterialFieldType::SampledImage2D:
+        case MaterialFieldType::Sampler:
+            out.append("::std::memcpy(&(").append(fieldExpr).append(").slot, inBytes.data() + ");
+            AppendUnsignedDecimal(out, field.offset);
+            out.append("u, 4u);\r\n");
+            break;
+        case MaterialFieldType::f32x4:
+            if(field.typeName == "VectorSingle"){
+                out.append("{ ::Float4 __adhd_mat_v{}; ::std::memcpy(__adhd_mat_v.raw, inBytes.data() + ");
+                AppendUnsignedDecimal(out, field.offset);
+                out.append("u, 16u); ").append(fieldExpr).append(" = ::LoadFloat(&__adhd_mat_v); }\r\n");
+            }
+            else{
+                out.append("::std::memcpy(&(").append(fieldExpr).append("), inBytes.data() + ");
+                AppendUnsignedDecimal(out, field.offset);
+                out.append("u, 16u);\r\n");
+            }
+            break;
+        case MaterialFieldType::f16x4:
+            if(field.typeName == "VectorHalf"){
+                out.append("{ ::Half4 __adhd_mat_h{}; ::std::memcpy(__adhd_mat_h.raw, inBytes.data() + ");
+                AppendUnsignedDecimal(out, field.offset);
+                out.append("u, 8u); ").append(fieldExpr).append(" = __adhd_mat_h.toFloatVec(); }\r\n");
+            }
+            else{
+                out.append("::std::memcpy(&(").append(fieldExpr).append("), inBytes.data() + ");
+                AppendUnsignedDecimal(out, field.offset);
+                out.append("u, 8u);\r\n");
+            }
+            break;
+        default:
+            out.append("::std::memcpy(&(").append(fieldExpr).append("), inBytes.data() + ");
+            AppendUnsignedDecimal(out, field.offset);
+            out.append("u, ");
+            AppendUnsignedDecimal(out, field.byteSize);
+            out.append("u);\r\n");
+            break;
+        }
+    };
+
+    MVector<ParseError> unusedErrors(m_arena);
+    if(decl.isMaterialBlock()){
+        ExtractedMaterialBlock blk(m_arena);
+        if(!MaterialMetadataExtractor::ExtractBlock(decl, decl.name, 0u, m_symbols, m_arena, blk, unusedErrors))
+            return;
+
+        out.append("\r\npublic:\r\n");
+        out.append("    static constexpr ::u32 s_MaterialBlockByteSize = ");
+        AppendUnsignedDecimal(out, blk.byteSize);
+        out.append("u;\r\n");
+        out.append("    [[nodiscard]] constexpr ::u32 materialBlockByteSize()const noexcept{ return s_MaterialBlockByteSize; }\r\n");
+        out.append("    [[nodiscard]] ::b8 packMaterialBytes(const ::Span<::u8> outBytes)const noexcept{\r\n");
+        out.append("        if(outBytes.size() < s_MaterialBlockByteSize)\r\n            return false;\r\n");
+        if(blk.byteSize > 0u){
+            out.append("        ::std::memset(outBytes.data(), 0, s_MaterialBlockByteSize);\r\n");
+            for(const ExtractedMaterialField& field : blk.fields){
+                MString valExpr("this->", m_arena);
+                valExpr.append(field.name.data(), field.name.size());
+                emitFieldPackStmt(field, MStringView(valExpr.data(), valExpr.size()), "        ");
+            }
+        }
+        else{
+            out.append("        (void)outBytes;\r\n");
+        }
+        out.append("        return true;\r\n    }\r\n");
+        out.append("    [[nodiscard]] ::b8 unpackMaterialBytes(const ::Span<const ::u8> inBytes)noexcept{\r\n");
+        out.append("        if(inBytes.size() < s_MaterialBlockByteSize)\r\n            return false;\r\n");
+        if(blk.byteSize > 0u){
+            for(const ExtractedMaterialField& field : blk.fields){
+                MString fieldExpr("this->", m_arena);
+                fieldExpr.append(field.name.data(), field.name.size());
+                emitFieldUnpackStmt(field, MStringView(fieldExpr.data(), fieldExpr.size()), "        ");
+            }
+        }
+        else{
+            out.append("        (void)inBytes;\r\n");
+        }
+        out.append("        return true;\r\n    }\r\n");
+        return;
+    }
+
+    if(decl.isMaterialMutablePatch){
+        if(!decl.materialSourceClass)
+            return;
+        ExtractedMaterialBlock blk(m_arena);
+        if(!MaterialMetadataExtractor::ExtractBlock(*decl.materialSourceClass, decl.materialSourceClass->name, 0u, m_symbols, m_arena, blk, unusedErrors))
+            return;
+
+        out.append("\r\npublic:\r\n");
+        out.append("    static constexpr ::u32 s_MaterialBlockByteSize = ");
+        AppendUnsignedDecimal(out, blk.byteSize);
+        out.append("u;\r\n");
+        out.append("    [[nodiscard]] constexpr ::u32 materialBlockByteSize()const noexcept{ return s_MaterialBlockByteSize; }\r\n");
+        out.append("    [[nodiscard]] ::b8 hasAnyOverride()const noexcept{\r\n        return false");
+        for(const ExtractedMaterialField& field : blk.fields){
+            out.append("\r\n            || this->");
+            out.append(field.name.data(), field.name.size());
+            out.append(".has_value()");
+        }
+        out.append(";\r\n    }\r\n");
+        out.append("    [[nodiscard]] ::b8 packPatchBytes(const ::Span<::u8> outBytes, const ::Span<::u8> outMask)const noexcept{\r\n");
+        out.append("        if(outBytes.size() < s_MaterialBlockByteSize || outMask.size() < s_MaterialBlockByteSize)\r\n            return false;\r\n");
+        if(blk.fields.empty()){
+            out.append("        (void)outBytes;\r\n        (void)outMask;\r\n");
+        }
+        else{
+            for(const ExtractedMaterialField& field : blk.fields){
+                out.append("        if(this->");
+                out.append(field.name.data(), field.name.size());
+                out.append(".has_value()){\r\n");
+                MString valExpr(m_arena);
+                if(field.typeName == "VectorSingle"){
+                    valExpr.append("this->");
+                    valExpr.append(field.name.data(), field.name.size());
+                    valExpr.append("->value");
+                }
+                else{
+                    valExpr.append("*this->");
+                    valExpr.append(field.name.data(), field.name.size());
+                }
+                emitFieldPackStmt(field, MStringView(valExpr.data(), valExpr.size()), "            ");
+                out.append("            ::std::memset(outMask.data() + ");
+                AppendUnsignedDecimal(out, field.offset);
+                out.append("u, 0xff, ");
+                AppendUnsignedDecimal(out, field.byteSize);
+                out.append("u);\r\n        }\r\n");
+            }
+        }
+        out.append("        return true;\r\n    }\r\n");
+        return;
+    }
+
+    if(decl.isMaterialInterface){
+        ExtractedMaterialInterface extracted(m_arena);
+        if(!MaterialMetadataExtractor::ExtractInterface(decl, m_symbols, m_arena, extracted, unusedErrors))
+            return;
+
+        out.append("\r\npublic:\r\n");
+        out.append("    static constexpr ::u64 s_MaterialTypedLayoutHash = ");
+        AppendUnsignedDecimal(out, extracted.typedLayoutHash);
+        out.append("ull;\r\n");
+        out.append("    static constexpr ::u32 s_MaterialConstantByteSize = ");
+        AppendUnsignedDecimal(out, extracted.constantByteSize);
+        out.append("u;\r\n");
+        out.append("    static constexpr ::u32 s_MaterialMutableByteSize = ");
+        AppendUnsignedDecimal(out, extracted.mutableByteSize);
+        out.append("u;\r\n");
+        out.append("    static constexpr ::b8 s_HasMutableBlocks = ");
+        out.append(extracted.hasMutableBlocks ? "true;\r\n" : "false;\r\n");
+        out.append("    [[nodiscard]] constexpr ::u64 materialTypedLayoutHash()const noexcept{ return s_MaterialTypedLayoutHash; }\r\n");
+        out.append("    [[nodiscard]] constexpr ::u32 materialConstantByteSize()const noexcept{ return s_MaterialConstantByteSize; }\r\n");
+        out.append("    [[nodiscard]] constexpr ::u32 materialMutableByteSize()const noexcept{ return s_MaterialMutableByteSize; }\r\n");
+
+        auto emitRegionPack = [&](const MStringView fnName, const MaterialBlockClassKind kind, const MStringView sizeConstName, const u32 regionBytes){
+            out.append("    [[nodiscard]] ::b8 ").append(fnName).append("(const ::Span<::u8> outBytes)const noexcept{\r\n");
+            out.append("        if(outBytes.size() < ").append(sizeConstName).append(")\r\n            return false;\r\n");
+            if(regionBytes == 0u){
+                out.append("        (void)outBytes;\r\n");
+            }
+            else{
+                for(const ExtractedMaterialBlock& blk : extracted.blocks){
+                    if(blk.blockClass != kind)
+                        continue;
+                    out.append("        if(!this->").append(blk.name).append(".packMaterialBytes(::Span<::u8>(outBytes.data() + ");
+                    AppendUnsignedDecimal(out, blk.storageByteBegin);
+                    out.append("u, ");
+                    AppendUnsignedDecimal(out, blk.byteSize);
+                    out.append("u)))\r\n            return false;\r\n");
+                }
+            }
+            out.append("        return true;\r\n    }\r\n");
+        };
+        auto emitRegionUnpack = [&](const MStringView fnName, const MaterialBlockClassKind kind, const MStringView sizeConstName, const u32 regionBytes){
+            out.append("    [[nodiscard]] ::b8 ").append(fnName).append("(const ::Span<const ::u8> inBytes)noexcept{\r\n");
+            out.append("        if(inBytes.size() < ").append(sizeConstName).append(")\r\n            return false;\r\n");
+            if(regionBytes == 0u){
+                out.append("        (void)inBytes;\r\n");
+            }
+            else{
+                for(const ExtractedMaterialBlock& blk : extracted.blocks){
+                    if(blk.blockClass != kind)
+                        continue;
+                    out.append("        if(!this->").append(blk.name).append(".unpackMaterialBytes(::Span<const ::u8>(inBytes.data() + ");
+                    AppendUnsignedDecimal(out, blk.storageByteBegin);
+                    out.append("u, ");
+                    AppendUnsignedDecimal(out, blk.byteSize);
+                    out.append("u)))\r\n            return false;\r\n");
+                }
+            }
+            out.append("        return true;\r\n    }\r\n");
+        };
+
+        emitRegionPack("packConstantBytes", MaterialBlockClassKind::MaterialConstant, "s_MaterialConstantByteSize", extracted.constantByteSize);
+        emitRegionUnpack("unpackConstantBytes", MaterialBlockClassKind::MaterialConstant, "s_MaterialConstantByteSize", extracted.constantByteSize);
+        emitRegionPack("packMutableBytes", MaterialBlockClassKind::MaterialMutable, "s_MaterialMutableByteSize", extracted.mutableByteSize);
+        emitRegionUnpack("unpackMutableBytes", MaterialBlockClassKind::MaterialMutable, "s_MaterialMutableByteSize", extracted.mutableByteSize);
+        return;
+    }
+
+    if(decl.isMaterialInterfacePatch){
+        if(!decl.materialSourceClass)
+            return;
+        ExtractedMaterialInterface extracted(m_arena);
+        if(!MaterialMetadataExtractor::ExtractInterface(*decl.materialSourceClass, m_symbols, m_arena, extracted, unusedErrors))
+            return;
+
+        out.append("\r\npublic:\r\n");
+        out.append("    using InterfaceType = ");
+        out.append(decl.materialSourceClass->name.data(), decl.materialSourceClass->name.size());
+        out.append(";\r\n");
+        out.append("    static constexpr ::u64 s_MaterialTypedLayoutHash = ");
+        AppendUnsignedDecimal(out, extracted.typedLayoutHash);
+        out.append("ull;\r\n");
+        out.append("    static constexpr ::u32 s_MaterialMutableByteSize = ");
+        AppendUnsignedDecimal(out, extracted.mutableByteSize);
+        out.append("u;\r\n");
+        out.append("    [[nodiscard]] constexpr ::u64 materialTypedLayoutHash()const noexcept{ return s_MaterialTypedLayoutHash; }\r\n");
+        out.append("    [[nodiscard]] constexpr ::u32 materialMutableByteSize()const noexcept{ return s_MaterialMutableByteSize; }\r\n");
+        out.append("    [[nodiscard]] ::b8 hasAnyOverride()const noexcept{\r\n        return false");
+        for(const ExtractedMaterialBlock& blk : extracted.blocks){
+            if(blk.blockClass != MaterialBlockClassKind::MaterialMutable)
+                continue;
+            out.append("\r\n            || this->");
+            out.append(blk.name.data(), blk.name.size());
+            out.append(".hasAnyOverride()");
+        }
+        out.append(";\r\n    }\r\n");
+        out.append("    [[nodiscard]] ::b8 packMutablePatch(const ::Span<::u8> outBytes, const ::Span<::u8> outMask)const noexcept{\r\n");
+        out.append("        if(outBytes.size() < s_MaterialMutableByteSize || outMask.size() < s_MaterialMutableByteSize)\r\n            return false;\r\n");
+        if(extracted.mutableByteSize == 0u){
+            out.append("        (void)outBytes;\r\n        (void)outMask;\r\n");
+        }
+        else{
+            for(const ExtractedMaterialBlock& blk : extracted.blocks){
+                if(blk.blockClass != MaterialBlockClassKind::MaterialMutable)
+                    continue;
+                out.append("        if(!this->").append(blk.name).append(".packPatchBytes(::Span<::u8>(outBytes.data() + ");
+                AppendUnsignedDecimal(out, blk.storageByteBegin);
+                out.append("u, ");
+                AppendUnsignedDecimal(out, blk.byteSize);
+                out.append("u), ::Span<::u8>(outMask.data() + ");
+                AppendUnsignedDecimal(out, blk.storageByteBegin);
+                out.append("u, ");
+                AppendUnsignedDecimal(out, blk.byteSize);
+                out.append("u)))\r\n            return false;\r\n");
+            }
+        }
+        out.append("        return true;\r\n    }\r\n");
+    }
 }
 
 

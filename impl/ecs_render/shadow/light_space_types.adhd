@@ -2,7 +2,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/assets_mesh/meshlet_desc_types.adhd>
 #include <impl/assets_shader/gpu_readback.adhd>
+#include <impl/ecs_render/csg/ray_constants.adhd>
+#include <impl/ecs_render/mesh/runtime_bounds_constants.adhd>
 #include <impl/ecs_render/shadow/light_space_view_types.adhd>
 #include <impl/ecs_render/shadow/push_constants_types.adhd>
 #include <impl/ecs_render/shadow/light_space_settings.adhd>
@@ -32,29 +35,6 @@ class LightSpacePlan{
     public u32 totalPixels = 0u;
 }
 
-[serialize]
-class LightSpaceCsgInstanceGpu{
-    public f32x3x4 worldToObject(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f);
-    public u32 runtimeBoundsSlot = s_LightSpaceInvalidGpuDescriptorSlot;
-    public u32 primitiveCount = 0u;
-    public u32 meshRootSlot = s_LightSpaceInvalidGpuDescriptorSlot;
-    public u32 padding = 0u;
-    public f32x4 localMin(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 localMax(0.0f, 0.0f, 0.0f, 0.0f);
-}
-
-[serialize]
-class LightSpaceCsgContextHeader{
-    public u32 instanceCount = 0u;
-    public u32 rangeByteOffset = 0u;
-    public u32 cutterByteOffset = 0u;
-    public u32 cutterCount = 0u;
-    public u32 instanceByteOffset = 0u;
-    public u32 activeReceiverByteOffset = 0u;
-    public u32 activeReceiverCount = 0u;
-    public u32 rayFailureFlags = 0u;
-}
-
 class LightSpaceShadowStorageCapacity{
     public u64 countBytes = 0u;
     public u64 eventBytes = 0u;
@@ -79,11 +59,11 @@ class LightSpaceShadowCaster{
     public BufferHandle triangleIndexBuffer;
     public BufferHandle meshletDescBuffer;
     public BufferHandle meshletBoundsBuffer;
+    public GpuBuffer<MeshletDesc> meshletDescs;
+    public GpuBuffer<NwbRuntimeMeshBounds> meshletBounds;
     public u32 instanceIndex = 0u;
     public u32 indexCount = 0u;
     public u32 meshletCount = 0u;
-    public u32 meshletDescSlot = 0u;
-    public u32 meshletBoundsSlot = 0u;
     public b8 transparent = false;
     public b8 csg = false;
 }

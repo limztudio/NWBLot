@@ -90,6 +90,10 @@ Object RayTracingPipeline::getNativeHandle(ObjectType objectType)noexcept{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+RayTracingPipelineDesc Device::makeRayTracingPipelineDesc()const noexcept{
+    return RayTracingPipelineDesc(m_context.objectArena);
+}
+
 Expected<RayTracingPipelineHandle> Device::createRayTracingPipeline(const RayTracingPipelineDesc& desc){
     VkResult res = VK_SUCCESS;
 
@@ -168,51 +172,42 @@ Expected<RayTracingPipelineHandle> Device::createRayTracingPipeline(const RayTra
     }
     pso->m_desc = desc;
 
+    static constexpr TStringView s_OperationName = FOUNDATION_TEXT("ray tracing pipeline");
     Alloc::ScratchArena scratchArena(VulkanArenaScope::s_RayTracingArena, s_RayTracingScratchArenaBytes);
 
     PipelineShaderStageVector stages{ scratchArena };
     Vector<VkRayTracingShaderGroupCreateInfoKHR, Alloc::ScratchArena> groups{ scratchArena };
     PipelineSpecializationInfoVector specInfos{ scratchArena };
+    PipelineRequiredSubgroupSizeInfoVector subgroupSizeInfos{ scratchArena };
 
     stages.reserve(maxShaderStages);
     groups.reserve(desc.shaders.size() + desc.hitGroups.size());
     specInfos.reserve(maxShaderStages);
+    subgroupSizeInfos.reserve(maxShaderStages);
     pso->m_shaderGroups.reserve(desc.shaders.size() + desc.hitGroups.size());
-
-    auto addShaderSpecialization = [&](Shader& s, VkPipelineShaderStageCreateInfo& stageInfo)noexcept{
-        if(s.m_specializationEntries.empty())
-            return;
-
-        specInfos.push_back(s.makeSpecializationInfo());
-        stageInfo.pSpecializationInfo = &specInfos.back();
-    };
 
     for(const auto& shaderDesc : desc.shaders){
         auto& s = *MakeNotNull(shaderDesc.shader.get());
 
-        auto stageInfo = VulkanDetail::MakeVkStruct<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO);
-        stageInfo.module = s.m_shaderModule;
-        stageInfo.pName = s.m_entryPointName.data();
-
+        VkShaderStageFlagBits vkStage = VK_SHADER_STAGE_FLAG_BITS_MAX_ENUM;
         ShaderTableRecordKind::Enum recordKind = ShaderTableRecordKind::Invalid;
         switch(s.m_desc.shaderType){
         case ShaderType::RayGeneration:
-            stageInfo.stage = VK_SHADER_STAGE_RAYGEN_BIT_KHR;
+            vkStage = VK_SHADER_STAGE_RAYGEN_BIT_KHR;
             recordKind = ShaderTableRecordKind::RayGeneration;
             break;
         case ShaderType::Miss:
-            stageInfo.stage = VK_SHADER_STAGE_MISS_BIT_KHR;
+            vkStage = VK_SHADER_STAGE_MISS_BIT_KHR;
             recordKind = ShaderTableRecordKind::Miss;
             break;
         case ShaderType::Callable:
-            stageInfo.stage = VK_SHADER_STAGE_CALLABLE_BIT_KHR;
+            vkStage = VK_SHADER_STAGE_CALLABLE_BIT_KHR;
             recordKind = ShaderTableRecordKind::Callable;
             break;
         default:
             FOUNDATION_ASSERT(false);
             continue;
         }
-        addShaderSpecialization(s, stageInfo);
 
         auto group = VulkanDetail::MakeVkStruct<VkRayTracingShaderGroupCreateInfoKHR>(VK_STRUCTURE_TYPE_RAY_TRACING_SHADER_GROUP_CREATE_INFO_KHR);
         group.type = VK_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL_KHR;
@@ -221,7 +216,8 @@ Expected<RayTracingPipelineHandle> Device::createRayTracingPipeline(const RayTra
         group.anyHitShader = VK_SHADER_UNUSED_KHR;
         group.intersectionShader = VK_SHADER_UNUSED_KHR;
 
-        stages.push_back(stageInfo);
+        if(!appendPipelineShaderStage(s, vkStage, specInfos, subgroupSizeInfos, stages, s_OperationName))
+            return MakeUnexpected(Failure{});
         groups.push_back(group);
 
         const AStringView exportName = !shaderDesc.exportName.empty() ? shaderDesc.exportName : s.m_entryPointName;
@@ -241,34 +237,19 @@ Expected<RayTracingPipelineHandle> Device::createRayTracingPipeline(const RayTra
         group.intersectionShader = VK_SHADER_UNUSED_KHR;
 
         if(hitGroup.closestHitShader){
-            auto& s = *MakeNotNull(hitGroup.closestHitShader.get());
-            auto stageInfo = VulkanDetail::MakeVkStruct<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO);
-            stageInfo.stage = VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR;
-            stageInfo.module = s.m_shaderModule;
-            stageInfo.pName = s.m_entryPointName.data();
-            addShaderSpecialization(s, stageInfo);
             group.closestHitShader = static_cast<u32>(stages.size());
-            stages.push_back(stageInfo);
+            if(!appendPipelineShaderStage(*MakeNotNull(hitGroup.closestHitShader.get()), VK_SHADER_STAGE_CLOSEST_HIT_BIT_KHR, specInfos, subgroupSizeInfos, stages, s_OperationName))
+                return MakeUnexpected(Failure{});
         }
         if(hitGroup.anyHitShader){
-            auto& s = *MakeNotNull(hitGroup.anyHitShader.get());
-            auto stageInfo = VulkanDetail::MakeVkStruct<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO);
-            stageInfo.stage = VK_SHADER_STAGE_ANY_HIT_BIT_KHR;
-            stageInfo.module = s.m_shaderModule;
-            stageInfo.pName = s.m_entryPointName.data();
-            addShaderSpecialization(s, stageInfo);
             group.anyHitShader = static_cast<u32>(stages.size());
-            stages.push_back(stageInfo);
+            if(!appendPipelineShaderStage(*MakeNotNull(hitGroup.anyHitShader.get()), VK_SHADER_STAGE_ANY_HIT_BIT_KHR, specInfos, subgroupSizeInfos, stages, s_OperationName))
+                return MakeUnexpected(Failure{});
         }
         if(hitGroup.intersectionShader){
-            auto& s = *MakeNotNull(hitGroup.intersectionShader.get());
-            auto stageInfo = VulkanDetail::MakeVkStruct<VkPipelineShaderStageCreateInfo>(VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO);
-            stageInfo.stage = VK_SHADER_STAGE_INTERSECTION_BIT_KHR;
-            stageInfo.module = s.m_shaderModule;
-            stageInfo.pName = s.m_entryPointName.data();
-            addShaderSpecialization(s, stageInfo);
             group.intersectionShader = static_cast<u32>(stages.size());
-            stages.push_back(stageInfo);
+            if(!appendPipelineShaderStage(*MakeNotNull(hitGroup.intersectionShader.get()), VK_SHADER_STAGE_INTERSECTION_BIT_KHR, specInfos, subgroupSizeInfos, stages, s_OperationName))
+                return MakeUnexpected(Failure{});
         }
         groups.push_back(group);
 

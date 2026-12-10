@@ -20,24 +20,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const Array<u32, 11u> s_MaterialPassMeshGeometryBindingSlots(
-    s_ShaderMeshBindingPosition,
-    s_ShaderMeshBindingNormal,
-    s_ShaderMeshBindingTangent,
-    s_ShaderMeshBindingUv0,
-    s_ShaderMeshBindingColor,
-    s_ShaderMeshBindingMeshletDesc,
-    s_ShaderMeshBindingMeshletBounds,
-    s_ShaderMeshBindingMeshletPositionRefs,
-    s_ShaderMeshBindingMeshletAttributeRefs,
-    s_ShaderMeshBindingMeshletLocalVertexRefs,
-    s_ShaderMeshBindingMeshletPrimitiveIndices
-);
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 b8 IsRejectedReusedEmulationOutputHandoff(
     in b8 emulationOutputReused,
     in b8 emulationOutputEntryStateGraphOwned,
@@ -56,7 +38,7 @@ b8 UsesSplitEmulationTiming(
 
 u32 ApplyConservativeGeometryScissorFlag(in u32 dispatchFlags, in b8 conservativeGeometryScissor){
     if(conservativeGeometryScissor)
-        return dispatchFlags & ~s_MeshDispatchFlagScissorCull;
+        return dispatchFlags & ~s_ShaderMeshDispatchFlagScissorCull;
     return dispatchFlags;
 }
 
@@ -103,26 +85,6 @@ b8 MaterialPassDrawRecorder::computeMaterialPassDrawResourcesReady(in Span<Mater
             return false;
     }
     return true;
-}
-
-void MaterialPassDrawRecorder::setMaterialPassMeshBufferStates(mut MaterialPassDrawContext context, in MaterialPassMeshResourceSnapshot mesh){
-    if(!context.materialGeometryStatesGraphOwned){
-        GpuResourceBindings<11u> bindings;
-        for(usize i = 0u; i < LengthOf(s_MaterialPassMeshGeometryBindingSlots); ++i)
-            bindings[i] = MakeGpuResourceBinding(mesh.geometryHeapHandles[s_MaterialPassMeshGeometryBindingSlots[i]].slot(), GpuResourceKind::Buffer, GpuResourceAccess::Read);
-        context.commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
-    }
-}
-
-void MaterialPassDrawRecorder::setMaterialPassFrameBufferStates(mut MaterialPassDrawContext context){
-    if(!context.materialFrameStatesGraphOwned){
-        assert(context.frameBindings.bindingValid());
-        GpuResourceBindings<3u> bindings;
-        bindings[0u] = MakeGpuResourceBinding(context.frameBindings.instanceHeapHandle.slot(), GpuResourceKind::Buffer, GpuResourceAccess::Read);
-        bindings[1u] = MakeGpuResourceBinding(context.frameBindings.meshView.heapHandle.slot(), GpuResourceKind::ConstantBuffer, GpuResourceAccess::Read);
-        bindings[2u] = MakeGpuResourceBinding(context.frameBindings.materialTypedHeapHandle.slot(), GpuResourceKind::Buffer, GpuResourceAccess::Read);
-        context.commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), bindings);
-    }
 }
 
 b8 MaterialPassDrawRecorder::setMaterialPassDrawPushConstantsPrepared(
@@ -182,7 +144,7 @@ void MaterialPassDrawRecorder::dispatchComputeMaterialPassDrawItemPrepared(
     in MeshFrameHeapSlots baseFrameHeapSlots
 ){
     MeshFrameHeapSlots frameHeapSlots = baseFrameHeapSlots;
-    frameHeapSlots.generatedVertex = mesh.emulationVertexHeapHandle.slot();
+    frameHeapSlots.generatedVertex = GpuBuffer<NwbMeshGeneratedVertex>(mesh.emulationVertexHeapHandle.slot());
     NwbMeshDrawPushConstants pushConstants = BuildShaderDrivenPushConstants(
         mesh.meshletCount,
         drawItem.instanceIndex,
@@ -212,9 +174,11 @@ void MaterialPassDrawRecorder::dispatchComputeMaterialPassDrawItemPrepared(
     }
     else
         context.commandList.setPushConstants(pushConstants);
-    GpuResourceBindings<1u> outputBindings;
-    outputBindings[0u] = MakeGpuResourceBinding(mesh.emulationVertexHeapHandle.slot(), GpuResourceKind::Buffer, GpuResourceAccess::Write);
-    context.commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), outputBindings);
+    if(!context.emulationOutputEntryStateGraphOwned){
+        GpuResourceBindings<1u> outputBindings;
+        outputBindings[0u] = MakeGpuResourceBinding(mesh.emulationVertexHeapHandle.slot(), GpuResourceKind::Buffer, GpuResourceAccess::Write);
+        context.commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), outputBindings);
+    }
     context.commandList.dispatch(mesh.meshletCount, 1u, 1u);
 }
 
@@ -330,12 +294,6 @@ void MaterialPassDrawRecorder::renderMeshMaterialPassDrawItems(mut MaterialPassD
     if(drawItems.empty())
         return;
 
-    this.setMaterialPassFrameBufferStates(context);
-    if(!context.materialGeometryStatesGraphOwned){
-        for(in MaterialPassDrawItem drawItem : drawItems)
-            this.setMaterialPassMeshBufferStates(context, drawItem.mesh());
-    }
-
     const MeshFrameHeapSlots baseFrameHeapSlots = ResolveMeshFrameHeapSlots(context.frameBindings);
     const b8 usesAvboit = MaterialPipelinePassUsesRendererAvboit(context.pass);
     const b8 isRefractionCapture = context.pass == MaterialPipelinePass::AvboitRefractionCapture;
@@ -374,12 +332,6 @@ void MaterialPassDrawRecorder::generateComputeMaterialPassDrawItems(mut Material
     assert(context.emulationOutputEntryStateGraphOwned);
     assert(context.frameBindings.meshView.buffer.valid());
 
-    this.setMaterialPassFrameBufferStates(context);
-    if(!context.materialGeometryStatesGraphOwned){
-        for(in MaterialPassDrawItem drawItem : drawItems)
-            this.setMaterialPassMeshBufferStates(context, drawItem.mesh());
-    }
-
     const MeshFrameHeapSlots baseFrameHeapSlots = ResolveMeshFrameHeapSlots(context.frameBindings);
     mut GpuDescriptorHeap heap = this.m_graphics.getDevice().getDescriptorHeap();
     ComputeState computeState;
@@ -409,12 +361,6 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItemsRasterOnly(mut 
         return;
     assert(context.emulationOutputEntryStateGraphOwned);
     assert(context.frameBindings.meshView.buffer.valid());
-
-    this.setMaterialPassFrameBufferStates(context);
-    if(!context.materialGeometryStatesGraphOwned){
-        for(in MaterialPassDrawItem drawItem : drawItems)
-            this.setMaterialPassMeshBufferStates(context, drawItem.mesh());
-    }
 
     const MeshFrameHeapSlots baseFrameHeapSlots = ResolveMeshFrameHeapSlots(context.frameBindings);
     const b8 usesAvboit = MaterialPipelinePassUsesRendererAvboit(context.pass);
@@ -455,12 +401,6 @@ void MaterialPassDrawRecorder::renderComputeMaterialPassDrawItems(mut MaterialPa
     assert(!context.emulationOutputEntryStateGraphOwned);
     assert(context.frameBindings.meshView.buffer.valid());
 
-    this.setMaterialPassFrameBufferStates(context);
-    if(!context.materialGeometryStatesGraphOwned){
-        for(in MaterialPassDrawItem drawItem : drawItems)
-            this.setMaterialPassMeshBufferStates(context, drawItem.mesh());
-    }
-
     for(in MaterialPassDrawItem drawItem : drawItems){
         in MaterialPassMeshResourceSnapshot mesh = drawItem.mesh();
         in MaterialPassPipelineResourceSnapshot pipelineResources = drawItem.pipeline();
@@ -490,10 +430,7 @@ b8 MaterialPassDrawRecorder::prepareIndexedMaterialPassResourceBindings(in Span<
 void MaterialPassDrawRecorder::renderIndexedMaterialPassDrawItems(mut MaterialPassDrawContext context, in Span<MaterialPassDrawItem> drawItems){
     if(drawItems.empty())
         return;
-    assert(context.materialGeometryStatesGraphOwned);
     assert(this.indexedMaterialPassDrawResourcesReady(drawItems, context.frameBindings));
-
-    this.setMaterialPassFrameBufferStates(context);
 
     const MeshFrameHeapSlots baseFrameHeapSlots = ResolveMeshFrameHeapSlots(context.frameBindings);
     const b8 usesAvboit = MaterialPipelinePassUsesRendererAvboit(context.pass);
@@ -593,8 +530,6 @@ void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
     in MeshFrameBindingSnapshot frameBindings,
     in usize instanceCount,
     in usize materialTypedByteCount,
-    in b8 materialFrameStatesGraphOwned,
-    in b8 materialGeometryStatesGraphOwned,
     in b8 emulationOutputEntryStateGraphOwned,
     in b8 csgEmulationOutputEntryStateGraphOwned,
     in b8 emulationOutputReused,
@@ -643,8 +578,6 @@ void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
         viewportState,
         frameBindings,
         pass,
-        materialFrameStatesGraphOwned,
-        materialGeometryStatesGraphOwned,
         emulationOutputEntryStateGraphOwned
     );
     regularDrawContext.setFramebuffer(framebuffer);
@@ -654,8 +587,6 @@ void RendererMaterialSystem::renderPreparedAvboitMaterialPass(
         viewportState,
         frameBindings,
         pass,
-        materialFrameStatesGraphOwned,
-        materialGeometryStatesGraphOwned,
         csgEmulationOutputEntryStateGraphOwned
     );
     csgDrawContext.setFramebuffer(framebuffer).setCsgResources(csgResources);
@@ -688,6 +619,7 @@ void RendererMaterialSystem::prepareMaterialPassInstanceUploadData(in CsgGraphRe
 void RendererMaterialSystem::invalidateResources(){
     this.releaseMaterialResourceReferences();
     this.m_kernelPipelineCache.reset();
+    this.m_graphicsPipelineCache.reset();
     ConfigureRendererComputeAutoAcquire<MeshSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
     this.m_materialState.invalidateResources();
 }
@@ -698,7 +630,7 @@ b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPip
     mut Device device = this.m_graphics.getDevice();
     const Name decodeId = GpuShaderId(MeshObjectDecodePipeline, "compute");
     if(!this.m_kernelPipelineCache.findPipeline(decodeId, s_ShaderArchiveDefaultVariant).has_value()){
-        if(!RegisterRendererComputePipeline<MeshSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, decodeId, s_ShaderArchiveDefaultVariant, s_ObjectGeometryDecodeDebugName, false))
+        if(!RegisterRendererComputePipeline<MeshSubsystem>(this.m_kernelPipelineCache, device, this.m_shaderSystem, decodeId, s_ShaderArchiveDefaultVariant, false))
             return false;
     }
     const Optional<ComputePipelineHandle> foundDecodePipeline = this.m_kernelPipelineCache.findPipeline(decodeId, s_ShaderArchiveDefaultVariant);
@@ -710,13 +642,8 @@ b8 RendererMaterialSystem::createObjectGeometryPipelineResources(mut MaterialPip
     resources.objectGeometryVertexShaderName = objectVsId;
     resources.objectGeometryDecodeShaderName = decodeId;
     if(!this.m_materialState.m_objectGeometryInputLayout.valid()){
-        Array<VertexAttributeDesc, s_ObjectGeometryVertexAttributeCount> attributes;
-        const Array<Format, 5u> formats(Format::RGBA32_FLOAT, Format::RGBA16_FLOAT, Format::RGBA16_FLOAT, Format::RG32_FLOAT, Format::RGBA16_FLOAT);
-        const Array<u32, 5u> offsets(s_ShaderMeshObjectVertexPositionByteOffset, s_ShaderMeshObjectVertexNormalByteOffset, s_ShaderMeshObjectVertexTangentByteOffset, s_ShaderMeshObjectVertexUv0ByteOffset, s_ShaderMeshObjectVertexColorByteOffset);
-        const Array<Name, 5u> names(s_VertexAttributePositionName, s_VertexAttributeNormalName, s_VertexAttributeTangentName, s_VertexAttributeTexCoordName, s_VertexAttributeColorName);
-        for(u32 index = 0u; index < LengthOf(attributes); ++index)
-            attributes[index].setFormat(formats[index]).setBufferIndex(s_ShaderMeshEmulationVertexBufferIndex).setOffset(offsets[index]).setElementStride(s_ShaderMeshObjectVertexByteSize).setName(names[index]);
-        auto objectGeometryInputLayoutResult = device.createInputLayout(attributes, resources.objectGeometryVertexShader.deref());
+        const auto attributes = GpuBuildVertexAttributes<VertexAttributeDesc, Format>(MeshObjectVertexPipeline, s_ShaderMeshEmulationVertexBufferIndex);
+        auto objectGeometryInputLayoutResult = device.createInputLayout(attributes);
         if(objectGeometryInputLayoutResult.has_value())
             this.m_materialState.m_objectGeometryInputLayout = objectGeometryInputLayoutResult.value();
         else
@@ -735,7 +662,7 @@ b8 RendererMaterialSystem::recordObjectGeometryDecode(in MaterialPassDrawContext
     if(!pipeline.valid() || pipeline != cache.decoderPipeline || !cache.valid() || !this.m_drawRecorder.materialPassDrawResourcesReady(mesh, context.frameBindings))
         return false;
     mut CommandList commandList = context.commandList;
-    const MeshFrameHeapSlots slots = ResolveMeshFrameHeapSlots(context.frameBindings, cache.heapHandle.slot());
+    const MeshFrameHeapSlots slots = ResolveMeshFrameHeapSlots(context.frameBindings, GpuBuffer<NwbMeshGeneratedVertex>(cache.heapHandle.slot()));
     const NwbMeshDrawPushConstants meshPush = BuildShaderDrivenPushConstants(
         mesh.meshletCount,
         drawItem.instanceIndex,
@@ -747,9 +674,6 @@ b8 RendererMaterialSystem::recordObjectGeometryDecode(in MaterialPassDrawContext
     NwbMeshIndexedPushConstants push;
     push.draw = meshPush;
     push.emulationOutput = u32x4(cache.indexByteOffset, 0u, 0u, 0u);
-    GpuResourceBindings<1u> outputBindings;
-    outputBindings[0u] = MakeGpuResourceBinding(cache.heapHandle.slot(), GpuResourceKind::Buffer, GpuResourceAccess::Write);
-    commandList.transitionBindlessResources(this.m_graphics.getDevice().getDescriptorHeap(), outputBindings);
     GpuKernelCommandContext ctx(this.m_graphics, this.m_kernelPipelineCache, commandList);
     {
         GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeMeshDispatch, this.m_graphics.getDevice(), commandList);

@@ -81,6 +81,7 @@ public:
 
 
 private:
+    void clearKeyboardFocus(b8 destroyKeyboardDevice);
     void dispatchTextInput(u32 keycode, i32 scancode, i32 mods);
     void destroyKeyboard()noexcept;
 

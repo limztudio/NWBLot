@@ -119,7 +119,7 @@ void NwbSurfelTraceDispatch<T : INwbGiTraceBackend>(
         u32 bin = 0u;
         f32 inversePdf = s_ShaderTwoPi;
         if(rayIndex < uniformRayCount){
-            const u32 phase = NwbSurfelGuideHash(frameIndex * s_ShaderSurfelTracePhaseFrameMultiplier ^ surfelIndex) % s_ShaderSurfelGuideBinCount;
+            const u32 phase = NwbHashU32(frameIndex * s_ShaderSurfelTracePhaseFrameMultiplier ^ surfelIndex) % s_ShaderSurfelGuideBinCount;
             bin = (rayIndex * s_ShaderSurfelTraceUniformBinStride + phase) % s_ShaderSurfelGuideBinCount;
         }
         if(guidedRayCount != 0u){

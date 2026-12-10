@@ -8,47 +8,28 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 RecordStatisticsReadbackCopy(
-    mut CommandList commandList,
-    in GpuTaskRecordContext context,
-    in BufferHandle sourceBuffer,
-    in BufferHandle destinationBuffer,
-    in GpuGraphResourceId sourceResource,
-    in GpuGraphResourceId destinationResource,
-    in usize byteCount
-){
-    if(!sourceBuffer.valid() || !destinationBuffer.valid())
-        return false;
-    const GpuGraphResourceId source = sourceResource;
-    const GpuGraphResourceId destination = destinationResource;
-    const usize copyBytes = byteCount;
-    in GpuTaskRecordContext contextRef = context;
-    if(!CaptureGpuTaskCommandsIfEnabled(contextRef, lambda[in contextRef, in source, in destination, in copyBytes](mut GpuCommandIrCapture capture) -> b8{
-        return capture.captureCopyBuffer(contextRef.task, contextRef.packet, contextRef.queue, source, 0u, destination, 0u, copyBytes);
-    }))
-        return false;
-    commandList.endRenderPass();
-    commandList.copyBuffer(destinationBuffer.deref(), 0u, sourceBuffer.deref(), 0u, byteCount);
-    return !commandList.commandRecordingFailed();
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 class StatisticsReadbackBuffers<StatisticsT, OutcomeT : IStatisticsOutcome<StatisticsT>, const usize CounterCount> : NoCopy{
     private SharedPool m_versions = SharedPool();
     public mut GraphicsRuntime graphics;
     public Shared<StatisticsReadbackState<StatisticsT, OutcomeT>> control;
     public Array<BufferHandle, s_StatisticsReadbackSlotCount> buffers;
+    private Array<StatisticsReservationKey, s_StatisticsReadbackSlotCount> m_armedKeys;
+    private Array<CpuTaskHandle, s_StatisticsReadbackSlotCount> m_completionTasks;
 
-    public StatisticsReadbackBuffers(mut GraphicsRuntime graphics){ this.graphics = graphics; }
+    public StatisticsReadbackBuffers(mut GraphicsRuntime graphics){
+        this.graphics = graphics;
+        for(u32 index = 0u; index < s_StatisticsReadbackSlotCount; ++index)
+            this.m_armedKeys[index] = StatisticsReservationKey();
+    }
 
     public void resetReadbackBuffers(){
         if(this.control.valid())
             this.control.deref().reset(0u);
-        for(u32 index = 0u; index < s_StatisticsReadbackSlotCount; ++index)
+        for(u32 index = 0u; index < s_StatisticsReadbackSlotCount; ++index){
             this.buffers[index].reset();
+            this.m_armedKeys[index] = StatisticsReservationKey();
+            this.m_completionTasks[index] = CpuTaskHandle();
+        }
     }
 
     public Expected<StatisticsT> latestStatistics()const{
@@ -82,6 +63,10 @@ class StatisticsReadbackBuffers<StatisticsT, OutcomeT : IStatisticsOutcome<Stati
         }
         this.control.deref().reset(generation);
         this.buffers = buffers;
+        for(usize index = 0u; index < s_StatisticsReadbackSlotCount; ++index){
+            this.m_armedKeys[index] = StatisticsReservationKey();
+            this.m_completionTasks[index] = CpuTaskHandle();
+        }
         return true;
     }
 
@@ -89,15 +74,38 @@ class StatisticsReadbackBuffers<StatisticsT, OutcomeT : IStatisticsOutcome<Stati
         if(!this.control.valid())
             return;
         mut Device device = this.graphics.getDevice();
+        mut CpuTaskScheduler scheduler = device.getCpuScheduler();
+        const u16 generation = device.getDeviceGeneration();
         for(u32 index = 0u; index < s_StatisticsReadbackSlotCount; ++index){
             if(!this.buffers[index].valid())
                 continue;
             const Expected<StatisticsPendingReadback> pending = this.control.deref().pending(index);
-            if(!pending.has_value() || pending.value().token.deviceGeneration != device.getDeviceGeneration())
+            if(!pending.has_value() || pending.value().token.deviceGeneration != generation){
+                this.m_armedKeys[index] = StatisticsReservationKey();
+                this.m_completionTasks[index] = CpuTaskHandle();
                 continue;
+            }
             const QueueSubmissionToken token = pending.value().token;
-            if(!device.isSubmissionTokenComplete(token))
+            if(
+                this.m_armedKeys[index].sequence != pending.value().key.sequence
+                || this.m_armedKeys[index].generation != pending.value().key.generation
+                || !this.m_completionTasks[index].valid()
+            ){
+                this.m_armedKeys[index] = pending.value().key;
+                this.m_completionTasks[index] = CpuTaskHandle();
+                const auto taskRes = device.createSubmissionCompletionTask(token);
+                if(taskRes.has_value())
+                    this.m_completionTasks[index] = taskRes.value();
+            }
+            b8 ready = false;
+            if(this.m_completionTasks[index].valid())
+                ready = scheduler.isComplete(this.m_completionTasks[index]);
+            else
+                ready = device.isSubmissionTokenComplete(token);
+            if(!ready)
                 continue;
+            this.m_armedKeys[index] = StatisticsReservationKey();
+            this.m_completionTasks[index] = CpuTaskHandle();
             Array<u32, CounterCount> counters;
             if(!device.readMappedBuffer(this.buffers[index].deref(), counters)){
                 error("{}", errorMessage);

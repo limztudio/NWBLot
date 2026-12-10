@@ -69,7 +69,7 @@ InputLayout::InputLayout(const VulkanContext& context)noexcept
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-Expected<InputLayoutHandle> Device::createInputLayout(const VertexAttributeDesc* d, u32 attributeCount, Shader*){
+Expected<InputLayoutHandle> Device::createInputLayout(const VertexAttributeDesc* d, u32 attributeCount){
     if(attributeCount > 0 && !d){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to create input layout: attribute data is null for {} attributes"), attributeCount);
         return MakeUnexpected(Failure{});

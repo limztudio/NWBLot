@@ -113,9 +113,9 @@ struct ExtractedMaterialInterface{
     MString name;
     u32 constantByteSize = 0u;
     u32 mutableByteSize = 0u;
+    u64 typedLayoutHash = 0u;
     b8 hasMutableBlocks = false;
     MVector<ExtractedMaterialBlock> blocks;
-    const ClassDecl* interfaceClassDecl = nullptr;
 
 
 public:
@@ -191,6 +191,7 @@ public:
 
     [[nodiscard]] static b8 TryAlignFieldOffset(u32 byteOffset, MaterialFieldType fieldType, u32& outOffset)noexcept;
     [[nodiscard]] static b8 TryAlignBlockByteSize(u32 byteSize, u32& outAlignedByteSize)noexcept;
+    [[nodiscard]] static u64 ComputeTypedLayoutHash(const ExtractedMaterialInterface& extracted)noexcept;
     [[nodiscard]] static b8 ResolveMaterialBindings(
         const SymbolTable& symbols,
         ResolvedMaterialBindings& outBindings,
@@ -202,6 +203,59 @@ public:
         MaterialBlockClassKind blockClass,
         MaterialFieldType fieldType
     )noexcept;
+
+    template<typename OnClassFn, typename OnMethodFn>
+    [[nodiscard]] static b8 VisitLoadMaterialDependencies(
+        const ClassDecl& interfaceClass,
+        const b8 hasSingleArg,
+        const b8 requireCompleteBindings,
+        const SymbolTable& symbols,
+        MetaArena& arena,
+        OnClassFn&& onClassDecl,
+        OnMethodFn&& onMethodDecl,
+        ExtractedMaterialInterface* const outExtracted = nullptr,
+        ResolvedMaterialBindings* const outBindings = nullptr
+    ){
+        if(!onClassDecl(&interfaceClass))
+            return false;
+        MVector<ParseError> unusedErrors(arena);
+        ExtractedMaterialInterface localExtracted(arena);
+        ExtractedMaterialInterface& extracted = outExtracted ? *outExtracted : localExtracted;
+        if(!ExtractInterface(interfaceClass, symbols, arena, extracted, unusedErrors))
+            return false;
+        ResolvedMaterialBindings localBindings;
+        ResolvedMaterialBindings& bindings = outBindings ? *outBindings : localBindings;
+        if(!ResolveMaterialBindings(symbols, bindings) && requireCompleteBindings)
+            return false;
+        if(bindings.contextClass || requireCompleteBindings){
+            if(!onClassDecl(bindings.contextClass))
+                return false;
+        }
+        if(extracted.hasMutableBlocks){
+            if(bindings.instanceClass || requireCompleteBindings){
+                if(!onClassDecl(bindings.instanceClass))
+                    return false;
+            }
+            if(hasSingleArg && (bindings.instanceLoader || requireCompleteBindings)){
+                if(!onMethodDecl(bindings.instanceLoader))
+                    return false;
+            }
+        }
+        for(const ExtractedMaterialBlock& blk : extracted.blocks){
+            if(blk.blockClassDecl || requireCompleteBindings){
+                if(!onClassDecl(blk.blockClassDecl))
+                    return false;
+            }
+            for(const ExtractedMaterialField& field : blk.fields){
+                const MethodDecl* const loadFn = FindMaterialFieldLoader(symbols, bindings, blk.blockClass, field.fieldType);
+                if(loadFn || requireCompleteBindings){
+                    if(!onMethodDecl(loadFn))
+                        return false;
+                }
+            }
+        }
+        return true;
+    }
     [[nodiscard]] static b8 TryClassifyTypeName(MStringView baseTypeName, MaterialFieldType& outFieldType)noexcept;
     [[nodiscard]] static b8 TryClassifyFieldType(
         const TypeRef* typeRef,
@@ -267,6 +321,8 @@ public:
         b8 includeImported = false
     );
 };
+
+void MaterializeMaterialHostTypes(MetaArena& arena, TranslationUnit& unit);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -144,24 +144,27 @@ extern class CompileResult{
     HeapStorageVector<MetascriptParseError> errors;
 };
 
-[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Core::Metascript::Adhd::CookTimeDeferMode")]
-extern enum CookTimeDeferMode : u8{
-    None = 0u,
-    GpuEntrypointsOnly = 1u,
-    StandaloneShaderAll = 2u
-}
-
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Core::Metascript::Adhd::Compiler::CompileOptions")]
 extern class CompilerOptions{
     StringView source;
     StringView virtualFilePath;
     StringView customNamespace;
     b8 emitCpp;
-    CookTimeDeferMode cookTimeDeferMode;
 };
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::SetCompilerResolver")]
 extern void SetCompilerResolver(mut CompilerOptions options, mut MetascriptIIncludeResolver resolver);
+
+[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::SetEmitOnlyProgrammaticGpuEntrypoints")]
+extern void SetEmitOnlyProgrammaticGpuEntrypoints(mut CompilerOptions options, in b8 enabled);
+
+[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::CompilerDispatchConfig")]
+extern class CompilerDispatchConfig{
+    CompilerDispatchConfig(in HeapStorage arena);
+    void addInterfaceDispatchEntry(in StringView interfaceName, in u32 dispatchId, in StringView className, in StringView sourceFilePath);
+    void addProgrammaticGpuInstantiation(in StringView targetName, in HeapStorageVector<GlobalString> templateArgs, in HeapStorageVector<GlobalString> extraModulePaths, in StringView shaderCustomName);
+    void attachToOptions(mut CompilerOptions options);
+};
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::SetExternOutput")]
 extern void SetExternOutput(mut CompilerOptions options, mut GlobalString output);
@@ -215,6 +218,15 @@ extern class CompilerShaderMetadataTestResult{
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::RunExtractShaderMetadata")]
 extern void RunExtractShaderMetadata(in HeapStorageVector<GlobalString> sources, in HeapStorageVector<GlobalString> relPaths, mut HeapStorage arena, mut CompilerShaderMetadataTestResult result);
+
+[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::RunExtractShaderMetadataWithResolver")]
+extern void RunExtractShaderMetadataWithResolver(in HeapStorageVector<GlobalString> sources, in HeapStorageVector<GlobalString> relPaths, mut MetascriptIIncludeResolver resolver, mut HeapStorage arena, mut CompilerShaderMetadataTestResult result);
+
+[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::RunScanInterfaceDispatchUsages")]
+extern void RunScanInterfaceDispatchUsages(in StringView source, mut HeapStorage arena, mut GlobalString outJoined);
+
+[cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::RunExtractShaderMetadataShadows")]
+extern void RunExtractShaderMetadataShadows(in HeapStorageVector<GlobalString> sources, in HeapStorageVector<GlobalString> relPaths, mut HeapStorage arena, mut CompilerShaderMetadataTestResult result);
 
 [cpp_header("<tests/unit/metascript/compiler_access.h>"), cpp_name("::NWB::Tests::Metascript::MaterialMetadataTestResult")]
 extern class CompilerMaterialMetadataTestResult{

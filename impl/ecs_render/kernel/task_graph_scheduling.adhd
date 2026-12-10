@@ -49,15 +49,6 @@ b8 AppendImmutableBufferUpload(mut GpuTaskGraph graph, in GpuUploadBlobId blob, 
     return AppendImmutableBufferUpload(graph, blob, destination, identity, label, dependency, true);
 }
 
-GpuTaskCommandRequirements SharedComputeEmulationCommandRequirements(in b8 generatePhase){
-    GpuTaskCommandRequirements requirements;
-    if(generatePhase)
-        requirements.requiredCapabilities = GpuQueueCapability::Compute;
-    else
-        requirements.requiredCapabilities = GpuQueueCapability::Graphics;
-    return requirements;
-}
-
 SharedComputeEmulationPhaseTable OpaqueSharedComputeEmulationPhases(){
     SharedComputeEmulationPhaseTable table;
     table.set(0u, Name("render.graphics_prefix.opaque.shared_compute_emulation_generate_a"), "Opaque Shared Compute Emulation Generate A");
@@ -71,6 +62,12 @@ SharedComputeEmulationPhaseTable OpaqueSharedComputeEmulationPhases(){
     table.set(8u, Name("render.graphics_prefix.opaque.shared_compute_emulation_generate_e"), "Opaque Shared Compute Emulation Generate E");
     table.set(9u, Name("render.graphics_prefix.opaque.shared_compute_emulation_raster_e"), "Opaque Shared Compute Emulation Raster E");
     return table;
+}
+
+void ResolveWrappedLinearDispatchGroups(in u32 itemCount, in u32 groupSize, in u32 maxGroupsX, mut u32 outGroupsX, mut u32 outGroupsY){
+    const u32 groups = DivideUp(itemCount, groupSize);
+    outGroupsX = Min(groups, maxGroupsX);
+    outGroupsY = DivideUp(groups, maxGroupsX);
 }
 
 SharedComputeEmulationPhaseTable AvboitOccupancySharedComputeEmulationPhases(){

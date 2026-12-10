@@ -98,8 +98,6 @@ struct GpuTaskNode{
     u32 dependencyCount = 0u;
     u32 externalDependencyOffset = 0u;
     u32 externalDependencyCount = 0u;
-    u32 externalStateSourceOffset = 0u;
-    u32 externalStateSourceCount = 0u;
     u32 resourceUseOffset = 0u;
     u32 resourceUseCount = 0u;
     u32 resourceVersionUseOffset = 0u;
@@ -196,6 +194,22 @@ struct GpuGraphResourceNode{
     GpuPhysicalQueueId initialOwnerQueue;
 };
 
+template<typename KeyT>
+struct TypedPointerHasher{
+    [[nodiscard]] usize operator()(const KeyT& key)const noexcept{
+        usize hash = Hasher<const void*>{}(key.pointer);
+        HashCombine(hash, static_cast<u8>(key.type));
+        return hash;
+    }
+};
+
+template<typename KeyT>
+struct TypedPointerEqual{
+    [[nodiscard]] b8 operator()(const KeyT& left, const KeyT& right)const noexcept{
+        return left.pointer == right.pointer && left.type == right.type;
+    }
+};
+
 struct ResourcePointerKey{
     const void* pointer = nullptr;
     GpuGraphResourceType::Enum type = GpuGraphResourceType::HazardDomain;
@@ -206,11 +220,7 @@ struct ResourcePointerKey{
     static ResourcePointerKey FromObject(const T&&, GpuGraphResourceType::Enum) = delete;
 };
 
-struct ResourcePointerEqual{
-    [[nodiscard]] b8 operator()(const ResourcePointerKey& left, const ResourcePointerKey& right)const noexcept{
-        return left.pointer == right.pointer && left.type == right.type;
-    }
-};
+using ResourcePointerEqual = TypedPointerEqual<ResourcePointerKey>;
 
 struct ResourceImportMatch{
     u32 index = Limit<u32>::s_Max;
@@ -246,6 +256,8 @@ struct GpuGraphPipelineNode{
     GpuGraphPipelineType::Enum type = GpuGraphPipelineType::kCount;
     GraphicsPipelineHandle graphicsPipeline;
     ComputePipelineHandle computePipeline;
+    MeshletPipelineHandle meshletPipeline;
+    RayTracingPipelineHandle rayTracingPipeline;
 };
 
 struct PipelinePointerKey{
@@ -253,11 +265,7 @@ struct PipelinePointerKey{
     GpuGraphPipelineType::Enum type = GpuGraphPipelineType::kCount;
 };
 
-struct PipelinePointerEqual{
-    [[nodiscard]] b8 operator()(const PipelinePointerKey& left, const PipelinePointerKey& right)const noexcept{
-        return left.pointer == right.pointer && left.type == right.type;
-    }
-};
+using PipelinePointerEqual = TypedPointerEqual<PipelinePointerKey>;
 
 struct PipelineImportMatch{
     u32 index = Limit<u32>::s_Max;
@@ -267,6 +275,8 @@ struct PipelineImportMatch{
 struct PipelineBinding{
     const GraphicsPipelineHandle* graphicsPipeline = nullptr;
     const ComputePipelineHandle* computePipeline = nullptr;
+    const MeshletPipelineHandle* meshletPipeline = nullptr;
+    const RayTracingPipelineHandle* rayTracingPipeline = nullptr;
     u16 deviceGeneration = 0u;
 };
 
@@ -275,7 +285,10 @@ struct GpuExternalCompletionNode{
     u32 markerLabelOffset = 0u;
     u32 markerLabelSize = 0u;
     QueueSubmissionToken token;
-    b8 hasToken = false;
+    GpuHostSignalToken hostSignal;
+    CpuTaskHandle cpuTask;
+    GpuExternalCompletionKind::Enum kind = GpuExternalCompletionKind::None;
+    GpuCpuDependencyStage::Enum cpuDependencyStage = GpuCpuDependencyStage::Execute;
 };
 
 struct alignas(16) GpuUploadBlobStorageBlock{
@@ -286,6 +299,7 @@ struct GpuUploadBlobNode{
     usize dataOffset = 0u;
     usize dataSize = 0u;
     u32 overflowIndex = Limit<u32>::s_Max;
+    u32 stagingSliceIndex = Limit<u32>::s_Max;
 };
 
 struct MarkerLabelRange{

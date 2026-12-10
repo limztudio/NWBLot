@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "hw_binding_slots.adhd"
 #include "caustic_photon_common.adhd"
 #include "impl/ecs_render/raytrace/constants.adhd"
@@ -13,7 +14,7 @@
 #include "impl/ecs_render/raytrace/optical_transport_constants.adhd"
 #include "impl/ecs_render/raytrace/optical_bounds.adhd"
 #include "impl/ecs_render/raytrace/surface_reconstruct.adhd"
-#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -28,6 +29,7 @@ class NwbCausticFastSplat{
 }
 
 b8 NwbCausticFastCheckSingleBoundary(
+    in GpuAccelStruct tlas,
     in u32 instanceMaterialHeapSlot,
     in u32 opticalSceneHeapSlot,
     in u32 opticalInstanceCount,
@@ -53,9 +55,9 @@ b8 NwbCausticFastCheckSingleBoundary(
     ray.TMin = Max(0.0f, hitDistance - tolerance);
     ray.TMax = hitDistance + tolerance;
     RayQuery<RAY_FLAG_FORCE_NON_OPAQUE> query;
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_NON_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray);
     b8 hasFirst = false;
-    const ByteAddressBuffer opticalScene = NwbHeapRawBufferUniform(opticalSceneHeapSlot);
+    const GpuRawBuffer opticalScene(opticalSceneHeapSlot);
     while(query.Proceed()){
         if(hasFirst || query.CandidateType() != CANDIDATE_NON_OPAQUE_TRIANGLE){
             query.Abort();
@@ -66,10 +68,9 @@ b8 NwbCausticFastCheckSingleBoundary(
             query.Abort();
             return false;
         }
-        const u32 opticalOffset = s_ShaderRtOpticalSceneHeaderBytes + instance * s_ShaderRtOpticalInstanceBytes;
-        const u32x4 opticalRecord = opticalScene.Load4(opticalOffset);
-        const u32 mode = opticalRecord.z;
-        const u32 flags = opticalRecord.w;
+        const NwbOpticalInstance opticalRecord = opticalScene.loadUniform<NwbOpticalInstance>(NwbOpticalInstanceByteOffset(instance));
+        const u32 mode = opticalRecord.mode;
+        const u32 flags = opticalRecord.flags;
         if(
             (mode != s_ShaderRtOpticalBoundaryClosedNested && mode != s_ShaderRtOpticalBoundaryClosedPriority)
             || ((flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && (flags & s_ShaderRtOpticalInstanceFlagBoundsValid) == 0u)
@@ -94,6 +95,7 @@ b8 NwbCausticFastCheckSingleBoundary(
 }
 
 void NwbCausticFastTracePhoton(
+    in GpuAccelStruct tlas,
     in NwbRayTraceMaterialContextSlots slots,
     in NwbCausticPhotonParams params,
     in NwbCausticPhoton photon,
@@ -106,18 +108,18 @@ void NwbCausticFastTracePhoton(
     if(!IsFinite(initOrigin))
         return;
 
-    const u32 instanceMaterialHeapSlot = slots.instanceMaterial;
-    const u32 opticalSceneHeapSlot = slots.opticalScene;
+    const u32 instanceMaterialHeapSlot = slots.instanceMaterial.slot;
+    const u32 opticalSceneHeapSlot = slots.opticalScene.slot;
     const u32 opticalInstanceCount = slots.opticalInstanceCount;
-    if(opticalSceneHeapSlot == s_BindlessInvalidSlot){
+    if(!slots.opticalScene.valid()){
         outDefer = true;
         return;
     }
-    const ByteAddressBuffer opticalScene = NwbHeapRawBufferUniform(opticalSceneHeapSlot);
-    const u32 headerFlags = opticalScene.Load(s_ShaderRtOpticalSceneFlagsOffset);
-    const u32 transparentCount = opticalScene.Load(s_ShaderRtOpticalSceneTransparentCountOffset);
-    const VectorSingle optMin = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMinOffset)), 0.0f);
-    const VectorSingle optMax = VectorSingle(AsFloat(opticalScene.Load3(s_ShaderRtOpticalSceneBoundsMaxOffset)), 0.0f);
+    const NwbOpticalSceneHeader sceneHeader = slots.opticalScene.loadUniform<NwbOpticalSceneHeader>(0u);
+    const u32 headerFlags = sceneHeader.flags;
+    const u32 transparentCount = sceneHeader.transparentCount;
+    const VectorSingle optMin = VectorSingle(sceneHeader.boundsMin, 0.0f);
+    const VectorSingle optMax = VectorSingle(sceneHeader.boundsMax, 0.0f);
     const b8 opticalBoundsValid = (headerFlags & s_ShaderRtOpticalSceneFlagBoundsValid) != 0u && IsFinite(optMin) && IsFinite(optMax) && All(optMin <= optMax);
 
     VectorSingle origin = initOrigin;
@@ -172,7 +174,7 @@ void NwbCausticFastTracePhoton(
     ray0.TMin = 0.0f;
     ray0.TMax = maxDist0;
     RayQuery<RAY_FLAG_FORCE_OPAQUE> query0;
-    query0.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray0);
+    query0.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtRefractiveInstanceMask, ray0);
     while(query0.Proceed()){}
     if(query0.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
         return;
@@ -190,7 +192,7 @@ void NwbCausticFastTracePhoton(
             occRay.TMin = 0.0f;
             occRay.TMax = occMax;
             RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> occQuery;
-            occQuery.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtNonRefractiveInstanceMask, occRay);
+            occQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRtNonRefractiveInstanceMask, occRay);
             while(occQuery.Proceed()){}
             if(occQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT)
                 return;
@@ -203,7 +205,7 @@ void NwbCausticFastTracePhoton(
         backRay.TMin = 0.0f;
         backRay.TMax = s_FloatMax;
         RayQuery<RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> backQuery;
-        backQuery.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRayTracingAllInstanceMask, backRay);
+        backQuery.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE | RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, s_ShaderRayTracingAllInstanceMask, backRay);
         while(backQuery.Proceed()){}
         if(backQuery.CommittedStatus() == COMMITTED_TRIANGLE_HIT){
             outDefer = true;
@@ -234,7 +236,7 @@ void NwbCausticFastTracePhoton(
             ray.TMin = 0.0f;
             ray.TMax = s_CausticTraceTMax;
             RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-            query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+            query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
             while(query.Proceed()){}
             ++queryCount;
             if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT)
@@ -262,7 +264,7 @@ void NwbCausticFastTracePhoton(
         ++queryCount;
         VectorSingle boundaryNormal = VectorSingle(0.0f);
         b8 entering = false;
-        if(!NwbCausticFastCheckSingleBoundary(instanceMaterialHeapSlot, opticalSceneHeapSlot, opticalInstanceCount, origin, direction, hitT, hitWorldPos, hitInstance, boundaryNormal, entering)){
+        if(!NwbCausticFastCheckSingleBoundary(tlas, instanceMaterialHeapSlot, opticalSceneHeapSlot, opticalInstanceCount, origin, direction, hitT, hitWorldPos, hitInstance, boundaryNormal, entering)){
             outDefer = true;
             return;
         }
@@ -282,7 +284,7 @@ void NwbCausticFastTracePhoton(
             input.worldPosition = hitWorldPos.xyz;
             input.worldNormal = f32x3u(0.0f, 1.0f, 0.0f);
             input.rayDirection = direction.xyz;
-            const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(input, slots.meshInstances, slots.materialTyped, 0u);
+            const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(input, slots.meshInstances.slot, slots.materialTyped.slot, 0u);
             const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(input, materialContext);
             const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);
             const f32 ior = cast<f32>(surface.refractionIor);

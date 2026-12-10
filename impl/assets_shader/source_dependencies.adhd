@@ -22,6 +22,7 @@ class ShaderCachedSourceFile{
     public u64 contentFnv64 = 0u;
     public b8 parsedIncludes = false;
     public Vector<ShaderCachedIncludeDirective> includes;
+    public Vector<String> dispatchInterfaces;
 }
 
 class ShaderSourceFileCache{
@@ -127,21 +128,26 @@ Expected<usize> EnsureShaderSourceFileEntryCached(
             item.kind = dir.kind;
             item.isSlangHeader = dir.isSlangHeader;
         }
+        entry.dispatchInterfaces.clear();
+        if(!ScanAdhdInterfaceDispatchUsages(StringView(scratchText), entry.dispatchInterfaces))
+            return MakeUnexpected(Failure());
         entry.parsedIncludes = true;
     }
 
     return entryIndex;
 }
 
-b8 GatherShaderSourceDependenciesCached<Directories, Dependencies>(
+b8 GatherShaderSourceDependenciesAndDispatchesCached<Directories, Dependencies>(
     in Path sourcePath,
     in Directories directories,
-    in Span<StringView> plannedMacroIncludes,
     mut ShaderSourceFileCache cache,
-    mut Vector<Dependencies> dependencies
+    mut Vector<Dependencies> dependencies,
+    mut Vector<String> outDispatchInterfaces
 ){
     dependencies.clear();
+    outDispatchInterfaces.clear();
     HashSet<String> visited;
+    HashSet<String> seenDispatches;
     Vector<Path> pending;
     AppendOwnedPath(pending, sourcePath);
     String sourceText;
@@ -162,12 +168,14 @@ b8 GatherShaderSourceDependenciesCached<Directories, Dependencies>(
         AppendOwnedPath(dependencies, path);
 
         in ShaderCachedSourceFile entry = cache.files[entryIndex.value()];
+        for(in String ifaceName : entry.dispatchInterfaces){
+            if(seenDispatches.insert(ifaceName).second)
+                outDispatchInterfaces.push_back(ifaceName);
+        }
         for(in ShaderCachedIncludeDirective directive : entry.includes){
             const StringView name = StringView(directive.name);
             if(!directive.isSlangHeader){
                 if(directive.kind == IncludeKind::Macro || directive.kind == IncludeKind::Unsupported){
-                    if(directive.kind == IncludeKind::Macro && IsExternallyPlannedMacroInclude(plannedMacroIncludes, name))
-                        continue;
                     error("ShaderCook: unsupported or untracked dependency directive '{}' in '{}'", directive.rawLine, path);
                     return false;
                 }
@@ -191,14 +199,23 @@ b8 GatherShaderSourceDependenciesCached<Directories, Dependencies>(
     return true;
 }
 
+b8 GatherShaderSourceDependenciesCached<Directories, Dependencies>(
+    in Path sourcePath,
+    in Directories directories,
+    mut ShaderSourceFileCache cache,
+    mut Vector<Dependencies> dependencies
+){
+    Vector<String> unusedDispatches;
+    return GatherShaderSourceDependenciesAndDispatchesCached(sourcePath, directories, cache, dependencies, unusedDispatches);
+}
+
 b8 GatherShaderSourceDependencies<Directories, Dependencies>(
     in Path sourcePath,
     in Directories directories,
-    in Span<StringView> plannedMacroIncludes,
     mut Vector<Dependencies> dependencies
 ){
     ShaderSourceFileCache localCache;
-    return GatherShaderSourceDependenciesCached(sourcePath, directories, plannedMacroIncludes, localCache, dependencies);
+    return GatherShaderSourceDependenciesCached(sourcePath, directories, localCache, dependencies);
 }
 
 

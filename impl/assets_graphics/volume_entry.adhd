@@ -69,6 +69,10 @@ b8 ExtractRendererComponentDependencies(in CookDependencyItemContext context, mu
 }
 
 Expected<MaterialInstanceComponentAsset> CookMaterialInstanceComponentVolumeEntry(in MaterialInstanceComponentCookEntry entry){
+    if(!entry.pendingOverrides.empty()){
+        error("GraphicsCook: material_instance_component '{}' overrides were not packed against its material interface", entry.virtualPath.resolvedText());
+        return MakeUnexpected(Failure());
+    }
     return BuildComponentAssetFromEntry<MaterialInstanceComponentAsset, MaterialInstanceComponentCookEntry>(entry);
 }
 

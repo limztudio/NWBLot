@@ -3,7 +3,7 @@
 
 
 #include "light_space_resources.adhd"
-#include "impl/ecs_render/raytrace/material_context_slots.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/scene/buffer.adhd"
 
 

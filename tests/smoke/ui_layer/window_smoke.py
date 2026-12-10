@@ -27,7 +27,6 @@ LIT_COLLAPSE = "collapse"
 LIT_LOCK = "lock"
 LIT_LOCKED = "locked"
 LIT_INCREASE = "increase"
-LIT_UI_WINDOW_FIXTURE = "UI window fixture"
 
 
 def parse_args(argv):

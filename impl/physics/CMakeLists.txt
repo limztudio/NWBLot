@@ -2,6 +2,7 @@ nwb_declare_static_library(nwb_physics)
 nwb_target_adhd_sources(nwb_physics
     NAMESPACE "NWB::Impl::Physics"
     SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/shared/enums.adhd"
         "${CMAKE_SOURCE_DIR}/impl/physics/gpu/constants.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/shared/*.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/*.adhd"
@@ -32,12 +33,11 @@ nwb_target_adhd_sources(nwb_physics_gpu
         "${CMAKE_CURRENT_LIST_DIR}/gpu/gpu_soft_step_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/lbvh_broadphase_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/narrowphase_cs.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gpu/narrowphase_bullet_toi_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/solver_contacts_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/solver_finalize_bodies_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/solver_integrate_positions_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/solver_integrate_velocities_cs.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/gpu/solver_islands_cs.adhd"
-        "${CMAKE_CURRENT_LIST_DIR}/gpu/solver_joint_islands_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/solver_joints_cs.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/gpu/spatial_query_cs.adhd"
 )

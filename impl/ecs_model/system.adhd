@@ -83,9 +83,7 @@ class ModelSystem{
     }
 
     public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
-        const Expected<void, CpuTaskAdmissionError> transformed = this.updateModelObjectTransforms();
-        if(!transformed.has_value())
-            return MakeUnexpected(transformed.error());
+        this.updateModelObjectTransforms();
         this.updateStaticMeshAttachments();
         if(this.m_syncRenderer.has_value())
             this.m_syncRenderer.value()(world);
@@ -265,7 +263,7 @@ class ModelSystem{
         return entity;
     }
 
-    private Expected<void, CpuTaskAdmissionError> updateModelObjectTransforms();
+    private void updateModelObjectTransforms();
     private void updateStaticMeshAttachments();
 }
 
@@ -545,15 +543,34 @@ void ModelSystem::clearModelRuntime(in EntityID entity){
         ResetModelRuntimeState(this.m_world.getComponent<ModelRuntimeComponent>(entity));
 }
 
-Expected<void, CpuTaskAdmissionError> ModelSystem::updateModelObjectTransforms(){
+void ModelSystem::updateModelObjectTransforms(){
     mut World world = this.m_world;
-    return world.view<ModelObjectComponent, TransformComponent>().parallelEach(
-        world.taskScope(),
-        s_ParallelModelObjectTransformGrainSize,
-        lambda[in world](in EntityID entity, in ModelObjectComponent object, mut TransformComponent transform) -> void{
-            UpdateNonStaticModelObjectTransform(world, object, transform);
-        }
-    );
+    const auto objects = world.view<ModelObjectComponent, TransformComponent>();
+    const usize count = objects.candidateCount();
+    if(count == 0u)
+        return;
+    const usize chunkCount = (count + s_ParallelModelObjectTransformGrainSize - 1u) / s_ParallelModelObjectTransformGrainSize;
+    if(chunkCount <= 1u){
+        objects.eachRange(
+            0u,
+            count,
+            lambda[in world](in EntityID entity, in ModelObjectComponent object, mut TransformComponent transform) -> void{
+                UpdateNonStaticModelObjectTransform(world, object, transform);
+            }
+        );
+        return;
+    }
+    parallel_for(usize chunkIndex = 0u; chunkIndex < chunkCount; ++chunkIndex){
+        const usize first = chunkIndex * s_ParallelModelObjectTransformGrainSize;
+        const usize last = Min(first + s_ParallelModelObjectTransformGrainSize, count);
+        objects.eachRange(
+            first,
+            last,
+            lambda[in world](in EntityID entity, in ModelObjectComponent object, mut TransformComponent transform) -> void{
+                UpdateNonStaticModelObjectTransform(world, object, transform);
+            }
+        );
+    }
 }
 
 void ModelSystem::updateStaticMeshAttachments(){

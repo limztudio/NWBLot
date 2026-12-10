@@ -135,8 +135,8 @@ class OpticalBoundsFinalizePipeline{
 
         const u32 lane = groupThreadId.x;
         for(u32 index = lane; index < instanceCount; index += s_ShaderOpticalBoundsFinalizeGroupSize){
-            const u32 offset = s_ShaderRtOpticalSceneHeaderBytes + index * s_ShaderRtOpticalInstanceBytes;
-            outputScene.storeU32x4(offset, sourceScene.loadU32x4(offset));
+            const u32 offset = NwbOpticalInstanceByteOffset(index);
+            outputScene.store<NwbOpticalInstance>(offset, sourceScene.load<NwbOpticalInstance>(offset));
         }
         DeviceMemoryBarrierWithGroupSync();
 
@@ -146,12 +146,13 @@ class OpticalBoundsFinalizePipeline{
         u32 invalid = 0u;
         if(staticBoundsComplete == 0u)
             invalid = 1u;
-        const u32 transparentCount = sourceScene.loadU32(s_ShaderRtOpticalSceneTransparentCountOffset);
+        const NwbOpticalSceneHeader srcHeader = sourceScene.load<NwbOpticalSceneHeader>(0u);
+        const u32 transparentCount = srcHeader.transparentCount;
         if(runtimeCount > transparentCount || transparentCount > instanceCount)
             invalid = 1u;
         if(lane == 0u && transparentCount > runtimeCount){
-            minimum = VectorSingle(AsFloat(sourceScene.loadU32x3(s_ShaderRtOpticalSceneBoundsMinOffset)), 0.0f);
-            maximum = VectorSingle(AsFloat(sourceScene.loadU32x3(s_ShaderRtOpticalSceneBoundsMaxOffset)), 0.0f);
+            minimum = VectorSingle(srcHeader.boundsMin, 0.0f);
+            maximum = VectorSingle(srcHeader.boundsMax, 0.0f);
             if(!this.normalBounds(minimum) || !this.normalBounds(maximum) || Any(minimum > maximum))
                 invalid = 1u;
         }
@@ -162,20 +163,21 @@ class OpticalBoundsFinalizePipeline{
                 invalid = 1u;
                 continue;
             }
-            const u32 flagOffset = s_ShaderRtOpticalSceneHeaderBytes + instanceIndex * s_ShaderRtOpticalInstanceBytes + s_ShaderRtOpticalInstanceFlagsOffset;
-            u32 flags = sourceScene.loadU32(flagOffset) & ~s_ShaderRtOpticalInstanceFlagBoundsValid;
+            const u32 instanceOffset = NwbOpticalInstanceByteOffset(instanceIndex);
+            NwbOpticalInstance instance = sourceScene.load<NwbOpticalInstance>(instanceOffset);
+            instance.flags &= ~s_ShaderRtOpticalInstanceFlagBoundsValid;
             VectorSingle boundsMin = VectorSingle(0.0f);
             VectorSingle boundsMax = VectorSingle(0.0f);
-            const b8 valid = (flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && this.transformRuntimeBounds(runtimeInput, boundsMin, boundsMax);
+            const b8 valid = (instance.flags & s_ShaderRtOpticalInstanceFlagTransparent) != 0u && this.transformRuntimeBounds(runtimeInput, boundsMin, boundsMax);
             if(valid){
                 minimum = Min(minimum, boundsMin);
                 maximum = Max(maximum, boundsMax);
-                flags |= s_ShaderRtOpticalInstanceFlagBoundsValid;
+                instance.flags |= s_ShaderRtOpticalInstanceFlagBoundsValid;
             }
             else{
                 invalid = 1u;
             }
-            outputScene.storeU32(flagOffset, flags);
+            outputScene.store<NwbOpticalInstance>(instanceOffset, instance);
         }
         s_OpticalMinimum[lane] = minimum.xyz;
         s_OpticalMaximum[lane] = maximum.xyz;
@@ -205,13 +207,14 @@ class OpticalBoundsFinalizePipeline{
                 finalMin = s_OpticalMinimum[0u];
                 finalMax = s_OpticalMaximum[0u];
             }
-            u32 flags = sourceScene.loadU32(s_ShaderRtOpticalSceneFlagsOffset) & ~s_ShaderRtOpticalSceneFlagBoundsValid;
+            NwbOpticalSceneHeader dstHeader;
+            dstHeader.boundsMin = finalMin;
+            dstHeader.transparentCount = transparentCount;
+            dstHeader.boundsMax = finalMax;
+            dstHeader.flags = srcHeader.flags & ~s_ShaderRtOpticalSceneFlagBoundsValid;
             if(complete)
-                flags |= s_ShaderRtOpticalSceneFlagBoundsValid;
-            const u32x3u finalMinBits = AsUInt(finalMin);
-            const u32x3u finalMaxBits = AsUInt(finalMax);
-            outputScene.storeU32x4(s_ShaderRtOpticalSceneBoundsMinOffset, u32x4(finalMinBits.x, finalMinBits.y, finalMinBits.z, transparentCount));
-            outputScene.storeU32x4(s_ShaderRtOpticalSceneBoundsMaxOffset, u32x4(finalMaxBits.x, finalMaxBits.y, finalMaxBits.z, flags));
+                dstHeader.flags |= s_ShaderRtOpticalSceneFlagBoundsValid;
+            outputScene.store<NwbOpticalSceneHeader>(0u, dstHeader);
         }
     }
 }
@@ -223,14 +226,13 @@ class OpticalBoundsFinalizePipeline{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(align_of<RayTracingOpticalRuntimeInputGpu>() >= 16u);
-static_assert(size_of<RayTracingOpticalRuntimeInputGpu>() == s_ShaderOpticalBoundsRuntimeInputBytes);
-static_assert(offset_of<RayTracingOpticalRuntimeInputGpu>(localBoundsSlot) == s_ShaderOpticalBoundsRuntimeSlotOffset);
-static_assert(offset_of<RayTracingOpticalRuntimeInputGpu>(instanceIndex) == s_ShaderOpticalBoundsRuntimeInstanceOffset);
+static_assert(align_of<NwbOpticalRuntimeInput>() >= 16u);
+static_assert(size_of<NwbOpticalRuntimeInput>() == s_ShaderOpticalBoundsRuntimeInputBytes);
+static_assert(offset_of<NwbOpticalRuntimeInput>(localBoundsSlot) == s_ShaderOpticalBoundsRuntimeSlotOffset);
+static_assert(offset_of<NwbOpticalRuntimeInput>(instanceIndex) == s_ShaderOpticalBoundsRuntimeInstanceOffset);
 
 const Name s_RenderNameRaytraceOpticalRuntimeInputs = "raytrace_optical_runtime_inputs";
 const Name s_RenderNameRaytraceOpticalResolvedScene = "raytrace_optical_resolved_scene";
-const Name s_RenderNameRayOpticalBoundsFinalize = "RayOpticalBoundsFinalize";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -240,7 +242,7 @@ class RayTracingOpticalBoundsFinalizeSnapshot{
     public BufferHandle inputBuffer;
     public BufferHandle outputBuffer;
     public mut GpuKernelPipelineCache pipelineCache;
-    public Vector<RayTracingOpticalRuntimeInputGpu> inputs;
+    public Vector<NwbOpticalRuntimeInput> inputs;
     public Vector<BufferHandle> boundsBuffers;
     public mut GraphicsRuntime graphics;
     public GpuBuffer<NwbOpticalRuntimeInput> inputDescriptor;
@@ -299,7 +301,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         mut GpuDescriptorHeap heap = device.getDescriptorHeap();
         if(buffer.valid() && buffer.deref().getDeviceGeneration() != device.getDeviceGeneration())
             return false;
-        if(buffer.valid() && buffer.deref().getCreationDescription().byteSize >= byteSize && outSlot != s_GpuInvalidSlot)
+        if(buffer.valid() && buffer.deref().getCreationDescription().byteSize >= byteSize && outSlot != s_BindlessInvalidSlot)
             return true;
         BufferDesc desc;
         desc.setByteSize(byteSize).setCanHaveUAVs(output).setQueueSharing(ResourceQueueSharing::GraphicsAndAsyncCompute).setDebugName(identity).enableAutomaticStateTracking(ResourceStates::Common);
@@ -312,7 +314,7 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
             return false;
         BufferHandle replacement = replacementResult.value();
         GpuDescriptorTracker staged;
-        u32 nextSlot = s_GpuInvalidSlot;
+        u32 nextSlot = s_BindlessInvalidSlot;
         if(output){
             const Expected<GpuRWRawBuffer> slotResult = staged.registerRWRawBuffer(heap, replacement);
             if(!slotResult.has_value()){
@@ -340,14 +342,14 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
         this.m_kernelPipelineCache.beginFrame();
         if(
             gather.runtimeBounds.empty() || !sourceDescriptor.valid()
-            || !OpticalRuntimeInputCountFits(gather.runtimeBounds.size(), size_of<RayTracingOpticalRuntimeInputGpu>())
+            || !OpticalRuntimeInputCountFits(gather.runtimeBounds.size(), size_of<NwbOpticalRuntimeInput>())
             || !OpticalSceneInstanceCountFits(gather.instances.size())
             || !this.ensurePipeline(shaderSystem)
         )
             return MakeUnexpected(Failure());
         mut Device device = this.m_graphics.getDevice();
-        const usize inputBytes = ComputeOpticalRuntimeInputsByteSize(gather.runtimeBounds.size(), size_of<RayTracingOpticalRuntimeInputGpu>());
-        const usize outputBytes = ComputeOpticalResolvedSceneByteSize(cast<usize>(s_ShaderRtOpticalSceneHeaderBytes), gather.instances.size(), cast<usize>(s_ShaderRtOpticalInstanceBytes));
+        const usize inputBytes = ComputeOpticalRuntimeInputsByteSize(gather.runtimeBounds.size(), size_of<NwbOpticalRuntimeInput>());
+        const usize outputBytes = ComputeOpticalResolvedSceneByteSize(size_of<NwbOpticalSceneHeader>(), gather.instances.size(), size_of<NwbOpticalInstance>());
         u32 inputSlot = this.m_inputDescriptor.slot;
         const b8 inputReady = this.ensureBuffer(this.m_inputBuffer, this.m_inputDescriptors, inputSlot, inputBytes, Name(s_RenderNameRaytraceOpticalRuntimeInputs), false);
         if(inputReady)
@@ -430,7 +432,6 @@ class RayTracingOpticalBoundsFinalizeResources : NoCopy{
             shaderSystem,
             GpuShaderId(OpticalBoundsFinalizePipeline, "compute"),
             s_DefaultVariant,
-            Name(s_RenderNameRayOpticalBoundsFinalize),
             false
         )){
             error("Ray optical bounds: failed to create finalize pipeline");

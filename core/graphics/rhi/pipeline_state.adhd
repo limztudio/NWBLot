@@ -105,7 +105,6 @@ extern class BlendState{
     b8 alphaToCoverageEnable;
     Array<BlendStateRenderTarget, 8> targets;
     BlendState setRenderTarget(in isize a0, in BlendStateRenderTarget a1);
-    b8 usesConstantColor(...)const;
 };
 
 [cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::BlendState::RenderTarget")]
@@ -126,7 +125,14 @@ extern class BlendStateRenderTarget{
     BlendStateRenderTarget setDestBlendAlpha(in BlendFactor a0);
     BlendStateRenderTarget setBlendOpAlpha(in BlendOp a0);
     BlendStateRenderTarget setColorWriteMask(in ColorMask a0);
-    b8 usesConstantColor()const;
+};
+
+[cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::DepthStencilState::StencilOpDesc")]
+extern class DepthStencilOpDesc{
+    StencilOp failOp;
+    StencilOp depthFailOp;
+    StencilOp passOp;
+    ComparisonFunc stencilFunc;
 };
 
 [cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::DepthStencilState")]
@@ -139,13 +145,13 @@ extern class DepthStencilState{
     u8 stencilWriteMask;
     u8 stencilRefValue;
     b8 dynamicStencilRef;
+    DepthStencilOpDesc frontFaceStencil;
+    DepthStencilOpDesc backFaceStencil;
     DepthStencilState disableDepthTest(...);
     DepthStencilState disableDepthWrite(...);
     DepthStencilState enableDepthTest(...);
     DepthStencilState enableDepthWrite(...);
     DepthStencilState setDepthFunc(...);
-    DepthStencilState setDepthTestEnable(...);
-    DepthStencilState setDepthWriteEnable(...);
 };
 
 [cpp_header("<core/graphics/rhi/pipeline_state.h>"), cpp_name("::NWB::Core::RasterState")]

@@ -1306,7 +1306,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         if(field.enabled) flags |= s_ForceFieldFlagFieldEnabled;
         if(ff.enabled) flags |= s_ForceFieldFlagComponentEnabled;
         if(field.enableOcclusion) flags |= s_ForceFieldFlagEnableOcclusion;
-        if(field.hasExplicitCenter) flags |= s_ForceFieldFlagHasExplicitCenter;
+        if(field.hasExplicitCenter()) flags |= s_ForceFieldFlagHasExplicitCenter;
         bin.flags = flags;
         outBinary.reserve(outBinary.size() + reqBytes);
         AppendPOD(outBinary, bin);
@@ -1358,7 +1358,10 @@ class SubsystemPhysicsComponentBinaryCodec{
         ff.field.enabled = (bin.flags & s_ForceFieldFlagFieldEnabled) != 0u;
         ff.enabled = (bin.flags & s_ForceFieldFlagComponentEnabled) != 0u;
         ff.field.enableOcclusion = (bin.flags & s_ForceFieldFlagEnableOcclusion) != 0u;
-        ff.field.hasExplicitCenter = (bin.flags & s_ForceFieldFlagHasExplicitCenter) != 0u;
+        if((bin.flags & s_ForceFieldFlagHasExplicitCenter) != 0u)
+            ff.field.setSphereCenter(VectorSingle(ff.field.obbCenter));
+        else
+            ff.field.clearExplicitCenter();
         ff.field.capsuleRadius = bin.capsuleRadius;
         ff.field.strength = bin.strength;
         ff.field.minDistance = bin.minDistance;
@@ -2070,7 +2073,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         bin.localScale = g.localScale;
         bin.target = cast<u32>(g.target);
         bin.subTargetIndex = g.subTargetIndex;
-        bin.flags = g.flags;
+        bin.flags = cast<u32>(g.flags);
         if(g.enabled)
             bin.enabledFlag = s_GpuExportFlagEnabled;
         else
@@ -2103,7 +2106,7 @@ class SubsystemPhysicsComponentBinaryCodec{
         g.localScale = bin.localScale;
         g.target = cast<GpuRenderTransformExportTarget>(bin.target);
         g.subTargetIndex = bin.subTargetIndex;
-        g.flags = bin.flags;
+        g.flags = cast<GpuRenderTransformExportFlags>(bin.flags);
         g.enabled = (bin.enabledFlag & s_GpuExportFlagEnabled) != 0u;
         if(!this.validGpuRenderTransformExportData(g)){
             error("GpuRenderTransformExportComponentAsset::loadComponentPayload failed: invalid export fields");

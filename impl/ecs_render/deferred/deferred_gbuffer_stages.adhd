@@ -13,11 +13,9 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 GbufferGraphTask::record(mut CommandList commands, in GpuTaskRecordContext context)const{
+b8 GbufferGraphTask::record(mut CommandList commands)const{
     if(!this.opaqueDrawSnapshot.passes.captured)
         return false;
-
-    GpuTimingTicketRecordingScope timingRecording(this.timingTicket.value());
 
     ViewportState deferredViewportState;
     deferredViewportState.addViewportAndScissorRect(this.targets.framebuffer.deref().getFramebufferInfo().getViewport());
@@ -62,8 +60,6 @@ b8 GbufferGraphTask::record(mut CommandList commands, in GpuTaskRecordContext co
             deferredViewportState,
             this.frameBindings,
             MaterialPipelinePass::Opaque,
-            this.materialFrameStatesGraphOwned,
-            this.materialGeometryStatesGraphOwned,
             this.regularComputeEmulationOutputStatesGraphOwned
         );
         opaqueDrawContext.setFramebuffer(this.targets.framebuffer);
@@ -89,8 +85,6 @@ b8 GbufferGraphTask::record(mut CommandList commands, in GpuTaskRecordContext co
             csgIntervalViewportState,
             this.frameBindings,
             MaterialPipelinePass::CsgReceiverSurface,
-            this.materialFrameStatesGraphOwned,
-            this.materialGeometryStatesGraphOwned,
             this.csgReceiverComputeEmulationOutputStatesGraphOwned
         );
         csgReceiverSurfaceDrawContext.setFramebuffer(this.targets.framebuffer).setCsgResources(this.csgResources);

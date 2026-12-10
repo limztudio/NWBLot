@@ -8,6 +8,7 @@
 
 
 #define NWB_DEFERRED_CUSTOM_PROBES 1
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "bxdf_surface.adhd"
 #undef NWB_DEFERRED_CUSTOM_PROBES
 #include "bindless_resources.adhd"
@@ -37,11 +38,6 @@ VectorHalf NwbBxdfResolvedIndirect(in DeferredBindlessResourceSlots resources, i
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-VectorSingle NwbDeferredDecodeNormal(in VectorHalf value){
-    const VectorSingle decoded = VectorSingle(cast<f32>(value.x), cast<f32>(value.y), cast<f32>(value.z), 0.0f) * 2.0f - VectorSingle(1.0f);
-    return NwbSafeNormalize(VectorSingle(decoded.xyz, 0.0f), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
-}
-
 NwbBxdfSurface NwbBxdfLoadSurface(in DeferredBindlessResourceSlots resources, in i32x2u pixel){
     const i32x3u texel = i32x3u(pixel.x, pixel.y, 0);
     const f32 depth = resources.gbufferDepth.loadUniform(texel).x;
@@ -56,7 +52,7 @@ NwbBxdfSurface NwbBxdfLoadSurface(in DeferredBindlessResourceSlots resources, in
     const VectorSingle normalSample = VectorSingle(resources.gbufferNormal.loadUniform(texel));
     const VectorSingle worldSample = VectorSingle(resources.gbufferWorldPosition.loadUniform(texel));
     const VectorSingle worldPosition = VectorSingle(worldSample.xyz, 0.0f);
-    const VectorSingle normal = NwbDeferredDecodeNormal(VectorHalf(cast<f16>(normalSample.x), cast<f16>(normalSample.y), cast<f16>(normalSample.z), 0.0h));
+    const VectorSingle normal = NwbGBufferDecodeNormal(VectorHalf(cast<f16>(normalSample.x), cast<f16>(normalSample.y), cast<f16>(normalSample.z), 0.0h));
     const VectorSingle cameraPosition = NwbSceneCameraPosition(resources.sceneShading);
     const VectorSingle viewVector = NwbSafeNormalize(VectorSingle(cameraPosition.xyz, 0.0f) - worldPosition, VectorSingle(0.0f, 0.0f, 1.0f, 0.0f));
     const VectorHalf indirect = NwbBxdfResolvedIndirect(resources, pixel, normal);

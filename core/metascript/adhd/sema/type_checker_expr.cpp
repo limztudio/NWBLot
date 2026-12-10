@@ -43,6 +43,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
     }
     case ExprKind::Identifier:{
         const ScopedVarInfo* local = FindScopedVar(scope, expr.text);
+        expr.resolvedLocalDecl = local ? local->declStmt : nullptr;
         const Stmt* globalConstDecl = (!local && !HasConstValueTemplateParam(ownerClass, &method, expr.text))
             ? m_symbols.findGlobalConstant(expr.text)
             : nullptr;
@@ -187,6 +188,35 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 ok = false;
             }
             const b8 hadVarOrMemberLhs = KeywordSemantics::IsThisKeyword(expr.text) || (expr.lhs != nullptr);
+            if(!hadVarOrMemberLhs && expr.scopeChain.size() == 3u){
+                const EnumDecl* variantEnum = m_symbols.findGpuVariantEnum(expr.scopeChain[0], expr.scopeChain[1]);
+                if(!variantEnum){
+                    reportError(errors, expr.span, "invalid scope resolution '::'; unknown GPU shader variant enum axis");
+                    ok = false;
+                }
+                else{
+                    expr.resolvedCppNamespace = variantEnum->cppNamespace;
+                    recordRequiredHeader(variantEnum->requiredHeader);
+                    const MStringView entryName = expr.scopeChain[2];
+                    const EnumEntry* matchedEntry = nullptr;
+                    for(const EnumEntry& entry : variantEnum->entries){
+                        if(entry.name == entryName){
+                            matchedEntry = &entry;
+                            break;
+                        }
+                    }
+                    if(!matchedEntry){
+                        reportError(errors, expr.span, "unknown enumerator in GPU shader variant enum");
+                        ok = false;
+                    }
+                    else if(!variantEnum->cppExportName.empty()){
+                        expr.resolvedCppExportName = JoinScopedCppName(m_arena, variantEnum->cppExportName, entryName);
+                    }
+                }
+                expr.text = {};
+                expr.lhs = nullptr;
+                break;
+            }
             const ClassDecl* accessedCls = nullptr;
             const FieldDecl* accessedField = nullptr;
             const MStringView resolvedEnumName = resolveScopeAccessEnumTypeName(ownerClass, &method, expr, scope, &accessedCls, &accessedField);
@@ -281,6 +311,33 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 expr.resolvedCppNamespace = m_symbols.findTypeNamespace(expr.scopeChain[0]);
             }
             else if(
+                const GpuVariantTargetInfo* vt = (!hadVarOrMemberLhs && expr.scopeChain.size() == 2u && isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0]))
+                    ? m_symbols.findGpuVariantTarget(expr.scopeChain[0])
+                    : nullptr;
+                vt && (
+                    expr.scopeChain[1] == "VariantName"
+                    || m_symbols.findGpuVariantStage(*vt, expr.scopeChain[1]) != nullptr
+                )
+            ){
+                recordRequiredHeader(vt->requiredHeader);
+                expr.resolvedCppNamespace = vt->cppNamespace;
+                expr.resolvedCppExportName = JoinScopedCppName(m_arena, vt->cppStructQualName, expr.scopeChain[1]);
+                if(expr.scopeChain[1] == "VariantName"){
+                    if(vt->sortedAxisEnums.empty()){
+                        reportError(errors, expr.span, "GPU shader target does not declare any '[shader_define]' variant axes");
+                        ok = false;
+                    }
+                    else if(vt->overflow){
+                        reportError(errors, expr.span, "GPU shader variant combination count exceeds limit for typed VariantName selector");
+                        ok = false;
+                    }
+                }
+                else if(const GpuVariantStageInfo* st = m_symbols.findGpuVariantStage(*vt, expr.scopeChain[1]); st && st->overflow){
+                    reportError(errors, expr.span, "GPU pipeline stage variant combination count exceeds limit for typed VariantName selector");
+                    ok = false;
+                }
+            }
+            else if(
                 const ClassDecl* staticCls = (!hadVarOrMemberLhs && expr.scopeChain.size() == 2u && isUnshadowedTypeScopeAccess(scope, expr.scopeChain[0]))
                     ? m_symbols.findClass(m_symbols.resolveBaseTypeName(expr.scopeChain[0]))
                     : nullptr;
@@ -315,7 +372,14 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
     case ExprKind::MemberAccess:{
         if(expr.lhs && expr.lhs->kind == ExprKind::Identifier && isUnshadowedTypeScopeAccess(scope, expr.lhs->text)){
             const MStringView resolvedBaseType = m_symbols.resolveBaseTypeName(expr.lhs->text);
-            if(BuiltinTypeSemantics::IsNumericScalarType(resolvedBaseType) && expr.lhs->callTemplateArgs.empty() && BuiltinTypeSemantics::TryMapScalarLimitMember(expr.text)){
+            const TemplateParamDecl* const scalarTp = FindTemplateParam(ownerClass, &method, expr.lhs->text);
+            const b8 isDeferredGpuTemplateScalarLimit = scalarTp
+                && scalarTp->interfaceBounds.empty()
+                && ((method.isGpuKernel && !method.templateParams.empty())
+                    || (ownerClass && ownerClass->isGpuPipeline && !ownerClass->templateParams.empty()));
+            if((BuiltinTypeSemantics::IsNumericScalarType(resolvedBaseType) || isDeferredGpuTemplateScalarLimit)
+                && expr.lhs->callTemplateArgs.empty()
+                && BuiltinTypeSemantics::TryMapScalarLimitMember(expr.text)){
                 if(isMutationTarget){
                     reportError(errors, expr.span, "cannot mutate a scalar type limit constant");
                     ok = false;
@@ -330,6 +394,10 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
         }
         const b8 writesThroughBorrow = isMutationTarget
             && m_symbols.resolveRefMode(inferExprTypeRef(ownerClass, &method, expr, scope)) == ParamPassingMode::Mut;
+        if(expr.lhs && expr.lhs->kind == ExprKind::Call && expr.lhs->lhs && expr.lhs->lhs->kind == ExprKind::Identifier && expr.lhs->lhs->text == "GpuDispatchInterface"){
+            reportError(errors, expr.span, "'GpuDispatchInterface<IInterface>(dispatchId, fallback).method' must be invoked as a method call");
+            return false;
+        }
         if(expr.lhs && !checkExpr(ownerClass, scope, isMutationTarget && !writesThroughBorrow, method, *expr.lhs, errors))
             ok = false;
 
@@ -460,9 +528,18 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
         const ClassDecl* opDeclCls = nullptr;
         const MethodDecl* customOpIdx = resolveCustomOperator(ownerClass, &method, containerTypeRef, lhsBaseType, OperatorSemantics::s_SubscriptSymbol, 1u, recvIsConst, &opDeclCls);
         if(!customOpIdx){
-            if(opDeclCls || m_symbols.findInterface(lhsBaseType) || FindTemplateParam(ownerClass, &method, lhsBaseType)){
+            if(opDeclCls || m_symbols.findInterface(lhsBaseType)){
                 reportError(errors, expr.span, "indexing custom class, interface, or template parameter requires 'operator[]' to be defined");
                 ok = false;
+            }
+            else if(const TemplateParamDecl* lhsTp = FindTemplateParam(ownerClass, &method, lhsBaseType)){
+                const b8 deferUnconstrainedGpuTemplateOp = lhsTp->interfaceBounds.empty()
+                    && ((method.isGpuKernel && !method.templateParams.empty())
+                        || (ownerClass && ownerClass->isGpuPipeline && !ownerClass->templateParams.empty()));
+                if(!deferUnconstrainedGpuTemplateOp){
+                    reportError(errors, expr.span, "indexing custom class, interface, or template parameter requires 'operator[]' to be defined");
+                    ok = false;
+                }
             }
             else if(!lhsBaseType.empty() && ConcreteTypeAnalyzer(m_symbols).isKnownConcreteTypeName(lhsBaseType)){
                 const b8 isBuiltinIndexable = builtinOpIdx != nullptr
@@ -512,6 +589,10 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
             }
         }
         if(isMutationTarget){
+            if(expr.isGpuHandleIndex && expr.lhs && isConstGpuHandleFieldExpr(ownerClass, method, *expr.lhs, scope)){
+                reportError(errors, expr.span, "cannot write through a 'const' GPU handle field");
+                ok = false;
+            }
             if(elemRefMode == ParamPassingMode::In){
                 reportError(errors, expr.span, "cannot mutate 'in' parameter or read-only borrow");
                 ok = false;
@@ -557,9 +638,18 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 }
             }
             if(!opMethod){
-                if(opDeclCls || m_symbols.findInterface(lhsType) || FindTemplateParam(ownerClass, &method, lhsType)){
+                if((opDeclCls && !opDeclCls->isExtern) || m_symbols.findInterface(lhsType)){
                     reportError(errors, expr.span, "unary operator is not defined on operand type");
                     ok = false;
+                }
+                else if(const TemplateParamDecl* lhsTp = FindTemplateParam(ownerClass, &method, lhsType)){
+                    const b8 deferUnconstrainedGpuTemplateOp = lhsTp->interfaceBounds.empty()
+                        && ((method.isGpuKernel && !method.templateParams.empty())
+                            || (ownerClass && ownerClass->isGpuPipeline && !ownerClass->templateParams.empty()));
+                    if(!deferUnconstrainedGpuTemplateOp){
+                        reportError(errors, expr.span, "unary operator is not defined on operand type");
+                        ok = false;
+                    }
                 }
                 else if((expr.op == TokenType::Minus || expr.op == TokenType::Tilde) && SymbolTable::IsSimdOrUnalignedStorageType(lhsType)){
                     reportError(errors, expr.span, "SIMD unary operators require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
@@ -568,7 +658,7 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                 else if(expr.op == TokenType::Bang && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4")){
                     expr.isVectorBoolOp = true;
                 }
-                else if(expr.op == TokenType::Minus && !lhsType.empty() && !BuiltinTypeSemantics::IsNumericScalarType(lhsType) && !SymbolTable::IsSimdRegisterType(lhsType) && ConcreteTypeAnalyzer(m_symbols).isKnownConcreteTypeName(lhsType)){
+                else if(expr.op == TokenType::Minus && !lhsType.empty() && lhsType != "CoopVec" && !BuiltinTypeSemantics::IsNumericScalarType(lhsType) && !SymbolTable::IsSimdRegisterType(lhsType) && ConcreteTypeAnalyzer(m_symbols).isKnownConcreteTypeName(lhsType)){
                     reportError(errors, expr.span, "unary '-' requires a numeric scalar or SIMD operand");
                     ok = false;
                 }
@@ -917,6 +1007,28 @@ b8 TypeChecker::isPotentiallyMutableLvalueExpr(const ClassDecl* ownerClass, cons
     default:
         return false;
     }
+}
+
+b8 TypeChecker::isConstGpuHandleFieldExpr(const ClassDecl* const ownerClass, const MethodDecl& method, const Expr& expr, const Span<const ScopedVarInfo> scope)const noexcept{
+    if(expr.kind == ExprKind::ThisMember && ownerClass){
+        const FieldDecl* const field = SymbolTable::FindClassField(*ownerClass, expr.text);
+        return field != nullptr && field->isConst;
+    }
+    if(expr.kind == ExprKind::MemberAccess && expr.lhs){
+        const MStringView baseType = inferExprBaseType(ownerClass, &method, *expr.lhs, scope);
+        if(const ClassDecl* const targetCls = m_symbols.findClass(baseType)){
+            const FieldDecl* const field = SymbolTable::FindClassField(*targetCls, expr.text);
+            return field != nullptr && field->isConst;
+        }
+        return false;
+    }
+    if(expr.kind == ExprKind::Index && expr.lhs){
+        const MStringView lhsBase = inferExprBaseType(ownerClass, &method, *expr.lhs, scope);
+        if(lhsBase == "Array")
+            return isConstGpuHandleFieldExpr(ownerClass, method, *expr.lhs, scope);
+        return false;
+    }
+    return false;
 }
 
 

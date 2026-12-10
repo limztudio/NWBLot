@@ -5298,6 +5298,10 @@ void visitDeclGroup(DeclGroup* obj, Arg const& arg)
     {
         return ((Derived*)this)->visitPreciseModifier(obj);
     }
+    Result _dispatchImpl(PerPrimitiveModifier* obj)
+    {
+        return ((Derived*)this)->visitPerPrimitiveModifier(obj);
+    }
     Result _dispatchImpl(HLSLEffectSharedModifier* obj)
     {
         return ((Derived*)this)->visitHLSLEffectSharedModifier(obj);
@@ -6343,6 +6347,10 @@ void visitDeclGroup(DeclGroup* obj, Arg const& arg)
         return ((Derived*)this)->visitInterpolationModeModifier(obj);
     }
     Result visitPreciseModifier(PreciseModifier* obj)
+    {
+        return ((Derived*)this)->visitModifier(obj);
+    }
+    Result visitPerPrimitiveModifier(PerPrimitiveModifier* obj)
     {
         return ((Derived*)this)->visitModifier(obj);
     }

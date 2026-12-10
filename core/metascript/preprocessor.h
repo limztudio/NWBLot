@@ -7,6 +7,7 @@
 
 #include "parser.h"
 #include "preprocessor_includes.h"
+#include "preprocessor_semantics.h"
 
 #include <core/alloc/scratch.h>
 
@@ -79,11 +80,32 @@ public:
 
 
 public:
-    Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, IIncludeResolver* includeResolver = nullptr, b8 allowNwbInclude = true, b8 allowShaderFragmentIncludes = false);
+    Preprocessor(MetaArena& arena, Alloc::ScratchArena& scratchArena, MVector<ParseError>& errors, IIncludeResolver* includeResolver = nullptr, b8 allowNwbInclude = true);
 
 
 public:
     void defineObjectMacro(MStringView name, MStringView body);
+    [[nodiscard]] static constexpr b8 TrySplitObjectMacroDefinition(const MStringView definition, MStringView& outName, MStringView& outBody)noexcept{
+        if(definition.empty())
+            return false;
+        const usize eqPos = definition.find('=');
+        if(eqPos != MStringView::npos){
+            outName = definition.substr(0u, eqPos);
+            outBody = definition.substr(eqPos + 1u);
+            return !outName.empty();
+        }
+        outName = definition;
+        outBody = PreprocessorSemantics::s_DefaultDefinedMacroBody;
+        return true;
+    }
+    inline void defineObjectMacros(const Span<const MString> definitions){
+        for(const MString& defText : definitions){
+            MStringView name;
+            MStringView body;
+            if(TrySplitObjectMacroDefinition(MStringView(defText.data(), defText.size()), name, body))
+                defineObjectMacro(name, body);
+        }
+    }
     void undefineMacro(MStringView name)noexcept;
     void setMetadataScanMode(const b8 enabled)noexcept{ m_metadataScanMode = enabled; }
     void setIncludeScanMode(const b8 enabled)noexcept{ m_includeScanMode = enabled; }
@@ -95,13 +117,11 @@ public:
     [[nodiscard]] MStringView resolveIncludedNamespaceAtOffset(usize offset)const noexcept;
 
     [[nodiscard]] b8 process(MStringView source, MString& outProcessed);
+    [[nodiscard]] b8 includeAdditionalModule(MStringView modulePath, MString& outProcessed, MString& outResolvedKey, b8& outFreshlyLoaded);
 
     [[nodiscard]] Span<const MString> includedFiles()const noexcept{ return m_includes.includedFiles(); }
     [[nodiscard]] Span<const MString> includedFileResolvedKeys()const noexcept{ return m_includes.includedFileResolvedKeys(); }
     [[nodiscard]] Span<const MString> resolvedIncludedFiles()const noexcept{ return m_includes.resolvedIncludedFiles(); }
-    [[nodiscard]] Span<const u8> resolvedFileSkippedGeneratedIncludes()const noexcept{ return m_includes.resolvedFileSkippedGeneratedIncludes(); }
-    [[nodiscard]] b8 skippedGeneratedInclude()const noexcept{ return m_includes.skippedGeneratedInclude(); }
-    [[nodiscard]] b8 mainFileSkippedGeneratedInclude()const noexcept{ return m_includes.mainFileSkippedGeneratedInclude(); }
 
 
 private:

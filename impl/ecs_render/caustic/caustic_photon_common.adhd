@@ -8,7 +8,7 @@
 #include "impl/ecs_render/mesh/runtime_constants.adhd"
 #include "impl/ecs_render/mesh/view_buffer.adhd"
 #include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
-#include "impl/ecs_render/raytrace/material_context_slots.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
 #include "impl/ecs_render/scene/buffer.adhd"

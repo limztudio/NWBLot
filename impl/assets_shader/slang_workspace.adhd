@@ -17,6 +17,9 @@ class ShaderCompilerRequest{
     public StringView entryPoint = "";
     public StringView variantName = "";
     public Span<ShaderMacroDefinition> defines;
+    public Span<ShaderInterfaceDispatchTable> dispatchTables;
+    public Optional<ShaderProgrammaticInstantiation> programmaticInstantiation;
+    public b8 emitOnlyProgrammaticGpuEntrypoints = false;
     public Path sourcePath;
     public Path outputPath;
     public Vector<Path> includeDirectories;
@@ -24,12 +27,6 @@ class ShaderCompilerRequest{
     public u64 compilerFingerprint = 0u;
     public b8 emitDebugInfo = false;
     public b8 useLoweredSlangCache = false;
-}
-
-Expected<String> BuildSlangPathText(in Path path){
-    if(!TryComputeCompilerPathTextCapacity(NativePathSize(path), s_NativePathUsesChar).has_value())
-        return MakeUnexpected(Failure());
-    return PathToString(path);
 }
 
 

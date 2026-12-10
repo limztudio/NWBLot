@@ -18,11 +18,6 @@ class NwbSurfelGuide{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ShaderSurfelGuideHashOuterShift = 16u;
-const u32 s_ShaderSurfelGuideHashMiddleShift = 15u;
-const u32 s_ShaderSurfelGuideHashFirstMultiplier = 0x7feb352du;
-const u32 s_ShaderSurfelGuideHashSecondMultiplier = 0x846ca68bu;
-
 const u32 s_ShaderSurfelGuideRandomDroppedBits = 10u;
 const f32 s_ShaderSurfelGuideRandomUnitScale = 1.0f / 4194304.0f;
 
@@ -34,18 +29,8 @@ const u32 s_ShaderSurfelGuideFloat4BinMask = 3u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbSurfelGuideHash(in u32 inputValue){
-    u32 value = inputValue;
-    value ^= value >> s_ShaderSurfelGuideHashOuterShift;
-    value *= s_ShaderSurfelGuideHashFirstMultiplier;
-    value ^= value >> s_ShaderSurfelGuideHashMiddleShift;
-    value *= s_ShaderSurfelGuideHashSecondMultiplier;
-    value ^= value >> s_ShaderSurfelGuideHashOuterShift;
-    return value;
-}
-
 f32 NwbSurfelGuideRandom(in u32 seed){
-    return (cast<f32>(NwbSurfelGuideHash(seed) >> s_ShaderSurfelGuideRandomDroppedBits) + 0.5f) * s_ShaderSurfelGuideRandomUnitScale;
+    return (cast<f32>(NwbHashU32(seed) >> s_ShaderSurfelGuideRandomDroppedBits) + 0.5f) * s_ShaderSurfelGuideRandomUnitScale;
 }
 
 f32 NwbSurfelGuideLaneComponent(in VectorSingle lane, in u32 comp){

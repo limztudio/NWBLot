@@ -16,14 +16,8 @@ const Array<StringView, s_CommonCompilerArgumentCount> s_CommonCompilerArguments
     s_SlangTargetArgument, s_SlangTargetSpirv,
     s_SlangEmitSpirvDirectlyArgument,
     s_SlangUseEntryPointNameArgument,
-    s_SlangWarningsAsErrorsArgument, s_SlangWarningsAsErrorsAll,
-    s_SlangProfileArgument, s_Spirv15TargetProfileText
+    s_SlangWarningsAsErrorsArgument, s_SlangWarningsAsErrorsAll
 );
-
-class CanonicalSlangDefine{
-    public StringView name = "";
-    public StringView value = "";
-}
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -31,20 +25,20 @@ class CanonicalSlangDefine{
 
 Array<SlangStageMapping, 14u> BuildSlangStageMappings(){
     const Array<SlangStageMapping, 14u> mappings(
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::VertexStage), s_SlangStageVertex),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::HullStage), s_SlangStageHull),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::DomainStage), s_SlangStageDomain),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::GeometryStage), s_SlangStageGeometry),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::PixelStage), s_SlangStageFragment),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::ComputeStage), s_SlangStageCompute),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::AmplificationStage), s_SlangStageAmplification),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::MeshStage), s_SlangStageMesh),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::RayGenerationStage), s_SlangStageRayGeneration),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::AnyHitStage), s_SlangStageAnyHit),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::ClosestHitStage), s_SlangStageClosestHit),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::MissStage), s_SlangStageMiss),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::IntersectionStage), s_SlangStageIntersection),
-        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::CallableStage), s_SlangStageCallable)
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::VertexStage), SlangStageTextFromShaderType(ShaderType::VertexStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::HullStage), SlangStageTextFromShaderType(ShaderType::HullStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::DomainStage), SlangStageTextFromShaderType(ShaderType::DomainStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::GeometryStage), SlangStageTextFromShaderType(ShaderType::GeometryStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::PixelStage), SlangStageTextFromShaderType(ShaderType::PixelStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::ComputeStage), SlangStageTextFromShaderType(ShaderType::ComputeStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::AmplificationStage), SlangStageTextFromShaderType(ShaderType::AmplificationStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::MeshStage), SlangStageTextFromShaderType(ShaderType::MeshStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::RayGenerationStage), SlangStageTextFromShaderType(ShaderType::RayGenerationStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::AnyHitStage), SlangStageTextFromShaderType(ShaderType::AnyHitStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::ClosestHitStage), SlangStageTextFromShaderType(ShaderType::ClosestHitStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::MissStage), SlangStageTextFromShaderType(ShaderType::MissStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::IntersectionStage), SlangStageTextFromShaderType(ShaderType::IntersectionStage)),
+        SlangStageMapping(ArchiveStageTextFromShaderType(ShaderType::CallableStage), SlangStageTextFromShaderType(ShaderType::CallableStage))
     );
     return mappings;
 }
@@ -64,21 +58,25 @@ b8 RunSlangShaderCompiler(
     in StringView loweredSlang,
     in StringView slangStage,
     in StringView optimization,
-    in b8 usesRayQuery,
+    in u32 capabilityMask,
     mut Vector<u8> outBytecode
 ){
     const Span<StringView> baselineCapabilities = Spirv15BaselineCapabilities();
+    Vector<StringView> extraCapabilities;
+    CollectSpirvCapabilitiesForMask(capabilityMask, extraCapabilities);
     Vector<StringView> compilerArgs;
-    compilerArgs.reserve(s_CommonCompilerArgumentCount + 2u + baselineCapabilities.size() * 2u + 2u);
+    compilerArgs.reserve(s_CommonCompilerArgumentCount + 4u + (baselineCapabilities.size() + extraCapabilities.size()) * 2u);
     for(in StringView arg : s_CommonCompilerArguments)
         compilerArgs.push_back(arg);
+    compilerArgs.push_back(s_SlangProfileArgument);
+    compilerArgs.push_back(SpirvTargetProfileForCapabilities(capabilityMask));
     if(!optimization.empty())
         compilerArgs.push_back(optimization);
     if(request.emitDebugInfo)
         compilerArgs.push_back(s_SlangDebugInfoArgument);
-    if(usesRayQuery){
+    for(in StringView capability : extraCapabilities){
         compilerArgs.push_back(s_SlangCapabilityArgument);
-        compilerArgs.push_back(s_SpvRayQueryCapabilityText);
+        compilerArgs.push_back(capability);
     }
     for(in StringView capability : baselineCapabilities){
         compilerArgs.push_back(s_SlangCapabilityArgument);
@@ -109,7 +107,7 @@ b8 RunSlangShaderCompiler(
 
 u64 ComputeLoweredSlangCacheChecksum(
     in StringView loweredSlang,
-    in b8 usesRayQuery,
+    in u32 capabilityMask,
     in StringView stage,
     in StringView entryPoint,
     in ShaderOptimizationLevel optimizationLevel,
@@ -119,26 +117,23 @@ u64 ComputeLoweredSlangCacheChecksum(
 ){
     ShaderSourceFingerprint fingerprint;
     u64 checksum = s_Fnv64OffsetBasis;
-    fingerprint.appendChecksumLine("lowered-slang-v2", checksum);
+    fingerprint.appendChecksumLine("lowered-slang-v3", checksum);
     fingerprint.appendChecksumLine(stage, checksum);
-    fingerprint.appendChecksumLine(s_Spirv15TargetProfileText, checksum);
+    fingerprint.appendChecksumLine(SpirvTargetProfileForCapabilities(capabilityMask), checksum);
     fingerprint.appendChecksumLine(ShaderOptimizationLevelText(optimizationLevel), checksum);
     if(emitDebugInfo)
         fingerprint.appendChecksumLine("debug-info:1", checksum);
     else
         fingerprint.appendChecksumLine("debug-info:0", checksum);
     fingerprint.appendChecksumLine(entryPoint, checksum);
-    if(usesRayQuery)
-        fingerprint.appendChecksumLine("ray-query:1", checksum);
-    else
-        fingerprint.appendChecksumLine("ray-query:0", checksum);
+    checksum = UpdateFnv64U64(checksum, cast<u64>(capabilityMask));
     if(!defines.empty()){
-        Vector<CanonicalSlangDefine> sortedDefines;
+        Vector<ShaderMacroDefinition> sortedDefines;
         sortedDefines.reserve(defines.size());
         for(in ShaderMacroDefinition def : defines){
             if(def.name.empty())
                 continue;
-            CanonicalSlangDefine item;
+            ShaderMacroDefinition item;
             item.name = def.name;
             if(!def.value.empty())
                 item.value = def.value;
@@ -146,12 +141,12 @@ u64 ComputeLoweredSlangCacheChecksum(
                 item.value = "1";
             sortedDefines.push_back(item);
         }
-        SortSequence<CanonicalSlangDefine>(sortedDefines, lambda[](in CanonicalSlangDefine lhs, in CanonicalSlangDefine rhs) -> b8{
+        SortSequence<ShaderMacroDefinition>(sortedDefines, lambda[](in ShaderMacroDefinition lhs, in ShaderMacroDefinition rhs) -> b8{
             if(lhs.name != rhs.name)
                 return lhs.name < rhs.name;
             return lhs.value < rhs.value;
         });
-        for(in CanonicalSlangDefine def : sortedDefines){
+        for(in ShaderMacroDefinition def : sortedDefines){
             fingerprint.appendChecksumLine("define", checksum);
             fingerprint.appendChecksumLine(def.name, checksum);
             fingerprint.appendChecksumLine(def.value, checksum);
@@ -204,13 +199,13 @@ Path BuildLoweredSlangCachePath(in Path cacheDir, in u64 loweredChecksum){
 b8 CompileLoweredSlangToBytecodeValidated(
     in ShaderCompilerRequest request,
     in StringView loweredSlang,
-    in b8 usesRayQuery,
+    in u32 capabilityMask,
     in SlangCompilerValidatedInputs validated,
     in ShaderType shaderType,
     mut Vector<u8> bytecode
 ){
     bytecode.clear();
-    if(!RunSlangShaderCompiler(request, loweredSlang, validated.stage, validated.optimization, usesRayQuery, bytecode))
+    if(!RunSlangShaderCompiler(request, loweredSlang, validated.stage, validated.optimization, capabilityMask, bytecode))
         return false;
     if(!ValidateCompiledSpirvEntryPoint(request.shaderName, request.variantName, ResolveSpirvEntryPointName(Span<u8>(bytecode), request.entryPoint, ShaderType::ToMask(shaderType)).has_value())){
         bytecode.clear();
@@ -222,7 +217,7 @@ b8 CompileLoweredSlangToBytecodeValidated(
 b8 CompileLoweredSlangToBytecode(
     in ShaderCompilerRequest request,
     in StringView loweredSlang,
-    in b8 usesRayQuery,
+    in u32 capabilityMask,
     mut Vector<u8> bytecode
 ){
     bytecode.clear();
@@ -233,13 +228,13 @@ b8 CompileLoweredSlangToBytecode(
     if(!ValidateCompiledShaderStageName(request.shaderName, request.variantName, stageName.has_value() && stageName.value().has_value()))
         return false;
     const ShaderType shaderType = ShaderTypeFromArchiveStageName(stageName.value().value());
-    return CompileLoweredSlangToBytecodeValidated(request, loweredSlang, usesRayQuery, validated.value(), shaderType, bytecode);
+    return CompileLoweredSlangToBytecodeValidated(request, loweredSlang, capabilityMask, validated.value(), shaderType, bytecode);
 }
 
 b8 CompileLoweredSlangVariantValidated(
     in ShaderCompilerRequest request,
     in StringView loweredSlang,
-    in b8 usesRayQuery,
+    in u32 capabilityMask,
     in b8 hasExternalIncludes,
     in SlangCompilerValidatedInputs validated,
     mut Vector<u8> bytecode
@@ -264,7 +259,7 @@ b8 CompileLoweredSlangVariantValidated(
     if(canUseL2Cache){
         const u64 loweredChecksum = ComputeLoweredSlangCacheChecksum(
             loweredSlang,
-            usesRayQuery,
+            capabilityMask,
             request.stage,
             request.entryPoint,
             request.optimizationLevel,
@@ -283,7 +278,7 @@ b8 CompileLoweredSlangVariantValidated(
         }
     }
 
-    if(!CompileLoweredSlangToBytecodeValidated(request, loweredSlang, usesRayQuery, validated, shaderType, bytecode))
+    if(!CompileLoweredSlangToBytecodeValidated(request, loweredSlang, capabilityMask, validated, shaderType, bytecode))
         return false;
     if(canUseL2Cache)
         PublishVerifiedSpirvFile(loweredCachePath, request.entryPoint, shaderType, bytecode, false);
@@ -300,14 +295,29 @@ b8 CompileSlangShaderVariant(in ShaderCompilerRequest request, mut Vector<u8> by
     if(!validated.has_value())
         return false;
     String loweredSlang;
-    b8 usesRayQuery = false;
+    u32 capabilityMask = 0u;
     b8 hasExternalIncludes = false;
     String adhdError;
-    if(!CompileAdhdShaderToSlang(request.sourcePath, request.entryPoint, Span<Path>(request.includeDirectories), request.defines, loweredSlang, usesRayQuery, hasExternalIncludes, adhdError)){
+    Vector<ShaderProgrammaticInstantiation> programmaticInsts;
+    if(request.programmaticInstantiation.has_value())
+        programmaticInsts.push_back(request.programmaticInstantiation.value());
+    if(!CompileAdhdShaderToSlang(
+        request.sourcePath,
+        request.entryPoint,
+        Span<Path>(request.includeDirectories),
+        request.defines,
+        request.dispatchTables,
+        Span<ShaderProgrammaticInstantiation>(programmaticInsts),
+        request.emitOnlyProgrammaticGpuEntrypoints,
+        loweredSlang,
+        capabilityMask,
+        hasExternalIncludes,
+        adhdError
+    )){
         error("Shader compile failed for '{}' (variant '{}'):\n{}", request.shaderName, request.variantName, adhdError);
         return false;
     }
-    return CompileLoweredSlangVariantValidated(request, StringView(loweredSlang), usesRayQuery, hasExternalIncludes, validated.value(), bytecode);
+    return CompileLoweredSlangVariantValidated(request, StringView(loweredSlang), capabilityMask, hasExternalIncludes, validated.value(), bytecode);
 }
 
 

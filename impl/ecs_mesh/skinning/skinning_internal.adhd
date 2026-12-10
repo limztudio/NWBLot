@@ -12,75 +12,10 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class SkinningPlansTask{
-    private mut MeshSkinningSystem m_system;
-    private mut GpuTimingSubmissionTicket m_ticket;
-    private Span<MeshSkinningGraphDispatchPlan> m_plans;
-    private b8 m_deform;
-
-    public SkinningPlansTask(mut MeshSkinningSystem system, mut GpuTimingSubmissionTicket ticket, in Span<MeshSkinningGraphDispatchPlan> plans, in b8 deform){
-        this.m_system = system;
-        this.m_ticket = ticket;
-        this.m_plans = plans;
-        this.m_deform = deform;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        if(this.m_plans.empty())
-            return false;
-        GpuTimingTicketRecordingScope recording(this.m_ticket);
-        if(this.m_deform)
-            return this.m_system.recordGraphOwnedSkinningDeformationBatch(this.m_plans, context, commands);
-        return this.m_system.recordGraphOwnedSkinningPostDispatchBatch(this.m_plans, context, commands);
-    }
-}
-
-class SkinningFinalizerTask{
-    private mut MeshSkinningSystem m_system;
-    private Span<MeshSkinningGraphDispatchPlan> m_plans;
-
-    public SkinningFinalizerTask(mut MeshSkinningSystem system, in Span<MeshSkinningGraphDispatchPlan> plans){
-        this.m_system = system;
-        this.m_plans = plans;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{
-        GpuTaskCommandRequirements commands;
-        commands.requiresPrimaryGraphicsQueue = true;
-        return commands;
-    }
-
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        if(this.m_plans.empty())
-            return false;
-        for(in MeshSkinningGraphDispatchPlan plan : this.m_plans){
-            const b8 skinned = (!plan.hasActiveSkin && !plan.copiedRestStreams)
-                || (IsSkinningShaderResource(context, commands, plan.skinnedPositionResource) && IsSkinningShaderResource(context, commands, plan.skinnedNormalResource)
-                    && IsSkinningShaderResource(context, commands, plan.skinnedTangentResource));
-            const b8 bounds = !plan.updatesMeshletBounds || (IsSkinningShaderResource(context, commands, plan.meshletBoundsResource) && IsSkinningShaderResource(context, commands, plan.localBoundsResource));
-            const b8 attributes = !plan.repacksNormals || IsSkinningShaderResource(context, commands, plan.attributeResource);
-            if(!ValidateFinalizedSkinningPlanStates(plan.hasActiveSkin, plan.copiedRestStreams, skinned, plan.updatesMeshletBounds, bounds, plan.repacksNormals, attributes))
-                return false;
-        }
-        return true;
-    }
-
-    public void accepted(in QueueSubmissionToken token){
-        if(token.valid()){
-            for(in MeshSkinningGraphDispatchPlan plan : this.m_plans)
-                this.m_system.confirmGraphOwnedSkinningDispatch(plan);
-        }
-    }
-}
-
 class MeshSkinningFrameResourceImports : NoCopy{
-    private mut MeshSkinningSystem m_system;
     private mut GpuTaskGraph m_graph;
 
-    public MeshSkinningFrameResourceImports(mut MeshSkinningSystem system, mut GpuTaskGraph graph){
-        this.m_system = system;
+    public MeshSkinningFrameResourceImports(mut GpuTaskGraph graph){
         this.m_graph = graph;
     }
 
@@ -89,7 +24,6 @@ class MeshSkinningFrameResourceImports : NoCopy{
         const b8 copiesRestStreams = plan.copiedRestStreams;
         const b8 updatesMeshletBounds = plan.updatesMeshletBounds;
 
-        const Expected<GpuGraphResourceId> bindlessResourceSlotsResourceResult = this.importBuffer(plan.bindlessResourceSlotsBuffer, s_BindlessSlotsLabel);
         Expected<GpuGraphResourceId> restPositionResourceResult = MakeUnexpected(Failure());
         Expected<GpuGraphResourceId> restNormalResourceResult = MakeUnexpected(Failure());
         Expected<GpuGraphResourceId> restTangentResourceResult = MakeUnexpected(Failure());
@@ -110,40 +44,39 @@ class MeshSkinningFrameResourceImports : NoCopy{
         Expected<GpuGraphResourceId> attributeResourceResult = MakeUnexpected(Failure());
 
         if(hasActiveSkin || copiesRestStreams){
-            restPositionResourceResult = this.importBuffer(instance.restPositionBuffer, s_RestPositionsLabel);
-            restNormalResourceResult = this.importBuffer(instance.restNormalBuffer, s_RestNormalsLabel);
-            restTangentResourceResult = this.importBuffer(instance.restTangentBuffer, s_RestTangentsLabel);
-            skinnedPositionResourceResult = this.importBuffer(instance.skinnedPositionBuffer, s_SkinnedPositionsLabel);
-            skinnedNormalResourceResult = this.importBuffer(instance.skinnedNormalBuffer, s_SkinnedNormalsLabel);
-            skinnedTangentResourceResult = this.importBuffer(instance.skinnedTangentBuffer, s_SkinnedTangentsLabel);
+            restPositionResourceResult = this.importBuffer(instance.restPositionBuffer, s_RuntimeCacheRestPositionLabel);
+            restNormalResourceResult = this.importBuffer(instance.restNormalBuffer, s_RuntimeCacheRestNormalLabel);
+            restTangentResourceResult = this.importBuffer(instance.restTangentBuffer, s_RuntimeCacheRestTangentLabel);
+            skinnedPositionResourceResult = this.importBufferWithFinalState(instance.skinnedPositionBuffer, s_RuntimeCacheSkinnedPositionLabel, ResourceStates::ShaderResource);
+            skinnedNormalResourceResult = this.importBufferWithFinalState(instance.skinnedNormalBuffer, s_RuntimeCacheSkinnedNormalLabel, ResourceStates::ShaderResource);
+            skinnedTangentResourceResult = this.importBufferWithFinalState(instance.skinnedTangentBuffer, s_RuntimeCacheSkinnedTangentLabel, ResourceStates::ShaderResource);
         }
         if(updatesMeshletBounds){
-            this.importBufferIfNeeded(skinnedPositionResourceResult, instance.skinnedPositionBuffer, s_SkinnedPositionsLabel);
-            meshletDescResourceResult = this.importBuffer(instance.meshletDescBuffer, s_MeshletDescriptorsLabel);
-            meshletPositionRefDeltaResourceResult = this.importBuffer(instance.meshletPositionRefDeltaBuffer, s_MeshletPositionDeltasLabel);
-            meshletLocalVertexRefResourceResult = this.importBuffer(instance.meshletLocalVertexRefBuffer, s_MeshletLocalVertexRefsLabel);
-            meshletPrimitiveIndexResourceResult = this.importBuffer(instance.meshletPrimitiveIndexBuffer, s_MeshletPrimitiveIndicesLabel);
-            meshletBoundsResourceResult = this.importBuffer(instance.meshletBoundsBuffer, s_MeshletBoundsLabel);
-            meshletLocalBoundsResourceResult = this.importBuffer(instance.meshletLocalBoundsBuffer, s_MeshletLocalBoundsLabel);
-            localBoundsResourceResult = this.importBuffer(instance.localBoundsBuffer, s_LocalBoundsLabel);
+            this.importBufferIfNeeded(skinnedPositionResourceResult, instance.skinnedPositionBuffer, s_RuntimeCacheSkinnedPositionLabel);
+            meshletDescResourceResult = this.importBuffer(instance.meshletDescBuffer, s_RuntimeCacheMeshletDescriptorLabel);
+            meshletPositionRefDeltaResourceResult = this.importBuffer(instance.meshletPositionRefDeltaBuffer, s_RuntimeCacheMeshletPositionRefDeltaLabel);
+            meshletLocalVertexRefResourceResult = this.importBuffer(instance.meshletLocalVertexRefBuffer, s_RuntimeCacheMeshletLocalVertexRefLabel);
+            meshletPrimitiveIndexResourceResult = this.importBuffer(instance.meshletPrimitiveIndexBuffer, s_RuntimeCacheMeshletPrimitiveIndexLabel);
+            meshletBoundsResourceResult = this.importBufferWithFinalState(instance.meshletBoundsBuffer, s_RuntimeCacheMeshletBoundsLabel, ResourceStates::ShaderResource);
+            meshletLocalBoundsResourceResult = this.importBufferWithFinalState(instance.meshletLocalBoundsBuffer, s_MeshletLocalBoundsLabel, ResourceStates::ShaderResource);
+            localBoundsResourceResult = this.importBufferWithFinalState(instance.localBoundsBuffer, s_LocalBoundsLabel, ResourceStates::ShaderResource);
         }
         if(hasActiveSkin){
-            meshletAttributeRefDeltaResourceResult = this.importBuffer(instance.meshletAttributeRefDeltaBuffer, s_MeshletAttributeDeltasLabel);
-            attributeSkinResourceResult = this.importBuffer(instance.attributeSkinBuffer, s_AttributeSkinsLabel);
+            meshletAttributeRefDeltaResourceResult = this.importBuffer(instance.meshletAttributeRefDeltaBuffer, s_RuntimeCacheMeshletAttributeRefDeltaLabel);
+            attributeSkinResourceResult = this.importBuffer(instance.attributeSkinBuffer, s_RuntimeCacheAttributeSkinLabel);
             skinResourceResult = this.importBuffer(resources.skinBuffer.buffer, s_SkinningInfluencesLabel);
             jointPaletteResourceResult = this.importBuffer(resources.jointPaletteBuffer.buffer, s_SkinningJointPaletteLabel);
         }
         if(plan.repacksNormals){
-            this.importBufferIfNeeded(skinnedNormalResourceResult, instance.skinnedNormalBuffer, s_SkinnedNormalsLabel);
-            this.importBufferIfNeeded(meshletDescResourceResult, instance.meshletDescBuffer, s_MeshletDescriptorsLabel);
-            this.importBufferIfNeeded(meshletPrimitiveIndexResourceResult, instance.meshletPrimitiveIndexBuffer, s_MeshletPrimitiveIndicesLabel);
-            this.importBufferIfNeeded(meshletAttributeRefDeltaResourceResult, instance.meshletAttributeRefDeltaBuffer, s_MeshletAttributeDeltasLabel);
-            this.importBufferIfNeeded(meshletLocalVertexRefResourceResult, instance.meshletLocalVertexRefBuffer, s_MeshletLocalVertexRefsLabel);
-            attributeResourceResult = this.importBuffer(instance.attributeBuffer, s_RayTraceAttributesLabel);
+            this.importBufferIfNeeded(skinnedNormalResourceResult, instance.skinnedNormalBuffer, s_RuntimeCacheSkinnedNormalLabel);
+            this.importBufferIfNeeded(meshletDescResourceResult, instance.meshletDescBuffer, s_RuntimeCacheMeshletDescriptorLabel);
+            this.importBufferIfNeeded(meshletPrimitiveIndexResourceResult, instance.meshletPrimitiveIndexBuffer, s_RuntimeCacheMeshletPrimitiveIndexLabel);
+            this.importBufferIfNeeded(meshletAttributeRefDeltaResourceResult, instance.meshletAttributeRefDeltaBuffer, s_RuntimeCacheMeshletAttributeRefDeltaLabel);
+            this.importBufferIfNeeded(meshletLocalVertexRefResourceResult, instance.meshletLocalVertexRefBuffer, s_RuntimeCacheMeshletLocalVertexRefLabel);
+            attributeResourceResult = this.importBufferWithFinalState(instance.attributeBuffer, s_RuntimeCacheRtTriangleAttributeLabel, ResourceStates::ShaderResource);
         }
 
         if(!ValidateMeshSkinningGraphResourceImports(
-            bindlessResourceSlotsResourceResult.has_value(),
             skinnedPositionResourceResult.has_value(),
             meshletDescResourceResult.has_value(),
             meshletPositionRefDeltaResourceResult.has_value(),
@@ -170,7 +103,6 @@ class MeshSkinningFrameResourceImports : NoCopy{
             return false;
         }
 
-        this.assignResource(bindlessResourceSlotsResourceResult, plan.bindlessResourceSlotsResource);
         this.assignResource(restPositionResourceResult, plan.restPositionResource);
         this.assignResource(restNormalResourceResult, plan.restNormalResource);
         this.assignResource(restTangentResourceResult, plan.restTangentResource);
@@ -203,42 +135,40 @@ class MeshSkinningFrameResourceImports : NoCopy{
     }
 
     private Expected<GpuGraphResourceId> importBuffer(in BufferHandle buffer, in StringView label){
+        return this.importBufferWithFinalState(buffer, label, ResourceStates::Unknown);
+    }
+
+    private Expected<GpuGraphResourceId> importBufferWithFinalState(in BufferHandle buffer, in StringView label, in ResourceStates externalFinalState){
         if(!buffer.valid())
             return MakeUnexpected(Failure());
         in BufferDesc description = buffer.deref().getCreationDescription();
-        if(description.debugName == s_NameNone)
-            return MakeUnexpected(Failure());
-        GpuGraphResourceDesc desc = GpuGraphResourceDesc();
-        desc
-            .setIdentity(description.debugName)
-            .setMarkerLabel(label)
-            .setType(GpuGraphResourceType::Buffer)
-            .setInitialState(description.initialState)
-            .setQueueSharing(description.queueSharing)
-        ;
-        return this.m_graph.importBuffer(buffer, desc);
+        return ImportRuntimeMeshGraphBuffer(
+            this.m_graph,
+            buffer,
+            label,
+            description.initialState,
+            externalFinalState,
+            GpuExternalCompletionId()
+        );
     }
 }
 
 class MeshSkinningFramePlanBuilder : NoCopy{
     private mut MeshSkinningSystem m_system;
     private mut GpuTaskGraph m_graph;
-    private mut Vector<MeshSkinningGraphDispatchPlan> m_plans;
     private mut Vector<GpuTaskId> m_uploadTasks;
 
     public MeshSkinningFramePlanBuilder(
         mut MeshSkinningSystem system,
         mut GpuTaskGraph graph,
-        mut Vector<MeshSkinningGraphDispatchPlan> plans,
         mut Vector<GpuTaskId> uploadTasks
     ){
         this.m_system = system;
         this.m_graph = graph;
-        this.m_plans = plans;
         this.m_uploadTasks = uploadTasks;
     }
 
-    public b8 declare(in EntityID entity, in SkinnedMeshBindingComponent binding);
+    public b8 declare(mut MeshSkinningGraphDispatchPlan plan);
 
     private b8 declareUploadTask(
         in MeshSkinningRuntimeInstance instance,
@@ -250,7 +180,6 @@ class MeshSkinningFramePlanBuilder : NoCopy{
         in StringView retainErrorLabel,
         in StringView declareErrorLabel
     );
-    private b8 declareBindlessSlotsUpload(in MeshSkinningRuntimeInstance instance, in MeshSkinningRuntimeResources resources, mut MeshSkinningGraphDispatchPlan plan);
     private b8 declareRestToSkinnedCopy(in MeshSkinningRuntimeInstance instance, in MeshSkinningGraphDispatchPlan plan);
     private b8 declareJointPaletteUpload(in MeshSkinningRuntimeInstance instance, in Span<SkeletonJointMatrix> jointPaletteUpload, in MeshSkinningGraphDispatchPlan plan);
 }
@@ -258,64 +187,6 @@ class MeshSkinningFramePlanBuilder : NoCopy{
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void RetainSkinningBuffer(in BufferHandle buffer, mut Vector<BufferHandle> buffers, mut HashSet<BufferHandle> index){
-    if(!buffer.valid())
-        return;
-    if(index.empty()){
-        for(in BufferHandle existing : buffers){
-            if(existing == buffer)
-                return;
-        }
-        if(buffers.size() < s_SkinningLiveStateInlineBufferCount){
-            buffers.push_back(buffer);
-            return;
-        }
-        index.reserve(s_SkinningLiveStateInlineBufferCount * s_SkinningPromotedIndexCapacityFactor);
-        for(in BufferHandle existing : buffers)
-            index.insert(existing);
-    }
-    if(index.insert(buffer).second)
-        buffers.push_back(buffer);
-}
-
-void CollectSkinningInstanceStateBuffers(in MeshSkinningRuntimeInstance instance, mut Vector<BufferHandle> buffers, mut HashSet<BufferHandle> index){
-    if(!instance.valid())
-        return;
-    for(in BufferHandle buffer : CaptureMeshSkinningResourceBuffers(instance))
-        RetainSkinningBuffer(buffer, buffers, index);
-}
-
-void CollectSkinningResourceStateBuffers(in MeshSkinningRuntimeInstance instance, in MeshSkinningRuntimeResources resources, mut Vector<BufferHandle> buffers, mut HashSet<BufferHandle> index){
-    if(!instance.valid() || resources.editRevision != instance.editRevision)
-        return;
-    RetainSkinningBuffer(resources.skinBuffer.buffer, buffers, index);
-    RetainSkinningBuffer(resources.jointPaletteBuffer.buffer, buffers, index);
-    RetainSkinningBuffer(resources.bindlessResourceSlotsBuffer.buffer, buffers, index);
-}
-
-b8 ValidateFinalizedSkinningPlanStates(
-    in b8 hasActiveSkin,
-    in b8 copiedRestStreams,
-    in b8 skinnedStreamsReady,
-    in b8 updatesMeshletBounds,
-    in b8 boundsStreamsReady,
-    in b8 repacksNormals,
-    in b8 attributeStreamReady
-){
-    if((hasActiveSkin || copiedRestStreams) && !skinnedStreamsReady)
-        return false;
-    if(updatesMeshletBounds && !boundsStreamsReady)
-        return false;
-    if(repacksNormals && !attributeStreamReady)
-        return false;
-    return true;
-}
-
-b8 IsSkinningShaderResource(in GpuTaskRecordContext context, mut CommandList commands, in GpuGraphResourceId resource){
-    const Optional<mut Buffer> buffer = context.declarations.borrowBuffer(resource);
-    return buffer.has_value() && commands.getBufferState(buffer.value()) == ResourceStates::ShaderResource;
-}
 
 Expected<Vector<u32>> TryBuildMeshSkinningTraceIndices(in MeshSkinningRuntimeInstance instance){
     const usize indexCount = instance.meshletPrimitiveIndices.size();
@@ -351,24 +222,24 @@ Expected<Vector<AttribGpu>> TryBuildMeshSkinningTraceAttributes(in MeshSkinningR
     return triangleAttributes.value();
 }
 
-GpuTaskSchedulingHint MakeSkinningSerialMergeScheduling(in GpuTaskCostHint cost){
+GpuTaskSchedulingHint MakeSkinningSerialMergeScheduling(in GpuTaskCostHint cost, in b8 mergeWithPrevious){
     GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
     scheduling.cost = cost;
     scheduling.overlapPreferred = false;
     scheduling.avoidQueueCrossing = true;
     scheduling.forceSubmissionBoundary = false;
     scheduling.allowPacketMerge = true;
-    scheduling.mergeWithPrevious = true;
+    scheduling.mergeWithPrevious = mergeWithPrevious;
     scheduling.frontierScoredMergeDomain = s_SerialMergeDomain;
     return scheduling;
 }
 
-GpuTaskSchedulingHint MakeJointPaletteUploadScheduling(){
-    return MakeSkinningSerialMergeScheduling(GpuTaskCostHint::Tiny);
+GpuTaskSchedulingHint MakeJointPaletteUploadScheduling(in b8 mergeWithPrevious){
+    return MakeSkinningSerialMergeScheduling(GpuTaskCostHint::Tiny, mergeWithPrevious);
 }
 
-GpuTaskSchedulingHint MakeSkinningDispatchScheduling(){
-    return MakeSkinningSerialMergeScheduling(GpuTaskCostHint::Small);
+GpuTaskSchedulingHint MakeSkinningDispatchScheduling(in b8 mergeWithPrevious){
+    return MakeSkinningSerialMergeScheduling(GpuTaskCostHint::Small, mergeWithPrevious);
 }
 
 

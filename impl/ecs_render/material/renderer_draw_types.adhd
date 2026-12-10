@@ -28,8 +28,6 @@ class MaterialPassDrawContext{
     public ViewportState viewportState;
     public MeshFrameBindingSnapshot frameBindings;
     public MaterialPipelinePass pass;
-    public b8 materialFrameStatesGraphOwned;
-    public b8 materialGeometryStatesGraphOwned;
     public b8 emulationOutputEntryStateGraphOwned;
     public FramebufferHandle framebuffer;
     public Optional<AvboitFrameTargets> avboitTargets;
@@ -41,16 +39,12 @@ class MaterialPassDrawContext{
         in ViewportState inViewportState,
         in MeshFrameBindingSnapshot inFrameBindings,
         in MaterialPipelinePass inPass,
-        in b8 inMaterialFrameStatesGraphOwned,
-        in b8 inMaterialGeometryStatesGraphOwned,
         in b8 inEmulationOutputEntryStateGraphOwned
     ){
         this.commandList = inCommandList;
         this.viewportState = inViewportState;
         this.frameBindings = inFrameBindings;
         this.pass = inPass;
-        this.materialFrameStatesGraphOwned = inMaterialFrameStatesGraphOwned;
-        this.materialGeometryStatesGraphOwned = inMaterialGeometryStatesGraphOwned;
         this.emulationOutputEntryStateGraphOwned = inEmulationOutputEntryStateGraphOwned;
     }
 
@@ -309,13 +303,6 @@ b8 CompareMaterialPassDrawItems(in MaterialPassDrawItem lhs, in MaterialPassDraw
     const u8 rhsCsg = cast<u8>(rhs.pipelineKey.csgMode);
     if(lhsCsg != rhsCsg)
         return lhsCsg < rhsCsg;
-    if(lhs.pipelineKey.csgEvaluatorVariant != rhs.pipelineKey.csgEvaluatorVariant){
-        const usize lhsHash = HashValue(lhs.pipelineKey.csgEvaluatorVariant);
-        const usize rhsHash = HashValue(rhs.pipelineKey.csgEvaluatorVariant);
-        if(lhsHash != rhsHash)
-            return lhsHash < rhsHash;
-        return lhs.pipelineKey.csgEvaluatorVariant.resolvedText() < rhs.pipelineKey.csgEvaluatorVariant.resolvedText();
-    }
     if(lhs.pipelineKey.csgShapeRegistryRevision != rhs.pipelineKey.csgShapeRegistryRevision)
         return lhs.pipelineKey.csgShapeRegistryRevision < rhs.pipelineKey.csgShapeRegistryRevision;
     if(lhs.meshKey != rhs.meshKey){

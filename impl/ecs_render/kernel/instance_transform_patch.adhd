@@ -28,7 +28,7 @@ b8 AppendTypedInstanceTransformPatch(
 
     Array<GpuTaskGraphInstanceTransformPatchRequest, 1u> requests;
     requests[0u].instanceBufferResource = targetBufferResource;
-    requests[0u].instanceBufferUavSlot = targetUavHeapHandle.slot();
+    requests[0u].instanceBuffer = GpuBuffer<f32x4>(targetUavHeapHandle.slot());
     requests[0u].instanceStrideFloat4 = instanceStrideFloat4;
     requests[0u].baseFloat4Offset = 0u;
     requests[0u].layout = layout;

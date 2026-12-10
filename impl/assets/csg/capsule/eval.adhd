@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/ecs_render/csg/shape_eval_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 f32 NwbCsgCapsuleDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
     const f32 radius = param0.x;
@@ -66,6 +72,21 @@ u32 NwbCsgCapsuleInterval(in VectorSingle origin, in VectorSingle direction, in 
     }
     NwbCsgAnalyticUnionConvexPart(cylinder, interval);
     return s_CsgIntervalResultOk;
+}
+
+class NwbCsgCapsuleEvaluator : INwbCsgShapeEvaluator{
+    public b8 tryEvaluate(in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
+        outSample = NwbEvalCsgCapsuleShape(shapePosition, cutter);
+        return true;
+    }
+
+    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval)const override{
+        return NwbCsgCapsuleInterval(origin, direction, cutter, interval);
+    }
+
+    public b8 isNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter)const override{
+        return true;
+    }
 }
 
 

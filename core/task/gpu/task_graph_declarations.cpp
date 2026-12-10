@@ -30,6 +30,47 @@ static Atomic<u64>& NextGenerationCounter()noexcept{
     return s_NextGeneration;
 }
 
+struct BarrierGraphTask{
+    struct Payload{
+        GpuTaskCommandRequirements commands;
+    };
+
+    [[nodiscard]] static GpuTaskCommandRequirements CommandRequirements(const Payload& payload)noexcept{
+        return payload.commands;
+    }
+
+    [[nodiscard]] static b8 Record([[maybe_unused]] const Payload& payload, [[maybe_unused]] CommandList& commandList, [[maybe_unused]] const GpuTaskRecordContext& context)noexcept{
+        return true;
+    }
+};
+
+struct HookedBarrierGraphTask{
+    struct Payload{
+        GpuTaskCommandRequirements commands;
+        GpuTaskLifecycleHooks hooks;
+    };
+
+    [[nodiscard]] static GpuTaskCommandRequirements CommandRequirements(const Payload& payload)noexcept{
+        return payload.commands;
+    }
+
+    [[nodiscard]] static b8 Record(const Payload& payload, CommandList& commandList, const GpuTaskRecordContext& context){
+        if(payload.hooks.record)
+            return payload.hooks.record(commandList, context);
+        return true;
+    }
+
+    static void Accepted(Payload& payload, const QueueSubmissionToken& token){
+        if(payload.hooks.accepted)
+            payload.hooks.accepted(token);
+    }
+
+    static void Discarded(Payload& payload){
+        if(payload.hooks.discarded)
+            payload.hooks.discarded();
+    }
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -110,6 +151,20 @@ Expected<GpuTaskId> GpuTaskGraph::addTask(const GpuTaskDesc& desc, const GpuTask
     return appendTaskWithinMutation(desc, commands, nullptr, nullptr, nullptr, nullptr, 0u, mutation, nullptr);
 }
 
+Expected<GpuTaskId> GpuTaskGraph::addBarrierTask(const GpuTaskDesc& desc, const GpuTaskCommandRequirements& commands){
+    return addTask<__hidden_gpu_task_graph_declarations::BarrierGraphTask>(
+        desc,
+        __hidden_gpu_task_graph_declarations::BarrierGraphTask::Payload{ commands }
+    );
+}
+
+Expected<GpuTaskId> GpuTaskGraph::addBarrierTask(const GpuTaskDesc& desc, const GpuTaskCommandRequirements& commands, GpuTaskLifecycleHooks hooks){
+    return addTask<__hidden_gpu_task_graph_declarations::HookedBarrierGraphTask>(
+        desc,
+        __hidden_gpu_task_graph_declarations::HookedBarrierGraphTask::Payload{ commands, Move(hooks) }
+    );
+}
+
 b8 GpuTaskGraph::setNormalExecutionPrelude(const GpuTaskId& task){
     DeclarationMutationScope mutation(*this);
     if(!mutation.valid() || m_normalExecutionPrelude.valid() || !validTask(task) || task.index != 0u || m_tasks.size() != 1u)
@@ -126,7 +181,6 @@ b8 GpuTaskGraph::setNormalExecutionPrelude(const GpuTaskId& task){
         || prelude.scheduling.isRecoverySubmission
         || prelude.dependencyCount != 0u
         || prelude.externalDependencyCount != 0u
-        || prelude.externalStateSourceCount != 0u
         || prelude.resourceUseCount != 0u
         || prelude.declaredResourceSetUseCount != 0u
         || prelude.resourceVersionUseCount != 0u

@@ -4,6 +4,7 @@
 
 #include "decl_parser.h"
 
+#include <core/metascript/adhd/shader_metadata.h>
 #include <core/metascript/adhd/ast/builtin_type_semantics.h>
 #include <core/metascript/adhd/ast/keyword_semantics.h>
 #include <core/metascript/adhd/ast/operator_semantics.h>
@@ -67,7 +68,7 @@ b8 DeclParser::tryParseExternAttribute(const ParsedAttribute& attr, ExternBindin
         m_cursor.error(attr.line, attr.column, "'[cpp_name(...)]', '[cpp_header(...)]', '[slang_name(...)]', and '[slang_header(...)]' are only permitted on 'extern' declarations");
         return false;
     }
-    if(attr.arguments.size() != 1u || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
+    if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
         m_cursor.error(attr.line, attr.column, argError);
         return false;
     }
@@ -389,6 +390,54 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         return true;
     }
 
+    if(m_cursor.matchIdentifier(KeywordSemantics::s_GpuInstantiate)){
+        if(isExtern){
+            m_cursor.error(span.line, span.column, "'gpu_instantiate' cannot be marked 'extern'");
+            return false;
+        }
+        ShaderCookAttrs cookAttrs(m_cursor.arena());
+        for(const ParsedAttribute& attr : attributes){
+            b8 matchedCook = false;
+            MString cookErr(m_cursor.arena());
+            if(!ShaderMetadataExtractor::TryParseCookAttribute(attr, cookAttrs, m_cursor.arena(), cookErr, matchedCook)){
+                m_cursor.error(attr.line, attr.column, MStringView(cookErr.data(), cookErr.size()));
+                return false;
+            }
+            if(!matchedCook){
+                m_cursor.error(attr.line, attr.column, "'gpu_instantiate' only supports '[shader_name(...)]' and '[shader_opt(...)]'");
+                return false;
+            }
+            if(attr.name == KeywordSemantics::s_ShaderDefine){
+                m_cursor.error(attr.line, attr.column, "'[shader_define]' must be declared on '[gpu_kernel]', '[gpu_pipeline]', or its stage methods, not 'gpu_instantiate'");
+                return false;
+            }
+        }
+        if(!m_cursor.check(TokenType::Identifier)){
+            m_cursor.errorExpected("expected '[gpu_kernel]' or '[gpu_pipeline]' name after 'gpu_instantiate'");
+            return false;
+        }
+        GpuTemplateInstantiation* inst = AllocateAstNode<GpuTemplateInstantiation>(m_cursor.arena());
+        inst->targetName = m_cursor.current().text;
+        inst->shaderCustomName = cookAttrs.customName;
+        inst->shaderOptLevel = cookAttrs.optLevel;
+        inst->hasShaderOpt = cookAttrs.hasOpt;
+        inst->span = span;
+        inst->isImported = isImported;
+        inst->cppNamespace = isImported ? importedNamespace : MStringView{};
+        inst->requiredHeader = isImported && !importedTopInclude.empty() ? InternAngleBracketHeader(m_cursor.arena(), importedTopInclude) : MStringView{};
+        inst->importedSourceFile = isImported ? importedSourceFile : MStringView{};
+        m_cursor.advance();
+
+        if(!m_typeParser.parseTypeArgList(inst->templateArgs) || m_typeParser.hasPendingRightAngles()){
+            m_typeParser.resetPendingRightAngles();
+            return false;
+        }
+        if(!m_cursor.expect(TokenType::Semicolon, "expected ';' after 'gpu_instantiate' declaration"))
+            return false;
+        outUnit.gpuTemplateInstantiations.push_back(inst);
+        return true;
+    }
+
     if(m_cursor.matchIdentifier(KeywordSemantics::s_StaticAssert)){
         if(isExtern || !attributes.empty()){
             m_cursor.error(span.line, span.column, "static_assert does not accept attributes or extern");
@@ -524,15 +573,11 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         stmt->hasVkConstantId = hasVkConstantId;
         stmt->vkConstantId = vkConstantId;
         stmt->cppNamespace = importedNamespace;
-        stmt->cppExportName = extAttrs.cppExportName;
-        stmt->requiredHeader = extAttrs.cppRequiredHeader;
-        stmt->slangExportName = extAttrs.slangExportName;
-        stmt->slangRequiredHeader = extAttrs.slangRequiredHeader;
+        ApplyExternBindingAttrs(*stmt, extAttrs);
         stmt->importedTopInclude = importedTopInclude;
         stmt->importedSourceFile = importedSourceFile;
         stmt->isImported = isImported || isExtern;
         stmt->isExtern = isExtern;
-        stmt->isSlangExtern = extAttrs.isSlangExtern;
         outUnit.globalConstants.push_back(stmt);
         return true;
     }
@@ -648,13 +693,9 @@ TypeAliasDecl* DeclParser::parseTypeAlias(const SourceSpan span, const Span<cons
     TypeAliasDecl* decl = AllocateAstNode<TypeAliasDecl>(m_cursor.arena());
     decl->name = m_cursor.current().text;
     decl->span = span;
-    decl->cppExportName = extAttrs.cppExportName;
-    decl->requiredHeader = extAttrs.cppRequiredHeader;
-    decl->slangExportName = extAttrs.slangExportName;
-    decl->slangRequiredHeader = extAttrs.slangRequiredHeader;
+    ApplyExternBindingAttrs(*decl, extAttrs);
     decl->isImported = isExtern;
     decl->isExtern = isExtern;
-    decl->isSlangExtern = extAttrs.isSlangExtern;
     m_cursor.advance();
 
     if(m_cursor.check(TokenType::Less)){
@@ -759,13 +800,9 @@ EnumDecl* DeclParser::parseEnumDecl(const SourceSpan span, const Span<const Pars
     decl->underlyingAlign = underlyingAlign;
     decl->span = span;
     decl->isFlag = isFlag;
-    decl->cppExportName = extAttrs.cppExportName;
-    decl->requiredHeader = extAttrs.cppRequiredHeader;
-    decl->slangExportName = extAttrs.slangExportName;
-    decl->slangRequiredHeader = extAttrs.slangRequiredHeader;
+    ApplyExternBindingAttrs(*decl, extAttrs);
     decl->isImported = isExtern;
     decl->isExtern = isExtern;
-    decl->isSlangExtern = extAttrs.isSlangExtern;
     if(isExtern && !extAttrs.cppExportName.empty()){
         const b8 hasWrappedSuffix = ContractSemantics::HasWrappedNwbEnumSuffix(extAttrs.cppExportName);
         decl->isDirectCppEnum = !hasWrappedSuffix;
@@ -843,11 +880,7 @@ InterfaceDecl* DeclParser::parseInterfaceDecl(const SourceSpan span, const Span<
             return nullptr;
         }
     }
-    decl->cppExportName = extAttrs.cppExportName;
-    decl->requiredHeader = extAttrs.cppRequiredHeader;
-    decl->slangExportName = extAttrs.slangExportName;
-    decl->slangRequiredHeader = extAttrs.slangRequiredHeader;
-    decl->isSlangExtern = extAttrs.isSlangExtern;
+    ApplyExternBindingAttrs(*decl, extAttrs);
     if(!m_cursor.check(TokenType::Identifier)){
         m_cursor.errorExpected("expected interface name");
         return nullptr;

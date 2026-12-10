@@ -33,6 +33,7 @@ struct TrackedCompiledResourceState{
     GpuTaskResourceAccess::Enum access = GpuTaskResourceAccess::Read;
     GpuPhysicalQueueId queue;
     usize readStateSourceIndex = Limit<usize>::s_Max;
+    b8 isGraphEntryReadChain = false;
 };
 
 class TrackedResourceStateHistory final : NoCopy{

@@ -20,6 +20,14 @@ void NwbAvboitExtinctionPsMain<TProvider : INwbMaterialSurfaceProvider>(in TProv
     NwbAvboitSplatExtinctionFromDepth(push, lowPixel, input.position.z, cast<f32>(extinction));
 }
 
+[gpu_pipeline]
+class NwbAvboitExtinctionPipeline<TProvider : INwbMaterialSurfaceProvider>{
+    public void fragment(in NwbAvboitMaterialAlphaPixelInput input, in NwbAvboitDrawPushConstants push){
+        const TProvider provider = TProvider();
+        NwbAvboitExtinctionPsMain<TProvider>(provider, input, push);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

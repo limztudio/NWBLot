@@ -2,10 +2,9 @@
 """One self-exiting stress presentation measurement using the existing runtime process owners."""
 
 import argparse
-import json
+from functools import partial
 import math
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -29,9 +28,7 @@ from stress_reflection_diagnostics import ReflectionDiagnostics
 from stress_presentation_evidence import PresentationEvidence, INTERVAL, DONE
 from stress_shadow_evidence import ShadowEvidence, SHADOW_TRANSPARENT_SAMPLING, SHADOW_RECEIVER_RESOLUTION, SOFTWARE_SHADOW_BACKENDS, SOFTWARE_SHADOW_COVERAGE, SOFTWARE_SHADOW_BLOCKER_SEARCH, SOFTWARE_SHADOW_CAPTURE_CADENCE
 from smoke_failure_reporting import write_failure_report
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import (finish_logserver_cleanup, SmokeFailure, SmokeSkip, build_launch_environment, launch_logserver, launch_testbed, require_normal_process_exit,
-    shutdown_logserver_and_collect, write_status,)
+from window_capture_smoke import SmokeFailure, SmokeSkip, build_launch_environment, run_self_exiting_smoke_process, write_json, write_status
 
 LIT_UNSUPPORTED_RATIO = "unsupported_ratio"
 LIT_EXTERIOR_ELIGIBLE_RATIO = "exterior_eligible_ratio"
@@ -98,15 +95,6 @@ def reserve_output(requested, protected):
     return output
 
 
-def write_json(path, value):
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding=LIT_UTF_8)
-
-
-def identities(args, helpers):
-    return {"renderer": RendererBenchmarkIdentity.binary_identity(args.executable), "runtime": RendererBenchmarkIdentity.runtime_identity(args.working_directory), "logger": None if args.no_logserver else RendererBenchmarkIdentity.binary_identity(args.logserver_executable), "python": file_identity(Path(sys.executable)),
-        "helpers": {str(path): file_identity(path) for path in helpers}}
-
-
 def validate_performance_target_request(args):
     minimum = args.minimum_fps
     if minimum is None:
@@ -129,36 +117,20 @@ def acquire(args, output):
     validate_performance_target_request(args)
     helpers = sorted({Path(module.__file__).resolve() for module in list(sys.modules.values()) if getattr(module, "__file__", None) and Path(module.__file__).suffix == ".py"
         and ("tests" in Path(module.__file__).parts or Path(module.__file__).resolve() == Path(__file__).resolve())})
-    before = identities(args, helpers)
+    before = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
     env = StressLaunchEnvironment.launch_environment(build_launch_environment(args), args, output)
     launch = SimpleNamespace(**vars(args), log_port=0)
-    write_json(output / "launch.json", {LIT_EXECUTABLE: str(args.executable), LIT_WORKING_DIRECTORY: str(args.working_directory), "application_args": args.application_arg, "timeout_seconds": args.timeout,
+    write_sorted_json = partial(write_json, sort_keys=True)
+    write_sorted_json(output / "launch.json", {LIT_EXECUTABLE: str(args.executable), LIT_WORKING_DIRECTORY: str(args.working_directory), "application_args": args.application_arg, "timeout_seconds": args.timeout,
         "environment": {key: value for key, value in env.items() if key.startswith((LIT_NWB, "VK_"))}, "identity_before": before, LIT_MINIMUM_FPS: args.minimum_fps})
-    process = logserver = log_directory = None
-    baseline, pattern = {}, ""
-    collected = False
-    code = None
-    try:
-        logserver, port, log_directory, baseline, pattern = launch_logserver(launch, args.executable, env)
-        process = launch_testbed(launch, args.executable, env, port)
-        try:
-            process.wait(timeout=args.timeout)
-        except subprocess.TimeoutExpired as error:
-            raise SmokeFailure("stress measurement did not self-exit before timeout") from error
-        code, tail = CaptureProcessTermination.terminate_process(process, LIT_STRESS_PRESENTATION_TIMING)
-        process = None
-        (output / LIT_PROCESS_TAIL_TXT).write_text(tail, encoding=LIT_UTF_8)
-        require_normal_process_exit(code, tail, LIT_STRESS_PRESENTATION_TIMING)
-        text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
-        logserver = None
-        collected = True
-        (output / LIT_RUNTIME_LOG).write_text(text, encoding=LIT_UTF_8)
+
+    def collect(code, _tail, text):
         result = PresentationEvidence(args.application_arg, args.reflection_diagnostics, args.characters_per_class).parse_runtime_log(text, code)
         result[LIT_CPU_DIAGNOSTICS] = smoke_cpu_gpu_timing.verify_capture(text, output / LIT_CPU_GPU_TIMING_TXT, result[LIT_MEASUREMENT], args.cpu_diagnostics, "stress")
         result[LIT_DIAGNOSTIC_ONLY] = args.cpu_diagnostics or args.reflection_diagnostics
         result["performance_qualification"] = not result[LIT_DIAGNOSTIC_ONLY]
         if args.cpu_diagnostics:
-            write_json(output / LIT_CPU_GPU_SUMMARY_JSON, result[LIT_CPU_DIAGNOSTICS])
+            write_sorted_json(output / LIT_CPU_GPU_SUMMARY_JSON, result[LIT_CPU_DIAGNOSTICS])
         result["software_shadow_settings"] = ShadowEvidence(args).verify_software(text)
         result[LIT_CSG_PROFILE] = CsgProfileEvidence(args, INTERVAL, DONE).verify(text)
         result["caustic_quality_settings"] = caustic_quality_smoke.verify_settings(text, args.caustic_photon_grid_divisor)
@@ -168,30 +140,27 @@ def acquire(args, output):
         result["runtime_signature"] = RendererWorkloadLogPolicy.device_material_signature(text)
         result[LIT_MOTION] = {"mode": "rotating" if args.animate else "fixed", "simulation_clock": "wall" if args.animate else "fixed_step", "spin_angle": None if args.animate else args.spin_angle,
             "fixed_delta_seconds": None if args.animate else args.fixed_delta_seconds}
-        after = identities(args, helpers)
+        after = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
         if before != after:
             raise SmokeFailure("renderer, resources, logger, interpreter or helper identity changed during acquisition")
         result[LIT_PERFORMANCE_TARGET] = performance_target(result[LIT_MEASUREMENT], result[LIT_INTERVALS], args.minimum_fps)
         result.update(schema=1, passed=result[LIT_PERFORMANCE_TARGET][LIT_PASSED] is not False and not result[LIT_PERFORMANCE_TARGET][LIT_INCONCLUSIVE], capture_validated=True, exit_code=code, identity_before=before, identity_after=after,
             raw_files={name: file_identity(output / name) for name in (LIT_RUNTIME_LOG, LIT_PROCESS_TAIL_TXT, LIT_GPU_TIMING_TXT, LIT_CPU_GPU_TIMING_TXT, LIT_CPU_GPU_SUMMARY_JSON) if (output / name).is_file()})
         return result
-    finally:
-        primary_failure = sys.exc_info()[0] is not None
-        errors = []
-        if process is not None:
-            try:
-                _, tail = CaptureProcessTermination.terminate_process(process, LIT_STRESS_PRESENTATION_TIMING)
-                (output / LIT_PROCESS_TAIL_TXT).write_text(tail, encoding=LIT_UTF_8)
-            except Exception as error:
-                errors.append(f"renderer cleanup: {error}")
-        if not collected and log_directory is not None:
-            try:
-                text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
-                (output / LIT_RUNTIME_LOG).write_text(text, encoding=LIT_UTF_8)
-                logserver = None
-            except Exception as error:
-                errors.append(f"failure-path log collection: {error}")
-        finish_logserver_cleanup(logserver, output, errors, primary_failure, CaptureProcessTermination.terminate_process, write_json)
+
+    return run_self_exiting_smoke_process(
+        launch,
+        args.executable,
+        env,
+        output,
+        stage_name=LIT_STRESS_PRESENTATION_TIMING,
+        timeout=args.timeout,
+        timeout_message="stress measurement did not self-exit before timeout",
+        on_collected=collect,
+        cleanup_write_json=write_sorted_json,
+        cleanup_label="renderer",
+        log_collection_label="failure-path log collection",
+    )
 
 
 def parse_args(argv=None):
@@ -271,7 +240,8 @@ def main(argv=None):
         output = reserve_output(args.output_directory, protected)
         write_status(f"Stress presentation timing artifacts: {output}")
         result = acquire(args, output)
-        write_json(output / "result.json", result)
+        write_sorted_json = partial(write_json, sort_keys=True)
+        write_sorted_json(output / "result.json", result)
         target = result[LIT_PERFORMANCE_TARGET]
         if target[LIT_INCONCLUSIVE]:
             raise SmokeFailure(f"INCONCLUSIVE: {target['positive_intervals']} positive presentation intervals; more than {MAXIMUM_INCONCLUSIVE_POSITIVE_INTERVALS} are required for an FPS target")
@@ -288,12 +258,12 @@ def main(argv=None):
         return 0
     except SmokeSkip as error:
         if output is not None:
-            write_failure_report(write_json, output / LIT_FAILURE_JSON, {LIT_PASSED: False, "skipped": True, LIT_ERROR: str(error)})
+            write_failure_report(partial(write_json, sort_keys=True), output / LIT_FAILURE_JSON, {LIT_PASSED: False, "skipped": True, LIT_ERROR: str(error)})
         write_status(f"SKIP: {error}")
         return 77
     except (SmokeFailure, OSError) as error:
         if output is not None:
-            write_failure_report(write_json, output / LIT_FAILURE_JSON, {LIT_PASSED: False, LIT_ERROR: str(error)})
+            write_failure_report(partial(write_json, sort_keys=True), output / LIT_FAILURE_JSON, {LIT_PASSED: False, LIT_ERROR: str(error)})
         write_status(f"FAIL: {error}")
         return 1
 

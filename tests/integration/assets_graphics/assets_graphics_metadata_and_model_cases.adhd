@@ -611,17 +611,13 @@ void VerifyMetadataRegistryPublication_NullClassAllocationDoesNotPublishBucket()
 void VerifyMetadataRegistryPublication_MetadataRegistrationKeepsCallerTextAlive(){
     GraphicsScratchArena scratch = GraphicsScratchArena(s_AssetCaseTestsMetadataRegistryOwnedTokens);
     ScratchString token = MakeScratchString("nwb_owned_token_71a7", scratch);
-    ScratchString suffix = MakeScratchString("_nwb_owned_suffix_71a7", scratch);
     ScratchString extension = MakeScratchString(".nwb_owned_sidecar_71a7", scratch);
     RegisterNonStandaloneAssetType(Name(s_AssetCaseTestsOwnedType71a7), StringView(token));
-    RegisterNonStandaloneFirstTokenSuffix(StringView(suffix));
     RegisterMetadataPairedSidecarExtension(StringView(extension));
     token.assign("overwritten");
-    suffix.assign("overwritten");
     extension.assign("overwritten");
 
     EXPECT_TRUE(IsLikelyNonStandaloneFirstToken("nwb_owned_token_71a7"));
-    EXPECT_TRUE(IsLikelyNonStandaloneFirstToken("value_nwb_owned_suffix_71a7"));
     EXPECT_TRUE(HasRegisteredPairedSidecarExtension(scratch, ".nwb_owned_sidecar_71a7"));
 
     if(s_DebugNameBinding){

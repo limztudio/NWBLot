@@ -1,0 +1,167 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+const usize s_GpuGraphResourceUsePromotedFactor = 4u;
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class GpuGraphResourceKey{
+    public GpuGraphResourceId resource;
+
+    public GpuGraphResourceKey(in GpuGraphResourceId resourceId){
+        this.resource = resourceId;
+    }
+
+    public b8 operator==(in GpuGraphResourceKey other)const{
+        return this.resource == other.resource;
+    }
+
+    public usize hash()const{
+        return HashCombineValue(HashValue(this.resource.generation), this.resource.index);
+    }
+}
+
+class GpuGraphResourceUseInfo{
+    public usize outputIndex = 0u;
+    public ResourceStates requiredState = ResourceStates::Unknown;
+    public GpuTaskResourceAccess access = GpuTaskResourceAccess::Read;
+}
+
+class GpuGraphResourceUseEntry{
+    public GpuGraphResourceId resource = GpuGraphResourceId();
+    public GpuGraphResourceUseInfo useInfo;
+}
+
+type GpuGraphResourceUseIndex = HashMap<GpuGraphResourceKey, GpuGraphResourceUseInfo>;
+
+b8 MergeGpuGraphResourceUse(
+    in ResourceStates state,
+    in GpuTaskResourceAccess access,
+    in b8 allowUavSrvMerge,
+    mut GpuGraphResourceUseInfo useInfo
+){
+    if(useInfo.requiredState != state){
+        if(
+            allowUavSrvMerge
+            && (
+                (useInfo.requiredState == ResourceStates::UnorderedAccess && state == ResourceStates::ShaderResource)
+                || (useInfo.requiredState == ResourceStates::ShaderResource && state == ResourceStates::UnorderedAccess)
+            )
+        )
+            useInfo.requiredState = ResourceStates::UnorderedAccess;
+        else
+            return false;
+    }
+    if(useInfo.access != access)
+        useInfo.access = GpuTaskResourceAccess::ReadWrite;
+    return true;
+}
+
+GpuTaskResourceUse MakeGpuGraphResourceUse(
+    in GpuGraphResourceId resource,
+    in GpuGraphResourceUseInfo useInfo
+){
+    GpuTaskResourceUse use = GpuTaskResourceUse();
+    use.resource = resource;
+    use.requiredState = useInfo.requiredState;
+    use.access = useInfo.access;
+    return use;
+}
+
+class GpuGraphResourceUseCollector<const usize Capacity>{
+    private Array<GpuGraphResourceUseEntry, Capacity> m_inline;
+    private Optional<GpuGraphResourceUseIndex> m_index;
+    private Vector<GpuTaskResourceUse> m_output;
+    private usize m_count = 0u;
+    private b8 m_allowUavSrvMerge;
+
+    public GpuGraphResourceUseCollector(){
+        this.m_allowUavSrvMerge = false;
+    }
+
+    public GpuGraphResourceUseCollector(in b8 allowUavSrvMerge){
+        this.m_allowUavSrvMerge = allowUavSrvMerge;
+    }
+
+    public b8 empty()const{
+        return this.m_count == 0u;
+    }
+
+    public void clear(){
+        this.m_count = 0u;
+        this.m_output.clear();
+        if(this.m_index.has_value())
+            this.m_index.value().clear();
+    }
+
+    public b8 add(in GpuGraphResourceId resource, in ResourceStates state, in GpuTaskResourceAccess access){
+        if(!resource.valid())
+            return false;
+        GpuGraphResourceUseInfo useInfo = GpuGraphResourceUseInfo();
+        useInfo.outputIndex = this.m_count;
+        useInfo.requiredState = state;
+        useInfo.access = access;
+
+        if(!this.m_index.has_value()){
+            for(usize index = 0u; index < this.m_count; ++index){
+                mut GpuGraphResourceUseEntry entry = this.m_inline[index];
+                if(entry.resource == resource)
+                    return MergeGpuGraphResourceUse(state, access, this.m_allowUavSrvMerge, entry.useInfo);
+            }
+            if(this.m_count < Capacity){
+                this.m_inline[this.m_count].resource = resource;
+                this.m_inline[this.m_count].useInfo = useInfo;
+                ++this.m_count;
+                return true;
+            }
+            if(!this.promoteIndex())
+                return false;
+        }
+
+        auto inserted = this.m_index.value().try_emplace(GpuGraphResourceKey(resource), useInfo);
+        if(inserted.second){
+            ++this.m_count;
+            return true;
+        }
+        return MergeGpuGraphResourceUse(state, access, this.m_allowUavSrvMerge, inserted.first.value());
+    }
+
+    public void writeTo(mut Vector<GpuTaskResourceUse> uses)const{
+        uses.resize(this.m_count);
+        if(this.m_index.has_value()){
+            in GpuGraphResourceUseIndex entries = this.m_index.value();
+            for(auto it = entries.begin(); it != entries.end(); ++it)
+                uses[it.value().outputIndex] = MakeGpuGraphResourceUse(it.key().resource, it.value());
+        }
+        else{
+            for(usize index = 0u; index < this.m_count; ++index){
+                in GpuGraphResourceUseEntry entry = this.m_inline[index];
+                uses[index] = MakeGpuGraphResourceUse(entry.resource, entry.useInfo);
+            }
+        }
+    }
+
+    public Span<GpuTaskResourceUse> span(){
+        this.writeTo(this.m_output);
+        return Span<GpuTaskResourceUse>(this.m_output.data(), this.m_output.size());
+    }
+
+    private b8 promoteIndex(){
+        this.m_index = Optional<GpuGraphResourceUseIndex>(GpuGraphResourceUseIndex());
+        this.m_index.value().reserve(Capacity * s_GpuGraphResourceUsePromotedFactor);
+        for(usize index = 0u; index < this.m_count; ++index){
+            in GpuGraphResourceUseEntry entry = this.m_inline[index];
+            if(!this.m_index.value().try_emplace(GpuGraphResourceKey(entry.resource), entry.useInfo).second){
+                assert(false);
+                return false;
+            }
+        }
+        return true;
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

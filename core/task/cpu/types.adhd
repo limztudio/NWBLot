@@ -34,6 +34,14 @@ extern enum CpuTaskTarget : u8{
     MainThread
 };
 
+[cpp_header("<core/task/cpu/types.h>"), cpp_name("::NWB::Core::CpuTaskStatus::Enum")]
+extern enum CpuTaskStatus : u8{
+    Pending,
+    Completed,
+    Canceled,
+    Invalid
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

@@ -125,7 +125,7 @@ The application must self-exit within each capture timeout. The outer runner
 allows an additional 90 seconds for bounded child startup and process/logserver
 cleanup, rather than interrupting that cleanup at the capture deadline.
 
-The fixture enables `ReflectionSettings::diagnosticsEnabled` and polls
+The fixture enables `ReflectionDebugOptions::diagnosticsEnabled` and polls
 `RendererSystem::tryGetLatestReflectionStatistics` without waiting. It logs each
 new completed sequence once as `ReflectionSmokeStatistics: key=value ...`.
 Statistics preserve their source frame, requested mode, dimensions, requested and

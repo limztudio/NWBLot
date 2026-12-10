@@ -40,7 +40,6 @@ static_assert(GraphicsContract::TextureApi<GraphicsBackend::Texture>);
 static_assert(GraphicsContract::DescribedResourceApi<GraphicsBackend::StagingTexture, TextureDesc>);
 static_assert(GraphicsContract::BufferApi<GraphicsBackend::Buffer>);
 static_assert(GraphicsContract::ShaderApi<GraphicsBackend::Shader>);
-static_assert(GraphicsContract::ShaderLibraryApi<GraphicsBackend::ShaderLibrary>);
 static_assert(GraphicsContract::DescribedResourceApi<GraphicsBackend::Sampler, SamplerDesc>);
 static_assert(GraphicsContract::InputLayoutApi<GraphicsBackend::InputLayout>);
 static_assert(GraphicsContract::FramebufferApi<GraphicsBackend::Framebuffer>);
@@ -144,6 +143,40 @@ GraphicsRuntime::~GraphicsRuntime()noexcept(false){
     detachOnFailure.release();
 }
 
+b8 GraphicsRuntime::initializeBackendInstanceAndDevice(){
+    if(!m_instanceCreated){
+        if(!m_backend->createInstance())
+            return false;
+        m_instanceCreated = true;
+    }
+
+    if(!m_backend->createDevice())
+        return false;
+    NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("GraphicsRuntime: created device '{}'"), m_backend->getRendererString());
+    if(!m_gpuTasks.attachDevice(getDevice())){
+        requestDeviceRecreation();
+        return false;
+    }
+
+    m_deviceRecreationRequested = false;
+    m_previousFrameTimestamp = TimerNow();
+    return true;
+}
+
+b8 GraphicsRuntime::initHeadless(){
+    if(!registerCpuTimingScopes())
+        return false;
+
+    m_lastPresentationReceipt.reset();
+    m_acquiredPresentationFrame = {};
+    m_deviceCreationParams.headlessDevice = true;
+    m_hasPresentedFrame = false;
+    m_windowVisible = false;
+    m_windowIsInFocus = false;
+
+    return initializeBackendInstanceAndDevice();
+}
+
 b8 GraphicsRuntime::init(const Common::FrameData& data){
     if(!registerCpuTimingScopes())
         return false;
@@ -160,21 +193,8 @@ b8 GraphicsRuntime::init(const Common::FrameData& data){
 
     m_backend->setPlatformFrameParam(data.frameParam());
 
-    if(!m_instanceCreated){
-        if(!m_backend->createInstance())
-            return false;
-        m_instanceCreated = true;
-    }
-
-    if(!m_backend->createDevice())
+    if(!initializeBackendInstanceAndDevice())
         return false;
-    NWB_LOGGER_ESSENTIAL_INFO(FOUNDATION_TEXT("GraphicsRuntime: created device '{}'"), m_backend->getRendererString());
-    if(!m_gpuTasks.attachDevice(getDevice())){
-        requestDeviceRecreation();
-        return false;
-    }
-
-    m_deviceRecreationRequested = false;
 
     if(!m_backend->createSwapChain())
         return false;
@@ -392,19 +412,7 @@ u64 GraphicsRuntime::registerShaderInvalidationListenerImpl(ShaderInvalidationLi
     const u64 id = m_nextShaderInvalidationListenerId++;
     ShaderInvalidationListenerEntry entry;
     entry.id = id;
-    entry.isFallback = false;
     entry.primary = Move(listener);
-    m_shaderInvalidationListeners.push_back(Move(entry));
-    return id;
-}
-
-u64 GraphicsRuntime::registerShaderFallbackInvalidationListenerImpl(ShaderFallbackInvalidationListener&& listener){
-    FutexGuard guard(m_shaderInvalidationMutex);
-    const u64 id = m_nextShaderInvalidationListenerId++;
-    ShaderInvalidationListenerEntry entry;
-    entry.id = id;
-    entry.isFallback = true;
-    entry.fallback = Move(listener);
     m_shaderInvalidationListeners.push_back(Move(entry));
     return id;
 }
@@ -436,7 +444,7 @@ u32 GraphicsRuntime::notifyShaderInvalidated(const Name shaderAssetId){
         FutexGuard guard(m_shaderInvalidationMutex);
         primaryListeners.reserve(m_shaderInvalidationListeners.size());
         for(const ShaderInvalidationListenerEntry& entry : m_shaderInvalidationListeners){
-            if(!entry.isFallback && entry.primary)
+            if(entry.primary)
                 primaryListeners.push_back(entry.primary);
         }
     }
@@ -444,20 +452,6 @@ u32 GraphicsRuntime::notifyShaderInvalidated(const Name shaderAssetId){
     u32 totalRemoved = 0u;
     for(ShaderInvalidationListener& listener : primaryListeners)
         totalRemoved += listener(shaderAssetId);
-
-    if(totalRemoved == 0u){
-        Vector<ShaderFallbackInvalidationListener, Alloc::GlobalArena> fallbackListeners(m_allocator.getObjectArena());
-        {
-            FutexGuard guard(m_shaderInvalidationMutex);
-            fallbackListeners.reserve(m_shaderInvalidationListeners.size());
-            for(const ShaderInvalidationListenerEntry& entry : m_shaderInvalidationListeners){
-                if(entry.isFallback && entry.fallback)
-                    fallbackListeners.push_back(entry.fallback);
-            }
-        }
-        for(ShaderFallbackInvalidationListener& listener : fallbackListeners)
-            listener(shaderAssetId);
-    }
 
     return totalRemoved;
 #else

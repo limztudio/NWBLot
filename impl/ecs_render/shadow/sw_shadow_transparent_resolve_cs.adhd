@@ -50,7 +50,7 @@ class SwShadowTransparentResolvePipeline{
             VectorHalf transmittance = VectorHalf(0.0h);
             if(coarseLight.isEdge){
                 transmittance = NwbSwShadowLightVisible<s_ShaderSwShadowOccluderTransparent, false>(
-                    materialContextSlots.slot,
+                    materialContextSlots,
                     params.instanceCount,
                     worldPosition,
                     normal,

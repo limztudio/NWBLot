@@ -50,12 +50,17 @@ class HullFaceTopology{
 }
 
 class HullShape{
+    [transient]
     public f32x4 centroidRadius(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
     public f32x3_u32 halfExtentsFlags(0.5f, 0.5f, 0.5f, 0u);
     public f32x4 boxRotation(0.0f, 0.0f, 0.0f, 1.0f);
     public Vector<f32x3u> vertices;
+    [transient]
     public Vector<Plane3D> facePlanes;
+    [transient]
     public Vector<HullFaceTopology> faceTopologies;
+    [transient]
     public Vector<HalfEdge> halfEdges;
     [transient]
     public f32 cachedBuoyancyVolume = -1.0f;
@@ -615,31 +620,19 @@ MassData ComputeHullMass(in HullShape hull, in f32 density){
     const VectorSingle coreLocalCom = comAccum / volume6;
     const VectorSingle coreWorldCom = refPoint + coreLocalCom;
 
-    f32 rxx = density * ixx - coreMass * (coreLocalCom.y * coreLocalCom.y + coreLocalCom.z * coreLocalCom.z);
-    f32 ryy = density * iyy - coreMass * (coreLocalCom.x * coreLocalCom.x + coreLocalCom.z * coreLocalCom.z);
-    f32 rzz = density * izz - coreMass * (coreLocalCom.x * coreLocalCom.x + coreLocalCom.y * coreLocalCom.y);
-    f32 rxy = density * ixy + coreMass * coreLocalCom.x * coreLocalCom.y;
-    f32 rxz = density * ixz + coreMass * coreLocalCom.x * coreLocalCom.z;
-    f32 ryz = density * iyz + coreMass * coreLocalCom.y * coreLocalCom.z;
+    VectorSingle r0(density * ixx, density * ixy, density * ixz, 0.0f);
+    VectorSingle r1(density * ixy, density * iyy, density * iyz, 0.0f);
+    VectorSingle r2(density * ixz, density * iyz, density * izz, 0.0f);
 
     if(r <= 0.0f){
+        AddParallelAxisInertiaShift(r0, r1, r2, -coreMass, coreLocalCom);
         outMass.setCenterMass(coreWorldCom, coreMass);
-        outMass.inertia = Mat3(
-            VectorSingle(rxx, rxy, rxz, 0.0f),
-            VectorSingle(rxy, ryy, ryz, 0.0f),
-            VectorSingle(rxz, ryz, rzz, 0.0f)
-        );
+        outMass.inertia = Mat3(r0, r1, r2);
         return outMass;
     }
 
     f32 totalMass = coreMass;
     VectorSingle totalWeightedCom = coreWorldCom * coreMass;
-    rxx += coreMass * (coreLocalCom.y * coreLocalCom.y + coreLocalCom.z * coreLocalCom.z);
-    ryy += coreMass * (coreLocalCom.x * coreLocalCom.x + coreLocalCom.z * coreLocalCom.z);
-    rzz += coreMass * (coreLocalCom.x * coreLocalCom.x + coreLocalCom.y * coreLocalCom.y);
-    rxy -= coreMass * coreLocalCom.x * coreLocalCom.y;
-    rxz -= coreMass * coreLocalCom.x * coreLocalCom.z;
-    ryz -= coreMass * coreLocalCom.y * coreLocalCom.z;
 
     const f32 halfR = 0.5f * r;
     const f32 slabDiag = (1.0f / 12.0f) * r * r;
@@ -663,12 +656,11 @@ MassData ComputeHullMass(in HullShape hull, in f32 density){
                 const VectorSingle sc = VectorSingle(scWorld - refPoint, 0.0f);
                 totalMass += dm;
                 totalWeightedCom = totalWeightedCom + scWorld * dm;
-                rxx += dm * (sc.y * sc.y + sc.z * sc.z + slabDiag);
-                ryy += dm * (sc.x * sc.x + sc.z * sc.z + slabDiag);
-                rzz += dm * (sc.x * sc.x + sc.y * sc.y + slabDiag);
-                rxy -= dm * sc.x * sc.y;
-                rxz -= dm * sc.x * sc.z;
-                ryz -= dm * sc.y * sc.z;
+                const f32 dmSlab = dm * slabDiag;
+                r0 = r0 + VectorSingle(dmSlab, 0.0f, 0.0f, 0.0f);
+                r1 = r1 + VectorSingle(0.0f, dmSlab, 0.0f, 0.0f);
+                r2 = r2 + VectorSingle(0.0f, 0.0f, dmSlab, 0.0f);
+                AddParallelAxisInertiaShift(r0, r1, r2, dm, sc);
             }
             vPrev = vCurr;
         }
@@ -678,20 +670,19 @@ MassData ComputeHullMass(in HullShape hull, in f32 density){
     const f32 capI = 0.4f * capMass * r * r;
     totalMass += capMass;
     totalWeightedCom = totalWeightedCom + coreWorldCom * capMass;
-    rxx += capI + capMass * (coreLocalCom.y * coreLocalCom.y + coreLocalCom.z * coreLocalCom.z);
-    ryy += capI + capMass * (coreLocalCom.x * coreLocalCom.x + coreLocalCom.z * coreLocalCom.z);
-    rzz += capI + capMass * (coreLocalCom.x * coreLocalCom.x + coreLocalCom.y * coreLocalCom.y);
-    rxy -= capMass * coreLocalCom.x * coreLocalCom.y;
-    rxz -= capMass * coreLocalCom.x * coreLocalCom.z;
-    ryz -= capMass * coreLocalCom.y * coreLocalCom.z;
+    r0 = r0 + VectorSingle(capI, 0.0f, 0.0f, 0.0f);
+    r1 = r1 + VectorSingle(0.0f, capI, 0.0f, 0.0f);
+    r2 = r2 + VectorSingle(0.0f, 0.0f, capI, 0.0f);
+    AddParallelAxisInertiaShift(r0, r1, r2, capMass, coreLocalCom);
 
     const VectorSingle finalWorldCom = totalWeightedCom / totalMass;
     const VectorSingle finalLocalCom = VectorSingle(finalWorldCom - refPoint, 0.0f);
+    AddParallelAxisInertiaShift(r0, r1, r2, -totalMass, finalLocalCom);
     outMass.setCenterMass(finalWorldCom, totalMass);
     outMass.inertia = Mat3(
-        VectorSingle(rxx - totalMass * (finalLocalCom.y * finalLocalCom.y + finalLocalCom.z * finalLocalCom.z), rxy + totalMass * finalLocalCom.x * finalLocalCom.y, rxz + totalMass * finalLocalCom.x * finalLocalCom.z, 0.0f),
-        VectorSingle(rxy + totalMass * finalLocalCom.x * finalLocalCom.y, ryy - totalMass * (finalLocalCom.x * finalLocalCom.x + finalLocalCom.z * finalLocalCom.z), ryz + totalMass * finalLocalCom.y * finalLocalCom.z, 0.0f),
-        VectorSingle(rxz + totalMass * finalLocalCom.x * finalLocalCom.z, ryz + totalMass * finalLocalCom.y * finalLocalCom.z, rzz - totalMass * (finalLocalCom.x * finalLocalCom.x + finalLocalCom.y * finalLocalCom.y), 0.0f)
+        VectorSingle(r0.xyz, 0.0f),
+        VectorSingle(r1.xyz, 0.0f),
+        VectorSingle(r2.xyz, 0.0f)
     );
     return outMass;
 }
@@ -2327,6 +2318,31 @@ class SdfShape{
     public b8 isClosed = true;
     public f32 cachedBuoyancyVolume = -1.0f;
 
+    public void initGridHeader(
+        in u32 dimX,
+        in u32 dimY,
+        in u32 dimZ,
+        in VectorSingle boundsMin,
+        in VectorSingle boundsMax,
+        in f32 margin,
+        in b8 isClosed
+    ){
+        this.dimX = dimX;
+        this.dimY = dimY;
+        this.dimZ = dimZ;
+        this.boundsMin = f32x4(boundsMin, 0.0f);
+        this.boundsMax = f32x4(boundsMax, 0.0f);
+        const VectorSingle ext = Max(boundsMax - boundsMin, VectorSingle(1.0e-4f));
+        const VectorSingle denom(cast<f32>(dimX - 1u), cast<f32>(dimY - 1u), cast<f32>(dimZ - 1u), 1.0f);
+        const VectorSingle cell = ext / denom;
+        this.cellSize = f32x4(cell, 0.0f);
+        const VectorSingle safeCell = Max(cell, VectorSingle(1.0e-6f));
+        const VectorSingle inv = VectorSingle(1.0f) / safeCell;
+        this.invCellSize = f32x4(inv, 0.0f);
+        this.margin = margin;
+        this.isClosed = isClosed;
+    }
+
     public b8 isValid()const{
         return
             this.dimX >= 2u
@@ -2861,18 +2877,16 @@ MassData ComputeSdfMass(in SdfShape sdf, in f32 density){
     if(totalMass <= 0.0f)
         return outMass;
     const VectorSingle com = weightedCom / totalMass;
-    const f32 cxx = r00 - totalMass * (com.y * com.y + com.z * com.z);
-    const f32 cyy = r11 - totalMass * (com.x * com.x + com.z * com.z);
-    const f32 czz = r22 - totalMass * (com.x * com.x + com.y * com.y);
-    const f32 cxy = r01 + totalMass * com.x * com.y;
-    const f32 cxz = r02 + totalMass * com.x * com.z;
-    const f32 cyz = r12 + totalMass * com.y * com.z;
-    const VectorSingle clampedDiag = Max(VectorSingle(cxx, cyy, czz, 0.0f), VectorSingle(1.0e-6f));
+    VectorSingle r0(r00, r01, r02, 0.0f);
+    VectorSingle r1(r01, r11, r12, 0.0f);
+    VectorSingle r2(r02, r12, r22, 0.0f);
+    AddParallelAxisInertiaShift(r0, r1, r2, -totalMass, com);
+    const VectorSingle clampedDiag = Max(VectorSingle(r0.x, r1.y, r2.z, 0.0f), VectorSingle(1.0e-6f));
     outMass.setCenterMass(com, totalMass);
     outMass.inertia = Mat3(
-        VectorSingle(clampedDiag.x, cxy, cxz, 0.0f),
-        VectorSingle(cxy, clampedDiag.y, cyz, 0.0f),
-        VectorSingle(cxz, cyz, clampedDiag.z, 0.0f)
+        VectorSingle(clampedDiag.x, r0.y, r0.z, 0.0f),
+        VectorSingle(r0.y, clampedDiag.y, r1.z, 0.0f),
+        VectorSingle(r0.z, r1.z, clampedDiag.z, 0.0f)
     );
     return outMass;
 }
@@ -2894,6 +2908,8 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
     f32 iyz = 0.0f;
 
     if(mesh.isClosed()){
+        VectorSingle diagAccum(0.0f);
+        VectorSingle offAccum(0.0f);
         for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
             in MeshTriangle tri = mesh.triangles[ti];
             const VectorSingle v0 = VectorSingle(tri.v0, 0.0f) - refPoint;
@@ -2903,17 +2919,24 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
             volume6 += det;
             comAccum = comAccum + (v0 + v1 + v2) * (0.25f * det);
 
-            const f32 intx = v0.x * v0.x + v1.x * v1.x + v2.x * v2.x + v0.x * v1.x + v1.x * v2.x + v2.x * v0.x;
-            const f32 inty = v0.y * v0.y + v1.y * v1.y + v2.y * v2.y + v0.y * v1.y + v1.y * v2.y + v2.y * v0.y;
-            const f32 intz = v0.z * v0.z + v1.z * v1.z + v2.z * v2.z + v0.z * v1.z + v1.z * v2.z + v2.z * v0.z;
+            const VectorSingle vSum = v0 + v1 + v2;
+            const VectorSingle intDiag = v0 * v0 + v1 * v1 + v2 * v2 + v0 * v1 + v1 * v2 + v2 * v0;
+            const VectorSingle intOff = (
+                VectorSingle(v0.xxyw) * VectorSingle(v0.yzzw)
+                + VectorSingle(v1.xxyw) * VectorSingle(v1.yzzw)
+                + VectorSingle(v2.xxyw) * VectorSingle(v2.yzzw)
+                + VectorSingle(vSum.xxyw) * VectorSingle(vSum.yzzw)
+            ) * 0.5f;
             const f32 scale = det / 60.0f;
-            ixx += scale * (inty + intz);
-            iyy += scale * (intx + intz);
-            izz += scale * (intx + inty);
-            ixy -= scale * (2.0f * v0.x * v0.y + 2.0f * v1.x * v1.y + 2.0f * v2.x * v2.y + v0.x * v1.y + v1.x * v0.y + v1.x * v2.y + v2.x * v1.y + v2.x * v0.y + v0.x * v2.y) * 0.5f;
-            ixz -= scale * (2.0f * v0.x * v0.z + 2.0f * v1.x * v1.z + 2.0f * v2.x * v2.z + v0.x * v1.z + v1.x * v0.z + v1.x * v2.z + v2.x * v1.z + v2.x * v0.z + v0.x * v2.z) * 0.5f;
-            iyz -= scale * (2.0f * v0.y * v0.z + 2.0f * v1.y * v1.z + 2.0f * v2.y * v2.z + v0.y * v1.z + v1.y * v0.z + v1.y * v2.z + v2.y * v1.z + v2.y * v0.z + v0.y * v2.z) * 0.5f;
+            diagAccum = diagAccum + (VectorSingle(intDiag.yzxw) + VectorSingle(intDiag.zxyw)) * scale;
+            offAccum = offAccum - intOff * scale;
         }
+        ixx = diagAccum.x;
+        iyy = diagAccum.y;
+        izz = diagAccum.z;
+        ixy = offAccum.x;
+        ixz = offAccum.y;
+        iyz = offAccum.z;
     }
 
     const f32 absVol6 = Abs(VectorSingle(volume6)).x;
@@ -2925,12 +2948,10 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
         const VectorSingle coreLocalCom = (comAccum * signW) / absVol6;
         const VectorSingle coreWorldCom = refPoint + coreLocalCom;
 
-        f32 rxx = density * ixx * signW;
-        f32 ryy = density * iyy * signW;
-        f32 rzz = density * izz * signW;
-        f32 rxy = density * ixy * signW;
-        f32 rxz = density * ixz * signW;
-        f32 ryz = density * iyz * signW;
+        const f32 dScale = density * signW;
+        VectorSingle r0(ixx * dScale, ixy * dScale, ixz * dScale, 0.0f);
+        VectorSingle r1(ixy * dScale, iyy * dScale, iyz * dScale, 0.0f);
+        VectorSingle r2(ixz * dScale, iyz * dScale, izz * dScale, 0.0f);
         f32 totalMass = coreMass;
         VectorSingle totalWeightedCom = coreWorldCom * coreMass;
 
@@ -2951,29 +2972,24 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
                     const VectorSingle sc = VectorSingle(scWorld - refPoint, 0.0f);
                     totalMass += dm;
                     totalWeightedCom = totalWeightedCom + scWorld * dm;
-                    rxx += dm * (sc.y * sc.y + sc.z * sc.z + slabDiag);
-                    ryy += dm * (sc.x * sc.x + sc.z * sc.z + slabDiag);
-                    rzz += dm * (sc.x * sc.x + sc.y * sc.y + slabDiag);
-                    rxy -= dm * sc.x * sc.y;
-                    rxz -= dm * sc.x * sc.z;
-                    ryz -= dm * sc.y * sc.z;
+                    const f32 dmSlab = dm * slabDiag;
+                    r0 = r0 + VectorSingle(dmSlab, 0.0f, 0.0f, 0.0f);
+                    r1 = r1 + VectorSingle(0.0f, dmSlab, 0.0f, 0.0f);
+                    r2 = r2 + VectorSingle(0.0f, 0.0f, dmSlab, 0.0f);
+                    AddParallelAxisInertiaShift(r0, r1, r2, dm, sc);
                 }
             }
         }
 
         const VectorSingle finalWorldCom = totalWeightedCom / totalMass;
         const VectorSingle finalLocalCom = VectorSingle(finalWorldCom - refPoint, 0.0f);
-        const f32 cxx = Max(1.0e-6f, rxx - totalMass * (finalLocalCom.y * finalLocalCom.y + finalLocalCom.z * finalLocalCom.z));
-        const f32 cyy = Max(1.0e-6f, ryy - totalMass * (finalLocalCom.x * finalLocalCom.x + finalLocalCom.z * finalLocalCom.z));
-        const f32 czz = Max(1.0e-6f, rzz - totalMass * (finalLocalCom.x * finalLocalCom.x + finalLocalCom.y * finalLocalCom.y));
-        const f32 cxy = rxy + totalMass * finalLocalCom.x * finalLocalCom.y;
-        const f32 cxz = rxz + totalMass * finalLocalCom.x * finalLocalCom.z;
-        const f32 cyz = ryz + totalMass * finalLocalCom.y * finalLocalCom.z;
+        AddParallelAxisInertiaShift(r0, r1, r2, -totalMass, finalLocalCom);
+        const VectorSingle clampedDiag = Max(VectorSingle(r0.x, r1.y, r2.z, 0.0f), VectorSingle(1.0e-6f));
         outMass.setCenterMass(finalWorldCom, totalMass);
         outMass.inertia = Mat3(
-            VectorSingle(cxx, cxy, cxz, 0.0f),
-            VectorSingle(cxy, cyy, cyz, 0.0f),
-            VectorSingle(cxz, cyz, czz, 0.0f)
+            VectorSingle(clampedDiag.x, r0.y, r0.z, 0.0f),
+            VectorSingle(r0.y, clampedDiag.y, r1.z, 0.0f),
+            VectorSingle(r0.z, r1.z, clampedDiag.z, 0.0f)
         );
         return outMass;
     }
@@ -2982,6 +2998,8 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
     const f32 slabDiag = (1.0f / 12.0f) * shellThickness * shellThickness;
     f32 totalMass = 0.0f;
     VectorSingle weightedCom(0.0f);
+    VectorSingle diagAccum(0.0f);
+    VectorSingle offAccum(0.0f);
     for(usize ti = 0u; ti < mesh.triangles.size(); ++ti){
         in MeshTriangle tri = mesh.triangles[ti];
         const VectorSingle v0 = VectorSingle(tri.v0, 0.0f) - refPoint;
@@ -2993,34 +3011,33 @@ MassData ComputeMeshMass(in MeshShape mesh, in f32 density){
         const f32 dm = density * (0.5f * twiceArea * shellThickness);
         const VectorSingle sc = (v0 + v1 + v2) * (1.0f / 3.0f);
         const VectorSingle triCov = (v0 * v0 + v1 * v1 + v2 * v2 + v0 * v1 + v1 * v2 + v2 * v0) * (1.0f / 6.0f);
-        const f32 triCovXY = (2.0f * v0.x * v0.y + 2.0f * v1.x * v1.y + 2.0f * v2.x * v2.y + v0.x * v1.y + v1.x * v0.y + v1.x * v2.y + v2.x * v1.y + v2.x * v0.y + v0.x * v2.y) * (1.0f / 12.0f);
-        const f32 triCovXZ = (2.0f * v0.x * v0.z + 2.0f * v1.x * v1.z + 2.0f * v2.x * v2.z + v0.x * v1.z + v1.x * v0.z + v1.x * v2.z + v2.x * v1.z + v2.x * v0.z + v0.x * v2.z) * (1.0f / 12.0f);
-        const f32 triCovYZ = (2.0f * v0.y * v0.z + 2.0f * v1.y * v1.z + 2.0f * v2.y * v2.z + v0.y * v1.z + v1.y * v0.z + v1.y * v2.z + v2.y * v1.z + v2.y * v0.z + v0.y * v2.z) * (1.0f / 12.0f);
+        const VectorSingle vSum = v0 + v1 + v2;
+        const VectorSingle triCovOff = (
+            VectorSingle(v0.xxyw) * VectorSingle(v0.yzzw)
+            + VectorSingle(v1.xxyw) * VectorSingle(v1.yzzw)
+            + VectorSingle(v2.xxyw) * VectorSingle(v2.yzzw)
+            + VectorSingle(vSum.xxyw) * VectorSingle(vSum.yzzw)
+        ) * (1.0f / 12.0f);
         totalMass += dm;
         weightedCom = weightedCom + (refPoint + sc) * dm;
-        ixx += dm * (triCov.y + triCov.z + slabDiag);
-        iyy += dm * (triCov.x + triCov.z + slabDiag);
-        izz += dm * (triCov.x + triCov.y + slabDiag);
-        ixy -= dm * triCovXY;
-        ixz -= dm * triCovXZ;
-        iyz -= dm * triCovYZ;
+        diagAccum = diagAccum + (VectorSingle(triCov.yzxw) + VectorSingle(triCov.zxyw) + VectorSingle(slabDiag)) * dm;
+        offAccum = offAccum - triCovOff * dm;
     }
 
     if(totalMass <= 0.0f)
         return outMass;
     const VectorSingle finalWorldCom = weightedCom / totalMass;
     const VectorSingle finalLocalCom = VectorSingle(finalWorldCom - refPoint, 0.0f);
-    const f32 cxx = Max(1.0e-6f, ixx - totalMass * (finalLocalCom.y * finalLocalCom.y + finalLocalCom.z * finalLocalCom.z));
-    const f32 cyy = Max(1.0e-6f, iyy - totalMass * (finalLocalCom.x * finalLocalCom.x + finalLocalCom.z * finalLocalCom.z));
-    const f32 czz = Max(1.0e-6f, izz - totalMass * (finalLocalCom.x * finalLocalCom.x + finalLocalCom.y * finalLocalCom.y));
-    const f32 cxy = ixy + totalMass * finalLocalCom.x * finalLocalCom.y;
-    const f32 cxz = ixz + totalMass * finalLocalCom.x * finalLocalCom.z;
-    const f32 cyz = iyz + totalMass * finalLocalCom.y * finalLocalCom.z;
+    VectorSingle r0(diagAccum.x, offAccum.x, offAccum.y, 0.0f);
+    VectorSingle r1(offAccum.x, diagAccum.y, offAccum.z, 0.0f);
+    VectorSingle r2(offAccum.y, offAccum.z, diagAccum.z, 0.0f);
+    AddParallelAxisInertiaShift(r0, r1, r2, -totalMass, finalLocalCom);
+    const VectorSingle clampedDiag = Max(VectorSingle(r0.x, r1.y, r2.z, 0.0f), VectorSingle(1.0e-6f));
     outMass.setCenterMass(finalWorldCom, totalMass);
     outMass.inertia = Mat3(
-        VectorSingle(cxx, cxy, cxz, 0.0f),
-        VectorSingle(cxy, cyy, cyz, 0.0f),
-        VectorSingle(cxz, cyz, czz, 0.0f)
+        VectorSingle(clampedDiag.x, r0.y, r0.z, 0.0f),
+        VectorSingle(r0.y, clampedDiag.y, r1.z, 0.0f),
+        VectorSingle(r0.z, r1.z, clampedDiag.z, 0.0f)
     );
     return outMass;
 }
@@ -3033,12 +3050,9 @@ MassData ComputeChainMass(in ChainShape chain, in f32 density){
     const usize vCount = chain.vertices.size();
     f32 totalMass = 0.0f;
     VectorSingle weightedCenter(0.0f);
-    f32 r00 = 0.0f;
-    f32 r11 = 0.0f;
-    f32 r22 = 0.0f;
-    f32 r01 = 0.0f;
-    f32 r02 = 0.0f;
-    f32 r12 = 0.0f;
+    VectorSingle r0(0.0f);
+    VectorSingle r1(0.0f);
+    VectorSingle r2(0.0f);
 
     for(usize si = 0u; si < segCount; ++si){
         const VectorSingle p1(chain.vertices[si], 0.0f);
@@ -3053,28 +3067,22 @@ MassData ComputeChainMass(in ChainShape chain, in f32 density){
         const VectorSingle sc = md.center();
         totalMass += m;
         weightedCenter = weightedCenter + sc * m;
-        r00 += md.inertia.row0.x + m * (sc.y * sc.y + sc.z * sc.z);
-        r11 += md.inertia.row1.y + m * (sc.x * sc.x + sc.z * sc.z);
-        r22 += md.inertia.row2.z + m * (sc.x * sc.x + sc.y * sc.y);
-        r01 += md.inertia.row0.y - m * sc.x * sc.y;
-        r02 += md.inertia.row0.z - m * sc.x * sc.z;
-        r12 += md.inertia.row1.z - m * sc.y * sc.z;
+        r0 = r0 + VectorSingle(md.inertia.row0);
+        r1 = r1 + VectorSingle(md.inertia.row1);
+        r2 = r2 + VectorSingle(md.inertia.row2);
+        AddParallelAxisInertiaShift(r0, r1, r2, m, sc);
     }
 
     if(totalMass <= 0.0f)
         return outMass;
     const VectorSingle localCom = weightedCenter / totalMass;
-    const f32 cxx = Max(1.0e-6f, r00 - totalMass * (localCom.y * localCom.y + localCom.z * localCom.z));
-    const f32 cyy = Max(1.0e-6f, r11 - totalMass * (localCom.x * localCom.x + localCom.z * localCom.z));
-    const f32 czz = Max(1.0e-6f, r22 - totalMass * (localCom.x * localCom.x + localCom.y * localCom.y));
-    const f32 cxy = r01 + totalMass * localCom.x * localCom.y;
-    const f32 cxz = r02 + totalMass * localCom.x * localCom.z;
-    const f32 cyz = r12 + totalMass * localCom.y * localCom.z;
+    AddParallelAxisInertiaShift(r0, r1, r2, -totalMass, localCom);
+    const VectorSingle clampedDiag = Max(VectorSingle(r0.x, r1.y, r2.z, 0.0f), VectorSingle(1.0e-6f));
     outMass.setCenterMass(localCom, totalMass);
     outMass.inertia = Mat3(
-        VectorSingle(cxx, cxy, cxz, 0.0f),
-        VectorSingle(cxy, cyy, cyz, 0.0f),
-        VectorSingle(cxz, cyz, czz, 0.0f)
+        VectorSingle(clampedDiag.x, r0.y, r0.z, 0.0f),
+        VectorSingle(r0.y, clampedDiag.y, r1.z, 0.0f),
+        VectorSingle(r0.z, r1.z, clampedDiag.z, 0.0f)
     );
     return outMass;
 }

@@ -77,6 +77,14 @@ class RendererAvboitSystem : NoCopy{
         ConfigureRendererComputeAutoAcquire<TransparentSubsystem>(this.m_kernelPipelineCache, this.m_graphics.getDevice(), this.m_shaderSystem);
     }
 
+    public mut GraphicsRuntime graphics(){
+        return this.m_graphics;
+    }
+
+    public mut GpuKernelPipelineCache kernelPipelineCache(){
+        return this.m_kernelPipelineCache;
+    }
+
     public b8 shouldClearTargets(in b8 hasTransparentRenderers)const{
         return hasTransparentRenderers || this.m_avboitState.m_targetsNeedClear;
     }
@@ -133,7 +141,6 @@ class RendererAvboitSystem : NoCopy{
         in MeshFrameBindingSnapshot frameBindings,
         in usize instanceCount,
         in usize materialTypedByteCount,
-        in b8 materialGeometryStatesGraphOwned,
         mut Optional<GpuTimingMeasure> intervalTiming
     );
     public void renderPreparedGraphPass(
@@ -143,8 +150,6 @@ class RendererAvboitSystem : NoCopy{
         in TransparentMaterialPassGraphSnapshot snapshot,
         in CsgGraphResourceSnapshot csg,
         in MeshFrameBindingSnapshot bindings,
-        in b8 frameOwned,
-        in b8 geometryOwned,
         in b8 outputOwned,
         in b8 csgOutputOwned,
         in b8 reused,
@@ -160,7 +165,7 @@ class RendererAvboitSystem : NoCopy{
         const auto draws = snapshot.drawItemsView();
         const auto csgFrame = snapshot.csgFrameDataView();
         this.renderAvboitMaterialPass(commands, framebuffer, pass, targets.avboit, draws, csgFrame, csg, bindings,
-            snapshot.instanceCount, snapshot.materialTypedByteCount, frameOwned, geometryOwned, outputOwned, csgOutputOwned, reused, timing);
+            snapshot.instanceCount, snapshot.materialTypedByteCount, outputOwned, csgOutputOwned, reused, timing);
     }
     public void dispatchAvboitDepthWarp(mut CommandList commandList, mut AvboitFrameTargets targets, in GpuTimingSampleAttribution timingAttribution, mut b8 timingRecorded);
     public void dispatchAvboitIntegration(mut CommandList commandList, mut AvboitFrameTargets targets, in GpuTimingSampleAttribution timingAttribution, mut b8 timingRecorded);
@@ -176,22 +181,11 @@ class RendererAvboitSystem : NoCopy{
         in MeshFrameBindingSnapshot preparedFrameBindings,
         in usize preparedInstanceCount,
         in usize preparedMaterialTypedByteCount,
-        in b8 materialFrameStatesGraphOwned,
-        in b8 materialGeometryStatesGraphOwned,
         in b8 computeEmulationOutputStatesGraphOwned,
         in b8 csgComputeEmulationOutputStatesGraphOwned,
         in b8 generatedGeometryReused,
         in Optional<mut Optional<GpuTimingMeasure>> computeEmulationTiming
     );
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-u32 ComputeAvboitIntegrationDispatchGroups(in u32 lowWidth, in u32 lowHeight, in u32 groupSizeX){
-    const u32 pixelCount = lowWidth * lowHeight;
-    return DivideUpWrappingU32(pixelCount, groupSizeX);
 }
 
 

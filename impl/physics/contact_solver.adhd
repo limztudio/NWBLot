@@ -111,23 +111,6 @@ class ContactConstraintStepCache{
     public Array<ContactPointTangentCache, s_MaxManifoldPoints> pointTangents;
 }
 
-class ContactSolverMaterialParams{
-    public f32x4 surfaceVelocity(0.0f, 0.0f, 0.0f, 0.0f);
-    public f32x4 anisotropicFriction(1.0f, 1.0f, 1.0f, 0.0f);
-    public f32x4 frictionDirection(1.0f, 0.0f, 0.0f, 0.0f);
-    public f32 friction = 0.6f;
-    public f32 staticFriction = 0.6f;
-    public f32 restitution = 0.0f;
-    public f32 rollingResistance = 0.0f;
-    public f32 tangentSpeed = 0.0f;
-    public f32 invMassScaleA = 1.0f;
-    public f32 invMassScaleB = 1.0f;
-    public f32 invInertiaScaleA = 1.0f;
-    public f32 invInertiaScaleB = 1.0f;
-    public f32 maxNormalImpulse = s_MaxF32;
-    public u32 flags = 0u;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -182,20 +165,7 @@ f32 LinearInvMassDot(in VectorSingle d1, in VectorSingle d2, in f32 invMass, in 
 }
 
 ContactSolverMaterialParams MakeContactSolverMaterialParamsFromContact(in Contact c){
-    ContactSolverMaterialParams p;
-    p.surfaceVelocity = c.surfaceVelocity;
-    p.anisotropicFriction = c.anisotropicFriction;
-    p.frictionDirection = c.frictionDirection;
-    p.friction = c.friction;
-    p.staticFriction = c.staticFriction;
-    p.restitution = c.restitution;
-    p.rollingResistance = c.rollingResistance;
-    p.tangentSpeed = c.tangentSpeed;
-    p.invMassScaleA = c.invMassScaleA;
-    p.invMassScaleB = c.invMassScaleB;
-    p.invInertiaScaleA = c.invInertiaScaleA;
-    p.invInertiaScaleB = c.invInertiaScaleB;
-    p.maxNormalImpulse = c.maxNormalImpulse;
+    ContactSolverMaterialParams p = c.material;
     p.flags = c.flags;
     return p;
 }
@@ -203,22 +173,7 @@ ContactSolverMaterialParams MakeContactSolverMaterialParamsFromContact(in Contac
 ContactSolverMaterialParams MakeContactSolverMaterialParamsFromExtraRecord(in Contact c, in ExtraManifoldRecord rec){
     if(!rec.hasMaterialOverride)
         return MakeContactSolverMaterialParamsFromContact(c);
-    ContactSolverMaterialParams p;
-    p.surfaceVelocity = rec.surfaceVelocity;
-    p.anisotropicFriction = rec.anisotropicFriction;
-    p.frictionDirection = rec.frictionDirection;
-    p.friction = rec.friction;
-    p.staticFriction = rec.staticFriction;
-    p.restitution = rec.restitution;
-    p.rollingResistance = rec.rollingResistance;
-    p.tangentSpeed = rec.tangentSpeed;
-    p.invMassScaleA = rec.invMassScaleA;
-    p.invMassScaleB = rec.invMassScaleB;
-    p.invInertiaScaleA = rec.invInertiaScaleA;
-    p.invInertiaScaleB = rec.invInertiaScaleB;
-    p.maxNormalImpulse = rec.maxNormalImpulse;
-    p.flags = rec.flags;
-    return p;
+    return rec.material;
 }
 
 b8 PrepareContactConstraintSetup(

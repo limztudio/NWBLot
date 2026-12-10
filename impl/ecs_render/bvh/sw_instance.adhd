@@ -8,24 +8,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-GpuBuffer<NwbSwBvhInstance> NwbHeapSwBvhInstances(in u32 slot){
-    return GpuBuffer<NwbSwBvhInstance>(slot);
-}
-
 VectorSingle NwbSwBvhTransformPoint(in NwbSwBvhInstance instance, in VectorSingle point){
-    const VectorSingle row0 = VectorSingle(instance.worldToObjectRow0);
-    const VectorSingle row1 = VectorSingle(instance.worldToObjectRow1);
-    const VectorSingle row2 = VectorSingle(instance.worldToObjectRow2);
-    const VectorSingle pt = VectorSingle(point.xyz, 1.0f);
-    return VectorSingle(Dot(row0, pt), Dot(row1, pt), Dot(row2, pt), 0.0f);
+    return NwbTransformPointRows(VectorSingle(instance.worldToObjectRow0), VectorSingle(instance.worldToObjectRow1), VectorSingle(instance.worldToObjectRow2), point);
 }
 
 VectorSingle NwbSwBvhTransformVector(in NwbSwBvhInstance instance, in VectorSingle direction){
-    const VectorSingle row0 = VectorSingle(instance.worldToObjectRow0);
-    const VectorSingle row1 = VectorSingle(instance.worldToObjectRow1);
-    const VectorSingle row2 = VectorSingle(instance.worldToObjectRow2);
-    const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
-    return VectorSingle(Dot(row0.xyz, dir3.xyz), Dot(row1.xyz, dir3.xyz), Dot(row2.xyz, dir3.xyz), 0.0f);
+    return NwbTransformVectorRows(VectorSingle(instance.worldToObjectRow0), VectorSingle(instance.worldToObjectRow1), VectorSingle(instance.worldToObjectRow2), direction);
 }
 
 VectorSingle NwbSwBvhTransformNormal(in NwbSwBvhInstance instance, in VectorSingle objectNormal){

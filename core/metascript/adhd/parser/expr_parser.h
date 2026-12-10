@@ -37,7 +37,7 @@ public:
     [[nodiscard]] Expr* parseExpression(){ return parseAssignment(); }
     [[nodiscard]] Expr* parseTemplateConstantArg(){ return parseBinaryFromPrecedence(1u, true); }
     [[nodiscard]] Expr* parseTemplateConstantArgTail(Expr* left);
-    [[nodiscard]] b8 parseArgumentList(MVector<Expr*>& outArgs);
+    [[nodiscard]] b8 parseArgumentList(MVector<Expr*>& outArgs, usize gpuTargetArgIdx = Limit<usize>::s_Max);
 
 
 private:

@@ -1,0 +1,68 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include <tests/common/gtest_macros.adhd>
+#include <tests/unit/task/gpu/suite.adhd>
+
+[cpp_header("<tests/unit/task/gpu/persistent_state_test_helpers.h>"), cpp_name("::NWB::Tests::GpuPersistentStateUnitHelpers::VerifyAutomaticCrossFramePersistentStateForTexturesBuffersAndByteRanges")]
+extern b8 VerifyAutomaticCrossFramePersistentStateForTexturesBuffersAndByteRanges();
+
+[cpp_header("<tests/unit/task/gpu/persistent_state_test_helpers.h>"), cpp_name("::NWB::Tests::GpuPersistentStateUnitHelpers::VerifyAutomaticCrossFrameMultiQueueConcurrentHandoff")]
+extern b8 VerifyAutomaticCrossFrameMultiQueueConcurrentHandoff();
+
+[cpp_header("<tests/unit/task/gpu/persistent_state_test_helpers.h>"), cpp_name("::NWB::Tests::GpuPersistentStateUnitHelpers::VerifyRejectsUninitializedUnknownReadAndPreservesStateOnUnacceptedAttempt")]
+extern b8 VerifyRejectsUninitializedUnknownReadAndPreservesStateOnUnacceptedAttempt();
+
+[cpp_header("<tests/unit/task/gpu/persistent_state_test_helpers.h>"), cpp_name("::NWB::Tests::GpuPersistentStateUnitHelpers::VerifyAutoEvictsPersistentStateOnResourceDestructionWithoutAba")]
+extern b8 VerifyAutoEvictsPersistentStateOnResourceDestructionWithoutAba();
+
+[cpp_header("<tests/unit/task/gpu/persistent_state_test_helpers.h>"), cpp_name("::NWB::Tests::GpuPersistentStateUnitHelpers::VerifySchedulerLifecycleAttachesDetachesAndClearsPersistentState")]
+extern b8 VerifySchedulerLifecycleAttachesDetachesAndClearsPersistentState();
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+void VerifyGpuPersistentState_TexturesBuffersAndByteRanges(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyAutomaticCrossFramePersistentStateForTexturesBuffersAndByteRanges());
+}
+
+void VerifyGpuPersistentState_MultiQueueConcurrentHandoff(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyAutomaticCrossFrameMultiQueueConcurrentHandoff());
+}
+
+void VerifyGpuPersistentState_RejectsUninitializedUnknownReadAndPreservesState(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    EXPECT_TRUE(VerifyRejectsUninitializedUnknownReadAndPreservesStateOnUnacceptedAttempt());
+}
+
+void VerifyGpuPersistentState_AutoEvictsOnDestructionWithoutAba(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    EXPECT_TRUE(VerifyAutoEvictsPersistentStateOnResourceDestructionWithoutAba());
+}
+
+void VerifyGpuPersistentState_SchedulerLifecycleAttachesDetachesAndClears(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);
+    EXPECT_TRUE(VerifySchedulerLifecycleAttachesDetachesAndClearsPersistentState());
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+NWB_ADHD_GTEST(GpuTaskGraph, AutomaticCrossFramePersistentStateForTexturesBuffersAndByteRanges, VerifyGpuPersistentState_TexturesBuffersAndByteRanges)
+NWB_ADHD_GTEST(GpuTaskGraph, AutomaticCrossFrameMultiQueueConcurrentHandoff, VerifyGpuPersistentState_MultiQueueConcurrentHandoff)
+NWB_ADHD_GTEST(GpuTaskGraph, RejectsUninitializedUnknownReadAndPreservesStateOnUnacceptedAttempt, VerifyGpuPersistentState_RejectsUninitializedUnknownReadAndPreservesState)
+NWB_ADHD_GTEST(GpuTaskGraph, AutoEvictsPersistentStateOnResourceDestructionWithoutAba, VerifyGpuPersistentState_AutoEvictsOnDestructionWithoutAba)
+NWB_ADHD_GTEST(GpuTaskGraph, SchedulerLifecycleAttachesDetachesAndClearsPersistentState, VerifyGpuPersistentState_SchedulerLifecycleAttachesDetachesAndClears)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

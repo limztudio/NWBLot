@@ -32,7 +32,7 @@ The cooker derives face index, units per em, and glyph count from the paired SFN
 
 ## Compact image groups
 
-`FontAtlasGroup::width` and `height` are independent dimensions; neither must be square or a power of two. `channelCount` is 1..4, and tightly interleaved rows contain exactly `width * channelCount` bytes. Each group stores exactly `width * height * channelCount` bytes, without row padding or a mip chain.
+`FontImageGroup::width` and `height` are independent dimensions; neither must be square or a power of two. `channelCount` is 1..4, and tightly interleaved rows contain exactly `width * channelCount` bytes. Each group stores exactly `width * height * channelCount` bytes, without row padding or a mip chain.
 
 Preparation crops guarded occupied bounds across every used channel and removes unused trailing channels. Glyph pixels, SDF spread, and exterior guards remain unchanged without resampling. Glyph coordinates are rebased to the cropped image. Groups may have different dimensions and channel counts.
 

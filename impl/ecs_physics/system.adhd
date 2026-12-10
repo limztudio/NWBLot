@@ -3,6 +3,7 @@
 
 
 #include <impl/physics/snapshot.adhd>
+#include <impl/ecs_mesh/runtime/soft_body_gpu_particles.adhd>
 #include <impl/ecs_physics/debug_draw_types.adhd>
 #include <impl/ecs_physics/subsystem_bridges.adhd>
 
@@ -87,7 +88,7 @@ void CollectSortedComponentPayload<TComp, TOut>(
 }
 
 [system("physics")]
-class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLineProvider{
+class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLineProvider, ISoftBodyGpuParticleProvider{
     private mut World m_world;
     private PhysicsWorld m_physicsWorld;
     private PhysicsGpuDispatcher m_gpuDispatcher;
@@ -156,11 +157,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     private Vector<EcsBodyWakeEvent> m_ecsBodyWakeEvents;
     private Vector<EcsJointBreakEvent> m_ecsJointBreakEvents;
     private Vector<GpuPhysicsEvent> m_gpuResidentEventsScratch;
-    private HashSet<u64> m_prevGpuResidentContactPairs;
-    private HashSet<u64> m_currGpuResidentContactPairs;
-    private HashSet<u64> m_prevGpuResidentSensorPairs;
-    private HashSet<u64> m_currGpuResidentSensorPairs;
-    private Vector<u32> m_pendingCpuWakeBodiesScratch;
+    private PhysicsGpuEventDecoderState m_gpuEventDecoder;
+    private Vector<GpuPhysicsBodyOut> m_gpuAsyncBodyOutScratch;
+    private Vector<u32> m_gpuAsyncBodyIdsScratch;
     private f32 m_accumulator = 0.0f;
     private f32 m_interpolationAlpha = 1.0f;
     private WorldStepStats m_lastStepStats;
@@ -171,6 +170,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     private b8 m_pendingSingleStep = false;
     private b8 m_hasAnyPhysicsParents = false;
     private b8 m_hasActiveInstanceTransformPatches = false;
+    private b8 m_interpolateTransforms = false;
     private b8 m_publishEventsToMessageBus = false;
     private b8 m_publishContinuousEventsToMessageBus = false;
     private b8 m_cfgPublishEventsToMessageBus = false;
@@ -1009,10 +1009,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
 
     public void registerNamedEntity(in Name tag, in EntityID entity){
         if(tag != s_NameNone && entity.valid()){
-            this.m_scopedNames.globalNames.insert_or_assign(tag, entity);
-            const auto scopeIt = this.m_scopedNames.entityToScope.find(entity);
-            if(scopeIt != this.m_scopedNames.entityToScope.end() && scopeIt.value() < cast<u32>(this.m_scopedNames.scopes.size()))
-                this.m_scopedNames.scopes[scopeIt.value()].insert_or_assign(tag, entity);
+            this.m_scopedNames.insertName(tag, entity, true);
             this.m_syncScratch.manualNamedEntities.insert_or_assign(tag, entity);
             this.m_syncScratch.manualNamedEntitiesDirty = true;
             ++this.m_syncScratch.namedEntitiesVersion;
@@ -1021,17 +1018,10 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
 
     public void unregisterNamedEntity(in Name tag){
         if(tag != s_NameNone){
-            this.m_scopedNames.globalNames.erase(tag);
             const auto manualIt = this.m_syncScratch.manualNamedEntities.find(tag);
-            if(manualIt != this.m_syncScratch.manualNamedEntities.end()){
-                const auto scopeIt = this.m_scopedNames.entityToScope.find(manualIt.value());
-                if(scopeIt != this.m_scopedNames.entityToScope.end() && scopeIt.value() < cast<u32>(this.m_scopedNames.scopes.size())){
-                    mut HashMap<Name, EntityID> scopeMap = this.m_scopedNames.scopes[scopeIt.value()];
-                    const auto sIt = scopeMap.find(tag);
-                    if(sIt != scopeMap.end() && sIt.value() == manualIt.value())
-                        scopeMap.erase(tag);
-                }
-            }
+            if(manualIt != this.m_syncScratch.manualNamedEntities.end())
+                this.m_scopedNames.eraseIfMatches(tag, manualIt.value());
+            this.m_scopedNames.index.fallback.erase(tag);
             this.m_syncScratch.manualNamedEntities.erase(tag);
             this.m_syncScratch.manualNamedEntitiesDirty = true;
             ++this.m_syncScratch.namedEntitiesVersion;
@@ -1039,26 +1029,19 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public EntityID findNamedEntity(in Name tag)const{
-        if(tag == s_NameNone)
-            return s_InvalidEntityId;
-        const auto found = this.m_scopedNames.globalNames.find(tag);
-        if(found == this.m_scopedNames.globalNames.end())
-            return s_InvalidEntityId;
-        return found.value();
+        return this.m_scopedNames.findFallback(tag);
     }
 
     public EntityID findNamedEntity(in EntityID requester, in Name tag)const{
-        return ResolveEcsScopedEntityName(this.m_scopedNames, requester, tag);
+        return this.m_scopedNames.resolve(requester, tag);
     }
 
     public u32 allocateEntityNameScope(){
-        const u32 scopeId = cast<u32>(this.m_scopedNames.scopes.size());
-        this.m_scopedNames.scopes.push_back(HashMap<Name, EntityID>());
-        return scopeId;
+        return this.m_scopedNames.allocateScope();
     }
 
     public void assignEntityToNameScope(in EntityID entity, in u32 scopeId){
-        if(!entity.valid() || scopeId >= cast<u32>(this.m_scopedNames.scopes.size()))
+        if(!entity.valid() || !this.m_scopedNames.isValidScope(scopeId))
             return;
         this.m_scopedNames.entityToScope.insert_or_assign(entity, scopeId);
         this.m_syncScratch.manualNamedEntitiesDirty = true;
@@ -1066,17 +1049,15 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public void registerScopedNamedEntity(in u32 scopeId, in Name tag, in EntityID entity){
-        if(scopeId >= cast<u32>(this.m_scopedNames.scopes.size()) || tag == s_NameNone || !entity.valid())
+        if(!this.m_scopedNames.isValidScope(scopeId) || tag == s_NameNone || !entity.valid())
             return;
-        this.m_scopedNames.scopes[scopeId].insert_or_assign(tag, entity);
-        this.m_scopedNames.entityToScope.insert_or_assign(entity, scopeId);
+        this.m_scopedNames.insertScopedName(scopeId, tag, entity, false);
         this.m_syncScratch.manualNamedEntitiesDirty = true;
         ++this.m_syncScratch.namedEntitiesVersion;
     }
 
     public void registerNamedSceneEntities(in InstantiatedSceneEntities sceneEntities){
         const u32 scopeId = this.allocateEntityNameScope();
-        mut HashMap<Name, EntityID> scopeMap = this.m_scopedNames.scopes[scopeId];
         for(usize i = 0u; i < sceneEntities.entities.size(); ++i){
             const EntityID ent = sceneEntities.entities[i];
             if(ent.valid())
@@ -1084,9 +1065,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
         for(in auto kv : sceneEntities.namedEntities){
             if(kv.first != s_NameNone && kv.second.valid()){
-                scopeMap.insert_or_assign(kv.first, kv.second);
-                this.m_scopedNames.entityToScope.insert_or_assign(kv.second, scopeId);
-                this.m_scopedNames.globalNames.insert_or_assign(kv.first, kv.second);
+                this.m_scopedNames.insertScopedName(scopeId, kv.first, kv.second, true);
                 this.m_syncScratch.manualNamedEntities.insert_or_assign(kv.first, kv.second);
             }
         }
@@ -2238,6 +2217,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         if(delta.x == 0.0 && delta.y == 0.0 && delta.z == 0.0)
             return;
 
+        this.syncAllDirtySoftBodiesToCpu();
+
         this.m_physicsWorld.shiftOrigin(delta);
         const VectorSingle negDelta(cast<f32>(-delta.x), cast<f32>(-delta.y), cast<f32>(-delta.z), 0.0f);
         this.m_environmentScratch.shiftOrigin(negDelta);
@@ -2283,6 +2264,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 sb.softBody.shiftOrigin(negDelta);
             }
         );
+        this.m_gpuDispatcher.invalidateAllSoftBodyGpuInstances();
         world.view<FractureComponent>().each(
             lambda[in negDelta](in EntityID entity, mut FractureComponent fc) -> void{
                 fc.cluster.shiftOrigin(negDelta);
@@ -2429,11 +2411,10 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         in WorldDef restoredDef = this.m_physicsWorld.m_def;
         const PhysicsBackendMode restoredBackend = this.m_physicsWorld.m_backendMode;
         const u32 restoredGpuThresh = this.m_physicsWorld.m_gpuDispatchThreshold;
-        const f32 restoredGpuFrac = this.m_physicsWorld.m_gpuWorkloadFraction;
         const b8 restoredWarm = this.m_physicsWorld.m_enableWarmStarting;
         const f32 restoredSplashThreshold = this.m_environmentScratch.splashImpulseThreshold;
         this.m_world.view<PhysicsWorldConfigComponent>().each(
-            lambda[in restoredDef, in restoredBackend, in restoredGpuThresh, in restoredGpuFrac, in restoredWarm, in restoredSplashThreshold](
+            lambda[in restoredDef, in restoredBackend, in restoredGpuThresh, in restoredWarm, in restoredSplashThreshold](
                 in EntityID entity,
                 mut PhysicsWorldConfigComponent cfg
             ) -> void{
@@ -2461,7 +2442,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 cfg.broadPhaseLayerMasks = restoredDef.broadPhaseLayerMasks;
                 cfg.backendMode = restoredBackend;
                 cfg.gpuDispatchThreshold = restoredGpuThresh;
-                cfg.gpuWorkloadFraction = restoredGpuFrac;
                 cfg.enableWarmStarting = restoredWarm;
                 cfg.dirty = false;
             }
@@ -2548,7 +2528,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                             rb.maxAngularVelocity = b.maxAngularVelocity;
                         else
                             rb.maxAngularVelocity = 0.0f;
-                        rb.motionLocks = b.flags & 0x3Fu;
+                        rb.motionLocks = cast<MotionLockFlags>(b.flags & cast<u32>(MotionLockFlags::All));
                         rb.enableSleep = (b.flags & cast<u32>(BodyFlags::EnableSleep)) != 0u;
                         rb.allowFastRotation = (b.flags & cast<u32>(BodyFlags::AllowFastRotation)) != 0u;
                         rb.enableGyroscopicTorque = (b.flags & cast<u32>(BodyFlags::EnableGyroscopicTorque)) != 0u;
@@ -2687,8 +2667,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
 
         Vector<EntityID> sortedIds;
 
+        this.m_syncScratch.fractureChunkEntityToBody.clear();
         for(auto fracIt = this.m_activeFractures.begin(); fracIt != this.m_activeFractures.end(); ++fracIt)
-            DestroyTrackedFractureChunkEntities(this.m_world, fracIt.value());
+            DestroyTrackedFractureChunkEntities(this.m_world, fracIt.value(), this.m_syncScratch.fractureChunkEntityToBody);
         this.m_activeRagdolls.clear();
         this.m_activeFractures.clear();
         CollectSortedEntities<RagdollComponent>(this.m_world, sortedIds);
@@ -2840,6 +2821,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
 
         this.m_syncScratch.softBodySyncStates.clear();
+        this.m_gpuDispatcher.invalidateAllSoftBodyGpuInstances();
         CollectSortedEntities<SoftBodyComponent>(this.m_world, sortedIds);
         for(usize si = 0u; si < sortedIds.size(); ++si){
             const EntityID entity = sortedIds[si];
@@ -2907,7 +2889,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                     this.m_shapeIndexToEntity,
                     tracked
                 );
-                SyncFractureDetachedChunkEntities(this.m_world, this.m_physicsWorld, entity, tracked, fc);
+                SyncFractureDetachedChunkEntities(this.m_world, this.m_physicsWorld, entity, tracked, fc, this.m_syncScratch.fractureChunkEntityToBody);
                 this.m_activeFractures.insert_or_assign(entity, tracked);
             }
             else{
@@ -3096,15 +3078,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return this.m_gpuDispatcher.castShapeBatchGpuDouble(this.m_physicsWorld, queryProxies, inputs, outHits);
     }
 
-    public b8 stepGpuResidentBodies(in f32 dt, in u32 subStepCount, in b8 readbackToWorld){
-        const b8 ok = this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, dt, subStepCount, readbackToWorld, false);
-        if(ok){
-            this.m_lastStepStats = this.m_physicsWorld.lastStepStats();
-            this.m_lastStepTopologyVersion = this.m_physicsWorld.m_topologyVersion;
-        }
-        return ok;
-    }
-
     public void reset(){
         this.m_physicsWorld.clear();
         this.m_gpuDispatcher.invalidateWorldCaches();
@@ -3113,8 +3086,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.clearEventCallbacks();
         this.m_entityRecords.clear();
         this.m_entityJoints.clear();
+        this.m_syncScratch.fractureChunkEntityToBody.clear();
         for(auto fracIt = this.m_activeFractures.begin(); fracIt != this.m_activeFractures.end(); ++fracIt)
-            DestroyTrackedFractureChunkEntities(this.m_world, fracIt.value());
+            DestroyTrackedFractureChunkEntities(this.m_world, fracIt.value(), this.m_syncScratch.fractureChunkEntityToBody);
         this.m_activeRagdolls.clear();
         this.m_activeFractures.clear();
         this.m_environmentScratch = PhysicsEnvironment();
@@ -3132,11 +3106,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_exportCustomPosesScratch.clear();
         this.m_batchExportTargetsScratch.clear();
         this.m_gpuResidentEventsScratch.clear();
-        this.m_prevGpuResidentContactPairs.clear();
-        this.m_currGpuResidentContactPairs.clear();
-        this.m_prevGpuResidentSensorPairs.clear();
-        this.m_currGpuResidentSensorPairs.clear();
-        this.m_pendingCpuWakeBodiesScratch.clear();
+        this.m_gpuEventDecoder.clear();
         this.clearFrameEvents();
         this.m_publishEventsToMessageBus = false;
         this.m_publishContinuousEventsToMessageBus = false;
@@ -3147,13 +3117,69 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_pendingSingleStep = false;
         this.m_hasAnyPhysicsParents = false;
         this.m_hasActiveInstanceTransformPatches = false;
+        this.m_interpolateTransforms = false;
         this.m_activeInstanceTransformPatchMembershipSig = 0u;
         this.m_lastStepStats = WorldStepStats();
         this.m_lastStepMs = 0.0;
         this.m_lastStepTopologyVersion = 0u;
     }
 
-    public b8 syncGpuResidentToWorld(){
+    private void syncAllDirtySoftBodiesToCpu(){
+        if(!this.m_gpuDispatcher.hasAnySoftBodyGpuDirtyCpu())
+            return;
+        mut PhysicsGpuDispatcher gpu = this.m_gpuDispatcher;
+        this.m_world.view<SoftBodyComponent>().each(
+            lambda[mut gpu](in EntityID entity, mut SoftBodyComponent sb) -> void{
+                if(gpu.isSoftBodyGpuDirtyCpu(entity.id))
+                    gpu.syncSoftBodyGpuToCpu(entity.id, sb.softBody);
+            }
+        );
+    }
+
+    public b8 tryResolveSoftBodyGpuParticles(in EntityID entity, mut SoftBodyGpuParticleSourceDesc outDesc)const override{
+        outDesc = SoftBodyGpuParticleSourceDesc();
+        if(!entity.valid() || !this.m_world.alive(entity) || !this.m_world.hasComponent<SoftBodyComponent>(entity))
+            return false;
+        PhysicsSoftBodyGpuParticlesView view;
+        if(!this.m_gpuDispatcher.tryGetSoftBodyGpuParticles(entity.id, view))
+            return false;
+        outDesc.positionBuffer = view.positionBuffer;
+        outDesc.positionBufferHandle = view.positionBufferHandle;
+        outDesc.particleCount = view.particleCount;
+        outDesc.particleOffset = 0u;
+        outDesc.gpuDeformRevision = view.gpuDeformRevision;
+        outDesc.readyToken = view.readyToken;
+        outDesc.worldBoundsMin = view.worldBounds.lowerBound;
+        outDesc.worldBoundsMax = view.worldBounds.upperBound;
+        outDesc.hasWorldBounds = view.hasWorldBounds;
+        return true;
+    }
+
+    public void notifySoftBodyGpuParticlesConsumed(in EntityID entity, in QueueSubmissionToken consumerToken)override{
+        if(entity.valid())
+            this.m_gpuDispatcher.notifySoftBodyGpuParticlesConsumed(entity.id, consumerToken);
+    }
+
+    public b8 syncSoftBodyGpuToCpu(in EntityID entity)override{
+        if(!entity.valid() || !this.m_world.alive(entity) || !this.m_world.hasComponent<SoftBodyComponent>(entity))
+            return true;
+        if(!this.m_gpuDispatcher.isSoftBodyGpuDirtyCpu(entity.id))
+            return true;
+        const Optional<mut SoftBodyComponent> sbOpt = this.m_world.borrowComponent<SoftBodyComponent>(entity);
+        if(!sbOpt.has_value())
+            return true;
+        return this.m_gpuDispatcher.syncSoftBodyGpuToCpu(entity.id, sbOpt.value().softBody);
+    }
+
+    public b8 isGpuResidentDirtyCpu()const{
+        return this.m_gpuDispatcher.isGpuResidentDirtyCpu();
+    }
+
+    public b8 isSoftBodyGpuDirtyCpu(in EntityID entity)const{
+        return entity.valid() && this.m_gpuDispatcher.isSoftBodyGpuDirtyCpu(entity.id);
+    }
+
+    private b8 syncGpuResidentBodiesToWorldOnly(){
         if(!this.m_gpuDispatcher.isGpuResidentDirtyCpu())
             return true;
         this.m_gpuDispatcher.syncGpuResidentToWorld(this.m_physicsWorld);
@@ -3182,7 +3208,26 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
+    public b8 syncGpuResidentToWorld(){
+        this.syncAllDirtySoftBodiesToCpu();
+        return this.syncGpuResidentBodiesToWorldOnly();
+    }
+
+    public void attachUnifiedFrameGraphHost()override{
+        this.m_gpuDispatcher.attachUnifiedFrameGraphHost();
+    }
+
+    public void detachUnifiedFrameGraphHost()override{
+        this.m_gpuDispatcher.detachUnifiedFrameGraphHost();
+    }
+
+    public b8 declarePreRenderSimulationTasks(mut GpuTaskGraph graph)override{
+        return this.m_gpuDispatcher.declarePendingFrameGraphTasks(graph);
+    }
+
     public b8 prepareInstanceTransformPatches()override{
+        if(this.debugDrawEnabled() && this.m_gpuDispatcher.hasPendingFrameGraphTasks())
+            this.m_gpuDispatcher.flushPendingFrameGraphTasksStandalone();
         const u32 residentCount = this.m_gpuDispatcher.liveResidentBodyCount(this.m_physicsWorld);
         const u32 exportCount = cast<u32>(this.m_world.view<GpuRenderTransformExportComponent>().candidateCount());
         const u32 activeCandidates = residentCount + exportCount;
@@ -3197,6 +3242,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<GpuRenderTransformExportComponent>());
         sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<RigidBodyComponent>());
         sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<PhysicsParentComponent>());
+        sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<SceneParentComponent>());
+        sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<LocalTransformComponent>());
         sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<CharacterControllerComponent>());
         sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<VehicleComponent>());
         sig = UpdateFnv64U64(sig, this.m_world.componentMutationVersion<RagdollComponent>());
@@ -3280,6 +3327,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                     packedEntityIds.subspan(idOff, idCnt),
                     this.m_entityRecords,
                     this.m_bodyIndexToEntity,
+                    this.m_syncScratch.fractureChunkEntityToBody,
                     hasAnyPhysicsParents,
                     bodyHandlesTrusted,
                     this.m_physicsWorld,
@@ -3302,7 +3350,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
 
             PhysicsBatchExportTargetInput targetInput;
             targetInput.targetResource = req.instanceBufferResource;
-            targetInput.targetUavSlot = req.instanceBufferUavSlot;
+            targetInput.targetBuffer = req.instanceBuffer;
             targetInput.instanceStrideFloat4 = req.instanceStrideFloat4;
             targetInput.exportMode = exportMode;
             targetInput.baseFloat4Offset = req.baseFloat4Offset;
@@ -3314,6 +3362,10 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         if(this.m_batchExportTargetsScratch.empty())
             return Expected<GpuTaskId>(dependency);
 
+        f32 exportInterpAlpha = 1.0f;
+        if(this.m_interpolateTransforms && this.m_gpuDispatcher.isGpuResidentDirtyCpu())
+            exportInterpAlpha = Clamp(this.m_interpolationAlpha, 0.0f, 1.0f);
+
         GpuTaskId outTaskId;
         if(!this.m_gpuDispatcher.declareBatchExportRenderTransformsTasks(
             graph,
@@ -3324,6 +3376,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             batchIdentityPrefix,
             mergeWithPrevious,
             allowMergeAcrossConsumerFrontier,
+            exportInterpAlpha,
             dependency,
             outTaskId
         ))
@@ -3455,14 +3508,14 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             c.edges[1u].bodyId = bodyIdB;
             c.shapeIdA = shapeIdxA;
             c.shapeIdB = shapeIdxB;
-            c.friction = mu;
-            c.staticFriction = statMu;
-            c.restitution = rest;
-            c.rollingResistance = rollRes;
-            c.tangentSpeed = tanSpd;
-            c.surfaceVelocity = f32x4(surfVel, 0.0f);
-            c.anisotropicFriction = f32x4(anisoFric, 0.0f);
-            c.frictionDirection = f32x4(fDir, 0.0f);
+            c.material.friction = mu;
+            c.material.staticFriction = statMu;
+            c.material.restitution = rest;
+            c.material.rollingResistance = rollRes;
+            c.material.tangentSpeed = tanSpd;
+            c.material.surfaceVelocity = f32x4(surfVel, 0.0f);
+            c.material.anisotropicFriction = f32x4(anisoFric, 0.0f);
+            c.material.frictionDirection = f32x4(fDir, 0.0f);
             c.flags = matFlags;
 
             ContactConstraint cc;
@@ -3612,7 +3665,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         return true;
     }
 
-    private void processGpuResidentStepEvents(in f32 stepDt, in b8 preserveExistingMoveEvents, in b8 processGpuEnvFluids){
+    private void processGpuResidentStepEvents(in f32 stepDt, in b8 preserveExistingMoveEvents, in b8 processGpuEnvFluids, mut b8 outPopulatedMoveEvents){
+        outPopulatedMoveEvents = false;
         this.m_physicsWorld.m_inStep = true;
         if(!preserveExistingMoveEvents)
             this.m_physicsWorld.m_bodyMoveEvents.clear();
@@ -3628,10 +3682,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         this.m_physicsWorld.consumePendingWakeEvents(this.m_physicsWorld.m_bodyWakeEvents);
         this.m_physicsWorld.m_jointBreakEvents.clear();
 
-        this.m_currGpuResidentContactPairs.clear();
-        this.m_currGpuResidentSensorPairs.clear();
-        this.m_pendingCpuWakeBodiesScratch.clear();
-
         const usize gpuFluidCount = Min(this.m_environmentScratch.fluids.size(), this.m_syncScratch.envFluidEntitiesScratch.size());
         if(processGpuEnvFluids && gpuFluidCount > 0u){
             if(this.m_syncScratch.gpuStepFluidSamplesByIdxScratch.size() < gpuFluidCount)
@@ -3639,6 +3689,14 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             for(usize fi = 0u; fi < gpuFluidCount; ++fi)
                 this.m_syncScratch.gpuStepFluidSamplesByIdxScratch[fi].clear();
         }
+
+        const Span<u32> slotToBodyId = this.m_gpuDispatcher.residentSlotToBodyIdSpan();
+        ApplyGpuResidentEventsToWorld(
+            Span<GpuPhysicsEvent>(this.m_gpuResidentEventsScratch),
+            slotToBodyId,
+            this.m_physicsWorld,
+            this.m_gpuEventDecoder
+        );
 
         const b8 overflowNeedsResync = this.m_gpuDispatcher.lastResidentEventBatchHadOverflow();
         b8 hasFallbackPairs = false;
@@ -3648,86 +3706,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         for(usize ei = 0u; ei < this.m_gpuResidentEventsScratch.size(); ++ei){
             in GpuPhysicsEvent ev = this.m_gpuResidentEventsScratch[ei];
             const u32 evType = ev.header.x;
-            if(evType == s_GpuEventContactActive){
-                const u32 sA = ev.header.y;
-                const u32 sB = ev.header.z;
-                u32 loS = sA;
-                u32 hiS = sB;
-                if(sB < sA){
-                    loS = sB;
-                    hiS = sA;
-                }
-                const u64 pairKey = (cast<u64>(loS) << 32u) | cast<u64>(hiS);
-                this.m_currGpuResidentContactPairs.emplace(pairKey);
-            }
-            else if(evType == s_GpuEventSensorOverlap){
-                const u32 sA = ev.header.y;
-                const u32 sB = ev.header.z;
-                u32 sensorId = sA;
-                u32 visitorId = sB;
-                const b8 aIsSensor = (sensorId < this.m_physicsWorld.m_shapes.size() && this.m_physicsWorld.m_shapes[sensorId].isSensor());
-                const b8 bIsSensor = (visitorId < this.m_physicsWorld.m_shapes.size() && this.m_physicsWorld.m_shapes[visitorId].isSensor());
-                if(!aIsSensor && bIsSensor){
-                    sensorId = sB;
-                    visitorId = sA;
-                }
-                else if(aIsSensor && bIsSensor && sB < sA){
-                    sensorId = sB;
-                    visitorId = sA;
-                }
-                const u64 pairKey = (cast<u64>(sensorId) << 32u) | cast<u64>(visitorId);
-                this.m_currGpuResidentSensorPairs.emplace(pairKey);
-            }
-            else if(evType == s_GpuEventContactHit){
-                ContactHitEvent hitEv;
-                hitEv.shapeIdA = this.m_physicsWorld.makeShapeId(ev.header.y);
-                hitEv.shapeIdB = this.m_physicsWorld.makeShapeId(ev.header.z);
-                hitEv.point = ev.pointImpulse;
-                hitEv.normalApproachSpeed = ev.normalApproach;
-                this.m_physicsWorld.m_contactHitEvents.push_back(hitEv);
-            }
-            else if(evType == s_GpuEventJointBreak){
-                const u32 jIdx = ev.header.y;
-                if(jIdx < this.m_physicsWorld.m_joints.size() && this.m_physicsWorld.m_joints[jIdx].alive()){
-                    in Joint jRef = this.m_physicsWorld.m_joints[jIdx];
-                    JointBreakEvent jbEv;
-                    jbEv.jointId = this.m_physicsWorld.makeJointId(jIdx);
-                    jbEv.bodyIdA = this.m_physicsWorld.makeBodyId(jRef.edges[0u].bodyId);
-                    jbEv.bodyIdB = this.m_physicsWorld.makeBodyId(jRef.edges[1u].bodyId);
-                    jbEv.userData = jRef.userData;
-                    jbEv.peakForce = ev.pointImpulse.w;
-                    jbEv.peakTorque = ev.normalApproach.w;
-                    this.m_physicsWorld.m_jointBreakEvents.push_back(jbEv);
-                    this.m_physicsWorld.destroyJointInternal(jIdx);
-                }
-            }
-            else if(evType == s_GpuEventBodySleep){
-                const u32 bodyId = this.m_gpuDispatcher.residentBodyIdAtSlot(ev.header.y);
-                if(bodyId < this.m_physicsWorld.m_bodies.size() && this.m_physicsWorld.m_bodies[bodyId].alive){
-                    BodyWakeEvent sleepEv;
-                    sleepEv.bodyId = this.m_physicsWorld.makeBodyId(bodyId);
-                    sleepEv.userData = this.m_physicsWorld.m_bodies[bodyId].userData;
-                    sleepEv.awake = false;
-                    this.m_physicsWorld.m_bodyWakeEvents.push_back(sleepEv);
-                }
-            }
-            else if(evType == s_GpuEventBodyWake){
-                if((ev.header.w & s_GpuEventFlagCpuSleepWake) != 0u){
-                    this.m_pendingCpuWakeBodiesScratch.push_back(ev.header.y);
-                }
-                else{
-                    const u32 bodyId = this.m_gpuDispatcher.residentBodyIdAtSlot(ev.header.y);
-                    if(bodyId < this.m_physicsWorld.m_bodies.size() && this.m_physicsWorld.m_bodies[bodyId].alive){
-                        BodyWakeEvent wakeEv;
-                        wakeEv.bodyId = this.m_physicsWorld.makeBodyId(bodyId);
-                        wakeEv.userData = this.m_physicsWorld.m_bodies[bodyId].userData;
-                        wakeEv.awake = true;
-                        this.m_physicsWorld.m_bodyWakeEvents.push_back(wakeEv);
-                    }
-                }
-            }
-            else if(evType == s_GpuEventFluidSplash){
-                const u32 bodyId = this.m_gpuDispatcher.residentBodyIdAtSlot(ev.header.y);
+            if(evType == s_GpuEventFluidSplash){
+                const u32 bodyId = ResolvePhysicsGpuResidentBodyId(slotToBodyId, ev.header.y);
                 const u32 fluidIdx = ev.header.z;
                 if(
                     processGpuEnvFluids
@@ -3767,62 +3747,6 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             }
         }
 
-        for(in u64 k : this.m_currGpuResidentContactPairs){
-            const u32 loS = cast<u32>((k >> 32u) & 0xffffffffu);
-            const u32 hiS = cast<u32>(k & 0xffffffffu);
-            if(this.m_prevGpuResidentContactPairs.find(k) == this.m_prevGpuResidentContactPairs.end()){
-                ContactBeginTouchEvent ev;
-                ev.shapeIdA = this.m_physicsWorld.makeShapeId(loS);
-                ev.shapeIdB = this.m_physicsWorld.makeShapeId(hiS);
-                this.m_physicsWorld.m_contactBeginEvents.push_back(ev);
-            }
-            else{
-                ContactPersistEvent ev;
-                ev.shapeIdA = this.m_physicsWorld.makeShapeId(loS);
-                ev.shapeIdB = this.m_physicsWorld.makeShapeId(hiS);
-                this.m_physicsWorld.m_contactPersistEvents.push_back(ev);
-            }
-        }
-        for(in u64 k : this.m_prevGpuResidentContactPairs){
-            if(this.m_currGpuResidentContactPairs.find(k) == this.m_currGpuResidentContactPairs.end()){
-                const u32 loS = cast<u32>((k >> 32u) & 0xffffffffu);
-                const u32 hiS = cast<u32>(k & 0xffffffffu);
-                ContactEndTouchEvent ev;
-                ev.shapeIdA = this.m_physicsWorld.makeShapeId(loS);
-                ev.shapeIdB = this.m_physicsWorld.makeShapeId(hiS);
-                this.m_physicsWorld.m_contactEndEvents.push_back(ev);
-            }
-        }
-        this.m_prevGpuResidentContactPairs.swap(this.m_currGpuResidentContactPairs);
-
-        for(in u64 k : this.m_currGpuResidentSensorPairs){
-            const u32 sId = cast<u32>((k >> 32u) & 0xffffffffu);
-            const u32 vId = cast<u32>(k & 0xffffffffu);
-            if(this.m_prevGpuResidentSensorPairs.find(k) == this.m_prevGpuResidentSensorPairs.end()){
-                SensorBeginTouchEvent ev;
-                ev.sensorShapeId = this.m_physicsWorld.makeShapeId(sId);
-                ev.visitorShapeId = this.m_physicsWorld.makeShapeId(vId);
-                this.m_physicsWorld.m_sensorBeginEvents.push_back(ev);
-            }
-            else{
-                SensorStayEvent ev;
-                ev.sensorShapeId = this.m_physicsWorld.makeShapeId(sId);
-                ev.visitorShapeId = this.m_physicsWorld.makeShapeId(vId);
-                this.m_physicsWorld.m_sensorStayEvents.push_back(ev);
-            }
-        }
-        for(in u64 k : this.m_prevGpuResidentSensorPairs){
-            if(this.m_currGpuResidentSensorPairs.find(k) == this.m_currGpuResidentSensorPairs.end()){
-                const u32 sId = cast<u32>((k >> 32u) & 0xffffffffu);
-                const u32 vId = cast<u32>(k & 0xffffffffu);
-                SensorEndTouchEvent ev;
-                ev.sensorShapeId = this.m_physicsWorld.makeShapeId(sId);
-                ev.visitorShapeId = this.m_physicsWorld.makeShapeId(vId);
-                this.m_physicsWorld.m_sensorEndEvents.push_back(ev);
-            }
-        }
-        this.m_prevGpuResidentSensorPairs.swap(this.m_currGpuResidentSensorPairs);
-
         if(processGpuEnvFluids && (gpuFluidCount > 0u || !this.m_syncScratch.ecsFluidImmersionState.empty() || !this.m_syncScratch.activeFluidEntitiesById.empty())){
             this.m_syncScratch.seenFluidIdsThisStep.clear();
             this.m_syncScratch.ecsFluidSplashScratch.clear();
@@ -3847,12 +3771,11 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             FinalizeEcsFluidStepEvents(this.m_bodyIndexToEntity, this.m_syncScratch);
         }
 
-        const b8 wantGpuBodyMoveEvents = !preserveExistingMoveEvents && (this.m_onBodyMove.has_value() || (this.publishEventsToMessageBus() && this.publishContinuousEventsToMessageBus()));
         this.m_physicsWorld.m_inStep = false;
-        if(!this.m_pendingCpuWakeBodiesScratch.empty() || hasFallbackPairs || overflowNeedsResync || wantGpuBodyMoveEvents){
-            this.syncGpuResidentToWorld();
-            for(usize wi = 0u; wi < this.m_pendingCpuWakeBodiesScratch.size(); ++wi){
-                const u32 wakeBodyId = this.m_pendingCpuWakeBodiesScratch[wi];
+        if(!this.m_gpuEventDecoder.pendingCpuWakeBodies.empty() || hasFallbackPairs || overflowNeedsResync){
+            this.syncGpuResidentBodiesToWorldOnly();
+            for(usize wi = 0u; wi < this.m_gpuEventDecoder.pendingCpuWakeBodies.size(); ++wi){
+                const u32 wakeBodyId = this.m_gpuEventDecoder.pendingCpuWakeBodies[wi];
                 if(wakeBodyId < this.m_physicsWorld.m_bodies.size() && this.m_physicsWorld.m_bodies[wakeBodyId].alive)
                     this.m_physicsWorld.wakeBody(this.m_physicsWorld.makeBodyId(wakeBodyId));
             }
@@ -3868,7 +3791,9 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 ++this.m_physicsWorld.m_poseMutationVersion;
                 this.m_physicsWorld.m_cpuBroadphaseDirty = true;
             }
-            if(anyMoved || wantGpuBodyMoveEvents){
+            const b8 wantMoveEvents = !preserveExistingMoveEvents && (this.m_onBodyMove.has_value() || (this.publishEventsToMessageBus() && this.publishContinuousEventsToMessageBus()));
+            if(anyMoved || wantMoveEvents){
+                outPopulatedMoveEvents = true;
                 if(!preserveExistingMoveEvents)
                     this.m_physicsWorld.m_bodyMoveEvents.clear();
                 in Vector<BodySim> awakeSims = this.m_physicsWorld.m_solverSets[s_AwakeSetIndex].sims;
@@ -3920,6 +3845,42 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         }
     }
 
+    private void pollGpuResidentAsyncBodyMoveEvents(){
+        if(!this.m_gpuDispatcher.pollGpuResidentAsyncBodyOut(this.m_gpuAsyncBodyOutScratch, this.m_gpuAsyncBodyIdsScratch))
+            return;
+        this.m_physicsWorld.m_bodyMoveEvents.clear();
+        const usize count = Min(this.m_gpuAsyncBodyOutScratch.size(), this.m_gpuAsyncBodyIdsScratch.size());
+        this.m_physicsWorld.m_bodyMoveEvents.reserve(count);
+        for(usize i = 0u; i < count; ++i){
+            const u32 bodyId = this.m_gpuAsyncBodyIdsScratch[i];
+            if(bodyId >= this.m_physicsWorld.m_bodies.size())
+                continue;
+            mut Body body = this.m_physicsWorld.m_bodies[bodyId];
+            if(!body.alive || body.type != BodyType::Dynamic)
+                continue;
+            if(body.setIndex >= this.m_physicsWorld.m_solverSets.size())
+                continue;
+            in SolverSet setRef = this.m_physicsWorld.m_solverSets[body.setIndex];
+            if(body.localIndex >= setRef.sims.size())
+                continue;
+            in BodySim sim = setRef.sims[body.localIndex];
+            in GpuPhysicsBodyOut bo = this.m_gpuAsyncBodyOutScratch[i];
+            const VectorSingle newCenter(bo.positionSleepTime.x, bo.positionSleepTime.y, bo.positionSleepTime.z, 0.0f);
+            const VectorSingle newRot = SafeNormalizeQuat(VectorSingle(bo.rotation));
+            const VectorSingle newPos = newCenter - Vector3Rotate(VectorSingle(sim.localCenterMinExtent, 0.0f), newRot);
+
+            BodyMoveEvent moveEv;
+            moveEv.bodyId = this.m_physicsWorld.makeBodyId(bodyId);
+            moveEv.positionFlags = f32x3_u32(newPos, 0u);
+            moveEv.rotation = f32x4(newRot.x, newRot.y, newRot.z, newRot.w);
+            moveEv.userData = body.userData;
+            if((bo.flags & cast<u32>(BodyFlags::GpuSleeping)) != 0u)
+                moveEv.setFellAsleep(true);
+            body.bodyMoveIndex = cast<u32>(this.m_physicsWorld.m_bodyMoveEvents.size());
+            this.m_physicsWorld.m_bodyMoveEvents.push_back(moveEv);
+        }
+    }
+
     public b8 pollGpuResidentEvents(mut Vector<GpuPhysicsEvent> outEvents){
         return this.m_gpuDispatcher.pollGpuResidentEvents(outEvents);
     }
@@ -3929,17 +3890,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public b8 stepGpuBulletToiResident(in f32 dt){
-        return this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, dt, false);
-    }
-
-    public b8 stepSoftBodyGpu(
-        mut SoftBody softBody,
-        in Optional<in PhysicsEnvironment> env,
-        in f32 dt,
-        in b8 readbackToSoftBody,
-        mut Aabb3D outWorldAabb
-    ){
-        return this.m_gpuDispatcher.stepSoftBodyGpu(softBody, this.m_physicsWorld, env, dt, readbackToSoftBody, outWorldAabb, false);
+        return this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, dt, PhysicsResidentBodyOutReadbackMode::None);
     }
 
     public b8 applyEnvironmentGpu(in PhysicsEnvironment env, in f32 dt){
@@ -3968,7 +3919,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             && this.m_gpuDispatcher.isReady()
         ;
         if(canUseGpu){
-            if(this.m_gpuDispatcher.applyExplosionDefGpu(this.m_physicsWorld, def, false))
+            if(this.m_gpuDispatcher.applyExplosionDefGpu(this.m_physicsWorld, def))
                 return true;
         }
         if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
@@ -3998,6 +3949,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
     }
 
     public Expected<void, CpuTaskAdmissionError> update(mut World world, in f32 delta)override{
+        if(this.m_gpuDispatcher.hasPendingFrameGraphTasks())
+            this.m_gpuDispatcher.flushPendingFrameGraphTasksStandalone();
         ClearDestroyedSlotOwners(this.m_syncScratch);
         this.clearFrameEvents();
 
@@ -4091,6 +4044,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             this.m_activeFractures,
             this.m_bodyIndexToEntity,
             this.m_shapeIndexToEntity,
+            this.m_syncScratch.fractureChunkEntityToBody,
             this.m_syncScratch.deadRagdolls
         );
 
@@ -4141,6 +4095,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             ++plannedSteps;
         }
 
+        this.m_interpolateTransforms = interpolateTransforms;
         const b8 useCollectedEnv = plannedSteps > 1u;
         const b8 gpuResidentBaseEligible =
             this.m_physicsWorld.m_def.gpuResidentMode
@@ -4149,23 +4104,21 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
         ;
         b8 gpuResidentNoReadbackEligible =
             gpuResidentBaseEligible
-            && !hasDrivenKinematic
-            && !hasAnyPhysicsParents
-            && !interpolateTransforms
+            && !this.m_syncScratch.cachedHasDynamicBodyWithParent
         ;
         if(gpuResidentNoReadbackEligible){
-            const b8 hasAnyActiveSubsystems =
+            if(
                 HasAnyEnabledEcsComponent<CharacterControllerComponent>(world)
                 || HasAnyEnabledEcsComponent<VehicleComponent>(world)
-                || HasAnyEnabledEcsComponent<ArticulationComponent>(world)
-                || HasAnyEnabledEcsComponent<RagdollComponent>(world)
-                || HasAnyEnabledEcsComponent<SoftBodyComponent>(world)
-                || HasAnyEnabledEcsComponent<FractureComponent>(world)
-            ;
-            if(hasAnyActiveSubsystems)
+                || !AllEnabledFracturesGpuCoexistEligible(world, this.m_physicsWorld)
+                || !AllEnabledRagdollsGpuCoexistEligible(world)
+                || !AllEnabledArticulationsGpuCoexistEligible(world)
+            )
                 gpuResidentNoReadbackEligible = false;
         }
+        const b8 wantSoftBodyImpactEvents = this.m_onSoftBodyImpact.has_value() || this.publishEventsToMessageBus();
         b8 hasAnyEnvEntities = false;
+        b8 allEnvGpuSupported = true;
         if(useCollectedEnv || gpuResidentNoReadbackEligible){
             const auto fluidCheckView = world.view<FluidVolumeComponent>();
             const auto fieldCheckView = world.view<ForceFieldComponent>();
@@ -4189,14 +4142,16 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                         }
                     }
                 }
-                if(!allFluidsGpuSupported || !allFieldsGpuSupported)
+                allEnvGpuSupported = allFluidsGpuSupported && allFieldsGpuSupported;
+                if(!allEnvGpuSupported)
                     gpuResidentNoReadbackEligible = false;
             }
         }
+        if(gpuResidentNoReadbackEligible && !AllEnabledSoftBodiesGpuCoexistEligible(world, wantSoftBodyImpactEvents, allEnvGpuSupported))
+            gpuResidentNoReadbackEligible = false;
         const b8 gpuResidentHybridEligible = gpuResidentBaseEligible && !gpuResidentNoReadbackEligible;
         const b8 gpuResidentNoReadbackActive = gpuResidentNoReadbackEligible && this.m_gpuDispatcher.isReady();
         const b8 gpuResidentHybridActive = gpuResidentHybridEligible && this.m_gpuDispatcher.isReady();
-        const b8 wantSoftBodyImpactEvents = this.m_onSoftBodyImpact.has_value() || this.publishEventsToMessageBus();
         if(useCollectedEnv || (gpuResidentNoReadbackEligible && hasAnyEnvEntities)){
             if(useCollectedEnv && hasDrivenKinematic)
                 SnapshotDrivenKinematicTargets(this.m_physicsWorld, this.m_syncScratch.drivenKinematicEntries, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache, this.m_syncScratch.kinematicTargets);
@@ -4211,10 +4166,8 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             this.m_syncScratch.envFluidStepScratch.clear();
             this.m_syncScratch.envForceFieldStepScratch.clear();
         }
-        if(!gpuResidentBaseEligible){
-            this.m_prevGpuResidentContactPairs.clear();
-            this.m_prevGpuResidentSensorPairs.clear();
-        }
+        if(!gpuResidentBaseEligible)
+            this.m_gpuEventDecoder.clearPairs();
         if(!gpuResidentNoReadbackEligible && this.m_gpuDispatcher.isGpuResidentDirtyCpu())
             this.syncGpuResidentToWorld();
 
@@ -4229,11 +4182,58 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             const b8 isFinalStep = ((stepsExecuted + 1u) == plannedSteps);
             if(isFinalStep && !gpuResidentNoReadbackEligible)
                 PreparePrevEcsBodyTransformSnapshots(this.m_physicsWorld, this.bodyMoveEvents(), this.m_syncScratch.dirtyPrevSnapshotBodyIndices, this.m_syncScratch.snapshotBodyStamps, this.m_syncScratch.snapshotStamp, this.m_bodyTransformSnapshots, this.m_bodyTransformSnapshotMeta);
+            b8 usedResidentKinematicPatch = false;
             if(hasDrivenKinematic){
-                if(plannedSteps <= 1u)
-                    ApplyKinematicTargetsFromEcs(this.m_syncScratch.drivenKinematicEntries, fixedDt, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache, this.m_physicsWorld);
-                else
-                    ApplyInterpolatedKinematicTargets(this.m_syncScratch.kinematicTargets, stepsExecuted, plannedSteps, fixedDt, this.m_physicsWorld);
+                const b8 canPatchLiveResidentKinematics =
+                    gpuResidentNoReadbackActive
+                    && this.m_gpuDispatcher.hasAnyLiveResidentBodies(this.m_physicsWorld)
+                    && !DrivenKinematicsHaveSleepingJointNeighbor(this.m_syncScratch.drivenKinematicEntries, this.m_physicsWorld)
+                ;
+                if(canPatchLiveResidentKinematics){
+                    b8 kinFallbackNeeded = false;
+                    StageResidentKinematicVelocityPatches(
+                        this.m_syncScratch.drivenKinematicEntries,
+                        this.m_syncScratch.kinematicTargets,
+                        plannedSteps > 1u,
+                        stepsExecuted,
+                        plannedSteps,
+                        fixedDt,
+                        hasAnyPhysicsParents,
+                        this.m_gpuDispatcher,
+                        world,
+                        this.m_syncScratch.writeBackPoseCache,
+                        this.m_physicsWorld,
+                        this.m_syncScratch.residentKinematicPatchesScratch,
+                        kinFallbackNeeded
+                    );
+                    if(!kinFallbackNeeded){
+                        if(!this.m_syncScratch.residentKinematicPatchesScratch.empty()){
+                            this.m_gpuDispatcher.queueResidentKinematicVelocityPatches(
+                                Span<GpuPhysicsKinematicVelocityPatch>(
+                                    this.m_syncScratch.residentKinematicPatchesScratch.data(),
+                                    this.m_syncScratch.residentKinematicPatchesScratch.size()
+                                )
+                            );
+                        }
+                        usedResidentKinematicPatch = true;
+                    }
+                    else{
+                        if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
+                            this.syncGpuResidentToWorld();
+                        if(plannedSteps <= 1u)
+                            ApplyKinematicTargetsFromEcs(this.m_syncScratch.drivenKinematicEntries, fixedDt, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache, this.m_physicsWorld);
+                        else
+                            ApplyInterpolatedKinematicTargets(this.m_syncScratch.kinematicTargets, stepsExecuted, plannedSteps, fixedDt, this.m_physicsWorld);
+                    }
+                }
+                else{
+                    if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
+                        this.syncGpuResidentToWorld();
+                    if(plannedSteps <= 1u)
+                        ApplyKinematicTargetsFromEcs(this.m_syncScratch.drivenKinematicEntries, fixedDt, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache, this.m_physicsWorld);
+                    else
+                        ApplyInterpolatedKinematicTargets(this.m_syncScratch.kinematicTargets, stepsExecuted, plannedSteps, fixedDt, this.m_physicsWorld);
+                }
             }
             if(this.m_preStepCallback.has_value())
                 this.m_preStepCallback.value()(world, this.m_physicsWorld, fixedDt);
@@ -4277,27 +4277,51 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 }
             }
             const b8 hasBullets = (this.m_physicsWorld.m_bulletBodyCount > 0u);
-            if(gpuResidentNoReadbackActive && gpuEnvOk && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, false, false)){
-                usedGpuResidentNoReadback = true;
-                this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt, false);
-                if(this.m_gpuDispatcher.pollGpuResidentEvents(this.m_gpuResidentEventsScratch))
-                    this.processGpuResidentStepEvents(fixedDt, false, true);
+            const b8 wantGpuBodyMoveEvents = this.m_onBodyMove.has_value() || (this.publishEventsToMessageBus() && this.publishContinuousEventsToMessageBus());
+            PhysicsResidentBodyOutReadbackMode zeroRbBodyMode = PhysicsResidentBodyOutReadbackMode::None;
+            if(wantGpuBodyMoveEvents)
+                zeroRbBodyMode = PhysicsResidentBodyOutReadbackMode::AsyncRing;
+            PhysicsResidentBodyOutReadbackMode hybridStepMode = PhysicsResidentBodyOutReadbackMode::SyncImmediate;
+            PhysicsResidentBodyOutReadbackMode hybridToiMode = PhysicsResidentBodyOutReadbackMode::None;
+            if(hasBullets){
+                hybridStepMode = PhysicsResidentBodyOutReadbackMode::None;
+                hybridToiMode = PhysicsResidentBodyOutReadbackMode::SyncImmediate;
             }
-            else if(gpuResidentHybridActive && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, false, !hasBullets)){
+            if(gpuResidentNoReadbackActive && gpuEnvOk && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, zeroRbBodyMode)){
+                usedGpuResidentNoReadback = true;
+                this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt, zeroRbBodyMode);
+                if(hasDrivenKinematic)
+                    AdvanceDrivenKinematicBodySimsAfterGpuStep(this.m_syncScratch.drivenKinematicEntries, fixedDt, subStepCount, this.m_physicsWorld);
+                b8 populatedMoveEvents = false;
+                if(this.m_gpuDispatcher.pollGpuResidentEvents(this.m_gpuResidentEventsScratch))
+                    this.processGpuResidentStepEvents(fixedDt, false, true, populatedMoveEvents);
+                else if(wantGpuBodyMoveEvents)
+                    this.m_physicsWorld.m_bodyMoveEvents.clear();
+                if(wantGpuBodyMoveEvents && !populatedMoveEvents)
+                    this.pollGpuResidentAsyncBodyMoveEvents();
+            }
+            else if(gpuResidentHybridActive && this.m_gpuDispatcher.stepGpuResidentBodies(this.m_physicsWorld, fixedDt, subStepCount, hybridStepMode)){
                 usedGpuResidentNoReadback = false;
                 this.m_gpuDispatcher.clearEnvSplashPending();
-                this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt, hasBullets);
+                this.m_gpuDispatcher.stepGpuBulletToiResident(this.m_physicsWorld, fixedDt, hybridToiMode);
                 this.m_physicsWorld.m_bodyMoveEvents.clear();
+                b8 populatedMoveEvents = false;
                 if(this.m_gpuDispatcher.syncGpuResidentToWorldAndReadbackEvents(this.m_physicsWorld, this.m_gpuResidentEventsScratch))
-                    this.processGpuResidentStepEvents(fixedDt, true, false);
+                    this.processGpuResidentStepEvents(fixedDt, true, false, populatedMoveEvents);
             }
             else{
                 usedGpuResidentNoReadback = false;
-                this.m_prevGpuResidentContactPairs.clear();
-                this.m_prevGpuResidentSensorPairs.clear();
+                this.m_gpuEventDecoder.clearPairs();
                 this.m_gpuDispatcher.clearEnvSplashPending();
+                this.m_gpuDispatcher.clearPendingResidentKinematicPatches();
                 if(this.m_gpuDispatcher.isGpuResidentDirtyCpu())
                     this.m_gpuDispatcher.syncGpuResidentToWorld(this.m_physicsWorld);
+                if(hasDrivenKinematic && usedResidentKinematicPatch){
+                    if(plannedSteps <= 1u)
+                        ApplyKinematicTargetsFromEcs(this.m_syncScratch.drivenKinematicEntries, fixedDt, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache, this.m_physicsWorld);
+                    else
+                        ApplyInterpolatedKinematicTargets(this.m_syncScratch.kinematicTargets, stepsExecuted, plannedSteps, fixedDt, this.m_physicsWorld);
+                }
                 if(gpuResidentNoReadbackActive){
                     if(!this.m_environmentScratch.fluids.empty() || !this.m_environmentScratch.forceFields.empty()){
                         this.m_syncScratch.seenFluidIdsThisStep.clear();
@@ -4318,6 +4342,7 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
             ProcessEcsFracturePostStepHits(
                 world,
                 this.m_physicsWorld,
+                this.m_gpuDispatcher,
                 this.m_bodyIndexToEntity,
                 this.m_shapeIndexToEntity,
                 this.m_activeFractures,
@@ -4364,23 +4389,51 @@ class PhysicsSystem : IGpuTaskGraphInstanceTransformPatchContributor, IDebugLine
                 if(interpolateTransforms)
                     ApplyInterpolatedCharacterTransformsToEcs(this.m_syncScratch.characterSyncStates, this.m_interpolationAlpha, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache);
             }
+            else if(HasAnyEnabledEcsComponent<ArticulationComponent>(world)){
+                WriteBackEcsArticulationPoses(
+                    this.m_physicsWorld,
+                    this.m_scopedNames,
+                    this.m_bodyIndexToEntity,
+                    interpolateTransforms,
+                    this.m_interpolationAlpha,
+                    true,
+                    hasAnyPhysicsParents,
+                    world,
+                    this.m_syncScratch
+                );
+            }
         }
         else{
             this.m_physicsWorld.consumePendingEndEvents(this.m_frameContactEndEvents, this.m_frameSensorEndEvents);
             this.m_physicsWorld.consumePendingWakeEvents(this.m_frameBodyWakeEvents);
-            if(interpolateTransforms && !this.m_gpuDispatcher.isGpuResidentDirtyCpu()){
-                ApplyInterpolatedRenderTransformsToEcs(
-                    this.m_physicsWorld,
-                    this.m_bodyIndexToEntity,
-                    hasAnyPhysicsParents,
-                    this.m_interpolationAlpha,
-                    this.m_bodyTransformSnapshots,
-                    this.m_bodyTransformSnapshotMeta,
-                    world,
-                    this.m_syncScratch
-                );
-                ApplyInterpolatedCharacterTransformsToEcs(this.m_syncScratch.characterSyncStates, this.m_interpolationAlpha, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache);
-                this.writeBackSubsystemPoses(true, this.m_interpolationAlpha, false, hasAnyPhysicsParents, world);
+            if(interpolateTransforms){
+                if(!this.m_gpuDispatcher.isGpuResidentDirtyCpu()){
+                    ApplyInterpolatedRenderTransformsToEcs(
+                        this.m_physicsWorld,
+                        this.m_bodyIndexToEntity,
+                        hasAnyPhysicsParents,
+                        this.m_interpolationAlpha,
+                        this.m_bodyTransformSnapshots,
+                        this.m_bodyTransformSnapshotMeta,
+                        world,
+                        this.m_syncScratch
+                    );
+                    ApplyInterpolatedCharacterTransformsToEcs(this.m_syncScratch.characterSyncStates, this.m_interpolationAlpha, hasAnyPhysicsParents, world, this.m_syncScratch.writeBackPoseCache);
+                    this.writeBackSubsystemPoses(true, this.m_interpolationAlpha, false, hasAnyPhysicsParents, world);
+                }
+                else if(HasAnyEnabledEcsComponent<ArticulationComponent>(world)){
+                    WriteBackEcsArticulationPoses(
+                        this.m_physicsWorld,
+                        this.m_scopedNames,
+                        this.m_bodyIndexToEntity,
+                        true,
+                        this.m_interpolationAlpha,
+                        false,
+                        hasAnyPhysicsParents,
+                        world,
+                        this.m_syncScratch
+                    );
+                }
             }
         }
 

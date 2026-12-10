@@ -92,13 +92,13 @@ void VerifyFanIn(in usize uniqueDependencyCount, in usize repetitionCount){
         releaseRoot.store(true, MemoryOrder::release);
     });
 
-    const auto completedTaskAdmission = scheduler.submit(lambda[]() -> void{});
+    const auto completedTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[]() -> void{});
     ASSERT_TRUE(completedTaskAdmission.has_value());
     const CpuTaskHandle completed = completedTaskAdmission.value();
     ASSERT_TRUE(completed.valid());
     scheduler.wait(completed);
 
-    const auto cpuTaskAdmission = scheduler.submit(lambda[mut rootEntered, mut releaseRoot, mut rootExpired]() -> void{
+    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut rootEntered, mut releaseRoot, mut rootExpired]() -> void{
         rootEntered.store(true, MemoryOrder::release);
         if(!WaitUntil(releaseRoot, s_FanInGateTimeoutMS)){
             rootExpired.store(true, MemoryOrder::release);
@@ -116,7 +116,7 @@ void VerifyFanIn(in usize uniqueDependencyCount, in usize repetitionCount){
     tasks.reserve(uniqueDependencyCount);
     dependencies.reserve(uniqueDependencyCount * repetitionCount + 2u);
     for(usize index = 0u; index < uniqueDependencyCount; ++index){
-        const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut dependencyInvocations, mut dependencyCompletionCount, in index]() -> void{
+        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut dependencyInvocations, mut dependencyCompletionCount, in index]() -> void{
             ++dependencyInvocations[index];
             dependencyCompletionCount.fetch_add(1u, MemoryOrder::release);
         }, root);
@@ -135,7 +135,7 @@ void VerifyFanIn(in usize uniqueDependencyCount, in usize repetitionCount){
     dependencies.push_back(CpuTaskHandle());
 
     const CpuTaskOptions joinOptions = CpuTaskOptions();
-    const auto thirdCpuTaskAdmission = scheduler.submit(lambda[mut dependencyCompletionCount, mut completionCountObservedByJoin, mut joinInvocationCount]() -> void{
+    const auto thirdCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut dependencyCompletionCount, mut completionCountObservedByJoin, mut joinInvocationCount]() -> void{
         completionCountObservedByJoin.store(dependencyCompletionCount.load(MemoryOrder::acquire), MemoryOrder::release);
         joinInvocationCount.fetch_add(1u, MemoryOrder::release);
     }, joinOptions, dependencies.data(), dependencies.size());
@@ -171,9 +171,9 @@ void Produce(mut CpuTaskScheduler scheduler, mut CpuTaskScope scope, mut Produce
         const u32 slot = (producer * s_MpmcTasksPerProducer + task) * 4u;
         auto callback = lambda[mut scheduler, mut state, in slot]() -> void{
             state.visits[slot].fetch_add(1u, MemoryOrder::relaxed);
-            const auto cpuTaskAdmission = scheduler.submit(lambda[mut scheduler, mut state, in slot]() -> void{
+            const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut scheduler, mut state, in slot]() -> void{
                 state.visits[slot + 1u].fetch_add(1u, MemoryOrder::relaxed);
-                const auto secondCpuTaskAdmission = scheduler.submit(lambda[mut state, in slot]() -> void{
+                const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut state, in slot]() -> void{
                     state.visits[slot + 2u].fetch_add(1u, MemoryOrder::relaxed);
                 });
                 if(!secondCpuTaskAdmission.has_value() || !secondCpuTaskAdmission.value().valid()){
@@ -189,10 +189,10 @@ void Produce(mut CpuTaskScheduler scheduler, mut CpuTaskScope scope, mut Produce
         options.priority = cast<CpuTaskPriorityEnum>((task / 3u) % 3u);
         Expected<CpuTaskHandle, CpuTaskAdmissionErrorEnum> thirdCpuTaskAdmission = MakeUnexpected(CpuTaskAdmissionError::Aborting);
         if(task % 2u == 0u){
-            thirdCpuTaskAdmission = scope.submit(callback, options);
+            thirdCpuTaskAdmission = SubmitCpuTaskForTest(scope, callback, options);
         }
         else{
-            thirdCpuTaskAdmission = scheduler.submit(callback, options);
+            thirdCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, callback, options);
         }
         if(!thirdCpuTaskAdmission.has_value()){
             state.rejected.store(true, MemoryOrder::release);
@@ -226,7 +226,7 @@ void Produce(mut CpuTaskScheduler scheduler, mut CpuTaskScope scope, mut Produce
     for(u32 task = 0u; task < s_MpmcTasksPerProducer; ++task){
         const u32 slot = (producer * s_MpmcTasksPerProducer + task) * 4u;
         const u32 precedingSlot = (predecessor * s_MpmcTasksPerProducer + task) * 4u;
-        const auto fourthCpuTaskAdmission = scope.submit(lambda[mut state, in slot, in precedingSlot]() -> void{
+        const auto fourthCpuTaskAdmission = SubmitCpuTaskForTest(scope, lambda[mut state, in slot, in precedingSlot]() -> void{
             for(u32 descendant = 0u; descendant < 3u; ++descendant){
                 if(state.visits[precedingSlot + descendant].load(MemoryOrder::acquire) != 1u){
                     state.invalidOrder.store(true, MemoryOrder::release);

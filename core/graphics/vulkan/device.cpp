@@ -73,6 +73,13 @@ Device::Device(const DeviceDesc& desc)
     , m_uploadManager(*this, s_DefaultUploadChunkSize, 0, UploadManager::ChunkKind::Upload)
     , m_scratchManager(*this, s_DefaultScratchChunkSize, s_ScratchMemoryLimit, UploadManager::ChunkKind::Scratch)
     , m_accelStructInputManager(*this, s_DefaultAccelStructInputChunkSize, s_AccelStructInputMemoryLimit, UploadManager::ChunkKind::AccelStructBuildInput)
+    , m_graphUploadStagingPool(*this, s_DefaultGraphUploadStagingChunkSize, s_GraphUploadStagingMemoryLimit)
+    , m_hostSignalSlots(m_context.objectArena)
+    , m_hostSignalBridgeAnchor(MakeRefCount<RefCounter<HostSignalBridgeAnchor>>(*this))
+    , m_completionWatcherEntries(m_context.objectArena)
+    , m_completionWatcherWaitSemaphores(m_context.objectArena)
+    , m_completionWatcherWaitValues(m_context.objectArena)
+    , m_completionWatcherWaitQueues(m_context.objectArena)
 {
     const i32 initialExceptionCount = UncaughtExceptionCount();
     ScopeExit releaseUnpublishedResources([this, initialExceptionCount]()noexcept{
@@ -207,7 +214,7 @@ Device::Device(const DeviceDesc& desc)
     }
 }
 Device::~Device()noexcept{
-    const b8 lifecycleDestructionPrepared = m_lifecycleDestructionPrepared.load(MemoryOrder::acquire);
+    const b8 lifecycleDestructionPrepared = m_lifecycleDestructionPrepared.exchange(true, MemoryOrder::acq_rel);
     const VkResult nativeIdleResult = lifecycleDestructionPrepared ? VK_SUCCESS : waitForNativeIdle();
     const b8 nativeTeardownSafe = nativeIdleResult == VK_SUCCESS || nativeIdleResult == VK_ERROR_DEVICE_LOST;
     FOUNDATION_FATAL_ASSERT_MSG(nativeTeardownSafe, "Vulkan Device destruction requires a completed native idle join or terminal device loss");
@@ -218,9 +225,14 @@ Device::~Device()noexcept{
 }
 
 void Device::releaseOwnedResources()noexcept{
+    detachHostSignalBridgeAnchor();
+    shutdownCompletionWatcher();
+    destroyHostSignalSlots();
+
     m_uploadManager.clear();
     m_scratchManager.clear();
     m_accelStructInputManager.clear();
+    m_graphUploadStagingPool.clear();
 
     m_gpuDescriptorHeap.shutdownForDeviceTeardown();
     m_descriptorBufferManager.shutdownForDeviceTeardown();

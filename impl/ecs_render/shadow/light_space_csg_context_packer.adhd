@@ -8,18 +8,14 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-static_assert(size_of<LightSpaceCsgContextHeader>() == 32u);
-static_assert(is_standard_layout<LightSpaceCsgContextHeader>());
-static_assert(is_trivially_copyable<LightSpaceCsgContextHeader>());
-static_assert(size_of<CsgShadowReceiverRangeGpu>() == 16u);
+static_assert(is_standard_layout<NwbCsgRayContextHeader>());
+static_assert(is_trivially_copyable<NwbCsgRayContextHeader>());
 static_assert(is_standard_layout<CsgShadowReceiverRangeGpu>());
 static_assert(is_trivially_copyable<CsgShadowReceiverRangeGpu>());
-static_assert(size_of<NwbCsgCutter>() == 96u);
 static_assert(is_standard_layout<NwbCsgCutter>());
 static_assert(is_trivially_copyable<NwbCsgCutter>());
-static_assert(size_of<LightSpaceCsgInstanceGpu>() == 96u);
-static_assert(is_standard_layout<LightSpaceCsgInstanceGpu>());
-static_assert(is_trivially_copyable<LightSpaceCsgInstanceGpu>());
+static_assert(is_standard_layout<NwbCsgRayInstance>());
+static_assert(is_trivially_copyable<NwbCsgRayInstance>());
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -29,7 +25,7 @@ class LightSpaceCsgContextPacker{
     public b8 pack(
         in Span<CsgShadowReceiverRangeGpu> receiverRanges,
         in Span<NwbCsgCutter> cutters,
-        in Span<LightSpaceCsgInstanceGpu> instances,
+        in Span<NwbCsgRayInstance> instances,
         in Span<Span<u32>> solidTriangleMasks,
         mut Vector<u8> outBytes,
         mut u32 outCutterByteOffset,
@@ -40,16 +36,16 @@ class LightSpaceCsgContextPacker{
         if(receiverRanges.size() != instances.size() || solidTriangleMasks.size() != instances.size())
             return false;
 
-        const usize rangeBytes = receiverRanges.size() * 16u;
-        const usize cutterBytes = cutters.size() * 96u;
-        const usize instanceBytes = instances.size() * 96u;
+        const usize rangeBytes = receiverRanges.size() * size_of<CsgShadowReceiverRangeGpu>();
+        const usize cutterBytes = cutters.size() * size_of<NwbCsgCutter>();
+        const usize instanceBytes = instances.size() * size_of<NwbCsgRayInstance>();
         u32 activeReceiverCount = 0u;
         for(in CsgShadowReceiverRangeGpu range : receiverRanges){
             if((range.flags & s_ShaderCsgRayReceiverActive) != 0u)
                 ++activeReceiverCount;
         }
-        const usize activeReceiverBytes = cast<usize>(activeReceiverCount) * 4u;
-        const usize activeReceiverOffset = cast<usize>(s_LightSpaceCsgRayContextBytes) + rangeBytes + cutterBytes + instanceBytes;
+        const usize activeReceiverBytes = cast<usize>(activeReceiverCount) * size_of<u32>();
+        const usize activeReceiverOffset = size_of<NwbCsgRayContextHeader>() + rangeBytes + cutterBytes + instanceBytes;
         usize totalBytes = activeReceiverOffset + activeReceiverBytes;
         if(totalBytes > cast<usize>(u32.max))
             return false;
@@ -59,7 +55,7 @@ class LightSpaceCsgContextPacker{
                 continue;
             const Span<u32> words = solidTriangleMasks[index];
             const u32 requiredWords = DivideUpWrappingU32(instances[index].primitiveCount, 32u);
-            const usize wordBytes = words.size() * 4u;
+            const usize wordBytes = words.size() * size_of<u32>();
             if(words.size() != cast<usize>(requiredWords) || words.empty() || wordBytes > cast<usize>(u32.max) - totalBytes){
                 error("RendererSystem: CSG receiver has no valid cooked solid topology or exceeds ray context capacity");
                 return false;
@@ -69,7 +65,7 @@ class LightSpaceCsgContextPacker{
 
         outBytes.clear();
         outBytes.reserve(totalBytes);
-        const LightSpaceCsgContextHeader header = this.buildHeader(
+        const NwbCsgRayContextHeader header = this.buildHeader(
             instances.size(),
             rangeBytes,
             cutterBytes,
@@ -86,7 +82,7 @@ class LightSpaceCsgContextPacker{
             CsgShadowReceiverRangeGpu range = receiverRanges[index];
             if((range.flags & s_ShaderCsgRayReceiverActive) != 0u){
                 range.solidTriangleWordOffset = cast<u32>(maskOffset);
-                maskOffset += solidTriangleMasks[index].size() * 4u;
+                maskOffset += solidTriangleMasks[index].size() * size_of<u32>();
             }
             AppendPOD(outBytes, range);
         }
@@ -107,7 +103,7 @@ class LightSpaceCsgContextPacker{
         return true;
     }
 
-    private LightSpaceCsgContextHeader buildHeader(
+    private NwbCsgRayContextHeader buildHeader(
         in usize instanceCount,
         in usize rangeBytes,
         in usize cutterBytes,
@@ -115,12 +111,12 @@ class LightSpaceCsgContextPacker{
         in usize activeReceiverOffset,
         in u32 activeReceiverCount
     )const{
-        LightSpaceCsgContextHeader header;
+        NwbCsgRayContextHeader header;
         header.instanceCount = cast<u32>(instanceCount);
-        header.rangeByteOffset = s_LightSpaceCsgRayContextBytes;
-        header.cutterByteOffset = cast<u32>(cast<usize>(s_LightSpaceCsgRayContextBytes) + rangeBytes);
+        header.rangeByteOffset = cast<u32>(size_of<NwbCsgRayContextHeader>());
+        header.cutterByteOffset = cast<u32>(size_of<NwbCsgRayContextHeader>() + rangeBytes);
         header.cutterCount = cast<u32>(cutterCount);
-        header.instanceByteOffset = cast<u32>(cast<usize>(s_LightSpaceCsgRayContextBytes) + rangeBytes + cutterBytes);
+        header.instanceByteOffset = cast<u32>(size_of<NwbCsgRayContextHeader>() + rangeBytes + cutterBytes);
         header.activeReceiverByteOffset = cast<u32>(activeReceiverOffset);
         header.activeReceiverCount = activeReceiverCount;
         header.rayFailureFlags = 0u;

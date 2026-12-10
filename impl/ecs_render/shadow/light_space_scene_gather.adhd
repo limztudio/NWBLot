@@ -72,8 +72,10 @@ class LightSpaceShadowSceneGather : NoCopy{
         caster.meshletDescBuffer = mesh.meshletDescBuffer;
         caster.meshletBoundsBuffer = mesh.meshletLocalBoundsBuffer;
         caster.meshletCount = mesh.meshletCount;
-        caster.meshletDescSlot = ResolveLightSpaceMeshletSlot(mesh.meshletCount, mesh.meshletDescHeapHandle.slot());
-        caster.meshletBoundsSlot = ResolveLightSpaceMeshletSlot(mesh.meshletCount, mesh.meshletLocalBoundsHeapHandle.slot());
+        if(mesh.meshletCount != 0u){
+            caster.meshletDescs = GpuBuffer<MeshletDesc>(mesh.meshletDescHeapHandle.slot());
+            caster.meshletBounds = GpuBuffer<NwbRuntimeMeshBounds>(mesh.meshletLocalBoundsHeapHandle.slot());
+        }
         this.m_softwareCasters.push_back(caster);
     }
 
@@ -97,8 +99,10 @@ class LightSpaceShadowSceneGather : NoCopy{
         caster.instanceIndex = instanceIndex;
         caster.indexCount = mesh.meshletPrimitiveIndexCount;
         caster.meshletCount = mesh.meshletCount;
-        caster.meshletDescSlot = ResolveLightSpaceMeshletSlot(mesh.meshletCount, mesh.meshletDescHeapHandle.slot());
-        caster.meshletBoundsSlot = ResolveLightSpaceMeshletSlot(mesh.meshletCount, mesh.meshletLocalBoundsHeapHandle.slot());
+        if(mesh.meshletCount != 0u){
+            caster.meshletDescs = GpuBuffer<MeshletDesc>(mesh.meshletDescHeapHandle.slot());
+            caster.meshletBounds = GpuBuffer<NwbRuntimeMeshBounds>(mesh.meshletLocalBoundsHeapHandle.slot());
+        }
         caster.transparent = transparent;
         caster.csg = false;
         this.m_state.m_casters.push_back(caster);
@@ -249,7 +253,7 @@ class LightSpaceShadowSceneGather : NoCopy{
         for(in BufferHandle buffer : this.m_state.m_sceneBuffers)
             Fnv64AppendValue(captureIdentity, buffer.get());
         for(in LightSpaceShadowCaster caster : this.m_state.m_casters)
-            RayTracingSceneIdentityBuilder().updateHardwareCaster(caster.meshletCount, caster.meshletDescSlot, caster.meshletBoundsSlot, captureIdentity);
+            RayTracingSceneIdentityBuilder().updateHardwareCaster(caster.meshletCount, caster.meshletDescs.slot, caster.meshletBounds.slot, captureIdentity);
         this.m_state.m_captureSceneIdentity = captureIdentity;
         this.m_state.m_captureSceneTrusted = staticScene && contentComplete;
     }
@@ -263,12 +267,6 @@ usize ResolveLightSpaceSceneBufferReserveCount(in usize capacity, in b8 csgGathe
     if(csgGathering)
         return capacity * s_SceneBuffersPerCsgCandidate;
     return capacity * s_SceneBuffersPerCandidate;
-}
-
-u32 ResolveLightSpaceMeshletSlot(in u32 meshletCount, in u32 heapSlot){
-    if(meshletCount != 0u)
-        return heapSlot;
-    return 0u;
 }
 
 b8 IsValidSoftwareLightSpaceCasterIndexBuffer(in u64 indexCount, in b8 hasIndexBuffer, in b8 isIndexBufferUsage, in u64 bufferByteSize){

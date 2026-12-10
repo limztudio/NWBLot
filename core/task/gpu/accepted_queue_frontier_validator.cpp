@@ -42,7 +42,7 @@ b8 GpuAcceptedQueueFrontierValidator::Validate(const GpuTaskGraph::DeclarationRe
                 }
             }
         }
-        if(task.externalDependencyCount != 0u || task.externalStateSourceCount != 0u)
+        if(task.externalDependencyCount != 0u)
             return fail(GpuTaskGraphAnalysisStatus::InvalidAcceptedQueueFrontierTask, taskId);
 
         const Span<const GpuTaskResourceUse> resourceUses = CompilerGraphAccess::TaskResourceUses(graph, task);

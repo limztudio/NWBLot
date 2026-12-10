@@ -3,19 +3,66 @@
 
 
 #include <impl/ecs_render/components.adhd>
-#include <impl/ecs_render/material/instance_override_fields.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 SetMaterialMutableParameter(
+void LogMissingMaterialInstanceComponent(in EntityID entity){
+    error("MaterialInstanceComponent: entity {} has no material instance component", entity.id);
+}
+
+b8 ValidateMaterialInstanceInterfaceMatch(in MaterialInstanceComponent component, in Name materialInterface){
+    if(materialInterface == s_NameNone){
+        error("MaterialInstanceComponent: typed material override requires a material interface");
+        return false;
+    }
+    if(component.materialInterface == s_NameNone){
+        error("MaterialInstanceComponent: typed material override requires a component material interface");
+        return false;
+    }
+    if(component.materialInterface == materialInterface)
+        return true;
+
+    error(
+        "MaterialInstanceComponent: typed override targets interface '{}' but component expects '{}'"
+        , materialInterface.resolvedText()
+        , component.materialInterface.resolvedText()
+    );
+    return false;
+}
+
+b8 SetMaterialMutable<TMaterial>(
+    mut MaterialInstanceComponent component,
+    in Name materialInterface,
+    in TMaterial value
+){
+    if(!ValidateMaterialInstanceInterfaceMatch(component, materialInterface))
+        return false;
+
+    const u64 layoutHash = MaterialLayoutHash<TMaterial>();
+    const u32 mutBytes = MaterialMutableByteSize<TMaterial>();
+    if(layoutHash == 0u || mutBytes == 0u){
+        error("MaterialInstanceComponent: interface '{}' has no mutable block for typed override", materialInterface.resolvedText());
+        return false;
+    }
+
+    const usize byteCount = cast<usize>(mutBytes);
+    Vector<u8> packedBytes(byteCount, cast<u8>(0u));
+    if(!MaterialPackMutable(value, packedBytes)){
+        error("MaterialInstanceComponent: failed to pack typed mutable override for '{}'", materialInterface.resolvedText());
+        return false;
+    }
+
+    const Vector<u8> fullMask(byteCount, cast<u8>(0xFFu));
+    return component.setPackedMutableOverrides(layoutHash, Span<u8>(packedBytes), Span<u8>(fullMask));
+}
+
+b8 SetMaterialMutable<TMaterial>(
     mut World world,
     in EntityID entity,
     in Name materialInterface,
-    in StringView parameterName,
-    in MaterialLayoutFieldType fieldType,
-    in u32x4u value
+    in TMaterial value
 ){
     if(!world.hasComponent<MaterialInstanceComponent>(entity)){
         LogMissingMaterialInstanceComponent(entity);
@@ -23,27 +70,72 @@ b8 SetMaterialMutableParameter(
     }
 
     mut MaterialInstanceComponent component = world.getComponent<MaterialInstanceComponent>(entity);
-    return SetMaterialMutableParameter(component, materialInterface, parameterName, fieldType, value);
+    return SetMaterialMutable<TMaterial>(component, materialInterface, value);
 }
 
-b8 SetMaterialMutableHalf4(
+b8 PatchMaterialMutable<TPatch>(
+    mut MaterialInstanceComponent component,
+    in Name materialInterface,
+    in TPatch patch
+){
+    if(!ValidateMaterialInstanceInterfaceMatch(component, materialInterface))
+        return false;
+
+    const u64 layoutHash = MaterialLayoutHash<TPatch>();
+    const u32 mutBytes = MaterialMutableByteSize<TPatch>();
+    if(layoutHash == 0u || mutBytes == 0u){
+        error("MaterialInstanceComponent: interface '{}' patch has no mutable block", materialInterface.resolvedText());
+        return false;
+    }
+
+    const usize byteCount = cast<usize>(mutBytes);
+    const Span<u8> existingBytes = component.mutableOverrideBytes();
+    const Span<u8> existingMask = component.mutableOverrideMask();
+    Vector<u8> patchedBytes;
+    Vector<u8> patchedMask;
+    if(!existingBytes.empty()){
+        if(
+            component.typedLayoutHash() != layoutHash
+            || existingBytes.size() != byteCount
+            || existingMask.size() != byteCount
+        ){
+            error("MaterialInstanceComponent: patch layout mismatch against existing overrides for '{}'", materialInterface.resolvedText());
+            return false;
+        }
+        patchedBytes.resize(byteCount);
+        patchedMask.resize(byteCount);
+        for(usize i = 0u; i < byteCount; ++i){
+            patchedBytes[i] = existingBytes[i];
+            patchedMask[i] = existingMask[i];
+        }
+    }
+    else{
+        patchedBytes.assign(byteCount, cast<u8>(0u));
+        patchedMask.assign(byteCount, cast<u8>(0u));
+    }
+
+    if(!MaterialPackMutablePatch(patch, patchedBytes, patchedMask)){
+        error("MaterialInstanceComponent: failed to pack typed mutable patch for '{}'", materialInterface.resolvedText());
+        return false;
+    }
+
+    return component.setPackedMutableOverrides(layoutHash, Span<u8>(patchedBytes), Span<u8>(patchedMask));
+}
+
+b8 PatchMaterialMutable<TPatch>(
     mut World world,
     in EntityID entity,
     in Name materialInterface,
-    in StringView parameterName,
-    in VectorSingle value
+    in TPatch patch
 ){
-    const f16x4u packedValue = ConvertMaterialInstanceHalf4(value);
-    return SetMaterialMutableParameter(
-        world,
-        entity,
-        materialInterface,
-        parameterName,
-        MaterialLayoutFieldType::f16x4,
-        PackMaterialInstanceHalf4U(packedValue)
-    );
+    if(!world.hasComponent<MaterialInstanceComponent>(entity)){
+        LogMissingMaterialInstanceComponent(entity);
+        return false;
+    }
+
+    mut MaterialInstanceComponent component = world.getComponent<MaterialInstanceComponent>(entity);
+    return PatchMaterialMutable<TPatch>(component, materialInterface, patch);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-

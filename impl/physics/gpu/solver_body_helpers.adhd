@@ -10,88 +10,27 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef NWB_PHYSICS_ISLAND_ACTIVE_WG_SIZE
-#define NWB_PHYSICS_ISLAND_ACTIVE_WG_SIZE s_GpuIslandWorkgroupSize
-#endif
-
-#ifndef NWB_PHYSICS_ISLAND_LDS_MAX_BODIES
-#define NWB_PHYSICS_ISLAND_LDS_MAX_BODIES s_GpuIslandMaxBodies
-#endif
-
-#ifndef NWB_PHYSICS_ISLAND_LDS_MAX_CONTACTS
-#define NWB_PHYSICS_ISLAND_LDS_MAX_CONTACTS s_GpuContactIslandMaxContacts
-#endif
-
-#ifndef NWB_PHYSICS_ISLAND_LDS_MAX_JOINTS
-#define NWB_PHYSICS_ISLAND_LDS_MAX_JOINTS s_GpuJointIslandMaxJoints
-#endif
-
-#ifdef NWB_PHYSICS_USE_LDS_BODY_STATES
-[groupshared] Array<f32x3u, NWB_PHYSICS_ISLAND_LDS_MAX_BODIES> g_NwbPhysicsLdsLinVel;
-[groupshared] Array<f32x3u, NWB_PHYSICS_ISLAND_LDS_MAX_BODIES> g_NwbPhysicsLdsAngVel;
-[groupshared] Array<f32x3u, NWB_PHYSICS_ISLAND_LDS_MAX_BODIES> g_NwbPhysicsLdsDeltaPos;
-[groupshared] Array<f32x4, NWB_PHYSICS_ISLAND_LDS_MAX_BODIES> g_NwbPhysicsLdsDeltaRot;
-[groupshared] Array<u32, NWB_PHYSICS_ISLAND_LDS_MAX_BODIES> g_NwbPhysicsLdsFlags;
-[groupshared] Array<f32, NWB_PHYSICS_ISLAND_LDS_MAX_BODIES> g_NwbPhysicsLdsInvMass;
-[groupshared] Array<f32x4, NWB_PHYSICS_ISLAND_LDS_MAX_BODIES> g_NwbPhysicsLdsInvI0;
-[groupshared] Array<f32x2u, NWB_PHYSICS_ISLAND_LDS_MAX_BODIES> g_NwbPhysicsLdsInvI1;
-[groupshared] u32 g_NwbPhysicsLdsBodyOffset;
-
-GpuPhysicsBodyState NwbPhysicsReadBodyState(in u32 bodyStateSlot, in u32 bodyIdx){
-    const u32 ldsIdx = bodyIdx - g_NwbPhysicsLdsBodyOffset;
-    const u32 ldsFlags = g_NwbPhysicsLdsFlags[ldsIdx];
-    GpuPhysicsBodyState s;
-    s.linearVelocity = g_NwbPhysicsLdsLinVel[ldsIdx];
-    s.flags = ldsFlags;
-    s.angularVelocityPad = VectorSingle(g_NwbPhysicsLdsAngVel[ldsIdx], 0.0f);
-    s.deltaPosition = g_NwbPhysicsLdsDeltaPos[ldsIdx];
-    s.deltaFlags = ldsFlags;
-    s.deltaRotation = g_NwbPhysicsLdsDeltaRot[ldsIdx];
-    return s;
+GpuPhysicsBodyState NwbPhysicsReadBodyState(in GpuBuffer<GpuPhysicsBodyState> bodyStates, in u32 bodyIdx){
+    return bodyStates[bodyIdx];
 }
 
-void NwbPhysicsWriteBodyVelocityFields(in u32 bodyStateSlot, in u32 bodyIdx, in VectorSingle v, in VectorSingle w){
-    const u32 ldsIdx = bodyIdx - g_NwbPhysicsLdsBodyOffset;
-    g_NwbPhysicsLdsLinVel[ldsIdx] = v.xyz;
-    g_NwbPhysicsLdsAngVel[ldsIdx] = w.xyz;
+void NwbPhysicsWriteBodyFlags(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, in u32 bodyIdx, in u32 flags){
+    GpuPhysicsBodyState st = bodyStates[bodyIdx];
+    st.flags = flags;
+    st.deltaFlags = flags;
+    bodyStates[bodyIdx] = st;
 }
 
-void NwbPhysicsWriteBodyFlags(in u32 bodyStateSlot, in u32 bodyIdx, in u32 flags){
-    g_NwbPhysicsLdsFlags[bodyIdx - g_NwbPhysicsLdsBodyOffset] = flags;
+void NwbPhysicsWriteBodyDeltaPose(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, in u32 bodyIdx, in VectorSingle deltaPos, in VectorSingle deltaRot){
+    GpuPhysicsBodyState st = bodyStates[bodyIdx];
+    st.deltaPosition = deltaPos.xyz;
+    st.deltaRotation = deltaRot;
+    bodyStates[bodyIdx] = st;
 }
-
-void NwbPhysicsWriteBodyDeltaPose(in u32 bodyStateSlot, in u32 bodyIdx, in VectorSingle deltaPos, in VectorSingle deltaRot){
-    const u32 ldsIdx = bodyIdx - g_NwbPhysicsLdsBodyOffset;
-    g_NwbPhysicsLdsDeltaPos[ldsIdx] = deltaPos.xyz;
-    g_NwbPhysicsLdsDeltaRot[ldsIdx] = deltaRot;
-}
-#else
-GpuPhysicsBodyState NwbPhysicsReadBodyState(in u32 bodyStateSlot, in u32 bodyIdx){
-    return g_NwbPhysicsBodyStateBuffers[bodyStateSlot][bodyIdx];
-}
-
-void NwbPhysicsWriteBodyVelocityFields(in u32 bodyStateSlot, in u32 bodyIdx, in VectorSingle v, in VectorSingle w){
-    RWStructuredBuffer<GpuPhysicsBodyState, Std430DataLayout> stateBuf = g_NwbPhysicsBodyStateBuffers[bodyStateSlot];
-    stateBuf[bodyIdx].linearVelocity = v.xyz;
-    stateBuf[bodyIdx].angularVelocityPad = VectorSingle(w.xyz, 0.0f);
-}
-
-void NwbPhysicsWriteBodyFlags(in u32 bodyStateSlot, in u32 bodyIdx, in u32 flags){
-    RWStructuredBuffer<GpuPhysicsBodyState, Std430DataLayout> stateBuf = g_NwbPhysicsBodyStateBuffers[bodyStateSlot];
-    stateBuf[bodyIdx].flags = flags;
-    stateBuf[bodyIdx].deltaFlags = flags;
-}
-
-void NwbPhysicsWriteBodyDeltaPose(in u32 bodyStateSlot, in u32 bodyIdx, in VectorSingle deltaPos, in VectorSingle deltaRot){
-    RWStructuredBuffer<GpuPhysicsBodyState, Std430DataLayout> stateBuf = g_NwbPhysicsBodyStateBuffers[bodyStateSlot];
-    stateBuf[bodyIdx].deltaPosition = deltaPos.xyz;
-    stateBuf[bodyIdx].deltaRotation = deltaRot;
-}
-#endif
 
 
 void NwbPhysicsLoadBodyVelocity(
-    in u32 bodyStateSlot,
+    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
     in u32 bodyIdx,
     mut VectorSingle outV,
     mut VectorSingle outW,
@@ -103,22 +42,15 @@ void NwbPhysicsLoadBodyVelocity(
         outFlags = 0u;
         return;
     }
-#ifdef NWB_PHYSICS_USE_LDS_BODY_STATES
-    const u32 ldsIdx = bodyIdx - g_NwbPhysicsLdsBodyOffset;
-    outV = VectorSingle(g_NwbPhysicsLdsLinVel[ldsIdx], 0.0f);
-    outW = VectorSingle(g_NwbPhysicsLdsAngVel[ldsIdx], 0.0f);
-    outFlags = g_NwbPhysicsLdsFlags[ldsIdx];
-#else
-    const GpuPhysicsBodyState state = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][bodyIdx];
+    const GpuPhysicsBodyState state = bodyStates[bodyIdx];
     const VectorSingle angVelPad = state.angularVelocityPad;
     outV = VectorSingle(state.linearVelocity, 0.0f);
     outW = VectorSingle(angVelPad.xyz, 0.0f);
     outFlags = state.flags;
-#endif
 }
 
 void NwbPhysicsLoadBodyState(
-    in u32 bodyStateSlot,
+    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
     in u32 bodyIdx,
     mut VectorSingle outV,
     mut VectorSingle outW,
@@ -134,7 +66,7 @@ void NwbPhysicsLoadBodyState(
         outFlags = 0u;
         return;
     }
-    const GpuPhysicsBodyState s = NwbPhysicsReadBodyState(bodyStateSlot, bodyIdx);
+    const GpuPhysicsBodyState s = NwbPhysicsReadBodyState(bodyStates, bodyIdx);
     const VectorSingle angVelPad = s.angularVelocityPad;
     outV = VectorSingle(s.linearVelocity, 0.0f);
     outW = VectorSingle(angVelPad.xyz, 0.0f);
@@ -144,7 +76,7 @@ void NwbPhysicsLoadBodyState(
 }
 
 void NwbPhysicsLoadBodyDeltaPose(
-    in u32 bodyStateSlot,
+    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
     in u32 bodyIdx,
     mut VectorSingle outDeltaPos,
     mut VectorSingle outDeltaRot,
@@ -156,41 +88,27 @@ void NwbPhysicsLoadBodyDeltaPose(
         outFlags = 0u;
         return;
     }
-#ifdef NWB_PHYSICS_USE_LDS_BODY_STATES
-    const u32 ldsIdx = bodyIdx - g_NwbPhysicsLdsBodyOffset;
-    outDeltaPos = VectorSingle(g_NwbPhysicsLdsDeltaPos[ldsIdx], 0.0f);
-    outDeltaRot = g_NwbPhysicsLdsDeltaRot[ldsIdx];
-    outFlags = g_NwbPhysicsLdsFlags[ldsIdx];
-#else
-    const GpuPhysicsBodyState state = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][bodyIdx];
+    const GpuPhysicsBodyState state = bodyStates[bodyIdx];
     outDeltaPos = VectorSingle(state.deltaPosition, 0.0f);
     outDeltaRot = state.deltaRotation;
     outFlags = state.deltaFlags;
-#endif
 }
 
 void NwbPhysicsLoadBodyInvInertia(
-    in u32 bodySimSlot,
+    in GpuBuffer<GpuPhysicsBodySim> bodySims,
     in u32 bodyIdx,
     in u32 bodyFlags,
     mut f32 outInvMass,
     mut VectorSingle outInvI0,
     mut VectorSingle outInvI1
 ){
-    if(bodyIdx == s_NullIndex || (bodyFlags & s_ShaderPhysicsBodyFlagDynamic) == 0u){
+    if(bodyIdx == s_NullIndex || (bodyFlags & cast<u32>(BodyFlags::Dynamic)) == 0u){
         outInvMass = 0.0f;
         outInvI0 = VectorSingle(0.0f);
         outInvI1 = VectorSingle(0.0f);
         return;
     }
-#ifdef NWB_PHYSICS_USE_LDS_BODY_STATES
-    const u32 ldsIdx = bodyIdx - g_NwbPhysicsLdsBodyOffset;
-    outInvMass = g_NwbPhysicsLdsInvMass[ldsIdx];
-    outInvI0 = g_NwbPhysicsLdsInvI0[ldsIdx];
-    const f32x2u ldsI1 = g_NwbPhysicsLdsInvI1[ldsIdx];
-    outInvI1 = VectorSingle(ldsI1.x, ldsI1.y, 0.0f, 0.0f);
-#else
-    const GpuPhysicsBodySim sim = g_NwbPhysicsBodySimBuffers[bodySimSlot][bodyIdx];
+    const GpuPhysicsBodySim sim = bodySims[bodyIdx];
     const f32 rawInvMass = sim.positionInvMass.w;
     outInvMass = 0.0f;
     if((bodyFlags & 0x07u) != 0x07u)
@@ -202,55 +120,53 @@ void NwbPhysicsLoadBodyInvInertia(
     NwbPhysicsMaskInvInertia(rawI0, f32x2u(rawI1Vec.x, rawI1Vec.y), bodyFlags, maskedI0, maskedI1);
     outInvI0 = maskedI0;
     outInvI1 = VectorSingle(maskedI1.x, maskedI1.y, 0.0f, 0.0f);
-#endif
 }
 
 void NwbPhysicsLoadBodyInvInertiaOnly(
-    in u32 bodySimSlot,
+    in GpuBuffer<GpuPhysicsBodySim> bodySims,
     in u32 bodyIdx,
     in u32 bodyFlags,
     mut VectorSingle outInvI0,
     mut VectorSingle outInvI1
 ){
     f32 unusedInvMass = 0.0f;
-    NwbPhysicsLoadBodyInvInertia(bodySimSlot, bodyIdx, bodyFlags, unusedInvMass, outInvI0, outInvI1);
+    NwbPhysicsLoadBodyInvInertia(bodySims, bodyIdx, bodyFlags, unusedInvMass, outInvI0, outInvI1);
 }
 
-void NwbPhysicsStoreBodyVelocity(in u32 bodyStateSlot, in u32 bodyIdx, in VectorSingle v, in VectorSingle w, in u32 flags){
-    if(bodyIdx == s_NullIndex || (flags & s_ShaderPhysicsBodyFlagDynamic) == 0u)
+void NwbPhysicsStoreBodyVelocity(mut GpuBuffer<GpuPhysicsBodyState> bodyStates, in u32 bodyIdx, in VectorSingle v, in VectorSingle w, in u32 flags){
+    if(bodyIdx == s_NullIndex || (flags & cast<u32>(BodyFlags::Dynamic)) == 0u)
         return;
     const VectorSingle maskedV = NwbPhysicsApplyLinearLocks(v, flags);
     const VectorSingle maskedW = NwbPhysicsApplyAngularLocks(w, flags);
-#ifdef NWB_PHYSICS_USE_LDS_BODY_STATES
-    NwbPhysicsWriteBodyVelocityFields(bodyStateSlot, bodyIdx, maskedV, maskedW);
-#else
-    RWStructuredBuffer<GpuPhysicsBodyState, Std430DataLayout> stateBuf = g_NwbPhysicsBodyStateBuffers[bodyStateSlot];
-    stateBuf[bodyIdx].linearVelocity = maskedV.xyz;
-    stateBuf[bodyIdx].flags = flags;
-    stateBuf[bodyIdx].angularVelocityPad = VectorSingle(maskedW.xyz, 0.0f);
-#endif
+    GpuPhysicsBodyState st = bodyStates[bodyIdx];
+    st.linearVelocity = maskedV.xyz;
+    st.flags = flags;
+    st.angularVelocityPad = VectorSingle(maskedW.xyz, 0.0f);
+    bodyStates[bodyIdx] = st;
 }
 
 void NwbPhysicsWakeResidentBody(
-    in u32 bodySimSlot,
-    in u32 bodyStateSlot,
-    in u32 prepCountersSlot,
-    in u32 eventRingSlot,
+    mut GpuBuffer<GpuPhysicsBodySim> bodySims,
+    mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    mut GpuRWRawBuffer prepCounters,
+    mut GpuBuffer<GpuPhysicsEvent> events,
     in u32 maxEvents,
     in u32 bodyIdx,
     in VectorSingle eventPos,
     in u32 eventBodyB,
     mut u32 flags
 ){
-    if((flags & s_ShaderPhysicsBodyFlagSleeping) == 0u)
+    if((flags & cast<u32>(BodyFlags::GpuSleeping)) == 0u)
         return;
-    flags &= ~s_ShaderPhysicsBodyFlagSleeping;
-    NwbPhysicsWriteBodyFlags(bodyStateSlot, bodyIdx, flags);
-    RWStructuredBuffer<GpuPhysicsBodySim, Std430DataLayout> simBuf = g_NwbPhysicsBodySimBuffers[bodySimSlot];
-    simBuf[bodyIdx].invInertiaWorld1.w = 0.0f;
+    flags &= ~cast<u32>(BodyFlags::GpuSleeping);
+    NwbPhysicsWriteBodyFlags(bodyStates, bodyIdx, flags);
+    GpuPhysicsBodySim sim = bodySims[bodyIdx];
+    const VectorSingle invI1 = sim.invInertiaWorld1;
+    sim.invInertiaWorld1 = VectorSingle(invI1.x, invI1.y, invI1.z, 0.0f);
+    bodySims[bodyIdx] = sim;
     NwbPhysicsEmitEvent(
-        prepCountersSlot,
-        eventRingSlot,
+        prepCounters,
+        events,
         maxEvents,
         s_GpuEventBodyWake,
         bodyIdx,
@@ -360,170 +276,10 @@ void NwbPhysicsResolveContactFrictionBasisAndSurfaceVel(
     outTanVel2 = Dot(svTotal.xyz, t2.xyz);
 }
 
-#ifdef NWB_PHYSICS_USE_LDS_BODY_STATES
-void NwbPhysicsLoadInitialIslandBodyToLds(
-    in u32 bodySimSlot,
-    in u32 bodyStateSlot,
-    in u32 globalBodyIdx,
-    in u32 tid,
-    in f32 h,
-    in VectorSingle gravity,
-    mut b8 outInvMassPositive,
-    mut VectorSingle outDvStep,
-    mut f32 outLinDampScale,
-    mut VectorSingle outDwStep,
-    mut f32 outAngDampScale
-){
-    const GpuPhysicsBodyState s = g_NwbPhysicsBodyStateBuffers[bodyStateSlot][globalBodyIdx];
-    const VectorSingle angVelPad = s.angularVelocityPad;
-    const u32 bFlags = s.deltaFlags;
-    g_NwbPhysicsLdsLinVel[tid] = s.linearVelocity;
-    g_NwbPhysicsLdsAngVel[tid] = angVelPad.xyz;
-    g_NwbPhysicsLdsDeltaPos[tid] = s.deltaPosition;
-    g_NwbPhysicsLdsDeltaRot[tid] = s.deltaRotation;
-    g_NwbPhysicsLdsFlags[tid] = bFlags;
-
-    const GpuPhysicsBodySim sim = g_NwbPhysicsBodySimBuffers[bodySimSlot][globalBodyIdx];
-    const f32 invMass = sim.positionInvMass.w;
-    const b8 isDyn = (bFlags & s_ShaderPhysicsBodyFlagDynamic) != 0u;
-    f32 ldsInvMass = 0.0f;
-    if(isDyn && (bFlags & 0x07u) != 0x07u)
-        ldsInvMass = invMass;
-    g_NwbPhysicsLdsInvMass[tid] = ldsInvMass;
-    VectorSingle maskedI0 = VectorSingle(0.0f);
-    f32x2u maskedI1 = f32x2u(0.0f, 0.0f);
-    if(isDyn){
-        const VectorSingle invIWorld1Vec = sim.invInertiaWorld1;
-        NwbPhysicsMaskInvInertia(sim.invInertiaWorld0, f32x2u(invIWorld1Vec.x, invIWorld1Vec.y), bFlags, maskedI0, maskedI1);
-    }
-    g_NwbPhysicsLdsInvI0[tid] = maskedI0;
-    g_NwbPhysicsLdsInvI1[tid] = maskedI1;
-    outInvMassPositive = (invMass > 0.0f);
-    const VectorSingle forceLinDamp = sim.forceLinearDamping;
-    const VectorSingle torqueAngDamp = sim.torqueAngularDamping;
-    const VectorSingle invIWorld1 = sim.invInertiaWorld1;
-    const VectorSingle force = VectorSingle(forceLinDamp.xyz, 0.0f);
-    const VectorSingle gravity3 = VectorSingle(gravity.xyz, 0.0f);
-    outDvStep = (h * invMass) * force + (h * invIWorld1.z) * gravity3;
-    outLinDampScale = 1.0f / (1.0f + h * forceLinDamp.w);
-    const VectorSingle torque = VectorSingle(torqueAngDamp.xyz, 0.0f);
-    outDwStep = VectorSingle(0.0f);
-    if(torque.x != 0.0f || torque.y != 0.0f || torque.z != 0.0f)
-        outDwStep = h * NwbPhysicsMulSymmetric3(sim.invInertiaWorld0, f32x2u(invIWorld1.x, invIWorld1.y), torque);
-    outAngDampScale = 1.0f / (1.0f + h * torqueAngDamp.w);
-}
-
-void NwbPhysicsIntegrateIslandBodyVelocity(
-    in b8 invMassPositive,
-    in VectorSingle dvStep,
-    in f32 linDampScale,
-    in VectorSingle dwStep,
-    in f32 angDampScale,
-    in u32 bodySimSlot,
-    in u32 globalBodyIdx,
-    in u32 tid,
-    in f32 h,
-    in f32 maxLinearVelocity
-){
-    u32 flags = g_NwbPhysicsLdsFlags[tid];
-    if((flags & s_ShaderPhysicsBodyFlagDynamic) == 0u || !invMassPositive)
-        return;
-
-    VectorSingle v = VectorSingle(g_NwbPhysicsLdsLinVel[tid], 0.0f);
-    VectorSingle w = VectorSingle(g_NwbPhysicsLdsAngVel[tid], 0.0f);
-    const u32 prevFlags = flags;
-
-    v = (v + VectorSingle(dvStep.xyz, 0.0f)) * linDampScale;
-
-    const VectorSingle curDeltaRot = g_NwbPhysicsLdsDeltaRot[tid];
-    const b8 hasDeltaRot = Dot(curDeltaRot.xyz, curDeltaRot.xyz) > 1.0e-12f;
-    const b8 hasTorque = (dwStep.x != 0.0f || dwStep.y != 0.0f || dwStep.z != 0.0f);
-    const b8 hasGyro = (flags & s_ShaderPhysicsBodyFlagGyroscopic) != 0u;
-    const b8 hasCustomMaxAng = (flags & s_ShaderPhysicsBodyFlagHasCustomMaxAngularVel) != 0u;
-    const b8 needSim = hasGyro || hasCustomMaxAng || (hasDeltaRot && hasTorque);
-    f32 customMaxAng = 0.0f;
-    if(needSim){
-        const GpuPhysicsBodySim gSim = g_NwbPhysicsBodySimBuffers[bodySimSlot][globalBodyIdx];
-        const VectorSingle gTorqueAngDamp = gSim.torqueAngularDamping;
-        const VectorSingle gInvILocal1 = gSim.invInertiaLocal1;
-        NwbPhysicsApplyBodyTorqueAndGyroStep(gSim.rotation, curDeltaRot, hasDeltaRot, hasTorque, hasGyro, VectorSingle(gTorqueAngDamp.xyz, 0.0f), dwStep, gSim.invInertiaLocal0, f32x2u(gInvILocal1.x, gInvILocal1.y), h, w);
-        w *= angDampScale;
-        if(hasCustomMaxAng)
-            customMaxAng = gInvILocal1.w;
-    }
-    else{
-        w = (w + VectorSingle(dwStep.xyz, 0.0f)) * angDampScale;
-    }
-
-    f32 defaultMaxAng = 0.0f;
-    if(h > 0.0f)
-        defaultMaxAng = s_MaxRotation / h;
-    NwbPhysicsFinalizeIntegratedBodyVelocity(maxLinearVelocity, NwbPhysicsResolveBodyMaxAngSpeed(flags, customMaxAng, defaultMaxAng), v, w, flags);
-
-    if(flags != prevFlags)
-        g_NwbPhysicsLdsFlags[tid] = flags;
-    g_NwbPhysicsLdsLinVel[tid] = v.xyz;
-    g_NwbPhysicsLdsAngVel[tid] = w.xyz;
-}
-
-void NwbPhysicsIntegrateIslandBodyPosition(in u32 bodySimSlot, in u32 globalBodyIdx, in u32 tid, in f32 h, in f32 defaultMaxAngSpeed){
-    u32 flags = g_NwbPhysicsLdsFlags[tid];
-    f32 customMaxAng = 0.0f;
-    if((flags & s_ShaderPhysicsBodyFlagHasCustomMaxAngularVel) != 0u)
-        customMaxAng = g_NwbPhysicsBodySimBuffers[bodySimSlot][globalBodyIdx].invInertiaLocal1.w;
-    const f32 maxAngSpeed = NwbPhysicsResolveBodyMaxAngSpeed(flags, customMaxAng, defaultMaxAngSpeed);
-    VectorSingle deltaPos = VectorSingle(g_NwbPhysicsLdsDeltaPos[tid], 0.0f);
-    VectorSingle deltaRot = g_NwbPhysicsLdsDeltaRot[tid];
-    VectorSingle w = VectorSingle(g_NwbPhysicsLdsAngVel[tid], 0.0f);
-    const VectorSingle prevW = w;
-    const u32 prevFlags = flags;
-    NwbPhysicsIntegrateBodyPositionWithMaxAng(
-        VectorSingle(g_NwbPhysicsLdsLinVel[tid], 0.0f),
-        h,
-        maxAngSpeed,
-        w,
-        flags,
-        deltaPos,
-        deltaRot
-    );
-    g_NwbPhysicsLdsDeltaPos[tid] = deltaPos.xyz;
-    g_NwbPhysicsLdsDeltaRot[tid] = deltaRot;
-    if(w.x != prevW.x || w.y != prevW.y || w.z != prevW.z)
-        g_NwbPhysicsLdsAngVel[tid] = w.xyz;
-    if(flags != prevFlags)
-        g_NwbPhysicsLdsFlags[tid] = flags;
-}
-
-void NwbPhysicsFinalizeIslandBodyToOut(
-    in u32 bodySimSlot,
-    in u32 bodyOutSlot,
-    in u32 globalBodyIdx,
-    in u32 tid,
-    in f32 dt
-){
-    const GpuPhysicsBodySim sim = g_NwbPhysicsBodySimBuffers[bodySimSlot][globalBodyIdx];
-    const VectorSingle posInvMass = sim.positionInvMass;
-    RWStructuredBuffer<GpuPhysicsBodyOut, Std430DataLayout> outBuf = g_NwbPhysicsBodyOutBuffers[bodyOutSlot];
-    outBuf[globalBodyIdx] = NwbPhysicsBuildBodyOutFields(
-        VectorSingle(posInvMass.xyz, 0.0f),
-        sim.rotation,
-        sim.localCenterMinExtent.w,
-        sim.invInertiaWorld1.w,
-        sim.invInertiaLocal1.z,
-        VectorSingle(g_NwbPhysicsLdsDeltaPos[tid], 0.0f),
-        g_NwbPhysicsLdsDeltaRot[tid],
-        VectorSingle(g_NwbPhysicsLdsLinVel[tid], 0.0f),
-        VectorSingle(g_NwbPhysicsLdsAngVel[tid], 0.0f),
-        g_NwbPhysicsLdsFlags[tid],
-        dt
-    );
-}
-#endif
-
 GpuPhysicsBodyOut NwbPhysicsSolveFreeBodyAndReturnOut(
-    in u32 bodySimSlot,
-    in u32 bodyStateSlot,
-    in u32 bodyOutSlot,
+    in GpuBuffer<GpuPhysicsBodySim> bodySims,
+    in GpuBuffer<GpuPhysicsBodyState> bodyStates,
+    out GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
     in u32 idx,
     in f32 dt,
     in u32 subStepCount,
@@ -532,11 +288,10 @@ GpuPhysicsBodyOut NwbPhysicsSolveFreeBodyAndReturnOut(
     in VectorSingle gravity,
     mut GpuPhysicsBodySim outSim
 ){
-    outSim = g_NwbPhysicsBodySimBuffers[bodySimSlot][idx];
-    const GpuPhysicsBodyState state = NwbPhysicsReadBodyState(bodyStateSlot, idx);
+    outSim = bodySims[idx];
+    const GpuPhysicsBodyState state = NwbPhysicsReadBodyState(bodyStates, idx);
     const GpuPhysicsBodyOut bo = NwbPhysicsSolveFreeBodyValues(outSim, state, dt, subStepCount, h, maxLinearVelocity, gravity);
-    RWStructuredBuffer<GpuPhysicsBodyOut, Std430DataLayout> outBuf = g_NwbPhysicsBodyOutBuffers[bodyOutSlot];
-    outBuf[idx] = bo;
+    bodyOuts[idx] = bo;
     return bo;
 }
 

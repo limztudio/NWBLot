@@ -22,7 +22,6 @@ const SmokeMaterialRef s_WhiteGroundMaterial = "project/smoke/texture/materials/
 const StringView s_WhiteGroundMaterialInterface = "project/shaders/smoke_surface";
 const SmokeMaterialRef s_TextureMaterial = "project/smoke/texture/materials/pattern";
 const StringView s_TextureMaterialInterface = "project/shaders/texture_smoke_surface";
-const StringView s_TextureRuntimeTintParameter = "texture_runtime.color_tint";
 const f32 s_TextureCameraHeight = 3.1f;
 const f32 s_TextureCameraDistance = 5.7f;
 const f32 s_TextureCameraPitch = 0.36f;
@@ -110,7 +109,6 @@ class TextureSmokeProject : IProjectEntryCallbacks{
             VectorSingle(1.0f, 1.0f, 1.0f, 1.0f),
             VectorSingle(0.0f, 1.16f, 0.15f, 0.0f),
             VectorSingle(1.1f, 1.1f, 1.1f, 0.0f),
-            s_TextureRuntimeTintParameter,
             SmokeWorldRef(this.m_world)
         );
 

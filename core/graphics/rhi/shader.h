@@ -7,6 +7,10 @@
 
 #include "resource.h"
 
+#include <global/hash_utils.h>
+
+#include <bit>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -125,6 +129,7 @@ struct ShaderDesc{
     Name debugName;
     AStringView entryName = s_DefaultEntryName;
     ShaderType::Mask shaderType = ShaderType::None;
+    u32 requiredWaveSize = 0u;
 
 
 public:
@@ -133,24 +138,73 @@ public:
     constexpr ShaderDesc& setDebugName(const Name& value)noexcept{ debugName = value; return *this; }
 
     constexpr ShaderDesc& setEntryName(const AStringView value)noexcept{ entryName = value; return *this; }
+
+    constexpr ShaderDesc& setRequiredWaveSize(u32 value)noexcept{ requiredWaveSize = value; return *this; }
 };
 
 struct ShaderSpecialization{
     u32 constantID = 0;
-    union{
-        u32 u = 0;
-        i32 i;
-        f32 f;
-    } value;
+    u32 bits = 0;
+
+    [[nodiscard]] static ShaderSpecialization FromBool(u32 id, b8 v)noexcept{
+        ShaderSpecialization out;
+        out.constantID = id;
+        out.bits = v ? 1u : 0u;
+        return out;
+    }
+    [[nodiscard]] static ShaderSpecialization FromI32(u32 id, i32 v)noexcept{
+        ShaderSpecialization out;
+        out.constantID = id;
+        out.bits = std::bit_cast<u32>(v);
+        return out;
+    }
+    [[nodiscard]] static ShaderSpecialization FromU32(u32 id, u32 v)noexcept{
+        ShaderSpecialization out;
+        out.constantID = id;
+        out.bits = v;
+        return out;
+    }
+    [[nodiscard]] static ShaderSpecialization FromF32(u32 id, f32 v)noexcept{
+        ShaderSpecialization out;
+        out.constantID = id;
+        out.bits = std::bit_cast<u32>(v);
+        return out;
+    }
+
+    [[nodiscard]] u32 rawBits()const noexcept{
+        return bits;
+    }
 };
 
+[[nodiscard]] inline u64 HashShaderSpecializations(Span<const ShaderSpecialization> constants)noexcept{
+    if(constants.empty())
+        return 0;
+
+    u64 hash = s_Fnv64OffsetBasis;
+
+    usize prevIdx = 0;
+    u32 prevId = 0;
+    for(usize emitted = 0; emitted < constants.size(); ++emitted){
+        bool hasBest = false;
+        usize bestIdx = 0;
+        for(usize i = 0; i < constants.size(); ++i){
+            const u32 cid = constants[i].constantID;
+            if(emitted > 0 && (cid < prevId || (cid == prevId && i <= prevIdx)))
+                continue;
+            if(!hasBest || cid < constants[bestIdx].constantID || (cid == constants[bestIdx].constantID && i < bestIdx)){
+                bestIdx = i;
+                hasBest = true;
+            }
+        }
+        hash = UpdateFnv64U32LittleEndian(hash, constants[bestIdx].constantID);
+        hash = UpdateFnv64U32LittleEndian(hash, constants[bestIdx].rawBits());
+        prevId = constants[bestIdx].constantID;
+        prevIdx = bestIdx;
+    }
+    return hash == 0 ? 1ull : hash;
+}
+
 typedef GraphicsBackend::Handle<Shader> ShaderHandle;
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-typedef GraphicsBackend::Handle<ShaderLibrary> ShaderLibraryHandle;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

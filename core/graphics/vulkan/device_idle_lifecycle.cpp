@@ -38,8 +38,11 @@ b8 Device::waitForIdle(){
         ScopedLock lock(queue->m_mutex);
         queue->collectCompletedCommandBuffers();
     }
+    for(usize queueIndex = 0u; queueIndex < m_physicalQueues.size(); ++queueIndex)
+        drainCompletionWatcherForQueue(static_cast<u16>(queueIndex), m_physicalQueues[queueIndex]->lastObservedFinishedID());
     m_scratchManager.collectCompletedChunks();
     m_accelStructInputManager.collectCompletedChunks();
+    m_graphUploadStagingPool.collectCompletedChunks();
     m_gpuDescriptorHeap.collectRetired();
 
     return true;
@@ -71,6 +74,7 @@ void Device::runGarbageCollection(){
     }
     m_scratchManager.collectCompletedChunks();
     m_accelStructInputManager.collectCompletedChunks();
+    m_graphUploadStagingPool.collectCompletedChunks();
     m_gpuDescriptorHeap.collectRetired();
 }
 
@@ -100,6 +104,9 @@ VkResult Device::waitForNativeIdle()noexcept{
 }
 
 void Device::prepareForDestructionAfterIdleOrLoss(){
+    detachHostSignalBridgeAnchor();
+    shutdownCompletionWatcher();
+
     usize activePendingRecordingLeaseCount = 0u;
     usize heapUseCount = 0u;
     {

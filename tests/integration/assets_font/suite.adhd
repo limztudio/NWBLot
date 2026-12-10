@@ -24,7 +24,7 @@ extern class FreeTypeProbe{
 };
 
 const usize s_FontBinaryHeaderSize = size_of<FontBinaryHeader>();
-const usize s_PreparedGroupSize = size_of<PreparedFontImageGroup>();
+const usize s_PreparedGroupSize = size_of<FontImageGroup>();
 const u32 s_CollectionSignature = 0x74746366u;
 const usize s_SfntTableCountHighByte = 4u;
 const usize s_SfntTableCountLowByte = 5u;
@@ -59,7 +59,7 @@ const StringView s_ErrSfntHashDiffers = "SFNT content hash differs";
 
 
 class SourceFixture : NoCopy{
-    public Vector<PreparedFontImageGroup> groups;
+    public Vector<FontImageGroup> groups;
     public Array<PreparedFontImageView, 4u> views = Array<PreparedFontImageView, 4u>();
     public Array<u8, 7u> sfnt = Array<u8, 7u>();
 
@@ -74,7 +74,7 @@ class SourceFixture : NoCopy{
         this.groups.reserve(s_GroupCount);
         for(u32 index = 0u; index < s_GroupCount; ++index){
             this.groups.emplace_back();
-            mut PreparedFontImageGroup group = this.groups.back();
+            mut FontImageGroup group = this.groups.back();
             group.width = 3u;
             group.height = 5u;
             group.channelCount = index + 1u;

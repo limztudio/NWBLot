@@ -6,7 +6,7 @@
 #include "impl/ecs_render/shadow/sw_binding_slots.adhd"
 #include "impl/ecs_render/bvh/constants.adhd"
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
-#include "impl/ecs_render/raytrace/material_context_slots.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
 
 #include "gi_trace_bindless.adhd"
@@ -22,8 +22,6 @@
 #include "impl/ecs_render/bvh/sw_instance.adhd"
 #include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
 
-#include "impl/ecs_render/bvh/bindless_heap_bvh.adhd"
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -37,11 +35,11 @@ NwbRayTriangleHit NwbGiSwTriangleHit(
     in f32 maximum
 ){
     const u32 indexBase = primitive * s_RaytraceTriangleCornerCount;
-    const GpuBuffer<u32> indexBuffer = NwbHeapRtIndices(material.indexSlot);
+    const GpuBuffer<u32> indexBuffer = material.indices;
     const u32 i0 = indexBuffer[indexBase + 0u];
     const u32 i1 = indexBuffer[indexBase + 1u];
     const u32 i2 = indexBuffer[indexBase + 2u];
-    const GpuBuffer<f32x3u> positionBuffer = NwbHeapRtPositions(material.positionSlot);
+    const GpuBuffer<f32x3u> positionBuffer = material.positions;
     const VectorSingle v0 = VectorSingle(positionBuffer[i0], 0.0f);
     const VectorSingle v1 = VectorSingle(positionBuffer[i1], 0.0f);
     const VectorSingle v2 = VectorSingle(positionBuffer[i2], 0.0f);
@@ -59,18 +57,18 @@ void NwbGiSwInstanceClosest(
 ){
     if(s_ShaderGiSwMeshStackSize == 0u)
         return;
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.instanceMaterial)[instanceIndex];
+    const NwbRtInstanceMaterial material = slots.instanceMaterial[instanceIndex];
 #if NWB_GI_CSG_ENABLED
     if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u){
-        const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(slots.csgContext, slots.instanceMaterial, counterBuffer, instanceIndex, worldOrigin, worldDirection, minimum, closest.distance);
+        const NwbGiGeometryHit geometry = NwbGiCsgGeometryHit(slots.csgContext.slot, slots.instanceMaterial.slot, counterBuffer, instanceIndex, worldOrigin, worldDirection, minimum, closest.distance);
         if(geometry.hit)
             closest = geometry;
         return;
     }
 #endif
-    const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(slots.sceneInstances)[instanceIndex];
+    const NwbSwBvhInstance instance = slots.sceneInstances[instanceIndex];
     NwbBvhRayIterator<s_ShaderGiSwMeshStackSize> iterator;
-    NwbBvhRayBeginWalk<s_ShaderGiSwMeshStackSize>(material.nodeSlot, NwbSwBvhTransformPoint(instance, worldOrigin), NwbSwBvhTransformVector(instance, worldDirection), minimum, closest.distance, iterator);
+    NwbBvhRayBeginWalk<s_ShaderGiSwMeshStackSize>(material.nodes, NwbSwBvhTransformPoint(instance, worldOrigin), NwbSwBvhTransformVector(instance, worldDirection), minimum, closest.distance, iterator);
     b8 hitInstance = false;
     VectorSingle hitObjectNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
     u32 primitive = 0u;
@@ -130,14 +128,14 @@ NwbGiTraceHit NwbGiSwTraceClosest(
 #endif
     f32x3x4u worldToObject = f32x3x4u(0.0f);
     if(closest.hit && closest.failure == 0u){
-        const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(slots.sceneInstances)[closest.instance];
+        const NwbSwBvhInstance instance = slots.sceneInstances[closest.instance];
         worldToObject = f32x3x4u(
             instance.worldToObjectRow0.x, instance.worldToObjectRow0.y, instance.worldToObjectRow0.z, instance.worldToObjectRow0.w,
             instance.worldToObjectRow1.x, instance.worldToObjectRow1.y, instance.worldToObjectRow1.z, instance.worldToObjectRow1.w,
             instance.worldToObjectRow2.x, instance.worldToObjectRow2.y, instance.worldToObjectRow2.z, instance.worldToObjectRow2.w
         );
     }
-    return NwbGiReconstructHit(slots, closest, slots.instanceMaterial, worldToObject, origin, direction);
+    return NwbGiReconstructHit(slots, closest, slots.instanceMaterial.slot, worldToObject, origin, direction);
 }
 
 b8 NwbGiSwInstanceOccluded(
@@ -151,14 +149,14 @@ b8 NwbGiSwInstanceOccluded(
 ){
     if(s_ShaderGiSwMeshStackSize == 0u)
         return false;
-    const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(slots.instanceMaterial)[instanceIndex];
+    const NwbRtInstanceMaterial material = slots.instanceMaterial[instanceIndex];
 #if NWB_GI_CSG_ENABLED
     if((material.flags & s_ShaderRtInstanceMaterialFlagCsgShadow) != 0u)
-        return NwbGiCsgOccluded(slots.csgContext, slots.instanceMaterial, counterBuffer, instanceIndex, worldOrigin, worldDirection, minimum, maximum);
+        return NwbGiCsgOccluded(slots.csgContext.slot, slots.instanceMaterial.slot, counterBuffer, instanceIndex, worldOrigin, worldDirection, minimum, maximum);
 #endif
-    const NwbSwBvhInstance instance = NwbHeapSwBvhInstances(slots.sceneInstances)[instanceIndex];
+    const NwbSwBvhInstance instance = slots.sceneInstances[instanceIndex];
     NwbBvhRayIterator<s_ShaderGiSwMeshStackSize> iterator;
-    NwbBvhRayBeginWalk<s_ShaderGiSwMeshStackSize>(material.nodeSlot, NwbSwBvhTransformPoint(instance, worldOrigin), NwbSwBvhTransformVector(instance, worldDirection), minimum, maximum, iterator);
+    NwbBvhRayBeginWalk<s_ShaderGiSwMeshStackSize>(material.nodes, NwbSwBvhTransformPoint(instance, worldOrigin), NwbSwBvhTransformVector(instance, worldDirection), minimum, maximum, iterator);
     u32 primitive = 0u;
     while(NwbBvhRayNextLeaf<s_ShaderGiSwMeshStackSize, false>(iterator, primitive)){
         if(NwbGiSwTriangleHit(material, primitive, VectorSingle(iterator.origin, 0.0f), VectorSingle(iterator.direction, 0.0f), iterator.minimum, iterator.maximum).hit)

@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "binding_slots.adhd"
 #include "constants.adhd"
 #include "impl/ecs_render/scene/binding_slots.adhd"
@@ -28,7 +29,8 @@ class ShadowRayqueryPipeline{
         in GpuTexture2D<f32x4> normalTex,
         in GpuTexture2D<f32x4> depthTex,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHandle,
-        mut GpuRWTexture2DArray<f32x4> visibilityStorage
+        mut GpuRWTexture2DArray<f32x4> visibilityStorage,
+        in GpuAccelStruct tlas
     ){
         const u32x3u dims = visibilityStorage.getDimensions();
         const u32 width = dims.x;
@@ -54,13 +56,12 @@ class ShadowRayqueryPipeline{
             cast<f32>(cast<f16>(worldPositionSample.z)),
             0.0f
         );
-        const VectorSingle normalRaw = VectorSingle(
-            cast<f32>(cast<f16>(normalSample.x)),
-            cast<f32>(cast<f16>(normalSample.y)),
-            cast<f32>(cast<f16>(normalSample.z)),
-            0.0f
-        ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
-        const VectorSingle normal = VectorSingle(Normalize(normalRaw.xyz).xyz, 0.0f);
+        const VectorSingle normal = NwbGBufferDecodeNormal(VectorHalf(
+            cast<f16>(normalSample.x),
+            cast<f16>(normalSample.y),
+            cast<f16>(normalSample.z),
+            0.0h
+        ));
 
         const DeferredBindlessResourceSlots deferredResources = NwbLoadDeferredBindlessResources(deferredResourcesHandle);
         const u32 lightCount = Min(NwbSceneLightCount(deferredResources.sceneShading), s_ShaderMaxSceneLights);
@@ -72,7 +73,7 @@ class ShadowRayqueryPipeline{
                 continue;
 
             const f32x2u jitter = NwbShadowLowDiscrepancy2D(pixel, frameIndex);
-            const VectorHalf transmittance = NwbShadowRqLightVisible(worldPosition, normal, light, jitter);
+            const VectorHalf transmittance = NwbShadowRqLightVisible(tlas, worldPosition, normal, light, jitter);
             visibilityStorage.store(u32x3u(pixel.x, pixel.y, cast<u32>(slot)), f32x4(
                 cast<f32>(transmittance.x),
                 cast<f32>(transmittance.y),

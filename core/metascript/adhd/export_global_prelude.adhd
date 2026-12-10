@@ -16,7 +16,6 @@
 #include <global/bit_matrix.adhd>
 #include <global/call_text.adhd>
 #include <global/checked_sum.adhd>
-#include <global/command_line.adhd>
 #include <global/compile.adhd>
 #include <global/containers.adhd>
 #include <global/counting_output.adhd>

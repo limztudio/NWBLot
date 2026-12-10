@@ -29,10 +29,11 @@ void VerifyModelRendererOwnerOverridesSurvivePoolGrowth(){
     const Name identity = s_ModelFixtureNameObject;
     renderer.material = AssetRef<Material>(identity);
     mut MaterialInstanceComponent source = owner.addComponent<MaterialInstanceComponent>(identity);
-    source.revision = 7u;
-    MaterialInstanceParameter overrideItem = MaterialInstanceParameter();
-    overrideItem.parameterName = identity;
-    source.overrides.push_back(overrideItem);
+    Vector<u8> sourceBytes(4u, cast<u8>(0u));
+    sourceBytes[0u] = 0x5Au;
+    Vector<u8> sourceMask(4u, cast<u8>(0u));
+    sourceMask[0u] = 0xFFu;
+    ASSERT_TRUE(source.setPackedMutableOverrides(42u, Span<u8>(sourceBytes), Span<u8>(sourceMask)));
 
     b8 relocated = false;
     for(u32 index = 0u; index < 256u && !relocated; ++index){
@@ -50,11 +51,14 @@ void VerifyModelRendererOwnerOverridesSurvivePoolGrowth(){
 
         mut MaterialInstanceComponent after = context.world.entity(owner.id()).getComponent<MaterialInstanceComponent>();
         mut MaterialInstanceComponent copied = child.getComponent<MaterialInstanceComponent>();
-        ASSERT_EQ(after.overrides.size(), 1u);
-        ASSERT_EQ(copied.overrides.size(), 1u);
+        ASSERT_EQ(after.mutableOverrideBytes().size(), 4u);
+        ASSERT_EQ(copied.mutableOverrideBytes().size(), 4u);
+        ASSERT_EQ(copied.mutableOverrideMask().size(), 4u);
         EXPECT_EQ(copied.materialInterface, identity);
-        EXPECT_EQ(copied.revision, 7u);
-        EXPECT_EQ(copied.overrides.front().parameterName, identity);
+        EXPECT_EQ(copied.typedLayoutHash(), 42u);
+        EXPECT_EQ(copied.revision(), 1u);
+        EXPECT_EQ(copied.mutableOverrideBytes()[0u], 0x5Au);
+        EXPECT_EQ(copied.mutableOverrideMask()[0u], 0xFFu);
     }
     EXPECT_TRUE(relocated);
 }
@@ -94,17 +98,20 @@ void VerifyModelRendererOpticalFieldsNoEmptyMaterialInstanceAndRuntimeSync(){
         editedOwner.visible = true;
         editedOwner.opticalVolumePriority = 11;
         mut MaterialInstanceComponent ownerMi = owner.addComponent<MaterialInstanceComponent>(Name("tests/model/iface"));
-        ownerMi.revision = 3u;
-        MaterialInstanceParameter p;
-        p.parameterName = Name("block.tint");
-        ownerMi.overrides.push_back(p);
+        Vector<u8> ownerBytes(4u, cast<u8>(0u));
+        ownerBytes[0u] = 0x33u;
+        Vector<u8> ownerMask(4u, cast<u8>(0u));
+        ownerMask[0u] = 0xFFu;
+        ASSERT_TRUE(ownerMi.setPackedMutableOverrides(99u, Span<u8>(ownerBytes), Span<u8>(ownerMask)));
     }
     SyncModelObjectRenderers(context.world);
     EXPECT_TRUE(child.getComponent<RendererComponent>().visible);
     EXPECT_EQ(child.getComponent<RendererComponent>().opticalVolumePriority, 11);
     ASSERT_TRUE(child.hasComponent<MaterialInstanceComponent>());
-    EXPECT_EQ(child.getComponent<MaterialInstanceComponent>().revision, 3u);
-    ASSERT_EQ(child.getComponent<MaterialInstanceComponent>().overrides.size(), 1u);
+    EXPECT_EQ(child.getComponent<MaterialInstanceComponent>().typedLayoutHash(), 99u);
+    EXPECT_EQ(child.getComponent<MaterialInstanceComponent>().revision(), 1u);
+    ASSERT_EQ(child.getComponent<MaterialInstanceComponent>().mutableOverrideBytes().size(), 4u);
+    ASSERT_EQ(child.getComponent<MaterialInstanceComponent>().mutableOverrideMask().size(), 4u);
 
     const Name defaultMatName = Name("tests/model/default_mat");
     obj.defaultMaterial = defaultMatName;

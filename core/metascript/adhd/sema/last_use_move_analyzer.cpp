@@ -163,6 +163,7 @@ void ScanStmtForMoveBatch(
             ScanExprForMoveBatch(stmt->gpuForCounts[axis], candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
         }
         ScanExprForMoveBatch(stmt->gpuCpuThresholdExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
+        ScanExprForMoveBatch(stmt->gpuShaderVariantExpr, candidateNames, activeMask, symbols, localRefMask, inOutPreventMask);
     }
     else{
         if(stmt->initStmt)
@@ -384,7 +385,7 @@ void LastUseMoveAnalyzer::analyze(const Span<Stmt* const> statements, const Span
 
     for(usize i = savedScopeSize; i < scope.size(); ++i){
         const ScopedVarInfo& local = scope[i];
-        if(local.isParam || local.isConst || (local.type && m_symbols.resolveRefMode(local.type) != ParamPassingMode::None))
+        if(local.isParam || local.isConst || local.isGroupShared || (local.type && m_symbols.resolveRefMode(local.type) != ParamPassingMode::None))
             continue;
 
         const MStringView localBaseType = ResolveScopedVarBaseType(m_symbols, local);

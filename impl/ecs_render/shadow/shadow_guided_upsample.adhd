@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "shadow_resolve_common.adhd"
 
 
@@ -176,13 +177,12 @@ void NwbShadowGuidedUpsampleRun(
                     cast<f32>(cast<f16>(centerWorldSample.z)),
                     0.0f
                 );
-                const VectorSingle centerNormalRaw = VectorSingle(
-                    cast<f32>(cast<f16>(centerNormalSample.x)),
-                    cast<f32>(cast<f16>(centerNormalSample.y)),
-                    cast<f32>(cast<f16>(centerNormalSample.z)),
-                    0.0f
-                ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
-                const VectorSingle centerNormal = VectorSingle(Normalize(centerNormalRaw.xyz).xyz, 0.0f);
+                const VectorSingle centerNormal = NwbGBufferDecodeNormal(VectorHalf(
+                    cast<f16>(centerNormalSample.x),
+                    cast<f16>(centerNormalSample.y),
+                    cast<f16>(centerNormalSample.z),
+                    0.0h
+                ));
                 const VectorSingle cameraPos = NwbSceneCameraPosition(sceneShading);
                 const f32 centerDist = Length((centerWorld - VectorSingle(cameraPos.xyz, 0.0f)).xyz);
                 const f32 guidedEps = s_ShadowResolveGuidedEpsFrac * centerDist;

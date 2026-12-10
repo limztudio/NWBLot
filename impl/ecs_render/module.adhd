@@ -3,6 +3,7 @@
 
 
 #include <impl/ecs_render/renderer_frame_pipeline.adhd>
+#include <impl/ecs_render/render_feature.adhd>
 #include <impl/ecs_scene/components.adhd>
 #include <impl/assets_scene/asset.adhd>
 #include <impl/ecs_render/caustic/settings.adhd>
@@ -46,6 +47,10 @@ class RendererSystem : IRenderPass, IFrameGraphContributor{
     public void setActiveSceneSubsystems(in ActiveSceneSubsystemsRef subsystems);
     public void setInstanceTransformPatchContributor(in Optional<mut IGpuTaskGraphInstanceTransformPatchContributor> contributor);
     public void setDebugLineProvider(in Optional<mut IDebugLineProvider> provider);
+    public b8 addRenderFeature(mut IRendererFeature feature);
+    public b8 removeRenderFeature(mut IRendererFeature feature);
+    public void clearRenderFeatures();
+    public usize renderFeatureCount()const;
     public void setRefractionEnabled(in b8 enabled);
     public void setRefractionHardwareTracingEnabled(in b8 enabled);
     public void setRefractionDiagnosticsEnabled(in b8 enabled);
@@ -55,6 +60,7 @@ class RendererSystem : IRenderPass, IFrameGraphContributor{
     public b8 setSoftwareShadowSettings(in SoftwareShadowSettings settings);
     public b8 setShadowQualitySettings(in ShadowQualitySettings settings);
     public b8 setReflectionSettings(in ReflectionSettings settings);
+    public b8 setReflectionDebugOptions(in ReflectionDebugOptions options);
     public Expected<ReflectionStatistics> tryGetLatestReflectionStatistics()const;
     public b8 setPresentationSettings(in PresentationSettings settings);
     public void setFrameLaggedAsyncLightingEnabled(in b8 enabled);

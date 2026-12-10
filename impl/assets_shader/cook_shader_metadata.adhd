@@ -32,6 +32,8 @@ class ShaderCookEntry{
     public ShaderDefineMap defineValues;
     public HashMap<String, String> implicitDefines;
     public ShaderOptimizationLevel optimizationLevel = ShaderOptimizationLevel::Default;
+    public Optional<ShaderProgrammaticInstantiation> programmaticInstantiation;
+    public b8 emitOnlyProgrammaticGpuEntrypoints = false;
 
     public ShaderCookEntry(){ this.entryPoint.assign(s_DefaultEntryName); }
 }
@@ -40,7 +42,7 @@ b8 ExtractAdhdShaderCookEntries(in Path sourcePath, in Path repoRoot, mut Vector
     outEntries.clear();
     Vector<AdhdExtractedShaderEntry> extracted;
     String errMsg;
-    if(!ExtractAdhdShaderMetadata(sourcePath, repoRoot, extracted, errMsg)){
+    if(!ExtractAdhdShaderMetadata(sourcePath, repoRoot, Span<StringView>(s_ReservedShaderDefines), s_MeshComputeImplicitDefineText, extracted, errMsg)){
         error("Shader: {}", errMsg);
         return false;
     }

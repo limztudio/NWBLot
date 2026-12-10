@@ -9,6 +9,7 @@
 #include <impl/ecs_render/csg/renderer_csg_types.adhd>
 #include <impl/ecs_render/kernel/timing_names.adhd>
 #include <impl/ecs_render/material/renderer_draw_types.adhd>
+#include <impl/ecs_render/mesh/mesh_view_state_policy.adhd>
 #include <impl/ecs_render/shared/renderer_frame_bindings.adhd>
 
 
@@ -32,8 +33,6 @@ class AvboitReuseDrawScalarComparisonPolicy{
         in Name rightMaterial,
         in b8 leftTwoSided,
         in b8 rightTwoSided,
-        in Name leftCsgVariant,
-        in Name rightCsgVariant,
         in u32 leftMaterialConstantOffset,
         in u32 rightMaterialConstantOffset,
         in u32 leftShadingModelId,
@@ -59,7 +58,6 @@ class AvboitReuseDrawScalarComparisonPolicy{
             && leftInstanceIndex == rightInstanceIndex
             && leftMaterial == rightMaterial
             && leftTwoSided == rightTwoSided
-            && leftCsgVariant == rightCsgVariant
             && leftMaterialConstantOffset == rightMaterialConstantOffset
             && leftShadingModelId == rightShadingModelId
             && leftConeCullScaleSafe == rightConeCullScaleSafe
@@ -136,7 +134,6 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
     in MeshFrameBindingSnapshot frameBindings,
     in usize instanceCount,
     in usize materialTypedByteCount,
-    in b8 materialGeometryStatesGraphOwned,
     mut Optional<GpuTimingMeasure> intervalTiming
 ){
     if(!CanRenderAvboitTransparentCsgIntervals(
@@ -174,8 +171,6 @@ void RendererAvboitSystem::renderAvboitTransparentCsgIntervals(
         viewportState,
         frameBindings,
         MaterialPipelinePass::CsgReceiverSurface,
-        true,
-        materialGeometryStatesGraphOwned,
         false
     );
     csgReceiverSurfaceDrawContext.setFramebuffer(targets.framebuffer).setCsgResources(csgResources);
@@ -196,7 +191,7 @@ void RendererAvboitSystem::dispatchAvboitDepthWarp(mut CommandList commandList, 
 }
 
 void RendererAvboitSystem::dispatchAvboitIntegration(mut CommandList commandList, mut AvboitFrameTargets targets, in GpuTimingSampleAttribution timingAttribution, mut b8 timingRecorded){
-    const u32 groupCountX = ComputeAvboitIntegrationDispatchGroups(targets.lowWidth, targets.lowHeight, s_AvboitIntegrateGroupSizeX);
+    const u32 groupCountX = DivideUpWrappingU32(targets.lowWidth * targets.lowHeight, s_AvboitIntegrateGroupSizeX);
     GpuTimingMeasure timing(this.m_graphics.gpuTiming(), s_TimingScopeAvboitIntegration, this.m_graphics.getDevice(), commandList, timingAttribution);
 
     timingRecorded = timing.valid();
@@ -216,8 +211,6 @@ void RendererAvboitSystem::renderAvboitMaterialPass(
     in MeshFrameBindingSnapshot preparedFrameBindings,
     in usize preparedInstanceCount,
     in usize preparedMaterialTypedByteCount,
-    in b8 materialFrameStatesGraphOwned,
-    in b8 materialGeometryStatesGraphOwned,
     in b8 computeEmulationOutputStatesGraphOwned,
     in b8 csgComputeEmulationOutputStatesGraphOwned,
     in b8 generatedGeometryReused,
@@ -236,8 +229,6 @@ void RendererAvboitSystem::renderAvboitMaterialPass(
         preparedFrameBindings,
         preparedInstanceCount,
         preparedMaterialTypedByteCount,
-        materialFrameStatesGraphOwned,
-        materialGeometryStatesGraphOwned,
         computeEmulationOutputStatesGraphOwned,
         csgComputeEmulationOutputStatesGraphOwned,
         generatedGeometryReused,
@@ -259,8 +250,6 @@ b8 DrawInputsMatch(in MaterialPassDrawItem left, in MaterialPassDrawItem right){
             right.pipelineKey.material,
             left.pipelineKey.twoSided,
             right.pipelineKey.twoSided,
-            left.pipelineKey.csgEvaluatorVariant,
-            right.pipelineKey.csgEvaluatorVariant,
             left.materialConstantByteOffset,
             right.materialConstantByteOffset,
             left.shadingModelId,
@@ -297,7 +286,7 @@ b8 DrawInputsMatch(in MaterialPassDrawItem left, in MaterialPassDrawItem right){
 b8 FrameBindingsMatch(in MeshFrameBindingSnapshot left, in MeshFrameBindingSnapshot right){
     return
         left.instanceBuffer == right.instanceBuffer && left.materialTypedBuffer == right.materialTypedBuffer
-        && left.meshView.buffer == right.meshView.buffer && left.meshView.heapHandle == right.meshView.heapHandle
+        && left.meshView.buffer == right.meshView.buffer && left.meshView.heapHandle.descriptor == right.meshView.heapHandle.descriptor
         && left.instanceHeapHandle == right.instanceHeapHandle && left.instanceUavHeapHandle == right.instanceUavHeapHandle && left.materialTypedHeapHandle == right.materialTypedHeapHandle
         && left.instanceBufferCapacity == right.instanceBufferCapacity
         && left.materialTypedBufferCapacity == right.materialTypedBufferCapacity
@@ -330,6 +319,7 @@ void AvboitGeneratedGeometryReuse::reset(){
     this.m_draws.clear();
     this.m_instances.clear();
     this.m_frameBindings = MeshFrameBindingSnapshot();
+    this.m_view = NwbMeshViewBuffer();
     this.m_producer = GpuTaskId();
     this.m_captured = false;
 }
@@ -345,22 +335,23 @@ b8 AvboitGeneratedGeometryReuse::capture(in MaterialPassDrawItemPartitionsView d
         this.m_instances.push_back(instances[draw.instanceIndex]);
     }
     this.m_frameBindings = frameBindings;
-    this.m_viewBytes = bit_cast<Array<u8, s_MeshViewGpuDataBytes>>(view);
+    this.m_view = view;
     this.m_captured = true;
     return true;
 }
 
 b8 AvboitGeneratedGeometryReuse::matches(in MaterialPassDrawItemPartitionsView draws, in Span<NwbMeshInstanceData> instances, in MeshFrameBindingSnapshot frameBindings, in NwbMeshViewBuffer view, in MaterialPipelinePass pass){
+    const MeshViewStatePolicy viewPolicy = MeshViewStatePolicy();
     const b8 eligible = this.m_captured && this.m_producer.valid() && EligibleAvboitReuseGroup(draws, instances, frameBindings, pass);
     if(!CanMatchAvboitReusableGeometry(this.m_captured, this.m_producer.valid(), eligible, this.m_draws.size(), draws.regular.computeDrawItems.size())
-        || !FrameBindingsMatch(this.m_frameBindings, frameBindings) || this.m_viewBytes != bit_cast<Array<u8, s_MeshViewGpuDataBytes>>(view)){
+        || !FrameBindingsMatch(this.m_frameBindings, frameBindings) || !viewPolicy.equalViewStateBits(this.m_view, view)){
         this.reset();
         return false;
     }
     for(usize index = 0u; index < this.m_draws.size(); ++index){
         in MaterialPassDrawItem current = draws.regular.computeDrawItems[index];
         if(!DrawInputsMatch(this.m_draws[index], current)
-            || bit_cast<Array<u8, s_InstanceGpuDataByteSize>>(this.m_instances[index]) != bit_cast<Array<u8, s_InstanceGpuDataByteSize>>(instances[current.instanceIndex])){
+            || !viewPolicy.equalInstanceDataBits(this.m_instances[index], instances[current.instanceIndex])){
             this.reset();
             return false;
         }

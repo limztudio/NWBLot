@@ -9,31 +9,6 @@
 
 
 class MaterialTypedStorage{
-    public void copyMaterialTypedLayoutDefaults(
-        in u64 layoutHash,
-        in Span<MaterialTypedLayoutBlock> typedLayoutBlocks,
-        in Span<MaterialTypedLayoutField> typedLayoutFields,
-        in Span<u8> typedBlockBytes,
-        mut u64 outLayoutHash,
-        mut Vector<MaterialTypedLayoutBlock> outBlocks,
-        mut Vector<MaterialTypedLayoutField> outFields,
-        mut Vector<u8> outBlockBytes
-    ){
-        outLayoutHash = layoutHash;
-        outBlocks.clear();
-        outBlocks.reserve(typedLayoutBlocks.size());
-        for(in MaterialTypedLayoutBlock block : typedLayoutBlocks)
-            outBlocks.push_back(block);
-        outFields.clear();
-        outFields.reserve(typedLayoutFields.size());
-        for(in MaterialTypedLayoutField field : typedLayoutFields)
-            outFields.push_back(field);
-        outBlockBytes.clear();
-        outBlockBytes.reserve(typedBlockBytes.size());
-        for(in u8 byteValue : typedBlockBytes)
-            outBlockBytes.push_back(byteValue);
-    }
-
     public Expected<MaterialTypedStorageByteSizes> tryComputeMaterialTypedStorageByteSizes(in Span<MaterialTypedLayoutBlock> blocks){
         MaterialTypedStorageByteSizes outSizes;
         for(usize i = 0u; i < blocks.size(); ++i){

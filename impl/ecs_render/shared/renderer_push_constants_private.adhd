@@ -72,18 +72,18 @@ NwbMeshDrawPushConstants BuildShaderDrivenPushConstants(
     );
 }
 
-MeshFrameHeapSlots ResolveMeshFrameHeapSlots(in MeshFrameBindingSnapshot frameBindings, in u32 generatedVertex){
+MeshFrameHeapSlots ResolveMeshFrameHeapSlots(in MeshFrameBindingSnapshot frameBindings, in GpuBuffer<NwbMeshGeneratedVertex> generatedVertex){
     assert(frameBindings.bindingValid());
     return MakeMeshFrameHeapSlots(
-        frameBindings.instanceHeapHandle.slot(),
-        frameBindings.materialTypedHeapHandle.slot(),
-        frameBindings.meshView.heapHandle.slot(),
+        GpuBuffer<NwbMeshInstanceData>(frameBindings.instanceHeapHandle.slot()),
+        GpuRawBuffer(frameBindings.materialTypedHeapHandle.slot()),
+        frameBindings.meshView.heapHandle.handle,
         generatedVertex
     );
 }
 
 MeshFrameHeapSlots ResolveMeshFrameHeapSlots(in MeshFrameBindingSnapshot frameBindings){
-    return ResolveMeshFrameHeapSlots(frameBindings, 0u);
+    return ResolveMeshFrameHeapSlots(frameBindings, GpuBuffer<NwbMeshGeneratedVertex>());
 }
 
 void SetShaderDrivenPushConstants(
@@ -132,10 +132,6 @@ void SetTransparentDrawPushConstants(
         refractionCapture
     );
     commandList.setPushConstants(pushConstants);
-}
-
-void SetEmulatedVertexAttribute(in Format format, in u32 offsetByteCount, in Name name, mut VertexAttributeDesc attribute){
-    attribute.setFormat(format).setBufferIndex(s_ShaderMeshEmulationVertexBufferIndex).setOffset(offsetByteCount).setElementStride(s_ShaderMeshEmulationVertexByteSize).setName(name);
 }
 
 

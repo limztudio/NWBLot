@@ -11,24 +11,6 @@
 const f32 s_SwShadowAabbPadding = 1.0e-4f;
 const f32 s_SwShadowAabbMiss = 1.0e30f;
 
-class NwbSwShadowWoopRay{
-    public f32x3u origin = f32x3u(0.0f);
-    public i32 kx = 0;
-    public i32 ky = 0;
-    public i32 kz = 0;
-    public f32 shearX = 0.0f;
-    public f32 shearY = 0.0f;
-    public f32 shearZ = 0.0f;
-}
-
-class NwbSwShadowTriangleHit{
-    public b8 hit = false;
-    public f32 t = 0.0f;
-    public f32 u = 0.0f;
-    public f32 v = 0.0f;
-    public f32 w = 0.0f;
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -65,62 +47,30 @@ VectorSingle NwbSwShadowSafeInvDir(in VectorSingle direction){
     return NwbBvhSafeInvDir(direction);
 }
 
-NwbSwShadowWoopRay NwbSwShadowMakeWoopRay(in VectorSingle origin, in VectorSingle direction){
-    NwbSwShadowWoopRay ray;
-    const VectorSingle dir3 = VectorSingle(direction.xyz, 0.0f);
-    ray.origin = VectorSingle(origin.xyz, 0.0f).xyz;
-    const VectorSingle absDir = Abs(dir3);
-    i32 kz = 2;
-    if(absDir.x >= absDir.y){
-        if(absDir.x >= absDir.z)
-            kz = 0;
-    }
-    else if(absDir.y >= absDir.z){
-        kz = 1;
-    }
-    i32 kx = kz + 1;
-    if(kx == 3)
-        kx = 0;
-    i32 ky = kx + 1;
-    if(ky == 3)
-        ky = 0;
-    const f32 dirKz = dir3[kz];
-    if(dirKz < 0.0f){
-        const i32 swap = kx;
-        kx = ky;
-        ky = swap;
-    }
-    ray.kx = kx;
-    ray.ky = ky;
-    ray.kz = kz;
-    ray.shearX = dir3[kx] / dirKz;
-    ray.shearY = dir3[ky] / dirKz;
-    ray.shearZ = 1.0f / dirKz;
-    return ray;
-}
-
-NwbSwShadowTriangleHit NwbSwShadowRayTriangleWoop(
-    in NwbSwShadowWoopRay ray,
+NwbRayTriangleHit NwbSwShadowRayTriangleWoop(
+    in NwbWoopRay ray,
     in f32 tMin,
     in f32 tMax,
     in VectorSingle v0,
     in VectorSingle v1,
     in VectorSingle v2
 ){
-    NwbSwShadowTriangleHit result;
+    NwbRayTriangleHit result;
+    if(!ray.valid)
+        return result;
 
     const VectorSingle rayOrigin = VectorSingle(ray.origin, 0.0f);
     const VectorSingle relA = VectorSingle(v0.xyz, 0.0f) - rayOrigin;
     const VectorSingle relB = VectorSingle(v1.xyz, 0.0f) - rayOrigin;
     const VectorSingle relC = VectorSingle(v2.xyz, 0.0f) - rayOrigin;
-    const i32 kx = ray.kx;
-    const i32 ky = ray.ky;
-    const i32 kz = ray.kz;
+    const u32 kx = ray.x;
+    const u32 ky = ray.y;
+    const u32 kz = ray.z;
     const VectorSingle relKz = VectorSingle(relA[kz], relB[kz], relC[kz], 0.0f);
     const VectorSingle relKx = VectorSingle(relA[kx], relB[kx], relC[kx], 0.0f);
     const VectorSingle relKy = VectorSingle(relA[ky], relB[ky], relC[ky], 0.0f);
-    const VectorSingle px = Fma(VectorSingle(-ray.shearX), relKz, relKx);
-    const VectorSingle py = Fma(VectorSingle(-ray.shearY), relKz, relKy);
+    const VectorSingle px = Fma(VectorSingle(-ray.shear.x), relKz, relKx);
+    const VectorSingle py = Fma(VectorSingle(-ray.shear.y), relKz, relKy);
 
     const VectorSingle uvw = Cross(py.xyz, px.xyz);
     if(Any(uvw.xyz < 0.0f) && Any(uvw.xyz > 0.0f))
@@ -130,7 +80,7 @@ NwbSwShadowTriangleHit NwbSwShadowRayTriangleWoop(
     if(det == 0.0f)
         return result;
 
-    const f32 tScaled = Dot(uvw.xyz, (ray.shearZ * relKz).xyz);
+    const f32 tScaled = Dot(uvw.xyz, (ray.invDirZ * relKz).xyz);
     f32 detSign = 1.0f;
     if(det < 0.0f)
         detSign = -1.0f;

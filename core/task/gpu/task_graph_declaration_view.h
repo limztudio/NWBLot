@@ -43,8 +43,6 @@ struct GpuTaskGraphTaskView{
     usize dependencyCount = 0u;
     const GpuExternalCompletionId* externalDependencies = nullptr;
     usize externalDependencyCount = 0u;
-    const GpuTaskExternalStateSource* externalStateSources = nullptr;
-    usize externalStateSourceCount = 0u;
     const GpuTaskResourceUse* resourceUses = nullptr;
     usize resourceUseCount = 0u;
     const GpuTaskResourceVersionUse* resourceVersionUses = nullptr;
@@ -69,9 +67,6 @@ struct GpuTaskGraphTaskView{
     [[nodiscard]] b8 hasExternalDependencies()const noexcept{ return externalDependencies != nullptr; }
     [[nodiscard]] Span<const GpuExternalCompletionId> externalDependenciesSpan()const noexcept{
         return externalDependencies ? Span<const GpuExternalCompletionId>(externalDependencies, externalDependencyCount) : Span<const GpuExternalCompletionId>();
-    }
-    [[nodiscard]] Span<const GpuTaskExternalStateSource> externalStateSourcesSpan()const noexcept{
-        return externalStateSources ? Span<const GpuTaskExternalStateSource>(externalStateSources, externalStateSourceCount) : Span<const GpuTaskExternalStateSource>();
     }
     [[nodiscard]] Span<const GpuTaskResourceUse> resourceUsesSpan()const noexcept{
         return resourceUses ? Span<const GpuTaskResourceUse>(resourceUses, resourceUseCount) : Span<const GpuTaskResourceUse>();
@@ -144,8 +139,18 @@ struct GpuTaskGraphExternalCompletionView{
     GpuExternalCompletionId id;
     Name identity = s_NameNone;
     AStringView markerLabel;
-    b8 hasToken = false;
+    GpuExternalCompletionKind::Enum kind = GpuExternalCompletionKind::None;
+    GpuCpuDependencyStage::Enum cpuDependencyStage = GpuCpuDependencyStage::Execute;
     QueueSubmissionToken token;
+    GpuHostSignalToken hostSignal;
+    CpuTaskHandle cpuTask;
+
+
+public:
+    [[nodiscard]] constexpr b8 hasToken()const noexcept{ return kind == GpuExternalCompletionKind::GpuSubmissionToken; }
+    [[nodiscard]] constexpr b8 hasHostSignal()const noexcept{ return kind == GpuExternalCompletionKind::HostSignal; }
+    [[nodiscard]] constexpr b8 hasCpuTask()const noexcept{ return kind == GpuExternalCompletionKind::CpuTask; }
+    [[nodiscard]] constexpr b8 isBound()const noexcept{ return kind != GpuExternalCompletionKind::None; }
 };
 
 struct GpuPresentEndpoint{
@@ -245,11 +250,20 @@ public:
     [[nodiscard]] RayTracingAccelStruct* accelStructForResource(const GpuGraphResourceId& resource)const && = delete;
     [[nodiscard]] Expected<BinaryByteView> uploadBlobData(const GpuUploadBlobId& blob)const & noexcept;
     [[nodiscard]] Expected<BinaryByteView> uploadBlobData(const GpuUploadBlobId& blob)const && = delete;
+    [[nodiscard]] const GpuUploadStagingSlice* uploadBlobStagingSlice(const GpuUploadBlobId& blob)const & noexcept;
+    [[nodiscard]] const GpuUploadStagingSlice* uploadBlobStagingSlice(const GpuUploadBlobId& blob)const && = delete;
+    [[nodiscard]] b8 hasGraphicsPipeline(const GpuGraphPipelineId& pipeline)const noexcept{ return graphicsPipelineFor(pipeline) != nullptr; }
     [[nodiscard]] GraphicsPipeline* graphicsPipelineFor(const GpuGraphPipelineId& pipeline)const & noexcept;
     [[nodiscard]] GraphicsPipeline* graphicsPipelineFor(const GpuGraphPipelineId& pipeline)const && = delete;
     [[nodiscard]] b8 hasComputePipeline(const GpuGraphPipelineId& pipeline)const noexcept{ return computePipelineFor(pipeline) != nullptr; }
     [[nodiscard]] ComputePipeline* computePipelineFor(const GpuGraphPipelineId& pipeline)const & noexcept;
     [[nodiscard]] ComputePipeline* computePipelineFor(const GpuGraphPipelineId& pipeline)const && = delete;
+    [[nodiscard]] b8 hasMeshletPipeline(const GpuGraphPipelineId& pipeline)const noexcept{ return meshletPipelineFor(pipeline) != nullptr; }
+    [[nodiscard]] MeshletPipeline* meshletPipelineFor(const GpuGraphPipelineId& pipeline)const & noexcept;
+    [[nodiscard]] MeshletPipeline* meshletPipelineFor(const GpuGraphPipelineId& pipeline)const && = delete;
+    [[nodiscard]] b8 hasRayTracingPipeline(const GpuGraphPipelineId& pipeline)const noexcept{ return rayTracingPipelineFor(pipeline) != nullptr; }
+    [[nodiscard]] RayTracingPipeline* rayTracingPipelineFor(const GpuGraphPipelineId& pipeline)const & noexcept;
+    [[nodiscard]] RayTracingPipeline* rayTracingPipelineFor(const GpuGraphPipelineId& pipeline)const && = delete;
     [[nodiscard]] Optional<NotNull<Texture*>> borrowTexture(const GpuGraphResourceId& id)const & noexcept{
         if(Texture* resource = textureForResource(id))
             return MakeNotNull(resource);
@@ -268,6 +282,18 @@ public:
         return {};
     }
     [[nodiscard]] Optional<NotNull<ComputePipeline*>> borrowComputePipeline(const GpuGraphPipelineId&)const && = delete;
+    [[nodiscard]] Optional<NotNull<MeshletPipeline*>> borrowMeshletPipeline(const GpuGraphPipelineId& id)const & noexcept{
+        if(MeshletPipeline* pipeline = meshletPipelineFor(id))
+            return MakeNotNull(pipeline);
+        return {};
+    }
+    [[nodiscard]] Optional<NotNull<MeshletPipeline*>> borrowMeshletPipeline(const GpuGraphPipelineId&)const && = delete;
+    [[nodiscard]] Optional<NotNull<RayTracingPipeline*>> borrowRayTracingPipeline(const GpuGraphPipelineId& id)const & noexcept{
+        if(RayTracingPipeline* pipeline = rayTracingPipelineFor(id))
+            return MakeNotNull(pipeline);
+        return {};
+    }
+    [[nodiscard]] Optional<NotNull<RayTracingPipeline*>> borrowRayTracingPipeline(const GpuGraphPipelineId&)const && = delete;
     [[nodiscard]] Optional<NotNull<Buffer*>> borrowBuffer(const GpuGraphResourceId& id)const & noexcept{
         if(Buffer* buffer = bufferForResource(id))
             return MakeNotNull(buffer);
@@ -276,6 +302,7 @@ public:
     [[nodiscard]] Optional<NotNull<Buffer*>> borrowBuffer(const GpuGraphResourceId&)const && = delete;
     [[nodiscard]] GpuGraphResourceId findImportedTexture(const TextureHandle& texture)const noexcept;
     [[nodiscard]] GpuGraphResourceId findImportedBuffer(const BufferHandle& buffer)const noexcept;
+    [[nodiscard]] GpuGraphResourceId findImportedAccelStruct(const RayTracingAccelStructHandle& accelStruct)const noexcept;
     [[nodiscard]] Optional<GpuPresentEndpoint> findPresentEndpoint()const noexcept{
             if(const auto* result = presentEndpoint())
                 return *result;

@@ -24,7 +24,7 @@ StringView ResolveBakeFontAtlasRasterModeText(in FontAtlasRasterMode mode){
 
 void CompactAtlasGroups(mut FontAtlasPayload payload){
     for(usize groupIndex = 0u; groupIndex < payload.groups.size(); ++groupIndex){
-        mut FontAtlasGroup group = payload.groups[groupIndex];
+        mut FontImageGroup group = payload.groups[groupIndex];
         const FontAtlasGroupCompactBounds bounds = ComputeFontAtlasGroupCompactBounds(
             payload.glyphs,
             cast<u32>(groupIndex),
@@ -136,8 +136,8 @@ b8 PackGlyphs(in BakeOptions options, in Span<RasterGlyph> glyphs, mut FontAtlas
         }
         const u32 groupIndex = placed.value().group;
         while(outPayload.groups.size() <= groupIndex){
-            AppendArenaElement<FontAtlasGroup>(outPayload.groups);
-            mut FontAtlasGroup group = outPayload.groups.back();
+            AppendArenaElement<FontImageGroup>(outPayload.groups);
+            mut FontImageGroup group = outPayload.groups.back();
             group.width = options.extent;
             group.height = options.extent;
             group.channelCount = s_FontAtlasMaxChannelCount;
@@ -147,7 +147,7 @@ b8 PackGlyphs(in BakeOptions options, in Span<RasterGlyph> glyphs, mut FontAtlas
         lastPage = Max(lastPage, placed.value().page);
     }
     CompactAtlasGroups(outPayload);
-    for(mut FontAtlasGroup group : outPayload.groups)
+    for(mut FontImageGroup group : outPayload.groups)
         group.sha256 = ComputeSha256(group.pixels);
     LogAtlasPackSummary(glyphs.size(), ComputePackedLogicalPageCount(order.empty(), lastPage), outPayload.groups.size());
     return true;
@@ -180,7 +180,7 @@ Expected<Vector<u8>, StringView> BuildPreparedFont(in Span<u8> sourceFontBytes, 
     }
     Vector<PreparedFontImageView> images;
     images.reserve(atlas.groups.size());
-    for(in FontAtlasGroup group : atlas.groups)
+    for(in FontImageGroup group : atlas.groups)
         images.push_back(PreparedFontImageView(group.width, group.height, group.channelCount, group.pixels));
     Vector<u8> binary;
     const auto result = WritePreparedFontSource(BinaryByteView(sourceFontBytes.data(), sourceFontBytes.size()), atlas.faceIndex, images, binary);

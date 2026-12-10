@@ -14,6 +14,7 @@ i32 RunPipelineOptions(mut PipelineOptions options){
     AssetGatherOptions gather;
     gather.inputs = options.inputs;
     gather.outputDirectory = options.outputPath;
+    gather.shaderCompositionManifest = options.shaderCompositionManifest;
     gather.configuration = options.configuration;
     AssetCookWorkspace workspace(s_AssetGathererArena);
     gather.mergePayloads = RegisteredGatherMerge(workspace);

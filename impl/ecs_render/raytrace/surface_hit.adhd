@@ -18,7 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHit(in VectorSingle origin, in VectorSingle direction, in f32 minDistance, in f32 maxDistance){
+NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHit(in GpuAccelStruct tlas, in VectorSingle origin, in VectorSingle direction, in f32 minDistance, in f32 maxDistance){
     RayDesc ray;
     ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
     ray.Direction = VectorSingle(direction.xyz, 0.0f).xyz;
@@ -26,9 +26,9 @@ NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHit(in VectorSingle ori
     ray.TMax = maxDistance;
     RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
 #if NWB_RT_CSG_ENABLED
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtShadowBaseInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRtShadowBaseInstanceMask, ray);
 #else
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
 #endif
     while(query.Proceed()){}
 
@@ -52,6 +52,7 @@ NwbRayTraceGeometryHit NwbRayTraceClosestOrdinaryGeometryHit(in VectorSingle ori
 }
 
 NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(
+    in GpuAccelStruct tlas,
     in u32 csgContextSlot,
     in u32 csgMaterialSlot,
     in VectorSingle origin,
@@ -59,14 +60,15 @@ NwbRayTraceGeometryHit NwbRayTraceClosestGeometryHit(
     in f32 minDistance,
     in f32 maxDistance
 ){
-    NwbRayTraceGeometryHit hit = NwbRayTraceClosestOrdinaryGeometryHit(origin, direction, minDistance, maxDistance);
+    NwbRayTraceGeometryHit hit = NwbRayTraceClosestOrdinaryGeometryHit(tlas, origin, direction, minDistance, maxDistance);
 #if NWB_RT_CSG_ENABLED
-    NwbRayTraceCsgClosestGeometryHit(csgContextSlot, csgMaterialSlot, origin, direction, minDistance, hit);
+    NwbRayTraceCsgClosestGeometryHit(tlas, csgContextSlot, csgMaterialSlot, origin, direction, minDistance, hit);
 #endif
     return hit;
 }
 
 NwbRayTraceSurfaceHit NwbRayTraceClosestSurfaceHit(
+    in GpuAccelStruct tlas,
     in u32 instanceMaterialHeapSlot,
     in u32 instanceHeapSlot,
     in u32 materialTypedHeapSlot,
@@ -77,7 +79,7 @@ NwbRayTraceSurfaceHit NwbRayTraceClosestSurfaceHit(
     in f32 minDistance,
     in f32 maxDistance
 ){
-    const NwbRayTraceGeometryHit geometry = NwbRayTraceClosestGeometryHit(csgContextSlot, instanceMaterialHeapSlot, origin, direction, minDistance, maxDistance);
+    const NwbRayTraceGeometryHit geometry = NwbRayTraceClosestGeometryHit(tlas, csgContextSlot, instanceMaterialHeapSlot, origin, direction, minDistance, maxDistance);
     return NwbRayTraceReconstructSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
 }
 

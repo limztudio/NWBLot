@@ -3,10 +3,10 @@
 
 
 #include "impl/ecs_render/deferred/bindless_resources.adhd"
-#include "impl/ecs_render/raytrace/material_context_slots.adhd"
+#include "impl/ecs_render/raytrace/material_context_slots_types.adhd"
 #include "impl/ecs_render/mesh/bindless_heap_mesh.adhd"
 #include "impl/ecs_render/shadow/shadow_surface.adhd"
-#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #include "surfel/surfel_record.adhd"
 #include "surfel/surfel_constants.adhd"
 #include "surfel/surfel_binding_slots.adhd"

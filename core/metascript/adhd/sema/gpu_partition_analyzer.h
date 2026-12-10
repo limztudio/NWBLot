@@ -45,6 +45,13 @@ struct GpuPipelineMergedParam{
     b8 isGloballyCoherent = false;
 };
 
+struct GpuHandleLeafOptions{
+    b8 writableOnly = false;
+    b8 bufferOrSpanOnly = false;
+    b8 includePtr = true;
+    b8 skipConstFields = false;
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -52,15 +59,6 @@ struct GpuPipelineMergedParam{
 class GpuPartitionAnalyzer final{
 public:
     static constexpr usize s_MaxGpuPushConstantBytes = 128u;
-
-    [[nodiscard]] static CookTimeDeferMode ComputeCookDeferredDeclarations(
-        TranslationUnit& unit,
-        const SymbolTable& symbols,
-        MetaArena& arena,
-        CookTimeDeferMode requestedDeferMode,
-        b8 allowAutoDefer,
-        b8 isStandaloneShaderSource
-    );
 
     static void Analyze(TranslationUnit& unit, const SymbolTable& symbols, MetaArena& arena);
 
@@ -84,11 +82,13 @@ public:
         MetaArena& arena
     );
 
-    [[nodiscard]] static b8 ValidateGpuStructAbiLayout(
-        const ClassDecl& cls,
+    [[nodiscard]] static b8 ValidateGpuTypeAbiLayout(
+        const TypeRef& typeRef,
         const SymbolTable& symbols,
         GpuDataLayoutKind::Enum layoutKind,
-        MString& outReason
+        MString& outReason,
+        b8 checkTailStride = true,
+        u32 depth = 0u
     );
 
     [[nodiscard]] static GpuComputeSemanticKind::Enum ClassifyGpuComputeSemantic(MStringView semantic)noexcept;
@@ -96,13 +96,17 @@ public:
     [[nodiscard]] static b8 SupportsCpuKernelRun(
         const MethodDecl& kernel,
         const SymbolTable& symbols,
-        MVector<const MethodDecl*>* outCpuHelpers = nullptr
+        MVector<const MethodDecl*>* outCpuHelpers = nullptr,
+        Span<const TemplateParamDecl> activeTemplateParams = {},
+        Span<const TypeArg> activeTemplateArgs = {}
     )noexcept;
 
     [[nodiscard]] static b8 SupportsCpuPipelineComputeRun(
         const ClassDecl& pipeline,
         const SymbolTable& symbols,
-        MVector<const MethodDecl*>* outCpuHelpers = nullptr
+        MVector<const MethodDecl*>* outCpuHelpers = nullptr,
+        Span<const TemplateParamDecl> activeTemplateParams = {},
+        Span<const TypeArg> activeTemplateArgs = {}
     )noexcept;
 
     [[nodiscard]] static b8 CpuRunnerHasGroupShared(
@@ -153,10 +157,28 @@ public:
         const ClassDecl* ownerPipeline = nullptr
     )noexcept;
 
+    [[nodiscard]] static b8 CallableNeedsWrappedCpuHelper(
+        const MethodDecl& fn,
+        const SymbolTable& symbols
+    )noexcept;
+
+    [[nodiscard]] static b8 ContainsGpuHandleFieldWithOptions(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
+        GpuHandleLeafOptions opts,
+        u32 depth = 0u
+    )noexcept;
+
     [[nodiscard]] static b8 ContainsGpuHandleField(
         const TypeRef& typeRef,
         const SymbolTable& symbols,
         b8 writableOnly,
+        u32 depth = 0u
+    )noexcept;
+
+    [[nodiscard]] static b8 ContainsGpuBufferOrSpanHandle(
+        const TypeRef& typeRef,
+        const SymbolTable& symbols,
         u32 depth = 0u
     )noexcept;
 
@@ -214,6 +236,16 @@ public:
         MStringView stageName
     )noexcept;
 
+    [[nodiscard]] static const MethodDecl* FindGpuPipelinePatchConstantMethod(
+        const ClassDecl& pipeline
+    )noexcept;
+
+    [[nodiscard]] static const TypeRef* FindGpuPipelineMeshOutputElementType(
+        const ClassDecl& pipeline,
+        MStringView outputWrapperName,
+        const SymbolTable& symbols
+    )noexcept;
+
     [[nodiscard]] static const ClassDecl* FindGpuPipelineVertexInputClass(
         const ClassDecl& pipeline,
         const SymbolTable& symbols
@@ -223,6 +255,14 @@ public:
         const ClassDecl& pipeline,
         const SymbolTable& symbols,
         MVector<GpuPipelineMergedParam>& outParams
+    );
+
+    static void CollectReferencedVkConstantDecls(
+        const MethodDecl* kernel,
+        const ClassDecl* pipeline,
+        const SymbolTable& symbols,
+        MetaArena& arena,
+        MVector<const Stmt*>& outDecls
     );
 
     [[nodiscard]] static b8 ValidateGpuRecursion(

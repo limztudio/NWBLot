@@ -200,6 +200,9 @@ NwbCsgRayClosedWindows NwbCsgRayResolveClosedWindows(
 #endif
 
 NwbCsgRayResolution NwbCsgRayResolveBoundary(
+#if NWB_CSG_RAY_HARDWARE
+    in GpuAccelStruct tlas,
+#endif
     in u32 contextSlot,
     in u32 materialSlot,
 #if NWB_CSG_RAY_RETAINED_POSE
@@ -250,10 +253,18 @@ NwbCsgRayResolution NwbCsgRayResolveBoundary(
     openVisitor.materialSlot = materialSlot;
     openVisitor.instanceIndex = instanceIndex;
 #endif
+#if NWB_CSG_RAY_HARDWARE
+#if NWB_CSG_RAY_RETAINED_POSE
+    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossings(tlas, contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
+#else
+    const NwbCsgRayCollection collection = NwbCsgRayCollectCrossings(tlas, contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
+#endif
+#else
 #if NWB_CSG_RAY_RETAINED_POSE
     const NwbCsgRayCollection collection = NwbCsgRayCollectCrossings(contextSlot, materialSlot, instanceHeapSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
 #else
     const NwbCsgRayCollection collection = NwbCsgRayCollectCrossings(contextSlot, materialSlot, instanceIndex, range.w, origin, direction, minimum, maximum, cuts, cutCount, crossings, crossingCount, openVisitor);
+#endif
 #endif
     result.physicalQueries = collection.physicalQueries;
     result.boundary.failure = collection.failure;

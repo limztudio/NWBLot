@@ -15,12 +15,12 @@ const f32x4 s_LightSpaceCaptureCulledClipPosition = f32x4(2.0f, 2.0f, 2.0f, 1.0f
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/light_space_capture_vs")]
+[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "Less"), depth_format("D32"), shader_name("impl/ecs_render/shadow/light_space_capture_vs")]
 class LightSpaceCaptureVertexPipeline{
     public NwbLightSpaceCaptureVertex vertex(
         [semantic("SV_VertexID")] in u32 vertex,
         [semantic("SV_StartInstanceLocation")] in u32 primitiveBase,
-        in GpuBuffer<u32> views,
+        in GpuBuffer<LightSpaceViewGpu> views,
         in GpuConstant<NwbRayTraceMaterialContextSlots> materialContextSlots,
         mut GpuBuffer<u32> counts,
         mut GpuBuffer<u32> events,
@@ -28,13 +28,13 @@ class LightSpaceCaptureVertexPipeline{
     ){
         NwbLightSpaceCaptureVertex output;
         output.position = s_LightSpaceCaptureCulledClipPosition;
-        const LightSpaceViewGpu view = NwbLightSpaceLoadView(views, params.viewIndex);
+        const LightSpaceViewGpu view = views[params.viewIndex];
         if(view.depthRange.w == 0.0f || params.instanceIndex >= params.instanceCount)
             return output;
 
         const NwbRayTraceMaterialContextSlots contextSlots = materialContextSlots.loadUniform();
         const NwbRtInstanceMaterial material = NwbLightSpaceMaterial(contextSlots, params.instanceIndex);
-        const VectorSingle local = VectorSingle(GpuBuffer<f32x3u>(material.positionSlot)[vertex], 0.0f);
+        const VectorSingle local = VectorSingle(material.positions[vertex], 0.0f);
         const VectorSingle worldPos = NwbLightSpaceWorldPosition(contextSlots, local, params.instanceIndex);
         output.worldPosition = worldPos.xyz;
         output.position = NwbLightSpaceProject(view, worldPos);

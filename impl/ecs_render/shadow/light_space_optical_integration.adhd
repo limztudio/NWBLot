@@ -139,7 +139,7 @@ b8 NwbLightSpaceOpticalSample(
             NwbLightSpaceOpticalIntegrateInstance(events, csgContext, pixelIndex, index, instance, receiverDepth, csgRange, false, openIndex, opticalDepth, interfaceProduct);
         }
         else{
-            const u32 mode = NwbShadowOpticalBoundaryMode(contextSlots.opticalScene, contextSlots.opticalInstanceCount, instance);
+            const u32 mode = NwbShadowOpticalBoundaryMode(contextSlots.opticalScene.slot, contextSlots.opticalInstanceCount, instance);
             const b8 closed = NwbShadowIsClosedOpticalBoundary(mode);
             NwbLightSpaceOpticalIntegrateInstance(events, csgContext, pixelIndex, count, instance, receiverDepth, csgRange, closed, index, opticalDepth, interfaceProduct);
         }

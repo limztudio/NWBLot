@@ -109,7 +109,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         if(stmt.isConst)
             out.append("const ");
         if(effectiveType){
-            if(stmt.isConst && (varHk == GpuHandleKind::Buffer || varHk == GpuHandleKind::Span)){
+            if(stmt.isConst && (varHk == GpuHandleKind::Buffer || varHk == GpuHandleKind::Span || varHk == GpuHandleKind::Ptr)){
                 const TypeRef* elemType = !effOrUnwrapped.templateArgs.empty() ? effOrUnwrapped.templateArgs[0].type : nullptr;
                 m_typeEmitter.emitGpuHandleType(out, varHk, ParamPassingMode::In, elemType);
             }
@@ -129,11 +129,11 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
                 m_typeEmitter.emitTypeDefaultValue(out, effOrUnwrapped);
             }
             else if(hk != GpuHandleKind::None){
-                out.append("{ ");
                 if(stmt.arguments.empty()){
-                    out.append(hk == GpuHandleKind::Span ? "0xFFFFFFFFu, 0u, 0u" : "0xFFFFFFFFu");
+                    SlangTypeEmitter::EmitGpuHandleDefaultInitializer(out, hk);
                 }
                 else{
+                    out.append("{ ");
                     for(usize i = 0u; i < stmt.arguments.size(); ++i){
                         if(i > 0u)
                             out.append(", ");
@@ -142,8 +142,8 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
                     }
                     if(hk == GpuHandleKind::Span && stmt.arguments.size() == 2u)
                         out.append(", 0u");
+                    out.append(" }");
                 }
-                out.append(" }");
             }
             else if(!SlangSemantics::MapBuiltinValueType(baseType).empty()){
                 m_exprEmitter.emitBuiltinConstructExpr(out, baseType, stmt.arguments);
@@ -167,11 +167,9 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         }
         else if(effectiveType){
             const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseType);
-            if(hk == GpuHandleKind::Span){
-                out.append(" = { 0xFFFFFFFFu, 0u, 0u }");
-            }
-            else if(hk != GpuHandleKind::None){
-                out.append(" = { 0xFFFFFFFFu }");
+            if(hk != GpuHandleKind::None){
+                out.append(" = ");
+                SlangTypeEmitter::EmitGpuHandleDefaultInitializer(out, hk);
             }
             else if(baseType == "Optional"){
                 out.append(" = none");
@@ -247,7 +245,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         idxName.append("__adhd_idx_");
         AppendUnsignedDecimal(idxName, idxId);
 
-        const b8 cacheRangeExpr = isGpuSpanRange && stmt.expr && stmt.expr->kind != ExprKind::Identifier;
+        const b8 cacheRangeExpr = (containerType != nullptr) && stmt.expr && stmt.expr->kind != ExprKind::Identifier;
         MString cachedRangeName(m_arena);
         if(cacheRangeExpr){
             cachedRangeName.append("__adhd_rng_");
@@ -312,7 +310,10 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         out.append(idxName.data(), idxName.size());
         out.append("];\r\n");
 
+        const u32 prevOuterContinueFlag = m_activeSwitchOuterContinueFlagId;
+        m_activeSwitchOuterContinueFlagId = 0u;
         emitStatementList(out, stmt.statements, indent + 1u);
+        m_activeSwitchOuterContinueFlagId = prevOuterContinueFlag;
         EmitCodegenIndent(out, indent);
         out.append("}\r\n");
         break;
@@ -345,7 +346,10 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         if(stmt.stepExpr)
             m_exprEmitter.emitExpr(out, *stmt.stepExpr);
         out.append("){\r\n");
+        const u32 prevOuterContinueFlag = m_activeSwitchOuterContinueFlagId;
+        m_activeSwitchOuterContinueFlagId = 0u;
         emitStatementList(out, stmt.statements, indent + 1u);
+        m_activeSwitchOuterContinueFlagId = prevOuterContinueFlag;
         EmitCodegenIndent(out, indent);
         out.append("}\r\n");
         break;
@@ -357,7 +361,10 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         if(stmt.condition)
             m_exprEmitter.emitExpr(out, *stmt.condition, true);
         out.append("){\r\n");
+        const u32 prevOuterContinueFlag = m_activeSwitchOuterContinueFlagId;
+        m_activeSwitchOuterContinueFlagId = 0u;
         emitStatementList(out, stmt.statements, indent + 1u);
+        m_activeSwitchOuterContinueFlagId = prevOuterContinueFlag;
         EmitCodegenIndent(out, indent);
         out.append("}\r\n");
         break;
@@ -366,7 +373,10 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
         __hidden_adhd_slang_stmt_emitter::EmitLoopHint(out, stmt.loopHint, stmt.loopUnrollCount, indent);
         EmitCodegenIndent(out, indent);
         out.append("do{\r\n");
+        const u32 prevOuterContinueFlag = m_activeSwitchOuterContinueFlagId;
+        m_activeSwitchOuterContinueFlagId = 0u;
         emitStatementList(out, stmt.statements, indent + 1u);
+        m_activeSwitchOuterContinueFlagId = prevOuterContinueFlag;
         EmitCodegenIndent(out, indent);
         out.append("}while(");
         if(stmt.condition)
@@ -381,7 +391,14 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
     }
     case StmtKind::Continue:{
         EmitCodegenIndent(out, indent);
-        out.append("continue;\r\n");
+        if(m_activeSwitchOuterContinueFlagId != 0u){
+            out.append("{ __adhd_sw_cont_");
+            AppendUnsignedDecimal(out, m_activeSwitchOuterContinueFlagId);
+            out.append(" = true; break; }\r\n");
+        }
+        else{
+            out.append("continue;\r\n");
+        }
         break;
     }
     case StmtKind::Discard:{
@@ -531,8 +548,114 @@ void SlangStmtEmitter::emitDiagnosticStmt(MString& out, const Stmt& stmt, const 
     out.append("#endif\r\n");
 }
 
+void SlangStmtEmitter::emitIfChainStatements(MString& out, const Span<const Stmt* const> statements, const u32 indent)const{
+    for(usize i = 0u; i < statements.size(); ++i){
+        const Stmt* child = statements[i];
+        if(!child)
+            continue;
+        const b8 isTrailingBreak = (child->kind == StmtKind::Break) && (i + 1u == statements.size());
+        if(isTrailingBreak)
+            continue;
+        const b8 isLastInChain = (i + 1u == statements.size())
+            || (i + 2u == statements.size() && statements.back() && statements.back()->kind == StmtKind::Break);
+        if(child->kind == StmtKind::Block){
+            EmitCodegenIndent(out, indent);
+            out.append("{\r\n");
+            if(isLastInChain)
+                emitIfChainStatements(out, child->statements, indent + 1u);
+            else
+                emitStatementList(out, child->statements, indent + 1u);
+            EmitCodegenIndent(out, indent);
+            out.append("}\r\n");
+        }
+        else if(child->kind == StmtKind::If){
+            __hidden_adhd_slang_stmt_emitter::EmitBranchHint(out, child->branchHint, indent);
+            EmitCodegenIndent(out, indent);
+            out.append("if(");
+            if(child->condition)
+                m_exprEmitter.emitExpr(out, *child->condition, true);
+            out.append("){\r\n");
+            if(isLastInChain)
+                emitIfChainStatements(out, child->statements, indent + 1u);
+            else
+                emitStatementList(out, child->statements, indent + 1u);
+            EmitCodegenIndent(out, indent);
+            out.append("}\r\n");
+            if(!child->elseStatements.empty()){
+                EmitCodegenIndent(out, indent);
+                out.append("else{\r\n");
+                if(isLastInChain)
+                    emitIfChainStatements(out, child->elseStatements, indent + 1u);
+                else
+                    emitStatementList(out, child->elseStatements, indent + 1u);
+                EmitCodegenIndent(out, indent);
+                out.append("}\r\n");
+            }
+        }
+        else{
+            emitStmt(out, *child, indent);
+        }
+    }
+}
+
 void SlangStmtEmitter::emitSwitchStmt(MString& out, const Stmt& stmt, const u32 indent)const{
     if(stmt.lowerSwitchToIfChain){
+        b8 needsEarlyBreakLowering = false;
+        b8 hasOuterContinue = false;
+        for(const SwitchCase& sc : stmt.switchCases){
+            if(CaseNeedsDoWhileBreakLowering(sc.statements))
+                needsEarlyBreakLowering = true;
+            if(StatementsContainOuterLoopContinue(sc.statements))
+                hasOuterContinue = true;
+        }
+        const b8 needsDoWhileWrap = needsEarlyBreakLowering;
+        const b8 cacheSubject = stmt.expr
+            && stmt.expr->kind != ExprKind::Identifier
+            && stmt.expr->kind != ExprKind::ThisMember;
+        MString subjectVar(m_arena);
+        if(cacheSubject){
+            subjectVar.append("__adhd_sw_");
+            AppendUnsignedDecimal(subjectVar, m_forRangeCounter++);
+        }
+        u32 contFlagId = 0u;
+        if(needsDoWhileWrap && hasOuterContinue){
+            contFlagId = ++m_forRangeCounter;
+            EmitCodegenIndent(out, indent);
+            out.append("bool __adhd_sw_cont_");
+            AppendUnsignedDecimal(out, contFlagId);
+            out.append(" = false;\r\n");
+        }
+        const u32 bodyIndent = (cacheSubject || needsDoWhileWrap) ? (indent + 1u) : indent;
+        if(needsDoWhileWrap){
+            EmitCodegenIndent(out, indent);
+            out.append("do{\r\n");
+        }
+        else if(cacheSubject){
+            EmitCodegenIndent(out, indent);
+            out.append("{\r\n");
+        }
+        if(cacheSubject){
+            EmitCodegenIndent(out, bodyIndent);
+            if(stmt.expr->cachedTypeRef){
+                out.append("const ");
+                m_typeEmitter.emitType(out, *stmt.expr->cachedTypeRef);
+                out.push_back(' ');
+            }
+            else{
+                out.append("let ");
+            }
+            out.append(subjectVar.data(), subjectVar.size());
+            out.append(" = ");
+            m_exprEmitter.emitExpr(out, *stmt.expr);
+            out.append(";\r\n");
+        }
+
+        const u32 prevOuterContinueFlag = m_activeSwitchOuterContinueFlagId;
+        if(contFlagId != 0u)
+            m_activeSwitchOuterContinueFlagId = contFlagId;
+        else if(needsDoWhileWrap)
+            m_activeSwitchOuterContinueFlagId = 0u;
+
         b8 hasAnyBranch = false;
         for(const SwitchCase& sc : stmt.switchCases){
             if(!sc.isDefault){
@@ -541,39 +664,66 @@ void SlangStmtEmitter::emitSwitchStmt(MString& out, const Stmt& stmt, const u32 
             }
         }
         if(hasAnyBranch)
-            __hidden_adhd_slang_stmt_emitter::EmitBranchHint(out, stmt.branchHint, indent);
+            __hidden_adhd_slang_stmt_emitter::EmitBranchHint(out, stmt.branchHint, bodyIndent);
+
         b8 firstBranch = true;
-        const SwitchCase* defaultCase = nullptr;
-        for(const SwitchCase& sc : stmt.switchCases){
-            if(sc.isDefault){
-                defaultCase = &sc;
+        usize defaultGroupEnd = stmt.switchCases.size();
+        usize idx = 0u;
+        while(idx < stmt.switchCases.size()){
+            const SwitchCaseGroup group = AdvanceSwitchCaseGroup(Span<const SwitchCase>(stmt.switchCases.data(), stmt.switchCases.size()), idx);
+            if(group.hasDefault){
+                defaultGroupEnd = group.endIndex;
+                idx = group.endIndex + 1u;
                 continue;
             }
-            EmitCodegenIndent(out, indent);
-            out.append(firstBranch ? "if((" : "else if((");
-            firstBranch = false;
-            if(stmt.expr)
-                m_exprEmitter.emitExpr(out, *stmt.expr);
-            out.append(") == (");
-            if(sc.matchExpr)
-                m_exprEmitter.emitExpr(out, *sc.matchExpr);
-            out.append(")){\r\n");
-            for(usize i = 0u; i < sc.statements.size(); ++i){
-                const Stmt* child = sc.statements[i];
-                if(child && !(child->kind == StmtKind::Break && i + 1u == sc.statements.size()))
-                    emitStmt(out, *child, indent + 1u);
+
+            EmitCodegenIndent(out, bodyIndent);
+            out.append(firstBranch ? "if(" : "else if(");
+            b8 firstCond = true;
+            for(usize k = idx; k <= group.endIndex; ++k){
+                if(stmt.switchCases[k].isDefault)
+                    continue;
+                if(!firstCond)
+                    out.append(" || ");
+                firstCond = false;
+                out.push_back('(');
+                if(cacheSubject)
+                    out.append(subjectVar.data(), subjectVar.size());
+                else if(stmt.expr)
+                    m_exprEmitter.emitExpr(out, *stmt.expr);
+                out.append(") == (");
+                if(stmt.switchCases[k].matchExpr)
+                    m_exprEmitter.emitExpr(out, *stmt.switchCases[k].matchExpr);
+                out.push_back(')');
             }
-            EmitCodegenIndent(out, indent);
+            out.append("){\r\n");
+            firstBranch = false;
+            emitIfChainStatements(out, stmt.switchCases[group.endIndex].statements, bodyIndent + 1u);
+            EmitCodegenIndent(out, bodyIndent);
+            out.append("}\r\n");
+            idx = group.endIndex + 1u;
+        }
+        if(defaultGroupEnd < stmt.switchCases.size()){
+            EmitCodegenIndent(out, bodyIndent);
+            out.append(firstBranch ? "{\r\n" : "else{\r\n");
+            emitIfChainStatements(out, stmt.switchCases[defaultGroupEnd].statements, bodyIndent + 1u);
+            EmitCodegenIndent(out, bodyIndent);
             out.append("}\r\n");
         }
-        if(defaultCase){
+
+        m_activeSwitchOuterContinueFlagId = prevOuterContinueFlag;
+
+        if(needsDoWhileWrap){
             EmitCodegenIndent(out, indent);
-            out.append(firstBranch ? "{\r\n" : "else{\r\n");
-            for(usize i = 0u; i < defaultCase->statements.size(); ++i){
-                const Stmt* child = defaultCase->statements[i];
-                if(child && !(child->kind == StmtKind::Break && i + 1u == defaultCase->statements.size()))
-                    emitStmt(out, *child, indent + 1u);
+            out.append("}while(false);\r\n");
+            if(contFlagId != 0u){
+                EmitCodegenIndent(out, indent);
+                out.append("if(__adhd_sw_cont_");
+                AppendUnsignedDecimal(out, contFlagId);
+                out.append("){ continue; }\r\n");
             }
+        }
+        else if(cacheSubject){
             EmitCodegenIndent(out, indent);
             out.append("}\r\n");
         }
@@ -597,7 +747,9 @@ void SlangStmtEmitter::emitSwitchStmt(MString& out, const Stmt& stmt, const u32 
                 m_exprEmitter.emitExpr(out, *sc.matchExpr);
             out.append(":{\r\n");
         }
+        const u32 prevOuterContinueFlag = m_activeSwitchOuterContinueFlagId;
         emitStatementList(out, sc.statements, indent + 1u);
+        m_activeSwitchOuterContinueFlagId = prevOuterContinueFlag;
         if(!__hidden_adhd_slang_stmt_emitter::StatementsEndWithTerminalJump(sc.statements)){
             EmitCodegenIndent(out, indent + 1u);
             out.append("break;\r\n");

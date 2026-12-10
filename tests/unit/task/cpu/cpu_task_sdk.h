@@ -10,6 +10,7 @@
 #include <core/task/cpu/scheduler.h>
 
 #include <global/atomic.h>
+#include <global/sync.h>
 #include <global/terminal_entry.h>
 #include <global/scope_exit.h>
 #include <global/termination.h>
@@ -91,17 +92,26 @@ auto SubmitAfter(Scheduler& scheduler, Action&& action, const Core::CpuTaskOptio
     try{
         DrainProbe preProbe(acceptedFinished, probeSawFinished);
         Core::CpuTaskScope scope(scheduler);
-        const Core::CpuTaskHandle first = scope.submitChecked([&runs, &started, &acceptedFinished]()noexcept{
-            started.store(true, MemoryOrder::release);
-            SleepMS(15u);
+        Futex startedMutex;
+        ConditionVariableAny startedCv;
+        const Core::CpuTaskHandle first = scope.submitChecked([&runs, &started, &startedMutex, &startedCv, &acceptedFinished, &scope]()noexcept{
+            {
+                UniqueLock<Futex> lock(startedMutex);
+                started.store(true, MemoryOrder::release);
+            }
+            startedCv.notify_all();
+            while(!scope.isCanceled())
+                YieldThread();
             runs.fetch_add(1u, MemoryOrder::relaxed);
             acceptedFinished.store(true, MemoryOrder::release);
         });
         Core::CpuTaskScope::JoinGuard joinGuard(scope);
         if(!first.valid())
             return false;
-        while(!started.load(MemoryOrder::acquire))
-            SleepMS(1u);
+        {
+            UniqueLock<Futex> lock(startedMutex);
+            startedCv.wait(lock, [&started]()noexcept{ return started.load(MemoryOrder::acquire); });
+        }
         const Core::CpuTaskHandle canceledTask = scope.submitChecked([&canceledRuns]()noexcept{
             canceledRuns.fetch_add(1u, MemoryOrder::relaxed);
         }, Core::CpuTaskOptions{}, &first, 1u);
@@ -118,6 +128,50 @@ auto SubmitAfter(Scheduler& scheduler, Action&& action, const Core::CpuTaskOptio
     }
 
     return threwRuntimeError && probeSawFinished && runs.load(MemoryOrder::acquire) == 1u && canceledRuns.load(MemoryOrder::acquire) == 0u;
+}
+
+[[nodiscard]] inline b8 VerifySubmitDetachedDoesNotParentOrInheritActiveScope(){
+    Core::CpuTaskSchedulerConfig config{};
+    config.workerCount = 2u;
+    Core::CpuTaskScheduler scheduler(config);
+
+    auto gateExtAdmission = scheduler.createExternalTask();
+    if(!gateExtAdmission)
+        return false;
+    const Core::CpuTaskHandle gateExt = *gateExtAdmission;
+
+    Atomic<b8> detachedRan{ false };
+    Core::CpuTaskHandle detachedHandle{};
+    {
+        Core::CpuTaskScope scope(scheduler);
+        auto parentAdmission = scope.submit([&scheduler, gateExt, &detachedRan, &detachedHandle]()noexcept{
+            auto detachedAdmission = scheduler.submitDetached(
+                [&detachedRan]()noexcept{
+                    detachedRan.store(true, MemoryOrder::release);
+                },
+                Core::CpuTaskOptions{},
+                &gateExt,
+                1u
+            );
+            if(detachedAdmission)
+                detachedHandle = *detachedAdmission;
+        });
+        if(!parentAdmission)
+            return false;
+        scope.wait();
+    }
+
+    if(!detachedHandle.valid())
+        return false;
+    if(detachedRan.load(MemoryOrder::acquire))
+        return false;
+    if(scheduler.queryStatus(detachedHandle) != Core::CpuTaskStatus::Pending)
+        return false;
+
+    if(!scheduler.completeExternalTask(gateExt, false))
+        return false;
+    scheduler.wait(detachedHandle);
+    return detachedRan.load(MemoryOrder::acquire) && scheduler.queryStatus(detachedHandle) == Core::CpuTaskStatus::Completed;
 }
 
 };

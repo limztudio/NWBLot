@@ -10,6 +10,7 @@
 
 
 #include "impl/assets_graphics/common/math.adhd"
+#include "impl/ecs_render/mesh/surface.adhd"
 #include "surface.adhd"
 
 

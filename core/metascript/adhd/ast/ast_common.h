@@ -120,6 +120,18 @@ namespace ShaderInterpolationFlags{
         NoPerspective = 1u << 1u,
         Centroid = 1u << 2u,
         Sample = 1u << 3u,
+        PerPrimitive = 1u << 4u,
+    };
+};
+
+namespace GeometryInputPrimitiveKind{
+    enum Enum : u8{
+        None = 0u,
+        Point,
+        Line,
+        Triangle,
+        LineAdj,
+        TriangleAdj,
     };
 };
 

@@ -14,6 +14,7 @@ class SoftBodyParticle{
     [transient]
     public f32x4 prevPosition(0.0f, 0.0f, 0.0f, 0.0f);
     public f32x4 velocity(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
     public f32x4 externalForce(0.0f, 0.0f, 0.0f, 0.0f);
     public f32 invMass = 1.0f;
     public b8 isFixed = false;
@@ -2466,6 +2467,7 @@ class SoftBody{
     public Vector<SoftBodyGoalConstraint> goalConstraints;
     public SoftBodyCageBinding cageBinding;
     public Vector<f32x4> restLocalPositions;
+    [transient]
     public Vector<u32> particleSourceIndices;
     [transient]
     public u64 topologyVersion = 0u;
@@ -2488,7 +2490,9 @@ class SoftBody{
     public b8 enableParticleCcd = false;
     public b8 enableSurfaceTriangleCollision = false;
     public f32 inertialBlendFactor = 1.0f;
+    [transient]
     public f32x4 referenceFramePosition(0.0f, 0.0f, 0.0f, 0.0f);
+    [transient]
     public f32x4 referenceFrameRotation(0.0f, 0.0f, 0.0f, 1.0f);
     public b8 useAttachmentReferenceFrame = false;
     public b8 enableSleep = false;
@@ -5410,6 +5414,35 @@ class SoftBody{
             pi.position = f32x4(p0, 0.0f);
     }
 
+    private void computeSelfTriBvhAabb(
+        in usize ti,
+        in usize pCount,
+        in b8 contSelf,
+        in VectorSingle invMin,
+        in VectorSingle invMax
+    ){
+        in SoftBodyTriangle tri = this.surfaceTriangles[ti];
+        if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount){
+            this.m_selfTriMinsScratch[ti] = f32x4(invMin, 0.0f);
+            this.m_selfTriMaxsScratch[ti] = f32x4(invMax, 0.0f);
+            return;
+        }
+        const VectorSingle v0 = VectorSingle(this.particles[tri.p0].position);
+        const VectorSingle v1 = VectorSingle(this.particles[tri.p1].position);
+        const VectorSingle v2 = VectorSingle(this.particles[tri.p2].position);
+        VectorSingle bMin = Min(v0, Min(v1, v2));
+        VectorSingle bMax = Max(v0, Max(v1, v2));
+        if(contSelf){
+            const VectorSingle pv0 = VectorSingle(this.particles[tri.p0].prevPosition);
+            const VectorSingle pv1 = VectorSingle(this.particles[tri.p1].prevPosition);
+            const VectorSingle pv2 = VectorSingle(this.particles[tri.p2].prevPosition);
+            bMin = Min(bMin, Min(pv0, Min(pv1, pv2)));
+            bMax = Max(bMax, Max(pv0, Max(pv1, pv2)));
+        }
+        this.m_selfTriMinsScratch[ti] = f32x4(bMin, 0.0f);
+        this.m_selfTriMaxsScratch[ti] = f32x4(bMax, 0.0f);
+    }
+
     private void prepareSelfTriBvh(in usize pCount, in b8 allowParallel){
         const usize triCount = this.surfaceTriangles.size();
         const b8 contSelf = this.enableContinuousSelfCollision;
@@ -5424,56 +5457,15 @@ class SoftBody{
             return;
         this.m_selfTriMinsScratch.resize(triCount);
         this.m_selfTriMaxsScratch.resize(triCount);
-        const f32x4 invMin(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
-        const f32x4 invMax(-1.0e30f, -1.0e30f, -1.0e30f, 0.0f);
+        const VectorSingle invMin(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
+        const VectorSingle invMax(-1.0e30f, -1.0e30f, -1.0e30f, 0.0f);
         if(allowParallel && triCount >= s_SoftBodyParallelThreshold){
-            parallel_for(usize ti = 0u; ti < triCount; ti += 64u){
-                in SoftBodyTriangle tri = this.surfaceTriangles[ti];
-                if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount){
-                    this.m_selfTriMinsScratch[ti] = invMin;
-                    this.m_selfTriMaxsScratch[ti] = invMax;
-                }
-                else{
-                    const VectorSingle v0 = VectorSingle(this.particles[tri.p0].position);
-                    const VectorSingle v1 = VectorSingle(this.particles[tri.p1].position);
-                    const VectorSingle v2 = VectorSingle(this.particles[tri.p2].position);
-                    VectorSingle bMin = Min(v0, Min(v1, v2));
-                    VectorSingle bMax = Max(v0, Max(v1, v2));
-                    if(contSelf){
-                        const VectorSingle pv0 = VectorSingle(this.particles[tri.p0].prevPosition);
-                        const VectorSingle pv1 = VectorSingle(this.particles[tri.p1].prevPosition);
-                        const VectorSingle pv2 = VectorSingle(this.particles[tri.p2].prevPosition);
-                        bMin = Min(bMin, Min(pv0, Min(pv1, pv2)));
-                        bMax = Max(bMax, Max(pv0, Max(pv1, pv2)));
-                    }
-                    this.m_selfTriMinsScratch[ti] = f32x4(bMin, 0.0f);
-                    this.m_selfTriMaxsScratch[ti] = f32x4(bMax, 0.0f);
-                }
-            }
+            parallel_for(usize ti = 0u; ti < triCount; ti += 64u)
+                this.computeSelfTriBvhAabb(ti, pCount, contSelf, invMin, invMax);
         }
         else{
-            for(usize ti = 0u; ti < triCount; ++ti){
-                in SoftBodyTriangle tri = this.surfaceTriangles[ti];
-                if(tri.p0 >= pCount || tri.p1 >= pCount || tri.p2 >= pCount){
-                    this.m_selfTriMinsScratch[ti] = invMin;
-                    this.m_selfTriMaxsScratch[ti] = invMax;
-                    continue;
-                }
-                const VectorSingle v0 = VectorSingle(this.particles[tri.p0].position);
-                const VectorSingle v1 = VectorSingle(this.particles[tri.p1].position);
-                const VectorSingle v2 = VectorSingle(this.particles[tri.p2].position);
-                VectorSingle bMin = Min(v0, Min(v1, v2));
-                VectorSingle bMax = Max(v0, Max(v1, v2));
-                if(contSelf){
-                    const VectorSingle pv0 = VectorSingle(this.particles[tri.p0].prevPosition);
-                    const VectorSingle pv1 = VectorSingle(this.particles[tri.p1].prevPosition);
-                    const VectorSingle pv2 = VectorSingle(this.particles[tri.p2].prevPosition);
-                    bMin = Min(bMin, Min(pv0, Min(pv1, pv2)));
-                    bMax = Max(bMax, Max(pv0, Max(pv1, pv2)));
-                }
-                this.m_selfTriMinsScratch[ti] = f32x4(bMin, 0.0f);
-                this.m_selfTriMaxsScratch[ti] = f32x4(bMax, 0.0f);
-            }
+            for(usize ti = 0u; ti < triCount; ++ti)
+                this.computeSelfTriBvhAabb(ti, pCount, contSelf, invMin, invMax);
         }
         if(triCount == 0u){
             this.m_selfTriBvhNodes.clear();
@@ -5495,6 +5487,36 @@ class SoftBody{
         this.m_selfTriBvhCont = contSelf;
     }
 
+    private void computeSelfEdgeBvhAabb(in usize ei, in usize pCount, in b8 contSelf, in VectorSingle invMin, in VectorSingle invMax){
+        in SoftBodyDistanceConstraint dc = this.distanceConstraints[ei];
+        if(dc.p0 >= pCount || dc.p1 >= pCount){
+            this.m_selfEdgeMinsScratch[ei] = f32x4(invMin, 0.0f);
+            this.m_selfEdgeMaxsScratch[ei] = f32x4(invMax, 0.0f);
+            return;
+        }
+        f32 wa = this.particles[dc.p0].invMass;
+        f32 wb = this.particles[dc.p1].invMass;
+        if(this.particles[dc.p0].isFixed) wa = 0.0f;
+        if(this.particles[dc.p1].isFixed) wb = 0.0f;
+        if(wa <= 0.0f && wb <= 0.0f){
+            this.m_selfEdgeMinsScratch[ei] = f32x4(invMin, 0.0f);
+            this.m_selfEdgeMaxsScratch[ei] = f32x4(invMax, 0.0f);
+            return;
+        }
+        const VectorSingle v0 = VectorSingle(this.particles[dc.p0].position);
+        const VectorSingle v1 = VectorSingle(this.particles[dc.p1].position);
+        VectorSingle bMin = Min(v0, v1);
+        VectorSingle bMax = Max(v0, v1);
+        if(contSelf){
+            const VectorSingle pv0 = VectorSingle(this.particles[dc.p0].prevPosition);
+            const VectorSingle pv1 = VectorSingle(this.particles[dc.p1].prevPosition);
+            bMin = Min(bMin, Min(pv0, pv1));
+            bMax = Max(bMax, Max(pv0, pv1));
+        }
+        this.m_selfEdgeMinsScratch[ei] = f32x4(bMin, 0.0f);
+        this.m_selfEdgeMaxsScratch[ei] = f32x4(bMax, 0.0f);
+    }
+
     private void prepareSelfEdgeBvh(in usize pCount, in b8 allowParallel){
         const usize distCount = this.distanceConstraints.size();
         const b8 contSelf = this.enableContinuousSelfCollision;
@@ -5509,71 +5531,15 @@ class SoftBody{
             return;
         this.m_selfEdgeMinsScratch.resize(distCount);
         this.m_selfEdgeMaxsScratch.resize(distCount);
-        const f32x4 invMin(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
-        const f32x4 invMax(-1.0e30f, -1.0e30f, -1.0e30f, 0.0f);
+        const VectorSingle invMin(1.0e30f, 1.0e30f, 1.0e30f, 0.0f);
+        const VectorSingle invMax(-1.0e30f, -1.0e30f, -1.0e30f, 0.0f);
         if(allowParallel && distCount >= s_SoftBodyParallelThreshold){
-            parallel_for(usize ei = 0u; ei < distCount; ei += 64u){
-                in SoftBodyDistanceConstraint dc = this.distanceConstraints[ei];
-                if(dc.p0 >= pCount || dc.p1 >= pCount){
-                    this.m_selfEdgeMinsScratch[ei] = invMin;
-                    this.m_selfEdgeMaxsScratch[ei] = invMax;
-                }
-                else{
-                    f32 wa = this.particles[dc.p0].invMass;
-                    f32 wb = this.particles[dc.p1].invMass;
-                    if(this.particles[dc.p0].isFixed) wa = 0.0f;
-                    if(this.particles[dc.p1].isFixed) wb = 0.0f;
-                    if(wa <= 0.0f && wb <= 0.0f){
-                        this.m_selfEdgeMinsScratch[ei] = invMin;
-                        this.m_selfEdgeMaxsScratch[ei] = invMax;
-                    }
-                    else{
-                        const VectorSingle v0 = VectorSingle(this.particles[dc.p0].position);
-                        const VectorSingle v1 = VectorSingle(this.particles[dc.p1].position);
-                        VectorSingle bMin = Min(v0, v1);
-                        VectorSingle bMax = Max(v0, v1);
-                        if(contSelf){
-                            const VectorSingle pv0 = VectorSingle(this.particles[dc.p0].prevPosition);
-                            const VectorSingle pv1 = VectorSingle(this.particles[dc.p1].prevPosition);
-                            bMin = Min(bMin, Min(pv0, pv1));
-                            bMax = Max(bMax, Max(pv0, pv1));
-                        }
-                        this.m_selfEdgeMinsScratch[ei] = f32x4(bMin, 0.0f);
-                        this.m_selfEdgeMaxsScratch[ei] = f32x4(bMax, 0.0f);
-                    }
-                }
-            }
+            parallel_for(usize ei = 0u; ei < distCount; ei += 64u)
+                this.computeSelfEdgeBvhAabb(ei, pCount, contSelf, invMin, invMax);
         }
         else{
-            for(usize ei = 0u; ei < distCount; ++ei){
-                in SoftBodyDistanceConstraint dc = this.distanceConstraints[ei];
-                if(dc.p0 >= pCount || dc.p1 >= pCount){
-                    this.m_selfEdgeMinsScratch[ei] = invMin;
-                    this.m_selfEdgeMaxsScratch[ei] = invMax;
-                    continue;
-                }
-                f32 wa = this.particles[dc.p0].invMass;
-                f32 wb = this.particles[dc.p1].invMass;
-                if(this.particles[dc.p0].isFixed) wa = 0.0f;
-                if(this.particles[dc.p1].isFixed) wb = 0.0f;
-                if(wa <= 0.0f && wb <= 0.0f){
-                    this.m_selfEdgeMinsScratch[ei] = invMin;
-                    this.m_selfEdgeMaxsScratch[ei] = invMax;
-                    continue;
-                }
-                const VectorSingle v0 = VectorSingle(this.particles[dc.p0].position);
-                const VectorSingle v1 = VectorSingle(this.particles[dc.p1].position);
-                VectorSingle bMin = Min(v0, v1);
-                VectorSingle bMax = Max(v0, v1);
-                if(contSelf){
-                    const VectorSingle pv0 = VectorSingle(this.particles[dc.p0].prevPosition);
-                    const VectorSingle pv1 = VectorSingle(this.particles[dc.p1].prevPosition);
-                    bMin = Min(bMin, Min(pv0, pv1));
-                    bMax = Max(bMax, Max(pv0, pv1));
-                }
-                this.m_selfEdgeMinsScratch[ei] = f32x4(bMin, 0.0f);
-                this.m_selfEdgeMaxsScratch[ei] = f32x4(bMax, 0.0f);
-            }
+            for(usize ei = 0u; ei < distCount; ++ei)
+                this.computeSelfEdgeBvhAabb(ei, pCount, contSelf, invMin, invMax);
         }
         if(distCount < 2u){
             this.m_selfEdgeBvhNodes.clear();
@@ -7253,7 +7219,7 @@ class SoftBody{
         }
     }
 
-    public b8 checkAndResetWakeOrSleep(in PhysicsWorld world){
+    public b8 checkAndResetWakeOrSleepWithAabb(in PhysicsWorld world, in Optional<Aabb3D> worldAabbOverride){
         if(!this.enableSleep){
             this.isSleeping = false;
             this.m_sleepTimer = 0.0f;
@@ -7302,7 +7268,12 @@ class SoftBody{
             }
             if(this.collideWithWorld){
                 this.m_scratchCandShapes.clear();
-                world.overlapAabb(this.computeWorldAabb(), this.collisionFilter, false, this.m_scratchCandShapes);
+                Aabb3D queryBox;
+                if(worldAabbOverride.has_value())
+                    queryBox = worldAabbOverride.value();
+                else
+                    queryBox = this.computeWorldAabb();
+                world.overlapAabb(queryBox, this.collisionFilter, false, this.m_scratchCandShapes);
                 for(usize ci = 0u; ci < this.m_scratchCandShapes.size(); ++ci){
                     const ShapeId sId = this.m_scratchCandShapes[ci];
                     if(!world.isValidShape(sId))
@@ -7326,7 +7297,11 @@ class SoftBody{
         return false;
     }
 
-    public void updatePostStepSleep(in f32 dt){
+    public b8 checkAndResetWakeOrSleep(in PhysicsWorld world){
+        return this.checkAndResetWakeOrSleepWithAabb(world, Optional<Aabb3D>());
+    }
+
+    public void updatePostStepSleepFromMaxSpeedSq(in f32 dt, in f32 maxSpeedSq){
         this.m_prevWindVelocity = this.windVelocity;
         this.m_hasPrevWindVelocity = true;
         const usize gCount = this.goalConstraints.size();
@@ -7340,28 +7315,35 @@ class SoftBody{
             return;
         }
         const f32 thrSq = Max(0.0f, this.sleepLinearThreshold) * Max(0.0f, this.sleepLinearThreshold);
-        f32 maxVSq = 0.0f;
-        for(usize pi = 0u; pi < this.particles.size(); ++pi){
-            in SoftBodyParticle pt = this.particles[pi];
-            if(pt.isFixed || pt.invMass <= 0.0f)
-                continue;
-            const f32 vSq = Vector3LengthSq(VectorSingle(pt.velocity)).x;
-            if(vSq > maxVSq)
-                maxVSq = vSq;
-        }
-        if(maxVSq <= thrSq){
+        if(maxSpeedSq <= thrSq){
             this.m_sleepTimer += dt;
-            if(this.m_sleepTimer >= Max(0.0f, this.sleepTimeThreshold)){
+            if(this.m_sleepTimer >= Max(0.0f, this.sleepTimeThreshold))
                 this.isSleeping = true;
-                const f32x4 z4(0.0f, 0.0f, 0.0f, 0.0f);
-                for(usize pi = 0u; pi < this.particles.size(); ++pi){
-                    this.particles[pi].velocity = z4;
-                    this.particles[pi].prevPosition = this.particles[pi].position;
-                }
-            }
         }
         else{
             this.m_sleepTimer = 0.0f;
+        }
+    }
+
+    public void updatePostStepSleep(in f32 dt){
+        f32 maxVSq = 0.0f;
+        if(this.enableSleep){
+            for(usize pi = 0u; pi < this.particles.size(); ++pi){
+                in SoftBodyParticle pt = this.particles[pi];
+                if(pt.isFixed || pt.invMass <= 0.0f)
+                    continue;
+                const f32 vSq = Vector3LengthSq(VectorSingle(pt.velocity)).x;
+                if(vSq > maxVSq)
+                    maxVSq = vSq;
+            }
+        }
+        this.updatePostStepSleepFromMaxSpeedSq(dt, maxVSq);
+        if(this.isSleeping){
+            const f32x4 z4(0.0f, 0.0f, 0.0f, 0.0f);
+            for(usize pi = 0u; pi < this.particles.size(); ++pi){
+                this.particles[pi].velocity = z4;
+                this.particles[pi].prevPosition = this.particles[pi].position;
+            }
         }
     }
 

@@ -119,15 +119,15 @@ void NwbPhysicsClampBodyAngVel(in f32 maxAngSpeed, mut VectorSingle w, mut u32 f
         const f32 wLenSq = Dot(w.xyz, w.xyz);
         if(wLenSq > maxAngSpeed * maxAngSpeed && wLenSq > s_NormalizeEpsilonSq){
             w *= maxAngSpeed * Rsqrt(wLenSq);
-            flags |= s_ShaderPhysicsBodyFlagIsSpeedCapped;
+            flags |= cast<u32>(BodyFlags::IsSpeedCapped);
         }
     }
 }
 
 f32 NwbPhysicsResolveBodyMaxAngSpeed(in u32 flags, in f32 customMaxAngSpeed, in f32 defaultMaxAngSpeed){
-    if((flags & s_ShaderPhysicsBodyFlagHasCustomMaxAngularVel) != 0u)
+    if((flags & cast<u32>(BodyFlags::HasCustomMaxAngularVelocity)) != 0u)
         return customMaxAngSpeed;
-    if((flags & s_ShaderPhysicsBodyFlagAllowFastRotation) == 0u)
+    if((flags & cast<u32>(BodyFlags::AllowFastRotation)) == 0u)
         return defaultMaxAngSpeed;
     return -1.0f;
 }
@@ -176,7 +176,7 @@ void NwbPhysicsFinalizeIntegratedBodyVelocity(
     const f32 vLenSq = Dot(v.xyz, v.xyz);
     if(vLenSq > maxLinearVelocity * maxLinearVelocity && vLenSq > s_NormalizeEpsilonSq){
         v *= maxLinearVelocity * Rsqrt(vLenSq);
-        flags |= s_ShaderPhysicsBodyFlagIsSpeedCapped;
+        flags |= cast<u32>(BodyFlags::IsSpeedCapped);
     }
     NwbPhysicsClampBodyAngVel(maxAngSpeed, w, flags);
 }
@@ -190,7 +190,7 @@ void NwbPhysicsIntegrateBodyPositionWithMaxAng(
     mut VectorSingle deltaPos,
     mut VectorSingle deltaRot
 ){
-    if((flags & s_ShaderPhysicsBodyFlagSleeping) != 0u)
+    if((flags & cast<u32>(BodyFlags::GpuSleeping)) != 0u)
         return;
     const VectorSingle maskedV = NwbPhysicsApplyLinearLocks(v, flags);
     w = NwbPhysicsApplyAngularLocks(w, flags);

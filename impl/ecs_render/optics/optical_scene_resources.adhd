@@ -104,8 +104,8 @@ class RayTracingOpticalSceneResources : NoCopy{
         if(this.m_resources.upload.valid()){
             const Span<u8> bytes = Span<u8>(this.m_resources.upload.deref().bytes);
             if(bytes.size() == byteCount){
-                samePayload = BytesMatch(bytes.first(cast<usize>(s_ShaderRtOpticalSceneHeaderBytes)), PodBytes(gather.header))
-                    && BytesMatch(bytes.subspan(cast<usize>(s_ShaderRtOpticalSceneHeaderBytes)), PodArrayBytes<NwbOpticalInstance>(Span<NwbOpticalInstance>(gather.instances)));
+                samePayload = BytesMatch(bytes.first(size_of<NwbOpticalSceneHeader>()), PodBytes(gather.header))
+                    && BytesMatch(bytes.subspan(size_of<NwbOpticalSceneHeader>()), PodArrayBytes<NwbOpticalInstance>(Span<NwbOpticalInstance>(gather.instances)));
             }
         }
         if(!samePayload){

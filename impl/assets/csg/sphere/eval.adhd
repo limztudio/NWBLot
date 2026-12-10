@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/ecs_render/csg/shape_eval_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 f32 NwbCsgSphereDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
     const VectorSingle p3 = VectorSingle(shapePosition.xyz, 0.0f);
     return Length(p3.xyz) - cutter.parameter0.x;
@@ -28,6 +34,21 @@ u32 NwbCsgSphereInterval(in VectorSingle origin, in VectorSingle direction, in N
     if(!NwbCsgAnalyticQuadratic(Dot(d3.xyz, d3.xyz), Dot(o3.xyz, d3.xyz), Dot(o3.xyz, o3.xyz) - param0.x * param0.x, interval))
         return s_CsgIntervalResultInvalid;
     return s_CsgIntervalResultOk;
+}
+
+class NwbCsgSphereEvaluator : INwbCsgShapeEvaluator{
+    public b8 tryEvaluate(in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
+        outSample = NwbEvalCsgSphereShape(shapePosition, cutter);
+        return true;
+    }
+
+    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval)const override{
+        return NwbCsgSphereInterval(origin, direction, cutter, interval);
+    }
+
+    public b8 isNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter)const override{
+        return true;
+    }
 }
 
 

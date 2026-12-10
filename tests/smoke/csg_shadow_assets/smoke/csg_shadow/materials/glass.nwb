@@ -1,8 +1,8 @@
 material asset;
 
 asset.interface = "project/shaders/csg_shadow.adhd";
-asset.surface = "project/shaders/csg_shadow_glass.surface";
-asset.bxdf = "project/shaders/csg_shadow.bxdf";
+asset.surface = "project/shaders/csg_shadow_glass_provider.adhd";
+asset.bxdf = "project/shaders/csg_shadow_bxdf.adhd";
 asset.transparent = 1;
 asset.two_sided = 0;
 asset.refractive = 1;

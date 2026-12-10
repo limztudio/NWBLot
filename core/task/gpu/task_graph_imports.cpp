@@ -153,6 +153,27 @@ Expected<GpuGraphResourceId> GpuTaskGraph::importBuffer(const BufferHandle& buff
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+GpuGraphResourceId GpuTaskGraph::findImportedTextureResource(const Texture* const texture)const noexcept{
+    if(!texture)
+        return {};
+    const auto match = m_resourceImportIndexes.findResourceImportMatch(m_resources, nullptr, { texture, GpuGraphResourceType::Texture });
+    return match.index == GpuGraphResourceImportIndex::s_InvalidImportIndex ? GpuGraphResourceId{} : GpuGraphResourceId{ .generation = m_generation, .index = match.index };
+}
+
+GpuGraphResourceId GpuTaskGraph::findImportedBufferResource(const Buffer* const buffer)const noexcept{
+    if(!buffer)
+        return {};
+    const auto match = m_resourceImportIndexes.findResourceImportMatch(m_resources, nullptr, { buffer, GpuGraphResourceType::Buffer });
+    return match.index == GpuGraphResourceImportIndex::s_InvalidImportIndex ? GpuGraphResourceId{} : GpuGraphResourceId{ .generation = m_generation, .index = match.index };
+}
+
+GpuGraphResourceId GpuTaskGraph::findImportedAccelStructResource(const RayTracingAccelStruct* const accelStruct)const noexcept{
+    if(!accelStruct)
+        return {};
+    const auto match = m_resourceImportIndexes.findResourceImportMatch(m_resources, nullptr, { accelStruct, GpuGraphResourceType::AccelStruct });
+    return match.index == GpuGraphResourceImportIndex::s_InvalidImportIndex ? GpuGraphResourceId{} : GpuGraphResourceId{ .generation = m_generation, .index = match.index };
+}
+
 GpuGraphResourceId GpuTaskGraphDeclarationReadView::findImportedTexture(const TextureHandle& texture)const noexcept{
     if(!m_graph || !texture)
         return {};
@@ -161,10 +182,11 @@ GpuGraphResourceId GpuTaskGraphDeclarationReadView::findImportedTexture(const Te
 }
 
 GpuGraphResourceId GpuTaskGraphDeclarationReadView::findImportedBuffer(const BufferHandle& buffer)const noexcept{
-    if(!m_graph || !buffer)
-        return {};
-    const auto match = m_graph->m_resourceImportIndexes.findResourceImportMatch(m_graph->m_resources, nullptr, { buffer.get(), GpuGraphResourceType::Buffer });
-    return match.index == GpuGraphResourceImportIndex::s_InvalidImportIndex ? GpuGraphResourceId{} : GpuGraphResourceId{ .generation = m_graph->m_generation, .index = match.index };
+    return m_graph ? m_graph->findImportedBufferResource(buffer.get()) : GpuGraphResourceId{};
+}
+
+GpuGraphResourceId GpuTaskGraphDeclarationReadView::findImportedAccelStruct(const RayTracingAccelStructHandle& accelStruct)const noexcept{
+    return m_graph ? m_graph->findImportedAccelStructResource(accelStruct.get()) : GpuGraphResourceId{};
 }
 
 const GpuPresentEndpoint* GpuTaskGraphDeclarationReadView::presentEndpoint()const & noexcept{
@@ -300,17 +322,17 @@ b8 GpuTaskGraph::collectBindlessResourceUsesImpl(
         if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Buffer){
             if(!entry.buffer)
                 return false;
-            pointerKey = ResourcePointerKey{ entry.buffer, GpuGraphResourceType::Buffer };
+            pointerKey = ResourcePointerKey{ entry.buffer.get(), GpuGraphResourceType::Buffer };
         }
         else if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::Texture){
             if(!entry.texture)
                 return false;
-            pointerKey = ResourcePointerKey{ entry.texture, GpuGraphResourceType::Texture };
+            pointerKey = ResourcePointerKey{ entry.texture.get(), GpuGraphResourceType::Texture };
         }
         else if(entry.kind == GpuDescriptorHeap::ResolvedBindlessResource::Kind::AccelStruct){
             if(!entry.accelStruct)
                 return false;
-            pointerKey = ResourcePointerKey{ entry.accelStruct, GpuGraphResourceType::AccelStruct };
+            pointerKey = ResourcePointerKey{ entry.accelStruct.get(), GpuGraphResourceType::AccelStruct };
         }
         else{
             return false;

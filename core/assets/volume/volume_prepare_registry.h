@@ -87,18 +87,6 @@ template<typename T, typename Visitor>
     return visitor(Span<T>(parsed.entryRegistry.entries<T>(type)));
 }
 
-template<typename Visitor>
-[[nodiscard]] inline b8 VisitCookFiles(AssetVolumePrepareContext& context, const AStringView extension, Visitor&& visitor){
-    const auto discovered = AssetFileDiscovery::Discover(context.resolvedPaths.assetRoots, extension, context.arena, context.scratchArena);
-    if(!discovered)
-        return false;
-    for(const auto& file : *discovered){
-        if(!visitor(file))
-            return false;
-    }
-    return true;
-}
-
 template<typename Writer, typename Metadata>
 inline void AddCookManifestWriter(AssetVolumePrepareContext& context, const Name& extension, const Metadata&){
     context.manifestCookers.emplace_back([&context, extension](AssetVolumePackManifest& manifest, CookEntryPathHashSet& seen, ScratchArena& scratch){

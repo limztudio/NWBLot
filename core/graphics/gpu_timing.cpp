@@ -204,21 +204,6 @@ b8 GpuTimingRecorder::prepareScopeQueries(const Name& scopeName, Device& device,
     return materialized;
 }
 
-b8 GpuTimingRecorder::requestScopeQueries(const Name& scopeName, const u32 queryCount){
-    ScopedLock lock(m_mutex);
-    syncActiveState();
-    if(!scopeName)
-        return false;
-
-    const auto accumulatorResult = findOrCreateAccumulator(scopeName);
-    if(!accumulatorResult || !*accumulatorResult)
-        return false;
-
-    GpuTimingAccumulator& accumulator = ***accumulatorResult;
-    accumulator.requestQueries(queryCount);
-    return true;
-}
-
 b8 GpuTimingRecorder::requestScopeQueriesBatch(const Span<const ScopeRequest> requests){
     if(requests.empty())
         return true;

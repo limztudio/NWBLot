@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import re
+import sys
 
 from smoke_volume_identity import file_identity, runtime_pipeline_cache_paths
 from window_capture_smoke import SmokeFailure
@@ -58,6 +59,16 @@ class RendererBenchmarkIdentity:
             raise SmokeFailure("Windows smoke launcher requires its sibling crash_handler.exe")
         dependencies.add(executable)
         return {path.name: file_identity(path) for path in sorted(dependencies)}
+
+    @staticmethod
+    def collect_runtime_identities(args, helpers):
+        return {
+            "renderer": RendererBenchmarkIdentity.binary_identity(args.executable),
+            "logger": None if getattr(args, "no_logserver", False) else RendererBenchmarkIdentity.binary_identity(args.logserver_executable),
+            LIT_RUNTIME: RendererBenchmarkIdentity.runtime_identity(args.working_directory),
+            "python": file_identity(Path(sys.executable)),
+            "helpers": {str(path): file_identity(path) for path in helpers},
+        }
 
     @staticmethod
     def freeze_arm(arm):

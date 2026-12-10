@@ -109,15 +109,22 @@ inline thread_local const ActiveEnumEvalContext* s_ActiveEnumCtx = nullptr;
 
 
 b8 IsValidScopedEnumTemplateArg(const Expr* const expr, const SymbolTable& symbols, const EnumDecl** const outEnum, MStringView* const outEntryName)noexcept{
-    if(!expr || expr->kind != ExprKind::ScopeAccess || expr->scopeChain.size() != 2u)
+    if(!expr || expr->kind != ExprKind::ScopeAccess)
         return false;
-    const MStringView enumName = expr->scopeChain[0];
-    const EnumDecl* ed = symbols.findEnum(symbols.resolveBaseTypeName(enumName));
-    if(!ed)
+    const EnumDecl* ed = nullptr;
+    MStringView entryName;
+    if(expr->scopeChain.size() == 2u){
+        ed = symbols.findEnum(symbols.resolveBaseTypeName(expr->scopeChain[0]));
+        entryName = expr->scopeChain[1];
+    }
+    else if(expr->scopeChain.size() == 3u){
+        ed = symbols.findGpuVariantEnum(expr->scopeChain[0], expr->scopeChain[1]);
+        entryName = expr->scopeChain[2];
+    }
+    else{
         return false;
-
-    const MStringView entryName = expr->scopeChain[1];
-    if(entryName.empty())
+    }
+    if(!ed || entryName.empty())
         return false;
 
     for(const EnumEntry& entry : ed->entries){
@@ -223,6 +230,12 @@ b8 TryEvaluateExprConstant(const Expr* expr, const SymbolTable& symbols, const u
         return __hidden_adhd_const_eval::TryEvaluateIntegerScalarLimit(resolvedBaseType, expr->text, outVal);
     }
     case ExprKind::ScopeAccess:{
+        if(expr->scopeChain.size() == 3u){
+            const EnumDecl* ed = symbols.findGpuVariantEnum(expr->scopeChain[0], expr->scopeChain[1]);
+            if(!ed)
+                return false;
+            return TryEvaluateEnumEntryConstant(*ed, expr->scopeChain[2], symbols, depth, outVal);
+        }
         if(expr->scopeChain.size() != 2u)
             return false;
         const EnumDecl* ed = symbols.findEnum(symbols.resolveBaseTypeName(expr->scopeChain[0]));
@@ -288,7 +301,7 @@ b8 AreConstantTemplateArgsEquivalent(const Expr* const a, const Expr* const b, c
         return false;
     if(IsBoolConstTemplateArgExpr(a) != IsBoolConstTemplateArgExpr(b))
         return false;
-    if(ConstantExprsStructurallyEqual(a, b))
+    if(ExprsStructurallyEqual(a, b, false))
         return true;
     i64 valA = 0;
     i64 valB = 0;
@@ -369,6 +382,24 @@ b8 NormalizeConstantTemplateArg(TypeArg& arg, MetaArena& arena, const ClassDecl*
     if(!arg.type || arg.type->refMode != ParamPassingMode::None || !arg.type->templateArgs.empty() || arg.type->isFuncType)
         return false;
     const MStringView name = arg.type->name;
+    const usize scopeSep = name.find(ContractSemantics::s_CppScopeSeparator);
+    if(scopeSep != MStringView::npos){
+        const MStringView scopeHead = name.substr(0u, scopeSep);
+        const MStringView scopeMember = name.substr(scopeSep + ContractSemantics::s_CppScopeSeparator.size());
+        if(!scopeHead.empty() && !scopeMember.empty() && scopeMember.find(ContractSemantics::s_CppScopeSeparator) == MStringView::npos){
+            Expr* scopedCandidate = AllocateAstNode<Expr>(arena);
+            scopedCandidate->kind = ExprKind::ScopeAccess;
+            scopedCandidate->span = arg.type->span;
+            scopedCandidate->scopeChain.push_back(scopeHead);
+            scopedCandidate->scopeChain.push_back(scopeMember);
+            if(IsValidConstTemplateArgExpr(scopedCandidate, enclosingClass, enclosingMethod, symbols)){
+                arg.constantExpr = scopedCandidate;
+                arg.type = nullptr;
+                return true;
+            }
+        }
+        return false;
+    }
     if(KeywordSemantics::IsBoolLiteralText(name)){
         arg.constantExpr = MakeBoolLiteralExpr(arena, name, arg.type->span);
         arg.type = nullptr;

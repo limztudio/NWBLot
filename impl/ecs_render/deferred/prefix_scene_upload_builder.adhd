@@ -2,10 +2,13 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include <impl/ecs_render/deferred/deferred_system.adhd>
 #include <impl/ecs_render/deferred/import_types.adhd>
-#include <impl/ecs_render/deferred/task_graph_prefix_tasks.adhd>
+#include <impl/ecs_render/kernel/graphics_prefix_timing_ticket.adhd>
+#include <impl/ecs_render/kernel/task_graph_queue_lookup.adhd>
 #include <impl/ecs_render/kernel/task_graph_scheduling.adhd>
-#include <impl/ecs_render/mesh/task_graph_prefix_tasks.adhd>
+#include <impl/ecs_render/kernel/timing_names.adhd>
+#include <impl/ecs_render/mesh/mesh_object_cache_and_view_resources.adhd>
 #include <impl/ecs_render/shared/frame_types.adhd>
 
 
@@ -89,7 +92,33 @@ class PrefixSceneUploadBuilder : NoCopy{
         GpuTaskDesc setupDesc;
         setupDesc.setIdentity(s_RenderNameRenderGraphicsPrefixMeshViewSetup).setMarkerLabel("Mesh View Setup").setScheduling(scheduling);
         setupDesc.setDependency(inputs.shadowPrepareTask);
-        const auto setupTask = this.m_graph.addPayloadTask(setupDesc, MeshViewSetupGraphTask(this.m_graphics, inputs.asyncPrefixTiming, inputs.meshViewSetupTimingTicket, inputs.asyncPrefixTimingSpansOnePacket, inputs.shadowVisibilityTask));
+        mut GraphicsRuntime graphicsRef = this.m_graphics;
+        mut Optional<GpuTimingMeasure> asyncPrefixTiming = inputs.asyncPrefixTiming;
+        in GraphicsPrefixTimingTicket meshViewTimingTicket = inputs.meshViewSetupTimingTicket;
+        in b8 asyncPrefixTimingSpansOnePacket = inputs.asyncPrefixTimingSpansOnePacket;
+        in GpuTaskId shadowVisibilityTask = inputs.shadowVisibilityTask;
+        GpuTaskLifecycleHooks setupHooks;
+        setupHooks.setRecord(
+            lambda[mut graphicsRef, mut asyncPrefixTiming, in meshViewTimingTicket, in asyncPrefixTimingSpansOnePacket, in shadowVisibilityTask](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+                const auto queue = QueueForTask(context, shadowVisibilityTask);
+                if(!queue.has_value())
+                    return false;
+                const b8 onCompute = queue.value().queueClass == CommandQueue::Compute;
+                GpuTimingTicketRecordingScope recording(meshViewTimingTicket.value());
+                const b8 frameMarker = ShouldRecordMeshGraphicsFrameMarker(onCompute, s_TimingScopeFrame.valid());
+                if(frameMarker)
+                    commandList.beginMarker(s_TimingScopeFrame.markerLabel);
+                if(ShouldRecordMeshSplitAsyncPrefixTiming(onCompute, asyncPrefixTimingSpansOnePacket)){
+                    asyncPrefixTiming.emplace(graphicsRef.gpuTiming(), s_TimingScopeAsyncPrefix, graphicsRef.getDevice(), commandList);
+                    if(!FinishSplitGpuTimingMarker(asyncPrefixTiming))
+                        return false;
+                }
+                if(frameMarker)
+                    commandList.endMarker();
+                return true;
+            }
+        );
+        const auto setupTask = this.m_graph.addBarrierTask(setupDesc, GpuTaskCommandRequirements(), setupHooks);
         if(!setupTask.has_value())
             return MakeUnexpected(Failure());
         result.meshViewSetupTask = setupTask.value();
@@ -102,12 +131,36 @@ class PrefixSceneUploadBuilder : NoCopy{
                 return MakeUnexpected(Failure());
         }
 
+        Optional<Shared<NwbMeshViewBuffer>> uploadedViewState;
+        if(inputs.meshViewUploadRequired){
+            const SharedPool viewStatePool = SharedPool();
+            const auto sharedViewState = viewStatePool.make<NwbMeshViewBuffer>(inputs.meshViewState);
+            if(!sharedViewState.has_value())
+                return MakeUnexpected(Failure());
+            uploadedViewState = Optional<Shared<NwbMeshViewBuffer>>(sharedViewState.value());
+        }
+        mut RendererMeshSystem meshSystemRef = this.m_meshSystem;
+        mut b8 meshViewSetupReady = inputs.meshViewSetupReady;
+        GpuTaskLifecycleHooks commitHooks;
+        commitHooks
+            .setRecord(lambda[mut meshViewSetupReady](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+                meshViewSetupReady = true;
+                return true;
+            })
+            .setAccepted(lambda[mut meshSystemRef, in uploadedViewState](in QueueSubmissionToken token) -> void{
+                if(uploadedViewState.has_value())
+                    meshSystemRef.confirmMeshViewBufferUpload(uploadedViewState.value().deref());
+            })
+            .setDiscarded(lambda[mut meshViewSetupReady]() -> void{
+                meshViewSetupReady = false;
+            })
+        ;
         scheduling.cost = GpuTaskCostHint::Tiny;
         scheduling.mergeWithPrevious = true;
         GpuTaskDesc commitDesc;
         commitDesc.setIdentity(s_RenderNameRenderGraphicsPrefixMeshViewUploadCommit).setMarkerLabel("Mesh View Upload Commit").setScheduling(scheduling);
         commitDesc.setDependency(dependency);
-        const auto committed = this.m_graph.addPayloadTask(commitDesc, MeshViewUploadCommitGraphTask(this.m_meshSystem, inputs.meshViewState, inputs.meshViewUploadRequired, inputs.meshViewSetupReady));
+        const auto committed = this.m_graph.addBarrierTask(commitDesc, GpuTaskCommandRequirements(), commitHooks);
         if(!committed.has_value())
             return MakeUnexpected(Failure());
         dependency = committed.value();
@@ -126,10 +179,39 @@ class PrefixSceneUploadBuilder : NoCopy{
                 return MakeUnexpected(Failure());
         }
 
+        const SharedPool uploadsPool = SharedPool();
+        const auto uploadsSharedResult = uploadsPool.make<SceneShadingBufferUploads>(uploads);
+        if(!uploadsSharedResult.has_value())
+            return MakeUnexpected(Failure());
+        const Shared<SceneShadingBufferUploads> uploadsShared = uploadsSharedResult.value();
+        mut RendererDeferredSystem deferredSystemRef = this.m_deferredSystem;
+        in GraphicsPrefixTimingTicket sceneShadingTimingTicket = inputs.sceneShadingSetupTimingTicket;
+        mut b8 sceneShadingSetupReady = inputs.sceneShadingSetupReady;
+        GpuTaskLifecycleHooks shadingHooks;
+        shadingHooks
+            .setRecord(lambda[in sceneShadingTimingTicket, mut sceneShadingSetupReady](mut CommandList commandList, in GpuTaskRecordContext context) -> b8{
+                GpuTimingTicketRecordingScope recording(sceneShadingTimingTicket.value());
+                sceneShadingSetupReady = true;
+                return true;
+            })
+            .setAccepted(lambda[mut deferredSystemRef, in uploadsShared](in QueueSubmissionToken token) -> void{
+                in SceneShadingBufferUploads sharedUploads = uploadsShared.deref();
+                const Span<NwbSceneLight> sharedLights = sharedUploads.lightData;
+                deferredSystemRef.confirmSceneShadingBufferUploads(
+                    sharedLights.subspan(0u, sharedUploads.lightCount),
+                    sharedUploads.lightUploadRequired,
+                    sharedUploads.sceneShadingState,
+                    sharedUploads.sceneShadingUploadRequired
+                );
+            })
+            .setDiscarded(lambda[mut sceneShadingSetupReady]() -> void{
+                sceneShadingSetupReady = false;
+            })
+        ;
         GpuTaskDesc shadingDesc;
         shadingDesc.setIdentity(s_RenderNameRenderGraphicsPrefixSceneShadingSetup).setMarkerLabel("Scene Shading Setup").setScheduling(scheduling);
         shadingDesc.setDependency(dependency);
-        const auto shadingTask = this.m_graph.addPayloadTask(shadingDesc, SceneShadingSetupGraphTask(this.m_deferredSystem, inputs.sceneShadingSetupTimingTicket, inputs.sceneShadingSetupReady, uploads));
+        const auto shadingTask = this.m_graph.addBarrierTask(shadingDesc, GpuTaskCommandRequirements(), shadingHooks);
         if(!shadingTask.has_value())
             return MakeUnexpected(Failure());
         result.sceneShadingSetupTask = shadingTask.value();

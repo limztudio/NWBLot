@@ -77,9 +77,9 @@ b8 ValidatePairedFontSourceMetrics(in Path path, in b8 valid){
 void MoveSourceGroups(mut PreparedFontSource source, mut FontAtlasPayload payload){
     payload.groups.reserve(source.groups.size());
     for(usize index = 0u; index < source.groups.size(); ++index){
-        mut PreparedFontImageGroup prepared = source.groups[index];
+        mut FontImageGroup prepared = source.groups[index];
         payload.groups.emplace_back();
-        mut FontAtlasGroup group = payload.groups.back();
+        mut FontImageGroup group = payload.groups.back();
         group.width = prepared.width;
         group.height = prepared.height;
         group.channelCount = prepared.channelCount;

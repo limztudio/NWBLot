@@ -5,7 +5,6 @@
 #include <impl/ecs_render/deferred/deferred_internal.adhd>
 #include <impl/ecs_render/deferred/import_types.adhd>
 #include <impl/ecs_render/deferred/presentation_settings.adhd>
-#include <impl/ecs_render/deferred/task_graph_present_task.adhd>
 #include <impl/ecs_render/deferred/task_graph_suffix_builder.adhd>
 #include <impl/ecs_render/kernel/task_graph_resource_descs.adhd>
 #include <impl/ecs_render/shared/frame_push_constants.adhd>
@@ -163,6 +162,20 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
             prePresentCompositeTask = debugLinesTaskResult.value().value();
     }
 
+    RendererFeatureFrameResources compositeFeatureResources = inputs.featureResources;
+    compositeFeatureResources.compositeColor = compositeColor;
+    const auto postCompositeFeatureResult = DeclareRendererFeatureStagePasses(
+        this.m_renderFeatures,
+        RendererFeatureStage::AfterComposite,
+        this.m_graph,
+        this.m_graphics,
+        prePresentCompositeTask,
+        compositeFeatureResources
+    );
+    if(!postCompositeFeatureResult.has_value())
+        return MakeUnexpected(Failure());
+    prePresentCompositeTask = postCompositeFeatureResult.value();
+
     in AcquiredPresentationFrame presentationFrame = inputs.presentationFrame;
     in FramebufferDesc presentationFramebufferDesc = inputs.presentationFramebufferDesc;
     GpuExternalCompletionDesc availability;
@@ -214,8 +227,57 @@ Expected<DeferredGraphSuffixResult> DeferredGraphSuffixBuilder::declare(
     GpuTaskDesc presentDesc;
     presentDesc.setIdentity(s_RenderNameRenderDeferredPresent).setMarkerLabel(s_DeferredPresentLabel).setScheduling(presentScheduling)
         .setDependencies(presentDependencies).setResourceUses(presentResourceUses).setResourceVersionUses(outputVersions);
-    const auto presentTaskResult = this.m_graph.addPayloadTask(presentDesc, DeferredPresentGraphTask(this.m_deferredSystem, this.m_graphics, inputs.targets,
-        presentationFrame, backbuffer, outputLayer, this.m_outputLayerContributor, asyncFinalTiming, presentTimingTicket, shadowVisibilityTask));
+    GpuGraphGraphicsPass presentPass(this.m_graph, presentDesc, this.m_graphics, this.m_deferredSystem.graphicsPipelineCache());
+    presentPass.setRequiresPrimaryGraphicsQueue(true);
+    presentPass.setTimingTicket(presentTimingTicket);
+    const Optional<mut IGpuTaskGraphOutputLayerContributor> presentContributor = this.m_outputLayerContributor;
+    const u64 outputLayerFrameGeneration = outputLayer.frameGeneration;
+    presentPass.setAccepted(
+        lambda[in presentContributor, in outputLayerFrameGeneration](in QueueSubmissionToken token) -> void{
+            AcceptDeferredOutputLayer(presentContributor, outputLayerFrameGeneration, token);
+        }
+    );
+    mut RendererDeferredSystem deferredSystemRef = this.m_deferredSystem;
+    mut GraphicsRuntime graphicsRef = this.m_graphics;
+    mut DeferredFrameTargets presentTargetsRef = inputs.targets;
+    const AcquiredPresentationFrame presentationFrameCopy = presentationFrame;
+    const GpuDescriptorHandle outputLayerSampledImage = outputLayer.sampledImage;
+    in GpuTaskId shadowVisibilityTaskRef = shadowVisibilityTask;
+    const auto presentTaskResult = presentPass.submitBatch(
+        lambda[
+            mut deferredSystemRef,
+            mut graphicsRef,
+            mut presentTargetsRef,
+            in presentationFrameCopy,
+            in backbuffer,
+            in outputLayerSampledImage,
+            mut asyncFinalTiming,
+            in shadowVisibilityTaskRef
+        ](mut GpuGraphicsCommandContext cmdContext, in GpuTaskRecordContext context) -> b8{
+            const auto shadowQueue = QueueForTask(context, shadowVisibilityTaskRef);
+            if(!presentationFrameCopy.valid() || !backbuffer.valid() || !shadowQueue.has_value())
+                return false;
+            in FramebufferDesc framebuffer = presentationFrameCopy.framebuffer.deref().getDescription();
+            in RhiTexture backBufferTexture = presentationFrameCopy.backBuffer.texture.deref();
+            if(framebuffer.colorAttachments.size() != 1u || !framebuffer.colorAttachments[0u].hasTexture(backBufferTexture))
+                return false;
+            if(!VisitGpuTaskTexture(context.declarations, backbuffer, lambda[in backBufferTexture](mut RhiTexture texture) -> b8{ return SameAddress(texture, backBufferTexture); }))
+                return false;
+
+            const b8 shadowUsesCompute = shadowQueue.value().queueClass == CommandQueue::Compute;
+            if(shadowUsesCompute){
+                asyncFinalTiming.emplace(graphicsRef.gpuTiming(), s_TimingScopeAsyncFinal, graphicsRef.getDevice(), cmdContext.commandList());
+                if(!FinishSplitGpuTimingMarker(asyncFinalTiming))
+                    return false;
+            }
+            const b8 recorded = deferredSystemRef.renderDeferredPresent(cmdContext.commandList(), presentTargetsRef, presentationFrameCopy, outputLayerSampledImage);
+            if(shadowUsesCompute && recorded && asyncFinalTiming.has_value()){
+                asyncFinalTiming.value().finishTiming(cmdContext.commandList());
+                asyncFinalTiming.reset();
+            }
+            return recorded;
+        }
+    );
     if(!presentTaskResult.has_value()){
         result.presentTask = GpuTaskId();
         warning("RendererSystem: could not declare deferred-present graph task");

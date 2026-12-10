@@ -24,8 +24,6 @@ class OpaqueRegularComputeEmulationGraphTaskPayload{
     public usize instanceCount = 0u;
     public usize materialTypedByteCount = 0u;
     public b8 materialDrawBuffersUploaded = false;
-    public b8 materialFrameStatesGraphOwned = false;
-    public b8 materialGeometryStatesGraphOwned = false;
 
     public OpaqueRegularComputeEmulationGraphTaskPayload(
         mut RendererMaterialSystem materials,
@@ -41,54 +39,26 @@ class OpaqueRegularComputeEmulationGraphTaskPayload{
         this.sceneShadingSetupReady = shadingReady;
     }
 
-    public GpuTaskCommandRequirements commandRequirements()const{
-        return SharedComputeEmulationCommandRequirements(true);
-    }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
+    public b8 record(mut CommandList commands)const;
 }
 
-class OpaqueRegularSharedComputeEmulationGraphTask{
-    public mut RendererMaterialSystem materialSystem;
-    public in DeferredFrameTargets targets;
-    public in GraphicsPrefixTimingTicket timingTicket;
-    public in b8 meshViewSetupReady;
-    public in b8 sceneShadingSetupReady;
-    public mut Optional<GpuTimingMeasure> opaqueRegularTiming;
-    public MeshFrameBindingSnapshot frameBindings;
-    public RegularSharedComputeEmulationGraphPlan plan;
-    public usize drawIndex = 0u;
-    public usize instanceCount = 0u;
-    public usize materialTypedByteCount = 0u;
-    public b8 materialDrawBuffersUploaded = false;
-    public b8 materialFrameStatesGraphOwned = false;
-    public b8 materialGeometryStatesGraphOwned = false;
-    public b8 finishTiming = false;
-    public SharedComputeEmulationPhase phase = SharedComputeEmulationPhase::Generate;
-
-    public OpaqueRegularSharedComputeEmulationGraphTask(
-        mut RendererMaterialSystem materials,
+class OpaqueRegularSharedComputeEmulation{
+    public b8 record(
+        mut RendererMaterialSystem materialSystem,
         in DeferredFrameTargets targets,
-        in GraphicsPrefixTimingTicket ticket,
-        in b8 meshReady,
-        in b8 shadingReady,
-        mut Optional<GpuTimingMeasure> timing,
-        in MeshFrameBindingSnapshot bindings
-    ){
-        this.materialSystem = materials;
-        this.targets = targets;
-        this.timingTicket = ticket;
-        this.meshViewSetupReady = meshReady;
-        this.sceneShadingSetupReady = shadingReady;
-        this.opaqueRegularTiming = timing;
-        this.frameBindings = bindings;
-    }
-    public GpuTaskCommandRequirements commandRequirements()const{
-        return SharedComputeEmulationCommandRequirements(this.phase == SharedComputeEmulationPhase::Generate);
-    }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const;
-    public void discarded(){
-        DiscardGpuTimingMeasure(this.opaqueRegularTiming);
-    }
+        in b8 meshViewSetupReady,
+        in b8 sceneShadingSetupReady,
+        mut Optional<GpuTimingMeasure> opaqueRegularTiming,
+        in MeshFrameBindingSnapshot frameBindings,
+        in RegularSharedComputeEmulationGraphPlan plan,
+        in usize drawIndex,
+        in usize instanceCount,
+        in usize materialTypedByteCount,
+        in b8 materialDrawBuffersUploaded,
+        in b8 finishTiming,
+        in SharedComputeEmulationPhase phase,
+        mut CommandList commands
+    )const;
 }
 
 

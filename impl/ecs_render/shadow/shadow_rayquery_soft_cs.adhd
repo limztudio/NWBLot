@@ -2,6 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/assets_graphics/common/shader_math.adhd"
 #include "binding_slots.adhd"
 #include "shadow_heap_resources.adhd"
 #include "sw_binding_slots.adhd"
@@ -27,7 +28,8 @@ class ShadowRayquerySoftPipeline{
         in GpuTexture2D<f32x4> depthTex,
         in GpuConstant<DeferredBindlessResourceSlots> deferredResourcesHandle,
         mut GpuRWTexture2DArray<f32x4> outputStorage,
-        in NwbShadowRqSoftParams params
+        in NwbShadowRqSoftParams params,
+        in GpuAccelStruct tlas
     ){
         const u32x2u halfPixel = u32x2u(dispatchThreadID.x, dispatchThreadID.y);
         const u32 halfWidth = (params.width + params.receiverFactor - 1u) / params.receiverFactor;
@@ -65,13 +67,12 @@ class ShadowRayquerySoftPipeline{
             cast<f32>(cast<f16>(worldPositionSample.z)),
             0.0f
         );
-        const VectorSingle normalRaw = VectorSingle(
-            cast<f32>(cast<f16>(normalSample.x)),
-            cast<f32>(cast<f16>(normalSample.y)),
-            cast<f32>(cast<f16>(normalSample.z)),
-            0.0f
-        ) * 2.0f - VectorSingle(1.0f, 1.0f, 1.0f, 0.0f);
-        const VectorSingle normal = VectorSingle(Normalize(normalRaw.xyz).xyz, 0.0f);
+        const VectorSingle normal = NwbGBufferDecodeNormal(VectorHalf(
+            cast<f16>(normalSample.x),
+            cast<f16>(normalSample.y),
+            cast<f16>(normalSample.z),
+            0.0h
+        ));
         for(u32 i = 0u; i < lightCount; ++i){
             const NwbSceneLight light = lights[i];
             const f32 slot = light.params.z;
@@ -80,7 +81,7 @@ class ShadowRayquerySoftPipeline{
             VectorHalf accum = VectorHalf(0.0h, 0.0h, 0.0h, 0.0h);
             [loop] for(u32 s = 0u; s < sampleCount; ++s){
                 const f32x2u sampleJitter = NwbShadowLowDiscrepancy2D(halfPixel, params.frameIndex * s_ShaderSwShadowSoftSpp + s);
-                accum = accum + NwbShadowRqLightVisible(worldPosition, normal, light, sampleJitter);
+                accum = accum + NwbShadowRqLightVisible(tlas, worldPosition, normal, light, sampleJitter);
             }
             const VectorHalf transmittance = accum * (1.0h / cast<f16>(sampleCount));
             outputStorage.store(u32x3u(halfPixel.x, halfPixel.y, cast<u32>(slot)), f32x4(

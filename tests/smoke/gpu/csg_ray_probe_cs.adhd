@@ -25,7 +25,7 @@ class CsgRayProbePipeline{
     }
 
     private NwbCsgRayTriangleIntersection probeTriangle(in VectorSingle v0, in VectorSingle v1, in VectorSingle v2, in VectorSingle origin, in VectorSingle direction, in b8 closed)const{
-        return NwbCsgRayTriangleIntersectionWoop(v0, v1, v2, NwbCsgMakeWoopRay(origin, direction), closed);
+        return NwbCsgRayTriangleIntersectionWoop(v0, v1, v2, NwbMakeWoopRay(origin, direction), closed);
     }
 
     private b8 probePair(in VectorSingle opposite, in VectorSingle origin, in VectorSingle direction, in b8 tangent)const{

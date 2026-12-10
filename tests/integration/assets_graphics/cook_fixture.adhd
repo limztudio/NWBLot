@@ -13,7 +13,6 @@
 #include "texture_case_fixture.adhd"
 #include <impl/assets_csg/asset.adhd>
 #include <impl/assets_csg/cook.adhd>
-#include <impl/assets_csg/shape_module_writer.adhd>
 #include <impl/assets_graphics/components.adhd>
 #include <impl/assets_graphics/cook_shader_plan_and_validation.adhd>
 #include <impl/assets_graphics/cook_types.adhd>
@@ -24,6 +23,7 @@
 #include <impl/assets_material/cook_types.adhd>
 #include <impl/assets_material/material_avboit_shader_generator.adhd>
 #include <impl/assets_material/types.adhd>
+#include <impl/ecs_render/material/render_pass_specs.adhd>
 #include <impl/assets_mesh/asset.adhd>
 #include <impl/assets_mesh/cook_meshlet_refs.adhd>
 #include <impl/assets_mesh/meshlet_cone_packing.adhd>
@@ -697,18 +697,14 @@ CsgShapeTypeId FindCookedCsgShapeTypeId(in CsgShapeCookEntryVector entries, in N
     return s_InvalidCsgShapeTypeId;
 }
 
-CsgShapeTypeDesc TestShapeDesc(in Name shape, in Name module, in StringView moduleInclude){
+CsgShapeTypeDesc TestShapeDesc(in Name shape){
     CsgShapeTypeDesc desc;
     desc.name = shape;
-    desc.shaderModule = module;
-    desc.shaderModuleInclude = moduleInclude;
     desc.boundsCallback = lambda[](in MatrixSingle world, in Span<u8> bytes) -> Expected<CsgShapeBounds>{
         return CsgShapeBounds(VectorSingle(-1.0f, -1.0f, -1.0f, 0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), true);
     };
     return desc;
 }
-
-Expected<String> SelectRegistryInclude(in CsgShapeRegistry registry, in Name module){ return registry.findShaderModuleInclude(module); }
 
 Expected<Name> DeriveIndexedTestName(in Name base, in u32 index){
     CompactString suffix;
@@ -716,9 +712,27 @@ Expected<Name> DeriveIndexedTestName(in Name base, in u32 index){
     return DeriveName(base, suffix.view());
 }
 
-Expected<PreparedShaderPlan> PrepareEvaluatorShaderPlan(mut TestArena testArena, mut GraphicsScratchArena scratch, in ResolvedCookPaths paths, in GraphicsTestPath csgRoot, in StringView authoredDefine, in u32 mode){
+Expected<PreparedShaderPlan> PrepareDispatchShaderPlan(mut TestArena testArena, mut GraphicsScratchArena scratch, in ResolvedCookPaths paths, in GraphicsTestPath csgRoot, in StringView authoredDefine, in u32 mode){
     Vector<MaterialInterfaceEntry> interfaces;
     Vector<MaterialCookEntry> materials;
+    Vector<ShaderInterfaceDispatchTable> tables;
+    if(mode > 0u){
+        ShaderInterfaceDispatchTable table;
+        table.interfaceName.assign("INwbTestEvalDispatch");
+        ShaderInterfaceDispatchEntry first;
+        first.dispatchId = 0u;
+        first.className.assign("NwbTestFirstEval");
+        first.sourcePath.assign(StringView(PathToGenericString(JoinGraphicsPath(csgRoot, "first.adhd"))));
+        table.entries.push_back(first);
+        if(mode == 2u){
+            ShaderInterfaceDispatchEntry second;
+            second.dispatchId = 1u;
+            second.className.assign("NwbTestSecondEval");
+            second.sourcePath.assign(StringView(PathToGenericString(JoinGraphicsPath(csgRoot, "second.adhd"))));
+            table.entries.push_back(second);
+        }
+        tables.push_back(table);
+    }
     Vector<ShaderCookEntry> entries;
     ShaderCookEntry entry;
     entry.name = "project/shaders/dependency_plan";
@@ -727,45 +741,20 @@ Expected<PreparedShaderPlan> PrepareEvaluatorShaderPlan(mut TestArena testArena,
     entry.archiveStage = s_ShaderStagePs;
     const Array<StringView, 1u> authored("authored");
     InsertEvaluatorDefine(entry.defineValues, authoredDefine, authored);
-    if(mode == 1u){
-        const Array<StringView, 1u> quoted("\"../common.adhd\"");
-        InsertEvaluatorDefine(entry.defineValues, s_CsgProjectEvaluatorModuleDefineName, quoted);
-    }
-    else if(mode == 2u){
-        const Array<StringView, 2u> quoted("\"first.adhd\"", "\"second.adhd\"");
-        InsertEvaluatorDefine(entry.defineValues, s_CsgProjectEvaluatorModuleDefineName, quoted);
-    }
     entries.push_back(entry);
-    const Path empty = Path();
-    return PrepareShaderEntriesForCook(paths, csgRoot, empty, empty, interfaces, materials, entries);
+    return PrepareShaderEntriesForCook(paths, Span<ShaderInterfaceDispatchTable>(tables), interfaces, materials, entries);
 }
 
-void AddCsgShapeCookEntryFull(
+void AddCsgShapeCookEntry(
     in Name shapeName,
-    in Name shaderModule,
     in StringView evalInclude,
-    in StringView evalFunction,
-    in StringView intervalFunction,
-    in StringView normalUniqueFunction,
     mut TestArena testArena,
     mut CsgShapeCookEntryVector outEntries
 ){
     CsgShapeCookEntry entry;
     entry.shapeName = shapeName;
-    entry.shaderModule = shaderModule;
     entry.evalInclude = evalInclude;
-    entry.evalFunction = evalFunction;
-    entry.intervalFunction = intervalFunction;
-    entry.normalUniqueFunction = normalUniqueFunction;
     outEntries.push_back(entry);
-}
-
-void AddCsgShapeCookEntryWithInclude(in Name shapeName, in Name shaderModule, in StringView evalInclude, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
-    AddCsgShapeCookEntryFull(shapeName, shaderModule, evalInclude, "NwbEvalCsgTestShape", "", "", testArena, outEntries);
-}
-
-void AddCsgShapeCookEntry(in Name shapeName, in Name shaderModule, mut TestArena testArena, mut CsgShapeCookEntryVector outEntries){
-    AddCsgShapeCookEntryWithInclude(shapeName, shaderModule, "project/csg/tests/eval.adhd", testArena, outEntries);
 }
 
 b8 CompileTestCsgComputeShader(
@@ -773,7 +762,7 @@ b8 CompileTestCsgComputeShader(
     in StringView entryPoint,
     in GraphicsTestPath sourcePath,
     in GraphicsTestPath outputPath,
-    in GraphicsTestPath csgRoot,
+    in Span<ShaderInterfaceDispatchTable> dispatchTables,
     in GraphicsTestPath fixtureRoot
 ){
     ShaderCompilerRequest request;
@@ -781,10 +770,10 @@ b8 CompileTestCsgComputeShader(
     request.stage = "cs";
     request.entryPoint = entryPoint;
     request.variantName = s_DefaultVariant;
+    request.dispatchTables = dispatchTables;
     request.sourcePath = sourcePath;
     request.outputPath = outputPath;
-    request.includeDirectories.reserve(3u);
-    request.includeDirectories.push_back(Path(StringView(PathToString(csgRoot))));
+    request.includeDirectories.reserve(2u);
     request.includeDirectories.push_back(Path(StringView(PathToString(fixtureRoot))));
     request.includeDirectories.push_back(GraphicsRepoPath());
     Vector<u8> bytecode;
@@ -793,20 +782,28 @@ b8 CompileTestCsgComputeShader(
     return !bytecode.empty();
 }
 
-CsgShapeTypeDesc MakeCsgCookTestShapeDesc(in Name shapeName, in Name shaderModule, in StringView moduleInclude, mut TestArena testArena){
-    return CallGraphicsWithStorage<CsgShapeTypeDesc>(testArena, TestShapeDesc, shapeName, shaderModule, moduleInclude);
+CsgShapeTypeDesc MakeCsgCookTestShapeDesc(in Name shapeName, mut TestArena testArena){
+    return TestShapeDesc(shapeName);
 }
 
-Expected<GraphicsTestPath> EmitTestCsgShapeModules(in GraphicsTestPath cacheDirectory, in CsgShapeCookEntryVector entries, mut GraphicsScratchArena scratch){
-    const CsgShapeModuleWriter writer = CsgShapeModuleWriter();
-    const auto root = writer.emit(cacheDirectory, entries);
-    if(!root.has_value())
-        return MakeUnexpected(root.error());
-    return OwnGraphicsPathLike(cacheDirectory, root.value());
-}
-
-void AppendByteToShapeModuleInclude(mut CsgShapeTypeDesc desc, in u8 byte){
-    desc.shaderModuleInclude.push_back(byte);
+Expected<ShaderInterfaceDispatchTable> BuildTestCsgShapeDispatchTable(in GraphicsTestPath repoRoot, in GraphicsTestPath fixtureRoot, in CsgShapeCookEntryVector entries){
+    CsgShapeCookEntryVector resolvedEntries;
+    resolvedEntries.reserve(entries.size());
+    for(in CsgShapeCookEntry entry : entries){
+        CsgShapeCookEntry item = entry;
+        const StringView evalView = StringView(entry.evalInclude);
+        if(evalView.starts_with("engine/")){
+            item.evalInclude.assign(StringView(PathToGenericString(JoinGraphicsPath2(repoRoot, "impl/assets", evalView.substr(7u)))));
+        }
+        else if(evalView.starts_with("impl/")){
+            item.evalInclude.assign(StringView(PathToGenericString(JoinGraphicsPath(repoRoot, evalView))));
+        }
+        else{
+            item.evalInclude.assign(StringView(PathToGenericString(JoinGraphicsPath(fixtureRoot, evalView))));
+        }
+        resolvedEntries.push_back(item);
+    }
+    return BuildCsgShapeDispatchTable(Span<CsgShapeCookEntry>(resolvedEntries));
 }
 
 Expected<GraphicsBytes> SerializeTestShaderIndex(in ShaderArchiveRecordVector records, mut TestArena testArena, mut GraphicsScratchArena scratch){
@@ -846,15 +843,15 @@ Expected<u64> FindTestShaderSourceChecksum(in ShaderArchiveRecordVector records,
 }
 
 b8 EmitAvboitAccumulateShaders(in GraphicsTestPath cacheDirectory, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
-    return EmitMaterialPassPixelShaders(cacheDirectory, s_NameNone, MaterialPixelPass::Accumulate, entries).has_value();
+    return BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::Accumulate, RenderMaterialShaderPassSpec(MaterialPixelPass::Accumulate), entries).has_value();
 }
 
 b8 EmitAvboitOccupancyShaders(in GraphicsTestPath cacheDirectory, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
-    return EmitMaterialPassPixelShaders(cacheDirectory, s_NameNone, MaterialPixelPass::Occupancy, entries).has_value();
+    return BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::Occupancy, RenderMaterialShaderPassSpec(MaterialPixelPass::Occupancy), entries).has_value();
 }
 
 b8 EmitAvboitExtinctionShaders(in GraphicsTestPath cacheDirectory, mut TestArena testArena, mut GraphicsScratchArena scratch, mut MaterialCookEntryVector entries){
-    return EmitMaterialPassPixelShaders(cacheDirectory, s_NameNone, MaterialPixelPass::Extinction, entries).has_value();
+    return BuildMaterialPassPixelShaderEntries(s_NameNone, MaterialPixelPass::Extinction, RenderMaterialShaderPassSpec(MaterialPixelPass::Extinction), entries).has_value();
 }
 
 b8 ParseTestSamplerCookMetadata(in GraphicsTestPath assetRoot, in StringView virtualRoot, in GraphicsTestPath metadataPath, in MetaDocument document){
@@ -1045,7 +1042,7 @@ b8 WriteMaterialInterfaceIntegrationAssetsWithPixel(mut TestArena testArena, in 
         return false;
     if(!WriteMaterialInterfaceShaderProbe(testArena, assetRoot, "material_ps.adhd", pixelSourceText))
         return false;
-    if(!WriteGraphicsFixtureText(assetRoot / s_ShadersDirectory / "material_bxdf.bxdf", s_MaterialInterfaceBxdfSource))
+    if(!WriteGraphicsFixtureText(assetRoot / s_ShadersDirectory / "material_bxdf.adhd", s_MaterialInterfaceBxdfSource))
         return false;
     return WriteGraphicsFixtureText(assetRoot / "materials" / "test_material.nwb", materialText);
 }
@@ -1148,7 +1145,7 @@ b8 CanExtractTestShaderEntry(in GraphicsTestPath sourcePath, in GraphicsTestPath
 }
 
 b8 GatherShaderDependencies(in GraphicsTestPath sourcePath, in ShaderCookPathVector includeDirectories, mut GraphicsScratchArena scratch, mut ShaderCookPathVector outDependencies){
-    return GatherShaderSourceDependencies(sourcePath, includeDirectories, Span<StringView>(), outDependencies);
+    return GatherShaderSourceDependencies(sourcePath, includeDirectories, outDependencies);
 }
 
 Expected<u64> ComputeSingleAliasShaderDependencyChecksum(in ShaderCookPathVector dependencies, in ShaderCookPathVector includeDirectories, in GraphicsTestPath aliasRoot, in StringView aliasName, mut GraphicsScratchArena scratch){

@@ -2,7 +2,7 @@
 """Capture actual CPU/GPU publications for matched ordinary/CSG slabs; diagnostic evidence, not FPS qualification."""
 
 import argparse
-import json
+from functools import partial
 import math
 from pathlib import Path
 import subprocess
@@ -15,8 +15,7 @@ from reflection_cpu_timing_evidence import CASES, LIT_DIAGNOSTIC, LIT_HARDWARE, 
 from reflection_gpu_coverage import HARDWARE
 from smoke_volume_identity import file_identity
 from smoke_failure_reporting import write_failure_report
-from window_capture_termination import CaptureProcessTermination
-from window_capture_smoke import (SmokeFailure, SmokeSkip, build_launch_environment, launch_logserver, launch_testbed, require_normal_process_exit, shutdown_logserver_and_collect)
+from window_capture_smoke import SmokeFailure, SmokeSkip, build_launch_environment, run_self_exiting_smoke_process, write_json
 
 
 LIT_PYTHON_FILE_GLOB = "*.py"
@@ -41,82 +40,54 @@ def launch_environment(base, case, raw_path):
     return env
 
 
-def identities(args):
-    helpers = sorted(Path(__file__).resolve().parent.glob(LIT_PYTHON_FILE_GLOB))
-    helpers += sorted((Path(__file__).resolve().parents[1] / "ab").glob(LIT_PYTHON_FILE_GLOB))
-    return dict(renderer=RendererBenchmarkIdentity.binary_identity(args.executable), logger=RendererBenchmarkIdentity.binary_identity(args.logserver_executable), runtime=RendererBenchmarkIdentity.runtime_identity(args.working_directory), python=file_identity(Path(sys.executable)),
-        helpers={str(path): file_identity(path) for path in helpers})
-
-
-def write_json(path, value):
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding=LIT_UTF_8)
-
-
 def acquire(args):
     output = args.output_directory
     if output.exists() or any(output == protected or output in protected.parents or protected in output.parents for protected in (args.working_directory, args.executable.parent, args.logserver_executable.parent)):
         raise SmokeFailure("reflection diagnostic requires a fresh, separate output directory")
     output.mkdir(parents=True)
-    before = identities(args)
+    helpers = sorted(Path(__file__).resolve().parent.glob(LIT_PYTHON_FILE_GLOB))
+    helpers += sorted((Path(__file__).resolve().parents[1] / "ab").glob(LIT_PYTHON_FILE_GLOB))
+    before = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
     env = launch_environment(build_launch_environment(args), args.case, output / RAW_NAME)
-    write_json(output / "launch.json", dict(argv=sys.argv, application_args=args.application_arg, executable=str(args.executable), runtime=str(args.working_directory), case=args.case,
+    write_sorted_json = partial(write_json, sort_keys=True)
+    write_sorted_json(output / "launch.json", dict(argv=sys.argv, application_args=args.application_arg, executable=str(args.executable), runtime=str(args.working_directory), case=args.case,
         environment={key: value for key, value in env.items() if key.startswith(("NWB_", "VK_"))}, identity_before=before))
-    process = logger = log_directory = None
-    baseline, pattern, collected = {}, "", False
-    try:
-        logger, port, log_directory, baseline, pattern = launch_logserver(args, args.executable, env)
-        process = launch_testbed(args, args.executable, env, port)
-        try:
-            process.wait(timeout=args.timeout)
-        except subprocess.TimeoutExpired as error:
-            raise SmokeFailure("reflection CPU diagnostic did not self-exit before its deadline") from error
-        code, tail = CaptureProcessTermination.terminate_process(process, LIT_REFLECTION_CPU_DIAGNOSTIC)
-        process = None
-        (output / LIT_PROCESS_TAIL_TXT).write_text(tail, encoding=LIT_UTF_8)
-        require_normal_process_exit(code, tail, LIT_REFLECTION_CPU_DIAGNOSTIC)
-        text = shutdown_logserver_and_collect(logger, log_directory, baseline, pattern)
-        logger, collected = None, True
-        (output / LIT_RUNTIME_LOG).write_text(text, encoding=LIT_UTF_8)
+
+    def collect(code, _tail, text):
         measurement = ReflectionCpuTimingEvidence.parse_runtime_log(text, args.case)
         publications = ReflectionCpuTimingEvidence.validate_publications(text, output / RAW_NAME, measurement)
-        write_json(output / LIT_CPU_GPU_SUMMARY_JSON, publications)
-        after = identities(args)
+        write_sorted_json(output / LIT_CPU_GPU_SUMMARY_JSON, publications)
+        after = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
         if before != after:
             raise SmokeFailure("reflection diagnostic executable, dependencies, resources or Python closure changed")
         result = dict(schema=1, passed=True, diagnostic_only=True, performance_qualification=False, exit_code=code, case=args.case, measurement=measurement, cpu_gpu_diagnostics=publications, identity_before=before, identity_after=after,
             artifacts={name: file_identity(output / name) for name in (LIT_RUNTIME_LOG, LIT_PROCESS_TAIL_TXT, RAW_NAME, LIT_CPU_GPU_SUMMARY_JSON)},
             interpretation="Same final renderer and resource contract; scopes overlap and are not summed. This is CPU/frame diagnostic evidence, not an FPS or speed qualification.")
-        write_json(output / "result.json", result)
+        write_sorted_json(output / "result.json", result)
         return result
-    finally:
-        primary_failure = sys.exc_info()[0] is not None
-        errors = []
-        if process is not None:
-            try:
-                _, tail = CaptureProcessTermination.terminate_process(process, LIT_REFLECTION_CPU_DIAGNOSTIC)
-                (output / LIT_PROCESS_TAIL_TXT).write_text(tail, encoding=LIT_UTF_8)
-            except Exception as error:
-                errors.append(str(error))
-        if not collected and log_directory is not None:
-            try:
-                text = shutdown_logserver_and_collect(logger, log_directory, baseline, pattern)
-                (output / LIT_RUNTIME_LOG).write_text(text, encoding=LIT_UTF_8)
-                logger = None
-            except Exception as error:
-                errors.append(str(error))
+
+    def cleanup(errors):
         try:
-            CaptureProcessTermination.terminate_process(logger, "logserver")
-            after = identities(args)
-            write_json(output / "identity_after.json", after)
+            after = RendererBenchmarkIdentity.collect_runtime_identities(args, helpers)
+            write_sorted_json(output / "identity_after.json", after)
             if before != after:
                 errors.append("guarded inputs changed during acquisition")
         except Exception as error:
             errors.append(str(error))
-        if errors:
-            print("; ".join(errors), file=sys.stderr, flush=True)
-            write_failure_report(write_json, output / "cleanup_error.json", dict(errors=errors))
-            if not primary_failure:
-                raise SmokeFailure("; ".join(errors))
+
+    return run_self_exiting_smoke_process(
+        args,
+        args.executable,
+        env,
+        output,
+        stage_name=LIT_REFLECTION_CPU_DIAGNOSTIC,
+        timeout=args.timeout,
+        timeout_message="reflection CPU diagnostic did not self-exit before its deadline",
+        on_collected=collect,
+        cleanup_write_json=write_sorted_json,
+        on_cleanup=cleanup,
+        cleanup_label="diagnostic",
+    )
 
 
 def parse_args(argv=None):
@@ -148,7 +119,7 @@ def main(argv=None):
         return 0
     except (SmokeFailure, SmokeSkip, OSError, ValueError, subprocess.SubprocessError) as error:
         if args is not None and args.output_directory.is_dir():
-            write_failure_report(write_json, args.output_directory / "failure.json", dict(passed=False, error=str(error), diagnostic_only=True))
+            write_failure_report(partial(write_json, sort_keys=True), args.output_directory / "failure.json", dict(passed=False, error=str(error), diagnostic_only=True))
         print(f"FAIL: {error}", file=sys.stderr)
         return 1
 

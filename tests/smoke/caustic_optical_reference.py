@@ -8,7 +8,8 @@ import math
 from pathlib import Path
 import re
 
-from reflection_optical_geometry import add, cross, dot, half, normalized, scale
+from reflection_optical_geometry import half
+from smoke_vec3 import add, cross, dot, mul, unit
 
 LIT_UTF_8 = "utf-8"
 
@@ -35,7 +36,7 @@ class Triangle:
         determinant = dot(self.edge_b, p)
         if abs(determinant) < 1e-12:
             return None
-        relative = add(origin, scale(self.a, -1))
+        relative = add(origin, mul(self.a, -1))
         u = dot(relative, p) / determinant
         if u < -1e-8 or u > 1 + 1e-8:
             return None
@@ -96,8 +97,8 @@ def sphere_mesh():
     for indices in rows("indices"):
         vertices = tuple(positions[references[index][0]] for index in indices)
         a, b, c = vertices
-        edge_b, edge_c = add(b, scale(a, -1)), add(c, scale(a, -1))
-        triangles.append(Triangle(a, edge_b, edge_c, normalized(cross(edge_b, edge_c)), tuple(tuple(normals[references[index][1]]) for index in indices), tuple(min(vertex[axis] for vertex in vertices) for axis in range(3)),
+        edge_b, edge_c = add(b, mul(a, -1)), add(c, mul(a, -1))
+        triangles.append(Triangle(a, edge_b, edge_c, unit(cross(edge_b, edge_c)), tuple(tuple(normals[references[index][1]]) for index in indices), tuple(min(vertex[axis] for vertex in vertices) for axis in range(3)),
             tuple(max(vertex[axis] for vertex in vertices) for axis in range(3))))
     return MeshNode(triangles)
 
@@ -108,7 +109,7 @@ def hits_ground(origin, direction):
     distance = (-0.08 - origin[1]) / direction[1]
     if distance <= 0:
         return False
-    point = add(origin, scale(direction, distance))
+    point = add(origin, mul(direction, distance))
     return abs(point[0]) <= 1.76 and abs(point[2] - 0.08) <= 1.56
 
 
@@ -125,21 +126,21 @@ def exterior_samples(width=1280, height=900):
         for x in range(start_x, end_x + 1, step):
             if (x + 0.5 - width / 2) ** 2 + (y + 0.5 - height / 2) ** 2 > (silhouette * 0.93) ** 2:
                 continue
-            direction = normalized(((x + 0.5 - width / 2) / focal, -(y + 0.5 - height / 2) / focal, 1.0))
+            direction = unit(((x + 0.5 - width / 2) / focal, -(y + 0.5 - height / 2) / focal, 1.0))
             hit = mesh.intersect(CAMERA, direction)
             if hit is None:
                 continue
             distance, u, v, triangle = hit
             if min(u, v, 1 - u - v) < 0.03:
                 continue
-            point = add(CAMERA, scale(direction, distance))
-            normal = normalized(tuple(sum(normal[axis] * weight for normal, weight in zip(triangle.shading_normals, (1 - u - v, u, v))) for axis in range(3)))
-            normal = normalized(tuple(map(half, normal)))
+            point = add(CAMERA, mul(direction, distance))
+            normal = unit(tuple(sum(normal[axis] * weight for normal, weight in zip(triangle.shading_normals, (1 - u - v, u, v))) for axis in range(3)))
+            normal = unit(tuple(map(half, normal)))
             cosine = -dot(direction, normal)
-            reflected = add(direction, scale(normal, 2 * cosine))
+            reflected = add(direction, mul(normal, 2 * cosine))
             if cosine < 0.3 or dot(reflected, triangle.normal) < 0.2:
                 continue
-            origins = tuple(add(add(point, scale(normal, 0.001)), scale(direction, perturbation)) for perturbation in (-0.0005, 0.0, 0.0005))
+            origins = tuple(add(add(point, mul(normal, 0.001)), mul(direction, perturbation)) for perturbation in (-0.0005, 0.0, 0.0005))
             if any(mesh.intersect(origin, reflected) is not None or hits_ground(origin, reflected) for origin in origins):
                 continue
             f0 = ((IOR - 1) / (IOR + 1)) ** 2

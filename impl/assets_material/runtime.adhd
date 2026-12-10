@@ -50,7 +50,7 @@ b8 Material::loadBinary(in Span<u8> binary){
     return true;
 }
 
-b8 Material::validatePayload(in StringView failureContext, in StringView failureContextText)const{
+b8 Material::validatePayload(in StringView failureContext)const{
     if(!this.checkVirtualPath(failureContext))
         return false;
     return ValidateMaterialPayloadData(
@@ -66,16 +66,12 @@ b8 Material::validatePayload(in StringView failureContext, in StringView failure
         this.m_typedLayoutFields,
         this.m_typedBlockBytes,
         this.m_resourceReferences,
-        failureContextText
+        failureContext
     );
 }
 
-b8 Material::validatePayload(in StringView failureContext)const{
-    return this.validatePayload(failureContext, failureContext);
-}
-
 b8 Material::validatePayload()const{
-    return this.validatePayload(s_MaterialValidatePayloadContextText, s_MaterialValidatePayloadContextText);
+    return this.validatePayload(s_MaterialValidatePayloadContextText);
 }
 
 void Material::setTypedLayout(

@@ -2,16 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/assets_graphics/common/shader_math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const u32 s_ReflectionSamplingHashOuterShift = 16u;
-const u32 s_ReflectionSamplingHashMiddleShift = 15u;
-const u32 s_ReflectionSamplingHashFirstMultiplier = 0x7feb352du;
-const u32 s_ReflectionSamplingHashSecondMultiplier = 0x846ca68bu;
 const u32 s_ReflectionSamplingGoldenRatioSeed = 0x9e3779b9u;
 const u32 s_ReflectionSamplingUnitDroppedBits = 9u;
 const f32 s_ReflectionSamplingUnitScale = 0.00000011920928955078125f;
@@ -21,16 +17,10 @@ const f32 s_ReflectionGgxAlphaMin = 1.0e-18f;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-u32 NwbReflectionSamplingHash(in u32 initialValue){
-    u32 value = (initialValue ^ (initialValue >> s_ReflectionSamplingHashOuterShift)) * s_ReflectionSamplingHashFirstMultiplier;
-    value = (value ^ (value >> s_ReflectionSamplingHashMiddleShift)) * s_ReflectionSamplingHashSecondMultiplier;
-    return value ^ (value >> s_ReflectionSamplingHashOuterShift);
-}
-
 f32x2u NwbReflectionSample2D(in u32x2u pixel, in u32x2u sampleBase, in u32 seed){
-    const u32 pixelSeed = NwbReflectionSamplingHash(pixel.x ^ NwbReflectionSamplingHash(pixel.y ^ seed));
-    const u32 first = sampleBase.x ^ NwbReflectionSamplingHash(pixelSeed);
-    const u32 second = sampleBase.y ^ NwbReflectionSamplingHash(pixelSeed ^ s_ReflectionSamplingGoldenRatioSeed);
+    const u32 pixelSeed = NwbHashU32(pixel.x ^ NwbHashU32(pixel.y ^ seed));
+    const u32 first = sampleBase.x ^ NwbHashU32(pixelSeed);
+    const u32 second = sampleBase.y ^ NwbHashU32(pixelSeed ^ s_ReflectionSamplingGoldenRatioSeed);
     const VectorSingle sampleCoord = (VectorSingle(
         cast<f32>(first >> s_ReflectionSamplingUnitDroppedBits),
         cast<f32>(second >> s_ReflectionSamplingUnitDroppedBits),
@@ -38,14 +28,6 @@ f32x2u NwbReflectionSample2D(in u32x2u pixel, in u32x2u sampleBase, in u32 seed)
         0.0f
     ) + VectorSingle(0.5f)) * s_ReflectionSamplingUnitScale;
     return f32x2u(sampleCoord.x, sampleCoord.y);
-}
-
-VectorHalf NwbReflectionSchlick(in VectorHalf f0, in f16 viewHalfCosine){
-    const f16 complement = 1.0h - Saturate(viewHalfCosine);
-    const f16 square = complement * complement;
-    const VectorHalf f0Rgb = VectorHalf(f0.xyz, 0.0h);
-    const VectorHalf fresnel = (VectorHalf(1.0h, 1.0h, 1.0h, 0.0h) - f0Rgb) * (square * square * complement);
-    return VectorHalf((f0Rgb + fresnel).xyz, 0.0h);
 }
 
 
@@ -65,7 +47,7 @@ void NwbReflectionSampleGgx(
     const VectorSingle v3 = VectorSingle(viewDirection.xyz, 0.0f);
     direction = VectorSingle(Reflect((-v3).xyz, n3.xyz).xyz, 0.0f);
     const f16 viewCosine = cast<f16>(Saturate(Dot(n3.xyz, v3.xyz)));
-    throughput = NwbReflectionSchlick(f0, viewCosine);
+    throughput = NwbSchlickFresnel(f0, viewCosine);
     const f32 alpha = cast<f32>(roughness) * cast<f32>(roughness);
     if(alpha < s_ReflectionGgxAlphaMin)
         return;
@@ -105,7 +87,7 @@ void NwbReflectionSampleGgx(
     const f32 viewRoot = Sqrt(alphaSquared + (1.0f - alphaSquared) * cast<f32>(viewCosine) * cast<f32>(viewCosine));
     const f32 lightRoot = Sqrt(alphaSquared + (1.0f - alphaSquared) * lightCosine * lightCosine);
     const f16 smithRatio = cast<f16>(Saturate(lightCosine * (cast<f32>(viewCosine) + viewRoot) / (lightCosine * viewRoot + cast<f32>(viewCosine) * lightRoot)));
-    throughput = NwbReflectionSchlick(f0, viewHalfCosine) * smithRatio;
+    throughput = NwbSchlickFresnel(f0, viewHalfCosine) * smithRatio;
 }
 
 

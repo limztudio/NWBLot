@@ -75,16 +75,15 @@ void PhysicalDeviceCapabilities::QueryFeatureSupport(const VolkInstanceTable& in
     outSupport.descriptorBuffer.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_BUFFER_FEATURES_EXT;
 
     void* featureChain = nullptr;
-    const auto appendFeature = [&featureChain](const NotNull<void*> feature)noexcept{
-        auto& featureBase = *static_cast<VkBaseOutStructure*>(feature.get());
-        featureBase.pNext = static_cast<VkBaseOutStructure*>(featureChain);
-        featureChain = feature.get();
+    const auto appendFeature = [&featureChain](auto& feature)noexcept{
+        feature.pNext = featureChain;
+        featureChain = &feature;
     };
-    appendFeature(MakeNotNull(&outSupport.vulkan11));
-    appendFeature(MakeNotNull(&outSupport.vulkan12));
-    appendFeature(MakeNotNull(&outSupport.vulkan13));
+    appendFeature(outSupport.vulkan11);
+    appendFeature(outSupport.vulkan12);
+    appendFeature(outSupport.vulkan13);
     if(options.descriptorBufferExtensionAvailable)
-        appendFeature(MakeNotNull(&outSupport.descriptorBuffer));
+        appendFeature(outSupport.descriptorBuffer);
 
     outSupport.features.pNext = featureChain;
     instanceDispatch.vkGetPhysicalDeviceFeatures2(physicalDevice, &outSupport.features);

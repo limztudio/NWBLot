@@ -73,7 +73,7 @@ b8 PreparedSceneBvhUpload::capture(in RendererRayTracingState state, in b8 stati
     SceneBvhUploadPolicy().captureBytes(nodes, instances, this.m_nodeBytes, this.m_instanceBytes);
     this.m_nodeBuffer = state.sceneBvh.m_sceneBvhNodes.owned.buffer;
     this.m_instanceBuffer = state.sceneBvh.m_sceneInstances.owned.buffer;
-    this.m_nodeHeapHandle = state.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor;
+    this.m_nodeHeapHandle = state.sceneBvh.m_sceneBvhNodes.owned.descriptor;
     this.m_instanceHeapHandle = state.sceneBvh.m_sceneInstances.owned.srv.descriptor;
     this.m_nodeCount = nodeCount;
     this.m_instanceCount = instanceCount;
@@ -98,7 +98,7 @@ b8 PreparedSceneBvhUpload::captureCacheReuse(in RendererRayTracingState state, i
 
     this.m_nodeBuffer = state.sceneBvh.m_sceneBvhNodes.owned.buffer;
     this.m_instanceBuffer = state.sceneBvh.m_sceneInstances.owned.buffer;
-    this.m_nodeHeapHandle = state.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor;
+    this.m_nodeHeapHandle = state.sceneBvh.m_sceneBvhNodes.owned.descriptor;
     this.m_instanceHeapHandle = state.sceneBvh.m_sceneInstances.owned.srv.descriptor;
     this.m_nodeCount = requiredNodeCount;
     this.m_instanceCount = instanceCount;
@@ -120,7 +120,7 @@ b8 PreparedSceneBvhUpload::storageMatches(in RendererRayTracingState state)const
         && state.sceneBvh.m_sceneInstances.owned.buffer == this.m_instanceBuffer
         && cast<usize>(state.sceneBvh.m_sceneBvhNodes.capacity) == this.m_nodeCapacity
         && cast<usize>(state.sceneBvh.m_sceneInstances.capacity) == this.m_instanceCapacity
-        && state.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor == this.m_nodeHeapHandle
+        && state.sceneBvh.m_sceneBvhNodes.owned.descriptor.descriptor == this.m_nodeHeapHandle.descriptor
         && state.sceneBvh.m_sceneInstances.owned.srv.descriptor == this.m_instanceHeapHandle;
 }
 

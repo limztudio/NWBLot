@@ -9,7 +9,7 @@
 #include "shadow_heap_resources.adhd"
 #include "impl/ecs_render/scene/binding_slots.adhd"
 #include "impl/ecs_render/scene/buffer.adhd"
-#include "impl/assets_graphics/common/math.adhd"
+#include "impl/assets_graphics/common/shader_math.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

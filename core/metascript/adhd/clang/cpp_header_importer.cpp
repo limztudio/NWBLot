@@ -223,19 +223,19 @@ struct HeaderImportCache{
         for(const Adhd::TemplateParamDecl& tp : src.templateParams){
             Adhd::TemplateParamDecl copyTp(dstArena);
             copyTp.name = Adhd::InternArenaString(dstArena, tp.name);
-            copyTp.constValueType = CloneTypeRefDeep(dstArena, tp.constValueType);
+            copyTp.constValueType = CloneTypeRef(dstArena, tp.constValueType, true);
             copyTp.span = tp.span;
             dst->templateParams.push_back(Move(copyTp));
         }
     }
-    dst->returnType = CloneTypeRefDeep(dstArena, src.returnType);
+    dst->returnType = CloneTypeRef(dstArena, src.returnType, true);
     dst->name = Adhd::InternArenaString(dstArena, src.name);
     if(!src.params.empty()){
         dst->params.reserve(src.params.size());
         for(const Adhd::ParamDecl& p : src.params){
             Adhd::ParamDecl copyP;
             copyP.mode = p.mode;
-            copyP.type = CloneTypeRefDeep(dstArena, p.type);
+            copyP.type = CloneTypeRef(dstArena, p.type, true);
             copyP.name = Adhd::InternArenaString(dstArena, p.name);
             copyP.span = p.span;
             copyP.retainsBorrow = p.retainsBorrow;
@@ -420,7 +420,7 @@ void MergeImportedUnitIntoTarget(const Adhd::TranslationUnit& src, MetaArena& ds
             seenFields.insert(fieldName);
             Adhd::FieldDecl* copyField = Adhd::AllocateAstNode<Adhd::FieldDecl>(dstArena);
             copyField->access = srcField->access;
-            copyField->type = CloneTypeRefDeep(dstArena, srcField->type);
+            copyField->type = CloneTypeRef(dstArena, srcField->type, true);
             copyField->name = fieldName;
             copyField->originalIndex = dstCls->fields.size();
             copyField->isStatic = srcField->isStatic;
@@ -466,7 +466,7 @@ void MergeImportedUnitIntoTarget(const Adhd::TranslationUnit& src, MetaArena& ds
         copyAlias->cppNamespace = Adhd::InternArenaString(dstArena, srcAlias->cppNamespace);
         copyAlias->cppExportName = Adhd::InternArenaString(dstArena, srcAlias->cppExportName);
         copyAlias->requiredHeader = Adhd::InternArenaString(dstArena, srcAlias->requiredHeader);
-        copyAlias->aliasedType = CloneTypeRefDeep(dstArena, srcAlias->aliasedType);
+        copyAlias->aliasedType = CloneTypeRef(dstArena, srcAlias->aliasedType, true);
         copyAlias->isImported = srcAlias->isImported;
         copyAlias->isExtern = srcAlias->isExtern;
         copyAlias->span = srcAlias->span;
@@ -486,7 +486,7 @@ void MergeImportedUnitIntoTarget(const Adhd::TranslationUnit& src, MetaArena& ds
         Adhd::Stmt* copyStmt = Adhd::AllocateAstNode<Adhd::Stmt>(dstArena);
         copyStmt->kind = srcConst->kind;
         copyStmt->name = constName;
-        copyStmt->varType = CloneTypeRefDeep(dstArena, srcConst->varType);
+        copyStmt->varType = CloneTypeRef(dstArena, srcConst->varType, true);
         copyStmt->cppNamespace = Adhd::InternArenaString(dstArena, srcConst->cppNamespace);
         copyStmt->cppExportName = cppExportName;
         copyStmt->requiredHeader = Adhd::InternArenaString(dstArena, srcConst->requiredHeader);
@@ -696,6 +696,67 @@ void FinalizeRecordSpecialMemberTraits(CppRecordSpecialMemberTraits& traits)noex
         if(!traits.hasUserDeclaredMoveAssign)
             traits.isMoveAssignable = traits.isCopyAssignable;
     }
+}
+
+b8 InspectRecordCommonSpecialMemberChild(
+    const CXCursor child,
+    const b8 isBasePass,
+    const b8 accessible,
+    const b8 markDeclaredCopyMoveOnBase,
+    CppRecordSpecialMemberTraits& traits
+)noexcept{
+    const CXCursorKind ck = ::clang_getCursorKind(child);
+    if(ck == CXCursor_CXXFinalAttr){
+        if(!isBasePass)
+            traits.isFinal = true;
+        return true;
+    }
+    if(ck == CXCursor_FieldDecl){
+        traits.hasNonStaticField = true;
+        return true;
+    }
+    if(ck == CXCursor_Constructor){
+        if(!isBasePass)
+            traits.hasAnyUserCtor = true;
+        if(::clang_CXXConstructor_isCopyConstructor(child)){
+            if(markDeclaredCopyMoveOnBase || !isBasePass)
+                traits.hasUserDeclaredCopyCtor = true;
+            if(!accessible)
+                traits.isCopyConstructible = false;
+            return true;
+        }
+        if(::clang_CXXConstructor_isMoveConstructor(child)){
+            if(markDeclaredCopyMoveOnBase || !isBasePass)
+                traits.hasUserDeclaredMoveCtor = true;
+            if(!accessible)
+                traits.isMoveConstructible = false;
+            return true;
+        }
+        return false;
+    }
+    if(ck == CXCursor_CXXMethod){
+        if(::clang_CXXMethod_isVirtual(child))
+            traits.hasVirtualMethod = true;
+        if(::clang_CXXMethod_isCopyAssignmentOperator(child)){
+            if(markDeclaredCopyMoveOnBase || !isBasePass)
+                traits.hasUserDeclaredCopyAssign = true;
+            if(!accessible)
+                traits.isCopyAssignable = false;
+        }
+        if(::clang_CXXMethod_isMoveAssignmentOperator(child)){
+            if(markDeclaredCopyMoveOnBase || !isBasePass)
+                traits.hasUserDeclaredMoveAssign = true;
+            if(!accessible)
+                traits.isMoveAssignable = false;
+        }
+        return true;
+    }
+    if(ck == CXCursor_Destructor){
+        if(::clang_CXXMethod_isVirtual(child))
+            traits.hasVirtualMethod = true;
+        return true;
+    }
+    return false;
 }
 
 void BuildClangArguments(

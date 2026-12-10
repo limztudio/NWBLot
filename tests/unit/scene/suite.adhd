@@ -886,39 +886,65 @@ void VerifyGraphicsAndSceneComponentCodecs_RoundtripAndRejectMalformed(){
     {
         MaterialInstanceComponentAsset src(Name("project/c/mat_inst"));
         src.component.materialInterface = Name("engine/materials/std");
-        MaterialInstanceParameter param;
-        param.parameterName = Name("surface.color");
-        param.blockName = Name("surface");
-        param.fieldName = Name("color");
-        param.fieldType = MaterialLayoutFieldType::f32x4;
-        param.value = u32x4u(1u, 2u, 3u, 4u);
-        src.component.overrides.push_back(param);
+        Vector<u8> srcBytes(4u, cast<u8>(0u));
+        srcBytes[0u] = 1u;
+        srcBytes[3u] = 4u;
+        Vector<u8> srcMask(4u, cast<u8>(0u));
+        srcMask[0u] = 0xFFu;
+        srcMask[3u] = 0xFFu;
+        ASSERT_TRUE(src.component.restoreDeserializedMutableOverrides(0x1122334455667788u, Span<u8>(srcBytes), Span<u8>(srcMask)));
         Vector<u8> payload;
         ASSERT_TRUE(src.serializeComponentPayload(payload));
         MaterialInstanceComponentAsset dst(Name("project/c/mat_inst"));
         ASSERT_TRUE(dst.loadComponentPayload(payload));
         EXPECT_EQ(dst.component.materialInterface, Name("engine/materials/std"));
-        ASSERT_EQ(dst.component.overrides.size(), 1u);
-        EXPECT_EQ(dst.component.overrides[0u].value.w, 4u);
-        EXPECT_EQ(dst.component.revision, 1u);
+        EXPECT_EQ(dst.component.typedLayoutHash(), 0x1122334455667788u);
+        ASSERT_EQ(dst.component.mutableOverrideBytes().size(), 4u);
+        ASSERT_EQ(dst.component.mutableOverrideMask().size(), 4u);
+        EXPECT_EQ(dst.component.mutableOverrideBytes()[0u], 1u);
+        EXPECT_EQ(dst.component.mutableOverrideBytes()[1u], 0u);
+        EXPECT_EQ(dst.component.mutableOverrideBytes()[3u], 4u);
+        EXPECT_EQ(dst.component.mutableOverrideMask()[1u], 0u);
+        EXPECT_EQ(dst.component.mutableOverrideMask()[3u], 0xFFu);
+        EXPECT_EQ(dst.component.revision(), 1u);
 
         MaterialInstanceComponentHeaderBinary badHdr;
         badHdr.materialInterfaceHash = Name("engine/materials/std").hash();
-        badHdr.overrideCount = 0xffffffffu;
+        badHdr.typedLayoutHash = 1u;
+        badHdr.mutableByteCount = 0xffffffffu;
         Vector<u8> dosPayload;
         AppendPOD(dosPayload, badHdr);
         EXPECT_FALSE(dst.loadComponentPayload(dosPayload));
 
-        badHdr.overrideCount = 0u;
+        badHdr.mutableByteCount = 0u;
         badHdr.reserved0 = 1u;
         dosPayload.clear();
         AppendPOD(dosPayload, badHdr);
         EXPECT_FALSE(dst.loadComponentPayload(dosPayload));
 
-        MaterialInstanceComponentAsset dup(Name("project/c/mat_dup"));
-        dup.component = src.component;
-        dup.component.overrides.push_back(param);
-        EXPECT_FALSE(dup.validatePayload());
+        MaterialInstanceComponent guarded(Name("engine/materials/std"));
+        Vector<u8> mismatchMask = srcMask;
+        mismatchMask.push_back(0xFFu);
+        EXPECT_FALSE(guarded.setPackedMutableOverrides(0x1122334455667788u, Span<u8>(srcBytes), Span<u8>(mismatchMask)));
+
+        Vector<u8> badMask = srcMask;
+        badMask[0u] = 0x0Fu;
+        EXPECT_FALSE(guarded.setPackedMutableOverrides(0x1122334455667788u, Span<u8>(srcBytes), Span<u8>(badMask)));
+
+        Vector<u8> dirtyZeroMask = srcBytes;
+        dirtyZeroMask[1u] = 2u;
+        EXPECT_FALSE(guarded.setPackedMutableOverrides(0x1122334455667788u, Span<u8>(dirtyZeroMask), Span<u8>(srcMask)));
+
+        Vector<u8> emptyBuf;
+        EXPECT_FALSE(guarded.setPackedMutableOverrides(1u, Span<u8>(emptyBuf), Span<u8>(emptyBuf)));
+
+        Vector<u8> badMaskPayload = payload;
+        badMaskPayload[size_of<MaterialInstanceComponentHeaderBinary>() + 4u] = 0x0Fu;
+        EXPECT_FALSE(dst.loadComponentPayload(badMaskPayload));
+
+        Vector<u8> dirtyPayload = payload;
+        dirtyPayload[size_of<MaterialInstanceComponentHeaderBinary>() + 1u] = 2u;
+        EXPECT_FALSE(dst.loadComponentPayload(dirtyPayload));
     }
 
     {
@@ -1082,6 +1108,50 @@ void VerifySceneHierarchy_DeepChainPropagation(){
 NWB_ADHD_GTEST(SceneHierarchy, DeepChainPropagation, VerifySceneHierarchy_DeepChainPropagation)
 
 NWB_ADHD_GTEST(SceneComponentCodecs, GraphicsAndSceneComponentCodecsRoundtripAndRejectMalformed, VerifyGraphicsAndSceneComponentCodecs_RoundtripAndRejectMalformed)
+
+void VerifySceneTransform_TryDecomposeRejectsNonFiniteTranslation(){
+    TransformComponent outTransform;
+    outTransform.position = f32x4(1.0f, 2.0f, 3.0f, 0.0f);
+    outTransform.rotation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);
+    outTransform.scale = f32x4(1.0f, 1.0f, 1.0f, 0.0f);
+
+    const f32 nanVal = bit_cast<f32>(0x7fc00000u);
+    const f32 infVal = bit_cast<f32>(0x7f800000u);
+    const MatrixSingle nanTranslation = MatrixAffineTransformation(
+        VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
+        VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
+        VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
+        VectorSingle(nanVal, 5.0f, 6.0f, 0.0f)
+    );
+    EXPECT_FALSE(TryDecomposeAndAssignTransformComponent(nanTranslation, outTransform));
+    EXPECT_FLOAT_EQ(outTransform.position.x, 1.0f);
+    EXPECT_FLOAT_EQ(outTransform.position.y, 2.0f);
+    EXPECT_FLOAT_EQ(outTransform.position.z, 3.0f);
+
+    const MatrixSingle infTranslation = MatrixAffineTransformation(
+        VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
+        VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
+        VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
+        VectorSingle(4.0f, infVal, 6.0f, 0.0f)
+    );
+    EXPECT_FALSE(TryDecomposeAndAssignTransformComponent(infTranslation, outTransform));
+    EXPECT_FLOAT_EQ(outTransform.position.x, 1.0f);
+    EXPECT_FLOAT_EQ(outTransform.position.y, 2.0f);
+    EXPECT_FLOAT_EQ(outTransform.position.z, 3.0f);
+
+    const MatrixSingle finiteTranslation = MatrixAffineTransformation(
+        VectorSingle(1.0f, 1.0f, 1.0f, 0.0f),
+        VectorSingle(0.0f, 0.0f, 0.0f, 0.0f),
+        VectorSingle(0.0f, 0.0f, 0.0f, 1.0f),
+        VectorSingle(7.0f, -8.0f, 9.0f, 0.0f)
+    );
+    EXPECT_TRUE(TryDecomposeAndAssignTransformComponent(finiteTranslation, outTransform));
+    EXPECT_NEAR(outTransform.position.x, 7.0f, 1.0e-5f);
+    EXPECT_NEAR(outTransform.position.y, -8.0f, 1.0e-5f);
+    EXPECT_NEAR(outTransform.position.z, 9.0f, 1.0e-5f);
+}
+
+NWB_ADHD_GTEST(SceneTransform, TryDecomposeRejectsNonFiniteTranslation, VerifySceneTransform_TryDecomposeRejectsNonFiniteTranslation)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

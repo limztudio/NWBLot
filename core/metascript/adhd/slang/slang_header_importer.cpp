@@ -5,6 +5,7 @@
 #include "slang_header_importer.h"
 #include "slang_type_mapper.h"
 
+#include "../ast/ast_extern_format.h"
 #include "../ast/builtin_type_semantics.h"
 #include "../ast/keyword_semantics.h"
 #include "../cache_utils.h"
@@ -642,117 +643,23 @@ void AppendSlangExternAttributes(
     const MStringView exportName,
     const MStringView indent
 ){
-    const MStringView innerHdr = StripHeaderDelimiters(headerLiteral);
-    if(innerHdr.empty() && exportName.empty())
-        return;
-
-    out.append(indent.data(), indent.size());
-    out.push_back('[');
-    b8 first = true;
-    if(!innerHdr.empty()){
-        out.append(KeywordSemantics::s_ExternAttrSlangHeader.data(), KeywordSemantics::s_ExternAttrSlangHeader.size());
-        out.append("(\"");
-        out.append(innerHdr.data(), innerHdr.size());
-        out.append("\")");
-        first = false;
-    }
-    if(!exportName.empty()){
-        if(!first)
-            out.append(", ");
-        out.append(KeywordSemantics::s_ExternAttrSlangName.data(), KeywordSemantics::s_ExternAttrSlangName.size());
-        out.append("(\"");
-        out.append(exportName.data(), exportName.size());
-        out.append("\")");
-    }
-    out.append("]\r\n");
+    AppendAdhdExternAttributes(
+        out,
+        KeywordSemantics::s_ExternAttrSlangHeader,
+        KeywordSemantics::s_ExternAttrSlangName,
+        headerLiteral,
+        exportName,
+        indent,
+        false
+    );
 }
 
 void AppendTypeRefAdhdText(MString& out, const TypeRef& type){
-    out.append(type.name.data(), type.name.size());
-    if(!type.templateArgs.empty()){
-        out.push_back('<');
-        for(usize i = 0u; i < type.templateArgs.size(); ++i){
-            if(i > 0u)
-                out.append(", ");
-            const TypeArg& ta = type.templateArgs[i];
-            if(ta.type)
-                AppendTypeRefAdhdText(out, *ta.type);
-            else if(ta.constantExpr)
-                FormatConstantExprAdhd(out, *ta.constantExpr);
-        }
-        out.push_back('>');
-    }
+    AppendAdhdTypeRefText(out, type, false);
 }
 
 void AppendMethodAdhdDecl(MString& out, const MethodDecl& m, const MStringView indent, const b8 isFreeFunction){
-    if(isFreeFunction)
-        AppendSlangExternAttributes(out, m.slangRequiredHeader, m.slangExportName, indent);
-    out.append(indent.data(), indent.size());
-    if(!isFreeFunction)
-        out.append("public ");
-    if(m.isConstructor){
-        out.append(m.name.data(), m.name.size());
-    }
-    else{
-        if(m.isStatic)
-            out.append("static ");
-        if(isFreeFunction)
-            out.append("extern ");
-        if(m.returnType)
-            AppendTypeRefAdhdText(out, *m.returnType);
-        else
-            out.append("void");
-        out.push_back(' ');
-        out.append(m.name.data(), m.name.size());
-    }
-    if(!m.templateParams.empty()){
-        out.push_back('<');
-        for(usize i = 0u; i < m.templateParams.size(); ++i){
-            if(i > 0u)
-                out.append(", ");
-            const TemplateParamDecl& tp = m.templateParams[i];
-            if(tp.constValueType){
-                out.append("const ");
-                AppendTypeRefAdhdText(out, *tp.constValueType);
-                out.push_back(' ');
-                out.append(tp.name.data(), tp.name.size());
-            }
-            else{
-                out.append(tp.name.data(), tp.name.size());
-                if(!tp.interfaceBounds.empty()){
-                    out.append(" : ");
-                    for(usize bi = 0u; bi < tp.interfaceBounds.size(); ++bi){
-                        if(bi > 0u)
-                            out.append(" + ");
-                        if(tp.interfaceBounds[bi])
-                            AppendTypeRefAdhdText(out, *tp.interfaceBounds[bi]);
-                    }
-                }
-            }
-        }
-        out.push_back('>');
-    }
-    out.push_back('(');
-    for(usize i = 0u; i < m.params.size(); ++i){
-        if(i > 0u)
-            out.append(", ");
-        const ParamDecl& p = m.params[i];
-        const MStringView modeKw = KeywordSemantics::ParamPassingModeKeyword(p.mode);
-        if(!modeKw.empty()){
-            out.append(modeKw.data(), modeKw.size());
-            out.push_back(' ');
-        }
-        if(p.type)
-            AppendTypeRefAdhdText(out, *p.type);
-        out.push_back(' ');
-        out.append(p.name.data(), p.name.size());
-        if(m.hasDefaultArgs && i >= m.minArgCount)
-            out.append(" = {}");
-    }
-    out.push_back(')');
-    if(m.isConst)
-        out.append("const");
-    out.append(";\r\n");
+    AppendAdhdMethodExternDecl(out, m, indent, isFreeFunction, true);
 }
 
 

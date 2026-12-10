@@ -452,6 +452,30 @@ void VerifyModelAttachmentJointPaletteFallbackSingularGuardAndContinue(){
     EXPECT_FLOAT_EQ(world.entity(validLater).getComponent<TransformComponent>().position.x, 14.0f);
 }
 
+void VerifyModelRuntimeParallelTransformUpdateAcrossMultipleChunks(){
+    RuntimeContext context = RuntimeContext();
+    mut World world = context.testWorld.world;
+    const EntityID owner = MakeModelRuntimeOwner(context);
+    world.entity(owner).getComponent<TransformComponent>().position.x = 10.0f;
+
+    const usize objectCount = s_ParallelModelObjectTransformGrainSize * 2u + 88u;
+    Vector<EntityID> objects = Vector<EntityID>();
+    objects.reserve(objectCount);
+    for(usize i = 0u; i < objectCount; ++i){
+        const EntityID obj = MakeModelRuntimeObject(owner, context);
+        mut ModelObjectComponent objComp = world.entity(obj).getComponent<ModelObjectComponent>();
+        objComp.kind = ModelObjectKind::SkinnedMesh;
+        objComp.localTransform = MakeTranslation(cast<f32>(i + 1u));
+        objects.push_back(obj);
+    }
+
+    ASSERT_TRUE(context.system.update(world, 0.0f));
+    for(usize i = 0u; i < objectCount; ++i){
+        const f32 expectedX = 10.0f + cast<f32>(i + 1u);
+        EXPECT_FLOAT_EQ(world.entity(objects[i]).getComponent<TransformComponent>().position.x, expectedX);
+    }
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -468,6 +492,7 @@ NWB_ADHD_GTEST(ModelRuntime, PrunesDestroyedOwnerGenerationWithoutTouchingItsRep
 NWB_ADHD_GTEST(ModelRuntime, SteadyStateAndEmptyRuntimeCleanupPerformNoBackingAllocations, VerifyModelRuntimeSteadyStatePerformsNoBackingAllocs)
 NWB_ADHD_GTEST(ModelRuntime, FailedReplacementLoadClearsOnlyThatOwnersObjectsAndCanRetry, VerifyModelRuntimeFailedReplacementClearsOnlyThatOwner)
 NWB_ADHD_GTEST(ModelAttachment, JointPaletteFallbackSingularGuardAndContinue, VerifyModelAttachmentJointPaletteFallbackSingularGuardAndContinue)
+NWB_ADHD_GTEST(ModelRuntime, ParallelTransformUpdateAcrossMultipleChunks, VerifyModelRuntimeParallelTransformUpdateAcrossMultipleChunks)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -63,6 +63,30 @@ private:
     b8 m_armed = false;
 };
 
+struct AcceptedSubmissionCallbackCollector final : NoCopy{
+    Vector<CommandListSubmissionCallback, Alloc::ScratchArena> callbacks;
+    Vector<QueueSubmissionToken, Alloc::ScratchArena> tokens;
+
+
+public:
+    explicit AcceptedSubmissionCallbackCollector(Alloc::ScratchArena& scratchArena)noexcept
+        : callbacks(scratchArena)
+        , tokens(scratchArena)
+    {}
+
+    void collectFromQueueLocked(Queue& queue){
+        queue.takeAcceptedSubmissionCallbacksLocked(callbacks, tokens);
+    }
+
+    void invokeUnlocked()const noexcept{
+        FOUNDATION_ASSERT(callbacks.size() == tokens.size());
+        for(usize idx = 0u; idx < callbacks.size(); ++idx){
+            if(callbacks[idx].onAccepted)
+                callbacks[idx].onAccepted(callbacks[idx].context, tokens[idx]);
+        }
+    }
+};
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -180,6 +204,10 @@ Device::GraphCommandListBatchResult Device::executeGraphCommandListsBatch(
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to execute command lists: submission wait token array is null"));
             return GraphCommandListBatchResult{ GraphCommandListBatchResult::Status::ValidationFailed };
         }
+        if(entry.submitDesc.waitHostSignalCount > 0u && !entry.submitDesc.waitHostSignals){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to execute command lists: submission wait host signal array is null"));
+            return GraphCommandListBatchResult{ GraphCommandListBatchResult::Status::ValidationFailed };
+        }
         for(usize i = 0u; i < entry.numCommandLists; ++i){
             CommandList* const commandList = entry.commandLists[i];
             if(!commandList || &commandList->m_device != this){
@@ -239,6 +267,12 @@ Device::GraphCommandListBatchResult Device::executeGraphCommandListsBatch(
             }
             if(!merged)
                 localWaits.push_back(Queue::SubmissionWait{ producerQueue->m_trackingSemaphore, token.value });
+        }
+        if(entry.submitDesc.waitHostSignalCount > 0u){
+            if(!appendHostSignalWaits(Span<const GpuHostSignalToken>(entry.submitDesc.waitHostSignals, entry.submitDesc.waitHostSignalCount), localWaits, waitOffset)){
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to execute command lists: host wait signal token is invalid or unavailable"));
+                return GraphCommandListBatchResult{ GraphCommandListBatchResult::Status::ValidationFailed };
+            }
         }
         waitOffsets[entryIndex] = waitOffset;
         queueEntries[entryIndex] = Queue::BatchSubmitEntry{
@@ -302,8 +336,15 @@ Device::GraphCommandListBatchResult Device::executeGraphCommandListsBatch(
         submissionWorkspace.finalizeBatch(entries, executionQueue, submittedID, submissionAccepted);
     }
 
+    Alloc::ScratchArena callbackScratchArena(VulkanArenaScope::s_StateHandoffArena);
+    __hidden_vulkan_device_queue::AcceptedSubmissionCallbackCollector acceptedCallbacks(callbackScratchArena);
+    if(submissionAccepted)
+        acceptedCallbacks.collectFromQueueLocked(*queue);
+
     hookResolution.resolve(hookToken);
     submissionWorkspaceLock.unlock();
+
+    acceptedCallbacks.invokeUnlocked();
 
     if(batchResult.nativeResult == VK_ERROR_DEVICE_LOST)
         captureDeviceLoss(VulkanArenaScope::s_QueueSubmitContext);
@@ -353,6 +394,10 @@ Expected<QueueSubmissionReceipt> Device::executeCommandListsInternal(
     }
     if(submitDesc.waitTokenCount > 0u && !submitDesc.waitTokens){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to execute command lists: submission wait token array is null"));
+        return MakeUnexpected(Failure{});
+    }
+    if(submitDesc.waitHostSignalCount > 0u && !submitDesc.waitHostSignals){
+        NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to execute command lists: submission wait host signal array is null"));
         return MakeUnexpected(Failure{});
     }
 
@@ -414,6 +459,12 @@ Expected<QueueSubmissionReceipt> Device::executeCommandListsInternal(
                 localWaits.push_back(Queue::SubmissionWait{ producerQueue->m_trackingSemaphore, token.value });
         }
     }
+    if(submitDesc.waitHostSignalCount > 0u){
+        if(!appendHostSignalWaits(Span<const GpuHostSignalToken>(submitDesc.waitHostSignals, submitDesc.waitHostSignalCount), localWaits, 0u)){
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to execute command lists: host wait signal token is invalid or unavailable"));
+            return MakeUnexpected(Failure{});
+        }
+    }
 
     SubmissionWorkspace submissionWorkspace(*this, *queue);
     submissionWorkspace.prepare(commandLists, numCommandLists, graphSubmissionAuthorized);
@@ -461,9 +512,18 @@ Expected<QueueSubmissionReceipt> Device::executeCommandListsInternal(
     ;
 
     submissionWorkspace.finalize(commandLists, numCommandLists, executionQueue, submittedID, submissionAccepted);
+
+    Alloc::ScratchArena callbackScratchArena(VulkanArenaScope::s_StateHandoffArena);
+    __hidden_vulkan_device_queue::AcceptedSubmissionCallbackCollector acceptedCallbacks(callbackScratchArena);
+    if(submissionAccepted)
+        acceptedCallbacks.collectFromQueueLocked(*queue);
+
     hookResolution.resolve(submissionToken);
 
     submissionWorkspaceLock.unlock();
+
+    acceptedCallbacks.invokeUnlocked();
+
     if(nativeSubmissionResult == VK_ERROR_DEVICE_LOST && deviceLossDiagnosticPolicy == DeviceLossDiagnosticPolicy::Capture)
         captureDeviceLoss(VulkanArenaScope::s_QueueSubmitContext);
 
@@ -502,10 +562,13 @@ b8 Device::waitForSubmissionTokenInternal(const QueueSubmissionToken& token, con
     waitInfo.pValues = &token.value;
     const VkResult result = m_context.deviceDispatch.vkWaitSemaphores(m_context.device, &waitInfo, UINT64_MAX);
     if(result == VK_SUCCESS){
-        NothrowScopedLock producerLock(producerQueue->m_mutex);
-        producerQueue->m_lastFinishedID = Max(producerQueue->m_lastFinishedID, token.value);
-        producerQueue->m_lastObservedFinishedID.store(producerQueue->m_lastFinishedID, MemoryOrder::release);
-        producerQueue->collectCompletedCommandBuffers();
+        {
+            NothrowScopedLock producerLock(producerQueue->m_mutex);
+            producerQueue->m_lastFinishedID = Max(producerQueue->m_lastFinishedID, token.value);
+            producerQueue->m_lastObservedFinishedID.store(producerQueue->m_lastFinishedID, MemoryOrder::release);
+            producerQueue->collectCompletedCommandBuffers();
+        }
+        drainCompletionWatcherForQueue(token.physicalQueueIndex, producerQueue->lastObservedFinishedID());
     }
     else if(result == VK_ERROR_DEVICE_LOST)
         markDeviceLost();

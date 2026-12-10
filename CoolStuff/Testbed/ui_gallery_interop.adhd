@@ -91,12 +91,7 @@ b8 DeclarePopupToolsStatusLabel(mut Builder ui, in u64 commandKey, in u32 anchor
 }
 
 b8 DeclareProgressPercentLabel(mut Builder ui, in f64 percent, mut UiProgressPercentLabelCache cache){
-    f64 clamped = 0.0;
-    if(IsFinite(VectorDouble(percent)) && percent > 0.0){
-        const VectorDouble pVec(percent);
-        const VectorDouble maxVec(1.0e9);
-        clamped = VectorDoubleSelect(maxVec, pVec, VectorDoubleLess(pVec, maxVec)).x;
-    }
+    const f64 clamped = ClampNonNegativeFiniteF64(percent, 1.0e9);
     const i64 rounded = cast<i64>(clamped + 0.5);
     if(!cache.valid || cache.roundedPercent != rounded){
         b8 ok = cache.text.assign("Completed: ");

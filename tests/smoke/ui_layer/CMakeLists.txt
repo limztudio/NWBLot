@@ -49,7 +49,7 @@ endfunction()
 nwb_declare_executable(nwb_ui_layer_smoke)
 nwb_target_adhd_sources(nwb_ui_layer_smoke NAMESPACE "NWB::Tests::Smoke" SOURCES "${CMAKE_CURRENT_LIST_DIR}/*.adhd")
 nwb_smoke_project_entry(nwb_ui_layer_smoke "tests/smoke/ui_layer/entry.adhd.h" "NWB::Tests::Smoke")
-set_target_properties(nwb_ui_layer_smoke PROPERTIES WIN32_EXECUTABLE ON DEBUGGER_WORKING_DIRECTORY "${_nwb_ui_smoke_runtime_root}" VS_DEBUGGER_WORKING_DIRECTORY "${_nwb_ui_smoke_runtime_root}")
+set_target_properties(nwb_ui_layer_smoke PROPERTIES WIN32_EXECUTABLE ON VS_DEBUGGER_WORKING_DIRECTORY "${_nwb_ui_smoke_runtime_root}")
 nwb_target_link_libraries_whole_archive(nwb_ui_layer_smoke nwb_assets_shader nwb_assets_texture nwb_assets_ui_skin nwb_assets_font nwb_assets_font_atlas nwb_assets_sampler nwb_assets_subsystem nwb_assets_scene)
 target_link_libraries(nwb_ui_layer_smoke PRIVATE nwb_common nwb_alloc nwb_loader nwb_assets_graphics nwb_ecs_ui nwb_ui_widgets nwb_presentation_smoke_types nwb_smoke_runtime_helpers)
 if(COMMAND nwb_copy_aftermath_runtime)
@@ -91,20 +91,7 @@ add_test(NAME nwb_ui_layer_many_roots_interaction_smoke COMMAND "${Python3_EXECU
         --output-directory "${CMAKE_BINARY_DIR}/Testing/smoke/$<CONFIG>/ui_layer_many_roots_interaction" --many-roots ${_nwb_ui_smoke_capture_args})
 set_tests_properties(nwb_ui_layer_many_roots_interaction_smoke PROPERTIES RESOURCE_LOCK ${NWB_TEST_DISPLAY_RESOURCE_LOCK} SKIP_RETURN_CODE ${NWB_TEST_SKIP_RETURN_CODE} TIMEOUT ${_nwb_ui_smoke_default_ctest_timeout_seconds} LABELS "ui;standalone_gpu;native_input")
 
-set(_nwb_ui_window_timeout_seconds 180)
-math(EXPR _nwb_ui_window_ctest_timeout_seconds "${_nwb_ui_window_timeout_seconds} + ${_nwb_ui_smoke_ctest_margin_seconds}")
-nwb_ui_layer_env(_nwb_ui_window_default_env ACTIVE_FLAG WINDOW ACTIVE_SKIN 0)
-nwb_ui_layer_env(_nwb_ui_window_alt_env ACTIVE_FLAG WINDOW ACTIVE_SKIN 1)
-
-add_test(NAME nwb_ui_layer_window_smoke COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/window_smoke.py" --executable "$<TARGET_FILE:nwb_ui_layer_smoke>" --working-directory "${_nwb_ui_smoke_runtime_root}"
-        --output-directory "${CMAKE_BINARY_DIR}/Testing/smoke/$<CONFIG>/ui_layer_window" --timeout ${_nwb_ui_window_timeout_seconds} ${_nwb_ui_smoke_capture_args})
-set_tests_properties(nwb_ui_layer_window_smoke PROPERTIES RESOURCE_LOCK ${NWB_TEST_DISPLAY_RESOURCE_LOCK} SKIP_RETURN_CODE ${NWB_TEST_SKIP_RETURN_CODE} TIMEOUT ${_nwb_ui_window_ctest_timeout_seconds} LABELS "ui;standalone_gpu;native_input;window"
-    ENVIRONMENT "${_nwb_ui_window_default_env}")
-
-add_test(NAME nwb_ui_layer_window_skin_smoke COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_LIST_DIR}/window_smoke.py" --executable "$<TARGET_FILE:nwb_ui_layer_smoke>" --working-directory "${_nwb_ui_smoke_runtime_root}"
-        --output-directory "${CMAKE_BINARY_DIR}/Testing/smoke/$<CONFIG>/ui_layer_window_skin" --skin alternate --timeout ${_nwb_ui_window_timeout_seconds} ${_nwb_ui_smoke_capture_args})
-set_tests_properties(nwb_ui_layer_window_skin_smoke PROPERTIES RESOURCE_LOCK ${NWB_TEST_DISPLAY_RESOURCE_LOCK} SKIP_RETURN_CODE ${NWB_TEST_SKIP_RETURN_CODE} TIMEOUT ${_nwb_ui_window_ctest_timeout_seconds} LABELS "ui;standalone_gpu;native_input;window;skin"
-    ENVIRONMENT "${_nwb_ui_window_alt_env}")
+nwb_add_ui_layer_skin_smoke_pair(window WINDOW 180)
 
 set(_nwb_ui_edit_timeout_seconds 480)
 math(EXPR _nwb_ui_edit_ctest_timeout_seconds "${_nwb_ui_edit_timeout_seconds} + ${_nwb_ui_smoke_ctest_margin_seconds}")

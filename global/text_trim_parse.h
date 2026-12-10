@@ -145,12 +145,6 @@ inline void TrimInPlace(StringT& inOutText)noexcept(
     inOutText.erase(0u, trimBegin);
 }
 
-template<typename StringT>
-[[nodiscard]] inline StringT TrimCopy(StringT text)noexcept(noexcept(TrimInPlace(text)) && IsNothrowMoveConstructible_V<StringT> && IsNothrowDestructible_V<StringT>){
-    TrimInPlace(text);
-    return text;
-}
-
 
 template<typename CharT>
 [[nodiscard]] inline b8 HasCrlfLineEndings(const BasicStringView<CharT> text)noexcept(IsArithmetic_V<CharT>){

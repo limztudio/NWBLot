@@ -2,15 +2,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#ifndef NWB_PHYSICS_QUERY_PROFILE
-#define NWB_PHYSICS_QUERY_PROFILE 1
-#endif
-
-#define NWB_PHYSICS_QUERY_IS_ROT_SHAPE (NWB_PHYSICS_QUERY_PROFILE == 3)
-#define NWB_PHYSICS_QUERY_HAS_MESH ((NWB_PHYSICS_QUERY_PROFILE == 1) || (NWB_PHYSICS_QUERY_PROFILE == 2))
-#define NWB_PHYSICS_QUERY_IS_SHAPE_OP ((NWB_PHYSICS_QUERY_PROFILE == 2) || (NWB_PHYSICS_QUERY_PROFILE == 3))
-#define NWB_PHYSICS_ENABLE_GJK NWB_PHYSICS_QUERY_IS_SHAPE_OP
-#define NWB_PHYSICS_ENABLE_EPA NWB_PHYSICS_QUERY_IS_SHAPE_OP
 #include "gjk_epa_helpers.adhd"
 #include "impl/physics/shared/spatial_query_common.adhd"
 #include "spatial_query_helpers.adhd"
@@ -19,109 +10,104 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/spatial_query_cs"), shader_opt("maximal"), shader_define("NWB_PHYSICS_QUERY_PROFILE", "0", "1", "2", "3")]
-class SpatialQueryPipeline{
-    [numthreads(s_GpuWorkgroupSize, 1, 1)]
-    public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuPhysicsSpatialQueryPush push){
-        const u32 tid = dispatchThreadID.x;
-        if(tid >= push.queryCount)
-            return;
+[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/spatial_query_cs"), shader_opt("maximal")]
+void SpatialQueryKernel<const PhysicsSpatialQueryProfile Profile>(
+    in u32 shapeCount,
+    in u32 queryBaseOffset,
+    in u32 maxHitsPerQuery,
+    in u32 useLbvhFlag,
+    in GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
+    in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
+    in GpuBuffer<GpuPhysicsShapeProxy> shapes,
+    in GpuBuffer<GpuPhysicsLbvhNode> lbvhNodes,
+    in GpuBuffer<GpuPhysicsSpatialQuery> queries,
+    mut GpuBuffer<GpuPhysicsSpatialQueryResult> results,
+    in GpuRawBuffer geomArena,
+    in GpuBuffer<GpuPhysicsMeshBvhNode> meshNodes,
+    in GpuBuffer<GpuPhysicsMeshTriangle> meshTris,
+    in GpuBuffer<GpuPhysicsSpatialQueryAux> auxes,
+    mut GpuBuffer<GpuPhysicsSpatialQueryResult> multiHits,
+    in GpuBuffer<GpuPhysicsSpatialQueryShape> queryShapes
+){
+    const u32 tid = GpuIndex();
+    const b8 isRotShape = (Profile == PhysicsSpatialQueryProfile::RotShapeCast);
+    const b8 hasMesh = (Profile == PhysicsSpatialQueryProfile::StandardMesh) || (Profile == PhysicsSpatialQueryProfile::ShapeOp);
+    const b8 isShapeOp = (Profile == PhysicsSpatialQueryProfile::ShapeOp) || (Profile == PhysicsSpatialQueryProfile::RotShapeCast);
+    const b8 useLbvh = (useLbvhFlag != 0u) && (shapeCount >= 2u);
+    const u32 queryIdx = queryBaseOffset + tid;
 
-        const u32 shapeCount = push.shapeCount;
-        const b8 useLbvh = (push.useLbvh != 0u) && (shapeCount >= 2u);
-        const u32 queryIdx = push.queryBaseOffset + tid;
-        const u32 bodyPoseSlot = push.bodyPoseSlot;
-        const u32 shapeAabbSlot = push.shapeAabbSlot;
-        const u32 shapeSlot = push.shapeSlot;
-        const u32 lbvhNodeSlot = push.lbvhNodeSlot;
-        const u32 querySlot = push.querySlot;
-        const u32 resultSlot = push.resultSlot;
-        const u32 hullVertexSlot = push.hullVertexSlot;
-#if NWB_PHYSICS_QUERY_HAS_MESH
-        const u32 meshNodeSlot = push.meshNodeSlot;
-        const u32 meshTriSlot = push.meshTriSlot;
-#endif
-        const u32 auxSlot = push.auxSlot;
-        const u32 multiHitSlot = push.multiHitSlot;
-        const u32 maxHitsPerQuery = push.maxHitsPerQuery;
-#if NWB_PHYSICS_QUERY_IS_SHAPE_OP
-        const u32 queryShapeSlot = push.queryShapeSlot;
-#endif
+    const GpuPhysicsSpatialQuery q = queries[queryIdx];
+    const VectorSingle qOriginMin = q.originMin;
+    const VectorSingle qDirMax = q.dirMax;
+    const u32 queryType = q.params.x;
+    const u32 qCat = q.params.y;
+    const u32 qMask = q.params.z;
+    const u32 qFlags = q.params.w;
 
-        const GpuPhysicsSpatialQuery q = g_NwbPhysicsSpatialQueryBuffers[querySlot][queryIdx];
-        const VectorSingle qOriginMin = q.originMin;
-        const VectorSingle qDirMax = q.dirMax;
-        const u32 queryType = q.params.x;
-        const u32 qCat = q.params.y;
-        const u32 qMask = q.params.z;
-        const u32 qFlags = q.params.w;
-
-        const b8 isSphereCast = (queryType == s_GpuQueryTypeSphereCast);
-        const b8 isShapeCast = (queryType == s_GpuQueryTypeShapeCast);
-        const b8 isOverlapShape = (queryType == s_GpuQueryTypeOverlapShape);
-#if NWB_PHYSICS_QUERY_IS_ROT_SHAPE
+    const b8 isSphereCast = (queryType == s_GpuQueryTypeSphereCast);
+    const b8 isShapeCast = (queryType == s_GpuQueryTypeShapeCast);
+    const b8 isOverlapShape = (queryType == s_GpuQueryTypeOverlapShape);
+    if(isRotShape){
         if(!isShapeCast || ((qFlags & s_GpuQueryFlagHasRotation) == 0u))
             return;
-        const b8 isRayLike = true;
-#elif NWB_PHYSICS_QUERY_IS_SHAPE_OP
+    }
+    else if(isShapeOp){
         if(!isShapeCast && !isOverlapShape)
             return;
         if(isShapeCast && ((qFlags & s_GpuQueryFlagHasRotation) != 0u))
             return;
-        const b8 isRayLike = isShapeCast;
-#else
+    }
+    else{
         if(isShapeCast || isOverlapShape)
             return;
-        const b8 isRayCast = (queryType == s_GpuQueryTypeRaycastClosest) || (queryType == s_GpuQueryTypeRaycastAny);
-        const b8 isRayLike = isRayCast || isSphereCast;
-#endif
-        const b8 isMultiHit = (qFlags & s_GpuQueryFlagMultiHit) != 0u;
+    }
+    const b8 isRayCast = (queryType == s_GpuQueryTypeRaycastClosest) || (queryType == s_GpuQueryTypeRaycastAny);
+    const b8 isRayLike = isRotShape || (isShapeOp && isShapeCast) || (!isShapeOp && (isRayCast || isSphereCast));
+    const b8 isMultiHit = (qFlags & s_GpuQueryFlagMultiHit) != 0u;
 
-        u32 ignoreBodyIdx = s_NullIndex;
-        u32 ignoreShapeId = s_NullIndex;
-        i32 auxGroupIndex = 0;
-        if((qFlags & s_GpuQueryFlagHasAux) != 0u && auxSlot != s_NullIndex){
-            const GpuPhysicsSpatialQueryAux aux = g_NwbPhysicsSpatialQueryAuxBuffers[auxSlot][queryIdx];
-            ignoreBodyIdx = aux.ignoreBodyId;
-            ignoreShapeId = aux.ignoreShapeId;
-            auxGroupIndex = aux.groupIndex;
-        }
+    u32 ignoreBodyIdx = s_NullIndex;
+    u32 ignoreShapeId = s_NullIndex;
+    i32 auxGroupIndex = 0;
+    if((qFlags & s_GpuQueryFlagHasAux) != 0u && auxes.valid()){
+        const GpuPhysicsSpatialQueryAux aux = auxes[queryIdx];
+        ignoreBodyIdx = aux.ignoreBodyId;
+        ignoreShapeId = aux.ignoreShapeId;
+        auxGroupIndex = aux.groupIndex;
+    }
 
-        b8 missingQueryShape = false;
-#if NWB_PHYSICS_QUERY_IS_SHAPE_OP
-        GpuPhysicsShapeProxy qShapeProxy;
-        qShapeProxy.bodyIndexTypeShape = u32x4(s_NullIndex, s_NullIndex, s_NullIndex, 0u);
-        qShapeProxy.localRotationOrMeta = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-        qShapeProxy.localTransformRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-        VectorSingle qStartOrig = VectorSingle(qOriginMin.xyz, 0.0f);
-        VectorSingle qStartRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-#if NWB_PHYSICS_QUERY_IS_ROT_SHAPE
-        VectorSingle qDeltaRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
-        f32 qRotAngle = 0.0f;
-        f32 qAngRadius = 0.0f;
-#endif
-        f32 qSkinR = 0.0f;
-        VectorSingle qRelMin = VectorSingle(0.0f);
-        VectorSingle qRelMax = VectorSingle(0.0f);
-        NwbPhysicsGpuSupportCache qCache0 = NwbPhysicsMakeEmptySupportCache();
-        if(queryShapeSlot == s_NullIndex){
+    b8 missingQueryShape = false;
+    GpuPhysicsShapeProxy qShapeProxy;
+    qShapeProxy.bodyIndexTypeShape = u32x4(s_NullIndex, s_NullIndex, s_NullIndex, 0u);
+    qShapeProxy.localRotation = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    qShapeProxy.localTransformRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle qStartOrig = VectorSingle(qOriginMin.xyz, 0.0f);
+    VectorSingle qStartRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    VectorSingle qDeltaRot = VectorSingle(0.0f, 0.0f, 0.0f, 1.0f);
+    f32 qRotAngle = 0.0f;
+    f32 qAngRadius = 0.0f;
+    f32 qSkinR = 0.0f;
+    VectorSingle qRelMin = VectorSingle(0.0f);
+    VectorSingle qRelMax = VectorSingle(0.0f);
+    NwbPhysicsGpuSupportCache qCache0 = NwbPhysicsMakeEmptySupportCache();
+    if(isShapeOp){
+        if(!queryShapes.valid()){
             missingQueryShape = true;
         }
         else{
-            const GpuPhysicsSpatialQueryShape qShape = g_NwbPhysicsSpatialQueryShapeBuffers[queryShapeSlot][queryIdx];
+            const GpuPhysicsSpatialQueryShape qShape = queryShapes[queryIdx];
             qShapeProxy = qShape.proxy;
-#if NWB_PHYSICS_QUERY_IS_ROT_SHAPE
-            qDeltaRot = NwbPhysicsQuatNormalize(VectorSingle(qShape.deltaRotation));
-            if(qDeltaRot.w < 0.0f)
-                qDeltaRot = -qDeltaRot;
-#endif
-            if(qShapeProxy.bodyIndexTypeShape.y > s_ShaderPhysicsShapeTypeSegment){
+            if(isRotShape){
+                qDeltaRot = NwbPhysicsQuatNormalize(VectorSingle(qShape.deltaRotation));
+                if(qDeltaRot.w < 0.0f)
+                    qDeltaRot = -qDeltaRot;
+            }
+            if(qShapeProxy.bodyIndexTypeShape.y > cast<u32>(ShapeType::Segment)){
                 missingQueryShape = true;
             }
             else if(
-                qShapeProxy.bodyIndexTypeShape.y == s_ShaderPhysicsShapeTypeHull
+                qShapeProxy.bodyIndexTypeShape.y == cast<u32>(ShapeType::Hull)
                 && (qShapeProxy.bodyIndexTypeShape.w & s_GpuShapeFlagIsBox) == 0u
-                && (hullVertexSlot == s_NullIndex || qShapeProxy.filterData.w == s_NullIndex || NwbPhysicsHullVertexCount(qShapeProxy) == 0u)
+                && (!geomArena.valid() || qShapeProxy.filterData.w == s_NullIndex || NwbPhysicsHullVertexCount(qShapeProxy) == 0u)
             ){
                 missingQueryShape = true;
             }
@@ -129,40 +115,39 @@ class SpatialQueryPipeline{
                 NwbPhysicsResolveShapeWorldPose(qShapeProxy, VectorSingle(qOriginMin.xyz, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f), qStartOrig, qStartRot);
                 qSkinR = NwbPhysicsProxySkinRadius(qShapeProxy);
                 qCache0 = NwbPhysicsBuildSupportCache(qShapeProxy, qStartOrig, qStartRot);
-                NwbPhysicsComputeSupportWorldRelAabb(qCache0, hullVertexSlot, qSkinR, VectorSingle(qOriginMin.xyz, 0.0f), qRelMin, qRelMax);
-#if NWB_PHYSICS_QUERY_IS_ROT_SHAPE
-                qRotAngle = 2.0f * ACos(Clamp(qDeltaRot.w, 0.0f, 1.0f));
-                qAngRadius = Length(Max(Abs(qRelMin), Abs(qRelMax)).xyz);
-                qRelMin = VectorSingle(-qAngRadius, -qAngRadius, -qAngRadius, 0.0f);
-                qRelMax = VectorSingle(qAngRadius, qAngRadius, qAngRadius, 0.0f);
-#endif
+                NwbPhysicsComputeSupportWorldRelAabb(qCache0, geomArena, qSkinR, VectorSingle(qOriginMin.xyz, 0.0f), qRelMin, qRelMax);
+                if(isRotShape){
+                    qRotAngle = 2.0f * ACos(Clamp(qDeltaRot.w, 0.0f, 1.0f));
+                    qAngRadius = Length(Max(Abs(qRelMin), Abs(qRelMax)).xyz);
+                    qRelMin = VectorSingle(-qAngRadius, -qAngRadius, -qAngRadius, 0.0f);
+                    qRelMax = VectorSingle(qAngRadius, qAngRadius, qAngRadius, 0.0f);
+                }
             }
         }
-#endif
+    }
 
-        const VectorSingle rayOrig = VectorSingle(qOriginMin.xyz, 0.0f);
-        const VectorSingle rayDir = VectorSingle(qDirMax.xyz, 0.0f);
-        VectorSingle rayInvDir = VectorSingle(0.0f);
-        if(isRayLike)
-            rayInvDir = NwbPhysicsSafeInvDir(rayDir);
-        const f32 maxFrac = qDirMax.w;
-#if NWB_PHYSICS_QUERY_IS_SHAPE_OP
-        const VectorSingle castPadMin = qRelMax;
-        const VectorSingle castPadMax = -qRelMin;
-#else
-        f32 castRadius = 0.0f;
-        if(isSphereCast)
-            castRadius = Max(qOriginMin.w, 0.0f);
-        const VectorSingle castPadMin = VectorSingle(castRadius, castRadius, castRadius, 0.0f);
-        const VectorSingle castPadMax = VectorSingle(castRadius, castRadius, castRadius, 0.0f);
-        const VectorSingle sphereCenter = VectorSingle(qOriginMin.xyz, 0.0f);
-        const f32 sphereRadius = Max(qDirMax.w, 0.0f);
-        const f32 maxDistSqLimit = sphereRadius * sphereRadius;
-#endif
+    const VectorSingle rayOrig = VectorSingle(qOriginMin.xyz, 0.0f);
+    const VectorSingle rayDir = VectorSingle(qDirMax.xyz, 0.0f);
+    VectorSingle rayInvDir = VectorSingle(0.0f);
+    if(isRayLike)
+        rayInvDir = NwbPhysicsSafeInvDir(rayDir);
+    const f32 maxFrac = qDirMax.w;
+    f32 castRadius = 0.0f;
+    if(!isShapeOp && isSphereCast)
+        castRadius = Max(qOriginMin.w, 0.0f);
+    VectorSingle castPadMin = VectorSingle(castRadius, castRadius, castRadius, 0.0f);
+    VectorSingle castPadMax = VectorSingle(castRadius, castRadius, castRadius, 0.0f);
+    if(isShapeOp){
+        castPadMin = qRelMax;
+        castPadMax = -qRelMin;
+    }
+    const VectorSingle sphereCenter = VectorSingle(qOriginMin.xyz, 0.0f);
+    const f32 sphereRadius = Max(qDirMax.w, 0.0f);
+    const f32 maxDistSqLimit = sphereRadius * sphereRadius;
 
-        VectorSingle qBoxMin = VectorSingle(qOriginMin.xyz, 0.0f);
-        VectorSingle qBoxMax = VectorSingle(qDirMax.xyz, 0.0f);
-#if NWB_PHYSICS_QUERY_IS_SHAPE_OP
+    VectorSingle qBoxMin = VectorSingle(qOriginMin.xyz, 0.0f);
+    VectorSingle qBoxMax = VectorSingle(qDirMax.xyz, 0.0f);
+    if(isShapeOp){
         if(isShapeCast){
             const VectorSingle rayEnd = rayOrig + rayDir * maxFrac;
             qBoxMin = Min(rayOrig + qRelMin, rayEnd + qRelMin);
@@ -172,7 +157,8 @@ class SpatialQueryPipeline{
             qBoxMin = rayOrig + qRelMin;
             qBoxMax = rayOrig + qRelMax;
         }
-#else
+    }
+    else{
         if(isRayLike){
             const VectorSingle rayEnd = rayOrig + rayDir * maxFrac;
             qBoxMin = Min(rayOrig, rayEnd) - castPadMin;
@@ -188,19 +174,14 @@ class SpatialQueryPipeline{
             qBoxMin = sphereCenter - eps;
             qBoxMax = sphereCenter + eps;
         }
-#endif
-        const VectorSingle qCenter = (qBoxMin + qBoxMax) * 0.5f;
+    }
+    const VectorSingle qCenter = (qBoxMin + qBoxMax) * 0.5f;
 
-        f32 bestMetric = 1.0e30f;
-#if NWB_PHYSICS_QUERY_IS_SHAPE_OP
-        if(isRayLike)
-            bestMetric = maxFrac;
-#else
-        if(isRayLike)
-            bestMetric = maxFrac;
-        else if(queryType == s_GpuQueryTypeClosestPoint)
-            bestMetric = maxDistSqLimit;
-#endif
+    f32 bestMetric = 1.0e30f;
+    if(isRayLike)
+        bestMetric = maxFrac;
+    else if(!isShapeOp && queryType == s_GpuQueryTypeClosestPoint)
+        bestMetric = maxDistSqLimit;
         VectorSingle bestPoint = VectorSingle(0.0f);
         VectorSingle bestNormal = VectorSingle(0.0f, 1.0f, 0.0f, 0.0f);
         u32 bestTriIdx = s_NullIndex;
@@ -212,30 +193,24 @@ class SpatialQueryPipeline{
         b8 hasHit = false;
         b8 needsCpuFallback = missingQueryShape;
 
-        const b8 traverseLbvh = useLbvh && (lbvhNodeSlot != s_NullIndex);
-        u32 leafStart = 0u;
-        if(traverseLbvh)
-            leafStart = shapeCount - 1u;
-#if NWB_PHYSICS_QUERY_IS_SHAPE_OP
-        const b8 sortNodes = isRayLike;
-#else
-        const b8 sortNodes = isRayLike || (queryType == s_GpuQueryTypeClosestPoint);
-#endif
-        if(shapeCount > 0u && !needsCpuFallback){
-            Array<u32, 64u> stack;
-            Array<f32, 64u> stackT;
-#if NWB_PHYSICS_QUERY_HAS_MESH
-            Array<u32, s_GpuMeshBvhStackSize> meshStack;
-            Array<f32, s_GpuMeshBvhStackSize> meshStackMetric;
-            meshStack[0u] = 0u;
-            meshStackMetric[0u] = 0.0f;
-#endif
-            stack[0u] = 0u;
-            stackT[0u] = 0.0f;
-            u32 sp = 0u;
-            u32 bruteIdx = 0u;
-            if(traverseLbvh){
-                const GpuPhysicsLbvhNode root = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][0u];
+    const b8 traverseLbvh = useLbvh && lbvhNodes.valid();
+    u32 leafStart = 0u;
+    if(traverseLbvh)
+        leafStart = shapeCount - 1u;
+    const b8 sortNodes = isRayLike || (!isShapeOp && (queryType == s_GpuQueryTypeClosestPoint));
+    if(shapeCount > 0u && !needsCpuFallback){
+        Array<u32, 64u> stack;
+        Array<f32, 64u> stackT;
+        Array<u32, s_GpuMeshBvhStackSize> meshStack;
+        Array<f32, s_GpuMeshBvhStackSize> meshStackMetric;
+        meshStack[0u] = 0u;
+        meshStackMetric[0u] = 0.0f;
+        stack[0u] = 0u;
+        stackT[0u] = 0.0f;
+        u32 sp = 0u;
+        u32 bruteIdx = 0u;
+        if(traverseLbvh){
+            const GpuPhysicsLbvhNode root = lbvhNodes[0u];
                 const VectorSingle rootMin = VectorSingle(root.minBounds, 0.0f);
                 const VectorSingle rootMax = VectorSingle(root.maxBounds, 0.0f);
                 b8 rootHit = false;
@@ -246,15 +221,13 @@ class SpatialQueryPipeline{
                         evalFrac = maxFrac;
                     rootHit = NwbPhysicsQueryRayAabbFast(rayOrig, rayInvDir, rootMin - castPadMin, rootMax + castPadMax, evalFrac, rootT);
                 }
-#if !NWB_PHYSICS_QUERY_IS_SHAPE_OP
-                else if(queryType == s_GpuQueryTypeSphereOverlap || queryType == s_GpuQueryTypeClosestPoint){
+                else if(!isShapeOp && (queryType == s_GpuQueryTypeSphereOverlap || queryType == s_GpuQueryTypeClosestPoint)){
                     f32 evalDistSq = bestMetric;
                     if(queryType == s_GpuQueryTypeSphereOverlap || isMultiHit)
                         evalDistSq = maxDistSqLimit;
                     rootT = NwbPhysicsAabbDistSq(sphereCenter, rootMin, rootMax);
                     rootHit = rootT <= evalDistSq;
                 }
-#endif
                 else{
                     rootHit = NwbPhysicsAabbOverlaps(qBoxMin, qBoxMax, rootMin, rootMax);
                 }
@@ -280,11 +253,11 @@ class SpatialQueryPipeline{
                     if(sortNodes && !isMultiHit && stackT[sp] > bestMetric)
                         continue;
                     const u32 nodeIdx = stack[sp];
-                    const GpuPhysicsLbvhNode node = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][nodeIdx];
+                    const GpuPhysicsLbvhNode node = lbvhNodes[nodeIdx];
                     const u32 lIdx = node.leftOrShapeIndex;
                     const u32 rIdx = node.rightOrShapeIndex;
-                    const GpuPhysicsLbvhNode lNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][lIdx];
-                    const GpuPhysicsLbvhNode rNode = g_NwbPhysicsLbvhNodeReadBuffers[lbvhNodeSlot][rIdx];
+                    const GpuPhysicsLbvhNode lNode = lbvhNodes[lIdx];
+                    const GpuPhysicsLbvhNode rNode = lbvhNodes[rIdx];
                     const VectorSingle lMin = VectorSingle(lNode.minBounds, 0.0f);
                     const VectorSingle lMax = VectorSingle(lNode.maxBounds, 0.0f);
                     const VectorSingle rMin = VectorSingle(rNode.minBounds, 0.0f);
@@ -300,8 +273,7 @@ class SpatialQueryPipeline{
                         hitL = NwbPhysicsQueryRayAabbFast(rayOrig, rayInvDir, lMin - castPadMin, lMax + castPadMax, evalFrac, tL);
                         hitR = NwbPhysicsQueryRayAabbFast(rayOrig, rayInvDir, rMin - castPadMin, rMax + castPadMax, evalFrac, tR);
                     }
-#if !NWB_PHYSICS_QUERY_IS_SHAPE_OP
-                    else if(queryType == s_GpuQueryTypeSphereOverlap || queryType == s_GpuQueryTypeClosestPoint){
+                    else if(!isShapeOp && (queryType == s_GpuQueryTypeSphereOverlap || queryType == s_GpuQueryTypeClosestPoint)){
                         f32 evalDistSq = bestMetric;
                         if(queryType == s_GpuQueryTypeSphereOverlap || isMultiHit)
                             evalDistSq = maxDistSqLimit;
@@ -310,7 +282,6 @@ class SpatialQueryPipeline{
                         hitL = tL <= evalDistSq;
                         hitR = tR <= evalDistSq;
                     }
-#endif
                     else{
                         hitL = NwbPhysicsAabbOverlaps(qBoxMin, qBoxMax, lMin, lMax);
                         hitR = NwbPhysicsAabbOverlaps(qBoxMin, qBoxMax, rMin, rMax);
@@ -388,7 +359,7 @@ class SpatialQueryPipeline{
                 }
                 else{
                     const u32 shapeIdx = bruteIdx++;
-                    const GpuPhysicsShapeAabb shapeAabb = g_NwbPhysicsShapeAabbBuffers[shapeAabbSlot][shapeIdx];
+                    const GpuPhysicsShapeAabb shapeAabb = shapeAabbs[shapeIdx];
                     const VectorSingle aMin = VectorSingle(shapeAabb.minBounds, 0.0f);
                     const VectorSingle aMax = VectorSingle(shapeAabb.maxBounds, 0.0f);
                     f32 candAabbT = 0.0f;
@@ -399,8 +370,7 @@ class SpatialQueryPipeline{
                         if(!NwbPhysicsQueryRayAabbFast(rayOrig, rayInvDir, aMin - castPadMin, aMax + castPadMax, evalFrac, candAabbT))
                             continue;
                     }
-#if !NWB_PHYSICS_QUERY_IS_SHAPE_OP
-                    else if(queryType == s_GpuQueryTypeSphereOverlap || queryType == s_GpuQueryTypeClosestPoint){
+                    else if(!isShapeOp && (queryType == s_GpuQueryTypeSphereOverlap || queryType == s_GpuQueryTypeClosestPoint)){
                         f32 evalDistSq = bestMetric;
                         if(queryType == s_GpuQueryTypeSphereOverlap || isMultiHit)
                             evalDistSq = maxDistSqLimit;
@@ -408,7 +378,6 @@ class SpatialQueryPipeline{
                         if(candAabbT > evalDistSq)
                             continue;
                     }
-#endif
                     else if(!NwbPhysicsAabbOverlaps(qBoxMin, qBoxMax, aMin, aMax)){
                         continue;
                     }
@@ -434,14 +403,15 @@ class SpatialQueryPipeline{
                     if(sortNodes && !isMultiHit && candLeafT > bestMetric)
                         continue;
                     NwbPhysicsTestSpatialQueryShape(
+                        isShapeOp,
+                        hasMesh,
+                        isRotShape,
                         queryIdx,
-                        shapeSlot,
-                        bodyPoseSlot,
-                        hullVertexSlot,
-#if NWB_PHYSICS_QUERY_HAS_MESH
-                        meshNodeSlot,
-                        meshTriSlot,
-#endif
+                        shapes,
+                        bodyPoses,
+                        geomArena,
+                        meshNodes,
+                        meshTris,
                         queryType,
                         qCat,
                         qMask,
@@ -449,33 +419,26 @@ class SpatialQueryPipeline{
                         ignoreBodyIdx,
                         ignoreShapeId,
                         auxGroupIndex,
-                        multiHitSlot,
+                        multiHits,
                         maxHitsPerQuery,
                         rayOrig,
                         rayDir,
                         rayInvDir,
                         maxFrac,
-#if !NWB_PHYSICS_QUERY_IS_SHAPE_OP
                         sphereCenter,
                         sphereRadius,
                         castRadius,
-#endif
                         qCenter,
-#if NWB_PHYSICS_QUERY_IS_SHAPE_OP
                         qShapeProxy,
                         qCache0,
                         qStartOrig,
-#if !NWB_PHYSICS_QUERY_IS_ROT_SHAPE
                         qStartRot,
-#else
                         qDeltaRot,
                         qRotAngle,
                         qAngRadius,
-#endif
                         qSkinR,
                         qRelMin,
                         qRelMax,
-#endif
                         candLeafShape,
                         candLeafMin,
                         candLeafMax,
@@ -489,12 +452,9 @@ class SpatialQueryPipeline{
                         hitCount,
                         writtenHits,
                         hasHit,
-                        needsCpuFallback
-#if NWB_PHYSICS_QUERY_HAS_MESH
-                        ,
+                        needsCpuFallback,
                         meshStack,
                         meshStackMetric
-#endif
                     );
                 }
             }
@@ -527,10 +487,13 @@ class SpatialQueryPipeline{
             outRes.hitBary = f32x3u(0.0f, 0.0f, 0.0f);
             outRes.hitTriangleIndex = s_NullIndex;
         }
-        RWStructuredBuffer<GpuPhysicsSpatialQueryResult, Std430DataLayout> resultBuf = g_NwbPhysicsSpatialQueryResultBuffers[resultSlot];
-        resultBuf[queryIdx] = outRes;
-    }
+        results[queryIdx] = outRes;
 }
+
+gpu_instantiate SpatialQueryKernel<PhysicsSpatialQueryProfile::StandardNoMesh>;
+gpu_instantiate SpatialQueryKernel<PhysicsSpatialQueryProfile::StandardMesh>;
+gpu_instantiate SpatialQueryKernel<PhysicsSpatialQueryProfile::ShapeOp>;
+gpu_instantiate SpatialQueryKernel<PhysicsSpatialQueryProfile::RotShapeCast>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

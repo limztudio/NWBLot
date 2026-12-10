@@ -81,8 +81,6 @@ public:
 public:
     constexpr FramebufferInfo& addColorFormat(Format::Enum format){ colorFormats.push_back(format); return *this; }
 
-    constexpr FramebufferInfo& setDepthFormat(Format::Enum format)noexcept{ depthFormat = format; return *this; }
-
 };
 [[nodiscard]] inline b8 operator==(const FramebufferInfo& lhs, const FramebufferInfo& rhs)noexcept{
     if(lhs.sampleQuality != rhs.sampleQuality || lhs.sampleCount != rhs.sampleCount || lhs.depthFormat != rhs.depthFormat || lhs.colorFormats.size() != rhs.colorFormats.size())

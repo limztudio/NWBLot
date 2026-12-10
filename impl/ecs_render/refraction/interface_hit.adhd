@@ -3,7 +3,7 @@
 
 
 #include "impl/ecs_render/raytrace/surface_hit.adhd"
-#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -36,7 +36,13 @@ NwbMeshSurface NwbRefractionEvaluateGeometrySurface(
     return NwbRayTraceEvaluateTriangleSurface(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, position, direction, geometry.primitive, geometry.barycentrics, geometry.worldToObject);
 }
 
-NwbRayTraceSurfaceHit NwbRefractionClosestEntryInterface(
+class NwbRefractionEntryInterfaceHit{
+    public NwbRayTraceSurfaceHit hit;
+    public const GpuBuffer<NwbRayTracePackedVertexAttrib> attributes;
+}
+
+NwbRefractionEntryInterfaceHit NwbRefractionClosestEntryInterface(
+    in GpuAccelStruct tlas,
     in u32 instanceMaterialHeapSlot,
     in u32 instanceHeapSlot,
     in u32 materialTypedHeapSlot,
@@ -46,21 +52,23 @@ NwbRayTraceSurfaceHit NwbRefractionClosestEntryInterface(
     in VectorSingle direction,
     in f32 minDistance,
     in f32 maxDistance,
-    in u32 expectedEntityId,
-    mut u32 outAttributeSlot
+    in u32 expectedEntityId
 ){
-    outAttributeSlot = 0u;
+    NwbRefractionEntryInterfaceHit result;
 #if NWB_RT_CSG_ENABLED
-    const NwbRayTraceGeometryHit geometry = NwbRayTraceClosestGeometryHit(csgContextSlot, instanceMaterialHeapSlot, origin, direction, minDistance, maxDistance);
-    if(geometry.failure != 0u)
-        return NwbRayTraceReconstructSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
+    const NwbRayTraceGeometryHit geometry = NwbRayTraceClosestGeometryHit(tlas, csgContextSlot, instanceMaterialHeapSlot, origin, direction, minDistance, maxDistance);
+    if(geometry.failure != 0u){
+        result.hit = NwbRayTraceReconstructSurfaceHit(instanceMaterialHeapSlot, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, origin, direction, geometry);
+        return result;
+    }
     if(!geometry.hit || !geometry.frontFace){
         NwbRayTraceSurfaceHit rejected;
 #if NWB_REFRACTION_DIAGNOSTICS
         rejected.queryBudgetUnits = geometry.queryBudgetUnits;
         rejected.physicalQueries = geometry.physicalQueries;
 #endif
-        return rejected;
+        result.hit = rejected;
+        return result;
     }
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[geometry.instance];
     if((material.flags & (s_ShaderRtInstanceMaterialFlagTransparent | s_ShaderRtInstanceMaterialFlagRefractive)) == 0u){
@@ -69,9 +77,10 @@ NwbRayTraceSurfaceHit NwbRefractionClosestEntryInterface(
         rejected.queryBudgetUnits = geometry.queryBudgetUnits;
         rejected.physicalQueries = geometry.physicalQueries;
 #endif
-        return rejected;
+        result.hit = rejected;
+        return result;
     }
-    outAttributeSlot = material.attributeSlot;
+    result.attributes = material.attributes;
     NwbRayTraceSurfaceHit hit;
     hit.hit = true;
     hit.instance = geometry.instance;
@@ -83,7 +92,8 @@ NwbRayTraceSurfaceHit NwbRefractionClosestEntryInterface(
     hit.physicalQueries = geometry.physicalQueries;
 #endif
     hit.surface = NwbRefractionEvaluateGeometrySurface(material, instanceHeapSlot, materialTypedHeapSlot, viewHeapSlot, hitPosition, direction, geometry);
-    return hit;
+    result.hit = hit;
+    return result;
 #else
     RayDesc ray;
     ray.Origin = VectorSingle(origin.xyz, 0.0f).xyz;
@@ -91,19 +101,19 @@ NwbRayTraceSurfaceHit NwbRefractionClosestEntryInterface(
     ray.TMin = minDistance;
     ray.TMax = maxDistance;
     RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
     while(query.Proceed()){}
     if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT || !query.CommittedTriangleFrontFace())
-        return NwbRayTraceSurfaceHit();
+        return result;
     const u32 instance = query.CommittedInstanceID();
     const NwbRtInstanceMaterial material = NwbHeapRtInstanceMaterials(instanceMaterialHeapSlot)[instance];
     if((material.flags & (s_ShaderRtInstanceMaterialFlagTransparent | s_ShaderRtInstanceMaterialFlagRefractive)) == 0u)
-        return NwbRayTraceSurfaceHit();
+        return result;
 #if !NWB_REFRACTION_DIAGNOSTICS
     if(NwbHeapMeshInstances(instanceHeapSlot)[material.meshInstanceIndex].entityId != expectedEntityId)
-        return NwbRayTraceSurfaceHit();
+        return result;
 #endif
-    outAttributeSlot = material.attributeSlot;
+    result.attributes = material.attributes;
     NwbRayTraceSurfaceHit hit;
     hit.hit = true;
     hit.instance = instance;
@@ -121,11 +131,13 @@ NwbRayTraceSurfaceHit NwbRefractionClosestEntryInterface(
         query.CommittedTriangleBarycentrics(),
         query.CommittedWorldToObject3x4()
     );
-    return hit;
+    result.hit = hit;
+    return result;
 #endif
 }
 
 b8 NwbRefractionClosestExitInterface(
+    in GpuAccelStruct tlas,
     in u32 instanceMaterialHeapSlot,
     in u32 csgContextSlot,
     in VectorSingle origin,
@@ -133,7 +145,7 @@ b8 NwbRefractionClosestExitInterface(
     in f32 minDistance,
     in f32 maxDistance,
     in u32 primaryInstance,
-    in u32 primaryAttributeSlot,
+    in GpuBuffer<NwbRayTracePackedVertexAttrib> primaryAttributes,
     mut NwbRayTraceGeometryHit outGeometry,
     mut VectorSingle outPosition,
     mut VectorSingle outNormal
@@ -141,7 +153,7 @@ b8 NwbRefractionClosestExitInterface(
     outPosition = VectorSingle(0.0f);
     outNormal = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
 #if NWB_RT_CSG_ENABLED
-    outGeometry = NwbRayTraceClosestGeometryHit(csgContextSlot, instanceMaterialHeapSlot, origin, direction, minDistance, maxDistance);
+    outGeometry = NwbRayTraceClosestGeometryHit(tlas, csgContextSlot, instanceMaterialHeapSlot, origin, direction, minDistance, maxDistance);
     if(outGeometry.failure != 0u)
         return false;
     if(!outGeometry.hit || outGeometry.instance != primaryInstance || outGeometry.frontFace)
@@ -162,7 +174,7 @@ b8 NwbRefractionClosestExitInterface(
     ray.TMin = minDistance;
     ray.TMax = maxDistance;
     RayQuery<RAY_FLAG_FORCE_OPAQUE> query;
-    query.TraceRayInline(NwbHeapAccelStruct(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
+    query.TraceRayInline(tlas.getUniform(), RAY_FLAG_FORCE_OPAQUE, s_ShaderRayTracingAllInstanceMask, ray);
     while(query.Proceed()){}
     if(query.CommittedStatus() != COMMITTED_TRIANGLE_HIT || query.CommittedTriangleFrontFace() || query.CommittedInstanceID() != primaryInstance)
         return false;
@@ -172,7 +184,7 @@ b8 NwbRefractionClosestExitInterface(
     const f32x3x4u worldToObject = query.CommittedWorldToObject3x4();
 #endif
     const u32 triangleBase = primitive * s_RaytraceTriangleCornerCount;
-    const GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer = NwbHeapRtVertexAttribs(primaryAttributeSlot);
+    const GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer = primaryAttributes;
     const VectorSingle n0 = NwbRayTraceDecodeVertexNormal(attributeBuffer[triangleBase].packedNormal);
     const VectorSingle n1 = NwbRayTraceDecodeVertexNormal(attributeBuffer[triangleBase + 1u].packedNormal);
     const VectorSingle n2 = NwbRayTraceDecodeVertexNormal(attributeBuffer[triangleBase + 2u].packedNormal);

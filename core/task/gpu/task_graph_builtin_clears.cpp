@@ -219,9 +219,11 @@ Expected<GpuTaskId> GpuTaskGraph::addClearBufferTask(const GpuTaskDesc& desc, co
     payload->acceptedToken = clearDesc.acceptedToken;
 
     const GpuTaskResourceUse resourceUse{ .resource = clearDesc.destination, .range = {}, .requiredState = ResourceStates::CopyDest, .access = GpuTaskResourceAccess::Write, };
+    GpuTaskCommandRequirements commands = clearDesc.commands;
+    commands.requiredCapabilities |= GpuQueueCapability::Transfer;
     GpuTaskDesc resolvedDesc = desc;
     resolvedDesc.setResourceUses(Span<const GpuTaskResourceUse>(&resourceUse, 1u));
-    return appendBuiltinTaskWithinMutation<ClearTask>(payload, resolvedDesc, mutation);
+    return appendBuiltinTaskWithinMutation<ClearTask>(payload, resolvedDesc, mutation, commands);
 }
 
 Expected<GpuTaskId> GpuTaskGraph::addClearTextureTask(const GpuTaskDesc& desc, const GpuClearTextureTaskDesc& clearDesc){

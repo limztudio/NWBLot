@@ -16,523 +16,6 @@ void FinishGpuTimingMeasure(mut Optional<GpuTimingMeasure> timing, mut CommandLi
     }
 }
 
-class ShadowVisibilityOpaqueGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut GraphicsRuntime m_graphics;
-    private SoftShadowSplitTaskContext m_context;
-    private b8 m_hardwareShadowSupported;
-    private FrozenLightSpaceShadowHandle m_lightSpace;
-    private in b8 m_prepared;
-
-    public ShadowVisibilityOpaqueGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut GraphicsRuntime graphics,
-        in SoftShadowSplitTaskContext context,
-        in b8 hardwareShadowSupported,
-        in FrozenLightSpaceShadowHandle lightSpace,
-        in borrow b8 prepared
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_graphics = graphics;
-        this.m_context = context;
-        this.m_hardwareShadowSupported = hardwareShadowSupported;
-        this.m_lightSpace = lightSpace;
-        this.m_prepared = prepared;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute | GpuQueueCapability::Transfer); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_context.deferredLightingResources.valid())
-            return false;
-
-        const Optional<GpuPhysicalQueueInfo> queue = context.compiledPlan.findQueueInfo(context.queue);
-        if(!queue.has_value())
-            return false;
-
-        this.m_context.opaqueProduced = false;
-        this.m_context.opaqueFrameIndex = 0u;
-        DiscardGpuTimingMeasure(this.m_context.shadowVisibilityTiming);
-        DiscardGpuTimingMeasure(this.m_context.asyncTiming);
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_context.timingTicket);
-        if(queue.value().queueClass == CommandQueue::Compute)
-            this.m_context.asyncTiming.emplace(this.m_graphics.gpuTiming(), s_TimingScopeAsyncShadow, this.m_graphics.getDevice(), commandList);
-        this.m_context.shadowVisibilityTiming.emplace(this.m_graphics.gpuTiming(), s_TimingScopeShadowVisibility, this.m_graphics.getDevice(), commandList);
-
-        b8 opaqueRecorded = false;
-        if(this.m_prepared){
-            Optional<in LightSpaceShadowSnapshot> lightSpaceOpt;
-            if(this.m_lightSpace.valid())
-                lightSpaceOpt = Optional<in LightSpaceShadowSnapshot>(this.m_lightSpace.deref().snapshot);
-            Expected<u32> opaqueFrame = MakeUnexpected(Failure());
-            if(this.m_hardwareShadowSupported)
-                opaqueFrame = this.m_raytracingSystem.renderShadowVisibilityOpaque(commandList, this.m_context.targets, this.m_context.deferredLightingResources, lightSpaceOpt);
-            else
-                opaqueFrame = this.m_raytracingSystem.renderGpuBvhShadowVisibilityOpaque(commandList, this.m_context.targets, this.m_context.deferredLightingResources, lightSpaceOpt);
-            opaqueRecorded = opaqueFrame.has_value();
-            if(opaqueFrame.has_value())
-                this.m_context.opaqueFrameIndex = opaqueFrame.value();
-        }
-        if(!opaqueRecorded){
-            warning("RendererSystem: split opaque soft-shadow producer failed; retaining all-lit visibility");
-            this.m_raytracingSystem.clearShadowVisibility(commandList, this.m_context.targets);
-            DiscardGpuTimingMeasure(this.m_context.shadowVisibilityTiming);
-            DiscardGpuTimingMeasure(this.m_context.asyncTiming);
-            return true;
-        }
-
-        this.m_context.opaqueProduced = true;
-        const b8 visibilityMarkerFinished = FinishSplitGpuTimingMarker(this.m_context.shadowVisibilityTiming);
-        b8 asyncMarkerFinished = true;
-        if(this.m_context.asyncTiming.has_value())
-            asyncMarkerFinished = FinishSplitGpuTimingMarker(this.m_context.asyncTiming);
-        if(!asyncMarkerFinished || !visibilityMarkerFinished){
-            DiscardGpuTimingMeasure(this.m_context.asyncTiming);
-            DiscardGpuTimingMeasure(this.m_context.shadowVisibilityTiming);
-            return false;
-        }
-        return true;
-    }
-
-    public void discarded(){
-        this.m_context.opaqueProduced = false;
-        DiscardGpuTimingMeasure(this.m_context.shadowVisibilityTiming);
-        DiscardGpuTimingMeasure(this.m_context.asyncTiming);
-    }
-}
-
-class ShadowVisibilityOpaqueFirstWaveletGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut GraphicsRuntime m_graphics;
-    private SoftShadowSplitTaskContext m_context;
-    private b8 m_hardwareShadowSupported;
-    private b8 m_deferUpsample;
-    private b8 m_deferWavelet;
-
-    public ShadowVisibilityOpaqueFirstWaveletGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut GraphicsRuntime graphics,
-        in SoftShadowSplitTaskContext context,
-        in b8 hardwareShadowSupported,
-        in b8 deferUpsample,
-        in b8 deferWavelet
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_graphics = graphics;
-        this.m_context = context;
-        this.m_hardwareShadowSupported = hardwareShadowSupported;
-        this.m_deferUpsample = deferUpsample;
-        this.m_deferWavelet = deferWavelet;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_context.deferredLightingResources.valid())
-            return false;
-        if(!this.m_context.opaqueProduced)
-            return true;
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_context.timingTicket);
-        DiscardGpuTimingMeasure(this.m_context.opaqueResolveTiming);
-        this.m_context.opaqueResolveTiming.emplace(this.m_graphics.gpuTiming(), s_TimingScopeShadowOpaqueResolve, this.m_graphics.getDevice(), commandList);
-        if(this.m_raytracingSystem.renderSoftOpaqueShadowResolvePhase(
-            commandList,
-            this.m_context.targets,
-            this.m_context.deferredLightingResources,
-            this.m_context.opaqueFrameIndex,
-            this.m_hardwareShadowSupported,
-            ResolveSoftShadowOpaqueFirstWaveletPhase(this.m_deferWavelet)
-        )){
-            if(this.m_deferUpsample){
-                FinishGpuTimingMeasure(this.m_context.opaqueResolveTiming, commandList);
-                return true;
-            }
-            return FinishSplitGpuTimingMarker(this.m_context.opaqueResolveTiming);
-        }
-
-        warning("RendererSystem: split opaque soft-shadow first wavelet failed; retaining all-lit visibility");
-        RecoverOpaqueSoftShadowAllLit(this.m_raytracingSystem, this.m_context.targets, this.m_context.opaqueProduced, this.m_context.asyncTiming, this.m_context.shadowVisibilityTiming, this.m_context.opaqueResolveTiming, commandList);
-        return true;
-    }
-
-    public void discarded(){
-        this.m_context.opaqueProduced = false;
-        DiscardGpuTimingMeasure(this.m_context.asyncTiming);
-        DiscardGpuTimingMeasure(this.m_context.shadowVisibilityTiming);
-        DiscardGpuTimingMeasure(this.m_context.opaqueResolveTiming);
-    }
-}
-
-class ShadowVisibilityOpaqueResolveTailGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private SoftShadowSplitTaskContext m_context;
-    private b8 m_hardwareShadowSupported;
-
-    public ShadowVisibilityOpaqueResolveTailGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        in SoftShadowSplitTaskContext context,
-        in b8 hardwareShadowSupported
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_context = context;
-        this.m_hardwareShadowSupported = hardwareShadowSupported;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_context.deferredLightingResources.valid())
-            return false;
-        if(!this.m_context.opaqueProduced)
-            return true;
-        if(!this.m_context.opaqueResolveTiming.has_value())
-            return false;
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_context.timingTicket);
-        if(this.m_raytracingSystem.renderSoftOpaqueShadowResolveTail(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, this.m_hardwareShadowSupported)){
-            FinishGpuTimingMeasure(this.m_context.opaqueResolveTiming, commandList);
-            return true;
-        }
-
-        warning("RendererSystem: split opaque soft-shadow resolve tail failed; retaining all-lit visibility");
-        RecoverOpaqueSoftShadowAllLit(this.m_raytracingSystem, this.m_context.targets, this.m_context.opaqueProduced, this.m_context.asyncTiming, this.m_context.shadowVisibilityTiming, this.m_context.opaqueResolveTiming, commandList);
-        return true;
-    }
-
-    public void discarded(){
-        this.m_context.opaqueProduced = false;
-        DiscardGpuTimingMeasure(this.m_context.asyncTiming);
-        DiscardGpuTimingMeasure(this.m_context.shadowVisibilityTiming);
-        DiscardGpuTimingMeasure(this.m_context.opaqueResolveTiming);
-    }
-}
-
-class ShadowTransparentSoftTraceGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private SoftShadowSplitTaskContext m_context;
-    private FrozenLightSpaceShadowHandle m_lightSpace;
-
-    public ShadowTransparentSoftTraceGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        in SoftShadowSplitTaskContext context,
-        in FrozenLightSpaceShadowHandle lightSpace
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_context = context;
-        this.m_lightSpace = lightSpace;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute | GpuQueueCapability::Transfer); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_context.deferredLightingResources.valid())
-            return false;
-
-        this.m_context.transparentTraceProduced = false;
-        if(!this.m_context.opaqueProduced)
-            return true;
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_context.timingTicket);
-        Optional<in LightSpaceShadowSnapshot> lightSpaceOpt;
-        if(this.m_lightSpace.valid())
-            lightSpaceOpt = Optional<in LightSpaceShadowSnapshot>(this.m_lightSpace.deref().snapshot);
-        if(!this.m_raytracingSystem.renderSoftTransparentShadowTrace(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, lightSpaceOpt)){
-            warning("RendererSystem: split transparent soft-shadow trace could not record; preserving opaque visibility");
-            return true;
-        }
-        this.m_context.transparentTraceProduced = true;
-        return true;
-    }
-
-    public void discarded(){
-        this.m_context.transparentTraceProduced = false;
-
-    }
-}
-
-class ShadowTransparentSoftTemporalMergeGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut GraphicsRuntime m_graphics;
-    private SoftShadowSplitTaskContext m_context;
-    private b8 m_combinedTemporal;
-    private b8 m_hardwareShadowSupported;
-
-    public ShadowTransparentSoftTemporalMergeGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut GraphicsRuntime graphics,
-        in SoftShadowSplitTaskContext context,
-        in b8 combinedTemporal,
-        in b8 hardwareShadowSupported
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_graphics = graphics;
-        this.m_context = context;
-        this.m_combinedTemporal = combinedTemporal;
-        this.m_hardwareShadowSupported = hardwareShadowSupported;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    private b8 recoverOpaqueTemporal(mut CommandList commandList)const{
-        if(!this.m_combinedTemporal)
-            return true;
-        return this.m_raytracingSystem.renderSoftOpaqueShadowResolvePhase(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, this.m_hardwareShadowSupported, SoftShadowOpaqueResolvePhase::TemporalOnly);
-    }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_context.deferredLightingResources.valid())
-            return false;
-        if(!this.m_context.opaqueProduced)
-            return true;
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_context.timingTicket);
-        if(!this.m_context.transparentTraceProduced)
-            return this.recoverOpaqueTemporal(commandList);
-        DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-        this.m_context.transparentResolveTiming.emplace(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentResolve, this.m_graphics.getDevice(), commandList);
-        b8 merged = false;
-        if(this.m_combinedTemporal)
-            merged = this.m_raytracingSystem.renderSoftShadowCombinedTemporalMerge(commandList, this.m_context.targets);
-        else
-            merged = this.m_raytracingSystem.renderSoftTransparentShadowTemporalMerge(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex);
-        if(merged)
-            return FinishSplitGpuTimingMarker(this.m_context.transparentResolveTiming);
-
-        warning("RendererSystem: split transparent soft-shadow temporal merge failed; preserving opaque visibility");
-        this.m_context.transparentTraceProduced = false;
-        DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-        return this.recoverOpaqueTemporal(commandList);
-    }
-
-    public void discarded(){
-        this.m_context.transparentTraceProduced = false;
-        DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-    }
-}
-
-class ShadowTransparentSoftFirstWaveletGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut GraphicsRuntime m_graphics;
-    private SoftShadowSplitTaskContext m_context;
-    private b8 m_startsTransparentResolveTiming;
-    private b8 m_combinedWavelet;
-
-    public ShadowTransparentSoftFirstWaveletGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut GraphicsRuntime graphics,
-        in SoftShadowSplitTaskContext context,
-        in b8 startsTransparentResolveTiming,
-        in b8 combinedWavelet
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_graphics = graphics;
-        this.m_context = context;
-        this.m_startsTransparentResolveTiming = startsTransparentResolveTiming;
-        this.m_combinedWavelet = combinedWavelet;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_context.deferredLightingResources.valid())
-            return false;
-        if(!this.m_context.opaqueProduced)
-            return true;
-        if(this.m_combinedWavelet){
-            GpuTimingTicketRecordingScope timingRecording(this.m_context.timingTicket);
-            if(this.m_context.transparentTraceProduced && this.m_context.transparentResolveTiming.has_value()){
-                if(this.m_raytracingSystem.renderSoftShadowCombinedWavelet(commandList, this.m_context.targets))
-                    return true;
-            }
-            this.m_context.transparentTraceProduced = false;
-            DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-            return this.m_raytracingSystem.renderSoftOpaqueShadowResolvePhase(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex, true, SoftShadowOpaqueResolvePhase::WaveletOnly);
-        }
-        if(!this.m_context.transparentTraceProduced)
-            return true;
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_context.timingTicket);
-        if(this.m_startsTransparentResolveTiming){
-            DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-            this.m_context.transparentResolveTiming.emplace(this.m_graphics.gpuTiming(), s_TimingScopeShadowTransparentResolve, this.m_graphics.getDevice(), commandList);
-        }
-        else if(!this.m_context.transparentResolveTiming.has_value()){
-            warning("RendererSystem: split transparent soft-shadow wavelet lost its temporal timing envelope; preserving opaque visibility");
-            this.m_context.transparentTraceProduced = false;
-            return true;
-        }
-
-        if(this.m_raytracingSystem.renderSoftTransparentShadowFirstWavelet(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex)){
-            if(this.m_startsTransparentResolveTiming && !FinishSplitGpuTimingMarker(this.m_context.transparentResolveTiming))
-                return false;
-            return true;
-        }
-
-        warning("RendererSystem: split transparent soft-shadow first wavelet failed; preserving opaque visibility");
-        this.m_context.transparentTraceProduced = false;
-        DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-        return true;
-    }
-
-    public void discarded(){
-        this.m_context.transparentTraceProduced = false;
-        DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-    }
-}
-
-class ShadowTransparentSoftFoldGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private SoftShadowSplitTaskContext m_context;
-    private b8 m_combinedUpsample;
-
-    public ShadowTransparentSoftFoldGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        in SoftShadowSplitTaskContext context,
-        in b8 combinedUpsample
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_context = context;
-        this.m_combinedUpsample = combinedUpsample;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_context.deferredLightingResources.valid())
-            return false;
-
-        const Optional<GpuPhysicalQueueInfo> queue = context.compiledPlan.findQueueInfo(context.queue);
-        if(!queue.has_value())
-            return false;
-        if(!this.m_context.opaqueProduced)
-            return true;
-        if(!this.m_context.shadowVisibilityTiming.has_value() || (queue.value().queueClass == CommandQueue::Compute && !this.m_context.asyncTiming.has_value()))
-            return false;
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_context.timingTicket);
-        if(this.m_context.transparentTraceProduced){
-            if(!this.m_context.transparentResolveTiming.has_value())
-                return false;
-            b8 resolved = false;
-            if(this.m_combinedUpsample)
-                resolved = this.m_raytracingSystem.renderSoftShadowTerminalUpsample(commandList, this.m_context.targets, this.m_context.deferredLightingResources, true);
-            else
-                resolved = this.m_raytracingSystem.renderSoftTransparentShadowFold(commandList, this.m_context.targets, this.m_context.deferredLightingResources, this.m_context.opaqueFrameIndex);
-            if(resolved)
-                FinishGpuTimingMeasure(this.m_context.transparentResolveTiming, commandList);
-            else{
-                warning("RendererSystem: split transparent soft-shadow resolve failed; preserving opaque visibility");
-                this.m_context.transparentTraceProduced = false;
-                DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-            }
-        }else{
-            DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-            warning("RendererSystem: split transparent soft-shadow trace or first wavelet failed; preserving opaque visibility");
-        }
-
-        if(ShouldPublishDeferredOpaqueFallbackUpsample(this.m_combinedUpsample, this.m_context.transparentTraceProduced)){
-            if(!this.m_raytracingSystem.renderSoftShadowTerminalUpsample(commandList, this.m_context.targets, this.m_context.deferredLightingResources, false))
-                return false;
-        }
-
-        FinishGpuTimingMeasure(this.m_context.shadowVisibilityTiming, commandList);
-        FinishGpuTimingMeasure(this.m_context.asyncTiming, commandList);
-        return true;
-    }
-
-    public void discarded(){
-        this.m_context.transparentTraceProduced = false;
-        DiscardGpuTimingMeasure(this.m_context.asyncTiming);
-        DiscardGpuTimingMeasure(this.m_context.shadowVisibilityTiming);
-        DiscardGpuTimingMeasure(this.m_context.transparentResolveTiming);
-        this.m_raytracingSystem.discardSoftShadowTemporalHistory();
-    }
-}
-
-class ShadowVisibilityGraphTask{
-    private mut RendererRayTracingSystem m_raytracingSystem;
-    private mut GraphicsRuntime m_graphics;
-    private mut DeferredFrameTargets m_targets;
-    private DeferredLightingGraphResources m_deferredLightingResources;
-    private mut GpuTimingSubmissionTicket m_timingTicket;
-    private in b8 m_prepared;
-    private GraphOwnedAdaptiveShadowPlan m_graphOwnedAdaptivePlan;
-    private b8 m_hardwareShadowSupported;
-
-    public ShadowVisibilityGraphTask(
-        mut RendererRayTracingSystem raytracingSystem,
-        mut GraphicsRuntime graphics,
-        mut DeferredFrameTargets targets,
-        in DeferredLightingGraphResources deferredLightingResources,
-        mut GpuTimingSubmissionTicket timingTicket,
-        in borrow b8 prepared,
-        in GraphOwnedAdaptiveShadowPlan graphOwnedAdaptivePlan,
-        in b8 hardwareShadowSupported
-    ){
-        this.m_raytracingSystem = raytracingSystem;
-        this.m_graphics = graphics;
-        this.m_targets = targets;
-        this.m_deferredLightingResources = deferredLightingResources;
-        this.m_timingTicket = timingTicket;
-        this.m_prepared = prepared;
-        this.m_graphOwnedAdaptivePlan = graphOwnedAdaptivePlan;
-        this.m_hardwareShadowSupported = hardwareShadowSupported;
-    }
-
-    public GpuTaskCommandRequirements commandRequirements()const{ return GpuTaskCommandRequirements(GpuQueueCapability::Compute | GpuQueueCapability::Transfer); }
-
-    public b8 record(mut CommandList commandList, in GpuTaskRecordContext context)const{
-        if(!this.m_deferredLightingResources.valid())
-            return false;
-
-        Optional<in GraphOwnedAdaptiveShadowPlan> graphOwnedAdaptivePlan;
-        if(this.m_graphOwnedAdaptivePlan.enabled)
-            graphOwnedAdaptivePlan = Optional<in GraphOwnedAdaptiveShadowPlan>(this.m_graphOwnedAdaptivePlan);
-
-        const Optional<GpuPhysicalQueueInfo> queue = context.compiledPlan.findQueueInfo(context.queue);
-        if(!queue.has_value())
-            return false;
-
-        GpuTimingTicketRecordingScope timingRecording(this.m_timingTicket);
-        Optional<GpuTimingMeasure> asyncTiming;
-        if(queue.value().queueClass == CommandQueue::Compute)
-            asyncTiming.emplace(this.m_graphics.gpuTiming(), s_TimingScopeAsyncShadow, this.m_graphics.getDevice(), commandList);
-
-        b8 shadowVisibilityWritten = false;
-        if(this.m_prepared && this.m_hardwareShadowSupported){
-            shadowVisibilityWritten = this.m_raytracingSystem.renderShadowVisibility(
-                commandList,
-                this.m_targets,
-                this.m_deferredLightingResources,
-                false,
-                false,
-                Optional<in LightSpaceShadowSnapshot>()
-            ).has_value();
-            if(!shadowVisibilityWritten)
-                warning("RendererSystem: ray-traced shadow visibility pass failed");
-        }
-        else if(this.m_prepared){
-            ShadowVisibilityRenderOptions renderOptions;
-            renderOptions.graphOwnedAdaptivePlan = graphOwnedAdaptivePlan;
-            shadowVisibilityWritten = this.m_raytracingSystem.renderGpuBvhShadowVisibility(commandList, this.m_targets, this.m_deferredLightingResources, renderOptions).has_value();
-        }
-
-        FinishGpuTimingMeasure(asyncTiming, commandList);
-        return true;
-    }
-
-    public void discarded(){
-        this.m_raytracingSystem.discardSoftShadowTemporalHistory();
-
-    }
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 SoftShadowOpaqueResolvePhase ResolveSoftShadowOpaqueFirstWaveletPhase(in b8 deferWavelet){
     if(deferWavelet)
         return SoftShadowOpaqueResolvePhase::TemporalOnly;
@@ -559,6 +42,25 @@ void RecoverOpaqueSoftShadowAllLit(
     DiscardGpuTimingMeasure(opaqueResolveTiming);
 }
 
+b8 RecoverSoftShadowOpaqueTemporal(
+    mut RendererRayTracingSystem raytracingSystem,
+    in SoftShadowSplitTaskContext taskContext,
+    in b8 combinedTemporal,
+    in b8 hardwareShadowSupported,
+    mut GpuKernelCommandContext cmdCtx
+){
+    if(!combinedTemporal)
+        return true;
+    return raytracingSystem.renderSoftOpaqueShadowResolvePhase(
+        cmdCtx,
+        taskContext.targets,
+        taskContext.deferredLightingResources,
+        taskContext.opaqueFrameIndex,
+        hardwareShadowSupported,
+        SoftShadowOpaqueResolvePhase::TemporalOnly
+    );
+}
+
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityTask(
     mut GpuTaskGraph graph,
     in GpuTaskDesc desc,
@@ -569,16 +71,49 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityTask(
     mut DeferredFrameTargets targets,
     mut GpuTimingSubmissionTicket timingTicket
 ){
-    return graph.addPayloadTask(desc, ShadowVisibilityGraphTask(
-        this,
-        this.m_graphics,
-        targets,
-        deferredLightingResources,
-        timingTicket,
-        prepared,
-        graphOwnedAdaptivePlan,
-        hardwareShadowSupported
-    ));
+    mut RendererRayTracingSystem rtRef = this;
+    mut GraphicsRuntime gfxRef = this.m_graphics;
+    mut DeferredFrameTargets targetsRef = targets;
+    in b8 preparedRef = prepared;
+    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    pass.addRequiredCapabilities(GpuQueueCapability::Transfer);
+    pass.setTimingTicket(timingTicket);
+    pass.setDiscarded(lambda[mut rtRef]() -> void{
+        rtRef.discardSoftShadowTemporalHistory();
+    });
+    return pass.submitBatch(
+        lambda[mut rtRef, mut gfxRef, mut targetsRef, in deferredLightingResources, in preparedRef, in graphOwnedAdaptivePlan, in hardwareShadowSupported](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext context) -> b8{
+            if(!deferredLightingResources.valid())
+                return false;
+
+            Optional<in GraphOwnedAdaptiveShadowPlan> adaptivePlanOpt;
+            if(graphOwnedAdaptivePlan.enabled)
+                adaptivePlanOpt = Optional<in GraphOwnedAdaptiveShadowPlan>(graphOwnedAdaptivePlan);
+
+            const Optional<GpuPhysicalQueueInfo> queue = context.compiledPlan.findQueueInfo(context.queue);
+            if(!queue.has_value())
+                return false;
+
+            mut CommandList commandList = cmdCtx.commandList();
+            Optional<GpuTimingMeasure> asyncTiming;
+            if(queue.value().queueClass == CommandQueue::Compute)
+                asyncTiming.emplace(gfxRef.gpuTiming(), s_TimingScopeAsyncShadow, gfxRef.getDevice(), commandList);
+
+            if(preparedRef && hardwareShadowSupported){
+                if(!rtRef.renderShadowVisibility(cmdCtx, targetsRef, deferredLightingResources, false, false, Optional<in LightSpaceShadowSnapshot>()).has_value())
+                    warning("RendererSystem: ray-traced shadow visibility pass failed");
+            }
+            else if(preparedRef){
+                ShadowVisibilityRenderOptions renderOptions;
+                renderOptions.graphOwnedAdaptivePlan = adaptivePlanOpt;
+                if(!rtRef.renderGpuBvhShadowVisibility(cmdCtx, targetsRef, deferredLightingResources, renderOptions).has_value())
+                    warning("RendererSystem: gpu-bvh shadow visibility pass failed");
+            }
+
+            FinishGpuTimingMeasure(asyncTiming, commandList);
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueTask(
@@ -589,14 +124,74 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueTask(
     in b8 hardwareShadowSupported,
     in FrozenLightSpaceShadowHandle lightSpace
 ){
-    return graph.addPayloadTask(desc, ShadowVisibilityOpaqueGraphTask(
-        this,
-        this.m_graphics,
-        context,
-        hardwareShadowSupported,
-        lightSpace,
-        prepared
-    ));
+    mut RendererRayTracingSystem rtRef = this;
+    mut GraphicsRuntime gfxRef = this.m_graphics;
+    in b8 preparedRef = prepared;
+    mut b8 opaqueProducedRef = context.opaqueProduced;
+    mut Optional<GpuTimingMeasure> shadowVisibilityTimingRef = context.shadowVisibilityTiming;
+    mut Optional<GpuTimingMeasure> asyncTimingRef = context.asyncTiming;
+    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    pass.addRequiredCapabilities(GpuQueueCapability::Transfer);
+    pass.setTimingTicket(context.timingTicket);
+    pass.setDiscarded(lambda[mut opaqueProducedRef, mut shadowVisibilityTimingRef, mut asyncTimingRef]() -> void{
+        opaqueProducedRef = false;
+        DiscardGpuTimingMeasure(shadowVisibilityTimingRef);
+        DiscardGpuTimingMeasure(asyncTimingRef);
+    });
+    return pass.submitBatch(
+        lambda[mut rtRef, mut gfxRef, in context, in hardwareShadowSupported, in lightSpace, in preparedRef](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordContext) -> b8{
+            if(!context.deferredLightingResources.valid())
+                return false;
+
+            const Optional<GpuPhysicalQueueInfo> queue = recordContext.compiledPlan.findQueueInfo(recordContext.queue);
+            if(!queue.has_value())
+                return false;
+
+            context.opaqueProduced = false;
+            context.opaqueFrameIndex = 0u;
+            DiscardGpuTimingMeasure(context.shadowVisibilityTiming);
+            DiscardGpuTimingMeasure(context.asyncTiming);
+
+            mut CommandList commandList = cmdCtx.commandList();
+            if(queue.value().queueClass == CommandQueue::Compute)
+                context.asyncTiming.emplace(gfxRef.gpuTiming(), s_TimingScopeAsyncShadow, gfxRef.getDevice(), commandList);
+            context.shadowVisibilityTiming.emplace(gfxRef.gpuTiming(), s_TimingScopeShadowVisibility, gfxRef.getDevice(), commandList);
+
+            b8 opaqueRecorded = false;
+            if(preparedRef){
+                Optional<in LightSpaceShadowSnapshot> lightSpaceOpt;
+                if(lightSpace.valid())
+                    lightSpaceOpt = Optional<in LightSpaceShadowSnapshot>(lightSpace.deref().snapshot);
+                Expected<u32> opaqueFrame = MakeUnexpected(Failure());
+                if(hardwareShadowSupported)
+                    opaqueFrame = rtRef.renderShadowVisibilityOpaque(cmdCtx, context.targets, context.deferredLightingResources, lightSpaceOpt);
+                else
+                    opaqueFrame = rtRef.renderGpuBvhShadowVisibilityOpaque(cmdCtx, context.targets, context.deferredLightingResources, lightSpaceOpt);
+                opaqueRecorded = opaqueFrame.has_value();
+                if(opaqueFrame.has_value())
+                    context.opaqueFrameIndex = opaqueFrame.value();
+            }
+            if(!opaqueRecorded){
+                warning("RendererSystem: split opaque soft-shadow producer failed; retaining all-lit visibility");
+                rtRef.clearShadowVisibility(commandList, context.targets);
+                DiscardGpuTimingMeasure(context.shadowVisibilityTiming);
+                DiscardGpuTimingMeasure(context.asyncTiming);
+                return true;
+            }
+
+            context.opaqueProduced = true;
+            const b8 visibilityMarkerFinished = FinishSplitGpuTimingMarker(context.shadowVisibilityTiming);
+            b8 asyncMarkerFinished = true;
+            if(context.asyncTiming.has_value())
+                asyncMarkerFinished = FinishSplitGpuTimingMarker(context.asyncTiming);
+            if(!asyncMarkerFinished || !visibilityMarkerFinished){
+                DiscardGpuTimingMeasure(context.asyncTiming);
+                DiscardGpuTimingMeasure(context.shadowVisibilityTiming);
+                return false;
+            }
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueFirstWaveletTask(
@@ -607,14 +202,50 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueFirst
     in b8 deferUpsample,
     in b8 deferWavelet
 ){
-    return graph.addPayloadTask(desc, ShadowVisibilityOpaqueFirstWaveletGraphTask(
-        this,
-        this.m_graphics,
-        context,
-        hardwareShadowSupported,
-        deferUpsample,
-        deferWavelet
-    ));
+    mut RendererRayTracingSystem rtRef = this;
+    mut GraphicsRuntime gfxRef = this.m_graphics;
+    mut b8 opaqueProducedRef = context.opaqueProduced;
+    mut Optional<GpuTimingMeasure> asyncTimingRef = context.asyncTiming;
+    mut Optional<GpuTimingMeasure> shadowVisibilityTimingRef = context.shadowVisibilityTiming;
+    mut Optional<GpuTimingMeasure> opaqueResolveTimingRef = context.opaqueResolveTiming;
+    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    pass.setTimingTicket(context.timingTicket);
+    pass.setDiscarded(lambda[mut opaqueProducedRef, mut asyncTimingRef, mut shadowVisibilityTimingRef, mut opaqueResolveTimingRef]() -> void{
+        opaqueProducedRef = false;
+        DiscardGpuTimingMeasure(asyncTimingRef);
+        DiscardGpuTimingMeasure(shadowVisibilityTimingRef);
+        DiscardGpuTimingMeasure(opaqueResolveTimingRef);
+    });
+    return pass.submitBatch(
+        lambda[mut rtRef, mut gfxRef, in context, in hardwareShadowSupported, in deferUpsample, in deferWavelet](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordContext) -> b8{
+            if(!context.deferredLightingResources.valid())
+                return false;
+            if(!context.opaqueProduced)
+                return true;
+
+            mut CommandList commandList = cmdCtx.commandList();
+            DiscardGpuTimingMeasure(context.opaqueResolveTiming);
+            context.opaqueResolveTiming.emplace(gfxRef.gpuTiming(), s_TimingScopeShadowOpaqueResolve, gfxRef.getDevice(), commandList);
+            if(rtRef.renderSoftOpaqueShadowResolvePhase(
+                cmdCtx,
+                context.targets,
+                context.deferredLightingResources,
+                context.opaqueFrameIndex,
+                hardwareShadowSupported,
+                ResolveSoftShadowOpaqueFirstWaveletPhase(deferWavelet)
+            )){
+                if(deferUpsample){
+                    FinishGpuTimingMeasure(context.opaqueResolveTiming, commandList);
+                    return true;
+                }
+                return FinishSplitGpuTimingMarker(context.opaqueResolveTiming);
+            }
+
+            warning("RendererSystem: split opaque soft-shadow first wavelet failed; retaining all-lit visibility");
+            RecoverOpaqueSoftShadowAllLit(rtRef, context.targets, context.opaqueProduced, context.asyncTiming, context.shadowVisibilityTiming, context.opaqueResolveTiming, commandList);
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueResolveTailTask(
@@ -623,11 +254,39 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowVisibilityOpaqueResol
     in SoftShadowSplitTaskContext context,
     in b8 hardwareShadowSupported
 ){
-    return graph.addPayloadTask(desc, ShadowVisibilityOpaqueResolveTailGraphTask(
-        this,
-        context,
-        hardwareShadowSupported
-    ));
+    mut RendererRayTracingSystem rtRef = this;
+    mut b8 opaqueProducedRef = context.opaqueProduced;
+    mut Optional<GpuTimingMeasure> asyncTimingRef = context.asyncTiming;
+    mut Optional<GpuTimingMeasure> shadowVisibilityTimingRef = context.shadowVisibilityTiming;
+    mut Optional<GpuTimingMeasure> opaqueResolveTimingRef = context.opaqueResolveTiming;
+    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    pass.setTimingTicket(context.timingTicket);
+    pass.setDiscarded(lambda[mut opaqueProducedRef, mut asyncTimingRef, mut shadowVisibilityTimingRef, mut opaqueResolveTimingRef]() -> void{
+        opaqueProducedRef = false;
+        DiscardGpuTimingMeasure(asyncTimingRef);
+        DiscardGpuTimingMeasure(shadowVisibilityTimingRef);
+        DiscardGpuTimingMeasure(opaqueResolveTimingRef);
+    });
+    return pass.submitBatch(
+        lambda[mut rtRef, in context, in hardwareShadowSupported](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordContext) -> b8{
+            if(!context.deferredLightingResources.valid())
+                return false;
+            if(!context.opaqueProduced)
+                return true;
+            if(!context.opaqueResolveTiming.has_value())
+                return false;
+
+            mut CommandList commandList = cmdCtx.commandList();
+            if(rtRef.renderSoftOpaqueShadowResolveTail(cmdCtx, context.targets, context.deferredLightingResources, context.opaqueFrameIndex, hardwareShadowSupported)){
+                FinishGpuTimingMeasure(context.opaqueResolveTiming, commandList);
+                return true;
+            }
+
+            warning("RendererSystem: split opaque soft-shadow resolve tail failed; retaining all-lit visibility");
+            RecoverOpaqueSoftShadowAllLit(rtRef, context.targets, context.opaqueProduced, context.asyncTiming, context.shadowVisibilityTiming, context.opaqueResolveTiming, commandList);
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTemporalMergeTask(
@@ -637,13 +296,42 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTempor
     in b8 combinedTemporal,
     in b8 hardwareShadowSupported
 ){
-    return graph.addPayloadTask(desc, ShadowTransparentSoftTemporalMergeGraphTask(
-        this,
-        this.m_graphics,
-        context,
-        combinedTemporal,
-        hardwareShadowSupported
-    ));
+    mut RendererRayTracingSystem rtRef = this;
+    mut GraphicsRuntime gfxRef = this.m_graphics;
+    mut b8 transparentTraceProducedRef = context.transparentTraceProduced;
+    mut Optional<GpuTimingMeasure> transparentResolveTimingRef = context.transparentResolveTiming;
+    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    pass.setTimingTicket(context.timingTicket);
+    pass.setDiscarded(lambda[mut transparentTraceProducedRef, mut transparentResolveTimingRef]() -> void{
+        transparentTraceProducedRef = false;
+        DiscardGpuTimingMeasure(transparentResolveTimingRef);
+    });
+    return pass.submitBatch(
+        lambda[mut rtRef, mut gfxRef, in context, in combinedTemporal, in hardwareShadowSupported](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordContext) -> b8{
+            if(!context.deferredLightingResources.valid())
+                return false;
+            if(!context.opaqueProduced)
+                return true;
+
+            mut CommandList commandList = cmdCtx.commandList();
+            if(!context.transparentTraceProduced)
+                return RecoverSoftShadowOpaqueTemporal(rtRef, context, combinedTemporal, hardwareShadowSupported, cmdCtx);
+            DiscardGpuTimingMeasure(context.transparentResolveTiming);
+            context.transparentResolveTiming.emplace(gfxRef.gpuTiming(), s_TimingScopeShadowTransparentResolve, gfxRef.getDevice(), commandList);
+            b8 merged = false;
+            if(combinedTemporal)
+                merged = rtRef.renderSoftShadowCombinedTemporalMerge(cmdCtx, context.targets);
+            else
+                merged = rtRef.renderSoftTransparentShadowTemporalMerge(cmdCtx, context.targets, context.deferredLightingResources, context.opaqueFrameIndex);
+            if(merged)
+                return FinishSplitGpuTimingMarker(context.transparentResolveTiming);
+
+            warning("RendererSystem: split transparent soft-shadow temporal merge failed; preserving opaque visibility");
+            context.transparentTraceProduced = false;
+            DiscardGpuTimingMeasure(context.transparentResolveTiming);
+            return RecoverSoftShadowOpaqueTemporal(rtRef, context, combinedTemporal, hardwareShadowSupported, cmdCtx);
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFirstWaveletTask(
@@ -653,13 +341,58 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFirstW
     in b8 startsTransparentResolveTiming,
     in b8 combinedWavelet
 ){
-    return graph.addPayloadTask(desc, ShadowTransparentSoftFirstWaveletGraphTask(
-        this,
-        this.m_graphics,
-        context,
-        startsTransparentResolveTiming,
-        combinedWavelet
-    ));
+    mut RendererRayTracingSystem rtRef = this;
+    mut GraphicsRuntime gfxRef = this.m_graphics;
+    mut b8 transparentTraceProducedRef = context.transparentTraceProduced;
+    mut Optional<GpuTimingMeasure> transparentResolveTimingRef = context.transparentResolveTiming;
+    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    pass.setTimingTicket(context.timingTicket);
+    pass.setDiscarded(lambda[mut transparentTraceProducedRef, mut transparentResolveTimingRef]() -> void{
+        transparentTraceProducedRef = false;
+        DiscardGpuTimingMeasure(transparentResolveTimingRef);
+    });
+    return pass.submitBatch(
+        lambda[mut rtRef, mut gfxRef, in context, in startsTransparentResolveTiming, in combinedWavelet](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordContext) -> b8{
+            if(!context.deferredLightingResources.valid())
+                return false;
+            if(!context.opaqueProduced)
+                return true;
+
+            mut CommandList commandList = cmdCtx.commandList();
+            if(combinedWavelet){
+                if(context.transparentTraceProduced && context.transparentResolveTiming.has_value()){
+                    if(rtRef.renderSoftShadowCombinedWavelet(cmdCtx, context.targets))
+                        return true;
+                }
+                context.transparentTraceProduced = false;
+                DiscardGpuTimingMeasure(context.transparentResolveTiming);
+                return rtRef.renderSoftOpaqueShadowResolvePhase(cmdCtx, context.targets, context.deferredLightingResources, context.opaqueFrameIndex, true, SoftShadowOpaqueResolvePhase::WaveletOnly);
+            }
+            if(!context.transparentTraceProduced)
+                return true;
+
+            if(startsTransparentResolveTiming){
+                DiscardGpuTimingMeasure(context.transparentResolveTiming);
+                context.transparentResolveTiming.emplace(gfxRef.gpuTiming(), s_TimingScopeShadowTransparentResolve, gfxRef.getDevice(), commandList);
+            }
+            else if(!context.transparentResolveTiming.has_value()){
+                warning("RendererSystem: split transparent soft-shadow wavelet lost its temporal timing envelope; preserving opaque visibility");
+                context.transparentTraceProduced = false;
+                return true;
+            }
+
+            if(rtRef.renderSoftTransparentShadowFirstWavelet(cmdCtx, context.targets, context.deferredLightingResources, context.opaqueFrameIndex)){
+                if(startsTransparentResolveTiming && !FinishSplitGpuTimingMarker(context.transparentResolveTiming))
+                    return false;
+                return true;
+            }
+
+            warning("RendererSystem: split transparent soft-shadow first wavelet failed; preserving opaque visibility");
+            context.transparentTraceProduced = false;
+            DiscardGpuTimingMeasure(context.transparentResolveTiming);
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFoldTask(
@@ -668,11 +401,64 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftFoldTa
     in SoftShadowSplitTaskContext context,
     in b8 combinedUpsample
 ){
-    return graph.addPayloadTask(desc, ShadowTransparentSoftFoldGraphTask(
-        this,
-        context,
-        combinedUpsample
-    ));
+    mut RendererRayTracingSystem rtRef = this;
+    mut b8 transparentTraceProducedRef = context.transparentTraceProduced;
+    mut Optional<GpuTimingMeasure> asyncTimingRef = context.asyncTiming;
+    mut Optional<GpuTimingMeasure> shadowVisibilityTimingRef = context.shadowVisibilityTiming;
+    mut Optional<GpuTimingMeasure> transparentResolveTimingRef = context.transparentResolveTiming;
+    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    pass.setTimingTicket(context.timingTicket);
+    pass.setDiscarded(lambda[mut rtRef, mut transparentTraceProducedRef, mut asyncTimingRef, mut shadowVisibilityTimingRef, mut transparentResolveTimingRef]() -> void{
+        transparentTraceProducedRef = false;
+        DiscardGpuTimingMeasure(asyncTimingRef);
+        DiscardGpuTimingMeasure(shadowVisibilityTimingRef);
+        DiscardGpuTimingMeasure(transparentResolveTimingRef);
+        rtRef.discardSoftShadowTemporalHistory();
+    });
+    return pass.submitBatch(
+        lambda[mut rtRef, in context, in combinedUpsample](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordContext) -> b8{
+            if(!context.deferredLightingResources.valid())
+                return false;
+
+            const Optional<GpuPhysicalQueueInfo> queue = recordContext.compiledPlan.findQueueInfo(recordContext.queue);
+            if(!queue.has_value())
+                return false;
+            if(!context.opaqueProduced)
+                return true;
+            if(!context.shadowVisibilityTiming.has_value() || (queue.value().queueClass == CommandQueue::Compute && !context.asyncTiming.has_value()))
+                return false;
+
+            mut CommandList commandList = cmdCtx.commandList();
+            if(context.transparentTraceProduced){
+                if(!context.transparentResolveTiming.has_value())
+                    return false;
+                b8 resolved = false;
+                if(combinedUpsample)
+                    resolved = rtRef.renderSoftShadowTerminalUpsample(cmdCtx, context.targets, context.deferredLightingResources, true);
+                else
+                    resolved = rtRef.renderSoftTransparentShadowFold(cmdCtx, context.targets, context.deferredLightingResources, context.opaqueFrameIndex);
+                if(resolved)
+                    FinishGpuTimingMeasure(context.transparentResolveTiming, commandList);
+                else{
+                    warning("RendererSystem: split transparent soft-shadow resolve failed; preserving opaque visibility");
+                    context.transparentTraceProduced = false;
+                    DiscardGpuTimingMeasure(context.transparentResolveTiming);
+                }
+            }else{
+                DiscardGpuTimingMeasure(context.transparentResolveTiming);
+                warning("RendererSystem: split transparent soft-shadow trace or first wavelet failed; preserving opaque visibility");
+            }
+
+            if(ShouldPublishDeferredOpaqueFallbackUpsample(combinedUpsample, context.transparentTraceProduced)){
+                if(!rtRef.renderSoftShadowTerminalUpsample(cmdCtx, context.targets, context.deferredLightingResources, false))
+                    return false;
+            }
+
+            FinishGpuTimingMeasure(context.shadowVisibilityTiming, commandList);
+            FinishGpuTimingMeasure(context.asyncTiming, commandList);
+            return true;
+        }
+    );
 }
 
 Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTraceTask(
@@ -681,11 +467,34 @@ Expected<GpuTaskId> RendererRayTracingSystem::declareShadowTransparentSoftTraceT
     in SoftShadowSplitTaskContext context,
     in FrozenLightSpaceShadowHandle lightSpace
 ){
-    return graph.addPayloadTask(desc, ShadowTransparentSoftTraceGraphTask(
-        this,
-        context,
-        lightSpace
-    ));
+    mut RendererRayTracingSystem rtRef = this;
+    mut b8 transparentTraceProducedRef = context.transparentTraceProduced;
+    GpuGraphComputePass pass(graph, desc, this.m_graphics, this.m_kernelPipelineCache);
+    pass.addRequiredCapabilities(GpuQueueCapability::Transfer);
+    pass.setTimingTicket(context.timingTicket);
+    pass.setDiscarded(lambda[mut transparentTraceProducedRef]() -> void{
+        transparentTraceProducedRef = false;
+    });
+    return pass.submitBatch(
+        lambda[mut rtRef, in context, in lightSpace](mut GpuKernelCommandContext cmdCtx, in GpuTaskRecordContext recordContext) -> b8{
+            if(!context.deferredLightingResources.valid())
+                return false;
+
+            context.transparentTraceProduced = false;
+            if(!context.opaqueProduced)
+                return true;
+
+            Optional<in LightSpaceShadowSnapshot> lightSpaceOpt;
+            if(lightSpace.valid())
+                lightSpaceOpt = Optional<in LightSpaceShadowSnapshot>(lightSpace.deref().snapshot);
+            if(!rtRef.renderSoftTransparentShadowTrace(cmdCtx, context.targets, context.deferredLightingResources, context.opaqueFrameIndex, lightSpaceOpt)){
+                warning("RendererSystem: split transparent soft-shadow trace could not record; preserving opaque visibility");
+                return true;
+            }
+            context.transparentTraceProduced = true;
+            return true;
+        }
+    );
 }
 
 

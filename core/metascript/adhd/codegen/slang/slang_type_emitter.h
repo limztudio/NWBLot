@@ -37,8 +37,37 @@ public:
     [[nodiscard]] static b8 TryClassifyPrintfValue(const Expr& expr, const SymbolTable& symbols, SlangPrintfValueInfo& outInfo)noexcept;
     [[nodiscard]] static b8 FormatPrintfMessage(MStringView rawText, Span<const SlangPrintfValueInfo> valueInfos, MString* outFmt, usize& outPlaceholderCount);
     void setDefaultNamespace(const MStringView ns)const noexcept{ m_defaultNamespace = ns; }
+    void setInjectedNamespaces(const Span<const MString> injected)const noexcept{ m_injectedNamespaces = injected; }
+    void setActiveEmitNamespace(const MStringView ns)const noexcept{ m_activeEmitNamespace = ns; }
+    [[nodiscard]] MStringView activeEmitNamespace()const noexcept{ return m_activeEmitNamespace; }
+    [[nodiscard]] b8 isInjectedNamespace(const MStringView ns)const noexcept{
+        if(ns.empty())
+            return false;
+        for(const MString& inj : m_injectedNamespaces){
+            if(MStringView(inj.data(), inj.size()) == ns)
+                return true;
+        }
+        return false;
+    }
+    void setActiveTemplateContext(
+        const Span<const TemplateParamDecl> params,
+        const Span<const TypeArg> args
+    )const noexcept{
+        m_activeTemplateParams = params;
+        m_activeTemplateArgs = args;
+    }
+    void clearActiveTemplateContext()const noexcept{
+        m_activeTemplateParams = {};
+        m_activeTemplateArgs = {};
+    }
+    [[nodiscard]] Span<const TemplateParamDecl> activeTemplateParams()const noexcept{ return m_activeTemplateParams; }
+    [[nodiscard]] Span<const TypeArg> activeTemplateArgs()const noexcept{ return m_activeTemplateArgs; }
+    [[nodiscard]] const TypeArg* findActiveTemplateArg(MStringView name)const noexcept;
     [[nodiscard]] static b8 HasExplicitDefaultCtor(const ClassDecl& decl)noexcept;
     [[nodiscard]] static b8 HasSynthesizedDefaultCtor(const ClassDecl& decl)noexcept;
+    [[nodiscard]] static MStringView GpuHandleDefaultInitArgs(GpuHandleKind::Enum hk)noexcept;
+    static void EmitGpuHandleDefaultInitializer(MString& out, GpuHandleKind::Enum hk);
+    [[nodiscard]] static MString FormatDispatchInterfaceHelperName(const InterfaceDecl& iface, const MethodDecl& method, const SymbolTable& symbols, MetaArena& arena);
 
     void appendGpuHandleMangledSuffix(MString& out, const TypeRef& elemType)const;
     void emitGpuHandleType(MString& out, GpuHandleKind::Enum kind, ParamPassingMode::Enum mode, const TypeRef* elemType, MStringView qualifyNamespace = {}, b8 isGloballyCoherent = false)const;
@@ -60,6 +89,10 @@ public:
 private:
     const SymbolTable& m_symbols;
     mutable MStringView m_defaultNamespace;
+    mutable Span<const MString> m_injectedNamespaces;
+    mutable MStringView m_activeEmitNamespace;
+    mutable Span<const TemplateParamDecl> m_activeTemplateParams;
+    mutable Span<const TypeArg> m_activeTemplateArgs;
 };
 
 

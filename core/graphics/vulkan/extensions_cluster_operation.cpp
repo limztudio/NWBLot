@@ -336,17 +336,15 @@ void CommandList::executeMultiIndirectClusterOperation(const RayTracingClusterOp
     }
 
     endActiveRenderPass();
-    if(m_enableAutomaticBarriers){
-        setBufferState(indirectArgsBuffer, s_ClusterIndirectInputState);
-        if(indirectArgCountBuffer)
-            setBufferState(indirectArgCountBuffer, s_ClusterIndirectInputState);
-        if(outSizesBuffer)
-            setBufferState(outSizesBuffer, ResourceStates::AccelStructWrite);
-        if(inOutAddressesBuffer)
-            setBufferState(inOutAddressesBuffer, ResourceStates::AccelStructWrite);
-        if(outAccelerationStructuresBuffer)
-            setBufferState(outAccelerationStructuresBuffer, ResourceStates::AccelStructWrite);
-    }
+    setBufferState(indirectArgsBuffer, s_ClusterIndirectInputState);
+    if(indirectArgCountBuffer)
+        setBufferState(indirectArgCountBuffer, s_ClusterIndirectInputState);
+    if(outSizesBuffer)
+        setBufferState(outSizesBuffer, ResourceStates::AccelStructWrite);
+    if(inOutAddressesBuffer)
+        setBufferState(inOutAddressesBuffer, ResourceStates::AccelStructWrite);
+    if(outAccelerationStructuresBuffer)
+        setBufferState(outAccelerationStructuresBuffer, ResourceStates::AccelStructWrite);
     if(m_commandRecordingFailed)
         return;
     commitBarriers();

@@ -1,0 +1,76 @@
+// limztudio@gmail.com
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+#include "impl/ecs_render/deferred/bxdf_surface.adhd"
+#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
+#include "csg_event_diagnostic_inputs.adhd"
+#endif
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+class NwbSmokeCsgEventOrderBxdf : INwbDeferredBxdf{
+    public VectorHalf evaluate(in NwbBxdfSurface surface, in i32x2u pixel, in DeferredBindlessResourceSlots resources)const override{
+#ifdef NWB_GRAPHICS_DEFERRED_LIGHTING_FRAMEWORK_ADHD
+        u32 eventLayers = 0u;
+        if(!NwbCsgDiagnosticEventBounds(resources, pixel, eventLayers))
+            return VectorHalf(0.0h);
+
+        const f16 spanState = NwbCsgDiagnosticSpanState(resources, pixel);
+        const u32 px = cast<u32>(pixel.x);
+        const u32 py = cast<u32>(pixel.y);
+        const u32 eventCount = resources.csgReceiverEventCount.load(u32x3u(px, py, 0u));
+        if(eventCount != s_ShaderCsgDiagnosticExpectedPairEventCount || eventLayers < s_ShaderCsgDiagnosticExpectedPairEventCount)
+            return VectorHalf(spanState, 0.0h, 0.0h, 0.0h);
+
+        u32 receiverIndex = 0u;
+        if(!NwbCsgDiagnosticReceiverIndex(resources, pixel, receiverIndex) || receiverIndex == s_ShaderCsgInvalidReceiverIndex)
+            return VectorHalf(spanState, 0.0h, 0.0h, 0.0h);
+
+        const u32x4 firstEvent = resources.csgReceiverEventData.load(u32x3u(px, py, 0u));
+        const u32x4 secondEvent = resources.csgReceiverEventData.load(u32x3u(px, py, 1u));
+        const b8 firstFront = firstEvent.y == s_ShaderCsgReceiverEventFaceFront;
+        const b8 firstBack = firstEvent.y == s_ShaderCsgReceiverEventFaceBack;
+        const b8 secondFront = secondEvent.y == s_ShaderCsgReceiverEventFaceFront;
+        const b8 secondBack = secondEvent.y == s_ShaderCsgReceiverEventFaceBack;
+        const b8 matchingPair = firstEvent.x == receiverIndex && secondEvent.x == receiverIndex && ((firstFront && secondBack) || (firstBack && secondFront));
+
+        u32 frontDepthBits = secondEvent.z;
+        u32 backDepthBits = firstEvent.z;
+        if(firstFront){
+            frontDepthBits = firstEvent.z;
+            backDepthBits = secondEvent.z;
+        }
+
+        const f32 frontDepth = AsFloat(frontDepthBits);
+        const f32 backDepth = AsFloat(backDepthBits);
+        const b8 validatedPair = matchingPair && IsFinite(frontDepth) && IsFinite(backDepth) && backDepth > frontDepth;
+
+        f16 firstFace = 0.0h;
+        f16 secondFace = 0.0h;
+        if(validatedPair){
+            if(firstFront)
+                firstFace = 1.0h;
+            else
+                firstFace = 0.5h;
+
+            if(secondFront)
+                secondFace = 1.0h;
+            else
+                secondFace = 0.5h;
+        }
+
+        return VectorHalf(spanState, firstFace, secondFace, 0.0h);
+#else
+        return VectorHalf(0.0h);
+#endif
+    }
+}
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

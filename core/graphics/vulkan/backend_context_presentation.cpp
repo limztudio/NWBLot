@@ -358,7 +358,7 @@ Expected<b8, PresentationFailure> BackendContext::present(){
             captureDeviceLossAfterUnlock("frame synchronization token wait", &presentationLock);
             return MakeUnexpected(PresentationFailure{ presentationAccepted });
         }
-        m_framesInFlight.pop();
+        m_framesInFlight.popFront();
     }
 
     if(!presentationSubmission.valid()){
@@ -366,7 +366,7 @@ Expected<b8, PresentationFailure> BackendContext::present(){
         m_rhiDevice->quarantineDevice();
         return MakeUnexpected(PresentationFailure{ presentationAccepted });
     }
-    m_framesInFlight.push(presentationSubmission);
+    m_framesInFlight.pushBack(presentationSubmission);
 
     return presentationAccepted;
 }

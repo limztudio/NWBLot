@@ -12,7 +12,6 @@ const f16 s_ShaderMeshSurfaceIorVacuum = 1.0h;
 const f16 s_ShaderMeshSurfaceIorGlass = 1.5h;
 const f16 s_ShaderMeshSurfaceCoverageOpaque = 1.0h;
 const f16 s_ShaderMeshSurfaceRoughnessMax = 1.0h;
-const f16 s_ShaderMeshSurfaceFresnelSchlickPower = 5.0h;
 
 class NwbMeshSurface{
     public f16x4 albedo = f16x4(0.0h);
@@ -90,26 +89,6 @@ NwbMeshSurface NwbMakeGlassSurface(in VectorHalf albedo, in VectorSingle normal,
     const VectorHalf absorbed = Lerp(VectorHalf(1.0h), Clamp(tint, VectorHalf(0.0h), VectorHalf(1.0h)), surface.renderCoverage);
     surface.shadowAbsorptionTint = f16x4(absorbed.x, absorbed.y, absorbed.z, 1.0h);
     return surface;
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
-f16 NwbShadowFresnelTransmittedFraction(in f16 ior, in f16 cosI){
-    if(ior == 1.0h)
-        return 1.0h;
-    const f16 r0base = (ior - 1.0h) / (ior + 1.0h);
-    const f16 r0 = r0base * r0base;
-    const f16 reflectance = r0 + (1.0h - r0) * Pow(1.0h - Saturate(cosI), s_ShaderMeshSurfaceFresnelSchlickPower);
-    return 1.0h - reflectance;
-}
-
-VectorHalf NwbShadowAbsorptionCoefficient(in VectorHalf transmission){
-    const VectorHalf minSurvival = VectorHalf(cast<f16>(s_AbsorptionSurvivalMin));
-    const VectorHalf clamped = Clamp(transmission, minSurvival, VectorHalf(1.0h));
-    const VectorHalf logged = -Log(clamped);
-    return VectorHalf(logged.x, logged.y, logged.z, 0.0h);
 }
 
 

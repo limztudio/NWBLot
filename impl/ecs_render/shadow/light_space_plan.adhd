@@ -121,24 +121,23 @@ u8 ResolveLightSpaceLightRequestType(in f32 lightTypeParam, in b8 hasCsg){
     return s_LightSpaceLightTypeSpot;
 }
 
-LightSpaceCsgInstanceGpu BuildLightSpaceCsgInstanceGpu(
+NwbCsgRayInstance BuildLightSpaceCsgInstanceGpu(
     in MatrixSingle worldToObject,
     in VectorSingle localMin,
     in VectorSingle localMax,
     in u32 meshletPrimitiveIndexCount,
-    in b8 hasRuntimeBounds,
-    in u32 runtimeBoundsSlot,
+    in GpuBuffer<NwbRuntimeMeshBounds> runtimeBounds,
     in b8 hardware,
-    in b8 hasSwBvhNode,
-    in u32 swBvhNodeSlot
+    in GpuBuffer<NwbBvhNode> swBvhNodes
 ){
-    LightSpaceCsgInstanceGpu instance;
-    instance.worldToObject = f32x3x4(worldToObject);
+    NwbCsgRayInstance instance;
+    instance.worldToObjectRow0 = f32x4(worldToObject[0u]);
+    instance.worldToObjectRow1 = f32x4(worldToObject[1u]);
+    instance.worldToObjectRow2 = f32x4(worldToObject[2u]);
     instance.primitiveCount = meshletPrimitiveIndexCount / s_LightSpaceTriangleCornerCount;
-    if(hasRuntimeBounds)
-        instance.runtimeBoundsSlot = runtimeBoundsSlot;
-    if(!hardware && hasSwBvhNode)
-        instance.meshRootSlot = swBvhNodeSlot;
+    instance.runtimeBounds = runtimeBounds;
+    if(!hardware)
+        instance.meshRoot = swBvhNodes;
     instance.localMin = f32x4(localMin);
     instance.localMax = f32x4(localMax);
     return instance;

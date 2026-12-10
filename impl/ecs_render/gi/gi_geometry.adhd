@@ -3,7 +3,7 @@
 
 
 #include "gi_trace_common.adhd"
-#include_generated "shadow/generated/surface_dispatch.adhd"
+#include "impl/ecs_render/mesh/surface_dispatch.adhd"
 #include "impl/ecs_render/bvh/ray_vertex_attrib.adhd"
 #include "impl/ecs_render/bvh/bindless_heap_rt.adhd"
 #if NWB_GI_CSG_ENABLED
@@ -45,6 +45,9 @@ void NwbGiReportGeometryFailure(mut GpuBuffer<u32> counterBuffer, in u32 failure
 }
 
 NwbGiGeometryHit NwbGiCsgGeometryHit(
+#if NWB_CSG_RAY_HARDWARE
+    in GpuAccelStruct tlas,
+#endif
     in u32 contextSlot,
     in u32 materialSlot,
     mut GpuBuffer<u32> counterBuffer,
@@ -54,7 +57,11 @@ NwbGiGeometryHit NwbGiCsgGeometryHit(
     in f32 minimum,
     in f32 maximum
 ){
+#if NWB_CSG_RAY_HARDWARE
+    const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
+#else
     const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
+#endif
     NwbGiGeometryHit geometry = NwbGiEmptyGeometryHit(maximum);
     if(boundary.failure != 0u){
         NwbGiReportGeometryFailure(counterBuffer, boundary.failure);
@@ -89,6 +96,9 @@ NwbGiGeometryHit NwbGiCsgGeometryHit(
 }
 
 b8 NwbGiCsgOccluded(
+#if NWB_CSG_RAY_HARDWARE
+    in GpuAccelStruct tlas,
+#endif
     in u32 contextSlot,
     in u32 materialSlot,
     mut GpuBuffer<u32> counterBuffer,
@@ -98,7 +108,11 @@ b8 NwbGiCsgOccluded(
     in f32 minimum,
     in f32 maximum
 ){
+#if NWB_CSG_RAY_HARDWARE
+    const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(tlas, contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
+#else
     const NwbCsgRayBoundary boundary = NwbCsgRayResolveBoundary(contextSlot, materialSlot, instanceIndex, origin, direction, minimum, maximum).boundary;
+#endif
     if(boundary.failure != 0u){
         NwbGiReportGeometryFailure(counterBuffer, boundary.failure);
         return true;
@@ -146,7 +160,7 @@ NwbGiTraceHit NwbGiReconstructHit(
 #endif
     {
         const u32 triangleBase = geometry.primitive * s_RaytraceTriangleCornerCount;
-        const GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer = NwbHeapRtVertexAttribs(material.attributeSlot);
+        const GpuBuffer<NwbRayTracePackedVertexAttrib> attributeBuffer = material.attributes;
         const NwbRayTraceVertexAttrib a0 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase]);
         const NwbRayTraceVertexAttrib a1 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase + 1u]);
         const NwbRayTraceVertexAttrib a2 = NwbRayTraceDecodeVertexAttrib(attributeBuffer[triangleBase + 2u]);
@@ -161,7 +175,7 @@ NwbGiTraceHit NwbGiReconstructHit(
         surfaceHit.uv0 = f32x2u(uv0.x, uv0.y);
         surfaceHit.worldNormal = NwbSafeNormalize(NwbGiTransformNormal(worldToObject, objectNormal), VectorSingle(0.0f, 0.0f, 1.0f, 0.0f)).xyz;
     }
-    const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(surfaceHit, slots.meshInstances, slots.materialTyped, 0u);
+    const NwbMeshMaterialContext materialContext = NwbShadowBuildMaterialContext(surfaceHit, slots.meshInstances.slot, slots.materialTyped.slot, 0u);
     const NwbMeshSurfaceInputs surfaceInputs = NwbShadowBuildSurfaceInputs(surfaceHit, materialContext);
     const NwbMeshSurface surface = NwbShadowDispatchSurface(material.surfaceDispatchId, surfaceInputs);
     closest.worldPos = surfaceHit.worldPosition;

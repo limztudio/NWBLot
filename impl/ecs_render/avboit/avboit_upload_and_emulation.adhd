@@ -153,7 +153,7 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
     const auto geometryPreparationResult = PrepareAvboitMaterialGeometry(this.m_graph, this.m_materialSystem, AvboitGeometryPreparationInputs(materialGeometryDrawSets, phase));
     if(!geometryPreparationResult.has_value())
         return MakeUnexpected(Failure());
-    rasterPayload.materialGeometryStatesGraphOwned = geometryPreparationResult.value().geometryOwned;
+    const b8 materialGeometryStatesGraphOwned = geometryPreparationResult.value().geometryOwned;
     result.materialGeometrySet = geometryPreparationResult.value().materialGeometrySet;
     result.materialSampledTextureSet = geometryPreparationResult.value().materialSampledTextureSet;
     const b8 sampledTexturesCollected = geometryPreparationResult.value().sampledTexturesCollected;
@@ -177,7 +177,7 @@ Expected<FrameGraphAvboitMaterialUploadResult> FrameGraphAvboitPassUploadChain::
 
     result.csgStreamsUploaded = hasCsgDrawItems;
     CaptureAvboitEmulationPlans(MaterialPassDrawItemPartitionsView(drawItems), CsgFrameGpuDataView(csgFrameData),
-        rasterPayload.materialGeometryStatesGraphOwned, sampledTexturesCollected, intervalOutputsGraphOwned, instanceData.size(), materialTypedBytes.size(),
+        materialGeometryStatesGraphOwned, sampledTexturesCollected, intervalOutputsGraphOwned, instanceData.size(), materialTypedBytes.size(),
         computeEmulationPayload.plan, computeEmulationPayload.csgPlan, result);
     if(result.regularComputeEmulationPlanCaptured && generatedGeometry.matches(drawItems, instanceData, inputs.frameBindings, inputs.meshViewState, pass))
         result.reusedGeometryProducer = generatedGeometry.producerTask();
@@ -472,13 +472,12 @@ b8 PrepareAvboitEmulationOutputs(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 AvboitComputeEmulationTaskPayload::record(mut CommandList commands, in GpuTaskRecordContext context)const{
+b8 AvboitComputeEmulationTaskPayload::record(mut CommandList commands)const{
     const auto trait = GetAvboitComputeEmulationRecordTrait(this.pass);
     const FramebufferHandle framebuffer = SelectAvboitTargetFramebuffer(this.targets.avboit, trait.framebufferKind);
     const b8 csg = this.csgPlan.geometry.generated.captured;
     if(!HasValidAvboitComputeEmulationRecordInputs(framebuffer.valid(), this.plan.captured, csg))
         return false;
-    GpuTimingTicketRecordingScope recording(this.timingTicket);
     b8 matches = false;
     if(csg)
         matches = this.csgPlan.geometry.generated.matches();
@@ -505,7 +504,7 @@ b8 AvboitComputeEmulationTaskPayload::record(mut CommandList commands, in GpuTas
         return false;
     ViewportState viewport;
     viewport.addViewportAndScissorRect(framebuffer.deref().getFramebufferInfo().getViewport());
-    MaterialPassDrawContext drawContext(commands, viewport, this.frameBindings, this.pass, this.materialFrameStatesGraphOwned, this.materialGeometryStatesGraphOwned, true);
+    MaterialPassDrawContext drawContext(commands, viewport, this.frameBindings, this.pass, true);
     drawContext.setAvboitTargets(this.targets.avboit).setConservativeGeometryScissor(this.conservativeGeometryScissor);
     if(csg)
         drawContext.setCsgResources(this.csgResources);
@@ -513,60 +512,73 @@ b8 AvboitComputeEmulationTaskPayload::record(mut CommandList commands, in GpuTas
     return true;
 }
 
-b8 AvboitSharedComputeEmulationTaskPayload::record(mut CommandList commands, in GpuTaskRecordContext context)const{
-    const auto trait = GetAvboitComputeEmulationRecordTrait(this.pass);
-    const FramebufferHandle framebuffer = SelectAvboitTargetFramebuffer(this.targets.avboit, trait.framebufferKind);
-    if(!HasValidAvboitSharedComputeEmulationRecordInputs(framebuffer.valid(), this.plan.captured, this.drawIndex, this.plan.drawCount))
+b8 AvboitSharedComputeEmulation::record(
+    mut GraphicsRuntime graphics,
+    mut RendererMaterialSystem materialSystem,
+    in DeferredFrameTargets targets,
+    mut Optional<GpuTimingMeasure> timing,
+    in MaterialPipelinePass pass,
+    in MeshFrameBindingSnapshot frameBindings,
+    in usize instanceCount,
+    in usize materialTypedByteCount,
+    in b8 materialDrawBuffersUploaded,
+    in RegularSharedComputeEmulationGraphPlan plan,
+    in usize drawIndex,
+    in b8 beginTiming,
+    in b8 finishTiming,
+    in SharedComputeEmulationPhase phase,
+    mut CommandList commands
+)const{
+    const auto trait = GetAvboitComputeEmulationRecordTrait(pass);
+    const FramebufferHandle framebuffer = SelectAvboitTargetFramebuffer(targets.avboit, trait.framebufferKind);
+    if(!HasValidAvboitSharedComputeEmulationRecordInputs(framebuffer.valid(), plan.captured, drawIndex, plan.drawCount))
         return false;
-    GpuTimingTicketRecordingScope recording(this.timingTicket);
-    if(!IsAvboitComputeEmulationFrameReady(this.plan.matches(this.drawIndex), this.materialDrawBuffersUploaded, this.frameBindings.frameReady(this.instanceCount, this.materialTypedByteCount)))
+    if(!IsAvboitComputeEmulationFrameReady(plan.matches(drawIndex), materialDrawBuffersUploaded, frameBindings.frameReady(instanceCount, materialTypedByteCount)))
         return false;
-    const Span<MaterialPassDrawItem> allDraws = this.plan.drawItems;
-    const Span<MaterialPassDrawItem> draws = allDraws.subspan(this.drawIndex, 1u);
-    if(!this.materialSystem.drawRecorder().computeMaterialPassDrawResourcesReady(draws, this.frameBindings))
+    const Span<MaterialPassDrawItem> allDraws = plan.drawItems;
+    const Span<MaterialPassDrawItem> draws = allDraws.subspan(drawIndex, 1u);
+    if(!materialSystem.drawRecorder().computeMaterialPassDrawResourcesReady(draws, frameBindings))
         return false;
 
-    const b8 generate = this.phase == SharedComputeEmulationPhase::Generate;
+    const b8 generate = phase == SharedComputeEmulationPhase::Generate;
     if(generate)
         commands.endRenderPass();
-    if(generate && this.beginTiming){
-        if(this.timing.has_value())
+    if(generate && beginTiming){
+        if(timing.has_value())
             return false;
-        this.timing.emplace(this.graphics.gpuTiming(), trait.timingScope, this.graphics.getDevice(), commands);
-        if(!FinishSplitGpuTimingMarker(this.timing))
+        timing.emplace(graphics.gpuTiming(), trait.timingScope, graphics.getDevice(), commands);
+        if(!FinishSplitGpuTimingMarker(timing))
             return false;
-    }else if(!this.timing.has_value())
+    }else if(!timing.has_value())
         return false;
 
     ViewportState viewport;
     viewport.addViewportAndScissorRect(framebuffer.deref().getFramebufferInfo().getViewport());
-    MaterialPassDrawContext drawContext(commands, viewport, this.frameBindings, this.pass, this.materialFrameStatesGraphOwned, this.materialGeometryStatesGraphOwned, true);
-    drawContext.setAvboitTargets(this.targets.avboit);
+    MaterialPassDrawContext drawContext(commands, viewport, frameBindings, pass, true);
+    drawContext.setAvboitTargets(targets.avboit);
     if(generate)
-        this.materialSystem.drawRecorder().generateComputeMaterialPassDrawItems(drawContext, draws);
+        materialSystem.drawRecorder().generateComputeMaterialPassDrawItems(drawContext, draws);
     else{
         drawContext.setFramebuffer(framebuffer);
-        this.materialSystem.drawRecorder().renderComputeMaterialPassDrawItemsRasterOnly(drawContext, draws);
-        if(this.finishTiming){
-            this.timing.value().finishTiming(commands);
-            this.timing.reset();
+        materialSystem.drawRecorder().renderComputeMaterialPassDrawItemsRasterOnly(drawContext, draws);
+        if(finishTiming){
+            timing.value().finishTiming(commands);
+            timing.reset();
         }
         commands.endRenderPass();
     }
     return true;
 }
 
-b8 AvboitRasterPassTaskPayload::record(mut CommandList commands, in GpuTaskRecordContext context)const{
+b8 AvboitRasterPassTaskPayload::record(mut CommandList commands)const{
     if((this.computeEmulationOutputStatesGraphOwned || this.csgComputeEmulationOutputStatesGraphOwned) && !this.generatedGeometryReused && !this.computeEmulationTiming.has_value())
         return false;
-    GpuTimingTicketRecordingScope recording(this.timingTicket);
     if(!this.hasTransparentRenderers)
         return true;
     if(!this.phasePrepared || !this.snapshot.captured)
         return false;
     this.avboitSystem.renderPreparedGraphPass(commands, this.targets, this.pass, this.snapshot, this.csgResources,
-        this.frameBindings, this.materialFrameStatesGraphOwned, this.materialGeometryStatesGraphOwned,
-        this.computeEmulationOutputStatesGraphOwned, this.csgComputeEmulationOutputStatesGraphOwned, this.generatedGeometryReused, this.computeEmulationTiming);
+        this.frameBindings, this.computeEmulationOutputStatesGraphOwned, this.csgComputeEmulationOutputStatesGraphOwned, this.generatedGeometryReused, this.computeEmulationTiming);
     return true;
 }
 

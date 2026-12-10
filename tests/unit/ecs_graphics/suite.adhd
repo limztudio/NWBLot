@@ -30,7 +30,7 @@
 #include <impl/ecs_render/material/task_graph_opaque_compute_emulation_plan.adhd>
 #include <impl/ecs_render/avboit/avboit_refraction_capture_tasks.adhd>
 #include <impl/ecs_render/shadow/rt_shadow_prepare_uploads_and_context.adhd>
-#include <impl/ecs_render/material/csg_shader_variant_builder.adhd>
+#include <impl/assets_shader/cook_types.adhd>
 #include <impl/ecs_render/material/task_graph_opaque_compute_emulation_plan.adhd>
 #include <impl/ecs_render/mesh/instance_gpu_data.adhd>
 #include <impl/ecs_render/mesh/mesh_geometry_buffer_policy.adhd>
@@ -66,7 +66,7 @@ const usize s_SuiteSharedPhaseTaskCapacity = s_SharedComputeEmulationMaximumPhas
 const usize s_SuiteSupportedSharedPhaseCount = s_SharedComputeEmulationMinimumDrawCount * s_SharedComputeEmulationPhasesPerDraw;
 const usize s_MeshletLocalVertexRefBytes = size_of<MeshletLocalVertexRef>();
 const u32 s_SuiteRtMaterialFlagTransparent = s_ShaderRtInstanceMaterialFlagTransparent;
-const usize s_SuiteCsgRangeMembershipOffset = s_ShaderCsgRayContextBytes + offset_of<CsgShadowReceiverRangeGpu>(solidTriangleWordOffset);
+const usize s_SuiteCsgRangeMembershipOffset = size_of<NwbCsgRayContextHeader>() + offset_of<CsgShadowReceiverRangeGpu>(solidTriangleWordOffset);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -116,6 +116,8 @@ class FrameCacheRuntimeProvider : IRuntimeMeshProvider{
     }
     public b8 hasRuntimeMeshBinding(in EntityID entity)const override{ return this.attached && entity == this.receiver; }
     public void markLiveRuntimeMeshes(mut RuntimeMeshRequestSet requests)override{}
+    public b8 prepareFrameGraphWork()override{ return true; }
+    public Expected<Optional<GpuTaskId>> declareFrameGraphTasks(mut GpuTaskGraph graph)override{ return Optional<GpuTaskId>(); }
 }
 
 class CsgShadowSnapshotContext{
@@ -205,8 +207,6 @@ CsgShadowReceiverInput MakeCsgReceiverInput(in EntityID entity){
 b8 RegisterCustomCsgShape(mut CsgShadowSnapshotContext context, in Name name){
     CsgShapeTypeDesc desc;
     desc.name = name;
-    desc.shaderModule = s_EcsCaseTestsCsgShadowEvaluator;
-    desc.shaderModuleInclude = "tests/csg_shadow/evaluator.adhd";
     desc.boundsCallback = lambda[](in MatrixSingle shapeToWorld, in Span<u8> parameters) -> Expected<CsgShapeBounds>{
         if(!parameters.empty())
             return MakeUnexpected(Failure());
@@ -254,7 +254,7 @@ class SuiteCsgClipWorkBounds{
 }
 
 Expected<SuiteCsgClipWorkBounds> ResolveSuiteCsgClipWorkBounds(in CsgShapeRegistry shapeRegistry, in CsgShapeTypeInfo shapeType, in MatrixSingle shapeToWorld, in Span<u8> parameterBytes, in SuiteCsgClipWorkBounds receiverBounds){
-    if(!CsgClipCutterRequiresShapeBounds(receiverBounds.valid, shapeType.desc.shaderModule != s_NameNone, shapeType.desc.name))
+    if(!CsgClipCutterRequiresShapeBounds(receiverBounds.valid, shapeType.desc.name))
         return SuiteCsgClipWorkBounds();
 
     const auto cutterBounds = shapeRegistry.buildShapeBounds(shapeType.id, shapeToWorld, parameterBytes);
@@ -959,14 +959,26 @@ void VerifyAvboitComputeEmulationValidator_RejectsStrayAndOversizedSharedPhases(
     EXPECT_FALSE(IsAvboitSharedComputeEmulationChainValid(context.plan, shortTasks, s_SuiteSupportedSharedPhaseCount, emptyTask, tasks[0u], tasks[0u], graphicsQueue, graphicsQueue));
 }
 
-void VerifyCsgShaderVariantBuilderTests_RejectsMalformedSegmentsAndEmptyAssignmentValues(){
-    const CsgShaderVariantBuilder builder = CsgShaderVariantBuilder();
-    EXPECT_FALSE(builder.findDefineAssignment("default", "MODE", "default").has_value());
-    EXPECT_FALSE(builder.findDefineAssignment("BROKEN;MODE=1", "MODE", "default").has_value());
-    EXPECT_FALSE(builder.findDefineAssignment("MODE=;OTHER=2", "MODE", "default").has_value());
-    const Expected<StringView> found = builder.findDefineAssignment("FIRST=0;MODE=1;OTHER=2", "MODE", "default");
-    ASSERT_TRUE(found.has_value());
-    EXPECT_EQ(found.value(), "MODE=1");
+void VerifyShaderVariantWithDefineTests_ComposesSortsReplacesAndRejectsInvalidVariants(){
+    const Expected<String> fromDefault = BuildShaderVariantWithDefine("default", s_CsgEnabledDefineName, "1");
+    ASSERT_TRUE(fromDefault.has_value());
+    EXPECT_EQ(fromDefault.value(), "NWB_CSG_ENABLED=1");
+
+    EXPECT_FALSE(BuildShaderVariantWithDefine("", "MODE", "1").has_value());
+    EXPECT_FALSE(BuildShaderVariantWithDefine("default", "", "1").has_value());
+    EXPECT_FALSE(BuildShaderVariantWithDefine("default", "MODE", "").has_value());
+    EXPECT_FALSE(BuildShaderVariantWithDefine("BROKEN;MODE=1", "OTHER", "2").has_value());
+    EXPECT_FALSE(BuildShaderVariantWithDefine("MODE=;OTHER=2", "EXTRA", "3").has_value());
+    EXPECT_FALSE(BuildShaderVariantWithDefine("MODE=1;", "OTHER", "2").has_value());
+    EXPECT_FALSE(BuildShaderVariantWithDefine("MODE=0;MODE=1", "OTHER", "2").has_value());
+
+    const Expected<String> inserted = BuildShaderVariantWithDefine("Z=2;A=1", "M", "3");
+    ASSERT_TRUE(inserted.has_value());
+    EXPECT_EQ(inserted.value(), "A=1;M=3;Z=2");
+
+    const Expected<String> replaced = BuildShaderVariantWithDefine("A=1;NWB_CSG_ENABLED=0;Z=2", s_CsgEnabledDefineName, "1");
+    ASSERT_TRUE(replaced.has_value());
+    EXPECT_EQ(replaced.value(), "A=1;NWB_CSG_ENABLED=1;Z=2");
 }
 
 void VerifyCsgShadowSnapshot_EmptyAndDisabledReceiversKeepTheZeroCsgPath(){
@@ -1183,11 +1195,11 @@ void VerifyCsgShadowSnapshot_HardwareRootExclusionAndDisabledReceiversClearCaptu
     SuiteBeginLightSpaceCsgGather(state, context, 1u, true);
     SuiteAppendIdentityCsgReceiver(state, receiver, mesh);
     ASSERT_TRUE(SuiteFinishLightSpaceCsgGather(context, state));
-    EXPECT_EQ(state.instances[0u].meshRootSlot, u32.max);
+    EXPECT_EQ(state.instances[0u].meshRoot.slot, u32.max);
     SuiteBeginLightSpaceCsgGather(state, context, 1u, false);
     SuiteAppendIdentityCsgReceiver(state, receiver, mesh);
     ASSERT_TRUE(SuiteFinishLightSpaceCsgGather(context, state));
-    EXPECT_EQ(state.instances[0u].meshRootSlot, softwareRootSlot);
+    EXPECT_EQ(state.instances[0u].meshRoot.slot, softwareRootSlot);
 
     context.testWorld.world.entity(cutter).getComponent<CsgCutterComponent>().active = false;
     SuiteBeginLightSpaceCsgGather(state, context, 1u, false);
@@ -1383,7 +1395,7 @@ void VerifyCsgShadowSnapshot_CaptureReuseRefreshesForContentTopologyMembershipAn
         materials[0u].surfaceDispatchId = 5u;
     });
     ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut materials]() -> void{
-        materials[0u].positionSlot = 9u;
+        materials[0u].positions = GpuBuffer<f32x3u>(9u);
     });
     ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut materials]() -> void{
         materials[0u].flags = s_SuiteRtMaterialFlagTransparent;
@@ -1631,8 +1643,6 @@ void VerifyEcsGraphics_CsgCutterWorkBoundsKeepUnknownReceiverFallbacksAndResetPr
     shape = foundShape4.value();
     CsgShapeTypeDesc custom = shape.desc;
     custom.name = s_EcsCaseTestsCsgFiniteCustomCutter;
-    custom.shaderModule = s_EcsCaseTestsCsgFiniteCustomCutterEval;
-    custom.shaderModuleInclude = "tests/csg/finite_custom_cutter_eval.adhd";
     const Expected<u32> customId = registry.registerShapeType(custom);
     ASSERT_TRUE(customId.has_value());
     const Expected<CsgShapeTypeInfo> foundShape5 = registry.findShapeType(customId.value());
@@ -1921,7 +1931,7 @@ NWB_ADHD_GTEST(ComputeEmulationOutputResourceSet, EmptyPlansFailWithoutImporting
 
 NWB_ADHD_GTEST(AvboitComputeEmulationValidator, RejectsStrayAndOversizedSharedPhases, VerifyAvboitComputeEmulationValidator_RejectsStrayAndOversizedSharedPhases)
 
-NWB_ADHD_GTEST(CsgShaderVariantBuilderTests, RejectsMalformedSegmentsAndEmptyAssignmentValues, VerifyCsgShaderVariantBuilderTests_RejectsMalformedSegmentsAndEmptyAssignmentValues)
+NWB_ADHD_GTEST(ShaderVariantWithDefineTests, ComposesSortsReplacesAndRejectsInvalidVariants, VerifyShaderVariantWithDefineTests_ComposesSortsReplacesAndRejectsInvalidVariants)
 
 NWB_ADHD_GTEST(CsgShadowSnapshot, EmptyAndDisabledReceiversKeepTheZeroCsgPath, VerifyCsgShadowSnapshot_EmptyAndDisabledReceiversKeepTheZeroCsgPath)
 

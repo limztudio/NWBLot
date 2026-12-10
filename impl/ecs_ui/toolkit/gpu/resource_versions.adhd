@@ -14,17 +14,6 @@
 
 type GpuVersion<T> = Shared<T>;
 
-u64 PackUiOutputFramebufferKey(in FramebufferInfo info){
-    u64 color0 = cast<u64>(Format::UNKNOWN);
-    if(!info.colorFormats.empty())
-        color0 = cast<u64>(info.colorFormats[0u]);
-    const u64 count = cast<u64>(info.colorFormats.size()) & 0xffu;
-    const u64 depth = cast<u64>(info.depthFormat) & 0xffu;
-    const u64 samples = cast<u64>(info.sampleCount) & 0xffffu;
-    const u64 quality = cast<u64>(info.sampleQuality) & 0xffffu;
-    return (color0 & 0xffu) | (count << 8u) | (depth << 16u) | (samples << 24u) | (quality << 40u);
-}
-
 class GpuPageVersion<TPage> : NoCopy{
     private mut GraphicsRuntime m_graphics;
     public TPage m_page;
@@ -96,8 +85,6 @@ class GpuTargetVersion : NoCopy{
 class GpuSharedResources : NoCopy{
     private mut GraphicsRuntime m_graphics;
     public GpuGraphicsPipelineCache m_pipelineCache;
-    public ShaderHandle m_outputVertexShader;
-    public ShaderHandle m_outputPixelShader;
     public GpuOwnedSampler<GpuSampler> m_sampler;
     public b8 m_loggedRasterReplayActive = false;
 
@@ -124,28 +111,11 @@ class GpuSharedResources : NoCopy{
             GpuShaderId(UiOutputPipeline, "vertex"),
             GpuShaderId(UiOutputPipeline, "fragment"),
             s_DefaultVariant,
-            PackUiOutputFramebufferKey(info)
+            CombinePipelineStateKeyWithFramebuffer(GpuPipelineStateKey(UiOutputPipeline), info)
         );
     }
 }
 
-
-class GpuTargetReadyTask{
-    public GpuVersion<GpuTargetVersion> target;
-    public GpuGraphResourceId color;
-
-    public GpuTaskCommandRequirements commandRequirements()const{
-        GpuTaskCommandRequirements requirements;
-        requirements.requiredCapabilities = GpuQueueCapability::Graphics;
-        requirements.requiresPrimaryGraphicsQueue = true;
-        return requirements;
-    }
-    public b8 record(mut CommandList commands, in GpuTaskRecordContext context)const{
-        in RhiTexture expected = this.target.deref().m_color.texture.deref();
-        return VisitGpuTaskTexture(context.declarations, this.color, lambda[in expected](mut RhiTexture texture) -> b8{ return SameAddress(texture, expected); })
-            && !commands.commandRecordingFailed();
-    }
-}
 
 Expected<GpuTaskId> DeclareGpuTargetInitialization(in GpuVersion<GpuTargetVersion> target, mut GpuTaskGraph graph){
     GpuGraphResourceDesc colorDesc;
@@ -164,25 +134,7 @@ Expected<GpuTaskId> DeclareGpuTargetInitialization(in GpuVersion<GpuTargetVersio
     GpuClearTextureTaskDesc clear;
     clear.destination = color.value();
     clear.valueType = GpuClearTextureTaskValueType::Float;
-    const Expected<GpuTaskId> cleared = graph.addClearTextureTask(clearTask, clear);
-    if(!cleared.has_value())
-        return MakeUnexpected(Failure());
-
-    Array<GpuTaskResourceUse, 1u> uses;
-    uses[0u].resource = color.value();
-    uses[0u].requiredState = ResourceStates::ShaderResource;
-    uses[0u].access = GpuTaskResourceAccess::Read;
-    Array<GpuTaskId, 1u> dependencies;
-    dependencies[0u] = cleared.value();
-    GpuTaskDesc ready;
-    ready.setIdentity(s_GpuTargetInitReadyTaskName);
-    ready.setMarkerLabel(s_GpuTargetInitReadyMarkerLabel);
-    ready.setDependencies(Span<GpuTaskId>(dependencies));
-    ready.setResourceUses(Span<GpuTaskResourceUse>(uses));
-    GpuTargetReadyTask payload;
-    payload.target = target;
-    payload.color = color.value();
-    return graph.addPayloadTask(ready, payload);
+    return graph.addClearTextureTask(clearTask, clear);
 }
 
 Expected<GpuVersion<GpuTargetVersion>> CreateGpuTargetNamed(in SharedPool versions, mut GraphicsRuntime graphics, in u32 width, in u32 height, in Name textureName){

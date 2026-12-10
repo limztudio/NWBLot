@@ -5,7 +5,10 @@
 #include "scheduler.h"
 
 #include "packet_runtime_internal.h"
+#include "scheduler_submission_bindings.h"
 #include "task_graph.h"
+
+#include <core/graphics/backend_selection/backend.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -101,13 +104,41 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
     if(&recorder.m_device != &device())
         return false;
 
+    GpuTaskSubmissionDetail::TaskCompletionBindings completionBindings(scratchArena);
+    struct UnattachedCompletionBindingsGuard final : NoCopy{
+        CpuTaskScheduler& cpuScheduler;
+        Span<const GpuTaskGraphTaskCompletionBinding> rawBindings;
+        GpuTaskSubmissionDetail::TaskCompletionBindings* resolvedBindings = nullptr;
+
+        UnattachedCompletionBindingsGuard(CpuTaskScheduler& inScheduler, const Span<const GpuTaskGraphTaskCompletionBinding> inRawBindings)noexcept
+            : cpuScheduler(inScheduler)
+            , rawBindings(inRawBindings)
+        {}
+        ~UnattachedCompletionBindingsGuard()noexcept{
+            if(resolvedBindings){
+                resolvedBindings->cancelUnattached(cpuScheduler);
+                return;
+            }
+            if(!rawBindings.data())
+                return;
+            const u64 domainIdentity = cpuScheduler.domainIdentity();
+            for(const GpuTaskGraphTaskCompletionBinding& binding : rawBindings){
+                if(binding.completionTask.valid() && binding.completionTask.domainIdentity == domainIdentity)
+                    (void)cpuScheduler.completeExternalTask(binding.completionTask, true);
+            }
+        }
+    };
+    UnattachedCompletionBindingsGuard completionGuard(
+        device().getCpuScheduler(),
+        Span<const GpuTaskGraphTaskCompletionBinding>(desc.taskCompletionBindings, desc.taskCompletionBindingCount)
+    );
+
     CompositeSubmissionOperationScope compositeScope(graph, transaction, compiledGraph, recordedGraph, outFailedPacket);
     if(!compositeScope.valid())
         return false;
     const GpuCompiledGraph::ReadView& planAccess = compositeScope.planAccess();
     const GpuRecordedGraph::ArtifactOperation& artifactOperation = compositeScope.artifactOperation();
 
-    GpuTaskSubmissionDetail::TaskCallbackBindings<GpuTaskGraphTaskRecordedCallback> recordedCallbacks(scratchArena);
     GpuTaskGraph::DeclarationReadView declarationAccess = GpuTaskGraph::DeclarationReadView::TryAcquire(graph);
     GpuSubmissionPacketRange normalRange;
     GpuSubmissionPacketId failedPacket;
@@ -126,44 +157,26 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
             (desc.taskTimingTicketCount != 0u && !desc.taskTimingTickets)
             || (desc.taskAcceptedCallbackCount != 0u && !desc.taskAcceptedCallbacks)
             || (desc.taskSubmissionHookCount != 0u && !desc.taskSubmissionHooks)
-            || !recordedCallbacks.resolve(declarationAccess, planAccess, normalRange, desc.taskRecordedCallbacks, desc.taskRecordedCallbackCount)
+            || (desc.taskCompletionBindingCount != 0u && !desc.taskCompletionBindings)
+            || !completionBindings.resolve(
+                declarationAccess,
+                planAccess,
+                normalRange,
+                device().getCpuScheduler().domainIdentity(),
+                Span<const GpuTaskGraphTaskCompletionBinding>(desc.taskCompletionBindings, desc.taskCompletionBindingCount)
+            )
         )
             return false;
+        completionGuard.resolvedBindings = &completionBindings;
 
         if(!prepareRecordingAttemptAndBindTransactionWithinSubmissionOperation(compiledGraph, normalRange.first, artifactOperation, declarationAccess, planAccess, recorder.m_timingRecorder, graph, recordedGraph, transaction))
             return false;
     }
 
-    if(!recordPacketRange(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, recorder, normalRange, desc.readyFrontierScheduler, scratchArena, recordedGraph, desc.commandIrCapture, &failedPacket, recordedCallbacks.empty())){
+    if(!recordPacketRange(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, recorder, normalRange, desc.readyFrontierScheduler, scratchArena, recordedGraph, desc.commandIrCapture, &failedPacket)){
         if(outFailedPacket)
             *outFailedPacket = failedPacket;
         return false;
-    }
-
-    if(!recordedCallbacks.empty()){
-        const usize normalRangeEnd = static_cast<usize>(normalRange.first.index) + normalRange.packetCount;
-        for(usize packetIndex = normalRange.first.index; packetIndex < normalRangeEnd; ++packetIndex){
-            const GpuSubmissionPacketId packet = planAccess.packetIdAt(packetIndex);
-            compositeScope.setFailedPacket(packet);
-            const GpuCompiledPacketView packetView = planAccess.packet(packet);
-            if(!packetView.valid()){
-                if(outFailedPacket)
-                    *outFailedPacket = packet;
-                return false;
-            }
-            const GpuSubmissionPacket& packetPlan = *packetView.plan;
-            const GpuTaskId* const tasks = packetView.tasks;
-
-            for(u32 taskIndex = 0u; taskIndex < packetPlan.taskCount; ++taskIndex){
-                const GpuTaskId task = tasks[taskIndex];
-                const GpuTaskGraphTaskRecordedCallback* const callback = recordedCallbacks.find(task);
-                if(!callback || callback->invoke(callback->context, recordedGraph.packetStateSeed(packet, artifactOperation)))
-                    continue;
-                if(outFailedPacket)
-                    *outFailedPacket = packet;
-                return false;
-            }
-        }
     }
 
     if(!submitPacketRangeWithinSubmissionOperation(
@@ -176,6 +189,7 @@ b8 GpuTaskScheduler::submitGraphWithinDeviceOperation(
         Span<const GpuTaskGraphTaskTimingTicket>(desc.taskTimingTickets, desc.taskTimingTicketCount),
         Span<const GpuTaskGraphTaskAcceptedCallback>(desc.taskAcceptedCallbacks, desc.taskAcceptedCallbackCount),
         Span<const GpuTaskGraphTaskSubmissionHook>(desc.taskSubmissionHooks, desc.taskSubmissionHookCount),
+        &completionBindings,
         scratchArena,
         graph,
         transaction,
@@ -249,7 +263,7 @@ b8 GpuTaskScheduler::recordAndSubmitAcceptedFrontierTask(
         return false;
     }
 
-    return recordAndSubmitTaskWithinSubmissionOperation(compiledGraph, planAccess, artifactOperation, recorder, task, nullptr, nullptr, scratchArena, graph, recordedGraph, transaction, outFailedPacket);
+    return recordAndSubmitTaskWithinSubmissionOperation(compiledGraph, planAccess, artifactOperation, recorder, task, nullptr, scratchArena, graph, recordedGraph, transaction, outFailedPacket);
 }
 
 
@@ -257,7 +271,6 @@ b8 GpuTaskScheduler::recordAndSubmitTask(
     const GpuCompiledGraph& compiledGraph,
     const GpuNativePacketRecorder& recorder,
     const GpuTaskId task,
-    const GpuTaskGraphTaskRecordedCallback* const recordedCallback,
     const GpuTaskGraphTaskAcceptedCallback* const acceptedCallback,
     Alloc::ScratchArena& scratchArena,
     GpuTaskGraph& graph,
@@ -288,7 +301,7 @@ b8 GpuTaskScheduler::recordAndSubmitTask(
             return false;
     }
 
-    return recordAndSubmitTaskWithinSubmissionOperation(compiledGraph, planAccess, artifactOperation, recorder, task, recordedCallback, acceptedCallback, scratchArena, graph, recordedGraph, transaction, outFailedPacket);
+    return recordAndSubmitTaskWithinSubmissionOperation(compiledGraph, planAccess, artifactOperation, recorder, task, acceptedCallback, scratchArena, graph, recordedGraph, transaction, outFailedPacket);
 }
 
 
@@ -304,12 +317,11 @@ b8 GpuTaskScheduler::recordPacketRange(
     Alloc::ScratchArena& scratchArena,
     GpuRecordedGraph& recordedGraph,
     GpuCommandIrCapture* const commandIrCapture,
-    GpuSubmissionPacketId* const outFailedPacket,
-    const b8 allowStateSeedElision
+    GpuSubmissionPacketId* const outFailedPacket
 )const{
     return readyFrontierScheduler
-        ? recorder.recordPacketRangeInReadyFrontiersWithAccess(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, range, *readyFrontierScheduler, scratchArena, recordedGraph, outFailedPacket, commandIrCapture, true, allowStateSeedElision)
-        : recorder.recordPacketRangeInCompileOrderWithAccess(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, range, scratchArena, recordedGraph, outFailedPacket, commandIrCapture, true, allowStateSeedElision)
+        ? recorder.recordPacketRangeInReadyFrontiersWithAccess(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, range, *readyFrontierScheduler, scratchArena, recordedGraph, outFailedPacket, commandIrCapture, true)
+        : recorder.recordPacketRangeInCompileOrderWithAccess(graph, declarationAccess, compiledGraph, planAccess, artifactOperation, range, scratchArena, recordedGraph, outFailedPacket, commandIrCapture, true)
     ;
 }
 
@@ -320,7 +332,6 @@ b8 GpuTaskScheduler::recordAndSubmitTaskWithinSubmissionOperation(
     const GpuRecordedGraph::ArtifactOperation& artifactAccess,
     const GpuNativePacketRecorder& recorder,
     const GpuTaskId task,
-    const GpuTaskGraphTaskRecordedCallback* const recordedCallback,
     const GpuTaskGraphTaskAcceptedCallback* const acceptedCallback,
     Alloc::ScratchArena& scratchArena,
     GpuTaskGraph& graph,
@@ -342,23 +353,16 @@ b8 GpuTaskScheduler::recordAndSubmitTaskWithinSubmissionOperation(
     const auto rejectTask = [&]{
         transaction.rejectTaskWithinSubmissionOperation(graph, declarationAccess, compiledGraph, planAccess, task, recordingAttemptGeneration);
     };
-    if((recordedCallback && (!recordedCallback->invoke || recordedCallback->task != task)) || (acceptedCallback && (!acceptedCallback->invoke || acceptedCallback->task != task))){
+    if(acceptedCallback && (!acceptedCallback->invoke || acceptedCallback->task != task)){
         rejectTask();
         return false;
     }
 
     const GpuSubmissionPacketRange taskPacketRange = planAccess.packetRangeForTasks(task, task);
     GpuSubmissionPacketId failedPacket;
-    if(!recorder.recordPacketRangeInCompileOrderWithAccess(graph, declarationAccess, compiledGraph, planAccess, artifactAccess, taskPacketRange, scratchArena, recordedGraph, &failedPacket, nullptr, true, recordedCallback == nullptr)){
+    if(!recorder.recordPacketRangeInCompileOrderWithAccess(graph, declarationAccess, compiledGraph, planAccess, artifactAccess, taskPacketRange, scratchArena, recordedGraph, &failedPacket, nullptr, true)){
         if(outFailedPacket)
             *outFailedPacket = failedPacket;
-        rejectTask();
-        return false;
-    }
-
-    if(recordedCallback && !recordedCallback->invoke(recordedCallback->context, recordedGraph.packetStateSeed(planAccess.packetForTask(task), artifactAccess))){
-        if(outFailedPacket)
-            *outFailedPacket = planAccess.packetForTask(task);
         rejectTask();
         return false;
     }
@@ -373,6 +377,7 @@ b8 GpuTaskScheduler::recordAndSubmitTaskWithinSubmissionOperation(
         {},
         Span<const GpuTaskGraphTaskAcceptedCallback>(acceptedCallback, acceptedCallback ? 1u : 0u),
         {},
+        nullptr,
         scratchArena,
         graph,
         transaction,

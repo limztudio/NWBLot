@@ -90,7 +90,7 @@ class HardwareShadowBoundaryChecks:
                 assert events == [(LIT_APP_STOP, LIT_HEALTHY_BENCHMARK, 17)]
                 events.append((LIT_LOGSERVER_HELPER, shutdown_name))
                 return harness.CAPABILITY_SKIP_LOG
-            with mock.patch.object(module, 'build_launch_environment', return_value={}), mock.patch.object(module, 'launch_logserver', return_value=(logserver, 49152, root, baseline, LIT_LOGSERVER_LOG)), mock.patch.object(module, 'launch_testbed', return_value=app), mock.patch.object(module, 'wait_for_log_message', return_value=harness.CAPABILITY_SKIP_LOG), mock.patch.object(module.CaptureProcessTermination, 'terminate_process', side_effect=terminate) as terminate_mock, mock.patch.object(module, 'shutdown_logserver_and_collect', side_effect=shutdown):
+            with mock.patch.object(module, 'build_launch_environment', return_value={}), mock.patch.object(module, 'launch_logserver', return_value=(logserver, 49152, root, baseline, LIT_LOGSERVER_LOG)), mock.patch.object(module, 'launch_testbed', return_value=app), mock.patch.object(module, 'wait_for_process_log_message', return_value=harness.CAPABILITY_SKIP_LOG), mock.patch.object(module.CaptureProcessTermination, 'terminate_process', side_effect=terminate) as terminate_mock, mock.patch.object(module, 'shutdown_logserver_and_collect', side_effect=shutdown):
                 try:
                     harness.run_single_arm(defaults, harness.LIT_HEALTHY, executable, {}, ('ready',), (), backend)
                 except SmokeFailure as error:
@@ -100,7 +100,7 @@ class HardwareShadowBoundaryChecks:
             assert events == [(LIT_APP_STOP, LIT_HEALTHY_BENCHMARK, 17), (LIT_LOGSERVER_HELPER, harness.LIT_HARDWARE_SHADOW_BENCHMARK_LOGSERVER), (LIT_CLEANUP_NONE, LIT_HEALTHY_BENCHMARK, 17), (LIT_CLEANUP_NONE, harness.LIT_HARDWARE_SHADOW_BENCHMARK_LOGSERVER, None)]
             assert terminate_mock.mock_calls == [mock.call(app, LIT_HEALTHY_BENCHMARK, 17), mock.call(None, LIT_HEALTHY_BENCHMARK, 17), mock.call(None, harness.LIT_HARDWARE_SHADOW_BENCHMARK_LOGSERVER)]
             timing = root / 'timing.txt'
-            timing_symbols = harness.load_name_symbols(None)
+            timing_symbols = harness.load_name_symbols(None, harness.KNOWN_TIMING_SCOPES)
             frame_token = debug_name_hash_token(FRAME_SCOPE)
             visibility_token = debug_name_hash_token(LIT_RENDER_SHADOW_VISIBILITY)
             opaque_token = debug_name_hash_token(OPAQUE_TRACE_SCOPE)
@@ -117,7 +117,7 @@ class HardwareShadowBoundaryChecks:
             capability_log = root / LIT_CAPABILITY_LOG
             capability_log.write_text(harness.CAPABILITY_SKIP_LOG, encoding=harness.LIT_UTF_8)
             running_process = SimpleNamespace(poll=lambda: None)
-            assert harness.wait_for_log_message(running_process, root, {}, LIT_CAPABILITY_LOG, harness.HEALTHY_REQUIRED_LOGS[0], LIT_SELF_TEST_LOG_TIMEOUT_SECONDS, harness.CAPABILITY_SKIP_LOG) == harness.CAPABILITY_SKIP_LOG
+            assert harness.wait_for_process_log_message(running_process, root, {}, LIT_CAPABILITY_LOG, harness.HEALTHY_REQUIRED_LOGS[0], LIT_SELF_TEST_LOG_TIMEOUT_SECONDS, harness.CAPABILITY_SKIP_LOG, poll_seconds=harness.LIT_PROCESS_POLL_SECONDS, ensure_running=harness.ensure_process_running) == harness.CAPABILITY_SKIP_LOG
             healthy_scopes = {name: replace(summary, sample_count=11, positive_sample_count=11) for name, summary in scopes.items()}
             healthy_scopes[FRAME_SCOPE] = ScopeSummary(11, 11, 4.95, 4.95, 4.9, 5.0)
             healthy = RunResult(mode=harness.LIT_HEALTHY, executable=harness.LIT_HEALTHY, timing_file=str(timing), log_file=LIT_HEALTHY_LOG, capture_file=LIT_HEALTHY_BMP, scopes=healthy_scopes, missing_required_log_messages=[], runtime_forbidden_log_messages=[], semantic_forbidden_log_messages=[])

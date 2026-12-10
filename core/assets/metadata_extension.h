@@ -49,6 +49,10 @@ public:
         m_destroy.get()(*m_arena, value);
     }
 
+    [[nodiscard]] DestroyFunction destroyFunction()const noexcept{
+        return m_destroy.get();
+    }
+
 
 private:
     NotNull<AssetArena*> m_arena;

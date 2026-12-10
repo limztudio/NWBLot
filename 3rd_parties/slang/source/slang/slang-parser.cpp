@@ -10342,6 +10342,7 @@ static const SyntaxParseInfo g_parseSyntaxEntries[] = {
     _makeParseModifier("column_major", getSyntaxClass<HLSLColumnMajorLayoutModifier>()),
 
     _makeParseModifier("nointerpolation", getSyntaxClass<HLSLNoInterpolationModifier>()),
+    _makeParseModifier("perprimitive", getSyntaxClass<PerPrimitiveModifier>()),
     _makeParseModifier("noperspective", getSyntaxClass<HLSLNoPerspectiveModifier>()),
     _makeParseModifier("linear", getSyntaxClass<HLSLLinearModifier>()),
     _makeParseModifier("sample", getSyntaxClass<HLSLSampleModifier>()),

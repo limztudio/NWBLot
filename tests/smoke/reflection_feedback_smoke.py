@@ -18,7 +18,7 @@ from reflection_feedback_image_analysis import (
     LIT_ROUGH_FURNACE,
     LIT_FEEDBACK_LONG_MISS,
 )
-from reflection_smoke import DEFAULT_RAY_BUDGET, SmokeFailure, capture_environment
+from reflection_smoke import DEFAULT_RAY_BUDGET, SmokeFailure, capture_environment, run_reflection_capture
 import reflection_feedback_evidence as feedback_evidence
 from reflection_feedback_evidence import (
     ReflectionFeedbackEvidence,
@@ -40,8 +40,6 @@ from reflection_feedback_evidence import (
     LIT_STATISTICS,
 )
 from smoke_capture_suite import (
-    build_window_capture_command,
-    run_window_capture_subprocess,
     sha256_lf,
     sha256_source_files,
     write_evidence_gallery_report,
@@ -109,8 +107,6 @@ def spec_environment(spec):
 
 
 def capture(args, spec):
-    output = args.output_directory / (spec.name + LIT_BMP)
-    log_path = output.with_suffix(LIT_LOG)
     expect_logs = [f"ReflectionSmokeProject: case {spec.case} created", f"ReflectionSmokeProject: reflection mode {spec.mode}",
         LIT_REFLECTION_SCREEN_FEEDBACK_LOG_TEMPLATE.format(v=int(spec.enabled)), LIT_REFLECTION_SCREEN_STEPS_LOG_TEMPLATE.format(v=spec.screen_steps),
         "ReflectionSmokeProject: shutdown", "Reflection resolve: " + ("hardware" if spec.mode == LIT_HYBRID and spec.hardware_budget else "screen-space")]
@@ -124,16 +120,22 @@ def capture(args, spec):
         skip_logs = ()
     else:
         skip_logs = ("ReflectionSmokeProject: hardware unavailable",)
-    command = build_window_capture_command(args, output, frames=1 if spec.diagnostics else max(64, spec.accepted_frames) + 1,
-        log_output=log_path, expect_logs=expect_logs, reject_logs=reject_logs, skip_logs=skip_logs)
-    print(f"Capturing {spec.name}: feedback={spec.enabled}, steps={spec.screen_steps}, budget={spec.hardware_budget}...", flush=True)
-    if run_window_capture_subprocess(command, env=spec_environment(spec), timeout=args.timeout, failure_message=f"{spec.name} capture failed: {{code}}") is None:
+    captured = run_reflection_capture(
+        args,
+        stem=spec.name,
+        env=spec_environment(spec),
+        expect_logs=expect_logs,
+        reject_logs=reject_logs,
+        skip_logs=skip_logs,
+        frames=1 if spec.diagnostics else max(64, spec.accepted_frames) + 1,
+        expected_dimensions=spec.dimensions,
+        dimension_error="feedback readback dimensions do not match the selected native/NPOT preset",
+        message=f"Capturing {spec.name}: feedback={spec.enabled}, steps={spec.screen_steps}, budget={spec.hardware_budget}...",
+        failure_label=f"{spec.name} capture",
+    )
+    if captured is None:
         return None
-    frame = Bmp24Codec.read_bmp_24_rows(output)
-    ReflectionImageAnalysis.validate_frame(frame)
-    if frame[:2] != spec.dimensions:
-        raise SmokeFailure("feedback readback dimensions do not match the selected native/NPOT preset")
-    text = log_path.read_text(encoding=LIT_UTF_8)
+    _frame, text = captured
     if not spec.diagnostics:
         return ReflectionFeedbackEvidence.validate_diagnostics_off(text, spec)
     statistics = ReflectionStatistics.parse_statistics(text)

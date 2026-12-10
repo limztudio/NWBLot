@@ -8,6 +8,7 @@
 #include "type.h"
 #include "span.h"
 #include "atomic.h"
+#include "hash_utils.h"
 #include "termination.h"
 #include "simplemath.h"
 #include "simd/type.h"
@@ -15,13 +16,17 @@
 #include "simd/convert_store.h"
 #include "simd/vector_arithmetic.h"
 #include "simd/vector_compare.h"
+#include "simd/vector_exp_log.h"
 #include "simd/vector_interp.h"
+#include "simd/vector_reciprocal.h"
 #include "simd/vector_rounding.h"
 #include "simd/vector_select.h"
+#include "simd/vector3.h"
 
 #include <atomic>
 #include <bit>
 #include <coroutine>
+#include <cstring>
 #include <new>
 #include <type_traits>
 
@@ -44,6 +49,12 @@ struct GpuSlotHandle{
 
 
 template<typename T>
+struct GpuBuffer : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
 struct GpuSpan{
     using ElementType = T;
 
@@ -58,6 +69,11 @@ struct GpuSpan{
         , count(inCount)
         , byteOffset(inByteOffset)
     {}
+    constexpr GpuSpan(const GpuBuffer<T> inBuffer, const u32 inCount, const u32 inByteOffset = 0u)noexcept
+        : slot(inBuffer.slot)
+        , count(inCount)
+        , byteOffset(inByteOffset)
+    {}
 
 
     [[nodiscard]] constexpr u32 size()const noexcept{ return count; }
@@ -67,42 +83,73 @@ struct GpuSpan{
 };
 
 
-template<typename T>
-struct GpuDualSpan{
-    GpuSpan<T> gpu{};
+template<typename GpuHandleT, typename T>
+struct GpuDualResourceBase{
+    GpuHandleT gpu{};
     Span<T> cpu{};
 
-
-    constexpr GpuDualSpan()noexcept = default;
-    constexpr GpuDualSpan(const GpuSpan<T> inGpu, const Span<T> inCpu)noexcept
+    constexpr GpuDualResourceBase()noexcept = default;
+    constexpr GpuDualResourceBase(const GpuHandleT inGpu, const Span<T> inCpu)noexcept
         : gpu(inGpu)
         , cpu(inCpu)
     {}
-    constexpr GpuDualSpan(const GpuSpan<T> inGpu, T* const inCpuData, const usize inCpuSize)noexcept
+    constexpr GpuDualResourceBase(const GpuHandleT inGpu, T* const inCpuData, const usize inCpuSize)noexcept
         : gpu(inGpu)
         , cpu(inCpuData, inCpuSize)
     {}
     template<typename ContainerT>
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<T>>)
         && requires(ContainerT& c){ Span<T>(c.data(), c.size()); }
-    constexpr GpuDualSpan(const GpuSpan<T> inGpu, ContainerT& inCpuContainer)noexcept
+    constexpr GpuDualResourceBase(const GpuHandleT inGpu, ContainerT& inCpuContainer)noexcept
         : gpu(inGpu)
         , cpu(inCpuContainer.data(), inCpuContainer.size())
     {}
 
-
-    [[nodiscard]] constexpr u32 size()const noexcept{
-        return gpu.valid() ? gpu.count : static_cast<u32>(cpu.size());
-    }
-    [[nodiscard]] constexpr b8 empty()const noexcept{ return size() == 0u; }
     [[nodiscard]] constexpr b8 validGpu()const noexcept{ return gpu.valid(); }
     [[nodiscard]] constexpr b8 validCpu()const noexcept{ return cpu.data() != nullptr; }
 };
 
 
 template<typename T>
-struct GpuBuffer : GpuSlotHandle{
-    using GpuSlotHandle::GpuSlotHandle;
+struct GpuDualSpan : GpuDualResourceBase<GpuSpan<T>, T>{
+    using GpuDualResourceBase<GpuSpan<T>, T>::GpuDualResourceBase;
+
+    [[nodiscard]] constexpr u32 size()const noexcept{
+        return this->gpu.valid() ? this->gpu.count : static_cast<u32>(this->cpu.size());
+    }
+    [[nodiscard]] constexpr b8 empty()const noexcept{ return size() == 0u; }
+};
+
+
+template<typename T>
+struct GpuPtr{
+    using ValueType = T;
+
+    u64 address = 0u;
+
+    constexpr GpuPtr()noexcept = default;
+    explicit constexpr GpuPtr(const u64 addr)noexcept : address(addr){}
+
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return address != 0u; }
+    [[nodiscard]] constexpr u64 raw()const noexcept{ return address; }
+    [[nodiscard]] constexpr GpuPtr<T> byteOffset(const u64 bytes)const noexcept{
+        return GpuPtr<T>(address != 0u ? (address + bytes) : 0u);
+    }
+    [[nodiscard]] constexpr GpuPtr<T> offset(const usize elements)const noexcept{
+        return byteOffset(static_cast<u64>(elements) * static_cast<u64>(sizeof(T)));
+    }
+};
+static_assert(sizeof(GpuPtr<u32>) == 8u && alignof(GpuPtr<u32>) == 8u, "GpuPtr<T> ABI mismatch");
+
+
+template<typename T>
+struct GpuDualBuffer : GpuDualResourceBase<GpuBuffer<T>, T>{
+    using GpuDualResourceBase<GpuBuffer<T>, T>::GpuDualResourceBase;
+
+    [[nodiscard]] constexpr u32 size()const noexcept{
+        return static_cast<u32>(this->cpu.size());
+    }
+    [[nodiscard]] constexpr b8 empty()const noexcept{ return size() == 0u; }
 };
 
 
@@ -155,6 +202,30 @@ struct GpuRWTexture2DArray : GpuSlotHandle{
 
 template<typename T>
 struct GpuTextureCube : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
+struct GpuTexture1D : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
+struct GpuRWTexture1D : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
+struct GpuTexture2DMS : GpuSlotHandle{
+    using GpuSlotHandle::GpuSlotHandle;
+};
+
+
+template<typename T>
+struct GpuTextureCubeArray : GpuSlotHandle{
     using GpuSlotHandle::GpuSlotHandle;
 };
 
@@ -412,7 +483,6 @@ namespace __hidden_gpu_span{
         usize used = 0u;
         usize peakNeeded = 0u;
         u32 depth = 0u;
-        u64 heapFallbacks = 0u;
 
         CpuCoroutineSlabArena()noexcept = default;
         ~CpuCoroutineSlabArena()noexcept{
@@ -431,8 +501,8 @@ namespace __hidden_gpu_span{
                     const usize nextCap = (wanted + (s_SlabAlign - 1u)) & ~(s_SlabAlign - 1u);
                     if(base)
                         ::operator delete(base, std::align_val_t{ s_SlabAlign });
-                    base = static_cast<u8*>(::operator new(nextCap, std::align_val_t{ s_SlabAlign }));
-                    capacity = nextCap;
+                    base = static_cast<u8*>(::operator new(nextCap, std::align_val_t{ s_SlabAlign }, std::nothrow));
+                    capacity = base ? nextCap : 0u;
                 }
                 used = 0u;
                 peakNeeded = 0u;
@@ -447,12 +517,11 @@ namespace __hidden_gpu_span{
         [[nodiscard]] void* allocate(const usize size){
             const usize alignedSize = (size + (s_SlabAlign - 1u)) & ~(s_SlabAlign - 1u);
             peakNeeded += alignedSize;
-            if(base && used + alignedSize <= capacity){
+            if(depth > 0u && base && used + alignedSize <= capacity){
                 void* const ptr = base + used;
                 used += alignedSize;
                 return ptr;
             }
-            ++heapFallbacks;
             return ::operator new(size, std::align_val_t{ s_SlabAlign });
         }
 
@@ -479,10 +548,6 @@ namespace __hidden_gpu_span{
         return s_Slab;
     }
 
-    [[nodiscard]] inline u64 CpuCoroutineHeapFallbackCount()noexcept{
-        return ThreadCoroutineSlab().heapFallbacks;
-    }
-
     struct CpuCoroutineSlabScope final{
         CpuCoroutineSlabArena& arena;
 
@@ -507,20 +572,30 @@ namespace __hidden_gpu_span{
         static constexpr u32 s_MaxDepth = 24u;
         u32 entries[s_MaxDepth]{};
         u8 depth = 0u;
+        u32 overflowDepth = 0u;
+        u64 overflowHash = s_Fnv64OffsetBasis;
 
-        void reset()noexcept{ depth = 0u; }
+        void reset()noexcept{
+            depth = 0u;
+            overflowDepth = 0u;
+            overflowHash = s_Fnv64OffsetBasis;
+        }
 
         [[nodiscard]] CpuWaveKey withSite(const u32 siteId)const noexcept{
             CpuWaveKey k = *this;
-            if(k.depth < s_MaxDepth){
+            if(k.depth < s_MaxDepth && k.overflowDepth == 0u){
                 k.entries[k.depth] = siteId;
                 ++k.depth;
+            }
+            else{
+                ++k.overflowDepth;
+                k.overflowHash = UpdateFnv64U32LittleEndian(k.overflowHash, siteId);
             }
             return k;
         }
 
         [[nodiscard]] bool operator==(const CpuWaveKey& rhs)const noexcept{
-            if(depth != rhs.depth)
+            if(depth != rhs.depth || overflowDepth != rhs.overflowDepth || overflowHash != rhs.overflowHash)
                 return false;
             for(u8 i = 0u; i < depth; ++i){
                 if(entries[i] != rhs.entries[i])
@@ -535,26 +610,39 @@ namespace __hidden_gpu_span{
                 if(entries[i] != rhs.entries[i])
                     return entries[i] < rhs.entries[i];
             }
-            return depth < rhs.depth;
+            if(depth != rhs.depth)
+                return depth < rhs.depth;
+            if(overflowDepth != rhs.overflowDepth)
+                return overflowDepth < rhs.overflowDepth;
+            return overflowHash < rhs.overflowHash;
         }
     };
 
     struct CpuWaveScopeGuard final{
         CpuWaveKey& key;
-        b8 pushed = false;
+        u8 prevDepth = 0u;
+        u32 prevOverflowDepth = 0u;
+        u64 prevOverflowHash = s_Fnv64OffsetBasis;
 
         CpuWaveScopeGuard(CpuWaveKey& inKey, const u32 siteId)noexcept
             : key(inKey)
+            , prevDepth(inKey.depth)
+            , prevOverflowDepth(inKey.overflowDepth)
+            , prevOverflowHash(inKey.overflowHash)
         {
-            if(key.depth < CpuWaveKey::s_MaxDepth){
+            if(key.depth < CpuWaveKey::s_MaxDepth && key.overflowDepth == 0u){
                 key.entries[key.depth] = siteId;
                 ++key.depth;
-                pushed = true;
+            }
+            else{
+                ++key.overflowDepth;
+                key.overflowHash = UpdateFnv64U32LittleEndian(key.overflowHash, siteId);
             }
         }
         ~CpuWaveScopeGuard()noexcept{
-            if(pushed)
-                --key.depth;
+            key.depth = prevDepth;
+            key.overflowDepth = prevOverflowDepth;
+            key.overflowHash = prevOverflowHash;
         }
         CpuWaveScopeGuard(const CpuWaveScopeGuard&) = delete;
         CpuWaveScopeGuard& operator=(const CpuWaveScopeGuard&) = delete;
@@ -562,31 +650,54 @@ namespace __hidden_gpu_span{
 
     struct CpuWaveLoopGuard final{
         CpuWaveKey& key;
+        u8 prevDepth = 0u;
+        u32 prevOverflowDepth = 0u;
+        u64 prevOverflowHash = s_Fnv64OffsetBasis;
+        u64 overflowBaseHash = s_Fnv64OffsetBasis;
+        u32 overflowIter = 0u;
         u8 iterIndex = 0u;
-        u8 pushedCount = 0u;
+        b8 hasEntryIter = false;
 
         CpuWaveLoopGuard(CpuWaveKey& inKey, const u32 siteId, const u32 initialIter = 0u)noexcept
             : key(inKey)
+            , prevDepth(inKey.depth)
+            , prevOverflowDepth(inKey.overflowDepth)
+            , prevOverflowHash(inKey.overflowHash)
         {
-            if(key.depth + 2u <= CpuWaveKey::s_MaxDepth){
+            if(key.depth + 2u <= CpuWaveKey::s_MaxDepth && key.overflowDepth == 0u){
                 key.entries[key.depth] = siteId;
                 iterIndex = static_cast<u8>(key.depth + 1u);
                 key.entries[iterIndex] = initialIter;
                 key.depth = static_cast<u8>(key.depth + 2u);
-                pushedCount = 2u;
+                hasEntryIter = true;
             }
-            else if(key.depth < CpuWaveKey::s_MaxDepth){
+            else if(key.depth < CpuWaveKey::s_MaxDepth && key.overflowDepth == 0u){
                 key.entries[key.depth] = siteId;
                 ++key.depth;
-                pushedCount = 1u;
+                overflowBaseHash = key.overflowHash;
+                overflowIter = initialIter;
+                key.overflowDepth = 1u;
+                key.overflowHash = UpdateFnv64U32LittleEndian(overflowBaseHash, overflowIter);
+            }
+            else{
+                overflowBaseHash = UpdateFnv64U32LittleEndian(key.overflowHash, siteId);
+                overflowIter = initialIter;
+                key.overflowDepth += 2u;
+                key.overflowHash = UpdateFnv64U32LittleEndian(overflowBaseHash, overflowIter);
             }
         }
         ~CpuWaveLoopGuard()noexcept{
-            key.depth = static_cast<u8>(key.depth - pushedCount);
+            key.depth = prevDepth;
+            key.overflowDepth = prevOverflowDepth;
+            key.overflowHash = prevOverflowHash;
         }
         [[nodiscard]] b8 advanceAndContinue()noexcept{
-            if(pushedCount == 2u)
+            if(hasEntryIter)
                 ++key.entries[iterIndex];
+            else{
+                ++overflowIter;
+                key.overflowHash = UpdateFnv64U32LittleEndian(overflowBaseHash, overflowIter);
+            }
             return true;
         }
         CpuWaveLoopGuard(const CpuWaveLoopGuard&) = delete;
@@ -680,39 +791,36 @@ namespace __hidden_gpu_span{
         }
     };
 
-    template<typename RetT, typename WaveMask>
-    struct CpuHelperTask final{
-        struct FinalAwaiter final{
-            bool await_ready()const noexcept{ return false; }
-            template<typename PromiseT>
-            ::std::coroutine_handle<> await_suspend(::std::coroutine_handle<PromiseT> h)const noexcept{
-                auto& s = h.promise().__adhd_state;
-                const CpuActiveCoro<WaveMask> parent = s.parent;
-                if(s.activeSlot)
-                    *s.activeSlot = parent;
-                return parent.rawHandle ? ::std::coroutine_handle<>::from_address(parent.rawHandle) : ::std::noop_coroutine();
-            }
-            void await_resume()const noexcept{}
-        };
+    template<typename WaveMask>
+    struct CpuHelperFinalAwaiter final{
+        bool await_ready()const noexcept{ return false; }
+        template<typename PromiseT>
+        ::std::coroutine_handle<> await_suspend(::std::coroutine_handle<PromiseT> h)const noexcept{
+            auto& s = h.promise().__adhd_state;
+            const CpuActiveCoro<WaveMask> parent = s.parent;
+            if(s.activeSlot)
+                *s.activeSlot = parent;
+            return parent.rawHandle ? ::std::coroutine_handle<>::from_address(parent.rawHandle) : ::std::noop_coroutine();
+        }
+        void await_resume()const noexcept{}
+    };
 
-        struct promise_type final : CpuSlabPromiseAlloc{
-            CpuPromiseState<WaveMask> __adhd_state{};
-            RetT value{};
+    template<typename WaveMask>
+    struct CpuHelperPromiseBase : CpuSlabPromiseAlloc{
+        CpuPromiseState<WaveMask> __adhd_state{};
 
-            CpuHelperTask get_return_object()noexcept{
-                return CpuHelperTask{ ::std::coroutine_handle<promise_type>::from_promise(*this) };
-            }
-            ::std::suspend_always initial_suspend()const noexcept{ return {}; }
-            FinalAwaiter final_suspend()const noexcept{ return {}; }
-            void return_value(RetT v)noexcept(std::is_nothrow_move_constructible_v<RetT>){ value = static_cast<RetT&&>(v); }
-            [[noreturn]] void unhandled_exception()const noexcept{ TerminateInvariant(); }
-        };
+        ::std::suspend_always initial_suspend()const noexcept{ return {}; }
+        CpuHelperFinalAwaiter<WaveMask> final_suspend()const noexcept{ return {}; }
+        [[noreturn]] void unhandled_exception()const noexcept{ TerminateInvariant(); }
+    };
 
-        ::std::coroutine_handle<promise_type> handle{};
-        constexpr CpuHelperTask()noexcept = default;
-        explicit CpuHelperTask(::std::coroutine_handle<promise_type> h)noexcept : handle(h){}
-        CpuHelperTask(CpuHelperTask&& o)noexcept : handle(o.handle){ o.handle = {}; }
-        CpuHelperTask& operator=(CpuHelperTask&& o)noexcept{
+    template<typename PromiseT, typename WaveMask>
+    struct CpuHelperTaskBase{
+        ::std::coroutine_handle<PromiseT> handle{};
+        constexpr CpuHelperTaskBase()noexcept = default;
+        explicit CpuHelperTaskBase(::std::coroutine_handle<PromiseT> h)noexcept : handle(h){}
+        CpuHelperTaskBase(CpuHelperTaskBase&& o)noexcept : handle(o.handle){ o.handle = {}; }
+        CpuHelperTaskBase& operator=(CpuHelperTaskBase&& o)noexcept{
             if(this != &o){
                 if(handle) handle.destroy();
                 handle = o.handle;
@@ -720,13 +828,13 @@ namespace __hidden_gpu_span{
             }
             return *this;
         }
-        CpuHelperTask(const CpuHelperTask&) = delete;
-        CpuHelperTask& operator=(const CpuHelperTask&) = delete;
-        ~CpuHelperTask()noexcept{ if(handle) handle.destroy(); }
+        CpuHelperTaskBase(const CpuHelperTaskBase&) = delete;
+        CpuHelperTaskBase& operator=(const CpuHelperTaskBase&) = delete;
+        ~CpuHelperTaskBase()noexcept{ if(handle) handle.destroy(); }
 
         bool await_ready()const noexcept{ return false; }
         template<typename CallerPromiseT>
-        ::std::coroutine_handle<promise_type> await_suspend(::std::coroutine_handle<CallerPromiseT> caller)const noexcept{
+        ::std::coroutine_handle<PromiseT> await_suspend(::std::coroutine_handle<CallerPromiseT> caller)const noexcept{
             auto& hs = handle.promise().__adhd_state;
             hs.parent = MakeActiveCoro<WaveMask>(caller);
             hs.activeSlot = caller.promise().__adhd_state.activeSlot;
@@ -734,66 +842,52 @@ namespace __hidden_gpu_span{
                 *hs.activeSlot = MakeActiveCoro<WaveMask>(handle);
             return handle;
         }
+    };
+
+    template<typename RetT, typename WaveMask>
+    struct CpuHelperTask;
+
+    template<typename RetT, typename WaveMask>
+    struct CpuHelperPromise final : CpuHelperPromiseBase<WaveMask>{
+        RetT value{};
+
+        CpuHelperTask<RetT, WaveMask> get_return_object()noexcept;
+        void return_value(RetT v)noexcept(std::is_nothrow_move_constructible_v<RetT>){ value = static_cast<RetT&&>(v); }
+    };
+
+    template<typename WaveMask>
+    struct CpuHelperPromise<void, WaveMask> final : CpuHelperPromiseBase<WaveMask>{
+        CpuHelperTask<void, WaveMask> get_return_object()noexcept;
+        void return_void()const noexcept{}
+    };
+
+    template<typename RetT, typename WaveMask>
+    struct CpuHelperTask final : CpuHelperTaskBase<CpuHelperPromise<RetT, WaveMask>, WaveMask>{
+        using promise_type = CpuHelperPromise<RetT, WaveMask>;
+        using CpuHelperTaskBase<promise_type, WaveMask>::CpuHelperTaskBase;
+
         RetT await_resume()noexcept(std::is_nothrow_move_constructible_v<RetT>){
-            return static_cast<RetT&&>(handle.promise().value);
+            return static_cast<RetT&&>(this->handle.promise().value);
         }
     };
 
     template<typename WaveMask>
-    struct CpuHelperTask<void, WaveMask> final{
-        struct FinalAwaiter final{
-            bool await_ready()const noexcept{ return false; }
-            template<typename PromiseT>
-            ::std::coroutine_handle<> await_suspend(::std::coroutine_handle<PromiseT> h)const noexcept{
-                auto& s = h.promise().__adhd_state;
-                const CpuActiveCoro<WaveMask> parent = s.parent;
-                if(s.activeSlot)
-                    *s.activeSlot = parent;
-                return parent.rawHandle ? ::std::coroutine_handle<>::from_address(parent.rawHandle) : ::std::noop_coroutine();
-            }
-            void await_resume()const noexcept{}
-        };
+    struct CpuHelperTask<void, WaveMask> final : CpuHelperTaskBase<CpuHelperPromise<void, WaveMask>, WaveMask>{
+        using promise_type = CpuHelperPromise<void, WaveMask>;
+        using CpuHelperTaskBase<promise_type, WaveMask>::CpuHelperTaskBase;
 
-        struct promise_type final : CpuSlabPromiseAlloc{
-            CpuPromiseState<WaveMask> __adhd_state{};
-
-            CpuHelperTask get_return_object()noexcept{
-                return CpuHelperTask{ ::std::coroutine_handle<promise_type>::from_promise(*this) };
-            }
-            ::std::suspend_always initial_suspend()const noexcept{ return {}; }
-            FinalAwaiter final_suspend()const noexcept{ return {}; }
-            void return_void()const noexcept{}
-            [[noreturn]] void unhandled_exception()const noexcept{ TerminateInvariant(); }
-        };
-
-        ::std::coroutine_handle<promise_type> handle{};
-        constexpr CpuHelperTask()noexcept = default;
-        explicit CpuHelperTask(::std::coroutine_handle<promise_type> h)noexcept : handle(h){}
-        CpuHelperTask(CpuHelperTask&& o)noexcept : handle(o.handle){ o.handle = {}; }
-        CpuHelperTask& operator=(CpuHelperTask&& o)noexcept{
-            if(this != &o){
-                if(handle) handle.destroy();
-                handle = o.handle;
-                o.handle = {};
-            }
-            return *this;
-        }
-        CpuHelperTask(const CpuHelperTask&) = delete;
-        CpuHelperTask& operator=(const CpuHelperTask&) = delete;
-        ~CpuHelperTask()noexcept{ if(handle) handle.destroy(); }
-
-        bool await_ready()const noexcept{ return false; }
-        template<typename CallerPromiseT>
-        ::std::coroutine_handle<promise_type> await_suspend(::std::coroutine_handle<CallerPromiseT> caller)const noexcept{
-            auto& hs = handle.promise().__adhd_state;
-            hs.parent = MakeActiveCoro<WaveMask>(caller);
-            hs.activeSlot = caller.promise().__adhd_state.activeSlot;
-            if(hs.activeSlot)
-                *hs.activeSlot = MakeActiveCoro<WaveMask>(handle);
-            return handle;
-        }
         void await_resume()const noexcept{}
     };
+
+    template<typename RetT, typename WaveMask>
+    inline CpuHelperTask<RetT, WaveMask> CpuHelperPromise<RetT, WaveMask>::get_return_object()noexcept{
+        return CpuHelperTask<RetT, WaveMask>{ ::std::coroutine_handle<CpuHelperPromise<RetT, WaveMask>>::from_promise(*this) };
+    }
+
+    template<typename WaveMask>
+    inline CpuHelperTask<void, WaveMask> CpuHelperPromise<void, WaveMask>::get_return_object()noexcept{
+        return CpuHelperTask<void, WaveMask>{ ::std::coroutine_handle<CpuHelperPromise<void, WaveMask>>::from_promise(*this) };
+    }
 
     template<typename WaveMask>
     struct CpuBarrierAwaiter final{
@@ -839,7 +933,7 @@ namespace __hidden_gpu_span{
 
     template<int Mode, typename WaveMask>
     struct CpuWaveBoolAwaiter final{
-        u32 lane; CpuWaveKey key; u8 pred; u32 resultU32 = 0u; b8 resultBool = false;
+        u32 lane; CpuWaveKey key; u8 pred; u32 resultU32 = 0u; b8 resultBool = false; UInt4 resultBallot = UInt4(0u, 0u, 0u, 0u);
         static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
             WaveMask trueMask = 0u;
             WaveMask m = readyMask;
@@ -862,8 +956,17 @@ namespace __hidden_gpu_span{
                 }
                 else if constexpr(Mode == 2)
                     a->resultBool = static_cast<b8>(trueMask == readyMask);
-                else
+                else if constexpr(Mode == 3)
                     a->resultBool = static_cast<b8>(trueMask != 0u);
+                else{
+                    const u64 mask64 = static_cast<u64>(trueMask);
+                    a->resultBallot = UInt4(
+                        static_cast<u32>(mask64 & 0xffffffffull),
+                        static_cast<u32>(mask64 >> 32u),
+                        0u,
+                        0u
+                    );
+                }
             }
         }
         bool await_ready()const noexcept{ return false; }
@@ -875,6 +978,7 @@ namespace __hidden_gpu_span{
         }
         auto await_resume()const noexcept{
             if constexpr(Mode == 0 || Mode == 1) return resultU32;
+            else if constexpr(Mode == 4) return resultBallot;
             else return resultBool;
         }
     };
@@ -943,53 +1047,104 @@ namespace __hidden_gpu_span{
         return CpuWaveReadAtAwaiter<WaveSize, WaveMask, CleanT>{ key, val, targetLane };
     }
 
+    template<u32 WaveSize, typename WaveMask, typename ValT>
+    [[nodiscard]] inline CpuWaveReadAtAwaiter<WaveSize, WaveMask, std::remove_cvref_t<ValT>> QuadReadAcross(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val, const u32 laneXorMask)noexcept{
+        return WaveReadAt<WaveSize, WaveMask>(w, lane, key, val, lane ^ laneXorMask);
+    }
+
+    template<u32 WaveSize, typename WaveMask, typename ValT>
+    [[nodiscard]] inline CpuWaveReadAtAwaiter<WaveSize, WaveMask, std::remove_cvref_t<ValT>> QuadReadLane(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val, const u32 quadLane)noexcept{
+        return WaveReadAt<WaveSize, WaveMask>(w, lane, key, val, (lane & ~3u) | (quadLane & 3u));
+    }
+
+    template<int Op, typename CleanT>
+    inline void ApplyWaveCombine(CleanT& acc, const CleanT& cur)noexcept{
+        const auto applyScalar = [](auto& a, const auto& b)noexcept{
+            using S = std::remove_cvref_t<decltype(a)>;
+            if constexpr(Op == 0 || Op == 5 || Op == 8) a = static_cast<S>(a + b);
+            else if constexpr(Op == 1 || Op == 6 || Op == 9){ if(b < a) a = b; }
+            else if constexpr(Op == 2 || Op == 7 || Op == 10){ if(b > a) a = b; }
+            else if constexpr(Op == 3){ if constexpr(std::is_integral_v<S>) a = static_cast<S>(a | b); }
+            else if constexpr(Op == 4){ if constexpr(std::is_integral_v<S>) a = static_cast<S>(a & b); }
+            else if constexpr(Op == 11 || Op == 12) a = static_cast<S>(a * b);
+            else if constexpr(Op == 13){ if constexpr(std::is_integral_v<S>) a = static_cast<S>(a ^ b); }
+        };
+        static_assert(Op >= 0 && Op <= 13, "Unsupported WaveCombine Op");
+        if constexpr(std::is_same_v<CleanT, SIMDVectorSingle>){
+            if constexpr(Op == 0) acc = VectorAdd(acc, cur);
+            else if constexpr(Op == 1) acc = VectorMin(acc, cur);
+            else if constexpr(Op == 2) acc = VectorMax(acc, cur);
+            else if constexpr(Op == 3) acc = VectorOrInt(acc, cur);
+            else if constexpr(Op == 4) acc = VectorAndInt(acc, cur);
+            else if constexpr(Op == 5 || Op == 8) acc = VectorAddInt(acc, cur);
+            else if constexpr(Op == 6) acc = VectorMinInt(acc, cur);
+            else if constexpr(Op == 7) acc = VectorMaxInt(acc, cur);
+            else if constexpr(Op == 9) acc = VectorMinUInt(acc, cur);
+            else if constexpr(Op == 10) acc = VectorMaxUInt(acc, cur);
+            else if constexpr(Op == 11) acc = VectorMultiply(acc, cur);
+            else if constexpr(Op == 12) acc = VectorMultiplyInt(acc, cur);
+            else if constexpr(Op == 13) acc = VectorXorInt(acc, cur);
+        }
+        else if constexpr(std::is_same_v<CleanT, SIMDVectorDouble>){
+            if constexpr(Op == 0) acc = VectorDoubleAdd(acc, cur);
+            else if constexpr(Op == 1) acc = VectorDoubleMin(acc, cur);
+            else if constexpr(Op == 2) acc = VectorDoubleMax(acc, cur);
+            else if constexpr(Op == 3) acc = VectorDoubleOrInt(acc, cur);
+            else if constexpr(Op == 4) acc = VectorDoubleAndInt(acc, cur);
+            else if constexpr(Op == 5 || Op == 8) acc = VectorDoubleAddInt(acc, cur);
+            else if constexpr(Op == 6) acc = VectorDoubleMinInt(acc, cur);
+            else if constexpr(Op == 7) acc = VectorDoubleMaxInt(acc, cur);
+            else if constexpr(Op == 9) acc = VectorDoubleMinUInt(acc, cur);
+            else if constexpr(Op == 10) acc = VectorDoubleMaxUInt(acc, cur);
+            else if constexpr(Op == 11) acc = VectorDoubleMultiply(acc, cur);
+            else if constexpr(Op == 12) acc = VectorDoubleMultiplyInt(acc, cur);
+            else if constexpr(Op == 13) acc = VectorDoubleXorInt(acc, cur);
+        }
+        else if constexpr(requires{ acc.x; acc.y; }){
+            applyScalar(acc.x, cur.x);
+            applyScalar(acc.y, cur.y);
+            if constexpr(requires{ acc.z; }) applyScalar(acc.z, cur.z);
+            if constexpr(requires{ acc.w; }) applyScalar(acc.w, cur.w);
+        }
+        else{
+            applyScalar(acc, cur);
+        }
+    }
+
+    template<int Op, typename CleanT>
+    [[nodiscard]] inline CleanT WavePrefixIdentity()noexcept{
+        static_assert(Op >= 0 && Op <= 13, "Unsupported WaveCombine Op");
+        if constexpr(Op == 0 || Op == 5 || Op == 8){
+            if constexpr(std::is_same_v<CleanT, SIMDVectorSingle>) return VectorZero();
+            else if constexpr(std::is_same_v<CleanT, SIMDVectorDouble>) return VectorDoubleZero();
+            else return CleanT{};
+        }
+        else{
+            if constexpr(std::is_same_v<CleanT, SIMDVectorSingle>){
+                if constexpr(Op == 11) return VectorReplicate(1.0f);
+                else return LoadInt(UInt4U(1u, 1u, 1u, 1u));
+            }
+            else if constexpr(std::is_same_v<CleanT, SIMDVectorDouble>){
+                if constexpr(Op == 11) return VectorDoubleReplicate(1.0);
+                else return VectorDoubleSetInt(1ull, 1ull, 1ull, 1ull);
+            }
+            else if constexpr(requires(CleanT c){ c.x; c.y; }){
+                CleanT out{};
+                out.x = static_cast<std::remove_cvref_t<decltype(out.x)>>(1);
+                out.y = static_cast<std::remove_cvref_t<decltype(out.y)>>(1);
+                if constexpr(requires{ out.z; }) out.z = static_cast<std::remove_cvref_t<decltype(out.z)>>(1);
+                if constexpr(requires{ out.w; }) out.w = static_cast<std::remove_cvref_t<decltype(out.w)>>(1);
+                return out;
+            }
+            else
+                return static_cast<CleanT>(1);
+        }
+    }
+
     template<int Op, typename WaveMask, typename CleanT>
     struct CpuWaveReduceAwaiter final{
         CpuWaveKey key; CleanT val; CleanT result{};
         static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
-            const auto applyScalar = [](auto& a, const auto& b)noexcept{
-                using S = std::remove_cvref_t<decltype(a)>;
-                if constexpr(Op == 0 || Op == 5 || Op == 8) a = static_cast<S>(a + b);
-                else if constexpr(Op == 1 || Op == 6 || Op == 9){ if(b < a) a = b; }
-                else if constexpr(Op == 2 || Op == 7 || Op == 10){ if(b > a) a = b; }
-                else if constexpr(Op == 3){ if constexpr(std::is_integral_v<S>) a = static_cast<S>(a | b); }
-                else if constexpr(Op == 4){ if constexpr(std::is_integral_v<S>) a = static_cast<S>(a & b); }
-            };
-            const auto applyVal = [&](CleanT& acc, const CleanT& cur)noexcept{
-                if constexpr(std::is_same_v<CleanT, SIMDVectorSingle>){
-                    if constexpr(Op == 0) acc = VectorAdd(acc, cur);
-                    else if constexpr(Op == 1) acc = VectorMin(acc, cur);
-                    else if constexpr(Op == 2) acc = VectorMax(acc, cur);
-                    else if constexpr(Op == 3) acc = VectorOrInt(acc, cur);
-                    else if constexpr(Op == 4) acc = VectorAndInt(acc, cur);
-                    else if constexpr(Op == 5 || Op == 8) acc = VectorAddInt(acc, cur);
-                    else if constexpr(Op == 6) acc = VectorMinInt(acc, cur);
-                    else if constexpr(Op == 7) acc = VectorMaxInt(acc, cur);
-                    else if constexpr(Op == 9) acc = VectorMinUInt(acc, cur);
-                    else if constexpr(Op == 10) acc = VectorMaxUInt(acc, cur);
-                }
-                else if constexpr(std::is_same_v<CleanT, SIMDVectorDouble>){
-                    if constexpr(Op == 0) acc = VectorDoubleAdd(acc, cur);
-                    else if constexpr(Op == 1) acc = VectorDoubleMin(acc, cur);
-                    else if constexpr(Op == 2) acc = VectorDoubleMax(acc, cur);
-                    else if constexpr(Op == 3) acc = VectorDoubleOrInt(acc, cur);
-                    else if constexpr(Op == 4) acc = VectorDoubleAndInt(acc, cur);
-                    else if constexpr(Op == 5 || Op == 8) acc = VectorDoubleAddInt(acc, cur);
-                    else if constexpr(Op == 6) acc = VectorDoubleMinInt(acc, cur);
-                    else if constexpr(Op == 7) acc = VectorDoubleMaxInt(acc, cur);
-                    else if constexpr(Op == 9) acc = VectorDoubleMinUInt(acc, cur);
-                    else if constexpr(Op == 10) acc = VectorDoubleMaxUInt(acc, cur);
-                }
-                else if constexpr(requires{ acc.x; acc.y; }){
-                    applyScalar(acc.x, cur.x);
-                    applyScalar(acc.y, cur.y);
-                    if constexpr(requires{ acc.z; }) applyScalar(acc.z, cur.z);
-                    if constexpr(requires{ acc.w; }) applyScalar(acc.w, cur.w);
-                }
-                else{
-                    applyScalar(acc, cur);
-                }
-            };
             WaveMask m = readyMask;
             const u32 first = static_cast<u32>(::std::countr_zero(m));
             CleanT acc = static_cast<const CpuWaveReduceAwaiter*>(awaiters[first])->val;
@@ -997,7 +1152,7 @@ namespace __hidden_gpu_span{
             while(m != 0u){
                 const u32 li = static_cast<u32>(::std::countr_zero(m));
                 m &= ~(static_cast<WaveMask>(1u) << li);
-                applyVal(acc, static_cast<const CpuWaveReduceAwaiter*>(awaiters[li])->val);
+                ApplyWaveCombine<Op>(acc, static_cast<const CpuWaveReduceAwaiter*>(awaiters[li])->val);
             }
             WaveMask wr = readyMask;
             while(wr != 0u){
@@ -1022,6 +1177,36 @@ namespace __hidden_gpu_span{
         return CpuWaveReduceAwaiter<Op, WaveMask, CleanT>{ key, val };
     }
 
+    template<int Op, typename WaveMask, typename CleanT>
+    struct CpuWavePrefixAwaiter final{
+        CpuWaveKey key; CleanT val; CleanT result{};
+        static void Resolve(void* const* awaiters, const WaveMask readyMask)noexcept{
+            CleanT acc = WavePrefixIdentity<Op, CleanT>();
+            WaveMask m = readyMask;
+            while(m != 0u){
+                const u32 li = static_cast<u32>(::std::countr_zero(m));
+                m &= ~(static_cast<WaveMask>(1u) << li);
+                CpuWavePrefixAwaiter* a = static_cast<CpuWavePrefixAwaiter*>(awaiters[li]);
+                a->result = acc;
+                ApplyWaveCombine<Op>(acc, a->val);
+            }
+        }
+        bool await_ready()const noexcept{ return false; }
+        template<typename PromiseT>
+        void await_suspend(::std::coroutine_handle<PromiseT> h)noexcept{
+            auto& s = h.promise().__adhd_state;
+            s.waitKind = 1u; s.waitKey = key; s.waitAwaiter = this; s.resolveWave = &Resolve;
+        }
+        CleanT await_resume()const noexcept{ return result; }
+    };
+
+    template<int Op, typename WaveMask, typename ValT>
+    [[nodiscard]] inline CpuWavePrefixAwaiter<Op, WaveMask, std::remove_cvref_t<ValT>> WavePrefixOp(CpuWaveState<WaveMask>& w, const u32 lane, const CpuWaveKey& key, const ValT& val)noexcept{
+        using CleanT = std::remove_cvref_t<ValT>;
+        (void)w; (void)lane;
+        return CpuWavePrefixAwaiter<Op, WaveMask, CleanT>{ key, val };
+    }
+
     template<typename WaveMask, u32 GroupLanes>
     struct CpuLaneTaskStorage final{
         static constexpr u32 s_InlineCap = 1024u;
@@ -1030,14 +1215,17 @@ namespace __hidden_gpu_span{
 
         CpuLaneTaskStorage()noexcept{
             if constexpr(GroupLanes > s_InlineCap)
-                heapTasks = new CpuLaneTask<WaveMask>[GroupLanes]{};
+                heapTasks = new(std::nothrow) CpuLaneTask<WaveMask>[GroupLanes]{};
         }
         ~CpuLaneTaskStorage()noexcept{ delete[] heapTasks; }
         CpuLaneTaskStorage(const CpuLaneTaskStorage&) = delete;
         CpuLaneTaskStorage& operator=(const CpuLaneTaskStorage&) = delete;
 
         [[nodiscard]] CpuLaneTask<WaveMask>* data()noexcept{
-            return heapTasks ? heapTasks : inlineTasks;
+            if constexpr(GroupLanes > s_InlineCap)
+                return heapTasks;
+            else
+                return inlineTasks;
         }
         [[nodiscard]] CpuLaneTask<WaveMask>& operator[](const u32 idx)noexcept{
             return data()[idx];
@@ -1061,7 +1249,7 @@ namespace __hidden_gpu_span{
                     ptr = inlineStorage;
                 }
                 else{
-                    heapStorage = new CpuActiveCoro<WaveMask>[count]{};
+                    heapStorage = new(std::nothrow) CpuActiveCoro<WaveMask>[count]{};
                     ptr = heapStorage;
                 }
             }
@@ -1072,6 +1260,8 @@ namespace __hidden_gpu_span{
 
         ActiveCoroBuffer activeBuf(groupLanes);
         CpuActiveCoro<WaveMask>* const active = activeBuf.ptr;
+        if(!active || !laneTasks)
+            return;
         for(u32 li = 0u; li < groupLanes; ++li){
             active[li] = laneTasks[li].activeCoro();
             if(active[li].promiseState)
@@ -1468,24 +1658,24 @@ namespace __hidden_gpu_span{
 
     template<typename GradXT, typename GradYT>
     [[nodiscard]] inline f32 ComputeGradLod2D(const GradXT& ddx, const GradYT& ddy, const u32 width, const u32 height, const f32 mipLodBias)noexcept{
-        const f32 ux = static_cast<f32>(ddx.x) * static_cast<f32>(width);
-        const f32 vx = static_cast<f32>(ddx.y) * static_cast<f32>(height);
-        const f32 uy = static_cast<f32>(ddy.x) * static_cast<f32>(width);
-        const f32 vy = static_cast<f32>(ddy.y) * static_cast<f32>(height);
-        const f32 rho = Max<f32>(Sqrt(ux * ux + vx * vx), Sqrt(uy * uy + vy * vy));
-        return (rho > 0.0f) ? (Log2(rho) + mipLodBias) : mipLodBias;
+        const SIMDVectorSingle dims = VectorSet(static_cast<f32>(width), static_cast<f32>(height), 0.0f, 0.0f);
+        const SIMDVectorSingle gx = VectorMultiply(VectorSet(static_cast<f32>(ddx.x), static_cast<f32>(ddx.y), 0.0f, 0.0f), dims);
+        const SIMDVectorSingle gy = VectorMultiply(VectorSet(static_cast<f32>(ddy.x), static_cast<f32>(ddy.y), 0.0f, 0.0f), dims);
+        const SIMDVectorSingle dots = VectorSet(VectorGetX(Vector3Dot(gx, gx)), VectorGetX(Vector3Dot(gy, gy)), 0.0f, 0.0f);
+        const SIMDVectorSingle roots = VectorSqrt(dots);
+        const f32 rho = VectorGetX(VectorMax(roots, VectorSplatY(roots)));
+        return (rho > 0.0f) ? (VectorGetX(VectorLog2(VectorReplicate(rho))) + mipLodBias) : mipLodBias;
     }
 
     template<typename GradXT, typename GradYT>
     [[nodiscard]] inline f32 ComputeGradLod3D(const GradXT& ddx, const GradYT& ddy, const u32 width, const u32 height, const u32 depth, const f32 mipLodBias)noexcept{
-        const f32 ux = static_cast<f32>(ddx.x) * static_cast<f32>(width);
-        const f32 vx = static_cast<f32>(ddx.y) * static_cast<f32>(height);
-        const f32 wx = static_cast<f32>(ddx.z) * static_cast<f32>(depth);
-        const f32 uy = static_cast<f32>(ddy.x) * static_cast<f32>(width);
-        const f32 vy = static_cast<f32>(ddy.y) * static_cast<f32>(height);
-        const f32 wy = static_cast<f32>(ddy.z) * static_cast<f32>(depth);
-        const f32 rho = Max<f32>(Sqrt(ux * ux + vx * vx + wx * wx), Sqrt(uy * uy + vy * vy + wy * wy));
-        return (rho > 0.0f) ? (Log2(rho) + mipLodBias) : mipLodBias;
+        const SIMDVectorSingle dims = VectorSet(static_cast<f32>(width), static_cast<f32>(height), static_cast<f32>(depth), 0.0f);
+        const SIMDVectorSingle gx = VectorMultiply(VectorSet(static_cast<f32>(ddx.x), static_cast<f32>(ddx.y), static_cast<f32>(ddx.z), 0.0f), dims);
+        const SIMDVectorSingle gy = VectorMultiply(VectorSet(static_cast<f32>(ddy.x), static_cast<f32>(ddy.y), static_cast<f32>(ddy.z), 0.0f), dims);
+        const SIMDVectorSingle dots = VectorSet(VectorGetX(Vector3Dot(gx, gx)), VectorGetX(Vector3Dot(gy, gy)), 0.0f, 0.0f);
+        const SIMDVectorSingle roots = VectorSqrt(dots);
+        const f32 rho = VectorGetX(VectorMax(roots, VectorSplatY(roots)));
+        return (rho > 0.0f) ? (VectorGetX(VectorLog2(VectorReplicate(rho))) + mipLodBias) : mipLodBias;
     }
 
     template<typename Derived, typename T>
@@ -1496,16 +1686,34 @@ namespace __hidden_gpu_span{
     private:
         [[nodiscard]] constexpr const Derived& self()const noexcept{ return *static_cast<const Derived*>(this); }
 
+        template<typename CoordT>
+        [[nodiscard]] constexpr T* resolveTexelPtr(const CoordT& coord)const noexcept{
+            if(!self().valid())
+                return nullptr;
+            const usize idx = self().indexOfCoord(coord);
+            return (idx < self().texels.size()) ? (self().texels.data() + idx) : nullptr;
+        }
+
+        [[nodiscard]] static T& fallbackTexel()noexcept{
+            thread_local ValueT s_Fallback{};
+            s_Fallback = ValueT{};
+            return s_Fallback;
+        }
+
 
     public:
         template<typename CoordT>
-        [[nodiscard]] constexpr T& operator[](const CoordT& coord)const noexcept{
-            return self().texels[self().indexOfCoord(coord)];
+        [[nodiscard]] T& operator[](const CoordT& coord)const noexcept{
+            if(T* const p = resolveTexelPtr(coord))
+                return *p;
+            return fallbackTexel();
         }
 
         template<typename CoordT>
         [[nodiscard]] constexpr ValueT load(const CoordT& coord)const noexcept{
-            return self().texels[self().indexOfCoord(coord)];
+            if(T* const p = resolveTexelPtr(coord))
+                return *p;
+            return ValueT{};
         }
 
         template<typename CoordT>
@@ -1515,7 +1723,8 @@ namespace __hidden_gpu_span{
 
         template<typename CoordT, typename AssignT>
         constexpr void store(const CoordT& coord, const AssignT& value)const noexcept requires (!std::is_const_v<T>){
-            self().texels[self().indexOfCoord(coord)] = static_cast<T>(value);
+            if(T* const p = resolveTexelPtr(coord))
+                *p = static_cast<T>(value);
         }
 
         template<typename CoordT, typename AssignT>
@@ -1524,7 +1733,10 @@ namespace __hidden_gpu_span{
         }
 
         template<typename CoordT> ValueT atomicAdd(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<T> || std::is_same_v<T, f32>)){
-            ::std::atomic_ref<T> ref(self().texels[self().indexOfCoord(coord)]);
+            T* const p = resolveTexelPtr(coord);
+            if(!p)
+                return ValueT{};
+            ::std::atomic_ref<T> ref(*p);
             if constexpr(std::is_integral_v<T>)
                 return ref.fetch_add(value);
             else{
@@ -1533,25 +1745,46 @@ namespace __hidden_gpu_span{
                 return prev;
             }
         }
-        template<typename CoordT> ValueT atomicAnd(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){ return ::std::atomic_ref<T>(self().texels[self().indexOfCoord(coord)]).fetch_and(value); }
-        template<typename CoordT> ValueT atomicOr(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){ return ::std::atomic_ref<T>(self().texels[self().indexOfCoord(coord)]).fetch_or(value); }
-        template<typename CoordT> ValueT atomicXor(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){ return ::std::atomic_ref<T>(self().texels[self().indexOfCoord(coord)]).fetch_xor(value); }
-        template<typename CoordT> ValueT atomicExchange(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<T> || std::is_same_v<T, f32>)){ return ::std::atomic_ref<T>(self().texels[self().indexOfCoord(coord)]).exchange(value); }
+        template<typename CoordT> ValueT atomicAnd(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){
+            T* const p = resolveTexelPtr(coord);
+            return p ? ::std::atomic_ref<T>(*p).fetch_and(value) : ValueT{};
+        }
+        template<typename CoordT> ValueT atomicOr(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){
+            T* const p = resolveTexelPtr(coord);
+            return p ? ::std::atomic_ref<T>(*p).fetch_or(value) : ValueT{};
+        }
+        template<typename CoordT> ValueT atomicXor(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){
+            T* const p = resolveTexelPtr(coord);
+            return p ? ::std::atomic_ref<T>(*p).fetch_xor(value) : ValueT{};
+        }
+        template<typename CoordT> ValueT atomicExchange(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<T> || std::is_same_v<T, f32>)){
+            T* const p = resolveTexelPtr(coord);
+            return p ? ::std::atomic_ref<T>(*p).exchange(value) : ValueT{};
+        }
         template<typename CoordT> ValueT atomicMin(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<T> || std::is_same_v<T, f32>)){
-            ::std::atomic_ref<T> ref(self().texels[self().indexOfCoord(coord)]);
+            T* const p = resolveTexelPtr(coord);
+            if(!p)
+                return ValueT{};
+            ::std::atomic_ref<T> ref(*p);
             ValueT prev = ref.load();
             while(value < prev && !ref.compare_exchange_weak(prev, value)){}
             return prev;
         }
         template<typename CoordT> ValueT atomicMax(const CoordT& coord, const ValueT value)const noexcept requires (!std::is_const_v<T> && (std::is_integral_v<T> || std::is_same_v<T, f32>)){
-            ::std::atomic_ref<T> ref(self().texels[self().indexOfCoord(coord)]);
+            T* const p = resolveTexelPtr(coord);
+            if(!p)
+                return ValueT{};
+            ::std::atomic_ref<T> ref(*p);
             ValueT prev = ref.load();
             while(value > prev && !ref.compare_exchange_weak(prev, value)){}
             return prev;
         }
         template<typename CoordT> ValueT atomicCompareExchange(const CoordT& coord, const ValueT compareValue, const ValueT value)const noexcept requires (!std::is_const_v<T> && std::is_integral_v<T>){
+            T* const p = resolveTexelPtr(coord);
+            if(!p)
+                return ValueT{};
             ValueT expected = compareValue;
-            ::std::atomic_ref<T>(self().texels[self().indexOfCoord(coord)]).compare_exchange_strong(expected, value);
+            ::std::atomic_ref<T>(*p).compare_exchange_strong(expected, value);
             return expected;
         }
     };
@@ -1683,40 +1916,52 @@ struct GpuCpuRWRawBuffer{
     void storeU32x4Uniform(const u32 byteOffset, const UInt4& v)const noexcept{ storeU32x4(byteOffset, v); }
 
     template<typename WordT>
-    [[nodiscard]] WordT* alignedWordPtr(const u32 byteOffset)const noexcept{
+    [[nodiscard]] u8* alignedBytePtr(const u32 byteOffset)const noexcept{
+        constexpr usize s_ReqAlign = (alignof(WordT) > ::std::atomic_ref<WordT>::required_alignment)
+            ? alignof(WordT) : ::std::atomic_ref<WordT>::required_alignment;
         if(data.data() == nullptr || static_cast<usize>(byteOffset) + sizeof(WordT) > data.size()
-            || (reinterpret_cast<usize>(data.data() + byteOffset) & (alignof(WordT) - 1u)) != 0u)
+            || (reinterpret_cast<usize>(data.data() + byteOffset) & (s_ReqAlign - 1u)) != 0u)
             return nullptr;
-        return reinterpret_cast<WordT*>(data.data() + byteOffset);
+        return data.data() + byteOffset;
     }
 
-    template<typename WordT, typename Fn>
-    [[nodiscard]] WordT applyAtomic(const u32 byteOffset, Fn&& fn)const noexcept{
-        WordT* const ptr = alignedWordPtr<WordT>(byteOffset);
-        if(!ptr)
+    template<typename WordT, typename ParallelFn, typename SeqFn>
+    [[nodiscard]] WordT applyAtomicOp(const u32 byteOffset, ParallelFn&& parallelFn, SeqFn&& seqFn)const noexcept{
+        u8* const bytes = alignedBytePtr<WordT>(byteOffset);
+        if(!bytes)
             return WordT{};
-        return fn(*ptr);
+        if(isParallel)
+            return parallelFn(*reinterpret_cast<WordT*>(bytes));
+        WordT value{};
+        ::std::memcpy(&value, bytes, sizeof(WordT));
+        const WordT prev = value;
+        seqFn(value);
+        ::std::memcpy(bytes, &value, sizeof(WordT));
+        return prev;
     }
 
-    [[nodiscard]] u32 atomicAdd(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel) return ::std::atomic_ref<u32>(r).fetch_add(v); const u32 p = r; r += v; return p; }); }
-    [[nodiscard]] u32 atomicMin(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel){ ::std::atomic_ref<u32> ar(r); u32 p = ar.load(); while(v < p && !ar.compare_exchange_weak(p, v)){} return p; } const u32 p = r; if(v < r) r = v; return p; }); }
-    [[nodiscard]] u32 atomicMax(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel){ ::std::atomic_ref<u32> ar(r); u32 p = ar.load(); while(v > p && !ar.compare_exchange_weak(p, v)){} return p; } const u32 p = r; if(v > r) r = v; return p; }); }
-    [[nodiscard]] u32 atomicAnd(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel) return ::std::atomic_ref<u32>(r).fetch_and(v); const u32 p = r; r &= v; return p; }); }
-    [[nodiscard]] u32 atomicOr(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel) return ::std::atomic_ref<u32>(r).fetch_or(v); const u32 p = r; r |= v; return p; }); }
-    [[nodiscard]] u32 atomicXor(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel) return ::std::atomic_ref<u32>(r).fetch_xor(v); const u32 p = r; r ^= v; return p; }); }
-    [[nodiscard]] u32 atomicExchange(const u32 off, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel) return ::std::atomic_ref<u32>(r).exchange(v); const u32 p = r; r = v; return p; }); }
-    [[nodiscard]] u32 atomicCompareExchange(const u32 off, const u32 cmp, const u32 v)const noexcept{ return applyAtomic<u32>(off, [&](u32& r){ if(isParallel){ u32 e = cmp; ::std::atomic_ref<u32>(r).compare_exchange_strong(e, v); return e; } const u32 p = r; if(r == cmp) r = v; return p; }); }
+    u32 atomicAdd(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ return ::std::atomic_ref<u32>(r).fetch_add(v); }, [&](u32& r){ r += v; }); }
+    u32 atomicMin(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ ::std::atomic_ref<u32> ar(r); u32 p = ar.load(); while(v < p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](u32& r){ if(v < r) r = v; }); }
+    u32 atomicMax(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ ::std::atomic_ref<u32> ar(r); u32 p = ar.load(); while(v > p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](u32& r){ if(v > r) r = v; }); }
+    u32 atomicAnd(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ return ::std::atomic_ref<u32>(r).fetch_and(v); }, [&](u32& r){ r &= v; }); }
+    u32 atomicOr(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ return ::std::atomic_ref<u32>(r).fetch_or(v); }, [&](u32& r){ r |= v; }); }
+    u32 atomicXor(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ return ::std::atomic_ref<u32>(r).fetch_xor(v); }, [&](u32& r){ r ^= v; }); }
+    u32 atomicExchange(const u32 off, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ return ::std::atomic_ref<u32>(r).exchange(v); }, [&](u32& r){ r = v; }); }
+    u32 atomicCompareExchange(const u32 off, const u32 cmp, const u32 v)const noexcept{ return applyAtomicOp<u32>(off, [&](u32& r){ u32 e = cmp; ::std::atomic_ref<u32>(r).compare_exchange_strong(e, v); return e; }, [&](u32& r){ if(r == cmp) r = v; }); }
 
-    [[nodiscard]] u64 atomicAdd64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel) return ::std::atomic_ref<u64>(r).fetch_add(v); const u64 p = r; r += v; return p; }); }
-    [[nodiscard]] u64 atomicMin64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel){ ::std::atomic_ref<u64> ar(r); u64 p = ar.load(); while(v < p && !ar.compare_exchange_weak(p, v)){} return p; } const u64 p = r; if(v < r) r = v; return p; }); }
-    [[nodiscard]] u64 atomicMax64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel){ ::std::atomic_ref<u64> ar(r); u64 p = ar.load(); while(v > p && !ar.compare_exchange_weak(p, v)){} return p; } const u64 p = r; if(v > r) r = v; return p; }); }
-    [[nodiscard]] u64 atomicAnd64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel) return ::std::atomic_ref<u64>(r).fetch_and(v); const u64 p = r; r &= v; return p; }); }
-    [[nodiscard]] u64 atomicOr64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel) return ::std::atomic_ref<u64>(r).fetch_or(v); const u64 p = r; r |= v; return p; }); }
-    [[nodiscard]] u64 atomicXor64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel) return ::std::atomic_ref<u64>(r).fetch_xor(v); const u64 p = r; r ^= v; return p; }); }
-    [[nodiscard]] u64 atomicExchange64(const u32 off, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel) return ::std::atomic_ref<u64>(r).exchange(v); const u64 p = r; r = v; return p; }); }
-    [[nodiscard]] u64 atomicCompareExchange64(const u32 off, const u64 cmp, const u64 v)const noexcept{ return applyAtomic<u64>(off, [&](u64& r){ if(isParallel){ u64 e = cmp; ::std::atomic_ref<u64>(r).compare_exchange_strong(e, v); return e; } const u64 p = r; if(r == cmp) r = v; return p; }); }
+    u64 atomicAdd64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ return ::std::atomic_ref<u64>(r).fetch_add(v); }, [&](u64& r){ r += v; }); }
+    u64 atomicMin64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ ::std::atomic_ref<u64> ar(r); u64 p = ar.load(); while(v < p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](u64& r){ if(v < r) r = v; }); }
+    u64 atomicMax64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ ::std::atomic_ref<u64> ar(r); u64 p = ar.load(); while(v > p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](u64& r){ if(v > r) r = v; }); }
+    u64 atomicAnd64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ return ::std::atomic_ref<u64>(r).fetch_and(v); }, [&](u64& r){ r &= v; }); }
+    u64 atomicOr64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ return ::std::atomic_ref<u64>(r).fetch_or(v); }, [&](u64& r){ r |= v; }); }
+    u64 atomicXor64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ return ::std::atomic_ref<u64>(r).fetch_xor(v); }, [&](u64& r){ r ^= v; }); }
+    u64 atomicExchange64(const u32 off, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ return ::std::atomic_ref<u64>(r).exchange(v); }, [&](u64& r){ r = v; }); }
+    u64 atomicCompareExchange64(const u32 off, const u64 cmp, const u64 v)const noexcept{ return applyAtomicOp<u64>(off, [&](u64& r){ u64 e = cmp; ::std::atomic_ref<u64>(r).compare_exchange_strong(e, v); return e; }, [&](u64& r){ if(r == cmp) r = v; }); }
 
-    [[nodiscard]] f32 atomicAddF32(const u32 off, const f32 v)const noexcept{ return applyAtomic<f32>(off, [&](f32& r){ if(isParallel){ ::std::atomic_ref<f32> ar(r); f32 p = ar.load(); while(!ar.compare_exchange_weak(p, p + v)){} return p; } const f32 p = r; r += v; return p; }); }
+    f32 atomicAddF32(const u32 off, const f32 v)const noexcept{ return applyAtomicOp<f32>(off, [&](f32& r){ ::std::atomic_ref<f32> ar(r); f32 p = ar.load(); while(!ar.compare_exchange_weak(p, p + v)){} return p; }, [&](f32& r){ r += v; }); }
+    f32 atomicMinF32(const u32 off, const f32 v)const noexcept{ return applyAtomicOp<f32>(off, [&](f32& r){ ::std::atomic_ref<f32> ar(r); f32 p = ar.load(); while(v < p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](f32& r){ if(v < r) r = v; }); }
+    f32 atomicMaxF32(const u32 off, const f32 v)const noexcept{ return applyAtomicOp<f32>(off, [&](f32& r){ ::std::atomic_ref<f32> ar(r); f32 p = ar.load(); while(v > p && !ar.compare_exchange_weak(p, v)){} return p; }, [&](f32& r){ if(v > r) r = v; }); }
+    f32 atomicCompareExchangeF32(const u32 off, const f32 cmp, const f32 v)const noexcept{ return applyAtomicOp<f32>(off, [&](f32& r){ f32 e = cmp; ::std::atomic_ref<f32>(r).compare_exchange_strong(e, v); return e; }, [&](f32& r){ if(::std::bit_cast<u32>(r) == ::std::bit_cast<u32>(cmp)) r = v; }); }
 };
 
 
@@ -2614,6 +2859,332 @@ template<typename T, typename ContainerT>
 
 
 template<typename T>
+struct GpuDualTextureCube{
+    GpuTextureCube<T> gpu{};
+    GpuCpuTextureCube<T> cpu{};
+
+
+    constexpr GpuDualTextureCube()noexcept = default;
+    constexpr GpuDualTextureCube(const GpuTextureCube<T> inGpu, const GpuCpuTextureCube<T>& inCpu)noexcept
+        : gpu(inGpu)
+        , cpu(inCpu)
+    {}
+
+
+    [[nodiscard]] constexpr b8 validGpu()const noexcept{ return gpu.valid(); }
+    [[nodiscard]] constexpr b8 validCpu()const noexcept{ return cpu.valid(); }
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return gpu.valid() || cpu.valid(); }
+    [[nodiscard]] constexpr GpuConstCpuTextureCube<T> readOnlyCpu()const noexcept{
+        return GpuConstCpuTextureCube<T>(cpu);
+    }
+};
+
+
+namespace GpuCpuRayConstants{
+    inline constexpr u32 s_RayFlagNone = 0x00u;
+    inline constexpr u32 s_RayFlagForceOpaque = 0x01u;
+    inline constexpr u32 s_RayFlagForceNonOpaque = 0x02u;
+    inline constexpr u32 s_RayFlagAcceptFirstHitAndEndSearch = 0x04u;
+    inline constexpr u32 s_RayFlagSkipClosestHitShader = 0x08u;
+    inline constexpr u32 s_RayFlagCullBackFacingTriangles = 0x10u;
+    inline constexpr u32 s_RayFlagCullFrontFacingTriangles = 0x20u;
+    inline constexpr u32 s_RayFlagCullOpaque = 0x40u;
+    inline constexpr u32 s_RayFlagCullNonOpaque = 0x80u;
+    inline constexpr u32 s_RayFlagSkipTriangles = 0x100u;
+    inline constexpr u32 s_RayFlagSkipProceduralPrimitives = 0x200u;
+
+    inline constexpr u32 s_CommittedNothing = 0u;
+    inline constexpr u32 s_CommittedTriangleHit = 1u;
+    inline constexpr u32 s_CommittedProceduralPrimitiveHit = 2u;
+    inline constexpr u32 s_CandidateNonOpaqueTriangle = 0u;
+    inline constexpr u32 s_CandidateProceduralPrimitive = 1u;
+    inline constexpr u32 s_HitKindTriangleFrontFace = 0xFEu;
+    inline constexpr u32 s_HitKindTriangleBackFace = 0xFFu;
+};
+
+
+struct GpuCpuRayDesc{
+    Float3U Origin{};
+    f32 TMin = 0.0f;
+    Float3U Direction{};
+    f32 TMax = 0.0f;
+};
+
+
+struct GpuCpuAccelTriangle{
+    Float3U v0{};
+    Float3U v1{};
+    Float3U v2{};
+    u32 instanceId = 0u;
+    u32 instanceIndex = 0u;
+    u32 primitiveIndex = 0u;
+    u32 geometryIndex = 0u;
+    u32 instanceMask = 0xFFu;
+    b8 isOpaque = true;
+    Float34U objectToWorld3x4 = []()noexcept{
+        Float34U m{};
+        m._11 = 1.0f;
+        m._22 = 1.0f;
+        m._33 = 1.0f;
+        return m;
+    }();
+    Float34U worldToObject3x4 = []()noexcept{
+        Float34U m{};
+        m._11 = 1.0f;
+        m._22 = 1.0f;
+        m._33 = 1.0f;
+        return m;
+    }();
+};
+
+
+struct GpuCpuAccelStruct{
+    Span<const GpuCpuAccelTriangle> triangles{};
+
+
+    constexpr GpuCpuAccelStruct()noexcept = default;
+    constexpr GpuCpuAccelStruct(const Span<const GpuCpuAccelTriangle> inTriangles)noexcept
+        : triangles(inTriangles)
+    {}
+    template<typename ContainerT>
+    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<const GpuCpuAccelTriangle>>)
+        && (!std::is_same_v<std::remove_cvref_t<ContainerT>, GpuCpuAccelStruct>)
+        && requires(const ContainerT& c){ Span<const GpuCpuAccelTriangle>(c.data(), c.size()); }
+    constexpr GpuCpuAccelStruct(const ContainerT& inTriangles)noexcept
+        : triangles(inTriangles.data(), inTriangles.size())
+    {}
+
+
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return triangles.data() != nullptr; }
+    [[nodiscard]] constexpr b8 empty()const noexcept{ return triangles.empty(); }
+    [[nodiscard]] constexpr usize size()const noexcept{ return triangles.size(); }
+    [[nodiscard]] constexpr const GpuCpuAccelStruct& get()const noexcept{ return *this; }
+    [[nodiscard]] constexpr const GpuCpuAccelStruct& getUniform()const noexcept{ return *this; }
+};
+
+
+struct GpuDualAccelStruct{
+    GpuAccelStruct gpu{};
+    GpuCpuAccelStruct cpu{};
+
+
+    constexpr GpuDualAccelStruct()noexcept = default;
+    constexpr GpuDualAccelStruct(const GpuAccelStruct inGpu, const GpuCpuAccelStruct inCpu)noexcept
+        : gpu(inGpu)
+        , cpu(inCpu)
+    {}
+    constexpr GpuDualAccelStruct(const GpuAccelStruct inGpu, const Span<const GpuCpuAccelTriangle> inTriangles)noexcept
+        : gpu(inGpu)
+        , cpu(inTriangles)
+    {}
+
+
+    [[nodiscard]] constexpr b8 validGpu()const noexcept{ return gpu.valid(); }
+    [[nodiscard]] constexpr b8 validCpu()const noexcept{ return cpu.valid(); }
+    [[nodiscard]] constexpr b8 valid()const noexcept{ return gpu.valid() || cpu.valid(); }
+};
+
+
+template<u32 StaticFlags = 0u>
+struct GpuCpuRayQuery{
+    GpuCpuAccelStruct m_accel{};
+    GpuCpuRayDesc m_ray{};
+    u32 m_rayFlags = StaticFlags;
+    u32 m_instanceMask = 0xFFu;
+    usize m_cursor = 0u;
+    b8 m_done = true;
+
+    u32 m_committedStatus = GpuCpuRayConstants::s_CommittedNothing;
+    f32 m_committedT = 0.0f;
+    u32 m_committedInstanceId = 0u;
+    u32 m_committedInstanceIndex = 0u;
+    u32 m_committedPrimitiveIndex = 0u;
+    u32 m_committedGeometryIndex = 0u;
+    Float2U m_committedBary{};
+    b8 m_committedFrontFace = true;
+    Float34U m_committedObjectToWorld3x4 = Identity3x4();
+    Float34U m_committedWorldToObject3x4 = Identity3x4();
+
+    b8 m_hasCandidate = false;
+    u32 m_candidateType = GpuCpuRayConstants::s_CandidateNonOpaqueTriangle;
+    f32 m_candidateT = 0.0f;
+    u32 m_candidateInstanceId = 0u;
+    u32 m_candidateInstanceIndex = 0u;
+    u32 m_candidatePrimitiveIndex = 0u;
+    u32 m_candidateGeometryIndex = 0u;
+    Float2U m_candidateBary{};
+    b8 m_candidateFrontFace = true;
+    Float34U m_candidateObjectToWorld3x4 = Identity3x4();
+    Float34U m_candidateWorldToObject3x4 = Identity3x4();
+
+
+    [[nodiscard]] static Float34U Identity3x4()noexcept{
+        Float34U m{};
+        m._11 = 1.0f;
+        m._22 = 1.0f;
+        m._33 = 1.0f;
+        return m;
+    }
+
+    void TraceRayInline(
+        const GpuCpuAccelStruct& accel,
+        const u32 rayFlags,
+        const u32 instanceMask,
+        const GpuCpuRayDesc& ray
+    )noexcept{
+        m_accel = accel;
+        m_ray = ray;
+        m_rayFlags = StaticFlags | rayFlags;
+        m_instanceMask = instanceMask;
+        m_cursor = 0u;
+        m_committedStatus = GpuCpuRayConstants::s_CommittedNothing;
+        m_committedT = ray.TMax;
+        m_committedObjectToWorld3x4 = Identity3x4();
+        m_committedWorldToObject3x4 = Identity3x4();
+        m_hasCandidate = false;
+        m_candidateType = GpuCpuRayConstants::s_CandidateNonOpaqueTriangle;
+        m_candidateObjectToWorld3x4 = Identity3x4();
+        m_candidateWorldToObject3x4 = Identity3x4();
+        m_done = !accel.valid() || accel.empty() || ray.TMax < ray.TMin;
+    }
+
+    [[nodiscard]] b8 Proceed()noexcept{
+        m_hasCandidate = false;
+        if(m_done)
+            return false;
+        if((m_rayFlags & GpuCpuRayConstants::s_RayFlagSkipTriangles) != 0u){
+            m_done = true;
+            return false;
+        }
+        const SIMDVectorSingle rayOrg = LoadFloat(m_ray.Origin);
+        const SIMDVectorSingle rayDir = LoadFloat(m_ray.Direction);
+        while(m_cursor < m_accel.triangles.size()){
+            const GpuCpuAccelTriangle& tri = m_accel.triangles[m_cursor++];
+            if((tri.instanceMask & m_instanceMask) == 0u)
+                continue;
+            b8 opaque = tri.isOpaque;
+            if((m_rayFlags & GpuCpuRayConstants::s_RayFlagForceOpaque) != 0u)
+                opaque = true;
+            else if((m_rayFlags & GpuCpuRayConstants::s_RayFlagForceNonOpaque) != 0u)
+                opaque = false;
+            if(opaque && (m_rayFlags & GpuCpuRayConstants::s_RayFlagCullOpaque) != 0u)
+                continue;
+            if(!opaque && (m_rayFlags & GpuCpuRayConstants::s_RayFlagCullNonOpaque) != 0u)
+                continue;
+
+            const SIMDVectorSingle v0 = LoadFloat(tri.v0);
+            const SIMDVectorSingle e1 = VectorSubtract(LoadFloat(tri.v1), v0);
+            const SIMDVectorSingle e2 = VectorSubtract(LoadFloat(tri.v2), v0);
+            const SIMDVectorSingle pvec = Vector3Cross(rayDir, e2);
+            const f32 det = VectorGetX(Vector3Dot(e1, pvec));
+            if(det > -1e-7f && det < 1e-7f)
+                continue;
+            const b8 frontFace = (det > 0.0f);
+            if(!frontFace && (m_rayFlags & GpuCpuRayConstants::s_RayFlagCullBackFacingTriangles) != 0u)
+                continue;
+            if(frontFace && (m_rayFlags & GpuCpuRayConstants::s_RayFlagCullFrontFacingTriangles) != 0u)
+                continue;
+
+            const f32 invDet = 1.0f / det;
+            const SIMDVectorSingle tvec = VectorSubtract(rayOrg, v0);
+            const f32 u = VectorGetX(Vector3Dot(tvec, pvec)) * invDet;
+            if(u < 0.0f || u > 1.0f)
+                continue;
+            const SIMDVectorSingle qvec = Vector3Cross(tvec, e1);
+            const f32 v = VectorGetX(Vector3Dot(rayDir, qvec)) * invDet;
+            if(v < 0.0f || (u + v) > 1.0f)
+                continue;
+            const f32 t = VectorGetX(Vector3Dot(e2, qvec)) * invDet;
+            if(t < m_ray.TMin || t > m_committedT)
+                continue;
+
+            if(opaque){
+                m_committedStatus = GpuCpuRayConstants::s_CommittedTriangleHit;
+                m_committedT = t;
+                m_committedInstanceId = tri.instanceId;
+                m_committedInstanceIndex = tri.instanceIndex;
+                m_committedPrimitiveIndex = tri.primitiveIndex;
+                m_committedGeometryIndex = tri.geometryIndex;
+                m_committedBary = Float2U(u, v);
+                m_committedFrontFace = frontFace;
+                m_committedObjectToWorld3x4 = tri.objectToWorld3x4;
+                m_committedWorldToObject3x4 = tri.worldToObject3x4;
+                if((m_rayFlags & GpuCpuRayConstants::s_RayFlagAcceptFirstHitAndEndSearch) != 0u){
+                    m_done = true;
+                    return false;
+                }
+            }
+            else{
+                m_hasCandidate = true;
+                m_candidateType = GpuCpuRayConstants::s_CandidateNonOpaqueTriangle;
+                m_candidateT = t;
+                m_candidateInstanceId = tri.instanceId;
+                m_candidateInstanceIndex = tri.instanceIndex;
+                m_candidatePrimitiveIndex = tri.primitiveIndex;
+                m_candidateGeometryIndex = tri.geometryIndex;
+                m_candidateBary = Float2U(u, v);
+                m_candidateFrontFace = frontFace;
+                m_candidateObjectToWorld3x4 = tri.objectToWorld3x4;
+                m_candidateWorldToObject3x4 = tri.worldToObject3x4;
+                return true;
+            }
+        }
+        m_done = true;
+        return false;
+    }
+
+    void CommitNonOpaqueTriangleHit()noexcept{
+        if(!m_hasCandidate)
+            return;
+        m_committedStatus = GpuCpuRayConstants::s_CommittedTriangleHit;
+        m_committedT = m_candidateT;
+        m_committedInstanceId = m_candidateInstanceId;
+        m_committedInstanceIndex = m_candidateInstanceIndex;
+        m_committedPrimitiveIndex = m_candidatePrimitiveIndex;
+        m_committedGeometryIndex = m_candidateGeometryIndex;
+        m_committedBary = m_candidateBary;
+        m_committedFrontFace = m_candidateFrontFace;
+        m_committedObjectToWorld3x4 = m_candidateObjectToWorld3x4;
+        m_committedWorldToObject3x4 = m_candidateWorldToObject3x4;
+        if((m_rayFlags & GpuCpuRayConstants::s_RayFlagAcceptFirstHitAndEndSearch) != 0u)
+            m_done = true;
+    }
+
+    void Abort()noexcept{
+        m_hasCandidate = false;
+        m_done = true;
+    }
+
+    [[nodiscard]] constexpr u32 CommittedStatus()const noexcept{ return m_committedStatus; }
+    [[nodiscard]] constexpr f32 CommittedRayT()const noexcept{ return m_committedT; }
+    [[nodiscard]] constexpr u32 CommittedInstanceID()const noexcept{ return m_committedInstanceId; }
+    [[nodiscard]] constexpr u32 CommittedInstanceIndex()const noexcept{ return m_committedInstanceIndex; }
+    [[nodiscard]] constexpr u32 CommittedPrimitiveIndex()const noexcept{ return m_committedPrimitiveIndex; }
+    [[nodiscard]] constexpr u32 CommittedGeometryIndex()const noexcept{ return m_committedGeometryIndex; }
+    [[nodiscard]] constexpr Float2U CommittedTriangleBarycentrics()const noexcept{ return m_committedBary; }
+    [[nodiscard]] constexpr b8 CommittedTriangleFrontFace()const noexcept{ return m_committedFrontFace; }
+    [[nodiscard]] Float34U CommittedWorldToObject3x4()const noexcept{ return m_committedWorldToObject3x4; }
+    [[nodiscard]] Float34U CommittedObjectToWorld3x4()const noexcept{ return m_committedObjectToWorld3x4; }
+
+    [[nodiscard]] constexpr u32 CandidateType()const noexcept{ return m_candidateType; }
+    [[nodiscard]] constexpr u32 CandidateInstanceID()const noexcept{ return m_candidateInstanceId; }
+    [[nodiscard]] constexpr u32 CandidateInstanceIndex()const noexcept{ return m_candidateInstanceIndex; }
+    [[nodiscard]] constexpr u32 CandidatePrimitiveIndex()const noexcept{ return m_candidatePrimitiveIndex; }
+    [[nodiscard]] constexpr u32 CandidateGeometryIndex()const noexcept{ return m_candidateGeometryIndex; }
+    [[nodiscard]] constexpr Float2U CandidateTriangleBarycentrics()const noexcept{ return m_candidateBary; }
+    [[nodiscard]] constexpr f32 CandidateTriangleRayT()const noexcept{ return m_candidateT; }
+    [[nodiscard]] constexpr b8 CandidateTriangleFrontFace()const noexcept{ return m_candidateFrontFace; }
+    [[nodiscard]] Float34U CandidateWorldToObject3x4()const noexcept{ return m_candidateWorldToObject3x4; }
+    [[nodiscard]] Float34U CandidateObjectToWorld3x4()const noexcept{ return m_candidateObjectToWorld3x4; }
+
+    [[nodiscard]] constexpr Float3U WorldRayOrigin()const noexcept{ return m_ray.Origin; }
+    [[nodiscard]] constexpr Float3U WorldRayDirection()const noexcept{ return m_ray.Direction; }
+    [[nodiscard]] constexpr f32 RayTMin()const noexcept{ return m_ray.TMin; }
+    [[nodiscard]] constexpr u32 RayFlags()const noexcept{ return m_rayFlags; }
+};
+
+
+template<typename T>
 [[nodiscard]] constexpr b8 IsGpuUintTextureElement()noexcept{
     using BaseT = std::remove_cv_t<T>;
     if constexpr(std::is_same_v<BaseT, u32>)
@@ -2647,6 +3218,10 @@ namespace GpuResourceKind{
         RawBuffer,
         RWRawBuffer,
         AccelStruct,
+        Texture1D,
+        RWTexture1D,
+        Texture2DMS,
+        TextureCubeArray,
     };
 };
 

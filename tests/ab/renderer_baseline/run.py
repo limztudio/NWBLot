@@ -9,7 +9,6 @@ while a candidate is the normal selected smoke executable at a later revision.
 from __future__ import annotations
 
 import argparse
-import json
 import math
 import platform
 import subprocess
@@ -33,7 +32,7 @@ from window_capture_termination import CaptureProcessTermination
 from window_capture_smoke import (  # noqa: E402
     FRAMEBUFFER_CAPTURE_SKIP_MESSAGE, SKIP_EXIT_CODE, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, SmokeSkip, WindowsCapture, read_bmp_24, wait_for_application_capture_exit,
     build_launch_environment, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed, require_normal_process_exit,
-    shutdown_logserver_and_collect, )
+    shutdown_logserver_and_collect, write_json, )
 from window_capture_validation import validate_capture_result  # noqa: E402
 import renderer_baseline_self_test  # noqa: E402
 from renderer_baseline_corpus import CorpusReference, sha256_file, effective_frozen_environment, load_reference, load_corpus_reference, apply_corpus_limits, verify_corpus  # noqa: E402
@@ -247,10 +246,6 @@ def manifest_payload(capture_kind: str, profile_name: str, profile: BaselineProf
     return payload
 
 
-def write_json(path: Path, payload: Mapping[str, object]) -> None:
-    path.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding=LIT_UTF_8)
-
-
 def prepare_output_directory(path: Path) -> None:
     if path.exists():
         raise SmokeFailure(f"baseline output directory already exists and will not be overwritten: {path}")
@@ -292,7 +287,7 @@ def run(args: argparse.Namespace) -> int:
     log_path = args.output_dir / LIT_RUNTIME_LOG
     capture = capture_scene(args, profile, capture_path, log_path, frozen_environment)
     manifest = manifest_payload(capture_kind, args.profile, profile, args, capture, reference_manifest)
-    write_json(args.output_dir / LIT_MANIFEST_JSON, manifest)
+    write_json(args.output_dir / LIT_MANIFEST_JSON, manifest, sort_keys=True)
 
     if reference_capture is None:
         print(f"captured immutable renderer baseline: {args.output_dir}")
@@ -305,7 +300,7 @@ def run(args: argparse.Namespace) -> int:
         "difference_capture": str(args.output_dir / LIT_DIFFERENCE_BMP), LIT_DIFFERENCE: asdict(difference) | {LIT_CHANGED_FRACTION: difference.changed_fraction}, "reference_corpus": corpus_reference.corpus_id if corpus_reference is not None else None,
         "effective_limits": { LIT_MAXIMUM_MAX_ABS: args.maximum_max_abs, LIT_MAXIMUM_MEAN_ABS: args.maximum_mean_abs, LIT_MAXIMUM_CHANGED_FRACTION: args.maximum_changed_fraction, "require_exact": args.require_exact, }, "threshold_failures": failures,
         "verdict": "fail" if failures else ("pass" if corpus_reference is not None else "report-only"), }
-    write_json(args.output_dir / LIT_COMPARISON_JSON, comparison)
+    write_json(args.output_dir / LIT_COMPARISON_JSON, comparison, sort_keys=True)
     print(f"renderer baseline comparison artifacts: {args.output_dir}")
     if failures:
         print("renderer baseline comparison failed: " + "; ".join(failures), file=sys.stderr)

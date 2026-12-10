@@ -3,10 +3,9 @@
 
 import argparse
 from datetime import datetime, timezone
-import json
+from functools import partial
 from pathlib import Path
 import re
-import subprocess
 import sys
 from types import SimpleNamespace
 from uuid import uuid4
@@ -19,13 +18,9 @@ from window_capture_smoke import (
     SmokeFailure,
     SmokeSkip,
     build_launch_environment,
-    finish_logserver_cleanup,
-    launch_logserver,
-    launch_testbed,
-    require_normal_process_exit,
-    shutdown_logserver_and_collect,
+    run_self_exiting_smoke_process,
+    write_json,
 )
-from window_capture_termination import CaptureProcessTermination
 from window_capture_validation import validate_expected_log_text
 
 
@@ -43,10 +38,6 @@ CASE_PATTERN = re.compile(
 )
 COMPLETED_PATTERN = re.compile(r"PhysicsStressSmoke:\s+completed\s+mode=(\S+)\s+cases=(\d+)")
 DEVICE_PATTERN = re.compile(r"PhysicsStressSmoke:\s+device='([^']+)'\s+cpu_workers=(\d+)")
-
-
-def write_json(path, value):
-    path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding=LIT_UTF_8)
 
 
 def parse_case_records(text):
@@ -110,7 +101,7 @@ def validate_runtime_log(text, mode, gpu_validation):
         raise SmokeFailure("physics stress smoke requires exactly one completed summary record")
     if completed_matches[0].group(1) != mode:
         raise SmokeFailure(f"expected mode '{mode}', observed '{completed_matches[0].group(1)}'")
-    expected_cases = 3 if mode == "smoke" else 24
+    expected_cases = 2 if mode == "smoke" else 12
     observed_cases = int(completed_matches[0].group(2))
     if observed_cases != expected_cases:
         raise SmokeFailure(f"expected {expected_cases} completed cases, observed {observed_cases}")
@@ -146,7 +137,8 @@ def acquire(args, output):
     )
     environment = build_launch_environment(launch)
     environment["NWB_PHYSICS_STRESS_MODE"] = args.mode
-    write_json(
+    write_sorted_json = partial(write_json, sort_keys=True)
+    write_sorted_json(
         output / "launch.json",
         {
             "executable": str(args.executable),
@@ -158,46 +150,24 @@ def acquire(args, output):
         },
     )
 
-    process = logserver = log_directory = None
-    baseline, pattern = {}, ""
-    collected = False
-    try:
-        logserver, port, log_directory, baseline, pattern = launch_logserver(launch, args.executable, environment)
-        if logserver is None:
-            raise SmokeFailure("physics stress smoke requires the configured logserver")
-        process = launch_testbed(launch, args.executable, environment, port)
-        try:
-            process.wait(timeout=args.timeout)
-        except subprocess.TimeoutExpired as error:
-            raise SmokeFailure("physics stress smoke did not self-exit before timeout") from error
-        code, tail = CaptureProcessTermination.terminate_process(process, LIT_PHYSICS_STRESS_SMOKE)
-        process = None
-        (output / "process_tail.txt").write_text(tail, encoding=LIT_UTF_8)
-        require_normal_process_exit(code, tail, LIT_PHYSICS_STRESS_SMOKE)
-        text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
-        logserver = None
-        collected = True
-        (output / "runtime.log").write_text(text, encoding=LIT_UTF_8)
+    def collect(code, _tail, text):
         result = validate_runtime_log(text, args.mode, args.gpu_validation)
         result.update(schema=1, passed=True, exit_code=code)
         return result
-    finally:
-        primary_failure = sys.exc_info()[0] is not None
-        errors = []
-        if process is not None:
-            try:
-                _, tail = CaptureProcessTermination.terminate_process(process, LIT_PHYSICS_STRESS_SMOKE)
-                (output / "process_tail.txt").write_text(tail, encoding=LIT_UTF_8)
-            except Exception as error:
-                errors.append(f"process cleanup: {error}")
-        if not collected and log_directory is not None:
-            try:
-                text = shutdown_logserver_and_collect(logserver, log_directory, baseline, pattern)
-                (output / "runtime.log").write_text(text, encoding=LIT_UTF_8)
-                logserver = None
-            except Exception as error:
-                errors.append(f"failure log collection: {error}")
-        finish_logserver_cleanup(logserver, output, errors, primary_failure, CaptureProcessTermination.terminate_process, write_json)
+
+    return run_self_exiting_smoke_process(
+        launch,
+        args.executable,
+        environment,
+        output,
+        stage_name=LIT_PHYSICS_STRESS_SMOKE,
+        timeout=args.timeout,
+        timeout_message="physics stress smoke did not self-exit before timeout",
+        on_collected=collect,
+        require_logserver=True,
+        require_logserver_message="physics stress smoke requires the configured logserver",
+        cleanup_write_json=write_sorted_json,
+    )
 
 
 def parse_args(argv=None):
@@ -231,17 +201,18 @@ def main(argv=None):
     output = args.output_directory / run_name
     output.mkdir(parents=True, exist_ok=False)
     print(f"Physics stress artifacts: {output}", flush=True)
+    write_sorted_json = partial(write_json, sort_keys=True)
     try:
         result = acquire(args, output)
     except WindowsDesktopUnavailable as error:
-        write_failure_report(write_json, output / "result.json", {"schema": 1, "passed": False, "skipped": True, "skip_reason": str(error)})
+        write_failure_report(write_sorted_json, output / "result.json", {"schema": 1, "passed": False, "skipped": True, "skip_reason": str(error)})
         print(f"SKIP: {error}", file=sys.stderr, flush=True)
         return SKIP_EXIT_CODE
     except (SmokeFailure, SmokeSkip, OSError) as error:
-        write_failure_report(write_json, output / "result.json", {"schema": 1, "passed": False, "error": str(error)})
+        write_failure_report(write_sorted_json, output / "result.json", {"schema": 1, "passed": False, "error": str(error)})
         print(f"FAIL: {error}", file=sys.stderr, flush=True)
         return 1
-    write_json(output / "result.json", result)
+    write_sorted_json(output / "result.json", result)
     print(format_summary_table(result["device"], result["cpu_workers"], result["cases"]), flush=True)
     print(f"PASS: physics stress {result['mode']} completed ({len(result['cases'])} cases)", flush=True)
     return 0

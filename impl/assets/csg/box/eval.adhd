@@ -2,6 +2,12 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+#include "impl/ecs_render/csg/shape_eval_types.adhd"
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
 f32 NwbCsgBoxDistance(in VectorSingle shapePosition, in NwbCsgCutter cutter){
     const VectorSingle param0 = cutter.parameter0;
     const VectorSingle q = Abs(VectorSingle(shapePosition.xyz, 0.0f)) - VectorSingle(param0.xyz, 0.0f);
@@ -91,6 +97,21 @@ b8 NwbCsgBoxNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter){
     if(q.z >= maximum - tolerance)
         faceCount += 1u;
     return faceCount == 1u;
+}
+
+class NwbCsgBoxEvaluator : INwbCsgShapeEvaluator{
+    public b8 tryEvaluate(in VectorSingle shapePosition, in NwbCsgCutter cutter, mut NwbCsgSample outSample)const override{
+        outSample = NwbEvalCsgBoxShape(shapePosition, cutter);
+        return true;
+    }
+
+    public u32 evaluateInterval(in VectorSingle origin, in VectorSingle direction, in NwbCsgCutter cutter, mut f32x2u interval)const override{
+        return NwbCsgBoxInterval(origin, direction, cutter, interval);
+    }
+
+    public b8 isNormalUnique(in VectorSingle worldPosition, in NwbCsgCutter cutter)const override{
+        return NwbCsgBoxNormalUnique(worldPosition, cutter);
+    }
 }
 
 

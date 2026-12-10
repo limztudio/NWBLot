@@ -69,47 +69,31 @@ b8 AreNormalExecutionSemanticTokensReady(
     ;
 }
 
-b8 AreNormalExecutionLifecycleStatesReady(in b8 shadowPrepareReady, in b8 shadowVisibilityReady, in b8 selectedCausticsReady, in b8 surfelGiReady, in b8 deferredLightingReady){
-    return shadowPrepareReady && shadowVisibilityReady && selectedCausticsReady && surfelGiReady && deferredLightingReady;
-}
-
-b8 HasLostAcceptedNormalLifecycleState(
-    in b8 shadowPrepareAccepted,
-    in b8 shadowPrepareReady,
-    in b8 shadowVisibilityAccepted,
-    in b8 shadowVisibilityReady,
-    in b8 causticsAccepted,
-    in b8 causticsReady,
-    in b8 surfelGiAccepted,
-    in b8 surfelGiReady,
-    in b8 deferredLightingAccepted,
-    in b8 deferredLightingReady
-){
-    return
-        (shadowPrepareAccepted && !shadowPrepareReady)
-        || (shadowVisibilityAccepted && !shadowVisibilityReady)
-        || (causticsAccepted && !causticsReady)
-        || (surfelGiAccepted && !surfelGiReady)
-        || (deferredLightingAccepted && !deferredLightingReady)
-    ;
-}
-
-b8 ShouldFailFrameRenderRecoveryOnRejection(in b8 recovered, in b8 acceptedStateLost, in b8 presentationSignalReady, in b8 finalPresentationValid){
-    return !recovered || acceptedStateLost || (!presentationSignalReady && finalPresentationValid);
+b8 ShouldFailFrameRenderRecoveryOnRejection(in b8 recovered, in b8 presentationSignalReady, in b8 finalPresentationValid){
+    return !recovered || (!presentationSignalReady && finalPresentationValid);
 }
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-b8 LaggedLightingHistoryTokenPending(mut Device device, in u64 historyGeneration, in QueueSubmissionToken token, in u64 tokenGeneration){
+b8 LaggedLightingHistoryTokenPending(
+    mut Device device,
+    in u64 historyGeneration,
+    in QueueSubmissionToken token,
+    in u64 tokenGeneration,
+    mut CpuTaskHandle completionTask
+){
     if(!token.valid() || tokenGeneration != historyGeneration || !device.matchesPhysicalQueueIdentity(token.queue, token.physicalQueueIndex, token.deviceGeneration))
         return false;
-    GpuPhysicalQueueId queue;
-    queue.index = token.physicalQueueIndex;
-    queue.deviceGeneration = token.deviceGeneration;
-    const auto completed = device.queueGetCompletedInstance(queue);
-    return !completed.has_value() || completed.value() < token.value;
+    if(!completionTask.valid()){
+        const auto taskRes = device.createSubmissionCompletionTask(token);
+        if(taskRes.has_value())
+            completionTask = taskRes.value();
+    }
+    if(completionTask.valid())
+        return !device.getCpuScheduler().isComplete(completionTask);
+    return !device.isSubmissionTokenComplete(token);
 }
 
 void DiscardRendererFramePackets(
@@ -204,13 +188,14 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
 
     const u64 laggedLightingHistoryTargetGeneration = deferredTargets.laggedLightingHistory.generation;
     const QueueSubmissionToken laggedLightingHistorySubmissionToken = this.m_laggedLightingHistorySubmissionToken;
-    const b8 laggedLightingHistorySubmissionPending = LaggedLightingHistoryTokenPending(device, laggedLightingHistoryTargetGeneration, laggedLightingHistorySubmissionToken, this.m_laggedLightingHistoryGeneration);
+    const b8 laggedLightingHistorySubmissionPending = LaggedLightingHistoryTokenPending(device, laggedLightingHistoryTargetGeneration, laggedLightingHistorySubmissionToken, this.m_laggedLightingHistoryGeneration, this.m_laggedLightingHistoryCompletionTask);
 
     if(laggedLightingHistorySubmissionPending){
         this.m_laggedLightingHistoryWriterDrainToken = laggedLightingHistorySubmissionToken;
+        this.m_laggedLightingHistoryWriterDrainCompletionTask = this.m_laggedLightingHistoryCompletionTask;
         this.m_laggedLightingHistoryWriterDrainGeneration = this.m_laggedLightingHistoryGeneration;
     }
-    else if(this.m_laggedLightingHistoryWriterDrainToken.valid() && !LaggedLightingHistoryTokenPending(device, laggedLightingHistoryTargetGeneration, this.m_laggedLightingHistoryWriterDrainToken, this.m_laggedLightingHistoryWriterDrainGeneration))
+    else if(this.m_laggedLightingHistoryWriterDrainToken.valid() && !LaggedLightingHistoryTokenPending(device, laggedLightingHistoryTargetGeneration, this.m_laggedLightingHistoryWriterDrainToken, this.m_laggedLightingHistoryWriterDrainGeneration, this.m_laggedLightingHistoryWriterDrainCompletionTask))
         this.invalidateLaggedLightingHistoryWriterDrain();
 
     if(laggedAsyncLightingRequested){
@@ -240,9 +225,6 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
     const RayTracingFrameCpuStateSnapshot rayTracingCpuState = this.m_rayTracingState.captureFrameCpuState();
     const b8 avboitTargetsNeedClear = this.m_avboitSystem.captureTargetClearState();
     const b8 deferredBindlessSlotsUploaded = deferredTargets.bindless.slotsUploaded;
-    const RayTracingShadowPreparationResourceSnapshot rayTracingShadowResources = this.m_raytracingSystem.snapshotShadowPreparationResources();
-    const RayTracingDeferredGraphResourceSnapshot rayTracingGraphResources = this.m_raytracingSystem.snapshotDeferredGraphResources();
-    const RayTracingSurfelPersistentResourceSnapshot rayTracingSurfelResources = this.m_raytracingSystem.snapshotSurfelPersistentResources();
     FrameExecuteCpuSnapshot executeCpuRestoreSnapshot = FrameExecuteCpuSnapshot();
     executeCpuRestoreSnapshot.rayTracing = rayTracingCpuState;
     executeCpuRestoreSnapshot.avboitTargetsNeedClear = avboitTargetsNeedClear;
@@ -345,7 +327,7 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
     const Optional<GpuPhysicalQueueInfo> deferredLaggedLightingHistoryQueue = topology.laggedLightingHistoryQueue;
     FrameExecuteRecovery recovery(this, timing.frameTimingTransaction, deferredCompiledPlan);
 
-    FrameExecuteStateLifecycleSet lifecycles(this, deferredTargets, rayTracingShadowResources, rayTracingGraphResources, rayTracingSurfelResources, hardwareShadowSupported, laggedAsyncLightingSchedule);
+    FrameExecuteStateLifecycleSet lifecycles(this, deferredTargets, laggedAsyncLightingSchedule);
     this.m_avboitSystem.markFrameTargetUsage(hasTransparentRenderers);
 
     Array<GpuTaskGraphTaskTimingTicket, s_DeferredTimingTicketCapacity> normalTimingTickets;
@@ -366,8 +348,6 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
     const Array<GpuTaskGraphTaskSubmissionHook, 1u> terminalHooks(terminalHook);
     GpuTaskGraphNormalExecutionDesc normalExecution;
     normalExecution.terminalTask = terminalPresentationTask;
-    const Span<GpuTaskGraphTaskRecordedCallback> recordedCallbacks = Span<GpuTaskGraphTaskRecordedCallback>(lifecycles.recordedCallbacks).first(lifecycles.recordedCallbackCount);
-    normalExecution.setRecordedCallbacks(recordedCallbacks);
     normalExecution.setReadyFrontierScheduler(this.m_world.taskScheduler());
     const Span<GpuTaskGraphTaskTimingTicket> timingTickets = Span<GpuTaskGraphTaskTimingTicket>(normalTimingTickets).first(normalTimingTicketCount.value());
     normalExecution.setTimingTickets(timingTickets);
@@ -416,7 +396,6 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
         }
     }
 
-    const b8 selectedCausticsStateReady = lifecycles.selectedCausticsStateReady(hardwareShadowSupported);
     const b8 normalSemanticTokensReady = AreNormalExecutionSemanticTokensReady(
         frameTimingBeginSubmissionToken.valid(),
         frameTimingBeginSubmissionToken.matchesPhysicalQueue(primaryGraphicsQueue.index, primaryGraphicsQueue.deviceGeneration),
@@ -432,25 +411,6 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
         deferredPresentSubmissionToken.valid(),
         finalPresentationSubmissionToken.valid()
     );
-    const b8 normalStateReady = AreNormalExecutionLifecycleStatesReady(
-        lifecycles.shadowPrepareStateLifecycle.stateReady,
-        lifecycles.shadowVisibilityStateLifecycle.stateReady,
-        selectedCausticsStateReady,
-        lifecycles.surfelGiStateLifecycle.stateReady,
-        lifecycles.deferredLightingStateLifecycle.stateReady
-    );
-    const b8 acceptedStateLost = HasLostAcceptedNormalLifecycleState(
-        shadowPrepareSubmissionToken.valid(),
-        lifecycles.shadowPrepareStateLifecycle.stateReady,
-        shadowVisibilitySubmissionToken.valid(),
-        lifecycles.shadowVisibilityStateLifecycle.stateReady,
-        selectedCausticsSubmissionToken.valid(),
-        selectedCausticsStateReady,
-        surfelGiSubmissionToken.valid(),
-        lifecycles.surfelGiStateLifecycle.stateReady,
-        deferredLightingSubmissionToken.valid(),
-        lifecycles.deferredLightingStateLifecycle.stateReady
-    );
 
     b8 frameTimingEndReady = true;
     if(finalPresentationSubmissionToken.valid()){
@@ -460,7 +420,7 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
             timing.frameTimingTransaction.discard();
         }
     }
-    if(!normalGraphAccepted || !normalSemanticTokensReady || !normalStateReady || !presentationSignalReady){
+    if(!normalGraphAccepted || !normalSemanticTokensReady || !presentationSignalReady){
         const b8 hadAcceptedPackets = this.m_deferredLightingSubmissionTransaction.hasAcceptedPackets();
         b8 recovered = true;
         if(!hadAcceptedPackets)
@@ -498,7 +458,7 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
             [essential] warning("RendererSystem: terminal graph presentation signal confirmation failed");
         else
             error("RendererSystem: graph-owned normal deferred execution was rejected");
-        if(ShouldFailFrameRenderRecoveryOnRejection(recovered, acceptedStateLost, presentationSignalReady, finalPresentationSubmissionToken.valid()))
+        if(ShouldFailFrameRenderRecoveryOnRejection(recovered, presentationSignalReady, finalPresentationSubmissionToken.valid()))
             recovery.failFrameRenderRecovery();
         return;
     }
@@ -511,7 +471,7 @@ void RendererFramePipeline::render(in FramebufferPtr framebuffer){
     }
 
     FrameExecutePresentTails presentTails(this, recovery, deferredCompiledPlan, finalPresentationSubmissionToken);
-    if(!presentTails.executeSurfelCounterReadback(surfelGiCounterReadbackQueue, lifecycles.surfelGiCounterBuffers))
+    if(!presentTails.executeSurfelCounterReadback(surfelGiCounterReadbackQueue))
         return;
     presentTails.executeLaggedLightingHistoryCapture(deferredTargets, deferredLaggedLightingHistoryQueue, requestsLaggedLightingHistoryCapture, captureLaggedLightingHistory, laggedAsyncLightingSchedule);
 }

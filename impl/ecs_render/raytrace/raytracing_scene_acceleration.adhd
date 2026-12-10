@@ -299,9 +299,9 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
             this.m_sceneGatherScratch.clearHandles();
             return false;
         }
-        instanceMaterial.indexSlot = this.m_rayTracingState.shadow.m_shadowMeshIndexHandles[meshSlot].slot();
-        instanceMaterial.attributeSlot = this.m_rayTracingState.shadow.m_shadowMeshAttributeHandles[meshSlot].slot();
-        instanceMaterial.positionSlot = this.m_rayTracingState.shadow.m_shadowMeshPositionHandles[meshSlot].slot();
+        instanceMaterial.indices = GpuBuffer<u32>(this.m_rayTracingState.shadow.m_shadowMeshIndexHandles[meshSlot].slot());
+        instanceMaterial.attributes = GpuBuffer<NwbRayTracePackedVertexAttrib>(this.m_rayTracingState.shadow.m_shadowMeshAttributeHandles[meshSlot].slot());
+        instanceMaterial.positions = GpuBuffer<f32x3u>(this.m_rayTracingState.shadow.m_shadowMeshPositionHandles[meshSlot].slot());
 
         const b8 transparent = (instanceMaterial.flags & s_ShaderRtInstanceMaterialFlagTransparent) != 0u;
         const b8 refractive = (instanceMaterial.flags & s_ShaderRtInstanceMaterialFlagRefractive) != 0u;
@@ -424,7 +424,7 @@ b8 RendererRayTracingSystem::prepareSceneTlasResources(){
 
     if(!IsDescriptorClass(this.m_rayTracingState.sceneBvh.m_tlasHeapHandle, GpuDescriptorClass::AccelStruct)){
         RetireDescriptor(heap, this.m_rayTracingState.sceneBvh.m_tlasHeapHandle);
-        const Expected<GpuDescriptorHandle> descriptor = AllocateAndWriteGpuDescriptor(heap, GpuDescriptorClass::AccelStruct, DescriptorWriteItemRayTracingAccelStruct(0u, this.m_rayTracingState.sceneBvh.m_tlas.deref()));
+        const Expected<GpuTypedDescriptor<GpuAccelStruct>> descriptor = RegisterGpuAccelStruct(heap, this.m_rayTracingState.sceneBvh.m_tlas);
         if(!descriptor.has_value()){
             this.m_sceneGatherScratch.clearHandles();
             error("RendererSystem: failed to register scene TLAS in the descriptor-buffer heap");
@@ -524,7 +524,7 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     lightSpaceGather.begin(candidateCount, false);
 
     mut Vector<NwbSwBvhInstance> instances = this.m_sceneGatherScratch.swInstances;
-    mut Vector<SoftwareSceneRefitInstanceGpu> sceneRefitInputs = this.m_sceneGatherScratch.swSceneRefitInputs;
+    mut Vector<NwbSceneRefitInstance> sceneRefitInputs = this.m_sceneGatherScratch.swSceneRefitInputs;
     mut Vector<BufferHandle> sceneRefitRoots = this.m_sceneGatherScratch.swSceneRefitRoots;
     mut Vector<SceneBvhPrimitiveCalculation> instanceBvhPrimitives = this.m_sceneGatherScratch.swInstanceBvhPrimitives;
     mut Vector<NwbRtInstanceMaterial> instanceMaterials = this.m_sceneGatherScratch.instanceMaterials;
@@ -719,10 +719,10 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
             this.m_sceneGatherScratch.clearHandles();
             return false;
         }
-        instanceMaterial.indexSlot = this.m_rayTracingState.shadow.m_swShadowMeshIndexHandles[meshSlot].slot();
-        instanceMaterial.attributeSlot = this.m_rayTracingState.shadow.m_swShadowMeshAttributeHandles[meshSlot].slot();
-        instanceMaterial.positionSlot = this.m_rayTracingState.shadow.m_swShadowMeshPositionHandles[meshSlot].slot();
-        instanceMaterial.nodeSlot = this.m_rayTracingState.shadow.m_swShadowMeshNodeHandles[meshSlot].slot();
+        instanceMaterial.indices = GpuBuffer<u32>(this.m_rayTracingState.shadow.m_swShadowMeshIndexHandles[meshSlot].slot());
+        instanceMaterial.attributes = GpuBuffer<NwbRayTracePackedVertexAttrib>(this.m_rayTracingState.shadow.m_swShadowMeshAttributeHandles[meshSlot].slot());
+        instanceMaterial.positions = GpuBuffer<f32x3u>(this.m_rayTracingState.shadow.m_swShadowMeshPositionHandles[meshSlot].slot());
+        instanceMaterial.nodes = GpuBuffer<NwbBvhNode>(this.m_rayTracingState.shadow.m_swShadowMeshNodeHandles[meshSlot].slot());
         const SceneBvhPrimitiveCalculation bvhPrimitive = MakeSceneBvhPrimitiveCalculation(worldMin, worldMax, instanceMaterial.flags);
 
         VectorSingle opticalMin = VectorZero();
@@ -747,9 +747,11 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
 
         lightSpaceGather.appendSoftwareCaptureIdentity(entity, meshResult.value().resolvedMesh.runtime || meshResult.value().meshResources.runtimeMesh, meshResult.value().meshResources, instanceMaterial, shadowInstance, opticalScene.instances.back());
         lightSpaceGather.appendSoftwareReceiver(entity, bvhPrimitive.transparentOccluder, objectToWorld, worldToObject, localMin, localMax, uninflatedWorldMin, uninflatedWorldMax, meshResult.value().meshResources);
-        SoftwareSceneRefitInstanceGpu refitInput;
-        refitInput.objectToWorld = f32x3x4(objectToWorld);
-        refitInput.meshNodeSlot = instanceMaterial.nodeSlot;
+        NwbSceneRefitInstance refitInput;
+        refitInput.rows[0u] = f32x4(objectToWorld[0u]);
+        refitInput.rows[1u] = f32x4(objectToWorld[1u]);
+        refitInput.rows[2u] = f32x4(objectToWorld[2u]);
+        refitInput.meshNodes = instanceMaterial.nodes;
         sceneRefitInputs.push_back(refitInput);
         lightSpaceGather.appendSoftwareCaster(meshResult.value().meshResources);
         instances.push_back(instance);
@@ -802,9 +804,8 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
     }
 
     if(!canReuseSceneBvh){
-        RayTraceMaterialResources materials(this.m_graphics, this.m_rayTracingState.sceneBvh, this.m_rayTracingState.shadow);
         SoftwareBvhBuilder builder(this.m_graphics, this.m_shaderSystem, this.m_kernelPipelineCache, this.m_rayTracingState.sceneBvh);
-        if(!builder.ensureSceneBvhBuffers(instanceCount, materials) || !HasPreparedSceneBvhBuffers(this.m_rayTracingState, instanceCount)){
+        if(!builder.ensureSceneBvhBuffers(instanceCount) || !HasPreparedSceneBvhBuffers(this.m_rayTracingState, instanceCount)){
             this.m_sceneGatherScratch.clearHandles();
             return false;
         }
@@ -826,11 +827,11 @@ b8 RendererRayTracingSystem::prepareSceneSwBvhResources(){
 
     if(!staticScene || hasActivePatches){
         auto preparedRefit = this.m_sceneSwBvhRefit.prepare(
-            Span<SoftwareSceneRefitInstanceGpu>(sceneRefitInputs),
+            Span<NwbSceneRefitInstance>(sceneRefitInputs),
             Span<BufferHandle>(sceneRefitRoots),
             Span<u32>(this.m_preparedSceneBvhInstanceEntityIds),
             this.m_preparedSceneBvh.nodeBuffer(),
-            this.m_preparedSceneBvh.nodeHeapHandle(),
+            this.m_preparedSceneBvh.nodeDescriptor(),
             cast<u32>(requiredNodeCount),
             staticScene,
             !canReuseSceneBvh,

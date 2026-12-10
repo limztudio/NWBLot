@@ -14,17 +14,17 @@ const i64 s_AdmittedFontFaceCount = 1;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class PreparedFontImageGroup{
+class FontImageGroup{
     public Sha256Digest sha256 = Sha256Digest();
     public Vector<u8> pixels;
     public u32 width = 0u;
     public u32 height = 0u;
-    public u32 channelCount = 0u;
+    public u32 channelCount = 4u;
 };
 
 class PreparedFontSource{
     public Vector<u8> fontBytes;
-    public Vector<PreparedFontImageGroup> groups;
+    public Vector<FontImageGroup> groups;
     public u32 faceIndex = 0u;
     public Sha256Digest fontSha256 = Sha256Digest();
 };

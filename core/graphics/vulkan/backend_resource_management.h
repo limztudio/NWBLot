@@ -336,22 +336,8 @@ private:
 
 
 private:
-    struct BufferUavBarrierPolicyValue{
-        BufferHandle buffer;
-        b8 enableBarriers = true;
-    };
-
-    struct TextureUavBarrierPolicyValue{
-        TextureHandle texture;
-        b8 enableBarriers = true;
-    };
-
-
-private:
     using PermanentTextureStateMap = HashMap<NotNull<Texture*>, PermanentTextureStateValue, Alloc::GlobalArena, Hasher<NotNull<Texture*>>, EqualTo<NotNull<Texture*>>>;
     using PermanentBufferStateMap = HashMap<NotNull<Buffer*>, PermanentBufferStateValue, Alloc::GlobalArena, Hasher<NotNull<Buffer*>>, EqualTo<NotNull<Buffer*>>>;
-    using BufferUavBarrierPolicyMap = HashMap<NotNull<Buffer*>, BufferUavBarrierPolicyValue, Alloc::GlobalArena, Hasher<NotNull<Buffer*>>, EqualTo<NotNull<Buffer*>>>;
-    using TextureUavBarrierPolicyMap = HashMap<NotNull<Texture*>, TextureUavBarrierPolicyValue, Alloc::GlobalArena, Hasher<NotNull<Texture*>>, EqualTo<NotNull<Texture*>>>;
 
 
 public:
@@ -362,8 +348,6 @@ public:
         , m_attemptPermanentBuffers(context.objectArena)
         , m_textureStates(0, TextureSubresourceStateKeyHasher(), TextureSubresourceStateKeyEqualTo(), context.objectArena)
         , m_bufferStates(0, Hasher<NotNull<Buffer*>>(), EqualTo<NotNull<Buffer*>>(), context.objectArena)
-        , m_textureUavBarriers(0, Hasher<NotNull<Texture*>>(), EqualTo<NotNull<Texture*>>(), context.objectArena)
-        , m_bufferUavBarriers(0, Hasher<NotNull<Buffer*>>(), EqualTo<NotNull<Buffer*>>(), context.objectArena)
         , m_context(context)
     {}
     ~StateTracker()noexcept{}
@@ -415,11 +399,6 @@ public:
     void beginTrackingBuffer(Buffer* buffer, ResourceStates::Mask state, BufferRange range = s_EntireBuffer);
     void appendKeepInitialStateBarriers(TrackedCommandBuffer& commandBuffer, Vector<VkImageMemoryBarrier2, Alloc::GlobalArena>& imageBarriers, Vector<VkBufferMemoryBarrier2, Alloc::GlobalArena>& bufferBarriers);
 
-    [[nodiscard]] b8 isUavBarrierEnabledForTexture(Texture& texture)const noexcept;
-    [[nodiscard]] b8 isUavBarrierEnabledForBuffer(Buffer& buffer)const noexcept;
-    void setEnableUavBarriersForTexture(Texture& texture, b8 enableBarriers);
-    void setEnableUavBarriersForBuffer(Buffer& buffer, b8 enableBarriers);
-
 
 private:
     [[nodiscard]] Expected<ResourceStates::Mask> getTransientTextureState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
@@ -427,6 +406,16 @@ private:
 
     void beginTrackingTransientTexture(Texture& texture, TextureSubresourceSet subresources, ResourceStates::Mask state);
     void beginTrackingResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state, b8 dirtyWrite = false);
+    [[nodiscard]] b8 tryTransitionSingleSubresourceTransientTexture(
+        Texture& texture,
+        MipLevel mipLevel,
+        ArraySlice arraySlice,
+        ResourceStates::Mask stateBits,
+        b8 checkRecentCache,
+        b8 uavBarrierEnabled,
+        b8 forceMemoryDependency,
+        ResourceStates::Mask& outOldState
+    );
     void seedResolvedTransientTexture(Texture& texture, const TextureSubresourceSet& resolvedSubresources, ResourceStates::Mask state);
     [[nodiscard]] TextureSubresourceState getResolvedTransientTextureSubresourceState(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
     [[nodiscard]] b8 isTextureSubresourceDirtyWrite(Texture& texture, ArraySlice arraySlice, MipLevel mipLevel)const noexcept;
@@ -497,8 +486,6 @@ private:
     Vector<NotNull<Buffer*>, Alloc::GlobalArena> m_attemptPermanentBuffers;
     HashMap<TextureSubresourceStateKey, TextureSubresourceState, Alloc::GlobalArena, TextureSubresourceStateKeyHasher, TextureSubresourceStateKeyEqualTo> m_textureStates;
     HashMap<NotNull<Buffer*>, BufferRangeStates, Alloc::GlobalArena, Hasher<NotNull<Buffer*>>, EqualTo<NotNull<Buffer*>>> m_bufferStates;
-    TextureUavBarrierPolicyMap m_textureUavBarriers;
-    BufferUavBarrierPolicyMap m_bufferUavBarriers;
     Array<RecentBufferCacheEntry, 4u> m_recentBufferCache{};
     mutable Array<RecentTextureCacheEntry, 4u> m_recentTextureCache{};
     u8 m_recentBufferCursor = 0u;

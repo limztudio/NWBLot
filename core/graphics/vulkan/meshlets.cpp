@@ -79,8 +79,10 @@ Expected<MeshletPipelineHandle> Device::createMeshletPipeline(const MeshletPipel
 
     PipelineShaderStageVector shaderStages{ scratchArena };
     PipelineSpecializationInfoVector specInfos{ scratchArena };
+    PipelineRequiredSubgroupSizeInfoVector subgroupSizeInfos{ scratchArena };
     shaderStages.reserve(s_MeshletPipelineStageReserveCount);
     specInfos.reserve(s_MeshletPipelineStageReserveCount);
+    subgroupSizeInfos.reserve(s_MeshletPipelineStageReserveCount);
 
     if(desc.amplificationShader && m_context.meshShaderFeatures.taskShader != VK_TRUE){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Task shader was supplied for meshlet pipeline, but VK_EXT_mesh_shader taskShader was not enabled."));
@@ -99,18 +101,20 @@ Expected<MeshletPipelineHandle> Device::createMeshletPipeline(const MeshletPipel
         return MakeUnexpected(Failure{});
     }
 
-    if(desc.amplificationShader)
-        appendPipelineShaderStage(*desc.amplificationShader, VK_SHADER_STAGE_TASK_BIT_EXT, specInfos, shaderStages);
+    if(desc.amplificationShader && !appendPipelineShaderStage(*desc.amplificationShader, VK_SHADER_STAGE_TASK_BIT_EXT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+        return MakeUnexpected(Failure{});
 
-    if(desc.meshShader)
-        appendPipelineShaderStage(*desc.meshShader, VK_SHADER_STAGE_MESH_BIT_EXT, specInfos, shaderStages);
+    if(desc.meshShader){
+        if(!appendPipelineShaderStage(*desc.meshShader, VK_SHADER_STAGE_MESH_BIT_EXT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+            return MakeUnexpected(Failure{});
+    }
     else{
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Mesh shader is required for meshlet pipeline"));
         return MakeUnexpected(Failure{});
     }
 
-    if(desc.pixelShader)
-        appendPipelineShaderStage(*desc.pixelShader, VK_SHADER_STAGE_FRAGMENT_BIT, specInfos, shaderStages);
+    if(desc.pixelShader && !appendPipelineShaderStage(*desc.pixelShader, VK_SHADER_STAGE_FRAGMENT_BIT, specInfos, subgroupSizeInfos, shaderStages, s_OperationName))
+        return MakeUnexpected(Failure{});
 
     if(!configurePipelineBindings(desc.bindingLayouts, s_OperationName, scratchArena, *pso))
         return MakeUnexpected(Failure{});
@@ -175,10 +179,10 @@ void CommandList::setMeshletState(const MeshletState& state){
                 return;
         }
 
-        const b8 viewportsEqual = VulkanDetail::ViewportsEqual(m_currentMeshletState.viewport.viewports, state.viewport.viewports);
-        const b8 explicitScissorsEqual = VulkanDetail::ScissorsEqual(m_currentMeshletState.viewport.scissorRects, state.viewport.scissorRects);
-        const b8 updateViewport = !viewportsEqual;
-        const b8 updateScissor = !explicitScissorsEqual || (state.viewport.scissorRects.empty() && !viewportsEqual);
+        b8 updateViewport = false;
+        b8 updateScissor = false;
+        b8 explicitScissorsEqual = false;
+        VulkanDetail::ComputeViewportScissorDiff(m_currentMeshletState.viewport, state.viewport, true, updateViewport, updateScissor, explicitScissorsEqual);
         if(updateViewport || updateScissor){
             if(!validateViewportState(state.viewport, s_SetMeshletStateOperation))
                 return;
@@ -198,13 +202,7 @@ void CommandList::setMeshletState(const MeshletState& state){
                 updateActivePushConstantPipeline(s_PipelineKindMeshlet, pipeline.pipelineLayout, pipeline.pushConstantByteSize, GpuQueueCapability::Graphics);
                 m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.m_pipeline);
                 retainResource(&pipeline);
-
-                const Array<f32, 4> blendConstants = {{ state.blendConstantColor.r, state.blendConstantColor.g, state.blendConstantColor.b, state.blendConstantColor.a }};
-                m_context.deviceDispatch.vkCmdSetBlendConstants(m_currentCmdBuf->m_cmdBuf, blendConstants.data());
-
-                const DepthStencilState& depthStencilState = pipeline.m_desc.renderState.depthStencilState;
-                const u8 stencilReference = depthStencilState.dynamicStencilRef ? state.dynamicStencilRefValue : depthStencilState.stencilRefValue;
-                m_context.deviceDispatch.vkCmdSetStencilReference(m_currentCmdBuf->m_cmdBuf, VK_STENCIL_FACE_FRONT_AND_BACK, stencilReference);
+                setRasterDynamicState(pipeline.m_desc.renderState, state.blendConstantColor, state.dynamicStencilRefValue);
             }
             else
                 updateActivePushConstantPipeline(s_PipelineKindNone, VK_NULL_HANDLE, 0u, GpuQueueCapability::None);
@@ -218,15 +216,10 @@ void CommandList::setMeshletState(const MeshletState& state){
             setViewportState(state.viewport, updateViewport, updateScissor);
 
         if(state.pipeline){
-            if(blendConstantsChanged){
-                const Array<f32, 4> blendConstants = {{ state.blendConstantColor.r, state.blendConstantColor.g, state.blendConstantColor.b, state.blendConstantColor.a }};
-                m_context.deviceDispatch.vkCmdSetBlendConstants(m_currentCmdBuf->m_cmdBuf, blendConstants.data());
-            }
-            if(dynamicStencilRefChanged){
-                const DepthStencilState& depthStencilState = state.pipeline->m_desc.renderState.depthStencilState;
-                if(depthStencilState.dynamicStencilRef)
-                    m_context.deviceDispatch.vkCmdSetStencilReference(m_currentCmdBuf->m_cmdBuf, VK_STENCIL_FACE_FRONT_AND_BACK, state.dynamicStencilRefValue);
-            }
+            if(blendConstantsChanged)
+                setGraphicsBlendConstantsIfChanged(state.blendConstantColor);
+            if(dynamicStencilRefChanged && state.pipeline->m_desc.renderState.depthStencilState.dynamicStencilRef)
+                setGraphicsStencilReferenceIfChanged(state.dynamicStencilRefValue);
         }
         return;
     }
@@ -256,10 +249,10 @@ void CommandList::setMeshletState(const MeshletState& state){
 
     const b8 blendConstantsChanged = !(m_currentMeshletState.blendConstantColor == state.blendConstantColor);
     const b8 dynamicStencilRefChanged = m_currentMeshletState.dynamicStencilRefValue != state.dynamicStencilRefValue;
-    const b8 viewportsEqual = hasPreviousMeshletState && VulkanDetail::ViewportsEqual(m_currentMeshletState.viewport.viewports, state.viewport.viewports);
-    const b8 explicitScissorsEqual = hasPreviousMeshletState && VulkanDetail::ScissorsEqual(m_currentMeshletState.viewport.scissorRects, state.viewport.scissorRects);
-    const b8 updateViewport = !viewportsEqual;
-    const b8 updateScissor = !explicitScissorsEqual || (state.viewport.scissorRects.empty() && !viewportsEqual);
+    b8 updateViewport = false;
+    b8 updateScissor = false;
+    b8 explicitScissorsEqual = false;
+    VulkanDetail::ComputeViewportScissorDiff(m_currentMeshletState.viewport, state.viewport, hasPreviousMeshletState, updateViewport, updateScissor, explicitScissorsEqual);
 
     clearDirtyPipelineStates(s_DirtyMeshletState);
     invalidateGraphicsDrawValidationCache();
@@ -279,22 +272,13 @@ void CommandList::setMeshletState(const MeshletState& state){
         if(pipelineChanged){
             m_context.deviceDispatch.vkCmdBindPipeline(m_currentCmdBuf->m_cmdBuf, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline.m_pipeline);
             retainResource(&pipeline);
-
-            const Array<f32, 4> blendConstants = {{ state.blendConstantColor.r, state.blendConstantColor.g, state.blendConstantColor.b, state.blendConstantColor.a }};
-            m_context.deviceDispatch.vkCmdSetBlendConstants(m_currentCmdBuf->m_cmdBuf, blendConstants.data());
-
-            const DepthStencilState& depthStencilState = pipeline.m_desc.renderState.depthStencilState;
-            const u8 stencilReference = depthStencilState.dynamicStencilRef ? state.dynamicStencilRefValue : depthStencilState.stencilRefValue;
-            m_context.deviceDispatch.vkCmdSetStencilReference(m_currentCmdBuf->m_cmdBuf, VK_STENCIL_FACE_FRONT_AND_BACK, stencilReference);
+            setRasterDynamicState(pipeline.m_desc.renderState, state.blendConstantColor, state.dynamicStencilRefValue);
         }
         else{
-            if(blendConstantsChanged){
-                const Array<f32, 4> blendConstants = {{ state.blendConstantColor.r, state.blendConstantColor.g, state.blendConstantColor.b, state.blendConstantColor.a }};
-                m_context.deviceDispatch.vkCmdSetBlendConstants(m_currentCmdBuf->m_cmdBuf, blendConstants.data());
-            }
-            const DepthStencilState& depthStencilState = pipeline.m_desc.renderState.depthStencilState;
-            if(depthStencilState.dynamicStencilRef && dynamicStencilRefChanged)
-                m_context.deviceDispatch.vkCmdSetStencilReference(m_currentCmdBuf->m_cmdBuf, VK_STENCIL_FACE_FRONT_AND_BACK, state.dynamicStencilRefValue);
+            if(blendConstantsChanged)
+                setGraphicsBlendConstantsIfChanged(state.blendConstantColor);
+            if(pipeline.m_desc.renderState.depthStencilState.dynamicStencilRef && dynamicStencilRefChanged)
+                setGraphicsStencilReferenceIfChanged(state.dynamicStencilRefValue);
         }
     }
     else

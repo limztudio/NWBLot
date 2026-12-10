@@ -147,12 +147,14 @@ void GpuCommandIrCapture::reset()noexcept{
     m_recordSerials.clear();
     m_commandBytes.resize(sizeof(GpuCommandIrStreamHeader));
     m_blobBytes.clear();
-    if(m_rasterOwners){
-        m_rasterOwners->stateOwners.clear();
-        m_rasterOwners->heapOwners.clear();
-        m_rasterOwners->cachedLeaseHeap = nullptr;
-        m_rasterOwners->cachedLeaseArena = nullptr;
-        m_rasterOwners->cachedLease = {};
+    if(m_owners){
+        m_owners->stateOwners.clear();
+        m_owners->heapOwners.clear();
+        m_owners->computeStateOwners.clear();
+        m_owners->computeHeapOwners.clear();
+        m_owners->cachedLeaseHeap = nullptr;
+        m_owners->cachedLeaseArena = nullptr;
+        m_owners->cachedLease = {};
     }
     m_packedDirty = true;
     FOUNDATION_FATAL_ASSERT_MSG(m_resetEpoch != Limit<u64>::s_Max, "Command IR capture reset epoch exhausted");
@@ -197,19 +199,23 @@ Expected<GpuCommandIrOwnedStream> GpuCommandIrCapture::exportOwned(GraphicsArena
     candidate.reserve(totalSize);
     candidate.insert(candidate.end(), m_commandBytes.begin(), m_commandBytes.end());
     candidate.insert(candidate.end(), m_blobBytes.begin(), m_blobBytes.end());
-    GpuCommandIrRasterOwnerTable* ownerCandidate = nullptr;
-    if(m_rasterOwners && (!m_rasterOwners->stateOwners.empty() || !m_rasterOwners->heapOwners.empty())){
-        GpuCommandIrRasterOwnerTable staged(arena);
-        staged.stateOwners = m_rasterOwners->stateOwners;
-        staged.heapOwners = m_rasterOwners->heapOwners;
-        ownerCandidate = NewArenaObject<GpuCommandIrRasterOwnerTable>(arena, arena);
+    GpuCommandIrOwnerTable* ownerCandidate = nullptr;
+    if(m_owners && (!m_owners->stateOwners.empty() || !m_owners->heapOwners.empty() || !m_owners->computeStateOwners.empty() || !m_owners->computeHeapOwners.empty())){
+        GpuCommandIrOwnerTable staged(arena);
+        staged.stateOwners = m_owners->stateOwners;
+        staged.heapOwners = m_owners->heapOwners;
+        staged.computeStateOwners = m_owners->computeStateOwners;
+        staged.computeHeapOwners = m_owners->computeHeapOwners;
+        ownerCandidate = NewArenaObject<GpuCommandIrOwnerTable>(arena, arena);
         if(!ownerCandidate)
             return MakeUnexpected(Failure{});
         ownerCandidate->stateOwners.swap(staged.stateOwners);
         ownerCandidate->heapOwners.swap(staged.heapOwners);
+        ownerCandidate->computeStateOwners.swap(staged.computeStateOwners);
+        ownerCandidate->computeHeapOwners.swap(staged.computeHeapOwners);
     }
     stream.m_bytes.swap(candidate);
-    stream.m_rasterOwners = ownerCandidate;
+    stream.m_owners = ownerCandidate;
     return stream;
 }
 
@@ -228,19 +234,27 @@ GpuCommandIrCaptureCheckpoint GpuCommandIrCapture::checkpoint()const noexcept{
     result.m_recordingAttemptGeneration = m_recordingAttemptGeneration;
     result.m_commandSize = m_commandBytes.size();
     result.m_blobSize = m_blobBytes.size();
-    result.m_rasterStateOwnerCount = m_rasterOwners ? m_rasterOwners->stateOwners.size() : 0u;
-    result.m_rasterHeapOwnerCount = m_rasterOwners ? m_rasterOwners->heapOwners.size() : 0u;
+    result.m_rasterStateOwnerCount = m_owners ? m_owners->stateOwners.size() : 0u;
+    result.m_rasterHeapOwnerCount = m_owners ? m_owners->heapOwners.size() : 0u;
+    result.m_computeStateOwnerCount = m_owners ? m_owners->computeStateOwners.size() : 0u;
+    result.m_computeHeapOwnerCount = m_owners ? m_owners->computeHeapOwners.size() : 0u;
     return result;
 }
 
 b8 GpuCommandIrCapture::rollback(const GpuCommandIrCaptureCheckpoint& target)noexcept{
     usize prefixStateOwners = 0u;
     usize prefixHeapOwners = 0u;
-    if(m_rasterOwners){
-        while(prefixStateOwners < m_rasterOwners->stateOwners.size() && m_rasterOwners->stateOwners[prefixStateOwners].recordIndex < target.m_recordCount)
+    usize prefixComputeStateOwners = 0u;
+    usize prefixComputeHeapOwners = 0u;
+    if(m_owners){
+        while(prefixStateOwners < m_owners->stateOwners.size() && m_owners->stateOwners[prefixStateOwners].recordIndex < target.m_recordCount)
             ++prefixStateOwners;
-        while(prefixHeapOwners < m_rasterOwners->heapOwners.size() && m_rasterOwners->heapOwners[prefixHeapOwners].recordIndex < target.m_recordCount)
+        while(prefixHeapOwners < m_owners->heapOwners.size() && m_owners->heapOwners[prefixHeapOwners].recordIndex < target.m_recordCount)
             ++prefixHeapOwners;
+        while(prefixComputeStateOwners < m_owners->computeStateOwners.size() && m_owners->computeStateOwners[prefixComputeStateOwners].recordIndex < target.m_recordCount)
+            ++prefixComputeStateOwners;
+        while(prefixComputeHeapOwners < m_owners->computeHeapOwners.size() && m_owners->computeHeapOwners[prefixComputeHeapOwners].recordIndex < target.m_recordCount)
+            ++prefixComputeHeapOwners;
     }
     if(
         target.m_ownerIdentity != m_ownerIdentity
@@ -251,6 +265,8 @@ b8 GpuCommandIrCapture::rollback(const GpuCommandIrCaptureCheckpoint& target)noe
         || target.m_blobSize != (target.m_recordCount == 0u ? 0u : m_blobEndOffsets[target.m_recordCount - 1u])
         || target.m_rasterStateOwnerCount != prefixStateOwners
         || target.m_rasterHeapOwnerCount != prefixHeapOwners
+        || target.m_computeStateOwnerCount != prefixComputeStateOwners
+        || target.m_computeHeapOwnerCount != prefixComputeHeapOwners
         || target.m_prefixSerial != (target.m_recordCount == 0u ? 0u : m_recordSerials[target.m_recordCount - 1u])
         || (target.m_recordCount != 0u && (target.m_graphGeneration != m_graphGeneration || target.m_planGeneration != m_planGeneration))
     )
@@ -502,14 +518,18 @@ void GpuCommandIrCapture::rollbackPrefix(const usize recordCount, const u64 grap
     m_recordSerials.resize(recordCount);
     m_commandBytes.resize(byteOffset);
     m_blobBytes.resize(blobEnd);
-    if(m_rasterOwners){
-        while(!m_rasterOwners->stateOwners.empty() && m_rasterOwners->stateOwners.back().recordIndex >= recordCount)
-            m_rasterOwners->stateOwners.pop_back();
-        while(!m_rasterOwners->heapOwners.empty() && m_rasterOwners->heapOwners.back().recordIndex >= recordCount)
-            m_rasterOwners->heapOwners.pop_back();
-        m_rasterOwners->cachedLeaseHeap = nullptr;
-        m_rasterOwners->cachedLeaseArena = nullptr;
-        m_rasterOwners->cachedLease = {};
+    if(m_owners){
+        while(!m_owners->stateOwners.empty() && m_owners->stateOwners.back().recordIndex >= recordCount)
+            m_owners->stateOwners.pop_back();
+        while(!m_owners->heapOwners.empty() && m_owners->heapOwners.back().recordIndex >= recordCount)
+            m_owners->heapOwners.pop_back();
+        while(!m_owners->computeStateOwners.empty() && m_owners->computeStateOwners.back().recordIndex >= recordCount)
+            m_owners->computeStateOwners.pop_back();
+        while(!m_owners->computeHeapOwners.empty() && m_owners->computeHeapOwners.back().recordIndex >= recordCount)
+            m_owners->computeHeapOwners.pop_back();
+        m_owners->cachedLeaseHeap = nullptr;
+        m_owners->cachedLeaseArena = nullptr;
+        m_owners->cachedLease = {};
     }
     m_graphGeneration = graphGeneration;
     m_planGeneration = planGeneration;

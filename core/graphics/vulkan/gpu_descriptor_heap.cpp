@@ -25,8 +25,8 @@ namespace __hidden_vulkan_descriptor_heap{
     inline constexpr u32 s_DefaultResourceCapacity = 16384u;
     inline constexpr u32 s_DefaultSamplerCapacity = 2048u;
 
-    inline constexpr u32 s_ResourceClassCount = 9u;
-    inline constexpr u32 s_SampledImageOrTexelClassCount = 6u;
+    inline constexpr u32 s_ResourceClassCount = 12u;
+    inline constexpr u32 s_SampledImageOrTexelClassCount = 9u;
 
     inline constexpr u32 s_AccelStructCapacity = 64u;
 
@@ -50,6 +50,9 @@ namespace __hidden_vulkan_descriptor_heap{
             abi.sampledImage3DBinding,
             abi.sampledImage2DArrayUintBinding,
             abi.sampledImageCubeBinding,
+            abi.sampledImage1DBinding,
+            abi.sampledImage2DMSBinding,
+            abi.sampledImageCubeArrayBinding,
         }};
         for(u32 bindingIndex = 0u; bindingIndex < s_ResourceClassCount; ++bindingIndex){
             const u32 binding = resourceBindings[bindingIndex];
@@ -243,6 +246,9 @@ b8 GpuDescriptorHeap::initialize(const GpuDescriptorHeapDesc& desc){
         .addRegisterSpace(BindingLayoutItem::TextureSrv(getRegisterSlot(GpuDescriptorClass::SampledImage3D), resourceCapacity))
         .addRegisterSpace(BindingLayoutItem::TextureSrv(getRegisterSlot(GpuDescriptorClass::SampledImage2DArrayUint), resourceCapacity))
         .addRegisterSpace(BindingLayoutItem::TextureSrv(getRegisterSlot(GpuDescriptorClass::SampledImageCube), resourceCapacity))
+        .addRegisterSpace(BindingLayoutItem::TextureSrv(getRegisterSlot(GpuDescriptorClass::SampledImage1D), resourceCapacity))
+        .addRegisterSpace(BindingLayoutItem::TextureSrv(getRegisterSlot(GpuDescriptorClass::SampledImage2DMS), resourceCapacity))
+        .addRegisterSpace(BindingLayoutItem::TextureSrv(getRegisterSlot(GpuDescriptorClass::SampledImageCubeArray), resourceCapacity))
     ;
 
     auto resourceLayout = m_device.createBindlessLayout(resourceLayoutDesc);
@@ -539,6 +545,9 @@ u32 GpuDescriptorHeap::getRegisterSlot(const GpuDescriptorClass::Enum descriptor
     case GpuDescriptorClass::SampledImage3D: return abi.sampledImage3DBinding;
     case GpuDescriptorClass::SampledImage2DArrayUint: return abi.sampledImage2DArrayUintBinding;
     case GpuDescriptorClass::SampledImageCube: return abi.sampledImageCubeBinding;
+    case GpuDescriptorClass::SampledImage1D: return abi.sampledImage1DBinding;
+    case GpuDescriptorClass::SampledImage2DMS: return abi.sampledImage2DMSBinding;
+    case GpuDescriptorClass::SampledImageCubeArray: return abi.sampledImageCubeArrayBinding;
     default:                                return 0u;
     }
 }

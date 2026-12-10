@@ -15,7 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/shadow_reproject_merge_combined_cs")]
+[gpu_pipeline]
 class ShadowReprojectMergeCombinedPipeline{
     [numthreads(s_ShaderShadowReprojectMergeGroupSize, s_ShaderShadowReprojectMergeGroupSize, 1)]
     public void compute(

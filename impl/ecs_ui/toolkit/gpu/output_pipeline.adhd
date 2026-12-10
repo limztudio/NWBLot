@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, raster(cull = "None"), depth_stencil(test = false, write = false), shader_name("impl/ecs_ui/toolkit/gpu/output_pipeline")]
+[gpu_pipeline, raster(cull = "None"), depth_stencil(test = false, write = false)]
 class UiOutputPipeline{
     public NwbFullscreenTriangleVertexOutput vertex([semantic("SV_VertexID")] in u32 vertexIndex){
         return NwbFullscreenTriangleVertex(vertexIndex);

@@ -93,7 +93,6 @@ struct ShaderStageMappingInfo{
 struct ShaderCookAttrs{
     MStringView stage;
     MStringView optLevel;
-    MStringView customName;
     MVector<ShaderDefineAxis> defines;
     b8 hasOpt = false;
     u32 cookAttrLine = 1u;
@@ -304,19 +303,14 @@ public:
     );
 
     [[nodiscard]] static MString ResolveGpuTemplateKernelAssetName(
-        MStringView templateCustomName,
         MStringView instCustomName,
-        MStringView mangledSuffix,
         MStringView mangledEntryBase,
         MStringView sourceRelPath,
         MetaArena& arena
     );
 
     [[nodiscard]] static MString ResolveGpuTemplatePipelineStageAssetName(
-        MStringView templateCustomName,
         MStringView instCustomName,
-        MStringView stageCustomName,
-        MStringView mangledSuffix,
         MStringView mangledEntryBase,
         MStringView stageName,
         MStringView sourceRelPath,

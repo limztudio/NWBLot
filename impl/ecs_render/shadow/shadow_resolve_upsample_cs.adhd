@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/shadow_resolve_upsample_cs"), shader_define("NWB_SHADOW_RESOLVE_CHANNELS", "1", "3")]
+[gpu_pipeline, shader_define("NWB_SHADOW_RESOLVE_CHANNELS", "1", "3")]
 class ShadowResolveUpsamplePipeline{
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
     public void compute(

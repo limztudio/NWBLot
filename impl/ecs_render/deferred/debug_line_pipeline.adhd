@@ -21,7 +21,7 @@ class NwbDeferredDebugLinePixelOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, topology("LineList"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = false, func = "LessOrEqual"), blend(target = 0, enable = true, src = "SrcAlpha", dst = "InvSrcAlpha", op = "Add", src_alpha = "One", dst_alpha = "InvSrcAlpha", op_alpha = "Add"), shader_name("impl/ecs_render/deferred/debug_line_pipeline")]
+[gpu_pipeline, topology("LineList"), raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = false, func = "LessOrEqual"), blend(target = 0, enable = true, src = "SrcAlpha", dst = "InvSrcAlpha", op = "Add", src_alpha = "One", dst_alpha = "InvSrcAlpha", op_alpha = "Add")]
 class DeferredDebugLinePipeline{
     public NwbDeferredDebugLineVertexOutput vertex(
         [semantic("SV_VertexID")] in u32 vertexIndex,

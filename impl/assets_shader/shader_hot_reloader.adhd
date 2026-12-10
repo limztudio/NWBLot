@@ -83,7 +83,7 @@ b8 GatherShaderHotReloadDependencies(
 
 b8 ExtractShaderHotReloadEntries(in Path sourcePath, in Path repoRoot, mut Vector<ShaderCookEntry> outEntries){
     Vector<ShaderCookEntry> extracted;
-    if(!ExtractAdhdShaderCookEntries(sourcePath, repoRoot, extracted))
+    if(!ExtractAdhdShaderCookEntries(sourcePath, repoRoot, "", extracted))
         return false;
     outEntries.clear();
     outEntries.reserve(extracted.size());

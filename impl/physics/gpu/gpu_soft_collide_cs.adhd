@@ -392,7 +392,7 @@ b8 NwbPhysicsSubsysCollideParticleShape(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/soft_collide_world_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class SoftCollideWorldPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -571,14 +571,14 @@ class SoftCollideWorldPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_self_clear_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftSelfClearKernel(
     out GpuBuffer<u32> hashHeads
 ){
     hashHeads[GpuIndex()] = s_NullIndex;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_self_insert_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftSelfInsertKernel(
     in GpuBuffer<f32x4> particles,
     mut GpuBuffer<u32> hashHeads,
@@ -601,7 +601,7 @@ void SoftSelfInsertKernel(
     hashNext[tid] = prevHead;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_self_solve_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftSelfSolveKernel(
     in GpuBuffer<f32x4> particles,
     out GpuBuffer<f32x4> particlesOut,
@@ -717,7 +717,7 @@ void SoftSelfSolveKernel(
         particlesOut[tid] = VectorSingle((selfPos + accumCorr).xyz, posSelf.w);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_backstop_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftBackstopKernel(
     mut GpuBuffer<f32x4> particles,
     in GpuBuffer<GpuPhysicsSoftBackstop> backstops,
@@ -762,14 +762,14 @@ void NwbPhysicsSoftPairAccumDelta(mut GpuBuffer<i32> deltas, in u32 pIdx, in Vec
     deltas.atomicAdd(baseIdx + 3u, 1);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_pair_clear_delta_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftPairClearDeltaKernel(
     out GpuBuffer<i32> deltas
 ){
     deltas[GpuIndex()] = 0;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_pair_apply_delta_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftPairApplyDeltaKernel(
     mut GpuBuffer<f32x4> particles,
     in GpuBuffer<i32> deltas
@@ -793,7 +793,7 @@ void SoftPairApplyDeltaKernel(
     particles[tid] = VectorSingle(nextPos.xyz, posInvMass.w);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_pair_particle_solve_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftPairParticleSolveKernel(
     in GpuBuffer<f32x4> selfParticles,
     out GpuBuffer<f32x4> selfParticlesOut,
@@ -885,7 +885,7 @@ void SoftPairParticleSolveKernel(
         selfParticlesOut[tid] = VectorSingle((selfPos + accumCorr / cast<f32>(hitCount)).xyz, posSelf.w);
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/soft_pair_point_tri_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class SoftPairPointTriPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -1154,7 +1154,7 @@ class SoftPairPointTriPipeline{
     }
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/soft_pair_edge_edge_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class SoftPairEdgeEdgePipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(

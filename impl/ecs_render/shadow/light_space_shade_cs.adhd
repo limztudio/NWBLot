@@ -61,7 +61,7 @@ void NwbLightSpaceSortEvents(mut GpuBuffer<u32> events, in u32 pixelIndex, in u3
     }
 }
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/light_space_shade_cs"), shader_define("NWB_LIGHT_SPACE_CSG_SHADE", "0", "1")]
+[gpu_pipeline, shader_define("NWB_LIGHT_SPACE_CSG_SHADE", "0", "1")]
 class LightSpaceShadePipeline{
     [numthreads(s_ShaderLightSpaceShadeGroupSize, 1, 1)]
     public void compute(

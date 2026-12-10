@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/refraction/finalize_tiles_cs")]
+[gpu_pipeline]
 class RefractionFinalizeTilesPipeline{
     [numthreads(1, 1, 1)]
     public void compute(mut GpuBuffer<u32> tileArguments, in u32 width, in u32 height){

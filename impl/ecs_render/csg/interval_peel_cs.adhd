@@ -210,7 +210,7 @@ void NwbCsgWriteIntervalPeelEntries(in u32 csgContextHeapSlot, in u32x2u pixel, 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/csg/interval_peel_cs")]
+[gpu_pipeline]
 class CsgIntervalPeelPipeline{
     [numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY, 1)]
     public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in CsgIntervalDispatchPushConstants push){

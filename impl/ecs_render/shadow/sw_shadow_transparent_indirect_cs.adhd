@@ -48,7 +48,7 @@ void NwbSwShadowIndirectTrace(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_transparent_indirect_cs")]
+[gpu_pipeline]
 class SwShadowTransparentIndirectPipeline{
     [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
     public void compute(

@@ -38,11 +38,11 @@ class ShaderCookEntry{
     public ShaderCookEntry(){ this.entryPoint.assign(s_DefaultEntryName); }
 }
 
-b8 ExtractAdhdShaderCookEntries(in Path sourcePath, in Path repoRoot, mut Vector<ShaderCookEntry> outEntries){
+b8 ExtractAdhdShaderCookEntries(in Path sourcePath, in Path repoRoot, in StringView virtualSourcePath, mut Vector<ShaderCookEntry> outEntries){
     outEntries.clear();
     Vector<AdhdExtractedShaderEntry> extracted;
     String errMsg;
-    if(!ExtractAdhdShaderMetadata(sourcePath, repoRoot, Span<StringView>(s_ReservedShaderDefines), s_MeshComputeImplicitDefineText, extracted, errMsg)){
+    if(!ExtractAdhdShaderMetadata(sourcePath, repoRoot, virtualSourcePath, Span<StringView>(s_ReservedShaderDefines), s_MeshComputeImplicitDefineText, extracted, errMsg)){
         error("Shader: {}", errMsg);
         return false;
     }

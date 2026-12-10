@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_opaque_prepass_cs")]
+[gpu_pipeline]
 class SwShadowOpaquePrepassPipeline{
     [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
     public void compute(

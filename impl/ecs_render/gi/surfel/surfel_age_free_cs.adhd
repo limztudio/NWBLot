@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/gi/surfel/surfel_age_free_cs")]
+[gpu_pipeline]
 class SurfelAgeFreePipeline{
     [numthreads(s_ShaderSurfelLinearGroupSize, 1, 1)]
     public void compute(

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/hardware_transparent_overflow_cs")]
+[gpu_pipeline]
 class HardwareTransparentOverflowPipeline{
     [numthreads(s_ShaderHwTransparentOverflowGroupSize, 1, 1)]
     public void compute(

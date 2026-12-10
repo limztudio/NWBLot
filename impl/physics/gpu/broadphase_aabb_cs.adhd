@@ -43,7 +43,7 @@ void NwbPhysicsBroadphaseEmitAabbRange(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_grid_clear_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void BroadphaseGridClearKernel(
     out GpuBuffer<u32> grid,
     out GpuBuffer<u32> largeList
@@ -56,7 +56,7 @@ void BroadphaseGridClearKernel(
     grid[tid] = 0u;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_finalize_indirect_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void BroadphaseFinalizeIndirectKernel(
     mut GpuRWRawBuffer counters,
     out GpuBuffer<u32> indirectArgs,
@@ -102,7 +102,7 @@ void BroadphaseFinalizeIndirectKernel(
     NwbPhysicsWriteDispatchIndirectArgs(indirectArgs, s_GpuBpIndirectTerrainSlot, terrainGroups, 1u, 1u);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_finalize_large_indirect_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void BroadphaseFinalizeLargeIndirectKernel(
     in GpuBuffer<u32> largeList,
     out GpuBuffer<u32> indirectArgs,
@@ -120,7 +120,7 @@ void BroadphaseFinalizeLargeIndirectKernel(
     NwbPhysicsWriteDispatchIndirectArgs(indirectArgs, s_GpuBpIndirectLargeGridSlot, largeGroups, 1u, 1u);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_grid_insert_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void BroadphaseGridInsertKernel(
     mut GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     mut GpuBuffer<u32> grid,
@@ -245,7 +245,7 @@ void BroadphaseGridInsertKernel(
     shapeAabbs[tid] = updatedAabb;
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/broadphase_grid_emit_pairs_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class BroadphaseGridEmitPairsPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -401,7 +401,7 @@ class BroadphaseGridEmitPairsPipeline{
     }
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/broadphase_grid_emit_large_pairs_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class BroadphaseGridEmitLargePairsPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -490,7 +490,7 @@ class BroadphaseGridEmitLargePairsPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_emit_pairs_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void BroadphaseEmitPairsKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,

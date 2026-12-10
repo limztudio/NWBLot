@@ -195,7 +195,6 @@ template<typename SubTypeFn, typename SubConstIdentFn>
     dst->importedTopInclude = src.importedTopInclude;
     dst->importedSourceFile = src.importedSourceFile;
     dst->shaderOptLevel = src.shaderOptLevel;
-    dst->shaderCustomName = src.shaderCustomName;
     dst->shaderDefines.reserve(src.shaderDefines.size());
     for(const ShaderDefineAxis& sd : src.shaderDefines){
         dst->shaderDefines.emplace_back(arena);

@@ -14,7 +14,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/shadow_geometry_downsample_cs")]
+[gpu_pipeline]
 class ShadowGeometryDownsamplePipeline{
     [numthreads(s_ShaderShadowResolveGroupSize, s_ShaderShadowResolveGroupSize, 1)]
     public void compute(

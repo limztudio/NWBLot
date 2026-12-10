@@ -15,7 +15,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/caustic/caustic_photon_hw_deferred_cs")]
+[gpu_pipeline]
 class CausticPhotonHwDeferredPipeline{
     [numthreads(s_ShaderCausticHwGroupSize, 1, 1)]
     public void compute(

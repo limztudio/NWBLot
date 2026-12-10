@@ -175,7 +175,7 @@ void NwbPhysicsSubsysFinalizePressure(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/soft_shape_match_reduce_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class SoftShapeMatchReducePipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -244,7 +244,7 @@ class SoftShapeMatchReducePipeline{
     }
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/soft_shape_match_merge_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class SoftShapeMatchMergePipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -291,7 +291,7 @@ class SoftShapeMatchMergePipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_shape_match_apply_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftShapeMatchApplyKernel(
     mut GpuBuffer<f32x4> particles,
     in GpuBuffer<f32x4> restRel,
@@ -319,7 +319,7 @@ void SoftShapeMatchApplyKernel(
     particles[tid] = VectorSingle(blended.xyz, posInvMass.w);
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/soft_pressure_reduce_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class SoftPressureReducePipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -410,7 +410,7 @@ class SoftPressureReducePipeline{
     }
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/soft_pressure_merge_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class SoftPressureMergePipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -443,7 +443,7 @@ class SoftPressureMergePipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_pressure_apply_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftPressureApplyKernel(
     mut GpuBuffer<f32x4> particles,
     in GpuBuffer<f32x4> grads,
@@ -462,7 +462,7 @@ void SoftPressureApplyKernel(
     particles[tid] = VectorSingle(nextPos.xyz, posInvMass.w);
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/soft_compute_stats_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class SoftComputeStatsPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(

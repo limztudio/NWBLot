@@ -457,7 +457,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsMissingShaderVariant(){
 
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-    const StringView missingShaderVariantMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\n";
+    const StringView missingShaderVariantMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\n";
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
     EXPECT_FALSE(CanParseMaterialMeta(missingShaderVariantMeta, testArena, scratch));
@@ -470,7 +470,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsMissingRenderProperties(){
 
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-    const StringView missingRefractiveMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n";
+    const StringView missingRefractiveMeta = "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n";
     TestArena testArena = TestArena();
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
     EXPECT_FALSE(CanParseMaterialMeta(missingRefractiveMeta, testArena, scratch));
@@ -504,7 +504,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsUnreservedPolicySelectors(){
     GraphicsScratchArena scratch = GraphicsScratchArena(s_MaterialScratchArena);
 
     EXPECT_TRUE(CanParseMaterialMeta(
-        "material asset;\n\nasset.interface = \"engine/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"engine/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"engine/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"engine/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
         testArena,
         scratch
     ));
@@ -512,7 +512,7 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsUnreservedPolicySelectors(){
     Vector<MaterialPolicyRejectionCase> cases = Vector<MaterialPolicyRejectionCase>();
     cases.reserve(4u);
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"builtin/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"builtin/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
         "field 'interface' must use the project/ or engine/ virtual root"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
@@ -520,11 +520,11 @@ void VerifyAssetsGraphics_MaterialMetadataRejectsUnreservedPolicySelectors(){
         "field 'surface' must use the project/ or engine/ virtual root"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"builtin/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"builtin/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"project/shaders/material_mesh/NwbMaterialInterfaceTestMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
         "field 'bxdf' must use the project/ or engine/ virtual root"
     ));
     cases.push_back(MaterialPolicyRejectionCase(
-        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"impl/ecs_render/mesh/shared_ms/mesh\",\n    \"ps\": \"project/shaders/material_ps/fragment\",\n};\nasset.shader_variant = \"default\";\n",
+        "material asset;\n\nasset.interface = \"project/material_interfaces/test_surface.adhd\";\nasset.bxdf = \"project/shaders/material_bxdf.adhd\";\nasset.transparent = 0;\nasset.two_sided = 0;\nasset.refractive = 0;\n\nasset.shaders = {\n    \"mesh\": \"impl/ecs_render/mesh/shared_ms/SharedMeshPipeline_mesh\",\n    \"ps\": \"project/shaders/material_ps/NwbProbeMaterialPixelPipeline_fragment\",\n};\nasset.shader_variant = \"default\";\n",
         "shader stage 'mesh' must use the project/ virtual root"
     ));
 

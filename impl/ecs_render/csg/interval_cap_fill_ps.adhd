@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual"), shader_name("impl/ecs_render/csg/interval_cap_fill_ps")]
+[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
 class CsgIntervalCapFillPipeline{
     public NwbMeshGBufferOutput fragment(in NwbCsgCapFillPixelInput input, in CsgCapFillPushConstants push){
         const u32 csgContextHeapSlot = push.csgContext.slot;

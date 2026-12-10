@@ -21,7 +21,7 @@ const StringView s_SamplerTestMetadata = "sampler asset;\n\nasset.min_filter = \
 
 const StringView s_CompilerProbeIncludeFilename = "bom_compiler_probe_include.adhd";
 const StringView s_ShaderStageCs = "cs";
-const StringView s_ExactEntryPointShaderPath = "project/shaders/exact_entry_point_ps";
+const StringView s_ExactEntryPointShaderPath = "project/shaders/exact_entry_point_ps/MainCase";
 const StringView s_ProjectShadersStandalonePs = "project/shaders/standalone_ps";
 const StringView s_ShaderMainCase = "MainCase";
 
@@ -496,7 +496,7 @@ void VerifyAssetsGraphics_ConcreteShaderAdmissionRejectsWrongStageAndPreservesLo
     const GraphicsTestPath standalonePath = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "standalone_ps.adhd");
     const GraphicsTestPath computePathSource = JoinGraphicsPath2(assetRoot, s_ShadersDirectory, "stage_cs.adhd");
     ASSERT_TRUE(WriteStandaloneShaderProbe(assetRoot));
-    ASSERT_TRUE(WriteGraphicsFixtureText(computePathSource, "[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/shaders/stage_cs\")]\nvoid MainC(){}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(computePathSource, "[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid MainC(){}\n"));
     {
         Vector<Path> shaderSources;
         shaderSources.emplace_back(standalonePath);
@@ -640,7 +640,7 @@ void VerifyAssetsGraphics_GatherIndependentShaderBuildsWithoutSources(){
         ASSERT_TRUE(BuildSingleAssetRootWithShaders(testArena, root, secondBuilt, secondAssetRoot, Span<Path>(secondShaders)));
     }
 
-    ASSERT_TRUE(WriteGraphicsFixtureText(firstShader, "class NwbStandaloneGreenOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[shader(\"fragment\"), shader_name(\"project/shaders/standalone_ps\")]\nNwbStandaloneGreenOutput main(){\n    NwbStandaloneGreenOutput output;\n    output.color = f32x4(0.0f, 1.0f, 0.0f, 1.0f);\n    return output;\n}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(firstShader, "class NwbStandaloneGreenOutput{\n    [semantic(\"SV_Target0\")] public f32x4 color = f32x4(0.0f);\n}\n\n[shader(\"fragment\")]\nNwbStandaloneGreenOutput main(){\n    NwbStandaloneGreenOutput output;\n    output.color = f32x4(0.0f, 1.0f, 0.0f, 1.0f);\n    return output;\n}\n"));
     {
         Vector<Path> conflictShaders;
         conflictShaders.emplace_back(firstShader);
@@ -801,7 +801,7 @@ void VerifyAssetsGraphics_ShaderCookRebuildsTruncatedMalformedAndWrongStageBytec
     const GraphicsTestPath computeAssets = JoinGraphicsPath(computeRoot, s_AssetsDirectory);
     const GraphicsTestPath computeOutput = JoinGraphicsPath(computeRoot, "cooked");
     const GraphicsTestPath computeShaderSource = JoinGraphicsPath2(computeAssets, s_ShadersDirectory, "cache_stage_cs.adhd");
-    ASSERT_TRUE(WriteGraphicsFixtureText(computeShaderSource, "[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/shaders/cache_stage_cs\")]\nvoid main(){}\n"));
+    ASSERT_TRUE(WriteGraphicsFixtureText(computeShaderSource, "[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main(){}\n"));
     ASSERT_TRUE(CookSingleShaderRoot(testArena, computeRoot, computeOutput, computeAssets, computeShaderSource));
     const Expected<Name> computePathResult = BuildVirtualPathName(Name(s_AssetCaseProjectShadersCacheStageCs), s_DefaultVariant, Name(s_ShaderStageCs));
     ASSERT_TRUE(computePathResult.has_value());
@@ -874,7 +874,7 @@ void VerifyAssetsGraphics_ShaderCookCompilesSlangExternAndTracksChecksum(){
     ASSERT_TRUE(WriteGraphicsFixtureText(nativeManual, "#pragma once\nfloat NwbNativeBoostImpl(float v){ return v + 1.0f; }\n"));
     ASSERT_TRUE(WriteGraphicsFixtureText(
         computeSource,
-        "extern \"native_helper.slang\";\n[slang_header(\"native_manual.slang\"), slang_name(\"NwbNativeBoostImpl\")]\nextern f32 NativeBoost(in f32 v);\n[vk_binding(0, 0)] RWStructuredBuffer<f32> g_Out;\n[shader(\"compute\"), numthreads(1, 1, 1), shader_name(\"project/shaders/slang_extern_cs\")]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    g_Out[tid.x] = NativeBoost(NwbNativeScale(cast<f32>(tid.x)));\n}\n"
+        "extern \"native_helper.slang\";\n[slang_header(\"native_manual.slang\"), slang_name(\"NwbNativeBoostImpl\")]\nextern f32 NativeBoost(in f32 v);\n[vk_binding(0, 0)] RWStructuredBuffer<f32> g_Out;\n[shader(\"compute\"), numthreads(1, 1, 1)]\nvoid main([semantic(\"SV_DispatchThreadID\")] in u32x3u tid){\n    g_Out[tid.x] = NativeBoost(NwbNativeScale(cast<f32>(tid.x)));\n}\n"
     ));
 
     ShaderCookPathVector includeDirectories(testArena.arena);

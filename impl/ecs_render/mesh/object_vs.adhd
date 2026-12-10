@@ -29,7 +29,7 @@ class NwbMeshObjectVertexInput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/mesh/object_vs")]
+[gpu_pipeline]
 class MeshObjectVertexPipeline{
     public NwbMeshRasterVertex vertex(in NwbMeshObjectVertexInput input, in NwbMeshDrawPushConstants push){
         const NwbMeshGeneratedVertex vertex = NwbMeshTransformObjectVertex(

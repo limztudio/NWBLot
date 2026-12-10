@@ -18,7 +18,7 @@ const u32 s_ShaderAvboitCoverageMarkerMaskBin32 = 0x00000001u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/avboit/depth_warp_cs")]
+[gpu_pipeline]
 class AvboitDepthWarpPipeline{
     private u32 coverageWord(in GpuBuffer<u32> coverageWords, in u32 wordIndex, in u32 virtualSliceCount)const{
         const u32 validSliceCount = Min(s_ShaderAvboitCoverageSlicesPerWord, virtualSliceCount - (wordIndex << s_ShaderAvboitCoverageWordShift));

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/caustic/caustic_accumulator_decay_cs")]
+[gpu_pipeline]
 class CausticAccumulatorDecayPipeline{
     [numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize, 1)]
     public void compute(

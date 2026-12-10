@@ -13,7 +13,7 @@
 const u32 s_ShaderLightSpaceDrawArgumentWords = 5u;
 const u32 s_ShaderLightSpaceDrawFirstInstanceWordOffset = 4u;
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/light_space_cull_cs")]
+[gpu_pipeline]
 class LightSpaceCullPipeline{
     [numthreads(s_ShaderLightSpaceCullGroupSize, 1, 1)]
     public void compute(

@@ -138,6 +138,12 @@ nwb_target_adhd_sources(nwb_ecs_render_components
     SOURCES
         ${_nwb_ecs_render_component_adhd_sources}
 )
+nwb_target_adhd_sources(nwb_ecs_render_components
+    SHADERS
+    NAMESPACE "NWB::Impl"
+    SOURCES
+        "${CMAKE_CURRENT_LIST_DIR}/mesh/shared_ms.adhd"
+)
 target_link_libraries(nwb_ecs_render_components PUBLIC nwb_assets_graphics_common nwb_assets nwb_assets_material_types nwb_assets_mesh_types nwb_ecs nwb_ecs_mesh nwb_ecs_csg nwb_ecs_scene nwb_gpu_task)
 
 file(GLOB _nwb_ecs_render_adhd_sources CONFIGURE_DEPENDS LIST_DIRECTORIES false
@@ -298,7 +304,7 @@ set(_nwb_ecs_render_gpu_helper_adhd_headers
     "${CMAKE_CURRENT_LIST_DIR}/shadow/sw_shadow_soft_trace.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/shadow/sw_shadow_traverse.adhd"
 )
-list(REMOVE_ITEM _nwb_ecs_render_adhd_sources ${_nwb_ecs_render_component_adhd_sources} ${_nwb_ecs_render_gpu_helper_adhd_headers})
+list(REMOVE_ITEM _nwb_ecs_render_adhd_sources ${_nwb_ecs_render_component_adhd_sources} ${_nwb_ecs_render_gpu_helper_adhd_headers} "${CMAKE_CURRENT_LIST_DIR}/mesh/shared_ms.adhd")
 
 nwb_declare_static_library(nwb_ecs_render)
 nwb_target_adhd_sources(nwb_ecs_render

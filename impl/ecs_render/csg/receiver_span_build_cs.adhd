@@ -169,7 +169,7 @@ b8 NwbCsgReceiverSpanBuildPairSingleReceiver(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/csg/receiver_span_build_cs")]
+[gpu_pipeline]
 class CsgReceiverSpanBuildPipeline{
     [numthreads(s_ShaderCsgIntervalPeelGroupSizeX, s_ShaderCsgIntervalPeelGroupSizeY, 1)]
     public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in CsgIntervalDispatchPushConstants push){

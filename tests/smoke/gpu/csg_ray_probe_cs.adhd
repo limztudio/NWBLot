@@ -16,7 +16,7 @@ const u32 s_CsgRayProbeCaseCount = 25u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("tests/smoke/gpu/csg_ray_probe_cs")]
+[gpu_pipeline]
 class CsgRayProbePipeline{
     private u32 boolToU32(in b8 value)const{
         if(value)

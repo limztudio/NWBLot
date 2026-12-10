@@ -1896,11 +1896,6 @@ void HeaderEmitter::emitGpuPipelineStruct(MString& out, const ClassDecl& pipelin
         if(!method->shaderCustomName.empty()){
             assetName.assign(method->shaderCustomName.data(), method->shaderCustomName.size());
         }
-        else if(!pipeline.shaderCustomName.empty()){
-            assetName.append(pipeline.shaderCustomName.data(), pipeline.shaderCustomName.size());
-            assetName.push_back('/');
-            assetName.append(method->name.data(), method->name.size());
-        }
         else{
             assetName = ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(
                 shaderVirtualPath,

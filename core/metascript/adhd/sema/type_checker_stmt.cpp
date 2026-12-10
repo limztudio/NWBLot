@@ -1423,7 +1423,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 || inner.hasGpuCpuThreshold
                 || inner.hasShaderOpt
                 || !inner.shaderDefines.empty()
-                || !inner.shaderCustomName.empty()
                 || inner.gpuShaderVariantExpr != nullptr)
                 return false;
             if(!ExprsStructurallyEqual(stmt.gpuCommandExpr, inner.gpuCommandExpr))
@@ -1483,7 +1482,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         || s->hasGpuCpuThreshold
                         || s->hasShaderOpt
                         || !s->shaderDefines.empty()
-                        || !s->shaderCustomName.empty()
                         || s->gpuShaderVariantExpr != nullptr)
                     {
                         reportError(errors, s->span, "nested 'gpu_for' lowered inside an outer 'gpu_for' cannot specify separate dispatch or shader cook attributes");
@@ -1517,7 +1515,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     s->hasGpuCpuThreshold = false;
                     s->hasShaderOpt = false;
                     s->shaderDefines.clear();
-                    s->shaderCustomName = MStringView{};
                 }
             }
         };
@@ -1746,7 +1743,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         kernel->waveSize = stmt.gpuWaveSize;
         if(stmt.hasShaderOpt)
             kernel->shaderOptLevel = stmt.shaderOptLevel;
-        kernel->shaderCustomName = stmt.shaderCustomName;
         kernel->shaderDefines.reserve(stmt.shaderDefines.size());
         for(const ShaderDefineAxis& ax : stmt.shaderDefines)
             kernel->shaderDefines.push_back(ax);

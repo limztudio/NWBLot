@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/deferred/lighting_cs"), shader_opt("none")]
+[gpu_pipeline, shader_opt("none")]
 class DeferredLightingPipeline{
     [numthreads(s_ShaderDeferredLightingGroupSize, s_ShaderDeferredLightingGroupSize, 1)]
     public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadID, in GpuConstant<DeferredBindlessResourceSlots> resourceSlots){

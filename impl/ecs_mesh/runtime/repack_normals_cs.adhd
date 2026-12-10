@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_mesh/runtime/repack_normals_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class RuntimeMeshRepackNormalsPipeline{
     [numthreads(s_RuntimeMeshRepackGroupSizeX, 1, 1)]
     public void compute(

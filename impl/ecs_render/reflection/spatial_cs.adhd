@@ -53,7 +53,7 @@ static_assert(s_ReflectionSpatialCacheRadius <= s_ShaderReflectionSpatialMaxRadi
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/reflection/spatial_cs"), shader_define("NWB_REFLECTION_SPATIAL_RADIUS", "1", "2", "3")]
+[gpu_pipeline, shader_define("NWB_REFLECTION_SPATIAL_RADIUS", "1", "2", "3")]
 class ReflectionSpatialPipeline{
     [numthreads(s_ShaderReflectionSpatialGroupSize, s_ShaderReflectionSpatialGroupSize, 1)]
     public void compute(

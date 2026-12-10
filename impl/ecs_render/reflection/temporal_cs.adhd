@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/reflection/temporal_cs")]
+[gpu_pipeline]
 class ReflectionTemporalPipeline{
     [numthreads(s_ShaderReflectionTemporalGroupSize, s_ShaderReflectionTemporalGroupSize, 1)]
     public void compute(

@@ -13,7 +13,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/gi/surfel/surfel_spawn_cs")]
+[gpu_pipeline]
 class SurfelSpawnPipeline{
     private u32 findSpawnCoverage(
         [globallycoherent] mut GpuBuffer<NwbSurfel> pool,

@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/lbvh_clear_bounds_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void LbvhClearBoundsKernel(
     out GpuBuffer<u32> lbvhMeta
 ){
@@ -27,7 +27,7 @@ void LbvhClearBoundsKernel(
     lbvhMeta[5u] = infMax;
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/lbvh_compute_bounds_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class LbvhComputeBoundsPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -71,7 +71,7 @@ class LbvhComputeBoundsPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/lbvh_compute_morton_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void LbvhComputeMortonKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<u32> lbvhMeta,
@@ -126,7 +126,7 @@ void LbvhComputeMortonKernel(
     }
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/lbvh_bitonic_sort_local_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class LbvhBitonicSortLocalPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -181,7 +181,7 @@ class LbvhBitonicSortLocalPipeline{
     }
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/lbvh_radix_histogram_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class LbvhRadixHistogramPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -217,7 +217,7 @@ class LbvhRadixHistogramPipeline{
     }
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/lbvh_radix_scan_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class LbvhRadixScanPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -342,7 +342,7 @@ class LbvhRadixScanPipeline{
     }
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/lbvh_radix_scatter_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class LbvhRadixScatterPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -456,7 +456,7 @@ class LbvhRadixScatterPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/lbvh_build_tree_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void LbvhBuildTreeKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<u32> mortonBuf,
@@ -539,7 +539,7 @@ void LbvhBuildTreeKernel(
     lbvhMeta[rightChild * 2u + 0u] = tid;
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/lbvh_refit_aabbs_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class LbvhRefitAabbsPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -590,7 +590,7 @@ class LbvhRefitAabbsPipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/lbvh_query_pairs_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void LbvhQueryPairsKernel(
     in GpuBuffer<GpuPhysicsShapeAabb> shapeAabbs,
     in GpuBuffer<GpuPhysicsShapeProxy> shapes,

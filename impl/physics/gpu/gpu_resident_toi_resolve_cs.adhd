@@ -15,7 +15,7 @@ const u32 s_GpuResToiReduceSlots = s_GpuWorkgroupSize / 4u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/resident_toi_reduce_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class ResidentToiReducePipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(
@@ -195,7 +195,7 @@ class ResidentToiReducePipeline{
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_toi_apply_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentToiApplyKernel(
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
@@ -343,7 +343,7 @@ b8 NwbPhysicsResToiDynApplyItem(
     return true;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_toi_dyn_clear_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentToiDynClearKernel(
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     in GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
@@ -360,7 +360,7 @@ void ResidentToiDynClearKernel(
     NwbPhysicsResToiDynClearItem(bulletMetas, toiManifolds, shapes, shapeMats, claims, bulletBaseOffset + tid, residentBodyCount);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_toi_dyn_claim_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentToiDynClaimKernel(
     in GpuBuffer<GpuPhysicsNarrowphaseManifold> toiManifolds,
     in GpuBuffer<GpuPhysicsBulletToiMeta> bulletMetas,
@@ -377,7 +377,7 @@ void ResidentToiDynClaimKernel(
     NwbPhysicsResToiDynClaimItem(tid, bulletMetas, toiManifolds, shapes, shapeMats, claims, bulletBaseOffset + tid, residentBodyCount);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_toi_dyn_apply_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentToiDynApplyKernel(
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
@@ -429,7 +429,7 @@ void ResidentToiDynApplyKernel(
         toiCounters.atomicAdd(s_GpuToiCounterDynamicBulletCountOff, 0xffffffffu);
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/resident_toi_dyn_workgroup_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class ResidentToiDynWorkgroupPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(

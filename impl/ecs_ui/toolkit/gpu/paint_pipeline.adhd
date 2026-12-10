@@ -27,7 +27,7 @@ class NwbUiPixelOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false), rt_formats("RGBA16_FLOAT"), shader_name("impl/ecs_ui/toolkit/gpu/paint_pipeline")]
+[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false), rt_formats("RGBA16_FLOAT")]
 class UiPaintPipeline{
     private f32 erf(in f32 x)const{
         const f32 s = Abs(x);

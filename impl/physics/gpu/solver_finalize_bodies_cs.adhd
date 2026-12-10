@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/solver_finalize_bodies_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SolverFinalizeBodiesKernel(
     in GpuSpan<GpuPhysicsBodySim> bodySims,
     in GpuSpan<GpuPhysicsBodyState> bodyStates,

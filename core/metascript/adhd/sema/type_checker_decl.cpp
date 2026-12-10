@@ -2257,7 +2257,6 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         }
         else{
             MVector<ShaderDefineAxis> unionStageDefines(m_arena);
-            MVector<MString> resolvedAssetNames(m_arena);
             for(const MethodDecl* m : classDecl.methods){
                 if(!m || m->access != AccessSpecifier::Public || m->isConstructor || m->isDestructor || m->isOperator || !m->hasBody)
                     continue;
@@ -2283,30 +2282,6 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                         ok = false;
                     }
                 }
-
-                MString resolvedName(m_arena);
-                if(!m->shaderCustomName.empty()){
-                    resolvedName.assign(m->shaderCustomName.data(), m->shaderCustomName.size());
-                }
-                else if(!classDecl.shaderCustomName.empty()){
-                    resolvedName.append(classDecl.shaderCustomName.data(), classDecl.shaderCustomName.size());
-                    resolvedName.push_back('/');
-                    resolvedName.append(m->name.data(), m->name.size());
-                }
-                else{
-                    resolvedName.assign("default/");
-                    resolvedName.append(classDecl.name.data(), classDecl.name.size());
-                    resolvedName.push_back('_');
-                    resolvedName.append(m->name.data(), m->name.size());
-                }
-                for(const MString& existing : resolvedAssetNames){
-                    if(existing == resolvedName){
-                        reportError(errors, m->span, "duplicate resolved shader virtual name across '[gpu_pipeline]' stages");
-                        ok = false;
-                        break;
-                    }
-                }
-                resolvedAssetNames.push_back(Move(resolvedName));
             }
         }
 

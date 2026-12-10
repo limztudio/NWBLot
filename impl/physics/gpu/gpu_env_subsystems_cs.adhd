@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/env_apply_force_fields_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void EnvApplyForceFieldsKernel(
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
@@ -80,7 +80,7 @@ void EnvApplyForceFieldsKernel(
     NwbPhysicsSubsysCommitResidentForceTorque(bodySims, bodyStates, prepCounters, events, maxEvents, tid, sim, st, bFlags, addForce, addTorque);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/env_apply_fluid_buoyancy_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void EnvApplyFluidBuoyancyKernel(
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
@@ -233,7 +233,7 @@ void EnvApplyFluidBuoyancyKernel(
     NwbPhysicsSubsysCommitResidentForceTorque(bodySims, bodyStates, prepCounters, events, maxEvents, tid, sim, st, bFlags, addForce, addTorque);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/env_apply_explosion_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void EnvApplyExplosionKernel(
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,

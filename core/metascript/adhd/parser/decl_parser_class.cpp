@@ -902,7 +902,6 @@ ClassDecl* DeclParser::parseClassDecl(const SourceSpan span, const Span<const Pa
             return nullptr;
         }
         decl->shaderOptLevel = classCookAttrs.optLevel;
-        decl->shaderCustomName = classCookAttrs.customName;
         decl->shaderDefines = Move(classCookAttrs.defines);
         decl->hasShaderOpt = classCookAttrs.hasOpt;
     }

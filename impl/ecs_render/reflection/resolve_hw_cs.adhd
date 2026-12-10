@@ -130,7 +130,7 @@ void NwbReflectionRecordOpticalDiagnostics(in GpuConstant<ReflectionFrameParamet
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/reflection/resolve_hw_cs"), shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6")]
+[gpu_pipeline, shader_define("NWB_REFLECTION_HW_VARIANT", "0", "1", "2", "3", "4", "5", "6")]
 class ReflectionResolveHwPipeline{
     [numthreads(s_ShaderReflectionTraceGroupSize, 1, 1)]
     public void compute(

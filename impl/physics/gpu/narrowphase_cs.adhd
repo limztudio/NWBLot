@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/narrowphase_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class NarrowphasePipeline<const PhysicsNarrowphaseProfile Profile>{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(

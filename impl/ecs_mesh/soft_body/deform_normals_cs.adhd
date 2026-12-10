@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_SoftBodyDeformWorkgroupSize), shader_name("impl/ecs_mesh/soft_body/deform_normals_cs"), shader_opt("maximal")]
+[gpu_kernel(s_SoftBodyDeformWorkgroupSize), shader_opt("maximal")]
 void SoftBodyDeformNormalsKernel(
     in GpuBuffer<f32x3u> positions,
     in GpuBuffer<u32> vertTriRange,

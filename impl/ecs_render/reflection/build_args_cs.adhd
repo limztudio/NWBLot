@@ -12,7 +12,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/reflection/build_args_cs"), shader_define("NWB_RT_CSG_ENABLED", "0", "1"), shader_define("NWB_REFLECTION_OPTICAL_ARGS", "0", "1")]
+[gpu_pipeline, shader_define("NWB_RT_CSG_ENABLED", "0", "1"), shader_define("NWB_REFLECTION_OPTICAL_ARGS", "0", "1")]
 class ReflectionBuildArgsPipeline{
     [numthreads(1, 1, 1)]
     public void compute([semantic("SV_DispatchThreadID")] in u32x3u dispatchThreadId, in GpuConstant<ReflectionFrameParameters> frameParameters){

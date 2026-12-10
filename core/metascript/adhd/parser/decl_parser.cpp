@@ -404,7 +404,7 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
                 return false;
             }
             if(!matchedCook){
-                m_cursor.error(attr.line, attr.column, "'gpu_instantiate' only supports '[shader_name(...)]' and '[shader_opt(...)]'");
+                m_cursor.error(attr.line, attr.column, "'gpu_instantiate' only supports '[shader_opt(...)]'");
                 return false;
             }
             if(attr.name == KeywordSemantics::s_ShaderDefine){
@@ -418,7 +418,6 @@ b8 DeclParser::parseTopLevelDeclaration(TranslationUnit& outUnit){
         }
         GpuTemplateInstantiation* inst = AllocateAstNode<GpuTemplateInstantiation>(m_cursor.arena());
         inst->targetName = m_cursor.current().text;
-        inst->shaderCustomName = cookAttrs.customName;
         inst->shaderOptLevel = cookAttrs.optLevel;
         inst->hasShaderOpt = cookAttrs.hasOpt;
         inst->span = span;

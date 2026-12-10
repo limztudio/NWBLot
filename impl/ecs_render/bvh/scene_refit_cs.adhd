@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/bvh/scene_refit_cs")]
+[gpu_pipeline]
 class SceneRefitPipeline{
     private b8 refitAxis(in VectorSingle row, in VectorSingle localMin, in VectorSingle localMax, mut f32 minimum, mut f32 maximum)const{
         const f32 roundoffEpsilonScale = 16.0f;

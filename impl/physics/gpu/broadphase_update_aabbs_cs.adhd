@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/broadphase_update_aabbs_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void BroadphaseUpdateAabbsKernel(
     in GpuBuffer<GpuPhysicsBodyPose> bodyPoses,
     in GpuSpan<GpuPhysicsShapeProxy> shapeProxies,

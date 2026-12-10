@@ -24,7 +24,7 @@ class NwbCsgRefractionCapFillPixelOutput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual"), shader_name("impl/ecs_render/csg/refraction_cap_fill_ps")]
+[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
 class CsgRefractionCapFillPipeline{
     public NwbCsgRefractionCapFillPixelOutput fragment(in NwbCsgCapFillPixelInput input, in CsgCapFillPushConstants push){
         const u32 csgContextHeapSlot = push.csgContext.slot;

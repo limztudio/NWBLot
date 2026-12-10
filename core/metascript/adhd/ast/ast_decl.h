@@ -529,7 +529,6 @@ struct ClassDecl{
     MStringView importedTopInclude;
     MStringView importedSourceFile;
     MStringView shaderOptLevel;
-    MStringView shaderCustomName;
     MVector<ShaderDefineAxis> shaderDefines;
     GpuPipelineStateDesc pipelineState;
     b8 hasShaderOpt = false;

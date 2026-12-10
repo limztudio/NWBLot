@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/solver_integrate_velocities_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SolverIntegrateVelocitiesKernel(
     in GpuSpan<GpuPhysicsBodySim> bodySims,
     mut GpuSpan<GpuPhysicsBodyState> bodyStates,

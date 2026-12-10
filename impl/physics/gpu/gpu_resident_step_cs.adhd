@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_sync_poses_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentSyncPosesKernel(
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
     in GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
@@ -26,7 +26,7 @@ void ResidentSyncPosesKernel(
     NwbPhysicsWriteResidentBodyPose(bodyPoses, poseOffset, idx, boSync, VectorSingle(localCenterSync.xyz, 0.0f), Max(deltaTime, 0.0f));
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_patch_kinematics_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentPatchKinematicVelocitiesKernel(
     in GpuSpan<GpuPhysicsKinematicVelocityPatch> patches,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
@@ -54,7 +54,7 @@ void ResidentPatchKinematicVelocitiesKernel(
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_integrate_substep_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentIntegrateSubstepKernel(
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
@@ -99,7 +99,7 @@ void ResidentIntegrateSubstepKernel(
     NwbPhysicsFinalizeCommittedResidentBody(idx, sim, bo, bodyFlags, bodySims, bodyStates);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_commit_step_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentCommitStepKernel(
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
@@ -217,7 +217,7 @@ void ResidentCommitStepKernel(
     NwbPhysicsWriteResidentBodyPose(bodyPoses, poseOffset, idx, bo, VectorSingle(simLocalCenter.xyz, 0.0f), Max(deltaTime, 0.0f));
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_toi_build_body_sims_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentToiBuildBodySimsKernel(
     in GpuBuffer<GpuPhysicsBodySim> bodySims,
     in GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
@@ -262,7 +262,7 @@ void ResidentToiBuildBodySimsKernel(
     toiBodySims[tid] = sweep;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_toi_finalize_indirect_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentToiFinalizeIndirectKernel(
     mut GpuRWRawBuffer toiCounters,
     out GpuBuffer<u32> toiIndirect,

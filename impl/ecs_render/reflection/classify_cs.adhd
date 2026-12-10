@@ -49,7 +49,7 @@ class NwbReflectionFeedbackTile{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/reflection/classify_cs")]
+[gpu_pipeline]
 class ReflectionClassifyPipeline{
     private NwbReflectionFeedbackTile unpackFeedbackTile(in u32 packed)const{
         NwbReflectionFeedbackTile tile;

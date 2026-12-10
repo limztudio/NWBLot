@@ -18,7 +18,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/optics/optical_bounds_finalize")]
+[gpu_pipeline]
 class OpticalBoundsFinalizePipeline{
     private void mantissaProduct(in u32 a, in u32 b, mut u32 low, mut u32 high)const{
         const u32 aLow = a & 0xfffu;

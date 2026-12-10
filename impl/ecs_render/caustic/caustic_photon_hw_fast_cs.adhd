@@ -22,7 +22,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/caustic/caustic_photon_hw_fast_cs")]
+[gpu_pipeline]
 class CausticPhotonHwFastPipeline{
     [numthreads(s_ShaderCausticHwGroupSize, 1, 1)]
     public void compute(

@@ -1399,7 +1399,6 @@ b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<Pa
         cm->geometryInstanceCountText = orig.geometryInstanceCountText;
         cm->returnSemantic = orig.returnSemantic;
         cm->shaderOptLevel = orig.shaderOptLevel;
-        cm->shaderCustomName = orig.shaderCustomName;
         cm->shaderDefines.reserve(orig.shaderDefines.size());
         for(const ShaderDefineAxis& sd : orig.shaderDefines)
             cm->shaderDefines.push_back(sd);
@@ -1427,9 +1426,7 @@ b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<Pa
     for(const MethodDecl* fn : unit.freeFunctions){
         if(!fn || fn->isImported || fn->isExtern || !fn->isGpuKernel || !fn->templateParams.empty())
             continue;
-        MString assetName = !fn->shaderCustomName.empty()
-            ? MString(fn->shaderCustomName.data(), fn->shaderCustomName.size(), m_arena)
-            : ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(unit.shaderVirtualFilePath, fn->name, m_arena);
+        MString assetName = ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(unit.shaderVirtualFilePath, fn->name, m_arena);
         localResolvedVirtualNames.push_back(Move(assetName));
     }
     for(const ClassDecl* cls : unit.classes){
@@ -1441,17 +1438,7 @@ b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<Pa
             MString entryName(m_arena);
             entryName.append(cls->name.data(), cls->name.size()).push_back('_');
             entryName.append(m->name.data(), m->name.size());
-            MString assetName(m_arena);
-            if(!m->shaderCustomName.empty()){
-                assetName.assign(m->shaderCustomName.data(), m->shaderCustomName.size());
-            }
-            else if(!cls->shaderCustomName.empty()){
-                assetName.append(cls->shaderCustomName.data(), cls->shaderCustomName.size()).push_back('/');
-                assetName.append(m->name.data(), m->name.size());
-            }
-            else{
-                assetName = ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(unit.shaderVirtualFilePath, MStringView(entryName.data(), entryName.size()), m_arena);
-            }
+            MString assetName = ShaderMetadataExtractor::ComputeDefaultVirtualShaderName(unit.shaderVirtualFilePath, MStringView(entryName.data(), entryName.size()), m_arena);
             localResolvedVirtualNames.push_back(Move(assetName));
         }
     }
@@ -1549,9 +1536,7 @@ b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<Pa
                 concrete->shaderOptLevel = inst->shaderOptLevel;
             }
             const MString assetName = ShaderMetadataExtractor::ResolveGpuTemplateKernelAssetName(
-                kernel->shaderCustomName,
                 inst->shaderCustomName,
-                inst->mangledSuffix,
                 inst->mangledEntryBase,
                 effectiveVirtualPath,
                 m_arena
@@ -1600,7 +1585,6 @@ b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<Pa
             concrete->importedTopInclude = pipeline->importedTopInclude;
             concrete->importedSourceFile = inst->importedSourceFile;
             concrete->shaderOptLevel = pipeline->shaderOptLevel;
-            concrete->shaderCustomName = pipeline->shaderCustomName;
             concrete->hasShaderOpt = pipeline->hasShaderOpt;
             concrete->isImported = inst->isImported;
             concrete->isGpuPipeline = true;
@@ -1681,10 +1665,7 @@ b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<Pa
                 }
                 if(cm->access == AccessSpecifier::Public && !cm->isConstructor && !cm->isDestructor && !cm->isOperator && cm->hasBody){
                     const MString stageAssetName = ShaderMetadataExtractor::ResolveGpuTemplatePipelineStageAssetName(
-                        pipeline->shaderCustomName,
                         inst->shaderCustomName,
-                        origM->shaderCustomName,
-                        inst->mangledSuffix,
                         inst->mangledEntryBase,
                         origM->name,
                         effectiveVirtualPath,

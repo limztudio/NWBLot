@@ -424,13 +424,11 @@ void EmitPreparedVariantDeclsAndSelectorCpp(
 
 struct ExtractedOwnerMeta{
     MString ownerPipelineClass;
-    MString customName;
 
 
 public:
     explicit ExtractedOwnerMeta(MetaArena& arena)noexcept
         : ownerPipelineClass(arena)
-        , customName(arena)
     {}
 };
 
@@ -662,7 +660,6 @@ public:
         outEntries.push_back(Move(entry));
         ExtractedOwnerMeta ownerMeta(arena);
         ownerMeta.ownerPipelineClass.assign(ownerPipelineClass.data(), ownerPipelineClass.size());
-        ownerMeta.customName.assign(customName.data(), customName.size());
         outOwners.push_back(Move(ownerMeta));
         return true;
     };
@@ -701,7 +698,7 @@ public:
         const MStringView optLevel = fn->hasShaderOpt ? fn->shaderOptLevel : MStringView{};
         const b8 isStandaloneStage = !fn->isGpuKernel && !fn->shaderStage.empty();
         if(!appendShaderEntry(
-            fn->shaderCustomName,
+            {},
             {},
             stageName,
             fn->name,
@@ -726,21 +723,12 @@ public:
             epName.push_back('_');
             epName.append(m->name.data(), m->name.size());
 
-            MString resolvedCustom(arena);
-            if(!m->shaderCustomName.empty())
-                resolvedCustom.assign(m->shaderCustomName.data(), m->shaderCustomName.size());
-            else if(!cls->shaderCustomName.empty()){
-                resolvedCustom.append(cls->shaderCustomName.data(), cls->shaderCustomName.size());
-                resolvedCustom.push_back('/');
-                resolvedCustom.append(m->name.data(), m->name.size());
-            }
-
             const MStringView resolvedOpt = m->hasShaderOpt
                 ? m->shaderOptLevel
                 : (cls->hasShaderOpt ? cls->shaderOptLevel : MStringView{});
             collectStageDefinesForMethod(*cls, *m, stageDefines);
             if(!appendShaderEntry(
-                MStringView(resolvedCustom.data(), resolvedCustom.size()),
+                {},
                 cls->name,
                 m->name,
                 MStringView(epName.data(), epName.size()),
@@ -783,9 +771,7 @@ public:
         if(kernelIt != templateKernels.end()){
             const MethodDecl* const k = kernelIt.value();
             const MString resolvedAssetName = ShaderMetadataExtractor::ResolveGpuTemplateKernelAssetName(
-                k->shaderCustomName,
                 inst->shaderCustomName,
-                MStringView(mangledSuffix.data(), mangledSuffix.size()),
                 MStringView(mangledEntryBase.data(), mangledEntryBase.size()),
                 defaultVirtualName,
                 arena
@@ -818,10 +804,7 @@ public:
         const MStringView mangledBaseView(mangledEntryBase.data(), mangledEntryBase.size());
         for(const MethodDecl* st : stageMethods){
             const MString resolvedAssetName = ShaderMetadataExtractor::ResolveGpuTemplatePipelineStageAssetName(
-                p->shaderCustomName,
                 inst->shaderCustomName,
-                st->shaderCustomName,
-                MStringView(mangledSuffix.data(), mangledSuffix.size()),
                 mangledBaseView,
                 st->name,
                 defaultVirtualName,
@@ -855,7 +838,6 @@ public:
         MStringView callableName;
         u32 line = 1u;
         u32 column = 1u;
-        MStringView customName;
         MStringView optLevel;
         MVector<ShaderDefineAxis> defines;
     };
@@ -866,7 +848,7 @@ public:
         if(!stmt)
             return;
         if(stmt->kind == StmtKind::GpuFor){
-            PendingGpuForEntry gf{ ownerClass, callableName, stmt->span.line, stmt->span.column, stmt->shaderCustomName, stmt->hasShaderOpt ? stmt->shaderOptLevel : MStringView{}, MVector<ShaderDefineAxis>(arena) };
+            PendingGpuForEntry gf{ ownerClass, callableName, stmt->span.line, stmt->span.column, stmt->hasShaderOpt ? stmt->shaderOptLevel : MStringView{}, MVector<ShaderDefineAxis>(arena) };
             gf.defines.reserve(stmt->shaderDefines.size());
             for(const ShaderDefineAxis& ax : stmt->shaderDefines)
                 gf.defines.push_back(ax);
@@ -933,7 +915,7 @@ public:
                 gpuForSeq++
             );
             if(!appendShaderEntry(
-                gf.customName,
+                {},
                 {},
                 "compute",
                 MStringView(epName.data(), epName.size()),
@@ -1218,23 +1200,8 @@ b8 ShaderMetadataExtractor::TryParseCookAttribute(
     }
 
     if(attr.name == KeywordSemantics::s_ShaderName){
-        __hidden_adhd_shader_metadata::RecordCookAttrLocation(attrs, attr.line, attr.column);
-        if(!attrs.customName.empty()){
-            outErrorMsg.assign("duplicate '[shader_name]' attribute");
-            return false;
-        }
-        if(attr.arguments.size() != 1u || AttributeParser::HasNamedArguments(attr) || attr.arguments[0].kind != TokenType::StringLiteral || attr.arguments[0].text.empty()){
-            outErrorMsg.assign("'[shader_name(\"...\")]' expects a single non-empty string literal argument");
-            return false;
-        }
-        const MStringView nameText = TrimView(attr.arguments[0].text);
-        if(nameText.empty() || nameText != attr.arguments[0].text || nameText.find('"') != MStringView::npos || nameText.find('\r') != MStringView::npos || nameText.find('\n') != MStringView::npos){
-            outErrorMsg.assign("'[shader_name(\"...\")]' must not contain surrounding whitespace, quotes, or newlines");
-            return false;
-        }
-        attrs.customName = nameText;
-        outMatched = true;
-        return true;
+        outErrorMsg.assign("'[shader_name]' attribute is prohibited in adhd; shader virtual names are decided automatically from the source path and entrypoint");
+        return false;
     }
 
     return true;
@@ -1248,7 +1215,7 @@ b8 ShaderMetadataExtractor::ValidateCookAttributes(
     u32& outCol
 ){
     if(attrs.hasAnyCookAttr && !isShaderEntryOwner){
-        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_define', 'shader_name') require '[shader(\"...\")]', '[gpu_kernel]', or '[gpu_pipeline]'");
+        outErrorMsg.assign("shader cook attributes ('shader_opt', 'shader_define') require '[shader(\"...\")]', '[gpu_kernel]', or '[gpu_pipeline]'");
         outLine = attrs.cookAttrLine;
         outCol = attrs.cookAttrColumn;
         return false;
@@ -1319,6 +1286,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         return false;
     }
 
+    MVector<usize> unmatchedStandaloneMeshIndices(arena);
     for(usize meshIdx = 0u; meshIdx < outEntries.size(); ++meshIdx){
         ExtractedShaderEntry& meshEntry = outEntries[meshIdx];
         if(meshEntry.stage != "mesh")
@@ -1337,7 +1305,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                     break;
                 }
             }
-            else if(sEntry.name == meshEntry.name || sEntry.entryPoint == meshEntry.entryPoint){
+            else if(sOwner.ownerPipelineClass.empty() && (sEntry.name == meshEntry.name || sEntry.entryPoint == meshEntry.entryPoint)){
                 stillMesh = true;
                 break;
             }
@@ -1357,7 +1325,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                     break;
                 }
             }
-            else{
+            else if(sOwner.ownerPipelineClass.empty()){
                 b8 existedAsComputeInPrimary = false;
                 for(const ExtractedShaderEntry& pEntry : outEntries){
                     if(pEntry.stage == "cs" && pEntry.name == sEntry.name && pEntry.entryPoint == sEntry.entryPoint){
@@ -1367,11 +1335,7 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
                 }
                 if(existedAsComputeInPrimary)
                     continue;
-                if(
-                    (!meshOwner.customName.empty() && sOwner.customName == meshOwner.customName)
-                    || sEntry.name == meshEntry.name
-                    || sEntry.entryPoint == meshEntry.entryPoint
-                ){
+                if(sEntry.name == meshEntry.name || sEntry.entryPoint == meshEntry.entryPoint){
                     matchedCompute = &sEntry;
                     break;
                 }
@@ -1379,6 +1343,32 @@ b8 ShaderMetadataExtractor::ExtractFromSource(
         }
         if(matchedCompute)
             meshEntry.meshComputeShadowEntryPoint.assign(matchedCompute->entryPoint.data(), matchedCompute->entryPoint.size());
+        else if(meshOwner.ownerPipelineClass.empty())
+            unmatchedStandaloneMeshIndices.push_back(meshIdx);
+    }
+
+    if(unmatchedStandaloneMeshIndices.size() == 1u){
+        MVector<usize> newStandaloneShadowComputeIndices(arena);
+        for(usize sIdx = 0u; sIdx < shadowEntries.size(); ++sIdx){
+            const ExtractedShaderEntry& sEntry = shadowEntries[sIdx];
+            const __hidden_adhd_shader_metadata::ExtractedOwnerMeta& sOwner = shadowOwners[sIdx];
+            if(sEntry.stage != "cs" || !sOwner.ownerPipelineClass.empty())
+                continue;
+            b8 existedAsComputeInPrimary = false;
+            for(const ExtractedShaderEntry& pEntry : outEntries){
+                if(pEntry.stage == "cs" && pEntry.name == sEntry.name && pEntry.entryPoint == sEntry.entryPoint){
+                    existedAsComputeInPrimary = true;
+                    break;
+                }
+            }
+            if(!existedAsComputeInPrimary)
+                newStandaloneShadowComputeIndices.push_back(sIdx);
+        }
+        if(newStandaloneShadowComputeIndices.size() == 1u){
+            ExtractedShaderEntry& meshEntry = outEntries[unmatchedStandaloneMeshIndices[0u]];
+            const ExtractedShaderEntry& shadowCompute = shadowEntries[newStandaloneShadowComputeIndices[0u]];
+            meshEntry.meshComputeShadowEntryPoint.assign(shadowCompute.entryPoint.data(), shadowCompute.entryPoint.size());
+        }
     }
 
     return true;
@@ -1925,52 +1915,26 @@ MString ShaderMetadataExtractor::FormatGpuTemplateEntryBase(
 }
 
 MString ShaderMetadataExtractor::ResolveGpuTemplateKernelAssetName(
-    const MStringView templateCustomName,
     const MStringView instCustomName,
-    const MStringView mangledSuffix,
     const MStringView mangledEntryBase,
     const MStringView sourceRelPath,
     MetaArena& arena
 ){
     if(!instCustomName.empty())
         return MString(instCustomName.data(), instCustomName.size(), arena);
-    if(!templateCustomName.empty()){
-        MString out(arena);
-        out.append(templateCustomName.data(), templateCustomName.size());
-        out.append("__");
-        out.append(mangledSuffix.data(), mangledSuffix.size());
-        return out;
-    }
     return ComputeDefaultVirtualShaderName(sourceRelPath, mangledEntryBase, arena);
 }
 
 MString ShaderMetadataExtractor::ResolveGpuTemplatePipelineStageAssetName(
-    const MStringView templateCustomName,
     const MStringView instCustomName,
-    const MStringView stageCustomName,
-    const MStringView mangledSuffix,
     const MStringView mangledEntryBase,
     const MStringView stageName,
     const MStringView sourceRelPath,
     MetaArena& arena
 ){
-    MString out(arena);
     if(!instCustomName.empty()){
+        MString out(arena);
         out.append(instCustomName.data(), instCustomName.size());
-        out.push_back('/');
-        out.append(stageName.data(), stageName.size());
-        return out;
-    }
-    if(!stageCustomName.empty()){
-        out.append(stageCustomName.data(), stageCustomName.size());
-        out.append("__");
-        out.append(mangledSuffix.data(), mangledSuffix.size());
-        return out;
-    }
-    if(!templateCustomName.empty()){
-        out.append(templateCustomName.data(), templateCustomName.size());
-        out.append("__");
-        out.append(mangledSuffix.data(), mangledSuffix.size());
         out.push_back('/');
         out.append(stageName.data(), stageName.size());
         return out;

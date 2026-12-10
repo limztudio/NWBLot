@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/bvh/bvh_morton_cs")]
+[gpu_pipeline]
 class BvhMortonPipeline{
     [numthreads(s_ShaderBvhBuildGroupSize, 1, 1)]
     public void compute(

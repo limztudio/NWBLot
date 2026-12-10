@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_mesh/runtime/meshlet_bounds_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class RuntimeMeshMeshletBoundsPipeline{
     private u32x3u loadPrimitive(in GpuRawBuffer primitiveIndices, in MeshletDesc meshlet, in u32 localPrimitiveIndex)const{
         const u32 primitiveBase = meshlet.primitiveOffset + localPrimitiveIndex * s_MeshletTriangleIndexCount;

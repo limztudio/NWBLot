@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/gi/surfel/surfel_trace_build_args_cs")]
+[gpu_pipeline]
 class SurfelTraceBuildArgsPipeline{
     [numthreads(s_ShaderSurfelTraceBuildArgsGroupSizeX, s_ShaderSurfelTraceBuildArgsGroupSizeY, s_ShaderSurfelTraceBuildArgsGroupSizeZ)]
     public void compute(

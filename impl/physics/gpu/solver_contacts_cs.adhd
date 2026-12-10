@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/solver_contacts_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class SolverContactsPipeline<const b8 EnableBlockSolver>{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(

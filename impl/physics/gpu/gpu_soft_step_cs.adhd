@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_predict_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftPredictKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftParticleState> states,
@@ -102,7 +102,7 @@ void SoftPredictKernel(
     states[tid] = st;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_distance_color_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftDistanceColorKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
@@ -150,7 +150,7 @@ void SoftDistanceColorKernel(
         particles[i1] = VectorSingle(x1.xyz, p1.w);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_volume_color_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftVolumeColorKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
@@ -199,7 +199,7 @@ void SoftVolumeColorKernel(
         particles[vc.indices.w] = VectorSingle(x3.xyz, p3.w);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_bending_color_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftBendingColorKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,
@@ -248,7 +248,7 @@ void SoftBendingColorKernel(
         particles[bc.indices.w] = VectorSingle(x3.xyz, p3.w);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_aero_drag_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftAeroDragKernel(
     in GpuBuffer<f32x4> particles,
     out GpuBuffer<f32x4> particlesOut,
@@ -302,7 +302,7 @@ void SoftAeroDragKernel(
     particlesOut[tid] = VectorSingle((VectorSingle(posInvMass.xyz, 0.0f) + totalDisp).xyz, posInvMass.w);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_vel_update_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftVelUpdateKernel(
     in GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftParticleState> states,
@@ -323,7 +323,7 @@ void SoftVelUpdateKernel(
     states[tid] = st;
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_goals_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftGoalsKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftParticleState> states,
@@ -351,7 +351,7 @@ void SoftGoalsKernel(
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/soft_tethers_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SoftTethersKernel(
     mut GpuBuffer<f32x4> particles,
     mut GpuBuffer<GpuPhysicsSoftConstraint> constraints,

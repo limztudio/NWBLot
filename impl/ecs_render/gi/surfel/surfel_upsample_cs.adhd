@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/gi/surfel/surfel_upsample_cs")]
+[gpu_pipeline]
 class SurfelUpsamplePipeline{
     [numthreads(s_ShaderSurfelUpsampleGroupSize, s_ShaderSurfelUpsampleGroupSize, 1)]
     public void compute(

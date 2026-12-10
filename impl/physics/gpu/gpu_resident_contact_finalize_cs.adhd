@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_contact_scatter_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentContactScatterKernel(
     in GpuBuffer<GpuPhysicsPrepCounters> prepCounters,
     in GpuBuffer<u32> colorMeta,
@@ -55,7 +55,7 @@ void ResidentContactScatterKernel(
         contactTotalImp[dstIdx] = VectorSingle(0.0f);
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_contact_store_warm_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentContactStoreWarmKernel(
     in GpuBuffer<GpuPhysicsContactConstraint> constraints,
     in GpuBuffer<GpuPhysicsContactImpulseOut> contactImpOuts,
@@ -164,7 +164,7 @@ void ResidentContactStoreWarmKernel(
     }
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_wake_bodies_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentWakeBodiesKernel(
     mut GpuBuffer<GpuPhysicsBodySim> bodySims,
     mut GpuBuffer<GpuPhysicsBodyState> bodyStates,
@@ -194,7 +194,7 @@ void ResidentWakeBodiesKernel(
     );
 }
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/resident_sleep_init_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void ResidentSleepInitKernel(
     in GpuBuffer<GpuPhysicsBodyOut> bodyOuts,
     mut GpuRWRawBuffer bodyMaskWake,
@@ -245,7 +245,7 @@ void ResidentSleepInitKernel(
     }
 }
 
-[gpu_pipeline, shader_name("impl/physics/gpu/resident_propagate_sleep_wake_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class ResidentPropagateSleepWakePipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(

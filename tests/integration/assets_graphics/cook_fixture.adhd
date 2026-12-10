@@ -1135,7 +1135,7 @@ Expected<MeshletAttributeStreamRef> DecodeMeshAssetAttributeRef(in MeshAsset mes
 
 Expected<ShaderCookEntry> ExtractSingleTestShaderEntry(in GraphicsTestPath sourcePath, in GraphicsTestPath repoRoot, mut TestArena testArena){
     Vector<ShaderCookEntry> entries;
-    if(!ExtractAdhdShaderCookEntries(Path(sourcePath), Path(repoRoot), entries) || entries.empty())
+    if(!ExtractAdhdShaderCookEntries(Path(sourcePath), Path(repoRoot), "", entries) || entries.empty())
         return MakeUnexpected(Failure());
     return entries[0u];
 }

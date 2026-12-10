@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_SoftBodyDeformWorkgroupSize), shader_name("impl/ecs_mesh/soft_body/deform_positions_direct_cs"), shader_opt("maximal")]
+[gpu_kernel(s_SoftBodyDeformWorkgroupSize), shader_opt("maximal")]
 void SoftBodyDeformPositionsDirectKernel(
     in GpuBuffer<f32x4> particles,
     in GpuSpan<u32> vertToParticle,
@@ -23,7 +23,7 @@ void SoftBodyDeformPositionsDirectKernel(
     outPositions[idx] = localP.xyz;
 }
 
-[gpu_kernel(s_SoftBodyDeformWorkgroupSize), shader_name("impl/ecs_mesh/soft_body/deform_positions_cage_cs"), shader_opt("maximal")]
+[gpu_kernel(s_SoftBodyDeformWorkgroupSize), shader_opt("maximal")]
 void SoftBodyDeformPositionsCageKernel(
     in GpuBuffer<f32x4> particles,
     in GpuSpan<u32x4> cageParticleIndices,

@@ -1941,7 +1941,7 @@ void VerifyAdhdCompiler_ConstTemplateAstPrecedenceSignedAndStructuredNoexcept(){
     EXPECT_EQ(signedHdr.find("18446744073709551609"), usize.max);
 
     // 3. Slang compound constant expression array extent
-    const StringView slangSource = "const u32 kBase = 2u;\r\n[gpu_pipeline, shader_name(\"custom/compound_array_cs\")]\r\nclass CompoundArrayPipeline{\r\n    [numthreads(1, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuBuffer<f32> outBuf){\r\n        Array<f32, (kBase + 1u) * 2u> scratch;\r\n        scratch[0u] = cast<f32>(tid.x);\r\n        outBuf[0u] = scratch[0u];\r\n    }\r\n}\r\n";
+    const StringView slangSource = "const u32 kBase = 2u;\r\n[gpu_pipeline]\r\nclass CompoundArrayPipeline{\r\n    [numthreads(1, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, mut GpuBuffer<f32> outBuf){\r\n        Array<f32, (kBase + 1u) * 2u> scratch;\r\n        scratch[0u] = cast<f32>(tid.x);\r\n        outBuf[0u] = scratch[0u];\r\n    }\r\n}\r\n";
     CompileResult slangRes = CompileResult(arena.arena);
     ASSERT_TRUE(Compile(slangSource, "impl/edge_cases/slang_compound_array_cs.adhd", arena.arena, slangRes));
     EXPECT_NE(StringView(slangRes.generatedSlang).find("float[6u]"), usize.max);

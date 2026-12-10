@@ -150,7 +150,6 @@ struct Stmt{
     MStringView importedTopInclude;
     MStringView importedSourceFile;
     MStringView shaderOptLevel;
-    MStringView shaderCustomName;
     MVector<ShaderDefineAxis> shaderDefines;
     Array<MStringView, 3u> gpuNumThreads{};
     MStringView gpuWaveSizeText;

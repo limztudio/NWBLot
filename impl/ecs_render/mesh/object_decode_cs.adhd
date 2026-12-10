@@ -26,7 +26,7 @@ class NwbMeshObjectVertex{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/mesh/object_decode_cs")]
+[gpu_pipeline]
 class MeshObjectDecodePipeline{
     [numthreads(s_MeshShaderGroupSizeX, 1, 1)]
     public void compute([semantic("SV_GroupThreadID")] in u32x3u groupThreadID, [semantic("SV_GroupID")] in u32x3u groupID, in NwbMeshIndexedPushConstants push){

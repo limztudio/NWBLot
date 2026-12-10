@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/caustic/caustic_resolve_cs"), shader_define("NWB_CAUSTIC_RESOLVE_COMPILED_STAGE", "3", "1", "2", "4", "5", "6")]
+[gpu_pipeline, shader_define("NWB_CAUSTIC_RESOLVE_COMPILED_STAGE", "3", "1", "2", "4", "5", "6")]
 class CausticResolvePipeline{
     [numthreads(s_ShaderCausticResolveGroupSize, s_ShaderCausticResolveGroupSize, 1)]
     public void compute(

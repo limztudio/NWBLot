@@ -157,7 +157,7 @@ b8 NwbLightSpaceBuildView(
     return true;
 }
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/light_space_view_cs")]
+[gpu_pipeline]
 class LightSpaceViewPipeline{
     [numthreads(s_ShaderLightSpaceViewGroupSize, 1, 1)]
     public void compute(

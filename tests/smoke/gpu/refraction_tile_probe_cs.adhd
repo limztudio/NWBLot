@@ -21,7 +21,7 @@ const u32 s_SmokeRefractionProbeGuardWords = 16u;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("tests/smoke/gpu/refraction_tile_probe_cs"), shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1")]
+[gpu_pipeline, shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1")]
 class RefractionTileProbePipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
     public void compute(

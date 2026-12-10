@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/hardware_transparent_evaluate_cs")]
+[gpu_pipeline]
 class HardwareTransparentEvaluatePipeline{
     [numthreads(s_ShaderHwTransparentGroupSize, s_ShaderHwTransparentGroupSize, 1)]
     public void compute(

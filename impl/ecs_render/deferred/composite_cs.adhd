@@ -19,7 +19,7 @@ const f16x3 s_DeferredReflectionDebugFallbackColor = f16x3(1.0h, 0.25h, 0.1h);
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/deferred/composite_cs")]
+[gpu_pipeline]
 class DeferredCompositeComputePipeline{
     [numthreads(s_ShaderDeferredCompositeGroupSize, s_ShaderDeferredCompositeGroupSize, 1)]
     public void compute(

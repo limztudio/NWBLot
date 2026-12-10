@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/bvh/bvh_topology_cs")]
+[gpu_pipeline]
 class BvhTopologyPipeline{
     private i32 delta(in i32 lhs, in i32 rhs, in u32 primitiveCount, in GpuBuffer<u32> keys)const{
         if(rhs < 0 || rhs >= cast<i32>(primitiveCount))

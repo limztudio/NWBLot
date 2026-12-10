@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/gi/surfel/surfel_resolve_cs")]
+[gpu_pipeline]
 class SurfelResolvePipeline{
     [numthreads(s_ShaderSurfelResolveGroupSize, s_ShaderSurfelResolveGroupSize, 1)]
     public void compute(

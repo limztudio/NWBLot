@@ -15,7 +15,7 @@ const f32x4 s_LightSpaceCaptureCulledClipPosition = f32x4(2.0f, 2.0f, 2.0f, 1.0f
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "Less"), depth_format("D32"), shader_name("impl/ecs_render/shadow/light_space_capture_vs")]
+[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "Less"), depth_format("D32")]
 class LightSpaceCaptureVertexPipeline{
     public NwbLightSpaceCaptureVertex vertex(
         [semantic("SV_VertexID")] in u32 vertex,

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/reflection/depth_reduce_cs")]
+[gpu_pipeline]
 class ReflectionDepthReducePipeline{
     [numthreads(s_ShaderReflectionDepthGroupSize, s_ShaderReflectionDepthGroupSize, 1)]
     public void compute(

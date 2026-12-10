@@ -11,7 +11,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/hardware_transparent_gather_cs")]
+[gpu_pipeline]
 class HardwareTransparentGatherPipeline{
     private b8 rayOutsideTransparentBounds(in NwbRayTraceMaterialContextSlots contextSlots, in RayDesc ray)const{
         if(!contextSlots.opticalScene.valid())

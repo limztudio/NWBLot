@@ -430,6 +430,7 @@ namespace __hidden_adhd_shader_bridge{
 b8 ExtractAdhdShaderMetadataWithDefinesViews(
     const TStringView sourcePathText,
     const TStringView repoRootText,
+    const AStringView virtualSourcePath,
     const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
     const Span<const AStringView> reservedDefines,
     const AStringView meshComputeEmulationDefine,
@@ -460,6 +461,9 @@ b8 ExtractAdhdShaderMetadataWithDefinesViews(
     MVector<MStringView> includeDirsGeneric(metaArena);
     MString repoGeneric(metaArena);
     MStringView relPath(sourceGeneric.data(), sourceGeneric.size());
+    const b8 hasVirtualSourcePath = !virtualSourcePath.empty();
+    if(hasVirtualSourcePath)
+        relPath = MStringView(virtualSourcePath.data(), virtualSourcePath.size());
     if(!repoRootText.empty()){
         const __hidden_adhd_shader_bridge::MetaPath localRepoPath(metaArena, repoRootText);
         const auto resolvedRepo = ResolveComparisonPath(localRepoPath);
@@ -469,7 +473,7 @@ b8 ExtractAdhdShaderMetadataWithDefinesViews(
             repoGeneric.pop_back();
         if(!repoGeneric.empty()){
             includeDirsGeneric.push_back(MStringView(repoGeneric.data(), repoGeneric.size()));
-            if(relPath.size() > repoGeneric.size() + 1u){
+            if(!hasVirtualSourcePath && relPath.size() > repoGeneric.size() + 1u){
                 const MStringView prefix(repoGeneric.data(), repoGeneric.size());
                 if(SameGenericPrefixText(relPath.substr(0u, prefix.size()), prefix) && relPath[prefix.size()] == '/')
                     relPath.remove_prefix(prefix.size() + 1u);

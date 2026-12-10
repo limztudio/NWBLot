@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_mesh/skinning/skinning_cs")]
+[gpu_pipeline]
 class SkinningDeformPipeline{
     private u32 selectJoint(in MeshSkinningInfluenceGpu skin, in u32 index)const{
         if(index == 0u)

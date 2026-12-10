@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/refraction/classify_tiles_cs")]
+[gpu_pipeline]
 class RefractionClassifyTilesPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
     public void compute(

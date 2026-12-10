@@ -21,7 +21,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/sw_shadow_transparent_soft_cs"), shader_define("NWB_SW_TRANSPARENT_ADAPTIVE", "0", "1")]
+[gpu_pipeline, shader_define("NWB_SW_TRANSPARENT_ADAPTIVE", "0", "1")]
 class SwShadowTransparentSoftPipeline{
     [numthreads(s_ShaderSwShadowGroupSize, s_ShaderSwShadowGroupSize, 1)]
     public void compute(

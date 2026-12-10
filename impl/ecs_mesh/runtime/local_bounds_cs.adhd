@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_mesh/runtime/local_bounds_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class RuntimeMeshLocalBoundsPipeline{
     [numthreads(s_RuntimeMeshBoundsGroupSizeX, 1, 1)]
     public void compute(

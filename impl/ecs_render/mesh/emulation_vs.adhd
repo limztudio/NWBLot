@@ -22,7 +22,7 @@ class NwbMeshEmulationVertexInput{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/mesh/emulation_vs")]
+[gpu_pipeline]
 class MeshEmulationVertexPipeline{
     public NwbMeshRasterVertex vertex(in NwbMeshEmulationVertexInput input){
         return NwbMeshBuildRasterVertex(

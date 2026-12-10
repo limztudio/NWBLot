@@ -44,7 +44,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/light_space_fallback_cs"), shader_define("NWB_LIGHT_SPACE_CSG_ENABLED", "0", "1"), shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]
+[gpu_pipeline, shader_define("NWB_LIGHT_SPACE_CSG_ENABLED", "0", "1"), shader_define("NWB_LIGHT_SPACE_OCCLUDER", "0", "1")]
 class LightSpaceFallbackPipeline{
     [numthreads(s_ShaderLightSpaceFallbackGroupSize, 1, 1)]
     public void compute(

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_kernel(s_GpuWorkgroupSize), shader_name("impl/physics/gpu/solver_integrate_positions_cs"), shader_opt("maximal")]
+[gpu_kernel(s_GpuWorkgroupSize), shader_opt("maximal")]
 void SolverIntegratePositionsKernel(
     in GpuSpan<GpuPhysicsBodySim> bodySims,
     mut GpuSpan<GpuPhysicsBodyState> bodyStates,

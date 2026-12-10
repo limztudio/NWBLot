@@ -98,6 +98,7 @@ void CollectSpirvCapabilitiesForMask(u32 capabilityMask, Vector<AStringView, ::A
 [[nodiscard]] b8 ExtractAdhdShaderMetadataWithDefinesViews(
     TStringView sourcePathText,
     TStringView repoRootText,
+    AStringView virtualSourcePath,
     Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
     Span<const AStringView> reservedDefines,
     AStringView meshComputeEmulationDefine,
@@ -109,6 +110,7 @@ template<typename SourcePathArenaT, typename RepoPathArenaT>
 [[nodiscard]] inline b8 ExtractAdhdShaderMetadataWithDefines(
     const ::Path<SourcePathArenaT>& sourcePath,
     const ::Path<RepoPathArenaT>& repoRoot,
+    const AStringView virtualSourcePath,
     const Span<const ShaderBinaryPayload::ShaderMacroDefinition> defines,
     const Span<const AStringView> reservedDefines,
     const AStringView meshComputeEmulationDefine,
@@ -118,6 +120,7 @@ template<typename SourcePathArenaT, typename RepoPathArenaT>
     return ExtractAdhdShaderMetadataWithDefinesViews(
         sourcePath.native(),
         repoRoot.native(),
+        virtualSourcePath,
         defines,
         reservedDefines,
         meshComputeEmulationDefine,
@@ -130,6 +133,7 @@ template<typename SourcePathArenaT, typename RepoPathArenaT>
 [[nodiscard]] inline b8 ExtractAdhdShaderMetadata(
     const ::Path<SourcePathArenaT>& sourcePath,
     const ::Path<RepoPathArenaT>& repoRoot,
+    const AStringView virtualSourcePath,
     const Span<const AStringView> reservedDefines,
     const AStringView meshComputeEmulationDefine,
     Vector<AdhdExtractedShaderEntry, ::ArenaBase>& outEntries,
@@ -138,6 +142,7 @@ template<typename SourcePathArenaT, typename RepoPathArenaT>
     return ExtractAdhdShaderMetadataWithDefinesViews(
         sourcePath.native(),
         repoRoot.native(),
+        virtualSourcePath,
         Span<const ShaderBinaryPayload::ShaderMacroDefinition>{},
         reservedDefines,
         meshComputeEmulationDefine,

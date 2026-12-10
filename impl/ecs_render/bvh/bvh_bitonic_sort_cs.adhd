@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/bvh/bvh_bitonic_sort_cs")]
+[gpu_pipeline]
 class BvhBitonicSortPipeline{
     private b8 sortPairLess(in u32 keyA, in u32 payloadA, in u32 keyB, in u32 payloadB)const{
         if(keyA != keyB)

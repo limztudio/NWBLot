@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/avboit/integrate_cs")]
+[gpu_pipeline]
 class AvboitIntegratePipeline{
     [numthreads(s_ShaderAvboitIntegrateGroupSizeX, 1, 1)]
     public void compute(

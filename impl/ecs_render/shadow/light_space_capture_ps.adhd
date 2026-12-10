@@ -10,7 +10,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false, func = "Less"), depth_format("D32"), shader_name("impl/ecs_render/shadow/light_space_capture_ps")]
+[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = false, write = false, func = "Less"), depth_format("D32")]
 class LightSpaceCapturePixelPipeline{
     public void fragment(
         in NwbLightSpaceCaptureVertex input,

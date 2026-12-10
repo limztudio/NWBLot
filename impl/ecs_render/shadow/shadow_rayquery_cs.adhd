@@ -19,7 +19,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/shadow/shadow_rayquery_cs")]
+[gpu_pipeline]
 class ShadowRayqueryPipeline{
     [numthreads(s_ShaderShadowRtGroupSize, s_ShaderShadowRtGroupSize, 1)]
     public void compute(

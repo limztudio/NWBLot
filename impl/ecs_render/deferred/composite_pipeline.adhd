@@ -16,7 +16,7 @@ const f16 s_DeferredFiniteHalfMax = 65504.0h;
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual"), shader_name("impl/ecs_render/deferred/composite_pipeline")]
+[gpu_pipeline, raster(cull = "None", depth_clip = true), depth_stencil(test = true, write = true, func = "LessOrEqual")]
 class DeferredCompositePipeline{
     public NwbFullscreenTriangleVertexOutput vertex([semantic("SV_VertexID")] in u32 vertexIndex){
         return NwbFullscreenTriangleVertex(vertexIndex);

@@ -8,7 +8,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/refraction/resolve_screen_cs"), shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1")]
+[gpu_pipeline, shader_define("NWB_REFRACTION_DENSE_GRID", "0", "1")]
 class RefractionResolveScreenPipeline{
     [numthreads(s_ShaderRefractionGroupSize, s_ShaderRefractionGroupSize, 1)]
     public void compute(

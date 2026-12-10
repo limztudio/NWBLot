@@ -239,7 +239,7 @@ void ParallelPipelineFreeAdd(mut GpuSpan<u32> outBuf, in u32 bias){
     outBuf[idx] = outBuf[idx] + bias;
 }
 
-[gpu_pipeline, shader_name("unit/hl/par_comp")]
+[gpu_pipeline]
 class ParallelComputePipe{
     private void writeScaled(in u32 idx, mut GpuSpan<u32> outBuf, in u32 bias){
         outBuf[idx] = idx * 3u;
@@ -2182,7 +2182,7 @@ class Wave4ThisDerived : IWave4ThisEval{
         mut Vector<u32> nestedGrid,
         in u64 threshold
     ){
-        [numthreads(8, 1, 1), shader_opt("high"), shader_define("W4_MODE", "1"), shader_name("unit/w4/runtime_red"), cpu_threshold(threshold)]
+        [numthreads(8, 1, 1), shader_opt("high"), shader_define("W4_MODE", "1"), cpu_threshold(threshold)]
         gpu_for(cmd, u32 i = 0u; i < 4u; ++i){
             const u32 c = roInput[i] + dualBuf[i] + this.eval(i) + 6u + Wave4Triple(s_Wave4Offset) + cast<u32>(Wave4RuntimeMode::AddOffset);
             wbOutput[i] = c;

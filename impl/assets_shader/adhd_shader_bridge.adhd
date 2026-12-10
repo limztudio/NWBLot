@@ -80,6 +80,7 @@ extern b8 FormatAdhdProgrammaticPipelineEntryPoint(
 extern b8 ExtractAdhdShaderMetadataWithDefines(
     in Path sourcePath,
     in Path repoRoot,
+    in StringView virtualSourcePath,
     in Span<ShaderMacroDefinition> defines,
     in Span<StringView> reservedDefines,
     in StringView meshComputeEmulationDefine,
@@ -91,6 +92,7 @@ extern b8 ExtractAdhdShaderMetadataWithDefines(
 extern b8 ExtractAdhdShaderMetadata(
     in Path sourcePath,
     in Path repoRoot,
+    in StringView virtualSourcePath,
     in Span<StringView> reservedDefines,
     in StringView meshComputeEmulationDefine,
     mut Vector<AdhdExtractedShaderEntry> outEntries,

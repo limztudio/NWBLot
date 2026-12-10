@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/narrowphase_bullet_toi_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class NarrowphaseBulletToiPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(

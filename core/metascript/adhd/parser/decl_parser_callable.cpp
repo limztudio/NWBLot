@@ -403,7 +403,6 @@ b8 DeclParser::applyCallableAttributes(const Span<const ParsedAttribute> attribu
             return false;
         }
         decl.shaderOptLevel = shaderCookAttrs.optLevel;
-        decl.shaderCustomName = shaderCookAttrs.customName;
         decl.shaderDefines = Move(shaderCookAttrs.defines);
         decl.hasShaderOpt = shaderCookAttrs.hasOpt;
     }

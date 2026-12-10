@@ -9,7 +9,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/ecs_render/gi/surfel/surfel_trace_cs"), shader_define("NWB_GI_CSG_ENABLED", "0", "1")]
+[gpu_pipeline, shader_define("NWB_GI_CSG_ENABLED", "0", "1")]
 class SurfelTracePipeline{
     [numthreads(s_ShaderSurfelRaysPerSurfel, 1, 1)]
     public void compute(

@@ -257,7 +257,7 @@ void NwbPhysicsResToiVisitNodeChildren(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-[gpu_pipeline, shader_name("impl/physics/gpu/resident_toi_emit_pairs_cs"), shader_opt("maximal")]
+[gpu_pipeline, shader_opt("maximal")]
 class ResidentToiEmitPairsPipeline{
     [numthreads(s_GpuWorkgroupSize, 1, 1)]
     public void compute(

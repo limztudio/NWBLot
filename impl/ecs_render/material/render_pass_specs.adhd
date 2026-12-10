@@ -4,12 +4,13 @@
 
 #include <impl/assets_material/cook_types.adhd>
 #include <impl/assets_material/types.adhd>
+#include <impl/ecs_render/mesh/shared_ms.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-const Name s_RenderSharedMeshShaderAssetName = "impl/ecs_render/mesh/shared_ms/mesh";
+const Name s_RenderSharedMeshShaderAssetName = GpuShaderId(SharedMeshPipeline, "mesh");
 const StringView s_RenderDeferredBxdfInterfaceName = "INwbDeferredBxdf";
 const StringView s_RenderMaterialSurfaceProviderInterfaceName = "INwbMaterialSurfaceProvider";
 const StringView s_RenderMaterialGeneratedPixelShaderNamePrefix = "generated/material_ps/";

@@ -731,6 +731,26 @@ b8 PrepareGraphicsMaterialInstanceComponents(
     return true;
 }
 
+Path NormalizeAbsoluteOrInputPath(in Path path){
+    const Expected<Path, ErrorCode> absPath = AbsolutePath(path);
+    if(absPath.has_value())
+        return absPath.value().lexicallyNormal();
+    return path.lexicallyNormal();
+}
+
+String ResolveShaderVirtualSourcePath(in Path shaderPath, in Span<ResolvedAssetRoot> assetRoots){
+    const Path normShader = NormalizeAbsoluteOrInputPath(shaderPath);
+    for(in ResolvedAssetRoot root : assetRoots){
+        const Path normRoot = NormalizeAbsoluteOrInputPath(root.path);
+        if(!PathHasDirectoryAncestor(normShader, normRoot))
+            continue;
+        const Expected<String> derived = DeriveAssetVirtualPathText(normRoot, root.virtualRoot.view(), normShader);
+        if(derived.has_value())
+            return derived.value();
+    }
+    return String();
+}
+
 b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
     const b8 hasSelectedGraphics = HasCookMetadata<GraphicsVolumeMetadata>(s_GraphicsVolumeMetadataExtensionName, context.parsedMetadata)
         || !context.resolvedPaths.shaderSources.empty();
@@ -748,10 +768,12 @@ b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
     if(ShouldSkipGraphicsVolumePreparation(hasSelectedGraphics, CookBucketSize(context.parsedMetadata, Material::AssetTypeName()), 0u))
         return true;
     const usize sourceCount = context.resolvedPaths.shaderSources.size();
+    const Span<ResolvedAssetRoot> assetRoots(context.resolvedPaths.assetRoots);
     if(sourceCount == 1u){
         Vector<ShaderCookEntry> extractedShaders;
         const Path shaderPath(context.resolvedPaths.shaderSources[0u]);
-        if(!ExtractAdhdShaderCookEntries(shaderPath, context.resolvedPaths.repoRoot, extractedShaders))
+        const String virtualSourcePath = ResolveShaderVirtualSourcePath(shaderPath, assetRoots);
+        if(!ExtractAdhdShaderCookEntries(shaderPath, context.resolvedPaths.repoRoot, StringView(virtualSourcePath), extractedShaders))
             return false;
         for(mut ShaderCookEntry shaderEntry : extractedShaders){
             if(!AppendUniqueShaderEntry(shaderPath, shaderEntry, metadata))
@@ -767,8 +789,9 @@ b8 PrepareGraphicsVolumeAssets(mut CookVolumePrepareContext context){
         perFileOk.resize(sourceCount, 0u);
         parallel_for(usize fileIndex = 0u; fileIndex < sourceCount; ++fileIndex){
             const Path shaderPath(context.resolvedPaths.shaderSources[fileIndex]);
+            const String virtualSourcePath = ResolveShaderVirtualSourcePath(shaderPath, assetRoots);
             Vector<ShaderCookEntry> localEntries;
-            if(ExtractAdhdShaderCookEntries(shaderPath, context.resolvedPaths.repoRoot, localEntries)){
+            if(ExtractAdhdShaderCookEntries(shaderPath, context.resolvedPaths.repoRoot, StringView(virtualSourcePath), localEntries)){
                 perFileEntries[fileIndex] = localEntries;
                 perFileOk[fileIndex] = 1u;
             }

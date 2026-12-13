@@ -3,6 +3,7 @@
 
 
 #include <impl/assets_graphics/cook_types.adhd>
+#include <impl/assets_graphics/cook_components.adhd>
 #include <impl/assets_graphics/cook_shader_plan_and_validation.adhd>
 #include <impl/assets_material/cook.adhd>
 #include <impl/assets_material/material_avboit_shader_generator.adhd>

@@ -309,7 +309,7 @@ b8 Frame::init(){
     }
     frameData.setWindowClass(windowClass);
 
-    const RECT workArea = QueryPrimaryMonitorWorkArea();
+    const RECT workArea = FrameDetail::QueryPrimaryMonitorWorkArea();
 
     RECT decorationRect = { 0, 0, 0, 0 };
     if(!AdjustWindowRectExForDpi(&decorationRect, s_WindowStyle, FALSE, s_WindowExtendedStyle, initialDpi)){

@@ -1064,8 +1064,7 @@ private:
 private:
     GraphicsArena& m_arena;
     Alloc::ScratchArena m_declarationScratch;
-    u32 m_declarationAdmissionPadding0 = 0u;
-    u32 m_declarationAdmissionPadding1 = 0u;
+    Device* m_uploadDevice = nullptr;
     mutable Futex m_lifecycleMutex;
     GraphicsVector<GpuTaskNode> m_tasks;
     GraphicsVector<GpuTaskId> m_dependencies;
@@ -1090,7 +1089,6 @@ private:
     GraphicsVector<GpuUploadBlobNode> m_uploadBlobs;
     GraphicsVector<GpuUploadBlobStorageBlock> m_uploadBlobStorage;
     GraphicsVector<GraphicsBytes> m_overalignedUploadBlobs;
-    Device* m_uploadDevice = nullptr;
     GraphicsVector<GpuUploadStagingSlice> m_uploadStagingSlices;
     GraphicsBytes m_markerText;
     GpuPresentEndpoint m_presentEndpoint;

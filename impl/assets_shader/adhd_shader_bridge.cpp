@@ -203,7 +203,7 @@ void AppendPreDiagnosticError(const AStringView message, AString<::ArenaBase>& o
 }
 
 void ResolveRepoRelativeVirtualPath(
-    const AStringView repoRootText,
+    const TStringView repoRootText,
     const AStringView virtualSourcePath,
     const Core::Metascript::MString& sourceGeneric,
     Core::Metascript::MetaArena& metaArena,

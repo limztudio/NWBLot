@@ -3,11 +3,11 @@
 
 
 #include <impl/assets_physics/physics_assets.adhd>
-#include <impl/physics/articulation.adhd>
-#include <impl/physics/fracture.adhd>
-#include <impl/physics/ragdoll.adhd>
-#include <impl/physics/soft_body.adhd>
-#include <impl/physics/vehicle.adhd>
+#include <impl/ecs_physics/simulation/articulation.adhd>
+#include <impl/ecs_physics/simulation/fracture.adhd>
+#include <impl/ecs_physics/simulation/ragdoll.adhd>
+#include <impl/ecs_physics/simulation/soft_body.adhd>
+#include <impl/ecs_physics/simulation/vehicle.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

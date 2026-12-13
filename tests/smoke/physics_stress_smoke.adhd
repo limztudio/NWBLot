@@ -8,7 +8,7 @@
 #include <impl/ecs_mesh/soft_body/system.adhd>
 #include <impl/ecs_mesh/system.adhd>
 #include <impl/ecs_physics/system.adhd>
-#include <impl/physics/gpu/gpu_dispatcher.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
 #include <tests/common/physics_mesh_fixture.adhd>
 #include "smoke_environment.adhd"
 #include "smoke_project_helpers.adhd"

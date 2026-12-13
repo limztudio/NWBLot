@@ -3,8 +3,8 @@
 
 
 #include "physics_common.adhd"
-#include "impl/physics/shared/solver_body_common.adhd"
-#include "impl/physics/shared/solver_constraints_common.adhd"
+#include "impl/ecs_physics/simulation/shared/solver_body_common.adhd"
+#include "impl/ecs_physics/simulation/shared/solver_constraints_common.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -7,7 +7,7 @@
 #include <impl/ecs_skeleton/components.adhd>
 #include <impl/assets_skeleton/asset.adhd>
 #include <impl/ecs_scene/hierarchy.adhd>
-#include <impl/physics/gpu/gpu_dispatcher.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

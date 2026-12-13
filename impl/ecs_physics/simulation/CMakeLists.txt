@@ -3,7 +3,7 @@ nwb_target_adhd_sources(nwb_physics
     NAMESPACE "NWB::Impl::Physics"
     SOURCES
         "${CMAKE_CURRENT_LIST_DIR}/shared/enums.adhd"
-        "${CMAKE_SOURCE_DIR}/impl/physics/gpu/constants.adhd"
+        "${CMAKE_CURRENT_LIST_DIR}/gpu/constants.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/shared/*.adhd"
         "${CMAKE_CURRENT_LIST_DIR}/*.adhd"
 )

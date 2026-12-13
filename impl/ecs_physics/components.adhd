@@ -5,7 +5,7 @@
 #include <impl/assets_mesh/payload_validation.adhd>
 #include <impl/ecs_scene/components.adhd>
 #include <impl/ecs_scene/hierarchy.adhd>
-#include <impl/physics/world.adhd>
+#include <impl/ecs_physics/simulation/world.adhd>
 #include <impl/assets_physics/physics_assets.adhd>
 #include <impl/ecs_physics/subsystem_components.adhd>
 

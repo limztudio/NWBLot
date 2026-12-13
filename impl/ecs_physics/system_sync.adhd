@@ -10,7 +10,7 @@
 #include <impl/ecs_skeleton/components.adhd>
 #include <impl/ecs_physics/components.adhd>
 #include <impl/assets_physics/physics_rig_assets.adhd>
-#include <impl/physics/gpu/gpu_dispatcher.adhd>
+#include <impl/ecs_physics/simulation/gpu/gpu_dispatcher.adhd>
 #include <impl/ecs_mesh/components.adhd>
 #include <impl/ecs_csg/deform_edit.adhd>
 #include <impl/ecs_csg/frame_state.adhd>

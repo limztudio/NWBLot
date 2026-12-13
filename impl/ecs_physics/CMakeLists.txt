@@ -1,3 +1,5 @@
+add_subdirectory(simulation)
+
 nwb_declare_static_library(nwb_ecs_physics_components)
 nwb_target_adhd_sources(nwb_ecs_physics_components
     NAMESPACE "NWB::Impl"

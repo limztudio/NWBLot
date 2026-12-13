@@ -3,7 +3,7 @@
 
 
 #include "gjk_epa_helpers.adhd"
-#include "impl/physics/shared/spatial_query_common.adhd"
+#include "impl/ecs_physics/simulation/shared/spatial_query_common.adhd"
 #include "spatial_query_helpers.adhd"
 
 

@@ -2,11 +2,11 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include "impl/physics/gpu/constants.adhd"
-#include "impl/physics/shared/math_common.adhd"
-#include "impl/physics/shared/geometry_common.adhd"
-#include "impl/physics/shared/solver_body_common.adhd"
-#include "impl/physics/gpu/gpu_types.adhd"
+#include "impl/ecs_physics/simulation/gpu/constants.adhd"
+#include "impl/ecs_physics/simulation/shared/math_common.adhd"
+#include "impl/ecs_physics/simulation/shared/geometry_common.adhd"
+#include "impl/ecs_physics/simulation/shared/solver_body_common.adhd"
+#include "impl/ecs_physics/simulation/gpu/gpu_types.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

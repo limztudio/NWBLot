@@ -2,7 +2,7 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-#include <impl/physics/snapshot.adhd>
+#include <impl/ecs_physics/simulation/snapshot.adhd>
 #include <impl/ecs_mesh/runtime/soft_body_gpu_particles.adhd>
 #include <impl/ecs_physics/debug_draw_types.adhd>
 #include <impl/ecs_physics/subsystem_bridges.adhd>

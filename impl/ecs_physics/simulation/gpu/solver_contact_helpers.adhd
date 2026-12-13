@@ -3,7 +3,7 @@
 
 
 #include "solver_body_helpers.adhd"
-#include "impl/physics/shared/contact_solver_common.adhd"
+#include "impl/ecs_physics/simulation/shared/contact_solver_common.adhd"
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

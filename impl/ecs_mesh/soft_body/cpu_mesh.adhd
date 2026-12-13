@@ -17,7 +17,7 @@
 #include <impl/ecs_mesh/soft_body/deform_normals_cs.adhd>
 #include <impl/ecs_mesh/soft_body/deform_positions_cs.adhd>
 #include <impl/ecs_scene/component_types.adhd>
-#include <impl/physics/soft_body.adhd>
+#include <impl/ecs_physics/simulation/soft_body.adhd>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

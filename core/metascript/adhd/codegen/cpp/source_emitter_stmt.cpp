@@ -1354,9 +1354,9 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         ? stmt.gpuForArgAdaptKind[ai]
                         : GpuForArgAdaptKind::None;
                     if(isDualResource(adaptKind)){
-                        out.append(" && !::AdhdIsGpuDirty(");
+                        out.append(" && (");
                         emitArgExprOrRange(ai, *arg);
-                        out.push_back(')');
+                        out.append(").canRunCpu()");
                     }
                     else if(adaptKind == GpuForArgAdaptKind::AutoStageSpan
                         || adaptKind == GpuForArgAdaptKind::AutoStageWriteBackSpan){

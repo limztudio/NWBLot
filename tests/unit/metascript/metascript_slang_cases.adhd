@@ -815,7 +815,7 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
     EXPECT_NE(src.find("__adhd_gf_cnt_0"), usize.max);
     EXPECT_NE(src.find("__adhd_gf_total"), usize.max);
     EXPECT_NE(src.find("GpuKernel::RunCpuWith("), usize.max);
-    EXPECT_NE(src.find("!::AdhdIsGpuDirty(__adhd_gf_raw_1)"), usize.max);
+    EXPECT_NE(src.find("(__adhd_gf_raw_1).canRunCpu()"), usize.max);
     EXPECT_NE(src.find("(__adhd_gf_raw_1).acquireCpuWrite(false)"), usize.max);
     EXPECT_NE(src.find("(__adhd_gf_raw_1).acquireGpuWrite(__adhd_gf_cmd, false)"), usize.max);
     EXPECT_NE(src.find("HlComputePipe::RunCpu("), usize.max);

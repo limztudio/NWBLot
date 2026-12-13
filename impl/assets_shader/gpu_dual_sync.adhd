@@ -373,6 +373,14 @@ void FinalizeOwnedDualBufferResize<T>(mut Shared<GpuDualBufferSyncState<T>> sync
     sync.state.finalizeResize(newCount);
 }
 
+b8 CanRunOwnedDualBufferOnCpu<T>(in Shared<GpuDualBufferSyncState<T>> syncState){
+    if(!syncState.valid())
+        return true;
+    mut GpuDualBufferSyncState<T> sync = syncState.deref();
+    const FutexGuard lock = AcquireFutex(sync.mutex);
+    return !sync.graphAccess.pending() && !sync.state.coherence.isGpuAhead();
+}
+
 b8 IsOwnedDualBufferGraphPending<T>(in Shared<GpuDualBufferSyncState<T>> syncState){
     if(!syncState.valid())
         return false;
@@ -403,6 +411,14 @@ u64 OwnedDualTextureUploadBytes<T, SyncStateT : IGpuDualTextureSyncState>(in Sha
     if(!sync.coherence.isCpuAhead())
         return 0ull;
     return cast<u64>(cpuData.size()) * cast<u64>(size_of<T>());
+}
+
+b8 CanRunOwnedDualTextureOnCpu<SyncStateT : IGpuDualTextureSyncState>(in Shared<SyncStateT> syncState){
+    if(!syncState.valid())
+        return true;
+    mut GpuDualTextureSyncCommon sync = syncState.deref().syncCommon();
+    const FutexGuard lock = AcquireFutex(sync.mutex);
+    return !sync.graphAccess.pending() && !sync.coherence.isGpuAhead();
 }
 
 b8 IsOwnedDualTextureGraphPending<SyncStateT : IGpuDualTextureSyncState>(in Shared<SyncStateT> syncState){

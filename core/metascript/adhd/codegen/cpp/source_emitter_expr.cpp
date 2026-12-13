@@ -752,9 +752,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 else
                     m_typeEmitter.appendQualifiedName(implCpp, implCls.cppNamespace, implCls.name);
                 const b8 hasInstance = expr.arguments.size() == 2u && expr.arguments[1];
-                const b8 hasStateLayout = GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(implCls, m_symbols);
                 out.append(hasInstance ? "RegisterValue<" : "RegisterStatic<").append(implCpp);
-                out.append(hasStateLayout ? ", true>" : ", false>").append("(static_cast<::u32>(");
+                out.append(">(static_cast<::u32>(");
                 emitExpr(out, *expr.arguments[0]);
                 out.push_back(')');
                 if(hasInstance){
@@ -819,78 +818,43 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             };
 
             if(expr.isGpuDispatchInterfaceStateful && expr.lhs && expr.lhs->lhs && expr.lhs->lhs->arguments.size() >= 3u){
-                if(expr.isGpuDispatchInterfaceMutable){
-                    out.append("const ::Span<::u8> __adhd_state_rw(::GpuSpanDetail::ResolveCpuRawSpan(");
-                    if(expr.lhs->lhs->arguments[1])
-                        emitExpr(out, *expr.lhs->lhs->arguments[1]);
-                    out.append(")); ");
-                    out.append("const ::Span<const ::u8> __adhd_state_ro(__adhd_state_rw.data(), __adhd_state_rw.size()); ");
-                }
-                else{
-                    out.append("const ::Span<const ::u8> __adhd_state_ro(::GpuSpanDetail::ResolveCpuRawSpan(static_cast<const ::std::remove_reference_t<decltype(");
-                    if(expr.lhs->lhs->arguments[1])
-                        emitExpr(out, *expr.lhs->lhs->arguments[1]);
-                    out.append(")>&>(");
-                    if(expr.lhs->lhs->arguments[1])
-                        emitExpr(out, *expr.lhs->lhs->arguments[1]);
-                    out.append("))); ");
-                }
-                out.append("const ::u32 __adhd_byte_off = static_cast<::u32>(");
-                if(expr.lhs->lhs->arguments[2])
-                    emitExpr(out, *expr.lhs->lhs->arguments[2]);
-                out.append("); ");
+                const b8 writeBack = expr.isGpuDispatchInterfaceMutable && !dispMethod.isConst;
+                out.append(writeBack ? "auto&& " : "const auto& ").append("__adhd_bytes = ");
+                emitExpr(out, *expr.lhs->lhs->arguments[1]);
+                out.append("; const ::GpuInterfaceState __adhd_state(")
+                    .append(writeBack ? "::Span<::u8>" : "::Span<const ::u8>")
+                    .append("(::GpuSpanDetail::ResolveCpuRawSpan(__adhd_bytes)), static_cast<::u32>(");
+                emitExpr(out, *expr.lhs->lhs->arguments[2]);
+                out.append(")); ");
 
+                if(!isVoidReturn)
+                    out.append(retCpp).append(" __adhd_result{}; ");
+                out.append("auto __adhd_call = [&](").append(ifaceCpp).append("& __adhd_instance)").append(lambdaExceptionSpec()).append("{ ");
+                if(!isVoidReturn)
+                    out.append("__adhd_result = ");
+                out.append("__adhd_instance.").append(dispMethod.name);
+                emitForwardedDispatchArgs();
+                out.append("; }; ");
+
+                const char* const onSuccess = isVoidReturn ? "return; " : "return __adhd_result; ";
                 if(matchedTable){
                     out.append("switch(__adhd_disp_id){ ");
                     for(const ResolvedInterfaceDispatchEntry& entry : matchedTable->entries){
                         if(!entry.implClass || !GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(*entry.implClass, m_symbols))
                             continue;
-                        const ClassDecl& implCls = *entry.implClass;
-                        MString implCpp(m_arena);
-                        if(!implCls.cppExportName.empty())
-                            implCpp.append(implCls.cppExportName.data(), implCls.cppExportName.size());
-                        else
-                            m_typeEmitter.appendQualifiedName(implCpp, implCls.cppNamespace, implCls.name);
                         out.append("case ");
                         AppendUnsignedDecimal(out, entry.dispatchId);
-                        out.append("u:{ ").append(implCpp).append(" __adhd_impl{}; ");
-                        out.append("if(!").append(implCpp).append("::UnpackInterfaceState(__adhd_state_ro, __adhd_byte_off, __adhd_impl)) break; ");
-                        const b8 writeBack = expr.isGpuDispatchInterfaceMutable && !dispMethod.isConst;
-                        if(!isVoidReturn){
-                            if(writeBack)
-                                out.append(retCpp).append(" __adhd_ret = ");
-                            else
-                                out.append("return ");
-                        }
-                        out.append("__adhd_impl.").append(dispMethod.name);
-                        emitForwardedDispatchArgs();
-                        out.append("; ");
-                        if(writeBack)
-                            out.append("if(!__adhd_impl.packInterfaceState(__adhd_state_rw, __adhd_byte_off)) break; ");
-                        if(isVoidReturn)
-                            out.append("return; ");
-                        else if(writeBack)
-                            out.append("return __adhd_ret; ");
-                        out.append("} ");
+                        out.append("u: if(__adhd_state.invoke<");
+                        if(!entry.implClass->cppExportName.empty())
+                            out.append(entry.implClass->cppExportName);
+                        else
+                            m_typeEmitter.appendQualifiedName(out, entry.implClass->cppNamespace, entry.implClass->name);
+                        out.append(">(__adhd_call)) ").append(onSuccess).append("break; ");
                     }
                     out.append("default: break; } ");
                 }
-                out.append("if(const auto __adhd_slot = ::GpuCpuInterfaceDispatchRegistry<").append(ifaceCpp).append(">::Acquire(__adhd_disp_id); const auto __adhd_sfn = __adhd_slot.statefulInvoke()){ ");
-                if(!isVoidReturn)
-                    out.append(retCpp).append(" __adhd_sret{}; ");
-                out.append("auto __adhd_scb = [&](").append(ifaceCpp).append("& __adhd_inst)").append(lambdaExceptionSpec()).append("{ ");
-                if(!isVoidReturn)
-                    out.append("__adhd_sret = ");
-                out.append("__adhd_inst.").append(dispMethod.name);
-                emitForwardedDispatchArgs();
-                out.append("; }; ");
-                out.append("if(__adhd_sfn(__adhd_state_ro, ")
-                   .append(expr.isGpuDispatchInterfaceMutable ? "__adhd_state_rw" : "::Span<::u8>{}")
-                   .append(", __adhd_byte_off, ")
-                   .append((expr.isGpuDispatchInterfaceMutable && !dispMethod.isConst) ? "true" : "false")
-                   .append(", &__adhd_scb, +[](void* const __adhd_p, ").append(ifaceCpp).append("& __adhd_i)").append(lambdaExceptionSpec()).append("{ (*static_cast<decltype(&__adhd_scb)>(__adhd_p))(__adhd_i); })) ")
-                   .append(!isVoidReturn ? "return __adhd_sret; " : "return; ")
-                   .append("} ");
+                out.append("if(::GpuCpuInterfaceDispatchRegistry<").append(ifaceCpp)
+                    .append(">::InvokeStateful(__adhd_disp_id, __adhd_state, __adhd_call)) ").append(onSuccess);
 
                 if(isVoidReturn){
                     out.append("return; ");
@@ -915,8 +879,6 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             out.append("; ");
             if(isVoidReturn)
                 out.append("return; } ");
-            else
-                out.append("");
 
             if(matchedTable){
                 out.append("switch(__adhd_disp_id){ ");
@@ -1810,7 +1772,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     const TypeRef* unw = m_symbols.unwrapTypeAlias(rawArg->cachedTypeRef);
                     const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : rawArg->cachedTypeRef->name);
                     if(explicitThreshold && isDualResource(baseName)){
-                        out.append(" && !::AdhdIsGpuDirty(").append(boundName).push_back(')');
+                        out.append(" && ").append(boundName).append(".canRunCpu()");
                     }
                     else if(baseName == "Span" || baseName == "Vector" || baseName == "Array" || baseName == "FixedVector"){
                         if(meta && (meta->handleKind == GpuHandleKind::RawBuffer || meta->handleKind == GpuHandleKind::RWRawBuffer)){

@@ -7,6 +7,7 @@
 
 #include "array.h"
 #include "atomic.h"
+#include "refcount_ptr.h"
 #include "span.h"
 #include "sync.h"
 #include "type.h"
@@ -17,327 +18,205 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-template<typename InterfaceT>
-class GpuCpuInterfaceDispatchRegistry final{
+class GpuInterfaceState final{
 public:
-    using StatefulCallback = void(*)(void* ctx, InterfaceT& inst);
-    using StatefulInvokeFn = b8(*)(
-        Span<const u8> stateRo,
-        Span<u8> stateRw,
-        u32 byteOffset,
-        b8 writeBack,
-        void* callbackCtx,
-        StatefulCallback callback
-    );
+    GpuInterfaceState(const Span<const u8> bytes, const u32 byteOffset)noexcept
+        : m_input(bytes)
+        , m_byteOffset(byteOffset)
+    {}
+    GpuInterfaceState(const Span<u8> bytes, const u32 byteOffset)noexcept
+        : m_input(bytes)
+        , m_output(bytes)
+        , m_byteOffset(byteOffset)
+        , m_writeBack(true)
+    {}
+
+
+public:
+    template<typename ConcreteT, typename CallbackT>
+    [[nodiscard]] b8 invoke(CallbackT& callback)const{
+        ConcreteT instance{};
+        if(!ConcreteT::UnpackInterfaceState(m_input, m_byteOffset, instance))
+            return false;
+        callback(instance);
+        return !m_writeBack || instance.packInterfaceState(m_output, m_byteOffset);
+    }
 
 
 private:
-    static constexpr u32 s_DenseCapacity = 256u;
+    Span<const u8> m_input;
+    Span<u8> m_output{};
+    u32 m_byteOffset;
+    b8 m_writeBack = false;
+};
 
-    struct SlotRecord final{
-        u32 id = 0u;
-        const InterfaceT* instance = nullptr;
-        StatefulInvokeFn statefulInvoke = nullptr;
-        void* ownedPtr = nullptr;
-        void (*destroy)(void*)noexcept = nullptr;
-        Atomic<u32> refCount{ 1u };
-        SlotRecord* nextRetired = nullptr;
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+template<typename InterfaceT>
+class GpuCpuInterfaceDispatchRegistry final{
+private:
+    using StatefulCallback = void(*)(void*, InterfaceT&);
+    using StatefulInvokeFn = b8(*)(const GpuInterfaceState&, void*, StatefulCallback);
+
+    template<typename ConcreteT>
+    [[nodiscard]] static constexpr StatefulInvokeFn StatefulInvoker()noexcept{
+        if constexpr(IsDefaultConstructible_V<ConcreteT> && requires{ ConcreteT::s_InterfaceStateByteSize; }){
+            return [](const GpuInterfaceState& state, void* const context, const StatefulCallback callback){
+                auto invoke = [&](InterfaceT& instance){ callback(context, instance); };
+                return state.invoke<ConcreteT>(invoke);
+            };
+        }
+        return nullptr;
+    }
+
+    struct SlotRecord : RefCounter<NoCopy>{
+        const u32 id;
+        const InterfaceT* instance;
+        const StatefulInvokeFn statefulInvoke;
+        RefCountPtr<SlotRecord> next;
+
+        SlotRecord(const u32 dispatchId, const InterfaceT* const value, const StatefulInvokeFn invoke)noexcept
+            : id(dispatchId)
+            , instance(value)
+            , statefulInvoke(invoke)
+        {}
+        virtual ~SlotRecord()noexcept = default;
+    };
+
+    template<typename ConcreteT>
+    struct ValueRecord final : SlotRecord{
+        ConcreteT value;
+
+        ValueRecord(const u32 dispatchId, const ConcreteT& source)noexcept(IsNothrowConstructible_V<ConcreteT, const ConcreteT&>)
+            : SlotRecord(dispatchId, nullptr, StatefulInvoker<ConcreteT>())
+            , value(source)
+        {
+            this->instance = &value;
+        }
+    };
+
+    using SlotPtr = RefCountPtr<SlotRecord>;
+
+    struct Buckets final{
+        Array<SlotPtr, 256u> heads{};
+
+        ~Buckets()noexcept{
+            for(SlotPtr& head : heads){
+                while(head.valid()){
+                    SlotPtr entry = Move(head);
+                    head = Move(entry.deref().next);
+                }
+            }
+        }
+
+        [[nodiscard]] SlotPtr& find(const u32 dispatchId)noexcept{
+            SlotPtr* link = &heads[dispatchId % heads.size()];
+            while(link->valid() && link->deref().id != dispatchId)
+                link = &link->deref().next;
+            return *link;
+        }
     };
 
     struct Storage final{
-        Array<Atomic<SlotRecord*>, s_DenseCapacity> dense{};
         Futex mutex;
-        SlotRecord** sparseEntries = nullptr;
-        u32 sparseSize = 0u;
-        u32 sparseCapacity = 0u;
-        SlotRecord* retiredHead = nullptr;
-        Atomic<u32> activeReaders{ 0u };
-
-        ~Storage()noexcept{
-            for(u32 i = 0u; i < s_DenseCapacity; ++i){
-                SlotRecord* const r = dense[i].exchange(nullptr, MemoryOrder::acq_rel);
-                if(r)
-                    DestroyRecord(r);
-            }
-            for(u32 i = 0u; i < sparseSize; ++i){
-                if(sparseEntries[i])
-                    DestroyRecord(sparseEntries[i]);
-            }
-            ::operator delete[](sparseEntries, std::nothrow);
-            while(retiredHead){
-                SlotRecord* const next = retiredHead->nextRetired;
-                DestroyRecord(retiredHead);
-                retiredHead = next;
-            }
-        }
+        Buckets slots;
+        Atomic<u64> count{ 0u };
     };
-
-    static void DestroyRecord(SlotRecord* const r)noexcept{
-        if(!r)
-            return;
-        if(r->ownedPtr && r->destroy)
-            r->destroy(r->ownedPtr);
-        delete r;
-    }
-
-    static void ReleaseOrRetireLocked(Storage& storage, SlotRecord* const r)noexcept{
-        if(!r)
-            return;
-        if(r->refCount.fetch_sub(1u, MemoryOrder::acq_rel) == 1u){
-            if(storage.activeReaders.load(MemoryOrder::acquire) == 0u){
-                DestroyRecord(r);
-                return;
-            }
-            r->refCount.store(0u, MemoryOrder::release);
-            r->nextRetired = storage.retiredHead;
-            storage.retiredHead = r;
-        }
-    }
-
-    static void ReclaimRetiredLocked(Storage& storage)noexcept{
-        if(storage.activeReaders.load(MemoryOrder::acquire) != 0u)
-            return;
-        SlotRecord* prev = nullptr;
-        SlotRecord* cur = storage.retiredHead;
-        while(cur){
-            SlotRecord* const next = cur->nextRetired;
-            if(cur->refCount.load(MemoryOrder::acquire) == 0u){
-                if(prev)
-                    prev->nextRetired = next;
-                else
-                    storage.retiredHead = next;
-                DestroyRecord(cur);
-            }
-            else{
-                prev = cur;
-            }
-            cur = next;
-        }
-    }
-
 
     [[nodiscard]] static Storage& GetStorage()noexcept{
         static Storage s_Storage;
         return s_Storage;
     }
 
-    [[nodiscard]] static u32 FindSparseIndex(const Storage& storage, const u32 dispatchId)noexcept{
-        for(u32 i = 0u; i < storage.sparseSize; ++i){
-            if(storage.sparseEntries[i] && storage.sparseEntries[i]->id == dispatchId)
-                return i;
-        }
-        return storage.sparseSize;
-    }
-
-    template<typename ConcreteT>
-    static b8 InvokeStatefulImpl(
-        const Span<const u8> stateRo,
-        const Span<u8> stateRw,
-        const u32 byteOffset,
-        const b8 writeBack,
-        void* const callbackCtx,
-        const StatefulCallback callback
-    ){
-        ConcreteT inst{};
-        if(!ConcreteT::UnpackInterfaceState(stateRo, byteOffset, inst))
-            return false;
-        callback(callbackCtx, inst);
-        return !writeBack || inst.packInterfaceState(stateRw, byteOffset);
-    }
-
-    template<typename ConcreteT, b8 HasStateLayout>
-    [[nodiscard]] static constexpr StatefulInvokeFn StatefulInvoker()noexcept{
-        if constexpr(HasStateLayout && IsDefaultConstructible_V<ConcreteT>)
-            return &InvokeStatefulImpl<ConcreteT>;
-        return nullptr;
-    }
-
-    static b8 RegisterRecordImpl(
-        const u32 dispatchId,
-        const InterfaceT* const instance,
-        const StatefulInvokeFn statefulInvoke,
-        void* const ownedPtr,
-        void (* const destroyFn)(void*)noexcept
-    )noexcept{
-        SlotRecord* const rec = new (std::nothrow) SlotRecord{
-            dispatchId,
-            instance,
-            statefulInvoke,
-            ownedPtr,
-            destroyFn,
-            Atomic<u32>{ 1u },
-            nullptr
-        };
-        if(!rec)
-            return false;
+    static void Replace(const u32 dispatchId, SlotPtr replacement)noexcept{
         Storage& storage = GetStorage();
         UniqueLock<Futex> lock(storage.mutex);
-        ReclaimRetiredLocked(storage);
-        if(dispatchId < s_DenseCapacity){
-            SlotRecord* const oldRec = storage.dense[dispatchId].exchange(rec, MemoryOrder::acq_rel);
-            ReleaseOrRetireLocked(storage, oldRec);
-            return true;
-        }
-        const u32 existing = FindSparseIndex(storage, dispatchId);
-        if(existing < storage.sparseSize){
-            SlotRecord* const oldRec = storage.sparseEntries[existing];
-            storage.sparseEntries[existing] = rec;
-            ReleaseOrRetireLocked(storage, oldRec);
-            return true;
-        }
-        if(storage.sparseSize == storage.sparseCapacity){
-            const u32 nextCap = storage.sparseCapacity == 0u ? 16u : storage.sparseCapacity * 2u;
-            SlotRecord** const nextEntries = static_cast<SlotRecord**>(::operator new[](static_cast<usize>(nextCap) * sizeof(SlotRecord*), std::nothrow));
-            if(!nextEntries){
-                delete rec;
-                return false;
+        SlotPtr& link = storage.slots.find(dispatchId);
+        if(link.valid()){
+            if(replacement.valid()){
+                replacement.deref().next = Move(link.deref().next);
             }
-            for(u32 i = 0u; i < storage.sparseSize; ++i)
-                nextEntries[i] = storage.sparseEntries[i];
-            ::operator delete[](storage.sparseEntries, std::nothrow);
-            storage.sparseEntries = nextEntries;
-            storage.sparseCapacity = nextCap;
+            else{
+                storage.count.fetch_sub(1u, MemoryOrder::release);
+                replacement = Move(link.deref().next);
+            }
         }
-        storage.sparseEntries[storage.sparseSize++] = rec;
-        return true;
+        else if(replacement.valid()){
+            storage.count.fetch_add(1u, MemoryOrder::release);
+        }
+        link.swap(replacement);
     }
 
 
 public:
-    class ReadGuard final{
-    public:
-        ReadGuard()noexcept{
-            GetStorage().activeReaders.fetch_add(1u, MemoryOrder::acq_rel);
-        }
-        ~ReadGuard()noexcept{
-            GetStorage().activeReaders.fetch_sub(1u, MemoryOrder::acq_rel);
-        }
-        ReadGuard(const ReadGuard&) = delete;
-        ReadGuard& operator=(const ReadGuard&) = delete;
-    };
-
     class SlotHandle final{
     public:
-        SlotHandle()noexcept = default;
-        explicit SlotHandle(SlotRecord* const inRecord)noexcept
-            : m_record(inRecord)
-        {}
-        SlotHandle(const SlotHandle&) = delete;
-        SlotHandle& operator=(const SlotHandle&) = delete;
-        SlotHandle(SlotHandle&& other)noexcept
-            : m_record(other.m_record)
-        {
-            other.m_record = nullptr;
-        }
-        SlotHandle& operator=(SlotHandle&& other)noexcept{
-            if(this != &other){
-                reset();
-                m_record = other.m_record;
-                other.m_record = nullptr;
-            }
-            return *this;
-        }
-        ~SlotHandle()noexcept{ reset(); }
-
-        void reset()noexcept{
-            if(m_record){
-                if(m_record->refCount.fetch_sub(1u, MemoryOrder::acq_rel) == 1u)
-                    DestroyRecord(m_record);
-                m_record = nullptr;
-            }
+        [[nodiscard]] const InterfaceT* instance()const noexcept{
+            return m_record.valid() ? m_record.deref().instance : nullptr;
         }
 
-        [[nodiscard]] explicit operator bool()const noexcept{ return m_record != nullptr && m_record->instance != nullptr; }
-        [[nodiscard]] const InterfaceT* instance()const noexcept{ return m_record ? m_record->instance : nullptr; }
-        [[nodiscard]] const InterfaceT* operator->()const noexcept{ return instance(); }
-        [[nodiscard]] StatefulInvokeFn statefulInvoke()const noexcept{ return m_record ? m_record->statefulInvoke : nullptr; }
 
     private:
-        SlotRecord* m_record = nullptr;
+        friend class GpuCpuInterfaceDispatchRegistry;
+        SlotHandle()noexcept = default;
+        explicit SlotHandle(const SlotPtr& record)noexcept
+            : m_record(record)
+        {}
+
+        SlotPtr m_record;
     };
 
-    template<typename ConcreteT, b8 HasStateLayout>
-    static b8 RegisterStatic(const u32 dispatchId)noexcept{
+    template<typename ConcreteT>
+    static b8 RegisterStatic(const u32 dispatchId)noexcept(IsNothrowConstructible_V<ConcreteT>){
         static const ConcreteT s_Instance{};
-        return RegisterRecordImpl(dispatchId, &s_Instance, StatefulInvoker<ConcreteT, HasStateLayout>(), nullptr, nullptr);
+        SlotPtr record(new (std::nothrow) SlotRecord(dispatchId, &s_Instance, StatefulInvoker<ConcreteT>()), s_AdoptRef);
+        if(!record.valid())
+            return false;
+        Replace(dispatchId, Move(record));
+        return true;
     }
 
-    template<typename ConcreteT, b8 HasStateLayout>
-    static b8 RegisterValue(const u32 dispatchId, const ConcreteT& value)noexcept{
-        ConcreteT* const copy = new (std::nothrow) ConcreteT(value);
-        if(!copy)
+    template<typename ConcreteT>
+    static b8 RegisterValue(const u32 dispatchId, const ConcreteT& value)noexcept(IsNothrowConstructible_V<ConcreteT, const ConcreteT&>){
+        SlotPtr record(new (std::nothrow) ValueRecord<ConcreteT>(dispatchId, value), s_AdoptRef);
+        if(!record.valid())
             return false;
-        const b8 ok = RegisterRecordImpl(
-            dispatchId,
-            copy,
-            StatefulInvoker<ConcreteT, HasStateLayout>(),
-            static_cast<void*>(copy),
-            [](void* const p)noexcept{ delete static_cast<ConcreteT*>(p); }
-        );
-        if(!ok)
-            delete copy;
-        return ok;
+        Replace(dispatchId, Move(record));
+        return true;
     }
 
     static void Unregister(const u32 dispatchId)noexcept{
-        Storage& storage = GetStorage();
-        UniqueLock<Futex> lock(storage.mutex);
-        ReclaimRetiredLocked(storage);
-        if(dispatchId < s_DenseCapacity){
-            SlotRecord* const oldRec = storage.dense[dispatchId].exchange(nullptr, MemoryOrder::acq_rel);
-            ReleaseOrRetireLocked(storage, oldRec);
-            return;
-        }
-        const u32 existing = FindSparseIndex(storage, dispatchId);
-        if(existing < storage.sparseSize){
-            SlotRecord* const oldRec = storage.sparseEntries[existing];
-            storage.sparseEntries[existing] = storage.sparseEntries[--storage.sparseSize];
-            ReleaseOrRetireLocked(storage, oldRec);
-        }
+        Replace(dispatchId, {});
     }
 
     static void Clear()noexcept{
         Storage& storage = GetStorage();
+        Buckets removed;
         UniqueLock<Futex> lock(storage.mutex);
-        for(u32 i = 0u; i < s_DenseCapacity; ++i){
-            SlotRecord* const oldRec = storage.dense[i].exchange(nullptr, MemoryOrder::acq_rel);
-            ReleaseOrRetireLocked(storage, oldRec);
-        }
-        for(u32 i = 0u; i < storage.sparseSize; ++i){
-            ReleaseOrRetireLocked(storage, storage.sparseEntries[i]);
-            storage.sparseEntries[i] = nullptr;
-        }
-        storage.sparseSize = 0u;
-        ReclaimRetiredLocked(storage);
+        removed.heads.swap(storage.slots.heads);
+        storage.count.store(0u, MemoryOrder::release);
     }
 
     [[nodiscard]] static SlotHandle Acquire(const u32 dispatchId)noexcept{
         Storage& storage = GetStorage();
-        if(dispatchId < s_DenseCapacity){
-            ReadGuard guard;
-            SlotRecord* const rec = storage.dense[dispatchId].load(MemoryOrder::acquire);
-            if(rec){
-                u32 expected = rec->refCount.load(MemoryOrder::acquire);
-                while(expected > 0u){
-                    if(rec->refCount.compare_exchange_weak(expected, expected + 1u, MemoryOrder::acq_rel, MemoryOrder::acquire))
-                        return SlotHandle(rec);
-                }
-            }
-        }
+        if(!storage.count.load(MemoryOrder::acquire))
+            return {};
         UniqueLock<Futex> lock(storage.mutex);
-        SlotRecord* rec = nullptr;
-        if(dispatchId < s_DenseCapacity){
-            rec = storage.dense[dispatchId].load(MemoryOrder::acquire);
-        }
-        else{
-            const u32 existing = FindSparseIndex(storage, dispatchId);
-            rec = (existing < storage.sparseSize) ? storage.sparseEntries[existing] : nullptr;
-        }
-        if(rec)
-            rec->refCount.fetch_add(1u, MemoryOrder::acq_rel);
-        return SlotHandle(rec);
+        return SlotHandle(storage.slots.find(dispatchId));
     }
 
+    template<typename CallbackT>
+    [[nodiscard]] static b8 InvokeStateful(const u32 dispatchId, const GpuInterfaceState& state, CallbackT& callback){
+        const SlotHandle slot = Acquire(dispatchId);
+        const SlotRecord* const record = slot.m_record.get();
+        if(!record || !record->statefulInvoke)
+            return false;
+        return record->statefulInvoke(state, &callback, [](void* const context, InterfaceT& instance){
+            (*static_cast<CallbackT*>(context))(instance);
+        });
+    }
 };
 
 

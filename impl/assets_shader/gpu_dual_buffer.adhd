@@ -195,6 +195,10 @@ class GpuOwnedDualBuffer<T>{
         return IsOwnedDualBufferGraphPending<T>(this.m_syncState);
     }
 
+    public b8 canRunCpu()const{
+        return CanRunOwnedDualBufferOnCpu<T>(this.m_syncState);
+    }
+
     public u64 pendingUploadBytes()const{
         return OwnedDualBufferUploadBytes<T>(this.m_syncState, this.cpuData);
     }
@@ -519,6 +523,10 @@ class GpuOwnedDualRawBuffer{
 
     public b8 isGraphPending()const{
         return IsOwnedDualBufferGraphPending<u8>(this.m_syncState);
+    }
+
+    public b8 canRunCpu()const{
+        return CanRunOwnedDualBufferOnCpu<u8>(this.m_syncState);
     }
 
     public u64 pendingUploadBytes()const{

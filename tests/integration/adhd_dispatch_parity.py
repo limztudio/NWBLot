@@ -159,13 +159,29 @@ class Launch{
 struct PartialStaging{
     ::b8 hasPendingWriteBackRaw(::Span<const ::u8>)const;
 };
+struct WordStaging : DispatchStaging{
+    template<typename T> requires (std::is_same_v<T, ::u32>)
+    ::GpuSpan<T> findResidentSpan(::Span<const T> src)const{ return ::GpuSpan<T>(21u, static_cast<::u32>(src.size())); }
+};
 struct PartialOwner{
     ::Span<::u32> cpuData;
-    ::b8 isGpuDirty()const;
-    ::Span<const ::u32> acquireCpuRead()const;
-    ::Span<::u32>& acquireCpuWrite(::b8);
+    ::b8 isGpuDirty()const{ return false; }
+    ::Span<const ::u32> acquireCpuRead()const{ return cpuData; }
+    ::Span<::u32> acquireCpuWrite(::b8){ return cpuData; }
+};
+struct DispatchOwner : PartialOwner{
+    ::b8 pending = false;
+    ::b8 isGraphPending()const{ return pending; }
+    ::b8 canRunCpu()const{ return !isGraphPending() && !isGpuDirty(); }
+    ::u64 pendingUploadBytes()const{ return cpuData.size_bytes(); }
+};
+struct TemporaryOwner : DispatchOwner{
+    ::Array<::u32, 4u> acquireCpuRead()const;
 };
 static_assert(::AdhdStagingContext<DispatchStaging>);
+static_assert(::AdhdStagingContext<WordStaging, ::u32>);
+static_assert(!::AdhdStagingContext<WordStaging, ::u8>);
+static_assert(!std::is_constructible_v<::GpuDualSpan<::u32>, ::GpuSpan<::u32>, TemporaryOwner&>);
 static_assert(!::AdhdStagingContext<PartialStaging>);
 static_assert(!std::is_constructible_v<::GpuDualSpan<::u32>, ::GpuSpan<::u32>, PartialOwner&>);
 
@@ -187,6 +203,18 @@ int main(){
     ::Span<::u32> dst(values, 4u);
     ::GpuSpan<::u32> handle(9u, 4u, 0u);
     ::GpuDualSpan<::u32> dual(handle, dst);
+    assert(::AdhdFindResidentSpan<const ::u32>(WordStaging{}, dst).slot == 21u);
+    DispatchOwner owner;
+    owner.cpuData = dst;
+    ::GpuDualSpan<::u32> borrowed(handle, owner);
+    assert(borrowed.canRunCpu());
+    assert(::AdhdDispatchCost{}.dual(borrowed, false).uploadBytes == 16u);
+    assert(::AdhdDispatchCost{}.dual(borrowed, true).uploadBytes == 0u);
+    owner.pending = true;
+    assert(!borrowed.canRunCpu() && ::AdhdDispatchCost{}.dual(borrowed, true).requiresGpu);
+    owner.pending = false;
+    owner.cpuData = {};
+    assert(!borrowed.canRunCpu());
     assert(launch.add(cmd, dst, 0u));
     assert(values[0] == 0u && cmd.dispatches == 0u);
     assert(launch.add(cmd, dst, 4u));

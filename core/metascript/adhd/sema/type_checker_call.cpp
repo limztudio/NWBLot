@@ -1343,8 +1343,7 @@ b8 TypeChecker::checkGpuDispatchInterfaceCall(
                 reportError(errors, stateBufArg->span, "'GpuDispatchInterface' stateBuf must be 'GpuRawBuffer', 'GpuRWRawBuffer', 'Span<u8>', or a contiguous 'u8' sequence");
                 ok = false;
             }
-            if(isRawRo || isRawRw)
-                recordRequiredHeader("<global/gpu_span.h>");
+            recordRequiredHeader("<global/gpu_span.h>");
             if(needsMutState){
                 if(isRawRo){
                     reportError(errors, stateBufArg->span, "calling non-'const' method via 'GpuDispatchInterface' requires a mutable 'GpuRWRawBuffer', 'Span<u8>', or 'Vector<u8>' state buffer");

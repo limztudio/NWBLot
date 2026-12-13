@@ -237,11 +237,10 @@ Expected<GpuTaskId> DeclareUiRasterPass(mut GpuTaskGraph graph, mut GraphicsRunt
         .setScheduling(ctx.scheduling).setDependencies(dependencies).setResourceUses(uses);
     if(args.hasTiming)
         desc.setTiming(GpuLayerTiming(ComputeGpuTimingResolutionHash(ctx.width, ctx.height), GpuTaskTimingPolicy::Task));
+    Array<GpuTaskResourceVersionUse, 1u> versions;
     if(args.produceVersion.valid()){
-        GpuTaskResourceVersionUse produce;
-        produce.version = args.produceVersion;
-        produce.role = GpuTaskResourceVersionRole::Produce;
-        const Array<GpuTaskResourceVersionUse, 1u> versions(produce);
+        versions[0u].version = args.produceVersion;
+        versions[0u].role = GpuTaskResourceVersionRole::Produce;
         desc.setResourceVersionUses(versions);
     }
     GpuGraphGraphicsPass pass(graph, desc, graphics, ctx.frame.deref().m_resources.deref().m_pipelineCache);

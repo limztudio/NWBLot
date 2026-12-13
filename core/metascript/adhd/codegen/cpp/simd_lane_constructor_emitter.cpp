@@ -19,17 +19,6 @@ b8 SimdConstructorEmitter::tryEmitLaneConstructor(const b8 isDouble, const b8 is
     MString& out = m_output;
     const MStringView simdType = m_simdType;
     const Span<const Expr* const> arguments = m_arguments;
-    Array<const Expr*, 4> laneBases{};
-    Array<u32, 4> laneIndices{};
-    for(usize i = 0u; i < 4u && i < arguments.size(); ++i){
-        const Expr* base = nullptr;
-        u32 idx = 0u;
-        if(SimdExpressionAnalysis::TryMatchSingleLaneAccess(arguments[i], base, idx) && base->resolvedSimdType == simdType){
-            laneBases[i] = base;
-            laneIndices[i] = idx;
-        }
-    }
-
     if(!isInt){
         const Expr* inPlaceBase = nullptr;
         MStringView inPlaceRegType;
@@ -212,10 +201,31 @@ b8 SimdConstructorEmitter::tryEmitLaneConstructor(const b8 isDouble, const b8 is
         }
     }
 
+    struct LaneSource{
+        const Expr* base = nullptr;
+        u32 index = 0u;
+        u32 zeroedAbove = 4u;
+    };
+    Array<LaneSource, 4> lanes{};
+    for(usize i = 0u; i < lanes.size() && i < arguments.size(); ++i){
+        const Expr* base = nullptr;
+        u32 index = 0u;
+        if(!SimdExpressionAnalysis::TryMatchSingleLaneAccess(arguments[i], base, index) || !base)
+            continue;
+        u32 zeroedAbove = 4u;
+        if(base->resolvedSimdType != simdType){
+            MStringView regType;
+            MStringView loadFn;
+            if(isInt || !SimdVectorSourceAnalysis::TryGetFloatVectorSourceInfo(*base, isDouble, regType, loadFn, zeroedAbove) || index >= zeroedAbove)
+                continue;
+        }
+        lanes[i] = { base, index, zeroedAbove };
+    }
+
     if(arguments.size() == 4u){
         for(u32 replaceLane = 0u; replaceLane < 4u; ++replaceLane){
             if(
-                laneBases[replaceLane] != nullptr
+                (lanes[replaceLane].base && lanes[replaceLane].base->resolvedSimdType == simdType)
                 || !arguments[replaceLane]
                 || SimdExpressionAnalysis::IsZeroScalarLiteral(*arguments[replaceLane], &m_emitter.m_symbols)
                 || (!isInt && SimdConstantAnalysis::IsUnitFloatLiteral(*arguments[replaceLane], &m_emitter.m_symbols))
@@ -227,25 +237,8 @@ b8 SimdConstructorEmitter::tryEmitLaneConstructor(const b8 isDouble, const b8 is
             for(u32 i = 0u; i < 4u; ++i){
                 if(i == replaceLane)
                     continue;
-                const Expr* curBase = laneBases[i];
-                u32 curIdx = laneIndices[i];
-                if(!curBase && !isInt && arguments[i]){
-                    const Expr* candBase = nullptr;
-                    u32 candIdx = 0u;
-                    MStringView candRegType;
-                    MStringView candLoadFn;
-                    u32 candZeroedAbove = 4u;
-                    if(
-                        SimdExpressionAnalysis::TryMatchSingleLaneAccess(arguments[i], candBase, candIdx)
-                        && candBase
-                        && SimdVectorSourceAnalysis::TryGetFloatVectorSourceInfo(*candBase, isDouble, candRegType, candLoadFn, candZeroedAbove)
-                        && candZeroedAbove == 4u
-                    ){
-                        curBase = candBase;
-                        curIdx = candIdx;
-                    }
-                }
-                if(!curBase || curIdx != i){
+                const Expr* curBase = lanes[i].base;
+                if(!curBase || lanes[i].zeroedAbove != 4u || lanes[i].index != i){
                     threeNaturalMatch = false;
                     break;
                 }
@@ -321,30 +314,12 @@ b8 SimdConstructorEmitter::tryEmitLaneConstructor(const b8 isDouble, const b8 is
         u8 unitLaneMask = 0u;
         b8 canSwizzleOrPermute = true;
         for(u32 i = 0u; i < 4u; ++i){
-            const Expr* curBase = laneBases[i];
-            u32 curIdx = laneIndices[i];
-            u32 curZeroedAbove = 4u;
-            if(!curBase && !isInt && i < arguments.size()){
-                const Expr* candBase = nullptr;
-                u32 candIdx = 0u;
-                MStringView candRegType;
-                MStringView candLoadFn;
-                u32 candZeroedAbove = 4u;
-                if(
-                    SimdExpressionAnalysis::TryMatchSingleLaneAccess(arguments[i], candBase, candIdx)
-                    && candBase
-                    && SimdVectorSourceAnalysis::TryGetFloatVectorSourceInfo(*candBase, isDouble, candRegType, candLoadFn, candZeroedAbove)
-                    && candIdx < candZeroedAbove
-                ){
-                    curBase = candBase;
-                    curIdx = candIdx;
-                    curZeroedAbove = candZeroedAbove;
-                }
-            }
+            const Expr* curBase = lanes[i].base;
+            const u32 curIdx = lanes[i].index;
             if(curBase){
                 if(!v0){
                     v0 = curBase;
-                    v0ZeroedAbove = curZeroedAbove;
+                    v0ZeroedAbove = lanes[i].zeroedAbove;
                     v0UsedLaneMask |= static_cast<u8>(1u << curIdx);
                     permIdx[i] = curIdx;
                 }

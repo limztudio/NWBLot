@@ -26,6 +26,10 @@ namespace GpuDataLayoutKind{
 };
 
 struct GpuPipelineMergedParam{
+    GpuPipelineMergedParam() = default;
+    GpuPipelineMergedParam(const ParamDecl& param, const SymbolTable& symbols)noexcept;
+    void setType(const TypeRef* resolvedType, const SymbolTable& symbols)noexcept;
+
     ParamPassingMode::Enum mode = ParamPassingMode::None;
     const TypeRef* type = nullptr;
     MStringView name;
@@ -326,6 +330,16 @@ public:
         const ClassDecl& pipeline,
         const SymbolTable& symbols,
         MVector<GpuPipelineMergedParam>& outParams
+    );
+
+    static void CollectGpuLaunchParams(
+        const MethodDecl* kernel,
+        const ClassDecl* pipeline,
+        Expr::GpuKernelCallKind::Enum kind,
+        const SymbolTable& symbols,
+        MVector<GpuPipelineMergedParam>& outParams,
+        Span<const TemplateParamDecl> templateParams = {},
+        Span<const TypeArg> templateArgs = {}
     );
 
     [[nodiscard]] static b8 ComputeGpuPipelineParamLayout(

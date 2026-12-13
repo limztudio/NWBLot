@@ -188,7 +188,7 @@ namespace __hidden_adhd_gpu_partition{
         return ShaderCapabilityBit::None;
     }
     if(
-        (hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Ptr || hk == GpuHandleKind::RWTexture2D || hk == GpuHandleKind::RWTexture3D || hk == GpuHandleKind::RWTexture2DArray || hk == GpuHandleKind::RWTexture1D)
+        BuiltinTypeSemantics::IsGpuIndexableHandleKind(hk)
         && BuiltinTypeSemantics::IsGpuAtomicMethodName(mName)
         && !recvEff.templateArgs.empty()
         && recvEff.templateArgs[0].type
@@ -3742,120 +3742,128 @@ private:
             markDeclNeeded(markDeclNeeded, ptr, kind);
         };
 
-        auto visitCpuRunnerBodyAndHelpers = [&](const MethodDecl& entry, const MVector<CpuRunnerHelperSpec>& helpers){
+        const auto visitTemplateArgs = [&](const Span<const TypeArg> args){
+            for(const TypeArg& arg : args){
+                if(arg.type)
+                    visitTypeRef(*arg.type, visitNeeded);
+                if(arg.constantExpr)
+                    visitExpr(*arg.constantExpr, false, visitNeeded);
+            }
+        };
+        const auto visitBody = [&](const MethodDecl& method){
+            for(const Stmt* stmt : method.body){
+                if(stmt)
+                    visitStmt(*stmt, false, visitNeeded);
+            }
+        };
+        const auto visitHostCallable = [&](const MethodDecl& method){
+            visitCallableSignature(method, visitNeeded);
+            visitBody(method);
+        };
+        const auto visitCpuRunnerBodyAndHelpers = [&](const MethodDecl& entry, const MVector<CpuRunnerHelperSpec>& helpers){
             for(const CpuRunnerHelperSpec& spec : helpers){
                 if(spec.method)
                     inlinedCpuHelpers.insert(spec.method);
-                for(const TypeArg& ta : spec.templateArgs){
-                    if(ta.type)
-                        visitTypeRef(*ta.type, visitNeeded);
-                    if(ta.constantExpr)
-                        visitExpr(*ta.constantExpr, false, visitNeeded);
-                }
+                visitTemplateArgs(spec.templateArgs);
             }
-            for(const Stmt* s : entry.body){
-                if(s) visitStmt(*s, false, visitNeeded);
-            }
+            visitBody(entry);
             for(const CpuRunnerHelperSpec& spec : helpers){
-                const MethodDecl* h = spec.method;
-                if(!h)
-                    continue;
-                visitCallableSignature(*h, visitNeeded);
-                for(const Stmt* hs : h->body){
-                    if(hs) visitStmt(*hs, false, visitNeeded);
-                }
+                if(spec.method)
+                    visitHostCallable(*spec.method);
             }
         };
-        for(const MethodDecl* fn : m_unit.freeFunctions){
-            if(!fn || fn->isImported || fn->isExtern)
-                continue;
-            if(fn->isGpuKernel){
-                if(!fn->templateParams.empty())
+        const auto visitComputeConstants = [&](const MethodDecl& method){
+            if(method.hasNumThreads){
+                for(const MStringView dimText : method.numThreads)
+                    markConstIdentNeeded(markDeclNeeded, dimText);
+            }
+            if(method.hasWaveSize)
+                markConstIdentNeeded(markDeclNeeded, method.waveSizeText);
+        };
+        const auto visitKernel = [&](const MethodDecl& kernel, const Span<const TemplateParamDecl> params, const Span<const TypeArg> args){
+            visitComputeConstants(kernel);
+            visitCallableSignature(kernel, visitNeeded);
+            MVector<CpuRunnerHelperSpec> helpers(m_arena);
+            if(GpuPartitionAnalyzer::SupportsCpuKernelRun(kernel, m_symbols, &helpers, params, args))
+                visitCpuRunnerBodyAndHelpers(kernel, helpers);
+        };
+        const auto visitStageParams = [&](const ClassDecl& pipeline, const MethodDecl& method){
+            for(usize pi = 0u; pi < method.params.size(); ++pi){
+                const ParamDecl& param = method.params[pi];
+                if(param.type && !GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(pipeline, method, pi, param, m_symbols))
+                    visitTypeRef(*param.type, visitNeeded);
+            }
+        };
+        const auto visitPipelineMethods = [&](const ClassDecl& pipeline){
+            for(const MethodDecl* method : pipeline.methods){
+                if(!method || method->isExtern || method->access != AccessSpecifier::Public)
                     continue;
-                if(fn->hasNumThreads){
-                    for(const MStringView dimText : fn->numThreads)
-                        markConstIdentNeeded(markDeclNeeded, dimText);
-                }
-                if(fn->hasWaveSize)
-                    markConstIdentNeeded(markDeclNeeded, fn->waveSizeText);
-                visitCallableSignature(*fn, visitNeeded);
+                if(method->name == "compute")
+                    visitComputeConstants(*method);
+                visitStageParams(pipeline, *method);
+            }
+        };
+        const auto visitBorrowedStages = [&](const ClassDecl& pipeline){
+            for(const ClassDecl::GpuPipelineStageBorrow& borrow : pipeline.borrowedStages){
+                if(!borrow.resolvedTarget)
+                    continue;
+                visitNeeded(borrow.resolvedTarget, DeclKind::Class);
+                if(borrow.resolvedMethod)
+                    visitStageParams(*borrow.resolvedTarget, *borrow.resolvedMethod);
+            }
+        };
+        const auto visitPipeline = [&](const ClassDecl& pipeline, const GpuTemplateInstantiation* inst){
+            if(inst)
+                visitBorrowedStages(pipeline);
+            visitPipelineMethods(pipeline);
+            if(!inst)
+                visitBorrowedStages(pipeline);
+            if(const MethodDecl* compute = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(pipeline, "compute")){
+                const Span<const TemplateParamDecl> params = inst ? Span<const TemplateParamDecl>(inst->templatePipeline->templateParams) : Span<const TemplateParamDecl>{};
+                const Span<const TypeArg> args = inst ? Span<const TypeArg>(inst->templateArgs) : Span<const TypeArg>{};
                 MVector<CpuRunnerHelperSpec> helpers(m_arena);
-                if(GpuPartitionAnalyzer::SupportsCpuKernelRun(*fn, m_symbols, &helpers))
-                    visitCpuRunnerBodyAndHelpers(*fn, helpers);
-            }
-            else if(!pruneUnusedGpuIncludes && !fn->isGpuOnly){
-                visitCallableSignature(*fn, visitNeeded);
-                for(const Stmt* s : fn->body){
-                    if(s) visitStmt(*s, false, visitNeeded);
+                if(GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(pipeline, m_symbols, &helpers, params, args)){
+                    visitCallableSignature(*compute, visitNeeded);
+                    visitCpuRunnerBodyAndHelpers(*compute, helpers);
                 }
             }
-        }
-        if(!pruneUnusedGpuIncludes){
-            for(const ClassDecl* cls : m_unit.classes){
-                if(!cls || cls->isImported || cls->isExtern || cls->isGpuOnly || cls->isGpuPipeline)
-                    continue;
-                for(const MethodDecl* m : cls->methods){
-                    if(!m || m->isImported || m->isExtern || m->isGpuOnly)
-                        continue;
-                    visitCallableSignature(*m, visitNeeded);
-                    for(const Stmt* s : m->body){
-                        if(s) visitStmt(*s, false, visitNeeded);
-                    }
-                }
-            }
-            for(const MethodDecl* ool : m_unit.outOfLineMethods){
-                if(!ool || ool->isImported || ool->isExtern || ool->isGpuOnly)
-                    continue;
-                visitCallableSignature(*ool, visitNeeded);
-                for(const Stmt* s : ool->body){
-                    if(s) visitStmt(*s, false, visitNeeded);
-                }
-            }
-        }
-        for(const ClassDecl* cls : m_unit.classes){
-            if(!cls || cls->isImported || cls->isExtern || !cls->isGpuPipeline || !cls->templateParams.empty())
-                continue;
-            for(const MethodDecl* m : cls->methods){
-                if(!m || m->isExtern || m->access != AccessSpecifier::Public)
-                    continue;
-                if(m->name == "compute" && m->hasNumThreads){
-                    for(const MStringView dimText : m->numThreads)
-                        markConstIdentNeeded(markDeclNeeded, dimText);
-                }
-                if(m->name == "compute" && m->hasWaveSize)
-                    markConstIdentNeeded(markDeclNeeded, m->waveSizeText);
-                for(usize pi = 0u; pi < m->params.size(); ++pi){
-                    if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*cls, *m, pi, m->params[pi], m_symbols))
-                        continue;
-                    if(m->params[pi].type)
-                        visitTypeRef(*m->params[pi].type, visitNeeded);
-                }
-            }
-            for(const ClassDecl::GpuPipelineStageBorrow& borrow : cls->borrowedStages){
-                if(borrow.resolvedTarget)
-                    markDeclNeeded(markDeclNeeded, borrow.resolvedTarget, DeclKind::Class);
-                if(borrow.resolvedTarget && borrow.resolvedMethod){
-                    for(usize pi = 0u; pi < borrow.resolvedMethod->params.size(); ++pi){
-                        if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*borrow.resolvedTarget, *borrow.resolvedMethod, pi, borrow.resolvedMethod->params[pi], m_symbols))
-                            continue;
-                        if(borrow.resolvedMethod->params[pi].type)
-                            visitTypeRef(*borrow.resolvedMethod->params[pi].type, visitNeeded);
-                    }
-                }
-            }
-            if(const MethodDecl* computeMethod = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*cls, "compute")){
-                MVector<CpuRunnerHelperSpec> helpers(m_arena);
-                if(GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*cls, m_symbols, &helpers)){
-                    visitCallableSignature(*computeMethod, visitNeeded);
-                    visitCpuRunnerBodyAndHelpers(*computeMethod, helpers);
-                }
-            }
-            if(const ClassDecl* vertIn = GpuPartitionAnalyzer::FindGpuPipelineVertexInputClass(*cls, m_symbols)){
+            if(const ClassDecl* vertIn = GpuPartitionAnalyzer::FindGpuPipelineVertexInputClass(pipeline, m_symbols)){
+                if(inst)
+                    visitNeeded(vertIn, DeclKind::Class);
                 for(const FieldDecl* field : vertIn->fields){
                     if(field && !field->isStatic && field->type)
                         visitTypeRef(*field->type, visitNeeded);
                 }
             }
+        };
+
+        for(const MethodDecl* fn : m_unit.freeFunctions){
+            if(!fn || fn->isImported || fn->isExtern)
+                continue;
+            if(fn->isGpuKernel){
+                if(fn->templateParams.empty())
+                    visitKernel(*fn, {}, {});
+            }
+            else if(!pruneUnusedGpuIncludes && !fn->isGpuOnly)
+                visitHostCallable(*fn);
+        }
+        if(!pruneUnusedGpuIncludes){
+            for(const ClassDecl* cls : m_unit.classes){
+                if(!cls || cls->isImported || cls->isExtern || cls->isGpuOnly || cls->isGpuPipeline)
+                    continue;
+                for(const MethodDecl* method : cls->methods){
+                    if(method && !method->isImported && !method->isExtern && !method->isGpuOnly)
+                        visitHostCallable(*method);
+                }
+            }
+            for(const MethodDecl* method : m_unit.outOfLineMethods){
+                if(method && !method->isImported && !method->isExtern && !method->isGpuOnly)
+                    visitHostCallable(*method);
+            }
+        }
+        for(const ClassDecl* cls : m_unit.classes){
+            if(cls && !cls->isImported && !cls->isExtern && cls->isGpuPipeline && cls->templateParams.empty())
+                visitPipeline(*cls, nullptr);
         }
         for(const GpuTemplateInstantiation* inst : m_unit.gpuTemplateInstantiations){
             if(!inst || inst->isImported)
@@ -3864,68 +3872,11 @@ private:
                 markNeededInclude(inst->templateKernel->importedTopInclude, inst->templateKernel->importedSourceFile);
             if(inst->templatePipeline && inst->templatePipeline->isImported)
                 markNeededInclude(inst->templatePipeline->importedTopInclude, inst->templatePipeline->importedSourceFile);
-            for(const TypeArg& ta : inst->templateArgs){
-                if(ta.type)
-                    visitTypeRef(*ta.type, visitNeeded);
-                if(ta.constantExpr)
-                    visitExpr(*ta.constantExpr, false, visitNeeded);
-            }
-            if(inst->concreteKernel && inst->templateKernel){
-                if(inst->concreteKernel->hasNumThreads){
-                    for(const MStringView dimText : inst->concreteKernel->numThreads)
-                        markConstIdentNeeded(markDeclNeeded, dimText);
-                }
-                if(inst->concreteKernel->hasWaveSize)
-                    markConstIdentNeeded(markDeclNeeded, inst->concreteKernel->waveSizeText);
-                visitCallableSignature(*inst->concreteKernel, visitNeeded);
-                MVector<CpuRunnerHelperSpec> helpers(m_arena);
-                if(GpuPartitionAnalyzer::SupportsCpuKernelRun(*inst->concreteKernel, m_symbols, &helpers, inst->templateKernel->templateParams, inst->templateArgs))
-                    visitCpuRunnerBodyAndHelpers(*inst->concreteKernel, helpers);
-            }
-            if(inst->concretePipeline && inst->templatePipeline){
-                for(const ClassDecl::GpuPipelineStageBorrow& borrow : inst->concretePipeline->borrowedStages){
-                    if(borrow.resolvedTarget)
-                        markDeclNeeded(markDeclNeeded, borrow.resolvedTarget, DeclKind::Class);
-                    if(borrow.resolvedTarget && borrow.resolvedMethod){
-                        for(usize pi = 0u; pi < borrow.resolvedMethod->params.size(); ++pi){
-                            if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*borrow.resolvedTarget, *borrow.resolvedMethod, pi, borrow.resolvedMethod->params[pi], m_symbols))
-                                continue;
-                            if(borrow.resolvedMethod->params[pi].type)
-                                visitTypeRef(*borrow.resolvedMethod->params[pi].type, visitNeeded);
-                        }
-                    }
-                }
-                for(const MethodDecl* cm : inst->concretePipeline->methods){
-                    if(!cm || cm->isExtern || cm->access != AccessSpecifier::Public)
-                        continue;
-                    if(cm->name == "compute" && cm->hasNumThreads){
-                        for(const MStringView dimText : cm->numThreads)
-                            markConstIdentNeeded(markDeclNeeded, dimText);
-                    }
-                    if(cm->name == "compute" && cm->hasWaveSize)
-                        markConstIdentNeeded(markDeclNeeded, cm->waveSizeText);
-                    for(usize pi = 0u; pi < cm->params.size(); ++pi){
-                        if(GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(*inst->concretePipeline, *cm, pi, cm->params[pi], m_symbols))
-                            continue;
-                        if(cm->params[pi].type)
-                            visitTypeRef(*cm->params[pi].type, visitNeeded);
-                    }
-                }
-                if(const MethodDecl* computeMethod = GpuPartitionAnalyzer::FindGpuPipelineStageMethod(*inst->concretePipeline, "compute")){
-                    MVector<CpuRunnerHelperSpec> helpers(m_arena);
-                    if(GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*inst->concretePipeline, m_symbols, &helpers, inst->templatePipeline->templateParams, inst->templateArgs)){
-                        visitCallableSignature(*computeMethod, visitNeeded);
-                        visitCpuRunnerBodyAndHelpers(*computeMethod, helpers);
-                    }
-                }
-                if(const ClassDecl* vertIn = GpuPartitionAnalyzer::FindGpuPipelineVertexInputClass(*inst->concretePipeline, m_symbols)){
-                    markDeclNeeded(markDeclNeeded, vertIn, DeclKind::Class);
-                    for(const FieldDecl* field : vertIn->fields){
-                        if(field && !field->isStatic && field->type)
-                            visitTypeRef(*field->type, visitNeeded);
-                    }
-                }
-            }
+            visitTemplateArgs(inst->templateArgs);
+            if(inst->concreteKernel && inst->templateKernel)
+                visitKernel(*inst->concreteKernel, inst->templateKernel->templateParams, inst->templateArgs);
+            if(inst->concretePipeline && inst->templatePipeline)
+                visitPipeline(*inst->concretePipeline, inst);
         }
         for(EnumDecl* e : m_unit.enums){
             if(e && !e->isImported && !e->isExtern && !e->isGpuOnly)
@@ -4065,7 +4016,7 @@ struct PushConstVisitFrame{
     const PushConstVisitFrame* visitedClasses = nullptr,
     const u32 depth = 0u
 )noexcept{
-    if(handleKind == GpuHandleKind::Span || handleKind == GpuHandleKind::Buffer || handleKind == GpuHandleKind::Constant || handleKind == GpuHandleKind::Ptr){
+    if(BuiltinTypeSemantics::IsGpuTypedBufferHandle(handleKind)){
         if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
             outError = (handleKind == GpuHandleKind::Ptr)
                 ? "'Ptr<T>' requires exactly one pointee element type"
@@ -4086,19 +4037,7 @@ struct PushConstVisitFrame{
         return IsGpuPushConstantPassableTypeImpl(elemType, symbols, outError, depth, visitedClasses);
     }
 
-    if(
-        handleKind == GpuHandleKind::Texture2D
-        || handleKind == GpuHandleKind::Texture3D
-        || handleKind == GpuHandleKind::RWTexture2D
-        || handleKind == GpuHandleKind::RWTexture3D
-        || handleKind == GpuHandleKind::Texture2DArray
-        || handleKind == GpuHandleKind::RWTexture2DArray
-        || handleKind == GpuHandleKind::TextureCube
-        || handleKind == GpuHandleKind::Texture1D
-        || handleKind == GpuHandleKind::RWTexture1D
-        || handleKind == GpuHandleKind::Texture2DMS
-        || handleKind == GpuHandleKind::TextureCubeArray
-    ){
+    if(BuiltinTypeSemantics::IsGpuHandleCpuTextureCompatible(handleKind)){
         if(effective.templateArgs.size() != 1u || !effective.templateArgs[0].type){
             outError = "'GpuTexture*' requires one scalar or 2/4-lane float/int texel type";
             return false;
@@ -4578,6 +4517,24 @@ const ClassDecl* GpuPartitionAnalyzer::FindGpuPipelineVertexInputClass(const Cla
     return (cls && !cls->isExtern && !cls->isGpuPipeline) ? cls : nullptr;
 }
 
+GpuPipelineMergedParam::GpuPipelineMergedParam(const ParamDecl& param, const SymbolTable& symbols)noexcept
+    : mode(param.mode)
+    , name(param.name)
+    , span(param.span)
+    , isGloballyCoherent(param.isGloballyCoherent)
+{
+    setType(param.type, symbols);
+}
+
+void GpuPipelineMergedParam::setType(const TypeRef* const resolvedType, const SymbolTable& symbols)noexcept{
+    type = resolvedType;
+    const TypeRef* const unwrapped = type ? symbols.unwrapTypeAlias(type) : nullptr;
+    const TypeRef* const effective = unwrapped ? unwrapped : type;
+    handleKind = effective
+        ? BuiltinTypeSemantics::ClassifyGpuHandleType(symbols.resolveBaseTypeName(effective->name))
+        : GpuHandleKind::None;
+}
+
 void GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(
     const ClassDecl& pipeline,
     const SymbolTable& symbols,
@@ -4601,18 +4558,50 @@ void GpuPartitionAnalyzer::CollectGpuPipelineMergedParams(
             }
             if(alreadyPresent)
                 continue;
-            const TypeRef* unwrapped = symbols.unwrapTypeAlias(p.type);
-            const MStringView baseName = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : p.type->name);
-            outParams.push_back(GpuPipelineMergedParam{
-                p.mode,
-                p.type,
-                p.name,
-                p.span,
-                BuiltinTypeSemantics::ClassifyGpuHandleType(baseName),
-                p.isGloballyCoherent
-            });
+            outParams.emplace_back(p, symbols);
         }
     }, true);
+}
+
+void GpuPartitionAnalyzer::CollectGpuLaunchParams(
+    const MethodDecl* const kernel,
+    const ClassDecl* const pipeline,
+    const Expr::GpuKernelCallKind::Enum kind,
+    const SymbolTable& symbols,
+    MVector<GpuPipelineMergedParam>& outParams,
+    const Span<const TemplateParamDecl> templateParams,
+    const Span<const TypeArg> templateArgs
+){
+    if(pipeline && !Expr::GetGpuKernelCallKindDesc(kind).isCpuRun)
+        CollectGpuPipelineMergedParams(*pipeline, symbols, outParams);
+    else{
+        outParams.clear();
+        const MethodDecl* const method = pipeline ? FindGpuPipelineStageMethod(*pipeline, "compute") : kernel;
+        if(!method)
+            return;
+        outParams.reserve(method->params.size());
+        for(usize i = 0u; i < method->params.size(); ++i){
+            const ParamDecl& param = method->params[i];
+            if(pipeline && (!param.type || IsGpuPipelineStageIoParam(*pipeline, *method, i, param, symbols)))
+                continue;
+            outParams.emplace_back(param, symbols);
+        }
+    }
+
+    if(!templateParams.empty() && !templateArgs.empty()){
+        for(GpuPipelineMergedParam& param : outParams){
+            if(param.type)
+                param.setType(symbols.substituteTypeParams(*param.type, templateParams, templateArgs), symbols);
+        }
+    }
+    if(kind == Expr::GpuKernelCallKind::CollectResources){
+        usize resourceCount = 0u;
+        for(const GpuPipelineMergedParam& param : outParams){
+            if(param.type && ContainsGpuHandleField(*param.type, symbols, false))
+                outParams[resourceCount++] = param;
+        }
+        outParams.resize(resourceCount);
+    }
 }
 
 b8 GpuPartitionAnalyzer::ComputeGpuPipelineParamLayout(
@@ -5203,7 +5192,7 @@ b8 GpuPartitionAnalyzer::ValidateGpuTypeAbiLayout(
     }
 
     const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
-    if((hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span || hk == GpuHandleKind::Ptr || hk == GpuHandleKind::Constant)
+    if(BuiltinTypeSemantics::IsGpuTypedBufferHandle(hk)
         && !effective.templateArgs.empty() && effective.templateArgs[0].type){
         return ValidateGpuTypeAbiLayout(*effective.templateArgs[0].type, symbols, GpuDataLayoutKind::Scalar, outReason, true, depth + 1u);
     }
@@ -5430,9 +5419,12 @@ struct CpuRunnerAnalysisState{
     Span<const TypeArg> activeTemplateArgs;
     MetaArena& arena;
 
-    explicit CpuRunnerAnalysisState(MetaArena& inArena)noexcept
+    CpuRunnerAnalysisState(MetaArena& inArena, MVector<CpuRunnerHelperSpec>* helpers, const Span<const TemplateParamDecl> params, const Span<const TypeArg> args)noexcept
         : active(inArena)
         , validated(inArena)
+        , outHelpers(helpers)
+        , activeTemplateParams(params)
+        , activeTemplateArgs(args)
         , arena(inArena)
     {}
 
@@ -5538,10 +5530,10 @@ struct CpuRunnerAnalysisState{
         if(hk != GpuHandleKind::None){
             if(!BuiltinTypeSemantics::IsGpuHandleCpuKernelCompatible(hk))
                 return false;
-            if((hk == GpuHandleKind::Constant || hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Ptr)
+            if(BuiltinTypeSemantics::IsGpuTypedBufferHandle(hk)
                 && !effective.templateArgs.empty() && effective.templateArgs[0].type
                 && GpuPartitionAnalyzer::ContainsGpuHandleField(*effective.templateArgs[0].type, symbols, false)){
-                if((hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Ptr) && p.mode != ParamPassingMode::In)
+                if(BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk) && p.mode != ParamPassingMode::In)
                     return false;
                 if(!GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(*effective.templateArgs[0].type, symbols))
                     return false;
@@ -5625,7 +5617,7 @@ struct CpuRunnerAnalysisState{
         if(hk != GpuHandleKind::None){
             if(!BuiltinTypeSemantics::IsGpuHandleCpuKernelCompatible(hk))
                 return false;
-            if((hk == GpuHandleKind::Constant || hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Ptr)
+            if(BuiltinTypeSemantics::IsGpuTypedBufferHandle(hk)
                 && !effective.templateArgs.empty() && effective.templateArgs[0].type
                 && GpuPartitionAnalyzer::ContainsGpuHandleField(*effective.templateArgs[0].type, symbols, false)){
                 if(!GpuPartitionAnalyzer::AreAllGpuHandleFieldsCpuCompatible(*effective.templateArgs[0].type, symbols))
@@ -6091,10 +6083,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuKernelRun(
         return false;
     if(kernel.hasWaveSize && kernel.waveSize > 64u)
         return false;
-    __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena());
-    state.outHelpers = outCpuHelpers;
-    state.activeTemplateParams = activeTemplateParams;
-    state.activeTemplateArgs = activeTemplateArgs;
+    __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena(), outCpuHelpers, activeTemplateParams, activeTemplateArgs);
     return __hidden_adhd_gpu_partition::SupportsCpuKernelBodyImpl(nullptr, kernel, symbols, state, false, true);
 }
 
@@ -6121,10 +6110,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(
             return false;
     }
 
-    __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena());
-    state.outHelpers = outCpuHelpers;
-    state.activeTemplateParams = activeTemplateParams;
-    state.activeTemplateArgs = activeTemplateArgs;
+    __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena(), outCpuHelpers, activeTemplateParams, activeTemplateArgs);
     return __hidden_adhd_gpu_partition::SupportsCpuKernelBodyImpl(&pipeline, *computeMethod, symbols, state, true, true);
 }
 
@@ -6137,9 +6123,7 @@ b8 GpuPartitionAnalyzer::SupportsCpuMethodBody(
 )noexcept{
     if(!method.hasBody || method.isExtern || method.isGpuKernel)
         return false;
-    __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena());
-    state.activeTemplateParams = activeTemplateParams;
-    state.activeTemplateArgs = activeTemplateArgs;
+    __hidden_adhd_gpu_partition::CpuRunnerAnalysisState state(symbols.arena(), nullptr, activeTemplateParams, activeTemplateArgs);
     return __hidden_adhd_gpu_partition::SupportsCpuKernelBodyImpl(&ownerClass, method, symbols, state, false, false);
 }
 

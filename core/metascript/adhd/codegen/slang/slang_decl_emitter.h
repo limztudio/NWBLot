@@ -25,8 +25,8 @@ public:
     SlangDeclEmitter(MetaArena& arena, const SymbolTable& symbols)noexcept
         : m_arena(arena)
         , m_symbols(symbols)
-        , m_typeEmitter(symbols)
-        , m_exprEmitter(arena, m_typeEmitter)
+        , m_typeEmitter(symbols, m_helpers)
+        , m_exprEmitter(arena, m_typeEmitter, m_helpers)
         , m_stmtEmitter(arena, m_typeEmitter, m_exprEmitter)
     {}
 
@@ -61,6 +61,7 @@ private:
 private:
     MetaArena& m_arena;
     const SymbolTable& m_symbols;
+    mutable SlangHelperNeeds m_helpers;
     SlangTypeEmitter m_typeEmitter;
     SlangExprEmitter m_exprEmitter;
     SlangStmtEmitter m_stmtEmitter;

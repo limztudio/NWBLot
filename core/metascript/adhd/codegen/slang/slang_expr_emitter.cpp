@@ -145,6 +145,30 @@ struct SlangValueShape{
     return shape;
 }
 
+[[nodiscard]] b8 IsPureArrayReceiverExpr(const Expr* e)noexcept{
+    while(e){
+        if(e->kind == ExprKind::Identifier || e->kind == ExprKind::ThisMember)
+            return true;
+        if(e->kind == ExprKind::MemberAccess){
+            e = e->lhs;
+            continue;
+        }
+        return false;
+    }
+    return false;
+}
+
+[[nodiscard]] MStringView HalfUpdateName(const Expr& expr, const SymbolTable& symbols)noexcept{
+    for(const auto& update : SlangHelperNeeds::s_HalfUpdates){
+        if(expr.op != update.token)
+            continue;
+        if(expr.lhs && expr.rhs && (expr.lhs->resolvedSimdType == "VectorHalf" || ResolveExprBaseType(*expr.lhs, symbols, nullptr) == BuiltinTypeSemantics::Float16ScalarTypeName()))
+            return update.name;
+        break;
+    }
+    return {};
+}
+
 void AppendSlangZeroPadArgs(MString& out, const u32 count, const b8 isDouble, const b8 isInt, const b8 isHalf = false){
     const MStringView lit = isInt ? MStringView("0") : (isHalf ? MStringView("0.0h") : (isDouble ? MStringView("0.0") : MStringView("0.0f")));
     for(u32 i = 0u; i < count; ++i){
@@ -172,35 +196,6 @@ void AppendSlangVecTypePrefix(MString& out, const u32 lanes, const b8 isDouble, 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-b8 SlangExprEmitter::IsPureArrayReceiverExpr(const Expr* e)noexcept{
-    while(e){
-        if(e->kind == ExprKind::Identifier || e->kind == ExprKind::ThisMember)
-            return true;
-        if(e->kind == ExprKind::MemberAccess){
-            e = e->lhs;
-            continue;
-        }
-        return false;
-    }
-    return false;
-}
-
-MStringView SlangExprEmitter::HalfUpdateName(const Expr& expr, const SymbolTable& symbols)noexcept{
-    if(expr.kind != ExprKind::Binary || !expr.lhs || !expr.rhs)
-        return {};
-    MStringView name;
-    switch(expr.op){
-    case TokenType::PlusEqual:  name = "__adhd_half_add"; break;
-    case TokenType::MinusEqual: name = "__adhd_half_sub"; break;
-    case TokenType::StarEqual:  name = "__adhd_half_mul"; break;
-    case TokenType::SlashEqual: name = "__adhd_half_div"; break;
-    default: return {};
-    }
-    if(expr.lhs->resolvedSimdType == "VectorHalf" || __hidden_adhd_slang_expr_emitter::ResolveExprBaseType(*expr.lhs, symbols, nullptr) == "f16")
-        return name;
-    return {};
-}
 
 void SlangExprEmitter::emitCallableTypeName(MString& out, const Expr& initExpr)const{
     if(!m_callableRegistry)
@@ -256,6 +251,7 @@ void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView 
     const MStringView slangBuiltinType = SlangSemantics::MapBuiltinValueType(baseType);
     if(slangBuiltinType.empty())
         return;
+    m_helpers.useBuiltinType(slangBuiltinType);
 
     const __hidden_adhd_slang_expr_emitter::SlangValueShape dstShape = __hidden_adhd_slang_expr_emitter::InferSlangBaseTypeShape(baseType);
     const ExpressionOptions componentOptions{ .padRegSwizzle = false, .narrowToHalf = dstShape.isHalf };
@@ -263,6 +259,7 @@ void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView 
     if(dstShape.isMatrix && arguments.size() == 1u && arguments[0]){
         const __hidden_adhd_slang_expr_emitter::SlangValueShape s0 = __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*arguments[0], symbols, &m_typeEmitter);
         if(!s0.isVector && !s0.isMatrix){
+            m_helpers.needMatSplat = true;
             out.append(dstShape.isDouble ? "__adhd_mat_splat_d" : "__adhd_mat_splat_f");
             out.append(dstShape.matRows == 3u ? (dstShape.matCols == 3u ? "3x3(" : "3x4(") : "4x4(");
             emitExpr(out, *arguments[0]);
@@ -270,6 +267,7 @@ void SlangExprEmitter::emitBuiltinConstructExpr(MString& out, const MStringView 
             return;
         }
         if(s0.isMatrix && dstShape.matRows == 4u && s0.matRows == 3u && (s0.matCols == 3u || s0.matCols == 4u)){
+            m_helpers.needMatPromote4x4 = true;
             out.append(dstShape.isDouble ? "__adhd_mat_promote_d" : "__adhd_mat_promote_f");
             out.append(s0.matCols == 3u ? "3x3(" : "3x4(");
             emitExpr(out, *arguments[0]);
@@ -413,8 +411,10 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
     const b8 halfConversion = options.narrowToHalf && (expr.kind == ExprKind::FloatLiteral || expr.resolvedSimdType == "VectorSingle"
         || resultType == "VectorSingle" || resultType == BuiltinTypeSemantics::Float32ScalarTypeName());
     const b8 roundHalf = !m_constantInitializer && (halfOperation || halfConversion);
-    if(roundHalf)
+    if(roundHalf){
+        m_helpers.needHalfRounding = true;
         out.append("__adhd_round_half(");
+    }
 
     switch(expr.kind){
     case ExprKind::IntegerLiteral:
@@ -431,21 +431,8 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
             if(m_callableRegistry->findFreeFnWrapper(expr.resolvedCallee)){
                 emitCallableTypeName(out, expr);
                 out.push_back('(');
-                const u8 fnSemMask = (!expr.resolvedCallee->isConstructor && !expr.resolvedCallee->isSlangExtern && !SymbolTable::IsShaderEntrypoint(*expr.resolvedCallee))
-                    ? expr.resolvedCallee->deducedKernelSemanticMask
-                    : KernelSemanticBit::None;
                 b8 needComma = false;
-                auto appendSemArg = [&](const u8 bit, const MStringView name){
-                    if((fnSemMask & bit) == 0u)
-                        return;
-                    if(needComma) out.append(", ");
-                    needComma = true;
-                    out.append(name.data(), name.size());
-                };
-                appendSemArg(KernelSemanticBit::DispatchThreadId, "__adhd_tid");
-                appendSemArg(KernelSemanticBit::GroupThreadId,    "__adhd_gtid");
-                appendSemArg(KernelSemanticBit::GroupId,          "__adhd_gid");
-                appendSemArg(KernelSemanticBit::GroupIndex,       "__adhd_gidx");
+                SlangKernelSemantics::AppendArgs(out, SlangKernelSemantics::CallableMask(expr.resolvedCallee), needComma);
                 out.push_back(')');
                 break;
             }
@@ -610,7 +597,8 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
         }
         break;
     case ExprKind::Binary:{
-        if(const MStringView update = HalfUpdateName(expr, symbols); !update.empty()){
+        if(const MStringView update = __hidden_adhd_slang_expr_emitter::HalfUpdateName(expr, symbols); !update.empty()){
+            m_helpers.needHalfUpdate = true;
             out.append(update).push_back('(');
             emitExprImpl(out, *expr.lhs, { .padRegSwizzle = false });
             out.append(expr.lhs->resolvedSimdType == "VectorHalf" ? ", float4(" : ", float(");
@@ -697,19 +685,7 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
             }
             out.append(capIdent.data(), capIdent.size());
         }
-        if(expr.lambdaKernelSemanticMask != 0u){
-            auto appendSemArg = [&](const u8 bit, const MStringView name){
-                if((expr.lambdaKernelSemanticMask & bit) == 0u)
-                    return;
-                if(needComma) out.append(", ");
-                needComma = true;
-                out.append(name.data(), name.size());
-            };
-            appendSemArg(KernelSemanticBit::DispatchThreadId, "__adhd_tid");
-            appendSemArg(KernelSemanticBit::GroupThreadId,    "__adhd_gtid");
-            appendSemArg(KernelSemanticBit::GroupId,          "__adhd_gid");
-            appendSemArg(KernelSemanticBit::GroupIndex,       "__adhd_gidx");
-        }
+        SlangKernelSemantics::AppendArgs(out, expr.lambdaKernelSemanticMask, needComma);
         out.push_back(')');
         break;
     }
@@ -722,6 +698,25 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const Expres
 
 void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
     const SymbolTable& symbols = m_typeEmitter.symbols();
+    const auto emitArguments = [&](const MethodDecl* targetMethod = nullptr){
+        b8 needArgComma = false;
+        SlangKernelSemantics::AppendArgs(out, SlangKernelSemantics::CallableMask(targetMethod), needArgComma);
+        for(usize i = 0u; i < expr.arguments.size(); ++i){
+            if(needArgComma)
+                out.append(", ");
+            needArgComma = true;
+            if(expr.arguments[i]){
+                const ParamDecl* param = targetMethod && i < targetMethod->params.size() ? &targetMethod->params[i] : nullptr;
+                emitValueForType(out, *expr.arguments[i], param && param->mode == ParamPassingMode::In ? param->type : nullptr);
+            }
+        }
+    };
+    const auto emitCallSuffix = [&](const MethodDecl* targetMethod = nullptr){
+        m_typeEmitter.emitTypeArgList(out, expr.callTemplateArgs);
+        out.push_back('(');
+        emitArguments(targetMethod);
+        out.push_back(')');
+    };
 
     if(expr.lhs && expr.lhs->kind == ExprKind::MemberAccess && expr.lhs->lhs){
         const TypeRef* rawRecvType = expr.lhs->lhs->cachedTypeRef;
@@ -771,7 +766,8 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 }
             };
             if(expr.lhs->text == "size" && expr.arguments.empty()){
-                if(!IsPureArrayReceiverExpr(expr.lhs->lhs)){
+                if(!__hidden_adhd_slang_expr_emitter::IsPureArrayReceiverExpr(expr.lhs->lhs)){
+                    m_helpers.needArraySize = true;
                     out.append("__adhd_array_size(");
                     emitExpr(out, *expr.lhs->lhs);
                     out.push_back(')');
@@ -782,7 +778,8 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 return;
             }
             if(expr.lhs->text == "empty" && expr.arguments.empty()){
-                if(!IsPureArrayReceiverExpr(expr.lhs->lhs)){
+                if(!__hidden_adhd_slang_expr_emitter::IsPureArrayReceiverExpr(expr.lhs->lhs)){
+                    m_helpers.needArraySize = true;
                     out.append("(__adhd_array_size(");
                     emitExpr(out, *expr.lhs->lhs);
                     out.append(") == 0u)");
@@ -824,6 +821,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 return;
             }
             if(expr.lhs->text == "fill" && expr.arguments.size() == 1u && expr.arguments[0]){
+                m_helpers.needArrayFill = true;
                 out.append("__adhd_array_fill(");
                 emitExpr(out, *expr.lhs->lhs);
                 out.append(", ");
@@ -949,6 +947,10 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
             case SlangBuiltinCallKind::LaneVectorPass:{
                 if(expr.arguments.empty() || !expr.arguments[0])
                     break;
+                if(callee == "LengthSq")
+                    m_helpers.needLengthSq = true;
+                else if(callee == "Normalize")
+                    m_helpers.needNormalize = true;
                 const u32 lanes = SimdMathCallLanes(expr);
                 const b8 cross2 = builtinInfo.kind == SlangBuiltinCallKind::Cross && lanes == 2u;
                 const u32 argLanes = cross2 ? 3u : lanes;
@@ -1038,10 +1040,14 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 const __hidden_adhd_slang_expr_emitter::SlangValueShape arg0Shape = (!expr.arguments.empty() && expr.arguments[0])
                     ? __hidden_adhd_slang_expr_emitter::InferSlangExprShape(*expr.arguments[0], symbols, &m_typeEmitter)
                     : __hidden_adhd_slang_expr_emitter::SlangValueShape{};
-                if(arg0Shape.matRows == 3u && arg0Shape.matCols == 3u)
+                if(arg0Shape.matRows == 3u && arg0Shape.matCols == 3u){
+                    (arg0Shape.isDouble ? m_helpers.needDouble3x3Inverse : m_helpers.needFloat3x3Inverse) = true;
                     out.append(arg0Shape.isDouble ? "__adhd_matrix_inverse_d3(" : "__adhd_matrix_inverse_f3(");
-                else
+                }
+                else{
+                    (arg0Shape.isDouble ? m_helpers.needDoubleInverse : m_helpers.needFloatInverse) = true;
                     out.append(arg0Shape.isDouble ? "__adhd_matrix_inverse_d(" : "__adhd_matrix_inverse_f(");
+                }
                 if(!expr.arguments.empty() && expr.arguments[0])
                     emitExpr(out, *expr.arguments[0]);
                 out.push_back(')');
@@ -1078,7 +1084,9 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                     suffix = "_i64";
                 else if(baseType == BuiltinTypeSemantics::Int32ScalarTypeName())
                     suffix = "_i32";
-                out.append(builtinInfo.kind == SlangBuiltinCallKind::DivideUp ? "__adhd_divide_up" : "__adhd_align_up");
+                const b8 divide = builtinInfo.kind == SlangBuiltinCallKind::DivideUp;
+                (divide ? m_helpers.needDivideUp : m_helpers.needAlignUp) = true;
+                out.append(divide ? "__adhd_divide_up" : "__adhd_align_up");
                 out.append(suffix.data(), suffix.size());
                 out.push_back('(');
                 if(expr.arguments.size() >= 1u && expr.arguments[0])
@@ -1125,10 +1133,18 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                     suffix = "_u64";
                     unsignedCast = "uint64_t";
                 }
-                const MStringView fnPrefix = (builtinInfo.kind == SlangBuiltinCallKind::LowestSetBit)
-                    ? MStringView("__adhd_lowest_set_bit")
-                    : ((builtinInfo.kind == SlangBuiltinCallKind::CountTrailingZeros) ? MStringView("__adhd_ctz") : MStringView("__adhd_popcnt"));
-                out.append(fnPrefix.data(), fnPrefix.size());
+                if(builtinInfo.kind == SlangBuiltinCallKind::LowestSetBit){
+                    m_helpers.needLowestSetBit = true;
+                    out.append("__adhd_lowest_set_bit");
+                }
+                else if(builtinInfo.kind == SlangBuiltinCallKind::CountTrailingZeros){
+                    m_helpers.needCountTrailingZeros = true;
+                    out.append("__adhd_ctz");
+                }
+                else{
+                    m_helpers.needCountSetBits = true;
+                    out.append("__adhd_popcnt");
+                }
                 out.append(suffix.data(), suffix.size());
                 out.push_back('(');
                 if(arg0){
@@ -1170,15 +1186,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                     out.append(shaderFn.data(), shaderFn.size());
                     if(IsShaderBuiltinVarExpr(callee))
                         return;
-                    m_typeEmitter.emitTypeArgList(out, expr.callTemplateArgs);
-                    out.push_back('(');
-                    for(usize i = 0u; i < expr.arguments.size(); ++i){
-                        if(i > 0u)
-                            out.append(", ");
-                        if(expr.arguments[i])
-                            emitExpr(out, *expr.arguments[i]);
-                    }
-                    out.push_back(')');
+                    emitCallSuffix();
                     return;
                 }
                 break;
@@ -1201,12 +1209,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
             m_typeEmitter.emitType(out, *targ->type);
             m_typeEmitter.setActiveTemplateContext(prevParams, prevArgs);
             out.push_back('(');
-            for(usize i = 0u; i < expr.arguments.size(); ++i){
-                if(i > 0u)
-                    out.append(", ");
-                if(expr.arguments[i])
-                    emitExpr(out, *expr.arguments[i]);
-            }
+            emitArguments();
             out.push_back(')');
             return;
         }
@@ -1217,15 +1220,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 return;
             }
             out.append("Optional");
-            m_typeEmitter.emitTypeArgList(out, expr.callTemplateArgs);
-            out.push_back('(');
-            for(usize i = 0u; i < expr.arguments.size(); ++i){
-                if(i > 0u)
-                    out.append(", ");
-                if(expr.arguments[i])
-                    emitExpr(out, *expr.arguments[i]);
-            }
-            out.push_back(')');
+            emitCallSuffix();
             return;
         }
         if(baseCallee == "Array" && expr.callTemplateArgs.size() >= 2u){
@@ -1248,12 +1243,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
             else{
                 out.append(arrType.data(), arrType.size());
                 out.push_back('(');
-                for(usize i = 0u; i < expr.arguments.size(); ++i){
-                    if(i > 0u)
-                        out.append(", ");
-                    if(expr.arguments[i])
-                        emitExpr(out, *expr.arguments[i]);
-                }
+                emitArguments();
                 out.push_back(')');
             }
             return;
@@ -1274,27 +1264,14 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 out.append(defArgs.data(), defArgs.size());
             }
             else{
-                for(usize i = 0u; i < expr.arguments.size(); ++i){
-                    if(i > 0u)
-                        out.append(", ");
-                    if(expr.arguments[i])
-                        emitExpr(out, *expr.arguments[i]);
-                }
+                emitArguments();
             }
             out.push_back(')');
             return;
         }
         if(const ClassDecl* cls = symbols.findClass(baseCallee); cls && cls->isSlangExtern && !cls->slangExportName.empty()){
             out.append(cls->slangExportName.data(), cls->slangExportName.size());
-            m_typeEmitter.emitTypeArgList(out, expr.callTemplateArgs);
-            out.push_back('(');
-            for(usize i = 0u; i < expr.arguments.size(); ++i){
-                if(i > 0u)
-                    out.append(", ");
-                if(expr.arguments[i])
-                    emitExpr(out, *expr.arguments[i]);
-            }
-            out.push_back(')');
+            emitCallSuffix();
             return;
         }
     }
@@ -1309,15 +1286,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 fn = symbols.findFreeFunction(expr.lhs->text);
             if(fn && fn->isSlangExtern && !fn->slangExportName.empty()){
                 out.append(fn->slangExportName.data(), fn->slangExportName.size());
-                m_typeEmitter.emitTypeArgList(out, expr.callTemplateArgs);
-                out.push_back('(');
-                for(usize i = 0u; i < expr.arguments.size(); ++i){
-                    if(i > 0u)
-                        out.append(", ");
-                    if(expr.arguments[i])
-                        emitExpr(out, *expr.arguments[i]);
-                }
-                out.push_back(')');
+                emitCallSuffix();
                 return;
             }
         }
@@ -1336,15 +1305,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                         out.append("::");
                         out.append(m->slangExportName.data(), m->slangExportName.size());
                     }
-                    m_typeEmitter.emitTypeArgList(out, expr.callTemplateArgs);
-                    out.push_back('(');
-                    for(usize i = 0u; i < expr.arguments.size(); ++i){
-                        if(i > 0u)
-                            out.append(", ");
-                        if(expr.arguments[i])
-                            emitExpr(out, *expr.arguments[i]);
-                    }
-                    out.push_back(')');
+                    emitCallSuffix();
                     return;
                 }
             }
@@ -1378,15 +1339,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                     emitExprImpl(out, *expr.lhs->lhs, { .padRegSwizzle = false });
                     out.push_back('.');
                     out.append(leafName.data(), leafName.size());
-                    m_typeEmitter.emitTypeArgList(out, expr.callTemplateArgs);
-                    out.push_back('(');
-                    for(usize i = 0u; i < expr.arguments.size(); ++i){
-                        if(i > 0u)
-                            out.append(", ");
-                        if(expr.arguments[i])
-                            emitExpr(out, *expr.arguments[i]);
-                    }
-                    out.push_back(')');
+                    emitCallSuffix();
                     return;
                 }
             }
@@ -1437,54 +1390,14 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
             if(wrapParen) out.push_back(')');
         }
         out.append(".__call(");
-        for(usize i = 0u; i < expr.arguments.size(); ++i){
-            if(i > 0u)
-                out.append(", ");
-            if(expr.arguments[i])
-                emitExpr(out, *expr.arguments[i]);
-        }
+        emitArguments();
         out.push_back(')');
         return;
     }
 
-    const u8 semMask = (targetMethod && !targetMethod->isConstructor && !targetMethod->isSlangExtern && !SymbolTable::IsShaderEntrypoint(*targetMethod))
-        ? targetMethod->deducedKernelSemanticMask
-        : KernelSemanticBit::None;
-
     if(expr.lhs)
         emitExpr(out, *expr.lhs);
-    m_typeEmitter.emitTypeArgList(out, expr.callTemplateArgs);
-    out.push_back('(');
-    b8 needArgComma = false;
-    if((semMask & KernelSemanticBit::DispatchThreadId) != 0u){
-        out.append("__adhd_tid");
-        needArgComma = true;
-    }
-    if((semMask & KernelSemanticBit::GroupThreadId) != 0u){
-        if(needArgComma) out.append(", ");
-        out.append("__adhd_gtid");
-        needArgComma = true;
-    }
-    if((semMask & KernelSemanticBit::GroupId) != 0u){
-        if(needArgComma) out.append(", ");
-        out.append("__adhd_gid");
-        needArgComma = true;
-    }
-    if((semMask & KernelSemanticBit::GroupIndex) != 0u){
-        if(needArgComma) out.append(", ");
-        out.append("__adhd_gidx");
-        needArgComma = true;
-    }
-    for(usize i = 0u; i < expr.arguments.size(); ++i){
-        if(needArgComma)
-            out.append(", ");
-        needArgComma = true;
-        if(expr.arguments[i]){
-            const ParamDecl* param = targetMethod && i < targetMethod->params.size() ? &targetMethod->params[i] : nullptr;
-            emitValueForType(out, *expr.arguments[i], param && param->mode == ParamPassingMode::In ? param->type : nullptr);
-        }
-    }
-    out.push_back(')');
+    emitCallSuffix(targetMethod);
 }
 
 

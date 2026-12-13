@@ -302,6 +302,16 @@ private:
     );
     [[nodiscard]] b8 finalizeGpuPipelineRayTracingSizes(TranslationUnit& unit, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 finalizeGpuPipelineAmplificationPayloads(TranslationUnit& unit, MVector<ParseError>& errors)const;
+    void queueCpuRunCheck(
+        SourceSpan span,
+        const MethodDecl* kernel,
+        const ClassDecl* pipeline,
+        MStringView errorMessage,
+        Span<const TemplateParamDecl> templateParams = {},
+        Span<const TypeArg> templateArgs = {}
+    );
+    [[nodiscard]] b8 checkCpuThresholdExpr(ClassDecl* pipeline, MethodDecl& context, Expr& threshold, MVector<ParseError>& errors);
+    [[nodiscard]] b8 prepareGpuDeclarations(TranslationUnit& unit, b8 fullCheck, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkPendingGpuTemplateInstantiationBodies(TranslationUnit& unit, MVector<ParseError>& errors);
 

@@ -17,6 +17,62 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct SlangHelperNeeds{
+    struct MixedVecEmitDesc{
+        u8 bit;
+        MStringView guard;
+        MStringView structName;
+        MStringView xyzScalar;
+        MStringView wScalar;
+        MStringView vec4Type;
+        MStringView zeroLit;
+    };
+    static constexpr Array<MixedVecEmitDesc, 4> s_MixedDescs = {{
+        { 1u, "__ADHD_F32X3_I32_DEFINED", "__AdhdF32x3I32", "float", "int", "float4", "0.0f" },
+        { 2u, "__ADHD_F32X3_U32_DEFINED", "__AdhdF32x3U32", "float", "uint", "float4", "0.0f" },
+        { 4u, "__ADHD_F64X3_I64_DEFINED", "__AdhdF64x3I64", "double", "int64_t", "double4", "0.0" },
+        { 8u, "__ADHD_F64X3_U64_DEFINED", "__AdhdF64x3U64", "double", "uint64_t", "double4", "0.0" },
+    }};
+
+    struct HalfUpdate{
+        TokenType::Enum token;
+        MStringView name;
+        char op;
+    };
+    static constexpr Array<HalfUpdate, 4> s_HalfUpdates = {{
+        { TokenType::PlusEqual,  "__adhd_half_add", '+' },
+        { TokenType::MinusEqual, "__adhd_half_sub", '-' },
+        { TokenType::StarEqual,  "__adhd_half_mul", '*' },
+        { TokenType::SlashEqual, "__adhd_half_div", '/' },
+    }};
+
+    void useBuiltinType(const MStringView name)noexcept{
+        for(const auto& desc : s_MixedDescs){
+            if(desc.structName == name)
+                mixedVecMask |= desc.bit;
+        }
+    }
+
+    b8 needFloatInverse = false;
+    b8 needDoubleInverse = false;
+    b8 needFloat3x3Inverse = false;
+    b8 needDouble3x3Inverse = false;
+    b8 needLengthSq = false;
+    b8 needNormalize = false;
+    b8 needDivideUp = false;
+    b8 needAlignUp = false;
+    b8 needLowestSetBit = false;
+    b8 needCountTrailingZeros = false;
+    b8 needCountSetBits = false;
+    b8 needMatSplat = false;
+    b8 needMatPromote4x4 = false;
+    b8 needArrayFill = false;
+    b8 needHalfRounding = false;
+    b8 needHalfUpdate = false;
+    b8 needArraySize = false;
+    u8 mixedVecMask = 0u;
+};
+
 struct SlangPrintfValueInfo{
     u8 lanes = 1u;
     MStringView specifier;
@@ -36,8 +92,9 @@ namespace DispatchInterfaceStatefulMode{
 
 class SlangTypeEmitter final{
 public:
-    explicit SlangTypeEmitter(const SymbolTable& symbols)noexcept
+    SlangTypeEmitter(const SymbolTable& symbols, SlangHelperNeeds& helpers)noexcept
         : m_symbols(symbols)
+        , m_helpers(helpers)
     {}
 
 
@@ -98,6 +155,7 @@ public:
 
 private:
     const SymbolTable& m_symbols;
+    SlangHelperNeeds& m_helpers;
     mutable MStringView m_defaultNamespace;
     mutable Span<const MString> m_injectedNamespaces;
     mutable MStringView m_activeEmitNamespace;

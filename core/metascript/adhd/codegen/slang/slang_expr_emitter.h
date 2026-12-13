@@ -17,6 +17,39 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+struct SlangKernelSemantics{
+    struct Entry{
+        u8 bit;
+        MStringView type;
+        MStringView name;
+        MStringView input;
+        MStringView semantic;
+    };
+    static constexpr Array<Entry, 4> s_Entries = {{
+        { KernelSemanticBit::DispatchThreadId, "uint3", "__adhd_tid",  "__in_tid",  "SV_DispatchThreadID" },
+        { KernelSemanticBit::GroupThreadId,    "uint3", "__adhd_gtid", "__in_gtid", "SV_GroupThreadID" },
+        { KernelSemanticBit::GroupId,          "uint3", "__adhd_gid",  "__in_gid",  "SV_GroupID" },
+        { KernelSemanticBit::GroupIndex,       "uint",  "__adhd_gidx", "__in_gidx", "SV_GroupIndex" },
+    }};
+
+    [[nodiscard]] static u8 CallableMask(const MethodDecl* method)noexcept{
+        return method && !method->isConstructor && !method->isSlangExtern && !SymbolTable::IsShaderEntrypoint(*method)
+            ? method->deducedKernelSemanticMask
+            : KernelSemanticBit::None;
+    }
+
+    static void AppendArgs(MString& out, const u8 mask, b8& needComma){
+        for(const Entry& entry : s_Entries){
+            if((mask & entry.bit) == 0u)
+                continue;
+            if(needComma)
+                out.append(", ");
+            needComma = true;
+            out.append(entry.name);
+        }
+    }
+};
+
 struct SlangCallableConformedInterface{
     MString interfaceTypeText;
 
@@ -151,9 +184,10 @@ public:
 
 class SlangExprEmitter final{
 public:
-    SlangExprEmitter(MetaArena& arena, const SlangTypeEmitter& typeEmitter)noexcept
+    SlangExprEmitter(MetaArena& arena, const SlangTypeEmitter& typeEmitter, SlangHelperNeeds& helpers)noexcept
         : m_arena(arena)
         , m_typeEmitter(typeEmitter)
+        , m_helpers(helpers)
     {}
 
 
@@ -169,8 +203,6 @@ public:
         result.m_constantInitializer = true;
         return result;
     }
-    [[nodiscard]] static b8 IsPureArrayReceiverExpr(const Expr* e)noexcept;
-    [[nodiscard]] static MStringView HalfUpdateName(const Expr& expr, const SymbolTable& symbols)noexcept;
     [[nodiscard]] const SlangCallableRegistry* callableRegistry()const noexcept{ return m_callableRegistry; }
     void emitCallableTypeName(MString& out, const Expr& initExpr)const;
     void emitExpr(MString& out, const Expr& expr, b8 omitOuterBinaryParens = false)const;
@@ -192,6 +224,7 @@ private:
 private:
     MetaArena& m_arena;
     const SlangTypeEmitter& m_typeEmitter;
+    SlangHelperNeeds& m_helpers;
     mutable const HashMap<const Stmt*, MString, MetaArena>* m_groupSharedRemap = nullptr;
     mutable const HashMap<const Stmt*, MString, MetaArena>* m_forRangeRemap = nullptr;
     mutable const ClassDecl* m_ownerClass = nullptr;

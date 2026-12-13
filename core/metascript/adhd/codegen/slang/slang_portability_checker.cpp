@@ -26,6 +26,23 @@ namespace __hidden_adhd_slang_portability_checker{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 ContainsTemplateParam(
+    const TypeRef& type,
+    const Span<const TemplateParamDecl> outerTemplateParams,
+    const Span<const TemplateParamDecl> innerTemplateParams,
+    const u32 depth = 0u
+)noexcept{
+    if(depth > 16u)
+        return true;
+    if(FindTemplateParamByName(outerTemplateParams, type.name) || FindTemplateParamByName(innerTemplateParams, type.name))
+        return true;
+    for(const TypeArg& arg : type.templateArgs){
+        if(arg.type && ContainsTemplateParam(*arg.type, outerTemplateParams, innerTemplateParams, depth + 1u))
+            return true;
+    }
+    return false;
+}
+
 [[nodiscard]] b8 IsDoubleMathOperand(
     const Expr& operand,
     const SymbolTable& symbols,
@@ -240,7 +257,7 @@ namespace __hidden_adhd_slang_portability_checker{
             const MStringView baseName = symbols.resolveBaseTypeName(lhsType->name);
             const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
             if(hk != GpuHandleKind::None){
-                const b8 writableKind = (hk == GpuHandleKind::Span || hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Ptr || hk == GpuHandleKind::RWRawBuffer);
+                const b8 writableKind = (BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk) || hk == GpuHandleKind::RWRawBuffer);
                 return writableKind && !IsImmutableGpuHandleSource(*expr.lhs, ownerClass, activeMethod, symbols);
             }
         }
@@ -532,14 +549,16 @@ b8 SlangPortabilityChecker::checkTypeRef(
         }
     }
 
-    if(FindTemplateParamByName(innerTemplateParams, type.name) || FindTemplateParamByName(outerTemplateParams, type.name)){
+    const auto checkTypeArgs = [&](){
         b8 ok = true;
         for(const TypeArg& targ : type.templateArgs){
             if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
                 ok = false;
         }
         return ok;
-    }
+    };
+    if(FindTemplateParamByName(innerTemplateParams, type.name) || FindTemplateParamByName(outerTemplateParams, type.name))
+        return checkTypeArgs();
 
     const MStringView baseName = m_symbols.resolveBaseTypeName(type.name);
 
@@ -550,18 +569,6 @@ b8 SlangPortabilityChecker::checkTypeRef(
         }
         return checkTypeRef(*type.templateArgs[0].type, outerTemplateParams, innerTemplateParams, errors, depth + 1u);
     }
-
-    auto containsTemplateParam = [&](const auto& self, const TypeRef& tr, const u32 d)noexcept -> b8{
-        if(d > 16u)
-            return true;
-        if(FindTemplateParamByName(outerTemplateParams, tr.name) || FindTemplateParamByName(innerTemplateParams, tr.name))
-            return true;
-        for(const TypeArg& ta : tr.templateArgs){
-            if(ta.type && self(self, *ta.type, d + 1u))
-                return true;
-        }
-        return false;
-    };
 
     const GpuHandleKind::Enum handleKind = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(handleKind != GpuHandleKind::None){
@@ -574,8 +581,8 @@ b8 SlangPortabilityChecker::checkTypeRef(
         const TypeRef& elemType = *type.templateArgs[0].type;
         if(!checkTypeRef(elemType, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
             return false;
-        if(handleKind == GpuHandleKind::Buffer || handleKind == GpuHandleKind::Span || handleKind == GpuHandleKind::Ptr || handleKind == GpuHandleKind::Constant){
-            if(!containsTemplateParam(containsTemplateParam, elemType, 0u)){
+        if(BuiltinTypeSemantics::IsGpuTypedBufferHandle(handleKind)){
+            if(!__hidden_adhd_slang_portability_checker::ContainsTemplateParam(elemType, outerTemplateParams, innerTemplateParams)){
                 if(!__hidden_adhd_slang_portability_checker::ReportGpuAbiMismatchIfInvalid(elemType, m_symbols, GpuDataLayoutKind::Scalar, type.span, m_arena, errors, true))
                     return false;
             }
@@ -595,28 +602,18 @@ b8 SlangPortabilityChecker::checkTypeRef(
         return checkTypeRef(*type.templateArgs[0].type, outerTemplateParams, innerTemplateParams, errors, depth + 1u);
     }
 
-    if(!SlangSemantics::MapBuiltinValueType(baseName).empty()){
-        b8 ok = true;
-        for(const TypeArg& targ : type.templateArgs){
-            if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
-                ok = false;
-        }
-        return ok;
-    }
+    if(!SlangSemantics::MapBuiltinValueType(baseName).empty())
+        return checkTypeArgs();
 
     if(IsShaderOnlyBuiltinType(baseName)){
-        b8 ok = true;
-        for(const TypeArg& targ : type.templateArgs){
-            if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
-                ok = false;
-        }
+        const b8 ok = checkTypeArgs();
         const b8 isCb = (baseName == "ConstantBuffer");
         const b8 isSb = (baseName == "StructuredBuffer" || baseName == "RWStructuredBuffer");
         if(ok && (isCb || isSb) && !type.templateArgs.empty() && type.templateArgs[0].type){
             const TypeRef* innerType = m_symbols.unwrapTypeAlias(type.templateArgs[0].type);
             if(!innerType)
                 innerType = type.templateArgs[0].type;
-            if(innerType && !containsTemplateParam(containsTemplateParam, *innerType, 0u)){
+            if(innerType && !__hidden_adhd_slang_portability_checker::ContainsTemplateParam(*innerType, outerTemplateParams, innerTemplateParams)){
                 const GpuDataLayoutKind::Enum defaultLayout = isCb ? GpuDataLayoutKind::Std140 : GpuDataLayoutKind::Std430;
                 const GpuDataLayoutKind::Enum bufLayout = __hidden_adhd_slang_portability_checker::ResolveBufferDataLayoutKind(type, m_symbols, defaultLayout);
                 if(!__hidden_adhd_slang_portability_checker::ReportGpuAbiMismatchIfInvalid(*innerType, m_symbols, bufLayout, type.span, m_arena, errors, true))
@@ -643,12 +640,7 @@ b8 SlangPortabilityChecker::checkTypeRef(
             ReportAdhdDiagnostic(m_arena, errors, type.span, "'extern' interface without '[slang_header]' is not portable to Slang output");
             return false;
         }
-        b8 ok = true;
-        for(const TypeArg& targ : type.templateArgs){
-            if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
-                ok = false;
-        }
-        return ok;
+        return checkTypeArgs();
     }
 
     if(const ClassDecl* classDecl = m_symbols.findClass(type.name)){
@@ -656,12 +648,7 @@ b8 SlangPortabilityChecker::checkTypeRef(
             ReportAdhdDiagnostic(m_arena, errors, type.span, "'extern' class without '[slang_header]' is not portable to Slang output");
             return false;
         }
-        b8 ok = true;
-        for(const TypeArg& targ : type.templateArgs){
-            if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
-                ok = false;
-        }
-        return ok;
+        return checkTypeArgs();
     }
 
     if(const TypeAliasDecl* aliasDecl = m_symbols.findTypeAlias(type.name)){
@@ -672,11 +659,7 @@ b8 SlangPortabilityChecker::checkTypeRef(
         b8 ok = true;
         if(aliasDecl->aliasedType && !aliasDecl->isExtern && !checkTypeRef(*aliasDecl->aliasedType, aliasDecl->templateParams, {}, errors, depth + 1u))
             ok = false;
-        for(const TypeArg& targ : type.templateArgs){
-            if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors, depth + 1u))
-                ok = false;
-        }
-        return ok;
+        return checkTypeArgs() && ok;
     }
 
     ReportAdhdDiagnostic(m_arena, errors, type.span, "type is not portable to Slang output");
@@ -836,7 +819,7 @@ b8 SlangPortabilityChecker::checkCallable(
             const GpuHandleKind::Enum pHk = BuiltinTypeSemantics::ClassifyGpuHandleType(pBase);
             const TypeRef* abiType = nullptr;
             constexpr GpuDataLayoutKind::Enum abiLayout = GpuDataLayoutKind::Scalar;
-            if((pHk == GpuHandleKind::Span || pHk == GpuHandleKind::Buffer || pHk == GpuHandleKind::Ptr || pHk == GpuHandleKind::Constant)
+            if(BuiltinTypeSemantics::IsGpuTypedBufferHandle(pHk)
                 && pEff.templateArgs.size() == 1u && pEff.templateArgs[0].type){
                 abiType = m_symbols.unwrapTypeAlias(pEff.templateArgs[0].type);
                 if(!abiType)
@@ -1405,57 +1388,22 @@ b8 SlangPortabilityChecker::checkExpr(
                             ? Span<const TypeArg>(expr.callTemplateArgs.data(), expr.callTemplateArgs.size())
                             : Span<const TypeArg>(expr.lhs->callTemplateArgs.data(), expr.lhs->callTemplateArgs.size());
                         if(!rawTargs.empty() && rawTargs[0].type){
-                            const auto containsTemplateParam = [&](const auto& self, const TypeRef& tr, const u32 d)noexcept -> b8{
-                                if(d > 16u)
-                                    return true;
-                                if(FindTemplateParamByName(outerTemplateParams, tr.name) || FindTemplateParamByName(innerTemplateParams, tr.name))
-                                    return true;
-                                for(const TypeArg& ta : tr.templateArgs){
-                                    if(ta.type && self(self, *ta.type, d + 1u))
-                                        return true;
-                                }
-                                return false;
-                            };
-                            if(!containsTemplateParam(containsTemplateParam, *rawTargs[0].type, 0u)){
+                            if(!__hidden_adhd_slang_portability_checker::ContainsTemplateParam(*rawTargs[0].type, outerTemplateParams, innerTemplateParams)){
                                 if(!__hidden_adhd_slang_portability_checker::ReportGpuAbiMismatchIfInvalid(*rawTargs[0].type, m_symbols, GpuDataLayoutKind::Scalar, expr.span, m_arena, errors, true))
                                     ok = false;
                             }
                         }
                     }
-                    if(
-                        !m_activeTemplateParams.empty()
-                        && BuiltinTypeSemantics::IsGpuAtomicMethodName(expr.lhs->text)
-                        && (
-                            recvHk == GpuHandleKind::Span
-                            || recvHk == GpuHandleKind::Buffer
-                            || recvHk == GpuHandleKind::Ptr
-                            || recvHk == GpuHandleKind::RWTexture2D
-                            || recvHk == GpuHandleKind::RWTexture3D
-                            || recvHk == GpuHandleKind::RWTexture2DArray
-                            || recvHk == GpuHandleKind::RWTexture1D
-                        )
-                    ){
+                    if(!m_activeTemplateParams.empty() && BuiltinTypeSemantics::IsGpuAtomicOperation(expr.lhs->text)){
                         const TypeRef* elemRef = (!recvEff->templateArgs.empty() && recvEff->templateArgs[0].type)
                             ? m_symbols.unwrapTypeAlias(recvEff->templateArgs[0].type)
                             : nullptr;
                         const MStringView elemBase = elemRef ? m_symbols.resolveBaseTypeName(elemRef->name) : MStringView{};
-                        const b8 isBufferOrPtr = (recvHk == GpuHandleKind::Span || recvHk == GpuHandleKind::Buffer || recvHk == GpuHandleKind::Ptr);
-                        const b8 isIntAtomicElem = (elemBase == "u32" || elemBase == "i32" || elemBase == "u64" || elemBase == "i64");
-                        const b8 isFloatAtomicElem = (elemBase == "f32" || (isBufferOrPtr && (elemBase == "f64" || elemBase == "f16")));
-                        const b8 isFloatSupportedOp = (expr.lhs->text == "atomicAdd" || expr.lhs->text == "atomicMin" || expr.lhs->text == "atomicMax" || expr.lhs->text == "atomicExchange"
-                            || (isBufferOrPtr && (expr.lhs->text == "atomicMul" || expr.lhs->text == "atomicCompareExchange")));
-                        if(!isIntAtomicElem && !isFloatAtomicElem){
-                            ReportAdhdDiagnostic(m_arena, errors, expr.span, "'atomic*' on GPU buffer/texture handles requires 'u32', 'i32', 'u64', 'i64', 'f32' (or 'f16'/'f64' on buffers/ptrs)");
-                            ok = false;
-                        }
-                        else if(!isBufferOrPtr && expr.lhs->text == "atomicMul"){
-                            ReportAdhdDiagnostic(m_arena, errors, expr.span, "'atomicMul' is only supported on GPU buffer and 'Ptr' handles");
-                            ok = false;
-                        }
-                        else if(isFloatAtomicElem && !isFloatSupportedOp){
-                            ReportAdhdDiagnostic(m_arena, errors, expr.span, isBufferOrPtr
-                                ? "floating-point GPU buffer/ptr handles only support 'atomicAdd', 'atomicMul', 'atomicMin', 'atomicMax', 'atomicExchange', and 'atomicCompareExchange'"
-                                : "'f32' GPU texture handles only support 'atomicAdd', 'atomicMin', 'atomicMax', and 'atomicExchange'");
+                        const MStringView error = BuiltinTypeSemantics::GpuAtomicCallError(
+                            recvHk, elemBase, expr.lhs->text, expr.arguments.size(), FindBuiltinReceiverMethod(recvBase, expr.lhs->text) != nullptr
+                        );
+                        if(!error.empty()){
+                            ReportAdhdDiagnostic(m_arena, errors, expr.span, error);
                             ok = false;
                         }
                     }
@@ -1480,12 +1428,6 @@ b8 SlangPortabilityChecker::checkExpr(
                         }
                     }
                 }
-                for(const TypeArg& targ : expr.lhs->callTemplateArgs){
-                    if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors))
-                        ok = false;
-                }
-                if(!checkExpr(*expr.lhs, outerTemplateParams, innerTemplateParams, errors))
-                    ok = false;
             }
             else if(expr.lhs->kind == ExprKind::ScopeAccess){
                 if(expr.isBuiltinCall){
@@ -1509,14 +1451,8 @@ b8 SlangPortabilityChecker::checkExpr(
                         }
                     }
                 }
-                for(const TypeArg& targ : expr.lhs->callTemplateArgs){
-                    if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors))
-                        ok = false;
-                }
-                if(!checkExpr(*expr.lhs, outerTemplateParams, innerTemplateParams, errors))
-                    ok = false;
             }
-            else{
+            if(expr.lhs->kind != ExprKind::Identifier){
                 for(const TypeArg& targ : expr.lhs->callTemplateArgs){
                     if(targ.type && !checkTypeRef(*targ.type, outerTemplateParams, innerTemplateParams, errors))
                         ok = false;

@@ -98,99 +98,57 @@ b8 SourceEmitter::tryEmitSimdVarDeclStmt(MString& out, const Stmt& stmt, const u
         else if(stmt.expr && stmt.expr->kind == ExprKind::Call && stmt.expr->lhs && stmt.expr->lhs->kind == ExprKind::Identifier && m_symbols.resolveBaseTypeName(stmt.expr->lhs->text) == baseVarType && !stmt.expr->arguments.empty()){
             storeArgs = stmt.expr->arguments;
         }
+        const MStringView destination = stmt.isConst ? MStringView("__adhd_sv") : stmt.name;
+        const auto emitStorageDeclaration = [&](const auto& emitStore){
+            emitIndent(out, indent);
+            if(stmt.isConst)
+                out.append("const ");
+            m_typeEmitter.emitTypeCpp(out, *stmt.varType);
+            out.push_back(' ');
+            out.append(stmt.name.data(), stmt.name.size());
+            if(stmt.isConst){
+                out.append(" = ([&]()").append(lambdaExceptionSpec()).append("{ ");
+                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
+                out.append(" __adhd_sv{}; ");
+            }
+            else{
+                out.append("{};\r\n");
+                emitIndent(out, indent);
+            }
+            emitStore();
+            out.append(stmt.isConst ? "; return __adhd_sv; }());\r\n" : ";\r\n");
+        };
         if(!storeArgs.empty()){
             MString storeCallStr(m_arena);
-            if(SimdStorageEmitter(*this).tryEmit(storeCallStr, baseVarType, storeArgs, stmt.isConst ? MStringView("__adhd_sv") : stmt.name)){
-                emitIndent(out, indent);
-                if(stmt.isConst){
-                    out.append("const ");
-                    m_typeEmitter.emitTypeCpp(out, *stmt.varType);
-                    out.push_back(' ');
-                    out.append(stmt.name.data(), stmt.name.size());
-                    out.append(" = ([&]()").append(lambdaExceptionSpec()).append("{ ");
-                    m_typeEmitter.emitTypeCpp(out, *stmt.varType);
-                    out.append(" __adhd_sv{}; ");
+            if(SimdStorageEmitter(*this).tryEmit(storeCallStr, baseVarType, storeArgs, destination)){
+                emitStorageDeclaration([&](){
                     out.append(storeCallStr.data(), storeCallStr.size());
-                    out.append("; return __adhd_sv; }());\r\n");
-                }
-                else{
-                    m_typeEmitter.emitTypeCpp(out, *stmt.varType);
-                    out.push_back(' ');
-                    out.append(stmt.name.data(), stmt.name.size());
-                    out.append("{};\r\n");
-                    emitIndent(out, indent);
-                    out.append(storeCallStr.data(), storeCallStr.size());
-                    out.append(";\r\n");
-                }
+                });
                 return true;
             }
         }
-        if(!stmt.isCtorInit && stmt.expr && IsRegisterPromotableSimdType(stmt.expr->resolvedSimdType)){
-            emitIndent(out, indent);
-            if(stmt.isConst){
-                out.append("const ");
-                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
-                out.push_back(' ');
-                out.append(stmt.name.data(), stmt.name.size());
-                out.append(" = ([&]()").append(lambdaExceptionSpec()).append("{ ");
-                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
-                out.append(" __adhd_sv{}; ");
-                out.append(dstStorageInfo.storeFn.data(), dstStorageInfo.storeFn.size());
-                out.push_back('(');
-                emitSimdRegExpr(out, *stmt.expr, dstStorageInfo.canonicalRegType);
-                out.append(", __adhd_sv); return __adhd_sv; }());\r\n");
-            }
-            else{
-                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
-                out.push_back(' ');
-                out.append(stmt.name.data(), stmt.name.size());
-                out.append("{};\r\n");
-                emitIndent(out, indent);
-                out.append(dstStorageInfo.storeFn.data(), dstStorageInfo.storeFn.size());
-                out.push_back('(');
-                emitSimdRegExpr(out, *stmt.expr, dstStorageInfo.canonicalRegType);
-                out.append(", ");
-                out.append(stmt.name.data(), stmt.name.size());
-                out.append(");\r\n");
-            }
-            return true;
-        }
-        const MStringView srcType = !stmt.isCtorInit && stmt.expr ? GetExprVectorOrMatrixType(*stmt.expr) : MStringView{};
+        if(stmt.isCtorInit || !stmt.expr)
+            return false;
+        const b8 fromRegister = IsRegisterPromotableSimdType(stmt.expr->resolvedSimdType);
         StorageVectorSimdInfo srcStorageInfo{};
-        if(!stmt.isCtorInit && stmt.expr && AreCompatibleAlignedUnalignedStorageTypes(srcType, baseVarType, srcStorageInfo, dstStorageInfo)){
-            emitIndent(out, indent);
-            if(stmt.isConst){
-                out.append("const ");
-                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
-                out.push_back(' ');
-                out.append(stmt.name.data(), stmt.name.size());
-                out.append(" = ([&]()").append(lambdaExceptionSpec()).append("{ ");
-                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
-                out.append(" __adhd_sv{}; ");
-                out.append(dstStorageInfo.storeFn.data(), dstStorageInfo.storeFn.size());
-                out.push_back('(');
-                out.append(srcStorageInfo.loadFn.data(), srcStorageInfo.loadFn.size());
-                out.push_back('(');
-                emitExpr(out, *stmt.expr);
-                out.append("), __adhd_sv); return __adhd_sv; }());\r\n");
-            }
+        if(!fromRegister && !AreCompatibleAlignedUnalignedStorageTypes(GetExprVectorOrMatrixType(*stmt.expr), baseVarType, srcStorageInfo, dstStorageInfo))
+            return false;
+        emitStorageDeclaration([&](){
+            out.append(dstStorageInfo.storeFn.data(), dstStorageInfo.storeFn.size());
+            out.push_back('(');
+            if(fromRegister)
+                emitSimdRegExpr(out, *stmt.expr, dstStorageInfo.canonicalRegType);
             else{
-                m_typeEmitter.emitTypeCpp(out, *stmt.varType);
-                out.push_back(' ');
-                out.append(stmt.name.data(), stmt.name.size());
-                out.append("{};\r\n");
-                emitIndent(out, indent);
-                out.append(dstStorageInfo.storeFn.data(), dstStorageInfo.storeFn.size());
-                out.push_back('(');
                 out.append(srcStorageInfo.loadFn.data(), srcStorageInfo.loadFn.size());
                 out.push_back('(');
                 emitExpr(out, *stmt.expr);
-                out.append("), ");
-                out.append(stmt.name.data(), stmt.name.size());
-                out.append(");\r\n");
+                out.push_back(')');
             }
-            return true;
-        }
+            out.append(", ");
+            out.append(destination.data(), destination.size());
+            out.push_back(')');
+        });
+        return true;
     }
     return false;
 }

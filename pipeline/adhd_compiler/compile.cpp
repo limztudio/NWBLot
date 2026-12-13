@@ -642,6 +642,35 @@ public:
     {}
 };
 
+void EmitParseErrors(
+    Core::Metascript::MetaArena& arena,
+    const Core::Metascript::MStringView input,
+    const Span<const Core::Metascript::ParseError> errors
+){
+    using namespace Core::Metascript;
+    struct Diagnostic{
+        u32 line;
+        u32 column;
+        MStringView message;
+
+        [[nodiscard]] b8 operator==(const Diagnostic&)const noexcept = default;
+    };
+    struct DiagnosticHash{
+        [[nodiscard]] usize operator()(const Diagnostic& key)const noexcept{
+            usize seed = Adhd::MStringViewHash{}(key.message);
+            HashCombine(seed, key.line);
+            HashCombine(seed, key.column);
+            return seed;
+        }
+    };
+
+    HashSet<Diagnostic, MetaArena, DiagnosticHash> seen(arena);
+    for(const ParseError& err : errors){
+        if(seen.insert(Diagnostic{ err.line, err.column, MStringView(err.message.data(), err.message.size()) }).second)
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(input), err.line, err.column, ConvertString(err.message));
+    }
+}
+
 inline void EmitIncludeResolveError(const IncludeResolveError& err){
     if(err.kind == ResolveErrorKind::ResolveFailed){
         NWB_LOGGER_ERROR(
@@ -2077,8 +2106,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
                     return false;
                 }
                 if(!slot.ok){
-                    for(const ParseError& err : slot.errors)
-                        NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(inputView), err.line, err.column, ConvertString(err.message));
+                    __hidden_compile::EmitParseErrors(arena, inputView, slot.errors);
                     return false;
                 }
                 if(slot.hasShaders)
@@ -2298,8 +2326,7 @@ b8 CompileAdhd(const AdhdCompileOptions& options){
         for(const __hidden_compile::IncludeResolveError& rErr : resolverErrors)
             __hidden_compile::EmitIncludeResolveError(rErr);
         if(!ok){
-            for(const ParseError& err : parseErrors)
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("{}:{}:{}: error: {}"), ConvertString(inputView), err.line, err.column, ConvertString(err.message));
+            __hidden_compile::EmitParseErrors(arena, inputView, parseErrors);
             return false;
         }
         if(!registerAndValidateSlangOutput(inputIndex, inputView, generatedSlang))

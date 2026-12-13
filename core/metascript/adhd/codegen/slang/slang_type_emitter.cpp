@@ -606,6 +606,7 @@ void SlangTypeEmitter::emitType(MString& out, const TypeRef& type, const MString
     }
 
     if(const MStringView slangBuiltin = SlangSemantics::MapBuiltinValueType(baseName); !slangBuiltin.empty()){
+        m_helpers.useBuiltinType(slangBuiltin);
         out.append(slangBuiltin.data(), slangBuiltin.size());
         return;
     }
@@ -821,31 +822,21 @@ void SlangTypeEmitter::emitParamList(MString& out, const Span<const ParamDecl> p
         const TypeRef* pUnw = p.type ? m_symbols.unwrapTypeAlias(p.type) : nullptr;
         const TypeRef* pEff = pUnw ? pUnw : p.type;
         const MStringView paramBase = pEff ? m_symbols.resolveBaseTypeName(pEff->name) : MStringView{};
-        if((paramBase == "OutputVertices" || paramBase == "OutputIndices" || paramBase == "OutputPrimitives")
-            && pEff && pEff->templateArgs.size() >= 2u && pEff->templateArgs[0].type){
-            out.append(paramBase == "OutputVertices" ? "out vertices " : (paramBase == "OutputIndices" ? "out indices " : "out primitives "));
-            emitType(out, *pEff->templateArgs[0].type, qualifyNamespace, atGlobalScope);
-            if(!p.name.empty()){
-                out.push_back(' ');
-                out.append(p.name.data(), p.name.size());
+        const b8 meshOutput = paramBase == "OutputVertices" || paramBase == "OutputIndices" || paramBase == "OutputPrimitives";
+        const b8 geometryInput = p.geometryInputPrimitive != GeometryInputPrimitiveKind::None && paramBase == "Array";
+        if((meshOutput || geometryInput) && pEff && pEff->templateArgs.size() >= 2u && pEff->templateArgs[0].type){
+            if(meshOutput)
+                out.append(paramBase == "OutputVertices" ? "out vertices " : (paramBase == "OutputIndices" ? "out indices " : "out primitives "));
+            else{
+                switch(p.geometryInputPrimitive){
+                case GeometryInputPrimitiveKind::Point:       out.append("point in "); break;
+                case GeometryInputPrimitiveKind::Line:        out.append("line in "); break;
+                case GeometryInputPrimitiveKind::Triangle:    out.append("triangle in "); break;
+                case GeometryInputPrimitiveKind::LineAdj:     out.append("lineadj in "); break;
+                case GeometryInputPrimitiveKind::TriangleAdj: out.append("triangleadj in "); break;
+                default: break;
+                }
             }
-            out.push_back('[');
-            emitTypeArg(out, pEff->templateArgs[1], qualifyNamespace, atGlobalScope);
-            out.push_back(']');
-            continue;
-        }
-        if(p.geometryInputPrimitive != GeometryInputPrimitiveKind::None
-            && paramBase == "Array" && pEff && pEff->templateArgs.size() >= 2u && pEff->templateArgs[0].type){
-            MStringView primPrefix;
-            switch(p.geometryInputPrimitive){
-            case GeometryInputPrimitiveKind::Point:       primPrefix = "point in "; break;
-            case GeometryInputPrimitiveKind::Line:        primPrefix = "line in "; break;
-            case GeometryInputPrimitiveKind::Triangle:    primPrefix = "triangle in "; break;
-            case GeometryInputPrimitiveKind::LineAdj:     primPrefix = "lineadj in "; break;
-            case GeometryInputPrimitiveKind::TriangleAdj: primPrefix = "triangleadj in "; break;
-            default: break;
-            }
-            out.append(primPrefix.data(), primPrefix.size());
             emitType(out, *pEff->templateArgs[0].type, qualifyNamespace, atGlobalScope);
             if(!p.name.empty()){
                 out.push_back(' ');
@@ -962,6 +953,7 @@ void SlangTypeEmitter::emitTypeDefaultValue(MString& out, const TypeRef& type)co
         return;
     }
     if(const MStringView vec = SlangSemantics::MapVectorType(baseName); !vec.empty()){
+        m_helpers.useBuiltinType(vec);
         out.append(vec.data(), vec.size());
         if(const BuiltinSimdVectorInfo* simdInfo = FindBuiltinSimdVectorType(baseName); simdInfo && simdInfo->isMixed)
             out.append("()");

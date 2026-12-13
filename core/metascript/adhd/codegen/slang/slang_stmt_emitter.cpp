@@ -121,7 +121,7 @@ void SlangStmtEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent
                 && stmt.expr && (stmt.expr->kind == ExprKind::Lambda || (stmt.expr->kind == ExprKind::Identifier && stmt.expr->resolvedCallee))){
                 m_exprEmitter.emitCallableTypeName(out, *stmt.expr);
             }
-            else if(stmt.isConst && (varHk == GpuHandleKind::Buffer || varHk == GpuHandleKind::Span || varHk == GpuHandleKind::Ptr)){
+            else if(stmt.isConst && BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(varHk)){
                 const TypeRef* elemType = !effOrUnwrapped.templateArgs.empty() ? effOrUnwrapped.templateArgs[0].type : nullptr;
                 m_typeEmitter.emitGpuHandleType(out, varHk, ParamPassingMode::In, elemType);
             }

@@ -2974,13 +2974,9 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             const b8 isDualBuffer = BuiltinTypeSemantics::IsGpuDualBufferTypeName(effCapBase);
             const b8 isDualRaw = BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(effCapBase);
             const b8 isOwnedDualRaw = BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(effCapBase);
-            const b8 isOwnedDualTex2D = BuiltinTypeSemantics::IsGpuOwnedDualTexture2DTypeName(effCapBase);
-            const b8 isOwnedDualTex3D = BuiltinTypeSemantics::IsGpuOwnedDualTexture3DTypeName(effCapBase);
-            const b8 isOwnedDualTex2DArray = BuiltinTypeSemantics::IsGpuOwnedDualTexture2DArrayTypeName(effCapBase);
-            const b8 isOwnedDualTexCube = BuiltinTypeSemantics::IsGpuOwnedDualTextureCubeTypeName(effCapBase);
+            const GpuTextureTypeInfo* const ownedTexture = BuiltinTypeSemantics::FindOwnedDualTexture(effCapBase);
             const b8 isDualTexCube = BuiltinTypeSemantics::IsGpuDualTextureCubeTypeName(effCapBase);
             const b8 isDualAccel = BuiltinTypeSemantics::IsGpuDualAccelStructTypeName(effCapBase);
-            const b8 isOwnedDualTex = isOwnedDualTex2D || isOwnedDualTex3D || isOwnedDualTex2DArray || isOwnedDualTexCube;
             const b8 hasGpuHandleCapture = capUnwrapped && GpuPartitionAnalyzer::ContainsGpuHandleField(*capUnwrapped, m_symbols, false);
             const b8 isHostContainer = !hasGpuHandleCapture
                 && (effCapBase == "Span" || effCapBase == "Vector" || effCapBase == "Array" || effCapBase == "FixedVector");
@@ -2993,7 +2989,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 && !isDualBuffer
                 && !isDualRaw
                 && !isOwnedDualRaw
-                && !isOwnedDualTex
+                && !ownedTexture
                 && !isDualTexCube
                 && !isDualAccel
                 && !isHostContainer;
@@ -3043,30 +3039,25 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 else
                     adaptKind = cap.mutated ? GpuForArgAdaptKind::DualRawWrite : GpuForArgAdaptKind::DualRawRead;
             }
-            else if(isOwnedDualTex){
+            else if(ownedTexture){
                 if(!capUnwrapped || capUnwrapped->templateArgs.size() != 1u || !capUnwrapped->templateArgs[0].type){
                     reportError(errors, stmt.span, "dual owned texture requires exactly 1 texel type argument");
                     ok = false;
                     continue;
                 }
-                if(isOwnedDualTexCube && cap.mutated){
+                const b8 writable = ownedTexture->writeKind != GpuHandleKind::None;
+                if(!writable && cap.mutated){
                     reportError(errors, stmt.span, "cannot mutate 'GpuOwnedDualTextureCube<T>'; cube textures are read-only inside 'gpu_for'");
                     ok = false;
                 }
-                MStringView targetTexName = cap.mutated ? MStringView("GpuRWTexture2D") : MStringView("GpuTexture2D");
-                if(isOwnedDualTex3D)
-                    targetTexName = cap.mutated ? MStringView("GpuRWTexture3D") : MStringView("GpuTexture3D");
-                else if(isOwnedDualTex2DArray)
-                    targetTexName = cap.mutated ? MStringView("GpuRWTexture2DArray") : MStringView("GpuTexture2DArray");
-                else if(isOwnedDualTexCube)
-                    targetTexName = "GpuTextureCube";
+                const MStringView targetTexName = cap.mutated && writable ? ownedTexture->writeType : ownedTexture->readType;
                 TypeRef* unwrappedTex = AllocateAstNode<TypeRef>(m_arena);
                 unwrappedTex->name = targetTexName;
                 unwrappedTex->span = stmt.span;
                 unwrappedTex->templateArgs.push_back(capUnwrapped->templateArgs[0]);
                 kernelParamType = unwrappedTex;
                 kernelParamBase = targetTexName;
-                adaptKind = (cap.mutated && !isOwnedDualTexCube)
+                adaptKind = (cap.mutated && writable)
                     ? GpuForArgAdaptKind::OwnedDualTextureWrite
                     : GpuForArgAdaptKind::OwnedDualTextureRead;
             }
@@ -3190,7 +3181,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 && !isDualBuffer
                 && !isDualRaw
                 && !isOwnedDualRaw
-                && !isOwnedDualTex
+                && !ownedTexture
                 && !isDualTexCube
                 && !isDualAccel
                 && !isHostContainer
@@ -4302,50 +4293,89 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             MVector<Stmt*> wrappedBody = Move(stmt.statements);
             stmt.statements.clear();
 
+            const auto makeType = [&](const MStringView name) -> TypeRef*{
+                TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
+                tr->name = name;
+                tr->span = stmt.span;
+                return tr;
+            };
+            const auto makeDecl = [&](const MStringView name, TypeRef* const type, Expr* const value, const b8 isConst) -> Stmt*{
+                Stmt* decl = AllocateAstNode<Stmt>(m_arena);
+                decl->kind = StmtKind::VarDecl;
+                decl->isConst = isConst;
+                decl->varType = type;
+                decl->name = name;
+                decl->expr = value;
+                decl->span = stmt.span;
+                return decl;
+            };
+            const auto makeFalse = [&]() -> Expr*{
+                Expr* lit = AllocateAstNode<Expr>(m_arena);
+                lit->kind = ExprKind::BoolLiteral;
+                lit->text = "false";
+                lit->span = stmt.span;
+                return lit;
+            };
             for(const ScalarWriteBackPlan& sp : scalarPlans){
                 if(!sp.isPureReduction)
                     continue;
-                Stmt* accDecl = AllocateAstNode<Stmt>(m_arena);
-                accDecl->kind = StmtKind::VarDecl;
-                accDecl->isConst = false;
-                accDecl->varType = sp.elemType;
-                accDecl->name = sp.redVarName;
-                accDecl->expr = (sp.vectorLanes > 0u)
+                Expr* identity = (sp.vectorLanes > 0u)
                     ? __hidden_adhd_adhd_stmt::MakeVectorReductionIdentityExpr(m_arena, sp.elemBase, sp.vectorLaneBase, sp.vectorLanes, sp.reductionKind, stmt.span)
                     : __hidden_adhd_adhd_stmt::MakeReductionIdentityExpr(m_arena, sp.elemBase, sp.reductionKind, stmt.span);
-                accDecl->span = stmt.span;
-                stmt.statements.push_back(accDecl);
-
-                TypeRef* b8Type = AllocateAstNode<TypeRef>(m_arena);
-                b8Type->name = "b8";
-                b8Type->span = stmt.span;
-
-                Expr* falseLit = AllocateAstNode<Expr>(m_arena);
-                falseLit->kind = ExprKind::BoolLiteral;
-                falseLit->text = "false";
-                falseLit->span = stmt.span;
-
-                Stmt* hasDecl = AllocateAstNode<Stmt>(m_arena);
-                hasDecl->kind = StmtKind::VarDecl;
-                hasDecl->isConst = false;
-                hasDecl->varType = b8Type;
-                hasDecl->name = sp.redHasName;
-                hasDecl->expr = falseLit;
-                hasDecl->span = stmt.span;
-                stmt.statements.push_back(hasDecl);
+                stmt.statements.push_back(makeDecl(sp.redVarName, sp.elemType, identity, false));
+                stmt.statements.push_back(makeDecl(sp.redHasName, makeType("b8"), makeFalse(), false));
             }
-
-            Expr* falseCond = AllocateAstNode<Expr>(m_arena);
-            falseCond->kind = ExprKind::BoolLiteral;
-            falseCond->text = "false";
-            falseCond->span = stmt.span;
 
             Stmt* doLoop = AllocateAstNode<Stmt>(m_arena);
             doLoop->kind = StmtKind::DoWhile;
-            doLoop->condition = falseCond;
+            doLoop->condition = makeFalse();
             doLoop->statements = Move(wrappedBody);
             doLoop->span = stmt.span;
             stmt.statements.push_back(doLoop);
+
+            const auto makeIdent = [&](const MStringView name) -> Expr*{
+                Expr* id = AllocateAstNode<Expr>(m_arena);
+                id->kind = ExprKind::Identifier;
+                id->text = name;
+                id->span = stmt.span;
+                return id;
+            };
+            const auto makeMember = [&](const MStringView name, const MStringView field) -> Expr*{
+                Expr* member = AllocateAstNode<Expr>(m_arena);
+                member->kind = ExprKind::MemberAccess;
+                member->lhs = makeIdent(name);
+                member->text = field;
+                member->span = stmt.span;
+                return member;
+            };
+            const auto makeCall = [&](const MStringView name, Expr* const arg = nullptr) -> Expr*{
+                Expr* call = AllocateAstNode<Expr>(m_arena);
+                call->kind = ExprKind::Call;
+                call->lhs = makeIdent(name);
+                call->span = stmt.span;
+                if(arg)
+                    call->arguments.push_back(arg);
+                return call;
+            };
+            const auto makeNot = [&](Expr* const arg) -> Expr*{
+                Expr* expr = AllocateAstNode<Expr>(m_arena);
+                expr->kind = ExprKind::Unary;
+                expr->op = TokenType::Bang;
+                expr->text = "!";
+                expr->lhs = arg;
+                expr->span = stmt.span;
+                return expr;
+            };
+            const auto makeAnd = [&](Expr* const lhs, Expr* const rhs) -> Expr*{
+                Expr* expr = AllocateAstNode<Expr>(m_arena);
+                expr->kind = ExprKind::Binary;
+                expr->op = TokenType::AmpersandAmpersand;
+                expr->text = "&&";
+                expr->lhs = lhs;
+                expr->rhs = rhs;
+                expr->span = stmt.span;
+                return expr;
+            };
 
             for(const ScalarWriteBackPlan& sp : scalarPlans){
                 if(!sp.isPureReduction)
@@ -4368,20 +4398,9 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         return elemIdx;
                     };
                     if(!usePortableF32Cas){
-                        Expr* recv = AllocateAstNode<Expr>(m_arena);
-                        recv->kind = ExprKind::Identifier;
-                        recv->text = sp.scalarBufName;
-                        recv->span = stmt.span;
-
-                        Expr* mem = AllocateAstNode<Expr>(m_arena);
-                        mem->kind = ExprKind::MemberAccess;
-                        mem->lhs = recv;
-                        mem->text = atomicMethod;
-                        mem->span = stmt.span;
-
                         Expr* call = AllocateAstNode<Expr>(m_arena);
                         call->kind = ExprKind::Call;
-                        call->lhs = mem;
+                        call->lhs = makeMember(sp.scalarBufName, atomicMethod);
                         call->span = stmt.span;
                         call->arguments.push_back(makeIdxLit());
                         call->arguments.push_back(valExpr);
@@ -4393,27 +4412,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         return es;
                     }
 
-                    const auto makeIdent = [&](const MStringView name) -> Expr*{
-                        Expr* id = AllocateAstNode<Expr>(m_arena);
-                        id->kind = ExprKind::Identifier;
-                        id->text = name;
-                        id->span = stmt.span;
-                        return id;
-                    };
-                    const auto makeF32Type = [&]() -> TypeRef*{
-                        TypeRef* tr = AllocateAstNode<TypeRef>(m_arena);
-                        tr->name = "f32";
-                        tr->span = stmt.span;
-                        return tr;
-                    };
-                    const auto makeAsUIntCall = [&](const MStringView varName) -> Expr*{
-                        Expr* call = AllocateAstNode<Expr>(m_arena);
-                        call->kind = ExprKind::Call;
-                        call->lhs = makeIdent("AsUInt");
-                        call->span = stmt.span;
-                        call->arguments.push_back(makeIdent(varName));
-                        return call;
-                    };
                     const auto makeBreakIf = [&](Expr* const condExpr) -> Stmt*{
                         Stmt* brk = AllocateAstNode<Stmt>(m_arena);
                         brk->kind = StmtKind::Break;
@@ -4427,13 +4425,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         return ifSt;
                     };
 
-                    Stmt* valDecl = AllocateAstNode<Stmt>(m_arena);
-                    valDecl->kind = StmtKind::VarDecl;
-                    valDecl->isConst = true;
-                    valDecl->varType = makeF32Type();
-                    valDecl->name = "__adhd_cas_val";
-                    valDecl->expr = valExpr;
-                    valDecl->span = stmt.span;
+                    Stmt* valDecl = makeDecl("__adhd_cas_val", makeType("f32"), valExpr, true);
 
                     Expr* bufLoad = AllocateAstNode<Expr>(m_arena);
                     bufLoad->kind = ExprKind::Index;
@@ -4441,13 +4433,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     bufLoad->rhs = makeIdxLit();
                     bufLoad->span = stmt.span;
 
-                    Stmt* curDecl = AllocateAstNode<Stmt>(m_arena);
-                    curDecl->kind = StmtKind::VarDecl;
-                    curDecl->isConst = false;
-                    curDecl->varType = makeF32Type();
-                    curDecl->name = "__adhd_cas_cur";
-                    curDecl->expr = bufLoad;
-                    curDecl->span = stmt.span;
+                    Stmt* curDecl = makeDecl("__adhd_cas_cur", makeType("f32"), bufLoad, false);
 
                     Stmt* casLoop = AllocateAstNode<Stmt>(m_arena);
                     casLoop->kind = StmtKind::ForIndex;
@@ -4463,13 +4449,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         addExpr->rhs = makeIdent("__adhd_cas_val");
                         addExpr->span = stmt.span;
 
-                        Stmt* nextDecl = AllocateAstNode<Stmt>(m_arena);
-                        nextDecl->kind = StmtKind::VarDecl;
-                        nextDecl->isConst = true;
-                        nextDecl->varType = makeF32Type();
-                        nextDecl->name = "__adhd_cas_next";
-                        nextDecl->expr = addExpr;
-                        nextDecl->span = stmt.span;
+                        Stmt* nextDecl = makeDecl("__adhd_cas_next", makeType("f32"), addExpr, true);
                         casLoop->statements.push_back(nextDecl);
 
                         nextArg = makeIdent("__adhd_cas_next");
@@ -4484,46 +4464,27 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         cmpExpr->rhs = makeIdent("__adhd_cas_cur");
                         cmpExpr->span = stmt.span;
 
-                        Expr* notCmp = AllocateAstNode<Expr>(m_arena);
-                        notCmp->kind = ExprKind::Unary;
-                        notCmp->op = TokenType::Bang;
-                        notCmp->text = "!";
-                        notCmp->lhs = cmpExpr;
-                        notCmp->span = stmt.span;
-
-                        casLoop->statements.push_back(makeBreakIf(notCmp));
+                        casLoop->statements.push_back(makeBreakIf(makeNot(cmpExpr)));
                         nextArg = makeIdent("__adhd_cas_val");
                     }
 
-                    Expr* casMem = AllocateAstNode<Expr>(m_arena);
-                    casMem->kind = ExprKind::MemberAccess;
-                    casMem->lhs = makeIdent(sp.scalarBufName);
-                    casMem->text = "atomicCompareExchange";
-                    casMem->span = stmt.span;
-
                     Expr* casCall = AllocateAstNode<Expr>(m_arena);
                     casCall->kind = ExprKind::Call;
-                    casCall->lhs = casMem;
+                    casCall->lhs = makeMember(sp.scalarBufName, "atomicCompareExchange");
                     casCall->span = stmt.span;
                     casCall->arguments.push_back(makeIdxLit());
                     casCall->arguments.push_back(makeIdent("__adhd_cas_cur"));
                     casCall->arguments.push_back(nextArg);
 
-                    Stmt* prevDecl = AllocateAstNode<Stmt>(m_arena);
-                    prevDecl->kind = StmtKind::VarDecl;
-                    prevDecl->isConst = true;
-                    prevDecl->varType = makeF32Type();
-                    prevDecl->name = "__adhd_cas_prev";
-                    prevDecl->expr = casCall;
-                    prevDecl->span = stmt.span;
+                    Stmt* prevDecl = makeDecl("__adhd_cas_prev", makeType("f32"), casCall, true);
                     casLoop->statements.push_back(prevDecl);
 
                     Expr* bitEq = AllocateAstNode<Expr>(m_arena);
                     bitEq->kind = ExprKind::Binary;
                     bitEq->op = TokenType::EqualEqual;
                     bitEq->text = "==";
-                    bitEq->lhs = makeAsUIntCall("__adhd_cas_prev");
-                    bitEq->rhs = makeAsUIntCall("__adhd_cas_cur");
+                    bitEq->lhs = makeCall("AsUInt", makeIdent("__adhd_cas_prev"));
+                    bitEq->rhs = makeCall("AsUInt", makeIdent("__adhd_cas_cur"));
                     bitEq->span = stmt.span;
                     casLoop->statements.push_back(makeBreakIf(bitEq));
 
@@ -4550,325 +4511,55 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     return block;
                 };
 
+                Stmt* ifStmt = AllocateAstNode<Stmt>(m_arena);
+                ifStmt->kind = StmtKind::If;
+                ifStmt->span = stmt.span;
+                Expr* hasRef = makeIdent(sp.redHasName);
                 if(sp.elemBase == "b8"){
-                    Expr* hasRef = AllocateAstNode<Expr>(m_arena);
-                    hasRef->kind = ExprKind::Identifier;
-                    hasRef->text = sp.redHasName;
-                    hasRef->span = stmt.span;
-
-                    Expr* accRef = AllocateAstNode<Expr>(m_arena);
-                    accRef->kind = ExprKind::Identifier;
-                    accRef->text = sp.redVarName;
-                    accRef->span = stmt.span;
-
-                    Expr* waveCondArg = nullptr;
-                    Expr* writeMaskLit = AllocateAstNode<Expr>(m_arena);
-                    writeMaskLit->kind = ExprKind::IntegerLiteral;
-                    writeMaskLit->span = stmt.span;
-                    if(sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::LogicalOr){
-                        Expr* bothTrue = AllocateAstNode<Expr>(m_arena);
-                        bothTrue->kind = ExprKind::Binary;
-                        bothTrue->op = TokenType::AmpersandAmpersand;
-                        bothTrue->text = "&&";
-                        bothTrue->lhs = hasRef;
-                        bothTrue->rhs = accRef;
-                        bothTrue->span = stmt.span;
-                        waveCondArg = bothTrue;
-                        writeMaskLit->text = "1u";
-                    }
-                    else{
-                        Expr* notAcc = AllocateAstNode<Expr>(m_arena);
-                        notAcc->kind = ExprKind::Unary;
-                        notAcc->op = TokenType::Bang;
-                        notAcc->text = "!";
-                        notAcc->lhs = accRef;
-                        notAcc->span = stmt.span;
-
-                        Expr* falsified = AllocateAstNode<Expr>(m_arena);
-                        falsified->kind = ExprKind::Binary;
-                        falsified->op = TokenType::AmpersandAmpersand;
-                        falsified->text = "&&";
-                        falsified->lhs = hasRef;
-                        falsified->rhs = notAcc;
-                        falsified->span = stmt.span;
-                        waveCondArg = falsified;
-                        writeMaskLit->text = "0u";
-                    }
-
-                    Expr* waveAnyId = AllocateAstNode<Expr>(m_arena);
-                    waveAnyId->kind = ExprKind::Identifier;
-                    waveAnyId->text = "WaveActiveAnyTrue";
-                    waveAnyId->span = stmt.span;
-
-                    Expr* waveAnyCall = AllocateAstNode<Expr>(m_arena);
-                    waveAnyCall->kind = ExprKind::Call;
-                    waveAnyCall->lhs = waveAnyId;
-                    waveAnyCall->span = stmt.span;
-                    waveAnyCall->arguments.push_back(waveCondArg);
-
-                    Expr* firstLaneId = AllocateAstNode<Expr>(m_arena);
-                    firstLaneId->kind = ExprKind::Identifier;
-                    firstLaneId->text = "WaveIsFirstLane";
-                    firstLaneId->span = stmt.span;
-
-                    Expr* firstLaneCall = AllocateAstNode<Expr>(m_arena);
-                    firstLaneCall->kind = ExprKind::Call;
-                    firstLaneCall->lhs = firstLaneId;
-                    firstLaneCall->span = stmt.span;
-
-                    Expr* condAnd = AllocateAstNode<Expr>(m_arena);
-                    condAnd->kind = ExprKind::Binary;
-                    condAnd->op = TokenType::AmpersandAmpersand;
-                    condAnd->text = "&&";
-                    condAnd->lhs = waveAnyCall;
-                    condAnd->rhs = firstLaneCall;
-                    condAnd->span = stmt.span;
-
-                    Stmt* ifStmt = AllocateAstNode<Stmt>(m_arena);
-                    ifStmt->kind = StmtKind::If;
-                    ifStmt->condition = condAnd;
-                    ifStmt->statements.push_back(makeAtomicEpStmt(0u, writeMaskLit));
-                    ifStmt->span = stmt.span;
-                    stmt.statements.push_back(ifStmt);
+                    const b8 isOr = sp.reductionKind == __hidden_adhd_adhd_stmt::GpuForReductionKind::LogicalOr;
+                    Expr* acc = makeIdent(sp.redVarName);
+                    Expr* any = makeCall("WaveActiveAnyTrue", makeAnd(hasRef, isOr ? acc : makeNot(acc)));
+                    ifStmt->condition = makeAnd(any, makeCall("WaveIsFirstLane"));
+                    Expr* mask = __hidden_adhd_adhd_stmt::MakeTypedScalarLiteralExpr(m_arena, isOr ? "1u" : "0u", stmt.span);
+                    ifStmt->statements.push_back(makeAtomicEpStmt(0u, mask));
                 }
-                else if(sp.vectorLanes > 0u){
-                    static constexpr MStringView s_VecCompNames[4u] = { "x", "y", "z", "w" };
-                    const b8 useWave = __hidden_adhd_adhd_stmt::SupportsWaveReduction(sp.vectorLaneBase, sp.reductionKind);
-                    Expr* hasRef = AllocateAstNode<Expr>(m_arena);
-                    hasRef->kind = ExprKind::Identifier;
-                    hasRef->text = sp.redHasName;
-                    hasRef->span = stmt.span;
-
-                    Stmt* ifStmt = AllocateAstNode<Stmt>(m_arena);
-                    ifStmt->kind = StmtKind::If;
-                    ifStmt->span = stmt.span;
+                else{
+                    const auto declareWave = [&](const MString& name, TypeRef* const type, Expr* const value) -> Expr*{
+                        const MStringView id = InternArenaString(m_arena, MStringView(name.data(), name.size()));
+                        stmt.statements.push_back(makeDecl(id, type, value, true));
+                        return makeIdent(id);
+                    };
+                    const b8 useWave = __hidden_adhd_adhd_stmt::SupportsWaveReduction(atomicElemBase, sp.reductionKind);
                     if(useWave){
-                        MString anyVarStr("__adhd_red_any_", m_arena);
-                        anyVarStr.append(sp.varName.data(), sp.varName.size());
-                        const MStringView anyVarName = InternArenaString(m_arena, MStringView(anyVarStr.data(), anyVarStr.size()));
-
-                        Expr* waveAnyId = AllocateAstNode<Expr>(m_arena);
-                        waveAnyId->kind = ExprKind::Identifier;
-                        waveAnyId->text = "WaveActiveAnyTrue";
-                        waveAnyId->span = stmt.span;
-
-                        Expr* waveAnyCall = AllocateAstNode<Expr>(m_arena);
-                        waveAnyCall->kind = ExprKind::Call;
-                        waveAnyCall->lhs = waveAnyId;
-                        waveAnyCall->span = stmt.span;
-                        waveAnyCall->arguments.push_back(hasRef);
-
-                        TypeRef* b8Type = AllocateAstNode<TypeRef>(m_arena);
-                        b8Type->name = "b8";
-                        b8Type->span = stmt.span;
-
-                        Stmt* anyDecl = AllocateAstNode<Stmt>(m_arena);
-                        anyDecl->kind = StmtKind::VarDecl;
-                        anyDecl->isConst = true;
-                        anyDecl->varType = b8Type;
-                        anyDecl->name = anyVarName;
-                        anyDecl->expr = waveAnyCall;
-                        anyDecl->span = stmt.span;
-                        stmt.statements.push_back(anyDecl);
-
-                        Expr* anyRef = AllocateAstNode<Expr>(m_arena);
-                        anyRef->kind = ExprKind::Identifier;
-                        anyRef->text = anyVarName;
-                        anyRef->span = stmt.span;
-
-                        Expr* firstLaneId = AllocateAstNode<Expr>(m_arena);
-                        firstLaneId->kind = ExprKind::Identifier;
-                        firstLaneId->text = "WaveIsFirstLane";
-                        firstLaneId->span = stmt.span;
-
-                        Expr* firstLaneCall = AllocateAstNode<Expr>(m_arena);
-                        firstLaneCall->kind = ExprKind::Call;
-                        firstLaneCall->lhs = firstLaneId;
-                        firstLaneCall->span = stmt.span;
-
-                        Expr* condAnd = AllocateAstNode<Expr>(m_arena);
-                        condAnd->kind = ExprKind::Binary;
-                        condAnd->op = TokenType::AmpersandAmpersand;
-                        condAnd->text = "&&";
-                        condAnd->lhs = anyRef;
-                        condAnd->rhs = firstLaneCall;
-                        condAnd->span = stmt.span;
-                        ifStmt->condition = condAnd;
+                        MString anyName("__adhd_red_any_", m_arena);
+                        anyName.append(sp.varName.data(), sp.varName.size());
+                        Expr* any = declareWave(anyName, makeType("b8"), makeCall("WaveActiveAnyTrue", hasRef));
+                        ifStmt->condition = makeAnd(any, makeCall("WaveIsFirstLane"));
                     }
                     else{
                         ifStmt->condition = hasRef;
                     }
 
-                    for(u8 lane = 0u; lane < sp.vectorLanes; ++lane){
-                        Expr* accRef = AllocateAstNode<Expr>(m_arena);
-                        accRef->kind = ExprKind::Identifier;
-                        accRef->text = sp.redVarName;
-                        accRef->span = stmt.span;
-
-                        Expr* laneMem = AllocateAstNode<Expr>(m_arena);
-                        laneMem->kind = ExprKind::MemberAccess;
-                        laneMem->lhs = accRef;
-                        laneMem->text = s_VecCompNames[lane];
-                        laneMem->span = stmt.span;
-
-                        Expr* atomicArg = laneMem;
+                    static constexpr MStringView s_VecCompNames[4u] = { "x", "y", "z", "w" };
+                    const b8 isVector = sp.vectorLanes > 0u;
+                    const u8 laneCount = isVector ? sp.vectorLanes : 1u;
+                    for(u8 lane = 0u; lane < laneCount; ++lane){
+                        Expr* arg = isVector ? makeMember(sp.redVarName, s_VecCompNames[lane]) : makeIdent(sp.redVarName);
                         if(useWave){
-                            Expr* waveOpId = AllocateAstNode<Expr>(m_arena);
-                            waveOpId->kind = ExprKind::Identifier;
-                            waveOpId->text = __hidden_adhd_adhd_stmt::ReductionWaveBuiltinName(sp.reductionKind);
-                            waveOpId->span = stmt.span;
-
-                            Expr* waveOpCall = AllocateAstNode<Expr>(m_arena);
-                            waveOpCall->kind = ExprKind::Call;
-                            waveOpCall->lhs = waveOpId;
-                            waveOpCall->span = stmt.span;
-                            waveOpCall->arguments.push_back(laneMem);
-
-                            MString waveLaneStr("__adhd_red_wave_", m_arena);
-                            waveLaneStr.append(sp.varName.data(), sp.varName.size());
-                            waveLaneStr.push_back('_');
-                            AppendUnsignedDecimal(waveLaneStr, lane);
-                            const MStringView waveLaneName = InternArenaString(m_arena, MStringView(waveLaneStr.data(), waveLaneStr.size()));
-
-                            TypeRef* laneType = AllocateAstNode<TypeRef>(m_arena);
-                            laneType->name = sp.vectorLaneBase;
-                            laneType->span = stmt.span;
-
-                            Stmt* waveLaneDecl = AllocateAstNode<Stmt>(m_arena);
-                            waveLaneDecl->kind = StmtKind::VarDecl;
-                            waveLaneDecl->isConst = true;
-                            waveLaneDecl->varType = laneType;
-                            waveLaneDecl->name = waveLaneName;
-                            waveLaneDecl->expr = waveOpCall;
-                            waveLaneDecl->span = stmt.span;
-                            stmt.statements.push_back(waveLaneDecl);
-
-                            Expr* waveLaneRef = AllocateAstNode<Expr>(m_arena);
-                            waveLaneRef->kind = ExprKind::Identifier;
-                            waveLaneRef->text = waveLaneName;
-                            waveLaneRef->span = stmt.span;
-                            atomicArg = waveLaneRef;
+                            MString waveName("__adhd_red_wave_", m_arena);
+                            waveName.append(sp.varName.data(), sp.varName.size());
+                            if(isVector){
+                                waveName.push_back('_');
+                                AppendUnsignedDecimal(waveName, lane);
+                            }
+                            TypeRef* type = isVector ? makeType(sp.vectorLaneBase) : sp.elemType;
+                            Expr* wave = makeCall(__hidden_adhd_adhd_stmt::ReductionWaveBuiltinName(sp.reductionKind), arg);
+                            arg = declareWave(waveName, type, wave);
                         }
-                        ifStmt->statements.push_back(makeAtomicEpStmt(lane, atomicArg));
+                        ifStmt->statements.push_back(makeAtomicEpStmt(lane, arg));
                     }
-                    stmt.statements.push_back(ifStmt);
                 }
-                else if(__hidden_adhd_adhd_stmt::SupportsWaveReduction(sp.elemBase, sp.reductionKind)){
-                    MString anyVarStr("__adhd_red_any_", m_arena);
-                    anyVarStr.append(sp.varName.data(), sp.varName.size());
-                    const MStringView anyVarName = InternArenaString(m_arena, MStringView(anyVarStr.data(), anyVarStr.size()));
-
-                    MString waveVarStr("__adhd_red_wave_", m_arena);
-                    waveVarStr.append(sp.varName.data(), sp.varName.size());
-                    const MStringView waveVarName = InternArenaString(m_arena, MStringView(waveVarStr.data(), waveVarStr.size()));
-
-                    Expr* hasRef = AllocateAstNode<Expr>(m_arena);
-                    hasRef->kind = ExprKind::Identifier;
-                    hasRef->text = sp.redHasName;
-                    hasRef->span = stmt.span;
-
-                    Expr* waveAnyId = AllocateAstNode<Expr>(m_arena);
-                    waveAnyId->kind = ExprKind::Identifier;
-                    waveAnyId->text = "WaveActiveAnyTrue";
-                    waveAnyId->span = stmt.span;
-
-                    Expr* waveAnyCall = AllocateAstNode<Expr>(m_arena);
-                    waveAnyCall->kind = ExprKind::Call;
-                    waveAnyCall->lhs = waveAnyId;
-                    waveAnyCall->span = stmt.span;
-                    waveAnyCall->arguments.push_back(hasRef);
-
-                    TypeRef* b8Type = AllocateAstNode<TypeRef>(m_arena);
-                    b8Type->name = "b8";
-                    b8Type->span = stmt.span;
-
-                    Stmt* anyDecl = AllocateAstNode<Stmt>(m_arena);
-                    anyDecl->kind = StmtKind::VarDecl;
-                    anyDecl->isConst = true;
-                    anyDecl->varType = b8Type;
-                    anyDecl->name = anyVarName;
-                    anyDecl->expr = waveAnyCall;
-                    anyDecl->span = stmt.span;
-                    stmt.statements.push_back(anyDecl);
-
-                    Expr* accRef = AllocateAstNode<Expr>(m_arena);
-                    accRef->kind = ExprKind::Identifier;
-                    accRef->text = sp.redVarName;
-                    accRef->span = stmt.span;
-
-                    Expr* waveOpId = AllocateAstNode<Expr>(m_arena);
-                    waveOpId->kind = ExprKind::Identifier;
-                    waveOpId->text = __hidden_adhd_adhd_stmt::ReductionWaveBuiltinName(sp.reductionKind);
-                    waveOpId->span = stmt.span;
-
-                    Expr* waveOpCall = AllocateAstNode<Expr>(m_arena);
-                    waveOpCall->kind = ExprKind::Call;
-                    waveOpCall->lhs = waveOpId;
-                    waveOpCall->span = stmt.span;
-                    waveOpCall->arguments.push_back(accRef);
-
-                    Stmt* waveDecl = AllocateAstNode<Stmt>(m_arena);
-                    waveDecl->kind = StmtKind::VarDecl;
-                    waveDecl->isConst = true;
-                    waveDecl->varType = sp.elemType;
-                    waveDecl->name = waveVarName;
-                    waveDecl->expr = waveOpCall;
-                    waveDecl->span = stmt.span;
-                    stmt.statements.push_back(waveDecl);
-
-                    Expr* anyRef = AllocateAstNode<Expr>(m_arena);
-                    anyRef->kind = ExprKind::Identifier;
-                    anyRef->text = anyVarName;
-                    anyRef->span = stmt.span;
-
-                    Expr* firstLaneId = AllocateAstNode<Expr>(m_arena);
-                    firstLaneId->kind = ExprKind::Identifier;
-                    firstLaneId->text = "WaveIsFirstLane";
-                    firstLaneId->span = stmt.span;
-
-                    Expr* firstLaneCall = AllocateAstNode<Expr>(m_arena);
-                    firstLaneCall->kind = ExprKind::Call;
-                    firstLaneCall->lhs = firstLaneId;
-                    firstLaneCall->span = stmt.span;
-
-                    Expr* condAnd = AllocateAstNode<Expr>(m_arena);
-                    condAnd->kind = ExprKind::Binary;
-                    condAnd->op = TokenType::AmpersandAmpersand;
-                    condAnd->text = "&&";
-                    condAnd->lhs = anyRef;
-                    condAnd->rhs = firstLaneCall;
-                    condAnd->span = stmt.span;
-
-                    Expr* waveRef = AllocateAstNode<Expr>(m_arena);
-                    waveRef->kind = ExprKind::Identifier;
-                    waveRef->text = waveVarName;
-                    waveRef->span = stmt.span;
-
-                    Stmt* ifStmt = AllocateAstNode<Stmt>(m_arena);
-                    ifStmt->kind = StmtKind::If;
-                    ifStmt->condition = condAnd;
-                    ifStmt->statements.push_back(makeAtomicEpStmt(0u, waveRef));
-                    ifStmt->span = stmt.span;
-                    stmt.statements.push_back(ifStmt);
-                }
-                else{
-                    Expr* hasRef = AllocateAstNode<Expr>(m_arena);
-                    hasRef->kind = ExprKind::Identifier;
-                    hasRef->text = sp.redHasName;
-                    hasRef->span = stmt.span;
-
-                    Expr* accRef = AllocateAstNode<Expr>(m_arena);
-                    accRef->kind = ExprKind::Identifier;
-                    accRef->text = sp.redVarName;
-                    accRef->span = stmt.span;
-
-                    Stmt* ifStmt = AllocateAstNode<Stmt>(m_arena);
-                    ifStmt->kind = StmtKind::If;
-                    ifStmt->condition = hasRef;
-                    ifStmt->statements.push_back(makeAtomicEpStmt(0u, accRef));
-                    ifStmt->span = stmt.span;
-                    stmt.statements.push_back(ifStmt);
-                }
+                stmt.statements.push_back(ifStmt);
             }
         }
         else{
@@ -4989,14 +4680,12 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         }
 
         if(stmt.hasGpuCpuThreshold && kernel->templateParams.empty()){
-            m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
+            queueCpuRunCheck(
                 stmt.span,
                 kernel,
                 nullptr,
-                {},
-                MVector<TypeArg>(m_arena),
                 "'[cpu_threshold(...)]' on 'gpu_for' body uses shader-only constructs and cannot execute on CPU"
-            });
+            );
         }
 
         stmt.synthesizedGpuKernel = kernel;

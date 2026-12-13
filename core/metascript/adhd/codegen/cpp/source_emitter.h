@@ -94,47 +94,6 @@ public:
         };
     };
     [[nodiscard]] static CpuAtomicOp::Enum TryClassifyCpuAtomicOp(MStringView opName)noexcept;
-    [[nodiscard]] static constexpr MStringView CpuTextureCppTypePrefix(const GpuHandleKind::Enum hk)noexcept{
-        if(hk == GpuHandleKind::Texture1D || hk == GpuHandleKind::RWTexture1D)
-            return "::GpuCpuTexture1D<";
-        if(hk == GpuHandleKind::Texture2DMS)
-            return "::GpuCpuTexture2DMS<";
-        if(hk == GpuHandleKind::Texture3D || hk == GpuHandleKind::RWTexture3D)
-            return "::GpuCpuTexture3D<";
-        if(hk == GpuHandleKind::Texture2DArray || hk == GpuHandleKind::RWTexture2DArray)
-            return "::GpuCpuTexture2DArray<";
-        if(hk == GpuHandleKind::TextureCube)
-            return "::GpuCpuTextureCube<";
-        if(hk == GpuHandleKind::TextureCubeArray)
-            return "::GpuCpuTextureCubeArray<";
-        return "::GpuCpuTexture2D<";
-    }
-    [[nodiscard]] static constexpr b8 IsReadOnlyGpuTextureKind(const GpuHandleKind::Enum hk)noexcept{
-        return
-            hk == GpuHandleKind::Texture1D
-            || hk == GpuHandleKind::Texture2D
-            || hk == GpuHandleKind::Texture3D
-            || hk == GpuHandleKind::Texture2DArray
-            || hk == GpuHandleKind::Texture2DMS
-            || hk == GpuHandleKind::TextureCube
-            || hk == GpuHandleKind::TextureCubeArray
-        ;
-    }
-    [[nodiscard]] static constexpr MStringView CpuBindlessTextureResolverName(const GpuHandleKind::Enum hk)noexcept{
-        if(hk == GpuHandleKind::Texture1D || hk == GpuHandleKind::RWTexture1D)
-            return "resolveTexture1D<";
-        if(hk == GpuHandleKind::Texture2DMS)
-            return "resolveTexture2DMS<";
-        if(hk == GpuHandleKind::Texture3D || hk == GpuHandleKind::RWTexture3D)
-            return "resolveTexture3D<";
-        if(hk == GpuHandleKind::Texture2DArray || hk == GpuHandleKind::RWTexture2DArray)
-            return "resolveTexture2DArray<";
-        if(hk == GpuHandleKind::TextureCube)
-            return "resolveTextureCube<";
-        if(hk == GpuHandleKind::TextureCubeArray)
-            return "resolveTextureCubeArray<";
-        return "resolveTexture2D<";
-    }
     struct ActiveGpuComputeScopeEntry final{
         const Stmt* localDecl = nullptr;
         const FieldDecl* fieldDecl = nullptr;
@@ -151,8 +110,15 @@ public:
         MStringView allowMutCond,
         MStringView isParallelExpr
     )const;
-    void emitCpuMirrorToHandleExprCpp(
+    enum class CpuHandleSource : u8{
+        Mirror,
+        Slot,
+    };
+    void emitCpuQualifiedElementCpp(MString& out, const TypeRef& elemType, MStringView allowMutCond)const;
+    void emitCpuTextureTypeCpp(MString& out, GpuHandleKind::Enum kind, const TypeRef& elemType, b8 resolver = false)const;
+    void emitCpuHandleValueCpp(
         MString& out,
+        CpuHandleSource source,
         const TypeRef& tr,
         MStringView allowMutCond,
         MStringView srcExpr,

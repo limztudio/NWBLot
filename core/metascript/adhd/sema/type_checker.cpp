@@ -731,92 +731,8 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
             ok = false;
     }
 
-    {
-        MVector<const ClassDecl*> visitingPipelines(m_arena);
-        for(ClassDecl* classDecl : unit.classes){
-            if(!classDecl || !classDecl->isGpuPipeline || classDecl->isExtern || !classDecl->templateParams.empty())
-                continue;
-            if(classDecl->borrowedStages.empty())
-                continue;
-            m_recordGlobalHeaders = !classDecl->isImported;
-            if(!resolveGpuPipelineBorrowedStages(*classDecl, errors, visitingPipelines))
-                ok = false;
-        }
-    }
-
-    if(!checkGpuTemplateInstantiations(unit, errors))
+    if(!prepareGpuDeclarations(unit, true, errors))
         ok = false;
-
-    for(const ClassDecl* cls : unit.classes){
-        if(!cls || !cls->isGpuPipeline)
-            continue;
-        MVector<const Stmt*> sc(m_arena);
-        GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(nullptr, cls, m_symbols, m_arena, sc);
-        if(!sc.empty()){
-            m_symbols.registerGpuSpecConstantsClass(
-                cls->name,
-                cls->name,
-                cls->cppNamespace,
-                cls->isImported,
-                cls->requiredHeader,
-                Span<const Stmt* const>(sc.data(), sc.size()),
-                Span<const TemplateParamDecl>(cls->templateParams.data(), cls->templateParams.size())
-            );
-        }
-    }
-    for(const MethodDecl* fn : unit.freeFunctions){
-        if(!fn || !fn->isGpuKernel)
-            continue;
-        MVector<const Stmt*> sc(m_arena);
-        GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(fn, nullptr, m_symbols, m_arena, sc);
-        if(!sc.empty()){
-            MString kernelStructBuf(m_arena);
-            kernelStructBuf.append(fn->name.data(), fn->name.size()).append("GpuKernel");
-            m_symbols.registerGpuSpecConstantsClass(
-                fn->name,
-                InternArenaString(m_arena, MStringView(kernelStructBuf.data(), kernelStructBuf.size())),
-                fn->cppNamespace,
-                fn->isImported,
-                fn->requiredHeader,
-                Span<const Stmt* const>(sc.data(), sc.size()),
-                Span<const TemplateParamDecl>(fn->templateParams.data(), fn->templateParams.size())
-            );
-        }
-    }
-    for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
-        if(!inst)
-            continue;
-        MVector<const Stmt*> sc(m_arena);
-        GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(inst->concreteKernel, inst->concretePipeline, m_symbols, m_arena, sc);
-        if(sc.empty())
-            continue;
-        if(inst->concretePipeline){
-            const ClassDecl* const tplPipe = inst->templatePipeline ? inst->templatePipeline : inst->concretePipeline;
-            m_symbols.registerGpuSpecConstantsClass(
-                inst->targetName,
-                inst->targetName,
-                tplPipe->cppNamespace,
-                tplPipe->isImported,
-                tplPipe->requiredHeader,
-                Span<const Stmt* const>(sc.data(), sc.size()),
-                Span<const TemplateParamDecl>(tplPipe->templateParams.data(), tplPipe->templateParams.size())
-            );
-        }
-        else if(inst->concreteKernel){
-            const MethodDecl* const tplKern = inst->templateKernel ? inst->templateKernel : inst->concreteKernel;
-            MString kernelStructBuf(m_arena);
-            kernelStructBuf.append(inst->targetName.data(), inst->targetName.size()).append("GpuKernel");
-            m_symbols.registerGpuSpecConstantsClass(
-                inst->targetName,
-                InternArenaString(m_arena, MStringView(kernelStructBuf.data(), kernelStructBuf.size())),
-                tplKern->cppNamespace,
-                tplKern->isImported,
-                tplKern->requiredHeader,
-                Span<const Stmt* const>(sc.data(), sc.size()),
-                Span<const TemplateParamDecl>(tplKern->templateParams.data(), tplKern->templateParams.size())
-            );
-        }
-    }
 
     for(ClassDecl* classDecl : unit.classes){
         m_recordGlobalHeaders = !classDecl->isImported && !classDecl->isExtern;
@@ -831,30 +747,16 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
                 else if(classDecl->gpuCpuThresholdExpr){
                     MethodDecl dummyCtx(m_arena);
                     dummyCtx.templateParams = classDecl->templateParams;
-                    if(!checkExpr(classDecl, {}, false, dummyCtx, *classDecl->gpuCpuThresholdExpr, errors))
+                    if(!checkCpuThresholdExpr(classDecl, dummyCtx, *classDecl->gpuCpuThresholdExpr, errors))
                         ok = false;
-                    const MStringView tBase = inferExprBaseType(classDecl, &dummyCtx, *classDecl->gpuCpuThresholdExpr, {});
-                    if(!tBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(tBase)){
-                        reportError(errors, classDecl->gpuCpuThresholdExpr->span, "'[cpu_threshold(...)]' value must be an integer scalar");
-                        ok = false;
-                    }
-                    else if(!HasDependentConstTemplateParam(classDecl->gpuCpuThresholdExpr, classDecl, nullptr)){
-                        i64 evalVal = 0;
-                        if(!TryEvaluateExprConstant(classDecl->gpuCpuThresholdExpr, m_symbols, 0u, nullptr, evalVal) || evalVal < 0){
-                            reportError(errors, classDecl->gpuCpuThresholdExpr->span, "'[cpu_threshold(...)]' on '[gpu_pipeline]' must evaluate to a non-negative integer constant");
-                            ok = false;
-                        }
-                    }
                 }
                 if(classDecl->templateParams.empty()){
-                    m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
+                    queueCpuRunCheck(
                         classDecl->gpuCpuThresholdExpr ? classDecl->gpuCpuThresholdExpr->span : classDecl->span,
                         nullptr,
                         classDecl,
-                        {},
-                        MVector<TypeArg>(m_arena),
                         "'[cpu_threshold(...)]' on '[gpu_pipeline]' compute stage uses shader-only intrinsics or unsupported resource types and cannot execute on CPU"
-                    });
+                    );
                 }
             }
             for(MethodDecl* m : classDecl->methods){
@@ -878,31 +780,15 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
         if(!checkCallableSignature(nullptr, *fn, errors))
             ok = false;
         if(fn->isGpuKernel && fn->hasGpuCpuThreshold){
-            if(fn->gpuCpuThresholdExpr){
-                if(!checkExpr(nullptr, {}, false, *fn, *fn->gpuCpuThresholdExpr, errors))
-                    ok = false;
-                const MStringView tBase = inferExprBaseType(nullptr, fn, *fn->gpuCpuThresholdExpr, {});
-                if(!tBase.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(tBase)){
-                    reportError(errors, fn->gpuCpuThresholdExpr->span, "'[cpu_threshold(...)]' value must be an integer scalar");
-                    ok = false;
-                }
-                else if(!HasDependentConstTemplateParam(fn->gpuCpuThresholdExpr, nullptr, fn)){
-                    i64 evalVal = 0;
-                    if(!TryEvaluateExprConstant(fn->gpuCpuThresholdExpr, m_symbols, 0u, nullptr, evalVal) || evalVal < 0){
-                        reportError(errors, fn->gpuCpuThresholdExpr->span, "'[cpu_threshold(...)]' on '[gpu_kernel]' must evaluate to a non-negative integer constant");
-                        ok = false;
-                    }
-                }
-            }
+            if(fn->gpuCpuThresholdExpr && !checkCpuThresholdExpr(nullptr, *fn, *fn->gpuCpuThresholdExpr, errors))
+                ok = false;
             if(fn->templateParams.empty()){
-                m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
+                queueCpuRunCheck(
                     fn->gpuCpuThresholdExpr ? fn->gpuCpuThresholdExpr->span : fn->span,
                     fn,
                     nullptr,
-                    {},
-                    MVector<TypeArg>(m_arena),
                     "'[cpu_threshold(...)]' on '[gpu_kernel]' uses shader-only intrinsics or unsupported resource types and cannot execute on CPU"
-                });
+                );
             }
         }
         if(!fn->hasBody){
@@ -1067,18 +953,12 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     m_recordGlobalHeaders = false;
 
     for(const PendingCpuRunCheck& chk : m_pendingCpuRunChecks){
-        const Span<const TypeArg> tmplArgsView(chk.tmplArgs.data(), chk.tmplArgs.size());
-        if(chk.kernel){
-            if(!GpuPartitionAnalyzer::SupportsCpuKernelRun(*chk.kernel, m_symbols, nullptr, chk.tmplParams, tmplArgsView)){
-                reportError(errors, chk.span, chk.errorMessage);
-                ok = false;
-            }
-        }
-        else if(chk.pipeline){
-            if(!GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*chk.pipeline, m_symbols, nullptr, chk.tmplParams, tmplArgsView)){
-                reportError(errors, chk.span, chk.errorMessage);
-                ok = false;
-            }
+        const b8 supported = chk.kernel
+            ? GpuPartitionAnalyzer::SupportsCpuKernelRun(*chk.kernel, m_symbols, nullptr, chk.tmplParams, chk.tmplArgs)
+            : GpuPartitionAnalyzer::SupportsCpuPipelineComputeRun(*chk.pipeline, m_symbols, nullptr, chk.tmplParams, chk.tmplArgs);
+        if(!supported){
+            reportError(errors, chk.span, chk.errorMessage);
+            ok = false;
         }
     }
 
@@ -1143,57 +1023,8 @@ b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, 
     m_checkedGpuInstantiations.clear();
     m_localResolvedGpuVirtualNames.clear();
 
-    {
-        MVector<const ClassDecl*> visitingPipelines(m_arena);
-        for(ClassDecl* classDecl : unit.classes){
-            if(!classDecl || !classDecl->isGpuPipeline || classDecl->isExtern || !classDecl->templateParams.empty())
-                continue;
-            if(classDecl->borrowedStages.empty())
-                continue;
-            if(!resolveGpuPipelineBorrowedStages(*classDecl, errors, visitingPipelines))
-                ok = false;
-        }
-    }
-
-    if(!checkGpuTemplateInstantiations(unit, errors))
+    if(!prepareGpuDeclarations(unit, false, errors))
         ok = false;
-
-    for(const ClassDecl* cls : unit.classes){
-        if(!cls || !cls->isGpuPipeline)
-            continue;
-        MVector<const Stmt*> sc(m_arena);
-        GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(nullptr, cls, m_symbols, m_arena, sc);
-        if(!sc.empty()){
-            m_symbols.registerGpuSpecConstantsClass(
-                cls->name,
-                cls->name,
-                cls->cppNamespace,
-                cls->isImported,
-                cls->requiredHeader,
-                Span<const Stmt* const>(sc.data(), sc.size()),
-                Span<const TemplateParamDecl>(cls->templateParams.data(), cls->templateParams.size())
-            );
-        }
-    }
-    for(const MethodDecl* fn : unit.freeFunctions){
-        if(!fn || !fn->isGpuKernel)
-            continue;
-        MVector<const Stmt*> sc(m_arena);
-        GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(fn, nullptr, m_symbols, m_arena, sc);
-        if(!sc.empty()){
-            MString kernelStructBuf(m_arena);
-            kernelStructBuf.append(fn->name.data(), fn->name.size()).append("GpuKernel");
-            m_symbols.registerGpuSpecConstantsClass(
-                fn->name,
-                InternArenaString(m_arena, MStringView(kernelStructBuf.data(), kernelStructBuf.size())),
-                fn->cppNamespace,
-                fn->isImported,
-                fn->requiredHeader,
-                Span<const Stmt* const>(sc.data(), sc.size()),
-                Span<const TemplateParamDecl>(fn->templateParams.data(), fn->templateParams.size())
-            );
-        }
-    }
 
     auto processCall = [&](
         const ClassDecl* ownerClass,
@@ -2966,6 +2797,89 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
     return ok;
 }
 
+void TypeChecker::queueCpuRunCheck(
+    const SourceSpan span,
+    const MethodDecl* kernel,
+    const ClassDecl* pipeline,
+    const MStringView errorMessage,
+    const Span<const TemplateParamDecl> templateParams,
+    const Span<const TypeArg> templateArgs
+){
+    MVector<TypeArg> args(m_arena);
+    args.reserve(templateArgs.size());
+    for(const TypeArg& arg : templateArgs)
+        args.push_back(arg);
+    m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{ span, kernel, pipeline, templateParams, Move(args), errorMessage });
+}
+
+b8 TypeChecker::checkCpuThresholdExpr(ClassDecl* pipeline, MethodDecl& context, Expr& threshold, MVector<ParseError>& errors){
+    const b8 ok = checkExpr(pipeline, {}, false, context, threshold, errors);
+    const MStringView base = inferExprBaseType(pipeline, &context, threshold, {});
+    if(!base.empty() && !BuiltinTypeSemantics::IsIntegerScalarType(base)){
+        reportError(errors, threshold.span, "'[cpu_threshold(...)]' value must be an integer scalar");
+        return false;
+    }
+    if(!HasDependentConstTemplateParam(&threshold, pipeline, pipeline ? nullptr : &context)){
+        i64 value = 0;
+        if(!TryEvaluateExprConstant(&threshold, m_symbols, 0u, nullptr, value) || value < 0){
+            reportError(errors, threshold.span, pipeline
+                ? "'[cpu_threshold(...)]' on '[gpu_pipeline]' must evaluate to a non-negative integer constant"
+                : "'[cpu_threshold(...)]' on '[gpu_kernel]' must evaluate to a non-negative integer constant");
+            return false;
+        }
+    }
+    return ok;
+}
+
+b8 TypeChecker::prepareGpuDeclarations(TranslationUnit& unit, const b8 fullCheck, MVector<ParseError>& errors){
+    b8 ok = true;
+    MVector<const ClassDecl*> visitingPipelines(m_arena);
+    for(ClassDecl* pipeline : unit.classes){
+        if(!pipeline || !pipeline->isGpuPipeline || pipeline->isExtern || !pipeline->templateParams.empty() || pipeline->borrowedStages.empty())
+            continue;
+        if(fullCheck)
+            m_recordGlobalHeaders = !pipeline->isImported;
+        if(!resolveGpuPipelineBorrowedStages(*pipeline, errors, visitingPipelines))
+            ok = false;
+    }
+
+    if(!checkGpuTemplateInstantiations(unit, errors))
+        ok = false;
+
+    const auto registerSpecConstants = [&](const MStringView name, const auto& source, const MethodDecl* kernel, const ClassDecl* pipeline){
+        MVector<const Stmt*> constants(m_arena);
+        GpuPartitionAnalyzer::CollectReferencedSpecConstDecls(kernel, pipeline, m_symbols, m_arena, constants);
+        if(constants.empty())
+            return;
+        MStringView structName = name;
+        if(kernel){
+            MString kernelName(m_arena);
+            kernelName.append(name.data(), name.size()).append("GpuKernel");
+            structName = InternArenaString(m_arena, MStringView(kernelName.data(), kernelName.size()));
+        }
+        m_symbols.registerGpuSpecConstantsClass(name, structName, source.cppNamespace, source.isImported, source.requiredHeader, constants, source.templateParams);
+    };
+    for(const ClassDecl* pipeline : unit.classes){
+        if(pipeline && pipeline->isGpuPipeline)
+            registerSpecConstants(pipeline->name, *pipeline, nullptr, pipeline);
+    }
+    for(const MethodDecl* kernel : unit.freeFunctions){
+        if(kernel && kernel->isGpuKernel)
+            registerSpecConstants(kernel->name, *kernel, kernel, nullptr);
+    }
+    if(fullCheck){
+        for(const GpuTemplateInstantiation* inst : unit.gpuTemplateInstantiations){
+            if(!inst)
+                continue;
+            if(inst->concretePipeline)
+                registerSpecConstants(inst->targetName, inst->templatePipeline ? *inst->templatePipeline : *inst->concretePipeline, nullptr, inst->concretePipeline);
+            else if(inst->concreteKernel)
+                registerSpecConstants(inst->targetName, inst->templateKernel ? *inst->templateKernel : *inst->concreteKernel, inst->concreteKernel, nullptr);
+        }
+    }
+    return ok;
+}
+
 b8 TypeChecker::checkGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors){
     b8 ok = true;
 
@@ -3101,26 +3015,28 @@ b8 TypeChecker::checkPendingGpuTemplateInstantiationBodies(TranslationUnit& unit
             progress = true;
             const b8 prevRecordHeaders = m_recordGlobalHeaders;
             m_recordGlobalHeaders = !inst->isImported;
+            const auto checkThreshold = [&](const Expr* threshold, const MethodDecl* kernel, const ClassDecl* pipeline, const auto* source){
+                i64 value = 0;
+                if(threshold && (!TryEvaluateExprConstant(threshold, m_symbols, 0u, nullptr, value) || value < 0)){
+                    reportError(errors, inst->span, kernel
+                        ? "'[cpu_threshold(...)]' on GPU kernel instantiation must evaluate to a non-negative integer constant"
+                        : "'[cpu_threshold(...)]' on GPU pipeline instantiation must evaluate to a non-negative integer constant");
+                    ok = false;
+                }
+                queueCpuRunCheck(
+                    inst->span, kernel, pipeline,
+                    kernel
+                        ? "'[cpu_threshold(...)]' on GPU kernel instantiation uses shader-only intrinsics or unsupported resource types and cannot execute on CPU"
+                        : "'[cpu_threshold(...)]' on GPU pipeline instantiation compute stage uses shader-only intrinsics or unsupported resource types and cannot execute on CPU",
+                    source ? Span<const TemplateParamDecl>(source->templateParams) : Span<const TemplateParamDecl>{},
+                    inst->templateArgs
+                );
+            };
             if(inst->concreteKernel){
                 if(!checkCallableSignature(nullptr, *inst->concreteKernel, errors))
                     ok = false;
-                if(!inst->isImported && inst->concreteKernel->hasGpuCpuThreshold){
-                    if(inst->concreteKernel->gpuCpuThresholdExpr){
-                        i64 evalVal = 0;
-                        if(!TryEvaluateExprConstant(inst->concreteKernel->gpuCpuThresholdExpr, m_symbols, 0u, nullptr, evalVal) || evalVal < 0){
-                            reportError(errors, inst->span, "'[cpu_threshold(...)]' on GPU kernel instantiation must evaluate to a non-negative integer constant");
-                            ok = false;
-                        }
-                    }
-                    m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
-                        inst->span,
-                        inst->concreteKernel,
-                        nullptr,
-                        inst->templateKernel ? Span<const TemplateParamDecl>(inst->templateKernel->templateParams.data(), inst->templateKernel->templateParams.size()) : Span<const TemplateParamDecl>{},
-                        [&](){ MVector<TypeArg> c(m_arena); for(const TypeArg& ta : inst->templateArgs) c.push_back(ta); return c; }(),
-                        "'[cpu_threshold(...)]' on GPU kernel instantiation uses shader-only intrinsics or unsupported resource types and cannot execute on CPU"
-                    });
-                }
+                if(!inst->isImported && inst->concreteKernel->hasGpuCpuThreshold)
+                    checkThreshold(inst->concreteKernel->gpuCpuThresholdExpr, inst->concreteKernel, nullptr, inst->templateKernel);
                 if(inst->concreteKernel->hasBody){
                     if(!m_parallelValidator.validateMethod(*inst->concreteKernel, errors))
                         ok = false;
@@ -3129,23 +3045,8 @@ b8 TypeChecker::checkPendingGpuTemplateInstantiationBodies(TranslationUnit& unit
                 }
             }
             if(inst->concretePipeline){
-                if(!inst->isImported && inst->concretePipeline->hasGpuCpuThreshold){
-                    if(inst->concretePipeline->gpuCpuThresholdExpr){
-                        i64 evalVal = 0;
-                        if(!TryEvaluateExprConstant(inst->concretePipeline->gpuCpuThresholdExpr, m_symbols, 0u, nullptr, evalVal) || evalVal < 0){
-                            reportError(errors, inst->span, "'[cpu_threshold(...)]' on GPU pipeline instantiation must evaluate to a non-negative integer constant");
-                            ok = false;
-                        }
-                    }
-                    m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
-                        inst->span,
-                        nullptr,
-                        inst->concretePipeline,
-                        inst->templatePipeline ? Span<const TemplateParamDecl>(inst->templatePipeline->templateParams.data(), inst->templatePipeline->templateParams.size()) : Span<const TemplateParamDecl>{},
-                        [&](){ MVector<TypeArg> c(m_arena); for(const TypeArg& ta : inst->templateArgs) c.push_back(ta); return c; }(),
-                        "'[cpu_threshold(...)]' on GPU pipeline instantiation compute stage uses shader-only intrinsics or unsupported resource types and cannot execute on CPU"
-                    });
-                }
+                if(!inst->isImported && inst->concretePipeline->hasGpuCpuThreshold)
+                    checkThreshold(inst->concretePipeline->gpuCpuThresholdExpr, nullptr, inst->concretePipeline, inst->templatePipeline);
                 for(MethodDecl* cm : inst->concretePipeline->methods){
                     if(!cm)
                         continue;

@@ -76,6 +76,16 @@ namespace GpuTextureElementCategory{
     };
 };
 
+struct GpuTextureTypeInfo{
+    GpuHandleKind::Enum readKind;
+    MStringView readType;
+    MStringView cpuType;
+    MStringView cpuResolver;
+    MStringView ownedType;
+    GpuHandleKind::Enum writeKind;
+    MStringView writeType;
+};
+
 struct SpecialBuiltinTypeInfo{
     SpecialBuiltinTypeKind::Enum kind;
     MStringView adhdName;
@@ -316,22 +326,47 @@ public:
     [[nodiscard]] static b8 IsReservedPrimitiveOrContainerTypeName(MStringView name)noexcept;
     [[nodiscard]] static b8 IsBuiltinTypeName(MStringView name)noexcept;
 
+    static constexpr GpuTextureTypeInfo s_GpuTextures[] = {
+        { GpuHandleKind::Texture2D, "GpuTexture2D", "GpuCpuTexture2D", "resolveTexture2D", "GpuOwnedDualTexture2D", GpuHandleKind::RWTexture2D, "GpuRWTexture2D" },
+        { GpuHandleKind::Texture3D, "GpuTexture3D", "GpuCpuTexture3D", "resolveTexture3D", "GpuOwnedDualTexture3D", GpuHandleKind::RWTexture3D, "GpuRWTexture3D" },
+        { GpuHandleKind::Texture2DArray, "GpuTexture2DArray", "GpuCpuTexture2DArray", "resolveTexture2DArray", "GpuOwnedDualTexture2DArray", GpuHandleKind::RWTexture2DArray, "GpuRWTexture2DArray" },
+        { GpuHandleKind::TextureCube, "GpuTextureCube", "GpuCpuTextureCube", "resolveTextureCube", "GpuOwnedDualTextureCube", GpuHandleKind::None, {} },
+        { GpuHandleKind::Texture1D, "GpuTexture1D", "GpuCpuTexture1D", "resolveTexture1D", {}, GpuHandleKind::RWTexture1D, "GpuRWTexture1D" },
+        { GpuHandleKind::Texture2DMS, "GpuTexture2DMS", "GpuCpuTexture2DMS", "resolveTexture2DMS", {}, GpuHandleKind::None, {} },
+        { GpuHandleKind::TextureCubeArray, "GpuTextureCubeArray", "GpuCpuTextureCubeArray", "resolveTextureCubeArray", {}, GpuHandleKind::None, {} },
+    };
+
+    [[nodiscard]] static constexpr const GpuTextureTypeInfo* FindGpuTexture(const GpuHandleKind::Enum kind)noexcept{
+        if(kind != GpuHandleKind::None){
+            for(const GpuTextureTypeInfo& texture : s_GpuTextures){
+                if(kind == texture.readKind || kind == texture.writeKind)
+                    return &texture;
+            }
+        }
+        return nullptr;
+    }
+
+    [[nodiscard]] static constexpr const GpuTextureTypeInfo* FindOwnedDualTexture(const MStringView name)noexcept{
+        if(!name.empty()){
+            for(const GpuTextureTypeInfo& texture : s_GpuTextures){
+                if(texture.ownedType == name)
+                    return &texture;
+            }
+        }
+        return nullptr;
+    }
+
     [[nodiscard]] static constexpr GpuHandleKind::Enum ClassifyGpuHandleType(const MStringView baseName)noexcept{
         if(baseName == "GpuSpan") return GpuHandleKind::Span;
         if(baseName == "GpuBuffer") return GpuHandleKind::Buffer;
         if(baseName == "GpuConstant") return GpuHandleKind::Constant;
-        if(baseName == "GpuTexture2D") return GpuHandleKind::Texture2D;
-        if(baseName == "GpuRWTexture2D") return GpuHandleKind::RWTexture2D;
-        if(baseName == "GpuTexture3D") return GpuHandleKind::Texture3D;
-        if(baseName == "GpuRWTexture3D") return GpuHandleKind::RWTexture3D;
         if(baseName == "GpuSampler") return GpuHandleKind::Sampler;
-        if(baseName == "GpuTexture2DArray") return GpuHandleKind::Texture2DArray;
-        if(baseName == "GpuRWTexture2DArray") return GpuHandleKind::RWTexture2DArray;
-        if(baseName == "GpuTextureCube") return GpuHandleKind::TextureCube;
-        if(baseName == "GpuTexture1D") return GpuHandleKind::Texture1D;
-        if(baseName == "GpuRWTexture1D") return GpuHandleKind::RWTexture1D;
-        if(baseName == "GpuTexture2DMS") return GpuHandleKind::Texture2DMS;
-        if(baseName == "GpuTextureCubeArray") return GpuHandleKind::TextureCubeArray;
+        if(baseName.starts_with("GpuTexture") || baseName.starts_with("GpuRWTexture")){
+            for(const GpuTextureTypeInfo& texture : s_GpuTextures){
+                if(baseName == texture.readType) return texture.readKind;
+                if(baseName == texture.writeType) return texture.writeKind;
+            }
+        }
         if(baseName == "GpuSamplerComparison") return GpuHandleKind::SamplerComparison;
         if(baseName == "GpuRawBuffer") return GpuHandleKind::RawBuffer;
         if(baseName == "GpuRWRawBuffer") return GpuHandleKind::RWRawBuffer;
@@ -368,34 +403,6 @@ public:
         return baseName == "GpuCpuPtr" || baseName == "GpuConstCpuPtr";
     }
 
-    [[nodiscard]] static constexpr b8 IsGpuCpuTexture1DTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuCpuTexture1D";
-    }
-
-    [[nodiscard]] static constexpr b8 IsGpuCpuTexture2DMSTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuCpuTexture2DMS";
-    }
-
-    [[nodiscard]] static constexpr b8 IsGpuCpuTextureCubeArrayTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuCpuTextureCubeArray";
-    }
-
-    [[nodiscard]] static constexpr b8 IsGpuCpuTexture2DTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuCpuTexture2D";
-    }
-
-    [[nodiscard]] static constexpr b8 IsGpuCpuTexture3DTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuCpuTexture3D";
-    }
-
-    [[nodiscard]] static constexpr b8 IsGpuCpuTexture2DArrayTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuCpuTexture2DArray";
-    }
-
-    [[nodiscard]] static constexpr b8 IsGpuCpuTextureCubeTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuCpuTextureCube";
-    }
-
     [[nodiscard]] static constexpr b8 IsGpuDualTextureCubeTypeName(const MStringView baseName)noexcept{
         return baseName == "GpuDualTextureCube";
     }
@@ -408,67 +415,26 @@ public:
         return baseName == "GpuCpuAccelStruct";
     }
 
-    [[nodiscard]] static constexpr b8 IsGpuOwnedDualTexture2DTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuOwnedDualTexture2D";
-    }
-
-    [[nodiscard]] static constexpr b8 IsGpuOwnedDualTexture3DTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuOwnedDualTexture3D";
-    }
-
-    [[nodiscard]] static constexpr b8 IsGpuOwnedDualTexture2DArrayTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuOwnedDualTexture2DArray";
-    }
-
-    [[nodiscard]] static constexpr b8 IsGpuOwnedDualTextureCubeTypeName(const MStringView baseName)noexcept{
-        return baseName == "GpuOwnedDualTextureCube";
-    }
-
     [[nodiscard]] static constexpr b8 IsGpuOwnedDualTextureTypeName(const MStringView baseName)noexcept{
-        return IsGpuOwnedDualTexture2DTypeName(baseName)
-            || IsGpuOwnedDualTexture3DTypeName(baseName)
-            || IsGpuOwnedDualTexture2DArrayTypeName(baseName)
-            || IsGpuOwnedDualTextureCubeTypeName(baseName);
+        return FindOwnedDualTexture(baseName) != nullptr;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuCpuTextureTypeName(const MStringView baseName)noexcept{
-        return IsGpuCpuTexture1DTypeName(baseName)
-            || IsGpuCpuTexture2DTypeName(baseName)
-            || IsGpuCpuTexture3DTypeName(baseName)
-            || IsGpuCpuTexture2DArrayTypeName(baseName)
-            || IsGpuCpuTexture2DMSTypeName(baseName)
-            || IsGpuCpuTextureCubeTypeName(baseName)
-            || IsGpuCpuTextureCubeArrayTypeName(baseName);
+        for(const GpuTextureTypeInfo& texture : s_GpuTextures){
+            if(texture.cpuType == baseName)
+                return true;
+        }
+        return false;
     }
 
     [[nodiscard]] static constexpr b8 MatchesGpuCpuTextureType(const GpuHandleKind::Enum handleKind, const MStringView cpuTexBaseName)noexcept{
-        if(handleKind == GpuHandleKind::Texture1D || handleKind == GpuHandleKind::RWTexture1D)
-            return IsGpuCpuTexture1DTypeName(cpuTexBaseName);
-        if(handleKind == GpuHandleKind::Texture2D || handleKind == GpuHandleKind::RWTexture2D)
-            return IsGpuCpuTexture2DTypeName(cpuTexBaseName);
-        if(handleKind == GpuHandleKind::Texture3D || handleKind == GpuHandleKind::RWTexture3D)
-            return IsGpuCpuTexture3DTypeName(cpuTexBaseName);
-        if(handleKind == GpuHandleKind::Texture2DArray || handleKind == GpuHandleKind::RWTexture2DArray)
-            return IsGpuCpuTexture2DArrayTypeName(cpuTexBaseName);
-        if(handleKind == GpuHandleKind::Texture2DMS)
-            return IsGpuCpuTexture2DMSTypeName(cpuTexBaseName);
-        if(handleKind == GpuHandleKind::TextureCube)
-            return IsGpuCpuTextureCubeTypeName(cpuTexBaseName);
-        if(handleKind == GpuHandleKind::TextureCubeArray)
-            return IsGpuCpuTextureCubeArrayTypeName(cpuTexBaseName);
-        return false;
+        const GpuTextureTypeInfo* const texture = FindGpuTexture(handleKind);
+        return texture && texture->cpuType == cpuTexBaseName;
     }
 
     [[nodiscard]] static constexpr b8 MatchesGpuOwnedDualTextureType(const GpuHandleKind::Enum handleKind, const MStringView dualTexBaseName)noexcept{
-        if(handleKind == GpuHandleKind::Texture2D || handleKind == GpuHandleKind::RWTexture2D)
-            return IsGpuOwnedDualTexture2DTypeName(dualTexBaseName);
-        if(handleKind == GpuHandleKind::Texture3D || handleKind == GpuHandleKind::RWTexture3D)
-            return IsGpuOwnedDualTexture3DTypeName(dualTexBaseName);
-        if(handleKind == GpuHandleKind::Texture2DArray || handleKind == GpuHandleKind::RWTexture2DArray)
-            return IsGpuOwnedDualTexture2DArrayTypeName(dualTexBaseName);
-        if(handleKind == GpuHandleKind::TextureCube)
-            return IsGpuOwnedDualTextureCubeTypeName(dualTexBaseName);
-        return false;
+        const GpuTextureTypeInfo* const texture = FindGpuTexture(handleKind);
+        return texture && !texture->ownedType.empty() && texture->ownedType == dualTexBaseName;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuRayQueryCpuConstantName(const MStringView name)noexcept{
@@ -631,53 +597,37 @@ public:
     }
 
     [[nodiscard]] static constexpr b8 IsGpuTextureReadWriteCompatible(const GpuHandleKind::Enum paramKind, const GpuHandleKind::Enum argKind)noexcept{
-        return (paramKind == GpuHandleKind::Texture2D && argKind == GpuHandleKind::RWTexture2D)
-            || (paramKind == GpuHandleKind::Texture3D && argKind == GpuHandleKind::RWTexture3D)
-            || (paramKind == GpuHandleKind::Texture2DArray && argKind == GpuHandleKind::RWTexture2DArray)
-            || (paramKind == GpuHandleKind::Texture1D && argKind == GpuHandleKind::RWTexture1D);
+        const GpuTextureTypeInfo* const texture = FindGpuTexture(paramKind);
+        return texture && paramKind == texture->readKind && argKind != GpuHandleKind::None && argKind == texture->writeKind;
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuWritableTexture(const GpuHandleKind::Enum kind)noexcept{
+        const GpuTextureTypeInfo* const texture = FindGpuTexture(kind);
+        return texture && kind == texture->writeKind;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuInherentWritableHandleKind(const GpuHandleKind::Enum kind)noexcept{
-        return kind == GpuHandleKind::RWTexture2D
-            || kind == GpuHandleKind::RWTexture3D
-            || kind == GpuHandleKind::RWTexture2DArray
-            || kind == GpuHandleKind::RWTexture1D
-            || kind == GpuHandleKind::RWRawBuffer;
+        return kind == GpuHandleKind::RWRawBuffer || IsGpuWritableTexture(kind);
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuBufferSpanOrPtr(const GpuHandleKind::Enum kind)noexcept{
+        return kind == GpuHandleKind::Span || kind == GpuHandleKind::Buffer || kind == GpuHandleKind::Ptr;
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuTypedBufferHandle(const GpuHandleKind::Enum kind)noexcept{
+        return IsGpuBufferSpanOrPtr(kind) || kind == GpuHandleKind::Constant;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuWritableHandleKind(const GpuHandleKind::Enum kind)noexcept{
-        return kind == GpuHandleKind::Span
-            || kind == GpuHandleKind::Buffer
-            || kind == GpuHandleKind::Ptr
-            || IsGpuInherentWritableHandleKind(kind);
+        return IsGpuBufferSpanOrPtr(kind) || IsGpuInherentWritableHandleKind(kind);
     }
 
     [[nodiscard]] static constexpr b8 IsGpuIndexableHandleKind(const GpuHandleKind::Enum kind)noexcept{
-        return kind == GpuHandleKind::Span
-            || kind == GpuHandleKind::Buffer
-            || kind == GpuHandleKind::Ptr
-            || kind == GpuHandleKind::RWTexture2D
-            || kind == GpuHandleKind::RWTexture3D
-            || kind == GpuHandleKind::RWTexture2DArray
-            || kind == GpuHandleKind::RWTexture1D;
+        return IsGpuBufferSpanOrPtr(kind) || IsGpuWritableTexture(kind);
     }
 
     [[nodiscard]] static constexpr b8 IsGpuTemplatedHandleKind(const GpuHandleKind::Enum kind)noexcept{
-        return kind == GpuHandleKind::Span
-            || kind == GpuHandleKind::Buffer
-            || kind == GpuHandleKind::Ptr
-            || kind == GpuHandleKind::Constant
-            || kind == GpuHandleKind::Texture2D
-            || kind == GpuHandleKind::RWTexture2D
-            || kind == GpuHandleKind::Texture3D
-            || kind == GpuHandleKind::RWTexture3D
-            || kind == GpuHandleKind::Texture2DArray
-            || kind == GpuHandleKind::RWTexture2DArray
-            || kind == GpuHandleKind::TextureCube
-            || kind == GpuHandleKind::Texture1D
-            || kind == GpuHandleKind::RWTexture1D
-            || kind == GpuHandleKind::Texture2DMS
-            || kind == GpuHandleKind::TextureCubeArray;
+        return IsGpuTypedBufferHandle(kind) || IsGpuHandleCpuTextureCompatible(kind);
     }
 
     [[nodiscard]] static constexpr b8 IsGpuHandleCpuBufferCompatible(const GpuHandleKind::Enum kind)noexcept{
@@ -688,17 +638,7 @@ public:
     }
 
     [[nodiscard]] static constexpr b8 IsGpuHandleCpuTextureCompatible(const GpuHandleKind::Enum kind)noexcept{
-        return kind == GpuHandleKind::Texture1D
-            || kind == GpuHandleKind::RWTexture1D
-            || kind == GpuHandleKind::Texture2D
-            || kind == GpuHandleKind::RWTexture2D
-            || kind == GpuHandleKind::Texture3D
-            || kind == GpuHandleKind::RWTexture3D
-            || kind == GpuHandleKind::Texture2DArray
-            || kind == GpuHandleKind::RWTexture2DArray
-            || kind == GpuHandleKind::Texture2DMS
-            || kind == GpuHandleKind::TextureCube
-            || kind == GpuHandleKind::TextureCubeArray;
+        return FindGpuTexture(kind) != nullptr;
     }
 
     [[nodiscard]] static constexpr b8 IsGpuHandleCpuKernelCompatible(const GpuHandleKind::Enum kind)noexcept{
@@ -737,10 +677,49 @@ public:
             || name == "atomicCompareExchange";
     }
 
+    [[nodiscard]] static constexpr MStringView GpuAtomicCallError(
+        const GpuHandleKind::Enum kind,
+        const MStringView elemBase,
+        const MStringView method,
+        const usize argCount,
+        const b8 registered
+    )noexcept{
+        if(kind == GpuHandleKind::None)
+            return {};
+        if(!registered){
+            if(method == "atomicMul")
+                return "'atomicMul' is only supported on GPU buffer and 'Ptr' handles";
+            return "atomic operation is not supported on this GPU handle";
+        }
+        const b8 compareExchange = method.starts_with("atomicCompareExchange");
+        if(argCount != (compareExchange ? 3u : 2u))
+            return compareExchange
+                ? "'atomicCompareExchange' on GPU buffer/texture handles expects (indexOrCoord, compareValue, newValue)"
+                : "'atomic*' on GPU buffer/texture handles expects (indexOrCoord, value)";
+        if(kind == GpuHandleKind::RWRawBuffer || elemBase.empty())
+            return {};
+        const b8 isBuffer = IsGpuBufferSpanOrPtr(kind);
+        const b8 isInteger = elemBase == "u32" || elemBase == "i32" || elemBase == "u64" || elemBase == "i64";
+        const b8 isFloat = elemBase == "f32" || (isBuffer && (elemBase == "f64" || elemBase == "f16"));
+        if(!isInteger && !isFloat)
+            return "'atomic*' on GPU buffer/texture handles requires 'u32', 'i32', 'u64', 'i64', 'f32' (or 'f16'/'f64' on buffers/ptrs)";
+        if(isInteger || method == "atomicAdd" || method == "atomicMin" || method == "atomicMax" || method == "atomicExchange")
+            return {};
+        if(!isBuffer)
+            return "'f32' GPU texture handles only support 'atomicAdd', 'atomicMin', 'atomicMax', and 'atomicExchange'";
+        if(method == "atomicMul" || method == "atomicCompareExchange")
+            return {};
+        return "floating-point GPU buffer/ptr handles only support 'atomicAdd', 'atomicMul', 'atomicMin', 'atomicMax', 'atomicExchange', and 'atomicCompareExchange'";
+    }
+
     [[nodiscard]] static constexpr b8 IsGpuRawBufferAtomicMethodName(const MStringView name)noexcept{
         if(name == "atomicAddF32" || name == "atomicMinF32" || name == "atomicMaxF32" || name == "atomicCompareExchangeF32")
             return true;
         return name.ends_with("64") && IsGpuAtomicMethodName(name.substr(0u, name.size() - 2u));
+    }
+
+    [[nodiscard]] static constexpr b8 IsGpuAtomicOperation(const MStringView name)noexcept{
+        return IsGpuAtomicMethodName(name) || IsGpuRawBufferAtomicMethodName(name);
     }
 
     [[nodiscard]] static constexpr b8 IsGpuStoreMethodName(const MStringView name)noexcept{
@@ -757,7 +736,7 @@ public:
     }
 
     [[nodiscard]] static constexpr b8 IsGpuMutatingMethodName(const MStringView name)noexcept{
-        return IsGpuStoreMethodName(name) || IsGpuAtomicMethodName(name) || IsGpuRawBufferAtomicMethodName(name);
+        return IsGpuStoreMethodName(name) || IsGpuAtomicOperation(name);
     }
 
     [[nodiscard]] static constexpr b8 IsGpuTextureGatherMethodName(const MStringView name)noexcept{

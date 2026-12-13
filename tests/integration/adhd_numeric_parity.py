@@ -134,6 +134,20 @@ void Storage(in GpuSpan<f32x3u> src, mut GpuSpan<u32x3u> bits, mut GpuSpan<f32x3
         if result not in decorations:
             raise AssertionError(f"missing NoContraction on {result} = {operation} before Vulkan shader creation")
 
+    storage = out / "half_storage.adhd"
+    storage.write_text(
+        "[gpu_kernel(1)] void CopyHalf(in GpuSpan<f16x4> src, mut GpuSpan<f16x4> dst){ dst[0u] = src[0u]; }\n",
+        encoding="utf-8",
+    )
+    run_adhd_compiler(
+        compiler, ["--input", storage, "--output", out, "--namespace", "NWB::Numeric"],
+        cwd=out, expect_ok=True, context="half storage without arithmetic",
+    )
+    copy_shader = out / "half_storage.adhd.slangi"
+    if "__adhd_round_half" in copy_shader.read_text(encoding="utf-8"):
+        raise AssertionError("copying half storage emitted unused rounding helpers")
+    compile_slang_spirv(compiler, copy_shader, "compute", "CopyHalf", emit_directly=True)
+
     specialized = out / "half_specialization.adhd"
     specialized.write_text(
         "[gpu_kernel(1)] void Narrow<T>(in f32 a, mut GpuSpan<f32> dst){ dst[0u] = cast<f32>(T(a)); }\n"
@@ -222,6 +236,27 @@ int main(){
         )
         if "cannot pass a SIMD lane or swizzle" not in result.stdout + result.stderr:
             raise AssertionError(f"missing swizzle output diagnostic for {call}:\n{result.stdout}\n{result.stderr}")
+
+    for receiver, scalar, operation, diagnostic in (
+        ("mut GpuRWTexture1D", "u32", "atomicMul", "'atomicMul' is only supported on GPU buffer"),
+        ("in GpuTexture1D", "u32", "atomicAdd", "atomic operation is not supported on this GPU handle"),
+        ("mut GpuSpan", "u32", "atomicAdd64", "atomic operation is not supported on this GPU handle"),
+        ("mut GpuSpan", "f32", "atomicAnd", "floating-point GPU buffer/ptr handles only support"),
+    ):
+        for generic in (False, True):
+            elem = "T" if generic else scalar
+            code = (
+                f"[gpu_kernel(1)] void Bad{'<T>' if generic else ''}({receiver}<{elem}> dst)"
+                f"{{ dst.{operation}(0u, {elem}(1)); }}\n"
+            )
+            if generic:
+                code += f"gpu_instantiate Bad<{scalar}>;\n"
+            source.write_text(code, encoding="utf-8")
+            result = run_adhd_compiler(
+                compiler, ["--input", source, "--output", out], cwd=out, expect_ok=False, context=code,
+            )
+            if (result.stdout + result.stderr).count(diagnostic) != 1:
+                raise AssertionError(f"expected one atomic diagnostic for {code}{result.stdout}\n{result.stderr}")
 
     unsupported = ("Sin", "Cos", "Tan", "ASin", "ACos", "ATan", "ATan2", "TanH",
                    "Exp", "Exp2", "Log", "Log2", "Pow", "Radians", "Degrees", "LdExp", "SinCos")

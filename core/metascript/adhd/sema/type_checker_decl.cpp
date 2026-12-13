@@ -117,7 +117,7 @@ void NormalizeAdhdCppTypeName(MetaArena& arena, const MStringView raw, MString& 
     if(hk != GpuHandleKind::None){
         if(hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span)
             return !isParam || mode == ParamPassingMode::Mut || mode == ParamPassingMode::Out;
-        return hk == GpuHandleKind::RWRawBuffer || hk == GpuHandleKind::RWTexture2D || hk == GpuHandleKind::RWTexture3D || hk == GpuHandleKind::RWTexture2DArray || hk == GpuHandleKind::RWTexture1D;
+        return BuiltinTypeSemantics::IsGpuInherentWritableHandleKind(hk);
     }
     if(baseName == "RWStructuredBuffer"
         || baseName == "RWByteAddressBuffer"
@@ -145,7 +145,7 @@ void NormalizeAdhdCppTypeName(MetaArena& arena, const MStringView raw, MString& 
     const MStringView baseName = symbols.resolveBaseTypeName(effective.name);
     const GpuHandleKind::Enum hk = BuiltinTypeSemantics::ClassifyGpuHandleType(baseName);
     if(hk != GpuHandleKind::None){
-        return hk == GpuHandleKind::Buffer || hk == GpuHandleKind::Span || hk == GpuHandleKind::Ptr;
+        return BuiltinTypeSemantics::IsGpuBufferSpanOrPtr(hk);
     }
     if(baseName == "Array" && effective.templateArgs.size() >= 1u && effective.templateArgs[0].type)
         return IsValidConstFieldTarget(*effective.templateArgs[0].type, symbols, depth + 1u);

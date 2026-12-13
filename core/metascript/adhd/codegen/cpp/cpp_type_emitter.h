@@ -42,6 +42,13 @@ public:
         return declNamespace;
     }
     void appendQualifiedName(MString& out, MStringView declNamespace, MStringView symbolName)const;
+    template<typename Decl>
+    void appendDeclName(MString& out, const Decl& decl)const{
+        if(!decl.cppExportName.empty())
+            out.append(decl.cppExportName.data(), decl.cppExportName.size());
+        else
+            appendQualifiedName(out, decl.cppNamespace, decl.name);
+    }
     void emitConstantTokenCpp(MString& out, MStringView token)const;
     void emitConstantExprCpp(MString& out, const Expr& expr, u8 parentPrecedence = 0u, b8 isRightChild = false)const;
     void emitTypeArgCpp(MString& out, const TypeArg& arg)const;

@@ -561,6 +561,17 @@ VkResult Queue::updateLastFinishedID(){
     u64 completedValue = 0;
     const VkResult res = m_context.deviceDispatch.vkGetSemaphoreCounterValue(m_context.device, m_trackingSemaphore, &completedValue);
     if(res == VK_SUCCESS){
+        const GpuQueueTimelineSnapshot observed{ .queue = m_physicalQueue, .submittedValue = m_lastSubmittedID, .completedValue = completedValue };
+        if(!observed.valid()){
+            if(!m_device.requiresRecreation()){
+                m_device.quarantineDevice();
+                NWB_LOGGER_CRITICAL_WARNING(
+                    FOUNDATION_TEXT("Vulkan: Invalid queue {} timeline (completed={}, submitted={}). Device recreation required."),
+                    m_physicalQueue.index, completedValue, m_lastSubmittedID
+                );
+            }
+            return VK_ERROR_UNKNOWN;
+        }
         m_lastFinishedID = Max(m_lastFinishedID, completedValue);
         m_lastObservedFinishedID.store(m_lastFinishedID, MemoryOrder::release);
     }

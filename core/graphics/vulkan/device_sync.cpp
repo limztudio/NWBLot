@@ -290,7 +290,7 @@ void Device::destroyHostSignalSlots()noexcept{
 b8 Device::ensureCompletionWatcherStartedLocked(){
     if(m_completionWatcherStarted)
         return true;
-    if(!m_queueRegistryReady || m_completionWatcherStopping || isDeviceLost() || m_physicalQueues.empty())
+    if(!m_queueRegistryReady || m_completionWatcherStopping || requiresRecreation() || m_physicalQueues.empty())
         return false;
 
     if(m_completionWatcherWakeSemaphore == VK_NULL_HANDLE){
@@ -342,7 +342,7 @@ b8 Device::attachSubmissionCompletionTask(const QueueSubmissionToken& token, con
     b8 alreadyObservedComplete = false;
     {
         ScopedLock lock(m_completionWatcherMutex);
-        if(m_completionWatcherStopping || m_completionWatcherFaulted || m_lifecycleDestructionPrepared.load(MemoryOrder::acquire) || isDeviceLost())
+        if(m_completionWatcherStopping || m_completionWatcherFaulted || m_lifecycleDestructionPrepared.load(MemoryOrder::acquire) || requiresRecreation())
             watcherRejected = true;
         else if(isQueueSubmissionObservedComplete(token))
             alreadyObservedComplete = true;
@@ -452,7 +452,7 @@ void Device::completionWatcherLoop()noexcept{
         u64 targetWakeValue = 0u;
         {
             NothrowScopedLock lock(m_completionWatcherMutex);
-            stopping = m_completionWatcherStopping;
+            stopping = m_completionWatcherStopping || requiresRecreation();
             if(!stopping){
                 targetWakeValue = m_completionWatcherWakeSignalValue + 1u;
                 m_completionWatcherWaitSemaphores.push_back(m_completionWatcherWakeSemaphore);
@@ -512,7 +512,7 @@ void Device::completionWatcherLoop()noexcept{
             const auto completed = queueGetCompletedInstance(GpuPhysicalQueueId{ qIdx, m_deviceGeneration });
             if(completed)
                 drainCompletionWatcherForQueue(qIdx, *completed);
-            else if(isDeviceLost())
+            else if(requiresRecreation())
                 break;
         }
     }

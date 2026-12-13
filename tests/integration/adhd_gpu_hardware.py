@@ -23,6 +23,8 @@ ROUNDS = (1, 32)
 COUNTS = tuple(1 << power for power in range(6, 18))
 TIMINGS = {f"timing_{mode}_{rounds}_{count}" for mode in MODES for rounds in ROUNDS for count in COUNTS}
 UINT32_MAX = (1 << 32) - 1
+PARITY_FIELDS = {"adapter", "tests", "native", "status"}
+CALIBRATED_FIELDS = PARITY_FIELDS | {"timings_ns", "cutoffs", "observed_cutoffs", "profile"}
 
 
 def unsigned(value, name):
@@ -40,9 +42,8 @@ def identify(properties):
         adapter[key] = value
     if not re.fullmatch("[0-9a-f]{32}", adapter["uuid"]) or not re.fullmatch("(?:[0-9a-f]{16})?", adapter["luid"]):
         raise ValueError("invalid adapter UUID or LUID")
-    for key in ("vendor_id", "device_id", "driver_id", "driver_version", "wave_size", "software"):
+    for key in ("vendor_id", "device_id", "driver_id", "driver_version", "wave_size", "software", "translation"):
         adapter[key] = unsigned(properties.get(key), key)
-    adapter["translation"] = unsigned(properties.get("translation", 0), "translation")
     if adapter["software"] > 1 or adapter["translation"] > 1:
         raise ValueError("invalid software or translation flag")
     wave = adapter["wave_size"]
@@ -65,6 +66,10 @@ def require_parity(cases):
     missing = set(PARITY_CASES).difference(cases)
     if missing:
         raise ValueError(f"missing hardware tests: {', '.join(sorted(missing))}")
+    if len(cases) != len(set(cases)) or any(
+        name not in PARITY_CASES and not name.startswith("EcsGraphics.SharedNumeric") for name in cases
+    ):
+        raise ValueError("duplicate or unexpected hardware tests")
 
 
 def read_cases(path):
@@ -88,8 +93,6 @@ def read_cases(path):
 
 def measure(properties):
     keys = {name for name in properties if name.startswith("timing_")}
-    if keys != TIMINGS:
-        raise ValueError(f"incomplete or unexpected calibration timings: {sorted(keys ^ TIMINGS)[:3]}")
     samples = {}
     for key in sorted(keys):
         groups = properties[key].split("/")
@@ -98,9 +101,23 @@ def measure(properties):
         samples[key] = {}
         for side, values in zip(("cpu", "gpu"), groups):
             parts = values.split(",")
-            if len(parts) != 7 or any(not re.fullmatch("[0-9]{1,20}", x) or not 0 < int(x) < 1 << 64 for x in parts):
-                raise ValueError(f"expected seven positive {side} nanosecond samples for {key}")
+            if any(not re.fullmatch("[0-9]{1,20}", x) for x in parts):
+                raise ValueError(f"invalid {side} nanosecond sample for {key}")
             samples[key][side] = list(map(int, parts))
+    return calibrated_cutoffs(samples), samples
+
+
+def calibrated_cutoffs(samples):
+    if not isinstance(samples, dict) or samples.keys() != TIMINGS:
+        raise ValueError("incomplete or unexpected calibration timings")
+    for key, sides in samples.items():
+        if not isinstance(sides, dict) or sides.keys() != {"cpu", "gpu"}:
+            raise ValueError(f"expected CPU/GPU samples for {key}")
+        for side, values in sides.items():
+            if not isinstance(values, list) or len(values) != 7 or any(
+                type(x) is not int or not 0 < x < 1 << 64 for x in values
+            ):
+                raise ValueError(f"expected seven positive {side} nanosecond samples for {key}")
     cutoffs = {}
     for mode in MODES:
         cutoff = 0
@@ -113,7 +130,11 @@ def measure(properties):
     for path in ("direct", "graph"):
         key = f"{path}_resident"
         cutoffs[key] = min(cutoffs[key], cutoffs[f"{path}_staged"])
-    return cutoffs, samples
+    return cutoffs
+
+
+def encode_profile(adapter, cutoffs):
+    return f"v1:{adapter['uuid']}:{adapter['driver_version']}:" + ":".join(str(cutoffs[mode]) for mode in MODES)
 
 
 def run_hardware(args, report):
@@ -151,7 +172,7 @@ def run_hardware(args, report):
     timings = run(CALIBRATION)[CALIBRATION]
     cutoffs, report["timings_ns"] = measure(timings)
     report["cutoffs"] = cutoffs
-    profile = f"v1:{adapter['uuid']}:{adapter['driver_version']}:" + ":".join(str(cutoffs[mode]) for mode in MODES)
+    profile = encode_profile(adapter, cutoffs)
     env["NWB_ADHD_DISPATCH_PROFILE"] = profile
     verification = run(VERIFY_PROFILE)[VERIFY_PROFILE]
     if verification.get("active_profile") != profile:
@@ -163,22 +184,49 @@ def run_hardware(args, report):
     report["profile"] = profile
 
 
+def read_report_object(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("duplicate field in hardware report")
+    return fields
+
+
+def validate_report(lane):
+    if not isinstance(lane, dict) or lane.get("status") != "passed" or not isinstance(lane.get("adapter"), dict):
+        raise ValueError("expected a passing hardware report")
+    if lane.keys() not in (PARITY_FIELDS, CALIBRATED_FIELDS):
+        raise ValueError("incomplete or unexpected hardware report fields")
+    tests = lane["tests"]
+    if not isinstance(tests, list) or not all(isinstance(name, str) for name in tests):
+        raise ValueError("invalid hardware test list")
+    require_parity(tests)
+    adapter = identify(lane["adapter"])
+    if adapter != lane["adapter"] or lane["native"] is not native(adapter):
+        raise ValueError("invalid adapter record or native flag")
+    if "profile" in lane:
+        if not lane["native"]:
+            raise ValueError("calibrated reports require a native GPU")
+        cutoffs = calibrated_cutoffs(lane["timings_ns"])
+        for key in ("cutoffs", "observed_cutoffs"):
+            if lane[key] != cutoffs or any(type(x) is not int for x in lane[key].values()):
+                raise ValueError(f"{key} did not match measured timings")
+        if lane["profile"] != encode_profile(adapter, cutoffs):
+            raise ValueError("profile did not match adapter and measured timings")
+
+
 def summarize(paths, report):
     vendors = set()
     report["adapters"] = []
     for path in paths:
-        lane = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(lane, dict) or lane.get("status") != "passed" or not isinstance(lane.get("adapter"), dict):
-            raise ValueError(f"expected a passing hardware report: {path}")
-        tests = lane.get("tests")
-        if not isinstance(tests, list) or not all(isinstance(name, str) for name in tests):
-            raise ValueError(f"invalid test list: {path}")
-        require_parity(tests)
-        adapter = identify(lane["adapter"])
-        is_native = native(adapter)
-        if is_native:
+        try:
+            lane = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=read_report_object)
+            validate_report(lane)
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from error
+        adapter = lane["adapter"]
+        if lane["native"]:
             vendors.add(adapter["vendor_id"])
-        report["adapters"].append({"source": str(path), "native": is_native, **adapter})
+        report["adapters"].append({"source": str(path), "native": lane["native"], **adapter})
     report["native_vendor_ids"] = sorted(vendors)
     report["native_vendor_count"] = len(vendors)
 

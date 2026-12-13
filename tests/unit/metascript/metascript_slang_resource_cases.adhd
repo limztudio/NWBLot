@@ -703,7 +703,7 @@ void VerifyAdhdCompiler_ReadOnlyFieldAttribute(){
         "impl/w4c3/ro_scalar.adhd",
         emptyDirs,
         emptyDirs,
-        "'const' on a class field requires 'GpuBuffer<T>', 'GpuSpan<T>', 'GpuPtr<T>', or an 'Array' of them"
+        "'const' on a class field requires 'GpuBuffer<T>', 'GpuSpan<T>', 'Ptr<T>', or an 'Array' of them"
     );
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,

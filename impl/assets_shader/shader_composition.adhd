@@ -280,8 +280,14 @@ b8 LoadShaderCompositionManifest(
         return true;
 
     const Expected<b8, ErrorCode> regular = IsRegularFile(manifestPath);
-    if(!regular.has_value() || !regular.value())
-        return true;
+    if(!regular.has_value()){
+        error("ShaderHotReloader: failed to inspect composition manifest '{}': {}", manifestPath, ErrorCodeMessage(regular.error()));
+        return false;
+    }
+    if(!regular.value()){
+        error("ShaderHotReloader: composition manifest '{}' is missing or not a regular file", manifestPath);
+        return false;
+    }
 
     Vector<u8> bytes;
     const Expected<void, ErrorCode> read = ReadBinaryFile(manifestPath, bytes);

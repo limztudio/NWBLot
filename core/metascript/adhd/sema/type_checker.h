@@ -239,7 +239,7 @@ private:
     [[nodiscard]] b8 validateWaveSizeAttribute(const Expr* waveSizeExpr, SourceSpan span, u32& outWaveSize, MVector<ParseError>& errors, const ClassDecl* enclosingClass = nullptr, const MethodDecl* enclosingMethod = nullptr)const;
     void prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const;
     [[nodiscard]] b8 resolveGpuPipelineBorrowedStages(ClassDecl& pipeline, MVector<ParseError>& errors, MVector<const ClassDecl*>& visiting)const;
-    [[nodiscard]] b8 validateTessAndGeometryMethodAttrs(const ClassDecl* pipeline, const MethodDecl& method, MStringView stageName, SourceSpan errorSpan, MVector<ParseError>& errors)const;
+    [[nodiscard]] b8 validateGpuPipelineStageAttrs(const ClassDecl* pipeline, MethodDecl& method, MStringView stageName, SourceSpan errorSpan, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 validateGpuPipelineStageParamAttribute(const ClassDecl& pipeline, const MethodDecl& stageMethod, ParamDecl& param, SourceSpan errorSpan, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 validateGpuPipelineGraphicsChain(ClassDecl& pipeline, MVector<ParseError>& errors)const;
     [[nodiscard]] b8 validateGpuPipelineMeshAndFragment(ClassDecl& pipeline, MVector<ParseError>& errors)const;

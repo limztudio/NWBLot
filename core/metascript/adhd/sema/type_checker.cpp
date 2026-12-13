@@ -2935,7 +2935,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
             const b8 isPatchConst = cm && (cm == patchConstMethod);
             if(!isPublicStage && !isPatchConst)
                 continue;
-            if(isPublicStage && !validateTessAndGeometryMethodAttrs(concrete, *cm, cm->name, inst.span, errors))
+            if(isPublicStage && !validateGpuPipelineStageAttrs(concrete, *cm, cm->name, inst.span, errors))
                 ok = false;
             for(usize pi = 0u; pi < cm->params.size(); ++pi){
                 ParamDecl& cp = cm->params[pi];

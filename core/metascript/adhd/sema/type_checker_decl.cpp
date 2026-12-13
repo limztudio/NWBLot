@@ -584,7 +584,7 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
     const ClassDecl* const pipeline,
     const SymbolTable& symbols,
     MetaArena& arena,
-    MVector<ParseError>* const errors
+    MVector<ParseError>& errors
 ){
     meshMethod.outputTopology = "point";
     for(const ParamDecl& p : meshMethod.params){
@@ -601,11 +601,11 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
         if(FindEnclosingTemplateParam(pipeline, &meshMethod, ee.name, false) != nullptr)
             return true;
         const MStringView elemBase = symbols.resolveBaseTypeName(ee.name);
-        if(elemBase == "u32x3u" || elemBase == "u32x3"){
+        if(elemBase == "u32x3u"){
             meshMethod.outputTopology = "triangle";
             return true;
         }
-        if(elemBase == "u32x2u" || elemBase == "u32x2"){
+        if(elemBase == "u32x2u"){
             meshMethod.outputTopology = "line";
             return true;
         }
@@ -613,8 +613,7 @@ void CollectAssignedThisMembers(const Span<const Stmt* const> stmts, MVector<MSt
             meshMethod.outputTopology = "point";
             return true;
         }
-        if(errors)
-            ReportAdhdDiagnostic(arena, *errors, p.span, "mesh stage 'OutputIndices<ElemT, N>' element type must be 'u32x3u'/'u32x3' (triangle), 'u32x2u'/'u32x2' (line), or 'u32' (point)");
+        ReportAdhdDiagnostic(arena, errors, p.span, "mesh stage 'OutputIndices<ElemT, N>' element type must be 'u32x3u' (triangle), 'u32x2u' (line), or 'u32' (point)");
         return false;
     }
     return true;
@@ -1336,7 +1335,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
         b8 ok = true;
         for(const FieldDecl* field : classDecl.fields){
             if(field && field->isConst && field->type && !__hidden_adhd_type_checker_decl::IsValidConstFieldTarget(*field->type, m_symbols)){
-                reportError(errors, field->span, "'const' on a class field requires 'GpuBuffer<T>', 'GpuSpan<T>', 'GpuPtr<T>', or an 'Array' of them; use file-scope 'const' for compile-time constants");
+                reportError(errors, field->span, "'const' on a class field requires 'GpuBuffer<T>', 'GpuSpan<T>', 'Ptr<T>', or an 'Array' of them; use file-scope 'const' for compile-time constants");
                 ok = false;
             }
         }
@@ -1713,7 +1712,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     ok = false;
                 }
                 if(field->isConst && !__hidden_adhd_type_checker_decl::IsValidConstFieldTarget(*field->type, m_symbols)){
-                    reportError(errors, field->span, "'const' on a class field requires 'GpuBuffer<T>', 'GpuSpan<T>', 'GpuPtr<T>', or an 'Array' of them; use file-scope 'const' for compile-time constants");
+                    reportError(errors, field->span, "'const' on a class field requires 'GpuBuffer<T>', 'GpuSpan<T>', 'Ptr<T>', or an 'Array' of them; use file-scope 'const' for compile-time constants");
                     ok = false;
                 }
                 if(!field->isStatic && (!field->vertexFormat.empty() || field->hasVertexBufferIndex || field->isVertexInstanced) && field->shaderSemantic.empty()){
@@ -1889,7 +1888,7 @@ b8 TypeChecker::checkClassDecl(ClassDecl& classDecl, MVector<ParseError>& errors
                     m->hasResolvedNumThreads = true;
                     m->hasNumThreads = true;
                 }
-                if(!validateTessAndGeometryMethodAttrs(&classDecl, *m, effStage, m->span, errors))
+                if(!validateGpuPipelineStageAttrs(&classDecl, *m, effStage, m->span, errors))
                     ok = false;
             }
 
@@ -2066,8 +2065,6 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
     }
     const Span<const TemplateParamDecl> pipeTmplParams(pipeline.templateParams.data(), pipeline.templateParams.size());
     if(msMethod){
-        if(!__hidden_adhd_type_checker_decl::DeduceMeshOutputTopology(*msMethod, &pipeline, m_symbols, m_arena, nullptr))
-            msMethod->outputTopology = "point";
         for(ParamDecl& p : msMethod->params)
             p.isShaderPayload = false;
         if(ampMethod){
@@ -2219,9 +2216,9 @@ void TypeChecker::prepareGpuPipelineStageIoParams(ClassDecl& pipeline)const{
     }
 }
 
-b8 TypeChecker::validateTessAndGeometryMethodAttrs(
+b8 TypeChecker::validateGpuPipelineStageAttrs(
     const ClassDecl* const pipeline,
-    const MethodDecl& method,
+    MethodDecl& method,
     const MStringView stageName,
     const SourceSpan errorSpan,
     MVector<ParseError>& errors
@@ -2229,6 +2226,9 @@ b8 TypeChecker::validateTessAndGeometryMethodAttrs(
     b8 ok = true;
     const ClassDecl* const tmplClass = (pipeline && !pipeline->templateParams.empty()) ? pipeline : nullptr;
     const MethodDecl* const tmplMethod = !method.templateParams.empty() ? &method : nullptr;
+
+    if(stageName == "mesh" && !__hidden_adhd_type_checker_decl::DeduceMeshOutputTopology(method, pipeline, m_symbols, m_arena, errors))
+        ok = false;
 
     if(!method.outputTopology.empty()){
         if(stageName == "hull"){

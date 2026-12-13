@@ -548,8 +548,12 @@ void VerifyAsyncReadbackAndOwnedPrimitives(){
     dualTex2D.cpuData.resize(4u);
     EXPECT_TRUE(dualTex2D.acquireCpuWrite(true).valid());
     EXPECT_TRUE(dualTex2D.isCpuDirty());
+    TestDispatchCost textureCost;
+    textureCost.dual(dualTex2D, false);
+    EXPECT_EQ(textureCost.uploadBytes, 64ull);
     dualTex2D.markGpuDirty();
     EXPECT_TRUE(dualTex2D.isGpuDirty());
+    EXPECT_EQ(dualTex2D.pendingUploadBytes(), 0ull);
 
     GpuOwnedDualTexture3D<f32x4> dualTex3D;
     EXPECT_FALSE(dualTex3D.valid());

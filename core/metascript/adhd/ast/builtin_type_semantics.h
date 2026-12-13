@@ -279,15 +279,15 @@ public:
     [[nodiscard]] static constexpr b8 IsSingleTargetFragmentReturnType(const MStringView baseName)noexcept{
         if(baseName == "f32" || baseName == "f16" || baseName == "i32" || baseName == "u32")
             return true;
-        return baseName == "f32x2" || baseName == "f32x2u"
-            || baseName == "f32x3" || baseName == "f32x3u"
+        return baseName == "f32x2u"
+            || baseName == "f32x3u"
             || baseName == "f32x4" || baseName == "f32x4u"
             || baseName == "f16x2" || baseName == "f16x3" || baseName == "f16x4"
-            || baseName == "i32x2" || baseName == "i32x2u"
-            || baseName == "i32x3" || baseName == "i32x3u"
+            || baseName == "i32x2u"
+            || baseName == "i32x3u"
             || baseName == "i32x4" || baseName == "i32x4u"
-            || baseName == "u32x2" || baseName == "u32x2u"
-            || baseName == "u32x3" || baseName == "u32x3u"
+            || baseName == "u32x2u"
+            || baseName == "u32x3u"
             || baseName == "u32x4" || baseName == "u32x4u";
     }
 
@@ -821,9 +821,9 @@ public:
 
     [[nodiscard]] static constexpr b8 IsIntegerVectorConstructorForDims(const MStringView name, const usize dims)noexcept{
         if(dims == 2u)
-            return name == "i32x2" || name == "u32x2" || name == "i32x2u" || name == "u32x2u";
+            return name == "i32x2u" || name == "u32x2u";
         if(dims == 3u)
-            return name == "i32x3" || name == "u32x3" || name == "i32x3u" || name == "u32x3u";
+            return name == "i32x3u" || name == "u32x3u";
         return false;
     }
 

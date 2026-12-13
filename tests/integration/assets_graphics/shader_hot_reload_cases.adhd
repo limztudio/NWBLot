@@ -228,6 +228,29 @@ void VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits(){
 
 NWB_ADHD_GTEST(AssetsGraphics, ShaderHotReloaderAndCookSkipCpuOnlyEdits, VerifyAssetsGraphics_ShaderHotReloaderAndCookSkipCpuOnlyEdits)
 
+void VerifyAssetsGraphics_ShaderHotReloaderRejectsUnavailableManifest(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::ReportOnly);
+    TestArena testArena = TestArena();
+    const Expected<GraphicsTestPath> root = PrepareCaseRoot(testArena, "shader_hot_reloader_unavailable_manifest");
+    ASSERT_TRUE(root.has_value());
+    const Path repoRoot = Path(root.value());
+    const Path missingManifest = repoRoot / s_ShaderCompositionManifestFileName;
+
+    ShaderHotReloader reloader;
+    ASSERT_TRUE(reloader.init(repoRoot, Span<Path>(), Path(), Span<Path>(), true));
+    EXPECT_EQ(logger.errorCount(), 0u);
+    EXPECT_FALSE(reloader.init(repoRoot, Span<Path>(), missingManifest, Span<Path>(), true));
+    EXPECT_FALSE(reloader.initialized());
+    EXPECT_FALSE(reloader.init(repoRoot, Span<Path>(), repoRoot, Span<Path>(), true));
+    EXPECT_FALSE(reloader.initialized());
+    EXPECT_EQ(logger.errorCount(), 2u);
+
+    EXPECT_TRUE(GraphicsRemoveAllIfExists(root.value()).has_value());
+}
+
+NWB_ADHD_GTEST(AssetsGraphics, ShaderHotReloaderRejectsUnavailableManifest, VerifyAssetsGraphics_ShaderHotReloaderRejectsUnavailableManifest)
+
 void VerifyAssetsGraphics_ShaderHotReloaderWithCompositionManifest(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnFatal);

@@ -395,6 +395,16 @@ u64 OwnedDualBufferUploadBytes<T>(in Shared<GpuDualBufferSyncState<T>> syncState
     return AlignUp<u64>(cast<u64>(elemCount * size_of<T>()), 4ull);
 }
 
+u64 OwnedDualTextureUploadBytes<T, SyncStateT : IGpuDualTextureSyncState>(in Shared<SyncStateT> syncState, in Vector<T> cpuData){
+    if(!syncState.valid())
+        return 0ull;
+    mut GpuDualTextureSyncCommon sync = syncState.deref().syncCommon();
+    const FutexGuard lock = AcquireFutex(sync.mutex);
+    if(!sync.coherence.isCpuAhead())
+        return 0ull;
+    return cast<u64>(cpuData.size()) * cast<u64>(size_of<T>());
+}
+
 b8 IsOwnedDualTextureGraphPending<SyncStateT : IGpuDualTextureSyncState>(in Shared<SyncStateT> syncState){
     if(!syncState.valid())
         return false;

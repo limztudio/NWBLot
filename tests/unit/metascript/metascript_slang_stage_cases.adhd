@@ -443,6 +443,47 @@ void VerifyAdhdCompiler_Wave3CTessellationAndGeometryStages(){
     );
 }
 
+void VerifyAdhdCompiler_GpuBuiltinTypeIdentity(){
+    AdhdTestArena arena;
+    HeapStorageVector<GlobalString> emptyDirs(arena.arena);
+    CompilerOptions opts;
+    opts.virtualFilePath = "impl/gpu/builtin_types.adhd";
+    opts.source = "type LineIndex = u32x2u;\r\nclass f32x3{ [semantic(\"SV_Target1\")] public f32 color = 0.0f; }\r\nclass V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\nclass Mesh{\r\n    [numthreads(1)] public void mesh(out OutputVertices<V, 2u> v, out OutputIndices<LineIndex, 1u> t){ SetMeshOutputCounts(2u, 1u); }\r\n    public f32x3 fragment(in V v){ f32x3 o; return o; }\r\n}\r\n[gpu_kernel(1)]\r\nvoid Probe<T>(in Ptr<T> thing, mut GpuSpan<u32> dst){ dst[0u] = thing[0u]; }\r\nvoid Test(in Array<u32, 2u> src, mut Span<u32> dst){ GpuRunCpu(Probe, 1u, src, dst); }\r\n";
+    CompileResult res(arena.arena);
+    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
+    const StringView slang = GeneratedSlangView(res);
+    EXPECT_NE(slang.find("[outputtopology(\"line\")]"), usize.max);
+    EXPECT_NE(slang.find("float color : SV_Target1;"), usize.max);
+    EXPECT_EQ(slang.find(" : SV_Target0"), usize.max);
+    EXPECT_NE(GeneratedHeaderView(res).find("::GpuResourceKind::DeviceAddress"), usize.max);
+
+    const StringView indexError = "mesh stage 'OutputIndices<ElemT, N>' element type must be 'u32x3u' (triangle), 'u32x2u' (line), or 'u32' (point)";
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class u32x3{ public u32 a = 0u; }\r\nclass V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\nclass Mesh{\r\n    [numthreads(1)] public void mesh(out OutputVertices<V, 3u> v, out OutputIndices<u32x3, 1u> t){ SetMeshOutputCounts(3u, 1u); }\r\n}\r\n",
+        "impl/gpu/record_mesh_indices.adhd",
+        emptyDirs,
+        emptyDirs,
+        indexError
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class V{ [semantic(\"SV_Position\")] public f32x4 p = f32x4(0.0f); }\r\nclass Mesh<T>{\r\n    [numthreads(1)] public void mesh(out OutputVertices<V, 3u> v, out OutputIndices<T, 1u> t){ SetMeshOutputCounts(3u, 1u); }\r\n}\r\ngpu_instantiate Mesh<f32x3u>;\r\n",
+        "impl/gpu/template_mesh_indices.adhd",
+        emptyDirs,
+        emptyDirs,
+        indexError
+    );
+    ExpectSlangDirCompileFailsWithMessage(
+        arena.arena,
+        "class GpuPtr<T>{ public T value; }\r\n[gpu_kernel(1)]\r\nvoid Probe<T>(in GpuPtr<T> thing, mut GpuSpan<u32> dst){ dst[0u] = thing.value; }\r\nvoid Test(in Array<u32, 2u> src, mut Span<u32> dst){ GpuRunCpu(Probe, 1u, src, dst); }\r\n",
+        "impl/gpu/record_pointer_deduction.adhd",
+        emptyDirs,
+        emptyDirs,
+        "could not deduce all template arguments"
+    );
+}
+
 void VerifyAdhdCompiler_Wave5AGpuHardwareFeatures(){
     AdhdTestArena arena = AdhdTestArena();
     HeapStorageVector<GlobalString> emptyDirs(arena.arena);
@@ -576,6 +617,7 @@ void VerifyAdhdCompiler_Wave5BTexturesAndMultiTlas(){
 NWB_ADHD_GTEST(AdhdCompiler, Wave3ARayTracingIntrinsicsAndIndirect, VerifyAdhdCompiler_Wave3ARayTracingIntrinsicsAndIndirect)
 NWB_ADHD_GTEST(AdhdCompiler, Wave3BMeshAmplificationAndPerPrimitive, VerifyAdhdCompiler_Wave3BMeshAmplificationAndPerPrimitive)
 NWB_ADHD_GTEST(AdhdCompiler, Wave3CTessellationAndGeometryStages, VerifyAdhdCompiler_Wave3CTessellationAndGeometryStages)
+NWB_ADHD_GTEST(AdhdCompiler, GpuBuiltinTypeIdentity, VerifyAdhdCompiler_GpuBuiltinTypeIdentity)
 NWB_ADHD_GTEST(AdhdCompiler, Wave5AGpuHardwareFeatures, VerifyAdhdCompiler_Wave5AGpuHardwareFeatures)
 NWB_ADHD_GTEST(AdhdCompiler, Wave5BTexturesAndMultiTlas, VerifyAdhdCompiler_Wave5BTexturesAndMultiTlas)
 

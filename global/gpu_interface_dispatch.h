@@ -20,14 +20,15 @@
 template<typename InterfaceT>
 class GpuCpuInterfaceDispatchRegistry final{
 public:
+    using StatefulCallback = void(*)(void* ctx, InterfaceT& inst);
     using StatefulInvokeFn = b8(*)(
         Span<const u8> stateRo,
         Span<u8> stateRw,
         u32 byteOffset,
         b8 writeBack,
         void* callbackCtx,
-        void(*callback)(void* ctx, InterfaceT& inst)noexcept
-    )noexcept;
+        StatefulCallback callback
+    );
 
 
 private:
@@ -135,32 +136,20 @@ private:
         const u32 byteOffset,
         const b8 writeBack,
         void* const callbackCtx,
-        void(* const callback)(void* ctx, InterfaceT& inst)noexcept
-    )noexcept{
+        const StatefulCallback callback
+    ){
         ConcreteT inst{};
-        if constexpr(requires{ ConcreteT::UnpackInterfaceState(stateRo, byteOffset, inst); }){
-            if(!ConcreteT::UnpackInterfaceState(stateRo, byteOffset, inst))
-                return false;
-        }
-        else{
-            (void)stateRo;
-            (void)byteOffset;
-        }
-        if(callback)
-            callback(callbackCtx, inst);
-        if(writeBack){
-            if constexpr(requires{ inst.packInterfaceState(stateRw, byteOffset); }){
-                if(!inst.packInterfaceState(stateRw, byteOffset))
-                    return false;
-            }
-            else{
-                (void)stateRw;
-            }
-        }
-        else{
-            (void)stateRw;
-        }
-        return true;
+        if(!ConcreteT::UnpackInterfaceState(stateRo, byteOffset, inst))
+            return false;
+        callback(callbackCtx, inst);
+        return !writeBack || inst.packInterfaceState(stateRw, byteOffset);
+    }
+
+    template<typename ConcreteT, b8 HasStateLayout>
+    [[nodiscard]] static constexpr StatefulInvokeFn StatefulInvoker()noexcept{
+        if constexpr(HasStateLayout && IsDefaultConstructible_V<ConcreteT>)
+            return &InvokeStatefulImpl<ConcreteT>;
+        return nullptr;
     }
 
     static b8 RegisterRecordImpl(
@@ -267,17 +256,13 @@ public:
         SlotRecord* m_record = nullptr;
     };
 
-    static b8 Register(const u32 dispatchId, const InterfaceT* const instance, const StatefulInvokeFn statefulInvoke = nullptr)noexcept{
-        return RegisterRecordImpl(dispatchId, instance, statefulInvoke, nullptr, nullptr);
-    }
-
-    template<typename ConcreteT>
+    template<typename ConcreteT, b8 HasStateLayout>
     static b8 RegisterStatic(const u32 dispatchId)noexcept{
         static const ConcreteT s_Instance{};
-        return Register(dispatchId, &s_Instance, &InvokeStatefulImpl<ConcreteT>);
+        return RegisterRecordImpl(dispatchId, &s_Instance, StatefulInvoker<ConcreteT, HasStateLayout>(), nullptr, nullptr);
     }
 
-    template<typename ConcreteT>
+    template<typename ConcreteT, b8 HasStateLayout>
     static b8 RegisterValue(const u32 dispatchId, const ConcreteT& value)noexcept{
         ConcreteT* const copy = new (std::nothrow) ConcreteT(value);
         if(!copy)
@@ -285,7 +270,7 @@ public:
         const b8 ok = RegisterRecordImpl(
             dispatchId,
             copy,
-            &InvokeStatefulImpl<ConcreteT>,
+            StatefulInvoker<ConcreteT, HasStateLayout>(),
             static_cast<void*>(copy),
             [](void* const p)noexcept{ delete static_cast<ConcreteT*>(p); }
         );

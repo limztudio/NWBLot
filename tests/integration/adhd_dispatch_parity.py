@@ -30,6 +30,9 @@ struct DispatchCmd : DispatchStaging{
     template<typename T> ::b8 hasPendingWriteBack(::Span<const T>)const{ return pending; }
     ::u32 dispatches = 0u;
     ::u32 commits = 0u;
+    ::u32 discarded = 0xffffffffu;
+    DispatchCmd& writeBackBatch(){ return *this; }
+    void discardLastUnrecorded(::u32 index){ discarded = index; }
     void bindKernel(::Name, ::StringView, ::u32){}
     ::b8 lastBindSucceeded()const{ return true; }
     ::b8 hasCommandRecordingFailed()const{ return false; }
@@ -153,9 +156,33 @@ class Launch{
         """#include "dispatch_parity.adhd.h"
 #include <cassert>
 
+struct PartialStaging{
+    ::b8 hasPendingWriteBackRaw(::Span<const ::u8>)const;
+};
+struct PartialOwner{
+    ::Span<::u32> cpuData;
+    ::b8 isGpuDirty()const;
+    ::Span<const ::u32> acquireCpuRead()const;
+    ::Span<::u32>& acquireCpuWrite(::b8);
+};
+static_assert(::AdhdStagingContext<DispatchStaging>);
+static_assert(!::AdhdStagingContext<PartialStaging>);
+static_assert(!std::is_constructible_v<::GpuDualSpan<::u32>, ::GpuSpan<::u32>, PartialOwner&>);
+
 int main(){
     NWB::DispatchParity::Launch launch;
     DispatchCmd cmd;
+    DispatchWbHandle<::u32> rollback;
+    rollback.entryIndex = 7u;
+    ::AdhdDiscardWriteBack(cmd, rollback);
+    assert(cmd.discarded == 0xffffffffu);
+    rollback.valid = true;
+    rollback.reused = true;
+    ::AdhdDiscardWriteBack(cmd, rollback);
+    assert(cmd.discarded == 0xffffffffu);
+    rollback.reused = false;
+    ::AdhdDiscardWriteBack(cmd, rollback);
+    assert(cmd.discarded == 7u);
     ::u32 values[4]{};
     ::Span<::u32> dst(values, 4u);
     ::GpuSpan<::u32> handle(9u, 4u, 0u);

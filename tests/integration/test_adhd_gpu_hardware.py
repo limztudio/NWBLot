@@ -17,7 +17,7 @@ else:
 ADAPTER = {
     "adapter_name": "Synthetic GPU", "vendor_id": 42, "device_id": 32,
     "driver_name": "Test driver", "driver_id": 8, "driver_version": 4294967295,
-    "software": 0, "uuid": "0123456789abcdef" * 2, "luid": "", "wave_size": 32,
+    "software": 0, "translation": 0, "uuid": "0123456789abcdef" * 2, "luid": "", "wave_size": 32,
 }
 PASS = "70,70,71,70,1,70,9999/100,100,100,100,100,100,100"
 FAIL = "71,71,71,71,70,70,70/100,100,100,100,100,100,100"
@@ -63,7 +63,8 @@ class HardwareTests(unittest.TestCase):
                 for mode, value in zip(hardware.MODES, env["NWB_ADHD_DISPATCH_PROFILE"].split(":")[-4:]):
                     values.setdefault(f"observed_{mode}", value)
             for name, value in values.items():
-                ET.SubElement(properties, "property", name=name, value=str(value))
+                if value is not None:
+                    ET.SubElement(properties, "property", name=name, value=str(value))
         path = next(arg.split("xml:", 1)[1] for arg in command if arg.startswith("--gtest_output=xml:"))
         ET.ElementTree(root).write(path, encoding="utf-8")
 
@@ -128,6 +129,44 @@ class HardwareTests(unittest.TestCase):
             self.adapters = dict.fromkeys(hardware.PARITY_CASES, fields)
             self.calibrate(error="native GPU")
         self.assertEqual(self.filters, [hardware.PARITY_FILTER] * 4)
+
+    def test_translation_flag_is_required_on_every_run(self):
+        self.adapters[hardware.PARITY_CASES[0]] = {"translation": None}
+        self.calibrate(error="translation")
+        self.assertEqual(self.filters, [hardware.PARITY_FILTER])
+
+    def test_summary_requires_typed_parity_reports(self):
+        lane = self.invoke("--executable", self.directory / "fake.exe", "--adapter", 0)
+        path = self.directory / "parity.json"
+        for name, invalid in (
+            ("missing translation", {**lane, "adapter": {k: v for k, v in ADAPTER.items() if k != "translation"}}),
+            ("string ID", {**lane, "adapter": {**ADAPTER, "vendor_id": "42"}}),
+            ("missing native", {k: v for k, v in lane.items() if k != "native"}),
+            ("numeric native", {**lane, "native": 1}),
+            ("incorrect native", {**lane, "native": False}),
+            ("duplicate case", {**lane, "tests": [*lane["tests"], lane["tests"][0]]}),
+        ):
+            with self.subTest(name=name):
+                path.write_text(json.dumps(invalid), encoding="utf-8")
+                self.invoke("--summarize", path, error=str(path))
+        path.write_text('{"status":"failed","status":"passed"}', encoding="utf-8")
+        self.invoke("--summarize", path, error="duplicate field")
+
+    def test_summary_checks_measurements_profile_and_observed_cutoffs(self):
+        lane = self.calibrate()
+        path = self.output.rename(self.directory / "calibration.json")
+        self.invoke("--summarize", path, "--require-vendors", 1)
+        key = "timing_direct_resident_1_64"
+        for name, invalid in (
+            ("missing observations", {k: v for k, v in lane.items() if k != "observed_cutoffs"}),
+            ("different observations", {**lane, "observed_cutoffs": {**lane["cutoffs"], "direct_staged": 0}}),
+            ("incorrect driver", {**lane, "adapter": {**ADAPTER, "driver_version": 1}}),
+            ("different timings", {**lane, "timings_ns": {**lane["timings_ns"], key: {"cpu": [80] * 7, "gpu": [100] * 7}}}),
+            ("invalid sample", {**lane, "timings_ns": {**lane["timings_ns"], key: {"cpu": [True] * 7, "gpu": [100] * 7}}}),
+        ):
+            with self.subTest(name=name):
+                path.write_text(json.dumps(invalid), encoding="utf-8")
+                self.invoke("--summarize", path, error=str(path))
 
     def test_vendor_count_excludes_duplicates_and_translated_reports(self):
         reports = []

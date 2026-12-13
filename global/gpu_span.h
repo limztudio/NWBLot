@@ -110,7 +110,14 @@ struct GpuDualResourceBase{
     {}
 
     template<typename OwnerT>
-    requires requires(OwnerT& owner){ owner.cpuData.data(); owner.cpuData.size(); owner.isGpuDirty(); }
+    requires requires(OwnerT& owner){
+        Span<T>(owner.cpuData.data(), owner.cpuData.size());
+        { owner.isGpuDirty() } -> std::convertible_to<b8>;
+        { owner.isGraphPending() } -> std::convertible_to<b8>;
+        { owner.pendingUploadBytes() } -> std::convertible_to<u64>;
+        owner.acquireCpuRead();
+        owner.acquireCpuWrite(false);
+    }
     GpuDualResourceBase(const GpuHandleT inGpu, OwnerT& owner)noexcept
         : gpu(inGpu)
         , cpu(owner.cpuData.data(), owner.cpuData.size())
@@ -172,16 +179,8 @@ private:
     inline static constexpr OwnerOps s_ops{
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->isGpuDirty(); },
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->cpuData.data() != nullptr; },
-        [](void* ptr) -> b8{
-            if constexpr(requires(OwnerT& owner){ owner.isGraphPending(); })
-                return static_cast<OwnerT*>(ptr)->isGraphPending();
-            return false;
-        },
-        [](void* ptr) -> u64{
-            if constexpr(requires(OwnerT& owner){ owner.pendingUploadBytes(); })
-                return static_cast<OwnerT*>(ptr)->pendingUploadBytes();
-            return 0u;
-        },
+        [](void* ptr){ return static_cast<OwnerT*>(ptr)->isGraphPending(); },
+        [](void* ptr){ return static_cast<OwnerT*>(ptr)->pendingUploadBytes(); },
         [](void* ptr){
             const auto& values = static_cast<OwnerT*>(ptr)->acquireCpuRead();
             return Span<const T>(values.data(), values.size());
@@ -4915,147 +4914,86 @@ static_assert(alignof(GpuVariantString) == 2u, "GpuVariantString alignment must 
 
 
 template<typename T>
-inline constexpr b8 IsGpuNonOwnedDualView_V = false;
+inline constexpr b8 IsGpuDualBufferView_V = false;
 
 template<typename T>
-inline constexpr b8 IsGpuNonOwnedDualView_V<GpuDualSpan<T>> = true;
+inline constexpr b8 IsGpuDualBufferView_V<GpuDualSpan<T>> = true;
 
 template<typename T>
-inline constexpr b8 IsGpuNonOwnedDualView_V<GpuDualBuffer<T>> = true;
+inline constexpr b8 IsGpuDualBufferView_V<GpuDualBuffer<T>> = true;
 
 template<>
-inline constexpr b8 IsGpuNonOwnedDualView_V<GpuDualRawBuffer> = true;
-
-template<>
-inline constexpr b8 IsGpuNonOwnedDualView_V<GpuDualAccelStruct> = true;
+inline constexpr b8 IsGpuDualBufferView_V<GpuDualRawBuffer> = true;
 
 template<typename T>
-inline constexpr b8 IsGpuNonOwnedDualView_V<GpuDualTextureCube<T>> = true;
+inline constexpr b8 IsGpuStandaloneDualView_V = false;
+
+template<>
+inline constexpr b8 IsGpuStandaloneDualView_V<GpuDualAccelStruct> = true;
+
+template<typename T>
+inline constexpr b8 IsGpuStandaloneDualView_V<GpuDualTextureCube<T>> = true;
 
 template<typename CmdT>
-concept AdhdHasAnyStagingMember = requires(const CmdT& cc, CmdT& mc){
-    mc.stageWriteBackSpan(Span<u8>{}, false);
-} || requires{
-    { CmdT::s_IsStagingCommandContext } -> std::convertible_to<b8>;
-} || requires{
-    { CmdT::s_IsGraphPass } -> std::convertible_to<b8>;
-};
-
-template<typename CmdT>
-concept AdhdStagingContext = AdhdHasAnyStagingMember<CmdT> && requires(const CmdT& cc, CmdT& mc, const Span<const u8> ro){
-    { cc.template findResidentSpan<u8>(ro) } -> std::same_as<GpuSpan<u8>>;
-    { cc.template findResidentBuffer<u8>(ro) } -> std::same_as<GpuBuffer<u8>>;
-    { cc.findResidentRaw(ro) } -> std::same_as<GpuRawBuffer>;
-    { cc.template hasPendingWriteBack<u8>(ro) } -> std::convertible_to<b8>;
-    { cc.hasPendingWriteBackRaw(ro) } -> std::convertible_to<b8>;
+concept AdhdStagingContext = requires(const CmdT& cmd, const Span<const u8> values){
+    { cmd.template findResidentSpan<u8>(values) } -> std::same_as<GpuSpan<u8>>;
+    { cmd.template findResidentBuffer<u8>(values) } -> std::same_as<GpuBuffer<u8>>;
+    { cmd.findResidentRaw(values) } -> std::same_as<GpuRawBuffer>;
+    { cmd.template hasPendingWriteBack<u8>(values) } -> std::convertible_to<b8>;
+    { cmd.hasPendingWriteBackRaw(values) } -> std::convertible_to<b8>;
 };
 
 template<typename CmdT, typename HandleT>
 inline void AdhdDiscardWriteBack(CmdT& cmd, const HandleT& handle)noexcept{
-    if constexpr(requires{ handle.valid; handle.reused; cmd.writeBackBatch().discardLastUnrecorded(handle.entryIndex); }){
-        if(handle.valid && !handle.reused)
-            cmd.writeBackBatch().discardLastUnrecorded(handle.entryIndex);
-    }
+    if(handle.valid && !handle.reused)
+        cmd.writeBackBatch().discardLastUnrecorded(handle.entryIndex);
 }
 
-template<typename T, typename CmdT>
+template<typename T, AdhdStagingContext CmdT>
 [[nodiscard]] inline GpuSpan<std::remove_const_t<T>> AdhdFindResidentSpan(const CmdT& cmd, const Span<const T> values)noexcept{
-    using ElemT = std::remove_const_t<T>;
-    if constexpr(AdhdHasAnyStagingMember<CmdT>){
-        static_assert(AdhdStagingContext<CmdT>, "Staging command context / graph pass must implement findResidentSpan");
-        return cmd.template findResidentSpan<ElemT>(values);
-    }
-    else{
-        (void)cmd;
-        (void)values;
-        return GpuSpan<ElemT>{};
-    }
+    return cmd.template findResidentSpan<std::remove_const_t<T>>(values);
 }
 
-template<typename T, typename CmdT>
+template<typename T, AdhdStagingContext CmdT>
 [[nodiscard]] inline GpuBuffer<std::remove_const_t<T>> AdhdFindResidentBuffer(const CmdT& cmd, const Span<const T> values)noexcept{
-    using ElemT = std::remove_const_t<T>;
-    if constexpr(AdhdHasAnyStagingMember<CmdT>){
-        static_assert(AdhdStagingContext<CmdT>, "Staging command context / graph pass must implement findResidentBuffer");
-        return cmd.template findResidentBuffer<ElemT>(values);
-    }
-    else{
-        (void)cmd;
-        (void)values;
-        return GpuBuffer<ElemT>{};
-    }
+    return cmd.template findResidentBuffer<std::remove_const_t<T>>(values);
 }
 
-template<typename CmdT>
+template<AdhdStagingContext CmdT>
 [[nodiscard]] inline GpuRawBuffer AdhdFindResidentRaw(const CmdT& cmd, const Span<const u8> values)noexcept{
-    if constexpr(AdhdHasAnyStagingMember<CmdT>){
-        static_assert(AdhdStagingContext<CmdT>, "Staging command context / graph pass must implement findResidentRaw");
-        return cmd.findResidentRaw(values);
-    }
-    else{
-        (void)cmd;
-        (void)values;
-        return GpuRawBuffer{};
-    }
+    return cmd.findResidentRaw(values);
 }
 
-template<typename T, typename CmdT>
+template<typename T, AdhdStagingContext CmdT>
 [[nodiscard]] inline b8 AdhdHasPendingWriteBack(const CmdT& cmd, const Span<const T> values)noexcept{
-    using ElemT = std::remove_const_t<T>;
-    if constexpr(AdhdHasAnyStagingMember<CmdT>){
-        static_assert(AdhdStagingContext<CmdT>, "Staging command context / graph pass must implement hasPendingWriteBack");
-        return cmd.template hasPendingWriteBack<ElemT>(values);
-    }
-    else{
-        (void)cmd;
-        (void)values;
-        return false;
-    }
+    return cmd.template hasPendingWriteBack<std::remove_const_t<T>>(values);
 }
 
-template<typename CmdT>
+template<AdhdStagingContext CmdT>
 [[nodiscard]] inline b8 AdhdHasPendingWriteBackRaw(const CmdT& cmd, const Span<const u8> values)noexcept{
-    if constexpr(AdhdHasAnyStagingMember<CmdT>){
-        static_assert(AdhdStagingContext<CmdT>, "Staging command context / graph pass must implement hasPendingWriteBackRaw");
-        return cmd.hasPendingWriteBackRaw(values);
-    }
-    else{
-        (void)cmd;
-        (void)values;
-        return false;
-    }
+    return cmd.hasPendingWriteBackRaw(values);
 }
 
-template<typename CmdT>
+template<AdhdStagingContext CmdT>
 [[nodiscard]] inline b8 AdhdHasPendingWriteBackSimdFloat4(const CmdT& cmd, const SIMDVectorSingle& vec)noexcept{
     return AdhdHasPendingWriteBackRaw(cmd, Span<const u8>(reinterpret_cast<const u8*>(&vec), sizeof(vec)));
 }
 
-template<typename CmdT>
+template<AdhdStagingContext CmdT>
 [[nodiscard]] inline b8 AdhdHasPendingWriteBackSimdDouble4(const CmdT& cmd, const SIMDVectorDouble& vec)noexcept{
     return AdhdHasPendingWriteBackRaw(cmd, Span<const u8>(reinterpret_cast<const u8*>(&vec), sizeof(vec)));
 }
 
 template<typename DualT>
 [[nodiscard]] inline b8 AdhdIsGpuDirty(const DualT& dual)noexcept{
-    if constexpr(requires{ dual.isGraphPending(); }){
-        if(dual.isGraphPending())
-            return true;
-    }
-    if constexpr(requires{ dual.validCpu(); }){
-        if(!dual.validCpu())
-            return true;
-    }
-    if constexpr(IsGpuNonOwnedDualView_V<std::remove_cvref_t<DualT>> && !requires{ dual.isGpuDirty(); }){
-        (void)dual;
-        return false;
-    }
+    if constexpr(IsGpuStandaloneDualView_V<DualT>)
+        return !dual.validCpu();
     else{
-        static_assert(
-            requires(const DualT& d){ { d.isGpuDirty() } -> std::convertible_to<b8>; },
-            "Owned dual resource passed to AdhdIsGpuDirty must implement const isGpuDirty() -> b8"
-        );
-        return static_cast<b8>(dual.isGpuDirty());
+        if constexpr(IsGpuDualBufferView_V<DualT>){
+            if(!dual.validCpu())
+                return true;
+        }
+        return dual.isGraphPending() || dual.isGpuDirty();
     }
 }
 
@@ -5070,12 +5008,10 @@ struct AdhdDispatchCost{
     template<typename Command>
     [[nodiscard]] static AdhdDispatchCost For(Command& cmd, const b8 graph){
         AdhdDispatchCost cost;
-        if constexpr(requires{ cmd.graphics().adhdDispatchProfile(); }){
-            const AdhdDispatchProfile& profile = cmd.graphics().adhdDispatchProfile();
-            if(profile.calibrated){
-                cost.limits = graph ? profile.graph : profile.direct;
-                cost.transferBytesPerInvocation = 2u * sizeof(u32);
-            }
+        const AdhdDispatchProfile& profile = cmd.graphics().adhdDispatchProfile();
+        if(profile.calibrated){
+            cost.limits = graph ? profile.graph : profile.direct;
+            cost.transferBytesPerInvocation = 2u * sizeof(u32);
         }
         return cost;
     }
@@ -5106,13 +5042,9 @@ public:
     AdhdDispatchCost& dual(const DualT& resource, const b8 overwriteAll)noexcept{
         if(AdhdIsGpuDirty(resource))
             requiresGpu = true;
-        else if(!overwriteAll){
-            if constexpr(requires{ resource.pendingUploadBytes(); })
+        else if constexpr(!IsGpuStandaloneDualView_V<DualT>){
+            if(!overwriteAll)
                 uploadBytes = AddBytes(uploadBytes, resource.pendingUploadBytes());
-            else if constexpr(requires{ resource.isCpuDirty(); resource.cpuData.data(); resource.cpuData.size(); }){
-                if(resource.isCpuDirty())
-                    uploadBytes = AddBytes(uploadBytes, ByteSize(resource.cpuData));
-            }
         }
         return *this;
     }

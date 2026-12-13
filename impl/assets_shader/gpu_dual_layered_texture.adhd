@@ -300,6 +300,10 @@ class GpuOwnedDualTexture2DArray<T>{
         return IsOwnedDualTextureGraphPending<GpuDualTexture2DArraySyncState<T>>(this.m_syncState);
     }
 
+    public u64 pendingUploadBytes()const{
+        return OwnedDualTextureUploadBytes<T, GpuDualTexture2DArraySyncState<T>>(this.m_syncState, this.cpuData);
+    }
+
     public void syncToGpu(mut CommandList cmd)const{
         PrepareOwnedDualTextureGpuAccess<T, GpuDualTexture2DArraySyncState<T>>(this.valid(), cmd, this.gpuTexture.texture, this.cpuData, this.m_syncState, this.width, this.height, this.arraySize, false, false, false);
     }
@@ -593,6 +597,10 @@ class GpuOwnedDualTextureCube<T>{
 
     public b8 isGraphPending()const{
         return IsOwnedDualTextureGraphPending<GpuDualTextureCubeSyncState<T>>(this.m_syncState);
+    }
+
+    public u64 pendingUploadBytes()const{
+        return OwnedDualTextureUploadBytes<T, GpuDualTextureCubeSyncState<T>>(this.m_syncState, this.cpuData);
     }
 
     public b8 setCpuData(in Span<T> values){

@@ -195,8 +195,8 @@ b8 CallableTemplateDeduction::deduceGpuTargetArgs(
                 return self(self, up->templateArgs[0].type, ua->templateArgs[0].type, depth + 1u);
         }
 
-        if((upBase == "GpuPtr" || upHandle == GpuHandleKind::Ptr) && !up->templateArgs.empty()){
-            if((uaBase == "GpuPtr" || uaHandle == GpuHandleKind::Ptr || BuiltinTypeSemantics::IsGpuCpuPtrTypeName(uaBase)
+        if(upHandle == GpuHandleKind::Ptr && !up->templateArgs.empty()){
+            if((uaHandle == GpuHandleKind::Ptr || BuiltinTypeSemantics::IsGpuCpuPtrTypeName(uaBase)
                     || uaBase == "Vector" || uaBase == "Span" || uaBase == "FixedVector" || uaBase == "Array")
                 && !ua->templateArgs.empty())
                 return self(self, up->templateArgs[0].type, ua->templateArgs[0].type, depth + 1u);

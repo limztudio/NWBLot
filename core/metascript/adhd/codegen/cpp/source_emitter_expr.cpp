@@ -751,20 +751,17 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     implCpp.append(implCls.cppExportName.data(), implCls.cppExportName.size());
                 else
                     m_typeEmitter.appendQualifiedName(implCpp, implCls.cppNamespace, implCls.name);
-                if(expr.arguments.size() == 2u && expr.arguments[1]){
-                    out.append("RegisterValue<").append(implCpp).append(">(static_cast<::u32>(");
-                    if(!expr.arguments.empty() && expr.arguments[0])
-                        emitExpr(out, *expr.arguments[0]);
-                    out.append("), ");
+                const b8 hasInstance = expr.arguments.size() == 2u && expr.arguments[1];
+                const b8 hasStateLayout = GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(implCls, m_symbols);
+                out.append(hasInstance ? "RegisterValue<" : "RegisterStatic<").append(implCpp);
+                out.append(hasStateLayout ? ", true>" : ", false>").append("(static_cast<::u32>(");
+                emitExpr(out, *expr.arguments[0]);
+                out.push_back(')');
+                if(hasInstance){
+                    out.append(", ");
                     emitExpr(out, *expr.arguments[1]);
-                    out.push_back(')');
                 }
-                else{
-                    out.append("RegisterStatic<").append(implCpp).append(">(static_cast<::u32>(");
-                    if(!expr.arguments.empty() && expr.arguments[0])
-                        emitExpr(out, *expr.arguments[0]);
-                    out.append("))");
-                }
+                out.push_back(')');
             }
             else if(expr.gpuKernelCallKind == Expr::GpuKernelCallKind::UnregisterCpuInterface){
                 out.append("Unregister(static_cast<::u32>(");
@@ -846,7 +843,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 if(matchedTable){
                     out.append("switch(__adhd_disp_id){ ");
                     for(const ResolvedInterfaceDispatchEntry& entry : matchedTable->entries){
-                        if(!entry.implClass)
+                        if(!entry.implClass || !GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(*entry.implClass, m_symbols))
                             continue;
                         const ClassDecl& implCls = *entry.implClass;
                         MString implCpp(m_arena);
@@ -857,43 +854,23 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         out.append("case ");
                         AppendUnsignedDecimal(out, entry.dispatchId);
                         out.append("u:{ ").append(implCpp).append(" __adhd_impl{}; ");
-                        if(GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(implCls, m_symbols)){
-                            out.append("if(!").append(implCpp).append("::UnpackInterfaceState(__adhd_state_ro, __adhd_byte_off, __adhd_impl)) break; ");
-                        }
-                        else{
-                            out.append("(void)__adhd_state_ro; (void)__adhd_byte_off; ");
-                        }
-                        if(expr.isGpuDispatchInterfaceMutable && !dispMethod.isConst){
-                            if(!isVoidReturn){
-                                out.append(retCpp).append(" __adhd_ret = __adhd_impl.").append(dispMethod.name);
-                                emitForwardedDispatchArgs();
-                                out.append("; ");
-                                if(GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(implCls, m_symbols))
-                                    out.append("(void)__adhd_impl.packInterfaceState(__adhd_state_rw, __adhd_byte_off); ");
-                                else
-                                    out.append("(void)__adhd_state_rw; ");
-                                out.append("return __adhd_ret; ");
-                            }
-                            else{
-                                out.append("__adhd_impl.").append(dispMethod.name);
-                                emitForwardedDispatchArgs();
-                                out.append("; ");
-                                if(GpuPartitionAnalyzer::CanEmitInterfaceStateHelpers(implCls, m_symbols))
-                                    out.append("(void)__adhd_impl.packInterfaceState(__adhd_state_rw, __adhd_byte_off); ");
-                                else
-                                    out.append("(void)__adhd_state_rw; ");
-                                out.append("return; ");
-                            }
-                        }
-                        else{
-                            if(!isVoidReturn)
+                        out.append("if(!").append(implCpp).append("::UnpackInterfaceState(__adhd_state_ro, __adhd_byte_off, __adhd_impl)) break; ");
+                        const b8 writeBack = expr.isGpuDispatchInterfaceMutable && !dispMethod.isConst;
+                        if(!isVoidReturn){
+                            if(writeBack)
+                                out.append(retCpp).append(" __adhd_ret = ");
+                            else
                                 out.append("return ");
-                            out.append("__adhd_impl.").append(dispMethod.name);
-                            emitForwardedDispatchArgs();
-                            out.append("; ");
-                            if(isVoidReturn)
-                                out.append("return; ");
                         }
+                        out.append("__adhd_impl.").append(dispMethod.name);
+                        emitForwardedDispatchArgs();
+                        out.append("; ");
+                        if(writeBack)
+                            out.append("if(!__adhd_impl.packInterfaceState(__adhd_state_rw, __adhd_byte_off)) break; ");
+                        if(isVoidReturn)
+                            out.append("return; ");
+                        else if(writeBack)
+                            out.append("return __adhd_ret; ");
                         out.append("} ");
                     }
                     out.append("default: break; } ");

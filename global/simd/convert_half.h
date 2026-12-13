@@ -188,6 +188,50 @@ FOUNDATION_INLINE NotNull<f32*> ConvertHalfBufferToFloat(const NotNull<f32*> out
     return static_cast<u32>(ConvertFloatToHalf(value));
 }
 
+[[nodiscard]] FOUNDATION_INLINE UInt2U F32ToF16(const Float2U& value)noexcept{
+    return UInt2U(F32ToF16(value.x), F32ToF16(value.y));
+}
+
+[[nodiscard]] FOUNDATION_INLINE UInt3U F32ToF16(const Float3U& value)noexcept{
+    return UInt3U(F32ToF16(value.x), F32ToF16(value.y), F32ToF16(value.z));
+}
+
+[[nodiscard]] FOUNDATION_INLINE UInt4U F32ToF16(const Float4U& value)noexcept{
+    return UInt4U(F32ToF16(value.x), F32ToF16(value.y), F32ToF16(value.z), F32ToF16(value.w));
+}
+
+[[nodiscard]] FOUNDATION_INLINE UInt4 F32ToF16(const Float4& value)noexcept{
+    return UInt4(F32ToF16(value.x), F32ToF16(value.y), F32ToF16(value.z), F32ToF16(value.w));
+}
+
+[[nodiscard]] FOUNDATION_INLINE UInt4 FOUNDATION_SIMD_CALL F32ToF16(SIMDVectorSingle value)noexcept{
+    return F32ToF16(BitCast<Float4>(value));
+}
+
+template<typename T>
+    requires (IsSame_V<T, UInt2U> || IsSame_V<T, Int2U>)
+[[nodiscard]] FOUNDATION_INLINE Float2U F16ToF32(const T& bits)noexcept{
+    return Float2U(F16ToF32(bits.x), F16ToF32(bits.y));
+}
+
+template<typename T>
+    requires (IsSame_V<T, UInt3U> || IsSame_V<T, Int3U>)
+[[nodiscard]] FOUNDATION_INLINE Float3U F16ToF32(const T& bits)noexcept{
+    return Float3U(F16ToF32(bits.x), F16ToF32(bits.y), F16ToF32(bits.z));
+}
+
+template<typename T>
+    requires (IsSame_V<T, UInt4U> || IsSame_V<T, Int4U>)
+[[nodiscard]] FOUNDATION_INLINE Float4U F16ToF32(const T& bits)noexcept{
+    return Float4U(F16ToF32(bits.x), F16ToF32(bits.y), F16ToF32(bits.z), F16ToF32(bits.w));
+}
+
+template<typename T>
+    requires (IsSame_V<T, UInt4> || IsSame_V<T, Int4>)
+[[nodiscard]] FOUNDATION_INLINE Float4 F16ToF32(const T& bits)noexcept{
+    return Float4(F16ToF32(bits.x), F16ToF32(bits.y), F16ToF32(bits.z), F16ToF32(bits.w));
+}
+
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

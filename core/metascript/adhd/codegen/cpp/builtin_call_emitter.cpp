@@ -78,6 +78,16 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 }
             }
             if(m_emitter.m_inGpuCpuWaveCoroutine && BuiltinTypeSemantics::IsGpuWaveSyncBuiltinName(callee)){
+                MString valueArg(m_emitter.m_arena);
+                MString laneArg(m_emitter.m_arena);
+                if(!expr.arguments.empty() && expr.arguments[0]){
+                    if(SymbolTable::IsSimdRegisterVectorType(expr.resolvedSimdType))
+                        m_emitter.emitSimdRegExpr(valueArg, *expr.arguments[0], expr.resolvedSimdType);
+                    else
+                        m_emitter.emitExpr(valueArg, *expr.arguments[0]);
+                }
+                if(expr.arguments.size() > 1u && expr.arguments[1])
+                    m_emitter.emitExpr(laneArg, *expr.arguments[1]);
                 const u32 siteId = ++m_emitter.m_gpuCpuWaveSiteCounter;
                 auto appendWaveSitePrefix = [&](const MStringView fnName){
                     out.push_back('(');
@@ -85,12 +95,6 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     out.append("(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                     AppendUnsignedDecimal(out, siteId);
                     out.append("u)");
-                };
-                auto emitWaveValueArg = [&](const Expr& valArg){
-                    if(SymbolTable::IsSimdRegisterVectorType(expr.resolvedSimdType))
-                        m_emitter.emitSimdRegExpr(out, valArg, expr.resolvedSimdType);
-                    else
-                        m_emitter.emitExpr(out, valArg);
                 };
                 if(callee == "WaveIsFirstLane" && expr.arguments.empty()){
                     out.append("(co_await ::__hidden_gpu_span::WaveFirstLane(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
@@ -113,7 +117,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                         out.append(">(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                         AppendUnsignedDecimal(out, siteId);
                         out.append("u), static_cast<bool>(");
-                        m_emitter.emitExpr(out, *expr.arguments[0]);
+                        out.append(valueArg);
                         out.append(")))");
                         return true;
                     }
@@ -121,25 +125,25 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                 if(callee == "WaveReadLaneFirst" && expr.arguments.size() == 1u && expr.arguments[0]){
                     appendWaveSitePrefix("co_await ::__hidden_gpu_span::WaveReadFirst");
                     out.append(", ");
-                    emitWaveValueArg(*expr.arguments[0]);
+                    out.append(valueArg);
                     out.append("))");
                     return true;
                 }
                 if(callee == "WaveReadLaneAt" && expr.arguments.size() == 2u && expr.arguments[0] && expr.arguments[1]){
                     appendWaveSitePrefix("co_await ::__hidden_gpu_span::WaveReadAt<WaveSize>");
                     out.append(", ");
-                    emitWaveValueArg(*expr.arguments[0]);
+                    out.append(valueArg);
                     out.append(", static_cast<::u32>(");
-                    m_emitter.emitExpr(out, *expr.arguments[1]);
+                    out.append(laneArg);
                     out.append(")))");
                     return true;
                 }
                 if(callee == "QuadReadLaneAt" && expr.arguments.size() == 2u && expr.arguments[0] && expr.arguments[1]){
                     appendWaveSitePrefix("co_await ::__hidden_gpu_span::QuadReadLane<WaveSize>");
                     out.append(", ");
-                    emitWaveValueArg(*expr.arguments[0]);
+                    out.append(valueArg);
                     out.append(", static_cast<::u32>(");
-                    m_emitter.emitExpr(out, *expr.arguments[1]);
+                    out.append(laneArg);
                     out.append(")))");
                     return true;
                 }
@@ -153,7 +157,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     if(callee == qa.name && expr.arguments.size() == 1u && expr.arguments[0]){
                         appendWaveSitePrefix("co_await ::__hidden_gpu_span::QuadReadAcross<WaveSize>");
                         out.append(", ");
-                        emitWaveValueArg(*expr.arguments[0]);
+                        out.append(valueArg);
                         out.append(", ");
                         AppendUnsignedDecimal(out, qa.mask);
                         out.append("u))");
@@ -182,7 +186,7 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                         out.append(">(__adhd_waves[__adhd_gidx / WaveSize], (__adhd_gidx % WaveSize), __adhd_wave_key.withSite(");
                         AppendUnsignedDecimal(out, siteId);
                         out.append("u), ");
-                        emitWaveValueArg(*expr.arguments[0]);
+                        out.append(valueArg);
                         out.append("))");
                         return true;
                     }
@@ -345,7 +349,10 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
         }
         if(callee == "SinCos" && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2] && arg0IsRegVec){
             const b8 isDouble = IsDoubleSimdType(arg0RegType);
-            out.append(isDouble ? "::VectorDoubleSinCos(" : "::VectorSinCos(");
+            if(arg0RegType == "VectorHalf")
+                out.append("::VectorHalfSinCos(");
+            else
+                out.append(isDouble ? "::VectorDoubleSinCos(" : "::VectorSinCos(");
             m_emitter.emitExpr(out, *expr.arguments[1]);
             out.append(", ");
             m_emitter.emitExpr(out, *expr.arguments[2]);
@@ -359,6 +366,8 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
             const b8 isDouble = IsDoubleSimdType(arg0RegType);
             const u32 effLanes = SimdMathCallLanes(expr);
             const MStringView getXFn = isDouble ? CodegenSymbols::s_SimdGetXDouble : CodegenSymbols::s_SimdGetXSingle;
+            if(arg0RegType == "VectorHalf")
+                out.append("::Float16(");
             out.append(getXFn.data(), getXFn.size());
             AppendSimdLaneCountIntrinsicPrefix(out, isDouble, effLanes, scalarReductionSuffix);
             for(usize i = 0u; i < expr.arguments.size(); ++i){
@@ -368,6 +377,8 @@ b8 BuiltinCallEmitter::tryEmit(MString& out, const Expr& expr)const{
                     m_emitter.emitSimdRegExpr(out, *expr.arguments[i], arg0RegType);
             }
             out.append("))");
+            if(arg0RegType == "VectorHalf")
+                out.push_back(')');
             return true;
         }
         if(specialFn == SpecialFunctionKind::Lerp && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2] && expr.resolvedSimdType.empty()){

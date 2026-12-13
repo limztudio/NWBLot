@@ -27,6 +27,7 @@ type GpuTimingTicketSlot = Optional<mut GpuTimingSubmissionTicket>;
 class GpuGraphDirectPassRecordState{
     public u64 recordedFrameIndex = 0u;
     public b8 didRecord = false;
+    public b8 didDiscard = false;
 }
 
 class GpuGraphDirectPassTask<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGraphCommandContext, LaunchFnT>{
@@ -61,6 +62,7 @@ class GpuGraphDirectPassTask<CacheT : IGpuSpillSubmissionRecorder, ContextT : IG
     private Shared<GpuGraphDirectPassRecordState> m_recordState;
 
     public GpuGraphDirectPassTask(
+        in Shared<GpuGraphDirectPassRecordState> recordState,
         mut GraphicsRuntime graphics,
         mut CacheT pipelineCache,
         in GpuQueueCapability requiredCapabilities,
@@ -118,9 +120,7 @@ class GpuGraphDirectPassTask<CacheT : IGpuSpillSubmissionRecorder, ContextT : IG
         [essential] assert(variantName.size() < 256u);
         CopyFixedBuffer(this.m_variantName, variantName);
         this.m_declaredFrameIndex = graphics.getFrameIndex();
-        const auto recordStateRes = MakeGpuDualShared<GpuGraphDirectPassRecordState>();
-        if(recordStateRes.has_value())
-            this.m_recordState = recordStateRes.value();
+        this.m_recordState = recordState;
     }
 
     public GpuTaskCommandRequirements commandRequirements()const{
@@ -217,6 +217,7 @@ class GpuGraphDirectPassTask<CacheT : IGpuSpillSubmissionRecorder, ContextT : IG
     }
 
     public void discarded(){
+        this.m_recordState.deref().didDiscard = true;
         for(usize i = 0u; i < this.m_extraDiscarded.size(); ++i)
             this.m_extraDiscarded[i]();
         if(this.m_discarded.has_value())
@@ -265,7 +266,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     private Optional<GpuTaskId> m_lastSubmittedTask;
     private Shared<GpuGraphWriteBackState> m_writeBackState;
     private b8 m_registeredTokenHook = false;
-    private b8 m_writeBackConfigFailed = false;
+    private b8 m_resourcePreparationFailed = false;
 
     public GpuGraphDirectPass(
         mut GpuTaskGraph graph,
@@ -791,7 +792,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             copyBytes = wbState.pendingWriteBacks[idx].copyByteSize;
         }
         if(!gpuBuf.valid() || !rbBuf.valid() || copyBytes == 0u){
-            this.m_writeBackConfigFailed = true;
+            this.m_resourcePreparationFailed = true;
             return;
         }
         GpuGraphResourceDesc rbDesc;
@@ -802,7 +803,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         ;
         const Expected<GpuGraphResourceId> rbIdRes = this.m_graph.ensureBufferImported(rbBuf, rbDesc);
         if(!rbIdRes.has_value()){
-            this.m_writeBackConfigFailed = true;
+            this.m_resourcePreparationFailed = true;
             return;
         }
         GpuTaskResourceUse rbUse;
@@ -891,6 +892,10 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         return exts;
     }
 
+    public void markResourcePreparationFailed()override{
+        this.m_resourcePreparationFailed = true;
+    }
+
     public void markSpecializationConfigFailed(){
         this.m_specializationConfigFailed = true;
     }
@@ -906,7 +911,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         this.m_extraSubmissionUses.clear();
         this.m_cpuDependencyConfigFailed = false;
         this.m_specializationConfigFailed = false;
-        this.m_writeBackConfigFailed = false;
+        this.m_resourcePreparationFailed = false;
         this.m_registeredTokenHook = false;
     }
 
@@ -923,7 +928,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         in b8 requireBindSucceeded,
         in LaunchFnT launchFn
     ){
-        if(this.m_accelStructConfigFailed || this.m_cpuDependencyConfigFailed || this.m_specializationConfigFailed || this.m_writeBackConfigFailed){
+        if(this.m_accelStructConfigFailed || this.m_cpuDependencyConfigFailed || this.m_specializationConfigFailed || this.m_resourcePreparationFailed){
             this.discardPendingPerSubmissionHooksAndResetLastTask();
             return MakeUnexpected(Failure());
         }
@@ -935,9 +940,15 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
         const Vector<GpuExternalCompletionId> mergedExts = this.buildMergedExternalDependencies();
         if(!mergedExts.empty())
             desc.setExternalDependencies(mergedExts);
+        const auto recordStateRes = MakeGpuDualShared<GpuGraphDirectPassRecordState>();
+        if(!recordStateRes.has_value()){
+            this.discardPendingPerSubmissionHooksAndResetLastTask();
+            return MakeUnexpected(Failure());
+        }
         const Expected<GpuTaskId> submitted = this.m_graph.addPayloadTask(
             desc,
             GpuGraphDirectPassTask<CacheT, ContextT, LaunchFnT>(
+                recordStateRes.value(),
                 this.m_graphics,
                 this.m_pipelineCache,
                 this.m_requiredCapabilities,
@@ -968,7 +979,12 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
             )
         );
         if(!submitted.has_value()){
-            this.discardPendingPerSubmissionHooksAndResetLastTask();
+            if(recordStateRes.value().deref().didDiscard){
+                this.clearPerSubmissionState();
+                this.m_lastSubmittedTask = Optional<GpuTaskId>();
+            }
+            else
+                this.discardPendingPerSubmissionHooksAndResetLastTask();
             return submitted;
         }
         this.clearPerSubmissionState();
@@ -977,7 +993,7 @@ class GpuGraphDirectPass<CacheT : IGpuSpillSubmissionRecorder, ContextT : IGpuGr
     }
 
     public Expected<GpuTaskId> submitCpuCompletedBarrier(){
-        if(this.m_accelStructConfigFailed || this.m_cpuDependencyConfigFailed || this.m_specializationConfigFailed || this.m_writeBackConfigFailed){
+        if(this.m_accelStructConfigFailed || this.m_cpuDependencyConfigFailed || this.m_specializationConfigFailed || this.m_resourcePreparationFailed){
             this.discardPendingPerSubmissionHooksAndResetLastTask();
             return MakeUnexpected(Failure());
         }

@@ -3331,6 +3331,12 @@ const BuiltinFunctionInfo* FindBuiltinFunction(const MStringView name)noexcept{
     return __hidden_adhd_type_utils::GetCoreExternRegistry().findFunction(name);
 }
 
+const BuiltinNumericInfo& FindBuiltinNumericInfo(const MStringView name)noexcept{
+    static constexpr BuiltinNumericInfo s_Unsupported{};
+    const BuiltinFunctionInfo* info = __hidden_adhd_type_utils::GetStaticBuiltinTableIndex().findFunction(name);
+    return info ? info->numeric : s_Unsupported;
+}
+
 const BuiltinFunctionInfo* FindBuiltinScopedFunction(const MStringView scopeTypeName, const MStringView memberName)noexcept{
     if(!memberName.empty()){
         const MStringView prefix = __hidden_adhd_type_utils::ResolveBuiltinScopePrefix(scopeTypeName);

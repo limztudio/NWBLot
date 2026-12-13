@@ -396,6 +396,14 @@ class GpuGraphGraphicsPass : IGpuGraphPass, IGpuGraphicsSpecializationTarget, No
         this.m_pass.addDiscardedHook(fn);
     }
 
+    public void markResourcePreparationFailed()override{
+        this.m_pass.markResourcePreparationFailed();
+    }
+
+    public Expected<GpuTaskId> submitCpuCompletedBarrier(){
+        return this.m_pass.submitCpuCompletedBarrier();
+    }
+
     public void addTaskDependency(in GpuTaskId dep)override{
         this.m_pass.addTaskDependency(dep);
     }
@@ -749,6 +757,14 @@ class GpuGraphRayTracingPass : IGpuGraphPass, IGpuRayTracingSpecializationTarget
 
     public void addDiscardedHook(in Func<96u, void()> fn)override{
         this.m_pass.addDiscardedHook(fn);
+    }
+
+    public void markResourcePreparationFailed()override{
+        this.m_pass.markResourcePreparationFailed();
+    }
+
+    public Expected<GpuTaskId> submitCpuCompletedBarrier(){
+        return this.m_pass.submitCpuCompletedBarrier();
     }
 
     public void addTaskDependency(in GpuTaskId dep)override{

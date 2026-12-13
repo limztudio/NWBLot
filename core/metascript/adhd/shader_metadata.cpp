@@ -687,6 +687,37 @@ public:
     outOwners.clear();
 
     if(!expandIncludes){
+        if(includeResolver && sourceText.find('#') != MStringView::npos){
+            Alloc::ScratchArena probeScratch(MetascriptArenaScope::s_ParserScratch);
+            MVector<ParseError> probeErrors(arena);
+            Preprocessor probe(arena, probeScratch, probeErrors, includeResolver, false);
+            probe.defineObjectMacros(macroDefinitions);
+            MString expanded(arena);
+            MStringView probeSource = sourceText;
+            if(HasUtf8Bom(probeSource))
+                probeSource.remove_prefix(TextDetail::s_Utf8BomByteCount);
+            if(probe.process(probeSource, expanded)){
+                const auto hasExpandedAttribute = [&](const MStringView name) -> b8{
+                    if(sourceText.find(name) != MStringView::npos)
+                        return false;
+                    const MStringView expandedView(expanded.data(), expanded.size());
+                    for(usize pos = expandedView.find(name); pos != MStringView::npos; pos = expandedView.find(name, pos + name.size())){
+                        if(probe.includedFileIndexAtOffset(pos) == 0u)
+                            return true;
+                    }
+                    return false;
+                };
+                if(expanded.find("gpu_for") != MString::npos || hasExpandedAttribute("gpu_kernel")
+                    || hasExpandedAttribute("numthreads") || hasExpandedAttribute("shader_define")
+                    || hasExpandedAttribute("shader_variant") || hasExpandedAttribute("gpu_instantiate"))
+                {
+                    return ExtractFromSourceImpl(
+                        sourceText, sourceRelPath, arena, macroDefinitions, reservedDefines,
+                        outEntries, outOwners, outErrors, includeResolver, true
+                    );
+                }
+            }
+        }
         b8 mightContainShaderDecl =
             sourceText.find("shader") != MStringView::npos
             || sourceText.find("gpu_kernel") != MStringView::npos
@@ -773,6 +804,8 @@ public:
             return false;
         }
     }
+
+    const b8 hasTemplateLoops = unit.hasGpuForTemplates();
 
     auto hasTemplatedGpuHostCalls = [&](b8& outNeedsIncludes) -> b8{
         outNeedsIncludes = false;
@@ -882,7 +915,7 @@ public:
         }
         b8 callNeedsIncludes = false;
         const b8 callNeedsInst = hasTemplatedGpuHostCalls(callNeedsIncludes);
-        if(needsIncludedTemplates || callNeedsIncludes || callNeedsInst){
+        if(hasTemplateLoops || needsIncludedTemplates || callNeedsIncludes || callNeedsInst){
             outEntries.clear();
             outOwners.clear();
             outErrors.clear();
@@ -903,7 +936,14 @@ public:
 
     {
         b8 unusedNeedsIncludes = false;
-        if(hasTemplatedGpuHostCalls(unusedNeedsIncludes)){
+        if(hasTemplateLoops){
+            unit.shaderVirtualFilePath = defaultVirtualName;
+            SymbolTable checkedSymbols(arena, unit);
+            TypeChecker tc(arena, checkedSymbols);
+            if(!tc.checkTranslationUnit(unit, outErrors))
+                return false;
+        }
+        else if(hasTemplatedGpuHostCalls(unusedNeedsIncludes)){
             unit.shaderVirtualFilePath = defaultVirtualName;
             TypeChecker tc(arena, metaSymbols);
             if(!tc.collectImplicitGpuTemplateInstantiations(unit, outErrors))
@@ -1008,7 +1048,7 @@ public:
     for(const MethodDecl* fn : unit.freeFunctions){
         if(!fn || fn->isImported || fn->isExtern || !fn->templateParams.empty())
             continue;
-        if(!fn->isGpuKernel)
+        if(!fn->isGpuKernel || fn->isGpuForKernel)
             continue;
         const MStringView stageName = MStringView("compute");
         const MStringView optLevel = fn->hasShaderOpt ? fn->shaderOptLevel : MStringView{};
@@ -1081,7 +1121,7 @@ public:
             arena
         );
 
-        const MethodDecl* const k = metaSymbols.findGpuKernelQualified(inst->targetQualifier, inst->targetName);
+        const MethodDecl* const k = inst->templateKernel ? inst->templateKernel : metaSymbols.findGpuKernelQualified(inst->targetQualifier, inst->targetName);
         if(k && !k->templateParams.empty()){
             const MString resolvedAssetName = ShaderMetadataExtractor::ResolveGpuTemplateKernelAssetName(
                 inst->shaderCustomName,

@@ -1915,11 +1915,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             ok = false;
             break;
         }
-        if(!method.templateParams.empty() || !method.ownerTemplateParams.empty() || (ownerClass && !ownerClass->templateParams.empty())){
-            reportError(errors, stmt.span, "'gpu_for' is not supported inside templated classes or templated functions; move the GPU kernel to a '[gpu_kernel]' with 'gpu_instantiate'");
-            ok = false;
-            break;
-        }
         if(m_inClassArenaContext || (!method.hasBody && !method.isConstructor && !method.isDestructor && !method.isOperator)){
             reportError(errors, stmt.span, "'gpu_for' is not supported inside field or global variable initializers");
             ok = false;
@@ -2447,9 +2442,9 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                     ok = false;
                 }
                 i64 initConstVal = -1;
-                const b8 initIsZero = TryEvaluateExprConstant(initStmt->expr, m_symbols, 0u, nullptr, initConstVal) && initConstVal == 0;
+                const b8 initKnown = TryEvaluateExprConstant(initStmt->expr, m_symbols, 0u, nullptr, initConstVal);
                 stmt.gpuForStarts[axis] = initStmt->expr;
-                stmt.gpuForNeedsStartParam[axis] = !initIsZero;
+                stmt.gpuForNeedsStartParam[axis] = !initKnown || initConstVal != 0;
 
                 TypeRef* idxTypeRef = initStmt->varType;
                 if(idxTypeRef->isAuto){
@@ -2517,6 +2512,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                             stepAmountExpr = stepExpr->rhs->lhs;
                     }
                 }
+                i64 stepConstVal = isIncStep ? 1 : 0;
                 if(!isIncStep && !stepAmountExpr){
                     reportError(errors, stepExpr ? stepExpr->span : stmt.span, "'gpu_for' step must be '++<index>', '<index>++', '<index> += <stride>', or '<index> = <index> + <stride>'");
                     ok = false;
@@ -2529,7 +2525,6 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         reportError(errors, stepAmountExpr->span, "'gpu_for' stride must have an integer scalar type");
                         ok = false;
                     }
-                    i64 stepConstVal = -1;
                     if(TryEvaluateExprConstant(stepAmountExpr, m_symbols, 0u, nullptr, stepConstVal)){
                         if(stepConstVal <= 0){
                             reportError(errors, stepAmountExpr->span, "'gpu_for' stride must be a positive integer");
@@ -2541,8 +2536,22 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         }
                     }
                     else{
+                        stepConstVal = 0;
                         stmt.gpuForSteps[axis] = stepAmountExpr;
                         stmt.gpuForNeedsStepParam[axis] = true;
+                    }
+                }
+
+                i64 endConstVal = 0;
+                if(validCond && initKnown && stepConstVal > 0
+                    && TryEvaluateExprConstant(condExpr->rhs, m_symbols, 0u, nullptr, endConstVal)
+                    && endConstVal > initConstVal)
+                {
+                    const u64 distance = static_cast<u64>(endConstVal) - static_cast<u64>(initConstVal);
+                    const u64 lastTrip = (distance - static_cast<u64>(!stmt.gpuForInclusiveBound[axis])) / static_cast<u64>(stepConstVal);
+                    if(lastTrip >= Limit<u32>::s_Max){
+                        reportError(errors, condExpr->rhs->span, "'gpu_for' iteration count exceeds 32 bits on this axis");
+                        ok = false;
                     }
                 }
 
@@ -2713,6 +2722,14 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
         kernel->hasBody = true;
         kernel->isGpuKernel = true;
         kernel->isGpuForKernel = true;
+        kernel->gpuForOwner = &method;
+        kernel->cppNamespace = method.cppNamespace;
+        kernel->isImported = method.isImported;
+        kernel->hasShaderOpt = stmt.hasShaderOpt;
+        if(ownerClass)
+            kernel->templateParams = ownerClass->templateParams;
+        for(const TemplateParamDecl& tp : method.templateParams)
+            kernel->templateParams.push_back(tp);
         kernel->noParamSpill = stmt.noParamSpill;
         kernel->gpuKernelDim = dim;
         kernel->shaderStage = "compute";
@@ -2849,7 +2866,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 thisType->templateArgs.push_back(targ);
             }
             MStringView thisErr;
-            if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*thisType, ParamPassingMode::In, m_symbols, thisErr)){
+            if(kernel->templateParams.empty() && !GpuPartitionAnalyzer::IsValidGpuKernelParam(*thisType, ParamPassingMode::In, m_symbols, thisErr)){
                 reportError(errors, collector.firstWholeThisSpan, thisErr);
                 ok = false;
             }
@@ -3188,7 +3205,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             }
 
             MStringView paramErr;
-            if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*kernelParamType, capMode, m_symbols, paramErr)){
+            if(kernel->templateParams.empty() && !GpuPartitionAnalyzer::IsValidGpuKernelParam(*kernelParamType, capMode, m_symbols, paramErr)){
                 reportError(errors, stmt.span, paramErr);
                 ok = false;
             }
@@ -3242,8 +3259,8 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                         && arrCountVal > 0
                         && loopCountVal >= 0)
                     {
-                        const i64 writtenCount = stmt.gpuForInclusiveBound[0] ? (loopCountVal + 1) : loopCountVal;
-                        if(writtenCount >= arrCountVal)
+                        const u64 writtenCount = static_cast<u64>(loopCountVal) + static_cast<u64>(stmt.gpuForInclusiveBound[0]);
+                        if(writtenCount >= static_cast<u64>(arrCountVal))
                             provenFull = true;
                     }
                 }
@@ -3268,7 +3285,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
             rangeGpuSpan->templateArgs.push_back(rElemArg);
 
             MStringView rParamErr;
-            if(!GpuPartitionAnalyzer::IsValidGpuKernelParam(*rangeGpuSpan, rMode, m_symbols, rParamErr)){
+            if(kernel->templateParams.empty() && !GpuPartitionAnalyzer::IsValidGpuKernelParam(*rangeGpuSpan, rMode, m_symbols, rParamErr)){
                 reportError(errors, stmt.span, rParamErr);
                 ok = false;
             }
@@ -4975,7 +4992,7 @@ b8 TypeChecker::checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& 
                 kernel->body.push_back(bodyStmt);
         }
 
-        if(stmt.hasGpuCpuThreshold){
+        if(stmt.hasGpuCpuThreshold && kernel->templateParams.empty()){
             m_pendingCpuRunChecks.push_back(PendingCpuRunCheck{
                 stmt.span,
                 kernel,

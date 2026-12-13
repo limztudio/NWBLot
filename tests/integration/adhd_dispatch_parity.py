@@ -1,0 +1,214 @@
+import pathlib
+import re
+
+
+def run_dispatch_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    from adhd_compiler_cli_tests import (
+        compile_and_run_cxx,
+        compile_slang_spirv,
+        make_mock_resident_methods_cpp,
+        make_mock_wb_handles_cpp,
+        run_adhd_compiler,
+    )
+
+    out = root / "dispatch_parity"
+    out.mkdir()
+    (out / "dispatch_cmd.h").write_text(
+        """#pragma once
+#include <global/gpu_span.h>
+#include <global/name.h>
+"""
+        + make_mock_wb_handles_cpp("Dispatch", include_bool=False)
+        + "struct DispatchStaging{\n"
+        + make_mock_resident_methods_cpp()
+        + """};
+struct DispatchCmd : DispatchStaging{
+    ::b8 pending = false;
+    template<typename T> ::b8 hasPendingWriteBack(::Span<const T>)const{ return pending; }
+    ::u32 dispatches = 0u;
+    ::u32 commits = 0u;
+    void bindKernel(::Name, ::StringView, ::u32){}
+    ::b8 lastBindSucceeded()const{ return true; }
+    ::b8 hasCommandRecordingFailed()const{ return false; }
+    template<typename T> void declareKernelResources(const T&){}
+    template<typename T> void setPushConstants(const T&){}
+    void dispatch(::u32, ::u32, ::u32){ ++dispatches; }
+    template<typename T> ::GpuSpan<T> uploadReadOnlySpan(::Span<const T> src){
+        return ::GpuSpan<T>(7u, static_cast<::u32>(src.size()), 0u);
+    }
+    template<typename T> DispatchWbHandle<T> stageWriteBackSpan(::Span<T> dst, ::b8 upload){
+        DispatchWbHandle<T> h;
+        h.span = ::GpuSpan<T>(8u, static_cast<::u32>(dst.size()), 0u);
+        h.uploadInitial = upload;
+        h.valid = true;
+        return h;
+    }
+    template<typename T> void commitWriteBackSpan(const DispatchWbHandle<T>&){ ++commits; }
+};
+""",
+        encoding="utf-8",
+    )
+    source = out / "dispatch_parity.adhd"
+    source.write_text(
+        """[cpp_header("dispatch_cmd.h"), cpp_name("::DispatchCmd")]
+extern class DispatchCmd{}
+
+[gpu_kernel(4), shader_define("MODE", "0", "1")]
+void Add<T>(mut GpuSpan<T> dst, in T delta){
+    const u32 i = GpuIndex();
+    dst[i] += delta;
+}
+
+gpu_instantiate Add<u32>;
+
+class VertexOut{
+    [semantic("SV_Position")] public f32x4 position = f32x4(0.0f);
+}
+
+class CopyPipe{
+    public VertexOut vertex(in f32 bias){
+        VertexOut v;
+        v.position = f32x4(bias, 0.0f, 0.0f, 1.0f);
+        return v;
+    }
+    [numthreads(4)]
+    public void compute(in GpuSpan<u32> src, out GpuSpan<u32> dst){
+        const u32 i = GpuIndex();
+        if(i < dst.size())
+            dst[i] = src[i];
+    }
+}
+
+[gpu_kernel(4), cpu_threshold(2u)]
+void Fixed(mut GpuSpan<u32> dst){
+    dst[GpuIndex()] += 10u;
+}
+
+[gpu_kernel(4), cpu_threshold(8u)]
+void RequireViews(in GpuTextureCube<f32x4> tex, in GpuAccelStruct accel){}
+
+[gpu_kernel(32)]
+void ShaderOnly(mut GpuSpan<f32> dst){
+    CoopVec<f32, 4> v;
+    v.fill(1.0f);
+    dst[GpuIndex()] = v[0];
+}
+
+class Launch{
+    public b8 add(mut DispatchCmd cmd, mut Span<u32> dst, in u32 count){
+        return GpuDispatchAuto(cmd, Add<u32>, count, dst, 1u);
+    }
+    public b8 generic<T>(mut DispatchCmd cmd, mut Span<T> dst, in T delta){
+        return GpuDispatchAuto(cmd, Add<T>, 4u, dst, delta);
+    }
+    public b8 defaultMode(mut DispatchCmd cmd, mut GpuDualSpan<u32> dst){
+        return GpuDispatchAutoVariant(cmd, Add<u32>, Add<u32>::Mode::V0, 4u, dst, 2u);
+    }
+    public b8 alternateMode(mut DispatchCmd cmd, mut GpuDualSpan<u32> dst){
+        return GpuDispatchAutoVariant(cmd, Add<u32>, Add<u32>::Mode::V1, 4u, dst, 2u);
+    }
+    public b8 copy(mut DispatchCmd cmd, in Span<u32> src, mut Span<u32> dst){
+        return GpuDispatchAuto(cmd, CopyPipe, 4u, 0.0f, src, dst);
+    }
+    public b8 fixed(mut DispatchCmd cmd, mut Span<u32> dst, in u32 count){
+        return GpuDispatchAuto(cmd, Fixed, count, dst);
+    }
+    public b8 views(mut DispatchCmd cmd, in GpuDualTextureCube<f32x4> tex, in GpuDualAccelStruct accel){
+        return GpuDispatchAuto(cmd, RequireViews, 4u, tex, accel);
+    }
+    public b8 gpuHandle(mut DispatchCmd cmd, mut GpuSpan<u32> dst){
+        return GpuDispatchAuto(cmd, Add<u32>, 4u, dst, 1u);
+    }
+    public b8 shaderOnly(mut DispatchCmd cmd, mut Span<f32> dst){
+        return GpuDispatchAuto(cmd, ShaderOnly, 4u, dst);
+    }
+}
+""",
+        encoding="utf-8",
+    )
+    run_adhd_compiler(
+        compiler, ["--input", source, "--output", out, "--namespace", "NWB::DispatchParity"],
+        cwd=out, expect_ok=True, context="automatic CPU/GPU dispatch selection",
+    )
+    emitted = (out / "dispatch_parity.adhd.h").read_text(encoding="utf-8")
+    emitted += (out / "dispatch_parity.adhd.cpp").read_text(encoding="utf-8")
+    assert ".host(__adhd_arg_3, true, false)" in emitted
+    assert ".host(__adhd_arg_4, false, false).host(__adhd_arg_5, true, true)" in emitted
+    assert ".dual(__adhd_arg_4, false)" in emitted
+    assert ".shouldRunCpu(__adhd_total)" in emitted
+    assert "::IsDefaultVariant(__adhd_var_0)" in emitted
+    assert "ShaderOnlyGpuKernel::RunCpu(" not in emitted
+
+    shader = out / "dispatch_parity.adhd.slangi"
+    add_entry = re.search(r"void (Add__\w+)\(", shader.read_text(encoding="utf-8"))
+    assert add_entry
+    for entry in ("CopyPipe_compute", add_entry.group(1)):
+        compile_slang_spirv(compiler, shader, "compute", entry, emit_directly=True)
+
+    driver = out / "dispatch_parity_driver.cpp"
+    driver.write_text(
+        """#include "dispatch_parity.adhd.h"
+#include <cassert>
+
+int main(){
+    NWB::DispatchParity::Launch launch;
+    DispatchCmd cmd;
+    ::u32 values[4]{};
+    ::Span<::u32> dst(values, 4u);
+    ::GpuSpan<::u32> handle(9u, 4u, 0u);
+    ::GpuDualSpan<::u32> dual(handle, dst);
+    assert(launch.add(cmd, dst, 0u));
+    assert(values[0] == 0u && cmd.dispatches == 0u);
+    assert(launch.add(cmd, dst, 4u));
+    assert(values[3] == 1u && cmd.dispatches == 0u);
+    assert(launch.defaultMode(cmd, dual));
+    assert(values[3] == 3u && cmd.dispatches == 0u);
+    assert(launch.alternateMode(cmd, dual));
+    assert(values[3] == 3u && cmd.dispatches == 1u);
+    ::u32 data[] = {4u, 5u, 6u, 7u};
+    assert(launch.copy(cmd, ::Span<::u32>(data, 4u), dst));
+    assert(values[3] == 7u && cmd.dispatches == 1u);
+    assert(launch.fixed(cmd, dst, 1u));
+    assert(values[0] == 14u && cmd.dispatches == 1u);
+    assert(launch.fixed(cmd, dst, 2u));
+    assert(values[0] == 14u && cmd.dispatches == 2u && cmd.commits == 1u);
+    assert(launch.gpuHandle(cmd, handle));
+    assert(cmd.dispatches == 3u);
+    ::f32 floats[4]{};
+    ::Span<::f32> gpuOnly(floats, 4u);
+    assert(launch.shaderOnly(cmd, gpuOnly));
+    assert(cmd.dispatches == 4u && cmd.commits == 2u);
+    ::u32 large[4096]{};
+    ::Span<::u32> many(large, 4096u);
+    assert(launch.add(cmd, many, 4096u));
+    assert(cmd.dispatches == 5u && cmd.commits == 3u);
+    ::GpuDualSpan<::u32> missing(handle, ::Span<::u32>{});
+    assert(launch.defaultMode(cmd, missing));
+    assert(cmd.dispatches == 6u);
+    assert(launch.generic<::u32>(cmd, dst, 5u));
+    assert(values[3] == 12u && cmd.dispatches == 6u);
+    cmd.pending = true;
+    assert(launch.add(cmd, dst, 4u));
+    assert(values[3] == 12u && cmd.dispatches == 7u && cmd.commits == 4u);
+    ::Float4 pixels[6]{};
+    ::GpuCpuAccelTriangle triangle{};
+    ::GpuDualTextureCube<::Float4> tex(::GpuTextureCube<::Float4>(10u), ::GpuCpuTextureCube<::Float4>(pixels, 1u));
+    ::GpuDualAccelStruct accel(::GpuAccelStruct(11u), ::Span<const ::GpuCpuAccelTriangle>(&triangle, 1u));
+    assert(launch.views(cmd, tex, accel));
+    assert(cmd.dispatches == 7u);
+    accel.cpu = {};
+    assert(launch.views(cmd, tex, accel));
+    assert(cmd.dispatches == 8u);
+    accel.cpu = ::GpuCpuAccelStruct(::Span<const ::GpuCpuAccelTriangle>(&triangle, 1u));
+    tex.cpu = {};
+    assert(launch.views(cmd, tex, accel));
+    assert(cmd.dispatches == 9u);
+    return 0;
+}
+""",
+        encoding="utf-8",
+    )
+    compile_and_run_cxx(
+        [driver, out / "dispatch_parity.adhd.cpp"], out, out / "dispatch_parity.exe",
+        cwd=out, label="automatic CPU/GPU dispatch selection",
+    )

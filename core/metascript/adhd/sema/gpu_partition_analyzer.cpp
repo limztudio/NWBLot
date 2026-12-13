@@ -2751,7 +2751,7 @@ private:
                 if(BuiltinTypeSemantics::ClassifyGpuHandleType(baseCallee) == GpuHandleKind::None
                     && !BuiltinTypeSemantics::IsShaderBuiltinValueType(baseCallee)
                     && !BuiltinTypeSemantics::IsShaderSupportedGenericOrObjectType(baseCallee)
-                    && !BuiltinTypeSemantics::IsShaderPortableMathBuiltinName(callee)
+                    && FindBuiltinNumericInfo(callee).kind == SlangBuiltinCallKind::Unsupported
                     && FindShaderBuiltinFunctionSlangName(callee).empty())
                     return true;
             }
@@ -4285,8 +4285,12 @@ namespace __hidden_adhd_gpu_partition{
         outError = "GPU parameters cannot use 'void', 'usize', or 'isize' (use fixed-width 'u32' or 'u64')";
         return false;
     }
+    if(baseName == "VectorHalf"){
+        outError = "use 'f16x4' storage for a 'VectorHalf' parameter across the CPU/GPU boundary";
+        return false;
+    }
     if(IsShaderOnlyBuiltinType(baseName) || IsShaderOnlyBuiltinType(effective.name)){
-        outError = "shader-only types ('VectorHalf', textures/buffers/raytracing handles) cannot be passed across the CPU/GPU boundary";
+        outError = "shader-only types (textures/buffers/raytracing handles) cannot be passed across the CPU/GPU boundary";
         return false;
     }
     if(BuiltinTypeSemantics::IsScalarType(baseName))

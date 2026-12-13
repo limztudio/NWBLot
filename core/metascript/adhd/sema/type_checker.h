@@ -76,6 +76,7 @@ public:
         , m_recordedRequiredHeaders(arena)
         , m_recordedTypeHeaders(arena)
         , m_synthesizedGpuKernels(arena)
+        , m_gpuForCalls(arena)
         , m_activeComputeGroupSharedNames(arena)
         , m_visibleGpuTasks(arena)
         , m_localResolvedGpuVirtualNames(arena)
@@ -181,6 +182,7 @@ private:
     [[nodiscard]] static b8 HasNonImportedInstantiation(const TranslationUnit& unit, const ClassDecl& owner)noexcept;
     [[nodiscard]] b8 checkClassFieldInitializers(ClassDecl& owner, MVector<ParseError>& errors);
 
+    [[nodiscard]] b8 instantiateGpuForCalls(TranslationUnit& unit, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkMethodBody(ClassDecl* ownerClass, MethodDecl& method, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkStatementList(ClassDecl* ownerClass, MethodDecl& method, MVector<Stmt*>& statements, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors);
     [[nodiscard]] b8 checkStatement(ClassDecl* ownerClass, MethodDecl& method, Stmt& stmt, MVector<ScopedVarInfo>& scope, MVector<ParseError>& errors);
@@ -329,7 +331,17 @@ private:
     ParallelGraphValidator m_parallelValidator;
     HashMap<MStringView, u8, MetaArena, MStringViewHash> m_recordedRequiredHeaders;
     HashMap<MStringView, u8, MetaArena, MStringViewHash> m_recordedTypeHeaders;
+    struct GpuForCall{
+        const MethodDecl* caller;
+        const ClassDecl* callerOwner;
+        MethodDecl* target;
+        ClassDecl* owner;
+        const TypeRef* receiver;
+        const Expr* call;
+    };
     MVector<MethodDecl*> m_synthesizedGpuKernels;
+    MVector<GpuForCall> m_gpuForCalls;
+    b8 m_hasGpuForTemplates = false;
     MVector<MStringView> m_activeComputeGroupSharedNames;
     MVector<Stmt*> m_visibleGpuTasks;
     MVector<MString> m_localResolvedGpuVirtualNames;

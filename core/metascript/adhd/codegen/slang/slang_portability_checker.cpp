@@ -26,6 +26,25 @@ namespace __hidden_adhd_slang_portability_checker{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+[[nodiscard]] b8 IsDoubleMathOperand(
+    const Expr& operand,
+    const SymbolTable& symbols,
+    const Span<const TemplateParamDecl> activeParams,
+    const Span<const TypeArg> activeArgs
+)noexcept{
+    MStringView type = !operand.resolvedSimdType.empty() ? operand.resolvedSimdType : operand.resolvedScalarType;
+    if(operand.cachedTypeRef){
+        const TypeRef* ref = operand.cachedTypeRef;
+        if(!activeParams.empty()){
+            if(const TypeRef* resolved = symbols.substituteTypeParams(*ref, activeParams, activeArgs))
+                ref = resolved;
+        }
+        const TypeRef* unwrapped = symbols.unwrapTypeAlias(ref);
+        type = symbols.resolveBaseTypeName(unwrapped ? unwrapped->name : ref->name);
+    }
+    return type == BuiltinTypeSemantics::Float64ScalarTypeName() || type == BuiltinTypeSemantics::VectorDoubleTypeName();
+}
+
 [[nodiscard]] b8 IsSlangArrayMethodSupported(const MStringView methodName)noexcept{
     return methodName == "size"
         || methodName == "empty"
@@ -1309,8 +1328,21 @@ b8 SlangPortabilityChecker::checkExpr(
                 const MStringView callee = expr.lhs->text;
                 if(expr.isBuiltinCall){
                     const MStringView baseCallee = m_symbols.resolveBaseTypeName(callee);
+                    const BuiltinNumericInfo& numeric = FindBuiltinNumericInfo(callee);
+                    if(!numeric.supportsGpuDouble){
+                        for(const Expr* arg : expr.arguments){
+                            if(arg && __hidden_adhd_slang_portability_checker::IsDoubleMathOperand(*arg, m_symbols, m_activeTemplateParams, m_activeTemplateArgs)){
+                                MString message("'", m_arena);
+                                message.append(callee.data(), callee.size());
+                                message.append("' does not support double precision on the GPU. Use f32 or VectorSingle, or keep this operation on the CPU");
+                                ReportAdhdDiagnostic(m_arena, errors, expr.span, MStringView(message.data(), message.size()));
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
                     if(!__hidden_adhd_slang_portability_checker::IsSlangConstructibleBuiltinType(baseCallee)
-                        && SlangSemantics::LookupBuiltinCall(callee).kind == SlangBuiltinCallKind::Unsupported
+                        && numeric.kind == SlangBuiltinCallKind::Unsupported
                         && FindShaderBuiltinFunctionSlangName(callee).empty()){
                         ReportAdhdDiagnostic(m_arena, errors, expr.span, "builtin call is not supported in Slang output");
                         ok = false;

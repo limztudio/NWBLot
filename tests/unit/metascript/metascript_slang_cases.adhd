@@ -13,8 +13,7 @@ void VerifyAdhdCompiler_EnforcesDomainBoundariesAndRemovedCompat(){
     AdhdTestArena arena = AdhdTestArena();
 
     // CPU using shader-only constructs MUST fail when bound to CPU execution
-    const Array<StringView, 11> cpuViolations = Array<StringView, 11>(
-        "void BadVecHalf(in VectorHalf a){ Vector<u32> hostOnly; const VectorHalf b = a + a; }\r\n",
+    const Array<StringView, 10> cpuViolations = Array<StringView, 10>(
         "void BadDiscard(){ Vector<u32> hostOnly; discard; }\r\n",
         "void BadBranch(in b8 c){ Vector<u32> hostOnly; [branch] if(c){} }\r\n",
         "void BadUnroll(){ Vector<u32> hostOnly; [unroll(4)] for(u32 i = 0u; i < 4u; ++i){} }\r\n",

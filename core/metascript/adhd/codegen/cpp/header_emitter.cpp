@@ -1034,6 +1034,13 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
         out.append(classDecl->name.data(), classDecl->name.size());
         out.append(";\r\n");
     }
+    for(const MethodDecl* fn : unit.freeFunctions){
+        if(fn && fn->isGpuForKernel && !fn->isImported && !fn->templateParams.empty()){
+            m_typeEmitter.emitTemplateHeaderCpp(out, fn->templateParams);
+            out.append("struct ").append(fn->name).append("GpuKernel;\r\n");
+            emittedForwardDecl = true;
+        }
+    }
     if(emittedForwardDecl)
         out.append("\r\n");
 
@@ -1364,8 +1371,10 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
                 );
                 out.append("};\r\n\r\n");
             }
-            m_typeEmitter.emitTemplateHeaderCpp(out, fn->templateParams);
-            out.append("struct ").append(fn->name).append("GpuKernel;\r\n\r\n");
+            if(!fn->isGpuForKernel){
+                m_typeEmitter.emitTemplateHeaderCpp(out, fn->templateParams);
+                out.append("struct ").append(fn->name).append("GpuKernel;\r\n\r\n");
+            }
             continue;
         }
         emitGpuKernelStruct(out, *fn, unit.shaderVirtualFilePath);
@@ -1514,6 +1523,39 @@ MString HeaderEmitter::emitHeader(const TranslationUnit& unit, const MStringView
                 }
             );
         }
+    }
+
+    for(const ClassTemplateInstantiation* inst : unit.templateInstantiations){
+        if(!inst || inst->isImported || !inst->templateDecl || inst->templateDecl->isExtern || inst->templateDecl->isGpuOnly)
+            continue;
+        const ClassDecl& owner = *inst->templateDecl;
+        b8 hasLoop = false;
+        for(const MethodDecl* method : owner.methods){
+            if(method && method->containsGpuFor()){
+                hasLoop = true;
+                break;
+            }
+        }
+        if(!hasLoop)
+            continue;
+        emitGpuTemplateInOwnerNs(owner.cppNamespace, "NWB_ADHD_GPU_FOR_METHODS_", owner.name, inst->templateArgs, [&](){
+            m_sourceEmitter.setActiveOwnerClassContext(&owner, inst->needsClassArena);
+            m_sourceEmitter.setActiveTemplateContext(owner.templateParams, inst->templateArgs, inst->orderedFields);
+            for(const MethodDecl* method : owner.methods){
+                if(!method || method->isGpuOnly || !method->containsGpuFor())
+                    continue;
+                m_typeEmitter.emitCallableTemplateHeaderCpp(out, *method, false);
+                out.append("inline ");
+                m_typeEmitter.emitMethodSignature(out, &owner, *method, false, inst->needsClassArena, inst->templateArgs);
+                if(method->isConstructor)
+                    m_sourceEmitter.emitConstructorNotNullInitializers(out, inst->orderedFields, *method);
+                out.append("{\r\n");
+                m_sourceEmitter.emitMethodBodyBlock(out, *method, 1u);
+                out.append("}\r\n");
+            }
+            m_sourceEmitter.setActiveTemplateContext({}, {}, {});
+            m_sourceEmitter.setActiveOwnerClassContext(nullptr, false);
+        });
     }
 
     emitGlobalConstBucket(Span<const Stmt* const>(decls.postGpuWrapperConsts.data(), decls.postGpuWrapperConsts.size()));

@@ -118,8 +118,10 @@ struct GpuDualResourceBase{
     {}
 
     [[nodiscard]] constexpr b8 validGpu()const noexcept{ return gpu.valid(); }
-    [[nodiscard]] constexpr b8 validCpu()const noexcept{ return cpu.data() != nullptr; }
+    [[nodiscard]] constexpr b8 validCpu()const noexcept{ return m_ops ? m_ops->validCpu(m_owner) : cpu.data() != nullptr; }
     [[nodiscard]] b8 isGpuDirty()const noexcept{ return m_ops && m_ops->isGpuDirty(m_owner); }
+    [[nodiscard]] b8 isGraphPending()const noexcept{ return m_ops && m_ops->isGraphPending(m_owner); }
+    [[nodiscard]] u64 pendingUploadBytes()const noexcept{ return m_ops ? m_ops->pendingUploadBytes(m_owner) : 0u; }
 
     [[nodiscard]] constexpr Span<const T> acquireCpuRead()const{
         return m_ops ? m_ops->read(m_owner) : Span<const T>(cpu.data(), cpu.size());
@@ -158,6 +160,9 @@ struct GpuDualResourceBase{
 private:
     struct OwnerOps{
         b8 (*isGpuDirty)(void*);
+        b8 (*validCpu)(void*);
+        b8 (*isGraphPending)(void*);
+        u64 (*pendingUploadBytes)(void*);
         Span<const T> (*read)(void*);
         Span<T> (*write)(void*, b8);
     };
@@ -165,6 +170,17 @@ private:
     template<typename OwnerT>
     inline static constexpr OwnerOps s_ops{
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->isGpuDirty(); },
+        [](void* ptr){ return static_cast<OwnerT*>(ptr)->cpuData.data() != nullptr; },
+        [](void* ptr) -> b8{
+            if constexpr(requires(OwnerT& owner){ owner.isGraphPending(); })
+                return static_cast<OwnerT*>(ptr)->isGraphPending();
+            return false;
+        },
+        [](void* ptr) -> u64{
+            if constexpr(requires(OwnerT& owner){ owner.pendingUploadBytes(); })
+                return static_cast<OwnerT*>(ptr)->pendingUploadBytes();
+            return 0u;
+        },
         [](void* ptr){
             const auto& values = static_cast<OwnerT*>(ptr)->acquireCpuRead();
             return Span<const T>(values.data(), values.size());
@@ -554,6 +570,40 @@ namespace __hidden_gpu_span{
         || std::is_same_v<ValueT, Half2>
         || std::is_same_v<ValueT, Half3>
         || std::is_same_v<ValueT, Half4>;
+
+    template<typename Index, typename Step>
+    [[nodiscard]] constexpr Index GpuForStride(const Step step)noexcept{
+        if(step <= 0 || static_cast<u64>(step) > static_cast<u64>(Limit<Index>::s_Max))
+            return 0;
+        return static_cast<Index>(step);
+    }
+
+    template<typename Start, typename End, typename Step>
+    [[nodiscard]] constexpr u32 GpuForTripCount(const Start start, const End end, const Step step, const b8 inclusive)noexcept{
+        if(step <= 0)
+            return 0u;
+        const b8 negativeStart = start < 0;
+        const b8 negativeEnd = end < 0;
+        const u64 first = static_cast<u64>(start);
+        const u64 last = static_cast<u64>(end);
+        if(negativeStart != negativeEnd){
+            if(negativeEnd)
+                return 0u;
+        }
+        else if(last < first || (!inclusive && last == first))
+            return 0u;
+        const u64 distance = last - first;
+        if(negativeStart && !negativeEnd && last >= first){
+            FOUNDATION_ASSERT(false && "gpu_for range exceeds 64 bits");
+            return 0u;
+        }
+        const u64 lastTrip = (distance - static_cast<u64>(!inclusive)) / static_cast<u64>(step);
+        if(lastTrip >= Limit<u32>::s_Max){
+            FOUNDATION_ASSERT(false && "gpu_for count exceeds 32 bits");
+            return 0u;
+        }
+        return static_cast<u32>(lastTrip + 1u);
+    }
 
     [[nodiscard]] constexpr u64 GridInvocationCount(const u32 x, const u32 y = 1u, const u32 z = 1u)noexcept{
         return TryMultiply<u64>(static_cast<u64>(x) * y, z).value_or(Limit<u64>::s_Max);
@@ -4994,6 +5044,14 @@ template<typename CmdT>
 
 template<typename DualT>
 [[nodiscard]] inline b8 AdhdIsGpuDirty(const DualT& dual)noexcept{
+    if constexpr(requires{ dual.isGraphPending(); }){
+        if(dual.isGraphPending())
+            return true;
+    }
+    if constexpr(requires{ dual.validCpu(); }){
+        if(!dual.validCpu())
+            return true;
+    }
     if constexpr(IsGpuNonOwnedDualView_V<std::remove_cvref_t<DualT>> && !requires{ dual.isGpuDirty(); }){
         (void)dual;
         return false;
@@ -5006,6 +5064,56 @@ template<typename DualT>
         return static_cast<b8>(dual.isGpuDirty());
     }
 }
+
+struct AdhdDispatchCost{
+    u64 uploadBytes = 0u;
+    u64 readbackBytes = 0u;
+    b8 requiresGpu = false;
+
+private:
+    [[nodiscard]] static constexpr u64 AddBytes(const u64 lhs, const u64 rhs)noexcept{
+        return rhs > Limit<u64>::s_Max - lhs ? Limit<u64>::s_Max : lhs + rhs;
+    }
+
+    template<typename ContainerT>
+    [[nodiscard]] static constexpr u64 ByteSize(const ContainerT& values)noexcept{
+        return TryMultiply<u64>(static_cast<u64>(values.size()), sizeof(*values.data())).value_or(Limit<u64>::s_Max);
+    }
+
+public:
+    template<typename ContainerT>
+    constexpr AdhdDispatchCost& host(const ContainerT& values, const b8 writable, const b8 overwriteAll)noexcept{
+        const u64 bytes = ByteSize(values);
+        if(!overwriteAll)
+            uploadBytes = AddBytes(uploadBytes, bytes);
+        if(writable)
+            readbackBytes = AddBytes(readbackBytes, bytes);
+        return *this;
+    }
+
+    template<typename DualT>
+    AdhdDispatchCost& dual(const DualT& resource, const b8 overwriteAll)noexcept{
+        if(AdhdIsGpuDirty(resource))
+            requiresGpu = true;
+        else if(!overwriteAll){
+            if constexpr(requires{ resource.pendingUploadBytes(); })
+                uploadBytes = AddBytes(uploadBytes, resource.pendingUploadBytes());
+            else if constexpr(requires{ resource.isCpuDirty(); resource.cpuData.data(); resource.cpuData.size(); }){
+                if(resource.isCpuDirty())
+                    uploadBytes = AddBytes(uploadBytes, ByteSize(resource.cpuData));
+            }
+        }
+        return *this;
+    }
+
+    [[nodiscard]] constexpr b8 shouldRunCpu(const u64 workCount)const noexcept{
+        constexpr u64 s_BaseWorkCount = 64u;
+        constexpr u64 s_MaxWorkCount = 1024u;
+        constexpr u64 s_TransferBytesPerInvocation = 16u;
+        const u64 allowance = AddBytes(uploadBytes, readbackBytes) / s_TransferBytesPerInvocation;
+        return !requiresGpu && workCount <= Min<u64>(s_MaxWorkCount, s_BaseWorkCount + allowance);
+    }
+};
 
 template<typename ScopeT>
 class AdhdGpuComputeScopeAutoFlushGuard final{

@@ -61,7 +61,7 @@ class GpuDualBufferCoherenceState{
     public void markCpuDirtyRange(in usize begin, in usize count, in usize totalSize){
         if(count == 0u || begin >= totalSize)
             return;
-        const usize end = Min<usize>(begin + count, totalSize);
+        const usize end = begin + Min<usize>(count, totalSize - begin);
         if(this.coherence.isCpuAhead()){
             if(!this.dirtyFull){
                 if(this.dirtyEnd == 0u){
@@ -91,12 +91,10 @@ class GpuDualBufferCoherenceState{
         const usize copyCount = Min<usize>(values.size(), cpuData.size());
         for(usize i = 0u; i < copyCount; ++i)
             cpuData[i] = values[i];
-        if(copyCount > 0u){
-            this.dirtyFull = (copyCount == cpuData.size());
-            this.dirtyBegin = 0u;
-            this.dirtyEnd = copyCount;
-            this.coherence.markCpuAhead();
-        }
+        if(copyCount == cpuData.size() && copyCount > 0u)
+            this.markCpuDirty(copyCount);
+        else
+            this.markCpuDirtyRange(0u, copyCount, cpuData.size());
     }
 
     public void computeUploadSlice<T>(in Vector<T> data, out u64 outByteOffset, out usize outElemOffset, out usize outElemCount)const{
@@ -113,7 +111,10 @@ class GpuDualBufferCoherenceState{
             outElemCount = data.size();
             return;
         }
-        ComputeAlignedDirtyUploadRange(this.dirtyBegin, clampedEnd, size_of<T>(), outByteOffset, outElemOffset, outElemCount);
+        usize uploadEnd = clampedEnd;
+        while(uploadEnd < data.size() && ((uploadEnd * size_of<T>()) & 3u) != 0u)
+            ++uploadEnd;
+        ComputeAlignedDirtyUploadRange(this.dirtyBegin, uploadEnd, size_of<T>(), outByteOffset, outElemOffset, outElemCount);
     }
 
     public void finalizeResize(in usize newCount){
@@ -121,6 +122,47 @@ class GpuDualBufferCoherenceState{
             this.markCpuDirty(newCount);
         else
             this.markSynced();
+    }
+}
+
+class GpuDualGraphAccess{
+    private u64 m_generation = 0ull;
+    private u32 m_writes = 0u;
+    private b8 m_upload = false;
+    public u64 recording = 0ull;
+    public b8 recordingWrites = false;
+
+    public b8 pending()const{
+        return this.recording != 0ull || this.m_upload || this.m_writes > 0u;
+    }
+
+    public b8 pendingWrite()const{
+        return this.recordingWrites || this.m_writes > 0u;
+    }
+
+    public b8 reserve(in u64 generation, in b8 isWrite, in b8 upload){
+        if(this.recording != 0ull || (this.pending() && this.m_generation != generation))
+            return false;
+        this.m_generation = generation;
+        if(isWrite)
+            ++this.m_writes;
+        if(upload)
+            this.m_upload = true;
+        return true;
+    }
+
+    public void finish(in b8 isWrite, in b8 upload){
+        if(isWrite && this.m_writes > 0u)
+            --this.m_writes;
+        if(upload)
+            this.m_upload = false;
+    }
+
+    public void reset(){
+        this.m_writes = 0u;
+        this.m_upload = false;
+        this.recording = 0ull;
+        this.recordingWrites = false;
     }
 }
 
@@ -133,21 +175,19 @@ class GpuDualBufferSyncState<T> : NoCopy{
     public GpuDualBufferCoherenceState state;
     public b8 constReadCacheValid = false;
     public u64 cpuRevision = 0ull;
-    public u64 queuedUploadRevision = 0ull;
     public u64 nextUploadTaskSeq = 0ull;
-    public b8 plannedGpuOverwrite = false;
+    public GpuDualGraphAccess graphAccess;
 
     public void bumpCpuRevisionLocked(){
         this.cpuRevision = this.cpuRevision + 1ull;
         this.constReadCacheValid = false;
-        this.plannedGpuOverwrite = false;
+        this.graphAccess.reset();
     }
 
     public void resetSyncTrackingLocked(){
         this.lastGpuWriteToken = QueueSubmissionToken();
         this.constReadCacheValid = false;
-        this.queuedUploadRevision = 0ull;
-        this.plannedGpuOverwrite = false;
+        this.graphAccess.reset();
         this.state.markSynced();
     }
 }
@@ -159,21 +199,19 @@ class GpuDualTextureSyncCommon : NoCopy{
     public GpuDualCoherenceState coherence;
     public b8 constReadCacheValid = false;
     public u64 cpuRevision = 0ull;
-    public u64 queuedUploadRevision = 0ull;
     public u64 nextUploadTaskSeq = 0ull;
-    public b8 plannedGpuOverwrite = false;
+    public GpuDualGraphAccess graphAccess;
 
     public void bumpCpuRevisionLocked(){
         this.cpuRevision = this.cpuRevision + 1ull;
         this.constReadCacheValid = false;
-        this.plannedGpuOverwrite = false;
+        this.graphAccess.reset();
     }
 
     public void resetSyncTrackingLocked(){
         this.lastGpuWriteToken = QueueSubmissionToken();
         this.constReadCacheValid = false;
-        this.queuedUploadRevision = 0ull;
-        this.plannedGpuOverwrite = false;
+        this.graphAccess.reset();
         this.coherence.markSynced();
     }
 
@@ -295,6 +333,8 @@ void MarkOwnedDualBufferCpuDirtyRange<T>(mut Shared<GpuDualBufferSyncState<T>> s
         return;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     const FutexGuard lock = AcquireFutex(sync.mutex);
+    if(sync.graphAccess.recording != 0ull)
+        sync.state.markCpuDirty(totalSize);
     sync.bumpCpuRevisionLocked();
     sync.state.markCpuDirtyRange(begin, count, totalSize);
 }
@@ -309,14 +349,19 @@ void MarkOwnedDualBufferGpuDirty<T>(mut Shared<GpuDualBufferSyncState<T>> syncSt
     sync.state.markGpuDirty();
 }
 
-void CopyOwnedDualBufferCpuData<T>(mut Shared<GpuDualBufferSyncState<T>> syncState, mut Vector<T> cpuData, in Span<T> values){
+b8 CopyOwnedDualBufferCpuData<T>(mut Shared<GpuDualBufferSyncState<T>> syncState, mut Vector<T> cpuData, in Span<T> values){
+    if(values.empty() || cpuData.empty())
+        return true;
     EnsureOwnedDualBufferSyncAllocated<T>(syncState);
     if(!syncState.valid())
-        return;
+        return false;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     const FutexGuard lock = AcquireFutex(sync.mutex);
+    if(sync.graphAccess.recording != 0ull)
+        sync.state.markCpuDirty(cpuData.size());
     sync.bumpCpuRevisionLocked();
     sync.state.copyCpuData<T>(cpuData, values);
+    return true;
 }
 
 void FinalizeOwnedDualBufferResize<T>(mut Shared<GpuDualBufferSyncState<T>> syncState, in usize newCount){
@@ -326,6 +371,36 @@ void FinalizeOwnedDualBufferResize<T>(mut Shared<GpuDualBufferSyncState<T>> sync
     const FutexGuard lock = AcquireFutex(sync.mutex);
     sync.bumpCpuRevisionLocked();
     sync.state.finalizeResize(newCount);
+}
+
+b8 IsOwnedDualBufferGraphPending<T>(in Shared<GpuDualBufferSyncState<T>> syncState){
+    if(!syncState.valid())
+        return false;
+    mut GpuDualBufferSyncState<T> sync = syncState.deref();
+    const FutexGuard lock = AcquireFutex(sync.mutex);
+    return sync.graphAccess.pending();
+}
+
+u64 OwnedDualBufferUploadBytes<T>(in Shared<GpuDualBufferSyncState<T>> syncState, in Vector<T> cpuData){
+    if(!syncState.valid())
+        return 0ull;
+    mut GpuDualBufferSyncState<T> sync = syncState.deref();
+    const FutexGuard lock = AcquireFutex(sync.mutex);
+    if(!sync.state.coherence.isCpuAhead())
+        return 0ull;
+    u64 byteOffset = 0ull;
+    usize elemOffset = 0u;
+    usize elemCount = 0u;
+    sync.state.computeUploadSlice<T>(cpuData, byteOffset, elemOffset, elemCount);
+    return AlignUp<u64>(cast<u64>(elemCount * size_of<T>()), 4ull);
+}
+
+b8 IsOwnedDualTextureGraphPending<SyncStateT : IGpuDualTextureSyncState>(in Shared<SyncStateT> syncState){
+    if(!syncState.valid())
+        return false;
+    mut GpuDualTextureSyncCommon sync = syncState.deref().syncCommon();
+    const FutexGuard lock = AcquireFutex(sync.mutex);
+    return sync.graphAccess.pending();
 }
 
 b8 IsOwnedDualBufferCpuAhead<T>(in Shared<GpuDualBufferSyncState<T>> syncState){
@@ -550,6 +625,8 @@ b8 SyncOwnedDualCpuFromGpuImpl<T>(
     Optional<mut Device> devOpt;
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
+        if(sync.graphAccess.pendingWrite())
+            return false;
         if(!sync.state.coherence.isGpuAhead())
             return true;
         if(cpuData.empty()){
@@ -591,7 +668,7 @@ in Vector<T> AcquireOwnedDualCpuReadConstImpl<T>(
     Optional<mut Device> devOpt;
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
-        if(!sync.state.coherence.isGpuAhead())
+        if(sync.graphAccess.pendingWrite() || !sync.state.coherence.isGpuAhead())
             return cpuData;
         if(sync.constReadCacheValid && sync.constReadCache.size() == cpuData.size())
             return sync.constReadCache;
@@ -668,92 +745,72 @@ b8 ApplyCompletedOwnedDualReadbackImpl<T>(
     return true;
 }
 
-void SyncOwnedDualToGpuImpl<T>(
+void PrepareOwnedDualBufferGpuAccess<T>(
     in b8 isValid,
     mut CommandList cmd,
     in BufferHandle gpuBuf,
     in Vector<T> cpuData,
-    mut Shared<GpuDualBufferSyncState<T>> syncState
-){
-    EnsureOwnedDualBufferSyncState<T>(syncState, cmd.getDevice());
-    if(!syncState.valid() || !isValid || cpuData.empty())
-        return;
-    mut GpuDualBufferSyncState<T> sync = syncState.deref();
-    u64 byteOffset = 0u;
-    usize elemOffset = 0u;
-    usize elemCount = 0u;
-    {
-        const FutexGuard lock = AcquireFutex(sync.mutex);
-        if(!sync.state.coherence.consumeCpuAheadToSynced())
-            return;
-        sync.constReadCacheValid = false;
-        sync.queuedUploadRevision = 0ull;
-        sync.plannedGpuOverwrite = false;
-        sync.state.computeUploadSlice<T>(cpuData, byteOffset, elemOffset, elemCount);
-        sync.state.resetDirty();
-    }
-    if(elemCount > 0u)
-        cmd.writeBufferPadded4(gpuBuf.deref(), Span<T>(cpuData).subspan(elemOffset, elemCount), byteOffset);
-}
-
-void SyncOwnedDualToGpuConstImpl<T>(
-    in b8 isValid,
-    mut CommandList cmd,
-    in BufferHandle gpuBuf,
-    in Vector<T> cpuData,
-    in Shared<GpuDualBufferSyncState<T>> syncState
-){
-    if(!syncState.valid())
-        return;
-    mut GpuDualBufferSyncState<T> sync = syncState.deref();
-    u64 byteOffset = 0u;
-    usize elemOffset = 0u;
-    usize elemCount = 0u;
-    {
-        const FutexGuard lock = AcquireFutex(sync.mutex);
-        sync.device = Optional<mut Device>(cmd.getDevice());
-        if(!isValid || cpuData.empty() || !sync.state.coherence.consumeCpuAheadToSynced())
-            return;
-        sync.constReadCacheValid = false;
-        sync.queuedUploadRevision = 0ull;
-        sync.plannedGpuOverwrite = false;
-        sync.state.computeUploadSlice<T>(cpuData, byteOffset, elemOffset, elemCount);
-        sync.state.resetDirty();
-    }
-    if(elemCount > 0u)
-        cmd.writeBufferPadded4(gpuBuf.deref(), Span<T>(cpuData).subspan(elemOffset, elemCount), byteOffset);
-}
-
-void PrepareOwnedDualGpuWriteImpl<T>(
-    in b8 isValid,
-    mut CommandList cmd,
-    in BufferHandle gpuBuf,
-    in Vector<T> cpuData,
-    mut Shared<GpuDualBufferSyncState<T>> syncState,
+    in Shared<GpuDualBufferSyncState<T>> syncState,
+    in b8 isWrite,
     in b8 overwriteAll
 ){
-    EnsureOwnedDualBufferSyncState<T>(syncState, cmd.getDevice());
-    if(!isValid || !syncState.valid())
+    if(!isValid || !syncState.valid() || !cmd.isRecording() || cmd.commandRecordingFailed()){
+        cmd.markResourcePreparationFailed();
         return;
-    mut GpuDualBufferSyncState<T> sync = syncState.deref();
-    u64 byteOffset = 0u;
-    usize elemOffset = 0u;
-    usize elemCount = 0u;
-    b8 doUpload = false;
-    {
-        const FutexGuard lock = AcquireFutex(sync.mutex);
-        if(!overwriteAll && !cpuData.empty() && sync.state.coherence.consumeCpuAheadToSynced()){
-            sync.state.computeUploadSlice<T>(cpuData, byteOffset, elemOffset, elemCount);
-            doUpload = (elemCount > 0u);
-        }
-        sync.state.resetDirty();
-        sync.constReadCacheValid = false;
-        sync.queuedUploadRevision = 0ull;
-        sync.plannedGpuOverwrite = false;
-        sync.state.coherence.markGpuAhead();
     }
-    if(doUpload)
-        cmd.writeBufferPadded4(gpuBuf.deref(), Span<T>(cpuData).subspan(elemOffset, elemCount), byteOffset);
+    mut GpuDualBufferSyncState<T> sync = syncState.deref();
+    const FutexGuard lock = AcquireFutex(sync.mutex);
+    const u64 recording = cmd.submissionScopeIdentity();
+    if(sync.graphAccess.pending() && sync.graphAccess.recording != recording){
+        cmd.markResourcePreparationFailed();
+        return;
+    }
+    sync.device = Optional<mut Device>(cmd.getDevice());
+    const b8 cpuAhead = sync.state.coherence.isCpuAhead();
+    if(!overwriteAll && cpuAhead){
+        u64 byteOffset = 0u;
+        usize elemOffset = 0u;
+        usize elemCount = 0u;
+        sync.state.computeUploadSlice<T>(cpuData, byteOffset, elemOffset, elemCount);
+        if(elemCount > 0u && !cmd.tryWriteBufferPadded4(gpuBuf.deref(), Span<T>(cpuData).subspan(elemOffset, elemCount), byteOffset)){
+            cmd.markResourcePreparationFailed();
+            return;
+        }
+    }
+    if((cpuAhead || isWrite) && sync.graphAccess.recording == 0ull){
+        const u64 targetRev = sync.cpuRevision;
+        const b8 gpuAhead = sync.state.coherence.isGpuAhead();
+        const usize count = cpuData.size();
+        const Func<64u, void(in QueueSubmissionToken)> observer = lambda[in syncState, in targetRev, in recording, in cpuAhead, in gpuAhead, in count](in QueueSubmissionToken token) -> void{
+            mut GpuDualBufferSyncState<T> st = syncState.deref();
+            const FutexGuard stateLock = AcquireFutex(st.mutex);
+            if(st.cpuRevision != targetRev || st.graphAccess.recording != recording)
+                return;
+            if(token.valid()){
+                if(st.graphAccess.recordingWrites)
+                    st.lastGpuWriteToken = token;
+            }
+            else if(cpuAhead)
+                st.state.markCpuDirty(count);
+            else if(gpuAhead)
+                st.state.markGpuDirty();
+            else
+                st.state.markSynced();
+            st.graphAccess.reset();
+        };
+        if(!cmd.addSubmissionObserver(observer)){
+            cmd.markResourcePreparationFailed();
+            return;
+        }
+        sync.graphAccess.recording = recording;
+    }
+    if(cpuAhead)
+        sync.state.markSynced();
+    if(isWrite){
+        sync.graphAccess.recordingWrites = true;
+        sync.constReadCacheValid = false;
+        sync.state.markGpuDirty();
+    }
 }
 
 Expected<GpuGraphResourceId> EnsureOwnedDualBufferImportedToGraph(mut GpuTaskGraph graph, in BufferHandle gpuBuf){
@@ -802,7 +859,6 @@ b8 ScheduleOwnedDualBufferUploadTask<T, PassT : IGpuGraphPass>(
     in BufferHandle gpuBuf,
     in GpuGraphResourceId dstResId,
     in Vector<T> cpuData,
-    in Shared<GpuDualBufferSyncState<T>> syncState,
     in usize elemOffset,
     in usize elemCount,
     in u64 dstByteOffset,
@@ -826,100 +882,34 @@ b8 ScheduleOwnedDualBufferUploadTask<T, PassT : IGpuGraphPass>(
     upTask.destinationOffsetBytes = dstByteOffset;
     BufferHandle mutableBuf = gpuBuf;
     upTask.finalState = ResolveOwnedDualBufferUploadFinalState(mutableBuf.deref().getCreationDescription());
-    GpuTaskLifecycleHooks hooks;
-    hooks.setAccepted(lambda[in syncState, in targetRev](in QueueSubmissionToken token) -> void{
-        if(!syncState.valid())
-            return;
-        mut GpuDualBufferSyncState<T> st = syncState.deref();
-        const FutexGuard lock = AcquireFutex(st.mutex);
-        if(st.queuedUploadRevision == targetRev)
-            st.queuedUploadRevision = 0ull;
-        st.constReadCacheValid = false;
-        if(st.cpuRevision == targetRev){
-            if(st.state.coherence.consumeCpuAheadToSynced())
-                st.state.resetDirty();
-        }
-    });
-    hooks.setDiscarded(lambda[in syncState, in targetRev]() -> void{
-        if(!syncState.valid())
-            return;
-        mut GpuDualBufferSyncState<T> st = syncState.deref();
-        const FutexGuard lock = AcquireFutex(st.mutex);
-        if(st.queuedUploadRevision == targetRev)
-            st.queuedUploadRevision = 0ull;
-    });
-    upTask.setHooks(hooks);
     const Expected<GpuTaskId> upTaskRes = graph.addUploadBufferTask(upDesc, upTask);
     if(!upTaskRes.has_value()){
         error("ScheduleOwnedDualBufferUploadTask addUploadBufferTask failed");
         return false;
     }
-    {
-        mut GpuDualBufferSyncState<T> st = syncState.deref();
-        const FutexGuard lock = AcquireFutex(st.mutex);
-        if(st.cpuRevision == targetRev)
-            st.queuedUploadRevision = targetRev;
-    }
     pass.addTaskDependency(upTaskRes.value());
     return true;
 }
 
-void PrepareOwnedDualBufferGraphReadImpl<T, PassT : IGpuGraphPass>(
-    in b8 isValid,
-    in BufferHandle gpuBuf,
-    in Vector<T> cpuData,
-    in Shared<GpuDualBufferSyncState<T>> syncState,
-    mut PassT pass
-){
-    if(!isValid)
-        return;
-    const Expected<GpuGraphResourceId> dstIdRes = EnsureOwnedDualBufferImportedToGraph(pass.graph(), gpuBuf);
-    if(!dstIdRes.has_value() || !syncState.valid())
-        return;
-    mut GpuDualBufferSyncState<T> sync = syncState.deref();
-    mut GraphicsRuntime gfx = pass.graphics();
-    mut Device dev = gfx.getDevice();
-    b8 needUpload = false;
-    u64 dstByteOffset = 0u;
-    usize elemOffset = 0u;
-    usize elemCount = 0u;
-    u64 targetRev = 0ull;
-    u64 targetSeq = 0ull;
-    {
-        const FutexGuard lock = AcquireFutex(sync.mutex);
-        sync.device = Optional<mut Device>(dev);
-        if(!cpuData.empty() && sync.state.coherence.isCpuAhead() && !sync.plannedGpuOverwrite && sync.queuedUploadRevision != sync.cpuRevision){
-            sync.state.computeUploadSlice<T>(cpuData, dstByteOffset, elemOffset, elemCount);
-            if(elemCount > 0u){
-                sync.nextUploadTaskSeq = sync.nextUploadTaskSeq + 1ull;
-                targetRev = sync.cpuRevision;
-                targetSeq = sync.nextUploadTaskSeq;
-                needUpload = true;
-            }
-        }
-    }
-    if(!needUpload)
-        return;
-    ScheduleOwnedDualBufferUploadTask<T, PassT>(gpuBuf, dstIdRes.value(), cpuData, syncState, elemOffset, elemCount, dstByteOffset, targetRev, targetSeq, pass);
-}
-
-void PrepareOwnedDualBufferGraphWriteImpl<T, PassT : IGpuGraphPass>(
+void PrepareOwnedDualBufferGraphImpl<T, PassT : IGpuGraphPass>(
     in b8 isValid,
     in BufferHandle gpuBuf,
     in Vector<T> cpuData,
     in Shared<GpuDualBufferSyncState<T>> syncState,
     mut PassT pass,
+    in b8 isWrite,
     in b8 overwriteAll
 ){
-    if(!isValid)
+    if(!isValid || !syncState.valid()){
+        pass.markResourcePreparationFailed();
         return;
+    }
     const Expected<GpuGraphResourceId> dstIdRes = EnsureOwnedDualBufferImportedToGraph(pass.graph(), gpuBuf);
-    if(!dstIdRes.has_value() || !syncState.valid())
+    if(!dstIdRes.has_value()){
+        pass.markResourcePreparationFailed();
         return;
+    }
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
-    mut GraphicsRuntime gfx = pass.graphics();
-    mut Device dev = gfx.getDevice();
-    b8 needUpload = false;
     u64 dstByteOffset = 0u;
     usize elemOffset = 0u;
     usize elemCount = 0u;
@@ -927,47 +917,96 @@ void PrepareOwnedDualBufferGraphWriteImpl<T, PassT : IGpuGraphPass>(
     u64 targetSeq = 0ull;
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
-        sync.device = Optional<mut Device>(dev);
         targetRev = sync.cpuRevision;
-        if(overwriteAll){
-            sync.plannedGpuOverwrite = true;
-            sync.queuedUploadRevision = 0ull;
-        }
-        else if(!cpuData.empty() && sync.state.coherence.isCpuAhead() && !sync.plannedGpuOverwrite && sync.queuedUploadRevision != sync.cpuRevision){
+        if(!overwriteAll && !sync.graphAccess.pending() && sync.state.coherence.isCpuAhead()){
             sync.state.computeUploadSlice<T>(cpuData, dstByteOffset, elemOffset, elemCount);
             if(elemCount > 0u){
-                sync.nextUploadTaskSeq = sync.nextUploadTaskSeq + 1ull;
+                ++sync.nextUploadTaskSeq;
                 targetSeq = sync.nextUploadTaskSeq;
-                needUpload = true;
             }
         }
-    }
-    if(needUpload)
-        ScheduleOwnedDualBufferUploadTask<T, PassT>(gpuBuf, dstIdRes.value(), cpuData, syncState, elemOffset, elemCount, dstByteOffset, targetRev, targetSeq, pass);
-    pass.addAcceptedHook(lambda[in syncState, in targetRev](in QueueSubmissionToken token) -> void{
-        if(!syncState.valid())
+        if(!sync.graphAccess.reserve(dstIdRes.value().generation, isWrite, elemCount > 0u)){
+            pass.markResourcePreparationFailed();
             return;
+        }
+        sync.device = Optional<mut Device>(pass.graphics().getDevice());
+    }
+    const b8 upload = elemCount > 0u;
+    if(!isWrite && !upload)
+        return;
+    if(upload && !ScheduleOwnedDualBufferUploadTask<T, PassT>(gpuBuf, dstIdRes.value(), cpuData, elemOffset, elemCount, dstByteOffset, targetRev, targetSeq, pass)){
+        const FutexGuard lock = AcquireFutex(sync.mutex);
+        if(sync.cpuRevision == targetRev)
+            sync.graphAccess.finish(isWrite, upload);
+        pass.markResourcePreparationFailed();
+        return;
+    }
+    pass.addAcceptedHook(lambda[in syncState, in targetRev, in isWrite, in upload](in QueueSubmissionToken token) -> void{
         mut GpuDualBufferSyncState<T> st = syncState.deref();
         const FutexGuard lock = AcquireFutex(st.mutex);
+        if(st.cpuRevision != targetRev)
+            return;
+        st.graphAccess.finish(isWrite, upload);
         st.constReadCacheValid = false;
-        st.lastGpuWriteToken = token;
-        if(st.queuedUploadRevision == targetRev)
-            st.queuedUploadRevision = 0ull;
-        if(st.cpuRevision == targetRev){
-            st.plannedGpuOverwrite = false;
+        if(isWrite){
+            st.lastGpuWriteToken = token;
             st.state.markGpuDirty();
         }
+        else if(st.state.coherence.consumeCpuAheadToSynced())
+            st.state.resetDirty();
     });
-    pass.addDiscardedHook(lambda[in syncState, in targetRev]() -> void{
-        if(!syncState.valid())
-            return;
+    pass.addDiscardedHook(lambda[in syncState, in targetRev, in isWrite, in upload]() -> void{
         mut GpuDualBufferSyncState<T> st = syncState.deref();
         const FutexGuard lock = AcquireFutex(st.mutex);
         if(st.cpuRevision == targetRev)
-            st.plannedGpuOverwrite = false;
-        if(st.queuedUploadRevision == targetRev)
-            st.queuedUploadRevision = 0ull;
+            st.graphAccess.finish(isWrite, upload);
     });
+}
+
+b8 ScheduleOwnedDualTextureUploads<T, PassT : IGpuGraphPass>(
+    in TextureHandle gpuTex,
+    in GpuGraphResourceId dstId,
+    in Vector<T> cpuData,
+    in u32 width,
+    in u32 height,
+    in u32 depth,
+    in u32 slices,
+    in u64 targetRev,
+    in u64 targetSeq,
+    mut PassT pass
+){
+    mut GpuTaskGraph graph = pass.graph();
+    TextureHandle mutableTex = gpuTex;
+    const ResourceStates finalState = ResolveOwnedDualTextureUploadFinalState(mutableTex.deref().getDescription());
+    const usize rowPitch = cast<usize>(width) * size_of<T>();
+    usize depthPitch = 0u;
+    if(depth > 1u)
+        depthPitch = rowPitch * cast<usize>(height);
+    const usize sliceTexels = cpuData.size() / cast<usize>(slices);
+    for(u32 slice = 0u; slice < slices; ++slice){
+        const Span<T> data = Span<T>(cpuData).subspan(cast<usize>(slice) * sliceTexels, sliceTexels);
+        const Expected<GpuUploadBlobId> blobRes = graph.copyUploadElements<T>(data);
+        if(!blobRes.has_value())
+            return false;
+        GpuTaskDesc upDesc;
+        upDesc.setIdentity(FormatDualUploadIdentityName("gpu_dual_tex_up", gpuTex.identity(), targetRev * cast<u64>(slices) + cast<u64>(slice), targetSeq))
+            .setMarkerLabel("gpu_dual_tex_up")
+        ;
+        GpuUploadTextureTaskDesc upTask;
+        upTask.source = blobRes.value();
+        upTask.destination = dstId;
+        upTask.arraySlice = slice;
+        upTask.mipLevel = 0u;
+        upTask.rowPitch = rowPitch;
+        upTask.depthPitch = depthPitch;
+        upTask.finalState = finalState;
+        upTask.aspect = TextureUploadAspect::Color;
+        const Expected<GpuTaskId> upTaskRes = graph.addUploadTextureTask(upDesc, upTask);
+        if(!upTaskRes.has_value())
+            return false;
+        pass.addTaskDependency(upTaskRes.value());
+    }
+    return true;
 }
 
 void PrepareOwnedDualTextureGraphImpl<T, SyncStateT : IGpuDualTextureSyncState, PassT : IGpuGraphPass>(
@@ -981,137 +1020,64 @@ void PrepareOwnedDualTextureGraphImpl<T, SyncStateT : IGpuDualTextureSyncState, 
     in u32 width,
     in u32 height,
     in u32 depth,
-    in u32 arraySize,
-    in b8 isArrayOrCube
+    in u32 slices
 ){
-    if(!isValid)
+    if(!isValid || !syncState.valid() || slices == 0u){
+        pass.markResourcePreparationFailed();
         return;
+    }
     const Expected<GpuGraphResourceId> dstIdRes = EnsureOwnedDualTextureImportedToGraph(pass.graph(), gpuTex);
-    if(!dstIdRes.has_value() || !syncState.valid())
+    if(!dstIdRes.has_value()){
+        pass.markResourcePreparationFailed();
         return;
+    }
     mut GpuDualTextureSyncCommon sync = syncState.deref().syncCommon();
-    mut GraphicsRuntime gfx = pass.graphics();
-    mut Device dev = gfx.getDevice();
-    b8 needUpload = false;
+    b8 upload = false;
     u64 targetRev = 0ull;
     u64 targetSeq = 0ull;
     {
         const FutexGuard lock = AcquireFutex(sync.mutex);
-        sync.device = Optional<mut Device>(dev);
         targetRev = sync.cpuRevision;
-        if(isWrite && overwriteAll){
-            sync.plannedGpuOverwrite = true;
-            sync.queuedUploadRevision = 0ull;
+        upload = !overwriteAll && !sync.graphAccess.pending() && sync.coherence.isCpuAhead();
+        if(!sync.graphAccess.reserve(dstIdRes.value().generation, isWrite, upload)){
+            pass.markResourcePreparationFailed();
+            return;
         }
-        else if(!cpuData.empty() && width > 0u && height > 0u && sync.coherence.isCpuAhead() && !sync.plannedGpuOverwrite && sync.queuedUploadRevision != sync.cpuRevision){
-            sync.nextUploadTaskSeq = sync.nextUploadTaskSeq + 1ull;
+        if(upload){
+            ++sync.nextUploadTaskSeq;
             targetSeq = sync.nextUploadTaskSeq;
-            needUpload = true;
         }
+        sync.device = Optional<mut Device>(pass.graphics().getDevice());
     }
-    if(needUpload){
-        mut GpuTaskGraph graph = pass.graph();
-        TextureHandle mutableTex = gpuTex;
-        const ResourceStates finalState = ResolveOwnedDualTextureUploadFinalState(mutableTex.deref().getDescription());
-        const usize rowPitch = cast<usize>(width) * size_of<T>();
-        if(isArrayOrCube){
-            const usize sliceTexels = cast<usize>(width) * cast<usize>(height);
-            b8 allAdded = true;
-            for(u32 sliceIdx = 0u; sliceIdx < arraySize; ++sliceIdx){
-                const Span<T> sliceView = Span<T>(cpuData).subspan(cast<usize>(sliceIdx) * sliceTexels, sliceTexels);
-                const Expected<GpuUploadBlobId> blobRes = graph.copyUploadElements<T>(sliceView);
-                if(!blobRes.has_value()){
-                    allAdded = false;
-                    break;
-                }
-                GpuTaskDesc upDesc;
-                upDesc.setIdentity(FormatDualUploadIdentityName("gpu_dual_tex_up", gpuTex.identity(), targetRev * 64ull + cast<u64>(sliceIdx), targetSeq))
-                    .setMarkerLabel("gpu_dual_tex_up")
-                ;
-                GpuUploadTextureTaskDesc upTask;
-                upTask.source = blobRes.value();
-                upTask.destination = dstIdRes.value();
-                upTask.arraySlice = sliceIdx;
-                upTask.mipLevel = 0u;
-                upTask.rowPitch = rowPitch;
-                upTask.depthPitch = 0u;
-                upTask.finalState = finalState;
-                upTask.aspect = TextureUploadAspect::Color;
-                const Expected<GpuTaskId> upTaskRes = graph.addUploadTextureTask(upDesc, upTask);
-                if(!upTaskRes.has_value()){
-                    allAdded = false;
-                    break;
-                }
-                pass.addTaskDependency(upTaskRes.value());
-            }
-            if(allAdded){
-                const FutexGuard lock = AcquireFutex(sync.mutex);
-                if(sync.cpuRevision == targetRev)
-                    sync.queuedUploadRevision = targetRev;
-            }
+    if(!isWrite && !upload)
+        return;
+    if(upload && !ScheduleOwnedDualTextureUploads<T, PassT>(gpuTex, dstIdRes.value(), cpuData, width, height, depth, slices, targetRev, targetSeq, pass)){
+        const FutexGuard lock = AcquireFutex(sync.mutex);
+        if(sync.cpuRevision == targetRev)
+            sync.graphAccess.finish(isWrite, upload);
+        pass.markResourcePreparationFailed();
+        return;
+    }
+    pass.addAcceptedHook(lambda[in syncState, in targetRev, in isWrite, in upload](in QueueSubmissionToken token) -> void{
+        mut GpuDualTextureSyncCommon st = syncState.deref().syncCommon();
+        const FutexGuard lock = AcquireFutex(st.mutex);
+        if(st.cpuRevision != targetRev)
+            return;
+        st.graphAccess.finish(isWrite, upload);
+        st.constReadCacheValid = false;
+        if(isWrite){
+            st.lastGpuWriteToken = token;
+            st.coherence.markGpuAhead();
         }
-        else{
-            usize depthPitch = 0u;
-            if(depth > 1u)
-                depthPitch = rowPitch * cast<usize>(height);
-            const Expected<GpuUploadBlobId> blobRes = graph.copyUploadElements<T>(Span<T>(cpuData));
-            if(blobRes.has_value()){
-                GpuTaskDesc upDesc;
-                upDesc.setIdentity(FormatDualUploadIdentityName("gpu_dual_tex_up", gpuTex.identity(), targetRev, targetSeq))
-                    .setMarkerLabel("gpu_dual_tex_up")
-                ;
-                GpuUploadTextureTaskDesc upTask;
-                upTask.source = blobRes.value();
-                upTask.destination = dstIdRes.value();
-                upTask.arraySlice = 0u;
-                upTask.mipLevel = 0u;
-                upTask.rowPitch = rowPitch;
-                upTask.depthPitch = depthPitch;
-                upTask.finalState = finalState;
-                upTask.aspect = TextureUploadAspect::Color;
-                const Expected<GpuTaskId> upTaskRes = graph.addUploadTextureTask(upDesc, upTask);
-                if(upTaskRes.has_value()){
-                    {
-                        const FutexGuard lock = AcquireFutex(sync.mutex);
-                        if(sync.cpuRevision == targetRev)
-                            sync.queuedUploadRevision = targetRev;
-                    }
-                    pass.addTaskDependency(upTaskRes.value());
-                }
-            }
-        }
-    }
-    if(isWrite || needUpload){
-        pass.addAcceptedHook(lambda[in syncState, in isWrite, in targetRev](in QueueSubmissionToken token) -> void{
-            if(!syncState.valid())
-                return;
-            mut GpuDualTextureSyncCommon st = syncState.deref().syncCommon();
-            const FutexGuard lock = AcquireFutex(st.mutex);
-            st.constReadCacheValid = false;
-            if(st.queuedUploadRevision == targetRev)
-                st.queuedUploadRevision = 0ull;
-            if(isWrite){
-                st.lastGpuWriteToken = token;
-                if(st.cpuRevision == targetRev){
-                    st.plannedGpuOverwrite = false;
-                    st.coherence.markGpuAhead();
-                }
-            }
-            else if(st.cpuRevision == targetRev && st.coherence.consumeCpuAheadToSynced()){
-                st.constReadCacheValid = false;
-            }
-        });
-        pass.addDiscardedHook(lambda[in syncState, in isWrite, in targetRev]() -> void{
-            if(!syncState.valid())
-                return;
-            mut GpuDualTextureSyncCommon st = syncState.deref().syncCommon();
-            const FutexGuard lock = AcquireFutex(st.mutex);
-            if(isWrite && st.cpuRevision == targetRev)
-                st.plannedGpuOverwrite = false;
-            if(st.queuedUploadRevision == targetRev)
-                st.queuedUploadRevision = 0ull;
-        });
-    }
+        else if(st.coherence.isCpuAhead())
+            st.coherence.markSynced();
+    });
+    pass.addDiscardedHook(lambda[in syncState, in targetRev, in isWrite, in upload]() -> void{
+        mut GpuDualTextureSyncCommon st = syncState.deref().syncCommon();
+        const FutexGuard lock = AcquireFutex(st.mutex);
+        if(st.cpuRevision == targetRev)
+            st.graphAccess.finish(isWrite, upload);
+    });
 }
 
 Optional<u32> ScheduleOwnedDualRingReadbackImpl<T>(

@@ -1033,6 +1033,15 @@ b8 TypeChecker::checkCallExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> s
     if(targetCallable && expr.callTemplateArgs.empty() && !targetCallable->templateParams.empty())
         CallableTemplateDeduction(*this).deduce(ownerClass, &method, *targetCallable, expr.arguments, scope, expr.deducedTemplateArgs);
 
+    if(m_hasGpuForTemplates && targetCallable && !targetCallable->isExtern
+        && (!targetCallable->templateParams.empty() || (targetOwnerCls && !targetOwnerCls->templateParams.empty())))
+    {
+        const b8 isDependent = !method.templateParams.empty() || (ownerClass && !ownerClass->templateParams.empty());
+        m_gpuForCalls.push_back(GpuForCall{
+            isDependent ? &method : nullptr, ownerClass, targetCallable, targetOwnerCls ? m_symbols.findClass(targetOwnerCls->name) : nullptr, recvTypeRef, &expr
+        });
+    }
+
     return ok;
 }
 
@@ -2596,8 +2605,13 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
                 || (kpHandleKind == GpuHandleKind::Sampler && argBaseResolved == "GpuSampler")
                 || (kpHandleKind == GpuHandleKind::SamplerComparison && argBaseResolved == "GpuSamplerComparison");
             if(!hasAutoCpuView){
-                reportError(errors, arg->span, "'GpuDispatchAuto' requires CPU-accessible resources ('GpuOwnedDual*', 'GpuDual*', host containers, or host constant values) for all GPU resource parameters");
-                paramOk = false;
+                const b8 explicitThreshold = effectiveKernel ? effectiveKernel->hasGpuCpuThreshold : effectivePipeline->hasGpuCpuThreshold;
+                if(explicitThreshold){
+                    reportError(errors, arg->span, "'GpuDispatchAuto' requires CPU-accessible resources ('GpuOwnedDual*', 'GpuDual*', host containers, or host constant values) for all GPU resource parameters");
+                    paramOk = false;
+                }
+                else
+                    expr.gpuKernelCallKind = isVariant ? Expr::GpuKernelCallKind::DispatchVariant : Expr::GpuKernelCallKind::Dispatch;
             }
         }
         return paramOk;
@@ -3134,15 +3148,8 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
     };
 
     if(effectiveKernel){
-        if(isAutoDispatch){
-            if(!effectiveKernel->hasGpuCpuThreshold){
-                reportError(errors, targetIdent->span, "'GpuDispatchAuto'/'GpuDispatchAutoVariant' requires '[cpu_threshold(N[, parallel])]' on the target '[gpu_kernel]'");
-                ok = false;
-            }
-            else if(effectiveKernel->gpuCpuThresholdParallel){
-                method.usesTaskScope = true;
-            }
-        }
+        if(isAutoDispatch && effectiveKernel->gpuCpuThresholdParallel)
+            method.usesTaskScope = true;
         if((isCpuRun || (isAutoDispatch && effectiveKernel->hasGpuCpuThreshold)) && !isDependentOuterTemplateCall){
             MVector<TypeArg> argsCopy(m_arena);
             argsCopy.reserve(targetTmplArgs.size());
@@ -3214,15 +3221,8 @@ b8 TypeChecker::checkGpuHostIntrinsicCall(
             ok = false;
         }
         else{
-            if(isAutoDispatch){
-                if(!effectivePipeline->hasGpuCpuThreshold){
-                    reportError(errors, targetIdent->span, "'GpuDispatchAuto'/'GpuDispatchAutoVariant' requires '[cpu_threshold(N[, parallel])]' on the target compute '[gpu_pipeline]'");
-                    ok = false;
-                }
-                else if(effectivePipeline->gpuCpuThresholdParallel){
-                    method.usesTaskScope = true;
-                }
-            }
+            if(isAutoDispatch && effectivePipeline->gpuCpuThresholdParallel)
+                method.usesTaskScope = true;
             if((isCpuRun || (isAutoDispatch && effectivePipeline->hasGpuCpuThreshold)) && !isDependentOuterTemplateCall){
                 MVector<TypeArg> argsCopy(m_arena);
                 argsCopy.reserve(targetTmplArgs.size());

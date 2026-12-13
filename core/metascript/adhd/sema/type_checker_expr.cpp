@@ -483,12 +483,12 @@ b8 TypeChecker::checkExpr(ClassDecl* ownerClass, const Span<ScopedVarInfo> scope
                         reportError(errors, expr.span, "multi-lane SIMD swizzling requires 'VectorSingle' or 'VectorDouble'; memory-layout vector types only support single-lane access");
                         ok = false;
                     }
+                    else if(expr.isMutArg && SymbolTable::IsSimdRegisterVectorType(baseType)){
+                        reportError(errors, expr.span, "cannot pass a SIMD lane or swizzle to a 'mut' parameter. Use a temporary variable");
+                        ok = false;
+                    }
                     else if(expr.text.size() > 1u){
                         expr.isSwizzle = true;
-                    }
-                    else if(expr.isMutArg && SymbolTable::IsSimdRegisterVectorType(baseType)){
-                        reportError(errors, expr.span, "cannot pass a lane of 'VectorSingle' or 'VectorDouble' to a 'mut' parameter");
-                        ok = false;
                     }
                 }
             }

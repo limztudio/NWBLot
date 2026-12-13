@@ -29,6 +29,10 @@ NWB_ADHD_BEGIN
         if(vecInfo->isMixed)
             return false;
         outInfo.lanes = vecInfo->lanes;
+        if(typeName == "VectorHalf"){
+            outInfo.canonicalRegType = typeName;
+            return true;
+        }
         outInfo.isDouble = vecInfo->isDoubleReg;
         outInfo.isInt = vecInfo->isIntReg;
         outInfo.isSigned = vecInfo->isSignedInt;
@@ -143,8 +147,6 @@ void AppendIntSimdLaneExtract(MString& out, const MStringView varName, const u32
 }
 
 [[nodiscard]] MStringView SimdRegisterCppType(const MStringView simdType)noexcept{
-    if(simdType == "VectorHalf")
-        return BuiltinTypeSemantics::SpecialTypeCppName(SpecialBuiltinTypeKind::VectorSingle);
     if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(simdType); vecInfo && !vecInfo->regCppType.empty())
         return vecInfo->regCppType;
     if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(simdType))
@@ -170,11 +172,7 @@ void AppendIntSimdLaneExtract(MString& out, const MStringView varName, const u32
 }
 
 [[nodiscard]] MStringView MapSimdScalarReductionSuffix(const MStringView callee)noexcept{
-    for(const SimdScalarReductionInfo& entry : s_SimdScalarReductions){
-        if(callee == entry.adhdName)
-            return entry.laneIntrinsicSuffix;
-    }
-    return {};
+    return FindBuiltinNumericInfo(callee).kind == SlangBuiltinCallKind::LaneScalar ? callee : MStringView{};
 }
 
 [[nodiscard]] b8 IsSimdScalarReductionFunction(const MStringView callee)noexcept{
@@ -186,11 +184,8 @@ void AppendIntSimdLaneExtract(MString& out, const MStringView varName, const u32
 }
 
 [[nodiscard]] MStringView MapSimdUnaryFloatIntrinsic(const MStringView callee, const b8 isDouble)noexcept{
-    for(const SimdFloatIntrinsicInfo& entry : s_SimdFloatIntrinsics){
-        if(callee == entry.adhdName)
-            return isDouble ? entry.doubleIntrinsicPrefix : entry.floatIntrinsicPrefix;
-    }
-    return {};
+    const BuiltinNumericInfo& entry = FindBuiltinNumericInfo(callee);
+    return isDouble ? entry.doubleIntrinsicPrefix : entry.floatIntrinsicPrefix;
 }
 
 void AppendSimdLaneCountIntrinsicPrefix(MString& out, const b8 isDouble, const u32 effLanes, const MStringView suffix){

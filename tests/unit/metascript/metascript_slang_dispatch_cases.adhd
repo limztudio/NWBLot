@@ -178,24 +178,6 @@ void VerifyAdhdCompiler_Group2CpuGpuDagAndGpuForUnification(){
         EXPECT_NE(StringView(metaA.summary).find("GpuFor_OolWorker_oolStep_1|"), usize.max);
     }
 
-    // 3. Rejections: gpu_for inside templates, non-atomic scalar mutation, raw GpuTaskGraph,
-    //    parallel consumer without graph scope, non-thread-safe GPU handle mutation in parallel
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nclass TplHost<T>{ public void run(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } } }\r\n",
-        "impl/g2/bad_tpl_class.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'gpu_for' is not supported inside templated classes or templated functions"
-    );
-    ExpectSlangDirCompileFailsWithMessage(
-        arena.arena,
-        "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid TplFn<T>(mut Cmd c, mut GpuSpan<u32> b){ gpu_for(c, u32 i = 0u; i < 4u; ++i){ b[i] = i; } }\r\n",
-        "impl/g2/bad_tpl_fn.adhd",
-        emptyDirs,
-        emptyDirs,
-        "'gpu_for' is not supported inside templated classes or templated functions"
-    );
     ExpectSlangDirCompileFailsWithMessage(
         arena.arena,
         "class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\nvoid BadRace(mut Cmd c){ u32 s = 0u; gpu_for(c, u32 i = 0u; i < 4u; ++i){ s = i; } }\r\n",
@@ -444,19 +426,19 @@ void VerifyAdhdCompiler_Group4RunCpuPortabilityAndDispatchAuto(){
         EXPECT_NE(hdr.find("submitCpuCompletedBarrier()"), usize.max);
     }
 
-    // 2. Negative validations for non-CPU-runnable target & missing [cpu_threshold]
+    // 2. Explicit CPU execution requires CPU-accessible resources and a CPU-runnable target.
     {
-        String badMissingThreshold;
-        badMissingThreshold.append("[gpu_kernel(32)]\r\nvoid NoThrK(mut GpuSpan<u32> b){ b[GpuIndex()] = 1u; }\r\n");
-        badMissingThreshold.append("class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\n");
-        badMissingThreshold.append("void F(mut Cmd c, mut GpuSpan<u32> b){ const b8 ok = GpuDispatchAuto(c, NoThrK, 4u, b); }\r\n");
+        String badThresholdResource;
+        badThresholdResource.append("[gpu_kernel(32), cpu_threshold(8u)]\r\nvoid ThresholdK(mut GpuSpan<u32> b){ b[GpuIndex()] = 1u; }\r\n");
+        badThresholdResource.append("class Cmd{ public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){} public void declareKernelResources<B>(in B b){} public void setPushConstants<P>(in P p){} public void dispatch(in u32 x, in u32 y, in u32 z){} }\r\n");
+        badThresholdResource.append("void F(mut Cmd c, mut GpuSpan<u32> b){ const b8 ok = GpuDispatchAuto(c, ThresholdK, 4u, b); }\r\n");
         ExpectSlangDirCompileFailsWithMessage(
             arena.arena,
-            StringView(badMissingThreshold),
-            "impl/g4/bad_missing_thr.adhd",
+            StringView(badThresholdResource),
+            "impl/g4/bad_thr_resource.adhd",
             emptyDirs,
             emptyDirs,
-            "'GpuDispatchAuto'/'GpuDispatchAutoVariant' requires '[cpu_threshold(N[, parallel])]' on the target '[gpu_kernel]'"
+            "'GpuDispatchAuto' requires CPU-accessible resources ('GpuOwnedDual*', 'GpuDual*', host containers, or host constant values) for all GPU resource parameters"
         );
 
         String badNonCpuRun;

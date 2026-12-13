@@ -272,6 +272,10 @@ class GpuGraphComputePass : IGpuGraphPass, IGpuKernelSpecializationTarget, NoCop
         this.m_pass.addDiscardedHook(fn);
     }
 
+    public void markResourcePreparationFailed()override{
+        this.m_pass.markResourcePreparationFailed();
+    }
+
     public void addTaskDependency(in GpuTaskId dep)override{
         this.m_pass.addTaskDependency(dep);
     }
@@ -715,6 +719,10 @@ class GpuGraphComputeScope : IGpuGraphPass, NoCopy{
 
     public void addDiscardedHook(in Func<96u, void()> fn)override{
         this.m_pass.addDiscardedHook(fn);
+    }
+
+    public void markResourcePreparationFailed()override{
+        this.m_pass.markResourcePreparationFailed();
     }
 
     public void addTaskDependency(in GpuTaskId dep)override{

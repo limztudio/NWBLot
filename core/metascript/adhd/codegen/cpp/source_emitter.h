@@ -271,6 +271,7 @@ private:
     mutable b8 m_allowsCppUnwind = false;
     mutable b8 m_inConditionalNoexcept = false;
     mutable b8 m_emittingScalarSimd = false;
+    mutable b8 m_padSimdSwizzles = false;
     mutable const MVector<CpuRunnerHelperSpec>* m_cpuRunnerHelpers = nullptr;
     mutable const ClassDecl* m_cpuRunnerPipeline = nullptr;
     mutable const HashMap<const Stmt*, MString, MetaArena>* m_cpuRunnerGroupSharedRemap = nullptr;

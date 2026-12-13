@@ -62,8 +62,6 @@ MStringView CppTypeEmitter::MapBuiltinCppType(const MStringView typeName)noexcep
     if(const BuiltinGenericTypeInfo* genericInfo = FindBuiltinGenericType(typeName))
         return genericInfo->cppExportName;
     if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(typeName)){
-        if(typeName == "VectorHalf")
-            return "::SIMDVectorSingle";
         return vecInfo->cppExportName;
     }
     if(const BuiltinSimdMatrixInfo* matInfo = FindBuiltinSimdMatrixType(typeName))
@@ -513,7 +511,7 @@ void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerCla
     emitMethodSignature(out, ownerClass, method, isDeclarationInClass, ownerClass ? ownerClass->needsClassArena : false);
 }
 
-void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, const b8 isDeclarationInClass, const b8 ownerNeedsMotherArena)const{
+void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, const b8 isDeclarationInClass, const b8 ownerNeedsMotherArena, const Span<const TypeArg> ownerArgs)const{
     const b8 isOverrideDestructor = method.isDestructor && ownerClass && m_symbols.hasPolymorphicBase(*ownerClass);
     const b8 prependMotherArena = method.isConstructor
         && ownerClass
@@ -524,7 +522,9 @@ void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerCla
     if(!method.isConstructor && !method.isDestructor){
         if(isDeclarationInClass && method.isOverride)
             out.append("virtual ");
-        if(method.returnType)
+        if(method.returnType && ownerClass && !ownerArgs.empty())
+            emitReturnTypeCpp(out, *m_symbols.substituteTypeParams(*method.returnType, ownerClass->templateParams, ownerArgs));
+        else if(method.returnType)
             emitReturnTypeCpp(out, *method.returnType);
         else
             out.append("void");
@@ -539,7 +539,9 @@ void CppTypeEmitter::emitMethodSignature(MString& out, const ClassDecl* ownerCla
 
     if(!isDeclarationInClass && ownerClass){
         out.append(ownerClass->name.data(), ownerClass->name.size());
-        if(!ownerClass->templateParams.empty()){
+        if(!ownerArgs.empty())
+            emitTypeArgListCpp(out, ownerArgs);
+        else if(!ownerClass->templateParams.empty()){
             out.push_back('<');
             for(usize i = 0u; i < ownerClass->templateParams.size(); ++i){
                 if(i > 0u)

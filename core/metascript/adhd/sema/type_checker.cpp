@@ -246,6 +246,8 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     m_recordedRequiredHeaders.clear();
     m_recordedTypeHeaders.clear();
     m_synthesizedGpuKernels.clear();
+    m_gpuForCalls.clear();
+    m_hasGpuForTemplates = unit.hasGpuForTemplates();
     m_activeComputeGroupSharedNames.clear();
     m_visibleGpuTasks.clear();
     m_localResolvedGpuVirtualNames.clear();
@@ -833,6 +835,9 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
     if(!checkPendingGpuTemplateInstantiationBodies(unit, errors))
         ok = false;
 
+    if(m_hasGpuForTemplates && !instantiateGpuForCalls(unit, errors))
+        ok = false;
+
     for(MethodDecl* gpuKernel : m_synthesizedGpuKernels){
         if(gpuKernel)
             unit.freeFunctions.push_back(gpuKernel);
@@ -1045,6 +1050,107 @@ b8 TypeChecker::checkTranslationUnit(TranslationUnit& unit, MVector<ParseError>&
 
     m_activeUnit = nullptr;
     return ok;
+}
+
+b8 TypeChecker::instantiateGpuForCalls(TranslationUnit& unit, MVector<ParseError>& errors){
+    b8 ok = true;
+    HashSet<const MethodDecl*, MetaArena> checkedImports(m_arena);
+    for(usize ci = 0u; ci < m_gpuForCalls.size(); ++ci){
+        const GpuForCall call = m_gpuForCalls[ci];
+        if(call.target->isImported && call.target->hasBody && !call.target->isGpuKernel && checkedImports.insert(call.target).second){
+            if(!checkMethodBody(call.owner, *call.target, errors))
+                ok = false;
+        }
+    }
+
+    const auto collectArgs = [&](const GpuForCall& call, MVector<TypeArg>& args){
+        if(call.owner && !call.owner->templateParams.empty()){
+            const TypeRef* receiver = m_symbols.unwrapTypeAlias(call.receiver);
+            if(receiver){
+                for(const TypeArg& arg : receiver->templateArgs)
+                    args.push_back(arg);
+            }
+            else if(call.callerOwner == call.owner){
+                for(const TemplateParamDecl& param : call.owner->templateParams){
+                    TypeArg arg;
+                    if(param.constValueType){
+                        arg.constantExpr = AllocateAstNode<Expr>(m_arena);
+                        arg.constantExpr->kind = ExprKind::Identifier;
+                        arg.constantExpr->text = param.name;
+                    }
+                    else{
+                        arg.type = AllocateAstNode<TypeRef>(m_arena);
+                        arg.type->name = param.name;
+                    }
+                    args.push_back(arg);
+                }
+            }
+        }
+        for(const TypeArg& arg : EffectiveCallTemplateArgs(*call.call))
+            args.push_back(arg);
+    };
+    MVector<const MethodDecl*> path(m_arena);
+    for(MethodDecl* kernel : m_synthesizedGpuKernels){
+        if(!kernel->gpuForOwner || kernel->templateParams.empty())
+            continue;
+        const auto specialize = [&](const auto& self, const GpuForCall& call, const Span<const TypeArg> args) -> void{
+            if(args.size() != kernel->templateParams.size()){
+                reportError(errors, call.call->span, "cannot deduce all template arguments for 'gpu_for'");
+                ok = false;
+                return;
+            }
+            if(!call.caller){
+                if(!findOrSynthesizeGpuTemplateInstantiation(kernel, nullptr, args, call.call->span, errors))
+                    ok = false;
+                return;
+            }
+            for(const MethodDecl* prev : path){
+                if(prev == call.caller)
+                    return;
+            }
+            path.push_back(call.caller);
+            MVector<TemplateParamDecl> outer(m_arena);
+            if(call.callerOwner)
+                outer = call.callerOwner->templateParams;
+            for(const TemplateParamDecl& p : call.caller->templateParams)
+                outer.push_back(p);
+            for(const GpuForCall& parent : m_gpuForCalls){
+                if(parent.target != call.caller)
+                    continue;
+                MVector<TypeArg> bindings(m_arena);
+                collectArgs(parent, bindings);
+                if(bindings.size() != outer.size()){
+                    reportError(errors, parent.call->span, "cannot deduce enclosing template arguments for 'gpu_for'");
+                    ok = false;
+                    continue;
+                }
+                MVector<TypeArg> concrete(m_arena);
+                for(TypeArg arg : args){
+                    if(arg.type)
+                        arg.type = CloneTypeRef(m_arena, m_symbols.substituteTypeParams(*arg.type, outer, bindings));
+                    if(arg.constantExpr && arg.constantExpr->kind == ExprKind::Identifier){
+                        for(usize i = 0u; i < outer.size(); ++i){
+                            if(outer[i].name == arg.constantExpr->text && bindings[i].constantExpr){
+                                arg.constantExpr = bindings[i].constantExpr;
+                                break;
+                            }
+                        }
+                    }
+                    concrete.push_back(arg);
+                }
+                self(self, parent, concrete);
+            }
+            path.pop_back();
+        };
+        for(const GpuForCall& call : m_gpuForCalls){
+            if(kernel->gpuForOwner != call.target)
+                continue;
+            MVector<TypeArg> args(m_arena);
+            collectArgs(call, args);
+            specialize(specialize, call, args);
+        }
+    }
+    return checkPendingGpuTemplateInstantiationBodies(unit, errors) && ok;
 }
 
 b8 TypeChecker::collectImplicitGpuTemplateInstantiations(TranslationUnit& unit, MVector<ParseError>& errors){
@@ -1640,7 +1746,8 @@ b8 TypeChecker::isConstructibleTypeName(const MStringView calleeName, const MStr
         return false;
     if(const BuiltinObjectTypeInfo* objInfo = FindBuiltinObjectType(baseCallee))
         return !objInfo->isAbstract;
-    return SymbolTable::IsSimdType(baseCallee)
+    return BuiltinTypeSemantics::IsNumericScalarType(baseCallee)
+        || SymbolTable::IsSimdType(baseCallee)
         || SymbolTable::IsArenaBackedContainer(baseCallee)
         || m_symbols.isSelfDefaultedType(baseCallee);
 }
@@ -2464,6 +2571,7 @@ b8 TypeChecker::concretizeGpuTemplateInstantiation(
         cm->geometryInstanceCountExpr = orig.geometryInstanceCountExpr;
         cm->hasShaderOpt = orig.hasShaderOpt;
         cm->isGpuKernel = orig.isGpuKernel;
+        cm->isGpuForKernel = orig.isGpuForKernel;
         cm->hasGpuCpuThreshold = orig.hasGpuCpuThreshold;
         cm->gpuCpuThresholdParallel = orig.gpuCpuThresholdParallel;
         if(orig.gpuCpuThresholdExpr){

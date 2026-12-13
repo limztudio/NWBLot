@@ -591,6 +591,9 @@ struct Bool2{
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool2 operator&(const Bool2& lhs, const Bool2& rhs)noexcept{ return lhs && rhs; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool2 operator|(const Bool2& lhs, const Bool2& rhs)noexcept{ return lhs || rhs; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool2 operator^(const Bool2& lhs, const Bool2& rhs)noexcept{ return Bool2(lhs.x != rhs.x, lhs.y != rhs.y); }
+    constexpr Bool2& operator&=(const Bool2& rhs)noexcept{ return *this = *this & rhs; }
+    constexpr Bool2& operator|=(const Bool2& rhs)noexcept{ return *this = *this | rhs; }
+    constexpr Bool2& operator^=(const Bool2& rhs)noexcept{ return *this = *this ^ rhs; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE b8 operator==(const Bool2& lhs, const Bool2& rhs)noexcept{ return lhs.x == rhs.x && lhs.y == rhs.y; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE b8 operator!=(const Bool2& lhs, const Bool2& rhs)noexcept{ return !(lhs == rhs); }
 };
@@ -614,6 +617,9 @@ struct Bool3{
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool3 operator&(const Bool3& lhs, const Bool3& rhs)noexcept{ return lhs && rhs; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool3 operator|(const Bool3& lhs, const Bool3& rhs)noexcept{ return lhs || rhs; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool3 operator^(const Bool3& lhs, const Bool3& rhs)noexcept{ return Bool3(lhs.x != rhs.x, lhs.y != rhs.y, lhs.z != rhs.z); }
+    constexpr Bool3& operator&=(const Bool3& rhs)noexcept{ return *this = *this & rhs; }
+    constexpr Bool3& operator|=(const Bool3& rhs)noexcept{ return *this = *this | rhs; }
+    constexpr Bool3& operator^=(const Bool3& rhs)noexcept{ return *this = *this ^ rhs; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE b8 operator==(const Bool3& lhs, const Bool3& rhs)noexcept{ return lhs.x == rhs.x && lhs.y == rhs.y && lhs.z == rhs.z; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE b8 operator!=(const Bool3& lhs, const Bool3& rhs)noexcept{ return !(lhs == rhs); }
 };
@@ -637,6 +643,9 @@ struct Bool4{
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool4 operator&(const Bool4& lhs, const Bool4& rhs)noexcept{ return lhs && rhs; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool4 operator|(const Bool4& lhs, const Bool4& rhs)noexcept{ return lhs || rhs; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE Bool4 operator^(const Bool4& lhs, const Bool4& rhs)noexcept{ return Bool4(lhs.x != rhs.x, lhs.y != rhs.y, lhs.z != rhs.z, lhs.w != rhs.w); }
+    constexpr Bool4& operator&=(const Bool4& rhs)noexcept{ return *this = *this & rhs; }
+    constexpr Bool4& operator|=(const Bool4& rhs)noexcept{ return *this = *this | rhs; }
+    constexpr Bool4& operator^=(const Bool4& rhs)noexcept{ return *this = *this ^ rhs; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE b8 operator==(const Bool4& lhs, const Bool4& rhs)noexcept{ return lhs.x == rhs.x && lhs.y == rhs.y && lhs.z == rhs.z && lhs.w == rhs.w; }
     [[nodiscard]] friend constexpr FOUNDATION_INLINE b8 operator!=(const Bool4& lhs, const Bool4& rhs)noexcept{ return !(lhs == rhs); }
 };

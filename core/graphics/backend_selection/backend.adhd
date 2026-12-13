@@ -26,6 +26,9 @@ extern class CommandList{
     b8 hasCommandBuffer(...)const;
     b8 isRecording(...)const;
     b8 commandRecordingFailed(...)const;
+    void markResourcePreparationFailed();
+    u64 submissionScopeIdentity();
+    b8 addSubmissionObserver(...);
     u64 recordingLeaseSerial(...)const;
     b8 matchesRecordingLease(...)const;
     b8 isRenderPassActive(...)const;
@@ -55,6 +58,7 @@ extern class CommandList{
     b8 tryWriteBuffer(...);
     b8 tryCopyBufferFromStaging(...);
     void writeBuffer(...);
+    b8 tryWriteBufferPadded4(...);
     void writeBufferPadded4(...);
     void clearBufferUInt(...);
     void copyBuffer(...);

@@ -107,10 +107,13 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
         if(callee == "Select" && expr.arguments.size() == 3u && expr.arguments[0] && expr.arguments[1] && expr.arguments[2]){
             out.append("::Select(");
             m_emitter.emitExpr(out, *expr.arguments[0]);
+            const b8 prevPadSwizzles = m_emitter.m_padSimdSwizzles;
+            m_emitter.m_padSimdSwizzles = true;
             out.append(", ");
             m_emitter.emitSimdRegExpr(out, *expr.arguments[1], simdType);
             out.append(", ");
             m_emitter.emitSimdRegExpr(out, *expr.arguments[2], simdType);
+            m_emitter.m_padSimdSwizzles = prevPadSwizzles;
             out.push_back(')');
             return true;
         }
@@ -141,15 +144,9 @@ b8 SimdCallEmitter::tryEmit(MString& out, const Expr& expr, const MStringView si
             out.push_back(')');
             return true;
         }
-        MStringView laneVectorSuffix;
-        u32 maxVectorLanes = 4u;
-        for(const SimdLaneVectorIntrinsicInfo& entry : s_SimdLaneVectorIntrinsics){
-            if(callee == entry.adhdName){
-                laneVectorSuffix = entry.laneIntrinsicSuffix;
-                maxVectorLanes = entry.maxLanes;
-                break;
-            }
-        }
+        const BuiltinNumericInfo& numeric = FindBuiltinNumericInfo(callee);
+        const MStringView laneVectorSuffix = numeric.laneIntrinsicSuffix;
+        const u32 maxVectorLanes = numeric.maxLanes;
         if(!laneVectorSuffix.empty() && !expr.arguments.empty() && expr.arguments[0]){
             const u32 lanes = Min(SimdMathCallLanes(expr), maxVectorLanes);
             const b8 maskResult = lanes < 4u && (callee == "Reflect" || callee == "Refract");

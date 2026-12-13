@@ -100,7 +100,7 @@ b8 CppPortabilityChecker::checkTypeRef(const TypeRef& typeRef, const SourceSpan&
 
     const MStringView baseName = m_symbols.resolveBaseTypeName(typeRef.name);
     if(IsShaderOnlyBuiltinType(typeRef.name) || IsShaderOnlyBuiltinType(baseName)){
-        ReportAdhdDiagnostic(m_arena, errors, span, "shader-only type ('VectorHalf', textures/buffers/raytracing handles) cannot be used in CPU code");
+        ReportAdhdDiagnostic(m_arena, errors, span, "shader-only type (textures/buffers/raytracing handles) cannot be used in CPU code");
         ok = false;
     }
 

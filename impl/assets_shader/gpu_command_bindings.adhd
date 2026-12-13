@@ -85,6 +85,7 @@ interface IGpuGraphPass{
     mut GraphicsRuntime graphics();
     void addRequiredCapabilities(in GpuQueueCapability capabilities);
     void addTaskDependency(in GpuTaskId dep);
+    void markResourcePreparationFailed();
     void addBeforeLaunchCommandHook(in Func<64u, void(mut CommandList)> fn);
     void addAcceptedHook(in Func<96u, void(in QueueSubmissionToken)> fn);
     void addDiscardedHook(in Func<96u, void()> fn);

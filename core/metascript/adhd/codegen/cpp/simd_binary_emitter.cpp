@@ -21,11 +21,15 @@ b8 SimdBinaryEmitter::tryEmit(MString& out, const TokenType::Enum binaryOp, cons
     const b8 isMatrix = SymbolTable::IsSimdMatrixType(simdType);
 
     const auto emitBinaryRegCall = [&](const MStringView fnPrefix, const Expr& a, const Expr& b){
+        if(simdType == "VectorHalf")
+            out.append("::Half4::FromFloatVec(");
         out.append(fnPrefix.data(), fnPrefix.size());
         m_emitter.emitSimdRegExpr(out, a, simdType);
         out.append(", ");
         m_emitter.emitSimdRegExpr(out, b, simdType);
         out.push_back(')');
+        if(simdType == "VectorHalf")
+            out.append(").toFloatVec()");
     };
 
     if(isMatrix){

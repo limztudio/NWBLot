@@ -263,15 +263,12 @@ b8 BinaryExpressionChecker::check(ClassDecl* ownerClass, const Span<ScopedVarInf
     if(expr.lhs && expr.rhs){
         const MStringView lhsType = m_checker.inferExprTypeName(ownerClass, &method, *expr.lhs, scope);
         const MStringView rhsType = m_checker.inferExprTypeName(ownerClass, &method, *expr.rhs, scope);
-        const b8 isBoolVecLogical =
-            (expr.op == TokenType::AmpersandAmpersand || expr.op == TokenType::PipePipe)
-            && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4")
-            && lhsType == rhsType;
-        const b8 isBoolVecBinary =
-            isBoolVecLogical
-            || ((expr.op == TokenType::Ampersand || expr.op == TokenType::Pipe || expr.op == TokenType::Caret)
-                && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4")
-                && lhsType == rhsType);
+        const b8 matchingMasks = lhsType == rhsType && (lhsType == "b8x2" || lhsType == "b8x3" || lhsType == "b8x4");
+        const b8 isBoolVecLogical = matchingMasks && (expr.op == TokenType::AmpersandAmpersand || expr.op == TokenType::PipePipe
+            || expr.op == TokenType::EqualEqual || expr.op == TokenType::BangEqual);
+        const b8 isBoolVecBinary = isBoolVecLogical || (matchingMasks && (expr.op == TokenType::Ampersand
+            || expr.op == TokenType::Pipe || expr.op == TokenType::Caret || expr.op == TokenType::AmpersandEqual
+            || expr.op == TokenType::PipeEqual || expr.op == TokenType::CaretEqual));
         if(expr.op != TokenType::Equal && expr.op != TokenType::EqualEqual && expr.op != TokenType::BangEqual && !isBoolVecBinary){
             if(SymbolTable::IsSimdOrUnalignedStorageType(lhsType) || SymbolTable::IsSimdOrUnalignedStorageType(rhsType)){
                 m_checker.reportError(errors, expr.span, "SIMD arithmetic and bitwise operators require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");

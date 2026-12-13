@@ -113,6 +113,8 @@ namespace BuiltinFunctionArgRule{
         MutMatrixSingleArg,
         MutMatrixDoubleArg,
         UnsignedInteger,
+        HalfBitPattern,
+        HalfSource,
         StaticCount,
     };
 };
@@ -376,6 +378,39 @@ struct BuiltinFunctionArgRuleInfo{
     b8 requiresUnsignedIntegerScalar = false;
 };
 
+namespace SlangBuiltinCallKind{
+    enum Enum : u8{
+        Unsupported = 0u,
+        DirectRename,
+        LaneScalar,
+        IsFinite,
+        IsNaN,
+        IsInf,
+        Cross,
+        LaneVectorPass,
+        Mul,
+        MatrixInverse,
+        MatrixDeterminantVec,
+        DivideUp,
+        AlignUp,
+        MatrixIdentity,
+        FloorLog2,
+        LowestSetBit,
+        CountTrailingZeros,
+        CountSetBits,
+    };
+};
+
+struct BuiltinNumericInfo{
+    SlangBuiltinCallKind::Enum kind = SlangBuiltinCallKind::Unsupported;
+    MStringView slangName{};
+    MStringView floatIntrinsicPrefix{};
+    MStringView doubleIntrinsicPrefix{};
+    MStringView laneIntrinsicSuffix{};
+    u32 maxLanes = 4u;
+    b8 supportsGpuDouble = true;
+};
+
 struct BuiltinFunctionInfo{
     MStringView adhdName{};
     MStringView cppExportName{};
@@ -403,6 +438,7 @@ struct BuiltinFunctionInfo{
     b8 isResolvedExtern = false;
     b8 isShaderOnly = false;
     b8 isShaderVarExpr = false;
+    BuiltinNumericInfo numeric{};
 };
 
 struct BuiltinGlobalConstantInfo{
@@ -528,6 +564,7 @@ template<typename UnwrapTypeFn, typename ResolveBaseNameFn, typename IsKnownPort
 [[nodiscard]] const BuiltinFunctionArgRuleInfo* FindBuiltinFunctionArgRule(BuiltinFunctionArgRule::Enum rule)noexcept;
 [[nodiscard]] const BuiltinVisitorRuleInfo* FindBuiltinVisitorRule(BuiltinFunctionArgRule::Enum rule)noexcept;
 [[nodiscard]] const BuiltinFunctionInfo* FindBuiltinFunction(MStringView name)noexcept;
+[[nodiscard]] const BuiltinNumericInfo& FindBuiltinNumericInfo(MStringView name)noexcept;
 [[nodiscard]] const BuiltinFunctionInfo* FindBuiltinScopedFunction(MStringView scopeTypeName, MStringView memberName)noexcept;
 [[nodiscard]] const BuiltinGlobalConstantInfo* FindBuiltinGlobalConstant(MStringView name)noexcept;
 [[nodiscard]] const BuiltinGlobalConstantInfo* FindBuiltinScopedConstant(MStringView scopeTypeName, MStringView memberName)noexcept;

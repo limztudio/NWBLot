@@ -222,13 +222,47 @@ FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleCeiling(SIMD
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorFMod(SIMDVectorSingle numerator, SIMDVectorSingle denominator)noexcept{
+    const Float4 a = BitCast<Float4>(numerator);
+    const Float4 b = BitCast<Float4>(denominator);
+    return VectorSet(FMod(a.x, b.x), FMod(a.y, b.y), FMod(a.z, b.z), FMod(a.w, b.w));
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleFMod(SIMDVectorDouble a, SIMDVectorDouble b)noexcept{
+    return VectorDoubleSet(FMod(a[0], b[0]), FMod(a[1], b[1]), FMod(a[2], b[2]), FMod(a[3], b[3]));
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorRemainder(SIMDVectorSingle numerator, SIMDVectorSingle denominator)noexcept{
+    const Float4 a = BitCast<Float4>(numerator);
+    const Float4 b = BitCast<Float4>(denominator);
+    return VectorSet(Remainder(a.x, b.x), Remainder(a.y, b.y), Remainder(a.z, b.z), Remainder(a.w, b.w));
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleRemainder(SIMDVectorDouble a, SIMDVectorDouble b)noexcept{
+    return VectorDoubleSet(Remainder(a[0], b[0]), Remainder(a[1], b[1]), Remainder(a[2], b[2]), Remainder(a[3], b[3]));
+}
+
+FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorModF(SIMDVectorSingle value, SIMDVectorSingle& outInteger)noexcept{
+    outInteger = VectorTruncate(value);
+    const SIMDVectorSingle integral = VectorEqual(value, outInteger);
+    const SIMDVectorSingle fraction = VectorSubtract(VectorAndCInt(value, integral), VectorAndCInt(outInteger, integral));
+    return VectorOrInt(fraction, VectorAndInt(value, s_SIMDNegativeZero));
+}
+
+FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleModF(SIMDVectorDouble value, SIMDVectorDouble& outInteger)noexcept{
+    outInteger = VectorDoubleTruncate(value);
+    const SIMDVectorDouble integral = VectorDoubleEqual(value, outInteger);
+    const SIMDVectorDouble fraction = VectorDoubleSubtract(VectorDoubleAndCInt(value, integral), VectorDoubleAndCInt(outInteger, integral));
+    return VectorDoubleOrInt(fraction, VectorDoubleAndInt(value, s_DoubleSIMDNegativeZero));
+}
+
 FOUNDATION_INLINE SIMDVectorSingle FOUNDATION_SIMD_CALL VectorMod(SIMDVectorSingle v0, SIMDVectorSingle v1)noexcept{
     const SIMDVectorSingle quotient = VectorFloor(VectorDivide(v0, v1));
     return VectorNegativeMultiplySubtract(v1, quotient, v0);
 }
 
 FOUNDATION_INLINE SIMDVectorDouble FOUNDATION_SIMD_CALL VectorDoubleMod(SIMDVectorDouble v0, SIMDVectorDouble v1)noexcept{
-    const SIMDVectorDouble remainder = VectorDoubleSet(FMod(v0[0], v1[0]), FMod(v0[1], v1[1]), FMod(v0[2], v1[2]), FMod(v0[3], v1[3]));
+    const SIMDVectorDouble remainder = VectorDoubleFMod(v0, v1);
     const SIMDVectorDouble zero = VectorDoubleEqual(remainder, VectorDoubleZero());
     const SIMDVectorDouble wrap = VectorDoubleAndCInt(VectorDoubleNotEqualInt(VectorDoubleAndInt(VectorDoubleXorInt(remainder, v1), s_DoubleSIMDNegativeZero), VectorDoubleZero()), zero);
     const SIMDVectorDouble wrapped = VectorDoubleAdd(VectorDoubleAndInt(remainder, wrap), VectorDoubleAndInt(v1, wrap));

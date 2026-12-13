@@ -146,6 +146,8 @@ static const TypeRef* SynthesizeCallTemplateArg0ReturnType(
     const BuiltinFunctionInfo& fnInfo,
     const MStringView arg0Base
 )noexcept{
+    if(fnInfo.argRules[0] == BuiltinFunctionArgRule::HalfSource || fnInfo.argRules[0] == BuiltinFunctionArgRule::HalfBitPattern)
+        return BuiltinTypeSemantics::HalfConversionVectorResult(arg0Base, fnInfo.argRules[0] == BuiltinFunctionArgRule::HalfSource);
     if(fnInfo.adhdName == "AsUInt" || fnInfo.adhdName == "AsInt" || fnInfo.adhdName == "AsFloat"){
         const b8 toUInt = (fnInfo.adhdName == "AsUInt");
         const b8 toInt = (fnInfo.adhdName == "AsInt");
@@ -1190,15 +1192,11 @@ MStringView TypeChecker::inferExprBaseType(const ClassDecl* ownerClass, const Me
             if(expr.isVectorBoolOp){
                 if(lhsT == "b8x2" || lhsT == "b8x3" || lhsT == "b8x4")
                     return lhsT;
-                const MStringView vecT = SymbolTable::IsSimdRegisterVectorType(lhsT)
-                    ? lhsT
-                    : (expr.rhs ? inferExprTypeName(ownerClass, method, *expr.rhs, scope) : MStringView{});
-                if(const BuiltinSimdVectorInfo* vecInfo = FindBuiltinSimdVectorType(vecT)){
-                    if(vecInfo->lanes == 2u)
-                        return MStringView("b8x2");
-                    if(vecInfo->lanes == 3u)
-                        return MStringView("b8x3");
-                }
+                const u32 lanes = SimdMathOperandLanes(expr);
+                if(lanes == 2u)
+                    return MStringView("b8x2");
+                if(lanes == 3u)
+                    return MStringView("b8x3");
                 return MStringView("b8x4");
             }
             return BuiltinTypeSemantics::BoolScalarTypeName();

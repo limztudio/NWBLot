@@ -289,6 +289,7 @@ b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u3
             && SymbolTable::IsSimdRegisterVectorType(lhs.lhs->resolvedSimdType);
         if(isStaticLaneAssign || isDynamicIndexAssign){
             const MStringView simdType = lhs.lhs->resolvedSimdType;
+            const b8 isHalf = simdType == "VectorHalf";
             const b8 isDouble = IsDoubleSimdType(simdType);
             const b8 isInt = IsIntSimdType(simdType);
 
@@ -310,6 +311,8 @@ b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u3
             out.append(", ");
             if(isInt)
                 out.append(isDouble ? "static_cast<u64>(" : "static_cast<u32>(");
+            else if(isHalf)
+                out.append("::Float16(");
             if(stmt.expr->op == TokenType::Equal){
                 emitExpr(out, rhs);
             }
@@ -322,7 +325,7 @@ b8 SourceEmitter::tryEmitSimdAssignStmt(MString& out, const Stmt& stmt, const u3
                 emitExpr(out, rhs);
                 out.append("))");
             }
-            if(isInt)
+            if(isInt || isHalf)
                 out.push_back(')');
             if(isDynamicIndexAssign){
                 out.append(", static_cast<usize>(");

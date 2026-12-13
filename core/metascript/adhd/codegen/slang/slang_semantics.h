@@ -17,34 +17,6 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-namespace SlangBuiltinCallKind{
-    enum Enum : u8{
-        Unsupported = 0u,
-        DirectRename,
-        LaneScalar,
-        IsFinite,
-        IsNaN,
-        IsInf,
-        Cross,
-        LaneVectorPass,
-        Mul,
-        MatrixInverse,
-        MatrixDeterminantVec,
-        DivideUp,
-        AlignUp,
-        MatrixIdentity,
-        FloorLog2,
-        LowestSetBit,
-        CountTrailingZeros,
-        CountSetBits,
-    };
-};
-
-struct SlangBuiltinCallInfo{
-    SlangBuiltinCallKind::Enum kind = SlangBuiltinCallKind::Unsupported;
-    MStringView slangName;
-};
-
 struct SlangTypeMappingEntry{
     MStringView adhdName;
     MStringView slangName;
@@ -54,12 +26,6 @@ struct SlangScalarLimitEntry{
     MStringView scalarName;
     MStringView minLiteral;
     MStringView maxLiteral;
-};
-
-struct SlangBuiltinCallEntry{
-    MStringView adhdName;
-    SlangBuiltinCallKind::Enum kind;
-    MStringView slangName;
 };
 
 class SlangSemantics final{
@@ -166,79 +132,6 @@ private:
         { "f64", "(-1.7976931348623157e+308)",     "1.7976931348623157e+308" },
     };
 
-    inline static constexpr SlangBuiltinCallEntry s_BuiltinCallEntries[] = {
-        { "Min",            SlangBuiltinCallKind::DirectRename,   "min" },
-        { "Max",            SlangBuiltinCallKind::DirectRename,   "max" },
-        { "Abs",            SlangBuiltinCallKind::DirectRename,   "abs" },
-        { "Clamp",          SlangBuiltinCallKind::DirectRename,   "clamp" },
-        { "Saturate",       SlangBuiltinCallKind::DirectRename,   "saturate" },
-        { "Floor",          SlangBuiltinCallKind::DirectRename,   "floor" },
-        { "Ceil",           SlangBuiltinCallKind::DirectRename,   "ceil" },
-        { "Round",          SlangBuiltinCallKind::DirectRename,   "rint" },
-        { "Truncate",       SlangBuiltinCallKind::DirectRename,   "trunc" },
-        { "Sqrt",           SlangBuiltinCallKind::DirectRename,   "sqrt" },
-        { "Rsqrt",          SlangBuiltinCallKind::DirectRename,   "rsqrt" },
-        { "Lerp",           SlangBuiltinCallKind::DirectRename,   "lerp" },
-        { "Dot",            SlangBuiltinCallKind::LaneScalar,     "dot" },
-        { "Cross",          SlangBuiltinCallKind::Cross,          "cross" },
-        { "Length",         SlangBuiltinCallKind::LaneScalar,     "length" },
-        { "LengthSq",       SlangBuiltinCallKind::LaneScalar,     "__adhd_length_sq" },
-        { "Normalize",      SlangBuiltinCallKind::LaneVectorPass, "__adhd_normalize" },
-        { "Mul",            SlangBuiltinCallKind::Mul,            "mul" },
-        { "Transpose",      SlangBuiltinCallKind::DirectRename,   "transpose" },
-        { "Inverse",        SlangBuiltinCallKind::MatrixInverse,  "" },
-        { "Sin",            SlangBuiltinCallKind::DirectRename,   "sin" },
-        { "Cos",            SlangBuiltinCallKind::DirectRename,   "cos" },
-        { "Tan",            SlangBuiltinCallKind::DirectRename,   "tan" },
-        { "ASin",           SlangBuiltinCallKind::DirectRename,   "asin" },
-        { "ACos",           SlangBuiltinCallKind::DirectRename,   "acos" },
-        { "ATan",           SlangBuiltinCallKind::DirectRename,   "atan" },
-        { "ATan2",          SlangBuiltinCallKind::DirectRename,   "atan2" },
-        { "TanH",           SlangBuiltinCallKind::DirectRename,   "tanh" },
-        { "Exp",            SlangBuiltinCallKind::DirectRename,   "exp" },
-        { "Exp2",           SlangBuiltinCallKind::DirectRename,   "exp2" },
-        { "Log",            SlangBuiltinCallKind::DirectRename,   "log" },
-        { "Log2",           SlangBuiltinCallKind::DirectRename,   "log2" },
-        { "Pow",            SlangBuiltinCallKind::DirectRename,   "pow" },
-        { "FMod",           SlangBuiltinCallKind::DirectRename,   "fmod" },
-        { "IsFinite",       SlangBuiltinCallKind::IsFinite,       "" },
-        { "IsNaN",          SlangBuiltinCallKind::IsNaN,          "" },
-        { "IsInf",          SlangBuiltinCallKind::IsInf,          "" },
-        { "DivideUp",       SlangBuiltinCallKind::DivideUp,       "" },
-        { "AlignUp",        SlangBuiltinCallKind::AlignUp,        "" },
-        { "Rcp",            SlangBuiltinCallKind::DirectRename,   "rcp" },
-        { "Frac",           SlangBuiltinCallKind::DirectRename,   "frac" },
-        { "Step",           SlangBuiltinCallKind::DirectRename,   "step" },
-        { "SmoothStep",     SlangBuiltinCallKind::DirectRename,   "smoothstep" },
-        { "Sign",           SlangBuiltinCallKind::DirectRename,   "sign" },
-        { "Fma",            SlangBuiltinCallKind::DirectRename,   "fma" },
-        { "Mad",            SlangBuiltinCallKind::DirectRename,   "mad" },
-        { "SinCos",         SlangBuiltinCallKind::DirectRename,   "sincos" },
-        { "Radians",        SlangBuiltinCallKind::DirectRename,   "radians" },
-        { "Degrees",        SlangBuiltinCallKind::DirectRename,   "degrees" },
-        { "ReverseBits",    SlangBuiltinCallKind::DirectRename,   "reversebits" },
-        { "F16ToF32",       SlangBuiltinCallKind::DirectRename,   "f16tof32" },
-        { "F32ToF16",       SlangBuiltinCallKind::DirectRename,   "f32tof16" },
-        { "Select",         SlangBuiltinCallKind::DirectRename,   "select" },
-        { "All",            SlangBuiltinCallKind::DirectRename,   "all" },
-        { "Any",            SlangBuiltinCallKind::DirectRename,   "any" },
-        { "Determinant",    SlangBuiltinCallKind::DirectRename,   "determinant" },
-        { "Reflect",        SlangBuiltinCallKind::LaneVectorPass, "reflect" },
-        { "Refract",        SlangBuiltinCallKind::LaneVectorPass, "refract" },
-        { "LdExp",          SlangBuiltinCallKind::DirectRename,   "ldexp" },
-        { "AsUInt",         SlangBuiltinCallKind::DirectRename,   "asuint" },
-        { "AsInt",          SlangBuiltinCallKind::DirectRename,   "asint" },
-        { "AsFloat",        SlangBuiltinCallKind::DirectRename,   "asfloat" },
-        { "FloorLog2",          SlangBuiltinCallKind::FloorLog2,            "firstbithigh" },
-        { "LowestSetBit",       SlangBuiltinCallKind::LowestSetBit,         "" },
-        { "CountTrailingZeros", SlangBuiltinCallKind::CountTrailingZeros,   "" },
-        { "CountSetBits",       SlangBuiltinCallKind::CountSetBits,         "" },
-        { "ModF",               SlangBuiltinCallKind::DirectRename,   "modf" },
-        { "MatrixDeterminant",       SlangBuiltinCallKind::MatrixDeterminantVec, "determinant" },
-        { "MatrixDoubleDeterminant", SlangBuiltinCallKind::MatrixDeterminantVec, "determinant" },
-        { "MatrixIdentity",          SlangBuiltinCallKind::MatrixIdentity,       "" },
-    };
-
     template<usize N>
     [[nodiscard]] static constexpr MStringView LookupTypeTable(const SlangTypeMappingEntry (&table)[N], const MStringView name)noexcept{
         for(const SlangTypeMappingEntry& entry : table){
@@ -281,14 +174,6 @@ public:
             }
         }
         return {};
-    }
-
-    [[nodiscard]] static constexpr SlangBuiltinCallInfo LookupBuiltinCall(const MStringView adhdName)noexcept{
-        for(const SlangBuiltinCallEntry& entry : s_BuiltinCallEntries){
-            if(entry.adhdName == adhdName)
-                return SlangBuiltinCallInfo{ entry.kind, entry.slangName };
-        }
-        return SlangBuiltinCallInfo{};
     }
 };
 

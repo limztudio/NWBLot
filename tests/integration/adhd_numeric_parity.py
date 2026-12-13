@@ -1,0 +1,194 @@
+import pathlib
+
+
+def run_numeric_parity_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
+    from adhd_compiler_cli_tests import compile_and_run_cxx, compile_slang_spirv, run_adhd_compiler
+
+    out = root / "numeric_parity"
+    out.mkdir()
+    source = out / "numeric.adhd"
+    source.write_text(
+        """VectorSingle Fraction(in VectorSingle v, mut VectorSingle whole){
+    return ModF(v, whole);
+}
+
+VectorDouble CpuHyperbolic(in VectorDouble v){
+    return TanH(v);
+}
+
+[gpu_kernel(1)]
+void Single(in VectorSingle v, mut GpuSpan<f32x4> dst, mut GpuSpan<u32x4> bits){
+    VectorSingle whole = VectorSingle(0.0f);
+    dst[0u] = f32x4(Fraction(v, whole));
+    dst[1u] = f32x4(whole);
+    dst[2u] = f32x4(Truncate(v));
+    dst[3u] = f32x4(FMod(v, 2.0f));
+    dst[4u] = f32x4(TanH(v));
+    const auto encoded = F32ToF16(v);
+    bits[0u] = encoded;
+    dst[5u] = F16ToF32(encoded);
+}
+
+[gpu_kernel(1)]
+void Double(in VectorDouble v, mut GpuSpan<f64x4> dst){
+    VectorDouble whole = VectorDouble(0.0);
+    dst[0u] = f64x4(ModF(v, whole));
+    dst[1u] = f64x4(whole);
+    dst[2u] = f64x4(Truncate(v));
+    dst[3u] = f64x4(FMod(v, VectorDouble(2.0)));
+    dst[4u] = f64x4(Sqrt(Abs(v)));
+}
+
+[gpu_kernel(1)]
+void HalfOutputs(in GpuSpan<f16x3> src, mut GpuSpan<f16x3> dst){
+    const VectorHalf x = VectorHalf(src[0u], 0.0h);
+    VectorHalf y = x;
+    y += VectorHalf(1.0h);
+    y -= x;
+    dst[0u] = f16x3(y.xyz);
+    y.x = 2049.0f;
+    const VectorHalf delta = y - x;
+    VectorHalf s = VectorHalf(0.0h);
+    VectorHalf c = VectorHalf(0.0h);
+    SinCos(x, s, c);
+    const VectorHalf ds = s - VectorHalf(0.84130859375h);
+    const VectorHalf dc = c - VectorHalf(0.54052734375h);
+    dst[1u] = f16x3(delta.x, ds.y, dc.y);
+    f16 scalarWhole = 0.0h;
+    const f16 scalarFraction = ModF(x.z, scalarWhole);
+    VectorHalf whole = VectorHalf(0.0h);
+    const VectorHalf fraction = ModF(x, whole);
+    dst[2u] = f16x3(scalarFraction, scalarWhole, fraction.z);
+}
+
+[gpu_kernel(1)]
+void Storage(in GpuSpan<f32x3u> src, mut GpuSpan<u32x3u> bits, mut GpuSpan<f32x3u> dst){
+    const auto packed = F32ToF16(src[0u]);
+    bits[0u] = packed;
+    dst[0u] = F16ToF32(packed);
+    const f32x2u pair = f32x2u(src[0u].x, src[0u].y);
+    const f32x2u restored = F16ToF32(F32ToF16(pair));
+    dst[1u] = f32x3u(restored.x, restored.y, 0.0f);
+    const f32x4u wide = f32x4u(src[0u].x, 0.0f, src[0u].y, src[0u].z);
+    const f32x4u roundTrip = F16ToF32(F32ToF16(wide));
+    dst[2u] = f32x3u(roundTrip.x, roundTrip.z, roundTrip.w);
+}
+""",
+        encoding="utf-8",
+    )
+    run_adhd_compiler(
+        compiler, ["--input", source, "--output", out, "--namespace", "NWB::Numeric"],
+        cwd=out, expect_ok=True, context="numeric CPU and GPU builtins",
+    )
+    for entry in ("Single", "Double", "HalfOutputs", "Storage"):
+        compile_slang_spirv(compiler, out / "numeric.adhd.slangi", "compute", entry, emit_directly=True)
+
+    driver = out / "numeric_driver.cpp"
+    driver.write_text(
+        """#include "numeric.adhd.h"
+#include <cassert>
+#include <cmath>
+
+int main(){
+    Float4 values[6]{};
+    UInt4 bits[1]{};
+    const auto v = ::VectorSet(-3.5f, -2.0f, -0.0f, 3.5f);
+    NWB::Numeric::SingleGpuKernel::RunCpu(1u, v, ::Span<Float4>(values, 6), ::Span<UInt4>(bits, 1));
+    assert(values[0].x == -0.5f && std::signbit(values[0].y) && std::signbit(values[0].z));
+    assert(values[1].x == -3.0f && values[1].w == 3.0f && values[2].x == values[1].x);
+    assert(values[3].x == -1.5f && values[3].w == 1.5f && std::signbit(values[3].y));
+    assert(std::abs(values[4].x - std::tanh(-3.5f)) < 1.0e-5f);
+    assert(bits[0].x == 0xc300u && bits[0].z == 0x8000u);
+    assert(values[5].x == -3.5f && std::signbit(values[5].z));
+    Double4 doubles[5]{};
+    const auto d = ::VectorDoubleSet(-3.5, -2.0, -0.0, 3.5);
+    NWB::Numeric::DoubleGpuKernel::RunCpu(1u, d, ::Span<Double4>(doubles, 5));
+    assert(doubles[0].x == -0.5 && std::signbit(doubles[0].y) && std::signbit(doubles[0].z));
+    assert(doubles[1].x == doubles[2].x && doubles[1].x == -3.0);
+    assert(doubles[3].x == -1.5 && doubles[3].w == 1.5);
+    assert(std::abs(::VectorDoubleGetX(NWB::Numeric::CpuHyperbolic(d)) - std::tanh(-3.5)) < 1.0e-12);
+    const Half3 halfIn[1] = { Half3(2048.0f, 1.0f, -1.5f) };
+    Half3 halfOut[3]{};
+    NWB::Numeric::HalfOutputsGpuKernel::RunCpu(1u, ::Span<const Half3>(halfIn, 1), ::Span<Half3>(halfOut, 3));
+    assert(halfOut[0].x == 0.0f && halfOut[0].y == 1.0f && halfOut[0].z == 1.0f);
+    assert(halfOut[1].x == 0.0f && halfOut[1].y == 0.0f && halfOut[1].z == 0.0f);
+    assert(halfOut[2].x == -0.5f && halfOut[2].y == -1.0f && halfOut[2].z == -0.5f);
+    const Float3U src[1] = { Float3U(-0.0f, 1.0f, 65504.0f) };
+    UInt3U packed[1]{};
+    Float3U unpacked[3]{};
+    NWB::Numeric::StorageGpuKernel::RunCpu(1u, ::Span<const Float3U>(src, 1), ::Span<UInt3U>(packed, 1), ::Span<Float3U>(unpacked, 3));
+    assert(packed[0].x == 0x8000u && packed[0].y == 0x3c00u && packed[0].z == 0x7bffu);
+    for(const auto& row : unpacked)
+        assert(std::signbit(row.x) && row.y == 1.0f);
+    assert(unpacked[0].z == 65504.0f && unpacked[2].z == 65504.0f);
+}
+""",
+        encoding="utf-8",
+    )
+    compile_and_run_cxx(
+        [driver, out / "numeric.adhd.cpp"], out, out / "numeric.exe",
+        cwd=out, label="signed SIMD remainders and vector half conversions",
+    )
+
+    for call in ("SinCos(x, y, z)", "ModF(y, z)"):
+        source.write_text(
+            f"void Bad(in VectorHalf x, mut VectorSingle y, mut VectorHalf z){{ {call}; }}\n",
+            encoding="utf-8",
+        )
+        result = run_adhd_compiler(
+            compiler, ["--input", source, "--output", out], cwd=out, expect_ok=False, context=call,
+        )
+        if "require output types to match the input type" not in result.stdout + result.stderr:
+            raise AssertionError(f"missing diagnostic for {call}:\n{result.stdout}\n{result.stderr}")
+
+    for call in ("SinCos(x.xy, s.xy, c.xy)", "ModF(x.xy, s.xy)"):
+        source.write_text(
+            "void Invalid(in VectorHalf x){ VectorHalf s = x; VectorHalf c = x; " + call + "; }\n",
+            encoding="utf-8",
+        )
+        result = run_adhd_compiler(
+            compiler, ["--input", source, "--output", out], cwd=out, expect_ok=False, context=call,
+        )
+        if "cannot pass a SIMD lane or swizzle" not in result.stdout + result.stderr:
+            raise AssertionError(f"missing swizzle output diagnostic for {call}:\n{result.stdout}\n{result.stderr}")
+
+    unsupported = ("Sin", "Cos", "Tan", "ASin", "ACos", "ATan", "ATan2", "TanH",
+                   "Exp", "Exp2", "Log", "Log2", "Pow", "Radians", "Degrees", "LdExp", "SinCos")
+    for scalar, stored in (("f64", "f64"), ("VectorDouble", "f64x4")):
+        lines = []
+        for name in unsupported:
+            args = "x, x" if name in ("ATan2", "Pow", "LdExp") else "x"
+            if name == "SinCos":
+                lines.append(f"    {scalar} s = x; {scalar} c = x; SinCos(x, s, c); y += s + c;")
+            else:
+                lines.append(f"    y += {name}({args});")
+        source.write_text(
+            f"{scalar} Shared(in {scalar} x){{\n    {scalar} y = x;\n"
+            + "\n".join(lines)
+            + "\n    return y;\n}\n"
+            + f"[gpu_kernel(1)] void Bad(in {scalar} x, mut GpuSpan<{stored}> dst){{ dst[0u] = {stored}(Shared(x)); }}\n",
+            encoding="utf-8",
+        )
+        result = run_adhd_compiler(
+            compiler, ["--input", source, "--output", out], cwd=out, expect_ok=False,
+            context=f"double precision GPU diagnostics for {scalar}",
+        )
+        messages = result.stdout + result.stderr
+        for name in unsupported:
+            if f"'{name}' does not support double precision on the GPU" not in messages:
+                raise AssertionError(f"missing {name} diagnostic for {scalar}:\n{messages}")
+
+    for expr, expected in (
+        ("Sin(-f64(x))", "'Sin' does not support double precision on the GPU"),
+        ("F16ToF32(VectorSingle(x))", "F16ToF32 requires an integer scalar"),
+        ("F32ToF16(VectorDouble(x))", "F32ToF16 requires a numeric scalar"),
+    ):
+        source.write_text(
+            f"[gpu_kernel(1)] void Invalid(in f32 x, mut GpuSpan<f64> dst){{ dst[0u] = {expr}; }}\n",
+            encoding="utf-8",
+        )
+        result = run_adhd_compiler(
+            compiler, ["--input", source, "--output", out], cwd=out, expect_ok=False, context=expr,
+        )
+        if expected not in result.stdout + result.stderr:
+            raise AssertionError(f"missing diagnostic for {expr}:\n{result.stdout}\n{result.stderr}")

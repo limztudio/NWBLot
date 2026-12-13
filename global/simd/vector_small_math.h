@@ -59,6 +59,13 @@ namespace Float16MathDetail{
     return Float16(VectorGetX(VectorTruncate(VectorReplicate(static_cast<f32>(v)))));
 }
 
+[[nodiscard]] FOUNDATION_INLINE Float16 ModF(const Float16 v, Float16& outInteger)noexcept{
+    SIMDVectorSingle integer;
+    const SIMDVectorSingle fraction = VectorModF(VectorReplicate(static_cast<f32>(v)), integer);
+    outInteger = Float16(VectorGetX(integer));
+    return Float16(VectorGetX(fraction));
+}
+
 [[nodiscard]] FOUNDATION_INLINE Float16 Frac(const Float16 v)noexcept{
     return Float16(VectorGetX(VectorFrac(VectorReplicate(static_cast<f32>(v)))));
 }
@@ -143,6 +150,14 @@ namespace Float16MathDetail{
 
 [[nodiscard]] FOUNDATION_INLINE Float16 LdExp(const Float16 v, const i32 exp)noexcept{
     return Float16(VectorGetX(VectorLdExp(VectorReplicate(static_cast<f32>(v)), VectorReplicate(static_cast<f32>(exp)))));
+}
+
+FOUNDATION_INLINE void FOUNDATION_SIMD_CALL VectorHalfSinCos(SIMDVectorSingle& outSin, SIMDVectorSingle& outCos, SIMDVectorSingle value)noexcept{
+    SIMDVectorSingle sinVec;
+    SIMDVectorSingle cosVec;
+    VectorSinCos(sinVec, cosVec, value);
+    outSin = Half4::FromFloatVec(sinVec).toFloatVec();
+    outCos = Half4::FromFloatVec(cosVec).toFloatVec();
 }
 
 FOUNDATION_INLINE void SinCos(const Float16 v, Float16& outSin, Float16& outCos)noexcept{

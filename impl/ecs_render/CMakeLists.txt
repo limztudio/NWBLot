@@ -26,6 +26,7 @@ set(_nwb_ecs_render_component_adhd_sources
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_coverage.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_hash.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_record.adhd"
+    "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_sh.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/gi/surfel/surfel_spawn_policy.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/binding_slots.adhd"
     "${CMAKE_SOURCE_DIR}/impl/ecs_render/mesh/view_buffer.adhd"

@@ -1174,7 +1174,7 @@ void SourceEmitter::emitGpuCpuHelperMethods(MString& out, const ClassDecl* const
         if(hasHelperGroupShared)
             out.append(", __AdhdCpuHelperGroupShared& __adhd_hgs");
         if(helperIsCoro && runnerUsesWaveSync)
-            out.append(", ::__hidden_gpu_span::CpuWaveState<::std::conditional_t<(WaveSize > 32u), ::u64, ::u32>>* const __adhd_waves, ::__hidden_gpu_span::CpuWaveKey& __adhd_wave_key");
+            out.append(", ::__hidden_gpu_span::CpuWaveState<::std::conditional_t<(WaveSize > 32u), ::u64, ::u32>>* const __adhd_waves, ::__hidden_gpu_span::CpuWaveKey __adhd_wave_key");
         u32 curTIdx = 0u;
         for(usize pi = 0u; pi < h->params.size(); ++pi){
             out.append(", ");

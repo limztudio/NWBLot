@@ -9,6 +9,7 @@
 
 #include <core/common/frame_data.h>
 #include <global/gpu_span.h>
+#include <global/inplace_function.h>
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -241,6 +242,8 @@ concept CommandListApi = requires(
     { commandList.tryWriteBuffer(buffer, data, usize{}, u64{}) }->SameAs<b8>;
     { commandList.tryCopyBufferFromStaging(buffer, uploadStagingSlice, u64{}) }->SameAs<b8>;
     commandList.writeBuffer(buffer, data, usize{}, u64{});
+    commandList.markResourcePreparationFailed();
+    { commandList.tryWriteBufferPadded4(buffer, Span<const u8>{}, u64{}) }->SameAs<b8>;
     commandList.writeBufferPadded4(buffer, Span<const u8>{}, u64{});
     commandList.clearBufferUInt(buffer, u32{});
     commandList.copyBuffer(buffer, u64{}, buffer, u64{}, u64{});
@@ -294,6 +297,8 @@ concept CommandListApi = requires(
     commandList.getDevice();
     { commandList.getDevice() }->SameAs<Device&>;
     { commandList.addSubmissionCallback(CommandListSubmissionCallback{}) }->SameAs<b8>;
+    { commandList.submissionScopeIdentity() }noexcept->SameAs<u64>;
+    { commandList.addSubmissionObserver(InplaceFunction<64u, void(QueueSubmissionToken)>{}) }->SameAs<b8>;
     { commandList.getDescription() }->SameAs<const CommandListParameters&>;
     { commandList.getResolvedDescription() }->SameAs<CommandListParameters>;
 

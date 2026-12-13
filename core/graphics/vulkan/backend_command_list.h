@@ -18,6 +18,7 @@
 #include "submitted_command_buffer_owner_lookup.h"
 
 #include <global/gpu_span.h>
+#include <global/inplace_function.h>
 #include <global/span.h>
 
 
@@ -277,6 +278,9 @@ public:
         const GraphPublicationReadOwnership ownership(*this);
         return ownership.m_readable && commandRecordingFailedUnchecked();
     }
+    void markResourcePreparationFailed(){
+        rejectCommandRecording(FOUNDATION_TEXT("resource preparation"), FOUNDATION_TEXT("GPU resource staging failed"));
+    }
     [[nodiscard]] u64 recordingLeaseSerial()const noexcept{
         const GraphPublicationReadOwnership ownership(*this);
         return ownership.m_readable ? m_recordingLeaseSerial : 0u;
@@ -387,19 +391,24 @@ public:
         writeBuffer(buffer, data.data(), ContiguousContainerByteSize(data), destOffsetBytes);
     }
     template<GpuContiguousPodContainer Container>
-    void writeBufferPadded4(Buffer& buffer, const Container& data, const u64 destOffsetBytes = 0){
+    [[nodiscard]] b8 tryWriteBufferPadded4(Buffer& buffer, const Container& data, const u64 destOffsetBytes = 0){
         const usize rawBytes = ContiguousContainerByteSize(data);
         if(rawBytes == 0u)
-            return;
+            return true;
         const usize alignedPrefix = rawBytes & ~usize(3u);
-        if(alignedPrefix > 0u)
-            writeBuffer(buffer, data.data(), alignedPrefix, destOffsetBytes);
+        if(alignedPrefix > 0u && !tryWriteBuffer(buffer, data.data(), alignedPrefix, destOffsetBytes))
+            return false;
         const usize tailBytes = rawBytes - alignedPrefix;
         if(tailBytes > 0u){
             u32 paddedTail = 0u;
             FOUNDATION_MEMCPY(&paddedTail, sizeof(paddedTail), reinterpret_cast<const u8*>(data.data()) + alignedPrefix, tailBytes);
-            writeBuffer(buffer, &paddedTail, sizeof(u32), destOffsetBytes + static_cast<u64>(alignedPrefix));
+            return tryWriteBuffer(buffer, &paddedTail, sizeof(u32), destOffsetBytes + static_cast<u64>(alignedPrefix));
         }
+        return true;
+    }
+    template<GpuContiguousPodContainer Container>
+    void writeBufferPadded4(Buffer& buffer, const Container& data, const u64 destOffsetBytes = 0){
+        (void)tryWriteBufferPadded4(buffer, data, destOffsetBytes);
     }
     void clearBufferUInt(Buffer& buffer, u32 clearValue);
     void copyBuffer(Buffer& dest, u64 destOffsetBytes, Buffer& src, u64 srcOffsetBytes, u64 dataSizeBytes);
@@ -545,6 +554,8 @@ public:
     Device& getDevice()noexcept{ return m_device; }
 
     [[nodiscard]] b8 addSubmissionCallback(const CommandListSubmissionCallback& callback);
+    [[nodiscard]] u64 submissionScopeIdentity()noexcept;
+    [[nodiscard]] b8 addSubmissionObserver(const InplaceFunction<64u, void(QueueSubmissionToken)>& observer);
 
     const CommandListParameters& getDescription()noexcept{ return m_desc; }
 
@@ -856,6 +867,7 @@ private:
     StateTracker m_stateTracker;
     VulkanDetail::HostReadbackBarrierTracker m_hostReadbackBarrierTracker;
     u64 m_recordingLeaseSerial = 0u;
+    u64 m_submissionScopeIdentity = 0u;
     Atomic<u64> m_graphRecordingOwnershipSerial{ 0u };
     mutable Atomic<u8> m_graphPublicationState{ s_GraphPublicationUnowned };
     b8 m_isRecording = false;

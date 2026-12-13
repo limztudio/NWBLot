@@ -614,26 +614,20 @@ public:
             || name == "valid";
     }
 
-    [[nodiscard]] static constexpr b8 IsShaderPortableMathBuiltinName(const MStringView name)noexcept{
-        return name == "Min" || name == "Max" || name == "Abs" || name == "Clamp" || name == "Saturate"
-            || name == "Floor" || name == "Ceil" || name == "Round" || name == "Truncate"
-            || name == "Sqrt" || name == "Rsqrt" || name == "Lerp" || name == "Dot" || name == "Cross"
-            || name == "Length" || name == "LengthSq" || name == "Normalize" || name == "Mul"
-            || name == "Transpose" || name == "Inverse"
-            || name == "Sin" || name == "Cos" || name == "Tan" || name == "ASin" || name == "ACos"
-            || name == "ATan" || name == "ATan2" || name == "TanH"
-            || name == "Exp" || name == "Exp2" || name == "Log" || name == "Log2" || name == "Pow" || name == "FMod"
-            || name == "IsFinite" || name == "IsNaN" || name == "IsInf"
-            || name == "DivideUp" || name == "AlignUp"
-            || name == "Rcp" || name == "Frac" || name == "Step" || name == "SmoothStep" || name == "Sign"
-            || name == "Fma" || name == "Mad" || name == "SinCos" || name == "Radians" || name == "Degrees"
-            || name == "ReverseBits" || name == "F16ToF32" || name == "F32ToF16"
-            || name == "Select" || name == "All" || name == "Any"
-            || name == "Determinant" || name == "Reflect" || name == "Refract" || name == "LdExp"
-            || name == "AsUInt" || name == "AsInt" || name == "AsFloat"
-            || name == "FloorLog2" || name == "LowestSetBit" || name == "CountTrailingZeros" || name == "CountSetBits"
-            || name == "ModF" || name == "MatrixDeterminant" || name == "MatrixDoubleDeterminant"
-            || name == "MatrixIdentity";
+    [[nodiscard]] static constexpr MStringView HalfConversionVectorResult(const MStringView type, const b8 pack)noexcept{
+        if(pack){
+            if(type == VectorSingleTypeName() || type == "f32x4") return "u32x4";
+            if(type == "f32x4u") return "u32x4u";
+            if(type == "f32x3u") return "u32x3u";
+            if(type == "f32x2u") return "u32x2u";
+        }
+        else{
+            if(type == "u32x4" || type == "i32x4") return "f32x4";
+            if(type == "u32x4u" || type == "i32x4u") return "f32x4u";
+            if(type == "u32x3u" || type == "i32x3u") return "f32x3u";
+            if(type == "u32x2u" || type == "i32x2u") return "f32x2u";
+        }
+        return {};
     }
 
     [[nodiscard]] static constexpr b8 IsGpuTextureReadWriteCompatible(const GpuHandleKind::Enum paramKind, const GpuHandleKind::Enum argKind)noexcept{

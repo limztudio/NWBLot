@@ -8,6 +8,7 @@
 #include <core/common/log.h>
 #include <core/graphics/rhi/queue_sharing.h>
 
+#include <global/arena_object.h>
 #include <global/atomic_identity.h>
 
 
@@ -85,6 +86,7 @@ void CommandList::open(const CommandListResourceStateHandoff* initialStates){
     }
 
     AdvanceWrappingNonzero(m_recordingLeaseSerial);
+    m_submissionScopeIdentity = 0u;
 
     FOUNDATION_ASSERT_MSG(m_markerStack.empty(), FOUNDATION_TEXT("Vulkan: Command list reopened with unterminated marker scopes"));
     m_stateTracker.rollbackRecordingAttempt();
@@ -665,6 +667,36 @@ void CommandList::abandonUnsubmittedUploadChunks()noexcept{
     m_device.forEachUploadManager(usedMask, [&](UploadManager& manager)noexcept{
         manager.abandonChunks(ownerQueue, &owner, nativeRecordingID);
     });
+}
+
+u64 CommandList::submissionScopeIdentity()noexcept{
+    static Atomic<u64> s_NextSubmissionIdentity{ 1u };
+    if(!m_submissionScopeIdentity)
+        m_submissionScopeIdentity = NextNonWrappingIdentity(s_NextSubmissionIdentity);
+    return m_submissionScopeIdentity;
+}
+
+b8 CommandList::addSubmissionObserver(const InplaceFunction<64u, void(QueueSubmissionToken)>& observer){
+    struct Observer{
+        Alloc::GlobalArena& arena;
+        InplaceFunction<64u, void(QueueSubmissionToken)> invoke;
+
+        static void Finish(void* const context, const QueueSubmissionToken& token)noexcept{
+            auto* const entry = static_cast<Observer*>(context);
+            entry->invoke(token);
+            DestroyArenaObjectNoexcept(entry->arena, entry);
+        }
+    };
+
+    auto entry = MakeArenaUnique<Observer>(m_context.objectArena, m_context.objectArena, observer);
+    if(!entry || !addSubmissionCallback({
+        .context = entry.get(),
+        .onAccepted = &Observer::Finish,
+        .onDiscarded = [](void* context)noexcept{ Observer::Finish(context, {}); },
+    }))
+        return false;
+    (void)entry.release();
+    return true;
 }
 
 b8 CommandList::addSubmissionCallback(const CommandListSubmissionCallback& callback){

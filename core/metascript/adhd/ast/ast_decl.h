@@ -256,6 +256,24 @@ struct MethodDecl{
     MStringView name;
     MVector<ParamDecl> params;
     MVector<Stmt*> body;
+
+    [[nodiscard]] b8 containsGpuFor()const noexcept{
+        const auto visit = [](const auto& self, const Span<Stmt* const> statements)noexcept -> b8{
+            for(const Stmt* stmt : statements){
+                if(!stmt)
+                    continue;
+                if(stmt->kind == StmtKind::GpuFor || self(self, stmt->statements) || self(self, stmt->elseStatements))
+                    return true;
+                for(const SwitchCase& branch : stmt->switchCases){
+                    if(self(self, branch.statements))
+                        return true;
+                }
+            }
+            return false;
+        };
+        return visit(visit, body);
+    }
+
     SourceSpan span;
     b8 hasBody = false;
     b8 isConst = false;
@@ -330,6 +348,7 @@ struct MethodDecl{
     b8 hasShaderOpt = false;
     b8 isGpuKernel = false;
     b8 isGpuForKernel = false;
+    const MethodDecl* gpuForOwner = nullptr;
     b8 hasGpuCpuThreshold = false;
     b8 gpuCpuThresholdParallel = false;
     Expr* gpuCpuThresholdExpr = nullptr;
@@ -883,6 +902,26 @@ struct TranslationUnit{
 
 
 public:
+    [[nodiscard]] b8 hasGpuForTemplates()const noexcept{
+        for(const MethodDecl* fn : freeFunctions){
+            if(fn && !fn->templateParams.empty() && fn->containsGpuFor())
+                return true;
+        }
+        for(const ClassDecl* cls : classes){
+            if(!cls)
+                continue;
+            for(const MethodDecl* method : cls->methods){
+                if(method && (!cls->templateParams.empty() || !method->templateParams.empty()) && method->containsGpuFor())
+                    return true;
+            }
+        }
+        for(const MethodDecl* method : outOfLineMethods){
+            if(method && (!method->ownerTemplateParams.empty() || !method->templateParams.empty()) && method->containsGpuFor())
+                return true;
+        }
+        return false;
+    }
+
     explicit TranslationUnit(MetaArena& arena)noexcept
         : astNodePool(arena)
         , sourceFiles(arena)

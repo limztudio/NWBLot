@@ -429,17 +429,21 @@ void SlangExprEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omi
             if(lhsShape.isVector && lhsShape.lanes < 4u)
                 rhsPadRegSwizzle = false;
         }
-        if(!omitOuterBinaryParens)
+        const u32 maskLanes = expr.isVectorBoolOp ? SimdMathOperandLanes(expr) : 4u;
+        const b8 narrowMask = maskLanes < 4u;
+        if(!omitOuterBinaryParens || narrowMask)
             out.push_back('(');
         if(expr.lhs)
-            emitExprImpl(out, *expr.lhs, false, padRegSwizzle);
+            emitExprImpl(out, *expr.lhs, false, padRegSwizzle || narrowMask);
         out.push_back(' ');
         out.append(expr.text.data(), expr.text.size());
         out.push_back(' ');
         if(expr.rhs)
-            emitExprImpl(out, *expr.rhs, false, rhsPadRegSwizzle);
-        if(!omitOuterBinaryParens)
+            emitExprImpl(out, *expr.rhs, false, rhsPadRegSwizzle || narrowMask);
+        if(!omitOuterBinaryParens || narrowMask)
             out.push_back(')');
+        if(narrowMask)
+            out.append(maskLanes == 2u ? ".xy" : ".xyz");
         break;
     }
     case ExprKind::Cast:
@@ -702,7 +706,7 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
 
         if(expr.lhs->kind == ExprKind::Identifier){
             const MStringView callee = expr.lhs->text;
-            const SlangBuiltinCallInfo builtinInfo = SlangSemantics::LookupBuiltinCall(callee);
+            const BuiltinNumericInfo& builtinInfo = FindBuiltinNumericInfo(callee);
             switch(builtinInfo.kind){
             case SlangBuiltinCallKind::DirectRename:{
                 out.append(builtinInfo.slangName.data(), builtinInfo.slangName.size());
@@ -710,8 +714,16 @@ void SlangExprEmitter::emitCallExpr(MString& out, const Expr& expr)const{
                 for(usize i = 0u; i < expr.arguments.size(); ++i){
                     if(i > 0u)
                         out.append(", ");
-                    if(expr.arguments[i])
-                        emitExprImpl(out, *expr.arguments[i], false, true);
+                    if(!expr.arguments[i])
+                        continue;
+                    const MStringView maskType = i == 0u && callee == "Select" && SymbolTable::IsSimdRegisterVectorType(expr.resolvedSimdType)
+                        ? expr.arguments[i]->resolvedUnalignedType : MStringView{};
+                    const b8 padMask = maskType == "b8x2" || maskType == "b8x3";
+                    if(padMask)
+                        out.append("bool4(");
+                    emitExprImpl(out, *expr.arguments[i], false, true);
+                    if(padMask)
+                        out.append(maskType == "b8x2" ? ", false, false)" : ", false)");
                 }
                 out.push_back(')');
                 return;

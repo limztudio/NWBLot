@@ -829,6 +829,24 @@ def run_shader_list_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> Non
     if "lighting_cs.adhd" not in dep_text or "overlay_ps.adhd" not in dep_text:
         raise AssertionError(f"shader_list depfile missing shader inputs:\n{dep_text}")
 
+    macro = shader_dir / "threads.adhd"
+    macro.write_text('#define ENTRY [numthreads(8), shader_define("BROKEN", "0", "1")]\n', encoding="utf-8")
+    consumer = shader_dir / "macro.adhd"
+    consumer.write_text(
+        '#include "threads.adhd"\nclass MacroPipe{\n    ENTRY public void compute(){\n'
+        '#if BROKEN\n        Vector<u32> host;\n#endif\n    }\n}\n',
+        encoding="utf-8",
+    )
+    macro_list = gen_root / "macro.list"
+    macro_flags = ["--input", consumer, "-I", shader_dir]
+    run_adhd_compiler(compiler, [*macro_flags, "--emit-shader-list", macro_list], cwd=root, expect_ok=True)
+    if macro_list.read_text(encoding="utf-8").strip() != consumer.resolve().as_posix():
+        raise AssertionError("included stage macro was missing from shader discovery")
+    for extra in ([], ["--no-emit-slang"]):
+        result = run_adhd_compiler(compiler, [*macro_flags, "-o", gen_root, *extra], cwd=root)
+        if result.returncode == 0 or "[variant BROKEN=1]" not in result.stdout + result.stderr:
+            raise AssertionError("included stage macro bypassed variant validation")
+
     # Verify unchanged mtime preservation on repeated --emit-shader-list run
     old_ns = list_out.stat().st_mtime_ns - 5_000_000_000
     os.utime(list_out, ns=(old_ns, old_ns))
@@ -1976,7 +1994,6 @@ def run_slang_cli_tests(compiler: pathlib.Path, root: pathlib.Path) -> None:
         ("bad_storage_swiz.adhd", "f32 Bad(in f32x4 a){ const f32x2u s = a.xy; return s.x; }\r\n\r\n"),
         ("bad_half_storage.adhd", "[gpu_kernel] void Bad(mut GpuSpan<f16x4> s){ const f16x4 b = s[0] + s[0]; }\r\n\r\n"),
         ("bad_gpu_vec.adhd", "[gpu_kernel] void BadGpu(){ Vector<u32> v; v.push_back(1u); }\r\n\r\n"),
-        ("bad_cpu_vector_half.adhd", "void BadCpu(in VectorHalf h){ Vector<u32> hostOnly; }\r\n\r\n"),
         ("bad_old_pixel.adhd", "[shader(\"pixel\")] f32x4 OldPixel(){ return f32x4(1.0f); }\r\n\r\n"),
         ("bad_old_shader.adhd", "[shader(\"compute\"), numthreads(1, 1, 1)] void OldCompute(){}\r\n\r\n"),
         ("bad_old_vk_binding.adhd", "[vk_binding(0, 0)] RWStructuredBuffer<u32> g_Bad;\r\n\r\n"),
@@ -5528,6 +5545,7 @@ def run_wave4_gpu_for_enhancements_e2e_cli_tests(compiler: pathlib.Path, root: p
         + make_mock_resident_methods_cpp()
         + "};\n\n"
         "struct MockW4GraphPass final{\n"
+        "    bool submitCpuCompletedBarrier(){ return true; }\n"
         "    MockW4Cmd cmd;\n"
         "    u32 submitCount = 0u;\n"
         "    std::string lastVariant;\n"
@@ -7374,14 +7392,14 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
         "            condVec[i] = condVec[i] + 5u;\r\n"
         "        }\r\n"
         "    }\r\n\r\n"
-        "    public b8 runStage5GraphDispatch(\r\n"
+        "    public b8 runStage5GraphDispatch(in u32 count,\r\n"
         "        mut MockG2GraphPass pass,\r\n"
         "        in Ptr<u32> roPtr,\r\n"
         "        in Vector<u32> hostIn,\r\n"
         "        mut Vector<u32> hostMut,\r\n"
         "        mut Vector<u32> hostOut\r\n"
         "    ){\r\n"
-        "        const Expected<GpuTaskId> tid = GpuGraphDispatch(pass, G2Stage5Kernel, 4u, roPtr, hostIn, hostMut, hostOut);\r\n"
+        "        const Expected<GpuTaskId> tid = GpuGraphDispatch(pass, G2Stage5Kernel, count, roPtr, hostIn, hostMut, hostOut);\r\n"
         "        return tid.has_value() && tid.value().valid();\r\n"
         "    }\r\n"
         "}\r\n",
@@ -7519,7 +7537,9 @@ def run_group2_cpu_gpu_unification_e2e_cli_tests(compiler: pathlib.Path, root: p
             "    ::Vector<::u32, TestArenaG2> mutVec(4u, 7u, arena);\n"
             "    ::Vector<::u32, TestArenaG2> outVec(4u, 9u, arena);\n"
             "    pass.cmd.uploadInitialHistory.clear();\n"
-            "    assert(runner.runStage5GraphDispatch(pass, roPtr, inVec, mutVec, outVec));\n"
+            "    assert(runner.runStage5GraphDispatch(0u, pass, roPtr, inVec, mutVec, outVec));\n"
+            "    assert(pass.cpuBarriers == 2u && pass.submits == 1u && pass.cmd.uploadInitialHistory.empty());\n"
+            "    assert(runner.runStage5GraphDispatch(4u, pass, roPtr, inVec, mutVec, outVec));\n"
             "    assert(pass.submits == 2u);\n"
             "    assert(pass.cmd.uploadInitialHistory.size() == 2u);\n"
             "    assert(pass.cmd.uploadInitialHistory[0] == true && pass.cmd.uploadInitialHistory[1] == false);\n"
@@ -8655,6 +8675,7 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
 
 
 def main() -> None:
+    sys.modules.setdefault("adhd_compiler_cli_tests", sys.modules[__name__])
     global _CONFIGURED_CXX_COMPILER, _REQUIRE_CXX_COMPILER, _CONFIGURED_SPIRV_VAL, _REQUIRE_SPIRV_VAL
 
     parser = argparse.ArgumentParser(description="ADHD compiler CLI integration test suite")
@@ -8966,7 +8987,17 @@ def main() -> None:
         else:
             print("SKIP: Ninja depfile consumption check (Ninja not available)")
 
+        from adhd_wave_parity import run_wave_parity_cli_tests, run_mask_parity_cli_tests
+        from adhd_numeric_parity import run_numeric_parity_cli_tests
+        from adhd_dispatch_parity import run_dispatch_parity_cli_tests
+        from adhd_execution_parity import run_execution_parity_cli_tests
+
         parallel_cases = [
+            ("run_dispatch_parity_cli_tests", lambda case_root: run_dispatch_parity_cli_tests(compiler, case_root)),
+            ("run_mask_parity_cli_tests", lambda case_root: run_mask_parity_cli_tests(compiler, case_root)),
+            ("run_numeric_parity_cli_tests", lambda case_root: run_numeric_parity_cli_tests(compiler, case_root)),
+            ("run_wave_parity_cli_tests", lambda case_root: run_wave_parity_cli_tests(compiler, case_root)),
+            ("run_execution_parity_cli_tests", lambda case_root: run_execution_parity_cli_tests(compiler, case_root)),
             ("check_unchanged_output_mtime_preserved", lambda case_root: check_unchanged_output_mtime_preserved(compiler, case_root)),
             ("check_asset_cook_roles", lambda case_root: check_asset_cook_roles(compiler, case_root)),
             ("check_conditional_exception_spec", lambda case_root: check_conditional_exception_spec(compiler, case_root)),

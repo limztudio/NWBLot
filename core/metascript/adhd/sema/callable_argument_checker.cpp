@@ -340,6 +340,15 @@ b8 CallableArgumentChecker::check(
                 m_checker.reportError(errors, arg->span, "SIMD math intrinsics require 'VectorSingle', 'VectorDouble', 'MatrixSingle', or 'MatrixDouble'; load memory-layout values first");
                 ok = false;
             }
+            else if(!targetCallable && !localCallable && !invokedFuncType && i > 0u && arguments[0] && (calledMemberName == "ModF" || calledMemberName == "SinCos")){
+                const MStringView inputType = m_checker.inferExprBaseType(ownerClass, &method, *arguments[0], scope);
+                if(inputType != actualArgType
+                    && (BuiltinTypeSemantics::IsFloatScalarType(inputType) || SymbolTable::IsSimdRegisterVectorType(inputType))
+                    && (BuiltinTypeSemantics::IsFloatScalarType(actualArgType) || SymbolTable::IsSimdRegisterVectorType(actualArgType))){
+                    m_checker.reportError(errors, arg->span, "SinCos and ModF require output types to match the input type");
+                    ok = false;
+                }
+            }
             else if(!targetCallable && !localCallable && !invokedFuncType && (builtinFnInfo->returnRule == BuiltinFunctionReturnRule::LaneScalar || calledMemberName == "Cross" || calledMemberName == "Normalize")){
                 const MStringView type = arg->resolvedSimdType.empty() ? actualArgType : arg->resolvedSimdType;
                 const MStringView first = arguments[0] ? arguments[0]->resolvedSimdType : MStringView{};
@@ -369,6 +378,10 @@ b8 CallableArgumentChecker::check(
             }
             b8 typeMismatch = exactTypeMismatch
                 || (builtinArgRule->requiresStringLike && isKnownAdhdType && !(builtinArgRule->isMut ? IsOwningStringType(actualArgType) : IsStringLikeType(actualArgType)))
+                || (builtinArgRule->rule == BuiltinFunctionArgRule::HalfBitPattern && isKnownAdhdType
+                    && !BuiltinTypeSemantics::IsIntegerScalarType(actualArgType) && BuiltinTypeSemantics::HalfConversionVectorResult(actualArgType, false).empty())
+                || (builtinArgRule->rule == BuiltinFunctionArgRule::HalfSource && isKnownAdhdType
+                    && !BuiltinTypeSemantics::IsNumericScalarType(actualArgType) && BuiltinTypeSemantics::HalfConversionVectorResult(actualArgType, true).empty())
                 || (builtinArgRule->requiresIntegerScalar && isKnownAdhdType && !BuiltinTypeSemantics::IsIntegerScalarType(actualArgType))
                 || (builtinArgRule->requiresUnsignedIntegerScalar && isKnownAdhdType && !BuiltinTypeSemantics::IsUnsignedIntegerScalarType(actualArgType));
             if(const BuiltinContainerArgConstraintInfo* constraint = FindContainerArgConstraint(builtinArgRule->rule); !typeMismatch && constraint){

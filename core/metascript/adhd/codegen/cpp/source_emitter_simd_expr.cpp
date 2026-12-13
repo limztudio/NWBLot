@@ -107,7 +107,7 @@ void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStrin
                 const MStringView scalarReductionSuffix = SimdScalarReductionSuffixForCall(expr);
                 if(!scalarReductionSuffix.empty() && !expr.arguments.empty() && expr.arguments[0] && IsRegisterPromotableSimdType(expr.arguments[0]->resolvedSimdType)){
                     const MStringView argSimd = expr.arguments[0]->resolvedSimdType;
-                    if(IsDoubleSimdType(argSimd) == isDouble){
+                    if(argSimd != "VectorHalf" && IsDoubleSimdType(argSimd) == isDouble){
                         const u32 effLanes = SimdMathCallLanes(expr);
                         AppendSimdLaneCountIntrinsicPrefix(out, isDouble, effLanes, scalarReductionSuffix);
                         for(usize i = 0u; i < expr.arguments.size(); ++i){
@@ -184,28 +184,33 @@ void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStrin
                 curBase = curBase->lhs;
             }
             const MStringView curBaseType = GetExprVectorOrMatrixType(*curBase);
+            const b8 pad = m_padSimdSwizzles && (len == 2u || len == 3u);
+            if(pad)
+                out.append(isDouble ? "::VectorDoubleAndInt(" : "::VectorAndInt(");
             if(lanes[0] == 0u && lanes[1] == 1u && lanes[2] == 2u && lanes[3] == 3u){
                 emitSimdRegExpr(out, *curBase, simdType);
-                return;
             }
-            if(!isInt && lanes[0] == lanes[1] && lanes[1] == lanes[2] && lanes[2] == lanes[3]){
+            else if(!isInt && lanes[0] == lanes[1] && lanes[1] == lanes[2] && lanes[2] == lanes[3]){
                 const MStringView splatPrefix = SimdSplatIntrinsic(lanes[0], isDouble);
                 out.append(splatPrefix.data(), splatPrefix.size());
                 emitSimdRegExpr(out, *curBase, !curBaseType.empty() ? curBaseType : simdType);
                 out.push_back(')');
-                return;
             }
-            out.append(isDouble ? "::VectorDoubleSwizzle<" : "::VectorSwizzle<");
-            AppendUnsignedDecimal(out, lanes[0]);
-            out.append("u, ");
-            AppendUnsignedDecimal(out, lanes[1]);
-            out.append("u, ");
-            AppendUnsignedDecimal(out, lanes[2]);
-            out.append("u, ");
-            AppendUnsignedDecimal(out, lanes[3]);
-            out.append("u>(");
-            emitSimdRegExpr(out, *curBase, !curBaseType.empty() ? curBaseType : simdType);
-            out.push_back(')');
+            else{
+                out.append(isDouble ? "::VectorDoubleSwizzle<" : "::VectorSwizzle<");
+                AppendUnsignedDecimal(out, lanes[0]);
+                out.append("u, ");
+                AppendUnsignedDecimal(out, lanes[1]);
+                out.append("u, ");
+                AppendUnsignedDecimal(out, lanes[2]);
+                out.append("u, ");
+                AppendUnsignedDecimal(out, lanes[3]);
+                out.append("u>(");
+                emitSimdRegExpr(out, *curBase, !curBaseType.empty() ? curBaseType : simdType);
+                out.push_back(')');
+            }
+            if(pad)
+                out.append(", ").append(SimdInPlaceLaneMaskConstant(len == 2u ? 0x3u : 0x7u, isDouble)).push_back(')');
             return;
         }
         break;
@@ -266,14 +271,22 @@ void SourceEmitter::emitSimdRegExpr(MString& out, const Expr& expr, const MStrin
         }
         break;
     }
-    case ExprKind::Binary:{
+    case ExprKind::Binary:
         if(expr.lhs && expr.rhs && SimdBinaryEmitter(*this).tryEmit(out, expr.op, *expr.lhs, *expr.rhs, simdType))
             return;
         break;
-    }
     case ExprKind::Call:{
-        if(SimdCallEmitter(*this).tryEmit(out, expr, simdType))
+        const b8 roundHalf = expr.resolvedSimdType == "VectorHalf" && expr.isBuiltinCall
+            && expr.lhs && expr.lhs->text != "VectorHalf";
+        const usize start = out.size();
+        if(roundHalf)
+            out.append("::Half4::FromFloatVec(");
+        if(SimdCallEmitter(*this).tryEmit(out, expr, simdType)){
+            if(roundHalf)
+                out.append(").toFloatVec()");
             return;
+        }
+        out.resize(start);
         break;
     }
     default:

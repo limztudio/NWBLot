@@ -19,23 +19,6 @@ NWB_ADHD_BEGIN
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-struct SimdScalarReductionInfo{
-    MStringView adhdName;
-    MStringView laneIntrinsicSuffix;
-};
-
-struct SimdFloatIntrinsicInfo{
-    MStringView adhdName;
-    MStringView floatIntrinsicPrefix;
-    MStringView doubleIntrinsicPrefix;
-};
-
-struct SimdLaneVectorIntrinsicInfo{
-    MStringView adhdName;
-    MStringView laneIntrinsicSuffix;
-    u32 maxLanes;
-};
-
 template<usize N>
 [[nodiscard]] consteval Array<MStringView, N> SortUniqueStringViews(Array<MStringView, N> values)noexcept{
     for(usize i = 1u; i < N; ++i){
@@ -597,12 +580,6 @@ inline constexpr Array<MStringView, 517> s_SimdRegisterCallNames = SortUniqueStr
 }});
 static_assert(AreStrictlySortedUnique(s_SimdRegisterCallNames));
 
-inline constexpr Array<SimdScalarReductionInfo, 3> s_SimdScalarReductions = {{
-    { .adhdName = "Dot", .laneIntrinsicSuffix = "Dot" },
-    { .adhdName = "Length", .laneIntrinsicSuffix = "Length" },
-    { .adhdName = "LengthSq", .laneIntrinsicSuffix = "LengthSq" },
-}};
-
 inline constexpr Array<MStringView, 20> s_SimdZeroPreservingCalls = SortUniqueStringViews(Array<MStringView, 20>{{
     "Abs",
     "Sqrt",
@@ -627,42 +604,6 @@ inline constexpr Array<MStringView, 20> s_SimdZeroPreservingCalls = SortUniqueSt
 }});
 static_assert(AreStrictlySortedUnique(s_SimdZeroPreservingCalls));
 
-inline constexpr Array<SimdFloatIntrinsicInfo, 33> s_SimdFloatIntrinsics = {{
-    { .adhdName = "Min", .floatIntrinsicPrefix = "::VectorMin(", .doubleIntrinsicPrefix = "::VectorDoubleMin(" },
-    { .adhdName = "Max", .floatIntrinsicPrefix = "::VectorMax(", .doubleIntrinsicPrefix = "::VectorDoubleMax(" },
-    { .adhdName = "Abs", .floatIntrinsicPrefix = "::VectorAbs(", .doubleIntrinsicPrefix = "::VectorDoubleAbs(" },
-    { .adhdName = "Clamp", .floatIntrinsicPrefix = "::VectorClamp(", .doubleIntrinsicPrefix = "::VectorDoubleClamp(" },
-    { .adhdName = "Saturate", .floatIntrinsicPrefix = "::VectorSaturate(", .doubleIntrinsicPrefix = "::VectorDoubleSaturate(" },
-    { .adhdName = "Floor", .floatIntrinsicPrefix = "::VectorFloor(", .doubleIntrinsicPrefix = "::VectorDoubleFloor(" },
-    { .adhdName = "Ceil", .floatIntrinsicPrefix = "::VectorCeiling(", .doubleIntrinsicPrefix = "::VectorDoubleCeiling(" },
-    { .adhdName = "Round", .floatIntrinsicPrefix = "::VectorRound(", .doubleIntrinsicPrefix = "::VectorDoubleRound(" },
-    { .adhdName = "Sqrt", .floatIntrinsicPrefix = "::VectorSqrt(", .doubleIntrinsicPrefix = "::VectorDoubleSqrt(" },
-    { .adhdName = "Rsqrt", .floatIntrinsicPrefix = "::VectorReciprocalSqrt(", .doubleIntrinsicPrefix = "::VectorDoubleReciprocalSqrt(" },
-    { .adhdName = "Inverse", .floatIntrinsicPrefix = "::MatrixInverse(nullptr, ", .doubleIntrinsicPrefix = "::MatrixDoubleInverse(nullptr, " },
-    { .adhdName = "Sin", .floatIntrinsicPrefix = "::VectorSin(", .doubleIntrinsicPrefix = "::VectorDoubleSin(" },
-    { .adhdName = "Cos", .floatIntrinsicPrefix = "::VectorCos(", .doubleIntrinsicPrefix = "::VectorDoubleCos(" },
-    { .adhdName = "Tan", .floatIntrinsicPrefix = "::VectorTan(", .doubleIntrinsicPrefix = "::VectorDoubleTan(" },
-    { .adhdName = "ASin", .floatIntrinsicPrefix = "::VectorASin(", .doubleIntrinsicPrefix = "::VectorDoubleASin(" },
-    { .adhdName = "ACos", .floatIntrinsicPrefix = "::VectorACos(", .doubleIntrinsicPrefix = "::VectorDoubleACos(" },
-    { .adhdName = "ATan", .floatIntrinsicPrefix = "::VectorATan(", .doubleIntrinsicPrefix = "::VectorDoubleATan(" },
-    { .adhdName = "ATan2", .floatIntrinsicPrefix = "::VectorATan2(", .doubleIntrinsicPrefix = "::VectorDoubleATan2(" },
-    { .adhdName = "Exp", .floatIntrinsicPrefix = "::VectorExp(", .doubleIntrinsicPrefix = "::VectorDoubleExp(" },
-    { .adhdName = "Exp2", .floatIntrinsicPrefix = "::VectorExp2(", .doubleIntrinsicPrefix = "::VectorDoubleExp2(" },
-    { .adhdName = "Log", .floatIntrinsicPrefix = "::VectorLog(", .doubleIntrinsicPrefix = "::VectorDoubleLog(" },
-    { .adhdName = "Log2", .floatIntrinsicPrefix = "::VectorLog2(", .doubleIntrinsicPrefix = "::VectorDoubleLog2(" },
-    { .adhdName = "Pow", .floatIntrinsicPrefix = "::VectorPow(", .doubleIntrinsicPrefix = "::VectorDoublePow(" },
-    { .adhdName = "Rcp", .floatIntrinsicPrefix = "::VectorReciprocal(", .doubleIntrinsicPrefix = "::VectorDoubleReciprocal(" },
-    { .adhdName = "Frac", .floatIntrinsicPrefix = "::VectorFrac(", .doubleIntrinsicPrefix = "::VectorDoubleFrac(" },
-    { .adhdName = "Step", .floatIntrinsicPrefix = "::VectorStep(", .doubleIntrinsicPrefix = "::VectorDoubleStep(" },
-    { .adhdName = "SmoothStep", .floatIntrinsicPrefix = "::VectorSmoothStep(", .doubleIntrinsicPrefix = "::VectorDoubleSmoothStep(" },
-    { .adhdName = "Sign", .floatIntrinsicPrefix = "::VectorSign(", .doubleIntrinsicPrefix = "::VectorDoubleSign(" },
-    { .adhdName = "Fma", .floatIntrinsicPrefix = "::VectorMultiplyAdd(", .doubleIntrinsicPrefix = "::VectorDoubleMultiplyAdd(" },
-    { .adhdName = "Mad", .floatIntrinsicPrefix = "::VectorMultiplyAdd(", .doubleIntrinsicPrefix = "::VectorDoubleMultiplyAdd(" },
-    { .adhdName = "Radians", .floatIntrinsicPrefix = "::VectorRadians(", .doubleIntrinsicPrefix = "::VectorDoubleRadians(" },
-    { .adhdName = "Degrees", .floatIntrinsicPrefix = "::VectorDegrees(", .doubleIntrinsicPrefix = "::VectorDoubleDegrees(" },
-    { .adhdName = "LdExp", .floatIntrinsicPrefix = "::VectorLdExp(", .doubleIntrinsicPrefix = "::VectorDoubleLdExp(" },
-}};
-
 inline constexpr Array<MStringView, 4> s_SimdIntFallbackCalls = SortUniqueStringViews(Array<MStringView, 4>{{
     "Min",
     "Max",
@@ -670,13 +611,6 @@ inline constexpr Array<MStringView, 4> s_SimdIntFallbackCalls = SortUniqueString
     "Abs",
 }});
 static_assert(AreStrictlySortedUnique(s_SimdIntFallbackCalls));
-
-inline constexpr Array<SimdLaneVectorIntrinsicInfo, 4> s_SimdLaneVectorIntrinsics = {{
-    { .adhdName = "Cross", .laneIntrinsicSuffix = "Cross", .maxLanes = 3u },
-    { .adhdName = "Normalize", .laneIntrinsicSuffix = "Normalize", .maxLanes = 4u },
-    { .adhdName = "Reflect", .laneIntrinsicSuffix = "Reflect", .maxLanes = 4u },
-    { .adhdName = "Refract", .laneIntrinsicSuffix = "RefractV", .maxLanes = 4u },
-}};
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

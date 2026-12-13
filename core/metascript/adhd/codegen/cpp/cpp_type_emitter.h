@@ -54,7 +54,7 @@ public:
     void emitTemplateHeaderCpp(MString& out, Span<const TemplateParamDecl> params)const;
     void emitCallableTemplateHeaderCpp(MString& out, const MethodDecl& callable, b8 includeDefaults, MStringView indent = {})const;
     void emitMethodSignature(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, b8 isDeclarationInClass)const;
-    void emitMethodSignature(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, b8 isDeclarationInClass, b8 ownerNeedsMotherArena)const;
+    void emitMethodSignature(MString& out, const ClassDecl* ownerClass, const MethodDecl& method, b8 isDeclarationInClass, b8 ownerNeedsMotherArena, Span<const TypeArg> ownerArgs = {})const;
     void appendTemplateParamDeclCpp(MString& out, const TemplateParamDecl& param)const;
 
 

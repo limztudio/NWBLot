@@ -250,7 +250,7 @@ b8 BuildMeshSkinningJointPaletteValidated(
         sourceJoints,
         sourceJointsValidated,
         instance.inverseBindMatrices,
-        true,
+        false,
         skinningMode,
         outJointPalette
     );

@@ -270,7 +270,7 @@ concept CommandListApi = requires(
     commandList.buildBottomLevelAccelStruct(accelStruct, geometries, usize{}, RayTracingAccelStructBuildFlags::None);
     commandList.buildTopLevelAccelStruct(accelStruct, instances, usize{}, RayTracingAccelStructBuildFlags::None);
     commandList.executeMultiIndirectClusterOperation(clusterOperationDesc);
-    commandList.buildTopLevelAccelStructFromBuffer(accelStruct, &buffer, u64{}, usize{}, RayTracingAccelStructBuildFlags::None);
+    commandList.buildTopLevelAccelStructFromBuffer(accelStruct, &buffer, u64{}, usize{}, Span<const RayTracingAccelStructHandle>{}, RayTracingAccelStructBuildFlags::None);
     commandList.convertCoopVecMatrices(coopVecConvertDescs, usize{});
     { commandList.resetTimerQuery(timerQuery) }->SameAs<b8>;
     { commandList.beginTimerQuery(timerQuery) }->SameAs<Expected<TimerQueryRecordingToken>>;

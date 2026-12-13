@@ -476,9 +476,9 @@ public:
     void buildOpacityMicromap(RayTracingOpacityMicromap& opacityMicromapResource, const RayTracingOpacityMicromapDesc& ommDesc){
         buildOpacityMicromap(&opacityMicromapResource, ommDesc);
     }
-    void buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* accelStructResource, Buffer* instanceBuffer, u64 instanceBufferOffset, usize numInstances, RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None);
-    void buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct& accelStructResource, Buffer& instanceBuffer, u64 instanceBufferOffset, usize numInstances, RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None){
-        buildTopLevelAccelStructFromBuffer(&accelStructResource, &instanceBuffer, instanceBufferOffset, numInstances, buildFlags);
+    void buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* accelStructResource, Buffer* instanceBuffer, u64 instanceBufferOffset, usize numInstances, Span<const RayTracingAccelStructHandle> referencedBlases, RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None);
+    void buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct& accelStructResource, Buffer& instanceBuffer, u64 instanceBufferOffset, usize numInstances, Span<const RayTracingAccelStructHandle> referencedBlases, RayTracingAccelStructBuildFlags::Mask buildFlags = RayTracingAccelStructBuildFlags::None){
+        buildTopLevelAccelStructFromBuffer(&accelStructResource, &instanceBuffer, instanceBufferOffset, numInstances, referencedBlases, buildFlags);
     }
     void executeMultiIndirectClusterOperation(const RayTracingClusterOperationDesc& opDesc);
     void convertCoopVecMatrices(CooperativeVectorConvertMatrixLayoutDesc const* convertDescs, usize numDescs);
@@ -789,6 +789,7 @@ private:
         TStringView operationName,
         VkBuildAccelerationStructureFlagsKHR& outVkBuildFlags
     );
+    [[nodiscard]] b8 validateTopLevelAccelStructReferences(const TlasBuildReferences& buildReferences, RayTracingAccelStructBuildFlags::Mask buildFlags);
     [[nodiscard]] Expected<b8> validateAccelStructBuildSignature(
         AccelStruct& accelStruct,
         VkAccelerationStructureTypeKHR accelStructType,
@@ -805,7 +806,7 @@ private:
         RayTracingAccelStructBuildFlags::Mask buildFlags,
         VkBuildAccelerationStructureFlagsKHR vkBuildFlags,
         TStringView operationName,
-        const RayTracingInstanceDesc* instances = nullptr
+        const TlasBuildReferences& buildReferences
     );
     [[nodiscard]] b8 hasActiveGpuCrashMarkers()const noexcept;
     [[nodiscard]] CommandMarkerRecordingToken beginMarkerLease(const AStringView name);

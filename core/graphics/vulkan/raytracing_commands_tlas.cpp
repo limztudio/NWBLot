@@ -60,26 +60,20 @@ b8 CommandList::validateTopLevelAccelStructBuildPrefix(
     return true;
 }
 
-void CommandList::buildTopLevelAccelStruct(RayTracingAccelStruct* accelStructResource, const RayTracingInstanceDesc* instances, usize numInstances, RayTracingAccelStructBuildFlags::Mask buildFlags){
-    constexpr TStringView s_BuildTlasOperation = FOUNDATION_TEXT("build TLAS");
-    VkBuildAccelerationStructureFlagsKHR vkBuildFlags = 0u;
-    if(!validateTopLevelAccelStructBuildPrefix(accelStructResource, instances, FOUNDATION_TEXT("instance data is null"), numInstances, buildFlags, FOUNDATION_TEXT("build top-level acceleration structure"), s_BuildTlasOperation, vkBuildFlags))
-        return;
-
-    auto& as = *MakeNotNull(accelStructResource);
+b8 CommandList::validateTopLevelAccelStructReferences(const TlasBuildReferences& buildReferences, const RayTracingAccelStructBuildFlags::Mask buildFlags){
     const b8 allowEmptyInstances = (buildFlags & RayTracingAccelStructBuildFlags::AllowEmptyInstances) != 0u;
     constexpr usize s_ValidatedBlasCacheCapacity = 8u;
     Array<const AccelStruct*, s_ValidatedBlasCacheCapacity> validatedBlasCache{};
     usize validatedBlasCacheCount = 0u;
     usize validatedBlasCacheNext = 0u;
-    for(usize i = 0u; i < numInstances; ++i){
-        auto* blas = instances[i].bottomLevelAS;
+    for(usize i = 0u; i < buildReferences.size(); ++i){
+        AccelStruct* const blas = buildReferences[i];
         if(!blas){
-            if(allowEmptyInstances)
+            if(allowEmptyInstances && !buildReferences.instances.empty())
                 continue;
 
-            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: instance {} has a null bottom-level acceleration structure"), i);
-            return;
+            NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: bottom-level acceleration structure {} is null"), i);
+            return false;
         }
         b8 blasValidated = false;
         for(usize cacheIndex = 0u; cacheIndex < validatedBlasCacheCount; ++cacheIndex){
@@ -91,19 +85,32 @@ void CommandList::buildTopLevelAccelStruct(RayTracingAccelStruct* accelStructRes
         if(!blasValidated){
             Buffer* const backingBuffer = blas->getBackingBuffer();
             if(blas->m_isTopLevelAtCreation || !m_device.isAccelStructReadyForGpuUse(blas) || !backingBuffer || !isBufferAdmittedToCommandQueue(*backingBuffer)){
-                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: instance {} references an invalid bottom-level acceleration structure"), i);
-                return;
+                NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: bottom-level acceleration structure {} is invalid"), i);
+                return false;
             }
             validatedBlasCache[validatedBlasCacheNext] = blas;
             validatedBlasCacheNext = (validatedBlasCacheNext + 1u) % s_ValidatedBlasCacheCapacity;
             if(validatedBlasCacheCount < s_ValidatedBlasCacheCapacity)
                 ++validatedBlasCacheCount;
         }
-        if(instances[i].instanceMask == 0u && !allowEmptyInstances){
+        if(!allowEmptyInstances && !buildReferences.instances.empty() && buildReferences.instances[i].instanceMask == 0u){
             NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS: instance {} has a zero mask"), i);
-            return;
+            return false;
         }
     }
+    return true;
+}
+
+void CommandList::buildTopLevelAccelStruct(RayTracingAccelStruct* accelStructResource, const RayTracingInstanceDesc* instances, usize numInstances, RayTracingAccelStructBuildFlags::Mask buildFlags){
+    constexpr TStringView s_BuildTlasOperation = FOUNDATION_TEXT("build TLAS");
+    VkBuildAccelerationStructureFlagsKHR vkBuildFlags = 0u;
+    if(!validateTopLevelAccelStructBuildPrefix(accelStructResource, instances, FOUNDATION_TEXT("instance data is null"), numInstances, buildFlags, FOUNDATION_TEXT("build top-level acceleration structure"), s_BuildTlasOperation, vkBuildFlags))
+        return;
+
+    auto& as = *MakeNotNull(accelStructResource);
+    const TlasBuildReferences buildReferences{ .instances = Span<const RayTracingInstanceDesc>(instances, numInstances) };
+    if(!validateTopLevelAccelStructReferences(buildReferences, buildFlags))
+        return;
 
     const auto instanceDataSizeResult = TryMultiply<u64>(static_cast<u64>(numInstances), sizeof(VkAccelerationStructureInstanceKHR));
     if(!instanceDataSizeResult){
@@ -137,11 +144,11 @@ void CommandList::buildTopLevelAccelStruct(RayTracingAccelStruct* accelStructRes
             buildVkInstance(i);
     }
 
-    if(!buildTopLevelAccelStructFromInstanceData(as, instanceDataAddress, numInstances, buildFlags, vkBuildFlags, s_BuildTlasOperation, instances))
+    if(!buildTopLevelAccelStructFromInstanceData(as, instanceDataAddress, numInstances, buildFlags, vkBuildFlags, s_BuildTlasOperation, buildReferences))
         return;
 }
 
-void CommandList::buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* accelStructResource, Buffer* instanceBuffer, u64 instanceBufferOffset, usize numInstances, RayTracingAccelStructBuildFlags::Mask buildFlags){
+void CommandList::buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* accelStructResource, Buffer* instanceBuffer, u64 instanceBufferOffset, usize numInstances, const Span<const RayTracingAccelStructHandle> referencedBlases, RayTracingAccelStructBuildFlags::Mask buildFlags){
     constexpr TStringView s_BuildTlasFromBufferOperation = FOUNDATION_TEXT("build TLAS from buffer");
     VkBuildAccelerationStructureFlagsKHR vkBuildFlags = 0u;
     if(!validateTopLevelAccelStructBuildPrefix(accelStructResource, instanceBuffer, FOUNDATION_TEXT("instance buffer is null"), numInstances, buildFlags, FOUNDATION_TEXT("build top-level acceleration structure from buffer"), s_BuildTlasFromBufferOperation, vkBuildFlags))
@@ -149,6 +156,9 @@ void CommandList::buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* acce
 
     auto& as = *MakeNotNull(accelStructResource);
 
+    const TlasBuildReferences buildReferences{ .blases = referencedBlases };
+    if(!validateTopLevelAccelStructReferences(buildReferences, buildFlags))
+        return;
     auto& instanceBufferImpl = *MakeNotNull(instanceBuffer);
     if(!isBufferReadyForCommandQueue(&instanceBufferImpl, VulkanDetail::s_AccelStructBuildInputUsage)){
         NWB_LOGGER_ERROR(FOUNDATION_TEXT("Vulkan: Failed to build TLAS from buffer: instance buffer is foreign or not ready"));
@@ -171,7 +181,7 @@ void CommandList::buildTopLevelAccelStructFromBuffer(RayTracingAccelStruct* acce
         return;
 
     const VkDeviceAddress instanceDataAddress = VulkanDetail::GetBufferDeviceAddress(instanceBuffer, instanceBufferOffset);
-    if(!buildTopLevelAccelStructFromInstanceData(as, instanceDataAddress, numInstances, buildFlags, vkBuildFlags, s_BuildTlasFromBufferOperation))
+    if(!buildTopLevelAccelStructFromInstanceData(as, instanceDataAddress, numInstances, buildFlags, vkBuildFlags, s_BuildTlasFromBufferOperation, buildReferences))
         return;
 
     retainResource(instanceBuffer);
@@ -184,7 +194,7 @@ b8 CommandList::buildTopLevelAccelStructFromInstanceData(
     const RayTracingAccelStructBuildFlags::Mask buildFlags,
     const VkBuildAccelerationStructureFlagsKHR vkBuildFlags,
     TStringView operationName,
-    const RayTracingInstanceDesc*
+    const TlasBuildReferences& buildReferences
 ){
     Buffer* const backingBuffer = as.getBackingBuffer();
     if(!m_device.isAccelStructReadyForGpuUse(&as) || !backingBuffer || !isBufferAdmittedToCommandQueue(*backingBuffer)){
@@ -259,7 +269,7 @@ b8 CommandList::buildTopLevelAccelStructFromInstanceData(
     VkAccelerationStructureBuildRangeInfoKHR rangeInfo = {};
     rangeInfo.primitiveCount = primitiveCount;
     const VkAccelerationStructureBuildRangeInfoKHR* pRangeInfo = &rangeInfo;
-    if(!m_currentCmdBuf->appendPendingAccelStructBuildCommit(as, VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, vkBuildFlags, Span<const AccelStructGeometryBuildSignature>(&geometrySignature, 1u))){
+    if(!m_currentCmdBuf->appendPendingAccelStructBuildCommit(as, VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR, vkBuildFlags, Span<const AccelStructGeometryBuildSignature>(&geometrySignature, 1u), buildReferences)){
         rejectCommandRecording(operationName, VulkanDetail::s_RetainBuildSignatureFailedReason);
         return false;
     }

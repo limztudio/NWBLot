@@ -16,7 +16,7 @@ b8 AccelStructBuildJournal::appendPendingAccelStructBuildCommit(
     const VkAccelerationStructureTypeKHR accelStructType,
     const VkBuildAccelerationStructureFlagsKHR buildFlags,
     const Span<const AccelStructGeometryBuildSignature> geometrySignatures,
-    const Span<const RayTracingInstanceDesc> instances
+    const TlasBuildReferences& buildReferences
 ){
     FOUNDATION_ASSERT(geometrySignatures.size() <= UINT32_MAX);
     FOUNDATION_ASSERT(geometrySignatures.empty() || geometrySignatures.data());
@@ -33,7 +33,7 @@ b8 AccelStructBuildJournal::appendPendingAccelStructBuildCommit(
         preparedRole->geometrySignatures.assign(geometrySignatures.begin(), geometrySignatures.end());
     }
 
-    if(instances.data() && !instances.empty()){
+    if(buildReferences.size() != 0u){
         AccelStructBottomLevelReferenceControl* references = nullptr;
         if(preparedRole->bottomLevelReferences && preparedRole->bottomLevelReferences->getReferenceCount() == 1u){
             references = preparedRole->bottomLevelReferences.get();
@@ -45,9 +45,9 @@ b8 AccelStructBuildJournal::appendPendingAccelStructBuildCommit(
                 return false;
             preparedRole->bottomLevelReferences = AccelStructBottomLevelReferenceHandle(references, AccelStructBottomLevelReferenceHandle::deleter_type(&m_owner.m_context.objectArena), s_AdoptRef);
         }
-        references->resources.reserve(instances.size());
-        for(const RayTracingInstanceDesc& instance : instances){
-            if(AccelStruct* const bottomLevel = instance.bottomLevelAS)
+        references->resources.reserve(buildReferences.size());
+        for(usize i = 0u; i < buildReferences.size(); ++i){
+            if(AccelStruct* const bottomLevel = buildReferences[i])
                 references->resources.emplace_back(bottomLevel, RayTracingAccelStructHandle::deleter_type(&m_owner.m_context.objectArena));
         }
     }

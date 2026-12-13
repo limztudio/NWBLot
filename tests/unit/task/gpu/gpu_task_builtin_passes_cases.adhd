@@ -14,8 +14,14 @@ extern b8 VerifyBuiltinReadbackBufferAndTextureTasksWithAsyncContinuation();
 [cpp_header("<tests/unit/task/gpu/builtin_pass_test_helpers.h>"), cpp_name("::NWB::Tests::GpuBuiltinPassesUnitHelpers::VerifyBuiltinComputePassDirectIndirectAndCommandIrReplay")]
 extern b8 VerifyBuiltinComputePassDirectIndirectAndCommandIrReplay();
 
-[cpp_header("<tests/unit/task/gpu/builtin_pass_test_helpers.h>"), cpp_name("::NWB::Tests::GpuBuiltinPassesUnitHelpers::VerifyBuiltinGraphicsMeshletAccelStructAndRayTracingTasks")]
-extern b8 VerifyBuiltinGraphicsMeshletAccelStructAndRayTracingTasks();
+[cpp_header("<tests/unit/task/gpu/builtin_pass_test_helpers.h>"), cpp_name("::NWB::Tests::GpuBuiltinPassesUnitHelpers::VerifyBuiltinGraphicsAndMeshletTasks")]
+extern b8 VerifyBuiltinGraphicsAndMeshletTasks();
+
+[cpp_header("<tests/unit/task/gpu/builtin_pass_test_helpers.h>"), cpp_name("::NWB::Tests::GpuBuiltinPassesUnitHelpers::VerifySchedulingRecoversAfterConflictingPlanRead")]
+extern b8 VerifySchedulingRecoversAfterConflictingPlanRead();
+
+[cpp_header("<tests/unit/task/gpu/builtin_pass_test_helpers.h>"), cpp_name("::NWB::Tests::GpuBuiltinPassesUnitHelpers::VerifyTlasBuildRetainsBlasUntilDiscard")]
+extern b8 VerifyTlasBuildRetainsBlasUntilDiscard(mut b8 supported);
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -39,10 +45,27 @@ void VerifyGpuBuiltin_ComputePassDirectIndirectAndCommandIrReplay(){
     EXPECT_TRUE(VerifyBuiltinComputePassDirectIndirectAndCommandIrReplay());
 }
 
-void VerifyGpuBuiltin_GraphicsMeshletAccelStructAndRayTracingTasks(){
+void VerifyGpuBuiltin_GraphicsAndMeshletTasks(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
-    EXPECT_TRUE(VerifyBuiltinGraphicsMeshletAccelStructAndRayTracingTasks());
+    EXPECT_TRUE(VerifyBuiltinGraphicsAndMeshletTasks());
+}
+
+void VerifyGpuBuiltin_SchedulingRecoversAfterConflictingPlanRead(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifySchedulingRecoversAfterConflictingPlanRead());
+}
+
+void VerifyGpuBuiltin_TlasBuildRetainsBlasUntilDiscard(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    b8 supported = false;
+    ASSERT_TRUE(VerifyTlasBuildRetainsBlasUntilDiscard(supported));
+    if(!supported){
+        GTEST_SKIP();
+        return;
+    }
 }
 
 
@@ -52,7 +75,9 @@ void VerifyGpuBuiltin_GraphicsMeshletAccelStructAndRayTracingTasks(){
 NWB_ADHD_GTEST(GpuTaskGraph, ImportMeshletAndRayTracingPipelines, VerifyGpuBuiltin_ImportMeshletAndRayTracingPipelines)
 NWB_ADHD_GTEST(GpuTaskGraph, BuiltinReadbackBufferAndTextureTasksWithAsyncContinuation, VerifyGpuBuiltin_ReadbackBufferAndTextureTasksWithAsyncContinuation)
 NWB_ADHD_GTEST(GpuTaskGraph, BuiltinComputePassDirectIndirectAndCommandIrReplay, VerifyGpuBuiltin_ComputePassDirectIndirectAndCommandIrReplay)
-NWB_ADHD_GTEST(GpuTaskGraph, BuiltinGraphicsMeshletAccelStructAndRayTracingTasks, VerifyGpuBuiltin_GraphicsMeshletAccelStructAndRayTracingTasks)
+NWB_ADHD_GTEST(GpuTaskGraph, BuiltinGraphicsAndMeshletTasks, VerifyGpuBuiltin_GraphicsAndMeshletTasks)
+NWB_ADHD_GTEST(GpuTaskGraph, SchedulingRecoversAfterConflictingPlanRead, VerifyGpuBuiltin_SchedulingRecoversAfterConflictingPlanRead)
+NWB_ADHD_GTEST(GpuTaskGraph, TlasBuildRetainsBlasUntilDiscard, VerifyGpuBuiltin_TlasBuildRetainsBlasUntilDiscard)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

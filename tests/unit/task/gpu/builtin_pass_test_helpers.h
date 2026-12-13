@@ -637,7 +637,7 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     return gpuScheduler.detachDevice(*device);
 }
 
-[[nodiscard]] inline b8 VerifyBuiltinGraphicsMeshletAccelStructAndRayTracingTasks(){
+[[nodiscard]] inline b8 VerifyBuiltinGraphicsAndMeshletTasks(){
     Tests::GraphicsUnitHelpers::HeadlessDeviceSession session(2u);
     Core::GraphicsBackend::Device* const device = session.device();
     if(!session.initialized || !device)
@@ -815,7 +815,56 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
     if(!gpuScheduler.wait() || !gfxToken.valid() || !rbToken.valid() || !greenVerified.load(MemoryOrder::acquire))
         return DetachDeviceAndFail(gpuScheduler, *device);
 
-    if(device->queryFeatureSupport(Core::Feature::RayTracingAccelStruct)){
+    return gpuScheduler.detachDevice(*device);
+}
+
+[[nodiscard]] inline b8 VerifySchedulingRecoversAfterConflictingPlanRead(){
+    Tests::GraphicsUnitHelpers::HeadlessDeviceSession session(1u);
+    Core::GraphicsBackend::Device* const device = session.device();
+    if(!session.initialized || !device)
+        return false;
+
+    Core::GpuTaskScheduler scheduler(*device);
+    Core::GraphicsArena& arena = session.allocator.getObjectArena();
+    Core::GpuTaskGraph graph(arena);
+    Core::GpuTaskGraphAnalysis analysis(arena);
+    Core::GpuTaskGraphQueueAssignments assignments(arena);
+    Core::GpuCompiledGraph first(arena);
+    Core::GpuCompiledGraph second(arena);
+    Core::GpuRecordedGraph recorded(arena);
+    Core::GpuGraphSubmissionTransaction transaction(arena);
+    if(!graph.addTask(Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/plan_read")).setMarkerLabel(AStringView("Plan Read"))))
+        return DetachDeviceAndFail(scheduler, *device);
+
+    Core::GpuTaskGraphCompileOptions options;
+    options.allowMetadataOnlyTasks = true;
+    const auto schedule = [&](Core::GpuCompiledGraph& plan){
+        return scheduler.scheduleGraph(graph, options, analysis, assignments, plan, recorded, transaction);
+    };
+    if(!schedule(first))
+        return DetachDeviceAndFail(scheduler, *device);
+    {
+        const Core::GpuCompiledGraph::ReadView view(first);
+        if(!view.valid() || schedule(second) || !recorded.validFor(first, view) || !transaction.validFor(view))
+            return DetachDeviceAndFail(scheduler, *device);
+    }
+    if(!schedule(second))
+        return DetachDeviceAndFail(scheduler, *device);
+    return scheduler.detachDevice(*device);
+}
+
+[[nodiscard]] inline b8 VerifyTlasBuildRetainsBlasUntilDiscard(b8& supported){
+    Tests::GraphicsUnitHelpers::HeadlessDeviceSession session(2u, Core::HardwareRayTracingPolicy::Automatic);
+    Core::GraphicsBackend::Device* const device = session.device();
+    if(!session.initialized || !device)
+        return false;
+
+    supported = device->queryFeatureSupport(Core::Feature::RayTracingAccelStruct);
+    if(!supported)
+        return true;
+
+    Core::GpuTaskScheduler gpuScheduler(*device);
+    {
         struct TestVertex3{
             f32 x = 0.f;
             f32 y = 0.f;
@@ -917,10 +966,12 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
             return DetachDeviceAndFail(gpuScheduler, *device);
         if(rtGraph.addBuildTlasTask(
             Core::GpuTaskDesc().setIdentity(Name("tests/gpu_builtin/tlas_invalid_both")).setMarkerLabel(AStringView("Invalid Both TLAS")),
-            Core::GpuBuildTlasTaskDesc()
-                .setDestination(*tlasRes)
-                .setInstances(Span<const Core::RayTracingInstanceDesc>(&instanceDesc, 1u))
-                .setInstanceBuffer(*instBufRes, 0u, 1u)
+            Core::GpuBuildTlasTaskDesc{
+                .destination = *tlasRes,
+                .instances = &instanceDesc,
+                .instanceBuffer = *instBufRes,
+                .instanceCount = 1u,
+            }
         ))
             return DetachDeviceAndFail(gpuScheduler, *device);
 
@@ -989,6 +1040,36 @@ inline constexpr Array<u32, 70u> s_SolidGreenFragmentSpirv = {{
         if(!gpuScheduler.executeGraph(Core::GpuTaskGraphNormalExecutionDesc{}, rtGraph, rtCompiled, rtRecorded, rtTransaction))
             return DetachDeviceAndFail(gpuScheduler, *device);
         if(!gpuScheduler.wait() || !blasToken.valid() || !tlasCpuToken.valid() || !tlasGpuToken.valid())
+            return DetachDeviceAndFail(gpuScheduler, *device);
+
+        const auto verifyPendingBuild = [&](const Core::QueueSubmissionToken& token, const b8 expectBlasOwner, const auto& recordBuild){
+            const Core::GpuPhysicalQueueId queue{ .index = token.physicalQueueIndex, .deviceGeneration = token.deviceGeneration };
+            const auto pendingBuild = device->createCommandList(Core::CommandListParameters().setPhysicalQueue(queue));
+            if(!pendingBuild)
+                return false;
+            (*pendingBuild)->open();
+            const u32 blasReferences = (*blas)->getReferenceCount();
+            const u32 tlasReferences = (*tlas)->getReferenceCount();
+            recordBuild(**pendingBuild);
+            (*pendingBuild)->close();
+            if((*pendingBuild)->commandRecordingFailed() || (*tlas)->getReferenceCount() <= tlasReferences)
+                return false;
+            if(((*blas)->getReferenceCount() > blasReferences) != expectBlasOwner)
+                return false;
+            (*pendingBuild)->open();
+            (*pendingBuild)->close();
+            return (*blas)->getReferenceCount() == blasReferences;
+        };
+        const auto recordCpuBuild = [&](Core::CommandList& cmd){
+            cmd.buildTopLevelAccelStruct(**tlas, instanceDesc, Core::RayTracingAccelStructBuildFlags::PreferFastBuild);
+        };
+        const auto verifyBufferBuild = [&](const Span<const Core::RayTracingAccelStructHandle> owners){
+            return verifyPendingBuild(tlasGpuToken, !owners.empty(), [&](Core::CommandList& cmd){
+                cmd.beginTrackingBufferState(**instBuf, Core::ResourceStates::AccelStructBuildInput);
+                cmd.buildTopLevelAccelStructFromBuffer(**tlas, **instBuf, 0u, 1u, owners, Core::RayTracingAccelStructBuildFlags::PreferFastBuild);
+            });
+        };
+        if(!verifyPendingBuild(tlasCpuToken, true, recordCpuBuild) || !verifyBufferBuild(Span<const Core::RayTracingAccelStructHandle>(&*blas, 1u)) || !verifyBufferBuild({}))
             return DetachDeviceAndFail(gpuScheduler, *device);
     }
 

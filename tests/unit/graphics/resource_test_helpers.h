@@ -40,7 +40,7 @@ struct HeadlessDeviceSession final : NoCopy{
 
 
 public:
-    explicit HeadlessDeviceSession(const u32 workerCount = 2u)
+    explicit HeadlessDeviceSession(const u32 workerCount = 2u, const Core::HardwareRayTracingPolicy::Enum rayTracingPolicy = Core::HardwareRayTracingPolicy::Disabled)
         : arena(Name("tests/unit/graphics/headless"))
         , allocator(arena)
         , cpuScheduler(workerCount)
@@ -48,6 +48,7 @@ public:
         , backend(params, swapChainState, allocator, cpuScheduler)
     {
         params.headlessDevice = true;
+        params.hardwareRayTracingPolicy = rayTracingPolicy;
         params.bindlessHeapAbi.resourceSetIndex = 0u;
         params.bindlessHeapAbi.samplerSetIndex = 1u;
         params.bindlessHeapAbi.accelStructSetIndex = 2u;

@@ -123,8 +123,8 @@ void TrackedCommandBuffer::commitRetainedTextureStateCommits()noexcept{
     m_pendingCommitFlags = static_cast<u8>(m_pendingCommitFlags & ~s_CommitTextureStates);
 }
 
-b8 TrackedCommandBuffer::appendPendingAccelStructBuildCommit(AccelStruct& accelStruct, const VkAccelerationStructureTypeKHR accelStructType, const VkBuildAccelerationStructureFlagsKHR buildFlags, const Span<const AccelStructGeometryBuildSignature> geometrySignatures, const Span<const RayTracingInstanceDesc> instances){
-    if(!m_accelStructJournal.appendPendingAccelStructBuildCommit(accelStruct, accelStructType, buildFlags, geometrySignatures, instances))
+b8 TrackedCommandBuffer::appendPendingAccelStructBuildCommit(AccelStruct& accelStruct, const VkAccelerationStructureTypeKHR accelStructType, const VkBuildAccelerationStructureFlagsKHR buildFlags, const Span<const AccelStructGeometryBuildSignature> geometrySignatures, const TlasBuildReferences& buildReferences){
+    if(!m_accelStructJournal.appendPendingAccelStructBuildCommit(accelStruct, accelStructType, buildFlags, geometrySignatures, buildReferences))
         return false;
     m_pendingCommitFlags |= s_CommitAccelStructBuilds;
     return true;

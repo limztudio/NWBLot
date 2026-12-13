@@ -233,9 +233,7 @@ b8 GpuTaskScheduler::compileGraph(
     if(!compiler.compile(declarations, topology, resolvedOptions, scratchArena, analysis, assignments, compiledGraph))
         return false;
 
-    recordedGraph.reset(compiledGraph);
-    transaction.reset(compiledGraph);
-    return true;
+    return recordedGraph.tryReset(compiledGraph) && transaction.tryReset(compiledGraph);
 }
 
 

@@ -573,7 +573,7 @@ b8 PreparedSceneTlasBuild::record(mut RendererRayTracingState state, mut Command
     if(this.m_performUpdate)
         buildFlags |= RayTracingAccelStructBuildFlags::PerformUpdate;
     if(this.m_useInstanceBuffer)
-        commandList.buildTopLevelAccelStructFromBuffer(this.m_tlas.deref(), this.m_instanceBuffer.deref(), cast<u64>(0u), instanceCount, buildFlags);
+        commandList.buildTopLevelAccelStructFromBuffer(this.m_tlas.deref(), this.m_instanceBuffer.deref(), cast<u64>(0u), instanceCount, Span<RayTracingAccelStructHandle>(this.m_blases), buildFlags);
     else
         commandList.buildTopLevelAccelStruct(this.m_tlas.deref(), this.m_instances, buildFlags);
     return true;

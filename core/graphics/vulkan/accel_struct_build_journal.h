@@ -30,6 +30,16 @@ struct AccelStructGeometryBuildSignature{
     b8 transformDataPresent = false;
 };
 
+struct TlasBuildReferences{
+    Span<const RayTracingInstanceDesc> instances{};
+    Span<const RayTracingAccelStructHandle> blases{};
+
+
+public:
+    [[nodiscard]] usize size()const noexcept{ return instances.empty() ? blases.size() : instances.size(); }
+    [[nodiscard]] AccelStruct* operator[](const usize index)const noexcept{ return instances.empty() ? blases[index].get() : instances[index].bottomLevelAS; }
+};
+
 struct AccelStructBottomLevelReferences{
     Vector<RayTracingAccelStructHandle, Alloc::GlobalArena> resources;
 
@@ -79,7 +89,7 @@ public:
 
 
 private:
-    [[nodiscard]] b8 appendPendingAccelStructBuildCommit(AccelStruct& accelStruct, VkAccelerationStructureTypeKHR accelStructType, VkBuildAccelerationStructureFlagsKHR buildFlags, Span<const AccelStructGeometryBuildSignature> geometrySignatures, Span<const RayTracingInstanceDesc> instances);
+    [[nodiscard]] b8 appendPendingAccelStructBuildCommit(AccelStruct& accelStruct, VkAccelerationStructureTypeKHR accelStructType, VkBuildAccelerationStructureFlagsKHR buildFlags, Span<const AccelStructGeometryBuildSignature> geometrySignatures, const TlasBuildReferences& buildReferences);
     [[nodiscard]] Expected<NotNull<const AccelStructBuildSignatureRole*>> getPendingAccelStructBuildSignature(const AccelStruct& accelStruct)const noexcept;
     [[nodiscard]] b8 validatePendingAccelStructBuildCommits()const noexcept;
     void commitPendingAccelStructBuildCommits()noexcept;

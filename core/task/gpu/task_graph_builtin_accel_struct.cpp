@@ -76,7 +76,7 @@ struct BuildTlasTask : public GpuTaskGraphBuiltinDetail::SingletonTokenTaskBase<
             return false;
         commandList.endRenderPass();
         if(payload.instanceBuffer)
-            commandList.buildTopLevelAccelStructFromBuffer(payload.destination.get(), payload.instanceBuffer.get(), payload.instanceBufferOffsetBytes, payload.instanceCount, payload.buildFlags);
+            commandList.buildTopLevelAccelStructFromBuffer(payload.destination.get(), payload.instanceBuffer.get(), payload.instanceBufferOffsetBytes, payload.instanceCount, payload.retainedBlases, payload.buildFlags);
         else
             commandList.buildTopLevelAccelStruct(payload.destination.get(), payload.instances.data(), payload.instanceCount, payload.buildFlags);
         return !commandList.commandRecordingFailed();

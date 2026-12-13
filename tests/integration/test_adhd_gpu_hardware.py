@@ -130,6 +130,13 @@ class HardwareTests(unittest.TestCase):
             self.calibrate(error="native GPU")
         self.assertEqual(self.filters, [hardware.PARITY_FILTER] * 4)
 
+    def test_driver_identity_is_independent_of_display_name(self):
+        for driver in hardware.NonNativeDriver:
+            with self.subTest(driver=driver):
+                self.assertFalse(hardware.native({**ADAPTER, "driver_id": int(driver)}))
+        self.assertTrue(hardware.native({**ADAPTER, "adapter_name": "DozenCore GPU"}))
+        self.assertFalse(hardware.native({**ADAPTER, "adapter_name": "Mesa KosmicKrisp"}))
+
     def test_translation_flag_is_required_on_every_run(self):
         self.adapters[hardware.PARITY_CASES[0]] = {"translation": None}
         self.calibrate(error="translation")

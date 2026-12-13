@@ -1,4 +1,5 @@
 import argparse
+from enum import IntEnum
 import json
 import os
 from pathlib import Path
@@ -52,13 +53,32 @@ def identify(properties):
     return adapter
 
 
+class NonNativeDriver(IntEnum):
+    UNKNOWN = 0
+    GOOGLE_SWIFTSHADER = 10
+    MESA_LLVMPIPE = 13
+    MOLTENVK = 14
+    MESA_VENUS = 22
+    MESA_DOZEN = 23
+    VULKAN_SC_EMULATION_ON_VULKAN = 27
+    MESA_KOSMICKRISP = 28
+    MESA_GFXSTREAM = 29
+    APE_SOFT = 30
+
+
+NON_NATIVE_DRIVERS = frozenset(NonNativeDriver)
+NON_NATIVE_NAME = re.compile(
+    r"\b(?:swiftshader|llvmpipe|lavapipe|moltenvk|dozen|dzn|vulkan on d3d12|gfxstream|kosmickrisp)\b", re.I,
+)
+
+
 def native(adapter):
-    names = f"{adapter['adapter_name']} {adapter['driver_name']}"
     return (
         not adapter["software"] and not adapter["translation"]
-        and adapter["driver_id"] not in (0, 10, 13, 14, 22, 23, 27, 28, 29, 30)
+        and adapter["driver_id"] not in NON_NATIVE_DRIVERS
         and adapter["vendor_id"] != 0 and adapter["uuid"] != "0" * 32
-        and not re.search(r"swiftshader|llvmpipe|lavapipe|moltenvk|dozen|\bdzn\b|vulkan on d3d12|gfxstream", names, re.I)
+        and not NON_NATIVE_NAME.search(adapter["driver_name"])
+        and not NON_NATIVE_NAME.search(adapter["adapter_name"])
     )
 
 

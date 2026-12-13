@@ -527,13 +527,20 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 else
                     out.append("::u32");
             };
-            const auto isCmdAdaptedKind = [](const u8 adaptKind)noexcept -> b8{
-                return adaptKind == GpuForArgAdaptKind::OwnedDualSpanRead
+            const auto isDualResource = [](const u8 adaptKind)noexcept -> b8{
+                return adaptKind == GpuForArgAdaptKind::DualSpan
+                    || adaptKind == GpuForArgAdaptKind::DualBuffer
+                    || adaptKind == GpuForArgAdaptKind::DualRawRead
+                    || adaptKind == GpuForArgAdaptKind::DualRawWrite
+                    || adaptKind == GpuForArgAdaptKind::OwnedDualSpanRead
                     || adaptKind == GpuForArgAdaptKind::OwnedDualSpanWrite
                     || adaptKind == GpuForArgAdaptKind::OwnedDualRawRead
                     || adaptKind == GpuForArgAdaptKind::OwnedDualRawWrite
                     || adaptKind == GpuForArgAdaptKind::OwnedDualTextureRead
-                    || adaptKind == GpuForArgAdaptKind::OwnedDualTextureWrite
+                    || adaptKind == GpuForArgAdaptKind::OwnedDualTextureWrite;
+            };
+            const auto isCmdAdaptedKind = [&](const u8 adaptKind)noexcept -> b8{
+                return isDualResource(adaptKind)
                     || adaptKind == GpuForArgAdaptKind::AutoStageSpan
                     || adaptKind == GpuForArgAdaptKind::AutoStageWriteBackSpan
                     || adaptKind == GpuForArgAdaptKind::WriteBackScalar
@@ -569,9 +576,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 return nullptr;
             };
 
-            const SourceEmitter::IndirectBufferAdaptKind::Enum indirectAdapt = stmt.gpuForIsIndirect
-                ? classifyIndirectBufferAdaptKind(stmt.gpuForIndirectBuf)
-                : SourceEmitter::IndirectBufferAdaptKind::None;
+            const b8 indirectAdapt = stmt.gpuForIsIndirect && isDualIndirectBuffer(stmt.gpuForIndirectBuf);
 
             Array<const TypeRef*, 3u> axisTypeRefs{};
             Array<b8, 3u> axisSigned{};
@@ -617,8 +622,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 || !stmt.parallelDependencies.empty()
                 || !stmt.name.empty()
                 || stmt.gpuForIsIndirect
-                || stmt.gpuForIsRange
-                || indirectAdapt != SourceEmitter::IndirectBufferAdaptKind::None;
+                || stmt.gpuForIsRange;
 
             const auto boundScopeIt = m_gpuForBoundScopeVars.find(&stmt);
             const MStringView preboundScopeVar = (boundScopeIt != m_gpuForBoundScopeVars.end())
@@ -748,12 +752,14 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         return;
                     }
                 }
-                switch(adaptKind){
+                const b8 isView = adaptKind == GpuForArgAdaptKind::DualSpan || adaptKind == GpuForArgAdaptKind::DualBuffer;
+                const u8 accessKind = isView
+                    ? (arg->isMutArg ? GpuForArgAdaptKind::OwnedDualSpanWrite : GpuForArgAdaptKind::OwnedDualSpanRead)
+                    : adaptKind;
+                switch(accessKind){
                 case GpuForArgAdaptKind::BareThisValue:
                     out.append("(*this)");
                     return;
-                case GpuForArgAdaptKind::DualSpan:
-                case GpuForArgAdaptKind::DualBuffer:
                 case GpuForArgAdaptKind::DualTextureCube:
                 case GpuForArgAdaptKind::DualAccelStruct:
                     out.push_back('(');
@@ -761,15 +767,6 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     out.append(useCpuView ? ").cpu" : ").gpu");
                     return;
                 case GpuForArgAdaptKind::DualRawRead:
-                    out.push_back('(');
-                    emitArgExprOrRange(ai, *arg);
-                    out.append(useCpuView ? ").readOnlyCpu()" : ").readOnlyGpu()");
-                    return;
-                case GpuForArgAdaptKind::DualRawWrite:
-                    out.push_back('(');
-                    emitArgExprOrRange(ai, *arg);
-                    out.append(useCpuView ? ").cpu" : ").gpu");
-                    return;
                 case GpuForArgAdaptKind::OwnedDualSpanRead:
                 case GpuForArgAdaptKind::OwnedDualRawRead:
                 case GpuForArgAdaptKind::OwnedDualTextureRead:
@@ -784,10 +781,11 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         out.push_back(')');
                     }
                     return;
+                case GpuForArgAdaptKind::DualRawWrite:
                 case GpuForArgAdaptKind::OwnedDualSpanWrite:
                 case GpuForArgAdaptKind::OwnedDualRawWrite:
                 case GpuForArgAdaptKind::OwnedDualTextureWrite:{
-                    const b8 isSpanWrite = (adaptKind == GpuForArgAdaptKind::OwnedDualSpanWrite);
+                    const b8 isSpanWrite = (accessKind == GpuForArgAdaptKind::OwnedDualSpanWrite);
                     if(isSpanWrite && writeOnlyKind == GpuForWriteOnlyKind::CheckExtent1D){
                         out.push_back('[');
                         if(useCpuView)
@@ -799,7 +797,8 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                             out.append("acquireCpuWrite(");
                         else
                             out.append(stmt.gpuForUsesGraphPass ? "prepareGraphWrite(" : "acquireGpuWrite(").append(cmdVarName).append(", ");
-                        out.append("static_cast<::usize>(__adhd_gf_cnt_0) >= __adhd_d.gpuSpan().size()); }(");
+                        out.append("static_cast<::usize>(__adhd_gf_cnt_0) >= __adhd_d.");
+                        out.append(isView ? "size()); }(" : "gpuSpan().size()); }(");
                         emitArgExprOrRange(ai, *arg);
                         out.push_back(')');
                         return;
@@ -1168,18 +1167,8 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                 };
                 const auto emitIndirectArgsInDispatch = [&](){
                     out.append(", ");
-                    if(indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual)
+                    if(indirectAdapt)
                         out.append("__adhd_gf_ind_buf");
-                    else if(indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::Dual){
-                        out.push_back('(');
-                        emitExpr(out, *stmt.gpuForIndirectBuf);
-                        out.append(").gpu");
-                    }
-                    else if(indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::DualRaw){
-                        out.push_back('(');
-                        emitExpr(out, *stmt.gpuForIndirectBuf);
-                        out.append(").readOnlyGpu()");
-                    }
                     else if(stmt.gpuForIndirectBuf)
                         emitExpr(out, *stmt.gpuForIndirectBuf);
                     out.append(", static_cast<::u32>(");
@@ -1192,7 +1181,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
 
                 const b8 needsInnerCmdScope = stmt.gpuForUsesGraphPass
                     || hasAnyCmdAdaptedArg
-                    || indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual;
+                    || indirectAdapt;
                 if(needsInnerCmdScope){
                     emitIndent(out, callIndent);
                     if(!stmt.gpuForUsesGraphPass && !stmt.gpuForIsIndirect){
@@ -1207,7 +1196,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                         emitGpuCmdTarget();
                         out.append(");\r\n");
                     }
-                    if(indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual && stmt.gpuForIndirectBuf){
+                    if(indirectAdapt && stmt.gpuForIndirectBuf){
                         emitIndent(out, callIndent + 1u);
                         out.append("decltype(auto) __adhd_gf_ind_buf = (");
                         emitExpr(out, *stmt.gpuForIndirectBuf);
@@ -1462,12 +1451,7 @@ void SourceEmitter::emitStmt(MString& out, const Stmt& stmt, const u32 indent)co
                     const u8 adaptKind = ai < stmt.gpuForArgAdaptKind.size()
                         ? stmt.gpuForArgAdaptKind[ai]
                         : GpuForArgAdaptKind::None;
-                    if(adaptKind == GpuForArgAdaptKind::OwnedDualSpanRead
-                        || adaptKind == GpuForArgAdaptKind::OwnedDualSpanWrite
-                        || adaptKind == GpuForArgAdaptKind::OwnedDualRawRead
-                        || adaptKind == GpuForArgAdaptKind::OwnedDualRawWrite
-                        || adaptKind == GpuForArgAdaptKind::OwnedDualTextureRead
-                        || adaptKind == GpuForArgAdaptKind::OwnedDualTextureWrite){
+                    if(isDualResource(adaptKind)){
                         out.append(" && !::AdhdIsGpuDirty(");
                         emitArgExprOrRange(ai, *arg);
                         out.push_back(')');

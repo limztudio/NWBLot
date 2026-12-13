@@ -1730,6 +1730,20 @@ class Group2CpuGpuRuntimeRunner{
     }
 }
 
+b8 PrepareTestKernelCache(mut GpuKernelPipelineCache kernelCache, mut Device device, in CompiledTestShaderLibrary shaderLib){
+    if(!shaderLib.initialized() || !kernelCache.beginFrame() || !kernelCache.ensureBindingLayout())
+        return false;
+    const CompiledTestShaderLibraryView shaderLibView = shaderLib.view();
+    const BindingLayoutHandle pushLayout = kernelCache.pushBindingLayout();
+    kernelCache.setAutoAcquire(lambda[in shaderLibView, mut device, in pushLayout](in Name shaderId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
+        const ComputePipelineHandle pipe = shaderLibView.createBindlessComputePipeline(device, pushLayout, shaderId, includeAccelStruct);
+        if(!pipe.valid())
+            return MakeUnexpected(Failure());
+        return pipe;
+    });
+    return true;
+}
+
 void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
     CapturingLogger logger = CapturingLogger();
     const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -1741,19 +1755,8 @@ void VerifyGroup2CpuGpuScopeAndRuntimeTracking(){
         HeapStorage storage(Name("unit/ecs_graphics/group2_runtime"));
         {
             GpuKernelPipelineCache kernelCache(graphics);
-            ASSERT_TRUE(kernelCache.beginFrame());
-            ASSERT_TRUE(kernelCache.ensureBindingLayout());
-
             CompiledTestShaderLibrary shaderLib;
-            ASSERT_TRUE(shaderLib.initialized());
-            const CompiledTestShaderLibraryView shaderLibView = shaderLib.view();
-            const BindingLayoutHandle pushLayout = kernelCache.pushBindingLayout();
-            kernelCache.setAutoAcquire(lambda[in shaderLibView, mut device, in pushLayout](in Name shaderId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
-                const ComputePipelineHandle pipe = shaderLibView.createBindlessComputePipeline(device, pushLayout, shaderId, includeAccelStruct);
-                if(!pipe.valid())
-                    return MakeUnexpected(Failure());
-                return pipe;
-            });
+            ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
 
             // 1. Unified parallel <-> gpu_for DAG + indirect/range gpu_for + safe [cpu_threshold] on real GpuGraphComputeScope
             Array<u32, 4u> indInit(1u, 1u, 1u, 0u);
@@ -2041,19 +2044,8 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
         // 2. Direct & Graph GpuDispatchAuto CPU fast-path vs GPU fallback + gpu_for [cpu_threshold] resident write-back guard
         {
             GpuKernelPipelineCache kernelCache(graphics);
-            ASSERT_TRUE(kernelCache.beginFrame());
-            ASSERT_TRUE(kernelCache.ensureBindingLayout());
-
             CompiledTestShaderLibrary shaderLib;
-            ASSERT_TRUE(shaderLib.initialized());
-            const CompiledTestShaderLibraryView shaderLibView = shaderLib.view();
-            const BindingLayoutHandle pushLayout = kernelCache.pushBindingLayout();
-            kernelCache.setAutoAcquire(lambda[in shaderLibView, mut device, in pushLayout](in Name shaderId, in StringView variantName, in b8 includeAccelStruct, in ShaderLoadOptions loadOptions) -> Expected<ComputePipelineHandle>{
-                const ComputePipelineHandle pipe = shaderLibView.createBindlessComputePipeline(device, pushLayout, shaderId, includeAccelStruct);
-                if(!pipe.valid())
-                    return MakeUnexpected(Failure());
-                return pipe;
-            });
+            ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
 
             Array<u32, 4u> initA(1u, 2u, 3u, 4u);
             Expected<GpuOwnedDualBuffer<u32>> dualARes = CreateOwnedGpuDualBufferFromData<u32>(device, Span<u32>(initA), Name("unit/g4/dual_a"));
@@ -2104,7 +2096,8 @@ void VerifyGroup4RunCpuBindlessAndDispatchAutoRuntime(){
                 EXPECT_TRUE(dualB.acquireGpuBufferRead(kernelCtx).valid());
                 dualB.markGpuDirty();
                 EXPECT_TRUE(dualB.isGpuDirty());
-                const b8 okSmallDirty = GpuDispatchAuto(kernelCtx, Group4AutoAddKernel, 4u, dualB, 7u);
+                GpuDualSpan<u32> borrowedB = dualB.borrowSpan();
+                const b8 okSmallDirty = GpuDispatchAuto(kernelCtx, Group4AutoAddKernel, 4u, borrowedB, 7u);
                 EXPECT_TRUE(okSmallDirty);
                 EXPECT_EQ(dualB.readCpu()[0u], 10u);
             }
@@ -2186,4 +2179,171 @@ NWB_ADHD_GTEST(EcsGraphics, Group4RunCpuBindlessAndDispatchAutoRuntime, VerifyGr
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
+
+[gpu_kernel(4)]
+void BorrowedBufferStep(mut GpuSpan<u32> values, mut GpuBuffer<u32> totals, mut GpuRWRawBuffer raw){
+    const u32 i = GpuIndex();
+    values[i] = values[i] + 1u;
+    totals[i] = totals[i] + values[i];
+    raw.storeU32(i * 4u, raw.loadU32(i * 4u) + totals[i]);
+}
+
+void VerifyBorrowedDualCpuGpuTransitions(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        mut Device device = session.device();
+        CompiledTestShaderLibrary shaderLib;
+        GpuKernelPipelineCache kernelCache(graphics);
+        ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
+
+        Vector<u32> zeros(4u, 0u);
+        Vector<u8> bytes(16u, 0u);
+        Expected<GpuOwnedDualBuffer<u32>> valuesResult = CreateOwnedGpuDualBufferFromData<u32>(device, zeros, Name("unit.borrow.values"));
+        Expected<GpuOwnedDualBuffer<u32>> totalsResult = CreateOwnedGpuDualBufferFromData<u32>(device, zeros, Name("unit.borrow.totals"));
+        Expected<GpuOwnedDualRawBuffer> rawResult = CreateOwnedGpuDualRawBufferFromData(device, bytes, Name("unit.borrow.raw"));
+        ASSERT_TRUE(valuesResult.has_value() && totalsResult.has_value() && rawResult.has_value());
+        mut GpuOwnedDualBuffer<u32> valuesOwner = valuesResult.value();
+        mut GpuOwnedDualBuffer<u32> totalsOwner = totalsResult.value();
+        mut GpuOwnedDualRawBuffer rawOwner = rawResult.value();
+        {
+            GpuDualSpan<u32> values = valuesOwner.borrowSpan();
+            GpuDualBuffer<u32> totals = totalsOwner.borrowBuffer();
+            GpuDualRawBuffer raw = rawOwner.borrowRaw();
+            GpuDualSpan<u32> copiedValues = values;
+            GpuDualBuffer<u32> copiedTotals = totals;
+            GpuDualRawBuffer copiedRaw = raw;
+
+            GpuRunCpu(BorrowedBufferStep, 4u, values, totals, raw);
+            EXPECT_TRUE(valuesOwner.isCpuDirty() && totalsOwner.isCpuDirty() && rawOwner.isCpuDirty());
+            {
+                GpuGraphComputeScope scope(graphics, kernelCache, "unit.borrow.dispatch");
+                const Expected<GpuTaskId> task = GpuGraphDispatch(scope, BorrowedBufferStep, 4u, copiedValues, copiedTotals, copiedRaw);
+                ASSERT_TRUE(task.has_value());
+                ASSERT_TRUE(scope.executeAndSync());
+            }
+            EXPECT_TRUE(values.isGpuDirty() && totals.isGpuDirty() && raw.isGpuDirty());
+            GpuRunCpu(BorrowedBufferStep, 4u, values, totals, raw);
+            EXPECT_FALSE(copiedValues.isGpuDirty() || copiedTotals.isGpuDirty() || copiedRaw.isGpuDirty());
+            for(usize i = 0u; i < 4u; ++i){
+                EXPECT_EQ(valuesOwner.readCpu()[i], 3u);
+                EXPECT_EQ(totalsOwner.readCpu()[i], 6u);
+                EXPECT_EQ(rawOwner.readCpu()[i * 4u], 10u);
+            }
+        }
+        rawOwner.release(device.getDescriptorHeap());
+        totalsOwner.release(device.getDescriptorHeap());
+        valuesOwner.release(device.getDescriptorHeap());
+        kernelCache.reset();
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, BorrowedDualCpuGpuTransitions, VerifyBorrowedDualCpuGpuTransitions)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+
+[gpu_kernel(8)]
+void SharedIntegerParityKernel(mut GpuSpan<u64> rows, in i8 sign, in u8 tag, in i16 bias, in u16 mask){
+    const u32 base = GpuIndex() * 8u;
+    const u64 bits = rows[base];
+    rows[base] = bits + cast<u64>(cast<i32>(sign) + cast<i32>(tag) + cast<i32>(bias) + cast<i32>(mask));
+    rows[base + 1u] = ReverseBits(bits);
+    rows[base + 2u] = FloorLog2(bits);
+    rows[base + 3u] = cast<u64>(FloorLog2(cast<i64>(bits)));
+    rows[base + 4u] = cast<u64>(CountTrailingZeros(cast<i16>(bits)));
+    rows[base + 5u] = cast<u64>(CountSetBits(cast<i8>(bits)));
+    rows[base + 6u] = cast<u64>(ReverseBits(cast<u8>(bits)));
+    rows[base + 7u] = cast<u64>(FloorLog2(cast<i8>(bits)));
+}
+
+class SharedSpillRow{
+    public u32 value = 0u;
+    public i16 bias = 0;
+    public i8 delta = 0;
+    public u8 tag = 0u;
+}
+
+[gpu_kernel(8)]
+void SharedSpillParityKernel(in Array<SharedSpillRow, 15u> records, mut GpuSpan<i32> dst){
+    const u32 i = GpuIndex();
+    dst[i] = cast<i32>(records[i].value) + cast<i32>(records[i].bias) + cast<i32>(records[i].delta) + cast<i32>(records[i].tag);
+}
+
+void VerifySharedIntegerCpuGpuParity(){
+    CapturingLogger logger;
+    const LoggerRegistrationGuard loggerGuard = LoggerRegistrationGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    {
+        HeadlessGraphicsRuntimeFixture session;
+        ASSERT_TRUE(session.initialized());
+        mut GraphicsRuntime graphics = session.graphics();
+        mut Device device = session.device();
+        CompiledTestShaderLibrary shaderLib;
+        GpuKernelPipelineCache kernelCache(graphics);
+        ASSERT_TRUE(PrepareTestKernelCache(kernelCache, device, shaderLib));
+
+        const Array<u64, 17u> inputs(
+            0ull, 1ull, 2ull, 3ull, 255ull, 256ull, 1ull << 32u, 1ull << 63u, ~0ull, ~1ull,
+            0x1122334455667788ull, 0x8000800080008080ull, 1ull << 31u, 0x0000ffffffffffffull,
+            ~0xffffffffull, 0x7fffffffffffffffull, 0x8001ull
+        );
+        const u32 count = cast<u32>(inputs.size());
+        Vector<u64> cpu(count * 8u, 0ull);
+        Vector<u64> gpu(count * 8u, 0ull);
+        for(u32 i = 0u; i < count; ++i){
+            cpu[i * 8u] = inputs[i];
+            gpu[i * 8u] = inputs[i];
+        }
+        const i8 sign = -97;
+        const u8 tag = 201u;
+        const i16 bias = -30001;
+        const u16 mask = 50003u;
+        GpuRunCpu(SharedIntegerParityKernel, count, cpu, sign, tag, bias, mask);
+        {
+            GpuGraphComputeScope scope(graphics, kernelCache, "unit.shared_integer_parity");
+            const Expected<GpuTaskId> task = GpuGraphDispatch(scope, SharedIntegerParityKernel, count, gpu, sign, tag, bias, mask);
+            ASSERT_TRUE(task.has_value());
+            ASSERT_TRUE(scope.executeAndSync());
+        }
+        EXPECT_EQ(cpu[0u], 20106ull);
+        EXPECT_EQ(cpu[2u], ~0ull);
+        EXPECT_EQ(cpu[4u], 16ull);
+        for(usize i = 0u; i < cpu.size(); ++i)
+            EXPECT_EQ(gpu[i], cpu[i]);
+
+        Array<SharedSpillRow, 15u> records;
+        const u32 recordCount = cast<u32>(records.size());
+        for(u32 i = 0u; i < recordCount; ++i){
+            records[i].value = i * 1000u;
+            records[i].bias = cast<i16>(cast<i32>(i) - 30000);
+            records[i].delta = cast<i8>(cast<i32>(i) - 100);
+            records[i].tag = cast<u8>(255u - i);
+        }
+        Vector<i32> cpuSpill(recordCount, 0);
+        Vector<i32> gpuSpill(recordCount, 0);
+        GpuRunCpu(SharedSpillParityKernel, recordCount, records, cpuSpill);
+        {
+            GpuGraphComputeScope scope(graphics, kernelCache, "unit.shared_spill_parity");
+            const Expected<GpuTaskId> task = GpuGraphDispatch(scope, SharedSpillParityKernel, recordCount, records, gpuSpill);
+            ASSERT_TRUE(task.has_value());
+            ASSERT_TRUE(scope.executeAndSync());
+        }
+        for(u32 i = 0u; i < recordCount; ++i){
+            EXPECT_EQ(cpuSpill[i], cast<i32>(i) * 1001 - 29845);
+            EXPECT_EQ(gpuSpill[i], cpuSpill[i]);
+        }
+        kernelCache.reset();
+    }
+    EXPECT_EQ(logger.errorCount(), 0u);
+}
+
+NWB_ADHD_GTEST(EcsGraphics, SharedIntegerCpuGpuParity, VerifySharedIntegerCpuGpuParity)
+
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 

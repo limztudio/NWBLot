@@ -1369,7 +1369,27 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 paramMeta = Move(filtered);
             }
 
-            const auto classifyOwnedDualArg = [&](const MStringView baseName, const GpuPipelineMergedParam* const meta, b8& outReadOnly, b8& outWriteAll, MStringView& outFallbackSuffix) -> b8{
+            const auto isDualResource = [](const MStringView baseName)noexcept -> b8{
+                return BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
+                    || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName)
+                    || BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(baseName)
+                    || BuiltinTypeSemantics::IsGpuDualSpanTypeName(baseName)
+                    || BuiltinTypeSemantics::IsGpuDualBufferTypeName(baseName)
+                    || BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(baseName);
+            };
+            const auto classifyDualArg = [&](const MStringView baseName, const GpuPipelineMergedParam* const meta, b8& outReadOnly, b8& outWriteAll, MStringView& outFallbackSuffix) -> b8{
+                if(BuiltinTypeSemantics::IsGpuDualSpanTypeName(baseName) || BuiltinTypeSemantics::IsGpuDualBufferTypeName(baseName)){
+                    outReadOnly = !(meta && (meta->mode == ParamPassingMode::Out || meta->mode == ParamPassingMode::Mut));
+                    outWriteAll = (meta && meta->mode == ParamPassingMode::Out);
+                    outFallbackSuffix = ").gpu";
+                    return true;
+                }
+                if(BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(baseName)){
+                    outReadOnly = meta && meta->handleKind == GpuHandleKind::RawBuffer;
+                    outWriteAll = (meta && meta->mode == ParamPassingMode::Out);
+                    outFallbackSuffix = outReadOnly ? MStringView(").readOnlyGpu()") : MStringView(").gpu");
+                    return true;
+                }
                 if(BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)){
                     const b8 isOut = (meta && meta->mode == ParamPassingMode::Out);
                     const b8 isMut = (meta && meta->mode == ParamPassingMode::Mut);
@@ -1420,9 +1440,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                     return false;
                 const TypeRef* unw = m_symbols.unwrapTypeAlias(arg->cachedTypeRef);
                 const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : arg->cachedTypeRef->name);
-                if(BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
-                    || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName)
-                    || BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(baseName))
+                if(isDualResource(baseName))
                     return true;
                 if(classifyWriteBackStageKind(arg, paramIdx) != WriteBackStageKind::None)
                     return true;
@@ -1459,7 +1477,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 b8 isReadOnly = false;
                 b8 isOut = false;
                 MStringView unusedSuffix;
-                if(classifyOwnedDualArg(baseName, meta, isReadOnly, isOut, unusedSuffix)){
+                if(classifyDualArg(baseName, meta, isReadOnly, isOut, unusedSuffix)){
                     const b8 wantsBuffer = BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
                         && meta && meta->handleKind == GpuHandleKind::Buffer;
                     out.push_back('(');
@@ -1577,55 +1595,25 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 if(arg->cachedTypeRef){
                     const TypeRef* unw = m_symbols.unwrapTypeAlias(arg->cachedTypeRef);
                     const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : arg->cachedTypeRef->name);
-                    const auto emitOwnedDualFallback = [&](const b8 wantsReadOnly, const b8 isOut, const MStringView fallbackSuffix){
-                        out.push_back('(');
-                        emitArgOrCustom(*arg, customArgExpr);
-                        if(useCpuView){
-                            if(wantsReadOnly)
-                                out.append(").acquireCpuRead()");
-                            else
-                                out.append(isOut ? ").acquireCpuWrite(true)" : ").acquireCpuWrite(false)");
-                        }
-                        else{
-                            out.append(fallbackSuffix.data(), fallbackSuffix.size());
-                        }
-                    };
-                    if(BuiltinTypeSemantics::IsGpuDualSpanTypeName(baseName)
-                        || BuiltinTypeSemantics::IsGpuDualBufferTypeName(baseName)
-                        || BuiltinTypeSemantics::IsGpuDualTextureCubeTypeName(baseName)
+                    if(BuiltinTypeSemantics::IsGpuDualTextureCubeTypeName(baseName)
                         || BuiltinTypeSemantics::IsGpuDualAccelStructTypeName(baseName)){
                         out.push_back('(');
                         emitArgOrCustom(*arg, customArgExpr);
                         out.append(useCpuView ? ").cpu" : ").gpu");
                         return;
                     }
-                    if(BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)){
-                        const b8 isOut = (meta && meta->mode == ParamPassingMode::Out);
-                        const b8 isMut = (meta && meta->mode == ParamPassingMode::Mut);
-                        const b8 wantsBuffer = (meta && meta->handleKind == GpuHandleKind::Buffer);
-                        emitOwnedDualFallback(!isOut && !isMut, isOut, wantsBuffer ? MStringView(").gpuBufferHandle()") : MStringView(").gpuSpan()"));
-                        return;
-                    }
-                    if(BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(baseName)){
-                        const b8 wantsReadOnly = meta && meta->handleKind == GpuHandleKind::RawBuffer;
+                    b8 wantsReadOnly = false;
+                    b8 isOut = false;
+                    MStringView fallbackSuffix;
+                    if(classifyDualArg(baseName, meta, wantsReadOnly, isOut, fallbackSuffix)){
                         out.push_back('(');
                         emitArgOrCustom(*arg, customArgExpr);
-                        if(useCpuView)
-                            out.append(wantsReadOnly ? ").readOnlyCpu()" : ").cpu");
+                        if(!useCpuView)
+                            out.append(fallbackSuffix.data(), fallbackSuffix.size());
+                        else if(wantsReadOnly)
+                            out.append(").acquireCpuRead()");
                         else
-                            out.append(wantsReadOnly ? ").readOnlyGpu()" : ").gpu");
-                        return;
-                    }
-                    if(BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName)){
-                        const b8 wantsReadOnly = meta && meta->handleKind == GpuHandleKind::RawBuffer;
-                        const b8 isOut = (meta && meta->mode == ParamPassingMode::Out);
-                        emitOwnedDualFallback(wantsReadOnly, isOut, wantsReadOnly ? MStringView(").readOnlyGpuRaw()") : MStringView(").gpuRaw()"));
-                        return;
-                    }
-                    if(BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(baseName)){
-                        const b8 wantsReadOnly = !(meta && BuiltinTypeSemantics::IsGpuWritableHandleKind(meta->handleKind));
-                        const b8 isOut = (meta && meta->mode == ParamPassingMode::Out);
-                        emitOwnedDualFallback(wantsReadOnly, isOut, wantsReadOnly ? MStringView(").gpuSrv()") : MStringView(").gpuUav()"));
+                            out.append(isOut ? ").acquireCpuWrite(true)" : ").acquireCpuWrite(false)");
                         return;
                     }
                 }
@@ -1807,9 +1795,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         continue;
                     const TypeRef* unw = m_symbols.unwrapTypeAlias(rawArg->cachedTypeRef);
                     const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : rawArg->cachedTypeRef->name);
-                    if(BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
-                        || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName)
-                        || BuiltinTypeSemantics::IsGpuOwnedDualTextureTypeName(baseName)){
+                    if(isDualResource(baseName)){
                         out.append(" && !::AdhdIsGpuDirty(").append(boundName).push_back(')');
                     }
                     else if(baseName == "Span" || baseName == "Vector" || baseName == "Array" || baseName == "FixedVector"){
@@ -2009,9 +1995,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             }
 
             const Expr* const indirectArg = (isIndirect && argStartCursor < expr.arguments.size()) ? expr.arguments[argStartCursor] : nullptr;
-            const SourceEmitter::IndirectBufferAdaptKind::Enum indirectAdapt = (!isCpuRunKind && cmdExpr != nullptr)
-                ? classifyIndirectBufferAdaptKind(indirectArg)
-                : SourceEmitter::IndirectBufferAdaptKind::None;
+            const b8 indirectAdapt = !isCpuRunKind && cmdExpr != nullptr && isDualIndirectBuffer(indirectArg);
 
             b8 hasCmdAdaptedArgs = false;
             b8 hasWriteBackArgs = false;
@@ -2023,7 +2007,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                         hasWriteBackArgs = true;
                 }
             }
-            const b8 hasAnyAdaptation = hasCmdAdaptedArgs || (indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual);
+            const b8 hasAnyAdaptation = hasCmdAdaptedArgs || indirectAdapt;
             const b8 isDraw = kindDesc.isPipelineOnlyLaunch && !kindDesc.isMeshLaunch && !kindDesc.isRayLaunch;
             const usize workAxisCount = hasAnyAdaptation && !expr.isGpuGraphLaunch && !isIndirect
                 ? (isDraw ? 2u : typedCastArgCount) : 0u;
@@ -2033,7 +2017,7 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
                 out.append("); ");
                 if(workAxisCount > 0u)
                     emitLaunchCounts(workAxisCount);
-                if(indirectAdapt == SourceEmitter::IndirectBufferAdaptKind::OwnedDual && indirectArg){
+                if(indirectAdapt && indirectArg){
                     out.append("decltype(auto) __adhd_ind_buf = (");
                     emitExpr(out, *indirectArg);
                     out.append(expr.isGpuGraphLaunch ? ").prepareGraphRead(__adhd_cmd); " : ").acquireGpuRead(__adhd_cmd); ");
@@ -2109,18 +2093,8 @@ void SourceEmitter::emitExprImpl(MString& out, const Expr& expr, const b8 omitOu
             if(isIndirect){
                 if(argCursor < expr.arguments.size() && expr.arguments[argCursor]){
                     comma();
-                    if(indirectAdapt == IndirectBufferAdaptKind::OwnedDual)
+                    if(indirectAdapt)
                         out.append("__adhd_ind_buf");
-                    else if(indirectAdapt == IndirectBufferAdaptKind::Dual){
-                        out.push_back('(');
-                        emitExpr(out, *expr.arguments[argCursor]);
-                        out.append(").gpu");
-                    }
-                    else if(indirectAdapt == IndirectBufferAdaptKind::DualRaw){
-                        out.push_back('(');
-                        emitExpr(out, *expr.arguments[argCursor]);
-                        out.append(").readOnlyGpu()");
-                    }
                     else
                         emitExpr(out, *expr.arguments[argCursor]);
                 }

@@ -1055,8 +1055,9 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
     EXPECT_NE(src.find("__adhd_gf_cnt_0"), usize.max);
     EXPECT_NE(src.find("__adhd_gf_total"), usize.max);
     EXPECT_NE(src.find("GpuKernel::RunCpuWith("), usize.max);
-    EXPECT_NE(src.find(").cpu"), usize.max);
-    EXPECT_NE(src.find(").gpu"), usize.max);
+    EXPECT_NE(src.find("!::AdhdIsGpuDirty(__adhd_gf_raw_1)"), usize.max);
+    EXPECT_NE(src.find("(__adhd_gf_raw_1).acquireCpuWrite(false)"), usize.max);
+    EXPECT_NE(src.find("(__adhd_gf_raw_1).acquireGpuWrite(__adhd_gf_cmd, false)"), usize.max);
     EXPECT_NE(src.find("HlComputePipe::RunCpu("), usize.max);
     EXPECT_NE(src.find("HlComputePipe::RunCpuWith("), usize.max);
     EXPECT_NE(src.find("HlMeshIndirectPipe::DispatchMeshIndirect("), usize.max);
@@ -1188,12 +1189,14 @@ void VerifyAdhdCompiler_HighLeverageGaps(){
     {
         CompilerOptions graphDualOpts;
         graphDualOpts.virtualFilePath = "impl/hl/graph_dual_coherence.adhd";
-        graphDualOpts.source = "class MockDualGraphPass{\r\n    public u32 submit<BindingsT, LaunchFnT>(in BindingsT b, in StringView v, in LaunchFnT fn){ return 1u; }\r\n}\r\nclass GpuOwnedDualBuffer<T>{\r\n    public GpuSpan<T> prepareGraphRead(mut MockDualGraphPass pass)const{ return this.m_gpu; }\r\n    public mut GpuSpan<T> prepareGraphWrite(mut MockDualGraphPass pass, in b8 overwriteAll){ return this.m_gpu; }\r\n    public GpuSpan<T> gpuSpan()const{ return this.m_gpu; }\r\n    private GpuSpan<T> m_gpu;\r\n}\r\n[gpu_pipeline]\r\nclass GraphDualPipe{\r\n    [numthreads(4, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, in GpuSpan<u32> src, out GpuSpan<u32> dst){\r\n        dst[tid.x] = src[tid.x] + 1u;\r\n    }\r\n}\r\nu32 LaunchGraphDual(mut MockDualGraphPass pass, in GpuOwnedDualBuffer<u32> dualIn, mut GpuOwnedDualBuffer<u32> dualOut){\r\n    return GpuGraphDispatchGroups(pass, GraphDualPipe, 1u, 1u, 1u, dualIn, dualOut);\r\n}\r\n";
+        graphDualOpts.source = "class MockDualGraphPass{\r\n    public u32 submit<BindingsT, LaunchFnT>(in BindingsT b, in StringView v, in LaunchFnT fn){ return 1u; }\r\n}\r\nclass GpuOwnedDualBuffer<T>{\r\n    public GpuSpan<T> prepareGraphRead(mut MockDualGraphPass pass)const{ return this.m_gpu; }\r\n    public mut GpuSpan<T> prepareGraphWrite(mut MockDualGraphPass pass, in b8 overwriteAll){ return this.m_gpu; }\r\n    public GpuSpan<T> gpuSpan()const{ return this.m_gpu; }\r\n    private GpuSpan<T> m_gpu;\r\n}\r\n[gpu_pipeline]\r\nclass GraphDualPipe{\r\n    [numthreads(4, 1, 1)]\r\n    public void compute([semantic(\"SV_DispatchThreadID\")] in u32x3u tid, in GpuSpan<u32> src, out GpuSpan<u32> dst){\r\n        dst[tid.x] = src[tid.x] + 1u;\r\n    }\r\n}\r\nu32 LaunchGraphDual(mut MockDualGraphPass pass, in GpuOwnedDualBuffer<u32> dualIn, mut GpuOwnedDualBuffer<u32> dualOut){\r\n    return GpuGraphDispatchGroups(pass, GraphDualPipe, 1u, 1u, 1u, dualIn, dualOut);\r\n}\r\nu32 LaunchGraphBorrowed(mut MockDualGraphPass pass, in GpuDualSpan<u32> borrowedIn, mut GpuDualSpan<u32> borrowedOut){\r\n    return GpuGraphDispatchGroups(pass, GraphDualPipe, 1u, 1u, 1u, borrowedIn, borrowedOut);\r\n}\r\n";
         CompileResult graphDualRes(arena.arena);
         ASSERT_TRUE(CompileOptionsResult(graphDualOpts, arena.arena, graphDualRes));
         const StringView graphHdr = GeneratedHeaderView(graphDualRes);
         EXPECT_NE(graphHdr.find("prepareGraphRead(__adhd_cmd)"), usize.max);
         EXPECT_NE(graphHdr.find("prepareGraphWrite(__adhd_cmd, true)"), usize.max);
+        EXPECT_NE(graphHdr.find("(borrowedIn).prepareGraphRead(__adhd_cmd)"), usize.max);
+        EXPECT_NE(graphHdr.find("(borrowedOut).prepareGraphWrite(__adhd_cmd, true)"), usize.max);
         EXPECT_NE(graphHdr.find("GraphDualPipe::GraphDispatchGroups(__adhd_cmd,"), usize.max);
     }
 
@@ -1899,6 +1902,20 @@ void VerifyAdhdCompiler_Wave1AAbiSerializeReflectAndOperators(){
         const StringView header = GeneratedHeaderView(result);
         EXPECT_NE(header.find("s_ParamsByteSize = 16u;"), usize.max);
         EXPECT_NE(header.find("alignas(8) PackedWord word{};"), usize.max);
+    }
+
+    {
+        CompilerOptions narrow;
+        narrow.virtualFilePath = "impl/w1a/narrow_spill.adhd";
+        narrow.source = "class PackedDelta{ public u32 key = 0u; public i8 delta = 0; }\r\n[gpu_kernel(1)] void Fits(in Array<PackedDelta, 14> rows, mut GpuSpan<i32> dst){ dst[0u] = cast<i32>(rows[13u].delta); }\r\n[gpu_kernel(1)] void Spills(in Array<PackedDelta, 15> rows, mut GpuSpan<i32> dst){ dst[0u] = cast<i32>(rows[14u].delta); }\r\n";
+        CompileResult result(arena.arena);
+        ASSERT_TRUE(CompileOptionsResult(narrow, arena.arena, result));
+        const StringView slang = GeneratedSlangView(result);
+        EXPECT_NE(slang.find("struct __AdhdWords_Fits{ uint words[32];"), usize.max);
+        EXPECT_NE(slang.find("result.rows[i0].delta, uint8_t(__adhd_bits_Fits(8u + i0 * 8u))"), usize.max);
+        EXPECT_NE(slang.find("ConstantBuffer<__AdhdSpill_Spills,"), usize.max);
+        EXPECT_NE(slang.find("result.rows[i0].delta, uint8_t(__adhd_bits_Spills(8u + i0 * 8u))"), usize.max);
+        EXPECT_EQ(slang.find("Load<__AdhdParams_Spills>"), usize.max);
     }
 
     {
@@ -4004,7 +4021,7 @@ void VerifyAdhdCompiler_Group2ResourceTrackingAndAliasing(){
     EXPECT_NE(hdr.find("stageWriteBackSpan<u32>(::Span<u32>(__adhd_c.data(), __adhd_c.size()), true)"), usize.max);
     EXPECT_NE(hdr.find("stageWriteBackSpan<u32>(::Span<u32>(__adhd_c.data(), __adhd_c.size()), false)"), usize.max);
     EXPECT_NE(hdr.find("dualRawInd).acquireGpuRead(__adhd_cmd)"), usize.max);
-    EXPECT_NE(hdr.find("dualRawView).readOnlyGpu()"), usize.max);
+    EXPECT_NE(hdr.find("dualRawView).prepareGraphRead(__adhd_cmd)"), usize.max);
 
     // Aliased in+in is allowed even without mut/out params
     {

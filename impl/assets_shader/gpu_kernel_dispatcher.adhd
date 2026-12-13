@@ -3955,7 +3955,8 @@ b8 SyncOwnedDualCpuFromGpuImpl<T>(
             return false;
         const usize expectedCount = cpuData.size();
         if(sync.constReadCacheValid && sync.constReadCache.size() == expectedCount){
-            cpuData = sync.constReadCache;
+            for(usize i = 0u; i < expectedCount; ++i)
+                cpuData[i] = sync.constReadCache[i];
             sync.resetSyncTrackingLocked();
             return true;
         }
@@ -4583,6 +4584,16 @@ void ReleaseOwnedDualSyncAndStateImpl<T>(
     cpuData.clear();
 }
 
+[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualSpan")]
+extern GpuDualSpan<T> BorrowGpuDualSpan<T>(mut GpuOwnedDualBuffer<T> owner);
+
+[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualBuffer")]
+extern GpuDualBuffer<T> BorrowGpuDualBuffer<T>(mut GpuOwnedDualBuffer<T> owner);
+
+[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualRawBuffer")]
+extern GpuDualRawBuffer BorrowGpuDualRawBuffer(mut GpuOwnedDualRawBuffer owner);
+
+
 class GpuOwnedDualBuffer<T>{
     public Vector<T> cpuData;
     public GpuOwnedBuffer<GpuSpan<T>> gpuBuffer;
@@ -4719,6 +4730,14 @@ class GpuOwnedDualBuffer<T>{
 
     public b8 applyCompletedGpuToCpuReadback(mut Device device, mut GpuReadbackHandle<T> readbackHandle){
         return ApplyCompletedOwnedDualReadbackImpl<T>(this.valid(), device, this.cpuData, this.m_syncState, readbackHandle);
+    }
+
+    public GpuDualSpan<T> borrowSpan(){
+        return BorrowGpuDualSpan<T>(this);
+    }
+
+    public GpuDualBuffer<T> borrowBuffer(){
+        return BorrowGpuDualBuffer<T>(this);
     }
 
     public in GpuSpan<T> gpuSpan()const{
@@ -5020,6 +5039,10 @@ class GpuOwnedDualRawBuffer{
 
     public b8 applyCompletedGpuToCpuReadback(mut Device device, mut GpuReadbackHandle<u8> readbackHandle){
         return ApplyCompletedOwnedDualReadbackImpl<u8>(this.valid(), device, this.cpuData, this.m_syncState, readbackHandle);
+    }
+
+    public GpuDualRawBuffer borrowRaw(){
+        return BorrowGpuDualRawBuffer(this);
     }
 
     public in GpuRWRawBuffer gpuRaw()const{

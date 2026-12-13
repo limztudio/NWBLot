@@ -133,21 +133,13 @@ public:
             return "resolveTextureCubeArray<";
         return "resolveTexture2D<";
     }
-    struct IndirectBufferAdaptKind final{
-        enum Enum : u8{
-            None = 0u,
-            Dual = 1u,
-            DualRaw = 2u,
-            OwnedDual = 3u,
-        };
-    };
     struct ActiveGpuComputeScopeEntry final{
         const Stmt* localDecl = nullptr;
         const FieldDecl* fieldDecl = nullptr;
         MStringView paramName;
         MString boundVarName;
     };
-    [[nodiscard]] IndirectBufferAdaptKind::Enum classifyIndirectBufferAdaptKind(const Expr* ibArg)const noexcept;
+    [[nodiscard]] b8 isDualIndirectBuffer(const Expr* ibArg)const noexcept;
     void emitCpuBindlessHandleResolveCpp(
         MString& out,
         const TypeRef& handleType,

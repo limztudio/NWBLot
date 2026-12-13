@@ -105,7 +105,7 @@ inline constexpr Array<BuiltinMemberMethodInfo, 79> s_BuiltinMemberMethods = {{
         { .methodName = "tryGet", .returnTypeName = "b8", .returnRule = BuiltinMemberReturnRule::FixedType },
 }};
 
-inline constexpr Array<BuiltinReceiverMethodInfo, 682> s_BuiltinReceiverMethods = {{
+inline constexpr Array<BuiltinReceiverMethodInfo, 685> s_BuiltinReceiverMethods = {{
         { .receiverTypeName = "GpuSpan", .methodName = "size", .returnTypeName = "u32" },
         { .receiverTypeName = "GpuSpan", .methodName = "empty", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuSpan", .methodName = "valid", .returnTypeName = "b8" },
@@ -113,10 +113,12 @@ inline constexpr Array<BuiltinReceiverMethodInfo, 682> s_BuiltinReceiverMethods 
         { .receiverTypeName = "GpuDualSpan", .methodName = "empty", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualSpan", .methodName = "validGpu", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualSpan", .methodName = "validCpu", .returnTypeName = "b8" },
+        { .receiverTypeName = "GpuDualSpan", .methodName = "isGpuDirty", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualBuffer", .methodName = "size", .returnTypeName = "u32" },
         { .receiverTypeName = "GpuDualBuffer", .methodName = "empty", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualBuffer", .methodName = "validGpu", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualBuffer", .methodName = "validCpu", .returnTypeName = "b8" },
+        { .receiverTypeName = "GpuDualBuffer", .methodName = "isGpuDirty", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualTextureCube", .methodName = "validGpu", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualTextureCube", .methodName = "validCpu", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuCpuAccelStruct", .methodName = "valid", .returnTypeName = "b8" },
@@ -129,6 +131,7 @@ inline constexpr Array<BuiltinReceiverMethodInfo, 682> s_BuiltinReceiverMethods 
         { .receiverTypeName = "GpuDualRawBuffer", .methodName = "empty", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualRawBuffer", .methodName = "validGpu", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualRawBuffer", .methodName = "validCpu", .returnTypeName = "b8" },
+        { .receiverTypeName = "GpuDualRawBuffer", .methodName = "isGpuDirty", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualCoherenceState", .methodName = "isSynced", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualCoherenceState", .methodName = "isCpuAhead", .returnTypeName = "b8" },
         { .receiverTypeName = "GpuDualCoherenceState", .methodName = "isGpuAhead", .returnTypeName = "b8" },

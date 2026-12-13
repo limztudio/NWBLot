@@ -86,7 +86,7 @@ struct GpuSpan{
 };
 
 
-template<typename GpuHandleT, typename T>
+template<typename GpuHandleT, typename T, typename ReadHandleT = GpuHandleT>
 struct GpuDualResourceBase{
     GpuHandleT gpu{};
     Span<T> cpu{};
@@ -108,8 +108,105 @@ struct GpuDualResourceBase{
         , cpu(inCpuContainer.data(), inCpuContainer.size())
     {}
 
+    template<typename OwnerT>
+    requires requires(OwnerT& owner){ owner.cpuData.data(); owner.cpuData.size(); owner.isGpuDirty(); }
+    GpuDualResourceBase(const GpuHandleT inGpu, OwnerT& owner)noexcept
+        : gpu(inGpu)
+        , cpu(owner.cpuData.data(), owner.cpuData.size())
+        , m_owner(&owner)
+        , m_ops(&s_ops<OwnerT>)
+    {}
+
     [[nodiscard]] constexpr b8 validGpu()const noexcept{ return gpu.valid(); }
     [[nodiscard]] constexpr b8 validCpu()const noexcept{ return cpu.data() != nullptr; }
+    [[nodiscard]] b8 isGpuDirty()const noexcept{ return m_ops && m_ops->isGpuDirty(m_owner); }
+
+    [[nodiscard]] constexpr Span<const T> acquireCpuRead()const{
+        return m_ops ? m_ops->read(m_owner) : Span<const T>(cpu.data(), cpu.size());
+    }
+    [[nodiscard]] Span<T> acquireCpuWrite(const b8 overwriteAll)const{
+        return m_ops ? m_ops->write(m_owner, overwriteAll) : cpu;
+    }
+
+    [[nodiscard]] const T& operator[](const usize index)const{ return acquireCpuRead()[index]; }
+    [[nodiscard]] T& operator[](const usize index){ return acquireCpuWrite(false)[index]; }
+
+    template<typename CmdT>
+    [[nodiscard]] ReadHandleT acquireGpuRead(CmdT& cmd)const{
+        return prepare<false, false>(cmd, false);
+    }
+    template<typename CmdT>
+    [[nodiscard]] GpuHandleT acquireGpuWrite(CmdT& cmd, const b8 overwriteAll)const{
+        return prepare<false, true>(cmd, overwriteAll);
+    }
+    template<typename PassT>
+    [[nodiscard]] ReadHandleT prepareGraphRead(PassT& pass)const{
+        return prepare<true, false>(pass, false);
+    }
+    template<typename PassT>
+    [[nodiscard]] GpuHandleT prepareGraphWrite(PassT& pass, const b8 overwriteAll)const{
+        return prepare<true, true>(pass, overwriteAll);
+    }
+
+    template<typename OwnerT>
+    [[nodiscard]] OwnerT& ownerAs()const noexcept{
+        if(m_ops != &s_ops<OwnerT>)
+            TerminateInvariant();
+        return *static_cast<OwnerT*>(m_owner);
+    }
+
+private:
+    struct OwnerOps{
+        b8 (*isGpuDirty)(void*);
+        Span<const T> (*read)(void*);
+        Span<T> (*write)(void*, b8);
+    };
+
+    template<typename OwnerT>
+    inline static constexpr OwnerOps s_ops{
+        [](void* ptr){ return static_cast<OwnerT*>(ptr)->isGpuDirty(); },
+        [](void* ptr){
+            const auto& values = static_cast<OwnerT*>(ptr)->acquireCpuRead();
+            return Span<const T>(values.data(), values.size());
+        },
+        [](void* ptr, const b8 overwriteAll){
+            auto& values = static_cast<OwnerT*>(ptr)->acquireCpuWrite(overwriteAll);
+            return Span<T>(values.data(), values.size());
+        },
+    };
+
+    template<b8 Graph, b8 Write, typename CmdT>
+    [[nodiscard]] auto prepare(CmdT& cmd, const b8 overwriteAll)const{
+        using HandleT = std::conditional_t<Write, GpuHandleT, ReadHandleT>;
+        if(!m_ops){
+            if constexpr(std::is_same_v<HandleT, GpuHandleT>)
+                return gpu;
+            else
+                return HandleT(gpu.slot);
+        }
+        if constexpr(requires{ AdhdDualOwner(cmd, *this); }){
+            auto& owner = AdhdDualOwner(cmd, *this);
+            const auto acquired = [&](){
+                if constexpr(Graph && Write)
+                    return owner.prepareGraphWrite(cmd, overwriteAll);
+                else if constexpr(Graph)
+                    return owner.prepareGraphRead(cmd);
+                else if constexpr(Write)
+                    return owner.acquireGpuWrite(cmd, overwriteAll);
+                else
+                    return owner.acquireGpuRead(cmd);
+            }();
+            if constexpr(std::is_same_v<HandleT, GpuBuffer<T>>)
+                return HandleT(acquired.slot);
+            else
+                return acquired;
+        }
+        else
+            TerminateInvariant();
+    }
+
+    void* m_owner = nullptr;
+    const OwnerOps* m_ops = nullptr;
 };
 
 
@@ -377,36 +474,17 @@ struct GpuAccelStruct : GpuSlotHandle{
 };
 
 
-struct GpuDualRawBuffer{
-    GpuRWRawBuffer gpu{};
-    Span<u8> cpu{};
-
-
-    constexpr GpuDualRawBuffer()noexcept = default;
-    constexpr GpuDualRawBuffer(const GpuRWRawBuffer inGpu, const Span<u8> inCpu)noexcept
-        : gpu(inGpu)
-        , cpu(inCpu)
-    {}
-    constexpr GpuDualRawBuffer(const GpuRWRawBuffer inGpu, u8* const inCpuData, const usize inCpuSize)noexcept
-        : gpu(inGpu)
-        , cpu(inCpuData, inCpuSize)
-    {}
-    template<typename ContainerT>
-    requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<u8>>)
-        && requires(ContainerT& c){ Span<u8>(c.data(), c.size()); }
-    constexpr GpuDualRawBuffer(const GpuRWRawBuffer inGpu, ContainerT& inCpuContainer)noexcept
-        : gpu(inGpu)
-        , cpu(inCpuContainer.data(), inCpuContainer.size())
-    {}
+struct GpuDualRawBuffer : GpuDualResourceBase<GpuRWRawBuffer, u8, GpuRawBuffer>{
+    using GpuDualResourceBase<GpuRWRawBuffer, u8, GpuRawBuffer>::GpuDualResourceBase;
 
 
     [[nodiscard]] constexpr GpuRawBuffer readOnlyGpu()const noexcept{ return GpuRawBuffer(gpu.slot); }
-    [[nodiscard]] constexpr Span<const u8> readOnlyCpu()const noexcept{ return Span<const u8>(cpu.data(), cpu.size()); }
+    [[nodiscard]] constexpr Span<const u8> readOnlyCpu()const{ return acquireCpuRead(); }
     [[nodiscard]] constexpr u32 sizeBytes()const noexcept{ return static_cast<u32>(cpu.size()); }
     [[nodiscard]] constexpr b8 empty()const noexcept{ return cpu.empty() && !gpu.valid(); }
-    [[nodiscard]] constexpr b8 validGpu()const noexcept{ return gpu.valid(); }
-    [[nodiscard]] constexpr b8 validCpu()const noexcept{ return cpu.data() != nullptr; }
 };
+
+static_assert(sizeof(GpuDualSpan<u32>) == 48u && sizeof(GpuDualBuffer<u32>) == 40u && sizeof(GpuDualRawBuffer) == 40u);
 
 
 struct GpuDualCoherenceState{
@@ -1387,7 +1465,8 @@ namespace __hidden_gpu_span{
 
     [[nodiscard]] inline Span<u8> ResolveCpuRawSpan(const Span<u8> s)noexcept{ return s; }
     [[nodiscard]] inline Span<const u8> ResolveCpuRawSpan(const Span<const u8> s)noexcept{ return s; }
-    [[nodiscard]] inline Span<u8> ResolveCpuRawSpan(const GpuDualRawBuffer& b)noexcept{ return b.cpu; }
+    [[nodiscard]] inline Span<const u8> ResolveCpuRawSpan(const GpuDualRawBuffer& b){ return b.acquireCpuRead(); }
+    [[nodiscard]] inline Span<u8> ResolveCpuRawSpan(GpuDualRawBuffer& b){ return b.acquireCpuWrite(false); }
     template<typename ContainerT>
     requires (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<u8>>)
         && (!std::is_same_v<std::remove_cvref_t<ContainerT>, Span<const u8>>)
@@ -4915,7 +4994,7 @@ template<typename CmdT>
 
 template<typename DualT>
 [[nodiscard]] inline b8 AdhdIsGpuDirty(const DualT& dual)noexcept{
-    if constexpr(IsGpuNonOwnedDualView_V<std::remove_cvref_t<DualT>>){
+    if constexpr(IsGpuNonOwnedDualView_V<std::remove_cvref_t<DualT>> && !requires{ dual.isGpuDirty(); }){
         (void)dual;
         return false;
     }

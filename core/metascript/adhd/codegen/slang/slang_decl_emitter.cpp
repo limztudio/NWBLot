@@ -1680,11 +1680,224 @@ void EmitTypedTextureOrSamplerHandleDecl(
     }
 }
 
-void EmitPushConstantOrSpillBinding(
+class GpuParamWordEmitter final{
+public:
+    GpuParamWordEmitter(MString& out, const SymbolTable& symbols, const MStringView owner, const b8 spill)
+        : m_out(out)
+        , m_symbols(symbols)
+        , m_owner(owner)
+        , m_spill(spill)
+        , m_path(symbols.arena())
+        , m_indexOffset(symbols.arena())
+    {}
+
+    template<typename Params>
+    [[nodiscard]] b8 emitIfNeeded(const Params& params, const usize byteSize, const u8 countDims){
+        b8 needsWords = false;
+        for(const auto& p : params){
+            if(p.type && visit(*p.type, 0u, false)){
+                needsWords = true;
+                break;
+            }
+        }
+        if(!needsWords)
+            return false;
+
+        if(!m_spill){
+            m_out.append("struct __AdhdWords_").append(m_owner).append("{ uint words[");
+            AppendUnsignedDecimal(m_out, static_cast<u32>(byteSize / sizeof(u32)));
+            m_out.append("]; };\r\n[[vk::push_constant]] ConstantBuffer<__AdhdWords_").append(m_owner);
+            m_out.append(", ScalarDataLayout> __adhd_words_").append(m_owner).append(";\r\n");
+        }
+        m_out.append("uint __adhd_bits_").append(m_owner).append("(uint offset){\r\n    uint word = ");
+        if(m_spill){
+            m_out.append("__adhd_gpu_ro_buffers[NonUniformResourceIndex(__adhd_spill_").append(m_owner);
+            m_out.append(".__adhd_params_slot)].Load(__adhd_spill_").append(m_owner).append(".__adhd_params_byteOffset + (offset & ~3u))");
+        }
+        else
+            m_out.append("__adhd_words_").append(m_owner).append(".words[offset >> 2u]");
+        m_out.append(";\r\n    return word >> ((offset & 3u) * 8u);\r\n}\r\n");
+        m_out.append("void __adhd_unpack_").append(m_owner).append("<T, U>(out T field, U bits){ field = bit_cast<T>(bits); }\r\n");
+        m_out.append("__AdhdParams_").append(m_owner).append(" __adhd_decode_").append(m_owner).append("(){\r\n");
+        m_out.append("    __AdhdParams_").append(m_owner).append(" result;\r\n");
+        usize offset = 0u;
+        for(u8 axis = 0u; axis < countDims; ++axis){
+            m_path.assign("__adhd_count_");
+            m_path.push_back("xyz"[axis]);
+            emitValue(offset, sizeof(u32));
+            offset += sizeof(u32);
+        }
+        for(const auto& p : params){
+            if(!p.type)
+                continue;
+            usize size = 0u;
+            usize align = 1u;
+            if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(*p.type, m_symbols, GpuDataLayoutKind::Scalar, size, align))
+                continue;
+            offset = ::AlignUp(offset, align);
+            m_path.assign(p.name);
+            const GpuPushConstantFieldInfo info = ClassifyGpuPushConstantField(*p.type, m_symbols);
+            if(info.kind == GpuPushConstantKind::Span){
+                for(const MStringView suffix : { "_slot", "_count", "_byteOffset" }){
+                    m_path.resize(p.name.size());
+                    m_path.append(suffix);
+                    emitValue(offset, sizeof(u32));
+                    offset += sizeof(u32);
+                }
+                continue;
+            }
+            if(info.kind == GpuPushConstantKind::Ptr)
+                m_path.append("_addr");
+            else if(info.kind == GpuPushConstantKind::OpaqueHandle)
+                m_path.append("_slot");
+            visit(*p.type, offset, true);
+            offset += size;
+        }
+        m_out.append("    return result;\r\n}\r\n\r\n");
+        return true;
+    }
+
+private:
+    void emitWord(const usize offset){
+        m_out.append("__adhd_bits_").append(m_owner).push_back('(');
+        AppendUnsignedDecimal(m_out, static_cast<u32>(offset));
+        m_out.push_back('u');
+        m_out.append(m_indexOffset).push_back(')');
+    }
+
+    void emitValue(const usize offset, const usize size, const b8 isHalf = false){
+        m_out.append(m_arrayDepth * 4u, ' ');
+        if(isHalf){
+            m_out.append("    result.").append(m_path).append(" = bit_cast<half2>(");
+            emitWord(offset);
+            m_out.append(").x;\r\n");
+            return;
+        }
+        m_out.append("    __adhd_unpack_").append(m_owner).append("(result.").append(m_path).append(", ");
+        if(size < sizeof(u32)){
+            m_out.append(size == 1u ? "uint8_t(" : "uint16_t(");
+            emitWord(offset);
+            m_out.push_back(')');
+        }
+        else if(size == sizeof(u32))
+            emitWord(offset);
+        else{
+            m_out.append("uint[");
+            AppendUnsignedDecimal(m_out, static_cast<u32>(size / sizeof(u32)));
+            m_out.append("](");
+            for(usize i = 0u; i < size; i += sizeof(u32)){
+                if(i > 0u)
+                    m_out.append(", ");
+                emitWord(offset + i);
+            }
+            m_out.push_back(')');
+        }
+        m_out.append(");\r\n");
+    }
+
+    b8 visit(const TypeRef& type, const usize offset, const b8 emit){
+        const TypeRef* unwrapped = m_symbols.unwrapTypeAlias(&type);
+        const TypeRef& effective = unwrapped ? *unwrapped : type;
+        const MStringView name = m_symbols.resolveBaseTypeName(effective.name);
+        usize size = 0u;
+        usize align = 1u;
+        if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(effective, m_symbols, GpuDataLayoutKind::Scalar, size, align))
+            return false;
+        if(!emit && align < sizeof(u32))
+            return true;
+
+        const usize pathSize = m_path.size();
+        if(name == "Array"){
+            if(!emit)
+                return m_spill || visit(*effective.templateArgs[0].type, offset, false);
+            u64 count = 0u;
+            if(!TryEvaluateGpuHandleArrayExtent(effective.templateArgs[1], m_symbols, count))
+                return false;
+            MString index(m_symbols.arena());
+            index.push_back('i');
+            AppendUnsignedDecimal(index, m_arrayDepth);
+            m_out.append(++m_arrayDepth * 4u, ' ');
+            if(!m_spill)
+                m_out.append("[ForceUnroll] ");
+            m_out.append("for(uint ").append(index).append(" = 0u; ").append(index).append(" < ");
+            AppendUnsignedDecimal(m_out, static_cast<u32>(count));
+            m_out.append("u; ++").append(index).append("){\r\n");
+            m_path.push_back('[');
+            m_path.append(index).push_back(']');
+            const usize indexOffsetSize = m_indexOffset.size();
+            m_indexOffset.append(" + ").append(index).append(" * ");
+            AppendUnsignedDecimal(m_indexOffset, static_cast<u32>(size / count));
+            m_indexOffset.push_back('u');
+            visit(*effective.templateArgs[0].type, offset, true);
+            m_indexOffset.resize(indexOffsetSize);
+            m_path.resize(pathSize);
+            m_out.append(m_arrayDepth * 4u, ' ').append("}\r\n");
+            --m_arrayDepth;
+        }
+        else if(const ClassDecl* cls = m_symbols.findClass(name)){
+            const auto& fields = cls->templateParams.empty() && !cls->orderedFields.empty() ? cls->orderedFields : cls->fields;
+            usize next = offset;
+            for(const FieldDecl* field : fields){
+                if(!field || field->isStatic || !field->type)
+                    continue;
+                const TypeRef* ft = cls->templateParams.empty() ? field->type : m_symbols.substituteTypeParams(field->type, cls->templateParams, &effective);
+                if(!ft)
+                    continue;
+                if(!emit){
+                    if(visit(*ft, next, false))
+                        return true;
+                    continue;
+                }
+                usize fieldSize = 0u;
+                usize fieldAlign = 1u;
+                if(!GpuPartitionAnalyzer::ComputeGpuTypeLayout(*ft, m_symbols, GpuDataLayoutKind::Scalar, fieldSize, fieldAlign))
+                    continue;
+                next = ::AlignUp(next, fieldAlign);
+                m_path.push_back('.');
+                m_path.append(field->name);
+                visit(*ft, next, true);
+                m_path.resize(pathSize);
+                next += fieldSize;
+            }
+        }
+        else if(emit){
+            if(align < sizeof(u32) && size > align){
+                const BuiltinUnalignedVectorInfo* vector = FindBuiltinUnalignedVectorType(name);
+                const b8 halfLanes = (vector && vector->isHalfFloat) || name == "VectorHalf";
+                for(usize i = 0u; i < size / align; ++i){
+                    m_path.push_back('[');
+                    AppendUnsignedDecimal(m_path, static_cast<u32>(i));
+                    m_path.append("u]");
+                    emitValue(offset + i * align, align, halfLanes);
+                    m_path.resize(pathSize);
+                }
+            }
+            else
+                emitValue(offset, size, name == "f16");
+        }
+        return false;
+    }
+
+private:
+    MString& m_out;
+    const SymbolTable& m_symbols;
+    MStringView m_owner;
+    b8 m_spill;
+    MString m_path;
+    MString m_indexOffset;
+    u32 m_arrayDepth = 0u;
+};
+
+template<typename Params>
+[[nodiscard]] b8 EmitPushConstantOrSpillBinding(
     MString& out,
     const MStringView ownerName,
     const MStringView pcView,
-    const b8 useSpill
+    const b8 useSpill,
+    const SymbolTable& symbols,
+    const Params& params,
+    const usize byteSize,
+    const u8 countDims
 ){
     if(useSpill){
         out.append("struct __AdhdSpill_").append(ownerName);
@@ -1692,19 +1905,27 @@ void EmitPushConstantOrSpillBinding(
         out.append("[[vk::push_constant]] ConstantBuffer<__AdhdSpill_").append(ownerName);
         out.append(", ScalarDataLayout> __adhd_spill_").append(ownerName).append(";\r\n\r\n");
     }
-    else{
+    if(GpuParamWordEmitter(out, symbols, ownerName, useSpill).emitIfNeeded(params, byteSize, countDims))
+        return true;
+    if(!useSpill){
         out.append("[[vk::push_constant]] ConstantBuffer<__AdhdParams_").append(ownerName);
         out.append(", ScalarDataLayout> ").append(pcView).append(";\r\n\r\n");
     }
+    return false;
 }
 
-void EmitSpillParamsLoad(
+void EmitParamsLoad(
     MString& out,
     const MStringView ownerName,
-    const MStringView pcView
+    const MStringView pcView,
+    const b8 useWords
 ){
     out.append("    const __AdhdParams_").append(ownerName).push_back(' ');
     out.append(pcView.data(), pcView.size());
+    if(useWords){
+        out.append(" = __adhd_decode_").append(ownerName).append("();\r\n");
+        return;
+    }
     out.append(" = __adhd_gpu_ro_buffers[NonUniformResourceIndex(__adhd_spill_").append(ownerName);
     out.append(".__adhd_params_slot)].Load<__AdhdParams_").append(ownerName);
     out.append(">(__adhd_spill_").append(ownerName).append(".__adhd_params_byteOffset);\r\n");
@@ -4760,7 +4981,7 @@ void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, con
     const MStringView pcView(pcName.data(), pcName.size());
 
     out.append("};\r\n");
-    __hidden_adhd_slang_decl_emitter::EmitPushConstantOrSpillBinding(out, method.name, pcView, useSpill);
+    const b8 useWords = __hidden_adhd_slang_decl_emitter::EmitPushConstantOrSpillBinding(out, method.name, pcView, useSpill, m_symbols, method.params, paramsByteSize, method.gpuKernelDim);
 
     m_lineTracker.emitLine(out, method.span);
     out.append("void __adhd_kernel_");
@@ -4799,8 +5020,8 @@ void SlangDeclEmitter::emitGpuKernel(MString& out, const MethodDecl& method, con
     if((semMask & KernelSemanticBit::GroupIndex) != 0u)
         out.append(", uint __adhd_gidx : SV_GroupIndex");
     out.append("){\r\n");
-    if(useSpill)
-        __hidden_adhd_slang_decl_emitter::EmitSpillParamsLoad(out, method.name, pcView);
+    if(useSpill || useWords)
+        __hidden_adhd_slang_decl_emitter::EmitParamsLoad(out, method.name, pcView, useWords);
     if(method.isGpuForKernel || !GpuPartitionAnalyzer::CpuRunnerUsesGroupSync(method, m_symbols, nullptr)){
         out.append("    if(__adhd_tid.x >= __adhd_pc_");
         out.append(method.name.data(), method.name.size());
@@ -4966,6 +5187,7 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
 
     const usize paramsByteSize = mergedParams.empty() ? 0u : GpuPartitionAnalyzer::ComputeGpuPipelineParamsByteSize(pipeline, m_symbols, m_arena);
     const b8 useSpill = !mergedParams.empty() && (paramsByteSize > GpuPartitionAnalyzer::s_MaxGpuPushConstantBytes);
+    b8 useWords = false;
 
     if(!mergedParams.empty()){
         m_lineTracker.resetToGenerated(out);
@@ -4975,7 +5197,7 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
         for(const GpuPipelineMergedParam& mp : mergedParams)
             __hidden_adhd_slang_decl_emitter::EmitPushConstantField(out, m_typeEmitter, m_symbols, mp.type, mp.name, namespacePath, 1u, mp.mode, mp.isGloballyCoherent);
         out.append("};\r\n");
-        __hidden_adhd_slang_decl_emitter::EmitPushConstantOrSpillBinding(out, pipeline.name, pcView, useSpill);
+        useWords = __hidden_adhd_slang_decl_emitter::EmitPushConstantOrSpillBinding(out, pipeline.name, pcView, useSpill, m_symbols, mergedParams, paramsByteSize, 0u);
     }
 
     const MethodDecl* const patchConstMethod = GpuPartitionAnalyzer::FindGpuPipelinePatchConstantMethod(pipeline);
@@ -5150,8 +5372,8 @@ void SlangDeclEmitter::emitGpuPipelineEntrypoints(MString& out, const ClassDecl&
             }
         }
         out.append("{\r\n");
-        if(useSpill && hasPushParam)
-            __hidden_adhd_slang_decl_emitter::EmitSpillParamsLoad(out, pipeline.name, pcView);
+        if((useSpill || useWords) && hasPushParam)
+            __hidden_adhd_slang_decl_emitter::EmitParamsLoad(out, pipeline.name, pcView, useWords);
 
         for(usize pi = 0u; pi < method.params.size(); ++pi){
             if(method.params[pi].isShaderRecord || GpuPartitionAnalyzer::IsGpuPipelineStageIoParam(pipeline, method, pi, method.params[pi], m_symbols))

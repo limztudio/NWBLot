@@ -787,20 +787,16 @@ void SourceEmitter::emitParallelForIndexLambda(MString& out)const{
     }
 }
 
-SourceEmitter::IndirectBufferAdaptKind::Enum SourceEmitter::classifyIndirectBufferAdaptKind(const Expr* const ibArg)const noexcept{
+b8 SourceEmitter::isDualIndirectBuffer(const Expr* const ibArg)const noexcept{
     if(!ibArg || !ibArg->cachedTypeRef)
-        return IndirectBufferAdaptKind::None;
+        return false;
     const TypeRef* unw = m_symbols.unwrapTypeAlias(ibArg->cachedTypeRef);
     const MStringView baseName = m_symbols.resolveBaseTypeName(unw ? unw->name : ibArg->cachedTypeRef->name);
-    if(BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
-        || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName))
-        return IndirectBufferAdaptKind::OwnedDual;
-    if(BuiltinTypeSemantics::IsGpuDualSpanTypeName(baseName)
-        || BuiltinTypeSemantics::IsGpuDualBufferTypeName(baseName))
-        return IndirectBufferAdaptKind::Dual;
-    if(BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(baseName))
-        return IndirectBufferAdaptKind::DualRaw;
-    return IndirectBufferAdaptKind::None;
+    return BuiltinTypeSemantics::IsGpuOwnedDualBufferTypeName(baseName)
+        || BuiltinTypeSemantics::IsGpuOwnedDualRawBufferTypeName(baseName)
+        || BuiltinTypeSemantics::IsGpuDualSpanTypeName(baseName)
+        || BuiltinTypeSemantics::IsGpuDualBufferTypeName(baseName)
+        || BuiltinTypeSemantics::IsGpuDualRawBufferTypeName(baseName);
 }
 
 void SourceEmitter::emitCpuBindlessHandleResolveCpp(

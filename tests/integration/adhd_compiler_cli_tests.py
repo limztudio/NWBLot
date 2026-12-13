@@ -2955,7 +2955,14 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
 
     coh_adhd = src_root / "coherent_fx.adhd"
     coh_adhd.write_text(
-        "class MockCmdCoh{\r\n"
+        '[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualSpan")]\r\n'
+        "extern GpuDualSpan<T> BorrowGpuDualSpan<T>(mut GpuOwnedDualBuffer<T> owner);\r\n"
+        '[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualBuffer")]\r\n'
+        "extern GpuDualBuffer<T> BorrowGpuDualBuffer<T>(mut GpuOwnedDualBuffer<T> owner);\r\n"
+        '[cpp_header("<impl/assets_shader/gpu_dual_view.h>"), cpp_name("::NWB::Impl::ShaderAssetLoader::BorrowGpuDualRawBuffer")]\r\n'
+        "extern GpuDualRawBuffer BorrowGpuDualRawBuffer(mut GpuOwnedDualRawBuffer owner);\r\n"
+        "interface IGpuCommandListProvider{ b8 lastBindSucceeded()const; }\r\n"
+        "class MockCmdCoh : IGpuCommandListProvider{\r\n"
         "    public u32 syncCount = 0u;\r\n"
         "    public u32 dispatchCount = 0u;\r\n"
         "    public u32 uploadSpanCount = 0u;\r\n"
@@ -2963,7 +2970,7 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
         "    public u32 uploadRawCount = 0u;\r\n"
         "    public u32 uploadConstCount = 0u;\r\n"
         "    public void bindKernel(in Name id, in StringView v, in u32 requiredWaveSize){}\r\n"
-        "    public b8 lastBindSucceeded()const{ return true; }\r\n"
+        "    public b8 lastBindSucceeded()const override{ return true; }\r\n"
         "    public b8 hasCommandRecordingFailed()const{ return false; }\r\n"
         "    public void declareKernelResources<B>(in B b){}\r\n"
         "    public void setPushConstants<P>(in P p){}\r\n"
@@ -2986,6 +2993,12 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
         "    public mut Array<T, 4u> writeCpu(){ this.m_cpuDirty = true; return this.cpuData; }\r\n"
         "    public in Array<T, 4u> readCpu()const{ return this.cpuData; }\r\n"
         "    public in GpuSpan<T> gpuSpan()const{ return this.m_gpu; }\r\n"
+        "    public GpuBuffer<T> gpuBufferHandle()const{ return GpuBuffer<T>(this.m_gpu.slot); }\r\n"
+        "    public u32 readbacks = 0u;\r\n"
+        "    public in Array<T, 4u> acquireCpuRead(){\r\n"
+        "        if(this.m_gpuDirty){ ++this.readbacks; this.m_gpuDirty = false; }\r\n"
+        "        return this.cpuData;\r\n"
+        "    }\r\n"
         "    public in GpuSpan<T> acquireGpuRead(mut MockCmdCoh cmd){\r\n"
         "        if(this.m_cpuDirty){ cmd.syncCount = cmd.syncCount + 1u; this.m_cpuDirty = false; }\r\n"
         "        return this.m_gpu;\r\n"
@@ -3034,6 +3047,10 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
         "        return this.m_rw;\r\n"
         "    }\r\n"
         "    public in Array<u8, 16u> acquireCpuRead()const{ return this.cpuData; }\r\n"
+        "    public in Array<u8, 16u> acquireCpuRead(){\r\n"
+        "        if(this.m_gpuDirty){ this.cpuData[0u] = 9u; this.m_gpuDirty = false; }\r\n"
+        "        return this.cpuData;\r\n"
+        "    }\r\n"
         "    public mut Array<u8, 16u> acquireCpuWrite(in b8 overwriteAll){\r\n"
         "        if(overwriteAll){ this.m_gpuDirty = false; }\r\n"
         "        this.m_cpuDirty = true;\r\n"
@@ -3111,6 +3128,29 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
         "    }\r\n"
         "    if(cmd.dispatchCount != 2u || cmd.uploadSpanCount != 1u || cmd.syncCount != 2u){ return 12u; }\r\n"
         "    if(ownedOut.isCpuDirty() || !ownedOut.isGpuDirty()){ return 13u; }\r\n"
+        "    GpuDualSpan<u32> borrowed = BorrowGpuDualSpan<u32>(ownedOut);\r\n"
+        "    GpuDualSpan<u32> copied = borrowed;\r\n"
+        "    GpuDualBuffer<u32> buf = BorrowGpuDualBuffer<u32>(ownedIn);\r\n"
+        "    GpuDualRawBuffer raw = BorrowGpuDualRawBuffer(ownedRaw);\r\n"
+        "    if(!copied.isGpuDirty() || !raw.isGpuDirty() || buf.isGpuDirty()){ return 14u; }\r\n"
+        "    [numthreads(4, 1, 1), cpu_threshold(8u)]\r\n"
+        "    gpu_for(cmd, u32 i = 0u; i < 4u; ++i){ copied[i] = buf[i]; }\r\n"
+        "    if(cmd.dispatchCount != 3u || ownedOut.readbacks != 0u){ return 15u; }\r\n"
+        "    GpuOwnedDualBuffer<u32> dst;\r\n"
+        "    dst.init(14u);\r\n"
+        "    GpuDualSpan<u32> dstView = BorrowGpuDualSpan<u32>(dst);\r\n"
+        "    GpuOwnedDualRawBuffer rawDst;\r\n"
+        "    rawDst.init(15u);\r\n"
+        "    GpuDualRawBuffer dstRawView = BorrowGpuDualRawBuffer(rawDst);\r\n"
+        "    GpuRunCpu(CoherentComputePipe, 1u, 1u, 1u, copied, buf, raw, cfg, dstView, dstRawView);\r\n"
+        "    if(borrowed.isGpuDirty() || raw.isGpuDirty() || ownedOut.readbacks != 1u){ return 16u; }\r\n"
+        "    if(!dst.isCpuDirty() || !rawDst.isCpuDirty() || dst.cpuData[0u] != 222u || rawDst.cpuData[0u] != 222u){ return 17u; }\r\n"
+        "    GpuDispatchGroups(cmd, CoherentComputePipe, 1u, 1u, 1u, dstView, buf, raw, cfg, borrowed, dstRawView);\r\n"
+        "    if(cmd.dispatchCount != 4u || cmd.syncCount != 5u || dst.isCpuDirty()){ return 18u; }\r\n"
+        "    if(!copied.isGpuDirty() || !dstRawView.isGpuDirty()){ return 19u; }\r\n"
+        "    const GpuDualSpan<u32> hostRead = copied;\r\n"
+        "    buf[0u] = hostRead[0u] + 1u;\r\n"
+        "    if(ownedOut.readbacks != 2u || copied.isGpuDirty() || !ownedIn.isCpuDirty() || ownedIn.cpuData[0u] != 102u){ return 20u; }\r\n"
         "    return 0u;\r\n"
         "}\r\n",
         encoding="utf-8",
@@ -3119,7 +3159,7 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
     (out_dir / "impl").mkdir(parents=True, exist_ok=True)
     (out_dir / "impl" / "global.adhd.h").write_text("#pragma once\n", encoding="utf-8")
 
-    compile_res = run_adhd_compiler(compiler, ['--input', str(coh_adhd), '--output', str(out_dir), '--namespace', 'NWB::Impl::CohE2E', '--include-dir', str(src_root), '--cpp-include-dir', str(out_dir)], cwd=work)
+    compile_res = run_adhd_compiler(compiler, ['--input', str(coh_adhd), '--output', str(out_dir), '--namespace', 'NWB::Impl::ShaderAssetLoader', '--include-dir', str(src_root), '--cpp-include-dir', str(out_dir)], cwd=work)
     if compile_res.returncode != 0:
         raise AssertionError(f"compiling coherent_fx.adhd failed:\n{compile_res.stdout}\n{compile_res.stderr}")
 
@@ -3135,7 +3175,7 @@ def run_seamless_coherence_e2e_cli_tests(compiler: pathlib.Path, root: pathlib.P
             '#include "coherent_fx.adhd.h"\n'
             "#include <cassert>\n\n"
             "int main(){\n"
-            "    assert(NWB::Impl::CohE2E::RunCoherenceFlowE2E() == 0u);\n"
+            "    assert(NWB::Impl::ShaderAssetLoader::RunCoherenceFlowE2E() == 0u);\n"
             "    return 0;\n"
             "}\n",
             encoding="utf-8",
@@ -8108,8 +8148,19 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         "[gpu_pipeline]\r\n"
         "class RegNarrowPipe{\r\n"
         "    [numthreads(1, 1, 1)]\r\n"
-        "    public void compute(in i16 bias){ if(bias < 0){ return; } }\r\n"
+        "    public void compute(in i16 bias){ if(bias < 0){ GroupMemoryBarrier(); } }\r\n"
         "}\r\n\r\n"
+        "[gpu_kernel(1)]\r\n"
+        "void RegHalfOnly(in f16 bias, in f16x3 rgb, mut GpuSpan<f32> dst){ dst[0u] = cast<f32>(bias) + cast<f32>(rgb.y); }\r\n"
+        "class RegNarrowRow{ public u32 key = 0u; public i8 delta = 0; }\r\n"
+        "[gpu_kernel(1)]\r\n"
+        "void RegNarrowKernel(in i8 adjustment, in u8 tag, in i16 bias, in f16 gain, in u8x3 rgb, in Array<RegNarrowRow, 2> rows, mut GpuSpan<i32> dst){\r\n"
+        "    dst[0u] = cast<i32>(adjustment) + cast<i32>(tag) + cast<i32>(bias) + cast<i32>(gain) + cast<i32>(rgb.z) + cast<i32>(rows[1u].delta);\r\n"
+        "}\r\n\r\n"
+        "[gpu_kernel(1)]\r\n"
+        "void RegNarrowSpill(in Array<RegNarrowRow, 15> rows, mut GpuSpan<i32> dst){ dst[0u] = cast<i32>(rows[14u].delta); }\r\n"
+        "[gpu_kernel(1)]\r\n"
+        "void RegWideSpill(in Array<u32, 32> values, mut GpuSpan<u32> dst){ dst[0u] = values[31u]; }\r\n\r\n"
         "[serialize]\r\n"
         "class RegPackedWord{ public u64 bits = 0u; }\r\n"
         "[gpu_kernel(1)]\r\n"
@@ -8180,6 +8231,8 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
         ("compute", "RegBuiltinsE2E"),
         ("compute", "RegIntegerEdgesE2E"),
         ("compute", "RegNarrowPipe_compute"),
+        ("compute", "RegNarrowKernel"),
+        ("compute", "RegHalfOnly"),
         ("vertex", "RegWavesGfxPipe_vertex"),
         ("fragment", "RegWavesGfxPipe_fragment"),
         ("compute", "RegZeroCompPipe_compute"),
@@ -8197,6 +8250,23 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
             validate=True,
             label=entry,
         )
+
+    for entry in ("RegNarrowSpill", "RegWideSpill"):
+        compile_slang_spirv(compiler, slangi, "compute", entry, emit_directly=True, profile="spirv_1_5", extra_args=slangc_caps)
+    for entry in ("RegNarrowPipe_compute", "RegNarrowKernel", "RegNarrowSpill", "RegHalfOnly"):
+        asm_path, _ = compile_slang_spirv(
+            compiler, slangi, "compute", entry, target="spirv-asm",
+            out_path=shaders_out / f"{entry}.spvasm", emit_directly=True,
+            profile="spirv_1_5", extra_args=slangc_caps, cwd=shaders_out,
+        )
+        asm = asm_path.read_text(encoding="utf-8", errors="replace")
+        if entry == "RegHalfOnly" and "OpCapability Int16" in asm:
+            raise AssertionError(f"{entry} should require only float16 arithmetic for half parameters\n{asm}")
+        if "OpTypePointer PushConstant" not in asm or any(cap in asm for cap in (
+            "OpCapability StoragePushConstant", "OpCapability UniformAndStorageBuffer8BitAccess",
+            "OpCapability UniformAndStorageBuffer16BitAccess",
+        )):
+            raise AssertionError(f"{entry} must load narrow arguments from 32-bit storage\n{asm}")
 
     clang_exe = resolve_cxx_compiler()
     if clang_exe is not None:
@@ -8224,6 +8294,20 @@ def run_buckets1_to_3_regressions_e2e_cli_tests(compiler: pathlib.Path, root: pa
             "    const auto output = ::Span<::u64>(edges, 6u);\n"
             "    static_assert(sizeof(RegNarrowPipe::Params) == 4u);\n"
             "    assert(RegNarrowPipe::Pack(-15).bias == -15);\n"
+            "    using Narrow = RegNarrowKernelGpuKernel;\n"
+            "    static_assert(offsetof(Narrow::Params, bias) == 6u && offsetof(Narrow::Params, gain) == 8u);\n"
+            "    static_assert(offsetof(Narrow::Params, rgb) == 10u && offsetof(Narrow::Params, rows) == 16u);\n"
+            "    static_assert(sizeof(RegNarrowRow) == 8u && offsetof(Narrow::Params, dst_slot) == 32u);\n"
+            "    ::Array<RegNarrowRow, 2> rows{};\n"
+            "    rows[1].delta = -127;\n"
+            "    ::i32 result = 0;\n"
+            "    Narrow::RunCpu(1u, -128, 255u, -32768, ::Float16(-3.5f), ::UChar3(0u, 1u, 253u), rows, ::Span<::i32>(&result, 1u));\n"
+            "    assert(result == -128 + 255 - 32768 - 3 + 253 - 127);\n"
+            "    static_assert(RegNarrowSpillGpuKernel::s_UsesParamSpill && sizeof(RegNarrowSpillGpuKernel::Params) == 136u);\n"
+            "    ::Array<RegNarrowRow, 15> spilled{};\n"
+            "    spilled[14].delta = -96;\n"
+            "    RegNarrowSpillGpuKernel::RunCpu(1u, spilled, ::Span<::i32>(&result, 1u));\n"
+            "    assert(result == -96);\n"
             "    static_assert(offsetof(RegIntegerEdgesE2EGpuKernel::Params, word) == 8u);\n"
             "    RegPackedWord word{};\n"
             "    RegIntegerEdgesE2EGpuKernel::RunCpu(1u, word, output);\n"

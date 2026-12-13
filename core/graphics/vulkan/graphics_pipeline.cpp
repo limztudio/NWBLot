@@ -603,12 +603,7 @@ b8 CommandList::beginDynamicRenderingDefault(Framebuffer& framebuffer){
         return true;
     }
 
-    RenderPassParameters params{};
-    if(framebuffer.m_desc.depthAttachment.isReadOnly){
-        params.depthAttachmentActions.storeAction = RenderPassStoreAction::None;
-        params.stencilAttachmentActions.storeAction = RenderPassStoreAction::None;
-    }
-    return beginDynamicRendering(framebuffer, params);
+    return beginDynamicRendering(framebuffer, {});
 }
 
 b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPassParameters& params){
@@ -640,7 +635,7 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
         colorInfo = VulkanDetail::MakeVkStruct<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
         colorInfo.imageView = imageView;
         colorInfo.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        const VulkanDetail::RenderPassAttachmentOperations operations = VulkanDetail::ConvertRenderPassAttachmentActions(params.colorAttachmentActions[i]);
+        const VulkanDetail::RenderPassAttachmentOperations operations = VulkanDetail::ConvertRenderPassAttachmentActions(params.colorAttachmentActions[i], false);
         colorInfo.loadOp = operations.loadOp;
         colorInfo.storeOp = operations.storeOp;
         if(operations.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR){
@@ -675,7 +670,7 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
 
         const VkImageLayout depthStencilLayout = fbDesc.depthAttachment.isReadOnly ? VulkanDetail::s_ReadOnlyImageLayout : VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
         if((depthTex.m_aspectMask & VK_IMAGE_ASPECT_DEPTH_BIT) != 0){
-            const VulkanDetail::RenderPassAttachmentOperations operations = VulkanDetail::ConvertRenderPassAttachmentActions(params.depthAttachmentActions);
+            const VulkanDetail::RenderPassAttachmentOperations operations = VulkanDetail::ConvertRenderPassAttachmentActions(params.depthAttachmentActions, fbDesc.depthAttachment.isReadOnly);
             depthAttachment = VulkanDetail::MakeVkStruct<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
             depthAttachment.imageView = depthViewHandle;
             depthAttachment.imageLayout = depthStencilLayout;
@@ -685,7 +680,7 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
             hasDepth = true;
         }
         if((depthTex.m_aspectMask & VK_IMAGE_ASPECT_STENCIL_BIT) != 0){
-            const VulkanDetail::RenderPassAttachmentOperations operations = VulkanDetail::ConvertRenderPassAttachmentActions(params.stencilAttachmentActions);
+            const VulkanDetail::RenderPassAttachmentOperations operations = VulkanDetail::ConvertRenderPassAttachmentActions(params.stencilAttachmentActions, fbDesc.depthAttachment.isReadOnly);
             stencilAttachment = VulkanDetail::MakeVkStruct<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
             stencilAttachment.imageView = depthViewHandle;
             stencilAttachment.imageLayout = depthStencilLayout;
@@ -712,21 +707,21 @@ b8 CommandList::beginDynamicRendering(Framebuffer& framebuffer, const RenderPass
                 cachedColor.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
                 cachedColor.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
             }
-            const VkAttachmentStoreOp defaultDepthStencilStoreOp = fbDesc.depthAttachment.isReadOnly ? VK_ATTACHMENT_STORE_OP_NONE : VK_ATTACHMENT_STORE_OP_STORE;
+            const auto defaultDepthStencil = VulkanDetail::ConvertRenderPassAttachmentActions({}, fbDesc.depthAttachment.isReadOnly);
             if(hasDepth){
                 framebuffer.m_cachedDefaultDepthAttachment = VulkanDetail::MakeVkStruct<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
                 framebuffer.m_cachedDefaultDepthAttachment.imageView = depthAttachment.imageView;
                 framebuffer.m_cachedDefaultDepthAttachment.imageLayout = depthAttachment.imageLayout;
-                framebuffer.m_cachedDefaultDepthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-                framebuffer.m_cachedDefaultDepthAttachment.storeOp = defaultDepthStencilStoreOp;
+                framebuffer.m_cachedDefaultDepthAttachment.loadOp = defaultDepthStencil.loadOp;
+                framebuffer.m_cachedDefaultDepthAttachment.storeOp = defaultDepthStencil.storeOp;
                 framebuffer.m_cachedDefaultDepthAttachment.clearValue.depthStencil.depth = s_DepthClearValue;
             }
             if(hasStencil){
                 framebuffer.m_cachedDefaultStencilAttachment = VulkanDetail::MakeVkStruct<VkRenderingAttachmentInfo>(VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
                 framebuffer.m_cachedDefaultStencilAttachment.imageView = stencilAttachment.imageView;
                 framebuffer.m_cachedDefaultStencilAttachment.imageLayout = stencilAttachment.imageLayout;
-                framebuffer.m_cachedDefaultStencilAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-                framebuffer.m_cachedDefaultStencilAttachment.storeOp = defaultDepthStencilStoreOp;
+                framebuffer.m_cachedDefaultStencilAttachment.loadOp = defaultDepthStencil.loadOp;
+                framebuffer.m_cachedDefaultStencilAttachment.storeOp = defaultDepthStencil.storeOp;
                 framebuffer.m_cachedDefaultStencilAttachment.clearValue.depthStencil.stencil = 0u;
             }
             auto& cachedInfo = framebuffer.m_cachedDefaultRenderingInfo;

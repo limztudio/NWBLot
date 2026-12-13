@@ -383,19 +383,12 @@ b8 ExecuteDeferredDebugLineRenderPass(
     in u32 primaryCount,
     in u32 overlayCount,
     in u32 overlayFirstVertex,
-    in b8 withDepth,
     in MatrixSingle viewProj,
     in GpuBuffer<GpuDebugLineVertex> vertices
 ){
     mut CommandList commandList = ctx.commandList();
     mut Framebuffer fb = framebuffer.deref();
     RenderPassParameters renderPassParameters;
-    renderPassParameters.colorAttachmentActions[0u].loadAction = RenderPassLoadAction::Load;
-    renderPassParameters.colorAttachmentActions[0u].storeAction = RenderPassStoreAction::Store;
-    if(withDepth){
-        renderPassParameters.depthAttachmentActions.loadAction = RenderPassLoadAction::Load;
-        renderPassParameters.depthAttachmentActions.storeAction = RenderPassStoreAction::None;
-    }
     commandList.beginRenderPass(fb, renderPassParameters);
     if(!commandList.isRenderPassActive())
         return false;
@@ -453,7 +446,6 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(
             overlayVertexCount,
             0u,
             0u,
-            false,
             viewProj,
             vertices
         );
@@ -465,7 +457,6 @@ b8 RendererDeferredSystem::renderDeferredDebugLines(
         depthVertexCount,
         overlayVertexCount,
         depthVertexCount,
-        true,
         viewProj,
         vertices
     );

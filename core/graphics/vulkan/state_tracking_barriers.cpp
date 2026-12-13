@@ -832,8 +832,7 @@ void CommandList::executePipelineBarrierValidated(const Span<VkMemoryBarrier2> m
     m_context.deviceDispatch.vkCmdPipelineBarrier2(m_currentCmdBuf->m_cmdBuf, &depInfo);
 
     if(resumeFramebuffer){
-        RenderPassParameters params = {};
-        if(beginDynamicRendering(*resumeFramebuffer, params)){
+        if(beginDynamicRenderingDefault(*resumeFramebuffer)){
             m_renderPassActive = true;
             m_renderPassFramebuffer = resumeFramebuffer;
         }

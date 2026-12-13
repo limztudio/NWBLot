@@ -16,6 +16,9 @@
 [cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::WorkspaceAddress")]
 extern usize WorkspaceAddress(in StandaloneGraphWorkspaceLease lease);
 
+[cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifyReadOnlyDepthRejectsDestructiveActions")]
+extern b8 VerifyReadOnlyDepthRejectsDestructiveActions();
+
 [cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifyHostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot")]
 extern b8 VerifyHostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot();
 
@@ -328,6 +331,12 @@ void VerifyGpuTextureTransferLayoutTests_CompressedPaddedSlicesPreserveTouchedBy
     EXPECT_FALSE(ComputeTextureUploadByteSize(desc, 0, 0, 48, 100, TextureUploadAspect::Color).has_value());
 }
 
+void VerifyGraphicsSync_ReadOnlyDepthRejectsDestructiveActions(){
+    CapturingLogger logger = CapturingLogger();
+    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
+    EXPECT_TRUE(VerifyReadOnlyDepthRejectsDestructiveActions());
+}
+
 void VerifyGraphicsSync_HostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot(){
     CapturingLogger logger = CapturingLogger();
     LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
@@ -365,6 +374,7 @@ NWB_ADHD_GTEST(SetupUploadGraph, LargeThresholdKeepsQueueRoutingAndSubmissionBou
 NWB_ADHD_GTEST(StandaloneGraphWorkspacePool, OverlappingLeasesKeepDistinctWorkspacesAndReuseReleasedStorage, VerifyStandaloneGraphWorkspacePool_OverlappingLeasesKeepDistinctWorkspacesAndReuseReleasedStorage)
 NWB_ADHD_GTEST(StandaloneGraphWorkspacePool, ExceptionDiscardsLeaseWithoutBlockingNextSubmission, VerifyStandaloneGraphWorkspacePool_ExceptionDiscardsLeaseWithoutBlockingNextSubmission)
 NWB_ADHD_GTEST(GpuTextureTransferLayoutTests, CompressedPaddedSlicesPreserveTouchedByteBoundary, VerifyGpuTextureTransferLayoutTests_CompressedPaddedSlicesPreserveTouchedByteBoundary)
+NWB_ADHD_GTEST(GraphicsSync, ReadOnlyDepthRejectsDestructiveActions, VerifyGraphicsSync_ReadOnlyDepthRejectsDestructiveActions)
 NWB_ADHD_GTEST(GraphicsSync, HostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot, VerifyGraphicsSync_HostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot)
 NWB_ADHD_GTEST(GraphicsSync, SubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling, VerifyGraphicsSync_SubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling)
 NWB_ADHD_GTEST(GraphicsSync, CommandListSubmissionCallbackFiresOnAcceptAndOnDiscard, VerifyGraphicsSync_CommandListSubmissionCallbackFiresOnAcceptAndOnDiscard)

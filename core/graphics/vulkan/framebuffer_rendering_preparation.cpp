@@ -249,10 +249,8 @@ b8 FramebufferRenderingPreparation::validateRenderPassBegin(Framebuffer& framebu
         return true;
     }
 
-    const b8 clearDepth = params.depthAttachmentActions.loadAction == RenderPassLoadAction::Clear;
-    const b8 clearStencil = params.stencilAttachmentActions.loadAction == RenderPassLoadAction::Clear;
-    if(depthAttachment.isReadOnly && (clearDepth || clearStencil)){
-        m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("depth/stencil clear requested for a read-only attachment"));
+    if(depthAttachment.isReadOnly && (!VulkanDetail::PreservesReadOnlyAttachment(params.depthAttachmentActions) || !VulkanDetail::PreservesReadOnlyAttachment(params.stencilAttachmentActions))){
+        m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("depth/stencil clear or discard requested for a read-only attachment"));
         return false;
     }
 
@@ -265,7 +263,7 @@ b8 FramebufferRenderingPreparation::validateRenderPassBegin(Framebuffer& framebu
         m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("stencil attachment actions requested for an attachment without stencil"));
         return false;
     }
-    if(clearDepth && (!VectorIsFinite(VectorReplicate(params.depthClearValue), VectorComponentMask::s_XYZW) || params.depthClearValue < 0.0f || params.depthClearValue > 1.0f)){
+    if(params.depthAttachmentActions.loadAction == RenderPassLoadAction::Clear && (!VectorIsFinite(VectorReplicate(params.depthClearValue), VectorComponentMask::s_XYZW) || params.depthClearValue < 0.0f || params.depthClearValue > 1.0f)){
         m_commandList.rejectCommandRecording(operationName, FOUNDATION_TEXT("depth clear value is outside the normalized depth range"));
         return false;
     }

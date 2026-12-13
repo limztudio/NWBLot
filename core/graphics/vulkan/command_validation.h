@@ -126,8 +126,14 @@ struct RenderPassAttachmentOperations{
     }
 }
 
-[[nodiscard]] constexpr RenderPassAttachmentOperations ConvertRenderPassAttachmentActions(const RenderPassAttachmentActions& actions)noexcept{
-    return { ConvertRenderPassLoadAction(actions.loadAction), ConvertRenderPassStoreAction(actions.storeAction), };
+[[nodiscard]] constexpr b8 PreservesReadOnlyAttachment(const RenderPassAttachmentActions& actions)noexcept{
+    return actions.loadAction == RenderPassLoadAction::Load && actions.storeAction != RenderPassStoreAction::Discard;
+}
+
+[[nodiscard]] constexpr RenderPassAttachmentOperations ConvertRenderPassAttachmentActions(const RenderPassAttachmentActions& actions, const b8 readOnly)noexcept{
+    if(readOnly)
+        return { VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_NONE };
+    return { ConvertRenderPassLoadAction(actions.loadAction), ConvertRenderPassStoreAction(actions.storeAction) };
 }
 
 [[nodiscard]] b8 IsPipelineColorAttachmentFormatClassValid(Format::Enum format)noexcept;

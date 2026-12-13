@@ -77,6 +77,40 @@ public:
     [[nodiscard]] Core::GraphicsBackend::Device* device()const noexcept{ return backend.getDevice(); }
 };
 
+[[nodiscard]] inline b8 VerifyReadOnlyDepthRejectsDestructiveActions(){
+    HeadlessDeviceSession session(1u);
+    Core::GraphicsBackend::Device* const device = session.device();
+    if(!session.initialized || !device)
+        return false;
+
+    const auto depth = device->createTexture(Core::TextureDesc().setFormat(Core::Format::D32).setIsRenderTarget(true));
+    if(!depth)
+        return false;
+    const auto framebuffer = device->createFramebuffer(Core::FramebufferDesc().setDepthAttachment(Core::FramebufferAttachment().setTexture(**depth).setIsReadOnly(true)));
+    const auto queue = device->getPrimaryPhysicalQueue(Core::CommandQueue::Graphics);
+    const auto cmd = device->createCommandList(Core::CommandListParameters().setPhysicalQueue(queue));
+    if(!framebuffer || !cmd)
+        return false;
+
+    const auto verifyPass = [&](const Core::RenderPassAttachmentActions actions, const b8 accepted){
+        Core::RenderPassParameters params{};
+        params.depthAttachmentActions = actions;
+        (*cmd)->open();
+        (*cmd)->beginTrackingTextureState(**depth, Core::s_AllSubresources, Core::ResourceStates::DepthRead);
+        (*cmd)->beginRenderPass(**framebuffer, params);
+        const b8 active = (*cmd)->isRenderPassActive();
+        if(active)
+            (*cmd)->endRenderPass();
+        (*cmd)->close();
+        return active == accepted && (*cmd)->commandRecordingFailed() == !accepted;
+    };
+    return verifyPass({ .loadAction = Core::RenderPassLoadAction::Discard }, false)
+        && verifyPass({ .storeAction = Core::RenderPassStoreAction::Discard }, false)
+        && verifyPass({ .loadAction = Core::RenderPassLoadAction::Clear }, false)
+        && verifyPass({}, true)
+        && verifyPass({ .storeAction = Core::RenderPassStoreAction::None }, true);
+}
+
 [[nodiscard]] inline b8 VerifyHostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot(){
     HeadlessDeviceSession session(2u);
     Core::GraphicsBackend::Device* const device = session.device();

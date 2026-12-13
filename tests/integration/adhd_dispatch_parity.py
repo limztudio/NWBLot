@@ -171,8 +171,7 @@ struct PartialOwner{
 };
 struct DispatchOwner : PartialOwner{
     ::b8 pending = false;
-    ::b8 isGraphPending()const{ return pending; }
-    ::b8 canRunCpu()const{ return !isGraphPending() && !isGpuDirty(); }
+    ::b8 canRunCpu()const{ return !pending && !isGpuDirty(); }
     ::u64 pendingUploadBytes()const{ return cpuData.size_bytes(); }
 };
 struct TemporaryOwner : DispatchOwner{

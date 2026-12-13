@@ -126,7 +126,6 @@ struct GpuDualResourceBase{
     requires requires(OwnerT& owner, const OwnerT& state){
         Span<T>(owner.cpuData.data(), owner.cpuData.size());
         { state.isGpuDirty() } -> std::same_as<b8>;
-        { state.isGraphPending() } -> std::same_as<b8>;
         { owner.acquireCpuRead() } -> GpuBorrowedCpuStorage<const T>;
         { owner.acquireCpuWrite(false) } -> GpuBorrowedCpuStorage<T>;
     }
@@ -141,7 +140,6 @@ struct GpuDualResourceBase{
     [[nodiscard]] constexpr b8 validCpu()const noexcept{ return m_ops ? m_ops->validCpu(m_owner) : cpu.data() != nullptr; }
     [[nodiscard]] b8 canRunCpu()const noexcept{ return validCpu() && (!m_ops || m_ops->canRunCpu(m_owner)); }
     [[nodiscard]] b8 isGpuDirty()const noexcept{ return m_ops && m_ops->isGpuDirty(m_owner); }
-    [[nodiscard]] b8 isGraphPending()const noexcept{ return m_ops && m_ops->isGraphPending(m_owner); }
     [[nodiscard]] u64 pendingUploadBytes()const noexcept{ return m_ops ? m_ops->pendingUploadBytes(m_owner) : 0u; }
 
     [[nodiscard]] constexpr Span<const T> acquireCpuRead()const{
@@ -183,7 +181,6 @@ private:
         b8 (*canRunCpu)(void*);
         b8 (*isGpuDirty)(void*);
         b8 (*validCpu)(void*);
-        b8 (*isGraphPending)(void*);
         u64 (*pendingUploadBytes)(void*);
         Span<const T> (*read)(void*);
         Span<T> (*write)(void*, b8);
@@ -194,7 +191,6 @@ private:
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->canRunCpu(); },
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->isGpuDirty(); },
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->cpuData.data() != nullptr; },
-        [](void* ptr){ return static_cast<OwnerT*>(ptr)->isGraphPending(); },
         [](void* ptr){ return static_cast<OwnerT*>(ptr)->pendingUploadBytes(); },
         [](void* ptr){
             const auto& values = static_cast<OwnerT*>(ptr)->acquireCpuRead();

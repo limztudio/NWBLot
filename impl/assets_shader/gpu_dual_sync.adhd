@@ -11,8 +11,6 @@
 
 interface IGpuDualTextureSyncState{
     mut GpuDualTextureSyncCommon syncCommon();
-    b8 isCpuAhead()const;
-    b8 isGpuAhead()const;
 }
 
 
@@ -247,12 +245,6 @@ class GpuDualTextureSyncState<T> : IGpuDualTextureSyncState, NoCopy{
     public mut GpuDualTextureSyncCommon syncCommon()override{
         return this.common;
     }
-    public b8 isCpuAhead()const override{
-        return this.common.isCpuAhead();
-    }
-    public b8 isGpuAhead()const override{
-        return this.common.isGpuAhead();
-    }
 }
 
 class GpuDualTexture2DArraySyncState<T> : IGpuDualTextureSyncState, NoCopy{
@@ -267,12 +259,6 @@ class GpuDualTexture2DArraySyncState<T> : IGpuDualTextureSyncState, NoCopy{
     public mut GpuDualTextureSyncCommon syncCommon()override{
         return this.common;
     }
-    public b8 isCpuAhead()const override{
-        return this.common.isCpuAhead();
-    }
-    public b8 isGpuAhead()const override{
-        return this.common.isGpuAhead();
-    }
 }
 
 class GpuDualTextureCubeSyncState<T> : IGpuDualTextureSyncState, NoCopy{
@@ -281,12 +267,6 @@ class GpuDualTextureCubeSyncState<T> : IGpuDualTextureSyncState, NoCopy{
 
     public mut GpuDualTextureSyncCommon syncCommon()override{
         return this.common;
-    }
-    public b8 isCpuAhead()const override{
-        return this.common.isCpuAhead();
-    }
-    public b8 isGpuAhead()const override{
-        return this.common.isGpuAhead();
     }
 }
 
@@ -309,26 +289,18 @@ void EnsureOwnedDualTextureSyncState<SyncStateT : IGpuDualTextureSyncState>(mut 
         syncState.deref().syncCommon().setDevice(device);
 }
 
-void EnsureOwnedDualBufferSyncAllocated<T>(mut Shared<GpuDualBufferSyncState<T>> syncState){
-    EnsureOwnedDualSyncAllocated<GpuDualBufferSyncState<T>>(syncState);
-}
-
-void MarkOwnedDualBufferCpuDirtyLocked<T>(mut GpuDualBufferSyncState<T> sync, in usize totalSize){
-    sync.bumpCpuRevisionLocked();
-    sync.state.markCpuDirty(totalSize);
-}
-
 void MarkOwnedDualBufferCpuDirty<T>(mut Shared<GpuDualBufferSyncState<T>> syncState, in usize totalSize){
-    EnsureOwnedDualBufferSyncAllocated<T>(syncState);
+    EnsureOwnedDualSyncAllocated<GpuDualBufferSyncState<T>>(syncState);
     if(!syncState.valid())
         return;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
     const FutexGuard lock = AcquireFutex(sync.mutex);
-    MarkOwnedDualBufferCpuDirtyLocked<T>(sync, totalSize);
+    sync.bumpCpuRevisionLocked();
+    sync.state.markCpuDirty(totalSize);
 }
 
 void MarkOwnedDualBufferCpuDirtyRange<T>(mut Shared<GpuDualBufferSyncState<T>> syncState, in usize begin, in usize count, in usize totalSize){
-    EnsureOwnedDualBufferSyncAllocated<T>(syncState);
+    EnsureOwnedDualSyncAllocated<GpuDualBufferSyncState<T>>(syncState);
     if(!syncState.valid())
         return;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
@@ -340,7 +312,7 @@ void MarkOwnedDualBufferCpuDirtyRange<T>(mut Shared<GpuDualBufferSyncState<T>> s
 }
 
 void MarkOwnedDualBufferGpuDirty<T>(mut Shared<GpuDualBufferSyncState<T>> syncState){
-    EnsureOwnedDualBufferSyncAllocated<T>(syncState);
+    EnsureOwnedDualSyncAllocated<GpuDualBufferSyncState<T>>(syncState);
     if(!syncState.valid())
         return;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
@@ -352,7 +324,7 @@ void MarkOwnedDualBufferGpuDirty<T>(mut Shared<GpuDualBufferSyncState<T>> syncSt
 b8 CopyOwnedDualBufferCpuData<T>(mut Shared<GpuDualBufferSyncState<T>> syncState, mut Vector<T> cpuData, in Span<T> values){
     if(values.empty() || cpuData.empty())
         return true;
-    EnsureOwnedDualBufferSyncAllocated<T>(syncState);
+    EnsureOwnedDualSyncAllocated<GpuDualBufferSyncState<T>>(syncState);
     if(!syncState.valid())
         return false;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();
@@ -448,13 +420,13 @@ b8 IsOwnedDualBufferGpuAhead<T>(in Shared<GpuDualBufferSyncState<T>> syncState){
 b8 IsOwnedDualTextureCpuAhead<SyncStateT : IGpuDualTextureSyncState>(in Shared<SyncStateT> syncState){
     if(!syncState.valid())
         return false;
-    return syncState.deref().isCpuAhead();
+    return syncState.deref().syncCommon().isCpuAhead();
 }
 
 b8 IsOwnedDualTextureGpuAhead<SyncStateT : IGpuDualTextureSyncState>(in Shared<SyncStateT> syncState){
     if(!syncState.valid())
         return false;
-    return syncState.deref().isGpuAhead();
+    return syncState.deref().syncCommon().isGpuAhead();
 }
 
 void MarkOwnedDualTextureCpuDirty<SyncStateT : IGpuDualTextureSyncState>(mut Shared<SyncStateT> syncState){
@@ -570,11 +542,9 @@ b8 SyncOwnedDualBufferFromGpu<T>(
     return true;
 }
 
-b8 SyncOwnedDualTextureFromGpu<T>(
+b8 ReadOwnedDualTextureTexels<T>(
     mut Device device,
     mut RhiTexture srcTexture,
-    in TextureDesc srcDesc,
-    in TextureSlice slice,
     in usize expectedTexelCount,
     mut GpuDualTextureSyncState<T> sync,
     mut Vector<T> outCpuTexels
@@ -599,7 +569,7 @@ b8 SyncOwnedDualTextureFromGpu<T>(
     if(!cmdRes.has_value())
         return false;
     mut CommandList cmd = cmdRes.value().deref();
-    if(!sync.readback.recordCopy(device, cmd, srcTexture, srcDesc, slice)){
+    if(!sync.readback.recordCopy(device, cmd, srcTexture, srcTexture.getDescription(), TextureSlice())){
         cmd.close();
         return false;
     }
@@ -622,7 +592,7 @@ b8 SyncOwnedDualTextureFromGpu<T>(
 }
 
 void EnsureOwnedDualBufferSyncState<T>(mut Shared<GpuDualBufferSyncState<T>> syncState, mut Device device){
-    EnsureOwnedDualBufferSyncAllocated<T>(syncState);
+    EnsureOwnedDualSyncAllocated<GpuDualBufferSyncState<T>>(syncState);
     if(syncState.valid()){
         mut GpuDualBufferSyncState<T> sync = syncState.deref();
         const FutexGuard lock = AcquireFutex(sync.mutex);
@@ -751,7 +721,7 @@ b8 ApplyCompletedOwnedDualReadbackImpl<T>(
 ){
     if(!isValid || cpuData.empty())
         return false;
-    EnsureOwnedDualBufferSyncAllocated<T>(syncState);
+    EnsureOwnedDualSyncAllocated<GpuDualBufferSyncState<T>>(syncState);
     if(!syncState.valid())
         return false;
     mut GpuDualBufferSyncState<T> sync = syncState.deref();

@@ -19,7 +19,7 @@ Common tools:
 - Ninja
 - LLVM/Clang, including the LLVM linker and archive tools, with a C++23-or-newer standard library providing `std::expected`
 - Python 3.8 or newer for the launcher and string-literal compiler pipeline; the asset pipeline launcher requires Python 3.10 or newer when `--input` is supplied
-- The compiler host's LLVM C API shared library matching the C and C++ Clang version exactly
+- The host LLVM development headers and CMake package matching the C and C++ Clang version exactly for the default string obfuscation pass
 - Slang shader compilation support for the asset pipeline, which is enabled by default and provided by vendored `nwb::slangc` under `3rd_parties/slang/`
 - A Vulkan loader and a compatible Vulkan driver for rendering
 
@@ -115,7 +115,7 @@ GPU payload packing preserves live numerical values and uses actual compiled siz
 
 String pooling applies to C/C++ literals on every target through Clang's normal literal pooling; clang-cl also receives `/GF`. `NWB_OBFUSCATE_STRING_LITERALS=ON` is the default. The native C++ LLVM pass plugin (`nwb_string_literal_pass` via `-fpass-plugin`) pools and encodes eligible literals that survive optimization, then one decoder per executable or shared library restores their bytes before application static initialization. `constexpr StringView` declarations retain compile-time evaluation and direct pointer/length access, with no per-access decode checks or string allocations.
 
-Obfuscation requires host LLVM development headers and CMake package files matching both C and C++ Clang versions. Configuration discovers the matching LLVM package beside the compiler or accepts its path through `-D LLVM_DIR=<path>`; missing headers/packages or mismatched versions fail configuration. Set `-D NWB_OBFUSCATE_STRING_LITERALS=OFF` to retain ordinary pooling without encoding. Encoded records add startup work, headers, alignment, and writable memory; pooling savings depend on the workload. Decoded text remains readable in memory, and named arrays, identity-sensitive objects, optimized immediates, debug data, and name-symbol data are outside the transformation's coverage. See [the launcher guide](launcher/README.md#string-literal-pooling-and-obfuscation) for configuration examples and limitations.
+Obfuscation requires host LLVM development headers and CMake package files matching both C and C++ Clang versions. Configuration searches beside the compiler and on Windows under `__cmake/toolchains`. You can also set `-D LLVM_DIR=<path>`. A missing or mismatched package fails configuration. Set `-D NWB_OBFUSCATE_STRING_LITERALS=OFF` to retain ordinary pooling without encoding. Encoded records add startup work, headers, alignment, and writable memory; pooling savings depend on the workload. Decoded text remains readable in memory, and named arrays, identity-sensitive objects, optimized immediates, debug data, and name-symbol data are outside the transformation's coverage. See [the launcher guide](launcher/README.md#string-literal-pooling-and-obfuscation) for configuration examples and limitations.
 
 ## Rendering portability
 

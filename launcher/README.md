@@ -101,14 +101,44 @@ application static initialization; their storage then lasts for the image's life
 evaluation, borrowed view lifetime, and direct pointer/length access remain intact.
 
 Building the pass plugin requires host LLVM development headers and CMake package files matching the C and C++ Clang
-toolchain version. Configuration locates `LLVMConfig.cmake` beside the compiler and fails if no matching package is
-available; supply an explicit path when needed:
+toolchain version. Configuration searches beside the compiler for `LLVMConfig.cmake`. On Windows it also checks
+`__cmake/toolchains/clang+llvm-<version>-<host>-pc-windows-msvc/lib/cmake/llvm`. Use the Clang host architecture
+(`aarch64` or `x86_64`) even when cross-compiling. You can supply the package directory explicitly.
 
 ```powershell
 python -m launcher build all --config opt -D "LLVM_DIR=C:/Program Files/LLVM/lib/cmake/llvm"
 ```
 
-To keep ordinary pooling and disable encoding:
+If the Windows installer omitted the C++ development files, extract the matching `clang+llvm` archive from
+[LLVM releases](https://github.com/llvm/llvm-project/releases) into `__cmake/toolchains`. Keep its top-level directory.
+The pass uses the SDK's runtime selection and can build its compression dependencies from the vendored sources.
+
+For example, these commands install the verified ARM64 SDK locally for Clang 23.1.7. Run them from the repository root.
+
+```powershell
+$tools = "__cmake/toolchains"
+$sdk = "clang+llvm-23.1.7-aarch64-pc-windows-msvc"
+New-Item -ItemType Directory -Force -Path $tools | Out-Null
+curl.exe -fL "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/$sdk.tar.xz" -o "$tools/$sdk.tar.xz"
+if ((Get-FileHash "$tools/$sdk.tar.xz").Hash -ne "68c706884a3f12f1946affcb70f1b35563324a35c0a1c4b8daf1d50f2cb8fd9c") { throw "Unexpected LLVM archive" }
+tar.exe -xf "$tools/$sdk.tar.xz" -C $tools
+```
+
+If the prebuilt static LLVM libraries require a newer MSVC runtime than the installed toolset, place matching
+host `libcpmt.lib`, `libcmt.lib` and `libvcruntime.lib` in `<sdk>/lib/msvc`. Only the pass links these overrides.
+For the ARM64 archive above with VS 2022 14.44, the following example supplies the 14.52 static libraries.
+
+```powershell
+$sha = "54c0cfbe40939e96b7c82d0671608e04b431e3cc5e9d0bd778b8640f598ade0c"
+$package = "Microsoft.VC.14.52.CRT.ARM64.Desktop.base.vsix"
+curl.exe -fL "https://download.visualstudio.microsoft.com/download/pr/aad09a18-fd5d-45d3-91e5-9fc87e932d9f/$sha/$package" -o "$tools/$package"
+if ((Get-FileHash "$tools/$package").Hash -ne $sha) { throw "Unexpected MSVC package" }
+New-Item -ItemType Directory -Force -Path "$tools/$sdk/lib/msvc" | Out-Null
+$lib = "Contents/VC/Tools/MSVC/14.52.37025/lib/arm64"
+tar.exe -xf "$tools/$package" -C "$tools/$sdk/lib/msvc" --strip-components 7 "$lib/libcpmt.lib" "$lib/libcmt.lib" "$lib/libvcruntime.lib"
+```
+
+To keep ordinary pooling and disable encoding, use this option.
 
 ```powershell
 python -m launcher build all --config opt -D NWB_OBFUSCATE_STRING_LITERALS=OFF

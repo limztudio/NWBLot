@@ -42,6 +42,28 @@ function(nwb_configure_string_literals)
         "${_nwb_compiler_prefix}/lib/cmake/llvm"
         "${_nwb_compiler_prefix}/lib64/cmake/llvm"
     )
+    if(CMAKE_HOST_WIN32)
+        string(TOLOWER "${CMAKE_HOST_SYSTEM_PROCESSOR}" _nwb_llvm_host)
+        if(_nwb_llvm_host MATCHES "^(arm64|aarch64)$")
+            set(_nwb_llvm_host aarch64)
+        elseif(_nwb_llvm_host MATCHES "^(amd64|x64)$")
+            set(_nwb_llvm_host x86_64)
+        endif()
+        if(_nwb_vs_installation AND NOT MSVC_DIA_SDK_DIR)
+            set(MSVC_DIA_SDK_DIR "${_nwb_vs_installation}/DIA SDK")
+        endif()
+        if(MSVC_DIA_SDK_DIR)
+            if(_nwb_llvm_host STREQUAL "aarch64")
+                set(_nwb_dia_arch arm64)
+            else()
+                set(_nwb_dia_arch amd64)
+            endif()
+            find_library(DIASDK_LIBRARIES NAMES diaguids PATHS "${MSVC_DIA_SDK_DIR}/lib/${_nwb_dia_arch}" NO_DEFAULT_PATH)
+        endif()
+        list(APPEND _nwb_llvm_hints
+            "${PROJECT_SOURCE_DIR}/__cmake/toolchains/clang+llvm-${_nwb_cxx_clang_version}-${_nwb_llvm_host}-pc-windows-msvc/lib/cmake/llvm"
+        )
+    endif()
     find_program(_nwb_llvm_config NAMES llvm-config llvm-config.exe HINTS "${_nwb_compiler_bin_dir}" NO_DEFAULT_PATH)
     if(_nwb_llvm_config)
         execute_process(
@@ -69,6 +91,27 @@ function(nwb_configure_string_literals)
             "Host LLVM package version (${_nwb_llvm_pkg_version}) differs from Clang compiler version (${_nwb_cxx_clang_version}). "
             "Set -DLLVM_DIR to the matching LLVM installation or disable with -DNWB_OBFUSCATE_STRING_LITERALS=OFF."
         )
+    endif()
+
+    if(WIN32 AND NOT CMAKE_MSVC_RUNTIME_LIBRARY)
+        set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+    endif()
+    if(WIN32 AND ((LLVM_ENABLE_ZLIB AND NOT TARGET ZLIB::ZLIB) OR (LLVM_ENABLE_ZSTD AND NOT TARGET zstd::libzstd_static)))
+        add_library(nwb_string_literal_compression STATIC)
+        set_target_properties(nwb_string_literal_compression PROPERTIES UNITY_BUILD OFF MSVC_RUNTIME_LIBRARY "${CMAKE_MSVC_RUNTIME_LIBRARY}")
+        if(LLVM_ENABLE_ZLIB AND NOT TARGET ZLIB::ZLIB)
+            target_sources(nwb_string_literal_compression PRIVATE "$<FILTER:$<TARGET_PROPERTY:nwb_vendor_zlib,SOURCES>,INCLUDE,/zlib/[^/]+[.]c$>")
+            target_compile_definitions(nwb_string_literal_compression PRIVATE "$<TARGET_PROPERTY:nwb_vendor_zlib,COMPILE_DEFINITIONS>")
+            add_library(ZLIB::ZLIB ALIAS nwb_string_literal_compression)
+        endif()
+        if(LLVM_ENABLE_ZSTD AND NOT TARGET zstd::libzstd_static)
+            target_sources(nwb_string_literal_compression PRIVATE
+                "${PROJECT_SOURCE_DIR}/3rd_parties/zstd/src/zstd.c"
+                "${PROJECT_SOURCE_DIR}/3rd_parties/xxhash/xxhash.c"
+            )
+            target_include_directories(nwb_string_literal_compression PRIVATE "${PROJECT_SOURCE_DIR}/3rd_parties/xxhash")
+            add_library(zstd::libzstd_static ALIAS nwb_string_literal_compression)
+        endif()
     endif()
 
     add_library(nwb_string_literal_pass MODULE
@@ -134,9 +177,16 @@ function(nwb_configure_string_literals)
 
     if(WIN32)
         set_target_properties(nwb_string_literal_pass PROPERTIES
-            MSVC_RUNTIME_LIBRARY "MultiThreadedDLL"
+            MSVC_RUNTIME_LIBRARY "${CMAKE_MSVC_RUNTIME_LIBRARY}"
             WINDOWS_EXPORT_ALL_SYMBOLS ON
         )
+        if(CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "MultiThreaded" AND EXISTS "${LLVM_INSTALL_PREFIX}/lib/msvc/libcpmt.lib")
+            target_link_libraries(nwb_string_literal_pass PRIVATE
+                "${LLVM_INSTALL_PREFIX}/lib/msvc/libcpmt.lib"
+                "${LLVM_INSTALL_PREFIX}/lib/msvc/libcmt.lib"
+                "${LLVM_INSTALL_PREFIX}/lib/msvc/libvcruntime.lib"
+            )
+        endif()
         if(TARGET LLVM)
             target_link_libraries(nwb_string_literal_pass PRIVATE LLVM)
         else()
@@ -180,6 +230,7 @@ function(nwb_attach_string_literal_targets directory)
     foreach(_nwb_literal_target IN LISTS _nwb_literal_targets)
         if(_nwb_literal_target STREQUAL "nwb_string_literal_pass"
             OR _nwb_literal_target STREQUAL "nwb_string_literal_pass_ready"
+            OR _nwb_literal_target STREQUAL "nwb_string_literal_compression"
             OR _nwb_literal_target STREQUAL "nwb_string_literal_runtime")
             continue()
         endif()

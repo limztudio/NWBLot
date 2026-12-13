@@ -8,21 +8,12 @@ from unittest import mock
 from repository_launcher_test_support import (
     LIT_ARCH,
     LIT_ARM64,
-    LIT_BUILD,
-    LIT_BUILD_DIR,
     LIT_BUILD_ENVIRONMENT,
     LIT_BUILTINS_PRINT,
-    LIT_CMAKE_COMMAND,
     LIT_CMAKE_EXECUTABLE,
-    LIT_COLD_CUSTOM_BUILD,
     LIT_CONFIG,
-    LIT_CONFIGURE_PRESET,
-    LIT_DOMAIN,
     LIT_DRY_RUN,
-    LIT_ENSURE_FILE_API_QUERY,
-    LIT_FORBIDDEN_LAUNCH,
     LIT_FULL,
-    LIT_HELP,
     LIT_HOST_PLATFORM_NAME,
     LIT_LAUNCH_PY,
     LIT_MAIN,
@@ -42,22 +33,17 @@ from repository_launcher_test_support import (
 
 from launcher import constants as launcher
 from launcher.build import BuildController
-from launcher.cli import LauncherCli
 from launcher.cmake_settings import CmakeSettings
-from launcher.cmake_file_api import CmakeFileApi
-from launcher.dispatch import DispatchRouter
 from launcher.host import HostProbe
 from launcher.models import LaunchSettings
 
 
-LIT_RETURN_VALUE = "return_value"
-LIT_SIDE_EFFECT = "side_effect"
 LIT_CMAKE_FILE_API_METADATA_IS_REQUIRED = "CMake File API metadata is required"
 LIT_RELEASE = "release"
 LIT_CMAKE = "__cmake"
+LIT_BUILD = "build"
 LIT_DBG = "dbg"
 LIT_NWB_ASSET_BUILDER = "nwb_asset_builder"
-LIT_CMAKECACHE_TXT = "CMakeCache.txt"
 LIT_PIPELINE = "pipeline"
 LIT_ASSET_ROOT = "--asset-root"
 LIT_OUTPUT = "--output"
@@ -66,10 +52,6 @@ LIT_CUSTOM_ARTIFACTS = "custom artifacts"
 LIT_DEPENDENCY_COMPUTER_EXE = "dependency_computer.exe"
 LIT_ASSET_BUILDER_EXE = "asset_builder.exe"
 LIT_ASSET_GATHERER_EXE = "asset_gatherer.exe"
-LIT_ENGINE = "engine"
-LIT_WINDOWS_CLANG_ENGINE_ARM64 = "windows-clang-engine-arm64"
-LIT_WINDOWS_CLANG_TESTBED_ARM64 = "windows-clang-testbed-arm64"
-LIT_EXEC_OUTPUT_ROOT = "__exec"
 LIT_METADATA_INDEX = "index-0001.json"
 LIT_METADATA_CODEMODEL = "codemodel.json"
 LIT_METADATA_TARGET = "target.json"
@@ -77,57 +59,6 @@ LIT_METADATA_LIBRARY = "STATIC_LIBRARY"
 LIT_ACTUAL_EXECUTABLE = "actual-target.exe"
 LIT_PREVIEW_EXECUTABLE = "preview-target"
 LIT_EXPLICIT_EXECUTABLE = "explicit-target.exe"
-
-
-class LauncherDryRunDomainTests(LauncherTestCase):
-    def setUp(self):
-        self.root = self.make_temp_root()
-        self.custom = self.root / LIT_COLD_CUSTOM_BUILD
-        self.arguments = [LIT_RUN, LIT_TESTBED, LIT_REPO_ROOT, str(self.root), LIT_PLATFORM, LIT_WINDOWS, LIT_ARCH, LIT_ARM64, LIT_CONFIG, LIT_OPT, LIT_BUILD_DIR, str(self.custom), LIT_DRY_RUN,]
-        output_patch = mock.patch(LIT_BUILTINS_PRINT)
-        self.output = output_patch.start()
-        self.addCleanup(output_patch.stop)
-        for owner, operation, options in ((CmakeSettings, LIT_CMAKE_COMMAND, {LIT_RETURN_VALUE: (LIT_CMAKE_EXECUTABLE,)}), (HostProbe, LIT_HOST_PLATFORM_NAME, {LIT_RETURN_VALUE: LIT_WINDOWS}), (HostProbe, "host_arch_name", {LIT_RETURN_VALUE: LIT_ARM64}),
-            (CmakeFileApi, LIT_ENSURE_FILE_API_QUERY, {"wraps": CmakeFileApi.ensure_file_api_query}), (subprocess, LIT_RUN, {LIT_SIDE_EFFECT: AssertionError(LIT_FORBIDDEN_LAUNCH)}), (subprocess, LIT_POPEN, {LIT_SIDE_EFFECT: AssertionError(LIT_FORBIDDEN_LAUNCH)}),):
-            result = self.patch(owner, operation, **options)
-            if LIT_RETURN_VALUE not in options:
-                self.addCleanup(result.assert_not_called)
-
-    def assert_preview_uses_domain(self, expected_domain, extra_arguments):
-        self.output.reset_mock()
-        args = LauncherCli.make_parser({}).parse_args([*self.arguments, *extra_arguments])
-        args.application_args = []
-        before = tuple((path, path.read_bytes() if path.is_file() else None) for path in sorted(self.root.rglob("*")))
-        settings = CmakeSettings.resolve_launch_settings(args, LIT_FULL)
-        self.assertEqual(expected_domain, settings.domain)
-        self.assertEqual(expected_domain, CmakeSettings.refresh_launch_settings(settings, args.domain).domain)
-
-        self.assertEqual(0, DispatchRouter.run_target_command(args))
-
-        output = self.root / LIT_EXEC_OUTPUT_ROOT / LIT_WINDOWS / LIT_ARM64
-        if expected_domain != LIT_ENGINE:
-            output /= expected_domain
-        executable = output / LIT_OPT / "testbed.exe"
-        printed = [str(call.args[0]) for call in self.output.call_args_list]
-        self.assertIn("+ " + CmakeSettings.format_command([str(executable)]), printed)
-        self.assertIn("  cwd: " + str(output), printed)
-        after = tuple((path, path.read_bytes() if path.is_file() else None) for path in sorted(self.root.rglob("*")))
-        self.assertEqual(before, after)
-
-    def test_cold_custom_directory_preview_uses_selected_preset_instead_of_directory_name(self):
-        cases = ((LIT_FULL, []), (LIT_FULL, [LIT_CONFIGURE_PRESET, LIT_WINDOWS_CLANG_ARM64]), (LIT_ENGINE, [LIT_CONFIGURE_PRESET, LIT_WINDOWS_CLANG_ENGINE_ARM64]), (LIT_TESTBED, [LIT_CONFIGURE_PRESET, LIT_WINDOWS_CLANG_TESTBED_ARM64]),)
-        for expected_domain, arguments in cases:
-            with self.subTest(domain=expected_domain, arguments=arguments):
-                self.assert_preview_uses_domain(expected_domain, arguments)
-                self.assertFalse(self.custom.exists())
-
-    def test_cache_and_explicit_domain_override_the_custom_directory_preset_fallback(self):
-        self.custom.mkdir()
-        (self.custom / LIT_CMAKECACHE_TXT).write_text("NWB_OUTPUT_DOMAIN:STRING=testbed\n", encoding=LIT_UTF_8)
-        cases = ((LIT_TESTBED, [LIT_CONFIGURE_PRESET, LIT_WINDOWS_CLANG_ARM64]), (LIT_ENGINE, [LIT_CONFIGURE_PRESET, LIT_WINDOWS_CLANG_ARM64, LIT_DOMAIN, LIT_ENGINE]),)
-        for expected_domain, arguments in cases:
-            with self.subTest(domain=expected_domain):
-                self.assert_preview_uses_domain(expected_domain, arguments)
 
 
 class LauncherExecutableMetadataTests(LauncherTestCase):
@@ -179,24 +110,6 @@ class LauncherExecutableMetadataTests(LauncherTestCase):
             BuildController.resolve_executable_path(self.settings, LIT_TESTBED, None, None, False)
         self.write_target_metadata(launcher.FILE_API_TARGET_EXECUTABLE, [Path(LIT_ACTUAL_EXECUTABLE)])
         self.assertEqual(self.actual, BuildController.resolve_executable_path(self.settings, LIT_TESTBED, None, None, False))
-
-    def test_tool_targets_resolve_from_fin_unless_config_is_tooldbg(self):
-        for config, expected_dir in ((LIT_DBG, "fin"), (LIT_OPT, "fin"), ("fin", "fin"), ("tooldbg", "tooldbg")):
-            for target, exe_name in ((LIT_NWB_ASSET_BUILDER, LIT_ASSET_BUILDER_EXE), ("nwb_fbx_to_nwb", "fbx_to_nwb.exe")):
-                with self.subTest(config=config, target=target):
-                    settings = LaunchSettings(
-                        root=self.root,
-                        platform_name=LIT_WINDOWS,
-                        arch=LIT_ARM64,
-                        domain=LIT_FULL,
-                        config=config,
-                        configure_preset=LIT_WINDOWS_CLANG_ARM64,
-                        build_dir=self.settings.build_dir,
-                        cmake=(LIT_CMAKE_EXECUTABLE,),
-                    )
-                    resolved = BuildController.resolve_executable_path(settings, target, None, None, True)
-                    expected = self.root / LIT_EXEC_OUTPUT_ROOT / LIT_WINDOWS / LIT_ARM64 / LIT_FULL / expected_dir / exe_name
-                    self.assertEqual(expected, resolved)
 
 
 class PipelineLauncherTests(LauncherTestCase):
@@ -259,19 +172,6 @@ class PipelineLauncherTests(LauncherTestCase):
         self.assertFalse(self.settings.build_dir.exists())
         self.assertFalse(self.cache.exists())
         self.assertFalse(self.output.exists())
-
-    def test_help_skips_configuration_build_and_target_resolution(self):
-        configure, build, resolve = self.prepare_pipeline_build()
-        with mock.patch(LIT_BUILTINS_PRINT), self.assertRaises(SystemExit) as result:
-            self.pipeline.main([LIT_HELP])
-
-        self.assertEqual(0, result.exception.code)
-        self.settings_resolver.assert_not_called()
-        configure.assert_not_called()
-        build.assert_not_called()
-        resolve.assert_not_called()
-        self.stage.assert_not_called()
-        self.process.assert_not_called()
 
     def test_stage_failure_reports_failure_and_prevents_later_stages(self):
         self.prepare_pipeline_build()

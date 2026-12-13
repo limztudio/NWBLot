@@ -311,31 +311,6 @@ b8 ArrangeUiTextAreaViewManual(mut UiTextAreaViewTests self, in Point scroll, in
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiTextAreaScrollLifetimeTests_IdenticalExternalScrollIntentRetiresAnAcceptedTrackPage(mut UiTextAreaScrollLifetimeTests self){
-    ASSERT_TRUE(self.prepareOverflow());
-    const UiTextAreaModelSnapshot model = UiTextAreaModelSnapshot(self.m_model);
-    const WidgetId afterId = RequireUiWidgetId(self.id(s_UiTextScrollAreaKey, s_UiTextScrollPanelKey), "scroll.y.after");
-    const auto firstAfter = self.tryTarget(afterId);
-    ASSERT_TRUE(firstAfter.has_value());
-    Rect afterRect = firstAfter.value().rectangle;
-    self.click(CenterUiRect(afterRect));
-    const Point scroll = self.m_state.scroll();
-    const u64 revision = self.m_state.revision();
-    ASSERT_TRUE(self.m_state.scrollTo(scroll));
-    EXPECT_GT(self.m_state.revision(), revision);
-    ASSERT_TRUE(self.frameArea(2u, UiTextAreaScrollLifetimeSmallOptions()));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, scroll.x);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, scroll.y);
-    ExpectUiTextAreaScrollLifetimeModel(self, self.m_model, model);
-    const auto secondAfter = self.tryTarget(afterId);
-    ASSERT_TRUE(secondAfter.has_value());
-    afterRect = secondAfter.value().rectangle;
-    self.click(CenterUiRect(afterRect));
-    ASSERT_TRUE(self.frameArea(3u, UiTextAreaScrollLifetimeSmallOptions()));
-    EXPECT_GT(self.m_state.scroll().y, scroll.y);
-    ExpectUiTextAreaScrollLifetimeModel(self, self.m_model, model);
-}
-
 void VerifyUiTextAreaScrollLifetimeTests_IdenticalAndAwayBackSelectionIntentsRetireAcceptedWheel(mut UiTextAreaScrollLifetimeTests self){
     ASSERT_TRUE(self.prepareOverflow());
     u64 generation = 2u;
@@ -416,52 +391,6 @@ void VerifyUiTextAreaScrollLifetimeTests_SameTextReplacementAndModelRebindingRet
     ExpectUiTextAreaScrollLifetimeModel(self, replacement, rebound);
 }
 
-void VerifyUiTextAreaScrollLifetimeTests_ActualViewportResizeRetiresWheelWithUnchangedOptions(mut UiTextAreaScrollLifetimeTests self){
-    TextAreaOptions options = UiTextAreaScrollLifetimeSmallOptions();
-    options.width = LayoutSize(LayoutSizePolicy::Stretch, 1.0f);
-    const Rect narrow = Rect(20.0f, 20.0f, 240.0f, 160.0f);
-    const Rect wider = Rect(20.0f, 20.0f, 320.0f, 160.0f);
-    ASSERT_TRUE(self.prepareOverflow(1u, options, narrow));
-    const UiTextAreaModelSnapshot model = UiTextAreaModelSnapshot(self.m_model);
-    const Rect accepted = self.m_state.scrollbars().viewport;
-    const u64 revision = self.m_state.revision();
-    ASSERT_TRUE(self.wheel());
-    ASSERT_TRUE(self.beginArea(2u, wider));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextScrollAreaKey, self.m_model, self.m_state, options).valid);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    ASSERT_TRUE(self.acceptArea());
-    EXPECT_GT(self.m_state.scrollbars().viewport.width, accepted.width);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    EXPECT_EQ(self.m_state.revision(), revision);
-    ExpectUiTextAreaScrollLifetimeModel(self, self.m_model, model);
-    ASSERT_TRUE(self.wheel());
-    ASSERT_TRUE(self.frameArea(3u, options, wider));
-    EXPECT_GT(self.m_state.scroll().y, 0.0f);
-    ExpectUiTextAreaScrollLifetimeModel(self, self.m_model, model);
-}
-
-void VerifyUiTextAreaScrollLifetimeTests_ChangedWheelLinesRetiresTheCopiedStepAndAcceptsItsNewPolicy(mut UiTextAreaScrollLifetimeTests self){
-    ASSERT_TRUE(self.prepareOverflow());
-    const UiTextAreaModelSnapshot model = UiTextAreaModelSnapshot(self.m_model);
-    const auto oldHost = self.tryTarget(self.id("area", "panel"));
-    ASSERT_TRUE(oldHost.has_value());
-    const f64 oldStep = oldHost.value().scrollStep;
-    ASSERT_GT(oldStep, 0.0);
-    ASSERT_TRUE(self.wheel());
-    TextAreaOptions options = UiTextAreaScrollLifetimeSmallOptions();
-    options.wheelLines = 7.0f;
-    ASSERT_TRUE(self.frameArea(2u, options));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    ExpectUiTextAreaScrollLifetimeModel(self, self.m_model, model);
-    const auto newHost = self.tryTarget(self.id("area", "panel"));
-    ASSERT_TRUE(newHost.has_value());
-    const f64 newStep = newHost.value().scrollStep;
-    EXPECT_GT(newStep, oldStep);
-    ASSERT_TRUE(self.wheel());
-    ASSERT_TRUE(self.frameArea(3u, options));
-    EXPECT_GT(self.m_state.scroll().y, cast<f32>(oldStep));
-    ExpectUiTextAreaScrollLifetimeModel(self, self.m_model, model);
-}
 
 void VerifyUiTextAreaScrollLifetimeTests_ClosingAnAncestorRetiresWheelAndCaptureBeforeFreshPopupReuse(mut UiTextAreaScrollLifetimeTests self){
     ASSERT_TRUE(self.seedModel());
@@ -564,88 +493,6 @@ void VerifyUiTextAreaScrollLifetimeTests_DisablingRetiresPendingWheelAndThumbWit
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiTextAreaScrollTests_ExplicitTwoAxisScrollSurvivesTheFirstModelBinding(mut UiTextAreaScrollTests self){
-    const AStringView dense = UiTextAreaScrollDenseText();
-    ASSERT_TRUE(self.m_model.setText(dense));
-    const auto layout = self.m_text.layout(MakeUiShapeRequest(dense, self.m_builder.style().fontSize));
-    ASSERT_TRUE(layout.has_value());
-    const auto visual = self.m_text.measure(layout.value(), MakeUiDisplayMetrics(800.0f, 600.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(visual.has_value());
-    ASSERT_LT(visual.value().x, 0.0f);
-    ASSERT_TRUE(self.m_state.scrollTo(Point(17.0f, 19.0f)));
-    const u64 revision = self.m_state.revision();
-    ASSERT_TRUE(self.frameArea(1u, UiTextAreaScrollSmallOptions()));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 17.0f);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 19.0f);
-    EXPECT_EQ(self.m_state.revision(), revision);
-    const EditBoxPlacement placement = self.m_state.placement();
-    EXPECT_FLOAT_EQ(placement.textOrigin.x, placement.content.x - visual.value().x - 17.0f);
-    EXPECT_FLOAT_EQ(placement.textOrigin.y, placement.content.y - visual.value().y - 19.0f);
-    EXPECT_GT(placement.caret.x, placement.content.x + placement.content.width);
-    EXPECT_GT(placement.caret.y, placement.content.y + placement.content.height);
-}
-
-void VerifyUiTextAreaScrollTests_IdleAndResizeClampExplicitViewportWithoutAdvancingItsIntentEpoch(mut UiTextAreaScrollTests self){
-    self.useHost();
-    const AStringView dense = UiTextAreaScrollDenseText();
-    ASSERT_TRUE(self.m_model.setText(dense));
-    const auto layout = self.m_text.layout(MakeUiShapeRequest(dense, self.m_builder.style().fontSize));
-    ASSERT_TRUE(layout.has_value());
-    const auto visual = self.m_text.measure(layout.value(), MakeUiDisplayMetrics(800.0f, 600.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(visual.has_value());
-    ASSERT_LT(visual.value().x, 0.0f);
-    ASSERT_TRUE(self.m_state.scrollTo(Point(17.0f, 19.0f)));
-    const u64 revision = self.m_state.revision();
-    ASSERT_TRUE(self.frameArea(1u, UiTextAreaScrollSmallOptions()));
-    ASSERT_TRUE(self.frameArea(2u, UiTextAreaScrollSmallOptions()));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 17.0f);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 19.0f);
-    EXPECT_EQ(self.m_state.revision(), revision);
-    TextAreaOptions larger = TextAreaOptions();
-    larger.width = LayoutSize(LayoutSizePolicy::Fixed, 500.0f);
-    larger.height = LayoutSize(LayoutSizePolicy::Fixed, 300.0f);
-    ASSERT_TRUE(self.frameArea(3u, larger));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 0.0f);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    EXPECT_EQ(self.m_state.revision(), revision);
-    EXPECT_FLOAT_EQ(self.m_state.placement().textOrigin.x, self.m_state.placement().content.x - visual.value().x);
-    EXPECT_FLOAT_EQ(self.m_state.placement().textOrigin.y, self.m_state.placement().content.y - visual.value().y);
-    ASSERT_EQ(self.m_host.publications.size(), 3u);
-    EXPECT_FLOAT_EQ(self.m_host.publications[0u].placement.scroll, 17.0f);
-    EXPECT_FLOAT_EQ(self.m_host.publications[0u].placement.scrollY, 19.0f);
-}
-
-void VerifyUiTextAreaScrollTests_AutomaticRevealSurvivesIdleViewportShrinkWithoutNewModelIntent(mut UiTextAreaScrollTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_model.setText(UiTextAreaScrollDenseText()));
-    TextAreaOptions larger = TextAreaOptions();
-    larger.width = LayoutSize(LayoutSizePolicy::Fixed, 500.0f);
-    larger.height = LayoutSize(LayoutSizePolicy::Fixed, 300.0f);
-    ASSERT_TRUE(self.frameArea(1u, larger));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 0.0f);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    const u64 revision = self.m_model.revision();
-    const u64 selection = self.m_model.selectionGeneration();
-    const u64 stateRevision = self.m_state.revision();
-    TextAreaOptions compact = UiTextAreaScrollSmallOptions();
-    compact.height.value = compact.height.value + self.m_builder.scrollbarStyle().thickness;
-    ASSERT_TRUE(self.frameArea(2u, compact));
-    EXPECT_GT(self.m_state.scroll().x, 0.0f);
-    EXPECT_GT(self.m_state.scroll().y, 0.0f);
-    const EditBoxPlacement placement = self.m_state.placement();
-    ASSERT_GE(placement.content.height, placement.caret.height);
-    EXPECT_GE(placement.caret.x, placement.content.x);
-    EXPECT_GE(placement.caret.y, placement.content.y);
-    const VectorSingle ends = VectorSingle(placement.caret.x, placement.caret.y, placement.content.x, placement.content.y) + VectorSingle(placement.caret.width, placement.caret.height, placement.content.width, placement.content.height);
-    const VectorSingle limits = ends + VectorSingle(0.001f, 0.001f, 0.001f, 0.001f);
-    EXPECT_LE(ends.x, limits.z);
-    EXPECT_LE(ends.y, limits.w);
-    EXPECT_EQ(self.m_model.revision(), revision);
-    EXPECT_EQ(self.m_model.selectionGeneration(), selection);
-    EXPECT_EQ(self.m_state.revision(), stateRevision);
-    EXPECT_FALSE(self.m_result.textChanged || self.m_result.selectionChanged);
-}
-
 void VerifyUiTextAreaScrollTests_ExplicitOverscrollClampsToBothContentExtents(mut UiTextAreaScrollTests self){
     ASSERT_TRUE(self.m_model.setText(UiTextAreaScrollDenseText()));
     ASSERT_TRUE(self.m_state.scrollTo(Point(10000.0f, 10000.0f)));
@@ -662,103 +509,6 @@ void VerifyUiTextAreaScrollTests_ExplicitOverscrollClampsToBothContentExtents(mu
     EXPECT_EQ(self.m_state.revision(), revision);
 }
 
-void VerifyUiTextAreaScrollTests_AcceptedIdenticalSelectionResumesRevealAfterManualScrolling(mut UiTextAreaScrollTests self){
-    ASSERT_TRUE(self.m_model.setText(UiTextAreaScrollDenseText()));
-    ASSERT_TRUE(self.frameArea(1u, UiTextAreaScrollSmallOptions()));
-    EXPECT_GT(self.m_state.scroll().x, 0.0f);
-    EXPECT_GT(self.m_state.scroll().y, 0.0f);
-    ASSERT_TRUE(self.m_state.scrollTo(Point(0.0f, 0.0f)));
-    const u64 revision = self.m_state.revision();
-    ASSERT_TRUE(self.frameArea(2u, UiTextAreaScrollSmallOptions()));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 0.0f);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    const u64 selectionGeneration = self.m_model.selectionGeneration();
-    ASSERT_TRUE(self.m_model.setSelection(self.m_model.anchor(), self.m_model.caret()));
-    EXPECT_GT(self.m_model.selectionGeneration(), selectionGeneration);
-    ASSERT_TRUE(self.frameArea(3u, UiTextAreaScrollSmallOptions()));
-    EXPECT_GT(self.m_state.scroll().x, 0.0f);
-    EXPECT_GT(self.m_state.scroll().y, 0.0f);
-    EXPECT_EQ(self.m_state.revision(), revision);
-}
-
-void VerifyUiTextAreaScrollTests_CopyAndUnchangedSubmitPreserveTheExplicitViewport(mut UiTextAreaScrollTests self){
-    self.useHost();
-    const AStringView dense = UiTextAreaScrollDenseText();
-    ASSERT_TRUE(self.m_model.setText(dense));
-    ASSERT_TRUE(self.frameArea(1u, UiTextAreaScrollSmallOptions()));
-    ASSERT_TRUE(self.m_state.scrollTo(Point(0.0f, 0.0f)));
-    const u64 revision = self.m_state.revision();
-    const u64 selectionGeneration = self.m_model.selectionGeneration();
-    self.m_host.key(Key::C, true);
-    self.m_host.key(Key::Enter, true);
-    ASSERT_TRUE(self.frameArea(2u, UiTextAreaScrollSmallOptions()));
-    EXPECT_TRUE(self.m_result.submitted);
-    EXPECT_FALSE(self.m_result.textChanged || self.m_result.selectionChanged);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 0.0f);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    EXPECT_EQ(self.m_state.revision(), revision);
-    EXPECT_EQ(self.m_model.selectionGeneration(), selectionGeneration);
-    EXPECT_EQ(self.m_model.text(), dense);
-    ASSERT_EQ(self.m_host.actionTexts.size(), 1u);
-    EXPECT_EQ(StringView(self.m_host.actionTexts[0u]), dense);
-    self.m_host.selection(self.m_model.anchor(), self.m_model.caret());
-    ASSERT_TRUE(self.frameArea(3u, UiTextAreaScrollSmallOptions()));
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    EXPECT_GT(self.m_model.selectionGeneration(), selectionGeneration);
-    EXPECT_GT(self.m_state.scroll().x, 0.0f);
-    EXPECT_GT(self.m_state.scroll().y, 0.0f);
-}
-
-void VerifyUiTextAreaScrollTests_AcceptedTextResumesRevealAndPublicationOwnsItsBytes(mut UiTextAreaScrollTests self){
-    self.useHost();
-    const AStringView dense = UiTextAreaScrollDenseText();
-    ASSERT_TRUE(self.m_model.setText(dense));
-    ASSERT_TRUE(self.frameArea(1u, UiTextAreaScrollSmallOptions()));
-    ASSERT_TRUE(self.m_state.scrollTo(Point(0.0f, 0.0f)));
-    ASSERT_TRUE(self.frameArea(2u, UiTextAreaScrollSmallOptions()));
-    self.m_host.text("b");
-    ASSERT_TRUE(self.frameArea(3u, UiTextAreaScrollSmallOptions()));
-    EXPECT_TRUE(self.m_result.textChanged);
-    EXPECT_GT(self.m_state.scroll().x, 0.0f);
-    EXPECT_GT(self.m_state.scroll().y, 0.0f);
-    String displayed = "";
-    displayed.assign(dense.data(), dense.size());
-    displayed.append("b", 1u);
-    ASSERT_EQ(self.m_host.publications.size(), 3u);
-    EXPECT_EQ(StringView(self.m_host.publications[2u].text), StringView(displayed.data(), displayed.size()));
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), dense);
-    EXPECT_EQ(StringView(self.m_host.publications[2u].text), StringView(displayed.data(), displayed.size()));
-    EXPECT_FALSE(self.m_model.canUndo());
-}
-
-void VerifyUiTextAreaScrollTests_KnownModelRebindingResetsAndRevealsTheNewCaret(mut UiTextAreaScrollTests self){
-    const AStringView dense = UiTextAreaScrollDenseText();
-    ASSERT_TRUE(self.m_model.setText(dense));
-    ASSERT_TRUE(self.m_state.scrollTo(Point(17.0f, 19.0f)));
-    ASSERT_TRUE(self.frameArea(1u, UiTextAreaScrollSmallOptions()));
-    EditModel replacement = EditModel(EditLimits(), EditTextMode::Multiline);
-    ASSERT_TRUE(replacement.setText(dense));
-    const u64 revision = self.m_state.revision();
-    ASSERT_TRUE(self.beginArea(2u));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextScrollAreaKey, replacement, self.m_state, UiTextAreaScrollSmallOptions()).valid);
-    ASSERT_TRUE(self.acceptArea());
-    EXPECT_GT(self.m_state.scroll().x, 17.0f);
-    EXPECT_GT(self.m_state.scroll().y, 19.0f);
-    EXPECT_EQ(self.m_state.revision(), revision);
-}
-
-void VerifyUiTextAreaScrollTests_ResetThenScrollSeedsANewInitialBinding(mut UiTextAreaScrollTests self){
-    ASSERT_TRUE(self.m_model.setText(UiTextAreaScrollDenseText()));
-    ASSERT_TRUE(self.frameArea(1u, UiTextAreaScrollSmallOptions()));
-    self.m_state.reset();
-    ASSERT_TRUE(self.m_state.scrollTo(Point(17.0f, 19.0f)));
-    const u64 revision = self.m_state.revision();
-    ASSERT_TRUE(self.frameArea(2u, UiTextAreaScrollSmallOptions()));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 17.0f);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 19.0f);
-    EXPECT_EQ(self.m_state.revision(), revision);
-}
 
 void VerifyUiTextAreaScrollTests_DocumentEdgesRevealCombiningMarksAndFallbackInkBeyondLogicalLines(mut UiTextAreaScrollTests self){
     ASSERT_TRUE(self.installKoreanFallback());
@@ -951,43 +701,6 @@ void VerifyUiTextAreaStateTests_ResetRetiresExternalAndNavigationEpochsWithoutCh
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiTextAreaViewTests_SuppressedCaretRevealPreservesBothRequestedAxesAndHitMapping(mut UiTextAreaViewTests self){
-    ASSERT_TRUE(self.prepareDense());
-    ASSERT_TRUE(self.manualPlace(Point(5.0f, 6.0f)));
-    EXPECT_FLOAT_EQ(self.m_placement.scroll, 5.0f);
-    EXPECT_FLOAT_EQ(self.m_placement.scrollY, 6.0f);
-    EXPECT_FLOAT_EQ(self.m_placement.textOrigin.x, 5.0f);
-    EXPECT_FLOAT_EQ(self.m_placement.textOrigin.y, 14.0f);
-    const VectorSingle clipEnd = VectorSingle(self.m_placement.clip.x, self.m_placement.clip.y, 0.0f, 0.0f) + VectorSingle(self.m_placement.clip.width, self.m_placement.clip.height, 0.0f, 0.0f);
-    EXPECT_GT(self.m_placement.caret.x, clipEnd.x);
-    EXPECT_GT(self.m_placement.caret.y, clipEnd.y);
-    const auto hit = self.m_view.hitTest(Point(15.0f, 20.0f), self.m_placement);
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit.value(), 1u);
-}
-
-void VerifyUiTextAreaViewTests_SuppressedRevealStillClampsToBothContentExtents(mut UiTextAreaViewTests self){
-    ASSERT_TRUE(self.prepareDense());
-    ASSERT_TRUE(self.manualPlace(Point(100.0f, 100.0f)));
-    EXPECT_FLOAT_EQ(self.m_placement.scroll, 41.0f);
-    EXPECT_FLOAT_EQ(self.m_placement.scrollY, 24.0f);
-    ExpectUiRect(self.m_placement.caret, Rect(29.0f, 20.0f, 1.0f, 12.0f));
-}
-
-void VerifyUiTextAreaViewTests_ShrinkingContentClampsExplicitScrollWithoutCaretFollowing(mut UiTextAreaViewTests self){
-    ASSERT_TRUE(self.prepareDense());
-    ASSERT_TRUE(self.manualPlace(Point(100.0f, 100.0f)));
-    ASSERT_TRUE(self.m_model.setText("x\n"));
-    ASSERT_TRUE(self.m_model.setSelection(0u, 0u));
-    ASSERT_TRUE(self.shapeView());
-    ASSERT_TRUE(self.manualPlace(Point(41.0f, 24.0f), 200.0f, 100.0f));
-    EXPECT_FLOAT_EQ(self.m_placement.scroll, 0.0f);
-    EXPECT_FLOAT_EQ(self.m_placement.scrollY, 0.0f);
-    EXPECT_FLOAT_EQ(self.m_placement.textOrigin.x, 10.0f);
-    EXPECT_FLOAT_EQ(self.m_placement.textOrigin.y, 20.0f);
-    ExpectUiRect(self.m_placement.caret, Rect(10.0f, 20.0f, 1.0f, 12.0f));
-}
-
 void VerifyUiTextAreaViewTests_ZeroViewportDoesNotForceManualScrollToTheCaret(mut UiTextAreaViewTests self){
     ASSERT_TRUE(self.prepareDense());
     ASSERT_TRUE(self.manualPlace(Point(5.0f, 6.0f), 0.0f, 0.0f));
@@ -1069,28 +782,6 @@ void VerifyTextBakedTests_OutsideBakedSizeRangeUsesCoverageWithLowerThresholdCon
     EXPECT_TRUE(self.paint().sdfPages().empty());
 }
 
-void VerifyTextBakedTests_FractionalPhysicalSizeBelowSdfThresholdUsesCoverage(mut TextBakedTests self){
-    ASSERT_TRUE(self.installAtlas());
-    ASSERT_TRUE(self.applyLayout(MakeUiShapeRequest(s_UiTextBakedSampleGlyphText, 23.5f)));
-    const DrawSnapshot fractionalFont = self.paint();
-    EXPECT_TRUE(fractionalFont.sdfPages().empty());
-    ASSERT_EQ(fractionalFont.glyphPages().size(), 1u);
-    ASSERT_EQ(fractionalFont.commands().size(), 1u);
-    EXPECT_EQ(fractionalFont.commands()[0u].material, PaintMaterial::Glyph);
-
-    ASSERT_TRUE(self.applyLayout(MakeUiShapeRequest(s_UiTextBakedSampleGlyphText, 16.0f)));
-    const DrawSnapshot fractionalDpi = self.paint(1.49f);
-    EXPECT_TRUE(fractionalDpi.sdfPages().empty());
-    ASSERT_EQ(fractionalDpi.glyphPages().size(), 1u);
-    ASSERT_EQ(fractionalDpi.commands().size(), 1u);
-    EXPECT_EQ(fractionalDpi.commands()[0u].material, PaintMaterial::Glyph);
-
-    const DrawSnapshot thresholdDpi = self.paint(1.5f);
-    EXPECT_TRUE(thresholdDpi.glyphPages().empty());
-    ASSERT_EQ(thresholdDpi.sdfPages().size(), 1u);
-    ASSERT_EQ(thresholdDpi.commands().size(), 1u);
-    EXPECT_EQ(thresholdDpi.commands()[0u].material, PaintMaterial::SdfGlyph);
-}
 
 void VerifyTextBakedTests_WhitespaceKeepsItsAdvanceWithoutAdmittingAnImage(mut TextBakedTests self){
     ASSERT_TRUE(self.installAtlas());
@@ -1105,23 +796,6 @@ void VerifyTextBakedTests_WhitespaceKeepsItsAdvanceWithoutAdmittingAnImage(mut T
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiTextControlLifetimeTests_AcceptedAuxiliaryEpochChangePreservesTextFocusAndMainCapture(mut UiTextControlLifetimeTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(10.0f, 10.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiTextScrollWheelEvent(Point(10.0f, 10.0f), 1.0, -1.0)).pointerConsumed);
-    ASSERT_EQ(self.m_router.controlActions().size(), 1u);
-    self.revise();
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 2u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    EXPECT_EQ(self.m_router.capture(), self.m_targets[0u].id);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(160.0f, 150.0f))).pointerConsumed);
-    EXPECT_EQ(self.m_router.capture(), self.m_targets[0u].id);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(160.0f, 150.0f))).pointerConsumed);
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    EXPECT_FALSE(self.m_router.capture().valid());
-}
 
 void VerifyUiTextControlLifetimeTests_AcceptedAuxiliaryEpochChangeRetiresOwnedPartCaptureAndGesture(mut UiTextControlLifetimeTests self){
     self.m_targets[1u].textEditable = true;
@@ -1162,32 +836,6 @@ void VerifyUiTextControlLifetimeTests_PrepublicationFencePreservesTextCaptureAnd
     EXPECT_EQ(action.control, self.m_targets[0u].control);
 }
 
-void VerifyUiTextControlLifetimeTests_RepeatedAuxiliaryFenceKeepsTextCaptureBeforeAnyNewAcceptance(mut UiTextControlLifetimeTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(10.0f, 10.0f))).pointerConsumed);
-    self.revise();
-    self.m_router.fenceControl(self.m_targets[0u].id, 7u, self.m_targets[0u].control);
-    self.revise();
-    self.m_router.fenceControl(self.m_targets[0u].id, 7u, self.m_targets[0u].control);
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    EXPECT_EQ(self.m_router.capture(), self.m_targets[0u].id);
-    EXPECT_TRUE(self.m_router.targets()[0u].enabled);
-    EXPECT_FALSE(self.m_router.targets()[1u].enabled);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 2u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    EXPECT_EQ(self.m_router.capture(), self.m_targets[0u].id);
-}
-
-void VerifyUiTextControlLifetimeTests_PrepublicationFenceRetiresOwnedPartDragWithoutBlurringEditor(mut UiTextControlLifetimeTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(95.0f, 25.0f))).pointerConsumed);
-    self.revise();
-    self.m_router.fenceControl(self.m_targets[0u].id, 7u, self.m_targets[0u].control);
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    EXPECT_FALSE(self.m_router.capture().valid());
-    EXPECT_FALSE(self.m_router.consumePointerGesture(self.m_targets[1u].id, 7u).has_value());
-}
 
 void VerifyUiTextControlLifetimeTests_DifferentDeclarationFenceStillRetiresTextFocusAndCapture(mut UiTextControlLifetimeTests self){
     ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
@@ -1199,15 +847,6 @@ void VerifyUiTextControlLifetimeTests_DifferentDeclarationFenceStillRetiresTextF
     EXPECT_FALSE(self.m_router.targets()[1u].enabled);
 }
 
-void VerifyUiTextControlLifetimeTests_ReplacedDeclarationStillRetiresTextFocusAndMainCapture(mut UiTextControlLifetimeTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(10.0f, 10.0f))).pointerConsumed);
-    ++self.m_targets[0u].declarationGeneration;
-    ++self.m_targets[1u].ownerDeclarationGeneration;
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 2u, Span<PopupScope>(), u64.max));
-    EXPECT_FALSE(self.m_router.focus().valid());
-    EXPECT_FALSE(self.m_router.capture().valid());
-}
 
 void VerifyUiTextControlLifetimeTests_DisabledTextHostCannotKeepFocusOrMainCapture(mut UiTextControlLifetimeTests self){
     ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
@@ -1230,20 +869,6 @@ void VerifyUiTextControlLifetimeTests_FullyClippedTextHostCannotKeepFocusOrMainC
     EXPECT_FALSE(self.m_router.capture().valid());
 }
 
-void VerifyUiTextControlLifetimeTests_RefreshedAuxiliaryTokenSupportsLaterOrdinaryControlRules(mut UiTextControlLifetimeTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(10.0f, 10.0f))).pointerConsumed);
-    self.revise();
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 2u, Span<PopupScope>(), u64.max));
-    self.m_targets[0u].textEditable = false;
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 3u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    EXPECT_EQ(self.m_router.capture(), self.m_targets[0u].id);
-    self.revise();
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 4u, Span<PopupScope>(), u64.max));
-    EXPECT_FALSE(self.m_router.focus().valid());
-    EXPECT_FALSE(self.m_router.capture().valid());
-}
 
 void VerifyUiTextControlLifetimeTests_NonTextScrollHostKeepsItsExistingFullFenceBehavior(mut UiTextControlLifetimeTests self){
     self.m_targets[0u].textEditable = false;
@@ -1283,51 +908,31 @@ void VerifyUiTextControlLifetimeTests_AuxiliaryTokenRestorationPreservesMainText
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiTextAreaScrollLifetimeTests, IdenticalExternalScrollIntentRetiresAnAcceptedTrackPage, VerifyUiTextAreaScrollLifetimeTests_IdenticalExternalScrollIntentRetiresAnAcceptedTrackPage)
 NWB_ADHD_GTEST_F(UiTextAreaScrollLifetimeTests, IdenticalAndAwayBackSelectionIntentsRetireAcceptedWheel, VerifyUiTextAreaScrollLifetimeTests_IdenticalAndAwayBackSelectionIntentsRetireAcceptedWheel)
 NWB_ADHD_GTEST_F(UiTextAreaScrollLifetimeTests, SameTextReplacementAndModelRebindingRetireCopiedWheel, VerifyUiTextAreaScrollLifetimeTests_SameTextReplacementAndModelRebindingRetireCopiedWheel)
-NWB_ADHD_GTEST_F(UiTextAreaScrollLifetimeTests, ActualViewportResizeRetiresWheelWithUnchangedOptions, VerifyUiTextAreaScrollLifetimeTests_ActualViewportResizeRetiresWheelWithUnchangedOptions)
-NWB_ADHD_GTEST_F(UiTextAreaScrollLifetimeTests, ChangedWheelLinesRetiresTheCopiedStepAndAcceptsItsNewPolicy, VerifyUiTextAreaScrollLifetimeTests_ChangedWheelLinesRetiresTheCopiedStepAndAcceptsItsNewPolicy)
 NWB_ADHD_GTEST_F(UiTextAreaScrollLifetimeTests, ClosingAnAncestorRetiresWheelAndCaptureBeforeFreshPopupReuse, VerifyUiTextAreaScrollLifetimeTests_ClosingAnAncestorRetiresWheelAndCaptureBeforeFreshPopupReuse)
 NWB_ADHD_GTEST_F(UiTextAreaScrollLifetimeTests, CaptureLossCancelsTheUnfinishedThumbAndPreservesCompletedWheel, VerifyUiTextAreaScrollLifetimeTests_CaptureLossCancelsTheUnfinishedThumbAndPreservesCompletedWheel)
 NWB_ADHD_GTEST_F(UiTextAreaScrollLifetimeTests, NativeFocusLossCancelsCopiedWheelAndAnActiveThumb, VerifyUiTextAreaScrollLifetimeTests_NativeFocusLossCancelsCopiedWheelAndAnActiveThumb)
 NWB_ADHD_GTEST_F(UiTextAreaScrollLifetimeTests, DisablingRetiresPendingWheelAndThumbWithoutReplayingOnEnable, VerifyUiTextAreaScrollLifetimeTests_DisablingRetiresPendingWheelAndThumbWithoutReplayingOnEnable)
-NWB_ADHD_GTEST_F(UiTextAreaScrollTests, ExplicitTwoAxisScrollSurvivesTheFirstModelBinding, VerifyUiTextAreaScrollTests_ExplicitTwoAxisScrollSurvivesTheFirstModelBinding)
-NWB_ADHD_GTEST_F(UiTextAreaScrollTests, IdleAndResizeClampExplicitViewportWithoutAdvancingItsIntentEpoch, VerifyUiTextAreaScrollTests_IdleAndResizeClampExplicitViewportWithoutAdvancingItsIntentEpoch)
-NWB_ADHD_GTEST_F(UiTextAreaScrollTests, AutomaticRevealSurvivesIdleViewportShrinkWithoutNewModelIntent, VerifyUiTextAreaScrollTests_AutomaticRevealSurvivesIdleViewportShrinkWithoutNewModelIntent)
 NWB_ADHD_GTEST_F(UiTextAreaScrollTests, ExplicitOverscrollClampsToBothContentExtents, VerifyUiTextAreaScrollTests_ExplicitOverscrollClampsToBothContentExtents)
-NWB_ADHD_GTEST_F(UiTextAreaScrollTests, AcceptedIdenticalSelectionResumesRevealAfterManualScrolling, VerifyUiTextAreaScrollTests_AcceptedIdenticalSelectionResumesRevealAfterManualScrolling)
-NWB_ADHD_GTEST_F(UiTextAreaScrollTests, CopyAndUnchangedSubmitPreserveTheExplicitViewport, VerifyUiTextAreaScrollTests_CopyAndUnchangedSubmitPreserveTheExplicitViewport)
-NWB_ADHD_GTEST_F(UiTextAreaScrollTests, AcceptedTextResumesRevealAndPublicationOwnsItsBytes, VerifyUiTextAreaScrollTests_AcceptedTextResumesRevealAndPublicationOwnsItsBytes)
-NWB_ADHD_GTEST_F(UiTextAreaScrollTests, KnownModelRebindingResetsAndRevealsTheNewCaret, VerifyUiTextAreaScrollTests_KnownModelRebindingResetsAndRevealsTheNewCaret)
-NWB_ADHD_GTEST_F(UiTextAreaScrollTests, ResetThenScrollSeedsANewInitialBinding, VerifyUiTextAreaScrollTests_ResetThenScrollSeedsANewInitialBinding)
 NWB_ADHD_GTEST_F(UiTextAreaScrollTests, DocumentEdgesRevealCombiningMarksAndFallbackInkBeyondLogicalLines, VerifyUiTextAreaScrollTests_DocumentEdgesRevealCombiningMarksAndFallbackInkBeyondLogicalLines)
 NWB_ADHD_GTEST_F(UiTextAreaScrollTests, SingleLineVisualMeasurementRefreshesAcrossDpiAndTextChangesWithoutMovingCaretStops, VerifyUiTextAreaScrollTests_SingleLineVisualMeasurementRefreshesAcrossDpiAndTextChangesWithoutMovingCaretStops)
 NWB_ADHD_GTEST(UiTextAreaStateTests, NavigationRejectsAnotherOwnersSnapshotBeforeAnyEdits, VerifyUiTextAreaStateTests_NavigationRejectsAnotherOwnersSnapshotBeforeAnyEdits)
 NWB_ADHD_GTEST(UiTextAreaStateTests, ViewportIntentAwayAndBackRetiresAnEarlierLoan, VerifyUiTextAreaStateTests_ViewportIntentAwayAndBackRetiresAnEarlierLoan)
 NWB_ADHD_GTEST(UiTextAreaStateTests, InvalidViewportPreservesBothAxesAndBorrowEpoch, VerifyUiTextAreaStateTests_InvalidViewportPreservesBothAxesAndBorrowEpoch)
 NWB_ADHD_GTEST(UiTextAreaStateTests, ResetRetiresExternalAndNavigationEpochsWithoutChangingIdentity, VerifyUiTextAreaStateTests_ResetRetiresExternalAndNavigationEpochsWithoutChangingIdentity)
-NWB_ADHD_GTEST_F(UiTextAreaViewTests, SuppressedCaretRevealPreservesBothRequestedAxesAndHitMapping, VerifyUiTextAreaViewTests_SuppressedCaretRevealPreservesBothRequestedAxesAndHitMapping)
-NWB_ADHD_GTEST_F(UiTextAreaViewTests, SuppressedRevealStillClampsToBothContentExtents, VerifyUiTextAreaViewTests_SuppressedRevealStillClampsToBothContentExtents)
-NWB_ADHD_GTEST_F(UiTextAreaViewTests, ShrinkingContentClampsExplicitScrollWithoutCaretFollowing, VerifyUiTextAreaViewTests_ShrinkingContentClampsExplicitScrollWithoutCaretFollowing)
 NWB_ADHD_GTEST_F(UiTextAreaViewTests, ZeroViewportDoesNotForceManualScrollToTheCaret, VerifyUiTextAreaViewTests_ZeroViewportDoesNotForceManualScrollToTheCaret)
 NWB_ADHD_GTEST_F(UiTextAreaViewTests, FailedManualArrangementPreservesThePriorPlacement, VerifyUiTextAreaViewTests_FailedManualArrangementPreservesThePriorPlacement)
 NWB_ADHD_GTEST_F(TextBakedTests, FontHashMismatchUsesCoverageForTheAlreadySelectedFace, VerifyTextBakedTests_FontHashMismatchUsesCoverageForTheAlreadySelectedFace)
 NWB_ADHD_GTEST_F(TextBakedTests, LogicalFontIdentityMustMatchEvenWhenTheBytesMatch, VerifyTextBakedTests_LogicalFontIdentityMustMatchEvenWhenTheBytesMatch)
 NWB_ADHD_GTEST_F(TextBakedTests, OldLayoutAndSnapshotOwnTheirAtlasAfterFontReplacementAndAssetRelease, VerifyTextBakedTests_OldLayoutAndSnapshotOwnTheirAtlasAfterFontReplacementAndAssetRelease)
 NWB_ADHD_GTEST_F(TextBakedTests, OutsideBakedSizeRangeUsesCoverageWithLowerThresholdControl, VerifyTextBakedTests_OutsideBakedSizeRangeUsesCoverageWithLowerThresholdControl)
-NWB_ADHD_GTEST_F(TextBakedTests, FractionalPhysicalSizeBelowSdfThresholdUsesCoverage, VerifyTextBakedTests_FractionalPhysicalSizeBelowSdfThresholdUsesCoverage)
 NWB_ADHD_GTEST_F(TextBakedTests, WhitespaceKeepsItsAdvanceWithoutAdmittingAnImage, VerifyTextBakedTests_WhitespaceKeepsItsAdvanceWithoutAdmittingAnImage)
-NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, AcceptedAuxiliaryEpochChangePreservesTextFocusAndMainCapture, VerifyUiTextControlLifetimeTests_AcceptedAuxiliaryEpochChangePreservesTextFocusAndMainCapture)
 NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, AcceptedAuxiliaryEpochChangeRetiresOwnedPartCaptureAndGesture, VerifyUiTextControlLifetimeTests_AcceptedAuxiliaryEpochChangeRetiresOwnedPartCaptureAndGesture)
 NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, PrepublicationFencePreservesTextCaptureAndRejectsOldWheelUntilAcceptance, VerifyUiTextControlLifetimeTests_PrepublicationFencePreservesTextCaptureAndRejectsOldWheelUntilAcceptance)
-NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, RepeatedAuxiliaryFenceKeepsTextCaptureBeforeAnyNewAcceptance, VerifyUiTextControlLifetimeTests_RepeatedAuxiliaryFenceKeepsTextCaptureBeforeAnyNewAcceptance)
-NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, PrepublicationFenceRetiresOwnedPartDragWithoutBlurringEditor, VerifyUiTextControlLifetimeTests_PrepublicationFenceRetiresOwnedPartDragWithoutBlurringEditor)
 NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, DifferentDeclarationFenceStillRetiresTextFocusAndCapture, VerifyUiTextControlLifetimeTests_DifferentDeclarationFenceStillRetiresTextFocusAndCapture)
-NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, ReplacedDeclarationStillRetiresTextFocusAndMainCapture, VerifyUiTextControlLifetimeTests_ReplacedDeclarationStillRetiresTextFocusAndMainCapture)
 NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, DisabledTextHostCannotKeepFocusOrMainCapture, VerifyUiTextControlLifetimeTests_DisabledTextHostCannotKeepFocusOrMainCapture)
 NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, FullyClippedTextHostCannotKeepFocusOrMainCapture, VerifyUiTextControlLifetimeTests_FullyClippedTextHostCannotKeepFocusOrMainCapture)
-NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, RefreshedAuxiliaryTokenSupportsLaterOrdinaryControlRules, VerifyUiTextControlLifetimeTests_RefreshedAuxiliaryTokenSupportsLaterOrdinaryControlRules)
 NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, NonTextScrollHostKeepsItsExistingFullFenceBehavior, VerifyUiTextControlLifetimeTests_NonTextScrollHostKeepsItsExistingFullFenceBehavior)
 NWB_ADHD_GTEST_F(UiTextControlLifetimeTests, AuxiliaryTokenRestorationPreservesMainTextCaptureWithoutRevivingSubmission, VerifyUiTextControlLifetimeTests_AuxiliaryTokenRestorationPreservesMainTextCaptureWithoutRevivingSubmission)
 

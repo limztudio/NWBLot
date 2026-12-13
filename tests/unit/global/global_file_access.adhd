@@ -34,9 +34,6 @@ extern MeasuredPath OwnedComponent(in PathComponent cursor);
 [cpp_header("<tests/unit/global/global_file_access.h>"), cpp_name("::NWB::Tests::GlobalCases::SameComponent")]
 extern b8 SameComponent(in PathComponent lhs, in PathComponent rhs);
 
-[cpp_header("<tests/unit/global/global_file_access.h>"), cpp_name("::NWB::Tests::GlobalCases::WithinPath")]
-extern b8 WithinPath(in PlatformStringView text, in PlatformStringView whole);
-
 [cpp_header("<tests/unit/global/global_file_access.h>"), cpp_name("::NWB::Tests::GlobalCases::AppendPathText")]
 extern void AppendPathText(mut MeasuredPath path, in PlatformStringView text);
 

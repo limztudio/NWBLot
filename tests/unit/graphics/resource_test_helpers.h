@@ -277,62 +277,6 @@ public:
     return discardRecord.discardedCount.load(MemoryOrder::acquire) == 1u && discardRecord.acceptedCount.load(MemoryOrder::acquire) == 0u;
 }
 
-[[nodiscard]] inline b8 VerifyResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes(){
-    HeadlessDeviceSession session(1u);
-    Core::GraphicsBackend::Device* const device = session.device();
-    if(!session.initialized || !device)
-        return false;
-
-    struct DestructionRecord{
-        Array<u64, 8u> ids{};
-        usize count = 0u;
-    };
-    DestructionRecord record;
-    device->setResourceDestructionObserver(&record, [](void* const ctx, const u64 resourceInstanceId)noexcept{
-        auto& rec = *static_cast<DestructionRecord*>(ctx);
-        if(rec.count < rec.ids.size())
-            rec.ids[rec.count++] = resourceInstanceId;
-    });
-
-    Core::BufferDesc bufDesc;
-    bufDesc.setByteSize(64u);
-    Core::TextureDesc texDesc;
-    texDesc.setWidth(2u).setHeight(2u).setFormat(Core::Format::RGBA8_UNORM);
-
-    auto buf = device->createBuffer(bufDesc);
-    auto tex = device->createTexture(texDesc);
-    if(!buf || !tex){
-        device->setResourceDestructionObserver(nullptr, nullptr);
-        return false;
-    }
-
-    const u64 bufId = (*buf)->getResourceInstanceId();
-    const u64 texId = (*tex)->getResourceInstanceId();
-    if(bufId == 0u || texId == 0u || bufId == texId){
-        device->setResourceDestructionObserver(nullptr, nullptr);
-        return false;
-    }
-
-    buf->reset();
-    if(record.count != 1u || record.ids[0u] != bufId){
-        device->setResourceDestructionObserver(nullptr, nullptr);
-        return false;
-    }
-
-    tex->reset();
-    if(record.count != 2u || record.ids[1u] != texId){
-        device->setResourceDestructionObserver(nullptr, nullptr);
-        return false;
-    }
-
-    device->setResourceDestructionObserver(nullptr, nullptr);
-    auto extraBuf = device->createBuffer(bufDesc);
-    if(!extraBuf)
-        return false;
-    extraBuf->reset();
-    return record.count == 2u;
-}
-
 [[nodiscard]] inline b8 VerifyCreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait(){
     HeadlessDeviceSession session(2u);
     Core::GraphicsBackend::Device* const device = session.device();

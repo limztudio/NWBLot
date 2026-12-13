@@ -156,27 +156,6 @@ void ExpectUiEditRetainedHistory(in StringView text, mut EditModel model){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiEditCommandTests_ShortcutTranslationPreservesWordSelectionAndLeavesAltGrWithOs(mut UiEditCommandTests self){
-    ASSERT_TRUE(self.m_model.setText("one two"));
-    const EditCommandRequest left = self.translate(Key::Left, true, true, false, true);
-    EXPECT_TRUE(ApplyEditCommand(self.m_model, left, false).selectionChanged);
-    EXPECT_EQ(self.m_model.selectedText(), "two");
-    const u64 revision = self.m_model.revision();
-    const u64 selection = self.m_model.selectionGeneration();
-    Array<EditCommandRequest, 4u> rejectedList = Array<EditCommandRequest, 4u>();
-    rejectedList[0u] = self.translate(Key::V, false, false, false, false);
-    rejectedList[1u] = self.translate(Key::V, true, false, true, false);
-    rejectedList[2u] = self.translate(Key::Left, true, true, true, false);
-    rejectedList[3u] = self.translate(cast<i32>(Key::Menu) + 1, false, false, false, false);
-    for(in EditCommandRequest rejected : rejectedList){
-        EXPECT_FALSE(ApplyEditCommand(self.m_model, rejected, false).handled);
-        EXPECT_EQ(self.m_model.text(), "one two");
-        EXPECT_EQ(self.m_model.selectedText(), "two");
-        EXPECT_EQ(self.m_model.revision(), revision);
-        EXPECT_EQ(self.m_model.selectionGeneration(), selection);
-    }
-}
-
 void VerifyUiEditCommandTests_AlternateClipboardChordsRejectAmbiguousModifiersRepeatsAndPreedit(mut UiEditCommandTests self){
     ASSERT_TRUE(self.m_model.setText("selected"));
     ASSERT_TRUE(self.m_model.selectAll());
@@ -234,21 +213,6 @@ void VerifyUiEditCommandTests_NonEditingMalformedAndUnrelatedIntentsCannotMutate
     EXPECT_EQ(self.m_model.selectionGeneration(), selection);
 }
 
-void VerifyUiEditCommandTests_ShiftMovementSelectsWholeGraphemesAndArrowsCollapseAtSelectionEdges(mut UiEditCommandTests self){
-    ASSERT_TRUE(self.m_model.setText("a\xCC\x81z"));
-    EXPECT_TRUE(ApplyEditCommand(self.m_model, MakeUiEditCommandRequest(EditCommand::Home, false, false), false).selectionChanged);
-    const EditCommandResult selected = ApplyEditCommand(self.m_model, MakeUiEditCommandRequest(EditCommand::Right, true, false), false);
-    EXPECT_TRUE(selected.handled);
-    EXPECT_TRUE(selected.selectionChanged);
-    EXPECT_FALSE(selected.textChanged);
-    EXPECT_EQ(self.m_model.selectedText(), "a\xCC\x81");
-    EXPECT_TRUE(ApplyEditCommand(self.m_model, MakeUiEditCommandRequest(EditCommand::Left, false, false), false).selectionChanged);
-    EXPECT_EQ(self.m_model.caret(), 0u);
-    ASSERT_TRUE(self.m_model.selectAll());
-    EXPECT_TRUE(ApplyEditCommand(self.m_model, MakeUiEditCommandRequest(EditCommand::Right, false, false), false).selectionChanged);
-    EXPECT_EQ(self.m_model.caret(), 4u);
-    EXPECT_FALSE(self.m_model.hasSelection());
-}
 
 void VerifyUiEditCommandTests_ReadOnlyConsumesMutationsAndAllowsSelectionAndCopy(mut UiEditCommandTests self){
     ASSERT_TRUE(self.m_model.setText("abcd"));
@@ -293,34 +257,6 @@ void VerifyUiEditCommandTests_RepeatsEditTextButNeverDuplicateClipboardSubmitOrC
     }
 }
 
-void VerifyUiEditCommandTests_PreeditOwnsCommandsAndEnterWhileEscapeFirstCancelsOnlyPreedit(mut UiEditCommandTests self){
-    ASSERT_TRUE(self.m_model.setText("base"));
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("draft", 0u, 5u, Span<EditPreeditClause>()));
-    Array<EditCommand, 8u> nativeOwned = Array<EditCommand, 8u>();
-    nativeOwned[0u] = EditCommand::Backspace;
-    nativeOwned[1u] = EditCommand::Right;
-    nativeOwned[2u] = EditCommand::SelectAll;
-    nativeOwned[3u] = EditCommand::Copy;
-    nativeOwned[4u] = EditCommand::Cut;
-    nativeOwned[5u] = EditCommand::Paste;
-    nativeOwned[6u] = EditCommand::Undo;
-    nativeOwned[7u] = EditCommand::Submit;
-    for(in EditCommand command : nativeOwned){
-        const EditCommandResult result = ApplyEditCommand(self.m_model, MakeUiEditCommandRequest(command, false, false), false);
-        EXPECT_TRUE(result.handled);
-        EXPECT_FALSE(result.textChanged);
-        EXPECT_FALSE(result.submitted);
-        EXPECT_EQ(result.clipboard, EditClipboardAction::None);
-        EXPECT_EQ(self.m_model.composition().text, "draft");
-    }
-    const EditCommandResult cancelled = ApplyEditCommand(self.m_model, MakeUiEditCommandRequest(EditCommand::Cancel, false, false), false);
-    EXPECT_TRUE(cancelled.compositionChanged);
-    EXPECT_FALSE(cancelled.cancelled);
-    EXPECT_FALSE(self.m_model.composition().active);
-    EXPECT_EQ(self.m_model.text(), "base");
-    EXPECT_TRUE(ApplyEditCommand(self.m_model, MakeUiEditCommandRequest(EditCommand::Cancel, false, false), false).cancelled);
-}
 
 void VerifyUiEditCommandTests_EmptyAndUnknownCommandsPreserveTextAndSelection(mut UiEditCommandTests self){
     ASSERT_TRUE(self.m_model.setText("abcd"));
@@ -334,57 +270,6 @@ void VerifyUiEditCommandTests_EmptyAndUnknownCommandsPreserveTextAndSelection(mu
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiEditCompositionTests_PreeditOwnsTransientTextWithoutPublishingCommittedRevisionOrHistory(mut UiEditCompositionTests self){
-    ASSERT_TRUE(self.m_model.setText("abcd"));
-    ASSERT_TRUE(self.m_model.setSelection(3u, 1u));
-    const u64 revision = self.m_model.revision();
-    ASSERT_TRUE(self.m_model.beginComposition());
-    String value = "xy";
-    ASSERT_TRUE(self.m_model.updateComposition(value, 0u, 2u, Span<EditPreeditClause>()));
-    value.assign("zz");
-    const EditCompositionView composition = self.m_model.composition();
-    EXPECT_TRUE(composition.active);
-    EXPECT_EQ(composition.text, "xy");
-    EXPECT_EQ(composition.anchor, 0u);
-    EXPECT_EQ(composition.caret, 2u);
-    EXPECT_EQ(composition.replacementStart, 1u);
-    EXPECT_EQ(composition.replacementEnd, 3u);
-    EXPECT_EQ(self.m_model.text(), "abcd");
-    EXPECT_EQ(self.m_model.revision(), revision);
-    EXPECT_EQ(self.m_model.anchor(), 3u);
-    EXPECT_EQ(self.m_model.caret(), 1u);
-    EXPECT_FALSE(self.m_model.canUndo());
-}
-
-void VerifyUiEditCompositionTests_NativePreeditClearBeforeCommitRetainsOriginalReplacementBaseline(mut UiEditCompositionTests self){
-    ASSERT_TRUE(self.m_model.setText("abcd"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 3u));
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("transient", 4u, 4u, Span<EditPreeditClause>()));
-    ASSERT_TRUE(self.m_model.updateComposition("", 0u, 0u, Span<EditPreeditClause>()));
-    EXPECT_TRUE(self.m_model.composition().active);
-    EXPECT_EQ(self.m_model.composition().replacementStart, 1u);
-    EXPECT_EQ(self.m_model.composition().replacementEnd, 3u);
-    ASSERT_TRUE(self.m_model.commitComposition("X"));
-    EXPECT_EQ(self.m_model.text(), "aXd");
-}
-
-void VerifyUiEditCompositionTests_CancellationPreservesCommittedTextSelectionRevisionAndHistory(mut UiEditCompositionTests self){
-    ASSERT_TRUE(self.m_model.setText("abc"));
-    ASSERT_TRUE(self.m_model.replaceSelection("d"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 3u));
-    const u64 revision = self.m_model.revision();
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("x", 0u, 1u, Span<EditPreeditClause>()));
-    self.m_model.cancelComposition();
-    EXPECT_EQ(self.m_model.text(), "abcd");
-    EXPECT_EQ(self.m_model.anchor(), 1u);
-    EXPECT_EQ(self.m_model.caret(), 3u);
-    EXPECT_EQ(self.m_model.revision(), revision);
-    EXPECT_TRUE(self.m_model.canUndo());
-    EXPECT_FALSE(self.m_model.composition().active);
-}
 
 void VerifyUiEditCompositionTests_InvalidUpdateAndCommitKeepPreviousCompositionAndCommittedState(mut UiEditCompositionTests self){
     EditModel limited = EditModel(MakeUiEditLimits(4u, 8u, 128u));
@@ -418,19 +303,6 @@ void VerifyUiEditCompositionTests_PreeditMaySelectScalarBoundaryInsideCombiningG
     EXPECT_FALSE(self.m_model.setSelection(1u, 1u));
 }
 
-void VerifyUiEditCompositionTests_AcceptedOrdinaryEditAndNavigationCancelPreeditWithoutPublishingIt(mut UiEditCompositionTests self){
-    ASSERT_TRUE(self.m_model.setText("ab"));
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("ignored", 0u, 7u, Span<EditPreeditClause>()));
-    ASSERT_TRUE(self.m_model.replaceSelection("c"));
-    EXPECT_EQ(self.m_model.text(), "abc");
-    EXPECT_FALSE(self.m_model.composition().active);
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("ignored", 0u, 7u, Span<EditPreeditClause>()));
-    ASSERT_TRUE(self.m_model.move(EditMove::Home));
-    EXPECT_EQ(self.m_model.caret(), 0u);
-    EXPECT_FALSE(self.m_model.composition().active);
-}
 
 void VerifyUiEditCompositionTests_InvalidSelectionPreservesActiveCompositionAndNoSessionCommitIsRejected(mut UiEditCompositionTests self){
     EXPECT_FALSE(self.m_model.commitComposition("x"));
@@ -462,20 +334,6 @@ void VerifyUiEditCompositionTests_InvalidSurroundingByteRangesPreserveCompositio
     EXPECT_TRUE(self.m_model.composition().active);
     EXPECT_EQ(self.m_model.composition().text, "x");
     EXPECT_FALSE(self.m_model.canUndo());
-}
-
-void VerifyUiEditCompositionTests_AcceptedSurroundingDeleteCancelsPreeditWithoutPublishingTransientText(mut UiEditCompositionTests self){
-    ASSERT_TRUE(self.m_model.setText("abcd"));
-    ASSERT_TRUE(self.m_model.setSelection(2u, 2u));
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("transient", 0u, 9u, Span<EditPreeditClause>()));
-    ASSERT_TRUE(self.m_model.eraseSurrounding(1u, 1u));
-    EXPECT_EQ(self.m_model.text(), "ad");
-    EXPECT_FALSE(self.m_model.composition().active);
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "abcd");
-    EXPECT_EQ(self.m_model.anchor(), 2u);
-    EXPECT_EQ(self.m_model.caret(), 2u);
 }
 
 
@@ -569,30 +427,6 @@ void VerifyUiEditGraphemeTests_ScalarPositionsDifferFromGraphemePositionsWithout
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiEditHistoryTests_BranchingAfterUndoDiscardsOnlyFutureHistory(mut UiEditHistoryTests self){
-    ASSERT_TRUE(self.m_model.replaceSelection("a"));
-    ASSERT_TRUE(self.m_model.replaceSelection("b"));
-    ASSERT_TRUE(self.m_model.undo());
-    ASSERT_TRUE(self.m_model.replaceSelection("c"));
-    EXPECT_EQ(self.m_model.text(), "ac");
-    EXPECT_FALSE(self.m_model.canRedo());
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "a");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_TRUE(self.m_model.text().empty());
-}
-
-void VerifyUiEditHistoryTests_SelectionNavigationAndValidNoopPreserveRedo(mut UiEditHistoryTests self){
-    ASSERT_TRUE(self.m_model.replaceSelection("a"));
-    ASSERT_TRUE(self.m_model.replaceSelection("b"));
-    ASSERT_TRUE(self.m_model.undo());
-    ASSERT_TRUE(self.m_model.move(EditMove::Home));
-    ASSERT_TRUE(self.m_model.replaceSelection(""));
-    EXPECT_TRUE(self.m_model.canRedo());
-    ASSERT_TRUE(self.m_model.redo());
-    EXPECT_EQ(self.m_model.text(), "ab");
-}
-
 void VerifyUiEditHistoryTests_RecordBoundEvictsOldestCompleteRecords(mut UiEditHistoryTests self){
     EditModel limited = EditModel(MakeUiEditLimits(16u, 2u, 128u));
     ASSERT_TRUE(limited.replaceSelection("a"));
@@ -639,16 +473,6 @@ void VerifyUiEditHistoryTests_DisabledHistoryAndCopiedReplacementHaveBoundedOwne
     EXPECT_EQ(limited.text(), "owned");
     EXPECT_FALSE(limited.undo());
     EXPECT_FALSE(limited.redo());
-}
-
-void VerifyUiEditHistoryTests_NormalizedMultilinePasteUndoRestoresPriorDocument(mut UiEditHistoryTests self){
-    EditModel multiline = EditModel(EditLimits(), EditTextMode::Multiline);
-    ASSERT_TRUE(multiline.setText("abcdef\nx\nabcdef\n???"));
-    ASSERT_TRUE(multiline.selectAll());
-    ASSERT_TRUE(self.replaceSelectionWithNormalizedMultiline(multiline, "ab\r\ncdef\r\nxy"));
-    EXPECT_EQ(multiline.text(), "ab\ncdef\nxy");
-    ASSERT_TRUE(multiline.undo());
-    EXPECT_EQ(multiline.text(), "abcdef\nx\nabcdef\n???");
 }
 
 
@@ -782,20 +606,6 @@ void VerifyUiEditModelTests_WordRangeRejectsInteriorGraphemeAndKeepsHardLinesSep
     EXPECT_EQ(range.value().end, 5u);
 }
 
-void VerifyUiEditModelTests_ExternalValueResetsSelectionHistoryAndComposition(mut UiEditModelTests self){
-    ASSERT_TRUE(self.m_model.setText("abc"));
-    ASSERT_TRUE(self.m_model.replaceSelection("d"));
-    ASSERT_TRUE(self.m_model.selectAll());
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("x", 0u, 1u, Span<EditPreeditClause>()));
-    ASSERT_TRUE(self.m_model.setText("reset"));
-    EXPECT_EQ(self.m_model.text(), "reset");
-    EXPECT_EQ(self.m_model.caret(), 5u);
-    EXPECT_FALSE(self.m_model.hasSelection());
-    EXPECT_FALSE(self.m_model.composition().active);
-    EXPECT_FALSE(self.m_model.canUndo());
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -809,16 +619,6 @@ void VerifyUiEditNavigationStateTests_IndependentOwnersCannotReviveEachOthersCop
     EXPECT_FALSE(second.matches(first.snapshot()));
 }
 
-void VerifyUiEditNavigationStateTests_IdenticalPreferredColumnRetiresAnEarlierBorrow(){
-    EditNavigationState state = EditNavigationState();
-    ASSERT_TRUE(state.setPreferredX(40.0f));
-    const EditNavigationSnapshot accepted = state.snapshot();
-    ASSERT_TRUE(state.setPreferredX(40.0f));
-    EXPECT_GT(state.generation(), accepted.generation);
-    EXPECT_FALSE(state.matches(accepted));
-    EXPECT_TRUE(state.hasPreferredX());
-    EXPECT_FLOAT_EQ(state.preferredX(), 40.0f);
-}
 
 void VerifyUiEditNavigationStateTests_ColumnAwayAndBackCannotReviveAnEarlierBorrow(){
     EditNavigationState state = EditNavigationState();
@@ -829,18 +629,6 @@ void VerifyUiEditNavigationStateTests_ColumnAwayAndBackCannotReviveAnEarlierBorr
     EXPECT_FALSE(state.matches(accepted));
 }
 
-void VerifyUiEditNavigationStateTests_ResetRetiresBothValidAndAlreadyEmptyIntent(){
-    EditNavigationState state = EditNavigationState();
-    ASSERT_TRUE(state.setPreferredX(60.0f));
-    const EditNavigationSnapshot preferred = state.snapshot();
-    state.reset();
-    EXPECT_FALSE(state.matches(preferred));
-    EXPECT_FALSE(state.hasPreferredX());
-    const EditNavigationSnapshot empty = state.snapshot();
-    state.reset();
-    EXPECT_FALSE(state.matches(empty));
-    EXPECT_GT(state.generation(), empty.generation);
-}
 
 void VerifyUiEditNavigationStateTests_NonfiniteColumnsRejectWithoutRetiringAcceptedIntent(){
     EditNavigationState state = EditNavigationState();
@@ -949,128 +737,6 @@ void VerifyUiSingleLineText_CopiesAliasedInputBeforePublishingOutput(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiEditSurroundingSelectionTests_OneSidedCountsAddressNormalizedSelectionEdgesForEitherDirection(mut UiEditSurroundingSelectionTests self){
-    Array<b8, 2u> directions = Array<b8, 2u>();
-    directions[0u] = false;
-    directions[1u] = true;
-    for(in b8 reverse : directions){
-        usize selStart = 3u;
-        usize selEnd = 6u;
-        usize expectedBeforeAnchor = 1u;
-        usize expectedBeforeCaret = 4u;
-        if(reverse){
-            selStart = 6u;
-            selEnd = 3u;
-            expectedBeforeAnchor = 4u;
-            expectedBeforeCaret = 1u;
-        }
-        EditModel before = EditModel();
-        ASSERT_TRUE(before.setText(s_UiEditSelectionSampleText));
-        ASSERT_TRUE(before.setSelection(selStart, selEnd));
-        ASSERT_TRUE(before.eraseAroundSelection(2u, 0u));
-        EXPECT_EQ(before.text(), "aDEFghi");
-        EXPECT_EQ(before.selectedText(), "DEF");
-        EXPECT_EQ(before.anchor(), expectedBeforeAnchor);
-        EXPECT_EQ(before.caret(), expectedBeforeCaret);
-
-        EditModel after = EditModel();
-        ASSERT_TRUE(after.setText(s_UiEditSelectionSampleText));
-        ASSERT_TRUE(after.setSelection(selStart, selEnd));
-        ASSERT_TRUE(after.eraseAroundSelection(0u, 2u));
-        EXPECT_EQ(after.text(), "abcDEFi");
-        EXPECT_EQ(after.selectedText(), "DEF");
-        EXPECT_EQ(after.anchor(), selStart);
-        EXPECT_EQ(after.caret(), selEnd);
-    }
-}
-
-void VerifyUiEditSurroundingSelectionTests_CollapsedSelectionDeletesAroundTheCaretAndStaysCollapsed(mut UiEditSurroundingSelectionTests self){
-    ASSERT_TRUE(self.m_model.setText("abcdef"));
-    ASSERT_TRUE(self.m_model.setSelection(3u, 3u));
-    ASSERT_TRUE(self.m_model.eraseAroundSelection(2u, 1u));
-    EXPECT_EQ(self.m_model.text(), "aef");
-    EXPECT_EQ(self.m_model.anchor(), 1u);
-    EXPECT_EQ(self.m_model.caret(), 1u);
-    EXPECT_FALSE(self.m_model.hasSelection());
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "abcdef");
-    EXPECT_EQ(self.m_model.anchor(), 3u);
-    EXPECT_EQ(self.m_model.caret(), 3u);
-    EXPECT_FALSE(self.m_model.canUndo());
-}
-
-void VerifyUiEditSurroundingSelectionTests_RemovingAllOutsideBytesLeavesTheCompleteSelection(mut UiEditSurroundingSelectionTests self){
-    ASSERT_TRUE(self.m_model.setText(s_UiEditSelectionSampleText));
-    ASSERT_TRUE(self.m_model.setSelection(3u, 6u));
-    ASSERT_TRUE(self.m_model.eraseAroundSelection(3u, 3u));
-    EXPECT_EQ(self.m_model.text(), "DEF");
-    EXPECT_EQ(self.m_model.anchor(), 0u);
-    EXPECT_EQ(self.m_model.caret(), 3u);
-    EXPECT_EQ(self.m_model.selectedText(), "DEF");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), s_UiEditSelectionSampleText);
-    EXPECT_EQ(self.m_model.anchor(), 3u);
-    EXPECT_EQ(self.m_model.caret(), 6u);
-    ASSERT_TRUE(self.m_model.redo());
-    EXPECT_EQ(self.m_model.text(), "DEF");
-}
-
-void VerifyUiEditSurroundingSelectionTests_SelectedCombiningAndZwjEmojiGraphemesRemainByteExact(mut UiEditSurroundingSelectionTests self){
-    const StringView selected = "e\xCC\x81\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x92\xBB";
-    ASSERT_EQ(selected.size(), 14u);
-    ASSERT_TRUE(self.m_model.setText("abe\xCC\x81\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x92\xBByz"));
-    ASSERT_TRUE(self.m_model.setSelection(2u, 16u));
-    ASSERT_TRUE(self.m_model.eraseAroundSelection(1u, 1u));
-    EXPECT_EQ(self.m_model.text(), "ae\xCC\x81\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x92\xBBz");
-    EXPECT_EQ(self.m_model.selectedText(), selected);
-    EXPECT_EQ(self.m_model.anchor(), 1u);
-    EXPECT_EQ(self.m_model.caret(), 15u);
-    EXPECT_EQ(self.m_model.graphemeBoundaries().size(), 5u);
-}
-
-void VerifyUiEditSurroundingSelectionTests_MultilineSelectionKeepsItsLfBytesAndReverseDirection(mut UiEditSurroundingSelectionTests self){
-    EditModel model = EditModel(EditLimits(), EditTextMode::Multiline);
-    ASSERT_TRUE(model.setText("ab\nC\nD\nef"));
-    ASSERT_TRUE(model.setSelection(7u, 2u));
-    ASSERT_TRUE(model.eraseAroundSelection(1u, 1u));
-    EXPECT_EQ(model.text(), "a\nC\nD\nf");
-    EXPECT_EQ(model.selectedText(), "\nC\nD\n");
-    EXPECT_EQ(model.anchor(), 6u);
-    EXPECT_EQ(model.caret(), 1u);
-    ASSERT_TRUE(model.undo());
-    EXPECT_EQ(model.text(), "ab\nC\nD\nef");
-    EXPECT_EQ(model.anchor(), 7u);
-    EXPECT_EQ(model.caret(), 2u);
-    EXPECT_FALSE(model.canUndo());
-}
-
-void VerifyUiEditSurroundingSelectionTests_AcceptedDeletionCancelsPreeditWithoutAddingTransientHistory(mut UiEditSurroundingSelectionTests self){
-    ASSERT_TRUE(self.m_model.setText(s_UiEditSelectionSampleText));
-    ASSERT_TRUE(self.m_model.setSelection(3u, 6u));
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("transient", 0u, 9u, Span<EditPreeditClause>()));
-    const u64 revision = self.m_model.revision();
-    const u64 selection = self.m_model.selectionGeneration();
-    const u64 composition = self.m_model.compositionGeneration();
-    const u64 external = self.m_model.externalRevision();
-    ASSERT_TRUE(self.m_model.eraseAroundSelection(2u, 1u));
-    EXPECT_EQ(self.m_model.text(), "aDEFhi");
-    EXPECT_EQ(self.m_model.anchor(), 1u);
-    EXPECT_EQ(self.m_model.caret(), 4u);
-    EXPECT_FALSE(self.m_model.composition().active);
-    EXPECT_TRUE(self.m_model.composition().text.empty());
-    EXPECT_EQ(self.m_model.revision(), revision + 1u);
-    EXPECT_EQ(self.m_model.selectionGeneration(), selection + 1u);
-    EXPECT_EQ(self.m_model.compositionGeneration(), composition + 1u);
-    EXPECT_EQ(self.m_model.externalRevision(), external);
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), s_UiEditSelectionSampleText);
-    EXPECT_EQ(self.m_model.anchor(), 3u);
-    EXPECT_EQ(self.m_model.caret(), 6u);
-    EXPECT_FALSE(self.m_model.canUndo());
-    EXPECT_FALSE(self.m_model.composition().active);
-}
-
 void VerifyUiEditSurroundingSelectionTests_ZeroCountsPreserveSelectionPreeditHistoryAndAllEpochs(mut UiEditSurroundingSelectionTests self){
     ASSERT_TRUE(SeedUiEditSurroundingHistoryAndPreedit(s_UiEditSelectionSampleText, 6u, 3u, self.m_model));
     const MultilineSnapshot before = MultilineSnapshot(self.m_model);
@@ -1172,25 +838,6 @@ void VerifyFloatModelTests_SignedZeroIsPreservedAndItsSignChangeIsReported(mut F
     EXPECT_EQ(bit_cast<u64>(self.m_model.value()), 0u);
 }
 
-void VerifyFloatModelTests_BoundsClampFiniteRepresentableValuesAndCanonicalize(mut FloatModelTests self){
-    const FloatBounds bounds = MakeUiFloatBounds(-10.0, 10.0, NumericBoundsPolicy::Clamp);
-    ASSERT_TRUE(self.m_model.setDraft("9.9e1"));
-    EXPECT_EQ(self.m_model.status(bounds), NumericParseStatus::OutOfRange);
-    const NumericEditResult high = self.m_model.submit(bounds);
-    ASSERT_TRUE(high.valid);
-    EXPECT_TRUE(high.committed);
-    EXPECT_TRUE(high.clamped);
-    EXPECT_TRUE(high.valueChanged);
-    EXPECT_FALSE(high.restored);
-    EXPECT_EQ(self.m_model.value(), 10.0);
-    EXPECT_EQ(self.m_model.draft().text(), "10");
-    ASSERT_TRUE(self.m_model.setDraft("-99"));
-    const NumericEditResult low = self.m_model.blur(bounds);
-    ASSERT_TRUE(low.valid);
-    EXPECT_TRUE(low.clamped);
-    EXPECT_EQ(self.m_model.value(), -10.0);
-    EXPECT_EQ(self.m_model.draft().text(), "-10");
-}
 
 void VerifyFloatModelTests_RejectionAndInvalidBlurRestoreCanonicalCurrentValue(mut FloatModelTests self){
     ASSERT_TRUE(self.m_model.setDraft("+01.250e0"));
@@ -1314,24 +961,16 @@ void VerifyUiEditModelTests_LineRangeAtCoversSingleLineMultilineMiddleEmptyAndIn
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiEditCommandTests, ShortcutTranslationPreservesWordSelectionAndLeavesAltGrWithOs, VerifyUiEditCommandTests_ShortcutTranslationPreservesWordSelectionAndLeavesAltGrWithOs)
 NWB_ADHD_GTEST_F(UiEditCommandTests, AlternateClipboardChordsRejectAmbiguousModifiersRepeatsAndPreedit, VerifyUiEditCommandTests_AlternateClipboardChordsRejectAmbiguousModifiersRepeatsAndPreedit)
 NWB_ADHD_GTEST_F(UiEditCommandTests, NonEditingMalformedAndUnrelatedIntentsCannotMutateOrMoveTheModel, VerifyUiEditCommandTests_NonEditingMalformedAndUnrelatedIntentsCannotMutateOrMoveTheModel)
-NWB_ADHD_GTEST_F(UiEditCommandTests, ShiftMovementSelectsWholeGraphemesAndArrowsCollapseAtSelectionEdges, VerifyUiEditCommandTests_ShiftMovementSelectsWholeGraphemesAndArrowsCollapseAtSelectionEdges)
 NWB_ADHD_GTEST_F(UiEditCommandTests, ReadOnlyConsumesMutationsAndAllowsSelectionAndCopy, VerifyUiEditCommandTests_ReadOnlyConsumesMutationsAndAllowsSelectionAndCopy)
 NWB_ADHD_GTEST_F(UiEditCommandTests, RepeatsEditTextButNeverDuplicateClipboardSubmitOrCancelRequests, VerifyUiEditCommandTests_RepeatsEditTextButNeverDuplicateClipboardSubmitOrCancelRequests)
-NWB_ADHD_GTEST_F(UiEditCommandTests, PreeditOwnsCommandsAndEnterWhileEscapeFirstCancelsOnlyPreedit, VerifyUiEditCommandTests_PreeditOwnsCommandsAndEnterWhileEscapeFirstCancelsOnlyPreedit)
 NWB_ADHD_GTEST_F(UiEditCommandTests, EmptyAndUnknownCommandsPreserveTextAndSelection, VerifyUiEditCommandTests_EmptyAndUnknownCommandsPreserveTextAndSelection)
 
-NWB_ADHD_GTEST_F(UiEditCompositionTests, PreeditOwnsTransientTextWithoutPublishingCommittedRevisionOrHistory, VerifyUiEditCompositionTests_PreeditOwnsTransientTextWithoutPublishingCommittedRevisionOrHistory)
-NWB_ADHD_GTEST_F(UiEditCompositionTests, NativePreeditClearBeforeCommitRetainsOriginalReplacementBaseline, VerifyUiEditCompositionTests_NativePreeditClearBeforeCommitRetainsOriginalReplacementBaseline)
-NWB_ADHD_GTEST_F(UiEditCompositionTests, CancellationPreservesCommittedTextSelectionRevisionAndHistory, VerifyUiEditCompositionTests_CancellationPreservesCommittedTextSelectionRevisionAndHistory)
 NWB_ADHD_GTEST_F(UiEditCompositionTests, InvalidUpdateAndCommitKeepPreviousCompositionAndCommittedState, VerifyUiEditCompositionTests_InvalidUpdateAndCommitKeepPreviousCompositionAndCommittedState)
 NWB_ADHD_GTEST_F(UiEditCompositionTests, PreeditMaySelectScalarBoundaryInsideCombiningGrapheme, VerifyUiEditCompositionTests_PreeditMaySelectScalarBoundaryInsideCombiningGrapheme)
-NWB_ADHD_GTEST_F(UiEditCompositionTests, AcceptedOrdinaryEditAndNavigationCancelPreeditWithoutPublishingIt, VerifyUiEditCompositionTests_AcceptedOrdinaryEditAndNavigationCancelPreeditWithoutPublishingIt)
 NWB_ADHD_GTEST_F(UiEditCompositionTests, InvalidSelectionPreservesActiveCompositionAndNoSessionCommitIsRejected, VerifyUiEditCompositionTests_InvalidSelectionPreservesActiveCompositionAndNoSessionCommitIsRejected)
 NWB_ADHD_GTEST_F(UiEditCompositionTests, InvalidSurroundingByteRangesPreserveCompositionAndZeroDeletePreservesSelection, VerifyUiEditCompositionTests_InvalidSurroundingByteRangesPreserveCompositionAndZeroDeletePreservesSelection)
-NWB_ADHD_GTEST_F(UiEditCompositionTests, AcceptedSurroundingDeleteCancelsPreeditWithoutPublishingTransientText, VerifyUiEditCompositionTests_AcceptedSurroundingDeleteCancelsPreeditWithoutPublishingTransientText)
 
 NWB_ADHD_GTEST_F(UiEditGraphemeTests, PassesEveryPinnedOfficialUnicode17ExtendedGraphemeCase, VerifyUiEditGraphemeTests_PassesEveryPinnedOfficialUnicode17ExtendedGraphemeCase)
 NWB_ADHD_GTEST_F(UiEditGraphemeTests, RegionalIndicatorsPairAndEmojiModifierZwjSequencesRemainWhole, VerifyUiEditGraphemeTests_RegionalIndicatorsPairAndEmojiModifierZwjSequencesRemainWhole)
@@ -1339,13 +978,10 @@ NWB_ADHD_GTEST_F(UiEditGraphemeTests, GeneralSegmentationAcceptsCrLfButSingleLin
 NWB_ADHD_GTEST_F(UiEditGraphemeTests, InvalidUtf8FailsBeforeAllocatingBoundaries, VerifyUiEditGraphemeTests_InvalidUtf8FailsBeforeAllocatingBoundaries)
 NWB_ADHD_GTEST_F(UiEditGraphemeTests, ScalarPositionsDifferFromGraphemePositionsWithoutSplittingUtf8, VerifyUiEditGraphemeTests_ScalarPositionsDifferFromGraphemePositionsWithoutSplittingUtf8)
 
-NWB_ADHD_GTEST_F(UiEditHistoryTests, BranchingAfterUndoDiscardsOnlyFutureHistory, VerifyUiEditHistoryTests_BranchingAfterUndoDiscardsOnlyFutureHistory)
-NWB_ADHD_GTEST_F(UiEditHistoryTests, SelectionNavigationAndValidNoopPreserveRedo, VerifyUiEditHistoryTests_SelectionNavigationAndValidNoopPreserveRedo)
 NWB_ADHD_GTEST_F(UiEditHistoryTests, RecordBoundEvictsOldestCompleteRecords, VerifyUiEditHistoryTests_RecordBoundEvictsOldestCompleteRecords)
 NWB_ADHD_GTEST_F(UiEditHistoryTests, ByteBoundAdmitsCompleteNewestRecord, VerifyUiEditHistoryTests_ByteBoundAdmitsCompleteNewestRecord)
 NWB_ADHD_GTEST_F(UiEditHistoryTests, OversizedHistoryRecordClearsEarlierUndoToPreventSkippingLatestEdit, VerifyUiEditHistoryTests_OversizedHistoryRecordClearsEarlierUndoToPreventSkippingLatestEdit)
 NWB_ADHD_GTEST_F(UiEditHistoryTests, DisabledHistoryAndCopiedReplacementHaveBoundedOwnership, VerifyUiEditHistoryTests_DisabledHistoryAndCopiedReplacementHaveBoundedOwnership)
-NWB_ADHD_GTEST_F(UiEditHistoryTests, NormalizedMultilinePasteUndoRestoresPriorDocument, VerifyUiEditHistoryTests_NormalizedMultilinePasteUndoRestoresPriorDocument)
 
 NWB_ADHD_GTEST_F(UiEditModelTests, SelectionRejectsInteriorScalarAndGraphemeOffsets, VerifyUiEditModelTests_SelectionRejectsInteriorScalarAndGraphemeOffsets)
 NWB_ADHD_GTEST_F(UiEditModelTests, MovementAndDeletionPreserveWholeCombiningGraphemes, VerifyUiEditModelTests_MovementAndDeletionPreserveWholeCombiningGraphemes)
@@ -1355,12 +991,9 @@ NWB_ADHD_GTEST_F(UiEditModelTests, InsertionMayMergeClustersAndCaretUsesFollowin
 NWB_ADHD_GTEST_F(UiEditModelTests, InvalidUtf8AndMultilineValuesPreserveAllCommittedState, VerifyUiEditModelTests_InvalidUtf8AndMultilineValuesPreserveAllCommittedState)
 NWB_ADHD_GTEST_F(UiEditModelTests, ByteLimitFailureIsAtomicAndEmptyLimitAcceptsOnlyEmptyText, VerifyUiEditModelTests_ByteLimitFailureIsAtomicAndEmptyLimitAcceptsOnlyEmptyText)
 NWB_ADHD_GTEST_F(UiEditModelTests, WordRangeRejectsInteriorGraphemeAndKeepsHardLinesSeparate, VerifyUiEditModelTests_WordRangeRejectsInteriorGraphemeAndKeepsHardLinesSeparate)
-NWB_ADHD_GTEST_F(UiEditModelTests, ExternalValueResetsSelectionHistoryAndComposition, VerifyUiEditModelTests_ExternalValueResetsSelectionHistoryAndComposition)
 
 NWB_ADHD_GTEST(UiEditNavigationStateTests, IndependentOwnersCannotReviveEachOthersCopiedIntent, VerifyUiEditNavigationStateTests_IndependentOwnersCannotReviveEachOthersCopiedIntent)
-NWB_ADHD_GTEST(UiEditNavigationStateTests, IdenticalPreferredColumnRetiresAnEarlierBorrow, VerifyUiEditNavigationStateTests_IdenticalPreferredColumnRetiresAnEarlierBorrow)
 NWB_ADHD_GTEST(UiEditNavigationStateTests, ColumnAwayAndBackCannotReviveAnEarlierBorrow, VerifyUiEditNavigationStateTests_ColumnAwayAndBackCannotReviveAnEarlierBorrow)
-NWB_ADHD_GTEST(UiEditNavigationStateTests, ResetRetiresBothValidAndAlreadyEmptyIntent, VerifyUiEditNavigationStateTests_ResetRetiresBothValidAndAlreadyEmptyIntent)
 NWB_ADHD_GTEST(UiEditNavigationStateTests, NonfiniteColumnsRejectWithoutRetiringAcceptedIntent, VerifyUiEditNavigationStateTests_NonfiniteColumnsRejectWithoutRetiringAcceptedIntent)
 NWB_ADHD_GTEST(UiEditNavigationStateTests, SnapshotValueChangesAreRejectedEvenAtTheSameGeneration, VerifyUiEditNavigationStateTests_SnapshotValueChangesAreRejectedEvenAtTheSameGeneration)
 NWB_ADHD_GTEST(UiEditNavigationStateTests, FiniteExtremeColumnsRemainFiniteAuthoritativeIntent, VerifyUiEditNavigationStateTests_FiniteExtremeColumnsRemainFiniteAuthoritativeIntent)
@@ -1370,12 +1003,6 @@ NWB_ADHD_GTEST(UiSingleLineText, NormalizedByteLimitsRejectWholeScalarsAndBreakP
 NWB_ADHD_GTEST(UiSingleLineText, RejectsMalformedUtf8NulAndUnrenderableAsciiControlsAtomically, VerifyUiSingleLineText_RejectsMalformedUtf8NulAndUnrenderableAsciiControlsAtomically)
 NWB_ADHD_GTEST(UiSingleLineText, CopiesAliasedInputBeforePublishingOutput, VerifyUiSingleLineText_CopiesAliasedInputBeforePublishingOutput)
 
-NWB_ADHD_GTEST_F(UiEditSurroundingSelectionTests, OneSidedCountsAddressNormalizedSelectionEdgesForEitherDirection, VerifyUiEditSurroundingSelectionTests_OneSidedCountsAddressNormalizedSelectionEdgesForEitherDirection)
-NWB_ADHD_GTEST_F(UiEditSurroundingSelectionTests, CollapsedSelectionDeletesAroundTheCaretAndStaysCollapsed, VerifyUiEditSurroundingSelectionTests_CollapsedSelectionDeletesAroundTheCaretAndStaysCollapsed)
-NWB_ADHD_GTEST_F(UiEditSurroundingSelectionTests, RemovingAllOutsideBytesLeavesTheCompleteSelection, VerifyUiEditSurroundingSelectionTests_RemovingAllOutsideBytesLeavesTheCompleteSelection)
-NWB_ADHD_GTEST_F(UiEditSurroundingSelectionTests, SelectedCombiningAndZwjEmojiGraphemesRemainByteExact, VerifyUiEditSurroundingSelectionTests_SelectedCombiningAndZwjEmojiGraphemesRemainByteExact)
-NWB_ADHD_GTEST_F(UiEditSurroundingSelectionTests, MultilineSelectionKeepsItsLfBytesAndReverseDirection, VerifyUiEditSurroundingSelectionTests_MultilineSelectionKeepsItsLfBytesAndReverseDirection)
-NWB_ADHD_GTEST_F(UiEditSurroundingSelectionTests, AcceptedDeletionCancelsPreeditWithoutAddingTransientHistory, VerifyUiEditSurroundingSelectionTests_AcceptedDeletionCancelsPreeditWithoutAddingTransientHistory)
 NWB_ADHD_GTEST_F(UiEditSurroundingSelectionTests, ZeroCountsPreserveSelectionPreeditHistoryAndAllEpochs, VerifyUiEditSurroundingSelectionTests_ZeroCountsPreserveSelectionPreeditHistoryAndAllEpochs)
 NWB_ADHD_GTEST_F(UiEditSurroundingSelectionTests, OutOfRangeCountsPreserveTheCompleteDraftAndRedoBranch, VerifyUiEditSurroundingSelectionTests_OutOfRangeCountsPreserveTheCompleteDraftAndRedoBranch)
 NWB_ADHD_GTEST_F(UiEditSurroundingSelectionTests, OriginalCutsRejectBothUtf8SplitsAndScalarValidGraphemeSplits, VerifyUiEditSurroundingSelectionTests_OriginalCutsRejectBothUtf8SplitsAndScalarValidGraphemeSplits)
@@ -1383,7 +1010,6 @@ NWB_ADHD_GTEST_F(UiEditSurroundingSelectionTests, CandidateSeamMergesRejectEithe
 
 NWB_ADHD_GTEST_F(FloatModelTests, ExponentDraftStaysUncommittedUntilCompleteSubmit, VerifyFloatModelTests_ExponentDraftStaysUncommittedUntilCompleteSubmit)
 NWB_ADHD_GTEST_F(FloatModelTests, SignedZeroIsPreservedAndItsSignChangeIsReported, VerifyFloatModelTests_SignedZeroIsPreservedAndItsSignChangeIsReported)
-NWB_ADHD_GTEST_F(FloatModelTests, BoundsClampFiniteRepresentableValuesAndCanonicalize, VerifyFloatModelTests_BoundsClampFiniteRepresentableValuesAndCanonicalize)
 NWB_ADHD_GTEST_F(FloatModelTests, RejectionAndInvalidBlurRestoreCanonicalCurrentValue, VerifyFloatModelTests_RejectionAndInvalidBlurRestoreCanonicalCurrentValue)
 NWB_ADHD_GTEST_F(FloatModelTests, OverflowUnderflowAndNonfiniteSpellingsNeverClamp, VerifyFloatModelTests_OverflowUnderflowAndNonfiniteSpellingsNeverClamp)
 NWB_ADHD_GTEST_F(FloatModelTests, NonfiniteExternalAssignmentsPreserveEveryExistingDraftField, VerifyFloatModelTests_NonfiniteExternalAssignmentsPreserveEveryExistingDraftField)

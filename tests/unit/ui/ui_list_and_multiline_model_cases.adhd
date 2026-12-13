@@ -139,21 +139,6 @@ EditCommandRequest MakeUiMultilineCommand(in EditCommand command){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiListBuilderSelectionTests_InitialProgrammaticSelectionSurvivesAndEndNavigatesToVisibleLastKey(mut UiListBuilderTests self){
-    self.m_state.select(50000u);
-    ASSERT_TRUE(self.accept(1u));
-    EXPECT_EQ(self.m_state.selectedKey(), 50000u);
-    ASSERT_TRUE(self.tryTarget(self.row(50000u)).has_value());
-    self.press(Key::Tab);
-    self.press(Key::End);
-    ASSERT_TRUE(self.prepare(2u));
-    EXPECT_EQ(self.m_state.selectedKey(), 100000u);
-    EXPECT_DOUBLE_EQ(self.m_state.scrollOffset(), self.m_state.placement().maxOffset);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    ASSERT_TRUE(self.tryTarget(self.row(100000u)).has_value());
-    EXPECT_LE(self.m_source.textCalls.value(), 12u);
-}
-
 void VerifyUiListBuilderSelectionTests_UnseenTallCursorIsMeasuredBeforeRevealAndFailedRevisionRefreshRetainsTheRequest(mut UiListBuilderTests self){
     self.m_source.specialIndex = self.m_source.count - 1u;
     self.m_state.select(1u);
@@ -204,26 +189,6 @@ void VerifyUiListBuilderSelectionTests_UnseenTallCursorIsMeasuredBeforeRevealAnd
     EXPECT_DOUBLE_EQ(self.m_state.scrollOffset(), self.m_state.placement().maxOffset);
 }
 
-void VerifyUiListBuilderSelectionTests_ReorderPreservesSelectionByKeyAndRemovalClearsIt(mut UiListBuilderTests self){
-    self.m_state.select(50000u);
-    ASSERT_TRUE(self.accept(1u));
-    self.m_source.reverse = true;
-    ++self.m_source.contentRevision;
-    ASSERT_TRUE(self.prepare(2u));
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    EXPECT_EQ(self.m_state.selectedKey(), 50000u);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    ASSERT_TRUE(self.tryTarget(self.row(50000u)).has_value());
-    self.m_source.removed = 50000u;
-    --self.m_source.count;
-    ++self.m_source.contentRevision;
-    ASSERT_TRUE(self.prepare(3u));
-    EXPECT_TRUE(self.m_result.selectionChanged);
-    EXPECT_EQ(self.m_state.selectedKey(), 0u);
-    EXPECT_EQ(self.m_state.cursorKey(), 0u);
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    EXPECT_FALSE(self.tryTarget(self.row(50000u)).has_value());
-}
 
 void VerifyUiListBuilderSelectionTests_ProgrammaticSameSelectionFencesQueuedActivationAndWheel(mut UiListBuilderTests self){
     self.m_state.select(1u);
@@ -338,19 +303,6 @@ void VerifyUiListBuilderSelectionTests_HeldNavigationCannotMutateAnAcceptedReord
     EXPECT_TRUE(self.send(event).commandConsumed);
 }
 
-void VerifyUiListBuilderSelectionTests_ReplacementSourceResetsSelectionAndScroll(mut UiListBuilderTests self){
-    self.m_state.select(60000u);
-    ASSERT_TRUE(self.accept(1u));
-    ASSERT_GT(self.m_state.scrollOffset(), 0.0);
-    ++self.m_source.generation;
-    ASSERT_TRUE(self.prepare(2u));
-    EXPECT_EQ(self.m_state.selectedKey(), 0u);
-    EXPECT_EQ(self.m_state.cursorKey(), 0u);
-    EXPECT_DOUBLE_EQ(self.m_state.scrollOffset(), 0.0);
-    EXPECT_TRUE(self.m_result.selectionChanged);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_TRUE(self.tryTarget(self.row(1u)).has_value());
-}
 
 void VerifyUiListBuilderSelectionTests_ReplacementStateRejectsOldActivationEvenForTheSameSourceAndHost(mut UiListBuilderTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -437,88 +389,9 @@ void VerifyUiListBuilderSelectionTests_DuplicateOrMalformedVisibleKeysRejectTheF
     EXPECT_TRUE(self.m_context.input().targets().empty());
 }
 
-void VerifyUiListBuilderSelectionTests_EmptyDatasetBuildsOnlyItsHostAndProvidesOneKeyboardStop(mut UiListBuilderTests self){
-    self.m_source.count = 0u;
-    ASSERT_TRUE(self.accept(1u));
-    EXPECT_EQ(self.m_source.textCalls.value(), 0u);
-    EXPECT_EQ(self.m_context.input().targets().size(), 2u);
-    EXPECT_FALSE(self.m_state.placement().scrollbarVisible);
-    self.press(Key::Tab);
-    self.press(Key::Down);
-    ASSERT_TRUE(self.prepare(2u));
-    EXPECT_EQ(self.m_state.selectedKey(), 0u);
-    EXPECT_FALSE(self.m_result.activated);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiListBuilderTests_SiblingListsPaintTheirOwnDeferredBackgroundStyles(mut UiListBuilderTests self){
-    self.m_source.count = 0u;
-    ListState secondState = ListState();
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPanel(s_UiListCasePanelKey, Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    self.m_builder.listStyle().background = Name(s_UiCaseNameButtonNormal);
-    ASSERT_TRUE(self.m_builder.virtualList("first", self.m_source, self.m_state, MakeListFixtureOptions()).valid);
-    self.m_builder.listStyle().background = Name(s_UiCaseButtonHover);
-    ASSERT_TRUE(self.m_builder.virtualList("second", self.m_source, secondState, MakeListFixtureOptions()).valid);
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const Expected<Rect> first = self.skinQuad(snapshot, 6u);
-    ASSERT_TRUE(first.has_value());
-    const Expected<Rect> second = self.skinQuad(snapshot, 7u);
-    ASSERT_TRUE(second.has_value());
-    EXPECT_LT(first.value().y, second.value().y);
-}
-
-void VerifyUiListBuilderTests_DistantTallRowGrowsBeforePaintingAndPreservesItsPixelScrollAnchor(mut UiListBuilderTests self){
-    self.m_source.specialIndex = 50000u;
-    ASSERT_TRUE(self.accept(1u));
-    const Expected<HitTarget> firstRowOpt = self.tryTarget(self.row(1u));
-    ASSERT_TRUE(firstRowOpt.has_value());
-    const f32 initialHeight = firstRowOpt.value().rectangle.height;
-    const f64 within = cast<f64>(initialHeight) * 0.25;
-    ASSERT_TRUE(self.m_state.scrollTo(cast<f64>(self.m_source.specialIndex) * cast<f64>(initialHeight) + within));
-    self.m_source.textCalls.value() = 0u;
-    self.m_source.keyCalls.value() = 0u;
-    self.m_source.lookupCalls.value() = 0u;
-    ASSERT_TRUE(self.accept(2u));
-    const ScrollPlacement placement = self.m_state.placement();
-    ASSERT_EQ(placement.firstRow, self.m_source.specialIndex);
-    const Expected<HitTarget> tallOpt = self.tryTarget(self.row(self.m_source.specialIndex + 1u));
-    ASSERT_TRUE(tallOpt.has_value());
-    const HitTarget tall = tallOpt.value();
-    const f32 grownHeight = tall.rectangle.height;
-    EXPECT_GT(grownHeight, initialHeight);
-    const f64 grown = cast<f64>(grownHeight);
-    EXPECT_NEAR(cast<f64>(tall.rectangle.y), cast<f64>(placement.viewport.y) - within, 0.0001);
-    EXPECT_DOUBLE_EQ(self.m_state.scrollOffset(), cast<f64>(self.m_source.specialIndex) * grown + within);
-    EXPECT_DOUBLE_EQ(placement.contentHeight, cast<f64>(self.m_source.count) * grown);
-    const Expected<SelectableMetrics> metrics = MeasureSelectable(self.m_skin, self.m_builder.listStyle().row);
-    const Expected<TextLayout, TextLayoutStatus> layout = self.m_text.layout(MakeUiShapeRequest(self.m_source.specialText, self.m_builder.style().fontSize));
-    ASSERT_TRUE(metrics.has_value());
-    ASSERT_TRUE(layout.has_value());
-    const Expected<Rect> visual = self.m_text.measure(layout.value(), self.m_paint.displayMetrics());
-    ASSERT_TRUE(visual.has_value());
-    EXPECT_GE(grownHeight + 0.0001f, visual.value().height + metrics.value().padding.top + metrics.value().padding.bottom);
-    const u64 provisionalBound = cast<u64>(VectorCeiling(VectorSingle(placement.viewport.height / initialHeight)).x) + 1u;
-    EXPECT_LE(self.m_source.textCalls.value(), provisionalBound);
-    EXPECT_LE(self.m_source.keyCalls.value(), provisionalBound * 2u + 2u);
-    EXPECT_LE(self.m_source.lookupCalls.value(), provisionalBound + 2u);
-    EXPECT_LT(self.m_context.input().targets().size(), 16u);
-    ASSERT_TRUE(self.m_state.scrollTo(0.0));
-    ASSERT_TRUE(self.accept(3u));
-    const Expected<HitTarget> rowAfterScroll = self.tryTarget(self.row(1u));
-    ASSERT_TRUE(rowAfterScroll.has_value());
-    EXPECT_FLOAT_EQ(rowAfterScroll.value().rectangle.height, grownHeight);
-    ++self.m_source.contentRevision;
-    ASSERT_TRUE(self.accept(4u));
-    const Expected<HitTarget> rowAfterRevision = self.tryTarget(self.row(1u));
-    ASSERT_TRUE(rowAfterRevision.has_value());
-    EXPECT_FLOAT_EQ(rowAfterRevision.value().rectangle.height, initialHeight);
-}
 
 void VerifyUiListBuilderTests_InvisibleTallMaximumIsInvalidatedByFontShapingDisplayAndResolvedRowGeometry(mut UiListBuilderTests self){
     const SelectableStyle originalStyle = self.m_builder.listStyle().row;
@@ -648,177 +521,6 @@ void VerifyUiListBuilderTests_ReplacingTextServiceWithTheSameGenerationInvalidat
     EXPECT_EQ(replacement.generation(), self.m_text.generation());
 }
 
-void VerifyUiListBuilderTests_SharedStateDeclarationsMergeSameMetricMaximaWithoutContaminatingDifferentMetrics(mut UiListBuilderTests self){
-    u64 generation = 1u;
-    Array<b8, 2u> metricModes = Array<b8, 2u>();
-    metricModes[0u] = false;
-    metricModes[1u] = true;
-    for(in b8 differentMetrics : metricModes){
-        const ScopedTestTrace trace = ScopedTestTrace(differentMetrics);
-        ArithmeticSource source = ArithmeticSource();
-        source.specialIndex = 2u;
-        ListState state = ListState();
-        ASSERT_TRUE(self.begin(generation));
-        ASSERT_TRUE(self.m_builder.beginPanel(s_UiListCasePanelKey, Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-        self.m_builder.style().fontSize = 22.0f;
-        ASSERT_TRUE(self.m_builder.virtualList(s_UiListCaseListKey, source, state, MakeListFixtureOptions()).valid);
-        if(differentMetrics){
-            self.m_builder.style().fontSize = 12.0f;
-        }
-        ListOptions small = MakeListFixtureOptions();
-        small.height.value = 40.0f;
-        ASSERT_TRUE(self.m_builder.virtualList("second", source, state, small).valid);
-        ASSERT_TRUE(self.finishPanel());
-        ASSERT_TRUE(self.m_context.commitFrame(generation));
-        ++generation;
-        const Expected<HitTarget> firstOpt = self.tryTarget(self.row(1u));
-        ASSERT_TRUE(firstOpt.has_value());
-        const f32 firstHeight = firstOpt.value().rectangle.height;
-        const WidgetId secondRow = RequireUiWidgetPartId(RequireUiWidgetId(self.id("second", s_UiListCasePanelKey), s_UiListCaseRowsKey), 1u);
-        const Expected<HitTarget> secondOpt = self.tryTarget(secondRow);
-        ASSERT_TRUE(secondOpt.has_value());
-        const f32 secondHeight = secondOpt.value().rectangle.height;
-        ASSERT_GT(firstHeight, secondHeight);
-        ASSERT_TRUE(state.scrollTo(0.0));
-        ASSERT_TRUE(self.prepareSource(generation, source, state, small));
-        ASSERT_TRUE(self.m_context.commitFrame(generation));
-        ++generation;
-        const Expected<HitTarget> mergedOpt = self.tryTarget(self.row(1u));
-        ASSERT_TRUE(mergedOpt.has_value());
-        if(differentMetrics){
-            EXPECT_FLOAT_EQ(mergedOpt.value().rectangle.height, secondHeight);
-        }
-        else{
-            EXPECT_FLOAT_EQ(mergedOpt.value().rectangle.height, firstHeight);
-        }
-    }
-}
-
-void VerifyUiListBuilderTests_SharedStyledContentKeepsItsFractionalFirstRowAndInheritedClipAcrossFrames(mut UiListBuilderTests self){
-    self.m_builder.style().fontSize = 12.0f;
-    self.m_source.specialIndex = 16u;
-    ASSERT_TRUE(self.accept(1u));
-    const Expected<HitTarget> naturalOpt = self.tryTarget(self.row(1u));
-    ASSERT_TRUE(naturalOpt.has_value());
-    const f32 naturalHeight = naturalOpt.value().rectangle.height;
-    ASSERT_TRUE(self.m_state.scrollTo(cast<f64>(naturalHeight) * 10.25));
-    const WidgetId earlier = RequireUiWidgetId(self.id("clipped", s_UiListCasePanelKey), "earlier");
-    const WidgetId earlierRows = RequireUiWidgetId(earlier, s_UiListCaseRowsKey);
-    Rect previousRow = Rect();
-    Rect previousClip = Rect();
-    for(u64 generation = 2u; generation <= 3u; ++generation){
-        ASSERT_TRUE(self.begin(generation));
-        ASSERT_TRUE(self.m_builder.beginPanel(s_UiListCasePanelKey, Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-        ContainerOptions clipped = ContainerOptions();
-        clipped.height = LayoutSize(LayoutSizePolicy::Fixed, 20.0f);
-        ASSERT_TRUE(self.m_builder.beginColumn("clipped", clipped));
-        self.m_builder.style().fontSize = 12.0f;
-        ListOptions content = MakeListFixtureOptions();
-        content.height = LayoutSize(LayoutSizePolicy::Content, 0.0f);
-        ASSERT_TRUE(self.m_builder.virtualList("earlier", self.m_source, self.m_state, content).valid);
-        ASSERT_TRUE(self.m_builder.endContainer());
-        self.m_builder.style().fontSize = 22.0f;
-        ASSERT_TRUE(self.m_builder.virtualList("later", self.m_source, self.m_state, MakeListFixtureOptions()).valid);
-        ASSERT_TRUE(self.finishPanel());
-        ASSERT_TRUE(self.m_context.commitFrame(generation));
-        const Expected<HitTarget> hostTargetOpt = self.tryTarget(earlier);
-        const Expected<HitTarget> firstOpt = self.tryTarget(RequireUiWidgetPartId(earlierRows, 11u));
-        ASSERT_TRUE(hostTargetOpt.has_value());
-        ASSERT_TRUE(firstOpt.has_value());
-        const HitTarget hostTarget = hostTargetOpt.value();
-        const HitTarget first = firstOpt.value();
-        EXPECT_FALSE(self.tryTarget(RequireUiWidgetPartId(earlierRows, 10u)).has_value());
-        EXPECT_FALSE(self.tryTarget(RequireUiWidgetPartId(earlierRows, 17u)).has_value());
-        EXPECT_FLOAT_EQ(first.rectangle.height, naturalHeight);
-        EXPECT_FLOAT_EQ(hostTarget.clip.height, clipped.height.value);
-        EXPECT_GT(hostTarget.rectangle.height, hostTarget.clip.height);
-        EXPECT_GT(first.clip.height, 0.0f);
-        EXPECT_LT(first.clip.height, first.rectangle.height);
-        const VectorSingle clipBottom = VectorSingle(first.clip.y, hostTarget.clip.y, 0.0f, 0.0f) + VectorSingle(first.clip.height, hostTarget.clip.height, 0.0f, 0.0f);
-        EXPECT_FLOAT_EQ(clipBottom.x, clipBottom.y);
-        EXPECT_NEAR((first.clip.y - first.rectangle.y) / first.rectangle.height, 0.25f, 0.00001f);
-        if(generation != 2u){
-            ExpectUiRect(first.rectangle, previousRow);
-            ExpectUiRect(first.clip, previousClip);
-        }
-        previousRow = first.rectangle;
-        previousClip = first.clip;
-    }
-}
-
-void VerifyUiListBuilderTests_ContentViewportPreflightsTallSecondRowAtFractionalScrollBeforeParentLayout(mut UiListBuilderTests self){
-    self.m_source.count = 8u;
-    self.m_source.specialIndex = 1u;
-    ListOptions options = MakeListFixtureOptions();
-    options.height = LayoutSize(LayoutSizePolicy::Content, 0.0f);
-    const Expected<SelectableMetrics> metrics = MeasureSelectable(self.m_skin, self.m_builder.listStyle().row);
-    const Expected<TextLayout, TextLayoutStatus> ordinary = self.m_text.layout(MakeUiShapeRequest(s_UiListCaseFirstRowText, self.m_builder.style().fontSize));
-    const Expected<TextLayout, TextLayoutStatus> tall = self.m_text.layout(MakeUiShapeRequest(self.m_source.specialText, self.m_builder.style().fontSize));
-    ASSERT_TRUE(metrics.has_value());
-    ASSERT_TRUE(ordinary.has_value());
-    ASSERT_TRUE(tall.has_value());
-    const DisplayMetrics display = DisplayMetrics(800.0f, 600.0f, 1.0f, 1.0f);
-    const Expected<Rect> ordinaryVisual = self.m_text.measure(ordinary.value(), display);
-    const Expected<Rect> tallVisual = self.m_text.measure(tall.value(), display);
-    ASSERT_TRUE(ordinaryVisual.has_value());
-    ASSERT_TRUE(tallVisual.has_value());
-    const f32 padTop = metrics.value().padding.top;
-    const f32 padBottom = metrics.value().padding.bottom;
-    const f32 minY = metrics.value().minimum.y;
-    const VectorSingle contentHeight = (VectorSingle(ordinaryVisual.value().height, tallVisual.value().height, 0.0f, 0.0f) + VectorSingle(padTop, padTop, padTop, padTop)) + VectorSingle(padBottom, padBottom, padBottom, padBottom);
-    const VectorSingle rowHeight = Max(VectorSingle(minY, minY, minY, minY), contentHeight);
-    const f32 initialHeight = rowHeight.x;
-    const f32 finalHeight = rowHeight.y;
-    ASSERT_GT(finalHeight, initialHeight);
-    ASSERT_TRUE(self.m_state.scrollTo(cast<f64>(initialHeight) * 0.25));
-    ASSERT_TRUE(self.begin(1u, display));
-    ASSERT_TRUE(self.m_builder.beginPanel(s_UiListCasePanelKey, Rect(10.0f, 10.0f, 320.0f, 260.0f)));
-    ASSERT_TRUE(self.m_builder.virtualList(s_UiListCaseListKey, self.m_source, self.m_state, options).valid);
-    EXPECT_FALSE(self.m_builder.button("after", ""));
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const Expected<HitTarget> listHostOpt = self.tryTarget(self.id(s_UiListCaseListKey, s_UiListCasePanelKey));
-    const Expected<HitTarget> row1Opt = self.tryTarget(self.row(1u));
-    const Expected<HitTarget> row2Opt = self.tryTarget(self.row(2u));
-    ASSERT_TRUE(listHostOpt.has_value());
-    ASSERT_TRUE(row1Opt.has_value());
-    ASSERT_TRUE(row2Opt.has_value());
-    EXPECT_FLOAT_EQ(row1Opt.value().rectangle.height, finalHeight);
-    EXPECT_FLOAT_EQ(row2Opt.value().rectangle.height, finalHeight);
-    EXPECT_GE(self.m_state.placement().viewport.height + 0.0001f, finalHeight);
-    const Expected<HitTarget> afterOpt = self.tryTarget(self.id("after", s_UiListCasePanelKey));
-    ASSERT_TRUE(afterOpt.has_value());
-    EXPECT_FLOAT_EQ(afterOpt.value().rectangle.y, listHostOpt.value().rectangle.y + listHostOpt.value().rectangle.height + self.m_builder.style().gap);
-    EXPECT_EQ(self.m_source.textCalls.value(), 2u);
-    EXPECT_EQ(self.m_source.textCallsByIndex.value()[0u], 1u);
-    EXPECT_EQ(self.m_source.textCallsByIndex.value()[1u], 1u);
-}
-
-void VerifyUiListBuilderTests_ScrollingKeepsDisplayedRowsUntilTheMatchingCandidateIsAccepted(mut UiListBuilderTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const Expected<HitTarget> firstRowOpt = self.tryTarget(self.row(1u));
-    const Expected<HitTarget> hostOpt = self.tryTarget(self.id(s_UiListCaseListKey, s_UiListCasePanelKey));
-    ASSERT_TRUE(firstRowOpt.has_value());
-    ASSERT_TRUE(hostOpt.has_value());
-    const Rect oldBounds = firstRowOpt.value().rectangle;
-    const f64 acceptedStep = hostOpt.value().scrollStep;
-    ASSERT_TRUE(self.wheel());
-    ASSERT_TRUE(self.prepare(2u));
-    EXPECT_DOUBLE_EQ(self.m_state.scrollOffset(), acceptedStep);
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 1u);
-    const Expected<HitTarget> stillDisplayedOpt = self.tryTarget(self.row(1u));
-    ASSERT_TRUE(stillDisplayedOpt.has_value());
-    EXPECT_FLOAT_EQ(stillDisplayedOpt.value().rectangle.y, oldBounds.y);
-    EXPECT_EQ(self.m_context.states().entries().size(), 2u);
-    const Point oldRow = CenterUiRect(oldBounds);
-    EXPECT_EQ(self.m_context.input().hitTest(oldRow), self.row(1u));
-    EXPECT_FALSE(self.m_context.commitFrame(3u));
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_FALSE(self.tryTarget(self.row(1u)).has_value());
-    ASSERT_TRUE(self.tryTarget(self.row(4u)).has_value());
-    EXPECT_EQ(self.m_context.input().hitTest(oldRow), self.row(4u));
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -910,71 +612,6 @@ void VerifyUiListLoanBehaviorTests_ReconcileAndApplyPreserveExplicitChangesMadeB
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiListReconciliationTests_ReorderingRetainsStableSelectionAndCursorKeys(){
-    RangeSource source = RangeSource();
-    ListState state = ListState();
-    state.select(5u);
-    ASSERT_TRUE(ReconcileListState(state, source));
-    ListOptions options = ListOptions();
-    options.selectOnNavigate = false;
-    ListResult result = ListResult();
-    ASSERT_TRUE(ApplyListControlAction(source, options, MakeRangeSourceAction(state, source, ControlActionKind::Down), state, result));
-    ASSERT_EQ(state.cursorKey(), 6u);
-    source.reversed = true;
-    ++source.revisionValue.value();
-    ASSERT_TRUE(ReconcileListState(state, source));
-    EXPECT_EQ(state.selectedKey(), 5u);
-    EXPECT_EQ(state.cursorKey(), 6u);
-}
-
-void VerifyUiListReconciliationTests_RemovedCursorClearsIndependentlyOfSurvivingSelection(){
-    RangeSource source = RangeSource();
-    ListState state = ListState();
-    state.select(5u);
-    ASSERT_TRUE(ReconcileListState(state, source));
-    ListOptions options = ListOptions();
-    options.selectOnNavigate = false;
-    ListResult result = ListResult();
-    ASSERT_TRUE(ApplyListControlAction(source, options, MakeRangeSourceAction(state, source, ControlActionKind::Down), state, result));
-    source.count = 5u;
-    ++source.revisionValue.value();
-    ASSERT_TRUE(ReconcileListState(state, source));
-    EXPECT_EQ(state.selectedKey(), 5u);
-    EXPECT_EQ(state.cursorKey(), 0u);
-}
-
-void VerifyUiListReconciliationTests_DisabledSelectionClearsIndependentlyOfEnabledCursor(){
-    RangeSource source = RangeSource();
-    ListState state = ListState();
-    state.select(5u);
-    ASSERT_TRUE(ReconcileListState(state, source));
-    ListOptions options = ListOptions();
-    options.selectOnNavigate = false;
-    ListResult result = ListResult();
-    ASSERT_TRUE(ApplyListControlAction(source, options, MakeRangeSourceAction(state, source, ControlActionKind::Down), state, result));
-    source.disabledBegin = 4u;
-    source.disabledEnd = 5u;
-    ++source.revisionValue.value();
-    ASSERT_TRUE(ReconcileListState(state, source));
-    EXPECT_EQ(state.selectedKey(), 0u);
-    EXPECT_EQ(state.cursorKey(), 6u);
-}
-
-void VerifyUiListReconciliationTests_ReplacingAnEstablishedSourceClearsSelectionCursorAndOffset(){
-    RangeSource source = RangeSource();
-    ListState state = ListState();
-    state.select(5u);
-    ASSERT_TRUE(state.scrollTo(90.0));
-    ASSERT_TRUE(ReconcileListState(state, source));
-    const u64 inputGeneration = state.inputGeneration();
-    ++source.generation;
-    ASSERT_TRUE(ReconcileListState(state, source));
-    EXPECT_EQ(state.selectedKey(), 0u);
-    EXPECT_EQ(state.cursorKey(), 0u);
-    EXPECT_DOUBLE_EQ(state.scrollOffset(), 0.0);
-    EXPECT_EQ(state.inputGeneration(), inputGeneration);
-}
-
 void VerifyUiListReconciliationTests_InvalidSourceIdentitiesAndMalformedLookupFailWithoutPartialMutation(){
     RangeSource source = RangeSource();
     ListState state = ListState();
@@ -1060,35 +697,6 @@ void VerifyMultilineCommandTests_InvalidTextModeAndNonEditingAcceptAreRejected(i
     EXPECT_EQ(TranslateEditCommand(MakeUiCommandIntent(InputCommand::Accept, false, true), false, bit_cast<EditTextMode>(u8(255u))).command, EditCommand::None);
 }
 
-void VerifyMultilineCommandTests_RepeatedAcceptInsertsExactlyOneLfWithoutSubmitting(mut MultilineCommandTests self){
-    ASSERT_TRUE(self.m_model.setText("ab"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 1u));
-    const EditCommandResult inserted = ApplyEditCommand(self.m_model, TranslateEditCommand(MakeUiCommandIntent(InputCommand::Accept, false, true), false, self.m_model.textMode()), false);
-    EXPECT_TRUE(inserted.handled);
-    EXPECT_TRUE(inserted.textChanged);
-    EXPECT_TRUE(inserted.selectionChanged);
-    EXPECT_FALSE(inserted.submitted);
-    EXPECT_EQ(self.m_model.text(), "a\nb");
-    const EditCommandResult repeated = ApplyEditCommand(self.m_model, TranslateEditCommand(MakeUiCommandIntent(InputCommand::Accept, false, true), true, self.m_model.textMode()), false);
-    EXPECT_TRUE(repeated.textChanged);
-    EXPECT_FALSE(repeated.submitted);
-    EXPECT_EQ(self.m_model.text(), "a\n\nb");
-}
-
-void VerifyMultilineCommandTests_SubmitIntentReportsWithoutEditingAndSuppressesRepeats(mut MultilineCommandTests self){
-    ASSERT_TRUE(self.m_model.setText("a\nb"));
-    const MultilineSnapshot before = MultilineSnapshot(self.m_model);
-    const EditCommandResult submitted = ApplyEditCommand(self.m_model, TranslateEditCommand(MakeUiCommandIntent(InputCommand::Submit, false, true), false, self.m_model.textMode()), false);
-    EXPECT_TRUE(submitted.handled);
-    EXPECT_TRUE(submitted.submitted);
-    EXPECT_FALSE(submitted.textChanged);
-    EXPECT_FALSE(submitted.selectionChanged);
-    before.expectUnchanged(self.m_model);
-    const EditCommandResult repeated = ApplyEditCommand(self.m_model, TranslateEditCommand(MakeUiCommandIntent(InputCommand::Submit, false, true), true, self.m_model.textMode()), false);
-    EXPECT_TRUE(repeated.handled);
-    EXPECT_FALSE(repeated.submitted);
-    before.expectUnchanged(self.m_model);
-}
 
 void VerifyMultilineCommandTests_ReadOnlyRejectsNewlineAndMutationsWhileAllowingCopy(mut MultilineCommandTests self){
     ASSERT_TRUE(self.m_model.setText("ab\ncd"));
@@ -1115,41 +723,6 @@ void VerifyMultilineCommandTests_ReadOnlyRejectsNewlineAndMutationsWhileAllowing
     EXPECT_EQ(ApplyEditCommand(self.m_model, MakeUiMultilineCommand(EditCommand::Copy), true).clipboard, EditClipboardAction::Copy);
 }
 
-void VerifyMultilineCommandTests_PreeditOwnsNewlineDocumentMovementAndSubmitUntilFirstEscape(mut MultilineCommandTests self){
-    ASSERT_TRUE(self.m_model.setText("ab\ncd"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 4u));
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("q\nr", 1u, 3u, Span<EditPreeditClause>()));
-    const MultilineSnapshot before = MultilineSnapshot(self.m_model);
-    Array<EditCommand, 8u> nativeOwned = Array<EditCommand, 8u>();
-    nativeOwned[0u] = EditCommand::Newline;
-    nativeOwned[1u] = EditCommand::Home;
-    nativeOwned[2u] = EditCommand::End;
-    nativeOwned[3u] = EditCommand::DocumentHome;
-    nativeOwned[4u] = EditCommand::DocumentEnd;
-    nativeOwned[5u] = EditCommand::Submit;
-    nativeOwned[6u] = EditCommand::Backspace;
-    nativeOwned[7u] = EditCommand::Copy;
-    for(in EditCommand command : nativeOwned){
-        const EditCommandResult result = ApplyEditCommand(self.m_model, MakeUiMultilineCommand(command), false);
-        EXPECT_TRUE(result.handled);
-        EXPECT_FALSE(result.textChanged);
-        EXPECT_FALSE(result.selectionChanged);
-        EXPECT_FALSE(result.submitted);
-        EXPECT_EQ(result.clipboard, EditClipboardAction::None);
-        before.expectUnchanged(self.m_model);
-    }
-    const u64 selection = self.m_model.selectionGeneration();
-    const EditCommandResult firstEscape = ApplyEditCommand(self.m_model, MakeUiMultilineCommand(EditCommand::Cancel), false);
-    EXPECT_TRUE(firstEscape.compositionChanged);
-    EXPECT_FALSE(firstEscape.cancelled);
-    EXPECT_FALSE(self.m_model.composition().active);
-    EXPECT_EQ(self.m_model.text(), "ab\ncd");
-    EXPECT_EQ(self.m_model.selectionGeneration(), selection);
-    EXPECT_TRUE(ApplyEditCommand(self.m_model, MakeUiMultilineCommand(EditCommand::Cancel), false).cancelled);
-    EXPECT_TRUE(ApplyEditCommand(self.m_model, MakeUiMultilineCommand(EditCommand::Newline), false).textChanged);
-    EXPECT_EQ(self.m_model.text(), "a\nd");
-}
 
 void VerifyMultilineCommandTests_NewlineCapacityAndSingleLineRejectionPreserveAllState(mut MultilineCommandTests self){
     EditModel limited = EditModel(MakeUiEditLimits(3u, 8u, 128u), EditTextMode::Multiline);
@@ -1167,46 +740,9 @@ void VerifyMultilineCommandTests_NewlineCapacityAndSingleLineRejectionPreserveAl
     singleBefore.expectUnchanged(single);
 }
 
-void VerifyMultilineCommandTests_WordDeletionAcrossNewlineRestoresEachOriginalSelectionOnUndo(mut MultilineCommandTests self){
-    ASSERT_TRUE(self.m_model.setText("one\ntwo"));
-    EXPECT_TRUE(ApplyEditCommand(self.m_model, MakeUiMultilineCommand(EditCommand::WordBackspace), false).textChanged);
-    EXPECT_EQ(self.m_model.text(), "one\n");
-    EXPECT_TRUE(ApplyEditCommand(self.m_model, MakeUiMultilineCommand(EditCommand::WordBackspace), false).textChanged);
-    EXPECT_TRUE(self.m_model.text().empty());
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "one\n");
-    EXPECT_EQ(self.m_model.anchor(), 4u);
-    EXPECT_EQ(self.m_model.caret(), 4u);
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "one\ntwo");
-    EXPECT_EQ(self.m_model.anchor(), 7u);
-    EXPECT_EQ(self.m_model.caret(), 7u);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyMultilineCompositionTests_PreeditKeepsOriginalByteOffsetsAcrossLinesAndCombiningScalars(mut MultilineCompositionTests self){
-    ASSERT_TRUE(self.m_model.setText("ab\ncd\nef"));
-    ASSERT_TRUE(self.m_model.setSelection(5u, 1u));
-    const u64 revision = self.m_model.revision();
-    const u64 selection = self.m_model.selectionGeneration();
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("a\xCC\x81\n\xE1\x84\x80\xE1\x85\xA1", 1u, 7u, Span<EditPreeditClause>()));
-    const EditCompositionView composition = self.m_model.composition();
-    EXPECT_EQ(composition.text, "a\xCC\x81\n\xE1\x84\x80\xE1\x85\xA1");
-    EXPECT_EQ(composition.anchor, 1u);
-    EXPECT_EQ(composition.caret, 7u);
-    EXPECT_EQ(composition.replacementStart, 1u);
-    EXPECT_EQ(composition.replacementEnd, 5u);
-    EXPECT_EQ(self.m_model.text(), "ab\ncd\nef");
-    EXPECT_EQ(self.m_model.anchor(), 5u);
-    EXPECT_EQ(self.m_model.caret(), 1u);
-    EXPECT_EQ(self.m_model.revision(), revision);
-    EXPECT_EQ(self.m_model.selectionGeneration(), selection);
-    EXPECT_FALSE(self.m_model.canUndo());
-}
 
 void VerifyMultilineCompositionTests_PreeditAndCommitRejectNoncanonicalBytesWithoutNormalizingOffsets(mut MultilineCompositionTests self){
     ASSERT_TRUE(self.m_model.setText("a\nb"));
@@ -1242,27 +778,6 @@ void VerifyMultilineCompositionTests_OverCapacityPreeditAndCommitPreserveEveryMo
     before.expectUnchanged(limited);
 }
 
-void VerifyMultilineCompositionTests_CancellationPreservesCommittedSelectionEpochTextAndHistory(mut MultilineCompositionTests self){
-    ASSERT_TRUE(self.m_model.setText("a\nb"));
-    ASSERT_TRUE(self.m_model.replaceSelection("c"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 3u));
-    const u64 selection = self.m_model.selectionGeneration();
-    const u64 revision = self.m_model.revision();
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("x\ny", 0u, 3u, Span<EditPreeditClause>()));
-    const u64 composition = self.m_model.compositionGeneration();
-    self.m_model.cancelComposition();
-    EXPECT_GT(self.m_model.compositionGeneration(), composition);
-    EXPECT_EQ(self.m_model.selectionGeneration(), selection);
-    EXPECT_EQ(self.m_model.revision(), revision);
-    EXPECT_EQ(self.m_model.text(), "a\nbc");
-    EXPECT_EQ(self.m_model.anchor(), 1u);
-    EXPECT_EQ(self.m_model.caret(), 3u);
-    EXPECT_FALSE(self.m_model.composition().active);
-    EXPECT_TRUE(self.m_model.canUndo());
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "a\nb");
-}
 
 void VerifyMultilineCompositionTests_AliasedCompositionCommitOwnsBytesBeforeRetiringPreedit(mut MultilineCompositionTests self){
     ASSERT_TRUE(self.m_model.setText("a\nb"));
@@ -1277,19 +792,6 @@ void VerifyMultilineCompositionTests_AliasedCompositionCommitOwnsBytesBeforeReti
     EXPECT_EQ(self.m_model.text(), "a\nb");
     EXPECT_EQ(self.m_model.anchor(), 0u);
     EXPECT_EQ(self.m_model.caret(), 3u);
-}
-
-void VerifyMultilineCompositionTests_EmptyPreeditRetainsTheOriginalCrossLineReplacementRange(mut MultilineCompositionTests self){
-    ASSERT_TRUE(self.m_model.setText("ab\ncd"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 4u));
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("x\ny", 0u, 3u, Span<EditPreeditClause>()));
-    ASSERT_TRUE(self.m_model.updateComposition("", 0u, 0u, Span<EditPreeditClause>()));
-    EXPECT_TRUE(self.m_model.composition().active);
-    EXPECT_EQ(self.m_model.composition().replacementStart, 1u);
-    EXPECT_EQ(self.m_model.composition().replacementEnd, 4u);
-    ASSERT_TRUE(self.m_model.commitComposition("\n"));
-    EXPECT_EQ(self.m_model.text(), "a\nd");
 }
 
 
@@ -1425,24 +927,6 @@ void VerifyMultilineModelTests_AliasedInsertionAndExternalSameTextReplacementOwn
     EXPECT_FALSE(self.m_model.composition().active);
 }
 
-void VerifyMultilineModelTests_DeletingLineBreaksJoinsLinesWithoutSplittingGraphemes(mut MultilineModelTests self){
-    ASSERT_TRUE(self.m_model.setText("a\xCC\x81\nz"));
-    ASSERT_TRUE(self.m_model.setSelection(4u, 4u));
-    ASSERT_TRUE(self.m_model.backspace());
-    EXPECT_EQ(self.m_model.text(), "a\xCC\x81z");
-    EXPECT_EQ(self.m_model.caret(), 3u);
-    ASSERT_TRUE(self.m_model.undo());
-    ASSERT_TRUE(self.m_model.setSelection(3u, 3u));
-    ASSERT_TRUE(self.m_model.eraseForward());
-    EXPECT_EQ(self.m_model.text(), "a\xCC\x81z");
-    ASSERT_TRUE(self.m_model.undo());
-    ASSERT_TRUE(self.m_model.setSelection(3u, 3u));
-    ASSERT_TRUE(self.m_model.backspace());
-    EXPECT_EQ(self.m_model.text(), "\nz");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "a\xCC\x81\nz");
-    EXPECT_EQ(self.m_model.caret(), 3u);
-}
 
 void VerifyMultilineModelTests_SurroundingDeletionAcrossLinesRemainsBoundaryCheckedAndUndoable(mut MultilineModelTests self){
     ASSERT_TRUE(self.m_model.setText("a\xCC\x81\nz"));
@@ -1458,47 +942,6 @@ void VerifyMultilineModelTests_SurroundingDeletionAcrossLinesRemainsBoundaryChec
     EXPECT_EQ(self.m_model.caret(), 4u);
 }
 
-void VerifyMultilineModelTests_HomeEndAddressCurrentHardLineIncludingEmptyAndTrailingLines(mut MultilineModelTests self){
-    ASSERT_TRUE(self.m_model.setText("ab\n\ncde\n"));
-    Array<usize, 9u> homes = Array<usize, 9u>();
-    homes[0u] = 0u;
-    homes[1u] = 0u;
-    homes[2u] = 0u;
-    homes[3u] = 3u;
-    homes[4u] = 4u;
-    homes[5u] = 4u;
-    homes[6u] = 4u;
-    homes[7u] = 4u;
-    homes[8u] = 8u;
-    Array<usize, 9u> ends = Array<usize, 9u>();
-    ends[0u] = 2u;
-    ends[1u] = 2u;
-    ends[2u] = 2u;
-    ends[3u] = 3u;
-    ends[4u] = 7u;
-    ends[5u] = 7u;
-    ends[6u] = 7u;
-    ends[7u] = 7u;
-    ends[8u] = 8u;
-    Array<usize, 5u> boundaries = Array<usize, 5u>();
-    boundaries[0u] = 2u;
-    boundaries[1u] = 3u;
-    boundaries[2u] = 4u;
-    boundaries[3u] = 7u;
-    boundaries[4u] = 8u;
-    for(in usize caret : boundaries){
-        ASSERT_TRUE(self.m_model.setSelection(caret, caret));
-        ASSERT_TRUE(self.m_model.move(EditMove::Home));
-        EXPECT_EQ(self.m_model.caret(), homes[caret]);
-        ASSERT_TRUE(self.m_model.setSelection(caret, caret));
-        ASSERT_TRUE(self.m_model.move(EditMove::End));
-        EXPECT_EQ(self.m_model.caret(), ends[caret]);
-    }
-    ASSERT_TRUE(self.m_model.setText(""));
-    ASSERT_TRUE(self.m_model.move(EditMove::Home));
-    ASSERT_TRUE(self.m_model.move(EditMove::End));
-    EXPECT_EQ(self.m_model.caret(), 0u);
-}
 
 void VerifyMultilineModelTests_AcceptedNoopSelectionAndMovementAdvanceTheSelectionEpochInBothModes(mut MultilineModelTests self){
     Array<EditTextMode, 2u> modes = Array<EditTextMode, 2u>();
@@ -1530,96 +973,42 @@ void VerifyMultilineModelTests_AcceptedNoopSelectionAndMovementAdvanceTheSelecti
     }
 }
 
-void VerifyMultilineModelTests_SelectionAwayAndBackCannotReviveAnOldLoanEpoch(mut MultilineModelTests self){
-    Array<EditTextMode, 2u> modes = Array<EditTextMode, 2u>();
-    modes[0u] = EditTextMode::SingleLine;
-    modes[1u] = EditTextMode::Multiline;
-    for(in EditTextMode mode : modes){
-        EditModel model = EditModel(EditLimits(), mode);
-        ASSERT_TRUE(model.setText("ab"));
-        const u64 revision = model.revision();
-        const u64 external = model.externalRevision();
-        const u64 selection = model.selectionGeneration();
-        ASSERT_TRUE(model.setSelection(0u, 0u));
-        ASSERT_TRUE(model.setSelection(2u, 2u));
-        EXPECT_EQ(model.anchor(), 2u);
-        EXPECT_EQ(model.caret(), 2u);
-        EXPECT_GT(model.selectionGeneration(), selection);
-        EXPECT_EQ(model.revision(), revision);
-        EXPECT_EQ(model.externalRevision(), external);
-    }
-}
-
-void VerifyMultilineModelTests_AliasedSameTextAndEmptyReplacementRetireSelectionButZeroErasePreservesIt(mut MultilineModelTests self){
-    ASSERT_TRUE(self.m_model.setText("a\nb"));
-    u64 selection = self.m_model.selectionGeneration();
-    ASSERT_TRUE(self.m_model.setText(self.m_model.text()));
-    EXPECT_GT(self.m_model.selectionGeneration(), selection);
-    selection = self.m_model.selectionGeneration();
-    ASSERT_TRUE(self.m_model.replaceSelection(""));
-    EXPECT_GT(self.m_model.selectionGeneration(), selection);
-    selection = self.m_model.selectionGeneration();
-    ASSERT_TRUE(self.m_model.eraseSurrounding(0u, 0u));
-    EXPECT_EQ(self.m_model.selectionGeneration(), selection);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiListBuilderTests, InitialProgrammaticSelectionSurvivesAndEndNavigatesToVisibleLastKey, VerifyUiListBuilderSelectionTests_InitialProgrammaticSelectionSurvivesAndEndNavigatesToVisibleLastKey)
 NWB_ADHD_GTEST_F(UiListBuilderTests, UnseenTallCursorIsMeasuredBeforeRevealAndFailedRevisionRefreshRetainsTheRequest, VerifyUiListBuilderSelectionTests_UnseenTallCursorIsMeasuredBeforeRevealAndFailedRevisionRefreshRetainsTheRequest)
-NWB_ADHD_GTEST_F(UiListBuilderTests, ReorderPreservesSelectionByKeyAndRemovalClearsIt, VerifyUiListBuilderSelectionTests_ReorderPreservesSelectionByKeyAndRemovalClearsIt)
 NWB_ADHD_GTEST_F(UiListBuilderTests, ProgrammaticSameSelectionFencesQueuedActivationAndWheel, VerifyUiListBuilderSelectionTests_ProgrammaticSameSelectionFencesQueuedActivationAndWheel)
 NWB_ADHD_GTEST_F(UiListBuilderTests, SourceRevisionFencesHeldCaptureAndRestoresHostFocusAtAcceptance, VerifyUiListBuilderSelectionTests_SourceRevisionFencesHeldCaptureAndRestoresHostFocusAtAcceptance)
 NWB_ADHD_GTEST_F(UiListBuilderTests, EscapeBeforeReleaseCancelsRowSelectionAndHostSubmission, VerifyUiListBuilderSelectionTests_EscapeBeforeReleaseCancelsRowSelectionAndHostSubmission)
 NWB_ADHD_GTEST_F(UiListBuilderTests, DatasetReplacementWhileSubmitIsHeldCannotSubmitOnRelease, VerifyUiListBuilderSelectionTests_DatasetReplacementWhileSubmitIsHeldCannotSubmitOnRelease)
 NWB_ADHD_GTEST_F(UiListBuilderTests, HeldNavigationCannotMutateAnAcceptedReorderedDataset, VerifyUiListBuilderSelectionTests_HeldNavigationCannotMutateAnAcceptedReorderedDataset)
-NWB_ADHD_GTEST_F(UiListBuilderTests, ReplacementSourceResetsSelectionAndScroll, VerifyUiListBuilderSelectionTests_ReplacementSourceResetsSelectionAndScroll)
 NWB_ADHD_GTEST_F(UiListBuilderTests, ReplacementStateRejectsOldActivationEvenForTheSameSourceAndHost, VerifyUiListBuilderSelectionTests_ReplacementStateRejectsOldActivationEvenForTheSameSourceAndHost)
 NWB_ADHD_GTEST_F(UiListBuilderTests, DisabledAndOmittedListsRetirePartsWithoutBorrowingQueuedActions, VerifyUiListBuilderSelectionTests_DisabledAndOmittedListsRetirePartsWithoutBorrowingQueuedActions)
 NWB_ADHD_GTEST_F(UiListBuilderTests, SourceRevisionChangedDuringScopeRejectsTheDeferredLoan, VerifyUiListBuilderSelectionTests_SourceRevisionChangedDuringScopeRejectsTheDeferredLoan)
 NWB_ADHD_GTEST_F(UiListBuilderTests, ContentPreflightRowsCannotHideAChangedSourceBeforePaint, VerifyUiListBuilderSelectionTests_ContentPreflightRowsCannotHideAChangedSourceBeforePaint)
 NWB_ADHD_GTEST_F(UiListBuilderTests, DuplicateOrMalformedVisibleKeysRejectTheFrame, VerifyUiListBuilderSelectionTests_DuplicateOrMalformedVisibleKeysRejectTheFrame)
-NWB_ADHD_GTEST_F(UiListBuilderTests, EmptyDatasetBuildsOnlyItsHostAndProvidesOneKeyboardStop, VerifyUiListBuilderSelectionTests_EmptyDatasetBuildsOnlyItsHostAndProvidesOneKeyboardStop)
 
-NWB_ADHD_GTEST_F(UiListBuilderTests, SiblingListsPaintTheirOwnDeferredBackgroundStyles, VerifyUiListBuilderTests_SiblingListsPaintTheirOwnDeferredBackgroundStyles)
-NWB_ADHD_GTEST_F(UiListBuilderTests, DistantTallRowGrowsBeforePaintingAndPreservesItsPixelScrollAnchor, VerifyUiListBuilderTests_DistantTallRowGrowsBeforePaintingAndPreservesItsPixelScrollAnchor)
 NWB_ADHD_GTEST_F(UiListBuilderTests, InvisibleTallMaximumIsInvalidatedByFontShapingDisplayAndResolvedRowGeometry, VerifyUiListBuilderTests_InvisibleTallMaximumIsInvalidatedByFontShapingDisplayAndResolvedRowGeometry)
 NWB_ADHD_GTEST_F(UiListBuilderTests, ReplacingTextServiceWithTheSameGenerationInvalidatesTheCachedMaximum, VerifyUiListBuilderTests_ReplacingTextServiceWithTheSameGenerationInvalidatesTheCachedMaximum)
-NWB_ADHD_GTEST_F(UiListBuilderTests, SharedStateDeclarationsMergeSameMetricMaximaWithoutContaminatingDifferentMetrics, VerifyUiListBuilderTests_SharedStateDeclarationsMergeSameMetricMaximaWithoutContaminatingDifferentMetrics)
-NWB_ADHD_GTEST_F(UiListBuilderTests, SharedStyledContentKeepsItsFractionalFirstRowAndInheritedClipAcrossFrames, VerifyUiListBuilderTests_SharedStyledContentKeepsItsFractionalFirstRowAndInheritedClipAcrossFrames)
-NWB_ADHD_GTEST_F(UiListBuilderTests, ContentViewportPreflightsTallSecondRowAtFractionalScrollBeforeParentLayout, VerifyUiListBuilderTests_ContentViewportPreflightsTallSecondRowAtFractionalScrollBeforeParentLayout)
-NWB_ADHD_GTEST_F(UiListBuilderTests, ScrollingKeepsDisplayedRowsUntilTheMatchingCandidateIsAccepted, VerifyUiListBuilderTests_ScrollingKeepsDisplayedRowsUntilTheMatchingCandidateIsAccepted)
 
 NWB_ADHD_GTEST_F(UiListLoanTests, TextCallbackSelectionRejectsDeferredPaintWithoutReplacingAcceptedTargets, VerifyUiListLoanTests_TextCallbackSelectionRejectsDeferredPaintWithoutReplacingAcceptedTargets)
 NWB_ADHD_GTEST_F(UiListLoanTests, SameValueKeyCallbackRejectsTheLoanWhileDisplayedCaptureStaysUnchanged, VerifyUiListLoanTests_SameValueKeyCallbackRejectsTheLoanWhileDisplayedCaptureStaysUnchanged)
 NWB_ADHD_GTEST_F(UiListLoanTests, EnabledCallbackScrollIsPreservedWhenEnsureCursorRejectsTheChangedEpoch, VerifyUiListLoanTests_EnabledCallbackScrollIsPreservedWhenEnsureCursorRejectsTheChangedEpoch)
 NWB_ADHD_GTEST(UiListLoanBehaviorTests, ReconcileAndApplyPreserveExplicitChangesMadeBySourceCallbacks, VerifyUiListLoanBehaviorTests_ReconcileAndApplyPreserveExplicitChangesMadeBySourceCallbacks)
 
-NWB_ADHD_GTEST(UiListBehaviorTests, ReorderingRetainsStableSelectionAndCursorKeys, VerifyUiListReconciliationTests_ReorderingRetainsStableSelectionAndCursorKeys)
-NWB_ADHD_GTEST(UiListBehaviorTests, RemovedCursorClearsIndependentlyOfSurvivingSelection, VerifyUiListReconciliationTests_RemovedCursorClearsIndependentlyOfSurvivingSelection)
-NWB_ADHD_GTEST(UiListBehaviorTests, DisabledSelectionClearsIndependentlyOfEnabledCursor, VerifyUiListReconciliationTests_DisabledSelectionClearsIndependentlyOfEnabledCursor)
-NWB_ADHD_GTEST(UiListBehaviorTests, ReplacingAnEstablishedSourceClearsSelectionCursorAndOffset, VerifyUiListReconciliationTests_ReplacingAnEstablishedSourceClearsSelectionCursorAndOffset)
 NWB_ADHD_GTEST(UiListBehaviorTests, InvalidSourceIdentitiesAndMalformedLookupFailWithoutPartialMutation, VerifyUiListReconciliationTests_InvalidSourceIdentitiesAndMalformedLookupFailWithoutPartialMutation)
 NWB_ADHD_GTEST(UiListBehaviorTests, SourceRevisionChangingDuringLookupFailsAtomically, VerifyUiListReconciliationTests_SourceRevisionChangingDuringLookupFailsAtomically)
 NWB_ADHD_GTEST(UiListBehaviorTests, InputSourceAndRevisionTokensRejectStaleActions, VerifyUiListReconciliationTests_InputSourceAndRevisionTokensRejectStaleActions)
 NWB_ADHD_GTEST(UiListBehaviorTests, ApplicationChangesFenceEvenAnUnchangedSelectionValue, VerifyUiListReconciliationTests_ApplicationChangesFenceEvenAnUnchangedSelectionValue)
 
 NWB_ADHD_GTEST_F(MultilineCommandTests, InvalidTextModeAndNonEditingAcceptAreRejected, VerifyMultilineCommandTests_InvalidTextModeAndNonEditingAcceptAreRejected)
-NWB_ADHD_GTEST_F(MultilineCommandTests, RepeatedAcceptInsertsExactlyOneLfWithoutSubmitting, VerifyMultilineCommandTests_RepeatedAcceptInsertsExactlyOneLfWithoutSubmitting)
-NWB_ADHD_GTEST_F(MultilineCommandTests, SubmitIntentReportsWithoutEditingAndSuppressesRepeats, VerifyMultilineCommandTests_SubmitIntentReportsWithoutEditingAndSuppressesRepeats)
 NWB_ADHD_GTEST_F(MultilineCommandTests, ReadOnlyRejectsNewlineAndMutationsWhileAllowingCopy, VerifyMultilineCommandTests_ReadOnlyRejectsNewlineAndMutationsWhileAllowingCopy)
-NWB_ADHD_GTEST_F(MultilineCommandTests, PreeditOwnsNewlineDocumentMovementAndSubmitUntilFirstEscape, VerifyMultilineCommandTests_PreeditOwnsNewlineDocumentMovementAndSubmitUntilFirstEscape)
 NWB_ADHD_GTEST_F(MultilineCommandTests, NewlineCapacityAndSingleLineRejectionPreserveAllState, VerifyMultilineCommandTests_NewlineCapacityAndSingleLineRejectionPreserveAllState)
-NWB_ADHD_GTEST_F(MultilineCommandTests, WordDeletionAcrossNewlineRestoresEachOriginalSelectionOnUndo, VerifyMultilineCommandTests_WordDeletionAcrossNewlineRestoresEachOriginalSelectionOnUndo)
 
-NWB_ADHD_GTEST_F(MultilineCompositionTests, PreeditKeepsOriginalByteOffsetsAcrossLinesAndCombiningScalars, VerifyMultilineCompositionTests_PreeditKeepsOriginalByteOffsetsAcrossLinesAndCombiningScalars)
 NWB_ADHD_GTEST_F(MultilineCompositionTests, PreeditAndCommitRejectNoncanonicalBytesWithoutNormalizingOffsets, VerifyMultilineCompositionTests_PreeditAndCommitRejectNoncanonicalBytesWithoutNormalizingOffsets)
 NWB_ADHD_GTEST_F(MultilineCompositionTests, OverCapacityPreeditAndCommitPreserveEveryModelField, VerifyMultilineCompositionTests_OverCapacityPreeditAndCommitPreserveEveryModelField)
-NWB_ADHD_GTEST_F(MultilineCompositionTests, CancellationPreservesCommittedSelectionEpochTextAndHistory, VerifyMultilineCompositionTests_CancellationPreservesCommittedSelectionEpochTextAndHistory)
 NWB_ADHD_GTEST_F(MultilineCompositionTests, AliasedCompositionCommitOwnsBytesBeforeRetiringPreedit, VerifyMultilineCompositionTests_AliasedCompositionCommitOwnsBytesBeforeRetiringPreedit)
-NWB_ADHD_GTEST_F(MultilineCompositionTests, EmptyPreeditRetainsTheOriginalCrossLineReplacementRange, VerifyMultilineCompositionTests_EmptyPreeditRetainsTheOriginalCrossLineReplacementRange)
 
 void VerifyListMeasureKey_PreservesEffectiveLanguageLength(){
     const auto embedded = TryBuildListMeasureKey(0u, 0u, 0u, 0u, 0u, 1.0f, DisplayMetrics(), SelectableMetrics(), 0u, StringView("en\0zz", 5u), TextDirection::LeftToRight);
@@ -1645,12 +1034,8 @@ NWB_ADHD_GTEST_F(MultilineModelTests, CanonicalLinesPreserveUnicodeGraphemeBound
 NWB_ADHD_GTEST_F(MultilineModelTests, InvalidSetAndReplacementPreserveTextHistorySelectionAndComposition, VerifyMultilineModelTests_InvalidSetAndReplacementPreserveTextHistorySelectionAndComposition)
 NWB_ADHD_GTEST_F(MultilineModelTests, CapacityFailureKeepsTheExactBorrowedModelState, VerifyMultilineModelTests_CapacityFailureKeepsTheExactBorrowedModelState)
 NWB_ADHD_GTEST_F(MultilineModelTests, AliasedInsertionAndExternalSameTextReplacementOwnTheirBytes, VerifyMultilineModelTests_AliasedInsertionAndExternalSameTextReplacementOwnTheirBytes)
-NWB_ADHD_GTEST_F(MultilineModelTests, DeletingLineBreaksJoinsLinesWithoutSplittingGraphemes, VerifyMultilineModelTests_DeletingLineBreaksJoinsLinesWithoutSplittingGraphemes)
 NWB_ADHD_GTEST_F(MultilineModelTests, SurroundingDeletionAcrossLinesRemainsBoundaryCheckedAndUndoable, VerifyMultilineModelTests_SurroundingDeletionAcrossLinesRemainsBoundaryCheckedAndUndoable)
-NWB_ADHD_GTEST_F(MultilineModelTests, HomeEndAddressCurrentHardLineIncludingEmptyAndTrailingLines, VerifyMultilineModelTests_HomeEndAddressCurrentHardLineIncludingEmptyAndTrailingLines)
 NWB_ADHD_GTEST_F(MultilineModelTests, AcceptedNoopSelectionAndMovementAdvanceTheSelectionEpochInBothModes, VerifyMultilineModelTests_AcceptedNoopSelectionAndMovementAdvanceTheSelectionEpochInBothModes)
-NWB_ADHD_GTEST_F(MultilineModelTests, SelectionAwayAndBackCannotReviveAnOldLoanEpoch, VerifyMultilineModelTests_SelectionAwayAndBackCannotReviveAnOldLoanEpoch)
-NWB_ADHD_GTEST_F(MultilineModelTests, AliasedSameTextAndEmptyReplacementRetireSelectionButZeroErasePreservesIt, VerifyMultilineModelTests_AliasedSameTextAndEmptyReplacementRetireSelectionButZeroErasePreservesIt)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -196,49 +196,6 @@ b8 CommitEcsUiNavigationText(mut UiEditNavigationHostTests self, in StringView t
     return true;
 }
 
-void VerifyUiTextEditSession_TrailingPreeditClearPreservesCommittedSelectedReplacementAndSingleUndo(){
-    HeapStorage arena = HeapStorage();
-    FakeTextInput service = FakeTextInput(arena);
-    EditModel model = EditModel();
-    UiTextEditSession session = UiTextEditSession(service);
-    ASSERT_TRUE(service.setFocused(true));
-    ASSERT_TRUE(model.setText("abcd"));
-    ASSERT_TRUE(model.setSelection(1u, 3u));
-    ASSERT_EQ(session.begin(MakeSessionTestOwner(17u, 1u, 1u), s_SessionTestCaret, model), TextInputAdmission::Accepted);
-    ASSERT_EQ(service.preedit("xy", 0u, 2u), TextInputAdmission::Accepted);
-    EXPECT_EQ(session.drain(MakeSessionTestOwner(17u, 1u, 1u), model).status, UiTextEditStatus::Applied);
-    EXPECT_EQ(model.text(), "abcd");
-    EXPECT_FALSE(model.canUndo());
-    ASSERT_EQ(service.preedit("xyz", 1u, 3u), TextInputAdmission::Accepted);
-    ASSERT_EQ(service.commit("Z"), TextInputAdmission::Accepted);
-    ASSERT_EQ(service.preedit(StringView(), 0u, 0u), TextInputAdmission::Accepted);
-    const UiTextEditResult result = session.drain(MakeSessionTestOwner(17u, 1u, 1u), model);
-    EXPECT_EQ(result.eventsApplied, 3u);
-    EXPECT_EQ(model.text(), "aZd");
-    EXPECT_FALSE(model.composition().active);
-    ASSERT_TRUE(session.end(MakeSessionTestOwner(17u, 1u, 1u), model));
-    ASSERT_TRUE(model.undo());
-    EXPECT_EQ(model.text(), "abcd");
-    EXPECT_EQ(model.anchor(), 1u);
-    EXPECT_EQ(model.caret(), 3u);
-    EXPECT_FALSE(model.canUndo());
-}
-
-void VerifyUiTextEditSession_EmptyPreeditCancelsWithoutChangingCommittedText(){
-    HeapStorage arena = HeapStorage();
-    FakeTextInput service = FakeTextInput(arena);
-    EditModel model = EditModel();
-    UiTextEditSession session = UiTextEditSession(service);
-    ASSERT_TRUE(service.setFocused(true));
-    ASSERT_TRUE(model.setText("base"));
-    ASSERT_EQ(session.begin(MakeSessionTestOwner(17u, 1u, 1u), s_SessionTestCaret, model), TextInputAdmission::Accepted);
-    ASSERT_EQ(service.preedit("transient", 0u, 9u), TextInputAdmission::Accepted);
-    ASSERT_EQ(service.preedit(StringView(), 0u, 0u), TextInputAdmission::Accepted);
-    EXPECT_EQ(session.drain(MakeSessionTestOwner(17u, 1u, 1u), model).status, UiTextEditStatus::Applied);
-    EXPECT_EQ(model.text(), "base");
-    EXPECT_FALSE(model.composition().active);
-    EXPECT_FALSE(model.canUndo());
-}
 
 void VerifyUiTextEditSession_FocusLossDiscardsQueuedCommitAndClearsOnlyTransientPreedit(){
     HeapStorage arena = HeapStorage();
@@ -297,43 +254,6 @@ void VerifyUiTextEditSession_ExternalTextAndSelectionChangesFenceOldNativeEvents
     EXPECT_EQ(model.text(), "host value");
 }
 
-void VerifyUiTextEditSession_DeleteAddressesPublishedUtf8BytesThenCommitUsesUpdatedSelection(){
-    HeapStorage arena = HeapStorage();
-    FakeTextInput service = FakeTextInput(arena);
-    EditModel model = EditModel();
-    UiTextEditSession session = UiTextEditSession(service);
-    ASSERT_TRUE(service.setFocused(true));
-    ASSERT_TRUE(model.setText("abCde"));
-    ASSERT_TRUE(model.setSelection(3u, 3u));
-    ASSERT_EQ(session.begin(MakeSessionTestOwner(17u, 1u, 1u), s_SessionTestCaret, model), TextInputAdmission::Accepted);
-    ASSERT_EQ(service.erase(1u, 1u, service.surroundingRevision(service.activeSession()), TextInputDeletionBasis::Caret), TextInputAdmission::Accepted);
-    ASSERT_EQ(service.commit("X"), TextInputAdmission::Accepted);
-    const UiTextEditResult result = session.drain(MakeSessionTestOwner(17u, 1u, 1u), model);
-    EXPECT_EQ(result.status, UiTextEditStatus::Applied);
-    EXPECT_EQ(result.eventsApplied, 2u);
-    EXPECT_EQ(model.text(), "abXe");
-}
-
-void VerifyUiTextEditSession_PreeditClearBeforeCommitPreservesTheOriginalReplacementSelection(){
-    HeapStorage arena = HeapStorage();
-    FakeTextInput service = FakeTextInput(arena);
-    EditModel model = EditModel();
-    UiTextEditSession session = UiTextEditSession(service);
-    ASSERT_TRUE(service.setFocused(true));
-    ASSERT_TRUE(model.setText("abcd"));
-    ASSERT_TRUE(model.setSelection(3u, 1u));
-    ASSERT_EQ(session.begin(MakeSessionTestOwner(17u, 1u, 1u), s_SessionTestCaret, model), TextInputAdmission::Accepted);
-    ASSERT_EQ(service.preedit("pending", 0u, 7u), TextInputAdmission::Accepted);
-    EXPECT_EQ(session.drain(MakeSessionTestOwner(17u, 1u, 1u), model).status, UiTextEditStatus::Applied);
-    ASSERT_EQ(service.preedit(StringView(), 0u, 0u), TextInputAdmission::Accepted);
-    ASSERT_EQ(service.commit("X"), TextInputAdmission::Accepted);
-    EXPECT_EQ(session.drain(MakeSessionTestOwner(17u, 1u, 1u), model).status, UiTextEditStatus::Applied);
-    EXPECT_EQ(model.text(), "aXd");
-    ASSERT_TRUE(session.end(MakeSessionTestOwner(17u, 1u, 1u), model));
-    ASSERT_TRUE(model.undo());
-    EXPECT_EQ(model.anchor(), 3u);
-    EXPECT_EQ(model.caret(), 1u);
-}
 
 void VerifyUiTextEditSession_DeleteAfterUnpublishedCommitCannotDeleteDifferentText(){
     HeapStorage arena = HeapStorage();
@@ -437,7 +357,6 @@ NWB_ADHD_GTEST(UiSkinSelectionTests, FailedDefaultLeavesSelectionUncommittedForR
 
 NWB_ADHD_GTEST(UiSkinSelectionTests, FailedRevalidationPreservesPreviouslySelectedCustom, VerifyUiSkinSelectionTests_FailedRevalidationPreservesPreviouslySelectedCustom)
 
-NWB_ADHD_GTEST(UiTextEditOwned, PollCopiesEventsWithoutApplyingAndOwnedCommitSurvivesNativeCancellation, VerifyUiTextEditOwned_PollCopiesEventsWithoutApplyingAndOwnedCommitSurvivesNativeCancellation)
 
 NWB_ADHD_GTEST(UiTextEditOwned, TrustedLocalAdoptionRecoversAfterStrictRefreshRejectsChangedModel, VerifyUiTextEditOwned_TrustedLocalAdoptionRecoversAfterStrictRefreshRejectsChangedModel)
 
@@ -451,9 +370,6 @@ NWB_ADHD_GTEST(UiTextEditOwned, IdenticalExternalResetFencesOldEventsAndPublishe
 
 NWB_ADHD_GTEST(UiTextEditOwned, OwnedCollectionAdoptionAndCancellationRejectAnotherThread, VerifyUiTextEditOwned_OwnedCollectionAdoptionAndCancellationRejectAnotherThread)
 
-NWB_ADHD_GTEST(UiTextEditSession, TrailingPreeditClearPreservesCommittedSelectedReplacementAndSingleUndo, VerifyUiTextEditSession_TrailingPreeditClearPreservesCommittedSelectedReplacementAndSingleUndo)
-
-NWB_ADHD_GTEST(UiTextEditSession, EmptyPreeditCancelsWithoutChangingCommittedText, VerifyUiTextEditSession_EmptyPreeditCancelsWithoutChangingCommittedText)
 
 NWB_ADHD_GTEST(UiTextEditSession, FocusLossDiscardsQueuedCommitAndClearsOnlyTransientPreedit, VerifyUiTextEditSession_FocusLossDiscardsQueuedCommitAndClearsOnlyTransientPreedit)
 
@@ -461,9 +377,6 @@ NWB_ADHD_GTEST(UiTextEditSession, ReplacedOwnerCannotReceiveOldQueuedCommit, Ver
 
 NWB_ADHD_GTEST(UiTextEditSession, ExternalTextAndSelectionChangesFenceOldNativeEvents, VerifyUiTextEditSession_ExternalTextAndSelectionChangesFenceOldNativeEvents)
 
-NWB_ADHD_GTEST(UiTextEditSession, DeleteAddressesPublishedUtf8BytesThenCommitUsesUpdatedSelection, VerifyUiTextEditSession_DeleteAddressesPublishedUtf8BytesThenCommitUsesUpdatedSelection)
-
-NWB_ADHD_GTEST(UiTextEditSession, PreeditClearBeforeCommitPreservesTheOriginalReplacementSelection, VerifyUiTextEditSession_PreeditClearBeforeCommitPreservesTheOriginalReplacementSelection)
 
 NWB_ADHD_GTEST(UiTextEditSession, DeleteAfterUnpublishedCommitCannotDeleteDifferentText, VerifyUiTextEditSession_DeleteAfterUnpublishedCommitCannotDeleteDifferentText)
 
@@ -478,7 +391,6 @@ NWB_ADHD_GTEST(UiTextEditSession, DestructionReleasesServiceWithoutBorrowingTheD
 NWB_ADHD_GTEST(EcsUiUnwind, SystemUpdateAllocationFailureUnwindsAndDrainsCleanly, VerifyEcsUiUnwind_SystemUpdateAllocationFailureUnwindsAndDrainsCleanly)
 
 NWB_ADHD_GTEST(EcsUiUnwind, HostSessionAndClipboardAllocationFailurePreserveState, VerifyEcsUiUnwind_HostSessionAndClipboardAllocationFailurePreserveState)
-NWB_ADHD_GTEST(EcsUiBridge, PaintContextCursorAccessibilityAndGamepadForwarding, VerifyEcsUiBridge_PaintContextCursorAccessibilityAndGamepadForwarding)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

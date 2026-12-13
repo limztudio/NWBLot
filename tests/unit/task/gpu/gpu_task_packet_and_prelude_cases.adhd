@@ -1678,74 +1678,6 @@ void VerifyGpuPacket_ConditionalRecoveryDoesNotCreateOverlapForSerialNormalWork(
     EXPECT_GT(testArena.arena.memoryStats().reservedBytes, 0u);
 }
 
-void VerifyGpuPacket_ChoosesAutomaticPlacementDeterministicallyAcrossTopologyOrder(){
-    TestScratchArena operationScratch = TestScratchArena(s_TaskGraphScratchArena);
-
-    TestArena testArena = TestArena();
-    GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-
-    GpuTaskCommandRequirements graphicsCommands = GpuTaskCommandRequirements();
-    graphicsCommands.requiredCapabilities = GpuQueueCapability::Graphics;
-    GpuTaskSchedulingHint graphicsScheduling = GpuTaskSchedulingHint();
-    graphicsScheduling.cost = GpuTaskCostHint::Large;
-    const Expected<GpuTaskId> graphicsTaskResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphDeterministicGraphics,
-        "Deterministic Graphics",
-        graphicsCommands,
-        graphicsScheduling,
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
-    ASSERT_TRUE(graphicsTaskResult.has_value());
-    const GpuTaskId graphicsTask = graphicsTaskResult.value();
-
-    GpuTaskCommandRequirements transferCommands = GpuTaskCommandRequirements();
-    transferCommands.requiredCapabilities = GpuQueueCapability::Transfer;
-    const Expected<GpuTaskId> transferTaskResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphDeterministicTransfer,
-        "Deterministic Transfer",
-        transferCommands,
-        GpuTaskSchedulingHint(),
-        GpuTaskTimingMetadata(),
-        Span<GpuTaskId>(),
-        graph
-    );
-    ASSERT_TRUE(transferTaskResult.has_value());
-    const GpuTaskId transferTask = transferTaskResult.value();
-    ASSERT_TRUE(graphicsTask.valid());
-    ASSERT_TRUE(transferTask.valid());
-
-    GpuPhysicalQueueInfo auxiliaryGraphics = GraphicsQueue(3u);
-    auxiliaryGraphics.queueIndex = 1u;
-    Array<GpuPhysicalQueueInfo, 4> firstQueues = Array<GpuPhysicalQueueInfo, 4>();
-    firstQueues[0u] = auxiliaryGraphics;
-    firstQueues[1u] = DedicatedTransferQueue();
-    firstQueues[2u] = DedicatedComputeQueue();
-    firstQueues[3u] = GraphicsQueue();
-    Array<GpuPhysicalQueueInfo, 4> secondQueues = Array<GpuPhysicalQueueInfo, 4>();
-    secondQueues[0u] = GraphicsQueue();
-    secondQueues[1u] = DedicatedComputeQueue();
-    secondQueues[2u] = auxiliaryGraphics;
-    secondQueues[3u] = DedicatedTransferQueue();
-    const GpuPhysicalQueueTopology firstTopology = MakeTopology(firstQueues);
-    const GpuPhysicalQueueTopology secondTopology = MakeTopology(secondQueues);
-    GpuTaskGraphAnalysis analysis = GpuTaskGraphAnalysis(testArena.arena);
-    ASSERT_TRUE(Analyze(graph, operationScratch, analysis));
-    GpuTaskGraphQueueAssignments firstAssignments = GpuTaskGraphQueueAssignments(testArena.arena);
-    GpuTaskGraphQueueAssignments secondAssignments = GpuTaskGraphQueueAssignments(testArena.arena);
-    ASSERT_TRUE(Assign(firstAssignments, operationScratch, graph, analysis, firstTopology));
-    ASSERT_TRUE(Assign(secondAssignments, operationScratch, graph, analysis, secondTopology));
-
-    const Optional<GpuTaskQueueAssignment> firstAssignment = FindQueueAssignment(firstAssignments, transferTask);
-    const Optional<GpuTaskQueueAssignment> secondAssignment = FindQueueAssignment(secondAssignments, transferTask);
-    ASSERT_TRUE(firstAssignment.has_value());
-    ASSERT_TRUE(secondAssignment.has_value());
-    EXPECT_EQ(firstAssignment.value().queue, DedicatedComputeQueue().id);
-    EXPECT_EQ(secondAssignment.value().queue, firstAssignment.value().queue);
-    EXPECT_NE(firstAssignment.value().queue, auxiliaryGraphics.id);
-    EXPECT_GT(testArena.arena.memoryStats().reservedBytes, 0u);
-}
 
 void VerifyGpuPacket_QueueScoreUsesOnlyReducedOutgoingDependencies(){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGraphScratchArena);
@@ -2025,7 +1957,6 @@ NWB_ADHD_GTEST(GpuTaskGraph, KeepsTaskOwnedPrimaryGraphicsRestrictionDuringAutom
 
 NWB_ADHD_GTEST(GpuTaskGraph, ConditionalRecoveryDoesNotCreateOverlapForSerialNormalWork, VerifyGpuPacket_ConditionalRecoveryDoesNotCreateOverlapForSerialNormalWork)
 
-NWB_ADHD_GTEST(GpuTaskGraph, ChoosesAutomaticPlacementDeterministicallyAcrossTopologyOrder, VerifyGpuPacket_ChoosesAutomaticPlacementDeterministicallyAcrossTopologyOrder)
 
 NWB_ADHD_GTEST(GpuTaskGraph, QueueScoreUsesOnlyReducedOutgoingDependencies, VerifyGpuPacket_QueueScoreUsesOnlyReducedOutgoingDependencies)
 

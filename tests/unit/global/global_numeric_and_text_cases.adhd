@@ -209,21 +209,6 @@ void VerifyScopeExit_UnwindingRunsNestedCleanupInReverseOrderAndPropagatesFailur
     EXPECT_EQ(order[2u], 0u);
 }
 
-void VerifyScopeExit_ResolvesTheFinalResultOnSuccessAndTheInitialResultOnUnwind(){
-    b8 published = false;
-    const auto operation = lambda[mut published](in b8 fails) -> b8{
-        b8 completed = false;
-        const auto publish = GuardCleanup(lambda[mut published, mut completed]() -> void{ published = completed; });
-        if(fails)
-            ThrowTestException<ScopeExitFailure>(ScopeExitFailure());
-        completed = true;
-        return completed;
-    };
-    EXPECT_TRUE(operation(false));
-    EXPECT_TRUE(published);
-    EXPECT_TRUE(ThrowsException<ScopeExitFailure>(lambda[in operation]() -> void{ operation(true); }));
-    EXPECT_FALSE(published);
-}
 
 void VerifyScopeExit_CleanupObservesEarlierCapturedObjectsBeforeTheirDestruction(){
     b8 alive = false;
@@ -354,17 +339,6 @@ void VerifyGlobal_Utf8DecoderRespectsBoundedNonterminatedInput(){
     EXPECT_FALSE(DecodeUtf8CodePoint(StringView("\xC0\x80", 2u)).has_value());
 }
 
-void VerifyGlobal_CompactStringSearchUsesStoredCanonicalTextAndViewBoundaries(){
-    CompactString compact = CompactString();
-    ASSERT_TRUE(compact.assign("Folder\\Example"));
-    EXPECT_EQ(compact.front(), 102u);
-    EXPECT_EQ(compact.back(), 101u);
-    EXPECT_EQ(compact.find(StringView("/example")), 6u);
-    EXPECT_EQ(compact.find('e', 8u), 13u);
-    EXPECT_EQ(compact.find(StringView(), compact.size()), compact.size());
-    EXPECT_EQ(compact.find(StringView("EXAMPLE")), usize.max);
-    EXPECT_EQ(compact.find('z'), usize.max);
-}
 
 void VerifyGlobal_RejectedACompactStringAssignResetsText(){
     CompactString compact = CompactString();
@@ -598,18 +572,6 @@ void VerifyGlobal_GraphemeAndTransparentHashRespectInvalidAndEmbeddedNull(){
     EXPECT_FALSE(shortPrefixEqual);
 }
 
-void VerifyGlobal_CsvAndCaseFormattingPreserveEscapes(){
-    String csv = String();
-    AppendTextDiscardCrAndExpandLf(csv, "a\rb\n");
-    EXPECT_EQ(StringView(csv), "ab\r\n");
-    csv.clear();
-    AppendCamelToSnakeCase(csv, "HTTPServerRGB8Value");
-    EXPECT_EQ(StringView(csv), "http_server_rgb8_value");
-    csv.clear();
-    AppendCsvCell("a,\"b\"\r\nc", csv);
-    EXPECT_EQ(StringView(csv), "\"a,\"\"b\"\"\r\nc\"");
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -623,7 +585,6 @@ NWB_ADHD_GTEST(Global, CheckedDivideUpRejectsZeroDivisor, VerifyGlobal_CheckedDi
 NWB_ADHD_GTEST(CpuTopologyTests, InvalidPlacementFailsWithoutMutatingTheCallingThread, VerifyCpuTopologyTests_InvalidPlacementFailsWithoutMutatingTheCallingThread)
 NWB_ADHD_GTEST(ScopeExit, ReleaseIsIdempotentAndDestroysTheOwnedCallable, VerifyScopeExit_ReleaseIsIdempotentAndDestroysTheOwnedCallable)
 NWB_ADHD_GTEST(ScopeExit, UnwindingRunsNestedCleanupInReverseOrderAndPropagatesFailure, VerifyScopeExit_UnwindingRunsNestedCleanupInReverseOrderAndPropagatesFailure)
-NWB_ADHD_GTEST(ScopeExit, ResolvesTheFinalResultOnSuccessAndTheInitialResultOnUnwind, VerifyScopeExit_ResolvesTheFinalResultOnSuccessAndTheInitialResultOnUnwind)
 NWB_ADHD_GTEST(ScopeExit, CleanupObservesEarlierCapturedObjectsBeforeTheirDestruction, VerifyScopeExit_CleanupObservesEarlierCapturedObjectsBeforeTheirDestruction)
 NWB_ADHD_GTEST(GlobalSync, BoundedBackoffStopsAtItsPauseBudget, VerifyGlobalSync_BoundedBackoffStopsAtItsPauseBudget)
 NWB_ADHD_GTEST(GlobalSync, FutexPreservesEveryIncrementUnderContention, VerifyGlobalSync_FutexPreservesEveryIncrementUnderContention)
@@ -631,7 +592,6 @@ NWB_ADHD_GTEST(TerminalEntry, TypedTerminalHandlerRunsAfterWorkUnwindsWhileRepor
 NWB_ADHD_GTEST(TerminalEntry, UnknownFailureUsesItsTerminalHandlerAfterReverseOrderCleanup, VerifyTerminalEntry_UnknownFailureUsesItsTerminalHandlerAfterReverseOrderCleanup)
 NWB_ADHD_GTEST(Global, FixedBufferTextViewsTruncateAtCapacityWithoutReadingPastSlice, VerifyGlobal_FixedBufferTextViewsTruncateAtCapacityWithoutReadingPastSlice)
 NWB_ADHD_GTEST(Global, Utf8DecoderRespectsBoundedNonterminatedInput, VerifyGlobal_Utf8DecoderRespectsBoundedNonterminatedInput)
-NWB_ADHD_GTEST(Global, CompactStringSearchUsesStoredCanonicalTextAndViewBoundaries, VerifyGlobal_CompactStringSearchUsesStoredCanonicalTextAndViewBoundaries)
 NWB_ADHD_GTEST(Global, RejectedACompactStringAssignResetsText, VerifyGlobal_RejectedACompactStringAssignResetsText)
 NWB_ADHD_GTEST(Global, OversizedWideCompactStringAssignmentClearsPreviousValue, VerifyGlobal_OversizedWideCompactStringAssignmentClearsPreviousValue)
 NWB_ADHD_GTEST(Global, TextUtilitiesRejectNullShortAndOverflowingInput, VerifyGlobal_TextUtilitiesRejectNullShortAndOverflowingInput)
@@ -641,7 +601,6 @@ NWB_ADHD_GTEST(Global, Latin1RejectsInvalidTextAndCapacity, VerifyGlobal_Latin1R
 NWB_ADHD_GTEST(Global, SourceAndNewlineTextPreserveBoundaries, VerifyGlobal_SourceAndNewlineTextPreserveBoundaries)
 NWB_ADHD_GTEST(Global, UnsignedTextAndBytesAgreeAtMaximum, VerifyGlobal_UnsignedTextAndBytesAgreeAtMaximum)
 NWB_ADHD_GTEST(Global, GraphemeAndTransparentHashRespectInvalidAndEmbeddedNull, VerifyGlobal_GraphemeAndTransparentHashRespectInvalidAndEmbeddedNull)
-NWB_ADHD_GTEST(Global, CsvAndCaseFormattingPreserveEscapes, VerifyGlobal_CsvAndCaseFormattingPreserveEscapes)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

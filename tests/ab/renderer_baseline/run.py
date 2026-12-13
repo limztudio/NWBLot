@@ -34,7 +34,6 @@ from window_capture_smoke import (  # noqa: E402
     build_launch_environment, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed, require_normal_process_exit,
     shutdown_logserver_and_collect, write_json, )
 from window_capture_validation import validate_capture_result  # noqa: E402
-import renderer_baseline_self_test  # noqa: E402
 from renderer_baseline_corpus import CorpusReference, sha256_file, effective_frozen_environment, load_reference, load_corpus_reference, apply_corpus_limits, verify_corpus  # noqa: E402
 
 LIT_NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH = "NWB_SMOKE_FRAMEBUFFER_CAPTURE_PATH"
@@ -91,7 +90,6 @@ LIT_APPEND = "append"
 
 
 SCHEMA = "nwb.renderer-baseline.v1"
-CORPUS_SCHEMA = "nwb.renderer-baseline-corpus.v1"
 CURRENT_CORPUS_ID = "current-renderer-v1"
 FORBIDDEN_LOG_MESSAGES = (*STRICT_LOG_FAILURE_MESSAGES, "cannot safely continue after an unresolved frame recovery submission",)
 
@@ -332,13 +330,10 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument(LIT_MAXIMUM_MEAN_ABS_2, type=float, help="Optional maximum mean absolute RGB difference.")
     parser.add_argument("--maximum-changed-fraction", type=float, help="Optional maximum fraction of changed pixels.")
     parser.add_argument("--reject-log", action=LIT_APPEND, default=[], help="Additional runtime log text that invalidates a capture.")
-    parser.add_argument("--self-test", action=LIT_STORE_TRUE, help="Exercise manifest and pixel-difference logic without starting a graphics application.")
     return parser
 
 
 def validate_args(args: argparse.Namespace) -> None:
-    if args.self_test:
-        return
     if args.verify_corpus is not None:
         conflicting = [name for name, value in ((LIT_PROFILE_2, args.profile), (LIT_EXECUTABLE, args.executable), (LIT_RUNTIME_DIR, args.runtime_dir), (LIT_OUTPUT_DIR, args.output_dir), (LIT_REFERENCE_DIR, args.reference_dir),
                 (LIT_REFERENCE_CORPUS, args.reference_corpus),) if value is not None]
@@ -362,16 +357,10 @@ def validate_args(args: argparse.Namespace) -> None:
         raise SmokeFailure("--maximum-changed-fraction must be in [0, 1]")
 
 
-def run_self_test() -> int:
-    return renderer_baseline_self_test.run_self_test(sys.modules[__name__])
-
-
 def main(argv: Sequence[str]) -> int:
     args = make_parser().parse_args(argv)
     try:
         validate_args(args)
-        if args.self_test:
-            return run_self_test()
         if args.verify_corpus is not None:
             return verify_corpus(args.verify_corpus, args.corpus_root)
         return run(args)

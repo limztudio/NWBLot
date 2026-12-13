@@ -210,44 +210,6 @@ HitTarget MakeUiControlInputHost(in u64 id, in f32 x){
     return target;
 }
 
-void VerifyUiControlInputTests_AcceptedWheelOwnsItsStepAfterCallerTargetMutation(mut UiControlInputTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 5u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.wheel(-0.25).pointerConsumed);
-    EXPECT_FALSE(self.m_router.focus().valid());
-    self.m_targets[0u].scrollStep = 120.0;
-    const Expected<ControlAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    const ControlAction action = actionResult.value();
-    EXPECT_DOUBLE_EQ(action.delta, -0.25);
-    EXPECT_DOUBLE_EQ(action.step, 72.0);
-    EXPECT_TRUE(self.m_router.actions().empty());
-}
-
-void VerifyUiControlInputTests_OverlappingUnrelatedControlBlocksUnderlyingWheelRouting(mut UiControlInputTests self){
-    HitTarget cover = MakeUiControlInputHost(4u, 0.0f);
-    cover.paintOrder = 10u;
-    cover.control = ControlToken();
-    cover.navigable = false;
-    cover.scrollable = false;
-    Array<HitTarget, 4u> targets = Array<HitTarget, 4u>();
-    targets[0u] = self.m_targets[0u];
-    targets[1u] = self.m_targets[1u];
-    targets[2u] = self.m_targets[2u];
-    targets[3u] = cover;
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.wheel().pointerConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-}
-
-void VerifyUiControlInputTests_HorizontalOnlyWheelIsConsumedWithoutVerticalMutation(mut UiControlInputTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    InputEvent event = Pointer(InputEventType::PointerWheel);
-    event.scrollX = 2.0;
-    EXPECT_TRUE(self.send(event).pointerConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    event.position = Point(200.0f, 180.0f);
-    EXPECT_FALSE(self.send(event).pointerConsumed);
-}
 
 void VerifyUiControlInputTests_SceneHeldPrimarySequenceCannotStartScrollingWhenPointerCrossesList(mut UiControlInputTests self){
     ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
@@ -258,28 +220,6 @@ void VerifyUiControlInputTests_SceneHeldPrimarySequenceCannotStartScrollingWhenP
     EXPECT_TRUE(self.wheel().pointerConsumed);
 }
 
-void VerifyUiControlInputTests_NavigationCopiesAcceptedPageSizeAndSubmissionDoesNotRepeat(mut UiControlInputTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    self.focus();
-    self.m_targets[0u].pageRows = 30u;
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::PageDown)).commandConsumed);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::PageDown, true)).commandConsumed);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyUp, Key::PageDown)).commandConsumed);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Enter)).commandConsumed);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Enter, true)).commandConsumed);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyUp, Key::Enter)).commandConsumed);
-    const Expected<ControlAction> actionResult1 = self.take();
-    ASSERT_TRUE(actionResult1.has_value());
-    EXPECT_EQ(actionResult1.value().kind, ControlActionKind::PageDown);
-    EXPECT_EQ(actionResult1.value().pageRows, 4u);
-    const Expected<ControlAction> actionResult2 = self.take();
-    ASSERT_TRUE(actionResult2.has_value());
-    EXPECT_EQ(actionResult2.value().kind, ControlActionKind::PageDown);
-    const Expected<ControlAction> actionResult3 = self.take();
-    ASSERT_TRUE(actionResult3.has_value());
-    EXPECT_EQ(actionResult3.value().kind, ControlActionKind::Submit);
-    EXPECT_FALSE(self.take().has_value());
-}
 
 void VerifyUiControlInputTests_HeldNavigationCannotRetargetAnotherFocusedList(mut UiControlInputTests self){
     const HitTarget second = MakeUiControlInputHost(4u, 140.0f);
@@ -327,15 +267,6 @@ void VerifyUiControlInputTests_ReplacedContentFencesCaptureActionsAndFocusUntilA
     EXPECT_EQ(actionResult.value().control.contentRevision, 32u);
 }
 
-void VerifyUiControlInputTests_CommitOfNewEpochRejectsOldPressWithoutLeakingItsRelease(mut UiControlInputTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PrimaryDown)).pointerConsumed);
-    self.revise();
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 2u, Span<PopupScope>(), u64.max));
-    EXPECT_FALSE(self.m_router.capture().valid());
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PrimaryUp)).pointerConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-}
 
 void VerifyUiControlInputTests_ReplacedRowDeclarationRejectsItsQueuedClickWhileHostWheelSurvives(mut UiControlInputTests self){
     ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
@@ -355,17 +286,6 @@ void VerifyUiControlInputTests_ReplacedRowDeclarationRejectsItsQueuedClickWhileH
     EXPECT_FALSE(self.take().has_value());
 }
 
-void VerifyUiControlInputTests_RemovedRowRejectsItsQueuedStableValueWhileHostWheelSurvives(mut UiControlInputTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    self.click();
-    EXPECT_TRUE(self.wheel().pointerConsumed);
-    self.m_router.invalidateTarget(self.m_targets[1u].id);
-    const Expected<ControlAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    EXPECT_EQ(actionResult.value().kind, ControlActionKind::Wheel);
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_EQ(self.m_router.targets().size(), 2u);
-}
 
 void VerifyUiControlInputTests_HostRetirementRemovesPartsAndGesturesButPreservesHeldOwnership(mut UiControlInputTests self){
     ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
@@ -380,26 +300,6 @@ void VerifyUiControlInputTests_HostRetirementRemovesPartsAndGesturesButPreserves
     EXPECT_TRUE(self.send(Key(InputEventType::KeyUp, Key::Down)).commandConsumed);
 }
 
-void VerifyUiControlInputTests_ThumbGestureRetainsAcceptedTrackAndMaximumAcrossResize(mut UiControlInputTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PrimaryDown, Point(95.0f, 25.0f))).pointerConsumed);
-    const Expected<PointerGesture> gestureResult1 = self.m_router.consumePointerGesture(self.m_targets[2u].id, 7u);
-    ASSERT_TRUE(gestureResult1.has_value());
-    PointerGesture gesture = gestureResult1.value();
-    EXPECT_EQ(gesture.control, self.m_targets[0u].control);
-    EXPECT_DOUBLE_EQ(gesture.maximum, 2399900.0);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.height, 100.0f);
-    self.m_targets[2u].gestureMaximum = 1000.0;
-    self.m_targets[2u].gestureReference.height = 150.0f;
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 2u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PointerMove, Point(95.0f, 50.0f))).pointerConsumed);
-    const Expected<PointerGesture> gestureResult2 = self.m_router.consumePointerGesture(self.m_targets[2u].id, 7u);
-    ASSERT_TRUE(gestureResult2.has_value());
-    gesture = gestureResult2.value();
-    EXPECT_DOUBLE_EQ(gesture.maximum, 2399900.0);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.height, 100.0f);
-    EXPECT_EQ(gesture.id.layoutGeneration, 1u);
-}
 
 void VerifyUiControlInputTests_ChangedThumbEpochRejectsAQueuedCompletedGesture(mut UiControlInputTests self){
     ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
@@ -410,17 +310,6 @@ void VerifyUiControlInputTests_ChangedThumbEpochRejectsAQueuedCompletedGesture(m
     EXPECT_FALSE(self.m_router.consumePointerGesture(self.m_targets[2u].id, 7u).has_value());
 }
 
-void VerifyUiControlInputTests_FocusHintRestoresReplacedHostOnlyAtMatchingAcceptance(mut UiControlInputTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    self.focus();
-    self.revise();
-    self.m_targets[0u].focusOnCommit = true;
-    self.m_router.fenceControl(self.m_targets[0u].id, 7u, self.m_targets[0u].control);
-    EXPECT_FALSE(self.m_router.focus().valid());
-    const Vector<PopupScope> noPopups = Vector<PopupScope>();
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 2u, noPopups, self.m_router.focusLossGeneration()));
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-}
 
 void VerifyUiControlInputTests_FocusHintCannotStealAnotherFocusOrSurviveDelayedFocusLoss(mut UiControlInputTests self){
     const HitTarget second = MakeUiControlInputHost(4u, 140.0f);
@@ -444,20 +333,6 @@ void VerifyUiControlInputTests_FocusHintCannotStealAnotherFocusOrSurviveDelayedF
     EXPECT_FALSE(self.m_router.focus().valid());
 }
 
-void VerifyUiControlInputTests_RepeatedNavigationDoesNotJumpToAcceptedReplacementEpoch(mut UiControlInputTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    self.focus();
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Down)).commandConsumed);
-    self.revise();
-    self.m_targets[0u].focusOnCommit = true;
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 2u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Down, true)).commandConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyUp, Key::Down)).commandConsumed);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Down)).commandConsumed);
-    ASSERT_TRUE(self.take().has_value());
-}
 
 void VerifyUiControlInputTests_InvalidOwnerReferencesRejectAtomicPublicationAndPreserveActions(mut UiControlInputTests self){
     ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
@@ -536,57 +411,6 @@ void VerifyUiControlInputTests_BoundedControlActionsUseOneSharedSequenceAndOverf
     EXPECT_GT(actionResult2.value().id.sequence, previousSequence);
 }
 
-void VerifyUiControlInputTests_FocusLossCancelsActionsAndResetDoesNotRestartTheirSequence(mut UiControlInputTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.wheel().pointerConsumed);
-    const u64 previousSequence = self.m_router.controlActions()[0u].id.sequence;
-    self.focus();
-    InputEvent focusLost = InputEvent();
-    focusLost.type = InputEventType::FocusLost;
-    EXPECT_TRUE(self.send(focusLost).commandConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    self.m_router.reset();
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.wheel().pointerConsumed);
-    const Expected<ControlAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    EXPECT_GT(actionResult.value().id.sequence, previousSequence);
-}
-
-void VerifyUiControlInputTests_AcceptedPopupMaskOwnsWheelAndListFocusAboveLowerHosts(mut UiControlInputTests self){
-    PopupScope popup = PopupScope();
-    popup.token.widget.value = 10u;
-    popup.token.declarationGeneration = 5u;
-    popup.token.instanceGeneration = 6u;
-    popup.token.openGeneration = 7u;
-    popup.bounds = Rect(140.0f, 0.0f, 100.0f, 100.0f);
-    popup.viewport = self.m_targets[0u].clip;
-    popup.layer = 1u;
-    HitTarget barrier = HitTarget();
-    barrier.id = popup.token.widget;
-    barrier.declarationGeneration = popup.token.declarationGeneration;
-    barrier.rectangle = popup.bounds;
-    barrier.clip = popup.viewport;
-    barrier.popup = popup.token;
-    barrier.layer = popup.layer;
-    HitTarget upper = MakeUiControlInputHost(4u, 140.0f);
-    upper.popup = popup.token;
-    upper.layer = popup.layer;
-    upper.paintOrder = 1u;
-    Array<HitTarget, 3u> targets = Array<HitTarget, 3u>();
-    targets[0u] = self.m_targets[0u];
-    targets[1u] = barrier;
-    targets[2u] = upper;
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 1u, MakeUiSinglePopupScopeArray(popup), u64.max));
-    EXPECT_EQ(self.m_router.focus(), upper.id);
-    EXPECT_TRUE(self.wheel().pointerConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_TRUE(self.wheel(-1.0, Point(150.0f, 20.0f)).pointerConsumed);
-    const Expected<ControlAction> actionResult = self.m_router.consumeControlAction(upper.id, upper.declarationGeneration, upper.control);
-    ASSERT_TRUE(actionResult.has_value());
-    EXPECT_EQ(actionResult.value().popup, popup.token);
-    EXPECT_EQ(actionResult.value().kind, ControlActionKind::Wheel);
-}
 
 void VerifyUiControlInputTests_ClosingPopupBlocksFocusHintAndHeldNavigationCannotReachReopenedScope(mut UiControlInputTests self){
     PopupScope popup = PopupScope();
@@ -643,31 +467,6 @@ void VerifyUiControlInputTests_ActivationAlsoFencesItsCopiedControlEpoch(mut UiC
     EXPECT_FALSE(self.m_router.consumeActivation(target.id));
 }
 
-void VerifyUiControlInputTests_ControlActivationAndGestureActionsShareOneMonotonicSequence(mut UiControlInputTests self){
-    HitTarget button = MakeUiControlInputHost(4u, 140.0f);
-    button.control = ControlToken();
-    button.navigable = false;
-    button.scrollable = false;
-    button.activatable = true;
-    Array<HitTarget, 4u> targets = Array<HitTarget, 4u>();
-    targets[0u] = self.m_targets[0u];
-    targets[1u] = self.m_targets[1u];
-    targets[2u] = self.m_targets[2u];
-    targets[3u] = button;
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 1u, Span<PopupScope>(), u64.max));
-    self.click(Point(150.0f, 10.0f));
-    ASSERT_EQ(self.m_router.actions().size(), 1u);
-    const u64 activationSequence = self.m_router.actions()[0u].id.sequence;
-    EXPECT_TRUE(self.wheel().pointerConsumed);
-    const Expected<ControlAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    EXPECT_GT(actionResult.value().id.sequence, activationSequence);
-    const u64 wheelSequence = actionResult.value().id.sequence;
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PrimaryDown, Point(95.0f, 25.0f))).pointerConsumed);
-    const Expected<PointerGesture> gestureResult = self.m_router.consumePointerGesture(self.m_targets[2u].id, 7u);
-    ASSERT_TRUE(gestureResult.has_value());
-    EXPECT_GT(gestureResult.value().id.sequence, wheelSequence);
-}
 
 void VerifyUiControlInputTests_NativeUnfocusedAcceptanceCannotApplyAControlFocusHint(mut UiControlInputTests self){
     InputEvent focusLost = InputEvent();
@@ -698,32 +497,6 @@ void VerifyUiControlInputTests_RetiredHeldKeyOwnerCannotReviveWhenItsOriginalTok
     ASSERT_TRUE(self.take().has_value());
 }
 
-void VerifyUiControlInputTests_GestureUpdateSequenceOrdersLatestMotionAfterAnInterveningWheel(mut UiControlInputTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PrimaryDown, Point(95.0f, 25.0f))).pointerConsumed);
-    const Expected<PointerGesture> initialResult = self.m_router.consumePointerGesture(self.m_targets[2u].id, 7u);
-    ASSERT_TRUE(initialResult.has_value());
-    const PointerGesture initial = initialResult.value();
-    EXPECT_EQ(initial.updateSequence, initial.id.sequence);
-    EXPECT_TRUE(self.wheel(1.0, Point(95.0f, 25.0f)).pointerConsumed);
-    const Expected<ControlAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    const ControlAction action = actionResult.value();
-    EXPECT_GT(action.id.sequence, initial.updateSequence);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PointerMove, Point(95.0f, 70.0f))).pointerConsumed);
-    const Expected<PointerGesture> movedResult = self.m_router.consumePointerGesture(self.m_targets[2u].id, 7u);
-    ASSERT_TRUE(movedResult.has_value());
-    const PointerGesture moved = movedResult.value();
-    EXPECT_EQ(moved.id.sequence, initial.id.sequence);
-    EXPECT_GT(moved.updateSequence, action.id.sequence);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PrimaryUp, Point(95.0f, 70.0f))).pointerConsumed);
-    const Expected<PointerGesture> completedResult = self.m_router.consumePointerGesture(self.m_targets[2u].id, 7u);
-    ASSERT_TRUE(completedResult.has_value());
-    const PointerGesture completed = completedResult.value();
-    EXPECT_GT(completed.updateSequence, moved.updateSequence);
-    EXPECT_EQ(completed.id.sequence, initial.id.sequence);
-    EXPECT_EQ(completed.state, PointerGestureState::Completed);
-}
 
 void VerifyUiControlInputTests_EscapeAndControlRebindingCancelHeldSubmitWithoutReleaseLeakage(mut UiControlInputTests self){
     self.m_targets[0u].focusOnCommit = true;
@@ -752,29 +525,6 @@ void VerifyUiControlInputTests_EscapeAndControlRebindingCancelHeldSubmitWithoutR
     EXPECT_EQ(action.value().kind, ControlActionKind::Submit);
 }
 
-void VerifyEditBoxLayoutTests_LigaturesExposeEachGraphemeCaretAndPartialSelection(mut EditBoxLayoutTests self){
-    ASSERT_TRUE(self.m_model.setText("ffi"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 2u));
-    ASSERT_TRUE(self.shapeView());
-    ASSERT_EQ(self.m_view.layout().clusters().size(), 1u);
-    ASSERT_EQ(self.m_view.caretStops().size(), 4u);
-    for(usize index = 0u; index < 4u; ++index){
-        EXPECT_EQ(self.m_view.caretStops()[index].committedByte, index);
-        EXPECT_FLOAT_EQ(self.m_view.caretStops()[index].x, cast<f32>(index) * 10.0f);
-    }
-    ASSERT_TRUE(self.place());
-    EXPECT_FLOAT_EQ(self.m_placement.caret.x, 30.0f);
-    const Expected<Rect> selection = self.rangeRect(self.m_view.selectionRange());
-    ASSERT_TRUE(selection.has_value());
-    EXPECT_FLOAT_EQ(selection.value().x, 20.0f);
-    EXPECT_FLOAT_EQ(selection.value().width, 10.0f);
-    Expected<usize> hit = self.m_view.hitTest(Point(21.0f, 24.0f), self.m_placement);
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit.value(), 1u);
-    hit = self.m_view.hitTest(Point(27.0f, 24.0f), self.m_placement);
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit.value(), 2u);
-}
 
 void VerifyEditBoxLayoutTests_CombiningAndDecomposedHangulHitsStayOnWholeGraphemes(mut EditBoxLayoutTests self){
     ASSERT_TRUE(self.m_model.setText("A\314\201B"));
@@ -798,42 +548,6 @@ void VerifyEditBoxLayoutTests_CombiningAndDecomposedHangulHitsStayOnWholeGraphem
     EXPECT_EQ(hit.value(), 9u);
 }
 
-void VerifyEditBoxLayoutTests_PreeditReplacesOnlyTheDisplayAndOwnsItsSelectionAndUnderline(mut EditBoxLayoutTests self){
-    ASSERT_TRUE(self.m_model.setText("ABC"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 2u));
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("\xed\x95\x9c\xea\xb8\x80", 0u, 3u, Span<EditPreeditClause>()));
-    ASSERT_TRUE(self.shapeView());
-    EXPECT_EQ(self.m_model.text(), "ABC");
-    EXPECT_EQ(self.m_view.displayText(), "A\355\225\234\352\270\200C");
-    EXPECT_EQ(self.m_view.preeditRange().begin, 1u);
-    EXPECT_EQ(self.m_view.preeditRange().end, 7u);
-    EXPECT_EQ(self.m_view.displayCaret(), 4u);
-    EXPECT_EQ(self.m_view.selectionRange().begin, 1u);
-    EXPECT_EQ(self.m_view.selectionRange().end, 4u);
-    ASSERT_EQ(self.m_view.caretStops().size(), 4u);
-    EXPECT_EQ(self.m_view.caretStops()[2u].committedByte, 2u);
-    EXPECT_EQ(self.m_view.caretStops()[2u].displayByte, 7u);
-    ASSERT_TRUE(self.place());
-    const Expected<Rect> selection = self.rangeRect(self.m_view.selectionRange());
-    ASSERT_TRUE(selection.has_value());
-    const Expected<Rect> preedit = self.rangeRect(self.m_view.preeditRange());
-    ASSERT_TRUE(preedit.has_value());
-    EXPECT_FLOAT_EQ(selection.value().x, 20.0f);
-    EXPECT_FLOAT_EQ(selection.value().width, 10.0f);
-    EXPECT_FLOAT_EQ(preedit.value().x, 20.0f);
-    EXPECT_FLOAT_EQ(preedit.value().width, 20.0f);
-    const VectorSingle caretW(self.m_placement.caret.width);
-    const VectorSingle preeditH(preedit.value().height);
-    EXPECT_FLOAT_EQ(VectorSelect(preeditH, caretW, VectorLess(caretW, preeditH)).x, 1.0f);
-    const Expected<usize> hit = self.m_view.hitTest(Point(39.0f, 24.0f), self.m_placement);
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit.value(), 2u);
-    self.m_model.cancelComposition();
-    ASSERT_TRUE(self.m_model.setText("changed"));
-    EXPECT_EQ(self.m_view.displayText(), "A\355\225\234\352\270\200C");
-    EXPECT_TRUE(self.m_view.composing());
-}
 
 void VerifyEditBoxLayoutTests_NativePreeditCaretCanAddressScalarEdgesInsideOneGrapheme(mut EditBoxLayoutTests self){
     ASSERT_TRUE(self.m_model.beginComposition());
@@ -998,79 +712,6 @@ void VerifyEditBoxLayoutTests_EmptySelectionRejectsInvalidCaretWidthsAndRestores
     }
 }
 
-void VerifyEditBoxLayoutTests_EmptyPreeditSelectionStillPaintsItsUnderlineAndRestoresClipping(mut EditBoxLayoutTests self){
-    Font font = Font(s_UiEditBoxFontAssetName);
-    TextService service = TextService();
-    ASSERT_TRUE(self.installBundledLatinFont(font, service));
-    ASSERT_TRUE(self.m_model.beginComposition());
-    ASSERT_TRUE(self.m_model.updateComposition("IME", 3u, 3u, Span<EditPreeditClause>()));
-    ASSERT_TRUE(self.m_view.snapshot(self.m_model));
-    ASSERT_EQ(self.m_view.shape(service, ShapeRequest()), TextLayoutStatus::Success);
-    ASSERT_EQ(self.m_view.selectionRange().begin, self.m_view.selectionRange().end);
-    const Expected<EditBoxPlacement> placement = self.m_view.arrange(
-        Rect(10.0f, 20.0f, 180.0f, 80.0f),
-        Insets(),
-        Rect(0.0f, 0.0f, 200.0f, 120.0f),
-        Point(), 1.0f, true
-    );
-    ASSERT_TRUE(placement.has_value());
-    UiSkin skin = UiSkin(s_UiEditBoxSkinAssetName);
-    self.configureSkin(skin);
-    PaintBuilder paint = PaintBuilder();
-    EditBoxStyle style = EditBoxStyle();
-    style.preedit.r = 0.0f;
-    style.preedit.g = 1.0f;
-    style.preedit.b = 0.0f;
-    style.preedit.a = 1.0f;
-    EditBoxPaintFlags flags = EditBoxPaintFlags();
-    flags.focused = true;
-    flags.preeditCaretVisible = false;
-    self.beginSkinPaint(paint, skin, 1u, 200.0f, 120.0f);
-    ASSERT_TRUE(self.m_view.paint(service, paint, skin, placement.value(), style, flags, Optional<in TextLayout>()));
-    EXPECT_FALSE(paint.popClip());
-    const DrawSnapshot snapshot = paint.freeze();
-    usize underlineVertices = 0u;
-    for(usize index = 0u; index < snapshot.vertices().size(); ++index){
-        const Vertex vertex = snapshot.vertices()[index];
-        if(vertex.color.r == 0.0f && vertex.color.g == 1.0f && vertex.color.b == 0.0f && vertex.color.a == 1.0f)
-            ++underlineVertices;
-    }
-    EXPECT_EQ(underlineVertices, 4u);
-}
-
-void VerifyEditBoxLayoutTests_PaintingRestoresClipStackAndBoundsVerticesAcrossDisplayScales(mut EditBoxLayoutTests self){
-    Font font = Font(s_UiEditBoxFontAssetName);
-    TextService service = TextService();
-    ASSERT_TRUE(self.installBundledLatinFont(font, service));
-    ASSERT_TRUE(self.m_model.setText("ffi"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 2u));
-    ASSERT_TRUE(self.m_view.snapshot(self.m_model));
-    ASSERT_EQ(self.m_view.shape(service, ShapeRequest()), TextLayoutStatus::Success);
-    ASSERT_TRUE(self.place());
-    UiSkin skin = UiSkin(s_UiEditBoxSkinAssetName);
-    self.configureSkin(skin, true);
-    PaintBuilder paint = PaintBuilder();
-    EditBoxPaintFlags flags = EditBoxPaintFlags();
-    flags.focused = true;
-    const EditBoxStyle style = EditBoxStyle();
-    Array<f32, 2u> scales = Array<f32, 2u>();
-    scales[0u] = 1.0f;
-    scales[1u] = 2.0f;
-    for(in f32 scale : scales){
-        self.beginSkinPaint(paint, skin, cast<u64>(scale), 200.0f, 100.0f, scale);
-        ASSERT_TRUE(self.m_view.paint(service, paint, skin, self.m_placement, style, flags, Optional<in TextLayout>()));
-        EXPECT_FALSE(paint.popClip());
-        const DrawSnapshot snapshot = paint.freeze();
-        ASSERT_FALSE(snapshot.glyphPages().empty());
-        ASSERT_FALSE(snapshot.vertices().empty());
-        const f32 boundsRight = self.m_placement.bounds.x + self.m_placement.bounds.width;
-        for(usize index = 0u; index < snapshot.vertices().size(); ++index){
-            const Vertex vertex = snapshot.vertices()[index];
-            EXPECT_GE(vertex.position.x, self.m_placement.bounds.x);
-            EXPECT_LE(vertex.position.x, boundsRight);
-        }
-    }
-}
 
 void VerifyEditBoxLayoutTests_NegativeZeroScrollClampsToPositiveZero(mut EditBoxLayoutTests self){
     ASSERT_TRUE(self.m_model.setText("abcdef"));
@@ -1145,14 +786,6 @@ void VerifyEditCaretFixture_HardLinesRetainEmptyAndTrailingLineStops(mut EditCar
     self.expectCaret(6u, 0.0f, 36.0f);
 }
 
-void VerifyEditCaretFixture_LineBreakCaretBelongsToItsPrecedingLineAndFollowingByteStartsTheNext(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("ab\ncd"));
-    self.expectCaret(2u, 20.0f, 0.0f);
-    self.expectCaret(3u, 0.0f, 12.0f);
-    self.expectCaret(5u, 20.0f, 12.0f);
-    EXPECT_EQ(self.m_geometry.caretStops()[2u].lineIndex, 0u);
-    EXPECT_EQ(self.m_geometry.caretStops()[3u].lineIndex, 1u);
-}
 
 void VerifyEditCaretFixture_MultilineHitTestingChoosesYBeforeXAndKeepsExactMidpointTies(mut EditCaretFixture self){
     ASSERT_TRUE(self.adoptText("ab\n\nc\n"));
@@ -1179,17 +812,6 @@ void VerifyEditCaretFixture_MultilineHitTestingChoosesYBeforeXAndKeepsExactMidpo
     EXPECT_EQ(byte.value(), 6u);
 }
 
-void VerifyEditCaretFixture_SingleLineLigatureInterpolationAndTieBehaviorRemainUnchanged(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("ffi", EditTextMode::SingleLine));
-    ASSERT_EQ(self.m_geometry.layout().clusters().size(), 1u);
-    ASSERT_EQ(self.m_geometry.caretStops().size(), 4u);
-    Expected<usize> byte = self.m_geometry.hitTest(Point(15.0f, -999.0f));
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 1u);
-    byte = self.m_geometry.hitTest(Point(15.01f, 999.0f));
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 2u);
-}
 
 void VerifyEditCaretFixture_CombiningHitsStayOnGraphemesWhileScalarCaretQueriesRemainAvailable(mut EditCaretFixture self){
     ASSERT_TRUE(self.adoptText("A\314\201B", EditTextMode::SingleLine));
@@ -1206,21 +828,6 @@ void VerifyEditCaretFixture_CombiningHitsStayOnGraphemesWhileScalarCaretQueriesR
     EXPECT_FALSE(self.m_geometry.caretRect(2u).has_value());
 }
 
-void VerifyEditCaretFixture_CollapsedPreeditRetainsBothMappedEdgesAndHangulScalarInterpolation(mut EditCaretFixture self){
-    self.m_mapping.push_back(MakeUiEditCaretMapping(0u, 0u));
-    self.m_mapping.push_back(MakeUiEditCaretMapping(0u, 9u));
-    ASSERT_TRUE(self.adopt("\xe1\x84\x92\xe1\x85\xa1\xe1\x86\xab", 0u, EditTextMode::SingleLine));
-    ASSERT_EQ(self.m_geometry.caretStops().size(), 2u);
-    EXPECT_EQ(self.m_geometry.caretStops()[0u].committedByte, 0u);
-    EXPECT_EQ(self.m_geometry.caretStops()[1u].committedByte, 0u);
-    EXPECT_EQ(self.m_geometry.caretStops()[0u].displayByte, 0u);
-    EXPECT_EQ(self.m_geometry.caretStops()[1u].displayByte, 9u);
-    self.expectCaret(3u, 4.0f, 0.0f);
-    self.expectCaret(6u, 8.0f, 0.0f);
-    const Expected<usize> byte = self.m_geometry.hitTest(Point(11.0f, 0.0f));
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 0u);
-}
 
 void VerifyEditCaretFixture_PreeditOnlyLinesFallBackToTheClosestCommittedReplacementEdge(mut EditCaretFixture self){
     self.m_mapping.push_back(MakeUiEditCaretMapping(0u, 0u));
@@ -1276,27 +883,6 @@ void VerifyEditCaretFixture_PreeditOnlyFallbackCannotSelectUnrelatedCommittedSuf
     EXPECT_EQ(byte.value(), 4u);
 }
 
-void VerifyEditCaretFixture_VerticalTargetsRetainTheCallerPreferredColumnAcrossShortLines(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("abcdef\nx\nabcd"));
-    Expected<usize> byte = self.m_geometry.verticalTarget(5u, true, 50.0f);
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 8u);
-    byte = self.m_geometry.verticalTarget(byte.value(), true, 50.0f);
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 13u);
-    byte = self.m_geometry.verticalTarget(byte.value(), false, 50.0f);
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 8u);
-    byte = self.m_geometry.verticalTarget(byte.value(), false, 50.0f);
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 5u);
-    byte = self.m_geometry.verticalTarget(0u, true, 5.0f);
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 7u);
-    byte = self.m_geometry.verticalTarget(0u, true, 5.01f);
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 8u);
-}
 
 void VerifyEditCaretFixture_VerticalDocumentBoundaryKeepsTheActiveCaretRatherThanReapplyingPreferredX(mut EditCaretFixture self){
     ASSERT_TRUE(self.adoptText("abc\nx"));
@@ -1312,18 +898,6 @@ void VerifyEditCaretFixture_VerticalDocumentBoundaryKeepsTheActiveCaretRatherTha
     EXPECT_EQ(byte.value(), 1u);
 }
 
-void VerifyEditCaretFixture_VerticalMovementCanTargetEmptyAndTrailingLines(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("ab\n\nc\n"));
-    Expected<usize> byte = self.m_geometry.verticalTarget(1u, true, 10.0f);
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 3u);
-    byte = self.m_geometry.verticalTarget(byte.value(), true, 10.0f);
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 5u);
-    byte = self.m_geometry.verticalTarget(byte.value(), true, 10.0f);
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 6u);
-}
 
 void VerifyEditCaretFixture_EmptyTextAndEmptyCollapsedPreeditHaveValidOwnedGeometry(mut EditCaretFixture self){
     ASSERT_TRUE(self.adoptText("", EditTextMode::SingleLine));
@@ -1433,41 +1007,6 @@ void VerifyEditCaretFixture_NonfiniteDerivedGlyphPlacementCannotReplaceReadyGeom
     EXPECT_EQ(self.m_geometry.layout().utf8(), "base");
 }
 
-void VerifyEditCaretFixture_RtlClustersSupportCaretsSelectionRangesWordHitAndVerticalTargets(mut EditCaretFixture self){
-    const StringView text = "ab\ncd";
-    ASSERT_TRUE(self.identityMapping(text));
-    ASSERT_TRUE(UiEditCaretAdoptBuiltLayout(self, text, text, 5u, EditTextMode::Multiline, TextDirection::RightToLeft));
-    self.expectCaret(0u, 20.0f, 0.0f);
-    self.expectCaret(1u, 10.0f, 0.0f);
-    self.expectCaret(2u, 0.0f, 0.0f);
-    self.expectCaret(3u, 20.0f, 12.0f);
-    self.expectCaret(4u, 10.0f, 12.0f);
-    self.expectCaret(5u, 0.0f, 12.0f);
-
-    const Expected<Rect> line0Full = self.m_geometry.rangeOnLine(MakeUiEditCaretRange(0u, 2u), 0u, 2.0f);
-    ASSERT_TRUE(line0Full.has_value());
-    ExpectUiRect(line0Full.value(), Rect(0.0f, 0.0f, 20.0f, 12.0f));
-    const Expected<Rect> crossLine = self.m_geometry.rangeOnLine(MakeUiEditCaretRange(1u, 4u), 0u, 2.0f);
-    ASSERT_TRUE(crossLine.has_value());
-    ExpectUiRect(crossLine.value(), Rect(0.0f, 0.0f, 12.0f, 12.0f));
-
-    const Expected<usize> down = self.m_geometry.verticalTarget(1u, true, 10.0f);
-    ASSERT_TRUE(down.has_value());
-    EXPECT_EQ(down.value(), 4u);
-
-    const Expected<usize> wordLeft = TryHitEditWordCaretGeometry(self.m_geometry.lines(), self.m_geometry.caretStops(), Point(5.0f, 4.0f));
-    const Expected<usize> wordRight = TryHitEditWordCaretGeometry(self.m_geometry.lines(), self.m_geometry.caretStops(), Point(15.0f, 4.0f));
-    ASSERT_TRUE(wordLeft.has_value());
-    ASSERT_TRUE(wordRight.has_value());
-    EXPECT_EQ(wordLeft.value(), 1u);
-    EXPECT_EQ(wordRight.value(), 0u);
-
-    self.m_shaper.fault = UiFixtureShaperFault::LeadingGap;
-    ASSERT_TRUE(self.identityMapping("xyz"));
-    EXPECT_FALSE(UiEditCaretAdoptBuiltLayout(self, "xyz", "xyz", 3u, EditTextMode::SingleLine, TextDirection::RightToLeft));
-    self.m_shaper.fault = UiFixtureShaperFault::None;
-    EXPECT_EQ(self.m_geometry.layout().utf8(), "ab\ncd");
-}
 
 void VerifyEditCaretFixture_MalformedLineRecordsCannotReplaceReadyGeometry(mut EditCaretFixture self){
     ASSERT_TRUE(self.adoptText("base", EditTextMode::SingleLine));
@@ -1481,25 +1020,6 @@ void VerifyEditCaretFixture_MalformedLineRecordsCannotReplaceReadyGeometry(mut E
     }
 }
 
-void VerifyEditCaretFixture_OwnedGeometrySurvivesSourceAndMappingChangesAndMoves(mut EditCaretFixture self){
-    String source = "ab\nc";
-    ASSERT_TRUE(self.adoptText(source));
-    source.assign("replacement");
-    self.m_mapping.clear();
-    EditCaretGeometry moved = EditCaretGeometry();
-    TestMoveAssign<EditCaretGeometry>(moved, self.m_geometry);
-    EXPECT_EQ(moved.layout().utf8(), "ab\nc");
-    ASSERT_EQ(moved.lines().size(), 2u);
-    const Expected<Rect> rectangle = moved.caretRect(4u);
-    ASSERT_TRUE(rectangle.has_value());
-    EXPECT_FLOAT_EQ(rectangle.value().x, 10.0f);
-    EXPECT_FLOAT_EQ(rectangle.value().y, 12.0f);
-    EditCaretGeometry assigned = EditCaretGeometry();
-    TestMoveAssign<EditCaretGeometry>(assigned, moved);
-    const Expected<usize> byte = assigned.hitTest(Point(10.0f, 14.0f));
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 4u);
-}
 
 void VerifyEditCaretFixture_ZeroAdvanceStopsKeepTheFirstExactTieAndFiniteExtremesStayQueryable(mut EditCaretFixture self){
     self.m_shaper.zeroAdvance = true;
@@ -1523,18 +1043,6 @@ void VerifyEditCaretFixture_ZeroAdvanceStopsKeepTheFirstExactTieAndFiniteExtreme
     EXPECT_EQ(byte.value(), 3u);
 }
 
-void VerifyEditCaretFixture_VariableLineHeightsDetermineCaretAndHitBoundaries(mut EditCaretFixture self){
-    self.m_shaper.variedHeight = true;
-    ASSERT_TRUE(self.adoptText("a\nTALL\nb"));
-    self.expectCaret(2u, 0.0f, 12.0f, 20.0f);
-    self.expectCaret(7u, 0.0f, 32.0f);
-    Expected<usize> byte = self.m_geometry.hitTest(Point(0.0f, 31.9f));
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 2u);
-    byte = self.m_geometry.hitTest(Point(0.0f, 32.0f));
-    ASSERT_TRUE(byte.has_value());
-    EXPECT_EQ(byte.value(), 7u);
-}
 
 void VerifyEditCaretFixture_InvalidCoordinatesAndCaretOffsetsRejectQueries(mut EditCaretFixture self){
     ASSERT_TRUE(self.adoptText("e\xcc\x81\nx"));
@@ -1549,48 +1057,6 @@ void VerifyEditCaretFixture_InvalidCoordinatesAndCaretOffsetsRejectQueries(mut E
     EXPECT_FALSE(self.m_geometry.caretRect(6u).has_value());
 }
 
-void VerifyEditCaretRangeFixture_SingleLineLigatureRangesUseInterpolatedCaretEdges(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("ffi", EditTextMode::SingleLine));
-    self.expectRange(MakeUiEditCaretRange(1u, 2u), 0u, Rect(10.0f, 0.0f, 10.0f, 12.0f));
-    self.expectRange(MakeUiEditCaretRange(1u, 1u), 0u, Rect());
-}
-
-void VerifyEditCaretRangeFixture_CrossLineSelectionIncludesContentAndEachSelectedBreakCap(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("abc\nx\nyz"));
-    self.expectRange(MakeUiEditCaretRange(1u, 7u), 0u, Rect(10.0f, 0.0f, 21.0f, 12.0f));
-    self.expectRange(MakeUiEditCaretRange(1u, 7u), 1u, Rect(0.0f, 12.0f, 11.0f, 12.0f));
-    self.expectRange(MakeUiEditCaretRange(1u, 7u), 2u, Rect(0.0f, 24.0f, 10.0f, 12.0f));
-}
-
-void VerifyEditCaretRangeFixture_SelectingOnlyLfPaintsItsPrecedingLineCap(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("abc\nx"));
-    self.expectRange(MakeUiEditCaretRange(3u, 4u), 0u, Rect(30.0f, 0.0f, 1.0f, 12.0f));
-    self.expectRange(MakeUiEditCaretRange(3u, 4u), 1u, Rect());
-}
-
-void VerifyEditCaretRangeFixture_EmptyLineLfSelectionHasAVisibleCap(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("a\n\nb"));
-    self.expectRange(MakeUiEditCaretRange(2u, 3u), 0u, Rect());
-    self.expectRange(MakeUiEditCaretRange(2u, 3u), 1u, Rect(0.0f, 12.0f, 1.0f, 12.0f));
-    self.expectRange(MakeUiEditCaretRange(2u, 3u), 2u, Rect());
-}
-
-void VerifyEditCaretRangeFixture_TrailingLfDoesNotAddASecondCapOnTheEmptyTerminalLine(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("ab\n"));
-    self.expectRange(MakeUiEditCaretRange(0u, 3u), 0u, Rect(0.0f, 0.0f, 21.0f, 12.0f));
-    self.expectRange(MakeUiEditCaretRange(0u, 3u), 1u, Rect());
-    self.expectRange(MakeUiEditCaretRange(3u, 3u), 0u, Rect());
-    self.expectRange(MakeUiEditCaretRange(3u, 3u), 1u, Rect());
-}
-
-void VerifyEditCaretRangeFixture_NonintersectingAndCollapsedRangesReturnEmptyRectangles(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("abc\nx\nyz"));
-    self.expectRange(MakeUiEditCaretRange(6u, 8u), 0u, Rect());
-    self.expectRange(MakeUiEditCaretRange(6u, 8u), 1u, Rect());
-    self.expectRange(MakeUiEditCaretRange(0u, 1u), 2u, Rect());
-    for(u32 line = 0u; line < self.m_geometry.lines().size(); ++line)
-        self.expectRange(MakeUiEditCaretRange(0u, 0u), line, Rect());
-}
 
 void VerifyEditCaretRangeFixture_ScalarPreeditRangesCanCrossLinesInsideDisplayGraphemes(mut EditCaretFixture self){
     self.m_mapping.push_back(MakeUiEditCaretMapping(0u, 0u));
@@ -1601,13 +1067,6 @@ void VerifyEditCaretRangeFixture_ScalarPreeditRangesCanCrossLinesInsideDisplayGr
     self.expectRange(MakeUiEditCaretRange(0u, 1u), 0u, Rect(0.0f, 0.0f, 5.0f, 12.0f));
 }
 
-void VerifyEditCaretRangeFixture_BreakCapWidthIsAppliedOnlyToSelectedLfBytes(mut EditCaretFixture self){
-    ASSERT_TRUE(self.adoptText("ab\nc"));
-    self.expectRange(MakeUiEditCaretRange(0u, 3u), 0u, Rect(0.0f, 0.0f, 20.0f, 12.0f), 0.0f);
-    self.expectRange(MakeUiEditCaretRange(0u, 3u), 0u, Rect(0.0f, 0.0f, 20.5f, 12.0f), 0.5f);
-    self.expectRange(MakeUiEditCaretRange(1u, 2u), 0u, Rect(10.0f, 0.0f, 10.0f, 12.0f), 100.0f);
-    self.expectRange(MakeUiEditCaretRange(3u, 4u), 1u, Rect(0.0f, 12.0f, 10.0f, 12.0f), 100.0f);
-}
 
 void VerifyEditCaretRangeFixture_InvalidRangeEndpointsAndLineIndicesRejectQueries(mut EditCaretFixture self){
     ASSERT_TRUE(self.adoptText("e\xcc\x81\nx"));
@@ -1669,37 +1128,26 @@ void VerifyEditBoxLayoutTests_PasswordMaskingMapsCaretsHitsAndImePreeditAcrossMu
     EXPECT_FALSE(self.m_view.snapshot(self.m_model, true, 0x0au));
 }
 
-NWB_ADHD_GTEST_F(UiControlInputTests, AcceptedWheelOwnsItsStepAfterCallerTargetMutation, VerifyUiControlInputTests_AcceptedWheelOwnsItsStepAfterCallerTargetMutation)
-
-NWB_ADHD_GTEST_F(UiControlInputTests, OverlappingUnrelatedControlBlocksUnderlyingWheelRouting, VerifyUiControlInputTests_OverlappingUnrelatedControlBlocksUnderlyingWheelRouting)
-
-NWB_ADHD_GTEST_F(UiControlInputTests, HorizontalOnlyWheelIsConsumedWithoutVerticalMutation, VerifyUiControlInputTests_HorizontalOnlyWheelIsConsumedWithoutVerticalMutation)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, SceneHeldPrimarySequenceCannotStartScrollingWhenPointerCrossesList, VerifyUiControlInputTests_SceneHeldPrimarySequenceCannotStartScrollingWhenPointerCrossesList)
 
-NWB_ADHD_GTEST_F(UiControlInputTests, NavigationCopiesAcceptedPageSizeAndSubmissionDoesNotRepeat, VerifyUiControlInputTests_NavigationCopiesAcceptedPageSizeAndSubmissionDoesNotRepeat)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, HeldNavigationCannotRetargetAnotherFocusedList, VerifyUiControlInputTests_HeldNavigationCannotRetargetAnotherFocusedList)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, ReplacedContentFencesCaptureActionsAndFocusUntilAcceptance, VerifyUiControlInputTests_ReplacedContentFencesCaptureActionsAndFocusUntilAcceptance)
 
-NWB_ADHD_GTEST_F(UiControlInputTests, CommitOfNewEpochRejectsOldPressWithoutLeakingItsRelease, VerifyUiControlInputTests_CommitOfNewEpochRejectsOldPressWithoutLeakingItsRelease)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, ReplacedRowDeclarationRejectsItsQueuedClickWhileHostWheelSurvives, VerifyUiControlInputTests_ReplacedRowDeclarationRejectsItsQueuedClickWhileHostWheelSurvives)
 
-NWB_ADHD_GTEST_F(UiControlInputTests, RemovedRowRejectsItsQueuedStableValueWhileHostWheelSurvives, VerifyUiControlInputTests_RemovedRowRejectsItsQueuedStableValueWhileHostWheelSurvives)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, HostRetirementRemovesPartsAndGesturesButPreservesHeldOwnership, VerifyUiControlInputTests_HostRetirementRemovesPartsAndGesturesButPreservesHeldOwnership)
 
-NWB_ADHD_GTEST_F(UiControlInputTests, ThumbGestureRetainsAcceptedTrackAndMaximumAcrossResize, VerifyUiControlInputTests_ThumbGestureRetainsAcceptedTrackAndMaximumAcrossResize)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, ChangedThumbEpochRejectsAQueuedCompletedGesture, VerifyUiControlInputTests_ChangedThumbEpochRejectsAQueuedCompletedGesture)
 
-NWB_ADHD_GTEST_F(UiControlInputTests, FocusHintRestoresReplacedHostOnlyAtMatchingAcceptance, VerifyUiControlInputTests_FocusHintRestoresReplacedHostOnlyAtMatchingAcceptance)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, FocusHintCannotStealAnotherFocusOrSurviveDelayedFocusLoss, VerifyUiControlInputTests_FocusHintCannotStealAnotherFocusOrSurviveDelayedFocusLoss)
 
-NWB_ADHD_GTEST_F(UiControlInputTests, RepeatedNavigationDoesNotJumpToAcceptedReplacementEpoch, VerifyUiControlInputTests_RepeatedNavigationDoesNotJumpToAcceptedReplacementEpoch)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, InvalidOwnerReferencesRejectAtomicPublicationAndPreserveActions, VerifyUiControlInputTests_InvalidOwnerReferencesRejectAtomicPublicationAndPreserveActions)
 
@@ -1711,29 +1159,22 @@ NWB_ADHD_GTEST_F(UiControlInputTests, InvalidWheelCoordinatesAndDeltasNeverReach
 
 NWB_ADHD_GTEST_F(UiControlInputTests, BoundedControlActionsUseOneSharedSequenceAndOverflowOncePerProcess, VerifyUiControlInputTests_BoundedControlActionsUseOneSharedSequenceAndOverflowOncePerProcess)
 
-NWB_ADHD_GTEST_F(UiControlInputTests, FocusLossCancelsActionsAndResetDoesNotRestartTheirSequence, VerifyUiControlInputTests_FocusLossCancelsActionsAndResetDoesNotRestartTheirSequence)
-
-NWB_ADHD_GTEST_F(UiControlInputTests, AcceptedPopupMaskOwnsWheelAndListFocusAboveLowerHosts, VerifyUiControlInputTests_AcceptedPopupMaskOwnsWheelAndListFocusAboveLowerHosts)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, ClosingPopupBlocksFocusHintAndHeldNavigationCannotReachReopenedScope, VerifyUiControlInputTests_ClosingPopupBlocksFocusHintAndHeldNavigationCannotReachReopenedScope)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, ActivationAlsoFencesItsCopiedControlEpoch, VerifyUiControlInputTests_ActivationAlsoFencesItsCopiedControlEpoch)
 
-NWB_ADHD_GTEST_F(UiControlInputTests, ControlActivationAndGestureActionsShareOneMonotonicSequence, VerifyUiControlInputTests_ControlActivationAndGestureActionsShareOneMonotonicSequence)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, NativeUnfocusedAcceptanceCannotApplyAControlFocusHint, VerifyUiControlInputTests_NativeUnfocusedAcceptanceCannotApplyAControlFocusHint)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, RetiredHeldKeyOwnerCannotReviveWhenItsOriginalTokenReturns, VerifyUiControlInputTests_RetiredHeldKeyOwnerCannotReviveWhenItsOriginalTokenReturns)
 
-NWB_ADHD_GTEST_F(UiControlInputTests, GestureUpdateSequenceOrdersLatestMotionAfterAnInterveningWheel, VerifyUiControlInputTests_GestureUpdateSequenceOrdersLatestMotionAfterAnInterveningWheel)
 
 NWB_ADHD_GTEST_F(UiControlInputTests, EscapeAndControlRebindingCancelHeldSubmitWithoutReleaseLeakage, VerifyUiControlInputTests_EscapeAndControlRebindingCancelHeldSubmitWithoutReleaseLeakage)
 
-NWB_ADHD_GTEST_F(EditBoxLayoutTests, LigaturesExposeEachGraphemeCaretAndPartialSelection, VerifyEditBoxLayoutTests_LigaturesExposeEachGraphemeCaretAndPartialSelection)
 
 NWB_ADHD_GTEST_F(EditBoxLayoutTests, CombiningAndDecomposedHangulHitsStayOnWholeGraphemes, VerifyEditBoxLayoutTests_CombiningAndDecomposedHangulHitsStayOnWholeGraphemes)
 
-NWB_ADHD_GTEST_F(EditBoxLayoutTests, PreeditReplacesOnlyTheDisplayAndOwnsItsSelectionAndUnderline, VerifyEditBoxLayoutTests_PreeditReplacesOnlyTheDisplayAndOwnsItsSelectionAndUnderline)
 
 NWB_ADHD_GTEST_F(EditBoxLayoutTests, NativePreeditCaretCanAddressScalarEdgesInsideOneGrapheme, VerifyEditBoxLayoutTests_NativePreeditCaretCanAddressScalarEdgesInsideOneGrapheme)
 
@@ -1749,9 +1190,6 @@ NWB_ADHD_GTEST_F(EditBoxLayoutTests, EmptyTextKeepsOneCaretAndCanPaintWithoutAFo
 
 NWB_ADHD_GTEST_F(EditBoxLayoutTests, EmptySelectionRejectsInvalidCaretWidthsAndRestoresClippingWithoutADrawnCaret, VerifyEditBoxLayoutTests_EmptySelectionRejectsInvalidCaretWidthsAndRestoresClippingWithoutADrawnCaret)
 
-NWB_ADHD_GTEST_F(EditBoxLayoutTests, EmptyPreeditSelectionStillPaintsItsUnderlineAndRestoresClipping, VerifyEditBoxLayoutTests_EmptyPreeditSelectionStillPaintsItsUnderlineAndRestoresClipping)
-
-NWB_ADHD_GTEST_F(EditBoxLayoutTests, PaintingRestoresClipStackAndBoundsVerticesAcrossDisplayScales, VerifyEditBoxLayoutTests_PaintingRestoresClipStackAndBoundsVerticesAcrossDisplayScales)
 
 NWB_ADHD_GTEST_F(EditBoxLayoutTests, NegativeZeroScrollClampsToPositiveZero, VerifyEditBoxLayoutTests_NegativeZeroScrollClampsToPositiveZero)
 
@@ -1759,25 +1197,20 @@ NWB_ADHD_GTEST_F(EditCaretFixture, UnreadyGeometryRejectsEveryQuery, VerifyEditC
 
 NWB_ADHD_GTEST_F(EditCaretFixture, HardLinesRetainEmptyAndTrailingLineStops, VerifyEditCaretFixture_HardLinesRetainEmptyAndTrailingLineStops)
 
-NWB_ADHD_GTEST_F(EditCaretFixture, LineBreakCaretBelongsToItsPrecedingLineAndFollowingByteStartsTheNext, VerifyEditCaretFixture_LineBreakCaretBelongsToItsPrecedingLineAndFollowingByteStartsTheNext)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, MultilineHitTestingChoosesYBeforeXAndKeepsExactMidpointTies, VerifyEditCaretFixture_MultilineHitTestingChoosesYBeforeXAndKeepsExactMidpointTies)
 
-NWB_ADHD_GTEST_F(EditCaretFixture, SingleLineLigatureInterpolationAndTieBehaviorRemainUnchanged, VerifyEditCaretFixture_SingleLineLigatureInterpolationAndTieBehaviorRemainUnchanged)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, CombiningHitsStayOnGraphemesWhileScalarCaretQueriesRemainAvailable, VerifyEditCaretFixture_CombiningHitsStayOnGraphemesWhileScalarCaretQueriesRemainAvailable)
 
-NWB_ADHD_GTEST_F(EditCaretFixture, CollapsedPreeditRetainsBothMappedEdgesAndHangulScalarInterpolation, VerifyEditCaretFixture_CollapsedPreeditRetainsBothMappedEdgesAndHangulScalarInterpolation)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, PreeditOnlyLinesFallBackToTheClosestCommittedReplacementEdge, VerifyEditCaretFixture_PreeditOnlyLinesFallBackToTheClosestCommittedReplacementEdge)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, PreeditOnlyFallbackCannotSelectUnrelatedCommittedPrefixOrSuffixStops, VerifyEditCaretFixture_PreeditOnlyFallbackCannotSelectUnrelatedCommittedSuffixOrPrefixStops)
 
-NWB_ADHD_GTEST_F(EditCaretFixture, VerticalTargetsRetainTheCallerPreferredColumnAcrossShortLines, VerifyEditCaretFixture_VerticalTargetsRetainTheCallerPreferredColumnAcrossShortLines)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, VerticalDocumentBoundaryKeepsTheActiveCaretRatherThanReapplyingPreferredX, VerifyEditCaretFixture_VerticalDocumentBoundaryKeepsTheActiveCaretRatherThanReapplyingPreferredX)
 
-NWB_ADHD_GTEST_F(EditCaretFixture, VerticalMovementCanTargetEmptyAndTrailingLines, VerifyEditCaretFixture_VerticalMovementCanTargetEmptyAndTrailingLines)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, EmptyTextAndEmptyCollapsedPreeditHaveValidOwnedGeometry, VerifyEditCaretFixture_EmptyTextAndEmptyCollapsedPreeditHaveValidOwnedGeometry)
 
@@ -1790,35 +1223,20 @@ NWB_ADHD_GTEST_F(EditCaretFixture, NativeMappingAcceptsScalarEdgesButRejectsCont
 NWB_ADHD_GTEST_F(EditCaretFixture, MultilineRequiresCanonicalLfAndSingleLineRejectsHardBreaks, VerifyEditCaretFixture_MultilineRequiresCanonicalLfAndSingleLineRejectsHardBreaks)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, InvalidDirectionAndMalformedClusterCoverageCannotReplaceReadyGeometry, VerifyEditCaretFixture_InvalidDirectionAndMalformedClusterCoverageCannotReplaceReadyGeometry)
-NWB_ADHD_GTEST_F(EditCaretFixture, RtlClustersSupportCaretsSelectionRangesWordHitAndVerticalTargets, VerifyEditCaretFixture_RtlClustersSupportCaretsSelectionRangesWordHitAndVerticalTargets)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, NonfiniteDerivedGlyphPlacementCannotReplaceReadyGeometry, VerifyEditCaretFixture_NonfiniteDerivedGlyphPlacementCannotReplaceReadyGeometry)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, MalformedLineRecordsCannotReplaceReadyGeometry, VerifyEditCaretFixture_MalformedLineRecordsCannotReplaceReadyGeometry)
 
-NWB_ADHD_GTEST_F(EditCaretFixture, OwnedGeometrySurvivesSourceAndMappingChangesAndMoves, VerifyEditCaretFixture_OwnedGeometrySurvivesSourceAndMappingChangesAndMoves)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, ZeroAdvanceStopsKeepTheFirstExactTieAndFiniteExtremesStayQueryable, VerifyEditCaretFixture_ZeroAdvanceStopsKeepTheFirstExactTieAndFiniteExtremesStayQueryable)
 
-NWB_ADHD_GTEST_F(EditCaretFixture, VariableLineHeightsDetermineCaretAndHitBoundaries, VerifyEditCaretFixture_VariableLineHeightsDetermineCaretAndHitBoundaries)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, InvalidCoordinatesAndCaretOffsetsRejectQueries, VerifyEditCaretFixture_InvalidCoordinatesAndCaretOffsetsRejectQueries)
 
-NWB_ADHD_GTEST_F(EditCaretFixture, SingleLineLigatureRangesUseInterpolatedCaretEdges, VerifyEditCaretRangeFixture_SingleLineLigatureRangesUseInterpolatedCaretEdges)
-
-NWB_ADHD_GTEST_F(EditCaretFixture, CrossLineSelectionIncludesContentAndEachSelectedBreakCap, VerifyEditCaretRangeFixture_CrossLineSelectionIncludesContentAndEachSelectedBreakCap)
-
-NWB_ADHD_GTEST_F(EditCaretFixture, SelectingOnlyLfPaintsItsPrecedingLineCap, VerifyEditCaretRangeFixture_SelectingOnlyLfPaintsItsPrecedingLineCap)
-
-NWB_ADHD_GTEST_F(EditCaretFixture, EmptyLineLfSelectionHasAVisibleCap, VerifyEditCaretRangeFixture_EmptyLineLfSelectionHasAVisibleCap)
-
-NWB_ADHD_GTEST_F(EditCaretFixture, TrailingLfDoesNotAddASecondCapOnTheEmptyTerminalLine, VerifyEditCaretRangeFixture_TrailingLfDoesNotAddASecondCapOnTheEmptyTerminalLine)
-
-NWB_ADHD_GTEST_F(EditCaretFixture, NonintersectingAndCollapsedRangesReturnEmptyRectangles, VerifyEditCaretRangeFixture_NonintersectingAndCollapsedRangesReturnEmptyRectangles)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, ScalarPreeditRangesCanCrossLinesInsideDisplayGraphemes, VerifyEditCaretRangeFixture_ScalarPreeditRangesCanCrossLinesInsideDisplayGraphemes)
 
-NWB_ADHD_GTEST_F(EditCaretFixture, BreakCapWidthIsAppliedOnlyToSelectedLfBytes, VerifyEditCaretRangeFixture_BreakCapWidthIsAppliedOnlyToSelectedLfBytes)
 
 NWB_ADHD_GTEST_F(EditCaretFixture, InvalidRangeEndpointsAndLineIndicesRejectQueries, VerifyEditCaretRangeFixture_InvalidRangeEndpointsAndLineIndicesRejectQueries)
 

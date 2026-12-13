@@ -92,15 +92,6 @@ extern class DefaultText{
     void append(...);
 };
 
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::OwnerMap")]
-extern class OwnerMap{
-    usize size()const;
-    b8 empty()const;
-    void clear();
-    void swap(mut OwnerMap other);
-    in u32 at(in u32 key)const;
-};
-
 [cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::OwnerHashMap")]
 extern class OwnerHashMap{
     usize size()const;
@@ -110,22 +101,6 @@ extern class OwnerHashMap{
     in u32 at(in u32 key)const;
     void reserve(in usize count);
     usize count(in u32 key)const;
-};
-
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::OwnerHashSet")]
-extern class OwnerHashSet{
-    usize size()const;
-    b8 empty()const;
-    void clear();
-    void swap(mut OwnerHashSet other);
-    void reserve(in usize count);
-    usize count(in u32 key)const;
-};
-
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::RegistrationQueue")]
-extern class RegistrationQueue{
-    void appendUnique(in u32 value, in auto equal);
-    void copyTo(mut auto values)const;
 };
 
 [cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::PropagationDefault")]
@@ -148,15 +123,6 @@ extern T MoveContainerTo<T>(mut T source, mut HeapStorage owner);
 
 [cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::InsertEntry")]
 extern b8 InsertEntry(mut auto container, in u32 key, in u32 value);
-
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::InsertKey")]
-extern b8 InsertKey(mut auto container, in u32 key);
-
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::MappedValue")]
-extern in u32 MappedValue(in auto values, in u32 key);
-
-[cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::NWB::Tests::GlobalCases::FoundKey")]
-extern in u32 FoundKey(in auto values, in u32 key);
 
 [cpp_header("<tests/unit/global/global_container_access.h>"), cpp_name("::Swap")]
 extern void SwapContainers(mut auto lhs, mut auto rhs);

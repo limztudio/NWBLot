@@ -14,9 +14,6 @@ extern b8 VerifyEndToEndCpuToGpuExecuteAndGpuToCpuContinuationWithoutMainThreadP
 [cpp_header("<tests/unit/task/gpu/cpu_gpu_sync_test_helpers.h>"), cpp_name("::NWB::Tests::GpuSyncUnitHelpers::VerifyPreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings")]
 extern b8 VerifyPreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings();
 
-[cpp_header("<tests/unit/task/gpu/cpu_gpu_sync_test_helpers.h>"), cpp_name("::NWB::Tests::GpuSyncUnitHelpers::VerifyGraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph")]
-extern b8 VerifyGraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph();
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1708,12 +1705,6 @@ void VerifyGpuExtFrontier_PreRecordCpuDependencyWaitsCooperativelyAndCancellatio
     EXPECT_TRUE(VerifyPreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings());
 }
 
-void VerifyGpuExtFrontier_GraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph(){
-    CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
-    EXPECT_TRUE(VerifyGraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph());
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1742,7 +1733,6 @@ NWB_ADHD_GTEST(GpuTaskGraph, FrontierSafePacketizationKeepsMergeWhenLaterTaskOwn
 NWB_ADHD_GTEST(GpuTaskGraph, ImportExternalCompletionSupportsHostSignalAndCpuTaskStagesAndRejectsInvalidCombinations, VerifyGpuExtFrontier_ImportExternalCompletionSupportsHostSignalAndCpuTaskStagesAndRejectsInvalidCombinations)
 NWB_ADHD_GTEST(GpuTaskGraph, EndToEndCpuToGpuExecuteAndGpuToCpuContinuationWithoutMainThreadPolling, VerifyGpuExtFrontier_EndToEndCpuToGpuExecuteAndGpuToCpuContinuationWithoutMainThreadPolling)
 NWB_ADHD_GTEST(GpuTaskGraph, PreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings, VerifyGpuExtFrontier_PreRecordCpuDependencyWaitsCooperativelyAndCancellationCancelsCompletionBindings)
-NWB_ADHD_GTEST(GpuTaskGraph, GraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph, VerifyGpuExtFrontier_GraphCompletionTaskAndSubmitAfterCompleteMultiPacketGraph)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

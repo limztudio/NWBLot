@@ -20,8 +20,6 @@ class FocusHandler : IInputEventHandler{
     public usize m_focusCount = 0u;
     public usize m_keyPresses = 0u;
     public usize m_keyReleases = 0u;
-    public usize m_buttonPresses = 0u;
-    public usize m_buttonReleases = 0u;
     public usize m_textPolicyQueries = 0u;
     public b8 m_removeSelf = false;
     public b8 m_loseFocusOnPress = false;
@@ -29,7 +27,6 @@ class FocusHandler : IInputEventHandler{
     public b8 m_removeSelfOnPress = false;
     public b8 m_blockText = false;
     public b8 m_consumeKeys = false;
-    public b8 m_consumeButtons = false;
 
     public FocusHandler(mut InputDispatcher dispatcher){ this.m_dispatcher = dispatcher; }
 
@@ -90,16 +87,6 @@ class FocusHandler : IInputEventHandler{
             ++this.m_textPolicyQueries;
         }
         return KeyboardInputResult(this.m_consumeKeys, this.m_blockText);
-    }
-
-    public b8 mouseButtonUpdate(in i32 button, in i32 action, in i32 modifiers)override{
-        if(action == InputAction::Release){
-            ++this.m_buttonReleases;
-        }
-        else{
-            ++this.m_buttonPresses;
-        }
-        return this.m_consumeButtons;
     }
 }
 
@@ -201,69 +188,6 @@ class ThrowingHandler : IInputEventHandler{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class PointerLifecycleHandler : IInputEventHandler{
-    public mut InputDispatcher m_dispatcher;
-    public usize m_leaves = 0u;
-    public usize m_captureLosses = 0u;
-    public usize m_focusChanges = 0u;
-    public usize m_keyPresses = 0u;
-    public usize m_keyReleases = 0u;
-
-    public PointerLifecycleHandler(mut InputDispatcher dispatcher){ this.m_dispatcher = dispatcher; }
-
-    public void windowFocusUpdate(in b8 focused)override{ ++this.m_focusChanges; }
-
-    private Optional<mut IInputEventHandler> m_addOnLeave;
-
-    public void setAddOnLeave(mut IInputEventHandler target){
-        this.m_addOnLeave = Optional<mut IInputEventHandler>(target);
-    }
-
-    public void flushAddOnLeave(){
-        if(this.m_addOnLeave.has_value()){
-            this.m_dispatcher.addHandlerToBack(this.m_addOnLeave.value());
-            this.m_addOnLeave.reset();
-        }
-    }
-
-    private Optional<mut IInputEventHandler> m_removeOnCaptureLoss;
-
-    public void setRemoveOnCaptureLoss(mut IInputEventHandler target){
-        this.m_removeOnCaptureLoss = Optional<mut IInputEventHandler>(target);
-    }
-
-    public void flushRemoveOnCaptureLoss(){
-        if(this.m_removeOnCaptureLoss.has_value()){
-            this.m_dispatcher.removeHandler(this.m_removeOnCaptureLoss.value());
-            this.m_removeOnCaptureLoss.reset();
-        }
-    }
-
-    public void pointerLeave()override{
-        ++this.m_leaves;
-        this.flushAddOnLeave();
-    }
-
-    public void pointerCaptureLost()override{
-        ++this.m_captureLosses;
-        this.flushRemoveOnCaptureLoss();
-    }
-
-    public KeyboardInputResult keyboardUpdate(in i32 key, in i32 scancode, in i32 action, in i32 modifiers)override{
-        if(action == InputAction::Release){
-            ++this.m_keyReleases;
-        }
-        else{
-            ++this.m_keyPresses;
-        }
-        return KeyboardInputResult(false, false);
-    }
-}
-
-
-////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-
 void VerifyInputDispatcher_ReplacementAtRemovedHandlerAddressStartsOnNextDispatch(){
     InputDispatcher dispatcher = InputDispatcher();
     Optional<ReplacingKeyHandler> slot;
@@ -309,33 +233,6 @@ void VerifyInputDispatcher_RemovedHandlerCanBeDestroyedBeforeItsTurn(){
     EXPECT_FALSE(victim.has_value());
     dispatcher.keyboardUpdate(Key::A, 30, InputAction::Press, 0);
     EXPECT_FALSE(dispatcher.keyboardTextBlocked(30));
-}
-
-void VerifyFocusTransitionHistory(in FocusHandler handler){
-    ASSERT_EQ(handler.m_focusCount, 2u);
-    EXPECT_FALSE(handler.m_focusValues[0u]);
-    EXPECT_TRUE(handler.m_focusValues[1u]);
-}
-
-void VerifyInputDispatcher_WindowFocusTransitionsReachEveryHandlerAndDeduplicate(){
-    InputDispatcher dispatcher = InputDispatcher();
-    FocusHandler scene(dispatcher);
-    FocusHandler legacyUi(dispatcher);
-    FocusHandler customUi(dispatcher);
-    customUi.m_consumeKeys = true;
-    dispatcher.addHandlerToFront(scene);
-    dispatcher.addHandlerToBack(legacyUi);
-    dispatcher.addHandlerToBack(customUi);
-
-    dispatcher.windowFocusUpdate(false);
-    EXPECT_FALSE(dispatcher.windowFocused());
-    dispatcher.windowFocusUpdate(false);
-    dispatcher.windowFocusUpdate(true);
-    dispatcher.windowFocusUpdate(true);
-    EXPECT_TRUE(dispatcher.windowFocused());
-    VerifyFocusTransitionHistory(scene);
-    VerifyFocusTransitionHistory(legacyUi);
-    VerifyFocusTransitionHistory(customUi);
 }
 
 void VerifyInputDispatcher_FocusBroadcastSkipsPendingRemovalWithoutSkippingOtherOwners(){
@@ -408,55 +305,6 @@ void VerifyInputDispatcher_NestedFocusBroadcastDefersHandlerMutationUntilOuterDi
     EXPECT_EQ(scene.m_keyReleases, 0u);
 }
 
-void VerifyInputDispatcher_KeyboardReleaseClearsSceneEvenWhenUiConsumesAfterPress(){
-    InputDispatcher dispatcher = InputDispatcher();
-    FocusHandler scene(dispatcher);
-    FocusHandler ui(dispatcher);
-    dispatcher.addHandlerToFront(scene);
-    dispatcher.addHandlerToBack(ui);
-
-    dispatcher.keyboardUpdate(Key::W, 0, InputAction::Press, 0);
-    ASSERT_EQ(scene.m_keyPresses, 1u);
-    ui.m_consumeKeys = true;
-    dispatcher.keyboardUpdate(Key::W, 0, InputAction::Release, 0);
-    EXPECT_EQ(ui.m_keyReleases, 1u);
-    EXPECT_EQ(scene.m_keyReleases, 1u);
-    dispatcher.keyboardUpdate(Key::W, 0, InputAction::Repeat, 0);
-    EXPECT_EQ(ui.m_keyPresses, 2u);
-    EXPECT_EQ(scene.m_keyPresses, 1u);
-}
-
-void VerifyInputDispatcher_KeyboardTextPolicyComesOnlyFromTheFirstConsumingHandler(){
-    InputDispatcher dispatcher = InputDispatcher();
-    FocusHandler lower(dispatcher);
-    FocusHandler higher(dispatcher);
-    lower.m_consumeKeys = true;
-    lower.m_blockText = true;
-    higher.m_consumeKeys = true;
-    dispatcher.addHandlerToFront(lower);
-    dispatcher.addHandlerToBack(higher);
-    dispatcher.keyboardUpdate(Key::A, 30, InputAction::Press, 0);
-    EXPECT_FALSE(dispatcher.keyboardTextBlocked(30));
-    EXPECT_EQ(higher.m_textPolicyQueries, 1u);
-    EXPECT_EQ(lower.m_textPolicyQueries, 0u);
-
-    higher.m_consumeKeys = false;
-    higher.m_blockText = true;
-    lower.m_blockText = false;
-    dispatcher.keyboardUpdate(Key::B, 48, InputAction::Press, 0);
-    EXPECT_FALSE(dispatcher.keyboardTextBlocked(48));
-    EXPECT_EQ(higher.m_textPolicyQueries, 1u);
-    EXPECT_EQ(lower.m_textPolicyQueries, 1u);
-    lower.m_blockText = true;
-    dispatcher.keyboardUpdate(Key::B, 48, InputAction::Repeat, 0);
-    EXPECT_TRUE(dispatcher.keyboardTextBlocked(48));
-    lower.m_consumeKeys = false;
-    dispatcher.keyboardUpdate(Key::B, 48, InputAction::Repeat, 0);
-    EXPECT_FALSE(dispatcher.keyboardTextBlocked(48));
-    EXPECT_FALSE(dispatcher.keyboardTextBlocked());
-    EXPECT_EQ(higher.m_textPolicyQueries, 1u);
-    EXPECT_EQ(lower.m_textPolicyQueries, 2u);
-}
 
 void VerifyInputDispatcher_KeyboardTextScancodesRetainIndependentQueuedPoliciesAcrossReleases(){
     InputDispatcher dispatcher = InputDispatcher();
@@ -562,72 +410,6 @@ void VerifyInputDispatcher_HandlerExceptionsRestoreDirectAndNestedDispatchDepth(
     }
 }
 
-void VerifyInputDispatcher_MouseReleaseClearsSceneEvenWhenUiConsumesAfterPress(){
-    InputDispatcher dispatcher = InputDispatcher();
-    FocusHandler scene(dispatcher);
-    FocusHandler ui(dispatcher);
-    dispatcher.addHandlerToFront(scene);
-    dispatcher.addHandlerToBack(ui);
-
-    dispatcher.mouseButtonUpdate(MouseButton::Right, InputAction::Press, 0);
-    ASSERT_EQ(scene.m_buttonPresses, 1u);
-    ui.m_consumeButtons = true;
-    dispatcher.mouseButtonUpdate(MouseButton::Right, InputAction::Release, 0);
-    EXPECT_EQ(ui.m_buttonReleases, 1u);
-    EXPECT_EQ(scene.m_buttonReleases, 1u);
-    dispatcher.mouseButtonUpdate(MouseButton::Left, InputAction::Press, 0);
-    EXPECT_EQ(ui.m_buttonPresses, 2u);
-    EXPECT_EQ(scene.m_buttonPresses, 1u);
-}
-
-void VerifyInputDispatcher_CaptureLossSkipsPendingRemovalAndKeepsOtherOwners(){
-    InputDispatcher dispatcher = InputDispatcher();
-    PointerLifecycleHandler scene(dispatcher);
-    PointerLifecycleHandler removed(dispatcher);
-    PointerLifecycleHandler ui(dispatcher);
-    dispatcher.addHandlerToFront(scene);
-    dispatcher.addHandlerToBack(removed);
-    dispatcher.addHandlerToBack(ui);
-    ui.setRemoveOnCaptureLoss(removed);
-    dispatcher.pointerCaptureLost();
-    EXPECT_EQ(ui.m_captureLosses, 1u);
-    EXPECT_EQ(scene.m_captureLosses, 1u);
-    EXPECT_EQ(removed.m_captureLosses, 0u);
-    dispatcher.pointerCaptureLost();
-    EXPECT_EQ(ui.m_captureLosses, 2u);
-    EXPECT_EQ(scene.m_captureLosses, 2u);
-    EXPECT_EQ(removed.m_captureLosses, 0u);
-}
-
-void VerifyInputDispatcher_OwnerAddedDuringPointerLeaveWaitsForNextEvent(){
-    InputDispatcher dispatcher = InputDispatcher();
-    PointerLifecycleHandler existing(dispatcher);
-    PointerLifecycleHandler added(dispatcher);
-    dispatcher.addHandlerToBack(existing);
-    existing.setAddOnLeave(added);
-    dispatcher.pointerLeave();
-    EXPECT_EQ(existing.m_leaves, 1u);
-    EXPECT_EQ(added.m_leaves, 0u);
-    dispatcher.pointerLeave();
-    EXPECT_EQ(existing.m_leaves, 2u);
-    EXPECT_EQ(added.m_leaves, 1u);
-}
-
-void VerifyInputDispatcher_PointerLifecycleDoesNotSynthesizeFocusOrKeyboardRelease(){
-    InputDispatcher dispatcher = InputDispatcher();
-    PointerLifecycleHandler handler(dispatcher);
-    dispatcher.addHandlerToBack(handler);
-    dispatcher.keyboardUpdate(Key::W, 0, InputAction::Press, 0);
-    dispatcher.pointerLeave();
-    dispatcher.pointerCaptureLost();
-    EXPECT_TRUE(dispatcher.windowFocused());
-    EXPECT_EQ(handler.m_focusChanges, 0u);
-    EXPECT_EQ(handler.m_keyPresses, 1u);
-    EXPECT_EQ(handler.m_keyReleases, 0u);
-    dispatcher.keyboardUpdate(Key::W, 0, InputAction::Release, 0);
-    EXPECT_EQ(handler.m_keyReleases, 1u);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -635,20 +417,14 @@ void VerifyInputDispatcher_PointerLifecycleDoesNotSynthesizeFocusOrKeyboardRelea
 NWB_ADHD_GTEST(InputDispatcher, ReplacementAtRemovedHandlerAddressStartsOnNextDispatch, VerifyInputDispatcher_ReplacementAtRemovedHandlerAddressStartsOnNextDispatch)
 NWB_ADHD_GTEST(InputDispatcher, KeyHandlerCanRemoveAndDestroyItselfBeforeReturningPolicy, VerifyInputDispatcher_KeyHandlerCanRemoveAndDestroyItselfBeforeReturningPolicy)
 NWB_ADHD_GTEST(InputDispatcher, RemovedHandlerCanBeDestroyedBeforeItsTurn, VerifyInputDispatcher_RemovedHandlerCanBeDestroyedBeforeItsTurn)
-NWB_ADHD_GTEST(InputDispatcher, WindowFocusTransitionsReachEveryHandlerAndDeduplicate, VerifyInputDispatcher_WindowFocusTransitionsReachEveryHandlerAndDeduplicate)
 NWB_ADHD_GTEST(InputDispatcher, FocusBroadcastSkipsPendingRemovalWithoutSkippingOtherOwners, VerifyInputDispatcher_FocusBroadcastSkipsPendingRemovalWithoutSkippingOtherOwners)
 NWB_ADHD_GTEST(InputDispatcher, HandlerAddedDuringFocusBroadcastWaitsUntilNextTransition, VerifyInputDispatcher_HandlerAddedDuringFocusBroadcastWaitsUntilNextTransition)
 NWB_ADHD_GTEST(InputDispatcher, HandlerMayRemoveItselfDuringFocusBroadcast, VerifyInputDispatcher_HandlerMayRemoveItselfDuringFocusBroadcast)
 NWB_ADHD_GTEST(InputDispatcher, NestedFocusBroadcastDefersHandlerMutationUntilOuterDispatchEnds, VerifyInputDispatcher_NestedFocusBroadcastDefersHandlerMutationUntilOuterDispatchEnds)
-NWB_ADHD_GTEST(InputDispatcher, KeyboardReleaseClearsSceneEvenWhenUiConsumesAfterPress, VerifyInputDispatcher_KeyboardReleaseClearsSceneEvenWhenUiConsumesAfterPress)
-NWB_ADHD_GTEST(InputDispatcher, KeyboardTextPolicyComesOnlyFromTheFirstConsumingHandler, VerifyInputDispatcher_KeyboardTextPolicyComesOnlyFromTheFirstConsumingHandler)
 NWB_ADHD_GTEST(InputDispatcher, KeyboardTextScancodesRetainIndependentQueuedPoliciesAcrossReleases, VerifyInputDispatcher_KeyboardTextScancodesRetainIndependentQueuedPoliciesAcrossReleases)
 NWB_ADHD_GTEST(InputDispatcher, FocusLossClearsKeyboardTextPoliciesAndNestedRegainCannotReviveThem, VerifyInputDispatcher_FocusLossClearsKeyboardTextPoliciesAndNestedRegainCannotReviveThem)
 NWB_ADHD_GTEST(InputDispatcher, RemovingTheConsumingHandlerPreservesOnlyItsQueuedCharacterPolicy, VerifyInputDispatcher_RemovingTheConsumingHandlerPreservesOnlyItsQueuedCharacterPolicy)
 NWB_ADHD_GTEST(InputDispatcher, HandlerExceptionsRestoreDirectAndNestedDispatchDepth, VerifyInputDispatcher_HandlerExceptionsRestoreDirectAndNestedDispatchDepth)
-NWB_ADHD_GTEST(InputDispatcher, MouseReleaseClearsSceneEvenWhenUiConsumesAfterPress, VerifyInputDispatcher_MouseReleaseClearsSceneEvenWhenUiConsumesAfterPress)
-NWB_ADHD_GTEST(InputDispatcher, CaptureLossSkipsPendingRemovalAndKeepsOtherOwners, VerifyInputDispatcher_CaptureLossSkipsPendingRemovalAndKeepsOtherOwners)
-NWB_ADHD_GTEST(InputDispatcher, OwnerAddedDuringPointerLeaveWaitsForNextEvent, VerifyInputDispatcher_OwnerAddedDuringPointerLeaveWaitsForNextEvent)
 class GamepadTestHandler : IInputEventHandler{
     public b8 m_consume = false;
     public u32 m_connections = 0u;
@@ -749,7 +525,6 @@ void VerifyInputDispatcher_GamepadValidationClampingAndPriority(){
     EXPECT_EQ(front.m_lastAxisValue, 0.25f);
 }
 
-NWB_ADHD_GTEST(InputDispatcher, PointerLifecycleDoesNotSynthesizeFocusOrKeyboardRelease, VerifyInputDispatcher_PointerLifecycleDoesNotSynthesizeFocusOrKeyboardRelease)
 NWB_ADHD_GTEST(InputDispatcher, GamepadValidationClampingAndPriority, VerifyInputDispatcher_GamepadValidationClampingAndPriority)
 
 

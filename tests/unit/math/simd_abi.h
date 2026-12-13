@@ -45,14 +45,6 @@ FOUNDATION_NOINLINE b8 RunDoubleComparison(Compare compare, const SIMDVectorDoub
     return compare(left, right);
 }
 
-template<typename Frustum, typename Point, usize Count>
-void ReadFrustumCorners(const Frustum& frustum, Array<Point, Count>& output)noexcept{
-    Point corners[Count];
-    frustum.getCorners(corners);
-    for(usize i = 0u; i < Count; ++i)
-        output[i] = corners[i];
-}
-
 inline void ReadFrustumPlanes(const BoundingFrustum& frustum, Array<Float4, CollisionDetail::s_FrustumPlaneCount>& output)noexcept{
     SIMDVectorSingle planeNear{};
     SIMDVectorSingle planeFar{};

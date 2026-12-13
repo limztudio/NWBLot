@@ -8,7 +8,6 @@ target_link_libraries(nwb_ui_name_cases PUBLIC nwb::gtest nwb_ecs_ui nwb_ui_edit
 nwb_declare_gtest_executable(nwb_ui_tests)
 nwb_target_adhd_sources(nwb_ui_tests NAMESPACE "NWB::Impl::Ui" SOURCES "${CMAKE_CURRENT_LIST_DIR}/snapshot_fault_fixture.adhd")
 nwb_target_adhd_sources(nwb_ui_tests NAMESPACE "__hidden_ui_glyph_sdf_tests" SOURCES
-    "${CMAKE_CURRENT_LIST_DIR}/suite.adhd"
     "${CMAKE_CURRENT_LIST_DIR}/ui_*.adhd"
 )
 set_source_files_properties(

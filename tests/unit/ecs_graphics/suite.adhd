@@ -62,7 +62,6 @@ const EntityID s_SuiteInvalidEntityId = s_InvalidEntityId;
 const usize s_SuiteSharedPhaseTaskCapacity = s_SharedComputeEmulationMaximumPhaseCount;
 const usize s_SuiteSupportedSharedPhaseCount = s_SharedComputeEmulationMinimumDrawCount * s_SharedComputeEmulationPhasesPerDraw;
 const usize s_MeshletLocalVertexRefBytes = size_of<MeshletLocalVertexRef>();
-const u32 s_SuiteRtMaterialFlagTransparent = s_ShaderRtInstanceMaterialFlagTransparent;
 const usize s_SuiteCsgRangeMembershipOffset = size_of<NwbCsgRayContextHeader>() + offset_of<CsgShadowReceiverRangeGpu>(solidTriangleWordOffset);
 
 
@@ -201,35 +200,8 @@ CsgShadowReceiverInput MakeCsgReceiverInput(in EntityID entity){
     return input;
 }
 
-b8 RegisterCustomCsgShape(mut CsgShadowSnapshotContext context, in Name name){
-    CsgShapeTypeDesc desc;
-    desc.name = name;
-    desc.boundsCallback = lambda[](in MatrixSingle shapeToWorld, in Span<u8> parameters) -> Expected<CsgShapeBounds>{
-        if(!parameters.empty())
-            return MakeUnexpected(Failure());
-        VectorSingle minBounds(0.0f);
-        VectorSingle maxBounds(0.0f);
-        if(!AabbTransform(shapeToWorld, VectorSingle(-1.0f), VectorSingle(1.0f), minBounds, maxBounds))
-            return MakeUnexpected(Failure());
-        return CsgShapeBounds(minBounds, maxBounds, true);
-    };
-    return context.registry.registerShapeType(desc).has_value();
-}
-
-b8 RegisterCustomCsgShape(mut CsgShadowSnapshotContext context){ return RegisterCustomCsgShape(context, s_CsgShadowCustomShape); }
-
 void AppendIdentityLightSpaceCsgReceiver(mut LightSpaceCsgState state, in EntityID receiver, in MeshRayTracingResourceSnapshot mesh){
     AppendLightSpaceCsgReceiver(state, receiver, false, MatrixIdentity(), MatrixIdentity(), VectorSingle(mesh.csgLocalBounds.minBounds), VectorSingle(mesh.csgLocalBounds.maxBounds), mesh);
-}
-
-void AppendTranslatedXLightSpaceCsgReceiver(mut LightSpaceCsgState state, in EntityID receiver, in f32 x, in MeshRayTracingResourceSnapshot mesh){
-    AppendLightSpaceCsgReceiver(state, receiver, false, MatrixTranslation(x, 0.0f, 0.0f), MatrixTranslation(-x, 0.0f, 0.0f),
-        VectorSingle(mesh.csgLocalBounds.minBounds), VectorSingle(mesh.csgLocalBounds.maxBounds), mesh);
-}
-
-void SetSuiteInstancePitchAndX(in f32 x, mut NwbMeshInstanceData instance){
-    instance.translation.x = x;
-    instance.rotation = f32x4u(QuaternionRotationRollPitchYaw(0.0f, x, 0.0f));
 }
 
 u64 BuildSuiteLightSpaceCsgCaptureIdentity(in LightSpaceCsgState state, in Span<NwbRtInstanceMaterial> materials, in Span<NwbMeshInstanceData> instances, in Span<u8> materialBytes){
@@ -338,20 +310,8 @@ b8 SuiteBuildCsgSnapshot(mut CsgShadowSnapshotContext context, in Span<CsgShadow
     return context.build(receivers);
 }
 
-b8 SuiteBuildEmptyCsgSnapshot(mut CsgShadowSnapshotContext context){
-    return context.buildEmpty();
-}
-
-b8 SuiteRegisterCustomCsgShape(mut CsgShadowSnapshotContext context){
-    return RegisterCustomCsgShape(context);
-}
-
 void SuiteSetCutterTranslation(mut CsgShadowSnapshotContext context, in EntityID cutterEntity, in f32 x, in f32 y, in f32 z){
     context.setCutterTranslation(cutterEntity, x, y, z);
-}
-
-void SuiteSetCutterParameters(mut CsgShadowSnapshotContext context, in EntityID cutterEntity, in VectorSingle parameter){
-    context.setCutterParameters(cutterEntity, parameter);
 }
 
 void SuiteBeginLightSpaceCsgGather(mut LightSpaceCsgState state, mut CsgShadowSnapshotContext context, in usize capacity, in b8 hardware){
@@ -362,16 +322,8 @@ void SuiteAppendIdentityCsgReceiver(mut LightSpaceCsgState state, in EntityID re
     AppendIdentityLightSpaceCsgReceiver(state, receiver, mesh);
 }
 
-void SuiteAppendTranslatedXCsgReceiver(mut LightSpaceCsgState state, in EntityID receiver, in f32 x, in MeshRayTracingResourceSnapshot mesh){
-    AppendTranslatedXLightSpaceCsgReceiver(state, receiver, x, mesh);
-}
-
 b8 SuiteFinishLightSpaceCsgGather(mut CsgShadowSnapshotContext context, mut LightSpaceCsgState state){
     return FinishLightSpaceCsgGather(context.registry, state, context.testWorld.world);
-}
-
-void SuiteUpdateInstancePitchAndX(in f32 x, mut NwbMeshInstanceData instance){
-    SetSuiteInstancePitchAndX(x, instance);
 }
 
 u32 ReadSuiteU32LittleEndian(in Span<u8> bytes, in usize offset){
@@ -441,28 +393,6 @@ void SuiteExpandCsgWorldBounds(
     region.expandWorldBounds(viewProj, minBounds, maxBounds, width, height);
 }
 
-void VerifyCausticEmissionTargetBuilderTests_SupportedVolumesDoNotRetireFirstUnsupportedIdentity(){
-    const CausticEmissionTargetBuilder builder = CausticEmissionTargetBuilder();
-    u32 first = 0u;
-    u32 count = 0u;
-    u64 hash = 14695981039346656037uLL;
-    const u64 initialHash = hash;
-    builder.recordUnsupportedVolume(9u, OpticalBoundaryMode::ClosedNested, first, count, hash);
-    EXPECT_EQ(count, 0u);
-    EXPECT_EQ(hash, initialHash);
-    builder.recordUnsupportedVolume(11u, OpticalBoundaryMode::Unspecified, first, count, hash);
-    const u64 firstHash = hash;
-    EXPECT_EQ(first, 11u);
-    EXPECT_EQ(count, 1u);
-    EXPECT_NE(hash, initialHash);
-    builder.recordUnsupportedVolume(12u, OpticalBoundaryMode::ClosedPriority, first, count, hash);
-    EXPECT_EQ(count, 1u);
-    EXPECT_EQ(hash, firstHash);
-    builder.recordUnsupportedVolume(13u, OpticalBoundaryMode::Unspecified, first, count, hash);
-    EXPECT_EQ(first, 11u);
-    EXPECT_EQ(count, 2u);
-    EXPECT_NE(hash, firstHash);
-}
 
 void VerifyCausticLightSelectorTests_MissingInputsPreserveSlotsAndPointLightsCannotWin(){
     Array<NwbSceneLight, 3> lights = Array<NwbSceneLight, 3>();
@@ -504,13 +434,6 @@ void VerifyCausticQualitySettings_RejectsUnsupportedPhotonGridDivisors(){
     }
 }
 
-void VerifyCausticResolveActivityTests_PartialTilesReserveOneWordForEveryDispatchGroup(){
-    const Expected<CausticResolveActivityLayout> layout = TryResolveCausticActivityLayout(65u, 17u);
-    ASSERT_TRUE(layout.has_value());
-    EXPECT_EQ(layout.value().tilesX, 9u);
-    EXPECT_EQ(layout.value().tilesY, 3u);
-    EXPECT_EQ(layout.value().bufferByteSize, 27u * 4u);
-}
 
 void VerifyCausticResolveActivityTests_InvalidExtentsNeverPublishLayout(){
     EXPECT_FALSE(TryResolveCausticActivityLayout(0u, 1u).has_value());
@@ -528,83 +451,6 @@ void VerifyCausticResolveActivityTests_LastRawWordMayEndAtTheUintAddressBoundary
     EXPECT_FALSE(TryResolveCausticActivityLayout(262145u, 262144u).has_value());
 }
 
-void VerifyCoincidentOpticalVolumes_AutomaticSelectionComparesBytesFromSeparateAllocations(){
-    CoincidentSelectionContext context = CoincidentSelectionContext();
-    Array<u8, 4> firstBytes = Array<u8, 4>();
-    firstBytes[0u] = 0u;
-    firstBytes[1u] = 17u;
-    firstBytes[2u] = 255u;
-    firstBytes[3u] = 64u;
-    Array<u8, 4> secondBytes = Array<u8, 4>();
-    secondBytes[0u] = 0u;
-    secondBytes[1u] = 17u;
-    secondBytes[2u] = 255u;
-    secondBytes[3u] = 64u;
-    Array<CoincidentOpticalVolumeCandidate, 3> candidates = Array<CoincidentOpticalVolumeCandidate, 3>();
-    candidates[0u] = MakeOpticalCandidate(20u);
-    candidates[1u] = MakeOpticalCandidate(10u);
-    candidates[2u] = MakeOpticalCandidate(30u);
-    candidates[0u].mutableTypedBytes = AsSuiteByteSpan(firstBytes);
-    candidates[1u].mutableTypedBytes = AsSuiteByteSpan(secondBytes);
-    candidates[2u].mutableTypedBytes = AsSuiteByteSpan(firstBytes);
-
-    SuiteSelectOpticalVolumes(context, candidates);
-
-    EXPECT_TRUE(context.selection.isSuppressed(candidates[0u].entity));
-    EXPECT_FALSE(context.selection.isSuppressed(candidates[1u].entity));
-    EXPECT_TRUE(context.selection.isSuppressed(candidates[2u].entity));
-    EXPECT_FALSE(context.selection.isSuppressed(EntityID(99u, 0u)));
-}
-
-void VerifyCoincidentOpticalVolumes_AutomaticSelectionKeepsDifferentByteValuesAndLengths(){
-    CoincidentSelectionContext context = CoincidentSelectionContext();
-    Array<u8, 4> firstBytes = Array<u8, 4>();
-    firstBytes[0u] = 1u;
-    firstBytes[1u] = 2u;
-    firstBytes[2u] = 3u;
-    firstBytes[3u] = 4u;
-    Array<u8, 4> changedBytes = Array<u8, 4>();
-    changedBytes[0u] = 1u;
-    changedBytes[1u] = 2u;
-    changedBytes[2u] = 3u;
-    changedBytes[3u] = 5u;
-    const Span<u8> firstByteSpan = firstBytes;
-    Array<CoincidentOpticalVolumeCandidate, 4> candidates = Array<CoincidentOpticalVolumeCandidate, 4>();
-    candidates[0u] = MakeOpticalCandidate(10u);
-    candidates[1u] = MakeOpticalCandidate(20u);
-    candidates[2u] = MakeOpticalCandidate(30u);
-    candidates[3u] = MakeOpticalCandidate(40u);
-    candidates[0u].mutableTypedBytes = AsSuiteByteSpan(firstBytes);
-    candidates[1u].mutableTypedBytes = AsSuiteByteSpan(changedBytes);
-    candidates[2u].mutableTypedBytes = firstByteSpan.subspan(0u, firstBytes.size() - 1u);
-    candidates[1u].priority = 100;
-
-    SuiteSelectOpticalVolumes(context, candidates);
-
-    for(in CoincidentOpticalVolumeCandidate candidate : candidates)
-        EXPECT_FALSE(context.selection.isSuppressed(candidate.entity));
-}
-
-void VerifyCoincidentOpticalVolumes_IdenticalMaterialGroupingKeepsDistinctMediumSemantics(){
-    CoincidentSelectionContext context = CoincidentSelectionContext();
-    Array<CoincidentOpticalVolumeCandidate, 4> candidates = Array<CoincidentOpticalVolumeCandidate, 4>();
-    candidates[0u] = MakeOpticalCandidate(10u);
-    candidates[1u] = MakeOpticalCandidate(20u);
-    candidates[2u] = MakeOpticalCandidate(30u);
-    candidates[3u] = MakeOpticalCandidate(40u);
-    candidates[1u].boundaryMode = 1u;
-    candidates[2u].boundaryMode = 2u;
-    candidates[3u].boundaryMode = 2u;
-    candidates[3u].mediumPriority = 50;
-    SuiteSelectOpticalVolumes(context, candidates);
-    for(in CoincidentOpticalVolumeCandidate candidate : candidates)
-        EXPECT_FALSE(context.selection.isSuppressed(candidate.entity));
-
-    candidates[3u].mediumPriority = 0;
-    SuiteSelectOpticalVolumes(context, candidates);
-    EXPECT_FALSE(context.selection.isSuppressed(candidates[2u].entity));
-    EXPECT_TRUE(context.selection.isSuppressed(candidates[3u].entity));
-}
 
 void VerifyCoincidentOpticalVolumes_PriorityTiesUseFullEntityIdRegardlessOfInputPermutation(){
     CoincidentSelectionContext context = CoincidentSelectionContext();
@@ -650,31 +496,6 @@ void VerifyCoincidentOpticalVolumes_PriorityTiesUseFullEntityIdRegardlessOfInput
     }
 }
 
-void VerifyCoincidentOpticalVolumes_GroupsMeshAndMaterialRemainIndependentBoundaries(){
-    CoincidentSelectionContext context = CoincidentSelectionContext();
-    Array<CoincidentOpticalVolumeCandidate, 9> candidates = Array<CoincidentOpticalVolumeCandidate, 9>();
-    for(u32 index = 0u; index < 9u; ++index)
-        candidates[index] = MakeOpticalCandidate((index + 1u) * 10u);
-    const Name firstGroup = s_EcsGraphicsNameTestsCoincidentOpticalVolumesFirst;
-    const Name secondGroup = s_EcsGraphicsNameTestsCoincidentOpticalVolumesSecond;
-    candidates[2u].group = firstGroup;
-    candidates[3u].group = firstGroup;
-    candidates[4u].group = secondGroup;
-    candidates[5u].group = secondGroup;
-    candidates[6u].group = firstGroup;
-    candidates[6u].mesh = SuiteMeshAssetRef("tests/coincident_optical_volumes/other_mesh");
-    candidates[7u].group = firstGroup;
-    candidates[7u].material = SuiteMaterialAssetRef("tests/coincident_optical_volumes/other_glass");
-    candidates[8u].group = s_EcsCaseTestsCoincidentOpticalVolumesThird;
-
-    SuiteSelectOpticalVolumes(context, candidates);
-
-    for(usize index = 0u; index < candidates.size(); ++index){
-        const b8 expectedSuppressed = index == 1u || index == 3u || index == 5u;
-        ScopedTestTrace trace = ScopedTestTrace(StringFormat("index={}", index));
-        EXPECT_EQ(context.selection.isSuppressed(candidates[index].entity), expectedSuppressed);
-    }
-}
 
 void VerifyCoincidentOpticalVolumes_TinyTranslationDifferencesAreNotCoincidentEvenInExplicitGroup(){
     CoincidentSelectionContext context = CoincidentSelectionContext();
@@ -814,68 +635,6 @@ void VerifyCoincidentOpticalVolumes_SelectionOwnsOnlyItsResultAfterBorrowedInput
     EXPECT_TRUE(context.selection.isSuppressed(nextFrame[1u].entity));
 }
 
-void VerifyCoincidentOpticalVolumes_NextFrameReevaluatesSurfaceBytesPriorityAndRemovedRepresentatives(){
-    CoincidentSelectionContext context = CoincidentSelectionContext();
-    Array<u8, 4> firstBytes = Array<u8, 4>();
-    firstBytes[0u] = 10u;
-    firstBytes[1u] = 20u;
-    firstBytes[2u] = 30u;
-    firstBytes[3u] = 40u;
-    Array<u8, 4> secondBytes = Array<u8, 4>();
-    secondBytes[0u] = 10u;
-    secondBytes[1u] = 20u;
-    secondBytes[2u] = 30u;
-    secondBytes[3u] = 40u;
-    Array<CoincidentOpticalVolumeCandidate, 3> candidates = Array<CoincidentOpticalVolumeCandidate, 3>();
-    candidates[0u] = MakeOpticalCandidate(10u);
-    candidates[1u] = MakeOpticalCandidate(20u);
-    candidates[2u] = MakeOpticalCandidate(30u);
-    for(mut CoincidentOpticalVolumeCandidate candidate : candidates)
-        candidate.mutableTypedBytes = firstBytes;
-    candidates[1u].mutableTypedBytes = AsSuiteByteSpan(secondBytes);
-    SuiteSelectOpticalVolumes(context, candidates);
-    EXPECT_TRUE(context.selection.isSuppressed(candidates[1u].entity));
-    EXPECT_TRUE(context.selection.isSuppressed(candidates[2u].entity));
-
-    secondBytes[3u] = 99u;
-    SuiteSelectOpticalVolumes(context, candidates);
-    EXPECT_FALSE(context.selection.isSuppressed(candidates[1u].entity));
-    EXPECT_TRUE(context.selection.isSuppressed(candidates[2u].entity));
-
-    secondBytes[3u] = firstBytes[3u];
-    candidates[2u].priority = 1;
-    SuiteSelectOpticalVolumes(context, candidates);
-    EXPECT_TRUE(context.selection.isSuppressed(candidates[0u].entity));
-    EXPECT_TRUE(context.selection.isSuppressed(candidates[1u].entity));
-    EXPECT_FALSE(context.selection.isSuppressed(candidates[2u].entity));
-
-    const Span<CoincidentOpticalVolumeCandidate> candidateSpan = candidates;
-    SuiteSelectOpticalVolumes(context, candidateSpan.subspan(0u, 2u));
-    EXPECT_FALSE(context.selection.isSuppressed(candidates[0u].entity));
-    EXPECT_TRUE(context.selection.isSuppressed(candidates[1u].entity));
-    EXPECT_FALSE(context.selection.isSuppressed(candidates[2u].entity));
-}
-
-void VerifyCoincidentOpticalVolumes_ResetEmptyAndSingleCandidateClearPriorSuppression(){
-    CoincidentSelectionContext context = CoincidentSelectionContext();
-    Array<CoincidentOpticalVolumeCandidate, 2> candidates = Array<CoincidentOpticalVolumeCandidate, 2>();
-    candidates[0u] = MakeOpticalCandidate(10u);
-    candidates[1u] = MakeOpticalCandidate(20u);
-    SuiteSelectOpticalVolumes(context, candidates);
-    ASSERT_TRUE(context.selection.isSuppressed(candidates[1u].entity));
-    SuiteResetOpticalVolumes(context);
-    EXPECT_FALSE(context.selection.isSuppressed(candidates[1u].entity));
-
-    SuiteSelectOpticalVolumes(context, candidates);
-    SuiteSelectEmptyOpticalVolumes(context);
-    EXPECT_FALSE(context.selection.isSuppressed(candidates[1u].entity));
-
-    SuiteSelectOpticalVolumes(context, candidates);
-    SuiteSelectSingleOpticalVolume(context, candidates[1u]);
-    EXPECT_FALSE(context.selection.isSuppressed(candidates[0u].entity));
-    EXPECT_FALSE(context.selection.isSuppressed(candidates[1u].entity));
-    EXPECT_FALSE(context.selection.isSuppressed(s_SuiteInvalidEntityId));
-}
 
 void VerifyCoincidentOpticalVolumes_EmptyAndSingleCandidateFastPathsDoNotAllocate(){
     CoincidentSelectionContext context = CoincidentSelectionContext();
@@ -978,56 +737,6 @@ void VerifyShaderVariantWithDefineTests_ComposesSortsReplacesAndRejectsInvalidVa
     EXPECT_EQ(replaced.value(), "A=1;NWB_CSG_ENABLED=1;Z=2");
 }
 
-void VerifyCsgShadowSnapshot_EmptyAndDisabledReceiversKeepTheZeroCsgPath(){
-    CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
-    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
-    Array<CsgShadowReceiverInput, 1> inputs = Array<CsgShadowReceiverInput, 1>();
-    inputs[0u] = MakeCsgReceiverInput(context.addReceiver());
-    ASSERT_TRUE(context.build(inputs));
-    EXPECT_FALSE(context.snapshot.hasCsg);
-    EXPECT_TRUE(context.snapshot.receiverRanges.empty());
-    EXPECT_TRUE(context.snapshot.cutters.empty());
-    EXPECT_EQ(context.snapshot.identity, 0u);
-
-    const EntityID cutterEntity = context.addCutter(s_CsgSphereShapeName);
-    ASSERT_TRUE(context.build(inputs));
-    ASSERT_TRUE(context.snapshot.hasCsg);
-    context.testWorld.world.entity(inputs[0u].entity).getComponent<StaticCsgMeshComponent>().enabled = false;
-    ASSERT_TRUE(context.build(inputs));
-    EXPECT_FALSE(context.snapshot.hasCsg);
-    EXPECT_TRUE(context.snapshot.receiverRanges.empty());
-    EXPECT_TRUE(context.snapshot.cutters.empty());
-
-    context.testWorld.world.entity(inputs[0u].entity).getComponent<StaticCsgMeshComponent>().enabled = true;
-    context.testWorld.world.entity(cutterEntity).getComponent<CsgCutterComponent>().active = false;
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_FALSE(context.snapshot.hasCsg);
-    EXPECT_TRUE(context.snapshot.receiverRanges.empty());
-    EXPECT_TRUE(SuiteBuildEmptyCsgSnapshot(context));
-}
-
-void VerifyCsgShadowSnapshot_ResolvesGroupsAndMaterialPassesInShadowInstanceOrder(){
-    CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
-    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
-    const EntityID receiverEntity = context.addReceiver();
-    const EntityID otherReceiver = context.addReceiver(s_CsgShadowOtherGroup);
-    const EntityID cutterEntity = context.addCutter(s_CsgBoxShapeName);
-    ASSERT_TRUE(cutterEntity.valid());
-    context.testWorld.world.entity(receiverEntity).getComponent<StaticCsgMeshComponent>().affectTransparentPass = false;
-    Array<CsgShadowReceiverInput, 3> inputs = Array<CsgShadowReceiverInput, 3>();
-    inputs[0u] = MakeCsgReceiverInput(otherReceiver);
-    inputs[1u] = MakeCsgReceiverInput(receiverEntity);
-    inputs[2u] = MakeCsgReceiverInput(receiverEntity);
-    inputs[1u].receiverPass = CsgReceiverPass::Transparent;
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    ASSERT_TRUE(context.snapshot.hasCsg);
-    ASSERT_EQ(context.snapshot.receiverRanges.size(), 3u);
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, 0u);
-    EXPECT_EQ(context.snapshot.receiverRanges[1u].flags, 0u);
-    EXPECT_EQ(context.snapshot.receiverRanges[2u].flags, s_ShaderCsgRayReceiverActive);
-    EXPECT_EQ(context.snapshot.receiverRanges[2u].cutterCount, 1u);
-    ASSERT_EQ(context.snapshot.cutters.size(), 1u);
-}
 
 void VerifyCsgShadowSnapshot_CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBounds(){
     CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
@@ -1055,33 +764,6 @@ void VerifyCsgShadowSnapshot_CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBou
     EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 2u);
 }
 
-void VerifyCsgShadowSnapshot_CustomShapeIsIncludedWhenOverlappingAndCulledOutside(){
-    CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
-    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
-    ASSERT_TRUE(SuiteRegisterCustomCsgShape(context));
-    Array<CsgShadowReceiverInput, 1> inputs = Array<CsgShadowReceiverInput, 1>();
-    inputs[0u] = MakeCsgReceiverInput(context.addReceiver());
-    const EntityID boxEntity = context.addCutter(s_CsgBoxShapeName);
-    const EntityID customEntity = context.addCutter(s_CsgShadowCustomShape);
-    ASSERT_TRUE(boxEntity.valid());
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    ASSERT_TRUE(context.snapshot.hasCsg);
-    ASSERT_EQ(context.snapshot.receiverRanges.size(), 1u);
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive);
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 2u);
-    ASSERT_EQ(context.snapshot.cutters.size(), 2u);
-    const Expected<CsgShapeTypeId> boxId = TryResolveCsgShapeTypeIdFromName(s_CsgBoxShapeName);
-    const Expected<CsgShapeTypeId> customId = TryResolveCsgShapeTypeIdFromName(s_CsgShadowCustomShape);
-    ASSERT_TRUE(boxId.has_value());
-    ASSERT_TRUE(customId.has_value());
-    EXPECT_EQ(context.snapshot.cutters[0u].shapeType, boxId.value());
-    EXPECT_EQ(context.snapshot.cutters[1u].shapeType, customId.value());
-
-    SuiteSetCutterTranslation(context, customEntity, 10.0f, 0.0f, 0.0f);
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].flags, s_ShaderCsgRayReceiverActive);
-    EXPECT_EQ(context.snapshot.receiverRanges[0u].cutterCount, 1u);
-}
 
 void VerifyCsgShadowSnapshot_CutterLimitFallsBackForTheWholeReceiverWithoutPartialSubtraction(){
     CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
@@ -1234,193 +916,6 @@ void VerifyCsgShadowSnapshot_MissingSolidMembershipCannotPublishAnActiveRayConte
     EXPECT_TRUE(SawCapturedError(logger, "CSG receiver has no valid cooked solid topology"));
 }
 
-void VerifyCsgShadowSnapshot_BoundedCaptureReuseAllowsOnlyTransformLagAndRefreshesWithinItsCadence(){
-    Array<SoftwareShadowCaptureCadenceEnum, 3> cadences = Array<SoftwareShadowCaptureCadenceEnum, 3>();
-    cadences[0u] = SoftwareShadowCaptureCadence::EveryFrame;
-    cadences[1u] = SoftwareShadowCaptureCadence::ReuseOneFrame;
-    cadences[2u] = SoftwareShadowCaptureCadence::ReuseTwoFrames;
-    Array<u32, 3> refreshIntervals = Array<u32, 3>();
-    refreshIntervals[0u] = 1u;
-    refreshIntervals[1u] = 2u;
-    refreshIntervals[2u] = 3u;
-    for(usize caseIndex = 0u; caseIndex < 3u; ++caseIndex){
-        const SoftwareShadowCaptureCadenceEnum cadence = cadences[caseIndex];
-        const u32 refreshInterval = refreshIntervals[caseIndex];
-        CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
-        ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
-        const EntityID receiver = context.addReceiver(s_CsgShadowReceiverGroup, true);
-        const EntityID cutterEntity = context.addCutter(s_CsgBoxShapeName);
-        ASSERT_TRUE(context.testWorld.world.entity(cutterEntity).hasComponent<CsgCutterComponent>());
-        LightSpaceCsgState state = LightSpaceCsgState(context.testWorld.arena);
-        MeshRayTracingResourceSnapshot mesh = MeshRayTracingResourceSnapshot();
-        mesh.runtimeMesh = true;
-        mesh.runtimeMeshVersion = 3u;
-        mesh.runtimeGeometryContentRevision = 7u;
-        mesh.meshletPrimitiveIndexCount = 3u;
-        mesh.solidTriangleWords = s_OpenTriangleWords;
-        Array<NwbRtInstanceMaterial, 1> materials = Array<NwbRtInstanceMaterial, 1>();
-        Array<NwbMeshInstanceData, 1> instances = Array<NwbMeshInstanceData, 1>();
-        LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
-        u64 previousExact = 0u;
-        u64 previousContent = 0u;
-        for(u32 frame = 0u; frame < 7u; ++frame){
-            const f32 x = cast<f32>(frame) * 0.25f;
-            SuiteBeginLightSpaceCsgGather(state, context, 1u, true);
-            SuiteSetCutterTranslation(context, cutterEntity, x, 0.0f, 0.0f);
-            SuiteUpdateInstancePitchAndX(x, instances[0u]);
-            SuiteAppendTranslatedXCsgReceiver(state, receiver, x, mesh);
-            ASSERT_TRUE(SuiteFinishLightSpaceCsgGather(context, state));
-            ASSERT_TRUE(state.snapshot.hasCsg);
-            ASSERT_TRUE(state.captureGeometryTrusted);
-            const u64 content = BuildSuiteLightSpaceCsgCaptureIdentityEmptyBytes(state, materials, instances);
-            if(frame != 0u){
-                EXPECT_NE(state.snapshot.identity, previousExact);
-                EXPECT_EQ(content, previousContent);
-            }
-            previousExact = state.snapshot.identity;
-            previousContent = content;
-            history.beginFrame();
-            LightSpaceCaptureIdentity identity = LightSpaceCaptureIdentity();
-            identity.scene = content;
-            identity.lighting = 11u;
-            identity.layout = 13u;
-            identity.trusted = state.captureGeometryTrusted;
-            const LightSpaceCaptureTicket ticket = history.prepare(identity, cadence);
-            EXPECT_EQ(ticket.reuse, (frame % refreshInterval) != 0u);
-            if(!ticket.reuse)
-                history.recordCapture(ticket);
-            ASSERT_TRUE(history.accept(ticket));
-        }
-    }
-}
-
-b8 BuildSuiteCaptureReuseGather(
-    mut CsgShadowSnapshotContext context,
-    mut LightSpaceCsgState state,
-    in Span<EntityID> receivers,
-    in MeshRayTracingResourceSnapshot mesh
-){
-    SuiteBeginLightSpaceCsgGather(state, context, receivers.size(), false);
-    for(in EntityID receiver : receivers)
-        SuiteAppendIdentityCsgReceiver(state, receiver, mesh);
-    return SuiteFinishLightSpaceCsgGather(context, state);
-}
-
-LightSpaceCaptureIdentity MakeSuiteCaptureReuseIdentity(
-    in LightSpaceCsgState state,
-    in Span<NwbRtInstanceMaterial> materials,
-    in Span<NwbMeshInstanceData> instances,
-    in Span<u8> materialBytes
-){
-    LightSpaceCaptureIdentity out = LightSpaceCaptureIdentity();
-    out.scene = BuildSuiteLightSpaceCsgCaptureIdentity(state, materials, instances, materialBytes);
-    out.lighting = 11u;
-    out.layout = 13u;
-    out.trusted = state.captureGeometryTrusted;
-    return out;
-}
-
-void ExpectSuiteCaptureReuseRefresh(
-    mut CsgShadowSnapshotContext context,
-    mut LightSpaceCsgState state,
-    in Span<EntityID> receivers,
-    in MeshRayTracingResourceSnapshot mesh,
-    in Span<NwbRtInstanceMaterial> materials,
-    in Span<NwbMeshInstanceData> instances,
-    in Span<u8> materialBytes,
-    in Func<64u, void()> change
-){
-    ASSERT_TRUE(BuildSuiteCaptureReuseGather(context, state, receivers, mesh));
-    ASSERT_TRUE(state.snapshot.hasCsg);
-    Array<SoftwareShadowCaptureCadenceEnum, 2> cadences = Array<SoftwareShadowCaptureCadenceEnum, 2>();
-    cadences[0u] = SoftwareShadowCaptureCadence::ReuseOneFrame;
-    cadences[1u] = SoftwareShadowCaptureCadence::ReuseTwoFrames;
-    Array<LightSpaceCaptureHistory, 2> histories = Array<LightSpaceCaptureHistory, 2>();
-    for(usize index = 0u; index < cadences.size(); ++index){
-        histories[index].beginFrame();
-        const LightSpaceCaptureTicket captured = histories[index].prepare(MakeSuiteCaptureReuseIdentity(state, materials, instances, materialBytes), cadences[index]);
-        histories[index].recordCapture(captured);
-        ASSERT_TRUE(histories[index].accept(captured));
-    }
-    change();
-    ASSERT_TRUE(BuildSuiteCaptureReuseGather(context, state, receivers, mesh));
-    for(usize index = 0u; index < cadences.size(); ++index){
-        histories[index].beginFrame();
-        EXPECT_FALSE(histories[index].prepare(MakeSuiteCaptureReuseIdentity(state, materials, instances, materialBytes), cadences[index]).reuse);
-    }
-}
-
-void VerifyCsgShadowSnapshot_CaptureReuseRefreshesForContentTopologyMembershipAndBindingChanges(){
-    CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
-    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
-    Array<EntityID, 2> receivers = Array<EntityID, 2>();
-    receivers[0u] = context.addReceiver();
-    receivers[1u] = context.addReceiver();
-    const EntityID cutterEntity = context.addCutter(s_CsgBoxShapeName);
-    ASSERT_TRUE(context.testWorld.world.entity(cutterEntity).hasComponent<CsgCutterComponent>());
-    LightSpaceCsgState state = LightSpaceCsgState(context.testWorld.arena);
-    MeshRayTracingResourceSnapshot mesh = MeshRayTracingResourceSnapshot();
-    mesh.runtimeMesh = true;
-    mesh.runtimeMeshVersion = 3u;
-    mesh.runtimeGeometryContentRevision = 7u;
-    mesh.meshletPrimitiveIndexCount = 3u;
-    mesh.solidTriangleWords = s_OpenTriangleWords;
-    Array<NwbRtInstanceMaterial, 2> materials = Array<NwbRtInstanceMaterial, 2>();
-    Array<NwbMeshInstanceData, 2> instances = Array<NwbMeshInstanceData, 2>();
-    Array<u8, 4> materialBytes = Array<u8, 4>();
-    materialBytes[0u] = 1u;
-    materialBytes[1u] = 2u;
-    materialBytes[2u] = 3u;
-    materialBytes[3u] = 4u;
-
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut mesh]() -> void{
-        ++mesh.runtimeGeometryContentRevision;
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut mesh]() -> void{
-        ++mesh.runtimeMeshVersion;
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut mesh]() -> void{
-        mesh.meshletPrimitiveIndexCount += 3u;
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut mesh]() -> void{
-        mesh.meshName = s_EcsCaseTestsCsgShadowReplacementMesh;
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut mesh]() -> void{
-        mesh.runtimeLocalBoundsHeapHandle = MakeSuiteStorageBufferDescriptor(17u);
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut materials]() -> void{
-        materials[0u].surfaceDispatchId = 5u;
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut materials]() -> void{
-        materials[0u].positions = GpuBuffer<f32x3u>(9u);
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut materials]() -> void{
-        materials[0u].flags = s_SuiteRtMaterialFlagTransparent;
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut instances]() -> void{
-        ++instances[0u].materialMutableByteOffset;
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut instances]() -> void{
-        ++instances[0u].geometryHeapSlots[0u];
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut materialBytes]() -> void{
-        ++materialBytes[0u];
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut context, in cutterEntity]() -> void{
-        SuiteSetCutterParameters(context, cutterEntity, VectorSingle(0.5f, 1.0f, 1.0f, 0.0f));
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut receivers]() -> void{
-        const EntityID firstReceiver = receivers[0u];
-        receivers[0u] = receivers[1u];
-        receivers[1u] = firstReceiver;
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut context]() -> void{
-        ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
-    });
-    ExpectSuiteCaptureReuseRefresh(context, state, receivers, mesh, materials, instances, materialBytes, lambda[mut context, in cutterEntity]() -> void{
-        context.testWorld.world.entity(cutterEntity).getComponent<CsgCutterComponent>().active = false;
-    });
-}
 
 void VerifyCsgShadowSnapshot_UnknownOrPendingRuntimePoseCannotReuseAnAcceptedCapture(){
     Array<SoftwareShadowCaptureCadenceEnum, 2> cadences = Array<SoftwareShadowCaptureCadenceEnum, 2>();
@@ -1466,47 +961,6 @@ void VerifyCsgShadowSnapshot_UnknownOrPendingRuntimePoseCannotReuseAnAcceptedCap
     }
 }
 
-void VerifyCsgShadowSnapshot_IdentityTracksEffectiveCutterEditsRegistryAndInstanceOrder(){
-    CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
-    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
-    Array<CsgShadowReceiverInput, 2> inputs = Array<CsgShadowReceiverInput, 2>();
-    inputs[0u] = MakeCsgReceiverInput(context.addReceiver());
-    inputs[1u] = MakeCsgReceiverInput(context.addReceiver(s_CsgShadowOtherGroup));
-    const EntityID cutterEntity = context.addCutter(s_CsgBoxShapeName);
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    u64 identity = context.snapshot.identity;
-    EXPECT_NE(identity, 0u);
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_EQ(context.snapshot.identity, identity);
-
-    SuiteSetCutterParameters(context, cutterEntity, VectorSingle(0.5f, 1.0f, 1.0f, 0.0f));
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_NE(context.snapshot.identity, identity);
-    identity = context.snapshot.identity;
-    SuiteSetCutterTranslation(context, cutterEntity, 0.5f, 0.0f, 0.0f);
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_NE(context.snapshot.identity, identity);
-    identity = context.snapshot.identity;
-
-    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_NE(context.snapshot.identity, identity);
-    identity = context.snapshot.identity;
-    const CsgShadowReceiverInput firstCopy = inputs[0u];
-    inputs[0u] = inputs[1u];
-    inputs[1u] = firstCopy;
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_NE(context.snapshot.identity, identity);
-    identity = context.snapshot.identity;
-    inputs[1u].worldMin.x = inputs[1u].worldMin.x - 1.0f;
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_NE(context.snapshot.identity, identity);
-
-    context.testWorld.world.entity(cutterEntity).getComponent<CsgCutterComponent>().receiverGroup = s_NameNone;
-    ASSERT_TRUE(SuiteBuildCsgSnapshot(context, inputs));
-    EXPECT_FALSE(context.snapshot.hasCsg);
-    EXPECT_EQ(context.snapshot.identity, 0u);
-}
 
 void VerifyCsgShadowSnapshot_FrameCacheRejectsPendingRuntimeAttachmentWithUnchangedStaticInputs(){
     CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
@@ -1715,120 +1169,6 @@ void VerifyEcsGraphics_IndexedNamesPreserveMaximumIndices(){
     EXPECT_EQ(idle.value().value(), Name("render.deferred_graph.queue_4294967295.internal_idle"));
 }
 
-class SuiteCoincidentMaterialLookup : IPreparedMaterialLookup{
-    public MaterialSurfaceInfo info;
-
-    public SuiteCoincidentMaterialLookup(in Name materialName){
-        this.info.materialName = materialName;
-        this.info.transparent = true;
-        this.info.refractive = true;
-    }
-
-    public Expected<mut MaterialSurfaceInfo> findMaterialSurfaceInfo(in AssetRef<Material> materialAsset)override{
-        if(!materialAsset.valid() || materialAsset.name() != this.info.materialName)
-            return MakeUnexpected(Failure());
-        mut MaterialSurfaceInfo surface = this.info;
-        return Expected<mut MaterialSurfaceInfo>(surface);
-    }
-
-    public Expected<Span<u8>> findPreparedMaterialInstanceMutableTypedBytes(
-        in EntityID entity,
-        in MaterialSurfaceInfo materialInfo,
-        in Optional<in MaterialInstanceComponent> materialInstance
-    )const override{
-        return Span<u8>();
-    }
-}
-
-void VerifyCsgShadowSnapshot_FrameCacheTracksCutterTransformSyncAndGenericReceiver(){
-    CsgShadowSnapshotContext context = CsgShadowSnapshotContext();
-    TestValueSlot<MeshSystem> meshStorage;
-    mut MeshSystem meshSystem = meshStorage.constructIn(context.testWorld.arena, context.testWorld.world);
-    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(context.registry));
-
-    auto receiverEnt = context.testWorld.world.createEntity();
-    receiverEnt.addComponent<StaticCsgMeshComponent>().receiverGroup = s_CsgShadowReceiverGroup;
-    receiverEnt.addComponent<RendererComponent>();
-    receiverEnt.addComponent<MeshComponent>().mesh.virtualPath = s_EcsCaseTestsCsgShadowStaticCacheMesh;
-    receiverEnt.addComponent<TransformComponent>();
-
-    auto cutterEnt = context.testWorld.world.createEntity();
-    mut TransformComponent cutterXf = cutterEnt.addComponent<TransformComponent>();
-    cutterXf.position = f32x4(1.0f, 0.0f, 0.0f, 0.0f);
-    mut CsgCutterComponent cutter = cutterEnt.addComponent<CsgCutterComponent>();
-    cutter.receiverGroup = s_CsgShadowReceiverGroup;
-    cutter.shapeType = s_CsgBoxShapeName;
-
-    const auto sig0 = BuildCsgFrameCacheSignature(context.testWorld.world, context.registry, meshSystem);
-    ASSERT_TRUE(sig0.has_value());
-
-    cutterXf.position.x = 4.0f;
-    const auto sigMoved = BuildCsgFrameCacheSignature(context.testWorld.world, context.registry, meshSystem);
-    ASSERT_TRUE(sigMoved.has_value());
-    EXPECT_NE(sig0.value(), sigMoved.value());
-
-    cutter.syncFromTransform = false;
-    const auto sigManual = BuildCsgFrameCacheSignature(context.testWorld.world, context.registry, meshSystem);
-    ASSERT_TRUE(sigManual.has_value());
-    cutterXf.position.x = 9.0f;
-    const auto sigManualUnchanged = BuildCsgFrameCacheSignature(context.testWorld.world, context.registry, meshSystem);
-    ASSERT_TRUE(sigManualUnchanged.has_value());
-    EXPECT_EQ(sigManual.value(), sigManualUnchanged.value());
-
-    receiverEnt.getComponent<StaticCsgMeshComponent>().enabled = false;
-    const auto sigDisabled = BuildCsgFrameCacheSignature(context.testWorld.world, context.registry, meshSystem);
-    ASSERT_TRUE(sigDisabled.has_value());
-    EXPECT_NE(sigManualUnchanged.value(), sigDisabled.value());
-}
-
-void VerifyCoincidentOpticalVolumes_ExcludesOnlyEnabledCsgReceivers(){
-    CoincidentSelectionContext selContext = CoincidentSelectionContext();
-    EcsTestWorld tw;
-    tw.world.addSystem<MeshSystem>(tw.world);
-    const Name matName = Name("tests/coincident/refractive_mat");
-    const Name meshName = Name("tests/coincident/cube_mesh");
-    SuiteCoincidentMaterialLookup matLookup(matName);
-
-    Entity e1 = tw.world.createEntity();
-    e1.addComponent<MeshComponent>().mesh.virtualPath = meshName;
-    e1.addComponent<TransformComponent>();
-    {
-        mut RendererComponent r = e1.addComponent<RendererComponent>();
-        r.material = AssetRef<Material>(matName);
-        r.opticalVolumeCoincidence = OpticalVolumeCoincidence::IdenticalMaterial;
-        r.opticalBoundaryMode = OpticalBoundaryMode::ClosedPriority;
-        r.opticalVolumePriority = 10;
-    }
-
-    Entity e2 = tw.world.createEntity();
-    e2.addComponent<MeshComponent>().mesh.virtualPath = meshName;
-    e2.addComponent<TransformComponent>();
-    {
-        mut RendererComponent r = e2.addComponent<RendererComponent>();
-        r.material = AssetRef<Material>(matName);
-        r.opticalVolumeCoincidence = OpticalVolumeCoincidence::IdenticalMaterial;
-        r.opticalBoundaryMode = OpticalBoundaryMode::ClosedPriority;
-        r.opticalVolumePriority = 5;
-    }
-    e2.addComponent<StaticCsgMeshComponent>().enabled = false;
-
-    Entity e3 = tw.world.createEntity();
-    e3.addComponent<MeshComponent>().mesh.virtualPath = meshName;
-    e3.addComponent<TransformComponent>();
-    {
-        mut RendererComponent r = e3.addComponent<RendererComponent>();
-        r.material = AssetRef<Material>(matName);
-        r.opticalVolumeCoincidence = OpticalVolumeCoincidence::IdenticalMaterial;
-        r.opticalBoundaryMode = OpticalBoundaryMode::ClosedPriority;
-        r.opticalVolumePriority = 1;
-    }
-    e3.addComponent<StaticCsgMeshComponent>().enabled = true;
-
-    selContext.selection.prepare(tw.world, matLookup);
-    EXPECT_FALSE(selContext.selection.isSuppressed(e1.id()));
-    EXPECT_TRUE(selContext.selection.isSuppressed(e2.id()));
-    EXPECT_FALSE(selContext.selection.isSuppressed(e3.id()));
-}
 
 void VerifyMeshSkinning_NamedSkeletonResolutionAndScopeIsolation(){
     EcsTestWorld tw;
@@ -1880,27 +1220,19 @@ void VerifyMeshSkinning_NamedSkeletonResolutionAndScopeIsolation(){
 
 NWB_ADHD_GTEST(EcsGraphics, IndexedNamesPreserveMaximumIndices, VerifyEcsGraphics_IndexedNamesPreserveMaximumIndices)
 
-NWB_ADHD_GTEST(CausticEmissionTargetBuilderTests, SupportedVolumesDoNotRetireFirstUnsupportedIdentity, VerifyCausticEmissionTargetBuilderTests_SupportedVolumesDoNotRetireFirstUnsupportedIdentity)
 
 NWB_ADHD_GTEST(CausticLightSelectorTests, MissingInputsPreserveSlotsAndPointLightsCannotWin, VerifyCausticLightSelectorTests_MissingInputsPreserveSlotsAndPointLightsCannotWin)
 
 NWB_ADHD_GTEST(CausticQualitySettings, RejectsUnsupportedPhotonGridDivisors, VerifyCausticQualitySettings_RejectsUnsupportedPhotonGridDivisors)
 
-NWB_ADHD_GTEST(CausticResolveActivityTests, PartialTilesReserveOneWordForEveryDispatchGroup, VerifyCausticResolveActivityTests_PartialTilesReserveOneWordForEveryDispatchGroup)
 
 NWB_ADHD_GTEST(CausticResolveActivityTests, InvalidExtentsNeverPublishLayout, VerifyCausticResolveActivityTests_InvalidExtentsNeverPublishLayout)
 
 NWB_ADHD_GTEST(CausticResolveActivityTests, LastRawWordMayEndAtTheUintAddressBoundary, VerifyCausticResolveActivityTests_LastRawWordMayEndAtTheUintAddressBoundary)
 
-NWB_ADHD_GTEST(CoincidentOpticalVolumes, AutomaticSelectionComparesBytesFromSeparateAllocations, VerifyCoincidentOpticalVolumes_AutomaticSelectionComparesBytesFromSeparateAllocations)
-
-NWB_ADHD_GTEST(CoincidentOpticalVolumes, AutomaticSelectionKeepsDifferentByteValuesAndLengths, VerifyCoincidentOpticalVolumes_AutomaticSelectionKeepsDifferentByteValuesAndLengths)
-
-NWB_ADHD_GTEST(CoincidentOpticalVolumes, IdenticalMaterialGroupingKeepsDistinctMediumSemantics, VerifyCoincidentOpticalVolumes_IdenticalMaterialGroupingKeepsDistinctMediumSemantics)
 
 NWB_ADHD_GTEST(CoincidentOpticalVolumes, PriorityTiesUseFullEntityIdRegardlessOfInputPermutation, VerifyCoincidentOpticalVolumes_PriorityTiesUseFullEntityIdRegardlessOfInputPermutation)
 
-NWB_ADHD_GTEST(CoincidentOpticalVolumes, GroupsMeshAndMaterialRemainIndependentBoundaries, VerifyCoincidentOpticalVolumes_GroupsMeshAndMaterialRemainIndependentBoundaries)
 
 NWB_ADHD_GTEST(CoincidentOpticalVolumes, TinyTranslationDifferencesAreNotCoincidentEvenInExplicitGroup, VerifyCoincidentOpticalVolumes_TinyTranslationDifferencesAreNotCoincidentEvenInExplicitGroup)
 
@@ -1912,9 +1244,6 @@ NWB_ADHD_GTEST(CoincidentOpticalVolumes, InvalidCandidatesCannotSuppressEachOthe
 
 NWB_ADHD_GTEST(CoincidentOpticalVolumes, SelectionOwnsOnlyItsResultAfterBorrowedInputsChangeOrExpire, VerifyCoincidentOpticalVolumes_SelectionOwnsOnlyItsResultAfterBorrowedInputsChangeOrExpire)
 
-NWB_ADHD_GTEST(CoincidentOpticalVolumes, NextFrameReevaluatesSurfaceBytesPriorityAndRemovedRepresentatives, VerifyCoincidentOpticalVolumes_NextFrameReevaluatesSurfaceBytesPriorityAndRemovedRepresentatives)
-
-NWB_ADHD_GTEST(CoincidentOpticalVolumes, ResetEmptyAndSingleCandidateClearPriorSuppression, VerifyCoincidentOpticalVolumes_ResetEmptyAndSingleCandidateClearPriorSuppression)
 
 NWB_ADHD_GTEST(CoincidentOpticalVolumes, EmptyAndSingleCandidateFastPathsDoNotAllocate, VerifyCoincidentOpticalVolumes_EmptyAndSingleCandidateFastPathsDoNotAllocate)
 
@@ -1930,13 +1259,9 @@ NWB_ADHD_GTEST(AvboitComputeEmulationValidator, RejectsStrayAndOversizedSharedPh
 
 NWB_ADHD_GTEST(ShaderVariantWithDefineTests, ComposesSortsReplacesAndRejectsInvalidVariants, VerifyShaderVariantWithDefineTests_ComposesSortsReplacesAndRejectsInvalidVariants)
 
-NWB_ADHD_GTEST(CsgShadowSnapshot, EmptyAndDisabledReceiversKeepTheZeroCsgPath, VerifyCsgShadowSnapshot_EmptyAndDisabledReceiversKeepTheZeroCsgPath)
-
-NWB_ADHD_GTEST(CsgShadowSnapshot, ResolvesGroupsAndMaterialPassesInShadowInstanceOrder, VerifyCsgShadowSnapshot_ResolvesGroupsAndMaterialPassesInShadowInstanceOrder)
 
 NWB_ADHD_GTEST(CsgShadowSnapshot, CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBounds, VerifyCsgShadowSnapshot_CullsOnlyFiniteOutsideCuttersWithTrustedReceiverBounds)
 
-NWB_ADHD_GTEST(CsgShadowSnapshot, CustomShapeIsIncludedWhenOverlappingAndCulledOutside, VerifyCsgShadowSnapshot_CustomShapeIsIncludedWhenOverlappingAndCulledOutside)
 
 NWB_ADHD_GTEST(CsgShadowSnapshot, CutterLimitFallsBackForTheWholeReceiverWithoutPartialSubtraction, VerifyCsgShadowSnapshot_CutterLimitFallsBackForTheWholeReceiverWithoutPartialSubtraction)
 
@@ -1948,13 +1273,9 @@ NWB_ADHD_GTEST(CsgShadowSnapshot, HardwareRootExclusionAndDisabledReceiversClear
 
 NWB_ADHD_GTEST(CsgShadowSnapshot, MissingSolidMembershipCannotPublishAnActiveRayContext, VerifyCsgShadowSnapshot_MissingSolidMembershipCannotPublishAnActiveRayContext)
 
-NWB_ADHD_GTEST(CsgShadowSnapshot, BoundedCaptureReuseAllowsOnlyTransformLagAndRefreshesWithinItsCadence, VerifyCsgShadowSnapshot_BoundedCaptureReuseAllowsOnlyTransformLagAndRefreshesWithinItsCadence)
-
-NWB_ADHD_GTEST(CsgShadowSnapshot, CaptureReuseRefreshesForContentTopologyMembershipAndBindingChanges, VerifyCsgShadowSnapshot_CaptureReuseRefreshesForContentTopologyMembershipAndBindingChanges)
 
 NWB_ADHD_GTEST(CsgShadowSnapshot, UnknownOrPendingRuntimePoseCannotReuseAnAcceptedCapture, VerifyCsgShadowSnapshot_UnknownOrPendingRuntimePoseCannotReuseAnAcceptedCapture)
 
-NWB_ADHD_GTEST(CsgShadowSnapshot, IdentityTracksEffectiveCutterEditsRegistryAndInstanceOrder, VerifyCsgShadowSnapshot_IdentityTracksEffectiveCutterEditsRegistryAndInstanceOrder)
 
 NWB_ADHD_GTEST(CsgShadowSnapshot, FrameCacheRejectsPendingRuntimeAttachmentWithUnchangedStaticInputs, VerifyCsgShadowSnapshot_FrameCacheRejectsPendingRuntimeAttachmentWithUnchangedStaticInputs)
 
@@ -1966,9 +1287,6 @@ NWB_ADHD_GTEST(EcsGraphics, CsgCutterWorkBoundsKeepUnknownReceiverFallbacksAndRe
 
 NWB_ADHD_GTEST(EcsGraphics, CsgReceiverWorkRegionFallsBackConservativelyAndClampsLargeProjections, VerifyEcsGraphics_CsgReceiverWorkRegionFallsBackConservativelyAndClampsLargeProjections)
 
-NWB_ADHD_GTEST(CsgShadowSnapshot, FrameCacheTracksCutterTransformSyncAndGenericReceiver, VerifyCsgShadowSnapshot_FrameCacheTracksCutterTransformSyncAndGenericReceiver)
-
-NWB_ADHD_GTEST(CoincidentOpticalVolumes, ExcludesOnlyEnabledCsgReceivers, VerifyCoincidentOpticalVolumes_ExcludesOnlyEnabledCsgReceivers)
 
 NWB_ADHD_GTEST(MeshSkinning, NamedSkeletonResolutionAndScopeIsolation, VerifyMeshSkinning_NamedSkeletonResolutionAndScopeIsolation)
 

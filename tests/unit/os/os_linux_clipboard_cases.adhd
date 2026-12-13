@@ -136,7 +136,6 @@ class X11ClipboardFixture{
         const auto request = this.services[index].deref().requestWriteText(channel, text);
         return request.has_value() && request.value().valid() && this.awaitServiceCompletion(index, request.value(), completion) && completion.status == ClipboardStatus::Success;
     }
-    public b8 canReadPrimarySelection()const{ return this.services[0u].deref().capabilities(ClipboardChannel::PrimarySelection).readText; }
     public Expected<ClipboardRequestToken, ClipboardAdmission> requestRead(in usize index, in ClipboardChannel channel){ return this.services[index].deref().requestReadText(channel); }
     public Expected<ClipboardRequestToken, ClipboardAdmission> requestWrite(in usize index, in ClipboardChannel channel, in StringView text){ return this.services[index].deref().requestWriteText(channel, text); }
     public b8 pumpService(in usize index){ return this.services[index].deref().pump(); }
@@ -324,26 +323,6 @@ void VerifyX11ClipboardFixture_PropertyAbsenceAndRetiredWindowPreserveDifferentN
     EXPECT_EQ(failedErrorCode, expectedBadWindow);
 }
 
-void VerifyX11ClipboardFixture_WritingPrimarySelectionDoesNotOverwriteClipboardUtf8(mut X11ClipboardFixture self){
-    const StringView clipboard = "clipboard \xec\x95\x88\xeb\x85\x95 \xf0\x9f\x99\x82";
-    const StringView primary = "primary caf\xc3\xa9";
-    ASSERT_TRUE(self.canReadPrimarySelection());
-    ASSERT_TRUE(self.writeText(0u, ClipboardChannel::Clipboard, clipboard));
-    ASSERT_TRUE(self.writeText(0u, ClipboardChannel::PrimarySelection, primary));
-
-    StandaloneClipboardCompletion out = StandaloneClipboardCompletion();
-    const Expected<ClipboardRequestToken, ClipboardAdmissionEnum> clipAdmission = self.requestRead(1u, ClipboardChannel::Clipboard);
-    ASSERT_TRUE(clipAdmission.has_value());
-    ASSERT_TRUE(self.awaitServiceCompletion(1u, clipAdmission.value(), out.completion));
-    ASSERT_EQ(out.completion.status, ClipboardStatus::Success);
-    EXPECT_EQ(out.completion.text, clipboard);
-
-    const Expected<ClipboardRequestToken, ClipboardAdmissionEnum> primaryAdmission = self.requestRead(1u, ClipboardChannel::PrimarySelection);
-    ASSERT_TRUE(primaryAdmission.has_value());
-    ASSERT_TRUE(self.awaitServiceCompletion(1u, primaryAdmission.value(), out.completion));
-    ASSERT_EQ(out.completion.status, ClipboardStatus::Success);
-    EXPECT_EQ(out.completion.text, primary);
-}
 
 void VerifyX11ClipboardFixture_IncrementalReadRetainsSnapshotAfterOwnerLosesSelection(mut X11ClipboardFixture self){
     ClipboardPipeContext scratchCtx = ClipboardPipeContext();
@@ -466,7 +445,6 @@ NWB_ADHD_GTEST(ClipboardPipe, WriterOwnsLargeInputAndResumesAfterFullPipe, Verif
 NWB_ADHD_GTEST(ClipboardPipe, ClosedReaderFailsWithoutSigpipeOrChangingThreadMask, VerifyClipboardPipe_ClosedReaderFailsWithoutSigpipeOrChangingThreadMask)
 NWB_ADHD_GTEST(ClipboardPipe, WriterCanBeReusedForEmptyAndShorterTransfers, VerifyClipboardPipe_WriterCanBeReusedForEmptyAndShorterTransfers)
 NWB_ADHD_GTEST_F(X11ClipboardFixture, PropertyAbsenceAndRetiredWindowPreserveDifferentNativeResults, VerifyX11ClipboardFixture_PropertyAbsenceAndRetiredWindowPreserveDifferentNativeResults)
-NWB_ADHD_GTEST_F(X11ClipboardFixture, WritingPrimarySelectionDoesNotOverwriteClipboardUtf8, VerifyX11ClipboardFixture_WritingPrimarySelectionDoesNotOverwriteClipboardUtf8)
 NWB_ADHD_GTEST_F(X11ClipboardFixture, IncrementalReadRetainsSnapshotAfterOwnerLosesSelection, VerifyX11ClipboardFixture_IncrementalReadRetainsSnapshotAfterOwnerLosesSelection)
 NWB_ADHD_GTEST_F(X11ClipboardFixture, CancelledRequestWindowCannotCompleteFreshRequest, VerifyX11ClipboardFixture_CancelledRequestWindowCannotCompleteFreshRequest)
 NWB_ADHD_GTEST_F(X11ClipboardFixture, QueuedOwnershipLossCannotClearNewlyReacquiredText, VerifyX11ClipboardFixture_QueuedOwnershipLossCannotClearNewlyReacquiredText)

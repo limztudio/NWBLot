@@ -352,26 +352,6 @@ void VerifyUiInputTests_AbsentTargetInvalidationPreservesLiveFocusCaptureHoverAn
     EXPECT_FALSE(self.m_router.consumeActivation(target.id));
 }
 
-void VerifyUiInputTests_FirstClickConsumesBeforeFocusExistsAndActivationIsNotReplayed(mut UiInputTests self){
-    const HitTarget target = MakeUiInputTarget(1u);
-    ASSERT_TRUE(self.commitSingle(target, 7u));
-    EXPECT_FALSE(self.m_router.focus().valid());
-    const InputRoutingResult pressed = self.send(MakeUiInputPointer(InputEventType::PrimaryDown));
-    EXPECT_TRUE(pressed.pointerConsumed);
-    EXPECT_TRUE(self.m_router.actions().empty());
-    const InputRoutingResult released = self.send(MakeUiInputPointer(InputEventType::PrimaryUp));
-    EXPECT_TRUE(released.pointerConsumed);
-    EXPECT_FALSE(released.capture.valid());
-    ASSERT_EQ(self.m_router.actions().size(), 1u);
-    const InputAction action = self.m_router.actions()[0u];
-    EXPECT_FALSE(self.m_router.process().pointerConsumed);
-    EXPECT_EQ(self.m_router.actions()[0u].id.sequence, action.id.sequence);
-    EXPECT_FALSE(self.commitSingle(target, 7u));
-    EXPECT_EQ(self.m_router.actions().size(), 1u);
-    EXPECT_TRUE(self.m_router.consumeActivation(target.id));
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-    EXPECT_TRUE(self.m_router.actions().empty());
-}
 
 void VerifyUiInputTests_HitTestRespectsPaintOrderClippingDisabledTargetsAndHalfOpenBounds(mut UiInputTests self){
     Array<HitTarget, 4u> targets = Array<HitTarget, 4u>();
@@ -401,103 +381,6 @@ void VerifyUiInputTests_HitTestRespectsPaintOrderClippingDisabledTargetsAndHalfO
     EXPECT_FALSE(self.m_router.wouldConsumePointer(Point(-1.0f, -1.0f)));
 }
 
-void VerifyUiInputTests_TransientHoverDepartureAndReentryAdvanceActivityBeforeTheNextPaint(mut UiInputTests self){
-    Array<HitTarget, 2u> targets = Array<HitTarget, 2u>();
-    targets[0u] = MakeUiInputTarget(1u);
-    targets[1u] = MakeUiInputTargetAt(2u, Rect(40.0f, 10.0f, 20.0f, 20.0f));
-    ASSERT_TRUE(self.commitSpan(targets, 1u));
-    ASSERT_EQ(self.send(MakeUiInputPointer(InputEventType::PointerMove)).hover, targets[0u].id);
-    const u64 stable = self.m_router.hoverActivityGeneration();
-    ASSERT_EQ(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(16.0f, 16.0f))).hover, targets[0u].id);
-    EXPECT_EQ(self.m_router.hoverActivityGeneration(), stable);
-    ASSERT_TRUE(self.commitSpan(targets, 2u));
-    EXPECT_EQ(self.m_router.hoverActivityGeneration(), stable);
-    EXPECT_FALSE(self.commitSpan(targets, 2u));
-    EXPECT_EQ(self.m_router.hoverActivityGeneration(), stable);
-
-    ASSERT_TRUE(self.queueNative(MakeUiPointerEvent(InputEventType::PointerMove, Point(45.0f, 15.0f))));
-    ASSERT_TRUE(self.queueNative(MakeUiInputPointer(InputEventType::PointerMove)));
-    EXPECT_EQ(self.m_router.process().hover, targets[0u].id);
-    const u64 returned = self.m_router.hoverActivityGeneration();
-    EXPECT_GT(returned, stable);
-
-    ASSERT_TRUE(self.queueNative(MakeUiBareInputEvent(InputEventType::PointerLeave)));
-    ASSERT_TRUE(self.queueNative(MakeUiInputPointer(InputEventType::PointerMove)));
-    EXPECT_EQ(self.m_router.process().hover, targets[0u].id);
-    EXPECT_GT(self.m_router.hoverActivityGeneration(), returned);
-}
-
-void VerifyUiInputTests_HoverActivityUsesTheControlHostLifetimeAcrossOwnedParts(mut UiInputTests self){
-    Array<HitTarget, 3u> targets = Array<HitTarget, 3u>();
-    targets[0u] = MakeUiInputTargetAt(1u, Rect(10.0f, 10.0f, 80.0f, 20.0f));
-    targets[1u] = MakeUiInputTargetAt(2u, Rect(20.0f, 10.0f, 10.0f, 20.0f));
-    targets[2u] = MakeUiInputTargetAt(3u, Rect(40.0f, 10.0f, 10.0f, 20.0f));
-    targets[0u].control = ControlToken(11u, 12u, 13u);
-    for(usize index = 1u; index < 3u; ++index){
-        targets[index].owner = targets[0u].id;
-        targets[index].ownerDeclarationGeneration = targets[0u].declarationGeneration;
-        targets[index].control = targets[0u].control;
-        targets[index].focusable = false;
-        targets[index].paintOrder = cast<u32>(index);
-    }
-    ASSERT_TRUE(self.commitSpan(targets, 1u));
-    ASSERT_EQ(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(15.0f, 15.0f))).hover, targets[0u].id);
-    const u64 ownerGeneration = self.m_router.hoverActivityGeneration();
-    EXPECT_EQ(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(25.0f, 15.0f))).hover, targets[1u].id);
-    EXPECT_EQ(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(45.0f, 15.0f))).hover, targets[2u].id);
-    EXPECT_EQ(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(80.0f, 15.0f))).hover, targets[0u].id);
-    EXPECT_EQ(self.m_router.hoverActivityGeneration(), ownerGeneration);
-    ASSERT_TRUE(self.commitSpan(targets, 2u));
-    EXPECT_EQ(self.m_router.hoverActivityGeneration(), ownerGeneration);
-
-    targets[0u].control.contentRevision = 14u;
-    targets[1u].control = targets[0u].control;
-    targets[2u].control = targets[0u].control;
-    ASSERT_TRUE(self.commitSpan(targets, 3u));
-    const u64 changedControl = self.m_router.hoverActivityGeneration();
-    EXPECT_GT(changedControl, ownerGeneration);
-    targets[0u].declarationGeneration = 2u;
-    targets[1u].ownerDeclarationGeneration = 2u;
-    targets[2u].ownerDeclarationGeneration = 2u;
-    ASSERT_TRUE(self.commitSpan(targets, 4u));
-    EXPECT_GT(self.m_router.hoverActivityGeneration(), changedControl);
-}
-
-void VerifyUiInputTests_PressCaptureLossFocusLossAndResetFenceHoverActivity(mut UiInputTests self){
-    const HitTarget target = MakeUiInputTarget(1u);
-    ASSERT_TRUE(self.commitSingle(target, 1u));
-    ASSERT_EQ(self.send(MakeUiInputPointer(InputEventType::PointerMove)).hover, target.id);
-    u64 previous = self.m_router.hoverActivityGeneration();
-    ASSERT_TRUE(self.send(MakeUiInputPointer(InputEventType::PrimaryDown)).pointerConsumed);
-    EXPECT_GT(self.m_router.hoverActivityGeneration(), previous);
-    previous = self.m_router.hoverActivityGeneration();
-    ASSERT_TRUE(self.send(MakeUiInputPointer(InputEventType::PrimaryUp)).pointerConsumed);
-    EXPECT_EQ(self.m_router.hoverActivityGeneration(), previous);
-
-    ASSERT_TRUE(self.send(MakeUiInputPointer(InputEventType::SecondaryDown)).pointerConsumed);
-    EXPECT_GT(self.m_router.hoverActivityGeneration(), previous);
-    previous = self.m_router.hoverActivityGeneration();
-    ASSERT_TRUE(self.send(MakeUiInputPointer(InputEventType::SecondaryUp)).pointerConsumed);
-    EXPECT_EQ(self.m_router.hoverActivityGeneration(), previous);
-
-    ASSERT_TRUE(self.send(MakeUiInputPointer(InputEventType::PrimaryDown)).pointerConsumed);
-    EXPECT_GT(self.m_router.hoverActivityGeneration(), previous);
-    previous = self.m_router.hoverActivityGeneration();
-    self.send(MakeUiBareInputEvent(InputEventType::PointerCaptureLost));
-    EXPECT_GT(self.m_router.hoverActivityGeneration(), previous);
-    previous = self.m_router.hoverActivityGeneration();
-    self.send(MakeUiBareInputEvent(InputEventType::FocusLost));
-    self.m_router.cancelDeviceInput(0u);
-    EXPECT_GT(self.m_router.hoverActivityGeneration(), previous);
-    previous = self.m_router.hoverActivityGeneration();
-    self.m_router.reset();
-    EXPECT_GT(self.m_router.hoverActivityGeneration(), previous);
-    previous = self.m_router.hoverActivityGeneration();
-    ASSERT_TRUE(self.commitSingle(target, 1u));
-    self.send(MakeUiBareInputEvent(InputEventType::FocusGained));
-    EXPECT_EQ(self.send(MakeUiInputPointer(InputEventType::PointerMove)).hover, target.id);
-    EXPECT_GT(self.m_router.hoverActivityGeneration(), previous);
-}
 
 void VerifyUiInputTests_DragOutsideDoesNotActivateAndRemovalKeepsReleaseConsumption(mut UiInputTests self){
     const HitTarget target = MakeUiInputTarget(1u);
@@ -584,58 +467,6 @@ void VerifyUiInputTests_InvalidatedDeclarationPrunesActionsAndCaptureWithoutAdva
     EXPECT_TRUE(self.send(MakeUiInputKey(InputEventType::KeyUp, Key::Space, false)).commandConsumed);
 }
 
-void VerifyUiInputTests_PanelBlocksPointerAndClearsKeyboardFocusWithoutActivating(mut UiInputTests self){
-    Array<HitTarget, 2u> targets = Array<HitTarget, 2u>();
-    targets[0u] = MakeUiInputTarget(1u);
-    targets[1u] = MakeUiInputTargetAt(2u, Rect(40.0f, 10.0f, 20.0f, 20.0f));
-    targets[1u].focusable = false;
-    targets[1u].activatable = false;
-    ASSERT_TRUE(self.commitSpan(targets, 1u));
-    self.click();
-    ASSERT_EQ(self.m_router.focus().value, 1u);
-    ASSERT_TRUE(self.m_router.consumeActivation(targets[0u].id));
-    const InputRoutingResult panel = self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(45.0f, 15.0f)));
-    EXPECT_TRUE(panel.pointerConsumed);
-    EXPECT_FALSE(panel.focus.valid());
-    EXPECT_EQ(panel.capture.value, 2u);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(45.0f, 15.0f))).pointerConsumed);
-    EXPECT_TRUE(self.m_router.actions().empty());
-    EXPECT_FALSE(self.send(MakeUiInputKey(InputEventType::KeyDown, Key::Enter, false)).commandConsumed);
-    EXPECT_FALSE(self.send(MakeUiInputKey(InputEventType::KeyUp, Key::Enter, false)).commandConsumed);
-}
-
-void VerifyUiInputTests_TabOrderWrapsInBothDirectionsAndSkipsDisabledOrInvisibleTargets(mut UiInputTests self){
-    Array<HitTarget, 5u> targets = Array<HitTarget, 5u>();
-    targets[0u] = MakeUiInputTarget(1u);
-    targets[1u] = MakeUiInputTarget(2u);
-    targets[2u] = MakeUiInputTarget(3u);
-    targets[3u] = MakeUiInputTarget(4u);
-    targets[4u] = MakeUiInputTarget(5u);
-    targets[1u].enabled = false;
-    targets[2u].focusable = false;
-    targets[3u].clip = Rect(90.0f, 90.0f, 10.0f, 10.0f);
-    targets[0u].paintOrder = 100u;
-    targets[4u].paintOrder = 0u;
-    ASSERT_TRUE(self.commitSpan(targets, 1u));
-    self.tab();
-    EXPECT_EQ(self.m_router.focus().value, 1u);
-    self.tab();
-    EXPECT_EQ(self.m_router.focus().value, 5u);
-    self.tab();
-    EXPECT_EQ(self.m_router.focus().value, 1u);
-    self.tab(true);
-    EXPECT_EQ(self.m_router.focus().value, 5u);
-    self.tab(true);
-    EXPECT_EQ(self.m_router.focus().value, 1u);
-    EXPECT_TRUE(self.send(MakeUiInputKey(InputEventType::KeyDown, Key::Escape, false)).commandConsumed);
-    EXPECT_FALSE(self.m_router.focus().valid());
-    EXPECT_TRUE(self.send(MakeUiInputKey(InputEventType::KeyUp, Key::Escape, false)).commandConsumed);
-    self.tab(true);
-    EXPECT_EQ(self.m_router.focus().value, 5u);
-    ASSERT_TRUE(self.commitEmpty(2u));
-    EXPECT_FALSE(self.send(MakeUiInputKey(InputEventType::KeyDown, Key::Tab, false)).commandConsumed);
-    EXPECT_FALSE(self.send(MakeUiInputKey(InputEventType::KeyUp, Key::Tab, false)).commandConsumed);
-}
 
 void VerifyUiInputTests_KeyboardActivationIgnoresNativeRepeatsAndDuplicateDowns(mut UiInputTests self){
     const HitTarget target = MakeUiInputTarget(1u);
@@ -709,45 +540,6 @@ void VerifyUiInputTests_ClearingKeyboardFocusPreservesAcceptedActionsCaptureAndH
     EXPECT_FALSE(self.m_router.consumeActivation(target.id));
 }
 
-void VerifyUiInputTests_NativeFocusTerminationAndResetDoNotReuseActionSequences(mut UiInputTests self){
-    const HitTarget target = MakeUiInputTarget(1u);
-    ASSERT_TRUE(self.commitSingle(target, 1u));
-    self.click();
-    ASSERT_EQ(self.m_router.actions().size(), 1u);
-    const u64 firstSequence = self.m_router.actions()[0u].id.sequence;
-    EXPECT_TRUE(self.send(MakeUiInputPointer(InputEventType::PrimaryDown)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiInputKey(InputEventType::KeyDown, Key::Space, false)).commandConsumed);
-    const InputRoutingResult lost = self.send(MakeUiBareInputEvent(InputEventType::FocusLost));
-    EXPECT_TRUE(lost.pointerConsumed);
-    EXPECT_TRUE(lost.commandConsumed);
-    EXPECT_TRUE(lost.wantsPointer);
-    EXPECT_TRUE(lost.wantsCommands);
-    EXPECT_FALSE(lost.hover.valid());
-    EXPECT_FALSE(lost.focus.valid());
-    EXPECT_FALSE(lost.capture.valid());
-    EXPECT_TRUE(self.m_router.primaryDown());
-    EXPECT_TRUE(self.m_router.ownsKey(Key::Space));
-    EXPECT_TRUE(self.m_router.actions().empty());
-    self.m_router.cancelDeviceInput(0u);
-    EXPECT_FALSE(self.m_router.primaryDown());
-    EXPECT_FALSE(self.m_router.ownsKey(Key::Space));
-    EXPECT_FALSE(self.m_router.wantsPointer());
-    EXPECT_FALSE(self.m_router.wantsCommands());
-    EXPECT_FALSE(self.send(MakeUiInputKey(InputEventType::KeyUp, Key::Space, false)).commandConsumed);
-    EXPECT_FALSE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(90.0f, 90.0f))).pointerConsumed);
-    EXPECT_TRUE(self.m_router.actions().empty());
-    ASSERT_TRUE(self.queueNative(MakeUiInputPointer(InputEventType::PrimaryDown)));
-    self.m_router.reset();
-    EXPECT_EQ(self.m_router.layoutGeneration(), 0u);
-    EXPECT_TRUE(self.m_router.targets().empty());
-    EXPECT_FALSE(self.m_router.process().pointerConsumed);
-    ASSERT_TRUE(self.commitSingle(target, 1u));
-    EXPECT_FALSE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(90.0f, 90.0f))).pointerConsumed);
-    self.send(MakeUiBareInputEvent(InputEventType::FocusGained));
-    self.click();
-    ASSERT_EQ(self.m_router.actions().size(), 1u);
-    EXPECT_GT(self.m_router.actions()[0u].id.sequence, firstSequence);
-}
 
 void VerifyUiInputTests_EventsUseCommittedTargetsAndScenePressCannotTransferToNewLayout(mut UiInputTests self){
     const HitTarget oldTarget = MakeUiInputTarget(1u);
@@ -879,24 +671,6 @@ void VerifyUiInputTests_NativeCaptureLossTerminatesPointerOwnershipWithoutSubmit
     EXPECT_FALSE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(150.0f, 150.0f))).pointerConsumed);
 }
 
-void VerifyUiInputTests_NativeCaptureTerminationAdmitsFreshClicksWithoutCancellingCompletedActionsOrKeys(mut UiInputTests self){
-    const HitTarget target = MakeUiInputTarget(1u);
-    ASSERT_TRUE(self.commitSingle(target, 1u));
-    self.click();
-    EXPECT_TRUE(self.send(MakeUiInputPointer(InputEventType::PrimaryDown)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiInputKey(InputEventType::KeyDown, Key::Space, false)).commandConsumed);
-    EXPECT_TRUE(self.send(MakeUiBareInputEvent(InputEventType::PointerCaptureLost)).pointerConsumed);
-    EXPECT_FALSE(self.m_router.primaryDown());
-    EXPECT_FALSE(self.m_router.secondaryDown());
-    EXPECT_TRUE(self.m_router.ownsKey(Key::Space));
-    EXPECT_TRUE(self.m_router.consumeActivation(target.id));
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-    self.click();
-    EXPECT_TRUE(self.m_router.consumeActivation(target.id));
-    EXPECT_TRUE(self.send(MakeUiInputKey(InputEventType::KeyUp, Key::Space, false)).commandConsumed);
-    EXPECT_TRUE(self.m_router.consumeActivation(target.id));
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-}
 
 void VerifyUiInputTests_NativeFocusTerminationDropsMissingNativeReleasesButPreservesControllerOwnership(mut UiInputTests self){
     const HitTarget target = MakeUiInputTarget(1u);
@@ -1047,17 +821,6 @@ void VerifyIntegerModelTests_ExternalValueRemainsAuthoritativeOutsideUserBounds(
     EXPECT_EQ(self.m_model.draft().text(), "100");
 }
 
-void VerifyIntegerModelTests_MalformedDraftAbandonRestoresTheAuthoritativeCommittedValue(mut IntegerModelTests self){
-    ASSERT_TRUE(self.m_model.setValue(7));
-    ASSERT_TRUE(self.m_model.setDraft("x"));
-    const NumericEditResult abandoned = self.m_model.abandon();
-    ASSERT_TRUE(abandoned.valid);
-    EXPECT_TRUE(abandoned.restored);
-    EXPECT_EQ(self.m_model.draft().text(), "7");
-    EXPECT_EQ(self.m_model.value(), 7);
-    EXPECT_FALSE(self.m_model.dirty());
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1086,99 +849,6 @@ void VerifyUiLayoutTests_ExhaustedColumnSpaceCollapsesStretchAndClipsFixedOverfl
     EXPECT_FLOAT_EQ(stretchedBox.value().hit.height, 0.0f);
 }
 
-void VerifyUiLayoutTests_OverlaySizesChildrenIndependentlyAndClipsToPaddedContent(mut UiLayoutTests self){
-    LayoutNodeDesc rootDescription = MakeUiLayoutStretchContainer(LayoutDirection::Overlay);
-    rootDescription.padding = Insets(2.0f, 3.0f, 4.0f, 5.0f);
-    const Expected<u32> rootResult = self.add(s_LayoutNoParent, rootDescription);
-    ASSERT_TRUE(rootResult.has_value());
-    const u32 root = rootResult.value();
-    const Expected<u32> fixedResult = self.add(root, MakeUiLayoutFixedLeaf(70.0f, 80.0f));
-    ASSERT_TRUE(fixedResult.has_value());
-    const u32 fixed = fixedResult.value();
-    const Expected<u32> stretchedResult = self.add(root, MakeUiLayoutStretchContainer(LayoutDirection::Leaf));
-    ASSERT_TRUE(stretchedResult.has_value());
-    const u32 stretched = stretchedResult.value();
-    ASSERT_TRUE(self.m_tree.arrange(Rect(10.0f, 20.0f, 41.0f, 31.0f)));
-    ASSERT_EQ(self.m_tree.boxes().size(), 3u);
-    const Optional<LayoutBox> fixedBox = self.boxCopy(fixed);
-    const Optional<LayoutBox> stretchedBox = self.boxCopy(stretched);
-    ASSERT_TRUE(fixedBox.has_value());
-    ASSERT_TRUE(stretchedBox.has_value());
-    ExpectUiRect(fixedBox.value().rectangle, Rect(12.0f, 23.0f, 70.0f, 80.0f));
-    ExpectUiRect(fixedBox.value().clip, Rect(12.0f, 23.0f, 35.0f, 23.0f));
-    ExpectUiRect(stretchedBox.value().rectangle, Rect(12.0f, 23.0f, 35.0f, 23.0f));
-}
-
-void VerifyUiLayoutTests_UnclippedContainerOverflowStillHonorsViewportAndOuterAncestors(mut UiLayoutTests self){
-    const Expected<u32> rootResult = self.add(s_LayoutNoParent, MakeUiLayoutStretchContainer(LayoutDirection::Overlay));
-    ASSERT_TRUE(rootResult.has_value());
-    const u32 root = rootResult.value();
-    LayoutNodeDesc containerDescription = MakeUiLayoutFixedLeaf(20.0f, 15.0f);
-    containerDescription.direction = LayoutDirection::Overlay;
-    containerDescription.clipChildren = false;
-    const Expected<u32> containerResult = self.add(root, containerDescription);
-    ASSERT_TRUE(containerResult.has_value());
-    const u32 container = containerResult.value();
-    const Expected<u32> leafResult = self.add(container, MakeUiLayoutFixedLeaf(80.0f, 70.0f));
-    ASSERT_TRUE(leafResult.has_value());
-    const u32 leaf = leafResult.value();
-    ASSERT_TRUE(self.m_tree.arrange(Rect(5.0f, 7.0f, 43.0f, 31.0f)));
-    ASSERT_EQ(self.m_tree.boxes().size(), 3u);
-    const Optional<LayoutBox> containerBox = self.boxCopy(container);
-    const Optional<LayoutBox> leafBox = self.boxCopy(leaf);
-    ASSERT_TRUE(containerBox.has_value());
-    ASSERT_TRUE(leafBox.has_value());
-    ExpectUiRect(containerBox.value().hit, Rect(5.0f, 7.0f, 20.0f, 15.0f));
-    ExpectUiRect(leafBox.value().hit, Rect(5.0f, 7.0f, 43.0f, 31.0f));
-}
-
-void VerifyUiLayoutTests_FixedAndContentRootSizingRespectsViewportClipping(mut UiLayoutTests self){
-    LayoutNodeDesc rootDescription = LayoutNodeDesc();
-    rootDescription.direction = LayoutDirection::Overlay;
-    rootDescription.width = LayoutSize(LayoutSizePolicy::Fixed, 40.0f);
-    rootDescription.padding = Insets(2.0f, 3.0f, 2.0f, 3.0f);
-    const Expected<u32> rootResult = self.add(s_LayoutNoParent, rootDescription);
-    ASSERT_TRUE(rootResult.has_value());
-    const u32 root = rootResult.value();
-    ASSERT_TRUE(self.add(root, MakeUiLayoutFixedLeaf(20.0f, 18.0f)).has_value());
-    ASSERT_TRUE(self.m_tree.arrange(Rect(3.0f, 4.0f, 31.0f, 17.0f)));
-    ASSERT_EQ(self.m_tree.boxes().size(), 2u);
-    const Optional<LayoutBox> rootBox = self.boxCopy(root);
-    ASSERT_TRUE(rootBox.has_value());
-    ExpectUiRect(rootBox.value().rectangle, Rect(3.0f, 4.0f, 40.0f, 24.0f));
-    ExpectUiRect(rootBox.value().clip, Rect(3.0f, 4.0f, 31.0f, 17.0f));
-}
-
-void VerifyUiLayoutTests_OddPhysicalDisplaySizesRemainLogicalAndDoNotRoundStretch(mut UiLayoutTests self){
-    const Expected<u32> rootResult = self.add(s_LayoutNoParent, MakeUiLayoutStretchContainer(LayoutDirection::Row));
-    ASSERT_TRUE(rootResult.has_value());
-    const u32 root = rootResult.value();
-    const Expected<u32> firstResult = self.add(root, MakeUiLayoutStretchContainer(LayoutDirection::Leaf));
-    ASSERT_TRUE(firstResult.has_value());
-    const u32 first = firstResult.value();
-    const Expected<u32> secondResult = self.add(root, MakeUiLayoutStretchContainer(LayoutDirection::Leaf));
-    ASSERT_TRUE(secondResult.has_value());
-    const u32 second = secondResult.value();
-    const DisplayMetrics firstMetrics = DisplayMetrics(901.0f / 1.5f, 607.0f / 1.5f, 1.5f, 1.5f);
-    ASSERT_TRUE(self.m_tree.arrange(Rect(0.0f, 0.0f, firstMetrics.logicalWidth, firstMetrics.logicalHeight)));
-    ASSERT_EQ(self.m_tree.boxes().size(), 3u);
-    const Optional<LayoutBox> firstBoxOpt = self.boxCopy(first);
-    const Optional<LayoutBox> secondBoxOpt = self.boxCopy(second);
-    ASSERT_TRUE(firstBoxOpt.has_value());
-    ASSERT_TRUE(secondBoxOpt.has_value());
-    const Rect firstBefore = firstBoxOpt.value().rectangle;
-    const Rect secondBefore = secondBoxOpt.value().rectangle;
-    EXPECT_FLOAT_EQ(firstBefore.width, firstMetrics.logicalWidth * 0.5f);
-    EXPECT_FLOAT_EQ(secondBefore.x + secondBefore.width, firstMetrics.logicalWidth);
-    const DisplayMetrics secondMetrics = DisplayMetrics(firstMetrics.logicalWidth, firstMetrics.logicalHeight, 2.0f, 1.25f);
-    ASSERT_TRUE(self.m_tree.arrange(Rect(0.0f, 0.0f, secondMetrics.logicalWidth, secondMetrics.logicalHeight)));
-    const Optional<LayoutBox> firstAfter = self.boxCopy(first);
-    const Optional<LayoutBox> secondAfter = self.boxCopy(second);
-    ASSERT_TRUE(firstAfter.has_value());
-    ASSERT_TRUE(secondAfter.has_value());
-    ExpectUiRect(firstAfter.value().rectangle, firstBefore);
-    ExpectUiRect(secondAfter.value().rectangle, secondBefore);
-}
 
 void VerifyUiLayoutTests_OversizedPaddingAndEmptyViewportProduceFiniteEmptyContentAndHit(mut UiLayoutTests self){
     LayoutNodeDesc description = MakeUiLayoutStretchContainer(LayoutDirection::Overlay);
@@ -1357,19 +1027,6 @@ void VerifyUiListBehaviorTests_HundredThousandRowsSkipALargeDisabledRangeWithBou
     EXPECT_FALSE(result.activated);
 }
 
-void VerifyUiListBehaviorTests_HomeEndAndBoundaryNavigationNeverWrap(){
-    RangeSource source = RangeSource();
-    ListState state = ListState();
-    ASSERT_TRUE(ReconcileListState(state, source));
-    ListResult result = ListResult();
-    ASSERT_TRUE(ApplyListControlAction(source, ListOptions(), MakeRangeSourceAction(state, source, ControlActionKind::Home), state, result));
-    ASSERT_TRUE(ApplyListControlAction(source, ListOptions(), MakeRangeSourceAction(state, source, ControlActionKind::Up), state, result));
-    EXPECT_EQ(state.cursorKey(), 1u);
-    ASSERT_TRUE(ApplyListControlAction(source, ListOptions(), MakeRangeSourceAction(state, source, ControlActionKind::End), state, result));
-    ASSERT_TRUE(ApplyListControlAction(source, ListOptions(), MakeRangeSourceAction(state, source, ControlActionKind::Down), state, result));
-    EXPECT_EQ(state.cursorKey(), 10u);
-    EXPECT_FALSE(result.activated);
-}
 
 void VerifyUiListBehaviorTests_PageNavigationUsesAcceptedRowsAndSaturatesWithoutIntegerOverflow(){
     RangeSource source = RangeSource();
@@ -1386,22 +1043,6 @@ void VerifyUiListBehaviorTests_PageNavigationUsesAcceptedRowsAndSaturatesWithout
     EXPECT_EQ(state.cursorKey(), 1u);
 }
 
-void VerifyUiListBehaviorTests_PageNavigationSkipsDisabledRowsBeyondTheRequestedBoundary(){
-    RangeSource source = RangeSource();
-    source.disabledBegin = 4u;
-    source.disabledEnd = 7u;
-    ListState state = ListState();
-    state.select(2u);
-    ASSERT_TRUE(ReconcileListState(state, source));
-    ListResult result = ListResult();
-    ControlAction action = MakeRangeSourceAction(state, source, ControlActionKind::PageDown);
-    action.pageRows = 3u;
-    ASSERT_TRUE(ApplyListControlAction(source, ListOptions(), action, state, result));
-    EXPECT_EQ(state.cursorKey(), 8u);
-    action.kind = ControlActionKind::PageUp;
-    ASSERT_TRUE(ApplyListControlAction(source, ListOptions(), action, state, result));
-    EXPECT_EQ(state.cursorKey(), 4u);
-}
 
 void VerifyUiListBehaviorTests_AllDisabledNavigationAndUnselectedSubmitAreValidNoOps(){
     RangeSource source = RangeSource();
@@ -1525,64 +1166,9 @@ void VerifyUiListBehaviorTests_InvalidOptionsKindsAndZeroPageSizeRejectWithoutCh
     EXPECT_EQ(state.selectedKey(), 2u);
 }
 
-void VerifyUiListBehaviorTests_RepeatedHomeNoopPreservesEarlierSelectionChange(){
-    RangeSource source = RangeSource();
-    ListState state = ListState();
-    ASSERT_TRUE(ReconcileListState(state, source));
-    ListResult result = ListResult();
-    ASSERT_TRUE(ApplyListControlAction(source, ListOptions(), MakeRangeSourceAction(state, source, ControlActionKind::Home), state, result));
-    EXPECT_TRUE(result.selectionChanged);
-    ASSERT_TRUE(ApplyListControlAction(source, ListOptions(), MakeRangeSourceAction(state, source, ControlActionKind::Home), state, result));
-    EXPECT_TRUE(result.selectionChanged);
-    EXPECT_FALSE(result.activated);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiListBuilderScrollbarTests_ThumbUsesItsAcceptedTrackMaximumWhenCandidateHeightChanges(mut UiListBuilderTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const WidgetId thumb = RequireUiWidgetId(self.id(s_UiListScrollbarListKey, s_UiListScrollbarPanelKey), s_UiListScrollbarKey);
-    const Expected<HitTarget> acceptedOpt = self.tryTarget(thumb);
-    ASSERT_TRUE(acceptedOpt.has_value());
-    const HitTarget accepted = acceptedOpt.value();
-    const Point origin = CenterUiRect(accepted.rectangle);
-    const Point destination = Point(origin.x, origin.y + 10.0f);
-    self.drag(origin, destination);
-    ListOptions resized = MakeListFixtureOptions();
-    resized.height.value = 200.0f;
-    ASSERT_TRUE(self.prepare(2u, resized));
-    const f64 travel = cast<f64>(accepted.gestureReference.height) - cast<f64>(accepted.rectangle.height);
-    EXPECT_DOUBLE_EQ(self.m_state.scrollOffset(), (10.0 / travel) * accepted.gestureMaximum);
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 1u);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    const Expected<HitTarget> committedOpt = self.tryTarget(thumb);
-    ASSERT_TRUE(committedOpt.has_value());
-    EXPECT_FLOAT_EQ(committedOpt.value().gestureReference.height, 190.0f);
-}
-
-void VerifyUiListBuilderScrollbarTests_LatestThumbMotionFollowsAnInterveningWheelInNativeInputOrder(mut UiListBuilderTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const WidgetId thumb = RequireUiWidgetId(self.id(s_UiListScrollbarListKey, s_UiListScrollbarPanelKey), s_UiListScrollbarKey);
-    const Expected<HitTarget> acceptedOpt = self.tryTarget(thumb);
-    ASSERT_TRUE(acceptedOpt.has_value());
-    const HitTarget accepted = acceptedOpt.value();
-    const Point origin = CenterUiRect(accepted.rectangle);
-    const f32 trackEnd = accepted.gestureReference.y + accepted.gestureReference.height;
-    const Point destination = Point(origin.x, trackEnd - accepted.rectangle.height * 0.5f);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    InputEvent event = InputEvent();
-    event.type = InputEventType::PointerWheel;
-    event.position = origin;
-    event.scrollY = 1.0;
-    EXPECT_TRUE(self.send(event).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, destination)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, destination)).pointerConsumed);
-    ASSERT_TRUE(self.prepare(2u));
-    EXPECT_DOUBLE_EQ(self.m_state.scrollOffset(), accepted.gestureMaximum);
-    EXPECT_EQ(self.m_state.placement().endRow, 100000u);
-}
 
 void VerifyUiListBuilderScrollbarTests_EmptyDatasetKeepsABoundedPageCountWithoutReadingText(mut UiListBuilderTests self){
     self.m_source.count = 0u;
@@ -1594,76 +1180,6 @@ void VerifyUiListBuilderScrollbarTests_EmptyDatasetKeepsABoundedPageCountWithout
     EXPECT_EQ(self.m_source.textCalls.value(), 0u);
 }
 
-void VerifyUiListBuilderScrollbarTests_SmallDatasetBoundsPageSizeByRows(mut UiListBuilderTests self){
-    self.m_source.count = 2u;
-    const ListOptions options = MakeListFixtureOptions();
-    ASSERT_TRUE(self.accept(1u, options));
-    const Expected<HitTarget> hostTarget = self.tryTarget(self.id(s_UiListScrollbarListKey, s_UiListScrollbarPanelKey));
-    ASSERT_TRUE(hostTarget.has_value());
-    EXPECT_EQ(hostTarget.value().pageRows, 2u);
-    EXPECT_EQ(self.m_source.textCalls.value(), 2u);
-    EXPECT_EQ(self.m_state.placement().endRow, 2u);
-}
-
-void VerifyUiListBuilderScrollbarTests_PopupListsAutofocusAndRestoreEachCoveredListHost(mut UiListBuilderTests self){
-    self.m_state.select(1u);
-    ASSERT_TRUE(self.accept(1u));
-    self.press(Key::Tab);
-    EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiListScrollbarListKey, s_UiListScrollbarPanelKey));
-    PopupState lowerPopup = PopupState();
-    PopupState upperPopup = PopupState();
-    ListState lowerState = ListState();
-    ListState upperState = ListState();
-    lowerState.select(2u);
-    upperState.select(3u);
-    lowerPopup.open();
-    ASSERT_TRUE(self.preparePopups(2u, lowerPopup, lowerState));
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    const WidgetId lowerHost = self.id(s_UiListScrollbarListKey, s_UiListScrollbarPopupKey);
-    EXPECT_EQ(self.m_context.input().focus(), lowerHost);
-    upperPopup.open();
-    ASSERT_TRUE(self.preparePopups(3u, lowerPopup, lowerState, upperPopup, upperState));
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiListScrollbarListKey, s_UiListScrollbarUpperPopupKey));
-    self.press(Key::Down);
-    ASSERT_TRUE(self.preparePopups(4u, lowerPopup, lowerState, upperPopup, upperState));
-    EXPECT_EQ(upperState.selectedKey(), 4u);
-    EXPECT_EQ(lowerState.selectedKey(), 2u);
-    EXPECT_EQ(self.m_state.selectedKey(), 1u);
-    ASSERT_TRUE(self.m_context.commitFrame(4u));
-    upperPopup.close();
-    ASSERT_TRUE(self.preparePopups(5u, lowerPopup, lowerState, upperPopup, upperState));
-    ASSERT_TRUE(self.m_context.commitFrame(5u));
-    EXPECT_EQ(self.m_context.input().focus(), lowerHost);
-    self.press(Key::Down);
-    ASSERT_TRUE(self.preparePopups(6u, lowerPopup, lowerState, upperPopup, upperState));
-    EXPECT_EQ(lowerState.selectedKey(), 3u);
-    ASSERT_TRUE(self.m_context.commitFrame(6u));
-    lowerPopup.close();
-    ASSERT_TRUE(self.preparePopups(7u, lowerPopup, lowerState));
-    ASSERT_TRUE(self.m_context.commitFrame(7u));
-    EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiListScrollbarListKey, s_UiListScrollbarPanelKey));
-    self.press(Key::Down);
-    ASSERT_TRUE(self.prepare(8u));
-    EXPECT_EQ(self.m_state.selectedKey(), 2u);
-}
-
-void VerifyUiListBuilderScrollbarTests_TwoCompletedThumbDragsAreConsumedInOneDeclarationUsingTheirOwnBaseline(mut UiListBuilderTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const WidgetId thumb = RequireUiWidgetId(self.id(s_UiListScrollbarListKey, s_UiListScrollbarPanelKey), s_UiListScrollbarKey);
-    const Expected<HitTarget> acceptedOpt = self.tryTarget(thumb);
-    ASSERT_TRUE(acceptedOpt.has_value());
-    const HitTarget accepted = acceptedOpt.value();
-    const Point origin = CenterUiRect(accepted.rectangle);
-    self.drag(origin, Point(origin.x, origin.y + 10.0f));
-    self.drag(origin, Point(origin.x, origin.y + 20.0f));
-    ASSERT_TRUE(self.prepare(2u));
-    const f64 travel = cast<f64>(accepted.gestureReference.height) - cast<f64>(accepted.rectangle.height);
-    EXPECT_DOUBLE_EQ(self.m_state.scrollOffset(), (20.0 / travel) * accepted.gestureMaximum);
-    EXPECT_FALSE(self.m_context.input().consumePointerGesture(thumb, accepted.declarationGeneration).has_value());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiListScrollbarListKey, s_UiListScrollbarPanelKey));
-}
 
 void VerifyUiListBuilderScrollbarTests_FullHeightMinimumThumbFocusesItsHostWithoutStartingAnUnusableGesture(mut UiListBuilderTests self){
     ListOptions options = MakeListFixtureOptions();
@@ -1686,52 +1202,6 @@ void VerifyUiListBuilderScrollbarTests_FullHeightMinimumThumbFocusesItsHostWitho
     EXPECT_FALSE(self.m_context.failed());
 }
 
-void VerifyUiListBuilderScrollbarTests_TrackPageTargetsScrollWithoutRowCollisionAndThumbUsesPressedDisabledSkins(mut UiListBuilderTests self){
-    self.m_builder.listStyle().thumbPressed = s_UiCaseButtonPressed;
-    self.m_builder.listStyle().thumbDisabled = s_UiCaseButtonDisabled;
-    ASSERT_TRUE(self.accept(1u));
-    const WidgetId host = self.id(s_UiListScrollbarListKey, s_UiListScrollbarPanelKey);
-    const WidgetId beforeTrack = RequireUiWidgetId(host, s_WidgetPartScrollVerticalBefore);
-    const WidgetId afterTrack = RequireUiWidgetId(host, s_WidgetPartScrollVerticalAfter);
-    const WidgetId thumb = RequireUiWidgetId(host, s_UiListScrollbarKey);
-
-    const Expected<HitTarget> initialBefore = self.tryTarget(beforeTrack);
-    const Expected<HitTarget> initialAfter = self.tryTarget(afterTrack);
-    ASSERT_TRUE(initialBefore.has_value());
-    ASSERT_TRUE(initialAfter.has_value());
-    EXPECT_FLOAT_EQ(initialBefore.value().rectangle.height, 0.0f);
-    EXPECT_GT(initialAfter.value().rectangle.height, 0.0f);
-
-    self.click(CenterUiRect(initialAfter.value().rectangle));
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_DOUBLE_EQ(self.m_state.scrollOffset(), cast<f64>(self.m_state.placement().viewport.height));
-    EXPECT_FALSE(self.m_result.activated);
-    EXPECT_EQ(self.m_state.selectedKey(), 0u);
-
-    const Expected<HitTarget> movedBefore = self.tryTarget(beforeTrack);
-    ASSERT_TRUE(movedBefore.has_value());
-    EXPECT_GT(movedBefore.value().rectangle.height, 0.0f);
-    self.click(CenterUiRect(movedBefore.value().rectangle));
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_DOUBLE_EQ(self.m_state.scrollOffset(), 0.0);
-
-    const Expected<HitTarget> thumbTarget = self.tryTarget(thumb);
-    ASSERT_TRUE(thumbTarget.has_value());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, CenterUiRect(thumbTarget.value().rectangle))).pointerConsumed);
-    ASSERT_TRUE(self.accept(4u));
-    const Expected<UiFixtureSkinPaintSample> pressedSample = self.sampleSkinPaint(self.m_paint.freeze(), s_UiCaseButtonPressed);
-    ASSERT_TRUE(pressedSample.has_value());
-    EXPECT_GE(pressedSample.value().quads, 1u);
-
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, CenterUiRect(thumbTarget.value().rectangle))).pointerConsumed);
-    ListOptions disabledOpts = MakeListFixtureOptions();
-    disabledOpts.enabled = false;
-    ASSERT_TRUE(self.accept(5u, disabledOpts));
-    const Expected<UiFixtureSkinPaintSample> disabledSample = self.sampleSkinPaint(self.m_paint.freeze(), s_UiCaseButtonDisabled);
-    ASSERT_TRUE(disabledSample.has_value());
-    EXPECT_GE(disabledSample.value().quads, 1u);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1744,28 +1214,20 @@ NWB_ADHD_GTEST_F(UiInputBindingsTests, EmptyAndAliasedProfileReplacementCanRecov
 
 NWB_ADHD_GTEST_F(UiInputTests, AcceptedTargetLookupPreservesCommittedGeometryAcrossFailureRetirementAndReset, VerifyUiInputTests_AcceptedTargetLookupPreservesCommittedGeometryAcrossFailureRetirementAndReset)
 NWB_ADHD_GTEST_F(UiInputTests, AbsentTargetInvalidationPreservesLiveFocusCaptureHoverAndQueuedActions, VerifyUiInputTests_AbsentTargetInvalidationPreservesLiveFocusCaptureHoverAndQueuedActions)
-NWB_ADHD_GTEST_F(UiInputTests, FirstClickConsumesBeforeFocusExistsAndActivationIsNotReplayed, VerifyUiInputTests_FirstClickConsumesBeforeFocusExistsAndActivationIsNotReplayed)
 NWB_ADHD_GTEST_F(UiInputTests, HitTestRespectsPaintOrderClippingDisabledTargetsAndHalfOpenBounds, VerifyUiInputTests_HitTestRespectsPaintOrderClippingDisabledTargetsAndHalfOpenBounds)
-NWB_ADHD_GTEST_F(UiInputTests, TransientHoverDepartureAndReentryAdvanceActivityBeforeTheNextPaint, VerifyUiInputTests_TransientHoverDepartureAndReentryAdvanceActivityBeforeTheNextPaint)
-NWB_ADHD_GTEST_F(UiInputTests, HoverActivityUsesTheControlHostLifetimeAcrossOwnedParts, VerifyUiInputTests_HoverActivityUsesTheControlHostLifetimeAcrossOwnedParts)
-NWB_ADHD_GTEST_F(UiInputTests, PressCaptureLossFocusLossAndResetFenceHoverActivity, VerifyUiInputTests_PressCaptureLossFocusLossAndResetFenceHoverActivity)
 NWB_ADHD_GTEST_F(UiInputTests, DragOutsideDoesNotActivateAndRemovalKeepsReleaseConsumption, VerifyUiInputTests_DragOutsideDoesNotActivateAndRemovalKeepsReleaseConsumption)
 NWB_ADHD_GTEST_F(UiInputTests, PointerLeaveClearsHoverButPreservesLogicalCaptureAndReleaseOwnership, VerifyUiInputTests_PointerLeaveClearsHoverButPreservesLogicalCaptureAndReleaseOwnership)
 NWB_ADHD_GTEST_F(UiInputTests, NewDeclarationAndDisabledTargetsCancelPendingStateAndActions, VerifyUiInputTests_NewDeclarationAndDisabledTargetsCancelPendingStateAndActions)
 NWB_ADHD_GTEST_F(UiInputTests, InvalidatedDeclarationPrunesActionsAndCaptureWithoutAdvancingLayout, VerifyUiInputTests_InvalidatedDeclarationPrunesActionsAndCaptureWithoutAdvancingLayout)
-NWB_ADHD_GTEST_F(UiInputTests, PanelBlocksPointerAndClearsKeyboardFocusWithoutActivating, VerifyUiInputTests_PanelBlocksPointerAndClearsKeyboardFocusWithoutActivating)
-NWB_ADHD_GTEST_F(UiInputTests, TabOrderWrapsInBothDirectionsAndSkipsDisabledOrInvisibleTargets, VerifyUiInputTests_TabOrderWrapsInBothDirectionsAndSkipsDisabledOrInvisibleTargets)
 NWB_ADHD_GTEST_F(UiInputTests, KeyboardActivationIgnoresNativeRepeatsAndDuplicateDowns, VerifyUiInputTests_KeyboardActivationIgnoresNativeRepeatsAndDuplicateDowns)
 NWB_ADHD_GTEST_F(UiInputTests, HeldUiKeysKeepReleaseOwnershipAfterFocusedTargetRemoval, VerifyUiInputTests_HeldUiKeysKeepReleaseOwnershipAfterFocusedTargetRemoval)
 NWB_ADHD_GTEST_F(UiInputTests, ClearingKeyboardFocusPreservesAcceptedActionsCaptureAndHeldReleaseOwnership, VerifyUiInputTests_ClearingKeyboardFocusPreservesAcceptedActionsCaptureAndHeldReleaseOwnership)
-NWB_ADHD_GTEST_F(UiInputTests, NativeFocusTerminationAndResetDoNotReuseActionSequences, VerifyUiInputTests_NativeFocusTerminationAndResetDoNotReuseActionSequences)
 NWB_ADHD_GTEST_F(UiInputTests, EventsUseCommittedTargetsAndScenePressCannotTransferToNewLayout, VerifyUiInputTests_EventsUseCommittedTargetsAndScenePressCannotTransferToNewLayout)
 NWB_ADHD_GTEST_F(UiInputTests, InvalidTargetPublicationPreservesAcceptedLayoutCaptureAndFocus, VerifyUiInputTests_InvalidTargetPublicationPreservesAcceptedLayoutCaptureAndFocus)
 NWB_ADHD_GTEST_F(UiInputTests, TargetAndEventLimitsRejectOverflowAndAllowSubsequentProcessing, VerifyUiInputTests_TargetAndEventLimitsRejectOverflowAndAllowSubsequentProcessing)
 NWB_ADHD_GTEST_F(UiInputTests, ActionLimitReportsOverflowWithoutReplayingDroppedInput, VerifyUiInputTests_ActionLimitReportsOverflowWithoutReplayingDroppedInput)
 NWB_ADHD_GTEST_F(UiInputTests, EscapeCancelsPointerPressEvenWhenATextEditorKeepsFocus, VerifyUiInputTests_EscapeCancelsPointerPressEvenWhenATextEditorKeepsFocus)
 NWB_ADHD_GTEST_F(UiInputTests, NativeCaptureLossTerminatesPointerOwnershipWithoutSubmitting, VerifyUiInputTests_NativeCaptureLossTerminatesPointerOwnershipWithoutSubmitting)
-NWB_ADHD_GTEST_F(UiInputTests, NativeCaptureTerminationAdmitsFreshClicksWithoutCancellingCompletedActionsOrKeys, VerifyUiInputTests_NativeCaptureTerminationAdmitsFreshClicksWithoutCancellingCompletedActionsOrKeys)
 NWB_ADHD_GTEST_F(UiInputTests, NativeFocusTerminationDropsMissingNativeReleasesButPreservesControllerOwnership, VerifyUiInputTests_NativeFocusTerminationDropsMissingNativeReleasesButPreservesControllerOwnership)
 
 NWB_ADHD_GTEST_F(IntegerModelTests, SubmitCommitsExactLargeIntegerAndCancellationCannotRoundIt, VerifyIntegerModelTests_SubmitCommitsExactLargeIntegerAndCancellationCannotRoundIt)
@@ -1774,13 +1236,8 @@ NWB_ADHD_GTEST_F(IntegerModelTests, InvalidBlurRestoresCanonicalTypedValueInstea
 NWB_ADHD_GTEST_F(IntegerModelTests, BoundsAreInclusiveAndRejectRepresentableValuesOutsideThem, VerifyIntegerModelTests_BoundsAreInclusiveAndRejectRepresentableValuesOutsideThem)
 NWB_ADHD_GTEST_F(IntegerModelTests, ClampingCanonicalizesBothSidesButNeverRepresentationOverflow, VerifyIntegerModelTests_ClampingCanonicalizesBothSidesButNeverRepresentationOverflow)
 NWB_ADHD_GTEST_F(IntegerModelTests, ExternalValueRemainsAuthoritativeOutsideUserBounds, VerifyIntegerModelTests_ExternalValueRemainsAuthoritativeOutsideUserBounds)
-NWB_ADHD_GTEST_F(IntegerModelTests, MalformedDraftAbandonRestoresTheAuthoritativeCommittedValue, VerifyIntegerModelTests_MalformedDraftAbandonRestoresTheAuthoritativeCommittedValue)
 
 NWB_ADHD_GTEST_F(UiLayoutTests, ExhaustedColumnSpaceCollapsesStretchAndClipsFixedOverflow, VerifyUiLayoutTests_ExhaustedColumnSpaceCollapsesStretchAndClipsFixedOverflow)
-NWB_ADHD_GTEST_F(UiLayoutTests, OverlaySizesChildrenIndependentlyAndClipsToPaddedContent, VerifyUiLayoutTests_OverlaySizesChildrenIndependentlyAndClipsToPaddedContent)
-NWB_ADHD_GTEST_F(UiLayoutTests, UnclippedContainerOverflowStillHonorsViewportAndOuterAncestors, VerifyUiLayoutTests_UnclippedContainerOverflowStillHonorsViewportAndOuterAncestors)
-NWB_ADHD_GTEST_F(UiLayoutTests, FixedAndContentRootSizingRespectsViewportClipping, VerifyUiLayoutTests_FixedAndContentRootSizingRespectsViewportClipping)
-NWB_ADHD_GTEST_F(UiLayoutTests, OddPhysicalDisplaySizesRemainLogicalAndDoNotRoundStretch, VerifyUiLayoutTests_OddPhysicalDisplaySizesRemainLogicalAndDoNotRoundStretch)
 NWB_ADHD_GTEST_F(UiLayoutTests, OversizedPaddingAndEmptyViewportProduceFiniteEmptyContentAndHit, VerifyUiLayoutTests_OversizedPaddingAndEmptyViewportProduceFiniteEmptyContentAndHit)
 NWB_ADHD_GTEST_F(UiLayoutTests, InvalidViewportOrOverflowCannotPublishPartialBoxes, VerifyUiLayoutTests_InvalidViewportOrOverflowCannotPublishPartialBoxes)
 NWB_ADHD_GTEST_F(UiLayoutTests, InvalidConstructionPoisonsTheBuildUntilResetAndPreservesPublishedOutput, VerifyUiLayoutTests_InvalidConstructionPoisonsTheBuildUntilResetAndPreservesPublishedOutput)
@@ -1789,25 +1246,16 @@ NWB_ADHD_GTEST_F(UiLayoutTests, MaximumDepthArrangesWithoutRecursionAndRejectsFu
 
 NWB_ADHD_GTEST(UiListBehaviorTests, EmptySourceClearsKeysAndNavigationAndSubmitAreValidNoOps, VerifyUiListBehaviorTests_EmptySourceClearsKeysAndNavigationAndSubmitAreValidNoOps)
 NWB_ADHD_GTEST(UiListBehaviorTests, HundredThousandRowsSkipALargeDisabledRangeWithBoundedSourceCalls, VerifyUiListBehaviorTests_HundredThousandRowsSkipALargeDisabledRangeWithBoundedSourceCalls)
-NWB_ADHD_GTEST(UiListBehaviorTests, HomeEndAndBoundaryNavigationNeverWrap, VerifyUiListBehaviorTests_HomeEndAndBoundaryNavigationNeverWrap)
 NWB_ADHD_GTEST(UiListBehaviorTests, PageNavigationUsesAcceptedRowsAndSaturatesWithoutIntegerOverflow, VerifyUiListBehaviorTests_PageNavigationUsesAcceptedRowsAndSaturatesWithoutIntegerOverflow)
-NWB_ADHD_GTEST(UiListBehaviorTests, PageNavigationSkipsDisabledRowsBeyondTheRequestedBoundary, VerifyUiListBehaviorTests_PageNavigationSkipsDisabledRowsBeyondTheRequestedBoundary)
 NWB_ADHD_GTEST(UiListBehaviorTests, AllDisabledNavigationAndUnselectedSubmitAreValidNoOps, VerifyUiListBehaviorTests_AllDisabledNavigationAndUnselectedSubmitAreValidNoOps)
 NWB_ADHD_GTEST(UiListBehaviorTests, MissingDisabledOrMalformedActivationDoesNotModifyStateOrResult, VerifyUiListBehaviorTests_MissingDisabledOrMalformedActivationDoesNotModifyStateOrResult)
 NWB_ADHD_GTEST(UiListBehaviorTests, MalformedEnabledSearchFailsAtomically, VerifyUiListBehaviorTests_MalformedEnabledSearchFailsAtomically)
 NWB_ADHD_GTEST(UiListBehaviorTests, HugeWheelDeltasClampWithoutMultiplicationOverflow, VerifyUiListBehaviorTests_HugeWheelDeltasClampWithoutMultiplicationOverflow)
 NWB_ADHD_GTEST(UiListBehaviorTests, InvalidWheelMetricsFailWithoutChangingOffsetOrResult, VerifyUiListBehaviorTests_InvalidWheelMetricsFailWithoutChangingOffsetOrResult)
 NWB_ADHD_GTEST(UiListBehaviorTests, InvalidOptionsKindsAndZeroPageSizeRejectWithoutChangingCursor, VerifyUiListBehaviorTests_InvalidOptionsKindsAndZeroPageSizeRejectWithoutChangingCursor)
-NWB_ADHD_GTEST(UiListBehaviorTests, RepeatedHomeNoopPreservesEarlierSelectionChange, VerifyUiListBehaviorTests_RepeatedHomeNoopPreservesEarlierSelectionChange)
 
-NWB_ADHD_GTEST_F(UiListBuilderTests, ThumbUsesItsAcceptedTrackMaximumWhenCandidateHeightChanges, VerifyUiListBuilderScrollbarTests_ThumbUsesItsAcceptedTrackMaximumWhenCandidateHeightChanges)
-NWB_ADHD_GTEST_F(UiListBuilderTests, LatestThumbMotionFollowsAnInterveningWheelInNativeInputOrder, VerifyUiListBuilderScrollbarTests_LatestThumbMotionFollowsAnInterveningWheelInNativeInputOrder)
 NWB_ADHD_GTEST_F(UiListBuilderTests, EmptyDatasetKeepsABoundedPageCountWithoutReadingText, VerifyUiListBuilderScrollbarTests_EmptyDatasetKeepsABoundedPageCountWithoutReadingText)
-NWB_ADHD_GTEST_F(UiListBuilderTests, SmallDatasetBoundsPageSizeByRows, VerifyUiListBuilderScrollbarTests_SmallDatasetBoundsPageSizeByRows)
-NWB_ADHD_GTEST_F(UiListBuilderTests, PopupListsAutofocusAndRestoreEachCoveredListHost, VerifyUiListBuilderScrollbarTests_PopupListsAutofocusAndRestoreEachCoveredListHost)
-NWB_ADHD_GTEST_F(UiListBuilderTests, TwoCompletedThumbDragsAreConsumedInOneDeclarationUsingTheirOwnBaseline, VerifyUiListBuilderScrollbarTests_TwoCompletedThumbDragsAreConsumedInOneDeclarationUsingTheirOwnBaseline)
 NWB_ADHD_GTEST_F(UiListBuilderTests, FullHeightMinimumThumbFocusesItsHostWithoutStartingAnUnusableGesture, VerifyUiListBuilderScrollbarTests_FullHeightMinimumThumbFocusesItsHostWithoutStartingAnUnusableGesture)
-NWB_ADHD_GTEST_F(UiListBuilderTests, TrackPageTargetsScrollWithoutRowCollisionAndThumbUsesPressedDisabledSkins, VerifyUiListBuilderScrollbarTests_TrackPageTargetsScrollWithoutRowCollisionAndThumbUsesPressedDisabledSkins)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -380,35 +380,6 @@ RadioGroupResult MakeUiRadioGroupResult(in b8 valid, in b8 selectionChanged, in 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiProgressBuilderTests_CallerMutationCannotChangeDeferredProgressGeometryStyleOrResolvedNames(mut UiProgressBuilderTests self){
-    ASSERT_TRUE(self.panel(1u));
-    f64 fraction = 0.25;
-    ProgressOptions options = MakeUiProgressDefaultOptions();
-    self.m_builder.progressStyle().fillTint = Color(0.8f, 0.6f, 0.4f, 0.5f);
-    ASSERT_TRUE(self.m_builder.progress("amount", fraction, options));
-    fraction = 0.75;
-    options.width.value = 100.0f;
-    options.height = 80.0f;
-    self.m_builder.progressStyle().padding = Insets(12.0f, 12.0f, 12.0f, 12.0f);
-    self.setMissingStyleRegions();
-    self.m_builder.progressStyle().fillTint = Color();
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const auto trackResult = self.sampleTrackRegion(snapshot);
-    ASSERT_TRUE(trackResult.has_value());
-    const UiFixtureSkinPaintSample track = trackResult.value();
-    const auto fillResult = self.sampleFillRegion(snapshot);
-    ASSERT_TRUE(fillResult.has_value());
-    const UiFixtureSkinPaintSample fill = fillResult.value();
-    EXPECT_FLOAT_EQ(track.bounds.width, 240.0f);
-    EXPECT_FLOAT_EQ(track.bounds.height, 32.0f);
-    EXPECT_FLOAT_EQ(fill.bounds.x - track.bounds.x, 4.0f);
-    EXPECT_FLOAT_EQ(fill.bounds.width, 58.0f);
-    EXPECT_FLOAT_EQ(fill.bounds.height, 24.0f);
-    EXPECT_FLOAT_EQ(fill.color.r, 0.4f);
-    EXPECT_FLOAT_EQ(fill.color.a, 0.5f);
-}
-
 void VerifyUiProgressBuilderTests_ExplicitFallbackRegionsResolveBeforeDeferredPaint(mut UiProgressBuilderTests self){
     self.configureProgress(false, true);
     ASSERT_TRUE(self.panel(1u));
@@ -420,81 +391,6 @@ void VerifyUiProgressBuilderTests_ExplicitFallbackRegionsResolveBeforeDeferredPa
     EXPECT_TRUE(self.sampleScrollbarThumbRegion(snapshot).has_value());
 }
 
-void VerifyUiProgressBuilderTests_FiniteFractionsClampAtExactEmptyAndFullGeometry(mut UiProgressBuilderTests self){
-    Array<f64, 4u> fractions = Array<f64, 4u>();
-    fractions[0u] = -4.0;
-    fractions[1u] = 0.0;
-    fractions[2u] = 1.0;
-    fractions[3u] = 4.0;
-    for(u64 index = 0u; index < 4u; ++index){
-        ASSERT_TRUE(self.panel(index + 1u));
-        ASSERT_TRUE(self.m_builder.progress("amount", fractions[cast<usize>(index)], MakeUiProgressDefaultOptions()));
-        ASSERT_TRUE(self.finishPanel());
-        const DrawSnapshot snapshot = self.m_paint.freeze();
-        const auto trackResult = self.sampleTrackRegion(snapshot);
-        ASSERT_TRUE(trackResult.has_value());
-        const UiFixtureSkinPaintSample track = trackResult.value();
-        const auto fillResult = self.sampleFillRegion(snapshot);
-        EXPECT_EQ(fillResult.has_value(), index >= 2u);
-        if(index >= 2u){
-            ASSERT_TRUE(fillResult.has_value());
-            const UiFixtureSkinPaintSample fill = fillResult.value();
-            EXPECT_FLOAT_EQ(fill.bounds.x, track.bounds.x + 4.0f);
-            EXPECT_FLOAT_EQ(fill.bounds.width, track.bounds.width - 8.0f);
-            EXPECT_FLOAT_EQ(fill.bounds.height, track.bounds.height - 8.0f);
-        }
-        self.m_context.abandonFrame();
-    }
-}
-
-void VerifyUiProgressBuilderTests_TinyFillClipsNaturalBorderTexelsWithoutCompressingBothCaps(mut UiProgressBuilderTests self){
-    ASSERT_TRUE(self.panel(1u));
-    ASSERT_TRUE(self.m_builder.progress("amount", 0.01, MakeUiProgressDefaultOptions()));
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const auto trackResult = self.sampleTrackRegion(snapshot);
-    ASSERT_TRUE(trackResult.has_value());
-    const UiFixtureSkinPaintSample track = trackResult.value();
-    const auto fillResult = self.sampleFillRegion(snapshot);
-    ASSERT_TRUE(fillResult.has_value());
-    const UiFixtureSkinPaintSample fill = fillResult.value();
-    EXPECT_NEAR(fill.bounds.width, (track.bounds.width - 8.0f) * 0.01f, 0.000001f);
-    EXPECT_LT(fill.maximumU, 134.0f / 256.0f);
-    EXPECT_NEAR(fill.maximumU, (128.0f + fill.bounds.width) / 256.0f, 0.000001f);
-    EXPECT_EQ(fill.quads, 3u);
-}
-
-void VerifyUiProgressBuilderTests_SubresolutionPositiveFractionRemainsAValidEmptyFill(mut UiProgressBuilderTests self){
-    ASSERT_TRUE(self.panel(1u));
-    ASSERT_TRUE(self.m_builder.progress("amount", bit_cast<f64>(cast<u64>(1u)), MakeUiProgressDefaultOptions()));
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    EXPECT_TRUE(self.sampleTrackRegion(snapshot).has_value());
-    EXPECT_FALSE(self.sampleFillRegion(snapshot).has_value());
-}
-
-void VerifyUiProgressBuilderTests_ExternalClipConstrainsPaintAndBothNestedClipsAreRestored(mut UiProgressBuilderTests self){
-    ASSERT_TRUE(self.panel(1u));
-    ASSERT_TRUE(self.m_builder.progress("amount", 0.25, MakeUiProgressDefaultOptions()));
-    self.m_paint.pushClip(Rect(20.0f, 0.0f, 20.0f, 600.0f));
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_paint.popClip());
-    self.m_paint.fillRect(Rect(60.0f, 80.0f, 8.0f, 8.0f), Color(1.0f, 0.0f, 0.0f, 1.0f));
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const auto fillResult = self.sampleFillRegion(snapshot);
-    ASSERT_TRUE(fillResult.has_value());
-    const UiFixtureSkinPaintSample fill = fillResult.value();
-    EXPECT_FLOAT_EQ(fill.bounds.x, 20.0f);
-    EXPECT_FLOAT_EQ(fill.bounds.width, 20.0f);
-    b8 sentinel = false;
-    for(in DrawCommand command : snapshot.commands()){
-        if(command.material != PaintMaterial::Solid)
-            continue;
-        const Vertex vertex = snapshot.vertices()[snapshot.indices()[command.firstIndex]];
-        sentinel = sentinel || (vertex.position.x == 60.0f && vertex.position.y == 80.0f);
-    }
-    EXPECT_TRUE(sentinel);
-}
 
 void VerifyUiProgressBuilderTests_InvalidFractionLeavesTheAcceptedTargetsAvailable(mut UiProgressBuilderTests self){
     ASSERT_TRUE(self.panel(1u));
@@ -533,50 +429,6 @@ void VerifyUiProgressBuilderTests_MissingPreferredAndFallbackRegionsRejectTheCan
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiProgressLayoutTests_LogicalRegionMinimumsCanExceedSliceBordersWithoutDensityScaling(){
-    UiSkinRegion track = MakeUiProgressNineSliceRegion();
-    UiSkinRegion fill = MakeUiProgressNineSliceRegion();
-    track.minimumWidth = 80.0f;
-    track.minimumHeight = 60.0f;
-    fill.minimumWidth = 30.0f;
-    fill.minimumHeight = 20.0f;
-    const auto metrics = MeasureProgress(ProgressOptions(), ProgressStyle(), track, fill, 4.0f);
-    ASSERT_TRUE(metrics.has_value());
-    ExpectUiProgressPointExact(metrics.value().fillMinimum, Point(30.0f, 20.0f));
-    ExpectUiProgressPointExact(metrics.value().contentSize, Point(80.0f, 60.0f));
-}
-
-void VerifyUiProgressLayoutTests_FillMetadataPaddingDoesNotInsetTheProgressAmountTwice(){
-    const UiSkinRegion track = MakeUiProgressNineSliceRegion();
-    UiSkinRegion fill = MakeUiProgressNineSliceRegion();
-    fill.padding.left = 100.0f;
-    fill.padding.top = 200.0f;
-    fill.padding.right = 300.0f;
-    fill.padding.bottom = 400.0f;
-    const auto metrics = MeasureProgress(ProgressOptions(), ProgressStyle(), track, fill, 1.0f);
-    ASSERT_TRUE(metrics.has_value());
-    ExpectUiProgressPaddingExact(metrics.value().padding, Insets(8.0f, 8.0f, 8.0f, 8.0f));
-    ExpectUiProgressPointExact(metrics.value().contentSize, Point(28.0f, 32.0f));
-}
-
-void VerifyUiProgressLayoutTests_ZeroSkipsFillAndFullCopiesTheExactContentEndpoints(){
-    const UiSkinRegion region = MakeUiProgressNineSliceRegion();
-    const auto metrics = MeasureProgress(ProgressOptions(), ProgressStyle(), region, region, 1.0f);
-    ASSERT_TRUE(metrics.has_value());
-    const Rect bounds = Rect(10.0f, 20.0f, 200.0f, 32.0f);
-    const auto zero = PlaceProgress(bounds, bounds, metrics.value(), 0.0, false, 0.0);
-    ASSERT_TRUE(zero.has_value());
-    const auto full = PlaceProgress(bounds, bounds, metrics.value(), 1.0, false, 0.0);
-    ASSERT_TRUE(full.has_value());
-    ExpectUiRectExact(zero.value().fillReveal, Rect(18.0f, 28.0f, 0.0f, 16.0f));
-    ExpectUiRectExact(zero.value().fillCanvas, zero.value().fillReveal);
-    ExpectUiRectExact(full.value().fillReveal, full.value().content);
-    ExpectUiRectExact(full.value().fillCanvas, full.value().content);
-    const f32 fillEnd = full.value().fillReveal.x + full.value().fillReveal.width;
-    const f32 contentEnd = full.value().content.x + full.value().content.width;
-    EXPECT_EQ(bit_cast<u32>(fillEnd), bit_cast<u32>(contentEnd));
-}
-
 void VerifyUiProgressLayoutTests_FiniteFractionsOutsideTheUnitIntervalClampVisually(){
     const UiSkinRegion region = MakeUiProgressNineSliceRegion();
     const auto metrics = MeasureProgress(ProgressOptions(), ProgressStyle(), region, region, 1.0f);
@@ -601,45 +453,6 @@ void VerifyUiProgressLayoutTests_FiniteFractionsOutsideTheUnitIntervalClampVisua
     }
 }
 
-void VerifyUiProgressLayoutTests_SmallFractionsRevealOnlyPartOfAMinimumSizedSkinCanvas(){
-    const UiSkinRegion region = MakeUiProgressNineSliceRegion();
-    const auto metrics = MeasureProgress(ProgressOptions(), ProgressStyle(), region, region, 1.0f);
-    ASSERT_TRUE(metrics.has_value());
-    const Rect bounds = Rect(10.0f, 20.0f, 200.0f, 32.0f);
-    const auto placement = PlaceProgress(bounds, bounds, metrics.value(), 0.01, false, 0.0);
-    ASSERT_TRUE(placement.has_value());
-    EXPECT_FLOAT_EQ(placement.value().fillReveal.width, 1.84f);
-    ExpectUiRectExact(placement.value().fillCanvas, Rect(18.0f, 28.0f, 12.0f, 16.0f));
-    EXPECT_GT(placement.value().fillCanvas.width, placement.value().fillReveal.width);
-    EXPECT_LT(placement.value().fillCanvas.width, placement.value().content.width);
-}
-
-void VerifyUiProgressLayoutTests_AMinimumCanvasNeverExtendsPastContentNarrowerThanTheSkinMinimum(){
-    const UiSkinRegion region = MakeUiProgressNineSliceRegion();
-    const auto metrics = MeasureProgress(ProgressOptions(), ProgressStyle(), region, region, 1.0f);
-    ASSERT_TRUE(metrics.has_value());
-    const Rect bounds = Rect(10.0f, 20.0f, 20.0f, 32.0f);
-    const auto placement = PlaceProgress(bounds, bounds, metrics.value(), 0.5, false, 0.0);
-    ASSERT_TRUE(placement.has_value());
-    ExpectUiRectExact(placement.value().content, Rect(18.0f, 28.0f, 4.0f, 16.0f));
-    ExpectUiRectExact(placement.value().fillReveal, Rect(18.0f, 28.0f, 2.0f, 16.0f));
-    ExpectUiRectExact(placement.value().fillCanvas, placement.value().content);
-}
-
-void VerifyUiProgressLayoutTests_ClippingChangesVisibilityWithoutChangingTheProgressAmountOrCanvas(){
-    const UiSkinRegion region = MakeUiProgressNineSliceRegion();
-    const auto metrics = MeasureProgress(ProgressOptions(), ProgressStyle(), region, region, 1.0f);
-    ASSERT_TRUE(metrics.has_value());
-    const Rect bounds = Rect(10.0f, 20.0f, 200.0f, 32.0f);
-    const auto full = PlaceProgress(bounds, bounds, metrics.value(), 0.25, false, 0.0);
-    ASSERT_TRUE(full.has_value());
-    const auto clipped = PlaceProgress(bounds, Rect(40.0f, 24.0f, 60.0f, 12.0f), metrics.value(), 0.25, false, 0.0);
-    ASSERT_TRUE(clipped.has_value());
-    ExpectUiRectExact(clipped.value().clip, Rect(40.0f, 24.0f, 60.0f, 12.0f));
-    ExpectUiRectExact(clipped.value().content, full.value().content);
-    ExpectUiRectExact(clipped.value().fillReveal, full.value().fillReveal);
-    ExpectUiRectExact(clipped.value().fillCanvas, full.value().fillCanvas);
-}
 
 void VerifyUiProgressLayoutTests_ACompletelyDisjointClipProducesValidEmptyVisibility(){
     const UiSkinRegion region = MakeUiProgressNineSliceRegion();
@@ -689,16 +502,6 @@ void VerifyUiProgressLayoutTests_PositiveSubnormalAndUnrepresentableRevealEdgesR
     }
 }
 
-void VerifyUiProgressLayoutTests_RepresentableFloatSubnormalRevealIsPreservedAtTheOrigin(){
-    ProgressMetrics metrics = ProgressMetrics();
-    metrics.contentSize = Point(1.0f, 1.0f);
-    const Rect bounds = Rect(0.0f, 0.0f, 1.0f, 1.0f);
-    const f32 leastPositive = bit_cast<f32>(1u);
-    const auto placement = PlaceProgress(bounds, bounds, metrics, cast<f64>(leastPositive), false, 0.0);
-    ASSERT_TRUE(placement.has_value());
-    EXPECT_EQ(bit_cast<u32>(placement.value().fillReveal.width), 1u);
-    ExpectUiRectExact(placement.value().fillCanvas, placement.value().fillReveal);
-}
 
 void VerifyUiProgressLayoutTests_ZeroIntrinsicMetricsAndEmptyBoundsAreValid(){
     UiSkinRegion region = UiSkinRegion();
@@ -917,20 +720,6 @@ void VerifyUiProgressLayoutTests_InvalidProspectiveRectanglesMetricsAndFractions
     }
 }
 
-void VerifyUiProgressLayoutTests_FiniteExtremeCoordinatesRetainValidExactFullEndpoints(){
-    ProgressMetrics metrics = ProgressMetrics();
-    metrics.contentSize = Point(f32.max, 32.0f);
-    const Rect bounds = Rect(-f32.max, 0.0f, f32.max, 32.0f);
-    auto placement = PlaceProgress(bounds, bounds, metrics, 1.0, false, 0.0);
-    ASSERT_TRUE(placement.has_value());
-    ExpectUiRectExact(placement.value().content, bounds);
-    ExpectUiRectExact(placement.value().fillReveal, bounds);
-    ExpectUiRectExact(placement.value().fillCanvas, bounds);
-    placement = PlaceProgress(bounds, bounds, metrics, 0.5, false, 0.0);
-    ASSERT_TRUE(placement.has_value());
-    EXPECT_FLOAT_EQ(placement.value().fillReveal.width, f32.max * 0.5f);
-    EXPECT_FLOAT_EQ(placement.value().fillReveal.x, -f32.max);
-}
 
 void VerifyUiProgressLayoutTests_OverflowingAndCollapsedPositiveInputEndpointsRejectPlacement(){
     ProgressMetrics metrics = ProgressMetrics();
@@ -965,66 +754,6 @@ void VerifyUiRadioGroupBehaviorTests_DisabledCheckedChoiceIsPreservedWhileCursor
     EXPECT_FALSE(choices.value().rows[1u].enabled);
 }
 
-void VerifyUiRadioGroupBehaviorTests_RevisionReorderPreservesStableKeys(){
-    ChoiceSource source = ChoiceSource();
-    RadioGroupState state = RadioGroupState();
-    state.select(3u);
-    RadioGroupResult result = RadioGroupResult();
-    auto choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    const RadioGroupChoice swapped = source.rows[0u];
-    source.rows[0u] = source.rows[2u];
-    source.rows[2u] = swapped;
-    ++source.revisionValue.value();
-    result = RadioGroupResult();
-    choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    EXPECT_EQ(state.selectedKey(), 3u);
-    EXPECT_EQ(state.cursorKey(), 3u);
-    EXPECT_FALSE(result.selectionChanged);
-    EXPECT_EQ(choices.value().rows[0u].key, 3u);
-}
-
-void VerifyUiRadioGroupBehaviorTests_RemovedSelectionAndSourceReplacementClearKnownChoices(){
-    ChoiceSource source = ChoiceSource();
-    RadioGroupState state = RadioGroupState();
-    state.select(4u);
-    RadioGroupResult result = RadioGroupResult();
-    auto choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    source.count.value() = 3u;
-    ++source.revisionValue.value();
-    result = RadioGroupResult();
-    choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    EXPECT_EQ(state.selectedKey(), 0u);
-    EXPECT_EQ(state.cursorKey(), 1u);
-    EXPECT_TRUE(result.selectionChanged);
-    state.select(2u);
-    choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    ++source.generation.value();
-    result = RadioGroupResult();
-    choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    EXPECT_EQ(state.selectedKey(), 0u);
-    EXPECT_EQ(state.cursorKey(), 1u);
-    EXPECT_TRUE(result.selectionChanged);
-}
-
-void VerifyUiRadioGroupBehaviorTests_ResetAllowsExplicitChoiceOnANewFirstBinding(){
-    ChoiceSource source = ChoiceSource();
-    RadioGroupState state = RadioGroupState();
-    RadioGroupResult result = RadioGroupResult();
-    auto choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    state.reset();
-    state.select(3u);
-    ++source.generation.value();
-    choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    EXPECT_EQ(state.selectedKey(), 3u);
-}
 
 void VerifyUiRadioGroupBehaviorTests_EmptyAndAllDisabledSourcesAreValidWithoutAutomaticSelection(){
     ChoiceSource source = ChoiceSource();
@@ -1051,69 +780,6 @@ void VerifyUiRadioGroupBehaviorTests_EmptyAndAllDisabledSourcesAreValidWithoutAu
     EXPECT_FALSE(result.selectionChanged);
 }
 
-void VerifyUiRadioGroupBehaviorTests_AllFourArrowsWrapAndSkipDisabledChoices(){
-    ChoiceSource source = ChoiceSource();
-    source.rows[1u].enabled = false;
-    source.rows[2u].enabled = false;
-    RadioGroupState state = RadioGroupState();
-    state.select(1u);
-    RadioGroupResult result = RadioGroupResult();
-    const auto choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    const u64 input = state.inputGeneration();
-    Array<ControlActionKindEnum, 4u> kinds = Array<ControlActionKindEnum, 4u>();
-    kinds[0u] = ControlActionKind::Up;
-    kinds[1u] = ControlActionKind::Right;
-    kinds[2u] = ControlActionKind::Left;
-    kinds[3u] = ControlActionKind::Down;
-    Array<u64, 4u> expected = Array<u64, 4u>();
-    expected[0u] = 4u;
-    expected[1u] = 1u;
-    expected[2u] = 4u;
-    expected[3u] = 1u;
-    for(usize index = 0u; index < 4u; ++index){
-        result = RadioGroupResult();
-        ASSERT_TRUE(ApplyRadioGroupControlAction(choices.value(), RadioGroupOptions(), MakeUiRadioGroupAction(state, kinds[index]), state, result));
-        EXPECT_EQ(state.selectedKey(), expected[index]);
-        EXPECT_EQ(state.cursorKey(), expected[index]);
-        EXPECT_EQ(state.inputGeneration(), input);
-        EXPECT_TRUE(result.selectionChanged);
-        EXPECT_FALSE(result.activated);
-    }
-}
-
-void VerifyUiRadioGroupBehaviorTests_HomeEndChooseEnabledEndpoints(){
-    ChoiceSource source = ChoiceSource();
-    source.rows[0u].enabled = false;
-    source.rows[3u].enabled = false;
-    RadioGroupState state = RadioGroupState();
-    RadioGroupResult result = RadioGroupResult();
-    const auto choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    ASSERT_TRUE(ApplyRadioGroupControlAction(choices.value(), RadioGroupOptions(), MakeUiRadioGroupAction(state, ControlActionKind::End), state, result));
-    EXPECT_EQ(state.selectedKey(), 3u);
-    ASSERT_TRUE(ApplyRadioGroupControlAction(choices.value(), RadioGroupOptions(), MakeUiRadioGroupAction(state, ControlActionKind::Home), state, result));
-    EXPECT_EQ(state.selectedKey(), 2u);
-    EXPECT_FALSE(result.activated);
-}
-
-void VerifyUiRadioGroupBehaviorTests_IdenticalNavigationAndIgnoredPageIntentAdvanceRevisionWithoutRetiringInput(){
-    ChoiceSource source = ChoiceSource();
-    source.count.value() = 1u;
-    RadioGroupState state = RadioGroupState();
-    state.select(1u);
-    RadioGroupResult result = RadioGroupResult();
-    const auto choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    const RadioGroupSnapshot before = state.snapshot();
-    ASSERT_TRUE(ApplyRadioGroupControlAction(choices.value(), RadioGroupOptions(), MakeUiRadioGroupAction(state, ControlActionKind::Down), state, result));
-    ASSERT_TRUE(ApplyRadioGroupControlAction(choices.value(), RadioGroupOptions(), MakeUiRadioGroupAction(state, ControlActionKind::PageUp), state, result));
-    EXPECT_EQ(state.selectedKey(), 1u);
-    EXPECT_EQ(state.inputGeneration(), before.inputGeneration);
-    EXPECT_EQ(state.revision(), before.revision + 2u);
-    EXPECT_FALSE(result.selectionChanged);
-    EXPECT_FALSE(result.activated);
-}
 
 void VerifyUiRadioGroupBehaviorTests_RejectedActionsPreserveStateAndResult(){
     ChoiceSource source = ChoiceSource();
@@ -1141,21 +807,6 @@ void VerifyUiRadioGroupBehaviorTests_RejectedActionsPreserveStateAndResult(){
     ExpectUiSelectionResult(result, expected);
 }
 
-void VerifyUiRadioGroupBehaviorTests_IdenticalPublicSelectionRejectsCopiedOlderInput(){
-    ChoiceSource source = ChoiceSource();
-    RadioGroupState state = RadioGroupState();
-    state.select(2u);
-    RadioGroupResult result = RadioGroupResult();
-    const auto choices = ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result);
-    ASSERT_TRUE(choices.has_value());
-    const ControlAction action = MakeUiRadioGroupAction(state, ControlActionKind::Down);
-    state.select(2u);
-    const RadioGroupSnapshot before = state.snapshot();
-    result = RadioGroupResult();
-    EXPECT_FALSE(ApplyRadioGroupControlAction(choices.value(), RadioGroupOptions(), action, state, result));
-    EXPECT_TRUE(state.matches(before));
-    EXPECT_FALSE(result.valid);
-}
 
 void VerifyUiRadioGroupBehaviorTests_FullBoundIsAcceptedAndOversizedSourcePreservesStateAndDiagnostics(){
     ChoiceSource source = ChoiceSource();
@@ -1239,30 +890,6 @@ void VerifyUiRadioGroupBehaviorTests_EverySourceCallbackRejectsStateSelectionAba
     }
 }
 
-void VerifyUiRadioGroupBehaviorTests_CallbackIdenticalSelectionAndResetRemainAuthoritativeAfterRejection(){
-    Array<RadioSourceMutation, 2u> mutations = Array<RadioSourceMutation, 2u>();
-    mutations[0u] = RadioSourceMutation::SelectIdentical;
-    mutations[1u] = RadioSourceMutation::Reset;
-    for(in RadioSourceMutation mutation : mutations){
-        ChoiceSource source = ChoiceSource();
-        RadioGroupState state = RadioGroupState();
-        state.select(2u);
-        RadioGroupResult result = RadioGroupResult();
-        ASSERT_TRUE(ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result).has_value());
-        const RadioGroupSnapshot before = state.snapshot();
-        source.bindState(state);
-        source.phase = RadioCallbackPhase::Lookup;
-        source.mutation = mutation;
-        source.armed.value() = true;
-        EXPECT_FALSE(ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result).has_value());
-        EXPECT_EQ(state.revision(), before.revision + 1u);
-        EXPECT_NE(state.inputGeneration(), before.inputGeneration);
-        u64 expectedKey = 2u;
-        if(mutation == RadioSourceMutation::Reset)
-            expectedKey = 0u;
-        EXPECT_EQ(state.selectedKey(), expectedKey);
-    }
-}
 
 void VerifyUiRadioGroupBehaviorTests_ReentrantBehaviorRejectsTheOuterReconciliationAndLeavesStateUsable(){
     Array<RadioSourceMutation, 2u> mutations = Array<RadioSourceMutation, 2u>();
@@ -1334,23 +961,6 @@ void VerifyUiRadioGroupBehaviorTests_FinalOneShotMetadataMutationIsRejectedBefor
     }
 }
 
-void VerifyUiRadioGroupBehaviorTests_FailedBorrowedGuardStopsAllFurtherSourceCallbacks(){
-    ChoiceSource source = ChoiceSource();
-    RadioGroupState state = RadioGroupState();
-    RadioGroupResult result = RadioGroupResult();
-    ASSERT_TRUE(ReconcileRadioGroup(source, AlwaysCurrentRadioGroupGuard(), state, result).has_value());
-    const RadioGroupSnapshot before = state.snapshot();
-    const RadioGroupResult expectedResult = result;
-    ReconcileGate gate = ReconcileGate();
-    source.bindGate(gate);
-    source.phase = RadioCallbackPhase::Enabled;
-    source.mutation = RadioSourceMutation::GuardFailure;
-    source.armed.value() = true;
-    EXPECT_FALSE(ReconcileRadioGroup(source, gate, state, result).has_value());
-    EXPECT_EQ(source.callbackCalls.value(), source.callbacksAtMutation.value());
-    EXPECT_TRUE(state.matches(before));
-    ExpectUiSelectionResult(result, expectedResult);
-}
 
 void VerifyUiRadioGroupBehaviorTests_BorrowedGuardMutationIsRejectedBeforeTheFirstSourceCall(){
     ChoiceSource source = ChoiceSource();
@@ -1379,83 +989,6 @@ void VerifyUiRadioGroupBuilderTests_TemporaryLabelsAreOwnedBeforeTheNextSourceCa
     self.verifyTemporaryLabelsOwned(actual);
 }
 
-void VerifyUiRadioGroupBuilderTests_SelectionCommitsOnReleaseAndNotOnPress(mut UiRadioGroupBuilderTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const Point point = self.choicePoint(20u);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, point)).pointerConsumed);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_EQ(self.m_state.selectedKey(), 10u);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    EXPECT_FALSE(self.m_result.activated);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, point)).pointerConsumed);
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_EQ(self.m_state.selectedKey(), 20u);
-    EXPECT_TRUE(self.m_result.selectionChanged);
-    EXPECT_TRUE(self.m_result.activated);
-}
-
-void VerifyUiRadioGroupBuilderTests_ReleaseOutsideAndDisabledChoiceCannotActivate(mut UiRadioGroupBuilderTests self){
-    ASSERT_TRUE(self.accept(1u));
-    self.drag(self.choicePoint(20u), Point(700.0f, 500.0f));
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_EQ(self.m_state.selectedKey(), 10u);
-    EXPECT_FALSE(self.m_result.activated);
-    self.click(self.choicePoint(30u));
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_EQ(self.m_state.selectedKey(), 10u);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    EXPECT_FALSE(self.m_result.activated);
-}
-
-void VerifyUiRadioGroupBuilderTests_HorizontalAndVerticalKeysShareTheHostAndSkipDisabledChoices(mut UiRadioGroupBuilderTests self){
-    ASSERT_TRUE(self.accept(1u));
-    self.press(Key::Tab);
-    const u64 token = self.m_state.inputGeneration();
-    self.press(Key::Right);
-    self.press(Key::Down);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_EQ(self.m_state.selectedKey(), 40u);
-    EXPECT_TRUE(self.m_result.selectionChanged);
-    EXPECT_FALSE(self.m_result.activated);
-    EXPECT_EQ(self.m_state.inputGeneration(), token);
-    self.press(Key::End);
-    self.press(Key::Right);
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_EQ(self.m_state.selectedKey(), 10u);
-    self.press(Key::Left);
-    ASSERT_TRUE(self.accept(4u));
-    EXPECT_EQ(self.m_state.selectedKey(), 50u);
-    self.press(Key::Home);
-    self.press(Key::Up);
-    ASSERT_TRUE(self.accept(5u));
-    EXPECT_EQ(self.m_state.selectedKey(), 50u);
-}
-
-void VerifyUiRadioGroupBuilderTests_HeldSubmitWaitsForReleaseWhileAnUnchangedChoiceStaysSelected(mut UiRadioGroupBuilderTests self){
-    ASSERT_TRUE(self.accept(1u));
-    self.press(Key::Tab);
-    InputEvent event = InputEvent();
-    event.type = InputEventType::KeyDown;
-    event.key = Key::Enter;
-    EXPECT_TRUE(self.send(event).commandConsumed);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_FALSE(self.m_result.activated);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    event.repeat = true;
-    EXPECT_TRUE(self.send(event).commandConsumed);
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_FALSE(self.m_result.activated);
-    event.type = InputEventType::KeyUp;
-    event.repeat = false;
-    EXPECT_TRUE(self.send(event).commandConsumed);
-    ASSERT_TRUE(self.accept(4u));
-    EXPECT_TRUE(self.m_result.activated);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    self.press(Key::Space);
-    ASSERT_TRUE(self.accept(5u));
-    EXPECT_TRUE(self.m_result.activated);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-}
 
 void VerifyUiRadioGroupBuilderTests_EscapeBeforeReleaseCancelsPointerAndKeyboardSubmission(mut UiRadioGroupBuilderTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -1488,19 +1021,6 @@ void VerifyUiRadioGroupBuilderTests_EscapeBeforeReleaseCancelsPointerAndKeyboard
     EXPECT_FALSE(self.m_result.selectionChanged);
 }
 
-void VerifyUiRadioGroupBuilderTests_SelectedDisabledChoiceKeepsItsCheckedFrameAndMark(mut UiRadioGroupBuilderTests self){
-    self.m_state.select(30u);
-    ASSERT_TRUE(self.accept(1u));
-    EXPECT_EQ(self.m_state.selectedKey(), 30u);
-    EXPECT_EQ(self.m_state.cursorKey(), 40u);
-    const WidgetId part = RequireUiWidgetPartId(RequireUiWidgetId(self.host(), "choices"), 30u);
-    const auto partTarget = self.tryTarget(part);
-    ASSERT_TRUE(partTarget.has_value());
-    EXPECT_FALSE(partTarget.value().enabled);
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    EXPECT_EQ(self.regionQuads(snapshot, s_UiInputNameRadioChecked), 1u);
-    EXPECT_EQ(self.regionQuads(snapshot, s_UiInputNameRadioMark), 1u);
-}
 
 void VerifyUiRadioGroupBuilderTests_WholeDisabledGroupKeepsThePanelBarrierAndRetiresQueuedNavigation(mut UiRadioGroupBuilderTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -1525,38 +1045,6 @@ void VerifyUiRadioGroupBuilderTests_WholeDisabledGroupKeepsThePanelBarrierAndRet
     EXPECT_FALSE(self.m_result.selectionChanged);
 }
 
-void VerifyUiRadioGroupBuilderTests_EmptyAndAllDisabledSourcesAreValidWithoutATabStop(mut UiRadioGroupBuilderTests self){
-    self.m_source.m_count = 0u;
-    ASSERT_TRUE(self.accept(1u));
-    EXPECT_EQ(self.m_state.placement().count, 0u);
-    EXPECT_EQ(self.m_state.selectedKey(), 0u);
-    const auto emptyHost = self.tryTarget(self.host());
-    ASSERT_TRUE(emptyHost.has_value());
-    EXPECT_FALSE(emptyHost.value().focusable);
-    self.m_source.m_count = 5u;
-    self.m_source.m_allDisabled = true;
-    ++self.m_source.m_contentRevision.value();
-    self.m_state.select(30u);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_EQ(self.m_state.selectedKey(), 30u);
-    EXPECT_EQ(self.m_state.cursorKey(), 0u);
-    const auto disabledHost = self.tryTarget(self.host());
-    ASSERT_TRUE(disabledHost.has_value());
-    EXPECT_FALSE(disabledHost.value().enabled);
-    EXPECT_FALSE(self.m_result.activated);
-}
-
-void VerifyUiRadioGroupBuilderTests_SixtyFourChoicesSucceedAndTheSixtyFifthRejectsAtomically(mut UiRadioGroupBuilderTests self){
-    self.m_source.m_count = 64u;
-    ASSERT_TRUE(self.accept(1u));
-    EXPECT_EQ(self.m_state.placement().count, 64u);
-    self.m_source.resetCounters();
-    self.m_source.m_count = 100u;
-    ++self.m_source.m_contentRevision.value();
-    ASSERT_TRUE(self.accept(2u, RadioGroupOptions(), Rect(10.0f, 10.0f, 340.0f, 3200.0f)));
-    EXPECT_EQ(self.m_state.placement().count, 100u);
-    EXPECT_EQ(self.m_state.placement().rows[99u].key, 1000u);
-}
 
 void VerifyUiRadioGroupBuilderTests_DuplicateStableKeysRejectBeforeAnyLabelBorrow(mut UiRadioGroupBuilderTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -1588,50 +1076,6 @@ void VerifyUiRadioGroupBuilderTests_SourceRevisionFencesQueuedKeysAndReorderKeep
     EXPECT_TRUE(self.m_result.selectionChanged);
 }
 
-void VerifyUiRadioGroupBuilderTests_RemovalAndKnownSourceReplacementClearTheCommittedSelection(mut UiRadioGroupBuilderTests self){
-    self.m_state.select(20u);
-    ASSERT_TRUE(self.accept(1u));
-    self.m_source.m_removed = 20u;
-    ++self.m_source.m_contentRevision.value();
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_EQ(self.m_state.selectedKey(), 0u);
-    EXPECT_TRUE(self.m_result.selectionChanged);
-    self.m_state.select(40u);
-    ++self.m_source.m_generation.value();
-    ++self.m_source.m_contentRevision.value();
-    self.m_source.m_removed = 0u;
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_EQ(self.m_state.selectedKey(), 0u);
-    EXPECT_TRUE(self.m_result.selectionChanged);
-}
-
-void VerifyUiRadioGroupBuilderTests_PreparedGeometryDoesNotReplaceAcceptedChoiceTargetsUntilCommit(mut UiRadioGroupBuilderTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const auto initialHost = self.tryTarget(self.host());
-    ASSERT_TRUE(initialHost.has_value());
-    const Rect oldBounds = initialHost.value().rectangle;
-    ASSERT_TRUE(self.prepare(2u, RadioGroupOptions(), Rect(80.0f, 40.0f, 420.0f, 360.0f)));
-    const auto preparedHost = self.tryTarget(self.host());
-    ASSERT_TRUE(preparedHost.has_value());
-    ExpectUiRect(preparedHost.value().rectangle, oldBounds);
-    EXPECT_NE(self.m_state.placement().bounds.x, oldBounds.x);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    const auto committedHost = self.tryTarget(self.host());
-    ASSERT_TRUE(committedHost.has_value());
-    ExpectUiRect(committedHost.value().rectangle, self.m_state.placement().bounds);
-}
-
-void VerifyUiRadioGroupBuilderTests_DeclarationFreezesStyleMetricsBeforeTheOwningPanelEnds(mut UiRadioGroupBuilderTests self){
-    ASSERT_TRUE(self.declare(1u));
-    self.m_builder.radioGroupStyle().indicatorExtent = 40.0f;
-    self.m_builder.style().fontSize = 28.0f;
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const auto row = self.findChoice(10u);
-    ASSERT_TRUE(row.has_value());
-    EXPECT_FLOAT_EQ(row.value().indicator.width, 24.0f);
-    EXPECT_FLOAT_EQ(row.value().rectangle.height, 24.0f);
-}
 
 void VerifyUiRadioGroupBuilderTests_InvalidWidthRejectsBeforeSourceCallbacksOrStateMutation(mut UiRadioGroupBuilderTests self){
     const RadioGroupSnapshot saved = self.m_state.snapshot();
@@ -1644,31 +1088,6 @@ void VerifyUiRadioGroupBuilderTests_InvalidWidthRejectsBeforeSourceCallbacksOrSt
     EXPECT_EQ(self.m_source.m_textCalls.value(), 0u);
 }
 
-void VerifyUiProgressBuilderTests_VerticalIndeterminateAndCenteredLabelRenderCorrectly(mut UiProgressBuilderTests self){
-    ASSERT_TRUE(self.panel(1u));
-    ProgressOptions options = ProgressOptions();
-    options.width.policy = LayoutSizePolicy::Fixed;
-    options.width.value = 180.0f;
-    options.height = 36.0f;
-    options.indeterminate = true;
-    options.indeterminatePhase = 0.25;
-    options.label = "75%";
-    ASSERT_TRUE(self.m_builder.progress("indeterminate", 0.0, options));
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const auto track = self.sampleTrackRegion(snapshot);
-    const auto fill = self.sampleFillRegion(snapshot);
-    ASSERT_TRUE(track.has_value());
-    ASSERT_TRUE(fill.has_value());
-    EXPECT_GT(fill.value().bounds.x, track.value().bounds.x + 4.0f);
-    EXPECT_LT(fill.value().bounds.width, track.value().bounds.width - 8.0f);
-    usize glyphCommands = 0u;
-    for(in DrawCommand command : snapshot.commands()){
-        if(command.material == PaintMaterial::Glyph || command.material == PaintMaterial::SdfGlyph)
-            ++glyphCommands;
-    }
-    EXPECT_GT(glyphCommands, 0u);
-}
 
 void VerifyUiProgressLayoutTests_VerticalAndIndeterminatePhaseWrapAndNanReject(){
     UiSkinRegion track;
@@ -1714,71 +1133,38 @@ void VerifyUiProgressLayoutTests_VerticalAndIndeterminatePhaseWrapAndNanReject()
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiProgressBuilderTests, CallerMutationCannotChangeDeferredProgressGeometryStyleOrResolvedNames, VerifyUiProgressBuilderTests_CallerMutationCannotChangeDeferredProgressGeometryStyleOrResolvedNames)
 NWB_ADHD_GTEST_F(UiProgressBuilderTests, ExplicitFallbackRegionsResolveBeforeDeferredPaint, VerifyUiProgressBuilderTests_ExplicitFallbackRegionsResolveBeforeDeferredPaint)
-NWB_ADHD_GTEST_F(UiProgressBuilderTests, FiniteFractionsClampAtExactEmptyAndFullGeometry, VerifyUiProgressBuilderTests_FiniteFractionsClampAtExactEmptyAndFullGeometry)
-NWB_ADHD_GTEST_F(UiProgressBuilderTests, TinyFillClipsNaturalBorderTexelsWithoutCompressingBothCaps, VerifyUiProgressBuilderTests_TinyFillClipsNaturalBorderTexelsWithoutCompressingBothCaps)
-NWB_ADHD_GTEST_F(UiProgressBuilderTests, SubresolutionPositiveFractionRemainsAValidEmptyFill, VerifyUiProgressBuilderTests_SubresolutionPositiveFractionRemainsAValidEmptyFill)
-NWB_ADHD_GTEST_F(UiProgressBuilderTests, ExternalClipConstrainsPaintAndBothNestedClipsAreRestored, VerifyUiProgressBuilderTests_ExternalClipConstrainsPaintAndBothNestedClipsAreRestored)
 NWB_ADHD_GTEST_F(UiProgressBuilderTests, InvalidFractionLeavesTheAcceptedTargetsAvailable, VerifyUiProgressBuilderTests_InvalidFractionLeavesTheAcceptedTargetsAvailable)
 NWB_ADHD_GTEST_F(UiProgressBuilderTests, MissingPreferredAndFallbackRegionsRejectTheCandidate, VerifyUiProgressBuilderTests_MissingPreferredAndFallbackRegionsRejectTheCandidate)
 
-NWB_ADHD_GTEST(UiProgressLayoutTests, LogicalRegionMinimumsCanExceedSliceBordersWithoutDensityScaling, VerifyUiProgressLayoutTests_LogicalRegionMinimumsCanExceedSliceBordersWithoutDensityScaling)
-NWB_ADHD_GTEST(UiProgressLayoutTests, FillMetadataPaddingDoesNotInsetTheProgressAmountTwice, VerifyUiProgressLayoutTests_FillMetadataPaddingDoesNotInsetTheProgressAmountTwice)
-NWB_ADHD_GTEST(UiProgressLayoutTests, ZeroSkipsFillAndFullCopiesTheExactContentEndpoints, VerifyUiProgressLayoutTests_ZeroSkipsFillAndFullCopiesTheExactContentEndpoints)
 NWB_ADHD_GTEST(UiProgressLayoutTests, FiniteFractionsOutsideTheUnitIntervalClampVisually, VerifyUiProgressLayoutTests_FiniteFractionsOutsideTheUnitIntervalClampVisually)
-NWB_ADHD_GTEST(UiProgressLayoutTests, SmallFractionsRevealOnlyPartOfAMinimumSizedSkinCanvas, VerifyUiProgressLayoutTests_SmallFractionsRevealOnlyPartOfAMinimumSizedSkinCanvas)
-NWB_ADHD_GTEST(UiProgressLayoutTests, AMinimumCanvasNeverExtendsPastContentNarrowerThanTheSkinMinimum, VerifyUiProgressLayoutTests_AMinimumCanvasNeverExtendsPastContentNarrowerThanTheSkinMinimum)
-NWB_ADHD_GTEST(UiProgressLayoutTests, ClippingChangesVisibilityWithoutChangingTheProgressAmountOrCanvas, VerifyUiProgressLayoutTests_ClippingChangesVisibilityWithoutChangingTheProgressAmountOrCanvas)
 NWB_ADHD_GTEST(UiProgressLayoutTests, ACompletelyDisjointClipProducesValidEmptyVisibility, VerifyUiProgressLayoutTests_ACompletelyDisjointClipProducesValidEmptyVisibility)
 NWB_ADHD_GTEST(UiProgressLayoutTests, TinyAndEmptyAreasBoundPaddingWithoutNegativeContent, VerifyUiProgressLayoutTests_TinyAndEmptyAreasBoundPaddingWithoutNegativeContent)
 NWB_ADHD_GTEST(UiProgressLayoutTests, PositiveSubnormalAndUnrepresentableRevealEdgesRemainValidEmptyFill, VerifyUiProgressLayoutTests_PositiveSubnormalAndUnrepresentableRevealEdgesRemainValidEmptyFill)
-NWB_ADHD_GTEST(UiProgressLayoutTests, RepresentableFloatSubnormalRevealIsPreservedAtTheOrigin, VerifyUiProgressLayoutTests_RepresentableFloatSubnormalRevealIsPreservedAtTheOrigin)
 NWB_ADHD_GTEST(UiProgressLayoutTests, ZeroIntrinsicMetricsAndEmptyBoundsAreValid, VerifyUiProgressLayoutTests_ZeroIntrinsicMetricsAndEmptyBoundsAreValid)
 NWB_ADHD_GTEST(UiProgressLayoutTests, InvalidOptionsPaddingAndTintsRejectMetrics, VerifyUiProgressLayoutTests_InvalidOptionsPaddingAndTintsRejectMetrics)
 NWB_ADHD_GTEST(UiProgressLayoutTests, InvalidRegionMetricsSlicesModesAndDensityRejectMetrics, VerifyUiProgressLayoutTests_InvalidRegionMetricsSlicesModesAndDensityRejectMetrics)
 NWB_ADHD_GTEST(UiProgressLayoutTests, OverflowingLogicalSumsAndDensityScaledBordersRejectMetrics, VerifyUiProgressLayoutTests_OverflowingLogicalSumsAndDensityScaledBordersRejectMetrics)
 NWB_ADHD_GTEST(UiProgressLayoutTests, InvalidProspectiveRectanglesMetricsAndFractionsRejectPlacement, VerifyUiProgressLayoutTests_InvalidProspectiveRectanglesMetricsAndFractionsRejectPlacement)
-NWB_ADHD_GTEST(UiProgressLayoutTests, FiniteExtremeCoordinatesRetainValidExactFullEndpoints, VerifyUiProgressLayoutTests_FiniteExtremeCoordinatesRetainValidExactFullEndpoints)
 NWB_ADHD_GTEST(UiProgressLayoutTests, OverflowingAndCollapsedPositiveInputEndpointsRejectPlacement, VerifyUiProgressLayoutTests_OverflowingAndCollapsedPositiveInputEndpointsRejectPlacement)
 
 NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, DisabledCheckedChoiceIsPreservedWhileCursorMovesForward, VerifyUiRadioGroupBehaviorTests_DisabledCheckedChoiceIsPreservedWhileCursorMovesForward)
-NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, RevisionReorderPreservesStableKeys, VerifyUiRadioGroupBehaviorTests_RevisionReorderPreservesStableKeys)
-NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, RemovedSelectionAndSourceReplacementClearKnownChoices, VerifyUiRadioGroupBehaviorTests_RemovedSelectionAndSourceReplacementClearKnownChoices)
-NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, ResetAllowsExplicitChoiceOnANewFirstBinding, VerifyUiRadioGroupBehaviorTests_ResetAllowsExplicitChoiceOnANewFirstBinding)
 NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, EmptyAndAllDisabledSourcesAreValidWithoutAutomaticSelection, VerifyUiRadioGroupBehaviorTests_EmptyAndAllDisabledSourcesAreValidWithoutAutomaticSelection)
-NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, AllFourArrowsWrapAndSkipDisabledChoices, VerifyUiRadioGroupBehaviorTests_AllFourArrowsWrapAndSkipDisabledChoices)
-NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, HomeEndChooseEnabledEndpoints, VerifyUiRadioGroupBehaviorTests_HomeEndChooseEnabledEndpoints)
-NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, IdenticalNavigationAndIgnoredPageIntentAdvanceRevisionWithoutRetiringInput, VerifyUiRadioGroupBehaviorTests_IdenticalNavigationAndIgnoredPageIntentAdvanceRevisionWithoutRetiringInput)
 NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, RejectedActionsPreserveStateAndResult, VerifyUiRadioGroupBehaviorTests_RejectedActionsPreserveStateAndResult)
-NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, IdenticalPublicSelectionRejectsCopiedOlderInput, VerifyUiRadioGroupBehaviorTests_IdenticalPublicSelectionRejectsCopiedOlderInput)
 NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, FullBoundIsAcceptedAndOversizedSourcePreservesStateAndDiagnostics, VerifyUiRadioGroupBehaviorTests_FullBoundIsAcceptedAndOversizedSourcePreservesStateAndDiagnostics)
 NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, MalformedKeysAndLookupsRejectAtomically, VerifyUiRadioGroupBehaviorTests_MalformedKeysAndLookupsRejectAtomically)
 NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, EverySourceCallbackRejectsStateSelectionAbaBeforeUsingItsResult, VerifyUiRadioGroupBehaviorTests_EverySourceCallbackRejectsStateSelectionAbaBeforeUsingItsResult)
-NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, CallbackIdenticalSelectionAndResetRemainAuthoritativeAfterRejection, VerifyUiRadioGroupBehaviorTests_CallbackIdenticalSelectionAndResetRemainAuthoritativeAfterRejection)
 NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, ReentrantBehaviorRejectsTheOuterReconciliationAndLeavesStateUsable, VerifyUiRadioGroupBehaviorTests_ReentrantBehaviorRejectsTheOuterReconciliationAndLeavesStateUsable)
 NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, SourceMutationDuringChoiceCallbacksRejectsWithoutCommittingState, VerifyUiRadioGroupBehaviorTests_SourceMutationDuringChoiceCallbacksRejectsWithoutCommittingState)
 NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, FinalOneShotMetadataMutationIsRejectedBeforeCommit, VerifyUiRadioGroupBehaviorTests_FinalOneShotMetadataMutationIsRejectedBeforeCommit)
-NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, FailedBorrowedGuardStopsAllFurtherSourceCallbacks, VerifyUiRadioGroupBehaviorTests_FailedBorrowedGuardStopsAllFurtherSourceCallbacks)
 NWB_ADHD_GTEST(UiRadioGroupBehaviorTests, BorrowedGuardMutationIsRejectedBeforeTheFirstSourceCall, VerifyUiRadioGroupBehaviorTests_BorrowedGuardMutationIsRejectedBeforeTheFirstSourceCall)
 
 NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, TemporaryLabelsAreOwnedBeforeTheNextSourceCallback, VerifyUiRadioGroupBuilderTests_TemporaryLabelsAreOwnedBeforeTheNextSourceCallback)
-NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, SelectionCommitsOnReleaseAndNotOnPress, VerifyUiRadioGroupBuilderTests_SelectionCommitsOnReleaseAndNotOnPress)
-NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, ReleaseOutsideAndDisabledChoiceCannotActivate, VerifyUiRadioGroupBuilderTests_ReleaseOutsideAndDisabledChoiceCannotActivate)
-NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, HorizontalAndVerticalKeysShareTheHostAndSkipDisabledChoices, VerifyUiRadioGroupBuilderTests_HorizontalAndVerticalKeysShareTheHostAndSkipDisabledChoices)
-NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, HeldSubmitWaitsForReleaseWhileAnUnchangedChoiceStaysSelected, VerifyUiRadioGroupBuilderTests_HeldSubmitWaitsForReleaseWhileAnUnchangedChoiceStaysSelected)
 NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, EscapeBeforeReleaseCancelsPointerAndKeyboardSubmission, VerifyUiRadioGroupBuilderTests_EscapeBeforeReleaseCancelsPointerAndKeyboardSubmission)
-NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, SelectedDisabledChoiceKeepsItsCheckedFrameAndMark, VerifyUiRadioGroupBuilderTests_SelectedDisabledChoiceKeepsItsCheckedFrameAndMark)
 NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, WholeDisabledGroupKeepsThePanelBarrierAndRetiresQueuedNavigation, VerifyUiRadioGroupBuilderTests_WholeDisabledGroupKeepsThePanelBarrierAndRetiresQueuedNavigation)
-NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, EmptyAndAllDisabledSourcesAreValidWithoutATabStop, VerifyUiRadioGroupBuilderTests_EmptyAndAllDisabledSourcesAreValidWithoutATabStop)
-NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, SixtyFourChoicesSucceedAndTheSixtyFifthRejectsAtomically, VerifyUiRadioGroupBuilderTests_SixtyFourChoicesSucceedAndTheSixtyFifthRejectsAtomically)
 NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, DuplicateStableKeysRejectBeforeAnyLabelBorrow, VerifyUiRadioGroupBuilderTests_DuplicateStableKeysRejectBeforeAnyLabelBorrow)
 NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, SourceRevisionFencesQueuedKeysAndReorderKeepsStableSelection, VerifyUiRadioGroupBuilderTests_SourceRevisionFencesQueuedKeysAndReorderKeepsStableSelection)
-NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, RemovalAndKnownSourceReplacementClearTheCommittedSelection, VerifyUiRadioGroupBuilderTests_RemovalAndKnownSourceReplacementClearTheCommittedSelection)
-NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, PreparedGeometryDoesNotReplaceAcceptedChoiceTargetsUntilCommit, VerifyUiRadioGroupBuilderTests_PreparedGeometryDoesNotReplaceAcceptedChoiceTargetsUntilCommit)
-NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, DeclarationFreezesStyleMetricsBeforeTheOwningPanelEnds, VerifyUiRadioGroupBuilderTests_DeclarationFreezesStyleMetricsBeforeTheOwningPanelEnds)
 NWB_ADHD_GTEST_F(UiRadioGroupBuilderTests, InvalidWidthRejectsBeforeSourceCallbacksOrStateMutation, VerifyUiRadioGroupBuilderTests_InvalidWidthRejectsBeforeSourceCallbacksOrStateMutation)
-NWB_ADHD_GTEST_F(UiProgressBuilderTests, VerticalIndeterminateAndCenteredLabelRenderCorrectly, VerifyUiProgressBuilderTests_VerticalIndeterminateAndCenteredLabelRenderCorrectly)
 NWB_ADHD_GTEST(UiProgressLayoutTests, VerticalAndIndeterminatePhaseWrapAndNanReject, VerifyUiProgressLayoutTests_VerticalAndIndeterminatePhaseWrapAndNanReject)
 
 

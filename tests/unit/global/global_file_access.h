@@ -37,9 +37,6 @@ inline void NextComponent(PathComponent& it){ ++it; }
 [[nodiscard]] inline b8 SameComponent(const PathComponent& lhs, const PathComponent& rhs){ return lhs == rhs; }
 inline void AppendPathText(MeasuredPath& path, TStringView suffix){ path += suffix; }
 inline void AppendSubpath(MeasuredPath& path, TStringView child){ path /= child; }
-[[nodiscard]] inline bool WithinPath(TStringView text, TStringView whole){
-    return text.data() >= whole.data() && text.data() + text.size() <= whole.data() + whole.size();
-}
 
 [[noreturn]] inline void ThrowCaptureError(const char* reason){ throw RuntimeException(reason); }
 

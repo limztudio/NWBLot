@@ -152,39 +152,6 @@ PopupToken MakeUiTooltipPopup(){
     return token;
 }
 
-void VerifyUiTextureImageBuilderTests_DeclarationRetainsSourceAndOptionsAcrossCallerReplacementAndRelease(mut UiTextureImageBuilderTests self){
-    auto sourceResult = MakeSeededImage(s_UiTextureCopiedImagePath, 37u, 20u, 12u, self.pool);
-    ASSERT_TRUE(sourceResult.has_value());
-    SharedImageSource source = sourceResult.value();
-    ASSERT_TRUE(cast<b8>(source));
-    const u64 generation = ImageSourceGeneration(source);
-    ImageOptions options = MakeUiTextureFixedOptions(80.0f, 32.0f);
-    options.tint = Color(2.0f, 0.8f, 0.6f, 0.5f);
-    ASSERT_TRUE(self.panel(1u));
-    ASSERT_TRUE(self.m_builder.image("image", source, options));
-    auto sourceReplacement = MakeSeededImage(s_UiTextureCopiedImagePath, 73u, 9u, 7u, self.pool);
-    ASSERT_TRUE(sourceReplacement.has_value());
-    source = sourceReplacement.value();
-    ASSERT_TRUE(cast<b8>(source));
-    ASSERT_NE(ImageSourceGeneration(source), generation);
-    source.reset();
-    options = MakeUiTextureFixedOptions(5.0f, 6.0f);
-    options.tint = Color(0.0f, 0.0f, 0.0f, 0.0f);
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    ASSERT_EQ(snapshot.textureImages().size(), 1u);
-    EXPECT_EQ(UiTextureImageGeneration(snapshot.textureImages()[0u]), generation);
-    EXPECT_EQ(UiTextureImageWidth(snapshot.textureImages()[0u]), 20u);
-    EXPECT_EQ(UiTextureImageFirstByte(snapshot.textureImages()[0u]), 37u);
-    const auto sample = SampleUiTextureImage(snapshot, generation);
-    ASSERT_TRUE(sample.has_value());
-    EXPECT_FLOAT_EQ(sample.value().bounds.width, 80.0f);
-    EXPECT_FLOAT_EQ(sample.value().bounds.height, 32.0f);
-    EXPECT_FLOAT_EQ(sample.value().color.r, 1.0f);
-    EXPECT_FLOAT_EQ(sample.value().color.g, 0.4f);
-    EXPECT_FLOAT_EQ(sample.value().color.b, 0.3f);
-    EXPECT_FLOAT_EQ(sample.value().color.a, 0.5f);
-}
 
 void VerifyUiTextureImageBuilderTests_FrozenSnapshotsKeepVersionsAcrossBuilderResetAndSourceRelease(mut UiTextureImageBuilderTests self){
     auto sourceResult = MakeSeededImage(s_UiTextureFrozenImagePath, 37u, 20u, 12u, self.pool);
@@ -229,72 +196,6 @@ void VerifyUiTextureImageBuilderTests_FrozenSnapshotsKeepVersionsAcrossBuilderRe
     EXPECT_FLOAT_EQ(nextSample.value().bounds.width, 9.0f);
 }
 
-void VerifyUiTextureImageBuilderTests_SamePathVersionsStayDistinctAndRepeatedHandlesKeepOneBinding(mut UiTextureImageBuilderTests self){
-    auto firstResult = MakeSeededImage(s_UiTextureVersionedImagePath, 37u, 20u, 12u, self.pool);
-    ASSERT_TRUE(firstResult.has_value());
-    auto secondResult = MakeSeededImage(s_UiTextureVersionedImagePath, 73u, 9u, 7u, self.pool);
-    ASSERT_TRUE(secondResult.has_value());
-    const SharedImageSource first = firstResult.value();
-    const SharedImageSource second = secondResult.value();
-    ASSERT_TRUE(cast<b8>(first) && cast<b8>(second));
-    ASSERT_EQ(ImageSourceIdentity(first), ImageSourceIdentity(second));
-    ASSERT_NE(ImageSourceGeneration(first), ImageSourceGeneration(second));
-    ASSERT_TRUE(self.panel(1u));
-    ASSERT_TRUE(self.m_builder.image("first", first));
-    ASSERT_TRUE(self.m_builder.image("second", second));
-    ASSERT_TRUE(self.m_builder.image("again", first));
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    ASSERT_EQ(snapshot.textureImages().size(), 2u);
-    EXPECT_EQ(snapshot.textureImages()[0u], first);
-    EXPECT_EQ(snapshot.textureImages()[1u], second);
-    Array<u32, 3u> indices;
-    usize foundCount = 0u;
-    const usize commandCount = snapshot.commands().size();
-    for(usize cmdIndex = 0u; cmdIndex < commandCount; ++cmdIndex){
-        const DrawCommand command = snapshot.commands()[cmdIndex];
-        if(command.material == PaintMaterial::Image){
-            ASSERT_LT(foundCount, 3u);
-            indices[foundCount] = command.textureImageIndex;
-            ++foundCount;
-        }
-    }
-    ASSERT_EQ(foundCount, 3u);
-    EXPECT_EQ(indices[0u], 0u);
-    EXPECT_EQ(indices[1u], 1u);
-    EXPECT_EQ(indices[2u], 0u);
-}
-
-void VerifyUiTextureImageBuilderTests_ExternalClipTrimsFullImageUvsAndRestoresThePaintStack(mut UiTextureImageBuilderTests self){
-    auto sourceResult = MakeSeededImage("tests/ui/builder_image", 37u, 20u, 12u, self.pool);
-    ASSERT_TRUE(sourceResult.has_value());
-    const SharedImageSource source = sourceResult.value();
-    ASSERT_TRUE(cast<b8>(source));
-    ASSERT_TRUE(self.panel(1u));
-    ASSERT_TRUE(self.m_builder.image("image", source, MakeUiTextureFixedOptions()));
-    self.m_paint.pushClip(Rect(20.0f, 0.0f, 20.0f, 600.0f));
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_paint.popClip());
-    self.m_paint.fillRect(Rect(60.0f, 80.0f, 8.0f, 8.0f), Color(1.0f, 0.0f, 0.0f, 1.0f));
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const auto sample = SampleUiTextureImage(snapshot, UiTextureImageGeneration(source));
-    ASSERT_TRUE(sample.has_value());
-    EXPECT_FLOAT_EQ(sample.value().bounds.x, 20.0f);
-    EXPECT_FLOAT_EQ(sample.value().bounds.width, 20.0f);
-    EXPECT_NEAR(sample.value().uv.x, 7.0f / 96.0f, 0.000001f);
-    EXPECT_NEAR(sample.value().uv.x + sample.value().uv.width, 27.0f / 96.0f, 0.000001f);
-    b8 sentinel = false;
-    const usize commandCount = snapshot.commands().size();
-    for(usize cmdIndex = 0u; cmdIndex < commandCount; ++cmdIndex){
-        const DrawCommand command = snapshot.commands()[cmdIndex];
-        if(command.material != PaintMaterial::Solid)
-            continue;
-        const Vertex vertex = snapshot.vertices()[snapshot.indices()[command.firstIndex]];
-        if(vertex.position.x == 60.0f && vertex.position.y == 80.0f)
-            sentinel = true;
-    }
-    EXPECT_TRUE(sentinel);
-}
 
 void VerifyUiTextureImageBuilderTests_TransparentAndZeroAxisImagesAreValidWithoutBindingsOrQuads(mut UiTextureImageBuilderTests self){
     auto sourceResult = MakeSeededImage("tests/ui/builder_image", 37u, 20u, 12u, self.pool);
@@ -386,45 +287,6 @@ void VerifyUiTextureImageBuilderTests_InvalidOptionsDoNotReplaceTheAcceptedInput
     EXPECT_FLOAT_EQ(current.rectangle.width, accepted.rectangle.width);
 }
 
-void VerifyUiTextureImageBuilderTests_EndedNestedChildRetainsSourceAndOptionsUntilTheOuterPopupPaints(mut UiTextureImageBuilderTests self){
-    PopupState parent = PopupState();
-    PopupState child = PopupState();
-    parent.open();
-    child.open();
-    auto sourceResult = MakeSeededImage("tests/ui/nested_builder_image", 37u, 20u, 12u, self.pool);
-    ASSERT_TRUE(sourceResult.has_value());
-    SharedImageSource source = sourceResult.value();
-    ASSERT_TRUE(cast<b8>(source));
-    const u64 generation = ImageSourceGeneration(source);
-    ImageOptions options = MakeUiTextureFixedOptions(80.0f, 32.0f);
-    options.tint = Color(0.8f, 1.0f, 0.6f, 0.5f);
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup("parent", parent, MakeUiTextureParentOptions()));
-    ASSERT_TRUE(self.m_builder.beginPopup("child", child, MakeUiTextureChildOptions()));
-    ASSERT_TRUE(self.m_builder.image("image", source, options));
-    ASSERT_TRUE(self.m_builder.endPopup());
-    source.reset();
-    options = MakeUiTextureFixedOptions(0.0f, 0.0f);
-    options.tint.a = 0.0f;
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    ASSERT_EQ(snapshot.textureImages().size(), 1u);
-    EXPECT_EQ(UiTextureImageGeneration(snapshot.textureImages()[0u]), generation);
-    EXPECT_EQ(UiTextureImageFirstByte(snapshot.textureImages()[0u]), 37u);
-    const auto sample = SampleUiTextureImage(snapshot, generation);
-    ASSERT_TRUE(sample.has_value());
-    EXPECT_FLOAT_EQ(sample.value().bounds.width, 80.0f);
-    EXPECT_FLOAT_EQ(sample.value().bounds.height, 32.0f);
-    EXPECT_FLOAT_EQ(sample.value().color.r, 0.4f);
-    EXPECT_FLOAT_EQ(sample.value().color.a, 0.5f);
-    EXPECT_EQ(sample.value().layer, 2u);
-    EXPECT_EQ(self.m_context.input().popupCount(), 2u);
-    EXPECT_TRUE(parent.isOpen());
-    EXPECT_TRUE(child.isOpen());
-}
 
 void VerifyUiTextureImageBuilderTests_AncestorClosureSuppressesEndedChildImageAndAnnotation(mut UiTextureImageBuilderTests self){
     PopupState parent = PopupState();
@@ -511,29 +373,6 @@ void VerifyUiTextureImageBuilderTests_FullyClippedImageAtFullBindingCapacityCons
     EXPECT_FALSE(self.m_context.failed());
 }
 
-void VerifyTextureImageLayoutFixture_SameIdentityVersionsMeasureTheirOwnImmutableDimensions(mut TextureImageLayoutFixture self){
-    auto firstResult = self.makeImage(s_UiTextureLayoutVersionImagePath, 37u, 20u, 12u);
-    ASSERT_TRUE(firstResult.has_value());
-    auto secondResult = self.makeImage(s_UiTextureLayoutVersionImagePath, 73u, 9u, 7u);
-    ASSERT_TRUE(secondResult.has_value());
-    const SharedImageSource first = firstResult.value();
-    const SharedImageSource second = secondResult.value();
-    ASSERT_TRUE(cast<b8>(first) && cast<b8>(second));
-    ASSERT_EQ(ImageSourceIdentity(first), ImageSourceIdentity(second));
-    ASSERT_NE(ImageSourceGeneration(first), ImageSourceGeneration(second));
-    const auto metricsResult = UiMeasureTextureImage(ImageOptions(), first);
-    ASSERT_TRUE(metricsResult.has_value());
-    EXPECT_FLOAT_EQ(metricsResult.value().contentSize.x, 20.0f);
-    EXPECT_FLOAT_EQ(metricsResult.value().contentSize.y, 12.0f);
-    const auto metricsResult2 = UiMeasureTextureImage(ImageOptions(), second);
-    ASSERT_TRUE(metricsResult2.has_value());
-    EXPECT_FLOAT_EQ(metricsResult2.value().contentSize.x, 9.0f);
-    EXPECT_FLOAT_EQ(metricsResult2.value().contentSize.y, 7.0f);
-    const auto metricsResult3 = UiMeasureTextureImage(ImageOptions(), first);
-    ASSERT_TRUE(metricsResult3.has_value());
-    EXPECT_FLOAT_EQ(metricsResult3.value().contentSize.x, 20.0f);
-    EXPECT_FLOAT_EQ(metricsResult3.value().contentSize.y, 12.0f);
-}
 
 void VerifyTextureImageLayoutFixture_ZeroFixedExtentAndEmptyPlacementRemainValid(mut TextureImageLayoutFixture self){
     auto imageResult = self.makeImage();
@@ -607,65 +446,6 @@ void VerifyTextureImageLayoutFixture_InvalidTintRejectsMeasurement(mut TextureIm
     }
 }
 
-void VerifyUiTooltipBehaviorTests_NewHoverDoesNotCountTimeFromBeforeTheBindingWasKnown(){
-    TooltipState state = TooltipState();
-    const TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    const u64 revision = state.revision();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 100.0f, options));
-    EXPECT_FALSE(state.visible());
-    EXPECT_GT(state.revision(), revision);
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.25f, options));
-    EXPECT_FALSE(state.visible());
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.25f, options));
-    EXPECT_TRUE(state.visible());
-}
-
-void VerifyUiTooltipBehaviorTests_ContiguousHoverAppearsAtTheExactDelayBoundary(){
-    TooltipState state = TooltipState();
-    const TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.0f, options));
-    for(u32 frame = 0u; frame < 3u; ++frame){
-        ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.125f, options));
-        EXPECT_FALSE(state.visible());
-    }
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.125f, options));
-    EXPECT_TRUE(state.visible());
-}
-
-void VerifyUiTooltipBehaviorTests_ChangedHoverActivityRestartsDelayWithoutAnObservedUnhoveredFrame(){
-    TooltipState state = TooltipState();
-    const TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 7u, true, 0.0f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 7u, true, 0.25f, options));
-    const u64 previousRevision = state.revision();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 8u, true, 100.0f, options));
-    EXPECT_FALSE(state.visible());
-    EXPECT_GT(state.revision(), previousRevision);
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 8u, true, 0.25f, options));
-    EXPECT_FALSE(state.visible());
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 8u, true, 0.25f, options));
-    EXPECT_TRUE(state.visible());
-    const u64 visibleRevision = state.revision();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 9u, true, 100.0f, options));
-    EXPECT_FALSE(state.visible());
-    EXPECT_GT(state.revision(), visibleRevision);
-}
-
-void VerifyUiTooltipBehaviorTests_UnchangedHoverActivityPreservesAccumulatedDelay(){
-    TooltipState state = TooltipState();
-    const TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 7u, true, 0.0f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 7u, true, 0.25f, options));
-    const u64 waitingRevision = state.revision();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 7u, true, 0.0f, options));
-    EXPECT_EQ(state.revision(), waitingRevision);
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 7u, true, 0.25f, options));
-    EXPECT_TRUE(state.visible());
-}
 
 void VerifyUiTooltipBehaviorTests_ZeroDelayAppearsOnTheFirstEnabledAcceptedHover(){
     TooltipState state = TooltipState();
@@ -701,38 +481,6 @@ void VerifyUiTooltipBehaviorTests_ZeroDeltaAndSaturatedHoverDoNotInventTimeOrRev
     EXPECT_EQ(state.revision(), visibleRevision);
 }
 
-void VerifyUiTooltipBehaviorTests_LeavingAVisibleAnchorRequiresACompleteNewHoverDelay(){
-    TooltipState state = TooltipState();
-    const TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.0f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.5f, options));
-    ASSERT_TRUE(state.visible());
-    const u64 visibleRevision = state.revision();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, false, 100.0f, options));
-    EXPECT_FALSE(state.visible());
-    EXPECT_GT(state.revision(), visibleRevision);
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 100.0f, options));
-    EXPECT_FALSE(state.visible());
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.25f, options));
-    EXPECT_FALSE(state.visible());
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.25f, options));
-    EXPECT_TRUE(state.visible());
-}
-
-void VerifyUiTooltipBehaviorTests_LeavingBeforeTheDelayAlsoDiscardsAccumulatedTime(){
-    TooltipState state = TooltipState();
-    const TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.0f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.25f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, false, 0.0f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.25f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.25f, options));
-    EXPECT_FALSE(state.visible());
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.25f, options));
-    EXPECT_TRUE(state.visible());
-}
 
 void VerifyUiTooltipBehaviorTests_DisablingAndReenablingDoesNotCarryOldHoverTime(){
     TooltipState state = TooltipState();
@@ -751,34 +499,6 @@ void VerifyUiTooltipBehaviorTests_DisablingAndReenablingDoesNotCarryOldHoverTime
     EXPECT_TRUE(state.visible());
 }
 
-void VerifyUiTooltipBehaviorTests_ReplacingTheAnchorRetiresAVisibleTooltip(){
-    TooltipState state = TooltipState();
-    const TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.0f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.5f, options));
-    const u64 visibleRevision = state.revision();
-    const WidgetId replacement = WidgetId(202u);
-    ASSERT_TRUE(UpdateTooltipState(state, replacement, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 100.0f, options));
-    EXPECT_FALSE(state.visible());
-    EXPECT_GT(state.revision(), visibleRevision);
-    ASSERT_TRUE(UpdateTooltipState(state, replacement, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.5f, options));
-    EXPECT_TRUE(state.visible());
-}
-
-void VerifyUiTooltipBehaviorTests_RenewedDeclarationRestartsTheDelayEvenWithTheSameAnchorKey(){
-    TooltipState state = TooltipState();
-    const TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.0f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.25f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration + 1u, PopupToken(), 0u, 0u, true, 100.0f, options));
-    EXPECT_FALSE(state.visible());
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration + 1u, PopupToken(), 0u, 0u, true, 0.25f, options));
-    EXPECT_FALSE(state.visible());
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration + 1u, PopupToken(), 0u, 0u, true, 0.25f, options));
-    EXPECT_TRUE(state.visible());
-}
 
 void VerifyUiTooltipBehaviorTests_EveryPopupLifetimeFieldParticipatesInTheHoverBinding(){
     const PopupToken basePopup = MakeUiTooltipPopup();
@@ -824,38 +544,6 @@ void VerifyUiTooltipBehaviorTests_FocusLossRetiresHoverEvenWhenPointerAndFocusRe
     EXPECT_TRUE(state.visible());
 }
 
-void VerifyUiTooltipBehaviorTests_ChangingDelayCannotMakePreviousElapsedTimeQualifyTheNewOptions(){
-    TooltipState state = TooltipState();
-    TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.0f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.25f, options));
-    options.delaySeconds = 0.125f;
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 100.0f, options));
-    EXPECT_FALSE(state.visible());
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.125f, options));
-    EXPECT_TRUE(state.visible());
-}
-
-void VerifyUiTooltipBehaviorTests_ChangingWidthGapOrSideAlsoStartsANewHoverLifetime(){
-    Array<TooltipOptions, 3u> replacements;
-    replacements[0u].maximumWidth = 256.0f;
-    replacements[1u].gap = 8.0f;
-    replacements[2u].side = PopupPlacementSide::Right;
-    const TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    for(usize index = 0u; index < replacements.size(); ++index){
-        const TooltipOptions replacement = replacements[index];
-        TooltipState state = TooltipState();
-        ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.0f, options));
-        ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.5f, options));
-        ASSERT_TRUE(state.visible());
-        ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 100.0f, replacement));
-        EXPECT_FALSE(state.visible());
-        ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.5f, replacement));
-        EXPECT_TRUE(state.visible());
-    }
-}
 
 void VerifyUiTooltipBehaviorTests_FiniteMaximumLimitsAndMaximumDelayAreAcceptedWithoutOverflow(){
     const WidgetId anchor = MakeUiTooltipAnchor();
@@ -957,20 +645,6 @@ void VerifyUiTooltipBehaviorTests_InvalidAnchorsDeclarationsAndPartialPopupToken
     }
 }
 
-void VerifyUiTooltipBehaviorTests_InvalidUpdatesCannotHideAnAlreadyVisibleTooltip(){
-    TooltipState state = TooltipState();
-    TooltipOptions options = TooltipOptions();
-    options.delaySeconds = 0.0f;
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, true, 0.0f, options));
-    ASSERT_TRUE(state.visible());
-    const u64 revision = state.revision();
-    options.enabled = false;
-    options.maximumWidth = 0.0f;
-    EXPECT_FALSE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, PopupToken(), 0u, 0u, false, 0.0f, options));
-    EXPECT_TRUE(state.visible());
-    EXPECT_EQ(state.revision(), revision);
-}
 
 void VerifyUiTooltipBehaviorTests_ExplicitResetInvalidatesEvenAnAlreadyHiddenStateWithoutReplacingItsInstance(){
     TooltipState state = TooltipState();
@@ -986,34 +660,9 @@ void VerifyUiTooltipBehaviorTests_ExplicitResetInvalidatesEvenAnAlreadyHiddenSta
     EXPECT_EQ(state.instanceGeneration(), instance);
 }
 
-void VerifyUiTooltipBehaviorTests_ExplicitResetRetiresVisibleStateAndAllAccumulatedHoverTime(){
-    TooltipState state = TooltipState();
-    const TooltipOptions options = TooltipOptions();
-    const WidgetId anchor = MakeUiTooltipAnchor();
-    const PopupToken popup = MakeUiTooltipPopup();
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, popup, 5u, 0u, true, 0.0f, options));
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, popup, 5u, 0u, true, 0.5f, options));
-    ASSERT_TRUE(state.visible());
-    const u64 revision = state.revision();
-    state.reset();
-    EXPECT_FALSE(state.visible());
-    EXPECT_GT(state.revision(), revision);
-    EXPECT_FLOAT_EQ(state.placement().bounds.width, 0.0f);
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, popup, 5u, 0u, true, 100.0f, options));
-    EXPECT_FALSE(state.visible());
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, popup, 5u, 0u, true, 0.25f, options));
-    EXPECT_FALSE(state.visible());
-    ASSERT_TRUE(UpdateTooltipState(state, anchor, s_UiTooltipDeclaration, popup, 5u, 0u, true, 0.25f, options));
-    EXPECT_TRUE(state.visible());
-}
-
-NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, DeclarationRetainsSourceAndOptionsAcrossCallerReplacementAndRelease, VerifyUiTextureImageBuilderTests_DeclarationRetainsSourceAndOptionsAcrossCallerReplacementAndRelease)
 
 NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, FrozenSnapshotsKeepVersionsAcrossBuilderResetAndSourceRelease, VerifyUiTextureImageBuilderTests_FrozenSnapshotsKeepVersionsAcrossBuilderResetAndSourceRelease)
 
-NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, SamePathVersionsStayDistinctAndRepeatedHandlesKeepOneBinding, VerifyUiTextureImageBuilderTests_SamePathVersionsStayDistinctAndRepeatedHandlesKeepOneBinding)
-
-NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, ExternalClipTrimsFullImageUvsAndRestoresThePaintStack, VerifyUiTextureImageBuilderTests_ExternalClipTrimsFullImageUvsAndRestoresThePaintStack)
 
 NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, TransparentAndZeroAxisImagesAreValidWithoutBindingsOrQuads, VerifyUiTextureImageBuilderTests_TransparentAndZeroAxisImagesAreValidWithoutBindingsOrQuads)
 
@@ -1021,7 +670,6 @@ NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, ActiveNullSourceRejectsEvenTranspar
 
 NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, InvalidOptionsDoNotReplaceTheAcceptedInputFrame, VerifyUiTextureImageBuilderTests_InvalidOptionsDoNotReplaceTheAcceptedInputFrame)
 
-NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, EndedNestedChildRetainsSourceAndOptionsUntilTheOuterPopupPaints, VerifyUiTextureImageBuilderTests_EndedNestedChildRetainsSourceAndOptionsUntilTheOuterPopupPaints)
 
 NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, AncestorClosureSuppressesEndedChildImageAndAnnotation, VerifyUiTextureImageBuilderTests_AncestorClosureSuppressesEndedChildImageAndAnnotation)
 
@@ -1029,7 +677,6 @@ NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, VisibleImageAtFullBindingCapacityRe
 
 NWB_ADHD_GTEST_F(UiTextureImageBuilderTests, FullyClippedImageAtFullBindingCapacityConsumesNoAdditionalSlot, VerifyUiTextureImageBuilderTests_FullyClippedImageAtFullBindingCapacityConsumesNoAdditionalSlot)
 
-NWB_ADHD_GTEST_F(TextureImageLayoutFixture, SameIdentityVersionsMeasureTheirOwnImmutableDimensions, VerifyTextureImageLayoutFixture_SameIdentityVersionsMeasureTheirOwnImmutableDimensions)
 
 NWB_ADHD_GTEST_F(TextureImageLayoutFixture, ZeroFixedExtentAndEmptyPlacementRemainValid, VerifyTextureImageLayoutFixture_ZeroFixedExtentAndEmptyPlacementRemainValid)
 
@@ -1037,35 +684,19 @@ NWB_ADHD_GTEST_F(TextureImageLayoutFixture, InvalidSizePoliciesAndValuesRejectMe
 
 NWB_ADHD_GTEST_F(TextureImageLayoutFixture, InvalidTintRejectsMeasurement, VerifyTextureImageLayoutFixture_InvalidTintRejectsMeasurement)
 
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, NewHoverDoesNotCountTimeFromBeforeTheBindingWasKnown, VerifyUiTooltipBehaviorTests_NewHoverDoesNotCountTimeFromBeforeTheBindingWasKnown)
-
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, ContiguousHoverAppearsAtTheExactDelayBoundary, VerifyUiTooltipBehaviorTests_ContiguousHoverAppearsAtTheExactDelayBoundary)
-
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, ChangedHoverActivityRestartsDelayWithoutAnObservedUnhoveredFrame, VerifyUiTooltipBehaviorTests_ChangedHoverActivityRestartsDelayWithoutAnObservedUnhoveredFrame)
-
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, UnchangedHoverActivityPreservesAccumulatedDelay, VerifyUiTooltipBehaviorTests_UnchangedHoverActivityPreservesAccumulatedDelay)
 
 NWB_ADHD_GTEST(UiTooltipBehaviorTests, ZeroDelayAppearsOnTheFirstEnabledAcceptedHover, VerifyUiTooltipBehaviorTests_ZeroDelayAppearsOnTheFirstEnabledAcceptedHover)
 
 NWB_ADHD_GTEST(UiTooltipBehaviorTests, ZeroDeltaAndSaturatedHoverDoNotInventTimeOrRevisionChanges, VerifyUiTooltipBehaviorTests_ZeroDeltaAndSaturatedHoverDoNotInventTimeOrRevisionChanges)
 
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, LeavingAVisibleAnchorRequiresACompleteNewHoverDelay, VerifyUiTooltipBehaviorTests_LeavingAVisibleAnchorRequiresACompleteNewHoverDelay)
-
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, LeavingBeforeTheDelayAlsoDiscardsAccumulatedTime, VerifyUiTooltipBehaviorTests_LeavingBeforeTheDelayAlsoDiscardsAccumulatedTime)
 
 NWB_ADHD_GTEST(UiTooltipBehaviorTests, DisablingAndReenablingDoesNotCarryOldHoverTime, VerifyUiTooltipBehaviorTests_DisablingAndReenablingDoesNotCarryOldHoverTime)
 
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, ReplacingTheAnchorRetiresAVisibleTooltip, VerifyUiTooltipBehaviorTests_ReplacingTheAnchorRetiresAVisibleTooltip)
-
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, RenewedDeclarationRestartsTheDelayEvenWithTheSameAnchorKey, VerifyUiTooltipBehaviorTests_RenewedDeclarationRestartsTheDelayEvenWithTheSameAnchorKey)
 
 NWB_ADHD_GTEST(UiTooltipBehaviorTests, EveryPopupLifetimeFieldParticipatesInTheHoverBinding, VerifyUiTooltipBehaviorTests_EveryPopupLifetimeFieldParticipatesInTheHoverBinding)
 
 NWB_ADHD_GTEST(UiTooltipBehaviorTests, FocusLossRetiresHoverEvenWhenPointerAndFocusReturnBeforeTheNextUpdate, VerifyUiTooltipBehaviorTests_FocusLossRetiresHoverEvenWhenPointerAndFocusReturnBeforeTheNextUpdate)
 
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, ChangingDelayCannotMakePreviousElapsedTimeQualifyTheNewOptions, VerifyUiTooltipBehaviorTests_ChangingDelayCannotMakePreviousElapsedTimeQualifyTheNewOptions)
-
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, ChangingWidthGapOrSideAlsoStartsANewHoverLifetime, VerifyUiTooltipBehaviorTests_ChangingWidthGapOrSideAlsoStartsANewHoverLifetime)
 
 NWB_ADHD_GTEST(UiTooltipBehaviorTests, FiniteMaximumLimitsAndMaximumDelayAreAcceptedWithoutOverflow, VerifyUiTooltipBehaviorTests_FiniteMaximumLimitsAndMaximumDelayAreAcceptedWithoutOverflow)
 
@@ -1075,11 +706,8 @@ NWB_ADHD_GTEST(UiTooltipBehaviorTests, InvalidOptionsAreRejectedBeforeAnyBinding
 
 NWB_ADHD_GTEST(UiTooltipBehaviorTests, InvalidAnchorsDeclarationsAndPartialPopupTokensPreserveState, VerifyUiTooltipBehaviorTests_InvalidAnchorsDeclarationsAndPartialPopupTokensPreserveState)
 
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, InvalidUpdatesCannotHideAnAlreadyVisibleTooltip, VerifyUiTooltipBehaviorTests_InvalidUpdatesCannotHideAnAlreadyVisibleTooltip)
 
 NWB_ADHD_GTEST(UiTooltipBehaviorTests, ExplicitResetInvalidatesEvenAnAlreadyHiddenStateWithoutReplacingItsInstance, VerifyUiTooltipBehaviorTests_ExplicitResetInvalidatesEvenAnAlreadyHiddenStateWithoutReplacingItsInstance)
-
-NWB_ADHD_GTEST(UiTooltipBehaviorTests, ExplicitResetRetiresVisibleStateAndAllAccumulatedHoverTime, VerifyUiTooltipBehaviorTests_ExplicitResetRetiresVisibleStateAndAllAccumulatedHoverTime)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

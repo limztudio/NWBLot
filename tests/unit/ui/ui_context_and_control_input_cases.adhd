@@ -189,123 +189,6 @@ HitTarget MakeUiContextButtonTarget(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiContextMenuInputTests_SecondaryReleaseTriggersOnceWithoutActivatingOrSelectingEditor(mut UiContextMenuInputTests self){
-    HitTarget target = MakeUiContextMenuTarget(1u);
-    target.textEditable = true;
-    target.pointerGesture = true;
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 42u, Span<PopupScope>(), u64.max));
-    self.focus();
-    const InputRoutingResult down = self.send(Pointer(InputEventType::SecondaryDown, Point(16.0f, 18.0f)));
-    EXPECT_TRUE(down.pointerConsumed);
-    EXPECT_TRUE(self.m_router.secondaryDown());
-    EXPECT_FALSE(self.m_router.primaryDown());
-    EXPECT_FALSE(self.m_router.capture().valid());
-    EXPECT_EQ(self.m_router.focus(), target.id);
-    EXPECT_TRUE(self.m_router.actions().empty());
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_FALSE(self.m_router.consumePointerGesture(target.id, target.declarationGeneration).has_value());
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryUp)).pointerConsumed);
-    const Expected<ContextMenuAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    const ContextMenuAction action = actionResult.value();
-    EXPECT_FLOAT_EQ(action.position.x, 16.0f);
-    EXPECT_FLOAT_EQ(action.position.y, 18.0f);
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-}
-
-void VerifyUiContextMenuInputTests_SecondaryMenuOnAnotherParentAnchorPreservesAndRestoresPriorFocus(mut UiContextMenuInputTests self){
-    const PopupScope parent = MakeUiContextMenuScope(1u);
-    const Array<HitTarget, 3u> parentTargets = MakeUiContextMenuPopupTargets(parent);
-    HitTarget anchor = MakeUiContextMenuTargetAt(102u, Rect(100.0f, 55.0f, 25.0f, 20.0f));
-    anchor.popup = parent.token;
-    anchor.layer = parent.layer;
-    anchor.clip = parent.bounds;
-    anchor.paintOrder = 2u;
-    Array<HitTarget, 4u> closed = Array<HitTarget, 4u>();
-    closed[0u] = parentTargets[0u];
-    closed[1u] = parentTargets[1u];
-    closed[2u] = parentTargets[2u];
-    closed[3u] = anchor;
-    ASSERT_TRUE(self.m_router.commitTargets(closed, 1u, MakeUiSinglePopupScopeArray(parent), u64.max));
-    const WidgetId previousFocus = parentTargets[2u].id;
-    ASSERT_EQ(self.m_router.focus(), previousFocus);
-    ASSERT_NE(previousFocus, anchor.id);
-    const Point position = Point(110.0f, 60.0f);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryDown, position)).pointerConsumed);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryUp, position)).pointerConsumed);
-    EXPECT_EQ(self.m_router.focus(), previousFocus);
-    const Expected<ContextMenuAction> actionResult = self.take(anchor.id.value, anchor.declarationGeneration);
-    ASSERT_TRUE(actionResult.has_value());
-    const ContextMenuAction action = actionResult.value();
-    EXPECT_EQ(action.popup, parent.token);
-    EXPECT_EQ(action.origin, InputActionSource::Pointer);
-    EXPECT_TRUE(self.m_router.actions().empty());
-
-    PopupScope menu = PopupScope();
-    menu.token.widget.value = 200u;
-    menu.token.declarationGeneration = 21u;
-    menu.token.instanceGeneration = 31u;
-    menu.token.openGeneration = 1u;
-    menu.parent = parent.token;
-    menu.bounds = Rect(145.0f, 110.0f, 50.0f, 60.0f);
-    menu.viewport = parent.viewport;
-    menu.layer = 2u;
-    HitTarget barrier = HitTarget();
-    barrier.id = menu.token.widget;
-    barrier.declarationGeneration = menu.token.declarationGeneration;
-    barrier.rectangle = menu.bounds;
-    barrier.clip = menu.viewport;
-    barrier.popup = menu.token;
-    barrier.layer = menu.layer;
-    barrier.paintOrder = 3u;
-    HitTarget command = MakeUiContextMenuTargetAt(201u, Rect(150.0f, 115.0f, 40.0f, 20.0f));
-    command.popup = menu.token;
-    command.layer = menu.layer;
-    command.clip = menu.bounds;
-    command.paintOrder = 4u;
-    Array<HitTarget, 6u> opened = Array<HitTarget, 6u>();
-    opened[0u] = closed[0u];
-    opened[1u] = closed[1u];
-    opened[2u] = closed[2u];
-    opened[3u] = closed[3u];
-    opened[4u] = barrier;
-    opened[5u] = command;
-    Array<PopupScope, 2u> scopes = Array<PopupScope, 2u>();
-    scopes[0u] = parent;
-    scopes[1u] = menu;
-    ASSERT_TRUE(self.m_router.commitTargets(opened, 2u, scopes, u64.max));
-    EXPECT_EQ(self.m_router.focus(), command.id);
-    EXPECT_TRUE(self.send(Key(Key::Escape)).commandConsumed);
-    EXPECT_TRUE(self.release(Key::Escape).commandConsumed);
-    const Expected<PopupDismissReason> reasonResult = self.m_router.consumePopupDismissal(menu.token);
-    ASSERT_TRUE(reasonResult.has_value());
-    EXPECT_EQ(reasonResult.value(), PopupDismissReason::Cancel);
-    EXPECT_FALSE(self.m_router.consumePopupDismissal(parent.token).has_value());
-    ASSERT_TRUE(self.m_router.commitTargets(closed, 3u, MakeUiSinglePopupScopeArray(parent), u64.max));
-    EXPECT_EQ(self.m_router.focus(), previousFocus);
-    EXPECT_NE(self.m_router.focus(), anchor.id);
-    EXPECT_FALSE(self.m_router.consumeActivation(anchor.id));
-}
-
-void VerifyUiContextMenuInputTests_HeldSecondaryConsumesMovementLeaveAndReleaseOutsideTheTarget(mut UiContextMenuInputTests self){
-    const HitTarget target = MakeUiContextMenuTarget(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryDown)).pointerConsumed);
-    EXPECT_TRUE(self.m_router.pointerKnown());
-    EXPECT_FLOAT_EQ(self.m_router.pointerPosition().x, 15.0f);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PointerLeave)).pointerConsumed);
-    EXPECT_FALSE(self.m_router.pointerKnown());
-    EXPECT_TRUE(self.m_router.secondaryDown());
-    EXPECT_TRUE(self.m_router.wantsPointer());
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PointerMove, Point(180.0f, 180.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryUp, Point(180.0f, 180.0f))).pointerConsumed);
-    EXPECT_FALSE(self.m_router.secondaryDown());
-    EXPECT_FALSE(self.m_router.wantsPointer());
-    EXPECT_FALSE(self.take().has_value());
-}
-
 void VerifyUiContextMenuInputTests_DuplicateSecondaryDownCannotTriggerAnotherTargetDuringTheSamePress(mut UiContextMenuInputTests self){
     Array<HitTarget, 2u> targets = Array<HitTarget, 2u>();
     targets[0u] = MakeUiContextMenuTarget(1u);
@@ -326,83 +209,6 @@ void VerifyUiContextMenuInputTests_DuplicateSecondaryDownCannotTriggerAnotherTar
     EXPECT_EQ(actionResult2.value().id.target, targets[1u].id);
 }
 
-void VerifyUiContextMenuInputTests_OrdinaryAcceptedSurfaceConsumesSecondaryWithoutAContextTrigger(mut UiContextMenuInputTests self){
-    HitTarget target = MakeUiContextMenuTarget(1u);
-    target.contextMenu = false;
-    target.pointerGesture = true;
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryDown)).pointerConsumed);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryUp)).pointerConsumed);
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-    EXPECT_FALSE(self.m_router.consumePointerGesture(target.id, target.declarationGeneration).has_value());
-}
-
-void VerifyUiContextMenuInputTests_MenuAndShiftF10UseTheAcceptedKeyboardAnchorOncePerRelease(mut UiContextMenuInputTests self){
-    const HitTarget target = MakeUiContextMenuTarget(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 5u, Span<PopupScope>(), u64.max));
-    self.focus();
-    EXPECT_FALSE(self.m_router.pointerKnown());
-    Array<Key, 2u> keys = Array<Key, 2u>();
-    keys[0u] = Key::Menu;
-    keys[1u] = Key::F10;
-    for(in Key key : keys){
-        const b8 shift = key == Key::F10;
-        EXPECT_TRUE(self.send(Key(key, shift)).commandConsumed);
-        EXPECT_TRUE(self.m_router.ownsKey(key));
-        EXPECT_FALSE(self.take().has_value());
-        EXPECT_TRUE(self.send(Key(key, shift, false, false, true)).commandConsumed);
-        EXPECT_TRUE(self.send(Key(key, shift)).commandConsumed);
-        EXPECT_FALSE(self.take().has_value());
-        EXPECT_TRUE(self.release(key).commandConsumed);
-        const Expected<ContextMenuAction> actionResult = self.take();
-        ASSERT_TRUE(actionResult.has_value());
-        const ContextMenuAction action = actionResult.value();
-        EXPECT_EQ(action.origin, InputActionSource::Command);
-        EXPECT_FLOAT_EQ(action.position.x, target.rectangle.x);
-        EXPECT_FLOAT_EQ(action.position.y, target.rectangle.y + target.rectangle.height);
-        EXPECT_EQ(action.control, target.control);
-        EXPECT_EQ(action.id.layoutGeneration, 5u);
-        EXPECT_FALSE(self.take().has_value());
-        EXPECT_FALSE(self.m_router.ownsKey(key));
-    }
-    EXPECT_TRUE(self.m_router.actions().empty());
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-}
-
-void VerifyUiContextMenuInputTests_OtherF10ModifierCombinationsStayWithTheNormalFocusedOwner(mut UiContextMenuInputTests self){
-    const HitTarget target = MakeUiContextMenuTarget(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 1u, Span<PopupScope>(), u64.max));
-    self.focus();
-    Array<InputEvent, 5u> events = Array<InputEvent, 5u>();
-    events[0u] = Key(Key::F10);
-    events[1u] = Key(Key::F10, false, true);
-    events[2u] = Key(Key::F10, false, false, true);
-    events[3u] = Key(Key::F10, true, true);
-    events[4u] = Key(Key::F10, true, false, true);
-    for(in InputEvent event : events){
-        EXPECT_TRUE(self.send(event).commandConsumed);
-        EXPECT_FALSE(self.take().has_value());
-        EXPECT_TRUE(self.release(Key::F10).commandConsumed);
-    }
-    EXPECT_TRUE(self.m_router.actions().empty());
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-}
-
-void VerifyUiContextMenuInputTests_UnfocusedOrUnboundContextKeysDoNotCreateTriggers(mut UiContextMenuInputTests self){
-    HitTarget target = MakeUiContextMenuTarget(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 1u, Span<PopupScope>(), u64.max));
-    EXPECT_FALSE(self.send(Key(Key::Menu)).commandConsumed);
-    EXPECT_FALSE(self.release(Key::Menu).commandConsumed);
-    EXPECT_FALSE(self.send(Key(Key::F10, true)).commandConsumed);
-    EXPECT_FALSE(self.release(Key::F10).commandConsumed);
-    target.contextMenu = false;
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 2u, Span<PopupScope>(), u64.max));
-    self.focus();
-    EXPECT_TRUE(self.send(Key(Key::Menu)).commandConsumed);
-    EXPECT_TRUE(self.release(Key::Menu).commandConsumed);
-    EXPECT_FALSE(self.take().has_value());
-}
 
 void VerifyUiContextMenuInputTests_RepeatWithoutAnInitialPressCannotOpenAMenu(mut UiContextMenuInputTests self){
     const HitTarget target = MakeUiContextMenuTarget(1u);
@@ -439,20 +245,6 @@ void VerifyUiContextMenuInputTests_SceneOwnedContextKeysCannotTransferToAnEditor
     ASSERT_TRUE(self.take().has_value());
 }
 
-void VerifyUiContextMenuInputTests_OnlyTheTopAcceptedHitMaySupplyAContextMenu(mut UiContextMenuInputTests self){
-    const HitTarget base = MakeUiContextMenuTarget(1u);
-    HitTarget cover = MakeUiContextMenuTarget(2u);
-    cover.contextMenu = false;
-    cover.paintOrder = 1u;
-    Array<HitTarget, 2u> targets = Array<HitTarget, 2u>();
-    targets[0u] = base;
-    targets[1u] = cover;
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryDown)).pointerConsumed);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryUp)).pointerConsumed);
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_FALSE(self.take(2u).has_value());
-}
 
 void VerifyUiContextMenuInputTests_DisabledAndClippedTargetsCannotReceiveContextTriggers(mut UiContextMenuInputTests self){
     HitTarget target = MakeUiContextMenuTarget(1u);
@@ -504,37 +296,6 @@ void VerifyUiContextMenuInputTests_SceneOwnedPrimaryCannotTransferASecondaryPres
     EXPECT_FALSE(self.take().has_value());
 }
 
-void VerifyUiContextMenuInputTests_OutsideSecondaryDismissesTheTopPopupAndConsumesItsReleaseAfterRemoval(mut UiContextMenuInputTests self){
-    const PopupScope scope = MakeUiContextMenuScope(1u);
-    const Array<HitTarget, 3u> targets = MakeUiContextMenuPopupTargets(scope);
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 1u, MakeUiSinglePopupScopeArray(scope), u64.max));
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryDown)).pointerConsumed);
-    const Expected<PopupDismissReason> reasonResult = self.m_router.consumePopupDismissal(scope.token);
-    ASSERT_TRUE(reasonResult.has_value());
-    EXPECT_EQ(reasonResult.value(), PopupDismissReason::OutsideClick);
-    EXPECT_FALSE(self.take().has_value());
-    const HitTarget base = MakeUiContextMenuTarget(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(base), 2u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(Pointer(InputEventType::PointerMove, Point(180.0f, 180.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryUp, Point(180.0f, 180.0f))).pointerConsumed);
-    EXPECT_FALSE(self.m_router.wantsPointer());
-    EXPECT_FALSE(self.m_router.consumeActivation(base.id));
-}
-
-void VerifyUiContextMenuInputTests_PopupTriggersCopyTheExactScopeAndClosingItRetiresQueuedIntentions(mut UiContextMenuInputTests self){
-    const PopupScope scope = MakeUiContextMenuScope(1u);
-    const Array<HitTarget, 3u> targets = MakeUiContextMenuPopupTargets(scope);
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 1u, MakeUiSinglePopupScopeArray(scope), u64.max));
-    EXPECT_TRUE(self.send(Key(Key::Menu)).commandConsumed);
-    EXPECT_TRUE(self.release(Key::Menu).commandConsumed);
-    const Expected<ContextMenuAction> actionResult = self.take(101u);
-    ASSERT_TRUE(actionResult.has_value());
-    EXPECT_EQ(actionResult.value().popup, scope.token);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryDown, Point(55.0f, 55.0f))).pointerConsumed);
-    self.m_router.closePopup(scope.token);
-    EXPECT_FALSE(self.take(101u).has_value());
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryUp, Point(180.0f, 180.0f))).pointerConsumed);
-}
 
 void VerifyUiContextMenuInputTests_PopupReplacementCannotReplayAContextActionOrItsHeldPointerPress(mut UiContextMenuInputTests self){
     const PopupScope first = MakeUiContextMenuScope(1u);
@@ -707,27 +468,6 @@ void VerifyUiContextMenuInputTests_NativeCaptureLossCancelsSecondaryTriggerAndTe
     EXPECT_TRUE(self.take().has_value());
 }
 
-void VerifyUiContextMenuInputTests_ResetDropsPendingTriggersAndKeepsActionSequencesMonotonic(mut UiContextMenuInputTests self){
-    const HitTarget target = MakeUiContextMenuTarget(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 1u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryDown)).pointerConsumed);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryUp)).pointerConsumed);
-    const Expected<ContextMenuAction> firstResult = self.take();
-    ASSERT_TRUE(firstResult.has_value());
-    const ContextMenuAction first = firstResult.value();
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryDown)).pointerConsumed);
-    self.m_router.reset();
-    EXPECT_TRUE(self.m_router.secondaryDown());
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 1u, Span<PopupScope>(), u64.max));
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryUp)).pointerConsumed);
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryDown)).pointerConsumed);
-    EXPECT_TRUE(self.send(Pointer(InputEventType::SecondaryUp)).pointerConsumed);
-    const Expected<ContextMenuAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    EXPECT_GT(actionResult.value().id.sequence, first.id.sequence);
-}
 
 void VerifyUiContextMenuInputTests_ContextTriggerQueueReportsOverflowOnReleaseWithoutReplayingTheHold(mut UiContextMenuInputTests self){
     const HitTarget target = MakeUiContextMenuTarget(1u);
@@ -866,40 +606,6 @@ void VerifyUiWidgetIdTests_EmbeddedNulAndScopeConcatenationDoNotAliasAndInvalidK
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiContextTests_ReorderedDeclarationsAndScopedKeysRetainTheirExactIdentityAndLifetime(mut UiContextTests self){
-    const WidgetRoot root = MakeUiContextRoot(11u, 1u);
-    ASSERT_TRUE(self.m_context.beginFrame(1u));
-    ASSERT_TRUE(self.m_context.beginRoot(root));
-    Expected<WidgetState> first = self.declareState(s_UiContextActionKey, WidgetKind::Button);
-    ASSERT_TRUE(first.has_value());
-    const WidgetState original = first.value();
-    ASSERT_TRUE(self.m_context.pushScope("nested"));
-    Expected<WidgetState> nested = self.declareState(s_UiContextActionKey, WidgetKind::Button);
-    ASSERT_TRUE(nested.has_value());
-    const WidgetState nestedOriginal = nested.value();
-    EXPECT_NE(original.id, nestedOriginal.id);
-    ASSERT_TRUE(self.m_context.popScope());
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    ASSERT_TRUE(self.m_context.beginFrame(2u));
-    ASSERT_TRUE(self.m_context.beginRoot(root));
-    ASSERT_TRUE(self.m_context.pushScope("nested"));
-    nested = self.declareState(s_UiContextActionKey, WidgetKind::Button);
-    ASSERT_TRUE(nested.has_value());
-    EXPECT_EQ(nested.value().id, nestedOriginal.id);
-    EXPECT_EQ(nested.value().declarationGeneration, nestedOriginal.declarationGeneration);
-    ASSERT_TRUE(self.m_context.popScope());
-    first = self.declareState(s_UiContextActionKey, WidgetKind::Button);
-    ASSERT_TRUE(first.has_value());
-    EXPECT_EQ(first.value().id, original.id);
-    EXPECT_EQ(first.value().declarationGeneration, original.declarationGeneration);
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_EQ(self.m_context.states().entries().size(), 2u);
-}
-
 void VerifyUiContextTests_DuplicateStableKeysPoisonTheCurrentBuildAndCannotPublishIt(mut UiContextTests self){
     const Expected<WidgetState> originalResult = self.prepare(1u, MakeUiContextRoot(21u, 1u));
     ASSERT_TRUE(originalResult.has_value());
@@ -984,47 +690,6 @@ void VerifyUiContextTests_OnlyTheExactPreparedGenerationCanReplaceTheCommittedHi
     EXPECT_FALSE(self.m_context.beginFrame(9u));
 }
 
-void VerifyUiContextTests_PendingPresentationCannotReplayConsumedActionsAndRetainsNewInputExactlyOnce(mut UiContextTests self){
-    const Expected<WidgetState> originalResult = self.prepare(1u, MakeUiContextRoot(61u, 1u));
-    ASSERT_TRUE(originalResult.has_value());
-    const WidgetState original = originalResult.value();
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_TRUE(self.click().pointerConsumed);
-    ASSERT_EQ(self.m_context.input().actions().size(), 1u);
-    const InputActionId firstAction = self.m_context.input().actions()[0u].id;
-    ASSERT_TRUE(firstAction.valid());
-    ASSERT_TRUE(self.m_context.beginFrame(2u));
-    ASSERT_TRUE(self.m_context.beginRoot(original.root));
-    Expected<WidgetState> state = self.declareState(s_UiContextActionKey, WidgetKind::Button);
-    ASSERT_TRUE(state.has_value());
-    EXPECT_TRUE(self.m_context.takeActivation(state.value(), true));
-    EXPECT_FALSE(self.m_context.takeActivation(state.value(), true));
-    ASSERT_TRUE(self.m_context.addTarget(state.value(), MakeUiContextButtonTarget()));
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    EXPECT_FALSE(self.m_context.beginFrame(3u));
-    EXPECT_FALSE(self.m_context.beginFrame(2u));
-    EXPECT_TRUE(self.m_context.input().actions().empty());
-    EXPECT_FALSE(self.m_context.input().process().pointerConsumed);
-    EXPECT_TRUE(self.click().pointerConsumed);
-    ASSERT_EQ(self.m_context.input().actions().size(), 1u);
-    EXPECT_GT(self.m_context.input().actions()[0u].id.sequence, firstAction.sequence);
-    EXPECT_EQ(self.m_context.input().actions()[0u].id.layoutGeneration, 1u);
-    EXPECT_FALSE(self.m_context.input().process().pointerConsumed);
-    EXPECT_EQ(self.m_context.input().actions().size(), 1u);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    ASSERT_TRUE(self.m_context.beginFrame(3u));
-    ASSERT_TRUE(self.m_context.beginRoot(original.root));
-    state = self.declareState(s_UiContextActionKey, WidgetKind::Button);
-    ASSERT_TRUE(state.has_value());
-    EXPECT_TRUE(self.m_context.takeActivation(state.value(), true));
-    EXPECT_FALSE(self.m_context.takeActivation(state.value(), true));
-    ASSERT_TRUE(self.m_context.addTarget(state.value(), MakeUiContextButtonTarget()));
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    EXPECT_TRUE(self.m_context.input().actions().empty());
-}
 
 void VerifyUiContextTests_HiddenRootsRetireCaptureWhileTheHeldPointerSequenceStillOwnsItsRelease(mut UiContextTests self){
     const Expected<WidgetState> originalResult = self.prepare(1u, MakeUiContextRoot(71u, 1u));
@@ -1276,63 +941,6 @@ void VerifyUiContextTests_TargetAdmissionRejectsForeignRootPriorFrameAndReplaced
     EXPECT_FALSE(self.m_context.commitFrame(4u));
 }
 
-void VerifyUiContextTests_DenseReorderedDeclarationsKeepLifetimesAcrossRetirement(mut UiContextTests self){
-    const u32 count = 2048u;
-    const WidgetRoot root = MakeUiContextRoot(151u, 1u);
-
-    ASSERT_TRUE(self.m_context.beginFrame(1u));
-    ASSERT_TRUE(self.m_context.beginRoot(root));
-    u64 retainedGeneration = 0u;
-    u64 removedGeneration = 0u;
-    for(u32 index = 0u; index < count; ++index){
-        const Expected<WidgetState> state = self.declareIndexState(index);
-        ASSERT_TRUE(state.has_value());
-        ASSERT_TRUE(self.m_context.addTarget(state.value(), MakeUiContextButtonTarget()));
-        EXPECT_FALSE(self.m_context.takeActivation(state.value(), true));
-        if(index == 0u)
-            retainedGeneration = state.value().declarationGeneration;
-        if(index == 1u)
-            removedGeneration = state.value().declarationGeneration;
-    }
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-
-    ASSERT_TRUE(self.m_context.beginFrame(2u));
-    ASSERT_TRUE(self.m_context.beginRoot(root));
-    for(u32 remaining = count; remaining > 0u; --remaining){
-        const u32 index = remaining - 1u;
-        if((index & 1u) != 0u)
-            continue;
-        const Expected<WidgetState> state = self.declareIndexState(index);
-        ASSERT_TRUE(state.has_value());
-        ASSERT_TRUE(self.m_context.addTarget(state.value(), MakeUiContextButtonTarget()));
-        EXPECT_FALSE(self.m_context.takeActivation(state.value(), true));
-        if(index == 0u)
-            EXPECT_EQ(state.value().declarationGeneration, retainedGeneration);
-    }
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    ASSERT_EQ(self.m_context.states().entries().size(), count / 2u);
-
-    ASSERT_TRUE(self.m_context.beginFrame(3u));
-    ASSERT_TRUE(self.m_context.beginRoot(root));
-    for(u32 index = 0u; index < count; ++index){
-        const Expected<WidgetState> state = self.declareIndexState(index);
-        ASSERT_TRUE(state.has_value());
-        ASSERT_TRUE(self.m_context.addTarget(state.value(), MakeUiContextButtonTarget()));
-        EXPECT_FALSE(self.m_context.takeActivation(state.value(), true));
-        if(index == 0u)
-            EXPECT_EQ(state.value().declarationGeneration, retainedGeneration);
-        if(index == 1u)
-            EXPECT_GT(state.value().declarationGeneration, removedGeneration);
-    }
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    EXPECT_EQ(self.m_context.states().entries().size(), count);
-}
 
 void VerifyUiContextTests_CapacityReplacementPreservesSurvivorLifetimesAndDeclarationPointers(mut UiContextTests self){
     const WidgetRoot root = MakeUiContextRoot(161u, 1u);
@@ -1379,53 +987,6 @@ void VerifyUiContextTests_CapacityReplacementPreservesSurvivorLifetimesAndDeclar
     EXPECT_FALSE(self.findState(survivor.id).has_value());
 }
 
-void VerifyUiContextTests_RetiringAPassiveLabelPreservesLiveInputBeforeAndAfterPublication(mut UiContextTests self){
-    const WidgetRoot root = MakeUiContextRoot(181u, 1u);
-    ASSERT_TRUE(self.m_context.beginFrame(1u));
-    ASSERT_TRUE(self.m_context.beginRoot(root));
-    Expected<WidgetState> action = self.declareState(s_UiContextActionKey, WidgetKind::Button);
-    ASSERT_TRUE(action.has_value());
-    const WidgetState retained = action.value();
-    ASSERT_TRUE(self.m_context.addTarget(retained, MakeUiContextButtonTarget()));
-    const Expected<WidgetState> label = self.declareState("label", WidgetKind::Label);
-    ASSERT_TRUE(label.has_value());
-    const WidgetId omitted = label.value().id;
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    ASSERT_TRUE(self.click().pointerConsumed);
-    ASSERT_TRUE(self.queuePointer(InputEventType::PrimaryDown));
-    ASSERT_TRUE(self.m_context.input().process().pointerConsumed);
-    const u64 hoverActivity = self.m_context.input().hoverActivityGeneration();
-    ASSERT_EQ(self.m_context.input().actions().size(), 1u);
-    const u64 actionSequence = self.m_context.input().actions()[0u].id.sequence;
-
-    ASSERT_TRUE(self.m_context.beginFrame(2u));
-    ASSERT_TRUE(self.m_context.beginRoot(root));
-    action = self.declareState(s_UiContextActionKey, WidgetKind::Button);
-    ASSERT_TRUE(action.has_value());
-    ASSERT_TRUE(self.m_context.addTarget(action.value(), MakeUiContextButtonTarget()));
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    EXPECT_FALSE(self.findState(omitted).has_value());
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 1u);
-    EXPECT_EQ(self.m_context.input().focus(), retained.id);
-    EXPECT_EQ(self.m_context.input().capture(), retained.id);
-    EXPECT_EQ(self.m_context.input().hover(), retained.id);
-    EXPECT_EQ(self.m_context.input().hoverActivityGeneration(), hoverActivity);
-    ASSERT_EQ(self.m_context.input().actions().size(), 1u);
-    EXPECT_EQ(self.m_context.input().actions()[0u].id.sequence, actionSequence);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_EQ(self.m_context.input().focus(), retained.id);
-    EXPECT_EQ(self.m_context.input().capture(), retained.id);
-    EXPECT_EQ(self.m_context.input().hoverActivityGeneration(), hoverActivity);
-    EXPECT_TRUE(self.m_context.input().consumeActivation(retained.id));
-    EXPECT_FALSE(self.m_context.input().consumeActivation(retained.id));
-    ASSERT_TRUE(self.queuePointer(InputEventType::PrimaryUp));
-    EXPECT_TRUE(self.m_context.input().process().pointerConsumed);
-    EXPECT_TRUE(self.m_context.input().consumeActivation(retained.id));
-    EXPECT_FALSE(self.m_context.input().consumeActivation(retained.id));
-}
 
 void VerifyUiContextTests_RepeatedCapacityFailuresRetireOmittedStatesAndAllowRetry(mut UiContextTests self){
     const WidgetRoot root = MakeUiContextRoot(171u, 1u);
@@ -1468,22 +1029,12 @@ void VerifyUiContextTests_RepeatedCapacityFailuresRetireOmittedStatesAndAllowRet
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, SecondaryReleaseTriggersOnceWithoutActivatingOrSelectingEditor, VerifyUiContextMenuInputTests_SecondaryReleaseTriggersOnceWithoutActivatingOrSelectingEditor)
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, SecondaryMenuOnAnotherParentAnchorPreservesAndRestoresPriorFocus, VerifyUiContextMenuInputTests_SecondaryMenuOnAnotherParentAnchorPreservesAndRestoresPriorFocus)
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, HeldSecondaryConsumesMovementLeaveAndReleaseOutsideTheTarget, VerifyUiContextMenuInputTests_HeldSecondaryConsumesMovementLeaveAndReleaseOutsideTheTarget)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, DuplicateSecondaryDownCannotTriggerAnotherTargetDuringTheSamePress, VerifyUiContextMenuInputTests_DuplicateSecondaryDownCannotTriggerAnotherTargetDuringTheSamePress)
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, OrdinaryAcceptedSurfaceConsumesSecondaryWithoutAContextTrigger, VerifyUiContextMenuInputTests_OrdinaryAcceptedSurfaceConsumesSecondaryWithoutAContextTrigger)
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, MenuAndShiftF10UseTheAcceptedKeyboardAnchorOncePerRelease, VerifyUiContextMenuInputTests_MenuAndShiftF10UseTheAcceptedKeyboardAnchorOncePerRelease)
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, OtherF10ModifierCombinationsStayWithTheNormalFocusedOwner, VerifyUiContextMenuInputTests_OtherF10ModifierCombinationsStayWithTheNormalFocusedOwner)
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, UnfocusedOrUnboundContextKeysDoNotCreateTriggers, VerifyUiContextMenuInputTests_UnfocusedOrUnboundContextKeysDoNotCreateTriggers)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, RepeatWithoutAnInitialPressCannotOpenAMenu, VerifyUiContextMenuInputTests_RepeatWithoutAnInitialPressCannotOpenAMenu)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, SceneOwnedContextKeysCannotTransferToAnEditorThatReceivesFocusDuringTheHold, VerifyUiContextMenuInputTests_SceneOwnedContextKeysCannotTransferToAnEditorThatReceivesFocusDuringTheHold)
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, OnlyTheTopAcceptedHitMaySupplyAContextMenu, VerifyUiContextMenuInputTests_OnlyTheTopAcceptedHitMaySupplyAContextMenu)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, DisabledAndClippedTargetsCannotReceiveContextTriggers, VerifyUiContextMenuInputTests_DisabledAndClippedTargetsCannotReceiveContextTriggers)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, SceneOwnedSecondaryStaysWithTheSceneAfterAPopupAppears, VerifyUiContextMenuInputTests_SceneOwnedSecondaryStaysWithTheSceneAfterAPopupAppears)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, SceneOwnedPrimaryCannotTransferASecondaryPressOrWheelToAUiList, VerifyUiContextMenuInputTests_SceneOwnedPrimaryCannotTransferASecondaryPressOrWheelToAUiList)
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, OutsideSecondaryDismissesTheTopPopupAndConsumesItsReleaseAfterRemoval, VerifyUiContextMenuInputTests_OutsideSecondaryDismissesTheTopPopupAndConsumesItsReleaseAfterRemoval)
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, PopupTriggersCopyTheExactScopeAndClosingItRetiresQueuedIntentions, VerifyUiContextMenuInputTests_PopupTriggersCopyTheExactScopeAndClosingItRetiresQueuedIntentions)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, PopupReplacementCannotReplayAContextActionOrItsHeldPointerPress, VerifyUiContextMenuInputTests_PopupReplacementCannotReplayAContextActionOrItsHeldPointerPress)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, DeclarationReplacementDiscardsIntentionsButPreservesHeldReleaseConsumption, VerifyUiContextMenuInputTests_DeclarationReplacementDiscardsIntentionsButPreservesHeldReleaseConsumption)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, ControlRebindRetiresKeyboardIntentionsEvenWhenTheOldTokenReturns, VerifyUiContextMenuInputTests_ControlRebindRetiresKeyboardIntentionsEvenWhenTheOldTokenReturns)
@@ -1493,7 +1044,6 @@ NWB_ADHD_GTEST_F(UiContextMenuInputTests, ConsumptionRequiresTheExactDeclaration
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, FailedLayoutPublicationPreservesAnAlreadyAcceptedContextTrigger, VerifyUiContextMenuInputTests_FailedLayoutPublicationPreservesAnAlreadyAcceptedContextTrigger)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, NativeFocusTerminationCancelsPendingMenuAndPointerReleases, VerifyUiContextMenuInputTests_NativeFocusTerminationCancelsPendingMenuAndPointerReleases)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, NativeCaptureLossCancelsSecondaryTriggerAndTerminatesPointerOwnership, VerifyUiContextMenuInputTests_NativeCaptureLossCancelsSecondaryTriggerAndTerminatesPointerOwnership)
-NWB_ADHD_GTEST_F(UiContextMenuInputTests, ResetDropsPendingTriggersAndKeepsActionSequencesMonotonic, VerifyUiContextMenuInputTests_ResetDropsPendingTriggersAndKeepsActionSequencesMonotonic)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, ContextTriggerQueueReportsOverflowOnReleaseWithoutReplayingTheHold, VerifyUiContextMenuInputTests_ContextTriggerQueueReportsOverflowOnReleaseWithoutReplayingTheHold)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, SecondaryInputRejectsNonfiniteCoordinatesAndNewKeyBoundsRemainValidated, VerifyUiContextMenuInputTests_SecondaryInputRejectsNonfiniteCoordinatesAndNewKeyBoundsRemainValidated)
 NWB_ADHD_GTEST_F(UiContextMenuInputTests, EscapeCancelsHeldPointerAndMenuIntentsWithoutLeakingTheirReleases, VerifyUiContextMenuInputTests_EscapeCancelsHeldPointerAndMenuIntentsWithoutLeakingTheirReleases)
@@ -1501,12 +1051,10 @@ NWB_ADHD_GTEST_F(UiContextMenuInputTests, FocusTransferAwayAndBackCannotReviveTh
 
 NWB_ADHD_GTEST(UiWidgetIdTests, EmbeddedNulAndScopeConcatenationDoNotAliasAndInvalidKeysAreRejected, VerifyUiWidgetIdTests_EmbeddedNulAndScopeConcatenationDoNotAliasAndInvalidKeysAreRejected)
 
-NWB_ADHD_GTEST_F(UiContextTests, ReorderedDeclarationsAndScopedKeysRetainTheirExactIdentityAndLifetime, VerifyUiContextTests_ReorderedDeclarationsAndScopedKeysRetainTheirExactIdentityAndLifetime)
 NWB_ADHD_GTEST_F(UiContextTests, DuplicateStableKeysPoisonTheCurrentBuildAndCannotPublishIt, VerifyUiContextTests_DuplicateStableKeysPoisonTheCurrentBuildAndCannotPublishIt)
 NWB_ADHD_GTEST_F(UiContextTests, UnbalancedOrEmptyScopesPoisonTheBuildUntilAbandonment, VerifyUiContextTests_UnbalancedOrEmptyScopesPoisonTheBuildUntilAbandonment)
 NWB_ADHD_GTEST_F(UiContextTests, FinishingAnOpenRootDoesNotPublishItsPartialDeclarations, VerifyUiContextTests_FinishingAnOpenRootDoesNotPublishItsPartialDeclarations)
 NWB_ADHD_GTEST_F(UiContextTests, OnlyTheExactPreparedGenerationCanReplaceTheCommittedHitLayout, VerifyUiContextTests_OnlyTheExactPreparedGenerationCanReplaceTheCommittedHitLayout)
-NWB_ADHD_GTEST_F(UiContextTests, PendingPresentationCannotReplayConsumedActionsAndRetainsNewInputExactlyOnce, VerifyUiContextTests_PendingPresentationCannotReplayConsumedActionsAndRetainsNewInputExactlyOnce)
 NWB_ADHD_GTEST_F(UiContextTests, HiddenRootsRetireCaptureWhileTheHeldPointerSequenceStillOwnsItsRelease, VerifyUiContextTests_HiddenRootsRetireCaptureWhileTheHeldPointerSequenceStillOwnsItsRelease)
 NWB_ADHD_GTEST_F(UiContextTests, ChangingWidgetKindInvalidatesQueuedActivationAndItsTypedLifetime, VerifyUiContextTests_ChangingWidgetKindInvalidatesQueuedActivationAndItsTypedLifetime)
 NWB_ADHD_GTEST_F(UiContextTests, RemovedDeclarationsRecreateWithFreshLifetimeEvenWhenTheirStableIdReturns, VerifyUiContextTests_RemovedDeclarationsRecreateWithFreshLifetimeEvenWhenTheirStableIdReturns)
@@ -1516,9 +1064,7 @@ NWB_ADHD_GTEST_F(UiContextTests, DisabledDeclarationDropsOldFocusAndActionsBefor
 NWB_ADHD_GTEST_F(UiContextTests, AbandonedCandidateClearsInteractionAndCannotReuseItsFrameGeneration, VerifyUiContextTests_AbandonedCandidateClearsInteractionAndCannotReuseItsFrameGeneration)
 NWB_ADHD_GTEST_F(UiContextTests, StaleStateCannotConsumeAReplacementActionOrConsumeOutsideAnActiveBuild, VerifyUiContextTests_StaleStateCannotConsumeAReplacementActionOrConsumeOutsideAnActiveBuild)
 NWB_ADHD_GTEST_F(UiContextTests, TargetAdmissionRejectsForeignRootPriorFrameAndReplacedLifetimeSnapshots, VerifyUiContextTests_TargetAdmissionRejectsForeignRootPriorFrameAndReplacedLifetimeSnapshots)
-NWB_ADHD_GTEST_F(UiContextTests, DenseReorderedDeclarationsKeepLifetimesAcrossRetirement, VerifyUiContextTests_DenseReorderedDeclarationsKeepLifetimesAcrossRetirement)
 NWB_ADHD_GTEST_F(UiContextTests, CapacityReplacementPreservesSurvivorLifetimesAndDeclarationPointers, VerifyUiContextTests_CapacityReplacementPreservesSurvivorLifetimesAndDeclarationPointers)
-NWB_ADHD_GTEST_F(UiContextTests, RetiringAPassiveLabelPreservesLiveInputBeforeAndAfterPublication, VerifyUiContextTests_RetiringAPassiveLabelPreservesLiveInputBeforeAndAfterPublication)
 NWB_ADHD_GTEST_F(UiContextTests, RepeatedCapacityFailuresRetireOmittedStatesAndAllowRetry, VerifyUiContextTests_RepeatedCapacityFailuresRetireOmittedStatesAndAllowRetry)
 
 

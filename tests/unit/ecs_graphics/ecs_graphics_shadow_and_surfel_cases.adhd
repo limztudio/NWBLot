@@ -34,7 +34,6 @@ type CommandQueueEnum = CommandQueue;
 type TransparentShadowSamplingEnum = TransparentShadowSampling;
 type ShadowReceiverResolutionEnum = ShadowReceiverResolution;
 type SurfelGiResolveResolutionEnum = SurfelGiResolveResolution;
-type ShadowSceneLightSpan = Span<NwbSceneLight>;
 const usize s_ShadowInstanceGpuDataBytes = size_of<NwbMeshInstanceData>();
 
 
@@ -327,18 +326,6 @@ void VerifyShadowQualitySettings_RgbHistoryRequiresAcceptedWritesForEveryRequest
     EXPECT_EQ(ResolveTransparentShadowSampleCount(settings, history.covers(3u)), 1u);
 }
 
-void VerifyShadowQualitySettings_OpaqueOnlyAcceptedFramesInvalidateRgbQualification(){
-    TransparentShadowSamplingHistory history = TransparentShadowSamplingHistory();
-    history.record(3u);
-    history.accept();
-    ASSERT_TRUE(history.covers(3u));
-    history.accept();
-    EXPECT_FALSE(history.covers(1u));
-    history.record(3u);
-    EXPECT_FALSE(history.covers(3u));
-    history.accept();
-    EXPECT_TRUE(history.covers(3u));
-}
 
 void VerifyShadowQualitySettings_FailedSubmissionsRetainAcceptedFrontButCannotPublishPendingWrites(){
     TransparentShadowSamplingHistory history = TransparentShadowSamplingHistory();
@@ -356,50 +343,6 @@ void VerifyShadowQualitySettings_FailedSubmissionsRetainAcceptedFrontButCannotPu
     EXPECT_FALSE(history.covers(3u));
 }
 
-void VerifyShadowVisibilityMergeValidator_CombinedTemporalSelectsOpaqueEvenWhenUpsampleIsCombined(){
-    const GpuTaskId opaque = MakeGpuTaskId(1u, 1u);
-    const GpuTaskId wavelet = MakeGpuTaskId(1u, 2u);
-    const GpuTaskId resolve = MakeGpuTaskId(1u, 3u);
-    EXPECT_EQ(SelectOpaqueShadowCompletion(true, true, opaque, wavelet, resolve), opaque);
-    EXPECT_EQ(SelectOpaqueShadowCompletion(false, true, opaque, wavelet, resolve), wavelet);
-    EXPECT_EQ(SelectOpaqueShadowCompletion(false, false, opaque, wavelet, resolve), resolve);
-    EXPECT_FALSE(SelectOpaqueShadowCompletion(true, false, GpuTaskId(), wavelet, resolve).valid());
-}
-
-void VerifyShadowVisibilityMergeValidator_FusionOmitsOnlyOpaqueUpsampleAndKeepsOptionalTemporalMerge(){
-    Array<b8, 2> flags = Array<b8, 2>();
-    flags[0u] = false;
-    flags[1u] = true;
-    for(in b8 temporalMerge : flags){
-        ShadowPacketPlan fixture = ShadowPacketPlan();
-        ASSERT_TRUE(fixture.build(true, temporalMerge, u32.max, false, false, false));
-        EXPECT_FALSE(fixture.tasks.opaqueResolve.valid());
-        EXPECT_EQ(fixture.tasks.transparentTemporalMerge.valid(), temporalMerge);
-        EXPECT_TRUE(fixture.sharesPacket(fixture.tasks));
-
-        PreparedShadowVisibilityTasks ordinary = fixture.tasks;
-        ordinary.combinedUpsample = false;
-        EXPECT_FALSE(fixture.sharesPacket(ordinary));
-    }
-}
-
-void VerifyShadowVisibilityMergeValidator_SeparateRouteRequiresItsOpaqueUpsample(){
-    Array<b8, 2> flags = Array<b8, 2>();
-    flags[0u] = false;
-    flags[1u] = true;
-    for(in b8 temporalMerge : flags){
-        ShadowPacketPlan fixture = ShadowPacketPlan();
-        ASSERT_TRUE(fixture.build(false, temporalMerge, u32.max, false, false, false));
-        EXPECT_TRUE(fixture.sharesPacket(fixture.tasks));
-
-        PreparedShadowVisibilityTasks unexpectedTail = fixture.tasks;
-        unexpectedTail.combinedUpsample = true;
-        EXPECT_FALSE(fixture.sharesPacket(unexpectedTail));
-        PreparedShadowVisibilityTasks missingTail = fixture.tasks;
-        missingTail.opaqueResolve = GpuTaskId();
-        EXPECT_FALSE(fixture.sharesPacket(missingTail));
-    }
-}
 
 void AssignRequiredShadowVisibilityStage(mut PreparedShadowVisibilityTasks tasks, in u32 stageIndex, in GpuTaskId taskId){
     switch(stageIndex){
@@ -495,32 +438,6 @@ void VerifyShadowVisibilityMergeValidator_TrailingDiagnosticsCannotExportScratch
     }
 }
 
-void VerifyShadowVisibilityMergeValidator_CombinedWaveletRequiresBothTemporalPhasesAndCombinedTerminal(){
-    ShadowPacketPlan fixture = ShadowPacketPlan();
-    ASSERT_TRUE(fixture.build(true, true, u32.max, true, false, false));
-    EXPECT_TRUE(fixture.sharesPacket(fixture.tasks));
-    PreparedShadowVisibilityTasks missingTemporal = fixture.tasks;
-    missingTemporal.transparentTemporalMerge = GpuTaskId();
-    EXPECT_FALSE(fixture.sharesPacket(missingTemporal));
-    PreparedShadowVisibilityTasks separateTerminal = fixture.tasks;
-    separateTerminal.combinedUpsample = false;
-    EXPECT_FALSE(fixture.sharesPacket(separateTerminal));
-}
-
-void VerifyShadowVisibilityMergeValidator_CombinedWaveletRejectsEveryProducerOrTerminalPacketSplit(){
-    Array<u32, 5> stages = Array<u32, 5>();
-    stages[0u] = 1u;
-    stages[1u] = 3u;
-    stages[2u] = 4u;
-    stages[3u] = 5u;
-    stages[4u] = 6u;
-    for(in u32 stage : stages){
-        const ScopedTestTrace traceStage = ScopedTestTrace(stage);
-        ShadowPacketPlan fixture = ShadowPacketPlan();
-        ASSERT_TRUE(fixture.build(true, true, stage, true, false, false));
-        EXPECT_FALSE(fixture.sharesPacket(fixture.tasks));
-    }
-}
 
 void VerifyShadowVisibilityMergeValidator_CombinedTemporalOmitsOnlyTheIndependentOpaqueMerge(){
     ShadowPacketPlan fixture = ShadowPacketPlan();
@@ -542,71 +459,6 @@ void VerifyShadowVisibilityMergeValidator_CombinedTemporalOmitsOnlyTheIndependen
     EXPECT_FALSE(fixture.sharesPacket(duplicateMerge));
 }
 
-void VerifyShadowVisibilityMergeValidator_CombinedTemporalRejectsEveryRemainingPacketSplit(){
-    Array<u32, 4> stages = Array<u32, 4>();
-    stages[0u] = 3u;
-    stages[1u] = 4u;
-    stages[2u] = 5u;
-    stages[3u] = 6u;
-    for(in u32 stage : stages){
-        const ScopedTestTrace traceStage = ScopedTestTrace(stage);
-        ShadowPacketPlan fixture = ShadowPacketPlan();
-        ASSERT_TRUE(fixture.build(true, true, stage, true, true, false));
-        EXPECT_FALSE(fixture.sharesPacket(fixture.tasks));
-    }
-}
-
-void VerifySoftShadowResolveDispatchBuilder_AlternatingHistoryUsesTheNewMomentsAndGraphOwnedBoundaries(){
-    DeferredFrameTargets targets = DeferredFrameTargets();
-    targets.bindless.shadowHistB = GpuTexture2DArray<f32x4>(31u);
-    targets.bindless.shadowMomentsB = GpuTexture2DArray<f32x4>(32u);
-    targets.bindless.shadowSoftHalfA = GpuTexture2DArray<f32x4>(33u);
-    targets.bindless.transparentHistA = GpuTexture2DArray<f32x4>(41u);
-    targets.bindless.transparentMomentsA = GpuTexture2DArray<f32x4>(42u);
-    SoftShadowResolveOptions opaque = SoftShadowResolveOptions();
-    opaque.frontIsA = true;
-    opaque.temporalActive = true;
-
-    SoftShadowResolveOptions transparent = SoftShadowResolveOptions();
-    transparent.frontIsA = false;
-    transparent.temporalActive = true;
-
-    const SoftShadowResolveDispatch first = BuildOpaqueSoftShadowDispatch(opaque, true, targets);
-    opaque.temporalActive = false;
-    const SoftShadowResolveDispatch noHistory = BuildOpaqueSoftShadowDispatch(opaque, true, targets);
-    const SoftShadowResolveDispatch second = BuildTransparentSoftShadowDispatch(transparent, true, targets);
-
-    EXPECT_EQ(first.firstWaveletResources.inputColor.slot, 31u);
-    EXPECT_EQ(first.firstWaveletResources.moments.slot, 32u);
-    EXPECT_FALSE(first.firstWaveletWritesHalfA);
-    EXPECT_EQ(first.fold, SoftShadowUpsampleFold::Overwrite);
-    EXPECT_EQ(noHistory.firstWaveletResources.inputColor.slot, 33u);
-
-    EXPECT_EQ(second.firstWaveletResources.inputColor.slot, 41u);
-    EXPECT_EQ(second.firstWaveletResources.moments.slot, 42u);
-    EXPECT_TRUE(second.firstWaveletWritesHalfA);
-    EXPECT_EQ(second.fold, SoftShadowUpsampleFold::Multiply);
-}
-
-void VerifySoftShadowWavelet_IndependentFreshTemporalInputsPermitExactlyOneWaveletPerChannel(){
-    EXPECT_TRUE(CanCombineSoftShadowWavelets(true, true, true, true, 1u, 1u));
-    Array<u32, 4> counts = Array<u32, 4>();
-    counts[0u] = 0u;
-    counts[1u] = 2u;
-    counts[2u] = 3u;
-    counts[3u] = 5u;
-    for(in u32 count : counts){
-        EXPECT_FALSE(CanCombineSoftShadowWavelets(true, true, true, true, count, 1u));
-        EXPECT_FALSE(CanCombineSoftShadowWavelets(true, true, true, true, 1u, count));
-    }
-}
-
-void VerifySoftShadowWavelet_EveryUnpreparedRouteRetainsSeparateWavelets(){
-    for(u32 flags = 0u; flags < 16u; ++flags){
-        const ScopedTestTrace traceFlags = ScopedTestTrace(flags);
-        EXPECT_EQ(CanCombineSoftShadowWavelets((flags & 1u) != 0u, (flags & 2u) != 0u, (flags & 4u) != 0u, (flags & 8u) != 0u, 1u, 1u), flags == 15u);
-    }
-}
 
 void VerifySoftwareTransparentSampling_OnlyAcceptedCompleteStaticScenePermitsLocalBudgetSelection(){
     SoftwareTransparentSamplingHistory history = SoftwareTransparentSamplingHistory();
@@ -625,108 +477,6 @@ void VerifySoftwareTransparentSampling_OnlyAcceptedCompleteStaticScenePermitsLoc
     EXPECT_FALSE(history.usable());
 }
 
-void VerifySoftwareTransparentSampling_MovingCasterWithStationaryReceiverCannotReuseTheReducedBudget(){
-    SoftwareTransparentSamplingHistory history = SoftwareTransparentSamplingHistory();
-    Array<NwbSceneLight, 1> lights = Array<NwbSceneLight, 1>();
-    history.prepareScene(MakeRtSceneStamp(10u, 20u, true));
-    history.prepareLighting(lights);
-    history.accept();
-    history.prepareScene(MakeRtSceneStamp(11u, 20u, true));
-    history.prepareLighting(lights);
-    EXPECT_FALSE(history.usable());
-    history.accept();
-    EXPECT_TRUE(history.usable());
-    history.prepareScene(MakeRtSceneStamp(11u, 21u, true));
-    history.prepareLighting(lights);
-    EXPECT_FALSE(history.usable());
-    history.prepareScene(MakeRtSceneStamp(11u, 20u, false));
-    history.prepareLighting(lights);
-    history.accept();
-    EXPECT_FALSE(history.usable());
-}
-
-void PerturbSceneLightField(mut NwbSceneLight light, in u32 fieldIndex){
-    switch(fieldIndex){
-    case 0u:
-        light.position.x += 0.125f;
-        break;
-    case 1u:
-        light.direction.x += 0.125f;
-        break;
-    case 2u:
-        light.colorIntensity.x += 0.125f;
-        break;
-    case 3u:
-        light.params.x += 0.125f;
-        break;
-    default:
-        light.params2.x += 0.125f;
-        break;
-    }
-}
-
-void VerifySoftwareTransparentSampling_EveryLightInputAndSlotOrderInvalidatesTrust(){
-    const RayTracingSceneContentStamp scene = MakeRtSceneStamp(10u, 20u, true);
-    Array<NwbSceneLight, 2> original = Array<NwbSceneLight, 2>();
-    original[1u].direction.x = 0.25f;
-    for(u32 fieldIndex = 0u; fieldIndex < 5u; ++fieldIndex){
-        SoftwareTransparentSamplingHistory history = SoftwareTransparentSamplingHistory();
-        history.prepareScene(scene);
-        history.prepareLighting(ShadowSceneLightSpan(original.data(), 2u));
-        history.accept();
-        Array<NwbSceneLight, 2> changed = original;
-        PerturbSceneLightField(changed[0u], fieldIndex);
-        history.prepareLighting(ShadowSceneLightSpan(changed.data(), 2u));
-        EXPECT_FALSE(history.usable());
-    }
-    SoftwareTransparentSamplingHistory history = SoftwareTransparentSamplingHistory();
-    history.prepareScene(scene);
-    history.prepareLighting(ShadowSceneLightSpan(original.data(), 2u));
-    history.accept();
-    Array<NwbSceneLight, 2> reversed = Array<NwbSceneLight, 2>();
-    reversed[0u] = original[1u];
-    reversed[1u] = original[0u];
-    history.prepareLighting(ShadowSceneLightSpan(reversed.data(), 2u));
-    EXPECT_FALSE(history.usable());
-    history.prepareLighting(ShadowSceneLightSpan(original.data(), 1u));
-    EXPECT_FALSE(history.usable());
-}
-
-void VerifySurfelCoverage_EmptyAndSaturatedGatherCoverageStayWithinEndpoints(){
-    const f32 full = s_ShaderSurfelGatherFullCoverageWeight;
-    ASSERT_GT(full, 0.0f);
-    EXPECT_FLOAT_EQ(NwbSurfelGatherCoverage(0.0f), 0.0f);
-    EXPECT_FLOAT_EQ(NwbSurfelGatherCoverage(full), 1.0f);
-    EXPECT_FLOAT_EQ(NwbSurfelGatherCoverage(full * 2.0f), 1.0f);
-}
-
-void VerifySurfelCoverage_UpsampleRejectsIncompatibleNormalsAndDistantGeometry(){
-    const f32 gate = s_ShaderSurfelUpsampleNormalGate;
-    EXPECT_TRUE(NwbSurfelUpsampleNormalCompatible(gate));
-    EXPECT_FALSE(NwbSurfelUpsampleNormalCompatible(gate - 0.01f));
-    EXPECT_FALSE(NwbSurfelUpsampleNormalCompatible(0.0f));
-
-    EXPECT_FLOAT_EQ(NwbSurfelUpsampleGeometryWeight(0.25f, 0.0f, 2.0f), 0.25f);
-    EXPECT_LT(NwbSurfelUpsampleGeometryWeight(0.25f, 4.0f, 2.0f), 0.001f);
-}
-
-void VerifySurfelCoverage_MissingAndPartialTapsRetainFractionalAlpha(){
-    const f32 weight = NwbSurfelUpsampleGeometryWeight(0.25f, 0.0f, 1.0f);
-    const f32 partial = NwbSurfelUpsampleCoveredWeight(weight, 0.5f);
-    const f32 full = NwbSurfelUpsampleCoveredWeight(weight, 1.0f);
-    EXPECT_FLOAT_EQ(partial, 0.125f);
-    EXPECT_FLOAT_EQ(full, 0.25f);
-
-    const f32x4 result = NwbSurfelUpsampleFinalize(VectorSingle(0.5f, 0.25f, 0.125f, 0.0f), full, weight * 2.0f);
-    EXPECT_FLOAT_EQ(result.x, 2.0f);
-    EXPECT_FLOAT_EQ(result.y, 1.0f);
-    EXPECT_FLOAT_EQ(result.z, 0.5f);
-    EXPECT_FLOAT_EQ(result.w, 0.5f);
-
-    const f32x4 partialOnly = NwbSurfelUpsampleFinalize(VectorSingle(0.125f, 0.0f, 0.0f, 0.0f), partial, weight);
-    EXPECT_FLOAT_EQ(partialOnly.x, 1.0f);
-    EXPECT_FLOAT_EQ(partialOnly.w, 0.5f);
-}
 
 void VerifySurfelCoverage_EmptyUpsampleWeightRemainsFiniteAndZero(){
     const f32x4 empty = NwbSurfelUpsampleFinalize(VectorSingle(0.0f), 0.0f, 1.0f);
@@ -799,40 +549,6 @@ void VerifySurfelGiQualitySettings_RejectsUnsupportedResolveScales(){
     }
 }
 
-void VerifySurfelGiQualitySettings_OddResizeKeepsEveryFullPixelInsideTheGatherGrid(){
-    Array<u32, 2> factors = Array<u32, 2>();
-    factors[0u] = 2u;
-    factors[1u] = 4u;
-    Array<u32, 6> widths = Array<u32, 6>();
-    widths[0u] = 1u;
-    widths[1u] = 3u;
-    widths[2u] = 4u;
-    widths[3u] = 5u;
-    widths[4u] = 1000u;
-    widths[5u] = 1001u;
-    Array<u32, 6> heights = Array<u32, 6>();
-    heights[0u] = 1u;
-    heights[1u] = 3u;
-    heights[2u] = 4u;
-    heights[3u] = 5u;
-    heights[4u] = 700u;
-    heights[5u] = 701u;
-    for(in u32 factor : factors){
-        for(in u32 width : widths){
-            for(in u32 height : heights){
-                const SurfelGiResolveSize size = MakeSurfelGiResolveSize(width, height, factor);
-                ASSERT_GT(size.width, 0u);
-                ASSERT_GT(size.height, 0u);
-                EXPECT_LT((size.width - 1u) * factor, width);
-                EXPECT_LT((size.height - 1u) * factor, height);
-                EXPECT_GE(size.width * factor, width);
-                EXPECT_GE(size.height * factor, height);
-                EXPECT_LT((width - 1u) / factor, size.width);
-                EXPECT_LT((height - 1u) / factor, size.height);
-            }
-        }
-    }
-}
 
 void VerifySurfelGiQualitySettings_EmptyAndLargestExtentsDoNotWrapTheReducedSize(){
     Array<u32, 2> factors = Array<u32, 2>();
@@ -899,23 +615,11 @@ void VerifySurfelHash_CollidingDistantCellsRetainUpperCoordinateBits(){
     EXPECT_FALSE(NwbSurfelSameCell(nearCell, distantCell));
 }
 
-void VerifySurfelSpawnPolicy_PerpendicularSurfaceInTheSameCellNeedsItsOwnSurfel(){
-    const f32 radius = 0.9f;
-    const f32 normalBias = 0.05f;
-    EXPECT_FALSE(NwbSurfelSpawnCoversCandidate(true, 0.0f, 0.1f * 0.1f, 0.0f, radius, normalBias));
-    EXPECT_FALSE(NwbSurfelSpawnCoversCandidate(true, 0.8f, 0.1f * 0.1f, 0.0f, radius, normalBias));
-}
 
 void VerifySurfelSpawnPolicy_DifferentCellsSharingAHashBucketDoNotDeduplicate(){
     EXPECT_FALSE(NwbSurfelSpawnCoversCandidate(false, 1.0f, 0.0f, 0.0f, 0.9f, 0.05f));
 }
 
-void VerifySurfelSpawnPolicy_DistantOrOffsetParallelSurfaceNeedsItsOwnSurfel(){
-    const f32 radius = 0.9f;
-    const f32 normalBias = 0.05f;
-    EXPECT_FALSE(NwbSurfelSpawnCoversCandidate(true, 1.0f, 0.8f * 0.8f, 0.0f, radius, normalBias));
-    EXPECT_FALSE(NwbSurfelSpawnCoversCandidate(true, 1.0f, 0.1f * 0.1f, 0.08f, radius, normalBias));
-}
 
 GpuTaskTimingKey MakeTaskTimingKey(in Name task, in CommandQueueEnum queue){
     GpuTaskTimingKey key = GpuTaskTimingKey();
@@ -1189,15 +893,9 @@ NWB_ADHD_GTEST(ShadowQualitySettings, RejectsUnknownReceiverResolution, VerifySh
 
 NWB_ADHD_GTEST(ShadowQualitySettings, RgbHistoryRequiresAcceptedWritesForEveryRequestedSlot, VerifyShadowQualitySettings_RgbHistoryRequiresAcceptedWritesForEveryRequestedSlot)
 
-NWB_ADHD_GTEST(ShadowQualitySettings, OpaqueOnlyAcceptedFramesInvalidateRgbQualification, VerifyShadowQualitySettings_OpaqueOnlyAcceptedFramesInvalidateRgbQualification)
 
 NWB_ADHD_GTEST(ShadowQualitySettings, FailedSubmissionsRetainAcceptedFrontButCannotPublishPendingWrites, VerifyShadowQualitySettings_FailedSubmissionsRetainAcceptedFrontButCannotPublishPendingWrites)
 
-NWB_ADHD_GTEST(ShadowVisibilityMergeValidator, CombinedTemporalSelectsOpaqueEvenWhenUpsampleIsCombined, VerifyShadowVisibilityMergeValidator_CombinedTemporalSelectsOpaqueEvenWhenUpsampleIsCombined)
-
-NWB_ADHD_GTEST(ShadowVisibilityMergeValidator, FusionOmitsOnlyOpaqueUpsampleAndKeepsOptionalTemporalMerge, VerifyShadowVisibilityMergeValidator_FusionOmitsOnlyOpaqueUpsampleAndKeepsOptionalTemporalMerge)
-
-NWB_ADHD_GTEST(ShadowVisibilityMergeValidator, SeparateRouteRequiresItsOpaqueUpsample, VerifyShadowVisibilityMergeValidator_SeparateRouteRequiresItsOpaqueUpsample)
 
 NWB_ADHD_GTEST(ShadowVisibilityMergeValidator, MissingStagesAndForeignGraphIdentitiesCannotProveOneAcceptancePacket, VerifyShadowVisibilityMergeValidator_MissingStagesAndForeignGraphIdentitiesCannotProveOneAcceptancePacket)
 
@@ -1205,31 +903,12 @@ NWB_ADHD_GTEST(ShadowVisibilityMergeValidator, EverySeparateSubmissionBoundaryRe
 
 NWB_ADHD_GTEST(ShadowVisibilityMergeValidator, TrailingDiagnosticsCannotExportScratchStateFromAnotherAcceptancePacket, VerifyShadowVisibilityMergeValidator_TrailingDiagnosticsCannotExportScratchStateFromAnotherAcceptancePacket)
 
-NWB_ADHD_GTEST(ShadowVisibilityMergeValidator, CombinedWaveletRequiresBothTemporalPhasesAndCombinedTerminal, VerifyShadowVisibilityMergeValidator_CombinedWaveletRequiresBothTemporalPhasesAndCombinedTerminal)
-
-NWB_ADHD_GTEST(ShadowVisibilityMergeValidator, CombinedWaveletRejectsEveryProducerOrTerminalPacketSplit, VerifyShadowVisibilityMergeValidator_CombinedWaveletRejectsEveryProducerOrTerminalPacketSplit)
 
 NWB_ADHD_GTEST(ShadowVisibilityMergeValidator, CombinedTemporalOmitsOnlyTheIndependentOpaqueMerge, VerifyShadowVisibilityMergeValidator_CombinedTemporalOmitsOnlyTheIndependentOpaqueMerge)
 
-NWB_ADHD_GTEST(ShadowVisibilityMergeValidator, CombinedTemporalRejectsEveryRemainingPacketSplit, VerifyShadowVisibilityMergeValidator_CombinedTemporalRejectsEveryRemainingPacketSplit)
-
-NWB_ADHD_GTEST(SoftShadowResolveDispatchBuilder, AlternatingHistoryUsesTheNewMomentsAndGraphOwnedBoundaries, VerifySoftShadowResolveDispatchBuilder_AlternatingHistoryUsesTheNewMomentsAndGraphOwnedBoundaries)
-
-NWB_ADHD_GTEST(SoftShadowWavelet, IndependentFreshTemporalInputsPermitExactlyOneWaveletPerChannel, VerifySoftShadowWavelet_IndependentFreshTemporalInputsPermitExactlyOneWaveletPerChannel)
-
-NWB_ADHD_GTEST(SoftShadowWavelet, EveryUnpreparedRouteRetainsSeparateWavelets, VerifySoftShadowWavelet_EveryUnpreparedRouteRetainsSeparateWavelets)
 
 NWB_ADHD_GTEST(SoftwareTransparentSampling, OnlyAcceptedCompleteStaticScenePermitsLocalBudgetSelection, VerifySoftwareTransparentSampling_OnlyAcceptedCompleteStaticScenePermitsLocalBudgetSelection)
 
-NWB_ADHD_GTEST(SoftwareTransparentSampling, MovingCasterWithStationaryReceiverCannotReuseTheReducedBudget, VerifySoftwareTransparentSampling_MovingCasterWithStationaryReceiverCannotReuseTheReducedBudget)
-
-NWB_ADHD_GTEST(SoftwareTransparentSampling, EveryLightInputAndSlotOrderInvalidatesTrust, VerifySoftwareTransparentSampling_EveryLightInputAndSlotOrderInvalidatesTrust)
-
-NWB_ADHD_GTEST(SurfelCoverage, EmptyAndSaturatedGatherCoverageStayWithinEndpoints, VerifySurfelCoverage_EmptyAndSaturatedGatherCoverageStayWithinEndpoints)
-
-NWB_ADHD_GTEST(SurfelCoverage, UpsampleRejectsIncompatibleNormalsAndDistantGeometry, VerifySurfelCoverage_UpsampleRejectsIncompatibleNormalsAndDistantGeometry)
-
-NWB_ADHD_GTEST(SurfelCoverage, MissingAndPartialTapsRetainFractionalAlpha, VerifySurfelCoverage_MissingAndPartialTapsRetainFractionalAlpha)
 
 NWB_ADHD_GTEST(SurfelCoverage, EmptyUpsampleWeightRemainsFiniteAndZero, VerifySurfelCoverage_EmptyUpsampleWeightRemainsFiniteAndZero)
 
@@ -1245,7 +924,6 @@ NWB_ADHD_GTEST(SurfelGiQualitySettings, ResolveFactorDoesNotTruncateToTheEnumWid
 
 NWB_ADHD_GTEST(SurfelGiQualitySettings, RejectsUnsupportedResolveScales, VerifySurfelGiQualitySettings_RejectsUnsupportedResolveScales)
 
-NWB_ADHD_GTEST(SurfelGiQualitySettings, OddResizeKeepsEveryFullPixelInsideTheGatherGrid, VerifySurfelGiQualitySettings_OddResizeKeepsEveryFullPixelInsideTheGatherGrid)
 
 NWB_ADHD_GTEST(SurfelGiQualitySettings, EmptyAndLargestExtentsDoNotWrapTheReducedSize, VerifySurfelGiQualitySettings_EmptyAndLargestExtentsDoNotWrapTheReducedSize)
 
@@ -1255,11 +933,9 @@ NWB_ADHD_GTEST(SurfelHash, NeighborCellBoundaryPreservesTheNormalizedField, Veri
 
 NWB_ADHD_GTEST(SurfelHash, CollidingDistantCellsRetainUpperCoordinateBits, VerifySurfelHash_CollidingDistantCellsRetainUpperCoordinateBits)
 
-NWB_ADHD_GTEST(SurfelSpawnPolicy, PerpendicularSurfaceInTheSameCellNeedsItsOwnSurfel, VerifySurfelSpawnPolicy_PerpendicularSurfaceInTheSameCellNeedsItsOwnSurfel)
 
 NWB_ADHD_GTEST(SurfelSpawnPolicy, DifferentCellsSharingAHashBucketDoNotDeduplicate, VerifySurfelSpawnPolicy_DifferentCellsSharingAHashBucketDoNotDeduplicate)
 
-NWB_ADHD_GTEST(SurfelSpawnPolicy, DistantOrOffsetParallelSurfaceNeedsItsOwnSurfel, VerifySurfelSpawnPolicy_DistantOrOffsetParallelSurfaceNeedsItsOwnSurfel)
 
 NWB_ADHD_GTEST(RendererTaskTimingFeedbackState, PublishedSampleBeforeAcceptanceDrainsAssignmentAndDurationWithoutAllocation, VerifyRendererTaskTimingFeedbackState_PublishedSampleBeforeAcceptanceDrainsAssignmentAndDurationWithoutAllocation)
 

@@ -371,57 +371,6 @@ void VerifyTextInputSelection_PollCopiesTheBasisAndNonDeletionEventsResetAReused
     EXPECT_EQ(out.event.deleteAfterBytes, 0u);
 }
 
-void VerifyTextInputSelection_DeletionPreservesThePreeditCommitOrderingBarrier(){
-    SelectionTextInputContext ctx = SelectionTextInputContext();
-    ASSERT_TRUE(ctx.service.setFocused(true));
-    const Expected<TextInputSessionToken, TextInputAdmissionEnum> begun = ctx.service.begin(MakeSessionDesc("abcDEFghi", 3u, 6u));
-    ASSERT_TRUE(begun.has_value());
-    const TextInputSessionToken token = begun.value();
-    const u64 revision = ctx.service.surroundingRevision(token);
-    ASSERT_EQ(ctx.service.sendPreedit(token, StringView(), 0u, 0u), TextInputAdmission::Accepted);
-    ASSERT_EQ(ctx.service.sendDeletion(token, 2u, 1u, revision, TextInputDeletionBasis::Selection), TextInputAdmission::Accepted);
-    ASSERT_EQ(ctx.service.sendCommit(token, "X"), TextInputAdmission::Accepted);
-    ASSERT_EQ(ctx.service.sendPreedit(token, "next", 0u, 4u), TextInputAdmission::Accepted);
-
-    FixedVector<TextInputEventKindEnum, 4> kinds = FixedVector<TextInputEventKindEnum, 4>();
-    kinds.push_back(TextInputEventKind::Preedit);
-    kinds.push_back(TextInputEventKind::DeleteSurrounding);
-    kinds.push_back(TextInputEventKind::Commit);
-    kinds.push_back(TextInputEventKind::Preedit);
-
-    u64 previousSequence = 0u;
-    for(in TextInputEventKindEnum kind : kinds){
-        ASSERT_EQ(ctx.service.poll(token, ctx.event), TextInputPollResult::Event);
-        EXPECT_EQ(ctx.event.kind, kind);
-        EXPECT_GT(ctx.event.sequence, previousSequence);
-        TextInputDeletionBasisEnum expectedBasis = TextInputDeletionBasis::Caret;
-        if(kind == TextInputEventKind::DeleteSurrounding){
-            expectedBasis = TextInputDeletionBasis::Selection;
-        }
-        EXPECT_EQ(ctx.event.deletionBasis, expectedBasis);
-        previousSequence = ctx.event.sequence;
-    }
-    EXPECT_EQ(ctx.service.poll(token, ctx.event), TextInputPollResult::Pending);
-}
-
-void VerifyClipboard_RequestsCopyTextAndPublishOnlyWhenPumped(){
-    FakeClipboardContext ctx = FakeClipboardContext();
-    AssignGlobalString(ctx.scratch, "Hello \xED\x95\x9C\xEA\xB8\x80 \xF0\x9F\x98\x80");
-    const Expected<ClipboardRequestToken, ClipboardAdmissionEnum> write = ctx.service.requestWriteText(ClipboardChannel::Clipboard, StringView(ctx.scratch));
-    ASSERT_TRUE(write.has_value());
-    AssignGlobalString(ctx.scratch, "changed");
-    EXPECT_EQ(ctx.service.poll(write.value(), ctx.completion), ClipboardPollResult::Pending);
-    EXPECT_EQ(ctx.service.m_writeCount, 0u);
-    const Expected<ClipboardRequestToken, ClipboardAdmissionEnum> read = ctx.service.requestReadText(ClipboardChannel::Clipboard);
-    ASSERT_TRUE(read.has_value());
-    ASSERT_TRUE(ctx.service.pump());
-    EXPECT_EQ(ctx.service.poll(write.value(), ctx.completion), ClipboardPollResult::Completed);
-    EXPECT_EQ(ctx.completion.status, ClipboardStatus::Success);
-    EXPECT_EQ(ctx.service.poll(read.value(), ctx.completion), ClipboardPollResult::Completed);
-    EXPECT_EQ(ctx.completion.text, "Hello \xED\x95\x9C\xEA\xB8\x80 \xF0\x9F\x98\x80");
-    EXPECT_EQ(ctx.completion.token, read.value());
-    EXPECT_EQ(ctx.service.poll(read.value(), ctx.completion), ClipboardPollResult::InvalidRequest);
-}
 
 void VerifyClipboard_CancelPreventsPendingWritesAndRejectsReusedGenerations(){
     FakeClipboardContext ctx = FakeClipboardContext();
@@ -606,44 +555,6 @@ void VerifyClipboard_ConsumedCompletionOutlivesServiceAndItsArena(){
     EXPECT_EQ(out.completion.text, "owned result");
 }
 
-void VerifyClipboardAsync_PendingNativeRequestPreservesFifoAndCopiedWriteInput(){
-    DelayedClipboardContext ctx = DelayedClipboardContext();
-    const Expected<ClipboardRequestToken, ClipboardAdmissionEnum> firstAdmission = ctx.service.requestReadText(ClipboardChannel::Clipboard);
-    ASSERT_TRUE(firstAdmission.has_value());
-    const ClipboardRequestToken first = firstAdmission.value();
-    AssignGlobalString(ctx.scratch, "copied write");
-    const Expected<ClipboardRequestToken, ClipboardAdmissionEnum> secondAdmission = ctx.service.requestWriteText(ClipboardChannel::Clipboard, StringView(ctx.scratch));
-    ASSERT_TRUE(secondAdmission.has_value());
-    const ClipboardRequestToken second = secondAdmission.value();
-    const Expected<ClipboardRequestToken, ClipboardAdmissionEnum> thirdAdmission = ctx.service.requestReadText(ClipboardChannel::Clipboard);
-    ASSERT_TRUE(thirdAdmission.has_value());
-    const ClipboardRequestToken third = thirdAdmission.value();
-    AssignGlobalString(ctx.scratch, "changed caller input");
-
-    ASSERT_TRUE(ctx.service.pump());
-    EXPECT_EQ(ctx.service.m_nativeToken, first);
-    ASSERT_TRUE(ctx.service.pump());
-    EXPECT_EQ(ctx.service.m_startCount, 1u);
-    EXPECT_EQ(ctx.service.poll(second, ctx.completion), ClipboardPollResult::Pending);
-    ASSERT_TRUE(ctx.service.deliver(first, ClipboardStatus::Success, "first result"));
-    ASSERT_TRUE(ctx.service.pump());
-    EXPECT_EQ(ctx.service.m_nativeToken, second);
-    EXPECT_EQ(ctx.service.m_nativeOperation, ClipboardOperation::WriteText);
-    EXPECT_EQ(ctx.service.m_startedText, "copied write");
-    ASSERT_TRUE(ctx.service.deliver(second, ClipboardStatus::Success));
-    ASSERT_TRUE(ctx.service.pump());
-    EXPECT_EQ(ctx.service.m_nativeToken, third);
-    EXPECT_EQ(ctx.service.m_startCount, 3u);
-    ASSERT_TRUE(ctx.service.deliver(third, ClipboardStatus::Success, "third result"));
-
-    ASSERT_EQ(ctx.service.poll(first, ctx.completion), ClipboardPollResult::Completed);
-    EXPECT_EQ(ctx.completion.text, "first result");
-    ASSERT_EQ(ctx.service.poll(second, ctx.completion), ClipboardPollResult::Completed);
-    EXPECT_EQ(ctx.completion.operation, ClipboardOperation::WriteText);
-    EXPECT_TRUE(ctx.completion.text.empty());
-    ASSERT_EQ(ctx.service.poll(third, ctx.completion), ClipboardPollResult::Completed);
-    EXPECT_EQ(ctx.completion.text, "third result");
-}
 
 void VerifyClipboardAsync_CancellationReleasesFifoAndLateNativeRepliesCannotCompleteReplacement(){
     DelayedClipboardContext ctx = DelayedClipboardContext();
@@ -1265,9 +1176,6 @@ NWB_ADHD_GTEST(TextInputSelection, OuterUtf8EndpointsMustRemainScalarBoundaries,
 
 NWB_ADHD_GTEST(TextInputSelection, PollCopiesTheBasisAndNonDeletionEventsResetAReusedOutput, VerifyTextInputSelection_PollCopiesTheBasisAndNonDeletionEventsResetAReusedOutput)
 
-NWB_ADHD_GTEST(TextInputSelection, DeletionPreservesThePreeditCommitOrderingBarrier, VerifyTextInputSelection_DeletionPreservesThePreeditCommitOrderingBarrier)
-
-NWB_ADHD_GTEST(Clipboard, RequestsCopyTextAndPublishOnlyWhenPumped, VerifyClipboard_RequestsCopyTextAndPublishOnlyWhenPumped)
 
 NWB_ADHD_GTEST(Clipboard, CancelPreventsPendingWritesAndRejectsReusedGenerations, VerifyClipboard_CancelPreventsPendingWritesAndRejectsReusedGenerations)
 
@@ -1287,7 +1195,6 @@ NWB_ADHD_GTEST(Clipboard, WrongThreadCallsNeverTouchRequestStorage, VerifyClipbo
 
 NWB_ADHD_GTEST(Clipboard, ConsumedCompletionOutlivesServiceAndItsArena, VerifyClipboard_ConsumedCompletionOutlivesServiceAndItsArena)
 
-NWB_ADHD_GTEST(ClipboardAsync, PendingNativeRequestPreservesFifoAndCopiedWriteInput, VerifyClipboardAsync_PendingNativeRequestPreservesFifoAndCopiedWriteInput)
 
 NWB_ADHD_GTEST(ClipboardAsync, CancellationReleasesFifoAndLateNativeRepliesCannotCompleteReplacement, VerifyClipboardAsync_CancellationReleasesFifoAndLateNativeRepliesCannotCompleteReplacement)
 

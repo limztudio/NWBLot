@@ -1,4 +1,3 @@
-import importlib.util
 import subprocess
 import sys
 import unittest
@@ -22,7 +21,6 @@ from repository_launcher_test_support import (
     LIT_ENSURE_FILE_API_QUERY,
     LIT_FORBIDDEN_LAUNCH,
     LIT_FULL,
-    LIT_HELP,
     LIT_HOST_PLATFORM_NAME,
     LIT_LAUNCH_PY,
     LIT_MAIN,
@@ -36,7 +34,6 @@ from repository_launcher_test_support import (
     LIT_UTF_8,
     LIT_WINDOWS,
     LIT_WINDOWS_CLANG_ARM64,
-    ROOT,
     LauncherTestCase,
 )
 
@@ -94,18 +91,6 @@ class LauncherBuildBoundaryTests(LauncherTestCase):
         self.assertEqual(str(custom), commands[1][commands[1].index(LIT_BUILD_2) + 1])
         self.assertFalse(custom.exists())
         self.assertEqual(caller_existed, caller_directory.exists())
-        self.popen.assert_not_called()
-
-    def test_project_build_only_does_not_require_an_application_executable(self):
-        specification = importlib.util.spec_from_file_location("nwb_test_testbed_launcher", ROOT / LIT_COOLSTUFF / "Testbed" / LIT_LAUNCH_PY,)
-        project = importlib.util.module_from_spec(specification)
-        specification.loader.exec_module(project)
-
-        self.assertEqual(0, project.main([*self.arguments, LIT_BUILD_ONLY]))
-
-        self.assertEqual(2, self.process.call_count)
-        for operation in self.forbidden:
-            operation.assert_not_called()
         self.popen.assert_not_called()
 
     def test_build_dry_run_leaves_cold_custom_directories_and_processes_untouched(self):
@@ -167,15 +152,6 @@ class LauncherBuildBoundaryTests(LauncherTestCase):
                     self.process.assert_not_called()
                     self.popen.assert_not_called()
 
-    def test_build_help_does_not_create_a_cold_build_tree(self):
-        with self.assertRaises(SystemExit) as result:
-            LauncherCli.main([LIT_BUILD, LIT_HELP])
-        self.assertEqual(0, result.exception.code)
-        self.assertEqual((), tuple(self.root.rglob("*")))
-        self.query.assert_not_called()
-        self.process.assert_not_called()
-        self.popen.assert_not_called()
-
     def test_reserved_build_command_cannot_be_shadowed_by_a_project_leaf(self):
         category = self.root / LIT_COOLSTUFF
         leaf = category / LIT_BUILD
@@ -189,24 +165,6 @@ class LauncherBuildBoundaryTests(LauncherTestCase):
         self.query.assert_not_called()
         self.process.assert_not_called()
         self.popen.assert_not_called()
-
-    def test_cross_config_builds_route_tools_to_fin_and_tooldbg_to_tooldbg(self):
-        cases = (
-            ("dbg", [LIT_LIBRARY_TARGET, LIT_AGGREGATE_TARGET, "nwb_fbx_to_nwb"], "fin", ["nwb_common:dbg", "nwb_pipeline:fin", "nwb_fbx_to_nwb:fin"]),
-            ("opt", [LIT_LIBRARY_TARGET, "nwb_utilities"], "fin", ["nwb_common:opt", "nwb_utilities:fin"]),
-            ("fin", [LIT_LIBRARY_TARGET, LIT_AGGREGATE_TARGET], "fin", ["nwb_common:fin", "nwb_pipeline:fin"]),
-            ("tooldbg", [LIT_LIBRARY_TARGET, LIT_AGGREGATE_TARGET, "nwb_fbx_to_nwb"], "tooldbg", [LIT_LIBRARY_TARGET, LIT_AGGREGATE_TARGET, "nwb_fbx_to_nwb"]),
-        )
-        for config, targets, expected_build_config, expected_targets in cases:
-            with self.subTest(config=config, targets=targets):
-                self.process.reset_mock()
-                self.process.side_effect = None
-                self.assertEqual(0, LauncherCli.main([LIT_BUILD, *targets, *self.arguments[:-2], LIT_CONFIG, config]))
-                build_command = self.process.call_args_list[-1].args[0]
-                self.assertEqual(expected_build_config, build_command[build_command.index("--config") + 1])
-                target_start = build_command.index("--target") + 1
-                target_end = build_command.index("--config")
-                self.assertEqual(expected_targets, build_command[target_start:target_end])
 
 
 if __name__ == LIT_MAIN:

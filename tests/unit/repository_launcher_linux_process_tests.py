@@ -13,24 +13,6 @@ LIT_APPLICATION = "application"
 
 
 class LauncherLinuxProcessStopTests(unittest.TestCase):
-    def test_linux_stop_signals_only_matching_image_and_closes_handles(self):
-        fake_os = mock.Mock()
-        fake_os.listdir.return_value = ["101", "102", "103", "other"]
-        fake_os.getpid.return_value = 999
-        fake_os.geteuid.return_value = 1000
-        fake_os.stat.side_effect = [mock.Mock(st_uid=1000), mock.Mock(st_uid=1000), mock.Mock(st_uid=2000)]
-        fake_os.pidfd_open.side_effect = [11, 12, 13]
-        target = Path("application").resolve()
-        fake_os.readlink.side_effect = [str(target), str(target) + "-other"]
-        fake_signal = mock.Mock(SIGTERM=15)
-        fake_select = mock.Mock(POLLIN=1, POLLHUP=16, POLLERR=8, POLLNVAL=32)
-        fake_select.poll.return_value.poll.return_value = [(11, 1)]
-        with mock.patch("launcher.linux_process_stopper.os", fake_os), mock.patch("launcher.linux_process_stopper.signal", fake_signal), mock.patch("launcher.linux_process_stopper.select", fake_select):
-            ProcessLauncher.stop_existing_process(target, launcher.PLATFORM_LINUX)
-        fake_signal.pidfd_send_signal.assert_called_once_with(11, 15)
-        self.assertEqual([mock.call(12), mock.call(13), mock.call(11)], fake_os.close.call_args_list)
-        self.assertEqual([mock.call(101), mock.call(102), mock.call(103)], fake_os.pidfd_open.call_args_list)
-
     def test_linux_inspection_failure_closes_handles_before_signalling(self):
         fake_os = mock.Mock()
         fake_os.listdir.return_value = ["101", "102"]

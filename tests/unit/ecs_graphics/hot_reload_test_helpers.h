@@ -67,20 +67,6 @@ private:
     EntryMap m_entries;
 };
 
-[[nodiscard]] inline b8 VisitAssetBinaryCopy(
-    const Core::Assets::IAssetBinarySource& source,
-    Core::Assets::AssetArena& arena,
-    const Name& virtualPath,
-    Core::Assets::AssetBytes& outBinary
-){
-    outBinary.clear();
-    return source.visitAssetBinary(virtualPath, arena, &outBinary, [](void* const userData, const Span<const u8> bytes) -> b8{
-        auto& dst = *static_cast<Core::Assets::AssetBytes*>(userData);
-        dst.assign(bytes.data(), bytes.data() + bytes.size());
-        return true;
-    });
-}
-
 class PipelineCacheTestContext final : NoCopy{
 public:
     explicit PipelineCacheTestContext(Core::Alloc::GlobalArena& arena)
@@ -138,61 +124,6 @@ private:
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-class TwoMipTex2DFixture final{
-public:
-    TwoMipTex2DFixture()noexcept{
-        for(usize i = 0u; i < 16u; ++i)
-            m_texels[i] = Float4(1.0f, 0.0f, 0.0f, 1.0f);
-        for(usize i = 16u; i < 20u; ++i)
-            m_texels[i] = Float4(0.0f, 1.0f, 0.0f, 1.0f);
-        m_mips[0] = GpuCpuTextureMipLevel{ 0u, 4u, 4u, 1u, 4u, 16u };
-        m_mips[1] = GpuCpuTextureMipLevel{ 16u, 2u, 2u, 1u, 2u, 4u };
-    }
-
-
-public:
-    [[nodiscard]] GpuCpuTexture2D<const Float4> texture()const noexcept{
-        return GpuCpuTexture2D<const Float4>(
-            Span<const Float4>(m_texels.data(), m_texels.size()),
-            4u,
-            4u,
-            4u,
-            Span<const GpuCpuTextureMipLevel>(m_mips.data(), m_mips.size())
-        );
-    }
-
-    [[nodiscard]] GpuCpuSampler trilinearSampler()const noexcept{
-        return GpuCpuSampler(
-            GpuCpuFilterMode::Linear,
-            GpuCpuAddressMode::Clamp,
-            GpuCpuAddressMode::Clamp,
-            GpuCpuAddressMode::Clamp,
-            Float4U(0.0f, 0.0f, 0.0f, 0.0f),
-            0.0f,
-            0xffffffffu,
-            GpuCpuFilterMode::Linear
-        );
-    }
-
-    [[nodiscard]] GpuCpuSampler pointMipSampler()const noexcept{
-        return GpuCpuSampler(
-            GpuCpuFilterMode::Point,
-            GpuCpuAddressMode::Clamp,
-            GpuCpuAddressMode::Clamp,
-            GpuCpuAddressMode::Clamp,
-            Float4U(0.0f, 0.0f, 0.0f, 0.0f),
-            0.0f,
-            0xffffffffu,
-            GpuCpuFilterMode::Point
-        );
-    }
-
-
-private:
-    Array<Float4, 20u> m_texels{};
-    Array<GpuCpuTextureMipLevel, 2u> m_mips{};
-};
 
 class HeadlessVulkanDeviceFixture final : NoCopy{
 public:

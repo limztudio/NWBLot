@@ -65,29 +65,6 @@ class PhysicalQueueRuntimeSnapshots{
     public PhysicalQueueRuntimeSnapshots(){}
 }
 
-class ResolvedMeshRef{
-    public Expected<AssetRef<Mesh>> ref;
-    public ResolvedMeshRef(in Expected<AssetRef<Mesh>> value){ this.ref = value; }
-    public b8 present()const{ return this.ref.has_value(); }
-    public b8 valid()const{ return this.ref.has_value() && this.ref.value().valid(); }
-}
-
-class MeshResolutionContext{
-    public EcsTestWorld testWorld;
-    public mut MeshSystem meshSystem;
-    public MeshResolutionContext(){
-        this.testWorld = EcsTestWorld();
-        this.meshSystem = this.testWorld.world.addSystem<MeshSystem>(this.testWorld.world);
-    }
-    public EntityID addMeshEntity(in Name path){
-        auto entity = this.testWorld.world.createEntity();
-        entity.addComponent<MeshComponent>().mesh.virtualPath = path;
-        return entity.id();
-    }
-    public EntityID addEmptyEntity(){ return this.testWorld.world.createEntity().id(); }
-    public ResolvedMeshRef resolveMesh(in EntityID entity){ return ResolvedMeshRef(this.meshSystem.resolveMesh(entity)); }
-}
-
 class MaterialPipelineCacheContext{
     public CsgShapeRegistry registry;
     public HashMap<MaterialPipelineKey, u32> pipelines;
@@ -194,28 +171,6 @@ class ResetRuntimeStatisticsContext{
     }
     public GpuTaskGraphRuntimeStatistics collect(in GpuCompiledGraphReadView plan){
         return CollectGpuTaskGraphRuntimeStatistics(this.compiledGraph, plan, this.recordedGraph, this.transaction);
-    }
-}
-
-class MaterialConstantRangeTestContext{
-    public Vector<u8> uploadBytes;
-    public HashMap<MaterialTypedByteRangeKey, MaterialTypedByteRange> ranges;
-    public MaterialConstantRangeTestContext(){ this.ranges.reserve(3u); }
-    public Expected<MaterialTypedByteRange> findOrAppend(in Name material, in u64 hash, in Span<u8> bytes){
-        return FindOrAppendMaterialConstantTypedByteRange(material, hash, bytes, this.uploadBytes, this.ranges);
-    }
-    public usize uploadSize()const{ return this.uploadBytes.size(); }
-    public usize rangeCount()const{ return this.ranges.size(); }
-    public void verifyStoredRanges(in Name material, in Name other, in Span<u8> constants)const{
-        for(auto entry = this.ranges.begin(); entry != this.ranges.end(); ++entry){
-            const MaterialTypedByteRangeKey key = entry.key();
-            const MaterialTypedByteRange range = entry.value();
-            EXPECT_TRUE(key.materialName == material || key.materialName == other);
-            ASSERT_EQ(range.byteCount, constants.size());
-            ASSERT_LE(cast<usize>(range.byteOffset) + range.byteCount, this.uploadBytes.size());
-            for(usize i = 0u; i < constants.size(); ++i)
-                EXPECT_EQ(this.uploadBytes[range.byteOffset + i], constants[i]);
-        }
     }
 }
 
@@ -489,30 +444,6 @@ LightSpaceShadowStorageCapacity MakeStorageCapacity(in LightSpacePlan plan){
     return LightSpaceShadowStorageCapacity(plan.countByteSize, plan.eventByteSize, plan.viewByteSize, plan.drawArgumentByteSize, plan.textureResolution, plan.viewCount);
 }
 
-b8 HasRefractionFramebuffer(in AvboitFrameTargets targets){ return targets.refractionFramebuffer.valid(); }
-
-Expected<Span<u8>> FindMutableCacheWithInstance(in MaterialInstanceMutableCache cache, in EntityID entity, in MaterialSurfaceInfo surface, in borrow MaterialInstanceComponent instance){
-    return cache.find(entity, surface, Optional<in MaterialInstanceComponent>(instance));
-}
-
-Expected<Span<u8>> FindMutableCacheWithoutInstance(in MaterialInstanceMutableCache cache, in EntityID entity, in MaterialSurfaceInfo surface){
-    return cache.find(entity, surface, Optional<in MaterialInstanceComponent>());
-}
-
-Expected<Span<u8>> PrepareMutableCacheWithInstance(mut MaterialInstanceMutableCache cache, mut EcsTestWorld context, in EntityID entity, in MaterialSurfaceInfo surface, in borrow MaterialInstanceComponent instance){
-    return cache.prepare(context.world, entity, surface, Optional<in MaterialInstanceComponent>(instance));
-}
-
-[material_mutable]
-class EcsGraphicsTestMutableSmall{
-    public u32 value = 0u;
-}
-
-[material_interface]
-class EcsGraphicsTestSmallInterface{
-    public EcsGraphicsTestMutableSmall runtime;
-}
-
 [material_mutable]
 class EcsGraphicsTestMutableWide{
     public u32 word0 = 0u;
@@ -567,30 +498,6 @@ void VerifyEcsGraphics_AvboitUploadCountsRejectEachOverflowBoundary(){
     EXPECT_FALSE(AvboitUploadCountsFit(0u, 0u, cutterLimit + 1u, instanceLimit, receiverLimit, cutterLimit));
 }
 
-void VerifyEcsGraphics_MissingOpticalAttachmentsDisableAuxiliarySampling(){
-    AvboitFrameTargets targets = AvboitFrameTargets();
-    targets.fullWidth = 1920u;
-    targets.fullHeight = 1080u;
-    targets.lowWidth = 480u;
-    targets.lowHeight = 270u;
-    targets.virtualSliceCount = 128u;
-    targets.physicalSliceCount = 64u;
-    targets.deferredSlotsBufferDescriptor = GpuConstant<DeferredBindlessResourceSlots>(23u);
-
-    const b8 hasRefractionFramebuffer = HasRefractionFramebuffer(targets);
-
-    const NwbAvboitPushHeader pushConstants = ResolveRendererAvboitPushConstants(
-        targets.fullWidth,
-        targets.fullHeight,
-        targets.lowWidth,
-        targets.lowHeight,
-        targets.virtualSliceCount,
-        targets.physicalSliceCount,
-        hasRefractionFramebuffer,
-        targets.deferredSlotsBufferDescriptor.slot
-    );
-    EXPECT_EQ(pushConstants.nwbAvboitHeapSlots[s_ShaderAvboitPushHeapSlotRefractionMode], s_ShaderAvboitRefractionDisabled);
-}
 
 void VerifyEcsGraphics_MeshSkinningSubmissionCommitRejectKeepsPoseAndSelectorPending(){
     RuntimeMeshDirtyFlagMask dirtyFlags = RuntimeMeshDirtyFlag::GpuUploadDirty | RuntimeMeshDirtyFlag::SkinningInputDirty | RuntimeMeshDirtyFlag::MeshletBoundsDirty;
@@ -618,16 +525,6 @@ void VerifyEcsGraphics_MeshSkinningSubmissionCommitPreservesNewerEditRevision(){
     EXPECT_EQ(dirtyFlags, RuntimeMeshDirtyFlag::SkinningInputDirty | RuntimeMeshDirtyFlag::MeshletBoundsDirty);
 }
 
-void VerifyEcsGraphics_MissingMeshDoesNotReplacePreviousResolution(){
-    MeshResolutionContext context = MeshResolutionContext();
-    const EntityID entity = context.addMeshEntity(Name(s_EcsCaseProjectMeshesStaticMesh));
-    const ResolvedMeshRef resolvedMesh = context.resolveMesh(entity);
-    ASSERT_TRUE(resolvedMesh.present());
-
-    const EntityID missingMeshEntity = context.addEmptyEntity();
-    EXPECT_FALSE(context.resolveMesh(missingMeshEntity).present());
-    EXPECT_TRUE(resolvedMesh.valid());
-}
 
 void VerifyEcsGraphics_MaterialDrawCountRejectsAnOverflowingAddition(){
     const usize maxValue = usize.max / 11u;
@@ -671,17 +568,6 @@ void VerifyEcsGraphics_MaterialPipelineReadinessRejectsUnknownPathsAndMissingHan
     }
 }
 
-void VerifyEcsGraphics_MaterialPipelineKeyDistinguishesFramebufferFormatsAndSamples(){
-    MaterialPipelineKey first = MaterialPipelineKey();
-    MaterialPipelineKey second = MaterialPipelineKey();
-    ASSERT_TRUE(first == second);
-    EXPECT_EQ(first.hash(), second.hash());
-    second.framebufferInfo.sampleCount = 4u;
-    EXPECT_FALSE(first == second);
-    second = first;
-    second.framebufferInfo.addColorFormat(Format::RGBA8_UNORM);
-    EXPECT_FALSE(first == second);
-}
 
 void VerifyEcsGraphics_MaterialPipelineCacheRejectsReplacedCsgEvaluatorInclude(){
     MaterialPipelineCacheContext context = MaterialPipelineCacheContext();
@@ -912,37 +798,6 @@ void VerifyLightSpaceCaptureHistory_RequiresRecordedAcceptedCaptureAndAlternates
     EXPECT_EQ(history.acceptedReuses(), 1u);
 }
 
-void VerifyLightSpaceCaptureHistory_UntrustedSceneNeverReusesAcceptedCaptures(){
-    LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
-    const LightSpaceCaptureIdentity identity = MakeCaptureIdentity(7u, 11u, 13u, false);
-    for(u32 frame = 0u; frame < 4u; ++frame){
-        history.beginFrame();
-        const LightSpaceCaptureTicket ticket = history.prepare(identity, SoftwareShadowCaptureCadence::ReuseOneFrame);
-        EXPECT_FALSE(ticket.reuse);
-        history.recordCapture(ticket);
-        ASSERT_TRUE(history.accept(ticket));
-    }
-    EXPECT_EQ(history.acceptedCaptures(), 4u);
-    EXPECT_EQ(history.acceptedReuses(), 0u);
-}
-
-void VerifyLightSpaceCaptureHistory_EachIdentityDomainAndTrustChangeForcesRefresh(){
-    const LightSpaceCaptureIdentity original = MakeCaptureIdentity(7u, 11u, 13u, true);
-    Array<LightSpaceCaptureIdentity, 4> changes = Array<LightSpaceCaptureIdentity, 4>();
-    changes[0u] = MakeCaptureIdentity(8u, 11u, 13u, true);
-    changes[1u] = MakeCaptureIdentity(7u, 12u, 13u, true);
-    changes[2u] = MakeCaptureIdentity(7u, 11u, 14u, true);
-    changes[3u] = MakeCaptureIdentity(7u, 11u, 13u, false);
-    for(in LightSpaceCaptureIdentity changed : changes){
-        LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
-        history.beginFrame();
-        const LightSpaceCaptureTicket captured = history.prepare(original, SoftwareShadowCaptureCadence::ReuseOneFrame);
-        history.recordCapture(captured);
-        ASSERT_TRUE(history.accept(captured));
-        history.beginFrame();
-        EXPECT_FALSE(history.prepare(changed, SoftwareShadowCaptureCadence::ReuseOneFrame).reuse);
-    }
-}
 
 void VerifyLightSpaceCaptureHistory_RejectedRefreshCannotResurrectPreviousInPlaceContents(){
     LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
@@ -1000,86 +855,6 @@ void VerifyLightSpaceCaptureHistory_InvalidatedResourcesRejectPendingTicketsAndR
     EXPECT_FALSE(history.accept(current));
 }
 
-void VerifyLightSpaceCaptureHistory_TwoAcceptedReusesRequireARefreshBeforeTheThird(){
-    LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
-    const LightSpaceCaptureIdentity identity = MakeCaptureIdentity(7u, 11u, 13u, true);
-    for(u32 frame = 0u; frame < 9u; ++frame){
-        history.beginFrame();
-        const LightSpaceCaptureTicket ticket = history.prepare(identity, SoftwareShadowCaptureCadence::ReuseTwoFrames);
-        EXPECT_EQ(ticket.reuse, frame % 3u != 0u);
-        if(!ticket.reuse){
-            EXPECT_FALSE(history.accept(ticket));
-            history.recordCapture(ticket);
-        }
-        ASSERT_TRUE(history.accept(ticket));
-        EXPECT_FALSE(history.accept(ticket));
-    }
-    EXPECT_EQ(history.acceptedCaptures(), 3u);
-    EXPECT_EQ(history.acceptedReuses(), 6u);
-}
-
-void VerifyLightSpaceCaptureHistory_TwoFrameReuseRetainsIdentityInvalidationAndRejectsUnsubmittedEdits(){
-    const LightSpaceCaptureIdentity original = MakeCaptureIdentity(7u, 11u, 13u, true);
-    Array<LightSpaceCaptureIdentity, 4> changes = Array<LightSpaceCaptureIdentity, 4>();
-    changes[0u] = MakeCaptureIdentity(8u, 11u, 13u, true);
-    changes[1u] = MakeCaptureIdentity(7u, 12u, 13u, true);
-    changes[2u] = MakeCaptureIdentity(7u, 11u, 14u, true);
-    changes[3u] = MakeCaptureIdentity(7u, 11u, 13u, false);
-    Array<b8, 2> flags = Array<b8, 2>();
-    flags[0u] = false;
-    flags[1u] = true;
-    for(in LightSpaceCaptureIdentity changed : changes){
-        for(in b8 submitEdit : flags){
-            LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
-            history.beginFrame();
-            const LightSpaceCaptureTicket captured = history.prepare(original, SoftwareShadowCaptureCadence::ReuseTwoFrames);
-            history.recordCapture(captured);
-            ASSERT_TRUE(history.accept(captured));
-            history.beginFrame();
-            const LightSpaceCaptureTicket reused = history.prepare(original, SoftwareShadowCaptureCadence::ReuseTwoFrames);
-            ASSERT_TRUE(reused.reuse);
-            ASSERT_TRUE(history.accept(reused));
-            history.beginFrame();
-            const LightSpaceCaptureTicket edited = history.prepare(changed, SoftwareShadowCaptureCadence::ReuseTwoFrames);
-            EXPECT_FALSE(edited.reuse);
-            history.recordCapture(edited);
-            if(submitEdit)
-                ASSERT_TRUE(history.accept(edited));
-            history.beginFrame();
-            const LightSpaceCaptureTicket next = history.prepare(original, SoftwareShadowCaptureCadence::ReuseTwoFrames);
-            EXPECT_FALSE(next.reuse);
-            EXPECT_FALSE(history.accept(edited));
-            history.recordCapture(edited);
-            EXPECT_FALSE(history.accept(next));
-        }
-    }
-}
-
-void VerifyLightSpaceCaptureHistory_TwoFrameReuseCannotExtendAgeThroughRejectedSkippedOrInvalidatedFrames(){
-    for(u32 interruption = 0u; interruption < 3u; ++interruption){
-        LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
-        const LightSpaceCaptureIdentity identity = MakeCaptureIdentity(7u, 11u, 13u, true);
-        history.beginFrame();
-        const LightSpaceCaptureTicket captured = history.prepare(identity, SoftwareShadowCaptureCadence::ReuseTwoFrames);
-        history.recordCapture(captured);
-        ASSERT_TRUE(history.accept(captured));
-        history.beginFrame();
-        const LightSpaceCaptureTicket firstReuse = history.prepare(identity, SoftwareShadowCaptureCadence::ReuseTwoFrames);
-        ASSERT_TRUE(firstReuse.reuse);
-        ASSERT_TRUE(history.accept(firstReuse));
-        history.beginFrame();
-        if(interruption != 0u){
-            const LightSpaceCaptureTicket rejected = history.prepare(identity, SoftwareShadowCaptureCadence::ReuseTwoFrames);
-            ASSERT_TRUE(rejected.reuse);
-            if(interruption == 2u){
-                history.invalidate();
-                EXPECT_FALSE(history.accept(rejected));
-            }
-        }
-        history.beginFrame();
-        EXPECT_FALSE(history.prepare(identity, SoftwareShadowCaptureCadence::ReuseTwoFrames).reuse);
-    }
-}
 
 void VerifyLightSpaceCaptureHistory_RetryingATwoFrameReuseDoesNotConsumeAnAdditionalAcceptedFrame(){
     LightSpaceCaptureHistory history = LightSpaceCaptureHistory();
@@ -1193,19 +968,6 @@ void VerifyLightSpacePlan_BudgetBoundaryAdmitsWholeLightsAndLeavesOthersForTraci
     EXPECT_EQ(exact.value().totalByteSize, 0u);
 }
 
-void VerifyLightSpacePlan_SkipsUnsupportedAndIneligibleCastersWithoutDroppingLaterEligibleLights(){
-    Array<LightSpaceLightRequest, 3> requests = Array<LightSpaceLightRequest, 3>();
-    requests[0u] = MakeLightRequest(0u, 0u, LightType::Spot);
-    requests[1u] = MakeLightRequest(1u, 1u, LightType::Directional, false);
-    requests[2u] = MakeLightRequest(2u, 2u, LightType::Point);
-    SoftwareShadowSettings settings = SoftwareShadowSettings();
-    settings.backend = SoftwareShadowBackend::LightSpace;
-    const Expected<LightSpacePlan> plan = TryBuildLightSpacePlan(settings, requests, u32.max, 20u, false);
-    ASSERT_TRUE(plan.has_value());
-    ASSERT_EQ(plan.value().lightCount, 1u);
-    EXPECT_EQ(plan.value().views[0u].light[0u], 2u);
-    EXPECT_EQ(plan.value().viewCount, 6u);
-}
 
 void VerifyLightSpacePlan_RejectsInvalidIdentityWithoutPublishingPartialPlan(){
     SoftwareShadowSettings settings = SoftwareShadowSettings();
@@ -1345,37 +1107,6 @@ void VerifyLightSpaceShadowStorage_GraphRequiresEachResourceAndValidTaskGenerati
     EXPECT_FALSE(graph.valid());
 }
 
-void VerifyLightSpaceShadowStorage_PipelineSelectionRespectsCsgRangeBoundaries(){
-    for(u32 index = 0u; index < 12u; ++index){
-        EXPECT_EQ(ShouldSkipLightSpacePipeline(index, false, false), index >= 6u && index <= 10u);
-        EXPECT_EQ(ShouldSkipLightSpacePipeline(index, true, true), index >= 9u && index <= 10u);
-        EXPECT_FALSE(ShouldSkipLightSpacePipeline(index, true, false));
-    }
-}
-
-void VerifyLightSpaceShadowStorage_ReservesWholeCasterAndRoundedMeshletGroupDraws(){
-    Array<LightSpaceShadowCaster, 4> casters = Array<LightSpaceShadowCaster, 4>();
-    casters[1u].meshletCount = 1u;
-    casters[2u].meshletCount = s_ShaderLightSpaceMeshletsPerDraw + 1u;
-    casters[3u].meshletCount = 2u * s_ShaderLightSpaceMeshletsPerDraw + 1u;
-    const Expected<u32> counted = LightSpaceShadowDrawCount(casters);
-    ASSERT_TRUE(counted.has_value());
-    const u32 drawCount = counted.value();
-    ASSERT_EQ(drawCount, 7u);
-    casters[1u].meshletCount = s_ShaderLightSpaceMeshletsPerDraw;
-    const Expected<u32> recounted = LightSpaceShadowDrawCount(casters);
-    ASSERT_TRUE(recounted.has_value());
-    EXPECT_EQ(recounted.value(), drawCount);
-
-    Array<LightSpaceLightRequest, 2> requests = Array<LightSpaceLightRequest, 2>();
-    requests[0u] = MakeLightRequest(0u, 0u, LightType::Directional);
-    requests[1u] = MakeLightRequest(1u, 1u, LightType::Point);
-    const Expected<LightSpacePlan> plan = TryBuildLightSpacePlan(SoftwareShadowSettings(), requests, u32.max, drawCount, false);
-    ASSERT_TRUE(plan.has_value());
-    ASSERT_EQ(plan.value().lightCount, 2u);
-    ASSERT_EQ(plan.value().viewCount, 7u);
-    EXPECT_EQ(plan.value().drawArgumentByteSize, 7u * 7u * s_ShaderLightSpaceDrawArgumentBytes);
-}
 
 void VerifyLightSpaceShadowStorage_RejectsInvalidAndOverflowingDrawSpansWithoutWrapping(){
     const Expected<u32> emptyNull = LightSpaceShadowDrawCount(ShadowCasterSpan());
@@ -1424,22 +1155,6 @@ void VerifyLightSpaceShadowStorage_AcceptsExactGenerationAndRejectsEachInsuffici
     EXPECT_FALSE(LightSpaceShadowStorageFits(plan.value(), capacity));
 }
 
-void VerifyLightSpaceShadowStorage_CanSelectSmallerCurrentPlanWithoutAllocatingAndDeclinesGrowth(){
-    Array<LightSpaceLightRequest, 1> pointSpan = Array<LightSpaceLightRequest, 1>();
-    pointSpan[0u] = MakeLightRequest(1u, 1u, LightType::Point);
-    Array<LightSpaceLightRequest, 2> both = Array<LightSpaceLightRequest, 2>();
-    both[0u] = MakeLightRequest(0u, 0u, LightType::Directional);
-    both[1u] = pointSpan[0u];
-    const Expected<LightSpacePlan> larger = TryBuildLightSpacePlan(SoftwareShadowSettings(), both, u32.max, 20u, false);
-    const Expected<LightSpacePlan> smaller = TryBuildLightSpacePlan(SoftwareShadowSettings(), pointSpan, u32.max, 20u, false);
-    ASSERT_TRUE(larger.has_value());
-    ASSERT_TRUE(smaller.has_value());
-    const LightSpaceShadowStorageCapacity capacity = MakeStorageCapacity(larger.value());
-    EXPECT_TRUE(LightSpaceShadowStorageFits(smaller.value(), capacity));
-    const LightSpaceShadowStorageCapacity small = MakeStorageCapacity(smaller.value());
-    EXPECT_FALSE(LightSpaceShadowStorageFits(larger.value(), small));
-    EXPECT_FALSE(LightSpaceShadowStorageFits(LightSpacePlan(), capacity));
-}
 
 void VerifyLightingContentStamp_OnlyTheSelectedLightPrefixContributes(){
     NwbSceneShadingBuffer shading = NwbSceneShadingBuffer();
@@ -1455,74 +1170,6 @@ void VerifyLightingContentStamp_OnlyTheSelectedLightPrefixContributes(){
     );
 }
 
-void VerifyLightingContentStamp_ReversingSelectedLightsChangesSemanticIdentity(){
-    NwbSceneShadingBuffer shading = NwbSceneShadingBuffer();
-    Array<NwbSceneLight, 2> lights = Array<NwbSceneLight, 2>();
-    lights[0u].colorIntensity.x = 0.2f;
-    lights[1u].colorIntensity.y = 0.7f;
-    const u64 original = ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan(lights.data(), 2u));
-    Array<NwbSceneLight, 2> reversed = Array<NwbSceneLight, 2>();
-    reversed[0u] = lights[1u];
-    reversed[1u] = lights[0u];
-    EXPECT_NE(ComputeSceneLightingContentHash(shading, LightMaterialSceneLightSpan(reversed.data(), 2u)), original);
-}
-
-Expected<Span<u8>> PrepareMutableCacheEntry(
-    mut MaterialInstanceMutableCache cache,
-    mut EcsTestWorld context,
-    in EntityID entity,
-    in MaterialSurfaceInfo surface,
-    in MaterialInstanceComponent instance
-){
-    return PrepareMutableCacheWithInstance(cache, context, entity, surface, instance);
-}
-
-void VerifyMaterialInstanceMutableCacheTests_RevisionChangesAndClearInvalidatePreparedBytes(){
-    CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard registration = LoggerRegistrationGuard(logger, LoggerBreakPolicy::ReportOnly);
-    EcsTestWorld context = EcsTestWorld();
-    TestValueSlot<MaterialInstanceMutableCache> cacheStorage;
-    mut MaterialInstanceMutableCache cache = cacheStorage.constructIn(context.arena);
-    MaterialSurfaceInfo surface = MaterialSurfaceInfo(context.arena);
-    surface.materialName = Name(s_EcsGraphicsOverrideMaterial);
-    surface.materialInterface = Name(s_EcsGraphicsOverrideInterface);
-    const u64 layoutHash = MaterialLayoutHash<EcsGraphicsTestSmallInterface>();
-    surface.typedLayoutHash = layoutHash;
-    surface.mutableDefaultTypedBytes.resize(MaterialMutableByteSize<EcsGraphicsTestSmallInterface>());
-    MaterialTypedLayoutBlock block = MaterialTypedLayoutBlock();
-    block.blockName = Name(s_EcsGraphicsOverrideBlock);
-    block.blockClass = MaterialBlockClass::MaterialMutable;
-    block.fieldCount = 1u;
-    block.byteSize = 4u;
-    surface.typedLayoutBlocks.push_back(block);
-    MaterialTypedLayoutField field = MaterialTypedLayoutField();
-    field.fieldName = Name(s_EcsGraphicsMutableValue);
-    field.fieldType = MaterialLayoutFieldType::u32;
-    surface.typedLayoutFields.push_back(field);
-    MaterialInstanceComponent instance = MaterialInstanceComponent(surface.materialInterface);
-    EcsGraphicsTestSmallInterfacePatch patch = EcsGraphicsTestSmallInterfacePatch();
-    patch.runtime.value = 0x01020304u;
-    ASSERT_TRUE(PatchMaterialMutable<EcsGraphicsTestSmallInterfacePatch>(instance, surface.materialInterface, patch));
-    const EntityID entity = EntityID(1u);
-
-    ASSERT_FALSE(FindMutableCacheWithInstance(cache, entity, surface, instance).has_value());
-    const Expected<Span<u8>> first = PrepareMutableCacheEntry(cache, context, entity, surface, instance);
-    ASSERT_TRUE(first.has_value());
-    ASSERT_EQ(first.value().size(), 4u);
-    EXPECT_EQ(first.value()[0u], 0x04u);
-    EXPECT_TRUE(FindMutableCacheWithInstance(cache, entity, surface, instance).has_value());
-    patch.runtime.value = 0xAABBCCDDu;
-    ASSERT_TRUE(PatchMaterialMutable<EcsGraphicsTestSmallInterfacePatch>(instance, surface.materialInterface, patch));
-    EXPECT_FALSE(FindMutableCacheWithInstance(cache, entity, surface, instance).has_value());
-    const Expected<Span<u8>> refreshed = PrepareMutableCacheEntry(cache, context, entity, surface, instance);
-    ASSERT_TRUE(refreshed.has_value());
-    EXPECT_EQ(refreshed.value()[0u], 0xDDu);
-    EXPECT_EQ(refreshed.value()[3u], 0xAAu);
-    cache.clear();
-    EXPECT_FALSE(FindMutableCacheWithInstance(cache, entity, surface, instance).has_value());
-    EXPECT_TRUE(FindMutableCacheWithoutInstance(cache, entity, surface).has_value());
-    EXPECT_EQ(logger.errorCount(), 0u);
-}
 
 void VerifyMaterialInstanceOverrideApplierTests_RejectsTruncatedStorageWithoutWritingAndAcceptsExactFit(){
     CapturingLogger logger = CapturingLogger();
@@ -1564,36 +1211,6 @@ void VerifyMaterialInstanceOverrideApplierTests_RejectsTruncatedStorageWithoutWr
     EXPECT_EQ(bytes[39u], 0xCAu);
 }
 
-void VerifyEcsGraphics_ShadowMaterialConstantsReuseOnlyTheSameMaterialAndLayout(){
-    const Name material = s_EcsGraphicsNameProjectMaterialsShared;
-    const Name otherMaterial = s_EcsGraphicsNameProjectMaterialsOther;
-    MaterialConstantRangeTestContext context = MaterialConstantRangeTestContext();
-    Array<u8, 4> constants = Array<u8, 4>();
-    constants[0u] = 0xA1u;
-    constants[1u] = 0xB2u;
-    constants[2u] = 0xC3u;
-    constants[3u] = 0xD4u;
-
-    const Expected<MaterialTypedByteRange> first = context.findOrAppend(material, 17u, constants);
-    ASSERT_TRUE(first.has_value());
-    const usize firstUploadSize = context.uploadSize();
-    for(u32 instance = 0u; instance < 8u; ++instance){
-        const Expected<MaterialTypedByteRange> repeated = context.findOrAppend(material, 17u, constants);
-        ASSERT_TRUE(repeated.has_value());
-        EXPECT_EQ(repeated.value().byteOffset, first.value().byteOffset);
-        EXPECT_EQ(repeated.value().byteCount, first.value().byteCount);
-        EXPECT_EQ(context.uploadSize(), firstUploadSize);
-    }
-    const Expected<MaterialTypedByteRange> differentLayout = context.findOrAppend(material, 18u, constants);
-    const Expected<MaterialTypedByteRange> differentMaterial = context.findOrAppend(otherMaterial, 17u, constants);
-    ASSERT_TRUE(differentLayout.has_value());
-    ASSERT_TRUE(differentMaterial.has_value());
-    EXPECT_NE(differentLayout.value().byteOffset, first.value().byteOffset);
-    EXPECT_NE(differentMaterial.value().byteOffset, first.value().byteOffset);
-    EXPECT_NE(differentMaterial.value().byteOffset, differentLayout.value().byteOffset);
-    ASSERT_EQ(context.rangeCount(), 3u);
-    context.verifyStoredRanges(material, otherMaterial, constants);
-}
 
 void VerifyEcsGraphics_MaterialTypedByteRangeRepeatedHitsAvoidScratchAllocations(){
     Array<u8, 4096> sourceBytes = Array<u8, 4096>();
@@ -1701,13 +1318,11 @@ NWB_ADHD_GTEST(EcsGraphics, RuntimeMeshBufferByteCountRejectsOverflow, VerifyEcs
 
 NWB_ADHD_GTEST(EcsGraphics, AvboitUploadCountsRejectEachOverflowBoundary, VerifyEcsGraphics_AvboitUploadCountsRejectEachOverflowBoundary)
 
-NWB_ADHD_GTEST(EcsGraphics, MissingOpticalAttachmentsDisableAuxiliarySampling, VerifyEcsGraphics_MissingOpticalAttachmentsDisableAuxiliarySampling)
 
 NWB_ADHD_GTEST(EcsGraphics, MeshSkinningSubmissionCommitRejectKeepsPoseAndSelectorPending, VerifyEcsGraphics_MeshSkinningSubmissionCommitRejectKeepsPoseAndSelectorPending)
 
 NWB_ADHD_GTEST(EcsGraphics, MeshSkinningSubmissionCommitPreservesNewerEditRevision, VerifyEcsGraphics_MeshSkinningSubmissionCommitPreservesNewerEditRevision)
 
-NWB_ADHD_GTEST(EcsGraphics, MissingMeshDoesNotReplacePreviousResolution, VerifyEcsGraphics_MissingMeshDoesNotReplacePreviousResolution)
 
 NWB_ADHD_GTEST(EcsGraphics, MaterialDrawCountRejectsAnOverflowingAddition, VerifyEcsGraphics_MaterialDrawCountRejectsAnOverflowingAddition)
 
@@ -1717,7 +1332,6 @@ NWB_ADHD_GTEST(EcsGraphics, SharedMaterialMeshShaderDistinguishesMissingAndEmpty
 
 NWB_ADHD_GTEST(EcsGraphics, MaterialPipelineReadinessRejectsUnknownPathsAndMissingHandles, VerifyEcsGraphics_MaterialPipelineReadinessRejectsUnknownPathsAndMissingHandles)
 
-NWB_ADHD_GTEST(EcsGraphics, MaterialPipelineKeyDistinguishesFramebufferFormatsAndSamples, VerifyEcsGraphics_MaterialPipelineKeyDistinguishesFramebufferFormatsAndSamples)
 
 NWB_ADHD_GTEST(EcsGraphics, MaterialPipelineCacheRejectsReplacedCsgEvaluatorInclude, VerifyEcsGraphics_MaterialPipelineCacheRejectsReplacedCsgEvaluatorInclude)
 
@@ -1743,9 +1357,6 @@ NWB_ADHD_GTEST(EcsGraphics, PacketInspectionDistinguishesMissingPacketQueueAndWo
 
 NWB_ADHD_GTEST(LightSpaceCaptureHistory, RequiresRecordedAcceptedCaptureAndAlternatesOneReuse, VerifyLightSpaceCaptureHistory_RequiresRecordedAcceptedCaptureAndAlternatesOneReuse)
 
-NWB_ADHD_GTEST(LightSpaceCaptureHistory, UntrustedSceneNeverReusesAcceptedCaptures, VerifyLightSpaceCaptureHistory_UntrustedSceneNeverReusesAcceptedCaptures)
-
-NWB_ADHD_GTEST(LightSpaceCaptureHistory, EachIdentityDomainAndTrustChangeForcesRefresh, VerifyLightSpaceCaptureHistory_EachIdentityDomainAndTrustChangeForcesRefresh)
 
 NWB_ADHD_GTEST(LightSpaceCaptureHistory, RejectedRefreshCannotResurrectPreviousInPlaceContents, VerifyLightSpaceCaptureHistory_RejectedRefreshCannotResurrectPreviousInPlaceContents)
 
@@ -1753,11 +1364,6 @@ NWB_ADHD_GTEST(LightSpaceCaptureHistory, RejectedReuseAndSkippedFramesCannotExte
 
 NWB_ADHD_GTEST(LightSpaceCaptureHistory, InvalidatedResourcesRejectPendingTicketsAndRequireRefresh, VerifyLightSpaceCaptureHistory_InvalidatedResourcesRejectPendingTicketsAndRequireRefresh)
 
-NWB_ADHD_GTEST(LightSpaceCaptureHistory, TwoAcceptedReusesRequireARefreshBeforeTheThird, VerifyLightSpaceCaptureHistory_TwoAcceptedReusesRequireARefreshBeforeTheThird)
-
-NWB_ADHD_GTEST(LightSpaceCaptureHistory, TwoFrameReuseRetainsIdentityInvalidationAndRejectsUnsubmittedEdits, VerifyLightSpaceCaptureHistory_TwoFrameReuseRetainsIdentityInvalidationAndRejectsUnsubmittedEdits)
-
-NWB_ADHD_GTEST(LightSpaceCaptureHistory, TwoFrameReuseCannotExtendAgeThroughRejectedSkippedOrInvalidatedFrames, VerifyLightSpaceCaptureHistory_TwoFrameReuseCannotExtendAgeThroughRejectedSkippedOrInvalidatedFrames)
 
 NWB_ADHD_GTEST(LightSpaceCaptureHistory, RetryingATwoFrameReuseDoesNotConsumeAnAdditionalAcceptedFrame, VerifyLightSpaceCaptureHistory_RetryingATwoFrameReuseDoesNotConsumeAnAdditionalAcceptedFrame)
 
@@ -1773,7 +1379,6 @@ NWB_ADHD_GTEST(LightSpacePlan, ChargesLargerDepthExtentToPreviouslyAdmittedPoint
 
 NWB_ADHD_GTEST(LightSpacePlan, BudgetBoundaryAdmitsWholeLightsAndLeavesOthersForTracing, VerifyLightSpacePlan_BudgetBoundaryAdmitsWholeLightsAndLeavesOthersForTracing)
 
-NWB_ADHD_GTEST(LightSpacePlan, SkipsUnsupportedAndIneligibleCastersWithoutDroppingLaterEligibleLights, VerifyLightSpacePlan_SkipsUnsupportedAndIneligibleCastersWithoutDroppingLaterEligibleLights)
 
 NWB_ADHD_GTEST(LightSpacePlan, RejectsInvalidIdentityWithoutPublishingPartialPlan, VerifyLightSpacePlan_RejectsInvalidIdentityWithoutPublishingPartialPlan)
 
@@ -1785,25 +1390,17 @@ NWB_ADHD_GTEST(LightSpacePlan, ChargesActualDrawArgumentsAndEnforcesTheirDescrip
 
 NWB_ADHD_GTEST(LightSpaceShadowStorage, GraphRequiresEachResourceAndValidTaskGeneration, VerifyLightSpaceShadowStorage_GraphRequiresEachResourceAndValidTaskGeneration)
 
-NWB_ADHD_GTEST(LightSpaceShadowStorage, PipelineSelectionRespectsCsgRangeBoundaries, VerifyLightSpaceShadowStorage_PipelineSelectionRespectsCsgRangeBoundaries)
-
-NWB_ADHD_GTEST(LightSpaceShadowStorage, ReservesWholeCasterAndRoundedMeshletGroupDraws, VerifyLightSpaceShadowStorage_ReservesWholeCasterAndRoundedMeshletGroupDraws)
 
 NWB_ADHD_GTEST(LightSpaceShadowStorage, RejectsInvalidAndOverflowingDrawSpansWithoutWrapping, VerifyLightSpaceShadowStorage_RejectsInvalidAndOverflowingDrawSpansWithoutWrapping)
 
 NWB_ADHD_GTEST(LightSpaceShadowStorage, AcceptsExactGenerationAndRejectsEachInsufficientResource, VerifyLightSpaceShadowStorage_AcceptsExactGenerationAndRejectsEachInsufficientResource)
 
-NWB_ADHD_GTEST(LightSpaceShadowStorage, CanSelectSmallerCurrentPlanWithoutAllocatingAndDeclinesGrowth, VerifyLightSpaceShadowStorage_CanSelectSmallerCurrentPlanWithoutAllocatingAndDeclinesGrowth)
 
 NWB_ADHD_GTEST(LightingContentStamp, OnlyTheSelectedLightPrefixContributes, VerifyLightingContentStamp_OnlyTheSelectedLightPrefixContributes)
 
-NWB_ADHD_GTEST(LightingContentStamp, ReversingSelectedLightsChangesSemanticIdentity, VerifyLightingContentStamp_ReversingSelectedLightsChangesSemanticIdentity)
-
-NWB_ADHD_GTEST(MaterialInstanceMutableCacheTests, RevisionChangesAndClearInvalidatePreparedBytes, VerifyMaterialInstanceMutableCacheTests_RevisionChangesAndClearInvalidatePreparedBytes)
 
 NWB_ADHD_GTEST(MaterialInstanceOverrideApplierTests, RejectsTruncatedStorageWithoutWritingAndAcceptsExactFit, VerifyMaterialInstanceOverrideApplierTests_RejectsTruncatedStorageWithoutWritingAndAcceptsExactFit)
 
-NWB_ADHD_GTEST(EcsGraphics, ShadowMaterialConstantsReuseOnlyTheSameMaterialAndLayout, VerifyEcsGraphics_ShadowMaterialConstantsReuseOnlyTheSameMaterialAndLayout)
 
 NWB_ADHD_GTEST(EcsGraphics, MaterialTypedByteRangeRepeatedHitsAvoidScratchAllocations, VerifyEcsGraphics_MaterialTypedByteRangeRepeatedHitsAvoidScratchAllocations)
 

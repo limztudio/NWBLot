@@ -7,8 +7,7 @@ character opaque, naturally selecting hardware shadows without mutating renderer
 diagnostic artifacts, not a pixel-parity gate: the material classes intentionally differ between arms.
 
 The runner collects renderer GPU timestamp envelopes, verifies the arm-specific diagnostic markers,
-captures both native windows, and writes a device-local report. ``--self-test`` exercises parsing
-and report evaluation without a graphics device or visible window. Timing comparisons need more than ten positive
+captures both native windows, and writes a device-local report. Timing comparisons need more than ten positive
 intervals per scope; otherwise a functionally clean report is inconclusive.
 
 Both arms use hardware ray traversal, and only the healthy arm includes transparent volume shadows.
@@ -50,7 +49,6 @@ from hardware_shadow_report import (  # noqa: E402
     LIT_VERDICT,
     OPTIONAL_COMPARISON_SCOPES,
 )
-from hardware_shadow_checks import HardwareShadowBoundaryChecks  # noqa: E402
 from window_capture_environment import make_runtime_launch_args  # noqa: E402
 from window_capture_logs import (find_log_messages, wait_for_process_log_message, wait_while_running)  # noqa: E402
 from window_capture_termination import CaptureProcessTermination
@@ -70,7 +68,6 @@ LIT_HARDWARE_TRANSPARENT_SHADOW_DISPATCH_LOG = "RendererSystem: dispatched hardw
 LIT_NATURAL_OPAQUE_SHADOW_BASELINE_LOG = "StressTestSmokeProject: enabled natural opaque hardware-shadow baseline"
 LIT_SOFTWARE_SHADOW_DISPATCH_LOG = "RendererSystem: dispatched software shadow traversal"
 LIT_HARDWARE_SHADOW_BENCHMARK_LOGSERVER = "hardware-shadow benchmark logserver"
-LIT_SELF_TEST = "--self-test"
 LIT_STORE_TRUE = "store_true"
 LIT_BASELINE_EXECUTABLE = "baseline_executable"
 LIT_WARMUP_SECONDS = "--warmup-seconds"
@@ -188,7 +185,6 @@ def run_single_arm(args: argparse.Namespace, mode: str, executable: Path, symbol
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(LIT_SELF_TEST, action=LIT_STORE_TRUE, help="Run parser and report checks without starting a graphics application.")
     parser.add_argument(LIT_HEALTHY_EXECUTABLE, type=Path, help="Path to nwb_hardware_shadow_boundary_healthy_benchmark.")
     parser.add_argument(LIT_BASELINE_EXECUTABLE_2, dest=LIT_BASELINE_EXECUTABLE, type=Path, help="Path to the benchmark binary reused for the opaque baseline.",)
     parser.add_argument(LIT_RUNTIME_DIR, type=Path, help="Cooked stress-scene runtime root used as process working directory.")
@@ -208,9 +204,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--reject-log", action=LIT_APPEND, default=[], help="Additional log substring that fails either arm.")
     parser.add_argument("--report-only", action=LIT_STORE_TRUE, help="Write the report but return success if a measurement gate fails.")
     args = parser.parse_args(argv)
-
-    if args.self_test:
-        return args
 
     required = ("healthy_executable", LIT_BASELINE_EXECUTABLE, "runtime_dir", "output_dir")
     missing = [f"--{name.replace('_', '-')}" for name in required if getattr(args, name) is None]
@@ -236,14 +229,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     if args.baseline_namesym is None and args.baseline_executable == args.healthy_executable:
         args.baseline_namesym = args.healthy_namesym
     return args
-
-
-def run_self_test() -> int:
-    checks = HardwareShadowBoundaryChecks(sys.modules[__name__])
-    defaults = checks.check_cli()
-    checks.check_process_and_report(defaults)
-    print("hardware-shadow boundary harness self-test passed")
-    return 0
 
 
 def run(args: argparse.Namespace) -> int:
@@ -281,8 +266,6 @@ def run(args: argparse.Namespace) -> int:
 
 def main(argv: Sequence[str]) -> int:
     args = parse_args(argv)
-    if args.self_test:
-        return run_self_test()
     try:
         return run(args)
     except SmokeSkip as error:

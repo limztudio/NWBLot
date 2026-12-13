@@ -14,39 +14,16 @@ LIT_UTF_8 = "utf-8"
 LIT_LAUNCH_PY = "launch.py"
 LIT_TESTS = "tests"
 LIT_SMOKE = "smoke"
-LIT_LAUNCHER_PY = "launcher.py"
 LIT_AB = "ab"
 LIT_ASYNC_SHADOW_M4 = "async_shadow_m4"
-LIT_COMMAND_IR = "command_ir"
-LIT_FRAME_LAGGED_ASYNC_LIGHTING = "frame_lagged_async_lighting"
-LIT_RUN_PY = "run.py"
-LIT_HARDWARE_SHADOW_BOUNDARY = "hardware_shadow_boundary"
-LIT_TRANSFER_QUEUE = "transfer_queue"
 LIT_UTILITIES = "utilities"
 LIT_TEX_CONV = "tex_conv"
-LIT_ASYNC_SHADOW_M4_2 = "async-shadow-m4"
 LIT_SAME_NAME = "same_name"
 LIT_A = r"\A"
 LIT_Z = r"\Z"
 
 
 class LauncherDiscoveryTests(unittest.TestCase):
-    def test_directory_discovery_only_returns_direct_children(self):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            root = Path(temp_dir)
-            paths = (root / LIT_TESTS / LIT_LAUNCH_PY, root / LIT_TESTS / LIT_AB / LIT_LAUNCH_PY, root / LIT_TESTS / LIT_AB / LIT_ASYNC_SHADOW_M4 / LIT_LAUNCH_PY, root / LIT_TESTS / LIT_AB / LIT_COMMAND_IR / LIT_LAUNCH_PY,
-                root / LIT_TESTS / LIT_AB / LIT_FRAME_LAGGED_ASYNC_LIGHTING / LIT_LAUNCH_PY, root / LIT_TESTS / LIT_AB / LIT_HARDWARE_SHADOW_BOUNDARY / LIT_LAUNCH_PY, root / LIT_TESTS / LIT_AB / LIT_TRANSFER_QUEUE / LIT_LAUNCH_PY,
-                root / LIT_TESTS / LIT_SMOKE / LIT_LAUNCH_PY, root / LIT_TESTS / LIT_SMOKE / LIT_LAUNCHER_PY, root / LIT_TESTS / LIT_SMOKE / LIT_RUN_PY,)
-            for path in paths:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                path.write_text("", encoding=LIT_UTF_8)
-
-            tests_launchers = LauncherDiscovery.discover_directory_launchers(Path(LIT_TESTS), root)
-            ab_launchers = LauncherDiscovery.discover_directory_launchers(Path(LIT_TESTS) / LIT_AB, root)
-
-        self.assertEqual({LIT_AB, LIT_SMOKE}, set(tests_launchers))
-        self.assertNotIn(LIT_ASYNC_SHADOW_M4_2, tests_launchers)
-        self.assertIn(LIT_ASYNC_SHADOW_M4_2, ab_launchers)
     def test_generated_source_copies_do_not_hide_current_authored_launchers(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

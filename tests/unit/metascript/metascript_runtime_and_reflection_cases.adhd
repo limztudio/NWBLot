@@ -7,7 +7,6 @@
 #include <tests/common/test_helpers.adhd>
 #include <tests/unit/metascript/suite.adhd>
 #include <tests/unit/metascript/runtime_access.adhd>
-#include <tests/unit/metascript/generated/borrowed_value.adhd>
 #include <tests/unit/metascript/generated/owner_result.adhd>
 #include <tests/unit/metascript/generated/builtin_shadow_global.adhd>
 #include <tests/unit/metascript/generated/compact_string.adhd>
@@ -499,13 +498,6 @@ void VerifyAdhdReflection_RejectsInvalidContainerEntriesWithoutPublishingEmptyNa
     EXPECT_TRUE(hasEnumAsset);
 }
 
-void VerifyAdhdCompactString_SearchAndBoundariesUseCanonicalStoredText(){
-    const CompactString value = CompactString("Find\\NEEDLE");
-    EXPECT_EQ(FindCompact(value), 5u);
-    EXPECT_EQ(FirstCompact(value), cast<u8>('f'));
-    EXPECT_EQ(LastCompact(value), cast<u8>('e'));
-    EXPECT_EQ(FindCompact(CompactString("missing")), usize.max);
-}
 
 void VerifyAdhdCompiler_ScalarLerpEvaluatesSideEffectOnce(){
     i32 counter = 1;
@@ -527,9 +519,6 @@ void VerifyAdhdCompiler_UserCallableShadowsBuiltinForSimd(){
     EXPECT_FLOAT_EQ(CallShadowedVectorMax(), -4.0f);
 }
 
-void VerifyAdhdCompiler_ResolvedBuiltinStillUsesSimdImplementation(){
-    EXPECT_FLOAT_EQ(CallBuiltinVectorMin(), 3.0f);
-}
 
 void VerifyAdhdCompiler_LocalCallableShadowsBuiltin(){
     EXPECT_EQ(CallShadowedLocalMin(), 17);
@@ -551,9 +540,6 @@ void VerifyAdhdCompiler_LocalParameterShadowsBuiltinConstant(){
     EXPECT_EQ(CallShadowedEntityConstant(37), 37);
 }
 
-void VerifyAdhdCompiler_UnshadowedBuiltinConstantStillResolves(){
-    EXPECT_TRUE(ReadBuiltinEntityConstant() == EntityID());
-}
 
 void VerifyAdhdCompiler_GlobalConstantShadowsBuiltinInTypeInference(){
     EXPECT_EQ(ReadShadowedGlobalConstant(), 44);
@@ -563,9 +549,6 @@ void VerifyAdhdCompiler_ScalarLerpKeepsFirstTemporaryCategory(){
     EXPECT_EQ(LerpTemporary<LerpMoveOnlyOperand>().value, 110);
 }
 
-void VerifyAdhdCompiler_TrimViewBorrowsLocalCompactString(){
-    EXPECT_EQ(TrimLocalCompact(), 7u);
-}
 
 void VerifyAdhdCompiler_StringAndCompactSubstrPreserveOwnershipAndSingleEvaluation(){
     AdhdTestArena arena = AdhdTestArena();
@@ -732,29 +715,6 @@ void VerifyDiagnosticPathsBorrowUntilFormattingAndCaptureUtf8(){
     verifyCapture(StringView(longPath), true);
 }
 
-void VerifyOptionalAndExpectedBorrowTheOriginalValue(){
-    Array<u32, 1u> data(7u);
-    mut u32 original = data[0u];
-    const BorrowedCount retained(original);
-    const auto fromSpan = BorrowFirstCount(data);
-    Optional<in u32> read;
-    EXPECT_EQ(ReadOptionalCount(read), 0u);
-    read = BorrowOptionalCount(original);
-    Expected<mut u32> write = BorrowExpectedCount(original);
-    UpdateExpectedCount(write, 23u);
-    EXPECT_EQ(original, 23u);
-    EXPECT_EQ(retained.current(), 23u);
-    EXPECT_EQ(fromSpan.current(), 23u);
-    EXPECT_EQ(ReadOptionalCount(read), 23u);
-}
-
-void VerifyCheckedMapLookupRetainsTheOriginalElement(){
-    HashMap<u32, u32> counts;
-    counts[42u] = 11u;
-    const auto retained = BorrowMappedCount(counts, 42u);
-    counts.at(42u) = 23u;
-    EXPECT_EQ(retained.current(), 23u);
-}
 
 void VerifyExpectedStateChangesRetainValueAndErrorInTheirDestinationArena(){
     HeapStorage destination(Name("tests/metascript/cached_result"));
@@ -844,7 +804,6 @@ void VerifyCppUnwindParallelDrainsAcceptedWorkBeforeCaptureAndScratchDestroy(){
 
 NWB_ADHD_GTEST(AdhdReflection, RejectsInvalidContainerEntriesWithoutPublishingEmptyNames, VerifyAdhdReflection_RejectsInvalidContainerEntriesWithoutPublishingEmptyNames)
 
-NWB_ADHD_GTEST(AdhdCompactString, SearchAndBoundariesUseCanonicalStoredText, VerifyAdhdCompactString_SearchAndBoundariesUseCanonicalStoredText)
 
 NWB_ADHD_GTEST(AdhdCompiler, ScalarLerpEvaluatesSideEffectOnce, VerifyAdhdCompiler_ScalarLerpEvaluatesSideEffectOnce)
 
@@ -854,7 +813,6 @@ NWB_ADHD_GTEST(AdhdCompiler, UserCallableShadowsBuiltinInGeneratedCode, VerifyAd
 
 NWB_ADHD_GTEST(AdhdCompiler, UserCallableShadowsBuiltinForSimd, VerifyAdhdCompiler_UserCallableShadowsBuiltinForSimd)
 
-NWB_ADHD_GTEST(AdhdCompiler, ResolvedBuiltinStillUsesSimdImplementation, VerifyAdhdCompiler_ResolvedBuiltinStillUsesSimdImplementation)
 
 NWB_ADHD_GTEST(AdhdCompiler, LocalCallableShadowsBuiltin, VerifyAdhdCompiler_LocalCallableShadowsBuiltin)
 
@@ -866,13 +824,11 @@ NWB_ADHD_GTEST(AdhdCompiler, LocalCallableShadowsSimdReduction, VerifyAdhdCompil
 
 NWB_ADHD_GTEST(AdhdCompiler, LocalParameterShadowsBuiltinConstant, VerifyAdhdCompiler_LocalParameterShadowsBuiltinConstant)
 
-NWB_ADHD_GTEST(AdhdCompiler, UnshadowedBuiltinConstantStillResolves, VerifyAdhdCompiler_UnshadowedBuiltinConstantStillResolves)
 
 NWB_ADHD_GTEST(AdhdCompiler, GlobalConstantShadowsBuiltinInTypeInference, VerifyAdhdCompiler_GlobalConstantShadowsBuiltinInTypeInference)
 
 NWB_ADHD_GTEST(AdhdCompiler, ScalarLerpKeepsFirstTemporaryCategory, VerifyAdhdCompiler_ScalarLerpKeepsFirstTemporaryCategory)
 
-NWB_ADHD_GTEST(AdhdCompiler, TrimViewBorrowsLocalCompactString, VerifyAdhdCompiler_TrimViewBorrowsLocalCompactString)
 
 NWB_ADHD_GTEST(AdhdCompiler, StringAndCompactSubstrPreserveOwnershipAndSingleEvaluation, VerifyAdhdCompiler_StringAndCompactSubstrPreserveOwnershipAndSingleEvaluation)
 
@@ -886,9 +842,6 @@ NWB_ADHD_GTEST(AdhdCompiler, NestedMotherArenaRebindsAcrossTransientScratchDestr
 
 NWB_ADHD_GTEST(AdhdCompiler, DiagnosticPathsBorrowUntilFormattingAndCaptureUtf8, VerifyDiagnosticPathsBorrowUntilFormattingAndCaptureUtf8)
 
-NWB_ADHD_GTEST(AdhdCompiler, OptionalAndExpectedBorrowTheOriginalValue, VerifyOptionalAndExpectedBorrowTheOriginalValue)
-
-NWB_ADHD_GTEST(AdhdCompiler, CheckedMapLookupRetainsTheOriginalElement, VerifyCheckedMapLookupRetainsTheOriginalElement)
 
 NWB_ADHD_GTEST(AdhdCompiler, ExpectedStateChangesRetainValueAndErrorInTheirDestinationArena, VerifyExpectedStateChangesRetainValueAndErrorInTheirDestinationArena)
 

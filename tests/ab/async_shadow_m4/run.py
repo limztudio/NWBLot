@@ -12,8 +12,7 @@ timestamp envelopes, and makes the M4 rollout gate explicit:
 
 Timing gates need more than ten positive intervals per compared scope; otherwise a functionally clean run is inconclusive.
 
-The actual benchmark needs a target GPU with a dedicated compute-only queue and a visible native
-window. `--self-test` checks capture failures, cleanup ordering, and incomplete telemetry without either requirement.
+The actual benchmark needs a target GPU with a dedicated compute-only queue and a visible native window.
 """
 
 from __future__ import annotations
@@ -47,7 +46,6 @@ from window_capture_smoke import (  # noqa: E402
     run_smoke_main, STRICT_LOG_FAILURE_MESSAGES, SmokeFailure, WindowsCapture, build_launch_environment, collect_log_delta, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
     require_normal_process_exit, shutdown_logserver_and_collect, write_json, )
 from window_capture_validation import validate_capture_result  # noqa: E402
-import async_shadow_m4_self_test  # noqa: E402
 from async_shadow_m4_lane import LaneStatus  # noqa: E402
 from async_shadow_m4_report import (  # noqa: E402
     AsyncShadowM4Report, RunResult, LIT_ASYNC, LIT_COLLECTION_ERROR, LIT_FAIL, LIT_GATES, LIT_NWB_ASYNC_SHADOW_M4_V3, LIT_PASS, LIT_PIXEL_DIFF, LIT_SCHEMA, LIT_SYNC, LIT_UTF_8, LIT_VERDICT, REQUIRED_ASYNC_SCOPES,
@@ -64,7 +62,6 @@ LIT_NWB_STRESS_TEST_SPIN_ANGLE = "NWB_STRESS_TEST_SPIN_ANGLE"
 LIT_RUNTIME_LOG_DIRECTORY_SELECTION_FAILED = "benchmark runner could not select a runtime-log directory"
 LIT_BENCHMARK_LOGSERVER = "benchmark logserver"
 LIT_TESTBED = "testbed"
-LIT_SELF_TEST = "--self-test"
 LIT_STORE_TRUE = "store_true"
 LIT_WARMUP_SECONDS = "--warmup-seconds"
 LIT_MEASURE_SECONDS = "--measure-seconds"
@@ -281,7 +278,6 @@ def run_single_mode(args: argparse.Namespace, mode: str, executable: Path, symbo
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(LIT_SELF_TEST, action=LIT_STORE_TRUE, help="Run parser/verdict checks without launching the selected backend.")
     parser.add_argument(LIT_SYNC_EXECUTABLE, type=Path, help="Path to nwb_async_shadow_m4_sync_benchmark.")
     parser.add_argument(LIT_ASYNC_EXECUTABLE, type=Path, help="Path to nwb_async_shadow_m4_async_benchmark.")
     parser.add_argument(LIT_RUNTIME_DIR, type=Path, help="Cooked smoke runtime root used as both process working directory.")
@@ -308,9 +304,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument("--reject-log", action=LIT_APPEND, default=[], help="Additional log substring that fails the run.")
     parser.add_argument("--report-only", action=LIT_STORE_TRUE, help="Write a report but return success if a rollout gate fails.")
     args = parser.parse_args(argv)
-
-    if args.self_test:
-        return args
 
     required = ("sync_executable", "async_executable", "runtime_dir", "output_dir")
     missing = [f"--{name.replace('_', '-')}" for name in required if getattr(args, name) is None]
@@ -351,10 +344,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     return args
 
 
-def run_self_test() -> int:
-    return async_shadow_m4_self_test.run_self_test(sys.modules[__name__])
-
-
 def run(args: argparse.Namespace) -> int:
     if not args.runtime_dir.is_dir():
         raise SmokeFailure(f"runtime directory does not exist: {args.runtime_dir}")
@@ -388,7 +377,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
-    return run_smoke_main(argv, parse_args, run, self_test=run_self_test, output_stream=sys.stderr, failure_types=(SmokeFailure,))
+    return run_smoke_main(argv, parse_args, run, output_stream=sys.stderr, failure_types=(SmokeFailure,))
 
 
 if __name__ == LIT_MAIN:

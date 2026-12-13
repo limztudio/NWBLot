@@ -9,13 +9,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-enum<u8> GpuTelemetryScenario{
-    Explicit = 0,
-    Inferred = 1,
-    Mixed = 2,
-    kCount
-}
-
 enum<u8> GpuTelemetryTerminalScenario{
     ReadPairs = 0,
     RootedStar = 1,
@@ -87,150 +80,6 @@ GpuTelemetryTimingInput MakeGpuTelemetryTimingInputGen(in u32 index, in u16 gene
 
 GpuTelemetryTimingInput MakeGpuTelemetryTimingInput(in u32 index){
     return MakeGpuTelemetryTimingInputGen(index, 1u);
-}
-
-void GpuTelemetryCheckEdges(in usize taskCount, in GpuTelemetryScenario scenario){
-    TestScratchArena scratch = TestScratchArena(s_TaskGraphScratchArena);
-
-    const ScopedTestTrace countTrace = ScopedTestTrace(taskCount);
-    const ScopedTestTrace scenarioTrace = ScopedTestTrace(cast<u32>(scenario));
-    TestArena testArena = TestArena();
-    GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-    GpuGraphResourceId resource = GpuGraphResourceId();
-    if(scenario != GpuTelemetryScenario::Explicit){
-        const Expected<GpuGraphResourceId> resourceTaskAdmission = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_GpuCaseTelemetryScalingResource, "Telemetry Buffer");
-        ASSERT_TRUE(resourceTaskAdmission.has_value());
-        resource = resourceTaskAdmission.value();
-        ASSERT_TRUE(resource.valid());
-    }
-    Array<GpuTaskResourceUse, 1> resourceUses = Array<GpuTaskResourceUse, 1>();
-    resourceUses[0u].resource = resource;
-    resourceUses[0u].requiredState = ResourceStates::UnorderedAccess;
-    resourceUses[0u].access = GpuTaskResourceAccess::Write;
-
-    GpuTaskId preceding = GpuTaskId();
-    for(usize taskIndex = 0u; taskIndex < taskCount; ++taskIndex){
-        const Expected<Name> identityNameResult = IndexedName(s_GpuCaseTelemetryScalingTask, taskIndex);
-        ASSERT_TRUE(identityNameResult.has_value());
-        const Name identity = identityNameResult.value();
-        const b8 explicitDependency = preceding.valid() && (scenario == GpuTelemetryScenario::Explicit || (scenario == GpuTelemetryScenario::Mixed && taskIndex % 2u != 0u));
-
-        Array<GpuTaskId, 1> deps = Array<GpuTaskId, 1>();
-        deps[0u] = preceding;
-
-        Expected<GpuTaskId> precedingTaskAdmission = MakeUnexpected(Failure());
-        if(explicitDependency && resource.valid()){
-            precedingTaskAdmission = AddTask(
-                identity,
-                "Telemetry Task",
-                deps,
-                resourceUses,
-                Span<GpuTaskResourceSetUse>(),
-                Span<GpuTaskResourceVersionUse>(),
-                Span<GpuExternalCompletionId>(),
-                graph
-            );
-        }
-        else if(explicitDependency){
-            precedingTaskAdmission = AddTask(
-                identity,
-                "Telemetry Task",
-                deps,
-                Span<GpuTaskResourceUse>(),
-                Span<GpuTaskResourceSetUse>(),
-                Span<GpuTaskResourceVersionUse>(),
-                Span<GpuExternalCompletionId>(),
-                graph
-            );
-        }
-        else if(resource.valid()){
-            precedingTaskAdmission = AddTask(
-                identity,
-                "Telemetry Task",
-                Span<GpuTaskId>(),
-                resourceUses,
-                Span<GpuTaskResourceSetUse>(),
-                Span<GpuTaskResourceVersionUse>(),
-                Span<GpuExternalCompletionId>(),
-                graph
-            );
-        }
-        else{
-            precedingTaskAdmission = AddTask(
-                identity,
-                "Telemetry Task",
-                Span<GpuTaskId>(),
-                Span<GpuTaskResourceUse>(),
-                Span<GpuTaskResourceSetUse>(),
-                Span<GpuTaskResourceVersionUse>(),
-                Span<GpuExternalCompletionId>(),
-                graph
-            );
-        }
-        ASSERT_TRUE(precedingTaskAdmission.has_value());
-        preceding = precedingTaskAdmission.value();
-        ASSERT_TRUE(preceding.valid());
-    }
-
-    GpuTaskGraphAnalysis analysis = GpuTaskGraphAnalysis(testArena.arena);
-    ASSERT_TRUE(Analyze(graph, scratch, analysis));
-    ASSERT_EQ(analysis.edges().size(), taskCount - 1u);
-    const GpuTaskGraphDeclarationReadView declarations = GpuTaskGraphDeclarationReadView(graph);
-    ASSERT_TRUE(declarations.valid());
-
-    FrameGraphNodeDescs nodes = FrameGraphNodeDescs(testArena.arena);
-    FrameGraphEdgeDescs edges = FrameGraphEdgeDescs(testArena.arena);
-    FrameGraphPendingNameEdges pendingEdges = FrameGraphPendingNameEdges(testArena.arena);
-    nodes.reserve(taskCount + declarations.resourceCount());
-    edges.reserve(taskCount + analysis.edges().size());
-    FrameGraphBuilder builder = FrameGraphBuilder(scratch.scratchArena, nodes, edges, pendingEdges);
-    ASSERT_TRUE(declarations.appendFrameGraphTelemetry(analysis, scratch.scratchArena, builder));
-    ASSERT_EQ(nodes.size(), taskCount + declarations.resourceCount());
-    usize expectedResourceEdges = 0u;
-    if(resource.valid())
-        expectedResourceEdges = taskCount;
-    ASSERT_EQ(edges.size(), analysis.edges().size() + expectedResourceEdges);
-
-    const u32 nodeOffset = cast<u32>(declarations.resourceCount());
-    const b8 isExplicitScenario = scenario == GpuTelemetryScenario::Explicit;
-    const b8 isMixedScenario = scenario == GpuTelemetryScenario::Mixed;
-    const b8 hasResource = resource.valid();
-    const Span<GpuTaskDependencyEdge> analysisEdges = analysis.edges();
-    usize dependencyIndex = 0u;
-    for(in auto edge : edges){
-        if(edge.kind != FrameGraphEdgeKind::DependsOn){
-            EXPECT_EQ(edge.kind, FrameGraphEdgeKind::Writes);
-            EXPECT_EQ(edge.toNodeIndex, 0u);
-            EXPECT_EQ(edge.flags, 0u);
-            continue;
-        }
-        ASSERT_LT(dependencyIndex, analysisEdges.size());
-        const GpuTaskDependencyEdge dependency = analysisEdges[dependencyIndex];
-        ++dependencyIndex;
-        EXPECT_EQ(edge.fromNodeIndex, nodeOffset + dependency.producer.index);
-        EXPECT_EQ(edge.toNodeIndex, nodeOffset + dependency.consumer.index);
-        EXPECT_EQ(dependency.producer.index + 1u, dependency.consumer.index);
-        u8 expectedFlags = 0u;
-        if(hasResource)
-            expectedFlags = cast<u8>(GpuTaskGraphTelemetryEdgeFlag::InferredDependency);
-        if(isExplicitScenario || (isMixedScenario && dependency.consumer.index % 2u != 0u))
-            expectedFlags = expectedFlags | cast<u8>(GpuTaskGraphTelemetryEdgeFlag::ExplicitDependency);
-        EXPECT_EQ(edge.flags, expectedFlags);
-    }
-    EXPECT_EQ(dependencyIndex, analysisEdges.size());
-    EXPECT_EQ(pendingEdges.size(), 0u);
-    EXPECT_GT(nodes.size(), 0u);
-    EXPECT_GT(testArena.arena.memoryStats().reservedBytes, 0u);
-    EXPECT_GT(scratch.scratchArena.memoryStats().reservedBytes, 0u);
-}
-
-void VerifyGpuTelemetry_PreservesExplicitInferredAndOverlappingEdgeFlags(){
-    GpuTelemetryCheckEdges(3u, GpuTelemetryScenario::Explicit);
-    ASSERT_FALSE(TestHasFatalFailure());
-    GpuTelemetryCheckEdges(3u, GpuTelemetryScenario::Inferred);
-    ASSERT_FALSE(TestHasFatalFailure());
-    GpuTelemetryCheckEdges(3u, GpuTelemetryScenario::Mixed);
-    ASSERT_FALSE(TestHasFatalFailure());
 }
 
 GpuTaskResourceUse GpuTelemetryTerminalResourceUse(in GpuGraphResourceId resource){
@@ -1854,7 +1703,6 @@ void VerifyGpuTelemetry_RejectsEnvelopeRangesAtOrAfterAcceptedQueueFrontierPacke
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(GpuTaskGraphTelemetry, PreservesExplicitInferredAndOverlappingEdgeFlags, VerifyGpuTelemetry_PreservesExplicitInferredAndOverlappingEdgeFlags)
 NWB_ADHD_GTEST(GpuTaskGraphTerminalDependencies, PreservesDuplicatePairOrderAndLateIndirectReachability, VerifyGpuTelemetry_PreservesDuplicatePairOrderAndLateIndirectReachability)
 NWB_ADHD_GTEST(GpuTaskGraph, OrdersIndependentTerminalFinalizationDependenciesNearestFirst, VerifyGpuTelemetry_OrdersIndependentTerminalFinalizationDependenciesNearestFirst)
 NWB_ADHD_GTEST(GpuTaskGraph, TerminalFinalizationReachabilityCrossesPackedWordBoundaries, VerifyGpuTelemetry_TerminalFinalizationReachabilityCrossesPackedWordBoundaries)

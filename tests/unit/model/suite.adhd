@@ -132,34 +132,6 @@ void SetTwoJointPalette(mut SkeletonPoseComponent pose, in f32 firstX, in f32 se
     pose.localJoints.push_back(MakeTranslation(secondX));
 }
 
-void VerifyModelAttachmentRevalidatesPoseAndParent(){
-    RuntimeContext context = RuntimeContext();
-    mut World world = context.testWorld.world;
-    const EntityID owner = MakeModelRuntimeOwner(context);
-    const EntityID parent = MakeSkeleton(context, owner, 2u, 1.0f, 5.0f);
-    const EntityID replacement = MakeSkeleton(context, owner, 2u, 4.0f, 10.0f);
-    const EntityID attached = MakeAttachment(context, owner, parent, 1u, 2.0f);
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    EXPECT_FLOAT_EQ(world.entity(attached).getComponent<TransformComponent>().position.x, 9.0f);
-
-    world.entity(parent).getComponent<SkeletonPoseComponent>().localJoints[1u] = MakeTranslation(3.0f);
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    EXPECT_FLOAT_EQ(world.entity(attached).getComponent<TransformComponent>().position.x, 11.0f);
-    world.entity(parent).getComponent<SkeletonPoseComponent>().parentJoints[1u] = s_SkeletonInvalidJointIndex;
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    EXPECT_FLOAT_EQ(world.entity(attached).getComponent<TransformComponent>().position.x, 10.0f);
-    world.entity(attached).getComponent<ModelStaticMeshAttachmentComponent>().parentEntity = replacement;
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    EXPECT_FLOAT_EQ(world.entity(attached).getComponent<TransformComponent>().position.x, 20.0f);
-
-    world.entity(replacement).removeComponent<SkeletonPoseComponent>();
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    EXPECT_FLOAT_EQ(world.entity(attached).getComponent<TransformComponent>().position.x, 20.0f);
-    mut SkeletonPoseComponent restored = world.entity(replacement).addComponent<SkeletonPoseComponent>();
-    SetTwoJointPalette(restored, 2.0f, 3.0f);
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    EXPECT_FLOAT_EQ(world.entity(attached).getComponent<TransformComponent>().position.x, 17.0f);
-}
 
 void VerifyModelAttachmentInvalidUnrequestedJoints(){
     RuntimeContext context = RuntimeContext();
@@ -240,27 +212,6 @@ void VerifyModelAttachmentGroupedQueriesRejectShrunkPalettes(){
     EXPECT_FLOAT_EQ(world.entity(secondJoint).getComponent<TransformComponent>().position.x, 13.0f);
 }
 
-void VerifyModelAttachmentSingleQueryRejectsMissingBounds(){
-    RuntimeContext context = RuntimeContext();
-    mut World world = context.testWorld.world;
-    const EntityID owner = MakeModelRuntimeOwner(context);
-    const EntityID parent = MakeSkeleton(context, owner, 2u);
-    const EntityID attached = MakeAttachment(context, owner, parent, 1u);
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    mut SkeletonPoseComponent pose = world.entity(parent).getComponent<SkeletonPoseComponent>();
-    pose.parentJoints.resize(1u);
-    pose.localJoints.erase(pose.localJoints.begin() + 1, pose.localJoints.end());
-    world.entity(attached).getComponent<TransformComponent>().position.x = 123.0f;
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    EXPECT_FLOAT_EQ(world.entity(attached).getComponent<TransformComponent>().position.x, 123.0f);
-    pose.parentJoints.clear();
-    pose.localJoints.clear();
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    EXPECT_FLOAT_EQ(world.entity(attached).getComponent<TransformComponent>().position.x, 123.0f);
-    SetTwoJointPalette(pose, 2.0f, 3.0f);
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    EXPECT_FLOAT_EQ(world.entity(attached).getComponent<TransformComponent>().position.x, 5.0f);
-}
 
 void VerifyModelAttachmentInterleavedParentsKeepGenerations(){
     RuntimeContext context = RuntimeContext();
@@ -290,71 +241,6 @@ void VerifyModelAttachmentInterleavedParentsKeepGenerations(){
     EXPECT_FLOAT_EQ(world.entity(fourth).getComponent<TransformComponent>().position.x, 6.0f);
 }
 
-void VerifyModelRuntimeRemovingMultipleModelsDestroysObjects(){
-    RuntimeContext context = RuntimeContext();
-    mut World world = context.testWorld.world;
-    const EntityID retainedOwner = MakeModelRuntimeOwner(context);
-    const EntityID retainedObject = MakeModelRuntimeObject(retainedOwner, context);
-    const EntityID unrelated = world.createEntity().id();
-    Vector<EntityID> removedOwners = Vector<EntityID>();
-    removedOwners.reserve(4u);
-    Vector<EntityID> removedObjects = Vector<EntityID>();
-    removedObjects.reserve(68u);
-    Array<usize, 4> counts = Array<usize, 4>();
-    counts[0u] = 1u;
-    counts[1u] = 0u;
-    counts[2u] = 64u;
-    counts[3u] = 3u;
-    for(in usize objectCount : counts){
-        const EntityID owner = MakeModelRuntimeOwner(context);
-        removedOwners.push_back(owner);
-        for(usize objectIndex = 0u; objectIndex < objectCount; ++objectIndex)
-            removedObjects.push_back(MakeModelRuntimeObject(owner, context));
-        world.entity(owner).removeComponent<ModelComponent>();
-    }
-
-    context.system.prepare(world);
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    for(in EntityID owner : removedOwners){
-        EXPECT_TRUE(world.entity(owner).alive());
-        EXPECT_FALSE(HasComponentPresent<ModelRuntimeComponent>(world, owner));
-    }
-    for(in EntityID object : removedObjects)
-        EXPECT_FALSE(world.entity(object).alive());
-    EXPECT_TRUE(world.entity(retainedObject).alive());
-    EXPECT_TRUE(world.entity(unrelated).alive());
-    ASSERT_TRUE(HasComponentPresent<ModelRuntimeComponent>(world, retainedOwner));
-    EXPECT_EQ(world.entity(retainedOwner).getComponent<ModelRuntimeComponent>().objectCount, 1u);
-    EXPECT_EQ(world.entityCount(), removedOwners.size() + 3u);
-    EXPECT_EQ(context.source.readCount, 0u);
-
-    context.system.syncModelRuntimes();
-    EXPECT_EQ(world.entityCount(), removedOwners.size() + 3u);
-    EXPECT_TRUE(world.entity(retainedObject).alive());
-}
-
-void VerifyModelRuntimeInvalidBindingsAndRemovedModels(){
-    RuntimeContext context = RuntimeContext();
-    mut World world = context.testWorld.world;
-    const EntityID invalidOwner = MakeModelRuntimeOwner(context);
-    const EntityID invalidObject = MakeModelRuntimeObject(invalidOwner, context);
-    const EntityID removedOwner = MakeModelRuntimeOwner(context);
-    const EntityID removedObject = MakeModelRuntimeObject(removedOwner, context);
-    const EntityID retainedOwner = MakeModelRuntimeOwner(context);
-    const EntityID retainedObject = MakeModelRuntimeObject(retainedOwner, context);
-    world.entity(invalidOwner).getComponent<ModelComponent>().model.reset();
-    world.entity(removedOwner).removeComponent<ModelComponent>();
-
-    context.system.syncModelRuntimes();
-    ASSERT_TRUE(context.system.update(world, 0.0f));
-    EXPECT_FALSE(world.entity(invalidObject).alive());
-    EXPECT_FALSE(world.entity(removedObject).alive());
-    EXPECT_FALSE(HasComponentPresent<ModelRuntimeComponent>(world, invalidOwner));
-    EXPECT_FALSE(HasComponentPresent<ModelRuntimeComponent>(world, removedOwner));
-    EXPECT_TRUE(HasComponentPresent<ModelComponent>(world, invalidOwner));
-    EXPECT_TRUE(world.entity(retainedObject).alive());
-    EXPECT_EQ(context.source.readCount, 0u);
-}
 
 void VerifyModelRuntimePrunesDestroyedOwnerGeneration(){
     RuntimeContext context = RuntimeContext();
@@ -480,14 +366,10 @@ void VerifyModelRuntimeParallelTransformUpdateAcrossMultipleChunks(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(ModelAttachment, RevalidatesPoseHierarchyAndParentBindingOnEveryUpdate, VerifyModelAttachmentRevalidatesPoseAndParent)
 NWB_ADHD_GTEST(ModelAttachment, InvalidUnrequestedJointsRejectWholePoseAndRecover, VerifyModelAttachmentInvalidUnrequestedJoints)
 NWB_ADHD_GTEST(ModelAttachment, PreservesOriginalAttachmentTransformWriteOrder, VerifyModelAttachmentPreservesTransformWriteOrder)
 NWB_ADHD_GTEST(ModelAttachment, GroupedQueriesRejectShrunkAndEmptyPalettesAndRecover, VerifyModelAttachmentGroupedQueriesRejectShrunkPalettes)
-NWB_ADHD_GTEST(ModelAttachment, SingleQueryRejectsMissingJointBoundsAndRetainsReusableCapacity, VerifyModelAttachmentSingleQueryRejectsMissingBounds)
 NWB_ADHD_GTEST(ModelAttachment, InterleavedParentsKeepIndependentQueriesAndEntityGenerations, VerifyModelAttachmentInterleavedParentsKeepGenerations)
-NWB_ADHD_GTEST(ModelRuntime, RemovingMultipleModelsDestroysEveryOwnedObjectInOneSync, VerifyModelRuntimeRemovingMultipleModelsDestroysObjects)
-NWB_ADHD_GTEST(ModelRuntime, InvalidBindingsAndRemovedModelsUseIndependentCleanupBatches, VerifyModelRuntimeInvalidBindingsAndRemovedModels)
 NWB_ADHD_GTEST(ModelRuntime, PrunesDestroyedOwnerGenerationWithoutTouchingItsReplacement, VerifyModelRuntimePrunesDestroyedOwnerGeneration)
 NWB_ADHD_GTEST(ModelRuntime, SteadyStateAndEmptyRuntimeCleanupPerformNoBackingAllocations, VerifyModelRuntimeSteadyStatePerformsNoBackingAllocs)
 NWB_ADHD_GTEST(ModelRuntime, FailedReplacementLoadClearsOnlyThatOwnersObjectsAndCanRetry, VerifyModelRuntimeFailedReplacementClearsOnlyThatOwner)

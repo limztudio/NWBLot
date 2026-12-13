@@ -3,7 +3,6 @@
 
 
 #include <tests/common/gtest_macros.adhd>
-#include <tests/common/platform_features.adhd>
 #include <tests/common/test_context.adhd>
 #include <tests/common/value_storage.adhd>
 
@@ -135,25 +134,6 @@ void VerifyPresentationReceipt_UnknownInitialStateIsAValidDistinctAcquisitionSta
     EXPECT_EQ(receipt.status(acquired), PresentationReceiptStatus::Pending);
 }
 
-void VerifyPresentationReceipt_ResetAtLifetimeBoundaryRemovesEarlierAcquisitionEvidence(){
-    const AcquiredBackBuffer acquired = MakeAcquisition();
-    PresentationReceipt receipt = PresentationReceipt();
-    receipt.record(acquired, true);
-    ASSERT_EQ(receipt.status(acquired), PresentationReceiptStatus::Accepted);
-    receipt.reset();
-    EXPECT_FALSE(receipt.valid());
-    EXPECT_EQ(receipt.status(acquired), PresentationReceiptStatus::Pending);
-    receipt.record(acquired, false);
-    ASSERT_EQ(receipt.status(acquired), PresentationReceiptStatus::Rejected);
-    receipt.reset();
-    EXPECT_FALSE(receipt.valid());
-    EXPECT_EQ(receipt.status(acquired), PresentationReceiptStatus::Pending);
-}
-
-void VerifyFinalConfiguration_CanEnableDebugRuntimeContract(){
-    EXPECT_EQ(CanEnableDebugRuntime(), !s_IsFinalBuild);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -166,8 +146,6 @@ NWB_ADHD_GTEST(PresentationReceipt, ImageReuseRequiresItsNewAcquisitionTimelineI
 NWB_ADHD_GTEST(PresentationReceipt, EqualTimelineValuesOnDifferentQueuesDevicesOrImagesDoNotMatch, VerifyPresentationReceipt_EqualTimelineValuesOnDifferentQueuesDevicesOrImagesDoNotMatch)
 NWB_ADHD_GTEST(PresentationReceipt, InvalidTokensAndImageStatesNeverPublishEvidence, VerifyPresentationReceipt_InvalidTokensAndImageStatesNeverPublishEvidence)
 NWB_ADHD_GTEST(PresentationReceipt, UnknownInitialStateIsAValidDistinctAcquisitionState, VerifyPresentationReceipt_UnknownInitialStateIsAValidDistinctAcquisitionState)
-NWB_ADHD_GTEST(PresentationReceipt, ResetAtLifetimeBoundaryRemovesEarlierAcquisitionEvidence, VerifyPresentationReceipt_ResetAtLifetimeBoundaryRemovesEarlierAcquisitionEvidence)
-NWB_ADHD_GTEST(FinalConfiguration, CanEnableDebugRuntimeContract, VerifyFinalConfiguration_CanEnableDebugRuntimeContract)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

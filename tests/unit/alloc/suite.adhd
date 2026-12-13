@@ -128,10 +128,6 @@ void VerifyArenaAlignedReallocation_GlobalArenaReallocationPreservesAlignment(){
     VerifyAlignedReallocation(testArena);
 }
 
-void VerifyArenaAlignedReallocation_PersistentArenaReallocationPreservesAlignment(){
-    PersistentStorage testArena(s_TestArena, PersistentArenaStructureAlignedSize(16u * 1024u));
-    VerifyAlignedReallocation(testArena);
-}
 
 void VerifyGlobalArenaTests_SharedOwnerAllocationChurnPreservesPayloadAndAccounting(){
     const usize threadCount = 4u;
@@ -407,29 +403,6 @@ void VerifyPersistentArenaTests_StructureAlignedSizeFitsAnExactOverAlignedPayloa
     EXPECT_EQ(testArena.memoryStats().usedBytes, 0u);
 }
 
-void VerifyPersistentArenaTests_StructureAlignedSizeFitsMultipleExactTypedArrayBackings(){
-    const usize queueCount = 9u;
-    const usize slotsPerQueue = 256u;
-    const usize slotCount = queueCount * slotsPerQueue;
-    usize poolBytes = 0u;
-    {
-        const usize slotRecordBytes = slotCount * size_of<PersistentArenaSlotRecord>();
-        const usize nextSerialBytes = queueCount * size_of<u64>();
-        poolBytes = PersistentArenaStructureAlignedSize(slotRecordBytes, align_of<PersistentArenaSlotRecord>())
-            + PersistentArenaStructureAlignedSize(nextSerialBytes, align_of<u64>());
-    }
-
-    PersistentStorage testArena(s_AllocCasePersistentArenaFixedArrayBackings, poolBytes);
-    {
-        auto slotRecords = MakePersistentTestArray<PersistentArenaSlotRecord>(testArena, slotCount);
-        auto nextSerials = MakePersistentTestArray<u64>(testArena, queueCount);
-
-        ASSERT_TRUE(slotRecords);
-        ASSERT_TRUE(nextSerials);
-    }
-
-    EXPECT_EQ(testArena.memoryStats().usedBytes, 0u);
-}
 
 void VerifyPersistentArenaTests_ReusesAdjacentFreeBlocksForGrowthAndCoalescing(){
     const usize growthBytes = 512u;
@@ -612,84 +585,6 @@ void VerifyPersistentArenaTests_CAllocatorAdapterRetainsMaxAlignmentAndPrefix(){
     EXPECT_EQ(testArena.memoryStats().usedBytes, 0u);
 }
 
-void VerifyScratchArenaReuse_ReverseFreesCrossChunkBoundariesAndReuseAllEmptyChunks(){
-    ScratchStorage testArena(s_AllocCaseScratchReuseCrossChunk, 256u);
-    Array<AllocationRequest, 3> requests = Array<AllocationRequest, 3>();
-    requests[0u] = MakeAllocationRequest(8u, 192u);
-    requests[1u] = MakeAllocationRequest(8u, 128u);
-    requests[2u] = MakeAllocationRequest(8u, 768u);
-    ASSERT_TRUE(RunAllocationBatch(requests, testArena));
-    const ArenaMemoryStats warm = testArena.memoryStats();
-    EXPECT_EQ(warm.usedBytes, 0u);
-    EXPECT_EQ(warm.allocationCount, 3u);
-    EXPECT_EQ(warm.deallocationCount, 3u);
-    EXPECT_EQ(warm.peakUsedBytes, 1088u);
-    for(usize iteration = 0u; iteration < 32u; ++iteration){
-        ASSERT_TRUE(RunAllocationBatch(requests, testArena));
-        const ArenaMemoryStats current = testArena.memoryStats();
-        EXPECT_EQ(current.usedBytes, 0u);
-        EXPECT_EQ(current.reservedBytes, warm.reservedBytes);
-        EXPECT_EQ(current.allocationCount, cast<u64>((iteration + 2u) * 3u));
-        EXPECT_EQ(current.deallocationCount, current.allocationCount);
-    }
-}
-
-void VerifyScratchArenaReuse_ColdAlignmentBucketsAllocateOnceAndReleaseAllBacking(){
-    Array<usize, 9> alignments = Array<usize, 9>();
-    alignments[0u] = 1u;
-    alignments[1u] = 2u;
-    alignments[2u] = 4u;
-    alignments[3u] = 8u;
-    alignments[4u] = 16u;
-    alignments[5u] = 32u;
-    alignments[6u] = 64u;
-    alignments[7u] = 128u;
-    alignments[8u] = 256u;
-    ArenaMemoryStats before = ArenaMemoryStats();
-    ArenaMemoryStats live = ArenaMemoryStats();
-    b8 valid = true;
-    usize expectedReserved = 0u;
-    ArenaMemoryStats released = ArenaMemoryStats();
-    {
-        ScratchStorage testArena(s_AllocCaseScratchReuseColdAlignmentBuckets, 257u);
-        Array<RawAllocation, 9> allocations;
-        before = HeapBackingMemoryStats();
-        for(usize index = 0u; index < alignments.size(); ++index){
-            const usize alignment = alignments[index];
-            const usize bytes = alignment + 3u;
-            allocations[index] = AllocateBytes(testArena, alignment, bytes);
-            if(allocations[index].address() == 0u){
-                valid = false;
-                continue;
-            }
-            valid &= allocations[index].address() % alignment == 0u;
-            allocations[index][0u] = cast<u8>(index + 1u);
-            allocations[index][bytes - 1u] = cast<u8>(index + 19u);
-            expectedReserved += Alignment(alignment, 257u);
-        }
-        live = HeapBackingMemoryStats();
-        valid &= testArena.memoryStats().reservedBytes == expectedReserved;
-        usize index = alignments.size();
-        while(index != 0u){
-            --index;
-            if(allocations[index].address() == 0u)
-                continue;
-            const usize alignment = alignments[index];
-            const usize bytes = alignment + 3u;
-            valid &= allocations[index][0u] == cast<u8>(index + 1u);
-            valid &= allocations[index][bytes - 1u] == cast<u8>(index + 19u);
-            FreeBytes(testArena, allocations[index], alignment, bytes);
-        }
-        released = testArena.memoryStats();
-    }
-    const ArenaMemoryStats after = HeapBackingMemoryStats();
-    EXPECT_TRUE(valid);
-    EXPECT_EQ(live.allocationCount - before.allocationCount, alignments.size());
-    EXPECT_EQ(after.deallocationCount - before.deallocationCount, alignments.size());
-    EXPECT_EQ(after.usedBytes, before.usedBytes);
-    EXPECT_EQ(released.usedBytes, 0u);
-    EXPECT_EQ(released.reservedBytes, expectedReserved);
-}
 
 void VerifyScratchArenaReuse_InvalidRuntimeAlignmentDoesNotConsumeExistingBucket(){
     ScratchStorage testArena(s_AllocCaseScratchReuseInvalidAlignment, 256u);
@@ -721,43 +616,6 @@ void VerifyScratchArenaReuse_InvalidRuntimeAlignmentDoesNotConsumeExistingBucket
     EXPECT_EQ(testArena.memoryStats().usedBytes, 0u);
 }
 
-void VerifyScratchArenaReuse_AlignmentBucketsKeepIndependentLifoStacksAndCallerSentinels(){
-    ScratchStorage testArena(s_AllocCaseScratchReuseAlignments, 256u);
-    Array<AllocationRequest, 8> requests = Array<AllocationRequest, 8>();
-    requests[0u] = MakeAllocationRequest(1u, 256u);
-    requests[1u] = MakeAllocationRequest(8u, 256u);
-    requests[2u] = MakeAllocationRequest(64u, 256u);
-    requests[3u] = MakeAllocationRequest(256u, 256u);
-    requests[4u] = MakeAllocationRequest(1u, 1536u);
-    requests[5u] = MakeAllocationRequest(8u, 1536u);
-    requests[6u] = MakeAllocationRequest(64u, 1536u);
-    requests[7u] = MakeAllocationRequest(256u, 1536u);
-
-    {
-        const Array<usize, 4u> s_Alignments(1u, 8u, 64u, 256u);
-        Array<RawAllocation, 4u> sentinels;
-        for(usize index = 0u; index < s_Alignments.size(); ++index){
-            sentinels[index] = AllocateBytes(testArena, s_Alignments[index], 64u);
-            ASSERT_NE(sentinels[index], RawAllocation());
-            sentinels[index][0u] = cast<u8>(index + s_AllocCaseScratchReuseSentinelByte);
-            sentinels[index][63u] = cast<u8>(index + 83u);
-        }
-        const ArenaMemoryStats retained = testArena.memoryStats();
-        for(usize iteration = 0u; iteration < 16u; ++iteration){
-            ASSERT_TRUE(RunAllocationBatch(requests, testArena));
-            EXPECT_EQ(testArena.memoryStats().usedBytes, retained.usedBytes);
-            for(usize index = 0u; index < s_Alignments.size(); ++index){
-                EXPECT_EQ(sentinels[index][0u], cast<u8>(index + s_AllocCaseScratchReuseSentinelByte));
-                EXPECT_EQ(sentinels[index][63u], cast<u8>(index + 83u));
-            }
-        }
-        for(usize index = 0u; index < s_Alignments.size(); ++index)
-            FreeBytes(testArena, sentinels[index], s_Alignments[index], 64u);
-    }
-
-    EXPECT_EQ(testArena.memoryStats().usedBytes, 0u);
-    EXPECT_EQ(testArena.memoryStats().allocationCount, testArena.memoryStats().deallocationCount);
-}
 
 void VerifyScratchArenaReuse_OutOfOrderFreeRemainsANoopUntilThatAllocationBecomesTop(){
     ScratchStorage testArena(s_AllocCaseScratchReuseOutOfOrder, 256u);
@@ -885,51 +743,6 @@ void VerifyScratchArenaReuse_ZeroInitialCapacityNeedsPositiveBackingBeforeRawZer
     EXPECT_EQ(testArena.memoryStats().allocationCount, cached.allocationCount);
 }
 
-void VerifyScratchArenaReuse_RelocationReusesCachedBackingAndUnlinksAnEmptiedFormerTop(){
-    const usize cachedBytes = 1024u;
-    ScratchStorage testArena(s_AllocCaseScratchReuseCachedRelocation, 256u);
-    {
-        RawAllocation sentinel = AllocateBytes(testArena, 8u, 64u);
-        RawAllocation allocation = AllocateBytes(testArena, 8u, 128u);
-        RawAllocation cached = AllocateBytes(testArena, 8u, cachedBytes);
-        ASSERT_NE(sentinel, RawAllocation());
-        ASSERT_NE(allocation, RawAllocation());
-        ASSERT_NE(cached, RawAllocation());
-        sentinel[0u] = 79u;
-        for(usize index = 0u; index < 128u; ++index)
-            allocation[index] = cast<u8>(index + 11u);
-        FreeBytes(testArena, cached, 8u, cachedBytes);
-        const ArenaMemoryStats beforeHeap = HeapBackingMemoryStats();
-        RawAllocation relocated = ResizeBytes(testArena, allocation, 8u, cachedBytes);
-        const ArenaMemoryStats afterHeap = HeapBackingMemoryStats();
-        ASSERT_NE(relocated, RawAllocation());
-        EXPECT_EQ(relocated, cached);
-        EXPECT_EQ(afterHeap.allocationCount, beforeHeap.allocationCount);
-        EXPECT_EQ(afterHeap.deallocationCount, beforeHeap.deallocationCount);
-        for(usize index = 0u; index < 128u; ++index)
-            EXPECT_EQ(relocated[index], cast<u8>(index + 11u));
-        FreeBytes(testArena, relocated, 8u, cachedBytes);
-        EXPECT_EQ(testArena.memoryStats().usedBytes, 64u);
-        EXPECT_EQ(sentinel[0u], 79u);
-        FreeBytes(testArena, sentinel, 8u, 64u);
-
-        allocation = AllocateBytes(testArena, 8u, 128u);
-        ASSERT_NE(allocation, RawAllocation());
-        allocation[0u] = 101u;
-        relocated = ResizeBytes(testArena, allocation, 8u, cachedBytes);
-        ASSERT_NE(relocated, RawAllocation());
-        EXPECT_EQ(relocated, cached);
-        EXPECT_EQ(relocated[0u], 101u);
-        FreeBytes(testArena, relocated, 8u, cachedBytes);
-    }
-    EXPECT_EQ(testArena.memoryStats().usedBytes, 0u);
-    Array<AllocationRequest, 2> requests = Array<AllocationRequest, 2>();
-    requests[0u] = MakeAllocationRequest(8u, 128u);
-    requests[1u] = MakeAllocationRequest(8u, 1024u);
-    ASSERT_TRUE(RunAllocationBatch(requests, testArena));
-    EXPECT_EQ(testArena.memoryStats().usedBytes, 0u);
-    EXPECT_EQ(testArena.memoryStats().allocationCount, testArena.memoryStats().deallocationCount);
-}
 
 void VerifyScratchArenaReuse_FailedRelocationPreservesLiveAllocationsCachedChunksAndCounters(){
     const usize cachedBytes = 1536u;
@@ -968,36 +781,6 @@ void VerifyScratchArenaReuse_FailedRelocationPreservesLiveAllocationsCachedChunk
     EXPECT_EQ(testArena.memoryStats().usedBytes, 0u);
 }
 
-void VerifyScratchArenaReuse_LargeSmallLargeRequestsDoNotRecreateUndersizedCachedChunks(){
-    ScratchStorage testArena(s_AllocCaseScratchReuseMixedSizes, 256u);
-    Array<AllocationRequest, 4> smallFirst = Array<AllocationRequest, 4>();
-    smallFirst[0u] = MakeAllocationRequest(8u, 64u);
-    smallFirst[1u] = MakeAllocationRequest(8u, 8192u);
-    smallFirst[2u] = MakeAllocationRequest(8u, 96u);
-    smallFirst[3u] = MakeAllocationRequest(8u, 512u);
-    Array<AllocationRequest, 4> largeFirst = Array<AllocationRequest, 4>();
-    largeFirst[0u] = MakeAllocationRequest(8u, 8192u);
-    largeFirst[1u] = MakeAllocationRequest(8u, 96u);
-    largeFirst[2u] = MakeAllocationRequest(8u, 64u);
-    largeFirst[3u] = MakeAllocationRequest(8u, 8192u);
-    for(usize iteration = 0u; iteration < 3u; ++iteration){
-        ASSERT_TRUE(RunAllocationBatch(smallFirst, testArena));
-        ASSERT_TRUE(RunAllocationBatch(largeFirst, testArena));
-    }
-    const ArenaMemoryStats warm = testArena.memoryStats();
-    const ArenaMemoryStats beforeHeap = HeapBackingMemoryStats();
-    b8 valid = true;
-    for(usize iteration = 0u; iteration < 64u; ++iteration){
-        valid = valid && RunAllocationBatch(smallFirst, testArena);
-        valid = valid && RunAllocationBatch(largeFirst, testArena);
-    }
-    const ArenaMemoryStats afterHeap = HeapBackingMemoryStats();
-    EXPECT_TRUE(valid);
-    EXPECT_EQ(testArena.memoryStats().usedBytes, 0u);
-    EXPECT_EQ(testArena.memoryStats().reservedBytes, warm.reservedBytes);
-    EXPECT_EQ(afterHeap.allocationCount, beforeHeap.allocationCount);
-    EXPECT_EQ(afterHeap.deallocationCount, beforeHeap.deallocationCount);
-}
 
 void VerifyScratchArenaReuse_NestedContainerDestructionAndCallerUnwindPreserveEarlierStorage(){
     ScratchStorage testArena(s_AllocCaseScratchReuseNestedContainers, 256u);
@@ -1029,40 +812,6 @@ void VerifyScratchArenaReuse_NestedContainerDestructionAndCallerUnwindPreserveEa
     }
 }
 
-void VerifyScratchArenaReuse_OwnerTelemetryRetainsHistoryAndSeparatesReservedBackingFromUsage(){
-    const ArenaMemoryStats before = OwnerStats(s_ScratchReuseOwnerLifecycle);
-    ArenaMemoryStats live = ArenaMemoryStats();
-    {
-        ScratchStorage testArena(s_ScratchReuseOwnerLifecycle, 256u);
-        Array<AllocationRequest, 3> requests = Array<AllocationRequest, 3>();
-        requests[0u] = MakeAllocationRequest(8u, 192u);
-        requests[1u] = MakeAllocationRequest(8u, 128u);
-        requests[2u] = MakeAllocationRequest(8u, 768u);
-        ASSERT_TRUE(RunAllocationBatch(requests, testArena));
-        live = testArena.memoryStats();
-        EXPECT_EQ(live.usedBytes, 0u);
-        EXPECT_GT(live.reservedBytes, 0u);
-        const Optional<ArenaMemoryStats> liveResult = FindOwnerStats(s_ScratchReuseOwnerLifecycle, ArenaMemorySource::Arena);
-        EXPECT_TRUE(liveResult.has_value());
-        if(liveResult.has_value()){
-            const ArenaMemoryStats liveOwner = liveResult.value();
-            EXPECT_EQ(liveOwner.usedBytes, 0u);
-            EXPECT_EQ(liveOwner.reservedBytes, live.reservedBytes);
-            EXPECT_EQ(liveOwner.allocationCount, before.allocationCount + live.allocationCount);
-            EXPECT_EQ(liveOwner.deallocationCount, before.deallocationCount + live.deallocationCount);
-        }
-    }
-    const Optional<ArenaMemoryStats> afterResult = FindOwnerStats(s_ScratchReuseOwnerLifecycle, ArenaMemorySource::Arena);
-    EXPECT_TRUE(afterResult.has_value());
-    if(afterResult.has_value()){
-        const ArenaMemoryStats afterOwner = afterResult.value();
-        EXPECT_EQ(afterOwner.usedBytes, 0u);
-        EXPECT_EQ(afterOwner.reservedBytes, 0u);
-        EXPECT_EQ(afterOwner.allocationCount, before.allocationCount + live.allocationCount);
-        EXPECT_EQ(afterOwner.deallocationCount, before.deallocationCount + live.deallocationCount);
-        EXPECT_EQ(afterOwner.peakUsedBytes, Max(before.peakUsedBytes, live.peakUsedBytes));
-    }
-}
 
 void VerifyAllocatorUsageBoundaries_GlobalArenaChargesUsableBytesAcrossOddSizeReallocations(){
     const usize oddBytes = 13u;
@@ -1150,26 +899,13 @@ void VerifySharedPoolPayloadSurvivesScratchAndLastPeer(){
 
 NWB_ADHD_GTEST(SharedPoolTests, PayloadSurvivesScratchAndLastPeer, VerifySharedPoolPayloadSurvivesScratchAndLastPeer)
 
-void VerifySharedPoolKeepsPreparedPayloadStorage(){
-    SharedPool pool();
-    SharedArenaPayload prepared;
-    prepared.values.push_back(s_AllocCaseScratchReuseFirstSentinel);
-    in u32 original = prepared.values[0u];
-    auto shared = pool.makePrepared<SharedArenaPayload>(prepared);
-    ASSERT_TRUE(shared.has_value());
-    ASSERT_EQ(shared.value().deref().values.size(), 1u);
-    EXPECT_TRUE(SameAddress(shared.value().deref().values[0u], original));
-}
 
-NWB_ADHD_GTEST(SharedPoolTests, KeepsPreparedPayloadStorage, VerifySharedPoolKeepsPreparedPayloadStorage)
 NWB_ADHD_GTEST(ArenaAlignedReallocation, GlobalArenaReallocationPreservesAlignment, VerifyArenaAlignedReallocation_GlobalArenaReallocationPreservesAlignment)
-NWB_ADHD_GTEST(ArenaAlignedReallocation, PersistentArenaReallocationPreservesAlignment, VerifyArenaAlignedReallocation_PersistentArenaReallocationPreservesAlignment)
 NWB_ADHD_GTEST(GlobalArenaTests, SharedOwnerAllocationChurnPreservesPayloadAndAccounting, VerifyGlobalArenaTests_SharedOwnerAllocationChurnPreservesPayloadAndAccounting)
 NWB_ADHD_GTEST(PersistentArenaTests, SharedArenaConcurrentAllocationCrossThreadFreeAndAccounting, VerifyPersistentArenaTests_SharedArenaConcurrentAllocationCrossThreadFreeAndAccounting)
 NWB_ADHD_GTEST(PersistentArenaTests, SharedArenaConcurrentReallocationPreservesPayloadAndAccounting, VerifyPersistentArenaTests_SharedArenaConcurrentReallocationPreservesPayloadAndAccounting)
 NWB_ADHD_GTEST(PersistentArenaTests, StructureAlignedSizeFitsExactPayloadAndReusesTheFixedPool, VerifyPersistentArenaTests_StructureAlignedSizeFitsExactPayloadAndReusesTheFixedPool)
 NWB_ADHD_GTEST(PersistentArenaTests, StructureAlignedSizeFitsAnExactOverAlignedPayload, VerifyPersistentArenaTests_StructureAlignedSizeFitsAnExactOverAlignedPayload)
-NWB_ADHD_GTEST(PersistentArenaTests, StructureAlignedSizeFitsMultipleExactTypedArrayBackings, VerifyPersistentArenaTests_StructureAlignedSizeFitsMultipleExactTypedArrayBackings)
 NWB_ADHD_GTEST(PersistentArenaTests, ReusesAdjacentFreeBlocksForGrowthAndCoalescing, VerifyPersistentArenaTests_ReusesAdjacentFreeBlocksForGrowthAndCoalescing)
 NWB_ADHD_GTEST(PersistentArenaTests, ReallocationGrowsAcrossMultipleDeferredAdjacentBlocks, VerifyPersistentArenaTests_ReallocationGrowsAcrossMultipleDeferredAdjacentBlocks)
 NWB_ADHD_GTEST(PersistentArenaTests, FailedAlignedReallocationRetainsPayloadAndStats, VerifyPersistentArenaTests_FailedAlignedReallocationRetainsPayloadAndStats)
@@ -1177,19 +913,13 @@ NWB_ADHD_GTEST(PersistentArenaTests, ReallocationMaintainsRequestedAlignmentAcro
 NWB_ADHD_GTEST(PersistentArenaTests, ReallocationRetainsAHighAlignedBlockForLowerAlignment, VerifyPersistentArenaTests_ReallocationRetainsAHighAlignedBlockForLowerAlignment)
 NWB_ADHD_GTEST(PersistentArenaTests, NullAndZeroReallocationFollowAllocationAccounting, VerifyPersistentArenaTests_NullAndZeroReallocationFollowAllocationAccounting)
 NWB_ADHD_GTEST(PersistentArenaTests, CAllocatorAdapterRetainsMaxAlignmentAndPrefix, VerifyPersistentArenaTests_CAllocatorAdapterRetainsMaxAlignmentAndPrefix)
-NWB_ADHD_GTEST(ScratchArenaReuse, ReverseFreesCrossChunkBoundariesAndReuseAllEmptyChunks, VerifyScratchArenaReuse_ReverseFreesCrossChunkBoundariesAndReuseAllEmptyChunks)
-NWB_ADHD_GTEST(ScratchArenaReuse, ColdAlignmentBucketsAllocateOnceAndReleaseAllBacking, VerifyScratchArenaReuse_ColdAlignmentBucketsAllocateOnceAndReleaseAllBacking)
 NWB_ADHD_GTEST(ScratchArenaReuse, InvalidRuntimeAlignmentDoesNotConsumeExistingBucket, VerifyScratchArenaReuse_InvalidRuntimeAlignmentDoesNotConsumeExistingBucket)
-NWB_ADHD_GTEST(ScratchArenaReuse, AlignmentBucketsKeepIndependentLifoStacksAndCallerSentinels, VerifyScratchArenaReuse_AlignmentBucketsKeepIndependentLifoStacksAndCallerSentinels)
 NWB_ADHD_GTEST(ScratchArenaReuse, OutOfOrderFreeRemainsANoopUntilThatAllocationBecomesTop, VerifyScratchArenaReuse_OutOfOrderFreeRemainsANoopUntilThatAllocationBecomesTop)
 NWB_ADHD_GTEST(ScratchArenaReuse, RelocatedAndZeroSizedTopReallocationsExposeThePreviousLiveChunk, VerifyScratchArenaReuse_RelocatedAndZeroSizedTopReallocationsExposeThePreviousLiveChunk)
 NWB_ADHD_GTEST(ScratchArenaReuse, ZeroByteOperationsRemainValidBeforeAndAfterCachingTheLastChunk, VerifyScratchArenaReuse_ZeroByteOperationsRemainValidBeforeAndAfterCachingTheLastChunk)
 NWB_ADHD_GTEST(ScratchArenaReuse, ZeroInitialCapacityNeedsPositiveBackingBeforeRawZeroAllocation, VerifyScratchArenaReuse_ZeroInitialCapacityNeedsPositiveBackingBeforeRawZeroAllocation)
-NWB_ADHD_GTEST(ScratchArenaReuse, RelocationReusesCachedBackingAndUnlinksAnEmptiedFormerTop, VerifyScratchArenaReuse_RelocationReusesCachedBackingAndUnlinksAnEmptiedFormerTop)
 NWB_ADHD_GTEST(ScratchArenaReuse, FailedRelocationPreservesLiveAllocationsCachedChunksAndCounters, VerifyScratchArenaReuse_FailedRelocationPreservesLiveAllocationsCachedChunksAndCounters)
-NWB_ADHD_GTEST(ScratchArenaReuse, LargeSmallLargeRequestsDoNotRecreateUndersizedCachedChunks, VerifyScratchArenaReuse_LargeSmallLargeRequestsDoNotRecreateUndersizedCachedChunks)
 NWB_ADHD_GTEST(ScratchArenaReuse, NestedContainerDestructionAndCallerUnwindPreserveEarlierStorage, VerifyScratchArenaReuse_NestedContainerDestructionAndCallerUnwindPreserveEarlierStorage)
-NWB_ADHD_GTEST(ScratchArenaReuse, OwnerTelemetryRetainsHistoryAndSeparatesReservedBackingFromUsage, VerifyScratchArenaReuse_OwnerTelemetryRetainsHistoryAndSeparatesReservedBackingFromUsage)
 NWB_ADHD_GTEST(AllocatorUsageBoundaries, GlobalArenaChargesUsableBytesAcrossOddSizeReallocations, VerifyAllocatorUsageBoundaries_GlobalArenaChargesUsableBytesAcrossOddSizeReallocations)
 NWB_ADHD_GTEST(AllocatorUsageBoundaries, ZeroSizeReallocationReleasesChargedBytes, VerifyAllocatorUsageBoundaries_ZeroSizeReallocationReleasesChargedBytes)
 

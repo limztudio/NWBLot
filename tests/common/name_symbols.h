@@ -22,7 +22,6 @@ public:
     void format(const NameHash& hash)noexcept{ NameHashTextCodec::Format(m_chars.data(), m_chars.size(), hash); }
     [[nodiscard]] b8 resolve(const NameHash& hash){ return Core::Common::NameSymbols::Resolve(m_chars.data(), m_chars.size(), hash); }
     [[nodiscard]] AStringView view()const noexcept{ return AStringView(m_chars.data()); }
-    [[nodiscard]] b8 resolveCallback(const NameHash& hash){ return NameDetail::ResolveNameSymbolText(m_chars.data(), m_chars.size(), hash); }
     void setByte(const usize index, const u8 value)noexcept{ m_chars[index] = static_cast<char>(value); }
 
 private:

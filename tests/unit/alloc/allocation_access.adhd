@@ -30,12 +30,6 @@ extern const b8 s_DebugAllocator;
 extern const usize s_MaxAlignment;
 
 
-[cpp_header("<tests/unit/alloc/allocation_access.h>"), cpp_name("::NWB::Tests::AllocCases::PersistentTestArray")]
-extern class PersistentTestArray<T>;
-
-[cpp_header("<tests/unit/alloc/allocation_access.h>"), cpp_name("::NWB::Tests::AllocCases::MakePersistentTestArray")]
-extern PersistentTestArray<T> MakePersistentTestArray<T>(mut PersistentStorage storage, in usize count);
-
 [cpp_header("<global/exception.h>"), cpp_name("::AllocationSizeException")]
 extern class AllocationSizeException;
 

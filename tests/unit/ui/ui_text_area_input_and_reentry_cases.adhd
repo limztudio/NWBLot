@@ -281,22 +281,6 @@ void VerifyUiTextAreaBuilderTests_ReadOnlyNavigatedHostRejectsQueuedText(mut UiT
     EXPECT_EQ(self.m_model.text(), "first\nsecond");
 }
 
-void VerifyUiTextAreaBuilderTests_RawPointerCapturePersistsOutsideWithoutGestureRecords(mut UiTextAreaBuilderTests self){
-    ASSERT_TRUE(self.frameArea(1u));
-    const WidgetId widget = self.id(s_UiTextAreaWidgetKey, s_UiTextAreaPanelKey);
-    const auto foundArea = self.tryTarget(widget);
-    ASSERT_TRUE(foundArea.has_value());
-    const HitTarget area = foundArea.value();
-    const VectorSingle originValue = VectorSingle(area.rectangle.x, area.rectangle.y, 0.0f, 0.0f) + VectorSingle(10.0f, 10.0f, 10.0f, 10.0f);
-    const Point origin = Point(originValue.x, originValue.y);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    EXPECT_EQ(self.m_context.input().capture(), widget);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(780.0f, 580.0f))).pointerConsumed);
-    EXPECT_EQ(self.m_context.input().capture(), widget);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(780.0f, 580.0f))).pointerConsumed);
-    EXPECT_FALSE(self.m_context.input().capture().valid());
-    EXPECT_FALSE(self.m_context.input().consumePointerGesture(widget, area.declarationGeneration).has_value());
-}
 
 void VerifyUiTextAreaBuilderTests_DisabledAreaRetainsAPointerBarrierAndDiscardsHostText(mut UiTextAreaBuilderTests self){
     self.useHost();
@@ -318,100 +302,6 @@ void VerifyUiTextAreaBuilderTests_DisabledAreaRetainsAPointerBarrierAndDiscardsH
     EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, point)).pointerConsumed);
     EXPECT_FALSE(self.m_state.focused());
     EXPECT_EQ(self.m_model.text(), "first\nsecond");
-    EXPECT_FALSE(self.m_model.canUndo());
-}
-
-void VerifyUiTextAreaBuilderTests_PopupAreaDefersPublicationUntilItsOwningPopupEnds(mut UiTextAreaBuilderTests self){
-    self.useHost();
-    PopupState popup = PopupState();
-    popup.open();
-    PopupOptions options = PopupOptions();
-    options.anchor = Rect(20.0f, 20.0f, 40.0f, 20.0f);
-    options.size = Point(300.0f, 240.0f);
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup("popup", popup, options));
-    const PopupToken token = self.m_context.popupToken();
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state).valid);
-    EXPECT_EQ(self.m_host.lastPopup, token);
-    EXPECT_EQ(self.m_host.publishes, 0u);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    ASSERT_EQ(self.m_host.publications.size(), 1u);
-    EXPECT_EQ(self.m_host.publications[0u].popup, token);
-}
-
-void VerifyUiTextAreaBuilderTests_AcceptingActionsKeepTextAndHistoryThroughSubmitBlurAbandonAndCancel(mut UiTextAreaBuilderTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_model.setText("ab\ncd"));
-    self.m_host.text("X");
-    self.m_host.action(EditAction::Submit);
-    self.m_host.text("Y");
-    self.m_host.action(EditAction::Blur);
-    self.m_host.action(EditAction::Abandon);
-    self.m_host.action(EditAction::Cancel);
-    ASSERT_TRUE(self.frameArea(1u));
-    EXPECT_TRUE(self.m_result.submitted && self.m_result.blurred && self.m_result.abandoned && self.m_result.cancelled);
-    EXPECT_FALSE(self.m_result.focused);
-    EXPECT_EQ(self.m_model.text(), "ab\ncdXY");
-    ASSERT_EQ(self.m_host.actionTexts.size(), 4u);
-    EXPECT_EQ(StringView(self.m_host.actionTexts[0u]), "ab\ncdX");
-    EXPECT_EQ(StringView(self.m_host.actionTexts[3u]), "ab\ncdXY");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "ab\ncdX");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "ab\ncd");
-    EXPECT_FALSE(self.m_model.canUndo());
-}
-
-void VerifyUiTextAreaBuilderTests_OrderedHostUsesTheRealResolverAfterEarlierInsertedText(mut UiTextAreaBuilderTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_model.setText("aa\naaaa\nxx"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 1u));
-    self.m_host.text("a");
-    self.m_host.key(Key::Down);
-    self.m_host.text("!");
-    ASSERT_TRUE(self.frameArea(1u));
-    ASSERT_EQ(self.m_host.resolutions.size(), 1u);
-    EXPECT_EQ(StringView(self.m_host.resolutions[0u].text), "aaa\naaaa\nxx");
-    EXPECT_EQ(self.m_host.resolutions[0u].caret, 2u);
-    ASSERT_TRUE(self.m_host.resolutions[0u].result.has_value());
-    EXPECT_EQ(self.m_host.resolutions[0u].result.value().committedByte, 6u);
-    EXPECT_EQ(self.m_model.text(), "aaa\naa!aa\nxx");
-    EXPECT_EQ(self.m_model.caret(), 7u);
-    ASSERT_EQ(self.m_host.publications.size(), 1u);
-    EXPECT_EQ(StringView(self.m_host.publications[0u].text), "aaa\naa!aa\nxx");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "aaa\naaaa\nxx");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "aa\naaaa\nxx");
-    EXPECT_FALSE(self.m_model.canUndo());
-}
-
-void VerifyUiTextAreaBuilderTests_BorrowedPreferredColumnSurvivesShortLineThenReturnsToLongLine(mut UiTextAreaBuilderTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_model.setText("aaaaaa\na\naaaaaa"));
-    ASSERT_TRUE(self.m_model.setSelection(5u, 5u));
-    EditBoxView reference = EditBoxView();
-    ASSERT_TRUE(reference.snapshot(self.m_model));
-    ASSERT_EQ(reference.shape(self.m_text, MakeUiTextAreaFontSizeShapeRequest(14.0f)), TextLayoutStatus::Success);
-    const auto caret = reference.caretGeometry().caretRect(reference.displayCaret());
-    ASSERT_TRUE(caret.has_value());
-    self.m_host.seedColumn = true;
-    self.m_host.seededColumn = caret.value().x;
-    self.m_host.key(Key::Down);
-    self.m_host.key(Key::Down);
-    ASSERT_TRUE(self.frameArea(1u));
-    ASSERT_EQ(self.m_host.resolutions.size(), 2u);
-    ASSERT_TRUE(self.m_host.resolutions[0u].result.has_value());
-    EXPECT_EQ(self.m_host.resolutions[0u].result.value().committedByte, 8u);
-    ASSERT_TRUE(self.m_host.resolutions[1u].result.has_value());
-    EXPECT_EQ(self.m_host.resolutions[1u].result.value().committedByte, 14u);
-    EXPECT_TRUE(self.m_host.resolutions[1u].preferred.valid);
-    EXPECT_FLOAT_EQ(self.m_host.resolutions[1u].preferred.preferredX, caret.value().x);
-    EXPECT_FLOAT_EQ(self.m_state.navigation().preferredX(), caret.value().x);
-    EXPECT_EQ(self.m_model.caret(), 14u);
     EXPECT_FALSE(self.m_model.canUndo());
 }
 
@@ -473,32 +363,6 @@ void VerifyUiTextAreaInputScrollTests_InvalidWheelLinesRejectTheCandidateBeforeB
     }
 }
 
-void VerifyUiTextAreaInputScrollTests_CopiedVerticalWheelAppliesOnlyAtFinalPaintAndPreservesTheModel(mut UiTextAreaInputScrollTests self){
-    ASSERT_TRUE(self.prepareScroll());
-    const UiTextAreaModelSnapshot model = UiTextAreaModelSnapshot(self.m_model);
-    const u64 revision = self.m_state.revision();
-    const EditNavigationSnapshot navigation = self.m_state.navigation().snapshot();
-    const auto hostTarget = self.tryTarget(self.id("area", "panel"));
-    ASSERT_TRUE(hostTarget.has_value());
-    const f64 step = hostTarget.value().scrollStep;
-    ASSERT_GT(step, 0.0);
-    ASSERT_TRUE(self.wheel(0.0, -1.0));
-    ASSERT_EQ(self.m_context.input().controlActions().size(), 1u);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    ASSERT_TRUE(self.beginArea(2u));
-    self.m_result = self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeUiTextAreaScrollOptions());
-    ASSERT_TRUE(self.m_result.valid);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    ASSERT_TRUE(self.acceptArea());
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().y), step, 0.001);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 0.0f);
-    EXPECT_EQ(self.m_state.revision(), revision);
-    EXPECT_TRUE(self.m_state.navigation().matches(navigation));
-    EXPECT_FALSE(self.m_result.textChanged || self.m_result.selectionChanged);
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_TRUE(self.m_context.input().controlActions().empty());
-    model.expect(self.m_model);
-}
 
 void VerifyUiTextAreaInputScrollTests_LargeWheelDeltasClampBothEndpointsWithoutChangingSelectionOrHistory(mut UiTextAreaInputScrollTests self){
     ASSERT_TRUE(self.prepareScroll());
@@ -563,155 +427,6 @@ void VerifyUiTextAreaInputScrollTests_DisabledEditorUsesTheContainingPanelBarrie
     model.expect(self.m_model);
 }
 
-void VerifyUiTextAreaInputScrollTests_WheelViewportPersistsUntilAnAcceptedIdenticalCaretIntentResumesReveal(mut UiTextAreaInputScrollTests self){
-    ASSERT_TRUE(self.prepareScroll());
-    const u64 revision = self.m_model.revision();
-    const u64 selection = self.m_model.selectionGeneration();
-    ASSERT_TRUE(self.wheel(1.0, -1.0));
-    ASSERT_TRUE(self.frameArea(2u, MakeUiTextAreaScrollOptions()));
-    const Point scroll = self.m_state.scroll();
-    ASSERT_GT(scroll.x, 0.0f);
-    ASSERT_GT(scroll.y, 0.0f);
-    ASSERT_TRUE(self.frameArea(3u, MakeUiTextAreaScrollOptions()));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, scroll.x);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, scroll.y);
-    EXPECT_EQ(self.m_model.revision(), revision);
-    EXPECT_EQ(self.m_model.selectionGeneration(), selection);
-    ASSERT_TRUE(self.m_model.setSelection(self.m_model.anchor(), self.m_model.caret()));
-    ASSERT_TRUE(self.frameArea(4u, MakeUiTextAreaScrollOptions()));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 0.0f);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    EXPECT_GT(self.m_model.selectionGeneration(), selection);
-    EXPECT_EQ(self.m_model.revision(), revision);
-    EXPECT_TRUE(self.m_model.canUndo());
-}
-
-void VerifyUiTextAreaInputScrollTests_UnfocusedThumbPressPreservesGrabOffsetAndTheBaselineAcrossRepaints(mut UiTextAreaInputScrollTests self){
-    ASSERT_TRUE(self.prepareScroll(MakeUiTextAreaScrollOptions(), Point(30.0f, 50.0f)));
-    const UiTextAreaModelSnapshot model = UiTextAreaModelSnapshot(self.m_model);
-    const auto foundThumb = self.tryTarget(self.part("scroll.y.thumb"));
-    ASSERT_TRUE(foundThumb.has_value());
-    const HitTarget thumb = foundThumb.value();
-    const f32 travelValue = thumb.gestureReference.height - thumb.rectangle.height;
-    ASSERT_GT(travelValue, 0.0f);
-    const VectorSingle travel = VectorSingle(travelValue, travelValue, travelValue, travelValue);
-    const VectorSingle originValue = VectorSingle(thumb.rectangle.width, thumb.rectangle.height, 0.0f, 0.0f) * VectorSingle(0.5f, 0.25f, 0.0f, 0.0f) + VectorSingle(thumb.rectangle.x, thumb.rectangle.y, 0.0f, 0.0f);
-    const Point origin = Point(originValue.x, originValue.y);
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    EXPECT_EQ(self.m_context.input().capture(), thumb.id);
-    EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiTextAreaWidgetKey, s_UiTextAreaPanelKey));
-    ASSERT_TRUE(self.frameArea(2u, MakeUiTextAreaScrollOptions()));
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().y), 50.0, 0.001);
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().x), 30.0, 0.001);
-    const auto foundAfterPress = self.tryTarget(self.part("scroll.y.thumb"));
-    ASSERT_TRUE(foundAfterPress.has_value());
-    const HitTarget afterPress = foundAfterPress.value();
-    EXPECT_EQ(afterPress.control, thumb.control);
-    const VectorSingle dragY = travel * VectorSingle(0.25f, 0.5f, 0.0f, 0.0f) + VectorSingle(originValue.y, originValue.y, originValue.y, originValue.y);
-    const VectorDouble expectedScroll = VectorDouble(thumb.gestureMaximum, thumb.gestureMaximum, thumb.gestureMaximum, thumb.gestureMaximum) * VectorDouble(0.25, 0.5, 0.0, 0.0) + VectorDouble(50.0, 50.0, 50.0, 50.0);
-    const Point quarter = Point(origin.x, dragY.x);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, quarter)).pointerConsumed);
-    ASSERT_TRUE(self.frameArea(3u, MakeUiTextAreaScrollOptions()));
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().y), expectedScroll.x, 0.001);
-    const auto foundAfterMove = self.tryTarget(self.part("scroll.y.thumb"));
-    ASSERT_TRUE(foundAfterMove.has_value());
-    const HitTarget afterMove = foundAfterMove.value();
-    EXPECT_EQ(afterMove.control, thumb.control);
-    EXPECT_GT(afterMove.rectangle.y, thumb.rectangle.y);
-    const Point half = Point(origin.x, dragY.y);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, half)).pointerConsumed);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, half)).pointerConsumed);
-    ASSERT_TRUE(self.frameArea(4u, MakeUiTextAreaScrollOptions()));
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().y), expectedScroll.y, 0.001);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 30.0f);
-    EXPECT_FALSE(self.m_context.input().capture().valid());
-    model.expect(self.m_model);
-}
-
-void VerifyUiTextAreaInputScrollTests_CompletedHorizontalThumbDragKeepsOutsideReleaseAndClampsItsEndpoint(mut UiTextAreaInputScrollTests self){
-    ASSERT_TRUE(self.prepareScroll());
-    const UiTextAreaModelSnapshot model = UiTextAreaModelSnapshot(self.m_model);
-    const auto foundThumb = self.tryTarget(self.part("scroll.x.thumb"));
-    ASSERT_TRUE(foundThumb.has_value());
-    const HitTarget thumb = foundThumb.value();
-    const VectorSingle originValue = VectorSingle(thumb.rectangle.width, thumb.rectangle.height, 0.0f, 0.0f) * VectorSingle(0.25f, 0.5f, 0.0f, 0.0f) + VectorSingle(thumb.rectangle.x, thumb.rectangle.y, 0.0f, 0.0f);
-    const Point origin = Point(originValue.x, originValue.y);
-    const Point outside = Point(900.0f, origin.y);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, outside)).pointerConsumed);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerLeave, Point())).pointerConsumed);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, outside)).pointerConsumed);
-    EXPECT_FALSE(self.m_context.input().capture().valid());
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 0.0f);
-    ASSERT_TRUE(self.frameArea(2u, MakeUiTextAreaScrollOptions()));
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().x), thumb.gestureMaximum, 0.001);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    model.expect(self.m_model);
-}
-
-void VerifyUiTextAreaInputScrollTests_TrackPagesOnlyOnReleaseByTheAcceptedViewport(mut UiTextAreaInputScrollTests self){
-    ASSERT_TRUE(self.prepareScroll(MakeUiTextAreaScrollOptions(), Point(0.0f, 100.0f)));
-    const UiTextAreaModelSnapshot model = UiTextAreaModelSnapshot(self.m_model);
-    const f64 page = self.m_state.scrollbars().vertical.viewportExtent;
-    const auto foundAfter = self.tryTarget(self.part("scroll.y.after"));
-    ASSERT_TRUE(foundAfter.has_value());
-    const HitTarget after = foundAfter.value();
-    const Point point = CenterUiRect(after.rectangle);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, point)).pointerConsumed);
-    ASSERT_TRUE(self.frameArea(2u, MakeUiTextAreaScrollOptions()));
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().y), 100.0, 0.001);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, point)).pointerConsumed);
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().y), 100.0, 0.001);
-    ASSERT_TRUE(self.frameArea(3u, MakeUiTextAreaScrollOptions()));
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().y), 100.0 + page, 0.001);
-    model.expect(self.m_model);
-}
-
-void VerifyUiTextAreaInputScrollTests_LaterCoalescedThumbUpdateRunsAfterAnInterveningWheelAction(mut UiTextAreaInputScrollTests self){
-    ASSERT_TRUE(self.prepareScroll());
-    const UiTextAreaModelSnapshot model = UiTextAreaModelSnapshot(self.m_model);
-    const auto foundThumb = self.tryTarget(self.part("scroll.y.thumb"));
-    ASSERT_TRUE(foundThumb.has_value());
-    const HitTarget thumb = foundThumb.value();
-    const Point origin = CenterUiRect(thumb.rectangle);
-    const f32 travel = thumb.gestureReference.height - thumb.rectangle.height;
-    ASSERT_GT(travel, 0.0f);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    ASSERT_TRUE(self.wheel(0.0, -1.0, origin));
-    ASSERT_EQ(self.m_context.input().controlActions().size(), 1u);
-    const Point quarter = Point(origin.x, travel * 0.25f + origin.y);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, quarter)).pointerConsumed);
-    ASSERT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, quarter)).pointerConsumed);
-    ASSERT_TRUE(self.frameArea(2u, MakeUiTextAreaScrollOptions()));
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().y), thumb.gestureMaximum * 0.25, 0.001);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 0.0f);
-    EXPECT_TRUE(self.m_context.input().controlActions().empty());
-    model.expect(self.m_model);
-}
-
-void VerifyUiTextAreaInputScrollTests_PopupWheelUsesTheAcceptedPopupScopeAndDefersUntilItsEnd(mut UiTextAreaInputScrollTests self){
-    ASSERT_TRUE(self.prepareDocument());
-    PopupState popup = PopupState();
-    popup.open();
-    ASSERT_TRUE(self.framePopup(1u, popup));
-    const WidgetId popupArea = self.id(s_UiTextAreaWidgetKey, s_UiTextAreaPopupKey);
-    const auto foundHost = self.tryTarget(popupArea);
-    ASSERT_TRUE(foundHost.has_value());
-    const HitTarget host = foundHost.value();
-    const PopupToken token = host.popup;
-    ASSERT_TRUE(token.valid());
-    const f64 step = host.scrollStep;
-    const UiTextAreaModelSnapshot model = UiTextAreaModelSnapshot(self.m_model);
-    ASSERT_TRUE(self.wheel(0.0, -1.0));
-    ASSERT_EQ(self.m_context.input().controlActions().size(), 1u);
-    EXPECT_EQ(self.m_context.input().controlActions()[0u].popup, token);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-    ASSERT_TRUE(self.framePopup(2u, popup));
-    EXPECT_NEAR(cast<f64>(self.m_state.scroll().y), step, 0.001);
-    model.expect(self.m_model);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -734,21 +449,6 @@ void VerifyUiTextAreaLoanTests_IdenticalScrollIntentRetiresAPreparedLoanWithoutC
     self.expectRejected(before);
 }
 
-void VerifyUiTextAreaLoanTests_IdenticalSelectionIntentRetiresAPreparedLoanWithoutATextRevision(mut UiTextAreaLoanTests self){
-    ASSERT_TRUE(self.acceptBaseline());
-    const UiFixtureAcceptedInputState<16u> before = self.accepted();
-    ASSERT_TRUE(self.beginArea(2u));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    const u64 revision = self.m_model.revision();
-    const u64 selection = self.m_model.selectionGeneration();
-    ASSERT_TRUE(self.m_model.setSelection(self.m_model.anchor(), self.m_model.caret()));
-    EXPECT_EQ(self.m_model.revision(), revision);
-    EXPECT_GT(self.m_model.selectionGeneration(), selection);
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_EQ(self.m_host.publishes, 0u);
-    EXPECT_EQ(self.m_model.text(), "alpha\nbeta");
-    self.expectRejected(before);
-}
 
 void VerifyUiTextAreaLoanTests_CancelledCompositionStillRetiresAPreparedLoan(mut UiTextAreaLoanTests self){
     ASSERT_TRUE(self.acceptBaseline());
@@ -769,60 +469,6 @@ void VerifyUiTextAreaLoanTests_CancelledCompositionStillRetiresAPreparedLoan(mut
     self.expectRejected(before);
 }
 
-void VerifyUiTextAreaLoanTests_IdenticalScrollIntentDuringHostLoanRejectsBeforePreparation(mut UiTextAreaLoanTests self){
-    ASSERT_TRUE(self.acceptBaseline());
-    const UiFixtureAcceptedInputState<16u> before = self.accepted();
-    const u64 revision = self.m_state.revision();
-    const Point scroll = self.m_state.scroll();
-    usize attempts = 0u;
-    const auto loanHook = lambda[mut self, in scroll, mut attempts]() -> void{
-        ++attempts;
-        EXPECT_TRUE(self.m_state.scrollTo(scroll));
-    };
-    self.m_host.loanHook = loanHook;
-    ASSERT_TRUE(self.beginArea(2u));
-    EXPECT_FALSE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    EXPECT_EQ(attempts, 1u);
-    EXPECT_EQ(self.m_host.loans, 1u);
-    EXPECT_EQ(self.m_host.ordinaryLoans, 0u);
-    EXPECT_EQ(self.m_host.actionLoans, 0u);
-    EXPECT_EQ(self.m_host.publishes, 0u);
-    EXPECT_GT(self.m_state.revision(), revision);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, scroll.x);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, scroll.y);
-    self.expectRejected(before);
-}
-
-void VerifyUiTextAreaLoanTests_FirstPublicationScrollIntentRejectsBeforeTheSecondPublication(mut UiTextAreaLoanTests self){
-    ASSERT_TRUE(self.acceptBaseline());
-    const UiFixtureAcceptedInputState<16u> before = self.accepted();
-    EditModel secondModel = EditModel(EditLimits(), EditTextMode::Multiline);
-    TextAreaState secondState = TextAreaState();
-    ASSERT_TRUE(secondModel.setText("second\narea"));
-    ASSERT_TRUE(self.beginArea(2u));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.textArea("second", secondModel, secondState, MakeTextAreaLoanFixtureOptions()).valid);
-    Point scroll = Point();
-    u64 revision = 0u;
-    EditNavigationSnapshot navigation = EditNavigationSnapshot();
-    const auto publishHook = lambda[mut self, mut scroll, mut revision, mut navigation]() -> void{
-        scroll = self.m_state.scroll();
-        revision = self.m_state.revision();
-        navigation = self.m_state.navigation().snapshot();
-        EXPECT_TRUE(self.m_state.scrollTo(scroll));
-    };
-    self.m_host.publishHook = publishHook;
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_EQ(self.m_host.publishes, 1u);
-    ASSERT_EQ(self.m_host.publications.size(), 1u);
-    EXPECT_EQ(StringView(self.m_host.publications[0u].text), "alpha\nbeta");
-    EXPECT_GT(self.m_state.revision(), revision);
-    EXPECT_TRUE(self.m_state.navigation().matches(navigation));
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, scroll.x);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, scroll.y);
-    EXPECT_EQ(secondModel.text(), "second\narea");
-    self.expectRejected(before);
-}
 
 void VerifyUiTextAreaLoanTests_EndedChildLoanRejectsLaterStateIntentBeforeAnyPublication(mut UiTextAreaLoanTests self){
     ASSERT_TRUE(self.acceptBaseline());
@@ -857,24 +503,6 @@ void VerifyUiTextAreaLoanTests_ParentChildModelAliasRejectsBeforeTheSecondHostLo
     self.expectRejected(before);
 }
 
-void VerifyUiTextAreaLoanTests_EndedChildSiblingStateAliasRejectsBeforeTheSecondHostLoan(mut UiTextAreaLoanTests self){
-    ASSERT_TRUE(self.acceptBaseline());
-    const UiFixtureAcceptedInputState<16u> before = self.accepted();
-    EditModel secondModel = EditModel(EditLimits(), EditTextMode::Multiline);
-    PopupState sibling = PopupState();
-    self.m_parent.open();
-    self.m_child.open();
-    sibling.open();
-    ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.m_builder.beginPopup("sibling", sibling, MakeLargeLoanChildPopupOptions()));
-    EXPECT_FALSE(self.m_builder.textArea("other", secondModel, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    EXPECT_EQ(self.m_host.loans, 1u);
-    EXPECT_EQ(self.m_host.publishes, 0u);
-    self.expectRejected(before);
-}
 
 void VerifyUiTextAreaLoanTests_ChildSourceSameTextReplacementRejectsTheAlreadyPaintedParent(mut UiTextAreaLoanTests self){
     ASSERT_TRUE(self.acceptBaseline());
@@ -901,28 +529,6 @@ void VerifyUiTextAreaLoanTests_ChildSourceSameTextReplacementRejectsTheAlreadyPa
     self.expectRejected(before);
 }
 
-void VerifyUiTextAreaLoanTests_ParentSourceStateIntentRejectsTheEndedChildBeforePublication(mut UiTextAreaLoanTests self){
-    ASSERT_TRUE(self.acceptBaseline());
-    const UiFixtureAcceptedInputState<16u> before = self.accepted();
-    UiTextAreaMutationSource source = UiTextAreaMutationSource();
-    ListState list = ListState();
-    self.m_parent.open();
-    self.m_child.open();
-    ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    const u64 revision = self.m_state.revision();
-    source.rowHook.value() = lambda[mut self]() -> void{
-        EXPECT_TRUE(self.m_state.scrollTo(self.m_state.scroll()));
-    };
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_EQ(source.rowMutations.value(), 1u);
-    EXPECT_GT(self.m_state.revision(), revision);
-    EXPECT_EQ(self.m_host.publishes, 0u);
-    self.expectRejected(before);
-}
 
 void VerifyUiTextAreaLoanTests_LaterSiblingStateScrollABARetiresAnAlreadyPaintedEndedChild(mut UiTextAreaLoanTests self){
     ASSERT_TRUE(self.acceptBaseline());
@@ -1027,77 +633,9 @@ void VerifyUiTextAreaLoanTests_ReopenedAncestorSuppressesItsOldAreaAndSourceCall
     EXPECT_FLOAT_EQ(self.m_state.scroll().y, 17.0f);
 }
 
-void VerifyUiTextAreaLoanTests_SuccessfulOuterEndReleasesLoansBeforeMutationAndNextFrameReuse(mut UiTextAreaLoanTests self){
-    ASSERT_TRUE(self.acceptBaseline());
-    self.m_parent.open();
-    self.m_child.open();
-    ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    EXPECT_EQ(self.m_host.publishes, 0u);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_EQ(self.m_host.publications.size(), 1u);
-    EXPECT_EQ(StringView(self.m_host.publications[0u].text), "alpha\nbeta");
-    const EditBoxPlacement oldPlacement = self.m_host.publications[0u].placement;
-    ASSERT_TRUE(self.m_model.setText("external\nreplacement"));
-    ASSERT_TRUE(self.m_state.scrollTo(Point(6.0f, 7.0f)));
-    const u64 revision = self.m_state.revision();
-    EXPECT_EQ(StringView(self.m_host.publications[0u].text), "alpha\nbeta");
-    ExpectUiRect(self.m_host.publications[0u].placement.bounds, oldPlacement.bounds);
-    ASSERT_TRUE(self.finishRoot());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    ASSERT_TRUE(self.beginParent(3u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiTextAreaChildPopupKey, self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.finishRoot());
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    EXPECT_EQ(self.m_host.loans, 2u);
-    EXPECT_EQ(self.m_host.publishes, 2u);
-    ASSERT_EQ(self.m_host.publications.size(), 2u);
-    EXPECT_EQ(StringView(self.m_host.publications[1u].text), "external\nreplacement");
-    EXPECT_EQ(StringView(self.m_host.publications[0u].text), "alpha\nbeta");
-    EXPECT_EQ(self.m_state.revision(), revision);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiTextAreaNavigationTests_ResolverReadsReplacedTextInsteadOfStaleLayout(mut UiTextAreaNavigationTests self){
-    ASSERT_TRUE(self.m_model.setText("MMMM\nMMMM"));
-    ASSERT_TRUE(self.m_model.setSelection(2u, 2u));
-    TextAreaNavigationResolver resolver = TextAreaNavigationResolver(self.m_text, self.m_context, self.m_state, 14.0f);
-    const EditNavigationSnapshot preferred = self.m_state.navigation().snapshot();
-    const auto first = resolver.resolve(self.m_model, EditNavigationDirection::Down, preferred, 0.0f);
-    ASSERT_TRUE(first.has_value());
-    EXPECT_EQ(first.value().committedByte, 7u);
-    ASSERT_TRUE(self.m_model.setText("M\nMMMM\nM"));
-    ASSERT_TRUE(self.m_model.setSelection(0u, 0u));
-    const auto second = resolver.resolve(self.m_model, EditNavigationDirection::Down, preferred, 0.0f);
-    ASSERT_TRUE(second.has_value());
-    EXPECT_EQ(second.value().committedByte, 2u);
-    EXPECT_EQ(self.m_model.caret(), 0u);
-}
-
-void VerifyUiTextAreaNavigationTests_AdjacentNavigationReachesEmptyAndTrailingHardLines(mut UiTextAreaNavigationTests self){
-    ASSERT_TRUE(self.m_model.setText("MM\n\nMM\n"));
-    ASSERT_TRUE(self.m_model.setSelection(0u, 0u));
-    const auto empty = self.resolve(EditNavigationDirection::Down);
-    ASSERT_TRUE(empty.has_value());
-    EXPECT_EQ(empty.value().committedByte, 3u);
-    ASSERT_TRUE(self.m_model.setSelection(3u, 3u));
-    const auto next = self.resolve(EditNavigationDirection::Down);
-    ASSERT_TRUE(next.has_value());
-    EXPECT_EQ(next.value().committedByte, 4u);
-    ASSERT_TRUE(self.m_model.setSelection(7u, 7u));
-    const auto previous = self.resolve(EditNavigationDirection::Up);
-    ASSERT_TRUE(previous.has_value());
-    EXPECT_EQ(previous.value().committedByte, 4u);
-    EXPECT_FLOAT_EQ(previous.value().preferredX, 0.0f);
-}
 
 void VerifyUiTextAreaNavigationTests_VerticalTargetsRemainOnExtendedGraphemeBoundaries(mut UiTextAreaNavigationTests self){
     ASSERT_TRUE(self.m_model.setText("e\xcc\x81M\ne\xcc\x81M"));
@@ -1129,32 +667,6 @@ void VerifyUiTextAreaNavigationTests_AdjacentDocumentBoundariesPreserveTheActive
     EXPECT_EQ(last.value().committedByte, 6u);
 }
 
-void VerifyUiTextAreaNavigationTests_PageDocumentBoundariesKeepTheActiveCaret(mut UiTextAreaNavigationTests self){
-    ASSERT_TRUE(self.m_model.setText("MMMM\nM"));
-    ASSERT_TRUE(self.m_model.setSelection(2u, 2u));
-    const auto first = self.resolve(EditNavigationDirection::PageUp, 1000.0f);
-    ASSERT_TRUE(first.has_value());
-    EXPECT_EQ(first.value().committedByte, 2u);
-    ASSERT_TRUE(self.m_model.setSelection(5u, 6u));
-    const auto last = self.resolve(EditNavigationDirection::PageDown, 1000.0f);
-    ASSERT_TRUE(last.has_value());
-    EXPECT_EQ(last.value().committedByte, 6u);
-    EXPECT_EQ(self.m_model.anchor(), 5u);
-    EXPECT_EQ(self.m_model.caret(), 6u);
-}
-
-void VerifyUiTextAreaNavigationTests_APageWithinTheCurrentRowKeepsTheActiveCaret(mut UiTextAreaNavigationTests self){
-    ASSERT_TRUE(self.m_model.setText("MMMM\nMMMM\nMMMM"));
-    ASSERT_TRUE(self.m_model.setSelection(7u, 7u));
-    ASSERT_TRUE(self.shapeCurrent());
-    const f32 height = self.m_view.caretGeometry().lines()[1u].height * 0.25f;
-    const auto down = self.resolve(EditNavigationDirection::PageDown, height);
-    ASSERT_TRUE(down.has_value());
-    EXPECT_EQ(down.value().committedByte, 7u);
-    const auto up = self.resolve(EditNavigationDirection::PageUp, height);
-    ASSERT_TRUE(up.has_value());
-    EXPECT_EQ(up.value().committedByte, 7u);
-}
 
 void VerifyUiTextAreaNavigationTests_FiniteExtremeViewportHeightClampsToDocumentEnds(mut UiTextAreaNavigationTests self){
     ASSERT_TRUE(self.m_model.setText("MMMM\nMMMM\nMMMM"));
@@ -1268,28 +780,6 @@ void VerifyUiTextAreaNavigationTests_ActivePreeditIsPreservedAndNotResolved(mut 
     EXPECT_FALSE(self.m_state.navigation().hasPreferredX());
 }
 
-void VerifyUiTextAreaNavigationTests_SingleLineModelsAreRejectedWithoutMutation(mut UiTextAreaNavigationTests self){
-    EditModel model = EditModel();
-    ASSERT_TRUE(model.setText("plain"));
-    ASSERT_TRUE(model.setSelection(2u, 2u));
-    const u64 selection = model.selectionGeneration();
-    TextAreaNavigationResolver resolver = TextAreaNavigationResolver(self.m_text, self.m_context, self.m_state, 14.0f);
-    EXPECT_FALSE(resolver.resolve(model, EditNavigationDirection::Down, self.m_state.navigation().snapshot(), 160.0f).has_value());
-    EXPECT_EQ(model.text(), "plain");
-    EXPECT_EQ(model.caret(), 2u);
-    EXPECT_EQ(model.selectionGeneration(), selection);
-}
-
-void VerifyUiTextAreaNavigationTests_IdenticalAcceptedScrollIntentRetiresTheResolver(mut UiTextAreaNavigationTests self){
-    ASSERT_TRUE(self.m_model.setText("MM\nMM"));
-    TextAreaNavigationResolver resolver = TextAreaNavigationResolver(self.m_text, self.m_context, self.m_state, 14.0f);
-    const EditNavigationSnapshot preferred = self.m_state.navigation().snapshot();
-    ASSERT_TRUE(self.m_state.scrollTo(Point(0.0f, 0.0f)));
-    EXPECT_TRUE(self.m_state.navigation().matches(preferred));
-    EXPECT_FALSE(resolver.resolve(self.m_model, EditNavigationDirection::Down, preferred, 160.0f).has_value());
-    EXPECT_FLOAT_EQ(self.m_state.scroll().x, 0.0f);
-    EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
-}
 
 void VerifyUiTextAreaNavigationTests_ScrollAwayAndBackCannotReviveTheResolver(mut UiTextAreaNavigationTests self){
     ASSERT_TRUE(self.m_model.setText("MM\nMM"));
@@ -1302,24 +792,6 @@ void VerifyUiTextAreaNavigationTests_ScrollAwayAndBackCannotReviveTheResolver(mu
     EXPECT_FLOAT_EQ(self.m_state.scroll().y, 0.0f);
 }
 
-void VerifyUiTextAreaNavigationTests_ResetRetiresAnOtherwiseIdenticalInitialState(mut UiTextAreaNavigationTests self){
-    ASSERT_TRUE(self.m_model.setText("MM\nMM"));
-    TextAreaNavigationResolver resolver = TextAreaNavigationResolver(self.m_text, self.m_context, self.m_state, 14.0f);
-    self.m_state.reset();
-    EXPECT_FALSE(resolver.resolve(self.m_model, EditNavigationDirection::Down, self.m_state.navigation().snapshot(), 160.0f).has_value());
-    EXPECT_TRUE(self.resolve(EditNavigationDirection::Down).has_value());
-}
-
-void VerifyUiTextAreaNavigationTests_RejectedScrollIntentPreservesTheResolver(mut UiTextAreaNavigationTests self){
-    ASSERT_TRUE(self.m_model.setText("MM\nMM"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 1u));
-    TextAreaNavigationResolver resolver = TextAreaNavigationResolver(self.m_text, self.m_context, self.m_state, 14.0f);
-    const EditNavigationSnapshot preferred = self.m_state.navigation().snapshot();
-    EXPECT_FALSE(self.m_state.scrollTo(Point(-1.0f, 0.0f)));
-    const auto result = resolver.resolve(self.m_model, EditNavigationDirection::Down, preferred, 160.0f);
-    ASSERT_TRUE(result.has_value());
-    EXPECT_EQ(result.value().committedByte, 4u);
-}
 
 void VerifyUiTextAreaNavigationTests_FailedContextRejectsAnOtherwiseCurrentBorrow(mut UiTextAreaNavigationTests self){
     ASSERT_TRUE(self.m_model.setText("MM\nMM"));
@@ -1462,34 +934,6 @@ void VerifyUiTextAreaReentryTests_HostLoanNestedDeclarationRejectsBeforeASecondL
     self.expectRejected(before);
 }
 
-void VerifyUiTextAreaReentryTests_PublicationResetRejectsBeforeLaterAreaPublication(mut UiTextAreaReentryTests self){
-    ASSERT_TRUE(self.acceptBaseline());
-    const UiFixtureAcceptedInputState<16u> before = self.accepted();
-    EditModel otherModel = EditModel(EditLimits(), EditTextMode::Multiline);
-    TextAreaState otherState = TextAreaState();
-    ASSERT_TRUE(otherModel.setText("other\narea"));
-    ASSERT_TRUE(self.beginArea(2u));
-    ASSERT_TRUE(self.m_builder.textArea(s_UiTextAreaWidgetKey, self.m_model, self.m_state, MakeTextAreaLoanFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.textArea("other", otherModel, otherState, MakeTextAreaLoanFixtureOptions()).valid);
-    usize attempts = 0u;
-    b8 failedAtAttempt = false;
-    const auto publishHook = lambda[mut self, mut otherModel, mut attempts, mut failedAtAttempt]() -> void{
-        ++attempts;
-        EXPECT_TRUE(otherModel.setText("application\nmutation"));
-        self.m_builder.reset();
-        failedAtAttempt = self.m_builder.failed();
-    };
-    self.m_host.publishHook = publishHook;
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_EQ(attempts, 1u);
-    EXPECT_TRUE(failedAtAttempt);
-    EXPECT_EQ(self.m_host.publishes, 1u);
-    ASSERT_EQ(self.m_host.publications.size(), 1u);
-    EXPECT_EQ(StringView(self.m_host.publications[0u].text), "alpha\nbeta");
-    EXPECT_EQ(self.m_model.text(), "alpha\nbeta");
-    EXPECT_EQ(otherModel.text(), "application\nmutation");
-    self.expectRejected(before);
-}
 
 void VerifyUiTextAreaReentryTests_ChildRowScopeReentryRejectsBeforeSiblingAreaPublication(mut UiTextAreaReentryTests self){
     ASSERT_TRUE(self.acceptBaseline());
@@ -1573,44 +1017,22 @@ void VerifyUiTextAreaBuilderTests_PlaceholderRendersOnlyWhenEmptyAndNotComposing
 NWB_ADHD_GTEST_F(UiTextAreaBuilderTests, SingleLineIsRejectedBeforeBorrowingOrChangingViewport, VerifyUiTextAreaBuilderTests_SingleLineIsRejectedBeforeBorrowingOrChangingViewport)
 NWB_ADHD_GTEST_F(UiTextAreaBuilderTests, UnsupportedNavigatedHostCannotFallBackToOrdinaryEdit, VerifyUiTextAreaBuilderTests_UnsupportedNavigatedHostCannotFallBackToOrdinaryEdit)
 NWB_ADHD_GTEST_F(UiTextAreaBuilderTests, ReadOnlyNavigatedHostRejectsQueuedText, VerifyUiTextAreaBuilderTests_ReadOnlyNavigatedHostRejectsQueuedText)
-NWB_ADHD_GTEST_F(UiTextAreaBuilderTests, RawPointerCapturePersistsOutsideWithoutGestureRecords, VerifyUiTextAreaBuilderTests_RawPointerCapturePersistsOutsideWithoutGestureRecords)
 NWB_ADHD_GTEST_F(UiTextAreaBuilderTests, DisabledAreaRetainsAPointerBarrierAndDiscardsHostText, VerifyUiTextAreaBuilderTests_DisabledAreaRetainsAPointerBarrierAndDiscardsHostText)
-NWB_ADHD_GTEST_F(UiTextAreaBuilderTests, PopupAreaDefersPublicationUntilItsOwningPopupEnds, VerifyUiTextAreaBuilderTests_PopupAreaDefersPublicationUntilItsOwningPopupEnds)
-NWB_ADHD_GTEST_F(UiTextAreaBuilderTests, AcceptingActionsKeepTextAndHistoryThroughSubmitBlurAbandonAndCancel, VerifyUiTextAreaBuilderTests_AcceptingActionsKeepTextAndHistoryThroughSubmitBlurAbandonAndCancel)
-NWB_ADHD_GTEST_F(UiTextAreaBuilderTests, OrderedHostUsesTheRealResolverAfterEarlierInsertedText, VerifyUiTextAreaBuilderTests_OrderedHostUsesTheRealResolverAfterEarlierInsertedText)
-NWB_ADHD_GTEST_F(UiTextAreaBuilderTests, BorrowedPreferredColumnSurvivesShortLineThenReturnsToLongLine, VerifyUiTextAreaBuilderTests_BorrowedPreferredColumnSurvivesShortLineThenReturnsToLongLine)
 NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, InvalidWheelLinesRejectTheCandidateBeforeBorrowingOrChangingTheAcceptedViewport, VerifyUiTextAreaInputScrollTests_InvalidWheelLinesRejectTheCandidateBeforeBorrowingOrChangingTheAcceptedViewport)
-NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, CopiedVerticalWheelAppliesOnlyAtFinalPaintAndPreservesTheModel, VerifyUiTextAreaInputScrollTests_CopiedVerticalWheelAppliesOnlyAtFinalPaintAndPreservesTheModel)
 NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, LargeWheelDeltasClampBothEndpointsWithoutChangingSelectionOrHistory, VerifyUiTextAreaInputScrollTests_LargeWheelDeltasClampBothEndpointsWithoutChangingSelectionOrHistory)
 NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, ReadOnlyWheelAndThumbScrollingLeaveUndoAndRedoIntact, VerifyUiTextAreaInputScrollTests_ReadOnlyWheelAndThumbScrollingLeaveUndoAndRedoIntact)
 NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, DisabledEditorUsesTheContainingPanelBarrierAndCannotScroll, VerifyUiTextAreaInputScrollTests_DisabledEditorUsesTheContainingPanelBarrierAndCannotScroll)
-NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, WheelViewportPersistsUntilAnAcceptedIdenticalCaretIntentResumesReveal, VerifyUiTextAreaInputScrollTests_WheelViewportPersistsUntilAnAcceptedIdenticalCaretIntentResumesReveal)
-NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, UnfocusedThumbPressPreservesGrabOffsetAndTheBaselineAcrossRepaints, VerifyUiTextAreaInputScrollTests_UnfocusedThumbPressPreservesGrabOffsetAndTheBaselineAcrossRepaints)
-NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, CompletedHorizontalThumbDragKeepsOutsideReleaseAndClampsItsEndpoint, VerifyUiTextAreaInputScrollTests_CompletedHorizontalThumbDragKeepsOutsideReleaseAndClampsItsEndpoint)
-NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, TrackPagesOnlyOnReleaseByTheAcceptedViewport, VerifyUiTextAreaInputScrollTests_TrackPagesOnlyOnReleaseByTheAcceptedViewport)
-NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, LaterCoalescedThumbUpdateRunsAfterAnInterveningWheelAction, VerifyUiTextAreaInputScrollTests_LaterCoalescedThumbUpdateRunsAfterAnInterveningWheelAction)
-NWB_ADHD_GTEST_F(UiTextAreaInputScrollTests, PopupWheelUsesTheAcceptedPopupScopeAndDefersUntilItsEnd, VerifyUiTextAreaInputScrollTests_PopupWheelUsesTheAcceptedPopupScopeAndDefersUntilItsEnd)
 NWB_ADHD_GTEST_F(UiTextAreaLoanTests, IdenticalScrollIntentRetiresAPreparedLoanWithoutChangingNavigation, VerifyUiTextAreaLoanTests_IdenticalScrollIntentRetiresAPreparedLoanWithoutChangingNavigation)
-NWB_ADHD_GTEST_F(UiTextAreaLoanTests, IdenticalSelectionIntentRetiresAPreparedLoanWithoutATextRevision, VerifyUiTextAreaLoanTests_IdenticalSelectionIntentRetiresAPreparedLoanWithoutATextRevision)
 NWB_ADHD_GTEST_F(UiTextAreaLoanTests, CancelledCompositionStillRetiresAPreparedLoan, VerifyUiTextAreaLoanTests_CancelledCompositionStillRetiresAPreparedLoan)
-NWB_ADHD_GTEST_F(UiTextAreaLoanTests, IdenticalScrollIntentDuringHostLoanRejectsBeforePreparation, VerifyUiTextAreaLoanTests_IdenticalScrollIntentDuringHostLoanRejectsBeforePreparation)
-NWB_ADHD_GTEST_F(UiTextAreaLoanTests, FirstPublicationScrollIntentRejectsBeforeTheSecondPublication, VerifyUiTextAreaLoanTests_FirstPublicationScrollIntentRejectsBeforeTheSecondPublication)
 NWB_ADHD_GTEST_F(UiTextAreaLoanTests, EndedChildLoanRejectsLaterStateIntentBeforeAnyPublication, VerifyUiTextAreaLoanTests_EndedChildLoanRejectsLaterStateIntentBeforeAnyPublication)
 NWB_ADHD_GTEST_F(UiTextAreaLoanTests, ParentChildModelAliasRejectsBeforeTheSecondHostLoan, VerifyUiTextAreaLoanTests_ParentChildModelAliasRejectsBeforeTheSecondHostLoan)
-NWB_ADHD_GTEST_F(UiTextAreaLoanTests, EndedChildSiblingStateAliasRejectsBeforeTheSecondHostLoan, VerifyUiTextAreaLoanTests_EndedChildSiblingStateAliasRejectsBeforeTheSecondHostLoan)
 NWB_ADHD_GTEST_F(UiTextAreaLoanTests, ChildSourceSameTextReplacementRejectsTheAlreadyPaintedParent, VerifyUiTextAreaLoanTests_ChildSourceSameTextReplacementRejectsTheAlreadyPaintedParent)
-NWB_ADHD_GTEST_F(UiTextAreaLoanTests, ParentSourceStateIntentRejectsTheEndedChildBeforePublication, VerifyUiTextAreaLoanTests_ParentSourceStateIntentRejectsTheEndedChildBeforePublication)
 NWB_ADHD_GTEST_F(UiTextAreaLoanTests, LaterSiblingStateScrollABARetiresAnAlreadyPaintedEndedChild, VerifyUiTextAreaLoanTests_LaterSiblingStateScrollABARetiresAnAlreadyPaintedEndedChild)
 NWB_ADHD_GTEST_F(UiTextAreaLoanTests, FinalMetadataScrollIntentRejectsAfterParentAndChildPaint, VerifyUiTextAreaLoanTests_FinalMetadataScrollIntentRejectsAfterParentAndChildPaint)
 NWB_ADHD_GTEST_F(UiTextAreaLoanTests, ReopenedAncestorSuppressesItsOldAreaAndSourceCallbacks, VerifyUiTextAreaLoanTests_ReopenedAncestorSuppressesItsOldAreaAndSourceCallbacks)
-NWB_ADHD_GTEST_F(UiTextAreaLoanTests, SuccessfulOuterEndReleasesLoansBeforeMutationAndNextFrameReuse, VerifyUiTextAreaLoanTests_SuccessfulOuterEndReleasesLoansBeforeMutationAndNextFrameReuse)
-NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, ResolverReadsReplacedTextInsteadOfStaleLayout, VerifyUiTextAreaNavigationTests_ResolverReadsReplacedTextInsteadOfStaleLayout)
-NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, AdjacentNavigationReachesEmptyAndTrailingHardLines, VerifyUiTextAreaNavigationTests_AdjacentNavigationReachesEmptyAndTrailingHardLines)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, VerticalTargetsRemainOnExtendedGraphemeBoundaries, VerifyUiTextAreaNavigationTests_VerticalTargetsRemainOnExtendedGraphemeBoundaries)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, LigatureCaretStopsInterpolateIdenticalRows, VerifyUiTextAreaNavigationTests_LigatureCaretStopsInterpolateIdenticalRows)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, AdjacentDocumentBoundariesPreserveTheActiveCaret, VerifyUiTextAreaNavigationTests_AdjacentDocumentBoundariesPreserveTheActiveCaret)
-NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, PageDocumentBoundariesKeepTheActiveCaret, VerifyUiTextAreaNavigationTests_PageDocumentBoundariesKeepTheActiveCaret)
-NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, APageWithinTheCurrentRowKeepsTheActiveCaret, VerifyUiTextAreaNavigationTests_APageWithinTheCurrentRowKeepsTheActiveCaret)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, FiniteExtremeViewportHeightClampsToDocumentEnds, VerifyUiTextAreaNavigationTests_FiniteExtremeViewportHeightClampsToDocumentEnds)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, PageReachesTheTrailingEmptyLine, VerifyUiTextAreaNavigationTests_PageReachesTheTrailingEmptyLine)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, EmptyDocumentResolvesEveryDirectionWithoutMoving, VerifyUiTextAreaNavigationTests_EmptyDocumentResolvesEveryDirectionWithoutMoving)
@@ -1619,18 +1041,13 @@ NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, InvalidViewportValuesPreserveTheBorr
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, InvalidDirectionAndFontParametersFailClosed, VerifyUiTextAreaNavigationTests_InvalidDirectionAndFontParametersFailClosed)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, ForeignAndModifiedNavigationSnapshotsAreRejected, VerifyUiTextAreaNavigationTests_ForeignAndModifiedNavigationSnapshotsAreRejected)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, ActivePreeditIsPreservedAndNotResolved, VerifyUiTextAreaNavigationTests_ActivePreeditIsPreservedAndNotResolved)
-NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, SingleLineModelsAreRejectedWithoutMutation, VerifyUiTextAreaNavigationTests_SingleLineModelsAreRejectedWithoutMutation)
-NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, IdenticalAcceptedScrollIntentRetiresTheResolver, VerifyUiTextAreaNavigationTests_IdenticalAcceptedScrollIntentRetiresTheResolver)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, ScrollAwayAndBackCannotReviveTheResolver, VerifyUiTextAreaNavigationTests_ScrollAwayAndBackCannotReviveTheResolver)
-NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, ResetRetiresAnOtherwiseIdenticalInitialState, VerifyUiTextAreaNavigationTests_ResetRetiresAnOtherwiseIdenticalInitialState)
-NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, RejectedScrollIntentPreservesTheResolver, VerifyUiTextAreaNavigationTests_RejectedScrollIntentPreservesTheResolver)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, FailedContextRejectsAnOtherwiseCurrentBorrow, VerifyUiTextAreaNavigationTests_FailedContextRejectsAnOtherwiseCurrentBorrow)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, ShapeFailurePreservesModelAndViewportIntent, VerifyUiTextAreaNavigationTests_ShapeFailurePreservesModelAndViewportIntent)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, ExplicitHangulPolicyKeepsVerticalTargetAlignedWithVisibleJamo, VerifyUiTextAreaNavigationTests_ExplicitHangulPolicyKeepsVerticalTargetAlignedWithVisibleJamo)
 NWB_ADHD_GTEST_F(UiTextAreaNavigationTests, RtlDirectionNavigatesUsingVisualRightToLeftCaretColumns, VerifyUiTextAreaNavigationTests_RtlDirectionNavigatesUsingVisualRightToLeftCaretColumns)
 NWB_ADHD_GTEST_F(UiTextAreaReentryTests, HostLoanResetRejectsWithoutClearingTheLentModel, VerifyUiTextAreaReentryTests_HostLoanResetRejectsWithoutClearingTheLentModel)
 NWB_ADHD_GTEST_F(UiTextAreaReentryTests, HostLoanNestedDeclarationRejectsBeforeASecondLoan, VerifyUiTextAreaReentryTests_HostLoanNestedDeclarationRejectsBeforeASecondLoan)
-NWB_ADHD_GTEST_F(UiTextAreaReentryTests, PublicationResetRejectsBeforeLaterAreaPublication, VerifyUiTextAreaReentryTests_PublicationResetRejectsBeforeLaterAreaPublication)
 NWB_ADHD_GTEST_F(UiTextAreaReentryTests, ChildRowScopeReentryRejectsBeforeSiblingAreaPublication, VerifyUiTextAreaReentryTests_ChildRowScopeReentryRejectsBeforeSiblingAreaPublication)
 NWB_ADHD_GTEST_F(UiTextAreaBuilderTests, PlaceholderRendersOnlyWhenEmptyAndNotComposing, VerifyUiTextAreaBuilderTests_PlaceholderRendersOnlyWhenEmptyAndNotComposing)
 

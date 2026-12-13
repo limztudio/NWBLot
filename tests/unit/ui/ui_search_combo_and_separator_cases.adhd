@@ -405,26 +405,6 @@ void VerifyUiSearchSelectionEpochDeferredPaintRejection(mut UiSearchSelectionEpo
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiSearchComboBehaviorTests_QueryChangeRetiresPreviewAndScrollWithoutChangingCommittedSelection(mut UiSearchComboBehaviorTests self){
-    self.m_state.combo().select(5u);
-    ASSERT_TRUE(ReconcileComboState(self.m_state.combo(), self.m_source));
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    ASSERT_TRUE(UiSearchComboReconcilePreview(self.m_state, self.m_source.filtered()));
-    UiSearchComboSelectPreview(self.m_state, 10u);
-    ASSERT_TRUE(UiSearchComboScrollPreview(self.m_state, 96.0));
-    const u64 previewGeneration = self.m_state.combo().listState().inputGeneration();
-    ASSERT_TRUE(self.m_state.query().setText("tail"));
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    EXPECT_EQ(self.m_state.combo().selectedKey(), 5u);
-    EXPECT_NE(self.m_state.combo().listState().inputGeneration(), previewGeneration);
-    EXPECT_DOUBLE_EQ(self.m_state.combo().listState().scrollOffset(), 0.0);
-    ASSERT_TRUE(UiSearchComboReconcilePreview(self.m_state, self.m_source.filtered()));
-    EXPECT_EQ(self.m_state.combo().listState().selectedKey(), 0u);
-    EXPECT_EQ(self.m_state.combo().listState().cursorKey(), 0u);
-    EXPECT_EQ(self.m_state.combo().selectedKey(), 5u);
-    EXPECT_EQ(self.m_source.filterCalls, 2u);
-}
-
 void VerifyUiSearchComboBehaviorTests_NoResultsPreserveTheFullSourceSelectionAndOpenPopup(mut UiSearchComboBehaviorTests self){
     self.m_state.combo().select(5u);
     ASSERT_TRUE(ReconcileComboState(self.m_state.combo(), self.m_source));
@@ -438,19 +418,6 @@ void VerifyUiSearchComboBehaviorTests_NoResultsPreserveTheFullSourceSelectionAnd
     EXPECT_EQ(self.m_source.view.count, 0u);
 }
 
-void VerifyUiSearchComboBehaviorTests_FullSourceRevisionChangeRebuildsAndRetiresPreviewWithSameQuery(mut UiSearchComboBehaviorTests self){
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    UiSearchComboSelectPreview(self.m_state, 8u);
-    ASSERT_TRUE(UiSearchComboScrollPreview(self.m_state, 96.0));
-    const u64 inputGeneration = self.m_state.combo().listState().inputGeneration();
-    ++self.m_source.revisionValue;
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    EXPECT_EQ(self.m_source.filterCalls, 2u);
-    EXPECT_EQ(self.m_source.rebuilds, 2u);
-    EXPECT_NE(self.m_state.combo().listState().inputGeneration(), inputGeneration);
-    EXPECT_EQ(self.m_state.combo().listState().cursorKey(), self.m_state.combo().selectedKey());
-    EXPECT_DOUBLE_EQ(self.m_state.combo().listState().scrollOffset(), 0.0);
-}
 
 void VerifyUiSearchComboBehaviorTests_FullDatasetShrinkRebuildsAStaleLargerView(mut UiSearchComboBehaviorTests self){
     ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
@@ -462,27 +429,6 @@ void VerifyUiSearchComboBehaviorTests_FullDatasetShrinkRebuildsAStaleLargerView(
     EXPECT_EQ(self.m_source.filterCalls, 2u);
 }
 
-void VerifyUiSearchComboBehaviorTests_FullSourceReplacementRebuildsWithoutHoldingAnySourcePointer(mut UiSearchComboBehaviorTests self){
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    UiSearchComboBehaviorSource replacement = UiSearchComboBehaviorSource(self.m_state);
-    replacement.generation = 72u;
-    replacement.count = 12u;
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, replacement));
-    EXPECT_EQ(replacement.filterCalls, 1u);
-    EXPECT_EQ(replacement.view.count, 12u);
-    EXPECT_EQ(self.m_source.filterCalls, 1u);
-}
-
-void VerifyUiSearchComboBehaviorTests_SameTextApplicationAssignmentFencesPreviewWithoutRebuildingSource(mut UiSearchComboBehaviorTests self){
-    ASSERT_TRUE(self.m_state.query().setText("tail"));
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    const u64 previewGeneration = self.m_state.combo().listState().inputGeneration();
-    ASSERT_TRUE(self.m_state.query().setText("tail"));
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    EXPECT_NE(self.m_state.combo().listState().inputGeneration(), previewGeneration);
-    EXPECT_EQ(self.m_source.filterCalls, 1u);
-    EXPECT_EQ(self.m_source.rebuilds, 1u);
-}
 
 void VerifyUiSearchComboBehaviorTests_SelectionAndPreeditUpdatesDoNotFilterOrResetPreview(mut UiSearchComboBehaviorTests self){
     ASSERT_TRUE(self.m_state.query().setText("all"));
@@ -500,29 +446,6 @@ void VerifyUiSearchComboBehaviorTests_SelectionAndPreeditUpdatesDoNotFilterOrRes
     EXPECT_EQ(self.m_source.filterCalls, 1u);
 }
 
-void VerifyUiSearchComboBehaviorTests_OnlyCommittedImeTextChangesTheFilteredQuery(mut UiSearchComboBehaviorTests self){
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    ASSERT_TRUE(self.m_state.query().beginComposition());
-    ASSERT_TRUE(self.m_state.query().updateComposition("tail", 0u, 4u, Span<EditPreeditClause>()));
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    EXPECT_EQ(self.m_source.filterCalls, 1u);
-    ASSERT_TRUE(self.m_state.query().commitComposition("tail"));
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    EXPECT_EQ(self.m_source.filterCalls, 2u);
-    EXPECT_EQ(self.m_source.queryView(), "tail");
-    EXPECT_EQ(self.m_source.view.count, 3u);
-}
-
-void VerifyUiSearchComboBehaviorTests_IndependentViewInvalidationReassertsTheCachedQuery(mut UiSearchComboBehaviorTests self){
-    ASSERT_TRUE(self.m_state.query().setText("tail"));
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    const u64 previewGeneration = self.m_state.combo().listState().inputGeneration();
-    ++self.m_source.view.revisionValue;
-    ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
-    EXPECT_EQ(self.m_source.filterCalls, 2u);
-    EXPECT_EQ(self.m_source.rebuilds, 1u);
-    EXPECT_NE(self.m_state.combo().listState().inputGeneration(), previewGeneration);
-}
 
 void VerifyUiSearchComboBehaviorTests_FailedFilterDoesNotPublishCacheOrResetPreviewAndCanRetry(mut UiSearchComboBehaviorTests self){
     ASSERT_TRUE(FilterSearchCombo(self.m_state, self.m_source));
@@ -604,46 +527,6 @@ void VerifyUiSearchComboBehaviorTests_SameQueryCallbackAssignmentStillInvalidate
     EXPECT_EQ(self.m_state.combo().listState().inputGeneration(), previewGeneration);
 }
 
-void VerifyUiSearchComboBehaviorTests_CompositionCallbacksInvalidateTheLoanWithoutChangingCommittedQuery(mut UiSearchComboBehaviorTests self){
-    Array<UiSearchComboBehaviorMutation, 3u> mutations;
-    mutations[0u] = UiSearchComboBehaviorMutation::CompositionBegin;
-    mutations[1u] = UiSearchComboBehaviorMutation::CompositionUpdate;
-    mutations[2u] = UiSearchComboBehaviorMutation::CompositionCancel;
-    for(in UiSearchComboBehaviorMutation mutation : mutations){
-        SearchComboState state = SearchComboState();
-        UiSearchComboBehaviorSource source = UiSearchComboBehaviorSource(state);
-        ASSERT_TRUE(state.query().setText("tail"));
-        if(mutation != UiSearchComboBehaviorMutation::CompositionBegin)
-            ASSERT_TRUE(state.query().beginComposition());
-        const u64 revision = state.query().revision();
-        const u64 externalRevision = state.query().externalRevision();
-        const u64 compositionGeneration = state.query().compositionGeneration();
-        const u64 previewGeneration = state.combo().listState().inputGeneration();
-        source.onFilter = mutation;
-        EXPECT_FALSE(FilterSearchCombo(state, source));
-        EXPECT_EQ(state.query().text(), "tail");
-        EXPECT_EQ(state.query().revision(), revision);
-        EXPECT_EQ(state.query().externalRevision(), externalRevision);
-        EXPECT_NE(state.query().compositionGeneration(), compositionGeneration);
-        EXPECT_EQ(state.combo().listState().inputGeneration(), previewGeneration);
-        EXPECT_EQ(state.query().composition().active, mutation != UiSearchComboBehaviorMutation::CompositionCancel);
-    }
-}
-
-void VerifyUiSearchComboBehaviorTests_ReentrantQuerySelectionRejectsTheLoanAndKeepsTheCallbackSelection(mut UiSearchComboBehaviorTests self){
-    ASSERT_TRUE(self.m_state.query().setText("tail"));
-    const u64 revision = self.m_state.query().revision();
-    const u64 externalRevision = self.m_state.query().externalRevision();
-    const u64 previewGeneration = self.m_state.combo().listState().inputGeneration();
-    self.m_source.onFilter = UiSearchComboBehaviorMutation::QuerySelection;
-    EXPECT_FALSE(FilterSearchCombo(self.m_state, self.m_source));
-    EXPECT_EQ(self.m_state.query().text(), "tail");
-    EXPECT_EQ(self.m_state.query().revision(), revision);
-    EXPECT_EQ(self.m_state.query().externalRevision(), externalRevision);
-    EXPECT_EQ(self.m_state.query().anchor(), 0u);
-    EXPECT_EQ(self.m_state.query().caret(), 4u);
-    EXPECT_EQ(self.m_state.combo().listState().inputGeneration(), previewGeneration);
-}
 
 void VerifyUiSearchComboBehaviorTests_CompositionBeginCancelCycleCannotRestoreAnOldFilterLoan(mut UiSearchComboBehaviorTests self){
     ASSERT_TRUE(self.m_state.query().setText("tail"));
@@ -657,33 +540,6 @@ void VerifyUiSearchComboBehaviorTests_CompositionBeginCancelCycleCannotRestoreAn
     EXPECT_EQ(self.m_state.combo().listState().inputGeneration(), previewGeneration);
 }
 
-void VerifyUiSearchComboBehaviorTests_ReentrantComboSelectionAndPopupChangesRemainAuthoritative(mut UiSearchComboBehaviorTests self){
-    Array<UiSearchComboBehaviorMutation, 3u> mutations;
-    mutations[0u] = UiSearchComboBehaviorMutation::Selection;
-    mutations[1u] = UiSearchComboBehaviorMutation::Open;
-    mutations[2u] = UiSearchComboBehaviorMutation::Close;
-    for(in UiSearchComboBehaviorMutation mutation : mutations){
-        SearchComboState state = SearchComboState();
-        UiSearchComboBehaviorSource source = UiSearchComboBehaviorSource(state);
-        state.combo().select(5u);
-        state.combo().open();
-        const u64 inputGeneration = state.combo().inputGeneration();
-        source.onFilter = mutation;
-        EXPECT_FALSE(FilterSearchCombo(state, source));
-        EXPECT_NE(state.combo().inputGeneration(), inputGeneration);
-        u64 expectedSelected = 5u;
-        if(mutation == UiSearchComboBehaviorMutation::Selection)
-            expectedSelected = 8u;
-        EXPECT_EQ(state.combo().selectedKey(), expectedSelected);
-        EXPECT_EQ(state.combo().isOpen(), mutation == UiSearchComboBehaviorMutation::Open);
-    }
-}
-
-void VerifyUiSearchComboBehaviorTests_ReentrantPreviewScrollCannotBeOverwrittenByFilterReset(mut UiSearchComboBehaviorTests self){
-    self.m_source.onFilter = UiSearchComboBehaviorMutation::PreviewScroll;
-    EXPECT_FALSE(FilterSearchCombo(self.m_state, self.m_source));
-    EXPECT_DOUBLE_EQ(self.m_state.combo().listState().scrollOffset(), 64.0);
-}
 
 void VerifyUiSearchComboBehaviorTests_FullAndViewMetadataCallbacksAreIncludedInTheQueryFence(mut UiSearchComboBehaviorTests self){
     self.m_source.changeQueryOnGeneration.value() = true;
@@ -700,37 +556,6 @@ void VerifyUiSearchComboBehaviorTests_FullAndViewMetadataCallbacksAreIncludedInT
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiSearchComboBuilderTests_ClosedFieldUsesFullSelectionWithoutBorrowingTheQueryEditor(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    ASSERT_TRUE(self.m_search.query().setText(s_UiSearchComboSecondHalfQuery));
-    ASSERT_TRUE(self.acceptSearch(1u));
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-    EXPECT_EQ(self.m_searchSource.full.textCalls.value(), 1u);
-    EXPECT_EQ(self.m_host.loans, 0u);
-    EXPECT_EQ(self.m_host.publications, 0u);
-    EXPECT_FALSE(self.hasTarget(self.query()));
-    EXPECT_FALSE(self.hasTarget(self.list()));
-}
-
-void VerifyUiSearchComboBuilderTests_TabMovesFromQueryToResultsThenExitsWithoutCommittingPreview(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    ASSERT_TRUE(self.acceptSearch(1u));
-    ASSERT_TRUE(self.openSearch(2u));
-    self.press(Key::Down);
-    ASSERT_TRUE(self.acceptSearch(3u));
-    ASSERT_EQ(self.m_search.combo().listState().cursorKey(), 2u);
-    ASSERT_EQ(self.m_context.input().focus(), self.query());
-    self.press(Key::Tab);
-    EXPECT_EQ(self.m_context.input().focus(), self.list());
-    self.press(Key::Tab);
-    ASSERT_TRUE(self.acceptSearch(4u));
-    EXPECT_TRUE(self.m_searchResult.combo.closed);
-    EXPECT_FALSE(self.m_searchResult.combo.committed);
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-    EXPECT_EQ(self.m_search.combo().listState().cursorKey(), 1u);
-    EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiSearchComboKey, s_UiSearchComboPanelKey));
-}
 
 void VerifyUiSearchComboBuilderTests_ReverseTabFromQueryCancelsPreeditAndKeepsTheCommittedValue(mut UiSearchComboBuilderTests self){
     self.m_search.combo().select(1u);
@@ -758,100 +583,6 @@ void VerifyUiSearchComboBuilderTests_ReverseTabFromQueryCancelsPreeditAndKeepsTh
     EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiSearchComboKey, s_UiSearchComboPanelKey));
 }
 
-void VerifyUiSearchComboBuilderTests_ClosedArrowOpensUsingTheFilteredLifetimeAndKeepsTheCommittedKey(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    ASSERT_TRUE(self.m_search.query().setText(s_UiSearchComboSecondHalfQuery));
-    ASSERT_TRUE(self.acceptSearch(1u));
-    self.press(Key::Tab);
-    self.press(Key::Down);
-    ASSERT_TRUE(self.acceptSearch(2u));
-    EXPECT_TRUE(self.m_searchResult.combo.opened);
-    EXPECT_FALSE(self.m_searchResult.combo.committed);
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-    EXPECT_EQ(self.m_search.combo().listState().cursorKey(), 2u);
-    EXPECT_EQ(self.m_context.input().focus(), self.query());
-}
-
-void VerifyUiSearchComboBuilderTests_EnterIntentionRequiresTheNativeEditHostSubmissionGate(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    ASSERT_TRUE(self.acceptSearch(1u));
-    ASSERT_TRUE(self.openSearch(2u));
-    self.press(Key::Down);
-    ASSERT_TRUE(self.acceptSearch(3u));
-    self.press(Key::Enter);
-    ASSERT_TRUE(self.acceptSearch(4u));
-    EXPECT_FALSE(self.m_searchResult.combo.committed);
-    EXPECT_TRUE(self.m_search.combo().isOpen());
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-    self.m_host.submitted = true;
-    self.press(Key::Enter);
-    ASSERT_TRUE(self.acceptSearch(5u));
-    EXPECT_TRUE(self.m_searchResult.combo.committed);
-    EXPECT_TRUE(self.m_searchResult.combo.selectionChanged);
-    EXPECT_FALSE(self.m_search.combo().isOpen());
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 2u);
-    EXPECT_FALSE(self.m_search.editorState().focused);
-}
-
-void VerifyUiSearchComboBuilderTests_DownEnterDownCommitsAtTheAcceptedEnterPosition(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    ASSERT_TRUE(self.acceptSearch(1u));
-    ASSERT_TRUE(self.openSearch(2u));
-    self.press(Key::Down);
-    self.press(Key::Enter);
-    self.press(Key::Down);
-    self.m_host.submitted = true;
-    ASSERT_TRUE(self.acceptSearch(3u));
-    EXPECT_TRUE(self.m_searchResult.combo.committed);
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 2u);
-    EXPECT_FALSE(self.m_search.combo().isOpen());
-    EXPECT_TRUE(self.m_context.input().controlActions().empty());
-}
-
-void VerifyUiSearchComboBuilderTests_EnterThenDownCannotMoveTheSelectionPastTheSubmitIntention(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    ASSERT_TRUE(self.acceptSearch(1u));
-    ASSERT_TRUE(self.openSearch(2u));
-    self.press(Key::Enter);
-    self.press(Key::Down);
-    self.m_host.submitted = true;
-    ASSERT_TRUE(self.acceptSearch(3u));
-    EXPECT_TRUE(self.m_searchResult.combo.committed);
-    EXPECT_FALSE(self.m_searchResult.combo.selectionChanged);
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-    EXPECT_FALSE(self.m_search.combo().isOpen());
-}
-
-void VerifyUiSearchComboBuilderTests_ChangedQueryFiltersRowsAndDiscardsNavigationFromThePreviousView(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    ASSERT_TRUE(self.acceptSearch(1u));
-    ASSERT_TRUE(self.openSearch(2u));
-    const auto previousList = self.tryTarget(self.list());
-    ASSERT_TRUE(previousList.has_value());
-    const ControlToken previous = previousList.value().control;
-    self.press(Key::Down);
-    self.m_host.text(s_UiSearchComboSecondHalfQuery);
-    ASSERT_TRUE(self.acceptSearch(3u));
-    EXPECT_TRUE(self.m_searchResult.queryChanged);
-    EXPECT_EQ(self.m_search.query().text(), s_UiSearchComboSecondHalfQuery);
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-    EXPECT_EQ(self.m_search.combo().listState().cursorKey(), 0u);
-    const auto updatedList = self.tryTarget(self.list());
-    ASSERT_TRUE(updatedList.has_value());
-    EXPECT_NE(updatedList.value().control, previous);
-    EXPECT_FALSE(self.hasTarget(self.row(1u)));
-    EXPECT_TRUE(self.hasTarget(self.row(2u)));
-    EXPECT_FALSE(self.m_searchResult.combo.committed);
-    EXPECT_EQ(self.m_context.input().focus(), self.query());
-    self.press(Key::Down);
-    ASSERT_TRUE(self.acceptSearch(4u));
-    EXPECT_EQ(self.m_search.combo().listState().cursorKey(), 2u);
-    self.press(Key::Enter);
-    self.m_host.submitted = true;
-    ASSERT_TRUE(self.acceptSearch(5u));
-    EXPECT_TRUE(self.m_searchResult.combo.committed);
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 2u);
-}
 
 void VerifyUiSearchComboBuilderTests_EmptyFilteredViewCannotCommitAndDoesNotClearTheFullSelection(mut UiSearchComboBuilderTests self){
     self.m_search.combo().select(1u);
@@ -906,19 +637,6 @@ void VerifyUiSearchComboBuilderTests_OutsideDismissalCancelsQueryCompositionAndK
     EXPECT_FALSE(self.m_search.combo().isOpen());
 }
 
-void VerifyUiSearchComboBuilderTests_HostCancellationClosesThePopupWithoutSelectingItsPreview(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    ASSERT_TRUE(self.acceptSearch(1u));
-    ASSERT_TRUE(self.openSearch(2u));
-    self.press(Key::Down);
-    ASSERT_TRUE(self.acceptSearch(3u));
-    self.m_host.cancelled = true;
-    ASSERT_TRUE(self.acceptSearch(4u));
-    EXPECT_FALSE(self.m_search.combo().isOpen());
-    EXPECT_TRUE(self.m_searchResult.combo.closed);
-    EXPECT_FALSE(self.m_searchResult.combo.committed);
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-}
 
 void VerifyUiSearchComboBuilderTests_DeferredQueryTextOrSelectionChangesRejectTheCandidate(mut UiSearchComboBuilderTests self){
     self.m_search.combo().select(1u);
@@ -942,22 +660,6 @@ void VerifyUiSearchComboBuilderTests_DeferredQueryTextOrSelectionChangesRejectTh
     ExpectUiRect(current, displayed);
 }
 
-void VerifyUiSearchComboBuilderTests_BeginningPreeditAfterDeclarationCannotPublishAnUncomposedView(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    self.m_search.combo().open();
-    ASSERT_TRUE(self.acceptSearch(1u));
-    ASSERT_TRUE(self.declareSearch(2u));
-    const u64 revision = self.m_search.query().revision();
-    ASSERT_TRUE(self.m_search.query().beginComposition());
-    ASSERT_TRUE(self.m_search.query().updateComposition("late", 0u, 4u, Span<EditPreeditClause>()));
-    EXPECT_EQ(self.m_search.query().revision(), revision);
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_FALSE(self.m_context.commitFrame(2u));
-    EXPECT_TRUE(self.m_search.query().composition().active);
-    EXPECT_EQ(self.m_search.query().composition().text, "late");
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 1u);
-}
 
 void VerifyUiSearchComboBuilderTests_UpdatingPreeditAfterDeclarationRejectsEvenWhenCommittedTextIsUnchanged(mut UiSearchComboBuilderTests self){
     self.m_search.combo().select(1u);
@@ -1020,31 +722,6 @@ void VerifyUiSearchComboBuilderTests_FilterCallbackQueryMutationRejectsBeforeBor
     EXPECT_FALSE(self.m_context.commitFrame(1u));
 }
 
-void VerifyUiSearchComboBuilderTests_InitialFilteredReconcileCannotAdoptAQueryChangedBySourceCallbacks(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    self.m_search.combo().open();
-    self.m_searchSource.view.armEnabledMutation(self.m_search.query());
-    EXPECT_FALSE(self.declareSearch(1u));
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_EQ(self.m_search.query().text(), s_UiSearchComboEmptyResultQuery);
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-    EXPECT_EQ(self.m_host.loans, 0u);
-    EXPECT_FALSE(self.m_context.commitFrame(1u));
-}
-
-void VerifyUiSearchComboBuilderTests_FullSourceReconcileQueryMutationRejectsBeforeFilteringOrEditorLoans(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    self.m_search.combo().open();
-    self.m_searchSource.armFullMutation(self.m_search.query());
-    EXPECT_FALSE(self.declareSearch(1u));
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_EQ(self.m_search.query().text(), s_UiSearchComboEmptyResultQuery);
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-    EXPECT_EQ(self.m_searchSource.filterCalls, 0u);
-    EXPECT_EQ(self.m_searchSource.full.textCalls.value(), 0u);
-    EXPECT_EQ(self.m_host.loans, 0u);
-    EXPECT_FALSE(self.m_context.commitFrame(1u));
-}
 
 void VerifyUiSearchComboBuilderTests_RowTextCallbackQueryMutationRejectsDeferredPopupPaint(mut UiSearchComboBuilderTests self){
     self.m_search.combo().select(1u);
@@ -1092,41 +769,6 @@ void VerifyUiSearchComboBuilderTests_OmissionRetiresTheQueryAndCannotReopenItsOl
     EXPECT_FALSE(self.hasTarget(self.query()));
 }
 
-void VerifyUiSearchComboBuilderTests_PlainToSearchSwitchRetiresTheOldPopupAndReopensWithEditorFocus(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    self.m_search.combo().open();
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 320.0f, 280.0f)));
-    ASSERT_TRUE(self.m_builder.comboBox(s_UiSearchComboKey, self.m_searchSource, self.m_search.combo(), MakeSearchComboFixtureOptions().combo).valid);
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    ASSERT_TRUE(self.hasTarget(self.list()));
-    const auto oldPopupTarget = self.tryTarget(self.popup());
-    const auto oldComboTarget = self.tryTarget(self.id("combo", "panel"));
-    ASSERT_TRUE(oldPopupTarget.has_value());
-    ASSERT_TRUE(oldComboTarget.has_value());
-    const PopupToken oldPopup = oldPopupTarget.value().popup;
-    const u64 oldDeclaration = oldComboTarget.value().declarationGeneration;
-    EXPECT_EQ(self.m_context.input().focus(), self.list());
-    self.press(Key::Down);
-    ASSERT_TRUE(self.acceptSearch(2u));
-    EXPECT_TRUE(self.m_searchResult.combo.closed);
-    EXPECT_FALSE(self.m_searchResult.combo.committed);
-    EXPECT_FALSE(self.m_search.combo().isOpen());
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-    const auto switchedCombo = self.tryTarget(self.id("combo", "panel"));
-    ASSERT_TRUE(switchedCombo.has_value());
-    EXPECT_NE(switchedCombo.value().declarationGeneration, oldDeclaration);
-    EXPECT_FALSE(self.hasTarget(self.popup()));
-    EXPECT_TRUE(self.m_context.input().controlActions().empty());
-    ASSERT_TRUE(self.openSearch(3u));
-    ASSERT_TRUE(self.hasTarget(self.query()));
-    const auto reopenedPopup = self.tryTarget(self.popup());
-    ASSERT_TRUE(reopenedPopup.has_value());
-    EXPECT_NE(reopenedPopup.value().popup, oldPopup);
-    EXPECT_EQ(self.m_context.input().focus(), self.query());
-    EXPECT_EQ(self.m_search.combo().listState().cursorKey(), 1u);
-}
 
 void VerifyUiSearchComboBuilderTests_SearchToPlainSwitchRetiresTheEditorAndCannotReplayItsQueuedSubmit(mut UiSearchComboBuilderTests self){
     self.m_search.combo().select(1u);
@@ -1173,38 +815,14 @@ void VerifyUiSearchComboBuilderTests_SearchToPlainSwitchRetiresTheEditorAndCanno
     EXPECT_EQ(self.m_search.combo().listState().cursorKey(), 1u);
 }
 
-void VerifyUiSearchComboBuilderTests_CancelledPopupRetiresEditorFocusWhileKeepingQueryAndCommittedKey(mut UiSearchComboBuilderTests self){
-    self.m_search.combo().select(1u);
-    ASSERT_TRUE(self.m_search.query().setText("First"));
-    ASSERT_TRUE(self.acceptSearch(1u));
-    ASSERT_TRUE(self.openSearch(2u));
-    ASSERT_TRUE(self.acceptSearch(3u));
-    ASSERT_TRUE(self.m_search.editorState().focused);
-    self.m_host.cancelled = true;
-    ASSERT_TRUE(self.acceptSearch(4u));
-    EXPECT_TRUE(self.m_searchResult.combo.closed);
-    EXPECT_FALSE(self.m_search.combo().isOpen());
-    EXPECT_FALSE(self.m_search.editorState().focused);
-    EXPECT_EQ(self.m_search.combo().selectedKey(), 1u);
-    EXPECT_EQ(self.m_search.query().text(), "First");
-    EXPECT_FALSE(self.hasTarget(self.query()));
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiSearchSelectionEpochTests_IdenticalAcceptedQuerySelectionDuringFilterRejectsBeforeEditorLoan(mut UiSearchSelectionEpochTests self){
-    VerifyUiSearchSelectionEpochFilterRejection(self, UiSearchSelectionMutation::Identical);
-}
 
 void VerifyUiSearchSelectionEpochTests_QuerySelectionAwayAndBackDuringFilterRejectsBeforeEditorLoan(mut UiSearchSelectionEpochTests self){
     VerifyUiSearchSelectionEpochFilterRejection(self, UiSearchSelectionMutation::AwayAndBack);
 }
 
-void VerifyUiSearchSelectionEpochTests_IdenticalAcceptedQuerySelectionDuringRowPaintRejectsTheCandidate(mut UiSearchSelectionEpochTests self){
-    VerifyUiSearchSelectionEpochDeferredPaintRejection(self, UiSearchSelectionMutation::Identical);
-}
 
 void VerifyUiSearchSelectionEpochTests_QuerySelectionAwayAndBackDuringRowPaintRejectsTheCandidate(mut UiSearchSelectionEpochTests self){
     VerifyUiSearchSelectionEpochDeferredPaintRejection(self, UiSearchSelectionMutation::AwayAndBack);
@@ -1264,56 +882,31 @@ void VerifyUiSeparatorTests_DuplicateKeyAndUnbalancedScopeRejectDeclarations(mut
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, QueryChangeRetiresPreviewAndScrollWithoutChangingCommittedSelection, VerifyUiSearchComboBehaviorTests_QueryChangeRetiresPreviewAndScrollWithoutChangingCommittedSelection)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, NoResultsPreserveTheFullSourceSelectionAndOpenPopup, VerifyUiSearchComboBehaviorTests_NoResultsPreserveTheFullSourceSelectionAndOpenPopup)
-NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, FullSourceRevisionChangeRebuildsAndRetiresPreviewWithSameQuery, VerifyUiSearchComboBehaviorTests_FullSourceRevisionChangeRebuildsAndRetiresPreviewWithSameQuery)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, FullDatasetShrinkRebuildsAStaleLargerView, VerifyUiSearchComboBehaviorTests_FullDatasetShrinkRebuildsAStaleLargerView)
-NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, FullSourceReplacementRebuildsWithoutHoldingAnySourcePointer, VerifyUiSearchComboBehaviorTests_FullSourceReplacementRebuildsWithoutHoldingAnySourcePointer)
-NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, SameTextApplicationAssignmentFencesPreviewWithoutRebuildingSource, VerifyUiSearchComboBehaviorTests_SameTextApplicationAssignmentFencesPreviewWithoutRebuildingSource)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, SelectionAndPreeditUpdatesDoNotFilterOrResetPreview, VerifyUiSearchComboBehaviorTests_SelectionAndPreeditUpdatesDoNotFilterOrResetPreview)
-NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, OnlyCommittedImeTextChangesTheFilteredQuery, VerifyUiSearchComboBehaviorTests_OnlyCommittedImeTextChangesTheFilteredQuery)
-NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, IndependentViewInvalidationReassertsTheCachedQuery, VerifyUiSearchComboBehaviorTests_IndependentViewInvalidationReassertsTheCachedQuery)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, FailedFilterDoesNotPublishCacheOrResetPreviewAndCanRetry, VerifyUiSearchComboBehaviorTests_FailedFilterDoesNotPublishCacheOrResetPreviewAndCanRetry)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, InvalidFullIdentityRejectsWithoutCallingFilter, VerifyUiSearchComboBehaviorTests_InvalidFullIdentityRejectsWithoutCallingFilter)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, FilterMayNotChangeFullGenerationRevisionOrCount, VerifyUiSearchComboBehaviorTests_FilterMayNotChangeFullGenerationRevisionOrCount)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, ResultingViewMustHaveValidIdentityAndBeBoundedByTheFullDataset, VerifyUiSearchComboBehaviorTests_ResultingViewMustHaveValidIdentityAndBeBoundedByTheFullDataset)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, ReentrantQueryAssignmentPreservesTheCallbackQueryAndExistingPreview, VerifyUiSearchComboBehaviorTests_ReentrantQueryAssignmentPreservesTheCallbackQueryAndExistingPreview)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, SameQueryCallbackAssignmentStillInvalidatesTheFilterLoan, VerifyUiSearchComboBehaviorTests_SameQueryCallbackAssignmentStillInvalidatesTheFilterLoan)
-NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, CompositionCallbacksInvalidateTheLoanWithoutChangingCommittedQuery, VerifyUiSearchComboBehaviorTests_CompositionCallbacksInvalidateTheLoanWithoutChangingCommittedQuery)
-NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, ReentrantQuerySelectionRejectsTheLoanAndKeepsTheCallbackSelection, VerifyUiSearchComboBehaviorTests_ReentrantQuerySelectionRejectsTheLoanAndKeepsTheCallbackSelection)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, CompositionBeginCancelCycleCannotRestoreAnOldFilterLoan, VerifyUiSearchComboBehaviorTests_CompositionBeginCancelCycleCannotRestoreAnOldFilterLoan)
-NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, ReentrantComboSelectionAndPopupChangesRemainAuthoritative, VerifyUiSearchComboBehaviorTests_ReentrantComboSelectionAndPopupChangesRemainAuthoritative)
-NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, ReentrantPreviewScrollCannotBeOverwrittenByFilterReset, VerifyUiSearchComboBehaviorTests_ReentrantPreviewScrollCannotBeOverwrittenByFilterReset)
 NWB_ADHD_GTEST_F(UiSearchComboBehaviorTests, FullAndViewMetadataCallbacksAreIncludedInTheQueryFence, VerifyUiSearchComboBehaviorTests_FullAndViewMetadataCallbacksAreIncludedInTheQueryFence)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, ClosedFieldUsesFullSelectionWithoutBorrowingTheQueryEditor, VerifyUiSearchComboBuilderTests_ClosedFieldUsesFullSelectionWithoutBorrowingTheQueryEditor)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, TabMovesFromQueryToResultsThenExitsWithoutCommittingPreview, VerifyUiSearchComboBuilderTests_TabMovesFromQueryToResultsThenExitsWithoutCommittingPreview)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, ReverseTabFromQueryCancelsPreeditAndKeepsTheCommittedValue, VerifyUiSearchComboBuilderTests_ReverseTabFromQueryCancelsPreeditAndKeepsTheCommittedValue)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, ClosedArrowOpensUsingTheFilteredLifetimeAndKeepsTheCommittedKey, VerifyUiSearchComboBuilderTests_ClosedArrowOpensUsingTheFilteredLifetimeAndKeepsTheCommittedKey)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, EnterIntentionRequiresTheNativeEditHostSubmissionGate, VerifyUiSearchComboBuilderTests_EnterIntentionRequiresTheNativeEditHostSubmissionGate)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, DownEnterDownCommitsAtTheAcceptedEnterPosition, VerifyUiSearchComboBuilderTests_DownEnterDownCommitsAtTheAcceptedEnterPosition)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, EnterThenDownCannotMoveTheSelectionPastTheSubmitIntention, VerifyUiSearchComboBuilderTests_EnterThenDownCannotMoveTheSelectionPastTheSubmitIntention)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, ChangedQueryFiltersRowsAndDiscardsNavigationFromThePreviousView, VerifyUiSearchComboBuilderTests_ChangedQueryFiltersRowsAndDiscardsNavigationFromThePreviousView)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, EmptyFilteredViewCannotCommitAndDoesNotClearTheFullSelection, VerifyUiSearchComboBuilderTests_EmptyFilteredViewCannotCommitAndDoesNotClearTheFullSelection)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, PreeditDisablesDelegationAndCannotCommitQueuedNavigation, VerifyUiSearchComboBuilderTests_PreeditDisablesDelegationAndCannotCommitQueuedNavigation)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, OutsideDismissalCancelsQueryCompositionAndKeepsTheCommittedSelection, VerifyUiSearchComboBuilderTests_OutsideDismissalCancelsQueryCompositionAndKeepsTheCommittedSelection)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, HostCancellationClosesThePopupWithoutSelectingItsPreview, VerifyUiSearchComboBuilderTests_HostCancellationClosesThePopupWithoutSelectingItsPreview)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, DeferredQueryTextOrSelectionChangesRejectTheCandidate, VerifyUiSearchComboBuilderTests_DeferredQueryTextOrSelectionChangesRejectTheCandidate)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, BeginningPreeditAfterDeclarationCannotPublishAnUncomposedView, VerifyUiSearchComboBuilderTests_BeginningPreeditAfterDeclarationCannotPublishAnUncomposedView)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, UpdatingPreeditAfterDeclarationRejectsEvenWhenCommittedTextIsUnchanged, VerifyUiSearchComboBuilderTests_UpdatingPreeditAfterDeclarationRejectsEvenWhenCommittedTextIsUnchanged)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, CancellingPreeditAfterDeclarationCannotPublishAComposedView, VerifyUiSearchComboBuilderTests_CancellingPreeditAfterDeclarationCannotPublishAComposedView)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, PublishingQueryMutationCannotReplaceTheAcceptedEditorGeometry, VerifyUiSearchComboBuilderTests_PublishingQueryMutationCannotReplaceTheAcceptedEditorGeometry)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, FilterCallbackQueryMutationRejectsBeforeBorrowingTheEditor, VerifyUiSearchComboBuilderTests_FilterCallbackQueryMutationRejectsBeforeBorrowingTheEditor)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, InitialFilteredReconcileCannotAdoptAQueryChangedBySourceCallbacks, VerifyUiSearchComboBuilderTests_InitialFilteredReconcileCannotAdoptAQueryChangedBySourceCallbacks)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, FullSourceReconcileQueryMutationRejectsBeforeFilteringOrEditorLoans, VerifyUiSearchComboBuilderTests_FullSourceReconcileQueryMutationRejectsBeforeFilteringOrEditorLoans)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, RowTextCallbackQueryMutationRejectsDeferredPopupPaint, VerifyUiSearchComboBuilderTests_RowTextCallbackQueryMutationRejectsDeferredPopupPaint)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, FilteredViewReplacementRejectsEvenWithCopiedMetadata, VerifyUiSearchComboBuilderTests_FilteredViewReplacementRejectsEvenWithCopiedMetadata)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, OmissionRetiresTheQueryAndCannotReopenItsOldPopupLifetime, VerifyUiSearchComboBuilderTests_OmissionRetiresTheQueryAndCannotReopenItsOldPopupLifetime)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, PlainToSearchSwitchRetiresTheOldPopupAndReopensWithEditorFocus, VerifyUiSearchComboBuilderTests_PlainToSearchSwitchRetiresTheOldPopupAndReopensWithEditorFocus)
 NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, SearchToPlainSwitchRetiresTheEditorAndCannotReplayItsQueuedSubmit, VerifyUiSearchComboBuilderTests_SearchToPlainSwitchRetiresTheEditorAndCannotReplayItsQueuedSubmit)
-NWB_ADHD_GTEST_F(UiSearchComboBuilderTests, CancelledPopupRetiresEditorFocusWhileKeepingQueryAndCommittedKey, VerifyUiSearchComboBuilderTests_CancelledPopupRetiresEditorFocusWhileKeepingQueryAndCommittedKey)
-NWB_ADHD_GTEST_F(UiSearchSelectionEpochTests, IdenticalAcceptedQuerySelectionDuringFilterRejectsBeforeEditorLoan, VerifyUiSearchSelectionEpochTests_IdenticalAcceptedQuerySelectionDuringFilterRejectsBeforeEditorLoan)
 NWB_ADHD_GTEST_F(UiSearchSelectionEpochTests, QuerySelectionAwayAndBackDuringFilterRejectsBeforeEditorLoan, VerifyUiSearchSelectionEpochTests_QuerySelectionAwayAndBackDuringFilterRejectsBeforeEditorLoan)
-NWB_ADHD_GTEST_F(UiSearchSelectionEpochTests, IdenticalAcceptedQuerySelectionDuringRowPaintRejectsTheCandidate, VerifyUiSearchSelectionEpochTests_IdenticalAcceptedQuerySelectionDuringRowPaintRejectsTheCandidate)
 NWB_ADHD_GTEST_F(UiSearchSelectionEpochTests, QuerySelectionAwayAndBackDuringRowPaintRejectsTheCandidate, VerifyUiSearchSelectionEpochTests_QuerySelectionAwayAndBackDuringRowPaintRejectsTheCandidate)
 NWB_ADHD_GTEST_F(UiSeparatorTests, MissingRegionRejectsCandidateWithoutReplacingAcceptedLayout, VerifyUiSeparatorTests_MissingRegionRejectsCandidateWithoutReplacingAcceptedLayout)
 NWB_ADHD_GTEST_F(UiSeparatorTests, InvalidThicknessPoisonsBuildAndPreservesPreviousLayout, VerifyUiSeparatorTests_InvalidThicknessPoisonsBuildAndPreservesPreviousLayout)

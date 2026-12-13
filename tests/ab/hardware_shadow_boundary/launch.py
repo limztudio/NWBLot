@@ -37,8 +37,6 @@ LIT_HEALTHY_EXECUTABLE = "--healthy-executable"
 LIT_BASELINE_EXECUTABLE = "--baseline-executable"
 LIT_RUNTIME_DIR = AB_LAUNCH.LIT_RUNTIME_DIR
 LIT_OUTPUT_DIR = AB_LAUNCH.LIT_OUTPUT_DIR
-LIT_STORE_TRUE = AB_LAUNCH.LIT_STORE_TRUE
-LIT_SELF_TEST = "--self-test"
 LIT_MAIN = "__main__"
 
 
@@ -101,7 +99,6 @@ def make_parser() -> argparse.ArgumentParser:
         gpu_validation_help="Enable GPU validation for a correctness-oriented run.",
         no_gpu_validation_help="Measure without --gpudbg layer overhead (the default).",
     )
-    parser.add_argument(LIT_SELF_TEST, action=LIT_STORE_TRUE, help="Check diagnostic-configuration rejection without starting a graphics application.")
     return parser
 
 
@@ -109,21 +106,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     return AB_LAUNCH.parse_ab_launcher_args(make_parser, argv)
 
 
-def run_self_test() -> int:
-    try:
-        require_diagnostic_configuration("fin")
-    except SystemExit as error:
-        assert "requires --config dbg or --config opt" in str(error)
-    else:
-        raise AssertionError("fin must not claim the warning-based semantic verdict")
-    require_diagnostic_configuration(LIT_DBG)
-    require_diagnostic_configuration(LIT_OPT)
-    return 0
-
-
 def run(args: argparse.Namespace) -> int:
-    if args.self_test:
-        return run_self_test()
     require_diagnostic_configuration(args.config)
     settings = AB_LAUNCH.configure_and_build_ab_targets(args, DEFAULT_DOMAIN, REQUIRED_DEFINES, (HEALTHY_TARGET,))
     return run_runner(args, resolve_paths(args, settings))

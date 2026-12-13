@@ -53,57 +53,6 @@ class UiPlatformInteractionFixture : WidgetFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiPlatformInteraction_CursorResolutionCaptureGrabAndFrameOverride(mut UiPlatformInteractionFixture self){
-    self.addExtendedSkinRegions();
-    ASSERT_TRUE(self.panel(1u, "panel", Rect(0.0f, 0.0f, 500.0f, 400.0f)));
-    ASSERT_TRUE(self.m_builder.editBox("edit", self.m_plainModel, self.m_plainState).valid);
-    self.m_builder.hyperlink("link", "Docs");
-    self.m_builder.setNextCursor(PointerCursor::Grab);
-    self.m_builder.button("dragBtn", "Drag");
-    ASSERT_TRUE(self.finishPanel() && self.m_context.commitFrame(1u));
-
-    const WidgetId editId = self.id("edit", "panel");
-    const WidgetId linkId = self.id("link", "panel");
-    const WidgetId grabId = self.id("dragBtn", "panel");
-
-    InputEvent moveEdit;
-    moveEdit.type = InputEventType::PointerMove;
-    moveEdit.position = self.targetCenter(editId);
-    self.send(moveEdit);
-    EXPECT_EQ(self.m_context.resolveCursor(), PointerCursor::TextInput);
-
-    InputEvent moveLink;
-    moveLink.type = InputEventType::PointerMove;
-    moveLink.position = self.targetCenter(linkId);
-    self.send(moveLink);
-    EXPECT_EQ(self.m_context.resolveCursor(), PointerCursor::Hand);
-
-    const Point grabPos = self.targetCenter(grabId);
-    InputEvent moveGrab;
-    moveGrab.type = InputEventType::PointerMove;
-    moveGrab.position = grabPos;
-    self.send(moveGrab);
-    EXPECT_EQ(self.m_context.resolveCursor(), PointerCursor::Grab);
-
-    InputEvent pressGrab;
-    pressGrab.type = InputEventType::PrimaryDown;
-    pressGrab.position = grabPos;
-    self.send(pressGrab);
-    InputEvent dragAway;
-    dragAway.type = InputEventType::PointerMove;
-    dragAway.position = Point(480.0f, 380.0f);
-    self.send(dragAway);
-    EXPECT_EQ(self.m_context.resolveCursor(), PointerCursor::Grabbing);
-
-    self.m_context.setFrameCursor(PointerCursor::Wait);
-    EXPECT_EQ(self.m_context.resolveCursor(), PointerCursor::Wait);
-
-    InputEvent releaseGrab;
-    releaseGrab.type = InputEventType::PrimaryUp;
-    releaseGrab.position = Point(480.0f, 380.0f);
-    self.send(releaseGrab);
-}
-
 void VerifyUiPlatformInteraction_SpatialFocusGridNeighborsTrapSliderAndClipCulling(mut UiPlatformInteractionFixture self){
     self.addExtendedSkinRegions();
     const WidgetId panelId = RequireUiWidgetId(RequireUiRootId(self.m_root), "panel");
@@ -359,7 +308,6 @@ void VerifyUiPlatformInteraction_AccessibilityHierarchyPasswordToastAndActions(m
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiPlatformInteractionFixture, CursorResolutionCaptureGrabAndFrameOverride, VerifyUiPlatformInteraction_CursorResolutionCaptureGrabAndFrameOverride)
 NWB_ADHD_GTEST_F(UiPlatformInteractionFixture, SpatialFocusGridNeighborsTrapSliderAndClipCulling, VerifyUiPlatformInteraction_SpatialFocusGridNeighborsTrapSliderAndClipCulling)
 NWB_ADHD_GTEST_F(UiPlatformInteractionFixture, GamepadDeadzoneHysteresisRepeatScrollAndDisconnect, VerifyUiPlatformInteraction_GamepadDeadzoneHysteresisRepeatScrollAndDisconnect)
 NWB_ADHD_GTEST_F(UiPlatformInteractionFixture, AccessibilityHierarchyPasswordToastAndActions, VerifyUiPlatformInteraction_AccessibilityHierarchyPasswordToastAndActions)

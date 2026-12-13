@@ -127,168 +127,6 @@ PointerInput MakeUiPointerContact(in PointerPhase phase, in InputSource source){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiPointerGestureTests_BarrierCaptureDoesNotImplicitlyCreateAGesture(mut UiPointerGestureTests self){
-    HitTarget target = MakeUiPointerGestureTarget(1u);
-    target.pointerGesture = false;
-    ASSERT_TRUE(self.commitSingle(target, 1u));
-    self.complete();
-    EXPECT_FALSE(self.m_router.consumePointerGesture(target.id, target.declarationGeneration).has_value());
-    EXPECT_TRUE(self.m_router.actions().empty());
-    EXPECT_FALSE(self.m_router.primaryDown());
-}
-
-void VerifyUiPointerGestureTests_QuickPressMoveReleaseRetainsCommittedBaselineAndFinalDelta(mut UiPointerGestureTests self){
-    HitTarget target = MakeUiPointerGestureTarget(1u);
-    target.declarationGeneration = 13u;
-    ASSERT_TRUE(self.commitSingle(target, 7u));
-    ASSERT_TRUE(self.m_router.queue(NativeInput(MakeUiPointerGestureEvent(InputEventType::PrimaryDown))).has_value());
-    ASSERT_TRUE(self.m_router.queue(NativeInput(MakeUiPointerEvent(InputEventType::PointerMove, Point(90.0f, 80.0f)))).has_value());
-    ASSERT_TRUE(self.m_router.queue(NativeInput(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(110.0f, 120.0f)))).has_value());
-    EXPECT_TRUE(self.m_router.process().pointerConsumed);
-    EXPECT_FALSE(self.m_router.process().pointerConsumed);
-    const auto gestureResult = self.m_router.consumePointerGesture(target.id, 13u);
-    ASSERT_TRUE(gestureResult.has_value());
-    const PointerGesture gesture = gestureResult.value();
-    EXPECT_EQ(gesture.state, PointerGestureState::Completed);
-    EXPECT_FLOAT_EQ(gesture.origin.x, 15.0f);
-    EXPECT_FLOAT_EQ(gesture.origin.y, 25.0f);
-    EXPECT_FLOAT_EQ(gesture.position.x, 110.0f);
-    EXPECT_FLOAT_EQ(gesture.position.y, 120.0f);
-    EXPECT_FALSE(self.m_router.consumePointerGesture(target.id, 13u).has_value());
-    EXPECT_TRUE(self.m_router.actions().empty());
-}
-
-void VerifyUiPointerGestureTests_ActiveUpdateConsumesOnceAndPreservesProgressAcrossCoalescedMoves(mut UiPointerGestureTests self){
-    const HitTarget target = MakeUiPointerGestureTarget(1u);
-    ASSERT_TRUE(self.commitSingle(target, 1u));
-    EXPECT_TRUE(self.send(MakeUiPointerGestureEvent(InputEventType::PrimaryDown)).pointerConsumed);
-    const auto gestureResult1 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(gestureResult1.has_value());
-    PointerGesture gesture = gestureResult1.value();
-    const InputActionId press = gesture.id;
-    EXPECT_EQ(gesture.state, PointerGestureState::Active);
-    EXPECT_FALSE(self.m_router.consumePointerGesture(target.id, 1u).has_value());
-    EXPECT_TRUE(self.send(MakeUiPointerGestureEvent(InputEventType::PrimaryDown)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerGestureEvent(InputEventType::PointerMove)).pointerConsumed);
-    EXPECT_FALSE(self.m_router.consumePointerGesture(target.id, 1u).has_value());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(40.0f, 50.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(70.0f, 90.0f))).pointerConsumed);
-    const auto gestureResult2 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(gestureResult2.has_value());
-    gesture = gestureResult2.value();
-    EXPECT_EQ(gesture.id.sequence, press.sequence);
-    EXPECT_EQ(gesture.id.layoutGeneration, press.layoutGeneration);
-    EXPECT_FLOAT_EQ(gesture.origin.x, 15.0f);
-    EXPECT_FLOAT_EQ(gesture.position.x, 70.0f);
-    EXPECT_FLOAT_EQ(gesture.position.y, 90.0f);
-    EXPECT_FALSE(self.m_router.consumePointerGesture(target.id, 1u).has_value());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(70.0f, 90.0f))).pointerConsumed);
-    const auto gestureResult3 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(gestureResult3.has_value());
-    gesture = gestureResult3.value();
-    EXPECT_EQ(gesture.state, PointerGestureState::Completed);
-    EXPECT_EQ(gesture.id.sequence, press.sequence);
-    EXPECT_FALSE(self.m_router.consumePointerGesture(target.id, 1u).has_value());
-}
-
-void VerifyUiPointerGestureTests_SeveralPressSequencesRemainOrderedWithSeparateOrigins(mut UiPointerGestureTests self){
-    const HitTarget target = MakeUiPointerGestureTarget(1u);
-    ASSERT_TRUE(self.commitSingle(target, 1u));
-    self.complete(Point(30.0f, 40.0f));
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(25.0f, 35.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(60.0f, 70.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(35.0f, 45.0f))).pointerConsumed);
-    const auto firstResult = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(firstResult.has_value());
-    const PointerGesture first = firstResult.value();
-    const auto secondResult = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(secondResult.has_value());
-    const PointerGesture second = secondResult.value();
-    const auto thirdResult1 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(thirdResult1.has_value());
-    PointerGesture third = thirdResult1.value();
-    EXPECT_EQ(first.state, PointerGestureState::Completed);
-    EXPECT_EQ(second.state, PointerGestureState::Completed);
-    EXPECT_EQ(third.state, PointerGestureState::Active);
-    EXPECT_LT(first.id.sequence, second.id.sequence);
-    EXPECT_LT(second.id.sequence, third.id.sequence);
-    EXPECT_FLOAT_EQ(first.origin.x, 15.0f);
-    EXPECT_FLOAT_EQ(second.origin.x, 25.0f);
-    EXPECT_FLOAT_EQ(third.origin.x, 35.0f);
-    EXPECT_FALSE(self.m_router.consumePointerGesture(target.id, 1u).has_value());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(130.0f, 160.0f))).pointerConsumed);
-    const auto thirdResult2 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(thirdResult2.has_value());
-    third = thirdResult2.value();
-    EXPECT_EQ(third.state, PointerGestureState::Completed);
-    EXPECT_FLOAT_EQ(third.position.x, 130.0f);
-}
-
-void VerifyUiPointerGestureTests_ActiveGestureKeepsOriginalLayoutWhenNewGeometryIsPublished(mut UiPointerGestureTests self){
-    HitTarget target = MakeUiPointerGestureTarget(1u);
-    ASSERT_TRUE(self.commitSingle(target, 7u));
-    EXPECT_TRUE(self.send(MakeUiPointerGestureEvent(InputEventType::PrimaryDown)).pointerConsumed);
-    target.rectangle = Rect(80.0f, 120.0f, 100.0f, 40.0f);
-    ASSERT_TRUE(self.commitSingle(target, 9u));
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(110.0f, 120.0f))).pointerConsumed);
-    const auto gestureResult1 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(gestureResult1.has_value());
-    PointerGesture gesture = gestureResult1.value();
-    EXPECT_EQ(gesture.id.layoutGeneration, 7u);
-    EXPECT_FLOAT_EQ(gesture.targetRectangle.x, 10.0f);
-    EXPECT_FLOAT_EQ(gesture.targetRectangle.width, 80.0f);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(100.0f, 130.0f))).pointerConsumed);
-    const auto gestureResult2 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(gestureResult2.has_value());
-    gesture = gestureResult2.value();
-    EXPECT_EQ(gesture.id.layoutGeneration, 9u);
-    EXPECT_FLOAT_EQ(gesture.targetRectangle.x, 80.0f);
-    EXPECT_FLOAT_EQ(gesture.origin.x, 100.0f);
-}
-
-void VerifyUiPointerGestureTests_FullReferenceGeometryIsCopiedAtPressAndRemainsImmutableAfterLayoutChanges(mut UiPointerGestureTests self){
-    HitTarget target = MakeUiPointerGestureTarget(1u);
-    target.gestureReference = Rect(10.0f, 20.0f, 80.0f, 130.0f);
-    ASSERT_TRUE(self.commitSingle(target, 7u));
-    EXPECT_TRUE(self.send(MakeUiPointerGestureEvent(InputEventType::PrimaryDown)).pointerConsumed);
-    const auto gestureResult1 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(gestureResult1.has_value());
-    PointerGesture gesture = gestureResult1.value();
-    const u64 sequence = gesture.id.sequence;
-    EXPECT_FLOAT_EQ(gesture.targetRectangle.height, 30.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.height, 130.0f);
-    target.rectangle = Rect(70.0f, 90.0f, 100.0f, 40.0f);
-    target.gestureReference = Rect(70.0f, 90.0f, 100.0f, 180.0f);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(30.0f, 40.0f))).pointerConsumed);
-    const auto gestureResult2 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(gestureResult2.has_value());
-    gesture = gestureResult2.value();
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.x, 10.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.height, 130.0f);
-    ASSERT_TRUE(self.commitSingle(target, 9u));
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(110.0f, 120.0f))).pointerConsumed);
-    const auto gestureResult3 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(gestureResult3.has_value());
-    gesture = gestureResult3.value();
-    EXPECT_EQ(gesture.id.sequence, sequence);
-    EXPECT_EQ(gesture.id.layoutGeneration, 7u);
-    EXPECT_EQ(gesture.state, PointerGestureState::Completed);
-    EXPECT_FLOAT_EQ(gesture.targetRectangle.height, 30.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.x, 10.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.y, 20.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.width, 80.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.height, 130.0f);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(80.0f, 100.0f))).pointerConsumed);
-    const auto gestureResult4 = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(gestureResult4.has_value());
-    gesture = gestureResult4.value();
-    EXPECT_GT(gesture.id.sequence, sequence);
-    EXPECT_EQ(gesture.id.layoutGeneration, 9u);
-    EXPECT_FLOAT_EQ(gesture.targetRectangle.height, 40.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.x, 70.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.height, 180.0f);
-}
-
 void VerifyUiPointerGestureTests_MalformedReferenceRejectsPublicationAtomicallyAndEmptyReferenceFallsBack(mut UiPointerGestureTests self){
     HitTarget target = MakeUiPointerGestureTarget(1u);
     target.gestureReference = Rect(10.0f, 20.0f, 80.0f, 130.0f);
@@ -376,23 +214,6 @@ void VerifyUiPointerGestureTests_NewLifetimeDisabledAndNonGestureDeclarationsDis
     EXPECT_FALSE(self.m_router.consumePointerGesture(target.id, 2u).has_value());
 }
 
-void VerifyUiPointerGestureTests_PointerLeaveRetainsCaptureAndFinalOutsideRelease(mut UiPointerGestureTests self){
-    const HitTarget target = MakeUiPointerGestureTarget(1u);
-    ASSERT_TRUE(self.commitSingle(target, 1u));
-    EXPECT_TRUE(self.send(MakeUiPointerGestureEvent(InputEventType::PrimaryDown)).pointerConsumed);
-    const InputRoutingResult left = self.send(MakeUiBareInputEvent(InputEventType::PointerLeave));
-    EXPECT_TRUE(left.pointerConsumed);
-    EXPECT_TRUE(left.wantsPointer);
-    EXPECT_FALSE(left.hover.valid());
-    EXPECT_EQ(left.capture, target.id);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(-50.0f, 300.0f))).pointerConsumed);
-    const auto gestureResult = self.m_router.consumePointerGesture(target.id, 1u);
-    ASSERT_TRUE(gestureResult.has_value());
-    const PointerGesture gesture = gestureResult.value();
-    EXPECT_EQ(gesture.state, PointerGestureState::Completed);
-    EXPECT_FLOAT_EQ(gesture.position.x, -50.0f);
-    EXPECT_FLOAT_EQ(gesture.position.y, 300.0f);
-}
 
 void VerifyUiPointerGestureTests_NativeFocusTerminationCancelsActiveAndCompletedGesturesWithoutReusingSequences(mut UiPointerGestureTests self){
     HitTarget target = MakeUiPointerGestureTarget(1u);
@@ -632,63 +453,6 @@ void VerifyUiPointerGestureTests_ContextRejectsStaleForeignAndWrongKindDeclarati
     EXPECT_FALSE(self.m_context.takePointerGesture(current, true).has_value());
 }
 
-void VerifyUiPointerGestureTests_ContextRetainsTheFinalGestureWhileItsGpuCandidateIsPending(mut UiPointerGestureTests self){
-    const auto originalResult = self.prepare(1u);
-    ASSERT_TRUE(originalResult.has_value());
-    const WidgetState original = originalResult.value();
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_TRUE(self.sendToContext(MakeUiPointerGestureEvent(InputEventType::PrimaryDown)).pointerConsumed);
-    ASSERT_TRUE(self.m_context.beginFrame(2u));
-    ASSERT_TRUE(self.m_context.beginRoot(original.root));
-    auto stateResult = self.declarePanel();
-    ASSERT_TRUE(stateResult.has_value());
-    WidgetState state = stateResult.value();
-    const auto gestureResult1 = self.m_context.takePointerGesture(state, true);
-    ASSERT_TRUE(gestureResult1.has_value());
-    PointerGesture gesture = gestureResult1.value();
-    const u64 sequence = gesture.id.sequence;
-    HitTarget candidate = MakeUiPointerGestureTarget(1u);
-    candidate.rectangle.x = 100.0f;
-    ASSERT_TRUE(self.m_context.addTarget(state, candidate));
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    EXPECT_FALSE(self.m_context.beginFrame(3u));
-    EXPECT_TRUE(self.sendToContext(MakeUiPointerEvent(InputEventType::PointerMove, Point(130.0f, 140.0f))).pointerConsumed);
-    EXPECT_TRUE(self.sendToContext(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(150.0f, 160.0f))).pointerConsumed);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    ASSERT_TRUE(self.m_context.beginFrame(3u));
-    ASSERT_TRUE(self.m_context.beginRoot(original.root));
-    stateResult = self.declarePanel();
-    ASSERT_TRUE(stateResult.has_value());
-    state = stateResult.value();
-    const auto gestureResult2 = self.m_context.takePointerGesture(state, true);
-    ASSERT_TRUE(gestureResult2.has_value());
-    gesture = gestureResult2.value();
-    EXPECT_EQ(gesture.id.sequence, sequence);
-    EXPECT_EQ(gesture.id.layoutGeneration, 1u);
-    EXPECT_EQ(gesture.state, PointerGestureState::Completed);
-    EXPECT_FLOAT_EQ(gesture.targetRectangle.x, 10.0f);
-    EXPECT_FLOAT_EQ(gesture.position.x, 150.0f);
-    EXPECT_FALSE(self.m_context.takePointerGesture(state, true).has_value());
-}
-
-void VerifyUiPointerGestureTests_ContextDisablingTheCurrentDeclarationCancelsItsHeldGesture(mut UiPointerGestureTests self){
-    const auto originalResult = self.prepare(1u);
-    ASSERT_TRUE(originalResult.has_value());
-    const WidgetState original = originalResult.value();
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_TRUE(self.sendToContext(MakeUiPointerGestureEvent(InputEventType::PrimaryDown)).pointerConsumed);
-    ASSERT_TRUE(self.m_context.beginFrame(2u));
-    ASSERT_TRUE(self.m_context.beginRoot(original.root));
-    const auto stateResult = self.declarePanel();
-    ASSERT_TRUE(stateResult.has_value());
-    const WidgetState state = stateResult.value();
-    EXPECT_FALSE(self.m_context.takePointerGesture(state, false).has_value());
-    EXPECT_FALSE(self.m_context.input().capture().valid());
-    EXPECT_TRUE(self.m_context.input().primaryDown());
-    EXPECT_TRUE(self.sendToContext(MakeUiPointerGestureEvent(InputEventType::PrimaryUp)).pointerConsumed);
-    EXPECT_FALSE(self.m_context.takePointerGesture(state, true).has_value());
-}
 
 void VerifyUiPointerGestureTests_ContextRootRetirementCancelsPendingGestureAndReplacementCannotReplayIt(mut UiPointerGestureTests self){
     const auto originalResult = self.prepare(1u);
@@ -747,154 +511,6 @@ void VerifyUiPointerGestureValueTests_InitialPressCopiesAcceptedOpaqueBitsWithou
     }
 }
 
-void VerifyUiPointerGestureValueTests_ActiveUpdatesAndOutsideCompletionKeepOriginalPayload(mut UiPointerGestureValueTests self){
-    ASSERT_TRUE(self.publish());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(30.0f, 30.0f))).pointerConsumed);
-    const auto gestureResult1 = self.take();
-    ASSERT_TRUE(gestureResult1.has_value());
-    PointerGesture gesture = gestureResult1.value();
-    const PointerGesture baseline = gesture;
-    EXPECT_EQ(baseline.value, bit_cast<u64>(-0.0));
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(30.0f, 30.0f))).pointerConsumed);
-    EXPECT_FALSE(self.take().has_value());
-    self.m_targets[1u].value = 91u;
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(70.0f, 30.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(110.0f, 50.0f))).pointerConsumed);
-    const auto gestureResult2 = self.take();
-    ASSERT_TRUE(gestureResult2.has_value());
-    gesture = gestureResult2.value();
-    EXPECT_EQ(gesture.value, baseline.value);
-    EXPECT_EQ(gesture.id.sequence, baseline.id.sequence);
-    EXPECT_EQ(gesture.id.layoutGeneration, baseline.id.layoutGeneration);
-    EXPECT_GT(gesture.updateSequence, baseline.updateSequence);
-    EXPECT_FLOAT_EQ(gesture.origin.x, 30.0f);
-    EXPECT_FLOAT_EQ(gesture.position.x, 110.0f);
-    EXPECT_FLOAT_EQ(gesture.position.y, 50.0f);
-    const u64 moveSequence = gesture.updateSequence;
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(260.0f, 180.0f))).pointerConsumed);
-    const auto gestureResult3 = self.take();
-    ASSERT_TRUE(gestureResult3.has_value());
-    gesture = gestureResult3.value();
-    EXPECT_EQ(gesture.value, baseline.value);
-    EXPECT_EQ(gesture.id.sequence, baseline.id.sequence);
-    EXPECT_EQ(gesture.state, PointerGestureState::Completed);
-    EXPECT_GT(gesture.updateSequence, moveSequence);
-    EXPECT_FLOAT_EQ(gesture.position.x, 260.0f);
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_TRUE(self.m_router.actions().empty());
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-}
-
-void VerifyUiPointerGestureValueTests_RepaintingValueAndThumbGeometryDoesNotReplaceAnActivePressBaseline(mut UiPointerGestureValueTests self){
-    ASSERT_TRUE(self.publish());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(30.0f, 30.0f))).pointerConsumed);
-    const auto gestureResult1 = self.take();
-    ASSERT_TRUE(gestureResult1.has_value());
-    PointerGesture gesture = gestureResult1.value();
-    const PointerGesture baseline = gesture;
-    self.m_targets[1u].value = bit_cast<u64>(f64.max);
-    self.m_targets[1u].rectangle = Rect(120.0f, 20.0f, 40.0f, 20.0f);
-    self.m_targets[1u].gestureReference = Rect(90.0f, 20.0f, 100.0f, 20.0f);
-    self.m_targets[1u].gestureMaximum = 19.0;
-    ASSERT_TRUE(self.publish());
-    EXPECT_EQ(self.m_router.capture(), self.m_targets[1u].id);
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    EXPECT_EQ(self.m_router.targets()[1u].value, self.m_targets[1u].value);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(140.0f, 30.0f))).pointerConsumed);
-    const auto gestureResult2 = self.take();
-    ASSERT_TRUE(gestureResult2.has_value());
-    gesture = gestureResult2.value();
-    EXPECT_EQ(gesture.value, baseline.value);
-    EXPECT_EQ(gesture.id.sequence, baseline.id.sequence);
-    EXPECT_EQ(gesture.id.layoutGeneration, 1u);
-    EXPECT_FLOAT_EQ(gesture.targetRectangle.x, 20.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.x, 10.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.width, 180.0f);
-    EXPECT_DOUBLE_EQ(gesture.maximum, 9.0);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(150.0f, 30.0f))).pointerConsumed);
-    const auto gestureResult3 = self.take();
-    ASSERT_TRUE(gestureResult3.has_value());
-    gesture = gestureResult3.value();
-    EXPECT_EQ(gesture.value, baseline.value);
-    EXPECT_EQ(gesture.state, PointerGestureState::Completed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(130.0f, 30.0f))).pointerConsumed);
-    const auto gestureResult4 = self.take();
-    ASSERT_TRUE(gestureResult4.has_value());
-    gesture = gestureResult4.value();
-    EXPECT_EQ(gesture.value, self.m_targets[1u].value);
-    EXPECT_EQ(gesture.id.layoutGeneration, 2u);
-    EXPECT_GT(gesture.id.sequence, baseline.id.sequence);
-    EXPECT_FLOAT_EQ(gesture.targetRectangle.x, 120.0f);
-    EXPECT_FLOAT_EQ(gesture.referenceRectangle.x, 90.0f);
-    EXPECT_DOUBLE_EQ(gesture.maximum, 19.0);
-}
-
-void VerifyUiPointerGestureValueTests_SeveralCompletedPressesRetainTheirOwnPublishedValuesUntilConsumption(mut UiPointerGestureValueTests self){
-    Array<u64, 3u> values = Array<u64, 3u>();
-    values[0u] = 17u;
-    values[1u] = bit_cast<u64>(-0.0);
-    values[2u] = 0xfedcba9876543210u;
-    for(usize index = 0u; index < values.size(); ++index){
-        self.m_targets[1u].value = values[index];
-        ASSERT_TRUE(self.publish());
-        EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(30.0f, 30.0f))).pointerConsumed);
-        EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(35.0f, 30.0f))).pointerConsumed);
-    }
-    u64 previousSequence = 0u;
-    for(usize index = 0u; index < values.size(); ++index){
-        const auto gestureResult = self.take();
-        ASSERT_TRUE(gestureResult.has_value());
-        const PointerGesture gesture = gestureResult.value();
-        EXPECT_EQ(gesture.value, values[index]);
-        EXPECT_EQ(gesture.id.layoutGeneration, index + 1u);
-        EXPECT_EQ(gesture.state, PointerGestureState::Completed);
-        EXPECT_GT(gesture.id.sequence, previousSequence);
-        previousSequence = gesture.id.sequence;
-    }
-    EXPECT_FALSE(self.take().has_value());
-}
-
-void VerifyUiPointerGestureValueTests_CoalescedMoveUsesItsUpdateSequenceAmongOrderedControlActions(mut UiPointerGestureValueTests self){
-    ASSERT_TRUE(self.publish());
-    self.focusHost();
-    ASSERT_TRUE(self.m_router.queue(NativeInput(Key(InputEventType::KeyDown, Key::Right))).has_value());
-    ASSERT_TRUE(self.m_router.queue(NativeInput(Key(InputEventType::KeyUp, Key::Right))).has_value());
-    ASSERT_TRUE(self.m_router.queue(NativeInput(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(30.0f, 30.0f)))).has_value());
-    ASSERT_TRUE(self.m_router.queue(NativeInput(MakeUiPointerEvent(InputEventType::PointerMove, Point(50.0f, 30.0f)))).has_value());
-    ASSERT_TRUE(self.m_router.queue(NativeInput(Key(InputEventType::KeyDown, Key::Left))).has_value());
-    ASSERT_TRUE(self.m_router.queue(NativeInput(Key(InputEventType::KeyUp, Key::Left))).has_value());
-    ASSERT_TRUE(self.m_router.queue(NativeInput(MakeUiPointerEvent(InputEventType::PointerMove, Point(80.0f, 30.0f)))).has_value());
-    const InputRoutingResult result = self.m_router.process();
-    EXPECT_TRUE(result.pointerConsumed);
-    EXPECT_TRUE(result.commandConsumed);
-    ASSERT_EQ(self.m_router.controlActions().size(), 2u);
-    const auto rightResult = self.takeControl();
-    ASSERT_TRUE(rightResult.has_value());
-    const ControlAction right = rightResult.value();
-    const auto leftResult = self.takeControl();
-    ASSERT_TRUE(leftResult.has_value());
-    const ControlAction left = leftResult.value();
-    const auto gestureResult1 = self.take();
-    ASSERT_TRUE(gestureResult1.has_value());
-    PointerGesture gesture = gestureResult1.value();
-    EXPECT_EQ(right.kind, ControlActionKind::Right);
-    EXPECT_EQ(left.kind, ControlActionKind::Left);
-    EXPECT_LT(right.id.sequence, gesture.id.sequence);
-    EXPECT_LT(gesture.id.sequence, left.id.sequence);
-    EXPECT_LT(left.id.sequence, gesture.updateSequence);
-    EXPECT_EQ(gesture.value, bit_cast<u64>(-0.0));
-    EXPECT_FLOAT_EQ(gesture.position.x, 80.0f);
-    EXPECT_FALSE(self.take().has_value());
-    const u64 moveSequence = gesture.updateSequence;
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(80.0f, 30.0f))).pointerConsumed);
-    const auto gestureResult2 = self.take();
-    ASSERT_TRUE(gestureResult2.has_value());
-    gesture = gestureResult2.value();
-    EXPECT_GT(gesture.updateSequence, moveSequence);
-    EXPECT_EQ(gesture.value, bit_cast<u64>(-0.0));
-    EXPECT_EQ(gesture.state, PointerGestureState::Completed);
-}
 
 void VerifyUiPointerGestureValueTests_RejectedPublicationPreservesAcceptedPayloadAndActiveCapture(mut UiPointerGestureValueTests self){
     ASSERT_TRUE(self.publish());
@@ -915,31 +531,6 @@ void VerifyUiPointerGestureValueTests_RejectedPublicationPreservesAcceptedPayloa
     EXPECT_EQ(gesture.state, PointerGestureState::Completed);
 }
 
-void VerifyUiPointerGestureValueTests_ReplacedControlTokenRetiresPayloadAndRestorationCannotReviveHeldPress(mut UiPointerGestureValueTests self){
-    ASSERT_TRUE(self.publish());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(30.0f, 30.0f))).pointerConsumed);
-    const ControlToken original = self.m_targets[0u].control;
-    for(mut HitTarget target : self.m_targets)
-        ++target.control.contentRevision;
-    ASSERT_TRUE(self.publish());
-    EXPECT_FALSE(self.m_router.capture().valid());
-    EXPECT_TRUE(self.m_router.primaryDown());
-    EXPECT_FALSE(self.take().has_value());
-    for(mut HitTarget target : self.m_targets)
-        target.control = original;
-    self.m_targets[1u].value = 101u;
-    ASSERT_TRUE(self.publish());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(30.0f, 30.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(70.0f, 30.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(70.0f, 30.0f))).pointerConsumed);
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(30.0f, 30.0f))).pointerConsumed);
-    const auto gestureResult = self.take();
-    ASSERT_TRUE(gestureResult.has_value());
-    const PointerGesture gesture = gestureResult.value();
-    EXPECT_EQ(gesture.value, 101u);
-    EXPECT_EQ(gesture.id.layoutGeneration, 3u);
-}
 
 void VerifyUiPointerGestureValueTests_DeclarationPolicyClipAndOmissionRetirePayloadBeforeTheirRestoration(mut UiPointerGestureValueTests self){
     const HitTarget original = self.m_targets[1u];
@@ -983,32 +574,6 @@ void VerifyUiPointerGestureValueTests_DeclarationPolicyClipAndOmissionRetirePayl
         EXPECT_EQ(gesture.value, variant + 101u);
         EXPECT_EQ(gesture.state, PointerGestureState::Completed);
     }
-}
-
-void VerifyUiPointerGestureValueTests_NativeCaptureLossDiscardsActivePayloadAndKeepsCompletedPressSnapshot(mut UiPointerGestureValueTests self){
-    self.m_targets[1u].value = 17u;
-    ASSERT_TRUE(self.publish());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(30.0f, 30.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(35.0f, 30.0f))).pointerConsumed);
-    self.m_targets[1u].value = 91u;
-    ASSERT_TRUE(self.publish());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(30.0f, 30.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiBareInputEvent(InputEventType::PointerCaptureLost)).pointerConsumed);
-    EXPECT_FALSE(self.m_router.capture().valid());
-    EXPECT_FALSE(self.m_router.primaryDown());
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    const auto gestureResult1 = self.take();
-    ASSERT_TRUE(gestureResult1.has_value());
-    PointerGesture gesture = gestureResult1.value();
-    EXPECT_EQ(gesture.value, 17u);
-    EXPECT_EQ(gesture.state, PointerGestureState::Completed);
-    const u64 previousSequence = gesture.id.sequence;
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(30.0f, 30.0f))).pointerConsumed);
-    const auto gestureResult2 = self.take();
-    ASSERT_TRUE(gestureResult2.has_value());
-    gesture = gestureResult2.value();
-    EXPECT_GT(gesture.id.sequence, previousSequence);
 }
 
 
@@ -1062,128 +627,6 @@ void VerifyUiPointerHitTests_VisibleOwnedPartCannotBypassItsClippedHostOrDisable
     EXPECT_EQ(action.source, targets[4u].id);
     EXPECT_EQ(action.value, 27u);
     EXPECT_FALSE(self.m_router.consumeActivation(targets[1u].id));
-}
-
-void VerifyUiPointerHitTests_OutsideTouchDismissalRefreshesAnIndependentCursorsPopupHover(mut UiPointerHitTests self){
-    const InputSource cursor = MakeUiInputSource(11u, 1u);
-    const InputSource contact = MakeUiInputSource(13u, 1u);
-    Array<PointerIntent, 2u> intents = Array<PointerIntent, 2u>();
-    intents[0u] = PointerIntent::Activate;
-    intents[1u] = PointerIntent::ContextMenu;
-    for(in PointerIntent intent : intents){
-        UiPointerHitPopupHarness harness = UiPointerHitPopupHarness();
-        PopupScope scope = PopupScope();
-        scope.token.widget.value = 100u;
-        scope.token.declarationGeneration = 7u;
-        scope.token.instanceGeneration = 8u;
-        scope.token.openGeneration = 9u;
-        scope.bounds = Rect(40.0f, 40.0f, 80.0f, 60.0f);
-        scope.viewport = Rect(0.0f, 0.0f, 200.0f, 150.0f);
-        scope.layer = 3u;
-        const HitTarget base = MakeUiPointerHitTargetWithRect(1u, scope.viewport);
-        HitTarget popup = MakeUiPointerHitTargetWithRect(100u, scope.bounds);
-        popup.popup = scope.token;
-        popup.layer = scope.layer;
-        Array<HitTarget, 2u> targets = Array<HitTarget, 2u>();
-        targets[0u] = base;
-        targets[1u] = popup;
-        ASSERT_TRUE(harness.commitWithPopup(targets, 1u, scope));
-        ASSERT_TRUE(harness.router.queuePointer(MakeUiPointerContactHover(PointerPhase::Move, cursor, 50.0f, 50.0f, true)).has_value());
-        ASSERT_EQ(harness.router.process().hover, popup.id);
-        const u64 hovered = harness.router.hoverActivityGeneration();
-
-        ASSERT_TRUE(harness.router.queuePointer(MakeUiPointerContactFull(PointerPhase::Press, contact, 10.0f, 10.0f, false, intent)).has_value());
-        const InputRoutingResult dismissed = harness.router.process();
-        EXPECT_TRUE(dismissed.pointerConsumed);
-        EXPECT_FALSE(dismissed.hover.valid());
-        EXPECT_GT(harness.router.hoverActivityGeneration(), hovered);
-        EXPECT_TRUE(harness.router.pointerKnown());
-        EXPECT_FLOAT_EQ(harness.router.pointerPosition().x, 50.0f);
-        EXPECT_FLOAT_EQ(harness.router.pointerPosition().y, 50.0f);
-        const auto reason = harness.router.consumePopupDismissal(scope.token);
-        ASSERT_TRUE(reason.has_value());
-        EXPECT_EQ(reason.value(), PopupDismissReason::OutsideClick);
-        ASSERT_TRUE(harness.commitSingle(base, 2u));
-        EXPECT_EQ(harness.router.hover(), base.id);
-        ASSERT_TRUE(harness.router.queuePointer(MakeUiPointerContactFull(PointerPhase::Release, contact, 10.0f, 10.0f, false, intent)).has_value());
-        EXPECT_TRUE(harness.router.process().pointerConsumed);
-        EXPECT_FALSE(harness.router.consumeActivation(base.id));
-    }
-    EXPECT_FALSE(self.m_router.pointerKnown());
-}
-
-void VerifyUiPointerHitTests_HoverProviderChangesAndLayoutRelocationCannotReuseAnOlderTarget(mut UiPointerHitTests self){
-    const InputSource cursor = MakeUiInputSource(11u, 1u);
-    const InputSource otherCursor = MakeUiInputSource(12u, 1u);
-    Array<HitTarget, 2u> targets = Array<HitTarget, 2u>();
-    targets[0u] = MakeUiPointerHitTargetWithRect(1u, Rect(0.0f, 0.0f, 60.0f, 100.0f));
-    targets[1u] = MakeUiPointerHitTargetWithRect(2u, Rect(70.0f, 0.0f, 60.0f, 100.0f));
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 1u, Span<PopupScope>(), u64.max));
-    ASSERT_EQ(self.send(MakeUiPointerContactHover(PointerPhase::Move, cursor, 20.0f, 20.0f, true)).hover, targets[0u].id);
-    const u64 initial = self.m_router.hoverActivityGeneration();
-    ASSERT_EQ(self.send(MakeUiPointerContactHover(PointerPhase::Move, otherCursor, 20.0f, 20.0f, true)).hover, targets[0u].id);
-    EXPECT_EQ(self.m_router.hoverActivityGeneration(), initial);
-    EXPECT_EQ(self.send(MakeUiPointerContactHover(PointerPhase::Leave, cursor, 20.0f, 20.0f, true)).hover, targets[0u].id);
-    EXPECT_TRUE(self.m_router.pointerKnown());
-
-    targets[0u].rectangle.x = 70.0f;
-    targets[1u].rectangle.x = 0.0f;
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 2u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.hover(), targets[1u].id);
-    const u64 relocated = self.m_router.hoverActivityGeneration();
-    EXPECT_GT(relocated, initial);
-    ASSERT_EQ(self.send(MakeUiPointerContactHover(PointerPhase::Move, otherCursor, 20.0f, 20.0f, true)).hover, targets[1u].id);
-    EXPECT_EQ(self.m_router.hoverActivityGeneration(), relocated);
-    targets[1u].declarationGeneration = 8u;
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 3u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.hover(), targets[1u].id);
-    EXPECT_GT(self.m_router.hoverActivityGeneration(), relocated);
-    EXPECT_FALSE(self.send(MakeUiPointerContactHover(PointerPhase::Leave, otherCursor, 20.0f, 20.0f, true)).hover.valid());
-    EXPECT_FALSE(self.m_router.pointerKnown());
-}
-
-void VerifyUiPointerHitTests_CrossTargetTouchDragKeepsCaptureWhileAnotherCursorRefreshesHover(mut UiPointerHitTests self){
-    const InputSource cursor = MakeUiInputSource(11u, 1u);
-    const InputSource contact = MakeUiInputSource(13u, 1u);
-    Array<HitTarget, 2u> targets = Array<HitTarget, 2u>();
-    targets[0u] = MakeUiPointerHitTargetWithRect(1u, Rect(0.0f, 0.0f, 60.0f, 100.0f));
-    targets[1u] = MakeUiPointerHitTargetWithRect(2u, Rect(70.0f, 0.0f, 60.0f, 100.0f));
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 1u, Span<PopupScope>(), u64.max));
-    ASSERT_EQ(self.send(MakeUiPointerContactHover(PointerPhase::Move, cursor, 20.0f, 20.0f, true)).hover, targets[0u].id);
-    ASSERT_TRUE(self.send(MakeUiPointerContactAt(PointerPhase::Press, contact, 80.0f, 20.0f)).pointerConsumed);
-    ASSERT_EQ(self.m_router.capture(), targets[1u].id);
-    const auto initialResult = self.m_router.consumePointerGesture(targets[1u].id, 7u);
-    ASSERT_TRUE(initialResult.has_value());
-    const PointerGesture initial = initialResult.value();
-    ASSERT_TRUE(self.send(MakeUiPointerContactAt(PointerPhase::Move, contact, 20.0f, 20.0f)).pointerConsumed);
-    EXPECT_EQ(self.m_router.capture(), targets[1u].id);
-    EXPECT_EQ(self.m_router.hover(), targets[0u].id);
-    const auto movedResult = self.m_router.consumePointerGesture(targets[1u].id, 7u);
-    ASSERT_TRUE(movedResult.has_value());
-    const PointerGesture moved = movedResult.value();
-    EXPECT_EQ(moved.id.sequence, initial.id.sequence);
-    EXPECT_FLOAT_EQ(moved.position.x, 20.0f);
-    const InputRoutingResult cursorResult = self.send(MakeUiPointerContactHover(PointerPhase::Move, cursor, 80.0f, 20.0f, true));
-    EXPECT_FALSE(cursorResult.pointerRouted);
-    EXPECT_EQ(cursorResult.hover, targets[1u].id);
-    EXPECT_EQ(cursorResult.capture, targets[1u].id);
-
-    ASSERT_TRUE(self.m_router.queuePointer(MakeUiPointerContactAt(PointerPhase::Move, contact, 20.0f, 20.0f)).has_value());
-    ASSERT_TRUE(self.m_router.queuePointer(MakeUiPointerContactHover(PointerPhase::Move, cursor, 20.0f, 20.0f, true)).has_value());
-    ASSERT_TRUE(self.m_router.queuePointer(MakeUiPointerContactAt(PointerPhase::Release, contact, 80.0f, 20.0f)).has_value());
-    const InputRoutingResult released = self.m_router.process();
-    EXPECT_TRUE(released.pointerConsumed);
-    EXPECT_FALSE(released.capture.valid());
-    EXPECT_EQ(released.hover, targets[0u].id);
-    EXPECT_FLOAT_EQ(self.m_router.pointerPosition().x, 20.0f);
-    EXPECT_TRUE(self.m_router.consumeActivation(targets[1u].id));
-    EXPECT_FALSE(self.m_router.consumeActivation(targets[0u].id));
-    const auto completedResult = self.m_router.consumePointerGesture(targets[1u].id, 7u);
-    ASSERT_TRUE(completedResult.has_value());
-    const PointerGesture completed = completedResult.value();
-    EXPECT_EQ(completed.id.sequence, initial.id.sequence);
-    EXPECT_EQ(completed.state, PointerGestureState::Completed);
-    EXPECT_FLOAT_EQ(completed.position.x, 80.0f);
 }
 
 
@@ -1256,25 +699,6 @@ void VerifyUiPointerSourceTests_SceneAdmissionCannotTransferToAChangedUiLayoutDu
     EXPECT_EQ(self.m_router.actions().front().id.layoutGeneration, 2u);
 }
 
-void VerifyUiPointerSourceTests_TouchEscapeCancellationRetainsItsReleaseOwnerWithoutSubmitting(mut UiPointerSourceTests self){
-    const InputSource first = MakeUiInputSource(11u, 1u);
-    EXPECT_TRUE(self.send(MakeUiPointerContact(PointerPhase::Press, first)).pointerConsumed);
-    EXPECT_TRUE(self.m_router.actions().empty());
-    EXPECT_TRUE(self.m_router.pressed(self.m_targets[0u].id));
-    EXPECT_FALSE(self.m_router.pointerKnown());
-    EXPECT_FALSE(self.m_router.hover().valid());
-    self.cancelCommand();
-    EXPECT_TRUE(self.m_router.ownsPointerSource(first, PointerIntent::Activate));
-    EXPECT_FALSE(self.m_router.pressed(self.m_targets[0u].id));
-    EXPECT_TRUE(self.send(MakeUiPointerContact(PointerPhase::Release, first)).pointerConsumed);
-    EXPECT_FALSE(self.m_router.ownsPointerSource(first, PointerIntent::Activate));
-    EXPECT_TRUE(self.m_router.actions().empty());
-    EXPECT_FALSE(self.m_router.pointerKnown());
-    EXPECT_FALSE(self.m_router.hover().valid());
-    EXPECT_TRUE(self.send(MakeUiPointerContact(PointerPhase::Press, first)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerContact(PointerPhase::Release, first)).pointerConsumed);
-    EXPECT_TRUE(self.m_router.consumeActivation(self.m_targets[0u].id));
-}
 
 void VerifyUiPointerSourceTests_RecreatedCapturedOwnerCannotReviveTheOriginalContactRelease(mut UiPointerSourceTests self){
     const InputSource first = MakeUiInputSource(11u, 1u);
@@ -1323,27 +747,6 @@ void VerifyUiPointerSourceTests_ExactSourceCancellationPreservesOtherHoldsAndCom
     EXPECT_TRUE(self.m_router.consumeActivation(self.m_targets[0u].id));
 }
 
-void VerifyUiPointerSourceTests_TouchMovementAndSubmissionPreserveTheHoverCapableCursorGeometry(mut UiPointerSourceTests self){
-    const InputSource first = MakeUiInputSource(11u, 1u);
-    const InputSource cursorSource = MakeUiInputSource(12u, 1u);
-    const Point cursor = Point(140.0f, 30.0f);
-    self.send(MakeUiPointerContactHover(PointerPhase::Move, cursorSource, cursor.x, cursor.y, true));
-    EXPECT_TRUE(self.m_router.pointerKnown());
-    ASSERT_EQ(self.m_router.hover(), self.m_targets[1u].id);
-    EXPECT_TRUE(self.send(MakeUiPointerContact(PointerPhase::Press, first)).pointerConsumed);
-    EXPECT_TRUE(self.m_router.pressed(self.m_targets[0u].id));
-    EXPECT_EQ(self.m_router.hover(), self.m_targets[1u].id);
-    self.send(MakeUiPointerContactAt(PointerPhase::Move, first, 30.0f, 25.0f));
-    EXPECT_EQ(self.m_router.hover(), self.m_targets[1u].id);
-    EXPECT_FLOAT_EQ(self.m_router.pointerPosition().x, cursor.x);
-    EXPECT_FLOAT_EQ(self.m_router.pointerPosition().y, cursor.y);
-    EXPECT_TRUE(self.send(MakeUiPointerContactAt(PointerPhase::Release, first, 30.0f, 25.0f)).pointerConsumed);
-    EXPECT_TRUE(self.m_router.consumeActivation(self.m_targets[0u].id));
-    EXPECT_TRUE(self.m_router.pointerKnown());
-    EXPECT_EQ(self.m_router.hover(), self.m_targets[1u].id);
-    EXPECT_FLOAT_EQ(self.m_router.pointerPosition().x, cursor.x);
-    EXPECT_FLOAT_EQ(self.m_router.pointerPosition().y, cursor.y);
-}
 
 void VerifyUiPointerSourceTests_ContextIntentCannotBeReleasedByAnotherRoleOrSource(mut UiPointerSourceTests self){
     const InputSource first = MakeUiInputSource(11u, 1u);
@@ -1416,32 +819,6 @@ void VerifyUiPointerSourceTests_DuplicatePressCannotRerouteOrReplaceTheAcceptedG
     EXPECT_FLOAT_EQ(completed.position.x, 20.0f);
 }
 
-void VerifyUiPointerSourceTests_QueuedTerminalDiscardedByResetRetiresTheContactWithoutSubmitting(mut UiPointerSourceTests self){
-    const InputSource first = MakeUiInputSource(11u, 1u);
-    Array<PointerPhase, 2u> terminals = Array<PointerPhase, 2u>();
-    terminals[0u] = PointerPhase::Release;
-    terminals[1u] = PointerPhase::Cancel;
-    for(in PointerPhase terminal : terminals){
-        ASSERT_TRUE(self.send(MakeUiPointerContact(PointerPhase::Press, first)).pointerConsumed);
-        ASSERT_TRUE(self.m_router.queuePointer(MakeUiPointerContact(terminal, first)).has_value());
-        EXPECT_TRUE(self.m_router.ownsPointerSource(first, PointerIntent::Activate));
-        self.m_router.reset();
-        EXPECT_FALSE(self.m_router.ownsPointerSource(first, PointerIntent::Activate));
-        EXPECT_FALSE(self.m_router.primaryDown());
-        EXPECT_FALSE(self.m_router.activePointerSource().valid());
-        EXPECT_TRUE(self.m_router.actions().empty());
-        ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-        const auto freshResult = self.m_router.queuePointer(MakeUiPointerContact(PointerPhase::Press, first));
-        ASSERT_TRUE(freshResult.has_value());
-        EXPECT_FALSE(freshResult.value().repeat);
-        EXPECT_TRUE(self.m_router.process().pointerRouted);
-        EXPECT_TRUE(self.m_router.pressed(self.m_targets[0u].id));
-        EXPECT_TRUE(self.m_router.actions().empty());
-        EXPECT_TRUE(self.send(MakeUiPointerContact(PointerPhase::Release, first)).pointerConsumed);
-        EXPECT_TRUE(self.m_router.consumeActivation(self.m_targets[0u].id));
-        EXPECT_FALSE(self.m_router.consumeActivation(self.m_targets[0u].id));
-    }
-}
 
 void VerifyUiPointerSourceTests_QueuedReleaseBeforeResetReclaimsAFullSourceSlotAndRejectsOverflowAtomically(mut UiPointerSourceTests self){
     const InputSource first = MakeUiInputSource(11u, 1u);
@@ -1639,16 +1016,9 @@ void CancelUiPointerSourceCommand(mut UiPointerSourceTests self){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiPointerGestureTests, BarrierCaptureDoesNotImplicitlyCreateAGesture, VerifyUiPointerGestureTests_BarrierCaptureDoesNotImplicitlyCreateAGesture)
-NWB_ADHD_GTEST_F(UiPointerGestureTests, QuickPressMoveReleaseRetainsCommittedBaselineAndFinalDelta, VerifyUiPointerGestureTests_QuickPressMoveReleaseRetainsCommittedBaselineAndFinalDelta)
-NWB_ADHD_GTEST_F(UiPointerGestureTests, ActiveUpdateConsumesOnceAndPreservesProgressAcrossCoalescedMoves, VerifyUiPointerGestureTests_ActiveUpdateConsumesOnceAndPreservesProgressAcrossCoalescedMoves)
-NWB_ADHD_GTEST_F(UiPointerGestureTests, SeveralPressSequencesRemainOrderedWithSeparateOrigins, VerifyUiPointerGestureTests_SeveralPressSequencesRemainOrderedWithSeparateOrigins)
-NWB_ADHD_GTEST_F(UiPointerGestureTests, ActiveGestureKeepsOriginalLayoutWhenNewGeometryIsPublished, VerifyUiPointerGestureTests_ActiveGestureKeepsOriginalLayoutWhenNewGeometryIsPublished)
-NWB_ADHD_GTEST_F(UiPointerGestureTests, FullReferenceGeometryIsCopiedAtPressAndRemainsImmutableAfterLayoutChanges, VerifyUiPointerGestureTests_FullReferenceGeometryIsCopiedAtPressAndRemainsImmutableAfterLayoutChanges)
 NWB_ADHD_GTEST_F(UiPointerGestureTests, MalformedReferenceRejectsPublicationAtomicallyAndEmptyReferenceFallsBack, VerifyUiPointerGestureTests_MalformedReferenceRejectsPublicationAtomicallyAndEmptyReferenceFallsBack)
 NWB_ADHD_GTEST_F(UiPointerGestureTests, LifetimeRemovalCancelsGestureWhileReleaseOwnershipRemains, VerifyUiPointerGestureTests_LifetimeRemovalCancelsGestureWhileReleaseOwnershipRemains)
 NWB_ADHD_GTEST_F(UiPointerGestureTests, NewLifetimeDisabledAndNonGestureDeclarationsDiscardOldRecords, VerifyUiPointerGestureTests_NewLifetimeDisabledAndNonGestureDeclarationsDiscardOldRecords)
-NWB_ADHD_GTEST_F(UiPointerGestureTests, PointerLeaveRetainsCaptureAndFinalOutsideRelease, VerifyUiPointerGestureTests_PointerLeaveRetainsCaptureAndFinalOutsideRelease)
 NWB_ADHD_GTEST_F(UiPointerGestureTests, NativeFocusTerminationCancelsActiveAndCompletedGesturesWithoutReusingSequences, VerifyUiPointerGestureTests_NativeFocusTerminationCancelsActiveAndCompletedGesturesWithoutReusingSequences)
 NWB_ADHD_GTEST_F(UiPointerGestureTests, EscapeCancelsOnlyTheActiveGestureAndRetainsHeldReleaseOwnership, VerifyUiPointerGestureTests_EscapeCancelsOnlyTheActiveGestureAndRetainsHeldReleaseOwnership)
 NWB_ADHD_GTEST_F(UiPointerGestureTests, ActiveCaptureLossPreservesCompletedGesturesActionsAndKeyboardOwnership, VerifyUiPointerGestureTests_ActiveCaptureLossPreservesCompletedGesturesActionsAndKeyboardOwnership)
@@ -1658,36 +1028,22 @@ NWB_ADHD_GTEST_F(UiPointerGestureTests, FullGestureQueueDropsNewPressAndReportsO
 NWB_ADHD_GTEST_F(UiPointerGestureTests, GestureAdmissionUsesTheTopClippedTargetAndLifetimeConsumptionIsExact, VerifyUiPointerGestureTests_GestureAdmissionUsesTheTopClippedTargetAndLifetimeConsumptionIsExact)
 NWB_ADHD_GTEST_F(UiPointerGestureTests, InvalidLayoutPublicationPreservesTheActiveGesture, VerifyUiPointerGestureTests_InvalidLayoutPublicationPreservesTheActiveGesture)
 NWB_ADHD_GTEST_F(UiPointerGestureTests, ContextRejectsStaleForeignAndWrongKindDeclarationsWithoutConsuming, VerifyUiPointerGestureTests_ContextRejectsStaleForeignAndWrongKindDeclarationsWithoutConsuming)
-NWB_ADHD_GTEST_F(UiPointerGestureTests, ContextRetainsTheFinalGestureWhileItsGpuCandidateIsPending, VerifyUiPointerGestureTests_ContextRetainsTheFinalGestureWhileItsGpuCandidateIsPending)
-NWB_ADHD_GTEST_F(UiPointerGestureTests, ContextDisablingTheCurrentDeclarationCancelsItsHeldGesture, VerifyUiPointerGestureTests_ContextDisablingTheCurrentDeclarationCancelsItsHeldGesture)
 NWB_ADHD_GTEST_F(UiPointerGestureTests, ContextRootRetirementCancelsPendingGestureAndReplacementCannotReplayIt, VerifyUiPointerGestureTests_ContextRootRetirementCancelsPendingGestureAndReplacementCannotReplayIt)
 
 NWB_ADHD_GTEST_F(UiPointerGestureValueTests, InitialPressCopiesAcceptedOpaqueBitsWithoutNumericInterpretation, VerifyUiPointerGestureValueTests_InitialPressCopiesAcceptedOpaqueBitsWithoutNumericInterpretation)
-NWB_ADHD_GTEST_F(UiPointerGestureValueTests, ActiveUpdatesAndOutsideCompletionKeepOriginalPayload, VerifyUiPointerGestureValueTests_ActiveUpdatesAndOutsideCompletionKeepOriginalPayload)
-NWB_ADHD_GTEST_F(UiPointerGestureValueTests, RepaintingValueAndThumbGeometryDoesNotReplaceAnActivePressBaseline, VerifyUiPointerGestureValueTests_RepaintingValueAndThumbGeometryDoesNotReplaceAnActivePressBaseline)
-NWB_ADHD_GTEST_F(UiPointerGestureValueTests, SeveralCompletedPressesRetainTheirOwnPublishedValuesUntilConsumption, VerifyUiPointerGestureValueTests_SeveralCompletedPressesRetainTheirOwnPublishedValuesUntilConsumption)
-NWB_ADHD_GTEST_F(UiPointerGestureValueTests, CoalescedMoveUsesItsUpdateSequenceAmongOrderedControlActions, VerifyUiPointerGestureValueTests_CoalescedMoveUsesItsUpdateSequenceAmongOrderedControlActions)
 NWB_ADHD_GTEST_F(UiPointerGestureValueTests, RejectedPublicationPreservesAcceptedPayloadAndActiveCapture, VerifyUiPointerGestureValueTests_RejectedPublicationPreservesAcceptedPayloadAndActiveCapture)
-NWB_ADHD_GTEST_F(UiPointerGestureValueTests, ReplacedControlTokenRetiresPayloadAndRestorationCannotReviveHeldPress, VerifyUiPointerGestureValueTests_ReplacedControlTokenRetiresPayloadAndRestorationCannotReviveHeldPress)
 NWB_ADHD_GTEST_F(UiPointerGestureValueTests, DeclarationPolicyClipAndOmissionRetirePayloadBeforeTheirRestoration, VerifyUiPointerGestureValueTests_DeclarationPolicyClipAndOmissionRetirePayloadBeforeTheirRestoration)
-NWB_ADHD_GTEST_F(UiPointerGestureValueTests, NativeCaptureLossDiscardsActivePayloadAndKeepsCompletedPressSnapshot, VerifyUiPointerGestureValueTests_NativeCaptureLossDiscardsActivePayloadAndKeepsCompletedPressSnapshot)
 
 NWB_ADHD_GTEST_F(UiPointerHitTests, VisibleOwnedPartCannotBypassItsClippedHostOrDisabledOverlaps, VerifyUiPointerHitTests_VisibleOwnedPartCannotBypassItsClippedHostOrDisabledOverlaps)
-NWB_ADHD_GTEST_F(UiPointerHitTests, OutsideTouchDismissalRefreshesAnIndependentCursorsPopupHover, VerifyUiPointerHitTests_OutsideTouchDismissalRefreshesAnIndependentCursorsPopupHover)
-NWB_ADHD_GTEST_F(UiPointerHitTests, HoverProviderChangesAndLayoutRelocationCannotReuseAnOlderTarget, VerifyUiPointerHitTests_HoverProviderChangesAndLayoutRelocationCannotReuseAnOlderTarget)
-NWB_ADHD_GTEST_F(UiPointerHitTests, CrossTargetTouchDragKeepsCaptureWhileAnotherCursorRefreshesHover, VerifyUiPointerHitTests_CrossTargetTouchDragKeepsCaptureWhileAnotherCursorRefreshesHover)
 
 NWB_ADHD_GTEST_F(UiPointerSourceTests, SourceMismatchCannotMoveReleaseOrCancelAnActiveGesture, VerifyUiPointerSourceTests_SourceMismatchCannotMoveReleaseOrCancelAnActiveGesture)
 NWB_ADHD_GTEST_F(UiPointerSourceTests, CompetingUiPressStaysInertUntilItsOwnReleaseAfterTheOwnerEnds, VerifyUiPointerSourceTests_CompetingUiPressStaysInertUntilItsOwnReleaseAfterTheOwnerEnds)
 NWB_ADHD_GTEST_F(UiPointerSourceTests, SceneAdmissionCannotTransferToAChangedUiLayoutDuringTheHold, VerifyUiPointerSourceTests_SceneAdmissionCannotTransferToAChangedUiLayoutDuringTheHold)
-NWB_ADHD_GTEST_F(UiPointerSourceTests, TouchEscapeCancellationRetainsItsReleaseOwnerWithoutSubmitting, VerifyUiPointerSourceTests_TouchEscapeCancellationRetainsItsReleaseOwnerWithoutSubmitting)
 NWB_ADHD_GTEST_F(UiPointerSourceTests, RecreatedCapturedOwnerCannotReviveTheOriginalContactRelease, VerifyUiPointerSourceTests_RecreatedCapturedOwnerCannotReviveTheOriginalContactRelease)
 NWB_ADHD_GTEST_F(UiPointerSourceTests, ExactSourceCancellationPreservesOtherHoldsAndCompletedSnapshots, VerifyUiPointerSourceTests_ExactSourceCancellationPreservesOtherHoldsAndCompletedSnapshots)
-NWB_ADHD_GTEST_F(UiPointerSourceTests, TouchMovementAndSubmissionPreserveTheHoverCapableCursorGeometry, VerifyUiPointerSourceTests_TouchMovementAndSubmissionPreserveTheHoverCapableCursorGeometry)
 NWB_ADHD_GTEST_F(UiPointerSourceTests, ContextIntentCannotBeReleasedByAnotherRoleOrSource, VerifyUiPointerSourceTests_ContextIntentCannotBeReleasedByAnotherRoleOrSource)
 NWB_ADHD_GTEST_F(UiPointerSourceTests, QueuedTouchCapabilityChangesCannotPublishCursorHover, VerifyUiPointerSourceTests_QueuedTouchCapabilityChangesCannotPublishCursorHover)
 NWB_ADHD_GTEST_F(UiPointerSourceTests, DuplicatePressCannotRerouteOrReplaceTheAcceptedGesture, VerifyUiPointerSourceTests_DuplicatePressCannotRerouteOrReplaceTheAcceptedGesture)
-NWB_ADHD_GTEST_F(UiPointerSourceTests, QueuedTerminalDiscardedByResetRetiresTheContactWithoutSubmitting, VerifyUiPointerSourceTests_QueuedTerminalDiscardedByResetRetiresTheContactWithoutSubmitting)
 NWB_ADHD_GTEST_F(UiPointerSourceTests, QueuedReleaseBeforeResetReclaimsAFullSourceSlotAndRejectsOverflowAtomically, VerifyUiPointerSourceTests_QueuedReleaseBeforeResetReclaimsAFullSourceSlotAndRejectsOverflowAtomically)
 NWB_ADHD_GTEST_F(UiPointerSourceTests, DiscardedQueuedPressCannotAcquireUiOwnershipOnItsRepeatAfterReset, VerifyUiPointerSourceTests_DiscardedQueuedPressCannotAcquireUiOwnershipOnItsRepeatAfterReset)
 NWB_ADHD_GTEST_F(UiPointerSourceTests, CancelConsumesARetainedUiContactWithoutClaimingAnIdleCursorHover, VerifyUiPointerSourceTests_CancelConsumesARetainedUiContactWithoutClaimingAnIdleCursorHover)

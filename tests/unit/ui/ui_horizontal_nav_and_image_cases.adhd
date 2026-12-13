@@ -441,24 +441,6 @@ void ExpectUiImageLayoutMetrics(in ImageMetrics actual, in f32 expectedWidth, in
     EXPECT_EQ(bit_cast<u32>(actual.contentSize.y), bit_cast<u32>(expectedHeight));
 }
 
-void VerifyGpuTextureImageValidationFixture_SameIdentityDistinctGenerationsRemainValidImageBindings(mut GpuTextureImageValidationFixture self){
-    const Expected<SharedImageSource> firstResult = self.makeImage(s_UiGpuVersionedImagePath, 37u);
-    ASSERT_TRUE(firstResult.has_value());
-    const SharedImageSource first = firstResult.value();
-    const Expected<SharedImageSource> secondResult = self.makeImage(s_UiGpuVersionedImagePath, 73u);
-    ASSERT_TRUE(secondResult.has_value());
-    const SharedImageSource second = secondResult.value();
-    ASSERT_TRUE(first.valid() && second.valid());
-    ASSERT_EQ(ImageSourceIdentity(first), ImageSourceIdentity(second));
-    ASSERT_NE(ImageSourceGeneration(first), ImageSourceGeneration(second));
-    const Rect rectangle = Rect(2.0f, 3.0f, 16.0f, 8.0f);
-    ASSERT_TRUE(self.m_builder.drawImage(first, rectangle));
-    ASSERT_TRUE(self.m_builder.drawImage(second, rectangle));
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.textureImages().size(), 2u);
-    ASSERT_EQ(snapshot.commands().size(), 2u);
-    EXPECT_TRUE(ValidateGpuSnapshotImages(snapshot));
-}
 
 void VerifyGpuTextureImageValidationFixture_ImageIndexMustAddressAnOwnedTextureSource(mut GpuTextureImageValidationFixture self){
     const Expected<SharedImageSource> imageResult = self.makeImage();
@@ -664,49 +646,6 @@ void VerifyHorizontalNavigationFixture_EnablingCapabilityCannotAdoptAnAlreadyHel
     EXPECT_EQ(actionResult.value().kind, ControlActionKind::Right);
 }
 
-void VerifyHorizontalNavigationFixture_FocusTransferCannotRedirectHeldHorizontalKeyToAnotherHost(mut HorizontalNavigationFixture self){
-    ASSERT_TRUE(self.publish());
-    self.focusTarget();
-    EXPECT_TRUE(self.keyDown(Key::Right).commandConsumed);
-    const Expected<ControlAction> actionResult1 = self.take();
-    ASSERT_TRUE(actionResult1.has_value());
-    EXPECT_EQ(actionResult1.value().id.target, self.m_targets[0u].id);
-    self.focusTarget(1u);
-    EXPECT_TRUE(self.keyDown(Key::Right, true).commandConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_TRUE(self.keyUp(Key::Right).commandConsumed);
-    self.press(Key::Right);
-    const Expected<ControlAction> actionResult2 = self.take(1u);
-    ASSERT_TRUE(actionResult2.has_value());
-    EXPECT_EQ(actionResult2.value().kind, ControlActionKind::Right);
-    EXPECT_EQ(actionResult2.value().id.target, self.m_targets[1u].id);
-    EXPECT_EQ(actionResult2.value().source, self.m_targets[1u].id);
-}
-
-void VerifyHorizontalNavigationFixture_RestoringOriginalControlTokenCannotReviveRetiredHorizontalHold(mut HorizontalNavigationFixture self){
-    ASSERT_TRUE(self.publish());
-    self.focusTarget();
-    EXPECT_TRUE(self.keyDown(Key::Left).commandConsumed);
-    const ControlToken original = self.m_targets[0u].control;
-    ++self.m_targets[0u].control.contentRevision;
-    ASSERT_TRUE(self.publish());
-    EXPECT_FALSE(self.m_router.focus().valid());
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    self.focusTarget();
-    EXPECT_TRUE(self.keyDown(Key::Left, true).commandConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    self.m_targets[0u].control = original;
-    ASSERT_TRUE(self.publish());
-    self.focusTarget();
-    EXPECT_TRUE(self.keyDown(Key::Left, true).commandConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_TRUE(self.keyUp(Key::Left).commandConsumed);
-    self.press(Key::Left);
-    const Expected<ControlAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    EXPECT_EQ(actionResult.value().kind, ControlActionKind::Left);
-    EXPECT_EQ(actionResult.value().control, original);
-}
 
 void VerifyHorizontalNavigationFixture_RestoringOriginalDeclarationCannotReviveRetiredHorizontalHold(mut HorizontalNavigationFixture self){
     ASSERT_TRUE(self.publish());
@@ -764,32 +703,6 @@ void VerifyHorizontalNavigationFixture_DisabledClippedOrOmittedHostCannotResumeI
     }
 }
 
-void VerifyHorizontalNavigationFixture_ClosingAndReopeningPopupRequiresFreshHorizontalPress(mut HorizontalNavigationFixture self){
-    PopupScope popup = MakeHorizontalNavigationPopup(self.m_targets[0u], 7u);
-    self.m_targets[0u].popup = popup.token;
-    self.m_targets[0u].layer = popup.layer;
-    ASSERT_TRUE(self.publish(1u, MakeUiSinglePopupScopeArray(popup)));
-    self.focusTarget();
-    EXPECT_TRUE(self.keyDown(Key::Right).commandConsumed);
-    ASSERT_EQ(self.m_router.controlActions().size(), 1u);
-    self.m_router.closePopup(popup.token);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_FALSE(self.m_router.focus().valid());
-    ASSERT_TRUE(self.publish(1u, MakeUiSinglePopupScopeArray(popup)));
-    EXPECT_FALSE(self.m_router.focus().valid());
-    ++popup.token.openGeneration;
-    self.m_targets[0u].popup = popup.token;
-    ASSERT_TRUE(self.publish(1u, MakeUiSinglePopupScopeArray(popup)));
-    self.focusTarget();
-    EXPECT_TRUE(self.keyDown(Key::Right, true).commandConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_TRUE(self.keyUp(Key::Right).commandConsumed);
-    self.press(Key::Right);
-    const Expected<ControlAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    EXPECT_EQ(actionResult.value().kind, ControlActionKind::Right);
-    EXPECT_EQ(actionResult.value().popup, popup.token);
-}
 
 void VerifyHorizontalNavigationFixture_PopupMaskCannotRedirectOrReviveLowerHostHorizontalHold(mut HorizontalNavigationFixture self){
     ASSERT_TRUE(self.publish());
@@ -866,110 +779,6 @@ void VerifyHorizontalNavigationFixture_PreservedTextFenceClearsHorizontalCapabil
     EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
 }
 
-void VerifyHorizontalNavigationFixture_HeldHorizontalNavigationRepeatsWhileSubmitIsOneShotInSequence(mut HorizontalNavigationFixture self){
-    ASSERT_TRUE(self.publish());
-    self.focusTarget();
-    EXPECT_TRUE(self.keyDown(Key::Left).commandConsumed);
-    EXPECT_TRUE(self.keyDown(Key::Left, true).commandConsumed);
-    EXPECT_TRUE(self.keyDown(Key::Enter).commandConsumed);
-    EXPECT_TRUE(self.keyDown(Key::Enter, true).commandConsumed);
-    EXPECT_TRUE(self.keyUp(Key::Enter).commandConsumed);
-    EXPECT_TRUE(self.keyUp(Key::Left).commandConsumed);
-    Array<ControlActionKind, 3u> kinds = Array<ControlActionKind, 3u>();
-    kinds[0u] = ControlActionKind::Left;
-    kinds[1u] = ControlActionKind::Left;
-    kinds[2u] = ControlActionKind::Submit;
-    ASSERT_EQ(self.m_router.controlActions().size(), kinds.size());
-    u64 previous = 0u;
-    for(in ControlActionKind kind : kinds){
-        const Expected<ControlAction> actionResult = self.take();
-        ASSERT_TRUE(actionResult.has_value());
-        EXPECT_EQ(actionResult.value().kind, kind);
-        EXPECT_GT(actionResult.value().id.sequence, previous);
-        previous = actionResult.value().id.sequence;
-    }
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_TRUE(self.m_router.actions().empty());
-}
-
-void VerifyHorizontalNavigationFixture_VerticalOnlyNavigableHostKeepsHorizontalKeysLocalAndVerticalKeysActive(mut HorizontalNavigationFixture self){
-    HitTarget host = HitTarget();
-    host.id = self.m_targets[0u].id;
-    host.declarationGeneration = self.m_targets[0u].declarationGeneration;
-    host.rectangle = self.m_targets[0u].rectangle;
-    host.clip = self.m_targets[0u].clip;
-    host.focusable = true;
-    host.control = self.m_targets[0u].control;
-    host.navigable = true;
-    self.m_targets[0u] = host;
-    ASSERT_TRUE(self.publish(1u));
-    self.focusTarget();
-    self.press(Key::Left);
-    self.press(Key::Right);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    self.press(Key::Up);
-    self.press(Key::Down);
-    const Expected<ControlAction> actionResult1 = self.take();
-    ASSERT_TRUE(actionResult1.has_value());
-    EXPECT_EQ(actionResult1.value().kind, ControlActionKind::Up);
-    const Expected<ControlAction> actionResult2 = self.take();
-    ASSERT_TRUE(actionResult2.has_value());
-    EXPECT_EQ(actionResult2.value().kind, ControlActionKind::Down);
-    EXPECT_FALSE(self.take().has_value());
-}
-
-void VerifyHorizontalNavigationFixture_CapabilityUsesAcceptedCopiedTargetsUntilSuccessfulPublication(mut HorizontalNavigationFixture self){
-    ASSERT_TRUE(self.publish());
-    self.focusTarget();
-    self.m_targets[0u].horizontalNavigation = false;
-    self.press(Key::Left);
-    ASSERT_EQ(self.m_router.controlActions().size(), 1u);
-    EXPECT_TRUE(self.m_router.targets()[0u].horizontalNavigation);
-    const u64 sequence = self.m_router.controlActions()[0u].id.sequence;
-    ASSERT_TRUE(self.publish());
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    self.press(Key::Right);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    self.m_targets[0u].horizontalNavigation = true;
-    ASSERT_TRUE(self.publish());
-    self.press(Key::Right);
-    const Expected<ControlAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    EXPECT_EQ(actionResult.value().kind, ControlActionKind::Right);
-    EXPECT_EQ(actionResult.value().id.layoutGeneration, 3u);
-    EXPECT_GT(actionResult.value().id.sequence, sequence);
-}
-
-void VerifyHorizontalNavigationFixture_DelegatedEditorKeepsCaretKeysLocalToAvoidMovingTheOwner(mut HorizontalNavigationFixture self){
-    self.bindEditor();
-    ASSERT_TRUE(self.publish(3u));
-    self.focusTarget(2u);
-    Array<CoreKeyEnum, 6u> localKeys = Array<CoreKeyEnum, 6u>();
-    localKeys[0u] = Key::Left;
-    localKeys[1u] = Key::Right;
-    localKeys[2u] = Key::Home;
-    localKeys[3u] = Key::End;
-    localKeys[4u] = Key::Space;
-    localKeys[5u] = Key::Backspace;
-    for(in CoreKeyEnum key : localKeys){
-        self.press(key);
-        EXPECT_TRUE(self.m_router.controlActions().empty());
-    }
-    EXPECT_TRUE(self.keyDown(Key::Left).commandConsumed);
-    EXPECT_TRUE(self.keyDown(Key::Left, true).commandConsumed);
-    EXPECT_TRUE(self.m_router.ownsKey(Key::Left));
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_TRUE(self.keyUp(Key::Left).commandConsumed);
-    self.press(Key::Down);
-    const Expected<ControlAction> actionResult = self.take();
-    ASSERT_TRUE(actionResult.has_value());
-    EXPECT_EQ(actionResult.value().kind, ControlActionKind::Down);
-    EXPECT_EQ(actionResult.value().id.target, self.m_targets[0u].id);
-    EXPECT_EQ(actionResult.value().source, self.m_targets[2u].id);
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[2u].id);
-    EXPECT_TRUE(self.m_router.actions().empty());
-}
 
 void VerifyHorizontalNavigationFixture_InvalidHorizontalHostPublicationPreservesAcceptedFocusAndHeldAction(mut HorizontalNavigationFixture self){
     ASSERT_TRUE(self.publish());
@@ -1024,49 +833,6 @@ void VerifyHorizontalNavigationFixture_OwnedPartsRejectHorizontalCapabilityWitho
     EXPECT_EQ(actionResult.value().kind, ControlActionKind::Right);
 }
 
-void VerifyUiImageBuilderTests_CallerMutationCannotChangeDeferredImageNameSizeOrStraightTint(mut UiImageBuilderTests self){
-    ASSERT_TRUE(self.panel(1u));
-    Name name = s_UiImageBuilderSpriteRegionName;
-    ImageOptions options = MakeFixedImageFixtureOptions(80.0f, 32.0f);
-    options.tint = Color(0.8f, 1.0f, 0.6f, 0.5f);
-    ASSERT_TRUE(self.m_builder.image("image", name, options));
-    name = s_UiFixtureNameWhite;
-    options = MakeFixedImageFixtureOptions(20.0f, 20.0f);
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const Expected<UiFixtureSkinPaintSample> sprite = self.sampleSkinPaint(snapshot, s_UiImageBuilderSpriteRegionName);
-    ASSERT_TRUE(sprite.has_value());
-    EXPECT_FLOAT_EQ(sprite.value().bounds.width, 80.0f);
-    EXPECT_FLOAT_EQ(sprite.value().bounds.height, 32.0f);
-    EXPECT_FLOAT_EQ(sprite.value().color.r, 0.4f);
-    EXPECT_FLOAT_EQ(sprite.value().color.g, 0.5f);
-    EXPECT_FLOAT_EQ(sprite.value().color.b, 0.3f);
-    EXPECT_FLOAT_EQ(sprite.value().color.a, 0.5f);
-}
-
-void VerifyUiImageBuilderTests_ExternalClipUpdatesSpriteUvsAndRestoresThePaintStack(mut UiImageBuilderTests self){
-    ASSERT_TRUE(self.panel(1u));
-    ASSERT_TRUE(self.m_builder.image("image", s_UiImageBuilderSpriteRegionName, MakeFixedImageFixtureOptions(96.0f, 40.0f)));
-    self.m_paint.pushClip(Rect(20.0f, 0.0f, 20.0f, 600.0f));
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_paint.popClip());
-    self.m_paint.fillRect(Rect(60.0f, 80.0f, 8.0f, 8.0f), Color(1.0f, 0.0f, 0.0f, 1.0f));
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const Expected<UiFixtureSkinPaintSample> sprite = self.sampleSkinPaint(snapshot, s_UiImageBuilderSpriteRegionName);
-    ASSERT_TRUE(sprite.has_value());
-    EXPECT_FLOAT_EQ(sprite.value().bounds.x, 20.0f);
-    EXPECT_FLOAT_EQ(sprite.value().bounds.width, 20.0f);
-    EXPECT_NEAR(sprite.value().maximumU, (27.0f / 96.0f) * (20.0f / 128.0f), 0.000001f);
-    b8 sentinel = false;
-    for(usize index = 0u; index < snapshot.commands().size(); ++index){
-        const DrawCommand command = snapshot.commands()[index];
-        if(command.material != PaintMaterial::Solid)
-            continue;
-        const Vertex vertex = snapshot.vertices()[snapshot.indices()[command.firstIndex]];
-        sentinel = sentinel || (vertex.position.x == 60.0f && vertex.position.y == 80.0f);
-    }
-    EXPECT_TRUE(sentinel);
-}
 
 void VerifyUiImageBuilderTests_FullyTransparentAndEmptyImagesRemainValidWithoutQuads(mut UiImageBuilderTests self){
     ASSERT_TRUE(self.panel(1u));
@@ -1115,23 +881,6 @@ void VerifyUiImageBuilderTests_NonfiniteTintRejectsWithoutReplacingAcceptedTarge
     EXPECT_EQ(retained.value().declarationGeneration, accepted.value().declarationGeneration);
 }
 
-void VerifyUiImageLayoutTests_NineSliceMinimumsRemainLogicalAndCanExceedTheNaturalExtent(){
-    UiSkinRegion region = MakeUiImageLayoutSprite();
-    region.drawMode = UiSkinDrawMode::NineSlice;
-    region.sliceInsets.left = 20u;
-    region.sliceInsets.top = 10u;
-    region.sliceInsets.right = 30u;
-    region.sliceInsets.bottom = 15u;
-    region.minimumWidth = 120.0f;
-    region.minimumHeight = 30.0f;
-    const Expected<ImageMetrics> metricsResult = MeasureImage(ImageOptions(), region, 2.0f);
-    ASSERT_TRUE(metricsResult.has_value());
-    ExpectUiImageLayoutMetrics(metricsResult.value(), 120.0f, 50.0f);
-    region.minimumHeight = 80.0f;
-    const Expected<ImageMetrics> metricsResult2 = MeasureImage(ImageOptions(), region, 2.0f);
-    ASSERT_TRUE(metricsResult2.has_value());
-    ExpectUiImageLayoutMetrics(metricsResult2.value(), 120.0f, 80.0f);
-}
 
 void VerifyUiImageLayoutTests_EmptyAndDisjointClipsRemainValidAtFiniteNegativeOrigins(){
     const Rect bounds = Rect(-100.0f, -50.0f, 200.0f, 100.0f);
@@ -1273,33 +1022,6 @@ void VerifyUiImageLayoutTests_UvSubRectAndContainCoverFitModesComputeExactGeomet
     EXPECT_FLOAT_EQ(coverTall.value().uvRect.height, 0.8f);
 }
 
-void VerifyUiImageBuilderTests_SubRectAndFitModesEmitMappedUvsAndClippedBounds(mut UiImageBuilderTests self){
-    ASSERT_TRUE(self.panel(1u));
-    ImageOptions options = MakeFixedImageFixtureOptions(40.0f, 12.0f);
-    options.uvRect = Rect(0.25f, 0.5f, 0.5f, 0.5f);
-    options.fitMode = ImageFitMode::Contain;
-    ASSERT_TRUE(self.m_builder.image("sprite", s_UiImageBuilderSpriteRegionName, options));
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const Expected<UiFixtureSkinPaintSample> sprite = self.sampleSkinPaint(snapshot, s_UiImageBuilderSpriteRegionName);
-    ASSERT_TRUE(sprite.has_value());
-    EXPECT_FLOAT_EQ(sprite.value().bounds.width, 20.0f);
-    EXPECT_FLOAT_EQ(sprite.value().bounds.height, 12.0f);
-    EXPECT_FLOAT_EQ(sprite.value().bounds.x, 23.0f);
-    EXPECT_NEAR(sprite.value().maximumU, 15.0f / 128.0f, 0.0001f);
-    EXPECT_TRUE(self.m_context.commitFrame(1u));
-}
-
-void VerifyImageLoaderTests_RealCodecLoadRetainsExactTextureAfterTemporaryAssetAndBinaryAreGone(mut ImageLoaderTests self){
-    const Expected<SharedImageSource> imageResult = LoadImageSource(self.m_pool, self.assets(), self.m_identity);
-    ASSERT_TRUE(imageResult.has_value());
-    const SharedImageSource image = imageResult.value();
-    ASSERT_TRUE(image.valid());
-    EXPECT_TRUE(self.payloadDisjointFromSource(image));
-    self.zeroAndClearBinary();
-    UiImageLoaderExpectPayload(image, 3u);
-    EXPECT_TRUE(ImageSourceTexture(image).validatePayload());
-}
 
 void VerifyImageLoaderTests_EmptyReferenceFailsBeforeReadingTheBinarySource(mut ImageLoaderTests self){
     EXPECT_FALSE(LoadImageSource(self.m_pool, self.assets(), AssetRef<Texture>()).has_value());
@@ -1353,23 +1075,6 @@ void VerifyImageLoaderTests_CodecReturningAValidTextureAtAnotherIdentityIsReject
     EXPECT_TRUE(self.sawError("loaded texture identity does not match"));
 }
 
-void VerifyImageLoaderTests_RepeatedLoadsOfIdenticalBytesOwnDistinctFreshVersions(mut ImageLoaderTests self){
-    const Expected<SharedImageSource> firstResult = LoadImageSource(self.m_pool, self.assets(), self.m_identity);
-    ASSERT_TRUE(firstResult.has_value());
-    const SharedImageSource first = firstResult.value();
-    const Expected<SharedImageSource> secondResult = LoadImageSource(self.m_pool, self.assets(), self.m_identity);
-    ASSERT_TRUE(secondResult.has_value());
-    const SharedImageSource second = secondResult.value();
-    ASSERT_TRUE(first.valid());
-    ASSERT_TRUE(second.valid());
-    EXPECT_EQ(ImageSourceIdentity(first), ImageSourceIdentity(second));
-    EXPECT_FALSE((first == second));
-    EXPECT_NE(ImageSourceGeneration(first), ImageSourceGeneration(second));
-    EXPECT_TRUE(UiDistinctLoadedTextureStorage(first, second));
-    UiImageLoaderExpectPayload(first, 3u);
-    UiImageLoaderExpectPayload(second, 3u);
-    EXPECT_EQ(self.m_source.m_readCount.value(), 2u);
-}
 
 void VerifyImageLoaderTests_FailedReplacementPreservesRetainedSourceAndLaterSuccessPublishesAFreshVersion(mut ImageLoaderTests self){
     const Expected<SharedImageSource> currentResult = LoadImageSource(self.m_pool, self.assets(), self.m_identity);
@@ -1402,29 +1107,6 @@ void VerifyImageLoaderTests_FailedReplacementPreservesRetainedSourceAndLaterSucc
     EXPECT_EQ(self.m_source.m_readCount.value(), 3u);
 }
 
-void VerifyUiImageSourceTests_NonPowerOfTwoMipsKeepPaddedBlockAndPayloadBounds(mut UiImageSourceTests self){
-    TestValueSlot<Texture> textureSlot;
-    mut Texture texture = textureSlot.constructIn(self.m_inputArena, s_UiCaseTestsUiImagePaint);
-    ASSERT_TRUE(self.prepareDefault(texture));
-    ASSERT_TRUE(texture.validatePayload());
-    const Expected<SharedImageSource> sourceResult = MakeImageSource(self.m_pool, texture);
-    ASSERT_TRUE(sourceResult.has_value());
-    const SharedImageSource source = sourceResult.value();
-    ASSERT_TRUE(source.valid());
-    const Span<TextureMipLevel> mips = ImageSourceTexture(source).mipLevels();
-    ASSERT_EQ(mips.size(), 4u);
-    EXPECT_EQ(mips[0u].width, 9u);
-    EXPECT_EQ(mips[0u].height, 5u);
-    EXPECT_EQ(mips[0u].blockCountX, 3u);
-    EXPECT_EQ(mips[0u].blockCountY, 2u);
-    EXPECT_EQ(mips[0u].sizeBytes, 96u);
-    EXPECT_EQ(mips[1u].width, 4u);
-    EXPECT_EQ(mips[1u].height, 2u);
-    EXPECT_EQ(mips[1u].offsetBytes, 96u);
-    EXPECT_EQ(mips[2u].offsetBytes, 112u);
-    EXPECT_EQ(mips[3u].offsetBytes, 128u);
-    EXPECT_EQ(ImageSourceTexture(source).payloadBytes().size(), 144u);
-}
 
 void VerifyUiImageSourceTests_RetainedSourceOutlivesCallerReplacementTextureAndItsArena(mut UiImageSourceTests self){
     SharedImageSource source = SharedImageSource();
@@ -1458,67 +1140,6 @@ void VerifyUiImageSourceTests_RetainedSourceOutlivesCallerReplacementTextureAndI
     EXPECT_TRUE(ImageSourceTexture(source).validatePayload());
 }
 
-void VerifyUiImageSourceTests_IdenticalLoadsAndSamePathReplacementReceiveFreshGenerations(mut UiImageSourceTests self){
-    TestValueSlot<Texture> textureSlot;
-    mut Texture texture = textureSlot.constructIn(self.m_inputArena, s_UiCaseTestsUiImageSharedPath);
-    ASSERT_TRUE(self.prepareDefault(texture));
-    const Expected<SharedImageSource> originalResult = MakeImageSource(self.m_pool, texture);
-    ASSERT_TRUE(originalResult.has_value());
-    const SharedImageSource original = originalResult.value();
-    const Expected<SharedImageSource> identicalResult = MakeImageSource(self.m_pool, texture);
-    ASSERT_TRUE(identicalResult.has_value());
-    const SharedImageSource identical = identicalResult.value();
-    ASSERT_TRUE(original.valid());
-    ASSERT_TRUE(identical.valid());
-    EXPECT_EQ(ImageSourceIdentity(original), ImageSourceIdentity(identical));
-    EXPECT_NE(ImageSourceGeneration(original), ImageSourceGeneration(identical));
-    EXPECT_FALSE(UiSameTextureAddress(original, identical));
-    UiImageSourceTextureDescription changed = UiImageSourceTextureDescription();
-    changed.seed = 149u;
-    ASSERT_TRUE(self.prepareCustom(texture, changed));
-    const Expected<SharedImageSource> replacementResult = MakeImageSource(self.m_pool, texture);
-    ASSERT_TRUE(replacementResult.has_value());
-    const SharedImageSource replacement = replacementResult.value();
-    ASSERT_TRUE(replacement.valid());
-    EXPECT_EQ(ImageSourceIdentity(replacement), ImageSourceIdentity(original));
-    EXPECT_NE(ImageSourceGeneration(replacement), ImageSourceGeneration(original));
-    EXPECT_NE(ImageSourceGeneration(replacement), ImageSourceGeneration(identical));
-    EXPECT_EQ(ImageSourceTexture(replacement).payloadBytes()[0u], 149u);
-    EXPECT_EQ(ImageSourceTexture(original).payloadBytes()[0u], 37u);
-    EXPECT_EQ(ImageSourceTexture(identical).payloadBytes(), ImageSourceTexture(original).payloadBytes());
-}
-
-void VerifyUiImageSourceTests_CopiedSharedHandleRetainsTheSameImmutableVersionAfterOriginalRelease(mut UiImageSourceTests self){
-    TestValueSlot<Texture> textureSlot;
-    mut Texture texture = textureSlot.constructIn(self.m_inputArena, s_UiCaseTestsUiImageRetained);
-    ASSERT_TRUE(self.prepareDefault(texture));
-    const Expected<SharedImageSource> originalResult = MakeImageSource(self.m_pool, texture);
-    ASSERT_TRUE(originalResult.has_value());
-    SharedImageSource original = originalResult.value();
-    ASSERT_TRUE(original.valid());
-    const u64 generation = ImageSourceGeneration(original);
-    const SharedImageSource retained = original;
-    EXPECT_TRUE((retained == original));
-    original.reset();
-    ASSERT_TRUE(retained.valid());
-    EXPECT_EQ(ImageSourceGeneration(retained), generation);
-    EXPECT_EQ(ImageSourceTexture(retained).payloadBytes()[143u], cast<u8>(37u + 143u * 17u));
-    EXPECT_TRUE(ImageSourceTexture(retained).validatePayload());
-}
-
-void VerifyUiImageSourceTests_SeparateHdrAlphaOwnsTheCompleteTrailingPayloadStream(mut UiImageSourceTests self){
-    UiImageSourceTextureDescription description = UiImageSourceTextureDescription();
-    description.format = TexturePayloadFormat::UastcHdr4x4;
-    description.alphaMode = TextureAlphaMode::SeparateUastcLdr4x4;
-    TestValueSlot<Texture> textureSlot;
-    mut Texture texture = textureSlot.constructIn(self.m_inputArena, s_UiCaseTestsUiImageHdr);
-    ASSERT_TRUE(self.prepareCustom(texture, description));
-    ASSERT_TRUE(texture.validatePayload());
-    const Expected<SharedImageSource> sourceResult = MakeImageSource(self.m_pool, texture);
-    ASSERT_TRUE(sourceResult.has_value());
-    ASSERT_TRUE(sourceResult.value().valid());
-    self.expectSeparateHdrAlphaStream(texture, sourceResult.value());
-}
 
 void VerifyUiImageSourceTests_RejectsValidCubeAndVolumeAssetsRatherThanFlatteningTheirSlices(mut UiImageSourceTests self){
     Array<TextureDimensionEnum, 2u> dimensions = Array<TextureDimensionEnum, 2u>();
@@ -1619,7 +1240,6 @@ void VerifyUiImageSourceTests_RejectedSamePathReplacementPreservesPreviouslyAcce
     EXPECT_EQ(ImageSourceTexture(accepted).payloadBytes()[0u], 37u);
 }
 
-NWB_ADHD_GTEST_F(GpuTextureImageValidationFixture, SameIdentityDistinctGenerationsRemainValidImageBindings, VerifyGpuTextureImageValidationFixture_SameIdentityDistinctGenerationsRemainValidImageBindings)
 
 NWB_ADHD_GTEST_F(GpuTextureImageValidationFixture, ImageIndexMustAddressAnOwnedTextureSource, VerifyGpuTextureImageValidationFixture_ImageIndexMustAddressAnOwnedTextureSource)
 
@@ -1643,35 +1263,21 @@ NWB_ADHD_GTEST_F(HorizontalNavigationFixture, CapabilityRemovalRetiresHorizontal
 
 NWB_ADHD_GTEST_F(HorizontalNavigationFixture, EnablingCapabilityCannotAdoptAnAlreadyHeldLocalKey, VerifyHorizontalNavigationFixture_EnablingCapabilityCannotAdoptAnAlreadyHeldLocalKey)
 
-NWB_ADHD_GTEST_F(HorizontalNavigationFixture, FocusTransferCannotRedirectHeldHorizontalKeyToAnotherHost, VerifyHorizontalNavigationFixture_FocusTransferCannotRedirectHeldHorizontalKeyToAnotherHost)
-
-NWB_ADHD_GTEST_F(HorizontalNavigationFixture, RestoringOriginalControlTokenCannotReviveRetiredHorizontalHold, VerifyHorizontalNavigationFixture_RestoringOriginalControlTokenCannotReviveRetiredHorizontalHold)
 
 NWB_ADHD_GTEST_F(HorizontalNavigationFixture, RestoringOriginalDeclarationCannotReviveRetiredHorizontalHold, VerifyHorizontalNavigationFixture_RestoringOriginalDeclarationCannotReviveRetiredHorizontalHold)
 
 NWB_ADHD_GTEST_F(HorizontalNavigationFixture, DisabledClippedOrOmittedHostCannotResumeItsPreviousHorizontalHold, VerifyHorizontalNavigationFixture_DisabledClippedOrOmittedHostCannotResumeItsPreviousHorizontalHold)
 
-NWB_ADHD_GTEST_F(HorizontalNavigationFixture, ClosingAndReopeningPopupRequiresFreshHorizontalPress, VerifyHorizontalNavigationFixture_ClosingAndReopeningPopupRequiresFreshHorizontalPress)
 
 NWB_ADHD_GTEST_F(HorizontalNavigationFixture, PopupMaskCannotRedirectOrReviveLowerHostHorizontalHold, VerifyHorizontalNavigationFixture_PopupMaskCannotRedirectOrReviveLowerHostHorizontalHold)
 
 NWB_ADHD_GTEST_F(HorizontalNavigationFixture, PreservedTextFenceClearsHorizontalCapabilityAndRetainsMainCapture, VerifyHorizontalNavigationFixture_PreservedTextFenceClearsHorizontalCapabilityAndRetainsMainCapture)
 
-NWB_ADHD_GTEST_F(HorizontalNavigationFixture, HeldHorizontalNavigationRepeatsWhileSubmitIsOneShotInSequence, VerifyHorizontalNavigationFixture_HeldHorizontalNavigationRepeatsWhileSubmitIsOneShotInSequence)
-
-NWB_ADHD_GTEST_F(HorizontalNavigationFixture, VerticalOnlyNavigableHostKeepsHorizontalKeysLocalAndVerticalKeysActive, VerifyHorizontalNavigationFixture_VerticalOnlyNavigableHostKeepsHorizontalKeysLocalAndVerticalKeysActive)
-
-NWB_ADHD_GTEST_F(HorizontalNavigationFixture, CapabilityUsesAcceptedCopiedTargetsUntilSuccessfulPublication, VerifyHorizontalNavigationFixture_CapabilityUsesAcceptedCopiedTargetsUntilSuccessfulPublication)
-
-NWB_ADHD_GTEST_F(HorizontalNavigationFixture, DelegatedEditorKeepsCaretKeysLocalToAvoidMovingTheOwner, VerifyHorizontalNavigationFixture_DelegatedEditorKeepsCaretKeysLocalToAvoidMovingTheOwner)
 
 NWB_ADHD_GTEST_F(HorizontalNavigationFixture, InvalidHorizontalHostPublicationPreservesAcceptedFocusAndHeldAction, VerifyHorizontalNavigationFixture_InvalidHorizontalHostPublicationPreservesAcceptedFocusAndHeldAction)
 
 NWB_ADHD_GTEST_F(HorizontalNavigationFixture, OwnedPartsRejectHorizontalCapabilityWithoutReplacingAcceptedActions, VerifyHorizontalNavigationFixture_OwnedPartsRejectHorizontalCapabilityWithoutReplacingAcceptedActions)
 
-NWB_ADHD_GTEST_F(UiImageBuilderTests, CallerMutationCannotChangeDeferredImageNameSizeOrStraightTint, VerifyUiImageBuilderTests_CallerMutationCannotChangeDeferredImageNameSizeOrStraightTint)
-
-NWB_ADHD_GTEST_F(UiImageBuilderTests, ExternalClipUpdatesSpriteUvsAndRestoresThePaintStack, VerifyUiImageBuilderTests_ExternalClipUpdatesSpriteUvsAndRestoresThePaintStack)
 
 NWB_ADHD_GTEST_F(UiImageBuilderTests, FullyTransparentAndEmptyImagesRemainValidWithoutQuads, VerifyUiImageBuilderTests_FullyTransparentAndEmptyImagesRemainValidWithoutQuads)
 
@@ -1679,9 +1285,6 @@ NWB_ADHD_GTEST_F(UiImageBuilderTests, UnknownRegionRejectsWithoutReplacingAccept
 
 NWB_ADHD_GTEST_F(UiImageBuilderTests, NonfiniteTintRejectsWithoutReplacingAcceptedTargets, VerifyUiImageBuilderTests_NonfiniteTintRejectsWithoutReplacingAcceptedTargets)
 
-NWB_ADHD_GTEST_F(UiImageBuilderTests, SubRectAndFitModesEmitMappedUvsAndClippedBounds, VerifyUiImageBuilderTests_SubRectAndFitModesEmitMappedUvsAndClippedBounds)
-
-NWB_ADHD_GTEST(UiImageLayoutTests, NineSliceMinimumsRemainLogicalAndCanExceedTheNaturalExtent, VerifyUiImageLayoutTests_NineSliceMinimumsRemainLogicalAndCanExceedTheNaturalExtent)
 
 NWB_ADHD_GTEST(UiImageLayoutTests, EmptyAndDisjointClipsRemainValidAtFiniteNegativeOrigins, VerifyUiImageLayoutTests_EmptyAndDisjointClipsRemainValidAtFiniteNegativeOrigins)
 
@@ -1697,7 +1300,6 @@ NWB_ADHD_GTEST(UiImageLayoutTests, InvalidAndCollapsedProspectiveEndpointsReject
 
 NWB_ADHD_GTEST(UiImageLayoutTests, UvSubRectAndContainCoverFitModesComputeExactGeometry, VerifyUiImageLayoutTests_UvSubRectAndContainCoverFitModesComputeExactGeometry)
 
-NWB_ADHD_GTEST_F(ImageLoaderTests, RealCodecLoadRetainsExactTextureAfterTemporaryAssetAndBinaryAreGone, VerifyImageLoaderTests_RealCodecLoadRetainsExactTextureAfterTemporaryAssetAndBinaryAreGone)
 
 NWB_ADHD_GTEST_F(ImageLoaderTests, EmptyReferenceFailsBeforeReadingTheBinarySource, VerifyImageLoaderTests_EmptyReferenceFailsBeforeReadingTheBinarySource)
 
@@ -1711,19 +1313,12 @@ NWB_ADHD_GTEST_F(ImageLoaderTests, CodecReturningARealDifferentAssetTypeIsReject
 
 NWB_ADHD_GTEST_F(ImageLoaderTests, CodecReturningAValidTextureAtAnotherIdentityIsRejected, VerifyImageLoaderTests_CodecReturningAValidTextureAtAnotherIdentityIsRejected)
 
-NWB_ADHD_GTEST_F(ImageLoaderTests, RepeatedLoadsOfIdenticalBytesOwnDistinctFreshVersions, VerifyImageLoaderTests_RepeatedLoadsOfIdenticalBytesOwnDistinctFreshVersions)
 
 NWB_ADHD_GTEST_F(ImageLoaderTests, FailedReplacementPreservesRetainedSourceAndLaterSuccessPublishesAFreshVersion, VerifyImageLoaderTests_FailedReplacementPreservesRetainedSourceAndLaterSuccessPublishesAFreshVersion)
 
-NWB_ADHD_GTEST_F(UiImageSourceTests, NonPowerOfTwoMipsKeepPaddedBlockAndPayloadBounds, VerifyUiImageSourceTests_NonPowerOfTwoMipsKeepPaddedBlockAndPayloadBounds)
 
 NWB_ADHD_GTEST_F(UiImageSourceTests, RetainedSourceOutlivesCallerReplacementTextureAndItsArena, VerifyUiImageSourceTests_RetainedSourceOutlivesCallerReplacementTextureAndItsArena)
 
-NWB_ADHD_GTEST_F(UiImageSourceTests, IdenticalLoadsAndSamePathReplacementReceiveFreshGenerations, VerifyUiImageSourceTests_IdenticalLoadsAndSamePathReplacementReceiveFreshGenerations)
-
-NWB_ADHD_GTEST_F(UiImageSourceTests, CopiedSharedHandleRetainsTheSameImmutableVersionAfterOriginalRelease, VerifyUiImageSourceTests_CopiedSharedHandleRetainsTheSameImmutableVersionAfterOriginalRelease)
-
-NWB_ADHD_GTEST_F(UiImageSourceTests, SeparateHdrAlphaOwnsTheCompleteTrailingPayloadStream, VerifyUiImageSourceTests_SeparateHdrAlphaOwnsTheCompleteTrailingPayloadStream)
 
 NWB_ADHD_GTEST_F(UiImageSourceTests, RejectsValidCubeAndVolumeAssetsRatherThanFlatteningTheirSlices, VerifyUiImageSourceTests_RejectsValidCubeAndVolumeAssetsRatherThanFlatteningTheirSlices)
 

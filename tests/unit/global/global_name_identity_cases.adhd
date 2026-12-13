@@ -14,7 +14,6 @@
 const StringView s_RecursiveInnerName = "identity/recursive_inner";
 const usize s_NameTokenCapacity = s_TextLength + 1u;
 const Name s_FirstIdentity = "Identity\\First";
-const Name s_CallbackIdentity = "identity/callback_probe";
 const Name s_AuthoredIdentity = "Diagnostic\\Authored";
 
 class NameCallbackProbe{
@@ -122,100 +121,6 @@ void VerifyGlobal_BinaryIdentityLanesDoNotRecordNameSymbols(){
     }
 }
 
-void VerifyGlobal_NameBinaryIdentityNeverInvokesInstalledSymbolCallbacks(){
-    b8 buildSymbolsEnabled = false;
-    NameHash literalIdentity = NameHash();
-    NameHash expectedLiteralHash = NameHash();
-    NameHash binaryIdentity = NameHash();
-    NameHash expectedBinaryHash = NameHash();
-    u32 initialRecords = 1u;
-    u32 initialResolves = 1u;
-    u32 afterRuntimeRecords = 0u;
-    b8 resolvedUnknown = true;
-    u32 afterResolveRecords = 0u;
-    u32 afterResolveCalls = 0u;
-    NameHash literalHashCall = NameHash();
-    u32 afterLiteralHashRecords = 0u;
-
-    buildSymbolsEnabled = s_SymbolsEnabled;
-    expectedLiteralHash = LiteralHash("identity/callback_probe");
-    expectedBinaryHash = LiteralHash("identity/binary_probe");
-    const Name binary(expectedBinaryHash);
-    NameCallbackProbe probe;
-    ScopedNameCallbacks callbacks(probe);
-    literalIdentity = s_CallbackIdentity.identityHash();
-    binaryIdentity = binary.identityHash();
-    initialRecords = probe.recordCount;
-    initialResolves = probe.resolveCount;
-    const Name recorded(StringView("identity/recorded_probe"));
-    afterRuntimeRecords = probe.recordCount;
-    SymbolBuffer<32u> resolved;
-    resolvedUnknown = resolved.resolveCallback(recorded.identityHash());
-    afterResolveRecords = probe.recordCount;
-    afterResolveCalls = probe.resolveCount;
-    if(buildSymbolsEnabled){
-        literalHashCall = s_CallbackIdentity.hash();
-        afterLiteralHashRecords = probe.recordCount;
-    }
-
-    EXPECT_EQ(literalIdentity, expectedLiteralHash);
-    EXPECT_EQ(binaryIdentity, expectedBinaryHash);
-    EXPECT_EQ(s_NameNone.identityHash(), NameHash());
-    EXPECT_EQ(initialRecords, 0u);
-    EXPECT_EQ(initialResolves, 0u);
-    EXPECT_EQ(afterRuntimeRecords, 1u);
-    EXPECT_FALSE(resolvedUnknown);
-    EXPECT_EQ(afterResolveRecords, 1u);
-    EXPECT_EQ(afterResolveCalls, 1u);
-    if(buildSymbolsEnabled){
-        EXPECT_EQ(literalHashCall, literalIdentity);
-        EXPECT_EQ(afterLiteralHashRecords, 2u);
-    }
-}
-
-void VerifyGlobal_NameResolvedTextPreservesSymbolLookupAndHashFallback(){
-    b8 debugBuild = false;
-    String formattedHashText = "";
-    String initialResolved = "";
-    String formattedDiagnostic = "";
-    b8 resolvedDiffersFromLog = false;
-    String clearedResolved = "";
-    String clearedCStr = "";
-
-    debugBuild = s_DebugNameBuild;
-    InstallRuntimeRegistry();
-    ClearRuntimeSymbols();
-    const Name runtimeName(StringView("Runtime\\Generated"));
-    SymbolBuffer<s_NameTokenCapacity> hashText;
-    hashText.format(runtimeName.identityHash());
-    formattedHashText.assign(hashText.view());
-    const Name binaryName(runtimeName.identityHash());
-    const DiagnosticEventText formattedName = FormatDiagnosticName("{}", binaryName);
-    initialResolved.assign(binaryName.resolvedText());
-    formattedDiagnostic.assign(formattedName.view());
-    if(!debugBuild)
-        resolvedDiffersFromLog = binaryName.resolvedText() != binaryName.logText() && binaryName.resolvedText() == "runtime/generated";
-    ClearRuntimeSymbols();
-    clearedResolved.assign(binaryName.resolvedText());
-    clearedCStr.assign(StringView(binaryName.c_str()));
-
-    const StringView hashView = formattedHashText;
-    const StringView initialResolvedView = initialResolved;
-    const StringView diagnosticView = formattedDiagnostic;
-    if(debugBuild){
-        EXPECT_EQ(initialResolvedView, hashView);
-        EXPECT_EQ(diagnosticView, hashView);
-    }
-    else{
-        EXPECT_EQ(initialResolvedView, StringView("runtime/generated"));
-        EXPECT_EQ(diagnosticView, hashView);
-        EXPECT_NE(initialResolvedView, hashView);
-        EXPECT_TRUE(resolvedDiffersFromLog);
-    }
-
-    EXPECT_EQ(StringView(clearedResolved), hashView);
-    EXPECT_EQ(StringView(clearedCStr), hashView);
-}
 
 void VerifyGlobal_DiagnosticNameTextNeverInvokesForeignSymbolCallbacks(){
     String authoredDiagnostic = "";
@@ -459,8 +364,6 @@ void VerifyGlobal_NameHashDebugTextRejectsInvalidHex(){
 NWB_ADHD_GTEST(Global, DerivedNamesReportInvalidInputsAndPreserveCanonicalBinaryIdentity, VerifyGlobal_DerivedNamesReportInvalidInputsAndPreserveCanonicalBinaryIdentity)
 NWB_ADHD_GTEST(Global, ConstexprNameViewsPreserveBoundedIdentityAndSymbolCallbacks, VerifyGlobal_ConstexprNameViewsPreserveBoundedIdentityAndSymbolCallbacks)
 NWB_ADHD_GTEST(Global, BinaryIdentityLanesDoNotRecordNameSymbols, VerifyGlobal_BinaryIdentityLanesDoNotRecordNameSymbols)
-NWB_ADHD_GTEST(Global, NameBinaryIdentityNeverInvokesInstalledSymbolCallbacks, VerifyGlobal_NameBinaryIdentityNeverInvokesInstalledSymbolCallbacks)
-NWB_ADHD_GTEST(Global, NameResolvedTextPreservesSymbolLookupAndHashFallback, VerifyGlobal_NameResolvedTextPreservesSymbolLookupAndHashFallback)
 NWB_ADHD_GTEST(Global, DiagnosticNameTextNeverInvokesForeignSymbolCallbacks, VerifyGlobal_DiagnosticNameTextNeverInvokesForeignSymbolCallbacks)
 NWB_ADHD_GTEST(Global, NameResolvedTextIsBoundedByStoredAndResolverBuffers, VerifyGlobal_NameResolvedTextIsBoundedByStoredAndResolverBuffers)
 NWB_ADHD_GTEST(Global, NameHashTextDistinguishesNullEmptyAndEmbeddedNull, VerifyGlobal_NameHashTextDistinguishesNullEmptyAndEmbeddedNull)

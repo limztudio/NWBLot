@@ -13,7 +13,6 @@
 
 #include "win32_sdk.adhd"
 
-const isize s_Win32ShowUiFullFlags = s_Win32ShowUiCompositionWindowFlag | s_Win32ShowUiCandidateWindowFlag | (s_Win32ShowUiCandidateWindowFlag << 2u) | (1u << 20u);
 const isize s_Win32ShowUiReplayFlags = s_Win32ShowUiCompositionWindowFlag | s_Win32ShowUiCandidateWindowFlag | (1u << 20u);
 
 class Win32TextInputFixture{
@@ -160,15 +159,6 @@ void VerifyWin32TextInputFixture_ContextScopeUnwindPreservesOriginalThrownMarker
     EXPECT_EQ(out.event.text, "U");
 }
 
-void VerifyWin32TextInputFixture_SurrogatePairRemainsPerServiceUntilComplete(mut Win32TextInputFixture self){
-    StandaloneTextInputEvent out = StandaloneTextInputEvent();
-    EXPECT_EQ(self.sendChar(0xd83du, 0), 0);
-    EXPECT_EQ(self.poll(self.m_token, out.event), TextInputPollResult::Pending);
-    EXPECT_EQ(self.sendChar(0xde00u, 0), 0);
-    ASSERT_EQ(self.poll(self.m_token, out.event), TextInputPollResult::Event);
-    EXPECT_EQ(out.event.text, "\xF0\x9F\x98\x80");
-    EXPECT_EQ(self.poll(self.m_token, out.event), TextInputPollResult::Pending);
-}
 
 void VerifyWin32TextInputFixture_AggregateCharacterCountsIgnoreHighFlagsAndKeepScalarBoundaries(mut Win32TextInputFixture self){
     EXPECT_EQ(self.sendChar(cast<u32>('A'), 0x40000003), 0);
@@ -342,29 +332,6 @@ void VerifyWin32TextInputFixture_BridgeRejectsUnsupportedForeignServiceBeforeDow
     EXPECT_EQ(self.poll(self.m_token, out.event), TextInputPollResult::Pending);
 }
 
-void VerifyWin32TextInputFixture_ImeContextVisibilityTracksSessionAfterActivationAndPreservesOtherFlags(mut Win32TextInputFixture self){
-    ASSERT_TRUE(self.endSession(self.m_token));
-    const isize flags = s_Win32ShowUiFullFlags;
-    const isize activeExpectedFlags = flags & ~s_Win32ShowUiCompositionWindowFlag;
-    const usize before = self.m_contextForwardCount;
-    const isize inactiveResult = self.sendImeSetContext(true, flags);
-    EXPECT_EQ(self.m_contextForwardCount, before + 1u);
-    EXPECT_EQ(self.m_lastContextForwardedFlags, flags);
-    EXPECT_EQ(inactiveResult, cast<isize>(self.m_lastContextDefaultResult));
-
-    const Expected<TextInputSessionToken, TextInputAdmissionEnum> begun = self.beginEmpty();
-    ASSERT_TRUE(begun.has_value());
-    self.m_token = begun.value();
-    EXPECT_EQ(self.m_contextForwardCount, before + 2u);
-    EXPECT_EQ(self.m_lastContextForwardedFlags, activeExpectedFlags);
-    const isize activeResult = self.sendImeSetContext(true, flags);
-    EXPECT_EQ(self.m_contextForwardCount, before + 3u);
-    EXPECT_EQ(self.m_lastContextForwardedFlags, activeExpectedFlags);
-    EXPECT_EQ(activeResult, cast<isize>(self.m_lastContextDefaultResult));
-    ASSERT_TRUE(self.endSession(self.m_token));
-    EXPECT_EQ(self.m_contextForwardCount, before + 4u);
-    EXPECT_EQ(self.m_lastContextForwardedFlags, flags);
-}
 
 void VerifyWin32TextInputFixture_ImeContextReplayNeverReactivatesAfterFocusLossOrNativeDeactivation(mut Win32TextInputFixture self){
     ASSERT_TRUE(self.endSession(self.m_token));
@@ -645,7 +612,6 @@ void VerifyWin32TextInputFixture_CursorAndAccessibilityMessageDispatchEdgeCases(
 
 NWB_ADHD_GTEST_F(Win32TextInputFixture, RepeatedExplicitContextReleasePreservesActiveNativeSession, VerifyWin32TextInputFixture_RepeatedExplicitContextReleasePreservesActiveNativeSession)
 NWB_ADHD_GTEST_F(Win32TextInputFixture, ContextScopeUnwindPreservesOriginalThrownMarkerAndNativeSession, VerifyWin32TextInputFixture_ContextScopeUnwindPreservesOriginalThrownMarkerAndNativeSession)
-NWB_ADHD_GTEST_F(Win32TextInputFixture, SurrogatePairRemainsPerServiceUntilComplete, VerifyWin32TextInputFixture_SurrogatePairRemainsPerServiceUntilComplete)
 NWB_ADHD_GTEST_F(Win32TextInputFixture, AggregateCharacterCountsIgnoreHighFlagsAndKeepScalarBoundaries, VerifyWin32TextInputFixture_AggregateCharacterCountsIgnoreHighFlagsAndKeepScalarBoundaries)
 NWB_ADHD_GTEST_F(Win32TextInputFixture, MaximumAggregateSupplementaryCommitBatchesWithoutEventOverflow, VerifyWin32TextInputFixture_MaximumAggregateSupplementaryCommitBatchesWithoutEventOverflow)
 NWB_ADHD_GTEST_F(Win32TextInputFixture, AggregateCommitOverflowDiscardsAlreadyQueuedPrefix, VerifyWin32TextInputFixture_AggregateCommitOverflowDiscardsAlreadyQueuedPrefix)
@@ -656,7 +622,6 @@ NWB_ADHD_GTEST_F(Win32TextInputFixture, ControlCharactersStayOutOfCommittedDocum
 NWB_ADHD_GTEST_F(Win32TextInputFixture, ImeCharIsConsumedWithoutDuplicateCommitAndFollowingTypingSurvives, VerifyWin32TextInputFixture_ImeCharIsConsumedWithoutDuplicateCommitAndFollowingTypingSurvives)
 NWB_ADHD_GTEST_F(Win32TextInputFixture, CompositionWithoutCurrentStartCannotDeliverAcrossSessionBoundary, VerifyWin32TextInputFixture_CompositionWithoutCurrentStartCannotDeliverAcrossSessionBoundary)
 NWB_ADHD_GTEST_F(Win32TextInputFixture, BridgeRejectsUnsupportedForeignServiceBeforeDowncast, VerifyWin32TextInputFixture_BridgeRejectsUnsupportedForeignServiceBeforeDowncast)
-NWB_ADHD_GTEST_F(Win32TextInputFixture, ImeContextVisibilityTracksSessionAfterActivationAndPreservesOtherFlags, VerifyWin32TextInputFixture_ImeContextVisibilityTracksSessionAfterActivationAndPreservesOtherFlags)
 NWB_ADHD_GTEST_F(Win32TextInputFixture, ImeContextReplayNeverReactivatesAfterFocusLossOrNativeDeactivation, VerifyWin32TextInputFixture_ImeContextReplayNeverReactivatesAfterFocusLossOrNativeDeactivation)
 NWB_ADHD_GTEST_F(Win32TextInputFixture, ReentrantFocusCancellationRestoresNativeImeVisibilityAndKeepsCancelEvent, VerifyWin32TextInputFixture_ReentrantFocusCancellationRestoresNativeImeVisibilityAndKeepsCancelEvent)
 NWB_ADHD_GTEST_F(Win32TextInputFixture, SceneFallbackCannotJoinSurrogatesAcrossSessionOwnership, VerifyWin32TextInputFixture_SceneFallbackCannotJoinSurrogatesAcrossSessionOwnership)

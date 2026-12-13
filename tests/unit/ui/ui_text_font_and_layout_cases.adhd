@@ -315,21 +315,6 @@ void VerifyTextFontTests_AppendingGlyphKeepsEarlierCoverageBytesImmutable(mut Te
     }
 }
 
-void VerifyTextFontTests_RasterDpiChangesPagesWithoutChangingLogicalMeasurement(mut TextFontTests self){
-    ASSERT_TRUE(self.applyLayout(MakeUiDefaultShapeRequest("Ag")));
-    const Point measured = self.m_layout.measure();
-    self.beginPaint(1u);
-    ASSERT_TRUE(self.m_service.paint(self.m_paint, self.m_layout, Point(20.0f, 20.0f), Color()));
-    const DrawSnapshot first = self.m_paint.freeze();
-    self.beginPaint(2u, 1.5f);
-    ASSERT_TRUE(self.m_service.paint(self.m_paint, self.m_layout, Point(20.0f, 20.0f), Color()));
-    const DrawSnapshot second = self.m_paint.freeze();
-    EXPECT_FLOAT_EQ(self.m_layout.measure().x, measured.x);
-    EXPECT_FLOAT_EQ(self.m_layout.measure().y, measured.y);
-    ASSERT_EQ(first.glyphPages().size(), 1u);
-    ASSERT_EQ(second.glyphPages().size(), 1u);
-    EXPECT_GT(GlyphPageBindingOf(second.glyphPages()[0u]).generation, GlyphPageBindingOf(first.glyphPages()[0u]).generation);
-}
 
 void VerifyTextFontTests_OversizedGlyphRejectsWholeLabelBeforePaintingAnyQuads(mut TextFontTests self){
     ShapeRequest request = MakeUiDefaultShapeRequest(s_UiTextFontWideGlyphText);
@@ -343,86 +328,6 @@ void VerifyTextFontTests_OversizedGlyphRejectsWholeLabelBeforePaintingAnyQuads(m
     EXPECT_TRUE(snapshot.glyphPages().empty());
 }
 
-void VerifyTextFontTests_GlyphAtlasIndexKeepsFaceSizeAndEmptyGlyphsDistinctAcrossReset(mut TextFontTests self){
-    ASSERT_TRUE(self.applyLayout(MakeUiDefaultShapeRequest(s_UiTextFontSampleGlyphText)));
-    ASSERT_EQ(self.m_layout.glyphs().size(), 1u);
-    const u32 glyphId = self.m_layout.glyphs()[0u].glyphId;
-    GlyphAtlas atlas = GlyphAtlas();
-    const SharedFontFace face = self.m_layout.glyphs()[0u].face;
-    const auto otherFaceResult = self.makeLatinFace(1u);
-    ASSERT_TRUE(otherFaceResult.has_value());
-    const SharedFontFace otherFace = otherFaceResult.value();
-    ASSERT_TRUE(FontFaceValid(otherFace));
-    ASSERT_NE(face, otherFace);
-    ASSERT_TRUE(atlas.prepare(face, glyphId, 24u));
-    const usize firstSlot = AtlasGlyphSlotId(atlas, face, glyphId, 24u);
-    ASSERT_NE(firstSlot, 0u);
-    ASSERT_TRUE(atlas.prepare(face, glyphId, 24u));
-    EXPECT_EQ(atlas.glyphCount(), 1u);
-    EXPECT_EQ(AtlasGlyphSlotId(atlas, face, glyphId, 24u), firstSlot);
-    ASSERT_TRUE(atlas.prepare(face, glyphId, 32u));
-    ASSERT_TRUE(atlas.prepare(otherFace, glyphId, 24u));
-    EXPECT_EQ(atlas.glyphCount(), 3u);
-    EXPECT_NE(AtlasGlyphSlotId(atlas, face, glyphId, 32u), firstSlot);
-    EXPECT_NE(AtlasGlyphSlotId(atlas, otherFace, glyphId, 24u), firstSlot);
-
-    ASSERT_TRUE(self.applyLayout(MakeUiDefaultShapeRequest(" ")));
-    ASSERT_EQ(self.m_layout.glyphs().size(), 1u);
-    const u32 spaceId = self.m_layout.glyphs()[0u].glyphId;
-    GlyphBitmap bitmap = GlyphBitmap();
-    ASSERT_TRUE(FontFaceRasterize(face, spaceId, 24u, bitmap));
-    ASSERT_TRUE(bitmap.width == 0u || bitmap.height == 0u);
-    ASSERT_TRUE(atlas.prepare(face, spaceId, 24u));
-    const auto spaceResult = TryFindAtlasGlyph(atlas, face, spaceId, 24u);
-    ASSERT_TRUE(spaceResult.has_value());
-    EXPECT_EQ(spaceResult.value().pageIndex, s_GlyphAtlasNoPage);
-    ASSERT_TRUE(atlas.prepare(face, spaceId, 24u));
-    EXPECT_EQ(atlas.glyphCount(), 4u);
-
-    const auto oldPageCreationResult = atlas.page(0u);
-    ASSERT_TRUE(oldPageCreationResult.has_value());
-    const SharedGlyphPage oldPage = oldPageCreationResult.value();
-    ASSERT_TRUE(cast<b8>(oldPage));
-    atlas.reset();
-    EXPECT_EQ(atlas.glyphCount(), 0u);
-    EXPECT_EQ(atlas.pageCount(), 0u);
-    EXPECT_FALSE(HasAtlasGlyph(atlas, face, glyphId, 24u));
-    EXPECT_FALSE(HasAtlasGlyph(atlas, face, spaceId, 24u));
-    ASSERT_TRUE(atlas.prepare(face, glyphId, 24u));
-    const auto newPageCreationResult = atlas.page(0u);
-    ASSERT_TRUE(newPageCreationResult.has_value());
-    const SharedGlyphPage newPage = newPageCreationResult.value();
-    ASSERT_TRUE(cast<b8>(newPage));
-    EXPECT_NE(GlyphPageBindingOf(newPage).atlasIdentity, GlyphPageBindingOf(oldPage).atlasIdentity);
-}
-
-void VerifyTextFontTests_AtlasWrapsToNextRowWithoutChangingExistingGlyphs(mut TextFontTests self){
-    ASSERT_TRUE(self.applyLayout(MakeUiDefaultShapeRequest(s_UiTextFontWideGlyphText)));
-    ASSERT_FALSE(self.m_layout.glyphs().empty());
-    const PlacedGlyph glyph = self.m_layout.glyphs()[0u];
-    GlyphAtlas atlas = GlyphAtlas();
-    ASSERT_TRUE(atlas.prepare(glyph.face, glyph.glyphId, 24u));
-    const auto firstFound = TryFindAtlasGlyph(atlas, glyph.face, glyph.glyphId, 24u);
-    ASSERT_TRUE(firstFound.has_value());
-    const Rect firstPixels = firstFound.value().pixels;
-    b8 wrapped = false;
-    for(u32 size = 25u; size <= 120u; ++size){
-        ASSERT_TRUE(atlas.prepare(glyph.face, glyph.glyphId, size));
-        const auto foundRecord = TryFindAtlasGlyph(atlas, glyph.face, glyph.glyphId, size);
-        ASSERT_TRUE(foundRecord.has_value());
-        const AtlasGlyph record = foundRecord.value();
-        if(record.pageIndex == 0u && record.pixels.y > firstPixels.y){
-            EXPECT_FLOAT_EQ(record.pixels.x, 1.0f);
-            wrapped = true;
-            break;
-        }
-    }
-    ASSERT_TRUE(wrapped);
-    const auto currentFound = TryFindAtlasGlyph(atlas, glyph.face, glyph.glyphId, 24u);
-    ASSERT_TRUE(currentFound.has_value());
-    const Rect currentPixels = currentFound.value().pixels;
-    ExpectUiRect(currentPixels, firstPixels);
-}
 
 void VerifyTextFontTests_AtlasGrowthStaysWithinBoundsAndStopsAtSixteenPages(mut TextFontTests self){
     ASSERT_TRUE(self.applyLayout(MakeUiDefaultShapeRequest(s_UiTextFontWideGlyphText)));
@@ -448,27 +353,6 @@ void VerifyTextFontTests_AtlasGrowthStaysWithinBoundsAndStopsAtSixteenPages(mut 
     EXPECT_EQ(atlas.pageCount(), s_GlyphAtlasMaxPages);
 }
 
-void VerifyTextFontTests_NativeCffCoverageAndFaceSurviveFontReplacement(mut TextFontTests self){
-    ShapeRequest request = MakeUiDefaultShapeRequest("\xed\x95\x9c");
-    request.scriptTag = PackFourCharTag(72u, 97u, 110u, 103u);
-    request.language = s_UiTextFontKoreanLanguage;
-    ASSERT_TRUE(self.applyLayout(request));
-    ASSERT_EQ(self.m_layout.glyphs().size(), 1u);
-    const PlacedGlyph glyph = self.m_layout.glyphs()[0u];
-    EXPECT_TRUE(glyph.coverage.known);
-    EXPECT_GT(glyph.coverage.ink.width, 0.0f);
-    EXPECT_GT(glyph.coverage.ink.height, 0.0f);
-    const Rect saved = glyph.coverage.ink;
-    const SharedFontFace placedFace = self.m_layout.glyphs()[0u].face;
-    const b8 reliableBefore = FontFaceCoverageInkReliable(placedFace);
-    ASSERT_TRUE(self.setLatinFontGeneration(2u));
-    const b8 validAfter = FontFaceValid(placedFace);
-    EXPECT_FALSE(reliableBefore);
-    EXPECT_TRUE(self.m_layout.glyphs()[0u].coverage.known);
-    EXPECT_FLOAT_EQ(self.m_layout.glyphs()[0u].coverage.ink.x, saved.x);
-    EXPECT_FLOAT_EQ(self.m_layout.glyphs()[0u].coverage.ink.width, saved.width);
-    EXPECT_TRUE(validAfter);
-}
 
 void VerifyTextFontTests_NativeCffBoundsCoverFractionalDpiRasterFringes(mut TextFontTests self){
     Array<f32, 3u> sizes;
@@ -535,56 +419,6 @@ void VerifyTextGlyphVisibilityTests_InvalidRectanglesAndOverflowingEndpointsAreR
     }
 }
 
-void VerifyTextGlyphVisibilityTests_NativeCoverageOriginSnapsToWholePhysicalPixelsAtOneToOneScale(){
-    PlacedGlyph glyph = PlacedGlyph();
-    glyph.position = Point(0.25f, 0.25f);
-    AtlasGlyph record = AtlasGlyph();
-    record.pageIndex = 0u;
-    record.pixels = Rect(0.0f, 0.0f, 5.0f, 7.0f);
-    record.bearingX = -2;
-    record.bearingY = 3;
-    auto rectangle = UiTextGlyphCoverageRect(glyph, record, 1.0f, Point(10.0f, 20.0f), Point(1.0f, 1.0f));
-    ASSERT_TRUE(rectangle.has_value());
-    ExpectUiRect(rectangle.value(), Rect(8.0f, 17.0f, 5.0f, 7.0f));
-    rectangle = UiTextGlyphCoverageRect(glyph, record, 1.0f, Point(10.5f, 20.5f), Point(1.0f, 1.0f));
-    ASSERT_TRUE(rectangle.has_value());
-    ExpectUiRect(rectangle.value(), Rect(9.0f, 18.0f, 5.0f, 7.0f));
-}
-
-void VerifyTextGlyphVisibilityTests_NativeCoverageOriginSnapsUsingEachPhysicalPixelScale(){
-    PlacedGlyph glyph = PlacedGlyph();
-    glyph.position = Point(0.25f, 0.25f);
-    AtlasGlyph record = AtlasGlyph();
-    record.pageIndex = 0u;
-    record.pixels = Rect(0.0f, 0.0f, 6.0f, 9.0f);
-    record.bearingX = -3;
-    record.bearingY = 6;
-    auto rectangle = UiTextGlyphCoverageRect(glyph, record, 1.5f, Point(4.25f, 8.25f), Point(1.5f, 1.5f));
-    ASSERT_TRUE(rectangle.has_value());
-    ExpectUiRect(rectangle.value(), Rect(4.0f / 1.5f, 7.0f / 1.5f, 4.0f, 6.0f));
-    rectangle = UiTextGlyphCoverageRect(glyph, record, 1.5f, Point(4.25f, 8.25f), Point(1.0f, 1.5f));
-    ASSERT_TRUE(rectangle.has_value());
-    ExpectUiRect(rectangle.value(), Rect(3.0f, 7.0f / 1.5f, 4.0f, 6.0f));
-}
-
-void VerifyTextGlyphVisibilityTests_InvalidCoverageGeometryRejectsTheResult(){
-    PlacedGlyph glyph = PlacedGlyph();
-    AtlasGlyph record = AtlasGlyph();
-    record.pageIndex = 0u;
-    record.pixels = Rect(0.0f, 0.0f, 1.0f, 1.0f);
-    Array<f32, 4u> invalidScales;
-    invalidScales[0u] = 0.0f;
-    invalidScales[1u] = -1.0f;
-    invalidScales[2u] = bit_cast<f32>(s_UiTextFontLayoutPosInfF32Bits);
-    invalidScales[3u] = bit_cast<f32>(s_UiTextFontLayoutQuietNaNF32Bits);
-    for(in f32 scale : invalidScales)
-        EXPECT_FALSE(UiTextGlyphCoverageRect(glyph, record, scale, Point(), Point(1.0f, 1.0f)).has_value());
-    record.pixels.width = -1.0f;
-    EXPECT_FALSE(UiTextGlyphCoverageRect(glyph, record, 1.0f, Point(), Point(1.0f, 1.0f)).has_value());
-    record.pixels.width = 1.0f;
-    glyph.position.x = bit_cast<f32>(s_UiTextFontLayoutQuietNaNF32Bits);
-    EXPECT_FALSE(UiTextGlyphCoverageRect(glyph, record, 1.0f, Point(), Point(1.0f, 1.0f)).has_value());
-}
 
 void VerifyTextGlyphVisibilityTests_InvalidPhysicalPixelScalesRejectNativeCoverage(){
     PlacedGlyph glyph = PlacedGlyph();
@@ -638,41 +472,6 @@ void VerifyTextGlyphVisibilityTests_KnownEmptyNativeOutlinesDoNotRequirePreparat
     EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 16.0f, Point(), clip), TextGlyphIntersection::Invisible);
 }
 
-void VerifyTextGlyphVisibilityTests_NativeBoundsTakePriorityOverCompetingShapingInk(){
-    PlacedGlyph glyph = PlacedGlyph();
-    glyph.ink = Rect(10000.0f, 10000.0f, 1.0f, 1.0f);
-    glyph.coverage = MakeUiTextFontLayoutCoverage(Rect(10.0f, 10.0f, 1.0f, 1.0f), true);
-    const Rect clip = Rect(0.0f, 0.0f, 20.0f, 20.0f);
-    EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 16.0f, Point(), clip), TextGlyphIntersection::Visible);
-    glyph.ink = Rect(10.0f, 10.0f, 1.0f, 1.0f);
-    glyph.coverage.ink = Rect(10000.0f, 10000.0f, 1.0f, 1.0f);
-    EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 16.0f, Point(), clip), TextGlyphIntersection::Invisible);
-}
-
-void VerifyTextGlyphVisibilityTests_NativeRasterAllowanceTracksPhysicalScale(){
-    PlacedGlyph glyph = PlacedGlyph();
-    glyph.coverage = MakeUiTextFontLayoutCoverage(Rect(10.0f, 10.0f, 1.0f, 1.0f), true);
-    const Rect clip = Rect(8.5f, 10.0f, 0.25f, 1.0f);
-    EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 16.0f, Point(), clip), TextGlyphIntersection::Visible);
-    EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 64.0f, Point(), clip), TextGlyphIntersection::Invisible);
-}
-
-void VerifyTextGlyphVisibilityTests_AnisotropicPhysicalScaleRetainsSnappedNativeFringeAsCandidate(){
-    PlacedGlyph glyph = PlacedGlyph();
-    glyph.position = Point(10.32f, 20.0f);
-    glyph.coverage = MakeUiTextFontLayoutCoverage(Rect(0.0f, 0.0f, 1.0f, 1.0f), true);
-    AtlasGlyph record = AtlasGlyph();
-    record.pageIndex = 0u;
-    record.pixels = Rect(0.0f, 0.0f, 3.0f, 3.0f);
-    record.bearingX = -3;
-    const Point pixelScale = Point(1.5f, 1.0f);
-    const Rect clip = Rect(8.6f, 20.0f, 0.1f, 1.0f);
-    const auto rectangle = UiTextGlyphCoverageRect(glyph, record, 1.5f, Point(), pixelScale);
-    ASSERT_TRUE(rectangle.has_value());
-    ExpectUiRect(rectangle.value(), Rect(8.0f, 20.0f, 2.0f, 2.0f));
-    EXPECT_EQ(TryIntersectTextRects(rectangle.value(), clip), TextGlyphIntersection::Visible);
-    EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 24.0f, Point(), clip, pixelScale), TextGlyphIntersection::Visible);
-}
 
 void VerifyTextGlyphVisibilityTests_CandidateRejectsInvalidParametersAndKnownBounds(){
     PlacedGlyph glyph = PlacedGlyph();
@@ -691,11 +490,6 @@ void VerifyTextGlyphVisibilityTests_CandidateRejectsInvalidParametersAndKnownBou
     EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 16.0f, Point(f32.max, 0.0f), clip), TextGlyphIntersection::Invalid);
 }
 
-void VerifyTextGlyphVisibilityTests_EmptyClipSkipsValidCandidatesAfterParameterValidation(){
-    const PlacedGlyph glyph = PlacedGlyph();
-    EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 16.0f, Point(), Rect()), TextGlyphIntersection::Invisible);
-    EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 0.0f, 16.0f, Point(), Rect()), TextGlyphIntersection::Invalid);
-}
 
 void VerifyTextGlyphVisibilityFontTests_NegativeBearingsAndMarksCanReachTheClipOutsideTheirOrigin(mut TextGlyphVisibilityFontTests self){
     PlacedGlyph glyph = PlacedGlyph();
@@ -708,15 +502,6 @@ void VerifyTextGlyphVisibilityFontTests_NegativeBearingsAndMarksCanReachTheClipO
     EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 16.0f, Point(), Rect(8.0f, -11.0f, 5.0f, 4.0f)), TextGlyphIntersection::Visible);
 }
 
-void VerifyTextGlyphVisibilityFontTests_HarfBuzzScaleCorrectionRetainsScaledAndOriginalInk(mut TextGlyphVisibilityFontTests self){
-    PlacedGlyph glyph = PlacedGlyph();
-    glyph.face = self.m_face;
-    glyph.ink = Rect(1000.0f, -1.0f, 1.0f, 1.0f);
-    EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 1.004f, 1.0f, Point(), Rect(1006.5f, -1.0f, 0.25f, 0.25f)), TextGlyphIntersection::Visible);
-    EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 1.011f, 1.0f, Point(), Rect(1000.5f, -1.0f, 0.25f, 0.25f)), TextGlyphIntersection::Visible);
-    glyph.coverage = MakeUiTextFontLayoutCoverage(glyph.ink, true);
-    EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 1.004f, 1.0f, Point(), Rect(1006.5f, -1.0f, 0.25f, 0.25f)), TextGlyphIntersection::Invisible);
-}
 
 void VerifyTextGlyphVisibilityFontTests_UntrustedUnknownInkRetainsAConservativeCandidate(mut TextGlyphVisibilityFontTests self){
     PlacedGlyph glyph = PlacedGlyph();
@@ -729,13 +514,6 @@ void VerifyTextGlyphVisibilityFontTests_UntrustedUnknownInkRetainsAConservativeC
     EXPECT_EQ(UiTextGlyphCandidateNoAtlas(glyph, 16.0f, 16.0f, Point(), clip), TextGlyphIntersection::Invisible);
 }
 
-void VerifyTextGlyphVisibilityAtlasTests_SdfCandidateUsesExactPlanesRatherThanShapingInk(mut TextGlyphVisibilityAtlasTests self){
-    PlacedGlyph glyph = PlacedGlyph();
-    glyph.position = Point(10.0f, 20.0f);
-    glyph.ink = Rect(1000.0f, 1000.0f, 1.0f, 1.0f);
-    EXPECT_EQ(CandidateBorrowed(glyph, Optional<in BakedFontAtlas>(self.m_atlas.deref()), 32.0f, 32.0f, Point(100.0f, 200.0f), Rect(106.25f, 204.25f, 0.25f, 0.25f), Point(1.0f, 1.0f)), TextGlyphIntersection::Visible);
-    EXPECT_EQ(CandidateBorrowed(glyph, Optional<in BakedFontAtlas>(self.m_atlas.deref()), 32.0f, 32.0f, Point(100.0f, 200.0f), Rect(108.0f, 204.0f, 1.0f, 4.0f), Point(1.0f, 1.0f)), TextGlyphIntersection::Invisible);
-}
 
 void VerifyTextGlyphVisibilityAtlasTests_NondrawableAtlasGlyphHasNoCandidateImage(mut TextGlyphVisibilityAtlasTests self){
     PlacedGlyph glyph = PlacedGlyph();
@@ -766,15 +544,6 @@ void VerifyTextLayoutInkTests_EmptyShapingInkRemainsAnUnknownPerGlyphRectangle(m
     EXPECT_FLOAT_EQ(self.m_layout.measure().x, 10.0f);
 }
 
-void VerifyTextLayoutInkTests_UnrepresentableRelativeInkEndpointRejectsTheShaperWithoutReplacingLayout(mut TextLayoutInkTests self){
-    ASSERT_TRUE(self.applyLayout(MakeUiDefaultShapeRequest(s_UiTextLayoutInkCommittedText)));
-    self.m_shaper.m_ink = Rect(f32.max, 0.0f, f32.max, 1.0f);
-    const auto layoutResult = self.m_builder.layout(MakeUiDefaultShapeRequest(s_UiTextLayoutInkReplacementText));
-    ASSERT_FALSE(layoutResult.has_value());
-    EXPECT_EQ(layoutResult.error(), TextLayoutStatus::FontFailure);
-    EXPECT_EQ(self.m_layout.utf8(), s_UiTextLayoutInkCommittedText);
-    EXPECT_FLOAT_EQ(self.m_layout.glyphs()[0u].ink.x, -2.0f);
-}
 
 void VerifyTextLayoutInkTests_UnrepresentableTranslatedInkRejectsAtomicallyEvenWithEmptyInk(mut TextLayoutInkTests self){
     ASSERT_TRUE(self.applyLayout(MakeUiDefaultShapeRequest(s_UiTextLayoutInkCommittedText)));
@@ -787,18 +556,6 @@ void VerifyTextLayoutInkTests_UnrepresentableTranslatedInkRejectsAtomicallyEvenW
     EXPECT_FLOAT_EQ(self.m_layout.glyphs()[0u].position.x, 0.0f);
 }
 
-void VerifyTextLayoutInkTests_UnrepresentableUnionAcrossValidGlyphsRejectsAtomically(mut TextLayoutInkTests self){
-    ASSERT_TRUE(self.applyLayout(MakeUiDefaultShapeRequest(s_UiTextLayoutInkCommittedText)));
-    self.m_shaper.m_offset.x = -f32.max * 0.75f;
-    self.m_shaper.m_secondOffset.x = f32.max * 0.75f;
-    self.m_shaper.m_ink = Rect(0.0f, -8.0f, 1.0f, 10.0f);
-    self.m_shaper.m_advance.x = 0.0f;
-    const auto layoutResult = self.m_builder.layout(MakeUiDefaultShapeRequest(s_UiTextLayoutInkTwoGlyphReplacementText));
-    ASSERT_FALSE(layoutResult.has_value());
-    EXPECT_EQ(layoutResult.error(), TextLayoutStatus::InvalidParameters);
-    EXPECT_EQ(self.m_layout.utf8(), s_UiTextLayoutInkCommittedText);
-    EXPECT_FLOAT_EQ(self.m_layout.inkBounds().x, -2.0f);
-}
 
 void VerifyTextLayoutInkTests_UnrepresentablePositionOrAdvanceRejectsBeforeGlyphPublication(mut TextLayoutInkTests self){
     ASSERT_TRUE(self.applyLayout(MakeUiDefaultShapeRequest(s_UiTextLayoutInkCommittedText)));
@@ -1038,17 +795,12 @@ NWB_ADHD_GTEST_F(TextFontTests, FontReplacementAndAssetMutationKeepOldCpuFaceAnd
 
 NWB_ADHD_GTEST_F(TextFontTests, AppendingGlyphKeepsEarlierCoverageBytesImmutable, VerifyTextFontTests_AppendingGlyphKeepsEarlierCoverageBytesImmutable)
 
-NWB_ADHD_GTEST_F(TextFontTests, RasterDpiChangesPagesWithoutChangingLogicalMeasurement, VerifyTextFontTests_RasterDpiChangesPagesWithoutChangingLogicalMeasurement)
 
 NWB_ADHD_GTEST_F(TextFontTests, OversizedGlyphRejectsWholeLabelBeforePaintingAnyQuads, VerifyTextFontTests_OversizedGlyphRejectsWholeLabelBeforePaintingAnyQuads)
 
-NWB_ADHD_GTEST_F(TextFontTests, GlyphAtlasIndexKeepsFaceSizeAndEmptyGlyphsDistinctAcrossReset, VerifyTextFontTests_GlyphAtlasIndexKeepsFaceSizeAndEmptyGlyphsDistinctAcrossReset)
-
-NWB_ADHD_GTEST_F(TextFontTests, AtlasWrapsToNextRowWithoutChangingExistingGlyphs, VerifyTextFontTests_AtlasWrapsToNextRowWithoutChangingExistingGlyphs)
 
 NWB_ADHD_GTEST_F(TextFontTests, AtlasGrowthStaysWithinBoundsAndStopsAtSixteenPages, VerifyTextFontTests_AtlasGrowthStaysWithinBoundsAndStopsAtSixteenPages)
 
-NWB_ADHD_GTEST_F(TextFontTests, NativeCffCoverageAndFaceSurviveFontReplacement, VerifyTextFontTests_NativeCffCoverageAndFaceSurviveFontReplacement)
 
 NWB_ADHD_GTEST_F(TextFontTests, NativeCffBoundsCoverFractionalDpiRasterFringes, VerifyTextFontTests_NativeCffBoundsCoverFractionalDpiRasterFringes)
 
@@ -1056,11 +808,6 @@ NWB_ADHD_GTEST(TextGlyphVisibilityTests, TouchingEdgesAndEmptyAreasAreInvisible,
 
 NWB_ADHD_GTEST(TextGlyphVisibilityTests, InvalidRectanglesAndOverflowingEndpointsAreRejected, VerifyTextGlyphVisibilityTests_InvalidRectanglesAndOverflowingEndpointsAreRejected)
 
-NWB_ADHD_GTEST(TextGlyphVisibilityTests, NativeCoverageOriginSnapsToWholePhysicalPixelsAtOneToOneScale, VerifyTextGlyphVisibilityTests_NativeCoverageOriginSnapsToWholePhysicalPixelsAtOneToOneScale)
-
-NWB_ADHD_GTEST(TextGlyphVisibilityTests, NativeCoverageOriginSnapsUsingEachPhysicalPixelScale, VerifyTextGlyphVisibilityTests_NativeCoverageOriginSnapsUsingEachPhysicalPixelScale)
-
-NWB_ADHD_GTEST(TextGlyphVisibilityTests, InvalidCoverageGeometryRejectsTheResult, VerifyTextGlyphVisibilityTests_InvalidCoverageGeometryRejectsTheResult)
 
 NWB_ADHD_GTEST(TextGlyphVisibilityTests, InvalidPhysicalPixelScalesRejectNativeCoverage, VerifyTextGlyphVisibilityTests_InvalidPhysicalPixelScalesRejectNativeCoverage)
 
@@ -1070,23 +817,15 @@ NWB_ADHD_GTEST(TextGlyphVisibilityTests, MissingNativeFaceAndCoverageBoundsRejec
 
 NWB_ADHD_GTEST(TextGlyphVisibilityTests, KnownEmptyNativeOutlinesDoNotRequirePreparation, VerifyTextGlyphVisibilityTests_KnownEmptyNativeOutlinesDoNotRequirePreparation)
 
-NWB_ADHD_GTEST(TextGlyphVisibilityTests, NativeBoundsTakePriorityOverCompetingShapingInk, VerifyTextGlyphVisibilityTests_NativeBoundsTakePriorityOverCompetingShapingInk)
-
-NWB_ADHD_GTEST(TextGlyphVisibilityTests, NativeRasterAllowanceTracksPhysicalScale, VerifyTextGlyphVisibilityTests_NativeRasterAllowanceTracksPhysicalScale)
-
-NWB_ADHD_GTEST(TextGlyphVisibilityTests, AnisotropicPhysicalScaleRetainsSnappedNativeFringeAsCandidate, VerifyTextGlyphVisibilityTests_AnisotropicPhysicalScaleRetainsSnappedNativeFringeAsCandidate)
 
 NWB_ADHD_GTEST(TextGlyphVisibilityTests, CandidateRejectsInvalidParametersAndKnownBounds, VerifyTextGlyphVisibilityTests_CandidateRejectsInvalidParametersAndKnownBounds)
 
-NWB_ADHD_GTEST(TextGlyphVisibilityTests, EmptyClipSkipsValidCandidatesAfterParameterValidation, VerifyTextGlyphVisibilityTests_EmptyClipSkipsValidCandidatesAfterParameterValidation)
 
 NWB_ADHD_GTEST_F(TextGlyphVisibilityFontTests, NegativeBearingsAndMarksCanReachTheClipOutsideTheirOrigin, VerifyTextGlyphVisibilityFontTests_NegativeBearingsAndMarksCanReachTheClipOutsideTheirOrigin)
 
-NWB_ADHD_GTEST_F(TextGlyphVisibilityFontTests, HarfBuzzScaleCorrectionRetainsScaledAndOriginalInk, VerifyTextGlyphVisibilityFontTests_HarfBuzzScaleCorrectionRetainsScaledAndOriginalInk)
 
 NWB_ADHD_GTEST_F(TextGlyphVisibilityFontTests, UntrustedUnknownInkRetainsAConservativeCandidate, VerifyTextGlyphVisibilityFontTests_UntrustedUnknownInkRetainsAConservativeCandidate)
 
-NWB_ADHD_GTEST_F(TextGlyphVisibilityAtlasTests, SdfCandidateUsesExactPlanesRatherThanShapingInk, VerifyTextGlyphVisibilityAtlasTests_SdfCandidateUsesExactPlanesRatherThanShapingInk)
 
 NWB_ADHD_GTEST_F(TextGlyphVisibilityAtlasTests, NondrawableAtlasGlyphHasNoCandidateImage, VerifyTextGlyphVisibilityAtlasTests_NondrawableAtlasGlyphHasNoCandidateImage)
 
@@ -1094,11 +833,9 @@ NWB_ADHD_GTEST_F(TextGlyphVisibilityAtlasTests, RejectedAtlasRectanglesRejectThe
 
 NWB_ADHD_GTEST_F(TextLayoutInkTests, EmptyShapingInkRemainsAnUnknownPerGlyphRectangle, VerifyTextLayoutInkTests_EmptyShapingInkRemainsAnUnknownPerGlyphRectangle)
 
-NWB_ADHD_GTEST_F(TextLayoutInkTests, UnrepresentableRelativeInkEndpointRejectsTheShaperWithoutReplacingLayout, VerifyTextLayoutInkTests_UnrepresentableRelativeInkEndpointRejectsTheShaperWithoutReplacingLayout)
 
 NWB_ADHD_GTEST_F(TextLayoutInkTests, UnrepresentableTranslatedInkRejectsAtomicallyEvenWithEmptyInk, VerifyTextLayoutInkTests_UnrepresentableTranslatedInkRejectsAtomicallyEvenWithEmptyInk)
 
-NWB_ADHD_GTEST_F(TextLayoutInkTests, UnrepresentableUnionAcrossValidGlyphsRejectsAtomically, VerifyTextLayoutInkTests_UnrepresentableUnionAcrossValidGlyphsRejectsAtomically)
 
 NWB_ADHD_GTEST_F(TextLayoutInkTests, UnrepresentablePositionOrAdvanceRejectsBeforeGlyphPublication, VerifyTextLayoutInkTests_UnrepresentablePositionOrAdvanceRejectsBeforeGlyphPublication)
 

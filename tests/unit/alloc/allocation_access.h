@@ -42,12 +42,6 @@ void FreeCBytes(Storage& storage, const RawAllocation block){ DeallocateArenaCMe
 template<typename Keys>
 void SortAllocationKeys(Keys& keys){ Sort(keys.begin(), keys.end()); }
 
-template<typename T>
-using PersistentTestArray = Core::PersistentUniquePtr<T[]>;
-
-template<typename T>
-[[nodiscard]] auto MakePersistentTestArray(PersistentStorage& storage, const usize count){ return Core::MakePersistentUnique<T[]>(storage.arena, count); }
-
 inline constexpr usize s_MaxAlignment = alignof(MaxAlign);
 
 #if defined(NWB_DEBUG)

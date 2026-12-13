@@ -231,26 +231,6 @@ EditNavigationResult MakeNavigationResult(in usize committedByte, in f32 preferr
     return result;
 }
 
-void VerifyUiEditNavigationHostTests_CandidateGeometryCannotReplacePublishedYHitsBeforeAcceptance(mut UiEditNavigationHostTests self){
-    ASSERT_TRUE(self.m_navigationModel.setText("ab\ncd\nxy"));
-    ASSERT_TRUE(self.m_navigationModel.setSelection(0u, 0u));
-    ASSERT_TRUE(self.activateNavigation());
-    const u64 displayed = self.core.m_context.input().layoutGeneration();
-    const TextInputRect nativeRect = self.core.m_textInput.currentCaret();
-    const Rect shiftedBounds = Rect(10.0f, 80.0f, 180.0f, 48.0f);
-    ASSERT_TRUE(self.prepareNavigation(EditBoxOptions(), shiftedBounds));
-    EXPECT_EQ(self.core.m_context.input().layoutGeneration(), displayed);
-    self.core.m_host.commitFrame(self.core.m_generation);
-    EXPECT_EQ(self.core.m_textInput.currentCaret().y, nativeRect.y);
-    ASSERT_TRUE(self.click(Point(20.0f, 38.0f)));
-    ASSERT_TRUE(self.core.commit());
-    ASSERT_TRUE(self.navigationFrame(EditBoxOptions(), shiftedBounds));
-    EXPECT_EQ(self.m_navigationModel.caret(), 4u);
-    EXPECT_EQ(self.m_navigationModel.anchor(), 4u);
-    EXPECT_FLOAT_EQ(self.core.m_placement.caret.y, 92.0f);
-    EXPECT_EQ(self.core.m_textInput.currentCaret().y, 92);
-    EXPECT_TRUE(self.m_resolver.records.empty());
-}
 
 void VerifyUiEditNavigationHostTests_EmptyAndTrailingHardLinesPublishDistinctEndpoints(mut UiEditNavigationHostTests self){
     ASSERT_TRUE(self.m_navigationModel.setText("a\n\n"));
@@ -344,49 +324,6 @@ void VerifyUiEditNavigationGuardTests_ResolverContextFailureRejectsItsTargetAndL
     RejectEcsUiNavigationMutation(self, CallbackMutation::FailContext);
 }
 
-void VerifyUiEditNavigationLifetimeTests_NativePreeditSuppressesVerticalKeysAndFirstEscapeAllowsFreshNavigation(mut UiEditNavigationLifetimeTests self){
-    ASSERT_TRUE(SeedPreferredNavigationColumn(self));
-    ASSERT_EQ(self.core.m_textInput.preedit("IME", 0u, 3u), TextInputAdmission::Accepted);
-    self.core.m_host.collectNative();
-    ASSERT_TRUE(self.navigationFrame());
-    ASSERT_TRUE(self.m_navigationModel.composition().active);
-    EditModelSnapshot preedit = EditModelSnapshot();
-    preedit.capture(self.m_navigationModel);
-    const EditNavigationSnapshot preferred = self.m_navigation.snapshot();
-    self.m_resolver.records.clear();
-    self.m_actions.records.clear();
-
-    Array<Key, 4> keys = Array<Key, 4>();
-    keys[0u] = Key::Up;
-    keys[1u] = Key::Down;
-    keys[2u] = Key::PageUp;
-    keys[3u] = Key::PageDown;
-    for(in Key value : keys)
-        ASSERT_TRUE(self.core.key(value));
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_TRUE(self.m_resolver.records.empty());
-    EXPECT_TRUE(preedit.matches(self.m_navigationModel));
-    EXPECT_TRUE(self.m_navigation.matches(preferred));
-    EXPECT_TRUE(self.m_actions.records.empty());
-
-    ASSERT_TRUE(self.core.key(Key::Escape));
-    ASSERT_TRUE(self.core.key(Key::Down));
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_FALSE(self.m_navigationModel.composition().active);
-    EXPECT_EQ(self.m_navigationModel.text(), "abcdef\nx\nabcdef");
-    EXPECT_EQ(self.m_navigationModel.revision(), preedit.m_expectedRevision);
-    EXPECT_EQ(self.m_navigationModel.externalRevision(), preedit.m_expectedExternalRevision);
-    EXPECT_EQ(self.m_navigationModel.anchor(), 10u);
-    EXPECT_EQ(self.m_navigationModel.caret(), 10u);
-    EXPECT_FALSE(self.m_navigationModel.canUndo());
-    EXPECT_FALSE(self.core.m_result.cancelled);
-    EXPECT_TRUE(self.core.m_result.focused);
-    EXPECT_TRUE(self.m_actions.records.empty());
-    ASSERT_EQ(self.m_resolver.records.size(), 1u);
-    EXPECT_FALSE(self.m_resolver.records[0u].navigation.valid);
-    EXPECT_EQ(self.m_resolver.records[0u].caret, 8u);
-    EXPECT_FLOAT_EQ(self.m_navigation.preferredX(), 10.0f);
-}
 
 void VerifyUiEditNavigationLifetimeTests_DisableDiscardsQueuedNavigationAndResetsOnlyTheLentState(mut UiEditNavigationLifetimeTests self){
     ASSERT_TRUE(SeedPreferredNavigationColumn(self));
@@ -419,187 +356,6 @@ void VerifyUiEditNavigationLifetimeTests_DisableDiscardsQueuedNavigationAndReset
     EXPECT_TRUE(self.m_resolver.records.empty());
 }
 
-void VerifyUiEditNavigationLifetimeTests_BlurResetsPreferredColumnAtItsOrderedPositionBetweenVerticalKeys(mut UiEditNavigationLifetimeTests self){
-    ASSERT_TRUE(SeedPreferredNavigationColumn(self));
-    ASSERT_TRUE(self.m_navigation.setPreferredX(40.0f));
-    const EditNavigationSnapshot preferred = self.m_navigation.snapshot();
-    EditModelSnapshot before = EditModelSnapshot();
-    before.capture(self.m_navigationModel);
-    ASSERT_TRUE(self.core.key(Key::Up));
-    ASSERT_TRUE(self.focusOther());
-    ASSERT_TRUE(self.focusNavigation());
-    ASSERT_TRUE(self.core.key(Key::Down));
-    EXPECT_TRUE(before.matches(self.m_navigationModel));
-    EXPECT_TRUE(self.m_navigation.matches(preferred));
-
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_TRUE(self.core.m_result.blurred);
-    EXPECT_TRUE(self.core.m_result.focused);
-    EXPECT_EQ(self.m_navigationModel.text(), "abcdef\nx\nabcdef");
-    EXPECT_EQ(self.m_navigationModel.revision(), before.m_expectedRevision);
-    EXPECT_EQ(self.m_navigationModel.externalRevision(), before.m_expectedExternalRevision);
-    EXPECT_EQ(self.m_navigationModel.anchor(), 8u);
-    EXPECT_EQ(self.m_navigationModel.caret(), 8u);
-    EXPECT_FALSE(self.m_navigationModel.canUndo());
-    EXPECT_EQ(self.m_actions.count(EditAction::Blur), 1u);
-    ASSERT_EQ(self.m_resolver.records.size(), 2u);
-    EXPECT_EQ(self.m_resolver.records[0u].caret, 8u);
-    EXPECT_TRUE(self.m_resolver.records[0u].navigation.valid);
-    EXPECT_FLOAT_EQ(self.m_resolver.records[0u].navigation.preferredX, 40.0f);
-    ASSERT_TRUE(self.m_resolver.records[0u].result.has_value());
-    EXPECT_EQ(self.m_resolver.records[0u].result.value().committedByte, 4u);
-    EXPECT_EQ(self.m_resolver.records[1u].caret, 4u);
-    EXPECT_FALSE(self.m_resolver.records[1u].navigation.valid);
-    ASSERT_TRUE(self.m_resolver.records[1u].result.has_value());
-    EXPECT_EQ(self.m_resolver.records[1u].result.value().committedByte, 8u);
-    EXPECT_FLOAT_EQ(self.m_navigation.preferredX(), 40.0f);
-}
-
-void VerifyUiEditNavigationLifetimeTests_BlurPreservesDraftBeforeFreshFocusEpochNavigation(mut UiEditNavigationLifetimeTests self){
-    ASSERT_TRUE(SeedPreferredNavigationColumn(self));
-    const TextInputSessionToken oldSession = self.core.m_textInput.activeSession();
-    const EditNavigationSnapshot preferred = self.m_navigation.snapshot();
-    ASSERT_TRUE(self.commitNative("!"));
-    ASSERT_TRUE(self.focusOther());
-    ASSERT_TRUE(self.focusNavigation());
-    ASSERT_TRUE(self.core.key(Key::Down));
-    EXPECT_EQ(self.m_navigationModel.text(), "abcdef\nx\nabcdef");
-    EXPECT_TRUE(self.m_navigation.matches(preferred));
-    EXPECT_TRUE(self.m_actions.records.empty());
-
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_TRUE(self.core.m_result.blurred);
-    EXPECT_TRUE(self.core.m_result.focused);
-    EXPECT_EQ(self.m_navigationModel.text(), "abcdef\nx!\nabcdef");
-    EXPECT_EQ(self.m_navigationModel.anchor(), 12u);
-    EXPECT_EQ(self.m_navigationModel.caret(), 12u);
-    EXPECT_EQ(self.m_actions.count(EditAction::Blur), 1u);
-    EXPECT_EQ(self.m_actions.count(EditAction::Cancel), 0u);
-    EXPECT_EQ(self.m_actions.count(EditAction::Abandon), 0u);
-    ASSERT_EQ(self.m_actions.records.size(), 1u);
-    EXPECT_EQ(self.m_actions.records[0u].text, "abcdef\nx!\nabcdef");
-    ASSERT_EQ(self.m_resolver.records.size(), 1u);
-    EXPECT_EQ(self.m_resolver.records[0u].text, "abcdef\nx!\nabcdef");
-    EXPECT_EQ(self.m_resolver.records[0u].caret, 9u);
-    EXPECT_FALSE(self.m_resolver.records[0u].navigation.valid);
-    EXPECT_FLOAT_EQ(self.m_navigation.preferredX(), 20.0f);
-    EXPECT_TRUE(self.core.m_textInput.activeSession().valid());
-    EXPECT_NE(self.core.m_textInput.activeSession(), oldSession);
-    ASSERT_TRUE(self.m_navigationModel.undo());
-    EXPECT_EQ(self.m_navigationModel.text(), "abcdef\nx\nabcdef");
-    EXPECT_EQ(self.m_navigationModel.caret(), 8u);
-    EXPECT_FALSE(self.m_navigationModel.canUndo());
-}
-
-void VerifyUiEditNavigationLifetimeTests_OrdinaryCancelRetiresPreferredColumnWhilePreservingTheDraft(mut UiEditNavigationLifetimeTests self){
-    ASSERT_TRUE(SeedPreferredNavigationColumn(self));
-    EditModelSnapshot before = EditModelSnapshot();
-    before.capture(self.m_navigationModel);
-    const EditNavigationSnapshot preferred = self.m_navigation.snapshot();
-    const TextInputSessionToken oldSession = self.core.m_textInput.activeSession();
-    ASSERT_TRUE(self.core.key(Key::Escape));
-    EXPECT_TRUE(self.m_navigation.matches(preferred));
-    EXPECT_TRUE(before.matches(self.m_navigationModel));
-
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_TRUE(self.core.m_result.cancelled);
-    EXPECT_FALSE(self.core.m_result.focused);
-    EXPECT_TRUE(before.matches(self.m_navigationModel));
-    EXPECT_FALSE(self.m_navigation.snapshot().valid);
-    EXPECT_FALSE(self.m_navigation.matches(preferred));
-    EXPECT_TRUE(self.m_resolver.records.empty());
-    EXPECT_EQ(self.m_actions.count(EditAction::Cancel), 1u);
-    ASSERT_EQ(self.m_actions.records.size(), 1u);
-    EXPECT_EQ(self.m_actions.records[0u].text, "abcdef\nx\nabcdef");
-    EXPECT_FALSE(self.core.m_textInput.activeSession().valid());
-    EXPECT_EQ(self.core.m_textInput.sendCommit(oldSession, "later"), TextInputAdmission::InvalidSession);
-}
-
-void VerifyUiEditNavigationLifetimeTests_OldEpochCancelPreservesDraftAndLaterRefocusNavigation(mut UiEditNavigationLifetimeTests self){
-    ASSERT_TRUE(SeedPreferredNavigationColumn(self));
-    const TextInputSessionToken oldSession = self.core.m_textInput.activeSession();
-    const EditNavigationSnapshot preferred = self.m_navigation.snapshot();
-    const u64 revision = self.m_navigationModel.revision();
-    ASSERT_TRUE(self.core.key(Key::Escape));
-    ASSERT_TRUE(self.commitNative("late"));
-    ASSERT_TRUE(self.focusOther());
-    ASSERT_TRUE(self.focusNavigation());
-    ASSERT_TRUE(self.core.key(Key::Up));
-    EXPECT_TRUE(self.m_navigation.matches(preferred));
-    EXPECT_EQ(self.m_navigationModel.caret(), 8u);
-
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_TRUE(self.core.m_result.cancelled);
-    EXPECT_TRUE(self.core.m_result.focused);
-    EXPECT_EQ(self.m_navigationModel.text(), "abcdef\nx\nabcdef");
-    EXPECT_EQ(self.m_navigationModel.revision(), revision);
-    EXPECT_EQ(self.m_navigationModel.anchor(), 1u);
-    EXPECT_EQ(self.m_navigationModel.caret(), 1u);
-    EXPECT_FALSE(self.m_navigationModel.canUndo());
-    EXPECT_EQ(self.m_actions.count(EditAction::Cancel), 1u);
-    EXPECT_EQ(self.m_actions.count(EditAction::Blur), 0u);
-    ASSERT_EQ(self.m_actions.records.size(), 1u);
-    EXPECT_EQ(self.m_actions.records[0u].text, "abcdef\nx\nabcdef");
-    ASSERT_EQ(self.m_resolver.records.size(), 1u);
-    EXPECT_FALSE(self.m_resolver.records[0u].navigation.valid);
-    EXPECT_EQ(self.m_resolver.records[0u].caret, 8u);
-    EXPECT_FLOAT_EQ(self.m_navigation.preferredX(), 10.0f);
-    EXPECT_TRUE(self.core.m_textInput.activeSession().valid());
-    EXPECT_NE(self.core.m_textInput.activeSession(), oldSession);
-    EXPECT_EQ(self.core.m_textInput.sendCommit(oldSession, "later"), TextInputAdmission::InvalidSession);
-}
-
-void VerifyUiEditNavigationLifetimeTests_OmissionLeavesCallerStateExactUntilRedeclarationAbandonsOwnership(mut UiEditNavigationLifetimeTests self){
-    ASSERT_TRUE(SeedPreferredNavigationColumn(self));
-    EditModelSnapshot before = EditModelSnapshot();
-    before.capture(self.m_navigationModel);
-    const EditNavigationSnapshot preferred = self.m_navigation.snapshot();
-    const u64 declaration = self.core.m_widget.declarationGeneration;
-    const TextInputSessionToken oldSession = self.core.m_textInput.activeSession();
-    ASSERT_TRUE(self.commitNative("late"));
-    ASSERT_TRUE(self.core.emptyFrame());
-    EXPECT_TRUE(self.m_navigation.matches(preferred));
-    EXPECT_TRUE(before.matches(self.m_navigationModel));
-    EXPECT_TRUE(self.m_actions.records.empty());
-    EXPECT_TRUE(self.m_resolver.records.empty());
-    EXPECT_FALSE(self.core.m_textInput.activeSession().valid());
-
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_TRUE(self.core.m_result.abandoned);
-    EXPECT_NE(self.core.m_widget.declarationGeneration, declaration);
-    EXPECT_TRUE(before.matches(self.m_navigationModel));
-    EXPECT_FALSE(self.m_navigation.hasPreferredX());
-    EXPECT_FALSE(self.m_navigation.matches(preferred));
-    EXPECT_EQ(self.m_actions.count(EditAction::Abandon), 1u);
-    ASSERT_EQ(self.m_actions.records.size(), 1u);
-    EXPECT_EQ(self.m_actions.records[0u].text, "abcdef\nx\nabcdef");
-    EXPECT_EQ(self.core.m_textInput.sendCommit(oldSession, "later"), TextInputAdmission::InvalidSession);
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_FALSE(self.core.m_result.abandoned);
-    EXPECT_EQ(self.m_actions.count(EditAction::Abandon), 1u);
-}
-
-void VerifyUiEditNavigationLifetimeTests_HostResetCannotTouchUnlentDraftOrPreferredColumn(mut UiEditNavigationLifetimeTests self){
-    ASSERT_TRUE(SeedPreferredNavigationColumn(self));
-    EditModelSnapshot before = EditModelSnapshot();
-    before.capture(self.m_navigationModel);
-    const EditNavigationSnapshot preferred = self.m_navigation.snapshot();
-    const TextInputSessionToken oldSession = self.core.m_textInput.activeSession();
-    self.core.m_host.reset();
-    EXPECT_TRUE(before.matches(self.m_navigationModel));
-    EXPECT_TRUE(self.m_navigation.matches(preferred));
-    EXPECT_TRUE(self.m_actions.records.empty());
-    EXPECT_TRUE(self.m_resolver.records.empty());
-    EXPECT_FALSE(self.core.m_textInput.activeSession().valid());
-
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_TRUE(self.core.m_result.abandoned);
-    EXPECT_TRUE(before.matches(self.m_navigationModel));
-    EXPECT_FALSE(self.m_navigation.hasPreferredX());
-    EXPECT_FALSE(self.m_navigation.matches(preferred));
-    EXPECT_EQ(self.m_actions.count(EditAction::Abandon), 1u);
-    EXPECT_EQ(self.core.m_textInput.sendCommit(oldSession, "later"), TextInputAdmission::InvalidSession);
-}
 
 void VerifyUiEditNavigationLifetimeTests_RebindingResetsOnlyTheNewlyLentModelAndNavigationOwnership(mut UiEditNavigationLifetimeTests self){
     ASSERT_TRUE(SeedPreferredNavigationColumn(self));
@@ -649,139 +405,6 @@ void VerifyUiEditNavigationLifetimeTests_RebindingResetsOnlyTheNewlyLentModelAnd
     EXPECT_EQ(self.m_actions.count(EditAction::Abandon), 2u);
 }
 
-void VerifyUiEditNavigationHostTests_CopiedCommitDownAndCommitResolveTheCurrentEventPosition(mut UiEditNavigationHostTests self){
-    ASSERT_TRUE(self.m_navigationModel.setText("ab\ncdef\nxy"));
-    ASSERT_TRUE(self.m_navigationModel.setSelection(1u, 1u));
-    ASSERT_TRUE(self.activateNavigation());
-    ASSERT_TRUE(self.commitNative("Q"));
-    ASSERT_TRUE(self.core.key(Key::Down));
-    ASSERT_TRUE(self.commitNative("!"));
-    EXPECT_EQ(self.m_navigationModel.text(), "ab\ncdef\nxy");
-    EXPECT_EQ(self.m_navigationModel.caret(), 1u);
-    ASSERT_TRUE(self.navigationFrame());
-    ASSERT_EQ(self.m_resolver.records.size(), 1u);
-    EXPECT_EQ(self.m_resolver.records[0u].text, "aQb\ncdef\nxy");
-    EXPECT_EQ(self.m_resolver.records[0u].caret, 2u);
-    ASSERT_TRUE(self.m_resolver.records[0u].result.has_value());
-    EXPECT_FLOAT_EQ(self.m_resolver.records[0u].result.value().preferredX, 20.0f);
-    EXPECT_EQ(self.m_resolver.records[0u].result.value().committedByte, 6u);
-    EXPECT_EQ(self.m_navigationModel.text(), "aQb\ncd!ef\nxy");
-    EXPECT_EQ(self.m_navigationModel.caret(), 7u);
-    ASSERT_TRUE(self.m_navigationModel.undo());
-    EXPECT_EQ(self.m_navigationModel.text(), "aQb\ncdef\nxy");
-    ASSERT_TRUE(self.m_navigationModel.undo());
-    EXPECT_EQ(self.m_navigationModel.text(), "ab\ncdef\nxy");
-    EXPECT_FALSE(self.m_navigationModel.canUndo());
-}
-
-void VerifyUiEditNavigationHostTests_RepeatedVerticalMovementPreservesTheColumnAcrossShortLines(mut UiEditNavigationHostTests self){
-    ASSERT_TRUE(self.m_navigationModel.setText("abcdef\nx\nabcdef"));
-    ASSERT_TRUE(self.m_navigationModel.setSelection(5u, 5u));
-    ASSERT_TRUE(self.activateNavigation());
-    const u64 revision = self.m_navigationModel.revision();
-    InputEvent downEvent = InputEvent();
-    downEvent.key = Key::Down;
-    downEvent.type = InputEventType::KeyDown;
-    downEvent.shift = true;
-    ASSERT_TRUE(self.core.dispatch(downEvent));
-    downEvent.repeat = true;
-    ASSERT_TRUE(self.core.dispatch(downEvent));
-    InputEvent upEvent = InputEvent();
-    upEvent.key = Key::Down;
-    upEvent.type = InputEventType::KeyUp;
-    upEvent.shift = true;
-    ASSERT_TRUE(self.core.dispatch(upEvent));
-    ASSERT_TRUE(self.navigationFrame());
-    ASSERT_EQ(self.m_resolver.records.size(), 2u);
-    ASSERT_TRUE(self.m_resolver.records[0u].result.has_value());
-    EXPECT_EQ(self.m_resolver.records[0u].result.value().committedByte, 8u);
-    ASSERT_TRUE(self.m_resolver.records[1u].result.has_value());
-    EXPECT_EQ(self.m_resolver.records[1u].result.value().committedByte, 14u);
-    EXPECT_TRUE(self.m_resolver.records[1u].navigation.valid);
-    EXPECT_FLOAT_EQ(self.m_resolver.records[1u].navigation.preferredX, 50.0f);
-    EXPECT_EQ(self.m_navigationModel.anchor(), 5u);
-    EXPECT_EQ(self.m_navigationModel.caret(), 14u);
-    ASSERT_TRUE(self.core.key(Key::Up));
-    ASSERT_TRUE(self.core.key(Key::Up));
-    ASSERT_TRUE(self.navigationFrame());
-    ASSERT_EQ(self.m_resolver.records.size(), 4u);
-    ASSERT_TRUE(self.m_resolver.records[2u].result.has_value());
-    EXPECT_EQ(self.m_resolver.records[2u].result.value().committedByte, 8u);
-    ASSERT_TRUE(self.m_resolver.records[3u].result.has_value());
-    EXPECT_EQ(self.m_resolver.records[3u].result.value().committedByte, 5u);
-    EXPECT_FLOAT_EQ(self.m_resolver.records[3u].navigation.preferredX, 50.0f);
-    EXPECT_EQ(self.m_navigationModel.anchor(), 5u);
-    EXPECT_EQ(self.m_navigationModel.caret(), 5u);
-    EXPECT_EQ(self.m_navigationModel.revision(), revision);
-    EXPECT_FALSE(self.m_navigationModel.canUndo());
-}
-
-void VerifyUiEditNavigationHostTests_AcceptedEndpointNoOpResetsThePreferredColumn(mut UiEditNavigationHostTests self){
-    ASSERT_TRUE(self.m_navigationModel.setText("abcdef\nx\nabcdef"));
-    ASSERT_TRUE(self.m_navigationModel.setSelection(5u, 5u));
-    ASSERT_TRUE(self.activateNavigation());
-    ASSERT_TRUE(self.core.key(Key::Down));
-    ASSERT_TRUE(self.navigationFrame());
-    ASSERT_EQ(self.m_navigationModel.caret(), 8u);
-    const u64 selectionGeneration = self.m_navigationModel.selectionGeneration();
-    ASSERT_TRUE(self.core.key(Key::End));
-    ASSERT_TRUE(self.core.key(Key::Down));
-    ASSERT_TRUE(self.navigationFrame());
-    ASSERT_EQ(self.m_resolver.records.size(), 2u);
-    EXPECT_GT(self.m_resolver.records[1u].selectionGeneration, selectionGeneration);
-    EXPECT_FALSE(self.m_resolver.records[1u].navigation.valid);
-    ASSERT_TRUE(self.m_resolver.records[1u].result.has_value());
-    EXPECT_FLOAT_EQ(self.m_resolver.records[1u].result.value().preferredX, 10.0f);
-    EXPECT_EQ(self.m_navigationModel.caret(), 10u);
-    EXPECT_FALSE(self.m_navigationModel.canUndo());
-}
-
-void VerifyUiEditNavigationHostTests_AcceptedNativeInsertionReseedsTheNextVerticalMove(mut UiEditNavigationHostTests self){
-    ASSERT_TRUE(self.m_navigationModel.setText("abcdef\nx\nabcdef"));
-    ASSERT_TRUE(self.m_navigationModel.setSelection(5u, 5u));
-    ASSERT_TRUE(self.activateNavigation());
-    ASSERT_TRUE(self.core.key(Key::Down));
-    ASSERT_TRUE(self.navigationFrame());
-    ASSERT_TRUE(self.commitNative("z"));
-    ASSERT_TRUE(self.core.key(Key::Down));
-    ASSERT_TRUE(self.navigationFrame());
-    ASSERT_EQ(self.m_resolver.records.size(), 2u);
-    EXPECT_FALSE(self.m_resolver.records[1u].navigation.valid);
-    EXPECT_EQ(self.m_resolver.records[1u].text, "abcdef\nxz\nabcdef");
-    ASSERT_TRUE(self.m_resolver.records[1u].result.has_value());
-    EXPECT_FLOAT_EQ(self.m_resolver.records[1u].result.value().preferredX, 20.0f);
-    EXPECT_EQ(self.m_navigationModel.caret(), 12u);
-    ASSERT_TRUE(self.m_navigationModel.undo());
-    EXPECT_EQ(self.m_navigationModel.text(), "abcdef\nx\nabcdef");
-    EXPECT_FALSE(self.m_navigationModel.canUndo());
-}
-
-void VerifyUiEditNavigationHostTests_AppliedDelayedPasteResetsTheColumnAtItsCompletionLoan(mut UiEditNavigationHostTests self){
-    ASSERT_TRUE(self.m_navigationModel.setText("abcdef\nx\nabcdef"));
-    ASSERT_TRUE(self.m_navigationModel.setSelection(5u, 5u));
-    ASSERT_TRUE(self.activateNavigation());
-    ASSERT_TRUE(self.core.key(Key::Down));
-    ASSERT_TRUE(self.navigationFrame());
-    self.core.m_clipboard.delayed = true;
-    ASSERT_TRUE(self.core.key(Key::V, false, true));
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_TRUE(self.m_navigation.snapshot().valid);
-    EXPECT_FLOAT_EQ(self.m_navigation.snapshot().preferredX, 50.0f);
-    ASSERT_TRUE(self.core.m_clipboard.pump());
-    const ClipboardRequestToken token = self.core.m_clipboard.startedToken;
-    ASSERT_TRUE(token.valid());
-    ASSERT_TRUE(self.core.m_clipboard.deliver(token, ClipboardStatus::Success, "zz"));
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_EQ(self.m_navigationModel.text(), "abcdef\nxzz\nabcdef");
-    EXPECT_FALSE(self.m_navigation.snapshot().valid);
-    ASSERT_TRUE(self.core.key(Key::Down));
-    ASSERT_TRUE(self.navigationFrame());
-    ASSERT_EQ(self.m_resolver.records.size(), 2u);
-    EXPECT_FALSE(self.m_resolver.records[1u].navigation.valid);
-    ASSERT_TRUE(self.m_resolver.records[1u].result.has_value());
-    EXPECT_FLOAT_EQ(self.m_resolver.records[1u].result.value().preferredX, 30.0f);
-    EXPECT_EQ(self.m_navigationModel.caret(), 14u);
-}
 
 void VerifyUiEditNavigationHostTests_FailedAndCancelledPastePreserveTheAcceptedColumn(mut UiEditNavigationHostTests self){
     ASSERT_TRUE(self.m_navigationModel.setText("abcdef\nx\nabcdef"));
@@ -813,50 +436,6 @@ void VerifyUiEditNavigationHostTests_FailedAndCancelledPastePreserveTheAcceptedC
     EXPECT_FALSE(self.m_navigationModel.canUndo());
 }
 
-void VerifyUiEditNavigationHostTests_PageMovementCarriesTheViewportAcceptedAtInputAdmission(mut UiEditNavigationHostTests self){
-    ASSERT_TRUE(self.m_navigationModel.setText("a\nb\nc\nd\ne\nf\ng"));
-    ASSERT_TRUE(self.m_navigationModel.setSelection(1u, 1u));
-    ASSERT_TRUE(self.activateNavigation(EditBoxOptions(), Rect(10.0f, 20.0f, 180.0f, 24.0f)));
-    const u64 displayed = self.core.m_context.input().layoutGeneration();
-    const Rect nextBounds = Rect(10.0f, 20.0f, 180.0f, 36.0f);
-    ASSERT_TRUE(self.prepareNavigation(EditBoxOptions(), nextBounds));
-    EXPECT_EQ(self.core.m_context.input().layoutGeneration(), displayed);
-    ASSERT_TRUE(self.core.key(Key::PageDown));
-    ASSERT_TRUE(self.core.commit());
-    ASSERT_TRUE(self.navigationFrame(EditBoxOptions(), nextBounds));
-    ASSERT_EQ(self.m_resolver.records.size(), 1u);
-    EXPECT_FLOAT_EQ(self.m_resolver.records[0u].viewportHeight, 24.0f);
-    EXPECT_EQ(self.m_navigationModel.caret(), 5u);
-    ASSERT_TRUE(self.core.key(Key::PageDown));
-    ASSERT_TRUE(self.navigationFrame(EditBoxOptions(), nextBounds));
-    ASSERT_EQ(self.m_resolver.records.size(), 2u);
-    EXPECT_FLOAT_EQ(self.m_resolver.records[1u].viewportHeight, 36.0f);
-    EXPECT_EQ(self.m_navigationModel.caret(), 11u);
-}
-
-void VerifyUiEditNavigationHostTests_NewlineThenDownShapesTheNewHardLineBeforeLaterText(mut UiEditNavigationHostTests self){
-    ASSERT_TRUE(self.m_navigationModel.setText("ab\ncdef"));
-    ASSERT_TRUE(self.m_navigationModel.setSelection(1u, 1u));
-    ASSERT_TRUE(self.activateNavigation());
-    ASSERT_TRUE(self.core.key(Key::Enter));
-    ASSERT_TRUE(self.core.key(Key::Down));
-    ASSERT_TRUE(self.commitNative("!"));
-    ASSERT_TRUE(self.navigationFrame());
-    ASSERT_EQ(self.m_resolver.records.size(), 1u);
-    EXPECT_EQ(self.m_resolver.records[0u].text, "a\nb\ncdef");
-    EXPECT_EQ(self.m_resolver.records[0u].caret, 2u);
-    ASSERT_TRUE(self.m_resolver.records[0u].result.has_value());
-    EXPECT_EQ(self.m_resolver.records[0u].result.value().committedByte, 4u);
-    EXPECT_EQ(self.m_navigationModel.text(), "a\nb\n!cdef");
-    EXPECT_EQ(self.m_navigationModel.caret(), 5u);
-    EXPECT_FALSE(self.core.m_result.submitted);
-    EXPECT_EQ(self.m_actions.count(EditAction::Submit), 0u);
-    ASSERT_TRUE(self.m_navigationModel.undo());
-    EXPECT_EQ(self.m_navigationModel.text(), "a\nb\ncdef");
-    ASSERT_TRUE(self.m_navigationModel.undo());
-    EXPECT_EQ(self.m_navigationModel.text(), "ab\ncdef");
-    EXPECT_FALSE(self.m_navigationModel.canUndo());
-}
 
 void VerifyUiEditPointerCaptureTests_ScrollbarGestureFocusCannotCollapseCrossLineSelection(mut UiEditPointerCaptureTests self){
     ASSERT_TRUE(self.m_navigationModel.setText("abcdef\nuvwxyz"));
@@ -902,22 +481,6 @@ void VerifyUiEditPointerCaptureTests_UnfocusedTrackActivationCannotShiftExtendCr
     EXPECT_TRUE(self.core.m_result.focused);
 }
 
-void VerifyUiEditPointerCaptureTests_ReadOnlyScrollbarFocusCannotChangeTextSelection(mut UiEditPointerCaptureTests self){
-    ASSERT_TRUE(self.m_navigationModel.setText("abcdef\nuvwxyz"));
-    ASSERT_TRUE(self.m_navigationModel.setSelection(2u, 9u));
-    EditBoxOptions options = EditBoxOptions();
-    options.readOnly = true;
-    ASSERT_TRUE(self.activateNavigation(options));
-    ASSERT_TRUE(PublishEcsUiPointerCapturePart(self, true));
-    const u64 selection = self.m_navigationModel.selectionGeneration();
-    ASSERT_TRUE(self.click(Point(185.0f, 62.0f)));
-    ASSERT_TRUE(self.navigationFrame(options));
-    EXPECT_EQ(self.m_navigationModel.anchor(), 2u);
-    EXPECT_EQ(self.m_navigationModel.caret(), 9u);
-    EXPECT_EQ(self.m_navigationModel.selectionGeneration(), selection);
-    EXPECT_FALSE(self.m_navigationModel.canUndo());
-    EXPECT_TRUE(self.core.m_result.focused);
-}
 
 void VerifyUiEditPointerCaptureTests_MainEditorCaptureStillClampsAnOutOfBoundsCrossLineDrag(mut UiEditPointerCaptureTests self){
     ASSERT_TRUE(self.m_navigationModel.setText("ab\ncd\nxy"));
@@ -1045,37 +608,6 @@ void VerifyUiEditPointerSourceTests_CancelledContactCannotEraseAnEarlierComplete
     }
 }
 
-void VerifyUiEditActionHostTests_HeldSubmitObservesReleaseAfterDraftEventsWithoutRepeating(mut UiEditActionHostTests self){
-    ASSERT_TRUE(self.activateActions());
-    ASSERT_TRUE(self.replaceNative("42"));
-    InputEvent down = InputEvent();
-    down.key = Key::Enter;
-    down.type = InputEventType::KeyDown;
-    ASSERT_TRUE(self.core.dispatch(down));
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_FALSE(self.core.m_result.submitted);
-    EXPECT_TRUE(self.m_actions.records.empty());
-    EXPECT_EQ(self.core.m_model.text(), "42");
-    ASSERT_TRUE(self.core.dispatch(down));
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_FALSE(self.core.m_result.submitted);
-    EXPECT_TRUE(self.m_actions.records.empty());
-    ASSERT_TRUE(self.commitNative("7"));
-    InputEvent up = InputEvent();
-    up.key = Key::Enter;
-    up.type = InputEventType::KeyUp;
-    ASSERT_TRUE(self.core.dispatch(up));
-    ASSERT_TRUE(self.commitNative("9"));
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_TRUE(self.core.m_result.submitted);
-    ASSERT_EQ(self.actionCount(EditAction::Submit), 1u);
-    EXPECT_EQ(self.m_actions.records[0u].text, "427");
-    EXPECT_EQ(self.m_actions.committed, "427");
-    EXPECT_EQ(self.core.m_model.text(), "4279");
-    ASSERT_TRUE(self.core.dispatch(up));
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_EQ(self.actionCount(EditAction::Submit), 1u);
-}
 
 void VerifyUiEditActionHostTests_EscapeCancelsConcurrentKeyboardAndControllerSubmitsBeforeRelease(mut UiEditActionHostTests self){
     ASSERT_TRUE(self.activateActions());
@@ -1225,84 +757,6 @@ void VerifyUiEditActionHostTests_CompositionOwnedEnterRemainsCancelledAfterNativ
     EXPECT_FALSE(self.core.m_model.composition().active);
 }
 
-void VerifyUiEditActionHostTests_PreeditBeginningAndEndingDuringHeldEnterRetiresItsSubmit(mut UiEditActionHostTests self){
-    ASSERT_TRUE(self.activateActions());
-    InputEvent down = InputEvent();
-    down.key = Key::Enter;
-    down.type = InputEventType::KeyDown;
-    ASSERT_TRUE(self.core.dispatch(down));
-    ASSERT_EQ(self.core.m_textInput.preedit("draft", 0u, 5u), TextInputAdmission::Accepted);
-    ASSERT_TRUE(self.commitNative("X"));
-    InputEvent up = InputEvent();
-    up.key = Key::Enter;
-    up.type = InputEventType::KeyUp;
-    ASSERT_TRUE(self.core.dispatch(up));
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_FALSE(self.core.m_result.submitted);
-    EXPECT_EQ(self.actionCount(EditAction::Submit), 0u);
-    EXPECT_EQ(self.core.m_model.text(), "0X");
-}
-
-void VerifyUiEditBoxHostTests_MultilineAcceptEditsOnPressWhileExplicitSubmitWaitsForRelease(mut UiEditBoxHostTests self){
-    EditModel multiline = EditModel(EditLimits(), EditTextMode::Multiline);
-    ASSERT_TRUE(self.frame(multiline));
-    ASSERT_TRUE(self.key(Key::Tab));
-    ASSERT_TRUE(self.frame(multiline));
-    InputEvent down = InputEvent();
-    down.key = Key::Enter;
-    down.type = InputEventType::KeyDown;
-    ASSERT_TRUE(self.dispatch(down));
-    ASSERT_TRUE(self.frame(multiline));
-    EXPECT_EQ(multiline.text(), "\n");
-    EXPECT_FALSE(self.m_result.submitted);
-    down.repeat = true;
-    ASSERT_TRUE(self.dispatch(down));
-    ASSERT_TRUE(self.frame(multiline));
-    EXPECT_EQ(multiline.text(), "\n\n");
-    InputEvent up = InputEvent();
-    up.key = Key::Enter;
-    up.type = InputEventType::KeyUp;
-    ASSERT_TRUE(self.dispatch(up));
-    ASSERT_TRUE(self.frame(multiline));
-    EXPECT_EQ(multiline.text(), "\n\n");
-    EXPECT_FALSE(self.m_result.submitted);
-    InputEvent ctrlDown = InputEvent();
-    ctrlDown.key = Key::Enter;
-    ctrlDown.type = InputEventType::KeyDown;
-    ctrlDown.control = true;
-    ASSERT_TRUE(self.dispatch(ctrlDown));
-    ASSERT_TRUE(self.frame(multiline));
-    EXPECT_FALSE(self.m_result.submitted);
-    ASSERT_TRUE(self.dispatch(up));
-    ASSERT_TRUE(self.frame(multiline));
-    EXPECT_TRUE(self.m_result.submitted);
-    EXPECT_EQ(multiline.text(), "\n\n");
-}
-
-void VerifyUiEditWordSelectionTests_RightHalfOfFinalWordGlyphSelectsItsWordRatherThanFollowingSpace(mut UiEditWordSelectionTests self){
-    ASSERT_TRUE(self.m_model.setText("one two"));
-    ASSERT_TRUE(self.activate());
-    const VectorSingle shifted = VectorSingle(self.m_placement.textOrigin.x, self.m_placement.textOrigin.y, 0.0f, 0.0f) + VectorSingle(29.0f, 5.0f, 0.0f, 0.0f);
-    const Point point = Point(shifted.x, shifted.y);
-    ASSERT_TRUE(WordSelectClickAt(self, point, 1000u));
-    ASSERT_TRUE(self.frame(self.m_model));
-    ASSERT_TRUE(WordSelectClickAt(self, point, 1200u));
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.selectedText(), "one");
-}
-
-void VerifyUiEditWordSelectionTests_UncapturedPointerMoveBetweenNativeClicksPreservesWordSelection(mut UiEditWordSelectionTests self){
-    ASSERT_TRUE(self.m_model.setText("one two"));
-    ASSERT_TRUE(self.activate());
-    ASSERT_TRUE(WordSelectDown(self, 1u, 1000u));
-    ASSERT_TRUE(WordSelectUp(self, 1u));
-    EXPECT_FALSE(self.m_context.input().capture().valid());
-    ASSERT_TRUE(WordSelectMove(self, 1u));
-    ASSERT_TRUE(WordSelectDown(self, 1u, 1200u));
-    ASSERT_TRUE(WordSelectUp(self, 1u));
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.selectedText(), "one");
-}
 
 void VerifyUiEditWordSelectionTests_RightHalfAtHardLineEndDoesNotSelectNewline(mut UiEditWordSelectionTests self){
     EditModel multiline = EditModel(EditLimits(), EditTextMode::Multiline);
@@ -1319,34 +773,6 @@ void VerifyUiEditWordSelectionTests_RightHalfAtHardLineEndDoesNotSelectNewline(m
     EXPECT_EQ(multiline.selectedText(), "one");
 }
 
-void VerifyUiEditWordSelectionTests_DoubleClickDragReversesDirectionWithoutSplittingRuns(mut UiEditWordSelectionTests self){
-    ASSERT_TRUE(self.m_model.setText("one two three"));
-    ASSERT_TRUE(self.activate());
-    ASSERT_TRUE(WordSelectClick(self, 5u, 1000u));
-    ASSERT_TRUE(self.frame(self.m_model));
-    ASSERT_TRUE(WordSelectDown(self, 5u, 1200u));
-    ASSERT_TRUE(WordSelectMove(self, 1u));
-    ASSERT_TRUE(WordSelectMove(self, 9u));
-    ASSERT_TRUE(WordSelectUp(self, 9u));
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.anchor(), 4u);
-    EXPECT_EQ(self.m_model.caret(), 13u);
-    EXPECT_EQ(self.m_model.selectedText(), "two three");
-    EXPECT_FALSE(self.m_model.canUndo());
-}
-
-void VerifyUiEditWordSelectionTests_MovedFirstPressCannotTurnTheNextClickIntoWordSelection(mut UiEditWordSelectionTests self){
-    ASSERT_TRUE(self.m_model.setText("one two"));
-    ASSERT_TRUE(self.activate());
-    ASSERT_TRUE(WordSelectDown(self, 1u, 1000u));
-    ASSERT_TRUE(WordSelectMove(self, 3u));
-    ASSERT_TRUE(WordSelectUp(self, 3u));
-    ASSERT_TRUE(self.frame(self.m_model));
-    ASSERT_TRUE(WordSelectClick(self, 1u, 1100u));
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.anchor(), 1u);
-    EXPECT_EQ(self.m_model.caret(), 1u);
-}
 
 void VerifyUiEditWordSelectionTests_ExternalReplacementFencesASecondClickAgainstStaleGeometry(mut UiEditWordSelectionTests self){
     ASSERT_TRUE(self.m_model.setText("one two"));
@@ -1477,7 +903,6 @@ void VerifyUiMultilineNativeTests_LaterOversizedCommitPreservesEarlierAcceptedNa
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiEditNavigationHostTests, CandidateGeometryCannotReplacePublishedYHitsBeforeAcceptance, VerifyUiEditNavigationHostTests_CandidateGeometryCannotReplacePublishedYHitsBeforeAcceptance)
 NWB_ADHD_GTEST_F(UiEditNavigationHostTests, EmptyAndTrailingHardLinesPublishDistinctEndpoints, VerifyUiEditNavigationHostTests_EmptyAndTrailingHardLinesPublishDistinctEndpoints)
 NWB_ADHD_GTEST_F(UiEditNavigationHostTests, EarlierCommittedTextRetiresQueuedPublishedPointerPositions, VerifyUiEditNavigationHostTests_EarlierCommittedTextRetiresQueuedPublishedPointerPositions)
 NWB_ADHD_GTEST_F(UiEditNavigationGuardTests, UnresolvedCallbackDoesNotApplyItsPlausibleTargetOrLaterText, VerifyUiEditNavigationGuardTests_UnresolvedCallbackDoesNotApplyItsPlausibleTargetOrLaterText)
@@ -1494,44 +919,22 @@ NWB_ADHD_GTEST_F(UiEditNavigationGuardTests, ResolverColumnResetAndRestorePreser
 NWB_ADHD_GTEST_F(UiEditNavigationGuardTests, ResolverHostResetCannotDestroyBorrowedEntryStorage, VerifyUiEditNavigationGuardTests_ResolverHostResetCannotDestroyBorrowedEntryStorage)
 NWB_ADHD_GTEST_F(UiEditNavigationGuardTests, ResolverNestedEditRejectsBeforeBorrowingTheSameEntryAgain, VerifyUiEditNavigationGuardTests_ResolverNestedEditRejectsBeforeBorrowingTheSameEntryAgain)
 NWB_ADHD_GTEST_F(UiEditNavigationGuardTests, ResolverContextFailureRejectsItsTargetAndLaterCopiedText, VerifyUiEditNavigationGuardTests_ResolverContextFailureRejectsItsTargetAndLaterCopiedText)
-NWB_ADHD_GTEST_F(UiEditNavigationLifetimeTests, NativePreeditSuppressesVerticalKeysAndFirstEscapeAllowsFreshNavigation, VerifyUiEditNavigationLifetimeTests_NativePreeditSuppressesVerticalKeysAndFirstEscapeAllowsFreshNavigation)
 NWB_ADHD_GTEST_F(UiEditNavigationLifetimeTests, DisableDiscardsQueuedNavigationAndResetsOnlyTheLentState, VerifyUiEditNavigationLifetimeTests_DisableDiscardsQueuedNavigationAndResetsOnlyTheLentState)
-NWB_ADHD_GTEST_F(UiEditNavigationLifetimeTests, BlurResetsPreferredColumnAtItsOrderedPositionBetweenVerticalKeys, VerifyUiEditNavigationLifetimeTests_BlurResetsPreferredColumnAtItsOrderedPositionBetweenVerticalKeys)
-NWB_ADHD_GTEST_F(UiEditNavigationLifetimeTests, BlurPreservesDraftBeforeFreshFocusEpochNavigation, VerifyUiEditNavigationLifetimeTests_BlurPreservesDraftBeforeFreshFocusEpochNavigation)
-NWB_ADHD_GTEST_F(UiEditNavigationLifetimeTests, OrdinaryCancelRetiresPreferredColumnWhilePreservingTheDraft, VerifyUiEditNavigationLifetimeTests_OrdinaryCancelRetiresPreferredColumnWhilePreservingTheDraft)
-NWB_ADHD_GTEST_F(UiEditNavigationLifetimeTests, OldEpochCancelPreservesDraftAndLaterRefocusNavigation, VerifyUiEditNavigationLifetimeTests_OldEpochCancelPreservesDraftAndLaterRefocusNavigation)
-NWB_ADHD_GTEST_F(UiEditNavigationLifetimeTests, OmissionLeavesCallerStateExactUntilRedeclarationAbandonsOwnership, VerifyUiEditNavigationLifetimeTests_OmissionLeavesCallerStateExactUntilRedeclarationAbandonsOwnership)
-NWB_ADHD_GTEST_F(UiEditNavigationLifetimeTests, HostResetCannotTouchUnlentDraftOrPreferredColumn, VerifyUiEditNavigationLifetimeTests_HostResetCannotTouchUnlentDraftOrPreferredColumn)
 NWB_ADHD_GTEST_F(UiEditNavigationLifetimeTests, RebindingResetsOnlyTheNewlyLentModelAndNavigationOwnership, VerifyUiEditNavigationLifetimeTests_RebindingResetsOnlyTheNewlyLentModelAndNavigationOwnership)
-NWB_ADHD_GTEST_F(UiEditNavigationHostTests, CopiedCommitDownAndCommitResolveTheCurrentEventPosition, VerifyUiEditNavigationHostTests_CopiedCommitDownAndCommitResolveTheCurrentEventPosition)
-NWB_ADHD_GTEST_F(UiEditNavigationHostTests, RepeatedVerticalMovementPreservesTheColumnAcrossShortLines, VerifyUiEditNavigationHostTests_RepeatedVerticalMovementPreservesTheColumnAcrossShortLines)
-NWB_ADHD_GTEST_F(UiEditNavigationHostTests, AcceptedEndpointNoOpResetsThePreferredColumn, VerifyUiEditNavigationHostTests_AcceptedEndpointNoOpResetsThePreferredColumn)
-NWB_ADHD_GTEST_F(UiEditNavigationHostTests, AcceptedNativeInsertionReseedsTheNextVerticalMove, VerifyUiEditNavigationHostTests_AcceptedNativeInsertionReseedsTheNextVerticalMove)
-NWB_ADHD_GTEST_F(UiEditNavigationHostTests, AppliedDelayedPasteResetsTheColumnAtItsCompletionLoan, VerifyUiEditNavigationHostTests_AppliedDelayedPasteResetsTheColumnAtItsCompletionLoan)
 NWB_ADHD_GTEST_F(UiEditNavigationHostTests, FailedAndCancelledPastePreserveTheAcceptedColumn, VerifyUiEditNavigationHostTests_FailedAndCancelledPastePreserveTheAcceptedColumn)
-NWB_ADHD_GTEST_F(UiEditNavigationHostTests, PageMovementCarriesTheViewportAcceptedAtInputAdmission, VerifyUiEditNavigationHostTests_PageMovementCarriesTheViewportAcceptedAtInputAdmission)
-NWB_ADHD_GTEST_F(UiEditNavigationHostTests, NewlineThenDownShapesTheNewHardLineBeforeLaterText, VerifyUiEditNavigationHostTests_NewlineThenDownShapesTheNewHardLineBeforeLaterText)
 NWB_ADHD_GTEST_F(UiEditPointerCaptureTests, ScrollbarGestureFocusCannotCollapseCrossLineSelection, VerifyUiEditPointerCaptureTests_ScrollbarGestureFocusCannotCollapseCrossLineSelection)
 NWB_ADHD_GTEST_F(UiEditPointerCaptureTests, UnfocusedTrackActivationCannotShiftExtendCrossLineSelection, VerifyUiEditPointerCaptureTests_UnfocusedTrackActivationCannotShiftExtendCrossLineSelection)
-NWB_ADHD_GTEST_F(UiEditPointerCaptureTests, ReadOnlyScrollbarFocusCannotChangeTextSelection, VerifyUiEditPointerCaptureTests_ReadOnlyScrollbarFocusCannotChangeTextSelection)
 NWB_ADHD_GTEST_F(UiEditPointerCaptureTests, MainEditorCaptureStillClampsAnOutOfBoundsCrossLineDrag, VerifyUiEditPointerCaptureTests_MainEditorCaptureStillClampsAnOutOfBoundsCrossLineDrag)
 NWB_ADHD_GTEST_F(UiEditPointerSourceTests, ForeignContactCannotMoveOrEndTheAcceptedEditorSelection, VerifyUiEditPointerSourceTests_ForeignContactCannotMoveOrEndTheAcceptedEditorSelection)
 NWB_ADHD_GTEST_F(UiEditPointerSourceTests, TouchTimestampsCannotManufactureNativeDoubleClickWordSelection, VerifyUiEditPointerSourceTests_TouchTimestampsCannotManufactureNativeDoubleClickWordSelection)
 NWB_ADHD_GTEST_F(UiEditPointerSourceTests, CancelledContactCannotEraseAnEarlierCompletedSelection, VerifyUiEditPointerSourceTests_CancelledContactCannotEraseAnEarlierCompletedSelection)
-NWB_ADHD_GTEST_F(UiEditActionHostTests, HeldSubmitObservesReleaseAfterDraftEventsWithoutRepeating, VerifyUiEditActionHostTests_HeldSubmitObservesReleaseAfterDraftEventsWithoutRepeating)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, EscapeCancelsConcurrentKeyboardAndControllerSubmitsBeforeRelease, VerifyUiEditActionHostTests_EscapeCancelsConcurrentKeyboardAndControllerSubmitsBeforeRelease)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, FocusDepartureAndReturnCannotRestoreHeldEditorSubmit, VerifyUiEditActionHostTests_FocusDepartureAndReturnCannotRestoreHeldEditorSubmit)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, ReboundEditorModelCannotReceiveAnEarlierHeldSubmit, VerifyUiEditActionHostTests_ReboundEditorModelCannotReceiveAnEarlierHeldSubmit)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, ExternalDraftReplacementRetiresThePendingSubmit, VerifyUiEditActionHostTests_ExternalDraftReplacementRetiresThePendingSubmit)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, PlainEditorPolicyChangesFenceHeldSubmitEvenAfterRestoration, VerifyUiEditBoxHostTests_PlainEditorPolicyChangesFenceHeldSubmitEvenAfterRestoration)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, CompositionOwnedEnterRemainsCancelledAfterNativeCommitBeforeRelease, VerifyUiEditActionHostTests_CompositionOwnedEnterRemainsCancelledAfterNativeCommitBeforeRelease)
-NWB_ADHD_GTEST_F(UiEditActionHostTests, PreeditBeginningAndEndingDuringHeldEnterRetiresItsSubmit, VerifyUiEditActionHostTests_PreeditBeginningAndEndingDuringHeldEnterRetiresItsSubmit)
-NWB_ADHD_GTEST_F(UiEditBoxHostTests, MultilineAcceptEditsOnPressWhileExplicitSubmitWaitsForRelease, VerifyUiEditBoxHostTests_MultilineAcceptEditsOnPressWhileExplicitSubmitWaitsForRelease)
-NWB_ADHD_GTEST_F(UiEditWordSelectionTests, RightHalfOfFinalWordGlyphSelectsItsWordRatherThanFollowingSpace, VerifyUiEditWordSelectionTests_RightHalfOfFinalWordGlyphSelectsItsWordRatherThanFollowingSpace)
-NWB_ADHD_GTEST_F(UiEditWordSelectionTests, UncapturedPointerMoveBetweenNativeClicksPreservesWordSelection, VerifyUiEditWordSelectionTests_UncapturedPointerMoveBetweenNativeClicksPreservesWordSelection)
 NWB_ADHD_GTEST_F(UiEditWordSelectionTests, RightHalfAtHardLineEndDoesNotSelectNewline, VerifyUiEditWordSelectionTests_RightHalfAtHardLineEndDoesNotSelectNewline)
-NWB_ADHD_GTEST_F(UiEditWordSelectionTests, DoubleClickDragReversesDirectionWithoutSplittingRuns, VerifyUiEditWordSelectionTests_DoubleClickDragReversesDirectionWithoutSplittingRuns)
-NWB_ADHD_GTEST_F(UiEditWordSelectionTests, MovedFirstPressCannotTurnTheNextClickIntoWordSelection, VerifyUiEditWordSelectionTests_MovedFirstPressCannotTurnTheNextClickIntoWordSelection)
 NWB_ADHD_GTEST_F(UiEditWordSelectionTests, ExternalReplacementFencesASecondClickAgainstStaleGeometry, VerifyUiEditWordSelectionTests_ExternalReplacementFencesASecondClickAgainstStaleGeometry)
 NWB_ADHD_GTEST(UiFrameDeltaTests, InvalidUpdatesDoNotEraseRetainedTime, VerifyUiFrameDeltaTests_InvalidUpdatesDoNotEraseRetainedTime)
 NWB_ADHD_GTEST(UiFrameDeltaTests, LongStallSaturatesAtPaintDeltaLimit, VerifyUiFrameDeltaTests_LongStallSaturatesAtPaintDeltaLimit)

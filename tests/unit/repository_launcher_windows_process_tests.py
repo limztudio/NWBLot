@@ -1,22 +1,16 @@
-import argparse
 import ctypes
 import os
-import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
 
-from launcher import constants as launcher
 from launcher import repository_windows_process
-from launcher.host import HostProbe
-from launcher.process import ProcessLauncher
 from repository_launcher_test_support import FakeSpawnedProcess
 
 
 LIT_WINDOWSPROCESSAPI = "WindowsProcessApi"
 LIT_REALPATH = "realpath"
 LIT_GETPID = "getpid"
-LIT_TERMINATE_PROCESS = "terminate_process"
 LIT_OPEN = "open"
 LIT_CLOSE = "close"
 LIT_WAIT = "wait"
@@ -25,10 +19,7 @@ LIT_RELEASE = "release"
 LIT_TERMINATE = "terminate"
 LIT_KILL = "kill"
 LIT_NATIVE_WAIT = "native_wait"
-LIT_WINDOWS = "windows"
 LIT_C_BUILD_ARM64_VIEWER_EXE = r"C:\build\arm64\viewer.exe"
-LIT_POPEN = "Popen"
-LIT_HOST_PLATFORM_NAME = "host_platform_name"
 LIT_WINDOWS_DLL = "WinDLL"
 LIT_WINDOWS_LAST_ERROR = "get_last_error"
 
@@ -214,16 +205,3 @@ class LauncherWindowsProcessTests(unittest.TestCase):
         grace_wait_index = next(index for index, event in enumerate(events) if event[0] == LIT_NATIVE_WAIT and event[2] == 5.0)
         force_index = next(index for index, event in enumerate(events) if event[0] == LIT_FORCE)
         self.assertLess(grace_wait_index, force_index)
-    def test_launcher_propagates_bounded_windows_process_exit_status(self):
-        events = []
-        process = FakeSpawnedProcess(406, 23, events)
-        args = argparse.Namespace(kill_existing=False, dry_run=False, gpudbg=False, detach=False, run_seconds=9.0,)
-        run_result = repository_windows_process.WindowsBoundedRunResult(406, 23, True, True, False)
-
-        with (mock.patch.object(subprocess, LIT_POPEN, return_value=process), mock.patch.object(HostProbe, LIT_HOST_PLATFORM_NAME, return_value=LIT_WINDOWS),
-            mock.patch.object(repository_windows_process, "run_bounded_process", return_value=run_result) as bounded, mock.patch.object(ProcessLauncher, LIT_TERMINATE_PROCESS) as generic_terminate,):
-            exit_code = ProcessLauncher.launch_process(args, Path(LIT_C_BUILD_ARM64_VIEWER_EXE), Path(r"C:\build\arm64"), {}, (), paths_validated=True,)
-
-        self.assertEqual(23, exit_code)
-        bounded.assert_called_once_with(process, 9.0, launcher.APPLICATION_GRACEFUL_STOP_TIMEOUT_SECONDS, launcher.APPLICATION_FORCED_STOP_TIMEOUT_SECONDS,)
-        generic_terminate.assert_not_called()

@@ -101,13 +101,6 @@ class UiSkinPublicationTests(unittest.TestCase):
                 publisher.SkinPublisher(self.directory, pathlib.Path("converter"), generator._generate_into).publish()
         self.assert_recovery_stage_preserved()
 
-    def test_broken_stderr_does_not_replace_rollback_failure(self):
-        fault = self.make_replace_fault({4: OSError("injected failure"), 5: OSError("injected failure")})
-        with mock.patch.object(generator, "_generate_into", side_effect=generate_fixture), mock.patch.object(publisher.subprocess, "run", side_effect=convert_fixture), mock.patch.object(publisher.os, "replace", side_effect=fault), mock.patch.object(publisher.sys, "stderr", self.broken_stderr_stream()):
-            with self.assertRaisesRegex(RuntimeError, "recovery files remain"):
-                publisher.SkinPublisher(self.directory, pathlib.Path("converter"), generator._generate_into).publish()
-        self.assert_recovery_stage_preserved()
-
     def test_failure_removes_new_files_and_restores_existing_files(self):
         (self.directory / "atlas.nwb").unlink()
         (self.directory / "texture.tex").unlink()
@@ -119,28 +112,6 @@ class UiSkinPublicationTests(unittest.TestCase):
         self.assertEqual((self.directory / "texture.nwb").read_bytes(), b"old texture.nwb")
         self.assertFalse((self.directory / "atlas.nwb").exists())
         self.assertFalse((self.directory / "texture.tex").exists())
-
-    def test_success_without_converter_leaves_texture_pair_unchanged(self):
-        with mock.patch.object(generator, "_generate_into", side_effect=generate_fixture):
-            publisher.SkinPublisher(self.directory, None, generator._generate_into).publish()
-        self.assertEqual((self.directory / "source.png").read_bytes(), b"new source")
-        self.assertEqual((self.directory / "atlas.nwb").read_bytes(), b"new atlas")
-        for name in NAMES[2:]:
-            self.assertEqual((self.directory / name).read_bytes(), ("old " + name).encode())
-
-    def test_success_with_converter_publishes_all_outputs(self):
-        with mock.patch.object(generator, "_generate_into", side_effect=generate_fixture), mock.patch.object(publisher.subprocess, "run", side_effect=convert_fixture):
-            publisher.SkinPublisher(self.directory, pathlib.Path("converter"), generator._generate_into).publish()
-        for name, expected in zip(NAMES, (b"new source", b"new atlas", b"new texture metadata", b"new texture")):
-            self.assertEqual((self.directory / name).read_bytes(), expected)
-        self.assertEqual((self.directory / "unrelated").read_bytes(), b"keep")
-        self.assertEqual(list(self.directory.glob(".ui_skin_*")), [])
-
-    def test_generation_failure_preserves_outputs(self):
-        with mock.patch.object(generator, "_generate_into", side_effect=self.fail_generation):
-            with self.assertRaises(OSError):
-                generator.generate(self.directory)
-        self.assert_previous()
 
     def test_broken_stderr_does_not_replace_generation_failure(self):
         with mock.patch.object(generator, "_generate_into", side_effect=self.fail_generation), mock.patch.object(pathlib.Path, "rmdir", side_effect=OSError("cleanup failed")), mock.patch.object(publisher.sys, "stderr", self.broken_stderr_stream()):

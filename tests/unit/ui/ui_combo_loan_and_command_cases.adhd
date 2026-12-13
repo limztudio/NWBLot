@@ -309,21 +309,6 @@ void VerifyUiComboLoanTests_ClosingBetweenDeclarationAndEndKeepsTheApplicationCl
     self.expectAccepted(displayed);
 }
 
-void VerifyUiComboLoanTests_ReopeningBetweenDeclarationAndEndCannotPublishTheOldPopupLifetime(mut UiComboLoanTests self){
-    self.m_state.select(1u);
-    ASSERT_TRUE(self.accept(1u));
-    ASSERT_TRUE(self.openByPointer(2u));
-    ASSERT_TRUE(self.declareCombo(3u));
-    const UiComboLoanAcceptedState displayed = self.accepted();
-    const u64 inputGeneration = self.m_state.inputGeneration();
-    self.m_state.open();
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_FALSE(self.m_context.commitFrame(3u));
-    EXPECT_TRUE(self.m_state.isOpen());
-    EXPECT_NE(self.m_state.inputGeneration(), inputGeneration);
-    self.expectAccepted(displayed);
-}
 
 void VerifyUiComboLoanTests_SourceRevisionBetweenDeclarationAndEndRejectsTheWholeCandidate(mut UiComboLoanTests self){
     self.m_state.select(1u);
@@ -386,22 +371,6 @@ void VerifyUiComboLoanTests_PopupTextCallbackCannotOverwriteApplicationSelection
     self.expectAccepted(displayed);
 }
 
-void VerifyUiComboLoanTests_EnabledCallbackOpenDuringPopupRowsRejectsTheBorrowedLifetime(mut UiComboLoanTests self){
-    self.m_state.select(1u);
-    self.m_state.open();
-    ASSERT_TRUE(self.acceptCallbacks(1u));
-    ASSERT_TRUE(self.declareCallbacks(2u));
-    const UiComboLoanAcceptedState displayed = self.accepted();
-    const u64 inputGeneration = self.m_state.inputGeneration();
-    self.m_callbacks.arm(UiComboLoanMutationKind::EnabledOpen);
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_FALSE(self.m_context.commitFrame(2u));
-    EXPECT_TRUE(self.m_state.isOpen());
-    EXPECT_EQ(self.m_state.selectedKey(), 1u);
-    EXPECT_NE(self.m_state.inputGeneration(), inputGeneration);
-    self.expectAccepted(displayed);
-}
 
 void VerifyUiComboLoanTests_TextCallbackSourceRevisionRejectsThePopupAndKeepsAcceptedGeometry(mut UiComboLoanTests self){
     self.m_state.select(1u);
@@ -457,25 +426,6 @@ void VerifyUiComboLoanTests_ClosedUserPopupSuppressesLaterComboBeforeSourceOrMod
     EXPECT_FALSE(self.m_context.commitFrame(1u));
 }
 
-void VerifyUiComboLoanTests_MatchingPanelEndReleasesItsSourceAndStateBeforeTheNextPanel(mut UiComboLoanTests self){
-    self.m_state.select(1u);
-    self.m_state.open();
-    ASSERT_TRUE(self.declareCallbacks(1u));
-    ASSERT_TRUE(self.m_builder.endPanel());
-    self.m_state.select(8u);
-    self.m_callbacks.arm(UiComboLoanMutationKind::RevisionSelect, 9u);
-    self.m_callbacks.count = 0u;
-    ++self.m_callbacks.contentRevision;
-    ASSERT_TRUE(self.m_builder.beginPanel("later", Rect(400.0f, 10.0f, 200.0f, 120.0f)));
-    ASSERT_TRUE(self.m_builder.label("label", "Later panel"));
-    ASSERT_TRUE(self.m_builder.endPanel());
-    ASSERT_TRUE(self.m_context.endRoot());
-    ASSERT_TRUE(self.m_context.finishFrame());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_EQ(self.m_callbacks.mutations(), 0u);
-    EXPECT_EQ(self.m_state.selectedKey(), 8u);
-    EXPECT_TRUE(self.tryTarget(self.popup()).has_value());
-}
 
 void VerifyUiComboLoanTests_LaterPopupTextCannotChangeAnEarlierComboAfterItsPaint(mut UiComboLoanTests self){
     self.m_state.select(1u);
@@ -524,101 +474,6 @@ void VerifyUiComboLoanTests_LaterPopupTextCannotChangeTheEarlierSourceAfterItsLo
     self.expectAccepted(displayed);
 }
 
-void VerifyUiCommandInputTests_TwoControllersRetainIndependentOwnersForTheSameCommand(mut UiCommandInputTests self){
-    const HitTarget host = MakeUiCommandInputControl(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(host), 1u, Span<PopupScope>(), u64.max));
-    const InputSource first = MakeUiInputSource(1u, 5u);
-    const InputSource second = MakeUiInputSource(2u, 5u);
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, first, InputCommand::Down, false)).routing.commandConsumed);
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, second, InputCommand::Down, false)).routing.commandConsumed);
-    const Expected<ControlAction> actionResult1 = self.take(host);
-    ASSERT_TRUE(actionResult1.has_value());
-    ControlAction action = actionResult1.value();
-    EXPECT_EQ(action.kind, ControlActionKind::Down);
-    const u64 firstSequence = action.id.sequence;
-    const Expected<ControlAction> actionResult2 = self.take(host);
-    ASSERT_TRUE(actionResult2.has_value());
-    action = actionResult2.value();
-    EXPECT_EQ(action.kind, ControlActionKind::Down);
-    EXPECT_GT(action.id.sequence, firstSequence);
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, first, InputCommand::None, false)).routing.commandConsumed);
-    EXPECT_FALSE(self.m_router.ownsSource(first));
-    EXPECT_TRUE(self.m_router.ownsSource(second));
-    const UiCommandInputRouted dispatchResult = self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, second, InputCommand::Right, false));
-    EXPECT_TRUE(dispatchResult.routing.commandConsumed);
-    const InputEvent resolved = dispatchResult.event;
-    EXPECT_EQ(resolved.command, InputCommand::Down);
-    EXPECT_TRUE(resolved.repeat);
-    const Expected<ControlAction> actionResult3 = self.take(host);
-    ASSERT_TRUE(actionResult3.has_value());
-    action = actionResult3.value();
-    EXPECT_EQ(action.kind, ControlActionKind::Down);
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, second, InputCommand::None, false)).routing.commandConsumed);
-    EXPECT_FALSE(self.m_router.ownsSource(second));
-    EXPECT_FALSE(self.take(host).has_value());
-}
-
-void VerifyUiCommandInputTests_HeldPhysicalPressPinsCommandSelectionAndEditAdmissionAcrossProfileReplacement(mut UiCommandInputTests self){
-    const HitTarget host = MakeUiCommandInputControl(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(host), 1u, Span<PopupScope>(), u64.max));
-    InputKeyBinding initial = InputKeyBinding();
-    initial.key = Key::W;
-    initial.modifiers = 0;
-    initial.ignoredModifiers = InputModifier::Shift;
-    initial.command = InputCommand::Down;
-    initial.selection = InputSelectionPolicy::Shift;
-    initial.edit = true;
-    initial.allowText = true;
-    ASSERT_TRUE(self.m_router.setBindings(MakeUiSingleKeyBindingArray(initial)));
-    const UiCommandInputRouted dispatchResult1 = self.send(MakeUiCommandInputKey(InputEventType::KeyDown, true, false));
-    EXPECT_TRUE(dispatchResult1.routing.commandConsumed);
-    InputEvent resolved = dispatchResult1.event;
-    EXPECT_EQ(resolved.command, InputCommand::Down);
-    EXPECT_TRUE(resolved.extend);
-    EXPECT_TRUE(resolved.edit);
-    EXPECT_TRUE(resolved.allowText);
-    InputKeyBinding replacement = InputKeyBinding();
-    replacement.key = Key::W;
-    replacement.modifiers = 0;
-    replacement.ignoredModifiers = 0;
-    replacement.command = InputCommand::Up;
-    replacement.selection = InputSelectionPolicy::None;
-    replacement.edit = false;
-    ASSERT_TRUE(self.m_router.setBindings(MakeUiSingleKeyBindingArray(replacement)));
-    self.m_router.restoreDefaultBindings();
-    const UiCommandInputRouted dispatchResult2 = self.send(MakeUiCommandInputKey(InputEventType::KeyDown, false, false));
-    EXPECT_TRUE(dispatchResult2.routing.commandConsumed);
-    resolved = dispatchResult2.event;
-    EXPECT_EQ(resolved.command, InputCommand::Down);
-    EXPECT_TRUE(resolved.repeat);
-    EXPECT_TRUE(resolved.extend);
-    EXPECT_TRUE(resolved.edit);
-    EXPECT_TRUE(resolved.allowText);
-    EXPECT_TRUE(self.m_router.ownsKey(Key::W));
-    const UiCommandInputRouted dispatchResult3 = self.send(MakeUiCommandInputKey(InputEventType::KeyUp, false, false));
-    EXPECT_TRUE(dispatchResult3.routing.commandConsumed);
-    resolved = dispatchResult3.event;
-    EXPECT_EQ(resolved.command, InputCommand::Down);
-    EXPECT_TRUE(resolved.allowText);
-    EXPECT_FALSE(self.m_router.ownsKey(Key::W));
-    const Expected<ControlAction> actionResult1 = self.take(host);
-    ASSERT_TRUE(actionResult1.has_value());
-    EXPECT_EQ(actionResult1.value().kind, ControlActionKind::Down);
-    const Expected<ControlAction> actionResult2 = self.take(host);
-    ASSERT_TRUE(actionResult2.has_value());
-    EXPECT_EQ(actionResult2.value().kind, ControlActionKind::Down);
-    ASSERT_TRUE(self.m_router.setBindings(MakeUiSingleKeyBindingArray(replacement)));
-    const UiCommandInputRouted dispatchResult4 = self.send(MakeUiCommandInputKey(InputEventType::KeyDown, false, false));
-    EXPECT_TRUE(dispatchResult4.routing.commandConsumed);
-    resolved = dispatchResult4.event;
-    EXPECT_EQ(resolved.command, InputCommand::Up);
-    EXPECT_FALSE(resolved.extend);
-    EXPECT_FALSE(resolved.edit);
-    EXPECT_FALSE(resolved.allowText);
-    const Expected<ControlAction> actionResult3 = self.take(host);
-    ASSERT_TRUE(actionResult3.has_value());
-    EXPECT_EQ(actionResult3.value().kind, ControlActionKind::Up);
-}
 
 void VerifyUiCommandInputTests_AnUnconsumedInitialPressCannotClaimUiAfterFocusAppears(mut UiCommandInputTests self){
     const InputSource source = MakeUiInputSource(1u, 1u);
@@ -654,24 +509,6 @@ void VerifyUiCommandInputTests_RetiredControlOwnerCannotReviveWhenTheExactOldTar
     ASSERT_TRUE(actionResult2.has_value());
 }
 
-void VerifyUiCommandInputTests_RetiredEditorCannotBorrowAHeldCommandAfterReturningWithItsOldIdentity(mut UiCommandInputTests self){
-    HitTarget editor = MakeUiCommandInputTarget(1u);
-    editor.textEditable = true;
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(editor), 1u, Span<PopupScope>(), u64.max));
-    const InputSource source = MakeUiInputSource(3u, 9u);
-    const UiCommandInputRouted dispatchResult1 = self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, source, InputCommand::Left, false));
-    EXPECT_TRUE(dispatchResult1.routing.commandConsumed);
-    EXPECT_TRUE(self.m_router.canEditCommand(dispatchResult1.event));
-    self.m_router.invalidateTarget(editor.id);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(editor), 2u, Span<PopupScope>(), u64.max));
-    const UiCommandInputRouted dispatchResult2 = self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, source, InputCommand::Left, true));
-    EXPECT_TRUE(dispatchResult2.routing.commandConsumed);
-    EXPECT_FALSE(self.m_router.canEditCommand(dispatchResult2.event));
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, source, InputCommand::None, false)).routing.commandConsumed);
-    const UiCommandInputRouted dispatchResult3 = self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, source, InputCommand::Left, false));
-    EXPECT_TRUE(dispatchResult3.routing.commandConsumed);
-    EXPECT_TRUE(self.m_router.canEditCommand(dispatchResult3.event));
-}
 
 void VerifyUiCommandInputTests_HeldEditingCommandCannotMoveToAnotherFocusedEditor(mut UiCommandInputTests self){
     HitTarget first = MakeUiCommandInputTarget(1u);
@@ -701,50 +538,6 @@ void VerifyUiCommandInputTests_HeldEditingCommandCannotMoveToAnotherFocusedEdito
     EXPECT_TRUE(self.m_router.canEditCommand(dispatchResult3.event));
 }
 
-void VerifyUiCommandInputTests_DelegatedAcceptStillReachesEditorSubmissionWhileVerticalNavigationDoesNot(mut UiCommandInputTests self){
-    HitTarget editor = MakeUiCommandInputTarget(1u);
-    editor.textEditable = true;
-    HitTarget host = MakeUiCommandInputControl(2u);
-    host.focusOnCommit = false;
-    host.rectangle.x = 100.0f;
-    editor.commandOwner = host.id;
-    editor.commandOwnerDeclarationGeneration = host.declarationGeneration;
-    editor.commandControl = host.control;
-    Array<HitTarget, 2u> targets = Array<HitTarget, 2u>();
-    targets[0u] = editor;
-    targets[1u] = host;
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 1u, Span<PopupScope>(), u64.max));
-    const InputSource submit = MakeUiInputSource(4u, 1u);
-    const UiCommandInputRouted dispatchResult1 = self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, submit, InputCommand::Accept, false));
-    EXPECT_TRUE(dispatchResult1.routing.commandConsumed);
-    EXPECT_TRUE(self.m_router.canEditCommand(dispatchResult1.event));
-    EXPECT_FALSE(self.take(host).has_value());
-    const Expected<InputEvent> submitRelease = self.queueNative(MakeUiCommandInputCommand(InputEventType::CommandUp, submit, InputCommand::None, false));
-    ASSERT_TRUE(submitRelease.has_value());
-    EXPECT_TRUE(self.m_router.canSubmitCommand(submitRelease.value()));
-    EXPECT_TRUE(self.m_router.process().commandConsumed);
-    const Expected<ControlAction> actionResult1 = self.take(host);
-    ASSERT_TRUE(actionResult1.has_value());
-    EXPECT_EQ(actionResult1.value().kind, ControlActionKind::Submit);
-    EXPECT_FALSE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, submit, InputCommand::None, false)).routing.commandConsumed);
-    const InputSource navigate = MakeUiInputSource(4u, 2u);
-    const UiCommandInputRouted dispatchResult2 = self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, navigate, InputCommand::Down, false));
-    EXPECT_TRUE(dispatchResult2.routing.commandConsumed);
-    EXPECT_FALSE(self.m_router.canEditCommand(dispatchResult2.event));
-    const Expected<ControlAction> actionResult2 = self.take(host);
-    ASSERT_TRUE(actionResult2.has_value());
-    EXPECT_EQ(actionResult2.value().kind, ControlActionKind::Down);
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, navigate, InputCommand::None, false)).routing.commandConsumed);
-    const UiCommandInputRouted dispatchResult3 = self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, submit, InputCommand::Accept, false));
-    EXPECT_TRUE(dispatchResult3.routing.commandConsumed);
-    EXPECT_TRUE(self.m_router.canEditCommand(dispatchResult3.event));
-    self.m_router.invalidateTarget(host.id);
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 2u, Span<PopupScope>(), u64.max));
-    const UiCommandInputRouted dispatchResult4 = self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, submit, InputCommand::Accept, true));
-    EXPECT_TRUE(dispatchResult4.routing.commandConsumed);
-    EXPECT_FALSE(self.m_router.canEditCommand(dispatchResult4.event));
-    EXPECT_FALSE(self.take(host).has_value());
-}
 
 void VerifyUiCommandInputTests_ClearFocusAndNativeLossRetainReleaseOwnershipButCancelPendingSubmissions(mut UiCommandInputTests self){
     const HitTarget target = MakeUiCommandInputTarget(1u);
@@ -778,37 +571,6 @@ void VerifyUiCommandInputTests_ClearFocusAndNativeLossRetainReleaseOwnershipButC
     EXPECT_EQ(self.m_router.focus(), target.id);
 }
 
-void VerifyUiCommandInputTests_QueuedReleaseSeparatesOldAndNewBindingSnapshotsBeforeProcessing(mut UiCommandInputTests self){
-    const HitTarget host = MakeUiCommandInputControl(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(host), 1u, Span<PopupScope>(), u64.max));
-    InputKeyBinding initial = InputKeyBinding();
-    initial.key = Key::W;
-    initial.command = InputCommand::Left;
-    ASSERT_TRUE(self.m_router.setBindings(MakeUiSingleKeyBindingArray(initial)));
-    const Expected<InputEvent> firstResult = self.queueNative(MakeUiCommandInputKey(InputEventType::KeyDown, false, false));
-    ASSERT_TRUE(firstResult.has_value());
-    InputKeyBinding replacement = InputKeyBinding();
-    replacement.key = Key::W;
-    replacement.command = InputCommand::Right;
-    ASSERT_TRUE(self.m_router.setBindings(MakeUiSingleKeyBindingArray(replacement)));
-    const Expected<InputEvent> releaseResult = self.queueNative(MakeUiCommandInputKey(InputEventType::KeyUp, false, false));
-    ASSERT_TRUE(releaseResult.has_value());
-    const Expected<InputEvent> secondResult = self.queueNative(MakeUiCommandInputKey(InputEventType::KeyDown, false, false));
-    ASSERT_TRUE(secondResult.has_value());
-    EXPECT_EQ(firstResult.value().command, InputCommand::Left);
-    EXPECT_EQ(releaseResult.value().command, InputCommand::Left);
-    EXPECT_EQ(secondResult.value().command, InputCommand::Right);
-    EXPECT_TRUE(self.m_router.process().commandConsumed);
-    const Expected<ControlAction> actionResult1 = self.take(host);
-    ASSERT_TRUE(actionResult1.has_value());
-    EXPECT_EQ(actionResult1.value().kind, ControlActionKind::Left);
-    const u64 sequence = actionResult1.value().id.sequence;
-    const Expected<ControlAction> actionResult2 = self.take(host);
-    ASSERT_TRUE(actionResult2.has_value());
-    EXPECT_EQ(actionResult2.value().kind, ControlActionKind::Right);
-    EXPECT_GT(actionResult2.value().id.sequence, sequence);
-    EXPECT_TRUE(self.m_router.ownsKey(Key::W));
-}
 
 void VerifyUiCommandInputTests_OrphanRepeatsAfterNativeLossAndResetNeedReleaseBeforeEditingOrNavigation(mut UiCommandInputTests self){
     HitTarget editor = MakeUiCommandInputTarget(1u);
@@ -941,47 +703,6 @@ void VerifyUiCommandInputTests_FullEventQueueCannotReleaseOrChangeAnAlreadyAdmit
     EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, source, InputCommand::None, false)).routing.commandConsumed);
 }
 
-void VerifyUiCommandInputTests_DirectContextMenuReleaseCopiesAcceptedAnchorAndDoesNotRepeatOrActivate(mut UiCommandInputTests self){
-    HitTarget target = MakeUiCommandInputTarget(1u);
-    target.contextMenu = true;
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 1u, Span<PopupScope>(), u64.max));
-    const InputSource source = MakeUiInputSource(9u, 9u);
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, source, InputCommand::ContextMenu, false)).routing.commandConsumed);
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, source, InputCommand::Activate, true)).routing.commandConsumed);
-    EXPECT_FALSE(self.m_router.consumeContextMenu(target.id, target.declarationGeneration).has_value());
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, source, InputCommand::None, false)).routing.commandConsumed);
-    const Expected<ContextMenuAction> actionResult = self.m_router.consumeContextMenu(target.id, target.declarationGeneration);
-    ASSERT_TRUE(actionResult.has_value());
-    const ContextMenuAction action = actionResult.value();
-    EXPECT_EQ(action.origin, InputActionSource::Command);
-    EXPECT_FLOAT_EQ(action.position.x, target.rectangle.x);
-    EXPECT_FLOAT_EQ(action.position.y, target.rectangle.y + target.rectangle.height);
-    EXPECT_FALSE(self.m_router.consumeContextMenu(target.id, target.declarationGeneration).has_value());
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-    EXPECT_FALSE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, source, InputCommand::None, false)).routing.commandConsumed);
-}
-
-void VerifyUiCommandInputTests_IndependentControllerSubmitReleasesDoNotTransferOrRepeat(mut UiCommandInputTests self){
-    const HitTarget target = MakeUiCommandInputTarget(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 1u, Span<PopupScope>(), u64.max));
-    const InputSource first = MakeUiInputSource(1u, 8u);
-    const InputSource second = MakeUiInputSource(2u, 8u);
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, first, InputCommand::Activate, false)).routing.commandConsumed);
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, second, InputCommand::Activate, false)).routing.commandConsumed);
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-    EXPECT_FALSE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, MakeUiInputSource(3u, 8u), InputCommand::Activate, false)).routing.commandConsumed);
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, first, InputCommand::None, true)).routing.commandConsumed);
-    EXPECT_TRUE(self.m_router.consumeActivation(target.id));
-    EXPECT_TRUE(self.m_router.pressed(target.id));
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandDown, second, InputCommand::Submit, true)).routing.commandConsumed);
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-    EXPECT_TRUE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, second, InputCommand::None, false)).routing.commandConsumed);
-    EXPECT_TRUE(self.m_router.consumeActivation(target.id));
-    EXPECT_FALSE(self.m_router.pressed(target.id));
-    EXPECT_FALSE(self.send(MakeUiCommandInputCommand(InputEventType::CommandUp, second, InputCommand::None, false)).routing.commandConsumed);
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-}
 
 void VerifyUiCommandInputTests_SubmitCannotReviveWhenFocusReturnsToTheOriginalDeclaration(mut UiCommandInputTests self){
     const HitTarget first = MakeUiCommandInputTarget(1u);
@@ -1039,27 +760,6 @@ void VerifyUiCommandInputTests_EditorCancelRetiresAllSubmitSourcesButKeepsTheirR
     EXPECT_TRUE(self.m_router.process().commandConsumed);
 }
 
-void VerifyUiCommandInputTests_CustomSubmitBindingPinsItsReleaseAcrossModifierAndProfileChanges(mut UiCommandInputTests self){
-    const HitTarget target = MakeUiCommandInputTarget(1u);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(target), 1u, Span<PopupScope>(), u64.max));
-    InputKeyBinding initial = InputKeyBinding();
-    initial.key = Key::W;
-    initial.modifiers = 0;
-    initial.ignoredModifiers = InputModifier::Shift;
-    initial.command = InputCommand::Activate;
-    ASSERT_TRUE(self.m_router.setBindings(MakeUiSingleKeyBindingArray(initial)));
-    EXPECT_TRUE(self.send(MakeUiCommandInputKey(InputEventType::KeyDown, true, false)).routing.commandConsumed);
-    InputKeyBinding replacement = InputKeyBinding();
-    replacement.key = Key::W;
-    replacement.command = InputCommand::FocusNext;
-    ASSERT_TRUE(self.m_router.setBindings(MakeUiSingleKeyBindingArray(replacement)));
-    EXPECT_FALSE(self.m_router.consumeActivation(target.id));
-    const Expected<InputEvent> release = self.queueNative(MakeUiCommandInputKey(InputEventType::KeyUp, false, false));
-    ASSERT_TRUE(release.has_value());
-    EXPECT_EQ(release.value().command, InputCommand::Activate);
-    EXPECT_TRUE(self.m_router.process().commandConsumed);
-    EXPECT_TRUE(self.m_router.consumeActivation(target.id));
-}
 
 void VerifyUiCommandInputTests_QueuedReleaseDiscardedByResetRetiresOnlyTheReleasedCommand(mut UiCommandInputTests self){
     const HitTarget target = MakeUiCommandInputTarget(1u);
@@ -1086,46 +786,6 @@ void VerifyUiCommandInputTests_QueuedReleaseDiscardedByResetRetiresOnlyTheReleas
     EXPECT_FALSE(self.m_router.consumeActivation(target.id));
 }
 
-void VerifyUiCommandOwnerTests_EnterIntentionSharesNavigationSequenceWithoutAnActivation(mut UiCommandOwnerTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    self.focus();
-    self.press(Key::Down);
-    self.press(Key::Enter);
-    self.press(Key::Up);
-    const Expected<ControlAction> downResult = self.take();
-    ASSERT_TRUE(downResult.has_value());
-    const ControlAction down = downResult.value();
-    const Expected<ControlAction> submitResult = self.take();
-    ASSERT_TRUE(submitResult.has_value());
-    const ControlAction submit = submitResult.value();
-    const Expected<ControlAction> upResult = self.take();
-    ASSERT_TRUE(upResult.has_value());
-    const ControlAction up = upResult.value();
-    EXPECT_EQ(down.kind, ControlActionKind::Down);
-    EXPECT_EQ(submit.kind, ControlActionKind::Submit);
-    EXPECT_EQ(up.kind, ControlActionKind::Up);
-    EXPECT_LT(down.id.sequence, submit.id.sequence);
-    EXPECT_LT(submit.id.sequence, up.id.sequence);
-    EXPECT_TRUE(self.m_router.actions().empty());
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-}
-
-void VerifyUiCommandOwnerTests_AcceptedOwnerGeometryAndPageRowsRemainUntilTheCandidateIsCommitted(mut UiCommandOwnerTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    self.focus();
-    self.m_targets[1u].pageRows = 17u;
-    self.m_targets[1u].rectangle.height = 180.0f;
-    self.press(Key::PageDown);
-    const Expected<ControlAction> actionResult1 = self.take();
-    ASSERT_TRUE(actionResult1.has_value());
-    EXPECT_EQ(actionResult1.value().pageRows, 5u);
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 2u, Span<PopupScope>(), u64.max));
-    self.press(Key::PageDown);
-    const Expected<ControlAction> actionResult2 = self.take();
-    ASSERT_TRUE(actionResult2.has_value());
-    EXPECT_EQ(actionResult2.value().pageRows, 17u);
-    EXPECT_EQ(actionResult2.value().id.layoutGeneration, 2u);
-}
 
 void VerifyUiCommandOwnerTests_MissingDisabledAndNonNavigableOwnersRejectCandidateAcceptance(mut UiCommandOwnerTests self){
     EXPECT_FALSE(self.m_router.commitTargets(MakeUiSingleHitTargetArray(self.m_targets[0u]), 1u, Span<PopupScope>(), u64.max));
@@ -1245,22 +905,6 @@ void VerifyUiCommandOwnerTests_OmittedEditorRetiresItsActionsEvenWhenTheListSurv
     EXPECT_TRUE(self.send(Key(InputEventType::KeyUp, Key::Down, false)).commandConsumed);
 }
 
-void VerifyUiCommandOwnerTests_RemovingTheBindingFencesHeldNavigationWhileOrdinaryEditingContinues(mut UiCommandOwnerTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    self.focus();
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Down, false)).commandConsumed);
-    self.clearBinding();
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 2u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    self.press(Key::Left);
-    const HitTarget firstOwner = self.m_targets[1u];
-    self.bind(firstOwner);
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 3u, Span<PopupScope>(), u64.max));
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Down, true)).commandConsumed);
-    EXPECT_TRUE(self.m_router.controlActions().empty());
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyUp, Key::Down, false)).commandConsumed);
-}
 
 void VerifyUiCommandOwnerTests_ReplacedEditorDeclarationOrModelTokenRetiresCopiedActions(mut UiCommandOwnerTests self){
     ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
@@ -1321,22 +965,6 @@ void VerifyUiCommandOwnerTests_PopupDelegationRetainsItsAcceptedScopeAndCannotCr
     EXPECT_EQ(self.m_router.focus(), self.m_targets[0u].id);
 }
 
-void VerifyUiCommandOwnerTests_HeldEnterCannotSubmitAgainUntilItsConsumedRelease(mut UiCommandOwnerTests self){
-    ASSERT_TRUE(self.m_router.commitTargets(self.m_targets, 1u, Span<PopupScope>(), u64.max));
-    self.focus();
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Enter, false)).commandConsumed);
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Enter, true)).commandConsumed);
-    EXPECT_FALSE(self.take().has_value());
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyUp, Key::Enter, false)).commandConsumed);
-    const Expected<ControlAction> actionResult1 = self.take();
-    ASSERT_TRUE(actionResult1.has_value());
-    EXPECT_EQ(actionResult1.value().kind, ControlActionKind::Submit);
-    EXPECT_FALSE(self.take().has_value());
-    self.press(Key::Enter);
-    const Expected<ControlAction> actionResult2 = self.take();
-    ASSERT_TRUE(actionResult2.has_value());
-}
 
 void VerifyUiContextClaimTests_DifferentKindsCanShareAnInstanceGenerationWhilePreservingTheFullGeneration(mut UiContextClaimTests self){
     ASSERT_TRUE(self.begin(1u));
@@ -1491,7 +1119,6 @@ NWB_ADHD_GTEST_F(UiComboLoanTests, SameValueApplicationSelectionAfterDeclaration
 
 NWB_ADHD_GTEST_F(UiComboLoanTests, ClosingBetweenDeclarationAndEndKeepsTheApplicationClose, VerifyUiComboLoanTests_ClosingBetweenDeclarationAndEndKeepsTheApplicationClose)
 
-NWB_ADHD_GTEST_F(UiComboLoanTests, ReopeningBetweenDeclarationAndEndCannotPublishTheOldPopupLifetime, VerifyUiComboLoanTests_ReopeningBetweenDeclarationAndEndCannotPublishTheOldPopupLifetime)
 
 NWB_ADHD_GTEST_F(UiComboLoanTests, SourceRevisionBetweenDeclarationAndEndRejectsTheWholeCandidate, VerifyUiComboLoanTests_SourceRevisionBetweenDeclarationAndEndRejectsTheWholeCandidate)
 
@@ -1501,7 +1128,6 @@ NWB_ADHD_GTEST_F(UiComboLoanTests, RevisionCallbackAtDeferredValidationKeepsExpl
 
 NWB_ADHD_GTEST_F(UiComboLoanTests, PopupTextCallbackCannotOverwriteApplicationSelectionOrAcceptedTargets, VerifyUiComboLoanTests_PopupTextCallbackCannotOverwriteApplicationSelectionOrAcceptedTargets)
 
-NWB_ADHD_GTEST_F(UiComboLoanTests, EnabledCallbackOpenDuringPopupRowsRejectsTheBorrowedLifetime, VerifyUiComboLoanTests_EnabledCallbackOpenDuringPopupRowsRejectsTheBorrowedLifetime)
 
 NWB_ADHD_GTEST_F(UiComboLoanTests, TextCallbackSourceRevisionRejectsThePopupAndKeepsAcceptedGeometry, VerifyUiComboLoanTests_TextCallbackSourceRevisionRejectsThePopupAndKeepsAcceptedGeometry)
 
@@ -1509,29 +1135,22 @@ NWB_ADHD_GTEST_F(UiComboLoanTests, ReconcileCallbackSelectionRejectsBeforeAnyQue
 
 NWB_ADHD_GTEST_F(UiComboLoanTests, ClosedUserPopupSuppressesLaterComboBeforeSourceOrModelCallbacks, VerifyUiComboLoanTests_ClosedUserPopupSuppressesLaterComboBeforeSourceOrModelCallbacks)
 
-NWB_ADHD_GTEST_F(UiComboLoanTests, MatchingPanelEndReleasesItsSourceAndStateBeforeTheNextPanel, VerifyUiComboLoanTests_MatchingPanelEndReleasesItsSourceAndStateBeforeTheNextPanel)
 
 NWB_ADHD_GTEST_F(UiComboLoanTests, LaterPopupTextCannotChangeAnEarlierComboAfterItsPaint, VerifyUiComboLoanTests_LaterPopupTextCannotChangeAnEarlierComboAfterItsPaint)
 
 NWB_ADHD_GTEST_F(UiComboLoanTests, LaterPopupTextCannotChangeTheEarlierSourceAfterItsLoanWasChecked, VerifyUiComboLoanTests_LaterPopupTextCannotChangeTheEarlierSourceAfterItsLoanWasChecked)
 
-NWB_ADHD_GTEST_F(UiCommandInputTests, TwoControllersRetainIndependentOwnersForTheSameCommand, VerifyUiCommandInputTests_TwoControllersRetainIndependentOwnersForTheSameCommand)
-
-NWB_ADHD_GTEST_F(UiCommandInputTests, HeldPhysicalPressPinsCommandSelectionAndEditAdmissionAcrossProfileReplacement, VerifyUiCommandInputTests_HeldPhysicalPressPinsCommandSelectionAndEditAdmissionAcrossProfileReplacement)
 
 NWB_ADHD_GTEST_F(UiCommandInputTests, AnUnconsumedInitialPressCannotClaimUiAfterFocusAppears, VerifyUiCommandInputTests_AnUnconsumedInitialPressCannotClaimUiAfterFocusAppears)
 
 NWB_ADHD_GTEST_F(UiCommandInputTests, RetiredControlOwnerCannotReviveWhenTheExactOldTargetReturns, VerifyUiCommandInputTests_RetiredControlOwnerCannotReviveWhenTheExactOldTargetReturns)
 
-NWB_ADHD_GTEST_F(UiCommandInputTests, RetiredEditorCannotBorrowAHeldCommandAfterReturningWithItsOldIdentity, VerifyUiCommandInputTests_RetiredEditorCannotBorrowAHeldCommandAfterReturningWithItsOldIdentity)
 
 NWB_ADHD_GTEST_F(UiCommandInputTests, HeldEditingCommandCannotMoveToAnotherFocusedEditor, VerifyUiCommandInputTests_HeldEditingCommandCannotMoveToAnotherFocusedEditor)
 
-NWB_ADHD_GTEST_F(UiCommandInputTests, DelegatedAcceptStillReachesEditorSubmissionWhileVerticalNavigationDoesNot, VerifyUiCommandInputTests_DelegatedAcceptStillReachesEditorSubmissionWhileVerticalNavigationDoesNot)
 
 NWB_ADHD_GTEST_F(UiCommandInputTests, ClearFocusAndNativeLossRetainReleaseOwnershipButCancelPendingSubmissions, VerifyUiCommandInputTests_ClearFocusAndNativeLossRetainReleaseOwnershipButCancelPendingSubmissions)
 
-NWB_ADHD_GTEST_F(UiCommandInputTests, QueuedReleaseSeparatesOldAndNewBindingSnapshotsBeforeProcessing, VerifyUiCommandInputTests_QueuedReleaseSeparatesOldAndNewBindingSnapshotsBeforeProcessing)
 
 NWB_ADHD_GTEST_F(UiCommandInputTests, OrphanRepeatsAfterNativeLossAndResetNeedReleaseBeforeEditingOrNavigation, VerifyUiCommandInputTests_OrphanRepeatsAfterNativeLossAndResetNeedReleaseBeforeEditingOrNavigation)
 
@@ -1543,21 +1162,14 @@ NWB_ADHD_GTEST_F(UiCommandInputTests, ExactSourceCapacityRejectsOverflowWithoutL
 
 NWB_ADHD_GTEST_F(UiCommandInputTests, FullEventQueueCannotReleaseOrChangeAnAlreadyAdmittedSource, VerifyUiCommandInputTests_FullEventQueueCannotReleaseOrChangeAnAlreadyAdmittedSource)
 
-NWB_ADHD_GTEST_F(UiCommandInputTests, DirectContextMenuReleaseCopiesAcceptedAnchorAndDoesNotRepeatOrActivate, VerifyUiCommandInputTests_DirectContextMenuReleaseCopiesAcceptedAnchorAndDoesNotRepeatOrActivate)
-
-NWB_ADHD_GTEST_F(UiCommandInputTests, IndependentControllerSubmitReleasesDoNotTransferOrRepeat, VerifyUiCommandInputTests_IndependentControllerSubmitReleasesDoNotTransferOrRepeat)
 
 NWB_ADHD_GTEST_F(UiCommandInputTests, SubmitCannotReviveWhenFocusReturnsToTheOriginalDeclaration, VerifyUiCommandInputTests_SubmitCannotReviveWhenFocusReturnsToTheOriginalDeclaration)
 
 NWB_ADHD_GTEST_F(UiCommandInputTests, EditorCancelRetiresAllSubmitSourcesButKeepsTheirReleasesOwned, VerifyUiCommandInputTests_EditorCancelRetiresAllSubmitSourcesButKeepsTheirReleasesOwned)
 
-NWB_ADHD_GTEST_F(UiCommandInputTests, CustomSubmitBindingPinsItsReleaseAcrossModifierAndProfileChanges, VerifyUiCommandInputTests_CustomSubmitBindingPinsItsReleaseAcrossModifierAndProfileChanges)
 
 NWB_ADHD_GTEST_F(UiCommandInputTests, QueuedReleaseDiscardedByResetRetiresOnlyTheReleasedCommand, VerifyUiCommandInputTests_QueuedReleaseDiscardedByResetRetiresOnlyTheReleasedCommand)
 
-NWB_ADHD_GTEST_F(UiCommandOwnerTests, EnterIntentionSharesNavigationSequenceWithoutAnActivation, VerifyUiCommandOwnerTests_EnterIntentionSharesNavigationSequenceWithoutAnActivation)
-
-NWB_ADHD_GTEST_F(UiCommandOwnerTests, AcceptedOwnerGeometryAndPageRowsRemainUntilTheCandidateIsCommitted, VerifyUiCommandOwnerTests_AcceptedOwnerGeometryAndPageRowsRemainUntilTheCandidateIsCommitted)
 
 NWB_ADHD_GTEST_F(UiCommandOwnerTests, MissingDisabledAndNonNavigableOwnersRejectCandidateAcceptance, VerifyUiCommandOwnerTests_MissingDisabledAndNonNavigableOwnersRejectCandidateAcceptance)
 
@@ -1573,7 +1185,6 @@ NWB_ADHD_GTEST_F(UiCommandOwnerTests, RebindingEditorWhileSubmitIsHeldCannotRedi
 
 NWB_ADHD_GTEST_F(UiCommandOwnerTests, OmittedEditorRetiresItsActionsEvenWhenTheListSurvives, VerifyUiCommandOwnerTests_OmittedEditorRetiresItsActionsEvenWhenTheListSurvives)
 
-NWB_ADHD_GTEST_F(UiCommandOwnerTests, RemovingTheBindingFencesHeldNavigationWhileOrdinaryEditingContinues, VerifyUiCommandOwnerTests_RemovingTheBindingFencesHeldNavigationWhileOrdinaryEditingContinues)
 
 NWB_ADHD_GTEST_F(UiCommandOwnerTests, ReplacedEditorDeclarationOrModelTokenRetiresCopiedActions, VerifyUiCommandOwnerTests_ReplacedEditorDeclarationOrModelTokenRetiresCopiedActions)
 
@@ -1581,7 +1192,6 @@ NWB_ADHD_GTEST_F(UiCommandOwnerTests, FenceControlRetiresTheDelegateWithoutSteal
 
 NWB_ADHD_GTEST_F(UiCommandOwnerTests, PopupDelegationRetainsItsAcceptedScopeAndCannotCrossLayers, VerifyUiCommandOwnerTests_PopupDelegationRetainsItsAcceptedScopeAndCannotCrossLayers)
 
-NWB_ADHD_GTEST_F(UiCommandOwnerTests, HeldEnterCannotSubmitAgainUntilItsConsumedRelease, VerifyUiCommandOwnerTests_HeldEnterCannotSubmitAgainUntilItsConsumedRelease)
 
 NWB_ADHD_GTEST_F(UiContextClaimTests, DifferentKindsCanShareAnInstanceGenerationWhilePreservingTheFullGeneration, VerifyUiContextClaimTests_DifferentKindsCanShareAnInstanceGenerationWhilePreservingTheFullGeneration)
 

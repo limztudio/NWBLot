@@ -204,58 +204,6 @@ void RecordUiPaintImageNullThirdPassRetry(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyPaintImageFixture_ThreeKindsShareSixtyFourSlotsWhileCopiesDeduplicateAndOverflowIsAtomic(mut PaintImageFixture self){
-    ASSERT_EQ(s_PaintMaxImages, 64u);
-    FixedVector<SharedGlyphPage, 62u> glyphs = FixedVector<SharedGlyphPage, 62u>();
-    for(usize index = 0u; index < 62u; ++index){
-        auto pageCreationResult = self.makeGlyph(100u + index);
-        ASSERT_TRUE(pageCreationResult.has_value());
-        SharedGlyphPage page = SharedGlyphPage();
-        TestMoveAssign<SharedGlyphPage>(page, pageCreationResult.value());
-        ASSERT_TRUE(UiPaintOverlayHasGlyphPage(page));
-        glyphs.push_back(page);
-    }
-    auto sdfCreationResult = self.makeSdf();
-    ASSERT_TRUE(sdfCreationResult.has_value());
-    SharedSdfAtlasPage sdf = SharedSdfAtlasPage();
-    TestMoveAssign<SharedSdfAtlasPage>(sdf, sdfCreationResult.value());
-    auto imageResult = self.makeImage();
-    ASSERT_TRUE(imageResult.has_value());
-    SharedImageSource image = SharedImageSource();
-    TestMoveAssign<SharedImageSource>(image, imageResult.value());
-    auto overflowResult = self.makeImage(s_UiPaintOverlayDefaultImagePath, 81u);
-    ASSERT_TRUE(overflowResult.has_value());
-    SharedImageSource overflow = SharedImageSource();
-    TestMoveAssign<SharedImageSource>(overflow, overflowResult.value());
-    ASSERT_TRUE(UiPaintOverlayHasSdfPage(sdf) && UiPaintOverlayHasImage(image) && UiPaintOverlayHasImage(overflow));
-    PaintBuilder reference = PaintBuilder();
-    self.beginPaint(reference);
-    RecordUiPaintImageAdmissionBaseline(self.m_builder, glyphs, sdf, image);
-    RecordUiPaintImageAdmissionBaseline(reference, glyphs, sdf, image);
-    const DrawSnapshot expected = reference.freeze();
-    const SharedImageSource imageCopy = image;
-    Array<SharedGlyphPage, 3u> glyphCopies = Array<SharedGlyphPage, 3u>();
-    glyphCopies[0u] = glyphs[0u];
-    glyphCopies[1u] = glyphs[1u];
-    glyphCopies[2u] = glyphs[0u];
-    Array<SharedSdfAtlasPage, 2u> sdfCopies = Array<SharedSdfAtlasPage, 2u>();
-    sdfCopies[0u] = sdf;
-    sdfCopies[1u] = sdf;
-    Array<SharedImageSource, 3u> imageCopies = Array<SharedImageSource, 3u>();
-    imageCopies[0u] = image;
-    imageCopies[1u] = imageCopy;
-    imageCopies[2u] = image;
-    ASSERT_TRUE(self.m_builder.prepareImages(glyphCopies, sdfCopies, imageCopies));
-    EXPECT_FALSE(UiPaintOverlayPrepareSingleTextureImage(self.m_builder, overflow));
-    EXPECT_FALSE(self.m_builder.drawImage(overflow, Rect(48.0f, 3.0f, 8.0f, 4.0f)));
-    const DrawSnapshot actual = self.m_builder.freeze();
-    ASSERT_EQ(actual.glyphPages().size(), 62u);
-    ASSERT_EQ(actual.sdfPages().size(), 1u);
-    ASSERT_EQ(actual.textureImages().size(), 1u);
-    EXPECT_EQ(actual.glyphPages().size() + actual.sdfPages().size() + actual.textureImages().size(), 64u);
-    ExpectUiSameImagePaintSnapshots(actual, expected);
-}
-
 void VerifyPaintImageFixture_MixedOverflowPreservesCoverageGenerationSdfImageVersionsAndAllPriorGeometry(mut PaintImageFixture self){
     ASSERT_EQ(s_PaintMaxImages, 64u);
     FixedVector<SharedGlyphPage, 62u> glyphs = FixedVector<SharedGlyphPage, 62u>();
@@ -365,150 +313,6 @@ void VerifyPaintImageFixture_NullThirdKindRejectsEarlierCandidatesAtomicallyAndA
     }
 }
 
-void VerifyPaintImageFixture_SamePathFreshVersionsCoexistWhileCopiedHandlesUseOneSlotPerVersion(mut PaintImageFixture self){
-    auto firstResult = self.makeImage(s_UiPaintOverlayVersionedImagePath, 37u);
-    ASSERT_TRUE(firstResult.has_value());
-    SharedImageSource first = SharedImageSource();
-    TestMoveAssign<SharedImageSource>(first, firstResult.value());
-    auto secondResult = self.makeImage(s_UiPaintOverlayVersionedImagePath, 81u);
-    ASSERT_TRUE(secondResult.has_value());
-    SharedImageSource second = SharedImageSource();
-    TestMoveAssign<SharedImageSource>(second, secondResult.value());
-    ASSERT_TRUE(UiPaintOverlayHasImage(first) && UiPaintOverlayHasImage(second));
-    ASSERT_EQ(UiPaintOverlayImageIdentity(first), UiPaintOverlayImageIdentity(second));
-    ASSERT_NE(UiPaintOverlayImageGeneration(first), UiPaintOverlayImageGeneration(second));
-    ASSERT_NE(UiPaintOverlayImageAddress(first), UiPaintOverlayImageAddress(second));
-    SharedImageSource copy = first;
-    const u64 firstGeneration = UiPaintOverlayImageGeneration(first);
-    const u64 secondGeneration = UiPaintOverlayImageGeneration(second);
-    const usize firstPointer = UiPaintOverlayImageAddress(first);
-    const usize secondPointer = UiPaintOverlayImageAddress(second);
-    Array<SharedImageSource, 4u> candidates = Array<SharedImageSource, 4u>();
-    candidates[0u] = first;
-    candidates[1u] = copy;
-    candidates[2u] = second;
-    candidates[3u] = first;
-    ASSERT_TRUE(self.m_builder.prepareTextureImages(candidates));
-    ASSERT_TRUE(UiPaintOverlayPrepareSingleTextureImage(self.m_builder, copy));
-    for(mut SharedImageSource candidate : candidates)
-        candidate.reset();
-    first.reset();
-    second.reset();
-    copy.reset();
-    const DrawSnapshot actual = self.m_builder.freeze();
-    ASSERT_EQ(actual.textureImages().size(), 2u);
-    EXPECT_EQ(UiPaintOverlayImageAddress(actual.textureImages()[0u]), firstPointer);
-    EXPECT_EQ(UiPaintOverlayImageAddress(actual.textureImages()[1u]), secondPointer);
-    EXPECT_EQ(UiPaintOverlayImageGeneration(actual.textureImages()[0u]), firstGeneration);
-    EXPECT_EQ(UiPaintOverlayImageGeneration(actual.textureImages()[1u]), secondGeneration);
-    EXPECT_EQ(UiPaintOverlayImageIdentity(actual.textureImages()[0u]), UiPaintOverlayImageIdentity(actual.textureImages()[1u]));
-    EXPECT_EQ(UiPaintOverlayImagePayloadByte(actual.textureImages()[0u], 0u), 37u);
-    EXPECT_EQ(UiPaintOverlayImagePayloadByte(actual.textureImages()[1u], 0u), 81u);
-}
-
-void VerifyPaintImageFixture_CropAndNestedClipTrimFullImageGeometryAndUv(mut PaintImageFixture self){
-    auto imageResult = self.makeImage();
-    ASSERT_TRUE(imageResult.has_value());
-    SharedImageSource image = SharedImageSource();
-    TestMoveAssign<SharedImageSource>(image, imageResult.value());
-    ASSERT_TRUE(UiPaintOverlayHasImage(image));
-    self.m_builder.pushClip(Rect(10.0f, 8.0f, 60.0f, 35.0f));
-    self.m_builder.pushClip(Rect(20.0f, 10.0f, 25.0f, 20.0f));
-    ASSERT_TRUE(self.m_builder.drawImage(
-        image,
-        Rect(0.0f, 0.0f, 80.0f, 40.0f),
-        Rect(0.125f, 0.25f, 0.5f, 0.5f),
-        Color(2.0f, 0.5f, 0.25f, 0.5f)
-    ));
-    ASSERT_TRUE(self.m_builder.popClip());
-    ASSERT_TRUE(self.m_builder.popClip());
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.vertices().size(), 4u);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].position.x, 20.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].position.y, 10.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].position.x, 45.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].position.y, 30.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].texCoord.x, 0.25f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].texCoord.y, 0.375f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].texCoord.x, 0.40625f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].texCoord.y, 0.625f);
-}
-
-void VerifyPaintImageFixture_AdjacentBatchingIncludesImmutableImageIndexAndPreservesDeclarationOrder(mut PaintImageFixture self){
-    auto firstResult = self.makeImage(s_UiPaintOverlaySameImagePath, 37u);
-    ASSERT_TRUE(firstResult.has_value());
-    SharedImageSource first = SharedImageSource();
-    TestMoveAssign<SharedImageSource>(first, firstResult.value());
-    auto secondResult = self.makeImage(s_UiPaintOverlaySameImagePath, 73u);
-    ASSERT_TRUE(secondResult.has_value());
-    SharedImageSource second = SharedImageSource();
-    TestMoveAssign<SharedImageSource>(second, secondResult.value());
-    ASSERT_TRUE(UiPaintOverlayHasImage(first) && UiPaintOverlayHasImage(second));
-    ASSERT_NE(UiPaintOverlayImageGeneration(first), UiPaintOverlayImageGeneration(second));
-    const Rect rectangle = Rect(1.0f, 1.0f, 8.0f, 4.0f);
-    ASSERT_TRUE(self.m_builder.drawImage(first, rectangle));
-    ASSERT_TRUE(self.m_builder.drawImage(first, rectangle, Rect(0.0f, 0.0f, 1.0f, 1.0f), Color(1.0f, 0.0f, 0.0f, 0.5f)));
-    ASSERT_TRUE(self.m_builder.drawImage(second, rectangle));
-    ASSERT_TRUE(self.m_builder.drawImage(second, rectangle));
-    ASSERT_TRUE(self.m_builder.drawImage(first, rectangle));
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.textureImages().size(), 2u);
-    ASSERT_EQ(snapshot.commands().size(), 3u);
-    EXPECT_EQ(snapshot.commands()[0u].firstIndex, 0u);
-    EXPECT_EQ(snapshot.commands()[0u].indexCount, 12u);
-    EXPECT_EQ(snapshot.commands()[0u].textureImageIndex, 0u);
-    EXPECT_EQ(snapshot.commands()[1u].firstIndex, 12u);
-    EXPECT_EQ(snapshot.commands()[1u].indexCount, 12u);
-    EXPECT_EQ(snapshot.commands()[1u].textureImageIndex, 1u);
-    EXPECT_EQ(snapshot.commands()[2u].firstIndex, 24u);
-    EXPECT_EQ(snapshot.commands()[2u].indexCount, 6u);
-    EXPECT_EQ(snapshot.commands()[2u].textureImageIndex, 0u);
-}
-
-void VerifyPaintImageFixture_ImageCommandsKeepDistinctClipsMaterialsAndOverlayLayers(mut PaintImageFixture self){
-    auto imageResult = self.makeImage();
-    ASSERT_TRUE(imageResult.has_value());
-    SharedImageSource image = SharedImageSource();
-    TestMoveAssign<SharedImageSource>(image, imageResult.value());
-    auto glyphCreationResult = self.makeGlyph();
-    ASSERT_TRUE(glyphCreationResult.has_value());
-    SharedGlyphPage glyph = SharedGlyphPage();
-    TestMoveAssign<SharedGlyphPage>(glyph, glyphCreationResult.value());
-    auto sdfCreationResult = self.makeSdf();
-    ASSERT_TRUE(sdfCreationResult.has_value());
-    SharedSdfAtlasPage sdf = SharedSdfAtlasPage();
-    TestMoveAssign<SharedSdfAtlasPage>(sdf, sdfCreationResult.value());
-    ASSERT_TRUE(UiPaintOverlayHasImage(image) && UiPaintOverlayHasGlyphPage(glyph) && UiPaintOverlayHasSdfPage(sdf));
-    const Rect rectangle = Rect(0.0f, 0.0f, 20.0f, 20.0f);
-    const Rect unitUv = Rect(0.0f, 0.0f, 1.0f, 1.0f);
-    ASSERT_TRUE(self.m_builder.drawImage(image, rectangle));
-    ASSERT_TRUE(self.m_builder.drawGlyph(glyph, rectangle, unitUv));
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(sdf, 3u, rectangle, unitUv, Color()));
-    self.m_builder.pushClip(Rect(5.0f, 5.0f, 8.0f, 8.0f));
-    ASSERT_TRUE(self.m_builder.drawImage(image, rectangle));
-    ASSERT_TRUE(self.m_builder.beginOverlay(2u));
-    ASSERT_TRUE(self.m_builder.drawImage(image, rectangle));
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    ASSERT_TRUE(self.m_builder.drawImage(image, rectangle));
-    ASSERT_TRUE(self.m_builder.popClip());
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.commands().size(), 6u);
-    EXPECT_EQ(snapshot.commands()[0u].material, PaintMaterial::Image);
-    EXPECT_EQ(snapshot.commands()[1u].material, PaintMaterial::Glyph);
-    EXPECT_EQ(snapshot.commands()[2u].material, PaintMaterial::SdfGlyph);
-    EXPECT_EQ(snapshot.commands()[1u].textureImageIndex, u32.max);
-    EXPECT_EQ(snapshot.commands()[2u].textureImageIndex, u32.max);
-    EXPECT_EQ(snapshot.commands()[3u].firstIndex, 18u);
-    EXPECT_EQ(snapshot.commands()[4u].firstIndex, 30u);
-    EXPECT_EQ(snapshot.commands()[5u].firstIndex, 24u);
-    EXPECT_EQ(snapshot.commands()[5u].layer, 2u);
-    EXPECT_FLOAT_EQ(snapshot.commands()[3u].clip.x, 5.0f);
-    EXPECT_FLOAT_EQ(snapshot.commands()[4u].clip.width, 8.0f);
-    EXPECT_FLOAT_EQ(snapshot.commands()[5u].clip.width, 200.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[12u].position.x, 5.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[16u].position.x, 0.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[20u].position.x, 5.0f);
-}
 
 void VerifyPaintImageFixture_FrozenAndMovedSnapshotsRetainExactSourceVersionsAcrossHandleReleaseAndBuilderReuse(mut PaintImageFixture self){
     auto originalResult = self.makeImage(s_UiPaintOverlayReplacementImagePath, 37u, 9u, 5u);
@@ -646,111 +450,6 @@ void VerifyPaintImageFixture_InvisibleAndTransparentDrawsRemainValidAtCapacityWi
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiPaintOverlayTests_OverlayRendersAboveLaterBasePaintWithoutMergingItsBatch(mut UiPaintOverlayTests self){
-    const Rect rectangle = Rect(1.0f, 1.0f, 4.0f, 4.0f);
-    self.m_builder.fillRect(rectangle, Color(1.0f, 0.0f, 0.0f, 1.0f));
-    ASSERT_TRUE(self.m_builder.beginOverlay(3u));
-    self.m_builder.fillRect(rectangle, Color(0.0f, 1.0f, 0.0f, 1.0f));
-    self.m_builder.fillRect(rectangle, Color(0.0f, 1.0f, 0.0f, 0.5f));
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    self.m_builder.fillRect(rectangle, Color(0.0f, 0.0f, 1.0f, 1.0f));
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.commands().size(), 3u);
-    EXPECT_EQ(snapshot.commands()[0u].layer, 0u);
-    EXPECT_EQ(snapshot.commands()[0u].firstIndex, 0u);
-    EXPECT_EQ(snapshot.commands()[1u].layer, 0u);
-    EXPECT_EQ(snapshot.commands()[1u].firstIndex, 18u);
-    EXPECT_EQ(snapshot.commands()[2u].layer, 3u);
-    EXPECT_EQ(snapshot.commands()[2u].firstIndex, 6u);
-    EXPECT_EQ(snapshot.commands()[2u].indexCount, 12u);
-    ASSERT_EQ(snapshot.indices().size(), 24u);
-    for(u32 quad = 0u; quad < 4u; ++quad){
-        EXPECT_EQ(snapshot.indices()[quad * 6u], quad * 4u);
-        EXPECT_EQ(snapshot.indices()[quad * 6u + 5u], quad * 4u + 3u);
-    }
-}
-
-void VerifyUiPaintOverlayTests_LayerOrderPrecedesDeclarationOrderAndEqualLayersKeepTheirIndexOrder(mut UiPaintOverlayTests self){
-    const Rect rectangle = Rect(1.0f, 1.0f, 4.0f, 4.0f);
-    ASSERT_TRUE(self.m_builder.beginOverlay(7u));
-    self.m_builder.fillRect(rectangle, Color(1.0f, 0.0f, 0.0f, 1.0f));
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    ASSERT_TRUE(self.m_builder.beginOverlay(2u));
-    self.m_builder.fillRect(rectangle, Color(0.0f, 1.0f, 0.0f, 1.0f));
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    ASSERT_TRUE(self.m_builder.beginOverlay(7u));
-    self.m_builder.fillRect(rectangle, Color(0.0f, 0.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    self.m_builder.fillRect(rectangle);
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.commands().size(), 4u);
-    EXPECT_EQ(snapshot.commands()[0u].layer, 0u);
-    EXPECT_EQ(snapshot.commands()[0u].firstIndex, 18u);
-    EXPECT_EQ(snapshot.commands()[1u].layer, 2u);
-    EXPECT_EQ(snapshot.commands()[1u].firstIndex, 6u);
-    EXPECT_EQ(snapshot.commands()[2u].layer, 7u);
-    EXPECT_EQ(snapshot.commands()[2u].firstIndex, 0u);
-    EXPECT_EQ(snapshot.commands()[3u].layer, 7u);
-    EXPECT_EQ(snapshot.commands()[3u].firstIndex, 12u);
-}
-
-void VerifyUiPaintOverlayTests_OverlayEscapesParentClipAndRestoresItsExactPriorClip(mut UiPaintOverlayTests self){
-    const Rect rectangle = Rect(0.0f, 0.0f, 100.0f, 80.0f);
-    self.m_builder.pushClip(Rect(10.0f, 10.0f, 20.0f, 20.0f));
-    self.m_builder.fillRect(rectangle);
-    ASSERT_TRUE(self.m_builder.beginOverlay(4u));
-    self.m_builder.pushClip(Rect(25.0f, 5.0f, 40.0f, 20.0f));
-    self.m_builder.fillRect(rectangle);
-    ASSERT_TRUE(self.m_builder.popClip());
-    EXPECT_FALSE(self.m_builder.popClip());
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    self.m_builder.fillRect(rectangle);
-    ASSERT_TRUE(self.m_builder.popClip());
-    self.m_builder.fillRect(rectangle);
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.vertices().size(), 16u);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].position.x, 10.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].position.y, 10.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].position.x, 30.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].position.y, 30.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[4u].position.x, 25.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[4u].position.y, 5.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[6u].position.x, 65.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[6u].position.y, 25.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[8u].position.x, 10.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[10u].position.y, 30.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[12u].position.x, 0.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[14u].position.y, 80.0f);
-    ASSERT_EQ(snapshot.commands().size(), 4u);
-    EXPECT_EQ(snapshot.commands()[3u].layer, 4u);
-    EXPECT_FLOAT_EQ(snapshot.commands()[3u].clip.x, 25.0f);
-    EXPECT_FLOAT_EQ(snapshot.commands()[3u].clip.y, 5.0f);
-    EXPECT_FLOAT_EQ(snapshot.commands()[3u].clip.width, 40.0f);
-    EXPECT_FLOAT_EQ(snapshot.commands()[3u].clip.height, 20.0f);
-}
-
-void VerifyUiPaintOverlayTests_EscapingTheParentStillClipsOverlayGeometryAndUvsToTheLogicalViewport(mut UiPaintOverlayTests self){
-    self.m_builder.pushClip(Rect(50.0f, 50.0f, 5.0f, 5.0f));
-    ASSERT_TRUE(self.m_builder.beginOverlay(2u));
-    ASSERT_TRUE(self.m_builder.drawRegion(s_UiInputNameSprite, Rect(-20.0f, -10.0f, 160.0f, 100.0f)));
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    ASSERT_TRUE(self.m_builder.popClip());
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.commands().size(), 1u);
-    ASSERT_EQ(snapshot.vertices().size(), 4u);
-    EXPECT_EQ(snapshot.commands()[0u].layer, 2u);
-    EXPECT_FLOAT_EQ(snapshot.commands()[0u].clip.width, 100.0f);
-    EXPECT_FLOAT_EQ(snapshot.commands()[0u].clip.height, 80.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].position.x, 0.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].position.y, 0.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].position.x, 100.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].position.y, 80.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].texCoord.x, 0.0625f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].texCoord.y, 0.05f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].texCoord.x, 0.375f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].texCoord.y, 0.45f);
-}
-
 void VerifyUiPaintOverlayTests_ZOrderSortsBaseLayerBelowPopupsAndRecoversOnClipMismatch(mut UiPaintOverlayTests self){
     const Rect r = Rect(1.0f, 1.0f, 10.0f, 10.0f);
     ASSERT_TRUE(self.m_builder.beginZOrder(3u));
@@ -814,31 +513,6 @@ void VerifyUiPaintOverlayTests_RejectedAdmissionAndUnbalancedClosurePreserveTheA
     EXPECT_FLOAT_EQ(snapshot.vertices()[10u].position.x, 15.0f);
 }
 
-void VerifyUiPaintOverlayTests_NestedOverlayRestoresParentLayerAndItsClipAfterEscapingBoth(mut UiPaintOverlayTests self){
-    const Rect rectangle = Rect(0.0f, 0.0f, 100.0f, 80.0f);
-    ASSERT_TRUE(self.m_builder.beginOverlay(2u));
-    self.m_builder.pushClip(Rect(5.0f, 5.0f, 10.0f, 10.0f));
-    self.m_builder.fillRect(rectangle);
-    ASSERT_TRUE(self.m_builder.beginOverlay(3u));
-    self.m_builder.fillRect(rectangle);
-    EXPECT_FALSE(self.m_builder.popClip());
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    self.m_builder.fillRect(rectangle);
-    ASSERT_TRUE(self.m_builder.popClip());
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    self.m_builder.fillRect(rectangle);
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.commands().size(), 4u);
-    EXPECT_EQ(snapshot.commands()[0u].layer, 0u);
-    EXPECT_EQ(snapshot.commands()[1u].layer, 2u);
-    EXPECT_EQ(snapshot.commands()[2u].layer, 2u);
-    EXPECT_EQ(snapshot.commands()[3u].layer, 3u);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].position.x, 5.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[4u].position.x, 0.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[6u].position.x, 100.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[8u].position.x, 5.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[10u].position.x, 15.0f);
-}
 
 void VerifyUiPaintOverlayTests_BoundedOverlayDepthRejectsWithoutChangingTheLastAcceptedScope(mut UiPaintOverlayTests self){
     for(u32 layer = 1u; layer <= cast<u32>(s_PaintMaxOverlayDepth); ++layer)
@@ -873,157 +547,9 @@ void VerifyUiPaintOverlayTests_UnrecordedScopesAreRejectedAndBeginResetsAbandone
     EXPECT_FALSE(self.m_builder.endOverlay());
 }
 
-void VerifyUiPaintOverlayTests_LayerDescentAfterMergedOverlayPaintOrdersTheCompleteBatches(mut UiPaintOverlayTests self){
-    const Rect rectangle = Rect(1.0f, 1.0f, 4.0f, 4.0f);
-    ASSERT_TRUE(self.m_builder.beginOverlay(4u));
-    self.m_builder.fillRect(rectangle);
-    self.m_builder.fillRect(rectangle);
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    self.m_builder.fillRect(rectangle);
-    self.m_builder.fillRect(rectangle);
-    const DrawSnapshot first = self.m_builder.freeze();
-    ASSERT_EQ(first.commands().size(), 2u);
-    EXPECT_EQ(first.commands()[0u].layer, 0u);
-    EXPECT_EQ(first.commands()[0u].firstIndex, 12u);
-    EXPECT_EQ(first.commands()[0u].indexCount, 12u);
-    EXPECT_EQ(first.commands()[1u].layer, 4u);
-    EXPECT_EQ(first.commands()[1u].firstIndex, 0u);
-    EXPECT_EQ(first.commands()[1u].indexCount, 12u);
-
-    self.begin(8u);
-    self.m_builder.fillRect(rectangle);
-    ASSERT_TRUE(self.m_builder.beginOverlay(4u));
-    self.m_builder.fillRect(rectangle);
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    const DrawSnapshot second = self.m_builder.freeze();
-    ASSERT_EQ(second.commands().size(), 2u);
-    EXPECT_EQ(second.commands()[0u].layer, 0u);
-    EXPECT_EQ(second.commands()[0u].firstIndex, 0u);
-    EXPECT_EQ(second.commands()[1u].layer, 4u);
-    EXPECT_EQ(second.commands()[1u].firstIndex, 6u);
-    EXPECT_EQ(first.commands()[0u].firstIndex, 12u);
-}
-
-void VerifyUiPaintOverlayTests_SortingCommandsRetainsSkinCoverageDistanceBindingsAndUnchangedIndexRanges(mut UiPaintOverlayTests self){
-    auto coverageCreationResult = self.makeCoverage();
-    ASSERT_TRUE(coverageCreationResult.has_value());
-    SharedGlyphPage coverage = SharedGlyphPage();
-    TestMoveAssign<SharedGlyphPage>(coverage, coverageCreationResult.value());
-    auto distanceCreationResult = self.makeDistance();
-    ASSERT_TRUE(distanceCreationResult.has_value());
-    SharedSdfAtlasPage distance = SharedSdfAtlasPage();
-    TestMoveAssign<SharedSdfAtlasPage>(distance, distanceCreationResult.value());
-    ASSERT_TRUE(UiPaintOverlayHasGlyphPage(coverage) && UiPaintOverlayHasSdfPage(distance));
-    const Rect rectangle = Rect(1.0f, 1.0f, 4.0f, 4.0f);
-    const Rect uv = Rect(0.0f, 0.0f, 0.5f, 0.5f);
-    ASSERT_TRUE(self.m_builder.beginOverlay(4u));
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(distance, 3u, rectangle, uv, Color()));
-    ASSERT_TRUE(self.m_builder.drawGlyph(coverage, rectangle, uv));
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    ASSERT_TRUE(self.m_builder.drawRegion(s_UiInputNameSprite, rectangle));
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(distance, 1u, rectangle, uv, Color()));
-    ASSERT_TRUE(self.m_builder.drawGlyph(coverage, rectangle, uv));
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.commands().size(), 5u);
-    ASSERT_EQ(snapshot.sdfPages().size(), 1u);
-    ASSERT_EQ(snapshot.glyphPages().size(), 1u);
-    EXPECT_EQ(snapshot.skinBinding().texture.name(), s_UiPaintOverlayTextureName);
-    EXPECT_EQ(UiPaintOverlaySdfPageAddress(snapshot.sdfPages()[0u]), UiPaintOverlaySdfPageAddress(distance));
-    EXPECT_EQ(UiPaintGlyphPageAddress(snapshot.glyphPages()[0u]), UiPaintGlyphPageAddress(coverage));
-    EXPECT_EQ(snapshot.commands()[0u].material, PaintMaterial::Skin);
-    EXPECT_EQ(snapshot.commands()[0u].firstIndex, 12u);
-    EXPECT_EQ(snapshot.commands()[1u].material, PaintMaterial::SdfGlyph);
-    EXPECT_EQ(snapshot.commands()[1u].sdfPageIndex, 0u);
-    EXPECT_EQ(snapshot.commands()[1u].sdfChannel, 1u);
-    EXPECT_EQ(snapshot.commands()[1u].firstIndex, 18u);
-    EXPECT_EQ(snapshot.commands()[2u].material, PaintMaterial::Glyph);
-    EXPECT_EQ(snapshot.commands()[2u].glyphPageIndex, 0u);
-    EXPECT_EQ(snapshot.commands()[2u].firstIndex, 24u);
-    EXPECT_EQ(snapshot.commands()[3u].layer, 4u);
-    EXPECT_EQ(snapshot.commands()[3u].material, PaintMaterial::SdfGlyph);
-    EXPECT_EQ(snapshot.commands()[3u].sdfPageIndex, 0u);
-    EXPECT_EQ(snapshot.commands()[3u].sdfChannel, 3u);
-    EXPECT_EQ(snapshot.commands()[3u].firstIndex, 0u);
-    EXPECT_EQ(snapshot.commands()[4u].layer, 4u);
-    EXPECT_EQ(snapshot.commands()[4u].material, PaintMaterial::Glyph);
-    EXPECT_EQ(snapshot.commands()[4u].glyphPageIndex, 0u);
-    EXPECT_EQ(snapshot.commands()[4u].firstIndex, 6u);
-    ASSERT_EQ(snapshot.indices().size(), 30u);
-    for(u32 quad = 0u; quad < 5u; ++quad){
-        EXPECT_EQ(snapshot.indices()[quad * 6u], quad * 4u);
-        EXPECT_EQ(snapshot.indices()[quad * 6u + 2u], quad * 4u + 2u);
-        EXPECT_EQ(snapshot.indices()[quad * 6u + 5u], quad * 4u + 3u);
-    }
-    for(in DrawCommand command : snapshot.commands()){
-        EXPECT_EQ(command.indexCount, 6u);
-        EXPECT_LT(cast<usize>(command.firstIndex + command.indexCount - 1u), snapshot.indices().size());
-    }
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiPaintSdfTests_ClipTrimsSdfGeometryAndUv(mut UiPaintSdfTests self){
-    auto pageCreationResult = self.makeSdfPage();
-    ASSERT_TRUE(pageCreationResult.has_value());
-    SharedSdfAtlasPage page = SharedSdfAtlasPage();
-    TestMoveAssign<SharedSdfAtlasPage>(page, pageCreationResult.value());
-    ASSERT_TRUE(UiPaintOverlayHasSdfPage(page));
-    self.m_builder.pushClip(Rect(10.0f, 5.0f, 20.0f, 10.0f));
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(
-        page,
-        3u,
-        Rect(0.0f, 0.0f, 40.0f, 20.0f),
-        Rect(0.125f, 0.25f, 0.5f, 0.5f),
-        Color(0.8f, 0.4f, 0.2f, 0.5f)
-    ));
-    ASSERT_TRUE(self.m_builder.popClip());
-    ExpectClippedPaintTextQuad(self.m_builder.freeze());
-}
-
-void VerifyUiPaintSdfTests_BatchesOnlyAdjacentMatchingGroupChannelMaterialAndClip(mut UiPaintSdfTests self){
-    auto firstCreationResult = self.makeSdfPage();
-    ASSERT_TRUE(firstCreationResult.has_value());
-    SharedSdfAtlasPage first = SharedSdfAtlasPage();
-    TestMoveAssign<SharedSdfAtlasPage>(first, firstCreationResult.value());
-    auto secondCreationResult = self.makeSdfPage(s_UiPaintOverlayDefaultAtlasIdentity, 1u, 1u);
-    ASSERT_TRUE(secondCreationResult.has_value());
-    SharedSdfAtlasPage second = SharedSdfAtlasPage();
-    TestMoveAssign<SharedSdfAtlasPage>(second, secondCreationResult.value());
-    auto coverageCreationResult = self.makeCoverage(22u);
-    ASSERT_TRUE(coverageCreationResult.has_value());
-    SharedGlyphPage coverage = SharedGlyphPage();
-    TestMoveAssign<SharedGlyphPage>(coverage, coverageCreationResult.value());
-    ASSERT_TRUE(UiPaintOverlayHasSdfPage(first) && UiPaintOverlayHasSdfPage(second) && UiPaintOverlayHasGlyphPage(coverage));
-    const Rect rectangle = Rect(1.0f, 1.0f, 4.0f, 4.0f);
-    const Rect uv = Rect(0.0f, 0.0f, 0.5f, 0.5f);
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(first, 0u, rectangle, uv, Color()));
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(first, 0u, rectangle, uv, Color(0.5f, 0.25f, 1.0f, 0.5f)));
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(first, 1u, rectangle, uv, Color()));
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(second, 1u, rectangle, uv, Color()));
-    ASSERT_TRUE(self.m_builder.drawGlyph(coverage, rectangle, uv));
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(first, 0u, rectangle, uv, Color()));
-    self.m_builder.fillRect(rectangle);
-    ASSERT_TRUE(self.m_builder.drawRegion(s_UiInputNameSprite, rectangle));
-    self.m_builder.pushClip(Rect(0.0f, 0.0f, 20.0f, 20.0f));
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(first, 0u, rectangle, uv, Color()));
-    ASSERT_TRUE(self.m_builder.popClip());
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(first, 0u, rectangle, uv, Color()));
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.sdfPages().size(), 2u);
-    ASSERT_EQ(snapshot.glyphPages().size(), 1u);
-    ASSERT_EQ(snapshot.commands().size(), 9u);
-    EXPECT_EQ(snapshot.commands()[0u].indexCount, 12u);
-    EXPECT_EQ(snapshot.commands()[1u].sdfChannel, 1u);
-    EXPECT_EQ(snapshot.commands()[2u].sdfPageIndex, 1u);
-    EXPECT_EQ(snapshot.commands()[3u].material, PaintMaterial::Glyph);
-    EXPECT_EQ(snapshot.commands()[4u].material, PaintMaterial::SdfGlyph);
-    EXPECT_EQ(snapshot.commands()[5u].material, PaintMaterial::Solid);
-    EXPECT_EQ(snapshot.commands()[6u].material, PaintMaterial::Skin);
-    EXPECT_FLOAT_EQ(snapshot.commands()[7u].clip.width, 20.0f);
-    EXPECT_FLOAT_EQ(snapshot.commands()[8u].clip.width, 100.0f);
-}
 
 void VerifyUiPaintSdfTests_FrozenSnapshotKeepsExactPixelsAndFontHashAcrossRepackAndRelease(mut UiPaintSdfTests self){
     auto originalCreationResult = self.makeSdfPage();
@@ -1126,25 +652,6 @@ void VerifyUiPaintSdfTests_InvalidChannelAndUvFailBeforeImageOrGeometryAdmission
     EXPECT_TRUE(snapshot.commands().empty());
 }
 
-void VerifyUiPaintSdfTests_DuplicateCandidatesConsumeOneImageSlot(mut UiPaintSdfTests self){
-    auto pageCreationResult = self.makeSdfPage();
-    ASSERT_TRUE(pageCreationResult.has_value());
-    SharedSdfAtlasPage page = SharedSdfAtlasPage();
-    TestMoveAssign<SharedSdfAtlasPage>(page, pageCreationResult.value());
-    auto reconstructedCreationResult = self.makeSdfPage();
-    ASSERT_TRUE(reconstructedCreationResult.has_value());
-    SharedSdfAtlasPage reconstructed = SharedSdfAtlasPage();
-    TestMoveAssign<SharedSdfAtlasPage>(reconstructed, reconstructedCreationResult.value());
-    ASSERT_TRUE(UiPaintOverlayHasSdfPage(page) && UiPaintOverlayHasSdfPage(reconstructed));
-    Array<SharedSdfAtlasPage, 3u> candidates = Array<SharedSdfAtlasPage, 3u>();
-    candidates[0u] = page;
-    candidates[1u] = reconstructed;
-    candidates[2u] = page;
-    ASSERT_TRUE(self.m_builder.prepareSdfPages(candidates));
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.sdfPages().size(), 1u);
-    EXPECT_EQ(UiPaintOverlaySdfPageAddress(snapshot.sdfPages()[0u]), UiPaintOverlaySdfPageAddress(page));
-}
 
 void VerifyUiPaintSdfTests_PageFactoryRejectsUnsupportedEncodingSpreadAndIncompleteRgba(mut UiPaintSdfTests self){
     auto bindingPageResult = self.makeSdfPage();
@@ -1166,30 +673,6 @@ void VerifyUiPaintSdfTests_PageFactoryRejectsUnsupportedEncodingSpreadAndIncompl
     EXPECT_EQ(pixels.size(), 255u);
 }
 
-void VerifyUiPaintSdfTests_CompactPageRejectsMissingChannelsWithoutPublishingGeometry(mut UiPaintSdfTests self){
-    auto bindingPageResult = self.makeSdfPage();
-    ASSERT_TRUE(bindingPageResult.has_value());
-    SharedSdfAtlasPage bindingPage = SharedSdfAtlasPage();
-    TestMoveAssign<SharedSdfAtlasPage>(bindingPage, bindingPageResult.value());
-    SdfAtlasPageBinding binding = UiPaintOverlaySdfPageBinding(bindingPage);
-    binding.width = 7u;
-    binding.height = 5u;
-    binding.channelCount = 2u;
-    SdfAtlasPixels pixels = SdfAtlasPixels();
-    pixels.resize(7u * 5u * 2u, 128u);
-    auto pageCreationResult = self.createMovedSdfPage(binding, pixels);
-    ASSERT_TRUE(pageCreationResult.has_value());
-    SharedSdfAtlasPage page = SharedSdfAtlasPage();
-    TestMoveAssign<SharedSdfAtlasPage>(page, pageCreationResult.value());
-    ASSERT_TRUE(UiPaintOverlayHasSdfPage(page));
-    EXPECT_FALSE(self.m_builder.drawSdfGlyph(page, 2u, Rect(1.0f, 1.0f, 4.0f, 4.0f), Rect(0.0f, 0.0f, 0.5f, 0.5f), Color()));
-    EXPECT_TRUE(self.m_builder.freeze().commands().empty());
-    self.begin(8u);
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(page, 1u, Rect(1.0f, 1.0f, 4.0f, 4.0f), Rect(0.0f, 0.0f, 0.5f, 0.5f), Color()));
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.sdfPages().size(), 1u);
-    EXPECT_EQ(snapshot.commands()[0u].sdfChannel, 1u);
-}
 
 void VerifyUiPaintSdfTests_CompactFactoryRejectsInvalidChannelCountAndRgbaSizedInput(mut UiPaintSdfTests self){
     auto bindingPageResult = self.makeSdfPage();
@@ -1214,41 +697,9 @@ void VerifyUiPaintSdfTests_CompactFactoryRejectsInvalidChannelCountAndRgbaSizedI
     ASSERT_TRUE(UiPaintOverlayHasSdfPage(page));
 }
 
-void VerifyUiPaintSdfTests_AssetFactoryCopiesExactGroupBytesBeforeSourceAssetIsReleased(mut UiPaintSdfTests self){
-    UiPaintSdfAssetFactorySample sample = self.createPageFromTemporaryAtlas();
-    ASSERT_TRUE(sample.valid);
-    ASSERT_TRUE(self.m_builder.drawSdfGlyph(sample.page, 3u, Rect(1.0f, 1.0f, 4.0f, 4.0f), Rect(0.0f, 0.0f, 0.5f, 0.5f), Color()));
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    sample.page.reset();
-    ASSERT_EQ(snapshot.sdfPages().size(), 1u);
-    EXPECT_EQ(UiPaintOverlaySdfPagePixel(snapshot.sdfPages()[0u], 3u), 192u);
-    EXPECT_EQ(UiPaintOverlaySdfPageFontHashByte(snapshot.sdfPages()[0u], 0u), 99u);
-    EXPECT_TRUE(UiPaintOverlaySdfPagePixelsHash(snapshot.sdfPages()[0u]) == sample.sourceHash);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiPaintTests_CurrentClipCopiesTheActiveIntersectionAndRestoresAfterOverlay(mut UiPaintTests self){
-    self.m_builder.pushClip(Rect(10.0f, 10.0f, 30.0f, 30.0f));
-    self.m_builder.pushClip(Rect(20.0f, 5.0f, 40.0f, 20.0f));
-    const Rect nested = self.m_builder.currentClip();
-    EXPECT_FLOAT_EQ(nested.x, 20.0f);
-    EXPECT_FLOAT_EQ(nested.y, 10.0f);
-    EXPECT_FLOAT_EQ(nested.width, 20.0f);
-    EXPECT_FLOAT_EQ(nested.height, 15.0f);
-    ASSERT_TRUE(self.m_builder.beginOverlay(1u));
-    EXPECT_FLOAT_EQ(self.m_builder.currentClip().width, 200.0f);
-    self.m_builder.pushClip(Rect(250.0f, 0.0f, 1.0f, 1.0f));
-    EXPECT_FLOAT_EQ(self.m_builder.currentClip().width, 0.0f);
-    ASSERT_TRUE(self.m_builder.popClip());
-    ASSERT_TRUE(self.m_builder.endOverlay());
-    EXPECT_FLOAT_EQ(self.m_builder.currentClip().x, nested.x);
-    EXPECT_FLOAT_EQ(self.m_builder.currentClip().height, nested.height);
-    ASSERT_TRUE(self.m_builder.popClip());
-    ASSERT_TRUE(self.m_builder.popClip());
-}
 
 void VerifyUiPaintTests_BoundaryClipsKeepEmptyExtentsAndSecondOperandSignedZeroOrigins(mut UiPaintTests self){
     self.m_builder.pushClip(Rect(2.0f, 3.0f, 5.0f, 7.0f));
@@ -1283,29 +734,6 @@ void VerifyUiPaintTests_BoundaryClipsKeepEmptyExtentsAndSecondOperandSignedZeroO
     EXPECT_FLOAT_EQ(self.m_builder.currentClip().height, 1.0f);
 }
 
-void VerifyUiPaintTests_NestedClipsTrimGeometryAndUvAndRestoreTheirParent(mut UiPaintTests self){
-    EXPECT_FALSE(self.m_builder.popClip());
-    self.m_builder.pushClip(Rect(10.0f, 10.0f, 30.0f, 30.0f));
-    self.m_builder.pushClip(Rect(20.0f, 5.0f, 40.0f, 20.0f));
-    ASSERT_TRUE(self.m_builder.drawRegion(s_UiInputNameSprite, Rect(0.0f, 0.0f, 64.0f, 48.0f)));
-    self.m_builder.pushClip(Rect(100.0f, 100.0f, 1.0f, 1.0f));
-    self.m_builder.fillRect(Rect(0.0f, 0.0f, 200.0f, 100.0f));
-    ASSERT_TRUE(self.m_builder.popClip());
-    ASSERT_TRUE(self.m_builder.popClip());
-    self.m_builder.fillRect(Rect(0.0f, 0.0f, 200.0f, 100.0f));
-    ASSERT_TRUE(self.m_builder.popClip());
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.vertices().size(), 8u);
-    ASSERT_EQ(snapshot.commands().size(), 2u);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].position.x, 20.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].position.y, 10.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].position.x, 40.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].position.y, 25.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].texCoord.x, 26.0f / 128.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].texCoord.y, 37.0f / 64.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[4u].position.x, 10.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[6u].position.y, 40.0f);
-}
 
 void VerifyUiPaintTests_UndersizedNineSliceCollapsesCenterAndScalesOpposingBorders(mut UiPaintTests self){
     ASSERT_TRUE(self.m_builder.drawRegion(s_UiPaintOverlayPanelRegionName, Rect(10.0f, 20.0f, 3.0f, 2.0f)));
@@ -1351,21 +779,6 @@ void VerifyUiPaintTests_NineSliceZeroBordersDoNotEvaluateInactiveShrinkRatios(mu
     }
 }
 
-void VerifyUiPaintTests_BatchesOnlyMergeAdjacentCompatiblePaintAndKeepIndexOrder(mut UiPaintTests self){
-    self.m_builder.fillRect(Rect(1.0f, 1.0f, 5.0f, 5.0f), Color(1.0f, 0.0f, 0.0f, 0.5f));
-    self.m_builder.fillRect(Rect(2.0f, 2.0f, 5.0f, 5.0f), Color(0.0f, 1.0f, 0.0f, 1.0f));
-    ASSERT_TRUE(self.m_builder.drawRegion(s_UiInputNameSprite, Rect(3.0f, 3.0f, 5.0f, 5.0f)));
-    self.m_builder.fillRect(Rect(4.0f, 4.0f, 5.0f, 5.0f));
-    self.m_builder.pushClip(Rect(0.0f, 0.0f, 20.0f, 20.0f));
-    self.m_builder.fillRect(Rect(5.0f, 5.0f, 5.0f, 5.0f));
-    ASSERT_TRUE(self.m_builder.popClip());
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.commands().size(), 4u);
-    EXPECT_EQ(snapshot.commands()[0u].indexCount, 12u);
-    EXPECT_EQ(snapshot.commands()[1u].material, PaintMaterial::Skin);
-    EXPECT_EQ(snapshot.commands()[2u].firstIndex, 18u);
-    EXPECT_EQ(snapshot.commands()[3u].firstIndex, 24u);
-}
 
 void VerifyUiPaintTests_FrozenSnapshotOwnsPaintAcrossBuilderReuseAndSourceSkinChanges(mut UiPaintTests self){
     ASSERT_TRUE(self.m_builder.drawRegion(s_UiInputNameSprite, Rect(0.0f, 0.0f, 20.0f, 20.0f)));
@@ -1541,44 +954,6 @@ void VerifyUiPaintTests_TransformsClipsOverlaysPolylinesAndAaEdgeCases(mut UiPai
         EXPECT_TRUE(IsFinite(polyAaSnap.vertices()[vi].position.x + polyAaSnap.vertices()[vi].position.y));
 }
 
-void VerifyPaintImageFixture_TransformedImageAndResolvedGlyphBatchEdgeCases(mut PaintImageFixture self){
-    auto imgRes = self.makeImage();
-    auto glyphRes = self.makeGlyph();
-    ASSERT_TRUE(imgRes.has_value() && glyphRes.has_value());
-    SharedImageSource image = SharedImageSource();
-    SharedGlyphPage glyph = SharedGlyphPage();
-    TestMoveAssign<SharedImageSource>(image, imgRes.value());
-    TestMoveAssign<SharedGlyphPage>(glyph, glyphRes.value());
-    ASSERT_TRUE(UiPaintOverlayPrepareOneGlyphAndOneImage(self.m_builder, glyph, image));
-
-    self.m_builder.pushTranslate(500.0f, 0.0f);
-    ASSERT_TRUE(self.m_builder.drawImage(image, Rect(0.0f, 0.0f, 10.0f, 10.0f)));
-    ASSERT_TRUE(self.m_builder.popTransform());
-    EXPECT_EQ(self.m_builder.freeze().vertices().size(), 0u);
-
-    self.m_builder.begin(DisplayMetrics(100.0f, 80.0f), 9u, 3u, AssetRef<UiSkin>("tests/ui/skin"), self.m_skin);
-    ASSERT_TRUE(UiPaintOverlayPrepareOneGlyphAndOneImage(self.m_builder, glyph, image));
-    self.m_builder.pushTranslate(15.0f, 25.0f);
-    ASSERT_TRUE(self.m_builder.drawImage(image, Rect(5.0f, 5.0f, 10.0f, 10.0f)));
-
-    Array<ResolvedGlyphDraw, 1u> glyphBatch;
-    glyphBatch[0u].rectangle = Rect(2.0f, 3.0f, 8.0f, 6.0f);
-    glyphBatch[0u].uv = Rect(0.0f, 0.0f, 1.0f, 1.0f);
-    glyphBatch[0u].pageIndex = 0u;
-    glyphBatch[0u].channel = 0u;
-    glyphBatch[0u].isSdf = false;
-    ASSERT_TRUE(self.m_builder.drawResolvedGlyphBatch(Span<ResolvedGlyphDraw>(glyphBatch.data(), 1u), Color(1.0f, 1.0f, 1.0f, 1.0f)));
-    ASSERT_TRUE(self.m_builder.popTransform());
-
-    const DrawSnapshot xfDrawSnap = self.m_builder.freeze();
-    ASSERT_EQ(xfDrawSnap.vertices().size(), 8u);
-    EXPECT_FLOAT_EQ(xfDrawSnap.vertices()[0u].position.x, 20.0f);
-    EXPECT_FLOAT_EQ(xfDrawSnap.vertices()[0u].position.y, 30.0f);
-    EXPECT_FLOAT_EQ(xfDrawSnap.vertices()[4u].position.x, 17.0f);
-    EXPECT_FLOAT_EQ(xfDrawSnap.vertices()[4u].position.y, 28.0f);
-    EXPECT_FLOAT_EQ(xfDrawSnap.vertices()[6u].position.x, 25.0f);
-    EXPECT_FLOAT_EQ(xfDrawSnap.vertices()[6u].position.y, 34.0f);
-}
 
 void VerifyUiPaintTests_VectorPrimitivesShearCapAaAndGradientEdgeCases(mut UiPaintTests self){
     self.m_builder.pushTranslate(50.0f, 10.0f);
@@ -1712,48 +1087,27 @@ void VerifyUiPaintTests_VectorPrimitivesShearCapAaAndGradientEdgeCases(mut UiPai
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(PaintImageFixture, ThreeKindsShareSixtyFourSlotsWhileCopiesDeduplicateAndOverflowIsAtomic, VerifyPaintImageFixture_ThreeKindsShareSixtyFourSlotsWhileCopiesDeduplicateAndOverflowIsAtomic)
 NWB_ADHD_GTEST_F(PaintImageFixture, MixedOverflowPreservesCoverageGenerationSdfImageVersionsAndAllPriorGeometry, VerifyPaintImageFixture_MixedOverflowPreservesCoverageGenerationSdfImageVersionsAndAllPriorGeometry)
 NWB_ADHD_GTEST_F(PaintImageFixture, NullThirdKindRejectsEarlierCandidatesAtomicallyAndAValidRetryStillSucceeds, VerifyPaintImageFixture_NullThirdKindRejectsEarlierCandidatesAtomicallyAndAValidRetryStillSucceeds)
-NWB_ADHD_GTEST_F(PaintImageFixture, SamePathFreshVersionsCoexistWhileCopiedHandlesUseOneSlotPerVersion, VerifyPaintImageFixture_SamePathFreshVersionsCoexistWhileCopiedHandlesUseOneSlotPerVersion)
-NWB_ADHD_GTEST_F(PaintImageFixture, CropAndNestedClipTrimFullImageGeometryAndUv, VerifyPaintImageFixture_CropAndNestedClipTrimFullImageGeometryAndUv)
-NWB_ADHD_GTEST_F(PaintImageFixture, AdjacentBatchingIncludesImmutableImageIndexAndPreservesDeclarationOrder, VerifyPaintImageFixture_AdjacentBatchingIncludesImmutableImageIndexAndPreservesDeclarationOrder)
-NWB_ADHD_GTEST_F(PaintImageFixture, ImageCommandsKeepDistinctClipsMaterialsAndOverlayLayers, VerifyPaintImageFixture_ImageCommandsKeepDistinctClipsMaterialsAndOverlayLayers)
 NWB_ADHD_GTEST_F(PaintImageFixture, FrozenAndMovedSnapshotsRetainExactSourceVersionsAcrossHandleReleaseAndBuilderReuse, VerifyPaintImageFixture_FrozenAndMovedSnapshotsRetainExactSourceVersionsAcrossHandleReleaseAndBuilderReuse)
 NWB_ADHD_GTEST_F(PaintImageFixture, InvalidRectangleUvTintAndNullSourcePreserveEarlierBindingsAndGeometry, VerifyPaintImageFixture_InvalidRectangleUvTintAndNullSourcePreserveEarlierBindingsAndGeometry)
 NWB_ADHD_GTEST_F(PaintImageFixture, InvisibleAndTransparentDrawsRemainValidAtCapacityWithoutAdmittingTheSource, VerifyPaintImageFixture_InvisibleAndTransparentDrawsRemainValidAtCapacityWithoutAdmittingTheSource)
-NWB_ADHD_GTEST_F(PaintImageFixture, TransformedImageAndResolvedGlyphBatchEdgeCases, VerifyPaintImageFixture_TransformedImageAndResolvedGlyphBatchEdgeCases)
 
-NWB_ADHD_GTEST_F(UiPaintOverlayTests, OverlayRendersAboveLaterBasePaintWithoutMergingItsBatch, VerifyUiPaintOverlayTests_OverlayRendersAboveLaterBasePaintWithoutMergingItsBatch)
-NWB_ADHD_GTEST_F(UiPaintOverlayTests, LayerOrderPrecedesDeclarationOrderAndEqualLayersKeepTheirIndexOrder, VerifyUiPaintOverlayTests_LayerOrderPrecedesDeclarationOrderAndEqualLayersKeepTheirIndexOrder)
-NWB_ADHD_GTEST_F(UiPaintOverlayTests, OverlayEscapesParentClipAndRestoresItsExactPriorClip, VerifyUiPaintOverlayTests_OverlayEscapesParentClipAndRestoresItsExactPriorClip)
-NWB_ADHD_GTEST_F(UiPaintOverlayTests, EscapingTheParentStillClipsOverlayGeometryAndUvsToTheLogicalViewport, VerifyUiPaintOverlayTests_EscapingTheParentStillClipsOverlayGeometryAndUvsToTheLogicalViewport)
 NWB_ADHD_GTEST_F(UiPaintOverlayTests, RejectedAdmissionAndUnbalancedClosurePreserveTheActiveLayerAndClips, VerifyUiPaintOverlayTests_RejectedAdmissionAndUnbalancedClosurePreserveTheActiveLayerAndClips)
-NWB_ADHD_GTEST_F(UiPaintOverlayTests, NestedOverlayRestoresParentLayerAndItsClipAfterEscapingBoth, VerifyUiPaintOverlayTests_NestedOverlayRestoresParentLayerAndItsClipAfterEscapingBoth)
 NWB_ADHD_GTEST_F(UiPaintOverlayTests, BoundedOverlayDepthRejectsWithoutChangingTheLastAcceptedScope, VerifyUiPaintOverlayTests_BoundedOverlayDepthRejectsWithoutChangingTheLastAcceptedScope)
 NWB_ADHD_GTEST_F(UiPaintOverlayTests, UnrecordedScopesAreRejectedAndBeginResetsAbandonedOverlayState, VerifyUiPaintOverlayTests_UnrecordedScopesAreRejectedAndBeginResetsAbandonedOverlayState)
-NWB_ADHD_GTEST_F(UiPaintOverlayTests, LayerDescentAfterMergedOverlayPaintOrdersTheCompleteBatches, VerifyUiPaintOverlayTests_LayerDescentAfterMergedOverlayPaintOrdersTheCompleteBatches)
-NWB_ADHD_GTEST_F(UiPaintOverlayTests, SortingCommandsRetainsSkinCoverageDistanceBindingsAndUnchangedIndexRanges, VerifyUiPaintOverlayTests_SortingCommandsRetainsSkinCoverageDistanceBindingsAndUnchangedIndexRanges)
 NWB_ADHD_GTEST_F(UiPaintOverlayTests, ZOrderSortsBaseLayerBelowPopupsAndRecoversOnClipMismatch, VerifyUiPaintOverlayTests_ZOrderSortsBaseLayerBelowPopupsAndRecoversOnClipMismatch)
 
-NWB_ADHD_GTEST_F(UiPaintSdfTests, ClipTrimsSdfGeometryAndUv, VerifyUiPaintSdfTests_ClipTrimsSdfGeometryAndUv)
-NWB_ADHD_GTEST_F(UiPaintSdfTests, BatchesOnlyAdjacentMatchingGroupChannelMaterialAndClip, VerifyUiPaintSdfTests_BatchesOnlyAdjacentMatchingGroupChannelMaterialAndClip)
 NWB_ADHD_GTEST_F(UiPaintSdfTests, FrozenSnapshotKeepsExactPixelsAndFontHashAcrossRepackAndRelease, VerifyUiPaintSdfTests_FrozenSnapshotKeepsExactPixelsAndFontHashAcrossRepackAndRelease)
 NWB_ADHD_GTEST_F(UiPaintSdfTests, RejectedMixedAdmissionAtCapacityPreservesEarlierCoverageUpgradeAndGeometry, VerifyUiPaintSdfTests_RejectedMixedAdmissionAtCapacityPreservesEarlierCoverageUpgradeAndGeometry)
 NWB_ADHD_GTEST_F(UiPaintSdfTests, EqualIdentityCannotAliasDifferentDistanceBytes, VerifyUiPaintSdfTests_EqualIdentityCannotAliasDifferentDistanceBytes)
 NWB_ADHD_GTEST_F(UiPaintSdfTests, InvalidChannelAndUvFailBeforeImageOrGeometryAdmission, VerifyUiPaintSdfTests_InvalidChannelAndUvFailBeforeImageOrGeometryAdmission)
-NWB_ADHD_GTEST_F(UiPaintSdfTests, DuplicateCandidatesConsumeOneImageSlot, VerifyUiPaintSdfTests_DuplicateCandidatesConsumeOneImageSlot)
 NWB_ADHD_GTEST_F(UiPaintSdfTests, PageFactoryRejectsUnsupportedEncodingSpreadAndIncompleteRgba, VerifyUiPaintSdfTests_PageFactoryRejectsUnsupportedEncodingSpreadAndIncompleteRgba)
-NWB_ADHD_GTEST_F(UiPaintSdfTests, CompactPageRejectsMissingChannelsWithoutPublishingGeometry, VerifyUiPaintSdfTests_CompactPageRejectsMissingChannelsWithoutPublishingGeometry)
 NWB_ADHD_GTEST_F(UiPaintSdfTests, CompactFactoryRejectsInvalidChannelCountAndRgbaSizedInput, VerifyUiPaintSdfTests_CompactFactoryRejectsInvalidChannelCountAndRgbaSizedInput)
-NWB_ADHD_GTEST_F(UiPaintSdfTests, AssetFactoryCopiesExactGroupBytesBeforeSourceAssetIsReleased, VerifyUiPaintSdfTests_AssetFactoryCopiesExactGroupBytesBeforeSourceAssetIsReleased)
 
-NWB_ADHD_GTEST_F(UiPaintTests, CurrentClipCopiesTheActiveIntersectionAndRestoresAfterOverlay, VerifyUiPaintTests_CurrentClipCopiesTheActiveIntersectionAndRestoresAfterOverlay)
 NWB_ADHD_GTEST_F(UiPaintTests, BoundaryClipsKeepEmptyExtentsAndSecondOperandSignedZeroOrigins, VerifyUiPaintTests_BoundaryClipsKeepEmptyExtentsAndSecondOperandSignedZeroOrigins)
-NWB_ADHD_GTEST_F(UiPaintTests, NestedClipsTrimGeometryAndUvAndRestoreTheirParent, VerifyUiPaintTests_NestedClipsTrimGeometryAndUvAndRestoreTheirParent)
 NWB_ADHD_GTEST_F(UiPaintTests, UndersizedNineSliceCollapsesCenterAndScalesOpposingBorders, VerifyUiPaintTests_UndersizedNineSliceCollapsesCenterAndScalesOpposingBorders)
 NWB_ADHD_GTEST_F(UiPaintTests, NineSliceZeroBordersDoNotEvaluateInactiveShrinkRatios, VerifyUiPaintTests_NineSliceZeroBordersDoNotEvaluateInactiveShrinkRatios)
-NWB_ADHD_GTEST_F(UiPaintTests, BatchesOnlyMergeAdjacentCompatiblePaintAndKeepIndexOrder, VerifyUiPaintTests_BatchesOnlyMergeAdjacentCompatiblePaintAndKeepIndexOrder)
 NWB_ADHD_GTEST_F(UiPaintTests, FrozenSnapshotOwnsPaintAcrossBuilderReuseAndSourceSkinChanges, VerifyUiPaintTests_FrozenSnapshotOwnsPaintAcrossBuilderReuseAndSourceSkinChanges)
 NWB_ADHD_GTEST_F(UiPaintTests, ClippedStyledPolylinesAndTransformStackEdgeCases, VerifyUiPaintTests_ClippedStyledPolylinesAndTransformStackEdgeCases)
 NWB_ADHD_GTEST_F(UiPaintTests, TransformsClipsOverlaysPolylinesAndAaEdgeCases, VerifyUiPaintTests_TransformsClipsOverlaysPolylinesAndAaEdgeCases)

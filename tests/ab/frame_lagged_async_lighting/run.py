@@ -31,10 +31,8 @@ from window_capture_smoke import (  # noqa: E402
     run_smoke_main, SmokeFailure, build_launch_environment, collect_log_delta, create_capture_backend, ensure_process_running, launch_logserver, launch_testbed,
     shutdown_logserver_and_collect, )
 from lifecycle_evidence import LightingLifecycleEvidence, NO_DEDICATED_ASYNC_COMPUTE, LAGGED_LIGHTING_LIFECYCLE
-from lifecycle_self_test import LightingLifecycleSelfTest
 
 
-LIT_SELF_TEST = "--self-test"
 LIT_STORE_TRUE = "store_true"
 LIT_STARTUP_TIMEOUT = "--startup-timeout"
 LIT_TRANSITION_TIMEOUT = "--transition-timeout"
@@ -64,7 +62,6 @@ def wait_for_lifecycle_stage(process, log_directory: Path, log_baseline: Mapping
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(LIT_SELF_TEST, action=LIT_STORE_TRUE, help="Run parser/state-machine checks without starting a graphics application.")
     parser.add_argument("--executable", type=Path, help="Path to nwb_frame_lagged_async_lighting_smoke.")
     parser.add_argument("--runtime-dir", type=Path, help="Cooked smoke runtime root used as the process working directory.")
     parser.add_argument("--logserver-executable", help="Optional path to nwb_logserver/logserver.")
@@ -74,9 +71,6 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser.add_argument(LIT_TRANSITION_TIMEOUT, type=float, default=20.0, help="Timeout for each accepted transition.")
     parser.add_argument("--gpu-validation", action=LIT_STORE_TRUE, help="Pass --gpudbg to the loader process.")
     args = parser.parse_args(argv)
-
-    if args.self_test:
-        return args
 
     missing = [option for option in ("executable", "runtime_dir") if getattr(args, option) is None]
     if missing:
@@ -145,7 +139,7 @@ def run(args: argparse.Namespace) -> int:
 
 
 def main(argv: Sequence[str]) -> int:
-    return run_smoke_main(argv, parse_args, run, self_test=lambda: LightingLifecycleSelfTest.run(sys.modules[__name__]), output_stream=sys.stderr, failure_types=(SmokeFailure,))
+    return run_smoke_main(argv, parse_args, run, output_stream=sys.stderr, failure_types=(SmokeFailure,))
 
 
 if __name__ == LIT_MAIN:

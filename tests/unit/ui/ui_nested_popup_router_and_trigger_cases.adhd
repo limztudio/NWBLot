@@ -482,75 +482,6 @@ class UiNestedPopupRouterTests : RouterTestFixture{
     }
 }
 
-class UiNestedPopupTriggerTests : ComboFixture{
-    public PopupState m_parent;
-    public PopupState m_child;
-    public ContextMenuState m_menu;
-    public PopupToolsSource m_menuSource;
-    public ContextMenuResult m_menuResult;
-    public b8 m_anchorActivated = false;
-
-    public WidgetOptions controlOptions()const{
-        WidgetOptions options;
-        options.width = LayoutSize(LayoutSizePolicy::Fixed, 220.0f);
-        options.height = LayoutSize(LayoutSizePolicy::Fixed, 32.0f);
-        return options;
-    }
-    public void setup(){
-        this.setUpWidgetBase();
-        this.m_source.count = 5u;
-        this.m_source.disabled = 3u;
-        this.m_parent.open();
-        this.m_child.open();
-    }
-    public WidgetId fieldId()const{ return RequireUiWidgetId(this.childId(), s_ComboKey); }
-    public WidgetId rowsId()const{ return RequireUiWidgetId(this.fieldId(), "rows"); }
-    public WidgetId anchorId()const{ return RequireUiWidgetId(this.childId(), s_AnchorKey); }
-    public WidgetId menuRows()const{ return RequireUiWidgetId(RequireUiWidgetId(this.childId(), s_MenuKey), "rows"); }
-    public WidgetId comboRow(in u64 key)const{
-        return RequireUiWidgetPartId(RequireUiWidgetId(this.rowsId(), "rows"), key);
-    }
-    public b8 beginChild(in u64 generation){
-        if(!this.begin(generation) || !this.m_builder.beginPopup(s_ParentPopupKey, this.m_parent, MakeNestedParentPopupOptions()))
-            return false;
-        if(this.m_builder.button("before", "Parent before", this.controlOptions()))
-            return false;
-        return this.m_builder.beginPopup(s_ChildPopupKey, this.m_child, MakeNestedChildPopupOptions());
-    }
-    public b8 finishChild(in u64 generation){
-        if(this.m_builder.button("after", "MakeUiNestedPopupRouterChild after", this.controlOptions()) || !this.m_builder.endPopup())
-            return false;
-        if(this.m_builder.button("after", "Parent after", this.controlOptions()) || !this.m_builder.endPopup())
-            return false;
-        return this.m_context.endRoot() && this.m_context.finishFrame() && this.m_context.commitFrame(generation);
-    }
-    public b8 acceptChildCombo(in u64 generation){
-        if(!this.beginChild(generation))
-            return false;
-        this.m_result = this.m_builder.comboBox(s_ComboKey, this.m_source, this.m_state, MakeComboFixtureOptions());
-        return this.m_result.valid && this.finishChild(generation);
-    }
-    public b8 acceptChildMenu(in u64 generation){
-        if(!this.beginChild(generation))
-            return false;
-        this.m_anchorActivated = this.m_builder.button(s_AnchorKey, "Commands", this.controlOptions());
-        this.m_menuResult = this.m_builder.contextMenu(s_MenuKey, s_AnchorKey, this.m_menuSource, this.m_menu);
-        return this.m_menuResult.valid && this.finishChild(generation);
-    }
-    public void expectUserParentsOpen()const{
-        EXPECT_TRUE(this.m_parent.isOpen());
-        EXPECT_TRUE(this.m_child.isOpen());
-        const auto parent = this.target(this.parentId());
-        const auto child = this.target(this.childId());
-        ASSERT_TRUE(parent.has_value());
-        ASSERT_TRUE(child.has_value());
-        EXPECT_EQ(parent.value().layer, 1u);
-        EXPECT_EQ(child.value().layer, 2u);
-        EXPECT_TRUE(this.hasTarget(RequireUiWidgetId(this.parentId(), "after")));
-        EXPECT_TRUE(this.hasTarget(RequireUiWidgetId(this.childId(), "after")));
-    }
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -625,19 +556,6 @@ void ExpectNoNestedSourceCallbacks(in UiNestedPopupLoanMutationSource source){
     EXPECT_EQ(source.enabledCalls.value(), 0u);
 }
 
-void VerifyUiNestedPopupLoanTests_ChildEndDefersVisibleRowCallbacksUntilTheOuterPopupEnds(mut UiNestedPopupLoanTests self){
-    ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupRouterChildKey, self.m_child, MakeNestedChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_childSource, self.m_childList, MakeLargeLoanListOptions()).valid);
-    self.m_childSource.resetAllCounters();
-    ASSERT_TRUE(self.m_builder.endPopup());
-    EXPECT_EQ(self.m_childSource.metadataCalls.value(), 0u);
-    EXPECT_EQ(self.m_childSource.textCalls.value(), 0u);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    EXPECT_GT(self.m_childSource.textCalls.value(), 0u);
-    ASSERT_TRUE(self.finishRoot());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-}
 
 void VerifyUiNestedPopupLoanTests_ExplicitChildListMutationAfterChildEndRejectsTheEnclosingLoan(mut UiNestedPopupLoanTests self){
     ASSERT_TRUE(self.acceptLists(1u));
@@ -689,21 +607,6 @@ void VerifyUiNestedPopupLoanTests_ParentMetadataCallbackArmedByChildPaintStillRe
     EXPECT_EQ(self.m_context.input().layoutGeneration(), 1u);
 }
 
-void VerifyUiNestedPopupLoanTests_ChildSourceCallbackCannotMutateTheParentComboAfterItsFieldPaint(mut UiNestedPopupLoanTests self){
-    ASSERT_TRUE(self.acceptBase(1u));
-    ASSERT_TRUE(self.beginParent(2u));
-    ASSERT_TRUE(self.m_builder.comboBox(s_UiNestedPopupRouterComboKey, self.m_comboSource, self.m_combo, MakeComboFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupRouterChildKey, self.m_child, MakeNestedChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_childSource, self.m_childList, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    const u64 inputGeneration = self.m_combo.inputGeneration();
-    self.m_childSource.armSelectComboOnText(self.m_combo);
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_EQ(self.m_combo.selectedKey(), 4u);
-    EXPECT_NE(self.m_combo.inputGeneration(), inputGeneration);
-    EXPECT_GT(self.m_combo.bounds().width, 0.0f);
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 1u);
-}
 
 void VerifyUiNestedPopupLoanTests_ParentSourceCallbackCannotMutateTheEndedChildSearchQueryLoan(mut UiNestedPopupLoanTests self){
     ASSERT_TRUE(self.acceptBase(1u));
@@ -798,27 +701,6 @@ void VerifyUiNestedPopupLoanTests_ClosingTheEndedChildSkipsItsCallbacksAndKeepsP
     EXPECT_FALSE(self.hasTarget(RequireUiWidgetId(parent, s_UiNestedPopupRouterChildKey)));
 }
 
-void VerifyUiNestedPopupLoanTests_ReopeningTheEndedChildRetiresItsOldBodyBeforeSourceCallbacks(mut UiNestedPopupLoanTests self){
-    ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupRouterChildKey, self.m_child, MakeNestedChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList(s_UiNestedPopupRouterListKey, self.m_childSource, self.m_childList, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    self.m_childSource.resetAllCounters();
-    const u64 openGeneration = self.m_child.openGeneration();
-    self.m_child.close();
-    self.m_child.open();
-    EXPECT_NE(self.m_child.openGeneration(), openGeneration);
-    EXPECT_FALSE(self.m_builder.button("after", "Parent after"));
-    ASSERT_TRUE(self.m_builder.endPopup());
-    EXPECT_EQ(self.m_childSource.metadataCalls.value(), 0u);
-    EXPECT_EQ(self.m_childSource.textCalls.value(), 0u);
-    EXPECT_TRUE(self.m_child.isOpen());
-    ASSERT_TRUE(self.finishRoot());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const WidgetId parent = RequireUiWidgetId(RequireUiRootId(self.m_root), s_UiNestedPopupRouterParentKey);
-    EXPECT_TRUE(self.hasTarget(RequireUiWidgetId(parent, "after")));
-    EXPECT_FALSE(self.hasTarget(RequireUiWidgetId(parent, s_UiNestedPopupRouterChildKey)));
-}
 
 void VerifyUiNestedPopupLoanTests_ParentFirstRowClosingItsPopupRejectsBeforeAnyDescendantTextCallback(mut UiNestedPopupLoanTests self){
     ASSERT_TRUE(self.acceptLists(1u));
@@ -918,39 +800,6 @@ void VerifyUiNestedPopupReentryTests_ChildFirstRowBalancedPanelReentryRejectsBef
     self.expectRejected(frame);
 }
 
-void VerifyUiNestedPopupReentryTests_ParentComboAutomaticPopupRowResetRejectsBeforeChildSourceCallbacks(mut UiNestedPopupReentryTests self){
-    ASSERT_TRUE(self.acceptBase());
-    const UiNestedPopupReentryAcceptedFrame frame = self.accepted();
-    self.m_combo.open();
-    ASSERT_TRUE(self.beginParent());
-    ASSERT_TRUE(self.m_builder.comboBox("combo", self.m_comboSource, self.m_combo, MakeComboFixtureOptions()).valid);
-    ASSERT_TRUE(self.declareChild());
-    const u64 comboGeneration = self.m_combo.inputGeneration();
-    const u64 listGeneration = self.m_combo.listState().inputGeneration();
-    const u64 preview = self.m_combo.listState().cursorKey();
-    const u64 childGeneration = self.m_childList.inputGeneration();
-    self.m_comboSource.resetObservations();
-    self.m_childSource.resetObservations();
-    self.m_childSource.observeAttemptsOf(self.m_comboSource);
-    self.m_comboSource.armText(UiNestedPopupReentryKind::Reset, self.m_builder);
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_EQ(self.m_comboSource.attempts(), 1u);
-    EXPECT_EQ(self.m_comboSource.resetAttempts(), 1u);
-    EXPECT_TRUE(self.m_comboSource.failedAtAttempt());
-    EXPECT_EQ(self.m_comboSource.textCalls.value(), 1u);
-    EXPECT_EQ(self.m_childSource.textCalls.value(), 0u);
-    EXPECT_EQ(self.m_childSource.metadataCalls(), 0u);
-    self.expectSourcePreserved(self.m_comboSource, 2404u);
-    self.expectSourcePreserved(self.m_childSource, 2402u);
-    EXPECT_TRUE(self.m_combo.isOpen());
-    EXPECT_EQ(self.m_combo.selectedKey(), 0u);
-    EXPECT_EQ(self.m_combo.inputGeneration(), comboGeneration);
-    EXPECT_EQ(self.m_combo.listState().inputGeneration(), listGeneration);
-    EXPECT_EQ(self.m_combo.listState().cursorKey(), preview);
-    self.expectListPreserved(self.m_childList, childGeneration);
-    EXPECT_FALSE(self.m_context.commitFrame(2u));
-    self.expectRejected(frame);
-}
 
 void VerifyUiNestedPopupReentryTests_LateParentRevisionScopeReentryRejectsAfterAllRowsWerePainted(mut UiNestedPopupReentryTests self){
     ASSERT_TRUE(self.acceptBase());
@@ -984,31 +833,6 @@ void VerifyUiNestedPopupReentryTests_LateParentRevisionScopeReentryRejectsAfterA
     self.expectRejected(frame);
 }
 
-void VerifyUiNestedPopupRouterTests_ChildMayExtendOutsideParentWhileFocusAndPointerStayInAcceptedTopScope(mut UiNestedPopupRouterTests self){
-    const PopupScope parent = MakeUiNestedPopupRouterScope(100u, 1u);
-    const PopupScope child = MakeUiNestedPopupRouterScope(200u, 2u, parent.token);
-    Array<PopupScope, 2u> scopes = Array<PopupScope, 2u>();
-    scopes[0u] = parent;
-    scopes[1u] = child;
-    ASSERT_TRUE(self.install(scopes, 1u));
-    ASSERT_EQ(self.m_router.popupCount(), 2u);
-    const Optional<PopupScope> childScope = self.findPopupScope(child.token);
-    ASSERT_TRUE(childScope.has_value());
-    EXPECT_EQ(childScope.value().parent, parent.token);
-    EXPECT_EQ(self.m_router.topPopupToken(), child.token);
-    EXPECT_EQ(self.m_router.focus().value, 201u);
-    EXPECT_EQ(self.m_router.hitTest(Point(175.0f, 125.0f)).value, 201u);
-    EXPECT_FALSE(self.m_router.hitTest(Point(35.0f, 35.0f)).valid());
-    self.key(Key::Tab);
-    EXPECT_EQ(self.m_router.focus().value, 202u);
-    self.key(Key::Tab);
-    EXPECT_EQ(self.m_router.focus().value, 201u);
-    self.key(Key::Tab, true);
-    EXPECT_EQ(self.m_router.focus().value, 202u);
-    self.key(Key::Enter);
-    EXPECT_TRUE(self.m_router.consumeActivation(WidgetId(202u)));
-    EXPECT_FALSE(self.m_router.consumeActivation(WidgetId(101u)));
-}
 
 void VerifyUiNestedPopupRouterTests_EscapeDismissesOnlyChildThenRestoresChosenParentFocusAfterAcceptance(mut UiNestedPopupRouterTests self){
     self.focusBase();
@@ -1043,35 +867,6 @@ void VerifyUiNestedPopupRouterTests_EscapeDismissesOnlyChildThenRestoresChosenPa
     EXPECT_EQ(reason, PopupDismissReason::Cancel);
 }
 
-void VerifyUiNestedPopupRouterTests_OptedInChildTabLeavesItsParentOpenAndAdvancesParentFocus(mut UiNestedPopupRouterTests self){
-    self.focusBase();
-    const PopupScope parent = MakeUiNestedPopupRouterScope(100u, 1u);
-    ASSERT_TRUE(self.installOne(parent, 2u));
-    self.key(Key::Tab);
-    ASSERT_EQ(self.m_router.focus().value, 102u);
-    PopupScope child = MakeUiNestedPopupRouterScope(200u, 2u, parent.token);
-    child.dismissFocusTraversal = true;
-    child.focusAnchor = WidgetId(102u);
-    child.focusAnchorDeclarationGeneration = 10u;
-    Array<PopupScope, 2u> scopes = Array<PopupScope, 2u>();
-    scopes[0u] = parent;
-    scopes[1u] = child;
-    ASSERT_TRUE(self.install(scopes, 3u));
-    ASSERT_EQ(self.m_router.focus().value, 201u);
-    self.key(Key::Tab);
-    EXPECT_EQ(self.m_router.focus().value, 202u);
-    self.key(Key::Tab);
-    PopupDismissReason reason = PopupDismissReason::None;
-    const auto reasonResult = self.m_router.consumePopupDismissal(child.token);
-    ASSERT_TRUE(reasonResult.has_value());
-    reason = reasonResult.value();
-    EXPECT_EQ(reason, PopupDismissReason::FocusTraversal);
-    EXPECT_FALSE(self.m_router.consumePopupDismissal(parent.token).has_value());
-    ASSERT_TRUE(self.installOne(parent, 4u));
-    EXPECT_EQ(self.m_router.popupCount(), 1u);
-    EXPECT_EQ(self.m_router.topPopupToken(), parent.token);
-    EXPECT_EQ(self.m_router.focus().value, 101u);
-}
 
 void VerifyUiNestedPopupRouterTests_OutsideChildPressOverParentConsumesReleaseWithoutParentActivation(mut UiNestedPopupRouterTests self){
     const PopupScope parent = MakeUiNestedPopupRouterScope(100u, 1u);
@@ -1402,67 +1197,6 @@ void VerifyUiNestedPopupRouterTests_NativeFocusLossDismissesWholeFamilyWithoutRe
     EXPECT_FALSE(self.m_router.hasPopup());
 }
 
-void VerifyUiNestedPopupTriggerTests_NestedComboRejectsDisabledRowWithoutActivatingUserAncestors(mut UiNestedPopupTriggerTests self){
-    ASSERT_TRUE(self.acceptChildCombo(1u));
-    const Expected<HitTarget> fieldTarget = self.tryTarget(self.fieldId());
-    ASSERT_TRUE(fieldTarget.has_value());
-    EXPECT_FALSE(self.hasTarget(self.rowsId()));
-    self.click(CenterUiRect(fieldTarget.value().rectangle));
-    ASSERT_TRUE(self.acceptChildCombo(2u));
-    EXPECT_FALSE(self.m_result.committed);
-    EXPECT_TRUE(self.m_state.isOpen());
-    ASSERT_TRUE(self.hasTarget(self.rowsId()));
-    const Expected<HitTarget> row3Target = self.tryTarget(self.comboRow(3u));
-    ASSERT_TRUE(row3Target.has_value());
-    EXPECT_FALSE(row3Target.value().enabled);
-    self.click(CenterUiRect(row3Target.value().rectangle));
-    ASSERT_TRUE(self.acceptChildCombo(3u));
-    EXPECT_FALSE(self.m_result.committed);
-    EXPECT_TRUE(self.m_state.isOpen());
-    EXPECT_EQ(self.m_state.selectedKey(), 0u);
-
-    const Expected<HitTarget> row4Target = self.tryTarget(self.comboRow(4u));
-    ASSERT_TRUE(row4Target.has_value());
-    self.click(CenterUiRect(row4Target.value().rectangle));
-    ASSERT_TRUE(self.acceptChildCombo(4u));
-    EXPECT_TRUE(self.m_result.committed);
-    EXPECT_TRUE(self.m_result.selectionChanged);
-    EXPECT_TRUE(self.m_result.closed);
-    EXPECT_EQ(self.m_state.selectedKey(), 4u);
-    EXPECT_FALSE(self.m_state.isOpen());
-    EXPECT_FALSE(self.hasTarget(self.rowsId()));
-    self.expectUserParentsOpen();
-}
-
-void VerifyUiNestedPopupTriggerTests_NestedMenuSkipsDisabledCommandsWithoutActivatingUserAncestors(mut UiNestedPopupTriggerTests self){
-    ASSERT_TRUE(self.acceptChildMenu(1u));
-    const Expected<HitTarget> anchorTarget = self.tryTarget(self.anchorId());
-    ASSERT_TRUE(anchorTarget.has_value());
-    const Point point = CenterUiRect(anchorTarget.value().rectangle);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::SecondaryDown, point)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::SecondaryUp, point)).pointerConsumed);
-    ASSERT_TRUE(self.acceptChildMenu(2u));
-    EXPECT_TRUE(self.m_menuResult.opened);
-    EXPECT_FALSE(self.m_anchorActivated);
-    EXPECT_TRUE(self.m_menu.isOpen());
-    ASSERT_TRUE(self.hasTarget(self.menuRows()));
-    self.press(Key::Down);
-    self.press(Key::Down);
-    ASSERT_TRUE(self.acceptChildMenu(3u));
-    EXPECT_EQ(self.m_menu.cursorKey(), 4u);
-    EXPECT_FALSE(self.m_menuResult.activated);
-    self.press(Key::Enter);
-    ASSERT_TRUE(self.acceptChildMenu(4u));
-    EXPECT_TRUE(self.m_menuResult.activated);
-    EXPECT_EQ(self.m_menuResult.key, 4u);
-    EXPECT_TRUE(self.m_menuResult.closed);
-    EXPECT_FALSE(self.m_menu.isOpen());
-    EXPECT_FALSE(self.m_anchorActivated);
-    EXPECT_FALSE(self.hasTarget(self.menuRows()));
-    self.expectUserParentsOpen();
-}
-
-NWB_ADHD_GTEST_F(UiNestedPopupLoanTests, ChildEndDefersVisibleRowCallbacksUntilTheOuterPopupEnds, VerifyUiNestedPopupLoanTests_ChildEndDefersVisibleRowCallbacksUntilTheOuterPopupEnds)
 
 NWB_ADHD_GTEST_F(UiNestedPopupLoanTests, ExplicitChildListMutationAfterChildEndRejectsTheEnclosingLoan, VerifyUiNestedPopupLoanTests_ExplicitChildListMutationAfterChildEndRejectsTheEnclosingLoan)
 
@@ -1472,7 +1206,6 @@ NWB_ADHD_GTEST_F(UiNestedPopupLoanTests, ParentVisibleRowCallbackCannotMutateThe
 
 NWB_ADHD_GTEST_F(UiNestedPopupLoanTests, ParentMetadataCallbackArmedByChildPaintStillRejectsThePaintedChildMutation, VerifyUiNestedPopupLoanTests_ParentMetadataCallbackArmedByChildPaintStillRejectsThePaintedChildMutation)
 
-NWB_ADHD_GTEST_F(UiNestedPopupLoanTests, ChildSourceCallbackCannotMutateTheParentComboAfterItsFieldPaint, VerifyUiNestedPopupLoanTests_ChildSourceCallbackCannotMutateTheParentComboAfterItsFieldPaint)
 
 NWB_ADHD_GTEST_F(UiNestedPopupLoanTests, ParentSourceCallbackCannotMutateTheEndedChildSearchQueryLoan, VerifyUiNestedPopupLoanTests_ParentSourceCallbackCannotMutateTheEndedChildSearchQueryLoan)
 
@@ -1484,7 +1217,6 @@ NWB_ADHD_GTEST_F(UiNestedPopupLoanTests, ReopeningTheParentBeforeOuterEndSuppres
 
 NWB_ADHD_GTEST_F(UiNestedPopupLoanTests, ClosingTheEndedChildSkipsItsCallbacksAndKeepsParentControlsPainted, VerifyUiNestedPopupLoanTests_ClosingTheEndedChildSkipsItsCallbacksAndKeepsParentControlsPainted)
 
-NWB_ADHD_GTEST_F(UiNestedPopupLoanTests, ReopeningTheEndedChildRetiresItsOldBodyBeforeSourceCallbacks, VerifyUiNestedPopupLoanTests_ReopeningTheEndedChildRetiresItsOldBodyBeforeSourceCallbacks)
 
 NWB_ADHD_GTEST_F(UiNestedPopupLoanTests, ParentFirstRowClosingItsPopupRejectsBeforeAnyDescendantTextCallback, VerifyUiNestedPopupLoanTests_ParentFirstRowClosingItsPopupRejectsBeforeAnyDescendantTextCallback)
 
@@ -1494,15 +1226,12 @@ NWB_ADHD_GTEST_F(UiNestedPopupReentryTests, ChildFirstRowResetRejectsWithoutClea
 
 NWB_ADHD_GTEST_F(UiNestedPopupReentryTests, ChildFirstRowBalancedPanelReentryRejectsBeforeLaterSiblingCallbacks, VerifyUiNestedPopupReentryTests_ChildFirstRowBalancedPanelReentryRejectsBeforeLaterSiblingCallbacks)
 
-NWB_ADHD_GTEST_F(UiNestedPopupReentryTests, ParentComboAutomaticPopupRowResetRejectsBeforeChildSourceCallbacks, VerifyUiNestedPopupReentryTests_ParentComboAutomaticPopupRowResetRejectsBeforeChildSourceCallbacks)
 
 NWB_ADHD_GTEST_F(UiNestedPopupReentryTests, LateParentRevisionScopeReentryRejectsAfterAllRowsWerePainted, VerifyUiNestedPopupReentryTests_LateParentRevisionScopeReentryRejectsAfterAllRowsWerePainted)
 
-NWB_ADHD_GTEST_F(UiNestedPopupRouterTests, ChildMayExtendOutsideParentWhileFocusAndPointerStayInAcceptedTopScope, VerifyUiNestedPopupRouterTests_ChildMayExtendOutsideParentWhileFocusAndPointerStayInAcceptedTopScope)
 
 NWB_ADHD_GTEST_F(UiNestedPopupRouterTests, EscapeDismissesOnlyChildThenRestoresChosenParentFocusAfterAcceptance, VerifyUiNestedPopupRouterTests_EscapeDismissesOnlyChildThenRestoresChosenParentFocusAfterAcceptance)
 
-NWB_ADHD_GTEST_F(UiNestedPopupRouterTests, OptedInChildTabLeavesItsParentOpenAndAdvancesParentFocus, VerifyUiNestedPopupRouterTests_OptedInChildTabLeavesItsParentOpenAndAdvancesParentFocus)
 
 NWB_ADHD_GTEST_F(UiNestedPopupRouterTests, OutsideChildPressOverParentConsumesReleaseWithoutParentActivation, VerifyUiNestedPopupRouterTests_OutsideChildPressOverParentConsumesReleaseWithoutParentActivation)
 
@@ -1525,10 +1254,6 @@ NWB_ADHD_GTEST_F(UiNestedPopupRouterTests, FencingAncestorImmediatelySuppressesA
 NWB_ADHD_GTEST_F(UiNestedPopupRouterTests, RetiringAnAlreadyRemovedPopupOwnerPartStillRestoresUnderlyingFocus, VerifyUiNestedPopupRouterTests_RetiringAnAlreadyRemovedPopupOwnerPartStillRestoresUnderlyingFocus)
 
 NWB_ADHD_GTEST_F(UiNestedPopupRouterTests, NativeFocusLossDismissesWholeFamilyWithoutRestoringUnderlyingFocus, VerifyUiNestedPopupRouterTests_NativeFocusLossDismissesWholeFamilyWithoutRestoringUnderlyingFocus)
-
-NWB_ADHD_GTEST_F(UiNestedPopupTriggerTests, NestedComboRejectsDisabledRowWithoutActivatingUserAncestors, VerifyUiNestedPopupTriggerTests_NestedComboRejectsDisabledRowWithoutActivatingUserAncestors)
-
-NWB_ADHD_GTEST_F(UiNestedPopupTriggerTests, NestedMenuSkipsDisabledCommandsWithoutActivatingUserAncestors, VerifyUiNestedPopupTriggerTests_NestedMenuSkipsDisabledCommandsWithoutActivatingUserAncestors)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

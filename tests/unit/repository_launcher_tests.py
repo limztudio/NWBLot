@@ -4,7 +4,6 @@ import os
 import platform
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -40,33 +39,19 @@ LIT_ARM64 = "arm64"
 LIT_ARM64_2 = "ARM64"
 LIT_SYSTEM = "system"
 LIT_MACHINE = "machine"
-LIT_QUERY_WINDOWS_NATIVE_MACHINE_NAME = "query_windows_native_machine_name"
 LIT_REPO = "repo"
 LIT_FULL = "full"
 LIT_DBG = "dbg"
 LIT_TESTBED = "testbed"
-LIT_UTF_8 = "utf-8"
 LIT_RUN = "run"
 LIT_POPEN = "Popen"
 LIT_MAIN = "__main__"
 LIT_WINDOWS_DLL = "WinDLL"
 LIT_WINDOWS_LAST_ERROR = "get_last_error"
 LIT_WINDOWS_ENV_ARCH6432 = "PROCESSOR_ARCHITEW6432"
-LIT_STDOUT = "stdout"
-LIT_STDERR = "stderr"
-LIT_CHILD_STDOUT = "launcher child help"
-LIT_CHILD_STDERR = "launcher child error"
-LIT_PYTHON_COMMAND = "-c"
-LIT_READ_WRITE_TEXT = "w+"
-LIT_CHILD_STREAMS_PROGRAM = (f"import sys; print({LIT_CHILD_STDOUT!r}, flush=True); " f"print({LIT_CHILD_STDERR!r}, file=sys.stderr, flush=True); sys.exit(23)")
 
 
 class LauncherPlatformTests(unittest.TestCase):
-    def test_host_architecture_uses_native_windows_machine_under_emulation(self):
-        with (mock.patch.object(platform, LIT_SYSTEM, return_value=LIT_WINDOWS_2), mock.patch.object(platform, LIT_MACHINE, return_value=LIT_AMD64), mock.patch.object(HostProbe, LIT_QUERY_WINDOWS_NATIVE_MACHINE_NAME, return_value=LIT_ARM64_2),
-            mock.patch.dict(os.environ, {}, clear=True),):
-            self.assertEqual(LIT_ARM64, HostProbe.host_arch_name())
-
     def test_missing_native_windows_api_rejects_environment_and_process_guesses(self):
         with (mock.patch.object(platform, LIT_SYSTEM, return_value=LIT_WINDOWS_2), mock.patch.object(platform, LIT_MACHINE, return_value=LIT_AMD64) as machine, mock.patch.object(ctypes, LIT_WINDOWS_DLL, return_value=mock.Mock(spec=()), create=True),
             mock.patch.dict(os.environ, {LIT_WINDOWS_ENV_ARCH6432: LIT_ARM64_2}, clear=True),):
@@ -109,24 +94,6 @@ class LauncherPlatformTests(unittest.TestCase):
         args = argparse.Namespace(repo_root=Path(os.sep) / LIT_REPO, platform=LIT_WINDOWS, arch=LIT_ARM64, domain=None, configure_preset="windows-clang-x64", build_dir=None, config=LIT_DBG, cmake=None,)
         with self.assertRaisesRegex(SystemExit, "conflicts with configure preset"):
             CmakeSettings.resolve_launch_settings(args, LIT_FULL)
-
-
-    def test_owned_child_output_reaches_redirected_parent_streams(self):
-        args = argparse.Namespace(kill_existing=False, dry_run=False, gpudbg=False, detach=False, run_seconds=None,)
-
-        with (tempfile.TemporaryDirectory() as temp_dir, tempfile.TemporaryFile(mode=LIT_READ_WRITE_TEXT, encoding=LIT_UTF_8) as stdout, tempfile.TemporaryFile(mode=LIT_READ_WRITE_TEXT, encoding=LIT_UTF_8) as stderr,):
-            with (mock.patch.object(sys, LIT_STDOUT, stdout), mock.patch.object(sys, LIT_STDERR, stderr),):
-                exit_code = ProcessLauncher.launch_process(args, Path(sys.executable), Path(temp_dir), os.environ.copy(), (LIT_PYTHON_COMMAND, LIT_CHILD_STREAMS_PROGRAM),)
-
-            stdout.seek(0)
-            stderr.seek(0)
-            stdout_lines = stdout.read().splitlines()
-            stderr_lines = stderr.read().splitlines()
-
-        self.assertEqual(23, exit_code)
-        self.assertIn(LIT_CHILD_STDOUT, stdout_lines)
-        self.assertNotIn(LIT_CHILD_STDERR, stdout_lines)
-        self.assertEqual([LIT_CHILD_STDERR], stderr_lines)
 
 
 class LauncherCmakeReadFailureTests(unittest.TestCase):

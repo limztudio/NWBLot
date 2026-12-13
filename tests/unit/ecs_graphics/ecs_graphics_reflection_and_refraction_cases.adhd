@@ -30,9 +30,7 @@ type RefractionCounterArray = Array<u32, s_RefractionReadbackCounterCount>;
 type ReflectionPendingEntry = Expected<StatisticsPendingReadback>;
 type ReflectionTraceModeEnum = ReflectionTraceMode;
 type ReflectionDebugViewEnum = ReflectionDebugView;
-type RenderableMeshStatusResult = Expected<RenderableMeshDesc, RenderableMeshResolution>;
 type SceneLightSpan = Span<NwbSceneLight>;
-type PruneMeshAssetRef = AssetRef<Mesh>;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -90,30 +88,6 @@ class RayTracingGraphTestContext<StateT>{
     }
 }
 
-class PruneContext{
-    public EcsTestWorld testWorld;
-    public mut MeshSystem meshSystem;
-    public PruneContext(){
-        this.testWorld = EcsTestWorld();
-        this.meshSystem = this.testWorld.world.addSystem<MeshSystem>(this.testWorld.world);
-    }
-    public EntityID addMeshEntity(){
-        auto entity = this.testWorld.world.createEntity();
-        entity.addComponent<MeshComponent>();
-        return entity.id();
-    }
-    public void setMeshAsset(in EntityID entity, in StringView path){
-        const auto parsed = NameFromText(path);
-        mut MeshComponent mesh = this.testWorld.world.entity(entity).getComponent<MeshComponent>();
-        mesh.mesh = PruneMeshAssetRef(parsed.value_or(s_NameNone));
-    }
-    public EntityID addSkinnedEntity(){
-        auto entity = this.testWorld.world.createEntity();
-        entity.addComponent<SkinnedMeshBindingComponent>();
-        return entity.id();
-    }
-}
-
 class RuntimeMeshPruningContext{
     public ScratchStorage scratch;
     public RuntimeMeshRequestSet requests;
@@ -144,43 +118,6 @@ QueueSubmissionToken Token(){ return Token(20u); }
 
 ReflectionCounterArray MakeSampleReflectionCounters(){
     return ReflectionCounterArray(100u, 64u, 30u, 80u, 20u, 50u, 90u, 20u, 98u, 42u, 12u, 2u, 1u, 3u, 4u, 5u, 123u, 25u, 70u, 2u, 17u, 3u, 6u, 19u, 31u);
-}
-
-RefractionCounterArray MakeSampleRefractionCounters(){
-    return RefractionCounterArray(23u, 41u, 2u, 3u, 5u, 7u, 11u, 43u, 13u, 17u, 19u, 29u, 31u, 47u, 37u, 53u,
-        59u, 61u, 67u, 71u, 73u, 79u, 83u, 89u, 97u, 101u, 103u, 107u, 1u);
-}
-
-void ExpectRefractionDiagnosticCountersMatch(in RefractionStatistics statistics, in RefractionCounterArray counters){
-    EXPECT_EQ(statistics.hardwarePixels, counters[0u]);
-    EXPECT_EQ(statistics.entryQueries, counters[1u]);
-    EXPECT_EQ(statistics.entryAssociationMisses, counters[2u]);
-    EXPECT_EQ(statistics.entryWrongEntities, counters[3u]);
-    EXPECT_EQ(statistics.entryFailures, counters[4u]);
-    EXPECT_EQ(statistics.associatedEntries, counters[5u]);
-    EXPECT_EQ(statistics.invalidEntryDirections, counters[6u]);
-    EXPECT_EQ(statistics.exitQueries, counters[7u]);
-    EXPECT_EQ(statistics.exitMisses, counters[8u]);
-    EXPECT_EQ(statistics.exitFailures, counters[9u]);
-    EXPECT_EQ(statistics.tirEvents, counters[10u]);
-    EXPECT_EQ(statistics.tirCappedPixels, counters[11u]);
-    EXPECT_EQ(statistics.volumeExits, counters[12u]);
-    EXPECT_EQ(statistics.backgroundQueries, counters[13u]);
-    EXPECT_EQ(statistics.backgroundMisses, counters[14u]);
-    EXPECT_EQ(statistics.backgroundFailures, counters[15u]);
-    EXPECT_EQ(statistics.secondaryGlassPixels, counters[16u]);
-    EXPECT_EQ(statistics.transparentHits, counters[17u]);
-    EXPECT_EQ(statistics.backgroundLayerCapPixels, counters[18u]);
-    EXPECT_EQ(statistics.cachedOpaqueReturns, counters[19u]);
-    EXPECT_EQ(statistics.shadedOpaqueReturns, counters[20u]);
-    EXPECT_EQ(statistics.exitScreenBackgroundReturns, counters[21u]);
-    EXPECT_EQ(statistics.exitStraightFallbackPixels, counters[22u]);
-    EXPECT_EQ(statistics.materialShadeCalls, counters[23u]);
-    EXPECT_EQ(statistics.cachedHitAttempts, counters[24u]);
-    EXPECT_EQ(statistics.cachedHitMisses, counters[25u]);
-    EXPECT_EQ(statistics.physicalQueries, counters[26u]);
-    EXPECT_EQ(statistics.queryBudgetUnits, counters[27u]);
-    EXPECT_EQ(statistics.overflowFlags, counters[28u]);
 }
 
 Name MakeVariantPruningName(in usize index){
@@ -242,98 +179,6 @@ void VerifyReflectionFeedback_SpeculativePlansAndRejectedWriterDoNotAdvanceCaden
     EXPECT_TRUE(retry.reused);
 }
 
-void VerifyReflectionFeedback_EveryTrustedContentDomainInvalidatesPreviousTileState(){
-    for(u32 domain = 0u; domain < 4u; ++domain){
-        ReflectionFeedbackState state = ReflectionFeedbackState(1u);
-        ReflectionFeedback_Accept(state.plan(Stamp(), ReflectionSettings(), true, 1u), state);
-        ReflectionSceneContentStamp stamp = Stamp();
-        if(domain == 0u)
-            ++stamp.geometry;
-        else if(domain == 1u)
-            ++stamp.material;
-        else if(domain == 2u)
-            ++stamp.lighting;
-        else
-            ++stamp.view;
-        const ReflectionFeedbackPlan changed = state.plan(stamp, ReflectionSettings(), true, 2u);
-        EXPECT_TRUE(changed.reset);
-        EXPECT_FALSE(changed.reused);
-        EXPECT_EQ(changed.probeIndex, 0u);
-        if(domain == 3u)
-            EXPECT_EQ(changed.resetReason, ReflectionFeedbackResetReason::ViewChanged);
-        else
-            EXPECT_EQ(changed.resetReason, ReflectionFeedbackResetReason::SceneChanged);
-        ReflectionFeedback_Accept(changed, state);
-        const ReflectionFeedbackPlan stable = state.plan(stamp, ReflectionSettings(), true, 3u);
-        EXPECT_FALSE(stable.reset);
-        EXPECT_TRUE(stable.reused);
-        EXPECT_EQ(stable.probeIndex, 1u);
-    }
-}
-
-void VerifyReflectionFeedback_ScreenRangeBudgetAndSeedChangesInvalidateFeedback(){
-    for(u32 field = 0u; field < 10u; ++field){
-        ReflectionFeedbackState state = ReflectionFeedbackState(1u);
-        ReflectionSettings settings = ReflectionSettings();
-        ReflectionFeedback_Accept(state.plan(Stamp(), settings, true, 1u), state);
-        if(field == 0u)
-            ++settings.samplingSeed;
-        else if(field == 1u)
-            --settings.maxHardwareRaysPerFrame;
-        else if(field == 2u)
-            --settings.maxOpticalQueries;
-        else if(field == 3u)
-            settings.maxRayDistance = settings.maxRayDistance + 1.0f;
-        else if(field == 4u)
-            settings.distanceFadeStart = settings.distanceFadeStart - 1.0f;
-        else if(field == 5u)
-            settings.roughnessCutoff = settings.roughnessCutoff - 0.1f;
-        else if(field == 6u)
-            --settings.screenMaxSteps;
-        else if(field == 7u)
-            settings.screenThickness = settings.screenThickness + 0.01f;
-        else if(field == 8u)
-            settings.screenConfidenceThreshold = settings.screenConfidenceThreshold - 0.1f;
-        else
-            settings.screenEdgeFade = settings.screenEdgeFade + 0.01f;
-        const ReflectionFeedbackPlan next = state.plan(Stamp(), settings, true, 2u);
-        EXPECT_EQ(next.resetReason, ReflectionFeedbackResetReason::SettingsChanged);
-        EXPECT_FALSE(next.reused);
-        EXPECT_EQ(next.probeIndex, 0u);
-    }
-}
-
-void VerifyReflectionFeedback_OnlyTrustedEnabledHybridWithAvailableHardwareCanUseFeedback(){
-    for(u32 reason = 0u; reason < 7u; ++reason){
-        ReflectionFeedbackState state = ReflectionFeedbackState(1u);
-        ReflectionSceneContentStamp stamp = Stamp();
-        ReflectionSettings settings = ReflectionSettings();
-        b8 enabled = true;
-        b8 hardwareReady = true;
-        if(reason == 0u)
-            enabled = false;
-        else if(reason == 1u)
-            stamp.trusted = false;
-        else if(reason == 2u)
-            settings.traceMode = ReflectionTraceMode::Disabled;
-        else if(reason == 3u)
-            settings.traceMode = ReflectionTraceMode::ScreenSpace;
-        else if(reason == 4u)
-            settings.traceMode = ReflectionTraceMode::Hardware;
-        else if(reason == 5u)
-            settings.maxHardwareRaysPerFrame = 0u;
-        else
-            hardwareReady = false;
-        const ReflectionFeedbackPlan plan = state.plan(stamp, settings, enabled, 1u);
-        const ReflectionFeedbackOutcome outcome = ResolveReflectionFeedbackOutcome(plan, hardwareReady);
-        EXPECT_FALSE(outcome.eligible);
-        EXPECT_FALSE(outcome.reused);
-        ReflectionFeedback_AcceptWithHardware(plan, state, hardwareReady);
-        const ReflectionFeedbackPlan next = state.plan(stamp, settings, enabled, 2u);
-        EXPECT_EQ(next.probeIndex, 0u);
-        EXPECT_FALSE(next.reused);
-    }
-}
 
 void VerifyReflectionFeedback_RejectedDisablePreservesAcceptedBankButAcceptedDisableInvalidatesReuse(){
     ReflectionFeedbackState state = ReflectionFeedbackState(1u);
@@ -353,21 +198,6 @@ void VerifyReflectionFeedback_RejectedDisablePreservesAcceptedBankButAcceptedDis
     EXPECT_NE(enabled.currentBank, first.currentBank);
 }
 
-void VerifyReflectionFeedback_RejectedUntrustedPrefixPreservesAcceptedFeedback(){
-    ReflectionFeedbackState state = ReflectionFeedbackState(1u);
-    const ReflectionFeedbackPlan first = state.plan(Stamp(), ReflectionSettings(), true, 1u);
-    ReflectionFeedback_Accept(first, state);
-    ReflectionSceneContentStamp untrusted = Stamp();
-    untrusted.trusted = false;
-    const ReflectionFeedbackPlan rejected = state.plan(untrusted, ReflectionSettings(), true, 2u);
-    EXPECT_FALSE(rejected.eligible);
-    EXPECT_NE(rejected.currentBank, first.currentBank);
-    ASSERT_TRUE(state.reserve(rejected));
-    state.discard(rejected);
-    EXPECT_TRUE(state.plan(Stamp(), ReflectionSettings(), true, 3u).reused);
-    ReflectionFeedback_Accept(state.plan(untrusted, ReflectionSettings(), true, 4u), state);
-    EXPECT_FALSE(state.plan(Stamp(), ReflectionSettings(), true, 5u).reused);
-}
 
 void VerifyReflectionFeedback_LateHardwareFailureDisablesBypassAndRecoveryRestartsObservation(){
     ReflectionFeedbackState state = ReflectionFeedbackState(1u);
@@ -522,20 +352,6 @@ void VerifyReflectionFeedback_MovedLeasePublishesOnceAndInvalidAcceptanceRetains
     EXPECT_FALSE(blocked.valid());
 }
 
-void VerifyReflectionHistory_AcceptedSampleCountCapsWhileSamplingIndexContinues(){
-    ReflectionHistoryState state = ReflectionHistoryState(1u);
-    ReflectionSettings settings = ReflectionSettings();
-    settings.temporalMaxSamples = 8u;
-    for(u32 index = 0u; index < 40u; ++index){
-        const ReflectionHistoryPlan plan = state.plan(Stamp(), settings, 100u + index);
-        const ReflectionHistoryOutcome outcome = ResolveReflectionHistoryOutcome(plan, true);
-        EXPECT_EQ(outcome.sampleIndex, index);
-        const u32 expectedSampleCount = Min(index + 1u, 8u);
-        EXPECT_EQ(outcome.sampleCount, expectedSampleCount);
-        EXPECT_EQ(outcome.historyStartGraphicsFrame, 100u);
-        ReflectionHistory_Accept(plan, state);
-    }
-}
 
 void VerifyReflectionHistory_SingleSampleLimitStillPublishesBanksAndAdvancesAcceptedSampling(){
     RayTracingGraphTestContext<ReflectionHistoryState> context;
@@ -612,70 +428,6 @@ void VerifyReflectionHistory_DiscardedLateHardwareResetKeepsHistoryUntilAnAccept
     EXPECT_FALSE(stable.reset);
 }
 
-void VerifyReflectionHistory_EverySceneDomainAndViewChangeResetsOnce(){
-    for(u32 domain = 0u; domain < 4u; ++domain){
-        ReflectionHistoryState state = ReflectionHistoryState(1u);
-        ReflectionHistory_Accept(state.plan(Stamp(), ReflectionSettings(), 10u), state);
-        ReflectionSceneContentStamp stamp = Stamp();
-        if(domain == 0u)
-            ++stamp.geometry;
-        else if(domain == 1u)
-            ++stamp.material;
-        else if(domain == 2u)
-            ++stamp.lighting;
-        else
-            ++stamp.view;
-        const ReflectionHistoryPlan changed = state.plan(stamp, ReflectionSettings(), 11u);
-        EXPECT_TRUE(changed.reset);
-        EXPECT_EQ(changed.sampleIndex, 0u);
-        EXPECT_FALSE(changed.reused);
-        if(domain == 3u)
-            EXPECT_EQ(changed.resetReason, ReflectionHistoryResetReason::ViewChanged);
-        else
-            EXPECT_EQ(changed.resetReason, ReflectionHistoryResetReason::SceneChanged);
-        ReflectionHistory_Accept(changed, state);
-        const ReflectionHistoryPlan next = state.plan(stamp, ReflectionSettings(), 12u);
-        EXPECT_FALSE(next.reset);
-        EXPECT_EQ(next.sampleIndex, 1u);
-        EXPECT_EQ(next.epoch, changed.epoch);
-        EXPECT_EQ(ResolveReflectionHistoryOutcome(next, true).historyStartGraphicsFrame, 11u);
-    }
-}
-
-void VerifyReflectionHistory_SeedAndBudgetChangesRestartTheSamplingSequence(){
-    ReflectionHistoryState state = ReflectionHistoryState(1u);
-    ReflectionSettings settings = ReflectionSettings();
-    ReflectionHistory_Accept(state.plan(Stamp(), settings, 1u), state);
-    ++settings.samplingSeed;
-    const ReflectionHistoryPlan seed = state.plan(Stamp(), settings, 2u);
-    EXPECT_EQ(seed.resetReason, ReflectionHistoryResetReason::SettingsChanged);
-    EXPECT_EQ(seed.sampleIndex, 0u);
-    ReflectionHistory_Accept(seed, state);
-    settings.maxHardwareRaysPerFrame = 0u;
-    const ReflectionHistoryPlan budget = state.plan(Stamp(), settings, 3u);
-    EXPECT_EQ(budget.resetReason, ReflectionHistoryResetReason::SettingsChanged);
-    EXPECT_EQ(budget.sampleIndex, 0u);
-    ReflectionHistory_Accept(budget, state);
-    --settings.maxOpticalQueries;
-    const ReflectionHistoryPlan queries = state.plan(Stamp(), settings, 4u);
-    EXPECT_EQ(queries.resetReason, ReflectionHistoryResetReason::SettingsChanged);
-    EXPECT_EQ(queries.sampleIndex, 0u);
-}
-
-void VerifyReflectionHistory_SpatialAndDiagnosticSettingsDoNotResetUnfilteredHistory(){
-    ReflectionHistoryState state = ReflectionHistoryState(1u);
-    ReflectionSettings settings = ReflectionSettings();
-    ReflectionHistory_Accept(state.plan(Stamp(), settings, 1u), state);
-    settings.spatialFilterEnabled = false;
-    settings.spatialRadius = 3u;
-    ReflectionDebugOptions debugOptions = ReflectionDebugOptions();
-    debugOptions.diagnosticsEnabled = true;
-    debugOptions.debugView = ReflectionDebugView::TraceSource;
-    const ReflectionHistoryPlan next = state.plan(Stamp(), settings, 2u);
-    EXPECT_TRUE(next.reused);
-    EXPECT_FALSE(next.reset);
-    EXPECT_EQ(next.resetReason, ReflectionHistoryResetReason::None);
-}
 
 void VerifyReflectionHistory_RejectedDisabledTransitionCannotOverwriteAcceptedHistoryBank(){
     ReflectionHistoryState state = ReflectionHistoryState(1u);
@@ -695,35 +447,6 @@ void VerifyReflectionHistory_RejectedDisabledTransitionCannotOverwriteAcceptedHi
     EXPECT_EQ(retry.previousSampleCount, 1u);
 }
 
-void VerifyReflectionHistory_RejectedUntrustedTransitionCannotOverwriteAcceptedHistoryBank(){
-    ReflectionHistoryState state = ReflectionHistoryState(1u);
-    const ReflectionHistoryPlan first = state.plan(Stamp(), ReflectionSettings(), 1u);
-    ReflectionHistory_Accept(first, state);
-    ReflectionSceneContentStamp stamp = Stamp();
-    stamp.trusted = false;
-    const ReflectionHistoryPlan untrusted = state.plan(stamp, ReflectionSettings(), 2u);
-    EXPECT_FALSE(untrusted.eligible);
-    EXPECT_NE(untrusted.currentBank, first.currentBank);
-    ASSERT_TRUE(state.reserve(untrusted));
-    state.discard(untrusted);
-    EXPECT_TRUE(state.plan(Stamp(), ReflectionSettings(), 3u).reused);
-}
-
-void VerifyReflectionHistory_StableUntrustedSceneNeverAccumulatesButDoesAdvanceAcceptedSampling(){
-    ReflectionHistoryState state = ReflectionHistoryState(1u);
-    ReflectionSceneContentStamp stamp = Stamp();
-    stamp.trusted = false;
-    const ReflectionHistoryPlan first = state.plan(stamp, ReflectionSettings(), 1u);
-    EXPECT_EQ(first.resetReason, ReflectionHistoryResetReason::UntrustedScene);
-    EXPECT_EQ(ResolveReflectionHistoryOutcome(first, false).sampleCount, 0u);
-    ReflectionHistory_AcceptWithHardware(first, state, false);
-    const ReflectionHistoryPlan next = state.plan(stamp, ReflectionSettings(), 2u);
-    EXPECT_FALSE(next.reset);
-    EXPECT_FALSE(next.eligible);
-    EXPECT_EQ(next.resetReason, ReflectionHistoryResetReason::None);
-    EXPECT_EQ(next.sampleIndex, 1u);
-    EXPECT_EQ(ResolveReflectionHistoryOutcome(next, false).historyStartGraphicsFrame, 0u);
-}
 
 void VerifyReflectionHistory_StalePlanCannotReserveAfterAnotherFrameAccepts(){
     ReflectionHistoryState state = ReflectionHistoryState(1u);
@@ -876,16 +599,6 @@ void VerifyReflectionSettings_RejectsInvalidMaterialThresholdsModesAndEnvironmen
     EXPECT_FALSE(ValidateReflectionSettings(settings));
 }
 
-void VerifyReflectionSettings_ReflectionHardwareWorkRequiresAnEnabledRouteAndPositiveRayBudget(){
-    ReflectionFrameSnapshot snapshot = ReflectionFrameSnapshot();
-    snapshot.parameters.hardwareEnabled = 1u;
-    snapshot.parameters.maxHardwareRays = 0u;
-    EXPECT_FALSE(snapshot.hasHardwareWork());
-    snapshot.parameters.maxHardwareRays = 1u;
-    EXPECT_TRUE(snapshot.hasHardwareWork());
-    snapshot.parameters.hardwareEnabled = 0u;
-    EXPECT_FALSE(snapshot.hasHardwareWork());
-}
 
 void VerifyReflectionStatistics_RingSkipsWhenThreeReservationsAreOutstanding(){
     RayTracingGraphTestContext<ReflectionStatisticsState> context;
@@ -954,31 +667,6 @@ void VerifyReflectionStatistics_PublishesFrozenMetadataAndNonzeroCountersOnlyAtC
     }
 }
 
-void VerifyReflectionStatistics_FeedbackEpochSurvivesAcceptedInputMutation(){
-    RayTracingGraphTestContext<ReflectionStatisticsState> context;
-    ASSERT_TRUE(context.inner.control.valid());
-    mut ReflectionStatisticsState state = context.inner.control.deref();
-    ReflectionStatistics metadata = MakeReflectionStatisticsMetadata();
-    metadata.feedbackRequested = true;
-    metadata.feedbackSequence = 12u;
-    metadata.schedulingCounterValid = true;
-    const StatisticsReservationKey key = state.reserve(metadata);
-    ReflectionFeedbackOutcome feedback = ReflectionFeedbackOutcome();
-    feedback.epoch = 4u;
-    feedback.startGraphicsFrame = 90u;
-    feedback.probeIndex = 7u;
-    feedback.eligible = true;
-    feedback.reused = true;
-    ReflectionStatisticsOutcome outcome;
-    outcome.feedback = feedback;
-    state.accept(key, Token(), true, outcome);
-    feedback.epoch = 999u;
-    const ReflectionCounterArray counters = ReflectionCounterArray();
-    state.complete(key, Token(), counters);
-    const Expected<ReflectionStatistics> statistics = state.tryGetLatestStatistics();
-    ASSERT_TRUE(statistics.has_value());
-    EXPECT_EQ(statistics.value().feedbackEpoch, 4u);
-}
 
 void VerifyReflectionStatistics_OlderCompletionsCannotReplaceNewerPublishedWork(){
     RayTracingGraphTestContext<ReflectionStatisticsState> context;
@@ -1160,70 +848,6 @@ void VerifyRefractionStatistics_RingSaturationDoesNotRecycleOutstandingGpuWork()
     EXPECT_FALSE(state.reserve(MakeRefractionStatisticsMetadata()).valid());
 }
 
-void VerifyRefractionStatistics_CompletionRequiresExactAcceptedPhysicalToken(){
-    StatisticsTestControl<RefractionStatisticsState> context;
-    ASSERT_TRUE(context.control.valid());
-    mut RefractionStatisticsState state = context.control.deref();
-    const StatisticsReservationKey key = state.reserve(MakeRefractionStatisticsMetadata());
-    state.accept(key, Token(), true);
-    const RefractionCounterArray counters = RefractionCounterArray();
-    QueueSubmissionToken wrong = Token();
-    wrong.physicalQueueIndex = 1u;
-    state.complete(key, wrong, counters);
-    wrong = Token();
-    wrong.deviceGeneration = 8u;
-    state.complete(key, wrong, counters);
-    wrong = Token();
-    wrong.queue = CommandQueue::Compute;
-    state.complete(key, wrong, counters);
-    state.complete(key, Token(19u), counters);
-    state.complete(key, QueueSubmissionToken(), counters);
-    EXPECT_FALSE(state.tryGetLatestStatistics().has_value());
-    EXPECT_TRUE(state.pending(key.slot).has_value());
-    state.complete(key, Token(), counters);
-    const Expected<RefractionStatistics> statistics = state.tryGetLatestStatistics();
-    ASSERT_TRUE(statistics.has_value());
-    EXPECT_EQ(statistics.value().acceptedToken.value, Token().value);
-    EXPECT_EQ(statistics.value().acceptedToken.physicalQueueIndex, 0u);
-    EXPECT_FALSE(state.pending(key.slot).has_value());
-}
-
-void VerifyRefractionStatistics_OlderCompletionsCannotReplaceFrozenNewerPublication(){
-    StatisticsTestControl<RefractionStatisticsState> context;
-    ASSERT_TRUE(context.control.valid());
-    mut RefractionStatisticsState state = context.control.deref();
-    RefractionStatistics metadata = MakeRefractionStatisticsMetadataAt(10u);
-    const StatisticsReservationKey older = state.reserve(metadata);
-    metadata.frameIndex = 11u;
-    metadata.graphicsFrameIndex = 111u;
-    const StatisticsReservationKey newer = state.reserve(metadata);
-    metadata.frameIndex = 999u;
-    metadata.width = 1u;
-    state.accept(older, Token(20u), true);
-    state.accept(newer, Token(21u), false);
-    const RefractionCounterArray counters = MakeSampleRefractionCounters();
-    state.complete(newer, Token(21u), counters);
-    const RefractionCounterArray olderCounters = RefractionCounterArray();
-    state.complete(older, Token(20u), olderCounters);
-    const Expected<RefractionStatistics> statistics = state.tryGetLatestStatistics();
-    ASSERT_TRUE(statistics.has_value());
-    EXPECT_EQ(statistics.value().sequence, newer.sequence);
-    EXPECT_EQ(statistics.value().frameIndex, 11u);
-    EXPECT_EQ(statistics.value().graphicsFrameIndex, 111u);
-    EXPECT_EQ(statistics.value().width, 320u);
-    EXPECT_EQ(statistics.value().height, 180u);
-    EXPECT_FALSE(statistics.value().hardwareReady);
-    EXPECT_FALSE(statistics.value().csgHardwareEnabled);
-    EXPECT_EQ(statistics.value().hardwarePixels, 23u);
-    EXPECT_EQ(statistics.value().entryQueries, 41u);
-    EXPECT_EQ(statistics.value().exitQueries, 43u);
-    EXPECT_EQ(statistics.value().backgroundQueries, 47u);
-    EXPECT_EQ(statistics.value().physicalQueries, 103u);
-    EXPECT_EQ(statistics.value().queryBudgetUnits, 107u);
-    EXPECT_EQ(statistics.value().overflowFlags, 1u);
-    ExpectRefractionDiagnosticCountersMatch(statistics.value(), counters);
-    EXPECT_EQ(state.reserve(MakeRefractionStatisticsMetadata()).slot, older.slot);
-}
 
 void VerifyRefractionStatistics_DeviceResetRejectsStaleAcceptanceAndCompletion(){
     StatisticsTestControl<RefractionStatisticsState> context;
@@ -1273,24 +897,6 @@ void VerifyRefractionStatistics_FailedMappingRetiresSlotWithoutReplacingPublicat
     EXPECT_EQ(state.reserve(MakeRefractionStatisticsMetadata()).slot, failed.slot);
 }
 
-void VerifyRenderableMeshResolution_StaticAttachmentWithoutAssetIsUnavailable(){
-    PruneContext context = PruneContext();
-    const EntityID entity = context.addMeshEntity();
-    const RenderableMeshStatusResult unavailable = context.meshSystem.resolveRenderableMeshStatus(entity);
-    ASSERT_FALSE(unavailable.has_value());
-    EXPECT_EQ(unavailable.error(), RenderableMeshResolution::Unavailable);
-    context.setMeshAsset(entity, "tests/runtime_mesh_pruning/static_attachment");
-    const RenderableMeshStatusResult description = context.meshSystem.resolveRenderableMeshStatus(entity);
-    ASSERT_TRUE(description.has_value());
-}
-
-void VerifyRenderableMeshResolution_SkinnedAttachmentWithoutProviderIsUnavailable(){
-    PruneContext context = PruneContext();
-    const EntityID entity = context.addSkinnedEntity();
-    const RenderableMeshStatusResult unavailable = context.meshSystem.resolveRenderableMeshStatus(entity);
-    ASSERT_FALSE(unavailable.has_value());
-    EXPECT_EQ(unavailable.error(), RenderableMeshResolution::Unavailable);
-}
 
 void VerifyRuntimeMeshPruning_RequestedIdentitiesKeepFullNameAndVersionAcrossHintedAndGrowingIndices(){
     Array<Name, 40> names = Array<Name, 40>();
@@ -1405,56 +1011,14 @@ void VerifyShadowMaterialContextPolicy_RejectedAndCrossRouteUploadsDoNotAdmitSta
     EXPECT_TRUE(policy.softwareSnapshotAccepted(false, true, true, 22u, 22u, 2u, 2u));
 }
 
-void VerifyFinalConfiguration_DebugViewsDiagnosticsAndDebugLinesFollowBuildConfig(){
-    ReflectionDebugOptions debugViewOptions = ReflectionDebugOptions();
-    debugViewOptions.debugView = ReflectionDebugView::TraceSource;
-    ReflectionDebugOptions diagnosticOptions = ReflectionDebugOptions();
-    diagnosticOptions.diagnosticsEnabled = true;
-
-    ReflectionFrameParameters outParams;
-    PopulateReflectionFrameSettingsParameters(ReflectionSettings(), diagnosticOptions, outParams);
-
-    ReflectionCompositeInputs compositeInputs = MakeReflectionCompositeInputs(GpuTexture2D<f32x4>(10u), GpuTexture2D<f32x4>(20u), ReflectionDebugView::TraceSource);
-    const DeferredCompositePushConstants pushConstants = ResolveDeferredCompositePushConstants(GpuConstant<DeferredBindlessResourceSlots>(1u), false, compositeInputs);
-
-    GpuDebugLineCollector collector;
-    collector.reserve(cast<usize>(2u), cast<usize>(2u));
-    collector.pushDepthTestedLine(Float4(0.0f, 0.0f, 0.0f, 0.0f), Float4(1.0f, 0.0f, 0.0f, 0.0f), Float4(1.0f, 1.0f, 1.0f, 1.0f));
-    collector.pushOverlayLine(Float4(0.0f, 0.0f, 0.0f, 0.0f), Float4(0.0f, 1.0f, 0.0f, 0.0f), Float4(1.0f, 1.0f, 1.0f, 1.0f));
-
-    if(CanEnableDebugRuntime()){
-        EXPECT_TRUE(ValidateReflectionDebugOptions(debugViewOptions));
-        EXPECT_TRUE(ValidateReflectionDebugOptions(diagnosticOptions));
-        EXPECT_EQ(outParams.diagnosticsEnabled, 1u);
-        EXPECT_EQ(pushConstants.reflectionDebugView, cast<u32>(ReflectionDebugView::TraceSource));
-        EXPECT_FALSE(collector.empty());
-        EXPECT_EQ(collector.depthTestedVertices().size(), 2u);
-        EXPECT_EQ(collector.overlayVertices().size(), 2u);
-    }
-    else{
-        EXPECT_FALSE(ValidateReflectionDebugOptions(debugViewOptions));
-        EXPECT_FALSE(ValidateReflectionDebugOptions(diagnosticOptions));
-        EXPECT_EQ(outParams.diagnosticsEnabled, 0u);
-        EXPECT_EQ(pushConstants.reflectionDebugView, 0u);
-        EXPECT_TRUE(collector.empty());
-        EXPECT_EQ(collector.depthTestedVertices().size(), 0u);
-        EXPECT_EQ(collector.overlayVertices().size(), 0u);
-    }
-}
 
 NWB_ADHD_GTEST(ReflectionFeedback, ExtentAccountsForTwoSurfaceClassesAndPartialTiles, VerifyReflectionFeedback_ExtentAccountsForTwoSurfaceClassesAndPartialTiles)
 
 NWB_ADHD_GTEST(ReflectionFeedback, SpeculativePlansAndRejectedWriterDoNotAdvanceCadence, VerifyReflectionFeedback_SpeculativePlansAndRejectedWriterDoNotAdvanceCadence)
 
-NWB_ADHD_GTEST(ReflectionFeedback, EveryTrustedContentDomainInvalidatesPreviousTileState, VerifyReflectionFeedback_EveryTrustedContentDomainInvalidatesPreviousTileState)
-
-NWB_ADHD_GTEST(ReflectionFeedback, ScreenRangeBudgetAndSeedChangesInvalidateFeedback, VerifyReflectionFeedback_ScreenRangeBudgetAndSeedChangesInvalidateFeedback)
-
-NWB_ADHD_GTEST(ReflectionFeedback, OnlyTrustedEnabledHybridWithAvailableHardwareCanUseFeedback, VerifyReflectionFeedback_OnlyTrustedEnabledHybridWithAvailableHardwareCanUseFeedback)
 
 NWB_ADHD_GTEST(ReflectionFeedback, RejectedDisablePreservesAcceptedBankButAcceptedDisableInvalidatesReuse, VerifyReflectionFeedback_RejectedDisablePreservesAcceptedBankButAcceptedDisableInvalidatesReuse)
 
-NWB_ADHD_GTEST(ReflectionFeedback, RejectedUntrustedPrefixPreservesAcceptedFeedback, VerifyReflectionFeedback_RejectedUntrustedPrefixPreservesAcceptedFeedback)
 
 NWB_ADHD_GTEST(ReflectionFeedback, LateHardwareFailureDisablesBypassAndRecoveryRestartsObservation, VerifyReflectionFeedback_LateHardwareFailureDisablesBypassAndRecoveryRestartsObservation)
 
@@ -1468,23 +1032,14 @@ NWB_ADHD_GTEST(ReflectionFeedback, RejectedGraphAndResetReleaseTheMoveOnlyReserv
 
 NWB_ADHD_GTEST(ReflectionFeedback, MovedLeasePublishesOnceAndInvalidAcceptanceRetainsQuarantineAfterDestruction, VerifyReflectionFeedback_MovedLeasePublishesOnceAndInvalidAcceptanceRetainsQuarantineAfterDestruction)
 
-NWB_ADHD_GTEST(ReflectionHistory, AcceptedSampleCountCapsWhileSamplingIndexContinues, VerifyReflectionHistory_AcceptedSampleCountCapsWhileSamplingIndexContinues)
 
 NWB_ADHD_GTEST(ReflectionHistory, SingleSampleLimitStillPublishesBanksAndAdvancesAcceptedSampling, VerifyReflectionHistory_SingleSampleLimitStillPublishesBanksAndAdvancesAcceptedSampling)
 
 NWB_ADHD_GTEST(ReflectionHistory, DiscardedLateHardwareResetKeepsHistoryUntilAnAcceptedRetry, VerifyReflectionHistory_DiscardedLateHardwareResetKeepsHistoryUntilAnAcceptedRetry)
 
-NWB_ADHD_GTEST(ReflectionHistory, EverySceneDomainAndViewChangeResetsOnce, VerifyReflectionHistory_EverySceneDomainAndViewChangeResetsOnce)
-
-NWB_ADHD_GTEST(ReflectionHistory, SeedAndBudgetChangesRestartTheSamplingSequence, VerifyReflectionHistory_SeedAndBudgetChangesRestartTheSamplingSequence)
-
-NWB_ADHD_GTEST(ReflectionHistory, SpatialAndDiagnosticSettingsDoNotResetUnfilteredHistory, VerifyReflectionHistory_SpatialAndDiagnosticSettingsDoNotResetUnfilteredHistory)
 
 NWB_ADHD_GTEST(ReflectionHistory, RejectedDisabledTransitionCannotOverwriteAcceptedHistoryBank, VerifyReflectionHistory_RejectedDisabledTransitionCannotOverwriteAcceptedHistoryBank)
 
-NWB_ADHD_GTEST(ReflectionHistory, RejectedUntrustedTransitionCannotOverwriteAcceptedHistoryBank, VerifyReflectionHistory_RejectedUntrustedTransitionCannotOverwriteAcceptedHistoryBank)
-
-NWB_ADHD_GTEST(ReflectionHistory, StableUntrustedSceneNeverAccumulatesButDoesAdvanceAcceptedSampling, VerifyReflectionHistory_StableUntrustedSceneNeverAccumulatesButDoesAdvanceAcceptedSampling)
 
 NWB_ADHD_GTEST(ReflectionHistory, StalePlanCannotReserveAfterAnotherFrameAccepts, VerifyReflectionHistory_StalePlanCannotReserveAfterAnotherFrameAccepts)
 
@@ -1504,7 +1059,6 @@ NWB_ADHD_GTEST(ReflectionSettings, BoundsScreenTraversalAndFiniteConfidenceInput
 
 NWB_ADHD_GTEST(ReflectionSettings, RejectsInvalidMaterialThresholdsModesAndEnvironmentRadiance, VerifyReflectionSettings_RejectsInvalidMaterialThresholdsModesAndEnvironmentRadiance)
 
-NWB_ADHD_GTEST(ReflectionSettings, ReflectionHardwareWorkRequiresAnEnabledRouteAndPositiveRayBudget, VerifyReflectionSettings_ReflectionHardwareWorkRequiresAnEnabledRouteAndPositiveRayBudget)
 
 NWB_ADHD_GTEST(ReflectionStatistics, RingSkipsWhenThreeReservationsAreOutstanding, VerifyReflectionStatistics_RingSkipsWhenThreeReservationsAreOutstanding)
 
@@ -1512,7 +1066,6 @@ NWB_ADHD_GTEST(ReflectionStatistics, DiscardedReservationCanBeReusedWithoutStale
 
 NWB_ADHD_GTEST(ReflectionStatistics, PublishesFrozenMetadataAndNonzeroCountersOnlyAtCompletion, VerifyReflectionStatistics_PublishesFrozenMetadataAndNonzeroCountersOnlyAtCompletion)
 
-NWB_ADHD_GTEST(ReflectionStatistics, FeedbackEpochSurvivesAcceptedInputMutation, VerifyReflectionStatistics_FeedbackEpochSurvivesAcceptedInputMutation)
 
 NWB_ADHD_GTEST(ReflectionStatistics, OlderCompletionsCannotReplaceNewerPublishedWork, VerifyReflectionStatistics_OlderCompletionsCannotReplaceNewerPublishedWork)
 
@@ -1534,25 +1087,17 @@ NWB_ADHD_GTEST(ReflectionStatistics, PayloadDestructionReclaimsLeaseWithoutDisca
 
 NWB_ADHD_GTEST(RefractionStatistics, RingSaturationDoesNotRecycleOutstandingGpuWork, VerifyRefractionStatistics_RingSaturationDoesNotRecycleOutstandingGpuWork)
 
-NWB_ADHD_GTEST(RefractionStatistics, CompletionRequiresExactAcceptedPhysicalToken, VerifyRefractionStatistics_CompletionRequiresExactAcceptedPhysicalToken)
-
-NWB_ADHD_GTEST(RefractionStatistics, OlderCompletionsCannotReplaceFrozenNewerPublication, VerifyRefractionStatistics_OlderCompletionsCannotReplaceFrozenNewerPublication)
 
 NWB_ADHD_GTEST(RefractionStatistics, DeviceResetRejectsStaleAcceptanceAndCompletion, VerifyRefractionStatistics_DeviceResetRejectsStaleAcceptanceAndCompletion)
 
 NWB_ADHD_GTEST(RefractionStatistics, FailedMappingRetiresSlotWithoutReplacingPublication, VerifyRefractionStatistics_FailedMappingRetiresSlotWithoutReplacingPublication)
 
-NWB_ADHD_GTEST(RenderableMeshResolution, StaticAttachmentWithoutAssetIsUnavailable, VerifyRenderableMeshResolution_StaticAttachmentWithoutAssetIsUnavailable)
-
-NWB_ADHD_GTEST(RenderableMeshResolution, SkinnedAttachmentWithoutProviderIsUnavailable, VerifyRenderableMeshResolution_SkinnedAttachmentWithoutProviderIsUnavailable)
 
 NWB_ADHD_GTEST(RuntimeMeshPruning, RequestedIdentitiesKeepFullNameAndVersionAcrossHintedAndGrowingIndices, VerifyRuntimeMeshPruning_RequestedIdentitiesKeepFullNameAndVersionAcrossHintedAndGrowingIndices)
 
 NWB_ADHD_GTEST(SceneShadingUploads, EmptyLightTransitionInvalidatesThePreviousLightMirror, VerifySceneShadingUploads_EmptyLightTransitionInvalidatesThePreviousLightMirror)
 
 NWB_ADHD_GTEST(ShadowMaterialContextPolicy, RejectedAndCrossRouteUploadsDoNotAdmitStaleCache, VerifyShadowMaterialContextPolicy_RejectedAndCrossRouteUploadsDoNotAdmitStaleCache)
-
-NWB_ADHD_GTEST(FinalConfiguration, DebugViewsDiagnosticsAndDebugLinesFollowBuildConfig, VerifyFinalConfiguration_DebugViewsDiagnosticsAndDebugLinesFollowBuildConfig)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

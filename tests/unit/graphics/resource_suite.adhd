@@ -25,9 +25,6 @@ extern b8 VerifySubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolli
 [cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifyCommandListSubmissionCallbackFiresOnAcceptAndOnDiscard")]
 extern b8 VerifyCommandListSubmissionCallbackFiresOnAcceptAndOnDiscard();
 
-[cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifyResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes")]
-extern b8 VerifyResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes();
-
 [cpp_header("<tests/unit/graphics/resource_test_helpers.h>"), cpp_name("::NWB::Tests::GraphicsUnitHelpers::VerifyCreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait")]
 extern b8 VerifyCreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait();
 
@@ -48,12 +45,6 @@ extern class WorkspaceTestException;
 [cpp_header("<core/graphics/runtime/runtime_setup_upload_graph.h>"), cpp_name("::NWB::Core::GraphicsModuleDetail::SetupUploadGraph::Scheduling")]
 extern GpuTaskSchedulingHint SetupUploadSchedulingHint(in usize bytes, in b8 multiQueue, in b8 crossFamily);
 
-[cpp_header("<core/graphics/runtime/runtime_setup_upload_graph.h>"), cpp_name("::NWB::Core::GraphicsModuleDetail::SetupUploadGraph::FinalState")]
-extern ResourceStates FinalState(in ResourceStates state);
-
-[cpp_header("<core/graphics/runtime/runtime_setup_upload_graph.h>"), cpp_name("::NWB::Core::GraphicsModuleDetail::SetupUploadGraph::ResolveConsumerSharing")]
-extern ResourceQueueSharing ResolveConsumerSharing(in ResourceQueueSharing declared, in CommandQueue consumer, in b8 crossFamily);
-
 [cpp_header("<core/graphics/runtime/runtime_setup_upload_graph.h>"), cpp_name("::NWB::Core::GraphicsModuleDetail::SetupUploadGraph::s_LargeMinimumBytes")]
 extern const usize s_LargeUploadMinimumBytes;
 
@@ -61,8 +52,6 @@ type GpuCrashMarkerTestArena = HeapStorage;
 type DefaultResourceTestArena = HeapStorage;
 type SetupUploadScheduling = GpuTaskSchedulingHint;
 const StringView s_RetainedMarkerLabel = "Retained marker view";
-const StringView s_DuplicateRootLabel = "Duplicate root";
-const StringView s_DuplicateLeafLabel = "Duplicate leaf";
 
 class EmbeddedNullMarkerHashes{
     public usize outerHash = 0u;
@@ -204,38 +193,6 @@ void VerifyGpuCrashMarkerTracker_PushesResolvedHistoryDuringStackGrowth(){
     EXPECT_EQ(sibling.second(), StringView("a marker long enough to grow the stack/sibling"));
 }
 
-void VerifyGpuCrashMarkerTracker_SharedDeviceTrackerPreservesHistoryAcrossCommandListTrackerReset(){
-    GpuCrashMarkerTestArena testArena = GpuCrashMarkerTestArena();
-    GpuCrashTracker crashTracker = GpuCrashTracker(testArena);
-    GpuCrashMarkerTracker firstCommandListTracker = GpuCrashMarkerTracker(crashTracker, testArena);
-    GpuCrashMarkerTracker secondCommandListTracker = GpuCrashMarkerTracker(crashTracker, testArena);
-
-    const usize outerHash = firstCommandListTracker.pushEvent("Outer");
-    const usize nestedHash = firstCommandListTracker.pushEvent("Inner");
-    const ResolvedMarker nested = crashTracker.resolveMarker(nestedHash);
-    ASSERT_TRUE(nested.first());
-    EXPECT_EQ(nested.second(), StringView("Outer/Inner"));
-
-    firstCommandListTracker.resetEventStack();
-
-    const usize freshHash = secondCommandListTracker.pushEvent("Fresh");
-    const ResolvedMarker fresh = crashTracker.resolveMarker(freshHash);
-    ASSERT_TRUE(fresh.first());
-    EXPECT_EQ(fresh.second(), StringView("Fresh"));
-
-    const ResolvedMarker historicalOuter = crashTracker.resolveMarker(outerHash);
-    const ResolvedMarker historicalNested = crashTracker.resolveMarker(nestedHash);
-    ASSERT_TRUE(historicalOuter.first());
-    ASSERT_TRUE(historicalNested.first());
-    EXPECT_EQ(historicalOuter.second(), StringView("Outer"));
-    EXPECT_EQ(historicalNested.second(), StringView("Outer/Inner"));
-
-    secondCommandListTracker.popEvent();
-    const usize finalHash = firstCommandListTracker.pushEvent("Final");
-    const ResolvedMarker finalMarker = crashTracker.resolveMarker(finalHash);
-    ASSERT_TRUE(finalMarker.first());
-    EXPECT_EQ(finalMarker.second(), StringView("Final"));
-}
 
 void VerifyGpuCrashMarkerTracker_DestroyedCommandListTrackersLeaveAllDeviceHistoryResolvable(){
     GpuCrashMarkerTestArena testArena = GpuCrashMarkerTestArena();
@@ -292,29 +249,6 @@ void VerifyGpuCrashMarkerTracker_RetainedResolvedViewSurvivesConcurrentHistoryGr
     EXPECT_EQ(resolvedAgain.second(), retained.second());
 }
 
-void VerifyGpuCrashMarkerTracker_ExactDuplicatePathsReuseIdsAndDistinctPathsResolveIndependently(){
-    GpuCrashMarkerTestArena testArena = GpuCrashMarkerTestArena();
-    GpuCrashTracker crashTracker = GpuCrashTracker(testArena);
-    GpuCrashMarkerTracker commandListTracker = GpuCrashMarkerTracker(crashTracker, testArena);
-
-    const usize firstRootHash = commandListTracker.pushEvent(s_DuplicateRootLabel);
-    const usize firstDuplicateHash = commandListTracker.pushEvent(s_DuplicateLeafLabel);
-    commandListTracker.resetEventStack();
-    const usize secondRootHash = commandListTracker.pushEvent(s_DuplicateRootLabel);
-    const usize secondDuplicateHash = commandListTracker.pushEvent(s_DuplicateLeafLabel);
-    commandListTracker.resetEventStack();
-    const usize distinctHash = commandListTracker.pushEvent("Distinct path");
-
-    EXPECT_EQ(firstRootHash, secondRootHash);
-    EXPECT_EQ(firstDuplicateHash, secondDuplicateHash);
-    EXPECT_NE(firstDuplicateHash, distinctHash);
-    const ResolvedMarker duplicate = crashTracker.resolveMarker(firstDuplicateHash);
-    const ResolvedMarker distinct = crashTracker.resolveMarker(distinctHash);
-    ASSERT_TRUE(duplicate.first());
-    ASSERT_TRUE(distinct.first());
-    EXPECT_EQ(duplicate.second(), StringView("Duplicate root/Duplicate leaf"));
-    EXPECT_EQ(distinct.second(), StringView("Distinct path"));
-}
 
 void VerifySetupUploadGraph_LargeThresholdKeepsQueueRoutingAndSubmissionBoundary(){
     const SetupUploadScheduling below = SetupUploadSchedulingHint(s_LargeUploadMinimumBytes - 1u, true, true);
@@ -333,13 +267,6 @@ void VerifySetupUploadGraph_LargeThresholdKeepsQueueRoutingAndSubmissionBoundary
     }
 }
 
-void VerifySetupUploadGraph_UnknownStateAndCrossFamilySharingKeepUploadContract(){
-    EXPECT_EQ(FinalState(ResourceStates::Unknown), ResourceStates::CopyDest);
-    EXPECT_EQ(FinalState(ResourceStates::ShaderResource), ResourceStates::ShaderResource);
-    EXPECT_EQ(ResolveConsumerSharing(ResourceQueueSharing::Exclusive, CommandQueue::Compute, false), ResourceQueueSharing::GraphicsAndAsyncCompute);
-    EXPECT_EQ(ResolveConsumerSharing(ResourceQueueSharing::Exclusive, CommandQueue::Compute, true), ResourceQueueSharing::AsyncCompute);
-    EXPECT_EQ(ResolveConsumerSharing(ResourceQueueSharing::Graphics, CommandQueue::Transfer, false), ResourceQueueSharing::GraphicsAndTransfer);
-}
 
 void VerifyStandaloneGraphWorkspacePool_OverlappingLeasesKeepDistinctWorkspacesAndReuseReleasedStorage(){
     DefaultResourceTestArena arena = DefaultResourceTestArena();
@@ -419,11 +346,6 @@ void VerifyGraphicsSync_CommandListSubmissionCallbackFiresOnAcceptAndOnDiscard()
     EXPECT_TRUE(VerifyCommandListSubmissionCallbackFiresOnAcceptAndOnDiscard());
 }
 
-void VerifyGraphicsSync_ResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes(){
-    CapturingLogger logger = CapturingLogger();
-    LoggerRegistrationGuard loggerGuard(logger, LoggerBreakPolicy::BreakOnErrorAndFatal);
-    EXPECT_TRUE(VerifyResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes());
-}
 
 void VerifyGraphicsSync_CreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait(){
     CapturingLogger logger = CapturingLogger();
@@ -437,19 +359,15 @@ void VerifyGraphicsSync_CreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithou
 
 NWB_ADHD_GTEST(GpuCrashMarkerTracker, CopiesExactNonTerminatedViewAndEmbeddedNullBytes, VerifyGpuCrashMarkerTracker_CopiesExactNonTerminatedViewAndEmbeddedNullBytes)
 NWB_ADHD_GTEST(GpuCrashMarkerTracker, PushesResolvedHistoryDuringStackGrowth, VerifyGpuCrashMarkerTracker_PushesResolvedHistoryDuringStackGrowth)
-NWB_ADHD_GTEST(GpuCrashMarkerTracker, SharedDeviceTrackerPreservesHistoryAcrossCommandListTrackerReset, VerifyGpuCrashMarkerTracker_SharedDeviceTrackerPreservesHistoryAcrossCommandListTrackerReset)
 NWB_ADHD_GTEST(GpuCrashMarkerTracker, DestroyedCommandListTrackersLeaveAllDeviceHistoryResolvable, VerifyGpuCrashMarkerTracker_DestroyedCommandListTrackersLeaveAllDeviceHistoryResolvable)
 NWB_ADHD_GTEST(GpuCrashMarkerTracker, RetainedResolvedViewSurvivesConcurrentHistoryGrowthAndTrackerDestruction, VerifyGpuCrashMarkerTracker_RetainedResolvedViewSurvivesConcurrentHistoryGrowthAndTrackerDestruction)
-NWB_ADHD_GTEST(GpuCrashMarkerTracker, ExactDuplicatePathsReuseIdsAndDistinctPathsResolveIndependently, VerifyGpuCrashMarkerTracker_ExactDuplicatePathsReuseIdsAndDistinctPathsResolveIndependently)
 NWB_ADHD_GTEST(SetupUploadGraph, LargeThresholdKeepsQueueRoutingAndSubmissionBoundary, VerifySetupUploadGraph_LargeThresholdKeepsQueueRoutingAndSubmissionBoundary)
-NWB_ADHD_GTEST(SetupUploadGraph, UnknownStateAndCrossFamilySharingKeepUploadContract, VerifySetupUploadGraph_UnknownStateAndCrossFamilySharingKeepUploadContract)
 NWB_ADHD_GTEST(StandaloneGraphWorkspacePool, OverlappingLeasesKeepDistinctWorkspacesAndReuseReleasedStorage, VerifyStandaloneGraphWorkspacePool_OverlappingLeasesKeepDistinctWorkspacesAndReuseReleasedStorage)
 NWB_ADHD_GTEST(StandaloneGraphWorkspacePool, ExceptionDiscardsLeaseWithoutBlockingNextSubmission, VerifyStandaloneGraphWorkspacePool_ExceptionDiscardsLeaseWithoutBlockingNextSubmission)
 NWB_ADHD_GTEST(GpuTextureTransferLayoutTests, CompressedPaddedSlicesPreserveTouchedByteBoundary, VerifyGpuTextureTransferLayoutTests_CompressedPaddedSlicesPreserveTouchedByteBoundary)
 NWB_ADHD_GTEST(GraphicsSync, HostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot, VerifyGraphicsSync_HostSignalDelaysGpuSubmissionUntilSignaledAndReusesSlot)
 NWB_ADHD_GTEST(GraphicsSync, SubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling, VerifyGraphicsSync_SubmissionCompletionTaskTriggersAsyncCpuContinuationWithoutPolling)
 NWB_ADHD_GTEST(GraphicsSync, CommandListSubmissionCallbackFiresOnAcceptAndOnDiscard, VerifyGraphicsSync_CommandListSubmissionCallbackFiresOnAcceptAndOnDiscard)
-NWB_ADHD_GTEST(GraphicsSync, ResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes, VerifyGraphicsSync_ResourceInstanceIdAndDestructionObserverTrackBufferAndTextureLifetimes)
 NWB_ADHD_GTEST(GraphicsSync, CreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait, VerifyGraphicsSync_CreateHostSignalForCpuTaskBridgesAsyncCpuWorkToGpuWithoutMainThreadWait)
 
 

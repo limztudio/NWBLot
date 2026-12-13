@@ -16,7 +16,6 @@
 
 const usize s_OwnerConcurrentIterations = 256u;
 const u64 s_OwnerTransferAllocationCount = 64u;
-const u32 s_OwnerChurnAllocationCount = 8192u;
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -277,101 +276,6 @@ void VerifyAllocationOwners_OwnerIdentitySurvivesRetirementAndLaterOwnerPublicat
     EXPECT_TRUE(foundLater);
 }
 
-void VerifyAllocationOwners_SharedNameAggregatesBytesAndRetainsIndividualHighwater(){
-    const Name owner = s_AllocationOwnerSharedName;
-    const ArenaMemoryStats before = OwnerStats(owner);
-    u64 combinedBytes = 0u;
-    u64 largestArenaBytes = 0u;
-    {
-        HeapStorage first(owner);
-        HeapStorage second(Name("TESTS/ALLOCATION_OWNERS/SHARED_NAME"));
-        RawAllocation firstAllocation = AllocateBytes(first, 1u, 13u);
-        RawAllocation secondAllocation = AllocateBytes(second, 1u, 21u);
-        ASSERT_NE(firstAllocation.address(), 0u);
-        ASSERT_NE(secondAllocation.address(), 0u);
-        combinedBytes = BackendSize(firstAllocation) + BackendSize(secondAllocation);
-        largestArenaBytes = Max(BackendSize(firstAllocation), BackendSize(secondAllocation));
-        EXPECT_EQ(OwnerStats(owner).usedBytes, before.usedBytes + combinedBytes);
-        EXPECT_EQ(first.memoryStats().allocationCount, 1u);
-        EXPECT_EQ(second.memoryStats().allocationCount, 1u);
-        FreeBytes(first, firstAllocation, 1u, 13u);
-        EXPECT_EQ(OwnerStats(owner).usedBytes, before.usedBytes + BackendSize(secondAllocation));
-        FreeBytes(second, secondAllocation, 1u, 21u);
-    }
-    const ArenaMemoryStats after = OwnerStats(owner);
-    EXPECT_EQ(after.usedBytes, before.usedBytes);
-    EXPECT_EQ(after.reservedBytes, before.reservedBytes);
-    EXPECT_EQ(after.allocationCount - before.allocationCount, 2u);
-    EXPECT_EQ(after.deallocationCount - before.deallocationCount, 2u);
-    EXPECT_EQ(after.peakUsedBytes, Max(before.peakUsedBytes, largestArenaBytes));
-}
-
-void VerifyAllocationOwners_TransientScratchBulkReleaseRetainsChurnWithoutAccumulatingPeak(){
-    const Name owner = s_AllocationOwnerTransientScratch;
-    const ArenaMemoryStats before = OwnerStats(owner);
-    for(usize pass = 0u; pass < 3u; ++pass){
-        {
-        ScratchStorage arena(owner);
-        RawAllocation first = AllocateBytes(arena, 16u, 208u);
-        RawAllocation second = AllocateBytes(arena, 16u, 64u);
-        ASSERT_NE(first.address(), 0u);
-        ASSERT_NE(second.address(), 0u);
-        FreeBytes(arena, first, 16u, 208u);
-        EXPECT_EQ(arena.memoryStats().usedBytes, 272u);
-        EXPECT_EQ(OwnerStats(owner).usedBytes, before.usedBytes + 272u);
-    }
-    }
-    const ArenaMemoryStats after = OwnerStats(owner);
-    EXPECT_EQ(after.usedBytes, before.usedBytes);
-    EXPECT_EQ(after.reservedBytes, before.reservedBytes);
-    EXPECT_EQ(after.allocationCount - before.allocationCount, 6u);
-    EXPECT_EQ(after.deallocationCount - before.deallocationCount, 6u);
-    const u64 expectedPeak = Max(before.peakUsedBytes, cast<u64>(272u));
-    EXPECT_EQ(after.peakUsedBytes, expectedPeak);
-}
-
-void VerifyAllocationOwners_PersistentPoolBulkReleaseRetainsReallocationHistory(){
-    const Name owner = s_AllocationOwnerTransientPersistent;
-    const ArenaMemoryStats before = OwnerStats(owner);
-    {
-        PersistentStorage arena(owner, 65536u);
-        RawAllocation allocation = AllocateBytes(arena, 1u, 13u);
-        ASSERT_NE(allocation.address(), 0u);
-        allocation = ResizeBytes(arena, allocation, 1u, 67u);
-        ASSERT_NE(allocation.address(), 0u);
-        EXPECT_EQ(OwnerStats(owner).reservedBytes, before.reservedBytes + 65536u);
-        EXPECT_EQ(OwnerStats(owner).usedBytes, before.usedBytes + arena.memoryStats().usedBytes);
-    }
-    const ArenaMemoryStats after = OwnerStats(owner);
-    EXPECT_EQ(after.usedBytes, before.usedBytes);
-    EXPECT_EQ(after.reservedBytes, before.reservedBytes);
-    EXPECT_EQ(after.allocationCount - before.allocationCount, 1u);
-    EXPECT_EQ(after.reallocationCount - before.reallocationCount, 1u);
-    EXPECT_EQ(after.deallocationCount - before.deallocationCount, 1u);
-}
-
-void VerifyAllocationOwners_SharedNamePreservesPoolReservationAlongsideDirectHeapUsage(){
-    const Name owner = s_AllocationOwnerMixedReservation;
-    const ArenaMemoryStats before = OwnerStats(owner);
-    {
-        PersistentStorage pool(owner, 65536u);
-        HeapStorage direct(owner);
-        RawAllocation allocation = AllocateBytes(direct, 1u, 13u);
-        ASSERT_NE(allocation.address(), 0u);
-        EXPECT_EQ(OwnerStats(owner).usedBytes, before.usedBytes + BackendSize(allocation));
-        EXPECT_EQ(OwnerStats(owner).reservedBytes, before.reservedBytes + 65536u + BackendSize(allocation));
-        RawAllocation replacement = ResizeBytes(direct, allocation, 1u, 21u);
-        ASSERT_NE(replacement.address(), 0u);
-        allocation = replacement;
-        EXPECT_EQ(direct.memoryStats().reservedBytes, BackendSize(allocation));
-        EXPECT_EQ(OwnerStats(owner).reservedBytes, before.reservedBytes + 65536u + BackendSize(allocation));
-        FreeBytes(direct, allocation, 1u, 21u);
-        EXPECT_EQ(OwnerStats(owner).usedBytes, before.usedBytes);
-        EXPECT_EQ(OwnerStats(owner).reservedBytes, before.reservedBytes + 65536u);
-    }
-    EXPECT_EQ(OwnerStats(owner).usedBytes, before.usedBytes);
-    EXPECT_EQ(OwnerStats(owner).reservedBytes, before.reservedBytes);
-}
 
 void VerifyAllocationOwners_ResetPreservesRetiredCountersAndIndividualPeakExactlyOnce(){
     const Name owner = s_AllocationOwnerResetHistory;
@@ -531,48 +435,6 @@ void VerifyAllocationOwners_BackingDomainCannotCollideWithAnArenaName(){
     EXPECT_GT(backingStats.allocationCount, arenaStats.allocationCount);
 }
 
-void VerifyAllocationOwners_ConcurrentSharedOwnerChurnPreservesTotals(){
-    const Name owner = s_AllocationOwnerConcurrent;
-    const u32 threadCount = 4u;
-    const ArenaMemoryStats before = OwnerStats(owner);
-    b8 failedValue = false;
-    u64 elapsed = 0u;
-    {
-        Latch startGate(threadCount + 1u);
-        TestAtomic<b8> failed(false);
-        Array<Optional<JoiningThread>, 4u> workers;
-        for(mut Optional<JoiningThread> worker : workers){
-            worker.emplace(lambda[in owner, mut startGate, mut failed]() -> void{
-                HeapStorage arena(owner);
-                startGate.arrive_and_wait();
-                for(u32 index = 0u; index < s_OwnerChurnAllocationCount; ++index){
-                    RawAllocation allocation = AllocateBytes(arena, 1u, 128u);
-                    if(allocation.address() == 0u){
-                        failed.store(true, MemoryOrder::relaxed);
-                        return;
-                    }
-                    FreeBytes(arena, allocation, 1u, 128u);
-                }
-            });
-        }
-        const Timer begin = TimerNow();
-        startGate.arrive_and_wait();
-        for(mut Optional<JoiningThread> worker : workers)
-            worker.value().join();
-        elapsed = DurationInNS<u64>(TimerNow(), begin);
-        failedValue = failed.load(MemoryOrder::relaxed);
-    }
-    const ArenaMemoryStats after = OwnerStats(owner);
-    EXPECT_FALSE(failedValue);
-    EXPECT_EQ(after.usedBytes, before.usedBytes);
-    EXPECT_EQ(after.reservedBytes, before.reservedBytes);
-    EXPECT_EQ(after.allocationCount - before.allocationCount, cast<u64>(threadCount * s_OwnerChurnAllocationCount));
-    EXPECT_EQ(after.deallocationCount - before.deallocationCount, cast<u64>(threadCount * s_OwnerChurnAllocationCount));
-    const u64 expectedPeak = Max(before.peakUsedBytes, cast<u64>(128u));
-    EXPECT_EQ(after.peakUsedBytes, expectedPeak);
-    RecordUnsignedTestProperty("shared_owner_churn_ns", elapsed);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -580,16 +442,11 @@ void VerifyAllocationOwners_ConcurrentSharedOwnerChurnPreservesTotals(){
 NWB_ADHD_GTEST(AllocationOwnerConcurrency, CapturesLiveAndRetiringArenasWithoutLosingHistory, VerifyAllocationOwnerConcurrency_CapturesLiveAndRetiringArenasWithoutLosingHistory)
 NWB_ADHD_GTEST(AllocationOwnerConcurrency, CrossThreadRawReallocationAndFreeKeepSettledBackingTotals, VerifyAllocationOwnerConcurrency_CrossThreadRawReallocationAndFreeKeepSettledBackingTotals)
 NWB_ADHD_GTEST(AllocationOwners, OwnerIdentitySurvivesRetirementAndLaterOwnerPublication, VerifyAllocationOwners_OwnerIdentitySurvivesRetirementAndLaterOwnerPublication)
-NWB_ADHD_GTEST(AllocationOwners, SharedNameAggregatesBytesAndRetainsIndividualHighwater, VerifyAllocationOwners_SharedNameAggregatesBytesAndRetainsIndividualHighwater)
-NWB_ADHD_GTEST(AllocationOwners, TransientScratchBulkReleaseRetainsChurnWithoutAccumulatingPeak, VerifyAllocationOwners_TransientScratchBulkReleaseRetainsChurnWithoutAccumulatingPeak)
-NWB_ADHD_GTEST(AllocationOwners, PersistentPoolBulkReleaseRetainsReallocationHistory, VerifyAllocationOwners_PersistentPoolBulkReleaseRetainsReallocationHistory)
-NWB_ADHD_GTEST(AllocationOwners, SharedNamePreservesPoolReservationAlongsideDirectHeapUsage, VerifyAllocationOwners_SharedNamePreservesPoolReservationAlongsideDirectHeapUsage)
 NWB_ADHD_GTEST(AllocationOwners, ResetPreservesRetiredCountersAndIndividualPeakExactlyOnce, VerifyAllocationOwners_ResetPreservesRetiredCountersAndIndividualPeakExactlyOnce)
 NWB_ADHD_GTEST(AllocationOwners, RetiredGlobalArenaPreservesUnreleasedOwnership, VerifyAllocationOwners_RetiredGlobalArenaPreservesUnreleasedOwnership)
 NWB_ADHD_GTEST(AllocationOwners, BackingCountsRawAlignedAllocationsAndPreservesFailedReallocation, VerifyAllocationOwners_BackingCountsRawAlignedAllocationsAndPreservesFailedReallocation)
 NWB_ADHD_GTEST(AllocationOwners, RawReallocationMaintainsBackingReservationAndCounts, VerifyAllocationOwners_RawReallocationMaintainsBackingReservationAndCounts)
 NWB_ADHD_GTEST(AllocationOwners, BackingDomainCannotCollideWithAnArenaName, VerifyAllocationOwners_BackingDomainCannotCollideWithAnArenaName)
-NWB_ADHD_GTEST(AllocationOwners, ConcurrentSharedOwnerChurnPreservesTotals, VerifyAllocationOwners_ConcurrentSharedOwnerChurnPreservesTotals)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

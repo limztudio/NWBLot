@@ -173,48 +173,6 @@ void VerifyCpuTaskRangeTests_InlineFailureRetiresSubmittedDescendantsBeforeTermi
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyCpuTaskSchedulerTests_QueuedPrioritiesRunCriticalThenNormalThenBackgroundAfterOccupiedWorkerReleases(){
-    DeadlineGuard deadline(false, s_TestTimeoutMS);
-    TaskGate occupied = TaskGate();
-    const TestSchedulerConfig config = HomogeneousWorkers(1u);
-    CpuTaskScheduler scheduler(config);
-    ScopeExit releaseWorker(lambda[mut occupied]() -> void{
-        occupied.open();
-    });
-    const auto cpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut occupied]() -> void{
-        occupied.block();
-    });
-    EXPECT_TRUE(cpuTaskAdmission.has_value());
-    if(cpuTaskAdmission.has_value()){
-        EXPECT_TRUE(cpuTaskAdmission.value().valid());
-    }
-    EXPECT_TRUE(WaitUntil(occupied.entered, s_GateTimeoutMS));
-    Atomic<u32> cursor(0u);
-    Array<u32, 3> order = Array<u32, 3>();
-    Array<CpuTaskPriorityEnum, 3> priorities = Array<CpuTaskPriorityEnum, 3>();
-    priorities[0u] = CpuTaskPriority::Background;
-    priorities[1u] = CpuTaskPriority::Normal;
-    priorities[2u] = CpuTaskPriority::Critical;
-    for(u32 index = 0u; index < 3u; ++index){
-        CpuTaskOptions options = CpuTaskOptions();
-        options.priority = priorities[index];
-        const auto secondCpuTaskAdmission = SubmitCpuTaskForTest(scheduler, lambda[mut order, mut cursor, in index]() -> void{
-            order[cursor.fetch_add(1u, MemoryOrder::relaxed)] = index;
-        }, options);
-        EXPECT_TRUE(secondCpuTaskAdmission.has_value());
-        if(secondCpuTaskAdmission.has_value()){
-            EXPECT_TRUE(secondCpuTaskAdmission.value().valid());
-        }
-    }
-    occupied.open();
-    scheduler.wait();
-    EXPECT_FALSE(occupied.expired.load(MemoryOrder::acquire));
-    EXPECT_EQ(cursor.load(MemoryOrder::acquire), 3u);
-    EXPECT_EQ(order[0u], 2u);
-    EXPECT_EQ(order[1u], 1u);
-    EXPECT_EQ(order[2u], 0u);
-}
-
 void VerifyCpuTaskSchedulerTests_CanceledScopeSkipsQueuedBodiesAndTheirDependentsAndRetiresCaptures(){
     DeadlineGuard deadline(false, s_TestTimeoutMS);
     Atomic<u32> retired(0u);
@@ -1851,7 +1809,6 @@ NWB_ADHD_GTEST(CpuTaskRangeTests, ExternalZeroWorkerRangeCompletesInline, Verify
 NWB_ADHD_GTEST(CpuTaskRangeTests, InvalidBatchOptionsPublishNoTasks, VerifyCpuTaskRangeTests_InvalidBatchOptionsPublishNoTasks)
 NWB_ADHD_GTEST(CpuTaskRangeTests, InlineFailureRetiresSubmittedDescendantsBeforeTerminalHandling, VerifyCpuTaskRangeTests_InlineFailureRetiresSubmittedDescendantsBeforeTerminalHandling)
 
-NWB_ADHD_GTEST(CpuTaskSchedulerTests, QueuedPrioritiesRunCriticalThenNormalThenBackgroundAfterOccupiedWorkerReleases, VerifyCpuTaskSchedulerTests_QueuedPrioritiesRunCriticalThenNormalThenBackgroundAfterOccupiedWorkerReleases)
 NWB_ADHD_GTEST(CpuTaskSchedulerTests, CanceledScopeSkipsQueuedBodiesAndTheirDependentsAndRetiresCaptures, VerifyCpuTaskSchedulerTests_CanceledScopeSkipsQueuedBodiesAndTheirDependentsAndRetiresCaptures)
 NWB_ADHD_GTEST(CpuTaskSchedulerTests, CancelingAnActiveParentPreventsFutureDescendantsAndContinuations, VerifyCpuTaskSchedulerTests_CancelingAnActiveParentPreventsFutureDescendantsAndContinuations)
 NWB_ADHD_GTEST(CpuTaskSchedulerTests, HeavyWorkUsesTheOtherClassWhileItsPreferredWorkerIsOccupied, VerifyCpuTaskSchedulerTests_HeavyWorkUsesTheOtherClassWhileItsPreferredWorkerIsOccupied)

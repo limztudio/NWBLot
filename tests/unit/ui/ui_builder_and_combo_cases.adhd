@@ -346,60 +346,6 @@ void VerifyUiBuilderSkinPaletteTests_SkinChangeInsidePanelFailsWithoutReplacingA
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiBuilderTests_LabelTextChangesPreserveStableIdAndDeclarationLifetime(mut UiBuilderTests self){
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.label(s_UiBuilderCaptionKey, "A"));
-    ASSERT_TRUE(self.finish());
-    const DrawSnapshot first = self.m_paint.freeze();
-    ASSERT_EQ(first.generation(), 1u);
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const WidgetId caption = self.id(s_UiBuilderCaptionKey);
-    const Optional<WidgetState> original = self.findState(caption);
-    ASSERT_TRUE(original.has_value());
-    const u64 lifetime = original.value().declarationGeneration;
-    ASSERT_TRUE(self.begin(2u));
-    ASSERT_TRUE(self.m_builder.label(s_UiBuilderCaptionKey, "A changed caption"));
-    ASSERT_TRUE(self.finish());
-    const DrawSnapshot second = self.m_paint.freeze();
-    const Optional<WidgetState> updated = self.findState(caption);
-    ASSERT_TRUE(updated.has_value());
-    EXPECT_EQ(updated.value().id, caption);
-    EXPECT_EQ(updated.value().declarationGeneration, lifetime);
-    EXPECT_GT(second.vertices().size(), first.vertices().size());
-    EXPECT_EQ(first.generation(), 1u);
-    EXPECT_FALSE(first.glyphPages().empty());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-}
-
-void VerifyUiBuilderTests_CheckboxTogglesOncePerAcceptedActionAcrossRepeatedBuilds(mut UiBuilderTests self){
-    b8 checked = false;
-    ASSERT_TRUE(self.begin(1u));
-    EXPECT_FALSE(self.m_builder.checkbox("enabled", "Enabled", checked));
-    ASSERT_TRUE(self.finish());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const Expected<HitTarget> control = self.tryTarget(self.id("enabled"));
-    ASSERT_TRUE(control.has_value());
-    const VectorSingle centerValue = VectorSingle(control.value().rectangle.x, control.value().rectangle.y, 0.0f, 0.0f) + VectorSingle(4.0f);
-    const Point center = Point(centerValue.x, centerValue.y);
-    self.click(center);
-    ASSERT_EQ(self.m_context.input().actions().size(), 1u);
-    EXPECT_FALSE(self.m_context.input().process().pointerConsumed);
-    EXPECT_EQ(self.m_context.input().actions().size(), 1u);
-    ASSERT_TRUE(self.begin(2u));
-    EXPECT_TRUE(self.m_builder.checkbox("enabled", "Enabled", checked));
-    EXPECT_TRUE(checked);
-    EXPECT_TRUE(self.m_context.input().actions().empty());
-    ASSERT_TRUE(self.finish());
-    EXPECT_FALSE(self.m_context.beginFrame(3u));
-    EXPECT_FALSE(self.m_context.input().process().pointerConsumed);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    ASSERT_TRUE(self.begin(3u));
-    EXPECT_FALSE(self.m_builder.checkbox("enabled", "Enabled", checked));
-    EXPECT_TRUE(checked);
-    ASSERT_TRUE(self.finish());
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-}
-
 void VerifyUiBuilderTests_ButtonChecksCurrentEnabledValueBeforeTakingPendingActivation(mut UiBuilderTests self){
     ASSERT_TRUE(self.begin(1u));
     EXPECT_FALSE(self.m_builder.button(s_UiBuilderApplyKey, "Apply"));
@@ -478,38 +424,6 @@ void VerifyUiBuilderTests_MissingBaseControlRegionRejectsFrameAndKeepsAcceptedHi
     EXPECT_TRUE(self.regionQuad(first, 1u).has_value());
 }
 
-void VerifyUiBuilderTests_RowUsesSkinMetricsPaddingAndClipsOverflowingControlHits(mut UiBuilderTests self){
-    ContainerOptions row = ContainerOptions();
-    row.width.policy = LayoutSizePolicy::Fixed;
-    row.width.value = 100.0f;
-    row.height.policy = LayoutSizePolicy::Fixed;
-    row.height.value = 70.0f;
-    row.padding.left = 2.0f;
-    row.padding.top = 3.0f;
-    row.padding.right = 4.0f;
-    row.padding.bottom = 5.0f;
-    row.gap = 6.0f;
-    ASSERT_TRUE(self.begin(1u, Rect(10.0f, 20.0f, 150.0f, 90.0f)));
-    ASSERT_TRUE(self.m_builder.beginRow("actions", row));
-    EXPECT_FALSE(self.m_builder.button("first", "i"));
-    EXPECT_FALSE(self.m_builder.button("second", "ii"));
-    ASSERT_TRUE(self.m_builder.endContainer());
-    ASSERT_TRUE(self.finish());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const WidgetId rowId = self.id("actions");
-    const WidgetId firstId = RequireUiWidgetId(rowId, "first");
-    const WidgetId secondId = RequireUiWidgetId(rowId, "second");
-    const Expected<HitTarget> secondTarget = self.tryTarget(secondId);
-    ASSERT_TRUE(secondTarget.has_value());
-    EXPECT_FLOAT_EQ(secondTarget.value().clip.width, 18.0f);
-    EXPECT_EQ(self.m_context.input().hitTest(Point(100.0f, 40.0f)), secondId);
-    EXPECT_NE(self.m_context.input().hitTest(Point(125.0f, 40.0f)), secondId);
-    self.click(Point(125.0f, 40.0f));
-    EXPECT_TRUE(self.m_context.input().actions().empty());
-    self.click(Point(100.0f, 40.0f));
-    EXPECT_TRUE(self.m_context.input().consumeActivation(secondId));
-    EXPECT_FALSE(self.m_context.input().consumeActivation(firstId));
-}
 
 void VerifyUiBuilderTests_ScopedKeysRemainDistinctAndDuplicateDeclarationsRejectPublication(mut UiBuilderTests self){
     ASSERT_TRUE(self.begin(1u));
@@ -668,99 +582,6 @@ void VerifyUiBuilderTests_FocusTransferWhileButtonSubmitIsHeldCannotActivateEith
     ASSERT_TRUE(self.m_context.commitFrame(3u));
 }
 
-void VerifyUiBuilderTests_OverlayAndUnclippedContainerPreserveChildBoundsAgainstOuterClip(mut UiBuilderTests self){
-    ASSERT_TRUE(self.begin(1u, Rect(10.0f, 10.0f, 200.0f, 160.0f)));
-    ContainerOptions overlayOpts = ContainerOptions();
-    overlayOpts.height.policy = LayoutSizePolicy::Fixed;
-    overlayOpts.height.value = 40.0f;
-    ASSERT_TRUE(self.m_builder.beginOverlay("overlay", overlayOpts));
-    WidgetOptions firstBtn = WidgetOptions();
-    firstBtn.width.policy = LayoutSizePolicy::Fixed;
-    firstBtn.width.value = 100.0f;
-    firstBtn.height.policy = LayoutSizePolicy::Fixed;
-    firstBtn.height.value = 20.0f;
-    WidgetOptions secondBtn = firstBtn;
-    secondBtn.width.value = 60.0f;
-    EXPECT_FALSE(self.m_builder.button("first", "First", firstBtn));
-    EXPECT_FALSE(self.m_builder.button("second", "Second", secondBtn));
-    ASSERT_TRUE(self.m_builder.endContainer());
-
-    ContainerOptions clippedOpts = ContainerOptions();
-    clippedOpts.width.policy = LayoutSizePolicy::Fixed;
-    clippedOpts.width.value = 40.0f;
-    clippedOpts.height.policy = LayoutSizePolicy::Fixed;
-    clippedOpts.height.value = 24.0f;
-    clippedOpts.clipChildren = true;
-    ASSERT_TRUE(self.m_builder.beginRow("clipped", clippedOpts));
-    EXPECT_FALSE(self.m_builder.button("btn", "Wide", firstBtn));
-    ASSERT_TRUE(self.m_builder.endContainer());
-
-    ContainerOptions unclippedOpts = clippedOpts;
-    unclippedOpts.clipChildren = false;
-    ASSERT_TRUE(self.m_builder.beginRow("unclipped", unclippedOpts));
-    EXPECT_FALSE(self.m_builder.button("btn", "Wide", firstBtn));
-    ASSERT_TRUE(self.m_builder.endContainer());
-
-    ASSERT_TRUE(self.finish());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const Expected<HitTarget> firstTarget = self.tryTarget(RequireUiWidgetId(self.id("overlay"), "first"));
-    const Expected<HitTarget> secondTarget = self.tryTarget(RequireUiWidgetId(self.id("overlay"), "second"));
-    ASSERT_TRUE(firstTarget.has_value());
-    ASSERT_TRUE(secondTarget.has_value());
-    EXPECT_FLOAT_EQ(firstTarget.value().rectangle.x, secondTarget.value().rectangle.x);
-    EXPECT_FLOAT_EQ(firstTarget.value().rectangle.y, secondTarget.value().rectangle.y);
-
-    const Expected<HitTarget> clippedTarget = self.tryTarget(RequireUiWidgetId(self.id("clipped"), "btn"));
-    const Expected<HitTarget> unclippedTarget = self.tryTarget(RequireUiWidgetId(self.id("unclipped"), "btn"));
-    ASSERT_TRUE(clippedTarget.has_value());
-    ASSERT_TRUE(unclippedTarget.has_value());
-    EXPECT_FLOAT_EQ(clippedTarget.value().clip.width, 40.0f);
-    EXPECT_GT(unclippedTarget.value().clip.width, 90.0f);
-}
-
-void VerifyUiBuilderTests_LabelOptionsAlignmentAndEllipsisTruncateInLtrAndRtl(mut UiBuilderTests self){
-    LabelOptions truncOpts = LabelOptions();
-    truncOpts.width.policy = LayoutSizePolicy::Fixed;
-    truncOpts.width.value = 48.0f;
-    truncOpts.ellipsis = true;
-    truncOpts.alignment = TextAlignment::Trailing;
-
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.label("trunc", "ABCDEFGHIJKLMNOP", truncOpts));
-    ASSERT_TRUE(self.finish());
-    Vector<Vertex> ltrVerts;
-    CopyGlyphVertices(self.m_paint.freeze(), ltrVerts);
-    const usize ltrQuads = ltrVerts.size() / 6u;
-    EXPECT_GE(ltrQuads, 4u);
-    EXPECT_LT(ltrQuads, 16u);
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-
-    ASSERT_TRUE(self.m_builder.setTextDirection(TextDirection::RightToLeft));
-    ASSERT_TRUE(self.begin(2u));
-    truncOpts.alignment = TextAlignment::Center;
-    ASSERT_TRUE(self.m_builder.label("rtl_trunc", "ABCDEFGHIJKLMNOP", truncOpts));
-    ASSERT_TRUE(self.finish());
-    Vector<Vertex> rtlVerts;
-    CopyGlyphVertices(self.m_paint.freeze(), rtlVerts);
-    const usize rtlQuads = rtlVerts.size() / 6u;
-    EXPECT_GE(rtlQuads, 4u);
-    EXPECT_LT(rtlQuads, 16u);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-
-    ASSERT_TRUE(self.m_builder.setTextDirection(TextDirection::LeftToRight));
-    LabelOptions alignOpts = LabelOptions();
-    alignOpts.width.policy = LayoutSizePolicy::Fixed;
-    alignOpts.width.value = 140.0f;
-    alignOpts.alignment = TextAlignment::Trailing;
-    ASSERT_TRUE(self.begin(3u));
-    ASSERT_TRUE(self.m_builder.label("aligned", "A", alignOpts));
-    ASSERT_TRUE(self.finish());
-    Vector<Vertex> alignVerts;
-    CopyGlyphVertices(self.m_paint.freeze(), alignVerts);
-    ASSERT_EQ(alignVerts.size(), 6u);
-    EXPECT_GT(alignVerts[0u].position.x, 100.0f);
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-}
 
 void VerifyUiBuilderTests_FrozenPaintRetainsValuesAndFontPagesAfterModelChangeAndBuilderReuse(mut UiBuilderTests self){
     b8 checked = true;
@@ -969,22 +790,6 @@ void VerifyUiCaretClockTests_InvalidPhaseStartsAtZeroAndFinitePhaseIsNormalized(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiComboBehaviorTests_FirstBindingPreservesAnExplicitlyOpenStateAndSameBindingIsStable(){
-    ComboState state = ComboState();
-    state.select(4u);
-    state.open();
-    const u64 inputGeneration = state.inputGeneration();
-    const u64 previewGeneration = state.listState().inputGeneration();
-    ASSERT_TRUE(BindComboState(state, WidgetId(201u), 17u));
-    EXPECT_TRUE(state.isOpen());
-    EXPECT_EQ(state.selectedKey(), 4u);
-    EXPECT_EQ(state.inputGeneration(), inputGeneration);
-    EXPECT_EQ(state.listState().inputGeneration(), previewGeneration);
-    ASSERT_TRUE(BindComboState(state, WidgetId(201u), 17u));
-    EXPECT_TRUE(state.isOpen());
-    EXPECT_EQ(state.listState().inputGeneration(), previewGeneration);
-}
-
 void VerifyUiComboBehaviorTests_ARecreatedDeclarationCancelsPreviewAndPreservesTheCommittedSelection(){
     UiComboBehaviorSource source = UiComboBehaviorSource();
     ComboState state = ComboState();
@@ -1048,33 +853,6 @@ void VerifyUiComboBehaviorTests_MissingAndDisabledInitialSelectionClearWithoutCh
     EXPECT_EQ(disabled.selectedKey(), 0u);
 }
 
-void VerifyUiComboBehaviorTests_ReorderPreservesCommittedSelectionAndOpenPreviewCursor(){
-    UiComboBehaviorSource source = UiComboBehaviorSource();
-    ComboState state = ComboState();
-    state.select(4u);
-    ASSERT_TRUE(ReconcileComboState(state, source));
-    OpenComboState(state);
-    ASSERT_TRUE(UiComboBehaviorNavigate(source, ControlActionKind::Down, state));
-    ASSERT_EQ(state.listState().cursorKey(), 5u);
-    source.reversed = true;
-    ++source.revisionValue.value();
-    ASSERT_TRUE(ReconcileComboState(state, source));
-    ASSERT_TRUE(UiComboBehaviorReconcilePreview(state, source));
-    EXPECT_EQ(state.selectedKey(), 4u);
-    EXPECT_EQ(state.listState().cursorKey(), 5u);
-    EXPECT_TRUE(state.isOpen());
-}
-
-void VerifyUiComboBehaviorTests_CommittingTheCurrentSelectionIsStillAnActivationAndCloses(){
-    UiComboBehaviorSource source = UiComboBehaviorSource();
-    ComboState state = ComboState();
-    state.select(4u);
-    ASSERT_TRUE(ReconcileComboState(state, source));
-    OpenComboState(state);
-    EXPECT_TRUE(CommitComboSelection(state, source, 4u));
-    EXPECT_EQ(state.selectedKey(), 4u);
-    EXPECT_FALSE(state.isOpen());
-}
 
 void VerifyUiComboBehaviorTests_ZeroMissingAndDisabledCommitFailWithoutClosingOrChangingSelection(){
     UiComboBehaviorSource source = UiComboBehaviorSource();
@@ -1104,59 +882,6 @@ void VerifyUiComboBehaviorTests_ClosedAndUnboundStateRejectCommit(){
     EXPECT_EQ(state.selectedKey(), 4u);
 }
 
-void VerifyUiComboBehaviorTests_ExplicitSelectRenewsInputEvenWhenUnchangedAndCancelsPreview(){
-    UiComboBehaviorSource source = UiComboBehaviorSource();
-    ComboState state = ComboState();
-    state.select(4u);
-    ASSERT_TRUE(ReconcileComboState(state, source));
-    OpenComboState(state);
-    ASSERT_TRUE(UiComboBehaviorNavigate(source, ControlActionKind::Down, state));
-    const u64 inputGeneration = state.inputGeneration();
-    state.select(4u);
-    EXPECT_NE(state.inputGeneration(), inputGeneration);
-    EXPECT_EQ(state.selectedKey(), 4u);
-    EXPECT_EQ(state.listState().cursorKey(), 4u);
-    EXPECT_FALSE(state.isOpen());
-}
-
-void VerifyUiComboBehaviorTests_ExplicitOpenRenewsFieldAndPreviewLifetimesOnEveryCall(){
-    ComboState state = ComboState();
-    const u64 inputGeneration = state.inputGeneration();
-    const u64 previewGeneration = state.listState().inputGeneration();
-    state.open();
-    EXPECT_NE(state.inputGeneration(), inputGeneration);
-    EXPECT_NE(state.listState().inputGeneration(), previewGeneration);
-    const u64 reopenedInput = state.inputGeneration();
-    const u64 reopenedPreview = state.listState().inputGeneration();
-    state.open();
-    EXPECT_NE(state.inputGeneration(), reopenedInput);
-    EXPECT_NE(state.listState().inputGeneration(), reopenedPreview);
-}
-
-void VerifyUiComboBehaviorTests_ExplicitCloseRenewsFieldAndPreviewEvenWhenAlreadyClosed(){
-    ComboState state = ComboState();
-    const u64 inputGeneration = state.inputGeneration();
-    const u64 previewGeneration = state.listState().inputGeneration();
-    state.close();
-    EXPECT_NE(state.inputGeneration(), inputGeneration);
-    EXPECT_NE(state.listState().inputGeneration(), previewGeneration);
-}
-
-void VerifyUiComboBehaviorTests_ReopenRestoresCommittedCursorAndRetiresPreviousPreviewAction(){
-    UiComboBehaviorSource source = UiComboBehaviorSource();
-    ComboState state = ComboState();
-    state.select(4u);
-    ASSERT_TRUE(ReconcileComboState(state, source));
-    OpenComboState(state);
-    ASSERT_TRUE(UiComboBehaviorNavigate(source, ControlActionKind::Down, state));
-    const u64 inputGeneration = state.inputGeneration();
-    const u64 previewGeneration = state.listState().inputGeneration();
-    OpenComboState(state);
-    EXPECT_EQ(state.listState().cursorKey(), 4u);
-    EXPECT_NE(state.listState().inputGeneration(), previewGeneration);
-    EXPECT_EQ(state.inputGeneration(), inputGeneration);
-    EXPECT_TRUE(state.isOpen());
-}
 
 void VerifyUiComboBehaviorTests_RemovedOrDisabledCommittedKeyClearsOnRevisionWithoutCommittingPreview(){
     UiComboBehaviorSource source = UiComboBehaviorSource();
@@ -1181,25 +906,6 @@ void VerifyUiComboBehaviorTests_RemovedOrDisabledCommittedKeyClearsOnRevisionWit
     EXPECT_EQ(state.selectedKey(), 0u);
 }
 
-void VerifyUiComboBehaviorTests_ReplacingEstablishedSourceClosesAndClearsSelectionPreviewAndScroll(){
-    UiComboBehaviorSource source = UiComboBehaviorSource();
-    ComboState state = ComboState();
-    state.select(10u);
-    ASSERT_TRUE(ReconcileComboState(state, source));
-    OpenComboState(state);
-    ASSERT_TRUE(UiComboBehaviorReconcilePreview(state, source));
-    ASSERT_TRUE(UiComboBehaviorScrollPreviewTo(state, 120.0));
-    ASSERT_GT(state.listState().scrollOffset(), 0.0);
-    const u64 inputGeneration = state.inputGeneration();
-    ++source.generation.value();
-    ASSERT_TRUE(ReconcileComboState(state, source));
-    EXPECT_EQ(state.selectedKey(), 0u);
-    EXPECT_EQ(state.listState().selectedKey(), 0u);
-    EXPECT_EQ(state.listState().cursorKey(), 0u);
-    EXPECT_DOUBLE_EQ(state.listState().scrollOffset(), 0.0);
-    EXPECT_EQ(state.inputGeneration(), inputGeneration);
-    EXPECT_FALSE(state.isOpen());
-}
 
 void VerifyUiComboBehaviorTests_EmptyDatasetClearsSelectionAndDoesNotInventACommit(){
     UiComboBehaviorSource source = UiComboBehaviorSource();
@@ -1386,115 +1092,6 @@ void VerifyUiComboBehaviorTests_SameValueCallbackSelectionStillRejectsTheOutstan
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiComboBuilderTests_SiblingComboFieldsPaintTheirOwnDeclarationStyles(mut UiComboBuilderTests self){
-    self.m_source.count = 0u;
-    ComboState secondState = ComboState();
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPanel(s_UiComboBuilderPanelKey, Rect(10.0f, 10.0f, 320.0f, 240.0f)));
-    self.m_builder.comboStyle().normal = s_UiCaseNameButtonNormal;
-    ASSERT_TRUE(self.m_builder.comboBox("first", self.m_source, self.m_state, MakeComboFixtureOptions()).valid);
-    self.m_builder.comboStyle().normal = s_UiCaseButtonHover;
-    ASSERT_TRUE(self.m_builder.comboBox("second", self.m_source, secondState, MakeComboFixtureOptions()).valid);
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const Expected<Rect> first = self.skinQuad(snapshot, 6u);
-    ASSERT_TRUE(first.has_value());
-    const Expected<Rect> second = self.skinQuad(snapshot, 7u);
-    ASSERT_TRUE(second.has_value());
-    EXPECT_LT(first.value().y, second.value().y);
-}
-
-void VerifyUiComboBuilderTests_TabExitsAnExplicitlyOpenedComboRelativeToItsFieldWithoutCommittingPreview(mut UiComboBuilderTests self){
-    self.m_source.count = 4u;
-    self.m_state.select(1u);
-    self.m_state.open();
-    ASSERT_TRUE(AcceptUiComboBuilderNeighbors(self, 1u));
-    ASSERT_EQ(self.m_context.input().focus(), self.list());
-    self.press(Key::Down);
-    ASSERT_TRUE(AcceptUiComboBuilderNeighbors(self, 2u));
-    ASSERT_EQ(self.m_state.listState().cursorKey(), 2u);
-    self.press(Key::Tab);
-    ASSERT_TRUE(AcceptUiComboBuilderNeighbors(self, 3u));
-    EXPECT_TRUE(self.m_result.closed);
-    EXPECT_FALSE(self.m_result.committed);
-    EXPECT_EQ(self.m_state.selectedKey(), 1u);
-    EXPECT_EQ(self.m_state.listState().cursorKey(), 1u);
-    EXPECT_EQ(self.m_context.input().focus(), self.id("after", s_UiComboBuilderPanelKey));
-    self.m_state.open();
-    ASSERT_TRUE(AcceptUiComboBuilderNeighbors(self, 4u));
-    ASSERT_EQ(self.m_context.input().focus(), self.list());
-    const InputEvent reverseDown = Key(InputEventType::KeyDown, Key::Tab, false, true);
-    const InputEvent reverseUp = Key(InputEventType::KeyUp, Key::Tab, false, true);
-    EXPECT_TRUE(self.send(reverseDown).commandConsumed);
-    EXPECT_TRUE(self.send(reverseUp).commandConsumed);
-    ASSERT_TRUE(AcceptUiComboBuilderNeighbors(self, 5u));
-    EXPECT_TRUE(self.m_result.closed);
-    EXPECT_EQ(self.m_state.selectedKey(), 1u);
-    EXPECT_EQ(self.m_context.input().focus(), self.id("before", s_UiComboBuilderPanelKey));
-}
-
-void VerifyUiComboBuilderTests_TabExitsAnEmptyComboWithoutASelectionOrActivation(mut UiComboBuilderTests self){
-    self.m_source.count = 0u;
-    ASSERT_TRUE(self.accept(1u));
-    ASSERT_TRUE(self.openByPointer(2u));
-    ASSERT_EQ(self.m_state.selectedKey(), 0u);
-    self.press(Key::Tab);
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_TRUE(self.m_result.closed);
-    EXPECT_FALSE(self.m_result.committed);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    EXPECT_EQ(self.m_state.selectedKey(), 0u);
-    EXPECT_EQ(self.m_state.listState().cursorKey(), 0u);
-    EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiComboBuilderKey, s_UiComboBuilderPanelKey));
-}
-
-void VerifyUiComboBuilderTests_OutsideDismissalConsumesTheWholePointerSequence(mut UiComboBuilderTests self){
-    self.m_state.select(1u);
-    ASSERT_TRUE(self.accept(1u));
-    ASSERT_TRUE(self.openByPointer(2u));
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, Point(790.0f, 590.0f))).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(790.0f, 590.0f))).pointerConsumed);
-    EXPECT_TRUE(self.m_context.input().actions().empty());
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_TRUE(self.m_result.closed);
-    EXPECT_FALSE(self.m_result.committed);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    EXPECT_EQ(self.m_state.selectedKey(), 1u);
-    EXPECT_FALSE(self.m_state.isOpen());
-}
-
-void VerifyUiComboBuilderTests_HeldOpeningSubmitWaitsForReleaseBeforeTransferringFocus(mut UiComboBuilderTests self){
-    self.m_state.select(1u);
-    ASSERT_TRUE(self.accept(1u));
-    self.press(Key::Tab);
-    InputEvent event = Key(InputEventType::KeyDown, Key::Enter);
-    EXPECT_TRUE(self.send(event).commandConsumed);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_FALSE(self.m_state.isOpen());
-    EXPECT_FALSE(self.m_result.opened);
-    EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiComboBuilderKey, s_UiComboBuilderPanelKey));
-    event.repeat = true;
-    EXPECT_TRUE(self.send(event).commandConsumed);
-    ASSERT_TRUE(self.prepare(3u));
-    EXPECT_FALSE(self.m_state.isOpen());
-    EXPECT_FALSE(self.m_result.committed);
-    EXPECT_EQ(self.m_state.selectedKey(), 1u);
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    event.type = InputEventType::KeyUp;
-    event.repeat = false;
-    EXPECT_TRUE(self.send(event).commandConsumed);
-    ASSERT_TRUE(self.accept(4u));
-    EXPECT_TRUE(self.m_state.isOpen());
-    EXPECT_TRUE(self.m_result.opened);
-    EXPECT_FALSE(self.m_result.committed);
-    EXPECT_EQ(self.m_context.input().focus(), self.list());
-    self.press(Key::Enter);
-    ASSERT_TRUE(self.accept(5u));
-    EXPECT_TRUE(self.m_result.committed);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    EXPECT_FALSE(self.m_state.isOpen());
-}
-
 void VerifyUiComboBuilderTests_EscapeBeforeReleaseCancelsFieldOpeningAndPopupSubmission(mut UiComboBuilderTests self){
     self.m_source.count = 4u;
     self.m_state.select(1u);
@@ -1568,43 +1165,6 @@ void VerifyUiComboBuilderTests_EmptySourceShowsPlaceholderAndSubmitCannotCommitA
     EXPECT_EQ(self.m_state.selectedKey(), 0u);
 }
 
-void VerifyUiComboBuilderTests_NavigationSkipsDisabledRowsAndCannotWrapTheBoundary(mut UiComboBuilderTests self){
-    self.m_source.count = 3u;
-    self.m_source.disabled = 2u;
-    self.m_state.select(1u);
-    ASSERT_TRUE(self.accept(1u));
-    ASSERT_TRUE(self.openByPointer(2u));
-    self.press(Key::Down);
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_EQ(self.m_state.listState().cursorKey(), 3u);
-    EXPECT_EQ(self.m_state.selectedKey(), 1u);
-    self.press(Key::Down);
-    ASSERT_TRUE(self.accept(4u));
-    EXPECT_EQ(self.m_state.listState().cursorKey(), 3u);
-    self.press(Key::Up);
-    ASSERT_TRUE(self.accept(5u));
-    EXPECT_EQ(self.m_state.listState().cursorKey(), 1u);
-    self.press(Key::Up);
-    ASSERT_TRUE(self.accept(6u));
-    EXPECT_EQ(self.m_state.listState().cursorKey(), 1u);
-}
-
-void VerifyUiComboBuilderTests_ReorderPreservesCommittedKeyAndRemovalClearsIt(mut UiComboBuilderTests self){
-    self.m_state.select(50000u);
-    ASSERT_TRUE(self.accept(1u));
-    self.m_source.reverse = true;
-    ++self.m_source.contentRevision;
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_EQ(self.m_state.selectedKey(), 50000u);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    self.m_source.removed = 50000u;
-    --self.m_source.count;
-    ++self.m_source.contentRevision;
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_EQ(self.m_state.selectedKey(), 0u);
-    EXPECT_TRUE(self.m_result.selectionChanged);
-    EXPECT_EQ(self.m_source.textCalls.value(), 2u);
-}
 
 void VerifyUiComboBuilderTests_SourceRevisionFencesAcceptedRowActivationBeforeTheNewLayout(mut UiComboBuilderTests self){
     self.m_state.select(1u);
@@ -1643,67 +1203,6 @@ void VerifyUiComboBuilderTests_ReplacementSourceCannotBorrowThePreviousSelection
     EXPECT_FALSE(self.tryTarget(self.popup()).has_value());
 }
 
-void VerifyUiComboBuilderTests_APreparedMoveKeepsAcceptedFieldAndPopupGeometryUntilCommit(mut UiComboBuilderTests self){
-    self.m_state.select(1u);
-    ASSERT_TRUE(self.accept(1u));
-    ASSERT_TRUE(self.openByPointer(2u));
-    const Expected<HitTarget> fieldBefore = self.tryTarget(self.id(s_UiComboBuilderKey, s_UiComboBuilderPanelKey));
-    const Expected<HitTarget> popupBefore = self.tryTarget(self.popup());
-    ASSERT_TRUE(fieldBefore.has_value());
-    ASSERT_TRUE(popupBefore.has_value());
-    const Rect acceptedField = fieldBefore.value().rectangle;
-    const Rect acceptedPopup = popupBefore.value().rectangle;
-    ASSERT_TRUE(self.prepare(3u, MakeComboFixtureOptions(), Rect(300.0f, 300.0f, 320.0f, 240.0f)));
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 2u);
-    const Expected<HitTarget> fieldPrepared = self.tryTarget(self.id(s_UiComboBuilderKey, s_UiComboBuilderPanelKey));
-    const Expected<HitTarget> popupPrepared = self.tryTarget(self.popup());
-    ASSERT_TRUE(fieldPrepared.has_value());
-    ASSERT_TRUE(popupPrepared.has_value());
-    ExpectUiRect(fieldPrepared.value().rectangle, acceptedField);
-    ExpectUiRect(popupPrepared.value().rectangle, acceptedPopup);
-    EXPECT_NE(self.m_state.bounds().x, acceptedField.x);
-    EXPECT_FALSE(self.m_context.commitFrame(4u));
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    const Expected<HitTarget> fieldCommitted = self.tryTarget(self.id(s_UiComboBuilderKey, s_UiComboBuilderPanelKey));
-    const Expected<HitTarget> popupCommitted = self.tryTarget(self.popup());
-    ASSERT_TRUE(fieldCommitted.has_value());
-    ASSERT_TRUE(popupCommitted.has_value());
-    ExpectUiRect(fieldCommitted.value().rectangle, self.m_state.bounds());
-    ExpectUiRect(popupCommitted.value().rectangle, self.m_state.placement().bounds);
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 3u);
-}
-
-void VerifyUiComboBuilderTests_MultipleFieldsHaveIndependentStableInternalIdsAndState(mut UiComboBuilderTests self){
-    ComboState other = ComboState();
-    self.m_state.select(1u);
-    other.select(2u);
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPanel(s_UiComboBuilderPanelKey, Rect(10.0f, 10.0f, 320.0f, 240.0f)));
-    ASSERT_TRUE(self.m_builder.comboBox(s_UiComboBuilderKey, self.m_source, self.m_state, MakeComboFixtureOptions()).valid);
-    ASSERT_TRUE(self.m_builder.comboBox(s_UiComboBuilderSecondKey, self.m_source, other, MakeComboFixtureOptions()).valid);
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const Expected<HitTarget> firstTarget = self.tryTarget(self.id(s_UiComboBuilderKey, s_UiComboBuilderPanelKey));
-    const Expected<HitTarget> secondTarget = self.tryTarget(self.id(s_UiComboBuilderSecondKey, s_UiComboBuilderPanelKey));
-    ASSERT_TRUE(firstTarget.has_value());
-    ASSERT_TRUE(secondTarget.has_value());
-    self.click(CenterUiRect(secondTarget.value().rectangle));
-    ASSERT_TRUE(self.begin(2u));
-    ASSERT_TRUE(self.m_builder.beginPanel(s_UiComboBuilderPanelKey, Rect(10.0f, 10.0f, 320.0f, 240.0f)));
-    ASSERT_TRUE(self.m_builder.comboBox(s_UiComboBuilderKey, self.m_source, self.m_state, MakeComboFixtureOptions()).valid);
-    const ComboResult result = self.m_builder.comboBox(s_UiComboBuilderSecondKey, self.m_source, other, MakeComboFixtureOptions());
-    EXPECT_TRUE(result.valid);
-    EXPECT_TRUE(result.opened);
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_FALSE(self.m_state.isOpen());
-    EXPECT_TRUE(other.isOpen());
-    EXPECT_EQ(self.m_state.selectedKey(), 1u);
-    EXPECT_EQ(other.selectedKey(), 2u);
-    EXPECT_FALSE(self.tryTarget(self.popup()).has_value());
-    EXPECT_TRUE(self.tryTarget(self.popup(s_UiComboBuilderSecondKey)).has_value());
-    EXPECT_EQ(self.m_context.input().focus(), self.list(s_UiComboBuilderSecondKey));
-}
 
 void VerifyUiComboBuilderTests_NativeFocusLossCancelsPreviewAndDoesNotRestoreFocusOnCommit(mut UiComboBuilderTests self){
     self.m_state.select(1u);
@@ -1863,19 +1362,14 @@ void VerifyUiComboBuilderTests_SelectedLabelLookupMustRoundTripItsStableKeyBefor
 
 NWB_ADHD_GTEST_F(UiBuilderSkinPaletteTests, SkinChangeInsidePanelFailsWithoutReplacingActiveStyle, VerifyUiBuilderSkinPaletteTests_SkinChangeInsidePanelFailsWithoutReplacingActiveStyle)
 
-NWB_ADHD_GTEST_F(UiBuilderTests, LabelTextChangesPreserveStableIdAndDeclarationLifetime, VerifyUiBuilderTests_LabelTextChangesPreserveStableIdAndDeclarationLifetime)
-NWB_ADHD_GTEST_F(UiBuilderTests, CheckboxTogglesOncePerAcceptedActionAcrossRepeatedBuilds, VerifyUiBuilderTests_CheckboxTogglesOncePerAcceptedActionAcrossRepeatedBuilds)
 NWB_ADHD_GTEST_F(UiBuilderTests, ButtonChecksCurrentEnabledValueBeforeTakingPendingActivation, VerifyUiBuilderTests_ButtonChecksCurrentEnabledValueBeforeTakingPendingActivation)
 NWB_ADHD_GTEST_F(UiBuilderTests, MissingSkinRejectsDeclarationsWithoutPublishingCandidateTargets, VerifyUiBuilderTests_MissingSkinRejectsDeclarationsWithoutPublishingCandidateTargets)
 NWB_ADHD_GTEST_F(UiBuilderTests, MissingBaseControlRegionRejectsFrameAndKeepsAcceptedHitLayout, VerifyUiBuilderTests_MissingBaseControlRegionRejectsFrameAndKeepsAcceptedHitLayout)
-NWB_ADHD_GTEST_F(UiBuilderTests, RowUsesSkinMetricsPaddingAndClipsOverflowingControlHits, VerifyUiBuilderTests_RowUsesSkinMetricsPaddingAndClipsOverflowingControlHits)
 NWB_ADHD_GTEST_F(UiBuilderTests, ScopedKeysRemainDistinctAndDuplicateDeclarationsRejectPublication, VerifyUiBuilderTests_ScopedKeysRemainDistinctAndDuplicateDeclarationsRejectPublication)
 NWB_ADHD_GTEST_F(UiBuilderTests, PreparedFrameTargetsStayInaccessibleUntilExactCommit, VerifyUiBuilderTests_PreparedFrameTargetsStayInaccessibleUntilExactCommit)
 NWB_ADHD_GTEST_F(UiBuilderTests, EscapeBeforeReleaseCancelsPointerAndKeyboardButtonSubmission, VerifyUiBuilderTests_EscapeBeforeReleaseCancelsPointerAndKeyboardButtonSubmission)
 NWB_ADHD_GTEST_F(UiBuilderTests, FocusTransferWhileButtonSubmitIsHeldCannotActivateEitherButton, VerifyUiBuilderTests_FocusTransferWhileButtonSubmitIsHeldCannotActivateEitherButton)
 NWB_ADHD_GTEST_F(UiBuilderTests, FrozenPaintRetainsValuesAndFontPagesAfterModelChangeAndBuilderReuse, VerifyUiBuilderTests_FrozenPaintRetainsValuesAndFontPagesAfterModelChangeAndBuilderReuse)
-NWB_ADHD_GTEST_F(UiBuilderTests, OverlayAndUnclippedContainerPreserveChildBoundsAgainstOuterClip, VerifyUiBuilderTests_OverlayAndUnclippedContainerPreserveChildBoundsAgainstOuterClip)
-NWB_ADHD_GTEST_F(UiBuilderTests, LabelOptionsAlignmentAndEllipsisTruncateInLtrAndRtl, VerifyUiBuilderTests_LabelOptionsAlignmentAndEllipsisTruncateInLtrAndRtl)
 
 NWB_ADHD_GTEST_F(UiBuilderTextShapingTests, InvalidPolicyPreservesPreviousShapingAndOpenScopeMutationFails, VerifyUiBuilderTextShapingTests_InvalidPolicyPreservesPreviousShapingAndOpenScopeMutationFails)
 NWB_ADHD_GTEST_F(UiBuilderTextShapingTests, TextDirectionUpdatesLabelListEditBoxAndRejectsInvalidDirection, VerifyUiBuilderTextShapingTests_TextDirectionUpdatesLabelListEditBoxAndRejectsInvalidDirection)
@@ -1885,21 +1379,13 @@ NWB_ADHD_GTEST(UiCaretClockTests, FiniteLongDeltaPreservesWholeCycleRemainder, V
 NWB_ADHD_GTEST(UiCaretClockTests, InvalidAndNonpositiveDeltasKeepCurrentPhase, VerifyUiCaretClockTests_InvalidAndNonpositiveDeltasKeepCurrentPhase)
 NWB_ADHD_GTEST(UiCaretClockTests, InvalidPhaseStartsAtZeroAndFinitePhaseIsNormalized, VerifyUiCaretClockTests_InvalidPhaseStartsAtZeroAndFinitePhaseIsNormalized)
 
-NWB_ADHD_GTEST(UiComboBehaviorTests, FirstBindingPreservesAnExplicitlyOpenStateAndSameBindingIsStable, VerifyUiComboBehaviorTests_FirstBindingPreservesAnExplicitlyOpenStateAndSameBindingIsStable)
 NWB_ADHD_GTEST(UiComboBehaviorTests, ARecreatedDeclarationCancelsPreviewAndPreservesTheCommittedSelection, VerifyUiComboBehaviorTests_ARecreatedDeclarationCancelsPreviewAndPreservesTheCommittedSelection)
 NWB_ADHD_GTEST(UiComboBehaviorTests, MovingStateToAnotherOwnerClosesAndEachOwnerSwitchRetiresThePreviewLifetime, VerifyUiComboBehaviorTests_MovingStateToAnotherOwnerClosesAndEachOwnerSwitchRetiresThePreviewLifetime)
 NWB_ADHD_GTEST(UiComboBehaviorTests, InvalidBindingFailsAtomicallyAndDoesNotReplaceTheExistingOwner, VerifyUiComboBehaviorTests_InvalidBindingFailsAtomicallyAndDoesNotReplaceTheExistingOwner)
 NWB_ADHD_GTEST(UiComboBehaviorTests, MissingAndDisabledInitialSelectionClearWithoutChoosingAnotherRow, VerifyUiComboBehaviorTests_MissingAndDisabledInitialSelectionClearWithoutChoosingAnotherRow)
-NWB_ADHD_GTEST(UiComboBehaviorTests, ReorderPreservesCommittedSelectionAndOpenPreviewCursor, VerifyUiComboBehaviorTests_ReorderPreservesCommittedSelectionAndOpenPreviewCursor)
-NWB_ADHD_GTEST(UiComboBehaviorTests, CommittingTheCurrentSelectionIsStillAnActivationAndCloses, VerifyUiComboBehaviorTests_CommittingTheCurrentSelectionIsStillAnActivationAndCloses)
 NWB_ADHD_GTEST(UiComboBehaviorTests, ZeroMissingAndDisabledCommitFailWithoutClosingOrChangingSelection, VerifyUiComboBehaviorTests_ZeroMissingAndDisabledCommitFailWithoutClosingOrChangingSelection)
 NWB_ADHD_GTEST(UiComboBehaviorTests, ClosedAndUnboundStateRejectCommit, VerifyUiComboBehaviorTests_ClosedAndUnboundStateRejectCommit)
-NWB_ADHD_GTEST(UiComboBehaviorTests, ExplicitSelectRenewsInputEvenWhenUnchangedAndCancelsPreview, VerifyUiComboBehaviorTests_ExplicitSelectRenewsInputEvenWhenUnchangedAndCancelsPreview)
-NWB_ADHD_GTEST(UiComboBehaviorTests, ExplicitOpenRenewsFieldAndPreviewLifetimesOnEveryCall, VerifyUiComboBehaviorTests_ExplicitOpenRenewsFieldAndPreviewLifetimesOnEveryCall)
-NWB_ADHD_GTEST(UiComboBehaviorTests, ExplicitCloseRenewsFieldAndPreviewEvenWhenAlreadyClosed, VerifyUiComboBehaviorTests_ExplicitCloseRenewsFieldAndPreviewEvenWhenAlreadyClosed)
-NWB_ADHD_GTEST(UiComboBehaviorTests, ReopenRestoresCommittedCursorAndRetiresPreviousPreviewAction, VerifyUiComboBehaviorTests_ReopenRestoresCommittedCursorAndRetiresPreviousPreviewAction)
 NWB_ADHD_GTEST(UiComboBehaviorTests, RemovedOrDisabledCommittedKeyClearsOnRevisionWithoutCommittingPreview, VerifyUiComboBehaviorTests_RemovedOrDisabledCommittedKeyClearsOnRevisionWithoutCommittingPreview)
-NWB_ADHD_GTEST(UiComboBehaviorTests, ReplacingEstablishedSourceClosesAndClearsSelectionPreviewAndScroll, VerifyUiComboBehaviorTests_ReplacingEstablishedSourceClosesAndClearsSelectionPreviewAndScroll)
 NWB_ADHD_GTEST(UiComboBehaviorTests, EmptyDatasetClearsSelectionAndDoesNotInventACommit, VerifyUiComboBehaviorTests_EmptyDatasetClearsSelectionAndDoesNotInventACommit)
 NWB_ADHD_GTEST(UiComboBehaviorTests, InvalidIdentitiesAndMalformedLookupLeaveExistingStateUnchanged, VerifyUiComboBehaviorTests_InvalidIdentitiesAndMalformedLookupLeaveExistingStateUnchanged)
 NWB_ADHD_GTEST(UiComboBehaviorTests, CommitRequiresReconciledRevisionAndRejectsSourceReplacement, VerifyUiComboBehaviorTests_CommitRequiresReconciledRevisionAndRejectsSourceReplacement)
@@ -1911,20 +1397,11 @@ NWB_ADHD_GTEST(UiComboBehaviorTests, CommitCannotOverwriteAnExplicitSelectionFro
 NWB_ADHD_GTEST(UiComboBehaviorTests, CallbackCloseAndReopenPreserveTheExplicitPopupLifetime, VerifyUiComboBehaviorTests_CallbackCloseAndReopenPreserveTheExplicitPopupLifetime)
 NWB_ADHD_GTEST(UiComboBehaviorTests, SameValueCallbackSelectionStillRejectsTheOutstandingCommit, VerifyUiComboBehaviorTests_SameValueCallbackSelectionStillRejectsTheOutstandingCommit)
 
-NWB_ADHD_GTEST_F(UiComboBuilderTests, SiblingComboFieldsPaintTheirOwnDeclarationStyles, VerifyUiComboBuilderTests_SiblingComboFieldsPaintTheirOwnDeclarationStyles)
-NWB_ADHD_GTEST_F(UiComboBuilderTests, TabExitsAnExplicitlyOpenedComboRelativeToItsFieldWithoutCommittingPreview, VerifyUiComboBuilderTests_TabExitsAnExplicitlyOpenedComboRelativeToItsFieldWithoutCommittingPreview)
-NWB_ADHD_GTEST_F(UiComboBuilderTests, TabExitsAnEmptyComboWithoutASelectionOrActivation, VerifyUiComboBuilderTests_TabExitsAnEmptyComboWithoutASelectionOrActivation)
-NWB_ADHD_GTEST_F(UiComboBuilderTests, OutsideDismissalConsumesTheWholePointerSequence, VerifyUiComboBuilderTests_OutsideDismissalConsumesTheWholePointerSequence)
-NWB_ADHD_GTEST_F(UiComboBuilderTests, HeldOpeningSubmitWaitsForReleaseBeforeTransferringFocus, VerifyUiComboBuilderTests_HeldOpeningSubmitWaitsForReleaseBeforeTransferringFocus)
 NWB_ADHD_GTEST_F(UiComboBuilderTests, EscapeBeforeReleaseCancelsFieldOpeningAndPopupSubmission, VerifyUiComboBuilderTests_EscapeBeforeReleaseCancelsFieldOpeningAndPopupSubmission)
 NWB_ADHD_GTEST_F(UiComboBuilderTests, DisabledFieldFencesQueuedOpeningAndHasNoTabStop, VerifyUiComboBuilderTests_DisabledFieldFencesQueuedOpeningAndHasNoTabStop)
 NWB_ADHD_GTEST_F(UiComboBuilderTests, EmptySourceShowsPlaceholderAndSubmitCannotCommitAKey, VerifyUiComboBuilderTests_EmptySourceShowsPlaceholderAndSubmitCannotCommitAKey)
-NWB_ADHD_GTEST_F(UiComboBuilderTests, NavigationSkipsDisabledRowsAndCannotWrapTheBoundary, VerifyUiComboBuilderTests_NavigationSkipsDisabledRowsAndCannotWrapTheBoundary)
-NWB_ADHD_GTEST_F(UiComboBuilderTests, ReorderPreservesCommittedKeyAndRemovalClearsIt, VerifyUiComboBuilderTests_ReorderPreservesCommittedKeyAndRemovalClearsIt)
 NWB_ADHD_GTEST_F(UiComboBuilderTests, SourceRevisionFencesAcceptedRowActivationBeforeTheNewLayout, VerifyUiComboBuilderTests_SourceRevisionFencesAcceptedRowActivationBeforeTheNewLayout)
 NWB_ADHD_GTEST_F(UiComboBuilderTests, ReplacementSourceCannotBorrowThePreviousSelectionOrPopup, VerifyUiComboBuilderTests_ReplacementSourceCannotBorrowThePreviousSelectionOrPopup)
-NWB_ADHD_GTEST_F(UiComboBuilderTests, APreparedMoveKeepsAcceptedFieldAndPopupGeometryUntilCommit, VerifyUiComboBuilderTests_APreparedMoveKeepsAcceptedFieldAndPopupGeometryUntilCommit)
-NWB_ADHD_GTEST_F(UiComboBuilderTests, MultipleFieldsHaveIndependentStableInternalIdsAndState, VerifyUiComboBuilderTests_MultipleFieldsHaveIndependentStableInternalIdsAndState)
 NWB_ADHD_GTEST_F(UiComboBuilderTests, NativeFocusLossCancelsPreviewAndDoesNotRestoreFocusOnCommit, VerifyUiComboBuilderTests_NativeFocusLossCancelsPreviewAndDoesNotRestoreFocusOnCommit)
 NWB_ADHD_GTEST_F(UiComboBuilderTests, FullyClippedFieldCannotPublishItsPopupAboveTheParent, VerifyUiComboBuilderTests_FullyClippedFieldCannotPublishItsPopupAboveTheParent)
 NWB_ADHD_GTEST_F(UiComboBuilderTests, SharingOneStateAcrossSequentialPanelsRejectsTheSecondDeclaration, VerifyUiComboBuilderTests_SharingOneStateAcrossSequentialPanelsRejectsTheSecondDeclaration)

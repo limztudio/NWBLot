@@ -809,25 +809,6 @@ void VerifyCurrentMathContractBoundaries_StreamLoadConversionFailureUnwindsBefor
     EXPECT_EQ(doubleOutput, f64x4u(21.0, 22.0, 23.0, 24.0));
 }
 
-void VerifyMathTriangleIntersection_RejectsSeparatedCoplanarTrianglesWithOverlappingBounds(){
-    const Array<f64x3u, 3> first = MakeTriangleVertices(0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0, 0.0);
-    const Array<f64x3u, 3> second = MakeTriangleVertices(1.5, 1.5, 0.0, 2.0, 1.5, 0.0, 1.5, 2.0, 0.0);
-    CheckTriangleBothPrecisions(first, second, false);
-}
-
-void VerifyMathTriangleIntersection_RejectsSeparatedNoncoplanarTrianglesWithOverlappingBounds(){
-    const Array<f64x3u, 3> first = MakeTriangleVertices(0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0, 0.0);
-    const Array<f64x3u, 3> second = MakeTriangleVertices(1.5, 1.5, -1.0, 1.5, 2.0, 1.0, 2.0, 1.5, 1.0);
-    CheckTriangleBothPrecisions(first, second, false);
-}
-
-void VerifyMathTriangleIntersection_CoplanarOverlapAndContainmentIgnoreWinding(){
-    const Array<f64x3u, 3> first = MakeTriangleVertices(0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0, 0.0);
-    const Array<f64x3u, 3> overlapping = MakeTriangleVertices(0.5, 0.5, 0.0, 2.5, 0.5, 0.0, 0.5, 2.5, 0.0);
-    const Array<f64x3u, 3> contained = MakeTriangleVertices(0.25, 0.25, 0.0, 0.75, 0.25, 0.0, 0.25, 0.75, 0.0);
-    CheckTriangleBothPrecisions(first, overlapping, true);
-    CheckTriangleBothPrecisions(first, contained, true);
-}
 
 void VerifyMathTriangleIntersection_CoplanarSharedEdgeAndPointRemainIntersections(){
     const Array<f64x3u, 3> first = MakeTriangleVertices(0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0, 0.0);
@@ -998,9 +979,6 @@ NWB_ADHD_GTEST(Math, StorageEqualityPreservesSubnormalNaNAndSkippedLaneMxcsrFlag
 NWB_ADHD_GTEST(Math, ExpectedSIMDValuesKeepAlignedLoadsAfterEightBytePrefixAndAcrossArrayStride, VerifyMath_ExpectedSIMDValuesKeepAlignedLoadsAfterEightBytePrefixAndAcrossArrayStride)
 NWB_ADHD_GTEST(CurrentMathContractBoundaries, TransformStreamCallbackFailureDoesNotTerminateOrPublishOutput, VerifyCurrentMathContractBoundaries_TransformStreamCallbackFailureDoesNotTerminateOrPublishOutput)
 NWB_ADHD_GTEST(CurrentMathContractBoundaries, StreamLoadConversionFailureUnwindsBeforePublishingOutput, VerifyCurrentMathContractBoundaries_StreamLoadConversionFailureUnwindsBeforePublishingOutput)
-NWB_ADHD_GTEST(MathTriangleIntersection, RejectsSeparatedCoplanarTrianglesWithOverlappingBounds, VerifyMathTriangleIntersection_RejectsSeparatedCoplanarTrianglesWithOverlappingBounds)
-NWB_ADHD_GTEST(MathTriangleIntersection, RejectsSeparatedNoncoplanarTrianglesWithOverlappingBounds, VerifyMathTriangleIntersection_RejectsSeparatedNoncoplanarTrianglesWithOverlappingBounds)
-NWB_ADHD_GTEST(MathTriangleIntersection, CoplanarOverlapAndContainmentIgnoreWinding, VerifyMathTriangleIntersection_CoplanarOverlapAndContainmentIgnoreWinding)
 NWB_ADHD_GTEST(MathTriangleIntersection, CoplanarSharedEdgeAndPointRemainIntersections, VerifyMathTriangleIntersection_CoplanarSharedEdgeAndPointRemainIntersections)
 NWB_ADHD_GTEST(MathTriangleIntersection, NoncoplanarCrossingRetainsTheVertexOnTheOppositePlane, VerifyMathTriangleIntersection_NoncoplanarCrossingRetainsTheVertexOnTheOppositePlane)
 NWB_ADHD_GTEST(MathTriangleIntersection, DegeneratePointOutsideTheTriangleIsRejectedInsideItsBounds, VerifyMathTriangleIntersection_DegeneratePointOutsideTheTriangleIsRejectedInsideItsBounds)

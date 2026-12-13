@@ -53,12 +53,6 @@ struct ThrowingSizeByteContainer{
     u8& operator[](usize)noexcept{ return byte; }
 };
 
-struct CharSink{
-    Array<char, Sha1Digest::s_HexTextLength> data{};
-    usize size = 0u;
-    CharSink& operator+=(const char ch)noexcept{ data[size++] = ch; return *this; }
-};
-
 };
 
 

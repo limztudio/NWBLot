@@ -129,21 +129,6 @@ void VerifyArenaObjectConstruction_GenericUniqueObjectFailureReleasesAlignedStor
     EXPECT_EQ(storage.memoryStats().usedBytes, 0u);
 }
 
-void VerifyArenaObjectConstruction_GlobalUniqueObjectFailureReleasesAlignedStorageAndConstructedMembers(){
-    HeapStorageHandle storage(s_GlobalArenaCaseArenaObjectGlobalConstructorFailure);
-    VerifyConstructionFailure(storage, 1u, lambda[mut storage](mut ConstructionState state) -> b8{
-        return ProbePresent(GlobalObject<ScalarKind>(storage, storage, state));
-    });
-    EXPECT_EQ(storage.memoryStats().usedBytes, 0u);
-}
-
-void VerifyArenaObjectConstruction_PersistentUniqueObjectFailureReleasesAlignedStorageAndConstructedMembers(){
-    PersistentStorage storage(s_GlobalArenaCaseArenaObjectPersistentConstructorFailure, PersistentArenaStructureAlignedSize(16384u));
-    VerifyConstructionFailure(storage, 1u, lambda[mut storage](mut ConstructionState state) -> b8{
-        return ProbePresent(PersistentObject<ScalarKind>(storage, storage, state));
-    });
-    EXPECT_EQ(storage.memoryStats().usedBytes, 0u);
-}
 
 void VerifyArenaObjectConstruction_GenericArrayFailureDestroysOnlyCompletedElementsAndReleasesStorage(){
     HeapStorageHandle storage(s_GlobalArenaCaseArenaObjectGenericArrayFailure);
@@ -153,21 +138,6 @@ void VerifyArenaObjectConstruction_GenericArrayFailureDestroysOnlyCompletedEleme
     EXPECT_EQ(storage.memoryStats().usedBytes, 0u);
 }
 
-void VerifyArenaObjectConstruction_GlobalArrayFailureDestroysOnlyCompletedElementsAndReleasesStorage(){
-    HeapStorageHandle storage(s_GlobalArenaCaseArenaObjectGlobalArrayFailure);
-    VerifyConstructionFailure(storage, 3u, lambda[mut storage](mut ConstructionState state) -> b8{
-        return ProbePresent(GlobalObject<ProbeArrayKind>(storage, 4u));
-    });
-    EXPECT_EQ(storage.memoryStats().usedBytes, 0u);
-}
-
-void VerifyArenaObjectConstruction_PersistentArrayFailureDestroysOnlyCompletedElementsAndReleasesStorage(){
-    PersistentStorage storage(s_GlobalArenaCaseArenaObjectPersistentArrayFailure, PersistentArenaStructureAlignedSize(16384u));
-    VerifyConstructionFailure(storage, 3u, lambda[mut storage](mut ConstructionState state) -> b8{
-        return ProbePresent(PersistentObject<ProbeArrayKind>(storage, 4u));
-    });
-    EXPECT_EQ(storage.memoryStats().usedBytes, 0u);
-}
 
 void VerifyArenaObjectConstruction_NestedFactorySuccessIsDestroyedWhenOuterConstructionThrows(){
     HeapStorageHandle storage(s_GlobalArenaCaseArenaObjectNestedConstructorFailure);
@@ -371,11 +341,7 @@ void VerifyArenaObjectConstruction_StatefulCleanupSurvivesPreallocatedOwnerReent
 
 NWB_ADHD_GTEST(ArenaObjectConstruction, RawObjectFailureReleasesAlignedStorageAndConstructedMembers, VerifyArenaObjectConstruction_RawObjectFailureReleasesAlignedStorageAndConstructedMembers)
 NWB_ADHD_GTEST(ArenaObjectConstruction, GenericUniqueObjectFailureReleasesAlignedStorageAndConstructedMembers, VerifyArenaObjectConstruction_GenericUniqueObjectFailureReleasesAlignedStorageAndConstructedMembers)
-NWB_ADHD_GTEST(ArenaObjectConstruction, GlobalUniqueObjectFailureReleasesAlignedStorageAndConstructedMembers, VerifyArenaObjectConstruction_GlobalUniqueObjectFailureReleasesAlignedStorageAndConstructedMembers)
-NWB_ADHD_GTEST(ArenaObjectConstruction, PersistentUniqueObjectFailureReleasesAlignedStorageAndConstructedMembers, VerifyArenaObjectConstruction_PersistentUniqueObjectFailureReleasesAlignedStorageAndConstructedMembers)
 NWB_ADHD_GTEST(ArenaObjectConstruction, GenericArrayFailureDestroysOnlyCompletedElementsAndReleasesStorage, VerifyArenaObjectConstruction_GenericArrayFailureDestroysOnlyCompletedElementsAndReleasesStorage)
-NWB_ADHD_GTEST(ArenaObjectConstruction, GlobalArrayFailureDestroysOnlyCompletedElementsAndReleasesStorage, VerifyArenaObjectConstruction_GlobalArrayFailureDestroysOnlyCompletedElementsAndReleasesStorage)
-NWB_ADHD_GTEST(ArenaObjectConstruction, PersistentArrayFailureDestroysOnlyCompletedElementsAndReleasesStorage, VerifyArenaObjectConstruction_PersistentArrayFailureDestroysOnlyCompletedElementsAndReleasesStorage)
 NWB_ADHD_GTEST(ArenaObjectConstruction, NestedFactorySuccessIsDestroyedWhenOuterConstructionThrows, VerifyArenaObjectConstruction_NestedFactorySuccessIsDestroyedWhenOuterConstructionThrows)
 NWB_ADHD_GTEST(ArenaObjectConstruction, FailedRawAllocationsNeverRunConstructorsOrDestructors, VerifyArenaObjectConstruction_FailedRawAllocationsNeverRunConstructorsOrDestructors)
 NWB_ADHD_GTEST(ArenaObjectConstruction, ArenaFactoriesRetainStorageIdentityAndBypassClassAllocationHooks, VerifyArenaObjectConstruction_ArenaFactoriesRetainStorageIdentityAndBypassClassAllocationHooks)

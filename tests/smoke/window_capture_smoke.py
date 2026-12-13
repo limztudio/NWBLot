@@ -56,12 +56,10 @@ FRAMEBUFFER_CAPTURE_READY_MESSAGE = "FramebufferCapture: capture ready"
 FRAMEBUFFER_CAPTURE_SKIP_MESSAGE = "FramebufferCapture: skipped because swap-chain transfer-source usage is unavailable"
 
 
-def run_smoke_main(argv, parse_args, run, *, default_timeout=None, self_test=None, output_stream=None, failure_types=(SmokeFailure, OSError, ValueError, TimeoutError)):
+def run_smoke_main(argv, parse_args, run, *, default_timeout=None, output_stream=None, failure_types=(SmokeFailure, OSError, ValueError, TimeoutError)):
     if default_timeout is not None and not any(argument == LIT_TIMEOUT or argument.startswith("--timeout=") for argument in argv):
         argv = [*argv, LIT_TIMEOUT, str(default_timeout)]
     args = parse_args(argv)
-    if self_test is not None and args.self_test:
-        return self_test()
     try:
         return run(args)
     except SmokeSkip as error:

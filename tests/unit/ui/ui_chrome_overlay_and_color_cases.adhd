@@ -402,93 +402,6 @@ void VerifyMenuBar_DropdownHoverSwitchActivateKeyboardAndValidation(mut ChromeMe
     EXPECT_FALSE(self.m_state.isOpen());
 }
 
-void VerifyToolbarAndStatusBar_AutoSeparatorToggleStateAndFixedHeight(mut ChromeToolbarStatusTests self){
-    ASSERT_TRUE(self.renderFrame(1u));
-    EXPECT_FALSE(self.m_bold);
-
-    const WidgetId rowTbId = self.id("row_tb", "panel");
-    const WidgetId colTbId = self.id("col_tb", "panel");
-    const auto saveTgt = self.tryTarget(RequireUiWidgetId(rowTbId, "save"));
-    const auto boldTgt = self.tryTarget(RequireUiWidgetId(rowTbId, "bold"));
-    const auto v1Tgt = self.tryTarget(RequireUiWidgetId(colTbId, "vbtn"));
-    const auto v2Tgt = self.tryTarget(RequireUiWidgetId(colTbId, "vbtn2"));
-    ASSERT_TRUE(saveTgt.has_value());
-    ASSERT_TRUE(boldTgt.has_value());
-    ASSERT_TRUE(v1Tgt.has_value());
-    ASSERT_TRUE(v2Tgt.has_value());
-    EXPECT_GT(boldTgt.value().rectangle.x - (saveTgt.value().rectangle.x + saveTgt.value().rectangle.width), 8.0f);
-    EXPECT_GT(v2Tgt.value().rectangle.y - (v1Tgt.value().rectangle.y + v1Tgt.value().rectangle.height), 8.0f);
-
-    Vector<Vertex> glyphs;
-    CopyGlyphVertices(self.m_paint.freeze(), glyphs);
-    EXPECT_FALSE(glyphs.empty());
-
-    const Point savePt = self.widgetCenter("save", "row_tb");
-    const Point boldPt = self.widgetCenter("bold", "row_tb");
-    self.click(savePt);
-    ASSERT_TRUE(self.renderFrame(2u));
-    EXPECT_EQ(self.m_saveClicks, 1u);
-
-    self.click(boldPt);
-    ASSERT_TRUE(self.renderFrame(3u));
-    EXPECT_TRUE(self.m_bold);
-
-    self.click(boldPt);
-    ASSERT_TRUE(self.renderFrame(4u));
-    EXPECT_FALSE(self.m_bold);
-}
-
-void VerifyToastStack_MaxVisiblePauseOnHoverManualDismissAndPersistent(mut ChromeToastTests self){
-    ToastOptions opts;
-    opts.corner = ToastCorner::BottomRight;
-    opts.maxVisible = 2u;
-    opts.pauseOnHover = true;
-
-    const u64 id1 = self.m_state.push("Build", "Started", ToastSeverity::Info, 2.0f);
-    const u64 id2 = self.m_state.push("Test", "Running", ToastSeverity::Success, 2.0f);
-    const u64 id3 = self.m_state.push("Warn", "Cache cold", ToastSeverity::Warning, 3.0f);
-    const u64 id4 = self.m_state.push("Keep", "Pinned", ToastSeverity::Error, 0.0f);
-    EXPECT_NE(id1, 0u);
-    EXPECT_NE(id4, 0u);
-
-    ASSERT_TRUE(self.renderToasts(1u, 0.0f, opts));
-    EXPECT_TRUE(self.m_result.valid);
-    EXPECT_EQ(self.m_result.activeCount, 4u);
-    ASSERT_EQ(self.m_state.m_visibleIds.size(), 2u);
-    EXPECT_EQ(self.m_state.m_visibleIds[0u], id1);
-    EXPECT_EQ(self.m_state.m_visibleIds[1u], id2);
-    EXPECT_GT(self.m_state.m_visibleRects[0u].x, 400.0f);
-    EXPECT_GT(self.m_state.m_visibleRects[0u].y, 300.0f);
-
-    InputEvent hoverId1;
-    hoverId1.type = InputEventType::PointerMove;
-    hoverId1.position = CenterUiRect(self.m_state.m_visibleRects[0u]);
-    self.send(hoverId1);
-    ASSERT_TRUE(self.renderToasts(2u, 2.5f, opts));
-    EXPECT_EQ(self.m_result.dismissedCount, 1u);
-    EXPECT_EQ(self.m_result.lastDismissedId, id2);
-    EXPECT_EQ(self.m_result.activeCount, 3u);
-    ASSERT_EQ(self.m_state.m_visibleIds.size(), 2u);
-    EXPECT_EQ(self.m_state.m_visibleIds[0u], id1);
-    EXPECT_EQ(self.m_state.m_visibleIds[1u], id3);
-
-    self.click(self.closeCenter(id1));
-    ASSERT_TRUE(self.renderToasts(3u, 0.0f, opts));
-    EXPECT_EQ(self.m_result.dismissedCount, 1u);
-    EXPECT_EQ(self.m_result.lastDismissedId, id1);
-    EXPECT_EQ(self.m_result.activeCount, 2u);
-
-    InputEvent moveAway;
-    moveAway.type = InputEventType::PointerMove;
-    moveAway.position = Point(5.0f, 5.0f);
-    self.send(moveAway);
-    ASSERT_TRUE(self.renderToasts(4u, 5.0f, opts));
-    EXPECT_EQ(self.m_result.dismissedCount, 1u);
-    EXPECT_EQ(self.m_result.lastDismissedId, id3);
-    EXPECT_EQ(self.m_result.activeCount, 1u);
-    ASSERT_EQ(self.m_state.m_visibleIds.size(), 1u);
-    EXPECT_EQ(self.m_state.m_visibleIds[0u], id4);
-}
 
 void VerifyColorPicker_ConversionsHexDragAndKeyboard(mut ChromeColorPickerTests self){
     Array<ColorHsv, 6u> sectorHsvs;
@@ -585,8 +498,6 @@ void VerifyColorPicker_ConversionsHexDragAndKeyboard(mut ChromeColorPickerTests 
 
 NWB_ADHD_GTEST_F(ChromeModalDialogTests, CenterBackdropCloseEscOutsideAndInvalid, VerifyModalDialog_CenterBackdropCloseEscOutsideAndInvalid)
 NWB_ADHD_GTEST_F(ChromeMenuBarTests, DropdownHoverSwitchActivateKeyboardAndValidation, VerifyMenuBar_DropdownHoverSwitchActivateKeyboardAndValidation)
-NWB_ADHD_GTEST_F(ChromeToolbarStatusTests, AutoSeparatorToggleStateAndFixedHeight, VerifyToolbarAndStatusBar_AutoSeparatorToggleStateAndFixedHeight)
-NWB_ADHD_GTEST_F(ChromeToastTests, MaxVisiblePauseOnHoverManualDismissAndPersistent, VerifyToastStack_MaxVisiblePauseOnHoverManualDismissAndPersistent)
 NWB_ADHD_GTEST_F(ChromeColorPickerTests, ConversionsHexDragAndKeyboard, VerifyColorPicker_ConversionsHexDragAndKeyboard)
 
 

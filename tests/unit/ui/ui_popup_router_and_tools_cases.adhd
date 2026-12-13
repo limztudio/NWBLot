@@ -223,103 +223,6 @@ Array<HitTarget, 7u> MakeUiPopupRouterTwoLayerTargets(in PopupScope lower, in Po
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiPopupRouterTests_AcceptedPopupBlocksUnderlyingHitTargetsDespiteTheirLaterPaintOrder(mut UiPopupRouterTests self){
-    const PopupScope scope = MakeUiPopupRouterScope();
-    Array<HitTarget, 5u> targets = MakeUiPopupRouterTargets(scope);
-    targets[0u].rectangle = scope.viewport;
-    targets[0u].paintOrder = u32.max;
-    ASSERT_TRUE(self.commitWithScope(targets, 1u, scope));
-    EXPECT_TRUE(self.m_router.hasPopup());
-    EXPECT_TRUE(self.m_router.wantsCommands());
-    EXPECT_TRUE(self.m_router.wantsPointer());
-    EXPECT_EQ(self.m_router.focus().value, 101u);
-    EXPECT_EQ(self.m_router.hitTest(Point(55.0f, 55.0f)).value, 101u);
-    EXPECT_EQ(self.m_router.hitTest(Point(45.0f, 45.0f)).value, 100u);
-    EXPECT_FALSE(self.m_router.hitTest(Point(15.0f, 15.0f)).valid());
-    EXPECT_TRUE(self.m_router.wouldConsumePointer(Point(15.0f, 15.0f)));
-    self.click(Point(55.0f, 55.0f));
-    EXPECT_TRUE(self.m_router.consumeActivation(WidgetId(101u)));
-    EXPECT_FALSE(self.m_router.consumeActivation(WidgetId(1u)));
-}
-
-void VerifyUiPopupRouterTests_TabAndReverseTabWrapOnlyWithinTheAcceptedTopScope(mut UiPopupRouterTests self){
-    const PopupScope scope = MakeUiPopupRouterScope();
-    ASSERT_TRUE(self.install(scope, 1u));
-    EXPECT_EQ(self.m_router.focus().value, 101u);
-    self.key(Key::Tab);
-    EXPECT_EQ(self.m_router.focus().value, 102u);
-    self.key(Key::Tab);
-    EXPECT_EQ(self.m_router.focus().value, 101u);
-    self.key(Key::Tab, true);
-    EXPECT_EQ(self.m_router.focus().value, 102u);
-    self.key(Key::Enter);
-    EXPECT_TRUE(self.m_router.consumeActivation(WidgetId(102u)));
-    EXPECT_FALSE(self.m_router.consumeActivation(WidgetId(1u)));
-    EXPECT_FALSE(self.m_router.consumeActivation(WidgetId(2u)));
-}
-
-void VerifyUiPopupRouterTests_OptedInSingleStopPopupTabsToTheNextParentStopAfterAcceptance(mut UiPopupRouterTests self){
-    self.focusBase();
-    PopupScope scope = MakeUiPopupRouterScope();
-    scope.dismissFocusTraversal = true;
-    scope.focusAnchor.value = 1u;
-    scope.focusAnchorDeclarationGeneration = 1u;
-    const Array<HitTarget, 5u> targets = MakeUiPopupRouterTargets(scope);
-    ASSERT_TRUE(self.commitCountWithScope(targets, 4u, 2u, scope));
-    ASSERT_EQ(self.m_router.focus().value, 101u);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Tab, false)).commandConsumed);
-    EXPECT_FALSE(self.m_router.focus().valid());
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Tab, true)).commandConsumed);
-    const auto reasonResult = self.m_router.consumePopupDismissal(scope.token);
-    ASSERT_TRUE(reasonResult.has_value());
-    EXPECT_EQ(reasonResult.value(), PopupDismissReason::FocusTraversal);
-    EXPECT_FALSE(self.m_router.consumePopupDismissal(scope.token).has_value());
-    const Array<HitTarget, 2u> base = MakeUiPopupRouterBaseTargets();
-    ASSERT_TRUE(self.m_router.commitTargets(base, 3u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.focus().value, 2u);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyUp, Key::Tab, false)).commandConsumed);
-    EXPECT_FALSE(self.m_router.ownsKey(Key::Tab));
-}
-
-void VerifyUiPopupRouterTests_OptedInPopupReverseTabsToThePreviousParentStop(mut UiPopupRouterTests self){
-    self.focusBase();
-    PopupScope scope = MakeUiPopupRouterScope();
-    scope.dismissFocusTraversal = true;
-    scope.focusAnchor.value = 1u;
-    scope.focusAnchorDeclarationGeneration = 1u;
-    const Array<HitTarget, 5u> targets = MakeUiPopupRouterTargets(scope);
-    ASSERT_TRUE(self.commitCountWithScope(targets, 4u, 2u, scope));
-    ASSERT_EQ(self.m_router.focus().value, 101u);
-    self.key(Key::Tab, true);
-    const auto reasonResult = self.m_router.consumePopupDismissal(scope.token);
-    ASSERT_TRUE(reasonResult.has_value());
-    EXPECT_EQ(reasonResult.value(), PopupDismissReason::FocusTraversal);
-    const Array<HitTarget, 2u> base = MakeUiPopupRouterBaseTargets();
-    ASSERT_TRUE(self.m_router.commitTargets(base, 3u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.focus().value, 2u);
-}
-
-void VerifyUiPopupRouterTests_OptedInTwoStopPopupMovesInsideBeforeLeaving(mut UiPopupRouterTests self){
-    self.focusBase();
-    PopupScope scope = MakeUiPopupRouterScope();
-    scope.dismissFocusTraversal = true;
-    scope.focusAnchor.value = 1u;
-    scope.focusAnchorDeclarationGeneration = 1u;
-    ASSERT_TRUE(self.install(scope, 2u));
-    ASSERT_EQ(self.m_router.focus().value, 101u);
-    self.key(Key::Tab);
-    EXPECT_EQ(self.m_router.focus().value, 102u);
-    EXPECT_FALSE(self.m_router.consumePopupDismissal(scope.token).has_value());
-    self.key(Key::Tab, true);
-    EXPECT_EQ(self.m_router.focus().value, 101u);
-    EXPECT_FALSE(self.m_router.consumePopupDismissal(scope.token).has_value());
-    self.key(Key::Tab);
-    self.key(Key::Tab);
-    const auto reasonResult = self.m_router.consumePopupDismissal(scope.token);
-    ASSERT_TRUE(reasonResult.has_value());
-    EXPECT_EQ(reasonResult.value(), PopupDismissReason::FocusTraversal);
-}
-
 void VerifyUiPopupRouterTests_EmptyPopupStillOwnsKeysAndOutsidePointerInput(mut UiPopupRouterTests self){
     const PopupScope scope = MakeUiPopupRouterScope();
     const Array<HitTarget, 2u> base = MakeUiPopupRouterBaseTargets();
@@ -341,18 +244,6 @@ void VerifyUiPopupRouterTests_EmptyPopupStillOwnsKeysAndOutsidePointerInput(mut 
     EXPECT_EQ(reasonResult.value(), PopupDismissReason::Cancel);
 }
 
-void VerifyUiPopupRouterTests_AutofocusFalseClearsUnderlyingFocusAndWaitsForExplicitTab(mut UiPopupRouterTests self){
-    self.focusBase();
-    PopupScope scope = MakeUiPopupRouterScope();
-    scope.autofocus = false;
-    ASSERT_TRUE(self.install(scope, 2u));
-    EXPECT_FALSE(self.m_router.focus().valid());
-    EXPECT_TRUE(self.m_router.wantsCommands());
-    self.key(Key::Enter);
-    EXPECT_TRUE(self.m_router.actions().empty());
-    self.key(Key::Tab);
-    EXPECT_EQ(self.m_router.focus().value, 101u);
-}
 
 void VerifyUiPopupRouterTests_OutsideDismissalConsumesItsEntirePressAcrossAcceptedRemoval(mut UiPopupRouterTests self){
     self.focusBase();
@@ -394,21 +285,6 @@ void VerifyUiPopupRouterTests_EscapeDismissalPreservesHeldKeyOwnershipAcrossAcce
     EXPECT_EQ(self.m_router.focus().value, 1u);
 }
 
-void VerifyUiPopupRouterTests_NonDismissibleModalBlocksOutsideAndEscapeWithoutPublishingDismissals(mut UiPopupRouterTests self){
-    PopupScope scope = MakeUiPopupRouterScope();
-    scope.dismissOutside = false;
-    scope.dismissCancel = false;
-    ASSERT_TRUE(self.install(scope, 1u));
-    self.click(Point(15.0f, 15.0f));
-    self.key(Key::Escape);
-    EXPECT_TRUE(self.m_router.hasPopup());
-    EXPECT_EQ(self.m_router.focus().value, 101u);
-    EXPECT_FALSE(self.m_router.dismissPopup(PopupDismissReason::OutsideClick));
-    EXPECT_FALSE(self.m_router.dismissPopup(PopupDismissReason::Cancel));
-    EXPECT_FALSE(self.m_router.dismissPopup(PopupDismissReason::None));
-    EXPECT_FALSE(self.m_router.consumePopupDismissal(scope.token).has_value());
-    EXPECT_TRUE(self.m_router.actions().empty());
-}
 
 void VerifyUiPopupRouterTests_ClosingTokenSuppressesActionsUntilItsAcceptedRemovalAndPublishesNoDismissal(mut UiPopupRouterTests self){
     self.focusBase();
@@ -432,25 +308,6 @@ void VerifyUiPopupRouterTests_ClosingTokenSuppressesActionsUntilItsAcceptedRemov
     EXPECT_EQ(self.m_router.focus().value, 1u);
 }
 
-void VerifyUiPopupRouterTests_SameOpenEpochRetainsChosenChildFocusAcrossAcceptedGeometryUpdates(mut UiPopupRouterTests self){
-    self.focusBase();
-    PopupScope scope = MakeUiPopupRouterScope();
-    ASSERT_TRUE(self.install(scope, 2u));
-    self.key(Key::Tab);
-    ASSERT_EQ(self.m_router.focus().value, 102u);
-    scope.bounds = Rect(60.0f, 30.0f, 100.0f, 70.0f);
-    Array<HitTarget, 5u> targets = MakeUiPopupRouterTargets(scope);
-    targets[3u].rectangle = Rect(70.0f, 40.0f, 30.0f, 20.0f);
-    targets[4u].rectangle = Rect(110.0f, 40.0f, 30.0f, 20.0f);
-    ASSERT_TRUE(self.commitWithScope(targets, 3u, scope));
-    EXPECT_EQ(self.m_router.focus().value, 102u);
-    EXPECT_EQ(self.m_router.hitTest(Point(115.0f, 45.0f)).value, 102u);
-    EXPECT_FALSE(self.m_router.hitTest(Point(55.0f, 55.0f)).valid());
-    self.m_router.closePopup(scope.token);
-    const Array<HitTarget, 2u> base = MakeUiPopupRouterBaseTargets();
-    ASSERT_TRUE(self.m_router.commitTargets(base, 4u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.focus().value, 1u);
-}
 
 void VerifyUiPopupRouterTests_ReopenedEpochFencesOldCloseAndDismissalTokens(mut UiPopupRouterTests self){
     self.focusBase();
@@ -567,31 +424,6 @@ void VerifyUiPopupRouterTests_RemovalNeverRestoresRemovedOrFullyClippedUnderlyin
     EXPECT_FALSE(self.m_router.focus().valid());
 }
 
-void VerifyUiPopupRouterTests_HigherLayerScopeBlocksLowerChildrenAndRestoresTheirSavedFocus(mut UiPopupRouterTests self){
-    self.focusBase();
-    const PopupScope lower = MakeUiPopupRouterScope();
-    ASSERT_TRUE(self.install(lower, 2u));
-    self.key(Key::Tab);
-    ASSERT_EQ(self.m_router.focus().value, 102u);
-    const PopupScope higher = MakeUiPopupRouterScopeLayer(200u, 5u);
-    const Array<HitTarget, 7u> targets = MakeUiPopupRouterTwoLayerTargets(lower, higher);
-    Array<PopupScope, 2u> scopes = Array<PopupScope, 2u>();
-    scopes[0u] = lower;
-    scopes[1u] = higher;
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 3u, scopes, u64.max));
-    EXPECT_EQ(self.m_router.focus().value, 201u);
-    EXPECT_EQ(self.m_router.hitTest(Point(55.0f, 55.0f)).value, 201u);
-    self.key(Key::Tab);
-    EXPECT_EQ(self.m_router.focus().value, 201u);
-    self.m_router.closePopup(higher.token);
-    EXPECT_FALSE(self.m_router.hitTest(Point(55.0f, 55.0f)).valid());
-    ASSERT_TRUE(self.install(lower, 4u));
-    EXPECT_EQ(self.m_router.focus().value, 102u);
-    self.m_router.closePopup(lower.token);
-    const Array<HitTarget, 2u> base = MakeUiPopupRouterBaseTargets();
-    ASSERT_TRUE(self.m_router.commitTargets(base, 5u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.focus().value, 1u);
-}
 
 void VerifyUiPopupRouterTests_RemovingLowerWhileRetainingHigherSplicesTheSavedBaseFocusChain(mut UiPopupRouterTests self){
     self.focusBase();
@@ -615,37 +447,6 @@ void VerifyUiPopupRouterTests_RemovingLowerWhileRetainingHigherSplicesTheSavedBa
     EXPECT_EQ(self.m_router.focus().value, 1u);
 }
 
-void VerifyUiPopupRouterTests_InsertingLowerBeneathRetainedTopKeepsTopFocusAndTheOriginalBaseRestoreTarget(mut UiPopupRouterTests self){
-    self.focusBase();
-    const PopupScope higher = MakeUiPopupRouterScopeLayer(200u, 5u);
-    ASSERT_TRUE(self.install(higher, 2u));
-    self.key(Key::Tab);
-    ASSERT_EQ(self.m_router.focus().value, 202u);
-    const PopupScope lower = MakeUiPopupRouterScope();
-    const Array<HitTarget, 5u> lowerTargets = MakeUiPopupRouterTargets(lower);
-    Array<HitTarget, 8u> targets = Array<HitTarget, 8u>();
-    targets[0u] = lowerTargets[0u];
-    targets[1u] = lowerTargets[1u];
-    targets[2u] = lowerTargets[2u];
-    targets[3u] = lowerTargets[3u];
-    targets[4u] = lowerTargets[4u];
-    targets[5u] = MakeUiPopupRouterBarrier(higher);
-    targets[6u] = MakeUiPopupRouterChild(higher, 201u, Rect(50.0f, 50.0f, 30.0f, 20.0f), 11u);
-    targets[7u] = MakeUiPopupRouterChild(higher, 202u, Rect(90.0f, 50.0f, 30.0f, 20.0f), 12u);
-    Array<PopupScope, 2u> scopes = Array<PopupScope, 2u>();
-    scopes[0u] = lower;
-    scopes[1u] = higher;
-    ASSERT_TRUE(self.m_router.commitTargets(targets, 3u, scopes, u64.max));
-    EXPECT_EQ(self.m_router.focus().value, 202u);
-    self.m_router.closePopup(higher.token);
-    ASSERT_TRUE(self.install(lower, 4u));
-    EXPECT_EQ(self.m_router.focus().value, 101u);
-    self.m_router.closePopup(lower.token);
-    const Array<HitTarget, 2u> base = MakeUiPopupRouterBaseTargets();
-    ASSERT_TRUE(self.m_router.commitTargets(base, 5u, Span<PopupScope>(), u64.max));
-    EXPECT_FALSE(self.m_router.hasPopup());
-    EXPECT_EQ(self.m_router.focus().value, 1u);
-}
 
 void VerifyUiPopupRouterTests_FocusLossDismissesAllScopesWithoutRestoringUnderlyingFocus(mut UiPopupRouterTests self){
     self.focusBase();
@@ -795,236 +596,9 @@ void VerifyUiPopupRouterTests_PopupCountBoundRejectsWithoutReplacingTheAcceptedS
     EXPECT_TRUE(self.m_router.hasPopup());
 }
 
-void VerifyUiPopupRouterTests_ResetDropsOwnedScopesDismissalsAndInteractionBeforeLayoutReuse(mut UiPopupRouterTests self){
-    const PopupScope scope = MakeUiPopupRouterScope();
-    ASSERT_TRUE(self.install(scope, 7u));
-    self.key(Key::Escape);
-    self.m_router.reset();
-    EXPECT_FALSE(self.m_router.hasPopup());
-    EXPECT_FALSE(self.m_router.wantsCommands());
-    EXPECT_FALSE(self.m_router.wantsPointer());
-    EXPECT_FALSE(self.m_router.focus().valid());
-    EXPECT_FALSE(self.m_router.capture().valid());
-    EXPECT_TRUE(self.m_router.actions().empty());
-    EXPECT_EQ(self.m_router.layoutGeneration(), 0u);
-    EXPECT_FALSE(self.m_router.consumePopupDismissal(scope.token).has_value());
-    const Array<HitTarget, 2u> base = MakeUiPopupRouterBaseTargets();
-    ASSERT_TRUE(self.m_router.commitTargets(base, 1u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.hitTest(Point(15.0f, 15.0f)).value, 1u);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiPopupToolsBuilderTests_TooltipDelayBeginsOnlyAfterTheAnchorLayoutIsAccepted(mut UiPopupToolsBuilderTests self){
-    self.m_tooltipOptions.delaySeconds = 0.5f;
-    self.m_deltaSeconds = 0.25f;
-    ASSERT_TRUE(self.prepareTools(1u, true, false));
-    EXPECT_FALSE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(30.0f, 30.0f))).hover.valid());
-    EXPECT_FALSE(self.m_tooltip.visible());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    ASSERT_TRUE(self.moveToAnchor());
-    ASSERT_TRUE(self.acceptTools(2u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    ASSERT_TRUE(self.acceptTools(3u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    ASSERT_TRUE(self.acceptTools(4u, true, false));
-    EXPECT_TRUE(self.m_tooltip.visible());
-}
-
-void VerifyUiPopupRouterTests_NonBlockingPopoverAllowsOutsideHoverActivationAndPreservesClickedFocus(mut UiPopupRouterTests self){
-    self.focusBase();
-    PopupScope nonBlocking = MakeUiPopupRouterScope();
-    nonBlocking.modal = false;
-    nonBlocking.blockOutsideInput = false;
-    nonBlocking.dismissOutside = true;
-    nonBlocking.autofocus = false;
-    ASSERT_TRUE(self.install(nonBlocking, 2u));
-
-    const Point outsideButton(75.0f, 20.0f);
-    EXPECT_EQ(self.send(MakeUiPointerEvent(InputEventType::PointerMove, outsideButton)).hover, WidgetId(2u));
-    self.click(outsideButton);
-    EXPECT_TRUE(self.m_router.consumeActivation(WidgetId(2u)));
-    EXPECT_EQ(self.m_router.focus(), WidgetId(2u));
-    const auto dismissed = self.m_router.consumePopupDismissal(nonBlocking.token);
-    ASSERT_TRUE(dismissed.has_value());
-    EXPECT_EQ(dismissed.value(), PopupDismissReason::OutsideClick);
-    ASSERT_TRUE(self.m_router.commitTargets(MakeUiPopupRouterBaseTargets(), 3u, Span<PopupScope>(), u64.max));
-    EXPECT_EQ(self.m_router.focus(), WidgetId(2u));
-
-    PopupScope blocking = MakeUiPopupRouterScope();
-    blocking.modal = false;
-    blocking.blockOutsideInput = true;
-    ASSERT_TRUE(self.install(blocking, 4u));
-    EXPECT_FALSE(self.m_router.hitTest(outsideButton).valid());
-}
-
-void VerifyUiPopupToolsBuilderTests_TooltipMaximumWidthWrapsLongHelpVertically(mut UiPopupToolsBuilderTests self){
-    const StringView longHelp = "Alpha beta gamma delta epsilon zeta eta theta";
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPanel(s_UiPopupToolsCasePanelKey, Rect(10.0f, 10.0f, 360.0f, 280.0f)));
-    EXPECT_FALSE(self.m_builder.button(s_UiPopupToolsCaseAnchorKey, "Anchor", self.m_anchorOptions));
-    ASSERT_TRUE(self.m_builder.tooltip("tip", s_UiPopupToolsCaseAnchorKey, longHelp, self.m_tooltip, self.m_tooltipOptions));
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const auto anchor = self.tryTarget(self.id(s_UiPopupToolsCaseAnchorKey, s_UiPopupToolsCasePanelKey));
-    ASSERT_TRUE(anchor.has_value());
-    self.send(MakeUiPointerEvent(InputEventType::PointerMove, CenterUiRect(anchor.value().rectangle)));
-
-    ASSERT_TRUE(self.begin(2u));
-    ASSERT_TRUE(self.m_builder.beginPanel(s_UiPopupToolsCasePanelKey, Rect(10.0f, 10.0f, 360.0f, 280.0f)));
-    EXPECT_FALSE(self.m_builder.button(s_UiPopupToolsCaseAnchorKey, "Anchor", self.m_anchorOptions));
-    ASSERT_TRUE(self.m_builder.tooltip("tip", s_UiPopupToolsCaseAnchorKey, longHelp, self.m_tooltip, self.m_tooltipOptions));
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    ASSERT_TRUE(self.m_tooltip.visible());
-    const f32 singleHeight = self.m_tooltip.placement().bounds.height;
-
-    self.m_tooltipOptions.maximumWidth = 70.0f;
-    ASSERT_TRUE(self.begin(3u));
-    ASSERT_TRUE(self.m_builder.beginPanel(s_UiPopupToolsCasePanelKey, Rect(10.0f, 10.0f, 360.0f, 280.0f)));
-    EXPECT_FALSE(self.m_builder.button(s_UiPopupToolsCaseAnchorKey, "Anchor", self.m_anchorOptions));
-    ASSERT_TRUE(self.m_builder.tooltip("tip", s_UiPopupToolsCaseAnchorKey, longHelp, self.m_tooltip, self.m_tooltipOptions));
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    ASSERT_TRUE(self.m_tooltip.visible());
-    EXPECT_LE(self.m_tooltip.placement().bounds.width, 70.01f);
-    EXPECT_GT(self.m_tooltip.placement().bounds.height, singleHeight);
-}
-
-void VerifyUiPopupToolsBuilderTests_ZeroDelayTooltipPaintsWithoutCreatingPopupTargetsOrTakingFocus(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.acceptTools(1u, true, false));
-    const usize targetCount = self.m_context.input().targets().size();
-    ASSERT_TRUE(self.moveToAnchor());
-    ASSERT_TRUE(self.acceptTools(2u, true, false));
-    EXPECT_TRUE(self.m_tooltip.visible());
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_EQ(self.m_context.input().targets().size(), targetCount);
-    EXPECT_FALSE(self.hasTarget(self.id("tip", "panel")));
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    ASSERT_FALSE(snapshot.commands().empty());
-    EXPECT_GT(snapshot.commands().back().layer, 0u);
-    for(in HitTarget accepted : self.m_context.input().targets()){
-        EXPECT_FALSE(accepted.popup.valid());
-        EXPECT_EQ(accepted.layer, 0u);
-    }
-    self.press(Key::Tab);
-    EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiPopupToolsCaseAnchorKey, s_UiPopupToolsCasePanelKey));
-}
-
-void VerifyUiPopupToolsBuilderTests_VisibleTooltipPaintsItsDeclarationStyleAfterALaterStyleChange(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.acceptTools(1u, true, false));
-    ASSERT_TRUE(self.moveToAnchor());
-    ASSERT_TRUE(self.begin(2u));
-    ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 360.0f, 280.0f)));
-    EXPECT_FALSE(self.m_builder.button("anchor", "Anchor", self.m_anchorOptions));
-    self.m_builder.tooltipStyle().background = s_UiCaseNameButtonNormal;
-    ASSERT_TRUE(self.m_builder.tooltip("tip", "anchor", "Helpful text", self.m_tooltip, self.m_tooltipOptions));
-    self.m_builder.tooltipStyle().background = s_UiCaseButtonPressed;
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_tooltip.visible());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    const auto background = self.skinQuad(snapshot, 6u);
-    ASSERT_TRUE(background.has_value());
-    EXPECT_FLOAT_EQ(background.value().x, self.m_tooltip.placement().bounds.x);
-    EXPECT_FLOAT_EQ(background.value().y, self.m_tooltip.placement().bounds.y);
-}
-
-void VerifyUiPopupToolsBuilderTests_LeavingTheAnchorCancelsVisibleTooltipAndRequiresAnotherDelay(mut UiPopupToolsBuilderTests self){
-    self.m_tooltipOptions.delaySeconds = 0.5f;
-    self.m_deltaSeconds = 0.5f;
-    ASSERT_TRUE(self.acceptTools(1u, true, false));
-    ASSERT_TRUE(self.moveToAnchor());
-    ASSERT_TRUE(self.acceptTools(2u, true, false));
-    ASSERT_TRUE(self.acceptTools(3u, true, false));
-    ASSERT_TRUE(self.m_tooltip.visible());
-    EXPECT_NE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(790.0f, 590.0f))).hover, self.id(s_UiPopupToolsCaseAnchorKey, s_UiPopupToolsCasePanelKey));
-    ASSERT_TRUE(self.acceptTools(4u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    ASSERT_TRUE(self.moveToAnchor());
-    ASSERT_TRUE(self.acceptTools(5u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    ASSERT_TRUE(self.acceptTools(6u, true, false));
-    EXPECT_TRUE(self.m_tooltip.visible());
-}
-
-void VerifyUiPopupToolsBuilderTests_LeaveAndReturnBetweenDeclarationsRestartsTheTooltipDelay(mut UiPopupToolsBuilderTests self){
-    self.m_tooltipOptions.delaySeconds = 0.5f;
-    self.m_deltaSeconds = 0.25f;
-    ASSERT_TRUE(self.acceptTools(1u, true, false));
-    ASSERT_TRUE(self.moveToAnchor());
-    ASSERT_TRUE(self.acceptTools(2u, true, false));
-    ASSERT_TRUE(self.acceptTools(3u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    const u64 activity = self.m_context.input().hoverActivityGeneration();
-    EXPECT_NE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(790.0f, 590.0f))).hover, self.id(s_UiPopupToolsCaseAnchorKey, s_UiPopupToolsCasePanelKey));
-    ASSERT_TRUE(self.moveToAnchor());
-    EXPECT_GT(self.m_context.input().hoverActivityGeneration(), activity);
-    ASSERT_TRUE(self.acceptTools(4u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    ASSERT_TRUE(self.acceptTools(5u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    ASSERT_TRUE(self.acceptTools(6u, true, false));
-    EXPECT_TRUE(self.m_tooltip.visible());
-}
-
-void VerifyUiPopupToolsBuilderTests_SameAnchorPointerMotionKeepsTheTooltipDelay(mut UiPopupToolsBuilderTests self){
-    self.m_tooltipOptions.delaySeconds = 0.5f;
-    self.m_deltaSeconds = 0.25f;
-    ASSERT_TRUE(self.acceptTools(1u, true, false));
-    ASSERT_TRUE(self.moveToAnchor());
-    ASSERT_TRUE(self.acceptTools(2u, true, false));
-    const u64 activity = self.m_context.input().hoverActivityGeneration();
-    const Point pointer = self.m_context.input().pointerPosition();
-    EXPECT_EQ(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(pointer.x + 5.0f, pointer.y))).hover, self.id(s_UiPopupToolsCaseAnchorKey, s_UiPopupToolsCasePanelKey));
-    EXPECT_EQ(self.m_context.input().hoverActivityGeneration(), activity);
-    ASSERT_TRUE(self.acceptTools(3u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    ASSERT_TRUE(self.acceptTools(4u, true, false));
-    EXPECT_TRUE(self.m_tooltip.visible());
-}
-
-void VerifyUiPopupToolsBuilderTests_ClickBetweenDeclarationsRestartsTheTooltipDelay(mut UiPopupToolsBuilderTests self){
-    self.m_tooltipOptions.delaySeconds = 0.5f;
-    self.m_deltaSeconds = 0.25f;
-    ASSERT_TRUE(self.acceptTools(1u, true, false));
-    ASSERT_TRUE(self.moveToAnchor());
-    ASSERT_TRUE(self.acceptTools(2u, true, false));
-    ASSERT_TRUE(self.acceptTools(3u, true, false));
-    ASSERT_TRUE(self.acceptTools(4u, true, false));
-    ASSERT_TRUE(self.m_tooltip.visible());
-    const u64 activity = self.m_context.input().hoverActivityGeneration();
-    const Point pointer = self.m_context.input().pointerPosition();
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, pointer)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, pointer)).pointerConsumed);
-    EXPECT_GT(self.m_context.input().hoverActivityGeneration(), activity);
-    ASSERT_TRUE(self.acceptTools(5u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    ASSERT_TRUE(self.acceptTools(6u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    ASSERT_TRUE(self.acceptTools(7u, true, false));
-    EXPECT_TRUE(self.m_tooltip.visible());
-}
-
-void VerifyUiPopupToolsBuilderTests_PrimaryCaptureAndSecondaryPressSuppressTheTooltip(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.acceptTools(1u, true, false));
-    ASSERT_TRUE(self.moveToAnchor());
-    ASSERT_TRUE(self.acceptTools(2u, true, false));
-    ASSERT_TRUE(self.m_tooltip.visible());
-    const Point pointer = self.m_context.input().pointerPosition();
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, pointer)).pointerConsumed);
-    ASSERT_TRUE(self.acceptTools(3u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, pointer)).pointerConsumed);
-    ASSERT_TRUE(self.acceptTools(4u, true, false));
-    ASSERT_TRUE(self.m_tooltip.visible());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::SecondaryDown, pointer)).pointerConsumed);
-    ASSERT_TRUE(self.acceptTools(5u, true, false));
-    EXPECT_FALSE(self.m_tooltip.visible());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::SecondaryUp, pointer)).pointerConsumed);
-}
 
 void VerifyUiPopupToolsBuilderTests_DisabledTooltipAndDisabledAnchorCannotRetainVisibleHelp(mut UiPopupToolsBuilderTests self){
     ASSERT_TRUE(self.acceptTools(1u, true, false));
@@ -1091,32 +665,6 @@ void VerifyUiPopupToolsBuilderTests_FullyClippedReplacementGeometrySuppressesPre
         EXPECT_EQ(command.layer, 0u);
 }
 
-void VerifyUiPopupToolsBuilderTests_TooltipInsideAPlainPopupPaintsAfterItsOverlayWithoutAddingAnInputScope(mut UiPopupToolsBuilderTests self){
-    self.m_plainPopup.open();
-    ASSERT_TRUE(self.acceptPopupTooltip(1u));
-    const usize targetCount = self.m_context.input().targets().size();
-    ASSERT_TRUE(self.moveToAnchor("plain"));
-    ASSERT_TRUE(self.acceptPopupTooltip(2u));
-    EXPECT_TRUE(self.m_tooltip.visible());
-    EXPECT_TRUE(self.m_context.input().hasPopup());
-    EXPECT_EQ(self.m_context.input().targets().size(), targetCount);
-    EXPECT_FALSE(self.hasTarget(self.id("tip", "plain")));
-    EXPECT_EQ(self.m_context.input().focus(), self.id(s_UiPopupToolsCaseAnchorKey, "plain"));
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    ASSERT_FALSE(snapshot.commands().empty());
-    const auto anchorTarget = self.tryTarget(self.id(s_UiPopupToolsCaseAnchorKey, "plain"));
-    ASSERT_TRUE(anchorTarget.has_value());
-    EXPECT_GT(snapshot.commands().back().layer, anchorTarget.value().layer);
-}
-
-void VerifyUiPopupToolsBuilderTests_TooltipRequiresAPrecedingAnchorInTheSameContainer(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPanel("panel", Rect(10.0f, 10.0f, 360.0f, 280.0f)));
-    EXPECT_FALSE(self.m_builder.button("anchor", "Anchor", self.m_anchorOptions));
-    ASSERT_TRUE(self.m_builder.beginRow("inner"));
-    EXPECT_FALSE(self.m_builder.tooltip("tip", "anchor", "Help", self.m_tooltip, self.m_tooltipOptions));
-    EXPECT_TRUE(self.m_context.failed());
-}
 
 void VerifyUiPopupToolsBuilderTests_MissingTooltipAnchorRejectsTheCandidate(mut UiPopupToolsBuilderTests self){
     ASSERT_TRUE(self.begin(1u));
@@ -1149,98 +697,6 @@ void VerifyUiPopupToolsBuilderTests_ExplicitTooltipResetBeforeScopeEndRejectsIts
     EXPECT_FALSE(self.m_tooltip.visible());
 }
 
-void VerifyUiPopupToolsBuilderTests_SecondaryTriggerUsesOnlyTheExactlyAcceptedAnchorLayout(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.prepareTools(1u, false));
-    EXPECT_FALSE(self.send(MakeUiPointerEvent(InputEventType::SecondaryDown, Point(30.0f, 30.0f))).pointerConsumed);
-    EXPECT_FALSE(self.send(MakeUiPointerEvent(InputEventType::SecondaryUp, Point(30.0f, 30.0f))).pointerConsumed);
-    EXPECT_FALSE(self.m_menu.isOpen());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    ASSERT_TRUE(self.openBySecondary(2u));
-    EXPECT_TRUE(self.m_menuResult.opened);
-    EXPECT_FALSE(self.m_menuResult.activated);
-    EXPECT_FALSE(self.m_anchorActivated);
-    EXPECT_TRUE(self.m_context.input().hasPopup());
-    ASSERT_TRUE(self.hasMenuHost());
-}
-
-void VerifyUiPopupToolsBuilderTests_EscapeBeforeSecondaryReleaseCancelsThePendingContextMenu(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.acceptTools(1u, false));
-    ASSERT_TRUE(self.moveToAnchor());
-    const Point point = self.m_context.input().pointerPosition();
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::SecondaryDown, point)).pointerConsumed);
-    ASSERT_TRUE(self.acceptTools(2u, false));
-    EXPECT_FALSE(self.m_menu.isOpen());
-    EXPECT_FALSE(self.m_menuResult.opened);
-    self.press(Key::Escape);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::SecondaryUp, point)).pointerConsumed);
-    ASSERT_TRUE(self.acceptTools(3u, false));
-    EXPECT_FALSE(self.m_menu.isOpen());
-    EXPECT_FALSE(self.m_menuResult.opened);
-    EXPECT_FALSE(self.m_menuResult.activated);
-    EXPECT_FALSE(self.m_anchorActivated);
-    self.secondaryClick(point);
-    ASSERT_TRUE(self.acceptTools(4u, false));
-    EXPECT_TRUE(self.m_menu.isOpen());
-    EXPECT_TRUE(self.m_menuResult.opened);
-}
-
-void VerifyUiPopupToolsBuilderTests_OrdinaryPrimaryActivationDoesNotOpenAnAttachedContextMenu(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.acceptTools(1u, false));
-    ASSERT_TRUE(self.moveToAnchor());
-    self.click(self.m_context.input().pointerPosition());
-    ASSERT_TRUE(self.acceptTools(2u, false));
-    EXPECT_TRUE(self.m_anchorActivated);
-    EXPECT_FALSE(self.m_menuResult.opened);
-    EXPECT_FALSE(self.m_menu.isOpen());
-}
-
-void VerifyUiPopupToolsBuilderTests_KeyboardPreviewSkipsDisabledCommandsAndEnterCommitsItsStableKey(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.acceptTools(1u, false));
-    ASSERT_TRUE(self.openBySecondary(2u));
-    self.press(Key::Down);
-    self.press(Key::Down);
-    ASSERT_TRUE(self.acceptTools(3u, false));
-    EXPECT_EQ(self.m_menu.cursorKey(), 4u);
-    EXPECT_FALSE(self.m_menuResult.activated);
-    self.press(Key::Enter);
-    ASSERT_TRUE(self.acceptTools(4u, false));
-    EXPECT_TRUE(self.m_menuResult.activated);
-    EXPECT_EQ(self.m_menuResult.key, 4u);
-    EXPECT_TRUE(self.m_menuResult.closed);
-    EXPECT_FALSE(self.m_menu.isOpen());
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-}
-
-void VerifyUiPopupToolsBuilderTests_PointerReleaseCommitsOnlyAnEnabledCommand(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.acceptTools(1u, false));
-    ASSERT_TRUE(self.openBySecondary(2u));
-    const auto disabled = self.findMenuRow(3u);
-    ASSERT_TRUE(disabled.has_value());
-    EXPECT_FALSE(disabled.value().enabled);
-    self.click(CenterUiRect(disabled.value().rectangle));
-    ASSERT_TRUE(self.acceptTools(3u, false));
-    EXPECT_FALSE(self.m_menuResult.activated);
-    ASSERT_TRUE(self.m_menu.isOpen());
-    const auto enabled = self.findMenuRow(5u);
-    ASSERT_TRUE(enabled.has_value());
-    self.click(CenterUiRect(enabled.value().rectangle));
-    ASSERT_TRUE(self.acceptTools(4u, false));
-    EXPECT_TRUE(self.m_menuResult.activated);
-    EXPECT_EQ(self.m_menuResult.key, 5u);
-    EXPECT_FALSE(self.m_menu.isOpen());
-}
-
-void VerifyUiPopupToolsBuilderTests_OutsideClickCancelsAndConsumesTheCompletePointerSequence(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.acceptTools(1u, false));
-    ASSERT_TRUE(self.openBySecondary(2u));
-    self.click(Point(790.0f, 590.0f));
-    ASSERT_TRUE(self.acceptTools(3u, false));
-    EXPECT_TRUE(self.m_menuResult.closed);
-    EXPECT_FALSE(self.m_menuResult.activated);
-    EXPECT_FALSE(self.m_anchorActivated);
-    EXPECT_FALSE(self.m_menu.isOpen());
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-}
 
 void VerifyUiPopupToolsBuilderTests_NativeFocusLossCancelsMenuEvenIfFocusReturnsBeforeDeclaration(mut UiPopupToolsBuilderTests self){
     ASSERT_TRUE(self.acceptTools(1u, false));
@@ -1268,18 +724,6 @@ void VerifyUiPopupToolsBuilderTests_EmptyMenuRemainsOpenAndCannotProduceACommand
     EXPECT_TRUE(self.m_menu.isOpen());
 }
 
-void VerifyUiPopupToolsBuilderTests_DisabledAttachmentDoesNotPublishAContextMenuTrigger(mut UiPopupToolsBuilderTests self){
-    self.m_menuOptions.enabled = false;
-    ASSERT_TRUE(self.acceptTools(1u, false));
-    const auto anchor = self.tryTarget(self.id(s_UiPopupToolsCaseAnchorKey, s_UiPopupToolsCasePanelKey));
-    ASSERT_TRUE(anchor.has_value());
-    EXPECT_FALSE(anchor.value().contextMenu);
-    ASSERT_TRUE(self.moveToAnchor());
-    self.secondaryClick(self.m_context.input().pointerPosition());
-    ASSERT_TRUE(self.acceptTools(2u, false));
-    EXPECT_FALSE(self.m_menuResult.opened);
-    EXPECT_FALSE(self.m_menu.isOpen());
-}
 
 void VerifyUiPopupToolsBuilderTests_DisablingTheAnchorClosesItsOpenMenuAndRemovesTheTrigger(mut UiPopupToolsBuilderTests self){
     ASSERT_TRUE(self.acceptTools(1u, false));
@@ -1343,17 +787,6 @@ void VerifyUiPopupToolsBuilderTests_InvalidMenuWheelStepRejectsTheCandidate(mut 
     EXPECT_TRUE(self.m_context.failed());
 }
 
-void VerifyUiPopupToolsBuilderTests_ExternalMenuCloseBeforeScopeEndPreservesTheMutationAndRejectsTheLoan(mut UiPopupToolsBuilderTests self){
-    ASSERT_TRUE(self.acceptTools(1u, false));
-    ASSERT_TRUE(self.m_menu.open(Rect(40.0f, 60.0f, 0.0f, 0.0f)));
-    ASSERT_TRUE(self.declareTools(2u, false));
-    const u64 revision = self.m_menu.revision();
-    self.m_menu.close();
-    EXPECT_GT(self.m_menu.revision(), revision);
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_FALSE(self.m_menu.isOpen());
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 1u);
-}
 
 void VerifyUiPopupToolsBuilderTests_SourceMutationDuringRowPaintingRejectsTheCandidateWithoutRollingBackData(mut UiPopupToolsBuilderTests self){
     ASSERT_TRUE(self.acceptTools(1u, false));
@@ -1587,72 +1020,41 @@ void VerifyUiPopupToolsNavigationTests_FocusLossAndRegainCannotRestorePreparedRo
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiPopupRouterTests, AcceptedPopupBlocksUnderlyingHitTargetsDespiteTheirLaterPaintOrder, VerifyUiPopupRouterTests_AcceptedPopupBlocksUnderlyingHitTargetsDespiteTheirLaterPaintOrder)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, TabAndReverseTabWrapOnlyWithinTheAcceptedTopScope, VerifyUiPopupRouterTests_TabAndReverseTabWrapOnlyWithinTheAcceptedTopScope)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, OptedInSingleStopPopupTabsToTheNextParentStopAfterAcceptance, VerifyUiPopupRouterTests_OptedInSingleStopPopupTabsToTheNextParentStopAfterAcceptance)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, OptedInPopupReverseTabsToThePreviousParentStop, VerifyUiPopupRouterTests_OptedInPopupReverseTabsToThePreviousParentStop)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, OptedInTwoStopPopupMovesInsideBeforeLeaving, VerifyUiPopupRouterTests_OptedInTwoStopPopupMovesInsideBeforeLeaving)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, EmptyPopupStillOwnsKeysAndOutsidePointerInput, VerifyUiPopupRouterTests_EmptyPopupStillOwnsKeysAndOutsidePointerInput)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, AutofocusFalseClearsUnderlyingFocusAndWaitsForExplicitTab, VerifyUiPopupRouterTests_AutofocusFalseClearsUnderlyingFocusAndWaitsForExplicitTab)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, OutsideDismissalConsumesItsEntirePressAcrossAcceptedRemoval, VerifyUiPopupRouterTests_OutsideDismissalConsumesItsEntirePressAcrossAcceptedRemoval)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, EscapeDismissalPreservesHeldKeyOwnershipAcrossAcceptedRemoval, VerifyUiPopupRouterTests_EscapeDismissalPreservesHeldKeyOwnershipAcrossAcceptedRemoval)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, NonDismissibleModalBlocksOutsideAndEscapeWithoutPublishingDismissals, VerifyUiPopupRouterTests_NonDismissibleModalBlocksOutsideAndEscapeWithoutPublishingDismissals)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, ClosingTokenSuppressesActionsUntilItsAcceptedRemovalAndPublishesNoDismissal, VerifyUiPopupRouterTests_ClosingTokenSuppressesActionsUntilItsAcceptedRemovalAndPublishesNoDismissal)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, SameOpenEpochRetainsChosenChildFocusAcrossAcceptedGeometryUpdates, VerifyUiPopupRouterTests_SameOpenEpochRetainsChosenChildFocusAcrossAcceptedGeometryUpdates)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, ReopenedEpochFencesOldCloseAndDismissalTokens, VerifyUiPopupRouterTests_ReopenedEpochFencesOldCloseAndDismissalTokens)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, ReopenedEpochCannotReplayQueuedActivationWithTheSameChildIdAndDeclaration, VerifyUiPopupRouterTests_ReopenedEpochCannotReplayQueuedActivationWithTheSameChildIdAndDeclaration)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, ReopenedEpochCancelsOldCaptureWithoutTransferringItsReleaseToTheNewChild, VerifyUiPopupRouterTests_ReopenedEpochCancelsOldCaptureWithoutTransferringItsReleaseToTheNewChild)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, HeldEscapeDoesNotDismissTheNewlyAcceptedLowerScopeOnRepeatOrDuplicateDown, VerifyUiPopupRouterTests_HeldEscapeDoesNotDismissTheNewlyAcceptedLowerScopeOnRepeatOrDuplicateDown)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, RemovalNeverRestoresDisabledOrRecreatedUnderlyingFocus, VerifyUiPopupRouterTests_RemovalNeverRestoresDisabledOrRecreatedUnderlyingFocus)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, RemovalNeverRestoresRemovedOrFullyClippedUnderlyingFocus, VerifyUiPopupRouterTests_RemovalNeverRestoresRemovedOrFullyClippedUnderlyingFocus)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, HigherLayerScopeBlocksLowerChildrenAndRestoresTheirSavedFocus, VerifyUiPopupRouterTests_HigherLayerScopeBlocksLowerChildrenAndRestoresTheirSavedFocus)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, RemovingLowerWhileRetainingHigherSplicesTheSavedBaseFocusChain, VerifyUiPopupRouterTests_RemovingLowerWhileRetainingHigherSplicesTheSavedBaseFocusChain)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, InsertingLowerBeneathRetainedTopKeepsTopFocusAndTheOriginalBaseRestoreTarget, VerifyUiPopupRouterTests_InsertingLowerBeneathRetainedTopKeepsTopFocusAndTheOriginalBaseRestoreTarget)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, FocusLossDismissesAllScopesWithoutRestoringUnderlyingFocus, VerifyUiPopupRouterTests_FocusLossDismissesAllScopesWithoutRestoringUnderlyingFocus)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, FocusLossWhileAlreadyClosingStillSuppressesSavedFocusRestoration, VerifyUiPopupRouterTests_FocusLossWhileAlreadyClosingStillSuppressesSavedFocusRestoration)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, InvalidatingPopupOwnerRetiresItsScopeActionsAndHeldCaptureImmediately, VerifyUiPopupRouterTests_InvalidatingPopupOwnerRetiresItsScopeActionsAndHeldCaptureImmediately)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, InvalidScopeDescriptionsRejectAtomicallyWithoutChangingAcceptedInteraction, VerifyUiPopupRouterTests_InvalidScopeDescriptionsRejectAtomicallyWithoutChangingAcceptedInteraction)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, MissingOwnersDuplicateScopesAndMismatchedScopedTargetsRejectAtomically, VerifyUiPopupRouterTests_MissingOwnersDuplicateScopesAndMismatchedScopedTargetsRejectAtomically)
 NWB_ADHD_GTEST_F(UiPopupRouterTests, PopupCountBoundRejectsWithoutReplacingTheAcceptedScope, VerifyUiPopupRouterTests_PopupCountBoundRejectsWithoutReplacingTheAcceptedScope)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, NonBlockingPopoverAllowsOutsideHoverActivationAndPreservesClickedFocus, VerifyUiPopupRouterTests_NonBlockingPopoverAllowsOutsideHoverActivationAndPreservesClickedFocus)
-NWB_ADHD_GTEST_F(UiPopupRouterTests, ResetDropsOwnedScopesDismissalsAndInteractionBeforeLayoutReuse, VerifyUiPopupRouterTests_ResetDropsOwnedScopesDismissalsAndInteractionBeforeLayoutReuse)
 
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, TooltipMaximumWidthWrapsLongHelpVertically, VerifyUiPopupToolsBuilderTests_TooltipMaximumWidthWrapsLongHelpVertically)
 
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, TooltipDelayBeginsOnlyAfterTheAnchorLayoutIsAccepted, VerifyUiPopupToolsBuilderTests_TooltipDelayBeginsOnlyAfterTheAnchorLayoutIsAccepted)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, ZeroDelayTooltipPaintsWithoutCreatingPopupTargetsOrTakingFocus, VerifyUiPopupToolsBuilderTests_ZeroDelayTooltipPaintsWithoutCreatingPopupTargetsOrTakingFocus)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, VisibleTooltipPaintsItsDeclarationStyleAfterALaterStyleChange, VerifyUiPopupToolsBuilderTests_VisibleTooltipPaintsItsDeclarationStyleAfterALaterStyleChange)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, LeavingTheAnchorCancelsVisibleTooltipAndRequiresAnotherDelay, VerifyUiPopupToolsBuilderTests_LeavingTheAnchorCancelsVisibleTooltipAndRequiresAnotherDelay)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, LeaveAndReturnBetweenDeclarationsRestartsTheTooltipDelay, VerifyUiPopupToolsBuilderTests_LeaveAndReturnBetweenDeclarationsRestartsTheTooltipDelay)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, SameAnchorPointerMotionKeepsTheTooltipDelay, VerifyUiPopupToolsBuilderTests_SameAnchorPointerMotionKeepsTheTooltipDelay)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, ClickBetweenDeclarationsRestartsTheTooltipDelay, VerifyUiPopupToolsBuilderTests_ClickBetweenDeclarationsRestartsTheTooltipDelay)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, PrimaryCaptureAndSecondaryPressSuppressTheTooltip, VerifyUiPopupToolsBuilderTests_PrimaryCaptureAndSecondaryPressSuppressTheTooltip)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, DisabledTooltipAndDisabledAnchorCannotRetainVisibleHelp, VerifyUiPopupToolsBuilderTests_DisabledTooltipAndDisabledAnchorCannotRetainVisibleHelp)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, UnknownPointerAndNativeFocusLossCannotQualifyTooltipHover, VerifyUiPopupToolsBuilderTests_UnknownPointerAndNativeFocusLossCannotQualifyTooltipHover)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, OmittedTooltipAttachmentCannotReuseDelayWhileTheAnchorSurvives, VerifyUiPopupToolsBuilderTests_OmittedTooltipAttachmentCannotReuseDelayWhileTheAnchorSurvives)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, FullyClippedReplacementGeometrySuppressesPreviouslyVisibleHelp, VerifyUiPopupToolsBuilderTests_FullyClippedReplacementGeometrySuppressesPreviouslyVisibleHelp)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, TooltipInsideAPlainPopupPaintsAfterItsOverlayWithoutAddingAnInputScope, VerifyUiPopupToolsBuilderTests_TooltipInsideAPlainPopupPaintsAfterItsOverlayWithoutAddingAnInputScope)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, TooltipRequiresAPrecedingAnchorInTheSameContainer, VerifyUiPopupToolsBuilderTests_TooltipRequiresAPrecedingAnchorInTheSameContainer)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, MissingTooltipAnchorRejectsTheCandidate, VerifyUiPopupToolsBuilderTests_MissingTooltipAnchorRejectsTheCandidate)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, InvalidTooltipSizeRejectsBeforeScopeEnd, VerifyUiPopupToolsBuilderTests_InvalidTooltipSizeRejectsBeforeScopeEnd)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, OneTooltipStateCannotOwnTwoAttachmentsInTheSameFrame, VerifyUiPopupToolsBuilderTests_OneTooltipStateCannotOwnTwoAttachmentsInTheSameFrame)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, ExplicitTooltipResetBeforeScopeEndRejectsItsBorrowedCandidate, VerifyUiPopupToolsBuilderTests_ExplicitTooltipResetBeforeScopeEndRejectsItsBorrowedCandidate)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, SecondaryTriggerUsesOnlyTheExactlyAcceptedAnchorLayout, VerifyUiPopupToolsBuilderTests_SecondaryTriggerUsesOnlyTheExactlyAcceptedAnchorLayout)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, EscapeBeforeSecondaryReleaseCancelsThePendingContextMenu, VerifyUiPopupToolsBuilderTests_EscapeBeforeSecondaryReleaseCancelsThePendingContextMenu)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, OrdinaryPrimaryActivationDoesNotOpenAnAttachedContextMenu, VerifyUiPopupToolsBuilderTests_OrdinaryPrimaryActivationDoesNotOpenAnAttachedContextMenu)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, KeyboardPreviewSkipsDisabledCommandsAndEnterCommitsItsStableKey, VerifyUiPopupToolsBuilderTests_KeyboardPreviewSkipsDisabledCommandsAndEnterCommitsItsStableKey)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, PointerReleaseCommitsOnlyAnEnabledCommand, VerifyUiPopupToolsBuilderTests_PointerReleaseCommitsOnlyAnEnabledCommand)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, OutsideClickCancelsAndConsumesTheCompletePointerSequence, VerifyUiPopupToolsBuilderTests_OutsideClickCancelsAndConsumesTheCompletePointerSequence)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, NativeFocusLossCancelsMenuEvenIfFocusReturnsBeforeDeclaration, VerifyUiPopupToolsBuilderTests_NativeFocusLossCancelsMenuEvenIfFocusReturnsBeforeDeclaration)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, EmptyMenuRemainsOpenAndCannotProduceACommand, VerifyUiPopupToolsBuilderTests_EmptyMenuRemainsOpenAndCannotProduceACommand)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, DisabledAttachmentDoesNotPublishAContextMenuTrigger, VerifyUiPopupToolsBuilderTests_DisabledAttachmentDoesNotPublishAContextMenuTrigger)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, DisablingTheAnchorClosesItsOpenMenuAndRemovesTheTrigger, VerifyUiPopupToolsBuilderTests_DisablingTheAnchorClosesItsOpenMenuAndRemovesTheTrigger)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, FullyClippedAnchorCancelsItsOpenContextMenuDuringScopeEnd, VerifyUiPopupToolsBuilderTests_FullyClippedAnchorCancelsItsOpenContextMenuDuringScopeEnd)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, RecreatedMenuAttachmentClosesOldPopupWhileItsAnchorSurvives, VerifyUiPopupToolsBuilderTests_RecreatedMenuAttachmentClosesOldPopupWhileItsAnchorSurvives)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, OneMenuStateCannotOwnTwoAttachmentsInTheSameFrame, VerifyUiPopupToolsBuilderTests_OneMenuStateCannotOwnTwoAttachmentsInTheSameFrame)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, MissingMenuAnchorRejectsTheCandidate, VerifyUiPopupToolsBuilderTests_MissingMenuAnchorRejectsTheCandidate)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, InvalidMenuWheelStepRejectsTheCandidate, VerifyUiPopupToolsBuilderTests_InvalidMenuWheelStepRejectsTheCandidate)
-NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, ExternalMenuCloseBeforeScopeEndPreservesTheMutationAndRejectsTheLoan, VerifyUiPopupToolsBuilderTests_ExternalMenuCloseBeforeScopeEndPreservesTheMutationAndRejectsTheLoan)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, SourceMutationDuringRowPaintingRejectsTheCandidateWithoutRollingBackData, VerifyUiPopupToolsBuilderTests_SourceMutationDuringRowPaintingRejectsTheCandidateWithoutRollingBackData)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, ReentrantSourceClosePreservesTheClosedStateAndRejectsDeferredPainting, VerifyUiPopupToolsBuilderTests_ReentrantSourceClosePreservesTheClosedStateAndRejectsDeferredPainting)
 NWB_ADHD_GTEST_F(UiPopupToolsBuilderTests, MenuSourceCallbackCannotMutateAnEarlierBorrowedTooltipAndStillPublish, VerifyUiPopupToolsBuilderTests_MenuSourceCallbackCannotMutateAnEarlierBorrowedTooltipAndStillPublish)

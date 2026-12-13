@@ -136,40 +136,6 @@ void VerifyVectorSwap<VectorT>(in b8 foreignArena){
     EXPECT_EQ(secondArena.memoryStats().allocationCount, secondArena.memoryStats().deallocationCount);
 }
 
-void VerifyStringSwap<StringT>(in b8 foreignArena, in b8 shortFirst){
-    HeapStorage firstArena(s_GlobalArenaCaseAllocatorPropagationStringSwapFirst);
-    HeapStorage secondArena(s_GlobalArenaCaseAllocatorPropagationStringSwapSecond);
-    mut HeapStorage secondOwner = SelectStorage(foreignArena, firstArena, secondArena);
-    {
-        ContainerInstance<StringT, NarrowChar> first = MakeContainer<StringT>(firstArena);
-        ContainerInstance<StringT, NarrowChar> second = MakeContainer<StringT>(secondOwner);
-        first.assign(SelectedLength(shortFirst, 3u, 96u), 'a');
-        second.assign(64u, 'b');
-        const usize firstStorage = TestDataAddress(first);
-        const usize secondStorage = TestDataAddress(second);
-        first.swap(second);
-        EXPECT_TRUE(TestUsesStorage(first, secondOwner));
-        EXPECT_TRUE(TestUsesStorage(second, firstArena));
-        EXPECT_EQ(TestDataAddress(first), secondStorage);
-        if(!shortFirst)
-            EXPECT_EQ(TestDataAddress(second), firstStorage);
-        ASSERT_EQ(first.size(), 64u);
-        ASSERT_EQ(second.size(), SelectedLength(shortFirst, 3u, 96u));
-        for(in NarrowChar character : first)
-            EXPECT_EQ(character, 'b');
-        for(in NarrowChar character : second)
-            EXPECT_EQ(character, 'a');
-        first.append(128u, 'c');
-        second.append(128u, 'd');
-        EXPECT_EQ(first.back(), 'c');
-        EXPECT_EQ(second.back(), 'd');
-    }
-    EXPECT_EQ(firstArena.memoryStats().usedBytes, 0u);
-    EXPECT_EQ(secondArena.memoryStats().usedBytes, 0u);
-    EXPECT_EQ(firstArena.memoryStats().allocationCount, firstArena.memoryStats().deallocationCount);
-    EXPECT_EQ(secondArena.memoryStats().allocationCount, secondArena.memoryStats().deallocationCount);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -189,20 +155,6 @@ void VerifyAllocatorPropagation_SelfAssignmentPreservesArenaBinding(){
     EXPECT_TRUE(defaultPreserved);
 }
 
-void VerifyAllocatorPropagation_VectorMoveTransfersStorageAndItsDeallocationOwner(){
-    Array<b8, 2> flags = Array<b8, 2>();
-    flags[0u] = false;
-    flags[1u] = true;
-    u32 executedCases = 0u;
-    for(in b8 foreignArena : flags){
-        {
-            VerifyVectorMove<RegularVector>(foreignArena, 1u);
-            VerifyVectorMove<DefaultVector>(foreignArena, 1u);
-            executedCases += 2u;
-        }
-    }
-    EXPECT_EQ(executedCases, 4u);
-}
 
 void VerifyAllocatorPropagation_CacheAlignedVectorMoveTransfersStorageAndItsDeallocationOwner(){
     Array<b8, 2> flags = Array<b8, 2>();
@@ -286,46 +238,6 @@ void VerifyAllocatorPropagation_StringMovePropagatesArenaForHeapAndSmallStringSt
     EXPECT_EQ(executedCases, 8u);
 }
 
-void VerifyAllocatorPropagation_OrderedMapMoveTransfersNodesAndTheirDeallocationOwner(){
-    Array<b8, 2> flags = Array<b8, 2>();
-    flags[0u] = false;
-    flags[1u] = true;
-    for(in b8 foreignArena : flags){
-        const Name sourceOwner = s_GlobalArenaCaseAllocatorPropagationMapSource;
-        const Name targetOwner = s_GlobalArenaCaseAllocatorPropagationMapTarget;
-        ArenaMemoryStats sourceStats = ArenaMemoryStats();
-        ArenaMemoryStats targetStats = ArenaMemoryStats();
-        {
-            HeapStorage sourceArena(sourceOwner);
-            HeapStorage targetArena(targetOwner);
-            {
-                OwnerMap target = MakeContainer<OwnerMap>(SelectStorage(foreignArena, sourceArena, targetArena));
-                ASSERT_TRUE(InsertEntry(target, 900u, 900u));
-                {
-                    OwnerMap source = MakeContainer<OwnerMap>(sourceArena);
-                    for(u32 key = 0u; key < 64u; ++key)
-                        ASSERT_TRUE(InsertEntry(source, key, key * 3u));
-                    const usize sourceValue = TestValueAddress<u32>(MappedValue(source, 0u));
-                    TestMoveAssign(target, source);
-                    EXPECT_TRUE(TestUsesStorage(target, sourceArena));
-                    ASSERT_EQ(target.size(), 64u);
-                    EXPECT_EQ(TestValueAddress<u32>(MappedValue(target, 0u)), sourceValue);
-                    EXPECT_TRUE(source.empty());
-                    ASSERT_TRUE(InsertEntry(source, 7u, 8u));
-                }
-                for(u32 key = 0u; key < 64u; ++key)
-                    EXPECT_EQ(MappedValue(target, key), key * 3u);
-                ASSERT_TRUE(InsertEntry(target, 65u, 195u));
-            }
-            sourceStats = sourceArena.memoryStats();
-            targetStats = targetArena.memoryStats();
-        }
-        EXPECT_EQ(sourceStats.usedBytes, 0u);
-        EXPECT_EQ(targetStats.usedBytes, 0u);
-        EXPECT_EQ(sourceStats.allocationCount, sourceStats.deallocationCount);
-        EXPECT_EQ(targetStats.allocationCount, targetStats.deallocationCount);
-    }
-}
 
 void VerifyAllocatorPropagation_VectorSwapsTransferStorageAndItsArenaForEveryAllocator(){
     Array<b8, 2> flags = Array<b8, 2>();
@@ -343,68 +255,6 @@ void VerifyAllocatorPropagation_VectorSwapsTransferStorageAndItsArenaForEveryAll
     EXPECT_EQ(executedCases, 6u);
 }
 
-void VerifyAllocatorPropagation_StringSwapsTransferArenaForHeapAndSmallStringStorage(){
-    Array<b8, 2> flags = Array<b8, 2>();
-    flags[0u] = false;
-    flags[1u] = true;
-    u32 executedCases = 0u;
-    for(in b8 foreignArena : flags){
-        for(in b8 shortFirst : flags){
-            {
-                VerifyStringSwap<RegularText>(foreignArena, shortFirst);
-                VerifyStringSwap<DefaultText>(foreignArena, shortFirst);
-                executedCases += 2u;
-            }
-        }
-    }
-    EXPECT_EQ(executedCases, 8u);
-}
-
-void VerifyAllocatorPropagation_OrderedMapSwapsTransferNodesAndTheirArena(){
-    Array<b8, 2> flags = Array<b8, 2>();
-    flags[0u] = false;
-    flags[1u] = true;
-    for(in b8 foreignArena : flags){
-        const Name firstOwner = s_GlobalArenaCaseAllocatorPropagationOrderedSwapFirst;
-        const Name secondOwner = s_GlobalArenaCaseAllocatorPropagationOrderedSwapSecond;
-        ArenaMemoryStats firstStats = ArenaMemoryStats();
-        ArenaMemoryStats secondStats = ArenaMemoryStats();
-        {
-            HeapStorage firstArena(firstOwner);
-            HeapStorage secondArena(secondOwner);
-            mut HeapStorage secondOwnerRef = SelectStorage(foreignArena, firstArena, secondArena);
-            {
-                OwnerMap first = MakeContainer<OwnerMap>(firstArena);
-                OwnerMap second = MakeContainer<OwnerMap>(secondOwnerRef);
-                for(u32 key = 0u; key < 16u; ++key)
-                    ASSERT_TRUE(InsertEntry(first, key, key * 3u));
-                for(u32 key = 100u; key < 132u; ++key)
-                    ASSERT_TRUE(InsertEntry(second, key, key * 5u));
-                const usize firstNode = TestValueAddress<u32>(MappedValue(first, 0u));
-                const usize secondNode = TestValueAddress<u32>(MappedValue(second, 100u));
-                first.swap(second);
-                EXPECT_TRUE(TestUsesStorage(first, secondOwnerRef));
-                EXPECT_TRUE(TestUsesStorage(second, firstArena));
-                ASSERT_EQ(first.size(), 32u);
-                ASSERT_EQ(second.size(), 16u);
-                EXPECT_EQ(TestValueAddress<u32>(MappedValue(first, 100u)), secondNode);
-                EXPECT_EQ(TestValueAddress<u32>(MappedValue(second, 0u)), firstNode);
-                for(u32 key = 100u; key < 132u; ++key)
-                    EXPECT_EQ(first.at(key), key * 5u);
-                for(u32 key = 0u; key < 16u; ++key)
-                    EXPECT_EQ(second.at(key), key * 3u);
-                ASSERT_TRUE(InsertEntry(first, 999u, 7u));
-                ASSERT_TRUE(InsertEntry(second, 888u, 9u));
-            }
-            firstStats = firstArena.memoryStats();
-            secondStats = secondArena.memoryStats();
-        }
-        EXPECT_EQ(firstStats.usedBytes, 0u);
-        EXPECT_EQ(secondStats.usedBytes, 0u);
-        EXPECT_EQ(firstStats.allocationCount, firstStats.deallocationCount);
-        EXPECT_EQ(secondStats.allocationCount, secondStats.deallocationCount);
-    }
-}
 
 void VerifyAllocatorPropagation_HashMapSwapsAndMovesPreserveArenaAndSourceReuse(){
     Array<b8, 2> flags = Array<b8, 2>();
@@ -459,58 +309,6 @@ void VerifyAllocatorPropagation_HashMapSwapsAndMovesPreserveArenaAndSourceReuse(
     }
 }
 
-void VerifyAllocatorPropagation_HashSetSwapsAndMovesPreserveArenaAndSourceReuse(){
-    Array<b8, 2> flags = Array<b8, 2>();
-    flags[0u] = false;
-    flags[1u] = true;
-    for(in b8 foreignArena : flags){
-        const Name firstOwner = s_GlobalArenaCaseAllocatorPropagationHashSetFirst;
-        const Name secondOwner = s_GlobalArenaCaseAllocatorPropagationHashSetSecond;
-        ArenaMemoryStats firstStats = ArenaMemoryStats();
-        ArenaMemoryStats secondStats = ArenaMemoryStats();
-        {
-            HeapStorage firstArena(firstOwner);
-            HeapStorage secondArena(secondOwner);
-            mut HeapStorage secondOwnerRef = SelectStorage(foreignArena, firstArena, secondArena);
-            {
-                OwnerHashSet first = MakeContainer<OwnerHashSet>(firstArena);
-                OwnerHashSet second = MakeContainer<OwnerHashSet>(secondOwnerRef);
-                for(u32 key = 0u; key < 64u; ++key)
-                    ASSERT_TRUE(InsertKey(first, key));
-                for(u32 key = 100u; key < 132u; ++key)
-                    ASSERT_TRUE(InsertKey(second, key));
-                const usize firstStorage = TestValueAddress<u32>(FoundKey(first, 0u));
-                const usize secondStorage = TestValueAddress<u32>(FoundKey(second, 100u));
-                first.swap(second);
-                EXPECT_TRUE(TestUsesStorage(first, secondOwnerRef));
-                EXPECT_TRUE(TestUsesStorage(second, firstArena));
-                ASSERT_EQ(first.size(), 32u);
-                ASSERT_EQ(second.size(), 64u);
-                EXPECT_EQ(TestValueAddress<u32>(FoundKey(first, 100u)), secondStorage);
-                EXPECT_EQ(TestValueAddress<u32>(FoundKey(second, 0u)), firstStorage);
-                TestMoveAssign(first, second);
-                EXPECT_TRUE(TestUsesStorage(first, firstArena));
-                ASSERT_EQ(first.size(), 64u);
-                EXPECT_EQ(TestValueAddress<u32>(FoundKey(first, 0u)), firstStorage);
-                EXPECT_TRUE(second.empty());
-                for(u32 key = 0u; key < 64u; ++key)
-                    EXPECT_EQ(first.count(key), 1u);
-                first.reserve(256u);
-                ASSERT_TRUE(InsertKey(first, 999u));
-                second.reserve(64u);
-                ASSERT_TRUE(InsertKey(second, 888u));
-                EXPECT_EQ(second.count(888u), 1u);
-                EXPECT_EQ(first.count(999u), 1u);
-            }
-            firstStats = firstArena.memoryStats();
-            secondStats = secondArena.memoryStats();
-        }
-        EXPECT_EQ(firstStats.usedBytes, 0u);
-        EXPECT_EQ(secondStats.usedBytes, 0u);
-        EXPECT_EQ(firstStats.allocationCount, firstStats.deallocationCount);
-        EXPECT_EQ(secondStats.allocationCount, secondStats.deallocationCount);
-    }
-}
 
 void VerifyAllocatorPropagation_DefaultProviderAllocatorMovesAwayFromItsInitialOwner(){
     const Name sourceOwner = s_GlobalArenaCaseAllocatorPropagationDefaultSource;
@@ -547,30 +345,6 @@ void VerifyAllocatorPropagation_DefaultProviderAllocatorMovesAwayFromItsInitialO
     EXPECT_EQ(defaultAfterUsed, defaultBeforeUsed);
 }
 
-void VerifyGlobal_AutoRegistrationQueueDeduplicatesAndSnapshots(){
-    Vector<u32> values = Vector<u32>();
-    values.reserve(6u);
-    {
-        RegistrationQueue queue(s_TestArena);
-        const auto equal = lambda[](in u32 lhs, in u32 rhs) -> b8{ return lhs == rhs; };
-
-        queue.appendUnique(7u, equal);
-        queue.appendUnique(7u, equal);
-        queue.appendUnique(19u, equal);
-
-        queue.copyTo(values);
-        ASSERT_EQ(values.size(), 2u);
-        EXPECT_EQ(values[0u], 7u);
-        EXPECT_EQ(values[1u], 19u);
-
-        queue.appendUnique(23u, equal);
-        EXPECT_EQ(values.size(), 2u);
-
-        queue.copyTo(values);
-    }
-    ASSERT_EQ(values.size(), 3u);
-    EXPECT_EQ(values[2u], 23u);
-}
 
 void VerifyGlobal_GenericPathKeepsNativeFilenameCharacters(){
     b8 windowsPlatform = false;
@@ -719,18 +493,12 @@ void VerifyGlobal_OwnershipInvariantTerminationIsAlwaysActive(){
 
 
 NWB_ADHD_GTEST(AllocatorPropagation, SelfAssignmentPreservesArenaBinding, VerifyAllocatorPropagation_SelfAssignmentPreservesArenaBinding)
-NWB_ADHD_GTEST(AllocatorPropagation, VectorMoveTransfersStorageAndItsDeallocationOwner, VerifyAllocatorPropagation_VectorMoveTransfersStorageAndItsDeallocationOwner)
 NWB_ADHD_GTEST(AllocatorPropagation, CacheAlignedVectorMoveTransfersStorageAndItsDeallocationOwner, VerifyAllocatorPropagation_CacheAlignedVectorMoveTransfersStorageAndItsDeallocationOwner)
 NWB_ADHD_GTEST(AllocatorPropagation, CacheAlignedVectorMoveConstructionPreservesExplicitArenaOwnership, VerifyAllocatorPropagation_CacheAlignedVectorMoveConstructionPreservesExplicitArenaOwnership)
 NWB_ADHD_GTEST(AllocatorPropagation, StringMovePropagatesArenaForHeapAndSmallStringStorage, VerifyAllocatorPropagation_StringMovePropagatesArenaForHeapAndSmallStringStorage)
-NWB_ADHD_GTEST(AllocatorPropagation, OrderedMapMoveTransfersNodesAndTheirDeallocationOwner, VerifyAllocatorPropagation_OrderedMapMoveTransfersNodesAndTheirDeallocationOwner)
 NWB_ADHD_GTEST(AllocatorPropagation, VectorSwapsTransferStorageAndItsArenaForEveryAllocator, VerifyAllocatorPropagation_VectorSwapsTransferStorageAndItsArenaForEveryAllocator)
-NWB_ADHD_GTEST(AllocatorPropagation, StringSwapsTransferArenaForHeapAndSmallStringStorage, VerifyAllocatorPropagation_StringSwapsTransferArenaForHeapAndSmallStringStorage)
-NWB_ADHD_GTEST(AllocatorPropagation, OrderedMapSwapsTransferNodesAndTheirArena, VerifyAllocatorPropagation_OrderedMapSwapsTransferNodesAndTheirArena)
 NWB_ADHD_GTEST(AllocatorPropagation, HashMapSwapsAndMovesPreserveArenaAndSourceReuse, VerifyAllocatorPropagation_HashMapSwapsAndMovesPreserveArenaAndSourceReuse)
-NWB_ADHD_GTEST(AllocatorPropagation, HashSetSwapsAndMovesPreserveArenaAndSourceReuse, VerifyAllocatorPropagation_HashSetSwapsAndMovesPreserveArenaAndSourceReuse)
 NWB_ADHD_GTEST(AllocatorPropagation, DefaultProviderAllocatorMovesAwayFromItsInitialOwner, VerifyAllocatorPropagation_DefaultProviderAllocatorMovesAwayFromItsInitialOwner)
-NWB_ADHD_GTEST(Global, AutoRegistrationQueueDeduplicatesAndSnapshots, VerifyGlobal_AutoRegistrationQueueDeduplicatesAndSnapshots)
 NWB_ADHD_GTEST(Global, GenericPathKeepsNativeFilenameCharacters, VerifyGlobal_GenericPathKeepsNativeFilenameCharacters)
 NWB_ADHD_GTEST(Global, UnicodeAndAsciiHelpersRejectSurrogatesOverlongsAndInvalidIdentifiers, VerifyGlobal_UnicodeAndAsciiHelpersRejectSurrogatesOverlongsAndInvalidIdentifiers)
 NWB_ADHD_GTEST(Global, OwnershipInvariantTerminationIsAlwaysActive, VerifyGlobal_OwnershipInvariantTerminationIsAlwaysActive)

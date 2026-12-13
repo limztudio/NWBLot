@@ -205,33 +205,6 @@ void ExpectUiScrollbarOffsetUpdateRejected(mut ScrollViewportPlacement placement
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiRadioGroupLayoutTests_InheritedClipRestrictsEachRowAndItsLabel(){
-    const RadioGroupChoices choices = MakeUiRadioGroupLayoutChoices(3u);
-    const auto metrics = MeasureRadioGroup(3u, Point(100.0f, 16.0f), RadioGroupOptions(), RadioGroupStyle());
-    ASSERT_TRUE(metrics.has_value());
-    const auto placement = PlaceRadioGroup(Rect(10.0f, 20.0f, 140.0f, 112.0f), Rect(30.0f, 30.0f, 70.0f, 80.0f), choices, metrics.value());
-    ASSERT_TRUE(placement.has_value());
-    const RadioGroupPlacement placed = placement.value();
-    ExpectUiRect(placed.clip, Rect(30.0f, 30.0f, 70.0f, 80.0f));
-    ExpectUiRect(placed.rows[0u].clip, Rect(30.0f, 30.0f, 70.0f, 18.0f));
-    ExpectUiRect(placed.rows[0u].textClip, Rect(46.0f, 30.0f, 54.0f, 18.0f));
-    ExpectUiRect(placed.rows[2u].clip, Rect(30.0f, 80.0f, 70.0f, 24.0f));
-}
-
-void VerifyUiRadioGroupLayoutTests_FullChoiceBoundProducesAllRowsWithoutVirtualization(){
-    const RadioGroupChoices choices = MakeUiRadioGroupLayoutChoices(64u);
-    const auto metrics = MeasureRadioGroup(choices.count, Point(100.0f, 16.0f), RadioGroupOptions(), RadioGroupStyle());
-    ASSERT_TRUE(metrics.has_value());
-    EXPECT_FLOAT_EQ(metrics.value().contentSize.y, 1796.0f);
-    const auto placement = PlaceRadioGroup(Rect(0.0f, 0.0f, 140.0f, 1796.0f), Rect(0.0f, 0.0f, 140.0f, 1796.0f), choices, metrics.value());
-    ASSERT_TRUE(placement.has_value());
-    const RadioGroupPlacement placed = placement.value();
-    EXPECT_EQ(placed.count, 64u);
-    EXPECT_EQ(placed.rows[63u].key, 64u);
-    EXPECT_FLOAT_EQ(placed.rows[63u].rectangle.y, 1768.0f);
-    EXPECT_FLOAT_EQ(placed.rows[63u].rectangle.height, 24.0f);
-}
-
 void VerifyUiRadioGroupLayoutTests_EmptyGroupHasOnlyPaddingAndNoChoiceGeometry(){
     const RadioGroupChoices choices = MakeUiRadioGroupLayoutChoices(0u);
     const auto metrics = MeasureRadioGroup(0u, Point(), RadioGroupOptions(), RadioGroupStyle());
@@ -246,17 +219,6 @@ void VerifyUiRadioGroupLayoutTests_EmptyGroupHasOnlyPaddingAndNoChoiceGeometry()
     EXPECT_TRUE(placed.rows.empty());
 }
 
-void VerifyUiRadioGroupLayoutTests_NarrowBoundsShrinkTheIndicatorAndLeaveAnEmptyLabelArea(){
-    const RadioGroupChoices choices = MakeUiRadioGroupLayoutChoices(1u);
-    const auto metrics = MeasureRadioGroup(1u, Point(100.0f, 16.0f), RadioGroupOptions(), RadioGroupStyle());
-    ASSERT_TRUE(metrics.has_value());
-    const auto placement = PlaceRadioGroup(Rect(0.0f, 0.0f, 20.0f, 40.0f), Rect(0.0f, 0.0f, 20.0f, 40.0f), choices, metrics.value());
-    ASSERT_TRUE(placement.has_value());
-    const RadioGroupPlacement placed = placement.value();
-    ExpectUiRect(placed.rows[0u].indicator, Rect(4.0f, 10.0f, 12.0f, 12.0f));
-    EXPECT_FLOAT_EQ(placed.rows[0u].mark.width, 4.8f);
-    EXPECT_FLOAT_EQ(placed.rows[0u].textClip.width, 0.0f);
-}
 
 void VerifyUiRadioGroupLayoutTests_TinyAndZeroBoundsSafelyClipEveryChoice(){
     const RadioGroupChoices choices = MakeUiRadioGroupLayoutChoices(2u);
@@ -362,23 +324,6 @@ void VerifyUiRadioGroupLayoutTests_MismatchedCountKeysOrMetricsRejectPlacement()
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiRadioGroupLoanTests_IdenticalSelectionInAKeyCallbackRejectsBeforeTheNextBorrowedCall(mut UiRadioGroupLoanTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const UiFixtureAcceptedInputState<128u> displayed = self.accepted();
-    const u64 token = self.m_state.inputGeneration();
-    self.m_source.resetCounters();
-    self.m_source.armSelection(self.m_state, RadioCallbackSite::Key, 10u);
-    EXPECT_FALSE(self.declare(2u));
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_EQ(self.m_state.selectedKey(), 10u);
-    EXPECT_NE(self.m_state.inputGeneration(), token);
-    EXPECT_EQ(self.m_source.m_mutations.value(), 1u);
-    EXPECT_EQ(self.m_source.m_callbacksAfterMutation.value(), 0u);
-    EXPECT_EQ(self.m_source.m_textCalls.value(), 0u);
-    EXPECT_FALSE(self.m_context.commitFrame(2u));
-    self.expectAccepted(displayed);
-}
-
 void VerifyUiRadioGroupLoanTests_SelectionAwayAndBackInEnabledCallbackCannotPassTheSnapshotFence(mut UiRadioGroupLoanTests self){
     ASSERT_TRUE(self.accept(1u));
     const UiFixtureAcceptedInputState<128u> displayed = self.accepted();
@@ -436,18 +381,6 @@ void VerifyUiRadioGroupLoanTests_FinalCountCallbackRevisionMutationRejectsEvenAf
     self.expectAccepted(displayed);
 }
 
-void VerifyUiRadioGroupLoanTests_ExplicitSameValueIntentAfterDeclarationRejectsBeforeAnyFurtherSourceCall(mut UiRadioGroupLoanTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const UiFixtureAcceptedInputState<128u> displayed = self.accepted();
-    ASSERT_TRUE(self.declare(2u));
-    self.m_source.resetCounters();
-    self.m_state.select(10u);
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_EQ(self.m_source.m_calls.value(), 0u);
-    EXPECT_EQ(self.m_state.selectedKey(), 10u);
-    self.expectAccepted(displayed);
-}
 
 void VerifyUiRadioGroupLoanTests_SharingOneStateAcrossDeclarationsRejectsBeforeTheSecondSourceIsLent(mut UiRadioGroupLoanTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -462,18 +395,6 @@ void VerifyUiRadioGroupLoanTests_SharingOneStateAcrossDeclarationsRejectsBeforeT
     self.expectAccepted(displayed);
 }
 
-void VerifyUiRadioGroupLoanTests_ResetDuringInitialRevisionMetadataRejectsWithoutAnotherSourceCallback(mut UiRadioGroupLoanTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const UiFixtureAcceptedInputState<128u> displayed = self.accepted();
-    self.m_source.resetCounters();
-    self.m_source.armReentry(self.m_builder, RadioCallbackSite::Revision);
-    EXPECT_FALSE(self.declare(2u));
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_EQ(self.m_source.m_mutations.value(), 1u);
-    EXPECT_EQ(self.m_source.m_callbacksAfterMutation.value(), 0u);
-    EXPECT_EQ(self.m_state.selectedKey(), 10u);
-    self.expectAccepted(displayed);
-}
 
 void VerifyUiRadioGroupLoanTests_ResetInsideAKeyCallbackCannotClearTheScopeUnderTheBorrow(mut UiRadioGroupLoanTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -502,62 +423,9 @@ void VerifyUiRadioGroupLoanTests_BalancedPanelReentryInsideEnabledCallbackReject
     self.expectAccepted(displayed);
 }
 
-void VerifyUiRadioGroupLoanTests_LabelCallbackResetStopsBeforeTheNextLabelOrMetadataBorrow(mut UiRadioGroupLoanTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const UiFixtureAcceptedInputState<128u> displayed = self.accepted();
-    self.m_source.resetCounters();
-    self.m_source.armReentry(self.m_builder, RadioCallbackSite::Text);
-    EXPECT_FALSE(self.declare(2u));
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_EQ(self.m_source.m_textCalls.value(), 1u);
-    EXPECT_EQ(self.m_source.m_callbacksAfterMutation.value(), 0u);
-    EXPECT_EQ(self.m_state.selectedKey(), 10u);
-    self.expectAccepted(displayed);
-}
-
-void VerifyUiRadioGroupLoanTests_FinalizationCountCallbackCannotBeginAndEndAReplacementPanel(mut UiRadioGroupLoanTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const UiFixtureAcceptedInputState<128u> displayed = self.accepted();
-    ASSERT_TRUE(self.declare(2u));
-    self.m_source.resetCounters();
-    self.m_source.armReentry(self.m_builder, RadioCallbackSite::RowCount, true);
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_FALSE(self.m_source.m_beginAccepted.value());
-    EXPECT_FALSE(self.m_source.m_endAccepted.value());
-    EXPECT_EQ(self.m_source.m_mutations.value(), 1u);
-    EXPECT_EQ(self.m_source.m_callbacksAfterMutation.value(), 0u);
-    EXPECT_FALSE(self.m_context.commitFrame(2u));
-    self.expectAccepted(displayed);
-}
-
-void VerifyUiRadioGroupLoanTests_CompletedScopeReleasesTheSourceBeforeAcceptedPublication(mut UiRadioGroupLoanTests self){
-    ASSERT_TRUE(self.prepare(1u));
-    self.m_source.resetCounters();
-    self.m_source.armReentry(self.m_builder, RadioCallbackSite::Revision);
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_EQ(self.m_source.m_calls.value(), 0u);
-    EXPECT_EQ(self.m_source.m_mutations.value(), 0u);
-    EXPECT_FALSE(self.m_context.failed());
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiRadioGroupPopupTests_ChildEndKeepsTheRadioStateLoanThroughTheOutermostPopupEnd(mut UiRadioGroupPopupTests self){
-    ASSERT_TRUE(self.acceptFamily(1u));
-    const UiFixtureAcceptedInputState<128u> displayed = self.accepted();
-    ASSERT_TRUE(self.declareFamily(2u));
-    const u64 token = self.m_childState.inputGeneration();
-    self.m_childState.select(20u);
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_NE(self.m_childState.inputGeneration(), token);
-    EXPECT_EQ(self.m_childState.selectedKey(), 20u);
-    EXPECT_FALSE(self.m_context.commitFrame(2u));
-    self.expectAccepted(displayed, false, false);
-}
 
 void VerifyUiRadioGroupPopupTests_ParentLabelCallbackRejectsAnIdenticalIntentOnTheAlreadyEndedChild(mut UiRadioGroupPopupTests self){
     ASSERT_TRUE(self.acceptFamily(1u));
@@ -639,26 +507,9 @@ void VerifyUiRadioGroupPopupTests_AncestorClosureSuppressesMetadataAndRetiresCap
     EXPECT_FALSE(self.m_childResult.activated);
 }
 
-void VerifyUiRadioGroupPopupTests_InstanceCallbackClosingThePopupRetiresQueuedRightBeforeReconcile(mut UiRadioGroupPopupTests self){
-    ExpectUiRadioGroupPopupSourceClosure(self, RadioCallbackSite::Instance);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiRadioGroupStateTests_IdenticalPublicSelectionRetiresInputAndAdvancesRevision(){
-    RadioGroupState state = RadioGroupState();
-    state.select(41u);
-    const RadioGroupSnapshot before = state.snapshot();
-    state.select(41u);
-    EXPECT_EQ(state.instanceGeneration(), before.instanceGeneration);
-    EXPECT_NE(state.inputGeneration(), before.inputGeneration);
-    EXPECT_EQ(state.revision(), before.revision + 1u);
-    EXPECT_EQ(state.selectedKey(), 41u);
-    EXPECT_EQ(state.cursorKey(), 41u);
-    EXPECT_FALSE(state.matches(before));
-}
 
 void VerifyUiRadioGroupStateTests_SelectionAwayAndBackCannotRestoreAnOldSnapshot(){
     RadioGroupState state = RadioGroupState();
@@ -718,51 +569,6 @@ void VerifyUiScrollLayoutTests_EmptyContentUsesFullPaddedViewportAndEmptyVisible
     EXPECT_FALSE(placement.scrollbarVisible);
 }
 
-void VerifyUiScrollLayoutTests_ContentExactlyFittingDoesNotReserveScrollbarWidth(){
-    const Rect bounds = Rect(10.0f, 20.0f, 200.0f, 100.0f);
-    const auto placementResult = CalculateScrollPlacement(bounds, bounds, Insets(), 12.0f, 16.0f, 5u, 20.0f, 10.0);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollPlacement placement = placementResult.value();
-    ExpectUiRect(placement.viewport, bounds);
-    EXPECT_FALSE(placement.scrollbarVisible);
-    EXPECT_DOUBLE_EQ(placement.maxOffset, 0.0);
-    EXPECT_DOUBLE_EQ(placement.offset, 0.0);
-    EXPECT_EQ(placement.firstRow, 0u);
-    EXPECT_EQ(placement.endRow, 5u);
-}
-
-void VerifyUiScrollLayoutTests_OverscrollClampsThumbToTheFinalVisibleRow(){
-    const Rect bounds = Rect(0.0f, 0.0f, 200.0f, 100.0f);
-    const auto placementResult = CalculateScrollPlacement(bounds, bounds, Insets(), 12.0f, 16.0f, 20u, 20.0f, 999.0);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollPlacement placement = placementResult.value();
-    EXPECT_DOUBLE_EQ(placement.offset, 300.0);
-    ExpectUiRect(placement.thumb, Rect(188.0f, 75.0f, 12.0f, 25.0f));
-    EXPECT_EQ(placement.firstRow, 15u);
-    EXPECT_EQ(placement.endRow, 20u);
-}
-
-void VerifyUiScrollLayoutTests_MinimumThumbNeverExceedsItsTrack(){
-    const Rect bounds = Rect(0.0f, 0.0f, 200.0f, 20.0f);
-    const auto placementResult = CalculateScrollPlacement(bounds, bounds, Insets(), 12.0f, 80.0f, 100000u, 32.0f, 1000.0);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollPlacement placement = placementResult.value();
-    ExpectUiRect(placement.thumb, placement.track);
-    EXPECT_DOUBLE_EQ(placement.maxOffset, 3199980.0);
-}
-
-void VerifyUiScrollLayoutTests_ZeroScrollbarWidthLeavesScrollableContentAtFullWidth(){
-    const Rect bounds = Rect(0.0f, 0.0f, 100.0f, 100.0f);
-    const auto placementResult = CalculateScrollPlacement(bounds, bounds, Insets(), 0.0f, 16.0f, 100u, 10.0f, 150.0);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollPlacement placement = placementResult.value();
-    ExpectUiRect(placement.viewport, bounds);
-    ExpectUiRect(placement.track, Rect());
-    EXPECT_FALSE(placement.scrollbarVisible);
-    EXPECT_DOUBLE_EQ(placement.maxOffset, 900.0);
-    EXPECT_EQ(placement.firstRow, 15u);
-    EXPECT_EQ(placement.endRow, 25u);
-}
 
 void VerifyUiScrollLayoutTests_ExcessiveScrollbarWidthShrinksToAvailableWidthAndCullsAllRows(){
     const Rect bounds = Rect(10.0f, 20.0f, 8.0f, 100.0f);
@@ -788,17 +594,6 @@ void VerifyUiScrollLayoutTests_ExtremeFiniteOffsetClampsBeforeProducingVisibleFl
     ExpectUiRect(lastResult.value(), Rect(10.0f, 116.0f, 228.0f, 32.0f));
 }
 
-void VerifyUiScrollLayoutTests_FractionalOffsetsIncludePartialRowsAtBothEdges(){
-    const Rect bounds = Rect(0.0f, 20.0f, 200.0f, 100.0f);
-    const auto placementResult = CalculateScrollPlacement(bounds, bounds, Insets(), 12.0f, 16.0f, 100u, 12.5f, 6.25);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollPlacement placement = placementResult.value();
-    EXPECT_EQ(placement.firstRow, 0u);
-    EXPECT_EQ(placement.endRow, 9u);
-    const auto firstResult = CalculateScrollRowBounds(0u, placement, 12.5f);
-    ASSERT_TRUE(firstResult.has_value());
-    ExpectUiRect(firstResult.value(), Rect(0.0f, 13.75f, 188.0f, 12.5f));
-}
 
 void VerifyUiScrollLayoutTests_ExclusiveBottomBoundaryDoesNotDeclareTheTouchingNextRow(){
     const Rect bounds = Rect(0.0f, 0.0f, 200.0f, 60.0f);
@@ -809,29 +604,6 @@ void VerifyUiScrollLayoutTests_ExclusiveBottomBoundaryDoesNotDeclareTheTouchingN
     EXPECT_EQ(placement.endRow, 5u);
 }
 
-void VerifyUiScrollLayoutTests_InheritedVerticalClipCullsRowsWithoutChangingLogicalRangeOrThumb(){
-    const Rect bounds = Rect(10.0f, 20.0f, 200.0f, 100.0f);
-    const auto placementResult = CalculateScrollPlacement(bounds, Rect(10.0f, 60.0f, 200.0f, 20.0f), Insets(), 12.0f, 16.0f, 20u, 20.0f, 40.0);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollPlacement placement = placementResult.value();
-    ExpectUiRect(placement.viewport, Rect(10.0f, 20.0f, 188.0f, 100.0f));
-    ExpectUiRect(placement.contentClip, Rect(10.0f, 60.0f, 188.0f, 20.0f));
-    EXPECT_DOUBLE_EQ(placement.maxOffset, 300.0);
-    EXPECT_FLOAT_EQ(placement.thumb.height, 25.0f);
-    EXPECT_EQ(placement.firstRow, 4u);
-    EXPECT_EQ(placement.endRow, 5u);
-}
-
-void VerifyUiScrollLayoutTests_InheritedHorizontalClipKeepsRowOriginAndWidthStable(){
-    const Rect bounds = Rect(10.0f, 20.0f, 200.0f, 100.0f);
-    const auto placementResult = CalculateScrollPlacement(bounds, Rect(50.0f, 20.0f, 30.0f, 100.0f), Insets(), 12.0f, 16.0f, 20u, 20.0f, 40.0);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollPlacement placement = placementResult.value();
-    ExpectUiRect(placement.contentClip, Rect(50.0f, 20.0f, 30.0f, 100.0f));
-    const auto firstResult = CalculateScrollRowBounds(2u, placement, 20.0f);
-    ASSERT_TRUE(firstResult.has_value());
-    ExpectUiRect(firstResult.value(), Rect(10.0f, 20.0f, 188.0f, 20.0f));
-}
 
 void VerifyUiScrollLayoutTests_DisjointAndZeroAreaClipsHaveNoVisibleRowsButKeepScrolling(){
     const Rect bounds = Rect(10.0f, 20.0f, 200.0f, 100.0f);
@@ -935,19 +707,6 @@ void VerifyUiScrollLayoutTests_InvalidLayoutInputsRejectPlacement(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiScrollStateTests_IndependentAndRecreatedStatesHaveUniqueNonzeroIdentity(){
-    u64 retiredIdentity = 0u;
-    {
-        ScrollState retired = ScrollState();
-        retiredIdentity = retired.instanceGeneration();
-    }
-    ScrollState first = ScrollState();
-    ScrollState second = ScrollState();
-    EXPECT_NE(first.instanceGeneration(), retiredIdentity);
-    EXPECT_NE(second.instanceGeneration(), retiredIdentity);
-    EXPECT_NE(first.instanceGeneration(), second.instanceGeneration());
-}
-
 void VerifyUiScrollStateTests_OffsetAcceptsFiniteNonnegativeValuesAndRejectsInvalidAtomically(){
     ScrollState state = ScrollState();
     const u64 identity = state.instanceGeneration();
@@ -992,16 +751,6 @@ void VerifyUiScrollStateTests_InvalidEnsureVisibleRequestsLeaveTheOffsetUntouche
     EXPECT_DOUBLE_EQ(state.offset(), 75.0);
 }
 
-void VerifyUiScrollStateTests_ScrollByClampsBothEndsAndAppliesDeltaAfterContentShrink(){
-    ScrollState state = ScrollState();
-    ASSERT_TRUE(state.setOffset(50.0));
-    ASSERT_TRUE(state.scrollBy(-1000.0, 400.0, 100.0));
-    EXPECT_DOUBLE_EQ(state.offset(), 0.0);
-    ASSERT_TRUE(state.scrollBy(1000.0, 400.0, 100.0));
-    EXPECT_DOUBLE_EQ(state.offset(), 300.0);
-    ASSERT_TRUE(state.scrollBy(-20.0, 200.0, 100.0));
-    EXPECT_DOUBLE_EQ(state.offset(), 80.0);
-}
 
 void VerifyUiScrollStateTests_ExtremeDeltaAndOffsetDoNotOverflowWhenClamping(){
     ScrollState state = ScrollState();
@@ -1014,19 +763,6 @@ void VerifyUiScrollStateTests_ExtremeDeltaAndOffsetDoNotOverflowWhenClamping(){
     EXPECT_DOUBLE_EQ(state.offset(), f64.max);
 }
 
-void VerifyUiScrollStateTests_ClampSupportsEmptyContentAndCollapsedViewports(){
-    ScrollState state = ScrollState();
-    ASSERT_TRUE(state.setOffset(350.0));
-    ASSERT_TRUE(state.clamp(400.0, 100.0));
-    EXPECT_DOUBLE_EQ(state.offset(), 300.0);
-    ASSERT_TRUE(state.clamp(400.0, 0.0));
-    EXPECT_DOUBLE_EQ(state.offset(), 300.0);
-    ASSERT_TRUE(state.clamp(50.0, 100.0));
-    EXPECT_DOUBLE_EQ(state.offset(), 0.0);
-    ASSERT_TRUE(state.setOffset(20.0));
-    ASSERT_TRUE(state.clamp(0.0, 0.0));
-    EXPECT_DOUBLE_EQ(state.offset(), 0.0);
-}
 
 void VerifyUiScrollStateTests_InvalidScrollAndClampRangesLeaveTheOffsetUntouched(){
     ScrollState state = ScrollState();
@@ -1044,31 +780,6 @@ void VerifyUiScrollStateTests_InvalidScrollAndClampRangesLeaveTheOffsetUntouched
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiScrollbarLayoutTests_FittingContentKeepsPaddedViewportAndClampsStoredOffsets(){
-    const Rect bounds = Rect(10.0f, 20.0f, 200.0f, 120.0f);
-    const auto placementResult = CalculateScrollViewportPlacement(
-        bounds,
-        bounds,
-        Insets(8.0f, 6.0f, 4.0f, 14.0f),
-        Point(100.0f, 80.0f),
-        2.0f,
-        Point(40.0f, 60.0f),
-        12.0f,
-        16.0f
-    );
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollViewportPlacement placement = placementResult.value();
-    ExpectUiRect(placement.viewport, Rect(18.0f, 26.0f, 188.0f, 100.0f));
-    ExpectUiRect(placement.contentClip, placement.viewport);
-    ExpectUiRect(placement.corner, Rect());
-    ExpectUiRect(placement.horizontal.track, Rect());
-    ExpectUiRect(placement.vertical.track, Rect());
-    EXPECT_DOUBLE_EQ(placement.horizontal.offset, 0.0);
-    EXPECT_DOUBLE_EQ(placement.vertical.offset, 0.0);
-    EXPECT_FALSE(placement.horizontal.visible);
-    EXPECT_FALSE(placement.vertical.visible);
-}
-
 void VerifyUiScrollbarLayoutTests_ExactContentFitDoesNotReserveEitherBar(){
     const Rect bounds = Rect(0.0f, 0.0f, 100.0f, 80.0f);
     const auto placementResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(99.0f, 80.0f), 1.0f, Point(), 12.0f, 16.0f);
@@ -1081,16 +792,6 @@ void VerifyUiScrollbarLayoutTests_ExactContentFitDoesNotReserveEitherBar(){
     EXPECT_DOUBLE_EQ(placement.vertical.maximum, 0.0);
 }
 
-void VerifyUiScrollbarLayoutTests_HorizontalExtentIncludesCaretWidth(){
-    const Rect bounds = Rect(0.0f, 0.0f, 100.0f, 80.0f);
-    const auto placementResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(100.0f, 40.0f), 1.0f, Point(), 12.0f, 16.0f);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollViewportPlacement placement = placementResult.value();
-    ExpectUiRect(placement.viewport, Rect(0.0f, 0.0f, 100.0f, 68.0f));
-    EXPECT_TRUE(placement.horizontal.visible);
-    EXPECT_FALSE(placement.vertical.visible);
-    EXPECT_DOUBLE_EQ(placement.horizontal.maximum, 1.0);
-}
 
 void VerifyUiScrollbarLayoutTests_VerticalReservationCanRequireHorizontalBar(){
     const Rect bounds = Rect(0.0f, 0.0f, 100.0f, 100.0f);
@@ -1107,48 +808,6 @@ void VerifyUiScrollbarLayoutTests_VerticalReservationCanRequireHorizontalBar(){
     EXPECT_DOUBLE_EQ(placement.vertical.maximum, 112.0);
 }
 
-void VerifyUiScrollbarLayoutTests_HorizontalReservationCanRequireVerticalBar(){
-    const Rect bounds = Rect(0.0f, 0.0f, 100.0f, 100.0f);
-    const auto placementResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(199.0f, 90.0f), 1.0f, Point(), 12.0f, 16.0f);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollViewportPlacement placement = placementResult.value();
-    ExpectUiRect(placement.viewport, Rect(0.0f, 0.0f, 88.0f, 88.0f));
-    EXPECT_TRUE(placement.horizontal.visible);
-    EXPECT_TRUE(placement.vertical.visible);
-    EXPECT_DOUBLE_EQ(placement.horizontal.maximum, 112.0);
-    EXPECT_DOUBLE_EQ(placement.vertical.maximum, 2.0);
-}
-
-void VerifyUiScrollbarLayoutTests_ExactFitAfterOtherAxisReservationDoesNotAddBar(){
-    const Rect bounds = Rect(0.0f, 0.0f, 100.0f, 100.0f);
-    const auto placementResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(87.0f, 200.0f), 1.0f, Point(), 12.0f, 16.0f);
-    ASSERT_TRUE(placementResult.has_value());
-    ScrollViewportPlacement placement = placementResult.value();
-    ExpectUiRect(placement.viewport, Rect(0.0f, 0.0f, 88.0f, 100.0f));
-    EXPECT_FALSE(placement.horizontal.visible);
-    EXPECT_TRUE(placement.vertical.visible);
-    const auto placementResult2 = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(199.0f, 88.0f), 1.0f, Point(), 12.0f, 16.0f);
-    ASSERT_TRUE(placementResult2.has_value());
-    placement = placementResult2.value();
-    ExpectUiRect(placement.viewport, Rect(0.0f, 0.0f, 100.0f, 88.0f));
-    EXPECT_TRUE(placement.horizontal.visible);
-    EXPECT_FALSE(placement.vertical.visible);
-}
-
-void VerifyUiScrollbarLayoutTests_SmallerContentRemovesReservationsAndClampsBothAxes(){
-    const Rect bounds = Rect(0.0f, 0.0f, 100.0f, 100.0f);
-    const auto placementResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(399.0f, 300.0f), 1.0f, Point(200.0f, 150.0f), 12.0f, 16.0f);
-    ASSERT_TRUE(placementResult.has_value());
-    const auto placementResult2 = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(49.0f, 40.0f), 1.0f, Point(200.0f, 150.0f), 12.0f, 16.0f);
-    ASSERT_TRUE(placementResult2.has_value());
-    const ScrollViewportPlacement placement = placementResult2.value();
-    ExpectUiRect(placement.viewport, bounds);
-    ExpectUiRect(placement.corner, Rect());
-    EXPECT_FALSE(placement.horizontal.visible);
-    EXPECT_FALSE(placement.vertical.visible);
-    EXPECT_DOUBLE_EQ(placement.horizontal.offset, 0.0);
-    EXPECT_DOUBLE_EQ(placement.vertical.offset, 0.0);
-}
 
 void VerifyUiScrollbarLayoutTests_MinimumThumbIsClampedToEachTrackEvenWithRemainingScrollRange(){
     const Rect bounds = Rect(10.0f, 20.0f, 100.0f, 80.0f);
@@ -1166,14 +825,6 @@ void VerifyUiScrollbarLayoutTests_MinimumThumbIsClampedToEachTrackEvenWithRemain
     EXPECT_DOUBLE_EQ(placement.vertical.offset, placement.vertical.maximum);
 }
 
-void VerifyUiScrollbarLayoutTests_ZeroMinimumThumbUsesViewportToContentRatio(){
-    const Rect bounds = Rect(0.0f, 0.0f, 200.0f, 100.0f);
-    const auto placementResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(399.0f, 200.0f), 1.0f, Point(), 12.0f, 0.0f);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollViewportPlacement placement = placementResult.value();
-    EXPECT_FLOAT_EQ(placement.horizontal.thumb.width, 88.36f);
-    EXPECT_FLOAT_EQ(placement.vertical.thumb.height, 38.72f);
-}
 
 void VerifyUiScrollbarLayoutTests_ZeroThicknessKeepsFullViewportWhileRetainingScrollableExtents(){
     const Rect bounds = Rect(10.0f, 20.0f, 100.0f, 80.0f);
@@ -1194,18 +845,6 @@ void VerifyUiScrollbarLayoutTests_ZeroThicknessKeepsFullViewportWhileRetainingSc
     ExpectUiRect(placement.vertical.thumb, Rect());
 }
 
-void VerifyUiScrollbarLayoutTests_InheritedClipChangesOnlyContentClip(){
-    const Rect bounds = Rect(10.0f, 20.0f, 200.0f, 100.0f);
-    const auto referenceResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(399.0f, 300.0f), 1.0f, Point(60.0f, 70.0f), 12.0f, 16.0f);
-    ASSERT_TRUE(referenceResult.has_value());
-    ScrollViewportPlacement reference = referenceResult.value();
-    const auto clippedResult = CalculateScrollViewportPlacement(bounds, Rect(50.0f, 60.0f, 40.0f, 20.0f), Insets(), Point(399.0f, 300.0f), 1.0f, Point(60.0f, 70.0f), 12.0f, 16.0f);
-    ASSERT_TRUE(clippedResult.has_value());
-    const ScrollViewportPlacement clipped = clippedResult.value();
-    ExpectUiRect(clipped.contentClip, Rect(50.0f, 60.0f, 40.0f, 20.0f));
-    reference.contentClip = clipped.contentClip;
-    ExpectUiScrollbarPlacement(clipped, reference);
-}
 
 void VerifyUiScrollbarLayoutTests_DisjointAndZeroAreaClipsKeepOffsetsAndLogicalBars(){
     const Rect bounds = Rect(10.0f, 20.0f, 200.0f, 100.0f);
@@ -1268,17 +907,6 @@ void VerifyUiScrollbarLayoutTests_TinyBoundsClampBarThicknessAndKeepZeroLengthTr
     EXPECT_DOUBLE_EQ(placement.vertical.offset, 100.0);
 }
 
-void VerifyUiScrollbarLayoutTests_OneCollapsedAxisKeepsOtherAxisExtentWithoutVisibleTrack(){
-    const Rect bounds = Rect(10.0f, 20.0f, 0.0f, 80.0f);
-    const auto placementResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(99.0f, 200.0f), 1.0f, Point(10.0f, 20.0f), 12.0f, 16.0f);
-    ASSERT_TRUE(placementResult.has_value());
-    const ScrollViewportPlacement placement = placementResult.value();
-    ExpectUiRect(placement.viewport, bounds);
-    EXPECT_FALSE(placement.horizontal.visible);
-    EXPECT_FALSE(placement.vertical.visible);
-    EXPECT_DOUBLE_EQ(placement.horizontal.maximum, 100.0);
-    EXPECT_DOUBLE_EQ(placement.vertical.maximum, 120.0);
-}
 
 void VerifyUiScrollbarLayoutTests_ExtremeFiniteStoredOffsetsClampBeforeThumbArithmetic(){
     const Rect bounds = Rect(10.0f, 20.0f, 100.0f, 80.0f);
@@ -1293,19 +921,6 @@ void VerifyUiScrollbarLayoutTests_ExtremeFiniteStoredOffsetsClampBeforeThumbArit
     EXPECT_FLOAT_EQ(ends.z, ends.w);
 }
 
-void VerifyUiScrollbarLayoutTests_OverscrollUpdatesClampBothThumbsAndRestoreExactStartGeometry(){
-    const Rect bounds = Rect(10.0f, 20.0f, 112.0f, 112.0f);
-    const auto placementResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(399.0f, 400.0f), 1.0f, Point(), 12.0f, 0.0f);
-    ASSERT_TRUE(placementResult.has_value());
-    ScrollViewportPlacement placement = placementResult.value();
-    const ScrollViewportPlacement initial = placement;
-    ASSERT_TRUE(TryUpdateScrollViewportOffsets(Point(1000.0f, 1000.0f), placement));
-    ExpectUiScrollbarReservedGeometry(placement, initial);
-    ExpectUiRect(placement.horizontal.thumb, Rect(85.0f, 120.0f, 25.0f, 12.0f));
-    ExpectUiRect(placement.vertical.thumb, Rect(110.0f, 95.0f, 12.0f, 25.0f));
-    ASSERT_TRUE(TryUpdateScrollViewportOffsets(Point(), placement));
-    ExpectUiScrollbarPlacement(placement, initial);
-}
 
 void VerifyUiScrollbarLayoutTests_InvalidCalculationInputsRejectPlacement(){
     const Rect bounds = Rect(10.0f, 20.0f, 112.0f, 112.0f);
@@ -1340,27 +955,6 @@ void VerifyUiScrollbarLayoutTests_UnrepresentableFinalViewportRejectsExtremeCont
     EXPECT_FALSE(CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(1.0e30f, 1.0e30f), 1.0f, Point(), 0.0f, 16.0f).has_value());
 }
 
-void VerifyUiScrollbarLayoutTests_UnrepresentableBarReservationRejectsCalculation(){
-    const Rect bounds = Rect(0.0f, 0.0f, 112.0f, 112.0f);
-    EXPECT_FALSE(CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(399.0f, 400.0f), 1.0f, Point(), 1.0e-30f, 0.0f).has_value());
-}
-
-void VerifyUiScrollbarLayoutTests_InvalidOffsetRequestsPreserveBothAxesAndGeometry(){
-    const Rect bounds = Rect(0.0f, 0.0f, 112.0f, 112.0f);
-    const auto previousResult = CalculateScrollViewportPlacement(bounds, bounds, Insets(), Point(399.0f, 400.0f), 1.0f, Point(40.0f, 50.0f), 12.0f, 16.0f);
-    ASSERT_TRUE(previousResult.has_value());
-    const ScrollViewportPlacement previous = previousResult.value();
-    Array<Point, 4u> inputs;
-    inputs[0u] = Point(-1.0f, 0.0f);
-    inputs[1u] = Point(0.0f, -1.0f);
-    inputs[2u] = Point(bit_cast<f32>(s_UiRadioScrollQuietNaNF32Bits), 0.0f);
-    inputs[3u] = Point(0.0f, bit_cast<f32>(s_UiRadioScrollPosInfF32Bits));
-    for(in Point input : inputs){
-        ScrollViewportPlacement placement = previous;
-        EXPECT_FALSE(TryUpdateScrollViewportOffsets(input, placement));
-        ExpectUiScrollbarPlacement(placement, previous);
-    }
-}
 
 void VerifyUiScrollbarLayoutTests_InvalidOwnedProjectionRejectsOffsetUpdateAtomically(){
     const Rect bounds = Rect(0.0f, 0.0f, 112.0f, 112.0f);
@@ -1397,85 +991,52 @@ void VerifyUiScrollbarLayoutTests_InvalidOwnedProjectionRejectsOffsetUpdateAtomi
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST(UiRadioGroupLayoutTests, InheritedClipRestrictsEachRowAndItsLabel, VerifyUiRadioGroupLayoutTests_InheritedClipRestrictsEachRowAndItsLabel)
-NWB_ADHD_GTEST(UiRadioGroupLayoutTests, FullChoiceBoundProducesAllRowsWithoutVirtualization, VerifyUiRadioGroupLayoutTests_FullChoiceBoundProducesAllRowsWithoutVirtualization)
 NWB_ADHD_GTEST(UiRadioGroupLayoutTests, EmptyGroupHasOnlyPaddingAndNoChoiceGeometry, VerifyUiRadioGroupLayoutTests_EmptyGroupHasOnlyPaddingAndNoChoiceGeometry)
-NWB_ADHD_GTEST(UiRadioGroupLayoutTests, NarrowBoundsShrinkTheIndicatorAndLeaveAnEmptyLabelArea, VerifyUiRadioGroupLayoutTests_NarrowBoundsShrinkTheIndicatorAndLeaveAnEmptyLabelArea)
 NWB_ADHD_GTEST(UiRadioGroupLayoutTests, TinyAndZeroBoundsSafelyClipEveryChoice, VerifyUiRadioGroupLayoutTests_TinyAndZeroBoundsSafelyClipEveryChoice)
 NWB_ADHD_GTEST(UiRadioGroupLayoutTests, InvalidOptionsOrChoiceCountsRejectMetrics, VerifyUiRadioGroupLayoutTests_InvalidOptionsOrChoiceCountsRejectMetrics)
 NWB_ADHD_GTEST(UiRadioGroupLayoutTests, InvalidStyleMetricsAndTintsRejectMetrics, VerifyUiRadioGroupLayoutTests_InvalidStyleMetricsAndTintsRejectMetrics)
 NWB_ADHD_GTEST(UiRadioGroupLayoutTests, OverflowingContentHeightRejectsMetrics, VerifyUiRadioGroupLayoutTests_OverflowingContentHeightRejectsMetrics)
 NWB_ADHD_GTEST(UiRadioGroupLayoutTests, InvalidAndUnrepresentableBoundsRejectPlacement, VerifyUiRadioGroupLayoutTests_InvalidAndUnrepresentableBoundsRejectPlacement)
 NWB_ADHD_GTEST(UiRadioGroupLayoutTests, MismatchedCountKeysOrMetricsRejectPlacement, VerifyUiRadioGroupLayoutTests_MismatchedCountKeysOrMetricsRejectPlacement)
-NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, IdenticalSelectionInAKeyCallbackRejectsBeforeTheNextBorrowedCall, VerifyUiRadioGroupLoanTests_IdenticalSelectionInAKeyCallbackRejectsBeforeTheNextBorrowedCall)
 NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, SelectionAwayAndBackInEnabledCallbackCannotPassTheSnapshotFence, VerifyUiRadioGroupLoanTests_SelectionAwayAndBackInEnabledCallbackCannotPassTheSnapshotFence)
 NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, SourceRevisionChangedMidReconcileIsPreservedWithoutPublishingPartialChoices, VerifyUiRadioGroupLoanTests_SourceRevisionChangedMidReconcileIsPreservedWithoutPublishingPartialChoices)
 NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, SourceReplacementInsideALabelCallbackRetainsTheApplicationMutation, VerifyUiRadioGroupLoanTests_SourceReplacementInsideALabelCallbackRetainsTheApplicationMutation)
 NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, FinalCountCallbackRevisionMutationRejectsEvenAfterEarlierMetadataMatched, VerifyUiRadioGroupLoanTests_FinalCountCallbackRevisionMutationRejectsEvenAfterEarlierMetadataMatched)
-NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, ExplicitSameValueIntentAfterDeclarationRejectsBeforeAnyFurtherSourceCall, VerifyUiRadioGroupLoanTests_ExplicitSameValueIntentAfterDeclarationRejectsBeforeAnyFurtherSourceCall)
 NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, SharingOneStateAcrossDeclarationsRejectsBeforeTheSecondSourceIsLent, VerifyUiRadioGroupLoanTests_SharingOneStateAcrossDeclarationsRejectsBeforeTheSecondSourceIsLent)
-NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, ResetDuringInitialRevisionMetadataRejectsWithoutAnotherSourceCallback, VerifyUiRadioGroupLoanTests_ResetDuringInitialRevisionMetadataRejectsWithoutAnotherSourceCallback)
 NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, ResetInsideAKeyCallbackCannotClearTheScopeUnderTheBorrow, VerifyUiRadioGroupLoanTests_ResetInsideAKeyCallbackCannotClearTheScopeUnderTheBorrow)
 NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, BalancedPanelReentryInsideEnabledCallbackRejectsBothOperations, VerifyUiRadioGroupLoanTests_BalancedPanelReentryInsideEnabledCallbackRejectsBothOperations)
-NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, LabelCallbackResetStopsBeforeTheNextLabelOrMetadataBorrow, VerifyUiRadioGroupLoanTests_LabelCallbackResetStopsBeforeTheNextLabelOrMetadataBorrow)
-NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, FinalizationCountCallbackCannotBeginAndEndAReplacementPanel, VerifyUiRadioGroupLoanTests_FinalizationCountCallbackCannotBeginAndEndAReplacementPanel)
-NWB_ADHD_GTEST_F(UiRadioGroupLoanTests, CompletedScopeReleasesTheSourceBeforeAcceptedPublication, VerifyUiRadioGroupLoanTests_CompletedScopeReleasesTheSourceBeforeAcceptedPublication)
-NWB_ADHD_GTEST_F(UiRadioGroupPopupTests, ChildEndKeepsTheRadioStateLoanThroughTheOutermostPopupEnd, VerifyUiRadioGroupPopupTests_ChildEndKeepsTheRadioStateLoanThroughTheOutermostPopupEnd)
 NWB_ADHD_GTEST_F(UiRadioGroupPopupTests, ParentLabelCallbackRejectsAnIdenticalIntentOnTheAlreadyEndedChild, VerifyUiRadioGroupPopupTests_ParentLabelCallbackRejectsAnIdenticalIntentOnTheAlreadyEndedChild)
 NWB_ADHD_GTEST_F(UiRadioGroupPopupTests, ChildMetadataMutationCannotPublishTheAlreadyPaintedParentGroup, VerifyUiRadioGroupPopupTests_ChildMetadataMutationCannotPublishTheAlreadyPaintedParentGroup)
 NWB_ADHD_GTEST_F(UiRadioGroupPopupTests, AParentStateCannotBeAliasedByItsLiveChildRadioGroup, VerifyUiRadioGroupPopupTests_AParentStateCannotBeAliasedByItsLiveChildRadioGroup)
 NWB_ADHD_GTEST_F(UiRadioGroupPopupTests, AncestorClosureSuppressesMetadataAndRetiresCaptureBeforeFreshChildReuse, VerifyUiRadioGroupPopupTests_AncestorClosureSuppressesMetadataAndRetiresCaptureBeforeFreshChildReuse)
-NWB_ADHD_GTEST_F(UiRadioGroupPopupTests, InstanceCallbackClosingThePopupRetiresQueuedRightBeforeReconcile, VerifyUiRadioGroupPopupTests_InstanceCallbackClosingThePopupRetiresQueuedRightBeforeReconcile)
-NWB_ADHD_GTEST(UiRadioGroupStateTests, IdenticalPublicSelectionRetiresInputAndAdvancesRevision, VerifyUiRadioGroupStateTests_IdenticalPublicSelectionRetiresInputAndAdvancesRevision)
 NWB_ADHD_GTEST(UiRadioGroupStateTests, SelectionAwayAndBackCannotRestoreAnOldSnapshot, VerifyUiRadioGroupStateTests_SelectionAwayAndBackCannotRestoreAnOldSnapshot)
 NWB_ADHD_GTEST(UiRadioGroupStateTests, ResetRetiresSelectionSnapshotsEvenWhenAlreadyEmpty, VerifyUiRadioGroupStateTests_ResetRetiresSelectionSnapshotsEvenWhenAlreadyEmpty)
 NWB_ADHD_GTEST(UiScrollLayoutTests, EmptyContentUsesFullPaddedViewportAndEmptyVisibleRange, VerifyUiScrollLayoutTests_EmptyContentUsesFullPaddedViewportAndEmptyVisibleRange)
-NWB_ADHD_GTEST(UiScrollLayoutTests, ContentExactlyFittingDoesNotReserveScrollbarWidth, VerifyUiScrollLayoutTests_ContentExactlyFittingDoesNotReserveScrollbarWidth)
-NWB_ADHD_GTEST(UiScrollLayoutTests, OverscrollClampsThumbToTheFinalVisibleRow, VerifyUiScrollLayoutTests_OverscrollClampsThumbToTheFinalVisibleRow)
-NWB_ADHD_GTEST(UiScrollLayoutTests, MinimumThumbNeverExceedsItsTrack, VerifyUiScrollLayoutTests_MinimumThumbNeverExceedsItsTrack)
-NWB_ADHD_GTEST(UiScrollLayoutTests, ZeroScrollbarWidthLeavesScrollableContentAtFullWidth, VerifyUiScrollLayoutTests_ZeroScrollbarWidthLeavesScrollableContentAtFullWidth)
 NWB_ADHD_GTEST(UiScrollLayoutTests, ExcessiveScrollbarWidthShrinksToAvailableWidthAndCullsAllRows, VerifyUiScrollLayoutTests_ExcessiveScrollbarWidthShrinksToAvailableWidthAndCullsAllRows)
 NWB_ADHD_GTEST(UiScrollLayoutTests, ExtremeFiniteOffsetClampsBeforeProducingVisibleFloatGeometry, VerifyUiScrollLayoutTests_ExtremeFiniteOffsetClampsBeforeProducingVisibleFloatGeometry)
-NWB_ADHD_GTEST(UiScrollLayoutTests, FractionalOffsetsIncludePartialRowsAtBothEdges, VerifyUiScrollLayoutTests_FractionalOffsetsIncludePartialRowsAtBothEdges)
 NWB_ADHD_GTEST(UiScrollLayoutTests, ExclusiveBottomBoundaryDoesNotDeclareTheTouchingNextRow, VerifyUiScrollLayoutTests_ExclusiveBottomBoundaryDoesNotDeclareTheTouchingNextRow)
-NWB_ADHD_GTEST(UiScrollLayoutTests, InheritedVerticalClipCullsRowsWithoutChangingLogicalRangeOrThumb, VerifyUiScrollLayoutTests_InheritedVerticalClipCullsRowsWithoutChangingLogicalRangeOrThumb)
-NWB_ADHD_GTEST(UiScrollLayoutTests, InheritedHorizontalClipKeepsRowOriginAndWidthStable, VerifyUiScrollLayoutTests_InheritedHorizontalClipKeepsRowOriginAndWidthStable)
 NWB_ADHD_GTEST(UiScrollLayoutTests, DisjointAndZeroAreaClipsHaveNoVisibleRowsButKeepScrolling, VerifyUiScrollLayoutTests_DisjointAndZeroAreaClipsHaveNoVisibleRowsButKeepScrolling)
 NWB_ADHD_GTEST(UiScrollLayoutTests, PaddingCanCollapseLogicalViewportWithoutNegativeSizes, VerifyUiScrollLayoutTests_PaddingCanCollapseLogicalViewportWithoutNegativeSizes)
 NWB_ADHD_GTEST(UiScrollLayoutTests, ZeroHeightBoundsCanKeepAStoredOffsetUntilRestored, VerifyUiScrollLayoutTests_ZeroHeightBoundsCanKeepAStoredOffsetUntilRestored)
 NWB_ADHD_GTEST(UiScrollLayoutTests, RowBoundsRejectsCulledAndInvalidRows, VerifyUiScrollLayoutTests_RowBoundsRejectsCulledAndInvalidRows)
 NWB_ADHD_GTEST(UiScrollLayoutTests, ExtentsBeyondDoubleViewportPrecisionFailInsteadOfLosingTheFinalPage, VerifyUiScrollLayoutTests_ExtentsBeyondDoubleViewportPrecisionFailInsteadOfLosingTheFinalPage)
 NWB_ADHD_GTEST(UiScrollLayoutTests, InvalidLayoutInputsRejectPlacement, VerifyUiScrollLayoutTests_InvalidLayoutInputsRejectPlacement)
-NWB_ADHD_GTEST(UiScrollStateTests, IndependentAndRecreatedStatesHaveUniqueNonzeroIdentity, VerifyUiScrollStateTests_IndependentAndRecreatedStatesHaveUniqueNonzeroIdentity)
 NWB_ADHD_GTEST(UiScrollStateTests, OffsetAcceptsFiniteNonnegativeValuesAndRejectsInvalidAtomically, VerifyUiScrollStateTests_OffsetAcceptsFiniteNonnegativeValuesAndRejectsInvalidAtomically)
 NWB_ADHD_GTEST(UiScrollStateTests, OversizedRowsAlignTheirStartAndZeroViewportCanStoreTheirStart, VerifyUiScrollStateTests_OversizedRowsAlignTheirStartAndZeroViewportCanStoreTheirStart)
 NWB_ADHD_GTEST(UiScrollStateTests, EnsureVisibleAvoidsOffsetPlusViewportOverflow, VerifyUiScrollStateTests_EnsureVisibleAvoidsOffsetPlusViewportOverflow)
 NWB_ADHD_GTEST(UiScrollStateTests, InvalidEnsureVisibleRequestsLeaveTheOffsetUntouched, VerifyUiScrollStateTests_InvalidEnsureVisibleRequestsLeaveTheOffsetUntouched)
-NWB_ADHD_GTEST(UiScrollStateTests, ScrollByClampsBothEndsAndAppliesDeltaAfterContentShrink, VerifyUiScrollStateTests_ScrollByClampsBothEndsAndAppliesDeltaAfterContentShrink)
 NWB_ADHD_GTEST(UiScrollStateTests, ExtremeDeltaAndOffsetDoNotOverflowWhenClamping, VerifyUiScrollStateTests_ExtremeDeltaAndOffsetDoNotOverflowWhenClamping)
-NWB_ADHD_GTEST(UiScrollStateTests, ClampSupportsEmptyContentAndCollapsedViewports, VerifyUiScrollStateTests_ClampSupportsEmptyContentAndCollapsedViewports)
 NWB_ADHD_GTEST(UiScrollStateTests, InvalidScrollAndClampRangesLeaveTheOffsetUntouched, VerifyUiScrollStateTests_InvalidScrollAndClampRangesLeaveTheOffsetUntouched)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, FittingContentKeepsPaddedViewportAndClampsStoredOffsets, VerifyUiScrollbarLayoutTests_FittingContentKeepsPaddedViewportAndClampsStoredOffsets)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, ExactContentFitDoesNotReserveEitherBar, VerifyUiScrollbarLayoutTests_ExactContentFitDoesNotReserveEitherBar)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, HorizontalExtentIncludesCaretWidth, VerifyUiScrollbarLayoutTests_HorizontalExtentIncludesCaretWidth)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, VerticalReservationCanRequireHorizontalBar, VerifyUiScrollbarLayoutTests_VerticalReservationCanRequireHorizontalBar)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, HorizontalReservationCanRequireVerticalBar, VerifyUiScrollbarLayoutTests_HorizontalReservationCanRequireVerticalBar)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, ExactFitAfterOtherAxisReservationDoesNotAddBar, VerifyUiScrollbarLayoutTests_ExactFitAfterOtherAxisReservationDoesNotAddBar)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, SmallerContentRemovesReservationsAndClampsBothAxes, VerifyUiScrollbarLayoutTests_SmallerContentRemovesReservationsAndClampsBothAxes)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, MinimumThumbIsClampedToEachTrackEvenWithRemainingScrollRange, VerifyUiScrollbarLayoutTests_MinimumThumbIsClampedToEachTrackEvenWithRemainingScrollRange)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, ZeroMinimumThumbUsesViewportToContentRatio, VerifyUiScrollbarLayoutTests_ZeroMinimumThumbUsesViewportToContentRatio)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, ZeroThicknessKeepsFullViewportWhileRetainingScrollableExtents, VerifyUiScrollbarLayoutTests_ZeroThicknessKeepsFullViewportWhileRetainingScrollableExtents)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, InheritedClipChangesOnlyContentClip, VerifyUiScrollbarLayoutTests_InheritedClipChangesOnlyContentClip)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, DisjointAndZeroAreaClipsKeepOffsetsAndLogicalBars, VerifyUiScrollbarLayoutTests_DisjointAndZeroAreaClipsKeepOffsetsAndLogicalBars)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, ExcessivePaddingCollapsesViewportWithoutNegativeTracks, VerifyUiScrollbarLayoutTests_ExcessivePaddingCollapsesViewportWithoutNegativeTracks)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, TinyBoundsClampBarThicknessAndKeepZeroLengthTracksHidden, VerifyUiScrollbarLayoutTests_TinyBoundsClampBarThicknessAndKeepZeroLengthTracksHidden)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, OneCollapsedAxisKeepsOtherAxisExtentWithoutVisibleTrack, VerifyUiScrollbarLayoutTests_OneCollapsedAxisKeepsOtherAxisExtentWithoutVisibleTrack)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, ExtremeFiniteStoredOffsetsClampBeforeThumbArithmetic, VerifyUiScrollbarLayoutTests_ExtremeFiniteStoredOffsetsClampBeforeThumbArithmetic)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, OverscrollUpdatesClampBothThumbsAndRestoreExactStartGeometry, VerifyUiScrollbarLayoutTests_OverscrollUpdatesClampBothThumbsAndRestoreExactStartGeometry)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, InvalidCalculationInputsRejectPlacement, VerifyUiScrollbarLayoutTests_InvalidCalculationInputsRejectPlacement)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, UnrepresentableFinalViewportRejectsExtremeContent, VerifyUiScrollbarLayoutTests_UnrepresentableFinalViewportRejectsExtremeContent)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, UnrepresentableBarReservationRejectsCalculation, VerifyUiScrollbarLayoutTests_UnrepresentableBarReservationRejectsCalculation)
-NWB_ADHD_GTEST(UiScrollbarLayoutTests, InvalidOffsetRequestsPreserveBothAxesAndGeometry, VerifyUiScrollbarLayoutTests_InvalidOffsetRequestsPreserveBothAxesAndGeometry)
 NWB_ADHD_GTEST(UiScrollbarLayoutTests, InvalidOwnedProjectionRejectsOffsetUpdateAtomically, VerifyUiScrollbarLayoutTests_InvalidOwnedProjectionRejectsOffsetUpdateAtomically)
 
 

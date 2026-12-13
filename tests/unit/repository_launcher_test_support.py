@@ -39,7 +39,6 @@ LIT_ARCH = "--arch"
 LIT_PLATFORM = "--platform"
 LIT_DOMAIN = "--domain"
 LIT_COLD_CUSTOM_BUILD = "cold custom build"
-LIT_HELP = "--help"
 LIT_FORBIDDEN_LAUNCH = "A build operation entered a launch path"
 LIT_MAIN = "__main__"
 

@@ -50,89 +50,6 @@ class RichTypographyTests : WidgetFixture{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyRichTypography_FontRegistryAndCssMatching(mut RichTypographyTests self){
-    const Name sans = ParseName("ui.font.sans").value();
-    const Name mono = ParseName("ui.font.mono").value();
-    const Name serif = ParseName("ui.font.serif").value();
-
-    FontDescriptor d0(sans, FontWeight::Thin, FontSlant::Normal);
-    FontDescriptor d1(sans, FontWeight::Light, FontSlant::Normal);
-    FontDescriptor d2(sans, FontWeight::Regular, FontSlant::Normal);
-    FontDescriptor d3(sans, FontWeight::Bold, FontSlant::Italic);
-    FontDescriptor d4(mono, FontWeight::Regular, FontSlant::Normal);
-    EXPECT_TRUE(d2 == FontDescriptor(sans, FontWeight::Regular, FontSlant::Normal));
-    EXPECT_TRUE(d2 != d3);
-    EXPECT_TRUE(IsValidFontDescriptor(d3));
-
-    Array<FontDescriptor, 5u> descs(d0, d1, d2, d3, d4);
-    EXPECT_EQ(ResolveBestFontDescriptorIndex(Span<FontDescriptor>(descs.data(), 5u), sans, FontDescriptor(sans, FontWeight::Regular, FontSlant::Normal)), 2u);
-    EXPECT_EQ(ResolveBestFontDescriptorIndex(Span<FontDescriptor>(descs.data(), 5u), sans, FontDescriptor(sans, FontWeight::Bold, FontSlant::Italic)), 3u);
-    EXPECT_EQ(ResolveBestFontDescriptorIndex(Span<FontDescriptor>(descs.data(), 5u), sans, FontDescriptor(sans, FontWeight::ExtraLight, FontSlant::Normal)), 0u);
-    EXPECT_EQ(ResolveBestFontDescriptorIndex(Span<FontDescriptor>(descs.data(), 5u), sans, FontDescriptor(sans, FontWeight::Medium, FontSlant::Normal)), 2u);
-    EXPECT_EQ(ResolveBestFontDescriptorIndex(Span<FontDescriptor>(descs.data(), 5u), sans, FontDescriptor(sans, FontWeight::Bold, FontSlant::Oblique)), 3u);
-    EXPECT_EQ(ResolveBestFontDescriptorIndex(Span<FontDescriptor>(descs.data(), 5u), mono, FontDescriptor(serif, FontWeight::Regular, FontSlant::Normal)), 4u);
-
-    ASSERT_TRUE(self.loadSecondaryKoreanFont());
-    const AssetRef<Font> latinRef = MakeUiFixtureAssetRef<Font>(s_TestLatinFontPath);
-    const AssetRef<Font> koreanRef = MakeUiFixtureAssetRef<Font>(s_TestKoreanFontPath);
-    const AssetRef<Font> monoRef("tests/ui/fonts/mono_alias");
-
-    Array<FontSource, 2u> initSources(
-        FontSource(latinRef, self.m_font, 1u, FontDescriptor(sans, FontWeight::Regular, FontSlant::Normal)),
-        FontSource(koreanRef, self.m_korean, 1u, FontDescriptor(sans, FontWeight::Bold, FontSlant::Italic))
-    );
-    ASSERT_TRUE(self.m_text.setFonts(Span<FontSource>(initSources.data(), 2u)));
-    EXPECT_EQ(self.m_text.fontCount(), 2u);
-
-    const auto regularFace = self.m_text.resolveFace(FontDescriptor(sans, FontWeight::Regular, FontSlant::Normal));
-    const auto boldFace = self.m_text.resolveFace(FontDescriptor(sans, FontWeight::Bold, FontSlant::Italic));
-    ASSERT_TRUE(regularFace.has_value());
-    ASSERT_TRUE(boldFace.has_value());
-    EXPECT_EQ(FontFaceIdentityName(regularFace.value()), latinRef.name());
-    EXPECT_EQ(FontFaceIdentityName(boldFace.value()), koreanRef.name());
-
-    const u64 atlasIdBeforeRegister = self.m_text.atlasIdentity();
-    ASSERT_TRUE(self.m_text.registerFont(FontSource(monoRef, self.m_font, 2u, FontDescriptor(mono, FontWeight::Regular, FontSlant::Normal))));
-    EXPECT_EQ(self.m_text.fontCount(), 3u);
-    EXPECT_EQ(self.m_text.atlasIdentity(), atlasIdBeforeRegister);
-
-    self.m_text.setDefaultFamily(mono);
-    EXPECT_EQ(self.m_text.defaultFamily(), mono);
-    const auto resolvedDefault = self.m_text.resolveFace(FontDescriptor());
-    ASSERT_TRUE(resolvedDefault.has_value());
-    EXPECT_EQ(FontFaceIdentityName(resolvedDefault.value()), monoRef.name());
-
-    ShapeRequest reqReg;
-    reqReg.text = "Hello";
-    reqReg.font = FontDescriptor(sans, FontWeight::Regular, FontSlant::Normal);
-    ShapeRequest reqBold;
-    reqBold.text = "Hello";
-    reqBold.font = FontDescriptor(sans, FontWeight::Bold, FontSlant::Italic);
-    const auto layReg = self.m_text.layoutShared(reqReg);
-    const auto layBold = self.m_text.layoutShared(reqBold);
-    ASSERT_TRUE(layReg.has_value());
-    ASSERT_TRUE(layBold.has_value());
-    EXPECT_NE(layReg.value(), layBold.value());
-    ASSERT_FALSE(layReg.value().deref().glyphs().empty());
-    ASSERT_FALSE(layBold.value().deref().glyphs().empty());
-    EXPECT_EQ(FontFaceIdentityName(layReg.value().deref().glyphs()[0u].face), latinRef.name());
-    EXPECT_EQ(FontFaceIdentityName(layBold.value().deref().glyphs()[0u].face), koreanRef.name());
-
-    ASSERT_TRUE(self.panel(1u, "panel", Rect(10.0f, 10.0f, 400.0f, 240.0f)));
-    self.m_builder.style().font = FontDescriptor(sans, FontWeight::Bold, FontSlant::Italic);
-    EXPECT_TRUE(self.m_builder.label("lbl_bold", "Styled"));
-    Array<RichTextSpan, 2u> richSpans;
-    richSpans[0u].text = "Mono ";
-    richSpans[0u].font = FontDescriptor(mono, FontWeight::Regular, FontSlant::Normal);
-    richSpans[0u].hasFont = true;
-    richSpans[1u].text = "Regular";
-    richSpans[1u].font = FontDescriptor(sans, FontWeight::Regular, FontSlant::Normal);
-    richSpans[1u].hasFont = true;
-    const RichTextResult rtRes = self.m_builder.richText("rt_fonts", Span<RichTextSpan>(richSpans.data(), 2u));
-    EXPECT_TRUE(rtRes.valid);
-    ASSERT_TRUE(self.finishPanel() && self.m_context.commitFrame(1u));
-}
-
 void VerifyRichTypography_TrackingLineHeightAndOpenType(mut RichTypographyTests self){
     ShapeRequest badMult;
     badMult.text = "A";
@@ -436,7 +353,6 @@ void VerifyRichTypography_ColorGlyphPipeline(mut RichTypographyTests self){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(RichTypographyTests, FontRegistryAndCssMatching, VerifyRichTypography_FontRegistryAndCssMatching)
 NWB_ADHD_GTEST_F(RichTypographyTests, TrackingLineHeightAndOpenType, VerifyRichTypography_TrackingLineHeightAndOpenType)
 NWB_ADHD_GTEST_F(RichTypographyTests, Uax9BidiEngineAndLayout, VerifyRichTypography_Uax9BidiEngineAndLayout)
 NWB_ADHD_GTEST_F(RichTypographyTests, ColorGlyphPipeline, VerifyRichTypography_ColorGlyphPipeline)

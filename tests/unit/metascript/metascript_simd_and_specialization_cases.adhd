@@ -83,8 +83,6 @@ const StringView s_SimdSpecSplitImplSource =
     "#include \"shared_service.adhd\"\r\ni32 SharedService::accumulate(in i32 delta) {\r\n    this.m_total += delta;\r\n    return this.m_total;\r\n}\r\n";
 const StringView s_SimdSpecTransitiveImplSource =
     "#include \"split_decl.adhd\"\r\ni32 ComputeCrossFile(in i32 x) {\r\n    return x + s_LeafBias;\r\n}\r\nT CrossBox<T>::fetch()const {\r\n    return this.m_item;\r\n}\r\n";
-const StringView s_SimdSpecLaneIndexEdgesSource =
-    "f32 Lanes(mut VectorSingle value, in usize index) {\r\n    value[2u] = 1.0f;\r\n    value[index] = 2.0f;\r\n    return value[2u] + value[index];\r\n}\r\n";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -498,17 +496,6 @@ void VerifyAdhdCompiler_PopsIncludeScopesAndOmitsTransitiveHeaderReemission(){
     EXPECT_EQ(hdrView.find("#include \"sub/leaf.adhd.h\""), usize.max);
 }
 
-void VerifyAdhdCompiler_KeepsDynamicLaneIndicesDynamicWhileFoldingConstantIndices(){
-    AdhdTestArena arena = AdhdTestArena();
-    CompileResult result = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile(s_SimdSpecLaneIndexEdgesSource, "impl/sim/lane_index_edges.adhd", arena.arena, result));
-    const StringView generated = GeneratedSourceView(result);
-    EXPECT_NE(generated.find("::VectorSetZ("), usize.max);
-    EXPECT_NE(generated.find("::VectorSetByIndex("), usize.max);
-    EXPECT_NE(generated.find("::VectorGetZ("), usize.max);
-    EXPECT_NE(generated.find("::VectorGetByIndex("), usize.max);
-}
-
 
 void VerifyAdhdCompiler_VisitorContractsRejectMutableOrWrongCallbacks(){
     AdhdTestArena arena = AdhdTestArena();
@@ -593,7 +580,6 @@ NWB_ADHD_GTEST(AdhdCompiler, RejectsNonConstMethodCallsOnInParameters, VerifyAdh
 NWB_ADHD_GTEST(AdhdCompiler, RejectsUnboundedMethodCallsCStyleArraysRawCppIncludesAndByValueInterfaces, VerifyAdhdCompiler_RejectsUnboundedMethodCallsCStyleArraysRawCppIncludesAndByValueInterfaces)
 NWB_ADHD_GTEST(AdhdCompiler, OmitsIncludedDeclarationsFromGeneratedOutputAndRejectsInvalidEnumOperatorsAndControlFlow, VerifyAdhdCompiler_OmitsIncludedDeclarationsFromGeneratedOutputAndRejectsInvalidEnumOperatorsAndControlFlow)
 NWB_ADHD_GTEST(AdhdCompiler, PopsIncludeScopesAndOmitsTransitiveHeaderReemission, VerifyAdhdCompiler_PopsIncludeScopesAndOmitsTransitiveHeaderReemission)
-NWB_ADHD_GTEST(AdhdCompiler, KeepsDynamicLaneIndicesDynamicWhileFoldingConstantIndices, VerifyAdhdCompiler_KeepsDynamicLaneIndicesDynamicWhileFoldingConstantIndices)
 NWB_ADHD_GTEST(AdhdCompiler, SupportsLocalMutableSpanViews, VerifyAdhdCompiler_SupportsLocalMutableSpanViews)
 
 

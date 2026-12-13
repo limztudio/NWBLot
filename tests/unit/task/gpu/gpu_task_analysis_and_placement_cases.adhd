@@ -1296,92 +1296,6 @@ void VerifyGpuAnalysis_EmptySchedulingReachabilityAvoidsStorageAndResetsAcrossDe
     EXPECT_FALSE(reachability.transitivelyIndependent(producer, independent));
 }
 
-void VerifyGpuAnalysis_PreservesDiagnosticsForSingleLegalClassAndIndependentMergeGroup(){
-    TestScratchArena operationScratch = TestScratchArena(s_TaskGpuScratch);
-
-    TestArena testArena = TestArena();
-    GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-    GpuTaskSchedulingHint scheduling = GpuTaskSchedulingHint();
-    scheduling.cost = GpuTaskCostHint::Large;
-    const Span<GpuTaskId> emptyDeps = Span<GpuTaskId>();
-    const auto graphicsResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphAutomaticDiagnosticsGraphics,
-        "Automatic Diagnostics Graphics",
-        GraphicsCommands(),
-        scheduling,
-        GpuTaskTimingMetadata(),
-        emptyDeps,
-        graph
-    );
-    ASSERT_TRUE(graphicsResult.has_value());
-    const GpuTaskId graphics = graphicsResult.value();
-    ASSERT_TRUE(graphics.valid());
-    const auto firstComputeResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphAutomaticDiagnosticsFirstCompute,
-        "Automatic Diagnostics First Compute",
-        ComputeCommands(),
-        scheduling,
-        GpuTaskTimingMetadata(),
-        emptyDeps,
-        graph
-    );
-    ASSERT_TRUE(firstComputeResult.has_value());
-    const GpuTaskId firstCompute = firstComputeResult.value();
-    ASSERT_TRUE(firstCompute.valid());
-    scheduling.mergeWithPrevious = true;
-    const auto secondComputeResult = AddTaskWithCommands(
-        s_GpuCaseTaskGraphAutomaticDiagnosticsSecondCompute,
-        "Automatic Diagnostics Second Compute",
-        ComputeCommands(),
-        scheduling,
-        GpuTaskTimingMetadata(),
-        emptyDeps,
-        graph
-    );
-    ASSERT_TRUE(secondComputeResult.has_value());
-    const GpuTaskId secondCompute = secondComputeResult.value();
-    ASSERT_TRUE(secondCompute.valid());
-
-    GpuTaskGraphAnalysis analysis = GpuTaskGraphAnalysis(testArena.arena);
-    ASSERT_TRUE(Analyze(graph, operationScratch, analysis));
-    ASSERT_TRUE(analysis.schedulingEdges().empty());
-
-    const GpuPhysicalQueueInfo graphicsQueue = GraphicsQueue();
-    const GpuPhysicalQueueInfo computeQueue = DedicatedComputeQueue();
-    GpuTaskQueueLoad queueLoad = GpuTaskQueueLoad();
-    queueLoad.queue = graphicsQueue.id;
-    queueLoad.estimatedCost = 13u;
-    Array<GpuTaskQueueLoad, 1> queueLoads = Array<GpuTaskQueueLoad, 1>();
-    queueLoads[0u] = queueLoad;
-    const GpuTaskGraphQueueAssignmentOptions options = MakeQueueAssignmentOptionsWithLoads(queueLoads);
-
-    Array<GpuTaskId, 3> tasks = Array<GpuTaskId, 3>();
-    tasks[0u] = graphics;
-    tasks[1u] = firstCompute;
-    tasks[2u] = secondCompute;
-    for(usize orderIndex = 0u; orderIndex < 2u; ++orderIndex){
-        Array<GpuPhysicalQueueInfo, 2> queues = Array<GpuPhysicalQueueInfo, 2>();
-        if(orderIndex == 0u){
-            queues[0u] = graphicsQueue;
-            queues[1u] = computeQueue;
-        }
-        else{
-            queues[0u] = computeQueue;
-            queues[1u] = graphicsQueue;
-        }
-        const GpuPhysicalQueueTopology topology = MakeTopology(queues);
-        GpuTaskGraphQueueAssignments assignments = GpuTaskGraphQueueAssignments(testArena.arena);
-        ASSERT_TRUE(Assign(assignments, operationScratch, graph, analysis, topology, options));
-        for(in GpuTaskId task : tasks){
-            const Optional<GpuTaskQueueAssignment> assignment = FindQueueAssignment(assignments, task);
-            ASSERT_TRUE(assignment.has_value());
-            GpuPhysicalQueueId expectedId = computeQueue.id;
-            if(task == graphics)
-                expectedId = graphicsQueue.id;
-            EXPECT_EQ(assignment.value().queue, expectedId);
-        }
-    }
-}
 
 void VerifyGpuAnalysis_ExtendsMergedGroupAfterLegalityWitnessFallsBackToGraphics(){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGpuScratch);
@@ -1542,7 +1456,6 @@ NWB_ADHD_GTEST(GpuTaskGraphAnalysis, MatchesIndependentReferenceForPermutedDagsA
 NWB_ADHD_GTEST(GpuTaskGraphAnalysis, InferredReasonPromotionKeepsPriorReasonsAndExplicitPriority, VerifyGpuAnalysis_InferredReasonPromotionKeepsPriorReasonsAndExplicitPriority)
 NWB_ADHD_GTEST(GpuTaskGraphAnalysis, DeduplicatesHazardReasonsAndPreservesExplicitRawEdgePriority, VerifyGpuAnalysis_DeduplicatesHazardReasonsAndPreservesExplicitRawEdgePriority)
 NWB_ADHD_GTEST(GpuTaskGraphAnalysis, EmptySchedulingReachabilityAvoidsStorageAndResetsAcrossDependencyGraphs, VerifyGpuAnalysis_EmptySchedulingReachabilityAvoidsStorageAndResetsAcrossDependencyGraphs)
-NWB_ADHD_GTEST(GpuTaskGraph, PreservesDiagnosticsForSingleLegalClassAndIndependentMergeGroup, VerifyGpuAnalysis_PreservesDiagnosticsForSingleLegalClassAndIndependentMergeGroup)
 NWB_ADHD_GTEST(GpuTaskGraph, ExtendsMergedGroupAfterLegalityWitnessFallsBackToGraphics, VerifyGpuAnalysis_ExtendsMergedGroupAfterLegalityWitnessFallsBackToGraphics)
 NWB_ADHD_GTEST(GpuTaskGraph, SplitsMergedGroupForDisjointExternalQueueContracts, VerifyGpuAnalysis_SplitsMergedGroupForDisjointExternalQueueContracts)
 

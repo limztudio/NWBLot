@@ -19,12 +19,6 @@ extern class ThrowingLvalueByteContainer;
 [cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::GlobalBinaryFailureTests::ThrowingSizeByteContainer")]
 extern class ThrowingSizeByteContainer;
 
-[cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::GlobalBinaryFailureTests::CharSink")]
-extern class CharSink{
-    Array<NarrowChar, 40u> data;
-    usize size;
-};
-
 [cpp_header("<tests/unit/global/global_failure_access.h>"), cpp_name("::NoexceptFailureTests::HashProbe")]
 extern class HashProbe;
 

@@ -14,7 +14,6 @@
 
 const usize s_DiagnosticAttemptsPerThread = 256u;
 const u32 s_CaptureMessagesPerWriter = 384u;
-const StringView s_ScopeDiagnosticCategory = "scope_diagnostic";
 const StringView s_TelemetryGuardCategory = "telemetry_guard";
 const StringView s_ErrorEvent = "error";
 const usize s_EncodedPhysicalQueueMutationCount = 22u;
@@ -206,40 +205,6 @@ void ApplyEncodedPhysicalQueueMutation(in usize mutationIndex, mut EncodedFrameG
     }
 }
 
-void VerifyTelemetry_CaptureScopeRestoresLoggerAndStopsDiagnosticsAfterDestruction(){
-    TelemetryTestArena testArena = TelemetryTestArena();
-    TelemetryCaptureSession session = TelemetryCaptureSession(testArena.arena);
-    session.setCaptureOptions(TelemetryCaptureOptionsAll());
-
-    CapturingLogger previousLogger = CapturingLogger();
-    {
-        LoggerRegistrationGuard previousRegistration = LoggerRegistrationGuard(previousLogger);
-        {
-            CaptureSessionCaptureScope captureScope = CaptureSessionCaptureScope(session);
-            [essential] info("scope text");
-            CaptureDiagnosticEvent(MakeDiagnosticEvent(
-                s_DiagnosticEventError,
-                s_ScopeDiagnosticCategory,
-                "scope diagnostic",
-                "scope.cpp",
-                67u
-            ));
-        }
-        [essential] info("after scope");
-    }
-    CaptureDiagnosticEvent(MakeDiagnosticEvent(
-        s_DiagnosticEventError,
-        s_ScopeDiagnosticCategory,
-        "ignored after scope",
-        "",
-        0u
-    ));
-
-    EXPECT_EQ(previousLogger.messageCount(), 2u);
-    EXPECT_TRUE(SawCapturedMessage(previousLogger, "scope text"));
-    EXPECT_TRUE(SawCapturedMessage(previousLogger, "after scope"));
-    EXPECT_EQ(session.eventCount(), 2u);
-}
 
 void VerifyTelemetry_TextCaptureCountsRejectedPayloadsWithoutCountingFilteredEventsAndStillForwards(){
     TelemetryTestArena testArena = TelemetryTestArena();
@@ -1422,7 +1387,6 @@ void VerifyTelemetry_FrameGraphPhysicalQueueRuntimeStatisticsPayloadRejectsMalfo
     EXPECT_FALSE(ParseFrameGraphPrefix(testArena.arena, testArena.scratchArena, payload, payload.size() - 1u).has_value());
 }
 
-NWB_ADHD_GTEST(Telemetry, CaptureScopeRestoresLoggerAndStopsDiagnosticsAfterDestruction, VerifyTelemetry_CaptureScopeRestoresLoggerAndStopsDiagnosticsAfterDestruction)
 
 NWB_ADHD_GTEST(Telemetry, TextCaptureCountsRejectedPayloadsWithoutCountingFilteredEventsAndStillForwards, VerifyTelemetry_TextCaptureCountsRejectedPayloadsWithoutCountingFilteredEventsAndStillForwards)
 

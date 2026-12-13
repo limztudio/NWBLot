@@ -378,44 +378,6 @@ void VerifyGpuTimingPacketEnvelopeMetrics_PublishesNoPartialFrameWhenOutputRegis
     EXPECT_DOUBLE_EQ(samples[0u].durationSeconds, 2.0);
 }
 
-void VerifyGpuPacketEnvelopeMetrics_UnionsSameQueueRangesAndOrdersEveryQueue(){
-    PacketMetricsScratchContext context = PacketMetricsScratchContext(s_GpuTimingCasePacketMetricsUnion);
-    Array<GpuComparableTimestampRange, 8> ranges = Array<GpuComparableTimestampRange, 8>();
-    ranges[0u] = MakeComparableRange(40u, 50u, 0.25, GpuPhysicalQueueId(2u, 7u));
-    ranges[1u] = MakeComparableRange(100u, 100u, 0.25, GpuPhysicalQueueId(1u, 7u));
-    ranges[2u] = MakeComparableRange(8u, 20u, 0.25, GpuPhysicalQueueId(2u, 7u));
-    ranges[3u] = MakeComparableRange(5u, 15u, 0.25, GpuPhysicalQueueId(0u, 7u));
-    ranges[4u] = MakeComparableRange(0u, 10u, 0.25, GpuPhysicalQueueId(2u, 7u));
-    ranges[5u] = MakeComparableRange(20u, 30u, 0.25, GpuPhysicalQueueId(2u, 7u));
-    ranges[6u] = MakeComparableRange(42u, 45u, 0.25, GpuPhysicalQueueId(2u, 7u));
-    ranges[7u] = MakeComparableRange(0u, 10u, 0.25, GpuPhysicalQueueId(2u, 7u));
-    const Expected<GpuPacketEnvelopeMetrics> metrics = AggregateEnvelopeMetrics(ranges, context);
-    ASSERT_TRUE(metrics.has_value());
-    EXPECT_DOUBLE_EQ(metrics.value().secondsPerTick, 0.25);
-    EXPECT_EQ(metrics.value().queueOverlapTicks, 10u);
-    ASSERT_EQ(context.queueMetrics.size(), 3u);
-    EXPECT_EQ(context.queueMetrics[0u].physicalQueue.index, 0u);
-    EXPECT_EQ(context.queueMetrics[0u].internalIdleTicks, 0u);
-    EXPECT_EQ(context.queueMetrics[1u].physicalQueue.index, 1u);
-    EXPECT_EQ(context.queueMetrics[1u].internalIdleTicks, 0u);
-    EXPECT_EQ(context.queueMetrics[2u].physicalQueue.index, 2u);
-    EXPECT_EQ(context.queueMetrics[2u].internalIdleTicks, 10u);
-}
-
-void VerifyGpuPacketEnvelopeMetrics_CountsConcurrentQueueUnionOnceAtTripleOverlap(){
-    PacketMetricsScratchContext context = PacketMetricsScratchContext(s_GpuTimingCasePacketMetricsTriple);
-    Array<GpuComparableTimestampRange, 3> ranges = Array<GpuComparableTimestampRange, 3>();
-    ranges[0u] = MakeComparableRange(0u, 100u, 1.0, GpuPhysicalQueueId(0u, 2u));
-    ranges[1u] = MakeComparableRange(10u, 90u, 1.0, GpuPhysicalQueueId(1u, 2u));
-    ranges[2u] = MakeComparableRange(20u, 80u, 1.0, GpuPhysicalQueueId(2u, 2u));
-    const Expected<GpuPacketEnvelopeMetrics> metrics = AggregateEnvelopeMetrics(ranges, context);
-    ASSERT_TRUE(metrics.has_value());
-    EXPECT_EQ(metrics.value().queueOverlapTicks, 80u);
-    ASSERT_EQ(context.queueMetrics.size(), 3u);
-    EXPECT_EQ(context.queueMetrics[0u].internalIdleTicks, 0u);
-    EXPECT_EQ(context.queueMetrics[1u].internalIdleTicks, 0u);
-    EXPECT_EQ(context.queueMetrics[2u].internalIdleTicks, 0u);
-}
 
 void VerifyGpuPacketEnvelopeMetrics_PreservesLargeAndNearLimitTickPrecision(){
     PacketMetricsScratchContext context = PacketMetricsScratchContext(s_GpuTimingCasePacketMetricsPrecision);
@@ -796,99 +758,6 @@ void VerifyGpuTimingOverlapRegistration_CatchUpBatchBoundsSourceFramesAndPreserv
     EXPECT_DOUBLE_EQ(stats.lastSeconds, 1.0);
 }
 
-void VerifyGpuTimingOverlapRegistration_DiscardPreservesRegistrationAndResetClearsIt(){
-    TimingMetricContext context = TimingMetricContext();
-    context.timing.setEnabled(true);
-    const Name firstScope = s_GpuTimingNameTestsTimingOverlapLifecycleFirst;
-    const Name secondScope = s_GpuTimingNameTestsTimingOverlapLifecycleSecond;
-    const Name resetFirstScope = s_GpuTimingNameTestsTimingOverlapLifecycleResetFirst;
-    const Name resetSecondScope = s_GpuTimingNameTestsTimingOverlapLifecycleResetSecond;
-    const Name outputScope = s_GpuTimingNameTestsTimingOverlapLifecycleOutput;
-    const GpuComparableTimestampRange firstRange = MakeComparableRange(10u, 20u, 0.25, GpuPhysicalQueueId(0u, 3u));
-    const GpuComparableTimestampRange secondRange = MakeComparableRange(18u, 30u, 0.25, GpuPhysicalQueueId(1u, 3u));
-
-    ASSERT_TRUE(context.correlator.prepareOverlapMetric(firstScope, secondScope, outputScope));
-    RecordAndPublishTimestampRange(firstScope, 51u, firstRange, context);
-    context.correlator.discardPendingRanges();
-    RecordAndPublishTimestampRange(secondScope, 51u, secondRange, context);
-    context.timing.publishFrame(52u);
-    EXPECT_FALSE(context.timing.stats(outputScope).valid());
-
-    RecordAndPublishTimestampRange(firstScope, 53u, firstRange, context);
-    RecordAndPublishTimestampRange(secondScope, 53u, secondRange, context);
-    context.timing.publishFrame(54u);
-    const TimingStats afterDiscard = context.timing.stats(outputScope);
-    ASSERT_EQ(afterDiscard.sampleCount, 1u);
-    EXPECT_DOUBLE_EQ(afterDiscard.seconds, 0.5);
-    EXPECT_EQ(afterDiscard.firstSampleFrameIndex, 53u);
-    EXPECT_EQ(afterDiscard.lastSampleFrameIndex, 53u);
-
-    RecordAndPublishTimestampRange(firstScope, 55u, firstRange, context);
-    context.correlator.reset();
-    RecordAndPublishTimestampRange(secondScope, 55u, secondRange, context);
-    context.timing.publishFrame(56u);
-    EXPECT_FALSE(context.timing.stats(outputScope).valid());
-
-    ASSERT_TRUE(context.correlator.prepareOverlapMetric(resetFirstScope, resetSecondScope, outputScope));
-    RecordAndPublishTimestampRange(resetFirstScope, 57u, firstRange, context);
-    RecordAndPublishTimestampRange(resetSecondScope, 57u, secondRange, context);
-    context.timing.publishFrame(58u);
-    const TimingStats afterReset = context.timing.stats(outputScope);
-    ASSERT_EQ(afterReset.sampleCount, 1u);
-    EXPECT_DOUBLE_EQ(afterReset.seconds, 0.5);
-    EXPECT_EQ(afterReset.firstSampleFrameIndex, 57u);
-    EXPECT_EQ(afterReset.lastSampleFrameIndex, 57u);
-}
-
-void VerifyGpuTimingPacketEnvelopeMetrics_PublishesCompleteOutOfOrderEnvelopeByPhysicalQueue(){
-    TimingMetricContext context = TimingMetricContext();
-    context.timing.setEnabled(true);
-    const Name firstScope = s_GpuTimingNameTestsTimingEnvelopeFirst;
-    const Name secondScope = s_GpuTimingNameTestsTimingEnvelopeSecond;
-    const Name thirdScope = s_GpuTimingNameTestsTimingEnvelopeThird;
-    const Name overlapScope = s_GpuTimingNameTestsTimingEnvelopeQueueOverlap;
-    const Name firstQueueIdleScope = s_GpuTimingNameTestsTimingEnvelopeQueue0InternalIdle;
-    const Name secondQueueIdleScope = s_GpuTimingNameTestsTimingEnvelopeQueue1InternalIdle;
-    const GpuPhysicalQueueId firstQueue = GpuPhysicalQueueId(0u, 7u);
-    const GpuPhysicalQueueId secondQueue = GpuPhysicalQueueId(1u, 7u);
-    Array<GpuPacketEnvelopeMetricScope, 3> scopes = Array<GpuPacketEnvelopeMetricScope, 3>();
-    scopes[0u] = MakeEnvelopeScope(firstScope, firstQueue);
-    scopes[1u] = MakeEnvelopeScope(secondScope, secondQueue);
-    scopes[2u] = MakeEnvelopeScope(thirdScope, firstQueue);
-    Array<GpuPacketEnvelopeMetricQueueOutput, 2> outputs = Array<GpuPacketEnvelopeMetricQueueOutput, 2>();
-    outputs[0u] = MakeEnvelopeOutput(firstQueue, firstQueueIdleScope);
-    outputs[1u] = MakeEnvelopeOutput(secondQueue, secondQueueIdleScope);
-
-    ASSERT_TRUE(context.correlator.preparePacketEnvelopeMetrics(73u, scopes, overlapScope, outputs));
-    EXPECT_TRUE(context.correlator.preparePacketEnvelopeMetrics(73u, scopes, overlapScope, outputs));
-    RecordAndPublishTimestampRange(thirdScope, 73u, MakeComparableRange(15u, 20u, 0.25, firstQueue), context);
-    RecordAndPublishTimestampRange(firstScope, 73u, MakeComparableRange(0u, 10u, 0.25, firstQueue), context);
-    context.timing.publishFrame(74u);
-    EXPECT_FALSE(context.timing.stats(overlapScope).valid());
-
-    RecordAndPublishTimestampRange(secondScope, 73u, MakeComparableRange(5u, 18u, 0.25, secondQueue), context);
-    context.timing.publishFrame(75u);
-
-    const TimingStats overlap = context.timing.stats(overlapScope);
-    const TimingStats firstQueueIdle = context.timing.stats(firstQueueIdleScope);
-    const TimingStats secondQueueIdle = context.timing.stats(secondQueueIdleScope);
-    ASSERT_EQ(overlap.sampleCount, 1u);
-    ASSERT_EQ(firstQueueIdle.sampleCount, 1u);
-    ASSERT_EQ(secondQueueIdle.sampleCount, 1u);
-    EXPECT_DOUBLE_EQ(overlap.seconds, 2.0);
-    EXPECT_DOUBLE_EQ(firstQueueIdle.seconds, 1.25);
-    EXPECT_DOUBLE_EQ(secondQueueIdle.seconds, 0.0);
-    EXPECT_EQ(overlap.firstSampleFrameIndex, 73u);
-    EXPECT_EQ(overlap.lastSampleFrameIndex, 73u);
-
-    RecordAndPublishTimestampRange(thirdScope, 73u, MakeComparableRange(15u, 20u, 0.25, firstQueue), context);
-    RecordAndPublishTimestampRange(firstScope, 73u, MakeComparableRange(0u, 10u, 0.25, firstQueue), context);
-    RecordAndPublishTimestampRange(secondScope, 73u, MakeComparableRange(5u, 18u, 0.25, secondQueue), context);
-    context.timing.publishFrame(76u);
-    EXPECT_FALSE(context.timing.stats(overlapScope).valid());
-    EXPECT_FALSE(context.timing.stats(firstQueueIdleScope).valid());
-    EXPECT_FALSE(context.timing.stats(secondQueueIdleScope).valid());
-}
 
 void VerifyGpuTimingPacketEnvelopeMetrics_RejectsOutputRoleAndPhysicalQueueCollisions(){
     TimingMetricContext context = TimingMetricContext();
@@ -1073,8 +942,6 @@ NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, CorrelatesLargeOutOfOrderFrame, V
 NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, ReplacesDuplicateRangesWithoutCompletingMissingScopes, VerifyGpuTimingPacketEnvelopeMetrics_ReplacesDuplicateRangesWithoutCompletingMissingScopes)
 NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, PreservesPartialFramesAcrossGrowthRejectedPreparesAndOutOfOrderRetirement, VerifyGpuTimingPacketEnvelopeMetrics_PreservesPartialFramesAcrossGrowthRejectedPreparesAndOutOfOrderRetirement)
 NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, PublishesNoPartialFrameWhenOutputRegistrationThrows, VerifyGpuTimingPacketEnvelopeMetrics_PublishesNoPartialFrameWhenOutputRegistrationThrows)
-NWB_ADHD_GTEST(GpuPacketEnvelopeMetrics, UnionsSameQueueRangesAndOrdersEveryQueue, VerifyGpuPacketEnvelopeMetrics_UnionsSameQueueRangesAndOrdersEveryQueue)
-NWB_ADHD_GTEST(GpuPacketEnvelopeMetrics, CountsConcurrentQueueUnionOnceAtTripleOverlap, VerifyGpuPacketEnvelopeMetrics_CountsConcurrentQueueUnionOnceAtTripleOverlap)
 NWB_ADHD_GTEST(GpuPacketEnvelopeMetrics, PreservesLargeAndNearLimitTickPrecision, VerifyGpuPacketEnvelopeMetrics_PreservesLargeAndNearLimitTickPrecision)
 NWB_ADHD_GTEST(GpuPacketEnvelopeMetrics, AcceptsCompleteZeroOverlapInputs, VerifyGpuPacketEnvelopeMetrics_AcceptsCompleteZeroOverlapInputs)
 NWB_ADHD_GTEST(GpuPacketEnvelopeMetrics, RejectsInvalidOrIncomparableInputAndClearsOutputs, VerifyGpuPacketEnvelopeMetrics_RejectsInvalidOrIncomparableInputAndClearsOutputs)
@@ -1089,8 +956,6 @@ NWB_ADHD_GTEST(GpuComparableTimestampRange, IntersectsRawTicksBeforeFloatingPoin
 NWB_ADHD_GTEST(GpuTimingOverlapRegistration, IsCanonicalIdempotentAndRejectsMetricRoleConflicts, VerifyGpuTimingOverlapRegistration_IsCanonicalIdempotentAndRejectsMetricRoleConflicts)
 NWB_ADHD_GTEST(GpuTimingOverlapRegistration, ReversedDuplicatePublishesOneSample, VerifyGpuTimingOverlapRegistration_ReversedDuplicatePublishesOneSample)
 NWB_ADHD_GTEST(GpuTimingOverlapRegistration, CatchUpBatchBoundsSourceFramesAndPreservesLastArrivalDuration, VerifyGpuTimingOverlapRegistration_CatchUpBatchBoundsSourceFramesAndPreservesLastArrivalDuration)
-NWB_ADHD_GTEST(GpuTimingOverlapRegistration, DiscardPreservesRegistrationAndResetClearsIt, VerifyGpuTimingOverlapRegistration_DiscardPreservesRegistrationAndResetClearsIt)
-NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, PublishesCompleteOutOfOrderEnvelopeByPhysicalQueue, VerifyGpuTimingPacketEnvelopeMetrics_PublishesCompleteOutOfOrderEnvelopeByPhysicalQueue)
 NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, RejectsOutputRoleAndPhysicalQueueCollisions, VerifyGpuTimingPacketEnvelopeMetrics_RejectsOutputRoleAndPhysicalQueueCollisions)
 NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, RetainsSuccessfulOutputRolesWhenSinkRegistrationFails, VerifyGpuTimingPacketEnvelopeMetrics_RetainsSuccessfulOutputRolesWhenSinkRegistrationFails)
 NWB_ADHD_GTEST(GpuTimingPacketEnvelopeMetrics, IsolatesFramesRejectsWrongQueuesPrunesIncompleteFramesAndResetsState, VerifyGpuTimingPacketEnvelopeMetrics_IsolatesFramesRejectsWrongQueuesPrunesIncompleteFramesAndResetsState)

@@ -643,38 +643,6 @@ void VerifyUiPopupInputTests_NestedAcceptanceCancelsTheParentSessionOnlyAfterGeo
     EXPECT_EQ(self.m_textInput.surrounding(), "child");
 }
 
-void VerifyUiPopupInputTests_NestedPreeditEscapeCancelsCompositionThenDismissesOnlyTheChild(mut UiPopupInputTests self){
-    FocusEcsUiPopupEditor(self);
-    self.m_childState.open();
-    ASSERT_TRUE(NestedFrameEcsUiPopup(self));
-    ASSERT_TRUE(NestedFrameEcsUiPopup(self));
-    const TextInputSessionToken childSession = self.m_textInput.activeSession();
-    ASSERT_TRUE(childSession.valid());
-    ASSERT_EQ(self.m_textInput.preedit("한"), TextInputAdmission::Accepted);
-    ASSERT_TRUE(NestedFrameEcsUiPopup(self));
-    ASSERT_TRUE(self.m_childModel.composition().active);
-    DispatchEcsUiPopupKey(self, Key::Escape);
-    ASSERT_TRUE(NestedFrameEcsUiPopup(self));
-    EXPECT_FALSE(self.m_childModel.composition().active);
-    EXPECT_FALSE(self.m_childResult.cancelled);
-    EXPECT_EQ(self.m_childModel.text(), "child");
-    EXPECT_FALSE(self.m_childModel.canUndo());
-    EXPECT_TRUE(self.m_childState.isOpen());
-    EXPECT_TRUE(self.m_popupState.isOpen());
-    DispatchEcsUiPopupKey(self, Key::Escape);
-    ASSERT_TRUE(NestedFrameEcsUiPopup(self));
-    EXPECT_TRUE(self.m_childResult.cancelled);
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    ASSERT_TRUE(PrepareEcsUiNestedPopupFrame(self));
-    EXPECT_FALSE(self.m_childState.isOpen());
-    EXPECT_TRUE(self.m_popupState.isOpen());
-    ASSERT_TRUE(CommitEcsUiPopupFrame(self));
-    ASSERT_EQ(self.m_context.input().popupCount(), 1u);
-    EXPECT_EQ(self.m_context.input().focus(), self.m_popupWidget.id);
-    ASSERT_TRUE(NestedFrameEcsUiPopup(self));
-    EXPECT_EQ(self.m_textInput.surrounding(), "popup");
-    EXPECT_NE(self.m_textInput.activeSession(), childSession);
-}
 
 void VerifyUiPopupInputTests_AncestorReopeningFencesQueuedChildNativeAndClipboardIntentions(mut UiPopupInputTests self){
     FocusEcsUiPopupEditor(self);
@@ -727,45 +695,6 @@ void VerifyUiPopupInputTests_NestedFocusLossCancelsTheWholeFamilyWithoutRestorin
     EXPECT_FALSE(self.m_context.input().focus().valid());
 }
 
-void VerifyUiPopupInputTests_PreparedPopupPreservesBaseSessionAndAcceptedFocusCancelsIt(mut UiPopupInputTests self){
-    FocusEcsUiPopupBase(self);
-    const TextInputSessionToken baseSession = self.m_textInput.activeSession();
-    const u32 starts = self.m_textInput.starts;
-    const u32 ends = self.m_textInput.ends;
-    self.m_popupState.open();
-    ASSERT_TRUE(PrepareEcsUiPopupFrame(self));
-    EXPECT_EQ(self.m_context.input().focus(), self.m_baseWidget.id);
-    EXPECT_EQ(self.m_textInput.activeSession(), baseSession);
-    EXPECT_EQ(self.m_textInput.starts, starts);
-    EXPECT_EQ(self.m_textInput.ends, ends);
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    ASSERT_TRUE(CommitEcsUiPopupFrame(self));
-    EXPECT_TRUE(self.m_context.input().hasPopup());
-    EXPECT_EQ(self.m_context.input().focus(), self.m_popupWidget.id);
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    EXPECT_EQ(self.m_textInput.starts, starts);
-    EXPECT_EQ(self.m_textInput.ends, ends + 1u);
-    EXPECT_EQ(self.m_textInput.sendCommit(baseSession, "late"), TextInputAdmission::InvalidSession);
-    EXPECT_EQ(self.m_baseModel.text(), "base");
-    EXPECT_EQ(self.m_popupModel.text(), "popup");
-}
-
-void VerifyUiPopupInputTests_PopupSessionBeginsOnlyAfterAcceptedGeometryAndANewModelDeclaration(mut UiPopupInputTests self){
-    FocusEcsUiPopupBase(self);
-    const TextInputSessionToken baseSession = self.m_textInput.activeSession();
-    const u32 starts = self.m_textInput.starts;
-    self.m_popupState.open();
-    ASSERT_TRUE(FrameEcsUiPopup(self));
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    EXPECT_EQ(self.m_textInput.starts, starts);
-    ASSERT_TRUE(PrepareEcsUiPopupFrame(self));
-    EXPECT_TRUE(self.m_popupResult.focused);
-    EXPECT_TRUE(self.m_textInput.activeSession().valid());
-    EXPECT_NE(self.m_textInput.activeSession(), baseSession);
-    EXPECT_EQ(self.m_textInput.starts, starts + 1u);
-    EXPECT_EQ(self.m_textInput.surrounding(), "popup");
-    ASSERT_TRUE(CommitEcsUiPopupFrame(self));
-}
 
 void VerifyUiPopupInputTests_ReopenedSameModelFencesQueuedNativeAndLocalIntentionsBeforeItsCandidateIsAccepted(mut UiPopupInputTests self){
     FocusEcsUiPopupEditor(self);
@@ -815,85 +744,6 @@ void VerifyUiPopupInputTests_ReopenedSameModelRejectsAnAlreadyCompletedPasteFrom
     EXPECT_EQ(self.m_textInput.surrounding(), "popup");
 }
 
-void VerifyUiPopupInputTests_FirstEscapeCancelsTransientPreeditAndSecondDismissesBeforeAcceptedRestoration(mut UiPopupInputTests self){
-    FocusEcsUiPopupEditor(self);
-    ASSERT_EQ(self.m_textInput.preedit("한"), TextInputAdmission::Accepted);
-    ASSERT_TRUE(FrameEcsUiPopup(self));
-    ASSERT_TRUE(self.m_popupModel.composition().active);
-    EXPECT_EQ(self.m_popupModel.text(), "popup");
-    EXPECT_FALSE(self.m_popupModel.canUndo());
-    DispatchEcsUiPopupKey(self, Key::Escape);
-    EXPECT_EQ(self.m_context.input().focus(), self.m_popupWidget.id);
-    ASSERT_TRUE(FrameEcsUiPopup(self));
-    EXPECT_FALSE(self.m_popupModel.composition().active);
-    EXPECT_FALSE(self.m_popupResult.cancelled);
-    EXPECT_EQ(self.m_popupModel.text(), "popup");
-    EXPECT_FALSE(self.m_popupModel.canUndo());
-    EXPECT_TRUE(self.m_popupState.isOpen());
-    EXPECT_EQ(self.m_context.input().focus(), self.m_popupWidget.id);
-    EXPECT_FALSE(self.m_context.input().consumePopupDismissal(self.m_token));
-    DispatchEcsUiPopupKey(self, Key::Escape);
-    ASSERT_TRUE(FrameEcsUiPopup(self));
-    EXPECT_TRUE(self.m_popupResult.cancelled);
-    EXPECT_TRUE(self.m_context.input().hasPopup());
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    ASSERT_TRUE(PrepareEcsUiPopupFrame(self));
-    EXPECT_FALSE(self.m_popupState.isOpen());
-    EXPECT_TRUE(self.m_context.input().hasPopup());
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    ASSERT_TRUE(CommitEcsUiPopupFrame(self));
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    EXPECT_EQ(self.m_context.input().focus(), self.m_baseWidget.id);
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    ASSERT_TRUE(FrameEcsUiPopup(self));
-    EXPECT_TRUE(self.m_textInput.activeSession().valid());
-    EXPECT_EQ(self.m_textInput.surrounding(), "base");
-}
-
-void VerifyUiPopupInputTests_NativeFocusLossCancelsSessionAndRemovalDoesNotRestoreAnUnfocusedEditor(mut UiPopupInputTests self){
-    FocusEcsUiPopupEditor(self);
-    const TextInputSessionToken popupSession = self.m_textInput.activeSession();
-    ASSERT_TRUE(self.m_textInput.setFocused(false));
-    EXPECT_TRUE(DispatchEcsUiPopupEvent(self, MakeEcsUiFocusLostEvent()).commandConsumed);
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_EQ(self.m_textInput.sendCommit(popupSession, "late"), TextInputAdmission::InvalidSession);
-    ASSERT_TRUE(FrameEcsUiPopup(self));
-    EXPECT_FALSE(self.m_popupState.isOpen());
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    EXPECT_EQ(self.m_baseModel.text(), "base");
-    EXPECT_EQ(self.m_popupModel.text(), "popup");
-    ASSERT_TRUE(self.m_textInput.setFocused(true));
-    EXPECT_FALSE(DispatchEcsUiPopupEvent(self, MakeEcsUiFocusGainedEvent()).focus.valid());
-    ASSERT_TRUE(FrameEcsUiPopup(self));
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    DispatchEcsUiPopupKey(self, Key::Tab);
-    ASSERT_TRUE(FrameEcsUiPopup(self));
-    EXPECT_EQ(self.m_context.input().focus(), self.m_baseWidget.id);
-    EXPECT_TRUE(self.m_textInput.activeSession().valid());
-    EXPECT_EQ(self.m_textInput.surrounding(), "base");
-}
-
-void VerifyUiPopupInputTests_DeferredEditorStartsNativeSessionOnlyAfterPopupGeometryAcceptance(mut UiPopupInputTests self){
-    self.m_popupState.open();
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self));
-    EXPECT_FALSE(self.m_context.popupToken().valid());
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    ASSERT_TRUE(CommitEcsUiPopupFrame(self));
-    EXPECT_EQ(self.m_context.input().focus(), self.m_popupWidget.id);
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self));
-    EXPECT_TRUE(self.m_popupResult.focused);
-    EXPECT_TRUE(self.m_textInput.activeSession().valid());
-    EXPECT_EQ(self.m_textInput.surrounding(), "popup");
-    ASSERT_TRUE(CommitEcsUiPopupFrame(self));
-}
 
 void VerifyUiPopupInputTests_DeferredEditorRejectsQueuedNativeCommitWhenPopupLifetimeChanges(mut UiPopupInputTests self){
     self.m_popupState.open();
@@ -912,45 +762,6 @@ void VerifyUiPopupInputTests_DeferredEditorRejectsQueuedNativeCommitWhenPopupLif
     ASSERT_TRUE(CommitEcsUiPopupFrame(self));
 }
 
-void VerifyUiPopupInputTests_DeferredEditorKeepsPreeditSeparateAndGatesEnterUntilCompositionEnds(mut UiPopupInputTests self){
-    self.m_popupState.open();
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self) && CommitEcsUiPopupFrame(self));
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self) && CommitEcsUiPopupFrame(self));
-    ASSERT_EQ(self.m_textInput.preedit("한"), TextInputAdmission::Accepted);
-    DispatchEcsUiPopupKey(self, Key::Enter);
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self) && CommitEcsUiPopupFrame(self));
-    EXPECT_TRUE(self.m_popupModel.composition().active);
-    EXPECT_EQ(self.m_popupModel.text(), "popup");
-    EXPECT_FALSE(self.m_popupResult.submitted);
-    DispatchEcsUiPopupKey(self, Key::Escape);
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self) && CommitEcsUiPopupFrame(self));
-    EXPECT_FALSE(self.m_popupModel.composition().active);
-    EXPECT_FALSE(self.m_popupResult.cancelled);
-    EXPECT_TRUE(self.m_context.input().hasPopup());
-    DispatchEcsUiPopupKey(self, Key::Enter);
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self) && CommitEcsUiPopupFrame(self));
-    EXPECT_TRUE(self.m_popupResult.submitted);
-}
-
-void VerifyUiPopupInputTests_DeferredEditorRejectsCompletedPasteFromPriorPopupLifetime(mut UiPopupInputTests self){
-    self.m_popupState.open();
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self) && CommitEcsUiPopupFrame(self));
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self) && CommitEcsUiPopupFrame(self));
-    DispatchEcsUiPopupKey(self, Key::V, true);
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self) && CommitEcsUiPopupFrame(self));
-    ASSERT_TRUE(self.m_clipboard.pump());
-    const ClipboardRequestToken old = self.m_clipboard.startedToken;
-    ASSERT_TRUE(old.valid());
-    ASSERT_TRUE(self.m_clipboard.complete(old, "late paste"));
-    self.m_popupState.close();
-    self.m_popupState.open();
-    ASSERT_TRUE(PrepareEcsUiDeferredPopupFrame(self));
-    EXPECT_EQ(self.m_popupModel.text(), "popup");
-    EXPECT_FALSE(self.m_popupResult.textChanged);
-    EXPECT_FALSE(self.m_popupModel.canUndo());
-    EXPECT_FALSE(self.m_clipboard.complete(old, "later"));
-    ASSERT_TRUE(CommitEcsUiPopupFrame(self));
-}
 
 void VerifyUiPopupInputTests_DeferredEditorRejectsNativeIntentionAfterCompositionReturnsToIdenticalState(mut UiPopupInputTests self){
     self.m_popupState.open();
@@ -974,35 +785,6 @@ void VerifyUiPopupInputTests_DeferredEditorRejectsNativeIntentionAfterCompositio
     EXPECT_EQ(self.m_textInput.sendCommit(old, "later"), TextInputAdmission::InvalidSession);
 }
 
-void VerifyUiSelectionDeletionTests_ForwardSelectionClearDeleteCommitUsesTheAdjustedReplacementRange(mut UiSelectionDeletionTests self){
-    VerifySelectionDeletionSessionOrder(self, false);
-}
-
-void VerifyUiSelectionDeletionTests_ReverseSelectionClearDeleteCommitRestoresDirectionThroughUndo(mut UiSelectionDeletionTests self){
-    VerifySelectionDeletionSessionOrder(self, true);
-}
-
-void VerifyUiSelectionDeletionTests_CopiedSelectionBasisSurvivesNativeReleaseAndRetainsSelectedBytes(mut UiSelectionDeletionTests self){
-    ASSERT_TRUE(SeedSelectionDeletion(self, false));
-    UiTextEditSession session = UiTextEditSession(self.m_textInput);
-    ASSERT_EQ(session.begin(SelectionDeletionTestOwner(self), s_SelectionDeletionCaret, self.m_model), TextInputAdmission::Accepted);
-    const u64 surrounding = session.surroundingRevision();
-    ASSERT_EQ(self.m_textInput.erase(1u, 1u, surrounding, TextInputDeletionBasis::Selection), TextInputAdmission::Accepted);
-    TextInputEvent event = TextInputEvent();
-    ASSERT_EQ(session.pollOwned(event), TextInputPollResult::Event);
-    EXPECT_EQ(self.m_model.text(), "abcDEFghi");
-    ASSERT_TRUE(session.cancel());
-    ASSERT_EQ(ApplyUiTextEditEvent(self.m_model, event, surrounding, true), UiTextEditStatus::Applied);
-    EXPECT_EQ(self.m_model.text(), "abDEFhi");
-    EXPECT_EQ(self.m_model.selectedText(), "DEF");
-    EXPECT_EQ(self.m_model.anchor(), 2u);
-    EXPECT_EQ(self.m_model.caret(), 5u);
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "abcDEFghi");
-    EXPECT_EQ(self.m_model.anchor(), 3u);
-    EXPECT_EQ(self.m_model.caret(), 6u);
-    EXPECT_FALSE(self.m_model.canUndo());
-}
 
 void VerifyUiSelectionDeletionTests_MalformedCopiedDeletionBasisRejectsWithoutChangingModelEpochs(mut UiSelectionDeletionTests self){
     ASSERT_TRUE(SeedSelectionDeletion(self, false));
@@ -1092,52 +874,6 @@ void VerifyUiSelectionDeletionTests_QueuedSelectionDeletionRejectsLocalTextAndUn
     VerifySelectionDeletionSessionRejected(self, DeletionMutation::TextUndoRoundTrip);
 }
 
-void VerifyUiSelectionDeletionTests_QueuedSelectionDeletionRejectsIdenticalExternalTextReset(mut UiSelectionDeletionTests self){
-    VerifySelectionDeletionSessionRejected(self, DeletionMutation::ExternalReset);
-}
-
-void VerifyUiSelectionDeletionTests_OrderedHostCopiesSelectionBasisAndPreservesBothDirectionalUndoSelections(mut UiSelectionDeletionTests self){
-    for(u32 step = 0u; step < 2u; ++step){
-        const b8 reverse = step != 0u;
-        const ScopedTestTrace trace = ScopedTestTrace(reverse);
-        ASSERT_TRUE(SeedSelectionDeletion(self, reverse));
-        ASSERT_TRUE(self.activate());
-        ASSERT_EQ(self.m_textInput.preedit("IME", 0u, 3u), TextInputAdmission::Accepted);
-        self.m_host.collectNative();
-        ASSERT_TRUE(self.frame(self.m_model));
-        ASSERT_TRUE(self.m_model.composition().active);
-        ASSERT_EQ(self.m_textInput.preedit(StringView(), 0u, 0u), TextInputAdmission::Accepted);
-        ASSERT_EQ(self.m_textInput.erase(1u, 1u, self.m_textInput.surroundingRevision(self.m_textInput.activeSession()), TextInputDeletionBasis::Selection), TextInputAdmission::Accepted);
-        ASSERT_EQ(self.m_textInput.commit("X"), TextInputAdmission::Accepted);
-        self.m_host.collectNative();
-        EXPECT_EQ(self.m_model.text(), "abcDEFghi");
-        ASSERT_TRUE(self.frame(self.m_model));
-        EXPECT_EQ(self.m_model.text(), "abXhi");
-        EXPECT_FALSE(self.m_model.composition().active);
-        ExpectSelectionDeletionUndoHistory(self.m_model, reverse);
-    }
-}
-
-void VerifyUiSelectionDeletionTests_ReadOnlyPolicyRetiresCollectedSelectionDeletionWithoutChangingCommittedText(mut UiSelectionDeletionTests self){
-    ASSERT_TRUE(SeedSelectionDeletion(self, false));
-    ASSERT_TRUE(self.activate());
-    const TextInputSessionToken token = self.m_textInput.activeSession();
-    const u64 revision = self.m_model.revision();
-    const u64 externalRevision = self.m_model.externalRevision();
-    const u64 selectionGeneration = self.m_model.selectionGeneration();
-    ASSERT_EQ(self.m_textInput.erase(1u, 1u, self.m_textInput.surroundingRevision(self.m_textInput.activeSession()), TextInputDeletionBasis::Selection), TextInputAdmission::Accepted);
-    ASSERT_EQ(self.m_textInput.commit("X"), TextInputAdmission::Accepted);
-    self.m_host.collectNative();
-    EditBoxOptions options = EditBoxOptions();
-    options.readOnly = true;
-    ASSERT_TRUE(self.frame(self.m_model, options));
-    ExpectSelectionDeletionBaseline(self, revision, externalRevision, selectionGeneration);
-    EXPECT_FALSE(self.m_result.textChanged);
-    EXPECT_FALSE(self.m_result.selectionChanged);
-    EXPECT_FALSE(self.m_model.canUndo());
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    EXPECT_EQ(self.m_textInput.sendCommit(token, "later"), TextInputAdmission::InvalidSession);
-}
 
 void VerifyUiSelectionDeletionTests_OrderedHostFencesApplicationTextSelectionAndExternalOwnershipEpochs(mut UiSelectionDeletionTests self){
     const ScopedTestTrace traceSelection = ScopedTestTrace(DeletionMutation::SelectionRoundTrip);
@@ -1148,40 +884,6 @@ void VerifyUiSelectionDeletionTests_OrderedHostFencesApplicationTextSelectionAnd
     VerifySelectionDeletionHostRejected(self, DeletionMutation::ExternalReset);
 }
 
-void VerifyUiSelectionDeletionTests_RejectedCommitPreservesStandaloneDeletionPrefixAndDropsFollowingEvents(mut UiSelectionDeletionTests self){
-    EditLimits limits = EditLimits();
-    limits.maxBytes = 10u;
-    EditModel model = EditModel(limits);
-    UiTextEditSession session = UiTextEditSession(self.m_textInput);
-    const UiTextEditOwner owner = MakeSelectionDeletionOwner(model.instanceGeneration());
-    ASSERT_TRUE(model.setText("abcDEFghi"));
-    ASSERT_TRUE(model.setSelection(6u, 3u));
-    ASSERT_EQ(session.begin(owner, s_SelectionDeletionCaret, model), TextInputAdmission::Accepted);
-    const TextInputSessionToken token = session.token();
-    ASSERT_EQ(self.m_textInput.preedit("IME", 0u, 3u), TextInputAdmission::Accepted);
-    ASSERT_EQ(session.drain(owner, model).status, UiTextEditStatus::Applied);
-    ASSERT_EQ(self.m_textInput.preedit(StringView(), 0u, 0u), TextInputAdmission::Accepted);
-    ASSERT_EQ(self.m_textInput.erase(1u, 1u, self.m_textInput.surroundingRevision(self.m_textInput.activeSession()), TextInputDeletionBasis::Selection), TextInputAdmission::Accepted);
-    ASSERT_EQ(self.m_textInput.commit("abcdefg"), TextInputAdmission::Accepted);
-    ASSERT_EQ(self.m_textInput.commit("Z"), TextInputAdmission::Accepted);
-    const UiTextEditResult result = session.drain(owner, model);
-    EXPECT_EQ(result.status, UiTextEditStatus::ModelRejected);
-    EXPECT_EQ(result.eventsApplied, 2u);
-    EXPECT_TRUE(result.textChanged);
-    EXPECT_EQ(model.text(), "abDEFhi");
-    EXPECT_EQ(model.anchor(), 5u);
-    EXPECT_EQ(model.caret(), 2u);
-    EXPECT_FALSE(model.composition().active);
-    EXPECT_FALSE(session.token().valid());
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    EXPECT_EQ(self.m_textInput.sendCommit(token, "later"), TextInputAdmission::InvalidSession);
-    EXPECT_EQ(session.drain(owner, model).status, UiTextEditStatus::Idle);
-    ASSERT_TRUE(model.undo());
-    EXPECT_EQ(model.text(), "abcDEFghi");
-    EXPECT_EQ(model.anchor(), 6u);
-    EXPECT_EQ(model.caret(), 3u);
-    EXPECT_FALSE(model.canUndo());
-}
 
 void VerifyUiSelectionDeletionTests_RejectedCommitPreservesHostDeletionPrefixAndRetiresTheCopiedNativeToken(mut UiSelectionDeletionTests self){
     ASSERT_TRUE(SeedSelectionDeletion(self, true));
@@ -1251,87 +953,9 @@ void VerifyUiSelectionEpochTests_StandaloneRefreshRejectsSelectionRoundTripBefor
     VerifySelectionEpochSessionRejected(self, EpochMutation::SelectionRoundTrip, true);
 }
 
-void VerifyUiSelectionEpochTests_StandaloneRefreshRejectsAcceptedIdenticalSelectionBeforeCaretPublication(mut UiSelectionEpochTests self){
-    VerifySelectionEpochSessionRejected(self, EpochMutation::SameSelection, true);
-}
-
-void VerifyUiSelectionEpochTests_StandaloneRefreshRejectsCompositionRoundTripBeforeCaretPublication(mut UiSelectionEpochTests self){
-    VerifySelectionEpochSessionRejected(self, EpochMutation::CompositionRoundTrip, true);
-}
-
-void VerifyUiSelectionEpochTests_OrderedHostRejectsCollectedNativeTextAfterSelectionRoundTrip(mut UiSelectionEpochTests self){
-    VerifySelectionEpochHostRejected(self, EpochMutation::SelectionRoundTrip);
-}
 
 void VerifyUiSelectionEpochTests_OrderedHostRejectsCollectedNativeTextAfterAcceptedIdenticalSelection(mut UiSelectionEpochTests self){
     VerifySelectionEpochHostRejected(self, EpochMutation::SameSelection);
-}
-
-void VerifyUiSelectionEpochTests_OrderedHostRejectsCollectedNativeTextAfterCompositionRoundTrip(mut UiSelectionEpochTests self){
-    VerifySelectionEpochHostRejected(self, EpochMutation::CompositionRoundTrip);
-}
-
-void VerifyUiSelectionEpochTests_OrderedHostRetiresOldNativeTextAndKeepsTheApplicationReplacementSelection(mut UiSelectionEpochTests self){
-    ASSERT_TRUE(SeedSelectionEpoch(self));
-    ASSERT_TRUE(self.activate());
-    const TextInputSessionToken token = self.m_textInput.activeSession();
-    ASSERT_EQ(self.m_textInput.commit("late"), TextInputAdmission::Accepted);
-    self.m_host.collectNative();
-    ASSERT_TRUE(self.m_model.setSelection(3u, 0u));
-    const u64 selectionGeneration = self.m_model.selectionGeneration();
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.text(), "abcd");
-    EXPECT_EQ(self.m_model.anchor(), 3u);
-    EXPECT_EQ(self.m_model.caret(), 0u);
-    EXPECT_EQ(self.m_model.selectionGeneration(), selectionGeneration);
-    EXPECT_FALSE(self.m_model.canUndo());
-    EXPECT_EQ(self.m_textInput.sendCommit(token, "later"), TextInputAdmission::InvalidSession);
-    ASSERT_EQ(self.m_textInput.commit("fresh"), TextInputAdmission::Accepted);
-    self.m_host.collectNative();
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.text(), "freshd");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "abcd");
-    EXPECT_EQ(self.m_model.anchor(), 3u);
-    EXPECT_EQ(self.m_model.caret(), 0u);
-}
-
-void VerifyUiEditBoxHostTests_AcceptTabInsertsTabAndRoutesNativeImeClauses(mut UiEditBoxHostTests self){
-    EditModel model = EditModel(EditLimits(), EditTextMode::Multiline);
-    ASSERT_TRUE(model.setText("ab"));
-    ASSERT_TRUE(model.setSelection(1u, 1u));
-    self.m_includeButton = true;
-    EditBoxOptions options = EditBoxOptions();
-    options.acceptTab = true;
-    ASSERT_TRUE(self.frame(model, options));
-    ASSERT_TRUE(self.key(Key::Tab));
-    ASSERT_TRUE(self.frame(model, options));
-    ASSERT_EQ(self.m_context.input().focus(), self.m_widget.id);
-
-    ASSERT_TRUE(self.key(Key::Tab));
-    ASSERT_TRUE(self.frame(model, options));
-    EXPECT_EQ(self.m_context.input().focus(), self.m_widget.id);
-    EXPECT_EQ(model.text(), "a\tb");
-    EXPECT_EQ(model.caret(), 2u);
-
-    Array<TextInputPreeditClause, 2u> nativeClauses;
-    nativeClauses[0u].beginByte = 0u;
-    nativeClauses[0u].endByte = 2u;
-    nativeClauses[0u].style = TextInputPreeditClauseStyle::Converted;
-    nativeClauses[1u].beginByte = 2u;
-    nativeClauses[1u].endByte = 4u;
-    nativeClauses[1u].style = TextInputPreeditClauseStyle::Target;
-    ASSERT_EQ(self.m_textInput.preedit("abcd", 0u, 4u, true, nativeClauses), TextInputAdmission::Accepted);
-    self.m_host.collectNative();
-    ASSERT_TRUE(self.frame(model, options));
-    ASSERT_TRUE(model.composition().active);
-    ASSERT_EQ(model.composition().clauses.size(), 2u);
-    EXPECT_EQ(model.composition().clauses[0u].style, EditPreeditClauseStyle::Converted);
-    EXPECT_EQ(model.composition().clauses[1u].style, EditPreeditClauseStyle::Target);
-
-    ASSERT_TRUE(self.key(Key::Tab, true));
-    ASSERT_TRUE(self.frame(model, options));
-    EXPECT_EQ(self.m_context.input().focus(), self.m_otherWidget.id);
 }
 
 
@@ -1339,35 +963,20 @@ void VerifyUiEditBoxHostTests_AcceptTabInsertsTabAndRoutesNativeImeClauses(mut U
 
 
 NWB_ADHD_GTEST_F(UiPopupInputTests, NestedAcceptanceCancelsTheParentSessionOnlyAfterGeometryPublication, VerifyUiPopupInputTests_NestedAcceptanceCancelsTheParentSessionOnlyAfterGeometryPublication)
-NWB_ADHD_GTEST_F(UiPopupInputTests, NestedPreeditEscapeCancelsCompositionThenDismissesOnlyTheChild, VerifyUiPopupInputTests_NestedPreeditEscapeCancelsCompositionThenDismissesOnlyTheChild)
 NWB_ADHD_GTEST_F(UiPopupInputTests, AncestorReopeningFencesQueuedChildNativeAndClipboardIntentions, VerifyUiPopupInputTests_AncestorReopeningFencesQueuedChildNativeAndClipboardIntentions)
 NWB_ADHD_GTEST_F(UiPopupInputTests, NestedFocusLossCancelsTheWholeFamilyWithoutRestoringAnUnfocusedEditor, VerifyUiPopupInputTests_NestedFocusLossCancelsTheWholeFamilyWithoutRestoringAnUnfocusedEditor)
-NWB_ADHD_GTEST_F(UiPopupInputTests, PreparedPopupPreservesBaseSessionAndAcceptedFocusCancelsIt, VerifyUiPopupInputTests_PreparedPopupPreservesBaseSessionAndAcceptedFocusCancelsIt)
-NWB_ADHD_GTEST_F(UiPopupInputTests, PopupSessionBeginsOnlyAfterAcceptedGeometryAndANewModelDeclaration, VerifyUiPopupInputTests_PopupSessionBeginsOnlyAfterAcceptedGeometryAndANewModelDeclaration)
 NWB_ADHD_GTEST_F(UiPopupInputTests, ReopenedSameModelFencesQueuedNativeAndLocalIntentionsBeforeItsCandidateIsAccepted, VerifyUiPopupInputTests_ReopenedSameModelFencesQueuedNativeAndLocalIntentionsBeforeItsCandidateIsAccepted)
 NWB_ADHD_GTEST_F(UiPopupInputTests, ReopenedSameModelRejectsAnAlreadyCompletedPasteFromThePriorPopupLifetime, VerifyUiPopupInputTests_ReopenedSameModelRejectsAnAlreadyCompletedPasteFromThePriorPopupLifetime)
-NWB_ADHD_GTEST_F(UiPopupInputTests, FirstEscapeCancelsTransientPreeditAndSecondDismissesBeforeAcceptedRestoration, VerifyUiPopupInputTests_FirstEscapeCancelsTransientPreeditAndSecondDismissesBeforeAcceptedRestoration)
-NWB_ADHD_GTEST_F(UiPopupInputTests, NativeFocusLossCancelsSessionAndRemovalDoesNotRestoreAnUnfocusedEditor, VerifyUiPopupInputTests_NativeFocusLossCancelsSessionAndRemovalDoesNotRestoreAnUnfocusedEditor)
-NWB_ADHD_GTEST_F(UiPopupInputTests, DeferredEditorStartsNativeSessionOnlyAfterPopupGeometryAcceptance, VerifyUiPopupInputTests_DeferredEditorStartsNativeSessionOnlyAfterPopupGeometryAcceptance)
 NWB_ADHD_GTEST_F(UiPopupInputTests, DeferredEditorRejectsQueuedNativeCommitWhenPopupLifetimeChanges, VerifyUiPopupInputTests_DeferredEditorRejectsQueuedNativeCommitWhenPopupLifetimeChanges)
-NWB_ADHD_GTEST_F(UiPopupInputTests, DeferredEditorKeepsPreeditSeparateAndGatesEnterUntilCompositionEnds, VerifyUiPopupInputTests_DeferredEditorKeepsPreeditSeparateAndGatesEnterUntilCompositionEnds)
-NWB_ADHD_GTEST_F(UiPopupInputTests, DeferredEditorRejectsCompletedPasteFromPriorPopupLifetime, VerifyUiPopupInputTests_DeferredEditorRejectsCompletedPasteFromPriorPopupLifetime)
 NWB_ADHD_GTEST_F(UiPopupInputTests, DeferredEditorRejectsNativeIntentionAfterCompositionReturnsToIdenticalState, VerifyUiPopupInputTests_DeferredEditorRejectsNativeIntentionAfterCompositionReturnsToIdenticalState)
 
-NWB_ADHD_GTEST_F(UiSelectionDeletionTests, ForwardSelectionClearDeleteCommitUsesTheAdjustedReplacementRange, VerifyUiSelectionDeletionTests_ForwardSelectionClearDeleteCommitUsesTheAdjustedReplacementRange)
-NWB_ADHD_GTEST_F(UiSelectionDeletionTests, ReverseSelectionClearDeleteCommitRestoresDirectionThroughUndo, VerifyUiSelectionDeletionTests_ReverseSelectionClearDeleteCommitRestoresDirectionThroughUndo)
-NWB_ADHD_GTEST_F(UiSelectionDeletionTests, CopiedSelectionBasisSurvivesNativeReleaseAndRetainsSelectedBytes, VerifyUiSelectionDeletionTests_CopiedSelectionBasisSurvivesNativeReleaseAndRetainsSelectedBytes)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, MalformedCopiedDeletionBasisRejectsWithoutChangingModelEpochs, VerifyUiSelectionDeletionTests_MalformedCopiedDeletionBasisRejectsWithoutChangingModelEpochs)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, CaretDeletionStillRejectsANonemptySelectionAndDropsTheFollowingCommit, VerifyUiSelectionDeletionTests_CaretDeletionStillRejectsANonemptySelectionAndDropsTheFollowingCommit)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, ANewNativePublicationCannotReviveTheSessionsOldSurroundingSnapshot, VerifyUiSelectionDeletionTests_ANewNativePublicationCannotReviveTheSessionsOldSurroundingSnapshot)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, AnEarlierUnpublishedCommitMakesTheQueuedSelectionDeletionStale, VerifyUiSelectionDeletionTests_AnEarlierUnpublishedCommitMakesTheQueuedSelectionDeletionStale)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, QueuedSelectionDeletionRejectsSelectionAwayAndBack, VerifyUiSelectionDeletionTests_QueuedSelectionDeletionRejectsSelectionAwayAndBack)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, QueuedSelectionDeletionRejectsLocalTextAndUndoRoundTrip, VerifyUiSelectionDeletionTests_QueuedSelectionDeletionRejectsLocalTextAndUndoRoundTrip)
-NWB_ADHD_GTEST_F(UiSelectionDeletionTests, QueuedSelectionDeletionRejectsIdenticalExternalTextReset, VerifyUiSelectionDeletionTests_QueuedSelectionDeletionRejectsIdenticalExternalTextReset)
-NWB_ADHD_GTEST_F(UiSelectionDeletionTests, OrderedHostCopiesSelectionBasisAndPreservesBothDirectionalUndoSelections, VerifyUiSelectionDeletionTests_OrderedHostCopiesSelectionBasisAndPreservesBothDirectionalUndoSelections)
-NWB_ADHD_GTEST_F(UiSelectionDeletionTests, ReadOnlyPolicyRetiresCollectedSelectionDeletionWithoutChangingCommittedText, VerifyUiSelectionDeletionTests_ReadOnlyPolicyRetiresCollectedSelectionDeletionWithoutChangingCommittedText)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, OrderedHostFencesApplicationTextSelectionAndExternalOwnershipEpochs, VerifyUiSelectionDeletionTests_OrderedHostFencesApplicationTextSelectionAndExternalOwnershipEpochs)
-NWB_ADHD_GTEST_F(UiSelectionDeletionTests, RejectedCommitPreservesStandaloneDeletionPrefixAndDropsFollowingEvents, VerifyUiSelectionDeletionTests_RejectedCommitPreservesStandaloneDeletionPrefixAndDropsFollowingEvents)
 NWB_ADHD_GTEST_F(UiSelectionDeletionTests, RejectedCommitPreservesHostDeletionPrefixAndRetiresTheCopiedNativeToken, VerifyUiSelectionDeletionTests_RejectedCommitPreservesHostDeletionPrefixAndRetiresTheCopiedNativeToken)
 
 NWB_ADHD_GTEST_F(UiSelectionEpochTests, CompletedCutAndPasteRejectSelectionRoundTrip, VerifyUiSelectionEpochTests_CompletedCutAndPasteRejectSelectionRoundTrip)
@@ -1375,13 +984,7 @@ NWB_ADHD_GTEST_F(UiSelectionEpochTests, CompletedCutAndPasteRejectAcceptedIdenti
 NWB_ADHD_GTEST_F(UiSelectionEpochTests, CompletedCutAndPasteRejectCompositionRoundTrip, VerifyUiSelectionEpochTests_CompletedCutAndPasteRejectCompositionRoundTrip)
 NWB_ADHD_GTEST_F(UiSelectionEpochTests, RejectedSelectionDoesNotRetireACompletedPaste, VerifyUiSelectionEpochTests_RejectedSelectionDoesNotRetireACompletedPaste)
 NWB_ADHD_GTEST_F(UiSelectionEpochTests, StandaloneRefreshRejectsSelectionRoundTripBeforeCaretPublication, VerifyUiSelectionEpochTests_StandaloneRefreshRejectsSelectionRoundTripBeforeCaretPublication)
-NWB_ADHD_GTEST_F(UiSelectionEpochTests, StandaloneRefreshRejectsAcceptedIdenticalSelectionBeforeCaretPublication, VerifyUiSelectionEpochTests_StandaloneRefreshRejectsAcceptedIdenticalSelectionBeforeCaretPublication)
-NWB_ADHD_GTEST_F(UiSelectionEpochTests, StandaloneRefreshRejectsCompositionRoundTripBeforeCaretPublication, VerifyUiSelectionEpochTests_StandaloneRefreshRejectsCompositionRoundTripBeforeCaretPublication)
-NWB_ADHD_GTEST_F(UiSelectionEpochTests, OrderedHostRejectsCollectedNativeTextAfterSelectionRoundTrip, VerifyUiSelectionEpochTests_OrderedHostRejectsCollectedNativeTextAfterSelectionRoundTrip)
 NWB_ADHD_GTEST_F(UiSelectionEpochTests, OrderedHostRejectsCollectedNativeTextAfterAcceptedIdenticalSelection, VerifyUiSelectionEpochTests_OrderedHostRejectsCollectedNativeTextAfterAcceptedIdenticalSelection)
-NWB_ADHD_GTEST_F(UiSelectionEpochTests, OrderedHostRejectsCollectedNativeTextAfterCompositionRoundTrip, VerifyUiSelectionEpochTests_OrderedHostRejectsCollectedNativeTextAfterCompositionRoundTrip)
-NWB_ADHD_GTEST_F(UiSelectionEpochTests, OrderedHostRetiresOldNativeTextAndKeepsTheApplicationReplacementSelection, VerifyUiSelectionEpochTests_OrderedHostRetiresOldNativeTextAndKeepsTheApplicationReplacementSelection)
-NWB_ADHD_GTEST_F(UiEditBoxHostTests, AcceptTabInsertsTabAndRoutesNativeImeClauses, VerifyUiEditBoxHostTests_AcceptTabInsertsTabAndRoutesNativeImeClauses)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

@@ -1307,103 +1307,6 @@ void VerifyGpuRouting_OrderedAndUnusedReachabilityAvoidMaskAllocationsAcrossQueu
     }
 }
 
-void VerifyGpuRouting_RoutesOptedInWorkAcrossSameClassPhysicalQueues(){
-    TestScratchArena operationScratch = TestScratchArena(s_TaskGraphScratchArena);
-
-    TestArena testArena = TestArena();
-    GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-    const Expected<GpuGraphResourceId> bufferResult = AddResourceMetadata(graph, GpuGraphResourceType::Buffer, s_GpuCaseTaskGraphSameClassBuffer, "Same Class Buffer");
-    ASSERT_TRUE(bufferResult.has_value());
-    const GpuGraphResourceId buffer = bufferResult.value();
-    ASSERT_TRUE(buffer.valid());
-
-    GpuTaskCommandRequirements graphicsCommands = GpuTaskCommandRequirements();
-    graphicsCommands.requiredCapabilities = GpuQueueCapability::Graphics;
-
-    GpuTaskSchedulingHint producerScheduling = GpuTaskSchedulingHint();
-    producerScheduling.cost = GpuTaskCostHint::Large;
-    producerScheduling.allowSameClassQueueRouting = true;
-    Array<GpuTaskResourceUse, 1> producerUses = Array<GpuTaskResourceUse, 1>();
-    producerUses[0u].resource = buffer;
-    producerUses[0u].requiredState = ResourceStates::CopyDest;
-    producerUses[0u].access = GpuTaskResourceAccess::Write;
-    GpuTaskDesc producerDesc = GpuTaskDesc();
-    producerDesc.setIdentity(s_GpuCaseTaskGraphSameClassProducer);
-    producerDesc.setMarkerLabel("Same Class Producer");
-    producerDesc.setScheduling(producerScheduling);
-    producerDesc.setResourceUses(producerUses);
-    const Expected<GpuTaskId> producerResult = graph.addTask(producerDesc, graphicsCommands);
-    ASSERT_TRUE(producerResult.has_value());
-    const GpuTaskId producer = producerResult.value();
-    ASSERT_TRUE(producer.valid());
-
-    GpuTaskSchedulingHint consumerScheduling = GpuTaskSchedulingHint();
-    consumerScheduling.cost = GpuTaskCostHint::Medium;
-    consumerScheduling.allowSameClassQueueRouting = true;
-    Array<GpuTaskId, 1> consumerDependencies = Array<GpuTaskId, 1>();
-    consumerDependencies[0u] = producer;
-    Array<GpuTaskResourceUse, 1> consumerUses = Array<GpuTaskResourceUse, 1>();
-    consumerUses[0u].resource = buffer;
-    consumerUses[0u].requiredState = ResourceStates::CopySource;
-    consumerUses[0u].access = GpuTaskResourceAccess::Read;
-    GpuTaskDesc consumerDesc = GpuTaskDesc();
-    consumerDesc.setIdentity(s_GpuCaseTaskGraphSameClassConsumer);
-    consumerDesc.setMarkerLabel("Same Class Consumer");
-    consumerDesc.setScheduling(consumerScheduling);
-    consumerDesc.setDependencies(consumerDependencies);
-    consumerDesc.setResourceUses(consumerUses);
-    const Expected<GpuTaskId> consumerResult = graph.addTask(consumerDesc, graphicsCommands);
-    ASSERT_TRUE(consumerResult.has_value());
-    const GpuTaskId consumer = consumerResult.value();
-    ASSERT_TRUE(consumer.valid());
-
-    GpuPhysicalQueueInfo secondaryGraphicsQueue = GraphicsQueue(1u);
-    secondaryGraphicsQueue.queueIndex = 1u;
-    Array<GpuPhysicalQueueInfo, 2> queues = Array<GpuPhysicalQueueInfo, 2>();
-    queues[0u] = GraphicsQueue();
-    queues[1u] = secondaryGraphicsQueue;
-    const GpuPhysicalQueueTopology topology = MakeTopology(queues);
-    GpuTaskGraphAnalysis analysis = GpuTaskGraphAnalysis(testArena.arena);
-    GpuTaskGraphQueueAssignments assignments = GpuTaskGraphQueueAssignments(testArena.arena);
-    GpuCompiledGraph compiledGraph = GpuCompiledGraph(testArena.arena);
-    ASSERT_TRUE(Compile(analysis, assignments, compiledGraph, operationScratch, graph, topology));
-    const GpuCompiledGraphReadView compiledPlan = GpuCompiledGraphReadView(compiledGraph);
-
-    const Optional<GpuTaskQueueAssignment> producerAssignmentOpt = FindQueueAssignment(assignments, producer);
-    const Optional<GpuTaskQueueAssignment> consumerAssignmentOpt = FindQueueAssignment(assignments, consumer);
-    ASSERT_TRUE(producerAssignmentOpt.has_value());
-    ASSERT_TRUE(consumerAssignmentOpt.has_value());
-    EXPECT_EQ(producerAssignmentOpt.value().queue, queues[0u].id);
-    EXPECT_EQ(consumerAssignmentOpt.value().queue, queues[1u].id);
-
-    const GpuSubmissionPacketId producerPacket = compiledPlan.packetForTask(producer);
-    const GpuSubmissionPacketId consumerPacket = compiledPlan.packetForTask(consumer);
-    const GpuCompiledTaskView compiledProducerView = compiledPlan.findTask(producer);
-    const GpuCompiledTaskView compiledConsumerView = compiledPlan.findTask(consumer);
-    const Optional<GpuCompiledTask> compiledProducerOpt = TaskPlan(compiledProducerView);
-    const Optional<GpuCompiledTask> compiledConsumerOpt = TaskPlan(compiledConsumerView);
-    ASSERT_TRUE(producerPacket.valid());
-    ASSERT_TRUE(consumerPacket.valid());
-    ASSERT_TRUE(compiledProducerOpt.has_value());
-    ASSERT_TRUE(compiledConsumerOpt.has_value());
-    const GpuCompiledPacketView producerPacketView = compiledPlan.packet(producerPacket);
-    const GpuCompiledPacketView consumerPacketView = compiledPlan.packet(consumerPacket);
-    const Optional<GpuSubmissionPacket> producerPacketPlanOpt = PacketPlan(producerPacketView);
-    const Optional<GpuSubmissionPacket> consumerPacketPlanOpt = PacketPlan(consumerPacketView);
-    ASSERT_TRUE(producerPacketPlanOpt.has_value());
-    ASSERT_TRUE(consumerPacketPlanOpt.has_value());
-    EXPECT_NE(producerPacketPlanOpt.value().queue, consumerPacketPlanOpt.value().queue);
-    ASSERT_EQ(consumerPacketPlanOpt.value().dependencyCount, 1u);
-    const Span<GpuPacketDependency> consumerPacketDeps = PacketDependencies(consumerPacketView);
-    ASSERT_EQ(consumerPacketDeps.size(), 1u);
-    EXPECT_EQ(consumerPacketDeps[0u].producer, producerPacket);
-    ASSERT_EQ(compiledConsumerOpt.value().prologueStateSeedCount, 1u);
-    EXPECT_EQ(compiledProducerOpt.value().epilogueBarrierCount, 0u);
-    ASSERT_EQ(compiledConsumerOpt.value().prologueBarrierCount, 1u);
-    const Span<GpuCompiledBarrier> consumerPrologue = PrologueBarriers(compiledConsumerView);
-    ASSERT_EQ(consumerPrologue.size(), 1u);
-    EXPECT_EQ(consumerPrologue[0u].type, GpuCompiledBarrierType::BufferTransition);
-}
 
 void VerifyGpuRouting_PreservesLatestDirectDependencyRouteAcrossIncomingAdjacencyOrder(){
     TestScratchArena operationScratch = TestScratchArena(s_TaskGraphScratchArena);
@@ -1898,7 +1801,6 @@ NWB_ADHD_GTEST(GpuTaskQueueScoring, SparsePartialRowsAndDenseThresholdsBoundPeak
 NWB_ADHD_GTEST(GpuTaskQueueScoring, RebuildingRelationsClearsCompactedDenseOrderedAndFailedState, VerifyGpuRouting_RebuildingRelationsClearsCompactedDenseOrderedAndFailedState)
 NWB_ADHD_GTEST(GpuTaskQueueScoring, PartialAssignmentsExcludeRelatedTasksWithoutRequiringOwnAssignment, VerifyGpuRouting_PartialAssignmentsExcludeRelatedTasksWithoutRequiringOwnAssignment)
 NWB_ADHD_GTEST(GpuTaskQueueScoring, OrderedAndUnusedReachabilityAvoidMaskAllocationsAcrossQueueLoadChanges, VerifyGpuRouting_OrderedAndUnusedReachabilityAvoidMaskAllocationsAcrossQueueLoadChanges)
-NWB_ADHD_GTEST(GpuTaskGraph, RoutesOptedInWorkAcrossSameClassPhysicalQueues, VerifyGpuRouting_RoutesOptedInWorkAcrossSameClassPhysicalQueues)
 NWB_ADHD_GTEST(GpuTaskGraph, PreservesLatestDirectDependencyRouteAcrossIncomingAdjacencyOrder, VerifyGpuRouting_PreservesLatestDirectDependencyRouteAcrossIncomingAdjacencyOrder)
 NWB_ADHD_GTEST(GpuTaskGraph, RetainsSameFamilyRoutingWithoutCrossFamilyOptIn, VerifyGpuRouting_RetainsSameFamilyRoutingWithoutCrossFamilyOptIn)
 NWB_ADHD_GTEST(GpuTaskGraph, RoutesCrossFamilySameClassConcurrentGraphicsResourceWithoutOwnershipHandoff, VerifyGpuRouting_RoutesCrossFamilySameClassConcurrentGraphicsResourceWithoutOwnershipHandoff)

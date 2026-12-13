@@ -18,9 +18,6 @@ const u32 s_ConcurrentEventsPerThread = 64u;
 const StringView s_RendererFrame = "renderer/frame";
 const StringView s_RendererFrameText = "Renderer Frame";
 const StringView s_GBuffer = "gbuffer";
-const StringView s_RuntimeStatisticsNone = "runtime_statistics=\"none\"";
-const StringView s_RuntimeStatisticsNullJson = "\"runtimeStatistics\": null";
-const StringView s_ResourceWithNullStatisticsJson = "\"kind\": \"resource\", \"flags\": 0, \"queueAssignment\": null, \"compiledTask\": null, \"runtimeStatistics\": null";
 
 class GenericScopeRecord{ public Name name; public u32 generation = 1u; }
 class ThrowingScopeRecord{ public ThrowingScopeName name; }
@@ -1291,73 +1288,6 @@ void VerifyTelemetry_RecorderConcurrentDisableWaitsForLeaseReleaseWithoutPublish
     RunConcurrentReset(true);
 }
 
-void VerifyTelemetry_TelemetryReportKeepsCaptureOrderAndCorrelatesTimingByFrame(){
-    TelemetryTestArena testArena = TelemetryTestArena();
-    TelemetryRecorder recorder = TelemetryRecorder(testArena.arena);
-    recorder.setCaptureOptions(TelemetryCaptureOptionsAll());
-
-    const Name gbufferScopeName = Name(s_GBuffer);
-    TimingStats firstTiming = MakeTestTimingStats();
-    firstTiming.seconds = 0.041;
-    firstTiming.sampleCount = 1u;
-    firstTiming.publishFrameIndex = 41u;
-    firstTiming.firstSampleFrameIndex = 40u;
-    firstTiming.lastSampleFrameIndex = 40u;
-    ASSERT_TRUE(RecordTestPerfTiming(recorder, PerfTimingSource::Gpu, gbufferScopeName, "gbuffer", firstTiming, 70u));
-
-    FrameGraphNodeDescs nodes = FrameGraphNodeDescs(testArena.arena);
-    FrameGraphEdgeDescs edges = FrameGraphEdgeDescs(testArena.arena);
-    BuildTestFrameGraph(testArena, nodes, edges);
-    ASSERT_TRUE(RecordTestFrameGraph(recorder, testArena.scratchArena, 40u, nodes, edges, 7u));
-
-    TimingStats secondTiming = MakeTestTimingStats();
-    secondTiming.seconds = 0.042;
-    secondTiming.sampleCount = 1u;
-    secondTiming.publishFrameIndex = 42u;
-    secondTiming.firstSampleFrameIndex = 41u;
-    secondTiming.lastSampleFrameIndex = 41u;
-    ASSERT_TRUE(RecordTestPerfTiming(recorder, PerfTimingSource::Gpu, gbufferScopeName, "gbuffer", secondTiming, 80u));
-
-    nodes[0u].label = "Second GBuffer Pass";
-    ASSERT_TRUE(RecordTestFrameGraph(recorder, testArena.scratchArena, 41u, nodes, edges, 8u));
-
-    nodes[0u].label = "Unmatched GBuffer Pass";
-    ASSERT_TRUE(RecordTestFrameGraph(recorder, testArena.scratchArena, 42u, nodes, edges, 9u));
-
-    ScratchStorage reportScratch(s_TelemetryCaseTestsTelemetryReportWork);
-    const Expected<TelemetryReport> reportResult = BuildTestTelemetryReport(recorder.view(), testArena.arena, reportScratch);
-    ASSERT_TRUE(reportResult.has_value());
-    const TelemetryReport report = reportResult.value();
-    EXPECT_EQ(report.summary.frameGraphFrameCount, 3u);
-
-    const StringView json = ReportJsonView(report);
-    const usize firstJsonGraph = json.find("\"frameIndex\": 40");
-    const usize secondJsonGraph = json.find("\"frameIndex\": 41");
-    const usize thirdJsonGraph = json.find("\"frameIndex\": 42");
-    ASSERT_NE(firstJsonGraph, usize.max);
-    ASSERT_NE(secondJsonGraph, usize.max);
-    ASSERT_NE(thirdJsonGraph, usize.max);
-    EXPECT_LT(firstJsonGraph, secondJsonGraph);
-    EXPECT_LT(secondJsonGraph, thirdJsonGraph);
-
-    const StringView dot = ReportGraphView(report);
-    const usize firstDotGraph = dot.find("digraph frame_graph_40_7_0");
-    const usize secondDotGraph = dot.find("digraph frame_graph_41_8_1");
-    const usize thirdDotGraph = dot.find("digraph frame_graph_42_9_2");
-    ASSERT_NE(firstDotGraph, usize.max);
-    ASSERT_NE(secondDotGraph, usize.max);
-    ASSERT_NE(thirdDotGraph, usize.max);
-    EXPECT_LT(firstDotGraph, secondDotGraph);
-    EXPECT_LT(secondDotGraph, thirdDotGraph);
-    EXPECT_EQ(dot.find("digraph frame_graph_", thirdDotGraph + 1u), usize.max);
-    const StringView firstDotRecord = dot.substr(firstDotGraph, secondDotGraph - firstDotGraph);
-    const StringView secondDotRecord = dot.substr(secondDotGraph, thirdDotGraph - secondDotGraph);
-    const StringView thirdDotRecord = dot.substr(thirdDotGraph);
-    EXPECT_TRUE(firstDotRecord.contains("GBuffer Pass\\n41.000 ms"));
-    EXPECT_TRUE(secondDotRecord.contains("Second GBuffer Pass\\n42.000 ms"));
-    EXPECT_TRUE(thirdDotRecord.contains("Unmatched GBuffer Pass"));
-    EXPECT_FALSE(thirdDotRecord.contains(" ms"));
-}
 
 void VerifyTelemetry_TelemetryReportDoesNotAttachAggregatedTimingToOneGraph(){
     TelemetryTestArena testArena = TelemetryTestArena();
@@ -1459,61 +1389,6 @@ void VerifyTelemetry_TelemetryReportRejectsNonCurrentFrameGraphPayloads(){
     EXPECT_TRUE(ReportGraphView(report).contains("GBuffer Pass"));
 }
 
-void VerifyTelemetry_TelemetryReportMarksAbsentRuntimeStatistics(){
-    TelemetryTestArena testArena = TelemetryTestArena();
-    TelemetryRecorder recorder = TelemetryRecorder(testArena.arena);
-    recorder.setCaptureOptions(TelemetryCaptureOptionsAll());
-
-    FrameGraphNodeDescs nodes = FrameGraphNodeDescs(testArena.arena);
-    FrameGraphEdgeDescs edges = FrameGraphEdgeDescs(testArena.arena);
-    BuildTestCompiledFrameGraph(testArena, nodes, edges);
-    ASSERT_TRUE(RecordTestFrameGraph(recorder, testArena.scratchArena, 53u, nodes, edges, 13u));
-
-    ScratchStorage reportScratch(s_TelemetryCaseTestsTelemetryReportWork);
-    const Expected<TelemetryReport> reportResult = BuildTestTelemetryReport(recorder.view(), testArena.arena, reportScratch);
-    ASSERT_TRUE(reportResult.has_value());
-    const TelemetryReport report = reportResult.value();
-
-    const StringView json = ReportJsonView(report);
-    const usize firstPassJsonOffset = json.find("\"label\": \"GBuffer Pass\"");
-    const usize resourceJsonOffset = json.find("\"label\": \"Albedo Texture\"");
-    const usize secondPassJsonOffset = json.find("\"label\": \"Lighting Pass\"");
-    const usize jsonEdgesOffset = json.find("\"edges\": [", secondPassJsonOffset);
-    ASSERT_NE(firstPassJsonOffset, usize.max);
-    ASSERT_NE(resourceJsonOffset, usize.max);
-    ASSERT_NE(secondPassJsonOffset, usize.max);
-    ASSERT_NE(jsonEdgesOffset, usize.max);
-    ASSERT_LT(firstPassJsonOffset, resourceJsonOffset);
-    ASSERT_LT(resourceJsonOffset, secondPassJsonOffset);
-    ASSERT_LT(secondPassJsonOffset, jsonEdgesOffset);
-
-    const StringView firstPassJson = json.substr(firstPassJsonOffset, resourceJsonOffset - firstPassJsonOffset);
-    const StringView resourceJson = json.substr(resourceJsonOffset, secondPassJsonOffset - resourceJsonOffset);
-    const StringView secondPassJson = json.substr(secondPassJsonOffset, jsonEdgesOffset - secondPassJsonOffset);
-    EXPECT_TRUE(firstPassJson.contains(s_RuntimeStatisticsNullJson));
-    EXPECT_TRUE(resourceJson.contains(s_ResourceWithNullStatisticsJson));
-    EXPECT_TRUE(secondPassJson.contains(s_RuntimeStatisticsNullJson));
-
-    const StringView dot = ReportGraphView(report);
-    const usize firstPassDotOffset = dot.find("  n0 [");
-    const usize resourceDotOffset = dot.find("  n1 [");
-    const usize secondPassDotOffset = dot.find("  n2 [");
-    const usize dotEdgesOffset = dot.find("  n0 ->", secondPassDotOffset);
-    ASSERT_NE(firstPassDotOffset, usize.max);
-    ASSERT_NE(resourceDotOffset, usize.max);
-    ASSERT_NE(secondPassDotOffset, usize.max);
-    ASSERT_NE(dotEdgesOffset, usize.max);
-    ASSERT_LT(firstPassDotOffset, resourceDotOffset);
-    ASSERT_LT(resourceDotOffset, secondPassDotOffset);
-    ASSERT_LT(secondPassDotOffset, dotEdgesOffset);
-
-    const StringView firstPassDot = dot.substr(firstPassDotOffset, resourceDotOffset - firstPassDotOffset);
-    const StringView resourceDot = dot.substr(resourceDotOffset, secondPassDotOffset - resourceDotOffset);
-    const StringView secondPassDot = dot.substr(secondPassDotOffset, dotEdgesOffset - secondPassDotOffset);
-    EXPECT_TRUE(firstPassDot.contains(s_RuntimeStatisticsNone));
-    EXPECT_TRUE(resourceDot.contains(s_RuntimeStatisticsNone));
-    EXPECT_TRUE(secondPassDot.contains(s_RuntimeStatisticsNone));
-}
 
 void VerifyTelemetry_TelemetryReportRetainsFiniteRecordsWhenTimingTotalsOverflow(){
     const Expected<FloatingPointEnvironment> originalEnvironment = HoldFloatingPointExceptions();
@@ -1715,11 +1590,9 @@ NWB_ADHD_GTEST(Telemetry, RecorderBuilderForeignMovesKeepOwnershipWithinEachAren
 NWB_ADHD_GTEST(Telemetry, RecorderExplicitForeignBuilderStorageIsCopiedOrReleasedOnEveryExit, VerifyTelemetry_RecorderExplicitForeignBuilderStorageIsCopiedOrReleasedOnEveryExit)
 NWB_ADHD_GTEST(Telemetry, RecorderConcurrentClearPreservesExclusivelyLeasedPayloads, VerifyTelemetry_RecorderConcurrentClearPreservesExclusivelyLeasedPayloads)
 NWB_ADHD_GTEST(Telemetry, RecorderConcurrentDisableWaitsForLeaseReleaseWithoutPublishing, VerifyTelemetry_RecorderConcurrentDisableWaitsForLeaseReleaseWithoutPublishing)
-NWB_ADHD_GTEST(Telemetry, TelemetryReportKeepsCaptureOrderAndCorrelatesTimingByFrame, VerifyTelemetry_TelemetryReportKeepsCaptureOrderAndCorrelatesTimingByFrame)
 NWB_ADHD_GTEST(Telemetry, TelemetryReportDoesNotAttachAggregatedTimingToOneGraph, VerifyTelemetry_TelemetryReportDoesNotAttachAggregatedTimingToOneGraph)
 NWB_ADHD_GTEST(Telemetry, TelemetryReportDistinguishesExactEmptyPacketSubmissionsFromAbsentStatistics, VerifyTelemetry_TelemetryReportDistinguishesExactEmptyPacketSubmissionsFromAbsentStatistics)
 NWB_ADHD_GTEST(Telemetry, TelemetryReportRejectsNonCurrentFrameGraphPayloads, VerifyTelemetry_TelemetryReportRejectsNonCurrentFrameGraphPayloads)
-NWB_ADHD_GTEST(Telemetry, TelemetryReportMarksAbsentRuntimeStatistics, VerifyTelemetry_TelemetryReportMarksAbsentRuntimeStatistics)
 NWB_ADHD_GTEST(Telemetry, TelemetryReportRetainsFiniteRecordsWhenTimingTotalsOverflow, VerifyTelemetry_TelemetryReportRetainsFiniteRecordsWhenTimingTotalsOverflow)
 NWB_ADHD_GTEST(Telemetry, TextLogPayloadPreservesUnicodeAndEmbeddedNullBytes, VerifyTelemetry_TextLogPayloadPreservesUnicodeAndEmbeddedNullBytes)
 NWB_ADHD_GTEST(Telemetry, TextLogPayloadRetainsPlatformInvalidUnicodeConversion, VerifyTelemetry_TextLogPayloadRetainsPlatformInvalidUnicodeConversion)

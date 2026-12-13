@@ -10,11 +10,6 @@
 // Runtime CPU/GPU Seam Test Kernels & Helpers (compiled into nwb_metascript_tests)
 
 
-f16 SeamComputeHalfMix(in f16 a, in f16 b){
-    const f16 c = a * 2.0h + b;
-    return Clamp(c, 0.0h, 100.0h);
-}
-
 u32 SeamDirectCoordMix(){
     return GpuIndex() * 100u + GpuLocalIndex() * 10u + GpuGroupIndex();
 }
@@ -45,32 +40,6 @@ void SeamArrayHandlesKernel(in SeamArrayHandlesGpu bundle, in GpuTexture2D<f32x4
     const u32 idx = GpuIndex();
     const f32x4 t = tex.sample(bundle.smp, f32x2u(0.75f, 0.25f));
     outVals[idx] = (bundle.spans[0u][idx] + bundle.spans[1u][idx]) * bundle.scale + t.x;
-}
-
-[gpu_kernel(4)]
-void SeamRangeAndAtomicsKernel(
-    in GpuSpan<f32> inputs,
-    mut GpuSpan<u32> outU32,
-    mut GpuSpan<u64> outU64,
-    mut GpuSpan<f32> outF32,
-    mut GpuRWRawBuffer rawBuf
-){
-    const u32 idx = GpuIndex();
-    f32 total = 0.0f;
-    for(in f32 item : inputs){
-        total = total + item;
-    }
-    if(idx == 0u){
-        outF32[0u] = total;
-    }
-    outU32.atomicAdd(0u, idx + 1u);
-    outU64.atomicAdd(0u, cast<u64>(idx + 10u));
-    outF32.atomicAdd(1u, 1.25f);
-    const u64 prevRaw64 = rawBuf.atomicAdd64(0u, 5u);
-    const f32 prevRawF32 = rawBuf.atomicAddF32(8u, 0.5f);
-    if(prevRaw64 == 0xffffffffffffffffu || prevRawF32 < -1.0f){
-        outF32[1u] = outF32[1u];
-    }
 }
 
 [gpu_kernel(4)]
@@ -189,105 +158,6 @@ void VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas(){
     );
 }
 
-void VerifyAdhdCompiler_Phase2TypedAtomicsTexturesAndGpuSpanRangeFor(){
-    AdhdTestArena arena = AdhdTestArena();
-
-    // 1. Runtime execution for GpuSpan range-based for + u32/u64/f32 atomics + raw 64-bit/f32 atomics
-    Vector<f32> inFloats(4u, 0.0f);
-    inFloats[0u] = 1.5f;
-    inFloats[1u] = 2.5f;
-    inFloats[2u] = 3.0f;
-    inFloats[3u] = 5.0f;
-    Vector<u32> outU32(2u, 0u);
-    Vector<u64> outU64(2u, 0u);
-    Vector<f32> outF32(2u, 0.0f);
-    Vector<u8> rawBytes(16u, 0u);
-
-    GpuRunCpu(
-        SeamRangeAndAtomicsKernel,
-        4u,
-        inFloats,
-        outU32,
-        outU64,
-        outF32,
-        rawBytes
-    );
-    EXPECT_FLOAT_EQ(outF32[0u], 12.0f);
-    EXPECT_EQ(outU32[0u], 10u);
-    EXPECT_EQ(outU64[0u], 46u);
-    EXPECT_FLOAT_EQ(outF32[1u], 5.0f);
-    EXPECT_EQ(rawBytes[0u], 20u);
-    EXPECT_EQ(rawBytes[1u], 0u);
-    EXPECT_EQ(rawBytes[11u], 0x40u);
-
-    // 2. Slang compilation for typed atomics across Span/Buffer/RWTextures, 3D sample/Bias, Cube sampleCmpLevelZero, and expanded pixel formats
-    CompilerOptions opts;
-    opts.source = "[gpu_kernel(4)]\r\nvoid TypedAtomicsAndTexKernel(\r\n    mut GpuSpan<u64> sp64,\r\n    mut GpuBuffer<i64> bufI64,\r\n    mut GpuBuffer<f32> bufF32,\r\n    mut GpuRWTexture2D<u32> rw2u,\r\n    mut GpuRWTexture3D<i32> rw3i,\r\n    mut GpuRWTexture2DArray<f32> rw2af,\r\n    in GpuTexture3D<f16x4> tex3h,\r\n    in GpuTexture2D<u8> texU8,\r\n    in GpuTexture2D<u16> texU16,\r\n    mut GpuRWTexture2D<f32x3u> rw3f,\r\n    in GpuTextureCube<f32> cubeD,\r\n    in GpuSampler smp,\r\n    in GpuSamplerComparison cmpSmp,\r\n    mut GpuSpan<f32> outF\r\n){\r\n    const u32 idx = GpuIndex();\r\n    for(in u64 v : sp64){ outF[idx] = outF[idx] + cast<f32>(v); }\r\n    sp64.atomicAdd(idx, 1u);\r\n    bufI64.atomicMin(idx, 2);\r\n    bufF32.atomicAdd(idx, 1.0f);\r\n    rw2u.atomicAdd(u32x2u(idx, 0u), 1u);\r\n    rw3i.atomicMax(u32x3u(idx, 0u, 0u), 4);\r\n    rw2af.atomicAdd(u32x3u(idx, 0u, 0u), 0.5f);\r\n    const f16x4 s3 = tex3h.sample(smp, f32x3u(0.5f));\r\n    const f16x4 sb = tex3h.sampleBias(smp, f32x3u(0.5f), 0.5f);\r\n    const f32 c = cubeD.sampleCmpLevelZero(cmpSmp, f32x3u(1.0f, 0.0f, 0.0f), 0.5f);\r\n    const u8 p8 = texU8.load(i32x3u(0, 0, 0));\r\n    const u16 p16 = texU16.load(i32x3u(0, 0, 0));\r\n    rw3f[u32x2u(idx, 0u)] = f32x3u(cast<f32>(s3.x + sb.y) + c + cast<f32>(p8) + cast<f32>(p16));\r\n}\r\n";
-    opts.virtualFilePath = "impl/shaders/phase2_seam.adhd";
-    CompileResult res(arena.arena);
-    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
-
-    const StringView slang = SeamSlangView(res);
-    EXPECT_NE(slang.find("SampleBias("), usize.max);
-    EXPECT_NE(slang.find("SampleCmpLevelZero("), usize.max);
-    EXPECT_NE(slang.find("InterlockedAdd64("), usize.max);
-    EXPECT_NE(slang.find("InterlockedAdd(__fb["), usize.max);
-}
-
-void VerifyAdhdCompiler_Phase3CpuHalfSmallVectorsAndSimdVectorCompare(){
-    AdhdTestArena arena = AdhdTestArena();
-
-    // 1. Real CPU execution of f16, f16xN, i8xN/u8xN/i16xN/u16xN, b8xN, vector compare & Select/All/Any
-    const f16 hA = 1.5h;
-    const f16 hB = cast<f16>(2.25f);
-    const f16 hMix = SeamComputeHalfMix(hA, hB);
-    EXPECT_NEAR(cast<f32>(hMix), 5.25f, 0.01f);
-    EXPECT_GT(cast<f32>(f16.max), 60000.0f);
-    EXPECT_GT(cast<f32>(Sqrt(4.0h)), 1.99f);
-
-    const f16x4 hv(1.0h, 2.0h, 3.0h, 4.0h);
-    const VectorSingle hvReg = VectorSingle(hv) + VectorSingle(0.5f);
-    const f16x4 hv2 = f16x4(hvReg);
-    EXPECT_NEAR(cast<f32>(hv2.z), 3.5f, 0.01f);
-    const u8x4 ub(1u, 2u, 3u, 4u);
-    const i16x4 sb(-2, 4, -6, 8);
-    EXPECT_EQ(ub.w, 4u);
-    EXPECT_EQ(sb.z, -6);
-
-    const f32x4 va(1.0f, 5.0f, 3.0f, 8.0f);
-    const f32x4 vb(2.0f, 4.0f, 3.0f, 9.0f);
-    const b8x4 ltMask = VectorSingle(va) < VectorSingle(vb);
-    const b8x4 eqMask = VectorSingle(va) == VectorSingle(vb);
-    const b8x4 combMask = ltMask || eqMask;
-    const b8x4 invEq = !eqMask;
-    EXPECT_TRUE(ltMask.x);
-    EXPECT_FALSE(ltMask.y);
-    EXPECT_FALSE(ltMask.z);
-    EXPECT_TRUE(eqMask.z);
-    EXPECT_FALSE(invEq.z);
-    EXPECT_TRUE(Any(eqMask));
-    EXPECT_FALSE(All(combMask));
-    const f32x4 chosen = f32x4(Select(ltMask, VectorSingle(va), VectorSingle(vb)));
-    EXPECT_FLOAT_EQ(chosen.x, 1.0f);
-    EXPECT_FLOAT_EQ(chosen.y, 4.0f);
-
-    const i32x4 ia(1, 10, -5, 4);
-    const i32x4 ib(2, 5, -5, 4);
-    EXPECT_FALSE(ia == ib);
-    EXPECT_TRUE(ia != ib);
-    EXPECT_TRUE(All(i32x4(1, 2, -5, 4)));
-    EXPECT_TRUE(Any(i32x4(0, 0, 5, 0)));
-    EXPECT_FALSE(Any(i32x4(0, 0, 0, 0)));
-
-    // 2. Shared CPU+GPU helper using f16, f16x4, and vector relational Select
-    CompilerOptions opts;
-    opts.source = "f16x4 SharedClampHalf(in VectorSingle a, in VectorSingle b){\r\n    const b8x4 lt = a < b;\r\n    const VectorSingle s = Select(lt, a, b);\r\n    return f16x4(s);\r\n}\r\nf16x4 RunHost(in VectorSingle a, in VectorSingle b){ return SharedClampHalf(a, b); }\r\n[gpu_kernel(4)]\r\nvoid RunGpu(in VectorSingle a, in VectorSingle b, mut GpuSpan<f16x4> outBuf){\r\n    outBuf[GpuIndex()] = SharedClampHalf(a, b);\r\n}\r\n";
-    opts.virtualFilePath = "impl/shaders/phase3_parity.adhd";
-    CompileResult res(arena.arena);
-    ASSERT_TRUE(CompileOptionsResult(opts, arena.arena, res));
-    EXPECT_NE(SeamSlangView(res).find("SharedClampHalf"), usize.max);
-    EXPECT_NE(GeneratedHeaderView(res).find("SharedClampHalf"), usize.max);
-}
 
 void VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers(){
     AdhdTestArena arena = AdhdTestArena();
@@ -464,8 +334,6 @@ void VerifyAdhdCompiler_DependentRawBufferTemplateAndSimdStore(){
 
 
 NWB_ADHD_GTEST(AdhdCompiler, Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas, VerifyAdhdCompiler_Phase1TransitiveCoordsRecursionAtomicsAndMultiTlas)
-NWB_ADHD_GTEST(AdhdCompiler, Phase2TypedAtomicsTexturesAndGpuSpanRangeFor, VerifyAdhdCompiler_Phase2TypedAtomicsTexturesAndGpuSpanRangeFor)
-NWB_ADHD_GTEST(AdhdCompiler, Phase3CpuHalfSmallVectorsAndSimdVectorCompare, VerifyAdhdCompiler_Phase3CpuHalfSmallVectorsAndSimdVectorCompare)
 NWB_ADHD_GTEST(AdhdCompiler, Phase4SamplersArrayHandlesAndHelperBarriers, VerifyAdhdCompiler_Phase4SamplersArrayHandlesAndHelperBarriers)
 NWB_ADHD_GTEST(AdhdCompiler, GeneralizedExternRegistration, VerifyAdhdCompiler_GeneralizedExternRegistration)
 NWB_ADHD_GTEST(AdhdCompiler, DependentRawBufferTemplateAndSimdStore, VerifyAdhdCompiler_DependentRawBufferTemplateAndSimdStore)

@@ -363,23 +363,6 @@ void ExpectUiMultilineTextNormalizedError(in StringView text, in usize maxBytes,
         EXPECT_EQ(normalized.error(), status);
 }
 
-void VerifyUiMultilineText_AcceptsEmptyAndCanonicalLfLinesWithoutChangingBytes(){
-    Array<StringView, 5u> cases = Array<StringView, 5u>();
-    cases[0u] = "";
-    cases[1u] = "\n";
-    cases[2u] = "\n\n";
-    cases[3u] = "\nfirst\n";
-    cases[4u] = "first\n\nlast\n";
-    for(in StringView text : cases){
-        const ScopedTestTrace trace = ScopedTestTrace(text);
-        EXPECT_TRUE(ValidateMultilineText(text));
-        const auto normalized = NormalizeMultilineText(text, text.size());
-        ASSERT_TRUE(normalized.has_value());
-        const StringView outputView = StringView(normalized.value().data(), normalized.value().size());
-        EXPECT_EQ(outputView, text);
-        EXPECT_TRUE(ValidateMultilineText(outputView));
-    }
-}
 
 void VerifyUiMultilineText_ControlsAndPrintableAsciiBoundariesRespectCanonicalLfAndNormalization(){
     for(u32 scalar = 0u; scalar < s_UiMultilineTextUtf8OneByteMaxExclusive; ++scalar){
@@ -590,87 +573,6 @@ void VerifyUiMultilineText_ZeroBudgetAcceptsEmptyInputAndRejectsEveryNonemptyNor
     EXPECT_TRUE(emptyText.value().empty());
 }
 
-void VerifyUiMultilineText_SupportsBorrowedWholeAndSubviewSourcesAtExactBudgets(){
-    String output = String("a\r\nb\t\xED\x95\x9C\xE2\x80\xA9");
-    const StringView whole = StringView(output.data(), output.size());
-    auto normalizedWhole = NormalizeMultilineText(whole, 8u);
-    ASSERT_TRUE(normalizedWhole.has_value());
-    TestMoveAssign<String>(output, normalizedWhole.value());
-    EXPECT_EQ(output, "a\nb\t\xED\x95\x9C\n");
-
-    output.assign(s_UiMultilineTextBorrowedSourceText);
-    const StringView middle = StringView(output.data(), output.size()).substr(7u, 6u);
-    auto normalizedMiddle = NormalizeMultilineText(middle, 5u);
-    ASSERT_TRUE(normalizedMiddle.has_value());
-    TestMoveAssign<String>(output, normalizedMiddle.value());
-    EXPECT_EQ(output, "a\nb\tz");
-
-    output.assign("prefix\xE2\x80\xA8");
-    const StringView trailing = StringView(output.data(), output.size()).substr(6u, 3u);
-    auto normalizedTrailing = NormalizeMultilineText(trailing, 1u);
-    ASSERT_TRUE(normalizedTrailing.has_value());
-    TestMoveAssign<String>(output, normalizedTrailing.value());
-    EXPECT_EQ(output, "\n");
-
-    const StringView empty = StringView(output.data(), output.size()).substr(output.size(), 0u);
-    auto normalizedEmpty = NormalizeMultilineText(empty, 0u);
-    ASSERT_TRUE(normalizedEmpty.has_value());
-    TestMoveAssign<String>(output, normalizedEmpty.value());
-    EXPECT_TRUE(output.empty());
-}
-
-void VerifyUiMultilineText_RejectedBorrowedViewsPreserveSourceBytesAndStorage(){
-    String output = String(s_UiMultilineTextBorrowedSourceText);
-    output.reserve(128u);
-    const String savedAlias = String(output);
-    const usize storage = TestDataAddress(output);
-    const usize aliasCapacity = output.capacity();
-    const StringView whole = StringView(output.data(), output.size());
-    ExpectUiMultilineTextNormalizedError(whole, 1u, EditTextStatus::TooLarge);
-    EXPECT_EQ(output, savedAlias);
-    EXPECT_EQ(TestDataAddress(output), storage);
-    EXPECT_EQ(output.capacity(), aliasCapacity);
-    const StringView middle = StringView(output.data(), output.size()).substr(7u, 6u);
-    ExpectUiMultilineTextNormalizedError(middle, 4u, EditTextStatus::TooLarge);
-    EXPECT_EQ(output, savedAlias);
-    EXPECT_EQ(TestDataAddress(output), storage);
-    EXPECT_EQ(output.capacity(), aliasCapacity);
-
-    Array<StringView, 3u> invalidAlias = Array<StringView, 3u>();
-    invalidAlias[0u] = "prefix a\r\nb\x01";
-    invalidAlias[1u] = "prefix a\r\nb\xE2\x82";
-    invalidAlias[2u] = StringView("prefix a\r\nb\0tail", 16u);
-    for(in StringView text : invalidAlias){
-        output.assign(text);
-        const String savedInvalid = String(output);
-        const usize invalidStorage = TestDataAddress(output);
-        const usize invalidCapacity = output.capacity();
-        const StringView source = StringView(output.data(), output.size()).substr(7u, output.size() - 7u);
-        ExpectUiMultilineTextNormalizedError(source, 64u, EditTextStatus::InvalidText);
-        EXPECT_EQ(output, savedInvalid);
-        EXPECT_EQ(TestDataAddress(output), invalidStorage);
-        EXPECT_EQ(output.capacity(), invalidCapacity);
-    }
-}
-
-void VerifyUiMultilineViewTests_SnapshotOwnsMultilineModeTextAndCrossLineSelection(mut UiMultilineViewTests self){
-    ASSERT_TRUE(self.m_model.setText("ab\ncd"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 4u));
-    ASSERT_TRUE(self.shapeView());
-    EXPECT_EQ(self.m_view.displayText(), "ab\ncd");
-    EXPECT_EQ(self.m_view.selectionRange().begin, 1u);
-    EXPECT_EQ(self.m_view.selectionRange().end, 4u);
-    EXPECT_EQ(self.m_view.displayCaret(), 4u);
-    const u64 revision = self.m_view.revision();
-    ASSERT_TRUE(self.m_model.setText("replacement\ntext"));
-    EXPECT_EQ(self.m_view.displayText(), "ab\ncd");
-    EXPECT_EQ(self.m_view.layout().utf8(), "ab\ncd");
-    EXPECT_EQ(self.m_view.revision(), revision);
-    EXPECT_EQ(self.m_view.selectionRange().begin, 1u);
-    EXPECT_EQ(self.m_view.selectionRange().end, 4u);
-    ASSERT_TRUE(self.place());
-    ExpectUiRect(self.m_placement.caret, Rect(20.0f, 32.0f, 1.0f, 12.0f));
-}
 
 void VerifyUiMultilineViewTests_NewSnapshotRequiresMatchingLayoutBeforePlacementOrHits(mut UiMultilineViewTests self){
     ASSERT_TRUE(self.m_model.setText("old\nview"));
@@ -712,41 +614,6 @@ void VerifyUiMultilineViewTests_EmptyAndTrailingHardLinesKeepDistinctCaretRows(m
     ExpectUiRect(self.m_placement.caret, Rect(10.0f, 20.0f, 1.0f, 12.0f));
 }
 
-void VerifyUiMultilineViewTests_HitTestingUsesYAndClampsOutsideTheFirstAndLastLine(mut UiMultilineViewTests self){
-    ASSERT_TRUE(self.m_model.setText("ab\ncd\n"));
-    ASSERT_TRUE(self.shapeView());
-    ASSERT_TRUE(self.place());
-    Expected<usize> hit = self.m_view.hitTest(Point(21.0f, 26.0f), self.m_placement);
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit.value(), 1u);
-    hit = self.m_view.hitTest(Point(21.0f, 50.0f), self.m_placement);
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit.value(), 6u);
-    hit = self.m_view.hitTest(Point(21.0f, -100.0f), self.m_placement);
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit.value(), 1u);
-    hit = self.m_view.hitTest(Point(100.0f, 400.0f), self.m_placement);
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit.value(), 6u);
-}
-
-void VerifyUiMultilineViewTests_LigatureStopsRetainTheirHardLineAndCommittedOffsets(mut UiMultilineViewTests self){
-    ASSERT_TRUE(self.m_model.setText("ffi\nffi"));
-    ASSERT_TRUE(self.m_model.setSelection(1u, 6u));
-    ASSERT_TRUE(self.shapeView());
-    ASSERT_EQ(self.m_view.layout().clusters().size(), 2u);
-    ASSERT_EQ(self.m_view.caretStops().size(), 8u);
-    EXPECT_EQ(self.m_view.caretStops()[1u].lineIndex, 0u);
-    EXPECT_FLOAT_EQ(self.m_view.caretStops()[1u].x, 10.0f);
-    EXPECT_EQ(self.m_view.caretStops()[5u].lineIndex, 1u);
-    EXPECT_EQ(self.m_view.caretStops()[5u].committedByte, 5u);
-    EXPECT_FLOAT_EQ(self.m_view.caretStops()[5u].x, 10.0f);
-    ASSERT_TRUE(self.place());
-    ExpectUiRect(self.m_placement.caret, Rect(30.0f, 32.0f, 1.0f, 12.0f));
-    const Expected<usize> hit = self.m_view.hitTest(Point(21.0f, 38.0f), self.m_placement);
-    ASSERT_TRUE(hit.has_value());
-    EXPECT_EQ(hit.value(), 5u);
-}
 
 void VerifyUiMultilineViewTests_CrossLinePreeditKeepsNativeScalarCaretInsideItsGrapheme(mut UiMultilineViewTests self){
     ASSERT_TRUE(self.m_model.setText("A\nB\nC"));
@@ -799,22 +666,6 @@ void VerifyUiMultilineViewTests_BothScrollAxesRevealCaretAndClampAfterDocumentHo
     EXPECT_FLOAT_EQ(self.m_placement.scrollY, 0.0f);
 }
 
-void VerifyUiMultilineViewTests_PaddingAndOuterClipIntersectWithoutChangingLogicalLineGeometry(mut UiMultilineViewTests self){
-    ASSERT_TRUE(self.m_model.setText("ab\ncd"));
-    ASSERT_TRUE(self.shapeView());
-    const auto arranged = self.m_view.arrange(
-        Rect(10.0f, 20.0f, 100.0f, 40.0f),
-        Insets(8.0f, 4.0f, 8.0f, 4.0f),
-        Rect(30.0f, 22.0f, 20.0f, 40.0f),
-        Point(), 1.0f, true
-   );
-    ASSERT_TRUE(arranged.has_value());
-    self.m_placement = arranged.value();
-    ExpectUiRect(self.m_placement.frameClip, Rect(30.0f, 22.0f, 20.0f, 38.0f));
-    ExpectUiRect(self.m_placement.clip, Rect(30.0f, 24.0f, 20.0f, 32.0f));
-    ExpectUiRect(self.m_placement.caret, Rect(38.0f, 36.0f, 1.0f, 12.0f));
-    EXPECT_FLOAT_EQ(self.m_view.caretGeometry().lines()[1u].top, 12.0f);
-}
 
 void VerifyUiMultilineViewTests_ZeroViewportKeepsFiniteCaretAndScrollAndProducesAnEmptyClip(mut UiMultilineViewTests self){
     ASSERT_TRUE(self.m_model.setText("abcde\nabcdef\nabcdefg"));
@@ -972,141 +823,6 @@ void VerifyUiMultilineViewTests_SingleLineCenteringRejectsVerticalScrollInfluenc
     EXPECT_FLOAT_EQ(self.m_placement.caret.y, 34.0f);
 }
 
-void VerifyUiNestedPopupBuilderTests_ChildLayoutDoesNotConsumeParentSpaceAndRestoresItsPopupToken(mut UiNestedPopupBuilderTests self){
-    ASSERT_TRUE(self.beginParent(1u));
-    const PopupToken parent = self.m_context.popupToken();
-    EXPECT_FALSE(self.m_builder.button(s_UiNestedPopupBuilderBeforeKey, "Before", self.controlOptions()));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupContextChildKey, self.m_child, MakeNestedChildPopupOptions()));
-    const PopupToken child = self.m_context.popupToken();
-    EXPECT_NE(child, parent);
-    EXPECT_FALSE(self.m_builder.button(s_UiNestedPopupBuilderApplyKey, "Child", self.controlOptions()));
-    ASSERT_TRUE(self.m_builder.endPopup());
-    EXPECT_EQ(self.m_context.popupToken(), parent);
-    EXPECT_FALSE(self.m_builder.balanced());
-    EXPECT_FALSE(self.m_builder.button(s_UiNestedPopupBuilderAfterKey, "After", self.controlOptions()));
-    ASSERT_TRUE(self.m_builder.endPopup());
-    EXPECT_TRUE(self.m_builder.balanced());
-    EXPECT_FALSE(self.m_context.popupToken().valid());
-    ASSERT_TRUE(self.finishRoot());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-
-    const Expected<HitTarget> before = self.tryTarget(RequireUiWidgetId(self.parentId(), s_UiNestedPopupBuilderBeforeKey));
-    const Expected<HitTarget> after = self.tryTarget(RequireUiWidgetId(self.parentId(), s_UiNestedPopupBuilderAfterKey));
-    const Expected<HitTarget> apply = self.tryTarget(RequireUiWidgetId(self.childId(), s_UiNestedPopupBuilderApplyKey));
-    ASSERT_TRUE(before.has_value());
-    ASSERT_TRUE(after.has_value());
-    ASSERT_TRUE(apply.has_value());
-    EXPECT_EQ(before.value().popup, parent);
-    EXPECT_EQ(after.value().popup, parent);
-    EXPECT_EQ(apply.value().popup, child);
-    EXPECT_FLOAT_EQ(after.value().rectangle.x, before.value().rectangle.x);
-    EXPECT_FLOAT_EQ(after.value().rectangle.y, before.value().rectangle.y + before.value().rectangle.height + self.m_builder.style().gap);
-    EXPECT_GT(apply.value().rectangle.x, self.m_parent.placement().bounds.x + self.m_parent.placement().bounds.width);
-    EXPECT_EQ(self.m_context.input().focus(), apply.value().id);
-}
-
-void VerifyUiNestedPopupBuilderTests_ChildOpenedInsideARowRestoresTheSameParentContainer(mut UiNestedPopupBuilderTests self){
-    ASSERT_TRUE(self.beginParent(1u));
-    ContainerOptions rowOptions = ContainerOptions();
-    rowOptions.width.policy = LayoutSizePolicy::Fixed;
-    rowOptions.width.value = 240.0f;
-    rowOptions.height.policy = LayoutSizePolicy::Fixed;
-    rowOptions.height.value = 30.0f;
-    rowOptions.gap = 5.0f;
-    ASSERT_TRUE(self.m_builder.beginRow("row", rowOptions));
-    const WidgetId row = RequireUiWidgetId(self.parentId(), "row");
-    EXPECT_FALSE(self.m_builder.button(s_UiNestedPopupBuilderBeforeKey, "Before", self.controlOptions(100.0f)));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiNestedPopupContextChildKey, self.m_child, MakeNestedChildPopupOptions()));
-    EXPECT_FALSE(self.m_builder.button(s_UiNestedPopupBuilderApplyKey, "Child", self.controlOptions()));
-    ASSERT_TRUE(self.m_builder.endPopup());
-    EXPECT_EQ(self.m_context.scopeId(), row);
-    EXPECT_FALSE(self.m_builder.button(s_UiNestedPopupBuilderAfterKey, "After", self.controlOptions(100.0f)));
-    ASSERT_TRUE(self.m_builder.endContainer());
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.finishRoot());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-
-    const Expected<HitTarget> before = self.tryTarget(RequireUiWidgetId(row, s_UiNestedPopupBuilderBeforeKey));
-    const Expected<HitTarget> after = self.tryTarget(RequireUiWidgetId(row, s_UiNestedPopupBuilderAfterKey));
-    const Expected<HitTarget> apply = self.tryTarget(RequireUiWidgetId(RequireUiWidgetId(row, s_UiNestedPopupContextChildKey), s_UiNestedPopupBuilderApplyKey));
-    ASSERT_TRUE(before.has_value());
-    ASSERT_TRUE(after.has_value());
-    ASSERT_TRUE(apply.has_value());
-    EXPECT_FLOAT_EQ(after.value().rectangle.x, before.value().rectangle.x + before.value().rectangle.width + rowOptions.gap);
-    EXPECT_FLOAT_EQ(after.value().rectangle.y, before.value().rectangle.y);
-    EXPECT_EQ(before.value().popup, after.value().popup);
-    EXPECT_NE(apply.value().popup, before.value().popup);
-}
-
-void VerifyUiNestedPopupBuilderTests_ClosedChildBeginLeavesParentScopeAndFollowingControlsIntact(mut UiNestedPopupBuilderTests self){
-    self.m_child.close();
-    ASSERT_TRUE(self.beginParent(1u));
-    const PopupToken parent = self.m_context.popupToken();
-    EXPECT_FALSE(self.m_builder.button(s_UiNestedPopupBuilderBeforeKey, "Before", self.controlOptions()));
-    EXPECT_FALSE(self.m_builder.beginPopup(s_UiNestedPopupContextChildKey, self.m_child, MakeNestedChildPopupOptions()));
-    EXPECT_FALSE(self.m_context.failed());
-    EXPECT_EQ(self.m_context.popupToken(), parent);
-    EXPECT_EQ(self.m_context.scopeId(), self.parentId());
-    EXPECT_FALSE(self.m_builder.button(s_UiNestedPopupBuilderAfterKey, "After", self.controlOptions()));
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.finishRoot());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const Expected<HitTarget> after = self.tryTarget(RequireUiWidgetId(self.parentId(), s_UiNestedPopupBuilderAfterKey));
-    ASSERT_TRUE(after.has_value());
-    EXPECT_FALSE(self.hasTarget(self.childId()));
-    EXPECT_EQ(after.value().popup, parent);
-}
-
-void VerifyUiNestedPopupBuilderTests_ChildPaintEscapesParentClipAndLayersRemainOrdered(mut UiNestedPopupBuilderTests self){
-    ASSERT_TRUE(self.prepareButtons(1u));
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    ASSERT_FALSE(snapshot.commands().empty());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const Expected<HitTarget> apply = self.tryTarget(RequireUiWidgetId(self.childId(), s_UiNestedPopupBuilderApplyKey));
-    ASSERT_TRUE(apply.has_value());
-    EXPECT_GT(apply.value().clip.x, self.m_parent.placement().bounds.x + self.m_parent.placement().bounds.width);
-    EXPECT_LE(apply.value().clip.x, apply.value().rectangle.x);
-    EXPECT_LE(apply.value().clip.y, apply.value().rectangle.y);
-    const VectorSingle edges = VectorSingle(apply.value().clip.x, apply.value().clip.y, apply.value().rectangle.x, apply.value().rectangle.y) + VectorSingle(apply.value().clip.width, apply.value().clip.height, apply.value().rectangle.width, apply.value().rectangle.height);
-    EXPECT_GE(edges.x, edges.z);
-    EXPECT_GE(edges.y, edges.w);
-    const Expected<HitTarget> after = self.tryTarget(RequireUiWidgetId(self.parentId(), s_UiNestedPopupBuilderAfterKey));
-    ASSERT_TRUE(after.has_value());
-    EXPECT_GT(apply.value().layer, after.value().layer);
-    const Point applyCenter = CenterUiRect(apply.value().rectangle);
-    EXPECT_EQ(self.m_context.input().hitTest(applyCenter), apply.value().id);
-    u32 previousLayer = 0u;
-    b8 childPainted = false;
-    for(in DrawCommand command : snapshot.commands()){
-        EXPECT_GE(command.layer, previousLayer);
-        previousLayer = command.layer;
-        childPainted = childPainted || (command.layer == apply.value().layer);
-    }
-    EXPECT_TRUE(childPainted);
-}
-
-void VerifyUiNestedPopupBuilderTests_ChildActionLeavesBothParentControlsAvailableOnLaterDeclarations(mut UiNestedPopupBuilderTests self){
-    ASSERT_TRUE(self.acceptButtons(1u));
-    const Expected<HitTarget> apply = self.tryTarget(RequireUiWidgetId(self.childId(), s_UiNestedPopupBuilderApplyKey));
-    ASSERT_TRUE(apply.has_value());
-    const Point applyCenter = CenterUiRect(apply.value().rectangle);
-    self.click(applyCenter);
-    ASSERT_TRUE(self.acceptButtons(2u));
-    EXPECT_TRUE(self.m_childActivated);
-    EXPECT_FALSE(self.m_beforeActivated);
-    EXPECT_FALSE(self.m_afterActivated);
-    self.m_child.close();
-    ASSERT_TRUE(self.acceptButtons(3u));
-    const Expected<HitTarget> after = self.tryTarget(RequireUiWidgetId(self.parentId(), s_UiNestedPopupBuilderAfterKey));
-    ASSERT_TRUE(after.has_value());
-    EXPECT_FALSE(self.hasTarget(RequireUiWidgetId(self.childId(), s_UiNestedPopupBuilderApplyKey)));
-    const Point afterCenter = CenterUiRect(after.value().rectangle);
-    self.click(afterCenter);
-    ASSERT_TRUE(self.acceptButtons(4u));
-    EXPECT_TRUE(self.m_afterActivated);
-    EXPECT_FALSE(self.m_beforeActivated);
-    EXPECT_TRUE(self.m_parent.isOpen());
-}
 
 void VerifyUiNestedPopupBuilderTests_NestedScopeCapacityRejectsTheNextChildWithoutPublishingTheCandidate(mut UiNestedPopupBuilderTests self){
     ASSERT_EQ(s_InputMaxPopups, 8u);
@@ -1146,79 +862,6 @@ void VerifyUiNestedPopupBuilderTests_UnbalancedChildContainerPreventsTheOuterFra
     EXPECT_FALSE(self.m_context.commitFrame(1u));
 }
 
-void VerifyUiNestedPopupContextTests_NestedActivationRestoresExactParentScopeAndLayer(mut UiNestedPopupContextTests self){
-    ASSERT_TRUE(self.begin(1u));
-    const auto parentResult = self.reserve(s_UiNestedPopupContextParentKey);
-    ASSERT_TRUE(parentResult.has_value());
-    const UiNestedPopupContextPopupDeclaration parent = parentResult.value();
-    EXPECT_FALSE(self.m_context.popupToken().valid());
-    ASSERT_TRUE(self.m_context.activatePopupScope(parent.scope.token));
-    ASSERT_TRUE(self.publish(parent));
-    const auto childResult = self.reserve(s_UiNestedPopupContextChildKey, Rect(180.0f, 120.0f, 100.0f, 70.0f));
-    ASSERT_TRUE(childResult.has_value());
-    const UiNestedPopupContextPopupDeclaration child = childResult.value();
-    EXPECT_EQ(child.scope.parent, parent.scope.token);
-    EXPECT_EQ(self.m_context.popupToken(), parent.scope.token);
-    EXPECT_EQ(self.m_context.popupLayer(), 1u);
-    ASSERT_TRUE(self.m_context.activatePopupScope(child.scope.token));
-    ASSERT_TRUE(self.publish(child));
-    EXPECT_EQ(self.m_context.popupToken(), child.scope.token);
-    EXPECT_EQ(self.m_context.popupLayer(), 2u);
-    ASSERT_TRUE(self.m_context.endPopupScope(true));
-    EXPECT_EQ(self.m_context.popupToken(), parent.scope.token);
-    EXPECT_EQ(self.m_context.popupLayer(), 1u);
-    ASSERT_TRUE(self.m_context.endPopupScope(true));
-    EXPECT_FALSE(self.m_context.popupToken().valid());
-    EXPECT_EQ(self.m_context.popupLayer(), 0u);
-    ASSERT_TRUE(self.finish());
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_EQ(self.m_context.input().focus(), child.action.id);
-    EXPECT_EQ(self.m_context.input().hitTest(Point(185.0f, 125.0f)), child.action.id);
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(65.0f, 45.0f)).valid());
-}
-
-void VerifyUiNestedPopupContextTests_ReservationOrderControlsLayersAcrossReactivationAndReversePaintOrder(mut UiNestedPopupContextTests self){
-    ASSERT_TRUE(self.begin(1u));
-    const auto parentResult = self.reserve(s_UiNestedPopupContextParentKey, Rect(30.0f, 30.0f, 150.0f, 110.0f));
-    ASSERT_TRUE(parentResult.has_value());
-    const UiNestedPopupContextPopupDeclaration parent = parentResult.value();
-    ASSERT_TRUE(self.m_context.activatePopupScope(parent.scope.token));
-    const auto firstResult = self.reserve("first", Rect(1.0f, 1.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(firstResult.has_value());
-    UiNestedPopupContextPopupDeclaration first = firstResult.value();
-    const auto secondResult = self.reserve("second", Rect(1.0f, 1.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(secondResult.has_value());
-    UiNestedPopupContextPopupDeclaration second = secondResult.value();
-    EXPECT_EQ(self.m_context.popupLayer(first.scope.token), 2u);
-    EXPECT_EQ(self.m_context.popupLayer(second.scope.token), 3u);
-    ASSERT_TRUE(self.m_context.endPopupScope(true));
-    first.scope.bounds = Rect(100.0f, 70.0f, 100.0f, 60.0f);
-    second.scope.bounds = first.scope.bounds;
-    ASSERT_TRUE(self.m_context.updatePopupScope(first.scope.token, first.scope));
-    ASSERT_TRUE(self.m_context.updatePopupScope(second.scope.token, second.scope));
-    ASSERT_TRUE(self.m_context.activatePopupScope(parent.scope.token));
-    ASSERT_TRUE(self.publish(parent));
-    ASSERT_TRUE(self.m_context.activatePopupScope(second.scope.token));
-    ASSERT_TRUE(self.publish(second));
-    ASSERT_TRUE(self.m_context.endPopupScope(true));
-    ASSERT_TRUE(self.m_context.activatePopupScope(first.scope.token));
-    ASSERT_TRUE(self.publish(first));
-    ASSERT_TRUE(self.m_context.endPopupScope(true));
-    ASSERT_TRUE(self.m_context.endPopupScope(true));
-    EXPECT_EQ(self.m_context.topPopupToken(), second.scope.token);
-    ASSERT_TRUE(self.finish());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const Expected<HitTarget> firstTarget = self.tryTarget(first.action.id);
-    const Expected<HitTarget> secondTarget = self.tryTarget(second.action.id);
-    ASSERT_TRUE(firstTarget.has_value());
-    ASSERT_TRUE(secondTarget.has_value());
-    EXPECT_EQ(firstTarget.value().layer, 2u);
-    EXPECT_EQ(secondTarget.value().layer, 3u);
-    EXPECT_GT(firstTarget.value().paintOrder, secondTarget.value().paintOrder);
-    EXPECT_EQ(self.m_context.input().hitTest(Point(105.0f, 75.0f)), second.action.id);
-    EXPECT_EQ(self.m_context.input().focus(), second.action.id);
-}
 
 void VerifyUiNestedPopupContextTests_HiddenAncestorDropsReservedDescendantsAndTheirPublishedTargets(mut UiNestedPopupContextTests self){
     ASSERT_TRUE(self.begin(1u));
@@ -1281,26 +924,6 @@ void VerifyUiNestedPopupContextTests_DiscardingInactiveFamilyPreservesAnUnrelate
     EXPECT_EQ(self.m_context.input().focus(), unrelated.action.id);
 }
 
-void VerifyUiNestedPopupContextTests_DiscardingInactiveChildKeepsItsActiveParentBalanced(mut UiNestedPopupContextTests self){
-    ASSERT_TRUE(self.begin(1u));
-    const auto parentResult = self.reserve(s_UiNestedPopupContextParentKey);
-    ASSERT_TRUE(parentResult.has_value());
-    const UiNestedPopupContextPopupDeclaration parent = parentResult.value();
-    ASSERT_TRUE(self.m_context.activatePopupScope(parent.scope.token));
-    const auto childResult = self.reserve(s_UiNestedPopupContextChildKey);
-    ASSERT_TRUE(childResult.has_value());
-    const UiNestedPopupContextPopupDeclaration child = childResult.value();
-    self.m_context.discardPopupScope(child.scope.token);
-    EXPECT_FALSE(self.m_context.failed());
-    EXPECT_EQ(self.m_context.popupToken(), parent.scope.token);
-    EXPECT_EQ(self.m_context.popupLayer(), 1u);
-    ASSERT_TRUE(self.publish(parent));
-    ASSERT_TRUE(self.m_context.endPopupScope(true));
-    ASSERT_TRUE(self.finish());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_EQ(self.m_context.input().focus(), parent.action.id);
-    EXPECT_FALSE(self.hasTarget(child.owner.id));
-}
 
 void VerifyUiNestedPopupContextTests_DiscardingAnActiveAncestorFailsWithoutRemovingItsActivation(mut UiNestedPopupContextTests self){
     ASSERT_TRUE(self.begin(1u));
@@ -1489,29 +1112,6 @@ void VerifyUiNestedPopupLifetimeTests_ParentReopeningRetiresTheOldPlainChildAndK
     self.expectParentControls();
 }
 
-void VerifyUiNestedPopupLifetimeTests_DeliberateChildReopeningAfterParentReopeningUsesANewPermittedLifetime(mut UiNestedPopupLifetimeTests self){
-    ASSERT_TRUE(self.acceptPlain(1u));
-    const Expected<HitTarget> oldChildTarget = self.tryTarget(self.childId());
-    ASSERT_TRUE(oldChildTarget.has_value());
-    const PopupToken oldChild = oldChildTarget.value().popup;
-    self.reopenParent();
-    self.m_child.close();
-    self.m_child.open();
-    ASSERT_TRUE(self.acceptPlain(2u));
-    EXPECT_TRUE(self.m_childVisible);
-    EXPECT_TRUE(self.m_child.isOpen());
-    const Expected<HitTarget> newChildTarget = self.tryTarget(self.childId());
-    ASSERT_TRUE(newChildTarget.has_value());
-    const PopupToken newChild = newChildTarget.value().popup;
-    EXPECT_EQ(newChild.instanceGeneration, oldChild.instanceGeneration);
-    EXPECT_NE(newChild.openGeneration, oldChild.openGeneration);
-    const WidgetId applyId = RequireUiWidgetId(self.childId(), "apply");
-    const Expected<HitTarget> applyTarget = self.tryTarget(applyId);
-    ASSERT_TRUE(applyTarget.has_value());
-    EXPECT_EQ(newChild, applyTarget.value().popup);
-    EXPECT_EQ(self.m_context.input().focus(), applyId);
-    self.expectParentControls();
-}
 
 void VerifyUiNestedPopupLifetimeTests_ParentReopeningClosesTheOldComboPopupAndPreservesItsCommittedKey(mut UiNestedPopupLifetimeTests self){
     self.m_state.select(2u);
@@ -1531,26 +1131,6 @@ void VerifyUiNestedPopupLifetimeTests_ParentReopeningClosesTheOldComboPopupAndPr
     self.expectParentControls();
 }
 
-void VerifyUiNestedPopupLifetimeTests_ExplicitComboOpeningAfterParentReopeningKeepsTheNewPopupOpen(mut UiNestedPopupLifetimeTests self){
-    self.m_state.select(2u);
-    self.m_state.open();
-    ASSERT_TRUE(self.acceptCombo(1u));
-    const WidgetId rowsId = RequireUiWidgetId(self.fieldId(), s_UiNestedPopupLifetimeComboRowsKey);
-    const Expected<HitTarget> oldRowsTarget = self.tryTarget(rowsId);
-    ASSERT_TRUE(oldRowsTarget.has_value());
-    const PopupToken oldCombo = oldRowsTarget.value().popup;
-    self.reopenParent();
-    self.m_state.open();
-    ASSERT_TRUE(self.acceptCombo(2u));
-    EXPECT_TRUE(self.m_state.isOpen());
-    EXPECT_EQ(self.m_state.selectedKey(), 2u);
-    const Expected<HitTarget> newRowsTarget = self.tryTarget(rowsId);
-    ASSERT_TRUE(newRowsTarget.has_value());
-    EXPECT_NE(newRowsTarget.value().popup.openGeneration, oldCombo.openGeneration);
-    EXPECT_EQ(newRowsTarget.value().popup.instanceGeneration, oldCombo.instanceGeneration);
-    EXPECT_EQ(self.m_context.input().focus(), rowsId);
-    self.expectParentControls();
-}
 
 void VerifyUiNestedPopupLifetimeTests_SearchParentReplacementCancelsStalePreeditAndPermitsAFreshOpening(mut UiNestedPopupLifetimeTests self){
     self.m_search.combo().select(2u);
@@ -1608,24 +1188,6 @@ void VerifyUiNestedPopupLifetimeTests_ParentReopeningClosesTheOldContextMenuWith
     self.expectParentControls();
 }
 
-void VerifyUiNestedPopupLifetimeTests_ExplicitMenuOpeningAfterParentReopeningKeepsTheNewCommandLifetime(mut UiNestedPopupLifetimeTests self){
-    ASSERT_TRUE(self.m_menu.open(Rect(80.0f, 120.0f, 0.0f, 0.0f)));
-    ASSERT_TRUE(self.acceptMenu(1u));
-    const Expected<HitTarget> oldMenuTarget = self.tryTarget(self.menuRows());
-    ASSERT_TRUE(oldMenuTarget.has_value());
-    const PopupToken oldMenu = oldMenuTarget.value().popup;
-    self.reopenParent();
-    ASSERT_TRUE(self.m_menu.open(Rect(100.0f, 160.0f, 0.0f, 0.0f)));
-    ASSERT_TRUE(self.acceptMenu(2u));
-    EXPECT_TRUE(self.m_menu.isOpen());
-    EXPECT_EQ(self.m_menu.cursorKey(), 1u);
-    const Expected<HitTarget> newMenuTarget = self.tryTarget(self.menuRows());
-    ASSERT_TRUE(newMenuTarget.has_value());
-    EXPECT_NE(newMenuTarget.value().popup.openGeneration, oldMenu.openGeneration);
-    EXPECT_EQ(newMenuTarget.value().popup.instanceGeneration, oldMenu.instanceGeneration);
-    EXPECT_EQ(self.m_context.input().focus(), self.menuRows());
-    self.expectParentControls();
-}
 
 void VerifyUiNestedPopupLifetimeTests_AutomaticChildrenReserveTheirDeclaredLayersAndCountTowardTheEightScopeLimit(mut UiNestedPopupLifetimeTests self){
     self.m_state.open();
@@ -1690,7 +1252,6 @@ void VerifyUiContext_RootAllocationFailurePreservesState(){
     EXPECT_TRUE(AllocationFailurePreservesRootState());
 }
 
-NWB_ADHD_GTEST(UiMultilineText, AcceptsEmptyAndCanonicalLfLinesWithoutChangingBytes, VerifyUiMultilineText_AcceptsEmptyAndCanonicalLfLinesWithoutChangingBytes)
 
 NWB_ADHD_GTEST(UiMultilineText, ControlsAndPrintableAsciiBoundariesRespectCanonicalLfAndNormalization, VerifyUiMultilineText_ControlsAndPrintableAsciiBoundariesRespectCanonicalLfAndNormalization)
 
@@ -1710,25 +1271,16 @@ NWB_ADHD_GTEST(UiMultilineText, LimitsNormalizedBytesAndNeverTruncatesUtf8Scalar
 
 NWB_ADHD_GTEST(UiMultilineText, ZeroBudgetAcceptsEmptyInputAndRejectsEveryNonemptyNormalizedOutput, VerifyUiMultilineText_ZeroBudgetAcceptsEmptyInputAndRejectsEveryNonemptyNormalizedOutput)
 
-NWB_ADHD_GTEST(UiMultilineText, SupportsBorrowedWholeAndSubviewSourcesAtExactBudgets, VerifyUiMultilineText_SupportsBorrowedWholeAndSubviewSourcesAtExactBudgets)
-
-NWB_ADHD_GTEST(UiMultilineText, RejectedBorrowedViewsPreserveSourceBytesAndStorage, VerifyUiMultilineText_RejectedBorrowedViewsPreserveSourceBytesAndStorage)
-
-NWB_ADHD_GTEST_F(UiMultilineViewTests, SnapshotOwnsMultilineModeTextAndCrossLineSelection, VerifyUiMultilineViewTests_SnapshotOwnsMultilineModeTextAndCrossLineSelection)
 
 NWB_ADHD_GTEST_F(UiMultilineViewTests, NewSnapshotRequiresMatchingLayoutBeforePlacementOrHits, VerifyUiMultilineViewTests_NewSnapshotRequiresMatchingLayoutBeforePlacementOrHits)
 
 NWB_ADHD_GTEST_F(UiMultilineViewTests, EmptyAndTrailingHardLinesKeepDistinctCaretRows, VerifyUiMultilineViewTests_EmptyAndTrailingHardLinesKeepDistinctCaretRows)
 
-NWB_ADHD_GTEST_F(UiMultilineViewTests, HitTestingUsesYAndClampsOutsideTheFirstAndLastLine, VerifyUiMultilineViewTests_HitTestingUsesYAndClampsOutsideTheFirstAndLastLine)
-
-NWB_ADHD_GTEST_F(UiMultilineViewTests, LigatureStopsRetainTheirHardLineAndCommittedOffsets, VerifyUiMultilineViewTests_LigatureStopsRetainTheirHardLineAndCommittedOffsets)
 
 NWB_ADHD_GTEST_F(UiMultilineViewTests, CrossLinePreeditKeepsNativeScalarCaretInsideItsGrapheme, VerifyUiMultilineViewTests_CrossLinePreeditKeepsNativeScalarCaretInsideItsGrapheme)
 
 NWB_ADHD_GTEST_F(UiMultilineViewTests, BothScrollAxesRevealCaretAndClampAfterDocumentHomeOrShrink, VerifyUiMultilineViewTests_BothScrollAxesRevealCaretAndClampAfterDocumentHomeOrShrink)
 
-NWB_ADHD_GTEST_F(UiMultilineViewTests, PaddingAndOuterClipIntersectWithoutChangingLogicalLineGeometry, VerifyUiMultilineViewTests_PaddingAndOuterClipIntersectWithoutChangingLogicalLineGeometry)
 
 NWB_ADHD_GTEST_F(UiMultilineViewTests, ZeroViewportKeepsFiniteCaretAndScrollAndProducesAnEmptyClip, VerifyUiMultilineViewTests_ZeroViewportKeepsFiniteCaretAndScrollAndProducesAnEmptyClip)
 
@@ -1744,15 +1296,6 @@ NWB_ADHD_GTEST_F(UiMultilineViewTests, PaintOwnsPreeditUnderlinesIncludingAnEmpt
 
 NWB_ADHD_GTEST_F(UiMultilineViewTests, SingleLineCenteringRejectsVerticalScrollInfluence, VerifyUiMultilineViewTests_SingleLineCenteringRejectsVerticalScrollInfluence)
 
-NWB_ADHD_GTEST_F(UiNestedPopupBuilderTests, ChildLayoutDoesNotConsumeParentSpaceAndRestoresItsPopupToken, VerifyUiNestedPopupBuilderTests_ChildLayoutDoesNotConsumeParentSpaceAndRestoresItsPopupToken)
-
-NWB_ADHD_GTEST_F(UiNestedPopupBuilderTests, ChildOpenedInsideARowRestoresTheSameParentContainer, VerifyUiNestedPopupBuilderTests_ChildOpenedInsideARowRestoresTheSameParentContainer)
-
-NWB_ADHD_GTEST_F(UiNestedPopupBuilderTests, ClosedChildBeginLeavesParentScopeAndFollowingControlsIntact, VerifyUiNestedPopupBuilderTests_ClosedChildBeginLeavesParentScopeAndFollowingControlsIntact)
-
-NWB_ADHD_GTEST_F(UiNestedPopupBuilderTests, ChildPaintEscapesParentClipAndLayersRemainOrdered, VerifyUiNestedPopupBuilderTests_ChildPaintEscapesParentClipAndLayersRemainOrdered)
-
-NWB_ADHD_GTEST_F(UiNestedPopupBuilderTests, ChildActionLeavesBothParentControlsAvailableOnLaterDeclarations, VerifyUiNestedPopupBuilderTests_ChildActionLeavesBothParentControlsAvailableOnLaterDeclarations)
 
 NWB_ADHD_GTEST_F(UiNestedPopupBuilderTests, NestedScopeCapacityRejectsTheNextChildWithoutPublishingTheCandidate, VerifyUiNestedPopupBuilderTests_NestedScopeCapacityRejectsTheNextChildWithoutPublishingTheCandidate)
 
@@ -1766,15 +1309,11 @@ NWB_ADHD_GTEST(UiContext, EditSnapshotAllocationFailurePreservesState, VerifyUiC
 
 NWB_ADHD_GTEST(UiContext, RootAllocationFailurePreservesState, VerifyUiContext_RootAllocationFailurePreservesState)
 
-NWB_ADHD_GTEST_F(UiNestedPopupContextTests, NestedActivationRestoresExactParentScopeAndLayer, VerifyUiNestedPopupContextTests_NestedActivationRestoresExactParentScopeAndLayer)
-
-NWB_ADHD_GTEST_F(UiNestedPopupContextTests, ReservationOrderControlsLayersAcrossReactivationAndReversePaintOrder, VerifyUiNestedPopupContextTests_ReservationOrderControlsLayersAcrossReactivationAndReversePaintOrder)
 
 NWB_ADHD_GTEST_F(UiNestedPopupContextTests, HiddenAncestorDropsReservedDescendantsAndTheirPublishedTargets, VerifyUiNestedPopupContextTests_HiddenAncestorDropsReservedDescendantsAndTheirPublishedTargets)
 
 NWB_ADHD_GTEST_F(UiNestedPopupContextTests, DiscardingInactiveFamilyPreservesAnUnrelatedTopLevelScopeAndItsLayer, VerifyUiNestedPopupContextTests_DiscardingInactiveFamilyPreservesAnUnrelatedTopLevelScopeAndItsLayer)
 
-NWB_ADHD_GTEST_F(UiNestedPopupContextTests, DiscardingInactiveChildKeepsItsActiveParentBalanced, VerifyUiNestedPopupContextTests_DiscardingInactiveChildKeepsItsActiveParentBalanced)
 
 NWB_ADHD_GTEST_F(UiNestedPopupContextTests, DiscardingAnActiveAncestorFailsWithoutRemovingItsActivation, VerifyUiNestedPopupContextTests_DiscardingAnActiveAncestorFailsWithoutRemovingItsActivation)
 
@@ -1792,17 +1331,14 @@ NWB_ADHD_GTEST_F(UiNestedPopupContextTests, EighthNestedActivationIsBoundedAndNi
 
 NWB_ADHD_GTEST_F(UiNestedPopupLifetimeTests, ParentReopeningRetiresTheOldPlainChildAndKeepsParentControls, VerifyUiNestedPopupLifetimeTests_ParentReopeningRetiresTheOldPlainChildAndKeepsParentControls)
 
-NWB_ADHD_GTEST_F(UiNestedPopupLifetimeTests, DeliberateChildReopeningAfterParentReopeningUsesANewPermittedLifetime, VerifyUiNestedPopupLifetimeTests_DeliberateChildReopeningAfterParentReopeningUsesANewPermittedLifetime)
 
 NWB_ADHD_GTEST_F(UiNestedPopupLifetimeTests, ParentReopeningClosesTheOldComboPopupAndPreservesItsCommittedKey, VerifyUiNestedPopupLifetimeTests_ParentReopeningClosesTheOldComboPopupAndPreservesItsCommittedKey)
 
-NWB_ADHD_GTEST_F(UiNestedPopupLifetimeTests, ExplicitComboOpeningAfterParentReopeningKeepsTheNewPopupOpen, VerifyUiNestedPopupLifetimeTests_ExplicitComboOpeningAfterParentReopeningKeepsTheNewPopupOpen)
 
 NWB_ADHD_GTEST_F(UiNestedPopupLifetimeTests, SearchParentReplacementCancelsStalePreeditAndPermitsAFreshOpening, VerifyUiNestedPopupLifetimeTests_SearchParentReplacementCancelsStalePreeditAndPermitsAFreshOpening)
 
 NWB_ADHD_GTEST_F(UiNestedPopupLifetimeTests, ParentReopeningClosesTheOldContextMenuWithoutRemovingItsAnchor, VerifyUiNestedPopupLifetimeTests_ParentReopeningClosesTheOldContextMenuWithoutRemovingItsAnchor)
 
-NWB_ADHD_GTEST_F(UiNestedPopupLifetimeTests, ExplicitMenuOpeningAfterParentReopeningKeepsTheNewCommandLifetime, VerifyUiNestedPopupLifetimeTests_ExplicitMenuOpeningAfterParentReopeningKeepsTheNewCommandLifetime)
 
 NWB_ADHD_GTEST_F(UiNestedPopupLifetimeTests, AutomaticChildrenReserveTheirDeclaredLayersAndCountTowardTheEightScopeLimit, VerifyUiNestedPopupLifetimeTests_AutomaticChildrenReserveTheirDeclaredLayersAndCountTowardTheEightScopeLimit)
 

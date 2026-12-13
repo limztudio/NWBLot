@@ -100,25 +100,6 @@ class ArenaEdgeRoot{
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-usize AliasContainerStorage(){
-    auto values = Values<i32>(3u);
-    values[0u] = 7;
-    values[2u] = 11;
-    return values.size() + cast<usize>(values[0u]) + cast<usize>(values[2u]);
-}
-
-usize FindCompact(in CompactString value){
-    return value.find("needle");
-}
-
-u8 FirstCompact(in CompactString value){
-    return value.front();
-}
-
-u8 LastCompact(in CompactString value){
-    return value.back();
-}
-
 f32 LerpWithCounter(mut i32 counter){
     return Lerp(counter++, 11.0f, 0.5f);
 }
@@ -143,13 +124,6 @@ f32 CallShadowedVectorMax(){
     VectorSingle a = VectorSingle(3.0f, 3.0f, 3.0f, 3.0f);
     VectorSingle b = VectorSingle(7.0f, 7.0f, 7.0f, 7.0f);
     VectorSingle result = Max(a, b);
-    return result.x;
-}
-
-f32 CallBuiltinVectorMin(){
-    VectorSingle a = VectorSingle(3.0f, 3.0f, 3.0f, 3.0f);
-    VectorSingle b = VectorSingle(7.0f, 7.0f, 7.0f, 7.0f);
-    VectorSingle result = Min(a, b);
     return result.x;
 }
 
@@ -188,18 +162,8 @@ i32 CallShadowedEntityConstant(in i32 s_InvalidEntityId){
     return s_InvalidEntityId;
 }
 
-EntityID ReadBuiltinEntityConstant(){
-    return s_InvalidEntityId;
-}
-
 T LerpTemporary<T>(){
     return Lerp(T(), T(), T());
-}
-
-usize TrimLocalCompact(){
-    CompactString text = CompactString("  payload  ");
-    StringView view = TrimView(text);
-    return view.size();
 }
 
 String StepAndMakeLongString(mut i32 recvCounter){

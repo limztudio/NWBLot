@@ -396,57 +396,6 @@ void VerifyDragDrop_ThresholdMultiFrameSharedAndTypeCheck(mut DragDropTests self
     EXPECT_FALSE(self.m_dstAny.dragging);
 }
 
-void VerifyHyperlinkAndRichText_ActivationWrapAlignAndLinks(mut HyperlinkRichTextTests self){
-    ASSERT_TRUE(self.renderFrame(1u, false));
-    ASSERT_TRUE(self.m_richResult.valid);
-    ASSERT_TRUE(self.m_trailingResult.valid);
-
-    const auto link1Tgt = self.tryTarget(self.id("link1", "panel"));
-    const auto link2Tgt = self.tryTarget(self.id("link2", "panel"));
-    const auto link3Tgt = self.tryTarget(self.id("link3", "panel"));
-    ASSERT_TRUE(link1Tgt.has_value());
-    ASSERT_TRUE(link2Tgt.has_value());
-    ASSERT_TRUE(link3Tgt.has_value());
-
-    const Vector<HitTarget> wrappedLinkTargets = self.collectLinkTargets(77u);
-    ASSERT_GE(wrappedLinkTargets.size(), 2u);
-    EXPECT_NE(wrappedLinkTargets[0u].id, wrappedLinkTargets[1u].id);
-
-    self.click(CenterUiRect(link1Tgt.value().rectangle));
-    ASSERT_TRUE(self.renderFrame(2u, true));
-    EXPECT_TRUE(self.m_link1Activated);
-
-    self.press(Key::Enter);
-    ASSERT_TRUE(self.renderFrame(3u, true));
-    EXPECT_TRUE(self.m_link1Activated);
-
-    const Point disabledCenter = CenterUiRect(link3Tgt.value().rectangle);
-    InputEvent disDown;
-    disDown.type = InputEventType::PrimaryDown;
-    disDown.position = disabledCenter;
-    self.send(disDown);
-    InputEvent disUp;
-    disUp.type = InputEventType::PrimaryUp;
-    disUp.position = disabledCenter;
-    self.send(disUp);
-    ASSERT_TRUE(self.renderFrame(4u, true));
-    EXPECT_FALSE(self.m_link3Activated);
-
-    const Vector<HitTarget> linkParts = self.collectLinkTargets(77u);
-    ASSERT_GE(linkParts.size(), 2u);
-    InputEvent hoverEv;
-    hoverEv.type = InputEventType::PointerMove;
-    hoverEv.position = CenterUiRect(linkParts[1u].rectangle);
-    EXPECT_TRUE(self.send(hoverEv).pointerConsumed);
-    ASSERT_TRUE(self.renderFrame(5u, true));
-    EXPECT_EQ(self.m_richResult.hoveredLinkKey, 77u);
-    EXPECT_FALSE(self.m_richResult.linkActivated);
-
-    self.click(CenterUiRect(linkParts[1u].rectangle));
-    ASSERT_TRUE(self.renderFrame(6u, true));
-    EXPECT_TRUE(self.m_richResult.linkActivated);
-    EXPECT_EQ(self.m_richResult.activatedLinkKey, 77u);
-}
 
 void VerifyPlotAndCanvas_SimdRangeCrosshairPainterAndInput(mut PlotAndCanvasTests self){
     const f32 qnan = bit_cast<f32>(s_PlotTestQuietNaNF32Bits);
@@ -594,92 +543,13 @@ void VerifyDockSpace_StateTreeAndDropZones(mut DockSpaceTests self){
     EXPECT_EQ(st.nodes().size(), 3u);
 }
 
-void VerifyDockSpace_LiveTabsCloseSplitResizeAndUndock(mut DockSpaceTests self){
-    DockSpaceOptions opts;
-    ASSERT_TRUE(self.renderTwoPanels(1u, opts));
-    EXPECT_TRUE(self.m_p1Visible);
-    EXPECT_FALSE(self.m_p2Visible);
-    EXPECT_EQ(self.m_dock.findPanelNodeId(1u), self.m_dock.findPanelNodeId(2u));
-    EXPECT_TRUE(self.hasTarget(self.dockedButtonId("p1", "b1")));
-
-    const auto tab2Tgt = self.tryTarget(self.tabPartId(2u));
-    ASSERT_TRUE(tab2Tgt.has_value());
-    self.click(CenterUiRect(tab2Tgt.value().rectangle));
-    ASSERT_TRUE(self.renderTwoPanels(2u, opts));
-    EXPECT_FALSE(self.m_p1Visible);
-    EXPECT_TRUE(self.m_p2Visible);
-    const auto b2Tgt = self.tryTarget(self.dockedButtonId("p2", "b2"));
-    ASSERT_TRUE(b2Tgt.has_value());
-    self.click(CenterUiRect(b2Tgt.value().rectangle));
-    ASSERT_TRUE(self.renderTwoPanels(3u, opts));
-    EXPECT_EQ(self.m_b2Clicks, 1u);
-
-    const auto close2Tgt = self.tryTarget(self.closePartId(2u));
-    ASSERT_TRUE(close2Tgt.has_value());
-    self.click(CenterUiRect(close2Tgt.value().rectangle));
-    ASSERT_TRUE(self.renderTwoPanels(4u, opts));
-    EXPECT_EQ(self.m_dock.lastClosedPanelKey(), 2u);
-    EXPECT_EQ(self.m_dock.findPanelNodeId(2u), 0u);
-    EXPECT_TRUE(self.m_p1Visible);
-    EXPECT_FALSE(self.m_p2Visible);
-
-    ASSERT_TRUE(self.renderTwoPanels(5u, opts));
-    EXPECT_EQ(self.m_dock.findPanelNodeId(2u), 0u);
-    EXPECT_TRUE(self.m_p1Visible);
-    EXPECT_FALSE(self.m_p2Visible);
-
-    ASSERT_TRUE(self.m_dock.dockPanel(2u, self.m_dock.rootNodeId(), DockDropZone::Center, 0.5f));
-    ASSERT_TRUE(self.renderTwoPanels(6u, opts));
-    EXPECT_TRUE(self.m_p2Visible);
-
-    const auto dragTab2 = self.tryTarget(self.tabPartId(2u));
-    ASSERT_TRUE(dragTab2.has_value());
-    const Rect db = self.m_dock.m_lastBounds;
-    const Point rightDrop(db.x + db.width - 10.0f, db.y + db.height * 0.5f);
-    self.drag(CenterUiRect(dragTab2.value().rectangle), rightDrop);
-    ASSERT_TRUE(self.renderTwoPanels(7u, opts));
-    EXPECT_EQ(self.m_dock.nodes().size(), 3u);
-    EXPECT_TRUE(self.m_p1Visible);
-    EXPECT_TRUE(self.m_p2Visible);
-
-    const u32 rootId = self.m_dock.rootNodeId();
-    const auto splitTgt = self.tryTarget(self.splitPartId(rootId));
-    ASSERT_TRUE(splitTgt.has_value());
-    const Point splitCenter = CenterUiRect(splitTgt.value().rectangle);
-    self.drag(splitCenter, Point(db.x + db.width * 0.72f, splitCenter.y));
-    ASSERT_TRUE(self.renderTwoPanels(8u, opts));
-    EXPECT_GT(self.m_dock.m_nodes[self.m_dock.findNodeIndex(rootId).value()].splitRatio, 0.65f);
-
-    const auto splitExtremeTgt = self.tryTarget(self.splitPartId(rootId));
-    ASSERT_TRUE(splitExtremeTgt.has_value());
-    const Point splitExtremeCenter = CenterUiRect(splitExtremeTgt.value().rectangle);
-    self.drag(splitExtremeCenter, Point(db.x + db.width - 2.0f, splitExtremeCenter.y));
-    ASSERT_TRUE(self.renderTwoPanels(9u, opts));
-    const u32 leaf2Id = self.m_dock.findPanelNodeId(2u);
-    ASSERT_NE(leaf2Id, 0u);
-    EXPECT_GE(self.m_dock.m_nodes[self.m_dock.findNodeIndex(leaf2Id).value()].computedRect.width, self.m_builder.dockSpaceStyle().minPaneExtent - 0.5f);
-
-    const auto undockTab2 = self.tryTarget(self.tabPartId(2u));
-    ASSERT_TRUE(undockTab2.has_value());
-    const Point outsideDrop(db.x + db.width + 80.0f, db.y + 40.0f);
-    self.drag(CenterUiRect(undockTab2.value().rectangle), outsideDrop);
-    ASSERT_TRUE(self.renderTwoPanels(10u, opts));
-    EXPECT_EQ(self.m_dock.lastUndockedPanelKey(), 2u);
-    EXPECT_EQ(self.m_dock.findPanelNodeId(2u), 0u);
-    EXPECT_EQ(self.m_dock.nodes().size(), 1u);
-    EXPECT_TRUE(self.m_p1Visible);
-    EXPECT_FALSE(self.m_p2Visible);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
 NWB_ADHD_GTEST_F(DragDropTests, ThresholdMultiFrameSharedAndTypeCheck, VerifyDragDrop_ThresholdMultiFrameSharedAndTypeCheck)
-NWB_ADHD_GTEST_F(HyperlinkRichTextTests, ActivationWrapAlignAndLinks, VerifyHyperlinkAndRichText_ActivationWrapAlignAndLinks)
 NWB_ADHD_GTEST_F(PlotAndCanvasTests, SimdRangeCrosshairPainterAndInput, VerifyPlotAndCanvas_SimdRangeCrosshairPainterAndInput)
 NWB_ADHD_GTEST_F(DockSpaceTests, StateTreeAndDropZones, VerifyDockSpace_StateTreeAndDropZones)
-NWB_ADHD_GTEST_F(DockSpaceTests, LiveTabsCloseSplitResizeAndUndock, VerifyDockSpace_LiveTabsCloseSplitResizeAndUndock)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

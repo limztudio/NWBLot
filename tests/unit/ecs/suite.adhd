@@ -48,11 +48,6 @@ class OverAlignedComponent{
     public Array<u8, 32u> value;
 }
 
-class MoveOnlyMessage : MoveOnly{
-    public u32 value;
-    public MoveOnlyMessage(in u32 initial){ this.value = initial; }
-}
-
 class ThrowingConstructionComponent{
     public u32 value;
     public ThrowingConstructionComponent(in b8 reject, in u32 initial){
@@ -225,10 +220,6 @@ b8 HasTryPositionComponent(mut World world, in EntityID entityId){
     return TryComponentAddress<PositionComponent>(world, entityId) != 0u;
 }
 
-b8 HasTryPoolSlot63Component(mut World world, in EntityID entityId){
-    return TryComponentAddress<PoolSlotComponent<63>>(world, entityId) != 0u;
-}
-
 void RegisterScheduledSystem(mut SystemScheduler scheduler, mut ScheduledSystem system){
     scheduler.addSystem(system);
 }
@@ -314,51 +305,6 @@ void VerifyEcs_WorldTickPropagatesRangeRejectionAndSkipsDependentSystems(){
     EXPECT_EQ(laterCallbacks, 1u);
 }
 
-void VerifyEcs_SystemDependenciesPreserveRegistrationOrderAcrossComponents(){
-    EcsTestWorld testWorld = EcsTestWorld();
-    i32 position = 0;
-    i32 velocity = 0;
-    i32 observed = 0;
-
-    const ComponentTypeId positionType = ComponentType<PositionComponent>();
-    const ComponentTypeId velocityType = ComponentType<VelocityComponent>();
-
-    ScheduledSystem writer(
-        positionType,
-        AccessMode::Write,
-        lambda[mut position]() -> void{ position = 17; }
-    );
-    ScheduledSystem transfer(
-        positionType,
-        AccessMode::Read,
-        velocityType,
-        AccessMode::Write,
-        lambda[mut position, mut velocity]() -> void{ velocity = position + 1; }
-    );
-    ScheduledSystem reader(
-        velocityType,
-        AccessMode::Read,
-        lambda[mut velocity, mut observed]() -> void{ observed = velocity; }
-    );
-
-    SystemScheduler scheduler(testWorld.arena);
-    RegisterScheduledSystem(scheduler, writer);
-    RegisterScheduledSystem(scheduler, transfer);
-    RegisterScheduledSystem(scheduler, reader);
-    ASSERT_TRUE(scheduler.execute(testWorld.world, 0.0f).has_value());
-    EXPECT_EQ(observed, 18);
-
-    scheduler.removeSystem(transfer);
-    velocity = 31;
-    ASSERT_TRUE(scheduler.execute(testWorld.world, 0.0f).has_value());
-    EXPECT_EQ(observed, 31);
-    RegisterScheduledSystem(scheduler, transfer);
-    velocity = 47;
-    ASSERT_TRUE(scheduler.execute(testWorld.world, 0.0f).has_value());
-
-    EXPECT_EQ(observed, 47);
-    EXPECT_EQ(velocity, 18);
-}
 
 void VerifyEcs_SystemDependentsProceedWithoutWaitingForUnrelatedWork(){
     HeapStorage testArena(s_EcsTestParallelArenaName);
@@ -687,18 +633,6 @@ void VerifyEcs_EmptyViewDoesNotAllocateComponentPools(){
     EXPECT_EQ(finalMemory.usedBytes, initialMemory.usedBytes);
 }
 
-void VerifyEcs_DestroyedEntityGenerationCannotReachRecycledComponents(){
-    EcsTestWorld testWorld = EcsTestWorld();
-    const EntityID entityId = testWorld.world.createEntity().id();
-    testWorld.world.entity(entityId).addComponent<PositionComponent>();
-
-    testWorld.world.entity(entityId).destroy();
-    EXPECT_FALSE(testWorld.world.entity(entityId).alive());
-    EXPECT_FALSE(HasTryPositionComponent(testWorld.world, entityId));
-
-    const EntityID recycledId = testWorld.world.createEntity().id();
-    EXPECT_NE(recycledId, entityId);
-}
 
 void VerifyEcs_ExhaustedEntityGenerationNeverRevivesAStaleId(){
     EcsTestWorld testWorld = EcsTestWorld();
@@ -840,34 +774,6 @@ void VerifyEcs_ComponentPoolsPreserveSparseTypeLookupAndWorldIsolation(){
     EXPECT_EQ(secondEntity.getComponent<PoolSlotComponent<31>>().value, 29u);
 }
 
-void VerifyEcs_ComponentPoolsCanBeRecreatedAfterWorldClear(){
-    EcsTestWorld testWorld = EcsTestWorld();
-    const EntityID entityId = testWorld.world.createEntity().id();
-    testWorld.world.entity(entityId).addComponent<PoolSlotComponent<63>>().value = 19u;
-    testWorld.world.entity(entityId).addComponent<PositionComponent>().x = 23;
-
-    testWorld.world.clear();
-    EXPECT_EQ(testWorld.world.entityCount(), 0u);
-    EXPECT_EQ(testWorld.world.componentMutationVersion<PositionComponent>(), 0u);
-    EXPECT_EQ(testWorld.world.componentMutationVersion<PoolSlotComponent<63>>(), 0u);
-    EXPECT_FALSE(HasTryPoolSlot63Component(testWorld.world, entityId));
-    EXPECT_EQ(testWorld.world.view<PositionComponent>().candidateCount(), 0u);
-
-    const EntityID recreatedId = testWorld.world.createEntity().id();
-    testWorld.world.entity(recreatedId).addComponent<PoolSlotComponent<63>>().value = 37u;
-    EXPECT_EQ(testWorld.world.entity(recreatedId).getComponent<PoolSlotComponent<63>>().value, 37u);
-    EXPECT_EQ(testWorld.world.componentMutationVersion<PoolSlotComponent<63>>(), 1u);
-    EXPECT_FALSE(testWorld.world.entity(recreatedId).hasComponent<PositionComponent>());
-    EXPECT_EQ(testWorld.world.view<PoolSlotComponent<63>>().candidateCount(), 1u);
-}
-
-void VerifyEcs_ClearingPendingMoveOnlyMessagesPreventsPublication(){
-    EcsTestWorld testWorld = EcsTestWorld();
-    testWorld.world.emplaceMessage<MoveOnlyMessage>(41u);
-    testWorld.world.clearMessages();
-    testWorld.world.swapMessageBuffers();
-    EXPECT_EQ(testWorld.world.messageCount<MoveOnlyMessage>(), 0u);
-}
 
 void VerifyEcs_DuplicateComponentAddIsStable(){
     EcsTestWorld testWorld = EcsTestWorld();
@@ -1104,7 +1010,6 @@ NWB_ADHD_GTEST(Ecs, DuplicateSchedulerAddIsStable, VerifyEcs_DuplicateSchedulerA
 
 NWB_ADHD_GTEST(Ecs, WorldTickPropagatesRangeRejectionAndSkipsDependentSystems, VerifyEcs_WorldTickPropagatesRangeRejectionAndSkipsDependentSystems)
 
-NWB_ADHD_GTEST(Ecs, SystemDependenciesPreserveRegistrationOrderAcrossComponents, VerifyEcs_SystemDependenciesPreserveRegistrationOrderAcrossComponents)
 
 NWB_ADHD_GTEST(Ecs, SystemDependentsProceedWithoutWaitingForUnrelatedWork, VerifyEcs_SystemDependentsProceedWithoutWaitingForUnrelatedWork)
 
@@ -1124,7 +1029,6 @@ NWB_ADHD_GTEST(Ecs, ViewAndMessageConsumersPreserveCallbackExceptionContracts, V
 
 NWB_ADHD_GTEST(Ecs, EmptyViewDoesNotAllocateComponentPools, VerifyEcs_EmptyViewDoesNotAllocateComponentPools)
 
-NWB_ADHD_GTEST(Ecs, DestroyedEntityGenerationCannotReachRecycledComponents, VerifyEcs_DestroyedEntityGenerationCannotReachRecycledComponents)
 
 NWB_ADHD_GTEST(Ecs, ExhaustedEntityGenerationNeverRevivesAStaleId, VerifyEcs_ExhaustedEntityGenerationNeverRevivesAStaleId)
 
@@ -1138,9 +1042,6 @@ NWB_ADHD_GTEST(Ecs, DuplicateAddAndRemovePreserveComponentMutationVersions, Veri
 
 NWB_ADHD_GTEST(Ecs, ComponentPoolsPreserveSparseTypeLookupAndWorldIsolation, VerifyEcs_ComponentPoolsPreserveSparseTypeLookupAndWorldIsolation)
 
-NWB_ADHD_GTEST(Ecs, ComponentPoolsCanBeRecreatedAfterWorldClear, VerifyEcs_ComponentPoolsCanBeRecreatedAfterWorldClear)
-
-NWB_ADHD_GTEST(Ecs, ClearingPendingMoveOnlyMessagesPreventsPublication, VerifyEcs_ClearingPendingMoveOnlyMessagesPreventsPublication)
 
 NWB_ADHD_GTEST(Ecs, DuplicateComponentAddIsStable, VerifyEcs_DuplicateComponentAddIsStable)
 

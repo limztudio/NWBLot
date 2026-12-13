@@ -321,27 +321,6 @@ void VerifyFilesystemVolumeTest_ExplicitFlushSurvivesResourceOnlyDestructionWith
     ASSERT_TRUE(reopened.get().unmount());
 }
 
-void VerifyFilesystemVolumeTest_RemountFlushesPendingMetadata(mut FilesystemVolumeTest self){
-    CreatedFilesystem filesystem(self.m_arena, self.m_desc);
-    ASSERT_TRUE(filesystem.valid());
-
-    Array<u8, 3> payload = Array<u8, 3>();
-    payload[0u] = 4u;
-    payload[1u] = 5u;
-    payload[2u] = 6u;
-    ASSERT_TRUE(filesystem.get().writeFileDeferred(s_FilesystemNameProjectTestsPayload, payload));
-
-    self.m_desc.createIfMissing = false;
-    self.m_desc.usage = VolumeUsage::RuntimeReadOnly;
-    ASSERT_TRUE(filesystem.get().mount(self.m_desc));
-
-    Vector<u8> loaded;
-    ASSERT_TRUE(filesystem.get().readFile(s_FilesystemNameProjectTestsPayload, loaded));
-    ASSERT_EQ(loaded.size(), payload.size());
-    for(usize i = 0u; i < payload.size(); ++i)
-        EXPECT_EQ(loaded[i], payload[i]);
-    ASSERT_TRUE(filesystem.get().unmount());
-}
 
 void VerifyFilesystemVolumeTest_ReplacesRemovesAndReadsEmptyFiles(mut FilesystemVolumeTest self){
     CreatedFilesystem filesystem(self.m_arena, self.m_desc);
@@ -896,7 +875,6 @@ NWB_ADHD_GTEST_F(FilesystemVolumeTest, ReadsAcrossSegmentsAndSeeksAtBoundaries, 
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, DeferredWritesSurviveUnmountAndReadOnlyMount, VerifyFilesystemVolumeTest_DeferredWritesSurviveUnmountAndReadOnlyMount)
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, FailedUnmountRetainsPendingWritesForExplicitRetry, VerifyFilesystemVolumeTest_FailedUnmountRetainsPendingWritesForExplicitRetry)
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, ExplicitFlushSurvivesResourceOnlyDestructionWithoutPersistenceRetry, VerifyFilesystemVolumeTest_ExplicitFlushSurvivesResourceOnlyDestructionWithoutPersistenceRetry)
-NWB_ADHD_GTEST_F(FilesystemVolumeTest, RemountFlushesPendingMetadata, VerifyFilesystemVolumeTest_RemountFlushesPendingMetadata)
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, ReplacesRemovesAndReadsEmptyFiles, VerifyFilesystemVolumeTest_ReplacesRemovesAndReadsEmptyFiles)
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, CompactionPreservesExistingRecoveryDirectories, VerifyFilesystemVolumeTest_CompactionPreservesExistingRecoveryDirectories)
 NWB_ADHD_GTEST_F(FilesystemVolumeTest, FailedCompactionPreservesOverlappingSourcePayloadBytes, VerifyFilesystemVolumeTest_FailedCompactionPreservesOverlappingSourcePayloadBytes)

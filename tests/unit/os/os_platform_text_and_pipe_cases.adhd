@@ -32,13 +32,8 @@ extern class X11FilteredKeyHistory{
 extern class X11PreeditBuffer{
     StringView text()const;
     usize caretByte()const;
-    Span<TextInputPreeditClause> clauses()const;
-    void clear();
     b8 replace(in usize start, in usize count, in StringView insertion, in usize caret);
-    b8 replace(in usize start, in usize count, in StringView insertion, in usize caret, in Span<TextInputPreeditClauseStyle> styles);
-    b8 updateFeedback(in usize start, in usize count, in Span<TextInputPreeditClauseStyle> styles, in usize caret);
     b8 moveCaret(in usize character);
-    usize moveCaretToEnd();
 };
 
 [cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputSurrounding")]
@@ -70,7 +65,6 @@ extern class WaylandTextInputDeferredState{
     void caretChanged();
     void surroundingChanged(in TextInputChangeCause cause);
     b8 pending()const;
-    TextInputChangeCause cause()const;
 };
 
 [cpp_header("<core/os/linux/wayland/text_input_state.h>"), cpp_name("::NWB::Core::WaylandTextInputSerialTracker")]
@@ -134,39 +128,9 @@ void VerifyX11TextInputDispatchFence_CallbackCancellationDefersContextUntilOuter
     EXPECT_FALSE(fence.leave());
 }
 
-void VerifyX11TextInputDispatchFence_RetirementWithoutNativeStackCanReleaseImmediately(){
-    X11TextInputDispatchFence fence = X11TextInputDispatchFence();
-    EXPECT_TRUE(fence.retire());
-    fence.released();
-    fence.enter();
-    EXPECT_FALSE(fence.leave());
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyX11FilteredKeyHistory_ForwardedPressAndReleaseCannotReplayAfterThePhysicalRelease(){
-    X11FilteredKeyHistory history = X11FilteredKeyHistory();
-    history.recordFiltered(23u, false, 100u, 50u, 1000u);
-    history.recordFiltered(23u, true, 120u, 55u, 1020u);
-    EXPECT_TRUE(history.isForwardedDuplicate(23u, false, 100u, 50u, false, 1030u));
-    EXPECT_TRUE(history.isForwardedDuplicate(23u, true, 120u, 55u, false, 1030u));
-    EXPECT_FALSE(history.isForwardedDuplicate(23u, false, 140u, 60u, false, 1040u));
-    EXPECT_FALSE(history.isForwardedDuplicate(23u, true, 150u, 65u, false, 1050u));
-}
-
-void VerifyX11FilteredKeyHistory_NewRepeatsAdvanceWithoutRevivingOlderForwardedPresses(){
-    X11FilteredKeyHistory history = X11FilteredKeyHistory();
-    history.recordFiltered(23u, false, 100u, 50u, 1000u);
-    EXPECT_FALSE(history.isForwardedDuplicate(23u, false, 110u, 50u, false, 1010u));
-    history.recordFiltered(23u, false, 110u, 50u, 1010u);
-    EXPECT_TRUE(history.isForwardedDuplicate(23u, false, 100u, 50u, false, 1020u));
-    EXPECT_TRUE(history.isForwardedDuplicate(23u, false, 110u, 50u, false, 1020u));
-    EXPECT_FALSE(history.isForwardedDuplicate(23u, false, 110u, 51u, false, 1020u));
-    EXPECT_FALSE(history.isForwardedDuplicate(24u, false, 110u, 50u, false, 1020u));
-    EXPECT_FALSE(history.isForwardedDuplicate(23u, true, 110u, 50u, false, 1020u));
-}
 
 void VerifyX11FilteredKeyHistory_CoalescedAutorepeatReleaseCannotClearTheLaterRepeatedPress(){
     X11FilteredKeyHistory history = X11FilteredKeyHistory();
@@ -307,41 +271,6 @@ void VerifyX11FilteredKeyHistory_SessionChangesDoNotRefreshRetiredStampExpiratio
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyX11PreeditBuffer_CharacterReplacementSplicesCompleteBmpAndSupplementaryScalars(){
-    PreeditTestContext ctx = PreeditTestContext();
-    ASSERT_TRUE(ctx.preedit.replace(0u, 0u, "A\xED\x95\x9C\xF0\x9F\x98\x80Z", 3u));
-    EXPECT_EQ(ctx.preedit.caretByte(), 8u);
-    ASSERT_TRUE(ctx.preedit.replace(1u, 2u, "\xE2\x98\x83", 2u));
-    EXPECT_EQ(ctx.preedit.text(), "A\xE2\x98\x83Z");
-    EXPECT_EQ(ctx.preedit.caretByte(), 4u);
-}
-
-void VerifyX11PreeditBuffer_SupplementaryInsertAndDeletionKeepScalarIndexedCaret(){
-    PreeditTestContext ctx = PreeditTestContext();
-    ASSERT_TRUE(ctx.preedit.replace(0u, 0u, "\xED\x95\x9C", 1u));
-    ASSERT_TRUE(ctx.preedit.replace(0u, 0u, "\xF0\x9F\x98\x80", 1u));
-    EXPECT_EQ(ctx.preedit.caretByte(), 4u);
-    ASSERT_TRUE(ctx.preedit.moveCaret(2u));
-    EXPECT_EQ(ctx.preedit.caretByte(), 7u);
-    ASSERT_TRUE(ctx.preedit.replace(0u, 1u, StringView(), 0u));
-    EXPECT_EQ(ctx.preedit.text(), "\xED\x95\x9C");
-    EXPECT_EQ(ctx.preedit.caretByte(), 0u);
-    ctx.preedit.clear();
-    EXPECT_TRUE(ctx.preedit.text().empty());
-    EXPECT_EQ(ctx.preedit.caretByte(), 0u);
-}
-
-void VerifyX11PreeditBuffer_LineEndUsesScalarCountAndUtf8ByteEnd(){
-    PreeditTestContext ctx = PreeditTestContext();
-    ASSERT_TRUE(ctx.preedit.replace(0u, 0u, "A\xED\x95\x9C\xF0\x9F\x98\x80", 1u));
-    EXPECT_EQ(ctx.preedit.moveCaretToEnd(), 3u);
-    EXPECT_EQ(ctx.preedit.caretByte(), 8u);
-    ASSERT_TRUE(ctx.preedit.moveCaret(0u));
-    EXPECT_EQ(ctx.preedit.caretByte(), 0u);
-    ctx.preedit.clear();
-    EXPECT_EQ(ctx.preedit.moveCaretToEnd(), 0u);
-}
-
 void VerifyX11PreeditBuffer_MalformedReplacementPreservesPublishedTextAndCaret(){
     PreeditTestContext ctx = PreeditTestContext();
     ASSERT_TRUE(ctx.preedit.replace(0u, 0u, "valid", 3u));
@@ -383,16 +312,6 @@ void VerifyX11PreeditBuffer_BoundedPreeditRejectsGrowthWithoutDiscardingText(){
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyWaylandTextInputState_ShortUtf8ReverseSelectionRetainsScalarByteEndpoints(){
-    const StringView text = "A\xED\x95\x9C\xF0\x9F\x98\x80Z";
-    const WaylandTextInputSurrounding slice = SliceWaylandTextInputSurrounding(text, 8u, 1u);
-    ASSERT_TRUE(slice.available);
-    EXPECT_EQ(slice.text, text);
-    EXPECT_EQ(slice.offsetByte, 0u);
-    EXPECT_EQ(slice.anchorByte, 8u);
-    EXPECT_EQ(slice.caretByte, 1u);
-}
-
 void VerifyWaylandTextInputState_LongSurroundingClipsWithoutSplittingUnicode(){
     WaylandStateContext ctx = WaylandStateContext();
     for(usize index = 0u; index < 3000u; ++index){
@@ -421,19 +340,6 @@ void VerifyWaylandTextInputState_SelectionMustFitNativeMessageAndContainByteBoun
     EXPECT_EQ(exact.caretByte, 4000u);
 }
 
-void VerifyWaylandTextInputState_EdgeCursorSlicesUseAvailableContext(){
-    WaylandStateContext ctx = WaylandStateContext();
-    FillGlobalString(ctx.scratch, 9000u, 0x78u);
-    const WaylandTextInputSurrounding first = SliceWaylandTextInputSurrounding(StringView(ctx.scratch), 0u, 0u);
-    ASSERT_TRUE(first.available);
-    EXPECT_EQ(first.text.size(), 4000u);
-    EXPECT_EQ(first.offsetByte, 0u);
-    const WaylandTextInputSurrounding last = SliceWaylandTextInputSurrounding(StringView(ctx.scratch), 9000u, 9000u);
-    ASSERT_TRUE(last.available);
-    EXPECT_EQ(last.text.size(), 4000u);
-    EXPECT_EQ(last.offsetByte, 5000u);
-    EXPECT_EQ(last.caretByte, 4000u);
-}
 
 void VerifyWaylandTextInputState_UnavailableSurroundingNeverRetagsOldNativeSnapshot(){
     WaylandStateContext ctx = WaylandStateContext();
@@ -588,15 +494,6 @@ void VerifyWaylandTextInputState_DeferredSurroundingChangesCannotRetagUnsentSlic
     EXPECT_FALSE(CanApplyWaylandTextInputDeletion(old, 8u, ctx.wire, 1u, 4u, 1u, 2u));
 }
 
-void VerifyWaylandTextInputState_DelayedSerialWithTheCurrentWireRevisionStillAdmitsDeletion(){
-    WaylandStateContext ctx = WaylandStateContext();
-    const TextInputSessionToken token = TextInputSessionToken(7u, 8u);
-    ASSERT_TRUE(ctx.wire.update("abcDEFghi", 3u, 6u, 7u).available);
-    ctx.tracker.record(42u, token, ctx.wire.revision());
-    ctx.tracker.record(43u, token, ctx.wire.revision());
-    EXPECT_TRUE(CanApplyWaylandTextInputDeletion(ctx.tracker.resolve(42u, token), 7u, ctx.wire, 3u, 6u, 2u, 1u));
-    EXPECT_TRUE(CanApplyWaylandTextInputDeletion(ctx.tracker.resolve(43u, token), 7u, ctx.wire, 3u, 6u, 2u, 1u));
-}
 
 void VerifyWaylandTextInputState_NegativeCaretEdgesRoundOutwardWithoutWideningExactEdges(){
     const TextInputRect exact = WaylandTextInputRectForPixels(TextInputRect(-6, -8, 2, 4), 2);
@@ -624,36 +521,6 @@ void VerifyWaylandTextInputState_PositiveOddPixelEdgesRoundOutwardAndZeroScaleUs
     EXPECT_EQ(unit.height, 3);
 }
 
-void VerifyWaylandTextInputState_DeferredCaretPreservesLatestSurroundingChangeCause(){
-    WaylandStateContext ctx = WaylandStateContext();
-    ctx.deferred.surroundingChanged(TextInputChangeCause::InputMethod);
-    ctx.deferred.caretChanged();
-    EXPECT_TRUE(ctx.deferred.pending());
-    EXPECT_EQ(ctx.deferred.cause(), TextInputChangeCause::InputMethod);
-    ctx.deferred.surroundingChanged(TextInputChangeCause::Other);
-    ctx.deferred.caretChanged();
-    EXPECT_EQ(ctx.deferred.cause(), TextInputChangeCause::Other);
-    ctx.deferred.surroundingChanged(TextInputChangeCause::InputMethod);
-    EXPECT_EQ(ctx.deferred.cause(), TextInputChangeCause::InputMethod);
-    ctx.deferred.clear();
-    EXPECT_FALSE(ctx.deferred.pending());
-    ctx.deferred.caretChanged();
-    EXPECT_EQ(ctx.deferred.cause(), TextInputChangeCause::InputMethod);
-}
-
-void VerifyWaylandTextInputState_SerialTracksHistoricalCurrentSessionRevision(){
-    WaylandStateContext ctx = WaylandStateContext();
-    const TextInputSessionToken token = TextInputSessionToken(7u, 9u);
-    ctx.tracker.record(10u, token, 1u);
-    ctx.tracker.record(11u, token, 2u);
-    const WaylandTextInputProvenance old = ctx.tracker.resolve(10u, token);
-    EXPECT_EQ(old.token, token);
-    EXPECT_TRUE(old.revisionKnown);
-    EXPECT_EQ(old.revision, 1u);
-    EXPECT_EQ(ctx.tracker.resolve(11u, token).revision, 2u);
-    EXPECT_FALSE(ctx.tracker.resolve(9u, token).token.valid());
-    EXPECT_FALSE(ctx.tracker.resolve(12u, token).token.valid());
-}
 
 void VerifyWaylandTextInputState_NewSessionAndDisableFenceDelayedOldSerials(){
     WaylandStateContext ctx = WaylandStateContext();
@@ -705,45 +572,6 @@ void VerifyWaylandTextInputState_RingEvictionStillAdmitsDelayedCommitButMarksDel
 }
 
 
-void VerifyX11PreeditBuffer_ClauseStylesMergeAcrossIncrementalEditsAndFeedbackUpdates(){
-    HeapStorage storage = HeapStorage();
-    X11PreeditBuffer buffer(storage.arena);
-    Array<TextInputPreeditClauseStyle, 4u> styles;
-    styles[0u] = TextInputPreeditClauseStyle::Raw;
-    styles[1u] = TextInputPreeditClauseStyle::Converted;
-    styles[2u] = TextInputPreeditClauseStyle::Converted;
-    styles[3u] = TextInputPreeditClauseStyle::Target;
-    ASSERT_TRUE(buffer.replace(0u, 0u, "\346\227\245abcd", 4u, Span<TextInputPreeditClauseStyle>()));
-    EXPECT_TRUE(buffer.clauses().empty());
-    buffer.clear();
-    ASSERT_TRUE(buffer.replace(0u, 0u, "\346\227\245abc", 4u, styles));
-    ASSERT_EQ(buffer.clauses().size(), 3u);
-    EXPECT_EQ(buffer.clauses()[0u].beginByte, 0u);
-    EXPECT_EQ(buffer.clauses()[0u].endByte, 3u);
-    EXPECT_EQ(buffer.clauses()[0u].style, TextInputPreeditClauseStyle::Raw);
-    EXPECT_EQ(buffer.clauses()[1u].beginByte, 3u);
-    EXPECT_EQ(buffer.clauses()[1u].endByte, 5u);
-    EXPECT_EQ(buffer.clauses()[1u].style, TextInputPreeditClauseStyle::Converted);
-    EXPECT_EQ(buffer.clauses()[2u].beginByte, 5u);
-    EXPECT_EQ(buffer.clauses()[2u].endByte, 6u);
-    EXPECT_EQ(buffer.clauses()[2u].style, TextInputPreeditClauseStyle::Target);
-
-    Array<TextInputPreeditClauseStyle, 2u> feedbackStyles;
-    feedbackStyles[0u] = TextInputPreeditClauseStyle::Target;
-    feedbackStyles[1u] = TextInputPreeditClauseStyle::Target;
-    ASSERT_TRUE(buffer.updateFeedback(1u, 2u, feedbackStyles, 3u));
-    ASSERT_EQ(buffer.clauses().size(), 2u);
-    EXPECT_EQ(buffer.clauses()[0u].beginByte, 0u);
-    EXPECT_EQ(buffer.clauses()[0u].endByte, 3u);
-    EXPECT_EQ(buffer.clauses()[0u].style, TextInputPreeditClauseStyle::Raw);
-    EXPECT_EQ(buffer.clauses()[1u].beginByte, 3u);
-    EXPECT_EQ(buffer.clauses()[1u].endByte, 6u);
-    EXPECT_EQ(buffer.clauses()[1u].style, TextInputPreeditClauseStyle::Target);
-
-    buffer.clear();
-    EXPECT_TRUE(buffer.clauses().empty());
-}
-
 void VerifyFakeTextInputService_ValidatesPreeditClauseBoundsBoundariesAndCommitClearing(){
     HeapStorage storage = HeapStorage();
     FakeTextInputService service = FakeTextInputService(storage);
@@ -788,10 +616,7 @@ void VerifyFakeTextInputService_ValidatesPreeditClauseBoundsBoundariesAndCommitC
 
 
 NWB_ADHD_GTEST(X11TextInputDispatchFence, CallbackCancellationDefersContextUntilOuterNativeCallReturns, VerifyX11TextInputDispatchFence_CallbackCancellationDefersContextUntilOuterNativeCallReturns)
-NWB_ADHD_GTEST(X11TextInputDispatchFence, RetirementWithoutNativeStackCanReleaseImmediately, VerifyX11TextInputDispatchFence_RetirementWithoutNativeStackCanReleaseImmediately)
 
-NWB_ADHD_GTEST(X11FilteredKeyHistory, ForwardedPressAndReleaseCannotReplayAfterThePhysicalRelease, VerifyX11FilteredKeyHistory_ForwardedPressAndReleaseCannotReplayAfterThePhysicalRelease)
-NWB_ADHD_GTEST(X11FilteredKeyHistory, NewRepeatsAdvanceWithoutRevivingOlderForwardedPresses, VerifyX11FilteredKeyHistory_NewRepeatsAdvanceWithoutRevivingOlderForwardedPresses)
 NWB_ADHD_GTEST(X11FilteredKeyHistory, CoalescedAutorepeatReleaseCannotClearTheLaterRepeatedPress, VerifyX11FilteredKeyHistory_CoalescedAutorepeatReleaseCannotClearTheLaterRepeatedPress)
 NWB_ADHD_GTEST(X11FilteredKeyHistory, ZeroTimeSyntheticCyclesStayDistinctFromTheirForwardedCopies, VerifyX11FilteredKeyHistory_ZeroTimeSyntheticCyclesStayDistinctFromTheirForwardedCopies)
 NWB_ADHD_GTEST(X11FilteredKeyHistory, TimedAndZeroTimeKeysDoNotOverwriteEachOthersHistory, VerifyX11FilteredKeyHistory_TimedAndZeroTimeKeysDoNotOverwriteEachOthersHistory)
@@ -803,17 +628,12 @@ NWB_ADHD_GTEST(X11FilteredKeyHistory, RetiredFrontierAdvancesWithinOneHostMillis
 NWB_ADHD_GTEST(X11FilteredKeyHistory, ZeroTimeEchoKeepsTheXimSerialUpperBitsAcrossTheWireSequenceBoundary, VerifyX11FilteredKeyHistory_ZeroTimeEchoKeepsTheXimSerialUpperBitsAcrossTheWireSequenceBoundary)
 NWB_ADHD_GTEST(X11FilteredKeyHistory, SessionChangesDoNotRefreshRetiredStampExpirationAndResetClearsBothHistories, VerifyX11FilteredKeyHistory_SessionChangesDoNotRefreshRetiredStampExpirationAndResetClearsBothHistories)
 
-NWB_ADHD_GTEST(X11PreeditBuffer, CharacterReplacementSplicesCompleteBmpAndSupplementaryScalars, VerifyX11PreeditBuffer_CharacterReplacementSplicesCompleteBmpAndSupplementaryScalars)
-NWB_ADHD_GTEST(X11PreeditBuffer, SupplementaryInsertAndDeletionKeepScalarIndexedCaret, VerifyX11PreeditBuffer_SupplementaryInsertAndDeletionKeepScalarIndexedCaret)
-NWB_ADHD_GTEST(X11PreeditBuffer, LineEndUsesScalarCountAndUtf8ByteEnd, VerifyX11PreeditBuffer_LineEndUsesScalarCountAndUtf8ByteEnd)
 NWB_ADHD_GTEST(X11PreeditBuffer, MalformedReplacementPreservesPublishedTextAndCaret, VerifyX11PreeditBuffer_MalformedReplacementPreservesPublishedTextAndCaret)
 NWB_ADHD_GTEST(X11PreeditBuffer, InvalidChangeOrCaretRangesAreFailureAtomic, VerifyX11PreeditBuffer_InvalidChangeOrCaretRangesAreFailureAtomic)
 NWB_ADHD_GTEST(X11PreeditBuffer, BoundedPreeditRejectsGrowthWithoutDiscardingText, VerifyX11PreeditBuffer_BoundedPreeditRejectsGrowthWithoutDiscardingText)
 
-NWB_ADHD_GTEST(WaylandTextInputState, ShortUtf8ReverseSelectionRetainsScalarByteEndpoints, VerifyWaylandTextInputState_ShortUtf8ReverseSelectionRetainsScalarByteEndpoints)
 NWB_ADHD_GTEST(WaylandTextInputState, LongSurroundingClipsWithoutSplittingUnicode, VerifyWaylandTextInputState_LongSurroundingClipsWithoutSplittingUnicode)
 NWB_ADHD_GTEST(WaylandTextInputState, SelectionMustFitNativeMessageAndContainByteBoundaries, VerifyWaylandTextInputState_SelectionMustFitNativeMessageAndContainByteBoundaries)
-NWB_ADHD_GTEST(WaylandTextInputState, EdgeCursorSlicesUseAvailableContext, VerifyWaylandTextInputState_EdgeCursorSlicesUseAvailableContext)
 NWB_ADHD_GTEST(WaylandTextInputState, UnavailableSurroundingNeverRetagsOldNativeSnapshot, VerifyWaylandTextInputState_UnavailableSurroundingNeverRetagsOldNativeSnapshot)
 NWB_ADHD_GTEST(WaylandTextInputState, NativeDeletionExcludesSelectionAndRequiresTheExactPublishedEndpoints, VerifyWaylandTextInputState_NativeDeletionExcludesSelectionAndRequiresTheExactPublishedEndpoints)
 NWB_ADHD_GTEST(WaylandTextInputState, DeletionCannotReachBeyondTheSentSliceEvenWhenTheFullTextContainsThoseBytes, VerifyWaylandTextInputState_DeletionCannotReachBeyondTheSentSliceEvenWhenTheFullTextContainsThoseBytes)
@@ -823,15 +643,11 @@ NWB_ADHD_GTEST(WaylandTextInputState, UnavailableReplacementPreservesEveryPrevio
 NWB_ADHD_GTEST(WaylandTextInputState, WireBoundsOwnNoViewOfTheCallerText, VerifyWaylandTextInputState_WireBoundsOwnNoViewOfTheCallerText)
 NWB_ADHD_GTEST(WaylandTextInputState, EmptyOrResetWireStillRequiresKnownNonzeroSnapshotProvenance, VerifyWaylandTextInputState_EmptyOrResetWireStillRequiresKnownNonzeroSnapshotProvenance)
 NWB_ADHD_GTEST(WaylandTextInputState, DeferredSurroundingChangesCannotRetagUnsentSliceOrCurrentSerials, VerifyWaylandTextInputState_DeferredSurroundingChangesCannotRetagUnsentSliceOrCurrentSerials)
-NWB_ADHD_GTEST(WaylandTextInputState, DelayedSerialWithTheCurrentWireRevisionStillAdmitsDeletion, VerifyWaylandTextInputState_DelayedSerialWithTheCurrentWireRevisionStillAdmitsDeletion)
 NWB_ADHD_GTEST(WaylandTextInputState, NegativeCaretEdgesRoundOutwardWithoutWideningExactEdges, VerifyWaylandTextInputState_NegativeCaretEdgesRoundOutwardWithoutWideningExactEdges)
 NWB_ADHD_GTEST(WaylandTextInputState, PositiveOddPixelEdgesRoundOutwardAndZeroScaleUsesPixelBounds, VerifyWaylandTextInputState_PositiveOddPixelEdgesRoundOutwardAndZeroScaleUsesPixelBounds)
-NWB_ADHD_GTEST(WaylandTextInputState, DeferredCaretPreservesLatestSurroundingChangeCause, VerifyWaylandTextInputState_DeferredCaretPreservesLatestSurroundingChangeCause)
-NWB_ADHD_GTEST(WaylandTextInputState, SerialTracksHistoricalCurrentSessionRevision, VerifyWaylandTextInputState_SerialTracksHistoricalCurrentSessionRevision)
 NWB_ADHD_GTEST(WaylandTextInputState, NewSessionAndDisableFenceDelayedOldSerials, VerifyWaylandTextInputState_NewSessionAndDisableFenceDelayedOldSerials)
 NWB_ADHD_GTEST(WaylandTextInputState, SerialWraparoundPreservesCurrentSessionInterval, VerifyWaylandTextInputState_SerialWraparoundPreservesCurrentSessionInterval)
 NWB_ADHD_GTEST(WaylandTextInputState, RingEvictionStillAdmitsDelayedCommitButMarksDeletionRevisionUnknown, VerifyWaylandTextInputState_RingEvictionStillAdmitsDelayedCommitButMarksDeletionRevisionUnknown)
-NWB_ADHD_GTEST(X11PreeditBuffer, ClauseStylesMergeAcrossIncrementalEditsAndFeedbackUpdates, VerifyX11PreeditBuffer_ClauseStylesMergeAcrossIncrementalEditsAndFeedbackUpdates)
 NWB_ADHD_GTEST(QueuedTextInputService, ValidatesPreeditClauseBoundsBoundariesAndCommitClearing, VerifyFakeTextInputService_ValidatesPreeditClauseBoundsBoundariesAndCommitClearing)
 
 

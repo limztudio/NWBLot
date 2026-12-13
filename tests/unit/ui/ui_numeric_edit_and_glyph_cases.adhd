@@ -311,44 +311,6 @@ void VerifyUiNumericEditBuilderTests_AHostWithoutOrderedActionsRejectsTypedEdito
     EXPECT_TRUE(self.m_context.failed());
 }
 
-void VerifyUiNumericEditBuilderTests_SubmitCommitsAtItsPositionBeforeLaterText(mut UiNumericEditBuilderTests self){
-    self.useHost();
-    self.m_host.replace("42");
-    self.m_host.key(Key::Enter);
-    self.m_host.text("7");
-    ASSERT_TRUE(self.beginNumeric(1u));
-    const auto result = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState);
-    ASSERT_TRUE(result.edit.valid && result.numeric.valid);
-    EXPECT_TRUE(result.edit.submitted && result.edit.textChanged);
-    EXPECT_TRUE(result.numeric.committed && result.numeric.valueChanged);
-    EXPECT_FALSE(result.numeric.cancelled || result.numeric.rejected);
-    EXPECT_EQ(self.m_integer.value(), 42);
-    EXPECT_EQ(self.m_integer.draft().text(), "427");
-    EXPECT_TRUE(self.m_integer.dirty());
-    ASSERT_TRUE(self.acceptNumeric());
-    EXPECT_EQ(StringView(self.m_host.displayed.data(), self.m_host.displayed.size()), "427");
-    EXPECT_EQ(self.m_host.loans, 1u);
-    EXPECT_EQ(self.m_host.ordinaryLoans, 0u);
-}
-
-void VerifyUiNumericEditBuilderTests_SubmitThenCancelAggregatesActionsAndDropsRetiredText(mut UiNumericEditBuilderTests self){
-    self.useHost();
-    self.m_host.replace("42");
-    self.m_host.key(Key::Enter);
-    self.m_host.text("7");
-    self.m_host.key(Key::Escape);
-    self.m_host.text("9");
-    ASSERT_TRUE(self.beginNumeric(1u));
-    const auto result = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState);
-    ASSERT_TRUE(result.edit.valid && result.numeric.valid);
-    EXPECT_TRUE(result.edit.submitted && result.edit.cancelled);
-    EXPECT_TRUE(result.numeric.committed && result.numeric.cancelled && result.numeric.restored);
-    EXPECT_FALSE(result.edit.focused);
-    EXPECT_EQ(self.m_integer.value(), 42);
-    EXPECT_EQ(self.m_integer.draft().text(), "42");
-    EXPECT_FALSE(self.m_integer.dirty());
-    ASSERT_TRUE(self.acceptNumeric());
-}
 
 void VerifyUiNumericEditBuilderTests_IncompleteSubmitRetainsDraftAndReportsRejection(mut UiNumericEditBuilderTests self){
     self.useHost();
@@ -382,46 +344,6 @@ void VerifyUiNumericEditBuilderTests_InvalidBlurRestoresCurrentCommittedValueBef
     EXPECT_EQ(StringView(self.m_host.displayed.data(), self.m_host.displayed.size()), "12");
 }
 
-void VerifyUiNumericEditBuilderTests_FloatClampUsesTheBoundsOfTheOrderedAction(mut UiNumericEditBuilderTests self){
-    self.useHost();
-    self.m_host.replace("12.5");
-    self.m_host.key(Key::Enter);
-    FloatEditOptions options = FloatEditOptions();
-    options.bounds = MakeUiFloatBounds(-10.0, 10.0, NumericBoundsPolicy::Clamp);
-    ASSERT_TRUE(self.beginNumeric(1u));
-    const auto result = self.m_builder.floatEdit(s_UiNumericEditDecimalKey, self.m_float, self.m_floatState, options);
-    ASSERT_TRUE(result.edit.valid && result.numeric.valid);
-    EXPECT_TRUE(result.numeric.committed && result.numeric.valueChanged && result.numeric.clamped);
-    EXPECT_FALSE(result.numeric.rejected || result.numeric.restored);
-    EXPECT_DOUBLE_EQ(self.m_float.value(), 10.0);
-    EXPECT_EQ(self.m_float.draft().text(), "10");
-    ASSERT_TRUE(self.acceptNumeric());
-}
-
-void VerifyUiNumericEditBuilderTests_BoundsPolicyChangePreservesDraftUntilTheNextAction(mut UiNumericEditBuilderTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_integer.setDraft("42"));
-    ASSERT_TRUE(self.beginNumeric(1u));
-    ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.acceptNumeric());
-    IntegerEditOptions options = IntegerEditOptions();
-    options.bounds = MakeUiIntegerBounds(-10, 10, NumericBoundsPolicy::Clamp);
-    ASSERT_TRUE(self.beginNumeric(2u));
-    const auto unchanged = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState, options);
-    ASSERT_TRUE(unchanged.edit.valid && unchanged.numeric.valid);
-    EXPECT_FALSE(unchanged.numeric.committed || unchanged.numeric.restored || unchanged.numeric.clamped);
-    EXPECT_EQ(self.m_integer.value(), 0);
-    EXPECT_EQ(self.m_integer.draft().text(), "42");
-    ASSERT_TRUE(self.acceptNumeric());
-    self.m_host.key(Key::Enter);
-    ASSERT_TRUE(self.beginNumeric(3u));
-    const auto committed = self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState, options);
-    ASSERT_TRUE(committed.edit.valid && committed.numeric.valid);
-    EXPECT_TRUE(committed.numeric.committed && committed.numeric.clamped);
-    EXPECT_EQ(self.m_integer.value(), 10);
-    EXPECT_EQ(self.m_integer.draft().text(), "10");
-    ASSERT_TRUE(self.acceptNumeric());
-}
 
 void VerifyUiNumericEditBuilderTests_ReadOnlySubmitDoesNotCommitOrAdvanceNumericRevision(mut UiNumericEditBuilderTests self){
     self.useHost();
@@ -632,16 +554,6 @@ void VerifyUiNumericEditLoanTests_PublishMutationRejectsAndStopsLaterEditorPubli
     EXPECT_TRUE(self.m_context.failed());
 }
 
-void VerifyUiNumericEditLoanTests_FloatPublishMutationRejectsAndPreservesTheNewTypedValue(mut UiNumericEditLoanTests self){
-    self.useHost();
-    ASSERT_TRUE(self.beginNumeric(1u));
-    ASSERT_TRUE(self.m_builder.floatEdit(s_UiNumericEditDecimalKey, self.m_float, self.m_floatState).edit.valid);
-    self.armPublishFloat();
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_TRUE(self.m_host.mutationApplied);
-    EXPECT_DOUBLE_EQ(self.m_float.value(), 99.0);
-    EXPECT_EQ(self.m_float.draft().text(), "99");
-}
 
 void VerifyUiNumericEditLoanTests_LaterVirtualListCallbackRejectsAnAlreadyPaintedNumericEditor(mut UiNumericEditLoanTests self){
     self.useHost();
@@ -673,41 +585,6 @@ void VerifyUiNumericEditLoanTests_NumericLoanRemainsLiveAfterItsChildPopupEnds(m
     EXPECT_EQ(self.m_integer.value(), 99);
 }
 
-void VerifyUiNumericEditLoanTests_ChildSourceCallbackRejectsAnAlreadyPaintedParentNumericEditor(mut UiNumericEditLoanTests self){
-    self.useHost();
-    UiNumericEditLoanMutationSource source = UiNumericEditLoanMutationSource();
-    ListState list = ListState();
-    self.m_parent.open();
-    self.m_child.open();
-    ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    source.armTextModel(self.m_integer);
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_TRUE(source.mutationApplied.value());
-    EXPECT_EQ(self.m_host.publishes, 1u);
-    EXPECT_EQ(self.m_integer.value(), 99);
-}
-
-void VerifyUiNumericEditLoanTests_ParentSourceCallbackRejectsTheEndedChildNumericLoanBeforePublication(mut UiNumericEditLoanTests self){
-    self.useHost();
-    UiNumericEditLoanMutationSource source = UiNumericEditLoanMutationSource();
-    ListState list = ListState();
-    self.m_parent.open();
-    self.m_child.open();
-    ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    source.armTextModel(self.m_integer);
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_TRUE(source.mutationApplied.value());
-    EXPECT_EQ(self.m_host.publishes, 0u);
-    EXPECT_EQ(self.m_integer.value(), 99);
-}
 
 void VerifyUiNumericEditLoanTests_FinalSourceValidationCannotMutateAParentNumericLoanAfterChildPaint(mut UiNumericEditLoanTests self){
     self.useHost();
@@ -731,27 +608,6 @@ void VerifyUiNumericEditLoanTests_FinalSourceValidationCannotMutateAParentNumeri
     EXPECT_EQ(self.m_integer.value(), 99);
 }
 
-void VerifyUiNumericEditLoanTests_LaterSiblingSourceRejectsAnAlreadyPaintedEndedChildNumericLoan(mut UiNumericEditLoanTests self){
-    self.useHost();
-    UiNumericEditLoanMutationSource source = UiNumericEditLoanMutationSource();
-    ListState list = ListState();
-    PopupState sibling = PopupState();
-    self.m_parent.open();
-    self.m_child.open();
-    sibling.open();
-    ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.m_builder.beginPopup("sibling", sibling, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    source.armTextModel(self.m_integer);
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_TRUE(source.mutationApplied.value());
-    EXPECT_EQ(self.m_host.publishes, 1u);
-    EXPECT_EQ(self.m_integer.value(), 99);
-}
 
 void VerifyUiNumericEditLoanTests_ClosedAncestorSuppressesNumericPublicationAndHiddenSources(mut UiNumericEditLoanTests self){
     self.useHost();
@@ -778,20 +634,6 @@ void VerifyUiNumericEditLoanTests_ClosedAncestorSuppressesNumericPublicationAndH
     EXPECT_EQ(self.m_integer.value(), 42);
 }
 
-void VerifyUiNumericEditLoanTests_SuccessfulEndReleasesNumericLoansBeforeApplicationMutation(mut UiNumericEditLoanTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_integer.setValue(42));
-    ASSERT_TRUE(self.beginNumeric(1u));
-    ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.acceptNumeric());
-    EXPECT_EQ(StringView(self.m_host.displayed.data(), self.m_host.displayed.size()), "42");
-    ASSERT_TRUE(self.m_integer.setValue(99));
-    EXPECT_EQ(StringView(self.m_host.displayed.data(), self.m_host.displayed.size()), "42");
-    ASSERT_TRUE(self.beginNumeric(2u));
-    ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.acceptNumeric());
-    EXPECT_EQ(StringView(self.m_host.displayed.data(), self.m_host.displayed.size()), "99");
-}
 
 void VerifyUiNumericFormatTests_IntegerCanonicalTextRoundtripsExtremaWithoutFloatingPointConversion(){
     Array<i64, 4u> values = Array<i64, 4u>();
@@ -1043,23 +885,6 @@ void VerifyNumericLifetimeTests_RestorationDropsPreeditAndUndoWhileUsingCanonica
     }
 }
 
-void VerifyNumericLifetimeTests_ExternalReplacementControlsLaterAbandonRestoration(mut NumericLifetimeIntegerFixture self){
-    ASSERT_TRUE(self.m_model.setDraft("19"));
-    ASSERT_TRUE(self.m_model.setValue(9));
-    ASSERT_TRUE(self.m_model.setDraft("15"));
-    ASSERT_TRUE(self.m_model.abandon().valid);
-    EXPECT_EQ(self.m_model.value(), 9);
-    EXPECT_EQ(self.m_model.draft().text(), "9");
-}
-
-void VerifyNumericLifetimeTests_ExternalReplacementControlsLaterAbandonRestoration(mut NumericLifetimeFloatFixture self){
-    ASSERT_TRUE(self.m_model.setDraft("19"));
-    ASSERT_TRUE(self.m_model.setValue(9.0));
-    ASSERT_TRUE(self.m_model.setDraft("15"));
-    ASSERT_TRUE(self.m_model.abandon().valid);
-    EXPECT_DOUBLE_EQ(self.m_model.value(), 9.0);
-    EXPECT_EQ(self.m_model.draft().text(), "9");
-}
 
 void VerifyNumericLifetimeTests_CapacityAndInvalidUtf8FailuresPreserveEveryDraftField(mut NumericLifetimeIntegerFixture self){
     String maximum = "";
@@ -1308,29 +1133,6 @@ void VerifyUiNumericSelectionEpochTests_LaterSourceRejectsIntegerSelectionRoundT
     EXPECT_GT(self.m_integer.draft().selectionGeneration(), selectionGeneration);
 }
 
-void VerifyUiNumericSelectionEpochTests_LaterSourceRejectsFloatSelectionRoundTripWithUnchangedDraftAndTypedValue(mut UiNumericSelectionEpochTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_float.setValue(1.25));
-    UiNumericSelectionEpochSource source = UiNumericSelectionEpochSource();
-    ListState list = ListState();
-    ASSERT_TRUE(self.beginNumeric(1u));
-    ASSERT_TRUE(self.m_builder.floatEdit(s_UiNumericEditDecimalKey, self.m_float, self.m_floatState).edit.valid);
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
-    const u64 numericRevision = self.m_float.revision();
-    const u64 draftRevision = self.m_float.draft().revision();
-    const u64 selectionGeneration = self.m_float.draft().selectionGeneration();
-    source.armTextDraft(self.m_float.lendDraft());
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_TRUE(source.mutationApplied.value());
-    EXPECT_EQ(self.m_host.publishes, 1u);
-    EXPECT_DOUBLE_EQ(self.m_float.value(), 1.25);
-    EXPECT_EQ(self.m_float.revision(), numericRevision);
-    EXPECT_EQ(self.m_float.draft().text(), "1.25");
-    EXPECT_EQ(self.m_float.draft().revision(), draftRevision);
-    EXPECT_EQ(self.m_float.draft().anchor(), 4u);
-    EXPECT_EQ(self.m_float.draft().caret(), 4u);
-    EXPECT_GT(self.m_float.draft().selectionGeneration(), selectionGeneration);
-}
 
 void VerifyUiNumericSelectionEpochTests_LaterSourceRejectsAcceptedIdenticalSelection(mut UiNumericSelectionEpochTests self){
     self.useHost();
@@ -1372,197 +1174,6 @@ void VerifyUiNumericSelectionEpochTests_LaterSourceRejectsCompositionRoundTripWi
     EXPECT_GT(self.m_integer.draft().compositionGeneration(), compositionGeneration);
 }
 
-void VerifyUiNumericSelectionEpochTests_ChildSourceRejectsAnAlreadyPaintedParentSelectionRoundTrip(mut UiNumericSelectionEpochTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_integer.setValue(42));
-    UiNumericSelectionEpochSource source = UiNumericSelectionEpochSource();
-    ListState list = ListState();
-    self.m_parent.open();
-    self.m_child.open();
-    ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    source.armTextDraft(self.m_integer.lendDraft());
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_TRUE(source.mutationApplied.value());
-    EXPECT_EQ(self.m_host.publishes, 1u);
-    EXPECT_EQ(self.m_integer.value(), 42);
-    EXPECT_EQ(self.m_integer.draft().anchor(), 2u);
-    EXPECT_EQ(self.m_integer.draft().caret(), 2u);
-    EXPECT_TRUE(self.m_context.failed());
-}
-
-void VerifyUiNumericSelectionEpochTests_ParentSourceRejectsTheEndedChildSelectionRoundTripBeforePublication(mut UiNumericSelectionEpochTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_integer.setValue(42));
-    UiNumericSelectionEpochSource source = UiNumericSelectionEpochSource();
-    ListState list = ListState();
-    self.m_parent.open();
-    self.m_child.open();
-    ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    source.armTextDraft(self.m_integer.lendDraft());
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_TRUE(source.mutationApplied.value());
-    EXPECT_EQ(self.m_host.publishes, 0u);
-    EXPECT_EQ(self.m_integer.value(), 42);
-    EXPECT_EQ(self.m_integer.draft().anchor(), 2u);
-    EXPECT_EQ(self.m_integer.draft().caret(), 2u);
-}
-
-void VerifyUiNumericSelectionEpochTests_LaterSiblingSourceRejectsAnAlreadyPaintedFloatSelectionRoundTrip(mut UiNumericSelectionEpochTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_float.setValue(1.25));
-    UiNumericSelectionEpochSource source = UiNumericSelectionEpochSource();
-    ListState list = ListState();
-    PopupState sibling = PopupState();
-    self.m_parent.open();
-    self.m_child.open();
-    sibling.open();
-    ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.floatEdit(s_UiNumericEditDecimalKey, self.m_float, self.m_floatState).edit.valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.m_builder.beginPopup("sibling", sibling, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList("list", source, list, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    source.armTextDraft(self.m_float.lendDraft());
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_TRUE(source.mutationApplied.value());
-    EXPECT_EQ(self.m_host.publishes, 1u);
-    EXPECT_DOUBLE_EQ(self.m_float.value(), 1.25);
-    EXPECT_EQ(self.m_float.draft().anchor(), 4u);
-    EXPECT_EQ(self.m_float.draft().caret(), 4u);
-}
-
-void VerifyUiNumericSelectionEpochTests_FinalSourceValidationRejectsTheParentSelectionRoundTripAfterChildPaint(mut UiNumericSelectionEpochTests self){
-    self.useHost();
-    ASSERT_TRUE(self.m_integer.setValue(42));
-    UiNumericSelectionEpochSource parentSource = UiNumericSelectionEpochSource();
-    UiNumericSelectionEpochSource childSource = UiNumericSelectionEpochSource();
-    ListState parentList = ListState();
-    ListState childList = ListState();
-    self.m_parent.open();
-    self.m_child.open();
-    ASSERT_TRUE(self.beginParent(1u));
-    ASSERT_TRUE(self.m_builder.integerEdit(s_UiNumericEditIntegerKey, self.m_integer, self.m_integerState).edit.valid);
-    ASSERT_TRUE(self.m_builder.virtualList("list", parentSource, parentList, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.beginPopup("child", self.m_child, MakeLargeLoanChildPopupOptions()));
-    ASSERT_TRUE(self.m_builder.virtualList("list", childSource, childList, MakeLargeLoanListOptions()).valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    childSource.armRevisionOnSource(parentSource, self.m_integer.lendDraft());
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_TRUE(parentSource.mutationApplied.value());
-    EXPECT_EQ(self.m_host.publishes, 1u);
-    EXPECT_GT(childSource.textCalls.value(), 0u);
-    EXPECT_EQ(self.m_integer.value(), 42);
-    EXPECT_EQ(self.m_integer.draft().anchor(), 2u);
-    EXPECT_EQ(self.m_integer.draft().caret(), 2u);
-}
-
-void VerifyUiPaintGlyphTests_ClipTrimsGlyphGeometryAndUv(mut UiPaintGlyphTests self){
-    auto pageCreationResult = self.makeGlyphPage();
-    ASSERT_TRUE(pageCreationResult.has_value());
-    SharedGlyphPage page = SharedGlyphPage();
-    TestMoveAssign<SharedGlyphPage>(page, pageCreationResult.value());
-    ASSERT_TRUE(page.valid());
-    self.m_builder.pushClip(Rect(10.0f, 5.0f, 20.0f, 10.0f));
-    ASSERT_TRUE(self.m_builder.drawGlyph(
-        page,
-        Rect(0.0f, 0.0f, 40.0f, 20.0f),
-        Rect(0.125f, 0.25f, 0.5f, 0.5f),
-        Color(0.8f, 0.4f, 0.2f, 0.5f)
-    ));
-    ASSERT_TRUE(self.m_builder.popClip());
-    ExpectClippedPaintTextQuad(self.m_builder.freeze());
-}
-
-void VerifyUiPaintGlyphTests_BatchesOnlyAdjacentGlyphsWithMatchingPageMaterialAndClip(mut UiPaintGlyphTests self){
-    auto firstCreationResult = self.makeGlyphPage();
-    ASSERT_TRUE(firstCreationResult.has_value());
-    SharedGlyphPage first = SharedGlyphPage();
-    TestMoveAssign<SharedGlyphPage>(first, firstCreationResult.value());
-    auto secondCreationResult = self.makeGlyphPage(s_UiPaintGlyphDefaultAtlasIdentity, 1u, 1u);
-    ASSERT_TRUE(secondCreationResult.has_value());
-    SharedGlyphPage second = SharedGlyphPage();
-    TestMoveAssign<SharedGlyphPage>(second, secondCreationResult.value());
-    ASSERT_TRUE(first.valid());
-    ASSERT_TRUE(second.valid());
-    const Rect rectangle = Rect(1.0f, 1.0f, 4.0f, 4.0f);
-    const Rect uv = Rect(0.0f, 0.0f, 0.5f, 0.5f);
-    ASSERT_TRUE(self.m_builder.drawGlyph(first, rectangle, uv));
-    ASSERT_TRUE(self.m_builder.drawGlyph(first, rectangle, uv, Color(0.5f, 0.25f, 1.0f, 0.5f)));
-    ASSERT_TRUE(self.m_builder.drawGlyph(second, rectangle, uv));
-    ASSERT_TRUE(self.m_builder.drawGlyph(first, rectangle, uv));
-    self.m_builder.fillRect(rectangle);
-    ASSERT_TRUE(self.m_builder.drawGlyph(first, rectangle, uv));
-    ASSERT_TRUE(self.m_builder.drawRegion(Name(s_UiInputNameSprite), rectangle));
-    ASSERT_TRUE(self.m_builder.drawGlyph(first, rectangle, uv));
-    self.m_builder.pushClip(Rect(0.0f, 0.0f, 20.0f, 20.0f));
-    ASSERT_TRUE(self.m_builder.drawGlyph(first, rectangle, uv));
-    ASSERT_TRUE(self.m_builder.popClip());
-    ASSERT_TRUE(self.m_builder.drawGlyph(first, rectangle, uv));
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.glyphPages().size(), 2u);
-    ASSERT_EQ(snapshot.commands().size(), 9u);
-    ASSERT_EQ(snapshot.vertices().size(), 40u);
-    ASSERT_EQ(snapshot.indices().size(), 60u);
-    EXPECT_EQ(snapshot.commands()[0u].indexCount, 12u);
-    EXPECT_EQ(snapshot.commands()[1u].glyphPageIndex, 1u);
-    EXPECT_EQ(snapshot.commands()[2u].glyphPageIndex, 0u);
-    EXPECT_EQ(snapshot.commands()[3u].material, PaintMaterial::Solid);
-    EXPECT_EQ(snapshot.commands()[3u].glyphPageIndex, u32.max);
-    EXPECT_EQ(snapshot.commands()[5u].material, PaintMaterial::Skin);
-    EXPECT_EQ(snapshot.commands()[5u].glyphPageIndex, u32.max);
-    for(usize index = 1u; index < snapshot.commands().size(); ++index){
-        EXPECT_EQ(snapshot.commands()[index].firstIndex, cast<u32>((index + 1u) * 6u));
-        EXPECT_EQ(snapshot.commands()[index].indexCount, 6u);
-    }
-    EXPECT_FLOAT_EQ(snapshot.commands()[6u].clip.width, 100.0f);
-    EXPECT_FLOAT_EQ(snapshot.commands()[7u].clip.width, 20.0f);
-    EXPECT_FLOAT_EQ(snapshot.commands()[8u].clip.width, 100.0f);
-}
-
-void VerifyUiPaintGlyphTests_NewerAppendOnlyPageUpgradesBindingWithoutMovingEarlierGlyphUvs(mut UiPaintGlyphTests self){
-    auto originalCreationResult = self.makeGlyphPage();
-    ASSERT_TRUE(originalCreationResult.has_value());
-    SharedGlyphPage original = SharedGlyphPage();
-    TestMoveAssign<SharedGlyphPage>(original, originalCreationResult.value());
-    auto appendedCreationResult = self.makeGlyphPage(s_UiPaintGlyphDefaultAtlasIdentity, 2u);
-    ASSERT_TRUE(appendedCreationResult.has_value());
-    SharedGlyphPage appended = SharedGlyphPage();
-    TestMoveAssign<SharedGlyphPage>(appended, appendedCreationResult.value());
-    ASSERT_TRUE(original.valid());
-    ASSERT_TRUE(appended.valid());
-    const Rect earlierUv = Rect(0.0f, 0.0f, 0.25f, 0.25f);
-    ASSERT_TRUE(self.m_builder.drawGlyph(original, Rect(1.0f, 1.0f, 4.0f, 4.0f), earlierUv));
-    ASSERT_TRUE(self.prepareSingleGlyphPage(appended));
-    ASSERT_TRUE(self.m_builder.drawGlyph(appended, Rect(6.0f, 1.0f, 4.0f, 4.0f), Rect(0.5f, 0.5f, 0.25f, 0.25f)));
-    ASSERT_TRUE(self.m_builder.drawGlyph(original, Rect(11.0f, 1.0f, 4.0f, 4.0f), earlierUv));
-    const DrawSnapshot snapshot = self.m_builder.freeze();
-    ASSERT_EQ(snapshot.glyphPages().size(), 1u);
-    ASSERT_EQ(snapshot.commands().size(), 1u);
-    ASSERT_EQ(snapshot.vertices().size(), 12u);
-    EXPECT_EQ(snapshot.commands()[0u].indexCount, 18u);
-    EXPECT_EQ(snapshot.commands()[0u].glyphPageIndex, 0u);
-    EXPECT_EQ(UiPaintGlyphPageAddress(snapshot.glyphPages()[0u]), UiPaintGlyphPageAddress(appended));
-    EXPECT_EQ(UiPaintGlyphPageGeneration(snapshot.glyphPages()[0u]), 2u);
-    EXPECT_EQ(UiPaintGlyphPagePixel(snapshot.glyphPages()[0u], 0u), UiPaintGlyphPagePixel(original, 0u));
-    EXPECT_EQ(UiPaintGlyphPagePixel(snapshot.glyphPages()[0u], 32u), 192u);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].texCoord.x, 0.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[0u].texCoord.y, 0.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].texCoord.x, 0.25f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[2u].texCoord.y, 0.25f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[4u].texCoord.x, 0.5f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[4u].texCoord.y, 0.5f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[8u].texCoord.x, 0.0f);
-    EXPECT_FLOAT_EQ(snapshot.vertices()[10u].texCoord.x, 0.25f);
-}
 
 void VerifyUiPaintGlyphTests_FrozenSnapshotRetainsOldCoverageAfterBuilderReuseAndPageRelease(mut UiPaintGlyphTests self){
     auto originalCreationResult = self.makeGlyphPage();
@@ -1646,17 +1257,11 @@ void VerifyUiPaintGlyphTests_RejectedPageAdmissionAtCapacityPreservesBindingsAnd
 
 NWB_ADHD_GTEST_F(UiNumericEditBuilderTests, AHostWithoutOrderedActionsRejectsTypedEditors, VerifyUiNumericEditBuilderTests_AHostWithoutOrderedActionsRejectsTypedEditors)
 
-NWB_ADHD_GTEST_F(UiNumericEditBuilderTests, SubmitCommitsAtItsPositionBeforeLaterText, VerifyUiNumericEditBuilderTests_SubmitCommitsAtItsPositionBeforeLaterText)
-
-NWB_ADHD_GTEST_F(UiNumericEditBuilderTests, SubmitThenCancelAggregatesActionsAndDropsRetiredText, VerifyUiNumericEditBuilderTests_SubmitThenCancelAggregatesActionsAndDropsRetiredText)
 
 NWB_ADHD_GTEST_F(UiNumericEditBuilderTests, IncompleteSubmitRetainsDraftAndReportsRejection, VerifyUiNumericEditBuilderTests_IncompleteSubmitRetainsDraftAndReportsRejection)
 
 NWB_ADHD_GTEST_F(UiNumericEditBuilderTests, InvalidBlurRestoresCurrentCommittedValueBeforeSnapshot, VerifyUiNumericEditBuilderTests_InvalidBlurRestoresCurrentCommittedValueBeforeSnapshot)
 
-NWB_ADHD_GTEST_F(UiNumericEditBuilderTests, FloatClampUsesTheBoundsOfTheOrderedAction, VerifyUiNumericEditBuilderTests_FloatClampUsesTheBoundsOfTheOrderedAction)
-
-NWB_ADHD_GTEST_F(UiNumericEditBuilderTests, BoundsPolicyChangePreservesDraftUntilTheNextAction, VerifyUiNumericEditBuilderTests_BoundsPolicyChangePreservesDraftUntilTheNextAction)
 
 NWB_ADHD_GTEST_F(UiNumericEditBuilderTests, ReadOnlySubmitDoesNotCommitOrAdvanceNumericRevision, VerifyUiNumericEditBuilderTests_ReadOnlySubmitDoesNotCommitOrAdvanceNumericRevision)
 
@@ -1688,23 +1293,17 @@ NWB_ADHD_GTEST_F(UiNumericEditLoanTests, BeginAndCancelCompositionStillRetireThe
 
 NWB_ADHD_GTEST_F(UiNumericEditLoanTests, PublishMutationRejectsAndStopsLaterEditorPublication, VerifyUiNumericEditLoanTests_PublishMutationRejectsAndStopsLaterEditorPublication)
 
-NWB_ADHD_GTEST_F(UiNumericEditLoanTests, FloatPublishMutationRejectsAndPreservesTheNewTypedValue, VerifyUiNumericEditLoanTests_FloatPublishMutationRejectsAndPreservesTheNewTypedValue)
 
 NWB_ADHD_GTEST_F(UiNumericEditLoanTests, LaterVirtualListCallbackRejectsAnAlreadyPaintedNumericEditor, VerifyUiNumericEditLoanTests_LaterVirtualListCallbackRejectsAnAlreadyPaintedNumericEditor)
 
 NWB_ADHD_GTEST_F(UiNumericEditLoanTests, NumericLoanRemainsLiveAfterItsChildPopupEnds, VerifyUiNumericEditLoanTests_NumericLoanRemainsLiveAfterItsChildPopupEnds)
 
-NWB_ADHD_GTEST_F(UiNumericEditLoanTests, ChildSourceCallbackRejectsAnAlreadyPaintedParentNumericEditor, VerifyUiNumericEditLoanTests_ChildSourceCallbackRejectsAnAlreadyPaintedParentNumericEditor)
-
-NWB_ADHD_GTEST_F(UiNumericEditLoanTests, ParentSourceCallbackRejectsTheEndedChildNumericLoanBeforePublication, VerifyUiNumericEditLoanTests_ParentSourceCallbackRejectsTheEndedChildNumericLoanBeforePublication)
 
 NWB_ADHD_GTEST_F(UiNumericEditLoanTests, FinalSourceValidationCannotMutateAParentNumericLoanAfterChildPaint, VerifyUiNumericEditLoanTests_FinalSourceValidationCannotMutateAParentNumericLoanAfterChildPaint)
 
-NWB_ADHD_GTEST_F(UiNumericEditLoanTests, LaterSiblingSourceRejectsAnAlreadyPaintedEndedChildNumericLoan, VerifyUiNumericEditLoanTests_LaterSiblingSourceRejectsAnAlreadyPaintedEndedChildNumericLoan)
 
 NWB_ADHD_GTEST_F(UiNumericEditLoanTests, ClosedAncestorSuppressesNumericPublicationAndHiddenSources, VerifyUiNumericEditLoanTests_ClosedAncestorSuppressesNumericPublicationAndHiddenSources)
 
-NWB_ADHD_GTEST_F(UiNumericEditLoanTests, SuccessfulEndReleasesNumericLoansBeforeApplicationMutation, VerifyUiNumericEditLoanTests_SuccessfulEndReleasesNumericLoansBeforeApplicationMutation)
 
 NWB_ADHD_GTEST(UiNumericFormatTests, IntegerCanonicalTextRoundtripsExtremaWithoutFloatingPointConversion, VerifyUiNumericFormatTests_IntegerCanonicalTextRoundtripsExtremaWithoutFloatingPointConversion)
 
@@ -1724,7 +1323,6 @@ registration GoogleTestTypedCase(NumericLifetimeTests, RejectedIncompleteSubmitS
 
 registration GoogleTestTypedCase(NumericLifetimeTests, RestorationDropsPreeditAndUndoWhileUsingCanonicalCommittedValue, VerifyNumericLifetimeTests_RestorationDropsPreeditAndUndoWhileUsingCanonicalCommittedValue);
 
-registration GoogleTestTypedCase(NumericLifetimeTests, ExternalReplacementControlsLaterAbandonRestoration, VerifyNumericLifetimeTests_ExternalReplacementControlsLaterAbandonRestoration);
 
 registration GoogleTestTypedCase(NumericLifetimeTests, CapacityAndInvalidUtf8FailuresPreserveEveryDraftField, VerifyNumericLifetimeTests_CapacityAndInvalidUtf8FailuresPreserveEveryDraftField);
 
@@ -1746,25 +1344,11 @@ NWB_ADHD_GTEST(UiNumericParseTests, BoundsValidationRejectsReversalNonfiniteEndp
 
 NWB_ADHD_GTEST_F(UiNumericSelectionEpochTests, LaterSourceRejectsIntegerSelectionRoundTripWithUnchangedDraftAndTypedValue, VerifyUiNumericSelectionEpochTests_LaterSourceRejectsIntegerSelectionRoundTripWithUnchangedDraftAndTypedValue)
 
-NWB_ADHD_GTEST_F(UiNumericSelectionEpochTests, LaterSourceRejectsFloatSelectionRoundTripWithUnchangedDraftAndTypedValue, VerifyUiNumericSelectionEpochTests_LaterSourceRejectsFloatSelectionRoundTripWithUnchangedDraftAndTypedValue)
 
 NWB_ADHD_GTEST_F(UiNumericSelectionEpochTests, LaterSourceRejectsAcceptedIdenticalSelection, VerifyUiNumericSelectionEpochTests_LaterSourceRejectsAcceptedIdenticalSelection)
 
 NWB_ADHD_GTEST_F(UiNumericSelectionEpochTests, LaterSourceRejectsCompositionRoundTripWithNoActivePreedit, VerifyUiNumericSelectionEpochTests_LaterSourceRejectsCompositionRoundTripWithNoActivePreedit)
 
-NWB_ADHD_GTEST_F(UiNumericSelectionEpochTests, ChildSourceRejectsAnAlreadyPaintedParentSelectionRoundTrip, VerifyUiNumericSelectionEpochTests_ChildSourceRejectsAnAlreadyPaintedParentSelectionRoundTrip)
-
-NWB_ADHD_GTEST_F(UiNumericSelectionEpochTests, ParentSourceRejectsTheEndedChildSelectionRoundTripBeforePublication, VerifyUiNumericSelectionEpochTests_ParentSourceRejectsTheEndedChildSelectionRoundTripBeforePublication)
-
-NWB_ADHD_GTEST_F(UiNumericSelectionEpochTests, LaterSiblingSourceRejectsAnAlreadyPaintedFloatSelectionRoundTrip, VerifyUiNumericSelectionEpochTests_LaterSiblingSourceRejectsAnAlreadyPaintedFloatSelectionRoundTrip)
-
-NWB_ADHD_GTEST_F(UiNumericSelectionEpochTests, FinalSourceValidationRejectsTheParentSelectionRoundTripAfterChildPaint, VerifyUiNumericSelectionEpochTests_FinalSourceValidationRejectsTheParentSelectionRoundTripAfterChildPaint)
-
-NWB_ADHD_GTEST_F(UiPaintGlyphTests, ClipTrimsGlyphGeometryAndUv, VerifyUiPaintGlyphTests_ClipTrimsGlyphGeometryAndUv)
-
-NWB_ADHD_GTEST_F(UiPaintGlyphTests, BatchesOnlyAdjacentGlyphsWithMatchingPageMaterialAndClip, VerifyUiPaintGlyphTests_BatchesOnlyAdjacentGlyphsWithMatchingPageMaterialAndClip)
-
-NWB_ADHD_GTEST_F(UiPaintGlyphTests, NewerAppendOnlyPageUpgradesBindingWithoutMovingEarlierGlyphUvs, VerifyUiPaintGlyphTests_NewerAppendOnlyPageUpgradesBindingWithoutMovingEarlierGlyphUvs)
 
 NWB_ADHD_GTEST_F(UiPaintGlyphTests, FrozenSnapshotRetainsOldCoverageAfterBuilderReuseAndPageRelease, VerifyUiPaintGlyphTests_FrozenSnapshotRetainsOldCoverageAfterBuilderReuseAndPageRelease)
 

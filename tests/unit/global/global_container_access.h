@@ -7,7 +7,6 @@
 
 #include <engine_namespace.h>
 
-#include <global/auto_registration.h>
 #include <global/containers.h>
 #include <tests/common/gtest_sdk.h>
 #include <tests/common/memory_sdk.h>
@@ -38,10 +37,7 @@ using ConcurrentVector = ::ParallelVector<u32, Core::Alloc::GlobalArena>;
 using DefaultVector = ::DefaultVector<u32, Core::Alloc::GlobalArena, DefaultContainerOwner>;
 using RegularText = ::AString<Core::Alloc::GlobalArena>;
 using DefaultText = ::DefaultAString<Core::Alloc::GlobalArena, DefaultContainerOwner>;
-using OwnerMap = ::Map<u32, u32, Core::Alloc::GlobalArena>;
 using OwnerHashMap = ::HashMap<u32, u32, Core::Alloc::GlobalArena>;
-using OwnerHashSet = ::HashSet<u32, Core::Alloc::GlobalArena>;
-using RegistrationQueue = ::AutoRegistrationQueue<u32, Core::Alloc::GlobalArena>;
 
 [[nodiscard]] inline HeapStorage& SelectStorage(bool foreign, HeapStorage& first, HeapStorage& other)noexcept{ return foreign ? other : first; }
 template<typename Allocator>
@@ -54,12 +50,6 @@ template<typename T>
 [[nodiscard]] T MoveContainerTo(T& source, HeapStorage& target){ return T(Move(source), typename T::allocator_type(target.arena)); }
 template<typename T, typename... Args>
 [[nodiscard]] b8 InsertEntry(T& container, Args... args){ return container.emplace(args...).second; }
-template<typename Set>
-[[nodiscard]] b8 InsertKey(Set& set, u32 key){ return set.insert(key).second; }
-template<typename Map>
-[[nodiscard]] const u32& MappedValue(const Map& map, u32 key){ return map.find(key)->second; }
-template<typename Set>
-[[nodiscard]] const u32& FoundKey(const Set& set, u32 key){ return *set.find(key); }
 
 template<usize N>
 inline i32 CopyBounded(Array<char, N>& out, const char* text){ return FOUNDATION_STRCPY(out.data(), N, text); }

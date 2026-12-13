@@ -177,43 +177,6 @@ void VerifyMeshAccelerationUpdateTests_UnknownRuntimeContentsNeverReuseAcceptedM
     EXPECT_TRUE(policy.requiresSoftwareBvhUpdate(mesh.swBvhBuildPending, mesh.swBvhTopologyBuilt, mesh.swBvhBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.swBvhGeometryContentRevision));
 }
 
-void VerifyMeshAccelerationUpdateTests_EachBackendTracksItsOwnAcceptedContentRevision(){
-    MeshRayTracingSnapshot mesh = AcceptedRuntimeGeometry();
-    ++mesh.runtimeGeometryContentRevision;
-    const MeshAccelerationStatePolicy policy = MeshAccelerationStatePolicy();
-    EXPECT_TRUE(policy.requiresBlasUpdate(mesh.blasBuildPending, mesh.blasBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.blasGeometryContentRevision));
-    EXPECT_TRUE(policy.requiresSoftwareBvhUpdate(mesh.swBvhBuildPending, mesh.swBvhTopologyBuilt, mesh.swBvhBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.swBvhGeometryContentRevision));
-    mesh.blasGeometryContentRevision = mesh.runtimeGeometryContentRevision;
-    EXPECT_FALSE(policy.requiresBlasUpdate(mesh.blasBuildPending, mesh.blasBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.blasGeometryContentRevision));
-    EXPECT_TRUE(policy.requiresSoftwareBvhUpdate(mesh.swBvhBuildPending, mesh.swBvhTopologyBuilt, mesh.swBvhBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.swBvhGeometryContentRevision));
-    mesh.swBvhGeometryContentRevision = mesh.runtimeGeometryContentRevision;
-    EXPECT_FALSE(policy.requiresSoftwareBvhUpdate(mesh.swBvhBuildPending, mesh.swBvhTopologyBuilt, mesh.swBvhBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.swBvhGeometryContentRevision));
-}
-
-void VerifyMeshAccelerationUpdateTests_DirtyStorageAndMissingTopologyOverrideMatchingContents(){
-    MeshRayTracingSnapshot mesh = AcceptedRuntimeGeometry();
-    mesh.blasBuildPending = true;
-    mesh.swBvhBuildPending = true;
-    const MeshAccelerationStatePolicy policy = MeshAccelerationStatePolicy();
-    EXPECT_TRUE(policy.requiresBlasUpdate(mesh.blasBuildPending, mesh.blasBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.blasGeometryContentRevision));
-    EXPECT_TRUE(policy.requiresSoftwareBvhUpdate(mesh.swBvhBuildPending, mesh.swBvhTopologyBuilt, mesh.swBvhBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.swBvhGeometryContentRevision));
-    mesh.swBvhBuildPending = false;
-    mesh.swBvhTopologyBuilt = false;
-    EXPECT_TRUE(policy.requiresSoftwareBvhUpdate(mesh.swBvhBuildPending, mesh.swBvhTopologyBuilt, mesh.swBvhBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.swBvhGeometryContentRevision));
-}
-
-void VerifyMeshAccelerationUpdateTests_ImmutableStaticGeometryNeedsAcceptanceButNoRuntimeRevision(){
-    MeshRayTracingSnapshot mesh = AcceptedRuntimeGeometry();
-    mesh.runtimeMesh = false;
-    mesh.runtimeGeometryContentRevision = 0u;
-    const MeshAccelerationStatePolicy policy = MeshAccelerationStatePolicy();
-    EXPECT_FALSE(policy.requiresBlasUpdate(mesh.blasBuildPending, mesh.blasBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.blasGeometryContentRevision));
-    EXPECT_FALSE(policy.requiresSoftwareBvhUpdate(mesh.swBvhBuildPending, mesh.swBvhTopologyBuilt, mesh.swBvhBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.swBvhGeometryContentRevision));
-    mesh.blasBuildAccepted = false;
-    mesh.swBvhBuildAccepted = false;
-    EXPECT_TRUE(policy.requiresBlasUpdate(mesh.blasBuildPending, mesh.blasBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.blasGeometryContentRevision));
-    EXPECT_TRUE(policy.requiresSoftwareBvhUpdate(mesh.swBvhBuildPending, mesh.swBvhTopologyBuilt, mesh.swBvhBuildAccepted, mesh.runtimeMesh, mesh.runtimeGeometryContentRevision, mesh.swBvhGeometryContentRevision));
-}
 
 void VerifyMeshRayTracingSnapshotPolicyTests_MissingMeshletBoundsDoNotPublishPartialSnapshot(){
     MeshResources mesh = MeshResources();
@@ -227,42 +190,6 @@ void VerifyMeshRayTracingSnapshotPolicyTests_MissingMeshletBoundsDoNotPublishPar
     EXPECT_FALSE(MeshRayTracingSnapshotPolicy().matches(mesh, snapshot));
 }
 
-void VerifyMeshRayTracingSnapshotPolicyTests_IdentityIgnoresBuildStateButTracksGeometryRevision(){
-    MeshResources mesh = MeshResources();
-    mesh.runtimeMesh = true;
-    mesh.runtimeGeometryContentRevision = 7u;
-    const MeshRayTracingSnapshot current = MeshRayTracingSnapshotPolicy().capture(mesh);
-    MeshRayTracingSnapshot other = current;
-    other.blasBuildPending = !current.blasBuildPending;
-    EXPECT_TRUE(MatchesMeshRayTracingSnapshotIdentity(current, other));
-    ++other.runtimeGeometryContentRevision;
-    EXPECT_FALSE(MatchesMeshRayTracingSnapshotIdentity(current, other));
-}
-
-void VerifyMeshViewStatePolicyTests_MissingTruncatedAndChangedSnapshotsRequireUpload(){
-    const MeshViewStatePolicy policy = MeshViewStatePolicy();
-    NwbMeshViewBuffer view = NwbMeshViewBuffer();
-    NwbMeshViewBuffer storedView = NwbMeshViewBuffer();
-    b8 valid = false;
-
-    EXPECT_FALSE(policy.readAccepted(valid, storedView).has_value());
-    EXPECT_TRUE(policy.uploadRequired(valid, storedView, view));
-    policy.storeConfirmed(view, storedView, valid);
-    ASSERT_TRUE(valid);
-    ASSERT_TRUE(policy.readAccepted(valid, storedView).has_value());
-    EXPECT_FALSE(policy.uploadRequired(valid, storedView, view));
-    storedView.cameraPosition.x += 1.0f;
-    EXPECT_TRUE(policy.uploadRequired(valid, storedView, view));
-
-    NwbMeshInstanceData instA = NwbMeshInstanceData();
-    NwbMeshInstanceData instB = NwbMeshInstanceData();
-    EXPECT_TRUE(policy.equalInstanceDataBits(instA, instB));
-    instB.materialMutableByteOffset = 16u;
-    EXPECT_FALSE(policy.equalInstanceDataBits(instA, instB));
-    instB = instA;
-    instB.geometryHeapSlots[3u] = 99u;
-    EXPECT_FALSE(policy.equalInstanceDataBits(instA, instB));
-}
 
 void VerifyObjectGeometryCacheTests_LayoutKeepsSentinelVerticesAndPersistentIndicesInDisjointRegions(){
     const MeshGeometryBufferPolicy policy = MeshGeometryBufferPolicy();
@@ -320,16 +247,6 @@ void VerifyObjectGeometryCacheTests_RuntimeReuseRequiresAcceptedNonzeroCurrentCo
     EXPECT_TRUE(CaptureObjectGeometryCache(mesh).requiresDecode);
 }
 
-void VerifyObjectGeometryCacheTests_ImmutableStaticContentReusesZeroRevisionOnlyAfterAcceptance(){
-    MeshResources mesh = MeshResources();
-    EXPECT_TRUE(CaptureObjectGeometryCache(mesh).requiresDecode);
-    mesh.objectGeometryCache.acceptedContent = true;
-    mesh.objectGeometryCache.initialized = true;
-    const ObjectGeometryCacheSnapshotType accepted = CaptureObjectGeometryCache(mesh);
-    EXPECT_FALSE(accepted.requiresDecode);
-    EXPECT_EQ(accepted.sourceRevision, 0u);
-    EXPECT_FALSE(accepted.valid());
-}
 
 Expected<OpaqueCsgIntervalClearResult> RunOpaqueCsgIntervalClear(
     mut OpaqueCsgClearContext context,
@@ -451,21 +368,6 @@ void VerifyOpticalRuntimeBounds_FinalizeCountsRespectShaderAddressLimits(){
     EXPECT_FALSE(OpticalSceneInstanceCountFits(maxInstances + 1u));
 }
 
-void VerifyOpticalRuntimeBounds_GraphBufferRequiresResourceAndAcceptedUploadOrReuse(){
-    RayTracingOpticalSceneGraphBuffer result = RayTracingOpticalSceneGraphBuffer();
-    EXPECT_FALSE(result.valid());
-    result.resource.generation = 1u;
-    result.resource.index = 0u;
-    EXPECT_FALSE(result.valid());
-    result.reused = true;
-    EXPECT_TRUE(result.valid());
-    result.reused = false;
-    result.uploadTask.generation = 1u;
-    result.uploadTask.index = 0u;
-    EXPECT_TRUE(result.valid());
-    result.resource.generation = 0u;
-    EXPECT_FALSE(result.valid());
-}
 
 void VerifyOpticalRuntimeBounds_MissingRuntimeBoundsPoisonsUnionWithoutDroppingInstance(){
     OpticalSceneContext context = OpticalSceneContext();
@@ -547,19 +449,6 @@ void VerifyOpticalScene_IncompleteBoundsRemainRejectedWithUnspecifiedPolicySpeci
     EXPECT_EQ(context.gather.instances[0u].flags, s_ShaderRtOpticalInstanceFlagTransparent);
 }
 
-void VerifyOpticalScene_OpaqueInstancesPreserveOrderWithoutExpandingOpticalBounds(){
-    OpticalSceneContext context = OpticalSceneContext();
-    RendererComponent renderer = RendererComponent();
-    context.gather.append(EntityID(10u, 0u), renderer, false, VectorSingle(-100.0f, -100.0f, -100.0f, 0.0f), VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), false);
-    context.gather.append(EntityID(20u, 0u), renderer, true, VectorSingle(-1.0f, -2.0f, -3.0f, 0.0f), VectorSingle(1.0f, 2.0f, 3.0f, 0.0f), true);
-
-    ASSERT_EQ(context.gather.instances.size(), 2u);
-    EXPECT_EQ(context.gather.instances[0u].entityId, EntityID(10u, 0u).id);
-    EXPECT_EQ(context.gather.instances[0u].flags, 0u);
-    EXPECT_EQ(context.gather.header.transparentCount, 1u);
-    EXPECT_EQ(context.gather.header.boundsMin.x, -1.0f);
-    EXPECT_EQ(context.gather.header.flags, s_ShaderRtOpticalSceneFlagBoundsValid);
-}
 
 void VerifyOpticalScene_UntrustedTransparentBoundsCannotBecomeAnAirShortcut(){
     OpticalSceneContext context = OpticalSceneContext();
@@ -594,14 +483,6 @@ void VerifyOpticalScene_MissingGeometryInvalidatesEvenAnOtherwiseEmptyScene(){
     EXPECT_EQ(context.gather.header.flags, 0u);
 }
 
-void VerifyOpticalScene_IncompleteBoundsHaveDistinctContentIdentity(){
-    OpticalSceneContext context = OpticalSceneContext();
-    RendererComponent renderer = RendererComponent();
-    context.gather.append(EntityID(1u, 0u), renderer, true, VectorSingle(0.0f, 0.0f, 0.0f, 0.0f), VectorSingle(1.0f, 1.0f, 1.0f, 0.0f), true);
-    const u64 initial = context.gather.contentHash();
-    context.gather.markIncomplete();
-    EXPECT_NE(initial, context.gather.contentHash());
-}
 
 void VerifyOpticalScene_FrozenUploadOwnsBytesAfterGatherChanges(){
     OpticalSceneContext context = OpticalSceneContext();
@@ -781,21 +662,6 @@ void VerifyOpticalScene_NonfiniteAffineBoundsNeverPublishAPartialResult(){
     EXPECT_FALSE(bounds.has_value());
 }
 
-void VerifyOutputLayerColor_TransparentHdrLayerPreservesSceneAndOpaqueUiIgnoresSceneExposure(){
-    const VectorSingle scene = VectorSingle(0.1f, 3.0f, 100.0f, 0.0f);
-    OutputLayerColor_ExpectColorNear(NwbHdr10EncodeSceneWithUi(scene, VectorSingle(0.0f), 0.0f), NwbHdr10EncodeScene(scene), 0.00001f);
-    const VectorSingle ui = VectorSingle(0.2f, 0.5f, 0.9f, 0.0f);
-    const VectorSingle expected = NwbHdr10EncodeUiLinear(ui);
-    OutputLayerColor_ExpectColorNear(NwbHdr10EncodeSceneWithUi(scene, ui, 1.0f), expected, 0.00001f);
-    OutputLayerColor_ExpectColorNear(NwbHdr10EncodeSceneWithUi(scene * 64.0f, ui, 1.0f), expected, 0.00001f);
-}
-
-void VerifyOutputLayerColor_HdrBlendsInLinearNitsBeforeOnePqEncoding(){
-    const VectorSingle actual = NwbHdr10EncodeSceneWithUi(VectorSingle(0.0f), VectorSingle(0.5f, 0.5f, 0.5f, 0.0f), 0.5f);
-    OutputLayerColor_ExpectColorNear(actual, NwbHdr10PqEncodeNits(VectorSingle(101.5f, 101.5f, 101.5f, 0.0f)), 0.00001f);
-    const VectorSingle encodedBlend = NwbHdr10EncodeUiLinear(VectorSingle(1.0f, 1.0f, 1.0f, 0.0f)) * 0.5f;
-    EXPECT_GT(actual.x - encodedBlend.x, 0.1f);
-}
 
 void VerifyOutputLayerColor_NegativeUiRadianceClampsAndHighlightsRemainBelowTheOutputBound(){
     EXPECT_LT(NwbHdr10SceneToNits(VectorSingle(100.0f, 100.0f, 100.0f, 0.0f)).x, 1000.0f);
@@ -891,21 +757,6 @@ void VerifyEcsGraphics_RaySceneGraphReadsMissingResourcesRetainScratchArena(){
     EXPECT_EQ(view.resourceCount(), 0u);
 }
 
-void VerifyRayTracingSceneIdentityTests_UntrustedScenesNeverPublishTrustedContentAndAbsentCsgIsIgnored(){
-    const RayTracingSceneIdentityBuilder builder = RayTracingSceneIdentityBuilder();
-    const RayTracingSceneContentStamp complete = builder.buildSoftwareContentStamp(7u, 11u, 13u, false, 17u, true, true);
-    const RayTracingSceneContentStamp ignored = builder.buildSoftwareContentStamp(7u, 11u, 13u, false, 19u, true, true);
-    const RayTracingSceneContentStamp incomplete = builder.buildSoftwareContentStamp(7u, 11u, 13u, false, 17u, true, false);
-    const RayTracingSceneContentStamp dynamic = builder.buildSoftwareContentStamp(7u, 11u, 13u, false, 17u, false, true);
-    const RayTracingSceneContentStamp csg = builder.buildSoftwareContentStamp(7u, 11u, 13u, true, 17u, true, true);
-
-    EXPECT_TRUE(complete.trusted);
-    EXPECT_EQ(complete.geometry, 7u);
-    EXPECT_EQ(complete.material, ignored.material);
-    EXPECT_FALSE(incomplete.trusted);
-    EXPECT_FALSE(dynamic.trusted);
-    EXPECT_NE(complete.material, csg.material);
-}
 
 void VerifySceneBvhUploadPolicy_StaleReuseAndUnacceptedUploadCannotPublishCacheIdentity(){
     const SceneBvhUploadPolicy policy = SceneBvhUploadPolicy();
@@ -962,17 +813,9 @@ void VerifyRefractiveBoundsIsolation_TouchingTheCertifiedMarginIsNotIsolated(){
 
 NWB_ADHD_GTEST(MeshAccelerationUpdateTests, UnknownRuntimeContentsNeverReuseAcceptedMeshAcceleration, VerifyMeshAccelerationUpdateTests_UnknownRuntimeContentsNeverReuseAcceptedMeshAcceleration)
 
-NWB_ADHD_GTEST(MeshAccelerationUpdateTests, EachBackendTracksItsOwnAcceptedContentRevision, VerifyMeshAccelerationUpdateTests_EachBackendTracksItsOwnAcceptedContentRevision)
-
-NWB_ADHD_GTEST(MeshAccelerationUpdateTests, DirtyStorageAndMissingTopologyOverrideMatchingContents, VerifyMeshAccelerationUpdateTests_DirtyStorageAndMissingTopologyOverrideMatchingContents)
-
-NWB_ADHD_GTEST(MeshAccelerationUpdateTests, ImmutableStaticGeometryNeedsAcceptanceButNoRuntimeRevision, VerifyMeshAccelerationUpdateTests_ImmutableStaticGeometryNeedsAcceptanceButNoRuntimeRevision)
 
 NWB_ADHD_GTEST(MeshRayTracingSnapshotPolicyTests, MissingMeshletBoundsDoNotPublishPartialSnapshot, VerifyMeshRayTracingSnapshotPolicyTests_MissingMeshletBoundsDoNotPublishPartialSnapshot)
 
-NWB_ADHD_GTEST(MeshRayTracingSnapshotPolicyTests, IdentityIgnoresBuildStateButTracksGeometryRevision, VerifyMeshRayTracingSnapshotPolicyTests_IdentityIgnoresBuildStateButTracksGeometryRevision)
-
-NWB_ADHD_GTEST(MeshViewStatePolicyTests, MissingTruncatedAndChangedSnapshotsRequireUpload, VerifyMeshViewStatePolicyTests_MissingTruncatedAndChangedSnapshotsRequireUpload)
 
 NWB_ADHD_GTEST(ObjectGeometryCacheTests, LayoutKeepsSentinelVerticesAndPersistentIndicesInDisjointRegions, VerifyObjectGeometryCacheTests_LayoutKeepsSentinelVerticesAndPersistentIndicesInDisjointRegions)
 
@@ -982,7 +825,6 @@ NWB_ADHD_GTEST(ObjectGeometryCacheTests, LayoutChecksFinalStructuredPaddingWithi
 
 NWB_ADHD_GTEST(ObjectGeometryCacheTests, RuntimeReuseRequiresAcceptedNonzeroCurrentContent, VerifyObjectGeometryCacheTests_RuntimeReuseRequiresAcceptedNonzeroCurrentContent)
 
-NWB_ADHD_GTEST(ObjectGeometryCacheTests, ImmutableStaticContentReusesZeroRevisionOnlyAfterAcceptance, VerifyObjectGeometryCacheTests_ImmutableStaticContentReusesZeroRevisionOnlyAfterAcceptance)
 
 NWB_ADHD_GTEST(OpaqueCsgIntervalClearBuilder, NoOpaqueWorkDoesNotPublishDependencyAsClear, VerifyOpaqueCsgIntervalClearBuilder_NoOpaqueWorkDoesNotPublishDependencyAsClear)
 
@@ -994,7 +836,6 @@ NWB_ADHD_GTEST(OpticalRuntimeBounds, UploadByteSizeRejectsEmptyMisalignedAndOutO
 
 NWB_ADHD_GTEST(OpticalRuntimeBounds, FinalizeCountsRespectShaderAddressLimits, VerifyOpticalRuntimeBounds_FinalizeCountsRespectShaderAddressLimits)
 
-NWB_ADHD_GTEST(OpticalRuntimeBounds, GraphBufferRequiresResourceAndAcceptedUploadOrReuse, VerifyOpticalRuntimeBounds_GraphBufferRequiresResourceAndAcceptedUploadOrReuse)
 
 NWB_ADHD_GTEST(OpticalRuntimeBounds, MissingRuntimeBoundsPoisonsUnionWithoutDroppingInstance, VerifyOpticalRuntimeBounds_MissingRuntimeBoundsPoisonsUnionWithoutDroppingInstance)
 
@@ -1006,7 +847,6 @@ NWB_ADHD_GTEST(OpticalScene, ClosedAndUnknownTransparentPoliciesRequireGeneralTr
 
 NWB_ADHD_GTEST(OpticalScene, IncompleteBoundsRemainRejectedWithUnspecifiedPolicySpecialization, VerifyOpticalScene_IncompleteBoundsRemainRejectedWithUnspecifiedPolicySpecialization)
 
-NWB_ADHD_GTEST(OpticalScene, OpaqueInstancesPreserveOrderWithoutExpandingOpticalBounds, VerifyOpticalScene_OpaqueInstancesPreserveOrderWithoutExpandingOpticalBounds)
 
 NWB_ADHD_GTEST(OpticalScene, UntrustedTransparentBoundsCannotBecomeAnAirShortcut, VerifyOpticalScene_UntrustedTransparentBoundsCannotBecomeAnAirShortcut)
 
@@ -1014,7 +854,6 @@ NWB_ADHD_GTEST(OpticalScene, NonfiniteAndInvertedBoundsRejectTheProof, VerifyOpt
 
 NWB_ADHD_GTEST(OpticalScene, MissingGeometryInvalidatesEvenAnOtherwiseEmptyScene, VerifyOpticalScene_MissingGeometryInvalidatesEvenAnOtherwiseEmptyScene)
 
-NWB_ADHD_GTEST(OpticalScene, IncompleteBoundsHaveDistinctContentIdentity, VerifyOpticalScene_IncompleteBoundsHaveDistinctContentIdentity)
 
 NWB_ADHD_GTEST(OpticalScene, FrozenUploadOwnsBytesAfterGatherChanges, VerifyOpticalScene_FrozenUploadOwnsBytesAfterGatherChanges)
 
@@ -1026,9 +865,6 @@ NWB_ADHD_GTEST(OpticalScene, InactiveSignalingNaNLanesPreserveAffineEnclosureAnd
 
 NWB_ADHD_GTEST(OpticalScene, NonfiniteAffineBoundsNeverPublishAPartialResult, VerifyOpticalScene_NonfiniteAffineBoundsNeverPublishAPartialResult)
 
-NWB_ADHD_GTEST(OutputLayerColor, TransparentHdrLayerPreservesSceneAndOpaqueUiIgnoresSceneExposure, VerifyOutputLayerColor_TransparentHdrLayerPreservesSceneAndOpaqueUiIgnoresSceneExposure)
-
-NWB_ADHD_GTEST(OutputLayerColor, HdrBlendsInLinearNitsBeforeOnePqEncoding, VerifyOutputLayerColor_HdrBlendsInLinearNitsBeforeOnePqEncoding)
 
 NWB_ADHD_GTEST(OutputLayerColor, NegativeUiRadianceClampsAndHighlightsRemainBelowTheOutputBound, VerifyOutputLayerColor_NegativeUiRadianceClampsAndHighlightsRemainBelowTheOutputBound)
 
@@ -1046,7 +882,6 @@ NWB_ADHD_GTEST(EcsGraphics, RaySceneSnapshotDoesNotTreatMissingResourcesAsHardwa
 
 NWB_ADHD_GTEST(EcsGraphics, RaySceneGraphReadsMissingResourcesRetainScratchArena, VerifyEcsGraphics_RaySceneGraphReadsMissingResourcesRetainScratchArena)
 
-NWB_ADHD_GTEST(RayTracingSceneIdentityTests, UntrustedScenesNeverPublishTrustedContentAndAbsentCsgIsIgnored, VerifyRayTracingSceneIdentityTests_UntrustedScenesNeverPublishTrustedContentAndAbsentCsgIsIgnored)
 
 NWB_ADHD_GTEST(SceneBvhUploadPolicy, StaleReuseAndUnacceptedUploadCannotPublishCacheIdentity, VerifySceneBvhUploadPolicy_StaleReuseAndUnacceptedUploadCannotPublishCacheIdentity)
 

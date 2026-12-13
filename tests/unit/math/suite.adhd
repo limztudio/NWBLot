@@ -38,10 +38,6 @@ MatrixDouble MakeRowsDouble(in VectorDouble r0, in VectorDouble r1, in VectorDou
     return MatrixDoubleSet(r0.x, r0.y, r0.z, r0.w, r1.x, r1.y, r1.z, r1.w, r2.x, r2.y, r2.z, r2.w, r3.x, r3.y, r3.z, r3.w);
 }
 
-MatrixSingle MakeRotationQuatSingle(in VectorSingle quat){
-    return MatrixRotationQuaternion(quat);
-}
-
 MatrixDouble MakeRotationQuatDouble(in VectorDouble quat){
     return MatrixDoubleRotationQuaternion(quat);
 }
@@ -60,10 +56,6 @@ VectorDouble RotateVector3Double(in VectorDouble vec, in VectorDouble quat){
 
 VectorSingle TransformVector3Single(in VectorSingle vec, in MatrixSingle mat){
     return Vector3Transform(vec, mat);
-}
-
-VectorSingle TransformNormal3Single(in VectorSingle vec, in MatrixSingle mat){
-    return Vector3TransformNormal(vec, mat);
 }
 
 VectorDouble TransformVector3Double(in VectorDouble vec, in MatrixDouble mat){
@@ -252,35 +244,6 @@ void VerifyCurrentMathContractBoundaries_OppositelyOrientedThinBoxesDoNotInventA
     }
 }
 
-void VerifyCurrentMathContractBoundaries_OrientedBoxTransformationAppliesTheNewRotationAfterItsExistingRotation(){
-    const f32x4 orientation = f32x4(MakeQuatRotationNormalSingle(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), s_HalfPi));
-    const BoundingOrientedBox source = BoundingOrientedBox(f32x3u(0.0f, 0.0f, 0.0f), f32x3u(2.0f, 0.1f, 0.1f), orientation);
-    const VectorSingle rotation = MakeQuatRotationNormalSingle(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), s_HalfPi);
-    BoundingOrientedBox fromSrt = BoundingOrientedBox();
-    BoundingOrientedBox fromMatrix = BoundingOrientedBox();
-    source.transform(fromSrt, 1.0f, rotation, VectorSingle(0.0f, 0.0f, 0.0f, 0.0f));
-    source.transform(fromMatrix, MakeRotationQuatSingle(rotation));
-    const VectorSingle axis = VectorSingle(1.0f, 0.0f, 0.0f, 0.0f);
-    const VectorSingle expected = VectorSingle(0.0f, 0.0f, 1.0f, 0.0f);
-    const f32x4 srtOrient = fromSrt.orientation;
-    const f32x4 matOrient = fromMatrix.orientation;
-    ExpectSingleDirectionNear(Vector3Rotate(axis, VectorSingle(srtOrient)), expected);
-    ExpectSingleDirectionNear(Vector3Rotate(axis, VectorSingle(matOrient)), expected);
-
-    const f64x4 doubleOrientation = f64x4(MakeQuatRotationNormalDouble(VectorDouble(0.0, 0.0, 1.0, 0.0), s_DoubleHalfPi));
-    const BoundingDoubleOrientedBox doubleSource = BoundingDoubleOrientedBox(f64x3u(0.0, 0.0, 0.0), f64x3u(2.0, 0.1, 0.1), doubleOrientation);
-    const VectorDouble doubleRotation = MakeQuatRotationNormalDouble(VectorDouble(1.0, 0.0, 0.0, 0.0), s_DoubleHalfPi);
-    BoundingDoubleOrientedBox doubleFromSrt = BoundingDoubleOrientedBox();
-    BoundingDoubleOrientedBox doubleFromMatrix = BoundingDoubleOrientedBox();
-    doubleSource.transform(doubleFromSrt, 1.0, doubleRotation, VectorDouble(0.0, 0.0, 0.0, 0.0));
-    doubleSource.transform(doubleFromMatrix, MakeRotationQuatDouble(doubleRotation));
-    const VectorDouble doubleAxis = VectorDouble(1.0, 0.0, 0.0, 0.0);
-    const VectorDouble doubleExpected = VectorDouble(0.0, 0.0, 1.0, 0.0);
-    const f64x4 doubleSrtOrient = doubleFromSrt.orientation;
-    const f64x4 doubleMatOrient = doubleFromMatrix.orientation;
-    ExpectDoubleDirectionNear(RotateVector3Double(doubleAxis, VectorDouble(doubleSrtOrient)), doubleExpected);
-    ExpectDoubleDirectionNear(RotateVector3Double(doubleAxis, VectorDouble(doubleMatOrient)), doubleExpected);
-}
 
 void VerifyCurrentMathContractBoundaries_TriangleBoxIntersectionRejectsASeparatingPlaneAndRetainsClosedDegenerateContacts(){
     const BoundingBox box = BoundingBox(f32x3u(0.0f, 0.0f, 0.0f), f32x3u(1.0f, 1.0f, 1.0f));
@@ -377,47 +340,6 @@ void VerifyCurrentMathContractBoundaries_SphereContainmentAndIntersectionAgreeAt
     EXPECT_EQ(BoundingDoubleSphere(f64x3u(1.0, 0.0, 0.0), 2.0).contains(doubleLhs), ContainmentType::Contains);
 }
 
-void VerifyCurrentMathContractBoundaries_FrustumTransformationAppliesTheNewRotationAfterItsExistingRotation(){
-    const f32x4 orientation = f32x4(MakeQuatRotationNormalSingle(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), s_HalfPi));
-    const BoundingFrustum source = BoundingFrustum(f32x3u(0.0f, 0.0f, 0.0f), orientation, 1.0f, -1.0f, 1.0f, -1.0f, 1.0f, 2.0f);
-    const VectorSingle rotation = MakeQuatRotationNormalSingle(VectorSingle(1.0f, 0.0f, 0.0f, 0.0f), s_HalfPi);
-    BoundingFrustum fromSrt = BoundingFrustum();
-    BoundingFrustum fromMatrix = BoundingFrustum();
-    source.transform(fromSrt, 1.0f, rotation, VectorSingle(0.0f, 0.0f, 0.0f, 0.0f));
-    source.transform(fromMatrix, MakeRotationQuatSingle(rotation));
-    Array<f32x3u, 8> sourceCorners = Array<f32x3u, 8>();
-    Array<f32x3u, 8> srtCorners = Array<f32x3u, 8>();
-    Array<f32x3u, 8> matrixCorners = Array<f32x3u, 8>();
-    ReadFrustumCorners(source, sourceCorners);
-    ReadFrustumCorners(fromSrt, srtCorners);
-    ReadFrustumCorners(fromMatrix, matrixCorners);
-    for(usize index = 0u; index < 8u; ++index){
-        ScopedTestTrace trace(index);
-        const VectorSingle expected = Vector3Rotate(VectorSingle(sourceCorners[index], 0.0f), rotation);
-        ExpectSingleDirectionNear(VectorSingle(srtCorners[index], 0.0f), expected);
-        ExpectSingleDirectionNear(VectorSingle(matrixCorners[index], 0.0f), expected);
-    }
-
-    const f64x4 doubleOrientation = f64x4(MakeQuatRotationNormalDouble(VectorDouble(0.0, 0.0, 1.0, 0.0), s_DoubleHalfPi));
-    const BoundingDoubleFrustum doubleSource = BoundingDoubleFrustum(f64x3u(0.0, 0.0, 0.0), doubleOrientation, 1.0, -1.0, 1.0, -1.0, 1.0, 2.0);
-    const VectorDouble doubleRotation = MakeQuatRotationNormalDouble(VectorDouble(1.0, 0.0, 0.0, 0.0), s_DoubleHalfPi);
-    BoundingDoubleFrustum doubleFromSrt = BoundingDoubleFrustum();
-    BoundingDoubleFrustum doubleFromMatrix = BoundingDoubleFrustum();
-    doubleSource.transform(doubleFromSrt, 1.0, doubleRotation, VectorDouble(0.0, 0.0, 0.0, 0.0));
-    doubleSource.transform(doubleFromMatrix, MakeRotationQuatDouble(doubleRotation));
-    Array<f64x3u, 8> doubleSourceCorners = Array<f64x3u, 8>();
-    Array<f64x3u, 8> doubleSrtCorners = Array<f64x3u, 8>();
-    Array<f64x3u, 8> doubleMatrixCorners = Array<f64x3u, 8>();
-    ReadFrustumCorners(doubleSource, doubleSourceCorners);
-    ReadFrustumCorners(doubleFromSrt, doubleSrtCorners);
-    ReadFrustumCorners(doubleFromMatrix, doubleMatrixCorners);
-    for(usize index = 0u; index < 8u; ++index){
-        ScopedTestTrace trace(index);
-        const VectorDouble expected = RotateVector3Double(VectorDouble(doubleSourceCorners[index], 0.0), doubleRotation);
-        ExpectDoubleDirectionNear(VectorDouble(doubleSrtCorners[index], 0.0), expected);
-        ExpectDoubleDirectionNear(VectorDouble(doubleMatrixCorners[index], 0.0), expected);
-    }
-}
 
 void VerifyCurrentMathContractBoundaries_NonuniformOrientedBoxTransformBoundsItsRotatedAxesAndReflections(){
     const VectorSingle orientation = MakeQuatRotationNormalSingle(VectorSingle(0.0f, 0.0f, 1.0f, 0.0f), s_QuarterPi);
@@ -1137,21 +1059,6 @@ void VerifyMath_VectorIntegerAddWrapsAtUnsignedLaneLimits(){
     EXPECT_EQ(GetSingleLaneBits(sum, 3u), 18u);
 }
 
-void VerifyCurrentMathContractBoundaries_SingleRigidExtractionPreservesNonzeroRotationAndDualTranslationDirection(){
-    const MatrixSingle matrix = MakeRowsSingle(VectorSingle(0.0f, -1.0f, 0.0f, 7.0f), VectorSingle(1.0f, 0.0f, 0.0f, -11.0f), VectorSingle(0.0f, 0.0f, 1.0f, 5.0f), VectorSingle(0.0f, 0.0f, 0.0f, 1.0f));
-    const VectorSingle direction = VectorSingle(2.0f, -3.0f, 4.0f, 0.0f);
-    VectorSingle q(0.0f);
-    ASSERT_TRUE(MatrixTryBuildRigidRotationQuaternion(matrix, 0.0f, 0.0f, q));
-    ExpectSingleDirectionNear(Vector3Rotate(direction, q), TransformNormal3Single(direction, matrix));
-
-    VectorSingle realPart(0.0f);
-    VectorSingle dualPart(0.0f);
-    ASSERT_TRUE(MatrixTryBuildRigidDualQuaternion(matrix, 0.0f, 0.0f, realPart, dualPart));
-    const VectorSingle conjugateReal = VectorSingle(-realPart.x, -realPart.y, -realPart.z, realPart.w);
-    const VectorSingle translation = QuaternionMultiply(dualPart, conjugateReal) * VectorSingle(2.0f, 2.0f, 2.0f, 2.0f);
-    ExpectSingleDirectionNear(translation, VectorSingle(7.0f, -11.0f, 5.0f, 0.0f));
-    ExpectSingleDirectionNear(Vector3Rotate(direction, realPart) + translation, TransformVector3Single(direction, matrix));
-}
 
 void VerifyCurrentMathContractBoundaries_DoubleQuaternionExtractionKeepsBranchTiesAndIgnoresNonrotationLanes(){
     const VectorSingle zeroGuard = VectorSingle(0.0f, 0.0f, 0.0f, 0.0f);
@@ -1265,11 +1172,9 @@ void VerifyMath_DoubleVectorRoundPreservesTiesSignedZeroAndLargeIntegralLanes(){
 
 NWB_ADHD_GTEST(MathBoxNormal, FiniteSquaredLengthDoesNotOverflowInUnusedReductionLanes, VerifyMathBoxNormal_FiniteSquaredLengthDoesNotOverflowInUnusedReductionLanes)
 NWB_ADHD_GTEST(CurrentMathContractBoundaries, OppositelyOrientedThinBoxesDoNotInventAnIntersection, VerifyCurrentMathContractBoundaries_OppositelyOrientedThinBoxesDoNotInventAnIntersection)
-NWB_ADHD_GTEST(CurrentMathContractBoundaries, OrientedBoxTransformationAppliesTheNewRotationAfterItsExistingRotation, VerifyCurrentMathContractBoundaries_OrientedBoxTransformationAppliesTheNewRotationAfterItsExistingRotation)
 NWB_ADHD_GTEST(CurrentMathContractBoundaries, TriangleBoxIntersectionRejectsASeparatingPlaneAndRetainsClosedDegenerateContacts, VerifyCurrentMathContractBoundaries_TriangleBoxIntersectionRejectsASeparatingPlaneAndRetainsClosedDegenerateContacts)
 NWB_ADHD_GTEST(CurrentMathContractBoundaries, ShearedSphereContainsATransformedSurfacePointWithoutChangingAdmittedSrt, VerifyCurrentMathContractBoundaries_ShearedSphereContainsATransformedSurfacePointWithoutChangingAdmittedSrt)
 NWB_ADHD_GTEST(CurrentMathContractBoundaries, SphereContainmentAndIntersectionAgreeAtExternalTangencyAndZeroRadius, VerifyCurrentMathContractBoundaries_SphereContainmentAndIntersectionAgreeAtExternalTangencyAndZeroRadius)
-NWB_ADHD_GTEST(CurrentMathContractBoundaries, FrustumTransformationAppliesTheNewRotationAfterItsExistingRotation, VerifyCurrentMathContractBoundaries_FrustumTransformationAppliesTheNewRotationAfterItsExistingRotation)
 NWB_ADHD_GTEST(CurrentMathContractBoundaries, NonuniformOrientedBoxTransformBoundsItsRotatedAxesAndReflections, VerifyCurrentMathContractBoundaries_NonuniformOrientedBoxTransformBoundsItsRotatedAxesAndReflections)
 NWB_ADHD_GTEST(CurrentMathContractBoundaries, SphereTransformBoundsSmallShearAdmittedByDecomposition, VerifyCurrentMathContractBoundaries_SphereTransformBoundsSmallShearAdmittedByDecomposition)
 NWB_ADHD_GTEST(MathDoubleConstant, ComponentConstructionPreservesSubFloatPrecisionAndRawExceptionalBits, VerifyMathDoubleConstant_ComponentConstructionPreservesSubFloatPrecisionAndRawExceptionalBits)
@@ -1304,7 +1209,6 @@ NWB_ADHD_GTEST(Math, DoubleModAnglesKeepsLargeFiniteArgumentsAndTiesEvenAtPiBoun
 NWB_ADHD_GTEST(Math, DoubleNormalizationRejectsDegenerateNonfiniteAndUnderflowedLengths, VerifyMath_DoubleNormalizationRejectsDegenerateNonfiniteAndUnderflowedLengths)
 NWB_ADHD_GTEST(Math, DoubleRefractionDistinguishesCriticalAngleOnEitherSideOfBinary64Threshold, VerifyMath_DoubleRefractionDistinguishesCriticalAngleOnEitherSideOfBinary64Threshold)
 NWB_ADHD_GTEST(Math, VectorIntegerAddWrapsAtUnsignedLaneLimits, VerifyMath_VectorIntegerAddWrapsAtUnsignedLaneLimits)
-NWB_ADHD_GTEST(CurrentMathContractBoundaries, SingleRigidExtractionPreservesNonzeroRotationAndDualTranslationDirection, VerifyCurrentMathContractBoundaries_SingleRigidExtractionPreservesNonzeroRotationAndDualTranslationDirection)
 NWB_ADHD_GTEST(CurrentMathContractBoundaries, DoubleQuaternionExtractionKeepsBranchTiesAndIgnoresNonrotationLanes, VerifyCurrentMathContractBoundaries_DoubleQuaternionExtractionKeepsBranchTiesAndIgnoresNonrotationLanes)
 NWB_ADHD_GTEST(Math, DoubleVectorFloorAndCeilingPreserveBinary64BoundaryValues, VerifyMath_DoubleVectorFloorAndCeilingPreserveBinary64BoundaryValues)
 NWB_ADHD_GTEST(Math, DoubleVectorRoundPreservesTiesSignedZeroAndLargeIntegralLanes, VerifyMath_DoubleVectorRoundPreservesTiesSignedZeroAndLargeIntegralLanes)

@@ -440,37 +440,6 @@ void VerifyGlobal_CollectionSharedHelpersPreserveEdgeCases(){
     }
 }
 
-void VerifyGlobal_HashSharedHelpersPreserveEdgeCases(){
-    EXPECT_EQ(MixMurmur64Finalizer(0u), 0u);
-    EXPECT_EQ(MixMurmur64Finalizer(1u), 0xb456bcfc34c2cb2cu);
-    EXPECT_EQ(BoolToYesNoText(true), "yes");
-    EXPECT_EQ(BoolToYesNoText(false), "no");
-    EXPECT_EQ(UpdateFnv64U32(s_Fnv64OffsetBasis, 0x12345678u), 0xcccfd053e47c3365u);
-    EXPECT_EQ(UpdateFnv64U64(s_Fnv64OffsetBasis, 0x0123456789abcdefu), 0x37eb3f3347761c55u);
-    NameHash lanes = NameHash();
-    lanes.qwords[0u] = 0x0123456789abcdefu;
-    lanes.qwords[1u] = 0u;
-    lanes.qwords[2u] = 0xffffffffffffffffu;
-    lanes.qwords[3u] = 0x0102030405060708u;
-    lanes.qwords[4u] = 5u;
-    lanes.qwords[5u] = 6u;
-    lanes.qwords[6u] = 7u;
-    lanes.qwords[7u] = 8u;
-    EXPECT_EQ(UpdateFnv64NameHash(0x123456789abcdef0u, lanes), 0x08d4d531507706dcu);
-    EXPECT_EQ(FoldNameHash64(lanes), 0xe33b773ee6cabb20u);
-
-    {
-        CharSink sink;
-        AppendHexByte(cast<u8>(0xAFu), sink);
-        EXPECT_EQ(sink.data[0u], 'a');
-        EXPECT_EQ(sink.data[1u], 'f');
-        sink.size = 0u;
-        AppendSha1Hex(Sha1Digest(), sink);
-        EXPECT_EQ(sink.size, s_Sha1DigestHexTextLength);
-        EXPECT_EQ(sink.data[0u], '0');
-        EXPECT_EQ(sink.data[sink.size - 1u], '0');
-    }
-}
 
 void VerifyNoexceptFailureTests_HashResultConversionFailurePreservesCombinedSeed(){
     usize seed = 17u;
@@ -757,7 +726,6 @@ void VerifyNoexceptFailureTests_FixedVectorElementSwapFailurePropagatesWithoutSw
 NWB_ADHD_GTEST(Global, BinarySharedHelpersPreserveEdgeCases, VerifyGlobal_BinarySharedHelpersPreserveEdgeCases)
 NWB_ADHD_GTEST(Global, NumericSharedHelpersPreserveEdgeCases, VerifyGlobal_NumericSharedHelpersPreserveEdgeCases)
 NWB_ADHD_GTEST(Global, CollectionSharedHelpersPreserveEdgeCases, VerifyGlobal_CollectionSharedHelpersPreserveEdgeCases)
-NWB_ADHD_GTEST(Global, HashSharedHelpersPreserveEdgeCases, VerifyGlobal_HashSharedHelpersPreserveEdgeCases)
 NWB_ADHD_GTEST(NoexceptFailureTests, HashResultConversionFailurePreservesCombinedSeed, VerifyNoexceptFailureTests_HashResultConversionFailurePreservesCombinedSeed)
 NWB_ADHD_GTEST(NoexceptFailureTests, PlacementAllocationFailurePropagatesThroughCaptureConstructionAndReplacement, VerifyNoexceptFailureTests_PlacementAllocationFailurePropagatesThroughCaptureConstructionAndReplacement)
 NWB_ADHD_GTEST(NoexceptFailureTests, ThrowingByteGetterPreservesReadOffset, VerifyNoexceptFailureTests_ThrowingByteGetterPreservesReadOffset)

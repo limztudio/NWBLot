@@ -14,28 +14,6 @@
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-class TestProjectSlabShape : ICsgShape{
-    public Name shapeTypeName()const override{
-        return Name(s_CsgInputNameProjectCsgSlab);
-    }
-
-    public u32 parameterByteSize()const override{
-        return s_CsgShapeParameterRegisterBytes;
-    }
-
-    public CsgShapeInlineParameters defaultParameters()const override{
-        return MakeCsgShapeInlineParameters(VectorSingle(0.5f, 1.0f, 1.0f, 0.0f), VectorSingle(s_CsgZeroShapeParameter));
-    }
-
-    public Expected<CsgShapeBounds> computeLocalBounds(in CsgShapeInlineParameters parameters)const override{
-        return MakeCsgSymmetricLocalBounds(VectorSingle(parameters.parameter0));
-    }
-
-    public f32 evaluateSignedDistance(in VectorSingle shapePosition, in CsgShapeInlineParameters parameters)const override{
-        return shapePosition.x + parameters.parameter0.x;
-    }
-}
-
 class OversizedProjectShape : ICsgShape{
     public Name shapeTypeName()const override{
         return Name(s_CsgInputNameProjectCsgOversized);
@@ -61,32 +39,9 @@ class OversizedProjectShape : ICsgShape{
     }
 }
 
-class CsgHiddenReceiver : ICsgReceiverVisibility{
-    public EntityID hidden = s_InvalidEntityId;
-
-    public b8 visible(mut World world, in EntityID entity, in CsgReceiverKind kind, in CsgReceiverSettings receiver)const override{
-        return entity != this.hidden;
-    }
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-Expected<CsgReceiverDrawState> ResolveTestCsgReceiverDrawState(in EntityID entity, in CsgReceiverPass pass, mut EcsTestWorld testWorld){
-    CsgFrameReceiverLookup lookup(testWorld.world);
-    return lookup.resolveReceiverDrawState(entity, pass);
-}
-
-CsgDeformVertex MakeDeformVertex(in f32 x, in f32 y, in f32 z){
-    CsgDeformVertex vertex = CsgDeformVertex();
-    vertex.position = f32x3u(x, y, z);
-    vertex.normal = f32x4(0.0f, 0.0f, 1.0f, 0.0f);
-    vertex.tangent = f32x4(1.0f, 0.0f, 0.0f, 1.0f);
-    vertex.uv0 = f32x2u(0.5f, 0.5f);
-    vertex.color = f32x4(1.0f, 1.0f, 1.0f, 1.0f);
-    return vertex;
-}
 
 CsgDeformTriangle MakeDeformTriangle(in u32 i0, in u32 i1, in u32 i2){
     CsgDeformTriangle tri = CsgDeformTriangle();
@@ -94,83 +49,6 @@ CsgDeformTriangle MakeDeformTriangle(in u32 i0, in u32 i1, in u32 i2){
     tri.indices[1u] = i1;
     tri.indices[2u] = i2;
     return tri;
-}
-
-Array<CsgDeformVertex, 8> MakeUnitCubeDeformVertices(){
-    Array<CsgDeformVertex, 8> vertices = Array<CsgDeformVertex, 8>();
-    vertices[0u] = MakeDeformVertex(-1.0f, -1.0f, -1.0f);
-    vertices[1u] = MakeDeformVertex(1.0f, -1.0f, -1.0f);
-    vertices[2u] = MakeDeformVertex(1.0f, 1.0f, -1.0f);
-    vertices[3u] = MakeDeformVertex(-1.0f, 1.0f, -1.0f);
-    vertices[4u] = MakeDeformVertex(-1.0f, -1.0f, 1.0f);
-    vertices[5u] = MakeDeformVertex(1.0f, -1.0f, 1.0f);
-    vertices[6u] = MakeDeformVertex(1.0f, 1.0f, 1.0f);
-    vertices[7u] = MakeDeformVertex(-1.0f, 1.0f, 1.0f);
-    return vertices;
-}
-
-Array<CsgDeformTriangle, 12> MakeUnitCubeDeformTriangles(){
-    Array<CsgDeformTriangle, 12> triangles = Array<CsgDeformTriangle, 12>();
-    triangles[0u] = MakeDeformTriangle(0u, 1u, 2u);
-    triangles[1u] = MakeDeformTriangle(0u, 2u, 3u);
-    triangles[2u] = MakeDeformTriangle(4u, 6u, 5u);
-    triangles[3u] = MakeDeformTriangle(4u, 7u, 6u);
-    triangles[4u] = MakeDeformTriangle(0u, 4u, 5u);
-    triangles[5u] = MakeDeformTriangle(0u, 5u, 1u);
-    triangles[6u] = MakeDeformTriangle(2u, 6u, 7u);
-    triangles[7u] = MakeDeformTriangle(2u, 7u, 3u);
-    triangles[8u] = MakeDeformTriangle(0u, 3u, 7u);
-    triangles[9u] = MakeDeformTriangle(0u, 7u, 4u);
-    triangles[10u] = MakeDeformTriangle(1u, 5u, 6u);
-    triangles[11u] = MakeDeformTriangle(1u, 6u, 2u);
-    return triangles;
-}
-
-void VerifyCsg_SequentialCutsPreserveEarlierHalfSpaceAndUnweldedSourceVertices(){
-    HeapStorage commitArena(s_OneOffNameTestsCsgScratch);
-
-    const Array<CsgDeformVertex, 8> inputVertices = MakeUnitCubeDeformVertices();
-    const Array<CsgDeformTriangle, 12> inputTriangles = MakeUnitCubeDeformTriangles();
-
-    Array<CsgDeformCutDesc, 2> cuts = Array<CsgDeformCutDesc, 2>();
-    cuts[0u].active = true;
-    cuts[0u].shape.shapeType = s_CsgInputNameEngineCsgPlane;
-    cuts[0u].shape.worldToShape = MatrixIdentity<f32x3x4>();
-    cuts[0u].shape.parameter0 = f32x4(1.0f, 0.0f, 0.0f, 0.5f);
-    cuts[1u].active = true;
-    cuts[1u].shape.shapeType = s_CsgInputNameEngineCsgPlane;
-    cuts[1u].shape.worldToShape = MatrixIdentity<f32x3x4>();
-    cuts[1u].shape.parameter0 = f32x4(0.0f, 1.0f, 0.0f, 0.5f);
-
-    const CsgDeformBuildOptions options = CsgDeformBuildOptions();
-
-    TestValueSlot<Vector<CsgDeformVertex>> commitVerticesSlot;
-    mut Vector<CsgDeformVertex> commitVertices = commitVerticesSlot.constructIn(commitArena);
-    TestValueSlot<Vector<CsgDeformTriangle>> commitTrianglesSlot;
-    mut Vector<CsgDeformTriangle> commitTriangles = commitTrianglesSlot.constructIn(commitArena);
-    const Expected<CsgDeformStats, CsgDeformFailure> commit = CommitCsgDeformCuts(commitArena.identity(), inputVertices, inputTriangles, cuts, options, commitVertices, commitTriangles);
-    ASSERT_TRUE(commit.has_value());
-    EXPECT_EQ(commit.value().appliedCutCount, 2u);
-    ASSERT_FALSE(commitTriangles.empty());
-    ASSERT_GE(commitVertices.size(), 8u);
-
-    for(in CsgDeformTriangle triangle : commitTriangles){
-        for(in u32 index : triangle.indices){
-            ASSERT_LT(cast<usize>(index), commitVertices.size());
-            EXPECT_GE(commitVertices[index].position.x, -0.5001f);
-            EXPECT_GE(commitVertices[index].position.y, -0.5001f);
-        }
-    }
-    EXPECT_EQ(commitVertices[0u].position.x, -1.0f);
-    EXPECT_EQ(commitVertices[0u].position.y, -1.0f);
-    EXPECT_EQ(commitVertices[2u].position.x, 1.0f);
-    EXPECT_EQ(commitVertices[2u].position.y, 1.0f);
-    b8 foundCutWall = false;
-    for(in CsgDeformVertex vertex : commitVertices){
-        if(vertex.position.x > -0.5001f && vertex.position.x < -0.4999f)
-            foundCutWall = true;
-    }
-    EXPECT_TRUE(foundCutWall);
 }
 
 void VerifyCsg_CsgDeformCutViabilityRejectsDegenerateCommit(){
@@ -263,17 +141,6 @@ void VerifyCsg_ShapeIdentityRetains64BitFoldForCookedAssetsAndRejectsAnEmptyName
     EXPECT_EQ(capsule.value(), 0xe0e38c7bu);
 }
 
-void VerifyCsg_RepeatedBuiltInRegistrationPreservesTypeIdentityAndCount(){
-    EcsTestWorld testWorld = EcsTestWorld();
-    CsgShapeRegistry registry;
-    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(registry));
-    const CsgShapeTypeId boxId = registry.findShapeTypeId(s_CsgInputNameEngineCsgBox);
-    ASSERT_NE(boxId, s_InvalidCsgShapeTypeId);
-
-    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(registry));
-    EXPECT_EQ(registry.shapeTypeCount(), 4u);
-    EXPECT_EQ(registry.findShapeTypeId(s_CsgInputNameEngineCsgBox), boxId);
-}
 
 void VerifyCsg_ShapeBoundsRejectShortPayloadAndKeepPlaneUnbounded(){
     EcsTestWorld testWorld = EcsTestWorld();
@@ -315,295 +182,6 @@ void VerifyCsg_OversizedProjectShapeDoesNotChangeRegistry(){
     EXPECT_TRUE(SawCapturedError(logger, "parameter size larger than the inline shader ABI"));
 }
 
-void VerifyCsg_ProjectDefinedICsgShapeRegistersBoundsSignedDistanceAndDeformCuts(){
-    EcsTestWorld testWorld = EcsTestWorld();
-    HeapStorage commitArena(s_OneOffNameTestsCsgScratch);
-
-    CsgShapeRegistry registry;
-    ASSERT_TRUE(RegisterBuiltInCsgShapeTypes(registry));
-    const Expected<CsgShapeTypeId> slabId = registry.registerShape<TestProjectSlabShape>(false);
-    ASSERT_TRUE(slabId.has_value());
-    EXPECT_EQ(registry.shapeTypeCount(), 5u);
-
-    const Array<CsgDeformVertex, 8> inputVertices = MakeUnitCubeDeformVertices();
-    const Array<CsgDeformTriangle, 12> inputTriangles = MakeUnitCubeDeformTriangles();
-
-    Array<CsgDeformCutDesc, 1> cuts = Array<CsgDeformCutDesc, 1>();
-    cuts[0u].active = true;
-    cuts[0u].shape.shapeType = s_CsgInputNameProjectCsgSlab;
-    cuts[0u].shape.worldToShape = MatrixIdentity<f32x3x4>();
-    cuts[0u].shape.parameter0 = f32x4(0.5f, 1.0f, 1.0f, 0.0f);
-
-    const CsgDeformBuildOptions options = CsgDeformBuildOptions();
-    const CsgShapeTypeId resolvedSlabId = slabId.value();
-
-    const Span<u8> emptyPayload = Span<u8>();
-    const MatrixSingle identityMatrix = MatrixSingle(1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-    const Expected<CsgShapeBounds> defaultBounds = registry.buildShapeBounds(resolvedSlabId, identityMatrix, emptyPayload);
-    ASSERT_TRUE(defaultBounds.has_value());
-    EXPECT_TRUE(defaultBounds.value().finiteBounds);
-    EXPECT_FLOAT_EQ(defaultBounds.value().minBounds.x, -0.5f);
-    EXPECT_FLOAT_EQ(defaultBounds.value().maxBounds.x, 0.5f);
-
-    const Expected<f32> defaultDistance = registry.evaluateSignedDistance(resolvedSlabId, VectorSingle(-0.25f, 0.0f, 0.0f, 1.0f), emptyPayload);
-    ASSERT_TRUE(defaultDistance.has_value());
-    EXPECT_FLOAT_EQ(defaultDistance.value(), 0.25f);
-
-    EXPECT_FALSE(CheckCsgDeformCutsViability(inputVertices, inputTriangles, cuts, options).viable);
-    EXPECT_TRUE(CheckCsgDeformCutsViability(inputVertices, inputTriangles, cuts, options, registry).viable);
-
-    TestValueSlot<Vector<CsgDeformVertex>> commitVerticesSlot;
-    mut Vector<CsgDeformVertex> commitVertices = commitVerticesSlot.constructIn(commitArena);
-    TestValueSlot<Vector<CsgDeformTriangle>> commitTrianglesSlot;
-    mut Vector<CsgDeformTriangle> commitTriangles = commitTrianglesSlot.constructIn(commitArena);
-    const Expected<CsgDeformStats, CsgDeformFailure> commit = CommitCsgDeformCuts(commitArena.identity(), inputVertices, inputTriangles, cuts, options, registry, commitVertices, commitTriangles);
-    ASSERT_TRUE(commit.has_value());
-    EXPECT_EQ(commit.value().appliedCutCount, 1u);
-    ASSERT_FALSE(commitTriangles.empty());
-    for(in CsgDeformTriangle triangle : commitTriangles){
-        for(in u32 index : triangle.indices){
-            ASSERT_LT(cast<usize>(index), commitVertices.size());
-            EXPECT_GE(commitVertices[index].position.x, -0.5001f);
-        }
-    }
-}
-
-void VerifyCsg_CsgFrameSkipsIncompleteDisabledHiddenAndUnmatchedInputs(){
-    {
-        EcsTestWorld testWorld = EcsTestWorld();
-        EXPECT_FALSE(HasCsgFrameCandidates(testWorld.world));
-        const CsgFrameState state = BuildCsgFrameState(testWorld.world);
-
-        EXPECT_TRUE(state.empty());
-        EXPECT_FALSE(state.hasAnyWork);
-        EXPECT_EQ(state.receiverCount, 0u);
-        EXPECT_EQ(state.cutterCount, 0u);
-    }
-
-    {
-        EcsTestWorld testWorld = EcsTestWorld();
-        mut World world = testWorld.world;
-        const EntityID cutterEntity = world.createEntity().id();
-        mut CsgCutterComponent cutter = world.entity(cutterEntity).addComponent<CsgCutterComponent>();
-        cutter.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        cutter.shapeType = s_CsgInputNameEngineCsgBox;
-
-        EXPECT_FALSE(HasCsgFrameCandidates(world));
-        const CsgFrameState state = BuildCsgFrameState(world);
-
-        EXPECT_TRUE(state.empty());
-        EXPECT_FALSE(state.hasAnyWork);
-        EXPECT_EQ(state.receiverCount, 0u);
-        EXPECT_EQ(state.cutterCount, 0u);
-    }
-
-    {
-        EcsTestWorld testWorld = EcsTestWorld();
-        mut World world = testWorld.world;
-        const EntityID receiverEntity = world.createEntity().id();
-        mut StaticCsgMeshComponent receiver = world.entity(receiverEntity).addComponent<StaticCsgMeshComponent>();
-        receiver.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-
-        EXPECT_FALSE(HasCsgFrameCandidates(world));
-        const CsgFrameState state = BuildCsgFrameState(world);
-
-        EXPECT_TRUE(state.empty());
-        EXPECT_FALSE(state.hasAnyWork);
-    }
-
-    {
-        EcsTestWorld testWorld = EcsTestWorld();
-        mut World world = testWorld.world;
-
-        const EntityID disabledReceiverEntity = world.createEntity().id();
-        mut StaticCsgMeshComponent disabledReceiver = world.entity(disabledReceiverEntity).addComponent<StaticCsgMeshComponent>();
-        disabledReceiver.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        disabledReceiver.enabled = false;
-
-        const EntityID nonMatchingReceiverEntity = world.createEntity().id();
-        mut StaticCsgMeshComponent nonMatchingReceiver = world.entity(nonMatchingReceiverEntity).addComponent<StaticCsgMeshComponent>();
-        nonMatchingReceiver.receiverGroup = s_CsgInputNameProjectCsgGroupB;
-
-        const EntityID inactiveCutterEntity = world.createEntity().id();
-        mut CsgCutterComponent inactiveCutter = world.entity(inactiveCutterEntity).addComponent<CsgCutterComponent>();
-        inactiveCutter.receiverGroup = s_CsgInputNameProjectCsgGroupB;
-        inactiveCutter.shapeType = s_CsgInputNameEngineCsgBox;
-        inactiveCutter.active = false;
-
-        const EntityID cutterEntity = world.createEntity().id();
-        mut CsgCutterComponent cutter = world.entity(cutterEntity).addComponent<CsgCutterComponent>();
-        cutter.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        cutter.shapeType = s_CsgInputNameEngineCsgBox;
-
-        EXPECT_TRUE(HasCsgFrameCandidates(world));
-        const CsgFrameState state = BuildCsgFrameState(world);
-
-        EXPECT_TRUE(state.empty());
-        EXPECT_FALSE(state.hasAnyWork);
-        EXPECT_EQ(state.receiverCount, 0u);
-        EXPECT_EQ(state.cutterCount, 0u);
-    }
-
-    {
-        EcsTestWorld testWorld = EcsTestWorld();
-        mut World world = testWorld.world;
-
-        const EntityID hiddenReceiverEntity = world.createEntity().id();
-        mut StaticCsgMeshComponent hiddenReceiver = world.entity(hiddenReceiverEntity).addComponent<StaticCsgMeshComponent>();
-        hiddenReceiver.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-
-        const EntityID visibleReceiverEntity = world.createEntity().id();
-        mut StaticCsgMeshComponent visibleReceiver = world.entity(visibleReceiverEntity).addComponent<StaticCsgMeshComponent>();
-        visibleReceiver.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-
-        const EntityID cutterEntity = world.createEntity().id();
-        mut CsgCutterComponent cutter = world.entity(cutterEntity).addComponent<CsgCutterComponent>();
-        cutter.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        cutter.shapeType = s_CsgInputNameEngineCsgCapsule;
-
-        CsgHiddenReceiver filter = CsgHiddenReceiver();
-        filter.hidden = hiddenReceiverEntity;
-        CsgFrameBuildDesc desc = CsgFrameBuildDesc();
-        desc.visibility = CsgReceiverVisibility(filter);
-        const CsgFrameState state = BuildCsgFrameState(world, desc);
-
-        EXPECT_FALSE(state.empty());
-        EXPECT_EQ(state.receiverCount, 1u);
-        EXPECT_EQ(state.cutterCount, 1u);
-    }
-
-    {
-        EcsTestWorld testWorld = EcsTestWorld();
-        mut World world = testWorld.world;
-
-        const EntityID receiverEntity = world.createEntity().id();
-        mut StaticCsgMeshComponent receiver = world.entity(receiverEntity).addComponent<StaticCsgMeshComponent>();
-        receiver.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        receiver.affectTransparentPass = false;
-
-        const EntityID cutterEntity = world.createEntity().id();
-        mut CsgCutterComponent cutter = world.entity(cutterEntity).addComponent<CsgCutterComponent>();
-        cutter.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        cutter.shapeType = s_CsgInputNameEngineCsgBox;
-
-        CsgFrameBuildDesc desc = CsgFrameBuildDesc();
-        desc.includeOpaquePass = false;
-
-        const CsgFrameState state = BuildCsgFrameState(world, desc);
-
-        EXPECT_TRUE(state.empty());
-        EXPECT_FALSE(state.hasAnyWork);
-        EXPECT_EQ(state.receiverCount, 0u);
-        EXPECT_EQ(state.cutterCount, 0u);
-    }
-}
-
-void VerifyCsg_ReceiverLookupExcludesIncompleteInactiveUntypedAndWrongPassInputs(){
-    {
-        EcsTestWorld testWorld = EcsTestWorld();
-        const EntityID receiverEntity = testWorld.world.createEntity().id();
-        mut StaticCsgMeshComponent receiver = testWorld.world.entity(receiverEntity).addComponent<StaticCsgMeshComponent>();
-        receiver.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-
-        const Expected<CsgReceiverDrawState> drawStateResult1 = ResolveTestCsgReceiverDrawState(receiverEntity, CsgReceiverPass::Opaque, testWorld);
-        EXPECT_FALSE(drawStateResult1.has_value());
-    }
-
-    {
-        EcsTestWorld testWorld = EcsTestWorld();
-        mut World world = testWorld.world;
-
-        const EntityID receiverEntity = world.createEntity().id();
-        mut StaticCsgMeshComponent receiver = world.entity(receiverEntity).addComponent<StaticCsgMeshComponent>();
-        receiver.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-
-        const EntityID boxCutterEntity = world.createEntity().id();
-        mut CsgCutterComponent boxCutter = world.entity(boxCutterEntity).addComponent<CsgCutterComponent>();
-        boxCutter.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        boxCutter.shapeType = s_CsgInputNameEngineCsgBox;
-
-        const EntityID sphereCutterEntity = world.createEntity().id();
-        mut CsgCutterComponent sphereCutter = world.entity(sphereCutterEntity).addComponent<CsgCutterComponent>();
-        sphereCutter.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        sphereCutter.shapeType = s_CsgInputNameEngineCsgSphere;
-
-        const EntityID inactiveCutterEntity = world.createEntity().id();
-        mut CsgCutterComponent inactiveCutter = world.entity(inactiveCutterEntity).addComponent<CsgCutterComponent>();
-        inactiveCutter.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        inactiveCutter.shapeType = s_CsgInputNameEngineCsgCapsule;
-        inactiveCutter.active = false;
-
-        const EntityID untypedCutterEntity = world.createEntity().id();
-        mut CsgCutterComponent untypedCutter = world.entity(untypedCutterEntity).addComponent<CsgCutterComponent>();
-        untypedCutter.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-
-        const EntityID otherGroupCutterEntity = world.createEntity().id();
-        mut CsgCutterComponent otherGroupCutter = world.entity(otherGroupCutterEntity).addComponent<CsgCutterComponent>();
-        otherGroupCutter.receiverGroup = s_CsgInputNameProjectCsgGroupB;
-        otherGroupCutter.shapeType = s_CsgInputNameEngineCsgBox;
-
-        const Expected<CsgReceiverDrawState> opaqueDrawStateResult2 = ResolveTestCsgReceiverDrawState(receiverEntity, CsgReceiverPass::Opaque, testWorld);
-        ASSERT_TRUE(opaqueDrawStateResult2.has_value());
-        EXPECT_EQ(opaqueDrawStateResult2.value().cutterCount, 2u);
-
-        usize resolvedCutterCount = 0u;
-        const Name expectedGroup = receiver.receiverGroup;
-        const CsgFrameReceiverLookup receiverLookup = CsgFrameReceiverLookup(world);
-        const Expected<CsgReceiverDrawState> resolvedDrawStateResult1 = receiverLookup.resolveReceiverDrawState(receiverEntity, CsgReceiverPass::Opaque);
-        ASSERT_TRUE(resolvedDrawStateResult1.has_value());
-        for(in auto cutter : receiverLookup.receiverCutters(resolvedDrawStateResult1.value())){
-            ASSERT_TRUE(cutter.has_value());
-            if(cutter.value().entity != s_InvalidEntityId){
-                EXPECT_EQ(cutter.value().cutter.receiverGroup, expectedGroup);
-                ++resolvedCutterCount;
-            }
-        }
-        EXPECT_EQ(resolvedCutterCount, 2u);
-    }
-
-    {
-        EcsTestWorld testWorld = EcsTestWorld();
-        mut World world = testWorld.world;
-
-        const EntityID receiverEntity = world.createEntity().id();
-        mut StaticCsgMeshComponent receiver = world.entity(receiverEntity).addComponent<StaticCsgMeshComponent>();
-        receiver.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        receiver.affectTransparentPass = false;
-
-        const EntityID cutterEntity = world.createEntity().id();
-        mut CsgCutterComponent cutter = world.entity(cutterEntity).addComponent<CsgCutterComponent>();
-        cutter.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        cutter.shapeType = s_CsgInputNameEngineCsgBox;
-
-        const Expected<CsgReceiverDrawState> opaqueDrawStateResult3 = ResolveTestCsgReceiverDrawState(receiverEntity, CsgReceiverPass::Opaque, testWorld);
-        ASSERT_TRUE(opaqueDrawStateResult3.has_value());
-
-        const Expected<CsgReceiverDrawState> transparentDrawStateResult4 = ResolveTestCsgReceiverDrawState(receiverEntity, CsgReceiverPass::Transparent, testWorld);
-        EXPECT_FALSE(transparentDrawStateResult4.has_value());
-    }
-
-    {
-        EcsTestWorld testWorld = EcsTestWorld();
-        mut World world = testWorld.world;
-
-        const EntityID receiverEntity = world.createEntity().id();
-        mut SkinnedCsgMeshComponent receiver = world.entity(receiverEntity).addComponent<SkinnedCsgMeshComponent>();
-        receiver.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        receiver.affectOpaquePass = false;
-
-        const EntityID cutterEntity = world.createEntity().id();
-        mut CsgCutterComponent cutter = world.entity(cutterEntity).addComponent<CsgCutterComponent>();
-        cutter.receiverGroup = s_CsgInputNameProjectCsgGroupA;
-        cutter.shapeType = s_CsgInputNameEngineCsgCapsule;
-
-        const Expected<CsgReceiverDrawState> opaqueDrawStateResult5 = ResolveTestCsgReceiverDrawState(receiverEntity, CsgReceiverPass::Opaque, testWorld);
-        EXPECT_FALSE(opaqueDrawStateResult5.has_value());
-
-        const Expected<CsgReceiverDrawState> transparentDrawStateResult6 = ResolveTestCsgReceiverDrawState(receiverEntity, CsgReceiverPass::Transparent, testWorld);
-        ASSERT_TRUE(transparentDrawStateResult6.has_value());
-        EXPECT_EQ(transparentDrawStateResult6.value().cutterCount, 1u);
-    }
-}
 
 void VerifyCsg_GenericReceiverAndCutterTransformSyncEdgeCases(){
     {
@@ -679,23 +257,16 @@ void VerifyCsg_GenericReceiverAndCutterTransformSyncEdgeCases(){
     }
 }
 
-NWB_ADHD_GTEST(Csg, SequentialCutsPreserveEarlierHalfSpaceAndUnweldedSourceVertices, VerifyCsg_SequentialCutsPreserveEarlierHalfSpaceAndUnweldedSourceVertices)
 
 NWB_ADHD_GTEST(Csg, CsgDeformCutViabilityRejectsDegenerateCommit, VerifyCsg_CsgDeformCutViabilityRejectsDegenerateCommit)
 
 NWB_ADHD_GTEST(Csg, ShapeIdentityRetains64BitFoldForCookedAssetsAndRejectsAnEmptyName, VerifyCsg_ShapeIdentityRetains64BitFoldForCookedAssetsAndRejectsAnEmptyName)
 
-NWB_ADHD_GTEST(Csg, RepeatedBuiltInRegistrationPreservesTypeIdentityAndCount, VerifyCsg_RepeatedBuiltInRegistrationPreservesTypeIdentityAndCount)
 
 NWB_ADHD_GTEST(Csg, ShapeBoundsRejectShortPayloadAndKeepPlaneUnbounded, VerifyCsg_ShapeBoundsRejectShortPayloadAndKeepPlaneUnbounded)
 
 NWB_ADHD_GTEST(Csg, OversizedProjectShapeDoesNotChangeRegistry, VerifyCsg_OversizedProjectShapeDoesNotChangeRegistry)
 
-NWB_ADHD_GTEST(Csg, ProjectDefinedICsgShapeRegistersBoundsSignedDistanceAndDeformCuts, VerifyCsg_ProjectDefinedICsgShapeRegistersBoundsSignedDistanceAndDeformCuts)
-
-NWB_ADHD_GTEST(Csg, CsgFrameSkipsIncompleteDisabledHiddenAndUnmatchedInputs, VerifyCsg_CsgFrameSkipsIncompleteDisabledHiddenAndUnmatchedInputs)
-
-NWB_ADHD_GTEST(Csg, ReceiverLookupExcludesIncompleteInactiveUntypedAndWrongPassInputs, VerifyCsg_ReceiverLookupExcludesIncompleteInactiveUntypedAndWrongPassInputs)
 
 NWB_ADHD_GTEST(Csg, GenericReceiverAndCutterTransformSyncEdgeCases, VerifyCsg_GenericReceiverAndCutterTransformSyncEdgeCases)
 

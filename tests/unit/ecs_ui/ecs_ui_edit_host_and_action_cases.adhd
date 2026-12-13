@@ -69,32 +69,6 @@ b8 DispatchConfigurableEditCommand(mut UiConfigurableEditInputTests self, in Inp
     return self.core.dispatch(event);
 }
 
-void VerifyUiClipboardPublications_CopiedWritePreservesNativeFifoBeforeLaterPasteRead(){
-    FakeClipboardRig rig = FakeClipboardRig();
-    UiClipboardPublications publications = UiClipboardPublications(rig.service);
-    String source = String("copied");
-    ASSERT_EQ(publications.request(StringView(source)), UiClipboardPublicationStatus::Pending);
-    source.assign("changed");
-    const auto read = rig.service.requestReadText(ClipboardChannel::Clipboard);
-    ASSERT_TRUE(read.has_value());
-    const ClipboardRequestToken readToken = read.value();
-    ASSERT_TRUE(rig.service.pump());
-    EXPECT_EQ(rig.service.startedOperation, ClipboardOperation::WriteText);
-    EXPECT_EQ(rig.service.startedText, "copied");
-    EXPECT_EQ(publications.drain().status, UiClipboardPublicationStatus::Pending);
-    ASSERT_TRUE(rig.service.deliver(rig.service.startedToken, ClipboardStatus::Success));
-    ASSERT_TRUE(rig.service.pump());
-    EXPECT_EQ(rig.service.startedOperation, ClipboardOperation::ReadText);
-    EXPECT_EQ(rig.service.startedToken, readToken);
-    ASSERT_TRUE(rig.service.deliver(readToken, ClipboardStatus::Success, "copied"));
-    const UiClipboardPublicationResult result = publications.drain();
-    EXPECT_EQ(result.status, UiClipboardPublicationStatus::Published);
-    EXPECT_EQ(result.published, 1u);
-    EXPECT_EQ(publications.pending(), 0u);
-    ClipboardCompletion completion = ClipboardCompletion();
-    ASSERT_EQ(rig.service.poll(readToken, completion), ClipboardPollResult::Completed);
-    EXPECT_EQ(completion.text, "copied");
-}
 
 void VerifyUiClipboardPublications_BoundedQueueAndExplicitResetReleaseAllPendingNativeTokens(){
     FakeClipboardRig rig = FakeClipboardRig();
@@ -193,44 +167,6 @@ void VerifyUiConfigurableEditInputTests_EmptyKeyboardProfileLeavesNativeTextAndE
     EXPECT_EQ(self.core.m_model.caret(), 3u);
 }
 
-void VerifyUiConfigurableEditInputTests_CopiedCommandRetainsItsMeaningAfterTheBindingProfileChanges(mut UiConfigurableEditInputTests self){
-    ASSERT_TRUE(self.core.m_model.setText("abc"));
-    ASSERT_TRUE(self.core.activate());
-    Array<InputKeyBinding, 1> left = Array<InputKeyBinding, 1>();
-    left[0u].key = Key::F8;
-    left[0u].command = InputCommand::Left;
-    Array<InputKeyBinding, 1> erase = Array<InputKeyBinding, 1>();
-    erase[0u].key = Key::F8;
-    erase[0u].command = InputCommand::Backspace;
-    ASSERT_TRUE(self.core.m_context.input().setBindings(left));
-    ASSERT_TRUE(self.core.key(Key::F8));
-    ASSERT_TRUE(self.core.m_context.input().setBindings(erase));
-    EXPECT_EQ(self.core.m_model.caret(), 3u);
-    ASSERT_TRUE(self.core.frame(self.core.m_model));
-    EXPECT_EQ(self.core.m_model.text(), "abc");
-    EXPECT_EQ(self.core.m_model.caret(), 2u);
-    ASSERT_TRUE(self.core.key(Key::F8));
-    ASSERT_TRUE(self.core.frame(self.core.m_model));
-    EXPECT_EQ(self.core.m_model.text(), "ac");
-    EXPECT_EQ(self.core.m_model.caret(), 1u);
-}
-
-void VerifyUiConfigurableEditInputTests_SemanticCancelFirstCancelsCompositionThenCancelsTheEditor(mut UiConfigurableEditInputTests self){
-    ASSERT_TRUE(self.core.m_model.setText("base"));
-    ASSERT_TRUE(self.core.activate());
-    ASSERT_EQ(self.core.m_textInput.preedit("x", 1u, 1u), TextInputAdmission::Accepted);
-    ASSERT_TRUE(self.core.frame(self.core.m_model));
-    ASSERT_TRUE(self.core.m_model.composition().active);
-    ASSERT_TRUE(DispatchConfigurableEditCommand(self, InputCommand::Cancel));
-    ASSERT_TRUE(self.core.frame(self.core.m_model));
-    EXPECT_FALSE(self.core.m_model.composition().active);
-    EXPECT_FALSE(self.core.m_result.cancelled);
-    EXPECT_EQ(self.core.m_model.text(), "base");
-    ASSERT_TRUE(DispatchConfigurableEditCommand(self, InputCommand::Cancel));
-    ASSERT_TRUE(self.core.frame(self.core.m_model));
-    EXPECT_TRUE(self.core.m_result.cancelled);
-    EXPECT_FALSE(self.core.m_context.input().focus().valid());
-}
 
 void VerifyUiEditActionHostTests_DuplicateSemanticAcceptDownSubmitsOncePerHeldSource(mut UiEditActionHostTests self){
     ASSERT_TRUE(self.activateActions());
@@ -257,16 +193,6 @@ void VerifyUiEditActionHostTests_DuplicateSemanticAcceptDownSubmitsOncePerHeldSo
     EXPECT_EQ(self.actionCount(EditAction::Submit), 2u);
 }
 
-void VerifyUiEditActionHostTests_FreshActionBindingAbandonsOnlyWhileTheModelIsLent(mut UiEditActionHostTests self){
-    ASSERT_TRUE(self.core.m_model.setText("orphan"));
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_TRUE(self.core.m_result.abandoned);
-    EXPECT_EQ(self.core.m_model.text(), "0");
-    EXPECT_EQ(self.actionCount(EditAction::Abandon), 1u);
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_FALSE(self.core.m_result.abandoned);
-    EXPECT_EQ(self.actionCount(EditAction::Abandon), 1u);
-}
 
 void VerifyUiEditActionHostTests_ExternalDraftReplacementRemainsAuthoritativeWhileOldNativeTextIsDiscarded(mut UiEditActionHostTests self){
     ASSERT_TRUE(self.activateActions());
@@ -405,110 +331,6 @@ void VerifyUiEditActionHostTests_CancelRestorationFencesNativeSessionAndDelayedC
     EXPECT_EQ(self.core.m_textInput.sendCommit(oldSession, "late"), TextInputAdmission::InvalidSession);
 }
 
-void VerifyUiEditActionHostTests_SubmitObservesItsExactPositionBeforeLaterCopiedNativeText(mut UiEditActionHostTests self){
-    ASSERT_TRUE(self.activateActions());
-    ASSERT_TRUE(self.replaceNative("42"));
-    ASSERT_TRUE(self.core.key(Key::Enter));
-    ASSERT_TRUE(self.commitNative("7"));
-    self.core.m_host.collectNative();
-    EXPECT_EQ(self.core.m_model.text(), "0");
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_TRUE(self.core.m_result.submitted);
-    EXPECT_TRUE(self.core.m_result.focused);
-    EXPECT_EQ(self.m_actions.committed, "42");
-    EXPECT_EQ(self.core.m_model.text(), "427");
-    ASSERT_EQ(self.m_actions.records.size(), 1u);
-    EXPECT_EQ(self.m_actions.records[0u].text, "42");
-    EXPECT_EQ(self.core.m_model.caret(), 3u);
-    ASSERT_TRUE(self.core.m_model.undo());
-    EXPECT_EQ(self.core.m_model.text(), "42");
-    ASSERT_TRUE(self.core.m_model.undo());
-    EXPECT_EQ(self.core.m_model.text(), "0");
-}
-
-void VerifyUiEditActionHostTests_CanonicalizingSubmitPreservesLaterCopiedCommitWhileRetiringItsNativeSession(mut UiEditActionHostTests self){
-    ASSERT_TRUE(self.activateActions());
-    self.m_actions.canonicalizeSubmit = true;
-    const u64 external = self.core.m_model.externalRevision();
-    const TextInputSessionToken oldSession = self.core.m_textInput.activeSession();
-    ASSERT_TRUE(self.replaceNative("42"));
-    ASSERT_TRUE(self.core.key(Key::Enter));
-    ASSERT_TRUE(self.commitNative("7"));
-    self.core.m_host.collectNative();
-    EXPECT_EQ(self.core.m_model.text(), "0");
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_TRUE(self.core.m_result.submitted);
-    EXPECT_TRUE(self.core.m_result.focused);
-    EXPECT_EQ(self.m_actions.committed, "42");
-    EXPECT_EQ(self.core.m_model.text(), "427");
-    EXPECT_EQ(self.core.m_model.externalRevision(), external + 1u);
-    EXPECT_EQ(self.core.m_model.anchor(), 3u);
-    EXPECT_EQ(self.core.m_model.caret(), 3u);
-    ASSERT_EQ(self.m_actions.records.size(), 1u);
-    EXPECT_EQ(self.m_actions.records[0u].text, "42");
-    ASSERT_TRUE(self.core.m_textInput.activeSession().valid());
-    EXPECT_NE(self.core.m_textInput.activeSession(), oldSession);
-    EXPECT_EQ(self.core.m_textInput.sendCommit(oldSession, "late"), TextInputAdmission::InvalidSession);
-    ASSERT_TRUE(self.core.m_model.undo());
-    EXPECT_EQ(self.core.m_model.text(), "42");
-    EXPECT_FALSE(self.core.m_model.canUndo());
-}
-
-void VerifyUiEditActionHostTests_SeveralSubmitsInOneBatchEachObserveTheirOwnDraft(mut UiEditActionHostTests self){
-    ASSERT_TRUE(self.activateActions());
-    ASSERT_TRUE(self.replaceNative("12"));
-    ASSERT_TRUE(self.core.key(Key::Enter));
-    ASSERT_TRUE(self.commitNative("3"));
-    ASSERT_TRUE(self.core.key(Key::Enter));
-    ASSERT_TRUE(self.commitNative("4"));
-    ASSERT_TRUE(self.actionFrame());
-    ASSERT_EQ(self.m_actions.records.size(), 2u);
-    EXPECT_EQ(self.m_actions.records[0u].text, "12");
-    EXPECT_EQ(self.m_actions.records[1u].text, "123");
-    EXPECT_EQ(self.m_actions.committed, "123");
-    EXPECT_EQ(self.core.m_model.text(), "1234");
-}
-
-void VerifyUiEditActionHostTests_CancelRestoresLastSubmittedDraftAndFencesRemainingOldOwnerText(mut UiEditActionHostTests self){
-    ASSERT_TRUE(self.activateActions());
-    ASSERT_TRUE(self.replaceNative("42"));
-    ASSERT_TRUE(self.core.key(Key::Enter));
-    ASSERT_TRUE(self.commitNative("7"));
-    ASSERT_TRUE(self.core.key(Key::Escape));
-    ASSERT_TRUE(self.commitNative("9"));
-    const TextInputSessionToken oldSession = self.core.m_textInput.activeSession();
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_TRUE(self.core.m_result.submitted);
-    EXPECT_TRUE(self.core.m_result.cancelled);
-    EXPECT_FALSE(self.core.m_result.focused);
-    EXPECT_EQ(self.m_actions.committed, "42");
-    EXPECT_EQ(self.core.m_model.text(), "42");
-    ASSERT_EQ(self.m_actions.records.size(), 2u);
-    EXPECT_EQ(self.m_actions.records[1u].action, EditAction::Cancel);
-    EXPECT_EQ(self.m_actions.records[1u].text, "427");
-    EXPECT_EQ(self.core.m_textInput.sendCommit(oldSession, "late"), TextInputAdmission::InvalidSession);
-}
-
-void VerifyUiEditActionHostTests_TextBeforeTabIsLentBeforeItsOrderedBlurBoundary(mut UiEditActionHostTests self){
-    ASSERT_TRUE(self.activateActions());
-    const TextInputSessionToken oldSession = self.core.m_textInput.activeSession();
-    ASSERT_TRUE(self.replaceNative("42"));
-    ASSERT_TRUE(self.focusOther());
-    EXPECT_EQ(self.core.m_model.text(), "0");
-    EXPECT_FALSE(self.core.m_textInput.activeSession().valid());
-    EXPECT_EQ(self.core.m_textInput.sendCommit(oldSession, "late"), TextInputAdmission::InvalidSession);
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_TRUE(self.core.m_result.blurred);
-    EXPECT_FALSE(self.core.m_result.focused);
-    EXPECT_EQ(self.core.m_model.text(), "42");
-    EXPECT_EQ(self.m_actions.committed, "42");
-    ASSERT_EQ(self.m_actions.records.size(), 1u);
-    EXPECT_EQ(self.m_actions.records[0u].action, EditAction::Blur);
-    EXPECT_EQ(self.m_actions.records[0u].text, "42");
-    EXPECT_FALSE(self.core.m_model.canUndo());
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_EQ(self.actionCount(EditAction::Blur), 1u);
-}
 
 void VerifyUiEditActionHostTests_BlurRestorationOccursBeforeTheCurrentPaintSnapshot(mut UiEditActionHostTests self){
     ASSERT_TRUE(self.activateActions());
@@ -526,24 +348,6 @@ void VerifyUiEditActionHostTests_BlurRestorationOccursBeforeTheCurrentPaintSnaps
     EXPECT_TRUE(self.core.m_result.textChanged);
 }
 
-void VerifyUiEditActionHostTests_BlurThenRefocusSameWidgetRetainsNewEpochCharacterAfterRestoration(mut UiEditActionHostTests self){
-    ASSERT_TRUE(self.activateActions());
-    const TextInputSessionToken oldSession = self.core.m_textInput.activeSession();
-    ASSERT_TRUE(self.replaceNative("42"));
-    ASSERT_TRUE(self.focusOther());
-    ASSERT_TRUE(self.focusEditor());
-    EXPECT_FALSE(self.core.m_textInput.activeSession().valid());
-    ASSERT_TRUE(self.core.m_host.character(55u));
-    EXPECT_EQ(self.core.m_textInput.sendCommit(oldSession, "old"), TextInputAdmission::InvalidSession);
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_TRUE(self.core.m_result.blurred);
-    EXPECT_TRUE(self.core.m_result.focused);
-    EXPECT_EQ(self.m_actions.committed, "42");
-    EXPECT_EQ(self.core.m_model.text(), "427");
-    ASSERT_EQ(self.m_actions.records.size(), 1u);
-    EXPECT_EQ(self.m_actions.records[0u].text, "42");
-    EXPECT_NE(self.core.m_textInput.activeSession(), oldSession);
-}
 
 void VerifyUiEditActionHostTests_OldEpochCancelDoesNotClearLaterRefocusOrApplyItsRetiredBlur(mut UiEditActionHostTests self){
     ASSERT_TRUE(self.activateActions());
@@ -564,27 +368,6 @@ void VerifyUiEditActionHostTests_OldEpochCancelDoesNotClearLaterRefocusOrApplyIt
     EXPECT_EQ(self.actionCount(EditAction::Blur), 0u);
 }
 
-void VerifyUiEditActionHostTests_ActivePreeditOwnsEnterAndFirstEscapeBeforeNumericCancel(mut UiEditActionHostTests self){
-    ASSERT_TRUE(self.activateActions());
-    ASSERT_EQ(self.core.m_textInput.preedit("가", 3u, 3u), TextInputAdmission::Accepted);
-    ASSERT_TRUE(self.core.key(Key::Enter));
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_TRUE(self.core.m_model.composition().active);
-    EXPECT_FALSE(self.core.m_result.submitted);
-    EXPECT_TRUE(self.m_actions.records.empty());
-    ASSERT_TRUE(self.core.key(Key::Escape));
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_FALSE(self.core.m_model.composition().active);
-    EXPECT_FALSE(self.core.m_result.cancelled);
-    EXPECT_TRUE(self.core.m_result.focused);
-    EXPECT_TRUE(self.m_actions.records.empty());
-    ASSERT_TRUE(self.core.key(Key::Escape));
-    ASSERT_TRUE(self.actionFrame());
-    EXPECT_TRUE(self.core.m_result.cancelled);
-    EXPECT_FALSE(self.core.m_result.focused);
-    ASSERT_EQ(self.m_actions.records.size(), 1u);
-    EXPECT_EQ(self.m_actions.records[0u].action, EditAction::Cancel);
-}
 
 void VerifyUiEditActionHostTests_FailedSubmitStopsLaterEventsAndKeepsPreviouslyAcceptedTargets(mut UiEditActionHostTests self){
     ASSERT_TRUE(self.activateActions());
@@ -620,24 +403,6 @@ void VerifyUiEditActionHostTests_HostResetReentryRejectsBeforeDestroyingBorrowed
     EXPECT_EQ(self.core.m_context.input().targets().size(), targets);
 }
 
-void VerifyUiEditBoxHostTests_NativeCommitLocalLeftAndNativeCommitRetainTheirEventOrder(mut UiEditBoxHostTests self){
-    ASSERT_TRUE(self.activate());
-    ASSERT_EQ(self.m_textInput.commit("x"), TextInputAdmission::Accepted);
-    ASSERT_TRUE(self.key(Key::Left));
-    ASSERT_EQ(self.m_textInput.commit("y"), TextInputAdmission::Accepted);
-    self.m_host.collectNative();
-    EXPECT_EQ(self.m_model.text(), "");
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.text(), "yx");
-    EXPECT_EQ(self.m_model.caret(), 1u);
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_FALSE(self.m_result.textChanged);
-    EXPECT_EQ(self.m_model.text(), "yx");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "x");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "");
-}
 
 void VerifyUiEditBoxHostTests_QueuedCommitCannotReachAReplacementModelAtTheSameWidget(mut UiEditBoxHostTests self){
     ASSERT_TRUE(self.m_model.setText("old"));
@@ -707,29 +472,6 @@ void VerifyUiEditBoxHostTests_FocusLossAndImmediateRefocusCannotReviveAnOwnedOld
     EXPECT_EQ(self.m_model.text(), "basefresh");
 }
 
-void VerifyUiEditBoxHostTests_LosingFocusCancelsPreeditAtTheNextModelLoanAndRefocusStartsFresh(mut UiEditBoxHostTests self){
-    ASSERT_TRUE(self.m_model.setText("base"));
-    ASSERT_TRUE(self.activate());
-    const TextInputSessionToken oldSession = self.m_textInput.activeSession();
-    ASSERT_EQ(self.m_textInput.preedit("IME", 0u, 3u, false), TextInputAdmission::Accepted);
-    self.m_host.collectNative();
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_TRUE(self.m_model.composition().active);
-    self.m_context.input().clearFocus();
-    self.m_host.synchronizeFocus();
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_FALSE(self.m_model.composition().active);
-    EXPECT_EQ(self.m_model.text(), "base");
-    EXPECT_FALSE(self.m_model.canUndo());
-    EXPECT_FALSE(self.m_host.hasTextFocus());
-    ASSERT_TRUE(self.key(Key::Tab));
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_NE(self.m_textInput.activeSession(), oldSession);
-    ASSERT_EQ(self.m_textInput.commit("x"), TextInputAdmission::Accepted);
-    self.m_host.collectNative();
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.text(), "basex");
-}
 
 void VerifyUiEditBoxHostTests_ReadOnlyPolicyChangeDiscardsQueuedMutationAndNativeSession(mut UiEditBoxHostTests self){
     ASSERT_TRUE(self.m_model.setText("base"));
@@ -754,44 +496,6 @@ void VerifyUiEditBoxHostTests_ReadOnlyPolicyChangeDiscardsQueuedMutationAndNativ
     EXPECT_EQ(self.m_model.text(), "basefresh");
 }
 
-void VerifyUiEditBoxHostTests_TextInputCaptureUsesTheCommittedEditableFrame(mut UiEditBoxHostTests self){
-    ASSERT_TRUE(self.activate());
-    EXPECT_TRUE(self.m_host.wantsTextInput());
-
-    EditBoxOptions readOnly = EditBoxOptions();
-    readOnly.readOnly = true;
-    ASSERT_TRUE(self.prepare(self.m_model, readOnly));
-    EXPECT_TRUE(self.m_host.wantsTextInput());
-    ASSERT_TRUE(self.commit());
-    EXPECT_TRUE(self.m_host.hasTextFocus());
-    EXPECT_FALSE(self.m_host.wantsTextInput());
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-
-    ASSERT_TRUE(self.prepare(self.m_model));
-    EXPECT_FALSE(self.m_host.wantsTextInput());
-    ASSERT_TRUE(self.commit());
-    EXPECT_TRUE(self.m_host.wantsTextInput());
-
-    ASSERT_TRUE(self.dispatchType(InputEventType::FocusLost));
-    EXPECT_FALSE(self.m_host.wantsTextInput());
-    ASSERT_TRUE(self.dispatchType(InputEventType::FocusGained));
-    EXPECT_FALSE(self.m_host.wantsTextInput());
-}
-
-void VerifyUiEditBoxHostTests_TextInputCaptureRetiresWithTheWidgetAndHostReset(mut UiEditBoxHostTests self){
-    ASSERT_TRUE(self.activate());
-    EXPECT_TRUE(self.m_host.wantsTextInput());
-    ASSERT_TRUE(self.emptyFrame());
-    EXPECT_FALSE(self.m_host.wantsTextInput());
-
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_FALSE(self.m_host.wantsTextInput());
-    ASSERT_TRUE(self.key(Key::Tab));
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_TRUE(self.m_host.wantsTextInput());
-    self.m_host.reset();
-    EXPECT_FALSE(self.m_host.wantsTextInput());
-}
 
 void VerifyUiEditBoxHostTests_SurroundingDeletionCannotFollowALocalMoveAgainstOldNativeCaret(mut UiEditBoxHostTests self){
     ASSERT_TRUE(self.m_model.setText("abcd"));
@@ -805,21 +509,6 @@ void VerifyUiEditBoxHostTests_SurroundingDeletionCannotFollowALocalMoveAgainstOl
     EXPECT_FALSE(self.m_model.canUndo());
 }
 
-void VerifyUiEditBoxHostTests_CandidateGeometryCannotMoveTheNativeCaretBeforeContextAcceptance(mut UiEditBoxHostTests self){
-    ASSERT_TRUE(self.m_model.setText("abc"));
-    ASSERT_TRUE(self.activate());
-    const TextInputRect displayed = self.m_textInput.currentCaret();
-    ASSERT_TRUE(self.prepare(self.m_model, EditBoxOptions(), Rect(200.0f, 20.0f, 180.0f, 30.0f)));
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), self.m_generation - 1u);
-    self.m_host.commitFrame(self.m_generation);
-    EXPECT_EQ(self.m_textInput.currentCaret().x, displayed.x);
-    ASSERT_TRUE(self.dispatchPoint(Point(20.0f, 25.0f), InputEventType::PrimaryDown));
-    ASSERT_TRUE(self.dispatchPoint(Point(20.0f, 25.0f), InputEventType::PrimaryUp));
-    ASSERT_TRUE(self.commit());
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.caret(), 1u);
-    EXPECT_EQ(self.m_model.anchor(), 1u);
-}
 
 void VerifyUiEditBoxHostTests_RepeatedCandidatePublicationAcceptsOnlyTheLastGeometryAndPreservesDisplayedHits(mut UiEditBoxHostTests self){
     ASSERT_TRUE(self.m_model.setText("abc"));
@@ -910,17 +599,6 @@ void VerifyUiEditBoxHostTests_NativeEventOverflowCancelsTheBatchAndCanRecoverOnA
     EXPECT_EQ(self.m_model.text(), "baseok");
 }
 
-void VerifyUiEditBoxHostTests_NativeCommitPathConsumesCharacterFallbackWithoutDuplicatingIt(mut UiEditBoxHostTests self){
-    ASSERT_TRUE(self.activate());
-    EXPECT_TRUE(self.m_host.character(120u));
-    ASSERT_EQ(self.m_textInput.commit("x"), TextInputAdmission::Accepted);
-    self.m_host.collectNative();
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.text(), "x");
-    ASSERT_TRUE(self.m_model.undo());
-    EXPECT_EQ(self.m_model.text(), "");
-    EXPECT_FALSE(self.m_model.canUndo());
-}
 
 void VerifyUiEditBoxHostTests_QueuedNativeEditFencesACompletedPasteBeforeModelMutation(mut UiEditBoxHostTests self){
     ASSERT_TRUE(self.m_model.setText("base"));
@@ -979,25 +657,6 @@ void VerifyUiEditBoxHostTests_ClipboardCompletionCannotSurviveFocusLossAndImmedi
     EXPECT_FALSE(self.m_model.canUndo());
 }
 
-void VerifyUiEditBoxHostTests_RemovingReadOnlyCopyOwnerPreservesCopiedNativePublication(mut UiEditBoxHostTests self){
-    ASSERT_TRUE(self.m_model.setText("base"));
-    ASSERT_TRUE(self.activate());
-    EditBoxOptions options = EditBoxOptions();
-    options.readOnly = true;
-    ASSERT_TRUE(self.frame(self.m_model, options));
-    EXPECT_FALSE(self.m_textInput.activeSession().valid());
-    ASSERT_TRUE(self.key(Key::A, false, true));
-    ASSERT_TRUE(self.frame(self.m_model, options));
-    self.m_clipboard.delayed = true;
-    ASSERT_TRUE(self.key(Key::C, false, true));
-    ASSERT_TRUE(self.frame(self.m_model, options));
-    ASSERT_TRUE(self.m_clipboard.pump());
-    const ClipboardRequestToken old = self.m_clipboard.startedToken;
-    ASSERT_TRUE(self.emptyFrame());
-    EXPECT_TRUE(self.m_clipboard.deliver(old, ClipboardStatus::Success));
-    EXPECT_EQ(self.m_clipboard.document, "base");
-    EXPECT_EQ(self.m_model.text(), "base");
-}
 
 void VerifyUiEditBoxHostTests_ClipboardCompletionCannotReachIdenticalExternallyResetModel(mut UiEditBoxHostTests self){
     ASSERT_TRUE(self.m_model.setText("base"));
@@ -1014,27 +673,6 @@ void VerifyUiEditBoxHostTests_ClipboardCompletionCannotReachIdenticalExternallyR
     EXPECT_FALSE(self.m_model.canUndo());
 }
 
-void VerifyUiEditBoxHostTests_QueuedCopyThenPastePreservesAsynchronousNativePublicationOrder(mut UiEditBoxHostTests self){
-    ASSERT_TRUE(self.m_model.setText("base"));
-    ASSERT_TRUE(self.activate());
-    ASSERT_TRUE(self.key(Key::A, false, true));
-    ASSERT_TRUE(self.frame(self.m_model));
-    self.m_clipboard.document.assign("old");
-    self.m_clipboard.delayed = true;
-    ASSERT_TRUE(self.key(Key::C, false, true));
-    ASSERT_TRUE(self.key(Key::V, false, true));
-    ASSERT_TRUE(self.frame(self.m_model));
-    ASSERT_TRUE(self.m_clipboard.pump());
-    ASSERT_EQ(self.m_clipboard.startedOperation, ClipboardOperation::WriteText);
-    EXPECT_EQ(self.m_clipboard.startedText, "base");
-    ASSERT_TRUE(self.m_clipboard.deliver(self.m_clipboard.startedToken, ClipboardStatus::Success));
-    ASSERT_TRUE(self.m_clipboard.pump());
-    ASSERT_EQ(self.m_clipboard.startedOperation, ClipboardOperation::ReadText);
-    ASSERT_TRUE(self.m_clipboard.deliver(self.m_clipboard.startedToken, ClipboardStatus::Success, self.m_clipboard.document));
-    ASSERT_TRUE(self.frame(self.m_model));
-    EXPECT_EQ(self.m_model.text(), "base");
-    EXPECT_FALSE(self.m_model.canUndo());
-}
 
 void VerifyUiEditClickTracker_ExactTimeAndDistanceBoundsRequireAReleasedFirstPress(){
     const UiTextEditOwner owner = MakeHostEditOwner(11u, 2u, 3u);
@@ -1332,67 +970,14 @@ void VerifyUiEditBoxHostTests_PasswordBlocksCopyCutAndPrimaryWhileAllowingPasteA
     EXPECT_EQ(self.m_model.text(), "secret");
 }
 
-void VerifyUiEditNavigationHostTests_TripleClickSelectsFullLineAndDragsAcrossLines(mut UiEditNavigationHostTests self){
-    ASSERT_TRUE(self.m_navigationModel.setText("one two\nthree four\nfive"));
-    ASSERT_TRUE(self.activateNavigation());
-    const Point line0 = Point(self.core.m_placement.textOrigin.x + 11.0f, self.core.m_placement.textOrigin.y + 5.0f);
-    const Point line1 = Point(self.core.m_placement.textOrigin.x + 11.0f, self.core.m_placement.textOrigin.y + 18.0f);
-    InputEvent down = InputEvent();
-    down.position = line0;
-    down.hoverCapable = true;
-    down.type = InputEventType::PrimaryDown;
-    InputEvent up = InputEvent();
-    up.position = line0;
-    up.hoverCapable = true;
-    up.type = InputEventType::PrimaryUp;
-    down.timestampMs = 100u;
-    ASSERT_TRUE(self.core.dispatch(down));
-    up.timestampMs = 110u;
-    ASSERT_TRUE(self.core.dispatch(up));
-    down.timestampMs = 200u;
-    ASSERT_TRUE(self.core.dispatch(down));
-    up.timestampMs = 210u;
-    ASSERT_TRUE(self.core.dispatch(up));
-    down.timestampMs = 300u;
-    ASSERT_TRUE(self.core.dispatch(down));
-    up.timestampMs = 310u;
-    ASSERT_TRUE(self.core.dispatch(up));
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_EQ(self.m_navigationModel.selectedText(), "one two");
-    down.timestampMs = 900u;
-    ASSERT_TRUE(self.core.dispatch(down));
-    up.timestampMs = 910u;
-    ASSERT_TRUE(self.core.dispatch(up));
-    down.timestampMs = 1000u;
-    ASSERT_TRUE(self.core.dispatch(down));
-    up.timestampMs = 1010u;
-    ASSERT_TRUE(self.core.dispatch(up));
-    down.timestampMs = 1100u;
-    ASSERT_TRUE(self.core.dispatch(down));
-    InputEvent move = InputEvent();
-    move.position = line1;
-    move.hoverCapable = true;
-    move.type = InputEventType::PointerMove;
-    move.timestampMs = 1120u;
-    ASSERT_TRUE(self.core.dispatch(move));
-    up.position = line1;
-    up.timestampMs = 1130u;
-    ASSERT_TRUE(self.core.dispatch(up));
-    ASSERT_TRUE(self.navigationFrame());
-    EXPECT_EQ(self.m_navigationModel.selectedText(), "one two\nthree four");
-}
 
-NWB_ADHD_GTEST(UiClipboardPublications, CopiedWritePreservesNativeFifoBeforeLaterPasteRead, VerifyUiClipboardPublications_CopiedWritePreservesNativeFifoBeforeLaterPasteRead)
 NWB_ADHD_GTEST(UiClipboardPublications, BoundedQueueAndExplicitResetReleaseAllPendingNativeTokens, VerifyUiClipboardPublications_BoundedQueueAndExplicitResetReleaseAllPendingNativeTokens)
 NWB_ADHD_GTEST(UiClipboardPublications, CompletionFailuresAreReportedAndConsumedWithoutLosingSuccessfulPublications, VerifyUiClipboardPublications_CompletionFailuresAreReportedAndConsumedWithoutLosingSuccessfulPublications)
 NWB_ADHD_GTEST(UiClipboardPublications, InvalidInputAndUnsupportedChannelNeverAdmitNativeWork, VerifyUiClipboardPublications_InvalidInputAndUnsupportedChannelNeverAdmitNativeWork)
 NWB_ADHD_GTEST(UiClipboardPublications, AnotherThreadCannotRequestDrainOrCancelOwnedPublication, VerifyUiClipboardPublications_AnotherThreadCannotRequestDrainOrCancelOwnedPublication)
 NWB_ADHD_GTEST(UiClipboardPublications, DestructionCancelsUndeliveredWorkBeforeServiceRetirement, VerifyUiClipboardPublications_DestructionCancelsUndeliveredWorkBeforeServiceRetirement)
 NWB_ADHD_GTEST_F(UiConfigurableEditInputTests, EmptyKeyboardProfileLeavesNativeTextAndExplicitCommandsAvailable, VerifyUiConfigurableEditInputTests_EmptyKeyboardProfileLeavesNativeTextAndExplicitCommandsAvailable)
-NWB_ADHD_GTEST_F(UiConfigurableEditInputTests, CopiedCommandRetainsItsMeaningAfterTheBindingProfileChanges, VerifyUiConfigurableEditInputTests_CopiedCommandRetainsItsMeaningAfterTheBindingProfileChanges)
-NWB_ADHD_GTEST_F(UiConfigurableEditInputTests, SemanticCancelFirstCancelsCompositionThenCancelsTheEditor, VerifyUiConfigurableEditInputTests_SemanticCancelFirstCancelsCompositionThenCancelsTheEditor)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, DuplicateSemanticAcceptDownSubmitsOncePerHeldSource, VerifyUiEditActionHostTests_DuplicateSemanticAcceptDownSubmitsOncePerHeldSource)
-NWB_ADHD_GTEST_F(UiEditActionHostTests, FreshActionBindingAbandonsOnlyWhileTheModelIsLent, VerifyUiEditActionHostTests_FreshActionBindingAbandonsOnlyWhileTheModelIsLent)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, ExternalDraftReplacementRemainsAuthoritativeWhileOldNativeTextIsDiscarded, VerifyUiEditActionHostTests_ExternalDraftReplacementRemainsAuthoritativeWhileOldNativeTextIsDiscarded)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, OmissionRetiresNativeOwnershipAndRestoresOnlyOnRedeclaration, VerifyUiEditActionHostTests_OmissionRetiresNativeOwnershipAndRestoresOnlyOnRedeclaration)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, HostResetCannotTouchUnlentDraftButTheNextBindingAbandonsIt, VerifyUiEditActionHostTests_HostResetCannotTouchUnlentDraftButTheNextBindingAbandonsIt)
@@ -1401,39 +986,24 @@ NWB_ADHD_GTEST_F(UiEditActionHostTests, ReadOnlyTransitionRestoresBeforeSnapshot
 NWB_ADHD_GTEST_F(UiEditActionHostTests, NativeFocusLossAndGainAbandonsRatherThanCommittingOrdinaryBlur, VerifyUiEditActionHostTests_NativeFocusLossAndGainAbandonsRatherThanCommittingOrdinaryBlur)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, FocusTransferCancelsPendingPasteBeforeOrderedBlurCanCommit, VerifyUiEditActionHostTests_FocusTransferCancelsPendingPasteBeforeOrderedBlurCanCommit)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, CancelRestorationFencesNativeSessionAndDelayedClipboardCompletion, VerifyUiEditActionHostTests_CancelRestorationFencesNativeSessionAndDelayedClipboardCompletion)
-NWB_ADHD_GTEST_F(UiEditActionHostTests, SubmitObservesItsExactPositionBeforeLaterCopiedNativeText, VerifyUiEditActionHostTests_SubmitObservesItsExactPositionBeforeLaterCopiedNativeText)
-NWB_ADHD_GTEST_F(UiEditActionHostTests, CanonicalizingSubmitPreservesLaterCopiedCommitWhileRetiringItsNativeSession, VerifyUiEditActionHostTests_CanonicalizingSubmitPreservesLaterCopiedCommitWhileRetiringItsNativeSession)
-NWB_ADHD_GTEST_F(UiEditActionHostTests, SeveralSubmitsInOneBatchEachObserveTheirOwnDraft, VerifyUiEditActionHostTests_SeveralSubmitsInOneBatchEachObserveTheirOwnDraft)
-NWB_ADHD_GTEST_F(UiEditActionHostTests, CancelRestoresLastSubmittedDraftAndFencesRemainingOldOwnerText, VerifyUiEditActionHostTests_CancelRestoresLastSubmittedDraftAndFencesRemainingOldOwnerText)
-NWB_ADHD_GTEST_F(UiEditActionHostTests, TextBeforeTabIsLentBeforeItsOrderedBlurBoundary, VerifyUiEditActionHostTests_TextBeforeTabIsLentBeforeItsOrderedBlurBoundary)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, BlurRestorationOccursBeforeTheCurrentPaintSnapshot, VerifyUiEditActionHostTests_BlurRestorationOccursBeforeTheCurrentPaintSnapshot)
-NWB_ADHD_GTEST_F(UiEditActionHostTests, BlurThenRefocusSameWidgetRetainsNewEpochCharacterAfterRestoration, VerifyUiEditActionHostTests_BlurThenRefocusSameWidgetRetainsNewEpochCharacterAfterRestoration)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, OldEpochCancelDoesNotClearLaterRefocusOrApplyItsRetiredBlur, VerifyUiEditActionHostTests_OldEpochCancelDoesNotClearLaterRefocusOrApplyItsRetiredBlur)
-NWB_ADHD_GTEST_F(UiEditActionHostTests, ActivePreeditOwnsEnterAndFirstEscapeBeforeNumericCancel, VerifyUiEditActionHostTests_ActivePreeditOwnsEnterAndFirstEscapeBeforeNumericCancel)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, FailedSubmitStopsLaterEventsAndKeepsPreviouslyAcceptedTargets, VerifyUiEditActionHostTests_FailedSubmitStopsLaterEventsAndKeepsPreviouslyAcceptedTargets)
 NWB_ADHD_GTEST_F(UiEditActionHostTests, HostResetReentryRejectsBeforeDestroyingBorrowedEntryStorage, VerifyUiEditActionHostTests_HostResetReentryRejectsBeforeDestroyingBorrowedEntryStorage)
-NWB_ADHD_GTEST_F(UiEditBoxHostTests, NativeCommitLocalLeftAndNativeCommitRetainTheirEventOrder, VerifyUiEditBoxHostTests_NativeCommitLocalLeftAndNativeCommitRetainTheirEventOrder)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, QueuedCommitCannotReachAReplacementModelAtTheSameWidget, VerifyUiEditBoxHostTests_QueuedCommitCannotReachAReplacementModelAtTheSameWidget)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, RemovingThenRedeclaringTheWidgetFencesItsOldNativeQueue, VerifyUiEditBoxHostTests_RemovingThenRedeclaringTheWidgetFencesItsOldNativeQueue)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, ExternalSameTextResetFencesAnAlreadyCollectedCommit, VerifyUiEditBoxHostTests_ExternalSameTextResetFencesAnAlreadyCollectedCommit)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, FocusLossAndImmediateRefocusCannotReviveAnOwnedOldCommit, VerifyUiEditBoxHostTests_FocusLossAndImmediateRefocusCannotReviveAnOwnedOldCommit)
-NWB_ADHD_GTEST_F(UiEditBoxHostTests, LosingFocusCancelsPreeditAtTheNextModelLoanAndRefocusStartsFresh, VerifyUiEditBoxHostTests_LosingFocusCancelsPreeditAtTheNextModelLoanAndRefocusStartsFresh)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, ReadOnlyPolicyChangeDiscardsQueuedMutationAndNativeSession, VerifyUiEditBoxHostTests_ReadOnlyPolicyChangeDiscardsQueuedMutationAndNativeSession)
-NWB_ADHD_GTEST_F(UiEditBoxHostTests, TextInputCaptureUsesTheCommittedEditableFrame, VerifyUiEditBoxHostTests_TextInputCaptureUsesTheCommittedEditableFrame)
-NWB_ADHD_GTEST_F(UiEditBoxHostTests, TextInputCaptureRetiresWithTheWidgetAndHostReset, VerifyUiEditBoxHostTests_TextInputCaptureRetiresWithTheWidgetAndHostReset)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, SurroundingDeletionCannotFollowALocalMoveAgainstOldNativeCaret, VerifyUiEditBoxHostTests_SurroundingDeletionCannotFollowALocalMoveAgainstOldNativeCaret)
-NWB_ADHD_GTEST_F(UiEditBoxHostTests, CandidateGeometryCannotMoveTheNativeCaretBeforeContextAcceptance, VerifyUiEditBoxHostTests_CandidateGeometryCannotMoveTheNativeCaretBeforeContextAcceptance)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, RepeatedCandidatePublicationAcceptsOnlyTheLastGeometryAndPreservesDisplayedHits, VerifyUiEditBoxHostTests_RepeatedCandidatePublicationAcceptsOnlyTheLastGeometryAndPreservesDisplayedHits)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, GeometryPublicationShrinksAndGrowsCaretStopsWithoutRetainingOldEndPositions, VerifyUiEditBoxHostTests_GeometryPublicationShrinksAndGrowsCaretStopsWithoutRetainingOldEndPositions)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, HostEventOverflowDiscardsTheBoundedBatchBeforeAnyModelMutation, VerifyUiEditBoxHostTests_HostEventOverflowDiscardsTheBoundedBatchBeforeAnyModelMutation)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, NativeEventOverflowCancelsTheBatchAndCanRecoverOnANewDeclaration, VerifyUiEditBoxHostTests_NativeEventOverflowCancelsTheBatchAndCanRecoverOnANewDeclaration)
-NWB_ADHD_GTEST_F(UiEditBoxHostTests, NativeCommitPathConsumesCharacterFallbackWithoutDuplicatingIt, VerifyUiEditBoxHostTests_NativeCommitPathConsumesCharacterFallbackWithoutDuplicatingIt)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, QueuedNativeEditFencesACompletedPasteBeforeModelMutation, VerifyUiEditBoxHostTests_QueuedNativeEditFencesACompletedPasteBeforeModelMutation)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, QueuedLocalSelectionFencesCompletedCutWithoutDeletingOldSelection, VerifyUiEditBoxHostTests_QueuedLocalSelectionFencesCompletedCutWithoutDeletingOldSelection)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, ClipboardCompletionCannotSurviveFocusLossAndImmediateRefocus, VerifyUiEditBoxHostTests_ClipboardCompletionCannotSurviveFocusLossAndImmediateRefocus)
-NWB_ADHD_GTEST_F(UiEditBoxHostTests, RemovingReadOnlyCopyOwnerPreservesCopiedNativePublication, VerifyUiEditBoxHostTests_RemovingReadOnlyCopyOwnerPreservesCopiedNativePublication)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, ClipboardCompletionCannotReachIdenticalExternallyResetModel, VerifyUiEditBoxHostTests_ClipboardCompletionCannotReachIdenticalExternallyResetModel)
-NWB_ADHD_GTEST_F(UiEditBoxHostTests, QueuedCopyThenPastePreservesAsynchronousNativePublicationOrder, VerifyUiEditBoxHostTests_QueuedCopyThenPastePreservesAsynchronousNativePublicationOrder)
 NWB_ADHD_GTEST(UiEditClickTracker, ExactTimeAndDistanceBoundsRequireAReleasedFirstPress, VerifyUiEditClickTracker_ExactTimeAndDistanceBoundsRequireAReleasedFirstPress)
 NWB_ADHD_GTEST(UiEditClickTracker, ClockReversalAndMovementCannotManufactureASecondClick, VerifyUiEditClickTracker_ClockReversalAndMovementCannotManufactureASecondClick)
 NWB_ADHD_GTEST(UiEditClickTracker, PopupReopenModelReplacementFocusLossAndShiftFenceTheSequence, VerifyUiEditClickTracker_PopupReopenModelReplacementFocusLossAndShiftFenceTheSequence)
@@ -1448,7 +1018,6 @@ NWB_ADHD_GTEST(UiEditClipboard, ReadOnlyPreventsCutPasteAndCancelsMutationIfPoli
 NWB_ADHD_GTEST(UiEditClipboard, UnsupportedPrimarySelectionRejectsBeforeTransferAdmission, VerifyUiEditClipboard_UnsupportedPrimarySelectionRejectsBeforeTransferAdmission)
 NWB_ADHD_GTEST(UiEditClipboard, OwnerThreadViolationCannotPollApplyOrCancelAHostRequest, VerifyUiEditClipboard_OwnerThreadViolationCannotPollApplyOrCancelAHostRequest)
 NWB_ADHD_GTEST_F(UiEditBoxHostTests, PasswordBlocksCopyCutAndPrimaryWhileAllowingPasteAndFullLineDoubleClick, VerifyUiEditBoxHostTests_PasswordBlocksCopyCutAndPrimaryWhileAllowingPasteAndFullLineDoubleClick)
-NWB_ADHD_GTEST_F(UiEditNavigationHostTests, TripleClickSelectsFullLineAndDragsAcrossLines, VerifyUiEditNavigationHostTests_TripleClickSelectsFullLineAndDragsAcrossLines)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

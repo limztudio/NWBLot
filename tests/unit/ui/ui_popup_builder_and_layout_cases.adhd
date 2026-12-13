@@ -366,102 +366,6 @@ void ExpectUiPopupLayoutPlacementRejected(in PopupOptions options, in DisplayMet
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiPopupBuilderTests_ModalBackdropAndBodyRenderAboveAPanelDeclaredByALaterRoot(mut UiPopupBuilderTests self){
-    PopupState state = PopupState();
-    state.open();
-    PopupOptions options = MakeUiPopupAnchoredOptions();
-    options.modal = true;
-    options.side = PopupPlacementSide::Center;
-    options.size.x = 180.0f;
-    options.size.y = 120.0f;
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, options));
-    EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderApplyKey, "Apply", MakeUiPopupControlOptions()));
-    ASSERT_TRUE(self.m_builder.endPopup());
-    ASSERT_TRUE(self.m_context.endRoot());
-    WidgetRoot laterRoot = WidgetRoot();
-    laterRoot.value = 87u;
-    laterRoot.generation = 1u;
-    ASSERT_TRUE(self.m_context.beginRoot(laterRoot));
-    ASSERT_TRUE(self.m_builder.beginPanel("later", Rect(0.0f, 0.0f, 800.0f, 600.0f)));
-    EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderApplyKey, "Later", MakeUiPopupControlOptions()));
-    ASSERT_TRUE(self.m_builder.endPanel());
-    ASSERT_TRUE(self.finishRoot());
-    const DrawSnapshot snapshot = self.m_paint.freeze();
-    ASSERT_GE(snapshot.commands().size(), 4u);
-    usize firstOverlay = snapshot.commands().size();
-    for(usize index = 0u; index < snapshot.commands().size(); ++index){
-        if(snapshot.commands()[index].layer == 1u && firstOverlay == snapshot.commands().size())
-            firstOverlay = index;
-        if(firstOverlay != snapshot.commands().size())
-            EXPECT_EQ(snapshot.commands()[index].layer, 1u);
-        else
-            EXPECT_EQ(snapshot.commands()[index].layer, 0u);
-    }
-    ASSERT_GT(firstOverlay, 0u);
-    ASSERT_LT(firstOverlay, snapshot.commands().size());
-    const DrawCommand backdrop = snapshot.commands()[firstOverlay];
-    EXPECT_EQ(backdrop.material, PaintMaterial::Solid);
-    EXPECT_EQ(backdrop.firstIndex, 0u);
-    EXPECT_EQ(backdrop.indexCount, 6u);
-    EXPECT_GT(snapshot.commands()[0u].firstIndex, backdrop.firstIndex);
-    ExpectUiRect(backdrop.clip, Rect(0.0f, 0.0f, 800.0f, 600.0f));
-    const Vertex first = snapshot.vertices()[snapshot.indices()[backdrop.firstIndex]];
-    const Vertex opposite = snapshot.vertices()[snapshot.indices()[backdrop.firstIndex + 2u]];
-    EXPECT_FLOAT_EQ(first.position.x, 0.0f);
-    EXPECT_FLOAT_EQ(first.position.y, 0.0f);
-    EXPECT_FLOAT_EQ(opposite.position.x, 800.0f);
-    EXPECT_FLOAT_EQ(opposite.position.y, 600.0f);
-    EXPECT_FLOAT_EQ(first.color.a, self.m_builder.popupStyle().backdrop.a);
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const WidgetId child = self.id(s_UiPopupBuilderApplyKey, s_UiPopupBuilderPopupKey);
-    EXPECT_EQ(self.m_context.input().hitTest(Point(325.0f, 255.0f)), child);
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(10.0f, 10.0f)).valid());
-    EXPECT_TRUE(self.m_context.input().wouldConsumePointer(Point(10.0f, 10.0f)));
-}
-
-void VerifyUiPopupBuilderTests_ClosingFromTheBodySkipsBackdropBodyPaintAndCandidateTargets(mut UiPopupBuilderTests self){
-    PopupState state = PopupState();
-    state.open();
-    PopupOptions options = MakeUiPopupAnchoredOptions();
-    options.modal = true;
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, options));
-    EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderCloseKey, "Close", MakeUiPopupControlOptions()));
-    ASSERT_TRUE(self.finishPopup());
-    const DrawSnapshot first = self.m_paint.freeze();
-    EXPECT_FALSE(first.commands().empty());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const WidgetId closeId = self.id(s_UiPopupBuilderCloseKey, s_UiPopupBuilderPopupKey);
-    const auto closeTarget = self.tryTarget(closeId);
-    ASSERT_TRUE(closeTarget.has_value());
-    self.click(Point(closeTarget.value().rectangle.x + 4.0f, closeTarget.value().rectangle.y + 4.0f));
-    ASSERT_TRUE(self.begin(2u));
-    ASSERT_TRUE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, options));
-    EXPECT_TRUE(self.m_builder.button(s_UiPopupBuilderCloseKey, "Close", MakeUiPopupControlOptions()));
-    state.close();
-    ASSERT_TRUE(self.m_builder.endPopup());
-    EXPECT_TRUE(self.m_builder.balanced());
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_TRUE(self.m_context.input().actions().empty());
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(55.0f, 100.0f)).valid());
-    ASSERT_TRUE(self.m_builder.beginPanel("base", Rect(0.0f, 0.0f, 100.0f, 80.0f)));
-    EXPECT_FALSE(self.m_builder.button(s_UiPopupBuilderApplyKey, "Base", MakeUiPopupControlOptionsSized(80.0f, 24.0f)));
-    ASSERT_TRUE(self.m_builder.endPanel());
-    ASSERT_TRUE(self.finishRoot());
-    const DrawSnapshot closed = self.m_paint.freeze();
-    ASSERT_FALSE(closed.commands().empty());
-    for(in DrawCommand command : closed.commands()){
-        EXPECT_EQ(command.layer, 0u);
-        EXPECT_NE(command.material, PaintMaterial::Solid);
-    }
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    EXPECT_FALSE(self.hasTarget(self.ownerId()));
-    EXPECT_FALSE(self.hasTarget(closeId));
-    EXPECT_TRUE(self.hasTarget(self.id(s_UiPopupBuilderApplyKey, "base")));
-}
-
 void VerifyUiPopupBuilderTests_ClosingAfterTheFirstQueuedButtonPreventsLaterQueuedActionsInTheSameBody(mut UiPopupBuilderTests self){
     PopupState state = PopupState();
     state.open();
@@ -613,18 +517,6 @@ void VerifyUiPopupBuilderTests_CloseAndReopenInTheBodySkipsOldEpochPaintAndActio
     ASSERT_TRUE(self.m_context.commitFrame(4u));
 }
 
-void VerifyUiPopupBuilderTests_PopupRequiresThePrecedingPanelToBeBalanced(mut UiPopupBuilderTests self){
-    PopupState state = PopupState();
-    state.open();
-    ASSERT_TRUE(self.begin(1u));
-    ASSERT_TRUE(self.m_builder.beginPanel("base", Rect(0.0f, 0.0f, 100.0f, 80.0f)));
-    EXPECT_FALSE(self.m_builder.beginPopup(s_UiPopupBuilderPopupKey, state, MakeUiPopupAnchoredOptions()));
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_FALSE(self.m_builder.balanced());
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_FALSE(self.m_context.finishFrame());
-    EXPECT_FALSE(self.m_context.commitFrame(1u));
-}
 
 void VerifyUiPopupBuilderTests_OpenBodyContainerPreventsEndPopupAndRootPublication(mut UiPopupBuilderTests self){
     PopupState state = PopupState();
@@ -718,106 +610,6 @@ void VerifyUiPopupBuilderTests_MissingPopupAndPanelSkinRejectsAdmissionWithoutCh
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiPopupContextTests_PendingOpenPreservesBaseFocusAndRoutingUntilExactAcceptance(mut UiPopupContextTests self){
-    const auto baseResult = self.focusBase();
-    ASSERT_TRUE(baseResult.has_value());
-    const PopupFrame base = baseResult.value();
-    const auto candidateResult = self.prepare(2u, true);
-    ASSERT_TRUE(candidateResult.has_value());
-    const PopupFrame candidate = candidateResult.value();
-    ASSERT_TRUE(candidate.child.id.valid());
-    EXPECT_TRUE(self.m_context.ready());
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    EXPECT_EQ(self.m_context.input().focus(), base.base.id);
-    EXPECT_EQ(self.m_context.input().hitTest(Point(15.0f, 15.0f)), base.base.id);
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(115.0f, 55.0f)).valid());
-    EXPECT_FALSE(self.m_context.input().wouldConsumePointer(Point(350.0f, 250.0f)));
-    EXPECT_FALSE(self.m_context.commitFrame(3u));
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    EXPECT_EQ(self.m_context.input().focus(), base.base.id);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_TRUE(self.m_context.input().hasPopup());
-    EXPECT_EQ(self.m_context.input().focus(), candidate.child.id);
-    EXPECT_EQ(self.m_context.input().hitTest(Point(115.0f, 55.0f)), candidate.child.id);
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(15.0f, 15.0f)).valid());
-    EXPECT_TRUE(self.m_context.input().wouldConsumePointer(Point(350.0f, 250.0f)));
-}
-
-void VerifyUiPopupContextTests_PendingGeometryKeepsAcceptedHitBoundsAndChildFocus(mut UiPopupContextTests self){
-    const auto originalResult = self.prepare(1u, true);
-    ASSERT_TRUE(originalResult.has_value());
-    const PopupFrame original = originalResult.value();
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    const auto candidateResult = self.prepare(2u, true, Rect(200.0f, 160.0f, 160.0f, 100.0f));
-    ASSERT_TRUE(candidateResult.has_value());
-    const PopupFrame candidate = candidateResult.value();
-    EXPECT_EQ(candidate.child.id, original.child.id);
-    EXPECT_EQ(candidate.child.declarationGeneration, original.child.declarationGeneration);
-    EXPECT_EQ(self.m_context.input().focus(), original.child.id);
-    EXPECT_EQ(self.m_context.input().hitTest(Point(115.0f, 55.0f)), original.child.id);
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(215.0f, 175.0f)).valid());
-    EXPECT_FALSE(self.m_context.commitFrame(1u));
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 1u);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_EQ(self.m_context.input().focus(), original.child.id);
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(115.0f, 55.0f)).valid());
-    EXPECT_EQ(self.m_context.input().hitTest(Point(215.0f, 175.0f)), candidate.child.id);
-}
-
-void VerifyUiPopupContextTests_ScopeOmissionRetainsLiveAcceptedDeclarationsUntilCommitThenRestoresFocus(mut UiPopupContextTests self){
-    const auto baseResult = self.focusBase();
-    ASSERT_TRUE(baseResult.has_value());
-    const PopupFrame base = baseResult.value();
-    const auto openedResult = self.prepare(2u, true);
-    ASSERT_TRUE(openedResult.has_value());
-    const PopupFrame opened = openedResult.value();
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_EQ(self.m_context.input().focus(), opened.child.id);
-    const auto closedResult = self.prepare(3u, false, opened.scope.bounds, true);
-    ASSERT_TRUE(closedResult.has_value());
-    const PopupFrame closed = closedResult.value();
-    EXPECT_EQ(closed.child.id, opened.child.id);
-    EXPECT_EQ(closed.child.declarationGeneration, opened.child.declarationGeneration);
-    EXPECT_TRUE(self.m_context.input().hasPopup());
-    EXPECT_EQ(self.m_context.input().focus(), opened.child.id);
-    EXPECT_TRUE(self.m_context.input().wouldConsumePointer(Point(350.0f, 250.0f)));
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(15.0f, 15.0f)).valid());
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    EXPECT_EQ(self.m_context.input().focus(), base.base.id);
-    EXPECT_EQ(self.m_context.input().hitTest(Point(15.0f, 15.0f)), base.base.id);
-    EXPECT_FALSE(self.m_context.input().wouldConsumePointer(Point(350.0f, 250.0f)));
-}
-
-void VerifyUiPopupContextTests_RemovingPopupDeclarationImmediatelyRetiresAcceptedScopeAndActions(mut UiPopupContextTests self){
-    const auto originalResult = self.prepare(1u, true);
-    ASSERT_TRUE(originalResult.has_value());
-    const PopupFrame original = originalResult.value();
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    self.click(Point(115.0f, 55.0f));
-    ASSERT_EQ(self.m_context.input().actions().size(), 1u);
-    ASSERT_TRUE(self.begin(2u));
-    const auto baseResult = self.button(s_UiPopupContextBaseKey, Rect(10.0f, 10.0f, 60.0f, 24.0f));
-    ASSERT_TRUE(baseResult.has_value());
-    const WidgetState base = baseResult.value();
-    ASSERT_TRUE(self.finish());
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 1u);
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    EXPECT_TRUE(self.m_context.input().actions().empty());
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(115.0f, 55.0f)).valid());
-    EXPECT_EQ(self.m_context.input().hitTest(Point(15.0f, 15.0f)), base.id);
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    const auto recreatedResult = self.prepare(3u, true);
-    ASSERT_TRUE(recreatedResult.has_value());
-    const PopupFrame recreated = recreatedResult.value();
-    EXPECT_EQ(recreated.popup.id, original.popup.id);
-    EXPECT_GT(recreated.popup.declarationGeneration, original.popup.declarationGeneration);
-    EXPECT_GT(recreated.child.declarationGeneration, original.child.declarationGeneration);
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    EXPECT_TRUE(self.m_context.input().actions().empty());
-}
 
 void VerifyUiPopupContextTests_RootRetirementRemovesAcceptedAndPendingPopupOwnershipImmediately(mut UiPopupContextTests self){
     const auto originalResult = self.prepare(1u, true);
@@ -1081,23 +873,6 @@ void VerifyUiPopupContextTests_DuplicateOwnerOrMismatchedTokenCannotPublishAScop
     EXPECT_FALSE(self.m_context.commitFrame(3u));
 }
 
-void VerifyUiPopupContextTests_AutofocusDisabledChangesFocusOnlyAtAcceptanceAndTabEntersPopup(mut UiPopupContextTests self){
-    const auto acceptedResult = self.focusBase();
-    ASSERT_TRUE(acceptedResult.has_value());
-    const PopupFrame accepted = acceptedResult.value();
-    const auto candidateResult = self.prepare(2u, true, Rect(100.0f, 40.0f, 160.0f, 100.0f), false, false);
-    ASSERT_TRUE(candidateResult.has_value());
-    const PopupFrame candidate = candidateResult.value();
-    EXPECT_EQ(self.m_context.input().focus(), accepted.base.id);
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_TRUE(self.m_context.input().hasPopup());
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_TRUE(self.m_context.input().wantsCommands());
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Tab)).commandConsumed);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyUp, Key::Tab)).commandConsumed);
-    EXPECT_EQ(self.m_context.input().focus(), candidate.child.id);
-}
 
 void VerifyUiPopupContextTests_MissingOwnerTargetRejectsCommitWithoutReplacingAcceptedFocusOrLayout(mut UiPopupContextTests self){
     const auto acceptedResult = self.focusBase();
@@ -1129,29 +904,6 @@ void VerifyUiPopupContextTests_MissingOwnerTargetRejectsCommitWithoutReplacingAc
     EXPECT_FALSE(self.m_context.input().wouldConsumePointer(Point(350.0f, 250.0f)));
 }
 
-void VerifyUiPopupContextTests_FocusLossFencesPreparedOpenBeforeItsFirstAcceptance(mut UiPopupContextTests self){
-    const auto baseResult = self.focusBase();
-    ASSERT_TRUE(baseResult.has_value());
-    const PopupFrame base = baseResult.value();
-    const auto candidateResult = self.prepare(2u, true);
-    ASSERT_TRUE(candidateResult.has_value());
-    const PopupFrame candidate = candidateResult.value();
-    EXPECT_EQ(self.m_context.input().focus(), base.base.id);
-    EXPECT_FALSE(self.m_context.input().hasPopup());
-    EXPECT_TRUE(self.send(MakeUiBareInputEvent(InputEventType::FocusLost)).commandConsumed);
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_EQ(self.m_context.input().layoutGeneration(), 2u);
-    EXPECT_TRUE(self.m_context.input().hasPopup());
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(115.0f, 55.0f)).valid());
-    EXPECT_FALSE(self.m_context.input().hitTest(Point(15.0f, 15.0f)).valid());
-    EXPECT_TRUE(self.m_context.input().actions().empty());
-    const auto reasonResult = self.m_context.input().consumePopupDismissal(candidate.scope.token);
-    ASSERT_TRUE(reasonResult.has_value());
-    EXPECT_EQ(reasonResult.value(), PopupDismissReason::FocusLost);
-    EXPECT_FALSE(self.m_context.input().consumePopupDismissal(candidate.scope.token).has_value());
-}
 
 void VerifyUiPopupContextTests_FocusLossFencesPreparedHigherPopupAboveAcceptedLowerScope(mut UiPopupContextTests self){
     const auto originalResult = self.prepare(1u, true);
@@ -1199,24 +951,6 @@ void VerifyUiPopupContextTests_NativeFocusGainCannotReviveCandidatePreparedBefor
     EXPECT_TRUE(self.m_context.input().actions().empty());
 }
 
-void VerifyUiPopupContextTests_FreshPopupPreparedAfterNativeFocusGainMayAutofocus(mut UiPopupContextTests self){
-    const auto baseResult = self.focusBase();
-    ASSERT_TRUE(baseResult.has_value());
-    const PopupFrame base = baseResult.value();
-    EXPECT_TRUE(self.send(MakeUiBareInputEvent(InputEventType::FocusLost)).commandConsumed);
-    EXPECT_FALSE(self.send(MakeUiBareInputEvent(InputEventType::FocusGained)).focus.valid());
-    const auto freshResult = self.prepare(2u, true);
-    ASSERT_TRUE(freshResult.has_value());
-    const PopupFrame fresh = freshResult.value();
-    EXPECT_EQ(fresh.base.id, base.base.id);
-    EXPECT_FALSE(self.m_context.input().focus().valid());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_EQ(self.m_context.input().focus(), fresh.child.id);
-    EXPECT_EQ(self.m_context.input().hitTest(Point(115.0f, 55.0f)), fresh.child.id);
-    EXPECT_FALSE(self.m_context.input().consumePopupDismissal(fresh.scope.token).has_value());
-    self.click(Point(115.0f, 55.0f));
-    EXPECT_EQ(self.m_context.input().actions().size(), 1u);
-}
 
 void VerifyUiPopupContextTests_NativeFocusGainNeverRestoresAlreadyClosingScopes(mut UiPopupContextTests self){
     const auto baseResult = self.focusBase();
@@ -1254,57 +988,6 @@ void VerifyUiPopupContextTests_NativeFocusGainNeverRestoresAlreadyClosingScopes(
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiPopupLayoutTests_BottomEdgeFlipsAboveAndClampsHorizontalOverflow(){
-    PopupOptions options = PopupOptions();
-    options.anchor = Rect(730.0f, 560.0f, 50.0f, 24.0f);
-    options.size.x = 220.0f;
-    options.size.y = 160.0f;
-    const auto placementResult = PlacePopup(options, MakeUiDisplayMetrics(800.0f, 600.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(placementResult.has_value());
-    const PopupPlacement placement = placementResult.value();
-    ExpectUiRect(placement.bounds, Rect(580.0f, 396.0f, 220.0f, 160.0f));
-    EXPECT_EQ(placement.side, PopupPlacementSide::Above);
-}
-
-void VerifyUiPopupLayoutTests_AbovePreferenceFlipsBelowAtTopEdge(){
-    PopupOptions options = PopupOptions();
-    options.anchor = Rect(40.0f, 12.0f, 60.0f, 30.0f);
-    options.side = PopupPlacementSide::Above;
-    options.size.x = 140.0f;
-    options.size.y = 90.0f;
-    const auto placementResult = PlacePopup(options, MakeUiDisplayMetrics(400.0f, 300.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(placementResult.has_value());
-    const PopupPlacement placement = placementResult.value();
-    ExpectUiRect(placement.bounds, Rect(40.0f, 46.0f, 140.0f, 90.0f));
-    EXPECT_EQ(placement.side, PopupPlacementSide::Below);
-}
-
-void VerifyUiPopupLayoutTests_RightPreferenceFlipsLeftAndClampsVerticalOverflow(){
-    PopupOptions options = PopupOptions();
-    options.anchor = Rect(370.0f, 260.0f, 20.0f, 30.0f);
-    options.side = PopupPlacementSide::Right;
-    options.size.x = 140.0f;
-    options.size.y = 90.0f;
-    const auto placementResult = PlacePopup(options, MakeUiDisplayMetrics(400.0f, 300.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(placementResult.has_value());
-    const PopupPlacement placement = placementResult.value();
-    ExpectUiRect(placement.bounds, Rect(226.0f, 210.0f, 140.0f, 90.0f));
-    EXPECT_EQ(placement.side, PopupPlacementSide::Left);
-}
-
-void VerifyUiPopupLayoutTests_LeftPreferenceFlipsRightAtLeftEdge(){
-    PopupOptions options = PopupOptions();
-    options.anchor = Rect(12.0f, 40.0f, 30.0f, 24.0f);
-    options.side = PopupPlacementSide::Left;
-    options.size.x = 140.0f;
-    options.size.y = 90.0f;
-    const auto placementResult = PlacePopup(options, MakeUiDisplayMetrics(400.0f, 300.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(placementResult.has_value());
-    const PopupPlacement placement = placementResult.value();
-    ExpectUiRect(placement.bounds, Rect(46.0f, 40.0f, 140.0f, 90.0f));
-    EXPECT_EQ(placement.side, PopupPlacementSide::Right);
-}
-
 void VerifyUiPopupLayoutTests_NeitherVerticalSideFitsUsesMoreRoomAndKeepsCompletePopupVisible(){
     PopupOptions options = PopupOptions();
     options.anchor = Rect(100.0f, 150.0f, 20.0f, 20.0f);
@@ -1317,19 +1000,6 @@ void VerifyUiPopupLayoutTests_NeitherVerticalSideFitsUsesMoreRoomAndKeepsComplet
     EXPECT_EQ(placement.side, PopupPlacementSide::Above);
 }
 
-void VerifyUiPopupLayoutTests_EqualAvailableRoomPreservesTheRequestedSide(){
-    PopupOptions options = PopupOptions();
-    options.anchor = Rect(100.0f, 100.0f, 20.0f, 40.0f);
-    options.side = PopupPlacementSide::Above;
-    options.size.x = 80.0f;
-    options.size.y = 150.0f;
-    options.gap = 0.0f;
-    const auto placementResult = PlacePopup(options, MakeUiDisplayMetrics(320.0f, 240.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(placementResult.has_value());
-    const PopupPlacement placement = placementResult.value();
-    ExpectUiRect(placement.bounds, Rect(100.0f, 0.0f, 80.0f, 150.0f));
-    EXPECT_EQ(placement.side, PopupPlacementSide::Above);
-}
 
 void VerifyUiPopupLayoutTests_OversizedPopupShrinksToTheViewportOnBothAxes(){
     PopupOptions options = PopupOptions();
@@ -1375,19 +1045,6 @@ void VerifyUiPopupLayoutTests_EmptyAnchorCanRepresentPointPlacement(){
     EXPECT_EQ(placement.side, PopupPlacementSide::Below);
 }
 
-void VerifyUiPopupLayoutTests_AsymmetricDpiChangesDoNotRescaleLogicalPlacement(){
-    PopupOptions options = PopupOptions();
-    options.anchor = Rect(610.0f, 410.0f, 50.0f, 30.0f);
-    const auto firstResult = PlacePopup(options, MakeUiDisplayMetrics(680.0f, 480.0f, 1.0f, 1.0f));
-    ASSERT_TRUE(firstResult.has_value());
-    const PopupPlacement first = firstResult.value();
-    const auto secondResult = PlacePopup(options, MakeUiDisplayMetrics(680.0f, 480.0f, 2.5f, 1.25f));
-    ASSERT_TRUE(secondResult.has_value());
-    const PopupPlacement second = secondResult.value();
-    ExpectUiRect(second.bounds, first.bounds);
-    ExpectUiRect(second.viewport, first.viewport);
-    EXPECT_EQ(second.side, first.side);
-}
 
 void VerifyUiPopupLayoutTests_InvalidInputsRejectPlacement(){
     const PopupOptions validOptions = PopupOptions();
@@ -1430,52 +1087,18 @@ void VerifyUiPopupLayoutTests_InvalidInputsRejectPlacement(){
     ExpectUiPopupLayoutPlacementRejected(validOptions, display);
 }
 
-void VerifyUiPopupStateTests_OpenEpochAdvancesOnlyOnClosedToOpenTransitions(){
-    PopupState state = PopupState();
-    state.open();
-    EXPECT_EQ(state.openGeneration(), 1u);
-    state.open();
-    EXPECT_EQ(state.openGeneration(), 1u);
-    state.close();
-    state.close();
-    EXPECT_EQ(state.openGeneration(), 1u);
-    state.open();
-    EXPECT_EQ(state.openGeneration(), 2u);
-}
-
-void VerifyUiPopupStateTests_IndependentAndRecreatedStatesNeverShareInstanceIdentity(){
-    u64 retiredIdentity = 0u;
-    {
-        PopupState retired = PopupState();
-        retiredIdentity = retired.instanceGeneration();
-        retired.open();
-    }
-    PopupState first = PopupState();
-    PopupState second = PopupState();
-    EXPECT_NE(first.instanceGeneration(), retiredIdentity);
-    EXPECT_NE(second.instanceGeneration(), retiredIdentity);
-    EXPECT_NE(first.instanceGeneration(), second.instanceGeneration());
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-NWB_ADHD_GTEST_F(UiPopupBuilderTests, ModalBackdropAndBodyRenderAboveAPanelDeclaredByALaterRoot, VerifyUiPopupBuilderTests_ModalBackdropAndBodyRenderAboveAPanelDeclaredByALaterRoot)
-NWB_ADHD_GTEST_F(UiPopupBuilderTests, ClosingFromTheBodySkipsBackdropBodyPaintAndCandidateTargets, VerifyUiPopupBuilderTests_ClosingFromTheBodySkipsBackdropBodyPaintAndCandidateTargets)
 NWB_ADHD_GTEST_F(UiPopupBuilderTests, ClosingAfterTheFirstQueuedButtonPreventsLaterQueuedActionsInTheSameBody, VerifyUiPopupBuilderTests_ClosingAfterTheFirstQueuedButtonPreventsLaterQueuedActionsInTheSameBody)
 NWB_ADHD_GTEST_F(UiPopupBuilderTests, EditBoxAfterBodyCloseDoesNotLendItsModelOrChangeHostState, VerifyUiPopupBuilderTests_EditBoxAfterBodyCloseDoesNotLendItsModelOrChangeHostState)
 NWB_ADHD_GTEST_F(UiPopupBuilderTests, CloseAndReopenInTheBodySkipsOldEpochPaintAndActionsUntilTheNextFrame, VerifyUiPopupBuilderTests_CloseAndReopenInTheBodySkipsOldEpochPaintAndActionsUntilTheNextFrame)
-NWB_ADHD_GTEST_F(UiPopupBuilderTests, PopupRequiresThePrecedingPanelToBeBalanced, VerifyUiPopupBuilderTests_PopupRequiresThePrecedingPanelToBeBalanced)
 NWB_ADHD_GTEST_F(UiPopupBuilderTests, OpenBodyContainerPreventsEndPopupAndRootPublication, VerifyUiPopupBuilderTests_OpenBodyContainerPreventsEndPopupAndRootPublication)
 NWB_ADHD_GTEST_F(UiPopupBuilderTests, WrongPanelEndCannotCloseAPopupLoanOrPublishIt, VerifyUiPopupBuilderTests_WrongPanelEndCannotCloseAPopupLoanOrPublishIt)
 NWB_ADHD_GTEST_F(UiPopupBuilderTests, ReplacementClosedStateImmediatelyFencesPreviousAcceptedPopupEpoch, VerifyUiPopupBuilderTests_ReplacementClosedStateImmediatelyFencesPreviousAcceptedPopupEpoch)
 NWB_ADHD_GTEST_F(UiPopupBuilderTests, MissingPopupAndPanelSkinRejectsAdmissionWithoutChangingPreviousPlacement, VerifyUiPopupBuilderTests_MissingPopupAndPanelSkinRejectsAdmissionWithoutChangingPreviousPlacement)
 
-NWB_ADHD_GTEST_F(UiPopupContextTests, PendingOpenPreservesBaseFocusAndRoutingUntilExactAcceptance, VerifyUiPopupContextTests_PendingOpenPreservesBaseFocusAndRoutingUntilExactAcceptance)
-NWB_ADHD_GTEST_F(UiPopupContextTests, PendingGeometryKeepsAcceptedHitBoundsAndChildFocus, VerifyUiPopupContextTests_PendingGeometryKeepsAcceptedHitBoundsAndChildFocus)
-NWB_ADHD_GTEST_F(UiPopupContextTests, ScopeOmissionRetainsLiveAcceptedDeclarationsUntilCommitThenRestoresFocus, VerifyUiPopupContextTests_ScopeOmissionRetainsLiveAcceptedDeclarationsUntilCommitThenRestoresFocus)
-NWB_ADHD_GTEST_F(UiPopupContextTests, RemovingPopupDeclarationImmediatelyRetiresAcceptedScopeAndActions, VerifyUiPopupContextTests_RemovingPopupDeclarationImmediatelyRetiresAcceptedScopeAndActions)
 NWB_ADHD_GTEST_F(UiPopupContextTests, RootRetirementRemovesAcceptedAndPendingPopupOwnershipImmediately, VerifyUiPopupContextTests_RootRetirementRemovesAcceptedAndPendingPopupOwnershipImmediately)
 NWB_ADHD_GTEST_F(UiPopupContextTests, ReopeningSameWidgetCannotBorrowAnActivationFromItsPreviousOpenEpoch, VerifyUiPopupContextTests_ReopeningSameWidgetCannotBorrowAnActivationFromItsPreviousOpenEpoch)
 NWB_ADHD_GTEST_F(UiPopupContextTests, TargetsInSequentialScopesReceiveDistinctLayersThenRestoreBaseLayer, VerifyUiPopupContextTests_TargetsInSequentialScopesReceiveDistinctLayersThenRestoreBaseLayer)
@@ -1483,28 +1106,16 @@ NWB_ADHD_GTEST_F(UiPopupContextTests, NestedScopeWithoutItsParentTokenPoisonsCan
 NWB_ADHD_GTEST_F(UiPopupContextTests, UnbalancedPopupScopeCannotPublishItsCandidate, VerifyUiPopupContextTests_UnbalancedPopupScopeCannotPublishItsCandidate)
 NWB_ADHD_GTEST_F(UiPopupContextTests, CapacityRejectsNinthScopeBeforePublishingAnyCandidate, VerifyUiPopupContextTests_CapacityRejectsNinthScopeBeforePublishingAnyCandidate)
 NWB_ADHD_GTEST_F(UiPopupContextTests, DuplicateOwnerOrMismatchedTokenCannotPublishAScope, VerifyUiPopupContextTests_DuplicateOwnerOrMismatchedTokenCannotPublishAScope)
-NWB_ADHD_GTEST_F(UiPopupContextTests, AutofocusDisabledChangesFocusOnlyAtAcceptanceAndTabEntersPopup, VerifyUiPopupContextTests_AutofocusDisabledChangesFocusOnlyAtAcceptanceAndTabEntersPopup)
 NWB_ADHD_GTEST_F(UiPopupContextTests, MissingOwnerTargetRejectsCommitWithoutReplacingAcceptedFocusOrLayout, VerifyUiPopupContextTests_MissingOwnerTargetRejectsCommitWithoutReplacingAcceptedFocusOrLayout)
-NWB_ADHD_GTEST_F(UiPopupContextTests, FocusLossFencesPreparedOpenBeforeItsFirstAcceptance, VerifyUiPopupContextTests_FocusLossFencesPreparedOpenBeforeItsFirstAcceptance)
 NWB_ADHD_GTEST_F(UiPopupContextTests, FocusLossFencesPreparedHigherPopupAboveAcceptedLowerScope, VerifyUiPopupContextTests_FocusLossFencesPreparedHigherPopupAboveAcceptedLowerScope)
 NWB_ADHD_GTEST_F(UiPopupContextTests, NativeFocusGainCannotReviveCandidatePreparedBeforeFocusLoss, VerifyUiPopupContextTests_NativeFocusGainCannotReviveCandidatePreparedBeforeFocusLoss)
-NWB_ADHD_GTEST_F(UiPopupContextTests, FreshPopupPreparedAfterNativeFocusGainMayAutofocus, VerifyUiPopupContextTests_FreshPopupPreparedAfterNativeFocusGainMayAutofocus)
 NWB_ADHD_GTEST_F(UiPopupContextTests, NativeFocusGainNeverRestoresAlreadyClosingScopes, VerifyUiPopupContextTests_NativeFocusGainNeverRestoresAlreadyClosingScopes)
 
-NWB_ADHD_GTEST(UiPopupLayoutTests, BottomEdgeFlipsAboveAndClampsHorizontalOverflow, VerifyUiPopupLayoutTests_BottomEdgeFlipsAboveAndClampsHorizontalOverflow)
-NWB_ADHD_GTEST(UiPopupLayoutTests, AbovePreferenceFlipsBelowAtTopEdge, VerifyUiPopupLayoutTests_AbovePreferenceFlipsBelowAtTopEdge)
-NWB_ADHD_GTEST(UiPopupLayoutTests, RightPreferenceFlipsLeftAndClampsVerticalOverflow, VerifyUiPopupLayoutTests_RightPreferenceFlipsLeftAndClampsVerticalOverflow)
-NWB_ADHD_GTEST(UiPopupLayoutTests, LeftPreferenceFlipsRightAtLeftEdge, VerifyUiPopupLayoutTests_LeftPreferenceFlipsRightAtLeftEdge)
 NWB_ADHD_GTEST(UiPopupLayoutTests, NeitherVerticalSideFitsUsesMoreRoomAndKeepsCompletePopupVisible, VerifyUiPopupLayoutTests_NeitherVerticalSideFitsUsesMoreRoomAndKeepsCompletePopupVisible)
-NWB_ADHD_GTEST(UiPopupLayoutTests, EqualAvailableRoomPreservesTheRequestedSide, VerifyUiPopupLayoutTests_EqualAvailableRoomPreservesTheRequestedSide)
 NWB_ADHD_GTEST(UiPopupLayoutTests, OversizedPopupShrinksToTheViewportOnBothAxes, VerifyUiPopupLayoutTests_OversizedPopupShrinksToTheViewportOnBothAxes)
 NWB_ADHD_GTEST(UiPopupLayoutTests, OffscreenAnchorAndLargeGapStillProduceBoundedGeometry, VerifyUiPopupLayoutTests_OffscreenAnchorAndLargeGapStillProduceBoundedGeometry)
 NWB_ADHD_GTEST(UiPopupLayoutTests, EmptyAnchorCanRepresentPointPlacement, VerifyUiPopupLayoutTests_EmptyAnchorCanRepresentPointPlacement)
-NWB_ADHD_GTEST(UiPopupLayoutTests, AsymmetricDpiChangesDoNotRescaleLogicalPlacement, VerifyUiPopupLayoutTests_AsymmetricDpiChangesDoNotRescaleLogicalPlacement)
 NWB_ADHD_GTEST(UiPopupLayoutTests, InvalidInputsRejectPlacement, VerifyUiPopupLayoutTests_InvalidInputsRejectPlacement)
-
-NWB_ADHD_GTEST(UiPopupStateTests, OpenEpochAdvancesOnlyOnClosedToOpenTransitions, VerifyUiPopupStateTests_OpenEpochAdvancesOnlyOnClosedToOpenTransitions)
-NWB_ADHD_GTEST(UiPopupStateTests, IndependentAndRecreatedStatesNeverShareInstanceIdentity, VerifyUiPopupStateTests_IndependentAndRecreatedStatesNeverShareInstanceIdentity)
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

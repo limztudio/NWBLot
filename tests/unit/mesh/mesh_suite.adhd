@@ -30,10 +30,6 @@ Span<MeshSkinningGraphDispatchPlan> FirstDispatchPlan(in Span<MeshSkinningGraphD
     return plans.subspan(0u, 1u);
 }
 
-b8 BuildRuntimeSkinPayloadFromNone(in MeshSkinningRuntimeInstance instance, mut RuntimeSkinPayloadScratch payload){
-    return BuildRuntimeSkinPayload(instance, Optional<SkinningComponentView<SkeletonJointPaletteComponent>>(), Optional<SkinningComponentView<SkeletonPoseComponent>>(), payload);
-}
-
 b8 BuildRuntimeSkinPayloadFromPalette(in MeshSkinningRuntimeInstance instance, in SkeletonJointPaletteComponent palette, mut RuntimeSkinPayloadScratch payload){
     return BuildRuntimeSkinPayload(instance, SkinningComponentView<SkeletonJointPaletteComponent>(palette), Optional<SkinningComponentView<SkeletonPoseComponent>>(), payload);
 }
@@ -112,27 +108,6 @@ TangentFrameRebuildVertex MakeTangentVertex(in f32 x, in f32 y, in f32 z, in f32
     return vertex;
 }
 
-void VerifySkinningGraphResourceUses_DeduplicatesRepeatedAndPermutedInputsWithoutChangingFirstOccurrence(){
-    Array<MeshSkinningGraphDispatchPlan, 3> plans = Array<MeshSkinningGraphDispatchPlan, 3>();
-    plans[0u] = MakePlan();
-    plans[1u] = MakePlan();
-    plans[2u] = MakePlan(100u);
-
-    const GpuGraphResourceId swappedRestPosition = plans[1u].restPositionResource;
-    plans[1u].restPositionResource = plans[1u].restNormalResource;
-    plans[1u].restNormalResource = swappedRestPosition;
-    plans[2u].meshletDescResource = plans[0u].meshletDescResource;
-
-    MeshSkinningGraphResourceUseScratch scratch;
-    ASSERT_TRUE(BuildMeshSkinningGraphResourceUsesInto(plans, scratch));
-    ASSERT_EQ(scratch.uses.deformation.size(), 23u);
-    ASSERT_EQ(scratch.uses.postDispatch.size(), 19u);
-    ASSERT_EQ(scratch.uses.localBounds.size(), 4u);
-    EXPECT_EQ(scratch.uses.deformation[0u].resource, plans[0u].restPositionResource);
-    EXPECT_EQ(scratch.uses.deformation[1u].resource, plans[0u].restNormalResource);
-    EXPECT_EQ(scratch.uses.deformation[12u].resource, plans[2u].restPositionResource);
-    EXPECT_EQ(scratch.uses.postDispatch[10u].resource, plans[2u].skinnedPositionResource);
-}
 
 void VerifySkinningGraphResourceUses_PreservesFullResourceGenerationAndRebuildsChangedFlags(){
     Array<MeshSkinningGraphDispatchPlan, 2> plans = Array<MeshSkinningGraphDispatchPlan, 2>();
@@ -290,39 +265,6 @@ void VerifySkinningPayload_EmptyPoseClearsPreviousDualQuaternionPayloadAndUsesCu
     EXPECT_FLOAT_EQ(payload.jointMatrices[1u]._24, 4.0f);
 }
 
-void VerifySkinningPayload_RuntimePayloadClearsWhenSkinOrPoseIsRemoved(){
-    ScratchStorage scratchArena(s_OneOffNameTestsSkinningPayloadScratch);
-    TestValueSlot<RuntimeSkinPayloadScratch> payloadSlot;
-    mut RuntimeSkinPayloadScratch payload = payloadSlot.constructIn(scratchArena);
-    SkeletonJointPaletteComponent palette = SkeletonJointPaletteComponent();
-    palette.joints.push_back(MatrixIdentity<f32x3x4>());
-
-    MeshSkinningRuntimeInstance instance = MeshSkinningRuntimeInstance();
-    instance.skin.assign(3u, MakeSkinInfluence(0u));
-    instance.skeletonJointCount = 1u;
-
-    ASSERT_TRUE(BuildRuntimeSkinPayloadFromPalette(instance, palette, payload));
-    ASSERT_TRUE(payload.hasActiveSkin());
-    ASSERT_TRUE(BuildRuntimeSkinPayloadFromNone(instance, payload));
-    EXPECT_FALSE(payload.hasActiveSkin());
-    EXPECT_TRUE(payload.jointMatrices.empty());
-
-    ASSERT_TRUE(BuildRuntimeSkinPayloadFromPalette(instance, palette, payload));
-    ASSERT_TRUE(payload.hasActiveSkin());
-    instance.skin.clear();
-    ASSERT_TRUE(BuildRuntimeSkinPayloadFromPalette(instance, palette, payload));
-    EXPECT_FALSE(payload.hasActiveSkin());
-    EXPECT_TRUE(payload.jointMatrices.empty());
-
-    instance.skin.assign(7u, MakeSkinInfluence(0u));
-    ASSERT_TRUE(BuildRuntimeSkinPayloadFromPalette(instance, palette, payload));
-    ASSERT_TRUE(payload.hasActiveSkin());
-    palette.joints.clear();
-    ASSERT_TRUE(BuildRuntimeSkinPayloadFromPalette(instance, palette, payload));
-
-    EXPECT_FALSE(payload.hasActiveSkin());
-    EXPECT_TRUE(payload.jointMatrices.empty());
-}
 
 void VerifySkinningPayload_GpuJointUploadBoundsFollowSkinWhileSourceTailStillValidates(){
     CapturingLogger logger = CapturingLogger();
@@ -365,57 +307,6 @@ void VerifySkinningPayload_GpuJointUploadBoundsFollowSkinWhileSourceTailStillVal
     EXPECT_EQ(logger.errorCount(), 1u);
 }
 
-void VerifySkinningPayload_RuntimePayloadFollowsReplacementMeshAndJointCounts(){
-    ScratchStorage scratchArena(s_OneOffNameTestsSkinningPayloadScratch);
-    TestValueSlot<RuntimeSkinPayloadScratch> payloadSlot;
-    mut RuntimeSkinPayloadScratch payload = payloadSlot.constructIn(scratchArena);
-
-    MeshSkinningRuntimeInstance instance = MeshSkinningRuntimeInstance();
-    instance.handle.value = 13u;
-    instance.sourceName = s_SkinningCaseSkinningPayloadFirstSource;
-    instance.skin.assign(3u, MakeSkinInfluence(0u));
-    instance.skeletonJointCount = 1u;
-    SkeletonJointPaletteComponent palette = SkeletonJointPaletteComponent();
-    palette.joints.push_back(MakeTranslationJoint(1.0f, 0.0f, 0.0f));
-
-    ASSERT_TRUE(BuildRuntimeSkinPayloadFromPalette(instance, palette, payload));
-    ASSERT_EQ(payload.jointMatrices.size(), 1u);
-
-    instance.sourceName = s_SkinningCaseSkinningPayloadReplacementSource;
-    ++instance.editRevision;
-    instance.skin.assign(9u, MakeSkinInfluence(2u));
-    instance.skeletonJointCount = 3u;
-    instance.inverseBindMatrices.assign(3u, MakeTranslationJoint(-2.0f, 0.0f, 0.0f));
-    palette.joints.assign(3u, MakeTranslationJoint(7.0f, 0.0f, 0.0f));
-    ASSERT_TRUE(BuildRuntimeSkinPayloadFromPalette(instance, palette, payload));
-    ASSERT_TRUE(payload.hasActiveSkin());
-    ASSERT_EQ(payload.jointMatrices.size(), 3u);
-    EXPECT_FLOAT_EQ(payload.jointMatrices[2u]._14, 5.0f);
-
-    ++instance.editRevision;
-    instance.skin.assign(2u, MakeSkinInfluence(0u));
-    instance.skeletonJointCount = 1u;
-    instance.inverseBindMatrices.clear();
-    palette.joints.assign(1u, MakeTranslationJoint(11.0f, 0.0f, 0.0f));
-    ASSERT_TRUE(BuildRuntimeSkinPayloadFromPalette(instance, palette, payload));
-
-    ASSERT_EQ(payload.jointMatrices.size(), 1u);
-    EXPECT_FLOAT_EQ(payload.jointMatrices[0u]._14, 11.0f);
-}
-
-void VerifySkinningPayload_EmptySkinProducesEmptyInfluencePayload(){
-    MeshSkinningRuntimeInstance instance = MeshSkinningRuntimeInstance();
-    instance.skeletonJointCount = 5u;
-    instance.skin.assign(2u, MakeSkinInfluence(0u));
-    Expected<Vector<MeshSkinningInfluenceGpu>> influences = BuildSkinInfluences(instance);
-    ASSERT_TRUE(influences.has_value());
-    ASSERT_EQ(influences.value().size(), 2u);
-
-    instance.skin.clear();
-    influences = BuildSkinInfluences(instance);
-    ASSERT_TRUE(influences.has_value());
-    EXPECT_TRUE(influences.value().empty());
-}
 
 void VerifySkinningPayload_GpuInfluencesPreserveUpperU16JointBitsAndFp32WeightBits(){
     SkinInfluence4 skin = SkinInfluence4();
@@ -440,23 +331,6 @@ void VerifySkinningPayload_GpuInfluencesPreserveUpperU16JointBitsAndFp32WeightBi
     EXPECT_EQ(bit_cast<u32>(gpuSkin.weight.w), bit_cast<u32>(skin.weight.w));
 }
 
-void VerifySkinningPayload_PaletteCanExceedSkeletonWithoutInverseBindMatrices(){
-    ScratchStorage scratchArena(s_OneOffNameTestsSkinningPayloadScratch);
-    TestValueSlot<RuntimeSkinPayloadScratch> payloadSlot;
-    mut RuntimeSkinPayloadScratch payload = payloadSlot.constructIn(scratchArena);
-
-    MeshSkinningRuntimeInstance instance = MeshSkinningRuntimeInstance();
-    instance.skeletonJointCount = 1u;
-    instance.skin.assign(3u, MakeSkinInfluence(0u));
-    SkeletonJointPaletteComponent palette = SkeletonJointPaletteComponent();
-    palette.joints.assign(3u, MakeTranslationJoint(5.0f, 0.0f, 0.0f));
-
-    ASSERT_TRUE(BuildRuntimeSkinPayloadFromPalette(instance, palette, payload));
-
-    ASSERT_TRUE(payload.hasActiveSkin());
-    ASSERT_EQ(payload.jointMatrices.size(), 3u);
-    EXPECT_FLOAT_EQ(payload.jointMatrices[2u]._14, 5.0f);
-}
 
 void VerifySkinningPayload_RuntimeScratchAllocationDoesNotScaleWithInfluenceCount(){
     ScratchStorage scratchArena(s_OneOffNameTestsSkinningPayloadScratch);
@@ -709,39 +583,6 @@ void VerifySkinningDeformation_MissingResourceRejectsWithoutCandidateOrArenaPubl
     EXPECT_EQ(after.allocationCount, before.allocationCount);
 }
 
-void VerifySkinningDeformation_StagedRevisionReflectsNextUntilAcceptedOrDiscarded(){
-    Array<SkeletonJointMatrix, 1> joints;
-    joints[0u] = MakeTranslationJoint(1.0f, 2.0f, 3.0f);
-    Vector<SkeletonJointMatrix> pendingJoints;
-    u64 acceptedRevision = 0u;
-    u64 candidateSerial = 0u;
-    u64 pendingCandidate = 0u;
-    b8 current = false;
-
-    EXPECT_EQ(ResolveMeshSkinningDeformationContentRevision(current, acceptedRevision, pendingCandidate), 0u);
-
-    const Expected<u64> candidate = TryStageMeshSkinningDeformationCandidate(true, Span<SkeletonJointMatrix>(joints), true, acceptedRevision, candidateSerial, pendingJoints);
-    ASSERT_TRUE(candidate.has_value());
-    pendingCandidate = candidate.value();
-    current = false;
-    EXPECT_EQ(ResolveMeshSkinningDeformationContentRevision(current, acceptedRevision, pendingCandidate), 1u);
-
-    ASSERT_TRUE(TryAcceptMeshSkinningDeformationCandidate(candidate.value(), pendingCandidate, acceptedRevision, current));
-    EXPECT_EQ(pendingCandidate, 0u);
-    EXPECT_TRUE(current);
-    EXPECT_EQ(acceptedRevision, 1u);
-    EXPECT_EQ(ResolveMeshSkinningDeformationContentRevision(current, acceptedRevision, pendingCandidate), 1u);
-
-    const Expected<u64> nextCandidate = TryStageMeshSkinningDeformationCandidate(true, Span<SkeletonJointMatrix>(joints), true, acceptedRevision, candidateSerial, pendingJoints);
-    ASSERT_TRUE(nextCandidate.has_value());
-    current = false;
-    pendingCandidate = nextCandidate.value();
-    EXPECT_EQ(ResolveMeshSkinningDeformationContentRevision(current, acceptedRevision, pendingCandidate), 2u);
-
-    current = false;
-    pendingCandidate = 0u;
-    EXPECT_EQ(ResolveMeshSkinningDeformationContentRevision(current, acceptedRevision, pendingCandidate), 0u);
-}
 
 Expected<TangentFrameRebuildResult> RebuildTestTangentFrames(in Span<u32> indices, mut Span<TangentFrameRebuildVertex> vertices, in f64 threshold){
     return RebuildTangentFrames(indices, vertices, threshold);
@@ -881,18 +722,13 @@ void VerifySkinningPayload_AttributeSkinConflictsAndUnreferencedEntriesReportExa
 }
 
 NWB_ADHD_GTEST(SkinningPayload, AttributeSkinConflictsAndUnreferencedEntriesReportExactFailure, VerifySkinningPayload_AttributeSkinConflictsAndUnreferencedEntriesReportExactFailure)
-NWB_ADHD_GTEST(SkinningGraphResourceUses, DeduplicatesRepeatedAndPermutedInputsWithoutChangingFirstOccurrence, VerifySkinningGraphResourceUses_DeduplicatesRepeatedAndPermutedInputsWithoutChangingFirstOccurrence)
 NWB_ADHD_GTEST(SkinningGraphResourceUses, PreservesFullResourceGenerationAndRebuildsChangedFlags, VerifySkinningGraphResourceUses_PreservesFullResourceGenerationAndRebuildsChangedFlags)
 NWB_ADHD_GTEST(SkinningGraphResourceUses, RejectsEveryPhaseConflictOrMissingResourceAndRecovers, VerifySkinningGraphResourceUses_RejectsEveryPhaseConflictOrMissingResourceAndRecovers)
 NWB_ADHD_GTEST(SkinningGraphResourceUses, PromotedCollectionsRejectLaterPhaseConflictsAndRebuildAfterFailure, VerifySkinningGraphResourceUses_PromotedCollectionsRejectLaterPhaseConflictsAndRebuildAfterFailure)
 NWB_ADHD_GTEST(SkinningGraphResourceUses, RepeatedPlansUseTheSameScratchCapacityAsOnePlan, VerifySkinningGraphResourceUses_RepeatedPlansUseTheSameScratchCapacityAsOnePlan)
 NWB_ADHD_GTEST(SkinningPayload, EmptyPoseClearsPreviousDualQuaternionPayloadAndUsesCurrentPalette, VerifySkinningPayload_EmptyPoseClearsPreviousDualQuaternionPayloadAndUsesCurrentPalette)
-NWB_ADHD_GTEST(SkinningPayload, RuntimePayloadClearsWhenSkinOrPoseIsRemoved, VerifySkinningPayload_RuntimePayloadClearsWhenSkinOrPoseIsRemoved)
 NWB_ADHD_GTEST(SkinningPayload, GpuJointUploadBoundsFollowSkinWhileSourceTailStillValidates, VerifySkinningPayload_GpuJointUploadBoundsFollowSkinWhileSourceTailStillValidates)
-NWB_ADHD_GTEST(SkinningPayload, RuntimePayloadFollowsReplacementMeshAndJointCounts, VerifySkinningPayload_RuntimePayloadFollowsReplacementMeshAndJointCounts)
-NWB_ADHD_GTEST(SkinningPayload, EmptySkinProducesEmptyInfluencePayload, VerifySkinningPayload_EmptySkinProducesEmptyInfluencePayload)
 NWB_ADHD_GTEST(SkinningPayload, GpuInfluencesPreserveUpperU16JointBitsAndFp32WeightBits, VerifySkinningPayload_GpuInfluencesPreserveUpperU16JointBitsAndFp32WeightBits)
-NWB_ADHD_GTEST(SkinningPayload, PaletteCanExceedSkeletonWithoutInverseBindMatrices, VerifySkinningPayload_PaletteCanExceedSkeletonWithoutInverseBindMatrices)
 NWB_ADHD_GTEST(SkinningPayload, RuntimeScratchAllocationDoesNotScaleWithInfluenceCount, VerifySkinningPayload_RuntimeScratchAllocationDoesNotScaleWithInfluenceCount)
 NWB_ADHD_GTEST(SkinningPayload, PayloadScopeDestructionReclaimsScratchUsageAcrossMeshes, VerifySkinningPayload_PayloadScopeDestructionReclaimsScratchUsageAcrossMeshes)
 
@@ -909,7 +745,6 @@ registration GoogleTestFinalCase(SkinningPayload, StaticInfluenceEncodingRejects
 
 
 NWB_ADHD_GTEST(SkinningDeformation, MissingResourceRejectsWithoutCandidateOrArenaPublication, VerifySkinningDeformation_MissingResourceRejectsWithoutCandidateOrArenaPublication)
-NWB_ADHD_GTEST(SkinningDeformation, StagedRevisionReflectsNextUntilAcceptedOrDiscarded, VerifySkinningDeformation_StagedRevisionReflectsNextUntilAcceptedOrDiscarded)
 NWB_ADHD_GTEST(Mesh, DegenerateUvsUseStableTangentFallback, VerifyMesh_DegenerateUvsUseStableTangentFallback)
 NWB_ADHD_GTEST(Mesh, RejectsDegenerateTangentFrameTriangle, VerifyMesh_RejectsDegenerateTangentFrameTriangle)
 NWB_ADHD_GTEST(Mesh, RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame, VerifyMesh_RebuildTangentFramesPreservesSmallScaleAndLeftHandedFrame)

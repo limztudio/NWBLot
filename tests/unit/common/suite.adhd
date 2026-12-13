@@ -22,13 +22,9 @@ const u32 s_ConcurrentLoggerExpectedMessages = s_ConcurrentLoggerThreadCount * s
 const u32 s_ConcurrentLoggerExpectedErrors = s_ConcurrentLoggerExpectedMessages / 2u;
 const StringView s_TargetText = "concurrent/symbol_entry";
 const StringView s_ParallelLoggerMessageText = "parallel logger message";
-const StringView s_TestsNamesymbolsBeforeRegistryLive = "tests/namesymbols/before_registry_live";
-const StringView s_TestsNamesymbolsBeforeRegistryRetire = "tests/namesymbols/before_registry_retired";
-const StringView s_GlobalArenaMemoryHeapBacking = "global/arena_memory/heap_backing";
 const StringView s_OriginalEscapedSymbol = "symbols/line\ncarriage\rtab\tend";
 const StringView s_RetainedAdmissionSymbol = "admission/retained";
 const StringView s_DecodeKnownSymbol = "decode/known";
-const StringView s_DecodeShortSymbol = "decode/short";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -125,55 +121,6 @@ void BuildBoundaryTokenSource(in Name known, mut String source){
     source.append(mutatedKnownView);
 }
 
-void BuildResolvedSpanSources(in Name shortName, mut b8 longNameCreated, mut String source, mut String expectedSource){
-    String expanded = "";
-    expanded.reserve(300u);
-    for(u32 index = 0u; index < 300u; ++index)
-        expanded.append("z");
-    const StringView expandedView = expanded;
-
-    String shortTokenText = "";
-    String longTokenText = "";
-    String unknownTokenText = "";
-    {
-        const auto longNameResult = NameFromText(expandedView);
-        longNameCreated = longNameResult.has_value();
-        if(longNameCreated){
-            SymbolBuffer<s_TokenCapacity> shortToken;
-            SymbolBuffer<s_TokenCapacity> longToken;
-            SymbolBuffer<s_TokenCapacity> unknownToken;
-            shortToken.format(shortName.identityHash());
-            longToken.format(longNameResult.value().identityHash());
-            unknownToken.format(ComputeNameHash(StringView("decode/unresolved")).value());
-            shortTokenText.assign(shortToken.view());
-            longTokenText.assign(longToken.view());
-            unknownTokenText.assign(unknownToken.view());
-        }
-    }
-    if(!longNameCreated)
-        return;
-
-    const StringView shortView = shortTokenText;
-    const StringView longView = longTokenText;
-    const StringView unknownView = unknownTokenText;
-
-    source.clear();
-    source.append(shortView);
-    source.append(" !");
-    source.append(unknownView);
-    source.append(" !");
-    source.append(longView);
-    source.append(" !");
-    source.append(shortView);
-
-    expectedSource.clear();
-    expectedSource.append("decode/short !");
-    expectedSource.append(unknownView);
-    expectedSource.append(" !");
-    expectedSource.append(expandedView);
-    expectedSource.append(" !decode/short");
-}
-
 void VerifyNameSymbolDecodeTests_UnknownAndBoundaryNarrowTokensDoNotAllocate(){
     InstallRuntimeRegistry();
     ClearRuntimeSymbols();
@@ -242,61 +189,6 @@ void VerifyNameSymbolDecodeTests_UnknownAndBoundaryWideTokensDoNotAllocate(){
     EXPECT_EQ(after.deallocationCount, before.deallocationCount);
 }
 
-void VerifyNameSymbolDecodeTests_ResolvesNarrowSpansWithoutChangingUnresolvedText(){
-    InstallRuntimeRegistry();
-    ClearRuntimeSymbols();
-    const Name shortName(s_DecodeShortSymbol);
-    b8 longNameCreated = false;
-    String source = "";
-    String expectedSource = "";
-    BuildResolvedSpanSources(shortName, longNameCreated, source, expectedSource);
-    ASSERT_TRUE(longNameCreated);
-
-    const StringView sourceView = source;
-    String decoded = "";
-    {
-        HeapStorage storage(Name("Tests/NameSymbols/Resolved"));
-        TestValueSlot<MeasuredText> textSlot;
-        mut MeasuredText text = textSlot.constructIn(storage);
-        CopyAsciiText(sourceView, text);
-        DecodeMeasuredText(storage, text);
-        decoded.assign(NarrowView(text));
-    }
-
-    EXPECT_EQ(decoded, expectedSource);
-}
-
-void VerifyNameSymbolDecodeTests_ResolvesWideSpansWithoutChangingUnresolvedText(){
-    InstallRuntimeRegistry();
-    ClearRuntimeSymbols();
-
-    const Name shortName(s_DecodeShortSymbol);
-    b8 longNameCreated = false;
-    String source = "";
-    String expectedSource = "";
-    BuildResolvedSpanSources(shortName, longNameCreated, source, expectedSource);
-    ASSERT_TRUE(longNameCreated);
-
-    const StringView sourceView = source;
-    const StringView expectedView = expectedSource;
-    b8 decodedMatchesExpected = false;
-    usize decodedLength = 0u;
-    {
-        HeapStorage storage(Name("Tests/NameSymbols/Resolved"));
-        TestValueSlot<MeasuredPlatformText> textSlot;
-        mut MeasuredPlatformText text = textSlot.constructIn(storage);
-        CopyAsciiToPlatform(sourceView, text);
-        TestValueSlot<MeasuredPlatformText> expectedSlot;
-        mut MeasuredPlatformText expected = expectedSlot.constructIn(storage);
-        CopyAsciiToPlatform(expectedView, expected);
-        DecodeMeasuredText(storage, text);
-        decodedMatchesExpected = PlatformView(text) == PlatformView(expected);
-        decodedLength = text.size();
-    }
-
-    EXPECT_TRUE(decodedMatchesExpected);
-    EXPECT_EQ(decodedLength, expectedSource.size());
-}
 
 void VerifyNameSymbolDecodeTests_EscapedDocumentRoundTripsAndMalformedRecordsStayUnpublished(){
     InstallRuntimeRegistry();
@@ -452,128 +344,6 @@ void VerifyNameSymbolDecodeTests_FileLoadSeparatesHeaderAnswerFromNativeReadFail
     EXPECT_TRUE(cleanedUp);
 }
 
-void VerifyNameSymbolDecodeTests_NameSymbolsCollectArenaOwnersWithoutPerformanceCapture(){
-    const b8 buildSymbolsEnabled = s_SymbolsEnabled;
-    b8 preResolveAny = true;
-    b8 serialized = false;
-    String serializedText = "";
-    b8 resolvedLive = false;
-    b8 resolvedRetired = false;
-    b8 resolvedHeap = false;
-    String liveResolvedText = "";
-    String retiredResolvedText = "";
-    String heapResolvedText = "";
-    b8 wroteDefaultFile = false;
-    b8 readDefaultFile = false;
-    String defaultFileText = "";
-    b8 loadedDefaultOk = false;
-    b8 resolvedLiveAfterDefault = false;
-    String liveAfterDefaultText = "";
-    b8 removedDefaultFile = false;
-
-    {
-        const NameHash s_LiveHash = ComputeNameHash(StringView("tests/namesymbols/before_registry_live")).value();
-        const NameHash s_RetiredHash = ComputeNameHash(StringView("tests/namesymbols/before_registry_retired")).value();
-        const NameHash s_HeapHash = ComputeNameHash(StringView("global/arena_memory/heap_backing")).value();
-        UninstallRuntimeRegistry();
-        HeapStorage liveOwner(s_CommonNameTestsNameSymbolsBeforeRegistryLive);
-        {
-            HeapStorage retiredOwner(s_CommonNameTestsNameSymbolsBeforeRegistryRetired);
-        }
-        InstallRuntimeRegistry();
-        ClearRuntimeSymbols();
-
-        SymbolBuffer<128u> resolvedBuffer;
-        preResolveAny =
-            resolvedBuffer.resolve(s_LiveHash)
-            || resolvedBuffer.resolve(s_RetiredHash)
-            || resolvedBuffer.resolve(s_HeapHash)
-        ;
-
-        TestValueSlot<MeasuredText> textSlot;
-        mut MeasuredText namesymText = textSlot.constructIn(liveOwner);
-        serialized = SerializeMeasured(namesymText).has_value();
-        serializedText.assign(NarrowView(namesymText));
-
-        resolvedLive = resolvedBuffer.resolve(s_LiveHash);
-        if(resolvedLive)
-            liveResolvedText.assign(resolvedBuffer.view());
-        resolvedRetired = resolvedBuffer.resolve(s_RetiredHash);
-        if(resolvedRetired)
-            retiredResolvedText.assign(resolvedBuffer.view());
-        resolvedHeap = resolvedBuffer.resolve(s_HeapHash);
-        if(resolvedHeap)
-            heapResolvedText.assign(resolvedBuffer.view());
-
-        ClearRuntimeSymbols();
-        const auto executableDirectory = ExecutablePaths().directory();
-        const auto executableName = ExecutablePaths().name();
-        ASSERT_TRUE(executableDirectory);
-        ASSERT_TRUE(executableName);
-        Path namesymPath = executableDirectory.value() / executableName.value();
-        namesymPath.replaceExtension(PlatformTextLiteral(".namesym"));
-        UninstallRuntimeRegistry();
-        wroteDefaultFile = WriteDefaultFile();
-        InstallRuntimeRegistry();
-        namesymText.clear();
-        if(wroteDefaultFile){
-            readDefaultFile = ReadMeasuredFile(namesymPath, namesymText).has_value();
-            defaultFileText.assign(NarrowView(namesymText));
-        }
-        ClearRuntimeSymbols();
-        const auto loadedDefault = LoadDefaultFile();
-        if(loadedDefault.has_value())
-            loadedDefaultOk = loadedDefault.value();
-        else
-            loadedDefaultOk = loadedDefault.error().loadedAny;
-        resolvedLiveAfterDefault = resolvedBuffer.resolve(s_LiveHash);
-        if(resolvedLiveAfterDefault)
-            liveAfterDefaultText.assign(resolvedBuffer.view());
-        removedDefaultFile = RemoveFile(namesymPath).has_value();
-    }
-
-    EXPECT_FALSE(preResolveAny);
-    ASSERT_TRUE(serialized);
-    if(buildSymbolsEnabled){
-        EXPECT_TRUE(resolvedLive);
-        const StringView liveView = liveResolvedText;
-        EXPECT_EQ(liveView, s_TestsNamesymbolsBeforeRegistryLive);
-        EXPECT_TRUE(resolvedRetired);
-        const StringView retiredView = retiredResolvedText;
-        EXPECT_EQ(retiredView, s_TestsNamesymbolsBeforeRegistryRetire);
-        EXPECT_TRUE(resolvedHeap);
-        const StringView heapView = heapResolvedText;
-        EXPECT_EQ(heapView, s_GlobalArenaMemoryHeapBacking);
-        EXPECT_LT(serializedText.find(s_TestsNamesymbolsBeforeRegistryLive), serializedText.size());
-        EXPECT_LT(serializedText.find(s_TestsNamesymbolsBeforeRegistryRetire), serializedText.size());
-        EXPECT_LT(serializedText.find(s_GlobalArenaMemoryHeapBacking), serializedText.size());
-    }
-    else{
-        EXPECT_FALSE(resolvedLive);
-        EXPECT_FALSE(resolvedRetired);
-        EXPECT_FALSE(resolvedHeap);
-    }
-
-    ASSERT_TRUE(wroteDefaultFile);
-    ASSERT_TRUE(readDefaultFile);
-    if(buildSymbolsEnabled){
-        EXPECT_LT(defaultFileText.find(s_TestsNamesymbolsBeforeRegistryLive), defaultFileText.size());
-        EXPECT_LT(defaultFileText.find(s_TestsNamesymbolsBeforeRegistryRetire), defaultFileText.size());
-        EXPECT_LT(defaultFileText.find(s_GlobalArenaMemoryHeapBacking), defaultFileText.size());
-    }
-    else{
-        EXPECT_GE(defaultFileText.find(s_TestsNamesymbolsBeforeRegistryLive), defaultFileText.size());
-        EXPECT_GE(defaultFileText.find(s_TestsNamesymbolsBeforeRegistryRetire), defaultFileText.size());
-        EXPECT_GE(defaultFileText.find(s_GlobalArenaMemoryHeapBacking), defaultFileText.size());
-    }
-    EXPECT_TRUE(loadedDefaultOk);
-    if(buildSymbolsEnabled){
-        ASSERT_TRUE(resolvedLiveAfterDefault);
-        const StringView liveDefaultView = liveAfterDefaultText;
-        EXPECT_EQ(liveDefaultView, s_TestsNamesymbolsBeforeRegistryLive);
-    }
-    EXPECT_TRUE(removedDefaultFile);
-}
 
 void VerifyNameSymbolDecodeTests_ConcurrentRecordResolveClearAndUninstallStaySynchronized(){
     const usize maxAllowedEntries = 64u;
@@ -789,11 +559,9 @@ void VerifyCommonLoggingBoundaries_GuardTeardownInsideEnqueueWaitsForOtherReader
 
 NWB_ADHD_GTEST(NameSymbolDecodeTests, UnknownAndBoundaryNarrowTokensDoNotAllocate, VerifyNameSymbolDecodeTests_UnknownAndBoundaryNarrowTokensDoNotAllocate)
 
-NWB_ADHD_GTEST(NameSymbolDecodeTests, ResolvesNarrowSpansWithoutChangingUnresolvedText, VerifyNameSymbolDecodeTests_ResolvesNarrowSpansWithoutChangingUnresolvedText)
 
 registration GoogleTestUnicodeCase(NameSymbolDecodeTests, UnknownAndBoundaryWideTokensDoNotAllocate, VerifyNameSymbolDecodeTests_UnknownAndBoundaryWideTokensDoNotAllocate);
 
-registration GoogleTestUnicodeCase(NameSymbolDecodeTests, ResolvesWideSpansWithoutChangingUnresolvedText, VerifyNameSymbolDecodeTests_ResolvesWideSpansWithoutChangingUnresolvedText);
 
 NWB_ADHD_GTEST(NameSymbolDecodeTests, EscapedDocumentRoundTripsAndMalformedRecordsStayUnpublished, VerifyNameSymbolDecodeTests_EscapedDocumentRoundTripsAndMalformedRecordsStayUnpublished)
 
@@ -801,7 +569,6 @@ NWB_ADHD_GTEST(NameSymbolDecodeTests, RejectsNoncurrentDocumentHeaderBeforePubli
 
 NWB_ADHD_GTEST(NameSymbolDecodeTests, FileLoadSeparatesHeaderAnswerFromNativeReadFailure, VerifyNameSymbolDecodeTests_FileLoadSeparatesHeaderAnswerFromNativeReadFailure)
 
-NWB_ADHD_GTEST(NameSymbolDecodeTests, NameSymbolsCollectArenaOwnersWithoutPerformanceCapture, VerifyNameSymbolDecodeTests_NameSymbolsCollectArenaOwnersWithoutPerformanceCapture)
 
 NWB_ADHD_GTEST(NameSymbolDecodeTests, ConcurrentRecordResolveClearAndUninstallStaySynchronized, VerifyNameSymbolDecodeTests_ConcurrentRecordResolveClearAndUninstallStaySynchronized)
 

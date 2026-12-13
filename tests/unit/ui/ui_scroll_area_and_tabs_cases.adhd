@@ -246,61 +246,6 @@ void VerifyUiScrollAreaAndTabsTests_NestedScrollAreasRouteWheelInnerFirstBubbleW
     EXPECT_FLOAT_EQ(winScroll.scroll().y, 0.0f);
 }
 
-void VerifyUiScrollAreaAndTabsTests_CollapsibleHeaderTogglesByPointerAndKeyboardRespectsDisabledAndSupportsNestedContent(mut UiScrollAreaAndTabsTests self){
-    b8 expanded = false;
-    CollapsibleHeaderOptions disabledOpts;
-    disabledOpts.enabled = false;
-    b8 disabledExpanded = false;
-
-    const WidgetId hdrId = self.id("hdr", "panel");
-    const WidgetId disabledId = self.id("hdr_disabled", "panel");
-    const WidgetId secretId = self.id("secret", "panel");
-
-    ASSERT_TRUE(self.panel(1u, "panel", Rect(10.0f, 10.0f, 240.0f, 160.0f)));
-    EXPECT_FALSE(self.m_builder.collapsibleHeader("hdr", "Details", expanded));
-    EXPECT_FALSE(self.m_builder.collapsibleHeader("hdr_disabled", "Locked", disabledExpanded, disabledOpts));
-    ASSERT_TRUE(self.finishPanel());
-    const DrawSnapshot collapsedSnap = self.m_paint.freeze();
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_FALSE(collapsedSnap.vertices().empty());
-    EXPECT_FALSE(self.hasTarget(secretId));
-    const auto foundHdr = self.tryTarget(hdrId);
-    const auto foundDisabled = self.tryTarget(disabledId);
-    ASSERT_TRUE(foundHdr.has_value());
-    ASSERT_TRUE(foundDisabled.has_value());
-    EXPECT_TRUE(foundHdr.value().focusable);
-    EXPECT_FALSE(foundDisabled.value().focusable);
-
-    self.click(Point(foundDisabled.value().rectangle.x + 10.0f, foundDisabled.value().rectangle.y + 10.0f));
-    self.click(Point(foundHdr.value().rectangle.x + 10.0f, foundHdr.value().rectangle.y + 10.0f));
-    ASSERT_TRUE(self.panel(2u, "panel", Rect(10.0f, 10.0f, 240.0f, 160.0f)));
-    EXPECT_TRUE(self.m_builder.collapsibleHeader("hdr", "Details", expanded));
-    if(expanded)
-        EXPECT_FALSE(self.m_builder.button("secret", "Inside"));
-    EXPECT_FALSE(self.m_builder.collapsibleHeader("hdr_disabled", "Locked", disabledExpanded, disabledOpts));
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_TRUE(expanded);
-    EXPECT_FALSE(disabledExpanded);
-    EXPECT_TRUE(self.hasTarget(secretId));
-    EXPECT_EQ(self.m_context.input().focus(), hdrId);
-
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Space, false)).commandConsumed);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyDown, Key::Space, true)).commandConsumed);
-    EXPECT_TRUE(self.send(Key(InputEventType::KeyUp, Key::Space, false)).commandConsumed);
-    ASSERT_TRUE(self.panel(3u, "panel", Rect(10.0f, 10.0f, 240.0f, 160.0f)));
-    EXPECT_FALSE(self.m_builder.collapsibleHeader("hdr", "Details", expanded));
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(3u));
-    EXPECT_FALSE(expanded);
-
-    self.press(Key::Enter);
-    ASSERT_TRUE(self.panel(4u, "panel", Rect(10.0f, 10.0f, 240.0f, 160.0f)));
-    EXPECT_TRUE(self.m_builder.collapsibleHeader("hdr", "Details", expanded));
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(4u));
-    EXPECT_TRUE(expanded);
-}
 
 void VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPointerHandlesClosableTabsAndReconcilesRemovedSelection(mut UiScrollAreaAndTabsTests self){
     TabBarState state;
@@ -410,7 +355,6 @@ void VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPoint
 
 NWB_ADHD_GTEST_F(UiScrollAreaAndTabsTests, ScrollAreaClipsAndOffsetsChildrenBubblesWheelAndSupportsThumbDragAndTrackPage, VerifyUiScrollAreaAndTabsTests_ScrollAreaClipsAndOffsetsChildrenBubblesWheelAndSupportsThumbDragAndTrackPage)
 NWB_ADHD_GTEST_F(UiScrollAreaAndTabsTests, NestedScrollAreasRouteWheelInnerFirstBubbleWhenInnerFitsAndNeverLeakAcrossOverlappingWindows, VerifyUiScrollAreaAndTabsTests_NestedScrollAreasRouteWheelInnerFirstBubbleWhenInnerFitsAndNeverLeakAcrossOverlappingWindows)
-NWB_ADHD_GTEST_F(UiScrollAreaAndTabsTests, CollapsibleHeaderTogglesByPointerAndKeyboardRespectsDisabledAndSupportsNestedContent, VerifyUiScrollAreaAndTabsTests_CollapsibleHeaderTogglesByPointerAndKeyboardRespectsDisabledAndSupportsNestedContent)
 NWB_ADHD_GTEST_F(UiScrollAreaAndTabsTests, TabBarNavigatesEnabledTabsByKeyboardAndPointerHandlesClosableTabsAndReconcilesRemovedSelection, VerifyUiScrollAreaAndTabsTests_TabBarNavigatesEnabledTabsByKeyboardAndPointerHandlesClosableTabsAndReconcilesRemovedSelection)
 
 

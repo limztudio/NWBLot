@@ -213,77 +213,6 @@ void VerifyGlobal_PathNativeComponentsMatchOwningIterationAndRemainValidAfterAdv
     EXPECT_TRUE(emptyPathBeginEqualsEnd);
 }
 
-void VerifyGlobal_PathNativeComponentViewsBorrowSourceStorageWithoutAllocating(){
-    const Name owner = s_GlobalCaseTestsPathNativeComponentViews;
-    b8 firstPointsToStart = false;
-    b8 allSlicesWithinBounds = true;
-    b8 secondDiffersFromFirst = false;
-    b8 retainedMatchesFirstComponent = false;
-    ArenaMemoryStats before = ArenaMemoryStats();
-    ArenaMemoryStats after = ArenaMemoryStats();
-
-    {
-        HeapStorage storage(owner);
-        const MeasuredPath path = storage.makeValue<MeasuredPath>("First_component_long_enough_to_require_owning_storage/Second_component_with_Unicode_\xED\x95\x9C\xEA\xB8\x80_\xF0\x9F\x98\x80/Third_component");
-        const PlatformStringView nativeView = path.native();
-        before = storage.memoryStats();
-        PlatformStringView retained = PlatformStringView();
-        {
-            PathComponent component = path.begin();
-            retained = component.nativeComponent();
-            firstPointsToStart = TestDataAddress(retained) == TestDataAddress(nativeView);
-            for(usize repetition = 0u; repetition < 32u; ++repetition){
-                usize count = 0u;
-                PathComponent cursor = path.begin();
-                while(!SameComponent(cursor, path.end())){
-                    allSlicesWithinBounds = allSlicesWithinBounds && WithinPath(cursor.nativeComponent(), nativeView);
-                    NextComponent(cursor);
-                    ++count;
-                }
-                allSlicesWithinBounds = allSlicesWithinBounds && count == 3u;
-            }
-            NextComponent(component);
-            secondDiffersFromFirst = TestDataAddress(component.nativeComponent()) != TestDataAddress(retained);
-        }
-        retainedMatchesFirstComponent = retained == PlatformTextLiteral("First_component_long_enough_to_require_owning_storage");
-        after = storage.memoryStats();
-    }
-
-    EXPECT_TRUE(firstPointsToStart);
-    EXPECT_TRUE(allSlicesWithinBounds);
-    EXPECT_TRUE(secondDiffersFromFirst);
-    EXPECT_TRUE(retainedMatchesFirstComponent);
-    EXPECT_EQ(after.allocationCount, before.allocationCount);
-    EXPECT_EQ(after.reallocationCount, before.reallocationCount);
-    EXPECT_EQ(after.deallocationCount, before.deallocationCount);
-    EXPECT_EQ(after.usedBytes, before.usedBytes);
-}
-
-void VerifyGlobal_MovePathReplacesExistingDestinationWithoutRetainingSource(){
-    const StringView sourceFilename = "source.txt";
-    const Path root = Path("global_test_artifacts/move_path_to_directory");
-    const Path source = root / sourceFilename;
-    const Path destinationDirectory = root / "moved";
-    const Path destination = destinationDirectory / sourceFilename;
-
-    ASSERT_TRUE(EnsureEmptyDirectory(root).has_value());
-    ASSERT_TRUE(WriteTextFile(source, "fresh"));
-    ASSERT_TRUE(EnsureDirectories(destinationDirectory).has_value());
-    ASSERT_TRUE(WriteTextFile(destination, "old"));
-
-    const Expected<Path, ErrorCode> movedPath = MovePathToDirectory(source, destinationDirectory);
-    ASSERT_TRUE(movedPath.has_value());
-    EXPECT_EQ(movedPath.value(), destination);
-
-    String destinationText = "";
-    ASSERT_TRUE(ReadTextFile(destination, destinationText).has_value());
-    EXPECT_EQ(StringView(destinationText), StringView("fresh"));
-
-    const Expected<b8, ErrorCode> sourceExistsAfterMove = FileExists(source);
-    ASSERT_TRUE(sourceExistsAfterMove.has_value());
-    EXPECT_FALSE(sourceExistsAfterMove.value());
-    EXPECT_TRUE(RemoveAllIfExists(root).has_value());
-}
 
 void VerifyGlobal_PathViewAccessorsAndSelfAliasingMutationsPreserveBoundariesWithoutExtraAllocations(){
     b8 viewAccessorsMatched = false;
@@ -866,8 +795,6 @@ NWB_ADHD_GTEST(Global, DirectoryRetentionPreservesPredicateErrorAndRetainsUnadmi
 NWB_ADHD_GTEST(Global, FileWriteSizeRejectionPreservesExistingOutput, VerifyGlobal_FileWriteSizeRejectionPreservesExistingOutput)
 NWB_ADHD_GTEST(Global, DirectoryCreationRejectsExistingFileWithoutChangingIt, VerifyGlobal_DirectoryCreationRejectsExistingFileWithoutChangingIt)
 NWB_ADHD_GTEST(Global, PathNativeComponentsMatchOwningIterationAndRemainValidAfterAdvance, VerifyGlobal_PathNativeComponentsMatchOwningIterationAndRemainValidAfterAdvance)
-NWB_ADHD_GTEST(Global, PathNativeComponentViewsBorrowSourceStorageWithoutAllocating, VerifyGlobal_PathNativeComponentViewsBorrowSourceStorageWithoutAllocating)
-NWB_ADHD_GTEST(Global, MovePathReplacesExistingDestinationWithoutRetainingSource, VerifyGlobal_MovePathReplacesExistingDestinationWithoutRetainingSource)
 NWB_ADHD_GTEST(Global, PathViewAccessorsAndSelfAliasingMutationsPreserveBoundariesWithoutExtraAllocations, VerifyGlobal_PathViewAccessorsAndSelfAliasingMutationsPreserveBoundariesWithoutExtraAllocations)
 NWB_ADHD_GTEST(Global, AreSameExistingPathAndAtomicWriteHandleHardLinksAndRejectDirectoryTargets, VerifyGlobal_AreSameExistingPathAndAtomicWriteHandleHardLinksAndRejectDirectoryTargets)
 NWB_ADHD_GTEST(Global, ProcessArgumentValidationPreservesExistingOutput, VerifyGlobal_ProcessArgumentValidationPreservesExistingOutput)

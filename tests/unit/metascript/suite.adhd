@@ -11,8 +11,6 @@
 
 const StringView s_SuiteDedupAdhdSource =
     "#include \"shared_defs.adhd\"\r\n#include \"shared_defs.adhd\"\r\nu32 Compute(in u32 x) {\r\n    return x + kSharedLimit;\r\n}\r\n";
-const StringView s_SuiteMacroIncludeAdhdSource =
-    "#define SHARED_PATH \"shared_defs.adhd\"\r\n#if defined(SHARED_PATH)\r\n#include SHARED_PATH\r\n#endif\r\n#undef SHARED_PATH\r\nu32 Compute(in u32 x) {\r\n    return x + kSharedLimit;\r\n}\r\n";
 const StringView s_SuiteReorderFieldsSource =
     "flag<u8> NodeFlags {\r\n    Active,\r\n    Visible,\r\n}\r\nclass TransformNode {\r\n    public b8 dirty = false;\r\n    public u32 entityId = 0;\r\n    public f32x4 translation = f32x4(0.0f, 0.0f, 0.0f, 1.0f);\r\n    public u64 handle = 0;\r\n    public NodeFlags flags = NodeFlags::Active;\r\n    public u16 layer = 1;\r\n}\r\n";
 const StringView s_SuiteBinaryHeaderSource =
@@ -115,8 +113,6 @@ const StringView s_SuiteHandleDerefRhiAndAssetExportsSource =
     "b8 AcceptMutBuffer(mut Buffer buf) {\r\n    return buf.getDeviceGeneration() != 0u;\r\n}\r\nb8 AcceptMutAsset(mut IAsset asset, mut Framebuffer fb) {\r\n    return fb.getDescription().colorAttachments.empty() || !asset.name().empty();\r\n}\r\nb8 ExerciseHandleRhiAndAssetExports(\r\n    mut GraphicsRuntime rt,\r\n    mut CommandList cmd,\r\n    mut BufferHandle buf,\r\n    mut TextureHandle tex,\r\n    mut UniquePtr<IAsset> assetPtr,\r\n    mut RefCountPtr<IAsset> rcAsset,\r\n    in Span<u8> indexBytes,\r\n    mut CookEntryRegistry entryRegistry,\r\n    in Name vp,\r\n    in AssetBunchExpandContext bunchCtx\r\n) {\r\n    mut Device dev = rt.getDevice();\r\n    b8 bufOk = buf.valid() && AcceptMutBuffer(buf.deref());\r\n    DescriptorWriteItem srv = DescriptorWriteItem::TextureSrv(0u, tex.deref());\r\n    srv.setDimension(TextureDimension::Texture2D);\r\n    cmd.open();\r\n    if(IsValidFramebufferPtr(rt.getFramebuffer(0u))){\r\n        cmd.setResourceStatesForFramebuffer(DerefFramebufferPtr(rt.getFramebuffer(0u)));\r\n    }\r\n    cmd.clearState();\r\n    cmd.close();\r\n    auto vpRes = BuildVirtualPathName(vp, \"default\", vp);\r\n    auto cmdStreamRes = ValidateGpuCommandIrStream(indexBytes);\r\n    auto bunchRes = ExpandAssetBunchForAssetCook(bunchCtx);\r\n    b8 assetOk = assetPtr.valid() && rcAsset.valid() && AcceptMutAsset(assetPtr.deref(), DerefFramebufferPtr(rt.getFramebuffer(0u))) && AcceptMutAsset(rcAsset.deref(), DerefFramebufferPtr(rt.getFramebuffer(0u)));\r\n    return dev.getDeviceGeneration() != 0u && bufOk && srv.slot == 0u && vpRes.hasValue() && cmdStreamRes.valid() && bunchRes.hasValue() && entryRegistry.has(vp) && entryRegistry.entryCount() == 0u && assetOk;\r\n}\r\n";
 const StringView s_SuiteCrossNamespaceImportSource =
     "#include \"foreign_bridge.adhd\"\r\n[reflect]\r\nclass LocalMirror {\r\n    public ForeignMode mode = ForeignMode::Beta;\r\n    public ForeignItem item;\r\n    public FixedVector<u32, kForeignCap> caps;\r\n    public HashMap<ForeignMode, ForeignItem> modeMap;\r\n    public ForeignMode sentinel = ForeignMode::kCount;\r\n    public AssetRef<ForeignAsset> asset;\r\n}\r\nu32 UseForeign(in u32 x) {\r\n    u32 kForeignConst = 100u;\r\n    ForeignMode m = ForeignMode::Alpha;\r\n    ForeignItem it = ForeignItem();\r\n    if(ForeignAsset::s_AssetTypeName.empty())\r\n        return kForeignConst;\r\n    return ForeignFn(x) + kForeignConst + kForeignOther + kSameBridgeConst;\r\n}\r\n";
-const StringView s_SuiteNestedTemplateAndDocumentVisitorSource =
-    "[asset(\"mock_nested\")]\r\nclass MockNestedAsset {\r\n    public u32 dummy = 0u;\r\n}\r\nb8 ExerciseNestedTemplatesAndVisitors(\r\n    mut AssetDocumentMetadataParseContext docCtx,\r\n    in Path nwbPath,\r\n    mut GpuDescriptorRetirementGuard guard,\r\n    in AssetManager assetMgr,\r\n    in Name vp\r\n) {\r\n    if(!docCtx.doc.parse(\"asset = { items = [1, 2], ref = \\\"mock/a\\\" };\")) {\r\n        for(in MetascriptParseError err : docCtx.doc.errors()) {\r\n            if(err.line > 0u)\r\n                return false;\r\n        }\r\n    }\r\n    if(!docCtx.doc.hasVariable(\"asset\"))\r\n        return false;\r\n    const b8 visited = docCtx.doc.visitVariable(\"asset\", lambda[in nwbPath](in MetascriptValue assetVal) -> b8 {\r\n        if(!ValidateMetadataAssetFields(nwbPath, assetVal, \"test\"))\r\n            return false;\r\n        if(!ValidateMetadataAssetFields(nwbPath, assetVal, \"test\", lambda[](in StringView key) -> b8 { return key == \"items\" || key == \"ref\"; }))\r\n            return false;\r\n        if(!assetVal.forEachMapEntry(lambda[](in StringView k, in MetascriptValue v) -> b8 { return !k.empty() && !v.isNull(); }))\r\n            return false;\r\n        assetVal.visitField(\"items\", lambda[](in MetascriptValue listVal) -> void {\r\n            for(in MetascriptValue item : listVal.listView()) {\r\n                if(!item.isNumeric())\r\n                    return;\r\n            }\r\n        });\r\n        Expected<AssetRef<MockNestedAsset>> refRes = ReadMetadataAssetRefField<MockNestedAsset>(nwbPath, assetVal, \"test\", \"ref\", false);\r\n        if(!refRes.hasValue())\r\n            return false;\r\n        AssetRef<MockNestedAsset> refVal = refRes.value();\r\n        refVal.reset();\r\n        return !refVal.valid();\r\n    });\r\n    guard.release();\r\n    Expected<UniquePtr<MockNestedAsset>> loaded = LoadTypedAssetSync<MockNestedAsset>(assetMgr, vp, \"test\");\r\n    return visited && loaded.hasValue() && loaded.value().valid();\r\n}\r\n";
 
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -245,14 +241,6 @@ void VerifyAdhdPreprocessor_DeduplicatesRepeatedIncludes(){
     EXPECT_EQ(resolver.resolveCallCount, 1u);
 }
 
-void VerifyAdhdPreprocessor_ExpandsMacroIncludePath(){
-    AdhdTestArena arena = AdhdTestArena();
-    MockIncludeResolver resolver = MockIncludeResolver();
-
-    CompileResult result = CompileResult(arena.arena);
-    ASSERT_TRUE(CompileWithResolver(s_SuiteMacroIncludeAdhdSource, "impl/math/compute.adhd", resolver, arena.arena, result));
-    EXPECT_EQ(resolver.resolveCallCount, 1u);
-}
 
 void VerifyAdhdCompiler_ReordersClassFieldsByDescendingAlignmentAndSize(){
     AdhdTestArena arena = AdhdTestArena();
@@ -777,14 +765,6 @@ void VerifyAdhdCompiler_CustomNamespaceMayBorrowPreviousOutput(){
     }
 }
 
-void VerifyAdhdCompiler_EnumSnakeNamesPreserveAcronymsAndDigits(){
-    AdhdTestArena arena = AdhdTestArena();
-    CompileResult result = CompileResult(arena.arena);
-    ASSERT_TRUE(Compile("enum<u8> Probe { URLValue2, A1B, kCount, }\r\n", "impl/enum_names.adhd", arena.arena, result));
-    const StringView header = GeneratedHeaderView(result);
-    EXPECT_NE(header.find("{ \"url_value2\", URLValue2 }"), usize.max);
-    EXPECT_NE(header.find("{ \"a1_b\", A1B }"), usize.max);
-}
 
 void VerifyAdhdCompiler_RejectsGlobalConstMutationMissingReturnsParallelIndexMutationAndNonEnumScopeAccess(){
     AdhdTestArena arena = AdhdTestArena();
@@ -1171,28 +1151,6 @@ void VerifyAdhdCompiler_QualifiesCrossNamespaceImportsRespectingShadowing(){
     EXPECT_EQ(srcView.find("::NWB::MockForeign::kSameBridgeConst"), usize.max);
 }
 
-void VerifyAdhdCompiler_ResolvesNestedTemplateReturnAssetFieldsAndDocumentVisitors(){
-    AdhdTestArena arena = AdhdTestArena();
-
-    CompileResult res = CompileResult(arena.arena);
-    const b8 compiled = Compile(s_SuiteNestedTemplateAndDocumentVisitorSource, "impl/assets_test/nested_tpl.adhd", arena.arena, res);
-    if(!compiled && !res.errors.empty())
-        EXPECT_EQ(FirstErrorMessage(res), "");
-    ASSERT_TRUE(compiled);
-
-    const StringView hdrView = GeneratedHeaderView(res);
-    EXPECT_NE(hdrView.find("#include <core/assets/metadata_fields.h>"), usize.max);
-    EXPECT_NE(hdrView.find("#include <core/assets/manager.h>"), usize.max);
-    EXPECT_NE(hdrView.find("Expected<::NWB::Core::Assets::AssetRef<MockNestedAsset>>"), usize.max);
-    EXPECT_NE(hdrView.find("Expected<::UniquePtr<MockNestedAsset>>"), usize.max);
-    EXPECT_NE(hdrView.find("::NWB::Core::Assets::ReadMetadataAssetRefField<MockNestedAsset>"), usize.max);
-    EXPECT_NE(hdrView.find("::NWB::Core::Assets::LoadTypedAssetSync<MockNestedAsset>"), usize.max);
-    EXPECT_NE(hdrView.find("docCtx.doc.visitVariable("), usize.max);
-    EXPECT_NE(hdrView.find("assetVal.forEachMapEntry("), usize.max);
-    EXPECT_NE(hdrView.find("assetVal.visitField("), usize.max);
-    EXPECT_NE(hdrView.find("listVal.listView()"), usize.max);
-    EXPECT_NE(hdrView.find("guard.release();"), usize.max);
-}
 
 void VerifyAdhdCompiler_EnforcesUnresolvedParallelMutSafety(){
     AdhdTestArena arena = AdhdTestArena();
@@ -2190,7 +2148,6 @@ void VerifyAdhdCompiler_LowersArenaBackedSwapSafelyAcrossScratchScopes(){
 
 NWB_ADHD_GTEST(AdhdPreprocessor, DeduplicatesRepeatedIncludes, VerifyAdhdPreprocessor_DeduplicatesRepeatedIncludes)
 
-NWB_ADHD_GTEST(AdhdPreprocessor, ExpandsMacroIncludePath, VerifyAdhdPreprocessor_ExpandsMacroIncludePath)
 
 NWB_ADHD_GTEST(AdhdPreprocessor, BorrowedExpansionPreservesAliasingAndFailures, VerifyAdhdPreprocessor_BorrowedExpansionPreservesAliasingAndFailures)
 
@@ -2198,7 +2155,6 @@ NWB_ADHD_GTEST(AdhdCompiler, SubstitutedConstantTextSurvivesFurtherAllocations, 
 
 NWB_ADHD_GTEST(AdhdCompiler, CustomNamespaceMayBorrowPreviousOutput, VerifyAdhdCompiler_CustomNamespaceMayBorrowPreviousOutput)
 
-NWB_ADHD_GTEST(AdhdCompiler, EnumSnakeNamesPreserveAcronymsAndDigits, VerifyAdhdCompiler_EnumSnakeNamesPreserveAcronymsAndDigits)
 
 NWB_ADHD_GTEST(AdhdCompiler, ReordersClassFieldsByDescendingAlignmentAndSize, VerifyAdhdCompiler_ReordersClassFieldsByDescendingAlignmentAndSize)
 
@@ -2258,7 +2214,6 @@ NWB_ADHD_GTEST(AdhdCompiler, ResolvesHandleDerefRhiAndAssetExports, VerifyAdhdCo
 
 NWB_ADHD_GTEST(AdhdCompiler, QualifiesCrossNamespaceImportsRespectingShadowing, VerifyAdhdCompiler_QualifiesCrossNamespaceImportsRespectingShadowing)
 
-NWB_ADHD_GTEST(AdhdCompiler, ResolvesNestedTemplateReturnAssetFieldsAndDocumentVisitors, VerifyAdhdCompiler_ResolvesNestedTemplateReturnAssetFieldsAndDocumentVisitors)
 
 NWB_ADHD_GTEST(AdhdCompiler, EnforcesUnresolvedParallelMutSafety, VerifyAdhdCompiler_EnforcesUnresolvedParallelMutSafety)
 

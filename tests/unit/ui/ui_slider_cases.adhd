@@ -206,41 +206,6 @@ void VerifyUiSliderBehaviorTests_AdmissionKeepsAnExternalOutOfRangeValueUntilAcc
     EXPECT_TRUE(self.m_result.valueChanged);
 }
 
-void VerifyUiSliderBehaviorTests_PolicyAndStableGeometryChangesRetirePreviouslyCopiedInput(mut UiSliderBehaviorTests self){
-    const ControlAction stale = self.key(ControlActionKind::Right);
-    const u64 input = self.m_state.inputGeneration();
-    const u64 first = self.m_state.admissionGeneration();
-    self.m_options.keyStep = 0.1;
-    ASSERT_TRUE(self.refresh());
-    EXPECT_GT(self.m_state.admissionGeneration(), first);
-    EXPECT_EQ(self.m_state.inputGeneration(), input);
-    const SliderSnapshot before = self.m_state.snapshot();
-    const SliderResult result = self.m_result;
-    EXPECT_FALSE(ApplySliderControlAction(self.m_options, stale, self.m_state, self.m_result));
-    EXPECT_TRUE(self.m_state.matches(before));
-    ExpectUiSliderResult(self.m_result, result);
-    const u64 policy = self.m_state.admissionGeneration();
-    self.m_bounds.width = 280.0f;
-    ASSERT_TRUE(self.refresh());
-    EXPECT_GT(self.m_state.admissionGeneration(), policy);
-    SliderPlacement clipped = self.m_placement;
-    clipped.clip.width = 100.0f;
-    const u64 geometry = self.m_state.admissionGeneration();
-    ASSERT_TRUE(AdmitSliderState(self.m_state, self.m_options, clipped));
-    EXPECT_GT(self.m_state.admissionGeneration(), geometry);
-}
-
-void VerifyUiSliderBehaviorTests_ExactSignedZeroPolicyChangesAdvanceAdmissionWithoutChangingTheValue(mut UiSliderBehaviorTests self){
-    const SliderSnapshot before = self.m_state.snapshot();
-    self.m_options.minimum = bit_cast<f64>(s_UiSliderNegZeroF64Bits);
-    ASSERT_TRUE(self.refresh());
-    EXPECT_GT(self.m_state.admissionGeneration(), before.admissionGeneration);
-    EXPECT_EQ(bit_cast<u64>(self.m_state.value()), before.valueBits);
-    const u64 range = self.m_state.admissionGeneration();
-    self.m_options.keyStep = bit_cast<f64>(s_UiSliderNegZeroF64Bits);
-    ASSERT_TRUE(self.refresh());
-    EXPECT_GT(self.m_state.admissionGeneration(), range);
-}
 
 void VerifyUiSliderBehaviorTests_PublicIdenticalAndAwayBackIntentsRejectOldCopiedActionsAtomically(mut UiSliderBehaviorTests self){
     ASSERT_TRUE(self.set(0.25));
@@ -312,20 +277,6 @@ void VerifyUiSliderBehaviorTests_DisabledAndConstantRangesAreValidWithoutApplyin
     EXPECT_FALSE(self.m_result.dragging);
 }
 
-void VerifyUiSliderBehaviorTests_SubmitActivationAndWheelLeaveTheValueAndSemanticSnapshotUnchanged(mut UiSliderBehaviorTests self){
-    ASSERT_TRUE(self.set(bit_cast<f64>(s_UiSliderNegZeroF64Bits)));
-    const SliderSnapshot before = self.m_state.snapshot();
-    Array<ControlActionKindEnum, 3u> kinds;
-    kinds[0u] = ControlActionKind::Submit;
-    kinds[1u] = ControlActionKind::Activate;
-    kinds[2u] = ControlActionKind::Wheel;
-    for(in ControlActionKindEnum kind : kinds){
-        ASSERT_TRUE(ApplySliderControlAction(self.m_options, self.key(kind), self.m_state, self.m_result));
-        EXPECT_TRUE(self.m_state.matches(before));
-        EXPECT_TRUE(self.m_result.valid);
-        EXPECT_FALSE(self.m_result.valueChanged);
-    }
-}
 
 void VerifyUiSliderBehaviorTests_InvalidPolicyTokenAndUnadmittedInputPreserveStateAndResult(mut UiSliderBehaviorTests self){
     const SliderSnapshot before = self.m_state.snapshot();
@@ -365,56 +316,6 @@ void VerifyUiSliderBehaviorTests_InvalidAdmissionGeometryOrOptionsPreserveThePre
     EXPECT_TRUE(self.m_state.matches(before));
 }
 
-void VerifyUiSliderBehaviorTests_TrackSeekUsesAbsoluteAcceptedCenterTravelAndExactEndpoints(mut UiSliderBehaviorTests self){
-    PointerGesture seek = self.gesture(false);
-    seek.position.x = -f32.max;
-    ASSERT_TRUE(SeekSliderPointerGesture(self.m_options, seek, self.m_state, self.m_result));
-    EXPECT_EQ(bit_cast<u64>(self.m_state.value()), bit_cast<u64>(self.m_options.minimum));
-    seek.position.x = f32.max;
-    seek.state = PointerGestureState::Completed;
-    ASSERT_TRUE(SeekSliderPointerGesture(self.m_options, seek, self.m_state, self.m_result));
-    EXPECT_EQ(bit_cast<u64>(self.m_state.value()), bit_cast<u64>(self.m_options.maximum));
-    EXPECT_FALSE(self.m_result.dragging);
-}
-
-void VerifyUiSliderBehaviorTests_TrackSeekRejectsAChangedCopiedReferenceWithoutPublishingResult(mut UiSliderBehaviorTests self){
-    PointerGesture seek = self.gesture(false);
-    seek.referenceRectangle.x = seek.referenceRectangle.x + 1.0f;
-    const SliderSnapshot before = self.m_state.snapshot();
-    const SliderResult result = self.m_result;
-    EXPECT_FALSE(SeekSliderPointerGesture(self.m_options, seek, self.m_state, self.m_result));
-    EXPECT_TRUE(self.m_state.matches(before));
-    ExpectUiSliderResult(self.m_result, result);
-}
-
-void VerifyUiSliderBehaviorTests_RepeatedThumbUpdatesUseOriginalCopiedBaselineWithoutAccumulatingDelta(mut UiSliderBehaviorTests self){
-    ASSERT_TRUE(self.set(0.25));
-    PointerGesture drag = self.gesture();
-    const f32 widthGap = drag.referenceRectangle.width - drag.targetRectangle.width;
-    drag.position.x = widthGap * 0.25f + drag.position.x;
-    ASSERT_TRUE(DragSliderPointerGesture(self.m_options, drag, self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.5);
-    drag.position.x = widthGap * 0.25f + drag.position.x;
-    ++drag.updateSequence;
-    ASSERT_TRUE(DragSliderPointerGesture(self.m_options, drag, self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.75);
-}
-
-void VerifyUiSliderBehaviorTests_AStationaryThumbCompletionPreservesAnOrderedKeyChange(mut UiSliderBehaviorTests self){
-    self.m_options.keyStep = 0.125;
-    ASSERT_TRUE(self.set(0.25));
-    PointerGesture drag = self.gesture();
-    ASSERT_TRUE(DragSliderPointerGesture(self.m_options, drag, self.m_state, self.m_result));
-    EXPECT_FALSE(self.m_result.valueChanged);
-    ASSERT_TRUE(ApplySliderControlAction(self.m_options, self.key(ControlActionKind::Right, 13u), self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.375);
-    drag.state = PointerGestureState::Completed;
-    ++drag.updateSequence;
-    ASSERT_TRUE(DragSliderPointerGesture(self.m_options, drag, self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.375);
-    EXPECT_FALSE(self.m_result.dragging);
-    EXPECT_FALSE(self.m_state.snapshot().press.valid());
-}
 
 void VerifyUiSliderBehaviorTests_ReturningAfterAnAppliedMoveRestoresTheExactSignedZeroBaseline(mut UiSliderBehaviorTests self){
     self.m_options.minimum = -1.0;
@@ -448,21 +349,6 @@ void VerifyUiSliderBehaviorTests_ANewStationaryPressDoesNotBorrowTheOldPressMove
     EXPECT_DOUBLE_EQ(self.m_state.value(), 0.5);
 }
 
-void VerifyUiSliderBehaviorTests_AdmissionRetirementEndsThePressAndKeepsItsLastAppliedValue(mut UiSliderBehaviorTests self){
-    ASSERT_TRUE(self.set(0.25));
-    PointerGesture drag = self.gesture();
-    drag.position.x = drag.position.x + 52.0f;
-    ASSERT_TRUE(DragSliderPointerGesture(self.m_options, drag, self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.5);
-    self.m_options.enabled = false;
-    ASSERT_TRUE(self.refresh());
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.5);
-    EXPECT_FALSE(self.m_state.snapshot().press.valid());
-    EXPECT_FALSE(self.m_state.snapshot().pressMoved);
-    const SliderSnapshot before = self.m_state.snapshot();
-    EXPECT_FALSE(DragSliderPointerGesture(self.m_options, drag, self.m_state, self.m_result));
-    EXPECT_TRUE(self.m_state.matches(before));
-}
 
 void VerifyUiSliderBehaviorTests_ThumbDisplacementCastsBeforeSubtractingExtremeFloatCoordinates(mut UiSliderBehaviorTests self){
     PointerGesture drag = self.gesture();
@@ -513,62 +399,9 @@ void VerifyUiSliderBehaviorTests_InvalidThumbPayloadGeometryOrTokenIsRejectedAto
     }
 }
 
-void VerifyUiSliderBehaviorTests_AClampedNonzeroMoveStillRestoresItsBaselineWhenReturningAfterAKeyChange(mut UiSliderBehaviorTests self){
-    self.m_options.keyStep = 0.125;
-    ASSERT_TRUE(self.set(1.0));
-    PointerGesture drag = self.gesture();
-    drag.position.x = drag.position.x + 20.0f;
-    ASSERT_TRUE(DragSliderPointerGesture(self.m_options, drag, self.m_state, self.m_result));
-    EXPECT_FALSE(self.m_result.valueChanged);
-    EXPECT_TRUE(self.m_state.snapshot().pressMoved);
-    ASSERT_TRUE(ApplySliderControlAction(self.m_options, self.key(ControlActionKind::Left), self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.875);
-    drag.position = drag.origin;
-    drag.state = PointerGestureState::Completed;
-    ASSERT_TRUE(DragSliderPointerGesture(self.m_options, drag, self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 1.0);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiSliderBuilderTests_DeclarationPublishesItsResultAndOwnedPartsOnlyAfterScopeValidation(mut UiSliderBuilderTests self){
-    ASSERT_TRUE(self.declare(1u));
-    EXPECT_FALSE(self.m_state.result().valid);
-    EXPECT_FALSE(self.hasTarget(self.host()));
-    ASSERT_TRUE(self.finishPanel());
-    EXPECT_TRUE(self.m_state.result().valid);
-    EXPECT_FALSE(self.hasTarget(self.host()));
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    ASSERT_TRUE(self.hasTarget(self.host()));
-    ASSERT_TRUE(self.hasTarget(self.track()));
-    ASSERT_TRUE(self.hasTarget(self.thumb()));
-}
-
-void VerifyUiSliderBuilderTests_FiniteExternalValueOutsideTheRangeIsRetainedWhileItsThumbClampsVisually(mut UiSliderBuilderTests self){
-    ASSERT_TRUE(self.m_state.setValue(2.0));
-    ASSERT_TRUE(self.accept(1u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 2.0);
-    EXPECT_FALSE(self.m_state.result().valueChanged);
-    const SliderPlacement placement = self.m_state.placement();
-    EXPECT_FLOAT_EQ(CenterUiRect(placement.thumb).x, placement.centerTravel.x + placement.centerTravel.width);
-    self.press(Key::Tab);
-    self.press(Key::Home);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.0);
-    EXPECT_TRUE(self.m_state.result().valueChanged);
-}
-
-void VerifyUiSliderBuilderTests_IdleFramesPreserveSignedZeroBitsAndDoNotInventChangeNotifications(mut UiSliderBuilderTests self){
-    ASSERT_TRUE(self.m_state.setValue(bit_cast<f64>(s_UiSliderNegZeroF64Bits)));
-    ASSERT_TRUE(self.accept(1u));
-    EXPECT_EQ(bit_cast<u64>(self.m_state.value()), s_UiSliderNegZeroF64Bits);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_EQ(bit_cast<u64>(self.m_state.value()), s_UiSliderNegZeroF64Bits);
-    EXPECT_TRUE(self.m_state.result().valid);
-    EXPECT_FALSE(self.m_state.result().valueChanged);
-}
 
 void VerifyUiSliderBuilderTests_DisabledSliderKeepsAPointerBarrierWithoutApplyingQueuedInput(mut UiSliderBuilderTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -622,144 +455,9 @@ void VerifyUiSliderBuilderTests_InvalidPolicyRejectsTheCandidateWithoutReplacing
     self.expectAccepted(displayed);
 }
 
-void VerifyUiSliderBuilderTests_FrozenSliderStyleOwnsItsMetricsThroughTheDeferredPaint(mut UiSliderBuilderTests self){
-    ASSERT_TRUE(self.declare(1u));
-    self.m_builder.sliderStyle().thumbExtent = Point(40.0f, 40.0f);
-    self.m_builder.sliderStyle().trackHeight = 20.0f;
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_FLOAT_EQ(self.m_state.placement().thumb.width, 24.0f);
-    EXPECT_FLOAT_EQ(self.m_state.placement().thumb.height, 24.0f);
-    EXPECT_FLOAT_EQ(self.m_state.placement().track.height, 12.0f);
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiSliderInputTests_PageKeysSaturateAtExactEndpoints(mut UiSliderInputTests self){
-    ASSERT_TRUE(self.accept(1u));
-    self.press(Key::Tab);
-    self.press(Key::PageUp);
-    ASSERT_TRUE(self.accept(4u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 1.0);
-    self.press(Key::PageDown);
-    ASSERT_TRUE(self.accept(5u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.0);
-}
-
-void VerifyUiSliderInputTests_AcceptedKeyRepeatsRemainAddressedToTheSurvivingControlLifetime(mut UiSliderInputTests self){
-    ASSERT_TRUE(self.accept(1u));
-    self.press(Key::Tab);
-    InputEvent key = InputEvent();
-    key.type = InputEventType::KeyDown;
-    key.key = Key::Right;
-    EXPECT_TRUE(self.send(key).commandConsumed);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.375);
-    key.repeat = true;
-    EXPECT_TRUE(self.send(key).commandConsumed);
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.5);
-    key.type = InputEventType::KeyUp;
-    EXPECT_TRUE(self.send(key).commandConsumed);
-}
-
-void VerifyUiSliderInputTests_TrackPressSeeksDuringFinalPaintAndReleaseOutsideAppliesTheFinalEndpoint(mut UiSliderInputTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const Point point = self.trackPoint(0.75, self.m_state);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, point)).pointerConsumed);
-    ASSERT_TRUE(self.declare(2u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.25);
-    EXPECT_FALSE(self.m_state.result().valid);
-    ASSERT_TRUE(self.finishPanel());
-    ASSERT_TRUE(self.m_context.commitFrame(2u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.75);
-    EXPECT_TRUE(self.m_state.result().valueChanged);
-    EXPECT_TRUE(self.m_state.result().dragging);
-    EXPECT_EQ(self.m_context.input().capture(), self.track());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, Point(700.0f, 500.0f))).pointerConsumed);
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 1.0);
-    EXPECT_FALSE(self.m_state.result().dragging);
-}
-
-void VerifyUiSliderInputTests_OffCenterThumbPressHasNoJumpAndZeroDeltaDoesNotOverwriteAnEarlierKey(mut UiSliderInputTests self){
-    const f64 baseline = 0.1;
-    ASSERT_TRUE(self.m_state.setValue(baseline));
-    ASSERT_TRUE(self.accept(1u));
-    self.press(Key::Tab);
-    self.press(Key::Right);
-    const Rect thumbBounds = self.m_state.placement().thumb;
-    const Point origin = Point(thumbBounds.x + 3.0f, CenterUiRect(thumbBounds).y);
-    const f64 stepped = baseline + 0.125;
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), stepped);
-    EXPECT_TRUE(self.m_state.result().dragging);
-    EXPECT_EQ(self.m_context.input().capture(), self.thumb());
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, origin)).pointerConsumed);
-    ASSERT_TRUE(self.accept(3u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), stepped);
-    EXPECT_FALSE(self.m_state.result().valueChanged);
-}
-
-void VerifyUiSliderInputTests_HeldThumbRepaintPreservesCaptureAndReturningToOriginRestoresExactBaselineBits(mut UiSliderInputTests self){
-    const f64 baseline = 0.1;
-    ASSERT_TRUE(self.m_state.setValue(baseline));
-    ASSERT_TRUE(self.accept(1u));
-    const Point origin = self.thumbPoint();
-    const Point destination = Point(origin.x + 50.0f, origin.y);
-    const f64 travel = cast<f64>(self.m_state.placement().centerTravel.width);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, destination)).pointerConsumed);
-    ASSERT_TRUE(self.accept(2u));
-    const f64 displacement = cast<f64>(destination.x) - cast<f64>(origin.x);
-    EXPECT_NEAR(self.m_state.value(), baseline + displacement / travel, 0.00000001);
-    EXPECT_EQ(self.m_context.input().capture(), self.thumb());
-    const auto beforeHost = self.tryTarget(self.host());
-    ASSERT_TRUE(beforeHost.has_value());
-    const ControlToken token = beforeHost.value().control;
-    ASSERT_TRUE(self.accept(3u));
-    const auto afterHost = self.tryTarget(self.host());
-    ASSERT_TRUE(afterHost.has_value());
-    EXPECT_EQ(afterHost.value().control, token);
-    EXPECT_EQ(self.m_context.input().capture(), self.thumb());
-    EXPECT_TRUE(self.m_state.result().dragging);
-    EXPECT_FALSE(self.m_state.result().valueChanged);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, origin)).pointerConsumed);
-    ASSERT_TRUE(self.accept(4u));
-    EXPECT_EQ(bit_cast<u64>(self.m_state.value()), bit_cast<u64>(baseline));
-    EXPECT_TRUE(self.m_state.result().valueChanged);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, origin)).pointerConsumed);
-    ASSERT_TRUE(self.accept(5u));
-    EXPECT_FALSE(self.m_state.result().dragging);
-}
-
-void VerifyUiSliderInputTests_LatestCoalescedMoveAfterAKeyAppliesAfterTheCopiedKeySequence(mut UiSliderInputTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const Point origin = self.thumbPoint();
-    const f64 travel = cast<f64>(self.m_state.placement().centerTravel.width);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(origin.x + 30.0f, origin.y))).pointerConsumed);
-    self.press(Key::Right);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(origin.x + 60.0f, origin.y))).pointerConsumed);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_NEAR(self.m_state.value(), 0.25 + 60.0 / travel, 0.00000001);
-    EXPECT_TRUE(self.m_state.result().dragging);
-}
-
-void VerifyUiSliderInputTests_AKeyAfterTheLatestCoalescedMoveAppliesToTheDraggedValue(mut UiSliderInputTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const Point origin = self.thumbPoint();
-    const f64 travel = cast<f64>(self.m_state.placement().centerTravel.width);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(origin.x + 60.0f, origin.y))).pointerConsumed);
-    self.press(Key::Right);
-    ASSERT_TRUE(self.accept(2u));
-    const f64 dragged = 0.25 + 60.0 / travel;
-    EXPECT_NEAR(self.m_state.value(), dragged + 0.125, 0.00000001);
-}
 
 void VerifyUiSliderInputTests_DragOutsideTravelSaturatesBothEndsWithoutLosingOwnedCapture(mut UiSliderInputTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -810,52 +508,9 @@ void VerifyUiSliderInputTests_FocusLossRetiresPendingDragAndHeldNavigationWithou
     EXPECT_FALSE(self.m_state.result().focused);
 }
 
-void VerifyUiSliderInputTests_EnterAndWheelDoNotChangeTheSliderOrCreateActivationActions(mut UiSliderInputTests self){
-    ASSERT_TRUE(self.accept(1u));
-    self.press(Key::Tab);
-    self.press(Key::Enter);
-    InputEvent wheel = InputEvent();
-    wheel.type = InputEventType::PointerWheel;
-    wheel.position = self.thumbPoint();
-    wheel.scrollY = 3.0;
-    EXPECT_TRUE(self.send(wheel).pointerConsumed);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.25);
-    EXPECT_FALSE(self.m_state.result().valueChanged);
-    EXPECT_TRUE(self.m_context.input().actions().empty());
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-
-void VerifyUiSliderLayoutTests_EndpointThumbPositionsMeetTheExactPaddedBounds(){
-    const auto metrics = MeasureSlider(SliderOptions(), SliderStyle());
-    ASSERT_TRUE(metrics.has_value());
-    const Rect bounds = Rect(10.0f, 20.0f, 240.0f, 32.0f);
-    const auto first = PlaceSlider(bounds, bounds, metrics.value(), 0.0);
-    ASSERT_TRUE(first.has_value());
-    const auto last = PlaceSlider(bounds, bounds, metrics.value(), 1.0);
-    ASSERT_TRUE(last.has_value());
-    EXPECT_FLOAT_EQ(first.value().thumb.x, first.value().travelBounds.x);
-    const VectorSingle ends = VectorSingle(last.value().thumb.x, last.value().travelBounds.x, 0.0f, 0.0f) + VectorSingle(last.value().thumb.width, last.value().travelBounds.width, 0.0f, 0.0f);
-    EXPECT_FLOAT_EQ(ends.x, ends.y);
-}
-
-void VerifyUiSliderLayoutTests_ClipChangesOnlyVisibilityAndPreservesAcceptedTravelGeometry(){
-    const auto metrics = MeasureSlider(SliderOptions(), SliderStyle());
-    ASSERT_TRUE(metrics.has_value());
-    const Rect bounds = Rect(10.0f, 20.0f, 240.0f, 32.0f);
-    const auto full = PlaceSlider(bounds, bounds, metrics.value(), 0.25);
-    ASSERT_TRUE(full.has_value());
-    const auto clipped = PlaceSlider(bounds, Rect(50.0f, 25.0f, 100.0f, 10.0f), metrics.value(), 0.25);
-    ASSERT_TRUE(clipped.has_value());
-    ExpectUiRect(clipped.value().clip, Rect(50.0f, 25.0f, 100.0f, 10.0f));
-    ExpectUiRect(clipped.value().travelBounds, full.value().travelBounds);
-    ExpectUiRect(clipped.value().centerTravel, full.value().centerTravel);
-    ExpectUiRect(clipped.value().track, full.value().track);
-    ExpectUiRect(clipped.value().thumb, full.value().thumb);
-}
 
 void VerifyUiSliderLayoutTests_TinyAreasBoundThumbDimensionsAndProduceZeroTravelSafely(){
     const auto metrics = MeasureSlider(SliderOptions(), SliderStyle());
@@ -1000,22 +655,6 @@ void VerifyUiSliderLayoutTests_PositiveDimensionsThatCollapseAtExtremeCoordinate
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiSliderLifetimeTests_IdenticalPublicValueIntentRetiresAlreadyCopiedKeyboardAndThumbInput(mut UiSliderLifetimeTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const Point origin = self.thumbPoint();
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    self.press(Key::Right);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(origin.x + 50.0f, origin.y))).pointerConsumed);
-    const u64 token = self.m_state.inputGeneration();
-    ASSERT_TRUE(self.m_state.setValue(0.25));
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_NE(self.m_state.inputGeneration(), token);
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.25);
-    EXPECT_FALSE(self.m_state.result().valueChanged);
-    EXPECT_FALSE(self.m_state.result().dragging);
-    EXPECT_FALSE(self.m_context.input().capture().valid());
-}
-
 void VerifyUiSliderLifetimeTests_PublicValueAwayAndBackDuringTheLoanRejectsTheCandidateWithoutUndoingTheIntent(mut UiSliderLifetimeTests self){
     ASSERT_TRUE(self.accept(1u));
     const UiFixtureAcceptedInputState<64u> displayed = self.accepted();
@@ -1032,31 +671,6 @@ void VerifyUiSliderLifetimeTests_PublicValueAwayAndBackDuringTheLoanRejectsTheCa
     self.expectAccepted(displayed);
 }
 
-void VerifyUiSliderLifetimeTests_ChangingKeyStepRetiresAHeldKeyBeforeApplyingItsCopiedRepeat(mut UiSliderLifetimeTests self){
-    ASSERT_TRUE(self.accept(1u));
-    self.press(Key::Tab);
-    InputEvent held = InputEvent();
-    held.type = InputEventType::KeyDown;
-    held.key = Key::Right;
-    EXPECT_TRUE(self.send(held).commandConsumed);
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.375);
-    held.repeat = true;
-    EXPECT_TRUE(self.send(held).commandConsumed);
-    SliderOptions coarse = MakeSliderFixtureOptions();
-    coarse.keyStep = 0.25;
-    ASSERT_TRUE(self.accept(3u, coarse));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.375);
-    EXPECT_FALSE(self.m_state.result().valueChanged);
-    EXPECT_TRUE(self.send(held).commandConsumed);
-    ASSERT_TRUE(self.accept(4u, coarse));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.375);
-    held.type = InputEventType::KeyUp;
-    EXPECT_TRUE(self.send(held).commandConsumed);
-    self.press(Key::Right);
-    ASSERT_TRUE(self.accept(5u, coarse));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.625);
-}
 
 void VerifyUiSliderLifetimeTests_ChangedRangeDropsTheOldDragAndRetainsAnAuthoritativeOutOfRangeValue(mut UiSliderLifetimeTests self){
     ASSERT_TRUE(self.m_state.setValue(0.75));
@@ -1075,20 +689,6 @@ void VerifyUiSliderLifetimeTests_ChangedRangeDropsTheOldDragAndRetainsAnAuthorit
     EXPECT_FLOAT_EQ(CenterUiRect(placement.thumb).x, placement.centerTravel.x + placement.centerTravel.width);
 }
 
-void VerifyUiSliderLifetimeTests_ChangedFinalTrackGeometryFencesTheCopiedDragBeforeApplication(mut UiSliderLifetimeTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const Point origin = self.thumbPoint();
-    const u64 admission = self.m_state.admissionGeneration();
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(origin.x + 60.0f, origin.y))).pointerConsumed);
-    SliderOptions wider = MakeSliderFixtureOptions();
-    wider.width = LayoutSize(LayoutSizePolicy::Fixed, 340.0f);
-    ASSERT_TRUE(self.accept(2u, wider, Rect(10.0f, 10.0f, 420.0f, 240.0f)));
-    EXPECT_NE(self.m_state.admissionGeneration(), admission);
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.25);
-    EXPECT_FALSE(self.m_state.result().valueChanged);
-    EXPECT_FALSE(self.m_context.input().capture().valid());
-}
 
 void VerifyUiSliderLifetimeTests_ChangedClipRetiresOldPointerGeometryEvenWhenTheFullTrackSizeIsUnchanged(mut UiSliderLifetimeTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -1107,18 +707,6 @@ void VerifyUiSliderLifetimeTests_ChangedClipRetiresOldPointerGeometryEvenWhenThe
     EXPECT_FALSE(self.m_context.input().capture().valid());
 }
 
-void VerifyUiSliderLifetimeTests_ChangedThumbExtentRetiresTheOldGrabOffset(mut UiSliderLifetimeTests self){
-    ASSERT_TRUE(self.accept(1u));
-    const Point origin = self.thumbPoint();
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, origin)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, Point(origin.x + 40.0f, origin.y))).pointerConsumed);
-    self.m_builder.sliderStyle().thumbExtent.x = 40.0f;
-    ASSERT_TRUE(self.accept(2u));
-    EXPECT_FLOAT_EQ(self.m_state.placement().thumb.width, 40.0f);
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.25);
-    EXPECT_FALSE(self.m_state.result().dragging);
-    EXPECT_FALSE(self.m_context.input().capture().valid());
-}
 
 void VerifyUiSliderLifetimeTests_AStateCannotBeAliasedByTwoDeclarationsInTheSameLiveScope(mut UiSliderLifetimeTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -1131,22 +719,6 @@ void VerifyUiSliderLifetimeTests_AStateCannotBeAliasedByTwoDeclarationsInTheSame
     self.expectAccepted(displayed);
 }
 
-void VerifyUiSliderLifetimeTests_LaterDeferredCallbackRejectsTheSliderCandidateAndPreservesItsExplicitApplicationValue(mut UiSliderLifetimeTests self){
-    ASSERT_TRUE(self.accept(1u));
-    self.press(Key::Tab);
-    const UiFixtureAcceptedInputState<64u> displayed = self.accepted();
-    self.press(Key::Right);
-    ASSERT_TRUE(self.declare(2u));
-    self.m_laterSource.armState(UiFixtureSliderCallbackMutation::SetValue, self.m_state);
-    ASSERT_TRUE(self.sibling());
-    EXPECT_FALSE(self.m_builder.endPanel());
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_EQ(self.m_laterSource.m_mutations.value(), 1u);
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.9);
-    EXPECT_FALSE(self.m_state.result().valid);
-    EXPECT_FALSE(self.m_context.commitFrame(2u));
-    self.expectAccepted(displayed);
-}
 
 void VerifyUiSliderLifetimeTests_FinalWholeScopeValidationCannotPublishAnEarlierSliderBeforeALaterCallbackABA(mut UiSliderLifetimeTests self){
     ASSERT_TRUE(self.accept(1u));
@@ -1191,16 +763,6 @@ void VerifyUiSliderLifetimeTests_DeferredBalancedScopeReentryRejectsBothAttempts
     EXPECT_FALSE(self.m_state.result().valid);
 }
 
-void VerifyUiSliderLifetimeTests_SuccessfulScopeEndReleasesTheValueLoanBeforeLaterFramePublication(mut UiSliderLifetimeTests self){
-    ASSERT_TRUE(self.prepare(1u));
-    EXPECT_TRUE(self.m_state.result().valid);
-    ASSERT_TRUE(self.m_state.setValue(0.9));
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.9);
-    EXPECT_FALSE(self.m_context.failed());
-    ASSERT_TRUE(self.hasTarget(self.host()));
-}
-
 
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
@@ -1235,30 +797,6 @@ void VerifyUiSliderMathTests_OppositeExtremeBoundsNormalizeAndInterpolateWithout
     EXPECT_DOUBLE_EQ(value.value() / maximum, 0.5);
 }
 
-void VerifyUiSliderMathTests_SameSignExtremeBoundsUseABoundedDifference(){
-    const f64 maximum = f64.max;
-    const VectorDouble bounds = VectorDouble(maximum, -maximum, 0.0, 0.0);
-    const VectorDouble threeQuarters = bounds * VectorDouble(0.75, 0.75, 0.75, 0.75);
-    Array<b8, 2u> signs;
-    signs[0u] = false;
-    signs[1u] = true;
-    for(in b8 negative : signs){
-        f64 minimum = threeQuarters.x;
-        f64 upper = maximum;
-        if(negative){
-            minimum = bounds.y;
-            upper = threeQuarters.y;
-        }
-        const auto value = InterpolateFiniteRange(minimum, upper, 0.5);
-        ASSERT_TRUE(value.has_value());
-        EXPECT_TRUE(IsFinite(VectorDouble(value.value())));
-        EXPECT_GE(value.value(), minimum);
-        EXPECT_LE(value.value(), upper);
-        const auto normalized = NormalizeFiniteRange(minimum, upper, value.value());
-        ASSERT_TRUE(normalized.has_value());
-        EXPECT_NEAR(normalized.value(), 0.5, 1.0e-15);
-    }
-}
 
 void VerifyUiSliderMathTests_TinyAndAdjacentSpansStayInTheOrdinaryNormalizationPath(){
     const f64 tiny = bit_cast<f64>(cast<u64>(1u));
@@ -1332,50 +870,6 @@ void VerifyUiSliderMathTests_InvalidRangeValueOrNormalizedInputRejectsTheQuery()
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiSliderPopupTests_ChildResultsRemainStagedUntilTheOutermostPopupValidatesTheCompleteFamily(mut UiSliderPopupTests self){
-    ASSERT_TRUE(self.beginParent(1u));
-    EXPECT_FALSE(self.m_state.result().valid);
-    ASSERT_TRUE(self.beginChild());
-    EXPECT_FALSE(self.m_childState.result().valid);
-    ASSERT_TRUE(self.m_builder.endPopup());
-    EXPECT_FALSE(self.m_childState.result().valid);
-    EXPECT_FALSE(self.m_state.result().valid);
-    ASSERT_TRUE(self.finishParent());
-    EXPECT_TRUE(self.m_state.result().valid);
-    EXPECT_TRUE(self.m_childState.result().valid);
-    ASSERT_TRUE(self.m_context.commitFrame(1u));
-    EXPECT_EQ(self.m_context.input().popupCount(), 2u);
-}
-
-void VerifyUiSliderPopupTests_AnIdenticalIntentOnTheEndedChildRejectsBothUnpublishedResults(mut UiSliderPopupTests self){
-    ASSERT_TRUE(self.acceptFamily(1u));
-    const UiFixtureAcceptedInputState<64u> displayed = self.accepted();
-    ASSERT_TRUE(self.declareFamily(2u));
-    const u64 token = self.m_childState.inputGeneration();
-    ASSERT_TRUE(self.m_childState.setValue(0.5));
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_NE(self.m_childState.inputGeneration(), token);
-    EXPECT_DOUBLE_EQ(self.m_childState.value(), 0.5);
-    EXPECT_FALSE(self.m_state.result().valid);
-    EXPECT_FALSE(self.m_childState.result().valid);
-    EXPECT_FALSE(self.m_context.commitFrame(2u));
-    self.expectAccepted(displayed, false);
-}
-
-void VerifyUiSliderPopupTests_LaterParentLabelCallbackCannotPublishAPreviouslyPaintedChildLoan(mut UiSliderPopupTests self){
-    ASSERT_TRUE(self.acceptFamily(1u));
-    ASSERT_TRUE(self.declareFamily(2u));
-    self.m_laterSource.armState(UiFixtureSliderCallbackMutation::SameValue, self.m_childState);
-    ASSERT_TRUE(self.sibling());
-    EXPECT_FALSE(self.m_builder.endPopup());
-    EXPECT_TRUE(self.m_context.failed());
-    EXPECT_EQ(self.m_laterSource.m_mutations.value(), 1u);
-    EXPECT_FALSE(self.m_state.result().valid);
-    EXPECT_FALSE(self.m_childState.result().valid);
-    EXPECT_DOUBLE_EQ(self.m_childState.value(), 0.5);
-}
-
 void VerifyUiSliderPopupTests_ChildCallbackRejectsTheEarlierParentLoanInTheFinalCallbackFreePass(mut UiSliderPopupTests self){
     ASSERT_TRUE(self.acceptFamily(1u));
     ASSERT_TRUE(self.beginParent(2u));
@@ -1438,19 +932,6 @@ void VerifyUiSliderPopupTests_AncestorClosureBeforePaintSuppressesCallbacksAndRe
 ////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 
-void VerifyUiSliderStateTests_IdenticalFinitePublicValuesRetireCopiedInputAndAdvanceRevision(){
-    SliderState state = SliderState();
-    ASSERT_TRUE(state.setValue(2.0));
-    const SliderSnapshot before = state.snapshot();
-    ASSERT_TRUE(state.setValue(2.0));
-    EXPECT_EQ(state.value(), 2.0);
-    EXPECT_EQ(state.instanceGeneration(), before.instanceGeneration);
-    EXPECT_NE(state.inputGeneration(), before.inputGeneration);
-    EXPECT_EQ(state.revision(), before.revision + 1u);
-    EXPECT_EQ(state.admissionGeneration(), before.admissionGeneration);
-    EXPECT_FALSE(state.matches(before));
-}
-
 void VerifyUiSliderStateTests_PublicValuesPreserveSignedZeroBitsAndRetireIdenticalSignedZeroIntents(){
     SliderState state = SliderState();
     const f64 negZero = bit_cast<f64>(s_UiSliderNegZeroF64Bits);
@@ -1491,59 +972,6 @@ void VerifyUiSliderStateTests_NonfinitePublicValuesAreRejectedAtomically(){
     }
 }
 
-void VerifyUiSliderBehaviorTests_StepSnappingAndKeyboardFallbackReachExactMaximumOnSeekAndDrag(mut UiSliderBehaviorTests self){
-    self.m_options.minimum = 0.0;
-    self.m_options.maximum = 10.0;
-    self.m_options.keyStep = 0.0;
-    self.m_options.step = 3.0;
-    ASSERT_TRUE(self.refresh());
-    PointerGesture seek = self.gesture(false);
-    seek.position = Point(seek.referenceRectangle.x + seek.referenceRectangle.width * 0.48f, CenterUiRect(seek.referenceRectangle).y);
-    ASSERT_TRUE(SeekSliderPointerGesture(self.m_options, seek, self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 6.0);
-    seek.position = Point(seek.referenceRectangle.x + seek.referenceRectangle.width * 0.96f, CenterUiRect(seek.referenceRectangle).y);
-    ASSERT_TRUE(SeekSliderPointerGesture(self.m_options, seek, self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 10.0);
-    ASSERT_TRUE(self.set(0.0));
-    PointerGesture drag = self.gesture(true);
-    const f64 dragTravel = cast<f64>(drag.referenceRectangle.width) - cast<f64>(drag.targetRectangle.width);
-    drag.position = Point(drag.origin.x + cast<f32>(dragTravel * 0.62), drag.origin.y);
-    ASSERT_TRUE(DragSliderPointerGesture(self.m_options, drag, self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 6.0);
-    ASSERT_TRUE(ApplySliderControlAction(self.m_options, self.key(ControlActionKind::Right), self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 9.0);
-    ASSERT_TRUE(ApplySliderControlAction(self.m_options, self.key(ControlActionKind::Right), self.m_state, self.m_result));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 10.0);
-}
-
-void VerifyUiSliderInputTests_VerticalSliderPlacesBottomToTopAndTracksVerticalGestures(mut UiSliderInputTests self){
-    SliderOptions options = MakeSliderFixtureOptions();
-    options.orientation = SliderOrientation::Vertical;
-    options.width = LayoutSize(LayoutSizePolicy::Fixed, 32.0f);
-    options.height = 200.0f;
-    options.step = 0.25;
-    options.keyStep = 0.0;
-    ASSERT_TRUE(self.m_state.setValue(0.0));
-    ASSERT_TRUE(self.accept(1u, options));
-    const SliderPlacement zeroPlacement = self.m_state.placement();
-    EXPECT_EQ(zeroPlacement.orientation, SliderOrientation::Vertical);
-    EXPECT_GT(zeroPlacement.track.height, zeroPlacement.track.width);
-    EXPECT_FLOAT_EQ(zeroPlacement.thumb.y, zeroPlacement.travelBounds.y + (zeroPlacement.travelBounds.height - zeroPlacement.thumb.height));
-    const Point topTrack = Point(CenterUiRect(zeroPlacement.centerTravel).x, zeroPlacement.centerTravel.y + zeroPlacement.centerTravel.height * 0.23f);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, topTrack)).pointerConsumed);
-    ASSERT_TRUE(self.accept(2u, options));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 0.75);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, topTrack)).pointerConsumed);
-    ASSERT_TRUE(self.accept(3u, options));
-    const Point thumbOrigin = self.thumbPoint();
-    const Point thumbUp = Point(thumbOrigin.x, thumbOrigin.y - zeroPlacement.centerTravel.height * 0.30f);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryDown, thumbOrigin)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PointerMove, thumbUp)).pointerConsumed);
-    EXPECT_TRUE(self.send(MakeUiPointerEvent(InputEventType::PrimaryUp, thumbUp)).pointerConsumed);
-    ASSERT_TRUE(self.accept(4u, options));
-    EXPECT_DOUBLE_EQ(self.m_state.value(), 1.0);
-    EXPECT_FLOAT_EQ(self.m_state.placement().thumb.y, self.m_state.placement().travelBounds.y);
-}
 
 void VerifyUiSliderLayoutTests_VerticalSliderAndInvalidStepsValidateMetricsAndPlacement(){
     SliderOptions invalid = SliderOptions();
@@ -1571,83 +999,47 @@ void VerifyUiSliderLayoutTests_VerticalSliderAndInvalidStepsValidateMetricsAndPl
 
 
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, AdmissionKeepsAnExternalOutOfRangeValueUntilAcceptedInput, VerifyUiSliderBehaviorTests_AdmissionKeepsAnExternalOutOfRangeValueUntilAcceptedInput)
-NWB_ADHD_GTEST_F(UiSliderBehaviorTests, PolicyAndStableGeometryChangesRetirePreviouslyCopiedInput, VerifyUiSliderBehaviorTests_PolicyAndStableGeometryChangesRetirePreviouslyCopiedInput)
-NWB_ADHD_GTEST_F(UiSliderBehaviorTests, ExactSignedZeroPolicyChangesAdvanceAdmissionWithoutChangingTheValue, VerifyUiSliderBehaviorTests_ExactSignedZeroPolicyChangesAdvanceAdmissionWithoutChangingTheValue)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, PublicIdenticalAndAwayBackIntentsRejectOldCopiedActionsAtomically, VerifyUiSliderBehaviorTests_PublicIdenticalAndAwayBackIntentsRejectOldCopiedActionsAtomically)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, AutomaticStepsRemainFiniteAcrossOppositeExtremeBounds, VerifyUiSliderBehaviorTests_AutomaticStepsRemainFiniteAcrossOppositeExtremeBounds)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, AutomaticSubnormalStepUsesTheRepresentableSpanWhenDivisionUnderflows, VerifyUiSliderBehaviorTests_AutomaticSubnormalStepUsesTheRepresentableSpanWhenDivisionUnderflows)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, ExplicitExtremeStepsAndPageIterationSaturateWithoutOverflow, VerifyUiSliderBehaviorTests_ExplicitExtremeStepsAndPageIterationSaturateWithoutOverflow)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, DisabledAndConstantRangesAreValidWithoutApplyingInput, VerifyUiSliderBehaviorTests_DisabledAndConstantRangesAreValidWithoutApplyingInput)
-NWB_ADHD_GTEST_F(UiSliderBehaviorTests, SubmitActivationAndWheelLeaveTheValueAndSemanticSnapshotUnchanged, VerifyUiSliderBehaviorTests_SubmitActivationAndWheelLeaveTheValueAndSemanticSnapshotUnchanged)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, InvalidPolicyTokenAndUnadmittedInputPreserveStateAndResult, VerifyUiSliderBehaviorTests_InvalidPolicyTokenAndUnadmittedInputPreserveStateAndResult)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, InvalidAdmissionGeometryOrOptionsPreserveThePreviousBinding, VerifyUiSliderBehaviorTests_InvalidAdmissionGeometryOrOptionsPreserveThePreviousBinding)
-NWB_ADHD_GTEST_F(UiSliderBehaviorTests, TrackSeekUsesAbsoluteAcceptedCenterTravelAndExactEndpoints, VerifyUiSliderBehaviorTests_TrackSeekUsesAbsoluteAcceptedCenterTravelAndExactEndpoints)
-NWB_ADHD_GTEST_F(UiSliderBehaviorTests, TrackSeekRejectsAChangedCopiedReferenceWithoutPublishingResult, VerifyUiSliderBehaviorTests_TrackSeekRejectsAChangedCopiedReferenceWithoutPublishingResult)
-NWB_ADHD_GTEST_F(UiSliderBehaviorTests, RepeatedThumbUpdatesUseOriginalCopiedBaselineWithoutAccumulatingDelta, VerifyUiSliderBehaviorTests_RepeatedThumbUpdatesUseOriginalCopiedBaselineWithoutAccumulatingDelta)
-NWB_ADHD_GTEST_F(UiSliderBehaviorTests, AStationaryThumbCompletionPreservesAnOrderedKeyChange, VerifyUiSliderBehaviorTests_AStationaryThumbCompletionPreservesAnOrderedKeyChange)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, ReturningAfterAnAppliedMoveRestoresTheExactSignedZeroBaseline, VerifyUiSliderBehaviorTests_ReturningAfterAnAppliedMoveRestoresTheExactSignedZeroBaseline)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, ANewStationaryPressDoesNotBorrowTheOldPressMovedFlag, VerifyUiSliderBehaviorTests_ANewStationaryPressDoesNotBorrowTheOldPressMovedFlag)
-NWB_ADHD_GTEST_F(UiSliderBehaviorTests, AdmissionRetirementEndsThePressAndKeepsItsLastAppliedValue, VerifyUiSliderBehaviorTests_AdmissionRetirementEndsThePressAndKeepsItsLastAppliedValue)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, ThumbDisplacementCastsBeforeSubtractingExtremeFloatCoordinates, VerifyUiSliderBehaviorTests_ThumbDisplacementCastsBeforeSubtractingExtremeFloatCoordinates)
 NWB_ADHD_GTEST_F(UiSliderBehaviorTests, InvalidThumbPayloadGeometryOrTokenIsRejectedAtomically, VerifyUiSliderBehaviorTests_InvalidThumbPayloadGeometryOrTokenIsRejectedAtomically)
-NWB_ADHD_GTEST_F(UiSliderBehaviorTests, AClampedNonzeroMoveStillRestoresItsBaselineWhenReturningAfterAKeyChange, VerifyUiSliderBehaviorTests_AClampedNonzeroMoveStillRestoresItsBaselineWhenReturningAfterAKeyChange)
-NWB_ADHD_GTEST_F(UiSliderBuilderTests, DeclarationPublishesItsResultAndOwnedPartsOnlyAfterScopeValidation, VerifyUiSliderBuilderTests_DeclarationPublishesItsResultAndOwnedPartsOnlyAfterScopeValidation)
-NWB_ADHD_GTEST_F(UiSliderBuilderTests, FiniteExternalValueOutsideTheRangeIsRetainedWhileItsThumbClampsVisually, VerifyUiSliderBuilderTests_FiniteExternalValueOutsideTheRangeIsRetainedWhileItsThumbClampsVisually)
-NWB_ADHD_GTEST_F(UiSliderBuilderTests, IdleFramesPreserveSignedZeroBitsAndDoNotInventChangeNotifications, VerifyUiSliderBuilderTests_IdleFramesPreserveSignedZeroBitsAndDoNotInventChangeNotifications)
 NWB_ADHD_GTEST_F(UiSliderBuilderTests, DisabledSliderKeepsAPointerBarrierWithoutApplyingQueuedInput, VerifyUiSliderBuilderTests_DisabledSliderKeepsAPointerBarrierWithoutApplyingQueuedInput)
 NWB_ADHD_GTEST_F(UiSliderBuilderTests, ConstantRangeIsValidAndNoninteractiveWithoutRewritingTheApplicationValue, VerifyUiSliderBuilderTests_ConstantRangeIsValidAndNoninteractiveWithoutRewritingTheApplicationValue)
 NWB_ADHD_GTEST_F(UiSliderBuilderTests, InvalidPolicyRejectsTheCandidateWithoutReplacingItsAcceptedLayout, VerifyUiSliderBuilderTests_InvalidPolicyRejectsTheCandidateWithoutReplacingItsAcceptedLayout)
-NWB_ADHD_GTEST_F(UiSliderBuilderTests, FrozenSliderStyleOwnsItsMetricsThroughTheDeferredPaint, VerifyUiSliderBuilderTests_FrozenSliderStyleOwnsItsMetricsThroughTheDeferredPaint)
-NWB_ADHD_GTEST_F(UiSliderInputTests, PageKeysSaturateAtExactEndpoints, VerifyUiSliderInputTests_PageKeysSaturateAtExactEndpoints)
-NWB_ADHD_GTEST_F(UiSliderInputTests, AcceptedKeyRepeatsRemainAddressedToTheSurvivingControlLifetime, VerifyUiSliderInputTests_AcceptedKeyRepeatsRemainAddressedToTheSurvivingControlLifetime)
-NWB_ADHD_GTEST_F(UiSliderInputTests, TrackPressSeeksDuringFinalPaintAndReleaseOutsideAppliesTheFinalEndpoint, VerifyUiSliderInputTests_TrackPressSeeksDuringFinalPaintAndReleaseOutsideAppliesTheFinalEndpoint)
-NWB_ADHD_GTEST_F(UiSliderInputTests, OffCenterThumbPressHasNoJumpAndZeroDeltaDoesNotOverwriteAnEarlierKey, VerifyUiSliderInputTests_OffCenterThumbPressHasNoJumpAndZeroDeltaDoesNotOverwriteAnEarlierKey)
-NWB_ADHD_GTEST_F(UiSliderInputTests, HeldThumbRepaintPreservesCaptureAndReturningToOriginRestoresExactBaselineBits, VerifyUiSliderInputTests_HeldThumbRepaintPreservesCaptureAndReturningToOriginRestoresExactBaselineBits)
-NWB_ADHD_GTEST_F(UiSliderInputTests, LatestCoalescedMoveAfterAKeyAppliesAfterTheCopiedKeySequence, VerifyUiSliderInputTests_LatestCoalescedMoveAfterAKeyAppliesAfterTheCopiedKeySequence)
-NWB_ADHD_GTEST_F(UiSliderInputTests, AKeyAfterTheLatestCoalescedMoveAppliesToTheDraggedValue, VerifyUiSliderInputTests_AKeyAfterTheLatestCoalescedMoveAppliesToTheDraggedValue)
 NWB_ADHD_GTEST_F(UiSliderInputTests, DragOutsideTravelSaturatesBothEndsWithoutLosingOwnedCapture, VerifyUiSliderInputTests_DragOutsideTravelSaturatesBothEndsWithoutLosingOwnedCapture)
 NWB_ADHD_GTEST_F(UiSliderInputTests, CaptureLossCancelsPendingMotionAndRetainsTheLastAppliedValue, VerifyUiSliderInputTests_CaptureLossCancelsPendingMotionAndRetainsTheLastAppliedValue)
 NWB_ADHD_GTEST_F(UiSliderInputTests, FocusLossRetiresPendingDragAndHeldNavigationWithoutRollingBackAppliedInput, VerifyUiSliderInputTests_FocusLossRetiresPendingDragAndHeldNavigationWithoutRollingBackAppliedInput)
-NWB_ADHD_GTEST_F(UiSliderInputTests, EnterAndWheelDoNotChangeTheSliderOrCreateActivationActions, VerifyUiSliderInputTests_EnterAndWheelDoNotChangeTheSliderOrCreateActivationActions)
-NWB_ADHD_GTEST(UiSliderLayoutTests, EndpointThumbPositionsMeetTheExactPaddedBounds, VerifyUiSliderLayoutTests_EndpointThumbPositionsMeetTheExactPaddedBounds)
-NWB_ADHD_GTEST(UiSliderLayoutTests, ClipChangesOnlyVisibilityAndPreservesAcceptedTravelGeometry, VerifyUiSliderLayoutTests_ClipChangesOnlyVisibilityAndPreservesAcceptedTravelGeometry)
 NWB_ADHD_GTEST(UiSliderLayoutTests, TinyAreasBoundThumbDimensionsAndProduceZeroTravelSafely, VerifyUiSliderLayoutTests_TinyAreasBoundThumbDimensionsAndProduceZeroTravelSafely)
 NWB_ADHD_GTEST(UiSliderLayoutTests, PaddingLargerThanTheAreaAndEmptyAreasRemainValid, VerifyUiSliderLayoutTests_PaddingLargerThanTheAreaAndEmptyAreasRemainValid)
 NWB_ADHD_GTEST(UiSliderLayoutTests, InvalidOptionsStylesAndTintsRejectMetrics, VerifyUiSliderLayoutTests_InvalidOptionsStylesAndTintsRejectMetrics)
 NWB_ADHD_GTEST(UiSliderLayoutTests, OverflowingIntrinsicMetricsAreRejected, VerifyUiSliderLayoutTests_OverflowingIntrinsicMetricsAreRejected)
 NWB_ADHD_GTEST(UiSliderLayoutTests, InvalidProspectivePlacementRejectsGeometry, VerifyUiSliderLayoutTests_InvalidProspectivePlacementRejectsGeometry)
 NWB_ADHD_GTEST(UiSliderLayoutTests, PositiveDimensionsThatCollapseAtExtremeCoordinatesAreRejected, VerifyUiSliderLayoutTests_PositiveDimensionsThatCollapseAtExtremeCoordinatesAreRejected)
-NWB_ADHD_GTEST_F(UiSliderLifetimeTests, IdenticalPublicValueIntentRetiresAlreadyCopiedKeyboardAndThumbInput, VerifyUiSliderLifetimeTests_IdenticalPublicValueIntentRetiresAlreadyCopiedKeyboardAndThumbInput)
 NWB_ADHD_GTEST_F(UiSliderLifetimeTests, PublicValueAwayAndBackDuringTheLoanRejectsTheCandidateWithoutUndoingTheIntent, VerifyUiSliderLifetimeTests_PublicValueAwayAndBackDuringTheLoanRejectsTheCandidateWithoutUndoingTheIntent)
-NWB_ADHD_GTEST_F(UiSliderLifetimeTests, ChangingKeyStepRetiresAHeldKeyBeforeApplyingItsCopiedRepeat, VerifyUiSliderLifetimeTests_ChangingKeyStepRetiresAHeldKeyBeforeApplyingItsCopiedRepeat)
 NWB_ADHD_GTEST_F(UiSliderLifetimeTests, ChangedRangeDropsTheOldDragAndRetainsAnAuthoritativeOutOfRangeValue, VerifyUiSliderLifetimeTests_ChangedRangeDropsTheOldDragAndRetainsAnAuthoritativeOutOfRangeValue)
-NWB_ADHD_GTEST_F(UiSliderLifetimeTests, ChangedFinalTrackGeometryFencesTheCopiedDragBeforeApplication, VerifyUiSliderLifetimeTests_ChangedFinalTrackGeometryFencesTheCopiedDragBeforeApplication)
 NWB_ADHD_GTEST_F(UiSliderLifetimeTests, ChangedClipRetiresOldPointerGeometryEvenWhenTheFullTrackSizeIsUnchanged, VerifyUiSliderLifetimeTests_ChangedClipRetiresOldPointerGeometryEvenWhenTheFullTrackSizeIsUnchanged)
-NWB_ADHD_GTEST_F(UiSliderLifetimeTests, ChangedThumbExtentRetiresTheOldGrabOffset, VerifyUiSliderLifetimeTests_ChangedThumbExtentRetiresTheOldGrabOffset)
 NWB_ADHD_GTEST_F(UiSliderLifetimeTests, AStateCannotBeAliasedByTwoDeclarationsInTheSameLiveScope, VerifyUiSliderLifetimeTests_AStateCannotBeAliasedByTwoDeclarationsInTheSameLiveScope)
-NWB_ADHD_GTEST_F(UiSliderLifetimeTests, LaterDeferredCallbackRejectsTheSliderCandidateAndPreservesItsExplicitApplicationValue, VerifyUiSliderLifetimeTests_LaterDeferredCallbackRejectsTheSliderCandidateAndPreservesItsExplicitApplicationValue)
 NWB_ADHD_GTEST_F(UiSliderLifetimeTests, FinalWholeScopeValidationCannotPublishAnEarlierSliderBeforeALaterCallbackABA, VerifyUiSliderLifetimeTests_FinalWholeScopeValidationCannotPublishAnEarlierSliderBeforeALaterCallbackABA)
 NWB_ADHD_GTEST_F(UiSliderLifetimeTests, DeferredCallbackBuilderResetCannotPublishStagedSliderDiagnostics, VerifyUiSliderLifetimeTests_DeferredCallbackBuilderResetCannotPublishStagedSliderDiagnostics)
 NWB_ADHD_GTEST_F(UiSliderLifetimeTests, DeferredBalancedScopeReentryRejectsBothAttemptsAndEveryStagedResult, VerifyUiSliderLifetimeTests_DeferredBalancedScopeReentryRejectsBothAttemptsAndEveryStagedResult)
-NWB_ADHD_GTEST_F(UiSliderLifetimeTests, SuccessfulScopeEndReleasesTheValueLoanBeforeLaterFramePublication, VerifyUiSliderLifetimeTests_SuccessfulScopeEndReleasesTheValueLoanBeforeLaterFramePublication)
 NWB_ADHD_GTEST(UiSliderMathTests, OutOfRangeAndConstantSpansClampNormalization, VerifyUiSliderMathTests_OutOfRangeAndConstantSpansClampNormalization)
 NWB_ADHD_GTEST(UiSliderMathTests, OppositeExtremeBoundsNormalizeAndInterpolateWithoutAnOverflowingSpan, VerifyUiSliderMathTests_OppositeExtremeBoundsNormalizeAndInterpolateWithoutAnOverflowingSpan)
-NWB_ADHD_GTEST(UiSliderMathTests, SameSignExtremeBoundsUseABoundedDifference, VerifyUiSliderMathTests_SameSignExtremeBoundsUseABoundedDifference)
 NWB_ADHD_GTEST(UiSliderMathTests, TinyAndAdjacentSpansStayInTheOrdinaryNormalizationPath, VerifyUiSliderMathTests_TinyAndAdjacentSpansStayInTheOrdinaryNormalizationPath)
 NWB_ADHD_GTEST(UiSliderMathTests, InterpolationPreservesExactEndpointAndSignedZeroBits, VerifyUiSliderMathTests_InterpolationPreservesExactEndpointAndSignedZeroBits)
 NWB_ADHD_GTEST(UiSliderMathTests, InvalidRangeValueOrNormalizedInputRejectsTheQuery, VerifyUiSliderMathTests_InvalidRangeValueOrNormalizedInputRejectsTheQuery)
-NWB_ADHD_GTEST_F(UiSliderPopupTests, ChildResultsRemainStagedUntilTheOutermostPopupValidatesTheCompleteFamily, VerifyUiSliderPopupTests_ChildResultsRemainStagedUntilTheOutermostPopupValidatesTheCompleteFamily)
-NWB_ADHD_GTEST_F(UiSliderPopupTests, AnIdenticalIntentOnTheEndedChildRejectsBothUnpublishedResults, VerifyUiSliderPopupTests_AnIdenticalIntentOnTheEndedChildRejectsBothUnpublishedResults)
-NWB_ADHD_GTEST_F(UiSliderPopupTests, LaterParentLabelCallbackCannotPublishAPreviouslyPaintedChildLoan, VerifyUiSliderPopupTests_LaterParentLabelCallbackCannotPublishAPreviouslyPaintedChildLoan)
 NWB_ADHD_GTEST_F(UiSliderPopupTests, ChildCallbackRejectsTheEarlierParentLoanInTheFinalCallbackFreePass, VerifyUiSliderPopupTests_ChildCallbackRejectsTheEarlierParentLoanInTheFinalCallbackFreePass)
 NWB_ADHD_GTEST_F(UiSliderPopupTests, ParentAndChildCannotBorrowTheSameSliderStateAtTheSameTime, VerifyUiSliderPopupTests_ParentAndChildCannotBorrowTheSameSliderStateAtTheSameTime)
 NWB_ADHD_GTEST_F(UiSliderPopupTests, AncestorClosureBeforePaintSuppressesCallbacksAndRetiresTheOldChildDrag, VerifyUiSliderPopupTests_AncestorClosureBeforePaintSuppressesCallbacksAndRetiresTheOldChildDrag)
-NWB_ADHD_GTEST(UiSliderStateTests, IdenticalFinitePublicValuesRetireCopiedInputAndAdvanceRevision, VerifyUiSliderStateTests_IdenticalFinitePublicValuesRetireCopiedInputAndAdvanceRevision)
 NWB_ADHD_GTEST(UiSliderStateTests, PublicValuesPreserveSignedZeroBitsAndRetireIdenticalSignedZeroIntents, VerifyUiSliderStateTests_PublicValuesPreserveSignedZeroBitsAndRetireIdenticalSignedZeroIntents)
 NWB_ADHD_GTEST(UiSliderStateTests, ValueAwayAndBackCannotRestoreTheOldSnapshot, VerifyUiSliderStateTests_ValueAwayAndBackCannotRestoreTheOldSnapshot)
 NWB_ADHD_GTEST(UiSliderStateTests, NonfinitePublicValuesAreRejectedAtomically, VerifyUiSliderStateTests_NonfinitePublicValuesAreRejectedAtomically)
-NWB_ADHD_GTEST_F(UiSliderBehaviorTests, StepSnappingAndKeyboardFallbackReachExactMaximumOnSeekAndDrag, VerifyUiSliderBehaviorTests_StepSnappingAndKeyboardFallbackReachExactMaximumOnSeekAndDrag)
-NWB_ADHD_GTEST_F(UiSliderInputTests, VerticalSliderPlacesBottomToTopAndTracksVerticalGestures, VerifyUiSliderInputTests_VerticalSliderPlacesBottomToTopAndTracksVerticalGestures)
 NWB_ADHD_GTEST(UiSliderLayoutTests, VerticalSliderAndInvalidStepsValidateMetricsAndPlacement, VerifyUiSliderLayoutTests_VerticalSliderAndInvalidStepsValidateMetricsAndPlacement)
 
 

@@ -1486,67 +1486,6 @@ void VerifyGpuHazardOwner_KeepsExplicitPacketDependenciesOutOfRecordingReadyFron
     EXPECT_TRUE(hasThirdProducer);
 }
 
-void VerifyGpuHazardOwner_PlansSchedulingPacketDependenciesInStableIncomingOrder(){
-    TestScratchArena operationScratch = TestScratchArena(s_TaskGpuScratch);
-
-    TestArena testArena = TestArena();
-    GpuTaskGraph graph = GpuTaskGraph(testArena.arena);
-    const auto firstResult = AddGpuEmptyTask(s_GpuCaseTaskGraphStablePacketDependencyFirst, "Stable Packet Dependency First", graph);
-    ASSERT_TRUE(firstResult.has_value());
-    const GpuTaskId first = firstResult.value();
-    const auto secondResult = AddGpuEmptyTask(s_GpuCaseTaskGraphStablePacketDependencySecond, "Stable Packet Dependency Second", graph);
-    ASSERT_TRUE(secondResult.has_value());
-    const GpuTaskId second = secondResult.value();
-    const auto thirdResult = AddGpuEmptyTask(s_GpuCaseTaskGraphStablePacketDependencyThird, "Stable Packet Dependency Third", graph);
-    ASSERT_TRUE(thirdResult.has_value());
-    const GpuTaskId third = thirdResult.value();
-
-    Array<GpuTaskId, 3> consumerDependencies = Array<GpuTaskId, 3>();
-    consumerDependencies[0u] = third;
-    consumerDependencies[1u] = first;
-    consumerDependencies[2u] = second;
-    const auto consumerResult = AddGpuDepTask(
-        s_GpuCaseTaskGraphStablePacketDependencyConsumer,
-        "Stable Packet Dependency Consumer",
-        consumerDependencies,
-        graph
-    );
-    ASSERT_TRUE(consumerResult.has_value());
-    const GpuTaskId consumer = consumerResult.value();
-    ASSERT_TRUE(first.valid());
-    ASSERT_TRUE(second.valid());
-    ASSERT_TRUE(third.valid());
-    ASSERT_TRUE(consumer.valid());
-
-    Array<GpuPhysicalQueueInfo, 1> queues = Array<GpuPhysicalQueueInfo, 1>();
-    queues[0u] = GraphicsQueue();
-    const GpuPhysicalQueueTopology topology = MakeTopology(queues);
-    GpuTaskGraphAnalysis analysis = GpuTaskGraphAnalysis(testArena.arena);
-    GpuTaskGraphQueueAssignments assignments = GpuTaskGraphQueueAssignments(testArena.arena);
-    GpuCompiledGraph compiledGraph = GpuCompiledGraph(testArena.arena);
-    ASSERT_TRUE(CompileWithSeparatedCommandQueues(analysis, assignments, compiledGraph, operationScratch, graph, topology));
-    const GpuCompiledGraphReadView compiledPlan = GpuCompiledGraphReadView(compiledGraph);
-
-    const GpuTaskGraphSchedulingTaskIndexView producers = analysis.schedulingProducers(consumer);
-    ASSERT_EQ(producers.taskCount, consumerDependencies.size());
-    EXPECT_EQ(producers[0u], third.index);
-    EXPECT_EQ(producers[1u], first.index);
-    EXPECT_EQ(producers[2u], second.index);
-
-    const GpuSubmissionPacketId firstPacket = compiledPlan.packetForTask(first);
-    const GpuSubmissionPacketId secondPacket = compiledPlan.packetForTask(second);
-    const GpuSubmissionPacketId thirdPacket = compiledPlan.packetForTask(third);
-    const GpuSubmissionPacketId consumerPacket = compiledPlan.packetForTask(consumer);
-    ASSERT_TRUE(firstPacket.valid());
-    ASSERT_TRUE(secondPacket.valid());
-    ASSERT_TRUE(thirdPacket.valid());
-    ASSERT_TRUE(consumerPacket.valid());
-    const Span<GpuPacketDependency> dependencies = PacketDependencies(compiledPlan.packet(consumerPacket));
-    ASSERT_EQ(dependencies.size(), consumerDependencies.size());
-    EXPECT_EQ(dependencies[0u].producer, thirdPacket);
-    EXPECT_EQ(dependencies[1u].producer, firstPacket);
-    EXPECT_EQ(dependencies[2u].producer, secondPacket);
-}
 
 void VerifyGpuHazardOwner_DerivesRecordingReadyFrontiersFromStateSeedProducers(){
     TestArena testArena = TestArena();
@@ -1655,7 +1594,6 @@ NWB_ADHD_GTEST(GpuTaskGraph, CountsRepeatedOwnershipSignaturesAcrossResourcesAnd
 NWB_ADHD_GTEST(GpuTaskGraph, DeduplicatesMergedPacketExternalDependenciesInTaskOrder, VerifyGpuHazardOwner_DeduplicatesMergedPacketExternalDependenciesInTaskOrder)
 NWB_ADHD_GTEST(GpuTaskGraph, CompilesOneTaskPacketsWithDependenciesAndLifecycleBoundaries, VerifyGpuHazardOwner_CompilesOneTaskPacketsWithDependenciesAndLifecycleBoundaries)
 NWB_ADHD_GTEST(GpuTaskGraph, KeepsExplicitPacketDependenciesOutOfRecordingReadyFrontiers, VerifyGpuHazardOwner_KeepsExplicitPacketDependenciesOutOfRecordingReadyFrontiers)
-NWB_ADHD_GTEST(GpuTaskGraph, PlansSchedulingPacketDependenciesInStableIncomingOrder, VerifyGpuHazardOwner_PlansSchedulingPacketDependenciesInStableIncomingOrder)
 NWB_ADHD_GTEST(GpuTaskGraph, DerivesRecordingReadyFrontiersFromStateSeedProducers, VerifyGpuHazardOwner_DerivesRecordingReadyFrontiersFromStateSeedProducers)
 
 

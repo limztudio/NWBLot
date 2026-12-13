@@ -15,10 +15,6 @@ class BaselineImageComparison:
         return Bmp24Codec.read_bmp_24_rgb(path, allow_extra_bytes=True)
 
     @staticmethod
-    def write_bmp_rgb(path: Path, width: int, height: int, rgb: bytes) -> None:
-        Bmp24Codec.write_bmp_24_rgb(path, width, height, rgb)
-
-    @staticmethod
     def compare_bmp_rgb(reference_path: Path, candidate_path: Path, difference_path: Path) -> PixelDifference:
         reference_width, reference_height, reference_rgb = BaselineImageComparison.read_bmp_rgb(reference_path)
         candidate_width, candidate_height, candidate_rgb = BaselineImageComparison.read_bmp_rgb(candidate_path)

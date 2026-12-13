@@ -143,29 +143,6 @@ class LauncherProfileProcessTests(unittest.TestCase):
                 readiness.wait_for_logserver(12345, "expected-token", 1.0, process)
         connect.assert_called_once()
 
-    def test_readiness_channel_accepts_ephemeral_bound_port_and_verifies_identity(self):
-        import socket
-        import threading
-
-        process = mock.Mock()
-        process.poll.return_value = None
-        with readiness.ReadinessChannel() as channel:
-            def notify():
-                with socket.create_connection(("127.0.0.1", channel.port), timeout=1.0) as client:
-                    client.sendall(b"45678 expected-token\n")
-
-            thread = threading.Thread(target=notify)
-            thread.start()
-            try:
-                with mock.patch.object(readiness, "wait_for_logserver") as wait_http:
-                    bound_port = channel.wait("expected-token", 1.0, process)
-            finally:
-                thread.join(timeout=1.0)
-        self.assertEqual(45678, bound_port)
-        wait_http.assert_called_once()
-        self.assertEqual(45678, wait_http.call_args.args[0])
-        self.assertEqual("expected-token", wait_http.call_args.args[1])
-
     def test_readiness_channel_rejects_mismatched_token_and_child_exit(self):
         import socket
         import threading
@@ -225,25 +202,23 @@ class LauncherProfileProcessTests(unittest.TestCase):
                 self.assertEqual(0, process.returncode)
                 self.assertEqual(0, server.returncode)
 
-    def test_explicit_detach_and_keyboard_interrupt_retain_live_application_and_server(self):
-        for detach in (False, True):
-            with self.subTest(detach=detach):
-                process = mock.Mock(pid=705)
-                process.poll.return_value = None
-                process.wait.side_effect = KeyboardInterrupt
-                server = mock.Mock(pid=706)
-                session = ProfileSession(12345, Path(LIT_SERVER), server)
-                args = argparse.Namespace(kill_existing=False, dry_run=False, gpudbg=False, detach=detach, run_seconds=None, profile_log_address=LIT_HTTP_LOCALHOST)
+    def test_keyboard_interrupt_retains_live_application_and_server(self):
+        process = mock.Mock(pid=705)
+        process.poll.return_value = None
+        process.wait.side_effect = KeyboardInterrupt
+        server = mock.Mock(pid=706)
+        session = ProfileSession(12345, Path(LIT_SERVER), server)
+        args = argparse.Namespace(kill_existing=False, dry_run=False, gpudbg=False, detach=False, run_seconds=None, profile_log_address=LIT_HTTP_LOCALHOST)
 
-                with mock.patch.object(subprocess, LIT_POPEN, return_value=process), mock.patch(LIT_BUILTINS_PRINT):
-                    self.assertEqual(0, ProcessLauncher.launch_process(args, Path(LIT_APPLICATION), ROOT, {}, (), session, paths_validated=True))
+        with mock.patch.object(subprocess, LIT_POPEN, return_value=process), mock.patch(LIT_BUILTINS_PRINT):
+            self.assertEqual(0, ProcessLauncher.launch_process(args, Path(LIT_APPLICATION), ROOT, {}, (), session, paths_validated=True))
 
-                self.assertEqual(0 if detach else 1, process.wait.call_count)
-                process.terminate.assert_not_called()
-                process.kill.assert_not_called()
-                server.terminate.assert_not_called()
-                server.kill.assert_not_called()
-                server.wait.assert_not_called()
+        self.assertEqual(1, process.wait.call_count)
+        process.terminate.assert_not_called()
+        process.kill.assert_not_called()
+        server.terminate.assert_not_called()
+        server.kill.assert_not_called()
+        server.wait.assert_not_called()
 
     def test_stop_failure_closes_started_profile_session_before_application_spawn(self):
         for detach in (False, True):

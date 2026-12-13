@@ -36,9 +36,6 @@ extern StringView NarrowView(in MeasuredText text);
 [cpp_header("<tests/unit/common/name_symbol_sdk.h>"), cpp_name("::NWB::Tests::CommonNameCases::PlatformView")]
 extern PlatformStringView PlatformView(in MeasuredPlatformText text);
 
-[cpp_header("<global/filesystem/operations_file_io.h>"), cpp_name("::ReadTextFile")]
-extern Expected<void, ErrorCode> ReadMeasuredFile(in Path path, mut MeasuredText text);
-
 [cpp_header("<core/common/name_symbols.h>"), cpp_name("::NWB::Core::Common::NameSymbols::Serialize")]
 extern Expected<void> SerializeMeasured(mut MeasuredText text);
 
